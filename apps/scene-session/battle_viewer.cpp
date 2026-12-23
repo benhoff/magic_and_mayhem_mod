@@ -16,8 +16,8 @@ namespace mnm::scene {
 namespace {
 
 QString describeOrder(const EncounterOrderTarget &order) {
-  if (const auto *actor = std::get_if<SceneIdentity>(&order))
-    return QStringLiteral("Attack #%1").arg(actor->slot);
+  if (std::holds_alternative<SceneIdentity>(order))
+    return QStringLiteral("Attack");
   const auto p = std::get<game::Point>(order);
   return QStringLiteral("Move (%1, %2)").arg(p.x).arg(p.y);
 }
@@ -559,7 +559,7 @@ void BattleViewer::handleOrderClick(const QPoint &pos, bool queued) {
   if (!order)
     feedback_ = QStringLiteral("Order unavailable here");
   else if (directive == hud::CommanderDirective::guard)
-    feedback_ = QStringLiteral("Guarding #%1").arg(std::get<SceneIdentity>(*order).slot);
+    feedback_ = QStringLiteral("Guarding");
   else if (directive == hud::CommanderDirective::patrol)
     feedback_ = QStringLiteral("Patrol ordered");
   else
@@ -614,7 +614,7 @@ void BattleViewer::handleDirectiveClick(hud::CommanderDirective directive, const
   if (!order)
     feedback_ = QStringLiteral("Order unavailable here");
   else if (directive == hud::CommanderDirective::guard)
-    feedback_ = QStringLiteral("Guarding #%1").arg(std::get<SceneIdentity>(*order).slot);
+    feedback_ = QStringLiteral("Guarding");
   else if (directive == hud::CommanderDirective::patrol)
     feedback_ = QStringLiteral("Patrol ordered");
   else

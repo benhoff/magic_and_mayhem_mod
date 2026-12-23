@@ -39,7 +39,7 @@ QString factionPrefix(Faction faction) {
 QString orderSummaryCompact(const HudOrderSummary &orders) {
   QString out;
   if (orders.guardTarget)
-    out = QStringLiteral("Guard #%1").arg(orders.guardTarget->slot);
+    out = QStringLiteral("Guard");
   else if (orders.patrolling)
     out = QStringLiteral("Patrol");
   else if (!orders.activeText.isEmpty())
@@ -107,7 +107,7 @@ void HoverTooltipWidget::applyHover(const std::optional<HudUnitSnapshot> &hovere
   const QColor accent = factionColor(hovered->faction);
   const QString title =
       hovered->title.isEmpty()
-          ? QStringLiteral("%1 %2 #%3").arg(factionPrefix(hovered->faction), hovered->name).arg(hovered->id.slot)
+          ? QStringLiteral("%1 %2").arg(factionPrefix(hovered->faction), hovered->name)
           : hovered->title;
   titleLabel_->setText(title);
   const QString titleStyle =
@@ -473,9 +473,8 @@ void SelectionPanel::applySnapshot(const HudSnapshot &snapshot) {
     }
 
     QString label =
-        QStringLiteral("%1 %2 #%3   %4 / %5 HP")
+        QStringLiteral("%1 %2   %3 / %4 HP")
             .arg(factionPrefix(unit.faction), unit.name)
-            .arg(unit.id.slot)
             .arg(unit.health)
             .arg(unit.maxHealth);
     for (const auto &st : unit.statuses) {
@@ -501,7 +500,7 @@ void SelectionPanel::applySnapshot(const HudSnapshot &snapshot) {
     }
     if (unit.orders) {
       if (unit.orders->guardTarget)
-        label += QStringLiteral("   Guard #%1").arg(unit.orders->guardTarget->slot);
+        label += QStringLiteral("   Guard");
       if (unit.orders->patrolling)
         label += QStringLiteral("   Patrol");
       if (!unit.orders->activeText.isEmpty())
@@ -565,7 +564,7 @@ void SelectionPanel::applySnapshot(const HudSnapshot &snapshot) {
 
   QString label = QStringLiteral("%1 selected").arg(selectedUnits.size());
   for (const auto *u : selectedUnits) {
-    label += QStringLiteral("   #%1").arg(u->id.slot);
+    label += QStringLiteral("   %1").arg(u->name);
     if (u->orders) {
       const QString compact = orderSummaryCompact(*u->orders);
       if (!compact.isEmpty())
@@ -642,7 +641,7 @@ void SelectionPanel::rebuildRoster(const std::vector<const HudUnitSnapshot *> &s
   rosterContainer_->setVisible(!selectedUnits.empty());
   for (const auto *u : selectedUnits) {
     const int hpPct = int(100 * u->health / std::max(1u, u->maxHealth));
-    QString text = QStringLiteral("#%1 %2 %3%").arg(u->id.slot).arg(u->name).arg(hpPct);
+    QString text = QStringLiteral("%1 %2%").arg(u->name).arg(hpPct);
     if (u->veterancy && u->veterancy->rank > 0)
       text += QStringLiteral(" ★%1").arg(u->veterancy->rank);
     auto *chip = new QPushButton(text);

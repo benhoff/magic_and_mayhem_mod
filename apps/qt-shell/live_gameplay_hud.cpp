@@ -216,7 +216,7 @@ std::optional<mnm::hud::HudUnitSnapshot> LiveGameplayHud::buildHoveredUnit(
     const QString prefix = out.faction == mnm::hud::Faction::friendly
         ? QStringLiteral("Your ")
         : (out.faction == mnm::hud::Faction::enemy ? QStringLiteral("Enemy ") : QStringLiteral("Neutral "));
-    QString title = QStringLiteral("%1%2 #%3").arg(prefix, out.name).arg(ht.slot);
+    QString title = QStringLiteral("%1%2").arg(prefix, out.name);
     if (ht.extra >= 1u && ht.extra <= MNM_HUD_MAX_GROUPS) {
         title += QStringLiteral(" [G%1]").arg(ht.extra - 1u);
     }
@@ -296,16 +296,14 @@ void LiveGameplayHud::applyState(const std::optional<HudActionsState>& state,
     }
     if (state->hoverTarget.isUnit()) {
         const auto title = creatureTypeTitle(state->hoverTarget.type);
-        status += QStringLiteral(" • %1 #%2 (%3/%4)")
+        status += QStringLiteral(" • %1 (%2/%3)")
                       .arg(title.isEmpty() ? QStringLiteral("Unit") : title)
-                      .arg(state->hoverTarget.slot)
                       .arg(state->hoverTarget.health)
                       .arg(state->hoverTarget.maxHealth);
     } else if (hover && hover->slot > 0u) {
         const auto title = creatureTypeTitle(hover->type);
-        status += QStringLiteral(" • Hover %1 #%2")
-                      .arg(title.isEmpty() ? QStringLiteral("Creature") : title)
-                      .arg(hover->slot);
+        status += QStringLiteral(" • Hover %1")
+                      .arg(title.isEmpty() ? QStringLiteral("Creature") : title);
     }
     statusLabel_->setText(status);
 
@@ -413,7 +411,7 @@ void LiveGameplayHud::applyState(const std::optional<HudActionsState>& state,
         const QString ownerPrefix = unit.faction == mnm::hud::Faction::friendly
             ? QStringLiteral("Your ")
             : (unit.faction == mnm::hud::Faction::enemy ? QStringLiteral("Enemy ") : QString());
-        unit.title = QStringLiteral("%1%2 #%3").arg(ownerPrefix, unit.name).arg(u.slot);
+        unit.title = QStringLiteral("%1%2").arg(ownerPrefix, unit.name);
         if (u.controlGroup >= 0) {
             unit.title += QStringLiteral(" [G%1]").arg(u.controlGroup);
         }

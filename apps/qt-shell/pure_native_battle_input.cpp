@@ -11,8 +11,8 @@ using namespace mnm;
 using namespace mnm::scene;
 
 QString describeOrder(const EncounterOrderTarget &order) {
-  if (const auto *actor = std::get_if<SceneIdentity>(&order))
-    return QStringLiteral("Attack #%1").arg(actor->slot);
+  if (std::holds_alternative<SceneIdentity>(order))
+    return QStringLiteral("Attack");
   const auto p = std::get<game::Point>(order);
   return QStringLiteral("Move (%1, %2)").arg(p.x).arg(p.y);
 }
@@ -329,7 +329,7 @@ void PureNativeBattleWindow::handleCycleIdleCreature() {
       break;
     }
   }
-  feedback_ = QStringLiteral("Idle %1 #%2").arg(unitName).arg(sid.slot);
+  feedback_ = QStringLiteral("Idle %1").arg(unitName);
   showIdleCreatureFeedback(QStringLiteral("%1 selected").arg(unitName));
 }
 
@@ -543,7 +543,7 @@ void PureNativeBattleWindow::handleOrderClick(const QPoint &widgetPos, bool queu
       if (audio_)
         audio_->play(mnm::shell::BattleAudioCue::orderClick, -800);
       if (directive == hud::CommanderDirective::guard) {
-        feedback_ = QStringLiteral("Guarding #%1").arg(std::get<SceneIdentity>(*order).slot);
+        feedback_ = QStringLiteral("Guarding");
       } else if (directive == hud::CommanderDirective::patrol) {
         feedback_ = QStringLiteral("Patrol ordered");
       } else if (portalTarget) {
@@ -861,7 +861,7 @@ void PureNativeBattleWindow::handleDirectiveClick(hud::CommanderDirective direct
       replay_.recordCommand(cmdTick, cmd);
     }
     if (directive == hud::CommanderDirective::guard)
-      feedback_ = QStringLiteral("Guarding #%1").arg(std::get<SceneIdentity>(*order).slot);
+      feedback_ = QStringLiteral("Guarding");
     else if (directive == hud::CommanderDirective::patrol)
       feedback_ = QStringLiteral("Patrol ordered");
     else

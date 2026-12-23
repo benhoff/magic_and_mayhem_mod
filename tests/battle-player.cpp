@@ -363,7 +363,7 @@ class Player : public QObject {
     actor(slot);
     check(viewer.selection() && viewer.selection()->slot == slot, "select #" + std::to_string(slot) + " " + feedback());
     actor(3, true);
-    check(feedback() == "Ordered Attack #3", "attack " + feedback());
+    check(feedback() == "Ordered Attack", "attack " + feedback());
   }
   void spell(const char *name, unsigned target, unsigned cost) {
     auto mana = scene().battle()->mana;
@@ -410,7 +410,7 @@ class Player : public QObject {
   void focusFire(unsigned count) {
     check(viewer.members().size() == count, "attack group size");
     actor(3, true);
-    check(feedback() == "Ordered Attack #3", "focus fire " + feedback());
+    check(feedback() == "Ordered Attack", "focus fire " + feedback());
     for (const auto &id : viewer.members()) {
       const auto &a = scene().committed().world.creatures.at(id.slot).ai;
       check(a.owner == 0 && a.type == 17 && a.target == 3 &&
@@ -550,7 +550,7 @@ public:
       press("Select all");
       viewer.layout()->activate();
       const auto summary = viewer.findChild<QLabel *>("selection")->text();
-      check(summary.contains("3 selected") && summary.contains("Guard #0") &&
+      check(summary.contains("3 selected") && summary.contains("Guard") &&
             summary.contains("Patrol"), "commander HUD " + summary.toStdString());
       check(viewer.grab().save(QString::fromStdString((out / "hud.png").string())), "commander capture");
       file("Save", out / "fight.mnw");
@@ -683,7 +683,7 @@ public:
             actor(d.units[i].slot, false, i != 0);
           check(viewer.members().size() == d.units.size(), "attack selection");
           actor(d.target.slot, true);
-          check(feedback() == "Ordered Attack #" + std::to_string(d.target.slot), "attack " + feedback());
+          check(feedback() == "Ordered Attack", "attack " + feedback());
           break;
         case Action::cure:
           spell("Cure", d.target.slot, status.cureCost);
@@ -727,7 +727,7 @@ public:
             "roster spell buttons hidden");
       actor(2);
       const auto faunDetails = viewer.findChild<QLabel *>("selection")->text();
-      check(faunDetails.contains("Your Faun #2") && faunDetails.contains("Recruit"),
+      check(faunDetails.contains("Your Faun") && faunDetails.contains("Recruit"),
             "faun selection " + faunDetails.toStdString());
       // Dual-species simultaneous summoning (width-2 Crocodile #6 + width-1 Faun #7).
       const auto mana0 = scene().battle()->mana;
@@ -808,7 +808,7 @@ public:
             "Blood Lust did not activate");
       actor(2);
       const auto buffedHud = viewer.findChild<QLabel *>("selection")->text();
-      check(buffedHud.contains("Your Faun #2") && buffedHud.contains("Blood Lust"),
+      check(buffedHud.contains("Your Faun") && buffedHud.contains("Blood Lust"),
             "Blood Lust HUD " + buffedHud.toStdString());
       // Test Faun Guard on wizard #0 and mixed-species group attack on enemy #3.
       actor(7);
@@ -820,7 +820,7 @@ public:
       actor(2, false, true);
       actor(6, false, true);
       actor(3, true);
-      check(feedback() == "Ordered Attack #3", "mixed group attack " + feedback());
+      check(feedback() == "Ordered Attack", "mixed group attack " + feedback());
       advance(30);
       file("Save", out / "fight.mnw");
       check(fs::exists(out / "fight.mnw"), "roster save");
@@ -860,7 +860,7 @@ public:
           for (unsigned i = 0; i < d.units.size(); ++i)
             actor(d.units[i].slot, false, i != 0);
           actor(d.target.slot, true);
-          check(feedback() == "Ordered Attack #" + std::to_string(d.target.slot), "roster attack " + feedback());
+          check(feedback() == "Ordered Attack", "roster attack " + feedback());
           break;
         case Action::cure:
           spell("Cure", d.target.slot, status.cureCost);
@@ -914,7 +914,7 @@ public:
     check(control("Play")->text() == "Pause" &&
           scene().committed().execution.at(6).orders.size() == 2, "live queue " + feedback());
     actor(3, true);
-    check(control("Play")->text() == "Pause" && feedback() == "Ordered Attack #3",
+    check(control("Play")->text() == "Pause" && feedback() == "Ordered Attack",
           "live attack " + feedback());
     press("Play");
     check(control("Play")->text() == "Play", "pause");

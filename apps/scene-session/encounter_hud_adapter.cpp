@@ -8,8 +8,8 @@ namespace mnm::scene {
 namespace {
 
 QString describeOrder(const EncounterOrderTarget &order) {
-  if (const auto *actor = std::get_if<SceneIdentity>(&order))
-    return QStringLiteral("Attack #%1").arg(actor->slot);
+  if (std::holds_alternative<SceneIdentity>(order))
+    return QStringLiteral("Attack");
   const auto p = std::get<game::Point>(order);
   return QStringLiteral("Move (%1, %2)").arg(p.x).arg(p.y);
 }
@@ -156,11 +156,11 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
         ownerPrefix = allied ? QStringLiteral("Ally %1").arg(QString::fromStdString(ws.name))
                              : QString::fromStdString(ws.name);
       } else {
-        ownerPrefix = allied ? QStringLiteral("Ally #%1").arg(ai.owner + 1)
-                             : QStringLiteral("Rival #%1").arg(ai.owner + 1);
+        ownerPrefix = allied ? QStringLiteral("Ally")
+                             : QStringLiteral("Rival");
       }
     }
-    u.title = QStringLiteral("%1 %2 #%3").arg(ownerPrefix, u.name).arg(slot);
+    u.title = QStringLiteral("%1 %2").arg(ownerPrefix, u.name);
     u.isWizard = ai.type == 0;
     u.selectable = true;
     u.alive = true;

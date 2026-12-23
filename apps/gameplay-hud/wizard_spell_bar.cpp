@@ -662,17 +662,10 @@ void WizardSpellBar::applySnapshot(const HudWizardSnapshot &wizard,
     const bool blue = site.owner == Faction::friendly && !site.contested;
     const bool red = site.owner == Faction::enemy && !site.contested;
     const QColor tint(site.contested ? "#ffda82" : blue ? "#78dafa" : red ? "#ff8e75" : "#ffda82");
-    const QString holder = site.contested
-                               ? QStringLiteral("Contested")
-                           : blue && site.holder
-                               ? QStringLiteral("Yours • #%1").arg(site.holder->slot)
-                           : blue
-                               ? QStringLiteral("Yours")
-                           : red && site.holder
-                               ? QStringLiteral("Enemy • #%1").arg(site.holder->slot)
-                           : red
-                               ? QStringLiteral("Enemy")
-                               : QStringLiteral("Unclaimed");
+    const QString holder = site.contested ? QStringLiteral("Contested")
+                           : blue         ? QStringLiteral("Yours")
+                           : red          ? QStringLiteral("Enemy")
+                                          : QStringLiteral("Unclaimed");
     const QString income =
         !playing_ ? QStringLiteral("Battle ended")
         : (!blue && !red)

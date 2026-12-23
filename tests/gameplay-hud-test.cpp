@@ -99,7 +99,7 @@ HudSnapshot makeSampleSnapshot() {
   wiz.id = {0, 0, 1};
   wiz.type = 0;
   wiz.name = QStringLiteral("Wizard");
-  wiz.title = QStringLiteral("Your Wizard #0");
+  wiz.title = QStringLiteral("Your Wizard");
   wiz.faction = Faction::friendly;
   wiz.isWizard = true;
   wiz.selected = true;
@@ -112,7 +112,7 @@ HudSnapshot makeSampleSnapshot() {
   croc.id = {0, 1, 1};
   croc.type = 17;
   croc.name = QStringLiteral("Crocodile");
-  croc.title = QStringLiteral("Your Crocodile #1");
+  croc.title = QStringLiteral("Your Crocodile");
   croc.faction = Faction::friendly;
   croc.health = 310;
   croc.maxHealth = 360;
@@ -120,7 +120,7 @@ HudSnapshot makeSampleSnapshot() {
   croc.statuses.push_back(
       {QStringLiteral("blood_lust"), QStringLiteral("Blood Lust"), 550, true, QColor("#ff5b52")});
   croc.veterancy = HudVeterancy{2, 62, 120, QStringLiteral("Veteran")};
-  croc.orders = HudOrderSummary{QStringLiteral("Move (9, 12)"), {QStringLiteral("Attack #3")},
+  croc.orders = HudOrderSummary{QStringLiteral("Move (9, 12)"), {QStringLiteral("Attack")},
                                 std::nullopt, false, false};
   snap.units.push_back(croc);
 
@@ -128,7 +128,7 @@ HudSnapshot makeSampleSnapshot() {
   faun.id = {0, 2, 1};
   faun.type = 19;
   faun.name = QStringLiteral("Faun");
-  faun.title = QStringLiteral("Your Faun #2");
+  faun.title = QStringLiteral("Your Faun");
   faun.faction = Faction::friendly;
   faun.health = 180;
   faun.maxHealth = 200;
@@ -140,7 +140,7 @@ HudSnapshot makeSampleSnapshot() {
   enemy.id = {0, 3, 1};
   enemy.type = 0;
   enemy.name = QStringLiteral("Wizard");
-  enemy.title = QStringLiteral("Enemy Wizard #3");
+  enemy.title = QStringLiteral("Enemy Wizard");
   enemy.faction = Faction::enemy;
   enemy.isWizard = true;
   enemy.health = 190;
@@ -375,9 +375,10 @@ void testSelectionPanelAndHover() {
   panel.applySnapshot(snap);
   QApplication::processEvents();
   const QString singleText = panel.selectionSummaryLabel()->text();
-  check(singleText.contains("Your Crocodile #1") && singleText.contains("Blood Lust") &&
-            singleText.contains("Veteran") && singleText.contains("62 XP") &&
-            singleText.contains("Move (9, 12)") && singleText.contains("Attack #3"),
+  check(singleText.contains("Your Crocodile") && !singleText.contains("#") &&
+            singleText.contains("Blood Lust") && singleText.contains("Veteran") &&
+            singleText.contains("62 XP") && singleText.contains("Move (9, 12)") &&
+            singleText.contains("Attack"),
         "single-unit selection summary incomplete");
   check(panel.findChild<QLabel *>("status_blood_lust") != nullptr, "status pill missing");
 
@@ -386,11 +387,12 @@ void testSelectionPanelAndHover() {
   snap.units[2].selected = true;
   panel.applySnapshot(snap);
   QApplication::processEvents();
-  check(panel.selectionSummaryLabel()->text().contains("2 selected") &&
-            panel.selectionSummaryLabel()->text().contains("Guard #0"),
+  const QString multiText = panel.selectionSummaryLabel()->text();
+  check(multiText.contains("2 selected") && multiText.contains("Guard") &&
+            !multiText.contains("#"),
         "multi-selection summary mismatch");
   auto *chip2 = panel.findChild<QPushButton *>("rosterUnit_2");
-  check(chip2 != nullptr, "roster chip missing");
+  check(chip2 != nullptr && !chip2->text().contains("#"), "roster chip missing or showed slot #");
 
   QSignalSpy rosterSpy(&panel, &SelectionPanel::rosterUnitClicked);
   QSignalSpy formSpy(&panel, &SelectionPanel::formationSelected);
@@ -427,7 +429,8 @@ void testSelectionPanelAndHover() {
   HoverTooltipWidget tooltip(&host);
   tooltip.applyHover(snap.units[1], QPoint(120, 90), host.rect());
   QApplication::processEvents();
-  check(tooltip.isVisible() && tooltip.titleText().contains("Crocodile #1") &&
+  check(tooltip.isVisible() && tooltip.titleText().contains("Crocodile") &&
+            !tooltip.titleText().contains("#") &&
             tooltip.testAttribute(Qt::WA_TransparentForMouseEvents),
         "hover tooltip failed to display");
   tooltip.applyHover(std::nullopt, QPoint(120, 90), host.rect());
