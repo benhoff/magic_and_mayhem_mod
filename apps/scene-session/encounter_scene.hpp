@@ -633,6 +633,21 @@ class EncounterScene {
   void populateTransientEffectBindings(NativeSceneSourceBindings &activeBindings,
                                        const command_session::Continuation &state) const;
   void updatePrintFxTracker(const command_session::Continuation &);
+  std::uint32_t nextPe32ParticleRand();
+  int nextPe32ParticleRandSigned(int span);
+  void spawnPe32BloodBurst(const command_session::model::AutonomousCreature &creature,
+                           int baseCount);
+  void spawnPe32CastBurst(const command_session::model::AutonomousCreature &caster,
+                          int count, std::uint32_t colorTag);
+  void advanceActivePrintFx(const command_session::Continuation &state, std::uint32_t dt);
+  void syncArtifactPickupVisuals(const command_session::Continuation &state, std::uint32_t dt);
+  void trackActorPrintFxAndDeaths(const command_session::Continuation &state, std::uint32_t dt,
+                                  std::set<std::tuple<int, int, int>> &explodedCellsThisTick);
+  void trackExtendedEffectAndProjectileVisuals(
+      const command_session::Continuation &state, std::uint32_t dt,
+      std::set<std::tuple<int, int, int>> &explodedCellsThisTick);
+  void advanceWizardParticles(const command_session::Continuation &state, std::uint32_t dt);
+  void advancePe32EnvironmentEffects(const command_session::Continuation &state, std::uint32_t dt);
   void updateMinimapVisibility(const command_session::Continuation &);
   void redraw(SceneFramePlan, const command_session::Continuation *stateOverride = nullptr,
               double visualTickOffset = 0.0);

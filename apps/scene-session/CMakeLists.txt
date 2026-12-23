@@ -78,6 +78,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR OR MNM_SCENE_SESSION_BATTL
         encounter_art_atlas.cpp
         encounter_scene_fx_catalog.cpp
         encounter_scene_effects.cpp
+        encounter_scene_fx_tracker.cpp
         encounter_scene_render.cpp
         encounter_scene_overlays.cpp
         encounter_scene_orders_picking.cpp

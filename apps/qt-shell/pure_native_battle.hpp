@@ -38,6 +38,7 @@ class QPushButton;
 class QShortcut;
 class QSlider;
 class QTimer;
+class QVBoxLayout;
 
 struct PureNativeBattleOptions {
   std::filesystem::path assetsRoot;
@@ -218,6 +219,14 @@ private:
     double totalTickMs = 0.0;
   };
 
+  void setupViewportAndOverlays(QVBoxLayout *layout);
+  void setupReplayBar(QVBoxLayout *layout);
+  void setupDialogueAndModals();
+  void setupMissionToolbarAndAudio();
+  void setupShortcuts();
+  void setupInputRouter();
+  void setupHudConnections();
+  void setupFrameTimers();
   void ensureSessionInitialized(bool allowFallback);
   void startRenderLoop();
   void tickPresentationFrame();

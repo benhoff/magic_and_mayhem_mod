@@ -323,4 +323,41 @@ void snapGroundSpellAnchor25(const cs::Continuation &c, const Profile &profile,
 void expandGooeyBlob2x2Footprint(const cs::Continuation &c, const Profile &profile,
                                  cs::NativeExtendedEffect &ex);
 
+void advanceSecondaryStatusesAndAlignment(cs::Continuation &c,
+                                          const Profile &profile,
+                                          m::OwnedCreatureCommands &commands,
+                                          const cs::NativeConsequences &fx);
+void tickTargetedExtendedEffect(cs::Continuation &c, const Profile &profile,
+                                m::OwnedCreatureCommands &commands,
+                                const cs::NativeConsequences &fx,
+                                cs::NativeWizardState &s,
+                                const Pe32SpellDescriptor &desc,
+                                cs::NativeWizardEffect &e);
+void tickAreaProjectileEffect(cs::Continuation &c, const Profile &profile,
+                              const cs::NativeConsequences &fx,
+                              cs::NativeWizardState &s,
+                              const Pe32SpellDescriptor &desc, unsigned slotIdx,
+                              cs::NativeWizardEffect &e,
+                              SparseType3ProjectilePool &pool);
+void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
+                           const cs::NativeConsequences &fx,
+                           cs::NativeWizardState &s,
+                           const Pe32SpellDescriptor &desc,
+                           cs::NativeWizardEffect &e);
+void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
+                              m::OwnedCreatureCommands &commands,
+                              const cs::NativeConsequences &fx,
+                              cs::NativeWizardState &s,
+                              const Pe32SpellDescriptor &desc,
+                              cs::NativeWizardEffect &e);
+void stepFallingTerrainCollapse(cs::Continuation &c,
+                                const cs::NativeConsequences &fx,
+                                cs::NativeWizardEffect &e);
+void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
+                            m::OwnedCreatureCommands &commands,
+                            const cs::NativeConsequences &fx,
+                            cs::NativeWizardState &s,
+                            const Pe32SpellDescriptor &desc, unsigned slotIdx,
+                            cs::NativeWizardEffect &e);
+
 } // namespace mnm::encounter::spell_detail

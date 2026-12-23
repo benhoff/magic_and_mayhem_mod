@@ -251,60 +251,7 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
   f.callbacks.releaseEffect = [self](unsigned token) {
     self->releaseEffectToken(token);
   };
-  f.callbacks.interactionHit = [self](auto &a) {
-    if (a.ai.action == 8 || a.ai.action == 9) {
-      self->fireCreatureProjectile(a);
-      return;
-    }
-    // Interactive/destructible melee strike against adjacent world object.
-    const auto dObj = self->c.world.dimensions;
-    for (const auto &obj : self->c.native.worldObjects) {
-      if (obj.active && obj.category == cs::NativeWorldObjectKind::destructible &&
-          std::max(std::abs(r::wrapped_difference(a.ai.position.x, obj.position.x, dObj.x)),
-                   std::abs(r::wrapped_difference(a.ai.position.y, obj.position.y, dObj.y))) <= 1 &&
-          std::abs(a.ai.position.z - obj.position.z) <= 1) {
-        damageWorldObject(self->c, obj.id,
-                          unsigned(std::max(1, a.ai.hth.at(a.ai.type))));
-        self->count(0);
-        return;
-      }
-    }
-    // Chip adjacent Gooey Blob (SPELL_33 / EffectType 0x1a) struck via action 18 fallback.
-    if (self->c.native.wizards) {
-      const auto d = self->c.world.dimensions;
-      for (auto &ef : self->c.native.wizards->effects) {
-        if (!ef.active || ef.spell != 33u || !ef.extended ||
-            ef.extended->kind != cs::NativeExtendedEffectKind::persistentZone)
-          continue;
-        auto &ex = *ef.extended;
-        const int r = int(std::max(1u, ex.radius)) + 1;
-        if (std::abs(a.ai.position.z - ex.aim.z) <= 2 &&
-            m::creatureDistance(a.ai.position, ex.aim, d) <= r) {
-          const unsigned chip =
-              std::max(10u, unsigned(std::max(1, a.ai.hth.at(a.ai.type))) * 4u);
-          if (ex.remainingTicks <= chip) {
-            ex.remainingTicks = 0u;
-            ef.active = false;
-            ef.extended.reset();
-          } else {
-            ex.remainingTicks -= chip;
-          }
-          self->count(0);
-          return;
-        }
-      }
-    }
-    // Melee fallback when an interaction strike lands against an adjacent live target.
-    if (a.ai.target >= 0 && unsigned(a.ai.target) < self->c.world.creatures.size()) {
-      const auto &tgt = self->c.world.creatures.at(unsigned(a.ai.target));
-      if (tgt.ai.active && tgt.ai.health > 0u &&
-          m::creatureDistance(a.ai.position, tgt.ai.position, self->c.world.dimensions) <= 2) {
-        self->hit(a);
-        return;
-      }
-    }
-    self->count(5);
-  };
+  f.callbacks.interactionHit = [self](auto &a) { self->handleInteractionHit(a); };
   f.behavior.blocked = [](auto &a) { return a.ai.incoming != 0; };
   f.behavior.rangedOpponent = [self](auto &a) {
     return self->findRangedOpponent(a);
@@ -320,29 +267,7 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
     return self->tryRangedKiteStep(a);
   };
   f.ranged.prepareResponse = [self](auto &a) {
-    if (self->commands && !(a.chosenDestination == a.ai.position)) {
-      const bool wasAttacking = (a.ai.behavior == 3u && a.ai.target >= 0);
-      const int savedTarget = a.ai.target;
-      const m::Cell kiteDest = a.chosenDestination;
-      self->commands->move(a, kiteDest);
-      if (wasAttacking && a.ai.slot < self->c.execution.size()) {
-        // Preserve the active attack order after stepping back so kiting archers
-        // (Brownie/Elf) resume engaging their target rather than dropping to idle/flee.
-        auto &exec = self->c.execution[a.ai.slot];
-        if (exec.orders.empty()) {
-          m::CreatureOrder resume;
-          resume.kind = 3u;
-          resume.serial = exec.nextOrderSerial++;
-          resume.target = savedTarget;
-          exec.orders.push_back(resume);
-          exec.orderCursor.reset();
-          exec.queuedCount = 1u;
-          exec.queuedFlag = 1u;
-        }
-      }
-      return true;
-    }
-    return false;
+    return self->prepareRangedKiteResponse(a);
   };
   // Leave f.flight.fallDamage unset so NativeContext::computeFallDamage
   // (exact Chaos.exe 0x00513c20..0x00513cbc) is used uniformly across flight,
@@ -398,41 +323,7 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
     return self->tryAdjacentObstacleFallback(a);
   };
   f.movement.renew = [self](auto &a, const std::array<unsigned, 8> &order) {
-    if (!self->commands || !a.ai.active || a.ai.health == 0u)
-      return;
-    const auto dims = self->c.world.dimensions;
-    auto validCell = [&](int x, int y, int z) {
-      return dims.x > 0 && dims.y > 0 && dims.z > 0 &&
-             x >= 0 && x < dims.x && y >= 0 && y < dims.y &&
-             z >= 0 && z < dims.z;
-    };
-    if (order[0] == 2u || order[0] == 4u) {
-      const m::Cell dest{int(order[1]), int(order[2]), int(order[3])};
-      if (validCell(dest.x, dest.y, dest.z)) {
-        m::CreatureOrder o;
-        o.kind = order[0];
-        o.destination = dest;
-        o.serial = order[7];
-        self->commands->deliver(a, o);
-        return;
-      }
-    } else if (order[0] == 3u) {
-      const unsigned tgt = order[4];
-      if (tgt < self->c.world.creatures.size() &&
-          self->c.world.creatures[tgt].ai.active &&
-          self->c.world.creatures[tgt].ai.health > 0u) {
-        m::CreatureOrder o;
-        o.kind = 3u;
-        o.target = std::int32_t(tgt);
-        o.serial = order[7];
-        self->commands->deliver(a, o);
-        return;
-      }
-    }
-    if (!(a.destination == a.ai.position) &&
-        validCell(a.destination.x, a.destination.y, a.destination.z)) {
-      self->commands->move(a, a.destination);
-    }
+    self->renewMovementOrder(a, order);
   };
   // [IMPL] 0x00464c80 (AniController::Reset on +0x7d5 overlay): unconditionally bound by NativeContext::body
   // (apps/command-session/native_providers.cpp) to clear channel(actor, true).
@@ -460,71 +351,7 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
   // [OMITTED] 0x00508040 (Creature::UpdateAiPerceivedWizardMana): updates Chaos.exe legacy AI perceived enemy mana
   // array (+0xe2b); native strategic AI reads economy state directly (see wizards.cpp).
   f.maintenance.refresh = noop;
-  f.maintenance.expireStatus = [self](auto &a) {
-    auto &m = self->c.maintenance.at(a.ai.slot);
-    if (m.status114 == 2u) {
-      // Exact PE32 Creature::TickDiseaseOrPoison (0x00507cd0..0x00507ee5):
-      // hyperbolic cure vs. ImmuneSystem (+0x2c), cure-tick damage quirk (-SPELL_65.Damage),
-      // 8/12-neighbor contagion vs. self.species.Intelligence (+0x14), and +50-tick reload.
-      const auto &nt = self->p->native.types.at(a.ai.type);
-      game::simulation::Pe32CreatureSpeciesTraits traits{};
-      traits.speciesId = int(a.ai.type);
-      traits.tileSizeXY = std::max(1, nt.width);
-      traits.immuneSystem = int(nt.periodicResistance);
-      const auto spIt = self->p->dynamicSpecies.find(a.ai.type);
-      traits.intelligence = spIt != self->p->dynamicSpecies.end()
-                                ? int(spIt->second.intelligence)
-                                : 50;
-
-      game::simulation::Pe32CreatureStatusState st{};
-      st.alive = a.ai.active && a.ai.health > 0u;
-      st.pestilenceActive = true;
-      st.pestilenceNextTick = m.status118;
-      st.pestilenceSourceHandle = int(m.status74c);
-
-      std::vector<unsigned> neighborSlots;
-      std::vector<game::simulation::Pe32PestilenceNeighbor> neighbors;
-      const std::size_t maxNeighbors = (traits.tileSizeXY == 2) ? 12u : 8u;
-      const auto dPest = self->c.world.dimensions;
-      for (const auto &other : self->c.world.creatures) {
-        if (neighbors.size() >= maxNeighbors)
-          break;
-        if (!other.ai.active || !other.ai.health || other.ai.slot == a.ai.slot)
-          continue;
-        const int dxy = std::max(
-            std::abs(r::wrapped_difference(a.ai.position.x, other.ai.position.x, dPest.x)),
-            std::abs(r::wrapped_difference(a.ai.position.y, other.ai.position.y, dPest.y)));
-        if (dxy > traits.tileSizeXY)
-          continue;
-        neighborSlots.push_back(other.ai.slot);
-        neighbors.push_back(game::simulation::Pe32PestilenceNeighbor{
-            self->c.maintenance.at(other.ai.slot).status114 != 0u,
-            int(m::nextRandom(self->c.native.random) % 100u)});
-      }
-      const int cureRoll = int(m::nextRandom(self->c.native.random) % 100u);
-      const auto pest = game::simulation::StepPe32PestilenceTick(
-          st, traits, self->p->pe32StatusTick, self->c.native.tick, cureRoll, neighbors);
-      m.status114 = st.pestilenceActive ? 2u : 0u;
-      m.status118 = pest.nextTick;
-      if (pest.damageDealt > 0 && a.ai.active && a.ai.health)
-        self->health(a, m::Entry::signedHealth, -pest.damageDealt, int(m.status74c), -1, true);
-      for (const std::size_t idx : pest.newlyInfectedIndices) {
-        auto &nm = self->c.maintenance.at(neighborSlots[idx]);
-        nm.status114 = 2u;
-        nm.status118 = self->c.native.tick + game::simulation::kPe32PestilenceTickInterval;
-        nm.status74c = m.status74c;
-      }
-      self->c.execution.at(a.ai.slot).dirtyValue = 1;
-      return;
-    }
-    m.status114 = 0;
-    m.status118 = 0;
-    if (!m.status819 && !m.status744 && m.status8cd == 0)
-      a.block723 = 0;
-    if (!m.flight110 && m.status8cd == 0)
-      a.block71c = 0;
-    self->c.execution.at(a.ai.slot).dirtyValue = 1;
-  };
+  f.maintenance.expireStatus = [self](auto &a) { self->expireCreatureStatus(a); };
   f.maintenance.bonusWork = [self](auto &a) {
     auto &exec = self->c.execution.at(a.ai.slot);
     exec.bonusMode124 = 0u;
@@ -566,101 +393,7 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
     self->c.execution.at(a.ai.slot).dirtyValue = 1u;
   };
   f.maintenance.ownerEvent = [self](auto &a, unsigned owner) {
-    const unsigned slot = a.ai.slot;
-    auto &exec = self->c.execution.at(slot);
-    auto &mt = self->c.maintenance.at(slot);
-    // Exact Chaos.exe 0x00518214..0x005183cf (Creature::Resurrect Phase 2):
-    // When animation8bd reaches event 2 on a dead corpse, revive in-place.
-    if (a.ai.active && a.ai.health == 0u &&
-        (a.ai.corpseA != 0u || a.ai.corpseB != 0u)) {
-      cs::NativeCreatureGeometry g(self->c, self->p->native);
-      if (!g.cell(a, a.ai.position)) {
-        mt.animation8bd = 0u;
-        return;
-      }
-      // Exact Chaos.exe 0x00518174..0x005182ae: SPELL_52.Data1 (75%) minus decay quarter per corpseB stage.
-      constexpr int basePct = 75;
-      int pct = basePct;
-      if (a.ai.corpseB == 1u)
-        pct -= basePct / 4;
-      else if (a.ai.corpseB == 2u)
-        pct -= 2 * (basePct / 4);
-      else if (a.ai.corpseB == 3u)
-        pct -= 3 * (basePct / 4);
-      pct = std::max(1, pct);
-
-      g.reserve(a, a.ai.position, true);
-      self->unregisterCorpse(a);
-      a.ai.owner = int(owner);
-      a.ai.corpseA = 0u;
-      a.ai.corpseB = 0u;
-      a.ai.history = 0u;
-      a.ai.recent = 0u;
-      a.ai.target = -1;
-      a.ai.marker = 0u;
-      a.ai.motion = 0u;
-      a.ai.engaged = 0u;
-      a.ai.incoming = 0u;
-      a.ai.pending = 0u;
-      a.ai.physical = 1u; // +0xf8 raised flag (0x0051836e): no second corpse
-      a.block71c = 0u;
-      a.block723 = 0u;
-      a.block784 = 0u;
-      a.mode = 0u;
-      a.protection8c9 = 0u;
-
-      const auto savedHome = exec.roamHome;
-      const auto savedRange = exec.roamRange;
-      const auto savedKind = exec.roamKind;
-      const auto savedFacing = exec.animationFacing;
-      exec = {};
-      exec.roamHome = savedHome;
-      exec.roamRange = savedRange;
-      exec.roamKind = savedKind;
-      exec.animationFacing = savedFacing;
-      if (a.ai.type < self->p->native.types.size())
-        exec.power84 = self->p->native.types[a.ai.type].magicResist;
-      exec.dirtyValue = 1u;
-
-      mt = {};
-      mt.random98 = 1u;     // 0x00518363: raised creatures draw 1 main PRNG/tick (0x00509ec9)
-      mt.animation8bd = 1u; // cleared on next tick via MaintenanceAnimation::owner ev=1
-
-      const unsigned maxHp = std::max(1u, a.ai.maximumHealth);
-      const unsigned revivedHp = std::max(1u, (maxHp * unsigned(pct)) / 100u);
-      resetCombatSlot(self->c, slot, maxHp);
-      a.ai.health = revivedHp;
-      auto hs = self->healthState(a);
-      hs.health = revivedHp;
-      hs.bar = std::min(14u, (revivedHp * 15u) / maxHp);
-      hs.cacheB = mt.animation8bd;
-      self->store(a, hs);
-
-      if (self->c.native.ownerVisibility && owner < 8u) {
-        const auto &sharing = self->c.native.ownerVisibility->sharing;
-        for (unsigned observer = 0u; observer < 8u; ++observer) {
-          a.ai.visible[observer] =
-              (observer == owner ||
-               (self->c.world.relation[owner][observer] && sharing[owner][observer]))
-                  ? 30u
-                  : 0u;
-        }
-      } else if (owner < 8u && a.ai.visible[owner] == 0u) {
-        a.ai.visible[owner] = 1u;
-      }
-
-      self->commands->transition(a, 1u);
-      // 0x0051839d..0x005183b6: non-Skeleton/Zombie/Wraith plays reverse death stand-up (action 22).
-      if (a.ai.type != 11u && a.ai.type != 13u && a.ai.type != 14u)
-        self->commands->action(a, 22u);
-      cs::updateNativeWorldPlannerSources(self->c);
-      self->count(5);
-      return;
-    }
-    exec.dirtyValue = 1u;
-    if (owner < 8u && a.ai.visible[owner] == 0u)
-      a.ai.visible[owner] = 1u;
-    self->count(5);
+    self->handleMaintenanceOwnerEvent(a, owner);
   };
   f.maintenance.effect = [self](auto &, std::optional<unsigned> &, unsigned) {
     self->count(5);
@@ -765,122 +498,7 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
     self->health(a, m::Entry::signedHealth, n);
   };
   f.region = [self](const auto &a) { return self->resolveActorRegion(a); };
-  f.ownerWork = [self](auto &a) {
-    // Chaos.exe strategicCreatureWork (0x005210e0): periodic autonomous target
-    // acquisition (enemyRadius * 2 / ranged range) and idle roaming (roamRange / roamInterval)
-    // for Wandering / controller-less creatures.
-    if (!self->commands || !a.ai.active || !a.ai.health ||
-        m::isWizardKind(a.ai.kind) || a.ai.type == 22u ||
-        a.block7c || a.block723 || a.block71c || a.blockDE3 ||
-        a.ai.behavior == 5u || a.ai.behavior == 6u ||
-        a.ai.behavior == 8u || a.ai.behavior == 15u || a.ai.behavior == 16u) {
-      return;
-    }
-    if (a.ai.owner < 0 || a.ai.owner >= 8)
-      return;
-    auto &exec = self->c.execution.at(a.ai.slot);
-    if (a.region < 0 && !self->c.native.regions.empty())
-      a.region = self->resolveActorRegion(a);
-
-    // 1. Acquire nearest visible hostile within (enemyRadius + fearBias) * 2.
-    const m::AutonomousCreature *nearest = nullptr;
-    int bestDist = INT32_MAX;
-    for (const auto &b : self->c.world.creatures) {
-      if (!b.ai.active || !b.ai.health || b.ai.slot == a.ai.slot ||
-          b.ai.owner < 0 || b.ai.owner >= 8 ||
-          self->c.world.relation[unsigned(a.ai.owner)][unsigned(b.ai.owner)] ||
-          !b.ai.visible[unsigned(a.ai.owner)]) {
-        continue;
-      }
-      const int dist = m::creatureDistance(a.ai.position, b.ai.position,
-                                           self->c.world.dimensions);
-      if (dist < bestDist) {
-        nearest = &b;
-        bestDist = dist;
-      }
-    }
-    if (nearest) {
-      // Exact Chaos.exe strategicCreatureWork (0x005210e0 / strategy.cpp:84-88):
-      // autonomous target acquisition uses (FearHate_Matrix[species][targetType] + fearBias) * 2
-      // and transitions standing ranged (b=10), recoil (b=11), or melee (b=9) actors into
-      // pursuit (b=3) just like Chaos.exe without requiring behavior == 1.
-      const int radius = a.ai.enemyRadius.at(nearest->ai.type) + exec.fearBias;
-      if (radius > 0 && bestDist <= radius * 2) {
-        if (!((a.ai.behavior == 3u || a.ai.behavior == 9u) &&
-              a.ai.target == std::int32_t(nearest->ai.slot)))
-          (void)self->commands->target(a, std::int32_t(nearest->ai.slot));
-        return;
-      }
-    }
-
-    // 2. Idle wandering patrol via exact Chaos.exe 0x005210e0 -> 0x00523870 (chooseRoamRegion).
-    if (a.ai.motion || a.region == -1 || a.ai.behavior != 1u || exec.roamRange <= 0)
-      return;
-    if (exec.roamCooldown > 0)
-      exec.roamCooldown = std::max(0, exec.roamCooldown - 90);
-    if (exec.roamCooldown > 0)
-      return;
-    if (self->c.native.regions.size() <= 1u)
-      return;
-
-    cs::NativeCreatureGeometry geom(self->c, self->p->native);
-    const auto dims = self->c.world.dimensions;
-    m::StrategyEnvironment env;
-    env.regions.reserve(self->c.native.regions.size());
-    for (const auto &nr : self->c.native.regions)
-      env.regions.push_back(nr.position);
-    env.regionCapacity = std::int32_t(env.regions.size());
-    env.waterline = self->p->native.environment.waterline;
-
-    m::StrategyServices sv;
-    sv.random = [self] { return m::nextRandom(self->c.native.random); };
-    sv.insideInnerRadius = [dims](m::Cell p, m::Cell q, int radius) {
-      if (radius < 0)
-        return false;
-      int dx = std::abs(p.x - q.x);
-      int dy = std::abs(p.y - q.y);
-      if (dims.x > 0 && dx > dims.x / 2)
-        dx = dims.x - dx;
-      if (dims.y > 0 && dy > dims.y / 2)
-        dy = dims.y - dy;
-      const int dz = p.z - q.z;
-      const int d2 = ((dx * 32) * (dx * 32) + (dy * 32) * (dy * 32) +
-                      (dz * 16) * (dz * 16)) >> 10;
-      return d2 <= radius * radius;
-    };
-    sv.legal = [&geom](const m::AutonomousCreature &actor, m::Cell p) {
-      return geom.legal(actor, p);
-    };
-    sv.water = [self, dims](const m::AutonomousCreature &, m::Cell p) {
-      if (p.x < 0 || p.x >= dims.x || p.y < 0 || p.y >= dims.y ||
-          p.z < 0 || p.z >= dims.z)
-        return false;
-      const auto kind =
-          self->c.native.cells
-              .at((std::size_t(p.z) * std::size_t(dims.y) + std::size_t(p.y)) *
-                      std::size_t(dims.x) +
-                  std::size_t(p.x))
-              .kind;
-      return kind != 0u && (self->p->native.terrain.at(kind).flags_b0 & 2u) != 0u;
-    };
-
-    const auto choice = m::chooseRoamRegion(a, exec, self->c.world, env, sv);
-    if (!choice.admitted)
-      return;
-
-    std::array<int, 50> path{};
-    path.fill(-1);
-    int budget = 250;
-    auto searchCopy = self->c.native.regionalSearch;
-    const auto query = cs::nativeRegionalQuery(geom, a, {a.ai.slot, a.ai.owner, 0, 0});
-    const auto lower = cs::nativeRegionalServices(self->c, self->p->native, geom, a);
-    if (m::searchNavigationRegions(self->c.native.regions, a.region, choice.region,
-                                   query, dims, path, budget, true, searchCopy,
-                                   lower) == 1) {
-      self->commands->move(a, env.regions.at(unsigned(choice.region)));
-      exec.roamCooldown = exec.roamInterval;
-    }
-  };
+  f.ownerWork = [self](auto &a) { self->runStrategicCreatureWork(a); };
   return f;
 }
 

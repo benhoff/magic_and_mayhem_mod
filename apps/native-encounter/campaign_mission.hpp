@@ -365,8 +365,30 @@ private:
                                                     bool allowAir) const;
   void applyAction(const game::ScenarioAction &action);
   void applyDeployment(const game::ScenarioDeploymentAction &dep);
+  unsigned chooseDeploymentSlot(const cs::Continuation &c,
+                                const game::ScenarioDeploymentAction &dep,
+                                int owner, bool isWiz,
+                                unsigned firstCreatureSlot) const;
+  bool initializeDeployedActor(cs::Continuation &c,
+                               const game::ScenarioDeploymentAction &dep,
+                               unsigned chosenSlot, int owner, bool isWiz,
+                               unsigned requestedSpecies,
+                               unsigned firstCreatureSlot,
+                               std::uint32_t &chosenGen);
   void applyTrap(const game::ScenarioTrapAction &trap);
+  void applyTerrainTrap(cs::Continuation &c,
+                        cs::model::OwnedCreatureCommands &commands,
+                        const game::ScenarioTrapAction &trap,
+                        cs::model::Cell targetCell,
+                        game::Pe32TrapTerrainEvent terrainEventKind,
+                        bool &terrainEdited);
+  void applyGenericSpellTrap(cs::Continuation &c,
+                             const game::ScenarioTrapAction &trap,
+                             std::optional<unsigned> targetActorSlot,
+                             cs::model::Cell targetCell);
   void applyCommand(const game::ScenarioCommandAction &cmd);
+  void applyScriptedWizardCast(const game::ScenarioCommandAction &cmd,
+                               const MissionActorBinding *actor);
   void applyDiplomacy(const game::ScenarioDiplomacyAction &dip);
   void applyExperience(const game::ScenarioExperienceAction &xp);
   void applyPortal(std::uint32_t eventId, const game::ScenarioPortalAction &portal);

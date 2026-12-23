@@ -44,6 +44,7 @@ target_compile_options(mnm-main-menu PRIVATE -Wall -Wextra -Werror -pedantic)
 option(MNM_EXPERIMENTAL_MINI_MENUS "Enable unvalidated Mini Menu integration for dedicated validation builds" OFF)
 add_library(mnm-pure-native-battle STATIC
     pure_native_battle.cpp
+    pure_native_battle_wiring.cpp
     pure_native_battle_loop.cpp
     pure_native_battle_overlays.cpp
     pure_native_battle_input.cpp
