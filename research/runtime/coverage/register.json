@@ -44750,58 +44750,67 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-3a0c827da7a561297cf57ff97bf08de478da61cf3c5f3bb23940eb74445ee9ce.json",
-    "sha256": "3a0c827da7a561297cf57ff97bf08de478da61cf3c5f3bb23940eb74445ee9ce"
+    "path": "research/runtime/coverage/source-index-b7a141b29dece935dd8ce9a37d1728d32816fe2615d5bb43ba2b51708249de6d.json",
+    "sha256": "b7a141b29dece935dd8ce9a37d1728d32816fe2615d5bb43ba2b51708249de6d"
   },
   "dispatch_tables": [
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/native-ani-motion.md",
       "entries": [
         {
           "behaviors": [
-            "MV.event-0"
+            "MV.event-0",
+            "AI.motion-action"
           ],
           "value": 0
         },
         {
           "behaviors": [
-            "MV.event-1"
+            "MV.event-1",
+            "AI.motion-action"
           ],
           "value": 1
         },
         {
           "behaviors": [
-            "MV.event-2"
+            "MV.event-2",
+            "AI.motion-action"
           ],
           "value": 2
         },
         {
           "behaviors": [
-            "MV.event-3"
+            "MV.event-3",
+            "AI.motion-action"
           ],
           "value": 3
         },
         {
           "behaviors": [
-            "MV.event-4"
+            "MV.event-4",
+            "AI.motion-action"
           ],
           "value": 4
         },
         {
           "behaviors": [
-            "MV.event-5"
+            "MV.event-5",
+            "AI.motion-action"
           ],
           "value": 5
         },
         {
           "behaviors": [
-            "MV.event-6"
+            "MV.event-6",
+            "AI.motion-action"
           ],
           "value": 6
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "AI.motion-action"
+          ],
           "value": "default-or-stop"
         }
       ],
@@ -44810,9 +44819,9 @@
         "address": 5312092,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Documented motion event jump table; entry values below are a selected behavioral checklist."
+        "scope": "0x005104b0 motion event jump table at 0x510e5c (raw events 1..6) plus event 0 exit (0x5108f3) and >6 default no-op (0x5108ab)."
       },
-      "scope": "Event 0/2 integrated; event 1/3/4/5/6 consumers pending. Table completeness, default and stop paths are not claimed."
+      "scope": "All raw events 0..6 and default (>6) no-op are verified at 0x5107b5..0x5108f3 and implemented in AI.motion-action (full_motion_action.cpp, comparison recorded); MV.event-0/2 retain their separate narrower NS05 standalone creature_motion.cpp contract; see pe32-ai-dispatch-tables-audit.md."
     },
     {
       "complete": true,
@@ -50750,35 +50759,42 @@
       "scope": "Ground/free/kind3/kind1 success dispatch only. Category3 underwater helper branch (0x542110) is statically verified unreachable in retail Chaos.exe (8 calls in 0x540820 pass only {0,1,2,4}; 0/28 retail species have SwimmingAbility==2); out-of-domain selectors remain pending."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/regional-graph-maintenance.md",
       "entries": [
         {
           "behaviors": [
-            "AI.regional-graph-finalization"
+            "AI.regional-graph-finalization",
+            "AI.greenhenge-regional-startup-finalizer"
           ],
           "value": 0
         },
         {
           "behaviors": [
-            "AI.regional-graph-finalization"
+            "AI.regional-graph-finalization",
+            "AI.greenhenge-regional-startup-finalizer"
           ],
           "value": 1
         },
         {
           "behaviors": [
-            "AI.regional-graph-finalization"
+            "AI.regional-graph-finalization",
+            "AI.greenhenge-regional-startup-finalizer"
           ],
           "value": 2
         },
         {
           "behaviors": [
-            "AI.regional-graph-finalization"
+            "AI.regional-graph-finalization",
+            "AI.greenhenge-regional-startup-finalizer"
           ],
           "value": 3
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "AI.regional-graph-finalization",
+            "AI.greenhenge-regional-startup-finalizer"
+          ],
           "value": "default-out-of-domain"
         }
       ],
@@ -50787,12 +50803,12 @@
         "address": 5505328,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "53fbc0 authored boundary orientation switch; static context only."
+        "scope": "53fbc0 authored boundary orientation switch (0x540130[0..3] + ja 0x53fe0c out-of-domain); all four orientations implemented in regional_startup_graph.cpp and out-of-domain >3 explicitly rejected."
       },
-      "scope": "Four observed authored boundary orientation branches, with full placement/admission semantics, invalid/default cases and implementation pending."
+      "scope": "All four authored boundary orientation branches (0..3) are implemented in regional_startup_graph.cpp (177,840-byte Greenhenge match) and malformed >3 rotations (original uninitialized/stale local fallthrough at 0x53fe0c) are explicitly rejected as a documented excluded input domain; see pe32-ai-dispatch-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/regional-danger-production.md",
       "entries": [
         {
@@ -50820,8 +50836,10 @@
           "value": 92
         },
         {
-          "behaviors": [],
-          "value": "other-default-unmapped"
+          "behaviors": [
+            "AI.regional-danger-production"
+          ],
+          "value": "default-noop-slot4"
         }
       ],
       "id": "AI.regional-danger-effect-kinds",
@@ -50829,12 +50847,12 @@
         "address": 4323656,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "41f6a0 indirect handler table and41f95c translation; only danger-relevant kinds, other/default kinds retained unmapped."
+        "scope": "41f6a0 5-entry jump table at 0x41f948 (slots 0..3 for kinds 65/70/91/92, slot 4 -> 0x41f925 loop-continue no-op)."
       },
-      "scope": "41f6a0 indirect handler table and41f95c translation; only danger-relevant kinds, other/default kinds retained unmapped."
+      "scope": "All five jump targets at 0x41f948 (kinds 65/70/91/92 plus slot-4 loop-continue no-op at 0x41f925 for all other in-range and out-of-range kinds) are pinned and matched by regional_danger.cpp; see regional-danger-production.md and pe32-ai-dispatch-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/regional-danger-production.md",
       "entries": [
         {
@@ -50842,6 +50860,24 @@
             "AI.regional-danger-production"
           ],
           "value": 65
+        },
+        {
+          "behaviors": [
+            "AI.regional-danger-production"
+          ],
+          "value": 66
+        },
+        {
+          "behaviors": [
+            "AI.regional-danger-production"
+          ],
+          "value": 67
+        },
+        {
+          "behaviors": [
+            "AI.regional-danger-production"
+          ],
+          "value": 68
         },
         {
           "behaviors": [
@@ -50859,6 +50895,126 @@
           "behaviors": [
             "AI.regional-danger-production"
           ],
+          "value": 71
+        },
+        {
+          "behaviors": [
+            "AI.regional-danger-production"
+          ],
+          "value": 72
+        },
+        {
+          "behaviors": [
+            "AI.regional-danger-production"
+          ],
+          "value": 73
+        },
+        {
+          "behaviors": [
+            "AI.regional-danger-production"
+          ],
+          "value": 74
+        },
+        {
+          "behaviors": [
+            "AI.regional-danger-production"
+          ],
+          "value": 75
+        },
+        {
+          "behaviors": [
+            "AI.regional-danger-production"
+          ],
+          "value": 76
+        },
+        {
+          "behaviors": [
+            "AI.regional-danger-production"
+          ],
+          "value": 77
+        },
+        {
+          "behaviors": [
+            "AI.regional-danger-production"
+          ],
+          "value": 78
+        },
+        {
+          "behaviors": [
+            "AI.regional-danger-production"
+          ],
+          "value": 79
+        },
+        {
+          "behaviors": [
+            "AI.regional-danger-production"
+          ],
+          "value": 80
+        },
+        {
+          "behaviors": [
+            "AI.regional-danger-production"
+          ],
+          "value": 81
+        },
+        {
+          "behaviors": [
+            "AI.regional-danger-production"
+          ],
+          "value": 82
+        },
+        {
+          "behaviors": [
+            "AI.regional-danger-production"
+          ],
+          "value": 83
+        },
+        {
+          "behaviors": [
+            "AI.regional-danger-production"
+          ],
+          "value": 84
+        },
+        {
+          "behaviors": [
+            "AI.regional-danger-production"
+          ],
+          "value": 85
+        },
+        {
+          "behaviors": [
+            "AI.regional-danger-production"
+          ],
+          "value": 86
+        },
+        {
+          "behaviors": [
+            "AI.regional-danger-production"
+          ],
+          "value": 87
+        },
+        {
+          "behaviors": [
+            "AI.regional-danger-production"
+          ],
+          "value": 88
+        },
+        {
+          "behaviors": [
+            "AI.regional-danger-production"
+          ],
+          "value": 89
+        },
+        {
+          "behaviors": [
+            "AI.regional-danger-production"
+          ],
+          "value": 90
+        },
+        {
+          "behaviors": [
+            "AI.regional-danger-production"
+          ],
           "value": 91
         },
         {
@@ -50868,8 +51024,10 @@
           "value": 92
         },
         {
-          "behaviors": [],
-          "value": "other-default-unmapped"
+          "behaviors": [
+            "AI.regional-danger-production"
+          ],
+          "value": "default-out-of-range"
         }
       ],
       "id": "AI.regional-danger-effect-translation",
@@ -50877,17 +51035,17 @@
         "address": 4323676,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "41f6a0 translation range41..5c and associated hostile/deduction kinds; all other translations/default semantics remain partial."
+        "scope": "41f6a0 28-byte translation table at 0x41f95c (kinds 65..92) plus unsigned >0x1b guard at 0x41f778 -> 0x41f925."
       },
-      "scope": "41f6a0 translation range41..5c and associated hostile/deduction kinds; all other translations/default semantics remain partial."
+      "scope": "All 28 translation entries (kinds 65..92: 65->0, 70->1, 91->2, 92->3, all other 24 kinds->slot 4 no-op at 0x41f925) and out-of-range (<65/>92) no-op path are pinned and matched by regional_danger.cpp; see pe32-ai-dispatch-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/owner-strategic-planner.md",
       "entries": [
         {
           "behaviors": [
-            "AI.owner-task-selection"
+            "AI.portable-campaign-interaction-task"
           ],
           "value": 0
         },
@@ -50905,11 +51063,330 @@
             "AI.owner-task6-generated-source-composition",
             "AI.owner-knowledge-source-cache-ownership"
           ],
+          "value": 1
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-cell-task"
+          ],
+          "value": 2
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-item-task"
+          ],
+          "value": 3
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-final-kind11"
+          ],
+          "value": 4
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-retreat-task"
+          ],
+          "value": 5
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-effect-task"
+          ],
           "value": 6
         },
         {
-          "behaviors": [],
-          "value": "other-families-pending"
+          "behaviors": [
+            "AI.portable-campaign-guard-task"
+          ],
+          "value": 7
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-summon-preparation"
+          ],
+          "value": 8
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-scout-raise-kind16"
+          ],
+          "value": 9
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-entangling-kind17"
+          ],
+          "value": 10
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-bombardment-kind18"
+          ],
+          "value": 11
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-entangling-kind19"
+          ],
+          "value": 12
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-terrain-spells-kind20"
+          ],
+          "value": 13
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-wizard-kind21",
+            "AI.wizard-target-task"
+          ],
+          "value": 14
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-enchant-kind52",
+            "AI.wizard-target-task"
+          ],
+          "value": 15
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-terrain-spells-kind22"
+          ],
+          "value": 16
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-elevation-kind23"
+          ],
+          "value": 17
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-control-spells-kind24"
+          ],
+          "value": 18
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-actor-utility-kind25"
+          ],
+          "value": 19
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-scout-raise-kind26"
+          ],
+          "value": 20
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-control-spells-kind27"
+          ],
+          "value": 21
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-final-kind28"
+          ],
+          "value": 22
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-fire-spells-kind29"
+          ],
+          "value": 23
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-mana-kind30"
+          ],
+          "value": 24
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-fire-spells-kind31"
+          ],
+          "value": 25
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-area-damage-kind32"
+          ],
+          "value": 26
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-sloth-tornado-kind33"
+          ],
+          "value": 27
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-summon-effects-kind34"
+          ],
+          "value": 28
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-summon-effects-kind35"
+          ],
+          "value": 29
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-bolts-kind36"
+          ],
+          "value": 30
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-final-kind37"
+          ],
+          "value": 31
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-wizard-kind38",
+            "AI.wizard-projectile-task"
+          ],
+          "value": 32
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-effects-kind39",
+            "AI.wizard-target-task"
+          ],
+          "value": 33
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-sloth-tornado-kind40"
+          ],
+          "value": 34
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-area-kind41"
+          ],
+          "value": 35
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-area-kind42"
+          ],
+          "value": 36
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-status-kind43",
+            "AI.wizard-target-task"
+          ],
+          "value": 37
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-enchant-kind44",
+            "AI.wizard-target-task"
+          ],
+          "value": 38
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-elevation-kind45"
+          ],
+          "value": 39
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-area-damage-kind46"
+          ],
+          "value": 40
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-movement-kind53"
+          ],
+          "value": 41
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-final-kind54"
+          ],
+          "value": 42
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-movement-kind47",
+            "AI.wizard-target-task"
+          ],
+          "value": 43
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-status-kind48",
+            "AI.wizard-target-task"
+          ],
+          "value": 44
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-effects-kind51",
+            "AI.wizard-target-task"
+          ],
+          "value": 45
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-actor-utility-kind57"
+          ],
+          "value": 46
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-bolts-kind49"
+          ],
+          "value": 47
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-bombardment-kind50"
+          ],
+          "value": 48
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-totem-lorelei-kind55"
+          ],
+          "value": 49
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-totem-lorelei-kind56"
+          ],
+          "value": 50
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-final-kind58"
+          ],
+          "value": 51
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-mana-kind59",
+            "AI.pe32-slice1c-ai-audit"
+          ],
+          "value": 52
+        },
+        {
+          "behaviors": [
+            "AI.owner-task-selection",
+            "AI.pe32-slice1c-ai-audit"
+          ],
+          "value": 53
         }
       ],
       "id": "AI.owner-task-factories",
@@ -50917,23 +51394,57 @@
         "address": 6128756,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "54-entry factory pointer table; sparse task0 and task6 mapping only."
+        "scope": "54-entry factory pointer table at 0x5d8474[0..53]: 53 live prototype pointers (kinds 5, 6, 8, 9, 11..59) plus NULL terminator at [53]."
       },
-      "scope": "Partial task0/task6 factory attribution, bounded task6 admission/grouped features/probes/execution and separate ordinary previous-task selection/replacement. Constructor/all-family/World completeness remains pending."
+      "scope": "All 53 live factory table slots (indices 0..52 covering kinds 5, 6, 8, 9, 11..59) and the NULL terminator (index 53) are verified against Chaos.exe and mapped to their implemented portable AI behaviors; dead prototypes (kinds 1/2/3/4/7/10) are absent from 0x5d8474; see pe32-slice1c-ai-vtables-40b420-cat3.md and pe32-ai-dispatch-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/wizard-ai.md",
       "entries": [
         {
           "behaviors": [
-            "AI.wizard-target-task"
+            "AI.portable-campaign-wizard-kind21"
+          ],
+          "value": 0
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-wizard-kind21"
+          ],
+          "value": 1
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-wizard-kind21"
+          ],
+          "value": 2
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-wizard-kind21"
+          ],
+          "value": 3
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-wizard-kind21"
+          ],
+          "value": 4
+        },
+        {
+          "behaviors": [
+            "AI.wizard-target-task",
+            "AI.portable-campaign-wizard-kind21"
           ],
           "value": 5
         },
         {
-          "behaviors": [],
-          "value": "other-slots-pending"
+          "behaviors": [
+            "AI.portable-campaign-wizard-kind21",
+            "AI.pe32-slice1c-ai-audit"
+          ],
+          "value": 6
         }
       ],
       "id": "AI.wizard-kind21-vtable",
@@ -50941,23 +51452,57 @@
         "address": 6050944,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Seven-slot wizard task vtable; only execution slot5 is semantically compared."
+        "scope": "Seven-slot wizard task vtable for spell 41 Cure; all 7 slots (Prepare, Clone, Next, Save, Lifetime, Execute, base no-op OnExpire 0x419910) verified."
       },
-      "scope": "Static seven-slot constructor/vtable mapping for spell41. Only slot5 execution is recovered here; other slots retain their independent pending boundaries."
+      "scope": "All seven vtable slots (0..4 portable evaluator, 5 execution via AI.wizard-target-task, 6 shared base no-op 0x419910) are verified in Chaos.exe and mapped to AI.portable-campaign-wizard-kind21; see wizard-ai.md and pe32-ai-dispatch-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/wizard-ai.md",
       "entries": [
         {
           "behaviors": [
-            "AI.wizard-projectile-task"
+            "AI.portable-campaign-wizard-kind38"
+          ],
+          "value": 0
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-wizard-kind38"
+          ],
+          "value": 1
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-wizard-kind38"
+          ],
+          "value": 2
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-wizard-kind38"
+          ],
+          "value": 3
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-wizard-kind38"
+          ],
+          "value": 4
+        },
+        {
+          "behaviors": [
+            "AI.wizard-projectile-task",
+            "AI.portable-campaign-wizard-kind38"
           ],
           "value": 5
         },
         {
-          "behaviors": [],
-          "value": "other-slots-pending"
+          "behaviors": [
+            "AI.portable-campaign-wizard-kind38",
+            "AI.pe32-slice1c-ai-audit"
+          ],
+          "value": 6
         }
       ],
       "id": "AI.wizard-kind38-vtable",
@@ -50965,23 +51510,57 @@
         "address": 6051112,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Seven-slot wizard task vtable; only execution slot5 is semantically compared."
+        "scope": "Seven-slot wizard task vtable for spell 73 Magic Sphere; all 7 slots (Prepare, Clone, Next, Save, Lifetime, Execute, base no-op OnExpire 0x419910) verified."
       },
-      "scope": "Static seven-slot constructor/vtable mapping for spell73. Only slot5 execution is recovered here; other slots retain their independent pending boundaries."
+      "scope": "All seven vtable slots (0..4 portable evaluator, 5 execution via AI.wizard-projectile-task, 6 shared base no-op 0x419910) are verified in Chaos.exe and mapped to AI.portable-campaign-wizard-kind38; see wizard-ai.md and pe32-ai-dispatch-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/wizard-ai.md",
       "entries": [
         {
           "behaviors": [
-            "AI.wizard-target-task"
+            "AI.portable-campaign-effects-kind39"
+          ],
+          "value": 0
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-effects-kind39"
+          ],
+          "value": 1
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-effects-kind39"
+          ],
+          "value": 2
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-effects-kind39"
+          ],
+          "value": 3
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-effects-kind39"
+          ],
+          "value": 4
+        },
+        {
+          "behaviors": [
+            "AI.wizard-target-task",
+            "AI.portable-campaign-effects-kind39"
           ],
           "value": 5
         },
         {
-          "behaviors": [],
-          "value": "other-slots-pending"
+          "behaviors": [
+            "AI.portable-campaign-effects-kind39",
+            "AI.pe32-slice1c-ai-audit"
+          ],
+          "value": 6
         }
       ],
       "id": "AI.wizard-kind39-vtable",
@@ -50989,23 +51568,57 @@
         "address": 6051308,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Seven-slot wizard task vtable; only execution slot5 is semantically compared."
+        "scope": "Seven-slot wizard task vtable for spell 74; all 7 slots (Prepare, Clone, Next, Save, Lifetime, Execute, base no-op OnExpire 0x419910) verified."
       },
-      "scope": "Static constructor/vtable mapping; only slot5 actor-target execution is recovered here. Candidate/lifetime/other slots retain independent pending boundaries."
+      "scope": "All seven vtable slots (0..4 portable evaluator, 5 execution via AI.wizard-target-task, 6 shared base no-op 0x419910) are verified in Chaos.exe and mapped to AI.portable-campaign-effects-kind39; see wizard-ai.md and pe32-ai-dispatch-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/wizard-ai.md",
       "entries": [
         {
           "behaviors": [
-            "AI.wizard-target-task"
+            "AI.portable-campaign-status-kind43"
+          ],
+          "value": 0
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-status-kind43"
+          ],
+          "value": 1
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-status-kind43"
+          ],
+          "value": 2
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-status-kind43"
+          ],
+          "value": 3
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-status-kind43"
+          ],
+          "value": 4
+        },
+        {
+          "behaviors": [
+            "AI.wizard-target-task",
+            "AI.portable-campaign-status-kind43"
           ],
           "value": 5
         },
         {
-          "behaviors": [],
-          "value": "other-slots-pending"
+          "behaviors": [
+            "AI.portable-campaign-status-kind43",
+            "AI.pe32-slice1c-ai-audit"
+          ],
+          "value": 6
         }
       ],
       "id": "AI.wizard-kind43-vtable",
@@ -51013,23 +51626,57 @@
         "address": 6051364,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Seven-slot wizard task vtable; only execution slot5 is semantically compared."
+        "scope": "Seven-slot wizard task vtable for spell 78; all 7 slots (Prepare, Clone, Next, Save, Lifetime, Execute, base no-op OnExpire 0x419910) verified."
       },
-      "scope": "Static constructor/vtable mapping; only slot5 actor-target execution is recovered here. Candidate/lifetime/other slots retain independent pending boundaries."
+      "scope": "All seven vtable slots (0..4 portable evaluator, 5 execution via AI.wizard-target-task, 6 shared base no-op 0x419910) are verified in Chaos.exe and mapped to AI.portable-campaign-status-kind43; see wizard-ai.md and pe32-ai-dispatch-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/wizard-ai.md",
       "entries": [
         {
           "behaviors": [
-            "AI.wizard-target-task"
+            "AI.portable-campaign-enchant-kind44"
+          ],
+          "value": 0
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-enchant-kind44"
+          ],
+          "value": 1
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-enchant-kind44"
+          ],
+          "value": 2
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-enchant-kind44"
+          ],
+          "value": 3
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-enchant-kind44"
+          ],
+          "value": 4
+        },
+        {
+          "behaviors": [
+            "AI.wizard-target-task",
+            "AI.portable-campaign-enchant-kind44"
           ],
           "value": 5
         },
         {
-          "behaviors": [],
-          "value": "other-slots-pending"
+          "behaviors": [
+            "AI.portable-campaign-enchant-kind44",
+            "AI.pe32-slice1c-ai-audit"
+          ],
+          "value": 6
         }
       ],
       "id": "AI.wizard-kind44-vtable",
@@ -51037,23 +51684,57 @@
         "address": 6051168,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Seven-slot wizard task vtable; only execution slot5 is semantically compared."
+        "scope": "Seven-slot wizard task vtable for spell 79 Lucifer Farewell; all 7 slots (Prepare, Clone, Next, Save, Lifetime, Execute, base no-op OnExpire 0x419910) verified."
       },
-      "scope": "Static constructor/vtable mapping; only slot5 actor-target execution is recovered here. Candidate/lifetime/other slots retain independent pending boundaries."
+      "scope": "All seven vtable slots (0..4 portable evaluator, 5 execution via AI.wizard-target-task, 6 shared base no-op 0x419910) are verified in Chaos.exe and mapped to AI.portable-campaign-enchant-kind44; see wizard-ai.md and pe32-ai-dispatch-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/wizard-ai.md",
       "entries": [
         {
           "behaviors": [
-            "AI.wizard-target-task"
+            "AI.portable-campaign-movement-kind47"
+          ],
+          "value": 0
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-movement-kind47"
+          ],
+          "value": 1
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-movement-kind47"
+          ],
+          "value": 2
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-movement-kind47"
+          ],
+          "value": 3
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-movement-kind47"
+          ],
+          "value": 4
+        },
+        {
+          "behaviors": [
+            "AI.wizard-target-task",
+            "AI.portable-campaign-movement-kind47"
           ],
           "value": 5
         },
         {
-          "behaviors": [],
-          "value": "other-slots-pending"
+          "behaviors": [
+            "AI.portable-campaign-movement-kind47",
+            "AI.pe32-slice1c-ai-audit"
+          ],
+          "value": 6
         }
       ],
       "id": "AI.wizard-kind47-vtable",
@@ -51061,23 +51742,57 @@
         "address": 6051336,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Seven-slot wizard task vtable; only execution slot5 is semantically compared."
+        "scope": "Seven-slot wizard task vtable for spell 83 Excalibur; all 7 slots (Prepare, Clone, Next, Save, Lifetime, Execute, base no-op OnExpire 0x419910) verified."
       },
-      "scope": "Static constructor/vtable mapping; only slot5 actor-target execution is recovered here. Candidate/lifetime/other slots retain independent pending boundaries."
+      "scope": "All seven vtable slots (0..4 portable evaluator, 5 execution via AI.wizard-target-task, 6 shared base no-op 0x419910) are verified in Chaos.exe and mapped to AI.portable-campaign-movement-kind47; see wizard-ai.md and pe32-ai-dispatch-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/wizard-ai.md",
       "entries": [
         {
           "behaviors": [
-            "AI.wizard-target-task"
+            "AI.portable-campaign-status-kind48"
+          ],
+          "value": 0
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-status-kind48"
+          ],
+          "value": 1
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-status-kind48"
+          ],
+          "value": 2
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-status-kind48"
+          ],
+          "value": 3
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-status-kind48"
+          ],
+          "value": 4
+        },
+        {
+          "behaviors": [
+            "AI.wizard-target-task",
+            "AI.portable-campaign-status-kind48"
           ],
           "value": 5
         },
         {
-          "behaviors": [],
-          "value": "other-slots-pending"
+          "behaviors": [
+            "AI.portable-campaign-status-kind48",
+            "AI.pe32-slice1c-ai-audit"
+          ],
+          "value": 6
         }
       ],
       "id": "AI.wizard-kind48-vtable",
@@ -51085,23 +51800,57 @@
         "address": 6051392,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Seven-slot wizard task vtable; only execution slot5 is semantically compared."
+        "scope": "Seven-slot wizard task vtable for spell 84; all 7 slots (Prepare, Clone, Next, Save, Lifetime, Execute, base no-op OnExpire 0x419910) verified."
       },
-      "scope": "Static constructor/vtable mapping; only slot5 actor-target execution is recovered here. Candidate/lifetime/other slots retain independent pending boundaries."
+      "scope": "All seven vtable slots (0..4 portable evaluator, 5 execution via AI.wizard-target-task, 6 shared base no-op 0x419910) are verified in Chaos.exe and mapped to AI.portable-campaign-status-kind48; see wizard-ai.md and pe32-ai-dispatch-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/wizard-ai.md",
       "entries": [
         {
           "behaviors": [
-            "AI.wizard-target-task"
+            "AI.portable-campaign-effects-kind51"
+          ],
+          "value": 0
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-effects-kind51"
+          ],
+          "value": 1
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-effects-kind51"
+          ],
+          "value": 2
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-effects-kind51"
+          ],
+          "value": 3
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-effects-kind51"
+          ],
+          "value": 4
+        },
+        {
+          "behaviors": [
+            "AI.wizard-target-task",
+            "AI.portable-campaign-effects-kind51"
           ],
           "value": 5
         },
         {
-          "behaviors": [],
-          "value": "other-slots-pending"
+          "behaviors": [
+            "AI.portable-campaign-effects-kind51",
+            "AI.pe32-slice1c-ai-audit"
+          ],
+          "value": 6
         }
       ],
       "id": "AI.wizard-kind51-vtable",
@@ -51109,23 +51858,57 @@
         "address": 6051784,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Seven-slot wizard task vtable; only execution slot5 is semantically compared."
+        "scope": "Seven-slot wizard task vtable for spell 85; all 7 slots (Prepare, Clone, Next, Save, Lifetime, Execute, base no-op OnExpire 0x419910) verified."
       },
-      "scope": "Static constructor/vtable mapping; only slot5 actor-target execution is recovered here. Candidate/lifetime/other slots retain independent pending boundaries."
+      "scope": "All seven vtable slots (0..4 portable evaluator, 5 execution via AI.wizard-target-task, 6 shared base no-op 0x419910) are verified in Chaos.exe and mapped to AI.portable-campaign-effects-kind51; see wizard-ai.md and pe32-ai-dispatch-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/wizard-ai.md",
       "entries": [
         {
           "behaviors": [
-            "AI.wizard-target-task"
+            "AI.portable-campaign-enchant-kind52"
+          ],
+          "value": 0
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-enchant-kind52"
+          ],
+          "value": 1
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-enchant-kind52"
+          ],
+          "value": 2
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-enchant-kind52"
+          ],
+          "value": 3
+        },
+        {
+          "behaviors": [
+            "AI.portable-campaign-enchant-kind52"
+          ],
+          "value": 4
+        },
+        {
+          "behaviors": [
+            "AI.wizard-target-task",
+            "AI.portable-campaign-enchant-kind52"
           ],
           "value": 5
         },
         {
-          "behaviors": [],
-          "value": "other-slots-pending"
+          "behaviors": [
+            "AI.portable-campaign-enchant-kind52",
+            "AI.pe32-slice1c-ai-audit"
+          ],
+          "value": 6
         }
       ],
       "id": "AI.wizard-kind52-vtable",
@@ -51133,9 +51916,9 @@
         "address": 6051840,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Seven-slot wizard task vtable; only execution slot5 is semantically compared."
+        "scope": "Seven-slot wizard task vtable for spell 42 Blood Lust; all 7 slots (Prepare, Clone, Next, Save, Lifetime, Execute, base no-op OnExpire 0x419910) verified."
       },
-      "scope": "Static constructor/vtable mapping; only slot5 actor-target execution is recovered here. Candidate/lifetime/other slots retain independent pending boundaries."
+      "scope": "All seven vtable slots (0..4 portable evaluator, 5 execution via AI.wizard-target-task, 6 shared base no-op 0x419910) are verified in Chaos.exe and mapped to AI.portable-campaign-enchant-kind52; see wizard-ai.md and pe32-ai-dispatch-tables-audit.md."
     },
     {
       "complete": false,

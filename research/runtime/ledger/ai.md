@@ -3,6 +3,17 @@
 Record new creature AI, task selection, targeting, casting, and combat
 validation milestones here (newest first).
 
+## 2026-12-23: Seal Slice 1C Verifier CLI & Complete 14 AI/Movement PE32 Dispatch Tables (`0x00540130`, `0x0041f948`/`0x0041f95c`, `0x00510e5c`, `0x005d8474`, 9 Wizard Task Vtables)
+
+- **Slice 1C `verify-pe32-all.py` CLI seal (`tools/verify-pe32-slice1c-ai-audit.py`, `tests/test-pe32-slice1c-ai-audit.py`):** Added `--media`, `--strict`, `--stdout-json`, and `--json` flags (retaining backwards-compatible `--exe`) plus structured `"ok": true` / `"binary": {"anchors": ...}` output (`10` anchors) so `tools/verify-pe32-all.py` runs green across all discovered verifiers.
+- **14 AI & movement dispatch tables closed to `complete: true` (`research/runtime/coverage/register.json`, `research/runtime/pe32-ai-dispatch-tables-audit.md`, `tools/verify-pe32-ai-dispatch-tables.py`, `tests/test-pe32-ai-dispatch-tables.py`):**
+  - `AI.regional-startup-boundary-adjustment` (`0x00540130[0..3]` + `ja 0x53fe0c`): verified all 4 section rotations `0..3` match `reconstruction/creature-ai/regional_startup_graph.cpp` (`relocateRegionalNodes`) and `>3` is explicitly rejected (`AI.regional-graph-finalization`, `AI.greenhenge-regional-startup-finalizer`).
+  - `AI.regional-danger-effect-kinds` (`0x0041f948[0..4]`) & `AI.regional-danger-effect-translation` (`0x0041f95c`, 28 bytes `65..92` + `ja 0x41f925`): verified all 5 jump targets and all 28 translation entries (kinds `65/70/91/92` active, all other 24 in-range and out-of-range kinds no-op at `0x41f925`) match `reconstruction/creature-ai/regional_danger.cpp` (`AI.regional-danger-production`).
+  - `movement-animation-events` (`0x00510e5c[0..5]` inside `0x005104b0`): verified raw events `0..6` and `>6` default no-op match `reconstruction/creature-ai/full_motion_action.cpp` (`AI.motion-action`, `comparison: recorded`), while `MV.event-0/2` retain their narrower NS05 `creature_motion.cpp` contract.
+  - `AI.owner-task-factories` (`0x005d8474[0..53]`): mapped all 53 live factory entries (kinds `5, 6, 8, 9, 11..59`) and NULL terminator `[53]` to their implemented portable `AI.*` behaviors.
+  - All 9 `AI.wizard-kind*-vtable` tables (`21, 38, 39, 43, 44, 47, 48, 51, 52`, `63` vtable slots total): verified every 7-slot vtable (`Prepare`, `Clone`, `Next`, `Save`, `Lifetime`, `Execute`, shared `0x00419910` `OnExpire`) and mapped all 7 slots `0..6` to their portable `AI.portable-campaign-*` and execution behaviors.
+- **Scope boundary:** Static PE32 binary/table verification and register closeout only (`live_equivalence` and `live_replacement` remain unpromoted).
+
 ## 2026-12-23: Slice 1C PE32 AI Audit & Live `0x0040B420` / `+0x7C` Illusion Parity Fixes (`0x0040b420`, `0x0044a0a0..0x0044a3d0`, `0x005416d0`)
 
 - **Static PE32 audit (`research/runtime/pe32-slice1c-ai-vtables-40b420-cat3.md`, `tools/verify-pe32-slice1c-ai-audit.py`, `tests/test-pe32-slice1c-ai-audit.py`):**

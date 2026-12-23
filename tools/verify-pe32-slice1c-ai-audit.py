@@ -225,8 +225,27 @@ def verify_binary(exe_path: Path) -> dict:
     if cat3_targets != {"cache": 0x0054184B, "allowance": 0x00541A36, "success": 0x00542110}:
         raise AssertionError(f"0x005416d0 Category 3 dispatch targets mismatch: {cat3_targets}")
 
+    anchors = {
+        "kind59_save_ret": {"va": "0x0044a3b0", "ok": True},
+        "kind59_lifetime_40": {"va": "0x0044a3c0", "ok": True},
+        "kind59_execute_ret1": {"va": "0x0044a3d0", "ok": True},
+        "ai_compute_factors_og_nwizards": {"va": "0x0040b8b2", "ok": True},
+        "ai_compute_factors_eg_nwizards": {"va": "0x0040cc5f", "ok": True},
+        "ai_compute_factors_wa_avg_mr_bug": {"va": "0x0040dbe0", "ok": True},
+        "ai_compute_factors_wa_avg_danger_bug": {"va": "0x0040dd69", "ok": True},
+        "regional_maint_cat3_cache": {"va": "0x005421f0", "ok": True},
+        "regional_maint_cat3_allowance": {"va": "0x00542204", "ok": True},
+        "regional_maint_cat3_success": {"va": "0x00542218", "ok": True},
+    }
+
     return {
+        "ok": True,
         "sha256": sha,
+        "binary": {
+            "ok": True,
+            "sha256": sha,
+            "anchors": anchors,
+        },
         "ai_task_vtables": len(vtables),
         "live_factory_entries": 53,
         "dead_task_kinds": sorted(DEAD_TASK_CLASSES.keys()),
@@ -240,17 +259,52 @@ def verify_binary(exe_path: Path) -> dict:
     }
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument(
+        "--media",
+        type=Path,
+        default=Path("working/game-nocd"),
+        help="Path to installed No-CD game directory containing Chaos.exe",
+    )
     ap.add_argument(
         "--exe",
         type=Path,
-        default=Path("working/game-nocd/Chaos.exe"),
-        help="Path to No-CD Chaos.exe (40209ca7)",
+        default=None,
+        help="Optional direct path to No-CD Chaos.exe (overrides --media)",
     )
-    args = ap.parse_args()
-    result = verify_binary(args.exe)
-    print(json.dumps(result, indent=2))
+    ap.add_argument("--strict", action="store_true", help="Exit non-zero on failure")
+    ap.add_argument("--stdout-json", action="store_true", help="Emit JSON report to stdout")
+    ap.add_argument("--json", type=Path, help="Optional path to write JSON report")
+    args = ap.parse_args(argv)
+    exe_path = args.exe if args.exe is not None else (args.media / "Chaos.exe")
+    try:
+        result = verify_binary(exe_path)
+    except Exception as exc:
+        result = {"ok": False, "error": str(exc), "binary": {"ok": False, "anchors": {}}}
+        encoded = json.dumps(result, indent=2, sort_keys=True) + "\n"
+        if args.json:
+            args.json.parent.mkdir(parents=True, exist_ok=True)
+            args.json.write_text(encoded, encoding="utf-8")
+        if args.stdout_json:
+            sys.stdout.write(encoded)
+        else:
+            print(f"PE32 Slice 1C AI audit: FAIL ({exc})", file=sys.stderr)
+        return 1
+    encoded = json.dumps(result, indent=2, sort_keys=True) + "\n"
+    if args.json:
+        args.json.parent.mkdir(parents=True, exist_ok=True)
+        args.json.write_text(encoded, encoding="utf-8")
+    if args.stdout_json or (args.exe is not None and not args.strict):
+        sys.stdout.write(encoded)
+    else:
+        print(
+            f"PE32 Slice 1C AI audit: PASS "
+            f"(anchors={len(result['binary']['anchors'])}, "
+            f"vtables={result['ai_task_vtables']}, "
+            f"cases={result['ai_compute_factors_cases']}, "
+            f"5416d0_callers={result['regional_maint_5416d0_callers']})"
+        )
     return 0
 
 

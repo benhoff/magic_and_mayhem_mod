@@ -46,6 +46,24 @@ class Slice1CPe32AuditTests(unittest.TestCase):
         self.assertEqual(res["ai_compute_factors_cases"], 247)
         self.assertEqual(res["regional_maint_5416d0_callers"], 8)
         self.assertTrue(res["regional_maint_cat3_unreachable"])
+        self.assertTrue(res["ok"])
+        self.assertGreaterEqual(len(res["binary"]["anchors"]), 10)
+
+    def test_cli_media_strict_stdout_json(self) -> None:
+        exe = _find_chaos_exe()
+        if exe is None:
+            self.skipTest("Chaos.exe not present in local working directory")
+        import io
+        import json
+        from contextlib import redirect_stdout
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = V.main(["--media", str(exe.parent), "--strict", "--stdout-json"])
+        self.assertEqual(rc, 0)
+        payload = json.loads(buf.getvalue())
+        self.assertTrue(payload["ok"])
+        self.assertGreaterEqual(len(payload["binary"]["anchors"]), 10)
 
 
 if __name__ == "__main__":
