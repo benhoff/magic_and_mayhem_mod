@@ -355,6 +355,12 @@ private:
                          game::ScenarioRunner runner,
                          CampaignMissionConfig config);
   void initializeBindings();
+  void bindInitialArmiesAndPlayer();
+  void initializePlayerPreTickIdleAnimation();
+  void initializeNpcWizardBindings();
+  void populateMpsWorldObjects(cs::model::RandomState &mapRng);
+  void populateMpsWanderingCreatures(cs::model::RandomState &mapRng);
+  void lockInitialKeyCharacterAlliances();
   void initializeChangedLocationSnapshots(const cs::Continuation &baseline);
   void syncDiplomacyToSession();
   int ensureArmyOwner(std::string_view armyName);
@@ -395,6 +401,8 @@ private:
   void applyDialogue(const game::ScenarioAction &action, const game::ScenarioDialogueAction &dlg);
   void dispatchHermesDeparture(const game::ScenarioDialogueAction &dlg);
   void syncItemsAndPortals();
+  void capturePlayerPortalEntry();
+  void advancePortalEntryAnimations();
   void advancePendingInteractions();
   bool executeInteractionAction(const MissionPendingInteraction &pi);
   void updateMissionOutcome();

@@ -1,0 +1,709 @@
+#include "campaign_mission_internal.hpp"
+#include "../command-session/native_geometry.hpp"
+#include "../../reconstruction/animation/controller.hpp"
+#include "species.hpp"
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+namespace mnm::encounter {
+using namespace mission_detail;
+namespace {
+
+int lookupDeployOffset(const std::vector<std::pair<std::int32_t, std::int32_t>> &tbl,
+                       std::int32_t id) {
+  for (const auto &[k, v] : tbl) {
+    if (k == id)
+      return std::clamp(int(v), -100, 100);
+  }
+  return 0;
+}
+
+} // namespace
+
+CampaignMissionSession::CampaignMissionSession(Profile profile,
+                                               std::shared_ptr<const cs::Runtime> runtime,
+                                               cs::LiveSession session,
+                                               game::ScenarioRunner runner,
+                                               CampaignMissionConfig config)
+    : profile_(std::move(profile)),
+      runtime_(std::move(runtime)),
+      session_(std::move(session)),
+      runner_(std::move(runner)),
+      config_(std::move(config)),
+      doors_(config_.doorCatalog) {
+  initializeBindings();
+  syncDiplomacyToSession();
+  initializeChangedLocationSnapshots(session_.continuation());
+  for (const auto &obj : session_.continuation().native.worldObjects) {
+    if (obj.active)
+      knownActiveWorldObjects_.insert(obj.id);
+  }
+}
+
+CampaignMissionSession::CampaignMissionSession(CheckpointRestoreTag,
+                                               Profile profile,
+                                               std::shared_ptr<const cs::Runtime> runtime,
+                                               cs::LiveSession session,
+                                               game::ScenarioRunner runner,
+                                               CampaignMissionConfig config)
+    : profile_(std::move(profile)),
+      runtime_(std::move(runtime)),
+      session_(std::move(session)),
+      runner_(std::move(runner)),
+      config_(std::move(config)),
+      doors_(config_.doorCatalog) {}
+
+CampaignMissionSession CampaignMissionSession::create(const Profile &profile,
+                                                      unsigned seed,
+                                                      game::ScenarioRunner runner,
+                                                      CampaignMissionConfig config) {
+  auto rt = runtime(profile, {}, {}, /*deferOwnerVisibility=*/true);
+  cs::LiveSession live(rt, seed);
+  return CampaignMissionSession(profile, std::move(rt), std::move(live),
+                                std::move(runner), std::move(config));
+}
+
+CampaignMissionSession CampaignMissionSession::fromCheckpoint(
+    const Profile &profile,
+    game::ScenarioRunner runner,
+    const CampaignMissionCheckpoint &cp) {
+  auto rt = runtime(profile, {}, {}, /*deferOwnerVisibility=*/true);
+  auto live = cs::LiveSession::fromState(cp.simulationState, rt);
+  runner.importSnapshot(cp.runnerSnapshot);
+
+  CampaignMissionSession session(CheckpointRestoreTag{}, profile, std::move(rt),
+                                 std::move(live), std::move(runner), cp.config);
+  session.actors_ = cp.actors;
+  session.armyOwners_ = cp.armyOwners;
+  session.portals_ = cp.portals;
+  session.dialogues_ = cp.dialogues;
+  session.pendingInteractions_ = cp.pendingInteractions;
+  session.gainedItems_ = cp.gainedItems;
+  session.awardedIngredients_ = cp.awardedIngredients;
+  session.totalExperience_ = cp.totalExperience;
+  session.outcome_ = cp.outcome;
+  session.stats_ = cp.stats;
+  if (!cp.doorsSnapshot.empty())
+    session.doors_ = game::decodeDoorSystemState(cp.doorsSnapshot, session.config_.doorCatalog);
+  for (const auto &obj : session.session_.continuation().native.worldObjects) {
+    if (obj.active)
+      session.knownActiveWorldObjects_.insert(obj.id);
+  }
+  session.syncDiplomacyToSession();
+  const auto &curCont = session.session_.continuation();
+  const auto &initDims = session.profile_.initial.world.dimensions;
+  const auto &curDims = curCont.world.dimensions;
+  if (initDims.x == curDims.x && initDims.y == curDims.y && initDims.z == curDims.z &&
+      session.profile_.initial.native.cells.size() == curCont.native.cells.size()) {
+    session.initializeChangedLocationSnapshots(session.profile_.initial);
+  } else {
+    session.initializeChangedLocationSnapshots(curCont);
+  }
+  return session;
+}
+
+CampaignMissionSession CampaignMissionSession::fromCheckpointBytes(
+    const Profile &profile,
+    game::ScenarioRunner runner,
+    const game::Bytes &bytes) {
+  return fromCheckpoint(profile, std::move(runner), decodeMissionCheckpoint(bytes));
+}
+
+void CampaignMissionSession::bindInitialArmiesAndPlayer() {
+  // Bind armies from ScenarioDiplomacyState in deterministic order:
+  // playerArmy -> 0; for multi-wizard profiles (>2 controllers), bind each
+  // controller's .wzd name directly to its owner slot 1..wizardCount-1 so
+  // scripted deployments activate the matching controller; otherwise rivalArmy -> 1;
+  // remaining armies -> next unused slots up to 7.
+  armyOwners_.clear();
+  const std::string playerKey = asciiLower(trim(config_.playerArmy));
+  if (!playerKey.empty())
+    armyOwners_[playerKey] = 0;
+  if (profile_.allWizardNames.size() > 2u) {
+    for (std::size_t w = 1; w < profile_.allWizardNames.size() && w < 8u; ++w) {
+      const std::string key = asciiLower(trim(profile_.allWizardNames[w]));
+      if (!key.empty() && key != playerKey && !armyOwners_.count(key))
+        armyOwners_[key] = static_cast<int>(w);
+    }
+  }
+  const std::string rivalKey = asciiLower(trim(config_.rivalArmy));
+  if (!rivalKey.empty() && !armyOwners_.count(rivalKey)) {
+    bool slot1Taken = false;
+    for (const auto &[k, v] : armyOwners_) {
+      (void)k;
+      if (v == 1)
+        slot1Taken = true;
+    }
+    if (!slot1Taken)
+      armyOwners_[rivalKey] = 1;
+  }
+  for (const auto &army : runner_.diplomacy().armyNames())
+    (void)ensureArmyOwner(army);
+
+  const auto &c = session_.continuation();
+  if (c.world.creatures.empty())
+    return;
+
+  // Bind slot 0 to the player wizard.
+  const auto &a0 = c.world.creatures[0];
+  MissionActorBinding b;
+  b.name = config_.playerName.empty() ? "Player" : config_.playerName;
+  b.army = config_.playerArmy.empty() ? b.name : config_.playerArmy;
+  b.slot = 0;
+  b.generation = c.generations.empty() ? 1u : c.generations[0];
+  b.owner = a0.ai.owner;
+  b.speciesId = static_cast<std::int32_t>(a0.ai.type);
+  b.isWizard = (a0.ai.type == 0);
+  b.keyCharacter = true;
+  b.discovered = true;
+  b.lastArenaPosition = a0.ai.position;
+  b.lastScriptPosition = config_.coordTransform.toScript(a0.ai.position);
+  actors_.push_back(std::move(b));
+}
+
+void CampaignMissionSession::initializePlayerPreTickIdleAnimation() {
+  const auto &c = session_.continuation();
+  // Exact Chaos.exe pre-tick-1 wizard idle state: the player wizard is spawned during
+  // battle initialization (before World::Update tick 1) and enters idle (action 1)
+  // before tick 1 begins, so tick 1 does not trigger idleBehavior/idleGesture PRNG draws
+  // on slot 0.
+  if (c.world.creatures.empty() || !c.world.creatures[0].ai.active ||
+      c.world.creatures[0].ai.action != 15u || profile_.native.animation.empty())
+    return;
+
+  session_.mutate([&](cs::Continuation &cont) {
+    auto &a0 = cont.world.creatures[0];
+    const unsigned asset = profile_.native.types.at(a0.ai.type).bodyAsset;
+    if (asset >= profile_.native.animation.size() || cont.native.animation.empty())
+      return;
+    const auto &ani = profile_.native.animation[asset];
+    const unsigned facing =
+        (!cont.execution.empty() ? (cont.execution[0].animationFacing & 7u) : 0u);
+    for (unsigned variant = 0u; variant < 6u; ++variant) {
+      const unsigned baseOff = 64u + variant * 8u;
+      const unsigned seq = baseOff + facing;
+      if (seq + 1u >= ani.starts.size())
+        continue;
+      const unsigned first = ani.starts[seq];
+      const unsigned last = ani.starts[seq + 1u];
+      if (first >= last || last > ani.records.size())
+        continue;
+      std::vector<assets::AnimationRecord> recs(ani.records.begin() + first,
+                                                ani.records.begin() + last);
+      reconstruction::NoCdAnimationController probe(recs);
+      probe.start(false);
+      const auto firstTickEvent = probe.tick();
+      if (firstTickEvent != 0 && variant + 1u < 6u)
+        continue;
+      reconstruction::NoCdAnimationController player(recs);
+      player.start(false);
+      cont.native.animation[0].body = {asset, seq, true, player.state()};
+      a0.ai.action = 1u;
+      if (!cont.execution.empty()) {
+        cont.execution[0].actionCallback = 1u;
+        cont.execution[0].animationOffset = baseOff;
+      }
+      if (!cont.actions.callbacks.empty()) {
+        cont.actions.callbacks[0].sequence = seq;
+        cont.actions.callbacks[0].animationBreak = false;
+      }
+      break;
+    }
+  });
+}
+
+void CampaignMissionSession::initializeNpcWizardBindings() {
+  const auto &c = session_.continuation();
+  const std::size_t wizardCount =
+      (c.native.wizards && !c.native.wizards->controllers.empty())
+          ? std::min(c.native.wizards->controllers.size(), c.world.creatures.size())
+          : std::min<std::size_t>(2u, c.world.creatures.size());
+  if (wizardCount <= 1u)
+    return;
+
+  // Optionally put all NPC wizard slots (1..wizardCount-1) dormant until script
+  // DEPLOYMENT fires, or bind them immediately.
+  if (config_.startEnemyWizardDormant) {
+    session_.mutate([&](cs::Continuation &cont) {
+      cs::NativeCreatureGeometry geom(cont, profile_.native);
+      for (std::size_t w = 1; w < wizardCount; ++w) {
+        auto &wiz = cont.world.creatures[w];
+        if (wiz.ai.active) {
+          geom.reserve(wiz, wiz.ai.position, false);
+          wiz.ai.active = false;
+          wiz.ai.health = 0;
+        }
+        if (w < cont.environment.ownerController.size())
+          cont.environment.ownerController[w] = -1;
+      }
+      // Deactivate default skirmish starter guards (e.g. Brownie / Champion of Chaos
+      // injected by realm_battle.cpp when initialGuards is empty) so scripted campaign
+      // missions only populate creatures deployed by the region script or summoned in play.
+      for (std::size_t s = wizardCount; s < cont.world.creatures.size(); ++s) {
+        auto &guard = cont.world.creatures[s];
+        if (guard.ai.active) {
+          geom.reserve(guard, guard.ai.position, false);
+          guard.ai.active = false;
+          guard.ai.health = 0;
+        }
+        if (cont.native.wizards && s < cont.native.wizards->usedSummonSlots.size())
+          cont.native.wizards->usedSummonSlots[s] = 0u;
+        syncMixedSummonSource(cont, static_cast<unsigned>(s));
+      }
+      if (cont.native.ownerSources)
+        cs::updateNativeWorldPlannerSources(cont);
+    });
+    return;
+  }
+
+  for (std::size_t w = 1; w < wizardCount; ++w) {
+    std::string wName;
+    std::string wArmy;
+    if (w == 1u && profile_.allWizardNames.size() <= 2u) {
+      if (config_.rivalName.empty())
+        continue;
+      wName = config_.rivalName;
+      wArmy = config_.rivalArmy.empty() ? config_.rivalName : config_.rivalArmy;
+    } else {
+      wName = w < profile_.allWizardNames.size() ? profile_.allWizardNames[w] : "";
+      if (wName.empty())
+        wName = (w == 1u && !config_.rivalName.empty()) ? config_.rivalName
+                                                        : ("Wizard_" + std::to_string(w));
+      wArmy = wName;
+    }
+    const auto &aw = c.world.creatures[w];
+    MissionActorBinding b;
+    b.name = std::move(wName);
+    b.army = std::move(wArmy);
+    b.slot = static_cast<unsigned>(w);
+    b.generation = c.generations.size() > w ? c.generations[w] : 1u;
+    b.owner = aw.ai.owner;
+    b.speciesId = static_cast<std::int32_t>(aw.ai.type);
+    b.isWizard = (aw.ai.type == 0);
+    b.keyCharacter = true;
+    b.lastArenaPosition = aw.ai.position;
+    b.lastScriptPosition = config_.coordTransform.toScript(aw.ai.position);
+    actors_.push_back(std::move(b));
+  }
+}
+
+void CampaignMissionSession::populateMpsWorldObjects(cs::model::RandomState &mapRng) {
+  if (!profile_.mps || !config_.populateMpsWorldObjects)
+    return;
+
+  session_.mutate([&](cs::Continuation &cont) {
+    // Campaign missions populate authentic MPS WorldObjects directly, so
+    // clear any synthetic skirmish strategic.items seeded by arena setup.
+    if (cont.native.wizards)
+      cont.native.wizards->strategic.items.clear();
+    const auto dims = cont.world.dimensions;
+    auto inBounds = [&](const cs::model::Cell &p) {
+      return p.x >= 0 && p.x < dims.x && p.y >= 0 && p.y < dims.y && p.z >= 0 && p.z < dims.z;
+    };
+    // 1. Spawn Place of Power WorldObjects (objectId == 61) matching selected powerPoints.
+    for (const auto &pt : profile_.mps->powerPoints) {
+      if (cont.native.worldObjects.size() >= 128u)
+        break;
+      if (!inBounds(pt))
+        continue;
+      cs::NativeWorldObject obj;
+      obj.active = true;
+      obj.objectType = 61u;
+      obj.category = cs::NativeWorldObjectKind::manaArtifact;
+      obj.position = pt;
+      obj.magnitude = 0u;
+      encounter::addWorldObject(cont, obj);
+    }
+    // 2. Spawn MPS artifact placements using exact Chaos.exe 0x004efc80..0x004efee5 roll:
+    //    skip if cell already occupied, break if terrain class == 0x10, then:
+    //    roll = ((mapRng.Next() & 0x7fffffff) % 99) + 1;
+    //    spawn iff roll - clamp(ArtefactDeployOffset[oid], -100, 100) <= spawnChance.
+    for (const auto &art : profile_.mps->artifactSpawns) {
+      if (cont.native.worldObjects.size() >= 128u)
+        break;
+      if (!inBounds(art.position))
+        continue;
+      const std::size_t cellIdx =
+          (std::size_t(art.position.z) * std::size_t(dims.y) + std::size_t(art.position.y)) *
+              std::size_t(dims.x) +
+          std::size_t(art.position.x);
+      if (cellIdx < cont.native.cells.size()) {
+        const auto def = cont.native.cells[cellIdx].kind;
+        if (def != 0u && def < profile_.native.terrain.size() &&
+            profile_.native.terrain[def].classification_94 == 0x10) {
+          break;
+        }
+      }
+      const int roll =
+          int((cs::model::nextRandom(mapRng) & 0x7fffffffu) % 99u) + 1;
+      const int offset = lookupDeployOffset(config_.artefactDeployOffsets,
+                                            static_cast<std::int32_t>(art.objectId));
+      if (roll - offset > art.chance)
+        continue;
+      const auto *spec = profile_.artifactCatalog.find(art.objectId);
+      cs::NativeWorldObject obj;
+      obj.active = true;
+      obj.objectType = art.objectId;
+      if (art.objectId <= 6u && art.objectId != 5u) {
+        obj.category = cs::NativeWorldObjectKind::food;
+        obj.magnitude = spec && spec->healthRestore > 0 ? unsigned(spec->healthRestore) : 40u;
+      } else if (art.objectId == 50u) {
+        obj.category = cs::NativeWorldObjectKind::chest;
+        obj.magnitude = unsigned(std::max(0, art.dataA));
+      } else {
+        obj.category = cs::NativeWorldObjectKind::manaArtifact;
+        if (spec && spec->manaRestore > 0)
+          obj.magnitude = unsigned(spec->manaRestore);
+        else if (spec && spec->initialCharges > 0u)
+          obj.magnitude = spec->initialCharges;
+        else
+          obj.magnitude = 1u;
+      }
+      obj.position = art.position;
+      encounter::addWorldObject(cont, obj);
+    }
+  });
+}
+
+void CampaignMissionSession::populateMpsWanderingCreatures(cs::model::RandomState &mapRng) {
+  if (!profile_.mps || !config_.populateMpsWanderingCreatures ||
+      profile_.mps->creatures.empty() || config_.maxWanderingCreatures <= 0)
+    return;
+
+  int wanderingOwner = ownerForArmy("Wandering");
+  if (wanderingOwner < 0)
+    wanderingOwner = ensureArmyOwner("Wandering");
+
+  session_.mutateWithCommands([&](cs::Continuation &cont,
+                                  cs::model::OwnedCreatureCommands &commands) {
+    const unsigned firstCreatureSlot =
+        (cont.native.wizards && !cont.native.wizards->controllers.empty())
+            ? unsigned(cont.native.wizards->controllers.size())
+            : 2u;
+    // Reserve 6 upper slots for scripted deployments / player summons.
+    const std::size_t maxWanderingPoolSlot =
+        cont.world.creatures.size() > firstCreatureSlot + 6u
+            ? cont.world.creatures.size() - 6u
+            : firstCreatureSlot;
+    auto canUseSlot = [&](unsigned s) {
+      if (cont.native.ownerPlanner) {
+        const auto &primary = *cont.native.ownerPlanner;
+        if (primary.actor == s ||
+            std::find(primary.members.begin(), primary.members.end(), s) !=
+                primary.members.end()) {
+          return false;
+        }
+      }
+      if (cont.native.worldSummonGenerations &&
+          s < cont.native.worldSummonGenerations->size() &&
+          (*cont.native.worldSummonGenerations)[s] == 0u) {
+        return false;
+      }
+      return !cont.world.creatures[s].ai.active;
+    };
+    cs::NativeCreatureGeometry geom(cont, profile_.native);
+    int spawned = 0;
+    for (const auto &mc : profile_.mps->creatures) {
+      if (spawned >= config_.maxWanderingCreatures)
+        break;
+      const int roll =
+          int((cs::model::nextRandom(mapRng) & 0x7fffffffu) % 99u) + 1;
+      const int offset = lookupDeployOffset(config_.creatureDeployOffsets,
+                                            static_cast<std::int32_t>(mc.type));
+      if (roll - offset > int(mc.chance))
+        continue;
+      const auto spIt = profile_.dynamicSpecies.find(mc.type);
+      if (spIt == profile_.dynamicSpecies.end())
+        continue;
+      unsigned chosenSlot = UINT32_MAX;
+      for (unsigned s = firstCreatureSlot; s < maxWanderingPoolSlot; ++s) {
+        if (canUseSlot(s)) {
+          chosenSlot = s;
+          break;
+        }
+      }
+      if (chosenSlot == UINT32_MAX)
+        break;
+      const auto &sp = spIt->second;
+      // Exact Chaos.exe 0x004f055c..0x004f058a: MPS creature record +0x18 (mc.owner)
+      // specifies the PE32 Army_N owner index (0..7), not hardcoded "Wandering".
+      int spawnOwner = wanderingOwner;
+      if (!config_.pe32ArmyIndices.empty() && mc.owner < 8u) {
+        for (const auto &[armyKey, idx] : config_.pe32ArmyIndices) {
+          if (idx == int(mc.owner)) {
+            if (const auto ait = armyOwners_.find(armyKey); ait != armyOwners_.end())
+              spawnOwner = ait->second;
+            else
+              spawnOwner = ensureArmyOwner(armyKey);
+            break;
+          }
+        }
+      }
+      applyLoadedSpeciesToActor(cont, chosenSlot, spawnOwner, sp);
+      auto &actor = cont.world.creatures[chosenSlot];
+      std::optional<cs::model::Cell> stand;
+      if (mc.position.x >= 0 && mc.position.x < cont.world.dimensions.x &&
+          mc.position.y >= 0 && mc.position.y < cont.world.dimensions.y &&
+          mc.position.z >= 0 && mc.position.z < cont.world.dimensions.z &&
+          geom.legal(actor, mc.position)) {
+        stand = mc.position;
+      } else {
+        stand = findLegalStandNear(cont, actor, mc.position, sp.canFly);
+      }
+      if (!stand) {
+        actor.ai.active = false;
+        actor.ai.health = 0;
+        continue;
+      }
+      if (cs::isOrdinaryCombatType(mc.type) && chosenSlot < cont.generations.size() &&
+          chosenSlot >= firstCreatureSlot) {
+        ++cont.generations[chosenSlot];
+      }
+      const std::uint32_t chosenGen =
+          chosenSlot < cont.generations.size() ? cont.generations[chosenSlot] : 1u;
+      actor.ai.active = true;
+      actor.ai.position = *stand;
+      actor.destination = *stand;
+      actor.chosenDestination = *stand;
+      actor.ai.home = *stand;
+      if (!cont.native.regions.empty()) {
+        int bestReg = -1;
+        int bestDist = INT32_MAX;
+        for (std::size_t ri = 0; ri < cont.native.regions.size(); ++ri) {
+          const int d = cs::model::creatureDistance(*stand, cont.native.regions[ri].position,
+                                                    cont.world.dimensions);
+          if (d < bestDist) {
+            bestDist = d;
+            bestReg = int(ri);
+          }
+        }
+        actor.region = bestReg;
+      }
+      cont.execution[chosenSlot].roamHome = *stand;
+      // Exact Chaos.exe 0x004f05da..0x004f060d: MPS parameters[3..5] populate
+      // roamRange (+0xbdb), roamKind (+0xbdf), and flag704 (+0x704);
+      // CreatureDef.WanderDist (+0x6a6501) populates roamAnnulus (+0xbe3).
+      cont.execution[chosenSlot].roamRange = mc.roamRange;
+      cont.execution[chosenSlot].roamKind = mc.roamKind;
+      actor.ai.flag704 = mc.flag704 != 0;
+      geom.snap(actor, *stand);
+      geom.reserve(actor, *stand, true);
+      commands.reset(actor);
+      if (cont.native.ownerVisibility &&
+          chosenSlot < cont.native.ownerVisibility->definitions.size()) {
+        cont.native.ownerVisibility->definitions[chosenSlot] = sp.sight;
+        const auto &sharing = cont.native.ownerVisibility->sharing;
+        const unsigned ao = static_cast<unsigned>(spawnOwner);
+        for (unsigned observer = 0; observer < 8u; ++observer) {
+          actor.ai.visible[observer] =
+              (observer == ao || (cont.world.relation[ao][observer] && sharing[ao][observer]))
+                  ? 30
+                  : 0;
+        }
+      }
+      resetCombatSlot(cont, chosenSlot, sp.maximumHealth);
+      if (cs::isOrdinaryCombatType(mc.type) && chosenSlot >= firstCreatureSlot) {
+        if (cont.native.worldSummonGenerations &&
+            chosenSlot < cont.native.worldSummonGenerations->size()) {
+          (*cont.native.worldSummonGenerations)[chosenSlot] = chosenGen;
+        }
+        if (cont.native.wizards && chosenSlot < cont.native.wizards->usedSummonSlots.size())
+          cont.native.wizards->usedSummonSlots[chosenSlot] = 1u;
+      }
+      syncMixedSummonSource(cont, chosenSlot);
+      // Exact Chaos.exe 0x004f058a -> 0x00506290 -> 0x00520790: each spawned
+      // wandering creature consumes 2 mainRng draws (0x00516870 + 0x0050dbe4).
+      (void)cs::model::nextRandom(mapRng);
+      (void)cs::model::nextRandom(mapRng);
+      ++spawned;
+    }
+  });
+}
+
+void CampaignMissionSession::lockInitialKeyCharacterAlliances() {
+  // Exact Chaos.exe 0x00560d20..0x00560db0 -> 0x00465650(playerArmy, 1):
+  // If a DEPLOYMENT event marks KeyCharacter = True for an actor that already exists
+  // on mission load, lock its army's alliance against friendly-fire betrayal.
+  for (const auto &keyChar : runner_.keyDeploymentCharacters()) {
+    if (const auto *existing = findActor(keyChar)) {
+      if (!existing->army.empty() && !config_.playerArmy.empty() &&
+          !eqIgnoreCase(existing->army, config_.playerArmy)) {
+        runner_.lockArmyAlliance(existing->army, config_.playerArmy, true);
+      }
+    }
+  }
+}
+
+void CampaignMissionSession::initializeBindings() {
+  bindInitialArmiesAndPlayer();
+  if (session_.continuation().world.creatures.empty())
+    return;
+
+  initializePlayerPreTickIdleAnimation();
+  initializeNpcWizardBindings();
+
+  // Populate authentic MPS WorldObjects (Chaos.exe 0x004efc80..0x004efee5 + PoP object 61)
+  // and MPS wandering creatures (Chaos.exe 0x004f0320..0x004f06a0) for stitched regions.
+  if (profile_.mps && (config_.populateMpsWorldObjects || config_.populateMpsWanderingCreatures)) {
+    auto mapRng = cs::model::seedRandom(config_.mpsDeploySeed);
+    populateMpsWorldObjects(mapRng);
+
+    // Advance mainRng across draws consumed between DeployArtefacts (0x004efc80)
+    // and DeployCreatures (0x004f0320):
+    //   1. DeployPoP optional weighted picks (0x004f06b0..0x004f09a0)
+    //   2. GetWizardStartPos optional friendly start pick (0x004f09e0..0x004f0d5a)
+    //   3. Player wizard Creature::SetSpeciesAndOwner initial idle draws
+    //      (0x00470681 -> 0x00506290 -> 0x00520790: 0x00516870 + 0x0050dbe4 = 2 draws)
+    const unsigned preCreatureDraws =
+        profile_.mps->popRngDraws + profile_.mps->wizardStartRngDraws + 2u;
+    for (unsigned d = 0u; d < preCreatureDraws; ++d)
+      (void)cs::model::nextRandom(mapRng);
+
+    populateMpsWanderingCreatures(mapRng);
+  }
+
+  lockInitialKeyCharacterAlliances();
+}
+
+void CampaignMissionSession::initializeChangedLocationSnapshots(
+    const cs::Continuation &baseline) {
+  const auto &baselineCells = baseline.native.cells;
+  const auto baselineDims = baseline.world.dimensions;
+  changedLocationSnapshots_.clear();
+  if (baselineCells.empty() || baselineDims.x <= 0 || baselineDims.y <= 0 || baselineDims.z <= 0)
+    return;
+  const std::size_t expectedSize =
+      std::size_t(baselineDims.x) * std::size_t(baselineDims.y) * std::size_t(baselineDims.z);
+  if (baselineCells.size() < expectedSize)
+    return;
+
+  auto wrapCoord = [](int v, int dim) {
+    while (v < 0)
+      v += dim;
+    while (v >= dim)
+      v -= dim;
+    return v;
+  };
+  const bool identityTransform =
+      config_.coordTransform.scriptWidth <= 0 || config_.coordTransform.scriptHeight <= 0 ||
+      config_.coordTransform.arenaWidth <= 4 || config_.coordTransform.arenaHeight <= 4;
+
+  // Exact Chaos.exe 0x0056094c..0x00560b30: snapshot up to 100 initial map tile IDs
+  // across all ChangedLocation boxes so buildWorldView() detects live terrain edits.
+  std::size_t totalCached = 0u;
+  for (const auto &locName : runner_.changedLocationNames()) {
+    if (totalCached >= game::kPe32MaxChangedLocationTiles)
+      break;
+    const auto boxes = runner_.areas().findAreas(locName);
+    if (boxes.empty())
+      continue;
+    ChangedLocationSnapshot snap;
+    snap.locationName = locName;
+    for (const auto &box : boxes) {
+      if (totalCached >= game::kPe32MaxChangedLocationTiles)
+        break;
+      const int zMin = std::clamp(box.minPoint.z, 0, baselineDims.z - 1);
+      const int zMax = std::clamp(box.maxPoint.z, 0, baselineDims.z - 1);
+      for (int z = zMin; z <= zMax && totalCached < game::kPe32MaxChangedLocationTiles; ++z) {
+        for (int y = box.minPoint.y;
+             y <= box.maxPoint.y && totalCached < game::kPe32MaxChangedLocationTiles; ++y) {
+          for (int x = box.minPoint.x;
+               x <= box.maxPoint.x && totalCached < game::kPe32MaxChangedLocationTiles; ++x) {
+            int ax = 0;
+            int ay = 0;
+            int az = z;
+            if (identityTransform) {
+              ax = wrapCoord(x, baselineDims.x);
+              ay = wrapCoord(y, baselineDims.y);
+            } else {
+              const auto mapped = config_.coordTransform.toArena({x, y, z}, baselineDims.z);
+              ax = std::clamp(mapped.x, 0, baselineDims.x - 1);
+              ay = std::clamp(mapped.y, 0, baselineDims.y - 1);
+              az = std::clamp(mapped.z, 0, baselineDims.z - 1);
+            }
+            const std::size_t idx =
+                (std::size_t(az) * std::size_t(baselineDims.y) + std::size_t(ay)) *
+                    std::size_t(baselineDims.x) +
+                std::size_t(ax);
+            if (idx < baselineCells.size()) {
+              snap.baselineTiles.emplace_back(idx, baselineCells[idx].kind);
+              ++totalCached;
+            }
+          }
+        }
+      }
+    }
+    if (!snap.baselineTiles.empty())
+      changedLocationSnapshots_.push_back(std::move(snap));
+  }
+}
+
+void CampaignMissionSession::syncDiplomacyToSession() {
+  const auto &dip = runner_.diplomacy();
+  const auto &names = dip.armyNames();
+  if (names.empty())
+    return;
+  for (const auto &n : names)
+    (void)ensureArmyOwner(n);
+
+  session_.mutate([&](cs::Continuation &c) {
+    for (unsigned i = 0; i < 8; ++i)
+      c.world.relation[i][i] = 1;
+    if (c.native.ownerVisibility) {
+      for (auto &row : c.native.ownerVisibility->sharing)
+        row.fill(0u);
+    }
+    if (c.native.regionalDanger) {
+      for (unsigned i = 0; i < 8; ++i) {
+        c.native.regionalDanger->inputs.shared[i].fill(0u);
+        c.native.regionalDanger->inputs.shared[i][i] = 1u;
+      }
+    }
+    for (std::size_t i = 0; i < names.size(); ++i) {
+      const int ownerA = ownerForArmy(names[i]);
+      if (ownerA < 0 || ownerA >= 8)
+        continue;
+      for (std::size_t j = 0; j < names.size(); ++j) {
+        const int ownerB = ownerForArmy(names[j]);
+        if (ownerB < 0 || ownerB >= 8 || ownerA == ownerB)
+          continue;
+        const bool friendly = dip.areFriendly(names[i], names[j]);
+        // Exact Chaos.exe (0x460b30 / 0x4616f4 / 0x460c90 / 0x55378f):
+        // Army_N F/E relations set +0x18 only; vision sharing (+0x20) defaults
+        // to 0 and is enabled only by explicit DIPLOMACY ViewArmy/CanView events.
+        // sharing[sourceOwner][viewerOwner] means viewerOwner sees through
+        // sourceOwner's eyes, matching dip.canView(viewer=names[j], viewed=names[i]).
+        const bool shareVision = dip.canView(names[j], names[i]);
+        c.world.relation[static_cast<std::size_t>(ownerA)][static_cast<std::size_t>(ownerB)] =
+            friendly ? 1u : 0u;
+        if (c.native.ownerVisibility) {
+          c.native.ownerVisibility->sharing[static_cast<std::size_t>(ownerA)]
+                                           [static_cast<std::size_t>(ownerB)] =
+              shareVision ? 1u : 0u;
+        }
+        if (c.native.regionalDanger) {
+          c.native.regionalDanger->inputs.shared[static_cast<std::size_t>(ownerA)]
+                                                [static_cast<std::size_t>(ownerB)] =
+              shareVision ? 1u : 0u;
+        }
+      }
+    }
+    if (c.native.ownerVisibility) {
+      const auto &sharing = c.native.ownerVisibility->sharing;
+      for (auto &actor : c.world.creatures) {
+        if (!actor.ai.active || actor.ai.owner < 0 || actor.ai.owner >= 8)
+          continue;
+        const auto ao = static_cast<std::size_t>(actor.ai.owner);
+        for (std::size_t obs = 0; obs < 8u; ++obs) {
+          if (obs == ao || (c.world.relation[ao][obs] && sharing[ao][obs]))
+            actor.ai.visible[obs] = 30;
+          else if (c.native.tick == 0u)
+            actor.ai.visible[obs] = 0;
+        }
+      }
+    }
+  });
+}
+
+} // namespace mnm::encounter
