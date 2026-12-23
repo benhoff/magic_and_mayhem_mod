@@ -1078,6 +1078,162 @@ void testPe32LosProjectileEdgeBranches() {
     expectTrue(oobZ.empty(), "blast_wave_negative_z_skipped");
 }
 
+void testStage2WaveAGaps09_10_12() {
+    // 1. GAP-1K-09 (0x004EB1B9 & 0x004EB3F6): Totem-pillar collapse & attached effect teardown.
+    {
+        std::vector<Pe32BlastTerrainRecord> terrain(0x170u);
+        terrain[1].blastResistance = 10u;
+        terrain[1].destroyedMorphKind = 0u; // morphs to air
+        terrain[0x150u].blastResistance = 10u;
+        Pe32BlastMorphCellState totemCell{};
+        totemCell.kind = 0x150u;
+        bool collapsedTotem = false;
+        Pe32BlastEffectCallbacks cb{};
+        cb.collapseTotemColumn = [&](std::int32_t, std::int32_t, std::int32_t) {
+            collapsedTotem = true;
+            return true;
+        };
+        const auto totemEdits = pe32ApplyBlastDamageToCell(
+            {2, 2, 1}, 50, 8, 8, 4, terrain,
+            [&](std::int32_t, std::int32_t, std::int32_t) { return totemCell; },
+            [&](std::int32_t, std::int32_t, std::int32_t, const Pe32BlastMorphCellState&) {},
+            &cb);
+        expectTrue(collapsedTotem && totemEdits.empty(),
+                   "gap1k09_totem_tile_triggers_column_collapse_and_returns");
+
+        Pe32BlastMorphCellState wallCell{};
+        wallCell.kind = 1u;
+        bool toreDownAir = false;
+        cb.onTileDestroyed = [&](std::int32_t, std::int32_t, std::int32_t, bool becameAir) {
+            toreDownAir = becameAir;
+        };
+        const auto wallEdits = pe32ApplyBlastDamageToCell(
+            {2, 2, 1}, 50, 8, 8, 4, terrain,
+            [&](std::int32_t, std::int32_t, std::int32_t) { return wallCell; },
+            [&](std::int32_t, std::int32_t, std::int32_t, const Pe32BlastMorphCellState& s) {
+                wallCell = s;
+            },
+            &cb);
+        expectTrue(wallEdits.size() == 1u && toreDownAir,
+                   "gap1k09_destroyed_tile_calls_attached_effect_teardown");
+    }
+
+    // 2. GAP-1K-10 (0x00488995 type-0x23 continuation & 0x00488BD0 StepVerticalDrop).
+    {
+        bool tileBroken = false;
+        const auto res35 = pe32SweepLinearProjectileSegment(
+            {32, 32, 24}, {160, 32, 24}, 64, 71, 0, 200, 0, 16, 16, 8,
+            [&](std::int32_t tx, std::int32_t, std::int32_t, std::int32_t, std::int32_t, std::int32_t) {
+                return tx == 2 && !tileBroken;
+            },
+            nullptr, 0u, /*effectType=*/0x23,
+            [&](std::int32_t tx, std::int32_t, std::int32_t) {
+                if (tx == 2) {
+                    tileBroken = true;
+                    return true;
+                }
+                return false;
+            });
+        expectTrue(tileBroken && res35.outcome == Pe32ProjectileOutcome::InFlight,
+                   "gap1k10_type35_breaks_terrain_and_continues_flight");
+
+        // StepVerticalDrop: caster self-hit skip, mode 3 pass-through, quarter-Z solid stop, wall-0x40 relink skip.
+        std::array<Pe32ProjectileTarget, 2> dropTargets{};
+        dropTargets[0].creatureId = 7; // caster -> must skip (G02)
+        dropTargets[0].subPos = {32, 32, 32};
+        dropTargets[0].hitbox = Pe32CreatureHitbox::init(2, false);
+        dropTargets[1].creatureId = 9; // non-caster victim
+        dropTargets[1].subPos = {32, 32, 32};
+        dropTargets[1].hitbox = Pe32CreatureHitbox::init(2, false);
+
+        auto cellProbe = [](std::int32_t tx, std::int32_t ty, std::int32_t tz) {
+            Pe32VerticalDropCellInfo ci{};
+            if (tx == 1 && ty == 1 && tz == 2)
+                ci.occupant = 9u;
+            if (tx == 1 && ty == 1 && tz == 3)
+                ci.occupant = 7u;
+            if (tx == 1 && ty == 1 && tz == 1) {
+                ci.tileId = 5u;
+                ci.flags0b = 0x40u;
+            }
+            return ci;
+        };
+        const auto dropMode3 = pe32StepVerticalDrop(
+            {48, 48, 44}, 12, /*mode=*/3, /*casterId=*/7, 8, 8, 6,
+            cellProbe,
+            [](std::int32_t, std::int32_t, std::int32_t tz, std::int32_t, std::int32_t, std::int32_t qz) {
+                return tz == 1 && qz == 3;
+            },
+            dropTargets.data(), dropTargets.size());
+        expectTrue(dropMode3.hitCreatureId == 9 && dropMode3.hitCreatures.size() == 1u &&
+                       dropMode3.returnCode == 0 && dropMode3.finalSubPos.z == 32,
+                   "gap1k10_vertical_drop_skips_caster_and_passes_through_in_mode3");
+
+        const auto dropHitWall = pe32StepVerticalDrop(
+            {48, 48, 34}, 10, /*mode=*/1, /*casterId=*/7, 8, 8, 6,
+            cellProbe,
+            [](std::int32_t, std::int32_t, std::int32_t tz, std::int32_t, std::int32_t, std::int32_t) {
+                return tz == 1;
+            },
+            nullptr, 0u);
+        expectTrue(dropHitWall.returnCode == 1 && dropHitWall.skippedRelinkOnWall40,
+                   "gap1k10_vertical_drop_stops_on_quarter_z_solid_and_skips_wall40_relink");
+    }
+
+    // 3. GAP-1K-12 (0x004F13F0 IsFootprintBlocked & 0x004F5230 FindNearestValidPlacement).
+    {
+        // Unlocked door (0x80) bypasses base occupancy; upper class_94==0 passes; class_94>0 blocks; OOB headroom blocks.
+        const bool unlockedPasses = !pe32IsFootprintBlocked(
+            {2, 2, 1}, 1, 2, -1, 8, 8, 4,
+            [](std::int32_t, std::int32_t, std::int32_t tz) {
+                Pe32FootprintCellState s{};
+                if (tz == 1) { s.flags = 0x83u; s.occupant = 5u; } // 0x80 door bypass
+                if (tz == 2) { s.tileId = 12u; s.classification94 = 0; } // class 0 passable
+                return s;
+            });
+        expectTrue(unlockedPasses, "gap1k12_footprint_unlocked_door_and_upper_class0_pass");
+
+        const bool upperClassBlocks = pe32IsFootprintBlocked(
+            {2, 2, 1}, 1, 2, -1, 8, 8, 4,
+            [](std::int32_t, std::int32_t, std::int32_t tz) {
+                Pe32FootprintCellState s{};
+                if (tz == 2) { s.tileId = 12u; s.classification94 = 16; }
+                return s;
+            });
+        const bool oobHeadroomBlocks = pe32IsFootprintBlocked(
+            {2, 2, 3}, 1, 2, -1, 8, 8, 4,
+            [](std::int32_t, std::int32_t, std::int32_t) { return Pe32FootprintCellState{}; });
+        expectTrue(upperClassBlocks && oobHeadroomBlocks,
+                   "gap1k12_footprint_upper_class94_and_oob_z_block");
+
+        // FindNearestValidPlacement: dz=+3 + downward gravity drop onto z=0 + species 22 skips occupied fallback.
+        Pe32NearestPlacementInput pin{};
+        pin.anchor = {3, 3, 5};
+        pin.speciesId = 1;
+        pin.mapWidthTiles = 8;
+        pin.mapHeightTiles = 8;
+        pin.mapDepthTiles = 8;
+        std::uint32_t rng = 1u;
+        const auto dropRes = pe32FindNearestValidPlacement(
+            pin, [&]() { return rng++; },
+            [](Pe32IntVec3) { return true; },
+            [](Pe32IntVec3) { return false; },
+            [](Pe32IntVec3 q) { return q.z == 0; }, // ground only at z=0 (5 tiles down -> gravity settle!)
+            [](Pe32IntVec3) { return true; });
+        expectTrue(dropRes.found && dropRes.cell.z == 0 && !dropRes.usedOccupiedFallback,
+                   "gap1k12_placement_gravity_drop_settles_to_z0");
+
+        pin.speciesId = 0x16; // Spying Eye never latches occupied fallback
+        const auto sp22NoFallback = pe32FindNearestValidPlacement(
+            pin, [&]() { return rng++; },
+            [](Pe32IntVec3) { return true; },
+            [](Pe32IntVec3) { return false; },
+            [](Pe32IntVec3 q) { return q.z == 0; },
+            [](Pe32IntVec3) { return false; }); // all cells occupied
+        expectTrue(!sp22NoFallback.found, "gap1k12_placement_species22_rejects_occupied_fallback");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -1102,6 +1258,7 @@ int main() {
     testBresenhamPath4f61f0();
     testRandomUnusedPopAllocation4f0e70();
     testPe32LosProjectileEdgeBranches();
+    testStage2WaveAGaps09_10_12();
     if (gFailures != 0) {
         std::cerr << gFailures << " failure(s)\n";
         return EXIT_FAILURE;

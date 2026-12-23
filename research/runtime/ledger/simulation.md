@@ -3,6 +3,20 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## 2026-12-23: Stage-2 `1–2 KB` Guard-Clause Parity Wave A (`GAP-1K-08`–`GAP-1K-12`, `GAP-1K-14`)
+
+Resolved six medium/low-priority Stage-2 `1–2 KB` PE32 guard-clause bundles from
+[pe32-cfg-guard-clause-checklist-1k-2k.md](../pe32-cfg-guard-clause-checklist-1k-2k.md)
+(raising verified arms from `790 [x] / 214 [~] / 74 [ ]` to `841 [x] / 189 [~] / 48 [ ]`):
+
+- **`GAP-1K-08` (`0x004f09e0`, `game/simulation/pe32_doors_traps_ai.{hpp,cpp}`, `apps/native-encounter/realm_battle_mps_terrain.cpp`):** Added exact `pe32SelectWizardStartPos` (occupied skip, per-`argOwner` enemy filter, pass-1 wizard proximity exclusion, pass-2 relaxed retry, guaranteed-100 vs weighted `SIM_RNG % totalWeight` pick) and wired it after `DeployPoP` using the live `mapRng`.
+- **`GAP-1K-09` (`0x004eb040`, `game/simulation/pe32_los_projectile.{hpp,cpp}`, `apps/native-encounter/spell_catalog.cpp`):** Added `Pe32BlastEffectCallbacks` (`collapseTotemColumn` on `[0x14d..0x16e]` + `onTileDestroyed` attached totem/Fire teardown) and wired both live in `applyNativeBlastTerrainDamage`.
+- **`GAP-1K-10` (`0x00488bd0`, `0x004883f0`, `game/simulation/pe32_los_projectile.{hpp,cpp}`, `apps/native-encounter/spell_catalog_advance.cpp`):** Added `pe32StepVerticalDrop` (27-neighbor `0x5e1780` sweep with slot-0 `(0,0,0)` per `0x488e6d`, caster exclusion, `0x40` relink skip, quarter-Z `0x4e10e0` solidity, `mode == 3` pass-through) and `effectType == 0x23` terrain-destruction continuation on `pe32SweepLinearProjectileSegment`; wired quarter-Z `pe32IsTerrainVoxelSolid` + `0x4000` + caster exclusion into live `stepFallingTerrainCollapse` / `stepFallingWorldObject`.
+- **`GAP-1K-11` (`0x0048fdd0`, `0x00492450`, `apps/native-encounter/spell_catalog.cpp`, `apps/native-encounter/spell_catalog_advance.cpp`):** Wired `pe32StepTotemWarmupSlice` live during totem warmup ticks (per-slice creature/item abort, Fire/Blob cancel, slice-1 `kPe32SoundTotemRise` cue); fixed `stepTangleVinePillar` top-of-map Z guard (`0x0049248e`) and `0x31` occupant-below entangle (`0x00492768`).
+- **`GAP-1K-12` (`0x004f13f0`, `0x004f5230`, `game/simulation/pe32_los_projectile.{hpp,cpp}`, `apps/native-encounter/spell_catalog{,_delivery}.cpp`):** Added exact `pe32IsFootprintBlocked` (`flags & 0x80` door bypass, OOB Z reject, upper `classification_94 > 0` vs `== 0`) and `pe32FindNearestValidPlacement` (`dz = 0..3` incl `z = 0`, flying/aquatic waterline bypass, downward gravity drop, species-22 fallback exclusion + latch + reachability), wired into Spell `86` and upgraded `findLegalStandNear`.
+- **`GAP-1K-14` (`0x00468b10`, `0x004eff00`, `apps/native-encounter/combat_world_artifacts.cpp`, `apps/native-encounter/realm_battle_arena_setup.cpp`):** Implemented `keyUnlock` (`16`/`51`/`52`) adjacent locked-chest unlock + `0x3f3` failure buzzer, Food/Holy Water effect-pool exhaustion buzzers, and QuickBattle `classification_94 == 0x10` solid-tile filtering.
+- **Verification & scope boundary:** Added regression coverage in `tests/pe32-doors-traps-ai-test.cpp`, `tests/pe32-los-projectile-test.cpp`, and `tests/pure-native-spell-artifact-parity-test.cpp` (suite #26 `Stage2GuardGaps1k2kWaveAParity`); static PE32 recovery and pure-native regression tests only (`live_equivalence` and `live_replacement` remain unpromoted).
+
 ## 2026-12-23: Wire Slice 1A Pure-Native `Effect` Helpers Live (`GAP-07`: `ET 45`, Falling Waterline, `ET 64`, `ET 71`)
 
 Wired all four previously helper-only Slice 1A pure-native `Effect` evaluators from `game/simulation/pe32_spell_handlers.cpp` into live `apps/native-encounter/` and `apps/scene-session/`:

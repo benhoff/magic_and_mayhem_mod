@@ -264,8 +264,12 @@ struct Pe32ProjectileStepResult {
 };
 
 // Exact 0x004883f0 sub-step linear sweep checking Z bounds, 8x8x4 terrain voxels,
+// type-0x23 (35) terrain-destruction continuation (0x00488995),
 // creature 16x16 hitboxes (skipping caster unless SPELL_34, skipping all for SPELL_68,
 // skipping species 0x1b), and max range (dist/2 > spellRange + 32).
+using Pe32Type35TerrainHitFn =
+    std::function<bool(std::int32_t tx, std::int32_t ty, std::int32_t tz)>;
+
 Pe32ProjectileStepResult pe32SweepLinearProjectileSegment(
     Pe32IntVec3 startSub,
     Pe32IntVec3 targetSub,
@@ -278,6 +282,46 @@ Pe32ProjectileStepResult pe32SweepLinearProjectileSegment(
     std::int32_t mapHeightTiles,
     std::int32_t mapDepthTiles,
     const Pe32VoxelSolidProbe& isVoxelBlocked,
+    const Pe32ProjectileTarget* targets,
+    std::size_t targetCount,
+    std::int32_t effectType = 0,
+    const Pe32Type35TerrainHitFn& onType35TerrainHit = {});
+
+// Exact 0x00488BD0 Spell::StepVerticalDrop (GAP-1K-10):
+// Steps a falling effect downward by `steps` fine-Z units (1 fineZ per step),
+// gathering up to 27 neighbor creatures (0x5e1780, skipping casterId),
+// checking quarter-Z terrain solidity (0x4e10e0) and tile wall flag 0x40,
+// signaling destination cell effect-chain relink unless cellFlags & 0x40,
+// and continuing past creature hits when mode == 3 (0x00489008).
+struct Pe32VerticalDropCellInfo {
+    std::uint16_t tileId = 0u;
+    std::uint16_t occupant = 0xffffu;
+    std::uint8_t flags0b = 0u; // bit 0x40 blocks chain relink and stops fall
+};
+
+struct Pe32VerticalDropResult {
+    // 0 = creature hit (or mode==3 hit), 1 = solid terrain / Z<0, 2 = still falling
+    std::int32_t returnCode = 2;
+    Pe32IntVec3 finalSubPos{};
+    std::int32_t hitCreatureId = -1;
+    std::vector<std::int32_t> hitCreatures;
+    bool relinkedCell = false;
+    bool skippedRelinkOnWall40 = false;
+};
+
+using Pe32VerticalDropCellProbe =
+    std::function<Pe32VerticalDropCellInfo(std::int32_t tx, std::int32_t ty, std::int32_t tz)>;
+
+Pe32VerticalDropResult pe32StepVerticalDrop(
+    Pe32IntVec3 startSub,
+    std::int32_t steps,
+    std::int32_t mode,
+    std::int32_t casterId,
+    std::int32_t mapWidthTiles,
+    std::int32_t mapHeightTiles,
+    std::int32_t mapDepthTiles,
+    const Pe32VerticalDropCellProbe& probeCell,
+    const Pe32VoxelSolidProbe& isVoxelSolid,
     const Pe32ProjectileTarget* targets,
     std::size_t targetCount);
 
@@ -616,8 +660,19 @@ bool pe32ApplyTerrainMorphFlags(Pe32BlastMorphCellState& cell,
                                 std::uint32_t newKind,
                                 const std::vector<Pe32BlastTerrainRecord>& terrain) noexcept;
 
+// Optional 0x004EB040 effect teardown hooks (GAP-1K-09):
+//  - collapseTotemColumn (0x004eb1b9): called when blasted tile is in totem
+//    range [0x14d..0x16e]; returns true if an active totem pillar collapsed.
+//  - onTileDestroyed (0x004eb3f6): called after morphing a tile so attached
+//    totem (0x21) can collapse and attached Fire (0x0e) can be destroyed if air.
+struct Pe32BlastEffectCallbacks {
+    std::function<bool(std::int32_t wx, std::int32_t wy, std::int32_t wz)> collapseTotemColumn;
+    std::function<void(std::int32_t wx, std::int32_t wy, std::int32_t wz, bool becameAir)> onTileDestroyed;
+};
+
 // Exact 0x004EB040 (MapCell::ApplyBlastDamage) + 0x004EB490 (10-neighbor
-// chain destruction) + cascading residual-power morphing (0x004EB457..0x004EB46B).
+// chain destruction) + cascading residual-power morphing (0x004EB457..0x004EB46B)
+// + totem-column collapse (0x004EB1B9) and attached effect teardown (0x004EB3F6).
 std::vector<Pe32BlastTerrainEdit> pe32ApplyBlastDamageToCell(
     Pe32IntVec3 pos,
     std::int32_t blastPower,
@@ -626,7 +681,8 @@ std::vector<Pe32BlastTerrainEdit> pe32ApplyBlastDamageToCell(
     std::int32_t mapDepthTiles,
     const std::vector<Pe32BlastTerrainRecord>& terrain,
     const Pe32BlastMorphCellGetter& getCell,
-    const Pe32BlastMorphCellSetter& setCell);
+    const Pe32BlastMorphCellSetter& setCell,
+    const Pe32BlastEffectCallbacks* effectCallbacks = nullptr);
 
 // Exact 0x004A02E0 outer blast-wave terrain application loop over the 6,859-entry
 // sorted radial DDA table, applying 0x004EB040 to every cell with wavePower > 0.
@@ -637,7 +693,8 @@ std::vector<Pe32BlastTerrainEdit> pe32ApplyBlastWaveToTerrain(
     std::int32_t mapDepthTiles,
     const std::vector<Pe32BlastTerrainRecord>& terrain,
     const Pe32BlastMorphCellGetter& getCell,
-    const Pe32BlastMorphCellSetter& setCell);
+    const Pe32BlastMorphCellSetter& setCell,
+    const Pe32BlastEffectCallbacks* effectCallbacks = nullptr);
 
 // ===========================================================================
 // 10c. PE32 Terrain Cell Reset (0x004EB8A0)
@@ -1005,5 +1062,69 @@ Pe32PoPAllocationResult pe32AllocateRandomUnusedPoP(
     std::int32_t mapHeightTiles,
     bool popBlockClassIs16,
     const std::function<std::uint32_t()>& nextRandom);
+
+// ===========================================================================
+// 20. PE32 Map::IsFootprintBlocked (0x004F13F0) &
+//     Map::FindNearestValidPlacement (0x004F5230) (GAP-1K-12)
+// ===========================================================================
+
+struct Pe32FootprintCellState {
+    std::uint16_t tileId = 0u;
+    std::uint16_t occupant = 0xffffu;
+    std::uint16_t flags = 0u; // bit 0x0003 occupied, bit 0x0080 unlocked door
+    std::int32_t classification94 = 0;
+};
+
+using Pe32FootprintCellProbe =
+    std::function<Pe32FootprintCellState(std::int32_t tx, std::int32_t ty, std::int32_t tz)>;
+
+// Exact 0x004F13F0 Map::IsFootprintBlocked:
+//  - G03 (0x004f1465): base flags & 0x80 unlocked-door bypasses occupancy check
+//  - G05 (0x004f14ae): upper slice z + k >= mapDepth returns true (blocked)
+//  - G06 (0x004f14ba): upper slice flags & 0x80 bypasses both occupant & terrain
+//  - G07 (0x004f14f0): upper slice tileId != 0 with classification_94 > 0 returns true
+//    (classification_94 == 0 above base is passable)
+bool pe32IsFootprintBlocked(Pe32IntVec3 pos,
+                            std::int32_t footprintWidth,
+                            std::int32_t footprintHeight,
+                            std::int32_t ignoreSlot,
+                            std::int32_t mapWidthTiles,
+                            std::int32_t mapHeightTiles,
+                            std::int32_t mapDepthTiles,
+                            const Pe32FootprintCellProbe& probeCell);
+
+struct Pe32NearestPlacementInput {
+    Pe32IntVec3 anchor{};
+    std::int32_t speciesId = 0;       // species 0x16 (22) never latches occupied fallback
+    bool canFly = false;              // [edi+8] != 0 bypasses gravity/support
+    std::int32_t movementKind = 0;    // 2 == aquatic (bypasses support when z < waterLevel)
+    std::int32_t waterLevel = 0;
+    std::int32_t mapWidthTiles = 0;
+    std::int32_t mapHeightTiles = 0;
+    std::int32_t mapDepthTiles = 0;
+    bool wrapToroidal = true;
+};
+
+struct Pe32NearestPlacementResult {
+    bool found = false;
+    bool usedOccupiedFallback = false;
+    Pe32IntVec3 cell{};
+};
+
+// Exact 0x004F5230 Map::FindNearestValidPlacement:
+//  - Concentric rings r = 0..5, k = 0..r, 8-octant local R250 bag
+//  - G03 (0x004f5503): dz in 0..3 probing z + dz < mapDepth then z - dz >= 0 (incl z=0)
+//  - G04 (0x004f561c): flying or aquatic (movementKind==2 && z < waterLevel) bypasses drop
+//  - G05 (0x004f5665): downward gravity drop while z > 0 && !isSupported && below legal+unblocked
+//  - G06 (0x004f57cd): occupied cell latches first fallback (unless species==22);
+//    subsequent unoccupied cell requires isReachable(latched, cand) when latched.
+Pe32NearestPlacementResult pe32FindNearestValidPlacement(
+    const Pe32NearestPlacementInput& in,
+    const std::function<std::uint32_t()>& rngNext,
+    const std::function<bool(Pe32IntVec3)>& isLegalCell,
+    const std::function<bool(Pe32IntVec3)>& isBlockedCell,
+    const std::function<bool(Pe32IntVec3)>& isSupportedGround,
+    const std::function<bool(Pe32IntVec3)>& isUnoccupiedCell,
+    const std::function<bool(Pe32IntVec3, Pe32IntVec3)>& isReachable = {});
 
 } // namespace mnm::game

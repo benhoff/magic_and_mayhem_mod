@@ -1680,4 +1680,110 @@ Pe32AiLoadoutTrialResult pe32OptimizeAiWizardLoadout(
     return best;
 }
 
+Pe32WizardStartSelection pe32SelectWizardStartPos(
+    const std::vector<Pe32WizardStartAnchor>& anchors,
+    std::int32_t requestedMode,
+    std::int32_t argOwner,
+    const std::vector<Pe32AiGridCell>& activeWizards,
+    std::int32_t mapWidthTiles,
+    std::int32_t mapHeightTiles,
+    const std::function<std::uint32_t()>& rngNext) {
+    Pe32WizardStartSelection out{};
+    const std::int32_t halfW = mapWidthTiles / 2;
+    const std::int32_t halfH = mapHeightTiles / 2;
+
+    auto torusAbsDelta = [](std::int32_t a, std::int32_t b, std::int32_t span) -> std::int32_t {
+        std::int32_t d = a - b;
+        if (d < 0)
+            d = -d;
+        if (span > 0 && d > span / 2)
+            d = span - d;
+        return d;
+    };
+
+    for (int pass = 0; pass < 2; ++pass) {
+        const bool relaxed = (pass == 1);
+        struct Candidate {
+            std::size_t index = 0u;
+            std::int32_t cumWeight = 0;
+        };
+        std::vector<Candidate> candidates;
+        std::int32_t totalWeight = 0;
+
+        for (std::size_t i = 0; i < anchors.size(); ++i) {
+            const auto& a = anchors[i];
+            // G01 (0x004f0af2): skip occupied anchor cell.
+            if (a.occupied)
+                continue;
+            // G02 (0x004f0b1c): match mode.
+            if (a.mode != requestedMode)
+                continue;
+            // G03 (0x004f0b3b / 0x004f0b53): per-owner filter.
+            if (requestedMode == 2) {
+                if (argOwner != -1 && a.owner != argOwner)
+                    continue;
+            } else {
+                if (argOwner != -1)
+                    continue;
+            }
+            // G04 (0x004f0b6b): pass-1 non-enemy proximity exclusion against active wizards.
+            if (requestedMode != 2 && !relaxed && !activeWizards.empty() &&
+                halfW > 0 && halfH > 0) {
+                bool tooClose = false;
+                for (const auto& w : activeWizards) {
+                    const std::int32_t dx = torusAbsDelta(a.x, w.x, mapWidthTiles);
+                    const std::int32_t dy = torusAbsDelta(a.y, w.y, mapHeightTiles);
+                    if (dx < halfW && dy < halfH) {
+                        tooClose = true;
+                        break;
+                    }
+                }
+                if (tooClose)
+                    continue;
+            }
+            // G06 guaranteed arm: chance == 100 returns immediately with 0 RNG draws.
+            if (a.chance == 100) {
+                out.found = true;
+                out.usedRelaxedPass = relaxed;
+                out.anchorIndex = i;
+                out.x = a.x;
+                out.y = a.y;
+                out.z = a.z;
+                out.rngDraws = 0u;
+                return out;
+            }
+            if (a.chance > 0)
+                totalWeight += a.chance;
+            candidates.push_back({i, totalWeight});
+        }
+
+        // G05 (0x004f0cbf): retry with relaxedPass if pass-1 found 0 candidates.
+        if (candidates.empty())
+            continue;
+
+        std::size_t chosenIdx = candidates.front().index;
+        if (totalWeight > 0) {
+            const std::uint32_t raw = rngNext ? rngNext() : 0u;
+            out.rngDraws = 1u;
+            const std::int32_t r = static_cast<std::int32_t>(
+                (raw & 0x7fffffffu) % static_cast<std::uint32_t>(totalWeight));
+            for (const auto& c : candidates) {
+                if (r < c.cumWeight) {
+                    chosenIdx = c.index;
+                    break;
+                }
+            }
+        }
+        out.found = true;
+        out.usedRelaxedPass = relaxed;
+        out.anchorIndex = chosenIdx;
+        out.x = anchors[chosenIdx].x;
+        out.y = anchors[chosenIdx].y;
+        out.z = anchors[chosenIdx].z;
+        return out;
+    }
+
+    return out;
+}
+
 } // namespace mnm::game

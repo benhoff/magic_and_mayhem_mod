@@ -875,10 +875,23 @@ void placeActorsAndFinalizeBattle(DecodedRealmBattleInputs &d, Profile &p) {
       (d.quickBattleArtefacts.value_or(0u) > 0u || d.quickBattleManaSprites.value_or(0u) > 0u)) {
     std::vector<cs::model::Cell> candidates;
     auto pushInBounds = [&](const cs::model::Cell &cell) {
-      if (cell.x >= 0 && cell.x < dims.x && cell.y >= 0 && cell.y < dims.y &&
-          cell.z >= 0 && cell.z < dims.z) {
-        candidates.push_back(cell);
+      if (cell.x < 0 || cell.x >= dims.x || cell.y < 0 || cell.y >= dims.y ||
+          cell.z < 0 || cell.z >= dims.z) {
+        return;
       }
+      // Exact Chaos.exe 0x004effdf (GAP-1K-14): skip solid tiles with classification_94 == 0x10.
+      const std::size_t idx =
+          (std::size_t(cell.z) * std::size_t(dims.y) + std::size_t(cell.y)) *
+              std::size_t(dims.x) +
+          std::size_t(cell.x);
+      if (idx < p.initial.native.cells.size()) {
+        const unsigned kind = p.initial.native.cells[idx].kind;
+        if (kind != 0u && kind < p.native.terrain.size() &&
+            p.native.terrain[kind].classification_94 == 0x10) {
+          return;
+        }
+      }
+      candidates.push_back(cell);
     };
     if (p.mps) {
       for (const auto &k6 : p.mps->kind6ArtifactAnchors)

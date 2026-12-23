@@ -138,50 +138,83 @@ void stepTangleVinePillar(cs::Continuation &c, const Profile &profile,
     cur.extended.reset();
   };
 
-  if (z < 0 || z >= dims.z) {
+  if (z < 0) {
     deactivate();
     return;
   }
-  const std::size_t idx =
-      (std::size_t(z) * std::size_t(dims.y) + std::size_t(aim.y)) *
-          std::size_t(dims.x) +
-      std::size_t(aim.x);
-  if (idx >= c.native.cells.size()) {
-    deactivate();
-    return;
-  }
-  if (heightStep > 0 && c.native.cells[idx].kind != 0u) {
-    deactivate();
-    return;
-  }
-  // Exact Chaos.exe 0x00492450..0x00492630: only empty-occupant cells grow vine
-  // blocks and draw from world simulation PRNG (0x006e1ac8 = c.native.random).
-  if (c.native.cells[idx].occupant == 0xffffu) {
-    std::uint16_t vineTile = 0x89u;
-    const unsigned curKind = c.native.cells[idx].kind;
-    if (heightStep == 0) {
-      const bool lowOrEmpty =
-          curKind == 0u ||
-          (curKind < profile.native.terrain.size() &&
-           profile.native.terrain[curKind].classification_94 < 2);
-      if (lowOrEmpty) {
-        const std::uint32_t r = m::nextRandom(c.native.random);
-        vineTile = static_cast<std::uint16_t>((r & 1u) + 0x81u);
-      }
-    } else if (heightStep == maxHeight || z >= dims.z - 1) {
-      const std::uint32_t r = m::nextRandom(c.native.random);
-      vineTile = static_cast<std::uint16_t>(((r & 0x7fffffffu) % 5u) + 0x83u);
-    } else {
-      const std::uint32_t r = m::nextRandom(c.native.random);
-      vineTile = static_cast<std::uint16_t>(((r & 0x7fffffffu) % 12u) + 0x75u);
+  // Exact Chaos.exe 0x0049248e (G01): when z + step >= mapZ, skip tile write and
+  // jump to 0x4927f5 so heightStep == 1 wing-split and step increment still run!
+  if (z < dims.z) {
+    const std::size_t idx =
+        (std::size_t(z) * std::size_t(dims.y) + std::size_t(aim.y)) *
+            std::size_t(dims.x) +
+        std::size_t(aim.x);
+    if (idx >= c.native.cells.size()) {
+      deactivate();
+      return;
     }
-    if (vineTile < profile.native.terrain.size()) {
-      c.native.cells[idx].kind = vineTile;
-      c.native.cells[idx].links =
-          static_cast<std::uint16_t>((c.native.cells[idx].links & 0xfffcu) | 0x0200u);
-      ++c.native.cellEpoch;
-      cs::NativeCreatureGeometry geom(c, profile.native);
-      geom.syncEditedCell(idx);
+    if (heightStep > 0 && c.native.cells[idx].kind != 0u) {
+      deactivate();
+      return;
+    }
+    // Exact Chaos.exe 0x00492450..0x00492630: only empty-occupant cells grow vine
+    // blocks and draw from world simulation PRNG (0x006e1ac8 = c.native.random).
+    if (c.native.cells[idx].occupant == 0xffffu) {
+      std::uint16_t vineTile = 0x89u;
+      const unsigned curKind = c.native.cells[idx].kind;
+      if (heightStep == 0) {
+        const bool lowOrEmpty =
+            curKind == 0u ||
+            (curKind < profile.native.terrain.size() &&
+             profile.native.terrain[curKind].classification_94 < 2);
+        if (lowOrEmpty) {
+          const std::uint32_t r = m::nextRandom(c.native.random);
+          vineTile = static_cast<std::uint16_t>((r & 1u) + 0x81u);
+        }
+      } else if (heightStep == maxHeight || z >= dims.z - 1) {
+        const std::uint32_t r = m::nextRandom(c.native.random);
+        vineTile = static_cast<std::uint16_t>(((r & 0x7fffffffu) % 5u) + 0x83u);
+      } else {
+        const std::uint32_t r = m::nextRandom(c.native.random);
+        vineTile = static_cast<std::uint16_t>(((r & 0x7fffffffu) % 12u) + 0x75u);
+      }
+      if (vineTile < profile.native.terrain.size()) {
+        c.native.cells[idx].kind = vineTile;
+        c.native.cells[idx].links =
+            static_cast<std::uint16_t>((c.native.cells[idx].links & 0xfffcu) | 0x0200u);
+        ++c.native.cellEpoch;
+        cs::NativeCreatureGeometry geom(c, profile.native);
+        geom.syncEditedCell(idx);
+      }
+    }
+
+    // Exact Chaos.exe 0x0049275d..0x004927f3 (G06): when heightStep == 1 or
+    // (heightStep >= 2 and cell below has an occupant), trigger the 0x31 vine
+    // entangle sub-effect on the occupant in the cell below.
+    const bool belowOccupied =
+        (z > 0) && [&]() {
+          const std::size_t bIdx =
+              (std::size_t(z - 1) * std::size_t(dims.y) + std::size_t(aim.y)) *
+                  std::size_t(dims.x) +
+              std::size_t(aim.x);
+          return bIdx < c.native.cells.size() &&
+                 c.native.cells[bIdx].occupant != 0xffffu;
+        }();
+    if (heightStep == 1 || (heightStep >= 2 && belowOccupied)) {
+      if (z > 0) {
+        const std::size_t bIdx =
+            (std::size_t(z - 1) * std::size_t(dims.y) + std::size_t(aim.y)) *
+                std::size_t(dims.x) +
+            std::size_t(aim.x);
+        if (bIdx < c.native.cells.size()) {
+          const unsigned occ = c.native.cells[bIdx].occupant;
+          if (occ < c.world.creatures.size() && living(c.world.creatures[occ]) &&
+              !isAllied(c, int(owner), c.world.creatures[occ].ai.owner) &&
+              !isTargetMagicImmune(c, occ, &profile)) {
+            c.world.creatures[occ].block723 = 1u;
+          }
+        }
+      }
     }
   }
 
@@ -872,13 +905,16 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
   }
 }
 
-void stepFallingTerrainCollapse(cs::Continuation &c,
+void stepFallingTerrainCollapse(cs::Continuation &c, const Profile &profile,
                                 const cs::NativeConsequences &fx,
                                 cs::NativeWizardEffect &e) {
   auto &ex = *e.extended;
   // Exact Chaos.exe EffectType 0x17 (0x00496827 -> 0x00488bd0 -> 0x00499d75..0x0049a240):
-  // falling collapsed terrain tile accelerates 1 fineZ/tick^2, runs shared waterline/landing
-  // dispatch via pe32EvaluateFallingEffectWaterlineAndLanding, and crushes creatures in its cell.
+  // falling collapsed terrain tile accelerates 1 fineZ/tick^2, checks quarter-Z
+  // voxel solidity (0x00488f96 / 0x004e10e0) + wall flag 0x4000, skips casterId
+  // self-hit (0x00488cd1), runs shared waterline/landing dispatch via
+  // pe32EvaluateFallingEffectWaterlineAndLanding, and crushes creatures underneath with
+  // (collapseWeight / 2) * ((fallSpeed >> 5) + 1).
   if (ex.appliedCount == 0u) {
     ex.appliedCount = 1u;
     ex.pulseCounter = 0u;
@@ -886,6 +922,7 @@ void stepFallingTerrainCollapse(cs::Continuation &c,
   const std::uint32_t prevFineZ = static_cast<std::uint32_t>(std::max(0, ex.strength));
   const unsigned steps = ex.pulseCounter++;
   const auto dims = c.world.dimensions;
+  int cachedQuarterZ = -1;
   std::uint32_t gravityStepResult = 3u; // 0=surface, 1=impact, 2=OOB cleanup, 3=still falling
   for (unsigned st = 0u; st < steps && gravityStepResult == 3u; ++st) {
     --ex.strength;
@@ -896,23 +933,44 @@ void stepFallingTerrainCollapse(cs::Continuation &c,
     const int newCellZ = ex.strength >> 4;
     if (newCellZ != ex.aim.z) {
       ex.aim.z = newCellZ;
-      if (ex.aim.x >= 0 && ex.aim.x < dims.x && ex.aim.y >= 0 &&
-          ex.aim.y < dims.y && newCellZ >= 0 && newCellZ < dims.z) {
-        const std::size_t cellIdx =
-            (std::size_t(newCellZ) * std::size_t(dims.y) + std::size_t(ex.aim.y)) *
-                std::size_t(dims.x) +
-            std::size_t(ex.aim.x);
-        if (cellIdx < c.native.cells.size() && c.native.cells[cellIdx].kind != 0u) {
-          gravityStepResult = 0u;
-          break;
-        }
-      } else {
+      if (ex.aim.x < 0 || ex.aim.x >= dims.x || ex.aim.y < 0 ||
+          ex.aim.y >= dims.y || newCellZ < 0 || newCellZ >= dims.z) {
         gravityStepResult = 2u;
         break;
       }
     }
+    const int qz = (ex.strength >> 2) & 3;
+    if (qz != cachedQuarterZ) {
+      cachedQuarterZ = qz;
+      if (ex.aim.x >= 0 && ex.aim.x < dims.x && ex.aim.y >= 0 &&
+          ex.aim.y < dims.y && ex.aim.z >= 0 && ex.aim.z < dims.z) {
+        const std::size_t cellIdx =
+            (std::size_t(ex.aim.z) * std::size_t(dims.y) + std::size_t(ex.aim.y)) *
+                std::size_t(dims.x) +
+            std::size_t(ex.aim.x);
+        if (cellIdx < c.native.cells.size()) {
+          const auto &cell = c.native.cells[cellIdx];
+          if (cell.kind != 0u) {
+            bool solid = true;
+            if (cell.kind < profile.native.terrain.size()) {
+              const auto *mask = reinterpret_cast<const game::Pe32VoxelMask32 *>(
+                  profile.native.terrain[cell.kind].unknown_00.data());
+              solid = game::pe32IsTerrainVoxelSolid(*mask, 4, 4, qz);
+            }
+            if (solid || (cell.flags & 0x4000u) != 0u) {
+              gravityStepResult = 0u;
+              break;
+            }
+          }
+        }
+      }
+    }
     for (auto &a : c.world.creatures) {
       if (!living(a))
+        continue;
+      // Exact 0x00488cd1 (G02): skip caster self-hit when casterId is set.
+      if (ex.source != UINT32_MAX && ex.source < c.world.creatures.size() &&
+          a.ai.slot == ex.source && ex.hopsRemaining == 1u)
         continue;
       const int w = int(std::max(1u, a.width));
       const int h = int(std::max(1u, a.height));
@@ -952,6 +1010,7 @@ void stepFallingWorldObject(cs::Continuation &c, const Profile &profile,
   const std::uint32_t prevFineZ = static_cast<std::uint32_t>(std::max(0, ex.strength));
   const unsigned steps = ex.pulseCounter++;
   const auto dims = c.world.dimensions;
+  int cachedQuarterZ = -1;
   std::uint32_t gravityStepResult = 3u;
   for (unsigned st = 0u; st < steps && gravityStepResult == 3u; ++st) {
     --ex.strength;
@@ -963,6 +1022,15 @@ void stepFallingWorldObject(cs::Continuation &c, const Profile &profile,
     }
     const int newCellZ = ex.strength >> 4;
     if (newCellZ != ex.aim.z) {
+      if (ex.aim.x < 0 || ex.aim.x >= dims.x || ex.aim.y < 0 ||
+          ex.aim.y >= dims.y || newCellZ < 0 || newCellZ >= dims.z) {
+        gravityStepResult = 2u;
+        break;
+      }
+    }
+    const int qz = (ex.strength >> 2) & 3;
+    if (qz != cachedQuarterZ || newCellZ != ex.aim.z) {
+      cachedQuarterZ = qz;
       if (ex.aim.x >= 0 && ex.aim.x < dims.x && ex.aim.y >= 0 &&
           ex.aim.y < dims.y && newCellZ >= 0 && newCellZ < dims.z) {
         const std::size_t cellIdx =
@@ -970,15 +1038,21 @@ void stepFallingWorldObject(cs::Continuation &c, const Profile &profile,
                 std::size_t(dims.x) +
             std::size_t(ex.aim.x);
         if (cellIdx < c.native.cells.size() && c.native.cells[cellIdx].kind != 0u) {
-          gravityStepResult = 0u;
-          break;
+          const auto &cell = c.native.cells[cellIdx];
+          bool solid = true;
+          if (cell.kind < profile.native.terrain.size()) {
+            const auto *mask = reinterpret_cast<const game::Pe32VoxelMask32 *>(
+                profile.native.terrain[cell.kind].unknown_00.data());
+            solid = game::pe32IsTerrainVoxelSolid(*mask, 4, 4, qz);
+          }
+          if (solid || (cell.flags & 0x4000u) != 0u) {
+            gravityStepResult = 0u;
+            break;
+          }
         }
-        ex.aim.z = newCellZ;
-      } else {
-        gravityStepResult = 2u;
-        break;
       }
     }
+    ex.aim.z = newCellZ;
   }
   const auto fallOut = game::pe32EvaluateFallingEffectWaterlineAndLanding(
       true, e.active, 0x3du, ex.aim.z, prevFineZ,

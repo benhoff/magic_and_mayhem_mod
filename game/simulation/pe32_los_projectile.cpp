@@ -768,7 +768,9 @@ Pe32ProjectileStepResult pe32SweepLinearProjectileSegment(
     std::int32_t mapDepthTiles,
     const Pe32VoxelSolidProbe& isVoxelBlocked,
     const Pe32ProjectileTarget* targets,
-    std::size_t targetCount) {
+    std::size_t targetCount,
+    std::int32_t effectType,
+    const Pe32Type35TerrainHitFn& onType35TerrainHit) {
     const std::int32_t wSub = mapWidthTiles << 5;
     const std::int32_t hSub = mapHeightTiles << 5;
     const std::int32_t dSub = mapDepthTiles << 4;
@@ -809,8 +811,15 @@ Pe32ProjectileStepResult pe32SweepLinearProjectileSegment(
         const std::int32_t vy = (y >> 2) & 7;
         const std::int32_t vz = (z >> 2) & 3;
 
-        if (isVoxelBlocked && isVoxelBlocked(tx, ty, tz, vx, vy, vz))
-            return {Pe32ProjectileOutcome::HitTerrain, {x, y, z}, -1, dist};
+        if (isVoxelBlocked && isVoxelBlocked(tx, ty, tz, vx, vy, vz)) {
+            // Exact 0x00488995: effectType == 0x23 (35) invokes 0x48ecf0 terrain-damage
+            // callback and continues sweeping if the tile was cleared (WORD [tile] == 0).
+            if (effectType == 0x23 && onType35TerrainHit && onType35TerrainHit(tx, ty, tz)) {
+                // Tile destroyed to air -> continue flight.
+            } else {
+                return {Pe32ProjectileOutcome::HitTerrain, {x, y, z}, -1, dist};
+            }
+        }
 
         // Creature collision (0x004889fc..0x00488a50): skipped for SPELL_68 (0x44);
         // skips caster unless SPELL_34 (0x22); skips species 0x1b.
@@ -838,6 +847,142 @@ Pe32ProjectileStepResult pe32SweepLinearProjectileSegment(
     }
 
     return {Pe32ProjectileOutcome::InFlight, {x, y, z}, -1, dist};
+}
+
+Pe32VerticalDropResult pe32StepVerticalDrop(
+    Pe32IntVec3 startSub,
+    std::int32_t steps,
+    std::int32_t mode,
+    std::int32_t casterId,
+    std::int32_t mapWidthTiles,
+    std::int32_t mapHeightTiles,
+    std::int32_t mapDepthTiles,
+    const Pe32VerticalDropCellProbe& probeCell,
+    const Pe32VoxelSolidProbe& isVoxelSolid,
+    const Pe32ProjectileTarget* targets,
+    std::size_t targetCount) {
+    Pe32VerticalDropResult out{};
+    out.returnCode = 2;
+    out.finalSubPos = startSub;
+    if (steps <= 0 || mapWidthTiles <= 0 || mapHeightTiles <= 0 || mapDepthTiles <= 0)
+        return out;
+
+    std::int32_t curX = wrapPositive(startSub.x, mapWidthTiles << 5);
+    std::int32_t curY = wrapPositive(startSub.y, mapHeightTiles << 5);
+    std::int32_t curZ = startSub.z;
+    std::int32_t curCellZ = curZ >> 4;
+    std::int32_t cachedQuarterZ = -1;
+
+    auto gatherCandidates = [&](std::int32_t cx, std::int32_t cy, std::int32_t cz,
+                                std::array<const Pe32ProjectileTarget*, 27>& cands) {
+        cands.fill(nullptr);
+        if (!probeCell || !targets || targetCount == 0u)
+            return;
+        for (std::size_t n = 0u; n < 27u; ++n) {
+            // Exact 0x00488e6d..0x00488e77: slot n == 0 inspects current cell (0, 0, 0);
+            // slots 1..26 index kPe32NeighborOffsets27[n] (0x005e1780).
+            const Pe32IntVec3 off = (n == 0u) ? Pe32IntVec3{0, 0, 0} : kPe32NeighborOffsets27[n];
+            const std::int32_t nz = cz + off.z;
+            if (nz < 0 || nz >= mapDepthTiles)
+                continue;
+            const std::int32_t nx = wrapPositive(cx + off.x, mapWidthTiles);
+            const std::int32_t ny = wrapPositive(cy + off.y, mapHeightTiles);
+            const auto info = probeCell(nx, ny, nz);
+            // G01 (0x00488cc5): skip unoccupied neighbor tile.
+            if (info.occupant == 0xffffu)
+                continue;
+            const std::int32_t occ = static_cast<std::int32_t>(info.occupant);
+            // G02 (0x00488cd1): skip caster self-hit.
+            if (occ == casterId)
+                continue;
+            for (std::size_t ti = 0u; ti < targetCount; ++ti) {
+                if (targets[ti].creatureId == occ) {
+                    cands[n] = &targets[ti];
+                    break;
+                }
+            }
+        }
+    };
+
+    const std::int32_t cellX = curX >> 5;
+    const std::int32_t cellY = curY >> 5;
+    const std::int32_t vx = (curX >> 2) & 7;
+    const std::int32_t vy = (curY >> 2) & 7;
+    std::array<const Pe32ProjectileTarget*, 27> cands{};
+    gatherCandidates(cellX, cellY, curCellZ, cands);
+
+    for (std::int32_t st = 0; st < steps; ++st) {
+        --curZ;
+        out.finalSubPos = {curX, curY, curZ};
+        if (curZ < 0) {
+            out.hitCreatureId = -1;
+            out.returnCode = 1;
+            return out;
+        }
+        const std::int32_t newCellZ = curZ >> 4;
+        if (newCellZ != curCellZ) {
+            curCellZ = newCellZ;
+            if (curCellZ < 0 || curCellZ >= mapDepthTiles) {
+                out.hitCreatureId = -1;
+                out.returnCode = 1;
+                return out;
+            }
+            // G05 (0x00488ddd): relink destination cell unless tile[+0xb] & 0x40.
+            if (probeCell) {
+                const auto dest = probeCell(cellX, cellY, curCellZ);
+                if ((dest.flags0b & 0x40u) != 0u)
+                    out.skippedRelinkOnWall40 = true;
+                else
+                    out.relinkedCell = true;
+            }
+            gatherCandidates(cellX, cellY, curCellZ, cands);
+        }
+
+        // G06 (0x00488f96 / 0x00488fa6): quarter-Z terrain solidity + 0x40 wall flag.
+        const std::int32_t qz = (curZ >> 2) & 3;
+        if (qz != cachedQuarterZ) {
+            if (probeCell) {
+                const auto curCell = probeCell(cellX, cellY, curCellZ);
+                if (curCell.tileId != 0u) {
+                    const bool solid = isVoxelSolid
+                        ? isVoxelSolid(cellX, cellY, curCellZ, vx, vy, qz)
+                        : true;
+                    if (solid || (curCell.flags0b & 0x40u) != 0u) {
+                        out.hitCreatureId = -1;
+                        out.returnCode = 1;
+                        return out;
+                    }
+                }
+            }
+            cachedQuarterZ = qz;
+        }
+
+        // 27-slot creature hitbox sweep (0x00488fb8..0x00489012).
+        for (std::size_t n = 0u; n < 27u; ++n) {
+            const Pe32ProjectileTarget* cand = cands[n];
+            if (!cand)
+                continue;
+            if (cand->hitbox.contains(curX - cand->subPos.x,
+                                      curY - cand->subPos.y,
+                                      curZ - cand->subPos.z)) {
+                out.hitCreatureId = cand->creatureId;
+                if (std::find(out.hitCreatures.begin(), out.hitCreatures.end(),
+                              cand->creatureId) == out.hitCreatures.end()) {
+                    out.hitCreatures.push_back(cand->creatureId);
+                }
+                // G08 (0x00489008): mode != 3 stops immediately (ret=0);
+                // mode == 3 records retCode=0 and continues remaining sub-steps.
+                if (mode != 3) {
+                    out.returnCode = 0;
+                    return out;
+                }
+                out.returnCode = 0;
+                break;
+            }
+        }
+    }
+
+    return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -1953,7 +2098,8 @@ std::vector<Pe32BlastTerrainEdit> pe32ApplyBlastDamageToCell(
     std::int32_t mapDepthTiles,
     const std::vector<Pe32BlastTerrainRecord>& terrain,
     const Pe32BlastMorphCellGetter& getCell,
-    const Pe32BlastMorphCellSetter& setCell) {
+    const Pe32BlastMorphCellSetter& setCell,
+    const Pe32BlastEffectCallbacks* effectCallbacks) {
     std::vector<Pe32BlastTerrainEdit> edits;
     if (blastPower <= 0 || mapWidthTiles <= 0 || mapHeightTiles <= 0 || mapDepthTiles <= 0 ||
         pos.z < 0 || pos.z >= mapDepthTiles || terrain.empty() || !getCell || !setCell) {
@@ -1966,6 +2112,15 @@ std::vector<Pe32BlastTerrainEdit> pe32ApplyBlastDamageToCell(
     auto cell = getCell(wx, wy, wz);
     if (cell.kind == 0u || cell.kind >= terrain.size())
         return edits;
+
+    // G04 (0x004EB178..0x004EB2CD): Totem-pillar tile [0x14d..0x16e] scans upward
+    // Z-column for active totem (0x21) and triggers 0x490260 collapse immediately.
+    if (cell.kind >= 0x14du && cell.kind <= 0x16eu &&
+        effectCallbacks && effectCallbacks->collapseTotemColumn &&
+        effectCallbacks->collapseTotemColumn(wx, wy, wz)) {
+        return edits;
+    }
+
     const auto& rec = terrain[cell.kind];
     if (rec.blastResistance == kPe32BlastIndestructibleResistance ||
         static_cast<std::uint32_t>(blastPower) < rec.blastResistance) {
@@ -2019,6 +2174,8 @@ std::vector<Pe32BlastTerrainEdit> pe32ApplyBlastDamageToCell(
                 continue;
             setCell(cx, cy, cz, cState);
             edits.push_back({{cx, cy, cz}, oldKind, cState.kind, oldFlags, cState.flags, true});
+            if (effectCallbacks && effectCallbacks->onTileDestroyed)
+                effectCallbacks->onTileDestroyed(cx, cy, cz, cState.kind == 0u);
 
             for (const auto& off : kChainNeighbors10) {
                 const std::int32_t nz = cz + off.z;
@@ -2047,7 +2204,7 @@ std::vector<Pe32BlastTerrainEdit> pe32ApplyBlastDamageToCell(
         if (cRec.chainGroup != kPe32BlastNoChainGroup) {
             auto chainEdits = pe32ApplyBlastDamageToCell(
                 {wx, wy, wz}, curPower, mapWidthTiles, mapHeightTiles, mapDepthTiles,
-                terrain, getCell, setCell);
+                terrain, getCell, setCell, effectCallbacks);
             edits.insert(edits.end(), chainEdits.begin(), chainEdits.end());
             break;
         }
@@ -2062,6 +2219,9 @@ std::vector<Pe32BlastTerrainEdit> pe32ApplyBlastDamageToCell(
             break;
         setCell(wx, wy, wz, cState);
         edits.push_back({{wx, wy, wz}, oldKind, cState.kind, oldFlags, cState.flags, false});
+        // G07 (0x004EB3F6): teardown attached totem (0x21) or Fire (0x0e when air).
+        if (effectCallbacks && effectCallbacks->onTileDestroyed)
+            effectCallbacks->onTileDestroyed(wx, wy, wz, cState.kind == 0u);
         if (cState.kind == 0u || cState.kind == oldKind || remainingPower <= 0 ||
             (cState.links & 0x4000u) != 0u) {
             break;
@@ -2078,7 +2238,8 @@ std::vector<Pe32BlastTerrainEdit> pe32ApplyBlastWaveToTerrain(
     std::int32_t mapDepthTiles,
     const std::vector<Pe32BlastTerrainRecord>& terrain,
     const Pe32BlastMorphCellGetter& getCell,
-    const Pe32BlastMorphCellSetter& setCell) {
+    const Pe32BlastMorphCellSetter& setCell,
+    const Pe32BlastEffectCallbacks* effectCallbacks) {
     std::vector<Pe32BlastTerrainEdit> allEdits;
     if (mapWidthTiles <= 0 || mapHeightTiles <= 0 || mapDepthTiles <= 0 ||
         terrain.empty() || !getCell || !setCell) {
@@ -2099,7 +2260,7 @@ std::vector<Pe32BlastTerrainEdit> pe32ApplyBlastWaveToTerrain(
             pe32BlastWrapCoord(wave.center.y + e.gy - kPe32BlastGridCenter, mapHeightTiles);
         auto cellEdits = pe32ApplyBlastDamageToCell(
             {wx, wy, wz}, wPower, mapWidthTiles, mapHeightTiles, mapDepthTiles,
-            terrain, getCell, setCell);
+            terrain, getCell, setCell, effectCallbacks);
         allEdits.insert(allEdits.end(), cellEdits.begin(), cellEdits.end());
     }
     return allEdits;
@@ -2881,6 +3042,188 @@ Pe32PoPAllocationResult pe32AllocateRandomUnusedPoP(
     out.x = wrapCoord(chosen.x, mapWidthTiles);
     out.y = wrapCoord(chosen.y, mapHeightTiles);
     out.z = chosen.z + (popBlockClassIs16 ? 1 : 0);
+    return out;
+}
+
+// ===========================================================================
+// 20. PE32 Map::IsFootprintBlocked (0x004F13F0) &
+//     Map::FindNearestValidPlacement (0x004F5230) (GAP-1K-12)
+// ===========================================================================
+
+bool pe32IsFootprintBlocked(Pe32IntVec3 pos,
+                            std::int32_t footprintWidth,
+                            std::int32_t footprintHeight,
+                            std::int32_t ignoreSlot,
+                            std::int32_t mapWidthTiles,
+                            std::int32_t mapHeightTiles,
+                            std::int32_t mapDepthTiles,
+                            const Pe32FootprintCellProbe& probeCell) {
+    if (!probeCell || mapWidthTiles <= 0 || mapHeightTiles <= 0 || mapDepthTiles <= 0 ||
+        pos.z < 0 || pos.z >= mapDepthTiles) {
+        return true;
+    }
+    const std::int32_t w = std::max<std::int32_t>(1, footprintWidth);
+    const std::int32_t h = std::max<std::int32_t>(1, footprintHeight);
+
+    for (std::int32_t dy = 0; dy < w; ++dy) {
+        const std::int32_t ty = wrapPositive(pos.y + dy, mapHeightTiles);
+        for (std::int32_t dx = 0; dx < w; ++dx) {
+            const std::int32_t tx = wrapPositive(pos.x + dx, mapWidthTiles);
+            // Base slice z = pos.z
+            const auto base = probeCell(tx, ty, pos.z);
+            // G03 (0x004f1465): flags_0a & 0x80 unlocked-door bypasses base occupancy check.
+            if ((base.flags & 0x80u) == 0u) {
+                if ((base.flags & 0x03u) != 0u && base.occupant != 0xffffu &&
+                    static_cast<std::int32_t>(base.occupant) != ignoreSlot) {
+                    return true;
+                }
+            }
+            // Upper headroom slices z + k (k = 1 .. h - 1)
+            for (std::int32_t k = 1; k < h; ++k) {
+                const std::int32_t uz = pos.z + k;
+                // G05 (0x004f14ae): headroom slice >= mapDepth returns blocked.
+                if (uz >= mapDepthTiles)
+                    return true;
+                const auto up = probeCell(tx, ty, uz);
+                // G06 (0x004f14ba): flags_0a & 0x80 bypasses both occupant & terrain.
+                if ((up.flags & 0x80u) != 0u)
+                    continue;
+                if ((up.flags & 0x03u) != 0u && up.occupant != 0xffffu &&
+                    static_cast<std::int32_t>(up.occupant) != ignoreSlot) {
+                    return true;
+                }
+                // G07 (0x004f14f0): upper tileId != 0 with classification_94 > 0 is blocked;
+                // classification_94 == 0 above base is passable.
+                if (up.tileId != 0u && up.classification94 > 0)
+                    return true;
+            }
+        }
+    }
+    return false;
+}
+
+Pe32NearestPlacementResult pe32FindNearestValidPlacement(
+    const Pe32NearestPlacementInput& in,
+    const std::function<std::uint32_t()>& rngNext,
+    const std::function<bool(Pe32IntVec3)>& isLegalCell,
+    const std::function<bool(Pe32IntVec3)>& isBlockedCell,
+    const std::function<bool(Pe32IntVec3)>& isSupportedGround,
+    const std::function<bool(Pe32IntVec3)>& isUnoccupiedCell,
+    const std::function<bool(Pe32IntVec3, Pe32IntVec3)>& isReachable) {
+    Pe32NearestPlacementResult out{};
+    if (in.mapWidthTiles <= 0 || in.mapHeightTiles <= 0 || in.mapDepthTiles <= 0 ||
+        !isLegalCell || !isBlockedCell || !isSupportedGround || !isUnoccupiedCell) {
+        return out;
+    }
+
+    bool hasFallback = false;
+    Pe32IntVec3 fallbackCell{};
+
+    for (std::int32_t r = 0; r <= 5; ++r) {
+        for (std::int32_t k = 0; k <= r; ++k) {
+            std::int32_t count = (r == 0) ? 2 : 4;
+            if (k != 0)
+                count *= 2;
+            if (r == k)
+                count /= 2;
+            std::array<std::int32_t, 8> bag{{0, 1, 2, 3, 4, 5, 6, 7}};
+            std::int32_t rem = count;
+            while (rem > 0) {
+                const std::uint32_t raw = rngNext ? rngNext() : 0u;
+                const std::int32_t pick = static_cast<std::int32_t>(
+                    (raw & 0x7fffffffu) % static_cast<std::uint32_t>(rem));
+                const std::int32_t oct = bag[static_cast<std::size_t>(pick)];
+                bag[static_cast<std::size_t>(pick)] = bag[static_cast<std::size_t>(rem - 1)];
+                --rem;
+
+                std::int32_t ox = 0;
+                std::int32_t oy = 0;
+                switch (oct) {
+                case 0: ox = r; oy = k; break;
+                case 1: ox = -r; oy = k; break;
+                case 2: ox = -r; oy = -k; break;
+                case 3: ox = k; oy = -r; break;
+                case 4: ox = k; oy = r; break;
+                case 5: ox = -k; oy = r; break;
+                case 6: ox = -k; oy = -r; break;
+                case 7: ox = r; oy = -k; break;
+                default: continue;
+                }
+
+                std::int32_t nx = in.anchor.x + ox;
+                std::int32_t ny = in.anchor.y + oy;
+                if (in.wrapToroidal) {
+                    nx = wrapPositive(nx, in.mapWidthTiles);
+                    ny = wrapPositive(ny, in.mapHeightTiles);
+                } else if (nx < 0 || nx >= in.mapWidthTiles ||
+                           ny < 0 || ny >= in.mapHeightTiles) {
+                    continue;
+                }
+
+                // G03 (0x004f5503): vertical probe dz = 0..3 (z + dz < depth, then z - dz >= 0).
+                bool foundZ = false;
+                std::int32_t candZ = in.anchor.z;
+                for (std::int32_t dz = 0; dz <= 3; ++dz) {
+                    const std::int32_t upZ = in.anchor.z + dz;
+                    if (upZ >= 0 && upZ < in.mapDepthTiles &&
+                        isLegalCell({nx, ny, upZ}) && !isBlockedCell({nx, ny, upZ})) {
+                        candZ = upZ;
+                        foundZ = true;
+                        break;
+                    }
+                    if (dz > 0) {
+                        const std::int32_t dnZ = in.anchor.z - dz;
+                        if (dnZ >= 0 && dnZ < in.mapDepthTiles &&
+                            isLegalCell({nx, ny, dnZ}) && !isBlockedCell({nx, ny, dnZ})) {
+                            candZ = dnZ;
+                            foundZ = true;
+                            break;
+                        }
+                    }
+                }
+                if (!foundZ)
+                    continue;
+
+                // G04 (0x004f561c / 0x004f5626): flying or aquatic (kind==2 && z < waterLevel)
+                // bypasses gravity drop & ground support.
+                const bool bypassGravity =
+                    in.canFly || (in.movementKind == 2 && candZ < in.waterLevel);
+                if (!bypassGravity) {
+                    // G05 (0x004f5665): downward gravity drop while unsupported and z - 1 is clear.
+                    while (candZ > 0 && !isSupportedGround({nx, ny, candZ})) {
+                        const Pe32IntVec3 below{nx, ny, candZ - 1};
+                        if (!isLegalCell(below) || isBlockedCell(below))
+                            break;
+                        --candZ;
+                    }
+                    if (!isSupportedGround({nx, ny, candZ}))
+                        continue;
+                }
+
+                const Pe32IntVec3 cand{nx, ny, candZ};
+                // G06 (0x004f57cd): unoccupied returns immediately if no fallback latched,
+                // else validates reachability from latched fallback; occupied latches first
+                // fallback unless species == 22 (0x16).
+                if (isUnoccupiedCell(cand)) {
+                    if (!hasFallback || !isReachable || isReachable(fallbackCell, cand)) {
+                        out.found = true;
+                        out.usedOccupiedFallback = false;
+                        out.cell = cand;
+                        return out;
+                    }
+                } else if (!hasFallback && in.speciesId != 0x16) {
+                    hasFallback = true;
+                    fallbackCell = cand;
+                }
+            }
+        }
+    }
+
+    if (hasFallback) {
+        out.found = true;
+        out.usedOccupiedFallback = true;
+        out.cell = fallbackCell;
+    }
     return out;
 }
 

@@ -789,64 +789,35 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
   cs::NativeCreatureGeometry geometry(c, profile.native);
   std::optional<m::Cell> point;
   if (spell == 86u) {
-    // Exact Chaos.exe 0x004f5230 concentric ring search with local R250 seeded by cell index:
-    // cardinal ring (r=1, k=0) selects among (+1,0), (0,+1), (-1,0), (0,-1) deterministically.
+    // Exact Chaos.exe 0x004f5230 concentric ring search with local R250 seeded by
+    // cell index, dz in 0..3 (incl z=0), flying/aquatic waterline bypass,
+    // downward gravity-drop settle, and species-22 fallback exclusion (GAP-1K-12).
     const auto d = c.world.dimensions;
-    const bool wrapEdges = profile.navigationSeal.empty();
-    const int maxX = std::max(1, d.x - int(at->width));
-    const int maxY = std::max(1, d.y - int(at->width));
     const std::uint32_t seedCell = std::uint32_t(
         (std::clamp(spawnAnchor.z, 0, std::max(0, d.z - 1)) * d.y +
          std::clamp(spawnAnchor.y, 0, std::max(0, d.y - 1))) *
             d.x +
         std::clamp(spawnAnchor.x, 0, std::max(0, d.x - 1)));
     auto localRng = m::seedRandom(seedCell);
-    for (int r = 0; r <= 5 && !point; ++r) {
-      for (int k = 0; k <= r && !point; ++k) {
-        int count = 2;
-        if (r != 0) count = 4;
-        if (k != 0) count *= 2;
-        if (r == k) count /= 2;
-        std::array<int, 8> bag{{0, 1, 2, 3, 4, 5, 6, 7}};
-        int rem = count;
-        while (rem > 0 && !point) {
-          const int pick = int((m::nextRandom(localRng) & 0x7fffffffu) % unsigned(rem));
-          const int cIdx = bag[unsigned(pick)];
-          bag[unsigned(pick)] = bag[unsigned(rem - 1)];
-          --rem;
-          int ox = 0, oy = 0;
-          switch (cIdx) {
-          case 0: ox = r; oy = k; break;
-          case 1: ox = -r; oy = k; break;
-          case 2: ox = -r; oy = -k; break;
-          case 3: ox = k; oy = -r; break;
-          case 4: ox = k; oy = r; break;
-          case 5: ox = -k; oy = r; break;
-          case 6: ox = -k; oy = -r; break;
-          case 7: ox = r; oy = -k; break;
-          default: break;
-          }
-          int nx = spawnAnchor.x + ox;
-          int ny = spawnAnchor.y + oy;
-          if (wrapEdges) {
-            nx = wrapCoord(nx, d.x);
-            ny = wrapCoord(ny, d.y);
-          } else if (nx < 1 || nx > maxX || ny < 1 || ny > maxY) {
-            continue;
-          }
-          for (int dz : {0, 1, -1, 2, -2}) {
-            const int nz = spawnAnchor.z + dz;
-            if (nz < 1 || nz >= d.z - 1)
-              continue;
-            const m::Cell q{nx, ny, nz};
-            if (geometry.legal(*at, q) && geometry.ground(*at, q)) {
-              point = q;
-              break;
-            }
-          }
-        }
-      }
-    }
+    game::Pe32NearestPlacementInput pin{};
+    pin.anchor = {spawnAnchor.x, spawnAnchor.y, spawnAnchor.z};
+    pin.speciesId = int(at->ai.type);
+    pin.canFly = at->ai.flying != 0u || sp.canFly;
+    pin.movementKind = int(at->movementKind);
+    pin.waterLevel = int(profile.waterLevel);
+    pin.mapWidthTiles = d.x;
+    pin.mapHeightTiles = d.y;
+    pin.mapDepthTiles = d.z;
+    pin.wrapToroidal = profile.navigationSeal.empty();
+    const auto placed = game::pe32FindNearestValidPlacement(
+        pin,
+        [&]() { return m::nextRandom(localRng); },
+        [&](game::Pe32IntVec3 q) { return geometry.legal(*at, {q.x, q.y, q.z}); },
+        [&](game::Pe32IntVec3 q) { return !geometry.legal(*at, {q.x, q.y, q.z}); },
+        [&](game::Pe32IntVec3 q) { return geometry.ground(*at, {q.x, q.y, q.z}); },
+        [&](game::Pe32IntVec3 q) { return geometry.legal(*at, {q.x, q.y, q.z}); });
+    if (placed.found)
+      point = m::Cell{placed.cell.x, placed.cell.y, placed.cell.z};
   }
   if (!point)
     point = findLegalStandNear(geometry, *at, spawnAnchor, c.world.dimensions, 6,

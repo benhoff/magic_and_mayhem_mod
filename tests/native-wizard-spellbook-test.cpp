@@ -542,6 +542,18 @@ int main(int argc, char **argv) try {
           live.continuation().execution[2].mitigation90 != 0);
          ++attempt) {
       ensureWizardReady(live, 0);
+      if (command_session::model::creatureDistance(
+              live.continuation().world.creatures[0].ai.position,
+              live.continuation().world.creatures[2].ai.position,
+              live.continuation().world.dimensions) > 30) {
+        live.mutateWithCommands([&](command_session::Continuation &c,
+                                    command_session::model::OwnedCreatureCommands &commands) {
+          const unsigned savedTp = c.native.wizards->teleports;
+          encounter::performTeleport(c, profile, commands, 2u,
+                                     c.world.creatures[0].ai.position);
+          c.native.wizards->teleports = savedTp;
+        });
+      }
       live.command(makeGroundCast(live, 0, 43, live.continuation().world.creatures[2].ai.position));
       stepUntilCastDeliveriesLand(live);
       live.step();

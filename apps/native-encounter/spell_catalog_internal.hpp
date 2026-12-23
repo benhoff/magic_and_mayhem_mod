@@ -374,7 +374,7 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
                               const Pe32SpellDescriptor &desc, unsigned slotIdx,
                               cs::NativeWizardEffect &e);
 void unlinkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cell pos);
-void stepFallingTerrainCollapse(cs::Continuation &c,
+void stepFallingTerrainCollapse(cs::Continuation &c, const Profile &profile,
                                 const cs::NativeConsequences &fx,
                                 cs::NativeWizardEffect &e);
 void stepFallingWorldObject(cs::Continuation &c, const Profile &profile,

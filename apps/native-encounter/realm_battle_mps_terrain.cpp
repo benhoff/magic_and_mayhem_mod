@@ -1,4 +1,5 @@
 #include "realm_battle_internal.hpp"
+#include "../../game/simulation/pe32_doors_traps_ai.hpp"
 #include "../../reconstruction/motion/creature_profile.hpp"
 #include "../../reconstruction/rendering/terrain_power_points.hpp"
 #include <algorithm>
@@ -187,46 +188,10 @@ void buildMpsSummaryAndProjectMap(DecodedRealmBattleInputs &d, Profile &p) {
       }
     }
 
-    // Order wizard anchors with guaranteed campaign friendlyWizard starts (chance >= 100)
-    // first, followed by lower-chance friendly starts, then multiplayer/enemy anchors.
-    // Exact Chaos.exe 0x004f09e0..0x004f0d5a: GetWizardStartPos takes the first
-    // chance == 100 friendlyWizard anchor with 0 RNG draws; otherwise draws 1 mainRng
-    // value modulo totalWeight across optional friendlyWizard anchors.
-    bool hasGuaranteedFriendlyStart = false;
-    int optionalFriendlyWeight = 0;
-    for (const auto &fa : friendlyAnchors) {
-      if (fa.chance == 100) {
-        hasGuaranteedFriendlyStart = true;
-        break;
-      }
-      optionalFriendlyWeight += fa.chance;
-    }
-    if (!hasGuaranteedFriendlyStart && optionalFriendlyWeight > 0)
-      summary.wizardStartRngDraws = 1u;
-    std::stable_sort(friendlyAnchors.begin(), friendlyAnchors.end(),
-                     [](const WeightedAnchor &a, const WeightedAnchor &b) {
-                       return a.chance > b.chance;
-                     });
-    for (const auto &fa : friendlyAnchors)
-      summary.wizardAnchors.push_back(fa.pos);
-    for (const auto &oa : otherWizardAnchors)
-      summary.wizardAnchors.push_back(oa);
-    if (!summary.wizardAnchors.empty()) {
-      d.hasAuthoredPlayerStart = true;
-      d.authoredPlayerStart = summary.wizardAnchors.front();
-    }
-
-    // Select active Places of Power matching Chaos.exe 0x004f06b0..0x004f09a0:
-    //   1. Advance mainRng (seeded with stitchedRegionSeed) across DeployArtefacts
-    //      (0x004efc80) draws so DeployPoP consumes the exact post-DeployArtefacts
-    //      PRNG stream.
-    //   2. Pass 1: take up to popCap (min(MaxRegionOfPower, 15)) guaranteed
-    //      (chance == 100) PoP sites in merged MPS order; accumulate optional
-    //      (chance != 100) PoPs with cumulative weights.
-    //   3. Pass 2: while placed < popCap && totalWeight > 0, draw
-    //      r = (mainRng.Next() & 0x7fffffff) % totalWeight, pick first candidate
-    //      with r < cumWeight, mark cumWeight = -1, subtract its chance from
-    //      totalWeight (exact 0x004f0909..0x004f0946 semantics).
+    // Exact Chaos.exe 0x004f09e0..0x004f0d5a: GetWizardStartPos runs after
+    // DeployArtefacts (0x004efc80) and DeployPoP (0x004f06b0) using the live
+    // post-PoP mapRng stream; select friendly wizard start below once mapRng
+    // has advanced past DeployArtefacts & DeployPoP.
     auto isTerrainClass16 = [&](const cs::model::Cell &c) -> bool {
       if (c.x < 0 || unsigned(c.x) >= d.sourceMap.width ||
           c.y < 0 || unsigned(c.y) >= d.sourceMap.height ||
@@ -312,6 +277,47 @@ void buildMpsSummaryAndProjectMap(DecodedRealmBattleInputs &d, Profile &p) {
       optEntries[picked].cumWeight = -1;
       totalWeight -= optEntries[picked].cand.chance;
       selectedPoPs.push_back(optEntries[picked].cand);
+    }
+
+    // Exact Chaos.exe 0x004f09e0 Map::GetWizardStartPos (GAP-1K-08):
+    // Select friendly start anchor via pe32SelectWizardStartPos using the live
+    // post-DeployPoP mapRng stream (guaranteed chance==100 takes 0 draws;
+    // weighted optional friendly anchors consume 1 draw r % totalWeight).
+    if (!friendlyAnchors.empty()) {
+      std::vector<game::Pe32WizardStartAnchor> startAnchors;
+      startAnchors.reserve(friendlyAnchors.size());
+      for (const auto &fa : friendlyAnchors) {
+        game::Pe32WizardStartAnchor a{};
+        a.x = fa.pos.x;
+        a.y = fa.pos.y;
+        a.z = fa.pos.z;
+        a.mode = 1;
+        a.chance = fa.chance;
+        a.owner = -1;
+        a.occupied = false;
+        startAnchors.push_back(a);
+      }
+      const auto sel = game::pe32SelectWizardStartPos(
+          startAnchors, /*requestedMode=*/1, /*argOwner=*/-1,
+          /*activeWizards=*/{}, int(d.sourceMap.width), int(d.sourceMap.height),
+          [&]() { return cs::model::nextRandom(mapRng); });
+      summary.wizardStartRngDraws = sel.rngDraws;
+      if (sel.found && sel.anchorIndex < friendlyAnchors.size()) {
+        summary.wizardAnchors.push_back(friendlyAnchors[sel.anchorIndex].pos);
+        for (std::size_t i = 0; i < friendlyAnchors.size(); ++i) {
+          if (i != sel.anchorIndex)
+            summary.wizardAnchors.push_back(friendlyAnchors[i].pos);
+        }
+      } else {
+        for (const auto &fa : friendlyAnchors)
+          summary.wizardAnchors.push_back(fa.pos);
+      }
+    }
+    for (const auto &oa : otherWizardAnchors)
+      summary.wizardAnchors.push_back(oa);
+    if (!summary.wizardAnchors.empty()) {
+      d.hasAuthoredPlayerStart = true;
+      d.authoredPlayerStart = summary.wizardAnchors.front();
     }
 
     // Stamp authentic 3x3 Place of Power rune circles (TTD center frame 285, class 16)

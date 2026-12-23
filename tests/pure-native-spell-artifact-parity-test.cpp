@@ -3868,6 +3868,95 @@ void testBatchACombatAndCleanupParity(const std::filesystem::path &install) {
   }
 }
 
+void testStage2GuardGaps1k2kWaveAParity(const std::filesystem::path &install) {
+  // GAP-1K-11 (0x0048fdd0): Obstructed totem warmup slice aborts cleanly under originalRules.
+  {
+    auto prof = makeTestProfile(install, {1, 21}, {{21, 1}}, {91});
+    auto live = encounter::createLive(prof, 2501);
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      const auto p0 = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2, {p0.x + 2, p0.y, p0.z});
+      const m::Cell totemCell = c.world.creatures[2].ai.position; // exact cell occupied by actor 2!
+      auto &ws = *c.native.wizards;
+      auto &ef = ws.effects.at(0);
+      ef = {};
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 91u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::totem;
+      ex.owner = 0u;
+      ex.source = 0u;
+      ex.origin = p0;
+      ex.aim = totemCell;
+      ex.radius = 6u;
+      ex.remainingTicks = 200u;
+      ex.pulseInterval = 13u;
+      ex.pulseCounter = 11u; // warmup slice 0
+      ef.extended = ex;
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(commands);
+      encounter::advanceExtendedWizardEffects(c, prof, commands, fx);
+      require(!ws.effects.at(0).active,
+              "GAP-1K-11 (0x0048fdd0): obstructed totem warmup slice must abort totem effect");
+    });
+  }
+
+  // GAP-1K-14 (0x00468b10): Chest Key (52) unlocks adjacent locked chest via inventory use,
+  // and full effect pool rejects Food (1) without spending its inventory charge.
+  {
+    auto prof = makeTestProfile(install, {1, 21}, {{21, 1}}, {71});
+    auto live = encounter::createLive(prof, 2502);
+    live.mutate([&](cs::Continuation &c) {
+      const auto p0 = c.world.creatures[0].ai.position;
+      auto &wiz = c.world.creatures[0];
+      cs::NativeWorldObject chest{};
+      chest.active = true;
+      chest.objectType = 50u;
+      chest.category = cs::NativeWorldObjectKind::chest;
+      chest.position = {p0.x + 1, p0.y, p0.z};
+      chest.health = 100u; // locked
+      chest.maximumHealth = 100u;
+      chest.magnitude = 35u;
+      encounter::addWorldObject(c, chest);
+
+      wiz.inventory[0].available = 1u;
+      wiz.inventory[0].kind = 52u; // Chest Key (keyUnlock)
+      wiz.inventory[0].count = 1u;
+      wiz.inventory[0].magnitude = 1u;
+      wiz.inventory[1].available = 1u;
+      wiz.inventory[1].kind = 1u; // Food
+      wiz.inventory[1].count = 2u;
+      wiz.inventory[1].magnitude = 40u;
+      wiz.inventoryCount = 2u;
+    });
+    const bool unlocked = encounter::activateInventoryArtifact(live, prof, 0u, 0u);
+    require(unlocked && !live.continuation().native.worldObjects.back().active &&
+                live.continuation().world.creatures[0].inventory[0].count == 0u,
+            "GAP-1K-14 (0x00468b10): Chest Key (52) must unlock adjacent locked chest and consume 1 charge");
+
+    // Fill all effect slots -> Food activation must fail and keep count == 2.
+    live.mutate([&](cs::Continuation &c) {
+      for (auto &ef : c.native.wizards->effects) {
+        ef = {};
+        ef.active = true;
+        ef.generation = 1u;
+        ef.spell = 74u;
+        cs::NativeExtendedEffect ex{};
+        ex.kind = cs::NativeExtendedEffectKind::targetedBuff;
+        ex.owner = 0u;
+        ex.source = 0u;
+        ex.target = 0u;
+        ex.remainingTicks = 20u;
+        ef.extended = ex;
+      }
+    });
+    const bool foodWhenFull = encounter::activateInventoryArtifact(live, prof, 0u, 1u);
+    require(!foodWhenFull && live.continuation().world.creatures[0].inventory[1].count == 2u,
+            "GAP-1K-14 (0x00468b56): Food must refuse activation without spending charge when effect pool is full");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -3906,7 +3995,8 @@ int main(int argc, char **argv) try {
   run("Stage1DeferredLiveEncounterWiring", testStage1DeferredLiveEncounterWiring);
   run("Stage2GuardGaps1k2kParity", testStage2GuardGaps1k2kParity);
   run("BatchACombatAndCleanupParity", testBatchACombatAndCleanupParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 25 parity suites passed\n";
+  run("Stage2GuardGaps1k2kWaveAParity", testStage2GuardGaps1k2kWaveAParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 26 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

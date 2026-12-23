@@ -784,7 +784,46 @@ Combat::ArtifactUseOutcome Combat::executeArtifactEffect(m::AutonomousCreature &
     if (objMagnitude > 0u || objSpellGrant > 0u)
       grantOwnerMana(a.ai.owner, objMagnitude, objSpellGrant);
     return ArtifactUseOutcome::triggered;
-  case game::Pe32ObjectDispatchKind::keyUnlock:
+  case game::Pe32ObjectDispatchKind::keyUnlock: {
+    // Exact Chaos.exe 0x00468b10 (Hand of Glory 16 / Door Key 51 / Chest Key 52, GAP-1K-14):
+    // Unlock the nearest adjacent locked chest within Chebyshev distance 1,
+    // granting its loot and unlinking its map object; else play error buzzer 0x3f3.
+    for (auto &obj : c.native.worldObjects) {
+      if (!obj.active)
+        continue;
+      const game::ArtifactRuleSpec *objSpec =
+          obj.objectType <= 122u ? p->artifactCatalog.find(obj.objectType) : nullptr;
+      const bool isChestObj =
+          obj.category == cs::NativeWorldObjectKind::chest ||
+          (objSpec && objSpec->dispatchKind == game::Pe32ObjectDispatchKind::chest);
+      if (!isChestObj)
+        continue;
+      const bool locked =
+          obj.health > 0u || (obj.spellGrant == 0u && obj.magnitude == 0u);
+      if (!locked)
+        continue;
+      const int dxy = std::max(std::abs(a.ai.position.x - obj.position.x),
+                               std::abs(a.ai.position.y - obj.position.y));
+      const int dz = std::abs(a.ai.position.z - obj.position.z);
+      if (dxy > 1 || dz > 1)
+        continue;
+      obj.health = 0u;
+      if (obj.magnitude > 0u || obj.spellGrant > 0u) {
+        grantOwnerMana(a.ai.owner, obj.magnitude, obj.spellGrant);
+        if (obj.magnitude > 0u && a.ai.health < a.ai.maximumHealth)
+          health(a, m::Entry::signedHealth, int(obj.magnitude), a.ai.owner,
+                 int(a.ai.slot), false);
+      } else {
+        grantWeightedChestLoot(a);
+      }
+      unlinkActionObject(c, obj.position, obj.objectType ? obj.objectType : 62u);
+      obj.active = false;
+      if (c.native.wizards)
+        ++c.native.wizards->strategic.itemsCollected;
+      return ArtifactUseOutcome::triggered;
+    }
+    return ArtifactUseOutcome::errorBuzzer;
+  }
   case game::Pe32ObjectDispatchKind::chest:
   case game::Pe32ObjectDispatchKind::errorBuzzer:
   case game::Pe32ObjectDispatchKind::noOp:
@@ -807,9 +846,34 @@ bool Combat::activateInventorySlot(unsigned actorSlot, unsigned invIndex) {
   if (!artSpec)
     return false;
 
-  // Chaos.exe UseItem 0x00468b3c: using food from inventory spawns Effect 38 (EAT_FOOD)
-  // floating above the actor's head and healing across 4 bites (Data1 * 4 total HP).
+  auto hasFreeEffectSlot = [&]() -> bool {
+    if (!c.native.wizards)
+      return true;
+    for (const auto &ef : c.native.wizards->effects) {
+      if (!ef.active)
+        return true;
+    }
+    return false;
+  };
+  auto emitErrorBuzzer = [&]() {
+    SimulationAudioCue cue;
+    cue.tick = c.native.tick;
+    cue.kind = SimulationCueKind::artifactAudio;
+    cue.spellOrCueId = 1011u; // Chaos.exe 0x3f3 error buzzer
+    cue.actorSlot = a.ai.slot;
+    cue.auxArg = 0u;
+    cue.position = a.ai.position;
+    recordSimulationCue(c, cue);
+  };
+
+  // Chaos.exe UseItem 0x00468b3c / 0x00468b56 (GAP-1K-14): using food from inventory
+  // requires a free effect slot (0x26); if full, play error buzzer 0x3f3 without
+  // spending the inventory charge.
   if (artSpec->dispatchKind == game::Pe32ObjectDispatchKind::food) {
+    if (!hasFreeEffectSlot()) {
+      emitErrorBuzzer();
+      return false;
+    }
     const unsigned foodId = (slot.kind <= 6u && slot.kind != 5u) ? slot.kind : 0u;
     const unsigned healAmt =
         slot.magnitude > 0u
@@ -829,6 +893,14 @@ bool Combat::activateInventorySlot(unsigned actorSlot, unsigned invIndex) {
     return true;
   }
 
+  // Exact Chaos.exe 0x00468ea2 (GAP-1K-14): Holy Water (18) requires a free
+  // effect slot (0x0b); if full, play error buzzer 0x3f3 without spending charge.
+  if (artSpec->dispatchKind == game::Pe32ObjectDispatchKind::holyWater &&
+      !hasFreeEffectSlot()) {
+    emitErrorBuzzer();
+    return false;
+  }
+
   const auto outcome = executeArtifactEffect(
       a, *artSpec, slot.magnitude, /*objSpellGrant=*/0u, /*fromInventory=*/true);
   if (outcome != ArtifactUseOutcome::triggered) {
@@ -837,14 +909,7 @@ bool Combat::activateInventorySlot(unsigned actorSlot, unsigned invIndex) {
         artSpec->dispatchKind == game::Pe32ObjectDispatchKind::talismanOfSpite ||
         artSpec->dispatchKind == game::Pe32ObjectDispatchKind::dragonsTeeth ||
         artSpec->dispatchKind == game::Pe32ObjectDispatchKind::summoningStatue) {
-      SimulationAudioCue cue;
-      cue.tick = c.native.tick;
-      cue.kind = SimulationCueKind::artifactAudio;
-      cue.spellOrCueId = 1011u; // Chaos.exe 0x3f3 error buzzer
-      cue.actorSlot = a.ai.slot;
-      cue.auxArg = 0u;
-      cue.position = a.ai.position;
-      recordSimulationCue(c, cue);
+      emitErrorBuzzer();
     }
     return false;
   }

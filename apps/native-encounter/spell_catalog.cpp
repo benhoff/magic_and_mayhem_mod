@@ -37,10 +37,20 @@ std::optional<m::Cell> findLegalStandNear(cs::NativeCreatureGeometry &geometry,
         } else if (nx < 1 || nx > maxX || ny < 1 || ny > maxY) {
           continue;
         }
-        for (int dz : {0, 1, -1, 2, -2}) {
-          const int nz = center.z + dz;
-          if (nz < 1 || nz >= dims.z - 1)
+        // Exact Chaos.exe 0x004f5503..0x004f56ee: probe dz in 0..3 (incl z=0) and
+        // apply downward gravity-drop settle onto ground when above open air.
+        for (int dz : {0, 1, -1, 2, -2, 3, -3}) {
+          int nz = center.z + dz;
+          if (nz < 0 || nz >= dims.z)
             continue;
+          if (!geometry.legal(probe, {nx, ny, nz}))
+            continue;
+          while (nz > 0 && !geometry.ground(probe, {nx, ny, nz})) {
+            const m::Cell below{nx, ny, nz - 1};
+            if (!geometry.legal(probe, below))
+              break;
+            --nz;
+          }
           const m::Cell q{nx, ny, nz};
           if (geometry.legal(probe, q) && geometry.ground(probe, q))
             return q;
@@ -907,8 +917,64 @@ std::size_t applyNativeBlastTerrainDamage(cs::Continuation &c,
     }
   };
 
+  // Exact Chaos.exe 0x004EB1B9 & 0x004EB3F6 (GAP-1K-09):
+  // - Blasting a totem-pillar tile [0x14d..0x16e] collapses any active totem in
+  //   the column above (0x490260).
+  // - Blasting a tile tears down attached totems (0x21) and destroys attached
+  //   Fire (0x0e = spell 58) when the tile becomes air.
+  game::Pe32BlastEffectCallbacks effectCallbacks;
+  auto collapseTotemsAtColumn = [&](std::int32_t wx, std::int32_t wy,
+                                    std::int32_t wz, bool includeBaseOnly) -> bool {
+    if (!c.native.wizards)
+      return false;
+    bool collapsed = false;
+    for (auto &ef : c.native.wizards->effects) {
+      if (!ef.active || !ef.extended)
+        continue;
+      const bool isTotemSpell =
+          ef.extended->kind == cs::NativeExtendedEffectKind::totem ||
+          ef.spell == 65u || ef.spell == 69u || ef.spell == 70u ||
+          ef.spell == 91u || ef.spell == 92u;
+      if (!isTotemSpell)
+        continue;
+      const auto &ta = ef.extended->aim;
+      if (ta.x != wx || ta.y != wy)
+        continue;
+      const bool matchZ = includeBaseOnly
+                              ? (ta.z == wz || ta.z == wz + 1)
+                              : (ta.z <= wz && wz <= ta.z + 8);
+      if (!matchZ)
+        continue;
+      setTotemColumnBlocked(c, profile, ta, false, ef.spell);
+      ef.active = false;
+      ef.extended.reset();
+      collapsed = true;
+    }
+    return collapsed;
+  };
+  effectCallbacks.collapseTotemColumn = [&](std::int32_t wx, std::int32_t wy,
+                                            std::int32_t wz) -> bool {
+    return collapseTotemsAtColumn(wx, wy, wz, /*includeBaseOnly=*/false);
+  };
+  effectCallbacks.onTileDestroyed = [&](std::int32_t wx, std::int32_t wy,
+                                        std::int32_t wz, bool becameAir) {
+    collapseTotemsAtColumn(wx, wy, wz, /*includeBaseOnly=*/true);
+    if (!becameAir || !c.native.wizards)
+      return;
+    for (auto &ef : c.native.wizards->effects) {
+      if (!ef.active || !ef.extended || ef.spell != 58u)
+        continue;
+      if (ef.extended->aim.x == wx && ef.extended->aim.y == wy &&
+          (ef.extended->aim.z == wz || ef.extended->aim.z == wz + 1)) {
+        ef.active = false;
+        ef.extended.reset();
+      }
+    }
+  };
+
   const auto edits = game::pe32ApplyBlastWaveToTerrain(
-      wave, dims.x, dims.y, dims.z, terrainRecs, getCell, setCell);
+      wave, dims.x, dims.y, dims.z, terrainRecs, getCell, setCell,
+      &effectCallbacks);
   return edits.size();
 }
 
@@ -1166,6 +1232,79 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
       break;
 
     case cs::NativeExtendedEffectKind::totem:
+      // Exact Chaos.exe 0x0048fdd0 Effect::TickTotemWarmup (GAP-1K-11):
+      // Step rising totem slices via pe32StepTotemWarmupSlice during warmup;
+      // abort if a rising slice is obstructed by a creature or world object,
+      // cancel overlapping Fire/Blob, and emit kPe32SoundTotemRise on slice 1.
+      if (ex.appliedCount == 0u && ex.pulseCounter > 0u &&
+          s.economy.originalRules) {
+        const auto spec = game::pe32TotemPillarSpec(e.spell);
+        if (spec.valid) {
+          const int sliceIdx =
+              int(desc.warmupTicks > ex.pulseCounter ? (desc.warmupTicks - ex.pulseCounter) : 0u);
+          if (sliceIdx >= 0 && sliceIdx < spec.pillarHeight) {
+            const int sliceZ = ex.aim.z + sliceIdx;
+            bool hasCreature = false;
+            for (const auto &a : c.world.creatures) {
+              if (living(a) && a.ai.position.x == ex.aim.x &&
+                  a.ai.position.y == ex.aim.y && a.ai.position.z == sliceZ) {
+                hasCreature = true;
+                break;
+              }
+            }
+            bool hasItem = false;
+            for (const auto &obj : c.native.worldObjects) {
+              if (obj.active && obj.position.x == ex.aim.x &&
+                  obj.position.y == ex.aim.y && obj.position.z == sliceZ) {
+                hasItem = true;
+                break;
+              }
+            }
+            bool hasFireOrBlob = false;
+            for (const auto &other : s.effects) {
+              if (&other == &e || !other.active || !other.extended)
+                continue;
+              if ((other.spell == 58u || other.spell == 33u) &&
+                  other.extended->aim.x == ex.aim.x &&
+                  other.extended->aim.y == ex.aim.y &&
+                  other.extended->aim.z == sliceZ) {
+                hasFireOrBlob = true;
+                break;
+              }
+            }
+            const auto res = game::pe32StepTotemWarmupSlice(
+                e.spell, sliceIdx, hasItem, hasCreature, hasFireOrBlob);
+            if (res.aborted) {
+              setTotemColumnBlocked(c, profile, ex.aim, false, e.spell);
+              e.active = false;
+              e.extended.reset();
+              break;
+            }
+            if (res.cancelFireAndBlob) {
+              for (auto &other : s.effects) {
+                if (&other == &e || !other.active || !other.extended)
+                  continue;
+                if ((other.spell == 58u || other.spell == 33u) &&
+                    other.extended->aim.x == ex.aim.x &&
+                    other.extended->aim.y == ex.aim.y &&
+                    other.extended->aim.z == sliceZ) {
+                  other.active = false;
+                  other.extended.reset();
+                }
+              }
+            }
+            if (res.playRiseSound) {
+              SimulationAudioCue cue;
+              cue.tick = c.native.tick;
+              cue.kind = SimulationCueKind::artifactAudio;
+              cue.spellOrCueId = res.soundId;
+              cue.actorSlot = ex.source;
+              cue.position = ex.aim;
+              recordSimulationCue(c, cue);
+            }
+          }
+        }
+      }
       if (ex.appliedCount == 0u && ex.pulseCounter == 0u)
         setTotemColumnBlocked(c, profile, ex.aim, true, e.spell);
       if (ex.pulseCounter == 0) {
@@ -1189,7 +1328,7 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
 
     case cs::NativeExtendedEffectKind::terrainEdit: {
       if (ex.resolved && ex.radius == 0x17u) {
-        stepFallingTerrainCollapse(c, fx, e);
+        stepFallingTerrainCollapse(c, profile, fx, e);
         break;
       }
       if (ex.resolved && ex.hopsRemaining == game::kPe32EffectTypeFallingWorldObject) {

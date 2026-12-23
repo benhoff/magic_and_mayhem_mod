@@ -2080,6 +2080,47 @@ void testPe32Slice1CAiMetricsAndIllusionAsymmetry() {
             "Switch 4 WA_* metrics match exact context fields");
 }
 
+void testPe32WizardStartPos4f09e0() {
+    // GAP-1K-08 (0x004F09E0 Map::GetWizardStartPos):
+    // 1. Occupied anchor skipped, weighted SIM_RNG pick across optional friendly anchors.
+    std::vector<Pe32WizardStartAnchor> anchors = {
+        {2, 2, 1, 1, 50, -1, true},   // occupied -> must skip (G01)
+        {4, 4, 1, 1, 20, -1, false},  // cumWeight 20
+        {18, 18, 1, 1, 80, -1, false} // cumWeight 100
+    };
+    const auto pickSecond = pe32SelectWizardStartPos(
+        anchors, 1, -1, {}, 20, 20, []() { return 25u; });
+    require(pickSecond.found && pickSecond.anchorIndex == 2u && pickSecond.rngDraws == 1u &&
+                !pickSecond.usedRelaxedPass,
+            "0x4f09e0: weighted RNG draw r=25 must select second unoccupied anchor (index 2)");
+
+    // 2. Guaranteed chance == 100 picks immediately with 0 RNG draws.
+    anchors[1].chance = 100;
+    const auto pickGuaranteed = pe32SelectWizardStartPos(
+        anchors, 1, -1, {}, 20, 20, []() { return 99u; });
+    require(pickGuaranteed.found && pickGuaranteed.anchorIndex == 1u && pickGuaranteed.rngDraws == 0u,
+            "0x4f09e0: chance==100 must return immediately with 0 RNG draws");
+
+    // 3. Pass-1 wizard proximity exclusion (< width/2 && < height/2) + pass-2 relaxed retry.
+    anchors[1].chance = 50;
+    const std::vector<Pe32AiGridCell> activeWiz = {{5, 5, 1}};
+    // On a 20x20 map, halfW=10, halfH=10: (4,4) has dx=1,dy=1 (excluded); (18,18) has torus dx=7,dy=7 (excluded) -> pass-2 retry!
+    const auto pickRelaxed = pe32SelectWizardStartPos(
+        anchors, 1, -1, activeWiz, 20, 20, []() { return 5u; });
+    require(pickRelaxed.found && pickRelaxed.usedRelaxedPass && pickRelaxed.anchorIndex == 1u,
+            "0x4f09e0: pass-1 proximity exclusion must fall back to pass-2 relaxed retry");
+
+    // 4. Enemy mode (2) per-owner filtering (G03).
+    std::vector<Pe32WizardStartAnchor> enemyAnchors = {
+        {1, 1, 1, 2, 100, 1, false},
+        {9, 9, 1, 2, 100, 2, false},
+    };
+    const auto enemyOwner2 = pe32SelectWizardStartPos(
+        enemyAnchors, 2, 2, {}, 20, 20, []() { return 0u; });
+    require(enemyOwner2.found && enemyOwner2.anchorIndex == 1u,
+            "0x4f09e0: enemy mode must filter by argOwner == 2");
+}
+
 } // namespace
 
 int main() try {
@@ -2098,6 +2139,7 @@ int main() try {
     testPe32AiMicroRules100B();
     testPe32Priority1AiArmyPopLt100B();
     testPe32Slice1CAiMetricsAndIllusionAsymmetry();
+    testPe32WizardStartPos4f09e0();
     std::cout << "pe32-doors-traps-ai-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {

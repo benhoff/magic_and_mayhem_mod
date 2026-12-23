@@ -635,4 +635,46 @@ Pe32AiLoadoutTrialResult pe32OptimizeAiWizardLoadout(
     std::uint32_t trials,
     const std::function<std::uint32_t()>& rngNext);
 
+// ===========================================================================
+// 8. PE32 Map::GetWizardStartPos (0x004F09E0, GAP-1K-08)
+// ===========================================================================
+struct Pe32WizardStartAnchor {
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    std::int32_t z = 0;
+    std::int32_t mode = 1;    // 1=friendly, 2=enemy, 3=multiplayer
+    std::int32_t chance = 0;  // 100 => immediate pick with 0 RNG draws
+    std::int32_t owner = -1;  // entry +0x18 (used when mode == 2)
+    bool occupied = false;    // cell occupant != 0xffff (0x004f0af2)
+};
+
+struct Pe32WizardStartSelection {
+    bool found = false;
+    bool usedRelaxedPass = false;
+    std::size_t anchorIndex = 0u;
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    std::int32_t z = 0;
+    std::uint32_t rngDraws = 0u;
+};
+
+// Exact Chaos.exe 0x004F09E0 Map::GetWizardStartPos:
+//  - G01 (0x004f0af2): skip occupied anchors (occupant != 0xffff)
+//  - G02 (0x004f0b1c): match mode (1=friendly, 2=enemy, 3=multiplayer)
+//  - G03 (0x004f0b3b): mode==2 requires owner==argOwner or argOwner==-1;
+//    non-enemy requires argOwner==-1
+//  - G04 (0x004f0b6b): pass-1 non-enemy excludes anchors within
+//    abs(dx) < mapWidth/2 && abs(dy) < mapHeight/2 of any active wizard
+//  - G05 (0x004f0cbf): 0 candidates in pass-1 retries with relaxedPass=true
+//  - G06 (0x004f0d58): chance==100 picks immediately (0 RNG draws); else
+//    draws r = (rngNext() & 0x7fffffff) % totalWeight and picks r < cumWeight
+Pe32WizardStartSelection pe32SelectWizardStartPos(
+    const std::vector<Pe32WizardStartAnchor>& anchors,
+    std::int32_t requestedMode,
+    std::int32_t argOwner,
+    const std::vector<Pe32AiGridCell>& activeWizards,
+    std::int32_t mapWidthTiles,
+    std::int32_t mapHeightTiles,
+    const std::function<std::uint32_t()>& rngNext);
+
 } // namespace mnm::game
