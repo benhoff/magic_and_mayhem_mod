@@ -147,6 +147,23 @@ int cfgInt(const assets::Config &cfg, const std::string &section,
   return v ? parseInt(*v, fallback) : fallback;
 }
 
+double cfgDouble(const assets::Config &cfg, const std::string &section,
+                 const char *key, double fallback = 1.0) {
+  const auto *v = cfg.find(section, key);
+  if (!v)
+    return fallback;
+  const auto first = v->find_first_not_of(" \t\r\n");
+  if (first == std::string::npos)
+    return fallback;
+  const auto last = v->find_last_not_of(" \t\r\n");
+  const std::string trimmed = v->substr(first, last - first + 1);
+  char *endPtr = nullptr;
+  const double parsed = std::strtod(trimmed.c_str(), &endPtr);
+  if (endPtr == trimmed.c_str() || !std::isfinite(parsed))
+    return fallback;
+  return parsed;
+}
+
 bool cfgBool(const assets::Config &cfg, const std::string &section,
              const char *key, bool fallback = false) {
   const auto *v = cfg.find(section, key);
@@ -586,6 +603,7 @@ void loadProfileSpellCfg(const assets::Config &spellsCfg, Profile &profile) {
     entry.loaded = true;
     entry.data1 = cfgInt(spellsCfg, sec, "Data1", pe32SpellDescriptor(i).defaultData1);
     entry.lofType = parseLofType(spellsCfg, sec);
+    entry.aiAdjustment = cfgDouble(spellsCfg, sec, "AI_Adjustment", 1.0);
   }
 }
 

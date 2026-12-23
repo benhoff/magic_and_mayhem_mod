@@ -168,6 +168,7 @@ struct SpellCfgEntry {
   bool loaded = false;
   int data1 = 0;
   unsigned lofType = 0u; // 0=LOF_NONE, 6=LOF_THROWCAST, 7=LOF_STRAIGHTCAST, 30=LOF_PARTICLE
+  double aiAdjustment = 1.0; // spells.cfg AI_Adjustment prior for 0x0040EC70 (default 1.0)
 };
 struct Profile {
   game::Bytes bytes;

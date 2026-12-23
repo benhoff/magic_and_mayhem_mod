@@ -224,12 +224,245 @@ void testPe32AiUtilityFusion() {
     require(nearEq(pe32AiApplyPersonalityBias(0.2, -50), -1.0), "lower clamp < -1.0 => -1.0");
 }
 
+void testPe32CreatureProfileScorer() {
+    const auto table = pe32CanonicalAiSlotTable();
+    Pe32AiStrengthModifiers mods;
+    mods.lordBonusPct = 50;
+    mods.kingBonusPct = 100;
+    mods.ironSkinPct = 50;
+    mods.excaliburBonus = 12;
+    mods.scythianBowBonus = 8;
+
+    // 1. 0x00520620 effective speed (haste doubles, slow halves, both cancel).
+    {
+        Pe32AiCreatureMetrics m;
+        m.maxSpeed = 15;
+        require(pe32AiEffectiveSpeed(m) == 15, "base speed mismatch");
+        m.hasted = true;
+        require(pe32AiEffectiveSpeed(m) == 30, "hasted speed must double");
+        m.slowed = true;
+        require(pe32AiEffectiveSpeed(m) == 15, "hasted+slowed speed must cancel");
+        m.hasted = false;
+        require(pe32AiEffectiveSpeed(m) == 7, "slowed speed must trunc-halve (15/2=7)");
+    }
+
+    // 2. 0x0040E2D0 / 0x0040E460 specific HTH/LRC with living-vs-undead /3, buffs, IronSkin, species 8/20 LRC=10.
+    {
+        Pe32AiCreatureMetrics attacker;
+        attacker.species = 5u; // Hero
+        attacker.hthRow.fill(30);
+        attacker.lrcRow.fill(18);
+        require(pe32AiSpecificHthVs(attacker, 11u, false, false, mods) == 30, "base HTH");
+        require(pe32AiSpecificHthVs(attacker, 11u, true, false, mods) == 10,
+                "living vs undead HTH must divide by 3");
+        attacker.isUndead = true;
+        require(pe32AiSpecificHthVs(attacker, 11u, true, false, mods) == 30,
+                "undead vs undead HTH must not divide by 3");
+        attacker.isUndead = false;
+        attacker.giantPct = 50; // 30 + 15 = 45
+        attacker.bloodlust = true; // *2 = 90
+        attacker.rank = 1; // +50% = 135
+        attacker.hasExcalibur = true; // +12 = 147
+        require(pe32AiSpecificHthVs(attacker, 1u, false, false, mods) == 147,
+                "HTH modifier chain mismatch");
+        require(pe32AiSpecificHthVs(attacker, 1u, false, true, mods) == 73,
+                "IronSkin 50% mitigation on 147 must trunc to 73");
+
+        // Species 8 (Hell Hound) & 20 (Champ of Law) return special LRC rating 10.
+        Pe32AiCreatureMetrics hound;
+        hound.species = kPe32AiSpeciesHellHound;
+        hound.lrcRow.fill(0);
+        require(pe32AiSpecificLrcVs(hound, 1u, false, false, mods) == kPe32AiSpecialLrcRating,
+                "Hell Hound specific LRC must return 10");
+        Pe32AiCreatureMetrics champ;
+        champ.species = kPe32AiSpeciesChampOfLaw;
+        champ.lrcRow.fill(0);
+        require(pe32AiSpecificLrcVs(champ, 11u, true, false, mods) == kPe32AiSpecialLrcRating,
+                "Champion of Law specific LRC must return 10");
+        champ.rank = 2; // +100% -> 20
+        champ.hasScythianBow = true; // +8 -> 28
+        require(pe32AiSpecificLrcVs(champ, 1u, false, true, mods) == 14,
+                "LRC rank+bow+IronSkin chain mismatch");
+    }
+
+    // 3. 0x005244F0 general HTH/LRC strength & stunnedOrBlocked halving.
+    {
+        Pe32AiCreatureMetrics c;
+        c.species = 21u;
+        c.health = 100;
+        c.hthRow.fill(28);
+        c.lrcRow.fill(14);
+        require(pe32AiGeneralHthStrength(c, 0u, false, mods) == 2800,
+                "general HTH = (28*28/28)*100 = 2800");
+        require(pe32AiGeneralLrcStrength(c, 0u, false, mods) == 1400,
+                "general LRC = (14*28/28)*100 = 1400");
+        c.stunnedOrBlocked = true;
+        require(pe32AiGeneralHthStrength(c, 0u, true, mods) == 1400 &&
+                    pe32AiGeneralLrcStrength(c, 0u, true, mods) == 700,
+                "stunnedOrBlocked OG halving mismatch");
+    }
+
+    // 4. 0x0044220F summon base score responds positively to stronger enemy army / fewer friendlies.
+    {
+        Pe32AiCreatureMetrics weakAlly;
+        weakAlly.species = 1u;
+        weakAlly.health = 50;
+        weakAlly.hthRow.fill(10);
+        Pe32AiCreatureMetrics strongEnemy;
+        strongEnemy.species = 18u;
+        strongEnemy.health = 300;
+        strongEnemy.hthRow.fill(60);
+        strongEnemy.lrcRow.fill(40);
+        const double outnumbered = pe32AiComputeSummonBaseScore(
+            {weakAlly}, {strongEnemy, strongEnemy, strongEnemy}, 0u, table, mods);
+        const double dominant = pe32AiComputeSummonBaseScore(
+            {strongEnemy, strongEnemy, strongEnemy}, {weakAlly}, 0u, table, mods);
+        require(outnumbered > dominant,
+                "Kind-15 summon base score must be higher when outnumbered by stronger enemies");
+    }
+
+    // 5. 0x0040F1B0 3-role scoring, Hell Hound (species 8) Role-3 exclusion, and all 13 enemy-spell counters.
+    auto makeCreature = [](std::uint32_t sp, int hp, int spd, int mr, int intel, int brv,
+                           bool fly, bool undead, int hth, int lrc) {
+        Pe32AiCreatureMetrics m;
+        m.species = sp;
+        m.health = hp;
+        m.maxSpeed = spd;
+        m.magicResist = mr;
+        m.intelligence = intel;
+        m.bravery = brv;
+        m.canFly = fly;
+        m.isUndead = undead;
+        m.hthRow.fill(hth);
+        m.lrcRow.fill(lrc);
+        return m;
+    };
+    const auto enemySkel = makeCreature(11u, 110, 12, 30, 30, 100, false, true, 25, 0);
+    const std::uint32_t undeadMask = (1u << 11u) | (1u << 14u);
+
+    // Hell Hound (species 8) must receive tankScore == -1.0f exactly.
+    {
+        Pe32AiCreatureProfileInput pin;
+        pin.candidate = makeCreature(kPe32AiSpeciesHellHound, 180, 20, 40, 50, 70, false, false, 35, 0);
+        pin.enemyGroup = {enemySkel};
+        pin.threatGroup = {enemySkel};
+        pin.undeadSpeciesMask = undeadMask;
+        pin.mods = mods;
+        const auto res = pe32AiScoreCreatureProfile(pin, table);
+        require(nearEq(res.tankScore, -1.0, 1e-12),
+                "species 8 (Hell Hound) must have tankScore == -1.0");
+        require(res.finalScore >= res.utilityScore - 1e-9 &&
+                    res.finalScore >= res.meleeScore - 1e-9,
+                "finalScore without enemy counters must equal max of roles");
+
+        pin.candidate.species = 21u; // Non-Hell-Hound with same stats gets real Role 3 tankScore.
+        const auto resTank = pe32AiScoreCreatureProfile(pin, table);
+        require(resTank.tankScore > -0.99, "non-Hell-Hound must compute finite Role 3 tankScore");
+    }
+
+    // Specific HTH matchup vs threatGroup drives Role 2/3 preference.
+    {
+        Pe32AiCreatureProfileInput pin;
+        pin.friendlyGroup = {makeCreature(0u, 200, 10, 40, 40, 80, false, false, 10, 0)};
+        pin.friendlyGroup[0].isWizard = true;
+        pin.enemyGroup = {enemySkel};
+        pin.threatGroup = {enemySkel};
+        pin.undeadSpeciesMask = undeadMask;
+        pin.mods = mods;
+
+        pin.candidate = makeCreature(1u, 80, 12, 20, 40, 50, false, false, 12, 5);
+        const auto weakScore = pe32AiScoreCreatureProfile(pin, table);
+
+        pin.candidate = makeCreature(7u, 240, 18, 80, 60, 90, false, false, 60, 0);
+        const auto strongScore = pe32AiScoreCreatureProfile(pin, table);
+        require(strongScore.finalScore > weakScore.finalScore,
+                "stronger combatant must outscore weaker combatant in 0x0040F1B0");
+    }
+
+    // All 13 observed enemy-spell counter branches: verify direction for each counter.
+    {
+        auto evalCounterDelta = [&](const Pe32AiCreatureMetrics& cand,
+                                    const Pe32AiEnemySpellCounters& ec) {
+            Pe32AiCreatureProfileInput base;
+            base.candidate = cand;
+            base.enemyGroup = {enemySkel};
+            base.undeadSpeciesMask = undeadMask;
+            base.mods = mods;
+            const double s0 = pe32AiScoreCreatureProfile(base, table).finalScore;
+            base.hostileEnemySpells = {ec};
+            const double s1 = pe32AiScoreCreatureProfile(base, table).finalScore;
+            return s1 - s0;
+        };
+
+        const auto flier = makeCreature(4u, 150, 20, 30, 50, 70, true, false, 30, 0);
+        const auto ground = makeCreature(5u, 150, 14, 30, 50, 70, false, false, 30, 0);
+        const auto highMr = makeCreature(7u, 150, 14, 90, 90, 95, false, false, 30, 0);
+        const auto lowMr = makeCreature(1u, 150, 14, 5, 10, 10, false, false, 30, 0);
+        const auto undead = makeCreature(11u, 150, 14, 20, 40, 100, false, true, 30, 0);
+
+        Pe32AiEnemySpellCounters ec;
+        ec.gooeyBlob = true;
+        require(evalCounterDelta(flier, ec) > evalCounterDelta(ground, ec),
+                "SPELL_33 Gooey Blob must favor flier (+18)");
+        ec = {};
+        ec.tangleVine = true;
+        require(evalCounterDelta(flier, ec) > evalCounterDelta(ground, ec),
+                "SPELL_35 Tangle Vine must favor flier (+18)");
+        ec = {};
+        ec.earthbind = true;
+        require(evalCounterDelta(flier, ec) < evalCounterDelta(ground, ec),
+                "SPELL_44 Earthbind must penalize flier (-18)");
+        ec = {};
+        ec.bury = true;
+        require(nearEq(evalCounterDelta(ground, ec), 0.0, 1e-12) &&
+                    evalCounterDelta(undead, ec) < 0.0,
+                "SPELL_38 Bury counter must fire only when candidate isUndead");
+        ec = {};
+        ec.gorgonStare = true;
+        require(evalCounterDelta(highMr, ec) > evalCounterDelta(lowMr, ec),
+                "SPELL_46 Gorgon Stare must favor high MR (+8)");
+        ec = {};
+        ec.subversion = true;
+        require(evalCounterDelta(highMr, ec) > evalCounterDelta(lowMr, ec),
+                "SPELL_54 Subversion must favor high MR (+8, w=4)");
+        ec = {};
+        ec.judgement = true;
+        require(evalCounterDelta(highMr, ec) > evalCounterDelta(lowMr, ec),
+                "SPELL_81 Judgement must favor high MR (+8, w=4)");
+        ec = {};
+        ec.lure = true;
+        require(evalCounterDelta(highMr, ec) > evalCounterDelta(lowMr, ec),
+                "SPELL_50 Lure must favor high Intelligence (+13)");
+        ec = {};
+        ec.magicMist = true;
+        require(evalCounterDelta(highMr, ec) > evalCounterDelta(lowMr, ec),
+                "SPELL_77 Magic Mist must favor high Intelligence (+13)");
+        ec = {};
+        ec.lorelei = true;
+        require(evalCounterDelta(highMr, ec) > evalCounterDelta(lowMr, ec),
+                "SPELL_92 Lorelei must favor high Intelligence (+13)");
+        ec = {};
+        ec.terror = true;
+        require(evalCounterDelta(highMr, ec) > evalCounterDelta(lowMr, ec),
+                "SPELL_76 Terror must favor high Bravery (+27)");
+        ec = {};
+        ec.totemOfFear = true;
+        require(evalCounterDelta(highMr, ec) > evalCounterDelta(lowMr, ec),
+                "SPELL_91 Totem of Fear must favor high Bravery (+27)");
+        ec = {};
+        ec.pestilence = true;
+        require(evalCounterDelta(undead, ec) > evalCounterDelta(ground, ec),
+                "SPELL_65 Pestilence must favor Undead (+16)");
+    }
+}
+
 } // namespace
 
 int main() try {
     testPe32DoorRules();
     testPe32ScenarioTrapRules();
     testPe32AiUtilityFusion();
+    testPe32CreatureProfileScorer();
     std::cout << "pe32-doors-traps-ai-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {

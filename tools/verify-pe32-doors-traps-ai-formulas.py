@@ -173,6 +173,51 @@ ANCHOR_SPECS: list[tuple[str, int, str]] = [
         0x0040B4A0,
         "8d46ff83f87b8944242c0f877212000033d28a90e4df4000ff2495ccdf40008b",
     ),
+    (
+        "ai_score_creature_profile_entry",
+        0x0040F1B0,
+        "558bec83e4f883ec2c53568b7508576aff680000",
+    ),
+    (
+        "ai_score_creature_profile_hellhound_tank_skip",
+        0x0040F3B1,
+        "000050e8e7f7ffff83c4448d4c24188d5424246a",
+    ),
+    (
+        "ai_score_creature_profile_role_max_combine",
+        0x0040F400,
+        "d944241ceb04d9442418d9442420d8d9dfe0f6c441ddd875",
+    ),
+    (
+        "ai_score_creature_profile_enemy_spell_counters",
+        0x0040F498,
+        "8b88de706b0085c9742d6a12680000f03f6a008d4c24186a",
+    ),
+    (
+        "ai_specific_hth_vs_target",
+        0x0040E2D0,
+        "8b4424088b4c240456578b7a3550518bcfe8fa69",
+    ),
+    (
+        "ai_specific_lrc_vs_target",
+        0x0040E460,
+        "8b4424088b4c24045356578b7a3550518bcfe8096911008b",
+    ),
+    (
+        "creature_compute_general_strength",
+        0x005244F0,
+        "83ec2053568bf133db399e2e0900000f84d70300",
+    ),
+    (
+        "creature_effective_speed",
+        0x00520620,
+        "8b817807000085c08b4424047e0203c08b917c07",
+    ),
+    (
+        "summon_task_prepare_base_score",
+        0x0044220F,
+        "6a3f6800000040536a3e6800000040536a3b680000104053",
+    ),
 ]
 
 

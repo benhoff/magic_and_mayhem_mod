@@ -3,6 +3,50 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Exact PE32 Creature/Species Profile Scorer (`0x0040f1b0`) Wired into Pure-Native Strategic AI (`game/simulation/pe32_doors_traps_ai.{hpp,cpp}`, `apps/native-encounter/{encounter.hpp,spell_catalog.cpp,strategic_ai.cpp}`, `tools/verify-pe32-doors-traps-ai-formulas.py`, `research/runtime/pe32-doors-traps-ai-formulas.md`, `tests/{pe32-doors-traps-ai-test.cpp,native-wizard-wzd-ai-test.cpp}`), 2026-12-22
+
+Replaced the flat species/target base heuristics in pure-native strategic AI with the
+exact `Chaos.exe` (`40209ca7`) creature/species profile scorer (`0x0040f1b0`,
+`AiScoreCreatureProfile`) and its leaf strength/speed helpers:
+
+- **Pure-native formula implementation (`game/simulation/pe32_doors_traps_ai.{hpp,cpp}`, Qt-free/Wine-free):**
+  - Implemented `pe32AiEffectiveSpeed` (`0x00520620`: haste `*2`, slow `/2`),
+    `pe32AiSpecificHthVs` (`0x00524ce0`/`0x0040e2d0`: living-vs-undead `/3`, giant %,
+    bloodlust `*2`, Lord/King %, Excalibur bonus, Iron Skin mitigation),
+    `pe32AiSpecificLrcVs` (`0x00524d80`/`0x0040e460`: special rating `10` for species
+    `8` Hell Hound and `20` Champion of Law), `pe32AiGeneralHthStrength` /
+    `pe32AiGeneralLrcStrength` (`0x005244f0`, with `block7c` OG halving),
+    `pe32AiComputeSummonBaseScore` (`0x0044220f`), and `pe32AiScoreCreatureProfile`
+    (`0x0040f1b0`: Role 1 utility/scout, Role 2 fast striker vs `threatGroup`, Role 3
+    high-danger tank with species-8 `-1.0` exclusion, `max` combine at `w=50.0`, and
+    all 13 observed hostile-wizard spell counters `33/35/38/44/46/54/81/50/76/77/91/92/65`).
+- **Strategic AI wiring (`apps/native-encounter/{encounter.hpp,spell_catalog.cpp,strategic_ai.cpp}`):**
+  - Decoded `spells.cfg` `AI_Adjustment` onto transient `Profile::spellCfg[i].aiAdjustment`
+    (zero `CMD1`/`MNMBAT01` wire changes).
+  - Wired `pe32AiScoreCreatureProfile` + `pe32AiScoreSpellCast` (`0x0040ec70`) across
+    all four PE32 callers: Summon (Kind 15, `0x004422a0`, replacing the flat `0.62`
+    base while preserving `owner_campaign_summon_score` capacity/diversity/hostile-mirror
+    adjustments), Raise Dead (Kind 26, spell `52`), Subversion (Kind 27, spell `54`,
+    preferring high-value enemies over weak ones), and Illusion (Kind 57, spell `86`,
+    cloning the strongest combat ally rather than the first ally in slot order).
+- **Verification & remaining boundaries:**
+  - Added 9 static `.text` byte anchors to `tools/verify-pe32-doors-traps-ai-formulas.py`
+    (`30/30` anchors, `verify-pe32-all.py --with-tests --with-manifest --strict`:
+    `23/23` verifiers, `369` anchors, `26` Python test files, `2,927/2,927` manifest).
+  - Passed `pe32-doors-traps-ai-test`, `ai-decision-profile-test`,
+    `native-wizard-wzd-ai-test` (including Unicorn-vs-Brownie summon preference,
+    Gooey Blob/Tangle Vine vs Earthbind flier counter shift, Subversion Troll-over-Brownie,
+    and Illusion Troll-over-Brownie), `native-campaign-mission-test`,
+    `pure-native-spell-artifact-parity-test` (11/11), `native-realm-battle-test`,
+    `native-wizard-spellbook-test`, `native-multi-wizard-test`, and
+    `audit-s8-readiness.py --strict` (`0` violations across `308` files).
+  - Verified Celtic R1 native parity dumps (`celtic1_ai_camulos_proactive`,
+    `celtic1_ai_camulos_sight_pop`, `celtic1_ai_guard_and_wandering`): Camulos
+    naturally summons Skeleton (`11`) first at tick 6 and Redcap (`10`) second at
+    tick 29 under exact `0x0040f1b0` + `0x0040ec70` scoring.
+  - Scope boundary: static disassembly + pure-native unit/simulation verification;
+    `live_equivalence` / `live_replacement` register statuses remain unpromoted.
+
 ## Multi-Region, Rival AI, Artifact `UseItem`/Food, 3D Flyer, Hazards, Collapse Crush, and 22/22 `--compare-fine` PE32 Micro-Diff Parity (`runtime/differential-oracle/oracle_observer.c`, `apps/command-session/native_providers.cpp`, `apps/native-encounter/{campaign_mission.hpp,campaign_mission_loader.cpp,campaign_mission_actions.cpp,combat_world_artifacts.cpp,pe32_parity_dump_main.cpp,realm_battle_decode.cpp,spell_catalog.cpp,spell_catalog_delivery.cpp,spell_catalog_effects.cpp,spell_catalog_terrain_lightning.cpp,wizards.cpp,wizards_casting.cpp,wizards_summons.cpp}`, `tools/{pe32_oracle_v4.py,verify-pe32-micro-diff.py}`, `tests/{test-pe32-micro-diff.py,native-wizard-spellbook-test.cpp,native-wizard-wzd-ai-test.cpp,pure-native-spell-artifact-parity-test.cpp}`), 2026-12-22
 
 Expanded the headless live Wine `Chaos.exe` (`40209ca7`) vs. Native `--compare-fine`

@@ -319,6 +319,157 @@ game::AiWizardArmySnapshot buildAiArmySnapshot(const cs::Continuation &c, int ow
   return snap;
 }
 
+std::uint32_t buildUndeadSpeciesMask(const Profile &profile) {
+  std::uint32_t mask = 0u;
+  for (unsigned sp = 0; sp < 28u; ++sp) {
+    bool undead = profile.native.types[sp].isUndead;
+    if (!undead) {
+      if (const auto it = profile.dynamicSpecies.find(sp);
+          it != profile.dynamicSpecies.end())
+        undead = it->second.isUndead;
+    }
+    if (undead)
+      mask |= (1u << sp);
+  }
+  return mask;
+}
+
+game::Pe32AiStrengthModifiers buildStrengthModifiers(const cs::NativeWizardState &s,
+                                                     const Profile &profile) {
+  game::Pe32AiStrengthModifiers mods;
+  mods.lordBonusPct = profile.pe32ManaSystemRules.lordBooster;
+  mods.kingBonusPct = profile.pe32ManaSystemRules.kingBooster;
+  if (s.spellMeta.size() > 74u && s.spellMeta[74u].strength > 0)
+    mods.ironSkinPct = s.spellMeta[74u].strength;
+  else
+    mods.ironSkinPct = 66;
+  if (s.spellMeta.size() > 83u && s.spellMeta[83u].damage > 0)
+    mods.excaliburBonus = s.spellMeta[83u].damage;
+  if (s.spellMeta.size() > 78u && s.spellMeta[78u].damage > 0)
+    mods.scythianBowBonus = s.spellMeta[78u].damage;
+  return mods;
+}
+
+game::Pe32AiCreatureMetrics buildLiveCreatureMetrics(const cs::Continuation &c,
+                                                     const Profile &profile,
+                                                     unsigned slot) {
+  game::Pe32AiCreatureMetrics out;
+  const auto &a = c.world.creatures.at(slot);
+  const unsigned sp = a.ai.type < 28u ? a.ai.type : 0u;
+  const auto &nt = profile.native.types.at(sp);
+  out.species = sp;
+  out.health = int(a.ai.health);
+  out.maxSpeed = std::max(
+      0, nt.scalar.type_3c > 0 ? int(nt.scalar.type_3c)
+                               : std::max(0, nt.routeCostFactor));
+  out.magicResist = int(nt.magicResist);
+  out.bravery = a.ai.bravery;
+  out.isUndead = nt.isUndead;
+  out.canFly = nt.canFly || a.flag104 != 0u || a.ai.flying != 0u;
+  out.isWizard = m::isWizardKind(a.ai.kind);
+  out.stunnedOrBlocked = (a.block7c != 0u);
+  if (const auto it = profile.dynamicSpecies.find(sp);
+      it != profile.dynamicSpecies.end()) {
+    out.intelligence = int(it->second.intelligence);
+    out.hthRow = it->second.hth;
+    out.lrcRow = it->second.lrc;
+    if (out.bravery == 0)
+      out.bravery = it->second.bravery;
+  } else {
+    out.intelligence = 50;
+    out.hthRow = a.ai.hth;
+    out.lrcRow = nt.lrc;
+  }
+  if (out.isWizard) {
+    if (const auto *wizCtrl = findOwnerWizardConst(c, a.ai.owner)) {
+      if (wizCtrl->spellbook.enabled) {
+        out.magicResist = int(wizCtrl->spellbook.magicResistance);
+        out.intelligence = int(wizCtrl->spellbook.intelligence);
+      }
+    }
+  }
+  if (slot < c.execution.size()) {
+    const auto &exec = c.execution[slot];
+    out.ironSkin = (exec.mitigation90 > 0u);
+  }
+  if (slot < c.maintenance.size()) {
+    const auto &maint = c.maintenance[slot];
+    out.bloodlust = (a.ai.bloodLust || maint.timer94 > 0u);
+    // Note: pure-native handleHaste stores duration in status77c and handleSlothTarget
+    // stores duration in status778 (whereas Chaos.exe 0x520620 checks +0x778/+0x77c).
+    out.hasted = (maint.status77c > 0u);
+    out.slowed = (maint.status778 > 0u);
+    out.hasExcalibur = (maint.status821 > 0u);
+    out.hasScythianBow = (maint.status8c5 > 0u);
+  } else {
+    out.bloodlust = a.ai.bloodLust;
+  }
+  if (slot < c.generations.size()) {
+    out.rank = int(pe32CreatureRank(c, profile, game::Handle{slot, c.generations[slot]}));
+  }
+  return out;
+}
+
+game::Pe32AiCreatureMetrics buildSpeciesCandidateMetrics(const LoadedSpecies &sp,
+                                                         bool forceUndead = false) {
+  game::Pe32AiCreatureMetrics out;
+  out.species = sp.type;
+  out.health = int(sp.maximumHealth);
+  out.maxSpeed = std::max(
+      0, sp.nativeType.scalar.type_3c > 0
+             ? int(sp.nativeType.scalar.type_3c)
+             : std::max(0, sp.nativeType.routeCostFactor));
+  out.magicResist = int(sp.magicResist);
+  out.intelligence = int(sp.intelligence);
+  out.bravery = sp.bravery;
+  out.isUndead = forceUndead || sp.isUndead;
+  out.canFly = sp.canFly;
+  out.isWizard = false;
+  out.hthRow = sp.hth;
+  out.lrcRow = sp.lrc;
+  return out;
+}
+
+std::vector<game::Pe32AiEnemySpellCounters> buildHostileEnemySpells(
+    const cs::Continuation &c, const cs::NativeWizardState &s, int owner) {
+  std::vector<game::Pe32AiEnemySpellCounters> out;
+  if (owner < 0 || owner >= 8)
+    return out;
+  const unsigned uOwner = unsigned(owner);
+  auto observed = [&](unsigned spellId, unsigned enemyOwner) -> bool {
+    return spellId < s.admission.spells.size() &&
+           s.admission.spells[spellId].observed[uOwner][enemyOwner] != 0u;
+  };
+  for (unsigned eo = 0; eo < 8u; ++eo) {
+    if (isAllied(c, owner, int(eo)))
+      continue;
+    if (!findOwnerWizardConst(c, int(eo)))
+      continue;
+    game::Pe32AiEnemySpellCounters ec;
+    ec.gooeyBlob = observed(33u, eo);
+    ec.tangleVine = observed(35u, eo);
+    ec.bury = observed(38u, eo);
+    ec.earthbind = observed(44u, eo);
+    ec.gorgonStare = observed(46u, eo);
+    ec.subversion = observed(54u, eo);
+    ec.judgement = observed(81u, eo);
+    ec.lure = observed(50u, eo);
+    ec.terror = observed(76u, eo);
+    ec.magicMist = observed(77u, eo);
+    ec.totemOfFear = observed(91u, eo);
+    ec.lorelei = observed(92u, eo);
+    ec.pestilence = observed(65u, eo);
+    out.push_back(ec);
+  }
+  return out;
+}
+
+double spellAiAdjustment(const Profile &profile, unsigned spellId) {
+  if (spellId < profile.spellCfg.size() && profile.spellCfg[spellId].loaded)
+    return profile.spellCfg[spellId].aiAdjustment;
+  return 1.0;
+}
+
 } // namespace
 
 std::uint32_t deterministicAiRollSeed(std::uint32_t worldSeed,
@@ -962,9 +1113,9 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     manaInv.push_back({item.kind, item.magnitude * item.count,
                        item.available != 0 && item.count != 0});
   }
-  const double currentManaWhole =
-      double(game::pe32EffectiveManaWithSpritesFp8(s.admission.resource.at(v.actor), manaInv)) /
-      256.0;
+  const std::int32_t effectiveManaFp8 =
+      game::pe32EffectiveManaWithSpritesFp8(s.admission.resource.at(v.actor), manaInv);
+  const double currentManaWhole = double(effectiveManaFp8) / 256.0;
 
   std::optional<cs::NativeWizardPlan> best;
   std::optional<cs::NativeWizardPlan> runnerUp;
@@ -1047,6 +1198,79 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
       enemies.push_back(a.ai.slot);
     }
   }
+
+  // Exact PE32 0x0040F1B0 / 0x0044220F shared context for Summon (Kind 15),
+  // Raise Dead (Kind 26), Subversion (Kind 27), and Illusion (Kind 57).
+  const std::uint32_t undeadMask = buildUndeadSpeciesMask(profile);
+  const auto strengthMods = buildStrengthModifiers(s, profile);
+  const auto &aiSlots = profile.aiDecisionProfile.pe32Slots;
+  const auto hostileEnemySpells = buildHostileEnemySpells(c, s, owner);
+
+  std::vector<game::Pe32AiCreatureMetrics> friendlyMetrics;
+  friendlyMetrics.reserve(allies.size());
+  for (unsigned aid : allies) {
+    if (c.world.creatures[aid].ai.owner == owner)
+      friendlyMetrics.push_back(buildLiveCreatureMetrics(c, profile, aid));
+  }
+  std::vector<game::Pe32AiCreatureMetrics> enemyMetrics;
+  std::vector<game::Pe32AiCreatureMetrics> threatMetrics;
+  enemyMetrics.reserve(enemies.size());
+  for (unsigned eid : enemies) {
+    const auto &e = c.world.creatures[eid];
+    const auto em = buildLiveCreatureMetrics(c, profile, eid);
+    enemyMetrics.push_back(em);
+    // Exact 0x0040FC40 threatGroup: visible hostile actively attacking/targeting
+    // any creature in friendlyGroup (owned by caster's owner).
+    const bool targetingFriendly =
+        e.ai.target >= 0 && std::size_t(e.ai.target) < c.world.creatures.size() &&
+        living(c.world.creatures[std::size_t(e.ai.target)]) &&
+        c.world.creatures[std::size_t(e.ai.target)].ai.owner == owner;
+    if (targetingFriendly ||
+        ((e.ai.behavior == 3u || e.ai.engaged != 0u) &&
+         std::any_of(allies.begin(), allies.end(), [&](unsigned aid) {
+           return c.world.creatures[aid].ai.owner == owner &&
+                  withinRadius(e.ai.position, c.world.creatures[aid].ai.position, 4u);
+         }))) {
+      threatMetrics.push_back(em);
+    }
+  }
+  std::int32_t casterDanger = 0;
+  if (c.native.regionalDanger && wizard.region >= 0 &&
+      unsigned(wizard.region) < c.native.regions.size()) {
+    casterDanger = m::regionDanger(wizard, c.native.regions[unsigned(wizard.region)],
+                                   c.native.regionalRiskPowers);
+  }
+  auto scoreCreatureProfile = [&](const game::Pe32AiCreatureMetrics &cand,
+                                  double baseScore,
+                                  const std::vector<game::Pe32AiCreatureMetrics> &threats)
+      -> game::Pe32AiCreatureProfileBreakdown {
+    game::Pe32AiCreatureProfileInput pin;
+    pin.candidate = cand;
+    pin.friendlyGroup = friendlyMetrics;
+    pin.enemyGroup = enemyMetrics;
+    pin.threatGroup = threats;
+    pin.casterDanger = casterDanger;
+    pin.baseScore = baseScore;
+    pin.undeadSpeciesMask = undeadMask;
+    pin.hostileEnemySpells = hostileEnemySpells;
+    pin.mods = strengthMods;
+    return game::pe32AiScoreCreatureProfile(pin, aiSlots);
+  };
+  auto applySpellCastCostAndPrior = [&](double initialScore, double initialWeight,
+                                        unsigned spellId, unsigned castRange) -> double {
+    game::Pe32AiSpellCastInput cin;
+    cin.initialScore = initialScore;
+    cin.initialTotalWeight = initialWeight;
+    cin.manaFp8 = effectiveManaFp8;
+    cin.castRange = std::int32_t(castRange);
+    cin.spellManaCost = spellId < s.admission.spells.size()
+                            ? std::int32_t(s.admission.spells[spellId].cost)
+                            : 0;
+    cin.castCount = 1;
+    cin.spellPriorP = spellAiAdjustment(profile, spellId);
+    cin.applyJitter = false;
+    return game::pe32AiScoreSpellCast(cin, aiSlots);
+  };
 
   // Derive bounded personality multipliers from WZD AI weights + CampaignDifficulty aggression offset.
   const bool enemyAi = !isAllied(c, 0, owner);
@@ -1208,10 +1432,31 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
         ++clusterAllies;
 
     // Control / Debuffs
+    // Exact PE32 Kind-27 Subversion (0x0044B5E6 -> 0x0040F1B0): score candidate
+    // enemy creature by its creature profile value, cast cost/prior, and MR resist
+    // chance so the AI subverts stronger creatures over weak ones.
     if (!enemyWizard && readyNow(54) && inRangeCell(54, e.ai.position) &&
         !hasPendingTargetedSpell(s, 54, eid) &&
         ownedCombatCount < v.spellbook.controlLimit) {
-      consider(54, eid, e.ai.position, 0.86f);
+      const auto candMetrics = buildLiveCreatureMetrics(c, profile, eid);
+      const auto &subvThreats = threatMetrics.empty() ? enemyMetrics : threatMetrics;
+      const auto prof = scoreCreatureProfile(candMetrics, 0.0, subvThreats);
+      const double castVal = applySpellCastCostAndPrior(prof.finalScore, 50.0, 54u, dist);
+      // Factor MR success chance softly into target preference while keeping strong
+      // subvertible enemies ahead of weak ones.
+      double resistFactor = 1.0;
+      if (54u < s.spellMeta.size()) {
+        const auto &meta = s.spellMeta[54u];
+        if (meta.checkMR || meta.checkIT || meta.checkBR) {
+          const unsigned str = unsigned(std::max(1, meta.strength > 0 ? meta.strength : 10));
+          const unsigned pct = game::pe32SpellResistChancePct(
+              str, unsigned(std::max(0, candMetrics.magicResist)));
+          resistFactor = 0.50 + 0.50 * (double(pct) / 100.0);
+        }
+      }
+      const float subvScore = std::clamp(
+          0.74f + 0.18f * float(castVal * resistFactor), 0.60f, 0.93f);
+      consider(54, eid, e.ai.position, subvScore);
     }
     if (!enemyWizard && readyNow(46) && em.status114 == 0 &&
         inRangeCell(46, e.ai.position) && !hasPendingTargetedSpell(s, 46, eid)) {
@@ -1365,6 +1610,10 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
             capacityWeight -
             m::campaign_summon::scoreProduct(double(ownedCombatCount), capacityWeight) /
                 double(std::max(1u, summonCap));
+        // Exact PE32 Kind-15 PrepareSummon (0x0044220F) + AiScoreCreatureProfile (0x0040F1B0)
+        // + Kind-15 capacity/diversity/hostile-mirror + AiScoreSpellCast (0x0040EC70, w=55).
+        const double summonBaseScore = game::pe32AiComputeSummonBaseScore(
+            friendlyMetrics, enemyMetrics, undeadMask, aiSlots, strengthMods);
         const unsigned start = (s.summons + v.actor) % unsigned(learnedSpecies.size());
         unsigned bestSp = 0u;
         float bestSpScore = -2.0f;
@@ -1373,9 +1622,12 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
           const int w = waitFn(v.actor, cand, 1);
           if (w != 0)
             continue;
+          const auto &candSpecies = profile.dynamicSpecies.at(cand);
+          const auto prof = scoreCreatureProfile(
+              buildSpeciesCandidateMetrics(candSpecies), summonBaseScore, threatMetrics);
           const std::size_t matching = std::size_t(
               std::count(friendlySpecies.begin(), friendlySpecies.end(), cand));
-          float spScore = m::campaign_summon::clampScore(0.62 + capBonus);
+          float spScore = m::campaign_summon::clampScore(prof.finalScore + capBonus);
           spScore = m::campaign_summon::groupScore(
               spScore, friendlySpecies.size(), matching, learnedSpecies.size());
           const bool seenHostileSame = std::any_of(
@@ -1384,27 +1636,79 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
               });
           if (seenHostileSame)
             spScore = m::campaign_summon::enemyPenalty(spScore);
-          if (spScore > bestSpScore) {
-            bestSpScore = spScore;
+          const float finalCandScore = float(
+              applySpellCastCostAndPrior(double(spScore), 55.0, cand, 0u));
+          if (finalCandScore > bestSpScore) {
+            bestSpScore = finalCandScore;
             bestSp = cand;
           }
         }
         if (bestSp != 0u) {
-          // Keep tactical offensive/defensive casts ahead of summoning when
-          // enemies are actually in range, matching live Chaos.exe priorities.
-          consider(bestSp, v.actor, wizard.ai.position,
-                   std::clamp(bestSpScore, 0.45f, 0.82f), 0);
+          // Preserve strict monotonic ordering of the winning 0x0040F1B0+0x0040EC70
+          // score while keeping tactical offensive/defensive casts ahead of summoning
+          // when enemies are actually in range, matching live Chaos.exe priorities.
+          const float mappedSummonScore =
+              std::clamp(0.62f + 0.20f * bestSpScore, 0.45f, 0.82f);
+          consider(bestSp, v.actor, wizard.ai.position, mappedSummonScore, 0);
         }
       }
-      if (!enemies.empty() && readyNow(52))
-        consider(52, v.actor, wizard.ai.position, 0.76f);
-      if (!enemies.empty() && readyNow(86) && allies.size() >= 2) {
-        for (unsigned aid : allies) {
-          const auto &a = c.world.creatures[aid];
-          if (!m::isWizardKind(a.ai.kind) && inRangeCell(86, a.ai.position)) {
-            consider(86, aid, a.ai.position, 0.68f);
+      // Exact PE32 Kind-26 Raise Dead (0x004496E4 / 0x00449B9F -> 0x0040F1B0)
+      if (!enemies.empty() && readyNow(52)) {
+        const unsigned rdRange = unsigned(std::max(1, s.spells.at(52).range));
+        const auto corpseCell =
+            findNearestRegisteredCorpse(c, wizard.ai.position, rdRange);
+        const m::Cell rdAim = corpseCell.value_or(wizard.ai.position);
+        const unsigned rdDist = cellChebyshev(wizard.ai.position, rdAim);
+        const LoadedSpecies *rdSp = nullptr;
+        for (unsigned undeadId : {11u, 14u, 13u}) { // Skeleton, Zombie, Wraith
+          if (const auto it = profile.dynamicSpecies.find(undeadId);
+              it != profile.dynamicSpecies.end()) {
+            rdSp = &it->second;
             break;
           }
+        }
+        if (!rdSp && !profile.dynamicSpecies.empty())
+          rdSp = &profile.dynamicSpecies.begin()->second;
+        float rdScore = 0.76f;
+        if (rdSp) {
+          const double summonBase = game::pe32AiComputeSummonBaseScore(
+              friendlyMetrics, enemyMetrics, undeadMask, aiSlots, strengthMods);
+          const auto prof = scoreCreatureProfile(
+              buildSpeciesCandidateMetrics(*rdSp, true), summonBase, threatMetrics);
+          const double castVal =
+              applySpellCastCostAndPrior(prof.finalScore, 50.0, 52u, rdDist);
+          rdScore = std::clamp(0.70f + 0.14f * float(castVal), 0.55f, 0.84f);
+        }
+        consider(52, v.actor, rdAim, rdScore);
+      }
+      // Exact PE32 Kind-57 Illusion (0x00461F6D -> 0x0040F1B0): compare all
+      // eligible non-wizard allies in range and clone the strongest combat ally.
+      if (!enemies.empty() && readyNow(86) && allies.size() >= 2) {
+        const double summonBase = game::pe32AiComputeSummonBaseScore(
+            friendlyMetrics, enemyMetrics, undeadMask, aiSlots, strengthMods);
+        const auto &illThreats = threatMetrics.empty() ? enemyMetrics : threatMetrics;
+        std::optional<unsigned> bestAid;
+        m::Cell bestAim{};
+        double bestIllVal = -2.0;
+        for (unsigned aid : allies) {
+          const auto &a = c.world.creatures[aid];
+          if (m::isWizardKind(a.ai.kind) || !inRangeCell(86, a.ai.position))
+            continue;
+          const unsigned dist = cellChebyshev(wizard.ai.position, a.ai.position);
+          const auto prof = scoreCreatureProfile(
+              buildLiveCreatureMetrics(c, profile, aid), summonBase, illThreats);
+          const double castVal =
+              applySpellCastCostAndPrior(prof.finalScore, 50.0, 86u, dist);
+          if (!bestAid || castVal > bestIllVal) {
+            bestAid = aid;
+            bestAim = a.ai.position;
+            bestIllVal = castVal;
+          }
+        }
+        if (bestAid) {
+          const float illScore =
+              std::clamp(0.66f + 0.14f * float(bestIllVal), 0.52f, 0.80f);
+          consider(86, *bestAid, bestAim, illScore);
         }
       }
     }
