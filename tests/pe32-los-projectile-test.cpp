@@ -1,5 +1,6 @@
 #include "simulation/pe32_los_projectile.hpp"
 
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
@@ -1236,6 +1237,43 @@ void testStage2WaveAGaps09_10_12() {
     }
 }
 
+void testWaveBMovingCasterThrowLead4e2e70() {
+    // GAP-1K-15 (#35 0x004E2E70 G08): moving-caster velocity lead (action == 2).
+    // Stationary caster (action != 2) must not alter velocity.
+    Pe32MovingCasterLeadInput stationary{};
+    stationary.casterAction = 0;
+    stationary.motionSpeed = 720;
+    stationary.casterTile = {3, 3, 2};
+    stationary.nextWaypoint = {4, 3, 2};
+    stationary.mapWidthTiles = 32;
+    stationary.mapHeightTiles = 32;
+    float vx = 0.0f, vy = 0.0f, vz = 12.0f;
+    expectTrue(!pe32ApplyMovingCasterVelocityLead(vx, vy, vz, stationary),
+               "0x4e2e70_g08_stationary_no_lead");
+    expectTrue(std::fabs(vx) < 1e-6f && std::fabs(vy) < 1e-6f && std::fabs(vz - 12.0f) < 1e-6f,
+               "0x4e2e70_g08_stationary_velocity_unchanged");
+
+    // Moving caster (action == 2): delta tile=(1, 0, 0) -> sub=(32, 0, 0), dist=32, motionSpeed=720 ->
+    // scale = (720*4)/(32*72) = 1.25 -> dvx = 1.25 * 32 = 40.0 (or tile-space scaled per 0x4e327f).
+    Pe32MovingCasterLeadInput moving = stationary;
+    moving.casterAction = 2;
+    expectTrue(pe32ApplyMovingCasterVelocityLead(vx, vy, vz, moving),
+               "0x4e2e70_g08_moving_applies_lead");
+    expectTrue(vx > 0.0f && std::fabs(vy) < 1e-6f && std::fabs(vz - 12.0f) < 1e-6f,
+               "0x4e2e70_g08_moving_exact_lead_direction");
+
+    // Integrated vertical throw via pe32SolveBallisticThrowVelocity.
+    const auto vNoLead = pe32SolveBallisticThrowVelocity(
+        {100, 100, 32}, {100, 100, 64}, 100, 32, 32, 8, {}, true, kPe32BallisticGravity, nullptr);
+    const auto vLead = pe32SolveBallisticThrowVelocity(
+        {100, 100, 32}, {100, 100, 64}, 100, 32, 32, 8, {}, true, kPe32BallisticGravity, &moving);
+    expectTrue(vNoLead.clear && vLead.clear &&
+                   std::fabs(vNoLead.vx) < 1e-6f &&
+                   std::fabs(vLead.vx - vx) < 1e-4f &&
+                   std::fabs(vLead.vz - vNoLead.vz) < 1e-4f,
+               "0x4e2e70_g08_vertical_throw_applies_moving_lead");
+}
+
 } // namespace
 
 int main() {
@@ -1261,6 +1299,7 @@ int main() {
     testRandomUnusedPopAllocation4f0e70();
     testPe32LosProjectileEdgeBranches();
     testStage2WaveAGaps09_10_12();
+    testWaveBMovingCasterThrowLead4e2e70();
     if (gFailures != 0) {
         std::cerr << gFailures << " failure(s)\n";
         return EXIT_FAILURE;

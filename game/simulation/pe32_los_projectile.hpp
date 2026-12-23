@@ -223,6 +223,23 @@ constexpr std::int32_t pe32DefaultCreatureProjectileRangeTiles(std::uint32_t spe
     }
 }
 
+// Exact 0x004e327f..0x004e3380 moving-caster velocity lead (GAP-1K-15, #35 G08):
+// When casterAction == 2 (moving), adds ((motionSpeed * 4) / (72 * dist)) * (nextWp - pos)
+// to launch velocity (vx, vy, vz).
+struct Pe32MovingCasterLeadInput {
+    std::int32_t casterAction = 0; // 2 == moving
+    std::int32_t motionSpeed = 0;  // [esi+0xb63]
+    Pe32IntVec3 casterTile{};      // [esi+0x08/+0x0c/+0x10]
+    Pe32IntVec3 nextWaypoint{};    // [esi+0x97f + idx*0x1c]
+    std::int32_t mapWidthTiles = 0;
+    std::int32_t mapHeightTiles = 0;
+};
+
+bool pe32ApplyMovingCasterVelocityLead(float& vx,
+                                       float& vy,
+                                       float& vz,
+                                       const Pe32MovingCasterLeadInput& lead) noexcept;
+
 // Exact 0x004e1db0 / 0x004e2e70 / 0x004e33a0 parabolic throw-arc velocity solver.
 // Searches for the lowest unblocked midpoint height h in [0, mapDepthTiles*16)
 // reachable at launch speed < `speed` under `gravity`, returning (vx, vy, vz).
@@ -237,7 +254,8 @@ Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
     std::int32_t mapDepthTiles,
     const Pe32VoxelSolidProbe& isVoxelBlocked = {},
     bool fineCheck = true,
-    float gravity = kPe32BallisticGravity);
+    float gravity = kPe32BallisticGravity,
+    const Pe32MovingCasterLeadInput* movingLead = nullptr);
 
 // Exact 0x00489080..0x004891b3 parabolic position & 5-frame pitch angle computation.
 Pe32BallisticArcStep pe32EvalBallisticArcStep(Pe32IntVec3 originSub,

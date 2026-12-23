@@ -18,11 +18,24 @@ namespace mnm::encounter {
 using namespace mission_detail;
 namespace {
 
-void deployStandaloneArtefact(cs::Continuation &c,
-                              const MissionCoordinateTransform &coordTransform,
-                              game::Point scriptPos, int owner,
+bool deployStandaloneArtefact(cs::Continuation &c, const Profile &profile,
+                              cs::model::Cell arenaPos, int owner,
                               unsigned artId) {
-  const auto arenaPos = coordTransform.toArena(scriptPos, c.world.dimensions.z);
+  // Exact Chaos.exe 0x005687b3 (ExecuteDeployment -> ArtifactManager::FindDropCell
+  // 0x004694e0): resolve a valid ground drop cell when full terrain cells are
+  // available; abort the drop if FindDropCell fails.
+  const auto dims = c.world.dimensions;
+  const std::size_t expectedCells =
+      dims.x > 0 && dims.y > 0 && dims.z > 0
+          ? std::size_t(dims.x) * std::size_t(dims.y) * std::size_t(dims.z)
+          : 0u;
+  if (expectedCells > 0u && c.native.cells.size() == expectedCells &&
+      !profile.native.terrain.empty()) {
+    const auto dropCell = encounter::findArtifactDropCell(c, profile, arenaPos);
+    if (!dropCell)
+      return false;
+    arenaPos = *dropCell;
+  }
   if (artId >= 97u && artId <= 117u && c.native.wizards) {
     cs::NativeMapItem item;
     item.position = arenaPos;
@@ -39,6 +52,7 @@ void deployStandaloneArtefact(cs::Continuation &c,
     obj.owner = owner;
     encounter::addWorldObject(c, obj);
   }
+  return true;
 }
 
 void applyDeploymentStatusesAndDirectives(
@@ -440,23 +454,34 @@ bool CampaignMissionSession::initializeDeployedActor(
 
 void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentAction &dep) {
   const int owner = ensureArmyOwner(dep.army.empty() ? dep.characterName : dep.army);
-  const bool isWiz = dep.wizard || (dep.creatureType && *dep.creatureType == 0);
+  // Exact Chaos.exe 0x00568b73..0x00568b82: wizard species are {0, 24, 25, 26}.
+  const bool isWiz =
+      dep.wizard ||
+      (dep.creatureType &&
+       (*dep.creatureType == 0 ||
+        (*dep.creatureType >= 24 && *dep.creatureType <= 26)));
   const unsigned requestedSpecies =
       isWiz ? 0u : (dep.creatureType && *dep.creatureType > 0 ? unsigned(*dep.creatureType) : 10u);
 
   // Exact Chaos.exe EVT DEPLOYMENT: when a named DeploymentLocation does not
   // exist on the generated region map (e.g. an unselected Random section such
   // as GM12/GL10), skip spawning rather than falling back to (5, 5, 2).
+  const bool artefactAnchored =
+      eqIgnoreCase(dep.deploymentType, "ARTEFACT") ||
+      dep.deployNextToArtefactId.has_value();
   if (!dep.locationName.empty() && !dep.resolvedLocation &&
-      dep.deployNextToCharacter.empty()) {
+      dep.deployNextToCharacter.empty() && !artefactAnchored) {
     return;
   }
   game::Point scriptPos{5, 5, 2};
+  bool resolvedFromCharacter = false;
   if (dep.resolvedLocation) {
     scriptPos = *dep.resolvedLocation;
   } else if (!dep.deployNextToCharacter.empty()) {
-    if (const auto *other = findActor(dep.deployNextToCharacter))
+    if (const auto *other = findActor(dep.deployNextToCharacter)) {
       scriptPos = other->lastScriptPosition;
+      resolvedFromCharacter = true;
+    }
   }
 
   unsigned chosenSlot = UINT32_MAX;
@@ -466,12 +491,57 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
 
   session_.mutateWithCommands([&](cs::Continuation &c,
                                   cs::model::OwnedCreatureCommands &commands) {
+    // Exact Chaos.exe 0x00568631..0x0056868d (DeployLocationType == 3 ARTEFACT):
+    // scan active world objects for the anchor artefact's position.
+    std::optional<cs::model::Cell> artefactAnchorArena;
+    if (artefactAnchored && dep.deployNextToArtefactId) {
+      const unsigned wantedArt =
+          static_cast<unsigned>(std::max<std::int32_t>(0, *dep.deployNextToArtefactId));
+      for (const auto &obj : c.native.worldObjects) {
+        if (obj.active && obj.objectType == wantedArt) {
+          artefactAnchorArena = obj.position;
+          break;
+        }
+      }
+      if (!artefactAnchorArena && !dep.resolvedLocation)
+        return;
+    }
+
     if (dep.deployedArtefact && *dep.deployedArtefact > 0) {
-      deployStandaloneArtefact(c, config_.coordTransform, scriptPos, owner,
-                               static_cast<unsigned>(*dep.deployedArtefact));
+      cs::model::Cell dropOrigin =
+          artefactAnchorArena.value_or(
+              config_.coordTransform.toArena(scriptPos, c.world.dimensions.z));
+      // Exact Chaos.exe 0x00568760 / 0x00568785: standalone artefact deployed
+      // next to a character offsets X by +1 before calling FindDropCell.
+      if (resolvedFromCharacter && !artefactAnchorArena) {
+        dropOrigin.x += 1;
+        if (c.world.dimensions.x > 0)
+          dropOrigin.x %= c.world.dimensions.x;
+      }
+      (void)deployStandaloneArtefact(c, profile_, dropOrigin, owner,
+                                     static_cast<unsigned>(*dep.deployedArtefact));
     }
     if (dep.characterName.empty() && !dep.creatureType && !dep.wizard)
       return;
+
+    // Exact Chaos.exe 0x00568adc: EffectManager::Alloc pool check when deploying
+    // a new character via summon effect (0x40 / 0x29). Skip spawn when the
+    // effect pool is completely exhausted and actor is not already active.
+    const bool alreadyActiveNamed =
+        !dep.characterName.empty() && findActor(dep.characterName) != nullptr &&
+        findActor(dep.characterName)->slot < c.world.creatures.size() &&
+        c.world.creatures[findActor(dep.characterName)->slot].ai.active;
+    if (!alreadyActiveNamed && c.native.wizards && !c.native.wizards->effects.empty()) {
+      bool hasFreeEffect = false;
+      for (const auto &ef : c.native.wizards->effects) {
+        if (!ef.active) {
+          hasFreeEffect = true;
+          break;
+        }
+      }
+      if (!hasFreeEffect)
+        return;
+    }
 
     const unsigned firstCreatureSlot =
         (c.native.wizards && !c.native.wizards->controllers.empty())
@@ -493,7 +563,9 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
 
     auto &actor = c.world.creatures[chosenSlot];
     cs::NativeCreatureGeometry geom(c, profile_.native);
-    const auto arenaTarget = config_.coordTransform.toArena(scriptPos, c.world.dimensions.z);
+    const auto arenaTarget =
+        artefactAnchorArena.value_or(
+            config_.coordTransform.toArena(scriptPos, c.world.dimensions.z));
     const bool canFly =
         (actor.ai.type < profile_.native.types.size() &&
          profile_.native.types[actor.ai.type].canFly) ||
@@ -1526,15 +1598,67 @@ void CampaignMissionSession::applyPortal(std::uint32_t eventId,
   mp.locationName = portal.portalLocation;
   mp.countdown = portal.countdown;
   mp.open = true;
-  if (portal.resolvedLocation) {
-    mp.scriptPosition = *portal.resolvedLocation;
-  } else if (!portal.portalCharacter.empty()) {
-    if (const auto *a = findActor(portal.portalCharacter))
-      mp.scriptPosition = a->lastScriptPosition;
-  }
   const auto &cont = session_.continuation();
-  mp.arenaPosition = config_.coordTransform.toArena(
-      mp.scriptPosition, cont.world.dimensions.z);
+  bool arenaResolvedDirectly = false;
+  // Exact Chaos.exe 0x00569661..0x00569729 (PortalPosition == ARTEFACT):
+  // scan active world objects for the target artefact's cell.
+  if (eqIgnoreCase(portal.portalPosition, "ARTEFACT") && portal.portalArtefact) {
+    const unsigned wantedArt =
+        static_cast<unsigned>(std::max<std::int32_t>(0, *portal.portalArtefact));
+    for (const auto &obj : cont.native.worldObjects) {
+      if (obj.active && obj.objectType == wantedArt) {
+        mp.arenaPosition = obj.position;
+        mp.scriptPosition = config_.coordTransform.toScript(obj.position);
+        arenaResolvedDirectly = true;
+        break;
+      }
+    }
+  }
+  if (!arenaResolvedDirectly) {
+    if (portal.resolvedLocation) {
+      mp.scriptPosition = *portal.resolvedLocation;
+    } else if (!portal.portalCharacter.empty()) {
+      if (const auto *a = findActor(portal.portalCharacter))
+        mp.scriptPosition = a->lastScriptPosition;
+    }
+    mp.arenaPosition = config_.coordTransform.toArena(
+        mp.scriptPosition, cont.world.dimensions.z);
+  }
+  // Exact Chaos.exe 0x005697f9 (PortalRadius / RangeFromCharacter PRNG scatter)
+  // and 0x005698ce (moving-character active route waypoint snap).
+  if (!arenaResolvedDirectly && !portal.portalCharacter.empty()) {
+    const int radius = portal.rangeFromCharacter.value_or(0);
+    if (radius > 0) {
+      session_.mutate([&](cs::Continuation &c) {
+        const auto rX = cs::model::nextRandom(c.native.random) & 0x7fffffffu;
+        const auto rY = cs::model::nextRandom(c.native.random) & 0x7fffffffu;
+        int sx = mp.arenaPosition.x + (radius / 2) - int(rX % unsigned(radius));
+        int sy = mp.arenaPosition.y + (radius / 2) - int(rY % unsigned(radius));
+        if (c.world.dimensions.x > 0) {
+          sx %= c.world.dimensions.x;
+          if (sx < 0)
+            sx += c.world.dimensions.x;
+        }
+        if (c.world.dimensions.y > 0) {
+          sy %= c.world.dimensions.y;
+          if (sy < 0)
+            sy += c.world.dimensions.y;
+        }
+        mp.arenaPosition.x = sx;
+        mp.arenaPosition.y = sy;
+      });
+    } else if (const auto *a = findActor(portal.portalCharacter);
+               a && !a->exited && a->slot < cont.world.creatures.size()) {
+      const auto &actor = cont.world.creatures[a->slot];
+      if (isLiving(actor) && actor.ai.motion &&
+          a->slot < cont.actions.segments.size()) {
+        const auto &seg = cont.actions.segments[a->slot];
+        if (seg.cursor < seg.count && seg.cursor < seg.route.size()) {
+          mp.arenaPosition = seg.route[seg.cursor].position;
+        }
+      }
+    }
+  }
   // Exact Chaos.exe 0x0049635F -> 0x004F5B00: snap portal to a legal ground
   // stand and verify reachability from the player wizard via regional A*
   // (budget 500, no danger/traffic penalties).
@@ -1594,7 +1718,9 @@ void CampaignMissionSession::applyPortal(std::uint32_t eventId,
            ? std::string("Exit portal opened")
            : ("Exit portal opened at " + mp.locationName)});
 
-  // Add an observation point at the portal so the player can see the exit portal.
+  // Add an observation point at the portal so the player can see the exit portal,
+  // and emit immediate portal SFX when Sound is configured with SoundDelay == 0
+  // (exact Chaos.exe 0x00569c33..0x00569c61).
   session_.mutate([&](cs::Continuation &c) {
     cs::NativeObservationPoint op;
     op.position = mp.arenaPosition;
@@ -1603,6 +1729,24 @@ void CampaignMissionSession::applyPortal(std::uint32_t eventId,
     op.permanent = true;
     op.trueSight = false;
     addObservationPoint(c, op);
+    if (!portal.sound.empty() && portal.soundDelay.value_or(0) == 0) {
+      unsigned cueId = 0u;
+      try {
+        std::size_t pos = 0;
+        const long parsed = std::stol(portal.sound, &pos, 10);
+        if (pos == portal.sound.size() && parsed >= 0)
+          cueId = static_cast<unsigned>(parsed);
+      } catch (...) {
+      }
+      SimulationAudioCue cue;
+      cue.tick = c.native.tick;
+      cue.kind = SimulationCueKind::actionAudio;
+      cue.spellOrCueId = cueId;
+      cue.actorSlot = 0u;
+      cue.auxArg = 0u;
+      cue.position = mp.arenaPosition;
+      recordSimulationCue(c, cue);
+    }
   });
 }
 

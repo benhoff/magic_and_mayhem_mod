@@ -957,6 +957,24 @@ void testPe32SpeciesSoundTables() {
         require(mnm::audio::pe32SpeciesTauntSoundIds(silentSp).count == 0u,
                 "0x00570a90 must be silent for species " + std::to_string(silentSp));
     }
+
+    // 0x00592780 G04/G05 (Wizard::Spawn voice-bank classifier + mode-5 portrait lookup):
+    using Stage = mnm::audio::WizardVoiceStage;
+    require(mnm::audio::pe32ClassifyWizardVoiceStage("Anims\\Wizard1.ani") == Stage::young &&
+                mnm::audio::pe32ClassifyWizardVoiceStage("anims/WIZARD2.ANI") == Stage::young &&
+                mnm::audio::pe32ClassifyWizardVoiceStage("wizard3") == Stage::middle &&
+                mnm::audio::pe32ClassifyWizardVoiceStage("WIZARD4.ani") == Stage::middle &&
+                mnm::audio::pe32ClassifyWizardVoiceStage("wizard5") == Stage::old &&
+                mnm::audio::pe32ClassifyWizardVoiceStage("wizard6.ani") == Stage::old &&
+                mnm::audio::pe32ClassifyWizardVoiceStage("Greek_Female.ani") == Stage::female &&
+                mnm::audio::pe32ClassifyWizardVoiceStage("ARIADNE") == Stage::female &&
+                mnm::audio::pe32ClassifyWizardVoiceStage("Camulos.ani") == Stage::enemy,
+            "0x00592c8e wizard voice-bank classifier must match exact strcmpi chain");
+    require(mnm::audio::pe32ClassifyWizardVoiceStage("Camulos.ani", true, 0) == Stage::young &&
+                mnm::audio::pe32ClassifyWizardVoiceStage("Camulos.ani", true, 2) == Stage::middle &&
+                mnm::audio::pe32ClassifyWizardVoiceStage("Camulos.ani", true, 4) == Stage::old &&
+                mnm::audio::pe32ClassifyWizardVoiceStage("Camulos.ani", true, 9) == Stage::enemy,
+            "0x00592bb7 mode-5 player portrait lookup must override anim basename");
 }
 
 } // namespace

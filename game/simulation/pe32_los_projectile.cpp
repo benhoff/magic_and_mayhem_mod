@@ -398,6 +398,27 @@ void markArcBlocked4e33a0(std::vector<std::uint8_t>& blocked,
 
 } // namespace
 
+bool pe32ApplyMovingCasterVelocityLead(float& vx,
+                                       float& vy,
+                                       float& vz,
+                                       const Pe32MovingCasterLeadInput& lead) noexcept {
+    // Exact 0x004e327f..0x004e3380: only applies when casterAction (+0x5fc) == 2.
+    if (lead.casterAction != 2 || lead.motionSpeed <= 0)
+        return false;
+    const std::int32_t dist = pe32CreatureDistance3D(
+        lead.casterTile, lead.nextWaypoint, lead.mapWidthTiles, lead.mapHeightTiles);
+    if (dist <= 0)
+        return false;
+    // Exact 0x004e32a8 / 0x004e331d..0x004e3338:
+    // scale = float(motionSpeed << 2) / float((dist * 9) << 3) = (motionSpeed * 4) / (dist * 72).
+    const float scale =
+        static_cast<float>(lead.motionSpeed * 4) / static_cast<float>(dist * 72);
+    vx += scale * static_cast<float>(lead.nextWaypoint.x - lead.casterTile.x);
+    vy += scale * static_cast<float>(lead.nextWaypoint.y - lead.casterTile.y);
+    vz += scale * static_cast<float>(lead.nextWaypoint.z - lead.casterTile.z);
+    return true;
+}
+
 Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
     Pe32IntVec3 startSub,
     Pe32IntVec3 targetSub,
@@ -407,7 +428,8 @@ Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
     std::int32_t mapDepthTiles,
     const Pe32VoxelSolidProbe& isVoxelBlocked,
     bool fineCheck,
-    float gravity) {
+    float gravity,
+    const Pe32MovingCasterLeadInput* movingLead) {
     Pe32BallisticLaunchSolution out{};
     if (speed <= 0 || mapWidthTiles <= 0 || mapHeightTiles <= 0 || mapDepthTiles <= 0 ||
         gravity <= 0.0f) {
@@ -459,6 +481,8 @@ Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
             out.vz = -static_cast<float>(std::min<std::int32_t>(speed, 4));
         }
         out.apexHeight = std::max(sz, tz);
+        if (movingLead && out.clear)
+            (void)pe32ApplyMovingCasterVelocityLead(out.vx, out.vy, out.vz, *movingLead);
         return out;
     }
 
@@ -718,6 +742,8 @@ Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
         out.vy = static_cast<float>((static_cast<double>(dy) * vh) / fD);
         out.vz = static_cast<float>(vzSign * std::sqrt(std::max(0.0, vzSq)));
         out.apexHeight = bestH;
+        if (movingLead)
+            pe32ApplyMovingCasterVelocityLead(out.vx, out.vy, out.vz, *movingLead);
         return out;
     }
 
@@ -728,6 +754,8 @@ Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
     out.vy = static_cast<float>((static_cast<double>(dy) * v45) / fD);
     out.vz = static_cast<float>(v45);
     out.apexHeight = -1;
+    if (movingLead)
+        pe32ApplyMovingCasterVelocityLead(out.vx, out.vy, out.vz, *movingLead);
     return out;
 }
 

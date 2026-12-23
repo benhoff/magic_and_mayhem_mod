@@ -674,13 +674,20 @@ void evaluateCautiousAttack(StrategicCandidateContext &ctx) {
     const bool flier = other.flag104 != 0u || other.ai.flying != 0u ||
                        (other.ai.type < ctx.profile.native.types.size() &&
                         ctx.profile.native.types[other.ai.type].canFly);
+    const int reg =
+        (other.region >= 0 &&
+         std::size_t(other.region) < ctx.c.native.regions.size())
+            ? other.region
+            : -1;
     visibleEnemyUnits.push_back({other.ai.slot, other.ai.position.x,
                                  other.ai.position.y, other.ai.position.z,
-                                 flier, int(std::max(1u, other.ai.health))});
+                                 flier, int(std::max(1u, other.ai.health)),
+                                 reg});
   }
   if (visibleEnemyUnits.empty())
     return;
-  const auto enemyClusters = game::pe32AiClusterOwnerUnits(visibleEnemyUnits);
+  const auto enemyClusters =
+      clusterOwnerUnitsLive(ctx.c, ctx.profile, visibleEnemyUnits);
   for (const auto &cl : enemyClusters) {
     const m::Cell clCenter{cl.centroid.x, cl.centroid.y, cl.centroid.z};
     const unsigned d = cellChebyshev(ctx.lead.ai.position, clCenter);

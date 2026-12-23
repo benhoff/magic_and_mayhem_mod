@@ -92,6 +92,15 @@ enum class WizardVoiceStage : std::uint8_t {
     female = 4, // Friendly / Female wizard (Fwiz 1200..1202; PE32 creature+0x95e == 4)
 };
 
+// Exact Chaos.exe 0x00592bb7 & 0x00592c8e Wizard::Spawn voice-bank (+0x95e)
+// classifier (GAP-1K-18, #07 G04/G05): strips directory path & extension from
+// the .wzd anim filename (or mode-5 player portrait lookup), then maps
+// wizard1/2 -> young (0), wizard3/4 -> middle (1), wizard5/6 -> old (2),
+// greek_female/Ariadne -> female (4), else enemy (3).
+WizardVoiceStage pe32ClassifyWizardVoiceStage(std::string_view animOrPortraitPath,
+                                              bool isMode5Player = false,
+                                              std::int32_t mode5PortraitIndex = -1) noexcept;
+
 // Exact static PE32 species flinch/hurt sound switch (0x005708e0, table 0x00570a0c,
 // wizard sub-table 0x00570a78): covers species 0..26 (wizards 0,24..26 dispatch
 // via creature+0x95e in 0..4; species 11 Skeleton, 13 Wraith, and 22 Eye return

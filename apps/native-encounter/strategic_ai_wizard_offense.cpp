@@ -1007,11 +1007,16 @@ void evaluateWizardOffenseAndSpatialSpells(WizardTacticalContext &ctx) {
     const bool flier = e.flag104 != 0u || e.ai.flying != 0u ||
                        (e.ai.type < ctx.profile.native.types.size() &&
                         ctx.profile.native.types[e.ai.type].canFly);
+    const int reg =
+        (e.region >= 0 && std::size_t(e.region) < ctx.c.native.regions.size())
+            ? e.region
+            : -1;
     enemyClusterUnits.push_back({eid, e.ai.position.x, e.ai.position.y,
                                  e.ai.position.z, flier,
-                                 int(std::max(1u, e.ai.health))});
+                                 int(std::max(1u, e.ai.health)), reg});
   }
-  const auto enemyClusters = game::pe32AiClusterOwnerUnits(enemyClusterUnits);
+  const auto enemyClusters =
+      clusterOwnerUnitsLive(ctx.c, ctx.profile, enemyClusterUnits);
 
   evaluateSpatialEntanglingSpells(ctx, enemyClusters);
   evaluateSpatialSlothSpell(ctx);

@@ -1,9 +1,11 @@
 #include "../game/simulation/pe32_doors_traps_ai.hpp"
 #include "../game/simulation/pe32_spell_ai_scoring.hpp"
+#include "../reconstruction/creature-ai/owner_brain_teardown.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <map>
 #include <stdexcept>
 #include <string>
 
@@ -2121,6 +2123,287 @@ void testPe32WizardStartPos4f09e0() {
             "0x4f09e0: enemy mode must filter by argOwner == 2");
 }
 
+void testWaveBClusteringDeploymentAndBrainReset() {
+    // 1. GAP-1K-15 (#36 0x00413940): toroidal dx^2+dy^2+dz^2/4 + regional/line reachability.
+    {
+        // Two units across a 32x32 toroidal seam (x=1 and x=31 -> dx=2) with dz=8 (dz^2/4=16 -> distSq=20 <= 100).
+        // Non-toroidal distSq would be 30^2 + 64 = 964 > 100!
+        std::vector<Pe32AiClusterUnit> seamUnits = {
+            {1u, 1, 10, 0, false, 100, 3},
+            {2u, 31, 10, 8, false, 100, 7},
+        };
+        int regionalCalls = 0;
+        int lineCalls = 0;
+        const auto mergedRegional = pe32AiClusterOwnerUnits(
+            seamUnits,
+            [&](Pe32AiGridCell, Pe32AiGridCell, bool) {
+                ++lineCalls;
+                return true;
+            },
+            32, 32,
+            [&](std::int32_t ra, std::int32_t rb) -> std::int32_t {
+                ++regionalCalls;
+                require((ra == 3 && rb == 7) || (ra == 7 && rb == 3),
+                        "0x413940 G05 must pass unit regions to regional callback");
+                return 5;
+            });
+        require(mergedRegional.size() == 1u && regionalCalls == 1 && lineCalls == 0 &&
+                    mergedRegional[0].region == 5 && mergedRegional[0].spread == 20,
+                "0x413940 toroidal dz^2/4 + regional midpoint merge");
+
+        // When either unit has region == -1, must fall back to line reachability (0x4f4ba0) and reject when false.
+        seamUnits[1].region = -1;
+        regionalCalls = 0;
+        lineCalls = 0;
+        const auto blockedLine = pe32AiClusterOwnerUnits(
+            seamUnits,
+            [&](Pe32AiGridCell, Pe32AiGridCell, bool) {
+                ++lineCalls;
+                return false;
+            },
+            32, 32,
+            [&](std::int32_t, std::int32_t) -> std::int32_t {
+                ++regionalCalls;
+                return 5;
+            });
+        require(blockedLine.size() == 2u && regionalCalls == 0 && lineCalls == 1,
+                "0x413940 G05/G06 region==-1 falls back to line callback and rejects unreachable pair");
+    }
+
+    // 2. GAP-1K-18 (#62 0x00470500): World::DeployBattleWizards policy arms (G04..G08).
+    {
+        // G04 mode-4 name override (< 0x46 vs >= 0x46) + G05 unassigned army scan.
+        Pe32BattleWizardDeployInput in{};
+        in.gameMode = 4;
+        in.loadedWizardName = "OldName";
+        in.overrideWizardName = "TutorialCornelius";
+        in.armyActive[0] = true;
+        in.armyControlCode[0] = 0;
+        in.armyActive[3] = true;
+        in.armyControlCode[3] = -1;
+        const auto planTut = pe32PlanBattleWizardDeployment(in);
+        require(!planTut.isDemoAiDuel &&
+                    planTut.effectiveWizardName == "TutorialCornelius" &&
+                    planTut.firstUnassignedArmyIndex == 3,
+                "0x470500 G04/G05 mode-4 name override and unassigned army scan");
+
+        in.overrideWizardName = std::string(0x46, 'X');
+        const auto planLong = pe32PlanBattleWizardDeployment(in);
+        require(planLong.effectiveWizardName == "OldName",
+                "0x470500 G04 must skip mode-4 override when strlen >= 0x46");
+
+        // G06 demo/AI-duel mode (0x6e1f0c == 1).
+        Pe32BattleWizardDeployInput demoIn{};
+        demoIn.gameMode = 2;
+        demoIn.demoOrStressMode = 1;
+        const auto planDemo = pe32PlanBattleWizardDeployment(demoIn);
+        require(planDemo.isDemoAiDuel &&
+                    planDemo.effectiveQbMana == 200 &&
+                    planDemo.demoWizardA == "Cornelius" &&
+                    planDemo.demoWizardB == "CelticWizard",
+                "0x470500 G06 demo/AI-duel mode selects Cornelius + CelticWizard at 200 mana");
+
+        // G07 PoP cap (min(mapPoPs, qbPoPs)) + G08 stress-test 10000 mana override.
+        Pe32BattleWizardDeployInput qbIn{};
+        qbIn.gameMode = 2;
+        qbIn.demoOrStressMode = 2;
+        qbIn.configuredQbMana = 250;
+        qbIn.mapPoPCount = 3;
+        qbIn.qbPlacesOfPower = 5;
+        for (int i = 0; i < 4; ++i) {
+            qbIn.armyActive[i] = true;
+            qbIn.armyControlCode[i] = (i == 0 ? 0 : 1);
+        }
+        const auto planQb = pe32PlanBattleWizardDeployment(qbIn);
+        require(!planQb.isDemoAiDuel &&
+                    planQb.effectiveQbMana == 10000 &&
+                    planQb.effectivePopCap == 3 &&
+                    planQb.activeArmyCount == 4 &&
+                    !planQb.withinPopCap,
+                "0x470500 G07/G08 PoP cap and stress-test 10,000-mana override");
+    }
+
+    // 3. GAP-1K-15 (#70 0x004156b0): OwnerBrainTeardown::reset (G01..G08).
+    {
+        struct ResetArena {
+            std::map<std::uint32_t, std::uint32_t> words;
+            std::uint32_t nextAlloc = 0x200000u;
+            std::uint32_t freedCount = 0u;
+            std::uint32_t destroyedSources = 0u;
+
+            std::uint32_t get32(std::uint32_t p) const {
+                const auto it = words.find(p);
+                return it == words.end() ? 0u : it->second;
+            }
+            void set32(std::uint32_t p, std::uint32_t v) { words[p] = v; }
+            std::uint8_t get8(std::uint32_t p) const {
+                const std::uint32_t aligned = p & ~3u;
+                const std::uint32_t shift = (p & 3u) * 8u;
+                return static_cast<std::uint8_t>((get32(aligned) >> shift) & 0xffu);
+            }
+            void set8(std::uint32_t p, std::uint8_t v) {
+                const std::uint32_t aligned = p & ~3u;
+                const std::uint32_t shift = (p & 3u) * 8u;
+                const std::uint32_t cur = get32(aligned);
+                set32(aligned, (cur & ~(0xffu << shift)) | (std::uint32_t(v) << shift));
+            }
+            std::uint32_t allocate(std::uint32_t n) {
+                const std::uint32_t p = nextAlloc;
+                nextAlloc += (n + 15u) & ~15u;
+                return p;
+            }
+            void free(std::uint32_t p) {
+                if (p)
+                    ++freedCount;
+            }
+            void freeBuffer(std::uint32_t p) { free(p); }
+            void releaseObject(std::uint32_t, std::uint32_t) {}
+            void destroySource(std::uint32_t) { ++destroyedSources; }
+            std::uint32_t actorPool() const { return 0x300000u; }
+        };
+
+        ResetArena arena;
+        constexpr std::uint32_t kBrain = 0x100000u;
+        constexpr std::uint32_t kNilObs = 0x180000u;
+        constexpr std::uint32_t kNilTask = 0x181000u;
+        constexpr std::uint32_t kFactoryTbl = 0x5d8474u;
+        arena.set32(kBrain, 0u);
+        arena.set32(0x5faf4cu, kNilObs);
+        arena.set32(0x5faf50u, kNilTask);
+        arena.set32(0x5d854cu, 3u);
+
+        // Seed G01 primary tasks (+0x04), G02 primary sources (+0x1a), G04 secondary (+0x11e05).
+        auto seedVec = [&](std::uint32_t hdr, const std::vector<std::uint32_t>& vals) {
+            const std::uint32_t buf = arena.allocate(64u);
+            for (std::size_t i = 0; i < vals.size(); ++i)
+                arena.set32(buf + std::uint32_t(i * 4u), vals[i]);
+            arena.set32(hdr + 4u, buf);
+            arena.set32(hdr + 8u, buf + std::uint32_t(vals.size() * 4u));
+            arena.set32(hdr + 12u, buf + 64u);
+        };
+        const std::uint32_t oldTask =
+            mnm::reconstruction::combat::OwnerTaskStorage<ResetArena>(arena).fallback();
+        seedVec(kBrain + 4u, {oldTask});
+        seedVec(kBrain + 0x1au, {0x222000u});
+        seedVec(kBrain + 0x11e05u, {0x222000u, 0x223000u});
+
+        // Seed G03 pending deques (+0x2a non-empty, +0x5a empty, +0x8a non-empty).
+        auto seedDeque = [&](std::uint32_t hdr, bool nonEmpty) {
+            if (!nonEmpty)
+                return;
+            const std::uint32_t map = arena.allocate(16u);
+            const std::uint32_t blk = arena.allocate(64u);
+            arena.set32(map, blk);
+            arena.set32(hdr + 4u, blk);
+            arena.set32(hdr + 8u, blk + 64u);
+            arena.set32(hdr + 12u, blk);
+            arena.set32(hdr + 16u, map);
+            arena.set32(hdr + 20u, blk);
+            arena.set32(hdr + 24u, blk + 64u);
+            arena.set32(hdr + 28u, blk + 4u);
+            arena.set32(hdr + 32u, map);
+            arena.set32(hdr + 36u, map);
+            arena.set32(hdr + 40u, 4u);
+            arena.set32(hdr + 44u, 1u);
+        };
+        seedDeque(kBrain + 0x2au, true);
+        seedDeque(kBrain + 0x5au, false);
+        seedDeque(kBrain + 0x8au, true);
+
+        // Seed G05 active-task RB-tree (+0xba) with 1 node + G08 8 owner trees + 16 cache banks.
+        auto seedTree = [&](std::uint32_t hdr, std::uint32_t nilPtr, bool withNode) {
+            const std::uint32_t head = arena.allocate(32u);
+            arena.set32(hdr + 4u, head);
+            if (withNode) {
+                const std::uint32_t node = arena.allocate(0xe68u);
+                arena.set32(node, nilPtr);
+                arena.set32(node + 4u, head);
+                arena.set32(node + 8u, nilPtr);
+                arena.set32(head, node);
+                arena.set32(head + 4u, node);
+                arena.set32(head + 8u, node);
+                arena.set32(hdr + 12u, 1u);
+            } else {
+                arena.set32(head, head);
+                arena.set32(head + 4u, nilPtr);
+                arena.set32(head + 8u, head);
+                arena.set32(hdr + 12u, 0u);
+            }
+            return head;
+        };
+        const std::uint32_t activeHead = seedTree(kBrain + 0xbau, kNilTask, true);
+        for (std::uint32_t owner = 0u; owner < 8u; ++owner) {
+            const std::uint32_t h = kBrain + 0x11c02u + 48u * owner;
+            (void)seedTree(h, kNilObs, (owner & 1u) != 0u);
+            seedVec(h + 16u, (owner & 1u) ? std::vector<std::uint32_t>{0x333u}
+                                          : std::vector<std::uint32_t>{});
+            seedVec(h + 32u, {0x444u});
+        }
+
+        // Seed G07 null-terminated factory table (2 factories).
+        arena.set32(kFactoryTbl + 0u, 0x7001u);
+        arena.set32(kFactoryTbl + 4u, 0x7002u);
+        arena.set32(kFactoryTbl + 8u, 0u);
+
+        mnm::reconstruction::combat::OwnerBrainResetHooks hooks;
+        std::uint32_t kind0Ptr = 0u;
+        std::vector<std::uint32_t> clonedPtrs;
+        hooks.allocKind0Fallback = [&]() {
+            kind0Ptr = mnm::reconstruction::combat::OwnerTaskStorage<ResetArena>(arena).fallback();
+            return kind0Ptr;
+        };
+        hooks.cloneFactory = [&](std::uint32_t) {
+            const std::uint32_t p =
+                mnm::reconstruction::combat::OwnerTaskStorage<ResetArena>(arena).fallback();
+            clonedPtrs.push_back(p);
+            return p;
+        };
+        mnm::reconstruction::combat::OwnerBrainTeardown<ResetArena>(arena).reset(kBrain, hooks);
+
+        // Verify G01..G08 outcomes.
+        const std::uint32_t taskBegin = arena.get32(kBrain + 8u);
+        const std::uint32_t taskEnd = arena.get32(kBrain + 12u);
+        require(taskEnd - taskBegin == 12u &&
+                    clonedPtrs.size() == 2u &&
+                    arena.get32(taskBegin + 0u) == kind0Ptr &&
+                    arena.get32(taskBegin + 4u) == clonedPtrs[0] &&
+                    arena.get32(taskBegin + 8u) == clonedPtrs[1],
+                "0x4156b0 G01/G06/G07 must clear tasks, push Kind-0 fallback, and clone 0x5d8474 factories");
+        require(arena.get32(kBrain + 0x1au + 4u) == arena.get32(kBrain + 0x1au + 8u) &&
+                    arena.freedCount > 0u &&
+                    arena.get32(kBrain + 0x11e05u + 4u) == arena.get32(kBrain + 0x11e05u + 8u),
+                "0x4156b0 G02/G04 primary and secondary source vectors cleared");
+        require(arena.get32(kBrain + 0x2au + 44u) == 0u &&
+                    arena.get32(kBrain + 0x5au + 44u) == 0u &&
+                    arena.get32(kBrain + 0x8au + 44u) == 0u,
+                "0x4156b0 G03 all 3 pending deques drained");
+        require(arena.get32(kBrain + 0xbau + 4u) == activeHead &&
+                    arena.get32(kBrain + 0xbau + 12u) == 0u &&
+                    arena.get32(activeHead + 4u) == kNilTask,
+                "0x4156b0 G05 active-task RB-tree cleared while preserving sentinel head");
+        for (std::uint32_t owner = 0u; owner < 8u; ++owner) {
+            const std::uint32_t h = kBrain + 0x11c02u + 48u * owner;
+            require(arena.get32(h + 12u) == 0u &&
+                        arena.get32(h + 20u) == arena.get32(h + 24u) &&
+                        arena.get32(h + 36u) == arena.get32(h + 40u),
+                    "0x4156b0 G08 all 8 owner trees and 16 knowledge banks cleared");
+        }
+        require(arena.get32(kBrain + 0x11da2u) == 0u &&
+                    arena.get8(kBrain + 0x11daau) == 1u &&
+                    arena.get8(kBrain + 0x12098u) == 1u,
+                "0x4156b0 G08 scalar/dirty fields reset");
+
+        // Verify G06 allocation failure pushes NULL onto +0x04 without throwing.
+        hooks.allocKind0Fallback = []() { return 0u; };
+        arena.set32(kFactoryTbl + 0u, 0u);
+        mnm::reconstruction::combat::OwnerBrainTeardown<ResetArena>(arena).reset(kBrain, hooks);
+        const std::uint32_t nullBegin = arena.get32(kBrain + 8u);
+        const std::uint32_t nullEnd = arena.get32(kBrain + 12u);
+        require(nullEnd - nullBegin == 4u && arena.get32(nullBegin) == 0u,
+                "0x4156b0 G06 failed Kind-0 allocation must push NULL onto +0x04");
+    }
+}
+
 } // namespace
 
 int main() try {
@@ -2140,6 +2423,7 @@ int main() try {
     testPe32Priority1AiArmyPopLt100B();
     testPe32Slice1CAiMetricsAndIllusionAsymmetry();
     testPe32WizardStartPos4f09e0();
+    testWaveBClusteringDeploymentAndBrainReset();
     std::cout << "pe32-doors-traps-ai-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {

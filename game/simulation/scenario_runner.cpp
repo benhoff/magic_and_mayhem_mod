@@ -1654,6 +1654,28 @@ ScenarioAction ScenarioRunner::fireEvent(std::size_t slotIndex,
         p.unsummonDuration = ev.deployment.unsummonDuration;
         p.promotion = ev.deployment.promotion.value_or(std::string{});
         p.deployNextToArtefact = ev.deployment.deployNextToArtefact.value_or(false);
+        for (const auto& kv : ev.rawFields) {
+            if (equalsIgnoreCase(kv.key, "DeployNextToArtefact") ||
+                equalsIgnoreCase(kv.key, "DeployArtefact") ||
+                equalsIgnoreCase(kv.key, "Artefact")) {
+                if (const auto id = parseSignedIntToken(kv.value)) {
+                    p.deployNextToArtefactId = *id;
+                    break;
+                }
+            }
+        }
+        if (!p.deployNextToArtefactId && equalsIgnoreCase(p.deploymentType, "ARTEFACT") &&
+            ev.conditions.dependentArtefact) {
+            p.deployNextToArtefactId = ev.conditions.dependentArtefact;
+        }
+        if (!p.resolvedLocation && p.deployNextToArtefactId) {
+            for (const auto& [artId, pos] : world.groundArtefacts) {
+                if (artId == *p.deployNextToArtefactId) {
+                    p.resolvedLocation = pos;
+                    break;
+                }
+            }
+        }
         p.rating = ev.deployment.rating;
         p.canCastOnAllies = ev.deployment.canCastOnAllies;
         p.safeArmy = ev.deployment.safeArmy.value_or(std::string{});
@@ -1762,11 +1784,38 @@ ScenarioAction ScenarioRunner::fireEvent(std::size_t slotIndex,
         p.portalPosition = ev.portal.portalPosition.value_or(std::string{});
         p.portalLocation = ev.portal.portalLocation.value_or(std::string{});
         p.portalCharacter = ev.portal.portalCharacter.value_or(std::string{});
+        for (const auto& kv : ev.rawFields) {
+            if (equalsIgnoreCase(kv.key, "PortalArtefact") ||
+                equalsIgnoreCase(kv.key, "Artefact")) {
+                if (const auto id = parseSignedIntToken(kv.value)) {
+                    p.portalArtefact = *id;
+                    break;
+                }
+            }
+        }
+        if (!p.portalArtefact && equalsIgnoreCase(p.portalPosition, "ARTEFACT")) {
+            if (ev.deployment.deployedArtefact)
+                p.portalArtefact = ev.deployment.deployedArtefact;
+            else if (ev.conditions.dependentArtefact)
+                p.portalArtefact = ev.conditions.dependentArtefact;
+        }
         p.resolvedLocation =
             resolveLocationOrActor(ev.portal.portalLocation, ev.portal.portalCharacter, world);
+        if (!p.resolvedLocation && equalsIgnoreCase(p.portalPosition, "ARTEFACT") &&
+            p.portalArtefact) {
+            for (const auto& [artId, pos] : world.groundArtefacts) {
+                if (artId == *p.portalArtefact) {
+                    p.resolvedLocation = pos;
+                    break;
+                }
+            }
+        }
         p.countdown = ev.portal.portalCountdown;
         if (ev.conditions.rangeFromCharacter)
             p.rangeFromCharacter = parseSignedIntToken(*ev.conditions.rangeFromCharacter);
+        if (ev.dialogue.sound)
+            p.sound = *ev.dialogue.sound;
+        p.soundDelay = ev.soundDelay;
         openedPortals_.push_back(p);
         action.payload = std::move(p);
         break;

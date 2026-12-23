@@ -185,6 +185,7 @@ struct ScenarioDeploymentAction {
     std::optional<std::int32_t> unsummonDuration;
     std::string promotion;
     bool deployNextToArtefact = false;
+    std::optional<std::int32_t> deployNextToArtefactId;
     std::optional<std::int32_t> rating;
     std::optional<bool> canCastOnAllies;
     std::string safeArmy;
@@ -286,9 +287,12 @@ struct ScenarioPortalAction {
     std::string portalPosition;
     std::string portalLocation;
     std::string portalCharacter;
+    std::optional<std::int32_t> portalArtefact;
     std::optional<Point> resolvedLocation;
     std::optional<std::int32_t> countdown;
     std::optional<std::int32_t> rangeFromCharacter;
+    std::string sound;
+    std::optional<std::int32_t> soundDelay;
 };
 
 struct ScenarioFlagAction {

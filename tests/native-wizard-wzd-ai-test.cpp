@@ -1153,9 +1153,11 @@ void testKind7AndBrain1SpellAimers(const std::filesystem::path &installRoot) {
         c.native.wizards->admission.resource[1] = 200u * 256u;
         const auto w1 = c.world.creatures[1].ai.position;
         const int maxX = std::max(4, c.world.dimensions.x - 4);
-        c.world.creatures[5].ai.position = {std::clamp(w1.x + 3, 2, maxX), w1.y, w1.z};
+        // Place the 2 wounded allies on clear open tiles (2 tiles apart with
+        // unobstructed 4-tile headroom so 0x00413940 -> 0x004f4ba0 merges them).
+        c.world.creatures[5].ai.position = {std::clamp(w1.x - 4, 2, maxX), w1.y, w1.z};
         c.world.creatures[5].ai.health = std::max(1u, c.world.creatures[5].ai.maximumHealth / 3u);
-        c.world.creatures[6].ai.position = {std::clamp(w1.x + 5, 2, maxX), w1.y, w1.z};
+        c.world.creatures[6].ai.position = {std::clamp(w1.x - 2, 2, maxX), w1.y, w1.z};
         c.world.creatures[6].ai.health = std::max(1u, c.world.creatures[6].ai.maximumHealth / 3u);
       });
       const auto &cont = live.continuation();
@@ -1183,11 +1185,11 @@ void testKind7AndBrain1SpellAimers(const std::filesystem::path &installRoot) {
         const auto w1 = c.world.creatures[1].ai.position;
         const int maxX = std::max(4, c.world.dimensions.x - 4);
         c.world.creatures[0].ai.visible[1] = 0;
-        c.world.creatures[2].ai.position = {std::clamp(w1.x - 6, 2, maxX), w1.y, w1.z};
+        c.world.creatures[2].ai.position = {std::clamp(w1.x + 6, 2, maxX), w1.y, w1.z};
         c.world.creatures[2].ai.visible[1] = 30;
-        c.world.creatures[3].ai.position = {std::clamp(w1.x + 4, 2, maxX), w1.y, w1.z};
+        c.world.creatures[3].ai.position = {std::clamp(w1.x - 4, 2, maxX), w1.y, w1.z};
         c.world.creatures[3].ai.visible[1] = 30;
-        c.world.creatures[4].ai.position = {std::clamp(w1.x + 6, 2, maxX), w1.y, w1.z};
+        c.world.creatures[4].ai.position = {std::clamp(w1.x - 2, 2, maxX), w1.y, w1.z};
         c.world.creatures[4].ai.visible[1] = 30;
       });
       const auto &cont = live.continuation();
@@ -1199,7 +1201,7 @@ void testKind7AndBrain1SpellAimers(const std::filesystem::path &installRoot) {
           [](unsigned, unsigned, unsigned) { return 0; },
           [](unsigned, unsigned) { return true; });
       require(plan.has_value() && plan->spell == 70u &&
-                  std::abs(plan->aim.x - expectedX) <= 2 && plan->aim.x > w1.x,
+                  std::abs(plan->aim.x - expectedX) <= 2 && plan->aim.x < w1.x,
               "0x00413940/0x00412fc0 Guardian must place at the 2-enemy cluster centroid");
     }
   }

@@ -1173,7 +1173,10 @@ Pe32AiChokepointResult pe32AiFindChokepointAlongPath(
 
 std::vector<Pe32AiUnitCluster> pe32AiClusterOwnerUnits(
     const std::vector<Pe32AiClusterUnit>& units,
-    const Pe32AiPairReachableFn& pairReachable) {
+    const Pe32AiPairReachableFn& pairReachable,
+    std::int32_t mapWidthTiles,
+    std::int32_t mapHeightTiles,
+    const Pe32AiRegionMidpointFn& regionMidpoint) {
     std::vector<Pe32AiUnitCluster> clusters;
     clusters.reserve(units.size());
     for (const auto& u : units) {
@@ -1182,34 +1185,58 @@ std::vector<Pe32AiUnitCluster> pe32AiClusterOwnerUnits(
         c.spread = 0;
         c.canFly = u.canFly;
         c.totalWeight = u.weight;
+        c.region = u.region;
         c.members.push_back(u.slot);
         clusters.push_back(std::move(c));
     }
+
+    auto clusterDistSq = [&](const Pe32AiGridCell& a, const Pe32AiGridCell& b) -> std::int32_t {
+        if (mapWidthTiles > 0 || mapHeightTiles > 0) {
+            // Exact Chaos.exe 0x0040a6b0: toroidal XY + (dz^2 / 4).
+            std::int32_t dx = std::abs(a.x - b.x);
+            std::int32_t dy = std::abs(a.y - b.y);
+            if (mapWidthTiles > 0 && dx > mapWidthTiles / 2)
+                dx = mapWidthTiles - dx;
+            if (mapHeightTiles > 0 && dy > mapHeightTiles / 2)
+                dy = mapHeightTiles - dy;
+            const std::int32_t dz = a.z - b.z;
+            return dx * dx + dy * dy + (dz * dz) / 4;
+        }
+        return pe32DistSq3(a.x, a.y, a.z, b.x, b.y, b.z);
+    };
 
     // Exact 0x00413940..0x00413E56 greedy agglomerative merging while min metric <= 100.
     while (clusters.size() > 1u) {
         std::int32_t bestMetric = std::numeric_limits<std::int32_t>::max();
         std::size_t bestI = clusters.size();
         std::size_t bestJ = clusters.size();
+        std::int32_t bestMidRegion = -1;
         for (std::size_t i = 0; i < clusters.size(); ++i) {
             for (std::size_t j = i + 1u; j < clusters.size(); ++j) {
                 if (clusters[i].canFly != clusters[j].canFly)
                     continue;
-                const std::int32_t dSq = pe32DistSq3(
-                    clusters[i].centroid.x, clusters[i].centroid.y, clusters[i].centroid.z,
-                    clusters[j].centroid.x, clusters[j].centroid.y, clusters[j].centroid.z);
+                const std::int32_t dSq =
+                    clusterDistSq(clusters[i].centroid, clusters[j].centroid);
                 const std::int32_t metric =
                     dSq + (clusters[i].spread + clusters[j].spread) / 2;
                 if (metric >= bestMetric)
                     continue;
-                if (pairReachable &&
-                    !pairReachable(clusters[i].centroid, clusters[j].centroid,
-                                   clusters[i].canFly)) {
+                std::int32_t midReg = -1;
+                // G05 (0x00413c6e): regional midpoint (0x542810) when both regions valid;
+                // line reachability (0x4f4ba0) when either region == -1.
+                if (clusters[i].region != -1 && clusters[j].region != -1 && regionMidpoint) {
+                    midReg = regionMidpoint(clusters[i].region, clusters[j].region);
+                    if (midReg < 0)
+                        continue;
+                } else if (pairReachable &&
+                           !pairReachable(clusters[i].centroid, clusters[j].centroid,
+                                          clusters[i].canFly)) {
                     continue;
                 }
                 bestMetric = metric;
                 bestI = i;
                 bestJ = j;
+                bestMidRegion = midReg;
             }
         }
         if (bestI >= clusters.size() || bestMetric > kPe32AiClusterMaxMetric)
@@ -1222,6 +1249,7 @@ std::vector<Pe32AiUnitCluster> pe32AiClusterOwnerUnits(
         a.centroid.z = (a.centroid.z + b.centroid.z) / 2;
         a.spread = bestMetric;
         a.totalWeight += b.totalWeight;
+        a.region = bestMidRegion;
         a.members.insert(a.members.end(), b.members.begin(), b.members.end());
         clusters.erase(clusters.begin() + static_cast<std::ptrdiff_t>(bestJ));
     }
@@ -1783,6 +1811,40 @@ Pe32WizardStartSelection pe32SelectWizardStartPos(
         return out;
     }
 
+    return out;
+}
+
+Pe32BattleWizardDeployPlan pe32PlanBattleWizardDeployment(
+    const Pe32BattleWizardDeployInput& in) {
+    Pe32BattleWizardDeployPlan out{};
+    out.effectiveWizardName = in.loadedWizardName;
+    // G04 (0x00470613): Tutorial mode (4) overrides wizard name from 0x5da100 if strlen < 0x46.
+    if (in.gameMode == 4 && in.overrideWizardName.size() < 0x46u)
+        out.effectiveWizardName = in.overrideWizardName;
+
+    // Count active armies and find first campaign unassigned army (G05: 0x004706ac).
+    for (std::size_t i = 0u; i < 8u; ++i) {
+        if (in.armyActive[i]) {
+            ++out.activeArmyCount;
+            if (out.firstUnassignedArmyIndex == -1 && in.armyControlCode[i] == -1)
+                out.firstUnassignedArmyIndex = static_cast<std::int32_t>(i);
+        }
+    }
+
+    // G06 (0x004706fe): Demo/AI-duel mode (0x6e1f0c == 1) initializes Cornelius + CelticWizard @ 200 mana.
+    if (in.demoOrStressMode == 1) {
+        out.isDemoAiDuel = true;
+        out.demoWizardA = in.overrideWizardName;
+        out.demoWizardB = "CelticWizard";
+        out.effectiveQbMana = 200;
+    } else {
+        // G08 (0x004708dd): Stress-test mode (0x6e1f0c > 1) forces g_qbMana = 10000 (0x2710).
+        out.effectiveQbMana = (in.demoOrStressMode > 1) ? 10000 : in.configuredQbMana;
+    }
+
+    // G07 (0x0047089d): QuickBattle PoP cap = min(mapPoPs, g_placesOfPower).
+    out.effectivePopCap = std::min(in.mapPoPCount, in.qbPlacesOfPower);
+    out.withinPopCap = (out.activeArmyCount <= out.effectivePopCap);
     return out;
 }
 

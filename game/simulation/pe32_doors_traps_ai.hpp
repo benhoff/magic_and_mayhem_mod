@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -524,6 +525,7 @@ struct Pe32AiClusterUnit {
     std::int32_t z = 0;
     bool canFly = false;
     std::int32_t weight = 1;
+    std::int32_t region = -1; // Exact 0x00413c6e regional node ID (-1 => line fallback)
 };
 
 struct Pe32AiUnitCluster {
@@ -531,15 +533,29 @@ struct Pe32AiUnitCluster {
     std::int32_t spread = 0;
     bool canFly = false;
     std::int32_t totalWeight = 0;
+    std::int32_t region = -1;
     std::vector<std::uint32_t> members;
 };
 
 using Pe32AiPairReachableFn =
     std::function<bool(Pe32AiGridCell a, Pe32AiGridCell b, bool canFly)>;
+// Exact 0x00542810 RegionalGraph::FindMidpoint(regA, regB): returns >= 0 midpoint region
+// when connected, or -1 if unreachable.
+using Pe32AiRegionMidpointFn =
+    std::function<std::int32_t(std::int32_t regA, std::int32_t regB)>;
 
+// Exact 0x00413940 Owner::ClusterOwnedUnits (GAP-1K-15):
+//  - When mapWidthTiles/mapHeightTiles > 0, uses exact 0x0040a6b0 toroidal
+//    dx^2 + dy^2 + (dz^2 / 4) metric (default 0 preserves legacy flat metric).
+//  - G05 (0x00413c6e): when both clusters have region != -1 and regionMidpoint
+//    is provided, queries 0x542810 and stores midpoint region on merge; when
+//    either region == -1, falls back to pairReachable (0x4f4ba0 Map::Line).
 std::vector<Pe32AiUnitCluster> pe32AiClusterOwnerUnits(
     const std::vector<Pe32AiClusterUnit>& units,
-    const Pe32AiPairReachableFn& pairReachable = {});
+    const Pe32AiPairReachableFn& pairReachable = {},
+    std::int32_t mapWidthTiles = 0,
+    std::int32_t mapHeightTiles = 0,
+    const Pe32AiRegionMidpointFn& regionMidpoint = {});
 
 // 0x004EACC0 8-way compass direction (0..7) matching 0x005D85D0 / 0x005D8610 tables.
 std::int32_t pe32AiCompassDirection8(std::int32_t dx, std::int32_t dy) noexcept;
@@ -676,5 +692,36 @@ Pe32WizardStartSelection pe32SelectWizardStartPos(
     std::int32_t mapWidthTiles,
     std::int32_t mapHeightTiles,
     const std::function<std::uint32_t()>& rngNext);
+
+// ===========================================================================
+// 9. PE32 World::DeployBattleWizards Policy Plan (0x00470500, GAP-1K-18)
+// ===========================================================================
+struct Pe32BattleWizardDeployInput {
+    std::int32_t gameMode = 1;           // ds:0x689920 (1=campaign, 2=QB/MP, 4=tutorial)
+    std::int32_t demoOrStressMode = 0;   // ds:0x6e1f0c (1=demo duel, >1=10k mana stress)
+    std::int32_t configuredQbMana = 100; // ds:0x6c375c
+    std::int32_t mapPoPCount = 0;        // 0x4f7670()
+    std::int32_t qbPlacesOfPower = 0;    // ds:0x6c3780
+    std::string loadedWizardName;        // wizard+0x104
+    std::string overrideWizardName = "Cornelius"; // ds:0x5da100
+    // 8 army slots (0x643a80): active flag & controlCode (-1 == unassigned campaign army)
+    std::array<bool, 8> armyActive{};
+    std::array<std::int32_t, 8> armyControlCode{};
+};
+
+struct Pe32BattleWizardDeployPlan {
+    bool isDemoAiDuel = false;                 // G06 (0x004706fe): Cornelius + CelticWizard @ 200 mana
+    std::string demoWizardA;
+    std::string demoWizardB;
+    std::int32_t effectiveQbMana = 100;        // G08 (0x004708dd): 10000 when demoOrStressMode > 1
+    std::string effectiveWizardName;           // G04 (0x00470613): mode==4 override if len < 0x46
+    std::int32_t firstUnassignedArmyIndex = -1; // G05 (0x004706ac): first active army with control==-1
+    std::int32_t activeArmyCount = 0;
+    std::int32_t effectivePopCap = 0;          // G07 (0x0047089d): min(mapPoPCount, qbPlacesOfPower)
+    bool withinPopCap = false;                 // G07: activeArmyCount <= effectivePopCap
+};
+
+Pe32BattleWizardDeployPlan pe32PlanBattleWizardDeployment(
+    const Pe32BattleWizardDeployInput& in);
 
 } // namespace mnm::game

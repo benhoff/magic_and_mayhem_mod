@@ -3,6 +3,17 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## 2026-12-23: Stage-2 `1–2 KB` Guard-Clause Parity Wave B (`GAP-1K-13`, `GAP-1K-15`, `GAP-1K-18`)
+
+Resolved three medium/low-priority Stage-2 `1–2 KB` PE32 guard-clause bundles from
+[pe32-cfg-guard-clause-checklist-1k-2k.md](../pe32-cfg-guard-clause-checklist-1k-2k.md)
+(raising verified arms from `841 [x] / 189 [~] / 48 [ ]` to `888 [x] / 178 [~] / 12 [ ]`):
+
+- **`GAP-1K-13` (`0x005606f0`, `0x005695c0`, `0x005685a0`, `game/simulation/scenario_runner.{hpp,cpp}`, `apps/native-encounter/campaign_mission_actions.cpp`):** Verified live `ChangedLocation` 100-tile snapshot & `KeyCharacter` alliance lock in `campaign_mission_init.cpp`; implemented `PortalPosition=ARTEFACT`, `RangeFromCharacter` PRNG scatter (`0x005697f9`), moving-character active route waypoint snap (`0x005698ce`), immediate portal SFX gated on `soundDelay == 0` (`0x00569c33`), `DeployLocationType=ARTEFACT` anchor scan (`0x00568631`), `findArtifactDropCell` (`0x005687b3`), effect-pool exhaustion guard (`0x00568adc`), and wizard species `{0, 24..26}` (`0x00568b73`).
+- **`GAP-1K-15` (`0x00413940`, `0x004e2e70`, `0x004156b0`, `game/simulation/pe32_doors_traps_ai.{hpp,cpp}`, `game/simulation/pe32_los_projectile.{hpp,cpp}`, `reconstruction/creature-ai/owner_brain_teardown.hpp`, `apps/native-encounter/strategic_ai*.cpp`):** Upgraded `pe32AiClusterOwnerUnits` with toroidal `dx^2 + dy^2 + dz^2/4` (`0x40a6b0`) and `Pe32AiRegionMidpointFn` (`0x542810`) vs `region == -1` line fallback (`0x4f4ba0`), wired live via `clusterOwnerUnitsLive`; added `pe32ApplyMovingCasterVelocityLead` (`0x004e327f`) integrated into `pe32SolveBallisticThrowVelocity`; and implemented `OwnerBrainTeardown::reset` (`0x004156b0`, all 8 guards `G01..G08`).
+- **`GAP-1K-18` (`0x00592780`, `0x00470500`, `audio/sound_catalog.{hpp,cpp}`, `game/simulation/pe32_doors_traps_ai.{hpp,cpp}`):** Added `audio::pe32ClassifyWizardVoiceStage` (mode-5 player portrait lookup `0x00592bb7` + exact `strcmpi` voice-bank classifier `0x00592c8e`) and `game::pe32PlanBattleWizardDeployment` (`0x00470500` `G04..G08`: mode-4 name override, unassigned army scan, demo duel, PoP cap, 10k-mana stress mode).
+- **Verification & scope boundary:** Added regression coverage in `tests/pe32-doors-traps-ai-test.cpp`, `tests/pe32-los-projectile-test.cpp`, `tests/audio-sound-catalog-test.cpp`, and `tests/native-campaign-mission-test.cpp`; verified `scenario-runner-test`, `pure-native-spell-artifact-parity-test` (`27/27`), `native-wizard-spellbook-test`, `native-wizard-wzd-ai-test`, and strict checklist/coverage checks (`live_equivalence` and `live_replacement` remain unpromoted).
+
 ## Batch 6B: `SP.075` Tornado Live Headless PE32 Equivalence (`73/73` Active Spells) & Live Regression Fixes (`PE32.micro-diff-batch6b-tornado-20261223`), 2026-12-23
 
 Added deterministic `--compare-fine` live headless Wine `Chaos.exe` (`40209ca7`) vs. pure-native `native-pe32-parity-dump` scenario `celtic1_spell_tornado` (85 ticks, `Wizards/Medieval103.wzd` casting Tornado at `(8, 67, 4)`), aligned `SP.075` Tornado and its underlying `0x0051f270` / `0x004f4900` / `0x004f5230` mechanics to literal `0` divergences (`EXACT_MATCH`, `28/28` SIM PRNG draws, pixel-exact `[fx, fy, fz]`), resolved live PE32 regressions uncovered across the regression sweep on `master` (`75d55aa40`), and ingested immutable SQLite evidence `PE32.micro-diff-batch6b-tornado-20261223`:

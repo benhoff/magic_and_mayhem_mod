@@ -607,6 +607,53 @@ std::optional<std::int32_t> pe32SpeciesFlinchSoundId(std::uint32_t speciesId,
 }
 
 std::optional<std::int32_t> pe32SpeciesDeathSoundId(std::uint32_t speciesId,
+                                                    WizardVoiceStage wizardVoice);
+
+WizardVoiceStage pe32ClassifyWizardVoiceStage(std::string_view animOrPortraitPath,
+                                              bool isMode5Player,
+                                              std::int32_t mode5PortraitIndex) noexcept {
+    // G04 (0x00592bb7): Mode-5 player portrait lookup table (0x5c78c4/0x5c78dc).
+    std::string_view source = animOrPortraitPath;
+    if (isMode5Player && mode5PortraitIndex >= 0) {
+        static constexpr std::array<std::string_view, 7> kMode5Portraits{{
+            "wizard1", "wizard2", "wizard3", "wizard4",
+            "wizard5", "wizard6", "greek_female"
+        }};
+        if (static_cast<std::size_t>(mode5PortraitIndex) < kMode5Portraits.size())
+            source = kMode5Portraits[static_cast<std::size_t>(mode5PortraitIndex)];
+    }
+
+    // Strip directory prefix ('/' or '\\') and extension ('.').
+    if (const std::size_t slash = source.find_last_of("/\\"); slash != std::string_view::npos)
+        source.remove_prefix(slash + 1u);
+    if (const std::size_t dot = source.find_last_of('.'); dot != std::string_view::npos)
+        source = source.substr(0u, dot);
+
+    auto eqI = [](std::string_view a, std::string_view b) noexcept {
+        if (a.size() != b.size())
+            return false;
+        for (std::size_t i = 0u; i < a.size(); ++i) {
+            const char ca = (a[i] >= 'A' && a[i] <= 'Z') ? static_cast<char>(a[i] - 'A' + 'a') : a[i];
+            const char cb = (b[i] >= 'A' && b[i] <= 'Z') ? static_cast<char>(b[i] - 'A' + 'a') : b[i];
+            if (ca != cb)
+                return false;
+        }
+        return true;
+    };
+
+    // G05 (0x00592c8e..0x00592d46): exact strcmpi chain.
+    if (eqI(source, "wizard1") || eqI(source, "wizard2"))
+        return WizardVoiceStage::young;
+    if (eqI(source, "wizard3") || eqI(source, "wizard4"))
+        return WizardVoiceStage::middle;
+    if (eqI(source, "wizard5") || eqI(source, "wizard6"))
+        return WizardVoiceStage::old;
+    if (eqI(source, "greek_female") || eqI(source, "ariadne"))
+        return WizardVoiceStage::female;
+    return WizardVoiceStage::enemy;
+}
+
+std::optional<std::int32_t> pe32SpeciesDeathSoundId(std::uint32_t speciesId,
                                                     WizardVoiceStage wizardVoice) {
     // Exact 27-entry species switch (0x00570bd0, table 0x00570d1c) + 5-entry
     // creature+0x95e wizard sub-switch (table 0x00570d88).

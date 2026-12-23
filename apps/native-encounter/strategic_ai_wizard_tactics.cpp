@@ -329,10 +329,14 @@ void evaluateWizardHealingAndDisenchant(WizardTacticalContext &ctx,
       const bool flier = a.flag104 != 0u || a.ai.flying != 0u ||
                          (a.ai.type < ctx.profile.native.types.size() &&
                           ctx.profile.native.types[a.ai.type].canFly);
+      const int reg =
+          (a.region >= 0 && std::size_t(a.region) < c.native.regions.size())
+              ? a.region
+              : -1;
       allyUnits.push_back({aid, a.ai.position.x, a.ai.position.y, a.ai.position.z,
-                           flier, missingHp});
+                           flier, missingHp, reg});
     }
-    const auto allyClusters = game::pe32AiClusterOwnerUnits(allyUnits);
+    const auto allyClusters = clusterOwnerUnitsLive(c, ctx.profile, allyUnits);
     const unsigned totemRad =
         (69u < s.spellMeta.size() && s.spellMeta[69u].radius > 0u)
             ? s.spellMeta[69u].radius

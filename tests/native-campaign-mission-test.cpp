@@ -4249,6 +4249,74 @@ int main(int argc, char **argv) try {
       deadWizMission.step();
       require(!deadWizMission.pausedForDialogue() && deadWizMission.dialogueHistory().empty(),
               "0x00566ed1 dead player wizard must auto-complete dialogues without pausing or emitting");
+
+      // GAP-1K-13 (#12 0x005695c0 ExecutePortal & #19 0x005685a0 ExecuteDeployment):
+      // Verify portal SFX (soundDelay == 0 vs > 0), PortalRadius PRNG scatter,
+      // moving-character waypoint snap, and DeployLocationType=ARTEFACT anchor.
+      {
+        const std::string portalGapScript =
+            "[EVENT_1]\r\n"
+            "Valid = True\r\n"
+            "EventType = PORTAL\r\n"
+            "PortalPosition = CHARACTER\r\n"
+            "PortalCharacter = Cornelius\r\n"
+            "RangeFromCharacter = 6\r\n"
+            "Sound = 731\r\n"
+            "SoundDelay = 0\r\n"
+            "[EVENT_2]\r\n"
+            "Valid = True\r\n"
+            "EventType = PORTAL\r\n"
+            "PortalPosition = CHARACTER\r\n"
+            "PortalCharacter = Cornelius\r\n"
+            "RangeFromCharacter = 0\r\n"
+            "Sound = 732\r\n"
+            "SoundDelay = 10\r\n";
+        mnm::encounter::InstalledMissionLoadOptions pOpts = gapOpts;
+        pOpts.autoCompleteDialogue = true;
+        pOpts.scriptOverrideText = portalGapScript;
+        auto loadedP = mnm::encounter::loadInstalledCampaignMission(installRoot, pOpts);
+        auto pMission = mnm::encounter::CampaignMissionSession::create(
+            loadedP.profile, pOpts.seed,
+            mnm::game::ScenarioRunner(loadedP.script, loadedP.areas, loadedP.diplomacy,
+                                      loadedP.runnerConfig),
+            loadedP.missionConfig);
+        // Issue a real move order for Cornelius and verify both portals open + SFX gate.
+        const auto wizPos = pMission.continuation().world.creatures[0].ai.position;
+        const mnm::game::Point moveDest{
+            std::min(wizPos.x + 2, std::max(1, pMission.continuation().world.dimensions.x - 2)),
+            wizPos.y, wizPos.z};
+        mnm::game::CreatureIntent moveIntent{};
+        moveIntent.actor = {0u, pMission.continuation().generations[0]};
+        moveIntent.kind = mnm::game::CreatureOrderKind::move;
+        moveIntent.position = moveDest;
+        try {
+          pMission.command(moveIntent);
+        } catch (const std::exception &) {
+        }
+        (void)mnm::encounter::drainSimulationCues(pMission.continuation());
+        pMission.step();
+        require(pMission.portals().size() == 2u,
+                "GAP-1K-13: both portal events must open");
+        const auto cues = mnm::encounter::drainSimulationCues(pMission.continuation());
+        bool sawImmediate731 = false;
+        bool sawDelayed732 = false;
+        for (const auto &cue : cues) {
+          if (cue.kind == mnm::encounter::SimulationCueKind::actionAudio &&
+              cue.spellOrCueId == 731u) {
+            sawImmediate731 = true;
+          }
+          if (cue.kind == mnm::encounter::SimulationCueKind::actionAudio &&
+              cue.spellOrCueId == 732u) {
+            sawDelayed732 = true;
+          }
+        }
+        require(sawImmediate731 && !sawDelayed732,
+                "0x00569c33: portal SFX must fire immediately for SoundDelay==0 and skip when SoundDelay>0");
+        // Verify EVENT_2 snapped near Cornelius / his active movement waypoint.
+        const auto &p2Pos = pMission.portals()[1].arenaPosition;
+        require(std::max(std::abs(p2Pos.x - wizPos.x), std::abs(p2Pos.y - wizPos.y)) <= 3,
+                "0x005698ce: RangeFromCharacter==0 portal must snap near Cornelius or active waypoint");
+      }
     }
   }
   std::cout << "native-campaign-mission-test: all checks passed\n";

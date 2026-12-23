@@ -276,6 +276,9 @@ std::optional<m::Cell> findStandNear(cs::NativeCreatureGeometry &geometry,
                                      int maxRadius);
 std::vector<game::Pe32AiGridCell> traceLineCells(m::Cell from, m::Cell to,
                                                  unsigned maxSteps = 16u);
+std::vector<game::Pe32AiUnitCluster>
+clusterOwnerUnitsLive(const cs::Continuation &c, const Profile &profile,
+                      const std::vector<game::Pe32AiClusterUnit> &units);
 bool cellObservedByAnyHostile(const cs::Continuation &c, const Profile &profile,
                               unsigned owner, m::Cell cell);
 bool isActorDetectedByHostile(const cs::Continuation &c, const Profile &profile,

@@ -1,6 +1,7 @@
 #include "strategic_ai_internal.hpp"
 #include "../../reconstruction/creature-ai/owner_task_lifecycle.hpp"
 #include "../../reconstruction/creature-ai/regional_danger.hpp"
+#include "../../reconstruction/pathfinding/route_line.hpp"
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -55,6 +56,45 @@ std::vector<game::Pe32AiGridCell> traceLineCells(m::Cell from, m::Cell to,
       path.push_back({x, y, z});
   }
   return path;
+}
+
+std::vector<game::Pe32AiUnitCluster>
+clusterOwnerUnitsLive(const cs::Continuation &c, const Profile &profile,
+                      const std::vector<game::Pe32AiClusterUnit> &units) {
+  if (units.empty())
+    return {};
+  const auto dims = c.world.dimensions;
+  const bool wrapToroidal =
+      profile.navigationSeal.empty() && dims.x > 0 && dims.y > 0;
+  const int mapW = wrapToroidal ? dims.x : 0;
+  const int mapH = wrapToroidal ? dims.y : 0;
+  const reconstruction::CreatureMovementParameters shape{4, 1, 1, 3, 0, 0, 0};
+  cs::NativeCreatureGeometry geom(const_cast<cs::Continuation &>(c),
+                                  profile.native);
+  const auto moveHandle = geom.movement();
+  game::Pe32AiRegionMidpointFn regionalFn;
+  if (!c.native.regions.empty()) {
+    regionalFn = [&](std::int32_t regA, std::int32_t regB) -> std::int32_t {
+      int outMid = -1;
+      if (!m::regionalDangerCenter(c.native.regions, regA, regB, shape, dims,
+                                   outMid)) {
+        return -1;
+      }
+      return outMid;
+    };
+  }
+  game::Pe32AiPairReachableFn lineFn =
+      [&](game::Pe32AiGridCell a, game::Pe32AiGridCell b, bool) -> bool {
+    return reconstruction::test_creature_line(
+        {a.x, a.y, a.z}, {b.x, b.y, b.z}, shape,
+        {moveHandle.dimensions,
+         [moveHandle](auto p0, auto p1, const auto &params, int &cat,
+                      int orig) {
+           return reconstruction::test_movement(p0, p1, params, cat, orig,
+                                                moveHandle);
+         }});
+  };
+  return game::pe32AiClusterOwnerUnits(units, lineFn, mapW, mapH, regionalFn);
 }
 
 bool cellObservedByAnyHostile(const cs::Continuation &c, const Profile &profile,
