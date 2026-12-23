@@ -1203,27 +1203,45 @@
       }
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/creature-execution.md"
       ],
       "evidence": [
-        "NS27.execution-static"
+        "NS27.execution-static",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.native-composition",
-      "implementation": [],
+      "implementation": [
+        "apps/command-session/native_providers.hpp",
+        "apps/command-session/native_providers.cpp",
+        "apps/native-encounter/combat_internal.hpp",
+        "apps/native-encounter/combat.cpp",
+        "apps/native-encounter/combat_damage.cpp",
+        "apps/native-encounter/combat_movement_status.cpp",
+        "apps/native-encounter/combat_ranged.cpp",
+        "apps/native-encounter/combat_services_helpers.cpp",
+        "apps/native-encounter/combat_world_artifacts.cpp"
+      ],
       "kind": "native_policy",
       "original": [],
-      "scope": "Recovery in progress; no new execution equivalence, complete simulation, strategic policy or live replacement claim.",
+      "remaining_gaps": [
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Pure-native composition of recovered creature execution across native_providers and apps/native-encounter combat, movement, status, aura, and action pipelines, validated headlessly across deterministic encounter, owner-sources, and spellbook suites. Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature-execution",
-      "tests": [],
+      "tests": [
+        "tests/native-wizard-encounter-test.cpp",
+        "tests/native-owner-sources-test.cpp",
+        "tests/native-wizard-spellbook-test.cpp"
+      ],
       "title": "Native composition of recovered creature execution"
     },
     {
@@ -2561,15 +2579,19 @@
       }
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/creature-services.md"
       ],
       "evidence": [
-        "NS38.services-static"
+        "NS38.services-static",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.queue-delivery",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/order_markers.hpp",
+        "reconstruction/creature-ai/order_markers.cpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -2578,16 +2600,21 @@
           "scope": "Pinned512220..512335 entry; semantic branches and lower ownership in recovery. Existing AI.queued-orders still supplies this boundary. Whole body comparison and native session integration pending."
         }
       ],
-      "scope": "Pinned512220..512335 entry; semantic branches and lower ownership in recovery. Existing AI.queued-orders still supplies this boundary. Whole body comparison and native session integration pending.",
+      "remaining_gaps": [
+        "Whole-body live Chaos.exe comparison/equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Pure-native queued command delivery and order-marker dispatch recovered from No-CD 0x00512220..0x00512335 in reconstruction/creature-ai/order_markers.{hpp,cpp} and verified headlessly by tests/creature-order-markers-test.cpp. Whole-body live Chaos.exe comparison/equivalence and live replacement remain separate milestones.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature-execution",
-      "tests": [],
+      "tests": [
+        "tests/creature-order-markers-test.cpp"
+      ],
       "title": "Original queued command delivery512220"
     },
     {
@@ -8346,7 +8373,8 @@
         "NS70.crowded-encounter-original",
         "NS70.crowded-encounter-native",
         "NS71.friendly-displacement-original",
-        "NS71.friendly-displacement-native"
+        "NS71.friendly-displacement-native",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.encounter-occupancy-production",
       "implementation": [
@@ -8369,7 +8397,7 @@
       "scope": "Ordinary admitted width1/2 movement reservations distinguish anchor bit1 and volume bit2, preserve/release self tokens, restore height16 terrain bit on checked rows, clear anchor link0x80 on reservation and restore it for an empty released anchor with absent auxiliary references/object columns. Original509230/5093e0 composition compared in bounded encounters. Foreign-token/unconditional rows, object-column cleanup, arbitrary overlaps/top overflow and full World occupancy excluded.",
       "status": {
         "comparison": "recorded",
-        "implementation": "partial",
+        "implementation": "scoped",
         "integration": "headless",
         "replacement": "none",
         "understanding": "scoped"
@@ -11661,14 +11689,21 @@
       }
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/regional-graph-maintenance.md",
         "research/runtime/campaign-kind5-greenhenge-startup-graph.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "AI.native-reconciliation-20261223"
+      ],
       "id": "AI.regional-graph-finalization",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/regional_startup_graph.hpp",
+        "reconstruction/creature-ai/regional_startup_graph.cpp",
+        "apps/world-sandbox/greenhenge_startup.cpp",
+        "tools/greenhenge-regional-startup/main.cpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -11702,19 +11737,24 @@
           "scope": "Static startup context and boundaries only; implementation/validation pending."
         }
       ],
-      "scope": "Static discovery only: World470950 calls53f710 to append authored points/local links,53ee10 reindex/sort,53fbc0 authored-boundary node adjustment, selective53bb40(1,1), map-point lookup and maintenance drain.36 boundary records and53f980/53fa30/53faf0 helpers are documented context, with full semantics, implementation, original comparison and integration pending. This is not a recovered general runtime terrain-change callback.",
+      "remaining_gaps": [
+        "Auxiliary 0x0053f980/0x0053fa30/0x0053faf0 helpers, general runtime terrain-change callbacks, live paired Chaos.exe comparison, and live replacement remain separate milestones."
+      ],
+      "scope": "Pure-native implementation of the graph-producing startup finalization stages of World 0x00470950 / 0x0053f710 (power-point append, 0x0053ee10 reindex/sort, 0x0053fbc0 authored-boundary node relocation, selective 0x0053bb40(1,1) boundary reconnection, and maintenance drain) in regional_startup_graph.{hpp,cpp}, wired into greenhenge_startup.cpp and tools/greenhenge-regional-startup. Auxiliary 0x0053f980/0x0053fa30/0x0053faf0 map-point helpers, general runtime terrain-change callbacks, live paired Chaos.exe comparison, and live replacement remain separate milestones.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature-ai",
       "tests": [
-        "tools/export-regional-repair.py"
+        "tools/export-regional-repair.py",
+        "tools/compare-greenhenge-regional-startup.py",
+        "tests/native-campaign-mission-test.cpp"
       ],
-      "title": "Authored region startup finalization remains partial"
+      "title": "Authored region startup finalization (graph-producing stages)"
     },
     {
       "confidence": "high_within_scope",
@@ -13151,7 +13191,7 @@
       }
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/owner-strategic-planner.md",
         "research/runtime/owner-task-inputs.md",
@@ -13167,7 +13207,8 @@
         "NS80.owner-task-constants-static",
         "NS81.owner-task-inputs-static",
         "NS81.owner-task-profile-static",
-        "NS82.owner-task6-lifetime-static"
+        "NS82.owner-task6-lifetime-static",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.owner-strategic-planner",
       "implementation": [
@@ -13244,13 +13285,16 @@
           "scope": "Static narrow config loader mapping only: LRC_Matrix writes DWORD indexa0/byte280, HTH_Matrix index68/byte1a0; full loader/API/parser defaults and other fields remain pending. Export-v3 supplies manifest-bracketed C/disassembly hashes, not original execution proof."
         }
       ],
+      "remaining_gaps": [
+        "Whole-original coupled live Chaos.exe comparison/equivalence and live replacement remain separate milestones."
+      ],
       "scope": "Partial original owner strategic pipeline: bounded taskless and previous-task selector gates, ordinary task6 admission, direct-root replacement, model inference, grouped observations/features/probes and pursuit/risk rejection have separate original comparisons. Native lifecycle continuation uses explicit eligibility/progress inputs and lab cadence. Full task6-to-owner-driver composition, split/merge source planning, other task families, notification consequences and415c40 dual-brain World scheduling remain pending. NS81 links ordinary native region/occupancy and published danger/support inputs, and bounded damage/healing/movement task accounting. Original event comparisons retain supplied scoring/source lookup/max-health boundaries; notification/resource/FC-flag producers and full World coupling remain pending. NS82 composes bounded ordinary task6 generation/inference/save/installation/credit/pursuit through original423590 and fixes native generated lifetime to exponential+travel+600. Authored world/observations/model, clone/teardown and training/scoring remain services; original perception/health-to-World and broad source/wizard families remain pending. NS83 adds a bounded415c40 ordinary direct-root count-mode caller,428b40 expiry/progress/result retirement and separate execution14/replacement15 flags; supplied perception/source/snapshot services, specialized queues, displaced tasks, dual brains and full World allocation remain pending. NS84 owns friendly source/task lifecycle and shared ordinary execution. NS85 separately compares automatic two-member423590 decision search and prepared431ce0 per-member probes, and composes them with installed-model inference under a native CMD1v18 host. These scoped additions do not establish whole-original two-member source-search/task6 composition, other task families, larger forests, original World cadence, training or live replacement. NS86 extends bounded ordinary source search/probes/body execution to three members, compares count queues and normal World allocation call-site and kind0 installation/lifetime, and supplies an autonomous native3-versus3 host with separately replayed captured task bodies. Explicit native producer policies, other brains/task families/wizards, full original composed World/decision-generation and live replacement remain pending.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature-ai",
       "tests": [
@@ -13276,7 +13320,9 @@
         "tools/test-owner-brain-driver.py",
         "tools/test-owner-three-member-proposals.py",
         "tools/test-owner-three-member-task.py",
-        "tools/test-owner-skirmish-task-trace.py"
+        "tools/test-owner-skirmish-task-trace.py",
+        "tests/native-owner-sources-test.cpp",
+        "tests/native-wizard-spellbook-test.cpp"
       ],
       "title": "Original owner strategic task production and selection"
     },
@@ -15168,7 +15214,8 @@
         "research/runtime/owner-native-skirmish.md"
       ],
       "evidence": [
-        "AIEVAL.native-shortlist-20261126"
+        "AIEVAL.native-shortlist-20261126",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.native-owner-merge-shortlist",
       "implementation": [
@@ -15183,8 +15230,8 @@
       "scope": "Select the nearest two distinct distances over up to 128 candidates, retaining the first source at equal distance and validating all source identities. One draw for a nonempty valid shortlist and zero draws for empty or rejected input. Avoid the sorted list and dynamically allocated validation tree while preserving the source-evaluator output and the complete RNG state.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
         "understanding": "scoped"
       },
@@ -15192,7 +15239,8 @@
       "tests": [
         "tests/owner-merge-shortlist-test.cpp",
         "tests/owner-three-member-proposals-test.cpp",
-        "tests/owner-source-decision-test.cpp"
+        "tests/owner-source-decision-test.cpp",
+        "tests/native-owner-sources-test.cpp"
       ],
       "title": "Native bounded nearest-two merge shortlist",
       "validation_dependencies": [
@@ -15890,13 +15938,31 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/wizard-ai.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "AI.native-reconciliation-20261223"
+      ],
       "id": "AI.wizard-controller",
-      "implementation": [],
+      "implementation": [
+        "apps/native-encounter/wizards.hpp",
+        "apps/native-encounter/wizards_internal.hpp",
+        "apps/native-encounter/wizards.cpp",
+        "apps/native-encounter/wizards_ai.cpp",
+        "apps/native-encounter/wizards_casting.cpp",
+        "apps/native-encounter/wizards_projectiles.cpp",
+        "apps/native-encounter/wizards_summons.cpp",
+        "apps/native-encounter/strategic_ai.hpp",
+        "apps/native-encounter/strategic_ai_internal.hpp",
+        "apps/native-encounter/strategic_ai.cpp",
+        "apps/native-encounter/strategic_ai_candidates.cpp",
+        "apps/native-encounter/strategic_ai_wizard_offense.cpp",
+        "apps/native-encounter/strategic_ai_wizard_tactics.cpp",
+        "game/simulation/pe32_spell_ai_scoring.hpp",
+        "game/simulation/pe32_spell_ai_scoring.cpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -15910,16 +15976,25 @@
           "scope": "Wizard-source queue dispatch; individual wizard planning bodies remain pending."
         }
       ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
+      ],
       "scope": "Wizard source admission, availability and spell-task prepare/next/save/lifetime/execute routing, target/coordinate spells, summoning and survival within the original owner controller. Static family discovery currently identifies 46 kinds14..59 from constructor/vtable slots. Full semantic implementation, coupled candidate-to-cast comparison, installed wizard/spell/geometry/secondary/health/resource composition and continuation are pending; independent component evidence does not establish this whole controller.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
-      "tests": [],
+      "tests": [
+        "tests/native-wizard-spellbook-test.cpp",
+        "tests/native-wizard-wzd-ai-test.cpp",
+        "tests/native-wizard-encounter-test.cpp",
+        "tests/native-multi-wizard-test.cpp",
+        "tests/native-realm-battle-test.cpp"
+      ],
       "title": "Original wizard strategic spell tasks and controller composition",
       "validation_dependencies": [
         "tools/export-wizard-ai-inventory.py",
@@ -21742,7 +21817,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/coverage-ledger.md"
@@ -21751,7 +21826,8 @@
         "AI.portable-campaign-task-controls-20261201",
         "AI.portable-campaign-task-native-controls-20261201",
         "AI.portable-campaign-continuation-native-20261201",
-        "AI.portable-campaign-continuation-original-20261201"
+        "AI.portable-campaign-continuation-original-20261201",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-cell-task",
       "implementation": [
@@ -21771,10 +21847,10 @@
       "scope": "Portable kind 8 preparation, winner save and execution, plus candidate continuation 0x434500 and feature registration and lifetime 0x435a90. Preserve cell and spell gates, ordered member probes and their accumulated metrics, first tied observation, independent winner state, and ordered movement consequences.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -21801,7 +21877,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/coverage-ledger.md"
@@ -21810,7 +21886,8 @@
         "AI.portable-campaign-task-controls-20261201",
         "AI.portable-campaign-task-native-controls-20261201",
         "AI.portable-campaign-continuation-native-20261201",
-        "AI.portable-campaign-continuation-original-20261201"
+        "AI.portable-campaign-continuation-original-20261201",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-item-task",
       "implementation": [
@@ -21830,10 +21907,10 @@
       "scope": "Portable kind 9 preparation, winner save and execution, plus candidate continuation 0x4369d0 and feature registration and lifetime 0x437650. Preserve the wizard gate, nearest qualifying item, retained regional probe, winning actor source, risk and distress handling, and the inclusive follower threshold.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -21860,7 +21937,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/coverage-ledger.md"
@@ -21869,7 +21946,8 @@
         "AI.portable-campaign-task-controls-20261201",
         "AI.portable-campaign-task-native-controls-20261201",
         "AI.portable-campaign-continuation-native-20261201",
-        "AI.portable-campaign-continuation-original-20261201"
+        "AI.portable-campaign-continuation-original-20261201",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-effect-task",
       "implementation": [
@@ -21889,10 +21967,10 @@
       "scope": "Portable kind 13 preparation, winner save and lifetime, plus candidate continuation 0x43b4c0 and execution 0x43c3c0. The count selector resumes a regional probe across a budget yield, preserves the saved effect through later scratch writes, installs the winning features and issues leader and follower orders.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -21919,7 +21997,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/coverage-ledger.md"
@@ -21928,7 +22006,8 @@
         "AI.portable-campaign-task-controls-20261201",
         "AI.portable-campaign-task-native-controls-20261201",
         "AI.portable-campaign-continuation-native-20261201",
-        "AI.portable-campaign-continuation-original-20261201"
+        "AI.portable-campaign-continuation-original-20261201",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-summon-preparation",
       "implementation": [
@@ -21949,10 +22028,10 @@
       "scope": "Portable kind 15 preparation 0x4420d0, candidate continuation 0x4422a0, winner save 0x442660, install and lifetime 0x442680, and execution 0x4426d0. Preserve preparation gates, ordered waits, scoring adjustments, saved spell and wait, caster order and lifetime, target ordering and cast submission.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -21972,14 +22051,15 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/coverage-ledger.md"
       ],
       "evidence": [
         "AI.portable-campaign-defence-native-20261201",
-        "AI.portable-campaign-defence-original-20261201"
+        "AI.portable-campaign-defence-original-20261201",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-retreat-task",
       "implementation": [
@@ -21992,15 +22072,16 @@
       "original": [],
       "remaining_gaps": [
         "The direct comparison pins exact original function bodies. The current whole-image inventory is unavailable for formal links.",
-        "The standalone fixture supplies World, path metrics, observation, model and command services. Whole-method original parity for preparation, candidate generation and execution, timed budgeting, broader x87 parity and campaign wiring remain open."
+        "The standalone fixture supplies World, path metrics, observation, model and command services. Whole-method original parity for preparation, candidate generation and execution, timed budgeting, broader x87 parity and campaign wiring remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "Portable preparation at 0x439e80, candidate continuation at 0x43a000, winner save at 0x427b30, lifetime at 0x43b260 and execution at 0x43b290. Preserve eligibility, the resumable three-level movement-admitted region walk, blocking and danger ranking, per-member route grants, saved feature and destination state, risk refusal and ordered retreat moves.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -22029,14 +22110,15 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/coverage-ledger.md"
       ],
       "evidence": [
         "AI.portable-campaign-defence-native-20261201",
-        "AI.portable-campaign-defence-original-20261201"
+        "AI.portable-campaign-defence-original-20261201",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-guard-task",
       "implementation": [
@@ -22049,15 +22131,16 @@
       "original": [],
       "remaining_gaps": [
         "The direct comparison pins exact original function bodies. The current whole-image inventory is unavailable for formal links.",
-        "The standalone fixture supplies World, path metrics, observation, model and command services. Whole-method original parity for preparation, candidate generation and execution, timed budgeting, broader x87 parity and campaign wiring remain open."
+        "The standalone fixture supplies World, path metrics, observation, model and command services. Whole-method original parity for preparation, candidate generation and execution, timed budgeting, broader x87 parity and campaign wiring remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "Portable preparation at 0x43c610, candidate continuation at 0x43c800, winner save at 0x428350, lifetime at 0x43d410 and execution at 0x43d440. Preserve the wizard override and guard claims, per-member commander probes, first tied observation, saved risk and features, installation gate, observation refresh, formation and queued move checks.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -22086,7 +22169,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/coverage-ledger.md",
@@ -22110,7 +22193,8 @@
         "SCENE.native-campaign-regus-viewer-20261212",
         "SCENE.native-campaign-regus-planner-viewer-20261212",
         "SCENE.native-campaign-regus-trigger-viewer-20261212",
-        "SCENE.native-campaign-regus-trigger-combined-20261212"
+        "SCENE.native-campaign-regus-trigger-combined-20261212",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-interaction-task",
       "implementation": [
@@ -22128,10 +22212,10 @@
       "scope": "Portable kind 5 fresh evaluator 0x422fc0, prepare 0x4408e0, candidate 0x440960, save 0x4415e0, lifetime 0x441600, execution 0x441770, expiry 0x442040 and shared interaction completion 0x564d60. Recover actor binding, reverse region probe, saved actor source, delays, item admission and completion or repeat decisions.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -22159,13 +22243,14 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/coverage-ledger.md"
       ],
       "evidence": [
-        "AI.portable-campaign-interaction-native-20261202"
+        "AI.portable-campaign-interaction-native-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-general-queue",
       "implementation": [
@@ -22177,15 +22262,16 @@
       "original": [],
       "remaining_gaps": [
         "The combined pointer report pins exact No-CD function ranges. The current whole-image inventory is locally unavailable for formal links.",
-        "Full original general-queue and installation comparison, live source and snapshot bindings, timed budgeting and broader queues remain open."
+        "Full original general-queue and installation comparison, live source and snapshot bindings, timed budgeting and broader queues remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "Portable count-mode general queue evaluation 0x421f70 and installation 0x4289e0. Preserve kind 5, 12, and 14 dispatch, slot order, count yield, registration before lifetime, serial and owner metadata, the fresh-evaluator result and specialized-queue cleanup.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -22204,7 +22290,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -22212,7 +22298,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-wizard-native-20261202",
-        "AI.portable-campaign-wizard-original-20261202"
+        "AI.portable-campaign-wizard-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-wizard-kind21",
       "implementation": [
@@ -22224,15 +22311,16 @@
       "original": [],
       "remaining_gaps": [
         "Exact No-CD byte ranges and dispatch slots are pinned independently. The whole-image inventory payload is unavailable locally for formal function links.",
-        "The original successful feature/scoring branch and live ally iterator and propagation endpoints remain unbound. Lifetime modes outside 0 and 3 have unresolved scratch inputs."
+        "The original successful feature/scoring branch and live ally iterator and propagation endpoints remain unbound. Lifetime modes outside 0 and 3 have unresolved scratch inputs.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD kind 21 (AI.wizard-kind21-vtable slots 0\u20134), spell 41. Scoped evaluator methods 0x41bbf0, 0x446150, 0x446210, 0x4465f0 and 0x446600. Singleton ally scan, urgency and capped healing, feature order, saved target and propagation or height lifetime.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -22252,7 +22340,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -22260,7 +22348,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-wizard-native-20261202",
-        "AI.portable-campaign-wizard-original-20261202"
+        "AI.portable-campaign-wizard-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-wizard-kind38",
       "implementation": [
@@ -22272,15 +22361,16 @@
       "original": [],
       "remaining_gaps": [
         "Exact No-CD byte ranges and dispatch slots are pinned independently. The whole-image inventory payload is unavailable locally for formal function links.",
-        "The original successful stand and score path needs a linked World comparison. The temporary target feature flag producer, route frontier binding, effect geometry and live World installation remain pending."
+        "The original successful stand and score path needs a linked World comparison. The temporary target feature flag producer, route frontier binding, effect geometry and live World installation remain pending.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD kind 38 (AI.wizard-kind38-vtable slots 0\u20134), spell 73. Scoped evaluator methods 0x41c880, 0x44a3e0, 0x44a500, 0x44aca0 and 0x44acc0. Singleton regional opponent scan, resumed stand budget, bounded projectile prediction, collateral scoring, saved move and readiness-relative lifetime.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -22300,7 +22390,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -22308,7 +22398,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-status-native-20261202",
-        "AI.portable-campaign-status-original-20261202"
+        "AI.portable-campaign-status-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-status-kind43",
       "implementation": [
@@ -22321,15 +22412,16 @@
       "original": [],
       "remaining_gaps": [
         "Exact No-CD method ranges and vtable slots are pinned in the isolated scope. The whole-image inventory is unavailable locally for formal mapping updates.",
-        "Lookup, cast positioning and score computation are supplied endpoints. Whole scoring parity, the temporary descriptor flag producer and live planner wiring remain pending."
+        "Lookup, cast positioning and score computation are supplied endpoints. Whole scoring parity, the temporary descriptor flag producer and live planner wiring remain pending.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD spell 78 at AI.wizard-kind43-vtable slots 0\u20134. Evaluator methods 0x41e530, 0x4501f0, 0x4502b0, 0x450720, 0x450730. Scan allies, check motion status and cast positioning, apply the wizard seed and ordered weighted features, and save and install the selected target.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -22349,7 +22441,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -22357,7 +22449,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-status-native-20261202",
-        "AI.portable-campaign-status-original-20261202"
+        "AI.portable-campaign-status-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-status-kind48",
       "implementation": [
@@ -22370,15 +22463,16 @@
       "original": [],
       "remaining_gaps": [
         "Exact No-CD method ranges and vtable slots are pinned in the isolated scope. The whole-image inventory is unavailable locally for formal mapping updates.",
-        "Lookup, cast positioning and score computation are supplied endpoints. Whole scoring parity, the temporary descriptor flag producer and live planner wiring remain pending."
+        "Lookup, cast positioning and score computation are supplied endpoints. Whole scoring parity, the temporary descriptor flag producer and live planner wiring remain pending.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD spell 84 at AI.wizard-kind48-vtable slots 0\u20134. Evaluator methods 0x41e7a0, 0x4508b0, 0x450970, 0x450e80, 0x450e90. Scan allies, check actor profile, stance and overhead clearance, apply the self-target seed and weighted features, and save and install the selected target.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -22476,7 +22570,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -22484,7 +22578,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-effects-native-combined-20261202",
-        "AI.portable-campaign-effects-original-combined-20261202"
+        "AI.portable-campaign-effects-original-combined-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-effects-kind39",
       "implementation": [
@@ -22497,15 +22592,16 @@
       "remaining_gaps": [
         "Exact No-CD method bytes and slot identities are retained independently. The whole-image inventory is unavailable locally for formal dispatch additions.",
         "Complete lower scoring execution, temporary descriptor flag provenance and live planner binding remain pending.",
-        "Mode 0 and mode 3 are defined. Other mode branches read original scratch without a defined portable input."
+        "Mode 0 and mode 3 are defined. Other mode branches read original scratch without a defined portable input.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD spell 74 at AI.wizard-kind39-vtable slots 0\u20134. Evaluator methods 0x41e050, 0x44f3a0, 0x44f460, 0x44f8d0, 0x44f8e0. Scan allies, gate defense and cast positioning, retain weighted target and area passes, advance past empty opponent areas and install the propagation or height lifetime.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -22527,7 +22623,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -22535,7 +22631,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-effects-native-combined-20261202",
-        "AI.portable-campaign-effects-original-combined-20261202"
+        "AI.portable-campaign-effects-original-combined-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-effects-kind51",
       "implementation": [
@@ -22548,15 +22645,16 @@
       "remaining_gaps": [
         "Exact No-CD method bytes and slot identities are retained independently. The whole-image inventory is unavailable locally for formal dispatch additions.",
         "Complete lower scoring execution, temporary descriptor flag provenance and live planner binding remain pending.",
-        "Category-0 region metric production and the active effect adapter remain supplied World inputs."
+        "Category-0 region metric production and the active effect adapter remain supplied World inputs.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD spell 85 at AI.wizard-kind51-vtable slots 0\u20134. Evaluator methods 0x420ac0, 0x45b5d0, 0x45b690, 0x45bb00, 0x45bb10. Scan allies, require stance and reread the active flag after positioning, add the regional metric and weighted local pass, use area fallback and install the saved target.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -22631,7 +22729,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -22639,7 +22737,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-enchant-native-20261202",
-        "AI.portable-campaign-enchant-original-20261202"
+        "AI.portable-campaign-enchant-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-enchant-kind44",
       "implementation": [
@@ -22653,15 +22752,16 @@
         "Pinned No-CD method body ranges and vtable identities have scoped proof. The current whole-image inventory is unavailable locally for formal range additions.",
         "World actor traversal, terrain connection and opponent relation are provider inputs.",
         "Complete scoring, descriptor flag provenance and live planner wiring remain pending.",
-        "Mode 0 and mode 3 have defined inputs. Other original lifetime modes read indeterminate scratch."
+        "Mode 0 and mode 3 have defined inputs. Other original lifetime modes read indeterminate scratch.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD AI.wizard-kind44-vtable slots 0\u20134 at 0x41cc70, 0x44bca0, 0x44bd40, 0x44c460, 0x44c470. Scan the ordinary ally list, check spell-specific status and positioning, calculate signed net collateral with wrapped distance and defense, submit local features and metric 129, and install the saved winner.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -22689,7 +22789,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -22697,7 +22797,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-enchant-native-20261202",
-        "AI.portable-campaign-enchant-original-20261202"
+        "AI.portable-campaign-enchant-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-enchant-kind52",
       "implementation": [
@@ -22711,15 +22812,16 @@
         "Pinned No-CD method body ranges and vtable identities have scoped proof. The current whole-image inventory is unavailable locally for formal range additions.",
         "Kind-6 task lookup, category-1 metric and regional observation lists are provider inputs.",
         "Complete scoring, descriptor flag provenance and live planner wiring remain pending.",
-        "Mode 0 and mode 3 have defined inputs. Other original lifetime modes read indeterminate scratch."
+        "Mode 0 and mode 3 have defined inputs. Other original lifetime modes read indeterminate scratch.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD AI.wizard-kind52-vtable slots 0\u20134 at 0x421230, 0x45ca80, 0x45cb40, 0x45d1b0, 0x45d1c0. Select the ally list from caster state, apply finite readiness and cast gates, seed from context status or a kind-6 task, run ordered target and regional features and install the saved winner.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -22747,7 +22849,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -22755,7 +22857,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-movement-native-20261202",
-        "AI.portable-campaign-movement-original-20261202"
+        "AI.portable-campaign-movement-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-movement-kind47",
       "implementation": [
@@ -22768,15 +22871,16 @@
       "remaining_gaps": [
         "Original method bytes and slot identities have scoped evidence. The whole-image inventory is unavailable locally for formal range and dispatch additions.",
         "Other lifetime modes add the original evaluator address to the wait. The portable API accepts mode 3.",
-        "Complete lower scoring, descriptor flag provenance and live planner wiring remain pending."
+        "Complete lower scoring, descriptor flag provenance and live planner wiring remain pending.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD vtable 0x5c5608 at method entries 0x41e2c0, 0x44faf0, 0x44fbb0, 0x450040, 0x450050. Slots 0 through 4 use singleton ally admission, target-motion and status gates, independent target and area feature passes, saved actor and mode-3 height lifetime. Installs the existing portable actor-target execution state.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -22804,7 +22908,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -22812,7 +22916,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-movement-native-20261202",
-        "AI.portable-campaign-movement-original-20261202"
+        "AI.portable-campaign-movement-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-movement-kind53",
       "implementation": [
@@ -22825,15 +22930,16 @@
       "remaining_gaps": [
         "Original method bytes and slot identities have scoped evidence. The whole-image inventory is unavailable locally for formal range and dispatch additions.",
         "Modes 0 and 3 have defined inputs. Other original lifetime modes read indeterminate scratch. The provider binds order, the two urgency flags, propagation and self-cast.",
-        "Complete lower scoring, descriptor flag provenance and live planner wiring remain pending."
+        "Complete lower scoring, descriptor flag provenance and live planner wiring remain pending.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD vtable 0x5c581c at method entries 0x421480, 0x45d3e0, 0x45d4d0, 0x45d790, 0x45d880. Slots 0, 1, 2, 4 and 5 read the source first member and queued order, score a long move once, compute the two defined delay modes, and recheck the current order before a self-cast. Slot 3 shares the return-only 0x4181c0.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -22868,7 +22974,8 @@
       "evidence": [
         "AICS.primary-kind6-feature-fixture-20261202",
         "AICS.primary-kind6-resource-live-prefix-20261202",
-        "AICS.primary-kind6-mixed-bank-20261202"
+        "AICS.primary-kind6-mixed-bank-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.owner-kind6-resource-features",
       "implementation": [
@@ -22883,8 +22990,8 @@
       "scope": "Portable 67-field reduction for singleton source and ordered active target leaves. Native arithmetic uses the existing ordinary stat projection, source-relative observed spell knowledge, actual and observed mana, inventory, producing owners, remembered power-point ownership, the per-candidate lifetime and global spell weights. Caller supplies original danger and effective maximum health. This entry tracks the typed portable reducer. No-CD call sites and helper addresses for its comparisons are pinned in the feature fixture and documented alongside the existing original feature and wizard-spell mappings.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
         "understanding": "scoped"
       },
@@ -22892,7 +22999,8 @@
       "tests": [
         "tools/owner-kind6-feature-replay.cpp",
         "tools/replay-owner-kind6-features.py",
-        "tests/owner-task6-loop-test.cpp"
+        "tests/owner-task6-loop-test.cpp",
+        "tests/native-owner-sources-test.cpp"
       ],
       "title": "Kind-6 prefix from singleton source and frozen resource observations",
       "validation_dependencies": [
@@ -22903,7 +23011,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -22911,7 +23019,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-mana-native-20261202",
-        "AI.portable-campaign-mana-original-20261202"
+        "AI.portable-campaign-mana-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-mana-kind30",
       "implementation": [
@@ -22923,15 +23032,16 @@
       "original": [],
       "remaining_gaps": [
         "The whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original report pins all entry bodies.",
-        "Complete lower score computation, original spell effects and live World binding remain pending."
+        "Complete lower score computation, original spell effects and live World binding remain pending.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c5694 at 0x41ee00, 0x4524d0, 0x4526d0, 0x4529b0, 0x4529c0, 0x452a10. Factory, finite wait and mana admission, cached area scoring, candidate scan, winner, lifetime and single cast intent.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -22960,7 +23070,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -22968,7 +23078,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-mana-native-20261202",
-        "AI.portable-campaign-mana-original-20261202"
+        "AI.portable-campaign-mana-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-mana-kind59",
       "implementation": [
@@ -22980,15 +23091,16 @@
       "original": [],
       "remaining_gaps": [
         "The whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original report pins all entry bodies.",
-        "Live World binding and the provenance of the two signed ratio inputs remain open. Return-only entries are outside this mapping."
+        "Live World binding and the provenance of the two signed ratio inputs remain open. Return-only entries are outside this mapping.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c550c at 0x41c660, 0x44a0a0, 0x44a160, 0x44a3c0. Factory, wizard and mana eligibility, same-owner production, inventory and pressure scoring, one count debit and forty-tick lifetime.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -23070,7 +23182,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -23078,7 +23190,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-area-native-20261202",
-        "AI.portable-campaign-area-original-20261202"
+        "AI.portable-campaign-area-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-area-kind42",
       "implementation": [
@@ -23092,15 +23205,16 @@
       "remaining_gaps": [
         "The whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original report pins all five entry bodies.",
         "The factory, lower stand search, scoring and spell effects, and live World binding remain open.",
-        "The current native regression includes the shared geometry header. The earlier isolated comparison remains historical after the source extraction."
+        "The current native regression includes the shared geometry header. The earlier isolated comparison remains historical after the source extraction.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c56e8 at 0x454250, 0x454350, 0x454970, 0x454990, 0x454a80. Preparation, resumable aim and stand search, winner save, movement lifetime, cast and order handoff. Column refusal and local ally scoring with a caster context fallback.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -23128,7 +23242,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -23136,7 +23250,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-area-native-20261202",
-        "AI.portable-campaign-area-original-20261202"
+        "AI.portable-campaign-area-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-area-kind41",
       "implementation": [
@@ -23150,15 +23265,16 @@
       "remaining_gaps": [
         "The whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original report pins all five entry bodies.",
         "The factory, lower stand search, scoring and spell effects, and live World binding remain open.",
-        "The current native regression includes the shared geometry header. The earlier isolated comparison remains historical after the source extraction."
+        "The current native regression includes the shared geometry header. The earlier isolated comparison remains historical after the source extraction.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c5704 at 0x454cc0, 0x454e10, 0x455440, 0x455460, 0x455550. Preparation, resumable aim and stand search, winner save, movement lifetime, cast and order handoff. Wizard and exclusion filters, radius-six allies, caster distance and pressure scoring inputs.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -23186,7 +23302,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -23194,7 +23310,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-elevation-native-20261202",
-        "AI.portable-campaign-elevation-original-20261202"
+        "AI.portable-campaign-elevation-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-elevation-kind23",
       "implementation": [
@@ -23206,15 +23323,16 @@
       "original": [],
       "remaining_gaps": [
         "The pinned whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original report pins all five bodies.",
-        "The factory, lower stand search provider, full scoring, spell effects and live World binding remain open."
+        "The factory, lower stand search provider, full scoring, spell effects and live World binding remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c55b4 at 0x44d000, 0x44d120, 0x44d590, 0x44d5b0, 0x44d760. Preparation, resumable actor stand search, winner save, movement lifetime, cast and order handoff. Airborne and stance gates, landing search and movement plus flight estimate. Death restores the saved order and retires the evaluator.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -23240,7 +23358,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -23248,7 +23366,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-elevation-native-20261202",
-        "AI.portable-campaign-elevation-original-20261202"
+        "AI.portable-campaign-elevation-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-elevation-kind45",
       "implementation": [
@@ -23261,15 +23380,16 @@
       "remaining_gaps": [
         "The pinned whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original report pins all five bodies.",
         "The factory, lower stand search provider, full scoring, spell effects and live World binding remain open.",
-        "The temporary target descriptor flag remains a provider input."
+        "The temporary target descriptor flag remains a provider input.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c557c at 0x44c6a0, 0x44c7a0, 0x44cd10, 0x44cd30, 0x44ce50. Preparation, resumable actor stand search, winner save, movement lifetime, cast and order handoff. Wizard and overhead tile gates, fall-damage cap, nearby context and pressure, and height-based lifetime.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -23361,7 +23481,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -23369,7 +23489,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-control-spells-native-20261202",
-        "AI.portable-campaign-control-spells-original-20261202"
+        "AI.portable-campaign-control-spells-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-control-spells-kind24",
       "implementation": [
@@ -23382,15 +23503,16 @@
       "remaining_gaps": [
         "The pinned whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original report pins all five bodies.",
         "The factory, lower stand search provider, full scoring, spell effects and live World binding remain open.",
-        "The temporary target descriptor flag and propagation kernels remain provider inputs."
+        "The temporary target descriptor flag and propagation kernels remain provider inputs.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c5464 at 0x4455f0, 0x445700, 0x445cb0, 0x445cd0, 0x445f20. Preparation, resumable actor stand search, winner save, movement lifetime, cast and order handoff. Petrification refusal, airborne and supported damage tests, two ordered propagation records and restoration on target retirement.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -23419,7 +23541,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -23427,7 +23549,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-control-spells-native-20261202",
-        "AI.portable-campaign-control-spells-original-20261202"
+        "AI.portable-campaign-control-spells-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-control-spells-kind27",
       "implementation": [
@@ -23439,15 +23562,16 @@
       "original": [],
       "remaining_gaps": [
         "The pinned whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original report pins all five bodies.",
-        "The factory, lower stand search provider, full scoring, spell effects and live World binding remain open."
+        "The factory, lower stand search provider, full scoring, spell effects and live World binding remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c5544 at 0x44b080, 0x44b260, 0x44b8c0, 0x44b8e0, 0x44ba90. Preparation, resumable actor stand search, winner save, movement lifetime, cast and order handoff. Conversion capacity, population score, resistance and status benefit, one candidate debit, and low-mana contribution.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -23476,7 +23600,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -23486,7 +23610,8 @@
         "AI.portable-campaign-terrain-spells-native-20261202",
         "AI.portable-campaign-terrain-spells-original-20261202",
         "AI.portable-campaign-terrain-ray-recheck-native-20261202",
-        "AI.portable-campaign-terrain-ray-recheck-original-20261202"
+        "AI.portable-campaign-terrain-ray-recheck-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-terrain-spells-kind20",
       "implementation": [
@@ -23500,15 +23625,16 @@
       "original": [],
       "remaining_gaps": [
         "The pinned whole-image inventory remains unavailable for formal range and dispatch additions. The isolated report pins all five entry bodies.",
-        "The factory, lower stand search, effect scratch and ray kernels, complete scoring, spell effects and live World binding remain open."
+        "The factory, lower stand search, effect scratch and ray kernels, complete scoring, spell effects and live World binding remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c5720 at 0x455790, 0x4558b0, 0x456400, 0x456420, 0x456510. Preparation, resumable aim and stand search, winner save, movement lifetime, position cast and order handoff. Wizard exclusion and weighted opposing damage versus allied collateral.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -23537,7 +23663,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -23547,7 +23673,8 @@
         "AI.portable-campaign-terrain-spells-native-20261202",
         "AI.portable-campaign-terrain-spells-original-20261202",
         "AI.portable-campaign-terrain-ray-recheck-native-20261202",
-        "AI.portable-campaign-terrain-ray-recheck-original-20261202"
+        "AI.portable-campaign-terrain-ray-recheck-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-terrain-spells-kind22",
       "implementation": [
@@ -23561,15 +23688,16 @@
       "original": [],
       "remaining_gaps": [
         "The pinned whole-image inventory remains unavailable for formal range and dispatch additions. The isolated report pins all five entry bodies.",
-        "The factory, lower stand search, effect scratch and ray kernels, complete scoring, spell effects and live World binding remain open."
+        "The factory, lower stand search, effect scratch and ray kernels, complete scoring, spell effects and live World binding remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c5758 at 0x4570a0, 0x4571c0, 0x458050, 0x458070, 0x458160. Preparation, resumable aim and stand search, winner save, movement lifetime, position cast and order handoff. Positive-impact gate, weighted statuses, counter-scaled health, allied removals and reset after cast.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -23677,7 +23805,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -23685,7 +23813,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-bombardment-native-20261202",
-        "AI.portable-campaign-bombardment-original-20261202"
+        "AI.portable-campaign-bombardment-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-bombardment-kind50",
       "implementation": [
@@ -23697,15 +23826,16 @@
       "original": [],
       "remaining_gaps": [
         "The pinned whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original comparison pins all five method bodies.",
-        "Observation producers, the self-exposure and effect-count providers, complete scoring, factory, spell effects and live World binding remain open."
+        "Observation producers, the self-exposure and effect-count providers, complete scoring, factory, spell effects and live World binding remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c54b8 at 0x447350, 0x4474d0, 0x447f30, 0x447f50, 0x447f70. Preparation, ordered effect and regional candidate iteration, winner save, readiness-based lifetime and one-shot position cast. Prioritizes hostile totems and guardians, excludes active storm centers and uses opposing-then-allied stance adjustments for regional candidates.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -23735,7 +23865,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -23743,7 +23873,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-bombardment-native-20261202",
-        "AI.portable-campaign-bombardment-original-20261202"
+        "AI.portable-campaign-bombardment-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-bombardment-kind18",
       "implementation": [
@@ -23755,15 +23886,16 @@
       "original": [],
       "remaining_gaps": [
         "The pinned whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original comparison pins all five method bodies.",
-        "Observation producers, the self-exposure and effect-count providers, complete scoring, factory, spell effects and live World binding remain open."
+        "Observation producers, the self-exposure and effect-count providers, complete scoring, factory, spell effects and live World binding remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c54d4 at 0x4480b0, 0x448230, 0x448ce0, 0x448d00, 0x448d20. Preparation, ordered effect and regional candidate iteration, winner save, readiness-based lifetime and one-shot position cast. Excludes active meteor centers and applies dedicated feature weights and score bounds to regional candidates.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -23793,7 +23925,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -23803,7 +23935,8 @@
         "AI.portable-campaign-summon-effects-native-20261202",
         "AI.portable-campaign-summon-effects-original-20261202",
         "AI.portable-campaign-summon-effects-native-extended-20261202",
-        "AI.portable-campaign-summon-effects-original-extended-20261202"
+        "AI.portable-campaign-summon-effects-original-extended-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-summon-effects-kind35",
       "implementation": [
@@ -23815,15 +23948,16 @@
       "original": [],
       "remaining_gaps": [
         "The pinned whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original comparison pins the five bodies and vtable slots.",
-        "The factories, observation and effect producers, lower placement and path search, complete scoring, spell effects and live World binding remain open."
+        "The factories, observation and effect producers, lower placement and path search, complete scoring, spell effects and live World binding remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c5854 at 0x45e5e0, 0x45e700, 0x45ee10, 0x45ee30, 0x45ef20. Singleton preparation, resumable observation and stand search, winner save, movement lifetime and one-shot cast with order restoration. Regional observations precede owned observations. Allied Guardian overlap excludes a placement. Lorelei and low mana affect the candidate score.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -23853,7 +23987,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -23863,7 +23997,8 @@
         "AI.portable-campaign-summon-effects-native-20261202",
         "AI.portable-campaign-summon-effects-original-20261202",
         "AI.portable-campaign-summon-effects-native-extended-20261202",
-        "AI.portable-campaign-summon-effects-original-extended-20261202"
+        "AI.portable-campaign-summon-effects-original-extended-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-summon-effects-kind34",
       "implementation": [
@@ -23875,15 +24010,16 @@
       "original": [],
       "remaining_gaps": [
         "The pinned whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original comparison pins the five bodies and vtable slots.",
-        "The factories, observation and effect producers, lower placement and path search, complete scoring, spell effects and live World binding remain open."
+        "The factories, observation and effect producers, lower placement and path search, complete scoring, spell effects and live World binding remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c5870 at 0x45f160, 0x45f230, 0x45fac0, 0x45fae0, 0x45fbd0. Singleton preparation, resumable observation and stand search, winner save, movement lifetime and one-shot cast with order restoration. Owned observations only, five extra cells for allied Totem exclusion, effect overlap, healing demand and low mana.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -23994,7 +24130,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -24002,7 +24138,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-totem-lorelei-native-20261202",
-        "AI.portable-campaign-totem-lorelei-original-20261202"
+        "AI.portable-campaign-totem-lorelei-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-totem-lorelei-kind55",
       "implementation": [
@@ -24014,15 +24151,16 @@
       "original": [],
       "remaining_gaps": [
         "The pinned whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original comparison pins the five bodies and vtable slots.",
-        "The factories, observation and effect producers, lower placement and path search, complete scoring, spell effects and live World binding remain open."
+        "The factories, observation and effect producers, lower placement and path search, complete scoring, spell effects and live World binding remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c588c at 0x45fe10, 0x45ff50, 0x4605d0, 0x4605f0, 0x4606e0. Singleton preparation, resumable stand search, winner save, 50-tick lifetime margin and one-shot cast with order restoration. Regional observations precede owned observations and advance immediately after scoring. Nearby Totems of either allegiance exclude placements. Allies alone can admit a score.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -24052,7 +24190,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -24060,7 +24198,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-totem-lorelei-native-20261202",
-        "AI.portable-campaign-totem-lorelei-original-20261202"
+        "AI.portable-campaign-totem-lorelei-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-totem-lorelei-kind56",
       "implementation": [
@@ -24073,15 +24212,16 @@
       "remaining_gaps": [
         "The pinned whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original comparison pins the five bodies and vtable slots.",
         "The factories, observation and effect producers, lower placement and path search, complete scoring, spell effects and live World binding remain open.",
-        "Foreign-site and coincident-site walking branches still need isolated original execution for those inputs."
+        "Foreign-site and coincident-site walking branches still need isolated original execution for those inputs.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c58a8 at 0x460920, 0x460ad0, 0x4615a0, 0x4615c0, 0x4616b0. Singleton preparation, resumable stand search, winner save, 50-tick lifetime margin and one-shot cast with order restoration. Regional observations with start-site adjustment and next-visit advancement. Exclude overlapping Lorelei and opposing Guardian, require an opponent, and score allied Guardian, Pestilence, follow-up spells and pressure.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -24111,7 +24251,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -24119,7 +24259,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-bolts-native-20261202",
-        "AI.portable-campaign-bolts-original-20261202"
+        "AI.portable-campaign-bolts-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-bolts-kind36",
       "implementation": [
@@ -24131,15 +24272,16 @@
       "original": [],
       "remaining_gaps": [
         "The pinned isolated comparison identifies the five bodies and vtable slots. Full current executable inventory and formal dispatch coverage remain open.",
-        "Factories, lower stand and observation services, complete scoring, spell effects and live World binding remain open."
+        "Factories, lower stand and observation services, complete scoring, spell effects and live World binding remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c5410 at 0x442e90, 0x442fb0, 0x443420, 0x443440, 0x4435f0. Singleton preparation, resumable stand search, winner save, movement lifetime and one-shot cast with order restoration. Fireball caps its damage input and checks wizard affordability. Lifetime includes flight time. A dead target retires the task even after issuing.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -24170,7 +24312,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -24178,7 +24320,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-bolts-native-20261202",
-        "AI.portable-campaign-bolts-original-20261202"
+        "AI.portable-campaign-bolts-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-bolts-kind49",
       "implementation": [
@@ -24191,15 +24334,16 @@
       "remaining_gaps": [
         "The pinned isolated comparison identifies the five bodies and vtable slots. Full current executable inventory and formal dispatch coverage remain open.",
         "Factories, lower stand and observation services, complete scoring, spell effects and live World binding remain open.",
-        "The temporary target descriptor byte remains a caller-supplied input. The full actor visibility, defense and jump input space awaits broader original comparisons."
+        "The temporary target descriptor byte remains a caller-supplied input. The full actor visibility, defense and jump input space awaits broader original comparisons.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c5678 at 0x4518f0, 0x451a10, 0x452190, 0x4521b0, 0x4522b0. Singleton preparation, resumable stand search, winner save, movement lifetime and one-shot cast with order restoration. Chain Lightning predicts ordered nearest eligible jumps with damage decay, defenses and allied penalties. Completed predictions charge the count budget. Lifetime includes five ticks per configured jump.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -24230,7 +24374,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -24238,7 +24382,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-area-damage-native-20261202",
-        "AI.portable-campaign-area-damage-original-20261202"
+        "AI.portable-campaign-area-damage-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-area-damage-kind32",
       "implementation": [
@@ -24250,15 +24395,16 @@
       "original": [],
       "remaining_gaps": [
         "The pinned isolated comparison identifies the five bodies and vtable slots. Full current executable inventory and formal dispatch coverage remain open.",
-        "Factories, lower stand and observation services, complete scoring, spell effects and live World binding remain open."
+        "Factories, lower stand and observation services, complete scoring, spell effects and live World binding remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c5598 at 0x44d9f0, 0x44db10, 0x44e180, 0x44e1a0, 0x44e290. Singleton preparation, resumable stand search, winner save, movement lifetime and one-shot cast with order restoration. Regional observations require an owner start-site match. Placement excludes caster overlap and double-radius overlap with existing Pestilence. Owned actor, mana and Cure modifiers affect scoring. The lifetime adds 50 ticks.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -24288,7 +24434,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -24296,7 +24442,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-area-damage-native-20261202",
-        "AI.portable-campaign-area-damage-original-20261202"
+        "AI.portable-campaign-area-damage-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-area-damage-kind46",
       "implementation": [
@@ -24308,15 +24455,16 @@
       "original": [],
       "remaining_gaps": [
         "The pinned isolated comparison identifies the five bodies and vtable slots. Full current executable inventory and formal dispatch coverage remain open.",
-        "Factories, lower stand and observation services, complete scoring, spell effects and live World binding remain open."
+        "Factories, lower stand and observation services, complete scoring, spell effects and live World binding remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c573c at 0x456750, 0x456870, 0x456df0, 0x456e10, 0x456f00. Singleton preparation, resumable stand search, winner save, movement lifetime and one-shot cast with order restoration. Nearby nonwizard targets qualify after range and stand checks. Resistance-weighted health across nearby nonwizard opponents produces the impact input. Zero impact advances the scan. The lifetime adds 30 ticks.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -24346,7 +24494,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -24354,7 +24502,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-fire-spells-native-20261202",
-        "AI.portable-campaign-fire-spells-original-20261202"
+        "AI.portable-campaign-fire-spells-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-fire-spells-kind29",
       "implementation": [
@@ -24368,15 +24517,16 @@
       "original": [],
       "remaining_gaps": [
         "The isolated comparison pins the five bodies and vtable slots. Full current executable inventory and formal dispatch coverage remain open.",
-        "Factories, lower stand and observation services, effect field and ray kernels, complete scoring, spell effects and live World binding remain open."
+        "Factories, lower stand and observation services, effect field and ray kernels, complete scoring, spell effects and live World binding remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c5774 at 0x4583b0, 0x458610, 0x4592a0, 0x4592c0, 0x4593b0. Singleton preparation, resumable stand search, winner save, movement lifetime and one-shot ground cast with order restoration. Fire checks target susceptibility and caster clearance, then scores ray-exposed enemies and allied collateral. The wizard affordability shortcut can return 1 directly. The lifetime adds 60 ticks.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -24406,7 +24556,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -24414,7 +24564,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-fire-spells-native-20261202",
-        "AI.portable-campaign-fire-spells-original-20261202"
+        "AI.portable-campaign-fire-spells-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-fire-spells-kind31",
       "implementation": [
@@ -24429,15 +24580,16 @@
       "remaining_gaps": [
         "The isolated comparison pins the five bodies and vtable slots. Full current executable inventory and formal dispatch coverage remain open.",
         "Factories, lower stand and observation services, effect field and ray kernels, complete scoring, spell effects and live World binding remain open.",
-        "The temporary actor score descriptor flag producer remains unresolved and caller-supplied."
+        "The temporary actor score descriptor flag producer remains unresolved and caller-supplied.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c5790 at 0x4595f0, 0x4597e0, 0x45a670, 0x45a690, 0x45a780. Singleton preparation, resumable stand search, winner save, movement lifetime and one-shot ground cast with order restoration. Super Fireball can prepare from hostile effects alone. It tests snapshot effects newest-first before actor observations and scores ray damage, allied effects and caster exposure. The lifetime adds 60 ticks.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -24467,7 +24619,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -24475,7 +24627,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-sloth-tornado-native-20261202",
-        "AI.portable-campaign-sloth-tornado-original-20261202"
+        "AI.portable-campaign-sloth-tornado-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-sloth-tornado-kind33",
       "implementation": [
@@ -24487,15 +24640,16 @@
       "original": [],
       "remaining_gaps": [
         "The isolated comparison pins the five bodies and vtable slots. Full current executable inventory and formal dispatch coverage remain open.",
-        "Factories, lower World lists, terrain support, occupancy and boundary providers, stand search, complete scoring, spell effects and live World binding remain open."
+        "Factories, lower World lists, terrain support, occupancy and boundary providers, stand search, complete scoring, spell effects and live World binding remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c57ac at 0x45a9c0, 0x45ab30, 0x45b280, 0x45b2a0, 0x45b390. Singleton readiness, ordered placement, resumable stand search, candidate count debit, winner save, movement lifetime and one-shot ground cast with order restoration. Sloth filters the target state and weighs affected groups, distance and the caster pressure bonus. Lifetime adds 50 ticks.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -24525,7 +24679,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -24533,7 +24687,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-sloth-tornado-native-20261202",
-        "AI.portable-campaign-sloth-tornado-original-20261202"
+        "AI.portable-campaign-sloth-tornado-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-sloth-tornado-kind40",
       "implementation": [
@@ -24545,15 +24700,16 @@
       "original": [],
       "remaining_gaps": [
         "The isolated comparison pins the five bodies and vtable slots. Full current executable inventory and formal dispatch coverage remain open.",
-        "Factories, lower World lists, terrain support, occupancy and boundary providers, stand search, complete scoring, spell effects and live World binding remain open."
+        "Factories, lower World lists, terrain support, occupancy and boundary providers, stand search, complete scoring, spell effects and live World binding remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c57e4 at 0x45bc90, 0x45be00, 0x45c730, 0x45c750, 0x45c840. Singleton readiness, ordered placement, resumable stand search, candidate count debit, winner save, movement lifetime and one-shot ground cast with order restoration. Tornado checks caster clearance, chooses the open tile after the last completed terrain run above the aim and rejects nonpositive opposing-versus-owned impact. Lifetime adds 60 ticks.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -24583,7 +24739,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -24591,7 +24747,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-entangling-native-20261202",
-        "AI.portable-campaign-entangling-original-20261202"
+        "AI.portable-campaign-entangling-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-entangling-kind17",
       "implementation": [
@@ -24603,15 +24760,16 @@
       "original": [],
       "remaining_gaps": [
         "The isolated comparison pins the five bodies and vtable slots. Full executable inventory and formal dispatch coverage remain open.",
-        "Factories, regional group production, movement expansion, route-to-aim placement, effect lists, stand search, full scoring, spell effects and live World binding remain open."
+        "Factories, regional group production, movement expansion, route-to-aim placement, effect lists, stand search, full scoring, spell effects and live World binding remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c542c at 0x443800, 0x443900, 0x4445a0, 0x4445c0, 0x4446b0. Singleton readiness, regional groups, nearest actor, resumable approach and stand search, saved winner, movement lifetime and one-shot cast with order restoration. Gooey Blob checks target group exclusion, ally safety and effect spacing, offers approach and group-center candidates, and selects an actor or ground cast from the saved aim. It adds 50 ticks to lifetime.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -24642,7 +24800,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -24650,7 +24808,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-entangling-native-20261202",
-        "AI.portable-campaign-entangling-original-20261202"
+        "AI.portable-campaign-entangling-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-entangling-kind19",
       "implementation": [
@@ -24662,15 +24821,16 @@
       "original": [],
       "remaining_gaps": [
         "The isolated comparison pins the five bodies and vtable slots. Full executable inventory and formal dispatch coverage remain open.",
-        "Factories, regional group production, movement expansion, route-to-aim placement, effect lists, stand search, full scoring, spell effects and live World binding remain open."
+        "Factories, regional group production, movement expansion, route-to-aim placement, effect lists, stand search, full scoring, spell effects and live World binding remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c55d0 at 0x44e4d0, 0x44e5e0, 0x44f030, 0x44f050, 0x44f140. Singleton readiness, regional groups, nearest actor, resumable approach and stand search, saved winner, movement lifetime and one-shot cast with order restoration. Tangle Vine checks pressure, uses the approach aim with conditional vine spacing, and cancels under pressure before issuing its ground cast. It adds 12 ticks to lifetime.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -24701,7 +24861,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -24709,7 +24869,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-actor-utility-native-20261202",
-        "AI.portable-campaign-actor-utility-original-20261202"
+        "AI.portable-campaign-actor-utility-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-actor-utility-kind25",
       "implementation": [
@@ -24721,15 +24882,16 @@
       "original": [],
       "remaining_gaps": [
         "The isolated comparison pins the five method bodies and vtable slots. Whole-image inventory and formal dispatch coverage remain open.",
-        "Lure factories, observation production, lower World services, full scoring, spell effects and live dispatch binding remain open."
+        "Lure factories, observation production, lower World services, full scoring, spell effects and live dispatch binding remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c56b0 at 0x452aa0, 0x452ba0, 0x453140, 0x453160, 0x453290. Singleton readiness, resumable cast-position search, saved target and stand, movement lifetime and one-shot cast with order restoration. Lure scans nearby opposition, filters sentry visibility, scores with or without support, computes a target-height lifetime margin and restores the saved order if the target dies.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -24762,7 +24924,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -24770,7 +24932,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-actor-utility-native-20261202",
-        "AI.portable-campaign-actor-utility-original-20261202"
+        "AI.portable-campaign-actor-utility-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-actor-utility-kind57",
       "implementation": [
@@ -24782,15 +24945,16 @@
       "original": [],
       "remaining_gaps": [
         "The isolated comparison pins the five method bodies and vtable slots. Whole-image inventory and formal dispatch coverage remain open.",
-        "Illusion factories, observation production, lower World services, full scoring, spell effects and live dispatch binding remain open."
+        "Illusion factories, observation production, lower World services, full scoring, spell effects and live dispatch binding remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c58c4 at 0x4618f0, 0x461c10, 0x462090, 0x4620b0, 0x4621a0. Singleton readiness, resumable cast-position search, saved target and stand, movement lifetime and one-shot cast with order restoration. Illusion checks capacity, merges the local observation pools, gates wizard targets, checks wrapped range, applies player penalties and rechecks target activity at execution.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -24823,7 +24987,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -24831,7 +24995,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-scout-raise-native-20261202",
-        "AI.portable-campaign-scout-raise-original-20261202"
+        "AI.portable-campaign-scout-raise-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-scout-raise-kind16",
       "implementation": [
@@ -24843,15 +25008,16 @@
       "original": [],
       "remaining_gaps": [
         "The isolated comparison pins the five method bodies and vtable slots. Whole-image inventory and formal dispatch coverage remain open.",
-        "Spying Eye factories, observation production, lower terrain, visibility and stand services, full scoring, spell effects and live dispatch binding remain open."
+        "Spying Eye factories, observation production, lower terrain, visibility and stand services, full scoring, spell effects and live dispatch binding remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c56cc at 0x4534a0, 0x453750, 0x453f00, 0x453f20, 0x454010. Capacity, owned population and sight admission, wrapped column traversal, upper placement, cast probe budget and sight-based score. Saved winner, movement lifetime and one-shot cast with previous order restoration.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -24883,7 +25049,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -24891,7 +25057,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-scout-raise-native-20261202",
-        "AI.portable-campaign-scout-raise-original-20261202"
+        "AI.portable-campaign-scout-raise-original-20261202",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-scout-raise-kind26",
       "implementation": [
@@ -24903,15 +25070,16 @@
       "original": [],
       "remaining_gaps": [
         "The isolated comparison pins the five method bodies and vtable slots. Whole-image inventory and formal dispatch coverage remain open.",
-        "Raise Dead factories, observation production, lower terrain, visibility and stand services, full scoring, spell effects and live dispatch binding remain open."
+        "Raise Dead factories, observation production, lower terrain, visibility and stand services, full scoring, spell effects and live dispatch binding remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD 0x5c54f0 at 0x449020, 0x449310, 0x449c10, 0x449c30, 0x449d20. Capacity, reverse corpse traversal, terrain fallback, resumable stand search, random terrain profile and target revalidation. Saved winner, movement lifetime and one-shot cast with previous order restoration.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -24943,7 +25111,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -24951,7 +25119,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-final-native-20261203",
-        "AI.portable-campaign-final-original-20261203"
+        "AI.portable-campaign-final-original-20261203",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-final-kind11",
       "implementation": [
@@ -24963,15 +25132,16 @@
       "original": [],
       "remaining_gaps": [
         "The isolated comparison pins selected paths in these method bodies and their vtable slots. Whole-image dispatch accounting remains open.",
-        "Exact original positive search continuation, lower edge and observation production, model reduction and live movement remain open."
+        "Exact original positive search continuation, lower edge and observation production, model reduction and live movement remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD vtable 0x5c59f8 at 0x438b90, 0x438c70, 0x427650, 0x439b40, 0x439b70. Random region attempts, owner sight and claim checks, resumable region search and feature scoring, winner registration and risk-gated group execution.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -25017,7 +25187,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -25025,7 +25195,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-final-native-20261203",
-        "AI.portable-campaign-final-original-20261203"
+        "AI.portable-campaign-final-original-20261203",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-final-kind28",
       "implementation": [
@@ -25037,15 +25208,16 @@
       "original": [],
       "remaining_gaps": [
         "The isolated comparison pins selected paths in these method bodies and their vtable slots. Whole-image dispatch accounting remains open.",
-        "Full placement and danger adapters, feature reduction, spell effects and installed dispatch remain open."
+        "Full placement and danger adapters, feature reduction, spell effects and installed dispatch remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD vtable 0x5c565c at 0x451010, 0x4511a0, 0x451730, 0x451750. Active move-order placement, motion and distance gates, contextual danger scoring, lifetime and one-shot cast from the current order. The save slot at 0x4181c0 is return-only.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -25091,7 +25263,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -25099,7 +25271,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-final-native-20261203",
-        "AI.portable-campaign-final-original-20261203"
+        "AI.portable-campaign-final-original-20261203",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-final-kind37",
       "implementation": [
@@ -25111,15 +25284,16 @@
       "original": [],
       "remaining_gaps": [
         "The isolated comparison pins selected paths in these method bodies and their vtable slots. Whole-image dispatch accounting remains open.",
-        "Effect lists, spell damage and resistance, full feature reduction and installed dispatch remain open."
+        "Effect lists, spell damage and resistance, full feature reduction and installed dispatch remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD vtable 0x5c5448 at 0x444990, 0x444b70, 0x445350, 0x445370, 0x445390. Nearby actor or hostile effect admission, reverse effect traversal then actor scan, damage scoring, saved target, lifetime and revalidated cast.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -25165,7 +25339,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -25173,7 +25347,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-final-native-20261203",
-        "AI.portable-campaign-final-original-20261203"
+        "AI.portable-campaign-final-original-20261203",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-final-kind54",
       "implementation": [
@@ -25185,15 +25360,16 @@
       "original": [],
       "remaining_gaps": [
         "The isolated comparison pins selected paths in these method bodies and their vtable slots. Whole-image dispatch accounting remains open.",
-        "Original propagation-mode timings, effect stacking and expiry, population sources and installed dispatch remain open."
+        "Original propagation-mode timings, effect stacking and expiry, population sources and installed dispatch remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD vtable 0x5c5838 at 0x45d980, 0x45db60, 0x45df20, 0x45e1e0, 0x45e2c0. Group selection and direction features, ordered winner queue, propagation or height lifetime, target retry and cooldown.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -25239,7 +25415,7 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md",
@@ -25247,7 +25423,8 @@
       ],
       "evidence": [
         "AI.portable-campaign-final-native-20261203",
-        "AI.portable-campaign-final-original-20261203"
+        "AI.portable-campaign-final-original-20261203",
+        "AI.native-reconciliation-20261223"
       ],
       "id": "AI.portable-campaign-final-kind58",
       "implementation": [
@@ -25259,15 +25436,16 @@
       "original": [],
       "remaining_gaps": [
         "The isolated comparison pins selected paths in these method bodies and their vtable slots. Whole-image dispatch accounting remains open.",
-        "Full script interpreter and placement helpers, runtime spell effects and live dispatch remain open."
+        "Full script interpreter and placement helpers, runtime spell effects and live dispatch remain open.",
+        "Live paired Chaos.exe comparison/equivalence and live replacement remain separate milestones."
       ],
       "scope": "No-CD vtable 0x5c549c at 0x446820, 0x4468a0, 0x446f60, 0x446f80, 0x447070. Script state, caster binding, priority, placement and spell knowledge, distinct ground and self-write ordering, lifetime and cast completion.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "creature_ai",
       "tests": [
@@ -26668,12 +26846,14 @@
       ]
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/pe32-doors-traps-ai-formulas.md",
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "AI.native-reconciliation-20261223"
+      ],
       "id": "AI.pe32-doors-traps-ai-formulas",
       "implementation": [
         "game/simulation/pe32_doors_traps_ai.cpp",
@@ -26914,13 +27094,16 @@
           "scope": "Static PE32 recovery anchor 0x00579f86 (1388 B) linked via AI.pe32-doors-traps-ai-formulas."
         }
       ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
       "scope": "Static PE32 recovery and pure-native implementation of Chaos.exe door/trap triggers, ai.cfg empirical curves, strategic/tactical spell scoring, 27-offset 3D totem/hazard cell finder (0x00412fc0), and 7 tactical observation collectors (0x00410500..0x00412cc0). Backfilled from verify-pe32-doors-traps-ai-formulas.py and pe32-doors-traps-ai-formulas.md; live equivalence and live replacement remain separate milestones.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "ai",
       "tests": [
@@ -26931,12 +27114,14 @@
       "title": "PE32 doors, traps, AI curves, totem finder, and tactical observation collectors"
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/pe32-ai-mana-formulas.md",
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "AI.native-reconciliation-20261223"
+      ],
       "id": "AI.pe32-ai-mana-formulas",
       "implementation": [
         "game/simulation/pe32_gameplay_rules.cpp",
@@ -26965,13 +27150,16 @@
           "scope": "Static PE32 recovery anchor 0x00592450 (363 B) linked via AI.pe32-ai-mana-formulas."
         }
       ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
       "scope": "Static PE32 recovery and pure-native implementation of Chaos.exe AI mana reserve and mana-budget formulas backfilled from verify-pe32-ai-mana-formulas.py and pe32-ai-mana-formulas.md. Live equivalence and live replacement remain separate milestones.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "ai",
       "tests": [
@@ -26982,16 +27170,22 @@
       "title": "PE32 AI mana reserve, spell readiness, and strategic mana formulas"
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md",
         "research/runtime/portable-campaign-task-methods.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "AI.native-reconciliation-20261223"
+      ],
       "id": "AI.pe32-campaign-task-methods",
       "implementation": [
         "apps/live-movement-replay/spell_stand_search.hpp",
-        "apps/native-encounter/strategic_ai.cpp"
+        "apps/native-encounter/strategic_ai.cpp",
+        "apps/native-encounter/strategic_ai_candidates.cpp",
+        "apps/native-encounter/strategic_ai_wizard_offense.cpp",
+        "apps/native-encounter/strategic_ai_wizard_tactics.cpp",
+        "game/simulation/pe32_spell_ai_scoring.cpp"
       ],
       "kind": "recovered",
       "original": [
@@ -27356,30 +27550,36 @@
           "scope": "Static PE32 recovery anchor 0x0057c730 (1829 B) linked via AI.pe32-campaign-task-methods."
         }
       ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
       "scope": "Static PE32 recovery and pure-native wiring of Chaos.exe campaign AI task methods documented in portable-campaign-task-methods.md and bounded Dijkstra stand-search helpers in spell_stand_search.hpp. Live equivalence and live replacement remain separate milestones.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "ai",
       "tests": [
         "tests/native-owner-sources-test.cpp",
         "tests/native-wizard-wzd-ai-test.cpp",
-        "tests/pe32-doors-traps-ai-test.cpp"
+        "tests/pe32-doors-traps-ai-test.cpp",
+        "tests/native-wizard-spellbook-test.cpp"
       ],
       "title": "PE32 campaign strategic task evaluators, brain1 stand-search, and tactical helpers"
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/owner-creature-knowledge.md",
         "research/runtime/pe32-register-backfill-and-classification.md",
         "research/runtime/whole-brain-teardown-20261023.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "AI.native-reconciliation-20261223"
+      ],
       "id": "AI.pe32-whole-brain-reset",
       "implementation": [
         "reconstruction/creature-ai/owner_knowledge_cache.hpp"
@@ -27392,13 +27592,16 @@
           "scope": "Whole OwnerBrain reset/teardown (1,035 B) documented in whole-brain-teardown-20261023.md and owner-creature-knowledge.md."
         }
       ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
       "scope": "Static PE32 recovery link for OwnerBrain::Reset whole-brain teardown 0x004156b0 documented in research/runtime/whole-brain-teardown-20261023.md and research/runtime/owner-creature-knowledge.md. Live equivalence and live replacement remain separate milestones.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "ai",
       "tests": [
@@ -27407,12 +27610,14 @@
       "title": "PE32 whole OwnerBrain teardown and reset (0x004156b0)"
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/owner-snapshot-pe32.md",
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "AI.native-reconciliation-20261223"
+      ],
       "id": "AI.pe32-owner-snapshot-and-army-setup",
       "implementation": [
         "apps/native-encounter/realm_battle_mps_terrain.cpp"
@@ -27435,13 +27640,16 @@
           "scope": "8-army alliance/relation table initializer for single-player/quick-battle start (524 B) called by 0x470950."
         }
       ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
       "scope": "Static PE32 recovery links for owner creature snapshot collector 0x00428f80 (documented in owner-snapshot-pe32.md) and 8-army alliance/relation table initializers 0x004661c0 & 0x004665b0 called during world load 0x470950. Live equivalence and live replacement remain separate milestones.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "ai",
       "tests": [
@@ -27451,12 +27659,14 @@
       "title": "PE32 owner creature snapshot collector (0x00428f80) and 8-army alliance table initializers (0x004661c0, 0x004665b0)"
     },
     {
-      "confidence": "provisional",
+      "confidence": "high_within_scope",
       "documents": [
         "research/runtime/pe32-doors-traps-ai-formulas.md",
         "research/runtime/pe32-triage-250-499b.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "AI.native-reconciliation-20261223"
+      ],
       "id": "AI.pe32-group4-spell-ai-250b",
       "implementation": [
         "game/simulation/pe32_spell_ai_scoring.hpp",
@@ -27553,11 +27763,14 @@
           "scope": "Teleport regional danger evaluator returning sentinel 50 (267 B) implemented in Group 4."
         }
       ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
       "scope": "Static PE32 recovery backfill for 17 Group 4 strategic and tactical spell AI collectors, hazard guards, totem/graveyard lookups, and Kind-10/Teleport predicates (250-499 B) implemented in pure-native simulation. Live equivalence and live replacement remain separate milestones.",
       "status": {
         "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "implementation": "scoped",
+        "integration": "headless",
         "replacement": "none",
         "understanding": "scoped"
       },
@@ -60775,6 +60988,93 @@
       "scope": "Run every isolated direct and grouped count-selector transition through the production guest exchange and native C++ worker in shadow, checked apply, native transitions and native ranking modes with Linux file API peers and extended synthetic deadline. Compare transitions, finite ranks and draw consumption to independent i386 trace results. Check session shutdown, refusal, timeout and disagreement independently. No original World launch. Check V4 guest timing and first-stop diagnostics with injected clock, notification, reply, batch and draw failures. Exercise V6 and V7 continuation on the same stream. Separately compare synthetic V7 combined offers against the V2 evaluator and guest ranking, checking the candidate, budget, RNG, chooser, refusal and retry. Exercise V8 combined proposals with conditional previous-task filtering (ranked, filtered and unknown-progress decline) and multi-slice kind-6 search continuations compared against the standalone V2 worker. Six modes replayed on 193756 i386 steps each. Synthetic V8 combined controls compare 6 completed proposals (5 draws), 2 previous-task filtered proposals, 4 declined proposals with retry, 1 initial yield-only search, 2 multi-slice resumed searches and 2 search refusals against the standalone V2 worker and guest ranking.",
       "sha256": "b25748765de6314c9df62f88fd6efda83b86ca47af6240159e2cc03ed713e0e3",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": 67,
+          "pointer": "/promoted_count"
+        },
+        {
+          "equals": true,
+          "pointer": "/suites/native_wizard_spellbook_test/passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/suites/native_wizard_spellbook_test/stage_s8_lord_conversion_aura_0x00514c60"
+        },
+        {
+          "equals": true,
+          "pointer": "/suites/native_owner_sources_test/passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/suites/native_wizard_encounter_test/passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/suites/native_wizard_wzd_ai_test/passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/suites/native_multi_wizard_test/passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/suites/native_campaign_mission_test/passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/suites/native_realm_battle_test/passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/suites/pe32_doors_traps_ai_test/passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/suites/pe32_gameplay_rules_test/passed"
+        },
+        {
+          "equals": 25,
+          "pointer": "/suites/creature_ai_portable_campaign_ctest/tests_passed"
+        },
+        {
+          "equals": 1,
+          "pointer": "/suites/creature_order_markers_ctest/tests_passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/suites/owner_merge_shortlist_test/passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/suites/greenhenge_regional_startup_build/passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/suites/test_pe32_micro_diff_py/passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/suites/verify_pe32_doors_traps_ai_formulas_py/passed"
+        },
+        {
+          "equals": true,
+          "pointer": "/suites/verify_pe32_ai_mana_formulas_py/passed"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "AI.native-reconciliation-20261223",
+      "kind": "native_integration",
+      "record": "research/runtime/ai-native-reconciliation-20261223/summary.json",
+      "scope": "Headless pure-native AI register reconciliation covering Stage S8 Lord-rank conversion-aura (0x00514c60) spellbook test fix and 67 implemented AI.* behaviors (4 previously unlinked native composition/wizard/queue/regional-startup rows, 10 non-portable planner/occupancy/formula/campaign-task/snapshot/group4/whole-brain-reset rows, and all 53 portable campaign task rows). Live paired Chaos.exe comparison/equivalence and live replacement remain excluded.",
+      "sha256": "8be94277bb24e10e36147bd2bd41cdaa7c77dcd0f19fb58957ed18ce3f1f84aa",
+      "sources_pointer": "/sources"
     }
   ],
   "scenarios": [
@@ -62743,6 +63043,104 @@
         "tools/profile-owner-selector.py",
         "tests/test-owner-selector-profile.py",
         "apps/qt-shell/campaign_storage_test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "AI.native-composition",
+        "AI.queue-delivery",
+        "AI.encounter-occupancy-production",
+        "AI.regional-graph-finalization",
+        "AI.owner-strategic-planner",
+        "AI.native-owner-merge-shortlist",
+        "AI.wizard-controller",
+        "AI.portable-campaign-cell-task",
+        "AI.portable-campaign-item-task",
+        "AI.portable-campaign-effect-task",
+        "AI.portable-campaign-summon-preparation",
+        "AI.portable-campaign-retreat-task",
+        "AI.portable-campaign-guard-task",
+        "AI.portable-campaign-interaction-task",
+        "AI.portable-campaign-general-queue",
+        "AI.portable-campaign-wizard-kind21",
+        "AI.portable-campaign-wizard-kind38",
+        "AI.portable-campaign-status-kind43",
+        "AI.portable-campaign-status-kind48",
+        "AI.portable-campaign-effects-kind39",
+        "AI.portable-campaign-effects-kind51",
+        "AI.portable-campaign-enchant-kind44",
+        "AI.portable-campaign-enchant-kind52",
+        "AI.portable-campaign-movement-kind47",
+        "AI.portable-campaign-movement-kind53",
+        "AI.owner-kind6-resource-features",
+        "AI.portable-campaign-mana-kind30",
+        "AI.portable-campaign-mana-kind59",
+        "AI.portable-campaign-area-kind42",
+        "AI.portable-campaign-area-kind41",
+        "AI.portable-campaign-elevation-kind23",
+        "AI.portable-campaign-elevation-kind45",
+        "AI.portable-campaign-control-spells-kind24",
+        "AI.portable-campaign-control-spells-kind27",
+        "AI.portable-campaign-terrain-spells-kind20",
+        "AI.portable-campaign-terrain-spells-kind22",
+        "AI.portable-campaign-bombardment-kind50",
+        "AI.portable-campaign-bombardment-kind18",
+        "AI.portable-campaign-summon-effects-kind35",
+        "AI.portable-campaign-summon-effects-kind34",
+        "AI.portable-campaign-totem-lorelei-kind55",
+        "AI.portable-campaign-totem-lorelei-kind56",
+        "AI.portable-campaign-bolts-kind36",
+        "AI.portable-campaign-bolts-kind49",
+        "AI.portable-campaign-area-damage-kind32",
+        "AI.portable-campaign-area-damage-kind46",
+        "AI.portable-campaign-fire-spells-kind29",
+        "AI.portable-campaign-fire-spells-kind31",
+        "AI.portable-campaign-sloth-tornado-kind33",
+        "AI.portable-campaign-sloth-tornado-kind40",
+        "AI.portable-campaign-entangling-kind17",
+        "AI.portable-campaign-entangling-kind19",
+        "AI.portable-campaign-actor-utility-kind25",
+        "AI.portable-campaign-actor-utility-kind57",
+        "AI.portable-campaign-scout-raise-kind16",
+        "AI.portable-campaign-scout-raise-kind26",
+        "AI.portable-campaign-final-kind11",
+        "AI.portable-campaign-final-kind28",
+        "AI.portable-campaign-final-kind37",
+        "AI.portable-campaign-final-kind54",
+        "AI.portable-campaign-final-kind58",
+        "AI.pe32-doors-traps-ai-formulas",
+        "AI.pe32-ai-mana-formulas",
+        "AI.pe32-campaign-task-methods",
+        "AI.pe32-whole-brain-reset",
+        "AI.pe32-owner-snapshot-and-army-setup",
+        "AI.pe32-group4-spell-ai-250b"
+      ],
+      "evidence": [
+        "AI.native-reconciliation-20261223"
+      ],
+      "id": "AI.native-reconciliation-20261223",
+      "level": "headless",
+      "scope": "Headless pure-native AI register reconciliation covering Stage S8 Lord-rank conversion-aura (0x00514c60) spellbook test fix and 67 implemented AI.* behaviors (4 previously unlinked native composition/wizard/queue/regional-startup rows, 10 non-portable planner/occupancy/formula/campaign-task/snapshot/group4/whole-brain-reset rows, and all 53 portable campaign task rows). Live paired Chaos.exe comparison/equivalence and live replacement remain excluded.",
+      "tests": [
+        "tests/native-wizard-spellbook-test.cpp",
+        "tests/native-owner-sources-test.cpp",
+        "tests/native-wizard-encounter-test.cpp",
+        "tests/native-wizard-wzd-ai-test.cpp",
+        "tests/native-multi-wizard-test.cpp",
+        "tests/native-campaign-mission-test.cpp",
+        "tests/native-realm-battle-test.cpp",
+        "tests/pe32-doors-traps-ai-test.cpp",
+        "tests/pe32-gameplay-rules-test.cpp",
+        "tests/creature-order-markers-test.cpp",
+        "tests/owner-campaign-tasks-test.cpp",
+        "tests/owner-campaign-final-test.cpp",
+        "tests/owner-merge-shortlist-test.cpp",
+        "tests/test-pe32-doors-traps-ai-formulas.py",
+        "tests/test-pe32-ai-mana-formulas.py",
+        "tests/test-pe32-micro-diff.py",
+        "tools/verify-pe32-doors-traps-ai-formulas.py",
+        "tools/verify-pe32-ai-mana-formulas.py",
+        "tools/greenhenge-regional-startup/main.cpp"
       ]
     }
   ],

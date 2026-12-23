@@ -1435,9 +1435,28 @@ int main(int argc, char **argv) try {
     troll.ai.visible[1] = 0u;
     f.maintenance.ownerEvent(troll, 1u);
     require(troll.ai.visible[1] == 1u, "maintenance.ownerEvent must mark actor visible to owner");
-    c.execution.at(2).bonusMode124 = 2u;
-    f.maintenance.bonusWork(troll);
-    require(c.execution.at(2).bonusMode124 == 0u, "maintenance.bonusWork must clear bonusMode124");
+    // Exact Chaos.exe 0x00514c60 (Creature::ScanOwnerConversion):
+    // bonusMode124 == 2 persists as the Lord-rank same-species conversion aura.
+    {
+      auto &foe = c.world.creatures.at(3);
+      const auto savedType = foe.ai.type;
+      const auto savedOwner = foe.ai.owner;
+      const auto savedPos = foe.ai.position;
+      foe.ai.type = troll.ai.type;
+      foe.ai.owner = 1;
+      foe.ai.position = {std::min(c.world.dimensions.x - 1, probeCell.x + 1),
+                         probeCell.y, probeCell.z};
+      c.execution.at(2).bonusMode124 = 2u;
+      f.maintenance.bonusWork(troll);
+      require(c.execution.at(2).bonusMode124 == 2u,
+              "maintenance.bonusWork must preserve persistent bonusMode124 == 2 Lord aura");
+      require(foe.ai.owner == troll.ai.owner,
+              "maintenance.bonusWork (0x00514c60) must convert adjacent same-species hostile");
+      foe.ai.type = savedType;
+      foe.ai.owner = savedOwner;
+      foe.ai.position = savedPos;
+      c.execution.at(2).bonusMode124 = 0u;
+    }
 
     f.maintenance.color(troll, m::MaintenanceColor::add, 3u);
     require((encounter::actorColorMask(c, 2u) & (1u << 3u)) != 0u,
