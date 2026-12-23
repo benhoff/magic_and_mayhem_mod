@@ -1,3 +1,4 @@
+#include "../apps/command-session/native_geometry.hpp"
 #include "../apps/command-session/native_owner_visibility.hpp"
 #include "../apps/command-session/native_regional.hpp"
 #include "../apps/command-session/native_regional_graph.hpp"
@@ -1991,6 +1992,228 @@ void testSectionCGameplayParity(const std::filesystem::path &install) {
   });
 }
 
+void testGroup3CreatureCombatStatusTerrainParity(const std::filesystem::path &install) {
+  // 1. 0x00513AF0 (petrified/frozen fall-shatter in apps/command-session/native_providers.cpp):
+  //    A petrified non-wizard creature descending onto solid ground with guaranteed
+  //    drop chance (> 99%) must shatter (active=false, health=0, no corpse, occupancy released).
+  {
+    auto prof = makeTestProfile(install, {1, 5}, {{1, 0}, {1, 1}}, {});
+    auto live = encounter::createLive(prof, 1501);
+    m::Cell fallCell{};
+    live.mutate([&](cs::Continuation &c) {
+      auto &a = c.world.creatures.at(2);
+      fallCell = a.ai.position;
+      a.mode = 1u; // Petrified (Gorgon Stare)
+      a.ai.behavior = 16u;
+      a.ai.action = 24u;
+      c.execution.at(2).actionCallback = 24u;
+      // Drop of 12 layers above solid ground => chance = 120 (> 99, even if soft => 60;
+      // use 24 layers => >= 120 even on soft ground for 100% deterministic shatter).
+      c.movement.at(2).landingKind = unsigned(fallCell.z + 24);
+    });
+    live.step();
+    const auto &after = live.continuation();
+    const auto &a = after.world.creatures.at(2);
+    require(!a.ai.active && a.ai.health == 0u && a.ai.corpseA == 0u && a.ai.corpseB == 0u,
+            "0x00513af0 petrified fall-shatter must destroy creature without leaving a corpse");
+    const auto d = after.world.dimensions;
+    const std::size_t idx =
+        (std::size_t(fallCell.z) * std::size_t(d.y) + std::size_t(fallCell.y)) *
+            std::size_t(d.x) +
+        std::size_t(fallCell.x);
+    require(after.native.cells.at(idx).occupant != 3u,
+            "0x00513af0 petrified fall-shatter must release cell occupancy");
+  }
+
+  // 2. 0x00514C60 (bonusMode124 == 2 Lord-rank owner conversion aura):
+  //    Lord creature scans 10 slots/tick via reconstruction::combat::scanOwnerConversion
+  //    and converts nearby hostile same-species creature without clearing bonusMode124.
+  {
+    auto prof = makeTestProfile(install, {1, 5}, {{1, 0}, {1, 1}}, {});
+    auto live = encounter::createLive(prof, 1502);
+    live.mutate([&](cs::Continuation &c) {
+      const auto p2 = c.world.creatures.at(2).ai.position;
+      placeActorAt(c, prof, 3, {p2.x + 1, p2.y, p2.z});
+      c.execution.at(2).bonusMode124 = 2u;
+      c.world.creatures.at(2).ai.health = c.world.creatures.at(2).ai.maximumHealth;
+      c.world.creatures.at(3).ai.health = c.world.creatures.at(3).ai.maximumHealth;
+      // Prevent immediate combat death during the 2-tick scan window.
+      c.world.creatures.at(2).ai.action = 0u;
+      c.world.creatures.at(3).ai.action = 0u;
+    });
+    for (int t = 0; t < 3; ++t) {
+      live.step();
+      if (live.continuation().world.creatures.at(3).ai.owner == 0)
+        break;
+    }
+    const auto &after = live.continuation();
+    require(after.execution.at(2).bonusMode124 == 2u,
+            "0x00514c60 Lord-rank bonusMode124==2 must remain active across aura ticks");
+    require(after.world.creatures.at(3).ai.owner == 0,
+            "0x00514c60 owner conversion aura must convert adjacent hostile same-species creature");
+  }
+
+  // 3. 0x0050EC80 (Gooey Blob action-18 HTH[22] strike) & 0x00509630 (falling corpse flags)
+  //    & 0x004F61F0 (3D Bresenham path check):
+  {
+    auto prof = makeTestProfile(install, {1, 5}, {{1, 0}, {5, 1}}, {33});
+    auto live = encounter::createLive(prof, 1503);
+
+    // 3a. 0x00509630 falling corpse cell flags via NativeCreatureGeometry::relocateDead
+    live.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      auto &corpse = c.world.creatures.at(3);
+      cs::NativeCreatureGeometry geom(c, prof.native);
+      geom.reserve(corpse, corpse.ai.position, false);
+      const m::Cell oldPos{corpse.ai.position.x, corpse.ai.position.y,
+                           std::min(corpse.ai.position.z + 1, d.z - 1)};
+      const m::Cell newPos{corpse.ai.position.x, corpse.ai.position.y, corpse.ai.position.z};
+      const std::size_t oldIdx =
+          (std::size_t(oldPos.z) * std::size_t(d.y) + std::size_t(oldPos.y)) *
+              std::size_t(d.x) +
+          std::size_t(oldPos.x);
+      const std::size_t newIdx =
+          (std::size_t(newPos.z) * std::size_t(d.y) + std::size_t(newPos.y)) *
+              std::size_t(d.x) +
+          std::size_t(newPos.x);
+      corpse.ai.health = 0u;
+      corpse.ai.corpseA = 1u;
+      corpse.ai.position = oldPos;
+      c.native.cells[oldIdx].kind = 0u;
+      c.native.cells[oldIdx].occupant = 0xffffu;
+      c.native.cells[oldIdx].flags |= 0x2000u;
+      c.native.cells[oldIdx].links &= static_cast<std::uint16_t>(~0x0080u);
+      c.native.cells[newIdx].flags &= static_cast<std::uint16_t>(~0x2000u);
+      c.native.cells[newIdx].links |= 0x0080u;
+
+      geom.relocateDead(corpse, newPos);
+      require((c.native.cells[oldIdx].flags & 0x2000u) == 0u,
+              "0x00509630 relocateDead must clear corpse bit 0x2000 on vacated sole cell");
+      require((c.native.cells[oldIdx].links & 0x0080u) != 0u,
+              "0x00509630 relocateDead must set open bit 0x0080 on vacated empty cell");
+      require((c.native.cells[newIdx].flags & 0x2000u) != 0u,
+              "0x00509630 relocateDead must set corpse bit 0x2000 on destination cell");
+      require((c.native.cells[newIdx].links & 0x0080u) == 0u,
+              "0x00509630 relocateDead must clear open bit 0x0080 on destination cell");
+    });
+
+    // 3b. 0x004F61F0 3D Bresenham path check via NativeCreatureGeometry::bresenhamPath
+    live.mutate([&](cs::Continuation &c) {
+      const auto &a = c.world.creatures.at(2);
+      const auto d = c.world.dimensions;
+      cs::NativeCreatureGeometry geom(c, prof.native);
+      require(geom.bresenhamPath(a, a.ai.position, a.ai.position),
+              "0x004f61f0 zero-length Bresenham path must pass");
+      const m::Cell mid{a.ai.position.x + 1, a.ai.position.y, a.ai.position.z};
+      const m::Cell far{a.ai.position.x + 2, a.ai.position.y, a.ai.position.z};
+      if (far.x < d.x - 1) {
+        std::uint16_t solidKind = 1u;
+        for (std::uint16_t k = 1u; k < prof.native.terrain.size(); ++k) {
+          if (prof.native.terrain[k].classification_94 == 16) {
+            solidKind = k;
+            break;
+          }
+        }
+        const std::size_t midIdx =
+            (std::size_t(mid.z) * std::size_t(d.y) + std::size_t(mid.y)) *
+                std::size_t(d.x) +
+            std::size_t(mid.x);
+        const auto saved = c.native.cells[midIdx];
+        c.native.cells[midIdx].kind = solidKind;
+        c.native.cells[midIdx].flags |= 0x4000u;
+        ++c.native.cellEpoch;
+        geom.syncEditedCell(midIdx);
+        require(!geom.bresenhamPath(a, a.ai.position, far),
+                "0x004f61f0 Bresenham path must reject blocked intermediate wall cell");
+        c.native.cells[midIdx] = saved;
+        ++c.native.cellEpoch;
+        geom.syncEditedCell(midIdx);
+      }
+    });
+
+    // 3c. 0x0050EC80 Gooey Blob action-18 HTH[22] strike:
+    //     First verifies HTH[22] damage formula ([hth22, 2*hth22-1]) on a surviving blob,
+    //     then verifies low-HP destroy (< 11), actor+0x688 (routePhase=1) latch, and flag 0x20 clear.
+    m::Cell blobCell{};
+    auto prof3c = makeTestProfile(install, {5, 1}, {{5, 0}, {1, 1}}, {33});
+    auto live3c = encounter::createLive(prof3c, 1504);
+    live3c.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      c.environment.suppressRoutes = true;
+      auto &a = c.world.creatures.at(2); // Hero (species 5, melee strike event 2)
+      blobCell = {a.ai.position.x + 1, a.ai.position.y, a.ai.position.z};
+      a.ai.hth.at(a.ai.type) = 1;                        // Distinguishes HTH[22] from HTH[type]
+      a.ai.hth.at(game::kPe32GooeyBlobHthColumn) = 20;   // Exact 0x0050ec80 damage in [20, 39]
+      a.destination = blobCell;
+      a.routePhase = 0u;
+      a.ai.behavior = 2u; // Movement behavior (exact caller of 0x0050ed80 -> action 18)
+      auto &ef = c.native.wizards->effects.at(0);
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 33u;
+      cs::NativeExtendedEffect ex;
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.source = 1u;
+      ex.owner = 1u;
+      ex.origin = blobCell;
+      ex.aim = blobCell;
+      ex.radius = 0u; // Occupies only blobCell (adjacent to attacker, not under attacker's feet)
+      ex.damage = 4;
+      ex.remainingTicks = 25u; // 25 - [20..39] <= 5 (< 11) => guaranteed destroy before natural expiry
+      ex.pulseInterval = 18u;
+      ex.pulseCounter = 10u;
+      ex.appliedCount = 1u;
+      ex.trailCells = {blobCell};
+      ef.extended = std::move(ex);
+      const auto d = c.world.dimensions;
+      const std::size_t bIdx =
+          (std::size_t(blobCell.z) * std::size_t(d.y) + std::size_t(blobCell.y)) *
+              std::size_t(d.x) +
+          std::size_t(blobCell.x);
+      c.native.cells[bIdx].flags |= 0x20u;
+      commands.action(a, 18u);
+    });
+    for (int t = 0; t < 20; ++t) {
+      live3c.step();
+      if (!live3c.continuation().native.wizards->effects.at(0).active)
+        break;
+    }
+    const auto &afterBlob = live3c.continuation();
+    require(!afterBlob.native.wizards->effects.at(0).active,
+            "0x0050ec80 Gooey Blob action-18 HTH[22] strike must destroy low-HP blob");
+    require(afterBlob.world.creatures.at(2).routePhase == 1u,
+            "0x0050ec80 destroying Gooey Blob must latch actor+0x688 (routePhase = 1)");
+    {
+      const auto d = afterBlob.world.dimensions;
+      const std::size_t bIdx =
+          (std::size_t(blobCell.z) * std::size_t(d.y) + std::size_t(blobCell.y)) *
+              std::size_t(d.x) +
+          std::size_t(blobCell.x);
+      require((afterBlob.native.cells[bIdx].flags & 0x20u) == 0u,
+              "0x0050ec80 destroying Gooey Blob must clear cell flag 0x20");
+    }
+  }
+
+  // 4. 0x004F0E70 (RNG unused-PoP allocation in Quick Battle realm setup):
+  {
+    encounter::RealmBattleRequest req;
+    req.realm = "Greek/Plains";
+    req.section = "GPsec01";
+    req.summonRoster = {1u, 17u};
+    req.initialGuards = {{1u, 0u}, {17u, 1u}};
+    req.poolCapacity = 16u;
+    req.startingMana = 120u;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.quickBattlePlacesOfPower = 4u;
+    const auto bytes = encounter::loadRealmBattleInputs(install, req);
+    const auto qbProf = encounter::decodeInputs(bytes);
+    const auto &w0 = qbProf.initial.world.creatures.at(0);
+    const auto &w1 = qbProf.initial.world.creatures.at(1);
+    require(!(w0.ai.position == w1.ai.position),
+            "0x004f0e70 Quick Battle PoP allocation must spawn wizards at distinct PoP positions");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -2018,7 +2241,8 @@ int main(int argc, char **argv) try {
   run("PortalSnapAndAiLoadoutParity", testPortalSnapAndAiLoadoutParity);
   run("GroupAEffectSubHandlersParity", testGroupAEffectSubHandlersParity);
   run("SectionCGameplayParity", testSectionCGameplayParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 14 parity suites passed\n";
+  run("Group3CreatureCombatStatusTerrainParity", testGroup3CreatureCombatStatusTerrainParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 15 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

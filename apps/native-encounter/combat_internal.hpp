@@ -4,6 +4,7 @@
 #include "wizards.hpp"
 #include "../../game/simulation/pe32_los_projectile.hpp"
 #include "../../reconstruction/combat/health.hpp"
+#include "../../reconstruction/creature-ai/owner_conversion.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <memory>
@@ -87,6 +88,7 @@ struct EncounterSessionAux {
   std::uint64_t nextCueSeq = 1u;
   std::uint32_t lastTick = 0u;
   std::uint64_t lastTouchSeq = 0u;
+  m::OwnerConversionState ownerConversion;
 };
 
 std::mutex &auxRegistryMutex();
@@ -111,6 +113,7 @@ class Combat {
   bool hasAdjacentHostileForRenewal(const m::AutonomousCreature &a);
   m::Cell resolveSpiralDuplicateCell(const m::AutonomousCreature &a, m::Cell adjusted);
   bool tryAdjacentObstacleFallback(m::AutonomousCreature &a);
+  void runOwnerConversionAura(m::AutonomousCreature &a);
   void pulseLureAura(m::AutonomousCreature &a);
   void forceOrnithopterLanding(m::AutonomousCreature &a);
   void releaseUpkeepContribution(const m::AutonomousCreature &a);

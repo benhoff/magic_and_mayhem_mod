@@ -1,4 +1,5 @@
 #include "native_geometry.hpp"
+#include "../../game/simulation/pe32_los_projectile.hpp"
 #include "../../reconstruction/pathfinding/route_footprint_height.hpp"
 #include "../../reconstruction/pathfinding/route_world.hpp"
 #include "../../reconstruction/pathfinding/route_boundary.hpp"
@@ -109,6 +110,22 @@ bool NativeCreatureGeometry::line(const model::AutonomousCreature &a,model::Cell
   auto h=movement();auto p=reconstruction::creature_movement_parameters(actor(a.ai.slot));
   return reconstruction::test_creature_line(coordinates(from),coordinates(to),p,{h.dimensions,[h](auto x,auto y,const auto &parameters,int &category,int original){return reconstruction::test_movement(x,y,parameters,category,original,h);}});
 }
+bool NativeCreatureGeometry::bresenhamPath(const model::AutonomousCreature &a,model::Cell from,model::Cell to){
+  // Exact Chaos.exe 0x0050efc0 -> 0x004f61f0 (3D toroidal Bresenham path check):
+  // steps tile-space 3D Bresenham (0x004df6e0 + 0x004df500) calling 0x004f3990
+  // (reconstruction::test_movement) on each step.
+  const auto d=state_.world.dimensions;
+  auto h=movement();
+  auto p=reconstruction::creature_movement_parameters(actor(a.ai.slot));
+  p.special_state=(a.block723!=0||a.ai.behavior==14u)?1u:0u;
+  return game::pe32CheckBresenhamPath3D(
+      {from.x,from.y,from.z},{to.x,to.y,to.z},d.x,d.y,
+      [&](game::Pe32IntVec3 prev,game::Pe32IntVec3 next){
+        int category=-1;
+        return reconstruction::test_movement(
+            {prev.x,prev.y,prev.z},{next.x,next.y,next.z},p,category,-1,h);
+      });
+}
 bool NativeCreatureGeometry::reach(const model::AutonomousCreature &a,const model::AutonomousCreature &b,model::Cell source){
   auto projection=[&](const auto &v){model::ReachActor r{v.ai.position,v.finePosition.z,int(v.width),int(v.height),{},0};if(v.ai.motion){const auto &route=state_.actions.segments.at(v.ai.slot);if(route.cursor>=route.count)throw std::invalid_argument("native reach endpoint missing");r.endpoint=route.route.at(route.cursor).position;r.endpointTerrainHeight=height(*r.endpoint,v.width);}return r;};
   auto attacker=projection(a);attacker.position=source;auto target=projection(b);
@@ -163,6 +180,53 @@ void NativeCreatureGeometry::syncEditedCell(std::size_t idx){
   }
 }
 void NativeCreatureGeometry::snap(model::AutonomousCreature &a,model::Cell p){model::snapCreaturePosition(a,p,unsigned(profile_.types.at(a.ai.type).width),{[this](auto q){return state_.native.cells.at(index(state_,q)).kind;},[this](unsigned kind){return profile_.terrain.at(kind).classification_94;},[this](auto q){return height(q,2);}});}
+void NativeCreatureGeometry::relocateDead(model::AutonomousCreature &a,model::Cell p){
+  // Exact Chaos.exe 0x00509630 (Creature::RelocateDead):
+  // 1. Count active actors at oldPos; if count == 1, clear corpse bit 0x2000 on
+  //    oldCell.flags and (when cell is empty & open) set bit 0x0080 on oldCell.links.
+  // 2. Snap corpse to newPos (0x005070e0).
+  // 3. Set corpse bit 0x2000 on newCell.flags and clear bit 0x0080 on newCell.links.
+  const auto d=state_.world.dimensions;
+  auto wrapPos=[&](model::Cell q)->model::Cell{
+    int x=q.x%d.x; if(x<0)x+=d.x;
+    int y=q.y%d.y; if(y<0)y+=d.y;
+    return {x,y,q.z};
+  };
+  const model::Cell oldPos=wrapPos(a.ai.position);
+  const model::Cell newPos=wrapPos(p);
+  const std::size_t oldIdx=index(state_,oldPos);
+  const std::size_t newIdx=index(state_,newPos);
+  std::uint32_t actorsAtOld=0u;
+  for(const auto &other:state_.world.creatures){
+    if(!other.ai.active)continue;
+    if(wrapPos(other.ai.position)==oldPos)++actorsAtOld;
+  }
+  auto &oldCell=state_.native.cells.at(oldIdx);
+  const std::uint16_t oldObjSlot=
+      oldIdx<state_.actions.objects.heads.size()?state_.actions.objects.heads[oldIdx]:0xffffu;
+  const auto oldUpd=game::pe32RelocateDeadOldCellFlags({
+      oldCell.kind,oldObjSlot,oldCell.occupant,0xffffu,
+      oldCell.links,oldCell.flags,actorsAtOld,true});
+  oldCell.links=oldUpd.links;
+  oldCell.flags=oldUpd.flags;
+  snap(a,newPos);
+  auto &newCell=state_.native.cells.at(newIdx);
+  const auto newUpd=game::pe32RelocateDeadNewCellFlags(newCell.links,newCell.flags);
+  newCell.links=newUpd.links;
+  newCell.flags=newUpd.flags;
+  ++state_.native.cellEpoch;
+  auto &cacheSlot=state_.native.geometryCache;
+  if(cacheSlot && cacheSlot.use_count()==1 && cacheSlot->valid &&
+     cacheSlot->cellEpoch+1==state_.native.cellEpoch &&
+     cacheSlot->dx==d.x && cacheSlot->dy==d.y && cacheSlot->dz==d.z &&
+     cacheSlot->cells.size()==state_.native.cells.size()){
+    syncCell(*cacheSlot,oldIdx);
+    syncCell(*cacheSlot,newIdx);
+    cacheSlot->cellEpoch=state_.native.cellEpoch;
+  } else {
+    cacheSlot.reset();
+  }
+}
 reconstruction::ObjectPrefix NativeCreatureGeometry::routeObject(const model::AutonomousCreature &a) const{
   reconstruction::ObjectPrefix obj{};
   put(&obj,0,int(a.ai.slot+1));

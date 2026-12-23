@@ -6,7 +6,7 @@
 namespace mnm::encounter::spell_detail {
 namespace {
 
-void linkGooeyActionObject(cs::Continuation &c, m::Cell pos) {
+void linkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cell pos) {
   const auto d = c.world.dimensions;
   if (pos.x < 0 || pos.x >= d.x || pos.y < 0 || pos.y >= d.y ||
       pos.z < 0 || pos.z >= d.z)
@@ -29,9 +29,15 @@ void linkGooeyActionObject(cs::Continuation &c, m::Cell pos) {
   const auto newIdx = std::uint16_t(c.actions.objects.objects.size());
   c.actions.objects.objects.push_back({26u, c.actions.objects.heads[idx]});
   c.actions.objects.heads[idx] = newIdx;
+  if (idx < c.native.cells.size()) {
+    c.native.cells[idx].flags |= 0x20u;
+    ++c.native.cellEpoch;
+    cs::NativeCreatureGeometry geom(c, profile.native);
+    geom.syncEditedCell(idx);
+  }
 }
 
-void unlinkGooeyActionObject(cs::Continuation &c, m::Cell pos) {
+void unlinkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cell pos) {
   const auto d = c.world.dimensions;
   if (pos.x < 0 || pos.x >= d.x || pos.y < 0 || pos.y >= d.y ||
       pos.z < 0 || pos.z >= d.z)
@@ -55,6 +61,22 @@ void unlinkGooeyActionObject(cs::Continuation &c, m::Cell pos) {
         c.actions.objects.objects[prev].next = node.next;
       node.next = 0xffff;
       node.kind = 0u;
+      bool anotherKind26 = false;
+      unsigned g2 = 0u;
+      for (std::uint16_t k = c.actions.objects.heads[idx];
+           k != 0xffff && k < c.actions.objects.objects.size() && g2++ < 128u;
+           k = c.actions.objects.objects[k].next) {
+        if (c.actions.objects.objects[k].kind == 26u) {
+          anotherKind26 = true;
+          break;
+        }
+      }
+      if (!anotherKind26 && idx < c.native.cells.size()) {
+        c.native.cells[idx].flags &= static_cast<std::uint16_t>(~0x20u);
+        ++c.native.cellEpoch;
+        cs::NativeCreatureGeometry geom(c, profile.native);
+        geom.syncEditedCell(idx);
+      }
       return;
     }
     prev = cur;
@@ -342,7 +364,7 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
       if (ex.pulseCounter == 0u) {
         (void)(m::nextRandom(c.native.random) % 3u);
         for (const auto &tc : ex.trailCells)
-          linkGooeyActionObject(c, tc);
+          linkGooeyActionObject(c, profile, tc);
         ex.appliedCount = 1u;
         ex.pulseCounter = ex.pulseInterval;
       } else {
@@ -352,7 +374,7 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
       if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
         pulseFn(zctx);
       for (const auto &tc : ex.trailCells)
-        linkGooeyActionObject(c, tc);
+        linkGooeyActionObject(c, profile, tc);
       ++ex.appliedCount;
       ex.pulseCounter = ex.pulseInterval;
     } else {
@@ -399,7 +421,7 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
   if (ex.remainingTicks <= 1) {
     if (desc.kind == Pe32SpellHandlerKind::gooeyBlob) {
       for (const auto &tc : ex.trailCells)
-        unlinkGooeyActionObject(c, tc);
+        unlinkGooeyActionObject(c, profile, tc);
     }
     increment(s.expirations);
     e.active = false;

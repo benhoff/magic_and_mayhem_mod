@@ -1,4 +1,5 @@
 #include "native_facing.hpp"
+#include "../../game/simulation/pe32_los_projectile.hpp"
 #include "../../game/simulation/pe32_world_tick.hpp"
 #include "native_owner_visibility.hpp"
 #include "native_owner_planner.hpp"
@@ -143,6 +144,78 @@ class NativeContext {
         dmg *= 2u;
     }
     return dmg;
+  }
+  bool checkFallShatter(model::AutonomousCreature &actor) {
+    // Exact Chaos.exe 0x00513af0 (Creature::CheckFallShatter) + 0x00513e40:
+    // Called from tickDescendingAction (0x00522187) when a.mode != 0 on landing.
+    const int landZ = actor.ai.position.z;
+    const int startZ = actor.ai.slot < c_.movement.size()
+                           ? int(c_.movement[actor.ai.slot].landingKind)
+                           : landZ;
+    bool softGround = false;
+    if (landZ > p_->environment.waterline) {
+      const auto d = c_.world.dimensions;
+      auto cellKindAt = [&](int z) -> unsigned {
+        if (z < 0 || z >= d.z)
+          return 0u;
+        auto q = normalized({actor.ai.position.x, actor.ai.position.y, z});
+        return c_.native.cells.at((std::size_t(q.z) * std::size_t(d.y) + std::size_t(q.y)) * std::size_t(d.x) + std::size_t(q.x)).kind;
+      };
+      unsigned kind = cellKindAt(landZ);
+      if (kind == 0u && landZ > 0)
+        kind = cellKindAt(landZ - 1);
+      if (kind < p_->terrain.size()) {
+        std::uint32_t groundProp = 0u;
+        static_assert(0xf0 - 0xb1 + sizeof(groundProp) <= sizeof(p_->terrain[0].unknown_b1));
+        std::memcpy(&groundProp, p_->terrain[kind].unknown_b1.data() + (0xf0 - 0xb1), sizeof(groundProp));
+        softGround = (groundProp == 1u);
+      }
+    }
+    std::int32_t petrifyThreshold = game::kPe32PetrifyShatterThreshold;
+    std::int32_t freezeThreshold = game::kPe32FreezeShatterThreshold;
+    if (c_.native.wizards && c_.native.wizards->spellMeta.size() > 101u) {
+      if (c_.native.wizards->spellMeta[46u].damage > 0)
+        petrifyThreshold = c_.native.wizards->spellMeta[46u].damage;
+      if (c_.native.wizards->spellMeta[101u].damage > 0)
+        freezeThreshold = c_.native.wizards->spellMeta[101u].damage;
+    }
+    const auto outcome = game::pe32EvaluateFallShatter(
+        {int(actor.ai.type), int(actor.mode), startZ, landZ,
+         p_->environment.waterline, softGround},
+        [this] { return random(); },
+        petrifyThreshold, freezeThreshold);
+    if (!outcome.triggered)
+      return false;
+    if (outcome.shattered) {
+      // Exact 0x00513e40 shatter destruction: clears HP/corpse/action/behavior/mode,
+      // removes actor from world & releases occupancy without leaving a corpse.
+      actor.ai.health = 0u;
+      actor.ai.corpseA = 0u;
+      actor.ai.corpseB = 0u;
+      actor.ai.action = 0u;
+      actor.ai.behavior = 0u;
+      actor.mode = 0u;
+      if (actor.ai.slot < c_.execution.size()) {
+        auto &ex = c_.execution[actor.ai.slot];
+        ex.actionCallback = 0u;
+        ex.absorptionTimer = 0u;
+      }
+      if (actor.ai.slot < c_.maintenance.size()) {
+        auto &mt = c_.maintenance[actor.ai.slot];
+        mt.animation889 = 0u;
+        mt.animation8bd = 0u;
+      }
+      if (fx_.callbacks.effect)
+        fx_.callbacks.effect(actor, 0x400u, actor.ai.position);
+      if (fx_.movement.remove) {
+        fx_.movement.remove(actor);
+      } else {
+        geometry_.reserve(actor, normalized(actor.ai.position), false);
+        actor.ai.active = false;
+        actor.ai.motion = false;
+      }
+    }
+    return true;
   }
   void complete(model::AutonomousCreature &a,model::OwnedCreatureCommands &commands){
     auto slot=a.ai.slot;auto s=fx_.completion;
@@ -414,7 +487,7 @@ public:
       s.release=[this](auto &a,model::Cell p){geometry_.reserve(a,normalized(p),false);};
       s.reserve=[this](auto &a,model::Cell p){geometry_.reserve(a,normalized(p),true);};
       s.snap=[this](auto &a,model::Cell p,unsigned){geometry_.snap(a,normalized(p));};
-      s.relocateDead=[this](auto &a,model::Cell p){geometry_.snap(a,normalized(p));};
+      s.relocateDead=[this](auto &a,model::Cell p){geometry_.relocateDead(a,normalized(p));};
       if(!s.facing)s.facing=[this](auto &a){auto &e=c_.execution.at(a.ai.slot);const auto dir=c_.actions.motion.at(a.ai.slot).direction;e.animationFacing=(dir-2*p_->cameraTurn-(e.block722?4:0))&7;};
       if(!s.environment)s.environment=[](auto &){};
       if(!s.animationUpdate)s.animationUpdate=[](auto &){};
@@ -438,7 +511,7 @@ public:
         }
         return false;
       };
-      if(!s.response)s.response=[this](auto &a){return model::motionOpponentResponse(a,c_.world,aiGeometry());};
+      if(!s.response)s.response=[this](auto &a){return checkFallShatter(a);};
       if(!s.fallDamage)s.fallDamage=[this](auto &a,unsigned startZ,int landZ){
         return computeFallDamage(a,startZ,landZ);
       };

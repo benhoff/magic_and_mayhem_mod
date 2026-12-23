@@ -358,6 +358,140 @@ bool Combat::tryAdjacentObstacleFallback(m::AutonomousCreature &a) {
   return true;
 }
 
+void Combat::runOwnerConversionAura(m::AutonomousCreature &a) {
+  // Exact Chaos.exe 0x00514c60 (Creature::ScanOwnerConversion, bonusMode124 == 2):
+  // Scans 10 creature slots per tick (cursor wrapping at 125 for full worlds) and
+  // converts nearby hostile same-species living creatures within wrapped XY custom
+  // distance max(dx, dy) + |dx - dy| / 2 <= 2 while the owner's wizard creature
+  // count (+0x8f5) remains below their control limit (+0x8f1).
+  if (!a.ai.active || !a.ai.health || a.ai.owner < 0 || a.ai.owner >= 8)
+    return;
+  const std::size_t n = c.world.creatures.size();
+  if (n == 0u || a.ai.slot >= n)
+    return;
+
+  auto &state = aux->ownerConversion;
+  if (state.cursor.size() < n)
+    state.cursor.resize(n, 0);
+  if (state.limits.size() < n)
+    state.limits.resize(n);
+
+  auto refreshOwnerLimit = [&](int owner) -> std::optional<unsigned> {
+    const auto wizSlot = findOwnerWizardSlot(owner);
+    if (!wizSlot || *wizSlot >= state.limits.size())
+      return std::nullopt;
+    std::int32_t current = 0;
+    for (const auto &other : c.world.creatures) {
+      if (other.ai.active && other.ai.health > 0u && other.ai.owner == owner &&
+          !m::isWizardKind(other.ai.kind)) {
+        ++current;
+      }
+    }
+    std::int32_t maximum = 8;
+    if (c.native.wizards) {
+      for (const auto &ctrl : c.native.wizards->controllers) {
+        if (ctrl.actor == *wizSlot) {
+          maximum = static_cast<std::int32_t>(ctrl.spellbook.controlLimit);
+          break;
+        }
+      }
+    }
+    state.limits[*wizSlot] = {current, maximum};
+    return wizSlot;
+  };
+
+  m::OwnerConversionServices svc;
+  svc.subject = [&](int owner) -> std::optional<unsigned> {
+    return refreshOwnerLimit(owner);
+  };
+  svc.notify = [&](unsigned) { count(5); };
+  svc.transfer = [&](m::AutonomousCreature &candidate, int newOwner) {
+    if (candidate.ai.owner == newOwner)
+      return;
+    candidate.ai.owner = newOwner;
+    if (candidate.ai.slot < c.execution.size())
+      c.execution[candidate.ai.slot].dirtyValue = 1u;
+    if (commands) {
+      commands->reset(candidate);
+      for (auto &peer : c.world.creatures) {
+        if (peer.ai.active && peer.ai.target == int(candidate.ai.slot) &&
+            peer.ai.owner >= 0 && peer.ai.owner < 8 && newOwner >= 0 &&
+            newOwner < 8 &&
+            c.world.relation.at(unsigned(peer.ai.owner)).at(unsigned(newOwner)) != 0) {
+          commands->reset(peer);
+        }
+      }
+    }
+    if (c.native.ownerVisibility && newOwner >= 0 && newOwner < 8) {
+      const auto &sharing = c.native.ownerVisibility->sharing;
+      for (unsigned obs = 0; obs < 8u; ++obs) {
+        candidate.ai.visible[obs] =
+            (obs == unsigned(newOwner) ||
+             (c.world.relation[unsigned(newOwner)][obs] &&
+              sharing[unsigned(newOwner)][obs]))
+                ? 30
+                : 0;
+      }
+    }
+    cs::updateNativeWorldPlannerSources(c);
+    if (const auto wiz = findOwnerWizardSlot(newOwner);
+        wiz && *wiz < state.limits.size()) {
+      ++state.limits[*wiz].current;
+    }
+    if (c.native.wizards)
+      ++c.native.wizards->subversions;
+  };
+
+  if (n >= 125u) {
+    if (state.cursor[a.ai.slot] < 0 || state.cursor[a.ai.slot] >= 125)
+      state.cursor[a.ai.slot] = 0;
+    m::scanOwnerConversion(a, c.world, state, svc);
+    return;
+  }
+
+  // Bounded equivalent of reconstruction::combat::scanOwnerConversion for compact
+  // native skirmish/test arenas with fewer than 125 total creature slots.
+  const auto subject = svc.subject(a.ai.owner);
+  auto full = [&] {
+    if (!subject)
+      return false;
+    const auto &limit = state.limits.at(*subject);
+    return limit.current >= limit.maximum;
+  };
+  if (full())
+    return;
+  const unsigned bound = unsigned(n);
+  int cursor = state.cursor.at(a.ai.slot);
+  if (cursor < 0 || unsigned(cursor) >= bound)
+    cursor = 0;
+  const int stop = int(std::min(unsigned(cursor) + 10u, bound));
+  auto axisDist = [](int u, int v, int size) {
+    const int diff = u >= v ? u - v : v - u;
+    return diff > size / 2 ? size - diff : diff;
+  };
+  while (cursor < stop) {
+    auto &candidate = c.world.creatures.at(unsigned(cursor));
+    if (candidate.ai.active && candidate.ai.health &&
+        candidate.ai.owner >= 0 && candidate.ai.owner < 8 &&
+        !c.world.relation[unsigned(a.ai.owner)][unsigned(candidate.ai.owner)] &&
+        candidate.ai.type == a.ai.type) {
+      const int x = axisDist(a.ai.position.x, candidate.ai.position.x,
+                             c.world.dimensions.x);
+      const int y = axisDist(a.ai.position.y, candidate.ai.position.y,
+                             c.world.dimensions.y);
+      const int distance = std::max(x, y) + (x >= y ? x - y : y - x) / 2;
+      if (distance <= 2) {
+        svc.notify(candidate.ai.slot);
+        svc.transfer(candidate, a.ai.owner);
+        if (full())
+          break;
+      }
+    }
+    ++cursor;
+  }
+  state.cursor.at(a.ai.slot) = unsigned(cursor) >= bound ? 0 : cursor;
+}
+
 void Combat::pulseLureAura(m::AutonomousCreature &a) {
   // Exact Chaos.exe 0x00514040 (Creature::PulseLureAura) + 0x00515270 (sight/LOS):
   // every tick while Lure (SPELL_50) status780 > 0, scans active living non-wizard

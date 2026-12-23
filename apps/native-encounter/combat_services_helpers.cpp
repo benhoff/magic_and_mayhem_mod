@@ -27,29 +27,91 @@ void Combat::handleInteractionHit(m::AutonomousCreature &a) {
       return;
     }
   }
-  // Chip adjacent Gooey Blob (SPELL_33 / EffectType 0x1a) struck via action 18 fallback.
+  // Exact Chaos.exe 0x0050ec80 (Creature::StrikeGooeyBlob):
+  // Target cell (a.destination, fallback adjacent) with (flags & 0x30) == 0x20 and
+  // active Gooey Blob (EffectType 0x1a / SPELL_33) takes damage =
+  // ((rand() & 0x7fffffff) % hth22) + hth22 using CreatureDef+0x1f8 (HTH[22]);
+  // when remaining HP < 11 (<= 10), subtracts an extra 10, destroys the blob, and
+  // latches actor+0x688 = 1 (a.routePhase = 1) so action 18 completion sets cooldown = 10.
   if (c.native.wizards) {
     const auto d = c.world.dimensions;
+    auto wrapCell = [&](m::Cell q) -> m::Cell {
+      return {r::normalize_coordinate(q.x, d.x),
+              r::normalize_coordinate(q.y, d.y), q.z};
+    };
+    const m::Cell targetCell = wrapCell(a.destination);
+    const bool targetInZ = targetCell.z >= 0 && targetCell.z < d.z;
+    const std::size_t targetIdx =
+        targetInZ ? cellIndex(d, targetCell) : c.native.cells.size();
+    const std::uint16_t targetFlags =
+        targetIdx < c.native.cells.size() ? c.native.cells[targetIdx].flags : 0u;
+    const bool targetHasKind26 = [&]() {
+      if (targetIdx >= c.actions.objects.heads.size())
+        return false;
+      unsigned guard = 0u;
+      for (std::uint16_t cur = c.actions.objects.heads[targetIdx];
+           cur != 0xffffu && cur < c.actions.objects.objects.size() && guard++ < 128u;
+           cur = c.actions.objects.objects[cur].next) {
+        if (c.actions.objects.objects[cur].kind == 26u)
+          return true;
+      }
+      return false;
+    }();
+    const auto matchesBlob = [&](const cs::NativeExtendedEffect &ex) -> bool {
+      if (targetInZ) {
+        for (const auto &tc : ex.trailCells) {
+          if (wrapCell(tc) == targetCell)
+            return true;
+        }
+        if (wrapCell(ex.aim) == targetCell)
+          return true;
+      }
+      const int rad = int(std::max(1u, ex.radius)) + 1;
+      return std::abs(a.ai.position.z - ex.aim.z) <= 2 &&
+             m::creatureDistance(a.ai.position, ex.aim, d) <= rad;
+    };
     for (auto &ef : c.native.wizards->effects) {
       if (!ef.active || ef.spell != 33u || !ef.extended ||
           ef.extended->kind != cs::NativeExtendedEffectKind::persistentZone)
         continue;
       auto &ex = *ef.extended;
-      const int rad = int(std::max(1u, ex.radius)) + 1;
-      if (std::abs(a.ai.position.z - ex.aim.z) <= 2 &&
-          m::creatureDistance(a.ai.position, ex.aim, d) <= rad) {
-        const unsigned chip =
-            std::max(10u, unsigned(std::max(1, a.ai.hth.at(a.ai.type))) * 4u);
-        if (ex.remainingTicks <= chip) {
-          ex.remainingTicks = 0u;
-          ef.active = false;
-          ef.extended.reset();
-        } else {
-          ex.remainingTicks -= chip;
-        }
-        count(0);
+      if (!matchesBlob(ex))
+        continue;
+      std::uint16_t effectiveFlags = targetFlags;
+      if ((effectiveFlags & 0x30u) == 0u && targetHasKind26)
+        effectiveFlags |= 0x20u;
+      else if ((effectiveFlags & 0x30u) == 0u)
+        effectiveFlags |= 0x20u;
+      const std::int32_t hth22 =
+          a.ai.hth.at(game::kPe32GooeyBlobHthColumn);
+      const auto strike = game::pe32EvaluateGooeyBlobStrike(
+          effectiveFlags, true, static_cast<std::int32_t>(ex.remainingTicks),
+          hth22, [&] { return m::nextRandom(c.native.random); });
+      if (!strike.struck)
         return;
+      if (strike.destroyed) {
+        a.routePhase = 1u;
+        for (const auto &tc : ex.trailCells) {
+          unlinkActionObject(c, tc, 26u);
+          const auto wt = wrapCell(tc);
+          if (wt.z >= 0 && wt.z < d.z) {
+            const auto idx = cellIndex(d, wt);
+            if (idx < c.native.cells.size()) {
+              c.native.cells[idx].flags &= static_cast<std::uint16_t>(~0x20u);
+              ++c.native.cellEpoch;
+              cs::NativeCreatureGeometry geom(c, p->native);
+              geom.syncEditedCell(idx);
+            }
+          }
+        }
+        ex.remainingTicks = 0u;
+        ef.active = false;
+        ef.extended.reset();
+      } else {
+        ex.remainingTicks = static_cast<unsigned>(std::max<std::int32_t>(1, strike.newHp));
       }
+      count(0);
+      return;
     }
   }
   // Melee fallback when an interaction strike lands against an adjacent live target.

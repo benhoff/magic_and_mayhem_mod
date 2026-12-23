@@ -19,6 +19,7 @@ public:
   bool legal(const model::AutonomousCreature &,model::Cell);
   bool ground(const model::AutonomousCreature &,model::Cell);
   bool line(const model::AutonomousCreature &,model::Cell,model::Cell);
+  bool bresenhamPath(const model::AutonomousCreature &,model::Cell,model::Cell);
   bool reach(const model::AutonomousCreature &,const model::AutonomousCreature &,model::Cell);
   bool move(const model::AutonomousCreature &,model::Cell,model::Cell,unsigned &);
   bool terrainMove(const model::AutonomousCreature &,model::Cell,model::Cell,unsigned &);
@@ -26,6 +27,7 @@ public:
   void reserve(const model::AutonomousCreature &,model::Cell,bool);
   void syncEditedCell(std::size_t idx);
   void snap(model::AutonomousCreature &,model::Cell);
+  void relocateDead(model::AutonomousCreature &,model::Cell);
   reconstruction::ObjectPrefix routeObject(const model::AutonomousCreature &) const;
   reconstruction::NeighborHelpers neighbors(const model::AutonomousCreature &);
   std::shared_ptr<reconstruction::RouteWorldSnapshot> snapshot(const model::AutonomousCreature &,model::Cell);

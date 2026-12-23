@@ -788,6 +788,215 @@ void testMapObservationPointIntel52b8a0() {
              "obs_age_reset_on_rescan");
 }
 
+void testFallShatter513af0() {
+    // Wizard species (0, 24, 25, 26) and non-petrified/frozen modes skip shatter & RNG draw.
+    int draws = 0;
+    auto rng = [&]() -> std::uint32_t {
+        ++draws;
+        return 0u; // roll = (0 % 99) + 1 = 1
+    };
+    const auto wiz = pe32EvaluateFallShatter({0, 1, 10, 2, 0, false}, rng);
+    expectTrue(!wiz.eligible && !wiz.rngConsumed && !wiz.shattered, "shatter_wizard_exempt");
+    expectEq(draws, 0, "shatter_wizard_no_rng");
+
+    const auto normalMode = pe32EvaluateFallShatter({17, 0, 10, 2, 0, false}, rng);
+    expectTrue(!normalMode.eligible && !normalMode.rngConsumed, "shatter_mode0_exempt");
+    expectEq(draws, 0, "shatter_mode0_no_rng");
+
+    // Hard ground drop of 5 layers (startZ=7, landZ=2, waterline=0) => chance=50.
+    // Roll=1 (< 50) shatters petrified creature (mode=1) with arg=80.
+    const auto petrHard = pe32EvaluateFallShatter({17, 1, 7, 2, 0, false}, rng);
+    expectTrue(petrHard.eligible && petrHard.rngConsumed && petrHard.triggered && petrHard.shattered,
+               "shatter_petrified_hard_triggers");
+    expectEq(petrHard.chancePct, 50, "shatter_hard_chance_50");
+    expectEq(petrHard.roll, 1, "shatter_roll_1");
+    expectEq(petrHard.shatterDamageArg, kPe32PetrifyShatterThreshold, "shatter_petrify_arg_80");
+
+    // Soft ground (terrain+0xf0 == 1) halves chance (50 -> 25). Roll=25 is NOT < 25.
+    auto rng24 = []() -> std::uint32_t { return 24u; }; // roll = 25
+    const auto softMiss = pe32EvaluateFallShatter({17, 2, 7, 2, 0, true}, rng24);
+    expectEq(softMiss.chancePct, 25, "shatter_soft_chance_25");
+    expectEq(softMiss.roll, 25, "shatter_roll_25");
+    expectTrue(!softMiss.triggered && !softMiss.shattered, "shatter_strict_less_than_25");
+
+    // Roll=24 (< 25) triggers frozen shatter (mode=2) with arg=20.
+    auto rng23 = []() -> std::uint32_t { return 23u; }; // roll = 24
+    const auto softHit = pe32EvaluateFallShatter({17, 2, 7, 2, 0, true}, rng23);
+    expectTrue(softHit.triggered && softHit.shattered, "shatter_frozen_soft_hits");
+    expectEq(softHit.shatterDamageArg, kPe32FreezeShatterThreshold, "shatter_freeze_arg_20");
+
+    // Landing at or below waterline yields chance=0, still consumes RNG, never shatters.
+    draws = 0;
+    const auto waterLand = pe32EvaluateFallShatter({17, 1, 7, 1, 1, false}, rng);
+    expectTrue(waterLand.eligible && waterLand.rngConsumed && !waterLand.triggered,
+               "shatter_waterline_zero_chance");
+    expectEq(waterLand.chancePct, 0, "shatter_waterline_chance_0");
+    expectEq(draws, 1, "shatter_waterline_still_draws_rng");
+
+    // Species 27: 0x00513af0 triggers (returns true) while 0x00513e40 refuses destruction.
+    const auto sp27 = pe32EvaluateFallShatter({27, 1, 7, 2, 0, false}, rng);
+    expectTrue(sp27.triggered && !sp27.shattered, "shatter_species27_guard");
+}
+
+void testVoxelFaceContactAndFloatingCollapse4e3990And501810() {
+    Pe32VoxelMask32 fullBlock{};
+    fullBlock.fill(0xffu);
+    Pe32VoxelMask32 emptyBlock{};
+
+    // Full 8x8x4 cube contacts: Z faces have 64 voxels, X/Y faces have 32 voxels.
+    expectEq(pe32CountVoxelFaceContact(fullBlock, fullBlock, 0, 0, -1), 64, "voxel_contact_z_minus");
+    expectEq(pe32CountVoxelFaceContact(fullBlock, fullBlock, 0, 0, 1), 64, "voxel_contact_z_plus");
+    expectEq(pe32CountVoxelFaceContact(fullBlock, fullBlock, 1, 0, 0), 32, "voxel_contact_x_plus");
+    expectEq(pe32CountVoxelFaceContact(fullBlock, fullBlock, -1, 0, 0), 32, "voxel_contact_x_minus");
+    expectEq(pe32CountVoxelFaceContact(fullBlock, fullBlock, 0, 1, 0), 32, "voxel_contact_y_plus");
+    expectEq(pe32CountVoxelFaceContact(fullBlock, fullBlock, 0, -1, 0), 32, "voxel_contact_y_minus");
+    expectEq(pe32CountVoxelFaceContact(fullBlock, fullBlock, 0, 0, 0), 0, "voxel_contact_zero_delta");
+    expectEq(pe32CountVoxelFaceContact(fullBlock, emptyBlock, 0, 0, -1), 0, "voxel_contact_empty");
+
+    // Asymmetric half-block: only bottom layer z=0 solid -> touches z=-1 (64) but NOT z=+1 (0).
+    Pe32VoxelMask32 bottomSlab{};
+    for (std::size_t y = 0; y < 8; ++y)
+        bottomSlab[y] = 0xffu;
+    expectEq(pe32CountVoxelFaceContact(bottomSlab, fullBlock, 0, 0, -1), 64, "slab_touches_below");
+    expectEq(pe32CountVoxelFaceContact(bottomSlab, fullBlock, 0, 0, 1), 0, "slab_no_touch_above");
+
+    // 4x4x4 map floating-terrain collapse test via 0x00501810 + 0x0046f800:
+    // Anchor at (1,1,0); pillar at (1,1,1) was just removed; floating bridge at (1,1,2) + (2,1,2);
+    // separate anchored pillar at (3,3,0)-(3,3,1)-(3,3,2) stays intact.
+    std::uint16_t grid[4][4][4]{};
+    grid[0][1][1] = 1; // anchored ground (z==0)
+    grid[2][1][1] = 1; // floating after (1,1,1) removed
+    grid[2][1][2] = 1; // connected only to (1,1,2)
+    grid[0][3][3] = 1; // anchored
+    grid[1][3][3] = 1; // supported
+    grid[2][3][3] = 1; // supported
+
+    auto kindAt = [&](std::int32_t x, std::int32_t y, std::int32_t z) -> std::uint16_t {
+        return grid[z][y][x];
+    };
+    auto maskAt = [&](std::uint16_t k) -> const Pe32VoxelMask32* {
+        return k == 1u ? &fullBlock : &emptyBlock;
+    };
+    auto anchored = [&](std::int32_t, std::int32_t, std::int32_t z) -> bool {
+        return z == 0;
+    };
+
+    // Out-of-bounds 0x00501810 returns 0.
+    expectEq(pe32CountMapVoxelFaceContact(-1, 0, 0, 0, 0, 0, 4, 4, 4, kindAt, maskAt), 0,
+             "map_contact_oob_returns_0");
+    expectEq(pe32CountMapVoxelFaceContact(1, 1, 2, 2, 1, 2, 4, 4, 4, kindAt, maskAt), 32,
+             "map_contact_bridge_x_32");
+
+    const auto collapsed = pe32FindFloatingTerrainCollapse(
+        {{1, 1, 1}}, 4, 4, 4, kindAt, maskAt, anchored);
+    expectEq(static_cast<std::int32_t>(collapsed.size()), 2, "floating_bridge_2_tiles_collapse");
+    bool saw112 = false, saw212 = false;
+    for (const auto& c : collapsed) {
+        if (c == Pe32IntVec3{1, 1, 2})
+            saw112 = true;
+        if (c == Pe32IntVec3{2, 1, 2})
+            saw212 = true;
+    }
+    expectTrue(saw112 && saw212, "floating_bridge_exact_coords");
+}
+
+void testGooeyBlobStrike50ec80() {
+    // Flag 0x10 set or 0x30 clear => no strike.
+    auto rng3 = []() -> std::uint32_t { return 3u; };
+    const auto badFlags = pe32EvaluateGooeyBlobStrike(0x30u, true, 100, 10, rng3);
+    expectTrue(!badFlags.struck, "gooey_flag10_rejects");
+    const auto noFlags = pe32EvaluateGooeyBlobStrike(0x00u, true, 100, 10, rng3);
+    expectTrue(!noFlags.struck, "gooey_no_flag20_rejects");
+
+    // Valid flag 0x20, hth22=10, rng=3 => damage = (3 % 10) + 10 = 13.
+    // 50 - 13 = 37 >= 11 => survives and plays hit anim (0x0049a560).
+    const auto survive = pe32EvaluateGooeyBlobStrike(0x20u, true, 50, 10, rng3);
+    expectTrue(survive.struck && !survive.destroyed && survive.playHitAnimation,
+               "gooey_strike_survives");
+    expectEq(survive.damage, 13, "gooey_strike_damage_13");
+    expectEq(survive.newHp, 37, "gooey_strike_hp_37");
+
+    // 23 - 13 = 10 (< 11) => extra -10 (newHp = 0), destroyed=true (latches actor+0x688=1).
+    const auto kill = pe32EvaluateGooeyBlobStrike(0x20u, true, 23, 10, rng3);
+    expectTrue(kill.struck && kill.destroyed && !kill.playHitAnimation,
+               "gooey_strike_threshold_10_destroys");
+    expectEq(kill.newHp, 0, "gooey_strike_extra_minus_10");
+}
+
+void testFallingCorpseCellFlags509630() {
+    // Sole corpse leaving empty cell: clears 0x2000 on flags and sets 0x0080 on links.
+    const auto sole = pe32RelocateDeadOldCellFlags(
+        {0u, 0xffffu, 0xffffu, 0xffffu, 0x0000u, 0x2004u, 1u, true});
+    expectEq(sole.flags, 0x0004, "corpse_old_sole_clears_2000");
+    expectEq(sole.links, 0x0080, "corpse_old_empty_sets_0080");
+
+    // Two corpses at old cell (count == 2): leaves 0x2000 untouched.
+    const auto shared = pe32RelocateDeadOldCellFlags(
+        {0u, 0xffffu, 0xffffu, 0xffffu, 0x0000u, 0x2000u, 2u, true});
+    expectEq(shared.flags, 0x2000, "corpse_old_shared_keeps_2000");
+    expectEq(shared.links, 0x0000, "corpse_old_shared_keeps_links");
+
+    // New cell: sets 0x2000 on flags, clears 0x0080 on links.
+    const auto dest = pe32RelocateDeadNewCellFlags(0x0083u, 0x0001u);
+    expectEq(dest.flags, 0x2001, "corpse_new_sets_2000");
+    expectEq(dest.links, 0x0003, "corpse_new_clears_0080");
+}
+
+void testBresenhamPath4f61f0() {
+    // Toroidal 16x16 path from (14, 2, 1) to (2, 2, 3) crosses X seam: 14->15->0->1->2.
+    std::vector<Pe32IntVec3> visited;
+    const bool ok = pe32CheckBresenhamPath3D(
+        {14, 2, 1}, {2, 2, 3}, 16, 16,
+        [&](Pe32IntVec3, Pe32IntVec3 next) {
+            visited.push_back(next);
+            return true;
+        });
+    expectTrue(ok, "bresenham_seam_clear");
+    expectEq(static_cast<std::int32_t>(visited.size()), 4, "bresenham_seam_4_steps");
+    expectTrue(visited.front().x == 15 && visited.back() == Pe32IntVec3{2, 2, 3},
+               "bresenham_seam_endpoints");
+
+    // Blocking a step mid-path returns false immediately.
+    int calls = 0;
+    const bool blocked = pe32CheckBresenhamPath3D(
+        {14, 2, 1}, {2, 2, 3}, 16, 16,
+        [&](Pe32IntVec3, Pe32IntVec3 next) {
+            ++calls;
+            return next.x != 0;
+        });
+    expectTrue(!blocked, "bresenham_blocked_at_x0");
+    expectEq(calls, 2, "bresenham_stops_on_first_failure");
+}
+
+void testRandomUnusedPopAllocation4f0e70() {
+    std::vector<Pe32PoPSpawnSlot> pops = {
+        {-1, 33, 2, false},
+        {5, 6, 3, true}, // already used
+        {10, 12, 4, false},
+    };
+    // Sequence: first draw hits slot 1 (used), second draw hits slot 0 (unused).
+    const std::array<std::uint32_t, 3> seq = {1u, 0u, 2u};
+    std::size_t cursor = 0;
+    auto rng = [&]() -> std::uint32_t { return seq[cursor++ % seq.size()]; };
+
+    const auto a1 = pe32AllocateRandomUnusedPoP(pops, 32, 32, true, rng);
+    expectTrue(a1.allocated, "pop_alloc_1_succeeded");
+    expectEq(static_cast<std::int32_t>(a1.slotIndex), 0, "pop_alloc_1_rerolled_to_slot0");
+    expectEq(static_cast<std::int32_t>(a1.rngDraws), 2, "pop_alloc_1_consumed_2_draws");
+    expectEq(a1.x, 31, "pop_alloc_1_wrapped_neg_x");
+    expectEq(a1.y, 1, "pop_alloc_1_wrapped_hi_y");
+    expectEq(a1.z, 3, "pop_alloc_1_class16_incremented_z");
+    expectTrue(pops[0].used, "pop_alloc_1_marked_used");
+
+    // Next allocation picks slot 2 with popBlockClassIs16=false (z stays 4).
+    const auto a2 = pe32AllocateRandomUnusedPoP(pops, 32, 32, false, rng);
+    expectTrue(a2.allocated && a2.slotIndex == 2u && a2.z == 4, "pop_alloc_2_slot2_z4");
+
+    // All slots used => clean failure (no crash), still consumes initial draw (0x004f0e88).
+    const auto a3 = pe32AllocateRandomUnusedPoP(pops, 32, 32, false, rng);
+    expectTrue(!a3.allocated && a3.rngDraws == 1u, "pop_alloc_3_exhausted_clean_fail");
+}
+
 } // namespace
 
 int main() {
@@ -805,6 +1014,12 @@ int main() {
     testCoordRangedFire515350();
     testGroupSpreadSpiral517a50();
     testMapObservationPointIntel52b8a0();
+    testFallShatter513af0();
+    testVoxelFaceContactAndFloatingCollapse4e3990And501810();
+    testGooeyBlobStrike50ec80();
+    testFallingCorpseCellFlags509630();
+    testBresenhamPath4f61f0();
+    testRandomUnusedPopAllocation4f0e70();
     if (gFailures != 0) {
         std::cerr << gFailures << " failure(s)\n";
         return EXIT_FAILURE;

@@ -3,6 +3,30 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## PE32 Group 3 — Creature Combat, Status & Terrain Mechanics (`0x00513af0`, `0x00514c60`, `0x004e3990`+`0x00501810`, `0x0050ec80`, `0x00509630`, `0x004f61f0`, `0x004f0e70`), 2026-12-23
+
+Implemented and wired all 8 PE32 Group 3 creature combat, status, and terrain routines from `Chaos.exe` (`40209ca7`):
+
+- **Petrified / frozen fall-shatter (`0x00513af0`, `0x00513e40`):**
+  - Added `pe32EvaluateFallShatter` in `game/simulation/pe32_los_projectile.hpp/.cpp` implementing exact wizard exclusions `{0, 24, 25, 26}`, `mode == 1|2` gate, `landZ > waterline` drop chance `(startZ - landZ) * 10` halved on soft ground (`TerrainDef+0xf0 == 1`), unconditional eligible PRNG draw `1..99`, and `0x00513e40` species-27 guard + shatter thresholds (`SpellDef[46].Damage = 80`, `SpellDef[101].Damage = 20`).
+  - Fixed miswired `p.flight` `s.response` in `apps/command-session/native_providers.cpp` (previously calling `model::motionOpponentResponse`) to invoke `checkFallShatter`, destroying shattered creatures cleanly without leaving a corpse and releasing cell occupancy.
+- **Lord-rank (`bonusMode124 == 2`) owner conversion aura (`0x00514c60`):**
+  - Linked `reconstruction/creature-ai/owner_conversion.cpp` into `apps/native-encounter/CMakeLists.txt` and wired `f.maintenance.bonusWork` in `apps/native-encounter/combat.cpp` -> `Combat::runOwnerConversionAura` (`apps/native-encounter/combat_movement_status.cpp`), maintaining persistent per-slot cursors and wizard control limits (`spellbook.controlLimit`) while allowing `bonusMode124 <= 2` in multi-species domain validation.
+- **6-face voxel contact & floating-terrain collapse (`0x004e3990` + `0x00501810`, `0x0046f2f0`/`0x0046f800`):**
+  - Added `pe32CountVoxelFaceContact`, `pe32CountMapVoxelFaceContact`, and `pe32FindFloatingTerrainCollapse` (6-face voxel contact + 512-node bounded anchor BFS) in `game/simulation/pe32_los_projectile.hpp/.cpp`, wired into terrain-collapse edits in `apps/native-encounter/campaign_mission_traps.cpp` so disconnected floating terrain islands collapse into EffectType `0x17` falling blocks and unseat creatures above them.
+- **Gooey Blob action-18 `HTH[22]` strike (`0x0050ec80`):**
+  - Added `pe32EvaluateGooeyBlobStrike` in `game/simulation/pe32_los_projectile.hpp/.cpp` (`(flags & 0x30) == 0x20`, `damage = ((rng & 0x7fffffff) % hth22) + hth22`, `< 11` extra `-10` + `actor+0x688 = 1` latch).
+  - Replaced placeholder chipping in `apps/native-encounter/combat_services_helpers.cpp` (`Combat::handleInteractionHit`) with `pe32EvaluateGooeyBlobStrike` using `a.ai.hth[22]` and synchronized cell flag `0x20` on Gooey Blob link/unlink in `apps/native-encounter/spell_catalog_advance.cpp`.
+- **Falling corpse cell flags (`0x00509630`):**
+  - Added `pe32RelocateDeadOldCellFlags` / `pe32RelocateDeadNewCellFlags` in `game/simulation/pe32_los_projectile.hpp/.cpp` and `NativeCreatureGeometry::relocateDead` in `apps/command-session/native_geometry.hpp/.cpp`, wired into `p.flight` `s.relocateDead` in `apps/command-session/native_providers.cpp` (sole-actor `0x2000` clear + empty-cell `0x0080` restore on vacated cell; `0x2000` set + `0x0080` clear on destination).
+- **3D toroidal Bresenham path check (`0x004f61f0`):**
+  - Added `pe32CheckBresenhamPath3D` (`0x004df6e0` scale-1 + `0x004df500` stepper) and `NativeCreatureGeometry::bresenhamPath`, wired to guard `f.ranged.closeResponse` -> `tryRangedKiteStep` (`0x0050b3bb` -> `0x0050efc0` -> `0x004f61f0`) in `apps/native-encounter/combat.cpp`.
+- **RNG unused-PoP allocation (`0x004f0e70`):**
+  - Added `pe32AllocateRandomUnusedPoP` in `game/simulation/pe32_los_projectile.hpp/.cpp` and wired Quick Battle / non-campaign PoP wizard spawning in `apps/native-encounter/realm_battle_arena_setup.cpp`.
+- **Verification & scope boundary:**
+  - Built with Clang/Ninja/lld (`-Wall -Wextra -Werror -pedantic`) and passed `pe32-los-projectile-test`, `native-creature-providers-test`, `pure-native-spell-artifact-parity-test` (15/15 suites), `native-encounter-test`, `native-realm-battle-test`, `native-multi-wizard-test`, and `native-campaign-mission-test` (`working/game-nocd`), plus `./tools/original-manifest.sh verify` (2,927 files).
+  - Static disassembly port + native unit/encounter checks only; live Wine/Win32 `live_equivalence` and `live_replacement` remain unpromoted.
+
 ## Batch 3 Spell Micro-Diff Expansion, PE32 Buff/Debuff Delivery Timing Fixes & 14 `SP.*` `live_equivalence` Promotions (`apps/native-encounter/{spell_catalog.cpp,spell_catalog_delivery.cpp,spell_catalog_effects.cpp,spell_catalog_terrain_lightning.cpp,wizards_casting.cpp}`, `tools/verify-pe32-micro-diff.py`, `tests/native-wizard-spellbook-test.cpp`, `research/runtime/coverage/`), 2026-12-23
 
 Expanded `tools/verify-pe32-micro-diff.py` with **14** new deterministic

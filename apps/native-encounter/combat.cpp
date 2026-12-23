@@ -183,8 +183,9 @@ Combat::Combat(cs::Continuation &state, std::shared_ptr<const Profile> profile)
                  (p->scenario == 10 && a.ai.type == 0 && a.ai.kind == 0 && a.width == 1 && a.height == 4);
     }
     need(admitted && !a.form &&
-             (multiSpecies || (!a.mode && !a.ai.flying)) &&
-             !c.execution.at(a.ai.slot).bonusMode124,
+             (multiSpecies ? c.execution.at(a.ai.slot).bonusMode124 <= 2u
+                           : (!a.mode && !a.ai.flying &&
+                              !c.execution.at(a.ai.slot).bonusMode124)),
          "encounter ordinary actor domain");
   }
 }
@@ -263,7 +264,11 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
   f.ranged.inRange = [self](auto &a, const auto &target, unsigned range) {
     return self->rangedInRange(a, target, range);
   };
-  f.ranged.closeResponse = [self](auto &a, auto, auto) {
+  // [IMPL] 0x0050efc0 -> 0x004f61f0 (3D Bresenham path check) guarding 0x0050b650 (ranged kite step).
+  f.ranged.closeResponse = [self](auto &a, auto from, auto to) {
+    cs::NativeCreatureGeometry g(self->c, self->p->native);
+    if (!g.bresenhamPath(a, from, to))
+      return false;
     return self->tryRangedKiteStep(a);
   };
   f.ranged.prepareResponse = [self](auto &a) {
@@ -352,11 +357,11 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
   // array (+0xe2b); native strategic AI reads economy state directly (see wizards.cpp).
   f.maintenance.refresh = noop;
   f.maintenance.expireStatus = [self](auto &a) { self->expireCreatureStatus(a); };
+  // [IMPL] 0x00514c60 (Creature::ScanOwnerConversion):
+  // Lord-rank (bonusMode124 == 2) same-species hostile ownership-conversion aura
+  // scanning 10 slots per tick via reconstruction::combat::scanOwnerConversion.
   f.maintenance.bonusWork = [self](auto &a) {
-    auto &exec = self->c.execution.at(a.ai.slot);
-    exec.bonusMode124 = 0u;
-    exec.dirtyValue = 1u;
-    self->count(5);
+    self->runOwnerConversionAura(a);
   };
   f.maintenance.expireForm = [self](auto &a) {
     self->restoreCreatureForm(a, 0u);
