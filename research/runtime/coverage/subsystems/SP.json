@@ -1154,13 +1154,16 @@
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
         "research/runtime/creature-ai-combat-spells.md",
-        "research/runtime/portable-campaign-task-methods.md"
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/pe32-spell-handlers-complete.md"
       ],
       "evidence": [],
       "id": "SP.035",
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_entangling.cpp",
-        "reconstruction/creature-ai/owner_campaign_entangling.hpp"
+        "reconstruction/creature-ai/owner_campaign_entangling.hpp",
+        "game/simulation/pe32_spell_handlers.cpp",
+        "apps/native-encounter/spell_catalog_effects.cpp"
       ],
       "kind": "recovered",
       "original": [
@@ -1181,7 +1184,9 @@
       "subsystem": "spell_dispatch",
       "tests": [
         "tests/owner-campaign-entangling-test.cpp",
-        "tests/owner-campaign-entangling-original-test.c"
+        "tests/owner-campaign-entangling-original-test.c",
+        "tests/pe32-spell-handlers-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp"
       ],
       "title": "Spell 35: Tangle Vine"
     },
@@ -2251,13 +2256,16 @@
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
         "research/runtime/creature-ai-combat-spells.md",
-        "research/runtime/portable-campaign-task-methods.md"
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/pe32-spell-handlers-complete.md"
       ],
       "evidence": [],
       "id": "SP.068",
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_ground_effects.cpp",
-        "reconstruction/creature-ai/owner_campaign_ground_effects.hpp"
+        "reconstruction/creature-ai/owner_campaign_ground_effects.hpp",
+        "game/simulation/pe32_spell_handlers.cpp",
+        "apps/native-encounter/spell_catalog_effects.cpp"
       ],
       "kind": "recovered",
       "original": [
@@ -2278,7 +2286,9 @@
       "subsystem": "spell_dispatch",
       "tests": [
         "tests/owner-campaign-ground-effects-test.cpp",
-        "tests/owner-campaign-ground-effects-original-test.c"
+        "tests/owner-campaign-ground-effects-original-test.c",
+        "tests/pe32-spell-handlers-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp"
       ],
       "title": "Spell 68: Sloth"
     },
@@ -2706,13 +2716,17 @@
         "research/runtime/spell-dispatch-inventory.md",
         "research/runtime/creature-ai-combat-spells.md",
         "research/runtime/wizard-ai.md",
-        "research/runtime/spell-progress-accounting-20261020.md"
+        "research/runtime/spell-progress-accounting-20261020.md",
+        "research/runtime/pe32-spell-handlers-complete.md"
       ],
       "evidence": [],
       "id": "SP.078",
       "implementation": [
         "reconstruction/creature-ai/wizard_target_task.hpp",
-        "reconstruction/creature-ai/wizard_target_task.cpp"
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "game/simulation/pe32_spell_handlers.cpp",
+        "apps/native-encounter/combat_ranged.cpp",
+        "apps/native-encounter/spell_catalog_effects.cpp"
       ],
       "kind": "recovered",
       "original": [
@@ -2738,7 +2752,9 @@
       "subsystem": "spell_dispatch",
       "tests": [
         "tests/wizard-target-task-test.cpp",
-        "tools/test-wizard-target-task.py"
+        "tools/test-wizard-target-task.py",
+        "tests/pe32-spell-handlers-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp"
       ],
       "title": "Spell 78: Scythian Bow"
     },
@@ -3682,7 +3698,12 @@
       "implementation": [
         "apps/native-encounter/spell_catalog.cpp",
         "game/simulation/pe32_spell_handlers.cpp",
-        "game/simulation/pe32_spell_handlers.hpp"
+        "game/simulation/pe32_spell_handlers.hpp",
+        "apps/native-encounter/spell_catalog_internal.hpp",
+        "apps/native-encounter/spell_catalog_effects.cpp",
+        "apps/native-encounter/spell_catalog_delivery.cpp",
+        "apps/native-encounter/spell_catalog_advance.cpp",
+        "apps/native-encounter/combat_ranged.cpp"
       ],
       "kind": "recovered",
       "original": [
@@ -3727,9 +3748,19 @@
           "scope": "Static PE32 recovery anchor 0x00489f90 (304 B) linked via SP.pe32-spell-handlers."
         },
         {
+          "address": 4759744,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0048a0c0 (292 B, Effect::DropToGroundSurface) linked via SP.pe32-spell-handlers."
+        },
+        {
           "address": 4760896,
           "build": "nocd-40209ca7",
           "scope": "Static PE32 recovery anchor 0x0048a540 (551 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4761456,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0048a770 (465 B, Effect::ValidateAndDropFirePlacement) linked via SP.pe32-spell-handlers."
         },
         {
           "address": 4762192,
@@ -3812,9 +3843,24 @@
           "scope": "Static PE32 recovery anchor 0x004915d0 (561 B) linked via SP.pe32-spell-handlers."
         },
         {
+          "address": 4790736,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004919d0 (340 B, Effect::FireScythianBowArrow) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4791088,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00491b30 (1358 B, Effect::ScanScythianBowTarget) linked via SP.pe32-spell-handlers."
+        },
+        {
           "address": 4792464,
           "build": "nocd-40209ca7",
           "scope": "Static PE32 recovery anchor 0x00492090 (706 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4793184,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00492360 (227 B, Effect::SplitTangleVinePerpendicular) linked via SP.pe32-spell-handlers."
         },
         {
           "address": 4793424,
@@ -3825,6 +3871,11 @@
           "address": 4794464,
           "build": "nocd-40209ca7",
           "scope": "Static PE32 recovery anchor 0x00492860 (36 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4794512,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00492890 (452 B, Effect::SpreadTangleVineDir) linked via SP.pe32-spell-handlers."
         },
         {
           "address": 4795200,
@@ -3912,6 +3963,11 @@
           "scope": "Static PE32 recovery anchor 0x004eb490 (635 B) linked via SP.pe32-spell-handlers."
         },
         {
+          "address": 5295920,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0050cf30 (289 B, Creature::EnterEntangledBehavior6) linked via SP.pe32-spell-handlers."
+        },
+        {
           "address": 5331392,
           "build": "nocd-40209ca7",
           "scope": "Static PE32 recovery anchor 0x005159c0 (1349 B) linked via SP.pe32-spell-handlers."
@@ -3960,6 +4016,11 @@
           "address": 5378016,
           "build": "nocd-40209ca7",
           "scope": "Static PE32 recovery anchor 0x00520fe0 (369 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 5415248,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0052a150 (445 B, Creature::ApplySlothCone) linked via SP.pe32-spell-handlers."
         },
         {
           "address": 5456048,

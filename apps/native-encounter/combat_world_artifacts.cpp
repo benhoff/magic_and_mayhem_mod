@@ -363,7 +363,8 @@ Combat::ArtifactUseOutcome Combat::executeArtifactEffect(m::AutonomousCreature &
         // Exact PE32 +0x8c9 fire immunity (read by spell_catalog.cpp + typedDamage).
         a.protection8c9 = std::max(a.protection8c9, artSpec.durationTicks);
       } else if (artSpec.dispatchKind == game::Pe32ObjectDispatchKind::sevenLeagueBoots) {
-        mt.status77c = std::max(mt.status77c, artSpec.durationTicks);
+        mt.status778 = std::max(mt.status778, artSpec.durationTicks);
+        mt.status77c = 0u;
       } else if (artSpec.dispatchKind == game::Pe32ObjectDispatchKind::glassesOfVision) {
         // Do NOT touch mt.status819 (used for Levitate); expand live sight radius cleanly.
         if (c.native.ownerVisibility &&

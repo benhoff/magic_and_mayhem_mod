@@ -74,6 +74,15 @@ inline std::uint16_t terrainReplacementA4(const Profile &profile, unsigned kind)
   return static_cast<std::uint16_t>(val & 0xffffu);
 }
 
+// Exact TTD record (+0xc4) Fire burnTime uint32 stored in unknown_b1[0x13..0x16] (0xc4 - 0xb1).
+inline std::uint32_t terrainBurnTimeC4(const Profile &profile, unsigned kind) {
+  if (kind >= profile.native.terrain.size())
+    return 0u;
+  std::uint32_t val = 0u;
+  std::memcpy(&val, profile.native.terrain[kind].unknown_b1.data() + 0x13, sizeof(val));
+  return val;
+}
+
 inline unsigned cellChebyshev(m::Cell a, m::Cell b, m::Extent dims) {
   const int dx = std::abs(game::pe32TorusSignedDelta(a.x, b.x, dims.x));
   const int dy = std::abs(game::pe32TorusSignedDelta(a.y, b.y, dims.y));
@@ -295,6 +304,9 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
                          cs::NativeWizardState &s, unsigned spell,
                          cs::NativeExtendedEffect &ex);
 const std::array<ZonePulseFn, kHandlerKindCount> &persistentZonePulseTable();
+bool enterEntangledBehavior6(cs::Continuation &c, const Profile &profile,
+                             m::OwnedCreatureCommands &commands,
+                             m::AutonomousCreature &a);
 void immobilizeStickyHazardTargets(ZoneTickContext &ctx, bool applyContactDamage);
 const std::array<ZonePulseFn, kHandlerKindCount> &totemPulseTable();
 const std::array<TerrainEditFn, kHandlerKindCount> &terrainEditTable();
@@ -318,7 +330,9 @@ bool initCastDeliveryFlight(const cs::Continuation &c,
                             bool useOriginCell = false);
 bool activateExtendedSpellPayload(const cs::NativeWizardState &s,
                                   cs::NativeWizardEffect &e);
-void snapGroundSpellAnchor25(const cs::Continuation &c, const Profile &profile,
+bool validateAndDropFireAnchor(const cs::Continuation &c, const Profile &profile,
+                               cs::NativeWizardEffect &e);
+bool snapGroundSpellAnchor25(const cs::Continuation &c, const Profile &profile,
                              cs::NativeWizardEffect &e);
 void expandGooeyBlob2x2Footprint(const cs::Continuation &c, const Profile &profile,
                                  cs::NativeExtendedEffect &ex);

@@ -260,21 +260,95 @@ bool activateExtendedSpellPayload(const cs::NativeWizardState &s,
   return false;
 }
 
-void snapGroundSpellAnchor25(const cs::Continuation &c, const Profile &profile,
+bool validateAndDropFireAnchor(const cs::Continuation &c, const Profile &profile,
+                               cs::NativeWizardEffect &e) {
+  if (!e.extended)
+    return true;
+  const auto &desc = pe32SpellDescriptor(e.spell);
+  if (desc.kind != Pe32SpellHandlerKind::fireTile)
+    return true;
+  const auto dims = c.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 1 || c.native.cells.empty())
+    return true;
+  auto &ex = *e.extended;
+  auto probeCell = [&](std::int32_t x, std::int32_t y,
+                       std::int32_t z) -> game::Pe32FirePlacementCellInfo {
+    game::Pe32FirePlacementCellInfo info;
+    if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
+      return info;
+    const std::size_t idx =
+        (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) *
+            std::size_t(dims.x) +
+        std::size_t(x);
+    if (idx >= c.native.cells.size())
+      return info;
+    const auto &cell = c.native.cells[idx];
+    info.tileId = cell.kind;
+    info.cellFlags = cell.flags;
+    info.burnTime = terrainBurnTimeC4(profile, cell.kind);
+    if (cell.kind < profile.native.terrain.size())
+      info.flagsB0 = profile.native.terrain[cell.kind].flags_b0;
+    return info;
+  };
+  const auto res = game::pe32ValidateAndDropFirePlacement(
+      {ex.aim.x, ex.aim.y, ex.aim.z}, {dims.x, dims.y, dims.z},
+      static_cast<std::int32_t>(profile.waterLevel), probeCell);
+  if (!res.valid)
+    return false;
+  ex.aim = {res.landedCell.x, res.landedCell.y, res.landedCell.z};
+  if (!ex.trailCells.empty())
+    ex.trailCells[0] = ex.aim;
+  else
+    ex.trailCells.push_back(ex.aim);
+  return true;
+}
+
+bool snapGroundSpellAnchor25(const cs::Continuation &c, const Profile &profile,
                              cs::NativeWizardEffect &e) {
   if (!e.extended)
-    return;
+    return true;
   const auto &desc = pe32SpellDescriptor(e.spell);
   // Exact Chaos.exe 0x00493530 callers: Judgement (SPELL_81 @ 0x48d5e7) and
-  // Terror ground-cast (SPELL_76 @ 0x48e8d9).
+  // Terror ground-cast (SPELL_76 @ 0x48e8d9), which always call 0x0048a0c0 first.
   if (desc.kind != Pe32SpellHandlerKind::judgement &&
       desc.kind != Pe32SpellHandlerKind::terror) {
-    return;
+    return true;
   }
   const auto dims = c.world.dimensions;
   if (dims.x <= 0 || dims.y <= 0 || dims.z <= 1)
-    return;
+    return true;
   auto &ex = *e.extended;
+
+  // Exact 0x0049353a -> 0x0048a0c0 Effect::DropToGroundSurface() pre-snap.
+  auto probeDrop = [&](std::int32_t x, std::int32_t y,
+                       std::int32_t z) -> game::Pe32GroundDropCellInfo {
+    game::Pe32GroundDropCellInfo info;
+    if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
+      return info;
+    const std::size_t idx =
+        (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) *
+            std::size_t(dims.x) +
+        std::size_t(x);
+    if (idx >= c.native.cells.size())
+      return info;
+    const auto &cell = c.native.cells[idx];
+    info.tileId = cell.kind;
+    if (cell.kind < profile.native.terrain.size())
+      info.classification94 = profile.native.terrain[cell.kind].classification_94;
+    return info;
+  };
+  const auto drop = game::pe32DropEffectToGroundSurface(
+      {ex.aim.x, ex.aim.y, ex.aim.z}, {dims.x, dims.y, dims.z}, probeDrop);
+  if (drop.released)
+    return false;
+  ex.aim = {drop.landedCell.x, drop.landedCell.y, drop.landedCell.z};
+  if (e.placement.active)
+    e.placement.units[2] = static_cast<std::uint32_t>(std::max<std::int32_t>(0, drop.fineZ));
+  if (!ex.trailCells.empty())
+    ex.trailCells[0] = ex.aim;
+  else
+    ex.trailCells.push_back(ex.aim);
+
   const bool wrapToroidal = profile.navigationSeal.empty();
   auto probeCell = [&](std::int32_t x, std::int32_t y,
                        std::int32_t z) -> game::Pe32GroundSnapCellInfo {
@@ -307,6 +381,7 @@ void snapGroundSpellAnchor25(const cs::Continuation &c, const Profile &profile,
     else
       ex.trailCells.push_back(ex.aim);
   }
+  return true;
 }
 
 void expandGooeyBlob2x2Footprint(const cs::Continuation &c, const Profile &profile,
@@ -821,8 +896,9 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
       applySpellAlignmentBalance(s, source, spell);
       return;
     }
-    if (activateExtendedSpellPayload(s, e)) {
-      snapGroundSpellAnchor25(c, profile, e);
+    if (activateExtendedSpellPayload(s, e) &&
+        validateAndDropFireAnchor(c, profile, e) &&
+        snapGroundSpellAnchor25(c, profile, e)) {
       if (desc.kind == Pe32SpellHandlerKind::gooeyBlob && e.extended)
         expandGooeyBlob2x2Footprint(c, profile, *e.extended);
       applySpellAlignmentBalance(s, source, spell);
@@ -861,8 +937,9 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
   }
 
   e.extended = std::move(ex);
-  if (activateExtendedSpellPayload(s, e)) {
-    snapGroundSpellAnchor25(c, profile, e);
+  if (activateExtendedSpellPayload(s, e) &&
+      validateAndDropFireAnchor(c, profile, e) &&
+      snapGroundSpellAnchor25(c, profile, e)) {
     if (desc.kind == Pe32SpellHandlerKind::gooeyBlob && e.extended)
       expandGooeyBlob2x2Footprint(c, profile, *e.extended);
     applySpellAlignmentBalance(s, source, spell);
@@ -1025,8 +1102,9 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
     e.extended = std::move(ex);
     if (initCastDeliveryFlight(c, s, e, pe32Delivery, true))
       return true;
-    if (activateExtendedSpellPayload(s, e)) {
-      snapGroundSpellAnchor25(c, profile, e);
+    if (activateExtendedSpellPayload(s, e) &&
+        validateAndDropFireAnchor(c, profile, e) &&
+        snapGroundSpellAnchor25(c, profile, e)) {
       if (desc.kind == Pe32SpellHandlerKind::gooeyBlob && e.extended)
         expandGooeyBlob2x2Footprint(c, profile, *e.extended);
       return true;
@@ -1049,7 +1127,9 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
   }
 
   e.extended = std::move(ex);
-  if (activateExtendedSpellPayload(s, e))
+  if (activateExtendedSpellPayload(s, e) &&
+      validateAndDropFireAnchor(c, profile, e) &&
+      snapGroundSpellAnchor25(c, profile, e))
     return true;
   e.active = false;
   e.extended.reset();

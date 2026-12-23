@@ -501,7 +501,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
   {
     auto &d = reg(35u, 0x0048e49bu, Pe32SpellHandlerKind::tangleVine);
     d.isStickyHazard = true;
-    d.spreadsTrail = false;
+    d.spreadsTrail = true; // Exact 0x00492360 / 0x00492890 perpendicular wall spread
     d.damagesOnFirstPulse = false;
     d.defaultDamage = 5;
     d.defaultDuration = 1200u;

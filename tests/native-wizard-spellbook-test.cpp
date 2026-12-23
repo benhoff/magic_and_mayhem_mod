@@ -208,7 +208,7 @@ int main(int argc, char **argv) try {
     {
       const auto &c = live.continuation();
       require(c.execution[2].mitigation90 > 0, "Iron Skin mitigation90 not active");
-      require(c.maintenance[2].status77c > 0, "Haste status77c not active");
+      require(c.maintenance[2].status778 > 0, "Haste status778 not active");
       require(c.execution[2].valueScale8ed > 0 && c.maintenance[2].status821 > 0,
               "Excalibur boost not active");
       require(c.world.creatures[2].rangedDistance > 0 && c.maintenance[2].status8c5 > 0,

@@ -145,7 +145,7 @@ void advanceSecondaryStatusesAndAlignment(cs::Continuation &c,
       }
     }
     const bool inStickyHazardZone = [&]() -> bool {
-      if (!c.native.wizards || m::isWizardKind(a.ai.kind))
+      if (!c.native.wizards)
         return false;
       for (const auto &ef : c.native.wizards->effects) {
         if (!ef.active || !ef.extended)
@@ -564,12 +564,13 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     }
     return;
   }
-  if (!activateExtendedSpellPayload(s, e)) {
+  if (!activateExtendedSpellPayload(s, e) ||
+      !validateAndDropFireAnchor(c, profile, e) ||
+      !snapGroundSpellAnchor25(c, profile, e)) {
     e.active = false;
     e.extended.reset();
     return;
   }
-  snapGroundSpellAnchor25(c, profile, e);
   if (ex.kind == cs::NativeExtendedEffectKind::targetedBuff ||
       ex.kind == cs::NativeExtendedEffectKind::targetedDebuff) {
     if (desc.warmupTicks == 0u)
@@ -581,20 +582,16 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     }
   } else if (desc.kind == Pe32SpellHandlerKind::gooeyBlob) {
     expandGooeyBlob2x2Footprint(c, profile, ex);
-    // Chaos.exe 0x0048d9a7: THROWCAST impact briefly puts target cell creature
-    // into behavior 6 / action 13 (without locking block723 yet so GOOEY_BLOBSTART
-    // warmup releases it on the following tick before GOOEY_BLOBNORM entangles).
+    // Chaos.exe 0x0048d9a7 / 0x004954f2 -> 0x0050cf30: THROWCAST impact enters
+    // entangled behavior 6 (including wizards) without locking block723 yet so
+    // GOOEY_BLOBSTART warmup runs before GOOEY_BLOBNORM entangles.
     for (auto &a : c.world.creatures) {
-      if (!living(a) || m::isWizardKind(a.ai.kind) ||
-          isAllied(c, int(ex.owner), a.ai.owner) ||
+      if (!living(a) || isAllied(c, int(ex.owner), a.ai.owner) ||
           isTargetMagicImmune(c, a.ai.slot, &profile))
         continue;
       if (a.ai.position.x == ex.aim.x && a.ai.position.y == ex.aim.y &&
           std::abs(a.ai.position.z - ex.aim.z) <= 1) {
-        if (a.ai.behavior != 6u && a.ai.behavior != 5u) {
-          a.ai.target = -1;
-          commands.transition(a, 6u);
-        }
+        (void)enterEntangledBehavior6(c, profile, commands, a);
       }
     }
   }

@@ -2214,6 +2214,350 @@ void testGroup3CreatureCombatStatusTerrainParity(const std::filesystem::path &in
   }
 }
 
+// 16. Group 2 (250-499 B) Spell & Hazard Mechanics parity:
+//     Sloth 60-deg cone (0x0052a150), Fire placement drop/validation (0x0048a770),
+//     Tangle Vine perpendicular wall split/spread (0x00492360 / 0x00492890),
+//     Scythian Bow autonomous turret while moving (0x004919d0 / 0x00491b30),
+//     EnterEntangledBehavior6 including wizards & melee incoming cleanup (0x0050cf30),
+//     and DropToGroundSurface pre-snap (0x0048a0c0).
+void testGroup2SpellAndHazardParity(const std::filesystem::path &install) {
+  // (a) 0x0052a150 Sloth 60-deg forward cone: slows enemy & ally in front (status77c=500,
+  //     clears status778=0) while sparing enemy behind origin.
+  {
+    auto prof = makeTestProfile(install, {1, 5, 21}, {{5, 0}, {1, 1}, {21, 1}}, {68});
+    auto live = encounter::createLive(prof, 1601);
+    live.mutate([&](cs::Continuation &c) {
+      const m::Cell w0 = c.world.creatures[0].ai.position;
+      const m::Cell origin = w0;
+      const m::Cell aim{std::min(c.world.dimensions.x - 4, w0.x + 2), w0.y, w0.z};
+      // Directly set positions along the East cone axis so terrain elevation never displaces them.
+      c.world.creatures[2].ai.position = {std::min(c.world.dimensions.x - 3, aim.x + 2), aim.y, aim.z};
+      c.world.creatures[3].ai.position = {std::min(c.world.dimensions.x - 3, aim.x + 3),
+                                          std::min(c.world.dimensions.y - 3, aim.y + 1), aim.z};
+      c.world.creatures[4].ai.position = {std::max(1, origin.x - 3), origin.y, origin.z};
+      c.maintenance[2].status778 = 200u;     // Ally was Hasted (+0x778)
+      c.maintenance[3].status778 = 200u;
+      c.maintenance[4].status77c = 0u;
+      auto &ef = c.native.wizards->effects.at(0);
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 68u;
+      cs::NativeExtendedEffect ex;
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.source = 0u;
+      ex.owner = 0u;
+      ex.origin = origin;
+      ex.aim = aim;
+      ex.radius = 3u;
+      ex.strength = 300;
+      ex.remainingTicks = 20u;
+      ex.pulseInterval = 5u;
+      ex.pulseCounter = 0u;
+      ex.trailCells = {aim};
+      ef.extended = std::move(ex);
+    });
+    live.step();
+    const auto &cAfter = live.continuation();
+    require(cAfter.maintenance[2].status77c >= 498u && cAfter.maintenance[2].status778 == 0u,
+            "0x0052a150 Sloth cone must hit allied creature in front, set status77c=500 and clear status778");
+    require(cAfter.maintenance[3].status77c >= 498u && cAfter.maintenance[3].status778 == 0u,
+            "0x0052a150 Sloth cone must hit hostile creature in 60-deg cone");
+    require(cAfter.maintenance[4].status77c == 0u,
+            "0x0052a150 Sloth cone must spare hostile behind cone (dot < 0)");
+  }
+
+  // (b) 0x0048a770 Fire placement air-drop & burnTime/waterLevel validation:
+  {
+    auto prof = makeTestProfile(install, {1, 5, 21}, {{5, 0}, {21, 1}}, {58});
+    std::uint16_t burnKind = 0u;
+    std::uint16_t stoneKind = 0u;
+    for (std::size_t k = 1u; k < prof.native.terrain.size(); ++k) {
+      std::uint32_t bt = 0u;
+      std::memcpy(&bt, prof.native.terrain[k].unknown_b1.data() + 0x13, sizeof(bt));
+      if (bt > 0u && burnKind == 0u && (prof.native.terrain[k].flags_b0 & 0x20u) == 0u)
+        burnKind = std::uint16_t(k);
+      if (bt == 0u && stoneKind == 0u)
+        stoneKind = std::uint16_t(k);
+    }
+    require(burnKind != 0u && stoneKind != 0u,
+            "expected both burnable (TTD+0xc4>0) and non-burnable tiles in Celtic Plains");
+    auto live = encounter::createLive(prof, 1602);
+    live.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      auto setCell = [&](int x, int y, int z, std::uint16_t kind) {
+        const std::size_t idx =
+            (std::size_t(z) * std::size_t(d.y) + std::size_t(y)) * std::size_t(d.x) +
+            std::size_t(x);
+        c.native.cells[idx].kind = kind;
+        c.native.cells[idx].flags = 0u;
+      };
+      // Column (12, 12): flammable tile at z=1, air at z=2..4 -> casting at z=4 drops to z=1!
+      setCell(12, 12, 1, burnKind);
+      for (int z = 2; z < std::min(d.z, 5); ++z)
+        setCell(12, 12, z, 0u);
+      // Column (14, 12): non-burnable stone at z=1, air above -> must be rejected!
+      setCell(14, 12, 1, stoneKind);
+      for (int z = 2; z < std::min(d.z, 5); ++z)
+        setCell(14, 12, z, 0u);
+      placeActorAt(c, prof, 0, {12, 12, 2});
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeGroundCast(live, 0, 58, {12, 12, 4}));
+    stepUntilCastDeliveriesLand(live);
+    bool landedOnBurnable = false;
+    for (const auto &ef : live.continuation().native.wizards->effects) {
+      if (ef.active && ef.spell == 58u && ef.extended &&
+          ef.extended->aim == m::Cell{12, 12, 1}) {
+        landedOnBurnable = true;
+      }
+    }
+    require(landedOnBurnable,
+            "0x0048a770 Fire must drop through air from z=4 onto flammable tile z=1");
+
+    // Cast Fire onto non-burnable stone column (14,12,2): must reject placement!
+    ensureWizardReady(live, 0);
+    live.command(makeGroundCast(live, 0, 58, {14, 12, 2}));
+    stepUntilCastDeliveriesLand(live);
+    bool spawnedOnStone = false;
+    for (const auto &ef : live.continuation().native.wizards->effects) {
+      if (ef.active && ef.spell == 58u && ef.extended &&
+          ef.extended->aim.x == 14 && ef.extended->aim.y == 12) {
+        spawnedOnStone = true;
+      }
+    }
+    require(!spawnedOnStone,
+            "0x0048a770 Fire must reject tile with TileDef.burnTime (+0xc4) == 0");
+  }
+
+  // (c) 0x00492360 / 0x00492890 Tangle Vine perpendicular wall split & directional spread:
+  {
+    auto prof = makeTestProfile(install, {1, 5, 21}, {{5, 0}, {21, 1}}, {35});
+    std::uint16_t walkableFullKind = 0u;
+    for (std::size_t k = 1u; k < prof.native.terrain.size(); ++k) {
+      if (prof.native.terrain[k].classification_94 == 16 &&
+          (prof.native.terrain[k].flags_b0 & 8u) != 0u) {
+        walkableFullKind = std::uint16_t(k);
+        break;
+      }
+    }
+    require(walkableFullKind != 0u, "expected walkable full-height tile in Celtic Plains");
+    auto live = encounter::createLive(prof, 1603);
+    live.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      for (int y = 6; y <= 14; ++y) {
+        for (int x = 6; x <= 14; ++x) {
+          c.native.cells[(std::size_t(0) * std::size_t(d.y) + std::size_t(y)) * std::size_t(d.x) +
+                         std::size_t(x)]
+              .kind = walkableFullKind;
+          c.native.cells[(std::size_t(1) * std::size_t(d.y) + std::size_t(y)) * std::size_t(d.x) +
+                         std::size_t(x)]
+              .kind = 0u;
+          if (d.z > 2) {
+            c.native.cells[(std::size_t(2) * std::size_t(d.y) + std::size_t(y)) *
+                               std::size_t(d.x) +
+                           std::size_t(x)]
+                .kind = 0u;
+          }
+        }
+      }
+      auto &ef = c.native.wizards->effects.at(0);
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 35u;
+      cs::NativeExtendedEffect ex;
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.source = 0u;
+      ex.owner = 0u;
+      ex.origin = {8, 10, 1}; // Facing East (+x) -> perpendicular wall grows North (0,-1) & South (0,+1)
+      ex.aim = {10, 10, 1};
+      ex.radius = 2u;
+      ex.damage = 5;
+      ex.strength = 5;
+      ex.remainingTicks = 200u;
+      ex.pulseInterval = 5u;
+      ex.pulseCounter = 0u;
+      ex.trailCells = {{10, 10, 1}};
+      ef.extended = std::move(ex);
+    });
+    for (int t = 0; t < 15; ++t)
+      live.step();
+    const auto &efAfter = live.continuation().native.wizards->effects.at(0);
+    require(efAfter.active && efAfter.extended, "Tangle Vine effect should remain active");
+    const auto &cells = efAfter.extended->trailCells;
+    bool hasNorth = false, hasSouth = false, allSameX = true;
+    for (const auto &tc : cells) {
+      if (tc.x != 10)
+        allSameX = false;
+      if (tc.y < 10)
+        hasNorth = true;
+      if (tc.y > 10)
+        hasSouth = true;
+    }
+    require(hasNorth && hasSouth && allSameX && cells.size() >= 3u,
+            "0x00492360/0x00492890 East-cast Tangle Vine must spread perpendicular N/S wall along x=10");
+  }
+
+  // (d) 0x004919d0 / 0x00491b30 Scythian Bow autonomous hovering turret fires while owner moves:
+  {
+    auto prof = makeTestProfile(install, {5, 21}, {{5, 0}, {21, 1}}, {78});
+    auto live = encounter::createLive(prof, 1604);
+    m::Cell moveDest{};
+    live.mutate([&](cs::Continuation &c) {
+      const auto w0 = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 3, {w0.x + 5, w0.y, w0.z}); // Enemy Troll 5 tiles (< 9 tile range)
+      c.world.creatures[3].ai.health = c.world.creatures[3].ai.maximumHealth;
+      c.world.creatures[3].ai.visible[0] = 30;
+      c.world.creatures[3].block723 = 1;
+      c.world.creatures[3].block71c = 1;
+      c.maintenance[0].status8c5 = 400u;
+      c.world.creatures[0].rangedDistance = 9;
+      c.execution[0].rangedDeadline = 0u;
+      moveDest = {w0.x, std::clamp(w0.y + 4, 1, c.world.dimensions.y - 3), w0.z};
+    });
+    // Issue a real movement command to wizard 0 so the owner is actively walking while the bow fires!
+    {
+      game::CreatureIntent mv{{0u, live.continuation().generations.at(0)},
+                              game::CreatureOrderKind::move,
+                              {moveDest.x, moveDest.y, moveDest.z},
+                              {}};
+      live.command(mv);
+    }
+    const unsigned hpBefore = live.continuation().world.creatures[3].ai.health;
+    bool sawAutonomousArrow = false;
+    bool sawWizardMoving = false;
+    for (int t = 0; t < 25; ++t) {
+      live.step();
+      if (live.continuation().world.creatures[0].ai.motion ||
+          live.continuation().world.creatures[0].ai.behavior == 2u) {
+        sawWizardMoving = true;
+      }
+      for (const auto &pr : live.continuation().native.projectiles) {
+        if (pr.active && pr.spell == 98u && pr.attacker == 0u)
+          sawAutonomousArrow = true;
+      }
+      if (sawAutonomousArrow && live.continuation().world.creatures[3].ai.health < hpBefore)
+        break;
+    }
+    require(sawWizardMoving, "Expected wizard 0 to be actively moving during Scythian Bow test");
+    require(sawAutonomousArrow,
+            "0x004919d0/0x00491b30 Scythian Bow turret must fire SPELL_98 autonomously while wizard moves");
+    require(live.continuation().world.creatures[3].ai.health < hpBefore,
+            "Autonomous Scythian Bow SPELL_98 arrow must hit enemy within 9-tile range");
+  }
+
+  // (e) 0x0050cf30 EnterEntangledBehavior6: entangles wizard & decrements melee target incoming,
+  //     while rejecting mode != 0 (petrified/frozen) target.
+  {
+    auto prof = makeTestProfile(install, {1, 5, 21}, {{5, 0}, {21, 1}}, {33});
+    auto live = encounter::createLive(prof, 1605);
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      const m::Cell pos = c.world.creatures[1].ai.position;
+      const m::Cell trollPos = c.world.creatures[3].ai.position;
+      c.world.creatures[1].blockDE3 = 1u;
+      c.world.creatures[1].ai.readiness = 1u;
+      c.world.creatures[1].ai.engaged = 1u;
+      c.world.creatures[1].ai.behavior = 3u;
+      c.world.creatures[1].ai.action = 10u;
+      c.world.creatures[1].ai.target = 2;
+      c.world.creatures[2].ai.incoming = 2u;
+
+      // Enemy Troll (slot 3) on blob cell, but petrified (mode = 1) -> must NOT enter beh=6!
+      c.world.creatures[3].mode = 1u;
+      c.world.creatures[3].ai.behavior = 1u;
+
+      auto &ef = c.native.wizards->effects.at(0);
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 33u;
+      cs::NativeExtendedEffect ex;
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.source = 0u;
+      ex.owner = 0u;
+      ex.origin = pos;
+      ex.aim = pos;
+      ex.radius = 1u;
+      ex.damage = 4;
+      ex.strength = 60;
+      ex.remainingTicks = 80u;
+      ex.pulseInterval = 18u;
+      ex.pulseCounter = 0u;
+      ex.appliedCount = 1u; // active GOOEY_BLOBNORM (links kind-26 action object on pulse)
+      ex.trailCells = {pos, trollPos};
+      ef.extended = std::move(ex);
+
+      cs::NativeConsequences noopFx{};
+      noopFx.damage = [](m::AutonomousCreature &, int, int, unsigned) {};
+      encounter::advanceExtendedWizardEffects(c, prof, commands, noopFx);
+    });
+    {
+      const auto &cMid = live.continuation();
+      require(cMid.world.creatures[1].block723 != 0u &&
+                  cMid.world.creatures[1].ai.behavior == 6u &&
+                  cMid.world.creatures[1].blockDE3 == 0u &&
+                  cMid.world.creatures[1].ai.readiness == 0u &&
+                  cMid.world.creatures[1].ai.engaged == 0u &&
+                  cMid.world.creatures[2].ai.incoming == 1u,
+              "0x0050cf30 must entangle wizard (beh=6), clear flags, and decrement melee target incoming");
+      require(cMid.world.creatures[3].ai.behavior != 6u && cMid.world.creatures[3].block723 == 0u,
+              "0x0050cf30 must reject petrified (mode != 0) creature");
+    }
+    live.step();
+    {
+      const auto &cAfter = live.continuation();
+      require(cAfter.world.creatures[1].block723 != 0u &&
+                  cAfter.world.creatures[1].ai.behavior == 6u,
+              "Entangled wizard must remain locked in beh=6 while standing in active sticky hazard");
+      require(cAfter.world.creatures[3].ai.behavior != 6u && cAfter.world.creatures[3].block723 == 0u,
+              "Petrified creature must remain unentangled across live step");
+    }
+  }
+
+  // (f) 0x0048a0c0 DropToGroundSurface pre-snap on Judgement cast in mid-air:
+  {
+    auto prof = makeTestProfile(install, {1, 5, 21}, {{5, 0}, {21, 1}}, {81});
+    std::uint16_t walkableFullKind = 0u;
+    for (std::size_t k = 1u; k < prof.native.terrain.size(); ++k) {
+      if (prof.native.terrain[k].classification_94 == 16 &&
+          (prof.native.terrain[k].flags_b0 & 8u) != 0u) {
+        walkableFullKind = std::uint16_t(k);
+        break;
+      }
+    }
+    require(walkableFullKind != 0u, "expected walkable full-height tile for Judgement drop");
+    auto live = encounter::createLive(prof, 1606);
+    int colX = 0, colY = 0;
+    live.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      const auto w0 = c.world.creatures[0].ai.position;
+      colX = std::clamp(w0.x + 2, 2, d.x - 3);
+      colY = std::clamp(w0.y, 2, d.y - 3);
+      // Clear vertical column (colX,colY) above z=0 so casting Judgement at z=4 drops to z=1!
+      c.native.cells[(std::size_t(0) * std::size_t(d.y) + std::size_t(colY)) * std::size_t(d.x) +
+                     std::size_t(colX)]
+          .kind = walkableFullKind;
+      for (int z = 1; z < std::min(d.z, 6); ++z) {
+        auto &cell = c.native.cells[(std::size_t(z) * std::size_t(d.y) + std::size_t(colY)) *
+                                        std::size_t(d.x) +
+                                    std::size_t(colX)];
+        cell.kind = 0u;
+        cell.occupant = 0xffffu;
+      }
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeGroundCast(live, 0, 81, {colX, colY, 4}));
+    stepUntilCastDeliveriesLand(live);
+    bool droppedToGround = false;
+    for (const auto &ef : live.continuation().native.wizards->effects) {
+      if (ef.active && ef.spell == 81u && ef.extended &&
+          ef.extended->aim == m::Cell{colX, colY, 1}) {
+        droppedToGround = true;
+      }
+    }
+    require(droppedToGround,
+            "0x0048a0c0 must drop mid-air Judgement cast from z=4 onto ground cell z=1 before spiral snap");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -2242,7 +2586,8 @@ int main(int argc, char **argv) try {
   run("GroupAEffectSubHandlersParity", testGroupAEffectSubHandlersParity);
   run("SectionCGameplayParity", testSectionCGameplayParity);
   run("Group3CreatureCombatStatusTerrainParity", testGroup3CreatureCombatStatusTerrainParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 15 parity suites passed\n";
+  run("Group2SpellAndHazardParity", testGroup2SpellAndHazardParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 16 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

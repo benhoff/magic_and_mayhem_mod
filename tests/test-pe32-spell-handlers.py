@@ -114,6 +114,43 @@ class TestPe32RemainingSpellHandlers(unittest.TestCase):
         self.assertEqual(V.judgement_bolt_origin_subcell(4, 7, 2, 8), (144, 240, 96))
         self.assertEqual(V.judgement_bolt_origin_subcell(4, 7, 6, 8), (144, 240, 128))
 
+    def test_group2_spell_hazard_formulas(self) -> None:
+        # 0x0052a150 Sloth 60-deg 3D cone
+        self.assertTrue(V.sloth_cone_hits((5, 5, 1), (1, 0, 0), (8, 5, 1), 300))
+        self.assertFalse(V.sloth_cone_hits((5, 5, 1), (1, 0, 0), (5, 5, 1), 300))  # origin skipped
+        self.assertFalse(V.sloth_cone_hits((5, 5, 1), (1, 0, 0), (3, 5, 1), 300))  # behind
+        self.assertFalse(V.sloth_cone_hits((5, 5, 1), (1, 0, 0), (6, 8, 1), 300))  # >60 deg
+        self.assertFalse(V.sloth_cone_hits((5, 5, 1), (1, 0, 0), (15, 5, 1), 300))  # >=300 fine
+        # 0x0048a770 Fire placement validation
+        self.assertTrue(V.fire_placement_valid(1, 8, 0x00, 150, 1, 0x20, 0, 0x20))
+        self.assertFalse(V.fire_placement_valid(7, 8, 0x00, 150, 0, 0x00, 0, 0x00))  # z+1 >= map_z
+        self.assertFalse(V.fire_placement_valid(1, 8, 0x10, 150, 0, 0x00, 0, 0x00))  # flags & 0x30
+        self.assertFalse(V.fire_placement_valid(1, 8, 0x00, 0, 0, 0x00, 0, 0x00))    # burn_time==0
+        self.assertFalse(V.fire_placement_valid(1, 8, 0x00, 150, 2, 0x00, 0, 0x00))  # underwater
+        self.assertFalse(V.fire_placement_valid(1, 8, 0x00, 150, 0, 0x20, 5, 0x20))  # occluded
+        # 0x00492360 / 0x00492890 Tangle Vine perpendicular dirs & 0x5dfdf8 table
+        self.assertEqual(len(V.COMPASS_DIR8_OFFSETS), 8)
+        self.assertEqual(V.tangle_vine_perpendicular_dirs(0), (6, 2))
+        self.assertEqual(V.tangle_vine_perpendicular_dirs(2), (0, 4))
+        self.assertEqual(V.tangle_vine_perpendicular_dirs(7), (5, 1))
+        # 0x00491b30 / 0x004919d0 Scythian Bow scoring & half-range ballistic arc
+        self.assertEqual(V.scythian_bow_score(5, 100, 1, 0), 500)
+        self.assertEqual(V.scythian_bow_score(5, 100, 24, 17), 617)
+        self.assertTrue(V.scythian_bow_ballistic_arc(143, 9))
+        self.assertFalse(V.scythian_bow_ballistic_arc(144, 9))
+        # 0x0050cf30 EnterEntangledBehavior6 guards (wizards allowed)
+        self.assertTrue(V.entangle_behavior6_eligible(0, 1, 0, False, False, 0))
+        self.assertFalse(V.entangle_behavior6_eligible(27, 1, 0, False, False, 0))
+        self.assertFalse(V.entangle_behavior6_eligible(22, 1, 0, False, False, 0))
+        self.assertFalse(V.entangle_behavior6_eligible(5, 8, 0, False, False, 0))
+        self.assertFalse(V.entangle_behavior6_eligible(5, 1, 1, False, False, 0))
+        self.assertFalse(V.entangle_behavior6_eligible(5, 1, 0, True, False, 0))
+        self.assertTrue(V.entangle_behavior6_eligible(0, 1, 0, True, False, 3))
+        # 0x0048a0c0 Ground drop fineZ snap
+        self.assertEqual(V.ground_drop_fine_z(2, 0), 32)
+        self.assertEqual(V.ground_drop_fine_z(2, 8), 40)
+        self.assertEqual(V.ground_drop_fine_z(2, 0x10), 32)
+
     def test_negative_control_corrupted_binary_detected(self) -> None:
         repo_root = Path(__file__).resolve().parents[1]
         media_root = repo_root / "working" / "game-nocd"

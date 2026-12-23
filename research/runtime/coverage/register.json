@@ -34317,8 +34317,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-3de88d29cf0cb41bc03375abb53958e79d67e59bd70f5b5815fc15acfeca10ed.json",
-    "sha256": "3de88d29cf0cb41bc03375abb53958e79d67e59bd70f5b5815fc15acfeca10ed"
+    "path": "research/runtime/coverage/source-index-3f216f2998a708562ee8924c3d4b614630ac67bbc3c750728e43eb6f2b88df67.json",
+    "sha256": "3f216f2998a708562ee8924c3d4b614630ac67bbc3c750728e43eb6f2b88df67"
   },
   "dispatch_tables": [
     {
@@ -47246,7 +47246,7 @@
         "scenarios": 2
       },
       "path": "research/runtime/coverage/subsystems/SP.json",
-      "sha256": "750ff7e0ad308352e8e0da7b6f82f75b7ac0000421727ae5ca3ae4f183a21ff8",
+      "sha256": "bc1fa8973929adaff7bd2682e027828f655bd33808b96595ba9a98d9e1ab85f4",
       "subsystem": "SP"
     },
     {
