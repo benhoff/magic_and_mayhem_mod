@@ -476,11 +476,22 @@ void pulseFireZone(ZoneTickContext &ctx) {
         isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
     const bool inFire =
-        withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, dims) ||
-        std::any_of(ctx.ex.trailCells.begin(), ctx.ex.trailCells.end(), [&](m::Cell fc) {
-          return fc.x == a.ai.position.x && fc.y == a.ai.position.y &&
-                 std::abs(fc.z - a.ai.position.z) <= 1;
-        });
+        ctx.s.economy.originalRules
+            ? ((!ctx.ex.trailCells.empty() &&
+                std::any_of(ctx.ex.trailCells.begin(), ctx.ex.trailCells.end(),
+                            [&](m::Cell fc) {
+                              return fc.x == a.ai.position.x && fc.y == a.ai.position.y &&
+                                     std::abs(fc.z - a.ai.position.z) <= 1;
+                            })) ||
+               (ctx.ex.trailCells.empty() &&
+                a.ai.position.x == ctx.ex.aim.x && a.ai.position.y == ctx.ex.aim.y &&
+                std::abs(a.ai.position.z - ctx.ex.aim.z) <= 1))
+            : (withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, dims) ||
+               std::any_of(ctx.ex.trailCells.begin(), ctx.ex.trailCells.end(),
+                           [&](m::Cell fc) {
+                             return fc.x == a.ai.position.x && fc.y == a.ai.position.y &&
+                                    std::abs(fc.z - a.ai.position.z) <= 1;
+                           }));
     if (!inFire)
       continue;
     if (ctx.ex.damage > 0) {

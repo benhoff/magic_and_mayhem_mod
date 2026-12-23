@@ -3,6 +3,27 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## 2026-12-23: Differential Command-Stream Fuzzer & Delta-Minimizer (`tools/fuzz-pe32-micro-diff.py`) + 10 Live PE32 Parity Fixes
+
+Built a PRNG-seeded differential command-stream fuzzer, compound interaction motif suite, and automatic delta-minimizer (`tools/fuzz-pe32-micro-diff.py`, unit-tested by `tests/test-fuzz-pe32-micro-diff.py`) comparing live headless Wine `Chaos.exe` (`40209ca7`, `MnmOracle.dll` v4) against pure-native `native-pe32-parity-dump --micro-diff --compare-fine` across 3 deterministic Celtic Region 1 arenas (`skirmish_mixed`, `spell_combo_lab`, `crowd_ranged_flyer`), independently confirming `GAP-1K-01` (kill-mana bounty) and fixing **10 additional live PE32 simulation parity bugs** surfaced by the fuzzer:
+
+- **Wizard cast admission, range, orientation, and Cure (`apps/native-encounter/wizards.cpp`, `apps/native-encounter/wizards_casting.cpp`):**
+  - Replaced `prepare(...)` in `WizardFrame::playerCast` with the exact PE32 hard-incapacitation guard (`0x0057baea` / `0x0057c730`), allowing human wizards to cast while walking (`a.ai.motion != 0`) or wearing self-forms (`a.form != 0`: Scythian Bow, Excalibur, Ornithopter).
+  - Guarded `orientAndAnimateWizardCast` with `if (caster.ai.motion) return;` so casting while moving does not overwrite `c.actions.motion[actor].direction` mid-step.
+  - Switched `WizardFrame::inRange`, `playerCast` ground range, and `lower.path` ground range under `originalRules` from octagonal `creatureDistance` to exact PE32 3D Euclidean `game::pe32CheckTileRange3D(...).withinRange` (plus unlimited range for Unsummon `SPELL_60`).
+  - Allowed `SPELL_41` (Cure) on full-HP living non-undead allies under `originalRules` (`0x0057c730`).
+- **Pre-tick-1 idle variant & flying EVT deployment (`apps/native-encounter/campaign_mission_init.cpp`, `apps/native-encounter/campaign_mission.hpp`, `apps/native-encounter/campaign_mission_actions.cpp`):**
+  - Passed the exact `0x0050dbe4` pre-tick-1 R250 draw `(draw & 0x7fffffffu) % 6u` into `initializePlayerPreTickIdleAnimation` instead of hardcoding `variant = 0`, aligning Cornelius's initial idle completion tick across arbitrary seeds.
+  - Updated `applyDeployment` to pass `canFly` (`types[type].canFly || flag104 != 0`) to `findLegalStandNear` and set `actor.ai.flying = 1` when deployed mid-air (`0x004f5230`).
+- **Lightning ignition, Teleport, Fire zone & Straightcast timing (`apps/native-encounter/spell_catalog_terrain_lightning.cpp`, `apps/native-encounter/spell_catalog_delivery.cpp`, `apps/native-encounter/spell_catalog_effects.cpp`):**
+  - Allowed `SPELL_72` Lightning (`0x0048dc89`) to ignite dying targets (`victim.ai.active` rather than `living(victim)`).
+  - Removed bogus post-teleport `action = 15, cooldown = 10` clobber in `performTeleport` when teleporting mid-move.
+  - Restricted `pulseFireZone` (`SPELL_58`) under `originalRules` to exact burning cells (`trailCells`/`aim`, `|dz| <= 1`) instead of `radius = 2`.
+  - Used `std::ceil(distFine / speed)` for `STRAIGHTCAST` (`deliveryType == 7`, excluding `86`/`89`) travel ticks in `initCastDeliveryFlight`.
+- **Verification & remaining fuzzer findings (`live_equivalence` and `live_replacement` remain unpromoted; pure-native + differential bug-fix milestone only):**
+  - Verified bit-exact `--compare-fine` Wine-vs-Native parity on `motif_buff_stack_mid_melee` (75/75 ticks), `motif_subversion_and_illusion_clash` (75/75), `motif_self_form_switch_combat` (75/75), and random seed `fuzz_s205_spell_combo_lab` (45/45), plus `tests/test-fuzz-pe32-micro-diff.py`, `fuzz-pe32-micro-diff.py native-only`, `native-wizard-spellbook-test`, `pure-native-spell-artifact-parity-test`, `native-campaign-mission-test`, `native-chaos-soak-fuzz-test --ticks 200`, `native-wizard-wzd-ai-test`, and `./tools/original-manifest.sh verify` (`2,927/2,927`).
+  - Documented remaining open divergences surfaced by the fuzzer for follow-up: `0x004f5230` octant shuffle on `crowd_ranged_flyer` tick-1 Black Dog placement (`[13,61,4]` vs `[15,63,4]`), `SPELL_58` Fire `EffectType 0x2c` blast-wave delay before `EffectType 0x0e` fire tiles (`motif_fire_and_totem_overlap` tick 11), `SPELL_38` Bury throw-arc refund (`fuzz_s201` tick 16), `motif_teleport_while_moving_and_cast` tick-21 visibility/ranged draw count, and `motif_move_cancel_cast_recast` tick-25 Brownie ranged-kite transition.
+
 ## 2026-12-23: Stage-2 `1–2 KB` Guard-Clause Parity Wave A (`GAP-1K-08`–`GAP-1K-12`, `GAP-1K-14`)
 
 Resolved six medium/low-priority Stage-2 `1–2 KB` PE32 guard-clause bundles from

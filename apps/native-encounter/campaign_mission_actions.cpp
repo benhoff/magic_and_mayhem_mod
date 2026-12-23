@@ -494,7 +494,11 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     auto &actor = c.world.creatures[chosenSlot];
     cs::NativeCreatureGeometry geom(c, profile_.native);
     const auto arenaTarget = config_.coordTransform.toArena(scriptPos, c.world.dimensions.z);
-    const auto stand = findLegalStandNear(c, actor, arenaTarget, actor.ai.flying != 0);
+    const bool canFly =
+        (actor.ai.type < profile_.native.types.size() &&
+         profile_.native.types[actor.ai.type].canFly) ||
+        actor.flag104 != 0u;
+    const auto stand = findLegalStandNear(c, actor, arenaTarget, canFly);
     if (!stand) {
       actor.ai.active = false;
       actor.ai.health = 0;
@@ -506,6 +510,8 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     }
     actor.ai.active = true;
     actor.ai.position = *stand;
+    if (canFly && !geom.ground(actor, *stand))
+      actor.ai.flying = 1u;
     actor.ai.home = *stand;
     actor.destination = *stand;
     actor.chosenDestination = *stand;

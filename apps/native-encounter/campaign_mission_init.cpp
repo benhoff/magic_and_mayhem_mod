@@ -162,12 +162,14 @@ void CampaignMissionSession::bindInitialArmiesAndPlayer() {
   actors_.push_back(std::move(b));
 }
 
-void CampaignMissionSession::initializePlayerPreTickIdleAnimation() {
+void CampaignMissionSession::initializePlayerPreTickIdleAnimation(
+    unsigned preferredVariant) {
   const auto &c = session_.continuation();
   // Exact Chaos.exe pre-tick-1 wizard idle state: the player wizard is spawned during
   // battle initialization (before World::Update tick 1) and enters idle (action 1)
-  // before tick 1 begins, so tick 1 does not trigger idleBehavior/idleGesture PRNG draws
-  // on slot 0.
+  // before tick 1 begins via 0x0050dbe4 ((R250::Next() & 0x7fffffff) % 6), so tick 1
+  // does not trigger idleBehavior/idleGesture PRNG draws on slot 0 and its initial idle
+  // animation finishes on the exact PE32 tick.
   if (c.world.creatures.empty() || !c.world.creatures[0].ai.active ||
       c.world.creatures[0].ai.action != 15u || profile_.native.animation.empty())
     return;
@@ -180,7 +182,9 @@ void CampaignMissionSession::initializePlayerPreTickIdleAnimation() {
     const auto &ani = profile_.native.animation[asset];
     const unsigned facing =
         (!cont.execution.empty() ? (cont.execution[0].animationFacing & 7u) : 0u);
-    for (unsigned variant = 0u; variant < 6u; ++variant) {
+    const unsigned startVar = preferredVariant % 6u;
+    for (unsigned step = 0u; step < 6u; ++step) {
+      const unsigned variant = (startVar + step) % 6u;
       const unsigned baseOff = 64u + variant * 8u;
       const unsigned seq = baseOff + facing;
       if (seq + 1u >= ani.starts.size())
@@ -194,7 +198,7 @@ void CampaignMissionSession::initializePlayerPreTickIdleAnimation() {
       reconstruction::NoCdAnimationController probe(recs);
       probe.start(false);
       const auto firstTickEvent = probe.tick();
-      if (firstTickEvent != 0 && variant + 1u < 6u)
+      if (firstTickEvent != 0 && step + 1u < 6u)
         continue;
       reconstruction::NoCdAnimationController player(recs);
       player.start(false);
@@ -540,11 +544,11 @@ void CampaignMissionSession::initializeBindings() {
   if (session_.continuation().world.creatures.empty())
     return;
 
-  initializePlayerPreTickIdleAnimation();
   initializeNpcWizardBindings();
 
   // Populate authentic MPS WorldObjects (Chaos.exe 0x004efc80..0x004efee5 + PoP object 61)
   // and MPS wandering creatures (Chaos.exe 0x004f0320..0x004f06a0) for stitched regions.
+  unsigned playerInitIdleVariant = 0u;
   if (profile_.mps && (config_.populateMpsWorldObjects || config_.populateMpsWanderingCreatures)) {
     auto mapRng = cs::model::seedRandom(config_.mpsDeploySeed);
     populateMpsWorldObjects(mapRng);
@@ -555,13 +559,17 @@ void CampaignMissionSession::initializeBindings() {
     //   2. GetWizardStartPos optional friendly start pick (0x004f09e0..0x004f0d5a)
     //   3. Player wizard Creature::SetSpeciesAndOwner initial idle draws
     //      (0x00470681 -> 0x00506290 -> 0x00520790: 0x00516870 + 0x0050dbe4 = 2 draws)
-    const unsigned preCreatureDraws =
-        profile_.mps->popRngDraws + profile_.mps->wizardStartRngDraws + 2u;
-    for (unsigned d = 0u; d < preCreatureDraws; ++d)
+    const unsigned preWizardDraws =
+        profile_.mps->popRngDraws + profile_.mps->wizardStartRngDraws;
+    for (unsigned d = 0u; d < preWizardDraws; ++d)
       (void)cs::model::nextRandom(mapRng);
+    (void)cs::model::nextRandom(mapRng); // 0x00516870 idle gesture roll
+    const std::uint32_t idleAnimWord = cs::model::nextRandom(mapRng); // 0x0050dbe4
+    playerInitIdleVariant = (idleAnimWord & 0x7fffffffu) % 6u;
 
     populateMpsWanderingCreatures(mapRng);
   }
+  initializePlayerPreTickIdleAnimation(playerInitIdleVariant);
 
   lockInitialKeyCharacterAlliances();
 }

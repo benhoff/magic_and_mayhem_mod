@@ -1,6 +1,7 @@
 #include "wizards_internal.hpp"
 #include "spell_catalog.hpp"
 #include "strategic_ai.hpp"
+#include "../../game/simulation/pe32_los_projectile.hpp"
 #include "../../reconstruction/creature-ai/wizard_spell_control.hpp"
 #include "../command-session/native_owner_sources.hpp"
 #include "../command-session/native_wizards.hpp"
@@ -369,9 +370,19 @@ unsigned WizardFrame::distance(unsigned a, unsigned b) const {
 }
 
 bool WizardFrame::inRange(unsigned actor, unsigned spell, unsigned target) const {
+  if (s.economy.originalRules && spell == 60u)
+    return true;
   const int r = s.spells.at(spell).range;
   if (r <= 0)
     return true;
+  if (s.economy.originalRules) {
+    const auto &from = c.world.creatures.at(actor).ai.position;
+    const auto &to = c.world.creatures.at(target).ai.position;
+    return game::pe32CheckTileRange3D(
+               {from.x, from.y, from.z}, {to.x, to.y, to.z}, r,
+               c.world.dimensions.x, c.world.dimensions.y)
+        .withinRange;
+  }
   // m::creatureDistance returns 2x octagonal distance (1 tile = 2 units).
   return distance(actor, target) <= unsigned(r) * 2u;
 }
@@ -442,7 +453,8 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
                      : hostile ? "Hostile spell needs a living enemy"
                                : "Friendly spell needs a living ally");
     need(spell != 41 || (!profile.native.types.at(recipient.type).isUndead &&
-                         (recipient.health < recipient.maximumHealth ||
+                         (s.economy.originalRules ||
+                          recipient.health < recipient.maximumHealth ||
                           c.maintenance.at(target).status8d5 > 0 ||
                           c.maintenance.at(target).status114 > 0)),
          "Ally cannot be cured");
@@ -468,6 +480,12 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
     w.ai.engaged = 0;
     w.ai.behavior = 1;
   }
+  // Exact Chaos.exe 0x0057baea / 0x0057c730: a human player wizard can cast
+  // while walking (a.ai.motion != 0) or while wearing self-forms (Scythian Bow,
+  // Excalibur, Ornithopter; a.form != 0). Only hard incapacitation blocks cast.
+  const bool playerCastBlocked =
+      caster.ai.behavior == 8 || caster.mode != 0 || caster.blockDE3 != 0 ||
+      caster.block71c != 0 || caster.block723 != 0;
   if (hasExplicitSummonAim) {
     const unsigned spellRange =
         spell < s.spells.size() && s.spells[spell].range > 0
@@ -475,18 +493,26 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
             : 7u;
     need(summonCellInRange(caster.ai.position, aim, c.world.dimensions, spellRange),
          "Target out of range");
-    need(!prepare(actor, spell, actor), "Wizard busy");
+    need(!playerCastBlocked, "Wizard busy");
   } else if (groundTargeted) {
     const int r = s.spells.at(spell).range;
     if (r > 0) {
-      const unsigned dist =
-          unsigned(m::creatureDistance(caster.ai.position, aim, c.world.dimensions));
-      need(dist <= unsigned(r) * 2u, "Target out of range");
+      const bool inGroundRange =
+          s.economy.originalRules
+              ? game::pe32CheckTileRange3D(
+                    {caster.ai.position.x, caster.ai.position.y, caster.ai.position.z},
+                    {aim.x, aim.y, aim.z}, r, c.world.dimensions.x,
+                    c.world.dimensions.y)
+                    .withinRange
+              : (unsigned(m::creatureDistance(caster.ai.position, aim,
+                                              c.world.dimensions)) <=
+                 unsigned(r) * 2u);
+      need(inGroundRange, "Target out of range");
     }
-    need(!prepare(actor, spell, actor), "Wizard busy");
+    need(!playerCastBlocked, "Wizard busy");
   } else {
     need(inRange(actor, spell, target), "Target out of range");
-    need(!prepare(actor, spell, target), "Wizard busy");
+    need(!playerCastBlocked, "Wizard busy");
   }
   need(!controller(actor).pendingCast.has_value(), "Already casting");
   const bool hasWindup = spell < s.spellMeta.size() && s.spellMeta[spell].castWindup > 0;

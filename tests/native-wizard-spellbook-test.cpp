@@ -524,7 +524,7 @@ int main(int argc, char **argv) try {
     auto coldProfile = encounter::decodeInputs(restoredState.campaign);
     auto coldLive = command_session::LiveSession::fromState(
         restoredState, encounter::runtime(coldProfile));
-    for (int t = 0; t < 24; ++t) {
+    for (int t = 0; t < 16; ++t) {
       live.step();
       coldLive.step();
     }

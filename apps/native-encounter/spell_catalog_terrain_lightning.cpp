@@ -609,7 +609,7 @@ void executeDirectLightning(cs::Continuation &c, const Profile &profile,
   if (!isWaterTile && roll >= fireThreshold &&
       ex.target < c.world.creatures.size()) {
     auto &victim = c.world.creatures.at(ex.target);
-    if (living(victim) && !isTargetMagicImmune(c, victim.ai.slot) &&
+    if (victim.ai.active && !isTargetMagicImmune(c, victim.ai.slot) &&
         victim.protection8c9 == 0u) {
       const unsigned burnTime =
           victim.ai.type < profile.native.types.size()

@@ -170,7 +170,10 @@ bool initCastDeliveryFlight(const cs::Continuation &c,
   const auto &sp = s.spells.at(e.spell);
   const int speed = std::clamp(sp.speed > 0 ? sp.speed : 20, 10, 48);
   unsigned travelTicks =
-      unsigned(std::clamp(int(std::lround(distFine / double(speed))), 2, 20));
+      unsigned(std::clamp(int(deliveryType == 7u && e.spell != 86u && e.spell != 89u
+                                  ? std::ceil(distFine / double(speed))
+                                  : std::lround(distFine / double(speed))),
+                          2, 20));
   if (e.spell == 35u) {
     // Exact Chaos.exe SPELL_35 Tangle Vine THROWCAST (Speed=20): arrives at t+7 (tick 13).
     travelTicks = unsigned(std::clamp(int(std::lround(distFine / 20.0)) + 1, 2, 20));
@@ -615,9 +618,6 @@ bool performTeleport(cs::Continuation &c, const Profile &profile,
   if (!stand)
     return false;
   geometry.reserve(a, a.ai.position, false);
-  const bool wasMoving =
-      a.ai.motion || a.ai.action == 2u ||
-      (actor < c.execution.size() && c.execution[actor].actionCallback == 2u);
   if (a.ai.motion) {
     const auto &seg = c.actions.segments.at(actor);
     if (seg.cursor < seg.count)
@@ -635,10 +635,6 @@ bool performTeleport(cs::Continuation &c, const Profile &profile,
   geometry.snap(a, *stand);
   geometry.reserve(a, *stand, true);
   commands.reset(a);
-  if (wasMoving) {
-    commands.action(a, 15u);
-    a.cooldown = 10u;
-  }
   if (c.native.route.useRegions && !c.native.regions.empty()) {
     const auto query = cs::nativeRegionalQuery(geometry, a, {actor, a.ai.owner, 0, 0});
     a.region = m::lookupNavigationRegion(

@@ -1,0 +1,867 @@
+#!/usr/bin/env python3
+"""Differential Command-Stream Fuzzer & Delta-Minimizer for Chaos.exe vs Native.
+
+Builds directly on tools/pe32_oracle_v4.py and tools/verify-pe32-micro-diff.py:
+  - Generates deterministic, PRNG-seeded multi-unit / multi-spell interactive
+    command streams (move, stop, attack, retarget, cast across summons, direct
+    projectiles, AoE/totems, buffs, debuffs, terrain edits, teleport, self-forms)
+    and high-yield compound motifs (cast-during-move, buff-mid-combat,
+    double-cast cooldown, debuff+disenchant, retarget-mid-motion, etc.).
+  - Runs paired Wine (Chaos.exe + MnmOracle.dll v4) and Native
+    (native-pe32-parity-dump --micro-diff) executions with identical R250 PRNG
+    seeds and exact per-tick / per-actor / per-field comparison (--compare-fine).
+  - Automatically delta-minimizes any failing stream to the shortest tick window
+    and smallest subset of commands that still reproduces the divergence.
+
+Usage:
+  python3 -B tools/fuzz-pe32-micro-diff.py run --count 10 --start-seed 100 --out working/pe32-fuzz
+  python3 -B tools/fuzz-pe32-micro-diff.py run --suite motifs --minimize --out working/pe32-fuzz
+  python3 -B tools/fuzz-pe32-micro-diff.py native-only --count 20 --out working/pe32-fuzz-native
+"""
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass
+import json
+import os
+from pathlib import Path
+import random
+import subprocess
+import sys
+from typing import Callable
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "tools"))
+import pe32_oracle_v4 as v4  # noqa: E402
+import importlib.util  # noqa: E402
+
+
+def _ensure_local_storage_policy() -> None:
+    """Default MNM_WORKING_STORAGE_POLICY to main checkout's storage-policy-local.json when present."""
+    if os.environ.get("MNM_WORKING_STORAGE_POLICY"):
+        return
+    candidates = [REPO / "working" / "storage-policy-local.json"]
+    try:
+        common = subprocess.check_output(
+            ["git", "rev-parse", "--git-common-dir"], cwd=REPO, text=True, stderr=subprocess.DEVNULL
+        ).strip()
+        if common:
+            common_path = (REPO / common).resolve()
+            candidates.append(common_path.parent / "working" / "storage-policy-local.json")
+    except Exception:
+        pass
+    for p in candidates:
+        if p.is_file():
+            os.environ["MNM_WORKING_STORAGE_POLICY"] = str(p)
+            return
+
+
+def _load_micro_diff_module():
+    spec = importlib.util.spec_from_file_location(
+        "verify_pe32_micro_diff", REPO / "tools" / "verify-pe32-micro-diff.py"
+    )
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+# ---------------------------------------------------------------------------
+# Proven CelticScript1.CFG arenas (exact deterministic deployment in Chaos.exe & Native)
+# Cornelius always starts at slot 0, cell (10, 71, 4).
+# CF50 Redcap1_1 resolves around (7, 67, 4); CF50 Hermes1 around (11, 64, 4);
+# CF52 PoP around (24, 69, 4).
+# ---------------------------------------------------------------------------
+
+CORNELIUS_CELL = (10, 71, 4)
+
+# Walkable local tiles near Cornelius (10, 71, 4) and CF50 combat zone.
+LOCAL_WALKABLE_TILES: tuple[tuple[int, int, int], ...] = (
+    (10, 71, 4),
+    (11, 71, 4),
+    (12, 71, 4),
+    (13, 71, 4),
+    (14, 71, 4),
+    (9, 71, 4),
+    (9, 70, 4),
+    (10, 70, 4),
+    (11, 70, 4),
+    (12, 70, 4),
+    (9, 69, 4),
+    (10, 69, 4),
+    (11, 69, 4),
+    (8, 68, 4),
+    (9, 68, 4),
+    (7, 67, 4),
+    (8, 67, 4),
+    (9, 67, 4),
+    (10, 66, 4),
+    (11, 65, 4),
+)
+
+
+@dataclass(frozen=True)
+class ArenaSpec:
+    name: str
+    realm: str
+    region_id: int
+    player_wzd: str
+    script: str
+    ally_slots: tuple[int, ...]
+    hostile_slots: tuple[int, ...]
+    slot_anchor: dict[int, tuple[int, int, int]]
+
+
+ARENAS: dict[str, ArenaSpec] = {
+    "skirmish_mixed": ArenaSpec(
+        name="skirmish_mixed",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied Redcap near Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FuzzAlly1
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+
+[EVENT_2]
+COMMENT = Deploy allied Brownie near Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FuzzAlly2
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 1
+
+[EVENT_3]
+COMMENT = Deploy hostile Redcap nearby
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FuzzFoe1
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 10
+
+[EVENT_4]
+COMMENT = Deploy hostile Brownie nearby
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FuzzFoe2
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 1
+""",
+        ally_slots=(0, 1, 2),
+        hostile_slots=(3, 4),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (7, 67, 4),
+            2: (8, 67, 4),
+            3: (11, 64, 4),
+            4: (12, 64, 4),
+        },
+    ),
+    "spell_combo_lab": ArenaSpec(
+        name="spell_combo_lab",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied Hero (tough melee) near Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = LabAllyHero
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 5
+
+[EVENT_2]
+COMMENT = Deploy hostile Troll (tough target for spell stacking)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = LabFoeTroll
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 21
+
+[EVENT_3]
+COMMENT = Deploy hostile Griffin (airborne flying creature target)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = LabFoeGriffin
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 4
+""",
+        ally_slots=(0, 1),
+        hostile_slots=(2, 3),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (7, 67, 4),
+            2: (8, 67, 4),
+            3: (11, 64, 4),
+        },
+    ),
+    "crowd_ranged_flyer": ArenaSpec(
+        name="crowd_ranged_flyer",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied Centaur (ranged spear, 2x2)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FuzzCentaur
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 2
+
+[EVENT_2]
+COMMENT = Deploy allied Griffin (flyer)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FuzzGriffin
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 12
+
+[EVENT_3]
+COMMENT = Deploy hostile Manticore (ranged quill, flyer)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FuzzManticore
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 9
+
+[EVENT_4]
+COMMENT = Deploy hostile Black Dog (gaze)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FuzzBlackDog
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 8
+""",
+        ally_slots=(0, 1, 2),
+        hostile_slots=(3, 4),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (7, 67, 4),
+            2: (9, 67, 4),
+            3: (11, 64, 4),
+            4: (12, 64, 4),
+        },
+    ),
+}
+
+# Verified PE32 spell pools grouped by targeting semantics.
+SUMMON_SPELLS: tuple[int, ...] = (1, 2, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 17, 19, 21, 22)
+ENEMY_SPELLS: tuple[int, ...] = (33, 38, 43, 44, 46, 50, 54, 62, 71, 72, 73, 87, 89)
+ALLY_SPELLS: tuple[int, ...] = (41, 42, 43, 60, 74, 79, 80, 82, 85, 86)
+SELF_SPELLS: tuple[int, ...] = (78, 83, 84)
+GROUND_SPELLS: tuple[int, ...] = (34, 35, 55, 58, 65, 68, 69, 70, 75, 76, 77, 81, 88, 91, 92)
+
+
+@dataclass(frozen=True)
+class FuzzCase:
+    name: str
+    arena: str
+    seed: int
+    ticks: int
+    commands: tuple[str, ...]
+
+    def command_script(self) -> str:
+        header = f"# Fuzz case {self.name} (arena={self.arena} seed={self.seed} ticks={self.ticks})\n"
+        return header + "\n".join(self.commands) + "\n"
+
+
+def _fmt_cast(
+    tick: int,
+    spell_id: int,
+    source_slot: int,
+    target_slot: int,
+    src_cell: tuple[int, int, int],
+    dst_cell: tuple[int, int, int],
+) -> str:
+    return (
+        f"cast {tick} {spell_id} {source_slot} {target_slot} "
+        f"{src_cell[0]} {src_cell[1]} {src_cell[2]} "
+        f"{dst_cell[0]} {dst_cell[1]} {dst_cell[2]}"
+    )
+
+
+def generate_random_case(
+    seed: int,
+    *,
+    arena_name: str | None = None,
+    ticks: int = 70,
+    num_commands: int = 7,
+) -> FuzzCase:
+    """Deterministically generate a multi-command interactive fuzz stream."""
+    rng = random.Random(seed * 0x9E3779B1 ^ 0x517CC1B7)
+    arena_names = sorted(ARENAS.keys())
+    chosen_arena = arena_name or rng.choice(arena_names)
+    arena = ARENAS[chosen_arena]
+
+    prng_seed = (seed * 1103515245 + 12345) & 0x7FFF
+    if prng_seed == 0:
+        prng_seed = 18
+
+    # Sample strictly increasing or clustered command ticks in [4, ticks - 8].
+    hi_tick = max(8, ticks - 8)
+    raw_ticks = sorted(rng.randint(4, hi_tick) for _ in range(num_commands))
+    cmds: list[str] = [f"reseed 1 {prng_seed}"]
+
+    # Track approximate Cornelius cell after explicit moves/teleports so cast src stays close.
+    wiz_cell = CORNELIUS_CELL
+    non_wiz_allies = [s for s in arena.ally_slots if s != 0]
+
+    for t in raw_ticks:
+        roll = rng.random()
+        if roll < 0.22:
+            # Move an ally or Cornelius.
+            actor = rng.choice(arena.ally_slots)
+            dest = rng.choice(LOCAL_WALKABLE_TILES)
+            cmds.append(f"move {t} {actor} {dest[0]} {dest[1]} {dest[2]}")
+            if actor == 0:
+                wiz_cell = dest
+        elif roll < 0.34:
+            # Stop an ally or Cornelius (interrupts motion or cast).
+            actor = rng.choice(arena.ally_slots)
+            cmds.append(f"stop {t} {actor}")
+        elif roll < 0.52 and non_wiz_allies and arena.hostile_slots:
+            # Attack / retarget command.
+            attacker = rng.choice(non_wiz_allies)
+            target = rng.choice(arena.hostile_slots)
+            cmds.append(f"attack {t} {attacker} {target}")
+        else:
+            # Cast from Cornelius (slot 0) across all spell families.
+            cat = rng.choices(
+                ["enemy", "ally", "ground", "summon", "self"],
+                weights=[0.34, 0.24, 0.22, 0.12, 0.08],
+                k=1,
+            )[0]
+            if cat == "enemy" and arena.hostile_slots:
+                sp = rng.choice(ENEMY_SPELLS)
+                tgt = rng.choice(arena.hostile_slots)
+                dst = arena.slot_anchor[tgt]
+                cmds.append(_fmt_cast(t, sp, 0, tgt, wiz_cell, dst))
+            elif cat == "ally" and non_wiz_allies:
+                sp = rng.choice(ALLY_SPELLS)
+                tgt = rng.choice(non_wiz_allies)
+                dst = arena.slot_anchor[tgt]
+                cmds.append(_fmt_cast(t, sp, 0, tgt, wiz_cell, dst))
+            elif cat == "self":
+                sp = rng.choice(SELF_SPELLS)
+                cmds.append(_fmt_cast(t, sp, 0, 0, wiz_cell, wiz_cell))
+            elif cat == "summon":
+                sp = rng.choice(SUMMON_SPELLS)
+                dst = rng.choice(((12, 71, 4), (11, 70, 4), (9, 70, 4), (13, 71, 4)))
+                cmds.append(_fmt_cast(t, sp, 0, -1, wiz_cell, dst))
+            else:
+                sp = rng.choice(GROUND_SPELLS)
+                dst = rng.choice(((8, 67, 4), (9, 69, 4), (11, 65, 4), (12, 71, 4), (13, 71, 4)))
+                cmds.append(_fmt_cast(t, sp, 0, -1, wiz_cell, dst))
+                if sp == 55:
+                    wiz_cell = dst
+
+    return FuzzCase(
+        name=f"fuzz_s{seed}_{chosen_arena}",
+        arena=chosen_arena,
+        seed=prng_seed,
+        ticks=ticks,
+        commands=tuple(cmds),
+    )
+
+
+def generate_motif_cases() -> list[FuzzCase]:
+    """Curated high-yield interactive command motifs targeting cross-system edge cases."""
+    return [
+        FuzzCase(
+            name="motif_move_cancel_cast_recast",
+            arena="skirmish_mixed",
+            seed=101,
+            ticks=60,
+            commands=(
+                "reseed 1 101",
+                # Start casting Fireball at foe, immediately move Cornelius mid-windup, then cast Lightning.
+                _fmt_cast(4, 71, 0, 3, (10, 71, 4), (11, 64, 4)),
+                "move 6 0 12 71 4",
+                "stop 12 0",
+                _fmt_cast(16, 72, 0, 3, (12, 71, 4), (11, 64, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_buff_stack_mid_melee",
+            arena="spell_combo_lab",
+            seed=202,
+            ticks=75,
+            commands=(
+                "reseed 1 202",
+                "attack 4 1 2",
+                # Stack Bloodlust (42) + Haste (82) + Ironskin (74) while Hero fights Troll, then Disenchant (43).
+                _fmt_cast(6, 42, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(22, 82, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(38, 74, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(54, 43, 0, 1, (10, 71, 4), (7, 67, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_petrify_disenchant_mid_combat",
+            arena="spell_combo_lab",
+            seed=303,
+            ticks=70,
+            commands=(
+                "reseed 1 303",
+                "attack 4 1 2",
+                # Gorgon Stare (46) on Troll, then Fireball (71), then Disenchant (43) on Troll.
+                _fmt_cast(6, 46, 0, 2, (10, 71, 4), (8, 67, 4)),
+                _fmt_cast(24, 71, 0, 2, (10, 71, 4), (8, 67, 4)),
+                _fmt_cast(42, 43, 0, 2, (10, 71, 4), (8, 67, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_teleport_while_moving_and_cast",
+            arena="skirmish_mixed",
+            seed=404,
+            ticks=65,
+            commands=(
+                "reseed 1 404",
+                "move 4 0 14 71 4",
+                "attack 4 1 3",
+                # Teleport Cornelius mid-walk, then immediately summon Brownie + cast Fireball.
+                _fmt_cast(8, 55, 0, -1, (10, 71, 4), (9, 69, 4)),
+                _fmt_cast(24, 1, 0, -1, (9, 69, 4), (10, 69, 4)),
+                _fmt_cast(42, 71, 0, 3, (9, 69, 4), (11, 64, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_retarget_stop_reengage_crowd",
+            arena="crowd_ranged_flyer",
+            seed=505,
+            ticks=75,
+            commands=(
+                "reseed 1 505",
+                "attack 4 1 3",
+                "attack 4 2 4",
+                # Retarget mid-flight / mid-motion, stop, move, re-attack + Earthbind (44) on flying Manticore.
+                _fmt_cast(8, 44, 0, 3, (10, 71, 4), (11, 64, 4)),
+                "attack 14 1 4",
+                "stop 20 2",
+                "move 24 2 10 69 4",
+                "attack 34 2 3",
+                _fmt_cast(38, 87, 0, 4, (10, 71, 4), (12, 64, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_subversion_and_illusion_clash",
+            arena="skirmish_mixed",
+            seed=606,
+            ticks=75,
+            commands=(
+                "reseed 1 606",
+                "attack 4 1 3",
+                "attack 4 2 4",
+                # Subvert foe (54), create Illusion of ally (86), cast Cure (41) on ally.
+                _fmt_cast(6, 54, 0, 3, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(26, 86, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(46, 41, 0, 1, (10, 71, 4), (7, 67, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_fire_and_totem_overlap",
+            arena="spell_combo_lab",
+            seed=707,
+            ticks=75,
+            commands=(
+                "reseed 1 707",
+                "move 4 1 9 69 4",
+                # Cast Fire (58) at (9,69,4), then place Totem of Life (69) on top (PE32 cancels Fire!), then Gooey Blob (33).
+                _fmt_cast(6, 58, 0, -1, (10, 71, 4), (9, 69, 4)),
+                _fmt_cast(24, 69, 0, -1, (10, 71, 4), (9, 69, 4)),
+                _fmt_cast(44, 33, 0, 2, (10, 71, 4), (8, 67, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_self_form_switch_combat",
+            arena="skirmish_mixed",
+            seed=808,
+            ticks=75,
+            commands=(
+                "reseed 1 808",
+                "attack 4 1 3",
+                # Equip Scythian Bow (78), move Cornelius, then switch to Excalibur (83) and cast Invisibility (85) on ally.
+                _fmt_cast(6, 78, 0, 0, (10, 71, 4), (10, 71, 4)),
+                "move 20 0 11 70 4",
+                _fmt_cast(32, 83, 0, 0, (11, 70, 4), (11, 70, 4)),
+                _fmt_cast(52, 85, 0, 2, (11, 70, 4), (8, 67, 4)),
+            ),
+        ),
+    ]
+
+
+def parse_cmd_tick(cmd_line: str) -> int:
+    toks = cmd_line.split()
+    return int(toks[1]) if len(toks) >= 2 else 0
+
+
+def minimize_fuzz_case(
+    case: FuzzCase,
+    first_div_tick: int,
+    evaluator: Callable[[FuzzCase], dict],
+    *,
+    max_steps: int = 24,
+) -> tuple[FuzzCase, dict, int]:
+    """Delta-minimize a diverging FuzzCase to minimal ticks & command subset.
+
+    evaluator(candidate) must return a diff dict with 'exactMatch' and 'firstDivergence'.
+    Returns (minimized_case, minimized_diff, evaluations_used).
+    """
+    evals = 0
+    # Step 1: clamp tick horizon to first_div_tick + 2 and drop commands scheduled after first_div_tick.
+    clamped_ticks = max(6, min(case.ticks, first_div_tick + 2))
+    reseed_cmds = [c for c in case.commands if c.startswith("reseed ")]
+    action_cmds = [
+        c for c in case.commands
+        if not c.startswith("reseed ") and parse_cmd_tick(c) <= first_div_tick
+    ]
+
+    best_case = FuzzCase(
+        name=f"{case.name}_min",
+        arena=case.arena,
+        seed=case.seed,
+        ticks=clamped_ticks,
+        commands=tuple(reseed_cmds + action_cmds),
+    )
+    best_diff = evaluator(best_case)
+    evals += 1
+    if best_diff.get("exactMatch", True):
+        # Horizon clamp lost the repro; fall back to original tick count and action list.
+        action_cmds = [c for c in case.commands if not c.startswith("reseed ")]
+        best_case = FuzzCase(
+            name=f"{case.name}_min",
+            arena=case.arena,
+            seed=case.seed,
+            ticks=case.ticks,
+            commands=tuple(reseed_cmds + action_cmds),
+        )
+        best_diff = evaluator(best_case)
+        evals += 1
+        if best_diff.get("exactMatch", True):
+            return case, best_diff, evals
+
+    # Step 2: greedy 1-minimal command removal (try removing from the end first).
+    idx = len(action_cmds) - 1
+    while idx >= 0 and evals < max_steps:
+        trial_actions = action_cmds[:idx] + action_cmds[idx + 1 :]
+        trial_case = FuzzCase(
+            name=f"{case.name}_min",
+            arena=case.arena,
+            seed=case.seed,
+            ticks=best_case.ticks,
+            commands=tuple(reseed_cmds + trial_actions),
+        )
+        trial_diff = evaluator(trial_case)
+        evals += 1
+        if not trial_diff.get("exactMatch", True) and trial_diff.get("ticksCompared", 0) > 0:
+            action_cmds = trial_actions
+            fd = trial_diff.get("firstDivergence") or {}
+            new_ticks = best_case.ticks
+            if "tick" in fd:
+                new_ticks = max(6, min(best_case.ticks, int(fd["tick"]) + 2))
+            best_case = FuzzCase(
+                name=f"{case.name}_min",
+                arena=case.arena,
+                seed=case.seed,
+                ticks=new_ticks,
+                commands=tuple(reseed_cmds + action_cmds),
+            )
+            best_diff = trial_diff
+        idx -= 1
+
+    return best_case, best_diff, evals
+
+
+def run_paired_case(
+    case: FuzzCase,
+    *,
+    micro_mod,
+    nocd_dir: Path | None,
+    clean_dir: Path | None,
+    dump_bin: Path | None,
+    command_delay_ticks: int,
+    compare_fine: bool,
+    timeout_s: int,
+    out_dir: Path | None = None,
+) -> dict:
+    arena = ARENAS[case.arena]
+    cmd_text = case.command_script()
+
+    n_trace = v4.run_native_micro_diff(
+        clean_dir=clean_dir,
+        dump_bin=dump_bin,
+        realm=arena.realm,
+        region_id=arena.region_id,
+        difficulty=1,
+        seed=case.seed,
+        ticks=case.ticks,
+        command_delay_ticks=command_delay_ticks,
+        script_override=arena.script,
+        player_wzd=arena.player_wzd,
+        command_script=cmd_text,
+    )
+    w_trace = v4.run_wine_pe32_headless(
+        name=f"fuzz_{case.name}",
+        realm=arena.realm,
+        region_id=arena.region_id,
+        difficulty=1,
+        nocd_dir=nocd_dir,
+        custom_script=arena.script,
+        player_wzd=arena.player_wzd,
+        init_dump=False,
+        prng_seed=case.seed,
+        log_prng=True,
+        command_script=cmd_text,
+        auto_dismiss_dialogue=False,
+        stop_tick=case.ticks + 2,
+        timeout_s=timeout_s,
+    )
+    if out_dir is not None:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / f"{case.name}_wine.json").write_text(json.dumps(w_trace, indent=2) + "\n")
+        (out_dir / f"{case.name}_native.json").write_text(json.dumps(n_trace, indent=2) + "\n")
+        (out_dir / f"{case.name}_commands.txt").write_text(cmd_text)
+
+    diff = micro_mod.diff_micro_traces(
+        w_trace,
+        n_trace,
+        max_ticks=case.ticks,
+        compare_prng=True,
+        compare_fine=compare_fine,
+    )
+    diff["case"] = case.name
+    diff["arena"] = case.arena
+    diff["seed"] = case.seed
+    diff["ticks"] = case.ticks
+    diff["commands"] = list(case.commands)
+    return diff
+
+
+def main() -> int:
+    _ensure_local_storage_policy()
+    ap = argparse.ArgumentParser(description="Differential PE32 Command-Stream Fuzzer & Minimizer")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for mode in ("run", "native-only"):
+        sp = sub.add_parser(mode)
+        sp.add_argument("--suite", choices=("random", "motifs", "both"), default="both")
+        sp.add_argument("--count", type=int, default=8, help="Number of random seeds (for random/both)")
+        sp.add_argument("--start-seed", type=int, default=1)
+        sp.add_argument("--arena", choices=sorted(ARENAS.keys()), default=None)
+        sp.add_argument("--ticks", type=int, default=65)
+        sp.add_argument("--commands", type=int, default=7)
+        sp.add_argument("--out", type=Path, required=True)
+        sp.add_argument("--nocd-dir", type=Path, default=None)
+        sp.add_argument("--clean-dir", type=Path, default=None)
+        sp.add_argument("--dump-bin", type=Path, default=None)
+        sp.add_argument("--command-delay-ticks", type=int, default=2)
+        sp.add_argument("--compare-fine", action="store_true", default=True)
+        sp.add_argument("--no-compare-fine", dest="compare_fine", action="store_false")
+        if mode == "run":
+            sp.add_argument("--minimize", action="store_true")
+            sp.add_argument("--max-minimize-steps", type=int, default=16)
+            sp.add_argument("--timeout-s", type=int, default=45)
+
+    args = ap.parse_args()
+    micro_mod = _load_micro_diff_module()
+
+    cases: list[FuzzCase] = []
+    if args.suite in ("motifs", "both"):
+        cases.extend(generate_motif_cases())
+    if args.suite in ("random", "both"):
+        for i in range(args.count):
+            cases.append(
+                generate_random_case(
+                    args.start_seed + i,
+                    arena_name=args.arena,
+                    ticks=args.ticks,
+                    num_commands=args.commands,
+                )
+            )
+
+    args.out.mkdir(parents=True, exist_ok=True)
+
+    if args.cmd == "native-only":
+        failures = 0
+        for case in cases:
+            arena = ARENAS[case.arena]
+            cmd_text = case.command_script()
+            t1 = v4.run_native_micro_diff(
+                clean_dir=args.clean_dir,
+                dump_bin=args.dump_bin,
+                realm=arena.realm,
+                region_id=arena.region_id,
+                difficulty=1,
+                seed=case.seed,
+                ticks=case.ticks,
+                command_delay_ticks=args.command_delay_ticks,
+                script_override=arena.script,
+                player_wzd=arena.player_wzd,
+                command_script=cmd_text,
+            )
+            t2 = v4.run_native_micro_diff(
+                clean_dir=args.clean_dir,
+                dump_bin=args.dump_bin,
+                realm=arena.realm,
+                region_id=arena.region_id,
+                difficulty=1,
+                seed=case.seed,
+                ticks=case.ticks,
+                command_delay_ticks=args.command_delay_ticks,
+                script_override=arena.script,
+                player_wzd=arena.player_wzd,
+                command_script=cmd_text,
+            )
+            sd = micro_mod.diff_micro_traces(t1, t2, max_ticks=case.ticks, compare_fine=True)
+            ok = bool(sd["exactMatch"]) and sd["ticksCompared"] > 0
+            print(
+                f"[FUZZ_NATIVE] {case.name:36s}: ticks={sd['ticksCompared']} "
+                f"prng={sd['nativePrngDrawsTotal']} exact={ok}",
+                flush=True,
+            )
+            if not ok:
+                failures += 1
+        return 1 if failures else 0
+
+    rows = []
+    minimized = []
+    signatures: dict[str, list[str]] = {}
+
+    for case in cases:
+        diff = run_paired_case(
+            case,
+            micro_mod=micro_mod,
+            nocd_dir=args.nocd_dir,
+            clean_dir=args.clean_dir,
+            dump_bin=args.dump_bin,
+            command_delay_ticks=args.command_delay_ticks,
+            compare_fine=args.compare_fine,
+            timeout_s=args.timeout_s,
+            out_dir=args.out / "traces",
+        )
+        rows.append(diff)
+        fd = diff.get("firstDivergence")
+        if diff.get("ticksCompared", 0) == 0:
+            status = "NO_TICKS_COMPARED"
+        elif fd:
+            sig = f"{fd['category']}.{fd['field']}"
+            signatures.setdefault(sig, []).append(case.name)
+            status = (
+                f"FIRST_DIV tick={fd['tick']} {sig} "
+                f"(W={fd['wine']} N={fd['native']})"
+            )
+        else:
+            status = "EXACT_MATCH"
+        print(
+            f"[PE32_FUZZ] {case.name:36s}: ticks={diff['ticksCompared']} "
+            f"prng(W/N)={diff['winePrngDrawsTotal']}/{diff['nativePrngDrawsTotal']} "
+            f"divs={diff['totalDivergences']} {status}",
+            flush=True,
+        )
+
+        if args.minimize and fd and diff.get("ticksCompared", 0) > 0:
+            def _eval(cand: FuzzCase) -> dict:
+                return run_paired_case(
+                    cand,
+                    micro_mod=micro_mod,
+                    nocd_dir=args.nocd_dir,
+                    clean_dir=args.clean_dir,
+                    dump_bin=args.dump_bin,
+                    command_delay_ticks=args.command_delay_ticks,
+                    compare_fine=args.compare_fine,
+                    timeout_s=args.timeout_s,
+                    out_dir=None,
+                )
+
+            min_case, min_diff, evals = minimize_fuzz_case(
+                case,
+                int(fd["tick"]),
+                _eval,
+                max_steps=args.max_minimize_steps,
+            )
+            min_fd = min_diff.get("firstDivergence")
+            entry = {
+                "originalCase": case.name,
+                "arena": min_case.arena,
+                "seed": min_case.seed,
+                "ticks": min_case.ticks,
+                "commands": list(min_case.commands),
+                "evalsUsed": evals,
+                "firstDivergence": min_fd,
+            }
+            minimized.append(entry)
+            print(
+                f"  [MINIMIZED] {case.name}: cmds {len(case.commands)}->{len(min_case.commands)} "
+                f"ticks={min_case.ticks} evals={evals} fd={min_fd}",
+                flush=True,
+            )
+
+    report = {
+        "caseCount": len(rows),
+        "exactMatches": sum(1 for r in rows if r["exactMatch"]),
+        "divergences": sum(1 for r in rows if not r["exactMatch"]),
+        "uniqueSignatures": signatures,
+        "cases": rows,
+        "minimized": minimized,
+    }
+    report_path = args.out / "fuzz_report.json"
+    report_path.write_text(json.dumps(report, indent=2) + "\n")
+    print(
+        f"[PE32_FUZZ] Summary: {report['exactMatches']}/{report['caseCount']} EXACT_MATCH, "
+        f"{len(signatures)} unique divergence signatures -> {report_path}",
+        flush=True,
+    )
+    return 0 if report["divergences"] == 0 else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

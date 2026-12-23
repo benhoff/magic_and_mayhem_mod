@@ -368,7 +368,7 @@ private:
                          CampaignMissionConfig config);
   void initializeBindings();
   void bindInitialArmiesAndPlayer();
-  void initializePlayerPreTickIdleAnimation();
+  void initializePlayerPreTickIdleAnimation(unsigned preferredVariant = 0u);
   void initializeNpcWizardBindings();
   void populateMpsWorldObjects(cs::model::RandomState &mapRng);
   void populateMpsWanderingCreatures(cs::model::RandomState &mapRng);

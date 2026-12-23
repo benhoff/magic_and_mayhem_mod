@@ -1,5 +1,6 @@
 #include "wizards_internal.hpp"
 #include "spell_catalog.hpp"
+#include "../../game/simulation/pe32_los_projectile.hpp"
 #include "../command-session/native_facing.hpp"
 #include "../command-session/native_wizards.hpp"
 #include <algorithm>
@@ -62,7 +63,7 @@ void WizardFrame::orientAndAnimateWizardCast(unsigned actor, m::Cell aim) {
   if (actor >= c.world.creatures.size())
     return;
   auto &caster = c.world.creatures.at(actor);
-  if (!living(caster) || !m::isWizardKind(caster.ai.kind))
+  if (!living(caster) || !m::isWizardKind(caster.ai.kind) || caster.ai.motion)
     return;
   // Only trigger cast animation when the loaded wizard ANI has a populated PE32
   // cast-release block (0x100..0x107), keeping minimal synthetic test ANIs unchanged.
@@ -221,8 +222,16 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
         rangeOk = true;
       } else {
         const auto &w = c.world.creatures.at(actor);
-        rangeOk = unsigned(m::creatureDistance(w.ai.position, aim, c.world.dimensions)) <=
-                  unsigned(r) * 2u;
+        rangeOk =
+            s.economy.originalRules
+                ? game::pe32CheckTileRange3D(
+                      {w.ai.position.x, w.ai.position.y, w.ai.position.z},
+                      {aim.x, aim.y, aim.z}, r, c.world.dimensions.x,
+                      c.world.dimensions.y)
+                      .withinRange
+                : (unsigned(m::creatureDistance(w.ai.position, aim,
+                                                c.world.dimensions)) <=
+                   unsigned(r) * 2u);
       }
     } else {
       rangeOk = inRange(actor, spell, target);
