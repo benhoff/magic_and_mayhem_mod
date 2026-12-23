@@ -675,6 +675,46 @@
         "tests/pure-native-spell-artifact-parity-test.cpp"
       ],
       "title": "PE32 creature tile occupancy update (0x0051f270), summon placement (0x00518140), and movement owner-notify (0x00520c70)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md",
+        "research/runtime/route-decompilation.md"
+      ],
+      "evidence": [],
+      "id": "PF.pe32-octile-heuristic-and-region-coords-250b",
+      "implementation": [
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "apps/command-session/native_regional_graph.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5162880,
+          "build": "nocd-40209ca7",
+          "scope": "Map::OctileCellDistance (295 B): wrapped XY octile heuristic recovered in reconstruction/pathfinding/route_search.hpp."
+        },
+        {
+          "address": 5514992,
+          "build": "nocd-40209ca7",
+          "scope": "RegionGraph::MapWorldToRegionLocalCoords (267 B): 4-way orientation jump table 0x005427fc."
+        }
+      ],
+      "scope": "Static PE32 recovery accounting for Map::OctileCellDistance (0x004ec780, recovered in reconstruction/pathfinding/route_search.hpp) and RegionGraph::MapWorldToRegionLocalCoords (0x005426f0). Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "pathfinding",
+      "tests": [
+        "tests/regional-graph-test.cpp"
+      ],
+      "title": "PE32 octile cell distance heuristic (0x004ec780) and region local coordinate mapper (0x005426f0)"
     }
   ],
   "evidence": [

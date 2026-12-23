@@ -1173,6 +1173,68 @@
         "tests/pe32-los-projectile-test.cpp"
       ],
       "title": "PE32 Group 3 creature combat, status, and terrain collapse helpers (250-499 B)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md",
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/entity-lifetimes.md",
+        "research/runtime/wizard-ai.md"
+      ],
+      "evidence": [],
+      "id": "CB.pe32-creature-death-and-order-dispatch-250b",
+      "implementation": [
+        "apps/native-encounter/combat.cpp",
+        "apps/native-encounter/combat_damage.cpp",
+        "apps/native-encounter/commander.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5295552,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::Die (361 B): script intercept 0x0056c290, species!=11 death sound 0x00570bd0, Hermes 0x0050ab30 vanish, incoming decrement, action 0x10/0x05."
+        },
+        {
+          "address": 5307728,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::IssueMoveOrder (416 B): duplicate-order dedup via 0x00520790, island/task-kind 0x0c/0x0e gate, MP opcode 5."
+        },
+        {
+          "address": 5308144,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::IssueStopAtWaypoint (286 B) documented in wizard-ai.md."
+        },
+        {
+          "address": 5339328,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::ReleaseAllCombatEngagements (397 B) referenced in alias_target_services.hpp."
+        },
+        {
+          "address": 5366544,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::MoveToNearbyDoorOrObject50 (348 B) documented in creature-ai-combat-spells.md."
+        },
+        {
+          "address": 5376816,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::DispatchAIOrder (308 B): order 2 move, 3 attack/MP opcode 7, 4 0x0050cc10."
+        }
+      ],
+      "scope": "Static PE32 recovery accounting for 6 mirrored 250-499 B creature death, engagement release, and order-dispatch helpers in native encounter combat/commander code. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "combat",
+      "tests": [
+        "tests/native-encounter-test.cpp"
+      ],
+      "title": "PE32 creature death, engagement release, and order dispatch helpers (250-499 B)"
     }
   ],
   "evidence": [

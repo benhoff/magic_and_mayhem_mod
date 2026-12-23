@@ -1235,6 +1235,24 @@
       "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4275824,
+      "reason": "DestroyTaskSubtree (257 B): C++ AI task subtree destructor/deallocator tearing down child links and freeing nodes; zero gameplay rules."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4292384,
+      "reason": "Task::Task (292 B): C++ base AI Task default constructor initializing vptr and zeroing member fields; zero gameplay rules."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4295264,
@@ -2979,6 +2997,25 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/dat-ai-loading.md",
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4679056,
+      "reason": "AI/EXPERIEN.DAT online training experience record loader (273 B); offline/online Brain.dat re-training only, unused during static Brain.dat runtime inference."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4681264,
+      "reason": "Brain::RecordExperienceSample (488 B): 100-slot AI/EXPERIEN.DAT online training sample buffer feeding 0x00477d30 re-trainer; unused during static Brain.dat runtime inference."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
@@ -3057,6 +3094,15 @@
       ],
       "entry": 4691712,
       "reason": "Legacy .DAT archive file lookup/open helper (783 B; SEH frame 0x5bfb5a); replaced by native assets/dat."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4693888,
+      "reason": "Brain::InverseNormalCDF (349 B): Newton-Raphson probit (erfcc, clamped [-5, 5]) used solely by 0x00477d30 EXPERIEN.DAT -> Brain.dat offline/online re-trainer."
     },
     {
       "build": "nocd-40209ca7",
@@ -3912,6 +3958,16 @@
       ],
       "entry": 4833168,
       "reason": "Process-exit _atexit destructor (0x004bdf05) tearing down global EffectManager (0x00689498)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/entity-lifetimes.md",
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4836480,
+      "reason": "EffectManager::Reset (289 B): effect pool index/backpointer (+0x24) and active-flag reset during level teardown/startup; pure container lifecycle."
     },
     {
       "build": "nocd-40209ca7",
@@ -5964,6 +6020,24 @@
       ],
       "entry": 5189696,
       "reason": "Legacy debug-cheat hotkey water-level adjuster (guarded by debug flag [0x006e2032] at 0x0046da5e/0x0046da83)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5241248,
+      "reason": "Legacy Win32/DirectSound world-screen audio voice shutdown helper (295 B, world_screen_retirement.hpp); superseded by native audio backend."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5241552,
+      "reason": "Legacy Win32/DirectSound world-screen audio voice retirement helper (376 B, world_screen_retirement.hpp); superseded by native audio backend."
     },
     {
       "build": "nocd-40209ca7",
@@ -37062,8 +37136,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-981524e6379af35461b1d04512045ca626c6f852819ecf1b838182d9c1485b11.json",
-    "sha256": "981524e6379af35461b1d04512045ca626c6f852819ecf1b838182d9c1485b11"
+    "path": "research/runtime/coverage/source-index-af417111227930b44a227f06409bc3fcc12ca49db3b587e389597e6cec62bb0f.json",
+    "sha256": "af417111227930b44a227f06409bc3fcc12ca49db3b587e389597e6cec62bb0f"
   },
   "dispatch_tables": [
     {
@@ -49726,12 +49800,12 @@
   "register_shards": [
     {
       "counts": {
-        "behaviors": 262,
+        "behaviors": 263,
         "evidence": 536,
         "scenarios": 112
       },
       "path": "research/runtime/coverage/subsystems/AI.json",
-      "sha256": "34a5602f459a4f22854f4e44f9401fa304ee3843a8c0d0ab3ffe449ad2b98a7f",
+      "sha256": "f37d5abf1fa518b12c53b2bd7dba939760744d03547e6225226813e5d19c2d97",
       "subsystem": "AI"
     },
     {
@@ -49756,12 +49830,12 @@
     },
     {
       "counts": {
-        "behaviors": 21,
+        "behaviors": 22,
         "evidence": 19,
         "scenarios": 0
       },
       "path": "research/runtime/coverage/subsystems/AU.json",
-      "sha256": "36dbc7bd88f4b694f9880ef4802640fbc682ac8de8750eba2ffbfb67cf32f678",
+      "sha256": "8cc1ee471470a07de2dcc64b10c66313d575c1da54feb606201c562becd4feca",
       "subsystem": "AU"
     },
     {
@@ -49786,12 +49860,12 @@
     },
     {
       "counts": {
-        "behaviors": 12,
+        "behaviors": 13,
         "evidence": 12,
         "scenarios": 2
       },
       "path": "research/runtime/coverage/subsystems/CB.json",
-      "sha256": "bab3fb25d1bdfdb62148cfdf78586a0866428de0e67f60e1eba63e5c11eb05e1",
+      "sha256": "1a79bfaad58754d883acbe5a3aa107a82d36f845f1ffb27db1a14f5ff3c3621d",
       "subsystem": "CB"
     },
     {
@@ -49826,22 +49900,22 @@
     },
     {
       "counts": {
-        "behaviors": 5,
+        "behaviors": 6,
         "evidence": 2,
         "scenarios": 0
       },
       "path": "research/runtime/coverage/subsystems/FX.json",
-      "sha256": "bb072339296fb249d515fcf967dfe75aecb94c1188d617e2390637758e26b075",
+      "sha256": "ef2b283d06ef58a5be0c76ba51a0434240e861e0895b88a0a6443c4e33f2fdc5",
       "subsystem": "FX"
     },
     {
       "counts": {
-        "behaviors": 15,
+        "behaviors": 16,
         "evidence": 2,
         "scenarios": 3
       },
       "path": "research/runtime/coverage/subsystems/GP.json",
-      "sha256": "4df82b32194f975619c4102f374626df7eb76a7234e800453ac5b4a32529867e",
+      "sha256": "f41716683719696484dfe5771531a0d5771e9ca945601125240e2fe795c3223c",
       "subsystem": "GP"
     },
     {
@@ -49916,12 +49990,12 @@
     },
     {
       "counts": {
-        "behaviors": 16,
+        "behaviors": 17,
         "evidence": 15,
         "scenarios": 0
       },
       "path": "research/runtime/coverage/subsystems/PF.json",
-      "sha256": "df245edf519a736668a41c7e41befc1f74a5773f1823f6edb0dc173f7d523859",
+      "sha256": "926672c5189f708c3420063360f5de95bdf36d29b7891e17ca53b377ab3cf2e5",
       "subsystem": "PF"
     },
     {
@@ -50036,12 +50110,12 @@
     },
     {
       "counts": {
-        "behaviors": 3,
+        "behaviors": 4,
         "evidence": 4,
         "scenarios": 2
       },
       "path": "research/runtime/coverage/subsystems/WORLD.json",
-      "sha256": "e735dcdf410265ff59a5b34b368dc8f12ffd9d7fff541e83a72438af9ee2f77b",
+      "sha256": "14a86080859697df11647cc1ec0e73a8158f4435ea79c76ffc5adc05eab6952a",
       "subsystem": "WORLD"
     }
   ],

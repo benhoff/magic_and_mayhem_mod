@@ -6,6 +6,31 @@ integration/worktree tooling milestones here (newest first).
 Earlier entries (2026-10 through 2026-12-13) live in
 [archive-2026-10-to-12.md](archive-2026-10-to-12.md).
 
+## Close Out Final 35 Unaccounted `250–499 B` Functions (`731 / 731 = 100.0%`, `nocd-40209ca7`), 2026-12-23
+
+- Closed out the remaining **35** unaccounted `250–499 B` functions (**12,127 B**)
+  documented in [pe32-triage-250-499b.md](../pe32-triage-250-499b.md) (§6),
+  bringing the entire `250–499 B` band of `Chaos.exe` (`40209ca7`) to
+  **731 / 731 (100.0%)** accounted (`0` unaccounted, `0` behavior/classification
+  overlap):
+  - Classified **8** verified non-gameplay routines (**2,719 B**) in
+    `research/runtime/coverage/register.json`: `3` `runtime_support`
+    (`0x00413e70`, `0x00417f20`, `0x0049cc80`) and `5` `legacy_only`
+    (`0x00476590`, `0x00476e30`, `0x00479f80` online `EXPERIEN.DAT` training
+    only; `0x004ff9a0`, `0x004ffad0` legacy DirectSound voice shutdown/retirement).
+  - Recorded **27** active functions (**9,408 B**) across 7 new provisional
+    `recovered` behaviors (`AI.pe32-brain-pop-step-snapshot-250b`,
+    `AU.pe32-species-action-death-sound-tables-250b`,
+    `CB.pe32-creature-death-and-order-dispatch-250b`,
+    `FX.pe32-effect-tracking-and-vfx-emitters-250b`,
+    `GP.pe32-artifact-pedestal-drop-and-evt-defaults-250b`,
+    `PF.pe32-octile-heuristic-and-region-coords-250b`,
+    `WORLD.pe32-army-init-250b`) with `comparison/integration/replacement: "none"`
+    and all remaining unwired/audit gaps explicitly preserved in `scope`.
+- Verified via `tools/finish-work.py` / `check-re-coverage.py`, zero remaining
+  unaccounted `250–499 B` entries against `binary-nocd-20261223.json`, and
+  `./tools/original-manifest.sh verify` (`2,927/2,927`).
+
 ## Static PE32 Triage & Register Accounting for the `250–499 B` Band (`nocd-40209ca7`), 2026-12-23
 
 - Completed static disassembly and call-graph triage of all **374** previously

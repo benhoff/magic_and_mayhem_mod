@@ -156,3 +156,39 @@ function (including the 6 Group-2 anchors landed in `581843174`) and from the
 | `legacy_sav_mp` | `legacy_only` | 28 | 9,410 B | Legacy `.SAV` binary serialization (`save-world-serialization.md`), LZSS save-file compressor/decompressor (`0x4a2190`, `0x4a22e0`, `0x4a2750`), DirectPlay lobby/session wrappers (`0x4b6610..0x4b9290`, `0x537780`, `0x537a50`), PCX writer (`0x54afe0`), and `CreatureDump.txt` logger (`0x52a480`). |
 | `unused_asm_and_dead_helpers` | `unused_candidate` | 17 | 6,179 B | Zero-reference routines verified against both `flows` and full-binary 32-bit pointer / `E8`/`E9` rel32 scans: 6 Mythos 16-bit ASM RLE sprite blitters (`0x5945ec..0x595980`, 2,650 B), 2 unused `Effect` trackers (`0x489a50`, `0x48afc0`), 3 duplicate `"VERTICAL"/"HORIZONTAL"` stubs (`0x4dd570`, `0x4dd860`, `0x4ddbb0`), `0x4836c2` (`CfgRead`), `0x485bd0` (expression tokenizer), `0x49f100` (`.evt` writer), `0x532d90` (`Map Genration.log`), `0x54a8d0` (`Particle::CleanupSpriteCache`), and `0x54ae90` (640×480 PCX screenshot capture). |
 | **Total classified** | — | **305** | **104,557 B** | Strictly disjoint from behaviors and from the 35 remaining gameplay targets. |
+
+---
+
+## 6. Final Closeout of the Remaining 35 `250–499 B` Functions (`731 / 731 = 100.0%` Accounted)
+
+All **35** remaining `250–499 B` functions (**12,127 B**) are now accounted in
+`research/runtime/coverage/register.json` (`0` unaccounted across all `731`
+`250–499 B` functions in `binary-nocd-20261223.json`, `0` overlap between
+behaviors and classifications), keeping all unwired parity gaps explicit and
+leaving `comparison`, `integration`, and `replacement` at `"none"`:
+
+- **8 verified non-gameplay classifications (`2,719 B`):**
+  - `3` `runtime_support` (`838 B`): `0x00413e70` (`DestroyTaskSubtree`),
+    `0x00417f20` (`Task::Task`), `0x0049cc80` (`EffectManager::Reset`).
+  - `5` `legacy_only` (`1,881 B`): `0x00476590` / `0x00476e30` / `0x00479f80`
+    (`AI/EXPERIEN.DAT` online training loader/buffer/probit re-trainer, unused
+    during static `Brain.dat` inference) and `0x004ff9a0` / `0x004ffad0`
+    (legacy Win32/DirectSound world-screen voice shutdown/retirement helpers).
+- **27 active functions linked across 7 provisional `recovered` subsystem behaviors (`9,408 B`):**
+  - `AI.pe32-brain-pop-step-snapshot-250b` (`3`: `0x00414eb0`, `0x00417350`,
+    `0x00428e40` — explicitly records `0x00414eb0` & `0x00417350` as unwired
+    native parity targets).
+  - `AU.pe32-species-action-death-sound-tables-250b` (`2`: `0x005708e0`,
+    `0x00570bd0` — species action/hurt and death sound dispatch tables; full
+    wizard voice `0..4` and species `11/13/22` audit noted as open).
+  - `CB.pe32-creature-death-and-order-dispatch-250b` (`6`: `0x0050cdc0`,
+    `0x0050fd50`, `0x0050fef0`, `0x005178c0`, `0x0051e310`, `0x00520b30`).
+  - `FX.pe32-effect-tracking-and-vfx-emitters-250b` (`8`: `0x00487c40`,
+    `0x00489500`, `0x004898a0`, `0x0049a350`, `0x0049a600`, `0x0049d720`,
+    `0x0051fba0`, `0x005467a0`).
+  - `GP.pe32-artifact-pedestal-drop-and-evt-defaults-250b` (`5`: `0x00469170`,
+    `0x004694e0`, `0x00559d80`, `0x00559ed0`, `0x0055a010` — explicitly records
+    pedestal `0x32` and `5×5×5` spiral drop-cell parity verification as open).
+  - `PF.pe32-octile-heuristic-and-region-coords-250b` (`2`: `0x004ec780`,
+    `0x005426f0`).
+  - `WORLD.pe32-army-init-250b` (`1`: `0x00466420`).

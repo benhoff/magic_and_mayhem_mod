@@ -27780,6 +27780,49 @@
         "tests/native-wizard-wzd-ai-test.cpp"
       ],
       "title": "PE32 Group 4 strategic and tactical spell AI collectors and predicates (250-499 B)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md",
+        "research/runtime/owner-snapshot-pe32.md"
+      ],
+      "evidence": [],
+      "id": "AI.pe32-brain-pop-step-snapshot-250b",
+      "implementation": [
+        "apps/native-encounter/strategic_ai.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4279984,
+          "build": "nocd-40209ca7",
+          "scope": "OwnerBrain::HasHostileNearPlaceOfPower (317 B): checks hostile living creatures within 0x004e1380 3D radius 3 of PoP; unwired parity gap."
+        },
+        {
+          "address": 4289360,
+          "build": "nocd-40209ca7",
+          "scope": "OwnerBrain::StepOneCellTowardCreature (321 B): toroidal +-1 XY step + z-1/z/z+1 unoccupied non-void air scan; unwired parity gap."
+        },
+        {
+          "address": 4361792,
+          "build": "nocd-40209ca7",
+          "scope": "OwnerSnapshot helper (268 B) documented in owner-snapshot-pe32.md."
+        }
+      ],
+      "scope": "Static PE32 recovery accounting for 250-499 B AI brain helpers: 0x00414eb0 (HasHostileNearPlaceOfPower) and 0x00417350 (StepOneCellTowardCreature) remain unwired native parity targets; 0x00428e40 is documented in owner-snapshot-pe32.md. Implementation, live equivalence, and live replacement remain open.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "ai",
+      "tests": [
+        "tests/native-wizard-wzd-ai-test.cpp"
+      ],
+      "title": "PE32 AI PoP-hostile check (0x00414eb0), single-step approach (0x00417350), and snapshot helper (0x00428e40)"
     }
   ],
   "evidence": [

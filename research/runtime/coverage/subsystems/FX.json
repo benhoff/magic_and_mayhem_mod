@@ -249,6 +249,75 @@
         "tests/renderer-pe32-vfx-particles-test.cpp"
       ],
       "title": "PE32 3D trail/lightning emitter dispatch (0x004e0480) and segment helper (0x004df9a0)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md",
+        "research/runtime/cure-effect.md"
+      ],
+      "evidence": [],
+      "id": "FX.pe32-effect-tracking-and-vfx-emitters-250b",
+      "implementation": [
+        "apps/scene-session/session_compose_particles.cpp",
+        "apps/native-encounter/spell_catalog_advance.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4750400,
+          "build": "nocd-40209ca7",
+          "scope": "Effect world-cell producer helper (283 B, world_cell_producer.hpp)."
+        },
+        {
+          "address": 4756736,
+          "build": "nocd-40209ca7",
+          "scope": "Effect::TrackCreatureOffsetXY (432 B): toroidal XY creature tracking + map-cell relink."
+        },
+        {
+          "address": 4757664,
+          "build": "nocd-40209ca7",
+          "scope": "Effect::TrackCreatureExactXYZ (423 B): toroidal exact XYZ creature tracking + map-cell relink."
+        },
+        {
+          "address": 4825936,
+          "build": "nocd-40209ca7",
+          "scope": "Cure sparkle burst particle helper (325 B, cure-effect.md); uses visual-only PRNG 0x006574c8."
+        },
+        {
+          "address": 4826624,
+          "build": "nocd-40209ca7",
+          "scope": "Effect world-cell producer helper (367 B, world_cell_producer.hpp)."
+        },
+        {
+          "address": 4839200,
+          "build": "nocd-40209ca7",
+          "scope": "EffectManager::SpawnFloatingNumber (491 B): EVT 1/2/3-digit EffectType 0x52 visual counter."
+        },
+        {
+          "address": 5372832,
+          "build": "nocd-40209ca7",
+          "scope": "Blood spray particle helper (436 B); verified visual-only PRNG 0x006574c8 (zero simulation PRNG drift)."
+        },
+        {
+          "address": 5531552,
+          "build": "nocd-40209ca7",
+          "scope": "Particle RGB jitter helper (254 B); verified visual-only PRNG 0x006574c8 (zero simulation PRNG drift)."
+        }
+      ],
+      "scope": "Static PE32 recovery accounting for 8 250-499 B effect creature-tracking, world-cell producer, floating-number, and visual-only particle helpers (all particle RNG draws verified on 0x006574c8). Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "effects",
+      "tests": [
+        "tests/renderer-pe32-vfx-particles-test.cpp"
+      ],
+      "title": "PE32 effect creature-tracking, world-cell producer, and visual-only particle helpers (250-499 B)"
     }
   ],
   "evidence": [

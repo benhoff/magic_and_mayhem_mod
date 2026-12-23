@@ -249,6 +249,39 @@
         "tools/verify-pe32-world-tick-order.py"
       ],
       "title": "PE32 world-tick ordering, subsystem cadence, and mapgen setup anchors"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "evidence": [],
+      "id": "WORLD.pe32-army-init-250b",
+      "implementation": [
+        "apps/native-encounter/realm_battle.cpp",
+        "apps/native-encounter/campaign_mission_init.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4613152,
+          "build": "nocd-40209ca7",
+          "scope": "ArmyManager::InitArmies (387 B): 8-slot army reset, %s%d defaults, symmetric alliance matrix."
+        }
+      ],
+      "scope": "Static PE32 recovery accounting for ArmyManager::InitArmies (0x00466420) 8-slot army reset and symmetric alliance matrix initialization mirrored in native realm/campaign setup. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "world",
+      "tests": [
+        "tests/native-realm-battle-test.cpp"
+      ],
+      "title": "PE32 8-slot army reset and alliance matrix initializer (0x00466420)"
     }
   ],
   "evidence": [

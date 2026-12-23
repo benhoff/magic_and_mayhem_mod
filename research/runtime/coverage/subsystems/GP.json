@@ -1051,6 +1051,61 @@
         "tests/native-campaign-mission-test.cpp"
       ],
       "title": "PE32 Group 1 EVT and campaign mission outcome parity helpers (250-499 B)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "evidence": [],
+      "id": "GP.pe32-artifact-pedestal-drop-and-evt-defaults-250b",
+      "implementation": [
+        "assets/scenario_script.hpp",
+        "apps/native-encounter/combat_world_artifacts.cpp",
+        "apps/native-encounter/campaign_mission_actions.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4624752,
+          "build": "nocd-40209ca7",
+          "scope": "ArtifactManager::SpawnWorldObjectOrTriggerPedestal (403 B): pedestal 0x32 cardinal scan + 0xd9..0xdc trigger + 0x35..0x38 +0x76=1 flag; pedestal parity verification open."
+        },
+        {
+          "address": 4625632,
+          "build": "nocd-40209ca7",
+          "scope": "ArtifactManager::FindDropCell (472 B): 25-entry 5x5 spiral x 5 Z levels (z+2..z-2) toroidal drop-cell search; parity verification open."
+        },
+        {
+          "address": 5610880,
+          "build": "nocd-40209ca7",
+          "scope": "ScriptEvent command-payload union default initializer (326 B) mirrored in assets/scenario_script.hpp."
+        },
+        {
+          "address": 5611216,
+          "build": "nocd-40209ca7",
+          "scope": "ScriptEvent dialogue-payload union default initializer (313 B) mirrored in assets/scenario_script.hpp."
+        },
+        {
+          "address": 5611536,
+          "build": "nocd-40209ca7",
+          "scope": "ScriptEvent deployment-payload union default initializer (384 B) mirrored in assets/scenario_script.hpp."
+        }
+      ],
+      "scope": "Static PE32 recovery accounting for 2 artifact pedestal/drop-cell rules (0x00469170, 0x004694e0, native parity verification still open) and 3 ScriptEvent union default initializers (0x00559d80, 0x00559ed0, 0x0055a010) mirrored in assets/scenario_script.hpp. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "gameplay",
+      "tests": [
+        "tests/scenario-runner-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp"
+      ],
+      "title": "PE32 artifact pedestal/drop-cell rules (0x00469170, 0x004694e0) and ScriptEvent default initializers (250-499 B)"
     }
   ],
   "evidence": [
