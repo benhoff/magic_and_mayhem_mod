@@ -865,7 +865,7 @@ void PureNativeCampaignWindow::finishActiveBattle(
             .arg(state_.experiencePoints)
             .arg(qulonglong(state_.progression.spellbook().grimoire.size()))
             .arg(qulonglong(state_.progression.spellbook().unlockedSpells.size()));
-    display.rating = QStringLiteral("Master of Magic & Mayhem");
+    // Leave display.rating empty on Victory so the bottom-right totals pill box renders XP gained.
   } else {
     QString defeatReason;
     if (!victory && uiConfig_) {
@@ -888,7 +888,10 @@ void PureNativeCampaignWindow::finishActiveBattle(
             : QStringLiteral("%1%2 withdrew from %3 without earning XP. "
                              "Return to Realm Viewer to regroup or retry.")
                   .arg(defeatReason, state_.wizardName, region.name);
-    display.rating = state_.wizardRating();
+    // Victory artwork has the dedicated bottom-right totals pill box (and summary already includes
+    // wizardRating); Defeat artwork has no pill box and displays Rating at bottom-left.
+    if (!victory)
+      display.rating = state_.wizardRating();
   }
 
   battleResult_->setResults(display);

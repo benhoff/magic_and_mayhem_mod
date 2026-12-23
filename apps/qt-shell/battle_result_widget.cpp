@@ -1,10 +1,13 @@
 #include "battle_result_widget.hpp"
 #include "menu_assets.hpp"
+#include <QFontMetrics>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QPainter>
 #include <QPushButton>
+#include <algorithm>
 #include <stdexcept>
+#include <vector>
 
 namespace {
 int alignment(const QString& value) {
@@ -18,6 +21,30 @@ int fontSize(const QString& value) {
     if (value == "SMALL") return 20;
     throw std::runtime_error("Invalid result font role");
 }
+void fitLabelFont(QLabel* label, QFont font, double scale, bool wrapped, int horizontalMarginPx = 0) {
+    const QString text = label->text();
+    if (text.isEmpty() || label->width() <= 0 || label->height() <= 0) {
+        label->setFont(font);
+        return;
+    }
+    const int availW = qMax(1, label->width() - horizontalMarginPx);
+    const int availH = qMax(1, label->height());
+    const int minPx = qMax(6, qRound(10.0 * scale));
+    if (wrapped) {
+        const int flags = int(label->alignment()) | Qt::TextWordWrap;
+        while (font.pixelSize() > minPx) {
+            const QFontMetrics fm(font);
+            const QRect bounds = fm.boundingRect(QRect(0, 0, availW, 10000), flags, text);
+            if (bounds.width() <= availW && bounds.height() <= availH) break;
+            font.setPixelSize(font.pixelSize() - 1);
+        }
+    } else {
+        while (font.pixelSize() > minPx && QFontMetrics(font).horizontalAdvance(text) > availW) {
+            font.setPixelSize(font.pixelSize() - 1);
+        }
+    }
+    label->setFont(font);
+}
 }
 BattleResultWidget::BattleResultWidget(QWidget* parent) : QWidget(parent) {
     resize(800,600); setMinimumSize(320,240);
@@ -26,6 +53,7 @@ BattleResultWidget::BattleResultWidget(QWidget* parent) : QWidget(parent) {
         labels_[i]->setObjectName(QString("battleResultText%1").arg(i+1));
         labels_[i]->setTextFormat(Qt::PlainText);
         labels_[i]->setStyleSheet("color: #3e2313; background: transparent;");
+        if (i==19) labels_[i]->setWordWrap(true);
         fontSizes_[i]=26; alignments_[i]=Qt::AlignLeft | Qt::AlignVCenter;
     }
     title_=new QLabel(this); title_->setObjectName("battleResultTitle");
@@ -83,30 +111,113 @@ void BattleResultWidget::setResults(const Results& results) {
     }
     labels_[0]->setVisible(anyReward); labels_[1]->setVisible(anyReward);
     // Rating and totals occupy overlapping rectangles in the installed layouts.
-    const bool totals=results.rating.isEmpty() && !results.totalPoints.isEmpty();
+    const QString trimmedRating=results.rating.trimmed();
+    const bool totals=trimmedRating.isEmpty() && !results.totalPoints.isEmpty();
     labels_[16]->setVisible(totals); labels_[17]->setVisible(totals);
     labels_[17]->setText(results.totalPoints);
     labels_[18]->setText("/  "+results.maximumPoints);
     labels_[18]->setVisible(totals && !results.maximumPoints.isEmpty());
     labels_[19]->setText(results.summary); labels_[19]->setVisible(!results.summary.isEmpty());
-    labels_[20]->setText(ratingLabel_+" "+results.rating); labels_[20]->setVisible(!results.rating.isEmpty());
+    const QString ratingText=
+        (!ratingLabel_.isEmpty() && trimmedRating.startsWith(ratingLabel_,Qt::CaseInsensitive))
+            ? trimmedRating
+            : (ratingLabel_.isEmpty() ? trimmedRating : (ratingLabel_+QLatin1Char(' ')+trimmedRating));
+    labels_[20]->setText(ratingText); labels_[20]->setVisible(!trimmedRating.isEmpty());
+    arrange();
 }
 void BattleResultWidget::setOriginalReport(const QString& title,const std::array<QString,21>& texts) {
     title_->setText(title);title_->setVisible(!title.isEmpty());
     for(int i=0;i<21;++i){labels_[i]->setText(texts[i]);labels_[i]->setVisible(!texts[i].isEmpty());}
+    arrange();
 }
 QRect BattleResultWidget::contentRect() const { return mnm::ui::menuContentRect(size()); }
 void BattleResultWidget::focusContinue() { continue_->setFocus(Qt::OtherFocusReason); }
 void BattleResultWidget::arrange() {
     const auto canvas=contentRect(); const double scale=canvas.width()/800.0;
     auto map=[&](const QRect& r) { return QRect(canvas.x()+qRound(r.x()*scale),canvas.y()+qRound(r.y()*scale),qRound(r.width()*scale),qRound(r.height()*scale)); };
-    for (int i=0;i<21;++i) {
-        labels_[i]->setGeometry(map(rectangles_[i]));
-        auto font=mnm::ui::menuFont(this,fontSizes_[i]==26?mnm::ui::MenuFontRole::Heading:mnm::ui::MenuFontRole::Body,scale); labels_[i]->setFont(font);
+    std::array<QRect,21> layoutRects=rectangles_;
+
+    // Keep Victory summary inside the inner parchment frame (x=18..782, y=100..486)
+    // and maximum-points readout inside the bottom-right ornate pill box (right<=776).
+    if (outcome_==Outcome::Victory) {
+        if (layoutRects[19].isValid() && (layoutRects[19].left()<36 || layoutRects[19].right()>764)) {
+            const int left=qMax(layoutRects[19].left(),36);
+            const int right=qMin(layoutRects[19].right(),764);
+            if (right>left) {
+                const bool inFooterBand=layoutRects[19].top()>=425 && layoutRects[19].bottom()<=485;
+                const int top=inFooterBand ? qMin(layoutRects[19].top(),430) : layoutRects[19].top();
+                const int bottom=inFooterBand ? 478 : layoutRects[19].bottom();
+                layoutRects[19]=QRect(QPoint(left,top),QPoint(right,bottom));
+            }
+        }
+        if (layoutRects[18].isValid() && layoutRects[18].left()>=650 && layoutRects[18].right()>776) {
+            layoutRects[18].setRight(776);
+        }
     }
-    // Native banner placement: the CFG provides no title rectangle.
-    title_->setGeometry(map(QRect(50,25,700,55)));
-    auto titleFont=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Heading,scale); title_->setFont(titleFont);
+
+    // Compact active reward rows inside the available vertical band when 6-7 rows would
+    // otherwise overlap the summary line, cross the Victory parchment frame border, or collide
+    // with the totals/rating footer.
+    std::vector<int> activeRows;
+    activeRows.reserve(7);
+    for (int row=0;row<7;++row) {
+        if (!labels_[2+row*2]->isHidden() || !labels_[3+row*2]->isHidden()) activeRows.push_back(row);
+    }
+    if (!activeRows.empty() && layoutRects[2].isValid()) {
+        const bool hasHeader=(!labels_[0]->isHidden() && layoutRects[0].isValid()) ||
+                             (!labels_[1]->isHidden() && layoutRects[1].isValid());
+        const int headerBottom=hasHeader
+            ? qMax(labels_[0]->isHidden()?0:layoutRects[0].bottom(),
+                   labels_[1]->isHidden()?0:layoutRects[1].bottom())
+            : 0;
+        const int firstRowTop=layoutRects[2+activeRows.front()*2].top();
+        int rowsBottom=continueRect_.isValid() ? (continueRect_.top()-8) : 540;
+        if (outcome_==Outcome::Victory && headerBottom>0 && headerBottom<180 && rowsBottom>478) {
+            rowsBottom=478;
+        }
+        if (!labels_[19]->isHidden() && layoutRects[19].isValid() && layoutRects[19].top()>firstRowTop) {
+            rowsBottom=qMin(rowsBottom,layoutRects[19].top()-6);
+        }
+        for (int footerIdx:{16,17,18,20}) {
+            if (!labels_[footerIdx]->isHidden() && layoutRects[footerIdx].isValid() &&
+                layoutRects[footerIdx].top()>firstRowTop) {
+                rowsBottom=qMin(rowsBottom,layoutRects[footerIdx].top()-6);
+            }
+        }
+        bool needsCompact=false;
+        for (int row:activeRows) {
+            const int bottom=qMax(layoutRects[2+row*2].bottom(),layoutRects[3+row*2].bottom());
+            if (bottom>rowsBottom) { needsCompact=true; break; }
+        }
+        if (needsCompact) {
+            const int bandTop=(hasHeader && headerBottom>0 && headerBottom<firstRowTop)
+                ? (headerBottom+6) : firstRowTop;
+            const int count=int(activeRows.size());
+            if (rowsBottom>bandTop && count>0) {
+                const int avail=rowsBottom-bandTop;
+                const int pitch=avail/count;
+                const int rowH=qMin(35,qMax(18,pitch-2));
+                for (int k=0;k<count;++k) {
+                    const int row=activeRows[std::size_t(k)];
+                    const int y=bandTop+k*pitch;
+                    layoutRects[2+row*2]=QRect(layoutRects[2+row*2].x(),y,layoutRects[2+row*2].width(),rowH);
+                    layoutRects[3+row*2]=QRect(layoutRects[3+row*2].x(),y,layoutRects[3+row*2].width(),rowH);
+                }
+            }
+        }
+    }
+
+    for (int i=0;i<21;++i) {
+        labels_[i]->setGeometry(map(layoutRects[i]));
+        auto font=mnm::ui::menuFont(this,fontSizes_[i]==26?mnm::ui::MenuFontRole::Heading:mnm::ui::MenuFontRole::Body,scale);
+        const bool isRewardText=(i>=2 && i<16 && (i%2)==0);
+        const int marginPx=isRewardText ? qRound(8.0*scale) : 0;
+        fitLabelFont(labels_[i],font,scale,i==19,marginPx);
+    }
+    // Native banner placement: the CFG provides no title rectangle; keep inside ornate end-caps.
+    title_->setGeometry(map(QRect(110,25,580,55)));
+    auto titleFont=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Heading,scale);
+    fitLabelFont(title_,titleFont,scale,false);
     continue_->setGeometry(map(continueRect_));
     auto font=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Heading,scale); continue_->setFont(font);
 }
