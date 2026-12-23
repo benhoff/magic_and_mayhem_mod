@@ -85,20 +85,20 @@
   "builds": [
     {
       "id": "nocd-40209ca7",
-      "inventory": "research/runtime/alternate-completion-results-20261026/binary-nocd-region-builder01.json",
-      "inventory_sha256": "438a39a2b9d233c831006750b3f4bbc60bba1bcc7316a26330954652c9193c9a",
+      "inventory": "research/runtime/pe32-live-parity-20261223/binary-nocd-20261223.json",
+      "inventory_sha256": "9df3bb87c04916e66b0e8644de2f027b75527c8602d920769fb770641ab15eac",
       "source_sha256": "40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168"
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-4aab79a252013781dad730f01a3366ef45d328e724c425076e5f485a6aff7eb1.json",
-    "sha256": "4aab79a252013781dad730f01a3366ef45d328e724c425076e5f485a6aff7eb1"
+    "path": "research/runtime/coverage/evidence-dependencies-43d4cb2ef1f07227e6418f8fd4098838913a56e17ac1897c872fa74530161992.json",
+    "sha256": "43d4cb2ef1f07227e6418f8fd4098838913a56e17ac1897c872fa74530161992"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-4ff662eddf9469809263c60ca071a399fdef546ee6ad8c5c6e617149f4c39f79.json",
-    "sha256": "4ff662eddf9469809263c60ca071a399fdef546ee6ad8c5c6e617149f4c39f79"
+    "path": "research/runtime/coverage/source-index-b936e742b344f3a0bf400a45e8b8f1715532fece56aba97209011e7998b3e36c.json",
+    "sha256": "b936e742b344f3a0bf400a45e8b8f1715532fece56aba97209011e7998b3e36c"
   },
   "dispatch_tables": [
     {
@@ -12679,7 +12679,7 @@
         "scenarios": 111
       },
       "path": "research/runtime/coverage/subsystems/AI.json",
-      "sha256": "5fa4ac3a499ee3f7460e36d30115c476538d7984eed57cefd8791a724047dc8a",
+      "sha256": "5ca65994b95fc582131734a1fd0b4087b6f732c80274b131dc2a327273bcd462",
       "subsystem": "AI"
     },
     {
@@ -12695,11 +12695,11 @@
     {
       "counts": {
         "behaviors": 26,
-        "evidence": 30,
-        "scenarios": 4
+        "evidence": 31,
+        "scenarios": 5
       },
       "path": "research/runtime/coverage/subsystems/AS.json",
-      "sha256": "12b42ffbccdf6cd7f28d30682cef902502301974266f581640bf84edc7af7337",
+      "sha256": "a7b98c5229e4ebae378c8a92e56771d23bb469eb67a4519509e9e699b051e302",
       "subsystem": "AS"
     },
     {
@@ -12729,7 +12729,7 @@
         "scenarios": 4
       },
       "path": "research/runtime/coverage/subsystems/CAST.json",
-      "sha256": "170b17e532fea44dc2561cdf3d7dac64a6b33db5e34cf7f4657003ffb2eef24e",
+      "sha256": "0cc7ee7e986e9be48cf127f3f58af18b7ba791ed6b63606dccac3bdcedbcd782",
       "subsystem": "CAST"
     },
     {
@@ -12739,7 +12739,7 @@
         "scenarios": 2
       },
       "path": "research/runtime/coverage/subsystems/CB.json",
-      "sha256": "76885c3cf8df2d6a3fe5873ef321d6416baa44468417de9f81978fed1bfce844",
+      "sha256": "2d284eea8cf6f4bf62ba57e11d3cd90b100e5757bb32067c89ace435ba529593",
       "subsystem": "CB"
     },
     {
@@ -12829,7 +12829,7 @@
         "scenarios": 1
       },
       "path": "research/runtime/coverage/subsystems/MV.json",
-      "sha256": "36966b1c80a8005f9e3c6cd037a8b11673f216ab3768168427fb0e200592b583",
+      "sha256": "60e2869ba23f3768bf053d5d3a628a4bfa5a57c4d8bce591cf63e57984b7875b",
       "subsystem": "MV"
     },
     {
@@ -12869,7 +12869,7 @@
         "scenarios": 0
       },
       "path": "research/runtime/coverage/subsystems/PF.json",
-      "sha256": "b5c72e31032279f57e16f2fa1e0612178294b2f9d15b6a5bde198b6cb69010e2",
+      "sha256": "df2ddf7cb6a89614a88d617b0af13e7703be92bb6a00d9c882bd78f4f8442750",
       "subsystem": "PF"
     },
     {
@@ -12925,11 +12925,11 @@
     {
       "counts": {
         "behaviors": 0,
-        "evidence": 916,
-        "scenarios": 202
+        "evidence": 918,
+        "scenarios": 204
       },
       "path": "research/runtime/coverage/subsystems/SHARED.json",
-      "sha256": "cfe33bb29455befa5c25522c3c0a43b0f8e176d9d94caf49c115ca1ece7b9b01",
+      "sha256": "f3ed955269ed29749b54306c517b997ef1f5c478db815d72e9696de6d530d7d6",
       "subsystem": "SHARED"
     },
     {

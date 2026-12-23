@@ -162,7 +162,9 @@
         "NS25.control-native",
         "NS25.control-original-v2",
         "NS25.control-native-v2",
-        "NS68.encounter-control-original"
+        "NS68.encounter-control-original",
+        "PE32.micro-diff-fine33-20261223",
+        "PE32.level1-unmod-parity-20261223"
       ],
       "id": "AI.creature-control",
       "implementation": [
@@ -211,14 +213,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "headless",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "creature-control",
       "tests": [
         "tests/creature-control-test.cpp",
-        "tools/test-creature-control.py"
+        "tools/test-creature-control.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Creature AI orchestration and target selection",
       "validation_dependencies": [
@@ -251,7 +255,8 @@
         "NS26.autonomy-initial-original",
         "NS26.autonomy-initial-native",
         "NS26.autonomy-original",
-        "NS26.autonomy-native"
+        "NS26.autonomy-native",
+        "PE32.micro-diff-fine33-20261223"
       ],
       "id": "AI.world-object-selection",
       "implementation": [
@@ -281,14 +286,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "headless",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "creature-autonomy",
       "tests": [
         "tests/creature-autonomy-test.cpp",
-        "tools/test-creature-autonomy.py"
+        "tools/test-creature-autonomy.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Interaction and world-object destination decisions",
       "validation_dependencies": [
@@ -393,7 +400,9 @@
         "NS26.autonomy-initial-original",
         "NS26.autonomy-initial-native",
         "NS26.autonomy-original",
-        "NS26.autonomy-native"
+        "NS26.autonomy-native",
+        "PE32.micro-diff-fine33-20261223",
+        "PE32.level1-unmod-parity-20261223"
       ],
       "id": "AI.immediate-defense",
       "implementation": [
@@ -428,14 +437,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "headless",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "creature-autonomy",
       "tests": [
         "tests/creature-autonomy-test.cpp",
-        "tools/test-creature-autonomy.py"
+        "tools/test-creature-autonomy.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Immediate nearby opponent selection",
       "validation_dependencies": [

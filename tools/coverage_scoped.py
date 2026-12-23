@@ -1284,7 +1284,7 @@ def _capture(root, base, staged=False, *, verified_objects=None):
         if verified_objects is not None:
             shared_state["verified_objects"] = verified_objects
         first, _, _ = scoped_snapshot(before, old, olddeps, changed, bids, eids, wide, trusted_archives,
-                                      old_evidence, historical_builds, evidence_fields, trusted_frozen,
+                                      old_evidence, set(old_builds), evidence_fields, trusted_frozen,
                                       shared_state=shared_state, trusted_receipt_index=trusted_receipts)
         second, report, journal = scoped_snapshot(
             after, new, newdeps, changed, bids, eids, wide, trusted_archives,

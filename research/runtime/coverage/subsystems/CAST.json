@@ -8,7 +8,8 @@
       ],
       "evidence": [
         "NS36.descriptor-original",
-        "NS36.descriptor-native"
+        "NS36.descriptor-native",
+        "PE32.micro-diff-fine33-20261223"
       ],
       "id": "CAST.descriptor-expansion",
       "implementation": [
@@ -27,14 +28,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "none",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "casting",
       "tests": [
         "tests/cast-descriptor-test.cpp",
-        "tools/test-cast-descriptor.py"
+        "tools/test-cast-descriptor.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Original packed cast descriptor expansion",
       "validation_dependencies": [
@@ -62,7 +65,8 @@
         "NS37.admission-static-v1",
         "NS37.admission-static-v2",
         "NS37.admission-original",
-        "NS37.admission-native"
+        "NS37.admission-native",
+        "PE32.micro-diff-fine33-20261223"
       ],
       "id": "CAST.admission",
       "implementation": [
@@ -82,14 +86,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "none",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "casting",
       "tests": [
         "tests/cast-admission-test.cpp",
-        "tools/test-cast-admission.py"
+        "tools/test-cast-admission.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Original cast admission and secondary dispatch",
       "validation_dependencies": [
@@ -127,7 +133,8 @@
       "evidence": [
         "CURE01.effect-original",
         "CURE01.effect-native",
-        "NS87.cure-effect-original"
+        "NS87.cure-effect-original",
+        "PE32.micro-diff-fine33-20261223"
       ],
       "id": "CAST.cure-effect",
       "implementation": [
@@ -146,14 +153,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "none",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "casting",
       "tests": [
         "tests/cure-effect-test.cpp",
-        "tools/test-cure-effect.py"
+        "tools/test-cure-effect.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Original Cure effect dispatch",
       "validation_dependencies": [
@@ -229,7 +238,8 @@
       ],
       "evidence": [
         "CURE02.services-original",
-        "CURE02.services-native"
+        "CURE02.services-native",
+        "PE32.micro-diff-fine33-20261223"
       ],
       "id": "CAST.cure-status-cleanup",
       "implementation": [
@@ -253,14 +263,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "none",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "casting",
       "tests": [
         "tests/cure-services-test.cpp",
-        "tools/test-cure-services.py"
+        "tools/test-cure-services.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Cure status and associated audio cleanup",
       "validation_dependencies": [
@@ -292,7 +304,8 @@
       ],
       "evidence": [
         "CURE02.services-original",
-        "CURE02.services-native"
+        "CURE02.services-native",
+        "PE32.micro-diff-fine33-20261223"
       ],
       "id": "CAST.resource-change",
       "implementation": [
@@ -316,14 +329,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "none",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "casting",
       "tests": [
         "tests/cure-services-test.cpp",
-        "tools/test-cure-services.py"
+        "tools/test-cure-services.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Cast resource mutation and chargeable type predicate",
       "validation_dependencies": [
@@ -477,7 +492,8 @@
       "evidence": [
         "PROJECTILE01.original",
         "PROJECTILE01.native",
-        "NS87.projectile-original"
+        "NS87.projectile-original",
+        "PE32.micro-diff-fine33-20261223"
       ],
       "id": "CAST.projectile-update",
       "implementation": [
@@ -501,14 +517,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "none",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "casting",
       "tests": [
         "tests/projectile-test.cpp",
-        "tools/test-projectile.py"
+        "tools/test-projectile.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Original type3 projectile update and actor impact",
       "validation_dependencies": [

@@ -459,7 +459,8 @@
         "research/runtime/native-creature-providers.md"
       ],
       "evidence": [
-        "NS66.line-admission-original"
+        "NS66.line-admission-original",
+        "PE32.micro-diff-fine33-20261223"
       ],
       "id": "PF.creature-line-admission",
       "implementation": [
@@ -478,14 +479,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "none",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "pathfinding",
       "tests": [
         "tests/route-line-reference.cpp",
-        "tools/test-route-line.py"
+        "tools/test-route-line.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Original greedy movement line and diagonal reach admission",
       "validation_dependencies": [
@@ -519,7 +522,8 @@
         "research/runtime/native-encounter-support.md"
       ],
       "evidence": [
-        "NS67.encounter-support-original"
+        "NS67.encounter-support-original",
+        "PE32.micro-diff-fine33-20261223"
       ],
       "id": "PF.large-footprint-height-4f3260",
       "implementation": [
@@ -538,14 +542,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "none",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "pathfinding",
       "tests": [
         "tests/encounter-support-reference.cpp",
-        "tools/test-encounter-support.py"
+        "tools/test-encounter-support.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Four-cell large-footprint terrain height",
       "validation_dependencies": [

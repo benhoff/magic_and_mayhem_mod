@@ -398,7 +398,8 @@
         "assets/README.md"
       ],
       "evidence": [
-        "REVIEW.AS.wizard"
+        "REVIEW.AS.wizard",
+        "PE32.init-parity-all37-20261223"
       ],
       "id": "AS.wizard",
       "implementation": [
@@ -415,15 +416,17 @@
       ],
       "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "assets",
       "tests": [
-        "tests/wizard-loader-test.cpp"
+        "tests/wizard-loader-test.cpp",
+        "tools/verify-pe32-init-parity.py",
+        "tests/test-pe32-init-parity.py"
       ],
       "title": "Wizard records"
     },
@@ -583,7 +586,9 @@
         "research/formats/scenario-scripts-and-triggers.md"
       ],
       "evidence": [
-        "REVIEW.AS.mps"
+        "REVIEW.AS.mps",
+        "PE32.init-parity-all37-20261223",
+        "PE32.level1-unmod-parity-20261223"
       ],
       "id": "AS.mps",
       "implementation": [
@@ -603,18 +608,22 @@
       ],
       "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "assets",
       "tests": [
         "tests/mps-loader-test.cpp",
         "tests/scenario-script-loader-test.cpp",
         "tests/test-scenario-inventory.py",
-        "tests/scenario-script-replay-test.cpp"
+        "tests/scenario-script-replay-test.cpp",
+        "tools/verify-pe32-init-parity.py",
+        "tests/test-pe32-init-parity.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Placement records"
     },
@@ -626,7 +635,9 @@
         "research/formats/scenario-scripts-and-triggers.md"
       ],
       "evidence": [
-        "REVIEW.AS.evt"
+        "REVIEW.AS.evt",
+        "PE32.init-parity-all37-20261223",
+        "PE32.level1-unmod-parity-20261223"
       ],
       "id": "AS.evt",
       "implementation": [
@@ -643,15 +654,19 @@
       ],
       "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "assets",
       "tests": [
-        "tests/evt-loader-test.cpp"
+        "tests/evt-loader-test.cpp",
+        "tools/verify-pe32-init-parity.py",
+        "tests/test-pe32-init-parity.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Area records"
     },
@@ -798,7 +813,8 @@
         "assets/README.md"
       ],
       "evidence": [
-        "REVIEW.AS.nod"
+        "REVIEW.AS.nod",
+        "PE32.init-parity-all37-20261223"
       ],
       "id": "AS.nod",
       "implementation": [
@@ -815,15 +831,17 @@
       ],
       "scope": "Read-only owned data and strict malformed-input handling; original allocation, file API failures and runtime entity creation remain separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "assets",
       "tests": [
-        "tests/nod-loader-test.cpp"
+        "tests/nod-loader-test.cpp",
+        "tools/verify-pe32-init-parity.py",
+        "tests/test-pe32-init-parity.py"
       ],
       "title": "Node and edge records"
     },
@@ -1981,6 +1999,48 @@
       "scope": "Original-loaded9ec512d4checkpoint envelope and relative path fields;native world decoder still rejects at300.",
       "sha256": "14c712954a29ce69ee14c3afdb7a3fe4f609bae9ceba97833b1385021d02d41d",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/live_equivalence"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified"
+        },
+        {
+          "equals": 37,
+          "pointer": "/regions_compared"
+        },
+        {
+          "equals": 37,
+          "pointer": "/zero_divergence_regions"
+        },
+        {
+          "equals": 0,
+          "pointer": "/total_divergences"
+        },
+        {
+          "equals": 0,
+          "pointer": "/static_table_divergences"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "equivalence_pointer": "/live_equivalence",
+      "id": "PE32.init-parity-all37-20261223",
+      "kind": "live_equivalence",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/pe32-live-parity-20261223/init-parity-all37.json",
+      "scope": "Live headless Wine Chaos.exe (40209ca7) vs pure-native native-pe32-parity-dump across all 37 campaign regions (9 Celtic, 12 Greek, 16 Medieval) at seed 18 plus all 4 static engine tables (28 species, 7 HTH matrices, 103 spells, 123 object specs) with zero divergences. Proves deterministic battle initialization; multi-seed and live replacement remain separate.",
+      "sha256": "b0a0d5a1fe97438e08d90177a772bc43a6caf3aa5505670587bf1f7dc8991d49",
+      "sources_pointer": "/sources"
     }
   ],
   "scenarios": [
@@ -2069,6 +2129,25 @@
         "tests/test-tag-loader.py"
       ],
       "title": "Installed sprite-table application workflow"
+    },
+    {
+      "behaviors": [
+        "AS.mps",
+        "AS.evt",
+        "AS.wizard",
+        "AS.nod"
+      ],
+      "evidence": [
+        "PE32.init-parity-all37-20261223"
+      ],
+      "id": "PE32.init-parity-all37-20261223",
+      "level": "live_equivalence",
+      "scope": "Live headless Wine Chaos.exe (40209ca7) vs pure-native native-pe32-parity-dump across all 37 campaign regions (9 Celtic, 12 Greek, 16 Medieval) at seed 18 plus all 4 static engine tables (28 species, 7 HTH matrices, 103 spells, 123 object specs) with zero divergences. Proves deterministic battle initialization; multi-seed and live replacement remain separate.",
+      "tests": [
+        "tools/verify-pe32-init-parity.py",
+        "tests/test-pe32-init-parity.py"
+      ],
+      "title": "Exhaustive 37/37 campaign region tick-1 PE32 init-parity (seed 18)"
     }
   ],
   "schema": 1,

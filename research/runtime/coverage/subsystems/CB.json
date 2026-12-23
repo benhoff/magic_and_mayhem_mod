@@ -12,7 +12,8 @@
         "NS24.health-native",
         "NS25.health-regression-original",
         "NS25.health-regression-native",
-        "NS68.encounter-health-original"
+        "NS68.encounter-health-original",
+        "PE32.micro-diff-fine33-20261223"
       ],
       "id": "CB.ordinary-health",
       "implementation": [
@@ -46,14 +47,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "headless",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "combat",
       "tests": [
         "tests/ordinary-health-test.cpp",
-        "tools/test-ordinary-health.py"
+        "tools/test-ordinary-health.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Ordinary creature signed health and lethal projection",
       "validation_dependencies": [
@@ -100,7 +103,8 @@
         "NS24.health-native",
         "NS25.health-regression-original",
         "NS25.health-regression-native",
-        "NS68.encounter-health-original"
+        "NS68.encounter-health-original",
+        "PE32.micro-diff-fine33-20261223"
       ],
       "id": "CB.defended-damage",
       "implementation": [
@@ -119,14 +123,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "headless",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "combat",
       "tests": [
         "tests/ordinary-health-test.cpp",
-        "tools/test-ordinary-health.py"
+        "tools/test-ordinary-health.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Ordinary creature defended damage admission",
       "validation_dependencies": [
@@ -172,7 +178,9 @@
         "NS24.melee-native",
         "NS25.melee-regression-original",
         "NS25.melee-regression-native",
-        "NS68.encounter-melee-original"
+        "NS68.encounter-melee-original",
+        "PE32.micro-diff-fine33-20261223",
+        "PE32.level1-unmod-parity-20261223"
       ],
       "id": "CB.ordinary-melee",
       "implementation": [
@@ -206,14 +214,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "headless",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "combat",
       "tests": [
         "tests/ordinary-melee-test.cpp",
-        "tools/test-ordinary-melee.py"
+        "tools/test-ordinary-melee.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Ordinary type17 melee arithmetic and original random draw ordering",
       "validation_dependencies": [
@@ -263,7 +273,8 @@
         "NS24.melee-native",
         "NS25.melee-regression-original",
         "NS25.melee-regression-native",
-        "NS68.encounter-melee-original"
+        "NS68.encounter-melee-original",
+        "PE32.micro-diff-fine33-20261223"
       ],
       "id": "CB.melee-animation-event",
       "implementation": [
@@ -293,14 +304,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "headless",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "combat",
       "tests": [
         "tests/ordinary-melee-test.cpp",
-        "tools/test-ordinary-melee.py"
+        "tools/test-ordinary-melee.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Original main melee action event and installed forward animation timing",
       "validation_dependencies": [
@@ -350,7 +363,8 @@
         "NS25.control-native",
         "NS25.control-original-v2",
         "NS25.control-native-v2",
-        "NS68.encounter-control-original"
+        "NS68.encounter-control-original",
+        "PE32.micro-diff-fine33-20261223"
       ],
       "id": "CB.melee-reach",
       "implementation": [
@@ -379,14 +393,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "headless",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "creature-control",
       "tests": [
         "tests/creature-control-test.cpp",
-        "tools/test-creature-control.py"
+        "tools/test-creature-control.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Melee footprints and diagonal admission",
       "validation_dependencies": [
@@ -406,7 +422,8 @@
         "NS25.control-native",
         "NS25.control-original-v2",
         "NS25.control-native-v2",
-        "NS68.encounter-control-original"
+        "NS68.encounter-control-original",
+        "PE32.micro-diff-fine33-20261223"
       ],
       "id": "CB.creature-stun",
       "implementation": [
@@ -446,14 +463,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "headless",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "creature-control",
       "tests": [
         "tests/creature-control-test.cpp",
-        "tools/test-creature-control.py"
+        "tools/test-creature-control.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Stun admission, action timer and knockback",
       "validation_dependencies": [
@@ -764,7 +783,8 @@
         "research/runtime/native-installed-encounter.md"
       ],
       "evidence": [
-        "NS68.encounter-melee-original"
+        "NS68.encounter-melee-original",
+        "PE32.micro-diff-fine33-20261223"
       ],
       "id": "CB.melee-charge-50c4ea",
       "implementation": [
@@ -798,14 +818,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "none",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "combat",
       "tests": [
         "tests/ordinary-melee-test.cpp",
-        "tools/test-ordinary-melee.py"
+        "tools/test-ordinary-melee.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Original consumed melee charge bonus",
       "validation_dependencies": [

@@ -3,6 +3,80 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Combined-Tree Live Wine PE32 Parity Sweep, Refreshed `nocd-40209ca7` Ghidra Inventory & 26 `live_equivalence` Promotions (`research/runtime/coverage/`, `tools/coverage_scoped.py`, `tools/verify-pe32-micro-diff.py`), 2026-12-23
+
+Executed a full combined-tree live headless Wine `Chaos.exe` (`40209ca7`) vs.
+pure-native `native-pe32-parity-dump` equivalence sweep on `8934d884b`, refreshed
+the `nocd-40209ca7` binary inventory with a seeded Ghidra 12.1.4 ARM64 export,
+and formally promoted the 26 unchanged `kind: "recovered"` behaviors (Batch 1)
+to `comparison: recorded` and `integration: live_equivalence` (keeping
+`replacement: none` throughout):
+
+- **Refreshed `nocd-40209ca7` Ghidra inventory & scoped-gate fix (`research/runtime/coverage/register.json`, `tools/coverage_scoped.py`):**
+  - Generated a fresh seeded Ghidra 12.1.4 ARM64 binary inventory for No-CD
+    `Chaos.exe` (`40209ca7`) covering all 200 virtual/indirect function entries
+    referenced across the register (`6,871` functions, `190` imports,
+    `4,980,453` bytes, `sha256=9df3bb87...`), stored via
+    `coverage_evidence.write_report` at
+    `research/runtime/pe32-live-parity-20261223/binary-nocd-20261223.json`. This
+    clears the `original_inventory_unavailable` blocker on `nocd-40209ca7`
+    without changing `source_sha256` or invalidating existing contracts.
+  - Updated `tools/coverage_scoped.py` so the `before` snapshot passes
+    `set(old_builds)` instead of `after`'s `historical_builds`, allowing a
+    commit to replace an unavailable historical build inventory while still
+    strictly requiring the replacement inventory on `after`.
+- **Live Wine parity harness & combined-tree sweep (`tools/verify-pe32-micro-diff.py`, SQLite evidence `PE32.init-parity-all37-20261223`, `PE32.micro-diff-fine33-20261223`, `PE32.level1-unmod-parity-20261223`):**
+  - Raised `timeoutS` from 45s to 90s on the three 120-tick Greek/Medieval AI
+    parity scenarios (`greek1_ai_odysseus_and_lucan`,
+    `medieval1_ai_multi_wizard`, `medieval9_ai_mordred_defensive`) so Wine
+    completes all 120 ticks without timing out at tick 0–2.
+  - **37/37 campaign region tick-1 init-parity (seed 18):** `37/37` regions at
+    `0/0/0/0` (`totalRegionDivergences = 0`) plus all 4 static engine tables at
+    `0` (`28` species, `7` HTH matrices, `103` spells, `123` object specs).
+  - **33/34 deterministic `--compare-fine` micro-diff:** `33/33` deterministic
+    scenarios `EXACT_MATCH` (`0` divergences, pixel-exact `[fx, fy, fz]`).
+  - **3/3 unmodified Level 1 (`CelticScript1.CFG`) & AI parity:** `3/3`
+    `LEVEL1_PARITY_PASS` (`celtic1_full_unmod_d2` 650t, `d3` 860t, `d1_boss`
+    900t) and `3/3` `AI_PARITY_PASS` (`celtic1_ai_camulos_sight_pop`,
+    `celtic1_ai_guard_and_wandering`, `medieval9_ai_mordred_defensive`; Native
+    passed `N=[]` on all 6 AI parity scenarios).
+  - Static & manifest gate: `verify-pe32-all.py --with-tests --with-manifest --strict`
+    (`23/23` verifiers, `376` `.text` anchors, `26` Python test files,
+    `2,927/2,927` `original/` manifest).
+- **Formal register promotion (Batch 1 — 26 behaviors with zero source diffs in `8934d884b..2ee4bc16f`):**
+  - `integration: live_equivalence` `58 -> 84` (`+26`), `comparison: recorded`
+    `429 -> 433` (`+4`), `replacement: none` unchanged (`scoped_live: 9`
+    unchanged):
+    - `assets` (4): `AS.mps`, `AS.evt`, `AS.wizard`, `AS.nod`.
+    - `casting` (6): `CAST.descriptor-expansion`, `CAST.admission`,
+      `CAST.cure-effect`, `CAST.cure-status-cleanup`, `CAST.resource-change`,
+      `CAST.projectile-update`.
+    - `combat` & `creature-control` (7): `CB.ordinary-health`,
+      `CB.defended-damage`, `CB.ordinary-melee`, `CB.melee-animation-event`,
+      `CB.melee-charge-50c4ea`, `CB.melee-reach`, `CB.creature-stun`.
+    - `movement` & `pathfinding` (6): `MV.fine-motion`, `MV.route-consumption`,
+      `MV.ani-forward`, `MV.event-2`, `PF.creature-line-admission`,
+      `PF.large-footprint-height-4f3260`.
+    - `creature-ai` & `creature-autonomy` (3): `AI.world-object-selection`,
+      `AI.immediate-defense`, `AI.creature-control`.
+- **Remaining boundaries (explicitly preserved):**
+  - 24 additional sweep-verified behaviors are deferred to a fast follow-up
+    re-verification sweep because later `master` commits modified their source
+    files after `8934d884b`: 21 spell behaviors (`20` `SP.*` +
+    `CAST.cure-delivery`, touched by `94b4eba9a` in `spell_catalog*.cpp` /
+    `pe32_los_projectile.cpp`) and 3 AI/combat behaviors
+    (`CB.encounter-combat-trace`, `AI.idle-gesture-516800`,
+    `AI.coarse-route-513370`, touched by `2ee4bc16f` in `native_providers.cpp` /
+    `transfer_commands_owned.cpp`).
+  - `celtic1_camulos_rival_ai` still diverges at tick 5 (`actor.behavior W=1 N=2`,
+    ticks 1–4 exact) due to `strategic_ai.cpp`'s off-cadence PoP-claim fast path
+    vs. `Chaos.exe`'s ~10-tick `OwnerBrain` cadence.
+  - Wine's unseeded `0x006a29d8` fuzzy AI PRNG varies run-to-run on the other 3
+    AI parity scenarios (`greek1_ai_odysseus_and_lucan`,
+    `medieval1_ai_multi_wizard`, `celtic1_ai_player_and_rival`).
+  - Live replacement (`replacement: scoped_live` / `full_live`) remains
+    unpromoted.
+
 ## Wire PE32 Brain1 Bounded Dijkstra Stand-Search (`0x0042ED60`) & Order Snapshot/Restore into Pure-Native AI (`game/simulation/pe32_spell_ai_scoring.{hpp,cpp}`, `reconstruction/creature-ai/transfer_commands_owned.cpp`, `apps/command-session/native_providers.cpp`, `apps/native-encounter/{strategic_ai.cpp,wizards.cpp,wizards_ai.cpp}`, `tests/{pe32-doors-traps-ai-test.cpp,native-wizard-wzd-ai-test.cpp}`, `research/runtime/pe32-doors-traps-ai-formulas.md`), 2026-12-23
 
 Wired PE32 `Chaos.exe` (`40209ca7`) brain1 bounded Dijkstra stand-search

@@ -38379,6 +38379,82 @@
       "scope": "Replace hardcoded Forest effect/type tables with extensible TLV live scene snapshot envelope v24 (MNM_LSW_EXTENSIBLE_VERSION=24, Tag 1 effect draw metadata for global 0x6de6e1 blend flag and per-instance printer/lit/visible/always-visible/height-clipped, Tag 2 SM09 creature visual descriptors for afterimage flags/suppression, target markers, selection corners, attach2, task icon, and vertical health bars), descriptor-driven sprite hash binding (types: []), lifted camera.view 0..3 and realm/surface locks, and SM09 rendering wired into SceneSession::compose. Verified by 4 Apple M1 unit tests and 45/45 pixel-identical live Forest Save/Load/Resume/Quit frames (21 pre-load ticks 1-21, 24 post-load ticks 8-31) on Apple M1.",
       "sha256": "dd96039481b5ca88162fdd590a1cff21e3215faf0a81c3e531be7245d3b65107",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/live_equivalence"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified"
+        },
+        {
+          "equals": true,
+          "pointer": "/compare_fine"
+        },
+        {
+          "equals": 33,
+          "pointer": "/scenario_count"
+        },
+        {
+          "equals": 33,
+          "pointer": "/exact_matches"
+        },
+        {
+          "equals": 0,
+          "pointer": "/total_divergences"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "equivalence_pointer": "/live_equivalence",
+      "id": "PE32.micro-diff-fine33-20261223",
+      "kind": "live_equivalence",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/pe32-live-parity-20261223/micro-diff-fine33.json",
+      "scope": "Live headless Wine Chaos.exe (40209ca7) vs pure-native native-pe32-parity-dump across 33 deterministic --compare-fine scenarios (movement, ranged/melee combat, 2x2 dragon, 3D griffin flight, corpse blood-sip, food/artifact use_item, EVT trap collapse & Greek/8 doors, water fall/drowning, Medieval/1 Carbonek, Greek/8 Colchis, and verified spell/summon/projectile handlers) with literal 0 divergences and pixel-exact sub-tile [fx, fy, fz] parity. Batch 1 promotes the 22 mechanics/combat/casting/movement/pathfinding/AI behaviors unchanged since 8934d884b; spell catalog and brain1-touched behaviors deferred to follow-up after 94b4eba9a/2ee4bc16f. Live replacement remains unpromoted.",
+      "sha256": "62859bb9bcd42c5a9b6f11e7ddf0873f5a40202e622d18dadb2cf79b7654088f",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/live_equivalence"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified"
+        },
+        {
+          "equals": 3,
+          "pointer": "/level1_scenario_count"
+        },
+        {
+          "equals": 3,
+          "pointer": "/level1_passes"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "equivalence_pointer": "/live_equivalence",
+      "id": "PE32.level1-unmod-parity-20261223",
+      "kind": "live_equivalence",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/pe32-live-parity-20261223/level1-unmod-parity.json",
+      "scope": "Live headless Wine Chaos.exe (40209ca7) vs pure-native native-pe32-parity-dump running unmodified shipped CelticScript1.CFG across Apprentice (D1 boss, 900t), Adept (D2, 650t), and Wizard (D3, 860t) plus 3/3 matching AI parity scenarios (sight_pop, guard_and_wandering, mordred_defensive). Live replacement remains unpromoted.",
+      "sha256": "cb3fd3dfdc031ca111960ab85ad8dea4a6a4d31f4bdacc9e714fd8588c3c4b11",
+      "sources_pointer": "/sources"
     }
   ],
   "scenarios": [
@@ -42763,6 +42839,63 @@
         "tools/campaign-order-input.py",
         "tools/menu-storage-input.py"
       ]
+    },
+    {
+      "behaviors": [
+        "CAST.descriptor-expansion",
+        "CAST.admission",
+        "CAST.cure-effect",
+        "CAST.cure-status-cleanup",
+        "CAST.resource-change",
+        "CAST.projectile-update",
+        "CB.ordinary-health",
+        "CB.defended-damage",
+        "CB.ordinary-melee",
+        "CB.melee-animation-event",
+        "CB.melee-charge-50c4ea",
+        "CB.melee-reach",
+        "CB.creature-stun",
+        "MV.fine-motion",
+        "MV.route-consumption",
+        "MV.ani-forward",
+        "MV.event-2",
+        "PF.creature-line-admission",
+        "PF.large-footprint-height-4f3260",
+        "AI.world-object-selection",
+        "AI.immediate-defense",
+        "AI.creature-control"
+      ],
+      "evidence": [
+        "PE32.micro-diff-fine33-20261223"
+      ],
+      "id": "PE32.micro-diff-fine33-20261223",
+      "level": "live_equivalence",
+      "scope": "Live headless Wine Chaos.exe (40209ca7) vs pure-native native-pe32-parity-dump across 33 deterministic --compare-fine scenarios (movement, ranged/melee combat, 2x2 dragon, 3D griffin flight, corpse blood-sip, food/artifact use_item, EVT trap collapse & Greek/8 doors, water fall/drowning, Medieval/1 Carbonek, Greek/8 Colchis, and verified spell/summon/projectile handlers) with literal 0 divergences and pixel-exact sub-tile [fx, fy, fz] parity. Batch 1 promotes the 22 mechanics/combat/casting/movement/pathfinding/AI behaviors unchanged since 8934d884b; spell catalog and brain1-touched behaviors deferred to follow-up after 94b4eba9a/2ee4bc16f. Live replacement remains unpromoted.",
+      "tests": [
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
+      ],
+      "title": "33/33 deterministic --compare-fine PE32 micro-diff live equivalence suite"
+    },
+    {
+      "behaviors": [
+        "AS.evt",
+        "AS.mps",
+        "AI.creature-control",
+        "AI.immediate-defense",
+        "CB.ordinary-melee"
+      ],
+      "evidence": [
+        "PE32.level1-unmod-parity-20261223"
+      ],
+      "id": "PE32.level1-unmod-parity-20261223",
+      "level": "live_equivalence",
+      "scope": "Live headless Wine Chaos.exe (40209ca7) vs pure-native native-pe32-parity-dump running unmodified shipped CelticScript1.CFG across Apprentice (D1 boss, 900t), Adept (D2, 650t), and Wizard (D3, 860t) plus 3/3 matching AI parity scenarios (sight_pop, guard_and_wandering, mordred_defensive). Live replacement remains unpromoted.",
+      "tests": [
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
+      ],
+      "title": "Full unmodified Level 1 (CelticScript1.CFG) Difficulties 1-3 & AI live parity"
     }
   ],
   "schema": 1,
