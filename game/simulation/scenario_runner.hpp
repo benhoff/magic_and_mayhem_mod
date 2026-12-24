@@ -518,10 +518,40 @@ private:
 
     bool dependenciesSatisfied(const assets::ScenarioEvent& ev) const;
     void recomputeTutorialWatch();
+    bool evaluateBasicEventGates(const assets::ScenarioEvent& ev,
+                                 const ScenarioWorldView& world,
+                                 std::uint64_t evalTick) const;
+    bool evaluateInterfaceAndTutorialGates(const assets::ScenarioEvent& ev,
+                                           const ScenarioWorldView& world) const;
+    bool evaluateSpeakerStatusGate(const assets::ScenarioEvent& ev,
+                                   const ScenarioWorldView& world) const;
+    bool evaluateDependentCharacterGates(const assets::ScenarioEvent& ev,
+                                         const ScenarioWorldView& world,
+                                         const ScenarioActorState*& depActor) const;
+    bool evaluateArtefactGates(const assets::ScenarioEvent& ev,
+                               const ScenarioWorldView& world,
+                               const ScenarioActorState* depActor) const;
+    bool findSpatialTriggerActor(const assets::ScenarioEvent& ev,
+                                 const ScenarioWorldView& world,
+                                 const ScenarioActorState*& activeActor) const;
     TriggerMatch evaluateConditions(const assets::ScenarioEvent& ev,
                                     const ScenarioWorldView& world,
                                     bool bypassCommandCadence = false,
                                     std::optional<std::uint64_t> overrideTick = std::nullopt) const;
+    ScenarioDialogueAction buildDialogueAction(const assets::ScenarioEvent& ev,
+                                               const ScenarioWorldView& world) const;
+    ScenarioDeploymentAction buildDeploymentAction(const assets::ScenarioEvent& ev,
+                                                   const ScenarioWorldView& world) const;
+    ScenarioTrapAction buildTrapAction(const assets::ScenarioEvent& ev,
+                                       const ScenarioWorldView& world,
+                                       const ScenarioActorState* activeActor) const;
+    ScenarioCommandAction buildCommandAction(const assets::ScenarioEvent& ev,
+                                             const ScenarioWorldView& world) const;
+    ScenarioDiplomacyAction executeDiplomacyAction(const assets::ScenarioEvent& ev);
+    ScenarioExperienceAction executeExperienceAction(const assets::ScenarioEvent& ev);
+    ScenarioPortalAction executePortalAction(const assets::ScenarioEvent& ev,
+                                             const ScenarioWorldView& world);
+    ScenarioFlagAction executeFlagAction(const assets::ScenarioEvent& ev);
     ScenarioAction fireEvent(std::size_t slotIndex,
                              const assets::ScenarioEvent& ev,
                              const ScenarioWorldView& world,

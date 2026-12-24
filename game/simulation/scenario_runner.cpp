@@ -1144,40 +1144,25 @@ bool ScenarioRunner::dependenciesSatisfied(const assets::ScenarioEvent& ev) cons
     return true;
 }
 
-ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
-    const assets::ScenarioEvent& ev,
-    const ScenarioWorldView& world,
-    bool bypassCommandCadence,
-    std::optional<std::uint64_t> overrideTick) const {
-    TriggerMatch fail{};
-    if (!ev.valid)
-        return fail;
-    // Exact PE32 CheckEventConditions order (0x005654eb..0x00565687):
-    // Exact Chaos.exe 0x005651fd..0x0056520d: COMMAND (EventType 1) events are only
-    // polled every 20 simulation ticks (gameTick % 20 == 0) from EventManager::CheckEvents
-    // (triggerClass = 1); Brain 0 TaskKind 5 (0x00440a50, triggerClass = 4) bypasses this gate.
-    const std::uint64_t evalTick = overrideTick.value_or(elapsedTicks_);
-    if (!bypassCommandCadence && ev.type == assets::ScenarioEventType::command &&
-        (evalTick % 20u) != 0u) {
-        return fail;
-    }
-
+bool ScenarioRunner::evaluateBasicEventGates(const assets::ScenarioEvent& ev,
+                                             const ScenarioWorldView& world,
+                                             std::uint64_t evalTick) const {
     // 1. Time window (TimeElapsed / TimeLimit)
     const std::uint32_t timeElapsed =
         (ev.timeElapsed && *ev.timeElapsed > 0) ? static_cast<std::uint32_t>(*ev.timeElapsed) : 0u;
     const std::uint32_t timeLimit =
         (ev.timeLimit && *ev.timeLimit > 0) ? static_cast<std::uint32_t>(*ev.timeLimit) : 0u;
     if (!simulation::pe32EvtTimeWindowAllows(evalTick, timeElapsed, timeLimit))
-        return fail;
+        return false;
     // 2. Complete1..5 / InComplete1..5 AND/OR dependency gates
     if (!dependenciesSatisfied(ev))
-        return fail;
+        return false;
     // 3. Signed inclusive difficulty gate (-1 = unconstrained)
     if (!simulation::pe32EvtDifficultyAllows(
             config_.difficulty,
             ev.minimumDifficulty.value_or(-1),
             ev.maximumDifficulty.value_or(-1))) {
-        return fail;
+        return false;
     }
 
     const auto& c = ev.conditions;
@@ -1185,22 +1170,22 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
     // 4. Campaign 60-slot flag gates (FlagSet / FlagClear, -1 = unconstrained)
     if (!simulation::pe32EvtFlagGatesAllow(
             flagTable_, c.flagSet.value_or(-1), c.flagClear.value_or(-1))) {
-        return fail;
+        return false;
     }
     // 5. Cross-region completion gates (-1 = unconstrained)
     if (c.regionComplete && *c.regionComplete != -1 &&
         world.completedRegions.find(*c.regionComplete) == world.completedRegions.end()) {
-        return fail;
+        return false;
     }
     if (c.regionIncomplete && *c.regionIncomplete != -1 &&
         world.completedRegions.find(*c.regionIncomplete) != world.completedRegions.end()) {
-        return fail;
+        return false;
     }
 
     if (c.isAligned && !equalsIgnoreCase(world.playerAlignment, *c.isAligned))
-        return fail;
+        return false;
     if (c.notAligned && equalsIgnoreCase(world.playerAlignment, *c.notAligned))
-        return fail;
+        return false;
 
     // On EXPERIENCE events, ItemGained is an action reward (e.g. CelticScript2 EVENT_40 Tincal,
     // CelticScript4 EVENT_43 Clover). On other event types, treat it as a possession gate.
@@ -1209,7 +1194,7 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
         const bool inRunner =
             std::find(gainedItems_.begin(), gainedItems_.end(), *c.itemGained) != gainedItems_.end();
         if (!inWorld && !inRunner)
-            return fail;
+            return false;
     }
 
     // Diplomacy condition (FirstArmy + SecondArmy + Hostile) applies to all non-DIPLOMACY
@@ -1220,7 +1205,7 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
         const bool currentlyHostile =
             diplomacy_.areHostile(*ev.diplomacy.firstArmy, *ev.diplomacy.secondArmy);
         if (currentlyHostile != *ev.diplomacy.hostile)
-            return fail;
+            return false;
     }
 
     // Destroyed/changed terrain/object location condition (e.g. GreekScript1 EVENT_36,
@@ -1234,9 +1219,14 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
             }
         }
         if (!changed)
-            return fail;
+            return false;
     }
+    return true;
+}
 
+bool ScenarioRunner::evaluateInterfaceAndTutorialGates(const assets::ScenarioEvent& ev,
+                                                       const ScenarioWorldView& world) const {
+    const auto& c = ev.conditions;
     if (c.interfaceCommand) {
         const auto parsedCmd = simulation::pe32EvtParseInterfaceCommand(*c.interfaceCommand);
         if (parsedCmd != simulation::Pe32EvtInterfaceCommand::Null) {
@@ -1255,7 +1245,7 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
                 }
             }
             if (!found)
-                return fail;
+                return false;
             // Exact Chaos.exe 0x00566928 (jump table 0x00566d3c): per-command argument
             // gating — 1,2 gate on spell (-1 = any), 3,4,6,7 gate on CreatureSelected
             // (-1 = any), 5,8,9 ignore both filters.
@@ -1268,12 +1258,12 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
                         expectedCreature,
                         world.selectedTutorialSpell.value_or(-1),
                         world.selectedCreatureType.value_or(-1))) {
-                    return fail;
+                    return false;
                 }
             }
         }
     } else if (c.creatureSelected && world.selectedCreatureType != c.creatureSelected) {
-        return fail;
+        return false;
     }
 
     // On DIALOGUE events (CelticScript1 EVENT_29..32), TutorialCommand/TutorialSpell/TutorialSelected
@@ -1288,55 +1278,61 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
                 }
             }
             if (!found)
-                return fail;
+                return false;
         }
         if (c.tutorialSpell && world.selectedTutorialSpell != c.tutorialSpell)
-            return fail;
+            return false;
         if (c.tutorialSelected && world.selectedCreatureType != c.tutorialSelected)
-            return fail;
+            return false;
     }
+    return true;
+}
 
+bool ScenarioRunner::evaluateSpeakerStatusGate(const assets::ScenarioEvent& ev,
+                                               const ScenarioWorldView& world) const {
     // Speaker status gate on DIALOGUE events (exact Chaos.exe 0x00566b53..0x00566d05,
     // jump table 0x00566d58):
     //   - Speakers not in the 0x006f37f8 script roster pass unconditionally (0x00566bfc).
     //   - Literal "Hermes" bypass applies ONLY to case 1 (ALIVE_IN_BATTLE, 0x00566c37).
     //   - When SpeakerStatus is omitted, roster characters deployed by script default to
     //     ALIVE_IN_BATTLE (1).
-    if (ev.type == assets::ScenarioEventType::dialogue && ev.dialogue.speakingCharacter) {
-        const std::string speakerTrimmed = trim(*ev.dialogue.speakingCharacter);
-        const std::string speakerLow = asciiLower(speakerTrimmed);
-        if (!speakerLow.empty() && speakerLow != "null") {
-            const bool inRoster =
-                isScriptRosterCharacter(speakerTrimmed) || deployedRosterLower_.count(speakerLow) > 0u;
-            if (ev.dialogue.speakerStatus) {
-                const auto parsedSpkStatus =
-                    simulation::pe32EvtParseDependentCharStatus(*ev.dialogue.speakerStatus);
-                if (!parsedSpkStatus)
-                    return fail;
-                const auto* speaker = world.findActor(speakerTrimmed);
-                const auto actualStatus =
-                    speaker ? toPe32CharStatus(speaker->status)
-                            : simulation::Pe32EvtDependentCharStatus::Null;
-                if (!simulation::pe32EvtSpeakerStatusMatches(
-                        speakerTrimmed, inRoster, actualStatus, *parsedSpkStatus)) {
-                    return fail;
-                }
-            } else if (deployedRosterLower_.count(speakerLow) > 0u) {
-                const auto* speaker = world.findActor(speakerTrimmed);
-                const auto actualStatus =
-                    speaker ? toPe32CharStatus(speaker->status)
-                            : simulation::Pe32EvtDependentCharStatus::Null;
-                if (!simulation::pe32EvtSpeakerStatusMatches(
-                        speakerTrimmed, true, actualStatus,
-                        simulation::Pe32EvtDependentCharStatus::AliveInBattle)) {
-                    return fail;
-                }
-            }
-        }
+    if (ev.type != assets::ScenarioEventType::dialogue || !ev.dialogue.speakingCharacter)
+        return true;
+    const std::string speakerTrimmed = trim(*ev.dialogue.speakingCharacter);
+    const std::string speakerLow = asciiLower(speakerTrimmed);
+    if (speakerLow.empty() || speakerLow == "null")
+        return true;
+    const bool inRoster =
+        isScriptRosterCharacter(speakerTrimmed) || deployedRosterLower_.count(speakerLow) > 0u;
+    if (ev.dialogue.speakerStatus) {
+        const auto parsedSpkStatus =
+            simulation::pe32EvtParseDependentCharStatus(*ev.dialogue.speakerStatus);
+        if (!parsedSpkStatus)
+            return false;
+        const auto* speaker = world.findActor(speakerTrimmed);
+        const auto actualStatus =
+            speaker ? toPe32CharStatus(speaker->status)
+                    : simulation::Pe32EvtDependentCharStatus::Null;
+        return simulation::pe32EvtSpeakerStatusMatches(
+            speakerTrimmed, inRoster, actualStatus, *parsedSpkStatus);
     }
+    if (deployedRosterLower_.count(speakerLow) > 0u) {
+        const auto* speaker = world.findActor(speakerTrimmed);
+        const auto actualStatus =
+            speaker ? toPe32CharStatus(speaker->status)
+                    : simulation::Pe32EvtDependentCharStatus::Null;
+        return simulation::pe32EvtSpeakerStatusMatches(
+            speakerTrimmed, true, actualStatus,
+            simulation::Pe32EvtDependentCharStatus::AliveInBattle);
+    }
+    return true;
+}
 
-    // DependentCharacter predicates
-    const ScenarioActorState* depActor = nullptr;
+bool ScenarioRunner::evaluateDependentCharacterGates(const assets::ScenarioEvent& ev,
+                                                     const ScenarioWorldView& world,
+                                                     const ScenarioActorState*& depActor) const {
+    const auto& c = ev.conditions;
+    depActor = nullptr;
     if (c.dependentCharacter) {
         depActor = world.findActor(*c.dependentCharacter);
         if (!depActor) {
@@ -1350,23 +1346,23 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
                 !c.minimumMana && !c.maximumMana && !c.dependentLocation &&
                 !(ev.type != assets::ScenarioEventType::diplomacy && c.viewArmy && c.canView);
             if (!absentSatisfies)
-                return fail;
+                return false;
         } else {
             if (c.dependentCharacterStatus &&
                 !matchesCharacterStatus(depActor->status, *c.dependentCharacterStatus)) {
-                return fail;
+                return false;
             }
             if (c.dependentArmy) {
                 const bool wantInArmy =
                     c.isInArmy ? parseBoolToken(*c.isInArmy).value_or(true) : true;
                 const bool isMember = equalsIgnoreCase(depActor->army, *c.dependentArmy);
                 if (isMember != wantInArmy)
-                    return fail;
+                    return false;
             } else if (c.isInArmy) {
                 // Legacy fallback when caller passes an army name directly in IsInArmy.
                 if (!parseBoolToken(*c.isInArmy).has_value() &&
                     !equalsIgnoreCase(depActor->army, *c.isInArmy)) {
-                    return fail;
+                    return false;
                 }
             }
             // Exact Chaos.exe EVT conditions: MinimumHealth/MaximumHealth/MinimumMana/MaximumMana
@@ -1376,25 +1372,25 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
                 const std::int64_t denom = std::max<std::int64_t>(1, depActor->maxHealth);
                 const std::int64_t hpPct = (static_cast<std::int64_t>(depActor->health) * 100) / denom;
                 if (c.minimumHealth && hpPct < *c.minimumHealth)
-                    return fail;
+                    return false;
                 if (c.maximumHealth && hpPct > *c.maximumHealth)
-                    return fail;
+                    return false;
             }
             if (c.minimumMana || c.maximumMana) {
                 const std::int64_t denom = std::max<std::int64_t>(1, depActor->maxMana);
                 const std::int64_t manaPct =
                     depActor->maxMana > 0 ? (static_cast<std::int64_t>(depActor->mana) * 100) / denom : 0;
                 if (c.minimumMana && manaPct < *c.minimumMana)
-                    return fail;
+                    return false;
                 if (c.maximumMana && manaPct > *c.maximumMana)
-                    return fail;
+                    return false;
             }
             if (c.dependentLocation) {
                 const bool inside =
                     areas_.contains(*c.dependentLocation, depActor->position, config_.strictAreaZ);
                 const bool wantOutside = c.notAtLocation.value_or(false);
                 if (inside == wantOutside)
-                    return fail;
+                    return false;
             }
             // Only treat ViewArmy+CanView as a sight predicate on non-DIPLOMACY events; on DIPLOMACY
             // events (53/53 in shipped scripts) ViewArmy+CanView is a shared-vision action.
@@ -1404,7 +1400,7 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
                 const bool canSee =
                     world.visibleTargets.find(sightKey) != world.visibleTargets.end();
                 if (canSee != *c.canView)
-                    return fail;
+                    return false;
             }
         }
     }
@@ -1414,13 +1410,13 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
     if (c.characterDiscovered) {
         if (const auto wantDisc = parseBoolToken(*c.characterDiscovered)) {
             if (!depActor || depActor->discovered != *wantDisc)
-                return fail;
+                return false;
         } else {
             const auto* disc = world.findActor(*c.characterDiscovered);
             if (!disc)
                 disc = depActor;
             if (!disc || !disc->discovered)
-                return fail;
+                return false;
         }
     }
 
@@ -1431,23 +1427,29 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
             a = world.findActor(*c.rangeFromCharacter);
         const ScenarioActorState* b = world.findActor(*c.rangeCharacter);
         if (!a || !b)
-            return fail;
+            return false;
         if (a->status != ScenarioCharacterStatus::aliveInBattle ||
             b->status != ScenarioCharacterStatus::aliveInBattle) {
-            return fail;
+            return false;
         }
         const std::int32_t dist =
             pe32EvtDistanceTiles(a->position, b->position, areas_.mapWidth(), areas_.mapHeight());
         const bool outOfRange = c.outOfRange.value_or(false);
         if (outOfRange) {
             if (dist <= *c.range)
-                return fail;
+                return false;
         } else {
             if (dist > *c.range)
-                return fail;
+                return false;
         }
     }
+    return true;
+}
 
+bool ScenarioRunner::evaluateArtefactGates(const assets::ScenarioEvent& ev,
+                                           const ScenarioWorldView& world,
+                                           const ScenarioActorState* depActor) const {
+    const auto& c = ev.conditions;
     // Character artefact predicate (CharactersArtefact + DependentArtefactStatus, 34 SP events)
     if (ev.command.charactersArtefact) {
         const std::int32_t artId = *ev.command.charactersArtefact;
@@ -1469,9 +1471,9 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
             }
         }
         if (status == "POSSESSED" && !possessed)
-            return fail;
+            return false;
         if (status == "NOT" && possessed)
-            return fail;
+            return false;
     }
 
     // World / army artefact predicate (DependentArtefact + ArtefactStatus + ArtefactLocation + ArtefactNumber)
@@ -1531,24 +1533,24 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
             actx.groundCount = groundCount;
             if (!simulation::pe32EvtEvaluateArtefactStatus(
                     simulation::Pe32EvtDependentArtefactStatus::Exists, actx)) {
-                return fail;
+                return false;
             }
         } else if (parsedArtStatus == simulation::Pe32EvtDependentArtefactStatus::Possessed ||
                    parsedArtStatus == simulation::Pe32EvtDependentArtefactStatus::Not) {
             const bool possessed = isPossessedByFilter();
             if (parsedArtStatus == simulation::Pe32EvtDependentArtefactStatus::Possessed && !possessed)
-                return fail;
+                return false;
             if (parsedArtStatus == simulation::Pe32EvtDependentArtefactStatus::Not && possessed)
-                return fail;
+                return false;
         } else if (parsedArtStatus == simulation::Pe32EvtDependentArtefactStatus::Used) {
             if (world.usedArtefacts.find(artId) == world.usedArtefacts.end())
-                return fail;
+                return false;
         } else if (parsedArtStatus == simulation::Pe32EvtDependentArtefactStatus::PickedUp) {
             const bool picked =
                 world.pickedUpArtefacts.find(artId) != world.pickedUpArtefacts.end() ||
                 isPossessedByFilter();
             if (!picked)
-                return fail;
+                return false;
         } else if (parsedArtStatus == simulation::Pe32EvtDependentArtefactStatus::AtLocation ||
                    status == "NOT_AT_LOCATION") {
             const std::optional<std::string>& locName =
@@ -1562,66 +1564,102 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
                 }
                 if (parsedArtStatus == simulation::Pe32EvtDependentArtefactStatus::AtLocation &&
                     foundCount < requiredCount) {
-                    return fail;
+                    return false;
                 }
                 if (status == "NOT_AT_LOCATION" && foundCount >= requiredCount)
-                    return fail;
+                    return false;
             }
         }
     }
+    return true;
+}
 
-    // Spatial area trigger predicate (TriggerLocation + TriggerTarget/Army/Character/CreatureType/DeathActivate/MinWeight)
+bool ScenarioRunner::findSpatialTriggerActor(const assets::ScenarioEvent& ev,
+                                             const ScenarioWorldView& world,
+                                             const ScenarioActorState*& activeActor) const {
+    const auto& c = ev.conditions;
+    activeActor = nullptr;
+    if (!c.triggerLocation)
+        return true;
+    const bool wantDead = c.deathActivate.value_or(false);
+    const std::string targetKind =
+        c.triggerTarget ? asciiUpper(trim(*c.triggerTarget)) : std::string{};
+    for (const auto& actor : world.actors) {
+        if (wantDead) {
+            if (actor.status != ScenarioCharacterStatus::deadInBattle)
+                continue;
+        } else {
+            if (actor.status != ScenarioCharacterStatus::aliveInBattle)
+                continue;
+        }
+        // Exact Chaos.exe: Hermes (species 27) is a scripted messenger owl and must
+        // not trip generic ARMY / ANY_CREATURE spatial triggers or traps unless
+        // explicitly targeted by TriggerCharacter or TriggerCreatureType.
+        if (actor.speciesId == simulation::kPe32EvtHermesSpeciesId &&
+            !(c.triggerCharacter && equalsIgnoreCase(actor.name, *c.triggerCharacter)) &&
+            !(c.triggerCreatureType &&
+              *c.triggerCreatureType == simulation::kPe32EvtHermesSpeciesId)) {
+            continue;
+        }
+        if (!areas_.contains(*c.triggerLocation, actor.position, config_.strictAreaZ))
+            continue;
+        if (c.triggerArmy && !equalsIgnoreCase(actor.army, *c.triggerArmy))
+            continue;
+        // Exact Chaos.exe TRAP SafeArmy exclusion (e.g. MedievalScript15 EVENT_26..33
+        // SafeArmy = Wandering prevents fireball traps from triggering on wandering units).
+        if (ev.deployment.safeArmy && !ev.deployment.safeArmy->empty() &&
+            !equalsIgnoreCase(*ev.deployment.safeArmy, "NULL") &&
+            equalsIgnoreCase(actor.army, *ev.deployment.safeArmy)) {
+            continue;
+        }
+        if (c.triggerCharacter &&
+            (targetKind.empty() || targetKind == "CHARACTER") &&
+            !equalsIgnoreCase(actor.name, *c.triggerCharacter)) {
+            continue;
+        }
+        if (c.triggerCreatureType && actor.speciesId != *c.triggerCreatureType)
+            continue;
+        if (c.excludeCreatureType && actor.speciesId == *c.excludeCreatureType)
+            continue;
+        if (c.minWeight && actor.weight < *c.minWeight)
+            continue;
+        activeActor = &actor;
+        return true;
+    }
+    return false;
+}
+
+ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
+    const assets::ScenarioEvent& ev,
+    const ScenarioWorldView& world,
+    bool bypassCommandCadence,
+    std::optional<std::uint64_t> overrideTick) const {
+    TriggerMatch fail{};
+    if (!ev.valid)
+        return fail;
+    // Exact PE32 CheckEventConditions order (0x005654eb..0x00565687):
+    // Exact Chaos.exe 0x005651fd..0x0056520d: COMMAND (EventType 1) events are only
+    // polled every 20 simulation ticks (gameTick % 20 == 0) from EventManager::CheckEvents
+    // (triggerClass = 1); Brain 0 TaskKind 5 (0x00440a50, triggerClass = 4) bypasses this gate.
+    const std::uint64_t evalTick = overrideTick.value_or(elapsedTicks_);
+    if (!bypassCommandCadence && ev.type == assets::ScenarioEventType::command &&
+        (evalTick % 20u) != 0u) {
+        return fail;
+    }
+    if (!evaluateBasicEventGates(ev, world, evalTick))
+        return fail;
+    if (!evaluateInterfaceAndTutorialGates(ev, world))
+        return fail;
+    if (!evaluateSpeakerStatusGate(ev, world))
+        return fail;
+    const ScenarioActorState* depActor = nullptr;
+    if (!evaluateDependentCharacterGates(ev, world, depActor))
+        return fail;
+    if (!evaluateArtefactGates(ev, world, depActor))
+        return fail;
     const ScenarioActorState* activeActor = nullptr;
-    if (c.triggerLocation) {
-        const bool wantDead = c.deathActivate.value_or(false);
-        const std::string targetKind =
-            c.triggerTarget ? asciiUpper(trim(*c.triggerTarget)) : std::string{};
-        for (const auto& actor : world.actors) {
-            if (wantDead) {
-                if (actor.status != ScenarioCharacterStatus::deadInBattle)
-                    continue;
-            } else {
-                if (actor.status != ScenarioCharacterStatus::aliveInBattle)
-                    continue;
-            }
-            // Exact Chaos.exe: Hermes (species 27) is a scripted messenger owl and must
-            // not trip generic ARMY / ANY_CREATURE spatial triggers or traps unless
-            // explicitly targeted by TriggerCharacter or TriggerCreatureType.
-            if (actor.speciesId == simulation::kPe32EvtHermesSpeciesId &&
-                !(c.triggerCharacter && equalsIgnoreCase(actor.name, *c.triggerCharacter)) &&
-                !(c.triggerCreatureType &&
-                  *c.triggerCreatureType == simulation::kPe32EvtHermesSpeciesId)) {
-                continue;
-            }
-            if (!areas_.contains(*c.triggerLocation, actor.position, config_.strictAreaZ))
-                continue;
-            if (c.triggerArmy && !equalsIgnoreCase(actor.army, *c.triggerArmy))
-                continue;
-            // Exact Chaos.exe TRAP SafeArmy exclusion (e.g. MedievalScript15 EVENT_26..33
-            // SafeArmy = Wandering prevents fireball traps from triggering on wandering units).
-            if (ev.deployment.safeArmy && !ev.deployment.safeArmy->empty() &&
-                !equalsIgnoreCase(*ev.deployment.safeArmy, "NULL") &&
-                equalsIgnoreCase(actor.army, *ev.deployment.safeArmy)) {
-                continue;
-            }
-            if (c.triggerCharacter &&
-                (targetKind.empty() || targetKind == "CHARACTER") &&
-                !equalsIgnoreCase(actor.name, *c.triggerCharacter)) {
-                continue;
-            }
-            if (c.triggerCreatureType && actor.speciesId != *c.triggerCreatureType)
-                continue;
-            if (c.excludeCreatureType && actor.speciesId == *c.excludeCreatureType)
-                continue;
-            if (c.minWeight && actor.weight < *c.minWeight)
-                continue;
-            activeActor = &actor;
-            break;
-        }
-        if (!activeActor)
-            return fail;
-    }
-
+    if (!findSpatialTriggerActor(ev, world, activeActor))
+        return fail;
     return TriggerMatch{true, activeActor};
 }
 
@@ -1643,6 +1681,267 @@ std::optional<Point> ScenarioRunner::resolveLocationOrActor(
     return std::nullopt;
 }
 
+ScenarioDialogueAction ScenarioRunner::buildDialogueAction(
+    const assets::ScenarioEvent& ev,
+    const ScenarioWorldView& world) const {
+    ScenarioDialogueAction p;
+    p.speakingCharacter = ev.dialogue.speakingCharacter.value_or(std::string{});
+    p.speakerName = ev.dialogue.speakerName.value_or(p.speakingCharacter);
+    p.speech = ev.dialogue.speech.value_or(std::string{});
+    p.portrait = ev.dialogue.portrait.value_or(std::string{});
+    p.scrollType = ev.dialogue.scrollType;
+    p.illuminate = ev.dialogue.illuminate.value_or(false);
+    p.dontScrollBack = ev.dialogue.dontScrollBack.value_or(false);
+    p.disembodied = ev.dialogue.disembodied.value_or(false);
+    p.sound = ev.dialogue.sound.value_or(std::string{});
+    p.locationName = ev.dialogue.speechLocation.value_or(std::string{});
+    p.resolvedLocation =
+        resolveLocationOrActor(ev.dialogue.speechLocation, ev.dialogue.speakingCharacter, world);
+    p.hermesAtCharacter = ev.dialogue.hermesAtCharacter.value_or(false);
+    p.hermesWait = ev.dialogue.hermesWait.value_or(false);
+    p.interrupt = ev.dialogue.interrupt.value_or(false);
+    p.speechArtefact = ev.dialogue.speechArtefact.value_or(std::string{});
+    p.tutorialCommand = ev.conditions.tutorialCommand.value_or(std::string{});
+    p.tutorialSpell = ev.conditions.tutorialSpell;
+    p.tutorialSelected = ev.conditions.tutorialSelected;
+    return p;
+}
+
+ScenarioDeploymentAction ScenarioRunner::buildDeploymentAction(
+    const assets::ScenarioEvent& ev,
+    const ScenarioWorldView& world) const {
+    ScenarioDeploymentAction p;
+    p.characterName = ev.deployment.deployedCharacter.value_or(std::string{});
+    p.army = ev.deployment.deployedArmy.value_or(std::string{});
+    p.deploymentType = ev.deployment.deploymentType.value_or(std::string{});
+    p.locationName = ev.deployment.deploymentLocation.value_or(std::string{});
+    p.deployNextToCharacter = ev.deployment.deployNextToCharacter.value_or(std::string{});
+    p.resolvedLocation = resolveLocationOrActor(ev.deployment.deploymentLocation,
+                                                ev.deployment.deployNextToCharacter, world);
+    p.creatureType = ev.deployment.creatureType;
+    p.wizard = ev.deployment.wizard.value_or(false);
+    p.temporary = ev.deployment.temporary.value_or(false);
+    p.initialHealth = ev.deployment.initialHealth;
+    p.initialMana = ev.deployment.initialMana;
+    p.initialManaFromTypo = ev.deployment.initialManaFromTypo;
+    p.initialPoison = ev.deployment.initialPoison;
+    p.rank = ev.deployment.rank.value_or(std::string{});
+    p.aggression = ev.deployment.aggression;
+    p.guard = ev.deployment.guard.value_or(false);
+    p.wanderMode = ev.deployment.wanderMode;
+    p.wanderRange = ev.deployment.wanderRange;
+    p.wanderDistance = ev.deployment.wanderDistance;
+    p.wanderDelay = ev.deployment.wanderDelay;
+    p.equipment = ev.deployment.equipment.value_or(std::string{});
+    p.artefacts = ev.deployment.artefacts;
+    p.deployedArtefact = ev.deployment.deployedArtefact;
+    p.keyCharacter = ev.deployment.keyCharacter.value_or(false);
+    p.illusion = ev.deployment.illusion.value_or(false);
+    p.undead = ev.deployment.undead.value_or(false);
+    p.invisibilityTicks = ev.deployment.invisibility;
+    p.ironSkinTicks = ev.deployment.ironSkin;
+    p.hasteTicks = ev.deployment.haste;
+    p.bloodlustTicks = ev.deployment.bloodlust;
+    p.levitationTicks = ev.deployment.levitation;
+    p.gorgonStareTicks = ev.deployment.gorgonStare;
+    p.earthBindTicks = ev.deployment.earthBind;
+    p.maxSpeed = ev.deployment.maxSpeed;
+    p.manaBoost = ev.deployment.manaBoost.value_or(false);
+    p.unsummonDuration = ev.deployment.unsummonDuration;
+    p.promotion = ev.deployment.promotion.value_or(std::string{});
+    p.deployNextToArtefact = ev.deployment.deployNextToArtefact.value_or(false);
+    for (const auto& kv : ev.rawFields) {
+        if (equalsIgnoreCase(kv.key, "DeployNextToArtefact") ||
+            equalsIgnoreCase(kv.key, "DeployArtefact") ||
+            equalsIgnoreCase(kv.key, "Artefact")) {
+            if (const auto id = parseSignedIntToken(kv.value)) {
+                p.deployNextToArtefactId = *id;
+                break;
+            }
+        }
+    }
+    if (!p.deployNextToArtefactId && equalsIgnoreCase(p.deploymentType, "ARTEFACT") &&
+        ev.conditions.dependentArtefact) {
+        p.deployNextToArtefactId = ev.conditions.dependentArtefact;
+    }
+    if (!p.resolvedLocation && p.deployNextToArtefactId) {
+        for (const auto& [artId, pos] : world.groundArtefacts) {
+            if (artId == *p.deployNextToArtefactId) {
+                p.resolvedLocation = pos;
+                break;
+            }
+        }
+    }
+    p.rating = ev.deployment.rating;
+    p.canCastOnAllies = ev.deployment.canCastOnAllies;
+    p.safeArmy = ev.deployment.safeArmy.value_or(std::string{});
+    p.safeRoute = ev.deployment.safeRoute;
+    return p;
+}
+
+ScenarioTrapAction ScenarioRunner::buildTrapAction(
+    const assets::ScenarioEvent& ev,
+    const ScenarioWorldView& world,
+    const ScenarioActorState* activeActor) const {
+    ScenarioTrapAction p;
+    p.trapTarget = ev.trap.trapTarget.value_or(std::string{});
+    p.trapTargetCharacter = ev.trap.trapTargetCharacter.value_or(std::string{});
+    p.trapTargetLocation = ev.trap.trapTargetLocation.value_or(std::string{});
+    p.resolvedTargetLocation =
+        resolveLocationOrActor(ev.trap.trapTargetLocation, ev.trap.trapTargetCharacter, world);
+    if (activeActor) {
+        p.triggeringCharacter = activeActor->name;
+        const auto targetKind = pe32TrapParseTarget(p.trapTarget);
+        if (targetKind == Pe32TrapTarget::Active || targetKind == Pe32TrapTarget::Triggering)
+            p.resolvedTargetLocation = activeActor->position;
+    }
+    p.sourceLocation = ev.trap.sourceLocation.value_or(std::string{});
+    p.resolvedSourceLocation = resolveLocationOrActor(ev.trap.sourceLocation, std::nullopt, world);
+    p.trapSpell = ev.trap.trapSpell;
+    p.terrainEvent = ev.trap.terrainEvent.value_or(std::string{});
+    p.createdTerrain = ev.trap.createdTerrain;
+    p.poisonCharacter = ev.trap.poisonCharacter;
+    p.sound = ev.trap.sound.value_or(std::string{});
+    p.centre = ev.trap.centre.value_or(false);
+    p.promotion = ev.deployment.promotion.value_or(std::string{});
+    p.change = ev.trap.change.value_or(false);
+    p.changedLocation = ev.trap.changedLocation.value_or(std::string{});
+    return p;
+}
+
+ScenarioCommandAction ScenarioRunner::buildCommandAction(
+    const assets::ScenarioEvent& ev,
+    const ScenarioWorldView& world) const {
+    ScenarioCommandAction p;
+    p.commandCharacter = ev.command.commandCharacter.value_or(std::string{});
+    p.destinationType = ev.command.destinationType.value_or(std::string{});
+    p.destinationLocation = ev.command.destinationLocation.value_or(std::string{});
+    p.destinationCharacter = ev.command.destinationCharacter.value_or(std::string{});
+    p.resolvedDestination = resolveLocationOrActor(ev.command.destinationLocation,
+                                                   ev.command.destinationCharacter, world);
+    p.targetCharacter = ev.command.targetCharacter.value_or(std::string{});
+    p.spellToCast = ev.command.spellToCast;
+    p.spellTarget = ev.command.spellTarget.value_or(std::string{});
+    p.manaBoost = ev.deployment.manaBoost.value_or(false);
+    p.dropArtefact = ev.command.dropArtefact.value_or(false);
+    p.giveArtefact = ev.command.giveArtefact.value_or(false);
+    p.rating = ev.command.rating;
+    p.commandArtefact = ev.command.commandArtefact;
+    p.destinationArtefact = ev.command.destinationArtefact;
+    p.rangeToArtefact = ev.conditions.rangeToArtefact;
+    p.threshold = ev.conditions.threshold;
+    p.interrupt = ev.dialogue.interrupt;
+    p.safeRoute = ev.deployment.safeRoute;
+    return p;
+}
+
+ScenarioDiplomacyAction ScenarioRunner::executeDiplomacyAction(const assets::ScenarioEvent& ev) {
+    ScenarioDiplomacyAction p;
+    p.diplomacyArmy = ev.diplomacy.diplomacyArmy.value_or(std::string{});
+    p.diplomacyCharacter = ev.diplomacy.diplomacyCharacter.value_or(std::string{});
+    p.newArmy = ev.diplomacy.newArmy.value_or(std::string{});
+    p.firstArmy = ev.diplomacy.firstArmy.value_or(std::string{});
+    p.secondArmy = ev.diplomacy.secondArmy.value_or(std::string{});
+    p.friendlyArmy = ev.diplomacy.friendlyArmy.value_or(std::string{});
+    p.hostileArmy = ev.diplomacy.hostileArmy.value_or(std::string{});
+    p.hostile = ev.diplomacy.hostile;
+    p.viewArmy = ev.conditions.viewArmy.value_or(std::string{});
+    p.canView = ev.conditions.canView;
+
+    // Apply army-to-army alliance and shared-vision mutations to runner's diplomacy state.
+    if (isStandaloneLegacyDiplomacyPair(ev) && !p.firstArmy.empty() && !p.secondArmy.empty() &&
+        p.hostile) {
+        diplomacy_.setRelation(p.firstArmy, p.secondArmy,
+                               *p.hostile ? assets::ArmyRelation::enemy
+                                          : assets::ArmyRelation::friendly);
+    }
+    if (!p.diplomacyArmy.empty() && !p.friendlyArmy.empty())
+        diplomacy_.setRelation(p.diplomacyArmy, p.friendlyArmy, assets::ArmyRelation::friendly);
+    if (!p.diplomacyArmy.empty() && !p.hostileArmy.empty())
+        diplomacy_.setRelation(p.diplomacyArmy, p.hostileArmy, assets::ArmyRelation::enemy);
+    if (!p.diplomacyArmy.empty() && !p.viewArmy.empty() && p.canView)
+        diplomacy_.setCanView(p.diplomacyArmy, p.viewArmy, *p.canView);
+    return p;
+}
+
+ScenarioExperienceAction ScenarioRunner::executeExperienceAction(const assets::ScenarioEvent& ev) {
+    ScenarioExperienceAction p;
+    p.character = ev.experience.experienceCharacter.value_or(std::string{});
+    p.points = ev.experience.experiencePoints.value_or(0);
+    p.text = ev.experience.experienceText.value_or(std::string{});
+    p.experienceType = ev.experience.experienceType.value_or(std::string{});
+    p.itemGained = ev.conditions.itemGained;
+    awardedExperience_.push_back(p);
+    totalExperiencePoints_ += p.points;
+    if (p.itemGained &&
+        std::find(gainedItems_.begin(), gainedItems_.end(), *p.itemGained) == gainedItems_.end()) {
+        gainedItems_.push_back(*p.itemGained);
+    }
+    return p;
+}
+
+ScenarioPortalAction ScenarioRunner::executePortalAction(const assets::ScenarioEvent& ev,
+                                                         const ScenarioWorldView& world) {
+    ScenarioPortalAction p;
+    p.portalPosition = ev.portal.portalPosition.value_or(std::string{});
+    p.portalLocation = ev.portal.portalLocation.value_or(std::string{});
+    p.portalCharacter = ev.portal.portalCharacter.value_or(std::string{});
+    p.dependentCharacter = ev.conditions.dependentCharacter.value_or(std::string{});
+    p.dependentCharacterStatus = ev.conditions.dependentCharacterStatus.value_or(std::string{});
+    for (const auto& kv : ev.rawFields) {
+        if (equalsIgnoreCase(kv.key, "PortalArtefact") ||
+            equalsIgnoreCase(kv.key, "Artefact")) {
+            if (const auto id = parseSignedIntToken(kv.value)) {
+                p.portalArtefact = *id;
+                break;
+            }
+        }
+    }
+    if (!p.portalArtefact && equalsIgnoreCase(p.portalPosition, "ARTEFACT")) {
+        if (ev.deployment.deployedArtefact)
+            p.portalArtefact = ev.deployment.deployedArtefact;
+        else if (ev.conditions.dependentArtefact)
+            p.portalArtefact = ev.conditions.dependentArtefact;
+    }
+    p.resolvedLocation =
+        resolveLocationOrActor(ev.portal.portalLocation, ev.portal.portalCharacter, world);
+    if (!p.resolvedLocation && equalsIgnoreCase(p.portalPosition, "ARTEFACT") &&
+        p.portalArtefact) {
+        for (const auto& [artId, pos] : world.groundArtefacts) {
+            if (artId == *p.portalArtefact) {
+                p.resolvedLocation = pos;
+                break;
+            }
+        }
+    }
+    p.countdown = ev.portal.portalCountdown;
+    if (ev.conditions.rangeFromCharacter)
+        p.rangeFromCharacter = parseSignedIntToken(*ev.conditions.rangeFromCharacter);
+    if (ev.dialogue.sound)
+        p.sound = *ev.dialogue.sound;
+    p.soundDelay = ev.soundDelay;
+    openedPortals_.push_back(p);
+    return p;
+}
+
+ScenarioFlagAction ScenarioRunner::executeFlagAction(const assets::ScenarioEvent& ev) {
+    // Exact Chaos.exe 0x00566def..0x00566e1b: ClearFlag executes FIRST, then SetFlag,
+    // both strictly bounded to [0, 60).
+    const auto res = simulation::pe32EvtExecuteFlagAction(
+        flagTable_, ev.flag.clearFlag.value_or(-1), ev.flag.setFlag.value_or(-1));
+    ScenarioFlagAction p;
+    p.clearedFlagId = res.clearedIndex;
+    p.setFlagId = res.setIndex;
+    if (res.setIndex) {
+        p.flagId = *res.setIndex;
+        p.value = true;
+    } else if (res.clearedIndex) {
+        p.flagId = *res.clearedIndex;
+        p.value = false;
+    }
+    return p;
+}
+
 ScenarioAction ScenarioRunner::fireEvent(std::size_t slotIndex,
                                          const assets::ScenarioEvent& ev,
                                          const ScenarioWorldView& world,
@@ -1656,257 +1955,30 @@ ScenarioAction ScenarioRunner::fireEvent(std::size_t slotIndex,
     action.type = ev.type;
 
     switch (ev.type) {
-    case assets::ScenarioEventType::dialogue: {
-        ScenarioDialogueAction p;
-        p.speakingCharacter = ev.dialogue.speakingCharacter.value_or(std::string{});
-        p.speakerName = ev.dialogue.speakerName.value_or(p.speakingCharacter);
-        p.speech = ev.dialogue.speech.value_or(std::string{});
-        p.portrait = ev.dialogue.portrait.value_or(std::string{});
-        p.scrollType = ev.dialogue.scrollType;
-        p.illuminate = ev.dialogue.illuminate.value_or(false);
-        p.dontScrollBack = ev.dialogue.dontScrollBack.value_or(false);
-        p.disembodied = ev.dialogue.disembodied.value_or(false);
-        p.sound = ev.dialogue.sound.value_or(std::string{});
-        p.locationName = ev.dialogue.speechLocation.value_or(std::string{});
-        p.resolvedLocation =
-            resolveLocationOrActor(ev.dialogue.speechLocation, ev.dialogue.speakingCharacter, world);
-        p.hermesAtCharacter = ev.dialogue.hermesAtCharacter.value_or(false);
-        p.hermesWait = ev.dialogue.hermesWait.value_or(false);
-        p.interrupt = ev.dialogue.interrupt.value_or(false);
-        p.speechArtefact = ev.dialogue.speechArtefact.value_or(std::string{});
-        p.tutorialCommand = ev.conditions.tutorialCommand.value_or(std::string{});
-        p.tutorialSpell = ev.conditions.tutorialSpell;
-        p.tutorialSelected = ev.conditions.tutorialSelected;
-        action.payload = std::move(p);
+    case assets::ScenarioEventType::dialogue:
+        action.payload = buildDialogueAction(ev, world);
         break;
-    }
-    case assets::ScenarioEventType::deployment: {
-        ScenarioDeploymentAction p;
-        p.characterName = ev.deployment.deployedCharacter.value_or(std::string{});
-        p.army = ev.deployment.deployedArmy.value_or(std::string{});
-        p.deploymentType = ev.deployment.deploymentType.value_or(std::string{});
-        p.locationName = ev.deployment.deploymentLocation.value_or(std::string{});
-        p.deployNextToCharacter = ev.deployment.deployNextToCharacter.value_or(std::string{});
-        p.resolvedLocation = resolveLocationOrActor(ev.deployment.deploymentLocation,
-                                                    ev.deployment.deployNextToCharacter, world);
-        p.creatureType = ev.deployment.creatureType;
-        p.wizard = ev.deployment.wizard.value_or(false);
-        p.temporary = ev.deployment.temporary.value_or(false);
-        p.initialHealth = ev.deployment.initialHealth;
-        p.initialMana = ev.deployment.initialMana;
-        p.initialManaFromTypo = ev.deployment.initialManaFromTypo;
-        p.initialPoison = ev.deployment.initialPoison;
-        p.rank = ev.deployment.rank.value_or(std::string{});
-        p.aggression = ev.deployment.aggression;
-        p.guard = ev.deployment.guard.value_or(false);
-        p.wanderMode = ev.deployment.wanderMode;
-        p.wanderRange = ev.deployment.wanderRange;
-        p.wanderDistance = ev.deployment.wanderDistance;
-        p.wanderDelay = ev.deployment.wanderDelay;
-        p.equipment = ev.deployment.equipment.value_or(std::string{});
-        p.artefacts = ev.deployment.artefacts;
-        p.deployedArtefact = ev.deployment.deployedArtefact;
-        p.keyCharacter = ev.deployment.keyCharacter.value_or(false);
-        p.illusion = ev.deployment.illusion.value_or(false);
-        p.undead = ev.deployment.undead.value_or(false);
-        p.invisibilityTicks = ev.deployment.invisibility;
-        p.ironSkinTicks = ev.deployment.ironSkin;
-        p.hasteTicks = ev.deployment.haste;
-        p.bloodlustTicks = ev.deployment.bloodlust;
-        p.levitationTicks = ev.deployment.levitation;
-        p.gorgonStareTicks = ev.deployment.gorgonStare;
-        p.earthBindTicks = ev.deployment.earthBind;
-        p.maxSpeed = ev.deployment.maxSpeed;
-        p.manaBoost = ev.deployment.manaBoost.value_or(false);
-        p.unsummonDuration = ev.deployment.unsummonDuration;
-        p.promotion = ev.deployment.promotion.value_or(std::string{});
-        p.deployNextToArtefact = ev.deployment.deployNextToArtefact.value_or(false);
-        for (const auto& kv : ev.rawFields) {
-            if (equalsIgnoreCase(kv.key, "DeployNextToArtefact") ||
-                equalsIgnoreCase(kv.key, "DeployArtefact") ||
-                equalsIgnoreCase(kv.key, "Artefact")) {
-                if (const auto id = parseSignedIntToken(kv.value)) {
-                    p.deployNextToArtefactId = *id;
-                    break;
-                }
-            }
-        }
-        if (!p.deployNextToArtefactId && equalsIgnoreCase(p.deploymentType, "ARTEFACT") &&
-            ev.conditions.dependentArtefact) {
-            p.deployNextToArtefactId = ev.conditions.dependentArtefact;
-        }
-        if (!p.resolvedLocation && p.deployNextToArtefactId) {
-            for (const auto& [artId, pos] : world.groundArtefacts) {
-                if (artId == *p.deployNextToArtefactId) {
-                    p.resolvedLocation = pos;
-                    break;
-                }
-            }
-        }
-        p.rating = ev.deployment.rating;
-        p.canCastOnAllies = ev.deployment.canCastOnAllies;
-        p.safeArmy = ev.deployment.safeArmy.value_or(std::string{});
-        p.safeRoute = ev.deployment.safeRoute;
-        action.payload = std::move(p);
+    case assets::ScenarioEventType::deployment:
+        action.payload = buildDeploymentAction(ev, world);
         break;
-    }
-    case assets::ScenarioEventType::trap: {
-        ScenarioTrapAction p;
-        p.trapTarget = ev.trap.trapTarget.value_or(std::string{});
-        p.trapTargetCharacter = ev.trap.trapTargetCharacter.value_or(std::string{});
-        p.trapTargetLocation = ev.trap.trapTargetLocation.value_or(std::string{});
-        p.resolvedTargetLocation =
-            resolveLocationOrActor(ev.trap.trapTargetLocation, ev.trap.trapTargetCharacter, world);
-        if (activeActor) {
-            p.triggeringCharacter = activeActor->name;
-            const auto targetKind = pe32TrapParseTarget(p.trapTarget);
-            if (targetKind == Pe32TrapTarget::Active || targetKind == Pe32TrapTarget::Triggering)
-                p.resolvedTargetLocation = activeActor->position;
-        }
-        p.sourceLocation = ev.trap.sourceLocation.value_or(std::string{});
-        p.resolvedSourceLocation = resolveLocationOrActor(ev.trap.sourceLocation, std::nullopt, world);
-        p.trapSpell = ev.trap.trapSpell;
-        p.terrainEvent = ev.trap.terrainEvent.value_or(std::string{});
-        p.createdTerrain = ev.trap.createdTerrain;
-        p.poisonCharacter = ev.trap.poisonCharacter;
-        p.sound = ev.trap.sound.value_or(std::string{});
-        p.centre = ev.trap.centre.value_or(false);
-        p.promotion = ev.deployment.promotion.value_or(std::string{});
-        p.change = ev.trap.change.value_or(false);
-        p.changedLocation = ev.trap.changedLocation.value_or(std::string{});
-        action.payload = std::move(p);
+    case assets::ScenarioEventType::trap:
+        action.payload = buildTrapAction(ev, world, activeActor);
         break;
-    }
-    case assets::ScenarioEventType::command: {
-        ScenarioCommandAction p;
-        p.commandCharacter = ev.command.commandCharacter.value_or(std::string{});
-        p.destinationType = ev.command.destinationType.value_or(std::string{});
-        p.destinationLocation = ev.command.destinationLocation.value_or(std::string{});
-        p.destinationCharacter = ev.command.destinationCharacter.value_or(std::string{});
-        p.resolvedDestination = resolveLocationOrActor(ev.command.destinationLocation,
-                                                       ev.command.destinationCharacter, world);
-        p.targetCharacter = ev.command.targetCharacter.value_or(std::string{});
-        p.spellToCast = ev.command.spellToCast;
-        p.spellTarget = ev.command.spellTarget.value_or(std::string{});
-        p.manaBoost = ev.deployment.manaBoost.value_or(false);
-        p.dropArtefact = ev.command.dropArtefact.value_or(false);
-        p.giveArtefact = ev.command.giveArtefact.value_or(false);
-        p.rating = ev.command.rating;
-        p.commandArtefact = ev.command.commandArtefact;
-        p.destinationArtefact = ev.command.destinationArtefact;
-        p.rangeToArtefact = ev.conditions.rangeToArtefact;
-        p.threshold = ev.conditions.threshold;
-        p.interrupt = ev.dialogue.interrupt;
-        p.safeRoute = ev.deployment.safeRoute;
-        action.payload = std::move(p);
+    case assets::ScenarioEventType::command:
+        action.payload = buildCommandAction(ev, world);
         break;
-    }
-    case assets::ScenarioEventType::diplomacy: {
-        ScenarioDiplomacyAction p;
-        p.diplomacyArmy = ev.diplomacy.diplomacyArmy.value_or(std::string{});
-        p.diplomacyCharacter = ev.diplomacy.diplomacyCharacter.value_or(std::string{});
-        p.newArmy = ev.diplomacy.newArmy.value_or(std::string{});
-        p.firstArmy = ev.diplomacy.firstArmy.value_or(std::string{});
-        p.secondArmy = ev.diplomacy.secondArmy.value_or(std::string{});
-        p.friendlyArmy = ev.diplomacy.friendlyArmy.value_or(std::string{});
-        p.hostileArmy = ev.diplomacy.hostileArmy.value_or(std::string{});
-        p.hostile = ev.diplomacy.hostile;
-        p.viewArmy = ev.conditions.viewArmy.value_or(std::string{});
-        p.canView = ev.conditions.canView;
-
-        // Apply army-to-army alliance and shared-vision mutations to runner's diplomacy state.
-        if (isStandaloneLegacyDiplomacyPair(ev) && !p.firstArmy.empty() && !p.secondArmy.empty() &&
-            p.hostile) {
-            diplomacy_.setRelation(p.firstArmy, p.secondArmy,
-                                   *p.hostile ? assets::ArmyRelation::enemy
-                                              : assets::ArmyRelation::friendly);
-        }
-        if (!p.diplomacyArmy.empty() && !p.friendlyArmy.empty())
-            diplomacy_.setRelation(p.diplomacyArmy, p.friendlyArmy, assets::ArmyRelation::friendly);
-        if (!p.diplomacyArmy.empty() && !p.hostileArmy.empty())
-            diplomacy_.setRelation(p.diplomacyArmy, p.hostileArmy, assets::ArmyRelation::enemy);
-        if (!p.diplomacyArmy.empty() && !p.viewArmy.empty() && p.canView)
-            diplomacy_.setCanView(p.diplomacyArmy, p.viewArmy, *p.canView);
-        action.payload = std::move(p);
+    case assets::ScenarioEventType::diplomacy:
+        action.payload = executeDiplomacyAction(ev);
         break;
-    }
-    case assets::ScenarioEventType::experience: {
-        ScenarioExperienceAction p;
-        p.character = ev.experience.experienceCharacter.value_or(std::string{});
-        p.points = ev.experience.experiencePoints.value_or(0);
-        p.text = ev.experience.experienceText.value_or(std::string{});
-        p.experienceType = ev.experience.experienceType.value_or(std::string{});
-        p.itemGained = ev.conditions.itemGained;
-        awardedExperience_.push_back(p);
-        totalExperiencePoints_ += p.points;
-        if (p.itemGained &&
-            std::find(gainedItems_.begin(), gainedItems_.end(), *p.itemGained) == gainedItems_.end()) {
-            gainedItems_.push_back(*p.itemGained);
-        }
-        action.payload = std::move(p);
+    case assets::ScenarioEventType::experience:
+        action.payload = executeExperienceAction(ev);
         break;
-    }
-    case assets::ScenarioEventType::portal: {
-        ScenarioPortalAction p;
-        p.portalPosition = ev.portal.portalPosition.value_or(std::string{});
-        p.portalLocation = ev.portal.portalLocation.value_or(std::string{});
-        p.portalCharacter = ev.portal.portalCharacter.value_or(std::string{});
-        p.dependentCharacter = ev.conditions.dependentCharacter.value_or(std::string{});
-        p.dependentCharacterStatus = ev.conditions.dependentCharacterStatus.value_or(std::string{});
-        for (const auto& kv : ev.rawFields) {
-            if (equalsIgnoreCase(kv.key, "PortalArtefact") ||
-                equalsIgnoreCase(kv.key, "Artefact")) {
-                if (const auto id = parseSignedIntToken(kv.value)) {
-                    p.portalArtefact = *id;
-                    break;
-                }
-            }
-        }
-        if (!p.portalArtefact && equalsIgnoreCase(p.portalPosition, "ARTEFACT")) {
-            if (ev.deployment.deployedArtefact)
-                p.portalArtefact = ev.deployment.deployedArtefact;
-            else if (ev.conditions.dependentArtefact)
-                p.portalArtefact = ev.conditions.dependentArtefact;
-        }
-        p.resolvedLocation =
-            resolveLocationOrActor(ev.portal.portalLocation, ev.portal.portalCharacter, world);
-        if (!p.resolvedLocation && equalsIgnoreCase(p.portalPosition, "ARTEFACT") &&
-            p.portalArtefact) {
-            for (const auto& [artId, pos] : world.groundArtefacts) {
-                if (artId == *p.portalArtefact) {
-                    p.resolvedLocation = pos;
-                    break;
-                }
-            }
-        }
-        p.countdown = ev.portal.portalCountdown;
-        if (ev.conditions.rangeFromCharacter)
-            p.rangeFromCharacter = parseSignedIntToken(*ev.conditions.rangeFromCharacter);
-        if (ev.dialogue.sound)
-            p.sound = *ev.dialogue.sound;
-        p.soundDelay = ev.soundDelay;
-        openedPortals_.push_back(p);
-        action.payload = std::move(p);
+    case assets::ScenarioEventType::portal:
+        action.payload = executePortalAction(ev, world);
         break;
-    }
-    case assets::ScenarioEventType::flag: {
-        // Exact Chaos.exe 0x00566def..0x00566e1b: ClearFlag executes FIRST, then SetFlag,
-        // both strictly bounded to [0, 60).
-        const auto res = simulation::pe32EvtExecuteFlagAction(
-            flagTable_, ev.flag.clearFlag.value_or(-1), ev.flag.setFlag.value_or(-1));
-        ScenarioFlagAction p;
-        p.clearedFlagId = res.clearedIndex;
-        p.setFlagId = res.setIndex;
-        if (res.setIndex) {
-            p.flagId = *res.setIndex;
-            p.value = true;
-        } else if (res.clearedIndex) {
-            p.flagId = *res.clearedIndex;
-            p.value = false;
-        }
-        action.payload = std::move(p);
+    case assets::ScenarioEventType::flag:
+        action.payload = executeFlagAction(ev);
         break;
-    }
     case assets::ScenarioEventType::none:
     case assets::ScenarioEventType::unknown:
     default:
