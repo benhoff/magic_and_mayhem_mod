@@ -563,6 +563,23 @@ void PureNativeBattleWindow::showDialogueCard(const HudDialogueCardSnapshot &car
   nativeDialogue_ = card;
   if (nativeDialogue_->eventId == 0u)
     nativeDialogue_->eventId = 1u;
+  // Ensure manual showDialogueCard() callers omitting panel/canvas still render a
+  // visible centered SPEECHBOX_3 card instead of leaving an invisible input-locking modal.
+  if (nativeDialogue_->panel.isEmpty()) {
+    const int styleId = nativeDialogue_->style > 0u
+                            ? std::clamp(int(nativeDialogue_->style), 1, 33)
+                            : 3;
+    nativeDialogue_->style = static_cast<std::uint32_t>(styleId);
+    if (nativeDialogue_->canvas.isEmpty())
+      nativeDialogue_->canvas = QSize(800, 600);
+    if (dialogueCard_ && dialogueCard_->styleCount() > 0) {
+      nativeDialogue_->panel = dialogueCard_->speechBoxDefaultPanel(styleId);
+    } else {
+      nativeDialogue_->panel = QRect(180, 160, 440, 220);
+    }
+  } else if (nativeDialogue_->canvas.isEmpty()) {
+    nativeDialogue_->canvas = QSize(800, 600);
+  }
   if (session_ && !session_->dialogueFocus().active) {
     const bool isHermesCard =
         card.heading.contains(QStringLiteral("Hermes"), Qt::CaseInsensitive) ||
@@ -570,9 +587,8 @@ void PureNativeBattleWindow::showDialogueCard(const HudDialogueCardSnapshot &car
     if (isHermesCard)
       session_->showOpeningHermesDialogue();
   }
-  if (router_)
-    router_->setSuspended(true);
   syncNativeDialogueOverlay();
+  syncRouterSuspension();
   syncDialogueMusicDucking();
   syncDialogueAnimTimer();
   refreshHudOnly();
@@ -901,6 +917,12 @@ void PureNativeBattleWindow::syncMissionSelectionToTutorial() {
   if (members_.empty()) {
     ms->setSelectedActor({});
     ms->setSelectedCreatureType(std::nullopt);
+    if (replay_.isRecording()) {
+      mnm::shell::BattleReplayCommand cmd;
+      cmd.kind = mnm::shell::BattleReplayCommandKind::missionInterface;
+      cmd.updateSelection = true;
+      replay_.recordCommand(session_->tick(), cmd);
+    }
     return;
   }
   SceneIdentity primary = members_.front();
@@ -911,11 +933,11 @@ void PureNativeBattleWindow::syncMissionSelectionToTutorial() {
     }
   }
   const auto &creatures = session_->committed().world.creatures;
+  std::optional<std::int32_t> selType;
   if (primary.slot < creatures.size()) {
-    ms->setSelectedCreatureType(static_cast<std::int32_t>(creatures[primary.slot].ai.type));
-  } else {
-    ms->setSelectedCreatureType(std::nullopt);
+    selType = static_cast<std::int32_t>(creatures[primary.slot].ai.type);
   }
+  ms->setSelectedCreatureType(selType);
   std::string matchedName;
   for (const auto &actor : ms->actors()) {
     if (actor.slot == primary.slot && actor.generation == primary.generation) {
@@ -924,6 +946,14 @@ void PureNativeBattleWindow::syncMissionSelectionToTutorial() {
     }
   }
   ms->setSelectedActor(matchedName);
+  if (replay_.isRecording()) {
+    mnm::shell::BattleReplayCommand cmd;
+    cmd.kind = mnm::shell::BattleReplayCommandKind::missionInterface;
+    cmd.updateSelection = true;
+    cmd.selectedActorName = matchedName;
+    cmd.selectedCreatureType = selType;
+    replay_.recordCommand(session_->tick(), cmd);
+  }
 }
 
 void PureNativeBattleWindow::recordMissionTutorialAction(
@@ -943,6 +973,13 @@ void PureNativeBattleWindow::recordMissionTutorialAction(
   // the 0x0056c188 per-command argument gate and transiently dispatches idle
   // InterfaceCommand events.
   const std::uint32_t cmdTick = session_->tick();
+  if (replay_.isRecording()) {
+    mnm::shell::BattleReplayCommand cmd;
+    cmd.kind = mnm::shell::BattleReplayCommandKind::missionInterface;
+    cmd.tutorialSpellId = spellId;
+    cmd.interfaceCommand = command;
+    replay_.recordCommand(cmdTick, cmd);
+  }
   const auto cmdResult =
       ms->dispatchInterfaceCommand(command, spellId, ms->selectedCreatureType());
   if (cmdResult.dismissedDialogueEventId) {
@@ -953,12 +990,6 @@ void PureNativeBattleWindow::recordMissionTutorialAction(
       session_->clearDialogueFocus(true);
     }
     syncDialogueAnimTimer();
-    if (replay_.isRecording()) {
-      mnm::shell::BattleReplayCommand cmd;
-      cmd.kind = mnm::shell::BattleReplayCommandKind::ackDialogue;
-      cmd.dialogueEventId = *cmdResult.dismissedDialogueEventId;
-      replay_.recordCommand(cmdTick, cmd);
-    }
     dialogue_.reset();
     feedback_ = QStringLiteral("Dialogue acknowledged");
     syncDialogueMusicDucking();
@@ -994,6 +1025,7 @@ bool PureNativeBattleWindow::acknowledgeActiveMissionDialogue(bool skipDialogueC
       mnm::shell::BattleReplayCommand cmd;
       cmd.kind = mnm::shell::BattleReplayCommandKind::ackDialogue;
       cmd.dialogueEventId = eventId;
+      cmd.skipDialogueChain = skipDialogueChain;
       replay_.recordCommand(cmdTick, cmd);
     }
     dialogue_.reset();

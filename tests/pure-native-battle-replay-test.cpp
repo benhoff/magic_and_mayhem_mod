@@ -95,7 +95,37 @@ void testCommandCodecAndNegativeControls() {
   c6.kind = BattleReplayCommandKind::ackDialogue;
   c6.dialogueEventId = 42u;
   const auto d6 = decodeReplayCommand(encodeReplayCommand(c6));
-  check(d6.kind == c6.kind && d6.dialogueEventId == 42u, "ackDialogue round-trip");
+  check(d6.kind == c6.kind && d6.dialogueEventId == 42u && !d6.skipDialogueChain,
+        "ackDialogue round-trip");
+
+  BattleReplayCommand c6Skip;
+  c6Skip.kind = BattleReplayCommandKind::ackDialogue;
+  c6Skip.dialogueEventId = 43u;
+  c6Skip.skipDialogueChain = true;
+  const auto d6Skip = decodeReplayCommand(encodeReplayCommand(c6Skip));
+  check(d6Skip.kind == c6Skip.kind && d6Skip.dialogueEventId == 43u && d6Skip.skipDialogueChain,
+        "ackDialogue skipDialogueChain round-trip");
+
+  BattleReplayCommand c7;
+  c7.kind = BattleReplayCommandKind::missionInterface;
+  c7.updateSelection = true;
+  c7.selectedActorName = "Cornelius";
+  c7.selectedCreatureType = 1;
+  c7.tutorialSpellId = 1;
+  c7.interfaceCommand = "SPELL_SELECTED";
+  const auto d7 = decodeReplayCommand(encodeReplayCommand(c7));
+  check(d7.kind == c7.kind && d7.updateSelection && d7.selectedActorName == "Cornelius" &&
+            d7.selectedCreatureType == 1 && d7.tutorialSpellId == 1 &&
+            d7.interfaceCommand == "SPELL_SELECTED",
+        "missionInterface round-trip");
+
+  BattleReplayCommand c8;
+  c8.kind = BattleReplayCommandKind::activateArtifact;
+  c8.wizard = {game::Family::creature, 0u, 1u};
+  c8.spellId = 2u;
+  const auto d8 = decodeReplayCommand(encodeReplayCommand(c8));
+  check(d8.kind == c8.kind && d8.wizard == c8.wizard && d8.spellId == 2u,
+        "activateArtifact round-trip");
 
   // Negative controls: bad magic, bad version, truncation, trailing bytes.
   auto badMagic = b1;

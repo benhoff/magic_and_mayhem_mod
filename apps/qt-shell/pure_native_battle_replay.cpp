@@ -34,6 +34,13 @@ void appendIdentity(game::Bytes &out, const scene::SceneIdentity &id) {
   appendU32(out, id.generation);
 }
 
+void appendString(game::Bytes &out, const std::string &s) {
+  if (s.size() > 512u)
+    throw std::invalid_argument("Replay command string exceeds limit");
+  appendU32(out, static_cast<std::uint32_t>(s.size()));
+  out.insert(out.end(), s.begin(), s.end());
+}
+
 struct Reader {
   const game::Bytes &bytes;
   std::size_t pos = 0;
@@ -66,6 +73,15 @@ struct Reader {
     id.slot = readU32();
     id.generation = readU32();
     return id;
+  }
+
+  std::string readString() {
+    const std::uint32_t len = readU32();
+    if (len > 512u || pos + len > bytes.size())
+      throw std::invalid_argument("Invalid or truncated replay command string");
+    std::string out(reinterpret_cast<const char *>(bytes.data() + pos), len);
+    pos += len;
+    return out;
   }
 };
 
@@ -133,6 +149,30 @@ game::Bytes encodeReplayCommand(const BattleReplayCommand &cmd) {
     break;
   case BattleReplayCommandKind::ackDialogue:
     appendU32(out, cmd.dialogueEventId);
+    if (cmd.skipDialogueChain)
+      appendU8(out, 1u);
+    break;
+  case BattleReplayCommandKind::missionInterface: {
+    std::uint8_t flags = 0u;
+    if (cmd.updateSelection)
+      flags |= 1u;
+    if (cmd.selectedCreatureType.has_value())
+      flags |= 2u;
+    if (cmd.tutorialSpellId.has_value())
+      flags |= 4u;
+    appendU8(out, flags);
+    if (cmd.updateSelection)
+      appendString(out, cmd.selectedActorName);
+    if (cmd.selectedCreatureType)
+      appendI32(out, *cmd.selectedCreatureType);
+    if (cmd.tutorialSpellId)
+      appendI32(out, *cmd.tutorialSpellId);
+    appendString(out, cmd.interfaceCommand);
+    break;
+  }
+  case BattleReplayCommandKind::activateArtifact:
+    appendIdentity(out, cmd.wizard);
+    appendU32(out, cmd.spellId);
     break;
   default:
     throw std::invalid_argument("Unknown replay command kind");
@@ -151,7 +191,7 @@ BattleReplayCommand decodeReplayCommand(const game::Bytes &bytes) {
     throw std::invalid_argument("Unsupported replay command version");
   const std::uint8_t rawKind = r.readU8();
   if (rawKind < static_cast<std::uint8_t>(BattleReplayCommandKind::castSpell) ||
-      rawKind > static_cast<std::uint8_t>(BattleReplayCommandKind::ackDialogue)) {
+      rawKind > static_cast<std::uint8_t>(BattleReplayCommandKind::activateArtifact)) {
     throw std::invalid_argument("Invalid replay command kind");
   }
 
@@ -220,6 +260,30 @@ BattleReplayCommand decodeReplayCommand(const game::Bytes &bytes) {
   }
   case BattleReplayCommandKind::ackDialogue:
     cmd.dialogueEventId = r.readU32();
+    if (r.pos < bytes.size()) {
+      const std::uint8_t skip = r.readU8();
+      if (skip != 1u)
+        throw std::invalid_argument("Invalid ackDialogue skip flag");
+      cmd.skipDialogueChain = true;
+    }
+    break;
+  case BattleReplayCommandKind::missionInterface: {
+    const std::uint8_t flags = r.readU8();
+    if ((flags & ~7u) != 0u)
+      throw std::invalid_argument("Unknown missionInterface flags");
+    cmd.updateSelection = (flags & 1u) != 0u;
+    if (cmd.updateSelection)
+      cmd.selectedActorName = r.readString();
+    if (flags & 2u)
+      cmd.selectedCreatureType = r.readI32();
+    if (flags & 4u)
+      cmd.tutorialSpellId = r.readI32();
+    cmd.interfaceCommand = r.readString();
+    break;
+  }
+  case BattleReplayCommandKind::activateArtifact:
+    cmd.wizard = r.readIdentity();
+    cmd.spellId = r.readU32();
     break;
   }
   if (r.pos != bytes.size())
@@ -248,7 +312,29 @@ bool applyReplayCommand(scene::EncounterScene &scene, const BattleReplayCommand 
     case BattleReplayCommandKind::stopGroup:
       return scene.stopGroup(cmd.members);
     case BattleReplayCommandKind::ackDialogue:
-      return scene.acknowledgeMissionDialogue(cmd.dialogueEventId);
+      return scene.acknowledgeMissionDialogueAndChain(cmd.dialogueEventId, cmd.skipDialogueChain)
+          .has_value();
+    case BattleReplayCommandKind::missionInterface: {
+      auto *ms = scene.missionSession();
+      if (!ms)
+        return false;
+      if (cmd.updateSelection) {
+        ms->setSelectedActor(cmd.selectedActorName);
+        ms->setSelectedCreatureType(cmd.selectedCreatureType);
+      } else if (cmd.selectedCreatureType.has_value()) {
+        ms->setSelectedCreatureType(cmd.selectedCreatureType);
+      }
+      if (cmd.tutorialSpellId.has_value())
+        ms->setSelectedTutorialSpell(*cmd.tutorialSpellId);
+      if (!cmd.interfaceCommand.empty()) {
+        ms->recordTutorialCommand(cmd.interfaceCommand);
+        (void)ms->dispatchInterfaceCommand(cmd.interfaceCommand, cmd.tutorialSpellId,
+                                           ms->selectedCreatureType());
+      }
+      return true;
+    }
+    case BattleReplayCommandKind::activateArtifact:
+      return scene.activateInventoryArtifact(cmd.wizard, cmd.spellId);
     }
   } catch (const std::invalid_argument &) {
     return false;
@@ -337,6 +423,7 @@ void BattleReplayController::reset() {
   mode_ = Mode::inactive;
   recorder_ = game::BattleReplayRecorder{};
   lastRecordedCheckpointTick_ = 0;
+  recordedSnapshotBytes_ = 0;
   recordingAutoSaved_ = false;
   player_.reset();
   sourcePath_.clear();
@@ -364,6 +451,7 @@ void BattleReplayController::beginRecording(const scene::EncounterScene &scene,
   hdr.tickRateHz = 20u;
   hdr.recordedUtc = currentReplayUtcTimestamp();
   hdr.initialSnapshot = std::move(snap0);
+  recordedSnapshotBytes_ = hdr.initialSnapshot.size();
   hdr.metadata = std::move(metadata);
   hdr.metadata["cmd_format"] = "RCMD1";
 
@@ -389,7 +477,23 @@ void BattleReplayController::onRecordedTickAdvanced(const scene::EncounterScene 
   if ((tick - lastRecordedCheckpointTick_) < keyframeIntervalTicks_)
     return;
   auto [snap, hash] = captureReplaySnapshotAndHash(scene);
-  recorder_.recordCheckpoint(tick, hash, std::move(snap));
+  // Enforce ReplayLimits byte budget so long campaign battles degrade gracefully
+  // from full keyframe snapshots to hash-only verification checkpoints instead of
+  // failing saveRecordingTo() with "Encoded replay exceeds maxTotalBytes".
+  const game::ReplayLimits limits{};
+  constexpr std::size_t kInputAndHeaderReserve = 4u * 1024u * 1024u;
+  const std::size_t snapshotBudget =
+      limits.maxTotalBytes > kInputAndHeaderReserve
+          ? (limits.maxTotalBytes - kInputAndHeaderReserve)
+          : (limits.maxTotalBytes / 2u);
+  if (snap.size() <= limits.maxSnapshotBytes &&
+      recordedSnapshotBytes_ <= snapshotBudget &&
+      snap.size() <= snapshotBudget - recordedSnapshotBytes_) {
+    recordedSnapshotBytes_ += snap.size();
+    recorder_.recordCheckpoint(tick, hash, std::move(snap));
+  } else {
+    recorder_.recordCheckpoint(tick, hash, {});
+  }
   lastRecordedCheckpointTick_ = tick;
 }
 

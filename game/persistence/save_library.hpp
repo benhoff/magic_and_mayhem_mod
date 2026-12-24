@@ -29,7 +29,7 @@ std::string_view saveFormatName(SaveFormatKind format);
 std::string_view saveFormatExtension(SaveFormatKind format);
 
 struct SaveLibraryLimits {
-    std::size_t maxFileBytes = 32u * 1024u * 1024u;
+    std::size_t maxFileBytes = 64u * 1024u * 1024u;
     std::size_t maxFilesPerScan = 2048u;
     std::size_t maxFilenameBytes = 255u;
     std::size_t maxMetadataStringBytes = 512u;

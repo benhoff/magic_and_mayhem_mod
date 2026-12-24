@@ -86,7 +86,15 @@ void PureNativeBattleWindow::choose(unsigned spell) {
           itemName = QString::fromStdString(resolved);
       }
     }
+    const std::uint32_t cmdTick = session_->tick();
     if (session_->activateInventoryArtifact(wizard, invIndex)) {
+      if (replay_.isRecording()) {
+        mnm::shell::BattleReplayCommand cmd;
+        cmd.kind = mnm::shell::BattleReplayCommandKind::activateArtifact;
+        cmd.wizard = wizard;
+        cmd.spellId = invIndex;
+        replay_.recordCommand(cmdTick, cmd);
+      }
       if (audio_) {
         if (isFood)
           audio_->play(mnm::shell::BattleAudioCue::spellClick, -700);
@@ -115,8 +123,15 @@ void PureNativeBattleWindow::choose(unsigned spell) {
   if (audio_)
     audio_->play(mnm::shell::BattleAudioCue::spellClick, -700);
   if (auto *ms = session_->missionSession()) {
-    if (command_session::isSummonSpell(spell))
+    if (command_session::isSummonSpell(spell)) {
       ms->setSelectedCreatureType(static_cast<std::int32_t>(spell));
+      if (replay_.isRecording()) {
+        mnm::shell::BattleReplayCommand cmd;
+        cmd.kind = mnm::shell::BattleReplayCommandKind::missionInterface;
+        cmd.selectedCreatureType = static_cast<std::int32_t>(spell);
+        replay_.recordCommand(session_->tick(), cmd);
+      }
+    }
   }
   recordMissionTutorialAction("SPELL_SELECTED", static_cast<std::int32_t>(spell));
   if (router_)

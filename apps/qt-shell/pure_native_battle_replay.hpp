@@ -26,12 +26,14 @@ enum class BattleReplayCommandKind : std::uint8_t {
   targetGroup = 4,
   stopGroup = 5,
   ackDialogue = 6,
+  missionInterface = 7,
+  activateArtifact = 8,
 };
 
 struct BattleReplayCommand {
   BattleReplayCommandKind kind = BattleReplayCommandKind::stopGroup;
   scene::SceneIdentity wizard{};
-  std::uint32_t spellId = 0;
+  std::uint32_t spellId = 0; // Also carries inventory slot index for activateArtifact
   std::optional<scene::SceneIdentity> target{};
   game::Point cell{};
   std::vector<scene::SceneIdentity> members{};
@@ -40,6 +42,12 @@ struct BattleReplayCommand {
   bool patrol = false;
   bool guard = false;
   std::uint32_t dialogueEventId = 0;
+  bool skipDialogueChain = false;
+  bool updateSelection = false;
+  std::string selectedActorName;
+  std::optional<std::int32_t> selectedCreatureType;
+  std::optional<std::int32_t> tutorialSpellId;
+  std::string interfaceCommand;
 };
 
 // Versioned little-endian wire codec ("RCMD" v1) for camera/pixel-independent replay commands.
@@ -135,6 +143,7 @@ private:
   // Recording state.
   game::BattleReplayRecorder recorder_;
   std::uint32_t lastRecordedCheckpointTick_ = 0;
+  std::size_t recordedSnapshotBytes_ = 0;
   bool recordingAutoSaved_ = false;
 
   // Playback state.

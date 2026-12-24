@@ -21,8 +21,8 @@ enum class ReplayOutcome : std::uint32_t {
 };
 
 struct ReplayLimits {
-    std::size_t maxTotalBytes = 32u * 1024u * 1024u;
-    std::size_t maxSnapshotBytes = 8u * 1024u * 1024u;
+    std::size_t maxTotalBytes = 64u * 1024u * 1024u;
+    std::size_t maxSnapshotBytes = 16u * 1024u * 1024u;
     std::size_t maxCommandBytes = 64u * 1024u;
     std::size_t maxInputFrames = 250000u;
     std::size_t maxCheckpoints = 4096u;
