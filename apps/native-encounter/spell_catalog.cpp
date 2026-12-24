@@ -1651,13 +1651,9 @@ void advanceExtendedTargetedBuffs(cs::Continuation &c, const Profile &profile,
   }
 }
 
-void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
-                                  m::OwnedCreatureCommands &commands,
-                                  const cs::NativeConsequences &fx) {
-  // 1. Secondary status timer expirations, Lucifer's Farewell DOT pacing, & alignment drift.
-  advanceSecondaryStatusesAndAlignment(c, profile, commands, fx);
+namespace {
 
-  // 2. Build shared collision pool only if any extended projectile is in flight.
+std::optional<SparseType3ProjectilePool> buildAreaProjectilePool(cs::Continuation &c) {
   const bool hasProj = std::any_of(
       c.native.wizards->effects.begin(), c.native.wizards->effects.end(),
       [](const auto &e) {
@@ -1665,17 +1661,264 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
                e.extended->kind == cs::NativeExtendedEffectKind::areaProjectile;
       });
   std::optional<SparseType3ProjectilePool> pool;
-  if (hasProj) {
-    const auto &sInit = *c.native.wizards;
-    pool.emplace(c, sInit.effectCapacity);
-    for (unsigned i = 0; i < sInit.effects.size(); ++i) {
-      if (sInit.effects[i].active && sInit.effects[i].extended &&
-          sInit.effects[i].extended->kind ==
-              cs::NativeExtendedEffectKind::areaProjectile) {
-        pool->addSlot(i, sInit.effects[i].placement, c);
-      }
+  if (!hasProj)
+    return pool;
+
+  const auto &sInit = *c.native.wizards;
+  pool.emplace(c, sInit.effectCapacity);
+  for (unsigned i = 0; i < sInit.effects.size(); ++i) {
+    if (sInit.effects[i].active && sInit.effects[i].extended &&
+        sInit.effects[i].extended->kind == cs::NativeExtendedEffectKind::areaProjectile) {
+      pool->addSlot(i, sInit.effects[i].placement, c);
     }
   }
+  return pool;
+}
+
+void tickLightningEffect(cs::Continuation &c, const Profile &profile,
+                         const cs::NativeConsequences &fx, cs::NativeWizardState &s,
+                         const Pe32SpellDescriptor &desc, cs::NativeWizardEffect &e) {
+  auto &ex = *e.extended;
+  bool morphed = false;
+  if (const auto tickFn = lightningTickTable()[kindIdx(desc.kind)])
+    morphed = tickFn(c, profile, fx, s, e);
+  if (morphed)
+    return;
+  if (ex.remainingTicks <= 1) {
+    e.active = false;
+    e.extended.reset();
+  } else {
+    --ex.remainingTicks;
+  }
+}
+
+bool hasOverlappingFireOrBlobAt(const cs::NativeWizardState &s,
+                                const cs::NativeWizardEffect &self, m::Cell aim, int sliceZ) {
+  for (const auto &other : s.effects) {
+    if (&other == &self || !other.active || !other.extended)
+      continue;
+    if (other.spell == 58u && other.extended->hopsRemaining == 64u) {
+      for (const auto &tc : other.extended->trailCells) {
+        if (tc.x == aim.x && tc.y == aim.y && tc.z == sliceZ)
+          return true;
+      }
+    } else if ((other.spell == 58u || other.spell == 33u) &&
+               other.extended->aim.x == aim.x && other.extended->aim.y == aim.y &&
+               other.extended->aim.z == sliceZ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void cancelOverlappingFireAndBlobAt(cs::Continuation &c, cs::NativeWizardState &s,
+                                    const cs::NativeWizardEffect &self, m::Cell aim, int sliceZ) {
+  const auto dims = c.world.dimensions;
+  for (auto &other : s.effects) {
+    if (&other == &self || !other.active || !other.extended)
+      continue;
+    if (other.spell == 58u && other.extended->hopsRemaining == 64u) {
+      auto &oex = *other.extended;
+      std::size_t writeIdx = 0u;
+      for (std::size_t k = 0u; k < oex.trailCells.size(); ++k) {
+        const auto &tc = oex.trailCells[k];
+        if (tc.x == aim.x && tc.y == aim.y && tc.z == sliceZ) {
+          for (int dz = 0; dz <= 1; ++dz) {
+            const int tz = tc.z + dz;
+            if (tc.x >= 0 && tc.x < dims.x && tc.y >= 0 && tc.y < dims.y && tz >= 0 &&
+                tz < dims.z) {
+              const std::size_t idx =
+                  (std::size_t(tz) * std::size_t(dims.y) + std::size_t(tc.y)) *
+                      std::size_t(dims.x) +
+                  std::size_t(tc.x);
+              if (idx < c.native.cells.size())
+                c.native.cells[idx].flags &= ~0x10u;
+            }
+          }
+          continue;
+        }
+        if (writeIdx != k) {
+          oex.trailCells[writeIdx] = tc;
+          if (writeIdx < other.placement.parameters.size() &&
+              k < other.placement.parameters.size()) {
+            other.placement.parameters[writeIdx] = other.placement.parameters[k];
+          }
+        }
+        ++writeIdx;
+      }
+      oex.trailCells.resize(writeIdx);
+    } else if ((other.spell == 58u || other.spell == 33u) &&
+               other.extended->aim.x == aim.x && other.extended->aim.y == aim.y &&
+               other.extended->aim.z == sliceZ) {
+      other.active = false;
+      other.extended.reset();
+    }
+  }
+}
+
+void applyTotemWarmupTileWrite(cs::Continuation &c, const Profile &profile, m::Cell aim,
+                               int sliceZ, std::uint16_t writtenTileId) {
+  const auto dims = c.world.dimensions;
+  if (sliceZ < 0 || sliceZ >= dims.z || aim.x < 0 || aim.x >= dims.x || aim.y < 0 ||
+      aim.y >= dims.y || c.native.cells.empty()) {
+    return;
+  }
+  const std::size_t sIdx =
+      (std::size_t(sliceZ) * std::size_t(dims.y) + std::size_t(aim.y)) * std::size_t(dims.x) +
+      std::size_t(aim.x);
+  if (sIdx >= c.native.cells.size())
+    return;
+  c.native.cells[sIdx].flags |= 0x4000u;
+  c.native.cells[sIdx].links =
+      static_cast<std::uint16_t>((c.native.cells[sIdx].links & 0xfffcu) | 0x0200u);
+  if (writtenTileId < profile.native.terrain.size())
+    c.native.cells[sIdx].kind = writtenTileId;
+  ++c.native.cellEpoch;
+  cs::NativeCreatureGeometry geom(c, profile.native);
+  geom.syncEditedCell(sIdx);
+}
+
+// Exact Chaos.exe 0x0048fdd0 Effect::TickTotemWarmup (GAP-1K-11):
+// Step rising totem slices via pe32StepTotemWarmupSlice during warmup;
+// abort if a rising slice is obstructed by a creature or world object,
+// cancel overlapping Fire/Blob, and emit kPe32SoundTotemRise on slice 1.
+// Returns true if the totem was aborted and deactivated.
+bool stepTotemWarmup(cs::Continuation &c, const Profile &profile, cs::NativeWizardState &s,
+                     const Pe32SpellDescriptor &desc, cs::NativeWizardEffect &e) {
+  auto &ex = *e.extended;
+  if (ex.appliedCount != 0u || ex.pulseCounter == 0u || !s.economy.originalRules)
+    return false;
+  const auto spec = game::pe32TotemPillarSpec(e.spell);
+  if (!spec.valid)
+    return false;
+  const int sliceIdx =
+      int(desc.warmupTicks > ex.pulseCounter ? (desc.warmupTicks - ex.pulseCounter) : 0u);
+  if (sliceIdx < 0 || sliceIdx >= spec.pillarHeight)
+    return false;
+
+  const int sliceZ = ex.aim.z + sliceIdx;
+  bool hasCreature = false;
+  for (const auto &a : c.world.creatures) {
+    if (living(a) && a.ai.position.x == ex.aim.x && a.ai.position.y == ex.aim.y &&
+        a.ai.position.z == sliceZ) {
+      hasCreature = true;
+      break;
+    }
+  }
+  bool hasItem = false;
+  for (const auto &obj : c.native.worldObjects) {
+    if (obj.active && obj.position.x == ex.aim.x && obj.position.y == ex.aim.y &&
+        obj.position.z == sliceZ) {
+      hasItem = true;
+      break;
+    }
+  }
+  const bool hasFireOrBlob = hasOverlappingFireOrBlobAt(s, e, ex.aim, sliceZ);
+  const auto res =
+      game::pe32StepTotemWarmupSlice(e.spell, sliceIdx, hasItem, hasCreature, hasFireOrBlob);
+  if (res.aborted) {
+    setTotemColumnBlocked(c, profile, ex.aim, false, e.spell);
+    e.active = false;
+    e.extended.reset();
+    return true;
+  }
+  if (res.cancelFireAndBlob)
+    cancelOverlappingFireAndBlobAt(c, s, e, ex.aim, sliceZ);
+  if (res.playRiseSound) {
+    SimulationAudioCue cue;
+    cue.tick = c.native.tick;
+    cue.kind = SimulationCueKind::artifactAudio;
+    cue.spellOrCueId = res.soundId;
+    cue.actorSlot = ex.source;
+    cue.position = ex.aim;
+    recordSimulationCue(c, cue);
+  }
+  applyTotemWarmupTileWrite(c, profile, ex.aim, sliceZ, res.writtenTileId);
+  return false;
+}
+
+void tickTotemEffect(cs::Continuation &c, const Profile &profile,
+                     m::OwnedCreatureCommands &commands, const cs::NativeConsequences &fx,
+                     cs::NativeWizardState &s, const Pe32SpellDescriptor &desc,
+                     cs::NativeWizardEffect &e) {
+  if (stepTotemWarmup(c, profile, s, desc, e))
+    return;
+  auto &ex = *e.extended;
+  if (ex.appliedCount == 0u && ex.pulseCounter == 0u)
+    setTotemColumnBlocked(c, profile, ex.aim, true, e.spell);
+  if (ex.pulseCounter == 0) {
+    const unsigned beforeApplied = ex.appliedCount;
+    ZoneTickContext zctx{c, profile, commands, fx, s, desc, ex};
+    if (const auto pulseFn = totemPulseTable()[kindIdx(desc.kind)])
+      pulseFn(zctx);
+    // Exact Chaos.exe 0x00491100 (Guardian) & 0x00491481 (Totem of Life):
+    // only reload cooldown when a target was found; Fear/Lorelei always reload.
+    const bool targetGatedCooldown = (desc.kind == Pe32SpellHandlerKind::guardian ||
+                                      desc.kind == Pe32SpellHandlerKind::totemOfLife);
+    if (!targetGatedCooldown) {
+      ++ex.appliedCount;
+      ex.pulseCounter = ex.pulseInterval;
+    } else if (ex.appliedCount > beforeApplied) {
+      ex.pulseCounter = ex.pulseInterval;
+    }
+  } else {
+    --ex.pulseCounter;
+  }
+  if (ex.remainingTicks <= 1) {
+    setTotemColumnBlocked(c, profile, ex.aim, false, e.spell);
+    increment(s.expirations);
+    e.active = false;
+    e.extended.reset();
+  } else {
+    --ex.remainingTicks;
+  }
+}
+
+void tickTerrainEditEffect(cs::Continuation &c, const Profile &profile,
+                           const cs::NativeConsequences &fx, const Pe32SpellDescriptor &desc,
+                           unsigned slotIdx) {
+  auto &e = c.native.wizards->effects[slotIdx];
+  auto &ex = *e.extended;
+  if (ex.resolved && ex.radius == 0x17u) {
+    stepFallingTerrainCollapse(c, profile, fx, e);
+    return;
+  }
+  if (ex.resolved && ex.hopsRemaining == game::kPe32EffectTypeFallingWorldObject) {
+    stepFallingWorldObject(c, profile, e);
+    return;
+  }
+  if (!ex.resolved) {
+    if (ex.pulseCounter > 0u) {
+      --ex.pulseCounter;
+    } else if (const auto editFn = terrainEditTable()[kindIdx(desc.kind)]) {
+      editFn(c, profile, fx, slotIdx);
+    } else {
+      ++ex.appliedCount;
+      ex.resolved = true;
+    }
+  }
+  // Re-acquire after potential editNativeTerrain move-assignment of c.
+  auto &eAfter = c.native.wizards->effects[slotIdx];
+  if (eAfter.extended) {
+    if (eAfter.extended->remainingTicks <= 1) {
+      eAfter.active = false;
+      eAfter.extended.reset();
+    } else {
+      --eAfter.extended->remainingTicks;
+    }
+  }
+}
+
+} // namespace
+
+void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
+                                  m::OwnedCreatureCommands &commands,
+                                  const cs::NativeConsequences &fx) {
+  // 1. Secondary status timer expirations, Lucifer's Farewell DOT pacing, & alignment drift.
+  advanceSecondaryStatusesAndAlignment(c, profile, commands, fx);
+
+  // 2. Build shared collision pool only if any extended projectile is in flight.
+  auto pool = buildAreaProjectilePool(c);
 
   // 3. Tick every active extended effect via data-driven dispatch tables.
   for (unsigned i = 0; i < c.native.wizards->effects.size(); ++i) {
@@ -1683,10 +1926,9 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
     auto &e = s.effects[i];
     if (!e.active || !e.extended)
       continue;
-    auto &ex = *e.extended;
     const auto &desc = pe32SpellDescriptor(e.spell);
 
-    switch (ex.kind) {
+    switch (e.extended->kind) {
     case cs::NativeExtendedEffectKind::targetedBuff:
       // Ticked after creature projectiles in advanceExtendedTargetedBuffs() so
       // recycled lower-slot creature projectiles resolve before newly allocated
@@ -1695,233 +1937,27 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
     case cs::NativeExtendedEffectKind::targetedDebuff:
       tickTargetedExtendedEffect(c, profile, commands, fx, s, desc, e);
       break;
-
-    case cs::NativeExtendedEffectKind::lightning: {
-      bool morphed = false;
-      if (const auto tickFn = lightningTickTable()[kindIdx(desc.kind)])
-        morphed = tickFn(c, profile, fx, s, e);
-      if (morphed)
-        break;
-      if (ex.remainingTicks <= 1) {
-        e.active = false;
-        e.extended.reset();
-      } else {
-        --ex.remainingTicks;
-      }
+    case cs::NativeExtendedEffectKind::lightning:
+      tickLightningEffect(c, profile, fx, s, desc, e);
       break;
-    }
-
     case cs::NativeExtendedEffectKind::areaProjectile:
       tickAreaProjectileEffect(c, profile, fx, s, desc, i, e, *pool);
       break;
-
     case cs::NativeExtendedEffectKind::bombardment:
       tickBombardmentEffect(c, profile, fx, s, desc, i, e);
       break;
-
     case cs::NativeExtendedEffectKind::persistentZone:
       tickPersistentZoneEffect(c, profile, commands, fx, s, desc, i, e);
       break;
-
     case cs::NativeExtendedEffectKind::totem:
-      // Exact Chaos.exe 0x0048fdd0 Effect::TickTotemWarmup (GAP-1K-11):
-      // Step rising totem slices via pe32StepTotemWarmupSlice during warmup;
-      // abort if a rising slice is obstructed by a creature or world object,
-      // cancel overlapping Fire/Blob, and emit kPe32SoundTotemRise on slice 1.
-      if (ex.appliedCount == 0u && ex.pulseCounter > 0u &&
-          s.economy.originalRules) {
-        const auto spec = game::pe32TotemPillarSpec(e.spell);
-        if (spec.valid) {
-          const int sliceIdx =
-              int(desc.warmupTicks > ex.pulseCounter ? (desc.warmupTicks - ex.pulseCounter) : 0u);
-          if (sliceIdx >= 0 && sliceIdx < spec.pillarHeight) {
-            const int sliceZ = ex.aim.z + sliceIdx;
-            bool hasCreature = false;
-            for (const auto &a : c.world.creatures) {
-              if (living(a) && a.ai.position.x == ex.aim.x &&
-                  a.ai.position.y == ex.aim.y && a.ai.position.z == sliceZ) {
-                hasCreature = true;
-                break;
-              }
-            }
-            bool hasItem = false;
-            for (const auto &obj : c.native.worldObjects) {
-              if (obj.active && obj.position.x == ex.aim.x &&
-                  obj.position.y == ex.aim.y && obj.position.z == sliceZ) {
-                hasItem = true;
-                break;
-              }
-            }
-            bool hasFireOrBlob = false;
-            for (const auto &other : s.effects) {
-              if (&other == &e || !other.active || !other.extended)
-                continue;
-              if (other.spell == 58u && other.extended->hopsRemaining == 64u) {
-                for (const auto &tc : other.extended->trailCells) {
-                  if (tc.x == ex.aim.x && tc.y == ex.aim.y && tc.z == sliceZ) {
-                    hasFireOrBlob = true;
-                    break;
-                  }
-                }
-                if (hasFireOrBlob)
-                  break;
-              } else if ((other.spell == 58u || other.spell == 33u) &&
-                  other.extended->aim.x == ex.aim.x &&
-                  other.extended->aim.y == ex.aim.y &&
-                  other.extended->aim.z == sliceZ) {
-                hasFireOrBlob = true;
-                break;
-              }
-            }
-            const auto res = game::pe32StepTotemWarmupSlice(
-                e.spell, sliceIdx, hasItem, hasCreature, hasFireOrBlob);
-            if (res.aborted) {
-              setTotemColumnBlocked(c, profile, ex.aim, false, e.spell);
-              e.active = false;
-              e.extended.reset();
-              break;
-            }
-            if (res.cancelFireAndBlob) {
-              const auto dims = c.world.dimensions;
-              for (auto &other : s.effects) {
-                if (&other == &e || !other.active || !other.extended)
-                  continue;
-                if (other.spell == 58u && other.extended->hopsRemaining == 64u) {
-                  auto &oex = *other.extended;
-                  std::size_t writeIdx = 0u;
-                  for (std::size_t k = 0u; k < oex.trailCells.size(); ++k) {
-                    const auto &tc = oex.trailCells[k];
-                    if (tc.x == ex.aim.x && tc.y == ex.aim.y && tc.z == sliceZ) {
-                      for (int dz = 0; dz <= 1; ++dz) {
-                        const int tz = tc.z + dz;
-                        if (tc.x >= 0 && tc.x < dims.x && tc.y >= 0 && tc.y < dims.y &&
-                            tz >= 0 && tz < dims.z) {
-                          const std::size_t idx =
-                              (std::size_t(tz) * std::size_t(dims.y) + std::size_t(tc.y)) *
-                                  std::size_t(dims.x) +
-                              std::size_t(tc.x);
-                          if (idx < c.native.cells.size())
-                            c.native.cells[idx].flags &= ~0x10u;
-                        }
-                      }
-                      continue;
-                    }
-                    if (writeIdx != k) {
-                      oex.trailCells[writeIdx] = tc;
-                      if (writeIdx < other.placement.parameters.size() &&
-                          k < other.placement.parameters.size()) {
-                        other.placement.parameters[writeIdx] = other.placement.parameters[k];
-                      }
-                    }
-                    ++writeIdx;
-                  }
-                  oex.trailCells.resize(writeIdx);
-                } else if ((other.spell == 58u || other.spell == 33u) &&
-                    other.extended->aim.x == ex.aim.x &&
-                    other.extended->aim.y == ex.aim.y &&
-                    other.extended->aim.z == sliceZ) {
-                  other.active = false;
-                  other.extended.reset();
-                }
-              }
-            }
-            if (res.playRiseSound) {
-              SimulationAudioCue cue;
-              cue.tick = c.native.tick;
-              cue.kind = SimulationCueKind::artifactAudio;
-              cue.spellOrCueId = res.soundId;
-              cue.actorSlot = ex.source;
-              cue.position = ex.aim;
-              recordSimulationCue(c, cue);
-            }
-            const auto dims = c.world.dimensions;
-            if (sliceZ >= 0 && sliceZ < dims.z && ex.aim.x >= 0 && ex.aim.x < dims.x &&
-                ex.aim.y >= 0 && ex.aim.y < dims.y && !c.native.cells.empty()) {
-              const std::size_t sIdx =
-                  (std::size_t(sliceZ) * std::size_t(dims.y) + std::size_t(ex.aim.y)) *
-                      std::size_t(dims.x) +
-                  std::size_t(ex.aim.x);
-              if (sIdx < c.native.cells.size()) {
-                c.native.cells[sIdx].flags |= 0x4000u;
-                c.native.cells[sIdx].links =
-                    static_cast<std::uint16_t>((c.native.cells[sIdx].links & 0xfffcu) | 0x0200u);
-                if (res.writtenTileId < profile.native.terrain.size())
-                  c.native.cells[sIdx].kind = res.writtenTileId;
-                ++c.native.cellEpoch;
-                cs::NativeCreatureGeometry geom(c, profile.native);
-                geom.syncEditedCell(sIdx);
-              }
-            }
-          }
-        }
-      }
-      if (ex.appliedCount == 0u && ex.pulseCounter == 0u)
-        setTotemColumnBlocked(c, profile, ex.aim, true, e.spell);
-      if (ex.pulseCounter == 0) {
-        const unsigned beforeApplied = ex.appliedCount;
-        ZoneTickContext zctx{c, profile, commands, fx, s, desc, ex};
-        if (const auto pulseFn = totemPulseTable()[kindIdx(desc.kind)])
-          pulseFn(zctx);
-        // Exact Chaos.exe 0x00491100 (Guardian) & 0x00491481 (Totem of Life):
-        // only reload cooldown when a target was found; Fear/Lorelei always reload.
-        const bool targetGatedCooldown =
-            (desc.kind == Pe32SpellHandlerKind::guardian ||
-             desc.kind == Pe32SpellHandlerKind::totemOfLife);
-        if (!targetGatedCooldown) {
-          ++ex.appliedCount;
-          ex.pulseCounter = ex.pulseInterval;
-        } else if (ex.appliedCount > beforeApplied) {
-          ex.pulseCounter = ex.pulseInterval;
-        }
-      } else {
-        --ex.pulseCounter;
-      }
-      if (ex.remainingTicks <= 1) {
-        setTotemColumnBlocked(c, profile, ex.aim, false, e.spell);
-        increment(s.expirations);
-        e.active = false;
-        e.extended.reset();
-      } else {
-        --ex.remainingTicks;
-      }
+      tickTotemEffect(c, profile, commands, fx, s, desc, e);
       break;
-
-    case cs::NativeExtendedEffectKind::terrainEdit: {
-      if (ex.resolved && ex.radius == 0x17u) {
-        stepFallingTerrainCollapse(c, profile, fx, e);
-        break;
-      }
-      if (ex.resolved && ex.hopsRemaining == game::kPe32EffectTypeFallingWorldObject) {
-        stepFallingWorldObject(c, profile, e);
-        break;
-      }
-      if (!ex.resolved) {
-        if (ex.pulseCounter > 0u) {
-          --ex.pulseCounter;
-        } else if (const auto editFn = terrainEditTable()[kindIdx(desc.kind)]) {
-          editFn(c, profile, fx, i);
-        } else {
-          ++ex.appliedCount;
-          ex.resolved = true;
-        }
-      }
-      // Re-acquire after potential editNativeTerrain move-assignment of c.
-      auto &eAfter = c.native.wizards->effects[i];
-      if (eAfter.extended) {
-        if (eAfter.extended->remainingTicks <= 1) {
-          eAfter.active = false;
-          eAfter.extended.reset();
-        } else {
-          --eAfter.extended->remainingTicks;
-        }
-      }
+    case cs::NativeExtendedEffectKind::terrainEdit:
+      tickTerrainEditEffect(c, profile, fx, desc, i);
       break;
-    }
-
     case cs::NativeExtendedEffectKind::summonThrow:
       // Stepped by WizardFrame::advanceSummonThrows() in wizards.cpp.
       break;
-
     case cs::NativeExtendedEffectKind::castDelivery:
       if (desc.category == cs::NativeSpellCategory::specialSummon) {
         // Stepped in advanceExtendedTargetedBuffs() after creature projectiles
@@ -1930,7 +1966,6 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
       }
       tickCastDeliveryEffect(c, profile, commands, fx, s, desc, i, e);
       break;
-
     default:
       e.active = false;
       e.extended.reset();
