@@ -888,7 +888,9 @@ void tickGooeyBlobZone(cs::Continuation &c, const Profile &profile, ZoneTickCont
     for (const auto &tc : ex.trailCells)
       linkGooeyActionObject(c, profile, tc);
     ++ex.appliedCount;
-    ex.pulseCounter = ex.pulseInterval;
+    // Exact Chaos.exe 0x004908a0 (1-2KB #21 G01): Pestilence (65) steps
+    // rolling creature batches every tick under originalRules.
+    ex.pulseCounter = zctx.s.economy.originalRules ? 0u : ex.pulseInterval;
   } else {
     immobilizeStickyHazardTargets(zctx, false);
     --ex.pulseCounter;
@@ -1318,7 +1320,9 @@ void tickPestilenceZone(cs::Continuation &c, const Profile &profile, ZoneTickCon
     if (const auto pulseFn = persistentZonePulseTable()[kindIdx(zctx.desc.kind)])
       pulseFn(zctx);
     ++ex.appliedCount;
-    ex.pulseCounter = ex.pulseInterval;
+    // Exact Chaos.exe 0x004908a0 (1-2KB #21 G01): Pestilence (65) steps
+    // rolling creature batches every tick under originalRules.
+    ex.pulseCounter = zctx.s.economy.originalRules ? 0u : ex.pulseInterval;
   } else {
     --ex.pulseCounter;
   }
@@ -1491,7 +1495,9 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
     if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
       pulseFn(zctx);
     ++ex.appliedCount;
-    ex.pulseCounter = ex.pulseInterval;
+    // Exact Chaos.exe 0x004908a0 (1-2KB #21 G01): Pestilence (65) steps
+    // rolling creature batches every tick under originalRules.
+    ex.pulseCounter = zctx.s.economy.originalRules ? 0u : ex.pulseInterval;
   } else {
     if (desc.isStickyHazard)
       immobilizeStickyHazardTargets(zctx, false);

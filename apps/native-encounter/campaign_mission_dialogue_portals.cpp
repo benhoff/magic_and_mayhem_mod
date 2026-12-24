@@ -129,21 +129,39 @@ void CampaignMissionSession::applyPortal(std::uint32_t eventId,
     }
   }
   mp.openedTick = cont.native.tick;
+  bool targetAirborne = false;
+  bool deadDependentPortalCapture = false;
+  if (!portal.portalCharacter.empty()) {
+    for (const auto &ev : runner_.script().events) {
+      if (ev.valid && ev.id == eventId && ev.conditions.dependentCharacter &&
+          eqIgnoreCase(*ev.conditions.dependentCharacter, portal.portalCharacter) &&
+          ev.conditions.dependentCharacterStatus &&
+          game::simulation::pe32EvtParseDependentCharStatus(
+              *ev.conditions.dependentCharacterStatus) ==
+              game::simulation::Pe32EvtDependentCharStatus::DeadInBattle) {
+        deadDependentPortalCapture = true;
+        break;
+      }
+    }
+  }
   if (!portal.portalCharacter.empty() &&
       !eqIgnoreCase(portal.portalCharacter, config_.playerName)) {
     if (const auto *a = findActor(portal.portalCharacter); a && !a->exited) {
       // Exact Chaos.exe 0x00569934 (ScriptManager::ExecutePortal G04):
       // When DependentCharacter == PortalCharacter && DependentCharacterStatus ==
       // DEAD_IN_BATTLE (2), run 0x50d060(-1, 3, 0) freeze + set status8cd = 0x37 (55),
-      // and force ET 0x3e (non-capture) when the actor is airborne (+0x108 / flying != 0).
+      // and force ET 0x3e (non-capture) when the actor is airborne (+0x104/+0x108 != 0).
       const bool depDeadCapture =
-          eqIgnoreCase(portal.dependentCharacter, portal.portalCharacter) &&
-          game::simulation::pe32EvtParseDependentCharStatus(
-              portal.dependentCharacterStatus) ==
-              game::simulation::Pe32EvtDependentCharStatus::DeadInBattle;
+          deadDependentPortalCapture ||
+          (eqIgnoreCase(portal.dependentCharacter, portal.portalCharacter) &&
+           game::simulation::pe32EvtParseDependentCharStatus(
+               portal.dependentCharacterStatus) ==
+               game::simulation::Pe32EvtDependentCharStatus::DeadInBattle);
       bool actorAirborne = false;
       if (a->slot < cont.world.creatures.size()) {
-        actorAirborne = cont.world.creatures[a->slot].ai.flying != 0;
+        const auto &actor = cont.world.creatures[a->slot];
+        actorAirborne = (actor.flag104 != 0u || actor.ai.flying != 0);
+        targetAirborne = actorAirborne;
       }
       if (depDeadCapture) {
         session_.mutate([&](cs::Continuation &c) {
@@ -172,7 +190,20 @@ void CampaignMissionSession::applyPortal(std::uint32_t eventId,
         mp.exitingSlot = a->slot;
       }
     }
+  } else if (!portal.portalCharacter.empty()) {
+    if (const auto *a = findActor(portal.portalCharacter);
+        a && !a->exited && a->slot < cont.world.creatures.size()) {
+      const auto &actor = cont.world.creatures[a->slot];
+      targetAirborne = (actor.flag104 != 0u || actor.ai.flying);
+    }
   }
+  // Exact Chaos.exe 0x00569c0d (1-2KB #12 G06): direct on grounded character
+  // (PortalRadius == 0 && !airborne) spawns EffectType 0x41 (65); otherwise 0x3e (62).
+  const bool directOnGroundedCharacter =
+      !arenaResolvedDirectly && !portal.portalCharacter.empty() &&
+      portal.rangeFromCharacter.value_or(0) == 0 && !targetAirborne;
+  mp.effectType = directOnGroundedCharacter ? 0x41u : 0x3eu;
+
   portals_.push_back(mp);
   // If a collectible item (e.g. wizard death drop) sits directly on the newly
   // opened portal cell, nudge it to a valid adjacent drop cell so it remains
@@ -186,9 +217,25 @@ void CampaignMissionSession::applyPortal(std::uint32_t eventId,
            : ("Exit portal opened at " + mp.locationName)});
 
   // Add an observation point at the portal so the player can see the exit portal,
-  // and emit immediate portal SFX when Sound is configured with SoundDelay == 0
+  // enforce 0x00569b84 slot-0 eviction when the effect pool is full, and emit
+  // immediate portal SFX when Sound is configured with SoundDelay == 0
   // (exact Chaos.exe 0x00569c33..0x00569c61).
   session_.mutate([&](cs::Continuation &c) {
+    // Exact Chaos.exe 0x00569b84..0x00569b9d (1-2KB #12 G05): if effect pool is
+    // full when spawning a portal effect, retire slot 0 cleanly to guarantee room.
+    if (c.native.wizards && !c.native.wizards->effects.empty()) {
+      bool hasFree = false;
+      for (const auto &ef : c.native.wizards->effects) {
+        if (!ef.active) {
+          hasFree = true;
+          break;
+        }
+      }
+      if (!hasFree) {
+        c.native.wizards->effects[0].active = false;
+        c.native.wizards->effects[0].extended.reset();
+      }
+    }
     cs::NativeObservationPoint op;
     op.position = mp.arenaPosition;
     op.owner = 0;

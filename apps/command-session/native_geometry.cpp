@@ -149,7 +149,19 @@ void NativeCreatureGeometry::reserve(const model::AutonomousCreature &a,model::C
     const auto idx=index(state_,q);
     auto &c=state_.native.cells.at(idx);
     if(add){if((c.flags&3)&&c.occupant!=0xffff&&c.occupant!=a.ai.slot+1)throw std::invalid_argument("native occupancy reservation conflicts");c.flags|=(x==0&&y==0&&z==0)?1u:2u;c.occupant=a.ai.slot+1;}
-    else if(c.occupant==a.ai.slot+1){c.flags&=std::uint16_t(~3u);c.occupant=0xffff;if(y==0&&c.kind&&profile_.terrain.at(c.kind).classification_94==16)c.flags|=1;}
+    else if(y==0){
+      // Exact Chaos.exe 0x00509435 / 0x005094d5 (512B-1K #116 G02/G05):
+      // y==0 columns require occupant == actorId AND (flags_0a & 0x83) != 0,
+      // restoring classification_94 == 16 bit on clear.
+      if(c.occupant==a.ai.slot+1&&(c.flags&0x83u)){
+        c.flags&=std::uint16_t(~3u);c.occupant=0xffff;
+        if(c.kind&&profile_.terrain.at(c.kind).classification_94==16)c.flags|=1;
+      }
+    }else{
+      // Exact Chaos.exe 0x0050951b..0x005095eb (G05): y==1 columns of 2x2
+      // footprints clear flags &= ~3 and occupant = 0xffff unconditionally.
+      c.flags&=std::uint16_t(~3u);c.occupant=0xffff;
+    }
     if(keepSynced)syncCell(*slot,idx);
   }
   const auto baseIdx=index(state_,p);

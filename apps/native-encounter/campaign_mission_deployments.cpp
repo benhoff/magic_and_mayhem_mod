@@ -95,13 +95,47 @@ void applyDeploymentStatusesAndDirectives(
       if (chosenSlot < c.maintenance.size())
         c.maintenance[chosenSlot].status821 = kScriptEquipDuration;
     } else if (equip == game::simulation::Pe32EvtEquipment::Bow) {
-      actor.rangedDistance =
-          static_cast<unsigned>(game::kPe32ScythianBowDefaultRangeTiles);
-      if (chosenSlot < c.maintenance.size())
-        c.maintenance[chosenSlot].status8c5 = kScriptEquipDuration;
-      if (chosenSlot < c.execution.size()) {
-        c.execution[chosenSlot].rangedDeadline = 0u;
-        c.execution[chosenSlot].dirtyValue = 1;
+      // Exact Chaos.exe 0x00568d5b..0x00568dc0 (2=BOW): allocate a SpellEffect
+      // (ET 0x34 / spell 78) and roll back bow equip if the effect pool is full.
+      bool bowEffectAllocated = true;
+      if (c.native.wizards && !c.native.wizards->effects.empty()) {
+        bowEffectAllocated = false;
+        for (auto &ef : c.native.wizards->effects) {
+          if (!ef.active) {
+            const unsigned prevGen = ef.generation;
+            ef = {};
+            ef.generation = prevGen + 1u;
+            if (ef.generation == 0u)
+              ef.generation = 1u;
+            ef.active = true;
+            ef.spell = 78u;
+            ef.placement.active = true;
+            ef.placement.type = 0x34u;
+            cs::NativeExtendedEffect ex{};
+            ex.kind = cs::NativeExtendedEffectKind::targetedBuff;
+            ex.resolved = true;
+            ex.source = chosenSlot;
+            ex.target = chosenSlot;
+            ex.owner = actor.ai.owner >= 0 ? unsigned(actor.ai.owner) : 0u;
+            ex.origin = actor.ai.position;
+            ex.aim = actor.ai.position;
+            ex.remainingTicks = kScriptEquipDuration;
+            ex.pulseInterval = 1u;
+            ef.extended = std::move(ex);
+            bowEffectAllocated = true;
+            break;
+          }
+        }
+      }
+      if (bowEffectAllocated) {
+        actor.rangedDistance =
+            static_cast<unsigned>(game::kPe32ScythianBowDefaultRangeTiles);
+        if (chosenSlot < c.maintenance.size())
+          c.maintenance[chosenSlot].status8c5 = kScriptEquipDuration;
+        if (chosenSlot < c.execution.size()) {
+          c.execution[chosenSlot].rangedDeadline = 0u;
+          c.execution[chosenSlot].dirtyValue = 1;
+        }
       }
     } else if (equip == game::simulation::Pe32EvtEquipment::Wings) {
       if (actor.ai.type < profile.native.types.size() &&
@@ -727,6 +761,9 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       }
       (void)deployStandaloneArtefact(c, profile_, dropOrigin, owner,
                                      static_cast<unsigned>(*dep.deployedArtefact));
+      // Exact Chaos.exe 0x0056860c..0x00568816 (1-2KB #19 G01): standalone
+      // artefact deployment (+0x310 != -1) is mutually exclusive with character spawn.
+      return;
     }
     if (dep.characterName.empty() && !dep.creatureType && !dep.wizard)
       return;
@@ -789,7 +826,39 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     const bool canFly = (actor.ai.type < profile_.native.types.size() &&
                          profile_.native.types[actor.ai.type].canFly) ||
                         actor.flag104 != 0u;
-    const auto stand = findLegalStandNear(c, actor, arenaTarget, canFly);
+    std::optional<cs::model::Cell> stand;
+    if (isWiz && c.native.wizards && c.native.wizards->economy.originalRules) {
+      // Exact Chaos.exe 0x005928dd / 0x004f5230 (1-2KB #01/#07 G02 Wizard::Spawn):
+      // probe PE32 8-octant concentric placement (r = 0..5) first.
+      const auto d = c.world.dimensions;
+      const std::uint32_t seedCell = std::uint32_t(
+          (std::clamp(arenaTarget.z, 0, std::max(0, d.z - 1)) * d.y +
+           std::clamp(arenaTarget.y, 0, std::max(0, d.y - 1))) *
+              d.x +
+          std::clamp(arenaTarget.x, 0, std::max(0, d.x - 1)));
+      auto localRng = cs::model::seedRandom(0x499602d2u ^ seedCell);
+      game::Pe32NearestPlacementInput pin{};
+      pin.anchor = {arenaTarget.x, arenaTarget.y, arenaTarget.z};
+      pin.speciesId = int(actor.ai.type);
+      pin.canFly = canFly;
+      pin.movementKind = int(actor.movementKind);
+      pin.waterLevel = int(profile_.waterLevel);
+      pin.mapWidthTiles = d.x;
+      pin.mapHeightTiles = d.y;
+      pin.mapDepthTiles = d.z;
+      pin.wrapToroidal = profile_.navigationSeal.empty();
+      const auto placed = game::pe32FindNearestValidPlacement(
+          pin,
+          [&]() { return cs::model::nextRandom(localRng); },
+          [&](game::Pe32IntVec3 q) { return geom.legal(actor, {q.x, q.y, q.z}); },
+          [&](game::Pe32IntVec3 q) { return !geom.legal(actor, {q.x, q.y, q.z}); },
+          [&](game::Pe32IntVec3 q) { return geom.ground(actor, {q.x, q.y, q.z}); },
+          [&](game::Pe32IntVec3 q) { return geom.legal(actor, {q.x, q.y, q.z}); });
+      if (placed.found)
+        stand = cs::model::Cell{placed.cell.x, placed.cell.y, placed.cell.z};
+    }
+    if (!stand)
+      stand = findLegalStandNear(c, actor, arenaTarget, canFly);
     if (!stand) {
       actor.ai.active = false;
       actor.ai.health = 0;

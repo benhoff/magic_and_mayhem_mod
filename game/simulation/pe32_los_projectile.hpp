@@ -461,7 +461,15 @@ struct Pe32ConePushbackInput {
     std::int32_t mapHeightTiles = 0;
     std::int32_t mapDepthTiles = 0;
     std::int32_t minLayerZ = 0;      // DAT_006e1fa0
+    bool specialState = false;       // Exact 0x0051f485/0x0051f48e: block723 != 0 || behavior == 14
 };
+
+// Exact Chaos.exe 0x0051f485..0x0051f494 (512B-1K #40 G6):
+// propagate special_state = (actor.block723 != 0 || actor.behavior == 14) into chained probes.
+inline constexpr bool pe32ConePushbackSpecialState(std::uint32_t block723,
+                                                   std::uint32_t behavior) noexcept {
+    return block723 != 0u || behavior == 14u;
+}
 
 struct Pe32ConePushbackResult {
     bool found = false;

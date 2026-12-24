@@ -56,6 +56,7 @@ CampaignMissionSession::CampaignMissionSession(Profile profile,
     });
   }
   initializeChangedLocationSnapshots(session_.continuation());
+  stampTriggerLocationCells();
   for (const auto &obj : session_.continuation().native.worldObjects) {
     if (obj.active)
       knownActiveWorldObjects_.insert(obj.id);
@@ -143,6 +144,56 @@ CampaignMissionSession CampaignMissionSession::fromCheckpointBytes(
     game::ScenarioRunner runner,
     const game::Bytes &bytes) {
   return fromCheckpoint(profile, std::move(runner), decodeMissionCheckpoint(bytes));
+}
+
+void CampaignMissionSession::stampTriggerLocationCells() {
+  // Exact Chaos.exe 0x00560b70..0x00560cf5 (ScriptManager::PostLoadInit G06):
+  // For every valid scenario event with a non-empty TriggerLocation, iterate
+  // matching area boxes and stamp cell.flags8 (native cell.links) |= 0x4000.
+  const auto &events = runner_.script().events;
+  if (events.empty())
+    return;
+  session_.mutate([&](cs::Continuation &c) {
+    const auto dims = c.world.dimensions;
+    if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0 || c.native.cells.empty())
+      return;
+    bool stampedAny = false;
+    for (const auto &ev : events) {
+      if (!ev.valid || !ev.conditions.triggerLocation ||
+          ev.conditions.triggerLocation->empty()) {
+        continue;
+      }
+      const auto boxes = runner_.areas().findAreas(*ev.conditions.triggerLocation);
+      for (const auto &box : boxes) {
+        const auto lo = config_.coordTransform.toArena(box.minPoint, dims.z);
+        const auto hi = config_.coordTransform.toArena(box.maxPoint, dims.z);
+        const int x0 = std::max(0, std::min(lo.x, hi.x));
+        const int x1 = std::min(dims.x - 1, std::max(lo.x, hi.x));
+        const int y0 = std::max(0, std::min(lo.y, hi.y));
+        const int y1 = std::min(dims.y - 1, std::max(lo.y, hi.y));
+        const int z0 = std::max(0, std::min(lo.z, hi.z));
+        const int z1 = std::min(dims.z - 1, std::max(lo.z, hi.z));
+        for (int z = z0; z <= z1; ++z) {
+          for (int y = y0; y <= y1; ++y) {
+            for (int x = x0; x <= x1; ++x) {
+              const std::size_t idx =
+                  (static_cast<std::size_t>(z) * static_cast<std::size_t>(dims.y) +
+                   static_cast<std::size_t>(y)) *
+                      static_cast<std::size_t>(dims.x) +
+                  static_cast<std::size_t>(x);
+              if (idx < c.native.cells.size() &&
+                  (c.native.cells[idx].links & 0x4000u) == 0u) {
+                c.native.cells[idx].links |= 0x4000u;
+                stampedAny = true;
+              }
+            }
+          }
+        }
+      }
+    }
+    if (stampedAny)
+      ++c.native.cellEpoch;
+  });
 }
 
 void CampaignMissionSession::bindInitialArmiesAndPlayer() {

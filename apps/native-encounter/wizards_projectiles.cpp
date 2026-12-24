@@ -895,6 +895,29 @@ bool hasClearProjectileShotFrom(const cs::Continuation &c,
     return sol.clear;
   }
 
+  // Exact Chaos.exe 0x00515620 G8 (Creature::HasClearShotAtCreature direct-fire):
+  // Non-ballistic creature ranged fire calls 0x004e1740 straight-cast ray and
+  // accepts code 0 (clear) or 5 (intervening hostile creature), rejecting ally
+  // blockers (4), solid terrain (3), and mist/range exhaustion (1).
+  if (!ballisticMode && spell != 73u && c.native.wizards &&
+      c.native.wizards->economy.originalRules) {
+    unsigned rangeTiles = unsigned(game::pe32DefaultCreatureProjectileRangeTiles(spell));
+    if (spell < c.native.wizards->spells.size() &&
+        c.native.wizards->spells[spell].range > 0) {
+      rangeTiles = unsigned(c.native.wizards->spells[spell].range);
+    }
+    if (a.rangedDistance > 0) {
+      rangeTiles = std::max(rangeTiles, unsigned(a.rangedDistance));
+    }
+    const int rayRc = tracePe32StraightCastRay(
+        c, profile, source,
+        {std::int32_t(d[3]), std::int32_t(d[4]), std::int32_t(d[5])},
+        std::int32_t(std::max(1u, rangeTiles) * 32u), target, std::nullopt,
+        std::array<std::int32_t, 3>{std::int32_t(d[0]), std::int32_t(d[1]),
+                                    std::int32_t(d[2])});
+    return rayRc == 0 || rayRc == 5;
+  }
+
   r::EffectPlacementRecord cur{};
   r::EffectTransitionState mov{};
   initializeType3Projectile(c, d, cur, mov);
@@ -1205,11 +1228,11 @@ bool hasClearProjectileShotToPoint(const cs::Continuation &c,
   return game::pe32CanCreatureFireAtPoint(input, voxelProbe, directRayCheck);
 }
 
-int tracePe32StraightCastRay(const cs::Continuation &c, const Profile &profile,
-                             unsigned source,
-                             std::array<std::int32_t, 3> targetFine,
-                             int rangeFine, unsigned ignoreTarget,
-                             std::optional<cs::model::Cell> standOverride) {
+int tracePe32StraightCastRay(
+    const cs::Continuation &c, const Profile &profile, unsigned source,
+    std::array<std::int32_t, 3> targetFine, int rangeFine,
+    unsigned ignoreTarget, std::optional<cs::model::Cell> standOverride,
+    std::optional<std::array<std::int32_t, 3>> originOverride) {
   // Exact Chaos.exe 0x004e1740 (Map::TraceStraightCastRay):
   //   0 = clear (reached target cell)
   //   1 = out of range (dist/2 >= rangeFine or rangeFine <= 0)
@@ -1235,23 +1258,30 @@ int tracePe32StraightCastRay(const cs::Continuation &c, const Profile &profile,
   const std::int32_t tx = wrapSub(targetFine[0], wSub);
   const std::int32_t ty = wrapSub(targetFine[1], hSub);
   const std::int32_t tz = std::clamp(targetFine[2], 0, dSub - 1);
-  const std::int32_t baseFx =
-      standOverride ? (standOverride->x * 32) : a.finePosition.x;
-  const std::int32_t baseFy =
-      standOverride ? (standOverride->y * 32) : a.finePosition.y;
-  const std::int32_t baseFz =
-      standOverride ? (standOverride->z * 16) : a.finePosition.z;
-  // Exact Chaos.exe 0x0040ad00 / 0x004eacc0: orient muzzle toward aim point.
-  const std::int32_t aimDx = game::pe32TorusSignedDelta(tx, baseFx + a.aimXY, wSub);
-  const std::int32_t aimDy = game::pe32TorusSignedDelta(ty, baseFy + a.aimXY, hSub);
-  const unsigned dir =
-      (aimDx != 0 || aimDy != 0)
-          ? unsigned(game::pe32AiCompassDirection8(aimDx, aimDy) & 7)
-          : (source < c.actions.motion.size() ? (c.actions.motion[source].direction & 7u) : 0u);
-  const m::Cell offset = profile.native.types.at(a.ai.type).muzzleOffsets.at(dir);
-  std::int32_t sx = wrapSub(baseFx + a.aimXY + offset.x, wSub);
-  std::int32_t sy = wrapSub(baseFy + a.aimXY + offset.y, hSub);
-  std::int32_t sz = std::clamp(baseFz + a.aimZ + offset.z, 0, dSub - 1);
+  std::int32_t sx = 0, sy = 0, sz = 0;
+  if (originOverride) {
+    sx = wrapSub((*originOverride)[0], wSub);
+    sy = wrapSub((*originOverride)[1], hSub);
+    sz = std::clamp((*originOverride)[2], 0, dSub - 1);
+  } else {
+    const std::int32_t baseFx =
+        standOverride ? (standOverride->x * 32) : a.finePosition.x;
+    const std::int32_t baseFy =
+        standOverride ? (standOverride->y * 32) : a.finePosition.y;
+    const std::int32_t baseFz =
+        standOverride ? (standOverride->z * 16) : a.finePosition.z;
+    // Exact Chaos.exe 0x0040ad00 / 0x004eacc0: orient muzzle toward aim point.
+    const std::int32_t aimDx = game::pe32TorusSignedDelta(tx, baseFx + a.aimXY, wSub);
+    const std::int32_t aimDy = game::pe32TorusSignedDelta(ty, baseFy + a.aimXY, hSub);
+    const unsigned dir =
+        (aimDx != 0 || aimDy != 0)
+            ? unsigned(game::pe32AiCompassDirection8(aimDx, aimDy) & 7)
+            : (source < c.actions.motion.size() ? (c.actions.motion[source].direction & 7u) : 0u);
+    const m::Cell offset = profile.native.types.at(a.ai.type).muzzleOffsets.at(dir);
+    sx = wrapSub(baseFx + a.aimXY + offset.x, wSub);
+    sy = wrapSub(baseFy + a.aimXY + offset.y, hSub);
+    sz = std::clamp(baseFz + a.aimZ + offset.z, 0, dSub - 1);
+  }
 
   std::int32_t curCx = sx >> 5;
   std::int32_t curCy = sy >> 5;

@@ -78,6 +78,7 @@ struct MissionPortal {
   std::uint32_t entryElapsedTicks = 0;
   std::optional<unsigned> exitingSlot;
   std::uint32_t openedTick = 0;
+  std::uint32_t effectType = 0x3eu; // Exact PE32 0x00569c0d: 0x41 (65) direct on grounded character, 0x3e (62) otherwise
 };
 
 struct MissionDialogueRecord {
@@ -395,6 +396,7 @@ private:
   void lockInitialKeyCharacterAlliances();
   void initializeChangedLocationSnapshots(const cs::Continuation &baseline);
   void syncDiplomacyToSession();
+  void stampTriggerLocationCells();
   int ensureArmyOwner(std::string_view armyName);
   MissionActorBinding *findActorMutable(std::string_view name);
   std::optional<cs::model::Cell> findLegalStandNear(const cs::Continuation &c,

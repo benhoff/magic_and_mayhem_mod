@@ -6383,6 +6383,236 @@ void testCastAdmissibilityAndCombatTailsParity(const std::filesystem::path &inst
   }
 }
 
+void testBatches123LiveParity(const std::filesystem::path &install) {
+  // 1. Batch 1a/1b: 0x004e1740 (#50 G04) Magic Mist attenuation + 0x00515620 (#32 G8)
+  //    direct-fire raycast accepts code 0 or 5 (intervening hostile) and rejects ally (4).
+  {
+    auto prof = makeTestProfile(install, {1, 5, 21}, {{21, 0}, {21, 1}, {21, 1}}, {46, 77});
+    auto live = encounter::createLive(prof, 1801);
+    live.mutate([&](cs::Continuation &c) {
+      const auto dims = c.world.dimensions;
+      const auto base = c.world.creatures[0].ai.position;
+      for (int dx = 0; dx <= 8; ++dx) {
+        const int tx = (base.x + dx) % dims.x;
+        for (int dz = 0; dz < 3 && base.z + dz < dims.z; ++dz) {
+          const std::size_t idx =
+              (std::size_t(base.z + dz) * std::size_t(dims.y) + std::size_t(base.y)) *
+                  std::size_t(dims.x) +
+              std::size_t(tx);
+          c.native.cells[idx].kind = 0u;
+          c.native.cells[idx].flags &= ~0x4000u;
+        }
+      }
+      auto snapDirectly = [&](unsigned slot, m::Cell p) {
+        cs::NativeCreatureGeometry geom(c, prof.native);
+        auto &a = c.world.creatures[slot];
+        geom.reserve(a, a.ai.position, false);
+        a.ai.position = p;
+        geom.snap(a, p);
+        geom.reserve(a, p, true);
+      };
+      snapDirectly(1u, {base.x, (base.y + 5) % dims.y, base.z});
+      snapDirectly(2u, {base.x, (base.y + 3) % dims.y, base.z}); // ally Troll
+      snapDirectly(4u, {base.x, (base.y + 4) % dims.y, base.z}); // enemy Troll B
+      const m::Cell e3Pos{(base.x + 5) % dims.x, base.y, base.z};
+      snapDirectly(3u, e3Pos); // enemy Troll A
+      c.world.creatures[3].ai.visible[0] = 30;
+      c.world.creatures[4].ai.visible[0] = 30;
+
+      const auto &e3 = c.world.creatures[3];
+      const std::array<std::int32_t, 3> tgtFine{
+          e3.finePosition.x + e3.aimXY,
+          e3.finePosition.y + e3.aimXY,
+          e3.finePosition.z + e3.aimZ};
+      // Clear shot at range 6 tiles (192 fine) -> 0.
+      require(encounter::tracePe32StraightCastRay(c, prof, 0u, tgtFine, 192, 3u) == 0,
+              "0x004e1740 G04: unobstructed ray within 192 fine units must return 0");
+      // Place Magic Mist (spell 77) at midpoint covering 3 tiles along the lane:
+      // each entered mist cell adds 100 to distSteps -> distSteps/2 >= 192 -> return 1!
+      auto &mistEf = c.native.wizards->effects.at(0);
+      mistEf = {};
+      mistEf.active = true;
+      mistEf.generation = 1u;
+      mistEf.spell = 77u;
+      cs::NativeExtendedEffect mex{};
+      mex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      mex.owner = 1u;
+      mex.source = 1u;
+      mex.origin = {(base.x + 2) % dims.x, base.y, base.z + 1};
+      mex.aim = mex.origin;
+      mex.radius = 2u;
+      mex.remainingTicks = 50u;
+      mex.pulseInterval = 10u;
+      mistEf.extended = mex;
+      require(encounter::tracePe32StraightCastRay(c, prof, 0u, tgtFine, 192, 3u) == 1,
+              "0x004e1740 G04: Magic Mist attenuation must exhaust ray range and return 1");
+      mistEf.active = false;
+      mistEf.extended.reset();
+
+      // 0x00515620 G8: direct-fire creature shot (spell 98, ballisticMode=false)
+      // accepts intervening hostile (rayRc == 5 -> true) and rejects ally (rayRc == 4 -> false).
+      const auto &w0 = c.world.creatures[0];
+      const std::array<std::int32_t, 3> originSub{
+          w0.finePosition.x + w0.aimXY,
+          w0.finePosition.y + w0.aimXY,
+          w0.finePosition.z + w0.aimZ};
+      const m::Cell midCell{(base.x + 2) % dims.x, base.y, base.z};
+      snapDirectly(4u, midCell); // hostile blocker
+      require(encounter::hasClearProjectileShotFrom(
+                  c, prof, 0u, 3u, 98u, originSub, /*ballisticMode=*/false),
+              "0x00515620 G8: direct-fire shot with intervening hostile (rayRc==5) must return true");
+      snapDirectly(4u, {base.x, (base.y + 4) % dims.y, base.z});
+      snapDirectly(2u, midCell); // allied blocker
+      require(!encounter::hasClearProjectileShotFrom(
+                  c, prof, 0u, 3u, 98u, originSub, /*ballisticMode=*/false),
+              "0x00515620 G8: direct-fire shot with intervening ally (rayRc==4) must return false");
+      snapDirectly(2u, {base.x, (base.y + 3) % dims.y, base.z});
+    });
+  }
+
+  // 2. Batch 1c/1d: 0x004908a0 (#21 G01/G03) rolling cursor & Data1 3D range,
+  //    0x004912d0 (#54 G07) Totem of Life journal discovery, and 0x0048b0f0 (#04 G07)
+  //    totem warmup disruption mana refund.
+  {
+    auto prof = makeTestProfile(install, {1, 5}, {{1, 0}, {1, 1}}, {65, 69, 91});
+    auto live = encounter::createLive(prof, 1802);
+    live.mutate([&](cs::Continuation &c) {
+      const auto p2 = c.world.creatures[2].ai.position;
+      // Spawn active Pestilence (65) with cursor = 0, appliedCount = 1 (post-warmup).
+      auto &ef = c.native.wizards->effects.at(0);
+      ef = {};
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 65u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.source = 1u;
+      ex.owner = 1u;
+      ex.origin = p2;
+      ex.aim = p2;
+      ex.radius = 6u;
+      ex.strength = 500;
+      ex.appliedCount = 1u;
+      ex.hopsRemaining = 0u;
+      ex.pulseInterval = 12u;
+      ex.pulseCounter = 0u;
+      ex.remainingTicks = 20u;
+      ef.extended = ex;
+    });
+    live.step();
+    const unsigned cursor1 = live.continuation().native.wizards->effects[0].extended->hopsRemaining;
+    const unsigned counter1 = live.continuation().native.wizards->effects[0].extended->pulseCounter;
+    require(cursor1 > 0u && counter1 == 0u,
+            "0x004908a0 G01: Pestilence under originalRules must advance rolling batch cursor every tick");
+    live.step();
+    const unsigned cursor2 = live.continuation().native.wizards->effects[0].extended->hopsRemaining;
+    require(cursor2 > cursor1,
+            "0x004908a0 G01: second tick must advance Pestilence rolling batch cursor further");
+
+    // 0x004912d0 (#54 G07): Totem of Life (69) healing wounded local-player ally records spell journal.
+    live.mutate([&](cs::Continuation &c) {
+      c.native.wizards->effects[0].active = false;
+      c.native.wizards->effects[0].extended.reset();
+      auto &ally = c.world.creatures[2];
+      ally.ai.health = std::max(1u, ally.ai.maximumHealth / 2u);
+      auto &ef = c.native.wizards->effects.at(1);
+      ef = {};
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 69u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::totem;
+      ex.source = 0u;
+      ex.owner = 0u;
+      ex.origin = ally.ai.position;
+      ex.aim = ally.ai.position;
+      ex.radius = 8u;
+      ex.damage = 12;
+      ex.appliedCount = 1u;
+      ex.pulseInterval = 50u;
+      ex.pulseCounter = 0u;
+      ex.remainingTicks = 20u;
+      ef.extended = ex;
+    });
+    live.step();
+    const auto journal = encounter::spellJournalState(live.continuation());
+    require(journal.discoveredSpells[69] == 1u,
+            "0x004912d0 G07: Totem of Life heal pulse must record local-player spell-journal discovery");
+
+    // 0x0048b0f0 (#04 G07): Totem warmup disruption refunds mana and destroys the effect.
+    unsigned manaBefore = 0u;
+    live.mutate([&](cs::Continuation &c) {
+      c.native.wizards->effects[1].active = false;
+      c.native.wizards->effects[1].extended.reset();
+      auto &ws = *c.native.wizards;
+      ws.admission.resource.at(0) = 100u * 256u;
+      manaBefore = ws.admission.resource.at(0);
+      const auto p2 = c.world.creatures[2].ai.position; // occupied by living creature!
+      auto &ef = ws.effects.at(2);
+      ef = {};
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 91u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::totem;
+      ex.source = 0u;
+      ex.owner = 0u;
+      ex.origin = p2;
+      ex.aim = p2;
+      ex.appliedCount = 0u;
+      ex.pulseInterval = 25u;
+      ex.pulseCounter = 10u; // sliceIdx = 0, occupied by creature -> aborts warmup!
+      ex.remainingTicks = 60u;
+      ef.extended = ex;
+    });
+    live.step();
+    const auto &wsAfter = *live.continuation().native.wizards;
+    require(!wsAfter.effects[2].active && wsAfter.admission.resource.at(0) > manaBefore,
+            "0x0048b0f0 G07: disrupted totem warmup must refund mana and destroy the effect");
+  }
+
+  // 3. Batch 3: 0x005093e0 (#116 G02/G05) ClearOccupancy flags&0x83 guard and y==1 clear,
+  //    plus 0x0051f270 (#40 G6) pe32ConePushbackSpecialState.
+  {
+    require(!game::pe32ConePushbackSpecialState(0u, 1u) &&
+                game::pe32ConePushbackSpecialState(1u, 1u) &&
+                game::pe32ConePushbackSpecialState(0u, 14u),
+            "0x0051f485 G6: pe32ConePushbackSpecialState must hold iff block723 != 0 || behavior == 14");
+
+    auto prof = makeTestProfile(install, {1, 17}, {{17, 0}, {1, 1}}, {});
+    auto live = encounter::createLive(prof, 1803);
+    live.mutate([&](cs::Continuation &c) {
+      const auto dims = c.world.dimensions;
+      auto &troll = c.world.creatures[2]; // 2x2 Dragon
+      require(troll.width == 2u, "expected 2x2 Dragon for ClearOccupancy test");
+      cs::NativeCreatureGeometry geom(c, prof.native);
+      const auto p = troll.ai.position;
+      const std::size_t idx00 =
+          (std::size_t(p.z) * std::size_t(dims.y) + std::size_t(p.y)) * std::size_t(dims.x) +
+          std::size_t(p.x);
+      const std::size_t idx01 =
+          (std::size_t(p.z) * std::size_t(dims.y) + std::size_t((p.y + 1) % dims.y)) *
+              std::size_t(dims.x) +
+          std::size_t(p.x);
+      // Clear flags & 0x83 on (0,0) while leaving occupant == troll.slot + 1:
+      // 0x00509435 G02 must leave (0,0) occupant untouched, while 0x0050951b G05
+      // still clears (0,1) unconditionally!
+      const auto savedFlags00 = c.native.cells[idx00].flags;
+      c.native.cells[idx00].flags &= std::uint16_t(~0x83u);
+      geom.reserve(troll, p, false);
+      require(c.native.cells[idx00].occupant == troll.ai.slot + 1u,
+              "0x00509435 G02: y==0 cell lacking flags&0x83 must be left untouched on ClearOccupancy");
+      require(c.native.cells[idx01].occupant == 0xffffu &&
+                  (c.native.cells[idx01].flags & 3u) == 0u,
+              "0x0050951b G05: y==1 column of 2x2 creature must clear unconditionally");
+      // Restore valid occupancy so session validation remains clean.
+      c.native.cells[idx00].flags = savedFlags00;
+      geom.reserve(troll, p, false);
+      geom.reserve(troll, p, true);
+    });
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -6430,7 +6660,8 @@ int main(int argc, char **argv) try {
   run("Final26GuardGapsParity", testFinal26GuardGapsParity);
   run("HighValueLiveTailsParity", testHighValueLiveTailsParity);
   run("CastAdmissibilityAndCombatTailsParity", testCastAdmissibilityAndCombatTailsParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 34 parity suites passed\n";
+  run("Batches123LiveParity", testBatches123LiveParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 35 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

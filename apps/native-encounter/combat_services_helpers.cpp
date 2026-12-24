@@ -133,7 +133,15 @@ bool Combat::prepareRangedKiteResponse(m::AutonomousCreature &a) {
   const bool wasAttacking = (a.ai.behavior == 3u && a.ai.target >= 0);
   const int savedTarget = a.ai.target;
   const m::Cell kiteDest = a.chosenDestination;
+  const m::Cell startPos = a.ai.position;
   commands->move(a, kiteDest);
+  // Exact Chaos.exe 0x0050bd15 (1-2KB #09 G07): verify immediate 1-step route
+  // & motion segment start succeeded; return false if the route was refused.
+  const bool segmentStarted =
+      a.ai.motion || !(a.ai.position == startPos) ||
+      (a.ai.slot < c.actions.segments.size() && c.actions.segments[a.ai.slot].count > 0u);
+  if (!segmentStarted)
+    return false;
   if (wasAttacking && a.ai.slot < c.execution.size()) {
     // Preserve the active attack order after stepping back so kiting archers
     // (Brownie/Elf) resume engaging their target rather than dropping to idle/flee.

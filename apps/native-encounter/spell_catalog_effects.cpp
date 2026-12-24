@@ -973,15 +973,39 @@ void pulseStickyHazardZone(ZoneTickContext &ctx) {
 
 void pulsePestilenceZone(ZoneTickContext &ctx) {
   // Exact Chaos.exe 0x0048d85b -> 0x004908a0 -> 0x00490d16..0x00490da6:
-  // Pestilence totem pulses every 13 ticks after 10-tick rise warmup, testing
-  // ALL living creatures (allies and enemies alike) in radius against
-  // creature+0x88 (Intelligence) using world simulation PRNG (0x006e1ac8).
-  // No direct AoE damage or poison; sets status114 = 2 (plague) on hit.
+  // Pestilence totem steps rolling creature batches (`cursor + Data3*125/100`,
+  // clamped/wrapped at 125) checking 0x4e1380 3D range against SPELL[65].Data1,
+  // testing ALL living creatures (allies and enemies alike) vs Intelligence (+0x88)
+  // using world simulation PRNG (0x006e1ac8).
+  const auto dims = ctx.c.world.dimensions;
   const unsigned strength =
       unsigned(std::max(1, ctx.ex.strength > 0 ? ctx.ex.strength : ctx.desc.defaultStrength));
-  for (auto &a : ctx.c.world.creatures) {
-    if (!living(a) || !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, ctx.c.world.dimensions) ||
-        isTargetMagicImmune(ctx.c, a.ai.slot))
+  const int rangeTiles = int(std::max(1u, ctx.ex.radius));
+  std::size_t scanStart = 0u;
+  std::size_t scanEnd = ctx.c.world.creatures.size();
+  if (ctx.s.economy.originalRules) {
+    const int batchPct =
+        (ctx.desc.spellId < ctx.profile.spellCfg.size() &&
+         ctx.profile.spellCfg[ctx.desc.spellId].loaded &&
+         ctx.profile.spellCfg[ctx.desc.spellId].data3 > 0)
+            ? ctx.profile.spellCfg[ctx.desc.spellId].data3
+            : 8;
+    const auto batch =
+        game::pe32ComputeGuardianScanBatch(ctx.ex.hopsRemaining, batchPct);
+    ctx.ex.hopsRemaining = batch.nextCursor;
+    scanStart = batch.startSlot;
+    scanEnd = std::min<std::size_t>(batch.endSlot, ctx.c.world.creatures.size());
+  }
+  for (std::size_t idx = scanStart; idx < scanEnd; ++idx) {
+    auto &a = ctx.c.world.creatures[idx];
+    const bool inRange = ctx.s.economy.originalRules
+        ? game::pe32CheckTileRange3D(
+              {ctx.ex.aim.x, ctx.ex.aim.y, ctx.ex.aim.z},
+              {a.ai.position.x, a.ai.position.y, a.ai.position.z},
+              rangeTiles, dims.x, dims.y)
+              .withinRange
+        : withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, dims);
+    if (!living(a) || !inRange || isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
     unsigned targetIt = 50u;
     if (!m::isWizardKind(a.ai.kind)) {
@@ -1198,13 +1222,16 @@ void pulseTornadoZone(ZoneTickContext &ctx) {
       };
     }
 
-    // Exact 0x0051f270 (Creature::Push):
+    // Exact 0x0051f270 (Creature::Push) & 0x0051f485 (512B-1K #40 G6):
+    // propagate special_state = (block723 != 0 || behavior == 14) into chained probes.
     if (a.ai.motion) {
       exec.routeChanged = 1u;
       a.block723 = 1u;
       a.ai.pending = 2u;
+      pushInput.specialState = game::pe32ConePushbackSpecialState(a.block723, a.ai.behavior);
     } else {
       a.block723 = 1u;
+      pushInput.specialState = game::pe32ConePushbackSpecialState(a.block723, a.ai.behavior);
       m::Cell cur = a.ai.position;
       unsigned prevDir =
           slot < ctx.c.actions.motion.size() ? ctx.c.actions.motion[slot].direction : 0u;
@@ -1585,6 +1612,11 @@ void pulseTotemOfLife(ZoneTickContext &ctx) {
     }
     ctx.ex.target = static_cast<unsigned>((idx + 1u) % count);
     ++ctx.ex.appliedCount;
+    // Exact Chaos.exe 0x00491481 (512B-1K #54 G07): record local-player spell-journal
+    // discovery when Totem of Life (69) activates on a wounded ally.
+    (void)recordAuraSpellJournalDiscovery(
+        ctx.c, ctx.desc.spellId, a.ai.owner == ctx.c.world.localOwner,
+        a.ai.slot, a.ai.position);
     break; // Single wounded ally per pulse (0x00491432 -> 0x00491451)
   }
 }
@@ -1664,6 +1696,7 @@ void pulseGuardianTotem(ZoneTickContext &ctx) {
 }
 
 void pulseTotemOfFear(ZoneTickContext &ctx) {
+  const auto dims = ctx.c.world.dimensions;
   const auto &fMeta = spellMetaFor(ctx.s, ctx.desc.spellId);
   const int fStr = fMeta.strength > 0 ? fMeta.strength : ctx.desc.defaultStrength;
   const int fearData1 =
@@ -1673,10 +1706,33 @@ void pulseTotemOfFear(ZoneTickContext &ctx) {
           ? ctx.profile.spellCfg[ctx.desc.spellId].data1
           : ctx.desc.defaultData1;
   const int fearDurationTicks = std::max(1, fearData1 >> 1);
-  for (auto &a : ctx.c.world.creatures) {
+  const int rangeTiles = int(std::max(1u, ctx.ex.radius));
+  std::size_t scanStart = 0u;
+  std::size_t scanEnd = ctx.c.world.creatures.size();
+  if (ctx.s.economy.originalRules) {
+    const int batchPct =
+        (ctx.desc.spellId < ctx.profile.spellCfg.size() &&
+         ctx.profile.spellCfg[ctx.desc.spellId].loaded &&
+         ctx.profile.spellCfg[ctx.desc.spellId].data3 > 0)
+            ? ctx.profile.spellCfg[ctx.desc.spellId].data3
+            : 4;
+    const auto batch =
+        game::pe32ComputeGuardianScanBatch(ctx.ex.hopsRemaining, batchPct);
+    ctx.ex.hopsRemaining = batch.nextCursor;
+    scanStart = batch.startSlot;
+    scanEnd = std::min<std::size_t>(batch.endSlot, ctx.c.world.creatures.size());
+  }
+  for (std::size_t idx = scanStart; idx < scanEnd; ++idx) {
+    auto &a = ctx.c.world.creatures[idx];
+    const bool inRange = ctx.s.economy.originalRules
+        ? game::pe32CheckTileRange3D(
+              {ctx.ex.aim.x, ctx.ex.aim.y, ctx.ex.aim.z},
+              {a.ai.position.x, a.ai.position.y, a.ai.position.z},
+              rangeTiles, dims.x, dims.y)
+              .withinRange
+        : withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, dims);
     if (!living(a) || (!ctx.s.economy.originalRules && m::isWizardKind(a.ai.kind)) ||
-        isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
-        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, ctx.c.world.dimensions) ||
+        isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) || !inRange ||
         isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
     // Exact Chaos.exe 0x00490aa2 (case 0x5b): skip creatures currently Levitating (+0x798 = status819),
@@ -1710,10 +1766,33 @@ void pulseLoreleiTotem(ZoneTickContext &ctx) {
   cs::NativeCreatureGeometry geometry(ctx.c, ctx.profile.native);
   const unsigned loreleiRadius =
       ctx.s.economy.originalRules ? ctx.ex.radius : (ctx.ex.radius + 3u);
-  for (auto &a : ctx.c.world.creatures) {
+  const int rangeTiles = int(std::max(1u, loreleiRadius));
+  std::size_t scanStart = 0u;
+  std::size_t scanEnd = ctx.c.world.creatures.size();
+  if (ctx.s.economy.originalRules) {
+    const int batchPct =
+        (ctx.desc.spellId < ctx.profile.spellCfg.size() &&
+         ctx.profile.spellCfg[ctx.desc.spellId].loaded &&
+         ctx.profile.spellCfg[ctx.desc.spellId].data3 > 0)
+            ? ctx.profile.spellCfg[ctx.desc.spellId].data3
+            : 4;
+    const auto batch =
+        game::pe32ComputeGuardianScanBatch(ctx.ex.hopsRemaining, batchPct);
+    ctx.ex.hopsRemaining = batch.nextCursor;
+    scanStart = batch.startSlot;
+    scanEnd = std::min<std::size_t>(batch.endSlot, ctx.c.world.creatures.size());
+  }
+  for (std::size_t idx = scanStart; idx < scanEnd; ++idx) {
+    auto &a = ctx.c.world.creatures[idx];
+    const bool inRange = ctx.s.economy.originalRules
+        ? game::pe32CheckTileRange3D(
+              {ctx.ex.aim.x, ctx.ex.aim.y, ctx.ex.aim.z},
+              {a.ai.position.x, a.ai.position.y, a.ai.position.z},
+              rangeTiles, dims.x, dims.y)
+              .withinRange
+        : withinRadius(a.ai.position, ctx.ex.aim, loreleiRadius, dims);
     if (!living(a) || (!ctx.s.economy.originalRules && m::isWizardKind(a.ai.kind)) ||
-        isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
-        !withinRadius(a.ai.position, ctx.ex.aim, loreleiRadius, ctx.c.world.dimensions) ||
+        isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) || !inRange ||
         isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
     if (ctx.s.economy.originalRules) {

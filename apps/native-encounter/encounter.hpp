@@ -185,6 +185,8 @@ struct LoadedSpecies {
 struct SpellCfgEntry {
   bool loaded = false;
   int data1 = 0;
+  int data2 = 0;
+  int data3 = 0;
   unsigned lofType = 0u; // 0=LOF_NONE, 6=LOF_THROWCAST, 7=LOF_STRAIGHTCAST, 30=LOF_PARTICLE
   double aiAdjustment = 1.0; // spells.cfg AI_Adjustment prior for 0x0040EC70 (default 1.0)
 };
@@ -320,12 +322,12 @@ bool hasClearProjectileShotToPoint(const cs::Continuation &, const Profile &,
 // (CheckCastAdmissible) LOFType 1 (LOF_STRAIGHTCAST):
 //   0 = clear (reached target cell), 1 = out of range, 2 = out of Z bounds,
 //   3 = solid terrain voxel, 4 = intervening allied creature, 5 = intervening hostile creature.
-int tracePe32StraightCastRay(const cs::Continuation &, const Profile &,
-                             unsigned source,
-                             std::array<std::int32_t, 3> targetFine,
-                             int rangeFine,
-                             unsigned ignoreTarget = UINT32_MAX,
-                             std::optional<cs::model::Cell> standOverride = std::nullopt);
+int tracePe32StraightCastRay(
+    const cs::Continuation &, const Profile &, unsigned source,
+    std::array<std::int32_t, 3> targetFine, int rangeFine,
+    unsigned ignoreTarget = UINT32_MAX,
+    std::optional<cs::model::Cell> standOverride = std::nullopt,
+    std::optional<std::array<std::int32_t, 3>> originOverride = std::nullopt);
 // Exact Chaos.exe 0x0057c730 CastManager::CheckCastAdmissible (G01..G08):
 //   0 = admissible, 1 = ground-redirect, 2 = ally blocks LOF1, 3 = hostile blocks LOF1,
 //   4 = invalid target / blocked ally / missing flags_b0 & 8, 5 = out of range / unseen,

@@ -263,6 +263,10 @@ void CampaignMissionSession::applyTerrainTrap(
         }
       }
     }
+  } else if (!trap.trapTargetLocation.empty()) {
+    // Exact Chaos.exe 0x0056a209 / 0x0056a22b (#26 G05): when TrapTargetLocation
+    // is named but matches no area boxes on the generated map, TerrainEvent is a no-op.
+    return;
   } else {
     for (int dy = -1; dy <= 1; ++dy) {
       for (int dx = -1; dx <= 1; ++dx) {
@@ -684,6 +688,14 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
             recordSimulationCue(
                 c, {0u, c.native.tick, SimulationCueKind::cast, 55u,
                     *targetActorSlot, 0u, actor.ai.position});
+            // Exact Chaos.exe 0x0056a093 (#26 G03): unlock Teleport (55) spell-journal
+            // discovery when the teleported target is visible to the local player.
+            const bool visibleToLocal =
+                c.world.localOwner >= 0 && c.world.localOwner < 8 &&
+                (actor.ai.owner == c.world.localOwner ||
+                 actor.ai.visible[unsigned(c.world.localOwner)] != 0u);
+            (void)recordAuraSpellJournalDiscovery(c, 55u, visibleToLocal,
+                                                  actor.ai.slot, actor.ai.position);
           }
         }
       } else if (spellDispatch == game::Pe32TrapSpellDispatch::DirectUnsummon) {
@@ -691,10 +703,17 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
           auto &actor = c.world.creatures[*targetActorSlot];
           if (isLiving(actor)) {
             // Exact Chaos.exe 0x00569f97..0x0056a075 (no wizard species exclusion):
-            // unlock target discovery ([eax+0x2a8]), invoke Creature::Unsummon
-            // (0x51e820 / Event 8), clear active route segments, and play sound 0x2d8 (728).
+            // unlock target discovery ([eax+0x2a8]) + spell-journal discovery (60),
+            // invoke Creature::Unsummon (0x51e820 / Event 8), clear active route
+            // segments, and play sound 0x2d8 (728).
             unlockTrapTargetDiscovery(*targetActorSlot);
             const cs::model::Cell unsummonPos = actor.ai.position;
+            const bool visibleToLocal =
+                c.world.localOwner >= 0 && c.world.localOwner < 8 &&
+                (actor.ai.owner == c.world.localOwner ||
+                 actor.ai.visible[unsigned(c.world.localOwner)] != 0u);
+            (void)recordAuraSpellJournalDiscovery(c, 60u, visibleToLocal,
+                                                  actor.ai.slot, unsummonPos);
             if (*targetActorSlot < c.maintenance.size())
               c.maintenance[*targetActorSlot].status8cd = -1;
             (void)dispatchCreatureEffectCallback(

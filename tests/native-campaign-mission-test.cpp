@@ -57,7 +57,7 @@ void testAllEightActionTypesAndCheckpoints(const std::filesystem::path &installR
   region.armies.push_back({2, "Wandering", 3, {ArmyRelation::enemy, ArmyRelation::friendly, ArmyRelation::self}});
 
   ScenarioScript script;
-  // E1: DEPLOYMENT (Redcap + artefacts + buffs + ground artefact 98=ingredient 1)
+  // E1: DEPLOYMENT (Redcap + artefacts + buffs)
   {
     ScenarioEvent ev;
     ev.id = 1;
@@ -70,6 +70,15 @@ void testAllEightActionTypesAndCheckpoints(const std::filesystem::path &installR
     ev.deployment.bloodlust = 300;
     ev.deployment.ironSkin = 300;
     ev.deployment.artefacts = {42};
+    script.events.push_back(ev);
+  }
+  // E101: standalone artefact DEPLOYMENT (mutually exclusive with character spawn per 0x0056860c)
+  {
+    ScenarioEvent ev;
+    ev.id = 101;
+    ev.type = ScenarioEventType::deployment;
+    ev.deployment.deployedArmy = "Wandering";
+    ev.deployment.deploymentLocation = "SpawnPad";
     ev.deployment.deployedArtefact = 98; // ingredient 1
     script.events.push_back(ev);
   }
@@ -4556,6 +4565,148 @@ int main(int argc, char **argv) try {
         require(dpMission.outcome() == mnm::encounter::MissionOutcome::inProgress &&
                     !dpMission.playerExitedViaPortal(),
                 "picking up ingredient adjacent to portal prematurely sucked Cornelius into exit portal");
+        // Verify Batch 2 ExecutePortal G04/G06: dead grounded Camulos portal sets ET 0x41 and status8cd == 0x37.
+        require(dpMission.portals().front().effectType == 0x41u,
+                "0x00569c0d G06: direct portal on grounded defeated Camulos must record effectType 0x41");
+        require(camAfter->slot < dpMission.continuation().maintenance.size() &&
+                    dpMission.continuation().maintenance[camAfter->slot].status8cd == 0x37,
+                "0x00569934 G04: dead-character capture portal must set status8cd == 0x37");
+      }
+
+      // Batch 2 campaign script runtime parity:
+      //  - 0x005606f0 (#04 G06): TriggerLocation stamps cell.links |= 0x4000 without setting wall flag
+      //  - 0x005685a0 (#19 G01): DeployedArtefact is mutually exclusive with character spawn
+      //  - 0x00568be0 (#36 G02): Equipment=BOW allocates ET 0x34 / spell 78 effect slot
+      //  - 0x00569c80 (#26 G03/G04/G05): Teleport trap records discovery 55; DirectUnsummon records
+      //    discovery 60 + emits sound 0x2d8; named missing TrapTargetLocation TerrainEvent is a no-op.
+      {
+        const std::string b2Script =
+            "[EVENT_1]\r\n"
+            "Valid = True\r\n"
+            "EventType = DEPLOYMENT\r\n"
+            "DeployedCharacter = IgnoredRedcap\r\n"
+            "DeployedArmy = Wandering\r\n"
+            "DeploymentLocation = CF52 PoP\r\n"
+            "CreatureType = 10\r\n"
+            "DeployedArtefact = 98\r\n"
+            "[EVENT_2]\r\n"
+            "Valid = True\r\n"
+            "EventType = DEPLOYMENT\r\n"
+            "DeployedCharacter = BowCamulos\r\n"
+            "DeployedArmy = Camulos\r\n"
+            "DeploymentLocation = CF52 PoP\r\n"
+            "Wizard = True\r\n"
+            "Equipment = BOW\r\n"
+            "[EVENT_3]\r\n"
+            "Valid = True\r\n"
+            "EventType = TRAP\r\n"
+            "Complete1 = 2\r\n"
+            "PrePause = 2\r\n"
+            "TrapTarget = CHARACTER\r\n"
+            "TrapTargetCharacter = Cornelius\r\n"
+            "SourceLocation = CF52 PoP\r\n"
+            "TrapSpell = 55\r\n"
+            "[EVENT_4]\r\n"
+            "Valid = True\r\n"
+            "EventType = TRAP\r\n"
+            "Complete1 = 3\r\n"
+            "PrePause = 15\r\n"
+            "TrapTarget = CHARACTER\r\n"
+            "TrapTargetCharacter = BowCamulos\r\n"
+            "TrapSpell = 60\r\n"
+            "[EVENT_5]\r\n"
+            "Valid = True\r\n"
+            "EventType = TRAP\r\n"
+            "Complete1 = 4\r\n"
+            "TerrainEvent = DESTRUCTION\r\n"
+            "TrapTargetLocation = NonExistentAreaBox\r\n"
+            "[EVENT_6]\r\n"
+            "Valid = True\r\n"
+            "EventType = FLAG\r\n"
+            "TriggerLocation = CF52 Bridge Trigger\r\n"
+            "Flag1 = 7\r\n"
+            "[EVENT_7]\r\n"
+            "Valid = True\r\n"
+            "EventType = DIPLOMACY\r\n"
+            "DiplomaticArmy1 = Cornelius\r\n"
+            "DiplomaticArmy2 = Camulos\r\n"
+            "AllianceStatus = FRIENDLY\r\n";
+        mnm::encounter::InstalledMissionLoadOptions b2Opts = gapOpts;
+        b2Opts.stitchFullRegion = true;
+        b2Opts.scriptOverrideText = b2Script;
+        auto loadedB2 = mnm::encounter::loadInstalledCampaignMission(installRoot, b2Opts);
+        auto b2Mission = mnm::encounter::CampaignMissionSession::create(
+            loadedB2.profile, b2Opts.seed,
+            mnm::game::ScenarioRunner(loadedB2.script, loadedB2.areas, loadedB2.diplomacy,
+                                      loadedB2.runnerConfig),
+            loadedB2.missionConfig);
+
+        // 0x005606f0 G06: TriggerLocation cells stamped with links |= 0x4000 at load.
+        bool sawStampedTriggerCell = false;
+        const auto trigBoxes = loadedB2.areas.findAreas("CF52 Bridge Trigger");
+        const auto &c0 = b2Mission.continuation();
+        for (const auto &box : trigBoxes) {
+          const auto lo = b2Mission.config().coordTransform.toArena(box.minPoint, c0.world.dimensions.z);
+          const std::size_t idx =
+              (static_cast<std::size_t>(lo.z) * static_cast<std::size_t>(c0.world.dimensions.y) +
+               static_cast<std::size_t>(lo.y)) *
+                  static_cast<std::size_t>(c0.world.dimensions.x) +
+              static_cast<std::size_t>(lo.x);
+          if (idx < c0.native.cells.size() && (c0.native.cells[idx].links & 0x4000u) != 0u &&
+              (c0.native.cells[idx].flags & 0x4000u) == 0u) {
+            sawStampedTriggerCell = true;
+          }
+        }
+        require(sawStampedTriggerCell,
+                "0x005606f0 G06: PostLoadInit must stamp cell.links |= 0x4000 on TriggerLocation boxes");
+
+        // Make BowCamulos visible to owner 0 so Teleport(55) & Unsummon(60) traps record discovery.
+        b2Mission.step();
+        require(b2Mission.findActor("IgnoredRedcap") == nullptr,
+                "0x005685a0 G01: DeployedArtefact must be mutually exclusive with character spawn");
+        const auto *bowCam = b2Mission.findActor("BowCamulos");
+        require(bowCam != nullptr, "BowCamulos failed to deploy");
+        bool sawBowEffect = false;
+        for (const auto &ef : b2Mission.continuation().native.wizards->effects) {
+          if (ef.active && ef.spell == 78u && ef.placement.type == 0x34u)
+            sawBowEffect = true;
+        }
+        require(sawBowEffect,
+                "0x00568be0 G02: Equipment=BOW must allocate ET 0x34 / spell 78 tracking effect");
+
+        // Place Cornelius beside BowCamulos so BowCamulos is visible to owner 0, then step
+        // so E3 (Teleport 55), E4 (DirectUnsummon 60), and E5 (missing area no-op) fire.
+        const auto bowPosScript =
+            b2Mission.config().coordTransform.toScript(
+                b2Mission.continuation().world.creatures[bowCam->slot].ai.position);
+        require(b2Mission.relocateActor("Cornelius", bowPosScript),
+                "failed to relocate Cornelius near BowCamulos for trap visibility");
+        const std::uint32_t editsBefore = b2Mission.stats().terrainEditsExecuted;
+        for (int t = 0; t < 60 && !b2Mission.runner().isCompleted(5u); ++t)
+          b2Mission.step();
+        require(b2Mission.runner().isCompleted(3u) &&
+                    b2Mission.runner().isCompleted(4u) &&
+                    b2Mission.runner().isCompleted(5u),
+                "Batch 2 trap events E3..E5 did not complete within 60 ticks");
+        const auto journal = mnm::encounter::spellJournalState(b2Mission.continuation());
+        require(journal.discoveredSpells[55] == 1u,
+                "0x00569c80 G03: Teleport trap must record spell-journal discovery for Spell 55");
+        require(journal.discoveredSpells[60] == 1u,
+                "0x00569c80 G04: DirectUnsummon trap must record spell-journal discovery for Spell 60");
+        require(!b2Mission.continuation().world.creatures[bowCam->slot].ai.active,
+                "0x00569c80 G04: DirectUnsummon trap under originalRules must not exclude wizard species");
+        bool sawUnsummonSfx = false;
+        for (const auto &cue : mnm::encounter::simulationCues(b2Mission.continuation())) {
+          if ((cue.kind == mnm::encounter::SimulationCueKind::effectCue ||
+               cue.kind == mnm::encounter::SimulationCueKind::actionAudio) &&
+              cue.spellOrCueId == 0x2d8u) {
+            sawUnsummonSfx = true;
+          }
+        }
+        require(sawUnsummonSfx,
+                "0x00569c80 G04: DirectUnsummon trap must emit 3D audio cue 0x2d8 (728)");
+        require(b2Mission.stats().terrainEditsExecuted == editsBefore,
+                "0x00569c80 G05: TerrainEvent with non-matching named TrapTargetLocation must be a no-op");
       }
 
       // Regression 1 (Greek R9 Mount Erymanthos Army_0=Wandering, Army_1=Cornelius):

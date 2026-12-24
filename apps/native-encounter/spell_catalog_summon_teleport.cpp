@@ -639,17 +639,17 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
   }
   cs::NativeCreatureGeometry geometry(c, profile.native);
   std::optional<m::Cell> point;
-  if (spell == 86u) {
-    // Exact Chaos.exe 0x004f5230 concentric ring search with local R250 seeded by
-    // cell index, dz in 0..3 (incl z=0), flying/aquatic waterline bypass,
-    // downward gravity-drop settle, and species-22 fallback exclusion (GAP-1K-12).
+  if (spell == 86u || s.economy.originalRules) {
+    // Exact Chaos.exe 0x004f5230 (1-2KB #01 G01/G02/G07) concentric ring search (r = 0..5)
+    // across 8 octant symmetries with local R250 (0x499602d2 / cell-seeded for Illusion 86),
+    // dz in 0..3, flying/aquatic waterline bypass, gravity-drop settle, and species-22 rule.
     const auto d = c.world.dimensions;
     const std::uint32_t seedCell = std::uint32_t(
         (std::clamp(spawnAnchor.z, 0, std::max(0, d.z - 1)) * d.y +
          std::clamp(spawnAnchor.y, 0, std::max(0, d.y - 1))) *
             d.x +
         std::clamp(spawnAnchor.x, 0, std::max(0, d.x - 1)));
-    auto localRng = m::seedRandom(seedCell);
+    auto localRng = m::seedRandom(spell == 86u ? seedCell : (0x499602d2u ^ seedCell));
     game::Pe32NearestPlacementInput pin{};
     pin.anchor = {spawnAnchor.x, spawnAnchor.y, spawnAnchor.z};
     pin.speciesId = int(at->ai.type);
@@ -670,7 +670,7 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
     if (placed.found)
       point = m::Cell{placed.cell.x, placed.cell.y, placed.cell.z};
   }
-  if (!point)
+  if (!point && (!s.economy.originalRules || spell == 86u))
     point = findLegalStandNear(geometry, *at, spawnAnchor, c.world.dimensions, 6,
                                profile.navigationSeal.empty());
   *at = savedDormant;

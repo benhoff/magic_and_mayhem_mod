@@ -697,6 +697,8 @@ void loadProfileSpellCfg(const assets::Config &spellsCfg, Profile &profile) {
     //   Data1 in [0, 9999] (0x57afc8..0x57b009), AI_Adjustment >= 0.0 (0x57af6c..0x57af91).
     entry.data1 = std::clamp(
         cfgInt(spellsCfg, sec, "Data1", pe32SpellDescriptor(i).defaultData1), 0, 9999);
+    entry.data2 = std::clamp(cfgInt(spellsCfg, sec, "Data2", 0), 0, 9999);
+    entry.data3 = std::clamp(cfgInt(spellsCfg, sec, "Data3", 0), 0, 9999);
     entry.lofType = parseLofType(spellsCfg, sec);
     entry.aiAdjustment = std::max(0.0, cfgDouble(spellsCfg, sec, "AI_Adjustment", 1.0));
   }
@@ -1817,6 +1819,11 @@ bool stepTotemWarmup(cs::Continuation &c, const Profile &profile, cs::NativeWiza
   const auto res =
       game::pe32StepTotemWarmupSlice(e.spell, sliceIdx, hasItem, hasCreature, hasFireOrBlob);
   if (res.aborted) {
+    // Exact Chaos.exe 0x0048d87b -> 0x0049a4a0 (G07): refund mana and
+    // destroy the disrupted totem warmup effect.
+    const int refundCost = spellManaCost(s, e.spell);
+    if (refundCost > 0)
+      addWizardMana(s, ex.source, unsigned(refundCost) * 256u);
     setTotemColumnBlocked(c, profile, ex.aim, false, e.spell);
     e.active = false;
     e.extended.reset();
@@ -1857,7 +1864,9 @@ void tickTotemEffect(cs::Continuation &c, const Profile &profile,
                                       desc.kind == Pe32SpellHandlerKind::totemOfLife);
     if (!targetGatedCooldown) {
       ++ex.appliedCount;
-      ex.pulseCounter = ex.pulseInterval;
+      // Exact Chaos.exe 0x004908a0 (1-2KB #21 G01): Totem of Fear (91) and
+      // Lorelei (92) step rolling creature batches every tick under originalRules.
+      ex.pulseCounter = s.economy.originalRules ? 0u : ex.pulseInterval;
     } else if (ex.appliedCount > beforeApplied) {
       ex.pulseCounter = ex.pulseInterval;
     }
