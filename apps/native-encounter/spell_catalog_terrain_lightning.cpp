@@ -21,23 +21,18 @@ void applyDisenchantImpl(cs::Continuation &c, const Profile &profile,
   const unsigned effectiveRadius =
       s.economy.originalRules ? std::max(radius, 10u) : radius;
   // Exact Chaos.exe 0x0048b8c6 -> 0x004a07e0 expanding Disenchant wave:
-  // THROWCAST stops 1 tile short of center toward caster origin; the wave expands
-  // 1 Chebyshev shell per tick checking ALL living creatures (including allies/wizards)
-  // via 0x0048ba9c (world PRNG 0x006e1ac8).
-  m::Cell waveCenter = center;
-  if (waveRing.has_value()) {
-    const int sdx = (origin.x > center.x) ? 1 : (origin.x < center.x ? -1 : 0);
-    const int sdy = (origin.y > center.y) ? 1 : (origin.y < center.y ? -1 : 0);
-    if (sdx != 0 || sdy != 0)
-      waveCenter = {center.x + sdx, center.y + sdy, center.z};
-  }
+  // Wave expands from center at 1 Chebyshev shell per tick (d <= 1 on ring 0,
+  // d == 2 on ring 1, d == 3 on ring 2, d == 4 on ring 3, ...) checking ALL
+  // living creatures (including allies/wizards) via 0x0048ba9c (world PRNG 0x006e1ac8).
+  (void)origin;
+  const m::Cell waveCenter = center;
   bool anyDispelled = false;
   for (auto &a : c.world.creatures) {
     if (!living(a) || !withinRadius(a.ai.position, center, effectiveRadius, c.world.dimensions))
       continue;
     if (waveRing.has_value()) {
       const unsigned d = cellChebyshev(a.ai.position, waveCenter, c.world.dimensions);
-      const unsigned ringIdx = (d <= 1u) ? 0u : d;
+      const unsigned ringIdx = (d <= 1u) ? 0u : (d - 1u);
       if (ringIdx != *waveRing)
         continue;
       if (visitedActors &&
@@ -258,82 +253,14 @@ std::vector<m::Cell> applyBuryTerrainEdit(cs::Continuation &c,
     return 0;
   };
 
-  const bool sealedBorder = !profile.navigationSeal.empty();
-  for (int dy = -1; dy <= 1; ++dy) {
-    for (int dx = -1; dx <= 1; ++dx) {
-      int nx = aim.x + dx;
-      int ny = aim.y + dy;
-      if (sealedBorder) {
-        if (nx < 1 || nx >= dims.x - 1 || ny < 1 || ny >= dims.y - 1)
-          continue;
-      } else {
-        nx = wrapCoord(nx, dims.x);
-        ny = wrapCoord(ny, dims.y);
-      }
-      const int scanTop = std::clamp(aim.z, 0, std::max(0, dims.z - 2));
-      int surfaceZ = -1;
-      std::uint16_t surfaceKind = 0;
-      int surfaceH = 0;
-      for (int z = scanTop; z >= 0; --z) {
-        const std::size_t gIdx =
-            (std::size_t(z) * unsigned(dims.y) + unsigned(ny)) * unsigned(dims.x) +
-            unsigned(nx);
-        if (gIdx >= c.native.cells.size())
-          continue;
-        const std::uint16_t k = c.native.cells[gIdx].kind;
-        if (k != 0 && k < profile.native.terrain.size() &&
-            profile.native.terrain[k].classification_94 > 0) {
-          surfaceZ = z;
-          surfaceKind = k;
-          surfaceH = profile.native.terrain[k].classification_94;
-          break;
-        }
-      }
-      if (surfaceZ < 0)
-        continue;
-      const int raiseZ = (surfaceH >= 16) ? (surfaceZ + 1) : surfaceZ;
-      if (raiseZ < 0 || raiseZ >= dims.z - 1)
-        continue;
-      const std::size_t rIdx =
-          (std::size_t(raiseZ) * unsigned(dims.y) + unsigned(ny)) * unsigned(dims.x) +
-          unsigned(nx);
-      if (rIdx >= c.native.cells.size())
-        continue;
-      const std::uint16_t rk = c.native.cells[rIdx].kind;
-      const bool alreadySolid =
-          rk != 0 && rk < profile.native.terrain.size() &&
-          profile.native.terrain[rk].classification_94 >= 16;
-      const std::uint16_t blockKind =
-          (surfaceH >= 16) ? surfaceKind : getFallbackSolidKind();
-      if (blockKind != 0 && !alreadySolid &&
-          c.native.cells[rIdx].occupant == 0xffff &&
-          !hasLivingActorAt(nx, ny, raiseZ)) {
-        edits.push_back({{nx, ny, raiseZ}, blockKind, 0x4000u, 0u});
-        editedCells.push_back({nx, ny, raiseZ});
-        const std::uint16_t topperKind =
-            (rk != 0 && rk < profile.native.terrain.size() &&
-             profile.native.terrain[rk].classification_94 < 16)
-                ? rk
-                : std::uint16_t(0);
-        if (topperKind != 0 && raiseZ + 1 < dims.z - 1) {
-          const int capZ = raiseZ + 1;
-          const std::size_t capIdx =
-              (std::size_t(capZ) * unsigned(dims.y) + unsigned(ny)) *
-                  unsigned(dims.x) +
-              unsigned(nx);
-          if (capIdx < c.native.cells.size() &&
-              c.native.cells[capIdx].kind == 0 &&
-              c.native.cells[capIdx].occupant == 0xffff &&
-              !hasLivingActorAt(nx, ny, capZ)) {
-            edits.push_back({{nx, ny, capZ}, topperKind, 0x4000u, 0u});
-          }
-        }
-        continue;
-      }
-    }
-  }
-
-  if (edits.empty()) {
+  const bool originalRules =
+      c.native.wizards && c.native.wizards->economy.originalRules;
+  // Exact Chaos.exe 0x0048d198..0x0048d49e -> 0x0049f5c0(mode=2) -> 0x004a048c..0x004a049c:
+  // Bury (SPELL_38) spawns BlastWave mode=2 (ET=44) which checks creatures via
+  // Creature::Bury (0x00515f30) and never raises 3x3 solid terrain blocks.
+  // Keep the synthetic 3x3 raised-earth mound only in non-originalRules mode.
+  if (!originalRules) {
+    const bool sealedBorder = !profile.navigationSeal.empty();
     for (int dy = -1; dy <= 1; ++dy) {
       for (int dx = -1; dx <= 1; ++dx) {
         int nx = aim.x + dx;
@@ -345,25 +272,101 @@ std::vector<m::Cell> applyBuryTerrainEdit(cs::Continuation &c,
           nx = wrapCoord(nx, dims.x);
           ny = wrapCoord(ny, dims.y);
         }
-        const int nz = std::clamp(aim.z, 1, std::max(1, dims.z - 2));
-        const std::size_t idx =
-            (std::size_t(nz) * unsigned(dims.y) + unsigned(ny)) * unsigned(dims.x) +
+        const int scanTop = std::clamp(aim.z, 0, std::max(0, dims.z - 2));
+        int surfaceZ = -1;
+        std::uint16_t surfaceKind = 0;
+        int surfaceH = 0;
+        for (int z = scanTop; z >= 0; --z) {
+          const std::size_t gIdx =
+              (std::size_t(z) * unsigned(dims.y) + unsigned(ny)) * unsigned(dims.x) +
+              unsigned(nx);
+          if (gIdx >= c.native.cells.size())
+            continue;
+          const std::uint16_t k = c.native.cells[gIdx].kind;
+          if (k != 0 && k < profile.native.terrain.size() &&
+              profile.native.terrain[k].classification_94 > 0) {
+            surfaceZ = z;
+            surfaceKind = k;
+            surfaceH = profile.native.terrain[k].classification_94;
+            break;
+          }
+        }
+        if (surfaceZ < 0)
+          continue;
+        const int raiseZ = (surfaceH >= 16) ? (surfaceZ + 1) : surfaceZ;
+        if (raiseZ < 0 || raiseZ >= dims.z - 1)
+          continue;
+        const std::size_t rIdx =
+            (std::size_t(raiseZ) * unsigned(dims.y) + unsigned(ny)) * unsigned(dims.x) +
             unsigned(nx);
-        if (idx >= c.native.cells.size())
+        if (rIdx >= c.native.cells.size())
           continue;
-        const auto occupant = c.native.cells[idx].occupant;
-        if (occupant != 0xffff &&
-            m::isWizardKind(c.world.creatures.at(occupant - 1).ai.kind))
+        const std::uint16_t rk = c.native.cells[rIdx].kind;
+        const bool alreadySolid =
+            rk != 0 && rk < profile.native.terrain.size() &&
+            profile.native.terrain[rk].classification_94 >= 16;
+        const std::uint16_t blockKind =
+            (surfaceH >= 16) ? surfaceKind : getFallbackSolidKind();
+        if (blockKind != 0 && !alreadySolid &&
+            c.native.cells[rIdx].occupant == 0xffff &&
+            !hasLivingActorAt(nx, ny, raiseZ)) {
+          edits.push_back({{nx, ny, raiseZ}, blockKind, 0x4000u, 0u});
+          editedCells.push_back({nx, ny, raiseZ});
+          const std::uint16_t topperKind =
+              (rk != 0 && rk < profile.native.terrain.size() &&
+               profile.native.terrain[rk].classification_94 < 16)
+                  ? rk
+                  : std::uint16_t(0);
+          if (topperKind != 0 && raiseZ + 1 < dims.z - 1) {
+            const int capZ = raiseZ + 1;
+            const std::size_t capIdx =
+                (std::size_t(capZ) * unsigned(dims.y) + unsigned(ny)) *
+                    unsigned(dims.x) +
+                unsigned(nx);
+            if (capIdx < c.native.cells.size() &&
+                c.native.cells[capIdx].kind == 0 &&
+                c.native.cells[capIdx].occupant == 0xffff &&
+                !hasLivingActorAt(nx, ny, capZ)) {
+              edits.push_back({{nx, ny, capZ}, topperKind, 0x4000u, 0u});
+            }
+          }
           continue;
-        edits.push_back({{nx, ny, nz}, c.native.cells[idx].kind, 0x4000u, 0x4000u});
-        editedCells.push_back({nx, ny, nz});
+        }
       }
     }
-  }
 
-  if (!edits.empty()) {
-    cs::editNativeTerrain(c, profile.native, edits);
-    increment(c.native.wizards->terrainEdits);
+    if (edits.empty()) {
+      for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+          int nx = aim.x + dx;
+          int ny = aim.y + dy;
+          if (sealedBorder) {
+            if (nx < 1 || nx >= dims.x - 1 || ny < 1 || ny >= dims.y - 1)
+              continue;
+          } else {
+            nx = wrapCoord(nx, dims.x);
+            ny = wrapCoord(ny, dims.y);
+          }
+          const int nz = std::clamp(aim.z, 1, std::max(1, dims.z - 2));
+          const std::size_t idx =
+              (std::size_t(nz) * unsigned(dims.y) + unsigned(ny)) * unsigned(dims.x) +
+              unsigned(nx);
+          if (idx >= c.native.cells.size())
+            continue;
+          const auto occupant = c.native.cells[idx].occupant;
+          if (occupant != 0xffff &&
+              m::isWizardKind(c.world.creatures.at(occupant - 1).ai.kind))
+            continue;
+          edits.push_back({{nx, ny, nz}, c.native.cells[idx].kind, 0x4000u, 0x4000u});
+          editedCells.push_back({nx, ny, nz});
+        }
+      }
+    }
+
+    if (!edits.empty()) {
+      cs::editNativeTerrain(c, profile.native, edits);
+      increment(c.native.wizards->terrainEdits);
+    }
   }
   // Exact PE32 Bury creature hit (0x0048d35c..0x0048d3ea + 0x00515f30 Creature::Bury):
   // SPELL_38.Damage (35) is strictly the terrain fissure parameter; creature resist
@@ -415,6 +418,13 @@ void executeChainLightning(cs::Continuation &c, const Profile &profile,
     return;
   }
   auto &victim = c.world.creatures.at(current);
+  // Exact Chaos.exe 0x0048ddb8 / 0x0048f159: Effect+0x64 (visited[0]) is seeded
+  // with casterId (ex.source) at cast init so Chain Lightning never bounces back
+  // onto its original caster.
+  if (ex.visitedActors.empty() && ex.source < c.world.creatures.size() &&
+      ex.source != current) {
+    ex.visitedActors.push_back(ex.source);
+  }
   ex.visitedActors.push_back(current);
   ex.trailCells.push_back(victim.ai.position);
   if (!isTargetMagicImmune(c, victim.ai.slot)) {
@@ -508,7 +518,19 @@ void executeChainLightning(cs::Continuation &c, const Profile &profile,
   ex.damage = nextDamage;
   ex.target = nextTarget;
   --ex.hopsRemaining;
-  ex.pulseInterval = 6u;
+  // Exact Chaos.exe 0x0048ddd0 -> 0x0048f120 (before 0x004943f0 frees the old slot):
+  // When ET=48 starts in slot 0 (ticks > 12 after t=1 EVT spawn effects expire),
+  // odd hops allocate a higher Effect slot Y > X which EffectManager::Update visits
+  // once more on the same tick (5 wall-clock ticks to impact), whereas even hops
+  // reuse freed lower slot X < Y (6 wall-clock ticks to impact). When cast during
+  // early ticks <= 12 while EVT spawn effects occupy slots 0..3, ET=48 starts at
+  // slot >= 4 so hop 1 reuses a lower freed slot < curSlot (6 wall-clock ticks).
+  const std::size_t hitCount =
+      (ex.visitedActors.size() > 1u && ex.visitedActors.front() == ex.source)
+          ? (ex.visitedActors.size() - 1u)
+          : ex.visitedActors.size();
+  const bool earlySpawnSlotReuse = (c.native.tick <= 12u && hitCount == 1u);
+  ex.pulseInterval = (!earlySpawnSlotReuse && (hitCount & 1u)) ? 5u : 6u;
   ex.pulseCounter = 0u;
   ex.remainingTicks = 12u;
 }

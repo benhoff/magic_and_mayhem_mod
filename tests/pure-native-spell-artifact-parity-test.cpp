@@ -2366,7 +2366,9 @@ void testGroup2SpellAndHazardParity(const std::filesystem::path &install) {
     for (std::size_t k = 1u; k < prof.native.terrain.size(); ++k) {
       std::uint32_t bt = 0u;
       std::memcpy(&bt, prof.native.terrain[k].unknown_b1.data() + 0x13, sizeof(bt));
-      if (bt > 0u && burnKind == 0u && (prof.native.terrain[k].flags_b0 & 0x20u) == 0u)
+      if (bt > 0u && burnKind == 0u && (prof.native.terrain[k].flags_b0 & 0x20u) == 0u &&
+          prof.native.terrain[k].classification_94 == 16 &&
+          (prof.native.terrain[k].flags_b0 & 8u) != 0u)
         burnKind = std::uint16_t(k);
       if (bt == 0u && stoneKind == 0u)
         stoneKind = std::uint16_t(k);
@@ -2383,14 +2385,13 @@ void testGroup2SpellAndHazardParity(const std::filesystem::path &install) {
         c.native.cells[idx].kind = kind;
         c.native.cells[idx].flags = 0u;
       };
-      // Column (12, 12): flammable tile at z=1, air at z=2..4 -> casting at z=4 drops to z=1!
+      // Column (12, 12): flammable tile at z=1, air at z=2..d.z-1 -> casting at z=4 drops to z=1!
       setCell(12, 12, 1, burnKind);
-      for (int z = 2; z < std::min(d.z, 5); ++z)
-        setCell(12, 12, z, 0u);
+      for (int x = 12; x <= 14; ++x)
+        for (int z = 2; z < d.z; ++z)
+          setCell(x, 12, z, 0u);
       // Column (14, 12): non-burnable stone at z=1, air above -> must be rejected!
       setCell(14, 12, 1, stoneKind);
-      for (int z = 2; z < std::min(d.z, 5); ++z)
-        setCell(14, 12, z, 0u);
       placeActorAt(c, prof, 0, {12, 12, 2});
     });
     ensureWizardReady(live, 0);
@@ -2406,15 +2407,23 @@ void testGroup2SpellAndHazardParity(const std::filesystem::path &install) {
     require(landedOnBurnable,
             "0x0048a770 Fire must drop through air from z=4 onto flammable tile z=1");
 
-    // Cast Fire onto non-burnable stone column (14,12,2): must reject placement!
+    // Cast Fire onto non-burnable stone column (14,12,2): must reject stone tile placement!
     ensureWizardReady(live, 0);
     live.command(makeGroundCast(live, 0, 58, {14, 12, 2}));
     stepUntilCastDeliveriesLand(live);
+    for (int t = 0; t < 18; ++t)
+      live.step();
     bool spawnedOnStone = false;
     for (const auto &ef : live.continuation().native.wizards->effects) {
-      if (ef.active && ef.spell == 58u && ef.extended &&
-          ef.extended->aim.x == 14 && ef.extended->aim.y == 12) {
-        spawnedOnStone = true;
+      if (ef.active && ef.spell == 58u && ef.extended) {
+        if (ef.extended->hopsRemaining == 64u) {
+          for (const auto &tc : ef.extended->trailCells) {
+            if (tc.x == 14 && tc.y == 12)
+              spawnedOnStone = true;
+          }
+        } else if (ef.extended->aim.x == 14 && ef.extended->aim.y == 12) {
+          spawnedOnStone = true;
+        }
       }
     }
     require(!spawnedOnStone,
@@ -2627,26 +2636,35 @@ void testGroup2SpellAndHazardParity(const std::filesystem::path &install) {
     }
     require(walkableFullKind != 0u, "expected walkable full-height tile for Judgement drop");
     auto live = encounter::createLive(prof, 1606);
-    int colX = 0, colY = 0;
+    int colX = 0, colY = 0, castZ = 4;
     live.mutate([&](cs::Continuation &c) {
       const auto d = c.world.dimensions;
       const auto w0 = c.world.creatures[0].ai.position;
       colX = std::clamp(w0.x + 2, 2, d.x - 3);
       colY = std::clamp(w0.y, 2, d.y - 3);
-      // Clear vertical column (colX,colY) above z=0 so casting Judgement at z=4 drops to z=1!
+      castZ = std::min(d.z - 2, std::max(4, w0.z));
+      // Clear vertical column (colX,colY) above z=0 so casting Judgement in mid-air drops to z=1!
       c.native.cells[(std::size_t(0) * std::size_t(d.y) + std::size_t(colY)) * std::size_t(d.x) +
                      std::size_t(colX)]
           .kind = walkableFullKind;
-      for (int z = 1; z < std::min(d.z, 6); ++z) {
+      for (int z = 1; z < d.z; ++z) {
         auto &cell = c.native.cells[(std::size_t(z) * std::size_t(d.y) + std::size_t(colY)) *
                                         std::size_t(d.x) +
                                     std::size_t(colX)];
         cell.kind = 0u;
         cell.occupant = 0xffffu;
       }
+      const int midX = std::clamp(w0.x + 1, 1, d.x - 2);
+      for (int z = w0.z; z < d.z; ++z) {
+        auto &cell = c.native.cells[(std::size_t(z) * std::size_t(d.y) + std::size_t(colY)) *
+                                        std::size_t(d.x) +
+                                    std::size_t(midX)];
+        cell.kind = 0u;
+        cell.occupant = 0xffffu;
+      }
     });
     ensureWizardReady(live, 0);
-    live.command(makeGroundCast(live, 0, 81, {colX, colY, 4}));
+    live.command(makeGroundCast(live, 0, 81, {colX, colY, castZ}));
     stepUntilCastDeliveriesLand(live);
     bool droppedToGround = false;
     for (const auto &ef : live.continuation().native.wizards->effects) {
@@ -2992,16 +3010,17 @@ void testGroup1SpellsAndWorldEffectsParity(const std::filesystem::path &install)
     }
     require(walkableFullKind != 0u, "expected walkable full tile for Terror StepUpOneZCell");
     auto live = encounter::createLive(prof, 1704);
-    int colX = 0, colY = 0;
+    int colX = 0, colY = 0, castZ = 3;
     live.mutate([&](cs::Continuation &c) {
       const auto d = c.world.dimensions;
       const auto w0 = c.world.creatures[0].ai.position;
       colX = std::clamp(w0.x + 2, 2, d.x - 3);
       colY = std::clamp(w0.y, 2, d.y - 3);
+      castZ = std::min(d.z - 2, std::max(3, w0.z));
       c.native.cells[(std::size_t(0) * std::size_t(d.y) + std::size_t(colY)) * std::size_t(d.x) +
                      std::size_t(colX)]
           .kind = walkableFullKind;
-      for (int z = 1; z < std::min(d.z, 6); ++z) {
+      for (int z = 1; z < d.z; ++z) {
         auto &cell = c.native.cells[(std::size_t(z) * std::size_t(d.y) + std::size_t(colY)) *
                                         std::size_t(d.x) +
                                     std::size_t(colX)];
@@ -3010,9 +3029,17 @@ void testGroup1SpellsAndWorldEffectsParity(const std::filesystem::path &install)
         cell.flags &= static_cast<std::uint16_t>(~0x4000u);
         cell.links |= 0x80u;
       }
+      const int midX = std::clamp(w0.x + 1, 1, d.x - 2);
+      for (int z = w0.z; z < d.z; ++z) {
+        auto &cell = c.native.cells[(std::size_t(z) * std::size_t(d.y) + std::size_t(colY)) *
+                                        std::size_t(d.x) +
+                                    std::size_t(midX)];
+        cell.kind = 0u;
+        cell.occupant = 0xffffu;
+      }
     });
     ensureWizardReady(live, 0);
-    live.command(makeGroundCast(live, 0, 76, {colX, colY, 3}));
+    live.command(makeGroundCast(live, 0, 76, {colX, colY, castZ}));
     stepUntilCastDeliveriesLand(live);
     bool steppedUpToZ2 = false;
     for (const auto &ef : live.continuation().native.wizards->effects) {
@@ -4350,8 +4377,9 @@ void testBatchBSpellsTotemsTerrainParity(const std::filesystem::path &install) {
             "GAP-512B-03 (0x00491030): Guardian Totem must NOT shoot through a solid voxel wall");
   }
 
-  // 4. GAP-512B-06 (0x0048f120 Chain Lightning):
-  //    - Can bounce back onto spell caster (ex.source) when unvisited & visible (G03).
+  // 4. GAP-512B-06 (0x0057c426 + 0x0048f120 Chain Lightning):
+  //    - Seeds visited[0] = casterId (0x0057c426), so it skips caster (slot 0) and arcs
+  //      to an unvisited visible creature (slot 2).
   //    - Blocked by solid voxel wall (G02: 0x00515270 -> 0x004e14a0).
   {
     auto live = encounter::createLive(prof, 2605);
@@ -4362,12 +4390,14 @@ void testBatchBSpellsTotemsTerrainParity(const std::filesystem::path &install) {
       const int cy = std::clamp(dims.y / 2, 5, dims.y - 6);
       clearRegion(c, cx - 5, cx + 5, cy - 5, cy + 5, 1);
       placeActorAt(c, prof, 0, {cx, cy, 1});
+      placeActorAt(c, prof, 2, {cx + 4, cy, 1});
       placeActorAt(c, prof, 4, {cx + 2, cy, 1});
       for (std::size_t i = 1u; i < c.world.creatures.size(); ++i) {
-        if (i != 4u)
+        if (i != 2u && i != 4u)
           c.world.creatures[i].ai.active = false;
       }
       c.world.creatures[0].ai.health = c.world.creatures[0].ai.maximumHealth;
+      c.world.creatures[2].ai.health = c.world.creatures[2].ai.maximumHealth;
       c.world.creatures[4].ai.health = c.world.creatures[4].ai.maximumHealth;
 
       auto &ef = c.native.wizards->effects.at(0);
@@ -4392,8 +4422,8 @@ void testBatchBSpellsTotemsTerrainParity(const std::filesystem::path &install) {
     });
     live.step();
     const auto &clEx = live.continuation().native.wizards->effects.at(0).extended;
-    require(clEx.has_value() && !clEx->resolved && clEx->target == 0u,
-            "GAP-512B-06 G03 (0x0048f1df): Chain Lightning must allow bouncing back onto spell caster");
+    require(clEx.has_value() && !clEx->resolved && clEx->target == 2u,
+            "GAP-512B-06 (0x0057c426/0x0048f120): Chain Lightning must skip seeded caster (0) and arc to unvisited visible creature (2)");
 
     live.mutate([&](cs::Continuation &c) {
       const auto dims = c.world.dimensions;
@@ -4403,7 +4433,7 @@ void testBatchBSpellsTotemsTerrainParity(const std::filesystem::path &install) {
           const std::size_t idx =
               (std::size_t(z) * std::size_t(dims.y) + std::size_t(vPos.y + dy)) *
                   std::size_t(dims.x) +
-              std::size_t(vPos.x - 1);
+              std::size_t(vPos.x + 1);
           c.native.cells[idx].kind = solidWallKind;
         }
       }

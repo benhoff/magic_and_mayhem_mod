@@ -188,8 +188,6 @@ std::optional<cs::model::Cell> CampaignMissionSession::findLegalStandNear(
     if (auto exact = tryCell(cx, cy, allowFarZ))
       return exact;
     for (int r = 1; r <= maxRadius; ++r) {
-      // Match Chaos.exe EVT deploy search (0x568a8c): clockwise cardinals (+x, +y, -x, -y)
-      // before diagonals (matches Redcap on hard 1=[24,57,5], Redcap on hard 2=[23,58,5]).
       const int cardinals[4][2] = {{r, 0}, {0, r}, {-r, 0}, {0, -r}};
       for (const auto &o : cardinals) {
         if (auto found = tryCell(cx + o[0], cy + o[1], allowFarZ))

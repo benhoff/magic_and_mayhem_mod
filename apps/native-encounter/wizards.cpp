@@ -376,12 +376,19 @@ bool WizardFrame::inRange(unsigned actor, unsigned spell, unsigned target) const
   if (r <= 0)
     return true;
   if (s.economy.originalRules) {
-    const auto &from = c.world.creatures.at(actor).ai.position;
-    const auto &to = c.world.creatures.at(target).ai.position;
-    return game::pe32CheckTileRange3D(
-               {from.x, from.y, from.z}, {to.x, to.y, to.z}, r,
-               c.world.dimensions.x, c.world.dimensions.y)
-        .withinRange;
+    // Exact Chaos.exe 0x0057c99a / 0x0057cb19 (CheckCastAdmissible):
+    // calls 0x004e1400 (3D sub-tile Euclidean distance < Range * 32) between
+    // caster's fine aim point and target's fine aim point.
+    const auto &fromA = c.world.creatures.at(actor);
+    const auto &toA = c.world.creatures.at(target);
+    const game::Pe32IntVec3 src{fromA.finePosition.x + fromA.aimXY,
+                                fromA.finePosition.y + fromA.aimXY,
+                                fromA.finePosition.z + fromA.aimZ};
+    const game::Pe32IntVec3 dst{toA.finePosition.x + toA.aimXY,
+                                toA.finePosition.y + toA.aimXY,
+                                toA.finePosition.z + toA.aimZ};
+    return game::pe32IsWithinSubTileRange3D(
+        src, dst, r * 32, c.world.dimensions.x, c.world.dimensions.y);
   }
   // m::creatureDistance returns 2x octagonal distance (1 tile = 2 units).
   return distance(actor, target) <= unsigned(r) * 2u;
@@ -441,7 +448,8 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
     need(intent.target.has_value(), "Choose a spell target");
   }
   const unsigned target =
-      intent.target ? intent.target->slot : (effectiveGround ? UINT32_MAX : actor);
+      intent.target ? intent.target->slot
+                    : ((groundFallbackProjectile || effectiveGround) ? UINT32_MAX : actor);
   const m::Cell aim =
       intent.target ? c.world.creatures.at(target).ai.position
       : (effectiveGround || hasExplicitSummonAim)
@@ -501,16 +509,26 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
   } else if (effectiveGround) {
     const int r = s.spells.at(spell).range;
     if (r > 0) {
-      const bool inGroundRange =
-          s.economy.originalRules
-              ? game::pe32CheckTileRange3D(
-                    {caster.ai.position.x, caster.ai.position.y, caster.ai.position.z},
-                    {aim.x, aim.y, aim.z}, r, c.world.dimensions.x,
-                    c.world.dimensions.y)
-                    .withinRange
-              : (unsigned(m::creatureDistance(caster.ai.position, aim,
-                                              c.world.dimensions)) <=
-                 unsigned(r) * 2u);
+      bool inGroundRange = false;
+      if (s.economy.originalRules) {
+        if (target < c.world.creatures.size() &&
+            living(c.world.creatures.at(target))) {
+          inGroundRange = inRange(actor, spell, target);
+        } else {
+          const game::Pe32IntVec3 src{caster.finePosition.x + caster.aimXY,
+                                      caster.finePosition.y + caster.aimXY,
+                                      caster.finePosition.z + caster.aimZ};
+          const game::Pe32IntVec3 dst{aim.x * 32 + 16, aim.y * 32 + 16,
+                                      aim.z * 16 + 8};
+          inGroundRange = game::pe32IsWithinSubTileRange3D(
+              src, dst, r * 32, c.world.dimensions.x, c.world.dimensions.y);
+        }
+      } else {
+        inGroundRange =
+            unsigned(m::creatureDistance(caster.ai.position, aim,
+                                         c.world.dimensions)) <=
+            unsigned(r) * 2u;
+      }
       need(inGroundRange, "Target out of range");
     }
   } else {
@@ -669,14 +687,23 @@ void WizardFrame::runPostCreatureSpells() {
   if (!s.spellMeta.empty() ||
       std::any_of(s.effects.begin(), s.effects.end(),
                   [](const auto &e) { return e.active && e.extended.has_value(); })) {
-    advanceSummonThrows();
     advanceExtendedWizardEffects(c, profile, commands, fx);
+  }
+}
+
+void WizardFrame::runPostCreatureSummons() {
+  if (!s.spellMeta.empty() ||
+      std::any_of(s.effects.begin(), s.effects.end(),
+                  [](const auto &e) { return e.active && e.extended.has_value(); })) {
+    advanceExtendedTargetedBuffs(c, profile, commands, fx);
+    advanceSummonThrows();
   }
 }
 
 void WizardFrame::run() {
   runPreCreature();
   runPostCreatureSpells();
+  runPostCreatureSummons();
 }
 
 } // namespace detail
@@ -697,6 +724,12 @@ void advanceWizardPostCreatureSpells(cs::Continuation &c, const Profile &p,
                                      m::OwnedCreatureCommands &commands,
                                      const cs::NativeConsequences &fx) {
   detail::WizardFrame(c, p, commands, fx).runPostCreatureSpells();
+}
+
+void advanceWizardPostCreatureSummons(cs::Continuation &c, const Profile &p,
+                                      m::OwnedCreatureCommands &commands,
+                                      const cs::NativeConsequences &fx) {
+  detail::WizardFrame(c, p, commands, fx).runPostCreatureSummons();
 }
 
 void advanceWizardWorld(cs::Continuation &c, const Profile &p,

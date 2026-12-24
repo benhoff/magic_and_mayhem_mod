@@ -110,7 +110,14 @@ public:
   void playerCast(const game::CreatureIntent &intent);
   void runPreCreature();
   void runPostCreatureSpells();
+  void runPostCreatureSummons();
   void run();
 };
 
 } // namespace mnm::encounter::detail
+
+namespace mnm::encounter {
+void advanceExtendedTargetedBuffs(cs::Continuation &, const Profile &,
+                                  cs::model::OwnedCreatureCommands &,
+                                  const cs::NativeConsequences &);
+} // namespace mnm::encounter

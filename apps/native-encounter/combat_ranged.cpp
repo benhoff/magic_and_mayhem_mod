@@ -57,6 +57,113 @@ bool pe32WithinFineRange(const cs::Continuation &c, const Profile &p,
   return pe32FineDistance3D(c, p, a, b) < int(rangeFine);
 }
 
+bool pe32HasClearDirectRayShot(const cs::Continuation &c, const Profile &p,
+                               const m::AutonomousCreature &a,
+                               const m::AutonomousCreature &b,
+                               unsigned rangeFine) {
+  // Exact Chaos.exe Creature::HasClearShot (0x005158e2) -> 0x004e1740 for non-ballistic
+  // creature ranged spells (spell > 96: 97 Black Dog Gaze, 98..102):
+  // marches Pe32Ray3D from muzzle to target aim center with (dist / 2) < rangeFine,
+  // checking 8x8x4 terrain voxels and creature 3D hitboxes (after 32-step grace),
+  // returning true on 0 (reached target cell) or 5 (hit hostile creature).
+  const auto dims = c.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0 || rangeFine == 0u)
+    return false;
+  const int wSub = dims.x * 32;
+  const int hSub = dims.y * 32;
+  auto wrapSub = [](int v, int span) -> int {
+    int m = v % span;
+    return m < 0 ? m + span : m;
+  };
+  const unsigned dir =
+      a.ai.slot < c.actions.motion.size() ? (c.actions.motion[a.ai.slot].direction & 7u) : 0u;
+  const auto offset = p.native.types.at(a.ai.type).muzzleOffsets.at(dir);
+  int x = wrapSub(a.finePosition.x + a.aimXY + offset.x, wSub);
+  int y = wrapSub(a.finePosition.y + a.aimXY + offset.y, hSub);
+  int z = a.finePosition.z + a.aimZ + offset.z;
+  const int tx = wrapSub(b.finePosition.x + b.aimXY, wSub);
+  const int ty = wrapSub(b.finePosition.y + b.aimXY, hSub);
+  const int tz = b.finePosition.z + b.aimZ;
+  if (z < 0 || z >= dims.z * 16 || tz < 0 || tz >= dims.z * 16)
+    return false;
+  if (x == tx && y == ty && z == tz)
+    return true;
+  const int endCx = tx >> 5;
+  const int endCy = ty >> 5;
+  const int endCz = tz >> 4;
+  std::int32_t dist = 0;
+  auto ray = game::Pe32Ray3D::init(x, y, z, tx, ty, tz, dims.x, dims.y, 32, &dist);
+  int curCx = x >> 5;
+  int curCy = y >> 5;
+  int curCz = z >> 4;
+  int lastVx = -1, lastVy = -1, lastVz = -1;
+  int graceSteps = 32; // Exact 0x004e18a6: [esp+0x60] = 0x20.
+  const std::size_t terrainCount = p.native.terrain.size();
+  while ((dist / 2) < int(rangeFine)) {
+    ray.step(x, y, z, dist);
+    x = wrapSub(x, wSub);
+    y = wrapSub(y, hSub);
+    const int cx = x >> 5;
+    const int cy = y >> 5;
+    const int cz = z >> 4;
+    if (cx != curCx || cy != curCy || cz != curCz) {
+      if (cz < 0 || cz >= dims.z)
+        return false;
+      curCx = cx;
+      curCy = cy;
+      curCz = cz;
+    }
+    if (cx == endCx && cy == endCy && cz == endCz)
+      return true;
+    const std::size_t cellIdx =
+        (std::size_t(curCz) * std::size_t(dims.y) + std::size_t(curCy)) *
+            std::size_t(dims.x) +
+        std::size_t(curCx);
+    if (cellIdx >= c.native.cells.size())
+      return false;
+    const auto &cell = c.native.cells[cellIdx];
+    if ((cell.flags & 0x4000u) != 0u)
+      return false;
+    const int vx = (x >> 2) & 7;
+    const int vy = (y >> 2) & 7;
+    const int vz = (z >> 2) & 3;
+    if (cell.occupant != 0xffffu || cell.kind != 0u) {
+      if (vx != lastVx || vy != lastVy || vz != lastVz) {
+        if (cell.kind != 0u && cell.kind < terrainCount) {
+          const auto &tr = p.native.terrain[cell.kind];
+          game::Pe32VoxelMask32 mask{};
+          for (std::size_t i = 0; i < 32u; ++i)
+            mask[i] = std::to_integer<std::uint8_t>(tr.unknown_00[i]);
+          if (game::pe32IsTerrainVoxelSolid(mask, vx, vy, vz))
+            return false;
+        }
+        lastVx = vx;
+        lastVy = vy;
+        lastVz = vz;
+      }
+      // Exact Chaos.exe 0x004e1a27..0x004e1a99: graceSteps only decrements on
+      // cells with terrain or a creature occupant (empty air jumps to 0x4e1b2f).
+      --graceSteps;
+      if (graceSteps <= 0 && cell.occupant != 0xffffu) {
+        const unsigned occSlot = unsigned(cell.occupant - 1u);
+        if (occSlot < c.world.creatures.size() && occSlot != a.ai.slot) {
+          const auto &occ = c.world.creatures[occSlot];
+          if (occ.ai.active && occ.ai.health) {
+            const int dx = game::pe32TorusSignedDelta(x, occ.finePosition.x, wSub);
+            const int dy = game::pe32TorusSignedDelta(y, occ.finePosition.y, hSub);
+            const int dz = z - occ.finePosition.z;
+            const auto hb = game::Pe32CreatureHitbox::init(int(occ.height), occ.width == 2u);
+            if (hb.contains(dx, dy, dz))
+              return c.world.relation.at(unsigned(a.ai.owner))
+                         .at(unsigned(occ.ai.owner)) == 0;
+          }
+        }
+      }
+    }
+  }
+  return false;
+}
+
 } // namespace
 
 unsigned Combat::effectiveRangedSpell(const m::AutonomousCreature &a) const {
@@ -119,8 +226,13 @@ int Combat::bestRangedOpponentSlot(const m::AutonomousCreature &a,
     score += int((m::nextRandom(c.native.random) & 0x7fffffffu) % 50u);
     if (score <= bestScore)
       continue;
-    if (pe32WithinFineRange(c, *p, a, b, unsigned(maxDist) * 32u) &&
-        hasClearProjectileShot(c, *p, a.ai.slot, b.ai.slot, spell)) {
+    const unsigned rangeFine = unsigned(maxDist) * 32u;
+    const bool clearShot =
+        (spell >= 93u && spell <= 96u)
+            ? (pe32WithinFineRange(c, *p, a, b, rangeFine) &&
+               hasClearProjectileShot(c, *p, a.ai.slot, b.ai.slot, spell))
+            : pe32HasClearDirectRayShot(c, *p, a, b, rangeFine);
+    if (clearShot) {
       bestScore = score;
       bestSlot = int(b.ai.slot);
     }
@@ -150,9 +262,12 @@ bool Combat::rangedInRange(const m::AutonomousCreature &a,
   // require valid attacker owner [0..7] and target visible to attacker's owner.
   if (a.ai.owner < 0 || a.ai.owner >= 8 || !target.ai.visible.at(unsigned(a.ai.owner)))
     return false;
-  if (!pe32WithinFineRange(c, *p, a, target, rangeFine))
-    return false;
-  return hasClearProjectileShot(c, *p, a.ai.slot, target.ai.slot, spell);
+  if (spell >= 93u && spell <= 96u) {
+    if (!pe32WithinFineRange(c, *p, a, target, rangeFine))
+      return false;
+    return hasClearProjectileShot(c, *p, a.ai.slot, target.ai.slot, spell);
+  }
+  return pe32HasClearDirectRayShot(c, *p, a, target, rangeFine);
 }
 
 bool Combat::tryRangedKiteStep(m::AutonomousCreature &a) {

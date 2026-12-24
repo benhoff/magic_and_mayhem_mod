@@ -386,6 +386,7 @@ void setCastDeliveryPlacement(const cs::Continuation &c,
                               std::array<int, 3> startFine,
                               std::array<int, 3> endFine, int arcPeakZ);
 bool initCastDeliveryFlight(const cs::Continuation &c,
+                            const Profile &profile,
                             const cs::NativeWizardState &s,
                             cs::NativeWizardEffect &e,
                             unsigned deliveryType,
@@ -394,7 +395,8 @@ bool activateExtendedSpellPayload(const cs::NativeWizardState &s,
                                   cs::NativeWizardEffect &e);
 bool validateAndDropFireAnchor(cs::Continuation &c, const Profile &profile,
                                cs::NativeWizardEffect &e);
-void markFireCellHazardFlags(cs::Continuation &c, m::Cell fc);
+void markFireCellHazardFlags(cs::Continuation &c, const Profile &profile,
+                             m::Cell fc);
 void clearFireHazardFlags(cs::Continuation &c, const Profile &profile,
                           const cs::NativeWizardEffect &expiring);
 // Exact Chaos.exe 0x004906f0 (placement headroom 6/7/8, stacking [0x14d..0x16e],

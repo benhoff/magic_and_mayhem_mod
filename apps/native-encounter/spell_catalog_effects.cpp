@@ -543,11 +543,10 @@ void pulseFireZone(ZoneTickContext &ctx) {
   }
 
   // Exact Chaos.exe 0x0048a540 (Effect::TickFireSpread):
-  // Probes cell(origin.x, origin.y, origin.z + 1) first for upward spread; if air or
-  // blocked (flag 0x10 / already burning), draws dirPrng from SIM PRNG 0x006e1ac8 and
-  // scans 4-way cardinal neighbor across z+1..z-1, then draws rollPrng only on candidate.
-  if (!ctx.ex.trailCells.empty() && ctx.ex.trailCells.size() < 24u &&
-      dims.x > 0 && dims.y > 0 && dims.z > 1) {
+  // Under originalRules, Fire spread runs on exact spreadTimer cadence from
+  // stepPersistentZone (0x00497ef1 -> 0x0048a540 on c.native.random).
+  if (!ctx.s.economy.originalRules && !ctx.ex.trailCells.empty() &&
+      ctx.ex.trailCells.size() < 24u && dims.x > 0 && dims.y > 0 && dims.z > 1) {
     const m::Cell seed = ctx.ex.trailCells.back();
     auto nextFireSpreadPrng = [&]() -> std::uint32_t {
       // Draw from ctx.s.random (effect stream) so c.native.random lockstep tick cadence
@@ -591,7 +590,7 @@ void pulseFireZone(ZoneTickContext &ctx) {
           std::find(ctx.ex.trailCells.begin(), ctx.ex.trailCells.end(), nextCell) ==
               ctx.ex.trailCells.end()) {
         ctx.ex.trailCells.push_back(nextCell);
-        markFireCellHazardFlags(ctx.c, nextCell);
+        markFireCellHazardFlags(ctx.c, ctx.profile, nextCell);
       }
     }
   }
@@ -1713,12 +1712,22 @@ bool tickDirectLightningWithFireMorph(cs::Continuation &c, const Profile &profil
     ex.remainingTicks = 120u;
     ex.pulseInterval = fireDesc.pulseInterval;
     ex.pulseCounter = fireDesc.pulseInterval;
+    ex.resolved = false;
+    // Exact Chaos.exe 0x00495218 (Effect::Init(0x0e)): spreadTimer (+0x1d6) = SPELL[58].SpellStrength (25).
+    const int fireSpreadStr = spellMetaFor(s, 58u).strength;
+    ex.hopsRemaining = unsigned(fireSpreadStr > 0 ? fireSpreadStr : 25);
     ex.trailCells.clear();
     ex.trailCells.push_back(strikeCell);
-    if (ex.target == UINT32_MAX && s.economy.originalRules &&
-        !validateAndDropFireAnchor(c, profile, e)) {
-      e.active = false;
-      e.extended.reset();
+    if (ex.target == UINT32_MAX && s.economy.originalRules) {
+      if (!validateAndDropFireAnchor(c, profile, e)) {
+        e.active = false;
+        e.extended.reset();
+      }
+    } else if (s.economy.originalRules) {
+      // Exact Chaos.exe 0x0049519a..0x004951f4 (Effect::Init(0x0e)):
+      // Lightning-morphed ground Fire marks cell hazard flag 0x10 so adjacent
+      // flammable creatures detect it in localHazard (0x005198b0 -> beh=11).
+      markFireCellHazardFlags(c, profile, strikeCell);
     }
     return true;
   }

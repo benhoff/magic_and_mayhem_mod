@@ -609,7 +609,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.minDuration = 60u;
     d.maxDuration = 600u;
     d.pulseInterval = 50u; // Exact SPELL[69].SpellStrength cooldown between heals (0x004912d0)
-    d.warmupTicks = 11u;   // Exact 11-tick EffectType 0x20 totem rise (t=9 -> t=19)
+    d.warmupTicks = 8u;    // Exact EffectType 0x20 rise + 0x2a heal beam after 6-tick ballistic throw (t=11 -> t=19)
     d.defaultStrength = 50;
     d.defaultData1 = 10;
   }
@@ -1575,6 +1575,23 @@ void applySpellAlignmentBalance(cs::NativeWizardState &state, unsigned actor,
 }
 
 
+void advanceExtendedTargetedBuffs(cs::Continuation &c, const Profile &profile,
+                                  m::OwnedCreatureCommands &commands,
+                                  const cs::NativeConsequences &fx) {
+  if (!c.native.wizards)
+    return;
+  for (unsigned i = 0; i < c.native.wizards->effects.size(); ++i) {
+    auto &s = *c.native.wizards;
+    auto &e = s.effects[i];
+    if (!e.active || !e.extended)
+      continue;
+    if (e.extended->kind != cs::NativeExtendedEffectKind::targetedBuff)
+      continue;
+    const auto &desc = pe32SpellDescriptor(e.spell);
+    tickTargetedExtendedEffect(c, profile, commands, fx, s, desc, e);
+  }
+}
+
 void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
                                   m::OwnedCreatureCommands &commands,
                                   const cs::NativeConsequences &fx) {
@@ -1612,6 +1629,10 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
 
     switch (ex.kind) {
     case cs::NativeExtendedEffectKind::targetedBuff:
+      // Ticked after creature projectiles in advanceExtendedTargetedBuffs() so
+      // recycled lower-slot creature projectiles resolve before newly allocated
+      // ET 0x42 targeted buffs on the same tick.
+      break;
     case cs::NativeExtendedEffectKind::targetedDebuff:
       tickTargetedExtendedEffect(c, profile, commands, fx, s, desc, e);
       break;
@@ -1676,7 +1697,16 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
             for (const auto &other : s.effects) {
               if (&other == &e || !other.active || !other.extended)
                 continue;
-              if ((other.spell == 58u || other.spell == 33u) &&
+              if (other.spell == 58u && other.extended->hopsRemaining == 64u) {
+                for (const auto &tc : other.extended->trailCells) {
+                  if (tc.x == ex.aim.x && tc.y == ex.aim.y && tc.z == sliceZ) {
+                    hasFireOrBlob = true;
+                    break;
+                  }
+                }
+                if (hasFireOrBlob)
+                  break;
+              } else if ((other.spell == 58u || other.spell == 33u) &&
                   other.extended->aim.x == ex.aim.x &&
                   other.extended->aim.y == ex.aim.y &&
                   other.extended->aim.z == sliceZ) {
@@ -1693,10 +1723,41 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
               break;
             }
             if (res.cancelFireAndBlob) {
+              const auto dims = c.world.dimensions;
               for (auto &other : s.effects) {
                 if (&other == &e || !other.active || !other.extended)
                   continue;
-                if ((other.spell == 58u || other.spell == 33u) &&
+                if (other.spell == 58u && other.extended->hopsRemaining == 64u) {
+                  auto &oex = *other.extended;
+                  std::size_t writeIdx = 0u;
+                  for (std::size_t k = 0u; k < oex.trailCells.size(); ++k) {
+                    const auto &tc = oex.trailCells[k];
+                    if (tc.x == ex.aim.x && tc.y == ex.aim.y && tc.z == sliceZ) {
+                      for (int dz = 0; dz <= 1; ++dz) {
+                        const int tz = tc.z + dz;
+                        if (tc.x >= 0 && tc.x < dims.x && tc.y >= 0 && tc.y < dims.y &&
+                            tz >= 0 && tz < dims.z) {
+                          const std::size_t idx =
+                              (std::size_t(tz) * std::size_t(dims.y) + std::size_t(tc.y)) *
+                                  std::size_t(dims.x) +
+                              std::size_t(tc.x);
+                          if (idx < c.native.cells.size())
+                            c.native.cells[idx].flags &= ~0x10u;
+                        }
+                      }
+                      continue;
+                    }
+                    if (writeIdx != k) {
+                      oex.trailCells[writeIdx] = tc;
+                      if (writeIdx < other.placement.parameters.size() &&
+                          k < other.placement.parameters.size()) {
+                        other.placement.parameters[writeIdx] = other.placement.parameters[k];
+                      }
+                    }
+                    ++writeIdx;
+                  }
+                  oex.trailCells.resize(writeIdx);
+                } else if ((other.spell == 58u || other.spell == 33u) &&
                     other.extended->aim.x == ex.aim.x &&
                     other.extended->aim.y == ex.aim.y &&
                     other.extended->aim.z == sliceZ) {

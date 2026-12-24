@@ -908,6 +908,7 @@ std::shared_ptr<const cs::Runtime> runtime(const Profile &p,cs::NativeOwnerTaskV
       fx.postCreatureWorldWork=[&c,owned,effects,basePostWorldWork,wizardVerifier](auto &commands){
         advanceWizardPostCreatureSpells(c,*owned,commands,effects);
         if(basePostWorldWork)basePostWorldWork(commands);
+        advanceWizardPostCreatureSummons(c,*owned,commands,effects);
         if(wizardVerifier)wizardVerifier(c);
       };
       fx.refreshVisibilityAfterPostWork=true;

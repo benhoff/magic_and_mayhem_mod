@@ -17,6 +17,9 @@ void advanceWizardPreCreature(cs::Continuation &, const Profile &,
 void advanceWizardPostCreatureSpells(cs::Continuation &, const Profile &,
                                      cs::model::OwnedCreatureCommands &,
                                      const cs::NativeConsequences &);
+void advanceWizardPostCreatureSummons(cs::Continuation &, const Profile &,
+                                      cs::model::OwnedCreatureCommands &,
+                                      const cs::NativeConsequences &);
 game::Bytes loadWizardInputs(game::Bytes base, const std::filesystem::path &,
                              bool roster = false);
 Profile decodeWizardInputs(game::Bytes);

@@ -517,8 +517,11 @@ void autonomousDecision(AutonomousCreature &a, AutonomousWorld &w,
               !apply(selectEnemy(a.ai, targetWorld(a, w), true, admission),
                      1)) {
             auto hazardScore = localHazard(a, a.ai.position, w.dimensions, g);
+            // Exact Chaos.exe 0x00518529: reads Creature+0x88 (CreatureDef.Intelligence).
+            const std::int32_t hazardAwareness =
+                a.intelligence >= 0 ? a.intelligence : a.ai.bravery;
             if (hazardScore &&
-                add32(add32(a.ai.bravery, multiply32(hazardScore, 2)),
+                add32(add32(hazardAwareness, multiply32(hazardScore, 2)),
                       int((s.random() & 0x7fffffffU) % 35)) > 45)
               setAutonomousSubstate(a, w, 6, s);
             else if (chooseInteraction(a, w, s.objects, g))

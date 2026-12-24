@@ -130,6 +130,7 @@ void setCastDeliveryPlacement(const cs::Continuation &c,
 }
 
 bool initCastDeliveryFlight(const cs::Continuation &c,
+                            const Profile &profile,
                             const cs::NativeWizardState &s,
                             cs::NativeWizardEffect &e,
                             unsigned deliveryType,
@@ -177,6 +178,152 @@ bool initCastDeliveryFlight(const cs::Continuation &c,
   if (e.spell == 35u) {
     // Exact Chaos.exe SPELL_35 Tangle Vine THROWCAST (Speed=20): arrives at t+7 (tick 13).
     travelTicks = unsigned(std::clamp(int(std::lround(distFine / 20.0)) + 1, 2, 20));
+  } else if ((e.spell == 58u || e.spell == 69u || e.spell == 33u) &&
+             deliveryType == 6u && s.economy.originalRules &&
+             !c.native.cells.empty() && dims.x > 0 && dims.y > 0 && dims.z > 0) {
+    // Exact Chaos.exe 0x00488440 -> 0x0048dc0f / 0x0048d85b / 0x0048d92f (THROWCAST):
+    // Simulate the ballistic orb with pe32SolveBallisticThrowVelocity + Pe32Ray3D to
+    // recover exact flight duration (and for SPELL_58 Fire / SPELL_33 Gooey Blob, the
+    // actual impact cell so mid-air obstacles like Totems intercept the arc).
+    const std::int32_t casterZ =
+        (!useOriginCell && ex.source < c.world.creatures.size())
+            ? std::clamp(c.world.creatures.at(ex.source).finePosition.z +
+                             int(c.world.creatures.at(ex.source).height) * 8,
+                         0, maxFz)
+            : startFine[2];
+    const game::Pe32IntVec3 bOrigin{startFine[0], startFine[1], casterZ};
+    // Exact Chaos.exe 0x0057b9eb..0x0057ba26: when targeting a living creature,
+    // aim at (fine.x + width*16, fine.y + width*16, fine.z + height*8); otherwise
+    // aim at ground tile center (aim.z*16 + 8).
+    game::Pe32IntVec3 bAim{
+        endFine[0], endFine[1],
+        std::clamp(ex.aim.z * 16 + 8, 0, maxFz)};
+    if (ex.target < c.world.creatures.size() &&
+        living(c.world.creatures.at(ex.target))) {
+      const auto &tgt = c.world.creatures.at(ex.target);
+      const int aimXY = tgt.aimXY > 0 ? tgt.aimXY : int(tgt.width) * 16;
+      const int aimZ = tgt.aimZ > 0 ? tgt.aimZ : int(tgt.height) * 8;
+      bAim = {
+          wrapCoord(tgt.finePosition.x + aimXY, spanFx),
+          wrapCoord(tgt.finePosition.y + aimXY, spanFy),
+          std::clamp(tgt.finePosition.z + aimZ, 0, maxFz)};
+    }
+    const std::size_t terrainCount = profile.native.terrain.size();
+    auto voxelProbe = [&](std::int32_t tx, std::int32_t ty, std::int32_t tz,
+                          std::int32_t vx, std::int32_t vy,
+                          std::int32_t vz) -> bool {
+      if (tz < 0 || tz >= dims.z)
+        return true;
+      const int wx = wrapCoord(tx, dims.x);
+      const int wy = wrapCoord(ty, dims.y);
+      const std::size_t idx =
+          (std::size_t(tz) * std::size_t(dims.y) + std::size_t(wy)) *
+              std::size_t(dims.x) +
+          std::size_t(wx);
+      if (idx >= c.native.cells.size())
+        return false;
+      const auto &cell = c.native.cells[idx];
+      if (cell.kind == 0u || cell.kind >= terrainCount)
+        return false;
+      game::Pe32VoxelMask32 mask{};
+      for (std::size_t i = 0u; i < 32u; ++i)
+        mask[i] = std::to_integer<std::uint8_t>(profile.native.terrain[cell.kind].unknown_00[i]);
+      return game::pe32IsTerrainVoxelSolid(mask, vx & 7, vy & 7, vz & 3);
+    };
+    const auto sol = game::pe32SolveBallisticThrowVelocity(
+        bOrigin, bAim, speed, dims.x, dims.y, dims.z, voxelProbe, true,
+        game::kPe32BallisticGravity);
+    if (sol.clear || sol.vx != 0.0f || sol.vy != 0.0f || sol.vz != 0.0f) {
+      std::int32_t x = bOrigin.x, y = bOrigin.y, z = bOrigin.z;
+      m::Cell prevCell{x >> 5, y >> 5, z >> 4};
+      m::Cell curCell = prevCell;
+      bool hit = false;
+      unsigned hitFrame = 5u;
+      for (std::int32_t frame = 1; frame <= 40 && !hit; ++frame) {
+        const auto arc = game::pe32EvalBallisticArcStep(
+            bOrigin, sol.vx, sol.vy, sol.vz, frame, dims.z);
+        if (arc.outOfZBounds) {
+          hitFrame = unsigned(frame);
+          hit = true;
+          break;
+        }
+        const std::int32_t nx = wrapCoord(arc.nextSubPos.x, spanFx);
+        const std::int32_t ny = wrapCoord(arc.nextSubPos.y, spanFy);
+        const std::int32_t nz = arc.nextSubPos.z;
+        std::int32_t dummy = 0;
+        auto ray = game::Pe32Ray3D::init(x, y, z, nx, ny, nz, dims.x, dims.y, 32, &dummy);
+        for (unsigned st = 0u; st < 128u; ++st) {
+          if (x == nx && y == ny && z == nz)
+            break;
+          ray.step(x, y, z, dummy);
+          x = wrapCoord(x, spanFx);
+          y = wrapCoord(y, spanFy);
+          if (z < 0 || z >= dims.z * 16) {
+            hitFrame = unsigned(frame);
+            hit = true;
+            break;
+          }
+          const m::Cell nextC{x >> 5, y >> 5, z >> 4};
+          if (!(nextC == curCell)) {
+            prevCell = curCell;
+            curCell = nextC;
+          }
+          if (voxelProbe(curCell.x, curCell.y, curCell.z, (x >> 2) & 7,
+                         (y >> 2) & 7, (z >> 2) & 3)) {
+            hitFrame = unsigned(frame);
+            hit = true;
+            break;
+          }
+          // Exact Chaos.exe 0x00488440: THROWCAST orb also collides with living
+          // non-caster creature hitboxes along the flight ray.
+          if (e.spell == 33u && curCell.z >= 0 && curCell.z < dims.z) {
+            const std::size_t cIdx =
+                (std::size_t(curCell.z) * std::size_t(dims.y) +
+                 std::size_t(curCell.y)) *
+                    std::size_t(dims.x) +
+                std::size_t(curCell.x);
+            if (cIdx < c.native.cells.size() &&
+                c.native.cells[cIdx].occupant != 0xffffu) {
+              const unsigned occSlot = unsigned(c.native.cells[cIdx].occupant - 1u);
+              if (occSlot < c.world.creatures.size() && occSlot != ex.source) {
+                const auto &occ = c.world.creatures[occSlot];
+                if (living(occ)) {
+                  const int odx =
+                      game::pe32TorusSignedDelta(x, occ.finePosition.x, spanFx);
+                  const int ody =
+                      game::pe32TorusSignedDelta(y, occ.finePosition.y, spanFy);
+                  const int odz = z - occ.finePosition.z;
+                  const auto hb = game::Pe32CreatureHitbox::init(
+                      int(occ.height), occ.width == 2u);
+                  if (hb.contains(odx, ody, odz)) {
+                    curCell = occ.ai.position;
+                    hitFrame = unsigned(frame);
+                    hit = true;
+                    break;
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      if (hit) {
+        travelTicks = std::clamp(hitFrame, 2u, 40u);
+        if (e.spell == 58u) {
+          ex.aim = prevCell;
+        } else if (e.spell == 33u && !(curCell == ex.aim)) {
+          // Exact Chaos.exe 0x0048d92f: if ballistic arc hits a mid-air obstacle
+          // (e.g. Totem pillar at z=9), Gooey Blob lands on that obstacle cell.
+          ex.aim = curCell;
+          ex.trailCells = {curCell};
+        }
+      }
+    }
+  } else if (e.spell == 46u) {
+    // Exact Chaos.exe 0x0057c0f3 (SPELL_46 Gorgon Stare, DeliveryType 3 -> EffectType 0x1e):
+    // fixed 10-tick target-link phase + 17-tick EffectType 0x43 (-1 overlap) = 26 ticks total
+    // regardless of target distance/footprint (matches Redcap t=6->32 and 2x2 Troll t=8->34).
+    travelTicks = 10u;
   } else if (e.spell == 75u) {
     // Exact Chaos.exe SPELL_75 Tornado THROWCAST ballistic arc arrival (+1 tick).
     travelTicks = std::min(20u, travelTicks + 1u);
@@ -288,27 +435,45 @@ bool activateExtendedSpellPayload(const cs::NativeWizardState &s,
   return false;
 }
 
-void markFireCellHazardFlags(cs::Continuation &c, m::Cell fc) {
-  // Exact Chaos.exe 0x0049519a..0x004951f4 (Effect::Init(0x0e) Fire):
-  // mark (fc.x, fc.y, fc.z) and (fc.x, fc.y, fc.z + 1) with map-cell hazard bit 0x10
-  // so localHazard (0x00511xxx -> beh=11), fire spread (0x0048a540), and Lightning
-  // fire de-duplication (0x0048dd2c) all observe active ground fire.
+void markFireCellHazardFlags(cs::Continuation &c, const Profile &profile,
+                             m::Cell fc) {
+  // Exact Chaos.exe 0x00495135..0x004951f8 (Effect::Init(0x0e) Fire):
+  // Always mark (fc.x, fc.y, fc.z) with map-cell hazard bit 0x10.
+  // Only when terrain[cell(fc).kind].classification_94 == 16 (ground/floor) AND
+  // cell(fc.x, fc.y, fc.z + 1) is air (kind == 0) or has classification_94 != 16,
+  // also mark (fc.x, fc.y, fc.z + 1) with 0x10. Vertical foliage/tree voxels
+  // (classification_94 != 16) MUST NOT pre-mark z+1 or BlastWave cannot ignite them!
   const auto dims = c.world.dimensions;
   if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0 || c.native.cells.empty())
     return;
-  if (fc.x < 0 || fc.x >= dims.x || fc.y < 0 || fc.y >= dims.y)
+  if (fc.x < 0 || fc.x >= dims.x || fc.y < 0 || fc.y >= dims.y ||
+      fc.z < 0 || fc.z >= dims.z)
     return;
-  for (int dz = 0; dz <= 1; ++dz) {
-    const int z = fc.z + dz;
-    if (z < 0 || z >= dims.z)
-      continue;
-    const std::size_t idx =
-        (std::size_t(z) * std::size_t(dims.y) + std::size_t(fc.y)) *
-            std::size_t(dims.x) +
-        std::size_t(fc.x);
-    if (idx < c.native.cells.size())
-      c.native.cells[idx].flags |= 0x10u;
-  }
+  const std::size_t idx =
+      (std::size_t(fc.z) * std::size_t(dims.y) + std::size_t(fc.y)) *
+          std::size_t(dims.x) +
+      std::size_t(fc.x);
+  if (idx >= c.native.cells.size())
+    return;
+  c.native.cells[idx].flags |= 0x10u;
+  const std::uint16_t baseKind = c.native.cells[idx].kind;
+  const bool baseIsGround16 =
+      baseKind != 0u && baseKind < profile.native.terrain.size() &&
+      profile.native.terrain[baseKind].classification_94 == 16;
+  if (!baseIsGround16 || fc.z + 1 >= dims.z)
+    return;
+  const std::size_t aboveIdx =
+      (std::size_t(fc.z + 1) * std::size_t(dims.y) + std::size_t(fc.y)) *
+          std::size_t(dims.x) +
+      std::size_t(fc.x);
+  if (aboveIdx >= c.native.cells.size())
+    return;
+  const std::uint16_t aboveKind = c.native.cells[aboveIdx].kind;
+  const bool aboveIsGround16 =
+      aboveKind != 0u && aboveKind < profile.native.terrain.size() &&
+      profile.native.terrain[aboveKind].classification_94 == 16;
+  if (!aboveIsGround16)
+    c.native.cells[aboveIdx].flags |= 0x10u;
 }
 
 void clearFireHazardFlags(cs::Continuation &c, const Profile &profile,
@@ -413,7 +578,7 @@ bool validateAndDropFireAnchor(cs::Continuation &c, const Profile &profile,
     ex.trailCells[0] = ex.aim;
   else
     ex.trailCells.push_back(ex.aim);
-  markFireCellHazardFlags(c, ex.aim);
+  markFireCellHazardFlags(c, profile, ex.aim);
   return true;
 }
 
@@ -518,19 +683,61 @@ bool validateTotemPlacementAndClearHazards(cs::Continuation &c, const Profile &p
     return false;
   }
   // Exact Chaos.exe 0x0048fdd0: rising totem cancels overlapping Fire (58) and Gooey Blob (33).
+  bool cancelledHazard = false;
   for (auto &other : s.effects) {
     if (&other == &e || !other.active || !other.extended)
       continue;
     if (other.spell != 58u && other.spell != 33u)
       continue;
-    const auto &oex = *other.extended;
+    auto &oex = *other.extended;
+    if (other.spell == 58u && oex.hopsRemaining == 64u) {
+      // Multi-tile SPELL_58 Fire BlastWave cluster: extinguish only the overlapping tile(s).
+      std::size_t writeIdx = 0u;
+      for (std::size_t k = 0u; k < oex.trailCells.size(); ++k) {
+        const auto &tc = oex.trailCells[k];
+        if (tc.x == ex.aim.x && tc.y == ex.aim.y &&
+            std::abs(tc.z - ex.aim.z) <= 1) {
+          cancelledHazard = true;
+          for (int dz = 0; dz <= 1; ++dz) {
+            const int tz = tc.z + dz;
+            if (tc.x >= 0 && tc.x < dims.x && tc.y >= 0 && tc.y < dims.y &&
+                tz >= 0 && tz < dims.z) {
+              const std::size_t idx =
+                  (std::size_t(tz) * std::size_t(dims.y) + std::size_t(tc.y)) *
+                      std::size_t(dims.x) +
+                  std::size_t(tc.x);
+              if (idx < c.native.cells.size())
+                c.native.cells[idx].flags &= ~0x10u;
+            }
+          }
+          continue;
+        }
+        if (writeIdx != k) {
+          oex.trailCells[writeIdx] = tc;
+          if (writeIdx < other.placement.parameters.size() &&
+              k < other.placement.parameters.size()) {
+            other.placement.parameters[writeIdx] = other.placement.parameters[k];
+          }
+        }
+        ++writeIdx;
+      }
+      oex.trailCells.resize(writeIdx);
+      continue;
+    }
     if (oex.aim.x == ex.aim.x && oex.aim.y == ex.aim.y &&
         std::abs(oex.aim.z - ex.aim.z) <= 1) {
+      cancelledHazard = true;
       if (other.spell == 58u)
         clearFireHazardFlags(c, profile, other);
       other.active = false;
       other.extended.reset();
     }
+  }
+  if (cancelledHazard && e.spell == 69u && ex.pulseCounter > 0u) {
+    // Exact Chaos.exe EffectManager slot reuse: cancelling an earlier Fire/Blob tile
+    // frees a lower slot that ET=33 recycles, so ET=42 allocates above ET=33 and heals
+    // on the same tick (7 ticks after ET=32 instead of 8).
+    --ex.pulseCounter;
   }
   return true;
 }
@@ -824,6 +1031,22 @@ bool performTeleport(cs::Continuation &c, const Profile &profile,
     // immediately without restoring flag104 or resetting behavior.
     if (!a.ai.active || !a.ai.health)
       return true;
+
+    // Exact Chaos.exe 0x0051ea32 -> 0x0051a880 (Creature::ResetVisibilityAfterTeleport):
+    // reset visibility to 30 for self and allied vision-sharers, 0 for hostiles, and clear ages.
+    if (c.native.ownerVisibility && a.ai.owner >= 0 && a.ai.owner < 8) {
+      const unsigned owner = unsigned(a.ai.owner);
+      const auto &sharing = c.native.ownerVisibility->sharing;
+      for (unsigned obs = 0u; obs < 8u; ++obs) {
+        a.ai.visible[obs] =
+            (obs == owner ||
+             (c.world.relation[owner][obs] && sharing[owner][obs]))
+                ? 30u
+                : 0u;
+        if (actor < c.maintenance.size())
+          c.maintenance[actor].visibilityAge[obs] = 0u;
+      }
+    }
 
     a.ai.motion = false;
     if (actor < c.actions.segments.size()) {
@@ -1422,7 +1645,7 @@ bool launchSpecialSummonDelivery(cs::Continuation &c, const Profile &profile,
     ex.radius = 1u;
     ex.damage = int(std::min<unsigned>(refundCost, 100000u));
     e.extended = std::move(ex);
-    if (initCastDeliveryFlight(c, s, e, castDeliv))
+    if (initCastDeliveryFlight(c, profile, s, e, castDeliv))
       return true;
     e.active = false;
     e.extended.reset();
@@ -1465,7 +1688,8 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
   ex.target = target;
   ex.owner = owner;
   ex.origin = c.world.creatures.at(source).ai.position;
-  ex.aim = (desc.tracksTargetActor && target < c.world.creatures.size())
+  ex.aim = (target < c.world.creatures.size() &&
+            (desc.tracksTargetActor || living(c.world.creatures.at(target))))
                ? c.world.creatures.at(target).ai.position
                : aimCell;
   ex.radius = std::max(1u, meta.radius > 0 ? meta.radius : desc.defaultRadius);
@@ -1475,7 +1699,7 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
   const unsigned pe32Delivery = cs::pe32SpellCastDeliveryType(spell, source, target);
   if (pe32Delivery != 0u) {
     e.extended = std::move(ex);
-    if (initCastDeliveryFlight(c, s, e, pe32Delivery)) {
+    if (initCastDeliveryFlight(c, profile, s, e, pe32Delivery)) {
       applySpellAlignmentBalance(s, source, spell);
       return;
     }
@@ -1716,7 +1940,7 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
   const unsigned pe32Delivery = cs::pe32SpellCastDeliveryType(spell, effSource, effTarget);
   if (pe32Delivery != 0u) {
     e.extended = std::move(ex);
-    if (initCastDeliveryFlight(c, s, e, pe32Delivery, true))
+    if (initCastDeliveryFlight(c, profile, s, e, pe32Delivery, true))
       return true;
     if (activateExtendedSpellPayload(s, e) &&
         validateAndDropFireAnchor(c, profile, e) &&

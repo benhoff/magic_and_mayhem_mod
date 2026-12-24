@@ -854,6 +854,7 @@ int runMicroDiff(const fs::path &install,
         return game::Handle{*resolved, c.generations[*resolved]};
       };
 
+      const auto beforeCmdMain = mission.continuation().native.random;
       try {
         if (cmd.kind == "reseed" && cmd.args.size() >= 1) {
           mission.reseedSimulationRandom(std::uint32_t(cmd.args[0]));
@@ -914,6 +915,14 @@ int runMicroDiff(const fs::path &install,
       } catch (const std::exception &ex) {
         accepted = false;
         errMsg = ex.what();
+      }
+      if (cmd.kind != "reseed") {
+        // Exact Chaos.exe World::Tick Phase 1 (ProcessNetworkCommands) runs before
+        // g_gameTick increments from t-1 to t, so synchronous command PRNG draws
+        // (e.g. OrderMove(currentPos) -> idle gesture on stop) stamp at tick t-1.
+        const unsigned phase1Tick = (t > 0u) ? (t - 1u) : t;
+        extractR250Draws(phase1Tick, "main", beforeCmdMain,
+                         mission.continuation().native.random, allDraws);
       }
 
       if (!firstCmdLog) cmdsJson << ",\n";

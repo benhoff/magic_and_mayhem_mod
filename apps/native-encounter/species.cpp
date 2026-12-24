@@ -406,8 +406,10 @@ LoadedSpecies loadSpeciesProfile(const assets::Config &cfg,
   } else {
     out.retaliateThreshold = matrixRow(hth, "Evasion_Matrix", type);
   }
-  if (hth.find("Taunt_Matrix", hthKey))
+  if (hth.find("Taunt_Matrix", hthKey)) {
     out.taunt = matrixRow(hth, "Taunt_Matrix", type);
+    nt.gestureScores = out.taunt;
+  }
   auto parseAtoiField = [&](const char *key) -> std::int32_t {
     const auto *val = cfg.find(section, key);
     if (!val || val->empty())
@@ -459,6 +461,7 @@ void applyLoadedSpeciesToActor(cs::Continuation &c,
   actor.aimZ = int(actor.height) * 8;
   actor.ai.health = actor.ai.maximumHealth = sp.maximumHealth;
   actor.ai.bravery = sp.bravery;
+  actor.intelligence = sp.intelligence;
   // Exact Chaos.exe 0x00502f41..0x00502f67: CreatureDef+0x58 -> actor+0xf8
   // (model::AiCreature::physical) stores IsUndead, while CreatureDef+0x54
   // (NativeCreatureType::isPhysical) stores IsPhysical.

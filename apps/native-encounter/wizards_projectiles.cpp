@@ -68,14 +68,18 @@ float bitsToFloat(std::uint32_t bits) noexcept {
   return v;
 }
 
-game::Pe32VoxelSolidProbe makeProjectileVoxelProbe(const cs::Continuation &c,
-                                                   const Profile &profile) {
+game::Pe32VoxelSolidProbe makeProjectileVoxelProbe(
+    const cs::Continuation &c, const Profile &profile,
+    unsigned excludeSource = UINT32_MAX, unsigned excludeTarget = UINT32_MAX) {
   const auto dims = c.world.dimensions;
   const unsigned w = unsigned(dims.x), h = unsigned(dims.y), l = unsigned(dims.z);
+  const std::int32_t wSub = std::int32_t(w * 32u);
+  const std::int32_t hSub = std::int32_t(h * 32u);
   const auto terrainCount = profile.native.terrain.size();
-  return [&c, &profile, w, h, l, terrainCount](
-             std::int32_t tx, std::int32_t ty, std::int32_t tz,
-             std::int32_t vx, std::int32_t vy, std::int32_t vz) -> bool {
+  return [&c, &profile, w, h, l, wSub, hSub, terrainCount, excludeSource,
+          excludeTarget](std::int32_t tx, std::int32_t ty, std::int32_t tz,
+                         std::int32_t vx, std::int32_t vy,
+                         std::int32_t vz) -> bool {
     if (tz < 0 || tz >= std::int32_t(l) || tx < 0 || tx >= std::int32_t(w) ||
         ty < 0 || ty >= std::int32_t(h)) {
       return false;
@@ -86,6 +90,30 @@ game::Pe32VoxelSolidProbe makeProjectileVoxelProbe(const cs::Continuation &c,
     if (idx >= c.native.cells.size())
       return false;
     const auto &cell = c.native.cells[idx];
+    // Exact Chaos.exe 0x004e2642..0x004e2889 (fineCheck == true):
+    // test intervening creature 3D hitbox (+0xb97 footprint mask) along the arc.
+    if (excludeSource != UINT32_MAX && (cell.flags & 0x03u) != 0u &&
+        cell.occupant != 0xffffu) {
+      const unsigned occSlot = unsigned(cell.occupant - 1u);
+      if (occSlot != excludeSource && occSlot != excludeTarget &&
+          occSlot < c.world.creatures.size()) {
+        const auto &occ = c.world.creatures[occSlot];
+        if (living(occ)) {
+          const std::int32_t px = tx * 32 + (vx & 7) * 4;
+          const std::int32_t py = ty * 32 + (vy & 7) * 4;
+          const std::int32_t pz = tz * 16 + (vz & 3) * 4;
+          const std::int32_t dx =
+              game::pe32TorusSignedDelta(px, occ.finePosition.x, wSub);
+          const std::int32_t dy =
+              game::pe32TorusSignedDelta(py, occ.finePosition.y, hSub);
+          const std::int32_t dz = pz - occ.finePosition.z;
+          const auto hb =
+              game::Pe32CreatureHitbox::init(int(occ.height), occ.width == 2u);
+          if (hb.contains(dx, dy, dz))
+            return true;
+        }
+      }
+    }
     if ((cell.flags & 0x4000u) != 0u)
       return true;
     if (cell.kind >= terrainCount)
@@ -266,9 +294,30 @@ void initializeCreatureProjectile(
         std::int32_t(placement.parameters[3]),
         std::int32_t(placement.parameters[4]),
         std::int32_t(placement.parameters[5])};
-    const auto voxelProbe = makeProjectileVoxelProbe(c, profile);
+    const auto voxelProbe =
+        makeProjectileVoxelProbe(c, profile, input[6], input[7]);
+    game::Pe32MovingCasterLeadInput lead{};
+    const game::Pe32MovingCasterLeadInput *leadPtr = nullptr;
+    const unsigned targetSlot = input[7];
+    if (targetSlot < c.world.creatures.size() &&
+        targetSlot < c.execution.size() &&
+        targetSlot < c.actions.segments.size()) {
+      const auto &tgt = c.world.creatures[targetSlot];
+      const auto &seg = c.actions.segments[targetSlot];
+      if (tgt.ai.active && tgt.ai.action == 2u && seg.cursor < seg.count) {
+        const auto &wp = seg.route.at(seg.cursor).position;
+        lead.casterAction = std::int32_t(tgt.ai.action);
+        lead.motionSpeed = std::int32_t(c.execution[targetSlot].moveVariant);
+        lead.casterTile = {tgt.ai.position.x, tgt.ai.position.y, tgt.ai.position.z};
+        lead.nextWaypoint = {wp.x, wp.y, wp.z};
+        lead.mapWidthTiles = dims.x;
+        lead.mapHeightTiles = dims.y;
+        leadPtr = &lead;
+      }
+    }
     const auto sol = game::pe32SolveBallisticThrowVelocity(
-        origin, aim, speed, dims.x, dims.y, dims.z, voxelProbe, true);
+        origin, aim, speed, dims.x, dims.y, dims.z, voxelProbe, true,
+        game::kPe32BallisticGravity, leadPtr);
     placement.parameters[13] = placement.parameters[0];
     placement.parameters[14] = placement.parameters[1];
     placement.parameters[15] = placement.parameters[2];
@@ -296,7 +345,10 @@ SparseType3ProjectilePool::SparseType3ProjectilePool(const cs::Continuation &c,
   for (const auto &a : c.world.creatures) {
     r::EffectCollisionCreature out;
     out.id = a.ai.slot;
-    out.status = living(a) ? a.ai.type : 27;
+    // Exact Chaos.exe 0x004930d0: projectile creature-collision skips only Mana Sprite
+    // (type 27) and inactive/released slots; dying creatures still playing action 19
+    // retain map-cell occupancy and can intercept projectiles (calling 0x00515d4f).
+    out.status = a.ai.active ? a.ai.type : 27;
     out.units = {unsigned(a.finePosition.x), unsigned(a.finePosition.y),
                  unsigned(a.finePosition.z)};
     out.footprint = r::initializeCreatureFootprint(a.height, a.width == 2);
@@ -708,7 +760,7 @@ bool hasClearProjectileShotFrom(const cs::Continuation &c,
         : game::Pe32VoxelSolidProbe(
               [&c, &profile, w, h, l, terrainCount](
                   std::int32_t tx, std::int32_t ty, std::int32_t tz,
-                  std::int32_t, std::int32_t, std::int32_t) -> bool {
+                  std::int32_t, std::int32_t, std::int32_t vz) -> bool {
                 if (tz < 0 || tz >= std::int32_t(l) || tx < 0 ||
                     tx >= std::int32_t(w) || ty < 0 || ty >= std::int32_t(h))
                   return false;
@@ -724,7 +776,7 @@ bool hasClearProjectileShotFrom(const cs::Continuation &c,
                 if (cell.kind == 0u || (cell.flags & 0x8000u) != 0u ||
                     cell.kind >= terrainCount)
                   return false;
-                return profile.native.terrain[cell.kind].classification_94 > 0;
+                return (vz * 4) < int(profile.native.terrain[cell.kind].classification_94);
               });
     const auto creatureProbe = [&](std::int32_t cx, std::int32_t cy,
                                    std::int32_t zCell, std::int32_t cellGx,
@@ -1177,6 +1229,8 @@ bool hasClearBallisticThrowArc(const cs::Continuation &c, const Profile &profile
     const unsigned ordinal = unsigned(cell.occupant - 1u);
     if (ordinal == source || ordinal >= c.world.creatures.size())
       return;
+    if (targetSlot.has_value() && ordinal == *targetSlot)
+      return;
     const auto &actor = c.world.creatures[ordinal];
     if (!living(actor) || actor.ai.type == 27u)
       return;
@@ -1185,7 +1239,9 @@ bool hasClearBallisticThrowArc(const cs::Continuation &c, const Profile &profile
     const std::int32_t cAimZ = actor.finePosition.z + actor.aimZ;
     if (((cAimX ^ targetSub.x) & ~31) == 0 &&
         ((cAimY ^ targetSub.y) & ~31) == 0 &&
-        ((cAimZ ^ targetSub.z) & ~15) == 0)
+        (((cAimZ ^ targetSub.z) & ~15) == 0 ||
+         ((targetSub.z >> 4) >= actor.ai.position.z &&
+          (targetSub.z >> 4) < actor.ai.position.z + int(std::max(1u, actor.height)))))
       return;
     const std::int32_t zPx = zCell * 16;
     if (!isFine) {

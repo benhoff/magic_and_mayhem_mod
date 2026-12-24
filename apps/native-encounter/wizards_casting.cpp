@@ -151,12 +151,23 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
       spell == 68u || spell == 69u || spell == 70u || spell == 75u || spell == 76u ||
       spell == 77u || spell == 81u || spell == 91u || spell == 92u || spell == 93u ||
       spell == 94u || spell == 95u || spell == 96u || spell == 102u;
+  const bool overrideTravelKind =
+      s.economy.originalRules && isThrowArcSpell && spell < s.admission.spells.size();
+  const int savedTravelKind =
+      overrideTravelKind ? s.admission.spells[spell].travelKind : 0;
+  if (overrideTravelKind) {
+    // Exact Chaos.exe 0x0057c295..0x0057c3a5: LOF_THROWCAST spells run 0x004e1db0
+    // through admitCast's travel == 2 path check and refund ManaCost << 8 on failure.
+    s.admission.spells[spell].travelKind = 2;
+  }
   s.admission.direction.at(actor) = c.actions.motion.at(actor).direction;
   cast::CastDescriptor descriptor{};
   descriptor[0] = spell;
   descriptor[7] = actor;
   const bool hasActorTarget =
-      !isSummon && (!isGround || spell == 52) && target < c.world.creatures.size();
+      !isSummon && spell != 55u &&
+      (!isGround || spell == 52u || (s.economy.originalRules && isThrowArcSpell)) &&
+      target < c.world.creatures.size();
   descriptor[8] = hasActorTarget ? target : UINT32_MAX;
   descriptor[4] = unsigned(aim.x * 32 + 16);
   descriptor[5] = unsigned(aim.y * 32 + 16);
@@ -225,6 +236,12 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
               ? unsigned(s.spells[spell].range)
               : 7u;
       rangeOk = summonCellInRange(w.ai.position, aim, c.world.dimensions, spellRange);
+    } else if (s.economy.originalRules && target < c.world.creatures.size() &&
+               living(c.world.creatures.at(target))) {
+      // Exact Chaos.exe 0x0057b9b9..0x0057ba20: whenever target != -1 and alive
+      // (even for ground-capable spells like SPELL_38 Bury), CastSpell replaces
+      // dst with target's live position before range and throw-arc checks.
+      rangeOk = inRange(actor, spell, target);
     } else if (isGround || target >= c.world.creatures.size()) {
       const int r = s.spells.at(spell).range;
       if (r <= 0) {
@@ -233,11 +250,11 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
         const auto &w = c.world.creatures.at(actor);
         rangeOk =
             s.economy.originalRules
-                ? game::pe32CheckTileRange3D(
-                      {w.ai.position.x, w.ai.position.y, w.ai.position.z},
-                      {aim.x, aim.y, aim.z}, r, c.world.dimensions.x,
-                      c.world.dimensions.y)
-                      .withinRange
+                ? game::pe32IsWithinSubTileRange3D(
+                      {w.finePosition.x + w.aimXY, w.finePosition.y + w.aimXY,
+                       w.finePosition.z + w.aimZ},
+                      {aim.x * 32 + 16, aim.y * 32 + 16, aim.z * 16 + 8},
+                      r * 32, c.world.dimensions.x, c.world.dimensions.y)
                 : (unsigned(m::creatureDistance(w.ai.position, aim,
                                                 c.world.dimensions)) <=
                    unsigned(r) * 2u);
@@ -331,6 +348,8 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
     increment(s.casts);
   };
   cast::admitCast(descriptor, c.world, s.admission, lower);
+  if (overrideTravelKind)
+    s.admission.spells[spell].travelKind = savedTravelKind;
   if (s.casts == before) {
     increment(s.refusedCasts);
   } else {

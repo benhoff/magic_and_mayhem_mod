@@ -2150,7 +2150,7 @@ void testOracleSimParityRegressions(const std::filesystem::path &installRoot) {
 
     auto loaded = loadInstalledCampaignMission(installRoot, opts);
     auto session = loaded.start(opts.seed);
-    const std::uint64_t initialCellEpoch = session.continuation().native.cellEpoch;
+    const unsigned initialTerrainEdits = session.continuation().native.wizards->terrainEdits;
     bool sawRedcap = false;
     bool hpRemained66 = true;
     for (int t = 0; t < 20; ++t) {
@@ -2166,8 +2166,11 @@ void testOracleSimParityRegressions(const std::filesystem::path &installRoot) {
     }
     require(sawRedcap && hpRemained66,
             "Bury (SPELL_38) must deal zero HP damage and Redcap InitialHealth=60 must spawn at 66 HP");
-    require(session.continuation().native.cellEpoch > initialCellEpoch,
-            "Bury (SPELL_38) must still edit terrain");
+    // Exact Chaos.exe 0x0048d198 -> 0x0049f5c0(mode=2) -> 0x004a049c:
+    // SPELL_38 Bury uses BlastWave mode=2 (ET=44) and never raises 3x3 solid walls.
+    require(session.stats().trapsExecuted >= 1u &&
+                session.continuation().native.wizards->terrainEdits == initialTerrainEdits,
+            "Bury (SPELL_38) trap must execute without raising spurious solid terrain blocks under originalRules");
   }
 
   // (b) Gooey Blob (33): Redcap at InitialHealth=30 spawns at 33/110 HP and never ignites status744.

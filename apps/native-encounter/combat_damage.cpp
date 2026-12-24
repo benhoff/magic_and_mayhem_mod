@@ -410,6 +410,31 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
         effectiveAmount = effectiveAmount < 0 ? -reduced : reduced;
       }
     }
+    // Exact Chaos.exe 0x005148de..0x0051491b -> 0x00513e40 (Creature::Damage):
+    // Petrified (mode == 1) / Frozen (mode == 2) creatures take ZERO HP damage unless
+    // post-mitigation damage >= SpellDef[46/101].Damage, in which case non-wizard/non-Hermes
+    // targets shatter immediately (lethal damage = current HP).
+    if (c.native.wizards && c.native.wizards->economy.originalRules &&
+        (a.mode == 1u || a.mode == 2u)) {
+      if (m::isWizardKind(a.ai.kind) || a.ai.type == 27u)
+        return;
+      const int mag = std::abs(effectiveAmount);
+      const int petrifyThr =
+          (c.native.wizards->spellMeta.size() > 46u &&
+           c.native.wizards->spellMeta[46u].damage > 0)
+              ? c.native.wizards->spellMeta[46u].damage
+              : game::kPe32PetrifyShatterThreshold;
+      const int freezeThr =
+          (c.native.wizards->spellMeta.size() > 101u &&
+           c.native.wizards->spellMeta[101u].damage > 0)
+              ? c.native.wizards->spellMeta[101u].damage
+              : game::kPe32FreezeShatterThreshold;
+      const int threshold = (a.mode == 2u) ? freezeThr : petrifyThr;
+      if (mag < threshold)
+        return;
+      const int lethal = int(a.ai.health);
+      effectiveAmount = effectiveAmount < 0 ? -lethal : lethal;
+    }
   }
   auto before = a.ai.health;
   auto r = m::apply(healthState(a), input, entry, effectiveAmount);
@@ -720,8 +745,10 @@ void Combat::typedDamage(m::AutonomousCreature &target, int amount, DamageKind k
         sourceSlot >= 0 && unsigned(sourceSlot) < c.world.creatures.size() &&
         c.world.creatures[unsigned(sourceSlot)].ai.type < p->native.types.size() &&
         p->native.types[c.world.creatures[unsigned(sourceSlot)].ai.type].isPhysical;
-    if (!targetIsPhysical && sourceIsPhysical) {
-      // Non-physical targets (Skeleton, Black Dog, Eye) resist mundane physical missiles.
+    if (!(c.native.wizards && c.native.wizards->economy.originalRules) &&
+        !targetIsPhysical && sourceIsPhysical) {
+      // Non-physical targets (Skeleton, Black Dog, Eye) resist mundane physical missiles
+      // in non-PE32 native rules; in Chaos.exe (0x005166e7) isPhysical only scales LRC.
       return;
     }
     count(0);

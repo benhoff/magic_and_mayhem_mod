@@ -16,7 +16,7 @@ struct AutonomousCreature {
                 movementKind = 0, flag104 = 0, selectedSpell = 0,
                 targetMovingAttacker = 0, routeMode = 0, castSpell = 0;
   std::int32_t alternateTarget = -1, rangedDistance = 0, region = -1, range = 0,
-               castSource = -1, castTarget = -1, cooldown = 0;
+               castSource = -1, castTarget = -1, cooldown = 0, intelligence = -1;
   Cell destination, chosenDestination, finePosition;
   std::int32_t aimXY = 0, aimZ = 0;
   std::array<InventoryEntry, 42> inventory{};

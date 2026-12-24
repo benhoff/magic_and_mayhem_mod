@@ -1,6 +1,7 @@
 #include "wizards_internal.hpp"
 #include "species.hpp"
 #include "../../game/simulation/pe32_los_projectile.hpp"
+#include "../command-session/native_facing.hpp"
 #include "../command-session/native_owner_planner.hpp"
 #include "../command-session/native_owner_sources.hpp"
 #include "../command-session/native_wizards.hpp"
@@ -218,6 +219,28 @@ bool WizardFrame::summon(unsigned actor, unsigned spell, m::Cell aim) {
     c.execution.at(slot).roamHome = *point;
     geometry.snap(*at, *point);
     geometry.reserve(*at, *point, true);
+    if (s.economy.originalRules && slot < c.actions.motion.size()) {
+      // Exact Chaos.exe 0x00506ac9..0x00506af2 (Creature::Init):
+      // If the owner has a wizard, face toward the wizard's cell (0x00508250);
+      // otherwise default to direction = 3 (SE).
+      unsigned initDir = 3u;
+      const auto dims = c.world.dimensions;
+      for (const auto &w : c.world.creatures) {
+        if (w.ai.active && w.ai.health && w.ai.owner == owner &&
+            m::isWizardKind(w.ai.kind)) {
+          const int dx = game::pe32TorusSignedDelta(w.ai.position.x, point->x, dims.x);
+          const int dy = game::pe32TorusSignedDelta(w.ai.position.y, point->y, dims.y);
+          if (const auto f = cs::nativeFacingFromDelta(
+                  dx, dy, profile.native.cameraTurn, false)) {
+            initDir = f->direction;
+          }
+          break;
+        }
+      }
+      c.actions.motion[slot].direction = initDir;
+      c.execution.at(slot).animationFacing =
+          (initDir - 2u * profile.native.cameraTurn) & 7u;
+    }
     commands.reset(*at);
     increment(s.summons);
     return true;
@@ -427,7 +450,7 @@ bool WizardFrame::launchSummonThrow(unsigned actor, unsigned spell, m::Cell aim)
           : 16.0;
   const unsigned travelTicks =
       (distFine <= 48.0)
-          ? 3u
+          ? 4u
           : (spell == 22u && spellSpeed >= 20.0)
                 ? unsigned(std::clamp(int(std::floor(distFine / spellSpeed)) + 1, 3, 24))
                 : unsigned(std::clamp(int(std::ceil(distFine / spellSpeed)) + 2, 5, 24));

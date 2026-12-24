@@ -405,8 +405,16 @@ bool pe32ApplyMovingCasterVelocityLead(float& vx,
     // Exact 0x004e327f..0x004e3380: only applies when casterAction (+0x5fc) == 2.
     if (lead.casterAction != 2 || lead.motionSpeed <= 0)
         return false;
-    const std::int32_t dist = pe32CreatureDistance3D(
-        lead.casterTile, lead.nextWaypoint, lead.mapWidthTiles, lead.mapHeightTiles);
+    // Exact 0x004e2d2a / 0x004e3318 -> 0x004eaca0(dx, dy, dz) -> 0x004eac10(2*dx, 2*dy, dz):
+    // doubles XY deltas before octagonal 3D metric (2*max + mid + min).
+    const std::int32_t dx = std::abs(pe32TorusSignedDelta(
+        lead.nextWaypoint.x, lead.casterTile.x, lead.mapWidthTiles));
+    const std::int32_t dy = std::abs(pe32TorusSignedDelta(
+        lead.nextWaypoint.y, lead.casterTile.y, lead.mapHeightTiles));
+    const std::int32_t dz = std::abs(lead.nextWaypoint.z - lead.casterTile.z);
+    std::array<std::int32_t, 3> sorted{{dx * 2, dy * 2, dz}};
+    std::sort(sorted.begin(), sorted.end());
+    const std::int32_t dist = 2 * sorted[2] + sorted[1] + sorted[0];
     if (dist <= 0)
         return false;
     // Exact 0x004e32a8 / 0x004e331d..0x004e3338:
@@ -1771,6 +1779,90 @@ const std::vector<Pe32BlastOrderEntry>& pe32BlastOrderTable() {
 }
 
 } // namespace
+
+const std::vector<Pe32IntVec3>& pe32BlastOrderMsvcOffsets() {
+    static const std::vector<Pe32IntVec3> kOffsets = []() {
+        struct Entry {
+            std::int32_t dist;
+            std::int32_t rx, ry, rz;
+        };
+        std::vector<Entry> a;
+        a.reserve(kPe32BlastGridCells);
+        const Pe32IntVec3 origin{kPe32BlastGridCenter, kPe32BlastGridCenter, kPe32BlastGridCenter};
+        for (std::int32_t gz = 0; gz < kPe32BlastGridDim; ++gz) {
+            for (std::int32_t gy = 0; gy < kPe32BlastGridDim; ++gy) {
+                for (std::int32_t gx = 0; gx < kPe32BlastGridDim; ++gx) {
+                    const std::int32_t dist =
+                        pe32CreatureDistance3D(origin, {gx, gy, gz}, 256, 256);
+                    a.push_back({dist, gx - kPe32BlastGridCenter,
+                                 gy - kPe32BlastGridCenter, gz - kPe32BlastGridCenter});
+                }
+            }
+        }
+        // Exact Chaos.exe 0x0059c02f (MSVC6 CRT qsort with CUTOFF=8 and comparator 0x004a0ba0).
+        std::vector<std::pair<std::size_t, std::size_t>> stack;
+        std::size_t lo = 0u;
+        std::size_t hi = a.size() - 1u;
+        for (;;) {
+            const std::size_t size = hi - lo + 1u;
+            if (size <= 8u) {
+                for (std::size_t h = hi; h > lo; --h) {
+                    std::size_t mx = lo;
+                    for (std::size_t p = lo + 1u; p <= h; ++p) {
+                        if (a[p].dist > a[mx].dist)
+                            mx = p;
+                    }
+                    std::swap(a[mx], a[h]);
+                }
+            } else {
+                const std::size_t mid = lo + (size >> 1u);
+                std::swap(a[mid], a[lo]);
+                std::size_t loguy = lo;
+                std::size_t higuy = hi + 1u;
+                for (;;) {
+                    do {
+                        ++loguy;
+                    } while (loguy <= hi && a[loguy].dist <= a[lo].dist);
+                    do {
+                        --higuy;
+                    } while (higuy > lo && a[higuy].dist >= a[lo].dist);
+                    if (higuy < loguy)
+                        break;
+                    std::swap(a[loguy], a[higuy]);
+                }
+                std::swap(a[lo], a[higuy]);
+                const std::int64_t leftLen = static_cast<std::int64_t>(higuy) - 1 - static_cast<std::int64_t>(lo);
+                const std::int64_t rightLen = static_cast<std::int64_t>(hi) - static_cast<std::int64_t>(loguy);
+                if (leftLen >= rightLen) {
+                    if (lo + 1u < higuy)
+                        stack.emplace_back(lo, higuy - 1u);
+                    if (loguy < hi) {
+                        lo = loguy;
+                        continue;
+                    }
+                } else {
+                    if (loguy < hi)
+                        stack.emplace_back(loguy, hi);
+                    if (lo + 1u < higuy) {
+                        hi = higuy - 1u;
+                        continue;
+                    }
+                }
+            }
+            if (stack.empty())
+                break;
+            lo = stack.back().first;
+            hi = stack.back().second;
+            stack.pop_back();
+        }
+        std::vector<Pe32IntVec3> out;
+        out.reserve(a.size());
+        for (const auto& e : a)
+            out.push_back({e.rx, e.ry, e.rz});
+        return out;
+    }();
+    return kOffsets;
+}
 
 Pe32BlastTerrainAtten pe32ComputeBlastTerrainAtten(const std::byte* voxelMask32) noexcept {
     Pe32BlastTerrainAtten out;

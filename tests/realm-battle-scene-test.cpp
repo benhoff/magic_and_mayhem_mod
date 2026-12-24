@@ -570,33 +570,20 @@ int main(int argc, char **argv) try {
       return count;
     };
     const std::size_t solidBeforeBury = countVisibleSolidInBuryColumns();
-    const unsigned editsBefore = s6Scene.battle()->terrainEdits;
-    s6Scene.setInWorldSpellVfx(false);
-    const auto imgBeforeBury = s6Scene.present();
-    s6Scene.setInWorldSpellVfx(true);
+    const std::uint64_t buryBurstsBefore = s6Scene.totalBuryBurstVisualsSpawned();
     s6Scene.castAtCell(st0->wizard, 38, buryCell);
-    for (unsigned t = 0; t < 5; ++t) {
+    for (unsigned t = 0; t < 20 && s6Scene.totalBuryBurstVisualsSpawned() == buryBurstsBefore; ++t) {
       s6Scene.step();
       ++totalFrames;
     }
-    require(s6Scene.battle()->terrainEdits > editsBefore,
-            "Bury ground cast did not increment terrainEdits");
+    // Exact Chaos.exe 0x0048d198 -> 0x0049f5c0(mode=2) -> 0x004a049c:
+    // retail Bury (originalRules) emits the staggered ANI_51 sparkle burst
+    // (ET=44 -> ET=45) without raising synthetic 3x3 solid terrain walls.
+    require(s6Scene.totalBuryBurstVisualsSpawned() > buryBurstsBefore,
+            "Bury (38) ground cast did not spawn ANI_51 burst visuals");
     const std::size_t solidAfterBury = countVisibleSolidInBuryColumns();
-    require(solidAfterBury > solidBeforeBury,
-            "Bury (38) did not raise visible 3D solid terrain blocks in native.cells");
-    s6Scene.setInWorldSpellVfx(false);
-    const auto imgAfterBury = s6Scene.present();
-    s6Scene.setInWorldSpellVfx(true);
-    std::size_t changedPixelsBury = 0;
-    for (int y = 0; y < imgBeforeBury.height(); ++y) {
-      const auto *r0 = reinterpret_cast<const QRgb *>(imgBeforeBury.constScanLine(y));
-      const auto *r1 = reinterpret_cast<const QRgb *>(imgAfterBury.constScanLine(y));
-      for (int x = 0; x < imgBeforeBury.width(); ++x)
-        if (r0[x] != r1[x])
-          ++changedPixelsBury;
-    }
-    require(changedPixelsBury > 400u,
-            "3D Bury terrain deformation did not visibly alter rendered terrain pixels");
+    require(solidAfterBury == solidBeforeBury,
+            "Bury (38) under originalRules must not raise spurious 3D solid terrain walls");
 
     // If the rival AI Disenchanted our Fire/Totem during Bury, refresh them so
     // the authentic effectani + FXA dynamic light checks have active spells.

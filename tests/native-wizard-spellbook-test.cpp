@@ -466,6 +466,14 @@ int main(int argc, char **argv) try {
     }
 
     // Cast Lightning (72), Chain Lightning (87), Fireball (71), Super Fireball (89):
+    // Un-petrify slot 4 first so PE32 Petrify shatter (0x005148de) does not instantly
+    // shatter Troll on the first >=60-damage spell before the remaining 3 land.
+    live.mutate([](command_session::Continuation &c) {
+      c.world.creatures[4].mode = 0u;
+      c.execution[4].absorptionTimer = 0u;
+      if (c.world.creatures[4].ai.behavior == 8u)
+        c.world.creatures[4].ai.behavior = 1u;
+    });
     ensureWizardReady(live, 0);
     const unsigned impactsBefore = live.continuation().native.wizards->impacts;
     live.command(makeActorCast(live, 0, 72, 4));
@@ -585,17 +593,32 @@ int main(int argc, char **argv) try {
                 !(live.continuation().world.creatures[0].ai.position == posBeforeTp),
             "Teleport 55 did not relocate wizard");
 
-    // Bury (38, PE32 THROWCAST 6) terrain-modifying spell:
+    // Bury (38, PE32 THROWCAST 6): under originalRules (Chaos.exe 0x0048d198 ->
+    // 0x0049f5c0 mode=2 -> 0x004a049c), Bury never raises synthetic 3x3 solid walls;
+    // in non-originalRules mode, it performs the synthetic 3x3 terrain deformation.
     ensureWizardReady(live, 0);
-    const std::uint64_t epochBeforeBury = live.continuation().native.cellEpoch;
+    const unsigned terrainEditsBeforeBury = live.continuation().native.wizards->terrainEdits;
     live.command(makeGroundCast(live, 0, 38, enemyPos));
     require(hasCastDeliveryInFlight(live, 38u, 6u),
             "Bury 38 did not launch PE32 THROWCAST (6) cast orb");
     stepUntilCastDeliveriesLand(live);
     live.step();
-    require(live.continuation().native.wizards->terrainEdits >= 1 &&
+    require(live.continuation().native.wizards->terrainEdits == terrainEditsBeforeBury,
+            "Bury 38 under originalRules must not raise spurious 3x3 solid walls");
+    ensureWizardReady(live, 0);
+    const std::uint64_t epochBeforeBury = live.continuation().native.cellEpoch;
+    live.mutate([](auto &c) {
+      c.native.wizards->economy.originalRules = false;
+    });
+    live.command(makeGroundCast(live, 0, 38, enemyPos));
+    stepUntilCastDeliveriesLand(live);
+    live.step();
+    require(live.continuation().native.wizards->terrainEdits > terrainEditsBeforeBury &&
                 live.continuation().native.cellEpoch > epochBeforeBury,
-            "Bury 38 did not modify terrain and bump cellEpoch");
+            "Bury 38 in non-originalRules mode did not modify terrain and bump cellEpoch");
+    live.mutate([](auto &c) {
+      c.native.wizards->economy.originalRules = true;
+    });
 
     // Subversion (54): attempt on living enemy until ownership transfers (deterministic roll).
     {
@@ -2137,8 +2160,10 @@ int main(int argc, char **argv) try {
         enemy.destination = enemyCell;
         enemy.ai.home = enemyCell;
         enemy.ai.motion = false;
-        enemy.ai.behavior = 8u; // Hold enemy stationary on test lane while verifying Fireball aim
-        enemy.mode = 1u;
+        enemy.ai.behavior = 1u; // Hold enemy stationary on test lane while verifying Fireball aim
+        enemy.mode = 0u;
+        enemy.block71c = 1u;
+        enemy.block723 = 1u;
         enemy.ai.health = enemy.ai.maximumHealth;
         enemy.ai.visible[0] = 30u;
       };

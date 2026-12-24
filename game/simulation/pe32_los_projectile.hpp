@@ -630,6 +630,10 @@ struct Pe32BlastWaveGrid {
     }
 };
 
+// Exact 0x004A0BD0..0x004A0CE8 + 0x0059C02F (MSVC6 qsort) sorted 19x19x19
+// blast offsets (rx, ry, rz in [-9..9]) matching Chaos.exe 0x00605908 entry-for-entry.
+const std::vector<Pe32IntVec3>& pe32BlastOrderMsvcOffsets();
+
 // Exact 0x0049F6E0 full 19x19x19 3D terrain-attenuated blast wave propagation
 // using the sorted DDA predecessor table matching 0x004A0BD0..0x004A0CE8.
 Pe32BlastWaveGrid pe32PropagateBlastWave(Pe32IntVec3 blastCenter,

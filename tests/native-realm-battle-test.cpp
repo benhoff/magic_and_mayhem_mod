@@ -179,6 +179,13 @@ int main(int argc, char **argv) try {
     live.mutate([](command_session::Continuation &c) {
       c.native.wizards->admission.resource[1] = 0;
       c.native.wizards->controllers[1].nextThink = c.native.tick + 64u;
+      auto &w0 = c.world.creatures[0];
+      w0.mode = 0u;
+      w0.blockDE3 = 0u;
+      w0.block71c = 0u;
+      w0.block723 = 0u;
+      if (w0.ai.behavior == 8u)
+        w0.ai.behavior = 1u;
       for (auto &ef : c.native.wizards->effects) {
         if (ef.active && ef.extended &&
             ef.extended->kind ==

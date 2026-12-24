@@ -298,14 +298,17 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
   if (auto decodedPlayerWzd = assets::decodeWizard(wzdBytes);
       std::holds_alternative<assets::WizardDefinition>(decodedPlayerWzd)) {
     auto wizForAnim = std::get<assets::WizardDefinition>(decodedPlayerWzd);
-    if (stitchedRegion && !hasMultiWizard && request.humanPlayer) {
+    const bool campaignHumanCornelius =
+        stitchedRegion && !hasMultiWizard && request.humanPlayer;
+    if (campaignHumanCornelius) {
       // Exact Chaos.exe campaign mode: human player slot 0 uses Cornelius's
-      // campaign sprite (Wizard1.ani in Celtic, etc.), ignoring rival WizardAnimFile.
+      // campaign sprite (Wizard1.ani in Celtic, Wizard3 in Greek, Wizard5 in Medieval),
+      // ignoring rival WizardAnimFile and any overridden .wzd filename.
       wizForAnim.stats.animationFile.reset();
       wizForAnim.stats.name = "Cornelius";
     }
     const std::string base = detail::resolveWizardAnimBaseName(
-        wizForAnim, label, playerWzdRel);
+        wizForAnim, label, campaignHumanCornelius ? std::string_view{} : std::string_view{playerWzdRel});
     const std::string candidate = "Creatures/" + base + ".ani";
     if (hasCaseInsensitiveFile(install / candidate))
       playerAnimRel = candidate;
