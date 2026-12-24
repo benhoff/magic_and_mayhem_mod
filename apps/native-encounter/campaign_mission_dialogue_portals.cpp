@@ -101,7 +101,39 @@ void CampaignMissionSession::applyPortal(std::uint32_t eventId,
       cs::NativeCreatureGeometry geom(c, profile_.native);
       const auto snap = cs::nativeSnapPortalToReachableRegion(
           c, profile_.native, geom, c.world.creatures[0], mp.arenaPosition,
-          [&](cs::model::Cell candidate) {
+          [&](cs::model::Cell candidate) -> std::optional<cs::model::Cell> {
+            // Exact Chaos.exe 0x004f5b00 -> 0x004f5230 (1-2KB #10 G02):
+            // probe PE32 8-octant concentric placement (r = 0..5) under originalRules.
+            if (c.native.wizards && c.native.wizards->economy.originalRules) {
+              const auto &wiz = c.world.creatures[0];
+              const auto d = c.world.dimensions;
+              const std::uint32_t seedCell = std::uint32_t(
+                  (std::clamp(candidate.z, 0, std::max(0, d.z - 1)) * d.y +
+                   std::clamp(candidate.y, 0, std::max(0, d.y - 1))) *
+                      d.x +
+                  std::clamp(candidate.x, 0, std::max(0, d.x - 1)));
+              auto localRng = cs::model::seedRandom(0x499602d2u ^ seedCell);
+              game::Pe32NearestPlacementInput pin{};
+              pin.anchor = {candidate.x, candidate.y, candidate.z};
+              pin.speciesId = int(wiz.ai.type);
+              pin.canFly = false;
+              pin.movementKind = int(wiz.movementKind);
+              pin.waterLevel = int(profile_.waterLevel);
+              pin.mapWidthTiles = d.x;
+              pin.mapHeightTiles = d.y;
+              pin.mapDepthTiles = d.z;
+              pin.wrapToroidal = profile_.navigationSeal.empty();
+              const auto placed = game::pe32FindNearestValidPlacement(
+                  pin,
+                  [&]() { return cs::model::nextRandom(localRng); },
+                  [&](game::Pe32IntVec3 q) { return geom.legal(wiz, {q.x, q.y, q.z}); },
+                  [&](game::Pe32IntVec3 q) { return !geom.legal(wiz, {q.x, q.y, q.z}); },
+                  [&](game::Pe32IntVec3 q) { return geom.ground(wiz, {q.x, q.y, q.z}); },
+                  [&](game::Pe32IntVec3 q) { return geom.legal(wiz, {q.x, q.y, q.z}); });
+              if (placed.found)
+                return cs::model::Cell{placed.cell.x, placed.cell.y, placed.cell.z};
+              return std::nullopt;
+            }
             return findLegalStandNear(c, c.world.creatures[0], candidate, false);
           },
           500);

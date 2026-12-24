@@ -24,7 +24,9 @@ OwnerSourceGroupResult executeOwnerSourceGroupTask(
     unsigned owner, const std::vector<unsigned> &members,
     const AutonomousWorld &world, const std::vector<int> &raw,
     const std::vector<int> &net, int percent, const std::vector<int> &threat,
-    int &budget, bool allowWizardBystanders) {
+    int &budget, bool allowWizardBystanders, bool commanderInDistress,
+    bool applyWizardPriorityMultipliers,
+    const std::vector<bool> *actorRanged) {
   validateOwnerMemoryGroups(task.groups, world.dimensions);
   const auto size = world.creatures.size();
   if (!size || size > 125 || members.empty() || members.size() > size ||
@@ -58,6 +60,10 @@ OwnerSourceGroupResult executeOwnerSourceGroupTask(
         order.stop = true;
       return out;
     }
+  // Exact Chaos.exe 0x004329ea (1-2KB #13 G02): commander wizard in critical
+  // low health & danger (0x52a3a0) aborts TaskKind6 without issuing stops.
+  if (commanderInDistress)
+    return out;
   auto &root = task.groups.nodes[task.root];
   auto &nodes = task.groups.nodes;
   std::vector<unsigned> leaves, stack{task.root};
@@ -89,7 +95,10 @@ OwnerSourceGroupResult executeOwnerSourceGroupTask(
         unsigned(r->memory.actor.slot) >= world.creatures.size())
       throw std::invalid_argument("owner group memory slot");
     const auto &b = world.creatures[unsigned(r->memory.actor.slot)];
-    if (!b.ai.health || b.ai.kind != 1 || b.ai.ranged || b.ai.health > 46340 ||
+    const bool validTargetKind =
+        b.ai.kind == 1 ||
+        (allowWizardBystanders && applyWizardPriorityMultipliers && b.ai.kind == 0);
+    if (!b.ai.health || !validTargetKind || b.ai.ranged || b.ai.health > 46340 ||
         b.ai.owner < 0 || b.ai.owner >= 8 || world.relation[owner][unsigned(b.ai.owner)]) {
       leaf.activity = 0;
       continue;
@@ -131,14 +140,40 @@ OwnerSourceGroupResult executeOwnerSourceGroupTask(
     order.continuing = true;
     if (a.engaged || a.incoming || a.readiness || a.dirty932)
       continue;
+    const bool memberRanged =
+        actorRanged && members[i] < actorRanged->size() && (*actorRanged)[members[i]];
     int best = INT_MIN;
     for (auto id : targets) {
       const auto &b = world.creatures[id];
-      auto score =
+      std::int64_t score64 =
           std::int32_t(((unsigned(threat[id]) - assigned[id]) * 1000u) /
                        (b.ai.health * b.ai.health));
       if (!a.physical && b.ai.physical)
-        score /= 2;
+        score64 /= 2;
+      if (applyWizardPriorityMultipliers) {
+        // Exact Chaos.exe 0x00432d28..0x00432db0 (1-2KB #13 G06):
+        // enemy wizard *4 (*2 if attacker is idle ranged); enemy targeting own
+        // wizard *4; enemy targeting own busy ranged unit *2.
+        if (b.ai.kind == 0) {
+          score64 *= 4;
+          if (memberRanged && !a.motion && !a.engaged)
+            score64 *= 2;
+        }
+        if (b.ai.target >= 0 && unsigned(b.ai.target) < size) {
+          const auto &tt = world.creatures[unsigned(b.ai.target)];
+          if (tt.ai.active && tt.ai.health && tt.ai.owner == int(owner)) {
+            const bool ttRanged =
+                tt.ai.ranged != 0 ||
+                (actorRanged && unsigned(b.ai.target) < actorRanged->size() &&
+                 (*actorRanged)[unsigned(b.ai.target)]);
+            if (tt.ai.kind == 0)
+              score64 *= 4;
+            else if (ttRanged && (tt.ai.engaged || tt.ai.motion))
+              score64 *= 2;
+          }
+        }
+      }
+      const int score = int(std::clamp<std::int64_t>(score64, INT_MIN + 1, INT_MAX));
       if (score > best) {
         best = score;
         order.target = int(id);

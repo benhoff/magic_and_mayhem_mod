@@ -338,7 +338,12 @@ void Combat::bindActionCallbacks(const std::shared_ptr<Combat> &self,
     self->health(a, m::Entry::defendedDamage, amount, owner, int(source));
   };
   f.callbacks.stun = [self](auto &a, unsigned d, unsigned mode) {
-    self->stun(a, d, mode);
+    self->stun(a, d, mode, false);
+  };
+  // Exact Chaos.exe 0x0050d060 (512B-1K #99 G3): forward forced flag from special
+  // flight actions (e.g. 0x00521dd0 landing stun) so forced stuns bypass behavior 15/16.
+  f.flight.stun = [self](auto &a, unsigned d, unsigned mode, unsigned forced) {
+    self->stun(a, d, mode, forced != 0u);
   };
   f.callbacks.rangedOpponent = [self](auto &a) {
     return self->findRangedOpponent(a);

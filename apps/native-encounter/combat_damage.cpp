@@ -831,9 +831,10 @@ void Combat::typedDamage(m::AutonomousCreature &target, int amount, DamageKind k
          notify, rankAlreadyApplied);
 }
 
-void Combat::stun(m::AutonomousCreature &a, unsigned duration, unsigned mode) {
+void Combat::stun(m::AutonomousCreature &a, unsigned duration, unsigned mode,
+                  bool forced) {
   need(mode <= 3u, "encounter stun mode");
-  auto r = m::beginStun(controlState(a), int(duration), mode);
+  auto r = m::beginStun(controlState(a), int(duration), mode, forced);
   bool admitted = std::any_of(r.events.begin(), r.events.end(), [](auto e) {
     return e.kind == m::ControlEffect::behavior && e.argument == 8;
   });

@@ -979,12 +979,14 @@ void Combat::advanceCreatureProjectiles() {
           typedDamage(target, dealtDamage, kind, effectiveOwner, int(pr.attacker),
                       true, igniteOnFire, rankApplied);
         }
-        // Exact 0x00515ef6 AddCreatureExperience(attacker, hit) on ranged damage to non-allies.
+        // Exact 0x00515ee8..0x00515ef6 (1-2KB #31 G08): AddCreatureExperience(attacker, hit)
+        // on ranged damage to non-allies, excluding species 8 (Black Dog) & 20 (Champion of Law).
         if (dealtDamage > 0 && isVeterancyBattle(p->bytes) &&
             pr.attacker < c.world.creatures.size() &&
             c.backend.size() >= xpOffset(c, unsigned(c.world.creatures.size()))) {
           const auto &atk = c.world.creatures[pr.attacker];
           if (atk.ai.active && atk.ai.health && isCombatCreature(atk.ai.type) &&
+              atk.ai.type != 8u && atk.ai.type != 20u &&
               atk.ai.owner != target.ai.owner &&
               c.world.relation.at(unsigned(atk.ai.owner)).at(unsigned(target.ai.owner)) == 0) {
             const game::Handle atkHandle{atk.ai.slot, c.generations.at(atk.ai.slot)};

@@ -765,6 +765,16 @@ void Combat::handlePhoenixDeathFireWave(m::AutonomousCreature &a) {
 }
 
 void Combat::prepareAutonomyInteraction(m::AutonomousCreature &a) {
+  // Exact Chaos.exe 0x00517820 -> 0x0050eb60 (512B-1K #90 G2): disengage any prior
+  // melee engagement and decrement the engaged opponent's incoming counter.
+  if (a.ai.engaged && (a.ai.action == 10u || a.ai.action == 20u)) {
+    a.ai.engaged = 0u;
+    if (a.ai.target >= 0 && unsigned(a.ai.target) < c.world.creatures.size()) {
+      auto &prevTarget = c.world.creatures.at(unsigned(a.ai.target));
+      if (prevTarget.ai.incoming > 0u)
+        --prevTarget.ai.incoming;
+    }
+  }
   a.ai.marker = 0u;
   a.routePhase = 0u;
   c.execution.at(a.ai.slot).displacementActive = 0u;

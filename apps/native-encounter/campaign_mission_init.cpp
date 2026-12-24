@@ -1,4 +1,5 @@
 #include "campaign_mission_internal.hpp"
+#include "../../game/simulation/pe32_spell_handlers.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_regional.hpp"
 #include "../../reconstruction/animation/controller.hpp"
@@ -608,7 +609,38 @@ void CampaignMissionSession::populateMpsWanderingCreatures(cs::model::RandomStat
         }
         stand = dropped;
       } else {
-        stand = findLegalStandNear(cont, actor, wrappedPos, sp.canFly);
+        if (cont.native.wizards && cont.native.wizards->economy.originalRules) {
+          // Exact Chaos.exe 0x004f0320 -> 0x004f5230 (512B-1K #21 G05):
+          // probe PE32 8-octant concentric placement (r = 0..5) with local R250.
+          const auto d = cont.world.dimensions;
+          const std::uint32_t seedCell = std::uint32_t(
+              (std::clamp(wrappedPos.z, 0, std::max(0, d.z - 1)) * d.y +
+               std::clamp(wrappedPos.y, 0, std::max(0, d.y - 1))) *
+                  d.x +
+              std::clamp(wrappedPos.x, 0, std::max(0, d.x - 1)));
+          auto localRng = cs::model::seedRandom(0x499602d2u ^ seedCell);
+          game::Pe32NearestPlacementInput pin{};
+          pin.anchor = {wrappedPos.x, wrappedPos.y, wrappedPos.z};
+          pin.speciesId = int(actor.ai.type);
+          pin.canFly = sp.canFly;
+          pin.movementKind = int(actor.movementKind);
+          pin.waterLevel = int(profile_.waterLevel);
+          pin.mapWidthTiles = d.x;
+          pin.mapHeightTiles = d.y;
+          pin.mapDepthTiles = d.z;
+          pin.wrapToroidal = profile_.navigationSeal.empty();
+          const auto placed = game::pe32FindNearestValidPlacement(
+              pin,
+              [&]() { return cs::model::nextRandom(localRng); },
+              [&](game::Pe32IntVec3 q) { return geom.legal(actor, {q.x, q.y, q.z}); },
+              [&](game::Pe32IntVec3 q) { return !geom.legal(actor, {q.x, q.y, q.z}); },
+              [&](game::Pe32IntVec3 q) { return geom.ground(actor, {q.x, q.y, q.z}); },
+              [&](game::Pe32IntVec3 q) { return geom.legal(actor, {q.x, q.y, q.z}); });
+          if (placed.found)
+            stand = cs::model::Cell{placed.cell.x, placed.cell.y, placed.cell.z};
+        } else {
+          stand = findLegalStandNear(cont, actor, wrappedPos, sp.canFly);
+        }
       }
       if (!stand) {
         actor.ai.active = false;

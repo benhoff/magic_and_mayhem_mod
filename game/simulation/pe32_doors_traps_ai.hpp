@@ -587,7 +587,9 @@ std::vector<std::uint32_t> pe32AiCollectSlothConeTargets(
     Pe32AiGridCell casterPos,
     Pe32AiGridCell aimPos,
     std::int32_t radiusTiles,
-    const std::vector<Pe32AiSlothCandidate>& candidates);
+    const std::vector<Pe32AiSlothCandidate>& candidates,
+    std::int32_t mapWidthTiles = 0,
+    std::int32_t mapHeightTiles = 0);
 
 // ===========================================================================
 // 7. PE32 AI Wizard Talisman/Spellbook Loadout Scorer & Trial Optimizer

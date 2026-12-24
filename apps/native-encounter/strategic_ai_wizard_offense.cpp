@@ -803,12 +803,14 @@ void evaluateSpatialSlothSpell(WizardTacticalContext &ctx) {
     const game::Pe32AiGridCell standCell{st.stand.x, st.stand.y, st.stand.z};
     const game::Pe32AiGridCell aimCell{
         e.ai.position.x, e.ai.position.y, e.ai.position.z};
+    const int wrapW = ctx.profile.navigationSeal.empty() ? c.world.dimensions.x : 0;
+    const int wrapH = ctx.profile.navigationSeal.empty() ? c.world.dimensions.y : 0;
     const auto hitEnemies = game::pe32AiCollectSlothConeTargets(
-        standCell, aimCell, slothRadius, enemySlothCands);
+        standCell, aimCell, slothRadius, enemySlothCands, wrapW, wrapH);
     if (hitEnemies.empty())
       continue;
     const auto hitAllies = game::pe32AiCollectSlothConeTargets(
-        standCell, aimCell, slothRadius, allySlothCands);
+        standCell, aimCell, slothRadius, allySlothCands, wrapW, wrapH);
     std::vector<game::Pe32AiCreatureMetrics> hitEnemyMetrics;
     hitEnemyMetrics.reserve(hitEnemies.size());
     for (unsigned sid : hitEnemies)

@@ -188,7 +188,8 @@ public:
                  int sourceOwner = -1, int sourceSlot = -1,
                  bool notify = true, bool igniteOnFire = true,
                  bool rankAlreadyApplied = false);
-  void stun(m::AutonomousCreature &a, unsigned duration, unsigned mode);
+  void stun(m::AutonomousCreature &a, unsigned duration, unsigned mode,
+            bool forced = false);
   void hit(m::AutonomousCreature &a);
   unsigned effectiveRangedSpell(const m::AutonomousCreature &a) const;
   int bestRangedOpponentSlot(const m::AutonomousCreature &a,

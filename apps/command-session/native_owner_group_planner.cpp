@@ -84,19 +84,58 @@ bool executeActiveGroupTask(Continuation &c, NativeOwnerPlanner &s,
                           ? std::optional<model::OwnerGroupTask>(*g.active)
                           : std::nullopt;
   const int initialBudget = budget;
-  const bool hasRanged = std::any_of(
-      c.world.creatures.begin(), c.world.creatures.end(),
-      [](const auto &cr) { return cr.ai.ranged != 0; });
+  std::vector<bool> actorRanged(c.world.creatures.size(), false);
+  bool hasRanged = false;
+  for (std::size_t idx = 0; idx < c.world.creatures.size(); ++idx) {
+    const auto &cr = c.world.creatures[idx];
+    if (cr.ai.ranged != 0 || cr.rangedDistance > 0) {
+      actorRanged[idx] = true;
+      if (cr.ai.ranged != 0)
+        hasRanged = true;
+    }
+  }
   std::optional<model::AutonomousWorld> groupWorld;
   if (hasRanged) {
     groupWorld = c.world;
     for (auto &cr : groupWorld->creatures)
       cr.ai.ranged = 0;
   }
+  // Exact Chaos.exe 0x004329ea -> 0x0052a3a0 (1-2KB #13 G02): commander wizard
+  // critical low health & danger abort (hp <= maxHp/2 && danger / wizPower > 0.5).
+  bool commanderInDistress = false;
+  if (c.native.wizards) {
+    for (const auto &ctrl : c.native.wizards->controllers) {
+      if (ctrl.actor >= c.world.creatures.size())
+        continue;
+      const auto &wiz = c.world.creatures[ctrl.actor];
+      if (wiz.ai.owner != int(s.owner))
+        continue;
+      if (!wiz.ai.active || !wiz.ai.health || wiz.block7c != 0u)
+        break;
+      if (wiz.ai.health * 2u <= wiz.ai.maximumHealth) {
+        int wizDanger = 0;
+        if (wiz.region >= 0 && std::size_t(wiz.region) < c.native.regions.size()) {
+          wizDanger = model::regionDanger(
+              wiz, c.native.regions[std::size_t(wiz.region)],
+              c.native.regionalRiskPowers);
+        }
+        const int wizPower =
+            (ctrl.actor < c.execution.size() &&
+             c.execution[ctrl.actor].combatValue[2] > 0)
+                ? c.execution[ctrl.actor].combatValue[2]
+                : int(std::max(1u, wiz.ai.maximumHealth));
+        if (wizPower > 0 && wizDanger * 2 > wizPower)
+          commanderInDistress = true;
+      }
+      break;
+    }
+  }
   const auto &evalWorld = groupWorld ? *groupWorld : c.world;
+  const bool hasWizards = c.native.wizards.has_value();
   const auto out = model::executeOwnerSourceGroupTask(
       *g.active, *c.native.ownerKnowledge, tick, s.owner, members, evalWorld,
-      raw, net, g.excessPercent, threat, budget, c.native.wizards.has_value());
+      raw, net, g.excessPercent, threat, budget, hasWizards,
+      commanderInDistress, hasWizards, &actorRanged);
   if (verify)
     (*visit->verifier)({*before, *g.active, *c.native.ownerKnowledge,
                         c.world, members, raw, net, threat, tick, s.owner,

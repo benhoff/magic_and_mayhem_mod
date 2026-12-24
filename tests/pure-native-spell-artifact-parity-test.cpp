@@ -6613,6 +6613,260 @@ void testBatches123LiveParity(const std::filesystem::path &install) {
   }
 }
 
+// 36. Live Combat, Spell, AI, Ballistics & Placement Parity Batch
+void testCombatAiAndPlacementBatchParity(const std::filesystem::path &install) {
+  // 1. 0x0050d060 (#99 G3) forced stun bypasses behavior 15/16 via f.flight.stun,
+  //    0x00518420 (#90 G2) prepareAutonomyInteraction disengages incoming melee counter,
+  //    and 0x00519330 (#37 G07) Guardian threatReachesActor uses strict < on fine 3D range.
+  {
+    auto prof = makeTestProfile(install, {1, 21}, {{1, 0}, {21, 1}}, {70});
+    auto live = encounter::createLive(prof, 1901);
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(commands);
+
+      // #99 G3: forced stun via f.flight.stun
+      auto &actor = c.world.creatures[2];
+      actor.ai.behavior = 15u;
+      actor.mode = 0u;
+      fx.flight.stun(actor, 20u, 1u, 0u);
+      require(actor.ai.behavior == 15u && actor.mode == 0u,
+              "0x0050d060 G3: non-forced stun must be ignored during behavior 15");
+      fx.flight.stun(actor, 20u, 1u, 1u);
+      require(actor.ai.behavior == 8u && actor.mode == 1u,
+              "0x0050d060 G3: forced flight stun must bypass behavior 15 immunity");
+
+      // #90 G2: prepareInteraction melee disengagement
+      actor.ai.behavior = 1u;
+      actor.mode = 0u;
+      actor.ai.engaged = 1u;
+      actor.ai.action = 10u;
+      actor.ai.target = 3;
+      auto &enemy = c.world.creatures[3];
+      enemy.ai.incoming = 2u;
+      fx.autonomy.prepareInteraction(actor);
+      require(actor.ai.engaged == 0u && enemy.ai.incoming == 1u,
+              "0x00518420 G2: prepareInteraction must disengage melee and decrement target incoming");
+
+      // #37 G07: strict < on Guardian 3D fine range
+      c.native.wizards->economy.originalRules = true;
+      const int rangeTiles =
+          (prof.spellCfg[70u].loaded && prof.spellCfg[70u].data1 > 0)
+              ? prof.spellCfg[70u].data1
+              : 10;
+      const auto p = actor.ai.position;
+      m::AiThreat exactEdge{};
+      exactEdge.spell = 70u;
+      exactEdge.owner = 1;
+      exactEdge.position = {(p.x + rangeTiles) % c.world.dimensions.x, p.y, p.z};
+      require(!fx.autonomy.geometry.threatReaches(actor, exactEdge),
+              "0x00519670 G07: exact rangeTiles*32 boundary must return false (strict <)");
+      m::AiThreat inside = exactEdge;
+      inside.position = {(p.x + rangeTiles - 1) % c.world.dimensions.x, p.y, p.z};
+      require(fx.autonomy.geometry.threatReaches(actor, inside),
+              "0x00519670 G07: tile strictly inside Guardian range must return true");
+    });
+  }
+
+  // 2. 0x00490ed0 (#20 G07) Guardian Totem records spell-journal discovery on fire.
+  {
+    auto prof = makeTestProfile(install, {1, 21}, {{1, 0}, {21, 1}}, {70});
+    auto live = encounter::createLive(prof, 1902);
+    live.mutate([&](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      ws.economy.originalRules = true;
+      c.world.localOwner = 0;
+      const auto pTarget = c.world.creatures[2].ai.position; // owner 0 Brownie
+      const m::Cell totemCell{(pTarget.x + 2) % c.world.dimensions.x, pTarget.y, pTarget.z};
+      auto &ef = ws.effects[0];
+      ef = {};
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 70u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::totem;
+      ex.owner = 1u; // hostile to local owner 0
+      ex.source = 1u;
+      ex.origin = totemCell;
+      ex.aim = totemCell;
+      ex.radius = 10u;
+      ex.damage = 5;
+      ex.pulseInterval = 50u;
+      ex.pulseCounter = 0u;
+      ex.remainingTicks = 100u;
+      ex.hopsRemaining = 0u;
+      ex.appliedCount = 1u;
+      ex.resolved = true;
+      ef.extended = ex;
+    });
+    live.step();
+    const auto journal = encounter::spellJournalState(live.continuation());
+    require(journal.discoveredSpells[70] == 1u,
+            "0x00490ed0 G07: Guardian Totem firing on local-player unit must record spell 70 discovery");
+  }
+
+  // 3. 0x00412630 (#52 G06) AiCollectSlothConeTargets toroidal seam wrapping.
+  {
+    const game::Pe32AiGridCell caster{30, 10, 4};
+    const game::Pe32AiGridCell aim{31, 10, 4};
+    const std::vector<game::Pe32AiSlothCandidate> cands = {
+        {10u, 1, 10, 4, false},  // 2 tiles forward across x=32 seam
+        {11u, 27, 10, 4, false}, // behind caster
+    };
+    const auto wrapped =
+        game::pe32AiCollectSlothConeTargets(caster, aim, 5, cands, 32, 32);
+    require(wrapped.size() == 1u && wrapped[0] == 10u,
+            "0x0041287c G06: toroidal Sloth cone must hit targets across map seam");
+  }
+
+  // 4. 0x005159c0 (#31 G08) ResolveRangedHit excludes species 8 & 20 from ranged XP.
+  {
+    auto prof = makeTestProfile(install, {8, 21}, {{8, 0}, {21, 1}}, {});
+    auto live = encounter::createLive(prof, 1904);
+    live.mutate([&](cs::Continuation &c) {
+      c.native.wizards->economy.originalRules = true;
+      placeActorAt(c, prof, 2, {10, 10, 4}); // species 8 (Black Dog)
+      placeActorAt(c, prof, 3, {12, 10, 4}); // species 21 (enemy Troll)
+      auto &dog = c.world.creatures[2];
+      auto &troll = c.world.creatures[3];
+      troll.ai.health = troll.ai.maximumHealth = 400u;
+      if (c.native.projectiles.empty())
+        c.native.projectiles.resize(4);
+      auto &pr = c.native.projectiles[0];
+      pr = {};
+      pr.active = true;
+      pr.generation = 1u;
+      pr.attacker = 2u;
+      pr.target = 3u;
+      pr.owner = 0;
+      pr.spell = 99u; // non-gaze ranged projectile path
+      pr.damage = 25;
+      pr.remaining = 20u;
+      std::array<std::uint32_t, 63> input{};
+      input[0] = unsigned(dog.finePosition.x + dog.aimXY);
+      input[1] = unsigned(dog.finePosition.y + dog.aimXY);
+      input[2] = unsigned(dog.finePosition.z + dog.aimZ);
+      input[3] = unsigned(troll.finePosition.x + troll.aimXY);
+      input[4] = unsigned(troll.finePosition.y + troll.aimXY);
+      input[5] = unsigned(troll.finePosition.z + troll.aimZ);
+      input[6] = 2u;
+      input[7] = 3u;
+      input[8] = 99u;
+      input[9] = 24u;
+      encounter::initializeCreatureProjectile(
+          c, prof, 99u, 10u, input, pr.placement, pr.movement.movement);
+    });
+    const auto vetBefore = encounter::veterancy(
+        live.continuation(), {2u, live.continuation().generations.at(2)});
+    for (int t = 0; t < 16; ++t)
+      live.step();
+    require(live.continuation().world.creatures[3].ai.health < 400u,
+            "expected species-8 attributed projectile to hit and damage enemy Troll");
+    const auto vetAfter = encounter::veterancy(
+        live.continuation(), {2u, live.continuation().generations.at(2)});
+    if (vetBefore && vetAfter) {
+      require(vetAfter->xp == vetBefore->xp,
+              "0x00515ee8 G08: species 8 (Black Dog) must not gain ranged hit XP");
+    }
+  }
+
+  // 5. 0x004e2e70 (#35 G03-G05) Vertical throw arc checks intervening creature hitboxes.
+  {
+    const game::Pe32IntVec3 startSub{10 * 32 + 16, 10 * 32 + 16, 4 * 16 + 8};
+    const game::Pe32IntVec3 targetSub{10 * 32 + 16, 10 * 32 + 16, 7 * 16 + 8};
+    const auto clearSol = game::pe32SolveBallisticThrowVelocity(
+        startSub, targetSub, 24, 32, 32, 16, {}, true,
+        game::kPe32BallisticGravity, nullptr, {});
+    require(clearSol.clear, "unobstructed vertical throw arc should be clear");
+
+    const auto blockedSol = game::pe32SolveBallisticThrowVelocity(
+        startSub, targetSub, 24, 32, 32, 16, {}, true,
+        game::kPe32BallisticGravity, nullptr,
+        [](std::int32_t cx, std::int32_t cy, std::int32_t cz,
+           std::int32_t, std::int32_t, bool,
+           const std::function<void(std::int32_t, std::int32_t)> &blockSpan) {
+          if (cx == 10 && cy == 10 && cz == 5)
+            blockSpan(5 * 16, 16); // intervening creature at z=5
+        });
+    require(!blockedSol.clear,
+            "0x004e2e70 G05: vertical throw arc must be blocked by intervening creature");
+  }
+
+  // 6. 0x00432900 (#13 G02/G06) TaskKind6 commander distress abort & wizard priority *4.
+  {
+    m::AutonomousWorld world{};
+    world.dimensions = {32, 32, 8};
+    world.creatures.resize(4);
+    auto initUnit = [&](unsigned slot, int owner, unsigned kind, m::Cell pos) {
+      auto &u = world.creatures[slot];
+      u.ai.slot = slot;
+      u.ai.active = true;
+      u.ai.owner = owner;
+      u.ai.kind = kind;
+      u.ai.type = (kind == 0u) ? 0u : 1u;
+      u.ai.health = 100u;
+      u.ai.maximumHealth = 100u;
+      u.ai.position = pos;
+      u.ai.target = -1;
+    };
+    initUnit(0, 0, 1u, {5, 5, 4});   // our melee attacker
+    initUnit(1, 1, 1u, {10, 5, 4});  // ordinary enemy
+    initUnit(2, 1, 0u, {10, 6, 4});  // enemy wizard (same HP & threat)
+    initUnit(3, 0, 0u, {4, 5, 4});   // our commander wizard
+
+    m::OwnerKnowledge know{};
+    m::OwnerGroupTask task{};
+    task.groups.nodes.resize(4);
+    task.groups.nodes[0].parent = -1;
+    task.groups.nodes[0].children = {1};
+    task.root = 1;
+    task.groups.nodes[1].parent = 0;
+    task.groups.nodes[1].children = {2, 3};
+    task.groups.nodes[1].position = {10, 5, 4};
+    task.groups.nodes[2].parent = 1;
+    task.groups.nodes[2].memoryKey = 1;
+    task.groups.nodes[2].position = {10, 5, 4};
+    task.groups.nodes[3].parent = 1;
+    task.groups.nodes[3].memoryKey = 2;
+    task.groups.nodes[3].position = {10, 6, 4};
+    m::OwnerMemory om1{};
+    om1.memory.key = 1;
+    om1.memory.actor.slot = 1;
+    om1.memory.actor.owner = 1;
+    om1.memory.actor.position = {10, 5, 4};
+    om1.markedTick = 100;
+    know.records[0].push_back(om1);
+    m::OwnerMemory om2{};
+    om2.memory.key = 2;
+    om2.memory.actor.slot = 2;
+    om2.memory.actor.owner = 1;
+    om2.memory.actor.position = {10, 6, 4};
+    om2.markedTick = 100;
+    know.records[0].push_back(om2);
+
+    const std::vector<int> threat = {100, 100, 100, 100};
+    int budget = 100;
+    // G02: commander in distress aborts TaskKind6 cleanly without stopping members.
+    auto taskCopy = task;
+    const auto aborted = m::executeOwnerSourceGroupTask(
+        taskCopy, know, 100, 0, {0}, world, {0}, {0}, 100, threat, budget,
+        /*allowWizardBystanders=*/true, /*commanderInDistress=*/true,
+        /*applyWizardPriorityMultipliers=*/true);
+    require(!aborted.continuing && !aborted.orders[0].stop,
+            "0x004329ea G02: commander distress must abort TaskKind6 without stop orders");
+
+    // G06: with wizard multipliers active, enemy wizard (slot 2) beats equal-HP ordinary enemy (slot 1).
+    const auto chosen = m::executeOwnerSourceGroupTask(
+        task, know, 100, 0, {0}, world, {0}, {0}, 100, threat, budget,
+        /*allowWizardBystanders=*/true, /*commanderInDistress=*/false,
+        /*applyWizardPriorityMultipliers=*/true);
+    require(chosen.continuing &&
+                chosen.orders[0].kind == m::OwnerHostileOrderKind::target &&
+                chosen.orders[0].target == 2,
+            "0x00432d28 G06: TaskKind6 must prioritize enemy wizard (*4) over equal ordinary enemy");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -6661,7 +6915,8 @@ int main(int argc, char **argv) try {
   run("HighValueLiveTailsParity", testHighValueLiveTailsParity);
   run("CastAdmissibilityAndCombatTailsParity", testCastAdmissibilityAndCombatTailsParity);
   run("Batches123LiveParity", testBatches123LiveParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 35 parity suites passed\n";
+  run("CombatAiAndPlacementBatchParity", testCombatAiAndPlacementBatchParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 36 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

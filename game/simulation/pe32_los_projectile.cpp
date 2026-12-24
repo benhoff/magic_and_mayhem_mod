@@ -459,14 +459,27 @@ Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
     const std::int32_t dy = pe32TorusSignedDelta(ty, sy, fineH);
     const std::int32_t speedSq = speed * speed;
 
-    // Exact 0x004e2e70 vertical-only throw when start and target share XY.
+    // Exact 0x004e2e70 vertical-only throw when start and target share XY:
+    // check both terrain 8x8x4 voxels and intervening creature hitboxes (G03/G04/G05).
     if (dx == 0 && dy == 0) {
         bool blocked = false;
-        if (isVoxelBlocked) {
-            const std::int32_t zMin = std::min(sz, tz);
-            const std::int32_t zMax = std::max(sz, tz);
-            const std::int32_t cx = sx >> 5;
-            const std::int32_t cy = sy >> 5;
+        const std::int32_t zMin = std::min(sz, tz);
+        const std::int32_t zMax = std::max(sz, tz);
+        const std::int32_t cx = sx >> 5;
+        const std::int32_t cy = sy >> 5;
+        if (isCreatureBlocking) {
+            const std::int32_t zCellMin = std::max<std::int32_t>(0, zMin >> 4);
+            const std::int32_t zCellMax = std::min<std::int32_t>(mapDepthTiles - 1, zMax >> 4);
+            for (std::int32_t cz = zCellMin; cz <= zCellMax && !blocked; ++cz) {
+                isCreatureBlocking(
+                    cx, cy, cz, sx, sy, fineCheck,
+                    [&](std::int32_t lo, std::int32_t len) {
+                        if (len > 0 && lo <= zMax && (lo + len) > zMin)
+                            blocked = true;
+                    });
+            }
+        }
+        if (!blocked && isVoxelBlocked) {
             const std::int32_t vx = (sx >> 2) & 7;
             const std::int32_t vy = (sy >> 2) & 7;
             for (std::int32_t zi = (zMin & ~3); zi <= zMax; zi += 4) {

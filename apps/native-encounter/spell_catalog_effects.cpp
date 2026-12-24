@@ -1693,6 +1693,11 @@ void pulseGuardianTotem(ZoneTickContext &ctx) {
     increment(ctx.s.impacts);
   }
   ++ctx.ex.appliedCount;
+  // Exact Chaos.exe 0x0049128d (512B-1K #20 G07): record local-player spell-journal
+  // discovery when Guardian Totem fires on a target.
+  (void)recordAuraSpellJournalDiscovery(
+      ctx.c, ctx.desc.spellId, bestTarget->ai.owner == ctx.c.world.localOwner,
+      bestTarget->ai.slot, bestTarget->ai.position);
 }
 
 void pulseTotemOfFear(ZoneTickContext &ctx) {

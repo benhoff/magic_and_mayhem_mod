@@ -1302,22 +1302,45 @@ std::vector<std::uint32_t> pe32AiCollectSlothConeTargets(
     Pe32AiGridCell casterPos,
     Pe32AiGridCell aimPos,
     std::int32_t radiusTiles,
-    const std::vector<Pe32AiSlothCandidate>& candidates) {
+    const std::vector<Pe32AiSlothCandidate>& candidates,
+    std::int32_t mapWidthTiles,
+    std::int32_t mapHeightTiles) {
     std::vector<std::uint32_t> hits;
     if (candidates.empty() || radiusTiles <= 0)
         return hits;
 
-    // 0x0041263F..0x004126E6: direction from caster to aim; shift cone apex 1 tile back
-    // along 0x005D85D0[dir] so creatures at aimPos sit squarely inside the forward cone.
-    const std::int32_t dx = aimPos.x - casterPos.x;
-    const std::int32_t dy = aimPos.y - casterPos.y;
+    const auto torusDelta = [](std::int32_t to, std::int32_t from,
+                               std::int32_t span) noexcept -> std::int32_t {
+        std::int32_t d = to - from;
+        if (span > 0) {
+            d %= span;
+            if (d > span / 2)
+                d -= span;
+            else if (d < -(span / 2))
+                d += span;
+        }
+        return d;
+    };
+    const auto wrapCoord = [](std::int32_t v, std::int32_t span) noexcept -> std::int32_t {
+        if (span <= 0)
+            return v;
+        std::int32_t r = v % span;
+        return r < 0 ? r + span : r;
+    };
+
+    // 0x0041263F..0x004126E6: toroidal direction from caster to aim; shift cone apex
+    // 1 tile back along 0x005D85D0[dir] so creatures at aimPos sit squarely inside.
+    const std::int32_t dx = torusDelta(aimPos.x, casterPos.x, mapWidthTiles);
+    const std::int32_t dy = torusDelta(aimPos.y, casterPos.y, mapHeightTiles);
     const std::int32_t dir = pe32AiCompassDirection8(dx, dy);
-    std::int32_t apexX = aimPos.x;
-    std::int32_t apexY = aimPos.y;
+    std::int32_t apexX = wrapCoord(aimPos.x, mapWidthTiles);
+    std::int32_t apexY = wrapCoord(aimPos.y, mapHeightTiles);
     const std::int32_t apexZ = aimPos.z;
-    if (aimPos.x != casterPos.x || aimPos.y != casterPos.y) {
-        apexX += kPe32DirBack5D85D0[static_cast<std::size_t>(dir)].first;
-        apexY += kPe32DirBack5D85D0[static_cast<std::size_t>(dir)].second;
+    if (dx != 0 || dy != 0) {
+        apexX = wrapCoord(apexX + kPe32DirBack5D85D0[static_cast<std::size_t>(dir)].first,
+                          mapWidthTiles);
+        apexY = wrapCoord(apexY + kPe32DirBack5D85D0[static_cast<std::size_t>(dir)].second,
+                          mapHeightTiles);
     }
 
     const std::int64_t radiusSq =
@@ -1328,19 +1351,26 @@ std::vector<std::uint32_t> pe32AiCollectSlothConeTargets(
         static_cast<std::int64_t>(kPe32DirFwd5D8610[static_cast<std::size_t>(dir)].second) * 32;
     const std::int64_t fwdLenSq = fwdX * fwdX + fwdY * fwdY;
 
-    // 0x0041272F..0x004128B8: radius check, !alreadySlowed, !atApex, and +-60 deg 3D cone test.
+    // 0x0041272F..0x004128B8: radius check, !alreadySlowed, !atApex, and +-60 deg 3D cone test
+    // using toroidal 0x0040f7a0/0x0040fb00 XY deltas when map dimensions are supplied.
     for (const auto& c : candidates) {
         if (c.alreadySlowed)
             continue;
-        if (c.x == apexX && c.y == apexY && c.z == apexZ)
+        const std::int32_t cdx = torusDelta(c.x, apexX, mapWidthTiles);
+        const std::int32_t cdy = torusDelta(c.y, apexY, mapHeightTiles);
+        const std::int32_t cdz = c.z - apexZ;
+        if (cdx == 0 && cdy == 0 && cdz == 0)
             continue;
-        const std::int64_t dSqTiles = pe32DistSq3(c.x, c.y, c.z, apexX, apexY, apexZ);
+        const std::int64_t dSqTiles =
+            static_cast<std::int64_t>(cdx) * cdx +
+            static_cast<std::int64_t>(cdy) * cdy +
+            static_cast<std::int64_t>(cdz) * cdz;
         if (dSqTiles > radiusSq)
             continue;
 
-        const std::int64_t fx = (static_cast<std::int64_t>(c.x) - apexX) * 32;
-        const std::int64_t fy = (static_cast<std::int64_t>(c.y) - apexY) * 32;
-        const std::int64_t fz = (static_cast<std::int64_t>(c.z) - apexZ) * 16;
+        const std::int64_t fx = static_cast<std::int64_t>(cdx) * 32;
+        const std::int64_t fy = static_cast<std::int64_t>(cdy) * 32;
+        const std::int64_t fz = static_cast<std::int64_t>(cdz) * 16;
         const std::int64_t dot = fx * fwdX + fy * fwdY;
         if (dot < 0)
             continue;
