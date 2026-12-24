@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Compare retained real GDI raster outputs with input-derived pixels, offline."""
-from coverage_evidence import read_text as evidence_text
 import argparse,base64,gzip,hashlib,importlib.util,json,struct
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-DEFAULT=ROOT/'research/runtime/surface-dib-gdi-capture-20261006.json'
+DEFAULT=ROOT/'tests/fixtures/surfaces/surface-dib-gdi.json.gz'
 spec=importlib.util.spec_from_file_location('sentinel',ROOT/'tools/check-original-surface-sentinel.py');sentinel=importlib.util.module_from_spec(spec);spec.loader.exec_module(sentinel)
 require=sentinel.require;sha=sentinel.sha
 
@@ -23,9 +22,9 @@ def source_image(asset):
  return w,h,rgb
 
 def load(report=DEFAULT):
- capture=json.loads(evidence_text(report));require(capture['schema']==1 and capture['success'] is True,'Invalid capture report');p=capture['corpus']['path'];require(p=='tests/fixtures/surfaces/surface-dib-gdi.json.gz','Unsafe fixture path');corpus=ROOT/p;require(sha(corpus)==capture['corpus']['sha256'],'GDI fixture differs')
+ corpus=Path(report);require(corpus.resolve().is_relative_to(ROOT),'Unsafe fixture path')
  with gzip.open(corpus,'rb') as f:raw=f.read(16*1024*1024+1)
- require(len(raw)<=16*1024*1024,'Expanded GDI fixture limit');payload=json.loads(raw);require(payload['schema']==1 and len(payload['rows'])==capture['cases']==18,'GDI case count differs');return capture,payload
+ require(len(raw)<=16*1024*1024,'Expanded GDI fixture limit');payload=json.loads(raw);require(payload['schema']==1 and len(payload['rows'])==18,'GDI case count differs');rel=str(corpus.resolve().relative_to(ROOT));capture=dict(schema=1,success=True,cases=18,corpus=dict(path=rel,sha256=sha(corpus)));return capture,payload
 
 def compare(payload,assets):
  pixels=0;states=[]

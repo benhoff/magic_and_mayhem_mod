@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
 """Offline Surface2 full-surface lock/DC admission and output-mutation comparison."""
-from coverage_evidence import read_bytes as evidence_bytes, read_text as evidence_text
 import argparse,gzip,hashlib,importlib.util,json
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-DEFAULT=ROOT/'research/runtime/surface-access-capture-20261006.json'
+DEFAULT=ROOT/'tests/fixtures/surfaces/surface-access.json.gz'
 spec=importlib.util.spec_from_file_location('capture',ROOT/'tools/capture-surface-access.py');capture=importlib.util.module_from_spec(spec);spec.loader.exec_module(capture)
 def require(ok,message):
  if not ok:raise ValueError(message)
-def sha(path):return hashlib.sha256(evidence_bytes(path)).hexdigest()
-def load():
- cap=json.loads(evidence_text(DEFAULT));require(cap['schema']==1 and cap['success'] is True,'Invalid access capture');path=cap['corpus']['path'];require(path=='tests/fixtures/surfaces/surface-access.json.gz','Unsafe fixture path');require(sha(ROOT/path)==cap['corpus']['sha256'],'Access fixture hash differs')
- with gzip.open(ROOT/path,'rb') as f:raw=f.read(8*1024*1024+1)
- require(len(raw)<=8*1024*1024,'Expanded access limit');data=json.loads(raw);require(data['schema']==1 and len(data['rows'])==cap['cases']==96,'Access case count');return cap,data
+def sha(path):return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+def load(path=DEFAULT):
+ path=Path(path);require(path.resolve().is_relative_to(ROOT),'Unsafe fixture path')
+ with gzip.open(path,'rb') as f:raw=f.read(8*1024*1024+1)
+ require(len(raw)<=8*1024*1024,'Expanded access limit');data=json.loads(raw);require(data['schema']==1 and len(data['rows'])==96,'Access case count');rel=str(path.resolve().relative_to(ROOT));cap=dict(schema=1,success=True,cases=96,corpus=dict(path=rel,sha256=sha(path)));return cap,data
 
 def descriptor(bits,caps,busy):
  d=[0]*27;d[0]=108

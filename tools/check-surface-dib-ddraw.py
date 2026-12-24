@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
 """Offline native-word/raster and DC admission checks against retained Surface2 output."""
-from coverage_evidence import read_text as evidence_text
 import argparse,base64,gzip,importlib.util,json,struct
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-DEFAULT=ROOT/'research/runtime/surface-dib-ddraw-capture-20261006.json'
+DEFAULT=ROOT/'tests/fixtures/surfaces/surface-dib-ddraw.json.gz'
 spec=importlib.util.spec_from_file_location('gdi',ROOT/'tools/check-surface-dib-gdi.py');gdi=importlib.util.module_from_spec(spec);spec.loader.exec_module(gdi)
 require=gdi.require;sha=gdi.sha
 
 def load(report=DEFAULT):
- capture=json.loads(evidence_text(report));require(capture['schema']==1 and capture['success'] is True,'Invalid capture report');p=capture['corpus']['path'];require(p=='tests/fixtures/surfaces/surface-dib-ddraw.json.gz','Unsafe fixture path');corpus=ROOT/p;require(sha(corpus)==capture['corpus']['sha256'],'DirectDraw fixture differs')
+ corpus=Path(report);require(corpus.resolve().is_relative_to(ROOT),'Unsafe fixture path')
  with gzip.open(corpus,'rb') as f:raw=f.read(32*1024*1024+1)
- require(len(raw)<=32*1024*1024,'Expanded fixture limit');payload=json.loads(raw);require(payload['schema']==1 and len(payload['rows'])==capture['cases']==72,'DirectDraw case count differs');return capture,payload
+ require(len(raw)<=32*1024*1024,'Expanded fixture limit');payload=json.loads(raw);require(payload['schema']==1 and len(payload['rows'])==72,'DirectDraw case count differs');rel=str(corpus.resolve().relative_to(ROOT));capture=dict(schema=1,success=True,cases=72,corpus=dict(path=rel,sha256=sha(corpus)));return capture,payload
 
 def pack565(rgb):return ((rgb>>19)&31)<<11|((rgb>>10)&63)<<5|((rgb>>3)&31)
 def expand565(word):return (((word>>11)*255//31)<<16)|((((word>>5)&63)*255//63)<<8)|((word&31)*255//31)

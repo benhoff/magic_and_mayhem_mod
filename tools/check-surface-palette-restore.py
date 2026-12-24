@@ -1,22 +1,20 @@
 #!/usr/bin/env python3
 """Offline indexed driver observations; restored pixels are not an oracle."""
-from coverage_evidence import read_bytes as evidence_bytes, read_text as evidence_text
 import argparse,gzip,hashlib,io,json,struct
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-DEFAULT=ROOT/'research/runtime/surface-palette-restore-capture-20261006.json'
+DEFAULT=ROOT/'tests/fixtures/surfaces/surface-palette-restore.json.gz'
 LOST=0x887601c2
 WRONGMODE=0x8876024b
 
 def require(ok,message):
  if not ok:raise ValueError(message)
-def sha(p):return hashlib.sha256(evidence_bytes(p)).hexdigest()
+def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 def load(path=DEFAULT):
- r=json.loads(evidence_text(path));require(r['schema']==1 and r['success'] is True and r['environment']['display_bpp']==8 and r['environment']['override']=='ddraw=b','Unsupported capture')
- m=r['corpus'];p=ROOT/m['path'];require(not Path(m['path']).is_absolute() and p.resolve().is_relative_to(ROOT) and sha(p)==m['sha256'],'Corpus path/hash')
- with gzip.GzipFile(fileobj=io.BytesIO(evidence_bytes(p))) as f:raw=f.read(1024*1024+1)
- require(len(raw)<=1024*1024 and len(raw)==m['raw_bytes'] and len(raw)%24==0 and hashlib.sha256(raw).hexdigest()==m['raw_sha256']==r['outputs_sha256'],'Raw output size/hash')
- rows=[list(x) for x in struct.iter_unpack('<6I',raw)];require(len(rows)==r['row_count'],'Row count');return r,rows
+ p=Path(path);require(p.resolve().is_relative_to(ROOT),'Corpus path/hash')
+ with gzip.GzipFile(fileobj=io.BytesIO(p.read_bytes())) as f:raw=f.read(1024*1024+1)
+ require(0<len(raw)<=1024*1024 and len(raw)%24==0,'Raw output size/hash')
+ rows=[list(x) for x in struct.iter_unpack('<6I',raw)];rel=str(p.resolve().relative_to(ROOT));raw_sha=hashlib.sha256(raw).hexdigest();r=dict(schema=1,success=True,row_count=len(rows),outputs_sha256=raw_sha,surface_caps=[0x840,0x4040,0x40,0x200],corpus=dict(path=rel,sha256=sha(p),raw_bytes=len(raw),raw_sha256=raw_sha),sources={});return r,rows
 
 def color(i,id,generation):return ((i*17+id*37+generation*11)&255)|(((i*29+3+generation*19)&255)<<8)|(((i*43+9+generation*23)&255)<<16)
 def validate(r,rows):

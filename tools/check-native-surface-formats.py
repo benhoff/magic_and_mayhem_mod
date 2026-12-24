@@ -4,7 +4,7 @@ import argparse,importlib.util,json,os,subprocess,tempfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 s=importlib.util.spec_from_file_location('formats',ROOT/'tools/check-surface-formats.py');oracle=importlib.util.module_from_spec(s);s.loader.exec_module(oracle)
-SOURCES=['renderer/blit.cpp','renderer/blit.hpp','renderer/pixel_rows.cpp','renderer/pixel_rows.hpp','renderer/surface_backend.cpp','renderer/surface_backend.hpp','renderer/surface_access.hpp','renderer/bitmap_dc.hpp','renderer/surface_copy.cpp','renderer/surface_copy.hpp','renderer/known_pixels.hpp','renderer/CMakeLists.txt','tests/render-surface-formats-test.cpp','tools/check-native-surface-formats.py','tools/check-surface-formats.py','tests/test-surface-formats.py','research/runtime/surface-formats-final-capture-20261006.json','tests/fixtures/surfaces/surface-formats-final.json.gz']
+SOURCES=['renderer/blit.cpp','renderer/blit.hpp','renderer/pixel_rows.cpp','renderer/pixel_rows.hpp','renderer/surface_backend.cpp','renderer/surface_backend.hpp','renderer/surface_access.hpp','renderer/bitmap_dc.hpp','renderer/surface_copy.cpp','renderer/surface_copy.hpp','renderer/known_pixels.hpp','renderer/CMakeLists.txt','tests/render-surface-formats-test.cpp','tools/check-native-surface-formats.py','tools/check-surface-formats.py','tests/test-surface-formats.py','tests/fixtures/surfaces/surface-formats-final.json.gz']
 def pitch(f,l):
  tight=7*(oracle.DEPTHS[f]//8);padded=((tight+3)&~3)+4
  return [0,padded,-padded,tight,-tight][l]

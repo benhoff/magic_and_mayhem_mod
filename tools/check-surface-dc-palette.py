@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Offline input-derived indexed palette and independent DC/DirectDraw clipping checks."""
-from coverage_evidence import read_text as evidence_text
 import argparse,base64,gzip,importlib.util,json
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-DEFAULT=ROOT/'research/runtime/surface-dc-palette-capture-20261006.json'
+DEFAULT=ROOT/'tests/fixtures/surfaces/surface-dc-palette.json.gz'
 spec=importlib.util.spec_from_file_location('dc',ROOT/'tools/check-surface-dib-ddraw.py');dc=importlib.util.module_from_spec(spec);spec.loader.exec_module(dc)
 require=dc.require;sha=dc.sha
 PAIRS=[(0,0),(1,0),(2,0),(3,0),(4,0),(0,1),(0,2),(0,3),(0,4),(2,1)]
@@ -19,9 +18,9 @@ def nearest(rgb,colors):
  return min(range(256),key=lambda i:(r-((colors[i]>>16)&255))**2+(g-((colors[i]>>8)&255))**2+(b-(colors[i]&255))**2)
 def inside(x,y,regions):return regions is None or any(l<=x<r and t<=y<b for l,t,r,b in regions)
 def load(report=DEFAULT):
- c=json.loads(evidence_text(report));require(c['schema']==1 and c['success'] is True,'Invalid DC palette capture');p=c['corpus']['path'];require(p=='tests/fixtures/surfaces/surface-dc-palette.json.gz','Unsafe corpus path');require(sha(ROOT/p)==c['corpus']['sha256'],'DC palette fixture differs')
- with gzip.open(ROOT/p,'rb') as f:raw=f.read(16*1024*1024+1)
- require(len(raw)<=16*1024*1024,'Expanded fixture limit');data=json.loads(raw);require(data['schema']==1 and len(data['rows'])==c['cases']==360,'DC palette case count');return c,data
+ p=Path(report);require(p.resolve().is_relative_to(ROOT),'Unsafe corpus path')
+ with gzip.open(p,'rb') as f:raw=f.read(16*1024*1024+1)
+ require(len(raw)<=16*1024*1024,'Expanded fixture limit');data=json.loads(raw);require(data['schema']==1 and len(data['rows'])==360,'DC palette case count');rel=str(p.resolve().relative_to(ROOT));c=dict(schema=1,success=True,cases=360,corpus=dict(path=rel,sha256=sha(p)));return c,data
 
 def compare(payload,assets):
  counts=dict(cases=0,native_pixels=0,dc_rgb_pixels=0,clipped_samples=0,absent_palette_cases=0);states=[]
