@@ -1,4 +1,5 @@
 #include "../apps/command-session/native_geometry.hpp"
+#include "../apps/command-session/native_owner_task_inputs.hpp"
 #include "../apps/command-session/native_owner_visibility.hpp"
 #include "../apps/command-session/native_regional.hpp"
 #include "../apps/command-session/native_regional_graph.hpp"
@@ -7016,6 +7017,278 @@ void testResumableStandSearchAndPlanCommitParity(const std::filesystem::path &) 
   }
 }
 
+void testFinalSimParityTails(const std::filesystem::path &install) {
+  // 1. 0x00490ed0 (#20 G07) Guardian Totem ET 0x2e & 0x004912d0 (#54 G07) Totem of Life ET 0x2a
+  //    delayed traveling bolts: mid-range bolts fly across multiple ticks before delivering impact.
+  {
+    auto prof = makeTestProfile(install, {1, 21}, {{1, 0}, {21, 1}}, {69, 70});
+    auto live = encounter::createLive(prof, 2001);
+    live.mutate([&](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      ws.economy.originalRules = true;
+      c.world.localOwner = 0;
+      const auto pTarget = c.world.creatures[2].ai.position; // owner 0 Brownie
+      c.world.creatures[2].ai.health = 100u;
+      c.world.creatures[2].ai.maximumHealth = 100u;
+      c.world.creatures[2].ai.flag815 = 0u;
+      // Place Guardian Totem 5 tiles away (~160 fine units -> flightTicks = 3).
+      const m::Cell guardCell{(pTarget.x + 5) % c.world.dimensions.x, pTarget.y, pTarget.z};
+      auto &efG = ws.effects[0];
+      efG = {};
+      efG.active = true;
+      efG.generation = 1u;
+      efG.spell = 70u;
+      cs::NativeExtendedEffect exG{};
+      exG.kind = cs::NativeExtendedEffectKind::totem;
+      exG.owner = 1u;
+      exG.source = 1u;
+      exG.origin = guardCell;
+      exG.aim = guardCell;
+      exG.radius = 12u;
+      exG.damage = 12;
+      exG.pulseInterval = 50u;
+      exG.pulseCounter = 0u;
+      exG.remainingTicks = 100u;
+      exG.hopsRemaining = 0u;
+      exG.appliedCount = 1u;
+      exG.resolved = true;
+      efG.extended = exG;
+
+      // Place Totem of Life 5 tiles away from wounded owner-1 Troll (slot 3).
+      const auto pAlly = c.world.creatures[3].ai.position;
+      c.world.creatures[3].ai.maximumHealth = 120u;
+      c.world.creatures[3].ai.health = 40u;
+      const m::Cell lifeCell{(pAlly.x + 5) % c.world.dimensions.x, pAlly.y, pAlly.z};
+      auto &efL = ws.effects[1];
+      efL = {};
+      efL.active = true;
+      efL.generation = 1u;
+      efL.spell = 69u;
+      cs::NativeExtendedEffect exL{};
+      exL.kind = cs::NativeExtendedEffectKind::totem;
+      exL.owner = 1u;
+      exL.source = 1u;
+      exL.origin = lifeCell;
+      exL.aim = lifeCell;
+      exL.radius = 12u;
+      exL.damage = 25;
+      exL.pulseInterval = 50u;
+      exL.pulseCounter = 0u;
+      exL.remainingTicks = 100u;
+      exL.hopsRemaining = 0u;
+      exL.appliedCount = 1u;
+      exL.resolved = true;
+      efL.extended = exL;
+    });
+
+    // Tick 1: both totems spawn in-flight castDelivery bolts (0x2e and 0x2a);
+    // neither target receives damage/heal yet while bolts are mid-flight!
+    unsigned guardBoltTarget = UINT32_MAX;
+    unsigned guardTargetHpBefore = 0u;
+    live.step();
+    {
+      const auto &c = live.continuation();
+      const auto &ws = *c.native.wizards;
+      bool sawGuardBolt = false;
+      bool sawLifeBolt = false;
+      for (const auto &ef : ws.effects) {
+        if (!ef.active || !ef.extended ||
+            ef.extended->kind != cs::NativeExtendedEffectKind::castDelivery)
+          continue;
+        if (ef.placement.type == 0x2eu) {
+          sawGuardBolt = true;
+          guardBoltTarget = ef.extended->target;
+        }
+        if (ef.placement.type == 0x2au)
+          sawLifeBolt = true;
+      }
+      require(sawGuardBolt && guardBoltTarget < c.world.creatures.size(),
+              "0x00491100 G07: Guardian Totem must spawn in-flight ET 0x2e bolt at 5-tile range");
+      require(sawLifeBolt,
+              "0x00491481 G07: Totem of Life must spawn in-flight ET 0x2a bolt at 5-tile range");
+      guardTargetHpBefore = c.world.creatures[guardBoltTarget].ai.health;
+      require(c.world.creatures[guardBoltTarget].ai.flag815 == 0u,
+              "0x00491100 G07: Guardian bolt must not apply flag815 before arrival");
+      require(c.world.creatures[3].ai.health == 40u,
+              "0x00491481 G07: Totem of Life bolt must not apply heal before arrival");
+    }
+
+    // Advance up to 4 more ticks: both bolts arrive, deactivate, and deliver impact.
+    // Capture flag815 on the arrival tick before PriorityResponse (0x005195da) consumes it.
+    bool sawGuardianFlag815 = false;
+    for (int t = 0; t < 4; ++t) {
+      live.step();
+      if (live.continuation().world.creatures[guardBoltTarget].ai.flag815 == 1u)
+        sawGuardianFlag815 = true;
+    }
+    {
+      const auto &c = live.continuation();
+      require(c.world.creatures[guardBoltTarget].ai.health < guardTargetHpBefore,
+              "0x004970e0 G07: Guardian Totem ET 0x2e bolt must apply damage on arrival");
+      require(sawGuardianFlag815,
+              "0x004970e0 G07: Guardian Totem ET 0x2e bolt must set flag815=1 on arrival");
+      require(c.world.creatures[3].ai.health > 40u,
+              "0x00498b73 G07: Totem of Life ET 0x2a bolt must heal target on arrival");
+    }
+  }
+
+  // 2. 0x00592780 (#07 G07): .wzd 10-slot scripted wizard action countdowns & dependencies.
+  {
+    auto prof = makeTestProfile(install, {1, 21}, {{1, 0}, {21, 1}}, {41});
+    mnm::assets::Pe32LoadedWizardAction act1{};
+    act1.valid = true;
+    act1.slot = 1u;
+    act1.waitingTimeTicks = 2;
+    act1.numberOfActions = 1;
+    act1.health = 80;
+    act1.mana = 5;
+    act1.spellType = 41; // Cure
+    act1.spellTargetId = 1;
+    mnm::assets::Pe32LoadedWizardAction act2{};
+    act2.valid = true;
+    act2.slot = 2u;
+    act2.dependency = 1;
+    act2.waitingTimeTicks = 1;
+    act2.numberOfActions = 1;
+    act2.xPosition = 12;
+    act2.yPosition = 12;
+    act2.zPosition = 4;
+    prof.wizardScriptedActions.resize(2u);
+    prof.wizardScriptedActions[1] = {act1, act2};
+
+    auto live = encounter::createLive(prof, 2002);
+    live.mutate([&](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      c.world.human[1] = false;
+      c.world.creatures[1].ai.maximumHealth = 100u;
+      c.world.creatures[1].ai.health = 50u;
+      ws.admission.resource[1] = 200u * 256u;
+      auto &ctrl = ws.controllers[1];
+      ctrl.learned[41] = true;
+      ctrl.nextThink = 9999u; // suppress normal planner so only scripted actions act
+      ctrl.scriptedActionTimers[0] = {true, false, 1, 2};
+      ctrl.scriptedActionTimers[1] = {true, false, 1, 1};
+    });
+
+    // Ticks 1 & 2 decrement slot 1 countdown (2 -> 1 -> 0); slot 2 waits on dependency 1.
+    live.step();
+    require(!live.continuation().native.wizards->controllers[1].scriptedActionTimers[0].completed &&
+                live.continuation().native.wizards->controllers[1].scriptedActionTimers[0].countdownTicks == 1 &&
+                live.continuation().native.wizards->controllers[1].scriptedActionTimers[1].countdownTicks == 1,
+            "0x00592e42 G07: scripted action countdown must tick down and hold dependent actions");
+    live.step();
+    require(!live.continuation().native.wizards->controllers[1].scriptedActionTimers[0].completed &&
+                live.continuation().native.wizards->controllers[1].scriptedActionTimers[0].countdownTicks == 0,
+            "0x00592e42 G07: scripted action must reach 0 before firing on next tick");
+    // Tick 3 executes slot 1 (Cure), marks it completed; tick 4 decrements slot 2; tick 5 fires slot 2.
+    live.step();
+    require(live.continuation().native.wizards->controllers[1].scriptedActionTimers[0].completed &&
+                live.continuation().native.wizards->controllers[1].scriptedActionTimers[0].remainingActions == 0,
+            "0x00592e42 G07: due scripted action must execute Cure and mark slot 1 completed");
+    live.step();
+    live.step();
+    require(live.continuation().native.wizards->controllers[1].scriptedActionTimers[1].completed,
+            "0x00592e42 G07: dependent slot 2 scripted move action must unlock and complete after slot 1");
+  }
+
+  // 3. 0x005076f0 (#33 G08): Creature::ChangeHealth multi-root heal task credit across ownerSources.
+  {
+    auto prof = makeTestProfile(install, {1, 21}, {{1, 0}, {21, 1}}, {});
+    auto live = encounter::createLive(prof, 2003);
+    cs::Continuation c = live.continuation();
+    cs::NativeOwnerSources sources{};
+    sources.storage.sources.mode = 3u;
+    // Planner 0 does not contain slot 2; planner 1 contains slot 2 and has an active previous task.
+    cs::NativeSourcePlanner sp0{};
+    sp0.source = 0u;
+    sp0.planner.emplace();
+    sp0.planner->actor = 0u;
+    cs::NativeSourcePlanner sp1{};
+    sp1.source = 1u;
+    sp1.planner.emplace();
+    sp1.planner->actor = 2u;
+    sp1.planner->members = {2u};
+    sp1.planner->grouped.emplace();
+    sp1.planner->grouped->replanning.emplace();
+    sp1.planner->grouped->replanning->eventInputs = true;
+    sp1.planner->grouped->replanning->previous.emplace();
+    sp1.planner->grouped->replanning->previous->successes = 0u;
+    sp1.planner->grouped->replanning->previous->started = 0;
+    sp1.planner->grouped->replanning->previous->expires = 100;
+    sources.planners.push_back(std::move(sp0));
+    sources.planners.push_back(std::move(sp1));
+    c.native.ownerSources = std::move(sources);
+
+    cs::creditNativeOwnerHeal(c, 2u, 50u);
+    require(c.native.ownerSources->planners[1].planner->grouped->replanning->previous->successes == 50u,
+            "0x00507b3b G08: creditNativeOwnerHeal must credit matching secondary ownerSources root planner");
+  }
+
+  // 4. 0x00414180 (#11 G01/G05): Brain1::FindChokepointAlongPath directional step-passability
+  //    and default (mapW + mapH) >> 1 search width.
+  {
+    const std::vector<game::Pe32AiGridCell> route = {
+        {10, 10, 4}, {11, 10, 4}, {12, 10, 4}, {13, 10, 4}};
+    // Directional barrier: cell (11, 11, 4) is standable on its own, but stepping FROM (11, 10, 4)
+    // TO (11, 11, 4) is refused (e.g., cliff/wall transition checked by 0x514360).
+    auto stepPassable = [](std::int32_t fromX, std::int32_t fromY, std::int32_t,
+                           std::int32_t toX, std::int32_t toY, std::int32_t toZ) -> bool {
+      if (toZ != 4)
+        return false;
+      if (fromX == 11 && fromY == 10 && toX == 11 && toY == 11)
+        return false;
+      if (fromX == 11 && fromY == 10 && toX == 11 && toY == 9)
+        return false;
+      return toY >= 2 && toY <= 18;
+    };
+    const std::int32_t pe32Width = (32 + 32) >> 1; // (mapW + mapH) >> 1
+    const auto choke = game::pe32AiFindChokepointAlongPath(
+        route, {13, 10, 4}, 1, pe32Width, stepPassable, 32, 32);
+    require(choke.found && choke.cell.x == 11 && choke.cell.y == 10 && choke.corridorWidth == 1,
+            "0x00414546 G01/G05: directional stepPassable must isolate width-1 chokepoint under (mapW+mapH)>>1");
+  }
+
+  // 5. 0x0045db60 (#11 G02): TaskKind54::NextGroupHasteCandidate mode-3 & root-group filter.
+  {
+    auto prof = makeTestProfile(install, {1, 21}, {{1, 0}, {21, 1}}, {82});
+    auto live = encounter::createLive(prof, 2005);
+    cs::Continuation c = live.continuation();
+    auto &ws = *c.native.wizards;
+    ws.economy.originalRules = true;
+    auto &ctrl = ws.controllers[1];
+    ctrl.learned.fill(false);
+    ctrl.learned[82] = true; // Only Group Haste known
+    ws.admission.resource[1] = 300u * 256u;
+    // Moving ally slot 3 away from wizard 1 so it would qualify for Group Haste if root & mode 3.
+    auto &ally = c.world.creatures[3];
+    ally.ai.behavior = 2u;
+    ally.destination = {(ally.ai.position.x + 12) % c.world.dimensions.x,
+                        ally.ai.position.y, ally.ai.position.z};
+    // Build ownerSources with mode != 3 (mode = 2) and non-root child source (parent = 0):
+    // Group Haste must reject the non-root/non-mode-3 source.
+    cs::NativeOwnerSources sources{};
+    sources.storage.sources.mode = 2u;
+    sources.storage.sources.graph.resize(2u);
+    sources.storage.sources.graph[0].parent.reset();
+    sources.storage.sources.graph[1].parent = 0u; // non-root child
+    cs::NativeSourcePlanner childSp{};
+    childSp.source = 1u;
+    childSp.planner.emplace();
+    childSp.planner->owner = 1u;
+    childSp.planner->actor = 3u;
+    childSp.planner->members = {3u};
+    sources.planners.push_back(std::move(childSp));
+    c.native.ownerSources = std::move(sources);
+
+    auto waitFn = [&](unsigned, unsigned, unsigned) { return 0; };
+    auto clearFn = [&](unsigned, unsigned) { return true; };
+    const auto planNonMode3 =
+        encounter::selectFullWizardTacticalPlan(c, prof, ctrl, waitFn, clearFn, nullptr);
+    require(!planNonMode3.has_value() || planNonMode3->spell != 82u,
+            "0x0045dbf2 G02: Group Haste must reject non-mode-3 / non-root source groups");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -7066,7 +7339,8 @@ int main(int argc, char **argv) try {
   run("Batches123LiveParity", testBatches123LiveParity);
   run("CombatAiAndPlacementBatchParity", testCombatAiAndPlacementBatchParity);
   run("ResumableStandSearchAndPlanCommitParity", testResumableStandSearchAndPlanCommitParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 37 parity suites passed\n";
+  run("FinalSimParityTails", testFinalSimParityTails);
+  std::cout << "pure-native-spell-artifact-parity-test: all 38 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

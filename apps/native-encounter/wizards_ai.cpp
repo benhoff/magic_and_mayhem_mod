@@ -818,11 +818,94 @@ void WizardFrame::maintainWizardStrategicDefense(cs::NativeWizardController &v) 
   }
 }
 
+void WizardFrame::tickWizardScriptedActions(cs::NativeWizardController &v) {
+  // Exact Chaos.exe 0x00592e42..0x00592e60 (1-2KB #07 G07): advance valid
+  // .wzd ACTION_01..10 scripted wizard action countdowns for living AI wizards.
+  if (v.actor >= profile.wizardScriptedActions.size() ||
+      v.actor >= c.world.creatures.size())
+    return;
+  const auto &actions = profile.wizardScriptedActions[v.actor];
+  if (actions.empty())
+    return;
+  auto &wiz = c.world.creatures[v.actor];
+  if (!living(wiz) || wiz.ai.owner < 0 || wiz.ai.owner >= 8 ||
+      c.world.human.at(unsigned(wiz.ai.owner)))
+    return;
+  const auto dims = c.world.dimensions;
+  for (const auto &act : actions) {
+    if (!act.valid || act.slot < 1u || act.slot > v.scriptedActionTimers.size())
+      continue;
+    auto &rt = v.scriptedActionTimers[act.slot - 1u];
+    if (!rt.valid || rt.completed || rt.remainingActions == 0)
+      continue;
+    if (act.dependency >= 1 && act.dependency <= int(v.scriptedActionTimers.size())) {
+      if (!v.scriptedActionTimers[unsigned(act.dependency - 1)].completed)
+        continue;
+    }
+    if (act.beginTime > 0 && int(s.tick) < act.beginTime * 17)
+      continue;
+    if (act.endTime > 0 && int(s.tick) > act.endTime * 17) {
+      rt.completed = true;
+      continue;
+    }
+    if (act.health > 0 && int(wiz.ai.health) > act.health)
+      continue;
+    if (act.mana > 0 && v.actor < s.admission.resource.size() &&
+        int(s.admission.resource[v.actor] >> 8) < act.mana)
+      continue;
+    if (rt.countdownTicks > 0) {
+      --rt.countdownTicks;
+      continue;
+    }
+    bool executed = false;
+    if (act.spellType > 0 && act.spellType < 104 && !v.pendingCast) {
+      const unsigned spell = unsigned(act.spellType);
+      m::Cell aimCell = wiz.ai.position;
+      if (act.xTargetPosition != 0 || act.yTargetPosition != 0) {
+        aimCell = {std::clamp(act.xTargetPosition, 0, std::max(0, dims.x - 1)),
+                   std::clamp(act.yTargetPosition, 0, std::max(0, dims.y - 1)),
+                   std::clamp(act.zTargetPosition, 0, std::max(0, dims.z - 1))};
+      }
+      unsigned targetSlot = v.actor;
+      if (act.spellTargetId >= 0 &&
+          unsigned(act.spellTargetId) < c.world.creatures.size() &&
+          living(c.world.creatures[unsigned(act.spellTargetId)])) {
+        targetSlot = unsigned(act.spellTargetId);
+        if (act.xTargetPosition == 0 && act.yTargetPosition == 0)
+          aimCell = c.world.creatures[targetSlot].ai.position;
+      }
+      const unsigned castsBefore = s.casts;
+      castSpellImmediate(v.actor, spell, targetSlot, aimCell);
+      if (s.casts > castsBefore) {
+        executed = true;
+      }
+    } else if (act.xPosition != 0 || act.yPosition != 0) {
+      const m::Cell dest{std::clamp(act.xPosition, 0, std::max(0, dims.x - 1)),
+                         std::clamp(act.yPosition, 0, std::max(0, dims.y - 1)),
+                         std::clamp(act.zPosition, 0, std::max(0, dims.z - 1))};
+      if (!(wiz.ai.position == dest))
+        commands.move(wiz, dest);
+      executed = true;
+    }
+    if (executed) {
+      rt.countdownTicks = std::max(1, act.waitingTimeTicks);
+      if (rt.remainingActions > 0) {
+        --rt.remainingActions;
+        if (rt.remainingActions == 0)
+          rt.completed = true;
+      }
+      break;
+    }
+  }
+}
+
 void WizardFrame::cleanupMixedWizards() {
   for (auto &v : s.controllers) {
     const bool alive = living(c.world.creatures.at(v.actor));
     if (!alive)
       clearSelection(v);
+    if (alive)
+      tickWizardScriptedActions(v);
     if (!v.active) {
       maintainWizardStrategicDefense(v);
       continue;

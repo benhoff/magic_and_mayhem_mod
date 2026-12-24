@@ -99,6 +99,30 @@ void creditNativeOwnerDamage(Continuation &c, unsigned victim, int source,
     for (auto &summon : *c.native.mixedSummonSources)
       credit(summon);
 }
+void creditNativeOwnerHeal(Continuation &c, unsigned actor,
+                           unsigned accounted) {
+  auto credit = [&](NativeOwnerPlanner &p) {
+    if (!p.grouped || !p.grouped->replanning ||
+        !p.grouped->replanning->eventInputs || !p.grouped->replanning->previous)
+      return;
+    const auto members = nativeOwnerSourceActors(p);
+    if (p.actor == actor ||
+        std::find(members.begin(), members.end(), actor) != members.end()) {
+      model::addOwnerTaskReward(*p.grouped->replanning->previous, accounted);
+    }
+  };
+  if (c.native.ownerSources) {
+    for (auto &row : c.native.ownerSources->planners)
+      if (row.planner)
+        credit(*row.planner);
+  } else if (c.native.ownerPlanner) {
+    credit(*c.native.ownerPlanner);
+  }
+  if (c.native.mixedSummonSources) {
+    for (auto &summon : *c.native.mixedSummonSources)
+      credit(summon);
+  }
+}
 void creditNativeOwnerMovement(Continuation &c, unsigned actor,
                                unsigned accounted) {
   auto credit = [&](NativeOwnerPlanner &p) {

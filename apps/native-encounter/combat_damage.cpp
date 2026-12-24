@@ -664,12 +664,8 @@ void Combat::processHealthEvents(m::AutonomousCreature &a, m::Entry entry,
         credited *= 2u;
       if (amount < 0 || entry != m::Entry::signedHealth)
         cs::creditNativeOwnerDamage(c, a.ai.slot, sourceSlot, credited);
-      else {
-        auto &planner = *c.native.ownerPlanner;
-        auto &previous = planner.grouped->replanning->previous;
-        if (previous && planner.actor == a.ai.slot)
-          m::addOwnerTaskReward(*previous, credited);
-      }
+      else
+        cs::creditNativeOwnerHeal(c, a.ai.slot, credited);
     }
     if (event.kind == m::Effect::attribution && !a.block7c && aux &&
         c.native.wizards && c.native.wizards->economy.originalRules) {

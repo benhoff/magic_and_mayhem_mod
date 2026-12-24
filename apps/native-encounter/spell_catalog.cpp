@@ -595,7 +595,7 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
       tickPersistentZoneEffect(c, profile, commands, fx, s, desc, i, e);
       break;
     case cs::NativeExtendedEffectKind::totem:
-      tickTotemEffect(c, profile, commands, fx, s, desc, e);
+      tickTotemEffect(c, profile, commands, fx, s, desc, i, e);
       break;
     case cs::NativeExtendedEffectKind::terrainEdit:
       tickTerrainEditEffect(c, profile, fx, desc, i);

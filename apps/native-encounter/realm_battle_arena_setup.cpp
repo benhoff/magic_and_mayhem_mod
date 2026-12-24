@@ -284,6 +284,19 @@ void populateWizardsAndSpellbooks(DecodedRealmBattleInputs &d, Profile &p) {
     cs::NativeWizardController ctrl;
     ctrl.actor = w;
     ctrl.maximumMana = d.wizardMaxMana[w];
+    // Exact Chaos.exe 0x00592e42..0x00592e60 (1-2KB #07 G07): reset valid .wzd
+    // ACTION_01..10 scripted action countdowns on wizard spawn.
+    if (w < p.wizardScriptedActions.size()) {
+      for (const auto &act : p.wizardScriptedActions[w]) {
+        if (!act.valid || act.slot < 1u || act.slot > ctrl.scriptedActionTimers.size())
+          continue;
+        auto &rt = ctrl.scriptedActionTimers[act.slot - 1u];
+        rt.valid = true;
+        rt.completed = false;
+        rt.remainingActions = act.numberOfActions;
+        rt.countdownTicks = std::max(0, act.waitingTimeTicks);
+      }
+    }
     ctrl.producing = !d.powerPointsOnly;
     if (d.enableFullSpellbook) {
       const bool authenticSpellbook =

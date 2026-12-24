@@ -611,39 +611,44 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
   if (ctx.readyNow(82)) {
     std::vector<std::vector<unsigned>> candidateGroups;
     if (c.native.ownerSources) {
-      for (const auto &sp : c.native.ownerSources->planners) {
-        if (!sp.planner || int(sp.planner->owner) != ctx.owner)
-          continue;
-        std::vector<unsigned> members = sp.planner->members;
-        if (members.empty() && sp.planner->actor < c.world.creatures.size())
-          members.push_back(sp.planner->actor);
-        if (!members.empty())
-          candidateGroups.push_back(std::move(members));
+      // Exact Chaos.exe 0x0045db60 G02: require available mode-3 root group (parent == null).
+      if (c.native.ownerSources->storage.sources.mode == 3u) {
+        const auto &graph = c.native.ownerSources->storage.sources.graph;
+        for (const auto &sp : c.native.ownerSources->planners) {
+          if (!sp.planner || int(sp.planner->owner) != ctx.owner)
+            continue;
+          if (sp.source < graph.size() && graph[sp.source].parent.has_value())
+            continue;
+          std::vector<unsigned> members = sp.planner->members;
+          if (members.empty() && sp.planner->actor < c.world.creatures.size())
+            members.push_back(sp.planner->actor);
+          if (!members.empty())
+            candidateGroups.push_back(std::move(members));
+        }
       }
-    }
-    if (candidateGroups.empty()) {
+    } else {
       for (const auto &ord : s.strategic.orders) {
         if (!ord.complete && int(ord.owner) == ctx.owner && !ord.members.empty())
           candidateGroups.push_back(ord.members);
       }
-    }
-    if (candidateGroups.empty()) {
-      // Direct fixture fallback without pre-installed ownerSources: split into
-      // non-wizard squad and full owned army so a stationary wizard does not
-      // veto a moving escort group while still honoring all-or-nothing inside each group.
-      std::vector<unsigned> nonWizardOwned;
-      std::vector<unsigned> allOwned;
-      for (unsigned aid : ctx.allies) {
-        if (c.world.creatures[aid].ai.owner != ctx.owner)
-          continue;
-        allOwned.push_back(aid);
-        if (aid != v.actor)
-          nonWizardOwned.push_back(aid);
+      if (candidateGroups.empty()) {
+        // Direct fixture fallback without pre-installed ownerSources: split into
+        // non-wizard squad and full owned army so a stationary wizard does not
+        // veto a moving escort group while still honoring all-or-nothing inside each group.
+        std::vector<unsigned> nonWizardOwned;
+        std::vector<unsigned> allOwned;
+        for (unsigned aid : ctx.allies) {
+          if (c.world.creatures[aid].ai.owner != ctx.owner)
+            continue;
+          allOwned.push_back(aid);
+          if (aid != v.actor)
+            nonWizardOwned.push_back(aid);
+        }
+        if (!nonWizardOwned.empty())
+          candidateGroups.push_back(std::move(nonWizardOwned));
+        if (allOwned.size() >= 2u)
+          candidateGroups.push_back(std::move(allOwned));
       }
-      if (!nonWizardOwned.empty())
-        candidateGroups.push_back(std::move(nonWizardOwned));
-      if (allOwned.size() >= 2u)
-        candidateGroups.push_back(std::move(allOwned));
     }
 
     const unsigned hRange = unsigned(std::max(1, s.spells.at(82u).range));

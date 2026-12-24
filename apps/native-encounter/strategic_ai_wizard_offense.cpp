@@ -656,13 +656,17 @@ void evaluateSpatialEntanglingSpells(
   probe.height = 1u;
   probe.movementKind = 0u;
   const auto dims = c.world.dimensions;
-  auto stepPassable = [&](std::int32_t, std::int32_t, std::int32_t,
+  auto stepPassable = [&](std::int32_t fx, std::int32_t fy, std::int32_t fz,
                           std::int32_t tx, std::int32_t ty, std::int32_t tz) -> bool {
     if (tx < 1 || tx >= dims.x - 1 || ty < 1 || ty >= dims.y - 1 ||
         tz < 1 || tz >= dims.z - 1)
       return false;
-    const m::Cell q{tx, ty, tz};
-    return geom.legal(probe, q) && geom.ground(probe, q);
+    // Exact Chaos.exe 0x00414546 -> 0x00514360 (1-2KB #11 G05): validate
+    // directional step transition from (fx,fy,fz) to (tx,ty,tz) plus ground.
+    unsigned cat = 0u;
+    const m::Cell from{fx, fy, fz};
+    const m::Cell to{tx, ty, tz};
+    return geom.move(probe, from, to, cat) && geom.ground(probe, to);
   };
   auto alliesNearCell = [&](m::Cell cell, unsigned radius) -> unsigned {
     unsigned count = 0u;
@@ -677,9 +681,11 @@ void evaluateSpatialEntanglingSpells(
       continue; // Gooey Blob / Tangle Vine restrict ground units.
     const m::Cell clCell{cl.centroid.x, cl.centroid.y, cl.centroid.z};
     const auto approachPath = traceLineCells(clCell, wizard.ai.position, 16u);
+    const std::int32_t maxChokeWidth =
+        std::max<std::int32_t>(2, (dims.x + dims.y) >> 1);
     const auto choke = game::pe32AiFindChokepointAlongPath(
         approachPath, {wizard.ai.position.x, wizard.ai.position.y, wizard.ai.position.z},
-        2, 8, stepPassable,
+        2, maxChokeWidth, stepPassable,
         ctx.profile.navigationSeal.empty() ? dims.x : 0,
         ctx.profile.navigationSeal.empty() ? dims.y : 0);
 

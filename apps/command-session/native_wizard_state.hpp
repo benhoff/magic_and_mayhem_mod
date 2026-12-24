@@ -360,6 +360,15 @@ struct NativeWizardController {
   // Native fix for retail pause-stacking spell burst: track spells cast on the current tick.
   std::optional<unsigned> lastCastTick;
   std::array<std::uint8_t, 104> castSpellsThisTick{};
+  // Exact Chaos.exe 0x00592e42..0x00592e60 (1-2KB #07 G07): transient runtime countdowns
+  // for .wzd ACTION_01..10 scripted wizard actions (reset on spawn, not serialized in CMD1).
+  struct ScriptedActionRuntime {
+    bool valid = false;
+    bool completed = false;
+    int remainingActions = 0; // -1 = Infinite
+    int countdownTicks = 0;
+  };
+  std::array<ScriptedActionRuntime, 10> scriptedActionTimers{};
 };
 struct NativeWizardEffect {
   bool active = false;

@@ -18,8 +18,10 @@ void populateWizardStatsAndTypes(DecodedRealmBattleInputs &d, Profile &p) {
   p.wizardTeams = d.wizardTeams;
   p.wizardPe32ScaledStats.clear();
   p.wizardDifficultyModifiers.clear();
+  p.wizardScriptedActions.clear();
   p.wizardPe32ScaledStats.reserve(wizardCount);
   p.wizardDifficultyModifiers.reserve(wizardCount);
+  p.wizardScriptedActions.reserve(wizardCount);
   unsigned maxWizardHealth = 0u;
   for (unsigned w = 0; w < wizardCount; ++w) {
     const auto &wd = d.wizardDefs[w];
@@ -45,6 +47,7 @@ void populateWizardStatsAndTypes(DecodedRealmBattleInputs &d, Profile &p) {
         /*gameMode=*/0, p.pe32DifficultyTable);
     p.wizardDifficultyModifiers.push_back(diffMod);
     p.wizardPe32ScaledStats.push_back(scaledStats);
+    p.wizardScriptedActions.push_back(assets::normalizePe32WizardLoad(wd).actions);
 
     const unsigned mh = unsigned(std::max(1, scaledStats.health));
     const unsigned rawMm = unsigned(std::max(0, scaledStats.mana));

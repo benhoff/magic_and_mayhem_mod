@@ -532,7 +532,10 @@ bool advanceCastDeliveryFlight(const cs::Continuation &c,
       int(e.placement.parameters[3]), int(e.placement.parameters[4]),
       int(e.placement.parameters[5])};
   const int arcPeakZ = int(e.placement.parameters[6]);
-  if (desc.tracksTargetActor &&
+  const bool isTotemBolt =
+      e.placement.active && (e.placement.type == 0x2au || e.placement.type == 0x2eu);
+  const unsigned savedBoltType = isTotemBolt ? e.placement.type : 0u;
+  if ((desc.tracksTargetActor || isTotemBolt) &&
       ex.target < c.world.creatures.size() &&
       living(c.world.creatures.at(ex.target))) {
     const auto &tgt = c.world.creatures.at(ex.target);
@@ -555,6 +558,8 @@ bool advanceCastDeliveryFlight(const cs::Continuation &c,
       arcPeakZ > 0 ? int(std::lround(4.0 * t * (1.0 - t) * double(arcPeakZ))) : 0;
   setCastDeliveryPlacement(c, e, fxPos, fyPos, baseZ + arcZ, startFine,
                            endFine, arcPeakZ);
+  if (isTotemBolt)
+    e.placement.type = savedBoltType;
   const m::Cell curCell{int(e.placement.position[0]),
                         int(e.placement.position[1]),
                         int(e.placement.position[2])};
@@ -846,7 +851,24 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
                             cs::NativeWizardEffect &e) {
   if (!advanceCastDeliveryFlight(c, desc, e))
     return;
-  // Cast orb arrived at target/destination: activate authentic spell payload!
+  // Cast orb / totem bolt arrived at target/destination: activate payload!
+  if (e.placement.active &&
+      (e.placement.type == 0x2au || e.placement.type == 0x2eu)) {
+    auto &ex = *e.extended;
+    const unsigned boltType = e.placement.type;
+    const unsigned owner = ex.owner;
+    const unsigned source = ex.source;
+    const unsigned target = ex.target;
+    const int amount = ex.damage;
+    e.active = false;
+    e.extended.reset();
+    if (boltType == 0x2au) {
+      applyTotemOfLifeBoltImpact(c, profile, fx, s, owner, amount, target);
+    } else if (boltType == 0x2eu) {
+      applyGuardianTotemBoltImpact(c, profile, fx, s, owner, source, amount, target);
+    }
+    return;
+  }
   const unsigned spell = e.spell;
   if (desc.category == cs::NativeSpellCategory::specialSummon) {
     activateSpecialSummonDelivery(c, profile, commands, spell, e);

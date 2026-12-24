@@ -256,6 +256,7 @@ struct ZoneTickContext {
   cs::NativeWizardState &s;
   const Pe32SpellDescriptor &desc;
   cs::NativeExtendedEffect &ex;
+  unsigned effectSlot = 0u;
 };
 
 using ZonePulseFn = void (*)(ZoneTickContext &ctx);
@@ -370,6 +371,15 @@ bool enterEntangledBehavior6(cs::Continuation &c, const Profile &profile,
                              m::OwnedCreatureCommands &commands,
                              m::AutonomousCreature &a);
 void immobilizeStickyHazardTargets(ZoneTickContext &ctx, bool applyContactDamage);
+void applyTotemOfLifeBoltImpact(cs::Continuation &c, const Profile &profile,
+                                const cs::NativeConsequences &fx,
+                                cs::NativeWizardState &s, unsigned owner,
+                                int healAmount, unsigned targetSlot);
+void applyGuardianTotemBoltImpact(cs::Continuation &c, const Profile &profile,
+                                  const cs::NativeConsequences &fx,
+                                  cs::NativeWizardState &s, unsigned owner,
+                                  unsigned sourceSlot, int damage,
+                                  unsigned targetSlot);
 const std::array<ZonePulseFn, kHandlerKindCount> &totemPulseTable();
 void executeRaiseDeadGraveyardCollapse(cs::Continuation &c, const Profile &profile,
                                        const cs::NativeConsequences &fx,
@@ -420,6 +430,7 @@ void tickTotemEffect(cs::Continuation &c, const Profile &profile,
                      const cs::NativeConsequences &fx,
                      cs::NativeWizardState &s,
                      const Pe32SpellDescriptor &desc,
+                     unsigned slotIdx,
                      cs::NativeWizardEffect &e);
 void advanceSecondaryStatusesAndAlignment(cs::Continuation &c,
                                           const Profile &profile,

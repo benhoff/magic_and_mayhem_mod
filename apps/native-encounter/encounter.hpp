@@ -1,5 +1,6 @@
 #pragma once
 #include "../../assets/encrypted_cfg_catalog.hpp"
+#include "../../assets/wizard.hpp"
 #include "../../game/simulation/ai_decision_profile.hpp"
 #include "../../game/simulation/difficulty_artifacts.hpp"
 #include "../../game/simulation/pe32_creature_status_fsm.hpp"
@@ -234,6 +235,9 @@ struct Profile {
   std::array<game::Pe32SpeciesRankThresholds, 28> pe32SpeciesRankThresholds{};
   std::vector<game::Pe32WizardStats> wizardPe32ScaledStats;
   std::vector<std::int32_t> wizardDifficultyModifiers;
+  // Exact Chaos.exe 0x00592e42..0x00592e60 (1-2KB #07 G07): normalized ACTION_01..10
+  // scripted wizard actions loaded from each wizard's .wzd profile.
+  std::vector<std::vector<assets::Pe32LoadedWizardAction>> wizardScriptedActions;
   unsigned wizardBaseCombatRating(unsigned slot) const {
     if (slot < wizardPe32ScaledStats.size())
       return unsigned(std::max<std::int32_t>(0, wizardPe32ScaledStats[slot].combatRating));

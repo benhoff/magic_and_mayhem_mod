@@ -5,7 +5,131 @@
 #include <cmath>
 
 namespace mnm::encounter::spell_detail {
+
+void applyTotemOfLifeBoltImpact(cs::Continuation &c, const Profile &profile,
+                                const cs::NativeConsequences &fx,
+                                cs::NativeWizardState &s, unsigned owner,
+                                int healAmount, unsigned targetSlot) {
+  if (targetSlot >= c.world.creatures.size())
+    return;
+  auto &a = c.world.creatures[targetSlot];
+  if (!living(a))
+    return;
+  const unsigned before = a.ai.health;
+  fx.maintenance.health(a, std::max(1, healAmount), int(owner), true);
+  if (a.ai.health > before)
+    increment(s.heals);
+  auto &maint = c.maintenance.at(a.ai.slot);
+  if (s.economy.originalRules) {
+    // Exact Chaos.exe 0x00498b73..0x00498be7 (ET 42 / 0x2a):
+    // Only when poisoned (+0x114 != 0), draw SIM PRNG 0x006e1ac8 and cure via
+    // 0x00516150 strictly when rollPct > floor(100 * SPELL[65].Strength / (Strength + MR)).
+    const auto &pestMeta = spellMetaFor(s, 65u);
+    const int pestStr =
+        pestMeta.strength > 0 ? pestMeta.strength : game::kPe32PestilenceDefaultStrength;
+    if (maint.status114 > 0u) {
+      const auto cure = game::pe32EvaluateTotemOfLifePoisonCure(
+          true, m::nextRandom(c.native.random),
+          targetMagicResist(c, profile, a), pestStr);
+      if (cure.cured)
+        maint.status114 = 0u;
+    }
+  } else {
+    maint.status8d5 = 0;
+    maint.status114 = 0;
+  }
+}
+
+void applyGuardianTotemBoltImpact(cs::Continuation &c, const Profile &profile,
+                                  const cs::NativeConsequences &fx,
+                                  cs::NativeWizardState &s, unsigned owner,
+                                  unsigned sourceSlot, int damage,
+                                  unsigned targetSlot) {
+  if (targetSlot >= c.world.creatures.size())
+    return;
+  auto &target = c.world.creatures[targetSlot];
+  if (!living(target))
+    return;
+  if (!isTargetMagicImmune(c, targetSlot, &profile)) {
+    fx.damage(target, std::max(1, damage), int(owner), sourceSlot);
+    // Exact Chaos.exe 0x004970e0 (EffectType 0x2e Guardian bolt impact): sets +0x815 = 1
+    // so autonomous AI priority response (0x005195da) triggers Guardian avoidance retreat.
+    target.ai.flag815 = 1u;
+    increment(s.impacts);
+  }
+}
+
 namespace {
+
+bool spawnTotemBoltEffect(ZoneTickContext &ctx, unsigned effectType,
+                          unsigned spellId, int muzzleZ,
+                          const m::AutonomousCreature &target,
+                          int payloadAmount) {
+  // Scan existing inactive slots ONLY (no reallocation of ctx.s.effects while
+  // tickTotemEffect holds a reference to the parent totem).
+  unsigned freeSlot = UINT32_MAX;
+  for (unsigned j = ctx.effectSlot + 1u; j < ctx.s.effects.size(); ++j) {
+    if (!ctx.s.effects[j].active) {
+      freeSlot = j;
+      break;
+    }
+  }
+  if (freeSlot == UINT32_MAX) {
+    for (unsigned j = 0u; j < ctx.effectSlot && j < ctx.s.effects.size(); ++j) {
+      if (!ctx.s.effects[j].active) {
+        freeSlot = j;
+        break;
+      }
+    }
+  }
+  const auto dims = ctx.c.world.dimensions;
+  const int spanFx = std::max(1, dims.x * 32);
+  const int spanFy = std::max(1, dims.y * 32);
+  const int maxFz = std::max(0, dims.z * 16 - 1);
+  const std::array<int, 3> startFine{
+      wrapCoord(ctx.ex.aim.x * 32 + 16, spanFx),
+      wrapCoord(ctx.ex.aim.y * 32 + 16, spanFy),
+      std::clamp(muzzleZ * 16, 0, maxFz)};
+  const std::array<int, 3> endFine{
+      wrapCoord(target.finePosition.x + 16, spanFx),
+      wrapCoord(target.finePosition.y + 16, spanFy),
+      std::clamp(target.finePosition.z + 12, 0, maxFz)};
+  const int dx = game::pe32TorusSignedDelta(endFine[0], startFine[0], spanFx);
+  const int dy = game::pe32TorusSignedDelta(endFine[1], startFine[1], spanFy);
+  const double distXY = std::hypot(double(dx), double(dy));
+  // Fast totem bolt horizontal speed (~72 fine units/tick, ~2.25 tiles/tick):
+  // adjacent/close targets (<= 2.25 tiles) arrive in 1 tick while mid/long range
+  // bolts (>= 3 tiles) travel across 2..5 ticks as active ET 0x2a / 0x2e bolts.
+  constexpr double kTotemBoltSpeedFine = 72.0;
+  const unsigned flightTicks =
+      std::max(1u, unsigned(std::ceil(distXY / kTotemBoltSpeedFine)));
+  if (freeSlot == UINT32_MAX || (flightTicks == 1u && freeSlot < ctx.effectSlot))
+    return false;
+
+  auto &bolt = ctx.s.effects[freeSlot];
+  const unsigned nextGen = bolt.generation + 1u;
+  bolt = {};
+  bolt.active = true;
+  bolt.generation = nextGen ? nextGen : 1u;
+  bolt.spell = spellId;
+  cs::NativeExtendedEffect bex{};
+  bex.kind = cs::NativeExtendedEffectKind::castDelivery;
+  bex.owner = ctx.ex.owner;
+  bex.source = ctx.ex.source;
+  bex.target = target.ai.slot;
+  bex.origin = {ctx.ex.aim.x, ctx.ex.aim.y, muzzleZ};
+  bex.aim = target.ai.position;
+  bex.damage = payloadAmount;
+  bex.pulseInterval = flightTicks;
+  bex.pulseCounter = 0u;
+  bex.remainingTicks = flightTicks + 4u;
+  bex.resolved = false;
+  bolt.extended = std::move(bex);
+  setCastDeliveryPlacement(ctx.c, bolt, startFine[0], startFine[1], startFine[2],
+                           startFine, endFine, 0);
+  bolt.placement.type = effectType;
+  return true;
+}
 
 void pulseTotemOfLife(ZoneTickContext &ctx) {
   // Exact Chaos.exe 0x004912d0 (Effect::TickTotemOfLife):
@@ -41,9 +165,6 @@ void pulseTotemOfLife(ZoneTickContext &ctx) {
           : int(ctx.desc.defaultDuration);
   const std::int32_t maxSubRange =
       static_cast<std::int32_t>(std::max<int>(int(ctx.ex.radius), std::max(1, spellDurRange))) << 5;
-  const auto &pestMeta = spellMetaFor(ctx.s, 65u);
-  const int pestStr =
-      pestMeta.strength > 0 ? pestMeta.strength : game::kPe32PestilenceDefaultStrength;
   const std::size_t count = ctx.c.world.creatures.size();
   if (count == 0u)
     return;
@@ -68,25 +189,12 @@ void pulseTotemOfLife(ZoneTickContext &ctx) {
     if (!hasQuarterSubLos3D(ctx.c, ctx.profile, ctx.s, losStart, losEnd,
                             maxSubRange, false))
       continue;
-    const unsigned before = a.ai.health;
-    ctx.fx.maintenance.health(a, std::max(1, ctx.ex.damage), int(ctx.ex.owner), true);
-    if (a.ai.health > before)
-      increment(ctx.s.heals);
-    auto &maint = ctx.c.maintenance.at(a.ai.slot);
-    if (ctx.s.economy.originalRules) {
-      // Exact Chaos.exe 0x00498b73..0x00498be7 (ET 42 / 0x2a):
-      // Only when poisoned (+0x114 != 0), draw SIM PRNG 0x006e1ac8 and cure via
-      // 0x00516150 strictly when rollPct > floor(100 * SPELL[65].Strength / (Strength + MR)).
-      if (maint.status114 > 0u) {
-        const auto cure = game::pe32EvaluateTotemOfLifePoisonCure(
-            true, m::nextRandom(ctx.c.native.random),
-            targetMagicResist(ctx.c, ctx.profile, a), pestStr);
-        if (cure.cured)
-          maint.status114 = 0u;
-      }
-    } else {
-      maint.status8d5 = 0;
-      maint.status114 = 0;
+    // Exact Chaos.exe 0x00491481 (512B-1K #54 G07): spawn traveling EffectType 0x2a
+    // heal bolt (falling back to immediate delivery if effect pool is exhausted or
+    // 1-tick bolt wraps below current slot), advance cursor, and record discovery.
+    if (!spawnTotemBoltEffect(ctx, 0x2au, ctx.desc.spellId, muzzleZ, a, ctx.ex.damage)) {
+      applyTotemOfLifeBoltImpact(ctx.c, ctx.profile, ctx.fx, ctx.s, ctx.ex.owner,
+                                 ctx.ex.damage, a.ai.slot);
     }
     ctx.ex.target = static_cast<unsigned>((idx + 1u) % count);
     ++ctx.ex.appliedCount;
@@ -163,12 +271,12 @@ void pulseGuardianTotem(ZoneTickContext &ctx) {
   }
   if (!bestTarget)
     return;
-  if (!isTargetMagicImmune(ctx.c, bestTarget->ai.slot, &ctx.profile)) {
-    ctx.fx.damage(*bestTarget, std::max(1, ctx.ex.damage), int(ctx.ex.owner), ctx.ex.source);
-    // Exact Chaos.exe 0x004970e0 (EffectType 0x2e Guardian bolt impact): sets +0x815 = 1
-    // so autonomous AI priority response (0x005195da) triggers Guardian avoidance retreat.
-    bestTarget->ai.flag815 = 1u;
-    increment(ctx.s.impacts);
+  // Exact Chaos.exe 0x00491100..0x0049128d (512B-1K #20 G07): spawn traveling
+  // EffectType 0x2e Guardian bolt delivering damage + flag815=1 on arrival.
+  if (!spawnTotemBoltEffect(ctx, 0x2eu, ctx.desc.spellId, muzzleZ, *bestTarget,
+                            ctx.ex.damage)) {
+    applyGuardianTotemBoltImpact(ctx.c, ctx.profile, ctx.fx, ctx.s, ctx.ex.owner,
+                                 ctx.ex.source, ctx.ex.damage, bestTarget->ai.slot);
   }
   ++ctx.ex.appliedCount;
   // Exact Chaos.exe 0x0049128d (512B-1K #20 G07): record local-player spell-journal
@@ -543,7 +651,7 @@ bool stepTotemWarmup(cs::Continuation &c, const Profile &profile, cs::NativeWiza
 void tickTotemEffect(cs::Continuation &c, const Profile &profile,
                      m::OwnedCreatureCommands &commands, const cs::NativeConsequences &fx,
                      cs::NativeWizardState &s, const Pe32SpellDescriptor &desc,
-                     cs::NativeWizardEffect &e) {
+                     unsigned slotIdx, cs::NativeWizardEffect &e) {
   if (stepTotemWarmup(c, profile, s, desc, e))
     return;
   auto &ex = *e.extended;
@@ -551,7 +659,7 @@ void tickTotemEffect(cs::Continuation &c, const Profile &profile,
     setTotemColumnBlocked(c, profile, ex.aim, true, e.spell);
   if (ex.pulseCounter == 0) {
     const unsigned beforeApplied = ex.appliedCount;
-    ZoneTickContext zctx{c, profile, commands, fx, s, desc, ex};
+    ZoneTickContext zctx{c, profile, commands, fx, s, desc, ex, slotIdx};
     if (const auto pulseFn = totemPulseTable()[kindIdx(desc.kind)])
       pulseFn(zctx);
     // Exact Chaos.exe 0x00491100 (Guardian) & 0x00491481 (Totem of Life):
