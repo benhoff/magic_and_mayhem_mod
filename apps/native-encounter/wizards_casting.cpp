@@ -675,8 +675,17 @@ void WizardFrame::castSpell(unsigned actor, unsigned spell, unsigned target, m::
     }
     cs::NativePendingCast pc;
     pc.spell = spell;
+    const bool isSummon = cs::isSummonSpell(spell);
+    const bool isGround = cs::spellTargetsGround(spell);
+    const bool isThrowArcSpell =
+        isSummon || spell == 33u || spell == 35u || spell == 38u || spell == 43u ||
+        spell == 50u || spell == 52u || spell == 58u || spell == 62u || spell == 65u ||
+        spell == 68u || spell == 69u || spell == 70u || spell == 75u || spell == 76u ||
+        spell == 77u || spell == 81u || spell == 91u || spell == 92u || spell == 93u ||
+        spell == 94u || spell == 95u || spell == 96u || spell == 102u;
     const bool hasValidActorTarget =
-        !cs::isSummonSpell(spell) && !cs::spellTargetsGround(spell) &&
+        !isSummon && spell != 55u &&
+        (!isGround || spell == 52u || (s.economy.originalRules && isThrowArcSpell)) &&
         target < c.world.creatures.size();
     pc.target = hasValidActorTarget ? target : UINT32_MAX;
     pc.aim = aim;
@@ -685,7 +694,7 @@ void WizardFrame::castSpell(unsigned actor, unsigned spell, unsigned target, m::
     pc.totalTicks = s.spellMeta[spell].castWindup;
     pc.casterHealthAtStart = c.world.creatures.at(actor).ai.health;
     pc.reservedManaFixed = 0;
-    pc.targetIsActor = cs::spellTargetsActor(spell) && hasValidActorTarget;
+    pc.targetIsActor = cs::spellTargetsActor(spell) && !isGround && hasValidActorTarget;
     ctrl.pendingCast = pc;
     return;
   }

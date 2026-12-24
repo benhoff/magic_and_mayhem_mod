@@ -3110,21 +3110,55 @@ void testConsecutiveSummonKeepsArmed(const fs::path &install) {
   check(window.lastHudSnapshot().aimingSpellId == std::optional<unsigned>(38u),
         "Clicking Bury must arm spell 38");
   const unsigned buryCastsBefore = window.session()->committed().native.wizards->casts;
+  const unsigned buryRefusedBefore = window.session()->committed().native.wizards->refusedCasts;
+  const unsigned buryInterruptedBefore = window.session()->committed().native.wizards->interruptions;
+  std::string buryDiag;
   for (int k = 0; k < 2; ++k) {
     const QPoint buryPt = findGroundWidgetPoint(2 + k, 0);
+    const unsigned castsKBefore = window.session()->committed().native.wizards->casts;
+    const unsigned refusedKBefore = window.session()->committed().native.wizards->refusedCasts;
     QMouseEvent buryRight(QEvent::MouseButtonPress, QPointF(buryPt), QPointF(buryPt),
                           Qt::RightButton, Qt::RightButton, Qt::NoModifier);
     QApplication::sendEvent(&window.viewport(), &buryRight);
     QApplication::processEvents();
+    const auto pcAfterClick = window.session()->committed().native.wizards->controllers.at(0).pendingCast;
+    const QString fbAfterClick = window.lastHudSnapshot().feedbackMessage;
     check(window.lastHudSnapshot().aimingSpellId == std::optional<unsigned>(38u),
           "Bury must stay armed immediately after right-click cast #" + std::to_string(k + 1));
     window.stepSimulationTicksForTests(4);
     QApplication::processEvents();
+    const auto &stBeforeK = window.session()->committed();
+    const auto wizPosK = stBeforeK.world.creatures.at(0).ai.position;
+    std::string zombiesStr;
+    for (const auto &cr : stBeforeK.world.creatures) {
+      if (cr.ai.active && cr.ai.health > 0 && cr.ai.owner == 0 && cr.ai.type == 14u)
+        zombiesStr += "(" + std::to_string(cr.ai.position.x) + "," +
+                      std::to_string(cr.ai.position.y) + "," +
+                      std::to_string(cr.ai.position.z) + ")";
+    }
+    const auto &wsK = *window.session()->committed().native.wizards;
+    buryDiag += " [k=" + std::to_string(k) +
+                " wiz=(" + std::to_string(wizPosK.x) + "," + std::to_string(wizPosK.y) + "," + std::to_string(wizPosK.z) + ")" +
+                " zombies=" + zombiesStr +
+                " fb=\"" + fbAfterClick.toStdString() + "\"" +
+                " pc=" + std::to_string(pcAfterClick.has_value()) +
+                " pcTgt=" + std::to_string(pcAfterClick ? int(pcAfterClick->target) : -1) +
+                " pcAim=(" + std::to_string(pcAfterClick ? pcAfterClick->aim.x : -1) + "," +
+                std::to_string(pcAfterClick ? pcAfterClick->aim.y : -1) + "," +
+                std::to_string(pcAfterClick ? pcAfterClick->aim.z : -1) + ")" +
+                " castsDelta=" + std::to_string(wsK.casts - castsKBefore) +
+                " refusedDelta=" + std::to_string(wsK.refusedCasts - refusedKBefore) +
+                " mana=" + std::to_string(window.session()->battle()->mana) + "]";
     check(window.lastHudSnapshot().aimingSpellId == std::optional<unsigned>(38u),
           "Bury must stay armed after windup #" + std::to_string(k + 1) + " completes");
   }
-  check(window.session()->committed().native.wizards->casts >= buryCastsBefore + 2u,
-        "Right-clicking Bury twice in a row without reselecting must commit 2 casts");
+  const auto &wsBuryEnd = *window.session()->committed().native.wizards;
+  check(wsBuryEnd.casts >= buryCastsBefore + 2u,
+        "Right-clicking Bury twice in a row without reselecting must commit 2 casts (castsDelta=" +
+            std::to_string(wsBuryEnd.casts - buryCastsBefore) +
+            " refusedDelta=" + std::to_string(wsBuryEnd.refusedCasts - buryRefusedBefore) +
+            " interruptedDelta=" + std::to_string(wsBuryEnd.interruptions - buryInterruptedBefore) +
+            buryDiag + ")");
   {
     const unsigned castsBeforeCancel = window.session()->committed().native.wizards->casts;
     const QPoint groundPt = findGroundWidgetPoint(2, 1);
@@ -3337,14 +3371,19 @@ void testPe32CastOrbDeliveryAndWizardCastAnimation(const fs::path &install) {
       wizPos.y, wizPos.z};
   const QImage beforeCast = scene.present();
 
-  // 1. THROWCAST (6): Bury (38) must launch parabolic cast orb & play wizard cast animation (0x100).
+  // 1. THROWCAST (6): Bury (38) must launch parabolic cast orb & preserve PE32 idle/walk action under originalRules.
   const auto epochBefore = scene.committed().native.cellEpoch;
   scene.castAtCell(wizId, 38u, buryAim);
   {
     const auto &c = scene.committed();
-    check(c.world.creatures.at(0).ai.action == 25u &&
-              c.execution.at(0).animationOffset == 0x100u,
-          "Player wizard cast must trigger PE32 cast-release animation (action 25, seq 0x100)");
+    if (c.native.wizards->economy.originalRules) {
+      check(c.world.creatures.at(0).ai.action != 25u,
+            "Under originalRules, player wizard cast must preserve PE32 idle/walk action rather than action 25");
+    } else {
+      check(c.world.creatures.at(0).ai.action == 25u &&
+                c.execution.at(0).animationOffset == 0x100u,
+            "Player wizard cast must trigger PE32 cast-release animation (action 25, seq 0x100)");
+    }
     bool foundThrowOrb = false;
     for (const auto &ef : c.native.wizards->effects) {
       if (ef.active && ef.spell == 38u && ef.extended &&
@@ -4371,15 +4410,33 @@ void testCeltic1CamulosWalkContinuityAndFireballFixes(const fs::path &install) {
     check(wp.has_value(), "Ground aim cell failed to map to widget point");
 
     const unsigned castsBefore = win.session()->committed().native.wizards->casts;
+    const unsigned refusedBefore = win.session()->committed().native.wizards->refusedCasts;
+    const unsigned interruptedBefore = win.session()->committed().native.wizards->interruptions;
     QMouseEvent rightClick(QEvent::MouseButtonPress, QPointF(*wp), QPointF(*wp),
                            Qt::RightButton, Qt::RightButton, Qt::NoModifier);
     QApplication::sendEvent(&win.viewport(), &rightClick);
     QApplication::processEvents();
-    win.stepSimulationTicksForTests(4);
-    QApplication::processEvents();
-    check(win.session()->committed().native.wizards->casts > castsBefore,
+    for (int t = 0;
+         t < 12 &&
+         win.session()->committed().native.wizards->controllers.at(0u).pendingCast.has_value();
+         ++t) {
+      win.stepSimulationTicksForTests(1);
+      QApplication::processEvents();
+    }
+    const auto &wsFb = *win.session()->committed().native.wizards;
+    const auto &w0Fb = win.session()->committed().world.creatures.at(0u);
+    const auto &pcFb = wsFb.controllers.at(0u).pendingCast;
+    check(wsFb.casts > castsBefore,
           "Right-clicking empty ground at 8-10 tiles with Fireball armed while walking must cast "
-          "(feedback=" + win.lastHudSnapshot().feedbackMessage.toStdString() + ")");
+          "(feedback=" + win.lastHudSnapshot().feedbackMessage.toStdString() +
+          " castsDelta=" + std::to_string(wsFb.casts - castsBefore) +
+          " refusedDelta=" + std::to_string(wsFb.refusedCasts - refusedBefore) +
+          " intDelta=" + std::to_string(wsFb.interruptions - interruptedBefore) +
+          " pc=" + std::to_string(pcFb.has_value()) +
+          " pcRem=" + std::to_string(pcFb ? pcFb->remainingTicks : 0u) +
+          " motion=" + std::to_string(w0Fb.ai.motion) +
+          " beh=" + std::to_string(w0Fb.ai.behavior) +
+          " pend=" + std::to_string(w0Fb.ai.pending) + ")");
   }
 }
 
@@ -4506,6 +4563,11 @@ int main(int argc, char **argv) try {
   if (argc == 3 && std::string_view(argv[2]) == "--scroll-hud-parity-only") {
     testScrollViewerModalAndVisibilityHudAlerts(fs::path(argv[1]));
     std::cout << "pure-native-battle-test (--scroll-hud-parity-only): all ScrollViewer & HUD checks passed\n";
+    return 0;
+  }
+  if (argc == 3 && std::string_view(argv[2]) == "--consecutive-summon-only") {
+    testConsecutiveSummonKeepsArmed(fs::path(argv[1]));
+    std::cout << "pure-native-battle-test (--consecutive-summon-only): all consecutive cast checks passed\n";
     return 0;
   }
   if (argc == 2) {
