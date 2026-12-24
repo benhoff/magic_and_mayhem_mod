@@ -105,6 +105,28 @@ class WizardFrame {
   void castSpellImmediate(unsigned actor, unsigned spell, unsigned target, m::Cell aim);
   void castSpell(unsigned actor, unsigned spell, unsigned target, m::Cell aim);
 
+  int measureSpellAnimationFrames(unsigned asset, unsigned seq,
+                                  const char *label) const;
+  void installSelectedPlan(cs::NativeWizardController &v,
+                           cs::NativeWizardPlan p, int life, float score,
+                           bool weighted);
+  void finishWizardSelection(cs::NativeWizardController &v);
+  void competeWithStrategicDefense(cs::NativeWizardController &v,
+                                   std::optional<cs::NativeWizardPlan> &chosen);
+  int computeFullTacticalPlanLifetime(const cs::NativeWizardController &v,
+                                      const cs::NativeWizardPlan &p);
+  void queueStandWalkAndResume(cs::NativeWizardController &v,
+                               const cs::NativeWizardPlan &p, int &life);
+  void selectFullTacticalWizardPlan(cs::NativeWizardController &v, int &budget);
+  std::optional<cs::NativeWizardPlan> evaluateLegacyDynamicSummon(
+      const cs::NativeWizardController &v, const m::AutonomousCreature &wizard,
+      cs::NativeWizardPlan base);
+  std::optional<cs::NativeWizardPlan> evaluateLegacyClassicSummon(
+      const m::AutonomousCreature &wizard, cs::NativeWizardPlan base,
+      bool canFaun, int ready, int faunReady) const;
+  std::optional<float> evaluateLegacyWizardCandidate(
+      cs::NativeWizardController &v, unsigned family, int &remaining);
+  int computeLegacyPlanLifetime(const cs::NativeWizardPlan &p);
   void select(cs::NativeWizardController &v, int &budget);
   bool execute(cs::NativeWizardController &v);
   void retire(cs::NativeWizardController &v);
