@@ -600,6 +600,8 @@ def evaluate_semantic_assertions(
             "restoredUnlockedDoors": imp.get("restoredUnlockedDoors", 0),
             "restoredCompletedEvents": imp.get("restoredCompletedEvents", 0),
             "restoredActiveEvents": imp.get("restoredActiveEvents", 0),
+            "restoredInventoryItems": imp.get("restoredInventoryItems", 0),
+            "restoredDiplomacyPairs": imp.get("restoredDiplomacyPairs", 0),
             "unplaced": unplaced,
             "restoredFlags": imp.get("restoredFlags", 0),
         },

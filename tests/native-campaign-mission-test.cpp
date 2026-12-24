@@ -5141,7 +5141,33 @@ int main(int argc, char **argv) try {
             static_cast<std::size_t>(testDoor.minCorner.x);
         sw.mapCells[dIdx] = {0u, 0u};
 
-        sw.stateSlots.push_back({0u, true, "Cornelius", 0});
+        // State slots with mid-mission diplomacy flip: Cornelius (0) & Camulos (1)
+        // start HOSTILE in Celtic.cfg R1, but saved state flipped them to FRIENDLY +
+        // shared vision + alliance lock!
+        mnm::assets::SavedWorldStateSlot slotCorn;
+        slotCorn.slot = 0u;
+        slotCorn.isHuman = true;
+        slotCorn.name = "Cornelius";
+        slotCorn.wizardIndex = 0;
+        slotCorn.hasDiplomacy = true;
+        slotCorn.friendly[0] = 1u;
+        slotCorn.friendly[1] = 1u;
+        slotCorn.canView[1] = 1u;
+        slotCorn.allianceLocked[1] = 1u;
+        sw.stateSlots.push_back(slotCorn);
+
+        mnm::assets::SavedWorldStateSlot slotCam;
+        slotCam.slot = 1u;
+        slotCam.isHuman = false;
+        slotCam.name = "Camulos";
+        slotCam.wizardIndex = 1;
+        slotCam.hasDiplomacy = true;
+        slotCam.friendly[0] = 1u;
+        slotCam.friendly[1] = 1u;
+        slotCam.canView[0] = 1u;
+        slotCam.allianceLocked[0] = 1u;
+        sw.stateSlots.push_back(slotCam);
+
         const auto pScr = rSess.config().coordTransform.toScript(pCell);
         mnm::assets::SavedWorldCreature cw;
         cw.creatureId = 0u;
@@ -5154,6 +5180,10 @@ int main(int argc, char **argv) try {
         cw.manaFp8 = 40 * 256;
         cw.maxMana = 50;
         cw.owner = 0;
+        // Carried inventory: key (51, 2 charges), Garlic ingredient (101 -> ing 4), relic (118)
+        cw.inventory.push_back({0u, 51u, 0u, 0u, 0u, 2u, 1u});
+        cw.inventory.push_back({1u, 101u, 0u, 0u, 0u, 1u, 1u});
+        cw.inventory.push_back({2u, 118u, 0u, 0u, 0u, 1u, 1u});
         sw.creatures.push_back(cw);
 
         // 1 dropped relic (Tincal=99) + 1 Mana Sprite (19)
@@ -5198,6 +5228,21 @@ int main(int argc, char **argv) try {
         require(rep.restoredCompletedEvents == 2u && rSess.runner().isCompleted(1u) &&
                     rSess.runner().isCompleted(2u) && rSess.runner().elapsedTicks() == 249u,
                 "expected EVENT_1 and EVENT_2 restored as completed at tick 249");
+        require(rep.restoredInventoryItems == 3u &&
+                    rSess.continuation().world.creatures[0].inventoryCount == 3u &&
+                    rSess.actorHasDoorKey(0u, 51) &&
+                    rSess.awardedIngredients().count(4u) == 1u &&
+                    rSess.gainedItems().count(118) == 1u &&
+                    rSess.continuation().native.wizards->controllers[0].spellbook.ingredients[4] >= 1u,
+                "expected carried key/ingredient/relic inventory restored onto Cornelius");
+        const int camOwner = rSess.ownerForArmy("Camulos");
+        require(rep.restoredDiplomacyPairs == 2u &&
+                    rSess.runner().diplomacy().areFriendly("Cornelius", "Camulos") &&
+                    rSess.runner().diplomacy().canView("Cornelius", "Camulos") &&
+                    rSess.runner().diplomacy().isAllianceLocked("Cornelius", "Camulos") &&
+                    camOwner >= 0 && camOwner < 8 &&
+                    rSess.continuation().world.relation[0][static_cast<std::size_t>(camOwner)] == 1u,
+                "expected mid-mission diplomacy flip + shared vision + alliance lock restored");
 
         // Stepping must NOT re-fire already-completed EVENT_1 (+50 XP)!
         rSess.step();

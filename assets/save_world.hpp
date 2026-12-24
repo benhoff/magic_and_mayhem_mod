@@ -12,9 +12,13 @@ struct WorldBlock {
 // Semantic PE32 battle state-slot (army/player) extracted from eight-state-slots (0x00465870).
 struct SavedWorldStateSlot {
     std::uint32_t slot=0; // 0..7 army slot index
-    bool isHuman=false; // +0x00 nonzero for human player army
-    std::string name; // +0x4c (32 bytes, e.g. "Cornelius", "Camulos", "Wandering")
-    std::int32_t wizardIndex=-1; // +0x14c index into SavedGame::wizards
+    bool isHuman=false; // +0x00 (struct +0x04) nonzero for human player army
+    std::string name; // +0x4c (struct +0x50, 32+ bytes, e.g. "Cornelius", "Camulos", "Wandering")
+    std::int32_t wizardIndex=-1; // +0x14c (struct +0x150) index into SavedGame::wizards
+    bool hasDiplomacy=false; // true when decoded from 0x150 eight-state-slots record
+    std::array<std::uint8_t,8> friendly{}; // +0x14 (struct +0x18) per-army F/E relation bytes
+    std::array<std::uint8_t,8> canView{}; // +0x1c (struct +0x20) per-army shared-vision bytes
+    std::array<std::uint8_t,8> allianceLocked{}; // +0x24 (struct +0x28) per-army alliance-lock bytes
 };
 // Semantic PE32 animation reference serialized by Anim::Save (0x00465180):
 //   animId == 0xffffffff -> 4-byte null marker
@@ -48,6 +52,22 @@ struct SavedWorldCreatureCommand {
                arg18 == o.arg18 && arg1c == o.arg1c && effectIndex == o.effectIndex;
     }
 };
+// Semantic PE32 carried inventory slot from Creature::Save (0x00525788, 42 * 24 bytes at +0x17c).
+struct SavedWorldInventoryItem {
+    std::uint32_t slotIndex=0u; // 0..41
+    std::uint32_t objectType=0u; // +0x00 item kind (0..122: food, 19=ManaSprite, 51/16=Keys, 97..117=Ingredients, 118..122=Relics)
+    std::uint32_t magnitude=0u; // +0x04 restore/value magnitude
+    std::uint32_t field08=0u; // +0x08 aux word
+    std::uint32_t field0c=0u; // +0x0c aux word
+    std::uint32_t charges=0u; // +0x10 uses remaining / count
+    std::uint32_t available=0u; // +0x14 nonzero when slot is active
+    bool operator==(const SavedWorldInventoryItem& o) const {
+        return slotIndex == o.slotIndex && objectType == o.objectType &&
+               magnitude == o.magnitude && field08 == o.field08 &&
+               field0c == o.field0c && charges == o.charges &&
+               available == o.available;
+    }
+};
 // Semantic PE32 battle creature extracted from creatures (0x00524df0 / 0x00527310).
 struct SavedWorldCreature {
     std::uint32_t creatureId=0; // esi+0x00 pool ID (matches ScriptState::characters.creatureId)
@@ -67,6 +87,7 @@ struct SavedWorldCreature {
     std::int32_t summonerId=-1; // pre[16] when pre[15] != 0, else -1
     SavedWorldAnimRef primaryAnim{};
     SavedWorldAnimRef secondaryAnim{};
+    std::vector<SavedWorldInventoryItem> inventory; // active entries from 42*24 inventory array (+0x17c)
     std::uint32_t modeKind=0u; // esi+0x7cd (when != 0 && != 2, modeEffectRef + modeAnim follow)
     std::uint32_t modeEffectRef=0xffffffffu; // EffectManager::GetIndex([esi+0x7f1])
     SavedWorldAnimRef modeAnim{}; // esi+0x7d5

@@ -318,7 +318,7 @@ CampaignWizardProfile wizardProfileFromDefinition(const assets::WizardDefinition
             p.name = p.name.substr(1, p.name.size() - 2);
     }
     if (def.stats.maxMana)
-        p.maxMana = std::clamp(*def.stats.maxMana, 0, 200);
+        p.maxMana = std::clamp(*def.stats.maxMana, 0, 1000);
     if (def.stats.maxHealth)
         p.maxHealth = std::clamp(*def.stats.maxHealth, 0, 800);
     if (def.stats.controlLimit)
@@ -547,7 +547,7 @@ CampaignProgression CampaignProgression::startNew(std::array<RealmTopology, 3> t
     prog.selectedLocalRegion_ = 1u;
 
     prog.playerName_ = starter.name;
-    prog.maxMana_ = std::clamp(starter.maxMana, 0, 200);
+    prog.maxMana_ = std::clamp(starter.maxMana, 0, 1000);
     prog.maxHealth_ = std::clamp(starter.maxHealth, 0, 800);
     prog.controlLimit_ = std::clamp(starter.controlLimit, 0, 40);
     prog.magicResistance_ = std::clamp(starter.magicResistance, 0, 1000);

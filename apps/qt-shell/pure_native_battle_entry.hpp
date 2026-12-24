@@ -98,12 +98,20 @@ struct EmbeddedPureNativeBattleSummary {
   std::string realmLabel;
   std::uint32_t seed = 0;
   unsigned mana = 0;
+  unsigned maxMana = 0;
   bool spellbookEnabled = false;
   bool powerBattle = false;
   std::vector<unsigned> summonSpells;
   unsigned wizardCount = 0;
   unsigned survivingFactions = 0;
   std::vector<unsigned> wizardTeams;
+  bool isMission = false;
+  std::int32_t missionDifficulty = 0;
+  std::size_t activeWorldObjects = 0;
+  std::size_t openPortals = 0;
+  std::size_t completedEvents = 0;
+  std::size_t totalInventoryItems = 0;
+  std::uint64_t scenarioTick = 0;
 };
 
 struct EmbeddedPureNativeTutorialSnapshot {

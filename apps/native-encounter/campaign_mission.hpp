@@ -339,6 +339,8 @@ public:
     std::uint32_t restoredUnlockedDoors = 0;
     std::uint32_t restoredCompletedEvents = 0;
     std::uint32_t restoredActiveEvents = 0;
+    std::uint32_t restoredInventoryItems = 0;
+    std::uint32_t restoredDiplomacyPairs = 0;
     std::int32_t playerHealth = 0;
     std::int32_t playerMaxHealth = 0;
     std::int32_t playerManaFp8 = 0;

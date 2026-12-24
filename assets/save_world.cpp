@@ -141,6 +141,12 @@ void Reader::parse() {
                         SavedWorldStateSlot s;
                         s.slot=i;
                         s.isHuman=persistence_detail::word(c.b,slotOff)!=0u;
+                        s.hasDiplomacy=true;
+                        for(std::size_t k=0;k<8u;++k) {
+                            s.friendly[k]=c.b[slotOff+0x14u+k];
+                            s.canView[k]=c.b[slotOff+0x1cu+k];
+                            s.allianceLocked[k]=c.b[slotOff+0x24u+k];
+                        }
                         s.name=fixedString(c.b,slotOff+0x4c,32);
                         s.wizardIndex=persistence_detail::signedWord(c.b,slotOff+0x14c);
                         result.stateSlots.push_back(std::move(s));
@@ -218,7 +224,9 @@ void Reader::creature() {
         skip(48);
         const auto secondaryAnim=animation();
         const auto s28Off=c.p;
-        skip(28);fixed("42-creature-entries",42*24);
+        skip(28);
+        const auto invOff=c.p;
+        fixed("42-creature-entries",42*24);
         skip(469);if(c.u8()) (void)animation();
         const auto kind=word();
         skip(4);
@@ -285,6 +293,20 @@ void Reader::creature() {
         rec.summonerId=linked?persistence_detail::signedWord(c.b,preOff+16*4):-1;
         rec.primaryAnim=primaryAnim;
         rec.secondaryAnim=secondaryAnim;
+        for(std::uint32_t slotIdx=0u;slotIdx<42u;++slotIdx) {
+            const std::size_t off=invOff+std::size_t(slotIdx)*24u;
+            const std::uint32_t available=persistence_detail::word(c.b,off+20u);
+            if(available==0u) continue;
+            SavedWorldInventoryItem item{};
+            item.slotIndex=slotIdx;
+            item.objectType=persistence_detail::word(c.b,off+0u);
+            item.magnitude=persistence_detail::word(c.b,off+4u);
+            item.field08=persistence_detail::word(c.b,off+8u);
+            item.field0c=persistence_detail::word(c.b,off+12u);
+            item.charges=persistence_detail::word(c.b,off+16u);
+            item.available=available;
+            rec.inventory.push_back(item);
+        }
         rec.modeKind=kind;
         rec.modeEffectRef=modeEffectRef;
         rec.modeAnim=modeAnim;
@@ -446,8 +468,23 @@ bool encodeSavedWorldCreature(
     putI32(s28, 20u, creature.owner);
     if (!writeChecked(s28.data(), s28.size()))
         return false;
-    // 42*24 entries + 469 bytes + u8(0) + modeKind (+0x7cd) + 4 bytes.
-    if (!writeZeros(42u * 24u + 469u + 1u))
+    // Exact Chaos.exe 0x00525788: 42 * 24-byte carried inventory array (+0x17c).
+    std::vector<std::uint8_t> invBuf(42u * 24u, 0u);
+    for (const auto& item : creature.inventory) {
+        if (item.slotIndex >= 42u || item.available == 0u)
+            continue;
+        const std::size_t off = std::size_t(item.slotIndex) * 24u;
+        putI32(invBuf, off + 0u, static_cast<std::int32_t>(item.objectType));
+        putI32(invBuf, off + 4u, static_cast<std::int32_t>(item.magnitude));
+        putI32(invBuf, off + 8u, static_cast<std::int32_t>(item.field08));
+        putI32(invBuf, off + 12u, static_cast<std::int32_t>(item.field0c));
+        putI32(invBuf, off + 16u, static_cast<std::int32_t>(item.charges));
+        putI32(invBuf, off + 20u, static_cast<std::int32_t>(item.available));
+    }
+    if (!writeChecked(invBuf.data(), invBuf.size()))
+        return false;
+    // 469 bytes + u8(0) + modeKind (+0x7cd) + 4 bytes.
+    if (!writeZeros(469u + 1u))
         return false;
     if (!writeU32(creature.modeKind))
         return false;

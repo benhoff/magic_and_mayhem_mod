@@ -613,12 +613,16 @@ bool PureNativeCampaignWindow::importOriginalSaveAndResumeBattle(
     return false;
   }
   statusBar()->showMessage(
-      QStringLiteral("Resumed original .sav battle '%1' (%2 Region %3 • %4 wizard(s), %5 creature(s), HP %6/%7)")
+      QStringLiteral("Resumed original .sav battle '%1' (%2 Region %3 • %4 wizard(s), %5 creature(s), HP %6/%7, %8 obj(s), %9 portal(s), %10 inv, %11 evt(s))")
           .arg(savedId, QString::fromStdString(battleReport.realm))
           .arg(battleReport.regionId)
           .arg(battleReport.restoredWizards)
           .arg(battleReport.restoredCreatures)
           .arg(battleReport.playerHealth)
-          .arg(battleReport.playerMaxHealth));
+          .arg(battleReport.playerMaxHealth)
+          .arg(battleReport.restoredWorldObjects)
+          .arg(battleReport.restoredPortals)
+          .arg(battleReport.restoredInventoryItems)
+          .arg(battleReport.restoredCompletedEvents));
   return true;
 }

@@ -1,3 +1,4 @@
+#include "../assets/save_world.hpp"
 #include "../game/persistence/campaign.hpp"
 #include "pure_native_campaign.hpp"
 #include "pure_native_campaign_state.hpp"
@@ -21,6 +22,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -1013,6 +1015,236 @@ std::vector<std::uint8_t> buildSyntheticGreekSavBytes(bool withActiveBattle) {
   return raw;
 }
 
+// Builds a complete, structurally valid 0x17 mid-battle Medieval Region 15 (Anglesey) .sav
+// with maxMana=325, difficulty=2 (Adept), carried inventory, world objects, open exit portal,
+// completed EVT events at tick 249, and state-slot diplomacy so PureNativeCampaignWindow can
+// resume directly into Battle without external files.
+std::vector<std::uint8_t> buildSyntheticMedievalResumableBattleSavBytes() {
+  std::vector<std::uint8_t> raw;
+  appendU32(raw, 0x00564153u);
+  appendU32(raw, 20u);
+  appendU32(raw, 42u);
+
+  std::vector<std::uint8_t> paths(0x200, 0);
+  putStr(paths, 0, 256, "realms\\Medieval\\Medieval.CFG");
+  putStr(paths, 256, 256, "medieval");
+  raw.insert(raw.end(), paths.begin(), paths.end());
+
+  for (unsigned w = 0; w < 80; ++w) {
+    std::vector<std::uint8_t> prefix(0x14a, 0);
+    for (unsigned s = 0; s < 25; ++s)
+      putU32(prefix, 0x8c + s * 4, 0xffffffffu);
+    putStr(prefix, 0x104, 0x46, "noname");
+
+    std::vector<std::uint32_t> spellList(30, 0u);
+    std::array<std::uint32_t, 2> listHeader{0u, 0u};
+    bool hasExt = false;
+
+    if (w == 0) {
+      putU32(prefix, 0x00, 1u);
+      putU32(prefix, 0x04, 1u);
+      putU32(prefix, 0x08, 0u);
+      putStr(prefix, 0x0c, 16, "Cornelius");
+      putI32(prefix, 0x3c, 325); // Authentic Medieval _startMEDIEVAL.wzd maxMana (> 200!)
+      putI32(prefix, 0x40, 480);
+      putI32(prefix, 0x44, 24);
+      putI32(prefix, 0x48, 45);
+      putI32(prefix, 0x4c, 45);
+      putU32(prefix, 0x58, 350);
+      const std::vector<std::uint32_t> inv = {0, 1, 2, 3, 4};
+      for (std::size_t i = 0; i < inv.size(); ++i)
+        putU32(prefix, 0x8c + i * 4, inv[i]);
+      putU32(prefix, 0xf0, 2u);
+      putU32(prefix, 0xf4, 2u);
+      putU32(prefix, 0xf8, 1u);
+      putU32(prefix, 0xfc, 4u);
+      putU32(prefix, 0x100, 15u);
+      const std::vector<std::uint32_t> spells = {1, 14, 71};
+      listHeader = {std::uint32_t(spells.size()), std::uint32_t(spells.size())};
+      for (std::size_t i = 0; i < spells.size(); ++i)
+        spellList[i] = spells[i];
+      hasExt = true;
+    }
+
+    raw.insert(raw.end(), prefix.begin(), prefix.end());
+    appendU32(raw, 0u);
+    raw.insert(raw.end(), 1000, 0u);
+    appendU32(raw, listHeader[0]);
+    appendU32(raw, listHeader[1]);
+    appendU32(raw, std::uint32_t(spellList.size()));
+    for (auto v : spellList)
+      appendU32(raw, v);
+    raw.push_back(hasExt ? 1u : 0u);
+    if (hasExt) {
+      std::vector<std::uint8_t> ext(0x57c, 0);
+      raw.insert(raw.end(), ext.begin(), ext.end());
+    }
+  }
+
+  std::vector<std::uint8_t> realm(0x13dc, 0);
+  putStr(realm, 0x00, 256, "Medieval");
+  putI32(realm, 0x100, 0);
+  putI32(realm, 0x104, 17);
+  putI32(realm, 0x108, 17);
+  putStr(realm, 0x10c, 256, "realms\\medieval\\medieval.cfg");
+  for (std::int32_t i = 0; i < 17; ++i) {
+    putStr(realm, 0x84c + std::size_t(i) * 16, 16, "<_wizard_name_>");
+    putI32(realm, 0xd4c + std::size_t(i) * 4, 1);
+    putI32(realm, 0xe8c + std::size_t(i) * 4, i == 0 ? 1 : 5);
+    putI32(realm, 0xfcc + std::size_t(i) * 4, i == 0 ? 15 : i);
+    putI32(realm, 0x110c + std::size_t(i) * 4, i == 0 ? 15 : i);
+    putI32(realm, 0x124c + std::size_t(i) * 4, i);
+  }
+  for (std::size_t i = 0; i < 17; ++i)
+    putI32(realm, 0x138c + i * 4, i < 14 ? 0 : static_cast<std::int32_t>(i));
+  raw.insert(raw.end(), realm.begin(), realm.end());
+
+  std::vector<std::uint8_t> ctrl(0x16c, 0);
+  for (std::size_t i = 0; i < 63 + 25; ++i)
+    putI32(ctrl, 12 + i * 4, -1);
+  putU32(ctrl, 0, 2u);
+  putU32(ctrl, 4, 2u);
+  putU32(ctrl, 8, 1u);
+  putI32(ctrl, 12 + 0 * 4, 3);  // Law slot 0: Mandrake
+  putI32(ctrl, 12 + 21 * 4, 1); // Neutral slot 0: Brimstone
+  putI32(ctrl, 12 + 42 * 4, 4); // Chaos slot 0: Holly
+  putI32(ctrl, 12 + 63 * 4 + 0, 0);
+  putI32(ctrl, 12 + 63 * 4 + 4, 2);
+  raw.insert(raw.end(), ctrl.begin(), ctrl.end());
+
+  std::vector<std::uint8_t> globals(0x18, 0);
+  putU32(globals, 0x10, 5u); // single-player campaign
+  putU32(globals, 0x14, 2u); // difficulty = 2 (Adept)
+  raw.insert(raw.end(), globals.begin(), globals.end());
+
+  std::vector<std::uint8_t> scriptState(0x3268, 0u);
+  putU32(scriptState, 0x00, 1u);
+  putStr(scriptState, 0x04, 32, "Cornelius");
+  putI32(scriptState, 0x24, 1); // ALIVE_IN_BATTLE
+  putI32(scriptState, 0x28, 0); // creatureId 0
+  raw.insert(raw.end(), scriptState.begin(), scriptState.end());
+  appendU32(raw, 400u);
+  appendU32(raw, 300u);
+
+  // World section (0x17) with complete structurally valid SavedWorld!
+  appendU32(raw, 0x17u);
+  std::vector<std::uint8_t> wGlobals(0x18, 0u);
+  putU32(wGlobals, 0x00, 15u); // Medieval Region 15 (Anglesey)
+  putU32(wGlobals, 0x04, 17u); // PRNG seed
+  raw.insert(raw.end(), wGlobals.begin(), wGlobals.end());
+
+  auto zero = [&](std::size_t n) { raw.resize(raw.size() + n, 0u); };
+  const auto mapPathOff = raw.size();
+  zero(256);
+  putStr(raw, mapPathOff, 256, "Realms\\Medieval\\Coastal");
+  for (std::uint32_t i = 0; i < 4; ++i)
+    appendU32(raw, i == 0 ? 15u : (i == 1 ? 17u : 0u));
+  appendU32(raw, 0u);   // resource-registry count
+  appendU32(raw, 249u); // counter = tick 249
+  // map (0 cells -> falls back to stitched map terrain cleanly)
+  zero(76);
+  appendU32(raw, 0u);
+  zero(20); zero(20); zero(1864);
+  appendU32(raw, 0u); appendU32(raw, 0u);
+  zero(20); zero(20);
+  zero(8); appendU32(raw, 0u); appendU32(raw, 0u);
+  // eight-state-slots: slot 0 Cornelius (human), slot 1 Wandering
+  for (unsigned s = 0; s < 8; ++s) {
+    if (s == 0 || s == 1) {
+      appendU32(raw, 1u);
+      const auto off = raw.size();
+      zero(0x150);
+      putU32(raw, off + 0u, s == 0 ? 1u : 0u);
+      raw[off + 0x14u + 0u] = 1u;
+      raw[off + 0x14u + 1u] = (s == 0) ? 0u : 1u;
+      putStr(raw, off + 0x4cu, 32, s == 0 ? "Cornelius" : "Wandering");
+      putI32(raw, off + 0x14cu, s == 0 ? 0 : -1);
+    } else {
+      appendU32(raw, 0u);
+    }
+  }
+  appendU32(raw, 0u);
+  // creatures: 1 living player wizard carrying key(51) + Garlic(101)
+  zero(8); appendU32(raw, 0u); appendU32(raw, 1u);
+  {
+    mnm::assets::SavedWorldCreature wiz{};
+    wiz.creatureId = 0u;
+    wiz.active = true;
+    wiz.speciesId = 0u;
+    wiz.animationFile = "creatures\\wizard5.ani";
+    wiz.tileX = 20; wiz.tileY = 20; wiz.tileZ = 4;
+    wiz.worldX = 20 * 32; wiz.worldY = 20 * 32; wiz.worldZ = 4 * 16 + 1;
+    wiz.health = 420; wiz.maxHealth = 480;
+    wiz.manaFp8 = 260 * 256; wiz.maxMana = 325;
+    wiz.owner = 0;
+    wiz.inventory.push_back({0u, 51u, 0u, 0u, 0u, 1u, 1u});
+    wiz.inventory.push_back({1u, 101u, 0u, 0u, 0u, 1u, 1u});
+    const bool ok = mnm::assets::encodeSavedWorldCreature(
+        wiz, [&](const void *data, std::size_t n) {
+          const auto *p = static_cast<const std::uint8_t *>(data);
+          raw.insert(raw.end(), p, p + n);
+          return true;
+        });
+    require(ok, "failed to encode synthetic Medieval wizard creature");
+  }
+  zero(28 * 4); appendU32(raw, 0u); zero(16 * 4);
+  zero(12);
+  // missiles (EffectManager): 1 open exit portal (EffectType 62)
+  appendU32(raw, 1u); // count
+  appendU32(raw, 0u); // pad
+  {
+    appendU32(raw, 126u); // effectId
+    appendU32(raw, 1u);   // active
+    const auto hOff = raw.size();
+    zero(8 * 4);
+    putI32(raw, hOff + 0, 24);
+    putI32(raw, hOff + 4, 24);
+    putI32(raw, hOff + 8, 4);
+    putU32(raw, hOff + 28, 62u); // ET 62 = exit portal
+    zero(0xfc + 0x38);
+    appendU32(raw, 0u); // attached=0
+    zero(0x9a);
+  }
+  zero(12);
+  for (unsigned i = 0; i < 4; ++i)
+    appendU32(raw, 0u);
+  // effects (ObjectManager): 2 world objects (Mana Sprite 19 + Tincal 99)
+  appendU32(raw, 2u);
+  for (unsigned oi = 0; oi < 2; ++oi) {
+    appendU32(raw, oi);
+    appendU32(raw, 1u);
+    const auto hOff = raw.size();
+    zero(7 * 4 + 2);
+    putI32(raw, hOff + 0, 22 + static_cast<std::int32_t>(oi * 2));
+    putI32(raw, hOff + 4, 22);
+    putI32(raw, hOff + 8, 4);
+    appendU32(raw, oi == 0 ? 19u : 99u);
+    appendU32(raw, 0xffffffffu); // null animation
+    const auto tOff = raw.size();
+    zero(0x1c);
+    putI32(raw, tOff + 8, oi == 0 ? 30 : 1); // dataA
+  }
+  zero(8);
+  zero(104 * 256);
+  appendU32(raw, 0u); appendU32(raw, 0u);
+  zero(100 * 4);
+  // records-1148 (EventManager): 2 completed events (EVENT_1 and EVENT_2)
+  appendU32(raw, 0u);
+  appendU32(raw, 2u);
+  for (unsigned ei = 0; ei < 2; ++ei) {
+    const auto eOff = raw.size();
+    zero(0x47c);
+    putU32(raw, eOff + 0x00, 1u); // valid
+    putU32(raw, eOff + 0x04, ei == 0 ? 8u : 4u);
+    putU32(raw, eOff + 0x08, 2u); // completed
+  }
+  zero(0x19c);
+  zero(4 + 8 + 4 + 4);
+  appendU32(raw, 0u);
+  zero(8);
+  return raw;
+}
+
 void writeBytes(const std::filesystem::path &path, const std::vector<std::uint8_t> &bytes) {
   std::ofstream out(path, std::ios::binary | std::ios::trunc);
   require(out.good(), "failed to open temp file for writing");
@@ -1257,6 +1489,89 @@ void testNativePreferencesAndOriginalSavImport(const std::filesystem::path &asse
     initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
     require(isEmbeddedPureNativeBattleReady(window.battleWindow()),
             "resumed real Chaos.exe 0x17 mid-battle encounter must initialize cleanly");
+  }
+
+  // Self-contained full 0x17 Medieval R15 mid-battle .sav resume test: verifies maxMana=325,
+  // Adept difficulty=2, world objects, open exit portal, completed EVT events, carried inventory,
+  // and live battle stepping end-to-end through PureNativeCampaignWindow.
+  {
+    const auto medBattleRaw = buildSyntheticMedievalResumableBattleSavBytes();
+    const auto medBattlePacked = packNoCdContainer(medBattleRaw, 0x55aa3311u);
+    const std::filesystem::path medSavPath = saveDir / "medieval_r15_midbattle.sav";
+    writeBytes(medSavPath, medBattlePacked);
+
+    window.showMainMenu();
+    require(window.openLoadGame(&err), "re-opened Load Game screen for Medieval mid-battle .sav");
+    require(!window.importOriginalSave(medSavPath, false, &err),
+            "Medieval mid-battle .sav must pause for Resume Battle confirmation");
+    require(window.confirmModalWidget() != nullptr && window.confirmModalWidget()->modalActive(),
+            "Medieval mid-battle .sav must open NativeConfirmModal");
+    Q_EMIT window.confirmModalWidget()->answerRequested(
+        0u, window.confirmModalWidget()->modalSequence());
+    QApplication::processEvents();
+    require(!window.confirmModalWidget()->modalActive() &&
+                window.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
+                window.battleWindow() != nullptr,
+            "confirming 'Resume Battle' on Medieval R15 .sav must launch live Battle");
+    require(window.state().stats[0] == 325 && window.state().progression.maxMana() == 325,
+            "Medieval .sav maxMana=325 must not be truncated to 200 in PureNativeCampaignState");
+    initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
+    const auto sum = inspectEmbeddedPureNativeBattleForTests(window.battleWindow());
+    require(sum.ready && sum.isMission && sum.realmLabel == "Medieval/REGION15" &&
+                sum.maxMana == 325u && sum.missionDifficulty == 2 &&
+                sum.activeWorldObjects == 2u && sum.openPortals == 1u &&
+                sum.completedEvents >= 2u && sum.totalInventoryItems == 2u &&
+                sum.scenarioTick == 249u,
+            "resumed Medieval R15 live battle must preserve maxMana=325, difficulty=2, worldObjects, portal, completed events, inventory, and tick 249");
+    stepEmbeddedPureNativeBattleForTests(window.battleWindow(), 5);
+    const auto sumAfter = inspectEmbeddedPureNativeBattleForTests(window.battleWindow());
+    require(sumAfter.ready && sumAfter.scenarioTick >= 249u,
+            "resumed Medieval R15 live battle must step cleanly without soft-lock");
+  }
+
+  // Optional real Chaos.exe active-encounter milestone .sav resume checks (Medieval R15 & Celtic R6).
+  // Note: Wine oracle saves boot directly into battle without traversing the realm map, so their
+  // campaign envelope keeps default realm/region while the 0x17 SavedWorld carries the live
+  // Medieval/Celtic wizard stats (maxMana=325), open portals, world objects, events & inventory.
+  const std::filesystem::path milestoneDir = assetsRoot.parent_path() / "milestone-sav";
+  for (const auto &[relPath, minMaxMana, minPortals, minInv] :
+       std::vector<std::tuple<const char *, unsigned, std::size_t, std::size_t>>{
+           {"Medieval_R15/saves/ms_1.sav", 325u, 1u, 1u},
+           {"Celtic_R6/saves/ms_1.sav", 50u, 0u, 2u},
+       }) {
+    const auto realSav = milestoneDir / relPath;
+    if (!std::filesystem::is_regular_file(realSav))
+      continue;
+    window.showMainMenu();
+    require(window.openLoadGame(&err), "re-opened Load Game screen for real milestone .sav");
+    require(window.importOriginalSaveAndResumeBattle(realSav, &err),
+            "importOriginalSaveAndResumeBattle must succeed on real Chaos.exe milestone .sav");
+    require(window.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
+                window.battleWindow() != nullptr,
+            "real milestone .sav resume must mount live Battle screen");
+    initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
+    const auto sum = inspectEmbeddedPureNativeBattleForTests(window.battleWindow());
+    if (!(sum.ready && sum.isMission && !sum.realmLabel.empty() &&
+          sum.maxMana >= minMaxMana && sum.activeWorldObjects > 0u &&
+          sum.openPortals >= minPortals && sum.completedEvents > 0u &&
+          sum.totalInventoryItems >= minInv)) {
+      std::cerr << "Milestone resume mismatch for " << relPath
+                << ": ready=" << sum.ready << " isMission=" << sum.isMission
+                << " realmLabel=" << sum.realmLabel
+                << " maxMana=" << sum.maxMana << " (min " << minMaxMana << ")"
+                << " objs=" << sum.activeWorldObjects
+                << " portals=" << sum.openPortals << " (min " << minPortals << ")"
+                << " completedEvts=" << sum.completedEvents
+                << " inv=" << sum.totalInventoryItems << " (min " << minInv << ")\n";
+    }
+    require(sum.ready && sum.isMission && !sum.realmLabel.empty() &&
+                sum.maxMana >= minMaxMana && sum.activeWorldObjects > 0u &&
+                sum.openPortals >= minPortals && sum.completedEvents > 0u &&
+                sum.totalInventoryItems >= minInv,
+            "real Chaos.exe milestone .sav resume must hydrate live PureNativeBattleWindow state");
+    stepEmbeddedPureNativeBattleForTests(window.battleWindow(), 5);
+    require(inspectEmbeddedPureNativeBattleForTests(window.battleWindow()).ready,
+            "real Chaos.exe milestone .sav live battle must step cleanly");
   }
 }
 

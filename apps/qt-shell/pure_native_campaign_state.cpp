@@ -242,7 +242,7 @@ std::vector<unsigned> PureNativeCampaignState::unlockedSummonRoster() const {
 CampaignResolvedSpellboxLoadout PureNativeCampaignState::resolveBattleLoadout() const {
   CampaignResolvedSpellboxLoadout out;
   out.talismanAssignments.fill(-1);
-  out.startingMana = unsigned(std::clamp(stats[0], 1, 200));
+  out.startingMana = unsigned(std::clamp(stats[0], 1, 1000));
   out.maxHealth = unsigned(std::clamp(stats[1], 1, 800));
   out.controlLimit = unsigned(std::clamp(stats[2], 1, 40));
   for (unsigned a = 0; a < 3; ++a)
@@ -523,7 +523,7 @@ void PureNativeCampaignState::syncProgressionFromUiState() {
     auto cs = progression.toCampaignState();
     if (!cs.wizards.empty()) {
       cs.wizards[0].experience = std::uint64_t(std::max(0, experiencePoints));
-      cs.wizards[0].attributes[0] = std::clamp(stats[0], 0, 200);
+      cs.wizards[0].attributes[0] = std::clamp(stats[0], 0, 1000);
       cs.wizards[0].attributes[1] = std::clamp(stats[1], 0, 800);
       cs.wizards[0].attributes[2] = std::clamp(stats[2], 0, 40);
     }

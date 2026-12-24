@@ -2047,6 +2047,8 @@ int runSavReplay(const fs::path &install,
       << ",\"restoredUnlockedDoors\":" << importReport.restoredUnlockedDoors
       << ",\"restoredCompletedEvents\":" << importReport.restoredCompletedEvents
       << ",\"restoredActiveEvents\":" << importReport.restoredActiveEvents
+      << ",\"restoredInventoryItems\":" << importReport.restoredInventoryItems
+      << ",\"restoredDiplomacyPairs\":" << importReport.restoredDiplomacyPairs
       << ",\"skippedDeadCreatures\":" << importReport.skippedDeadCreatures
       << ",\"skippedUnplacedCreatures\":" << importReport.skippedUnplacedCreatures
       << ",\"restoredFlags\":" << importReport.restoredFlags

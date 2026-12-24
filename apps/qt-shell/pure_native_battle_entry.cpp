@@ -129,6 +129,7 @@ EmbeddedPureNativeBattleSummary inspectEmbeddedPureNativeBattleForTests(const QW
   if (const auto status = w->session()->battle()) {
     out.realmLabel = status->realmLabel;
     out.mana = status->mana;
+    out.maxMana = status->maximumMana;
     out.spellbookEnabled = status->spellbookEnabled;
     out.powerBattle = status->power.has_value();
     out.summonSpells.reserve(status->summonSpells.size());
@@ -139,6 +140,25 @@ EmbeddedPureNativeBattleSummary inspectEmbeddedPureNativeBattleForTests(const QW
     out.wizardTeams.reserve(status->wizards.size());
     for (const auto &ws : status->wizards)
       out.wizardTeams.push_back(ws.team);
+  }
+  if (const auto *ms = w->session()->missionSession()) {
+    out.isMission = true;
+    out.missionDifficulty = ms->runner().config().difficulty;
+    out.scenarioTick = ms->runner().elapsedTicks();
+    out.completedEvents = ms->runner().completedEventCount();
+    for (const auto &p : ms->portals()) {
+      if (p.open)
+        ++out.openPortals;
+    }
+    const auto &cont = ms->continuation();
+    for (const auto &obj : cont.native.worldObjects) {
+      if (obj.active)
+        ++out.activeWorldObjects;
+    }
+    for (const auto &cr : cont.world.creatures) {
+      if (cr.ai.active)
+        out.totalInventoryItems += cr.inventoryCount;
+    }
   }
   return out;
 }

@@ -292,6 +292,7 @@ bool PureNativeCampaignWindow::resumeCheckpoint(const std::filesystem::path &pat
       }
     }
     const QString metaRegionQ = QString::fromStdString(meta.region);
+    bool matchedRegion = false;
     for (int r = 0; r < 3; ++r) {
       if (preferredRealmIdx >= 0 && r != preferredRealmIdx)
         continue;
@@ -302,9 +303,18 @@ bool PureNativeCampaignWindow::resumeCheckpoint(const std::filesystem::path &pat
           spec.mission.regionId = rec.regionNumber;
           activeBattleRegion_ = rec;
           activeBattleDifficulty_ = spec.mission.difficulty;
+          matchedRegion = true;
           break;
         }
       }
+      if (matchedRegion)
+        break;
+    }
+    if (!matchedRegion && metaRegionQ.startsWith(QStringLiteral("Region "), Qt::CaseInsensitive)) {
+      bool ok = false;
+      const int parsedNum = metaRegionQ.mid(7).trimmed().toInt(&ok);
+      if (ok && parsedNum >= 1 && parsedNum <= 20)
+        spec.mission.regionId = parsedNum;
     }
   }
   spec.onOutcomeContinued = [this](bool victory, std::uint32_t ticksElapsed) {

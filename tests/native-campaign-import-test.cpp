@@ -279,7 +279,7 @@ void testCampaignImportAndRoundtrip() {
         med.playerWizard.slot = 0;
         med.playerWizard.active = true;
         med.playerWizard.name = "Cornelius";
-        med.playerWizard.maxMana = 200;
+        med.playerWizard.maxMana = 325;
         med.playerWizard.maxHealth = 800;
         med.playerWizard.controlLimit = 40;
         med.playerWizard.talismanCounts = {7, 7, 7};
@@ -317,7 +317,7 @@ void testStrictRefusals() {
     badImport([](auto& s) { s.playerWizard.slot = 1; }, "playerWizard slot mismatch");
     badImport([](auto& s) { s.playerWizard.active = false; }, "inactive playerWizard");
     badImport([](auto& s) { s.playerWizard.secondary = true; }, "secondary playerWizard");
-    badImport([](auto& s) { s.playerWizard.maxMana = 201; }, "player maxMana > 200");
+    badImport([](auto& s) { s.playerWizard.maxMana = 1001; }, "player maxMana > 1000");
     badImport([](auto& s) { s.playerWizard.maxHealth = 801; }, "player maxHealth > 800");
     badImport([](auto& s) { s.playerWizard.controlLimit = 41; }, "player controlLimit > 40");
     badImport([](auto& s) { s.playerWizard.talismanCounts[0] = 8; }, "talisman count > 7");

@@ -256,7 +256,7 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
     worldLimits.bytes = std::max(worldLimits.bytes, std::size_t{16u * 1024u * 1024u});
     const auto simState = decodeSnapshot(r.blob(), worldLimits);
     const auto runnerBlob = r.blob();
-    (void)decodeScenarioRunnerSnapshot(runnerBlob);
+    const auto runnerSnap = decodeScenarioRunnerSnapshot(runnerBlob);
 
     const auto playerName = r.str();
     (void)r.str(); // playerArmy
@@ -384,6 +384,7 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
     out.rival = clampMetadataString(rivalName, limits.maxMetadataStringBytes);
     populateRealmBattleHeaderMetadata(simState.campaign, out, limits);
     out.completedRegionCount = regCount;
+    out.difficulty = runnerSnap.config.difficulty;
     out.actorCount = actorCount;
     out.doorCount = doorCount;
     out.tick = simState.tick;

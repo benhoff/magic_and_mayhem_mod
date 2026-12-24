@@ -37,6 +37,10 @@ static Bytes populatedWorld() {
             word(b,1);
             const auto off=b.size(); zero(b,0x150);
             replaceWord(b,off+0,s==0?1u:0u);
+            b[off+0x14u+0]=1u; // friendly[0]
+            b[off+0x14u+2]=(s==0)?0u:1u; // Cornelius hostile to Wandering; Wandering friendly to self
+            b[off+0x1cu+2]=(s==0)?1u:0u; // Cornelius canView slot 2
+            b[off+0x24u+2]=(s==0)?1u:0u; // Cornelius allianceLocked with slot 2
             putStr(b,off+0x4c,32,s==0?"Cornelius":"Wandering");
             replaceWord(b,off+0x14c,s==0?0u:3u);
         } else {
@@ -71,7 +75,15 @@ static Bytes populatedWorld() {
         const auto s28=b.size(); zero(b,28);
         replaceWord(b,s28+0,ai?1u:0u);
         replaceWord(b,s28+20,static_cast<std::uint32_t>(owner));
-        zero(b,42*24); zero(b,469); b.push_back(0);
+        const auto inv=b.size(); zero(b,42*24);
+        if(cid==0) {
+            // slot 0: key (51), charges=1, available=1
+            replaceWord(b,inv+0u,51u); replaceWord(b,inv+16u,1u); replaceWord(b,inv+20u,1u);
+            // slot 2: Mana Sprite (19), magnitude=30, charges=1, available=1
+            replaceWord(b,inv+2u*24u+0u,19u); replaceWord(b,inv+2u*24u+4u,30u);
+            replaceWord(b,inv+2u*24u+16u,1u); replaceWord(b,inv+2u*24u+20u,1u);
+        }
+        zero(b,469); b.push_back(0);
         word(b,0); word(b,0); // kind=0
         zero(b,25); word(b,0); word(b,0); word(b,0);
         const auto s56=b.size(); zero(b,56);
@@ -132,10 +144,22 @@ int main(int argc, char** argv) try {
         check(pw.mapPath == "Realms\\Celtic\\Forest");
         check(pw.stateSlots.size() == 2);
         check(pw.stateSlots[0].slot == 0 && pw.stateSlots[0].isHuman &&
+              pw.stateSlots[0].hasDiplomacy && pw.stateSlots[0].friendly[0] == 1u &&
+              pw.stateSlots[0].friendly[2] == 0u && pw.stateSlots[0].canView[2] == 1u &&
+              pw.stateSlots[0].allianceLocked[2] == 1u &&
               pw.stateSlots[0].name == "Cornelius" && pw.stateSlots[0].wizardIndex == 0);
         check(pw.stateSlots[1].slot == 2 && !pw.stateSlots[1].isHuman &&
+              pw.stateSlots[1].hasDiplomacy && pw.stateSlots[1].friendly[0] == 1u &&
+              pw.stateSlots[1].friendly[2] == 1u &&
               pw.stateSlots[1].name == "Wandering" && pw.stateSlots[1].wizardIndex == 3);
         check(pw.creatures.size() == 3);
+        check(pw.creatures[0].inventory.size() == 2u &&
+              pw.creatures[0].inventory[0].slotIndex == 0u &&
+              pw.creatures[0].inventory[0].objectType == 51u &&
+              pw.creatures[0].inventory[0].charges == 1u &&
+              pw.creatures[0].inventory[1].slotIndex == 2u &&
+              pw.creatures[0].inventory[1].objectType == 19u &&
+              pw.creatures[0].inventory[1].magnitude == 30u);
         check(pw.creatures[0].creatureId == 0 && pw.creatures[0].speciesId == 0 &&
               pw.creatures[0].animationFile == "creatures\\wizard1.ani" &&
               pw.creatures[0].tileX == 10 && pw.creatures[0].tileY == 71 && pw.creatures[0].tileZ == 4 &&
@@ -163,13 +187,17 @@ int main(int argc, char** argv) try {
         const auto& w = std::get<SavedWorld>(sw);
         check(!w.stateSlots.empty() && !w.creatures.empty());
         bool foundHuman = false;
+        std::size_t totalInvItems = 0;
         for (const auto& s : w.stateSlots) {
+            check(s.hasDiplomacy);
             if (s.isHuman || s.name == "Cornelius") foundHuman = true;
         }
+        for (const auto& cr : w.creatures) totalInvItems += cr.inventory.size();
         check(foundHuman && w.creatures[0].speciesId == 0 &&
               w.creatures[0].health > 0 && w.creatures[0].maxHealth >= w.creatures[0].health);
         std::cout << "Verified real SavedWorld: " << argv[i] << " map=" << w.mapPath
                   << " slots=" << w.stateSlots.size() << " creatures=" << w.creatures.size()
+                  << " invItems=" << totalInvItems
                   << " objs=" << w.worldObjects.size() << " effects=" << w.effects.size()
                   << " events=" << w.events.size() << " cells=" << w.mapCells.size()
                   << " playerHP=" << w.creatures[0].health << "/" << w.creatures[0].maxHealth
@@ -238,6 +266,10 @@ int main(int argc, char** argv) try {
         orig.aiControlled = false; orig.summonerId = -1;
         orig.primaryAnim = {3u, 11u, 22u, 5u};
         orig.secondaryAnim = {7u, 33u, 44u, 2u};
+        orig.inventory = {
+            SavedWorldInventoryItem{0u, 51u, 0u, 0u, 0u, 1u, 1u},
+            SavedWorldInventoryItem{3u, 19u, 30u, 0u, 0u, 1u, 1u},
+        };
         orig.modeKind = 3u; // != 0 && != 2 -> writes modeEffectRef + modeAnim
         orig.modeEffectRef = 9u;
         orig.modeAnim = {12u, 55u, 66u, 8u};
@@ -271,6 +303,7 @@ int main(int argc, char** argv) try {
               dec.manaFp8 == orig.manaFp8 && dec.maxMana == orig.maxMana &&
               dec.owner == orig.owner && dec.aiControlled == orig.aiControlled &&
               dec.primaryAnim == orig.primaryAnim && dec.secondaryAnim == orig.secondaryAnim &&
+              dec.inventory == orig.inventory &&
               dec.modeKind == orig.modeKind && dec.modeEffectRef == orig.modeEffectRef &&
               dec.modeAnim == orig.modeAnim && dec.commands == orig.commands &&
               dec.activeCommandIndex == orig.activeCommandIndex &&
