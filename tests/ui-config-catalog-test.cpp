@@ -437,11 +437,46 @@ void testQuickBattleSetupEncoderAndPathJoin() {
             "multiplayer round-trip mismatch");
 }
 
+void testInstallTypeAndChaosDebugConfig() {
+    // GAP-14 0x004e454d / 0x004e4563: Install Type.cfg decoding.
+    require(decodeInstallTypeConfig("", Pe32InstallType::standard) == Pe32InstallType::standard,
+            "missing Install Type key preserves default");
+    require(decodeInstallTypeConfig("[INSTALL]\nInstall Type = Full\n") == Pe32InstallType::full,
+            "Install Type = Full -> 0");
+    require(decodeInstallTypeConfig("Install Type = Standard\n") == Pe32InstallType::standard,
+            "Install Type = Standard -> 1");
+    require(decodeInstallTypeConfig("Install Type = Minimum\n") == Pe32InstallType::minimal,
+            "Install Type != Full/Standard -> 2");
+
+    // GAP-14 0x004e5590: chaos.cfg [DEBUG] AI_timesystem & budget loader.
+    const std::string dbgIni =
+        "[GLOBAL_OPTIONS]\nAI_timesystem = REAL_TIME\n"
+        "[DEBUG]\n"
+        "AI_timesystem = REAL_TIME\n"
+        "AI_timelimit = 120\n"
+        "AI_div_plan = 3\n"
+        "AI_div_exec = 4\n"
+        "OUTCOME_FRACTIONS = 0.50, 1.80\n"
+        "ValidateScripts = TRUE\n"
+        "MapGenLog = 1\n";
+    const auto cfg = decodeChaosDebugConfig(dbgIni);
+    require(cfg.aiTimeSystem == Pe32AiTimeSystem::realTime && cfg.aiTimeLimit == 120 &&
+                cfg.aiDivPlan == 3 && cfg.aiDivExec == 4 &&
+                cfg.validateScripts && cfg.mapGenLog &&
+                cfg.outcomeFractions[0] > 0.49f && cfg.outcomeFractions[1] > 1.79f,
+            "0x004e5590 [DEBUG] REAL_TIME & debug knobs parsed");
+
+    const auto notional = decodeChaosDebugConfig("[DEBUG]\nAI_timesystem = NOTIONAL_TIME\n");
+    require(notional.aiTimeSystem == Pe32AiTimeSystem::notionalTime && !notional.validateScripts,
+            "0x004e5590 [DEBUG] NOTIONAL_TIME default & mode");
+}
+
 } // namespace
 
 int main(int argc, char** argv) try {
     testQuickBattleSetupDecoder();
     testQuickBattleSetupEncoderAndPathJoin();
+    testInstallTypeAndChaosDebugConfig();
     testCursorsDoorsSpeechBoxesAndStrings();
     testSyntheticBundleAndMissingFile();
     if (argc >= 2)

@@ -1293,7 +1293,14 @@ std::size_t drainPendingTerrainCollapses(
   if (floatingEdits.empty())
     return 0u;
   if (c.native.regionalMaintenance && c.native.route.useRegions) {
-    cs::editNativeTerrain(c, profile.native, floatingEdits);
+    // Exact Chaos.exe 0x004eb8a0 (TerrainCell::ResetToEmpty): route cleared
+    // collapse tiles through resetNativeTerrainCells (animated unlink, flag/link masks,
+    // mist/effect/object emptiness check for links bit 0x0080, and regional repair enqueue).
+    std::vector<m::Cell> resetPositions;
+    resetPositions.reserve(floatingEdits.size());
+    for (const auto &ed : floatingEdits)
+      resetPositions.push_back(ed.position);
+    cs::resetNativeTerrainCells(c, profile.native, resetPositions);
   } else {
     cs::NativeCreatureGeometry geom(c, profile.native);
     for (const auto &ed : floatingEdits) {

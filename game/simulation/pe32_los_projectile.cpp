@@ -3486,4 +3486,78 @@ Pe32SkyDropResult pe32TraceSkyDropImpact(
     }
 }
 
+// ===========================================================================
+// 13. PE32 Ballistic Throw Apex Fallback & Moving-Caster Lead (0x004E1DB0)
+// ===========================================================================
+
+Pe32BallisticThrowSolution pe32SolveBallisticThrowVelocity(
+    const std::vector<Pe32BallisticApexCandidate>& candidates,
+    const Pe32MovingCasterMotion& caster) noexcept {
+    Pe32BallisticThrowSolution out{};
+    if (candidates.empty())
+        return out;
+
+    // Exact 0x004E2B56 (G07): choose first unobstructed apex; otherwise choose
+    // blocked fallback with highest speedSquared (0x004E2B5A).
+    bool foundUnobstructed = false;
+    std::size_t bestIdx = 0u;
+    float bestBlockedVsq = -1.0f;
+    for (std::size_t i = 0u; i < candidates.size(); ++i) {
+        const auto& cand = candidates[i];
+        if (!cand.blocked) {
+            bestIdx = i;
+            foundUnobstructed = true;
+            break;
+        }
+        if (cand.speedSquared > bestBlockedVsq) {
+            bestBlockedVsq = cand.speedSquared;
+            bestIdx = i;
+        }
+    }
+
+    out.unobstructed = foundUnobstructed;
+    out.usedBlockedFallback = !foundUnobstructed;
+    out.selectedIndex = bestIdx;
+    out.vx = candidates[bestIdx].vx;
+    out.vy = candidates[bestIdx].vy;
+    out.vz = candidates[bestIdx].vz;
+
+    // Exact 0x004E2C53..0x004E2E10 (G08): moving-caster launch velocity lead
+    // when 0 <= casterSlot < 125 (0x7d) and casterAction ([esi+0x5fc]) == 2.
+    if (caster.casterSlot >= 0 && caster.casterSlot < 125 &&
+        caster.casterAction == 2u && caster.moveSpeed > 0u) {
+        auto wrapDelta = [](std::int32_t to, std::int32_t from, std::int32_t span) -> std::int32_t {
+            std::int32_t d = to - from;
+            if (span > 0) {
+                const std::int32_t half = span / 2;
+                if (d > half)
+                    d -= span;
+                else if (d < -half)
+                    d += span;
+            }
+            return d;
+        };
+        const std::int32_t dx = wrapDelta(caster.waypointCell.x, caster.casterCell.x, caster.mapWidthTiles);
+        const std::int32_t dy = wrapDelta(caster.waypointCell.y, caster.casterCell.y, caster.mapHeightTiles);
+        const std::int32_t dz = caster.waypointCell.z - caster.casterCell.z;
+        // Exact 0x004eaca0 octagonal/3D tile distance metric:
+        const std::int32_t ax = std::abs(dx);
+        const std::int32_t ay = std::abs(dy);
+        const std::int32_t az = std::abs(dz);
+        const std::int32_t xyDist = std::max(ax, ay) + std::min(ax, ay) / 2;
+        const std::int32_t dist = std::max(xyDist, az) + std::min(xyDist, az) / 2;
+        if (dist > 0) {
+            // Exact 0x004e2cac..0x004e2d53: scale = (moveSpeed * 4.0) / (dist * 72.0).
+            const float scale =
+                static_cast<float>(static_cast<double>(caster.moveSpeed * 4u) /
+                                   static_cast<double>(dist * 72));
+            out.vx += static_cast<float>(dx) * scale;
+            out.vy += static_cast<float>(dy) * scale;
+            out.vz += static_cast<float>(dz) * scale;
+            out.appliedCasterLead = true;
+        }
+    }
+    return out;
+}
+
 } // namespace mnm::game

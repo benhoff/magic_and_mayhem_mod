@@ -1,4 +1,5 @@
 #include "native_regional_graph.hpp"
+#include "native_owner_visibility.hpp"
 #include "../../game/simulation/pe32_pathfinding_scheduler.hpp"
 #include "../../reconstruction/creature-ai/regional_startup_graph.hpp"
 #include "native_wizard_state.hpp"
@@ -309,9 +310,26 @@ void resetNativeTerrainCells(Continuation &c, const NativeCreatureProfile &p,
       savedCells.emplace_back(at, cell);
       game::Pe32BlastMorphCellState st{cell.kind, cell.occupant, cell.links,
                                        cell.flags};
-      const bool noObjects = c.actions.objects.heads.empty() ||
-                             c.actions.objects.heads.at(at) == 0xffffu;
-      (void)game::pe32ResetTerrainCellState(st, terrainRecs, noObjects);
+      const bool noActionObjects = c.actions.objects.heads.empty() ||
+                                   c.actions.objects.heads.at(at) == 0xffffu;
+      const bool noWorldObjects = std::none_of(
+          c.native.worldObjects.begin(), c.native.worldObjects.end(),
+          [&](const NativeWorldObject &o) {
+            return o.active && o.position == pos;
+          });
+      const bool noActiveEffects = !c.native.wizards || std::none_of(
+          c.native.wizards->effects.begin(), c.native.wizards->effects.end(),
+          [&](const NativeWizardEffect &ef) {
+            return ef.active && ef.extended &&
+                   (ef.extended->aim == pos ||
+                    std::find(ef.extended->trailCells.begin(),
+                              ef.extended->trailCells.end(),
+                              pos) != ef.extended->trailCells.end());
+          });
+      // Exact Chaos.exe 0x004eba13 -> 0x00534520: clear links bit 0x0080 when Magic Mist covers cell.
+      const bool noMist = !nativeCellHasMagicMist(c, pos);
+      const bool cellEmpty = noActionObjects && noWorldObjects && noActiveEffects && noMist;
+      (void)game::pe32ResetTerrainCellState(st, terrainRecs, cellEmpty);
       cell.kind = st.kind;
       cell.links = st.links;
       cell.flags = st.flags;

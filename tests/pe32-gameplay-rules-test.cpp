@@ -386,6 +386,62 @@ void testGrimoireDiscoveryForObjectId() {
             "0x00509917 ids 120..122 map to chapter 7 section=id");
 }
 
+void testGap512b60OwnerTablePopSnapshotsAndFeedback() {
+    // 1. 0x004661c0 OwnerTable::InitCampaignOrNetOwners
+    Pe32OwnerTable tbl{};
+    require(pe32InitCampaignOrNetOwners(tbl, /*singlePlayer=*/true),
+            "0x004661c0 campaign init succeeds");
+    require(tbl.activeCount == 2u && tbl.localOwner == -1 &&
+                tbl.slots[0].active && tbl.slots[0].name == "Cornelius" && tbl.slots[0].tag150 == 1 &&
+                tbl.slots[0].allied[0] == 1u && tbl.slots[0].allied[1] == 0u &&
+                tbl.slots[1].active && tbl.slots[1].name == "secondAI" && tbl.slots[1].tag150 == 2 &&
+                tbl.slots[1].allied[1] == 1u && tbl.slots[1].allied[0] == 0u,
+            "0x0046621b/0x00466279 campaign default Cornelius/secondAI slots");
+
+    require(!pe32InitCampaignOrNetOwners(tbl, false, 0, 0) &&
+                !pe32InitCampaignOrNetOwners(tbl, false, 8, 0) &&
+                !pe32InitCampaignOrNetOwners(tbl, false, 4, -1) &&
+                !pe32InitCampaignOrNetOwners(tbl, false, 4, 4),
+            "0x004662ee network player count [1,7] and local index [0,count) bounds");
+
+    require(pe32InitCampaignOrNetOwners(tbl, false, 4, 2),
+            "0x0046631d 4-player net init succeeds");
+    require(tbl.activeCount == 4u && tbl.localOwner == 2 &&
+                tbl.slots[0].name == "net0" && tbl.slots[2].name == "net2" &&
+                tbl.slots[3].name == "net3" && !tbl.slots[4].active &&
+                tbl.slots[2].allied[2] == 1u && tbl.slots[2].allied[0] == 0u &&
+                tbl.slots[0].allied[2] == 0u,
+            "0x0046639a/0x004663eb net%d slots, symmetric hostility, and localOwner bind");
+
+    // 2. 0x00508040 Wizard::UpdatePerceivedManaSnapshots
+    std::array<std::int32_t, 8> perceived{};
+    perceived.fill(100 * 256);
+    std::array<std::int32_t, 8> maxMana{};
+    maxMana.fill(110 * 256);
+    const std::vector<Pe32PopHolderEntry> pops{{1, 20 * 256}, {0, 5 * 256}};
+    // Non-wizard species (e.g. 21) returns empty without mutating perceivedManaFp8.
+    require(pe32UpdateWizardPerceivedManaSnapshots(21u, 0, pops, perceived, maxMana).empty() &&
+                perceived[0] == 100 * 256,
+            "0x0050805f non-wizard species exits immediately");
+    // Empty PoP list returns empty.
+    require(pe32UpdateWizardPerceivedManaSnapshots(0u, 0, {}, perceived, maxMana).empty(),
+            "0x00508074 empty PoP list exits immediately");
+    // Wizard owner 1 matches pops[0] (+20 mana -> clamped at 110, delta = +10).
+    const auto credits = pe32UpdateWizardPerceivedManaSnapshots(26u, 1, pops, perceived, maxMana);
+    require(credits.size() == 8u && perceived[0] == 110 * 256 &&
+                credits[0].speciesId == 26u && credits[0].afterMana == 110 &&
+                credits[0].deltaMana == 10,
+            "0x0050809c/0x00508122 PoP holder match clamps at maxMana<<8 and reports delta/after");
+
+    // 3. 0x00428cb0..0x00428cf7 Brain::Feedback 3-bucket thresholds {0.58f, 1.71f}.
+    require(pe32QuantizeBrainFeedbackBucket(0.10f) == 0u &&
+                pe32QuantizeBrainFeedbackBucket(0.58f) == 0u &&
+                pe32QuantizeBrainFeedbackBucket(0.59f) == 1u &&
+                pe32QuantizeBrainFeedbackBucket(1.71f) == 1u &&
+                pe32QuantizeBrainFeedbackBucket(1.72f) == 2u,
+            "0x00428cdf/0x00428ceb {0.58f, 1.71f} 3-bucket quantization");
+}
+
 } // namespace
 
 int main() {
@@ -397,6 +453,7 @@ int main() {
     testWizardAddBaseSpell();
     testWizardProfileInitDefault();
     testGrimoireDiscoveryForObjectId();
+    testGap512b60OwnerTablePopSnapshotsAndFeedback();
     std::cout << "pe32-gameplay-rules-test: ALL PASSED\n";
     return 0;
 }

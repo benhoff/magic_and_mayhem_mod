@@ -1,6 +1,7 @@
 #pragma once
 
 #include "asset_file.hpp"
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -215,5 +216,36 @@ std::string formatBattleDefeatMessage(
     const CfgStringTable& defeatMessages,
     std::uint32_t defeatId,
     std::string_view wizardName = {});
+
+// Exact Chaos.exe 0x004e4270 Config::LoadGlobalCfg (GAP-14, G01/G02/G07):
+// - CFG/Install Type.cfg -> Full (0), Standard (1), else Minimal (2); missing key keeps default.
+// - chaos.cfg [DEBUG] -> AI_timesystem (NOTIONAL_TIME=0, REAL_TIME=1), AI_timelimit,
+//   AI_div_* planning/execution divisors, OUTCOME_FRACTIONS, ValidateScripts, MapGenLog.
+enum class Pe32InstallType : std::int32_t {
+    full = 0,
+    standard = 1,
+    minimal = 2,
+};
+
+enum class Pe32AiTimeSystem : std::int32_t {
+    notionalTime = 0,
+    realTime = 1,
+};
+
+struct Pe32ChaosDebugConfig {
+    Pe32AiTimeSystem aiTimeSystem = Pe32AiTimeSystem::notionalTime; // [0x6e1f64]
+    std::int32_t aiTimeLimit = 50;                                  // [0x5e15f4]
+    std::int32_t aiDivPlan = 2;
+    std::int32_t aiDivExec = 2;
+    std::array<float, 2> outcomeFractions{{0.58f, 1.71f}};          // [0x5c5348..0x5c5350]
+    bool validateScripts = false;                                   // [0x6e1f40]
+    bool mapGenLog = false;                                         // [0x6e1ee8]
+};
+
+Pe32InstallType decodeInstallTypeConfig(
+    std::string_view iniText,
+    Pe32InstallType defaultType = Pe32InstallType::full);
+
+Pe32ChaosDebugConfig decodeChaosDebugConfig(std::string_view iniText);
 
 } // namespace mnm::assets

@@ -437,4 +437,64 @@ bool pe32DisenchantStripsTarget(
     std::uint32_t targetMagicResist,
     std::uint32_t disenchantStrength = kPe32DefaultDisenchantStrength);
 
+// ---------------------------------------------------------------------------
+// 6. Standalone Owner Table, PoP Perceived Mana & Brain Feedback (GAP-512B-60)
+// ---------------------------------------------------------------------------
+
+// Exact 0x004661c0 OwnerTable::InitCampaignOrNetOwners (603 B):
+// Resets 8 owner slots, clears localOwner = -1 / count = 0, then either:
+//  - singlePlayer == true ([0x6e1f0c] == 1): claims slot 0 ("Cornelius", tag150=1)
+//    and slot 1 ("secondAI", tag150=2) with diagonal self-alliance only.
+//  - singlePlayer == false: validates 1 <= netPlayerCount < 8 and
+//    0 <= localPlayerIndex < netPlayerCount, formats "net%d" for 0..count-1,
+//    clears symmetric non-self hostility across 0..7, and binds localOwner.
+struct Pe32OwnerTableSlot {
+    bool active = false;                    // +0x00
+    std::uint32_t flags08 = 0u;             // +0x08
+    std::string name;                       // +0x0c
+    std::array<std::uint8_t, 8> allied{};   // +0x18 (self=1, others=0)
+    std::int32_t tag150 = 0;                // +0x150
+};
+
+struct Pe32OwnerTable {
+    std::array<Pe32OwnerTableSlot, 8> slots{};
+    std::int32_t localOwner = -1;           // +0xaa0
+    std::uint32_t activeCount = 0u;         // +0xaa4
+};
+
+bool pe32InitCampaignOrNetOwners(
+    Pe32OwnerTable& outTable,
+    bool singlePlayer,
+    std::int32_t netPlayerCount = 0,
+    std::int32_t localPlayerIndex = 0);
+
+// Exact 0x00508040 Wizard::UpdatePerceivedManaSnapshots (523 B):
+// Guards wizard species {0, 24, 25, 26} and non-empty PoP list ([0x6c5c84] > 0),
+// loops each Place of Power and owner 0..7, and when popHolderOwner == wizardOwner
+// updates perceivedManaFp8[owner] clamped at maxManaFp8 and records (after/256, delta/256)
+// credits matching the 0x00416d80 call at 0x00508128..0x00508214.
+struct Pe32PopHolderEntry {
+    std::int32_t holderOwner = -1; // [0x6c5640 + ...]
+    std::int32_t manaGainFp8 = 0;  // per-pulse PoP gain in 24.8 fixed-point
+};
+
+struct Pe32WizardManaSnapshotCredit {
+    std::uint32_t speciesId = 0u;
+    std::uint32_t ownerIndex = 0u;
+    std::int32_t afterMana = 0;  // clampedAfterFp8 / 256
+    std::int32_t deltaMana = 0;  // (clampedAfterFp8 - beforeFp8) / 256
+};
+
+std::vector<Pe32WizardManaSnapshotCredit> pe32UpdateWizardPerceivedManaSnapshots(
+    std::uint32_t speciesId,
+    std::int32_t wizardOwner,
+    const std::vector<Pe32PopHolderEntry>& placesOfPower,
+    std::array<std::int32_t, 8>& perceivedManaFp8,
+    const std::array<std::int32_t, 8>& maxManaFp8);
+
+// Exact 0x00428cb0..0x00428cf7 OwnerBrain::StepActiveTasks 3-bucket quantization:
+// Compares progressRatio against {0.58f, 1.71f} (<= 0.58f -> 0, <= 1.71f -> 1, > 1.71f -> 2).
+constexpr std::array<float, 2> kPe32BrainFeedbackThresholds{{0.58f, 1.71f}};
+std::uint32_t pe32QuantizeBrainFeedbackBucket(float progressRatio) noexcept;
+
 } // namespace mnm::game

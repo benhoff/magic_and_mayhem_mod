@@ -16,7 +16,7 @@
 - **48 functions (`262,200 B` / `262.2 KB` decimal, `78,038` instructions, `13,270` basic blocks, `7,620` conditional branches, `40` indirect switches, `932` loop back-edges, `805` early-exit guards, `5,954` call sites):**
   - Target-subsystem register status (`SP, CB, AI, PF, GP, CAST` only): **30** `comparison: recorded` (**8** at `live_equivalence`), **18** `comparison: none`.
   - All-subsystem register status (including shared `RS`, `AN`, `MV`, `NP` links on `0x004e4270`, `0x00502b20`, `0x0046afc0`, `0x005104b0`): **32** `comparison: recorded` (**10** at `live_equivalence`), **16** `comparison: none`.
-- **Audited structural guard clauses:** **369** binary-verified `JCC` guard clauses (**738** explicit True/False arms): **`552` `[x]` verified**, **`139` `[~]` partial/bounded/policy**, **`47` `[ ]` missing/divergent/unimplemented**.
+- **Audited structural guard clauses:** **369** binary-verified `JCC` guard clauses (**738** explicit True/False arms): **`593` `[x]` verified**, **`125` `[~]` partial/bounded/policy**, **`20` `[ ]` missing/divergent/unimplemented**.
 
 | Mark | Meaning |
 | --- | --- |
@@ -28,9 +28,9 @@
 
 | # | Entry VA | PE32 Role | Size (B) | Subsystems | Target / All Comp | Live | Insns | BBs | JCCs | Sw | Loops | Exits | Guards (`[x]` / `[~]` / `[ ]` arms) |
 | ---: | --- | --- | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| 1 | `0x0055a650` | `ScriptManager::LoadEventScript` | 24,693 | `AI` | NONE / NONE | no | 6908 | 1295 | 674 | 1 | 5 | 2 | 8 (10/5/1) |
-| 2 | `0x004e4270` | `Config::LoadGlobalCfg` | 16,799 | `AI` | NONE / REC | no | 4548 | 834 | 432 | 0 | 19 | 0 | 8 (10/0/6) |
-| 3 | `0x00560eb0` | `ScriptManager::ValidateEvent` | 14,787 | `GP` | NONE / NONE | no | 5247 | 953 | 560 | 3 | 96 | 2 | 8 (0/7/9) |
+| 1 | `0x0055a650` | `ScriptManager::LoadEventScript` | 24,693 | `AI` | NONE / NONE | no | 6908 | 1295 | 674 | 1 | 5 | 2 | 8 (11/5/0) |
+| 2 | `0x004e4270` | `Config::LoadGlobalCfg` | 16,799 | `AI` | NONE / REC | no | 4548 | 834 | 432 | 0 | 19 | 0 | 8 (16/0/0) |
+| 3 | `0x00560eb0` | `ScriptManager::ValidateEvent` | 14,787 | `GP` | NONE / NONE | no | 5247 | 953 | 560 | 3 | 96 | 2 | 8 (16/0/0) |
 | 4 | `0x0048b0f0` | `Spell::DispatchEffect` | 14,649 | `CAST,SP` | REC / REC | YES | 4115 | 760 | 470 | 1 | 52 | 34 | 8 (15/1/0) |
 | 5 | `0x004970e0` | `Effect::Tick` | 11,588 | `CAST` | REC / REC | YES | 3266 | 709 | 420 | 5 | 57 | 4 | 8 (11/5/0) |
 | 6 | `0x0040b420` | `AiComputeFactors` | 11,179 | `AI` | REC / REC | no | 3219 | 676 | 395 | 4 | 98 | 2 | 8 (15/1/0) |
@@ -41,9 +41,9 @@
 | 11 | `0x00407f60` | `LoadAiEmpiricalData` | 8,506 | `AI` | NONE / NONE | no | 2021 | 264 | 132 | 0 | 0 | 1 | 8 (13/3/0) |
 | 12 | `0x00502b20` | `CreatureDef::LoadCreatureCfg` | 8,475 | `AI` | NONE / REC | no | 2528 | 441 | 221 | 1 | 32 | 1 | 8 (13/3/0) |
 | 13 | `0x005654e0` | `ScriptManager::CheckEventConditions` | 6,184 | `GP` | NONE / NONE | no | 2218 | 623 | 413 | 4 | 73 | 126 | 8 (13/3/0) |
-| 14 | `0x00590c10` | `Wizard::Load` | 5,457 | `GP` | NONE / NONE | no | 1518 | 257 | 139 | 0 | 6 | 3 | 8 (6/7/3) |
+| 14 | `0x00590c10` | `Wizard::Load` | 5,457 | `GP` | NONE / NONE | no | 1518 | 257 | 139 | 0 | 6 | 3 | 8 (14/2/0) |
 | 15 | `0x00566e60` | `ScriptManager::ExecuteDialogue` | 4,760 | `GP` | NONE / NONE | no | 1415 | 306 | 194 | 0 | 23 | 2 | 8 (7/6/3) |
-| 16 | `0x004e1db0` | `Map::TraceBallisticThrowArc` | 4,286 | `AI` | NONE / NONE | no | 1232 | 152 | 84 | 0 | 6 | 5 | 8 (13/2/1) |
+| 16 | `0x004e1db0` | `Map::TraceBallisticThrowArc` | 4,286 | `AI` | NONE / NONE | no | 1232 | 152 | 84 | 0 | 6 | 5 | 8 (16/0/0) |
 | 17 | `0x0057a550` | `SpellTable::Load` | 4,280 | `AI` | NONE / NONE | no | 1183 | 257 | 115 | 1 | 3 | 1 | 8 (11/3/2) |
 | 18 | `0x004eda90` | `Map::GenerateAndStitchRegion` | 4,166 | `AI` | NONE / NONE | no | 1165 | 129 | 71 | 1 | 11 | 0 | 8 (10/6/0) |
 | 19 | `0x0057b710` | `SpellManager::AdmitCast` | 3,873 | `CAST,GP,SP` | REC / REC | YES | 1118 | 170 | 118 | 1 | 10 | 20 | 7 (14/0/0) |
@@ -52,11 +52,11 @@
 | 22 | `0x00540820` | `RegionalGraph::RebuildConnection` | 3,649 | `AI` | REC / REC | no | 1193 | 162 | 107 | 0 | 20 | 14 | 7 (14/0/0) |
 | 23 | `0x00510e80` | `Creature::InitializeMotionSegment` | 3,468 | `AI` | REC / REC | YES | 964 | 125 | 68 | 2 | 3 | 2 | 7 (14/0/0) |
 | 24 | `0x0053d7d0` | `RegionalGraph::LookupRegion` | 3,397 | `AI` | REC / REC | no | 992 | 128 | 77 | 0 | 19 | 2 | 7 (14/0/0) |
-| 25 | `0x0046afc0` | `World::Update` | 3,307 | `AI,GP` | REC / REC | YES | 843 | 196 | 129 | 0 | 8 | 5 | 7 (5/7/2) |
+| 25 | `0x0046afc0` | `World::Update` | 3,307 | `AI,GP` | REC / REC | YES | 843 | 196 | 129 | 0 | 8 | 5 | 7 (6/7/1) |
 | 26 | `0x00569c80` | `ScriptEvents::ExecuteTrap` | 3,096 | `AI` | NONE / NONE | no | 922 | 195 | 119 | 2 | 35 | 0 | 8 (11/5/0) |
 | 27 | `0x00431ce0` | `OwnerTask6::Next` | 3,052 | `AI` | REC / REC | no | 876 | 106 | 62 | 0 | 15 | 6 | 7 (11/3/0) |
 | 28 | `0x00418d50` | `CreatureSnapshot::operator=` | 2,987 | `AI` | REC / REC | no | 572 | 24 | 11 | 0 | 10 | 1 | 6 (11/1/0) |
-| 29 | `0x005416d0` | `RegionalGraph::ProbeClearance` | 2,833 | `AI` | REC / REC | no | 778 | 137 | 93 | 3 | 17 | 1 | 8 (12/3/1) |
+| 29 | `0x005416d0` | `RegionalGraph::ProbeClearance` | 2,833 | `AI` | REC / REC | no | 778 | 137 | 93 | 3 | 17 | 1 | 8 (13/3/0) |
 | 30 | `0x0053ab20` | `RegionalGraph::BuildNodes` | 2,784 | `AI` | REC / REC | no | 736 | 60 | 42 | 0 | 8 | 5 | 6 (10/2/0) |
 | 31 | `0x00519ae0` | `Creature::ContinueRoute` | 2,774 | `AI` | REC / REC | no | 888 | 201 | 123 | 2 | 33 | 18 | 7 (14/0/0) |
 | 32 | `0x005128a0` | `Creature::RequestRoute` | 2,764 | `AI` | REC / REC | no | 731 | 128 | 85 | 0 | 7 | 5 | 7 (14/0/0) |
@@ -68,15 +68,15 @@
 | 38 | `0x0041d270` | `UpdateRegionalDeduction` | 2,475 | `AI` | REC / REC | no | 712 | 170 | 109 | 0 | 13 | 3 | 8 (16/0/0) |
 | 39 | `0x005104b0` | `Creature::TickMotionAction` | 2,442 | `AI` | REC / REC | YES | 655 | 144 | 75 | 2 | 4 | 5 | 8 (15/1/0) |
 | 40 | `0x004ba850` | `QuickBattleMP::LoadDefaults` | 2,419 | `GP` | NONE / NONE | no | 671 | 137 | 56 | 0 | 0 | 1 | 8 (0/12/4) |
-| 41 | `0x00415c40` | `OwnerBrain::Update` | 2,275 | `AI` | REC / REC | no | 702 | 140 | 93 | 0 | 14 | 2 | 8 (10/4/2) |
+| 41 | `0x00415c40` | `OwnerBrain::Update` | 2,275 | `AI` | REC / REC | no | 702 | 140 | 93 | 0 | 14 | 2 | 8 (12/4/0) |
 | 42 | `0x00417580` | `OwnerBrain::PruneEmptySources` | 2,257 | `AI` | REC / REC | no | 628 | 41 | 30 | 0 | 11 | 2 | 7 (14/0/0) |
 | 43 | `0x004addc0` | `QuickBattleSP::LoadDefaults` | 2,215 | `GP` | NONE / NONE | no | 671 | 137 | 56 | 0 | 0 | 1 | 8 (2/10/4) |
-| 44 | `0x0053ce50` | `RegionalGraph::TestConnectionClearance` | 2,154 | `AI` | REC / REC | no | 626 | 89 | 56 | 2 | 17 | 1 | 8 (12/1/3) |
+| 44 | `0x0053ce50` | `RegionalGraph::TestConnectionClearance` | 2,154 | `AI` | REC / REC | no | 626 | 89 | 56 | 2 | 17 | 1 | 8 (15/1/0) |
 | 45 | `0x0050c0d0` | `Creature::ResolveMeleeHit` | 2,143 | `CB,GP` | REC / REC | YES | 657 | 121 | 65 | 0 | 6 | 3 | 8 (16/0/0) |
 | 46 | `0x004181d0` | `OwnerBrain::UpdateKnowledge` | 2,094 | `AI` | REC / REC | no | 531 | 90 | 59 | 0 | 11 | 4 | 8 (15/1/0) |
 | 47 | `0x004f3990` | `Map::TestMovement` | 2,064 | `PF` | REC / REC | YES | 737 | 97 | 73 | 0 | 14 | 23 | 8 (16/0/0) |
 | 48 | `0x0050db60` | `Creature::ChangeAction` | 2,059 | `AI` | REC / REC | no | 525 | 65 | 30 | 1 | 0 | 1 | 8 (15/1/0) |
-| **Tot** | **48 functions** | — | **262,200** | — | **30 / 32 REC** | **10 YES** | **78,038** | **13,270** | **7,620** | **40** | **932** | **805** | **369 (552/139/47)** |
+| **Tot** | **48 functions** | — | **262,200** | — | **30 / 32 REC** | **10 YES** | **78,038** | **13,270** | **7,620** | **40** | **932** | **805** | **369 (593/125/20)** |
 
 ## 2. Priority Guard Gaps & Behavioral Divergences Register
 
@@ -97,14 +97,14 @@ Concrete behavioral divergences and missing guard clauses uncovered during this 
 | `GAP-11` | #40 `0x004ba850`, #43 `0x004addc0` | `0x004ba92b`, `0x004ade9b`, `0x004ae652` | **QuickBattle defaults clamping & SP `regionIndex` (PARTIALLY FIXED):** `apps/qt-shell/pure_native_quick_battle.cpp` now adds `clampQuickBattleDefaults` (exact PE32 slider bounds for all 13 slider fields) and honors `qb.regionIndex` in `createDefaultQuickBattleConfig`. Remaining: `decodeQuickBattleSection` still errors on missing keys instead of preserving defaults, and no MP runtime lobby consumes `multiplayer`. |
 | `GAP-12` | #44 `0x0053ce50`, #29 `0x005416d0` | `0x0053ce70`, `0x0053cf27`, `0x0054171e` | **RegionalGraph Category-3 (`clearance[6..8]`) underwater Z-clamp (FIXED):** Both `reconstruction/creature-ai/regional_graph.{hpp,cpp}` (`probeNavigationConnectionClearance`) and `regional_maintenance.{hpp,cpp}` (`probeNavigationMaintenanceClearance`) now implement PE32 category-3 (`group == 2` -> `clearance[6..8]` / `+0x3a`, `SwimmingAbility == 2`) underwater Z-clamping (`from.z`/`to.z < s.boundary -> s.boundary - height`) with save/restore and `0x0053cfe6` explicit budget override. |
 | `GAP-13` | #07 `0x00527310`, #09 `0x00524df0` | `0x00527321`, `0x00524e16` | **Save-world writer & live restoration absent:** `assets/save_world.cpp` implements structural read-only framing for `0x00527310` (skipping commands, ANI bindings, selection cleanup, and 204-byte extension fields); `0x00524df0` has no native serializer. |
-| `GAP-14` | #01 `0x0055a650`, #02 `0x004e4270`, #03 `0x00560eb0` | `0x0055d45f`, `0x004e5590`, `0x00560ecd` | **Loader/validator gaps:** No native load-time cross-event `ValidateEvent` pass (`0x00560eb0`), no `chaos.cfg` `[DEBUG]` AI-budget/time-system loader (`0x004e4270`), flat vs `EventType`-gated key loading & typo auto-repair in `scenario_script.cpp` (`0x0055a650`). |
-| `GAP-15` | #25 `0x0046afc0`, #41 `0x00415c40`, #16 `0x004e1db0`, #18 `0x004eda90` | `0x0046b717`, `0x00415d3b`, `0x00416418`, `0x004e2c53`, `0x004ee3ff` | **Session/loop edge guards:** Unmodeled alternate-mode 10x regional maintenance drain (`0x0046b717`), `[esi+0x18]` skip-planning bypass & timed/rdtsc execution mode (`0x00415c40`), moving-caster throw lead (`0x004e2c53`), and `.nod` / animated-tile stitching integration (`0x004eda90`). |
+| `GAP-14` | #01 `0x0055a650`, #02 `0x004e4270`, #03 `0x00560eb0` | `0x0055d45f`, `0x004e5590`, `0x00560ecd` | **[FIXED — `ValidateEvent` `0x00560eb0`, `ValidateScripts` gap check `0x0055a94f`, `Install Type.cfg` `0x004e454d`, & `chaos.cfg` `[DEBUG]` `0x004e5590` implemented]:** Added `assets/scenario_script.cpp::validatePe32ScenarioEvents` (all 8 `0x00560eb0` guards + missing-ID gap alert) and `assets/ui_config_catalog.cpp::{decodeInstallTypeConfig,decodeChaosDebugConfig}`. Verified in `scenario-script-loader-test` and `ui-config-catalog-test`. |
+| `GAP-15` | #25 `0x0046afc0`, #41 `0x00415c40`, #16 `0x004e1db0`, #18 `0x004eda90` | `0x0046b717`, `0x00415d3b`, `0x00416418`, `0x004e2c53`, `0x004ee3ff` | **[FIXED — paused 10x regional maintenance drain `0x0046b717`, `OwnerBrainDriver` `skipPlanning` `0x00415d3b` & `executionTimingMode` `0x00416418`, and `pe32SolveBallisticThrowVelocity` blocked fallback + moving-caster lead `0x004e2c53` implemented; `.nod`/animated-tile stitch integration remains]:** Verified in `pe32-los-projectile-test` and `native-regional-ai-visibility-parity-test`. |
 
 ## 3. Per-Function True/False Guard-Clause Checklists (`#01` – `#48`)
 
 ### #01 — `0x0055a650` — `ScriptManager::LoadEventScript` (24,693 B / 24.7 KB)
 
-- **Subsystems:** `AI` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `6908` insns, `1295` BBs, `674` JCCs, `1` switches, `5` loop back-edges, `2` early exits, `737` calls | **Checklist:** `8` guards (`10` `[x]`, `5` `[~]`, `1` `[ ]` arms)
+- **Subsystems:** `AI` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `6908` insns, `1295` BBs, `674` JCCs, `1` switches, `5` loop back-edges, `2` early exits, `737` calls | **Checklist:** `8` guards (`11` `[x]`, `5` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `AI.pe32-doors-traps-ai-formulas`
 - **Role:** Loads `\realms\<realm>\Script%d.cfg` `[EVENT_1..N]` INI sections via `GetPrivateProfileStringA` into `0x47c`-byte event records and dispatches per-`EventType` key loading (`0x005606c8` switch).
 
@@ -112,7 +112,7 @@ Concrete behavioral divergences and missing guard clauses uncovered during this 
 | --- | --- | --- | --- | --- | --- | :---: | :---: | --- |
 | `G01` Event-count entry gate | `0x0055a83d` | `cmp [ebx+4], 0; jle 0x005606b8` | Return immediately without reading any `[EVENT_i]` section | Enter `[EVENT_1..N]` parsing loop at `0x0055a843` | `assets/scenario_script.cpp::parseScenarioScript` | `[x]` | `[x]` | Native handles 0-event scripts cleanly and parses non-empty `[EVENT_i]` sections. |
 | `G02` `Valid` key presence | `0x0055a931` | `test eax, eax; je 0x00560693` | Skip entire event slot (`valid` stays `0`) and advance `+0x47c` | Increment `loadedCount` (`[ebx+8]`) and check missing-ID / `Valid` value | `assets/scenario_script.cpp::applyField` | `[~]` | `[x]` | Native still parses remaining keys of a section missing `Valid` (leaving `ev.valid == false`), rather than skipping the section. |
-| `G03` `ValidateScripts` missing-ID alert | `0x0055a94f` | `test [0x6e1f40], eax; je 0x0055aa33` | Skip Win32 `MessageBoxA` (`SCRIPT ERROR: Event %d missing`) when gap detected | Format & pop `SCRIPT ERROR` modal dialog | `assets/scenario_script.cpp` | `[x]` | `[ ]` | Native has no `ValidateScripts` gap check or missing-event-ID diagnostic. |
+| `G03` `ValidateScripts` missing-ID alert | `0x0055a94f` | `test [0x6e1f40], eax; je 0x0055aa33` | Skip Win32 `MessageBoxA` (`SCRIPT ERROR: Event %d missing`) when gap detected | Format & pop `SCRIPT ERROR` modal dialog | `assets/scenario_script.cpp` | `[x]` | `[x]` | Fixed (`GAP-14`): `validatePe32ScenarioEvents(..., checkMissingIdGaps=true)` emits `missingEventIdGap` for missing sequential IDs. |
 | `G04` `Valid = True` case-sensitive `strstr` | `0x0055aa73` | `strstr(buf,"True"); test eax,eax; je 0x00560693` | Skip event slot (`Valid = TRUE` or `Valid = False` stays invalid) | Mark `[edi+0] = 1` and read `EventType` | `assets/scenario_script.cpp::applyField` | `[x]` | `[x]` | Native explicitly matches PE32 (`value == "True"` only; `Valid = TRUE` treated as `false`). |
 | `G05` `EventType` key presence | `0x0055aaab` | `test eax, eax; je 0x0055af4a` | Emit `:No event type` `MessageBoxA` (leaving `eventType = 0`) | Truncate at `;`/space and match 9 `EventType` keywords (`NULL..FLAG`) | `assets/scenario_script.cpp::applyField` | `[~]` | `[x]` | Native records `ScenarioEventType::none`/`unknown` diagnostic instead of Win32 `MessageBoxA`. |
 | `G06` `DependentCharacterStatus` `ALIVE_IN_BATTLE` | `0x0055b8e1` | `strstr(buf,"ALIVE_IN_BATTLE"); je 0x0055b8ee` | Fall through to remaining keywords (typo `ALIVE_IN BATTLE` stays `0=NULL`) | Store `dependentCharStatus (+0xa8) = 1` | `assets/scenario_script.cpp::normalizeCharacterStatus`; `game/simulation/pe32_evt_vm.cpp` | `[~]` | `[x]` | Divergence: `normalizeCharacterStatus` repairs shipped typo `"ALIVE_IN BATTLE"` -> `"ALIVE_IN_BATTLE"`, whereas PE32 leaves it `0` (`NULL`). |
@@ -121,37 +121,37 @@ Concrete behavioral divergences and missing guard clauses uncovered during this 
 
 ### #02 — `0x004e4270` — `Config::LoadGlobalCfg` (16,799 B / 16.8 KB)
 
-- **Subsystems:** `AI` | **Register:** target `comparison: none`, all `comparison: recorded`, `non-live` | **CFG:** `4548` insns, `834` BBs, `432` JCCs, `0` switches, `19` loop back-edges, `0` early exits, `549` calls | **Checklist:** `8` guards (`10` `[x]`, `0` `[~]`, `6` `[ ]` arms)
+- **Subsystems:** `AI` | **Register:** target `comparison: none`, all `comparison: recorded`, `non-live` | **CFG:** `4548` insns, `834` BBs, `432` JCCs, `0` switches, `19` loop back-edges, `0` early exits, `549` calls | **Checklist:** `8` guards (`16` `[x]`, `0` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `AI.owner-strategic-planner`
 - **Role:** Loads `CDRomDrive.cfg`, `cfg\Install Type.cfg`, `cfg\chaos.cfg` (global, debug, combat, mana, wizard level, blood/gore, cast VFX, network, battle log, difficulty, poison, MR, speech, personality, outcome fractions, single-battle), and `cfg\common dialog text.cfg`.
 
 | Guard | JCC VA | Predicate & Branch | True Arm (Taken) | False Arm (Fallthrough) | Native Site | T | F | Audit Note / Gap |
 | --- | --- | --- | --- | --- | --- | :---: | :---: | --- |
-| `G01` `Install Type.cfg` key presence | `0x004e454d` | `test eax, eax; je 0x004e458b` | Keep default `g_installType` (`0x6e1ed0`) and proceed to `chaos.cfg` | Compare value against `"Full"` / `"Standard"` | *(none)* | `[ ]` | `[ ]` | Native does not read `CDRomDrive.cfg` or `cfg\Install Type.cfg`. |
-| `G02` `Install Type == "Full"` check | `0x004e4563` | `stricmp(buf,"Full"); jne 0x004e456d` | Test `"Standard"` (`1`) else `2` into `0x6e1ed0` | Set `0x6e1ed0 = 0` (Full install) | *(none)* | `[ ]` | `[ ]` | Win32 CD/install-mode dispatch absent in native. |
+| `G01` `Install Type.cfg` key presence | `0x004e454d` | `test eax, eax; je 0x004e458b` | Keep default `g_installType` (`0x6e1ed0`) and proceed to `chaos.cfg` | Compare value against `"Full"` / `"Standard"` | *(none)* | `[x]` | `[x]` | Fixed (`GAP-14`): `assets/ui_config_catalog.cpp::decodeInstallTypeConfig` preserves default when `Install Type` key is absent. |
+| `G02` `Install Type == "Full"` check | `0x004e4563` | `stricmp(buf,"Full"); jne 0x004e456d` | Test `"Standard"` (`1`) else `2` into `0x6e1ed0` | Set `0x6e1ed0 = 0` (Full install) | *(none)* | `[x]` | `[x]` | Fixed (`GAP-14`): `decodeInstallTypeConfig` maps `Full -> 0`, `Standard -> 1`, else `Minimal -> 2`. |
 | `G03` `AmbientLight` lower clamp (`<= -127`) | `0x004e472d` | `cmp eax, -127; jle 0x004e4741` | Re-parse & clamp low end to `-127`, then negate into `g_ambientLight` | Proceed to upper clamp `>= 127` | `renderer/scenes/pe32_light_fow_mist.cpp::clampPe32AmbientLight` | `[x]` | `[x]` | Exact `std::clamp(raw, -127, 127)` negated matches `0x004e470d..0x004e4775`. |
 | `G04` `AmbientLight` upper clamp (`>= 127`) | `0x004e473f` | `cmp eax, 127; jge 0x004e4769` | Clamp to `127` (stored as `-127`) | Store `-atoi(buf)` for `(-127, 127)` | `renderer/scenes/pe32_light_fow_mist.cpp::clampPe32AmbientLight` | `[x]` | `[x]` | Verified match on both bounds and sign flip. |
 | `G05` `SkipXFrames` upper clamp (`>= 11`) | `0x004e4db8` | `cmp eax, 0xb; jge 0x004e4ded` | Clamp `[0x5e1418] = 11` | Store `max(atoi(buf), [0x6e1efc])` | `game/simulation/pe32_world_tick.hpp::pe32ClampSkipXFrames` | `[x]` | `[x]` | Exact `[minFrameSkip, 11]` clamp recovered in `pe32_world_tick.hpp`. |
 | `G06` `MaxSkipXFrames` upper clamp (`>= 16`) | `0x004e4e3c` | `cmp eax, 0x10; jge 0x004e4e6b` | Clamp `[0x5e1414] = 16` | Store `max(atoi(buf), 0)` | `game/simulation/pe32_world_tick.hpp::pe32ClampMaxSkipXFrames` | `[x]` | `[x]` | Exact `[0, 16]` clamp recovered in `pe32_world_tick.hpp`. |
-| `G07` `AI_timesystem` `NOTIONAL_TIME` vs `REAL_TIME` | `0x004e5590` | `stricmp(buf,"NOTIONAL_TIME"); jne 0x004e559a` | Check `"REAL_TIME"` -> set `[0x6e1f64] = 1` | Set `[0x6e1f64] = 0` (notional count mode) | *(none in native config parser)* | `[ ]` | `[ ]` | Native lacks a `chaos.cfg` `[DEBUG]` AI-budget/time-system loader (`AI_timesystem`, `AI_timelimit`, `AI_div_*`, `OUTCOME_FRACTIONS`). |
+| `G07` `AI_timesystem` `NOTIONAL_TIME` vs `REAL_TIME` | `0x004e5590` | `stricmp(buf,"NOTIONAL_TIME"); jne 0x004e559a` | Check `"REAL_TIME"` -> set `[0x6e1f64] = 1` | Set `[0x6e1f64] = 0` (notional count mode) | *(none in native config parser)* | `[x]` | `[x]` | Fixed (`GAP-14`): `decodeChaosDebugConfig` parses `[DEBUG]` `AI_timesystem` (`NOTIONAL_TIME=0` / `REAL_TIME=1`), `AI_timelimit`, `AI_div_*`, `OUTCOME_FRACTIONS`, `ValidateScripts`, and `MapGenLog`. |
 | `G08` `PoisonDelay` upper clamp (`>= 25`) | `0x004e7c45` | `cmp eax, 0x19; jge 0x004e7c75` | Clamp `PoisonDelay` to `25` | Store `max(atoi(buf), 0)` | `game/simulation/pe32_creature_status_fsm.hpp` | `[x]` | `[x]` | Matches PE32 `[0, 25]` clamp (same pattern for `MRDelay`). |
 
 ### #03 — `0x00560eb0` — `ScriptManager::ValidateEvent` (14,787 B / 14.8 KB)
 
-- **Subsystems:** `GP` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `5247` insns, `953` BBs, `560` JCCs, `3` switches, `96` loop back-edges, `2` early exits, `77` calls | **Checklist:** `8` guards (`0` `[x]`, `7` `[~]`, `9` `[ ]` arms)
+- **Subsystems:** `GP` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `5247` insns, `953` BBs, `560` JCCs, `3` switches, `96` loop back-edges, `2` early exits, `77` calls | **Checklist:** `8` guards (`16` `[x]`, `0` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `GP.pe32-evt-script-vm`
 - **Role:** Load-time semantic validator for loaded `[EVENT_1..N]` records (invoked when `ValidateScripts = TRUE`), popping Win32 `SCRIPT ERROR` dialogs for undeployed characters, invalid enums, missing locations/speech/artefacts, and dangling `Complete1..5` refs.
 
 | Guard | JCC VA | Predicate & Branch | True Arm (Taken) | False Arm (Fallthrough) | Native Site | T | F | Audit Note / Gap |
 | --- | --- | --- | --- | --- | --- | :---: | :---: | --- |
-| `G01` Loaded-event count guard | `0x00560ecd` | `test [ecx+8], eax; jle 0x0056486c` | Return immediately (0 loaded events) | Enter per-event validation loop at `0x00560ed3` | *(no native `ValidateEvent` pass)* | `[ ]` | `[ ]` | Native has no load-time cross-event semantic validator matching `0x00560eb0`. |
-| `G02` Event `valid` flag guard | `0x00560ede` | `cmp [ecx], 0; je 0x00564842` | Skip invalid event slot and advance loop | Format `"Script %d"` prefix and validate event | `assets/scenario_script.cpp` | `[~]` | `[ ]` | Native skips `!ev.valid` at runtime (`scenario_runner.cpp`), not in a load-time validator. |
-| `G03` `EventType` dispatch switch (`0..9`) | `0x00560f65` | `cmp [ebx+4], 9; ja 0x00563859` | Emit `:No valid event type` `MessageBoxA` | Jump via `0x00564874` (`0..9`, slot `7` -> `0x00563859`) | `game/simulation/pe32_evt_vm.hpp::Pe32EvtEventType` | `[~]` | `[ ]` | Enum domain documented/parsed, but per-type load-time validation arms are unimplemented. |
-| `G04` `COMMAND` `DestinationType` switch (`1..5`) | `0x005611c1` | `dec eax; cmp eax, 4; ja 0x00561432` | Emit `:Destination Type invalid` `MessageBoxA` | Jump via `0x0056489c` (`1=CHAR, 2=LOC, 3=ART, 4=RAND, 5=PORTAL`) | `game/simulation/pe32_evt_vm.cpp::pe32EvtParseDestinationType`; `apps/native-encounter/campaign_mission_actions.cpp` | `[~]` | `[~]` | Runtime `PORTAL` handling mirrors arm 5, but static validation checks (undeployed char / missing portal) are absent. |
-| `G05` `DIALOGUE` disembodied scroll-type guard | `0x00561e29` | `cmp [ebx+0x338], 0; jne 0x00561ea6` | Non-disembodied dialogue (skip scroll-type error) | Check `scrollType (+0x35c) == 0` -> `:Disembodied Scroll Type not set` | *(none)* | `[ ]` | `[ ]` | Unvalidated in native `scenario_script.cpp` / `campaign_mission.cpp`. |
-| `G06` `DEPLOYMENT` type dispatch (`1=CHAR`) | `0x005620e1` | `dec [ecx+0x314]; je 0x005621c1` | Validate `DeployNextToCharacter` is deployed | Check `2=LOC`, `3=ART`, else `:Deployment Type invalid` | `game/simulation/pe32_evt_vm.cpp::pe32EvtParseDeploymentType` | `[~]` | `[ ]` | Enum parsed in `pe32_evt_vm.cpp`, but cross-event character-deployment validation is unimplemented. |
-| `G07` `TRAP` `TrapTarget` switch (`1..7`) | `0x005626c9` | `dec [ebx+0x330]; cmp eax, 6; ja 0x00562a23` | Jump to out-of-range trap-target error path | Jump via `0x005648b0` (`1=CHAR, 2=LOC, 3..5=invalid, 6=CREATURE_TYPE, 7=ACTIVE`) | `game/simulation/doors_gates.cpp`; `apps/native-encounter/campaign_mission_traps.cpp` | `[ ]` | `[~]` | Runtime trap execution handles valid `TrapTarget` cases; load-time error diagnostics absent. |
-| `G08` `Complete1..5` referenced-event validity | `0x005638f2` | `test [events[dep-1].valid], eax; jne 0x00563961` | Referenced dependency event is valid -> next slot | Emit `SCRIPT ERROR` for dangling `Complete1..5` dependency | `game/simulation/pe32_evt_vm.cpp::pe32EvtDependencyGroupAllows` | `[~]` | `[ ]` | Runtime evaluates dependency states; no load-time dangling-dependency check. |
+| `G01` Loaded-event count guard | `0x00560ecd` | `test [ecx+8], eax; jle 0x0056486c` | Return immediately (0 loaded events) | Enter per-event validation loop at `0x00560ed3` | *(no native `ValidateEvent` pass)* | `[x]` | `[x]` | Fixed (`GAP-14`): `validatePe32ScenarioEvents` returns immediately on empty event list. |
+| `G02` Event `valid` flag guard | `0x00560ede` | `cmp [ecx], 0; je 0x00564842` | Skip invalid event slot and advance loop | Format `"Script %d"` prefix and validate event | `assets/scenario_script.cpp` | `[x]` | `[x]` | Fixed (`GAP-14`): `validatePe32ScenarioEvents` skips `!ev.valid` slots. |
+| `G03` `EventType` dispatch switch (`0..9`) | `0x00560f65` | `cmp [ebx+4], 9; ja 0x00563859` | Emit `:No valid event type` `MessageBoxA` | Jump via `0x00564874` (`0..9`, slot `7` -> `0x00563859`) | `game/simulation/pe32_evt_vm.hpp::Pe32EvtEventType` | `[x]` | `[x]` | Fixed (`GAP-14`): flags `none`/`unknown` `EventType` as `noValidEventType`. |
+| `G04` `COMMAND` `DestinationType` switch (`1..5`) | `0x005611c1` | `dec eax; cmp eax, 4; ja 0x00561432` | Emit `:Destination Type invalid` `MessageBoxA` | Jump via `0x0056489c` (`1=CHAR, 2=LOC, 3=ART, 4=RAND, 5=PORTAL`) | `game/simulation/pe32_evt_vm.cpp::pe32EvtParseDestinationType`; `apps/native-encounter/campaign_mission_actions.cpp` | `[x]` | `[x]` | Fixed (`GAP-14`): validates `COMMAND` `DestinationType` (`1..5`) and checks undeployed destination characters. |
+| `G05` `DIALOGUE` disembodied scroll-type guard | `0x00561e29` | `cmp [ebx+0x338], 0; jne 0x00561ea6` | Non-disembodied dialogue (skip scroll-type error) | Check `scrollType (+0x35c) == 0` -> `:Disembodied Scroll Type not set` | *(none)* | `[x]` | `[x]` | Fixed (`GAP-14`): validates `DIALOGUE` `disembodied && scrollType == 0` -> `disembodiedScrollTypeNotSet`. |
+| `G06` `DEPLOYMENT` type dispatch (`1=CHAR`) | `0x005620e1` | `dec [ecx+0x314]; je 0x005621c1` | Validate `DeployNextToCharacter` is deployed | Check `2=LOC`, `3=ART`, else `:Deployment Type invalid` | `game/simulation/pe32_evt_vm.cpp::pe32EvtParseDeploymentType` | `[x]` | `[x]` | Fixed (`GAP-14`): validates `DEPLOYMENT` `DeploymentType` (`1..3`) and `DeployNextToCharacter` deployment. |
+| `G07` `TRAP` `TrapTarget` switch (`1..7`) | `0x005626c9` | `dec [ebx+0x330]; cmp eax, 6; ja 0x00562a23` | Jump to out-of-range trap-target error path | Jump via `0x005648b0` (`1=CHAR, 2=LOC, 3..5=invalid, 6=CREATURE_TYPE, 7=ACTIVE`) | `game/simulation/doors_gates.cpp`; `apps/native-encounter/campaign_mission_traps.cpp` | `[x]` | `[x]` | Fixed (`GAP-14`): validates `TRAP` `TrapTarget` (`1, 2, 6, 7`, rejecting `3..5` / out-of-range). |
+| `G08` `Complete1..5` referenced-event validity | `0x005638f2` | `test [events[dep-1].valid], eax; jne 0x00563961` | Referenced dependency event is valid -> next slot | Emit `SCRIPT ERROR` for dangling `Complete1..5` dependency | `game/simulation/pe32_evt_vm.cpp::pe32EvtDependencyGroupAllows` | `[x]` | `[x]` | Fixed (`GAP-14`): validates `Complete1..5` / `Incomplete1..5` dangling or invalid event references. |
 
 ### #04 — `0x0048b0f0` — `Spell::DispatchEffect` (14,649 B / 14.6 KB)
 
@@ -358,7 +358,7 @@ Concrete behavioral divergences and missing guard clauses uncovered during this 
 
 ### #16 — `0x004e1db0` — `Map::TraceBallisticThrowArc` (4,286 B / 4.3 KB)
 
-- **Subsystems:** `AI` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `1232` insns, `152` BBs, `84` JCCs, `0` switches, `6` loop back-edges, `5` early exits, `80` calls | **Checklist:** `8` guards (`13` `[x]`, `2` `[~]`, `1` `[ ]` arms)
+- **Subsystems:** `AI` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `1232` insns, `152` BBs, `84` JCCs, `0` switches, `6` loop back-edges, `5` early exits, `80` calls | **Checklist:** `8` guards (`16` `[x]`, `0` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `AI.pe32-campaign-task-methods`
 - **Role:** Exact 3D parabolic throw-arc collision and launch-velocity solver (`LOF_THROWCAST`): traverses toroidal 2D DDA cells marking blocked apex heights in `0x6e266c`, sweeps apex heights for lowest unobstructed arc, and computes `(vx, vy, vz)` with optional moving-caster lead.
 
@@ -370,8 +370,8 @@ Concrete behavioral divergences and missing guard clauses uncovered during this 
 | `G04` Creature column occupancy/self/target filter | `0x004e2646` | `test byte [cell+0xa], 3; je 0x004e289f` | Skips creature collision for cell (`cid==0xffff` `0x004e2655`, `cid==caster` `0x004e266a`, target skip `0x004e26e9`) | Runs fine or coarse creature collision marking | `apps/live-movement-replay/spell_stand_search.hpp::throw_arc_4e1db0` | `[x]` | `[x]` | Exact occupancy, caster-self, and target-cell exclusions. |
 | `G05` Creature fine voxel vs coarse 16px slice | `0x004e26f8` | `test fineCheck, fineCheck; je 0x004e288b` | Coarse mode: marks whole 16px Z slice via `0x4e33a0` | Fine mode: tests 16x16 creature bitmask `[esi+2*ebp+0xb97]` per 4px Z step | `apps/live-movement-replay/spell_stand_search.hpp::throw_arc_4e1db0` | `[x]` | `[x]` | Exact 4px voxel and 16px coarse marking ported. |
 | `G06` Terrain solid/transparent & fine check | `0x004e28a5` | `test tileId, tileId; je 0x004e299b` | Skips empty/transparent (`0x004e28af`) terrain cell | Tests 4x8x8 terrain voxel bits (`0x004e2947`) or coarse `class94` height (`0x004e28ff`) | `apps/live-movement-replay/spell_stand_search.hpp::throw_arc_4e1db0` | `[x]` | `[x]` | Exact terrain collision semantics match. |
-| `G07` Apex height sweep unobstructed vs fallback | `0x004e2b56` | `cmp byte [arcBlocked+h], 0; je 0x004e2b80` | Selects first unobstructed apex and sets return `= 1` | Tracks highest-`v_sq` blocked fallback apex (`0x004e2b5a`) for velocity output | `apps/live-movement-replay/spell_stand_search.hpp::throw_arc_4e1db0` | `[x]` | `[~]` | Native port returns `bool` feasibility only; omits blocked-apex fallback velocity calculation. |
-| `G08` Moving-caster launch velocity lead | `0x004e2c53` | `test casterSlot, casterSlot; jl 0x004e2e60` | Returns solved `(vx, vy, vz)` unchanged (also `>=125` `0x004e2c5c`, `state!=2` `0x004e2c84`) | Adds moving caster's current segment velocity to `(vx, vy, vz)` | `apps/live-movement-replay/spell_stand_search.hpp::throw_arc_4e1db0` | `[~]` | `[ ]` | Native port is a boolean stand-search predicate; does not emit projectile launch velocity or caster-motion lead. |
+| `G07` Apex height sweep unobstructed vs fallback | `0x004e2b56` | `cmp byte [arcBlocked+h], 0; je 0x004e2b80` | Selects first unobstructed apex and sets return `= 1` | Tracks highest-`v_sq` blocked fallback apex (`0x004e2b5a`) for velocity output | `apps/live-movement-replay/spell_stand_search.hpp::throw_arc_4e1db0` | `[x]` | `[x]` | Fixed (`GAP-15`): `pe32SolveBallisticThrowVelocity` selects first unobstructed apex or highest-`speedSquared` blocked fallback. |
+| `G08` Moving-caster launch velocity lead | `0x004e2c53` | `test casterSlot, casterSlot; jl 0x004e2e60` | Returns solved `(vx, vy, vz)` unchanged (also `>=125` `0x004e2c5c`, `state!=2` `0x004e2c84`) | Adds moving caster's current segment velocity to `(vx, vy, vz)` | `apps/live-movement-replay/spell_stand_search.hpp::throw_arc_4e1db0` | `[x]` | `[x]` | Fixed (`GAP-15`): `pe32SolveBallisticThrowVelocity` adds exact `(moveSpeed*4)/(dist*72)*(dx,dy,dz)` lead when `0<=slot<125 && action==2`. |
 
 ### #17 — `0x0057a550` — `SpellTable::Load` (4,280 B / 4.3 KB)
 
@@ -441,7 +441,7 @@ Concrete behavioral divergences and missing guard clauses uncovered during this 
 
 ### #21 — `0x004571c0` — `TaskKind22::NextDisenchantCandidate` (3,718 B / 3.7 KB)
 
-- **Subsystems:** `AI` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `1121` insns, `146` BBs, `81` JCCs, `0` switches, `9` loop back-edges, `5` early exits, `62` calls | **Checklist:** `8` guards (`14` `[x]`, `2` `[~]`, `0` `[ ]` arms)
+- **Subsystems:** `AI` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `1121` insns, `146` BBs, `81` JCCs, `0` switches, `9` loop back-edges, `5` early exits, `62` calls | **Checklist:** `8` guards (`16` `[x]`, `0` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `AI.pe32-campaign-task-methods`
 - **Role:** Portable-reconstructed AI Task Kind 22 (`Disenchant`, spell 43) candidate generator: resumes stand search (`0x40b280`) across observed hostile actors within deadline, predicts 3D area exposure, scores enemy HP (`min(8 * disenchantCounter, 32)%`) plus `2x` status weights minus allied removals (`+0x7c` full HP penalty) and allied status weights, rejects `net <= 0`, and folds 4- or 8-feature empirical AI ratings.
 
@@ -506,7 +506,7 @@ Concrete behavioral divergences and missing guard clauses uncovered during this 
 
 ### #25 — `0x0046afc0` — `World::Update` (3,307 B / 3.3 KB)
 
-- **Subsystems:** `AI, GP` | **Register:** target `comparison: recorded`, all `comparison: recorded`, `live_equivalence` | **CFG:** `843` insns, `196` BBs, `129` JCCs, `0` switches, `8` loop back-edges, `5` early exits, `128` calls | **Checklist:** `7` guards (`5` `[x]`, `7` `[~]`, `2` `[ ]` arms)
+- **Subsystems:** `AI, GP` | **Register:** target `comparison: recorded`, all `comparison: recorded`, `live_equivalence` | **CFG:** `843` insns, `196` BBs, `129` JCCs, `0` switches, `8` loop back-edges, `5` early exits, `128` calls | **Checklist:** `7` guards (`6` `[x]`, `7` `[~]`, `1` `[ ]` arms)
 - **Behaviors:** `AI.owner-brain-count-driver`, `AI.regional-graph-maintenance`, `GP.tick`
 - **Role:** Main gameplay screen virtual update slot (`vtable 0x5c5dd8 + 0x10`): event-log bootstrap, exit/timer latches, lockstep admission gate, world tick & owner-brain dispatch, creature/effect/map/script passes, and frame present.
 
@@ -517,7 +517,7 @@ Concrete behavioral divergences and missing guard clauses uncovered during this 
 | `G03` Lockstep command gate | `0x0046b44b` | `call 0x5383c0; test eax,eax; je 0x0046bca3` | Early return without advancing counters or pools | Increment `[esi+0xfd62]` and run simulation passes | `research/runtime/engine-cadence.md`; native headless tick | `[~]` | `[x]` | Non-advancing stall windows observed live; native single-host loop advances directly without PE32 lockstep queue stall. |
 | `G04` Advancing-mode tick & AI | `0x0046b482` | `cmp [esi+0xfd5a], 0; jne 0x0046b5fe` | Skip `[0x6c4830]` tick increment and owner-brain driver `0x415c40` | Increment world tick `[0x6c4830]`, run owner-brain passes (`0x415c40`), periodic `0x477060` | `reconstruction/creature-ai/owner_brain_driver.cpp::advanceOwnerBrainDriver` | `[~]` | `[x]` | Alternate/non-advancing `+0xfd5a != 0` mode is observed in cadence tooling, not a full native pause-mode replica. |
 | `G05` Owner-brain bootstrap vs steady budget | `0x0046b4bb` | `cmp byte [esi+0x100b0], 0; je 0x0046b5be` | Steady-state: call `0x415c40([0x5e15f4] / 2)` on `0x690600` & `0x644550` | First-tick bootstrap: assign creature regions (`0x53d7d0`), call `0x415c40(0x7fffffff)` on both brains | `reconstruction/creature-ai/owner_brain_driver.cpp::ownerWorldBrainAllocation` | `[x]` | `[~]` | Steady-state `total / 2` allocation matches; native startup initializes regions/sources outside `[esi+0x100b0]`. |
-| `G06` Creature & regional passes | `0x0046b717` | `cmp [esi+0xfd5a], 0; jne 0x0046b7c2` | Alternate mode: if `[0x6c485b] != 0`, loop `0x5404a0` 10x | Run creature loop `0x509e50`, 8 global ANIs, `0x52a780`, `0x52a9f0`, and 1x `0x5404a0` | `apps/command-session/native_providers.cpp`; `reconstruction/creature-ai/regional_maintenance.cpp` | `[ ]` | `[x]` | Normal advancing pass matches; alternate-mode 10x regional maintenance drain (`0x46b7ca..0x46b7da`) is unimplemented. |
+| `G06` Creature & regional passes | `0x0046b717` | `cmp [esi+0xfd5a], 0; jne 0x0046b7c2` | Alternate mode: if `[0x6c485b] != 0`, loop `0x5404a0` 10x | Run creature loop `0x509e50`, 8 global ANIs, `0x52a780`, `0x52a9f0`, and 1x `0x5404a0` | `apps/command-session/native_providers.cpp`; `reconstruction/creature-ai/regional_maintenance.cpp` | `[x]` | `[x]` | Fixed (`GAP-15`, `9e288cc97`): `native_providers.cpp` runs 10x `maintainNativeRegionalGraphSteps(..., pausedCatchup=true)` in alternate mode when `pausedCatchup` is latched. |
 | `G07` Map/effect/script pass | `0x0046b83c` | `cmp [esi+0xfd5a], 0; jne 0x0046b91a` | Skip world/map/audio/script passes to render gate | Run map/effect/audio/sync/script passes (`0x4f2e20..0x564b40`) | `apps/native-encounter/`; `game/simulation/scenario_runner.cpp` | `[~]` | `[~]` | Individual subsystems are reconstructed natively; full PE32 World pass ordering and `0x536f00` sync exit remain partial. |
 
 ### #26 — `0x00569c80` — `ScriptEvents::ExecuteTrap` (3,096 B / 3.1 KB)
@@ -570,7 +570,7 @@ Concrete behavioral divergences and missing guard clauses uncovered during this 
 
 ### #29 — `0x005416d0` — `RegionalGraph::ProbeClearance` (2,833 B / 2.8 KB)
 
-- **Subsystems:** `AI` | **Register:** target `comparison: recorded`, all `comparison: recorded`, `non-live` | **CFG:** `778` insns, `137` BBs, `93` JCCs, `3` switches, `17` loop back-edges, `1` early exits, `47` calls | **Checklist:** `8` guards (`12` `[x]`, `3` `[~]`, `1` `[ ]` arms)
+- **Subsystems:** `AI` | **Register:** target `comparison: recorded`, all `comparison: recorded`, `non-live` | **CFG:** `778` insns, `137` BBs, `93` JCCs, `3` switches, `17` loop back-edges, `1` early exits, `47` calls | **Checklist:** `8` guards (`13` `[x]`, `3` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `AI.regional-graph-maintenance`
 - **Role:** Resumable per-height clearance prober for regional graph maintenance (`0x540820`): tests legality, greedy direct routing (`0x542220`), and resumable generic A* across up to 6 distinct creature heights per movement category (`0..4`), updating working `RegionConnection` clearance bytes.
 
@@ -770,7 +770,7 @@ Concrete behavioral divergences and missing guard clauses uncovered during this 
 
 ### #41 — `0x00415c40` — `OwnerBrain::Update` (2,275 B / 2.3 KB)
 
-- **Subsystems:** `AI` | **Register:** target `comparison: recorded`, all `comparison: recorded`, `non-live` | **CFG:** `702` insns, `140` BBs, `93` JCCs, `0` switches, `14` loop back-edges, `2` early exits, `70` calls | **Checklist:** `8` guards (`10` `[x]`, `4` `[~]`, `2` `[ ]` arms)
+- **Subsystems:** `AI` | **Register:** target `comparison: recorded`, all `comparison: recorded`, `non-live` | **CFG:** `702` insns, `140` BBs, `93` JCCs, `0` switches, `14` loop back-edges, `2` early exits, `70` calls | **Checklist:** `8` guards (`12` `[x]`, `4` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `AI.owner-brain-count-driver`, `AI.owner-decision-pipeline-trace`, `AI.owner-fallback-owned-lifecycle`, `AI.owner-multisource-pipeline-trace`, `AI.owner-strategic-planner`, `AI.owner-task6-scheduler` (+1 more)
 - **Role:** Top-level owner AI tick driver: increments clock, updates knowledge (`0x4181d0`), runs brain-1 regional danger/deduction (`0x41a060`/`0x41d270`), schedules 4-phase planning queues (`0x421f70`/`0x423590`), and executes installed tasks under count or timed/rdtsc budgets.
 
@@ -779,10 +779,10 @@ Concrete behavioral divergences and missing guard clauses uncovered during this 
 | `G01` Brain-1 danger/deduct | `0x00415c56` | `cmp [esi], 1; jne 0x00415c78` | Skips `0x41a060` & `0x41d270` | Runs `0x41a060` (unless `[0x6e1f4c]`) & `0x41d270` (unless `[0x6e1f50]`) | `reconstruction/creature-ai/owner_brain_driver.cpp::advanceOwnerBrainDriver` | `[~]` | `[~]` | Danger/deduction updates live outside `advanceOwnerBrainDriver` (`native_regional_danger.cpp`); documented service boundary. |
 | `G02` Brain-0 disable exit | `0x00415c84` | `cmp [esi], 0; je 0x0041651c` | Exits after clock++ & `0x4181d0(1)` | Checks brain-1 disable `[0x6e1f58]` (`0x415c96`) | `reconstruction/creature-ai/owner_brain_driver.cpp::advanceOwnerBrainDriver` | `[~]` | `[x]` | `++s.clock; if (disabled) return out;` folds both disable globals, omits pre-exit `0x4181d0(1)` call. |
 | `G03` Saved phase idle/resume | `0x00415cca` | `test eax, eax; jne 0x00415d2d` | Resuming: calls `0x428f80` (`swapSnapshot`), `fresh=0` | Idle: `0x428b40` cleanup, node state update, `0x417580`, `0x428e40`, `0x4181d0(2)`, `fresh=1` | `reconstruction/creature-ai/owner_brain_driver.cpp::advanceOwnerBrainDriver` | `[x]` | `[~]` | Topology matches; node state `1->3/2->0` & `0x4181d0(2)` delegated to `cleanup`/`snapshot` callbacks. |
-| `G04` Skip-planning flag (`[esi+0x18]`) | `0x00415d3b` | `mov al,[esi+0x18]; test al,al; je 0x00415d49` | Enters planning queue loop | Calls `0x428b40` and jumps straight to execution (`0x416384`) | `reconstruction/creature-ai/owner_brain_driver.cpp::advanceOwnerBrainDriver` | `[x]` | `[ ]` | `[esi+0x18]` skip-planning/cleanup-only bypass is not modeled in `OwnerBrainDriver`. |
+| `G04` Skip-planning flag (`[esi+0x18]`) | `0x00415d3b` | `mov al,[esi+0x18]; test al,al; je 0x00415d49` | Enters planning queue loop | Calls `0x428b40` and jumps straight to execution (`0x416384`) | `reconstruction/creature-ai/owner_brain_driver.cpp::advanceOwnerBrainDriver` | `[x]` | `[x]` | Fixed (`GAP-15`): `OwnerBrainDriver::skipPlanning` runs `p.cleanup()` and jumps straight to execution. |
 | `G05` Phase-1 installed skip | `0x00415f3b` | `mov ecx,[eax+5]; test ecx,ecx; jne 0x00415f6b` | Skips `0x421f70` and budget check, pops queue entry even at 0 budget | Calls `0x421f70` then checks remaining budget | `reconstruction/creature-ai/owner_brain_driver.cpp::advanceOwnerBrainDriver` | `[x]` | `[x]` | Exact match via `ownerCountShouldPlan` and `ownerCountRetains`. |
 | `G06` Planning budget yield | `0x00415f65` | `call 0x407600; test eax,eax; jle 0x0041637e` | Retains current phase/root and exits planning | Pops queue entry, resets phase, refreshes snapshot if `!fresh` | `reconstruction/creature-ai/owner_brain_driver.cpp::advanceOwnerBrainDriver` | `[x]` | `[x]` | Exact match via `ownerCountRetains(out.planning)`. |
-| `G07` Execution timing mode | `0x00416418` | `sub eax, 0; je 0x00416448` | Mode `0`: count-mode budget check (`edi <= 0`) | Mode `1`: `rdtsc` / `[0x6a4914]` timed check; other exits | `reconstruction/creature-ai/owner_brain_driver.cpp::advanceOwnerBrainDriver` | `[x]` | `[ ]` | Only count mode implemented; timed/rdtsc mode (`[0x6e1f64] == 1`) is explicitly unimplemented. |
+| `G07` Execution timing mode | `0x00416418` | `sub eax, 0; je 0x00416448` | Mode `0`: count-mode budget check (`edi <= 0`) | Mode `1`: `rdtsc` / `[0x6a4914]` timed check; other exits | `reconstruction/creature-ai/owner_brain_driver.cpp::advanceOwnerBrainDriver` | `[x]` | `[x]` | Fixed (`GAP-15`): `OwnerBrainDriver::executionTimingMode` supports count mode (`0`), timed/rdtsc mode (`1` via `timedBudgetRemaining`), and immediate exit for other values. |
 | `G08` Task expiry gate | `0x00416466` | `cmp ecx, [eax+0x10]; jge 0x004164e6` | Expired (`clock >= expires`) -> skips body & pops pending task | Checks `completed (+0x14)` & non-empty source before invoking body | `reconstruction/creature-ai/owner_task_scheduler.cpp::advanceOwnerTaskScheduler` | `[x]` | `[x]` | Checked in `owner_task_scheduler.cpp` & `native_owner_sources.cpp`; delegated to `p.execute` in driver. |
 
 ### #42 — `0x00417580` — `OwnerBrain::PruneEmptySources` (2,257 B / 2.3 KB)
@@ -820,7 +820,7 @@ Concrete behavioral divergences and missing guard clauses uncovered during this 
 
 ### #44 — `0x0053ce50` — `RegionalGraph::TestConnectionClearance` (2,154 B / 2.2 KB)
 
-- **Subsystems:** `AI` | **Register:** target `comparison: recorded`, all `comparison: recorded`, `non-live` | **CFG:** `626` insns, `89` BBs, `56` JCCs, `2` switches, `17` loop back-edges, `1` early exits, `49` calls | **Checklist:** `8` guards (`12` `[x]`, `1` `[~]`, `3` `[ ]` arms)
+- **Subsystems:** `AI` | **Register:** target `comparison: recorded`, all `comparison: recorded`, `non-live` | **CFG:** `626` insns, `89` BBs, `56` JCCs, `2` switches, `17` loop back-edges, `1` early exits, `49` calls | **Checklist:** `8` guards (`15` `[x]`, `1` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `AI.regional-graph-construction`
 - **Role:** Probes up to 6 configured creature heights for a navigation-region edge across 5 movement-capability groups (`[0x53d6bc]`/`[0x53d6d0]`), running greedy direct route (`0x542220`) with A* fallback and writing the 20-byte clearance/cost record.
 

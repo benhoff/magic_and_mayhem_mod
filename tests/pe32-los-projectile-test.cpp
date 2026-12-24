@@ -1469,6 +1469,58 @@ void testSkyDropImpactTrace48a270() {
     }
 }
 
+void testGap15BallisticThrowApexAndCasterLead() {
+    // 1. G07 (0x004e2b56): unobstructed apex wins over blocked apex.
+    const std::vector<Pe32BallisticApexCandidate> mixed{
+        {true, 1.0f, 0.0f, 2.0f, 100.0f},
+        {false, 3.0f, 4.0f, 5.0f, 50.0f},
+        {false, 6.0f, 7.0f, 8.0f, 149.0f},
+    };
+    const auto clearSol = pe32SolveBallisticThrowVelocity(mixed);
+    expectTrue(clearSol.unobstructed && !clearSol.usedBlockedFallback && !clearSol.appliedCasterLead &&
+                   clearSol.selectedIndex == 1u && clearSol.vx == 3.0f && clearSol.vy == 4.0f &&
+                   clearSol.vz == 5.0f,
+               "0x004e2b56_selects_first_unobstructed_apex");
+
+    // 2. G07 fallback: when all blocked, selects highest speedSquared candidate.
+    const std::vector<Pe32BallisticApexCandidate> allBlocked{
+        {true, 1.0f, 0.0f, 2.0f, 40.0f},
+        {true, 2.0f, 1.0f, 3.0f, 125.0f},
+        {true, 0.5f, 0.5f, 1.0f, 20.0f},
+    };
+    const auto fbSol = pe32SolveBallisticThrowVelocity(allBlocked);
+    expectTrue(!fbSol.unobstructed && fbSol.usedBlockedFallback && fbSol.selectedIndex == 1u &&
+                   fbSol.vx == 2.0f,
+               "0x004e2b5a_all_blocked_fallback_highest_vsq");
+
+    // 3. G08 (0x004e2c53..0x004e2e10): moving-caster velocity lead only when 0<=slot<125 && action==2.
+    Pe32MovingCasterMotion stationary{};
+    stationary.casterSlot = 0;
+    stationary.casterAction = 1u;
+    stationary.casterCell = {10, 10, 2};
+    stationary.waypointCell = {12, 10, 2};
+    stationary.moveSpeed = 36u;
+    stationary.mapWidthTiles = 64;
+    stationary.mapHeightTiles = 64;
+    const auto noLead = pe32SolveBallisticThrowVelocity(mixed, stationary);
+    expectTrue(!noLead.appliedCasterLead && noLead.vx == 3.0f,
+               "0x004e2c84_stationary_caster_skips_lead");
+
+    Pe32MovingCasterMotion outOfBounds = stationary;
+    outOfBounds.casterSlot = 125;
+    outOfBounds.casterAction = 2u;
+    expectTrue(!pe32SolveBallisticThrowVelocity(mixed, outOfBounds).appliedCasterLead,
+               "0x004e2c5c_caster_slot_ge_125_skips_lead");
+
+    Pe32MovingCasterMotion walking = stationary;
+    walking.casterAction = 2u;
+    // dx=+2, dy=0, dz=0, dist=2, speed=36 -> scale=(36*4)/(2*72)=1.0 -> vx+=2.0
+    const auto ledSol = pe32SolveBallisticThrowVelocity(mixed, walking);
+    expectTrue(ledSol.appliedCasterLead && std::abs(ledSol.vx - 5.0f) < 1e-4f &&
+                   std::abs(ledSol.vy - 4.0f) < 1e-4f && std::abs(ledSol.vz - 5.0f) < 1e-4f,
+               "0x004e2d53_moving_caster_adds_exact_segment_lead");
+}
+
 } // namespace
 
 int main() {
@@ -1497,6 +1549,7 @@ int main() {
     testWaveBMovingCasterThrowLead4e2e70();
     testBatchDBlastWave4a02e0();
     testSkyDropImpactTrace48a270();
+    testGap15BallisticThrowApexAndCasterLead();
     if (gFailures != 0) {
         std::cerr << gFailures << " failure(s)\n";
         return EXIT_FAILURE;

@@ -324,6 +324,29 @@ ScenarioEvtCrossCheck crossCheckScenarioLocations(
     const ScenarioScript& script,
     const std::vector<EvtAsset>& evtAssets);
 
+// Exact Chaos.exe 0x00560eb0 ScriptManager::ValidateEvent (G01..G08) +
+// 0x0055a94f ValidateScripts missing-event-ID gap check (GAP-14).
+enum class Pe32EventValidationCode {
+    missingEventIdGap,          // 0x0055a94f: SCRIPT ERROR Event %d missing
+    noValidEventType,           // 0x00560f65: :No valid event type
+    invalidDestinationType,     // 0x005611c1: :Destination Type invalid
+    undeployedCharacterRef,     // 0x005611c1 / 0x005621c1: referenced char never deployed
+    disembodiedScrollTypeNotSet,// 0x00561e29: :Disembodied Scroll Type not set
+    invalidDeploymentType,      // 0x005620e1: :Deployment Type invalid
+    invalidTrapTarget,          // 0x005626c9: out-of-range TrapTarget (not 1/2/6/7)
+    danglingDependency,         // 0x005638f2: Complete1..5 / Incomplete1..5 missing or !valid
+};
+
+struct Pe32EventValidationIssue {
+    Pe32EventValidationCode code = Pe32EventValidationCode::noValidEventType;
+    std::uint32_t eventId = 0;
+    std::string detail;
+};
+
+std::vector<Pe32EventValidationIssue> validatePe32ScenarioEvents(
+    const ScenarioScript& script,
+    bool checkMissingIdGaps = true);
+
 // Realm scenario/diplomacy/economy metadata from Celtic.cfg, Greek.cfg,
 // Medieval.cfg, and Multiplayer.cfg (complements assets/region_recipe.hpp).
 enum class ArmyRelation {

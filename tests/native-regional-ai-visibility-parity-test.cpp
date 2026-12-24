@@ -469,6 +469,117 @@ void testVisibilityMistGlassesAndPopClaim(const std::filesystem::path &install) 
           "GAP-512B-29 (0x0052b97c): Pass-1 PoP holder must honor creature +0xfc (scorePendingFc)");
 }
 
+// 5. GAP-512B-60 (0x00428b40 G04/G06), GAP-512B-41 (0x004eb8a0 G6 mist check),
+//    and GAP-15 (0x00415c40 G04 skipPlanning + G07 timed/rdtsc mode).
+void testOwnerBrainDriverRetirementAndTerrainResetParity(const std::filesystem::path &install) {
+  // 1. 0x00428b40 G04 forced retirement & G06 {0.58f, 1.71f} 3-bucket feedback.
+  {
+    m::OwnerPreviousTask task{};
+    task.started = 100;
+    task.expires = 200;
+    task.value = 1.0f; // skips low-progress branch
+    task.baseline = 100.0f;
+    task.attempts = 1;
+    task.successes = 0; // progress = 100*(1/2)/100 = 0.50 <= 0.58 -> bucket 0
+    m::OwnerReplacementPolicy pol{};
+    pol.ownerAvailable = true;
+    pol.ownerNumerator = 100;
+    pol.ownerDenominator = 0; // current = 100 / (0 + 1) = 100
+    const auto spNoForce = m::evaluateOwnerTaskRetirement(
+        task, false, 120, pol, true, /*brainForcedRetire=*/true, /*singlePlayer=*/true, 3);
+    require(!spNoForce.retired && !spNoForce.emitTrainingFeedback,
+            "0x00428c25 singlePlayer suppresses forced retirement");
+    const auto mpForce = m::evaluateOwnerTaskRetirement(
+        task, false, 120, pol, true, /*brainForcedRetire=*/true, /*singlePlayer=*/false, 3);
+    require(mpForce.retired && !mpForce.invokeExpiryVirtual &&
+                mpForce.emitTrainingFeedback && mpForce.feedbackBucket == 0u,
+            "0x00428c25/0x00428c67 MP forced retire emits bucket 0 for progress<=0.58");
+
+    task.attempts = 0;
+    task.successes = 0; // progress = 1.0 -> bucket 1
+    const auto midRet = m::evaluateOwnerTaskRetirement(task, true, 120, pol, true, false, true, 1);
+    require(midRet.retired && midRet.emitTrainingFeedback && midRet.feedbackBucket == 1u,
+            "0x00428ceb progress 1.0 maps to feedback bucket 1");
+
+    task.successes = 2; // progress = 3.0 > 1.71 -> bucket 2
+    const auto highRet = m::evaluateOwnerTaskRetirement(task, false, 200, pol, true, false, true, 2);
+    require(highRet.retired && highRet.invokeExpiryVirtual &&
+                highRet.emitTrainingFeedback && highRet.feedbackBucket == 2u,
+            "0x00428c2f/0x00428ceb expired task invokes expiry virtual & emits bucket 2");
+  }
+
+  // 2. 0x00415c40 G04 skipPlanning & G07 executionTimingMode == 1 (timed/rdtsc).
+  {
+    m::OwnerBrainDriver drv{};
+    m::OwnerSourceStorage store{};
+    store.pendingRoots = {10u};
+    unsigned planCalls = 0u, execCalls = 0u, cleanupCalls = 0u;
+    m::OwnerBrainDriverServices svc{};
+    svc.cleanup = [&] { ++cleanupCalls; };
+    svc.snapshot = [](bool) {};
+    svc.sources = [] { return std::vector<unsigned>{10u}; };
+    svc.hasTask = [](unsigned) { return false; };
+    svc.plan = [&](unsigned, bool, int &b) { ++planCalls; --b; };
+    svc.tasks = [] { return std::vector<unsigned>{1u, 2u, 3u}; };
+    svc.execute = [&](unsigned, int &b) { ++execCalls; --b; };
+
+    drv.skipPlanning = true;
+    drv.executionTimingMode = 1u;
+    unsigned timedAllowance = 2u;
+    svc.timedBudgetRemaining = [&] {
+      if (timedAllowance == 0u)
+        return false;
+      --timedAllowance;
+      return true;
+    };
+    (void)m::advanceOwnerBrainDriver(drv, store, 10, svc, false);
+    require(planCalls == 0u && cleanupCalls == 1u && execCalls == 2u && drv.execution.size() == 1u,
+            "GAP-15 0x00415d3b/0x00416418: skipPlanning bypasses planning and timedMode executes 2 tasks");
+  }
+
+  // 3. 0x004eb8a0 G6 (0x00534520): resetNativeTerrainCells clears links bit 0x0080 when Magic Mist covers cell.
+  {
+    auto prof = makeProfile(install, {1, 21}, {{1, 0}, {21, 1}}, {77});
+    auto live = encounter::createLive(prof, 9105);
+    live.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      const m::Cell target{std::clamp(c.world.creatures[0].ai.position.x + 1, 1, d.x - 2),
+                           c.world.creatures[0].ai.position.y,
+                           c.world.creatures[0].ai.position.z};
+      const std::size_t idx =
+          (std::size_t(target.z) * std::size_t(d.y) + std::size_t(target.y)) * std::size_t(d.x) +
+          std::size_t(target.x);
+      // Place Magic Mist (SPELL_77) over target cell.
+      auto &ef = c.native.wizards->effects.at(0);
+      ef = {};
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 77u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.aim = target;
+      ex.origin = target;
+      ex.radius = 2u;
+      ex.remainingTicks = 20u;
+      ex.pulseInterval = 1u;
+      ef.extended = ex;
+      c.native.cells[idx].kind = 1u;
+      c.native.cells[idx].occupant = 0xffffu;
+      c.native.cells[idx].links |= 0x0080u;
+      cs::resetNativeTerrainCells(c, prof.native, {target});
+      require(c.native.cells[idx].kind == 0u && (c.native.cells[idx].links & 0x0080u) == 0u,
+              "GAP-512B-41 (0x004eba13 -> 0x00534520): Magic Mist prevents setting empty-cell links bit 0x0080");
+
+      // Clearing Magic Mist and resetting again sets links bit 0x0080.
+      ef.active = false;
+      ef.extended.reset();
+      cs::resetNativeTerrainCells(c, prof.native, {target});
+      require((c.native.cells[idx].links & 0x0080u) != 0u,
+              "GAP-512B-41 (0x004eb8a0): unobstructed empty cell sets links bit 0x0080");
+    });
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -479,7 +590,8 @@ int main(int argc, char **argv) try {
   testRegionalDangerAndStartupGraphFinalization(install);
   testPeriodicTerrainAndLiveValuation(install);
   testVisibilityMistGlassesAndPopClaim(install);
-  std::cout << "native-regional-ai-visibility-parity-test: all 4 suites passed\n";
+  testOwnerBrainDriverRetirementAndTerrainResetParity(install);
+  std::cout << "native-regional-ai-visibility-parity-test: all 5 suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "native-regional-ai-visibility-parity-test FAIL: " << e.what() << "\n";

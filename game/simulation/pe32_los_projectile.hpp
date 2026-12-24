@@ -1252,5 +1252,45 @@ Pe32SkyDropResult pe32TraceSkyDropImpact(
     const Pe32SkyDropVoxelProbe& isVoxelSolid,
     const Pe32SkyDropCreatureLookup& getCreature,
     std::optional<Pe32IntVec3> neighborAnchorCell = std::nullopt);
+// 13. PE32 Ballistic Throw Apex Fallback & Moving-Caster Lead
+//     (0x004E1DB0, G07 0x004E2B56 & G08 0x004E2C53..0x004E2E19)
+// ===========================================================================
+struct Pe32BallisticApexCandidate {
+    bool blocked = false;
+    float vx = 0.0f;
+    float vy = 0.0f;
+    float vz = 0.0f;
+    float speedSquared = 0.0f;
+};
+
+struct Pe32MovingCasterMotion {
+    std::int32_t casterSlot = -1;     // valid iff [0, 125) (0x004e2c53/0x004e2c5c)
+    std::uint32_t casterAction = 0u;  // [esi+0x5fc] == 2 (0x004e2c84)
+    Pe32IntVec3 casterCell{};         // [esi+0x08/+0x0c/+0x10]
+    Pe32IntVec3 waypointCell{};       // route[cursor] ([esi+0x97f..0x987])
+    std::uint32_t moveSpeed = 0u;     // [esi+0xb63]
+    std::int32_t mapWidthTiles = 0;
+    std::int32_t mapHeightTiles = 0;
+};
+
+struct Pe32BallisticThrowSolution {
+    bool unobstructed = false;
+    bool usedBlockedFallback = false;
+    bool appliedCasterLead = false;
+    std::size_t selectedIndex = 0u;
+    float vx = 0.0f;
+    float vy = 0.0f;
+    float vz = 0.0f;
+};
+
+// Exact 0x004E2B56..0x004E2E19 apex selection + moving-caster velocity lead:
+// - Picks first unobstructed apex candidate (unobstructed = true); if all
+//   candidates are blocked, picks the blocked candidate with highest speedSquared
+//   (usedBlockedFallback = true).
+// - When 0 <= casterSlot < 125 && casterAction == 2 && moveSpeed > 0, adds
+//   wrapped segment velocity scale = (moveSpeed * 4.0f) / (dist * 72.0f) * (dx, dy, dz).
+Pe32BallisticThrowSolution pe32SolveBallisticThrowVelocity(
+    const std::vector<Pe32BallisticApexCandidate>& candidates,
+    const Pe32MovingCasterMotion& caster = {}) noexcept;
 
 } // namespace mnm::game

@@ -7,6 +7,7 @@
 #include <set>
 #include <sstream>
 #include <stdexcept>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace mnm::assets {
@@ -1129,6 +1130,136 @@ MpsSummary summarizeMpsAsset(const MpsAsset& asset) {
     summary.distinctCreatureIds.assign(creatures.begin(), creatures.end());
     summary.distinctArtifactIds.assign(artifacts.begin(), artifacts.end());
     return summary;
+}
+
+std::vector<Pe32EventValidationIssue> validatePe32ScenarioEvents(
+    const ScenarioScript& script,
+    bool checkMissingIdGaps) {
+    std::vector<Pe32EventValidationIssue> issues;
+    // Exact 0x00560ecd (G01): 0 loaded events -> return immediately.
+    if (script.events.empty())
+        return issues;
+
+    std::unordered_map<std::uint32_t, const ScenarioEvent*> byId;
+    std::set<std::string> deployedCharsLower;
+    std::uint32_t maxId = 0u;
+    for (const auto& ev : script.events) {
+        byId[ev.id] = &ev;
+        maxId = std::max(maxId, ev.id);
+        if (ev.valid && ev.type == ScenarioEventType::deployment &&
+            ev.deployment.deployedCharacter && !ev.deployment.deployedCharacter->empty()) {
+            deployedCharsLower.insert(asciiLower(*ev.deployment.deployedCharacter));
+        }
+    }
+
+    // Exact 0x0055a94f (LoadEventScript G03): ValidateScripts missing-ID gap alert.
+    if (checkMissingIdGaps && maxId > 0u && maxId <= 8192u) {
+        for (std::uint32_t id = 1u; id <= maxId; ++id) {
+            if (byId.find(id) == byId.end()) {
+                issues.push_back({Pe32EventValidationCode::missingEventIdGap, id,
+                                  "SCRIPT ERROR: Event " + std::to_string(id) + " missing"});
+            }
+        }
+    }
+
+    auto isKnownBuiltInChar = [](const std::string& lc) {
+        return lc == "cornelius" || lc == "player" || lc == "wizard" || lc == "hermes";
+    };
+
+    for (const auto& ev : script.events) {
+        // Exact 0x00560ede (G02): skip invalid event slot.
+        if (!ev.valid)
+            continue;
+
+        const std::string prefix = "Script " + std::to_string(ev.id);
+
+        // Exact 0x00560f65 (G03): EventType dispatch switch (1..9 excluding gap 7).
+        if (ev.type == ScenarioEventType::none || ev.type == ScenarioEventType::unknown) {
+            issues.push_back({Pe32EventValidationCode::noValidEventType, ev.id,
+                              prefix + ":No valid event type"});
+        }
+
+        // Exact 0x005611c1 (G04): COMMAND DestinationType switch (1=CHAR, 2=LOC, 3=ART, 4=RAND, 5=PORTAL).
+        if (ev.type == ScenarioEventType::command && ev.command.destinationType) {
+            const std::string dt = asciiLower(trim(*ev.command.destinationType));
+            if (dt == "character" || dt == "char") {
+                if (ev.command.destinationCharacter && !ev.command.destinationCharacter->empty()) {
+                    const std::string dc = asciiLower(trim(*ev.command.destinationCharacter));
+                    if (!isKnownBuiltInChar(dc) &&
+                        deployedCharsLower.find(dc) == deployedCharsLower.end()) {
+                        issues.push_back({Pe32EventValidationCode::undeployedCharacterRef, ev.id,
+                                          prefix + ":DestinationCharacter '" +
+                                              *ev.command.destinationCharacter + "' not deployed"});
+                    }
+                }
+            } else if (dt != "location" && dt != "loc" && dt != "artefact" && dt != "art" &&
+                       dt != "random" && dt != "rand" && dt != "portal") {
+                issues.push_back({Pe32EventValidationCode::invalidDestinationType, ev.id,
+                                  prefix + ":Destination Type invalid (" +
+                                      *ev.command.destinationType + ")"});
+            }
+        }
+
+        // Exact 0x00561e29 (G05): DIALOGUE disembodied scroll-type guard.
+        if (ev.type == ScenarioEventType::dialogue &&
+            ev.dialogue.disembodied.value_or(false) &&
+            ev.dialogue.scrollType.value_or(0) == 0) {
+            issues.push_back({Pe32EventValidationCode::disembodiedScrollTypeNotSet, ev.id,
+                              prefix + ":Disembodied Scroll Type not set"});
+        }
+
+        // Exact 0x005620e1 (G06): DEPLOYMENT type dispatch (1=CHAR, 2=LOC, 3=ART).
+        if (ev.type == ScenarioEventType::deployment && ev.deployment.deploymentType) {
+            const std::string depT = asciiLower(trim(*ev.deployment.deploymentType));
+            if (depT == "character" || depT == "char") {
+                if (ev.deployment.deployNextToCharacter &&
+                    !ev.deployment.deployNextToCharacter->empty()) {
+                    const std::string refC = asciiLower(trim(*ev.deployment.deployNextToCharacter));
+                    if (!isKnownBuiltInChar(refC) &&
+                        deployedCharsLower.find(refC) == deployedCharsLower.end()) {
+                        issues.push_back({Pe32EventValidationCode::undeployedCharacterRef, ev.id,
+                                          prefix + ":DeployNextToCharacter '" +
+                                              *ev.deployment.deployNextToCharacter +
+                                              "' not deployed"});
+                    }
+                }
+            } else if (depT != "location" && depT != "loc" &&
+                       depT != "artefact" && depT != "art") {
+                issues.push_back({Pe32EventValidationCode::invalidDeploymentType, ev.id,
+                                  prefix + ":Deployment Type invalid (" +
+                                      *ev.deployment.deploymentType + ")"});
+            }
+        }
+
+        // Exact 0x005626c9 (G07): TRAP TrapTarget switch (1=CHAR, 2=LOC, 6=CREATURE_TYPE, 7=ACTIVE).
+        if (ev.type == ScenarioEventType::trap && ev.trap.trapTarget) {
+            const std::string tt = asciiLower(trim(*ev.trap.trapTarget));
+            const bool validTarget =
+                (tt == "character" || tt == "char" || tt == "location" || tt == "loc" ||
+                 tt == "creature_type" || tt == "creaturetype" || tt == "active" ||
+                 tt == "1" || tt == "2" || tt == "6" || tt == "7");
+            if (!validTarget) {
+                issues.push_back({Pe32EventValidationCode::invalidTrapTarget, ev.id,
+                                  prefix + ":TrapTarget invalid (" + *ev.trap.trapTarget + ")"});
+            }
+        }
+
+        // Exact 0x005638f2 (G08): Complete1..5 / Incomplete1..5 referenced-event validity.
+        auto checkDeps = [&](const std::vector<std::uint32_t>& ids, const char* kindName) {
+            for (const std::uint32_t depId : ids) {
+                const auto it = byId.find(depId);
+                if (it == byId.end() || !it->second->valid) {
+                    issues.push_back({Pe32EventValidationCode::danglingDependency, ev.id,
+                                      prefix + ":SCRIPT ERROR dangling " + kindName +
+                                          " dependency Event " + std::to_string(depId)});
+                }
+            }
+        };
+        checkDeps(ev.completeIds, "Complete");
+        checkDeps(ev.incompleteIds, "Incomplete");
+    }
+
+    return issues;
 }
 
 } // namespace mnm::assets

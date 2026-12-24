@@ -779,4 +779,109 @@ bool pe32DisenchantStripsTarget(std::uint32_t rawPrngWord,
                                   /*doMRCheck=*/true, /*doITCheck=*/false, /*doBRCheck=*/false);
 }
 
+// ---------------------------------------------------------------------------
+// 6. Standalone Owner Table, PoP Perceived Mana & Brain Feedback (GAP-512B-60)
+// ---------------------------------------------------------------------------
+
+bool pe32InitCampaignOrNetOwners(Pe32OwnerTable& outTable,
+                                  bool singlePlayer,
+                                  std::int32_t netPlayerCount,
+                                  std::int32_t localPlayerIndex) {
+    // Exact 0x004661d7..0x00466207 (G01): reset all 8 owner slots, localOwner=-1, count=0.
+    outTable = Pe32OwnerTable{};
+    outTable.localOwner = -1;
+    outTable.activeCount = 0u;
+
+    auto claimSlot = [&](std::size_t idx, std::string name, std::int32_t tag150) {
+        auto& slot = outTable.slots[idx];
+        slot.active = true;
+        slot.flags08 = 1u;
+        slot.name = std::move(name);
+        slot.allied.fill(0u);
+        slot.allied[idx] = 1u;
+        // Exact 0x0046639a..0x004663db (G06): symmetric non-self hostility clear.
+        for (std::size_t other = 0u; other < 8u; ++other) {
+            if (other == idx)
+                continue;
+            slot.allied[other] = 0u;
+            outTable.slots[other].allied[idx] = 0u;
+        }
+        slot.tag150 = tag150;
+        ++outTable.activeCount;
+    };
+
+    // Exact 0x0046620d (G02): single-player campaign ([0x6e1f0c] == 1) vs network mode.
+    if (singlePlayer) {
+        // Exact 0x0046621b..0x004662e5 (G03/G04): "Cornelius" (slot 0, tag=1) & "secondAI" (slot 1, tag=2).
+        claimSlot(0u, "Cornelius", 1);
+        claimSlot(1u, "secondAI", 2);
+        return true;
+    }
+
+    // Exact 0x004662ee..0x00466315 (G05): validate 1 <= netPlayerCount < 8 and 0 <= localPlayerIndex < count.
+    if (netPlayerCount < 1 || netPlayerCount >= 8)
+        return false;
+    if (localPlayerIndex < 0 || localPlayerIndex >= netPlayerCount)
+        return false;
+
+    // Exact 0x0046631d..0x0046640d (G06/G07): format "net%d", clear symmetric hostility, bind localOwner.
+    for (std::int32_t i = 0; i < netPlayerCount; ++i) {
+        claimSlot(static_cast<std::size_t>(i), "net" + std::to_string(i), i + 1);
+    }
+    outTable.localOwner = localPlayerIndex;
+    return true;
+}
+
+std::vector<Pe32WizardManaSnapshotCredit> pe32UpdateWizardPerceivedManaSnapshots(
+    std::uint32_t speciesId,
+    std::int32_t wizardOwner,
+    const std::vector<Pe32PopHolderEntry>& placesOfPower,
+    std::array<std::int32_t, 8>& perceivedManaFp8,
+    const std::array<std::int32_t, 8>& maxManaFp8) {
+    std::vector<Pe32WizardManaSnapshotCredit> credits;
+    // Exact 0x00508050..0x0050805f (G01): wizard species gate {0, 24, 25, 26}.
+    if (speciesId != 0u && speciesId != 24u && speciesId != 25u && speciesId != 26u)
+        return credits;
+    // Exact 0x00508074 (G02): Place-of-Power count ([0x6c5c84]) > 0 outer loop gate.
+    if (placesOfPower.empty())
+        return credits;
+    if (wizardOwner < 0 || wizardOwner >= 8)
+        return credits;
+
+    // Exact 0x0050809c..0x0050823d (G03..G07): loop every PoP and owner 0..7.
+    for (const auto& pop : placesOfPower) {
+        if (pop.holderOwner != wizardOwner)
+            continue;
+        for (std::size_t owner = 0u; owner < 8u; ++owner) {
+            const std::int32_t before = perceivedManaFp8[owner];
+            const std::int64_t rawAfter =
+                static_cast<std::int64_t>(before) + static_cast<std::int64_t>(pop.manaGainFp8);
+            const std::int32_t cap = std::max<std::int32_t>(0, maxManaFp8[owner]);
+            const std::int32_t clampedAfter =
+                static_cast<std::int32_t>(std::clamp<std::int64_t>(rawAfter, 0, cap));
+            perceivedManaFp8[owner] = clampedAfter;
+            const std::int32_t deltaFp8 = clampedAfter - before;
+            credits.push_back(Pe32WizardManaSnapshotCredit{
+                speciesId,
+                static_cast<std::uint32_t>(owner),
+                clampedAfter / 256,
+                deltaFp8 / 256,
+            });
+        }
+    }
+    return credits;
+}
+
+std::uint32_t pe32QuantizeBrainFeedbackBucket(float progressRatio) noexcept {
+    // Exact 0x00428cd4..0x00428ceb: fcomp [0x5c5348..0x5c5350] ({0.58f, 1.71f});
+    // test ah, 0x41 (<= breaks loop), producing bucket in {0, 1, 2}.
+    std::uint32_t bucket = 0u;
+    for (const float threshold : kPe32BrainFeedbackThresholds) {
+        if (progressRatio <= threshold)
+            break;
+        ++bucket;
+    }
+    return bucket;
+}
+
 } // namespace mnm::game

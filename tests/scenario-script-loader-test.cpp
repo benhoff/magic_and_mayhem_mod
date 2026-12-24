@@ -463,6 +463,52 @@ void testInstalledCorpus(const std::filesystem::path& installRoot) {
     require(totalRegions == 85 && totalArmies == 203, "installed realm catalog counts");
 }
 
+void testPe32ValidateEvent00560eb0() {
+    // G01 (0x00560ecd): empty script exits cleanly with 0 issues.
+    ScenarioScript empty{};
+    require(validatePe32ScenarioEvents(empty).empty(), "0x00560ecd empty script has 0 issues");
+
+    // Exercise G02..G08 + 0x0055a94f missing-ID gap check in one synthetic script.
+    // Note: Chaos.exe parses Valid with case-sensitive strstr("True").
+    const std::string badEvt =
+        "[EVENT_1]\nValid=True\nEventType=DEPLOYMENT\nDeployedCharacter=Gareth\nDeploymentType=LOCATION\n"
+        "[EVENT_2]\nValid=False\nEventType=BOGUS\n" // G02: invalid event skipped
+        // Event 3 intentionally omitted -> 0x0055a94f missing-ID gap!
+        "[EVENT_4]\nValid=True\nEventType=BOGUS_TYPE\n" // G03: noValidEventType
+        "[EVENT_5]\nValid=True\nEventType=COMMAND\nDestinationType=WARPZONE\n" // G04: invalidDestinationType
+        "[EVENT_6]\nValid=True\nEventType=DIALOGUE\nDisembodied=True\nScrollType=0\n" // G05: disembodiedScrollTypeNotSet
+        "[EVENT_7]\nValid=True\nEventType=DEPLOYMENT\nDeploymentType=CHARACTER\nDeployNextToCharacter=GhostGuy\n" // G06: undeployedCharacterRef
+        "[EVENT_8]\nValid=True\nEventType=TRAP\nTrapTarget=4\n" // G07: invalidTrapTarget (3..5 invalid)
+        "[EVENT_9]\nValid=True\nEventType=FLAG\nSetFlag=1\nComplete1=2\nComplete2=99\n"; // G08: danglingDependency (2 invalid, 99 missing)
+
+    const auto decoded = decodeScenarioScript(toBytes(badEvt));
+    require(std::holds_alternative<ScenarioScript>(decoded), "decode synthetic validation script");
+    const auto issues = validatePe32ScenarioEvents(std::get<ScenarioScript>(decoded), true);
+    auto hasCode = [&](Pe32EventValidationCode code, std::uint32_t id) {
+        for (const auto& is : issues) {
+            if (is.code == code && is.eventId == id)
+                return true;
+        }
+        return false;
+    };
+    require(hasCode(Pe32EventValidationCode::missingEventIdGap, 3u),
+            "0x0055a94f missing Event 3 gap detected");
+    require(!hasCode(Pe32EventValidationCode::noValidEventType, 2u),
+            "0x00560ede invalid Event 2 skipped");
+    require(hasCode(Pe32EventValidationCode::noValidEventType, 4u),
+            "0x00560f65 unknown EventType flagged");
+    require(hasCode(Pe32EventValidationCode::invalidDestinationType, 5u),
+            "0x005611c1 invalid COMMAND DestinationType flagged");
+    require(hasCode(Pe32EventValidationCode::disembodiedScrollTypeNotSet, 6u),
+            "0x00561e29 disembodied dialogue with ScrollType=0 flagged");
+    require(hasCode(Pe32EventValidationCode::undeployedCharacterRef, 7u),
+            "0x005620e1 undeployed DeployNextToCharacter flagged");
+    require(hasCode(Pe32EventValidationCode::invalidTrapTarget, 8u),
+            "0x005626c9 invalid TRAP TrapTarget=4 flagged");
+    require(hasCode(Pe32EventValidationCode::danglingDependency, 9u),
+            "0x005638f2 dangling/invalid Complete dependency flagged");
+}
+
 } // namespace
 
 int main(int argc, char** argv) try {
@@ -470,6 +516,7 @@ int main(int argc, char** argv) try {
     testShippedAnomaliesAndDependencyIssues();
     testStrictRefusals();
     testRealmCatalogAndMpsClassification();
+    testPe32ValidateEvent00560eb0();
     if (argc >= 2)
         testInstalledCorpus(argv[1]);
     std::cout << "scenario-script-loader-test: all checks passed\n";

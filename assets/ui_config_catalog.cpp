@@ -904,4 +904,101 @@ std::string formatBattleDefeatMessage(
     return out;
 }
 
+Pe32InstallType decodeInstallTypeConfig(
+    std::string_view iniText,
+    Pe32InstallType defaultType) {
+    // Exact Chaos.exe 0x004e454d..0x004e458b (G01/G02):
+    // Missing "Install Type" key keeps defaultType; "Full" -> 0, "Standard" -> 1, else 2.
+    std::size_t pos = 0;
+    while (pos < iniText.size()) {
+        const std::size_t nl = iniText.find('\n', pos);
+        const std::string_view rawLine =
+            (nl == std::string_view::npos) ? iniText.substr(pos) : iniText.substr(pos, nl - pos);
+        const std::string cleaned = stripInlineComment(rawLine);
+        if (!cleaned.empty() && cleaned.front() != '[') {
+            const std::size_t eq = cleaned.find('=');
+            if (eq != std::string::npos) {
+                const std::string key = lowerAscii(trimAscii(std::string_view(cleaned).substr(0, eq)));
+                if (key == "install type" || key == "installtype") {
+                    const std::string val =
+                        lowerAscii(trimAscii(std::string_view(cleaned).substr(eq + 1)));
+                    if (val == "full")
+                        return Pe32InstallType::full;
+                    if (val == "standard")
+                        return Pe32InstallType::standard;
+                    return Pe32InstallType::minimal;
+                }
+            }
+        }
+        if (nl == std::string_view::npos)
+            break;
+        pos = nl + 1;
+    }
+    return defaultType;
+}
+
+Pe32ChaosDebugConfig decodeChaosDebugConfig(std::string_view iniText) {
+    // Exact Chaos.exe 0x004e5590 (G07): parse chaos.cfg [DEBUG] section.
+    Pe32ChaosDebugConfig out{};
+    std::string currentSection;
+    std::size_t pos = 0;
+    while (pos < iniText.size()) {
+        const std::size_t nl = iniText.find('\n', pos);
+        const std::string_view rawLine =
+            (nl == std::string_view::npos) ? iniText.substr(pos) : iniText.substr(pos, nl - pos);
+        const std::string cleaned = stripInlineComment(rawLine);
+        if (!cleaned.empty()) {
+            if (cleaned.front() == '[' && cleaned.back() == ']') {
+                currentSection = lowerAscii(trimAscii(
+                    std::string_view(cleaned).substr(1, cleaned.size() - 2)));
+            } else if (currentSection == "debug") {
+                const std::size_t eq = cleaned.find('=');
+                if (eq != std::string::npos) {
+                    const std::string key =
+                        lowerAscii(trimAscii(std::string_view(cleaned).substr(0, eq)));
+                    const std::string val =
+                        trimAscii(std::string_view(cleaned).substr(eq + 1));
+                    const std::string valLower = lowerAscii(val);
+                    if (key == "ai_timesystem") {
+                        if (valLower == "notional_time")
+                            out.aiTimeSystem = Pe32AiTimeSystem::notionalTime;
+                        else if (valLower == "real_time")
+                            out.aiTimeSystem = Pe32AiTimeSystem::realTime;
+                    } else if (key == "ai_timelimit") {
+                        if (const auto v = parseInt32(val))
+                            out.aiTimeLimit = std::max<std::int32_t>(1, *v);
+                    } else if (key == "ai_div_plan") {
+                        if (const auto v = parseInt32(val))
+                            out.aiDivPlan = std::max<std::int32_t>(1, *v);
+                    } else if (key == "ai_div_exec") {
+                        if (const auto v = parseInt32(val))
+                            out.aiDivExec = std::max<std::int32_t>(1, *v);
+                    } else if (key == "validatescripts") {
+                        if (const auto b = parseBool(val))
+                            out.validateScripts = *b;
+                    } else if (key == "mapgenlog") {
+                        if (const auto b = parseBool(val))
+                            out.mapGenLog = *b;
+                    } else if (key == "outcome_fractions") {
+                        const std::size_t comma = val.find(',');
+                        if (comma != std::string::npos) {
+                            try {
+                                const float f0 = std::stof(trimAscii(std::string_view(val).substr(0, comma)));
+                                const float f1 = std::stof(trimAscii(std::string_view(val).substr(comma + 1)));
+                                if (f0 > 0.0f && f1 > f0)
+                                    out.outcomeFractions = {{f0, f1}};
+                            } catch (...) {
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (nl == std::string_view::npos)
+            break;
+        pos = nl + 1;
+    }
+    return out;
+}
+
 } // namespace mnm::assets

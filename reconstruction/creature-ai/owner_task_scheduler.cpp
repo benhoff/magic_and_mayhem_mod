@@ -9,17 +9,52 @@ void validateOwnerTaskScheduler(const OwnerTaskScheduler &s, unsigned active) {
 }
 bool retireOwnerTask(const OwnerPreviousTask &task, bool complete, int tick,
                      const OwnerReplacementPolicy &policy) {
+  return evaluateOwnerTaskRetirement(task, complete, tick, policy).retired;
+}
+
+OwnerTaskRetirementOutcome evaluateOwnerTaskRetirement(
+    const OwnerPreviousTask &task, bool complete, int tick,
+    const OwnerReplacementPolicy &policy, bool sourceEnabled,
+    bool brainForcedRetire, bool singlePlayer, int inferenceSlot) {
   validateOwnerPreviousTask(task);
   validateOwnerReplacementPolicy(policy);
   if (tick < task.started)
     throw std::invalid_argument("owner scheduler retirement time");
-  if (task.value < 1) {
+  OwnerTaskRetirementOutcome out{};
+  const float progress = ownerTaskProgress(task, policy);
+  // G02/G03 (0x00428b6e / 0x00428c15): low-progress early retirement when enabled & value < 1.
+  if (sourceEnabled && task.value < 1.0f) {
     const double age = double(static_cast<long double>(tick - task.started) /
                               (task.expires - task.started));
-    if (std::pow(double(ownerTaskProgress(task, policy)), age) < policy.expiry)
-      return true;
+    if (std::pow(double(progress), age) < policy.expiry) {
+      out.retired = true;
+    }
   }
-  return tick >= task.expires || complete;
+  if (!out.retired) {
+    // G04 (0x00428c25): forced multiplayer/skirmish retirement ([ebp+0x18] && ![0x6e1f0c]).
+    if (brainForcedRetire && !singlePlayer) {
+      out.retired = true;
+    } else if (tick >= task.expires) {
+      // G05 (0x00428c2f): tick >= expires invokes expiry virtual vtable+0x18.
+      out.retired = true;
+      out.invokeExpiryVirtual = true;
+    } else if (complete) {
+      out.retired = true;
+    }
+  }
+  // G06 (0x00428c67..0x00428cf7): 0x477040 {0.58f, 1.71f} 3-bucket training feedback.
+  if (out.retired && sourceEnabled && inferenceSlot >= 0) {
+    out.emitTrainingFeedback = true;
+    unsigned bucket = 0u;
+    constexpr float kThresholds[2] = {0.58f, 1.71f};
+    for (float th : kThresholds) {
+      if (progress <= th)
+        break;
+      ++bucket;
+    }
+    out.feedbackBucket = bucket;
+  }
+  return out;
 }
 OwnerTaskSchedulerResult
 advanceOwnerTaskScheduler(OwnerTaskScheduler &s, int tick, int total,

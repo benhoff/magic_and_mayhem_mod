@@ -10,6 +10,10 @@ struct OwnerBrainDriver {
   unsigned phase = 0;
   std::optional<unsigned> current;
   std::vector<unsigned> execution;
+  // Exact Chaos.exe 0x00415d3b ([esi+0x18], G04): skip-planning cleanup-only bypass.
+  bool skipPlanning = false;
+  // Exact Chaos.exe 0x00416418 ([0x6e1f64], G07): execution timing mode (0=count, 1=timed/rdtsc).
+  unsigned executionTimingMode = 0u;
 };
 struct OwnerBrainDriverServices {
   std::function<void()> cleanup;
@@ -19,6 +23,8 @@ struct OwnerBrainDriverServices {
   std::function<void(unsigned, bool, int &)> plan; // specialized general queue
   std::function<std::vector<unsigned>()> tasks; // ascending installed map keys
   std::function<void(unsigned, int &)> execute;
+  // Optional timed/rdtsc budget probe used when executionTimingMode == 1 (0x00416418).
+  std::function<bool()> timedBudgetRemaining;
 };
 void validateOwnerBrainDriver(const OwnerBrainDriver &);
 // World46b5be..46b5e8 supplies floor(allocation/2) independently to each
