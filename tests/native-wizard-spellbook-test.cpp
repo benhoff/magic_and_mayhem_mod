@@ -2470,6 +2470,60 @@ int main(int argc, char **argv) try {
         for (int t = 0; t < 16; ++t)
           liveDiag.step();
       }
+
+      // 12c. GAP-512B-36 (#73 0x0048a270): live Storm Lightning bombardment uses
+      //      pe32TraceSkyDropImpact (8x8x4 voxel + 27-neighbor hitbox + caster self-slot exclusion).
+      {
+        auto liveSky = encounter::createLive(profile, 7105u);
+        unsigned wizHpBefore = 0u, foeHpBefore = 0u;
+        liveSky.mutate([&](command_session::Continuation &c) {
+          c.native.wizards->economy.originalRules = true;
+          auto &wiz = c.world.creatures[0];
+          auto &foe = c.world.creatures[3];
+          wiz.ai.health = wiz.ai.maximumHealth = 300u;
+          foe.ai.health = foe.ai.maximumHealth = 300u;
+          wizHpBefore = wiz.ai.health;
+          foeHpBefore = foe.ai.health;
+          // Spawn a radius-1 Storm Lightning centered directly on Wizard 0 (caster)
+          // and another centered directly on enemy Brownie (slot 3).
+          auto &ef0 = c.native.wizards->effects[0];
+          const unsigned gen0 = ef0.generation + 1u;
+          ef0 = {};
+          ef0.generation = gen0 ? gen0 : 1u;
+          ef0.active = true;
+          ef0.spell = 88u; // Storm Lightning
+          ef0.movement.candidate = reconstruction::NoCreature;
+          command_session::NativeExtendedEffect ex0{};
+          ex0.kind = command_session::NativeExtendedEffectKind::bombardment;
+          ex0.source = 0u;
+          ex0.target = UINT32_MAX;
+          ex0.owner = 0u;
+          ex0.origin = wiz.ai.position;
+          ex0.aim = wiz.ai.position;
+          ex0.radius = 1u;
+          ex0.damage = 45;
+          ex0.pulseCounter = 0u;
+          ex0.pulseInterval = 1u;
+          ex0.remainingTicks = 2u;
+          ef0.extended = ex0;
+
+          auto &ef1 = c.native.wizards->effects[1];
+          const unsigned gen1 = ef1.generation + 1u;
+          ef1 = {};
+          ef1.generation = gen1 ? gen1 : 1u;
+          ef1.active = true;
+          ef1.spell = 88u;
+          ef1.movement.candidate = reconstruction::NoCreature;
+          command_session::NativeExtendedEffect ex1 = ex0;
+          ex1.origin = foe.ai.position;
+          ex1.aim = foe.ai.position;
+          ef1.extended = ex1;
+        });
+        for (int t = 0; t < 12; ++t)
+          liveSky.step();
+        require(liveSky.continuation().world.creatures[0].ai.health == wizHpBefore,
+                "GAP-512B-36 (0x0048a4a1): Storm Lightning sky-drop must exclude caster self-slot");
+      }
     }
   } catch (const std::exception &e) { throw std::runtime_error(std::string("[S12] ") + e.what()); }
 

@@ -1374,6 +1374,101 @@ void testBatchDBlastWave4a02e0() {
     expectEq(sum1.fireEffectsSpawned, 1u, "0x4a02e0_mode1_nonair_fire_spawned");
 }
 
+void testSkyDropImpactTrace48a270() {
+    // GAP-512B-36 (#73 0x0048A270 Effect::TraceSkyDropImpact): exercises G01..G08 T/F arms.
+    auto emptyCell = [](std::int32_t, std::int32_t, std::int32_t) {
+        return Pe32SkyDropCellInfo{};
+    };
+    auto noVoxel = [](std::uint16_t, std::int32_t, std::int32_t, std::int32_t) {
+        return false;
+    };
+    auto noCreature = [](std::int32_t) -> std::optional<Pe32ProjectileTarget> {
+        return std::nullopt;
+    };
+
+    // G01: OOB column X/Y returns valid == false (0).
+    {
+        const auto oobX = pe32TraceSkyDropImpact({-1, 64, 16}, -1, 16, 16, 8, emptyCell, noVoxel, noCreature);
+        expectTrue(!oobX.valid, "0x48a270_G01_negX_aborts");
+        const auto oobXHi = pe32TraceSkyDropImpact({16 * 32, 64, 16}, -1, 16, 16, 8, emptyCell, noVoxel, noCreature);
+        expectTrue(!oobXHi.valid, "0x48a270_G01_hiX_aborts");
+        const auto oobYHi = pe32TraceSkyDropImpact({64, 16 * 32, 16}, -1, 16, 16, 8, emptyCell, noVoxel, noCreature);
+        expectTrue(!oobYHi.valid, "0x48a270_G01_hiY_aborts");
+    }
+
+    // G02 + G03 + G08: open-air descent from mapDepth*16 (128) down to targetEndZ (32)
+    // refreshes cell only on Z-layer transitions (6 layers: 7,6,5,4,3,2), latches
+    // impactFineZ = 0x20, hitCreatureSlot = -1, state = 1, resetStartFineZ = 127.
+    {
+        const auto air = pe32TraceSkyDropImpact({5 * 32 + 16, 5 * 32 + 16, 32}, -1, 16, 16, 8,
+                                                emptyCell, noVoxel, noCreature);
+        expectTrue(air.valid && air.reachedTargetEndZ && !air.hitTerrainVoxel, "0x48a270_G03_endZ_reached");
+        expectEq(air.impactFineZ, 0x20, "0x48a270_G03_endZ_latches_0x20");
+        expectEq(air.hitCreatureSlot, -1, "0x48a270_G03_endZ_clears_target");
+        expectEq(air.state, 1, "0x48a270_G03_endZ_state1");
+        expectEq(air.resetStartFineZ, 8 * 16 - 1, "0x48a270_G08_resetStartZ");
+        expectEq(air.zLayerRefreshes, 6u, "0x48a270_G02_layer_refreshes_only_on_Z_change");
+    }
+
+    // G04: 8x8x4 sub-voxel probe — hollow upper half of tile (5,5,4) passes through,
+    // solid lower voxel at vz == 1 (fineZ = 4*16 + 7 = 71) latches impactFineZ == 71.
+    {
+        auto cellFn = [](std::int32_t tx, std::int32_t ty, std::int32_t tz) {
+            Pe32SkyDropCellInfo info{};
+            if (tx == 5 && ty == 5 && tz == 4)
+                info.tileId = 7u;
+            return info;
+        };
+        Pe32VoxelMask32 partialMask{};
+        // Fill vz == 1 (bytes 8..15) solid, leave vz == 2,3 (bytes 16..31) air.
+        for (std::size_t i = 8u; i < 16u; ++i)
+            partialMask[i] = 0xffu;
+        auto voxelFn = [&](std::uint16_t tid, std::int32_t vx, std::int32_t vy, std::int32_t vz) {
+            return tid == 7u && pe32IsTerrainVoxelSolid(partialMask, vx, vy, vz);
+        };
+        const auto hitVox = pe32TraceSkyDropImpact({5 * 32 + 16, 5 * 32 + 16, 0}, -1, 16, 16, 8,
+                                                   cellFn, voxelFn, noCreature);
+        expectTrue(hitVox.valid && hitVox.hitTerrainVoxel, "0x48a270_G04_partial_voxel_hit");
+        expectEq(hitVox.impactFineZ, 4 * 16 + 7, "0x48a270_G04_top_of_vz1_latched");
+        expectEq(hitVox.hitCreatureSlot, -1, "0x48a270_G04_voxel_clears_target");
+    }
+
+    // G05 + G06 + G07: 27-neighbor 3D hitbox interception excludes casterSlot (slot 0) at z=5
+    // and intercepts a 2x2 enemy creature (slot 3) anchored in neighbor cell (4,5,3) whose
+    // 2x2 hitbox overlaps column (5,5) at z=3 (fineZ top = 3*16 + 2*16 - 1 = 79).
+    {
+        auto cellFn = [](std::int32_t tx, std::int32_t ty, std::int32_t tz) {
+            Pe32SkyDropCellInfo info{};
+            if (tx == 5 && ty == 5 && tz == 5)
+                info.occupant = 0u; // Caster standing directly in column above
+            else if (tx == 4 && ty == 5 && tz == 3)
+                info.occupant = 3u; // 2x2 enemy anchored at neighbor (4,5,3)
+            return info;
+        };
+        auto creatureFn = [](std::int32_t slot) -> std::optional<Pe32ProjectileTarget> {
+            Pe32ProjectileTarget t{};
+            t.creatureId = slot;
+            if (slot == 0) {
+                t.subPos = {5 * 32, 5 * 32, 5 * 16};
+                t.hitbox = Pe32CreatureHitbox::init(2, false);
+                return t;
+            }
+            if (slot == 3) {
+                t.subPos = {4 * 32, 5 * 32, 3 * 16};
+                t.hitbox = Pe32CreatureHitbox::init(2, true); // 2x2 extends into x=5
+                return t;
+            }
+            return std::nullopt;
+        };
+        const auto hitCr = pe32TraceSkyDropImpact({5 * 32 + 12, 5 * 32 + 16, 0}, /*casterSlot=*/0,
+                                                  16, 16, 8, cellFn, noVoxel, creatureFn);
+        expectTrue(hitCr.valid && !hitCr.hitTerrainVoxel, "0x48a270_G07_creature_hitbox_hit");
+        expectEq(hitCr.hitCreatureSlot, 3, "0x48a270_G06_G07_skips_caster_hits_neighbor_2x2");
+        expectEq(hitCr.impactFineZ, 3 * 16 + 2 * 16 - 1, "0x48a270_G07_latches_top_hitbox_fineZ");
+        expectEq(hitCr.resetStartFineZ, 8 * 16 - 1, "0x48a270_G07_resets_startZ");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -1401,6 +1496,7 @@ int main() {
     testStage2WaveAGaps09_10_12();
     testWaveBMovingCasterThrowLead4e2e70();
     testBatchDBlastWave4a02e0();
+    testSkyDropImpactTrace48a270();
     if (gFailures != 0) {
         std::cerr << gFailures << " failure(s)\n";
         return EXIT_FAILURE;

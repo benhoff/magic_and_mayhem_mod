@@ -734,4 +734,68 @@ struct Pe32BattleWizardDeployPlan {
 Pe32BattleWizardDeployPlan pe32PlanBattleWizardDeployment(
     const Pe32BattleWizardDeployInput& in);
 
+// ===========================================================================
+// 10. PE32 Effect::SpawnScriptedWizard (0x0048F930, EffectType 0x40, GAP-512B-36)
+// ===========================================================================
+enum class Pe32ScriptedWizardFailure : std::uint8_t {
+    None = 0,
+    InvalidEventIndex = 1,   // G01 (0x0048f977): idx < 0 || idx >= eventCount || !event
+    WizardSlotNotFound = 2,  // G03 (0x0048fa75): no GENERAL/Name match in slots 1..9
+    WizardLoadFailed = 3,    // G04 (0x0048faca): Wizard::Load (0x590c10) returned 0
+    OwnerNotFound = 4,       // G05 (0x0048faf9): OwnerTable::FindByName (0x466900) returned null
+    OutOfMapBounds = 5,      // G06 (0x0048fb51): target tile (x>>5,y>>5,z>>4) OOB
+};
+
+struct Pe32ScriptedWizardInput {
+    std::int32_t eventIndex = -1;      // effect+0x58
+    std::int32_t scriptEventCount = 0; // [0x6f3a74]
+    std::int32_t regionId = 0;         // [0x656620]
+    std::string wizardPrefix;          // [0x6dde58]
+    std::int32_t targetSubX = 0;       // effect+0x38
+    std::int32_t targetSubY = 0;       // effect+0x3c
+    std::int32_t targetSubZ = 0;       // effect+0x40
+    std::int32_t mapWidthTiles = 0;    // [0x6c5494]
+    std::int32_t mapHeightTiles = 0;   // [0x6c5498]
+    std::int32_t mapDepthTiles = 0;    // [0x6c549c]
+    std::uint32_t creatureCount = 0u;  // [0x6def5c]
+};
+
+struct Pe32ScriptedWizardCallbacks {
+    // Resolve script event+0x2cc characterName for eventIndex (std::nullopt => null event).
+    std::function<std::optional<std::string>(std::int32_t eventIndex)> resolveEventCharacterName;
+    // Read [GENERAL] Name from wizards/<prefix><regionId><slot>.wzd for slot in 1..9.
+    std::function<std::string(std::int32_t slot, std::string_view wzdPath)> readWizardName;
+    // Invoke Wizard::Load(wzdPath, 1, -1) (0x00590c10).
+    std::function<bool(std::int32_t slot, std::string_view wzdPath)> loadWizardProfile;
+    // Invoke OwnerTable::FindByName(characterName) (0x00466900); returns owner index or -1.
+    std::function<std::int32_t(std::string_view characterName)> findOwnerByName;
+    // Invoke Wizard::Spawn(ownerIndex, tx, ty, tz) (0x00592780); returns spawned creature slot or -1.
+    std::function<std::int32_t(std::int32_t ownerIndex,
+                               std::int32_t tx,
+                               std::int32_t ty,
+                               std::int32_t tz)> spawnWizard;
+    // Invoke ScriptManager::ApplyDeploymentProperties(creatureSlot, eventIndex) (0x00568be0).
+    std::function<void(std::int32_t creatureSlot, std::int32_t eventIndex)> applyDeploymentProperties;
+};
+
+struct Pe32ScriptedWizardResult {
+    bool spawned = false;
+    Pe32ScriptedWizardFailure failure = Pe32ScriptedWizardFailure::None;
+    std::int32_t matchedWzdSlot = 0;       // 1..9 when matched, 10 if exhausted
+    std::string matchedWzdPath;            // formatted "<prefix><regionId><slot>.wzd"
+    std::int32_t ownerIndex = -1;
+    std::int32_t spawnTileX = 0;
+    std::int32_t spawnTileY = 0;
+    std::int32_t spawnTileZ = 0;
+    std::int32_t spawnedCreatureSlot = -1; // [owner+0xc]
+    bool clearedOwnerSecondarySlot = false; // [owner+0x10] = -1 (0x0048fb9f)
+    bool appliedDeploymentProperties = false; // G07 (0x0048fba2..0x0048fbc6)
+    std::uint32_t slotsProbed = 0u;
+};
+
+// Exact Chaos.exe 0x0048F930 Effect::SpawnScriptedWizard (EffectType 0x40).
+Pe32ScriptedWizardResult pe32SpawnScriptedWizard(
+    const Pe32ScriptedWizardInput& in,
+    const Pe32ScriptedWizardCallbacks& cb);
+
 } // namespace mnm::game

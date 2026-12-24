@@ -643,21 +643,64 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
     if (s.economy.originalRules &&
         (desc.kind == Pe32SpellHandlerKind::stormLightning ||
          desc.kind == Pe32SpellHandlerKind::meteorShower)) {
-      // Exact Chaos.exe 0x0048dfdd (Storm Lightning EffectType 0x15) & 0x0048e233
-      // (Meteor Shower EffectType 0x23): vertical sky column strike hitting only
-      // unobstructed targets at the exact (strike.x, strike.y) column (radius 0).
-      int impactZ = ex.aim.z;
-      for (int z = dims.z - 1; z >= 0; --z) {
+      // Exact Chaos.exe 0x0048a270 (Effect::TraceSkyDropImpact, GAP-512B-36):
+      // step fineZ downward from mapDepth*16 probing 8x8x4 terrain voxels (0x4e10e0)
+      // and 27-neighbor 3D creature hitboxes (0x4e1200) while excluding caster self-slot.
+      const game::Pe32IntVec3 targetSub{
+          strike.x * 32 + 16, strike.y * 32 + 16, std::max(0, ex.aim.z) * 16};
+      auto getSkyCell = [&](std::int32_t tx, std::int32_t ty,
+                            std::int32_t tz) -> game::Pe32SkyDropCellInfo {
+        game::Pe32SkyDropCellInfo info{};
         const std::size_t idx =
-            (std::size_t(z) * std::size_t(dims.y) + std::size_t(strike.y)) *
+            (std::size_t(tz) * std::size_t(dims.y) + std::size_t(ty)) *
                 std::size_t(dims.x) +
-            std::size_t(strike.x);
-        if (idx < c.native.cells.size() && c.native.cells[idx].kind != 0u) {
-          impactZ = z;
-          break;
+            std::size_t(tx);
+        if (idx < c.native.cells.size()) {
+          const auto &cell = c.native.cells[idx];
+          info.tileId = cell.kind;
+          if (cell.occupant != 0xffffu && cell.occupant > 0u)
+            info.occupant = std::uint16_t(cell.occupant - 1u);
         }
+        return info;
+      };
+      auto isSkyVoxelSolid = [&](std::uint16_t tileId, std::int32_t vx,
+                                 std::int32_t vy, std::int32_t vz) -> bool {
+        if (tileId == 0u || tileId >= profile.native.terrain.size())
+          return false;
+        game::Pe32VoxelMask32 mask{};
+        for (std::size_t bi = 0u; bi < 32u; ++bi) {
+          mask[bi] = std::to_integer<std::uint8_t>(
+              profile.native.terrain[tileId].unknown_00[bi]);
+        }
+        return game::pe32IsTerrainVoxelSolid(mask, vx, vy, vz);
+      };
+      auto lookupSkyCreature =
+          [&](std::int32_t slot) -> std::optional<game::Pe32ProjectileTarget> {
+        if (slot < 0 || std::size_t(slot) >= c.world.creatures.size())
+          return std::nullopt;
+        const auto &cr = c.world.creatures[std::size_t(slot)];
+        if (!living(cr))
+          return std::nullopt;
+        game::Pe32ProjectileTarget t{};
+        t.creatureId = slot;
+        t.speciesId = int(cr.ai.type);
+        t.subPos = {cr.finePosition.x, cr.finePosition.y, cr.finePosition.z};
+        t.hitbox = game::Pe32CreatureHitbox::init(int(std::max(1u, cr.height)),
+                                                  cr.width > 1u);
+        return t;
+      };
+      const int casterSlot =
+          ex.source < c.world.creatures.size() ? int(ex.source) : -1;
+      const auto sky = game::pe32TraceSkyDropImpact(
+          targetSub, casterSlot, dims.x, dims.y, dims.z, getSkyCell,
+          isSkyVoxelSolid, lookupSkyCreature);
+      int impactZ = ex.aim.z;
+      if (sky.valid) {
+        impactZ = std::clamp(sky.impactFineZ >> 4, 0, std::max(0, dims.z - 1));
+      } else {
+        impactZ = -1;
       }
-      if (desc.kind == Pe32SpellHandlerKind::stormLightning) {
+      if (sky.valid && desc.kind == Pe32SpellHandlerKind::stormLightning) {
         // Exact Chaos.exe 0x0048dfdd -> EffectType 0x15 (SPELL_72 Lightning):
         // allocates lowest free effect slot (0..N) with fixed 6-tick descent before
         // striking column (strike.x, strike.y, impactZ), rolling 0x48eb5a fire-ignition,
@@ -688,7 +731,7 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
           cs::NativeExtendedEffect cex;
           cex.kind = cs::NativeExtendedEffectKind::lightning;
           cex.source = src;
-          cex.target = UINT32_MAX;
+          cex.target = sky.hitCreatureSlot >= 0 ? unsigned(sky.hitCreatureSlot) : UINT32_MAX;
           cex.owner = own;
           cex.origin = {strike.x, strike.y, std::max(0, dims.z - 1)};
           cex.aim = {strike.x, strike.y, impactZ};
@@ -700,7 +743,7 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
           cex.remainingTicks = 8u;
           ce.extended = std::move(cex);
         }
-      } else {
+      } else if (sky.valid) {
         applyAreaDamage(c, fx, s, ex.source, ex.owner, {strike.x, strike.y, impactZ}, 0u,
                         std::max(1, ex.damage), false, true, desc.isFireDamage,
                         false, false, &profile);

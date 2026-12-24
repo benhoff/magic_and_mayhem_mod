@@ -3340,4 +3340,150 @@ Pe32NearestPlacementResult pe32FindNearestValidPlacement(
     return out;
 }
 
+// ===========================================================================
+// 21. PE32 Effect::TraceSkyDropImpact (0x0048A270, GAP-512B-36)
+// ===========================================================================
+
+Pe32SkyDropResult pe32TraceSkyDropImpact(
+    Pe32IntVec3 targetSub,
+    std::int32_t casterSlot,
+    std::int32_t mapWidthTiles,
+    std::int32_t mapHeightTiles,
+    std::int32_t mapDepthTiles,
+    const Pe32SkyDropCellProbe& getCell,
+    const Pe32SkyDropVoxelProbe& isVoxelSolid,
+    const Pe32SkyDropCreatureLookup& getCreature,
+    std::optional<Pe32IntVec3> neighborAnchorCell) {
+    Pe32SkyDropResult out{};
+    if (mapWidthTiles <= 0 || mapHeightTiles <= 0 || mapDepthTiles <= 0 || !getCell) {
+        out.valid = false;
+        return out;
+    }
+
+    // Exact 0x0048A282..0x0048A2D0: initialize startZ = mapDepth * 16, state = 3,
+    // prevZLayer = -1, column tile (colX, colY) and sub-voxel (vx, vy).
+    std::int32_t state = 3;
+    std::int32_t curFineZ = mapDepthTiles << 4;
+    std::int32_t prevZLayer = -1;
+    std::int32_t cachedVz = -1;
+    const std::int32_t colX = static_cast<std::int32_t>(static_cast<std::uint32_t>(targetSub.x) >> 5);
+    const std::int32_t colY = static_cast<std::int32_t>(static_cast<std::uint32_t>(targetSub.y) >> 5);
+    const std::int32_t vx = static_cast<std::int32_t>((static_cast<std::uint32_t>(targetSub.x) >> 2) & 7u);
+    const std::int32_t vy = static_cast<std::int32_t>((static_cast<std::uint32_t>(targetSub.y) >> 2) & 7u);
+    // Reject negative sub-coordinates explicitly (unsigned shr in x86 produces huge positive >= mapW).
+    if (targetSub.x < 0 || targetSub.y < 0) {
+        out.valid = false;
+        return out;
+    }
+
+    Pe32SkyDropCellInfo curCell{};
+    out.impactFineZ = targetSub.z;
+    out.hitCreatureSlot = -1;
+
+    // Exact 0x0048A2D4..0x0048A4FC descent loop: decrements fineZ by 1 per step.
+    for (;;) {
+        --curFineZ;
+        const std::int32_t cz =
+            curFineZ >= 0
+                ? static_cast<std::int32_t>(static_cast<std::uint32_t>(curFineZ) >> 4)
+                : -1;
+
+        // G01 (0x0048A2F6..0x0048A32A): OOB column or Z aborts Effect::Init (returns 0).
+        if (colX < 0 || colX >= mapWidthTiles ||
+            colY < 0 || colY >= mapHeightTiles ||
+            cz < 0 || cz >= mapDepthTiles) {
+            out.valid = false;
+            return out;
+        }
+
+        const std::int32_t vz =
+            static_cast<std::int32_t>((static_cast<std::uint32_t>(curFineZ) >> 2) & 3u);
+
+        // G02 (0x0048A33E): refresh cell & tileDef only on Z-layer transitions.
+        if (cz != prevZLayer) {
+            prevZLayer = cz;
+            curCell = getCell(colX, colY, cz);
+            ++out.zLayerRefreshes;
+        }
+
+        // G03 (0x0048A398): target end-Z arrival latches [esi+0x40] = 0x20, target = -1, state = 1.
+        if (curFineZ == targetSub.z) {
+            out.impactFineZ = 0x20;
+            out.hitCreatureSlot = -1;
+            out.reachedTargetEndZ = true;
+            state = 1;
+        }
+
+        // G04 (0x0048A3B6 / 0x0048A3D0): test 8x8x4 terrain voxel solidity on vz change.
+        if (vz != cachedVz) {
+            if (isVoxelSolid && isVoxelSolid(curCell.tileId, vx, vy, vz)) {
+                out.impactFineZ = curFineZ;
+                out.hitCreatureSlot = -1;
+                out.hitTerrainVoxel = true;
+                state = 1;
+            }
+            cachedVz = vz;
+        }
+
+        // 27-neighbor 3D creature hitbox scan (0x0048A3ED..0x0048A4EF).
+        const Pe32IntVec3 anchor = neighborAnchorCell.value_or(Pe32IntVec3{colX, colY, cz});
+        for (std::size_t i = 0u; i < kPe32NeighborOffsets27.size(); ++i) {
+            Pe32SkyDropCellInfo nCell{};
+            if (i == 0u) {
+                nCell = curCell;
+            } else {
+                const auto& off = kPe32NeighborOffsets27[i];
+                std::int32_t nx = anchor.x + off.x;
+                while (nx < 0)
+                    nx += mapWidthTiles;
+                while (nx >= mapWidthTiles)
+                    nx -= mapWidthTiles;
+                std::int32_t ny = anchor.y + off.y;
+                while (ny < 0)
+                    ny += mapHeightTiles;
+                while (ny >= mapHeightTiles)
+                    ny -= mapHeightTiles;
+                const std::int32_t nz = anchor.z + off.z;
+                // G05 (0x0048A455 / 0x0048A461): skip out-of-range neighbor Z layers.
+                if (nz < 0 || nz >= mapDepthTiles)
+                    continue;
+                nCell = getCell(nx, ny, nz);
+            }
+
+            if (nCell.occupant == 0xffffu)
+                continue;
+            const std::int32_t occSlot = static_cast<std::int32_t>(nCell.occupant);
+            // G06 (0x0048A4A1): exclude caster self-slot from sky-drop hit.
+            if (occSlot == casterSlot)
+                continue;
+            if (!getCreature)
+                continue;
+            const auto targetOpt = getCreature(occSlot);
+            if (!targetOpt)
+                continue;
+            const auto& tgt = *targetOpt;
+            const std::int32_t dx = targetSub.x - tgt.subPos.x;
+            const std::int32_t dy = targetSub.y - tgt.subPos.y;
+            const std::int32_t dz = curFineZ - tgt.subPos.z;
+            // G07 (0x0048A4E9): 3D creature hitbox interception (0x004E1200).
+            if (tgt.hitbox.contains(dx, dy, dz)) {
+                out.valid = true;
+                out.state = state;
+                out.impactFineZ = curFineZ;
+                out.hitCreatureSlot = tgt.creatureId >= 0 ? tgt.creatureId : occSlot;
+                out.resetStartFineZ = (mapDepthTiles << 4) - 1;
+                return out;
+            }
+        }
+
+        // G08 (0x0048A4FA): continue descending while state == 3; otherwise finish & reset startZ.
+        if (state != 3) {
+            out.valid = true;
+            out.state = state;
+            out.resetStartFineZ = (mapDepthTiles << 4) - 1;
+            return out;
+        }
+    }
+}
+
 } // namespace mnm::game

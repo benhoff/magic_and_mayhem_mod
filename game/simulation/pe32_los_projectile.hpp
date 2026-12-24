@@ -1207,4 +1207,50 @@ Pe32NearestPlacementResult pe32FindNearestValidPlacement(
     const std::function<bool(Pe32IntVec3)>& isUnoccupiedCell,
     const std::function<bool(Pe32IntVec3, Pe32IntVec3)>& isReachable = {});
 
+// ===========================================================================
+// 21. PE32 Effect::TraceSkyDropImpact (0x0048A270, EffectType 21 / 0x15, GAP-512B-36)
+// ===========================================================================
+struct Pe32SkyDropCellInfo {
+    std::uint16_t tileId = 0u;
+    std::uint16_t occupant = 0xffffu; // 0xffff == empty; else 0-based creature slot
+};
+
+struct Pe32SkyDropResult {
+    bool valid = false;             // false -> abort Effect::Init (0x0048a52b OOB)
+    std::int32_t state = 3;         // 1 == terrain/end-Z impact, 3 == creature hitbox hit
+    std::int32_t impactFineZ = 0;   // latched [esi+0x40] (0x20 on target end-Z arrival)
+    std::int32_t resetStartFineZ = 0; // [esi+0x34] reset to mapDepth*16 - 1 on return 1
+    std::int32_t hitCreatureSlot = -1; // [esi+0x48] (-1 if terrain/end-Z, else creature slot)
+    bool hitTerrainVoxel = false;
+    bool reachedTargetEndZ = false;
+    std::uint32_t zLayerRefreshes = 0u; // G02 (0x0048a33e) layer-change refresh count
+};
+
+using Pe32SkyDropCellProbe =
+    std::function<Pe32SkyDropCellInfo(std::int32_t tx, std::int32_t ty, std::int32_t tz)>;
+using Pe32SkyDropVoxelProbe =
+    std::function<bool(std::uint16_t tileId, std::int32_t vx, std::int32_t vy, std::int32_t vz)>;
+using Pe32SkyDropCreatureLookup =
+    std::function<std::optional<Pe32ProjectileTarget>(std::int32_t creatureSlot)>;
+
+// Exact Chaos.exe 0x0048A270 Effect::TraceSkyDropImpact:
+//  - G01 (0x0048a2f6..0x0048a32a): OOB column/Z returns valid=false (0)
+//  - G02 (0x0048a33e): refreshes cell/tileDef only when fineZ>>4 changes Z layer
+//  - G03 (0x0048a398): fineZ == targetSub.z latches impactFineZ=0x20, hitCreatureSlot=-1, state=1
+//  - G04 (0x0048a3d0): 8x8x4 voxel probe (0x4e10e0) on vz change latches impactFineZ=fineZ, state=1
+//  - G05 (0x0048a455): 27-neighbor scan skips nz < 0 || nz >= mapDepth
+//  - G06 (0x0048a4a1): excludes occupant == casterSlot
+//  - G07 (0x0048a4e9): 3D creature hitbox hit (0x4e1200) latches impactFineZ & creatureSlot and returns 1
+//  - G08 (0x0048a4fa): continues descending while state == 3; resets startZ = mapDepth*16 - 1 on return 1
+Pe32SkyDropResult pe32TraceSkyDropImpact(
+    Pe32IntVec3 targetSub,
+    std::int32_t casterSlot,
+    std::int32_t mapWidthTiles,
+    std::int32_t mapHeightTiles,
+    std::int32_t mapDepthTiles,
+    const Pe32SkyDropCellProbe& getCell,
+    const Pe32SkyDropVoxelProbe& isVoxelSolid,
+    const Pe32SkyDropCreatureLookup& getCreature,
+    std::optional<Pe32IntVec3> neighborAnchorCell = std::nullopt);
+
 } // namespace mnm::game

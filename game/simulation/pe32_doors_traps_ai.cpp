@@ -1867,4 +1867,95 @@ Pe32BattleWizardDeployPlan pe32PlanBattleWizardDeployment(
     return out;
 }
 
+// ===========================================================================
+// 10. PE32 Effect::SpawnScriptedWizard (0x0048F930, EffectType 0x40, GAP-512B-36)
+// ===========================================================================
+
+Pe32ScriptedWizardResult pe32SpawnScriptedWizard(
+    const Pe32ScriptedWizardInput& in,
+    const Pe32ScriptedWizardCallbacks& cb) {
+    Pe32ScriptedWizardResult out{};
+
+    // G01 (0x0048F96A..0x0048F992): validate deployment event index [0, scriptEventCount) & non-null event.
+    if (in.eventIndex < 0 || in.eventIndex >= in.scriptEventCount ||
+        !cb.resolveEventCharacterName) {
+        out.failure = Pe32ScriptedWizardFailure::InvalidEventIndex;
+        return out;
+    }
+    const auto charNameOpt = cb.resolveEventCharacterName(in.eventIndex);
+    if (!charNameOpt) {
+        out.failure = Pe32ScriptedWizardFailure::InvalidEventIndex;
+        return out;
+    }
+    const std::string& characterName = *charNameOpt;
+
+    // G02 (0x0048F9E2..0x0048FA6C): probe slots 1..9 matching [GENERAL] Name against event characterName.
+    std::int32_t slot = 1;
+    for (; slot < 10; ++slot) {
+        ++out.slotsProbed;
+        const std::string probePath =
+            "wizards/" + in.wizardPrefix + std::to_string(in.regionId) +
+            std::to_string(slot) + ".wzd";
+        const std::string generalName =
+            cb.readWizardName ? cb.readWizardName(slot, probePath) : std::string{};
+        if (generalName == characterName)
+            break;
+    }
+    out.matchedWzdSlot = slot;
+
+    // G03 (0x0048FA72..0x0048FA90): reject if exhausted slots 1..9 without matching .wzd.
+    if (slot == 10) {
+        out.failure = Pe32ScriptedWizardFailure::WizardSlotNotFound;
+        return out;
+    }
+
+    // G04 (0x0048FA95..0x0048FAE5): format "<prefix><regionId><slot>.wzd" and call Wizard::Load (0x590c10).
+    out.matchedWzdPath =
+        in.wizardPrefix + std::to_string(in.regionId) + std::to_string(slot) + ".wzd";
+    if (!cb.loadWizardProfile || !cb.loadWizardProfile(slot, out.matchedWzdPath)) {
+        out.failure = Pe32ScriptedWizardFailure::WizardLoadFailed;
+        return out;
+    }
+
+    // G05 (0x0048FAEA..0x0048FB14): look up OwnerTable entry by name via 0x466900.
+    out.ownerIndex = cb.findOwnerByName ? cb.findOwnerByName(characterName) : -1;
+    if (out.ownerIndex < 0) {
+        out.failure = Pe32ScriptedWizardFailure::OwnerNotFound;
+        return out;
+    }
+
+    // G06 (0x0048FB19..0x0048FB6C): validate spawn tile (x>>5, y>>5, z>>4) in map bounds.
+    if (in.targetSubX < 0 || in.targetSubY < 0 || in.targetSubZ < 0) {
+        out.failure = Pe32ScriptedWizardFailure::OutOfMapBounds;
+        return out;
+    }
+    const std::int32_t tx = static_cast<std::int32_t>(static_cast<std::uint32_t>(in.targetSubX) >> 5);
+    const std::int32_t ty = static_cast<std::int32_t>(static_cast<std::uint32_t>(in.targetSubY) >> 5);
+    const std::int32_t tz = static_cast<std::int32_t>(static_cast<std::uint32_t>(in.targetSubZ) >> 4);
+    out.spawnTileX = tx;
+    out.spawnTileY = ty;
+    out.spawnTileZ = tz;
+    if (tx < 0 || tx >= in.mapWidthTiles ||
+        ty < 0 || ty >= in.mapHeightTiles ||
+        tz < 0 || tz >= in.mapDepthTiles) {
+        out.failure = Pe32ScriptedWizardFailure::OutOfMapBounds;
+        return out;
+    }
+
+    // G07 (0x0048FB6E..0x0048FBDE): call Wizard::Spawn (0x592780), clear [owner+0x10] = -1,
+    // and invoke ScriptManager::ApplyDeploymentProperties (0x568be0) if spawned slot is valid.
+    out.spawnedCreatureSlot =
+        cb.spawnWizard ? cb.spawnWizard(out.ownerIndex, tx, ty, tz) : -1;
+    out.clearedOwnerSecondarySlot = true;
+    if (out.spawnedCreatureSlot != -1 && out.spawnedCreatureSlot >= 0 &&
+        static_cast<std::uint32_t>(out.spawnedCreatureSlot) < in.creatureCount) {
+        if (cb.applyDeploymentProperties)
+            cb.applyDeploymentProperties(out.spawnedCreatureSlot, in.eventIndex);
+        out.appliedDeploymentProperties = true;
+    }
+    out.spawned = true;
+    out.failure = Pe32ScriptedWizardFailure::None;
+    return out;
+}
+
 } // namespace mnm::game

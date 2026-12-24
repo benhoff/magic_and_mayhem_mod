@@ -624,9 +624,10 @@ void executeDirectLightning(cs::Continuation &c, const Profile &profile,
     }
     if (s.economy.originalRules) {
       // Ground-targeted / Storm Lightning bolt (0x0048dfdd -> 0x0048dc89):
-      // strike any living creature standing at the exact impact column (radius 0).
+      // strike any living non-caster creature standing at the exact impact column (0x0048a4a1).
       for (auto &victim : c.world.creatures) {
-        if (!living(victim) || victim.ai.position.x != to.x ||
+        if (!living(victim) || victim.ai.slot == ex.source ||
+            victim.ai.position.x != to.x ||
             victim.ai.position.y != to.y ||
             std::abs(victim.ai.position.z - to.z) > 1)
           continue;

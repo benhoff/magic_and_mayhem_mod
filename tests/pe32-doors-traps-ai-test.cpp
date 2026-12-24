@@ -2421,6 +2421,152 @@ void testWaveBClusteringDeploymentAndBrainReset() {
     }
 }
 
+void testSpawnScriptedWizard48f930() {
+    // GAP-512B-36 (#69 0x0048F930 Effect::SpawnScriptedWizard): exercises G01..G07 T/F arms.
+    auto makeBaseInput = []() {
+        Pe32ScriptedWizardInput in{};
+        in.eventIndex = 2;
+        in.scriptEventCount = 5;
+        in.regionId = 3;
+        in.wizardPrefix = "Celtic";
+        in.targetSubX = 7 * 32 + 16;
+        in.targetSubY = 9 * 32 + 16;
+        in.targetSubZ = 2 * 16;
+        in.mapWidthTiles = 32;
+        in.mapHeightTiles = 32;
+        in.mapDepthTiles = 8;
+        in.creatureCount = 64u;
+        return in;
+    };
+
+    int loadCalls = 0, ownerCalls = 0, spawnCalls = 0, applyCalls = 0;
+    std::int32_t appliedSlot = -1, appliedEvent = -1;
+    std::string loadedPath;
+    auto makeBaseCb = [&]() {
+        loadCalls = ownerCalls = spawnCalls = applyCalls = 0;
+        appliedSlot = appliedEvent = -1;
+        loadedPath.clear();
+        Pe32ScriptedWizardCallbacks cb{};
+        cb.resolveEventCharacterName = [](std::int32_t idx) -> std::optional<std::string> {
+            return idx == 2 ? std::optional<std::string>("Boudica") : std::nullopt;
+        };
+        cb.readWizardName = [](std::int32_t slot, std::string_view) -> std::string {
+            return slot == 4 ? "Boudica" : "OtherWizard";
+        };
+        cb.loadWizardProfile = [&](std::int32_t, std::string_view path) {
+            ++loadCalls;
+            loadedPath = std::string(path);
+            return true;
+        };
+        cb.findOwnerByName = [&](std::string_view name) {
+            ++ownerCalls;
+            return name == "Boudica" ? 1 : -1;
+        };
+        cb.spawnWizard = [&](std::int32_t, std::int32_t, std::int32_t, std::int32_t) {
+            ++spawnCalls;
+            return 12;
+        };
+        cb.applyDeploymentProperties = [&](std::int32_t slot, std::int32_t ev) {
+            ++applyCalls;
+            appliedSlot = slot;
+            appliedEvent = ev;
+        };
+        return cb;
+    };
+
+    // G01: negative, >= count, or null event fails InvalidEventIndex.
+    {
+        auto in = makeBaseInput();
+        auto cb = makeBaseCb();
+        in.eventIndex = 5;
+        auto rHi = pe32SpawnScriptedWizard(in, cb);
+        require(!rHi.spawned && rHi.failure == Pe32ScriptedWizardFailure::InvalidEventIndex &&
+                    rHi.slotsProbed == 0u,
+                "0x48f930 G01: eventIndex >= scriptEventCount must abort");
+        in.eventIndex = -1;
+        auto rNeg = pe32SpawnScriptedWizard(in, cb);
+        require(!rNeg.spawned && rNeg.failure == Pe32ScriptedWizardFailure::InvalidEventIndex,
+                "0x48f930 G01: negative eventIndex must abort");
+        in.eventIndex = 1; // resolves to nullopt
+        auto rNull = pe32SpawnScriptedWizard(in, cb);
+        require(!rNull.spawned && rNull.failure == Pe32ScriptedWizardFailure::InvalidEventIndex,
+                "0x48f930 G01: null ScriptEvent pointer must abort");
+    }
+
+    // G02 + G03: exhausted slots 1..9 without match fails WizardSlotNotFound (slot == 10).
+    {
+        auto in = makeBaseInput();
+        auto cb = makeBaseCb();
+        cb.readWizardName = [](std::int32_t, std::string_view) { return std::string("Nobody"); };
+        const auto r = pe32SpawnScriptedWizard(in, cb);
+        require(!r.spawned && r.failure == Pe32ScriptedWizardFailure::WizardSlotNotFound &&
+                    r.matchedWzdSlot == 10 && r.slotsProbed == 9u && loadCalls == 0,
+                "0x48f930 G02/G03: missing wizard name across slots 1..9 must exhaust at slot 10");
+    }
+
+    // G04: Wizard::Load failure stops before OwnerTable lookup.
+    {
+        auto in = makeBaseInput();
+        auto cb = makeBaseCb();
+        cb.loadWizardProfile = [&](std::int32_t, std::string_view) { ++loadCalls; return false; };
+        const auto r = pe32SpawnScriptedWizard(in, cb);
+        require(!r.spawned && r.failure == Pe32ScriptedWizardFailure::WizardLoadFailed &&
+                    r.matchedWzdSlot == 4 && r.slotsProbed == 4u && loadCalls == 1 && ownerCalls == 0,
+                "0x48f930 G04: failed Wizard::Load must abort before OwnerTable lookup");
+    }
+
+    // G05: missing owner fails OwnerNotFound before coordinate check / spawn.
+    {
+        auto in = makeBaseInput();
+        auto cb = makeBaseCb();
+        cb.findOwnerByName = [&](std::string_view) { ++ownerCalls; return -1; };
+        const auto r = pe32SpawnScriptedWizard(in, cb);
+        require(!r.spawned && r.failure == Pe32ScriptedWizardFailure::OwnerNotFound &&
+                    ownerCalls == 1 && spawnCalls == 0,
+                "0x48f930 G05: null OwnerTable entry must abort before Wizard::Spawn");
+    }
+
+    // G06: OOB tile Z fails OutOfMapBounds before Wizard::Spawn.
+    {
+        auto in = makeBaseInput();
+        auto cb = makeBaseCb();
+        in.targetSubZ = 8 * 16; // tz == 8 >= mapDepth (8)
+        const auto r = pe32SpawnScriptedWizard(in, cb);
+        require(!r.spawned && r.failure == Pe32ScriptedWizardFailure::OutOfMapBounds &&
+                    spawnCalls == 0,
+                "0x48f930 G06: target Z >= mapDepth must abort before Wizard::Spawn");
+    }
+
+    // G07 (valid slot): full happy path spawns at (7,9,2), clears secondary slot, applies properties.
+    {
+        auto in = makeBaseInput();
+        auto cb = makeBaseCb();
+        const auto r = pe32SpawnScriptedWizard(in, cb);
+        require(r.spawned && r.failure == Pe32ScriptedWizardFailure::None &&
+                    r.matchedWzdSlot == 4 && r.matchedWzdPath == "Celtic34.wzd" &&
+                    loadedPath == "Celtic34.wzd" && r.ownerIndex == 1 &&
+                    r.spawnTileX == 7 && r.spawnTileY == 9 && r.spawnTileZ == 2 &&
+                    r.spawnedCreatureSlot == 12 && r.clearedOwnerSecondarySlot &&
+                    r.appliedDeploymentProperties && applyCalls == 1 &&
+                    appliedSlot == 12 && appliedEvent == 2,
+                "0x48f930 G07: valid spawned slot must clear [owner+0x10] and apply deployment properties");
+    }
+
+    // G07 (slot == -1): returns spawned == true but skips ApplyDeploymentProperties.
+    {
+        auto in = makeBaseInput();
+        auto cb = makeBaseCb();
+        cb.spawnWizard = [&](std::int32_t, std::int32_t, std::int32_t, std::int32_t) {
+            ++spawnCalls;
+            return -1;
+        };
+        const auto r = pe32SpawnScriptedWizard(in, cb);
+        require(r.spawned && r.clearedOwnerSecondarySlot &&
+                    !r.appliedDeploymentProperties && applyCalls == 0,
+                "0x48f930 G07: creature slot -1 must skip ApplyDeploymentProperties and return 1");
+    }
+}
+
 } // namespace
 
 int main() try {
@@ -2441,6 +2587,7 @@ int main() try {
     testPe32Slice1CAiMetricsAndIllusionAsymmetry();
     testPe32WizardStartPos4f09e0();
     testWaveBClusteringDeploymentAndBrainReset();
+    testSpawnScriptedWizard48f930();
     std::cout << "pe32-doors-traps-ai-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {
