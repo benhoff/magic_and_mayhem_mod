@@ -224,6 +224,22 @@ public:
                                          unsigned objMagnitude,
                                          unsigned objSpellGrant,
                                          bool fromInventory);
+
+private:
+  void applyTimedArtifactBuff(m::AutonomousCreature &a,
+                              const game::ArtifactRuleSpec &artSpec);
+  ArtifactUseOutcome executeThorsHammerArtifact(
+      m::AutonomousCreature &a, const game::ArtifactRuleSpec &artSpec,
+      const game::ArtifactActivationResult &act, bool fromInventory);
+  ArtifactUseOutcome executeTalismanOfSpiteArtifact(
+      m::AutonomousCreature &a, const game::ArtifactActivationResult &act);
+  ArtifactUseOutcome executeSyrinxPipesArtifact(
+      m::AutonomousCreature &a, const game::ArtifactActivationResult &act);
+  ArtifactUseOutcome executeShiftingSandsArtifact(
+      m::AutonomousCreature &a, const game::ArtifactActivationResult &act);
+  ArtifactUseOutcome executeKeyUnlockArtifact(m::AutonomousCreature &a);
+
+public:
   bool activateInventorySlot(unsigned actorSlot, unsigned invIndex);
   void advanceWorldObjects();
   void advancePreCreatureSystems();
