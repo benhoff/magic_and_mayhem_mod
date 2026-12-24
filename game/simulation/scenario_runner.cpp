@@ -338,8 +338,21 @@ ScenarioDiplomacyState ScenarioDiplomacyState::fromRegion(const assets::RealmSce
         state.addArmy(army.name, army.controlCode);
     for (std::size_t i = 0; i < region.armies.size(); ++i) {
         const auto& rels = region.armies[i].relations;
-        for (std::size_t j = 0; j < rels.size() && j < state.matrix_[i].size(); ++j)
-            state.matrix_[i][j] = rels[j];
+        for (std::size_t j = 0; j < rels.size() && j < state.matrix_[i].size(); ++j) {
+            if (i == j)
+                continue;
+            // Exact Chaos.exe 0x00466044..0x004660eb: each Army_N F/E token writes
+            // both matrix[i][j] and matrix[j][i] symmetrically in row order, so later
+            // Army rows (e.g. Celtic Region 3 Army_3 Twigkindle 'E' vs Army_1 Cornelius 'F')
+            // establish mutual hostility.
+            if (rels[j] == assets::ArmyRelation::friendly ||
+                rels[j] == assets::ArmyRelation::enemy) {
+                state.matrix_[i][j] = rels[j];
+                state.matrix_[j][i] = rels[j];
+            } else {
+                state.matrix_[i][j] = rels[j];
+            }
+        }
         state.matrix_[i][i] = assets::ArmyRelation::self;
     }
     return state;

@@ -420,7 +420,9 @@ class NativeContext {
     if(!c_.native.worldObjects.empty()){
       for(const auto &o:c_.native.worldObjects){
         if(!o.active)continue;
-        if(o.category==NativeWorldObjectKind::food)
+        if(o.objectType==61u)
+          s.objects.push_back({o.position,61u});
+        else if(o.category==NativeWorldObjectKind::food)
           s.objects.push_back({o.position,o.objectType<=6?o.objectType:0u});
         else if(o.category==NativeWorldObjectKind::manaArtifact)
           s.objects.push_back({o.position,19u});
@@ -780,6 +782,18 @@ public:
         const auto &type=p_->types.at(a.ai.type);valuation.factor589=type.routeCostFactor;valuation.factor5ad=type.routeFlagPenalty;
       }
       model::updateCreatureValue(a,c_.execution.at(slot),valuation);};schedule.region=[this](unsigned slot){auto &a=c_.world.creatures.at(slot);if(c_.native.route.useRegions)return model::lookupNavigationRegion(c_.native.regions,a.ai.position,nativeRegionalQuery(geometry_,a,{slot,a.ai.owner,0,0}),c_.world.dimensions,p_->boundary,0,0,nativeRegionalServices(c_,*p_,geometry_,a));need(bool(fx_.region),"native region service unavailable");return fx_.region(a);};schedule.ownerWork=[this](unsigned slot){need(bool(fx_.ownerWork),"native owner service unavailable");fx_.ownerWork(c_.world.creatures.at(slot));};
+    if (c_.native.wizards) {
+      // Exact Chaos.exe 0x0051dbc0 / 0x0051d850 (Owner+0x0c != -1):
+      // autonomous PoP camping (chooseDestination) and item pickup (chooseInteraction)
+      // are eligible only for owners that currently have an active living wizard.
+      c_.world.ownerEligible.fill(false);
+      for (const auto &cr : c_.world.creatures) {
+        if (cr.ai.active && cr.ai.health > 0 && model::isWizardKind(cr.ai.kind) &&
+            cr.ai.owner >= 0 && cr.ai.owner < 8) {
+          c_.world.ownerEligible[unsigned(cr.ai.owner)] = true;
+        }
+      }
+    }
     schedule.phaseSlotIndex = nativePhaseSlotIndex(c_);
     model::scheduleCreatures(c_.world,c_.scheduler,c_.environment,schedule);
     c_.native.route.budget=c_.scheduler.budget;

@@ -1,4 +1,5 @@
 #include "campaign_mission_internal.hpp"
+#include "../../game/simulation/pe32_los_projectile.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_visibility.hpp"
 #include <algorithm>
@@ -149,9 +150,39 @@ std::optional<cs::model::Cell> CampaignMissionSession::findLegalStandNear(
     return std::nullopt;
   };
 
-  // Search same-floor stands (|dz| <= 3) at r=0..maxRadius BEFORE falling back to
-  // arbitrary far-Z layers (prevents snapping spawns/portals onto temple roofs or
-  // tree canopies when a ground-level stand exists 1 tile away).
+  // Exact Chaos.exe 0x004F5230 Map::FindNearestValidPlacement (used by both MPS
+  // creature spawn 0x004f04db and EVT deployment): concentric rings r=0..5 with
+  // local R250 seeded by linear cell index, dz in 0..3, flying/aquatic waterline
+  // bypass, and downward gravity drop.
+  {
+    const std::uint32_t seedCell = std::uint32_t(
+        (std::clamp(target.z, 0, std::max(0, dims.z - 1)) * dims.y +
+         std::clamp(target.y, 0, std::max(0, dims.y - 1))) *
+            dims.x +
+        std::clamp(target.x, 0, std::max(0, dims.x - 1)));
+    auto localRng = cs::model::seedRandom(seedCell);
+    game::Pe32NearestPlacementInput pin{};
+    pin.anchor = {target.x, target.y, target.z};
+    pin.speciesId = int(probe.ai.type);
+    pin.canFly = allowAir || probe.ai.flying != 0u;
+    pin.movementKind = int(probe.movementKind);
+    pin.waterLevel = int(profile_.waterLevel);
+    pin.mapWidthTiles = dims.x;
+    pin.mapHeightTiles = dims.y;
+    pin.mapDepthTiles = dims.z;
+    pin.wrapToroidal = profile_.navigationSeal.empty();
+    const auto placed = game::pe32FindNearestValidPlacement(
+        pin,
+        [&]() { return cs::model::nextRandom(localRng); },
+        [&](game::Pe32IntVec3 q) { return geom.legal(probe, {q.x, q.y, q.z}); },
+        [&](game::Pe32IntVec3 q) { return !geom.legal(probe, {q.x, q.y, q.z}); },
+        [&](game::Pe32IntVec3 q) { return geom.ground(probe, {q.x, q.y, q.z}); },
+        [&](game::Pe32IntVec3 q) { return geom.legal(probe, {q.x, q.y, q.z}); });
+    if (placed.found)
+      return cs::model::Cell{placed.cell.x, placed.cell.y, placed.cell.z};
+  }
+
+  // Wide fallback (r=0..16) when 0x004F5230's r=0..5 neighborhood has no valid stand.
   const int maxRadius = std::min(16, std::max(dims.x, dims.y));
   for (bool allowFarZ : {false, true}) {
     if (auto exact = tryCell(cx, cy, allowFarZ))

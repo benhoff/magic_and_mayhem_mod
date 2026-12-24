@@ -41,7 +41,7 @@ std::string jsonEscape(std::string_view s) {
     case '\r': out += "\\r"; break;
     case '\t': out += "\\t"; break;
     default:
-      if (ch < 0x20u) {
+      if (ch < 0x20u || ch >= 0x80u) {
         char buf[8];
         std::snprintf(buf, sizeof(buf), "\\u%04x", unsigned(ch));
         out += buf;
@@ -222,8 +222,17 @@ void writeCreatureSnapshotJson(std::ostream &os,
   const int fineY = a.finePosition.y;
   const int fineZ = a.finePosition.z;
 
-  const unsigned pe32Species =
+  unsigned pe32Species =
       (isWiz && slot > 0u && slot <= 3u) ? (23u + slot) : a.ai.type;
+  if (isWiz && slot > 0u) {
+    for (const auto &binding : mission.actors()) {
+      if (binding.isWizard && binding.slot == slot &&
+          binding.speciesId >= 24 && binding.speciesId <= 26) {
+        pe32Species = static_cast<unsigned>(binding.speciesId);
+        break;
+      }
+    }
+  }
   os << "{\"slot\":" << slot
      << ",\"species\":" << a.ai.type
      << ",\"pe32Species\":" << pe32Species

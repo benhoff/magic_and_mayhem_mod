@@ -726,130 +726,74 @@ bool hasClearProjectileShotFrom(const cs::Continuation &c,
                   return false;
                 return profile.native.terrain[cell.kind].classification_94 > 0;
               });
+    const auto creatureProbe = [&](std::int32_t cx, std::int32_t cy,
+                                   std::int32_t zCell, std::int32_t cellGx,
+                                   std::int32_t cellGy, bool isFine,
+                                   const std::function<void(std::int32_t, std::int32_t)>
+                                       &blockSpan) {
+      if (zCell < 0 || zCell >= int(l) || cx < 0 || cx >= int(w) || cy < 0 ||
+          cy >= int(h))
+        return;
+      const std::size_t idx =
+          (std::size_t(zCell) * std::size_t(h) + std::size_t(cy)) *
+              std::size_t(w) +
+          std::size_t(cx);
+      if (idx >= c.native.cells.size())
+        return;
+      const auto &cell = c.native.cells[idx];
+      if ((cell.flags & 0x3u) == 0u || cell.occupant == 0xffffu)
+        return;
+      const unsigned ordinal = unsigned(cell.occupant - 1u);
+      if (ordinal == source || ordinal >= c.world.creatures.size())
+        return;
+      const auto &actor = c.world.creatures[ordinal];
+      if (!living(actor) || actor.ai.type == 27u)
+        return;
+      const std::int32_t wSub = std::int32_t(w * 32u);
+      const std::int32_t hSub = std::int32_t(h * 32u);
+      const std::int32_t cAimX = int(wrapSubCoord(actor.finePosition.x + actor.aimXY, wSub));
+      const std::int32_t cAimY = int(wrapSubCoord(actor.finePosition.y + actor.aimXY, hSub));
+      const std::int32_t cAimZ = actor.finePosition.z + actor.aimZ;
+      if (((cAimX ^ aim.x) & ~31) == 0 && ((cAimY ^ aim.y) & ~31) == 0 &&
+          ((cAimZ ^ aim.z) & ~15) == 0)
+        return;
+      const std::int32_t zPx = zCell * 16;
+      if (!isFine) {
+        blockSpan(zPx, 16);
+        return;
+      }
+      const std::int32_t dx =
+          game::pe32TorusSignedDelta(cellGx, actor.finePosition.x, wSub);
+      const std::int32_t dy =
+          game::pe32TorusSignedDelta(cellGy, actor.finePosition.y, hSub);
+      const std::int32_t boundXY = std::min<std::int32_t>(64, int(actor.width) * 32);
+      if (dx < 0 || dx >= boundXY || dy < 0 || dy >= boundXY)
+        return;
+      const std::int32_t actorTop = actor.finePosition.z + int(actor.height) * 16;
+      const std::int32_t zLo = std::max(zPx, actor.finePosition.z);
+      std::int32_t zHi = actorTop;
+      if (std::uint32_t(zPx) <= std::uint32_t(actorTop - 31))
+        zHi = zPx + 16;
+      zHi = std::min<std::int32_t>(zHi, int(l * 16u));
+      if (zLo >= zHi)
+        return;
+      const auto footprint =
+          r::initializeCreatureFootprint(actor.height, actor.width == 2);
+      for (std::int32_t zi = zLo; zi < zHi; zi += 4) {
+        const std::int32_t dz = zi - actor.finePosition.z;
+        if (dz >= 0 && dz < int(actor.height) * 16 &&
+            footprint.occupied(dx, dy, dz)) {
+          blockSpan(zi, 4);
+        }
+      }
+    };
+    // Exact Chaos.exe Creature::HasClearShot (0x005158bf..0x005158cb):
+    // For ballistic creature spells (93..96), 0x004e1db0 already checks both
+    // terrain voxels and blocking creatures; return sol.clear directly.
     const auto sol = game::pe32SolveBallisticThrowVelocity(
         origin, aim, std::int32_t(speed), dims.x, dims.y, dims.z, voxelProbe,
-        fineCheck);
-    if (!sol.clear)
-      return false;
-
-    const std::int32_t wSub = std::int32_t(w * 32u);
-    const std::int32_t hSub = std::int32_t(h * 32u);
-    const std::int32_t dSub = std::int32_t(l * 16u);
-    auto wrapSub = [](std::int32_t v, std::int32_t span) -> std::int32_t {
-      std::int32_t m = v % span;
-      return m < 0 ? m + span : m;
-    };
-
-    std::int32_t x = origin.x, y = origin.y, z = origin.z;
-    std::int32_t dist = 0;
-    std::array<unsigned, 3> curPos{unsigned(x) >> 5, unsigned(y) >> 5, unsigned(z) >> 4};
-    // Exact Chaos.exe 0x004e1db0: skip the starting sub-voxel when checking
-    // terrain occupancy along the cleared ballistic arc.
-    std::array<std::uint32_t, 3> lastLocal{
-        (std::uint32_t(x) >> 2) & 7u,
-        (std::uint32_t(y) >> 2) & 7u,
-        (std::uint32_t(z) >> 2) & 3u};
-    std::array<unsigned, 27> candidates;
-    auto gatherAt = [&](const std::array<unsigned, 3> &pos) {
-      candidates.fill(r::NoCreature);
-      for (unsigned i = 0; i < 27; ++i) {
-        int cx = int(pos[0]) + kCollisionNeighbors[i][0];
-        int cy = int(pos[1]) + kCollisionNeighbors[i][1];
-        int cz = int(pos[2]) + kCollisionNeighbors[i][2];
-        if (cz < 0 || cz >= int(l))
-          continue;
-        cx = (cx + int(w)) % int(w);
-        cy = (cy + int(h)) % int(h);
-        const auto occ =
-            c.native.cells[(unsigned(cz) * h + unsigned(cy)) * w + unsigned(cx)]
-                .occupant;
-        const auto ordinal = occ == 0xffff ? r::NoEffect : unsigned(occ - 1);
-        if (ordinal != r::NoEffect && ordinal < c.world.creatures.size() &&
-            ordinal != source)
-          candidates[i] = ordinal;
-      }
-    };
-    gatherAt(curPos);
-
-    for (std::int32_t frame = 1; frame <= std::int32_t(maxFrames); ++frame) {
-      const auto arc = game::pe32EvalBallisticArcStep(
-          origin, sol.vx, sol.vy, sol.vz, frame, dims.z);
-      if (arc.outOfZBounds)
-        return false;
-      const std::int32_t txEnd = wrapSub(arc.nextSubPos.x, wSub);
-      const std::int32_t tyEnd = wrapSub(arc.nextSubPos.y, hSub);
-      const std::int32_t tzEnd = arc.nextSubPos.z;
-      if (x == txEnd && y == tyEnd && z == tzEnd)
-        continue;
-      std::int32_t dummy = 0;
-      auto ray = game::Pe32Ray3D::init(
-          x, y, z, txEnd, tyEnd, tzEnd, dims.x, dims.y, 32, &dummy);
-      for (unsigned stepIdx = 0; stepIdx < 256u; ++stepIdx) {
-        ray.step(x, y, z, dist);
-        if (z < 0 || z >= dSub)
-          return false;
-        x = wrapSub(x, wSub);
-        y = wrapSub(y, hSub);
-        const std::array<unsigned, 3> nextPos{
-            unsigned(x) >> 5, unsigned(y) >> 5, unsigned(z) >> 4};
-        if (nextPos != curPos) {
-          const auto dest = (nextPos[2] * h + nextPos[1]) * w + nextPos[0];
-          if (c.native.cells[dest].flags & 0x4000u)
-            return false;
-          curPos = nextPos;
-          gatherAt(curPos);
-        }
-        const std::array<std::uint32_t, 3> local{
-            (std::uint32_t(x) >> 2) & 7u,
-            (std::uint32_t(y) >> 2) & 7u,
-            (std::uint32_t(z) >> 2) & 3u};
-        if (local != lastLocal) {
-          const auto dest = (curPos[2] * h + curPos[1]) * w + curPos[0];
-          if (c.native.cells[dest].kind >= terrainCount)
-            return false;
-          if (fineCheck) {
-            if (terrainSubcellOccupied(profile, c.native.cells[dest].kind,
-                                       {local[0], local[1], local[2]})) {
-              return false;
-            }
-          } else {
-            const auto &cell = c.native.cells[dest];
-            if (cell.kind != 0u && (cell.flags & 0x8000u) == 0u &&
-                profile.native.terrain[cell.kind].classification_94 > 0) {
-              return false;
-            }
-          }
-          lastLocal = local;
-        }
-        for (auto ordinal : candidates) {
-          if (ordinal == r::NoCreature)
-            continue;
-          const auto &actor = c.world.creatures[ordinal];
-          if (!living(actor) || actor.ai.type == 27)
-            continue;
-          const auto dx = wSub > 128
-                              ? game::pe32TorusSignedDelta(x, actor.finePosition.x, wSub)
-                              : signedEffectBits(std::uint32_t(x) - unsigned(actor.finePosition.x));
-          const auto dy = hSub > 128
-                              ? game::pe32TorusSignedDelta(y, actor.finePosition.y, hSub)
-                              : signedEffectBits(std::uint32_t(y) - unsigned(actor.finePosition.y));
-          const auto dz = signedEffectBits(std::uint32_t(z) - unsigned(actor.finePosition.z));
-          if (dx < 0 || dx >= 64 || dy < 0 || dy >= 64 || dz < 0 ||
-              std::uint32_t(dz) >= (actor.height << 4))
-            continue;
-          const auto footprint =
-              r::initializeCreatureFootprint(actor.height, actor.width == 2);
-          if (!footprint.occupied(dx, dy, dz))
-            continue;
-          return actor.ai.slot == target;
-        }
-        if (x == txEnd && y == tyEnd && z == tzEnd)
-          break;
-        if ((dist / 2) > (maxSubRange + 32))
-          return false;
-      }
-    }
-    return false;
+        fineCheck, game::kPe32BallisticGravity, nullptr, creatureProbe);
+    return sol.clear;
   }
 
   r::EffectPlacementRecord cur{};
@@ -1163,35 +1107,119 @@ bool hasClearProjectileShotToPoint(const cs::Continuation &c,
 
 bool hasClearBallisticThrowArc(const cs::Continuation &c, const Profile &profile,
                                unsigned source, cs::model::Cell aimCell,
-                               unsigned spell) {
+                               unsigned spell,
+                               std::optional<unsigned> targetSlot) {
   if (source >= c.world.creatures.size())
     return false;
   const auto &a = c.world.creatures.at(source);
   if (!living(a))
     return false;
-  if (aimCell.x == a.ai.position.x && aimCell.y == a.ai.position.y &&
-      std::abs(aimCell.z - a.ai.position.z) <= 1)
-    return true;
   const auto dims = c.world.dimensions;
   if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
     return false;
+  const std::int32_t wSub = dims.x * 32;
+  const std::int32_t hSub = dims.y * 32;
+  auto wrapSub = [](std::int32_t v, std::int32_t span) -> std::int32_t {
+    std::int32_t m = v % span;
+    return m < 0 ? m + span : m;
+  };
   const unsigned dir =
       source < c.actions.motion.size() ? (c.actions.motion[source].direction & 7u) : 0u;
   const m::Cell offset = profile.native.types.at(a.ai.type).muzzleOffsets.at(dir);
   const game::Pe32IntVec3 startSub{
-      a.finePosition.x + a.aimXY + offset.x,
-      a.finePosition.y + a.aimXY + offset.y,
+      wrapSub(a.finePosition.x + a.aimXY + offset.x, wSub),
+      wrapSub(a.finePosition.y + a.aimXY + offset.y, hSub),
       a.finePosition.z + a.aimZ + offset.z};
-  const game::Pe32IntVec3 targetSub{
-      aimCell.x * 32 + 16, aimCell.y * 32 + 16, aimCell.z * 16 + 8};
+  // Exact Chaos.exe 0x0057b9eb..0x0057ba26: when a target creature is specified,
+  // CastSpell overwrites dst with target.finePosition + target.aim (not the raw
+  // ground cell in the command packet).
+  game::Pe32IntVec3 targetSub{
+      wrapSub(aimCell.x * 32 + 16, wSub),
+      wrapSub(aimCell.y * 32 + 16, hSub),
+      aimCell.z * 16 + 8};
+  bool selfCell = (aimCell.x == a.ai.position.x && aimCell.y == a.ai.position.y &&
+                   std::abs(aimCell.z - a.ai.position.z) <= 1);
+  if (targetSlot.has_value() && *targetSlot < c.world.creatures.size()) {
+    const auto &t = c.world.creatures.at(*targetSlot);
+    if (living(t)) {
+      targetSub = {
+          wrapSub(t.finePosition.x + t.aimXY, wSub),
+          wrapSub(t.finePosition.y + t.aimXY, hSub),
+          t.finePosition.z + t.aimZ};
+      selfCell = (*targetSlot == source);
+    }
+  }
+  if (selfCell)
+    return true;
   const int speed =
       (c.native.wizards && spell < c.native.wizards->spells.size() &&
        c.native.wizards->spells[spell].speed > 0)
           ? c.native.wizards->spells[spell].speed
           : 16;
   const auto voxelProbe = makeProjectileVoxelProbe(c, profile);
+  const auto creatureProbe = [&](std::int32_t cx, std::int32_t cy,
+                                 std::int32_t zCell, std::int32_t cellGx,
+                                 std::int32_t cellGy, bool isFine,
+                                 const std::function<void(std::int32_t, std::int32_t)>
+                                     &blockSpan) {
+    if (zCell < 0 || zCell >= dims.z || cx < 0 || cx >= dims.x || cy < 0 ||
+        cy >= dims.y)
+      return;
+    const std::size_t idx =
+        (std::size_t(zCell) * std::size_t(dims.y) + std::size_t(cy)) *
+            std::size_t(dims.x) +
+        std::size_t(cx);
+    if (idx >= c.native.cells.size())
+      return;
+    const auto &cell = c.native.cells[idx];
+    if ((cell.flags & 0x3u) == 0u || cell.occupant == 0xffffu)
+      return;
+    const unsigned ordinal = unsigned(cell.occupant - 1u);
+    if (ordinal == source || ordinal >= c.world.creatures.size())
+      return;
+    const auto &actor = c.world.creatures[ordinal];
+    if (!living(actor) || actor.ai.type == 27u)
+      return;
+    const std::int32_t cAimX = wrapSub(actor.finePosition.x + actor.aimXY, wSub);
+    const std::int32_t cAimY = wrapSub(actor.finePosition.y + actor.aimXY, hSub);
+    const std::int32_t cAimZ = actor.finePosition.z + actor.aimZ;
+    if (((cAimX ^ targetSub.x) & ~31) == 0 &&
+        ((cAimY ^ targetSub.y) & ~31) == 0 &&
+        ((cAimZ ^ targetSub.z) & ~15) == 0)
+      return;
+    const std::int32_t zPx = zCell * 16;
+    if (!isFine) {
+      blockSpan(zPx, 16);
+      return;
+    }
+    const std::int32_t dx =
+        game::pe32TorusSignedDelta(cellGx, actor.finePosition.x, wSub);
+    const std::int32_t dy =
+        game::pe32TorusSignedDelta(cellGy, actor.finePosition.y, hSub);
+    const std::int32_t boundXY = std::min<std::int32_t>(64, int(actor.width) * 32);
+    if (dx < 0 || dx >= boundXY || dy < 0 || dy >= boundXY)
+      return;
+    const std::int32_t actorTop = actor.finePosition.z + int(actor.height) * 16;
+    const std::int32_t zLo = std::max(zPx, actor.finePosition.z);
+    std::int32_t zHi = actorTop;
+    if (std::uint32_t(zPx) <= std::uint32_t(actorTop - 31))
+      zHi = zPx + 16;
+    zHi = std::min<std::int32_t>(zHi, dims.z * 16);
+    if (zLo >= zHi)
+      return;
+    const auto footprint =
+        r::initializeCreatureFootprint(actor.height, actor.width == 2);
+    for (std::int32_t zi = zLo; zi < zHi; zi += 4) {
+      const std::int32_t dz = zi - actor.finePosition.z;
+      if (dz >= 0 && dz < int(actor.height) * 16 &&
+          footprint.occupied(dx, dy, dz)) {
+        blockSpan(zi, 4);
+      }
+    }
+  };
   return game::pe32SolveBallisticThrowVelocity(
-             startSub, targetSub, speed, dims.x, dims.y, dims.z, voxelProbe, true)
+             startSub, targetSub, speed, dims.x, dims.y, dims.z, voxelProbe, true,
+             game::kPe32BallisticGravity, nullptr, creatureProbe)
       .clear;
 }
 

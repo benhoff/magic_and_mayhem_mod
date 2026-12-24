@@ -248,11 +248,16 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
     if (!rangeOk)
       return false;
     // Exact Chaos.exe 0x0057b710 -> 0x004e1db0 parabolic throw-arc check:
-    // Blocks casts obstructed by walls/ceilings (refunding ManaCost << 8 via
+    // Blocks casts obstructed by walls/ceilings/creatures (refunding ManaCost << 8 via
     // admitCast's lower.path failure handler, except Spell 62 at 0x57bf95 which
-    // exits without refunding).
+    // exits without refunding). Whenever descriptor.target != -1 (0x0057b9b9),
+    // Chaos.exe aims at target.finePosition + target.aim even for ground-flag spells.
     if (s.economy.originalRules && isThrowArcSpell &&
-        !hasClearBallisticThrowArc(c, profile, actor, aim, spell)) {
+        !hasClearBallisticThrowArc(
+            c, profile, actor, aim, spell,
+            (!isSummon && target < c.world.creatures.size())
+                ? std::optional<unsigned>(target)
+                : std::nullopt)) {
       return false;
     }
     return true;

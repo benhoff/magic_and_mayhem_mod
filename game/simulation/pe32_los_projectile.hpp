@@ -240,6 +240,18 @@ bool pe32ApplyMovingCasterVelocityLead(float& vx,
                                        float& vz,
                                        const Pe32MovingCasterLeadInput& lead) noexcept;
 
+// Exact Chaos.exe 0x004e2642..0x004e289f creature obstacle probe inside 0x004e1db0.
+// Called for each (cx, cy, zCell) column cell along the 2D XY line before terrain checks;
+// invokes blockSpan(zStartPx, zHeightPx) for any blocking non-source, non-target occupant.
+using Pe32BallisticCreatureProbe = std::function<void(
+    std::int32_t cx,
+    std::int32_t cy,
+    std::int32_t zCell,
+    std::int32_t cellGx,
+    std::int32_t cellGy,
+    bool fineCheck,
+    const std::function<void(std::int32_t zStartPx, std::int32_t zHeightPx)>& blockSpan)>;
+
 // Exact 0x004e1db0 / 0x004e2e70 / 0x004e33a0 parabolic throw-arc velocity solver.
 // Searches for the lowest unblocked midpoint height h in [0, mapDepthTiles*16)
 // reachable at launch speed < `speed` under `gravity`, returning (vx, vy, vz).
@@ -255,7 +267,8 @@ Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
     const Pe32VoxelSolidProbe& isVoxelBlocked = {},
     bool fineCheck = true,
     float gravity = kPe32BallisticGravity,
-    const Pe32MovingCasterLeadInput* movingLead = nullptr);
+    const Pe32MovingCasterLeadInput* movingLead = nullptr,
+    const Pe32BallisticCreatureProbe& isCreatureBlocking = {});
 
 // Exact 0x00489080..0x004891b3 parabolic position & 5-frame pitch angle computation.
 Pe32BallisticArcStep pe32EvalBallisticArcStep(Pe32IntVec3 originSub,

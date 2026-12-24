@@ -767,6 +767,16 @@ void loadSpellCatalogMetadata(const assets::Config &spellsCfg,
     if (i < state.admission.spells.size()) {
       state.admission.spells[i].resourceMode = meta.alignment;
       state.admission.spells[i].resourceDelta = meta.balanceAmount;
+      if (const auto *lof = spellsCfg.find(sec, "LOFType")) {
+        if (lof->find("STRAIGHTCAST") != std::string::npos)
+          state.admission.spells[i].travelKind = 1;
+        else if (lof->find("THROWCAST") != std::string::npos)
+          state.admission.spells[i].travelKind = 2;
+        else if (lof->find("PARTICLE") != std::string::npos)
+          state.admission.spells[i].travelKind = 3;
+        else
+          state.admission.spells[i].travelKind = 0;
+      }
     }
   }
 

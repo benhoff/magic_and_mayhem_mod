@@ -421,6 +421,7 @@ LoadedSpecies loadSpeciesProfile(const assets::Config &cfg,
   out.lordXpThreshold = parseAtoiField("LordExperienceLevel");
   out.kingXpThreshold = parseAtoiField("KingExperienceLevel");
   nt.lrc = out.lrc;
+  nt.gestureScores = out.taunt;
 
   out.credit.kind = 1;
   out.credit.capacity = maxHealth;

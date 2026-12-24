@@ -292,6 +292,134 @@ CreatureType = 8
             4: (12, 64, 4),
         },
     ),
+    "undead_necro_clash": ArenaSpec(
+        name="undead_necro_clash",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied Vampire (undead flyer)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FuzzVampire
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 12
+
+[EVENT_2]
+COMMENT = Deploy allied Wraith (undead)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FuzzWraith
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 13
+
+[EVENT_3]
+COMMENT = Deploy hostile Dragon (2x2 flying fire breath)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FuzzDragon
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 18
+
+[EVENT_4]
+COMMENT = Deploy hostile Zombie (undead)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FuzzZombie
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 14
+""",
+        ally_slots=(0, 1, 2),
+        hostile_slots=(3, 4),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (7, 67, 4),
+            2: (8, 67, 4),
+            3: (11, 64, 4),
+            4: (12, 64, 4),
+        },
+    ),
+    "ranged_status_storm": ArenaSpec(
+        name="ranged_status_storm",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied Elf (ranged bow)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FuzzElf
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 3
+
+[EVENT_2]
+COMMENT = Deploy allied Skeleton (undead)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FuzzSkel
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 11
+
+[EVENT_3]
+COMMENT = Deploy hostile Basilisk (petrify gaze)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FuzzBasilisk
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 16
+
+[EVENT_4]
+COMMENT = Deploy hostile Troll (high HP tank)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FuzzTroll
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 21
+""",
+        ally_slots=(0, 1, 2),
+        hostile_slots=(3, 4),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (7, 67, 4),
+            2: (8, 67, 4),
+            3: (11, 64, 4),
+            4: (12, 64, 4),
+        },
+    ),
 }
 
 # Verified PE32 spell pools grouped by targeting semantics.
@@ -537,6 +665,50 @@ def generate_motif_cases() -> list[FuzzCase]:
                 _fmt_cast(52, 85, 0, 2, (11, 70, 4), (8, 67, 4)),
             ),
         ),
+        FuzzCase(
+            name="motif_undead_dragon_judgement_fireball",
+            arena="undead_necro_clash",
+            seed=909,
+            ticks=75,
+            commands=(
+                "reseed 1 909",
+                "attack 4 1 3",
+                "attack 4 2 4",
+                # Super Fireball (89) at Dragon, Judgement (81) AoE, Pestilence (65) on undead/living mix.
+                _fmt_cast(6, 89, 0, 3, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(26, 81, 0, -1, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(46, 65, 0, -1, (10, 71, 4), (11, 64, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_ranged_elf_basilisk_tornado_mist",
+            arena="ranged_status_storm",
+            seed=1010,
+            ticks=75,
+            commands=(
+                "reseed 1 1010",
+                "attack 4 1 3",
+                "attack 4 2 4",
+                # Cast Magic Mist (77) + Tornado (75) + Sloth (68) mid ranged-vs-gaze clash.
+                _fmt_cast(6, 77, 0, -1, (10, 71, 4), (10, 66, 4)),
+                _fmt_cast(26, 75, 0, -1, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(46, 68, 0, -1, (10, 71, 4), (11, 64, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_levitate_ornithopter_bury",
+            arena="ranged_status_storm",
+            seed=1111,
+            ticks=75,
+            commands=(
+                "reseed 1 1111",
+                "attack 4 2 4",
+                # Ornithopter (84) on Cornelius, Levitate (80) on Elf, Bury (38) on Troll.
+                _fmt_cast(6, 84, 0, 0, (10, 71, 4), (10, 71, 4)),
+                _fmt_cast(24, 80, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(44, 38, 0, 4, (10, 71, 4), (12, 64, 4)),
+            ),
+        ),
     ]
 
 
@@ -694,6 +866,7 @@ def main() -> int:
     for mode in ("run", "native-only"):
         sp = sub.add_parser(mode)
         sp.add_argument("--suite", choices=("random", "motifs", "both"), default="both")
+        sp.add_argument("--filter", default="", help="Substring filter for motif names")
         sp.add_argument("--count", type=int, default=8, help="Number of random seeds (for random/both)")
         sp.add_argument("--start-seed", type=int, default=1)
         sp.add_argument("--arena", choices=sorted(ARENAS.keys()), default=None)
@@ -716,7 +889,9 @@ def main() -> int:
 
     cases: list[FuzzCase] = []
     if args.suite in ("motifs", "both"):
-        cases.extend(generate_motif_cases())
+        for mc in generate_motif_cases():
+            if not args.filter or args.filter in mc.name:
+                cases.append(mc)
     if args.suite in ("random", "both"):
         for i in range(args.count):
             cases.append(

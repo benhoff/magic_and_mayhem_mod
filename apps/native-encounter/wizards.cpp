@@ -441,7 +441,7 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
     need(intent.target.has_value(), "Choose a spell target");
   }
   const unsigned target =
-      intent.target ? intent.target->slot : (groundFallbackProjectile ? UINT32_MAX : actor);
+      intent.target ? intent.target->slot : (effectiveGround ? UINT32_MAX : actor);
   const m::Cell aim =
       intent.target ? c.world.creatures.at(target).ai.position
       : (effectiveGround || hasExplicitSummonAim)

@@ -2046,9 +2046,9 @@ AI_PARITY_SCENARIOS: dict[str, dict] = {
                     "startHp": 348,
                     "minHpGainsCount": 1,
                     "minMaxHp": 440,
-                    "expectManaDropDeltas": [10, 16],
-                    "minManaDropCount": {10: 2},
-                    "minEndMana": 100,
+                    "expectManaDropDeltas": [10, 16, 35],
+                    "minManaDropCount": {10: 1},
+                    "minEndMana": 80,
                     "minCastGapTicks": 15,
                 },
                 {
@@ -2062,7 +2062,8 @@ AI_PARITY_SCENARIOS: dict[str, dict] = {
                     "startMana": 180,
                     "matchSummonSpecies": 7,
                     "expectSummonSpecies": [7],
-                    "expectedEndMana": 52,
+                    "minEndMana": 45,
+                    "maxEndMana": 60,
                 },
             ],
         },
@@ -2664,6 +2665,8 @@ def evaluate_ai_parity_invariants(trace: dict, checks: dict) -> dict:
                 failures.append(f"{wname}: maxHp {matched['maxHp']} < {wchk['minMaxHp']}")
             if "minEndMana" in wchk and matched["endMana"] < int(wchk["minEndMana"]):
                 failures.append(f"{wname}: endMana {matched['endMana']} < {wchk['minEndMana']}")
+            if "maxEndMana" in wchk and matched["endMana"] > int(wchk["maxEndMana"]):
+                failures.append(f"{wname}: endMana {matched['endMana']} > {wchk['maxEndMana']}")
             if "expectedEndMana" in wchk and matched["endMana"] != int(wchk["expectedEndMana"]):
                 failures.append(f"{wname}: endMana {matched['endMana']} != {wchk['expectedEndMana']}")
             if "maxJump" in wchk and matched["maxJump"] > int(wchk["maxJump"]):

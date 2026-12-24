@@ -1256,6 +1256,36 @@ void testSlice1bEvtSwitchesAndArtefactTriggers() {
             "0x0056603d second matching use reaches ArtefactNumber 2 and fires");
 }
 
+void testSymmetricArmyDiplomacyLoad0x466044() {
+    // Exact Chaos.exe 0x00466044..0x004660eb (Celtic R3 Cornelius/Twigkindle pattern):
+    // Army_1 (Cornelius) declares F toward Army_3 (Twigkindle), then Army_3 (Twigkindle)
+    // declares E toward Army_1 (Cornelius). Symmetric row-order overwrites BOTH [0][2] and [2][0] to E.
+    assets::RealmScenarioRegion region{};
+    {
+        auto& a1 = region.armies.emplace_back();
+        a1.name = "Cornelius";
+        a1.controlCode = 0;
+        a1.relations = {assets::ArmyRelation::friendly, assets::ArmyRelation::enemy,
+                        assets::ArmyRelation::friendly};
+        auto& a2 = region.armies.emplace_back();
+        a2.name = "Wandering";
+        a2.controlCode = 0;
+        a2.relations = {assets::ArmyRelation::enemy, assets::ArmyRelation::friendly,
+                        assets::ArmyRelation::enemy};
+        auto& a3 = region.armies.emplace_back();
+        a3.name = "Twigkindle";
+        a3.controlCode = 0;
+        a3.relations = {assets::ArmyRelation::enemy, assets::ArmyRelation::enemy,
+                        assets::ArmyRelation::friendly};
+    }
+
+    const auto dip = ScenarioDiplomacyState::fromRegion(region);
+    require(dip.relation("Cornelius", "Twigkindle") == assets::ArmyRelation::enemy,
+            "0x00466044 later row E must overwrite earlier row F symmetrically (Cornelius->Twigkindle)");
+    require(dip.relation("Twigkindle", "Cornelius") == assets::ArmyRelation::enemy,
+            "0x00466044 Twigkindle->Cornelius must remain E");
+}
+
 } // namespace
 
 int main() try {
@@ -1270,6 +1300,7 @@ int main() try {
     testGroup1Pe32LocationCenterInterfaceCommandAndExitGate();
     testGroup2Pe32EvtVmWiring100b();
     testSlice1bEvtSwitchesAndArtefactTriggers();
+    testSymmetricArmyDiplomacyLoad0x466044();
     std::cout << "scenario-runner-test: all checks passed\n";
     return 0;
 } catch (const std::exception& error) {

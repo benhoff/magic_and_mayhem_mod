@@ -1,5 +1,6 @@
 #include "spell_catalog_internal.hpp"
 #include "../command-session/native_owner_sources.hpp"
+#include "../../reconstruction/rendering/creature_footprint.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -1363,27 +1364,98 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
   if (desc.kind == Pe32SpellHandlerKind::superFireball &&
       ex.target < c.world.creatures.size() &&
       living(c.world.creatures.at(ex.target))) {
-    // Exact Chaos.exe 0x0048b306 impact voxel: 1 voxel in front of target body center
-    // (x, y, z + (height >> 1)) back toward caster along dominant horizontal axis.
+    // Exact Chaos.exe 0x0048b306 -> 0x0049f5c0 impact voxel: EffectType 2
+    // (EXPLODINGMISSILE) steps along the 3D ray from caster muzzle to target
+    // aim center and detonates at Effect+0x1f6/+0x1fa/+0x1fe (the last map
+    // cell occupied by the missile before entering the target's 3D footprint).
     const auto &tgt = c.world.creatures.at(ex.target);
-    const int dx = game::pe32TorusSignedDelta(ex.origin.x, tgt.ai.position.x, dims.x);
-    const int dy = game::pe32TorusSignedDelta(ex.origin.y, tgt.ai.position.y, dims.y);
-    int cx = tgt.ai.position.x;
-    int cy = tgt.ai.position.y;
-    if (std::abs(dy) >= std::abs(dx) && dy != 0)
-      cy += (dy > 0 ? 1 : -1);
-    else if (dx != 0)
-      cx += (dx > 0 ? 1 : -1);
-    if (profile.navigationSeal.empty()) {
-      cx = wrapCoord(cx, dims.x);
-      cy = wrapCoord(cy, dims.y);
-    } else {
-      cx = std::clamp(cx, 0, std::max(0, dims.x - 1));
-      cy = std::clamp(cy, 0, std::max(0, dims.y - 1));
+    const std::int32_t wSub = dims.x * 32;
+    const std::int32_t hSub = dims.y * 32;
+    const std::int32_t dSub = dims.z * 16;
+    auto wrapSub = [](std::int32_t v, std::int32_t span) -> std::int32_t {
+      if (span <= 0)
+        return v;
+      std::int32_t m = v % span;
+      return m < 0 ? m + span : m;
+    };
+    std::int32_t sx = ex.origin.x * 32 + 16;
+    std::int32_t sy = ex.origin.y * 32 + 16;
+    std::int32_t sz = ex.origin.z * 16 + 32;
+    if (ex.source < c.world.creatures.size()) {
+      const auto &src = c.world.creatures.at(ex.source);
+      const unsigned dir = ex.source < c.actions.motion.size()
+                               ? (c.actions.motion[ex.source].direction & 7u)
+                               : 0u;
+      const m::Cell off =
+          src.ai.type < profile.native.types.size()
+              ? profile.native.types[src.ai.type].muzzleOffsets.at(dir)
+              : m::Cell{};
+      sx = wrapSub(src.finePosition.x + src.aimXY + off.x, wSub);
+      sy = wrapSub(src.finePosition.y + src.aimXY + off.y, hSub);
+      sz = std::clamp<std::int32_t>(src.finePosition.z + src.aimZ + off.z, 0,
+                                    std::max<std::int32_t>(0, dSub - 1));
     }
-    const int cz = std::clamp(tgt.ai.position.z + int(tgt.height >> 1),
-                              0, std::max(0, dims.z - 1));
-    ex.aim = {cx, cy, cz};
+    const std::int32_t tx = wrapSub(tgt.finePosition.x + tgt.aimXY, wSub);
+    const std::int32_t ty = wrapSub(tgt.finePosition.y + tgt.aimXY, hSub);
+    const std::int32_t tz = std::clamp<std::int32_t>(
+        tgt.finePosition.z + tgt.aimZ, 0, std::max<std::int32_t>(0, dSub - 1));
+    bool foundImpact = false;
+    if (wSub > 0 && hSub > 0 && dSub > 0 && (sx != tx || sy != ty || sz != tz)) {
+      std::int32_t x = sx, y = sy, z = sz, dist = 0, dummy = 0;
+      auto ray = game::Pe32Ray3D::init(x, y, z, tx, ty, tz, dims.x, dims.y, 32, &dummy);
+      m::Cell curCell{x >> 5, y >> 5, z >> 4};
+      m::Cell prevCell = curCell;
+      const auto footprint =
+          reconstruction::initializeCreatureFootprint(tgt.height, tgt.width == 2);
+      const std::int32_t boundXY = std::min<std::int32_t>(64, int(tgt.width) * 32);
+      const std::int32_t boundZ = int(tgt.height) * 16;
+      for (unsigned stepIdx = 0; stepIdx < 4096u; ++stepIdx) {
+        ray.step(x, y, z, dist);
+        if (z < 0 || z >= dSub)
+          break;
+        x = wrapSub(x, wSub);
+        y = wrapSub(y, hSub);
+        const m::Cell nextCell{x >> 5, y >> 5, z >> 4};
+        if (nextCell.x != curCell.x || nextCell.y != curCell.y ||
+            nextCell.z != curCell.z) {
+          prevCell = curCell;
+          curCell = nextCell;
+        }
+        const std::int32_t fdx =
+            game::pe32TorusSignedDelta(x, tgt.finePosition.x, wSub);
+        const std::int32_t fdy =
+            game::pe32TorusSignedDelta(y, tgt.finePosition.y, hSub);
+        const std::int32_t fdz = z - tgt.finePosition.z;
+        if (fdx >= 0 && fdx < boundXY && fdy >= 0 && fdy < boundXY &&
+            fdz >= 0 && fdz < boundZ && footprint.occupied(fdx, fdy, fdz)) {
+          ex.aim = prevCell;
+          foundImpact = true;
+          break;
+        }
+        if (x == tx && y == ty && z == tz)
+          break;
+      }
+    }
+    if (!foundImpact) {
+      const int dx = game::pe32TorusSignedDelta(ex.origin.x, tgt.ai.position.x, dims.x);
+      const int dy = game::pe32TorusSignedDelta(ex.origin.y, tgt.ai.position.y, dims.y);
+      int cx = tgt.ai.position.x;
+      int cy = tgt.ai.position.y;
+      if (std::abs(dy) >= std::abs(dx) && dy != 0)
+        cy += (dy > 0 ? int(tgt.width) : -1);
+      else if (dx != 0)
+        cx += (dx > 0 ? int(tgt.width) : -1);
+      if (profile.navigationSeal.empty()) {
+        cx = wrapCoord(cx, dims.x);
+        cy = wrapCoord(cy, dims.y);
+      } else {
+        cx = std::clamp(cx, 0, std::max(0, dims.x - 1));
+        cy = std::clamp(cy, 0, std::max(0, dims.y - 1));
+      }
+      const int cz = std::clamp(tgt.ai.position.z + int(tgt.height >> 1),
+                                0, std::max(0, dims.z - 1));
+      ex.aim = {cx, cy, cz};
+    }
   }
   if (desc.kind == Pe32SpellHandlerKind::tangleVine && s.economy.originalRules) {
     // Exact Chaos.exe 0x0048e49b (case 0x23) -> EffectType 0x38 (0x00492450):

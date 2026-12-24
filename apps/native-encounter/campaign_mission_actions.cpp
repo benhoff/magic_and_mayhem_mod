@@ -481,7 +481,9 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     return;
   }
   game::Point scriptPos{5, 5, 2};
-  bool resolvedFromCharacter = false;
+  bool resolvedFromCharacter =
+      eqIgnoreCase(dep.deploymentType, "CHARACTER") ||
+      (!dep.deployNextToCharacter.empty() && dep.locationName.empty());
   if (dep.resolvedLocation) {
     scriptPos = *dep.resolvedLocation;
   } else if (!dep.deployNextToCharacter.empty()) {
@@ -570,9 +572,14 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
 
     auto &actor = c.world.creatures[chosenSlot];
     cs::NativeCreatureGeometry geom(c, profile_.native);
-    const auto arenaTarget =
+    auto arenaTarget =
         artefactAnchorArena.value_or(
             config_.coordTransform.toArena(scriptPos, c.world.dimensions.z));
+    // Exact Chaos.exe 0x00568a8c / 0x00568ab5: DeploymentType=CHARACTER
+    // (DeployNextToCharacter) offsets X by +1 before summoning via Effect 0x29/0x40.
+    if (resolvedFromCharacter && !artefactAnchorArena && c.world.dimensions.x > 0) {
+      arenaTarget.x = (arenaTarget.x + 1) % c.world.dimensions.x;
+    }
     const bool canFly =
         (actor.ai.type < profile_.native.types.size() &&
          profile_.native.types[actor.ai.type].canFly) ||
@@ -695,12 +702,36 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       return;
     const std::string actorName =
         dep.characterName.empty() ? ("Unit_" + std::to_string(chosenSlot)) : dep.characterName;
+    std::int32_t bindingSpecies = static_cast<std::int32_t>(requestedSpecies);
+    if (isWiz && chosenSlot > 0u) {
+      // Preserve explicit PE32 wizard species (CreatureType = 24/25/26), else assign
+      // the lowest unused rival wizard species in deployment order (matches Chaos.exe).
+      if (dep.creatureType && *dep.creatureType >= 24 && *dep.creatureType <= 26) {
+        bindingSpecies = *dep.creatureType;
+      } else if (const auto *ex = findActor(actorName);
+                 ex && ex->isWizard && ex->speciesId >= 24 && ex->speciesId <= 26) {
+        bindingSpecies = ex->speciesId;
+      } else {
+        std::array<bool, 3> used{};
+        for (const auto &a : actors_) {
+          if (a.isWizard && a.speciesId >= 24 && a.speciesId <= 26)
+            used[static_cast<std::size_t>(a.speciesId - 24)] = true;
+        }
+        bindingSpecies = 24;
+        for (std::size_t idx = 0; idx < used.size(); ++idx) {
+          if (!used[idx]) {
+            bindingSpecies = static_cast<std::int32_t>(24 + idx);
+            break;
+          }
+        }
+      }
+    }
     if (auto *existing = findActorMutable(actorName)) {
       existing->slot = chosenSlot;
       existing->generation = chosenGen;
       existing->owner = owner;
       existing->army = dep.army.empty() ? existing->army : dep.army;
-      existing->speciesId = static_cast<std::int32_t>(requestedSpecies);
+      existing->speciesId = bindingSpecies;
       existing->isWizard = isWiz;
       existing->keyCharacter = dep.keyCharacter;
       existing->guard = dep.guard;
@@ -715,7 +746,7 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       b.slot = chosenSlot;
       b.generation = chosenGen;
       b.owner = owner;
-      b.speciesId = static_cast<std::int32_t>(requestedSpecies);
+      b.speciesId = bindingSpecies;
       b.isWizard = isWiz;
       b.keyCharacter = dep.keyCharacter;
       b.guard = dep.guard;

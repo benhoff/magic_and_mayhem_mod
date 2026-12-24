@@ -301,7 +301,8 @@ bool hasClearProjectileShotToPoint(const cs::Continuation &, const Profile &,
 // 0x0057b710 (CAST.admission) and 0x0057c730 (CheckCastAdmissible) for LOF_THROWCAST.
 bool hasClearBallisticThrowArc(const cs::Continuation &, const Profile &,
                                unsigned source, cs::model::Cell aimCell,
-                               unsigned spell);
+                               unsigned spell,
+                               std::optional<unsigned> targetSlot = std::nullopt);
 void initializeType3Projectile(
     const cs::Continuation &, const std::array<std::uint32_t, 63> &input,
     reconstruction::EffectPlacementRecord &placement,

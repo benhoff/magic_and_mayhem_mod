@@ -429,7 +429,8 @@ Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
     const Pe32VoxelSolidProbe& isVoxelBlocked,
     bool fineCheck,
     float gravity,
-    const Pe32MovingCasterLeadInput* movingLead) {
+    const Pe32MovingCasterLeadInput* movingLead,
+    const Pe32BallisticCreatureProbe& isCreatureBlocking) {
     Pe32BallisticLaunchSolution out{};
     if (speed <= 0 || mapWidthTiles <= 0 || mapHeightTiles <= 0 || mapDepthTiles <= 0 ||
         gravity <= 0.0f) {
@@ -497,7 +498,7 @@ Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
 
     std::vector<std::uint8_t> arcBlocked(static_cast<std::size_t>(maxZPx), 0u);
 
-    if (isVoxelBlocked) {
+    if (isVoxelBlocked || isCreatureBlocking) {
         std::int32_t xCrossX = 0, xCrossY = 0;
         std::int32_t yCrossX = 0, yCrossY = 0;
 
@@ -642,11 +643,23 @@ Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
             const std::int32_t startVz = (sz >> 2) & 3;
 
             for (std::int32_t zPx = 0, zCell = 0; zPx < maxZPx; zPx += 16, ++zCell) {
+                // Exact Chaos.exe 0x004e2642..0x004e289f: check creature occupancy BEFORE
+                // the terrain sameTargetCell skip (a creature standing on a ground-targeted
+                // tile still blocks throws aimed at the lower floor Z when its aim center
+                // lies in a different Z slice).
+                if (isCreatureBlocking) {
+                    isCreatureBlocking(
+                        cx, cy, zCell, cellGx, cellGy, fineCheck,
+                        [&](std::int32_t zStartPx, std::int32_t zHeightPx) {
+                            markArcBlocked4e33a0(
+                                arcBlocked, maxZPx, zStartPx, zHeightPx, sz, tz, d0, d1, dInt);
+                        });
+                }
                 const bool sameTargetCell =
                     ((cellGx ^ tx) & ~31) == 0 &&
                     ((cellGy ^ ty) & ~31) == 0 &&
                     ((zPx ^ tz) & ~15) == 0;
-                if (sameTargetCell)
+                if (sameTargetCell || !isVoxelBlocked)
                     continue;
                 if (fineCheck) {
                     for (std::int32_t zi = zPx; zi < zPx + 16; zi += 4) {
@@ -3251,13 +3264,17 @@ Pe32NearestPlacementResult pe32FindNearestValidPlacement(
 
                 std::int32_t ox = 0;
                 std::int32_t oy = 0;
+                // Exact Chaos.exe 0x004f5a14 jump table (0x004f537b..0x004f54ca):
+                // Cases 0..3 are 90-degree rotations of (+r, +k) so k==0 / k==r (count==4)
+                // cover all 4 distinct cardinals / diagonals without duplicates;
+                // Cases 4..7 are the 4 mirrored reflections for 0 < k < r (count==8).
                 switch (oct) {
                 case 0: ox = r; oy = k; break;
-                case 1: ox = -r; oy = k; break;
+                case 1: ox = -k; oy = r; break;
                 case 2: ox = -r; oy = -k; break;
                 case 3: ox = k; oy = -r; break;
                 case 4: ox = k; oy = r; break;
-                case 5: ox = -k; oy = r; break;
+                case 5: ox = -r; oy = k; break;
                 case 6: ox = -k; oy = -r; break;
                 case 7: ox = r; oy = -k; break;
                 default: continue;

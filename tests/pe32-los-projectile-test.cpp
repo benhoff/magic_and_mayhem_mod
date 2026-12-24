@@ -1521,6 +1521,72 @@ void testGap15BallisticThrowApexAndCasterLead() {
                "0x004e2d53_moving_caster_adds_exact_segment_lead");
 }
 
+void testPlacementRingCase1And5AndBallisticCreatureBlocking() {
+    // 1. Regression for Chaos.exe 0x004F5230 jump table 0x004f5a14 (case 1 vs case 5):
+    //    Previously case 1 was (-r, k) duplicating case 2 when k==0 and omitting (0, +r) South
+    //    and (-r, +r) SW. Verify all 8 ring offsets at r=2 (k=0 cardinals + k=1 octants + k=2 diagonals).
+    constexpr Pe32IntVec3 anchor{20, 20, 4};
+    const Pe32IntVec3 targets[] = {
+        {22, 20, 4}, // ( +r,  0) East  (case 0, k=0)
+        {20, 22, 4}, // (  0, +r) South (case 1, k=0) <-- previously omitted!
+        {18, 20, 4}, // ( -r,  0) West  (case 2, k=0)
+        {20, 18, 4}, // (  0, -r) North (case 3, k=0)
+        {22, 21, 4}, // ( +r, +1) (case 0, k=1)
+        {19, 22, 4}, // ( -1, +r) (case 1, k=1) <-- previously omitted!
+        {18, 21, 4}, // ( -r, +1) (case 5, k=1)
+        {18, 22, 4}, // ( -r, +r) SW diagonal (case 1/5, k=r) <-- previously omitted!
+    };
+    for (const auto& tgt : targets) {
+        Pe32NearestPlacementInput in{};
+        in.anchor = anchor;
+        in.speciesId = 1;
+        in.canFly = true;
+        in.mapWidthTiles = 64;
+        in.mapHeightTiles = 64;
+        in.mapDepthTiles = 16;
+        in.wrapToroidal = true;
+        std::uint32_t rngState = 12345u;
+        auto rng = [&]() -> std::uint32_t {
+            rngState = rngState * 1664525u + 1013904223u;
+            return rngState;
+        };
+        const auto placed = pe32FindNearestValidPlacement(
+            in, rng,
+            [&](Pe32IntVec3 p) { return p == tgt; },
+            [](Pe32IntVec3) { return false; },
+            [](Pe32IntVec3) { return true; },
+            [](Pe32IntVec3) { return true; });
+        expectTrue(placed.found && placed.cell == tgt,
+                   "0x4f5230_must_reach_all_cardinals_and_octants");
+    }
+
+    // 2. Regression for Chaos.exe 0x004e1db0 creature blocking (0x004e2642..0x004e289f):
+    //    (a) Clear ballistic shot from Elf muzzle (256,2149,112) to Basilisk aim (432,2032,89) at speed=28.
+    const auto clearShot = pe32SolveBallisticThrowVelocity(
+        {256, 2149, 112}, {432, 2032, 89}, 28, 128, 128, 16,
+        [](std::int32_t, std::int32_t, std::int32_t, std::int32_t, std::int32_t, std::int32_t) {
+            return false;
+        },
+        true);
+    expectTrue(clearShot.clear, "0x4e1db0_elf_arrow_to_basilisk_clear");
+
+    //    (b) Ground-targeted throw (10,71,4 -> 11,64,4; tz=72) blocked by creature standing on (11,64,4)
+    //        whose aim center lies in Z=6 (cAimZ=97 != tz=72): must block all arcs (clear=false).
+    const auto blockedByOccupant = pe32SolveBallisticThrowVelocity(
+        {336, 2288, 97}, {368, 2064, 72}, 28, 128, 128, 16,
+        nullptr, true, kPe32BallisticGravity, nullptr,
+        [](std::int32_t cx, std::int32_t cy, std::int32_t zCell,
+           std::int32_t, std::int32_t, bool,
+           const std::function<void(std::int32_t, std::int32_t)>& blockSpan) {
+            if (cx == 11 && cy == 64 && zCell == 4) {
+                for (std::int32_t zi = 65; zi < 80; zi += 4)
+                    blockSpan(zi, 4);
+            }
+        });
+    expectTrue(!blockedByOccupant.clear,
+               "0x4e1db0_occupant_on_ground_target_blocks_throw_arc");
+}
+
 } // namespace
 
 int main() {
@@ -1550,6 +1616,7 @@ int main() {
     testBatchDBlastWave4a02e0();
     testSkyDropImpactTrace48a270();
     testGap15BallisticThrowApexAndCasterLead();
+    testPlacementRingCase1And5AndBallisticCreatureBlocking();
     if (gFailures != 0) {
         std::cerr << gFailures << " failure(s)\n";
         return EXIT_FAILURE;
