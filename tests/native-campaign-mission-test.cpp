@@ -1001,7 +1001,9 @@ void testPe32BattleRulesWiring(const std::filesystem::path &installRoot) {
   require(initRand > 500u && initRand < 700u, "Initiate AIRandomness near 60%");
   require(appRand > 80u && appRand < 230u, "Apprentice AIRandomness near 15%");
   require(adeptRand == 0u && wizRand == 0u, "Adept & Wizard AIRandomness strictly 0%");
+}
 
+void testPe32BattleRulesWiringMissionRating(const std::filesystem::path &installRoot) {
   // 7. CampaignMissionSession maxRegionExperience() + unscaled pe32SpendableExperience() +
   //    pe32MissionRating() with difficulty-gated experience events.
   auto loadTwoWizardMissionProfile = [&](std::uint32_t diff) {
@@ -3458,33 +3460,7 @@ void testGroup1Pe32MissionOutcomeAndEvtParity(const std::filesystem::path &insta
   }
 }
 
-} // namespace
-
-int main(int argc, char **argv) try {
-  if (argc != 2)
-    throw std::invalid_argument("usage: native-campaign-mission-test <install-root>");
-  const std::filesystem::path installRoot(argv[1]);
-  testAllEightActionTypesAndCheckpoints(installRoot);
-  testCelticForestOfPainFullPlaythrough(installRoot);
-  testAutoWalkPortalExitAndRewards(installRoot);
-  testGreekRegion6InitialManaClampAndDifficultyXp(installRoot);
-  testInteractiveDoorsGatesAndCheckpoints(installRoot);
-  testPe32BattleRulesWiring(installRoot);
-  testPe32TrapsPoisonPromotionAndCollapseDoors(installRoot);
-  testPe32WorldTickOrderInvariants(installRoot);
-  testOriginalMidBattleSavCheckpointImport(installRoot);
-  testCampaignNoPassiveManaRegen(installRoot);
-  testBallisticCreatureProjectilesAndColdResume(installRoot);
-  testAuthenticCampaignManaFireballAndCombatParity(installRoot);
-  testScriptOverrideAndCatalogTrapSpells(installRoot);
-  testHealthBurnCombatModifierAndRankPromotionParity(installRoot);
-  testOracleSimParityRegressions(installRoot);
-  testCampaignVisionSharingMatchesPe32(installRoot);
-  testPe32BrainAdmissionSummonAndWzdTasking(installRoot);
-  testHumanWizardDoesNotLeakSourceGraphPastTick2500(installRoot);
-  testLevel1UnmodifiedParityRegressions(installRoot);
-  testGroupCPe32PostLoadInitAndQuickBattleParity(installRoot);
-  testEnemyScriptedSpellToCast(installRoot);
+void testKind5ScriptedArtefactInteractions(const std::filesystem::path &installRoot) {
   // Test Kind-5 scripted artefact interactions (GiveArtefact + TargetCharacter,
   // DropArtefact at destination, DestinationType=ARTEFACT pickup, and MNMMIS01 v3 cold resume).
   {
@@ -3674,8 +3650,9 @@ int main(int argc, char **argv) try {
                 corn->artefacts.end(),
             "NPC artefact pickup must NOT falsely credit artefact 19 to Cornelius");
   }
-  testGroup1Pe32MissionOutcomeAndEvtParity(installRoot);
+}
 
+void testGroup2TutorialAndSlice1BRegressions(const std::filesystem::path &installRoot) {
   // Group 2 (100-249 B): Tutorial restriction gate (0x0056c1b0), TriggerType10
   // dialogue chaining (0x00568100), and EVT trap animated-tile flag clear (0x004f2eb0).
   {
@@ -4203,7 +4180,10 @@ int main(int argc, char **argv) try {
       }
       require(damaged, "hostile guard must hit slot 0 to exercise combat_damage behavior path");
     }
+  }
+}
 
+void testPe32CfgGuardRegressionsA(const std::filesystem::path &installRoot) {
     // 16. Concrete PE32 CFG guard-clause parity fixes (GAP-03, GAP-06, GAP-09):
     //     - GAP-06 (0x0057a550): AllowedTargets 14-entry bitmask switch (0x0057b608) & upper clamps
     //     - GAP-03 (0x00568be0): InitialHealth=0 death + roster/brain skip, Levitation/GorgonStare/EarthBind
@@ -4836,7 +4816,17 @@ int main(int argc, char **argv) try {
         require(b2Mission.stats().terrainEditsExecuted == editsBefore,
                 "0x00569c80 G05: TerrainEvent with non-matching named TrapTargetLocation must be a no-op");
       }
+    }
+}
 
+void testPe32CfgGuardRegressionsB(const std::filesystem::path &installRoot) {
+    mnm::encounter::InstalledMissionLoadOptions gapOpts;
+    gapOpts.realm = "Celtic";
+    gapOpts.regionId = 1;
+    gapOpts.seed = 41u;
+    gapOpts.stitchFullRegion = false;
+    gapOpts.autoCompleteDialogue = false;
+    {
       // Regression 1 (Greek R9 Mount Erymanthos Army_0=Wandering, Army_1=Cornelius):
       // applyOriginalSavedWorld must NOT force PE32 slot 0 ("Wandering", isHuman=false)
       // to native owner 0 when slot 1 is explicitly Cornelius (isHuman=true).
@@ -5536,7 +5526,140 @@ int main(int argc, char **argv) try {
                 "0x00569934 ExecutePortal G04: DependentCharacter==PortalCharacter dead capture must set status8cd = 0x37 (55)");
       }
     }
+}
+
+void testCheckpointFidelityV38AndV5(const std::filesystem::path &installRoot) {
+  // Regression suite for CMD1 v38 + MNMMIS01 v5 + cold-resume visibility preservation:
+  //   1. CMD1 v38 persists NativeWizardController::lastCastTick & castSpellsThisTick so
+  //      saving and reloading mid-tick cannot bypass RBF-08 ("Already cast this spell this tick").
+  //   2. MNMMIS01 v5 persists keyUsesRemaining_ so a partially-used 3-use Hand of Glory (16)
+  //      retains 2 remaining uses across reload and depletes on its 3rd unlock.
+  //   3. CampaignMissionSession::fromCheckpoint preserves persisted actor.ai.visible decay
+  //      timers instead of overwriting them back to 30.
+  mnm::encounter::InstalledMissionLoadOptions opts;
+  opts.realm = "Celtic";
+  opts.regionId = 1;
+  opts.seed = 91u;
+  opts.stitchFullRegion = false;
+  opts.autoCompleteDialogue = true;
+  opts.startEnemyWizardDormant = true;
+  opts.startingMana = 200u;
+  opts.extraSpells = {74u};
+  opts.scriptOverrideText = "[EVENT_1]\r\nValid = True\r\nEventType = EXPERIENCE\r\nTimeElapsed = 9999\r\nExperiencePoints = 10\r\n";
+  auto loaded = mnm::encounter::loadInstalledCampaignMission(installRoot, opts);
+  auto sess = loaded.start(opts.seed);
+  sess.step();
+
+  // (1) CMD1 v38: Cast Iron Skin (74) on Cornelius, export + cold-resume MNMMIS01 on the
+  //     exact same tick, and confirm a duplicate Iron Skin cast is STILL rejected!
+  {
+    const auto &c = sess.continuation();
+    const auto p0 = c.world.creatures[0].ai.position;
+    mnm::game::CreatureIntent cast74;
+    cast74.actor = mnm::game::Handle{0u, c.generations.at(0)};
+    cast74.kind = mnm::game::CreatureOrderKind::cast;
+    cast74.spell = 74u;
+    cast74.target = cast74.actor;
+    cast74.position = {p0.x, p0.y, p0.z};
+    sess.command(cast74);
+
+    const auto cpBytes = sess.exportCheckpointBytes();
+    auto resumed = loaded.resume(cpBytes);
+    bool dupRejected = false;
+    try {
+      resumed.command(cast74);
+    } catch (const std::exception &ex) {
+      dupRejected = std::string(ex.what()).find("Already cast this spell this tick") != std::string::npos;
+    }
+    require(dupRejected,
+            "CMD1 v38: RBF-08 duplicate-cast guard must persist across cold MNMMIS01 reload");
   }
+
+  // (2) MNMMIS01 v5: Grant 3-use Hand of Glory (16), unlock Door 1 (leaving 2 uses),
+  //     cold-reload MNMMIS01, unlock Door 2 & Door 3 (depleting key), and confirm Door 4
+  //     remains locked (key uses did NOT reset to 3 on reload).
+  {
+    auto kSess = loaded.start(opts.seed);
+    const auto dims = kSess.continuation().world.dimensions;
+    const auto p0 = kSess.continuation().world.creatures[0].ai.position;
+    std::array<std::uint32_t, 4> doorIds{};
+    const std::array<std::pair<int, int>, 4> offsets{{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}};
+    for (std::size_t i = 0; i < 4u; ++i) {
+      mnm::game::DoorInstance d;
+      d.name = "HogDoor_" + std::to_string(i);
+      d.minCorner = {std::clamp(p0.x + offsets[i].first, 1, std::max(1, dims.x - 2)),
+                     std::clamp(p0.y + offsets[i].second, 1, std::max(1, dims.y - 2)), p0.z};
+      d.maxCorner = d.minCorner;
+      d.tileHeight = 1;
+      d.state = mnm::game::DoorState::closed;
+      d.lockMode = mnm::game::DoorLockMode::keyObject;
+      d.requiredObjectNum = mnm::game::kPe32DoorKeyMultiUseObjectId; // 16 = Hand of Glory (3 uses)
+      d.consumeKeyOnUnlock = true;
+      doorIds[i] = kSess.addDoor(d);
+    }
+    kSess.grantItem(mnm::game::kPe32DoorKeyMultiUseObjectId);
+    require(kSess.interactDoor(doorIds[0], 0u) == mnm::game::DoorInteractionResult::unlockedAndOpened,
+            "Hand of Glory use 1/3 should unlock Door 0");
+
+    const auto cpBytes = kSess.exportCheckpointBytes();
+    auto resumed = loaded.resume(cpBytes);
+    require(resumed.interactDoor(doorIds[1], 0u) == mnm::game::DoorInteractionResult::unlockedAndOpened,
+            "Hand of Glory use 2/3 should unlock Door 1 after reload");
+    require(resumed.interactDoor(doorIds[2], 0u) == mnm::game::DoorInteractionResult::unlockedAndOpened,
+            "Hand of Glory use 3/3 should unlock Door 2 and deplete key");
+    require(resumed.interactDoor(doorIds[3], 0u) == mnm::game::DoorInteractionResult::lockedMissingKey,
+            "MNMMIS01 v5: depleted Hand of Glory must NOT unlock Door 3 (key uses must persist across reload)");
+  }
+
+  // (3) Cold resume must preserve exact actor.ai.visible decay values (e.g., 26 != 30).
+  {
+    auto vSess = loaded.start(opts.seed);
+    vSess.step();
+    auto cp = vSess.exportCheckpoint();
+    auto cont = mnm::command_session::decode(cp.simulationState.systems);
+    cont.world.creatures[0].ai.visible[0] = 26;
+    cp.simulationState.systems = mnm::command_session::encode(cont);
+    const auto cpBytes = mnm::encounter::encodeMissionCheckpoint(cp);
+    auto resumed = loaded.resume(cpBytes);
+    require(resumed.continuation().world.creatures[0].ai.visible[0] == 26,
+            "fromCheckpoint must preserve persisted actor.ai.visible decay timers instead of clobbering to 30");
+  }
+}
+
+} // namespace
+
+int main(int argc, char **argv) try {
+  if (argc != 2)
+    throw std::invalid_argument("usage: native-campaign-mission-test <install-root>");
+  const std::filesystem::path installRoot(argv[1]);
+  testAllEightActionTypesAndCheckpoints(installRoot);
+  testCelticForestOfPainFullPlaythrough(installRoot);
+  testAutoWalkPortalExitAndRewards(installRoot);
+  testGreekRegion6InitialManaClampAndDifficultyXp(installRoot);
+  testInteractiveDoorsGatesAndCheckpoints(installRoot);
+  testPe32BattleRulesWiring(installRoot);
+  testPe32BattleRulesWiringMissionRating(installRoot);
+  testPe32TrapsPoisonPromotionAndCollapseDoors(installRoot);
+  testPe32WorldTickOrderInvariants(installRoot);
+  testOriginalMidBattleSavCheckpointImport(installRoot);
+  testCampaignNoPassiveManaRegen(installRoot);
+  testBallisticCreatureProjectilesAndColdResume(installRoot);
+  testAuthenticCampaignManaFireballAndCombatParity(installRoot);
+  testScriptOverrideAndCatalogTrapSpells(installRoot);
+  testHealthBurnCombatModifierAndRankPromotionParity(installRoot);
+  testOracleSimParityRegressions(installRoot);
+  testCampaignVisionSharingMatchesPe32(installRoot);
+  testPe32BrainAdmissionSummonAndWzdTasking(installRoot);
+  testHumanWizardDoesNotLeakSourceGraphPastTick2500(installRoot);
+  testLevel1UnmodifiedParityRegressions(installRoot);
+  testGroupCPe32PostLoadInitAndQuickBattleParity(installRoot);
+  testEnemyScriptedSpellToCast(installRoot);
+  testKind5ScriptedArtefactInteractions(installRoot);
+  testGroup1Pe32MissionOutcomeAndEvtParity(installRoot);
+  testGroup2TutorialAndSlice1BRegressions(installRoot);
+  testPe32CfgGuardRegressionsA(installRoot);
+  testPe32CfgGuardRegressionsB(installRoot);
+  testCheckpointFidelityV38AndV5(installRoot);
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

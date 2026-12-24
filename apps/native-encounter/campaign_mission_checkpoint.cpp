@@ -10,7 +10,7 @@ namespace {
 
 // Binary codec for MNMMIS01 CampaignMissionCheckpoint.
 constexpr std::array<std::uint8_t, 8> kMissionMagic{{'M', 'N', 'M', 'M', 'I', 'S', '0', '1'}};
-constexpr std::uint32_t kMissionVersion = 4;
+constexpr std::uint32_t kMissionVersion = 5;
 constexpr std::size_t kMaxMissionBytes = 32u * 1024u * 1024u;
 constexpr std::uint32_t kMaxString = 8192;
 constexpr std::uint32_t kMaxList = 4096;
@@ -236,6 +236,15 @@ game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &cp) {
   if (cp.selectedTutorialSpell) w.i32(*cp.selectedTutorialSpell);
   w.u8(cp.selectedCreatureType.has_value() ? 1 : 0);
   if (cp.selectedCreatureType) w.i32(*cp.selectedCreatureType);
+  // MNMMIS01 v5: multi-use key durability & highlighted tutorial spell state.
+  need(cp.keyUsesRemaining.size() <= 64u, "mission keyUsesRemaining exceed limit");
+  w.u32(static_cast<std::uint32_t>(cp.keyUsesRemaining.size()));
+  for (const auto &[keyId, usesLeft] : cp.keyUsesRemaining) {
+    w.i32(keyId);
+    w.i32(usesLeft);
+  }
+  w.u8(cp.highlightedTutorialSpell.has_value() ? 1 : 0);
+  if (cp.highlightedTutorialSpell) w.i32(*cp.highlightedTutorialSpell);
   return w.out;
 }
 
@@ -414,6 +423,16 @@ CampaignMissionCheckpoint decodeMissionCheckpoint(const game::Bytes &bytes) {
     if (r.flag()) cp.selectedTutorialSpell = r.i32();
     if (r.flag()) cp.selectedCreatureType = r.i32();
   }
+  if (version >= 5u) {
+    const auto keyCount = r.u32();
+    need(keyCount <= 64u, "mission keyUsesRemaining count exceeds limit");
+    for (std::uint32_t i = 0; i < keyCount; ++i) {
+      const auto keyId = r.i32();
+      const auto usesLeft = r.i32();
+      cp.keyUsesRemaining[keyId] = usesLeft;
+    }
+    if (r.flag()) cp.highlightedTutorialSpell = r.i32();
+  }
 
   need(r.pos == bytes.size(), "unexpected trailing bytes in mission checkpoint");
   return cp;
@@ -431,6 +450,7 @@ CampaignMissionCheckpoint CampaignMissionSession::exportCheckpoint() const {
   cp.dialogues = dialogues_;
   cp.pendingInteractions = pendingInteractions_;
   cp.gainedItems = gainedItems_;
+  cp.keyUsesRemaining = keyUsesRemaining_;
   cp.usedArtefacts = usedArtefacts_;
   cp.pickedUpArtefacts = pickedUpArtefacts_;
   cp.awardedIngredients = awardedIngredients_;
@@ -442,6 +462,7 @@ CampaignMissionCheckpoint CampaignMissionSession::exportCheckpoint() const {
   cp.observedInterfaceCommands = observedInterfaceCommands_;
   cp.observedTutorialCommands = observedTutorialCommands_;
   cp.selectedTutorialSpell = selectedTutorialSpell_;
+  cp.highlightedTutorialSpell = highlightedTutorialSpell_;
   cp.selectedCreatureType = selectedCreatureType_;
   return cp;
 }

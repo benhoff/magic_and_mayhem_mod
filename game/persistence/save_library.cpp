@@ -28,6 +28,7 @@ constexpr std::uint32_t kMissionVersionV1 = 1u;
 constexpr std::uint32_t kMissionVersionV2 = 2u;
 constexpr std::uint32_t kMissionVersionV3 = 3u;
 constexpr std::uint32_t kMissionVersionV4 = 4u;
+constexpr std::uint32_t kMissionVersionV5 = 5u;
 constexpr std::uint32_t kMissionMaxString = 8192u;
 constexpr std::uint32_t kMissionMaxList = 4096u;
 constexpr std::uint32_t kLegacySavVersion = 20u;
@@ -249,7 +250,8 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
     const auto version = r.u32();
     out.formatVersion = version;
     r.need(version == kMissionVersionV1 || version == kMissionVersionV2 ||
-               version == kMissionVersionV3 || version == kMissionVersionV4,
+               version == kMissionVersionV3 || version == kMissionVersionV4 ||
+               version == kMissionVersionV5,
            "unsupported MNMMIS01 mission checkpoint version");
 
     Limits worldLimits = limits.worldLimits;
@@ -377,6 +379,15 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
         for (std::uint32_t i = 0; i < tutCount; ++i) (void)r.str();
         if (r.flag()) (void)r.i32(); // selectedTutorialSpell
         if (r.flag()) (void)r.i32(); // selectedCreatureType
+    }
+    if (version >= kMissionVersionV5) {
+        const auto keyCount = r.u32();
+        r.need(keyCount <= 64u, "MNMMIS01 keyUsesRemaining count exceeds limit");
+        for (std::uint32_t i = 0; i < keyCount; ++i) {
+            (void)r.i32(); // keyId
+            (void)r.i32(); // usesLeft
+        }
+        if (r.flag()) (void)r.i32(); // highlightedTutorialSpell
     }
     r.need(r.pos == bytes.size(), "unexpected trailing bytes in MNMMIS01 mission checkpoint");
 

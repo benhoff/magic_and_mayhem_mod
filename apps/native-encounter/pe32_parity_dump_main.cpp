@@ -2233,6 +2233,10 @@ int runSavRoundtripStress(const fs::path &install,
                           const std::optional<unsigned> &explicitSeed,
                           unsigned stepA,
                           unsigned stepB,
+                          bool chaosSpells,
+                          unsigned reloadEvery,
+                          unsigned chaosSeed,
+                          unsigned chaosWindup,
                           const fs::path &outPath) {
   std::vector<std::string> diffs;
   auto fail = [&](const std::string &msg) { diffs.push_back(msg); };
@@ -2336,17 +2340,84 @@ int runSavRoundtripStress(const fs::path &install,
         static_cast<unsigned>(std::clamp(savedCampaign.playerWizard.maxHealth, 1, 800));
   }
 
-  // Stage 1: Import retail .sav into MNMMIS01 checkpoint bytes via importOriginalBattleCheckpoint
-  // (using a savedCampaign copy whose realm/region/difficulty reflect any explicit overrides).
+  static constexpr std::array<unsigned, 74> kAllPlayableSpells = {{
+      // 23 creature summons
+      1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u, 16u,
+      17u, 18u, 19u, 20u, 21u, 22u, 23u,
+      // Area hazards, bombardments, totems, Bury, Disenchant, Teleport, Raise Dead
+      33u, 34u, 35u, 38u, 43u, 52u, 55u, 58u, 65u, 69u, 70u, 75u, 76u, 77u,
+      81u, 88u, 91u, 92u,
+      // Ally buffs, healing, equipment, own-unit spells
+      41u, 42u, 60u, 74u, 78u, 79u, 82u, 83u, 84u, 85u, 90u,
+      // Direct projectiles, lightning, debuffs, subversion, illusion
+      44u, 46u, 50u, 54u, 62u, 68u, 71u, 72u, 73u, 80u, 86u, 87u, 89u,
+      93u, 94u, 95u, 96u, 97u, 98u, 99u, 100u, 101u,
+  }};
+
   assets::SavedCampaignProgress effCamp = savedCampaign;
+  assets::SavedWorld effWorld = savedWorld;
   effCamp.realmName = opts.realm;
   effCamp.activeBattleRegionId = static_cast<std::uint32_t>(opts.regionId);
   effCamp.difficulty = static_cast<std::uint32_t>(opts.difficulty);
   effCamp.activeBattlePrngSeed = opts.seed;
 
+  if (chaosSpells) {
+    opts.startingMana = std::max(opts.startingMana, 900u);
+    opts.defaultCastWindup = chaosWindup;
+    opts.extraSpells.clear();
+    for (unsigned sp : kAllPlayableSpells) {
+      if (sp > 23u)
+        opts.extraSpells.push_back(sp);
+    }
+    opts.grantIngredients.clear();
+    for (std::uint32_t ing = 0u; ing < 21u; ++ing)
+      opts.grantIngredients.push_back(ing);
+    opts.talismans = {7u, 7u, 7u};
+    opts.playerControlLimit = std::max(opts.playerControlLimit, 24u);
+    effCamp.playerWizard.maxMana = std::max(effCamp.playerWizard.maxMana, 900);
+    for (auto &sc : effWorld.creatures) {
+      if (sc.speciesId == 0u && sc.health > 0) {
+        sc.maxMana = std::max(sc.maxMana, 900);
+        sc.manaFp8 = std::max(sc.manaFp8, 900 * 256);
+        // Carry a stack of Mana Sprites so the chaos loop exercises activateInventoryArtifact
+        // across mid-flight reloads whenever mana dips.
+        std::uint32_t freeSlot = 0u;
+        for (const auto &it : sc.inventory)
+          freeSlot = std::max(freeSlot, it.slotIndex + 1u);
+        if (freeSlot < 42u) {
+          assets::SavedWorldInventoryItem sprite{};
+          sprite.slotIndex = freeSlot;
+          sprite.objectType = 19u;
+          sprite.magnitude = 120u;
+          sprite.charges = 20u;
+          sprite.available = 1u;
+          sc.inventory.push_back(sprite);
+        }
+        break;
+      }
+    }
+  }
+
   enc::CampaignMissionSession::OriginalBattleImportReport importReport{};
-  const game::Bytes cp1 =
-      enc::importOriginalBattleCheckpoint(install, effCamp, savedWorld, opts, &importReport);
+  game::Bytes cp1 =
+      enc::importOriginalBattleCheckpoint(install, effCamp, effWorld, opts, &importReport);
+  if (chaosSpells) {
+    // Ensure all 74 playable spells are marked learned inside cp1's persisted CMD1 state.
+    auto cpDecoded = enc::decodeMissionCheckpoint(cp1);
+    auto cont = cs::decode(cpDecoded.simulationState.systems);
+    if (cont.native.wizards && !cont.native.wizards->controllers.empty()) {
+      auto &ctrl = cont.native.wizards->controllers[0];
+      for (unsigned sp : kAllPlayableSpells) {
+        if (sp < ctrl.learned.size())
+          ctrl.learned[sp] = true;
+      }
+      if (!cont.native.wizards->admission.resource.empty()) {
+        cont.native.wizards->admission.resource[0] = ctrl.maximumMana * 256u;
+      }
+    }
+    cpDecoded.simulationState.systems = cs::encode(cont);
+    cp1 = enc::encodeMissionCheckpoint(cpDecoded);
+  }
 
   // Stage 2: Inspect cp1 via save_library::inspectSaveBytes
   const auto meta1 = game::inspectSaveBytes(cp1, savPath.filename().string() + ".mnmmis");
@@ -2361,22 +2432,34 @@ int runSavRoundtripStress(const fs::path &install,
 
   // Stage 3: Cold-resume BOTH sessA and sessRef from cp1
   auto loaded = enc::loadInstalledCampaignMission(install, opts);
+  if (chaosSpells && loaded.profile.initial.native.wizards) {
+    for (auto &ctrl : loaded.profile.initial.native.wizards->controllers) {
+      for (unsigned sp : kAllPlayableSpells) {
+        if (sp < ctrl.learned.size())
+          ctrl.learned[sp] = true;
+      }
+    }
+  }
   auto sessA = loaded.resume(cp1);
   auto sessRef = loaded.resume(cp1);
+
+  auto ackDialogueIfPaused = [](enc::CampaignMissionSession &m) {
+    if (m.pausedForDialogue()) {
+      if (auto dlg = m.pendingDialogue()) {
+        if (!dlg->action.tutorialCommand.empty()) {
+          m.recordTutorialCommand(dlg->action.tutorialCommand);
+          (void)m.dispatchInterfaceCommand(dlg->action.tutorialCommand);
+        }
+        if (m.pausedForDialogue())
+          m.acknowledgeDialogue(dlg->eventId);
+      }
+    }
+  };
 
   auto stepLoop = [&](enc::CampaignMissionSession &m, unsigned n, const char *tag) -> unsigned {
     unsigned done = 0u;
     for (unsigned t = 1u; t <= n; ++t) {
-      if (m.pausedForDialogue()) {
-        if (auto dlg = m.pendingDialogue()) {
-          if (!dlg->action.tutorialCommand.empty()) {
-            m.recordTutorialCommand(dlg->action.tutorialCommand);
-            (void)m.dispatchInterfaceCommand(dlg->action.tutorialCommand);
-          }
-          if (m.pausedForDialogue())
-            m.acknowledgeDialogue(dlg->eventId);
-        }
-      }
+      ackDialogueIfPaused(m);
       const unsigned beforeTick = m.continuation().native.tick;
       m.step();
       done = t;
@@ -2390,22 +2473,269 @@ int runSavRoundtripStress(const fs::path &install,
     return done;
   };
 
-  // Stage 4: Step sessA for stepA ticks -> export cp2 -> inspectSaveBytes -> cold-resume sessB -> stepB ticks
-  const unsigned doneA = stepLoop(sessA, stepA, "sessA");
-  const game::Bytes cp2 = sessA.exportCheckpointBytes();
-  const auto meta2 = game::inspectSaveBytes(cp2, "roundtrip_cp2.mnmmis");
-  if (!meta2.valid)
-    fail("cp2 inspectSaveBytes invalid: " + meta2.errorDetail);
-  if (meta2.format != game::SaveFormatKind::missionCheckpoint)
-    fail("cp2 inspectSaveBytes format is not missionCheckpoint");
+  unsigned doneA = 0u;
+  unsigned doneB = 0u;
+  unsigned doneRef = 0u;
+  game::Bytes cp2;
+  game::SaveEntryMetadata meta2{};
+  unsigned midReloads = 0u;
+  unsigned midFlightActiveReloads = 0u;
+  unsigned chaosCastsAccepted = 0u;
+  unsigned chaosCastsRefused = 0u;
+  std::set<unsigned> chaosSpellsLanded;
 
-  auto sessB = loaded.resume(cp2);
-  const unsigned doneB = (sessB.outcome() == enc::MissionOutcome::inProgress)
-                             ? stepLoop(sessB, stepB, "sessB")
-                             : 0u;
+  std::optional<enc::CampaignMissionSession> sessBHolder;
 
-  // Stage 5: Continuous reference run from cp1 for stepA + stepB ticks
-  const unsigned doneRef = stepLoop(sessRef, stepA + stepB, "sessRef");
+  if (!chaosSpells) {
+    // Stage 4: Step sessA for stepA ticks -> export cp2 -> inspectSaveBytes -> cold-resume sessB -> stepB ticks
+    doneA = stepLoop(sessA, stepA, "sessA");
+    cp2 = sessA.exportCheckpointBytes();
+    meta2 = game::inspectSaveBytes(cp2, "roundtrip_cp2.mnmmis");
+    if (!meta2.valid)
+      fail("cp2 inspectSaveBytes invalid: " + meta2.errorDetail);
+    if (meta2.format != game::SaveFormatKind::missionCheckpoint)
+      fail("cp2 inspectSaveBytes format is not missionCheckpoint");
+    midReloads = 1u;
+
+    sessBHolder.emplace(loaded.resume(cp2));
+    doneB = (sessBHolder->outcome() == enc::MissionOutcome::inProgress)
+                ? stepLoop(*sessBHolder, stepB, "sessB")
+                : 0u;
+
+    // Stage 5: Continuous reference run from cp1 for stepA + stepB ticks
+    doneRef = stepLoop(sessRef, stepA + stepB, "sessRef");
+  } else {
+    // Active mid-flight chaos mode: lockstep commands across ALL 73 playable spells +
+    // rolling cold MNMMIS01 reloads every `reloadEvery` ticks, asserting command acceptance
+    // parity AND final byte-exact MNMMIS01 parity against uninterrupted sessRef.
+    const unsigned totalTicks = stepA + stepB;
+    const unsigned effReloadEvery = reloadEvery > 0u ? reloadEvery : 7u;
+    std::uint32_t rngState = (chaosSeed ^ (opts.seed * 2654435761u)) | 1u;
+    auto nextRng = [&]() -> std::uint32_t {
+      rngState += 0x9e3779b9u;
+      std::uint32_t z = rngState;
+      z = (z ^ (z >> 16)) * 0x85ebca6bu;
+      z = (z ^ (z >> 13)) * 0xc2b2ae35u;
+      return z ^ (z >> 16);
+    };
+
+    meta2.valid = true;
+
+    std::size_t spellCursor = nextRng() % kAllPlayableSpells.size();
+    for (unsigned t = 1u; t <= totalTicks; ++t) {
+      ackDialogueIfPaused(sessA);
+      ackDialogueIfPaused(sessRef);
+
+      if (!sessRef.continuation().world.creatures.empty() &&
+          sessRef.continuation().world.creatures[0].ai.active &&
+          sessRef.continuation().world.creatures[0].ai.health > 0u &&
+          sessRef.outcome() == enc::MissionOutcome::inProgress) {
+        // Use a carried Mana Sprite organically when mana dips, before taking any refs into continuation().
+        {
+          const auto &cInit = sessRef.continuation();
+          const auto &wInit = cInit.world.creatures[0];
+          std::optional<unsigned> spriteSlot;
+          if (cInit.native.wizards && !cInit.native.wizards->admission.resource.empty() &&
+              cInit.native.wizards->admission.resource[0] < 200u * 256u) {
+            for (std::size_t invIdx = 0; invIdx < wInit.inventory.size(); ++invIdx) {
+              if (wInit.inventory[invIdx].available && wInit.inventory[invIdx].count > 0u &&
+                  wInit.inventory[invIdx].kind == 19u) {
+                spriteSlot = unsigned(invIdx);
+                break;
+              }
+            }
+          }
+          if (spriteSlot) {
+            const bool okA = sessA.activateInventoryArtifact(0u, *spriteSlot);
+            const bool okR = sessRef.activateInventoryArtifact(0u, *spriteSlot);
+            if (okA != okR) {
+              fail("chaos tick " + std::to_string(t) + " mana sprite activation diverged");
+            }
+          }
+        }
+
+        // Snapshot all handles/positions by value before issuing any mutating command.
+        const auto &cSnap = sessRef.continuation();
+        const auto wizPos = cSnap.world.creatures[0].ai.position;
+        const int wizOwner = cSnap.world.creatures[0].ai.owner;
+        const auto dims = cSnap.world.dimensions;
+        const game::Handle wizH{0u, cSnap.generations.at(0)};
+
+        std::vector<unsigned> allies;
+        std::vector<unsigned> hostiles;
+        std::vector<unsigned> corpses;
+        for (unsigned sl = 1u; sl < cSnap.world.creatures.size(); ++sl) {
+          const auto &a = cSnap.world.creatures[sl];
+          if (sl >= cSnap.generations.size() || cSnap.generations[sl] == 0u)
+            continue;
+          if (!a.ai.active) {
+            if (a.ai.health == 0u && (a.ai.corpseA != 0u || a.ai.corpseB != 0u))
+              corpses.push_back(sl);
+            continue;
+          }
+          if (a.ai.health == 0u) {
+            corpses.push_back(sl);
+            continue;
+          }
+          if (a.ai.owner == wizOwner) {
+            allies.push_back(sl);
+          } else if (wizOwner >= 0 && wizOwner < 8 && a.ai.owner >= 0 && a.ai.owner < 8 &&
+                     cSnap.world.relation[std::size_t(wizOwner)][std::size_t(a.ai.owner)] == 0) {
+            hostiles.push_back(sl);
+          }
+        }
+        auto sortByDist = [&](std::vector<unsigned> &vec) {
+          std::sort(vec.begin(), vec.end(), [&](unsigned a, unsigned b) {
+            const auto &pa = cSnap.world.creatures[a].ai.position;
+            const auto &pb = cSnap.world.creatures[b].ai.position;
+            const int da = std::max(std::abs(pa.x - wizPos.x), std::abs(pa.y - wizPos.y));
+            const int db = std::max(std::abs(pb.x - wizPos.x), std::abs(pb.y - wizPos.y));
+            return da != db ? da < db : a < b;
+          });
+        };
+        sortByDist(allies);
+        sortByDist(hostiles);
+        sortByDist(corpses);
+
+        std::optional<game::Handle> firstAllyH;
+        std::optional<game::Handle> firstHostileH;
+        if (!allies.empty())
+          firstAllyH = game::Handle{allies.front(), cSnap.generations[allies.front()]};
+        if (!hostiles.empty())
+          firstHostileH = game::Handle{hostiles.front(), cSnap.generations[hostiles.front()]};
+
+        // Plan spell cast from cSnap before any mutation.
+        const unsigned sp = kAllPlayableSpells[spellCursor % kAllPlayableSpells.size()];
+        ++spellCursor;
+        game::CreatureIntent castIntent;
+        castIntent.actor = wizH;
+        castIntent.kind = game::CreatureOrderKind::cast;
+        castIntent.spell = sp;
+
+        const int ox = int(nextRng() % 5u) - 2;
+        const int oy = int(nextRng() % 5u) - 2;
+        const int ax = std::clamp(wizPos.x + (ox == 0 && oy == 0 ? 1 : ox), 1, std::max(1, dims.x - 2));
+        const int ay = std::clamp(wizPos.y + oy, 1, std::max(1, dims.y - 2));
+        castIntent.position = {ax, ay, wizPos.z};
+
+        const bool isAllyBuff = (sp == 41u || sp == 42u || sp == 74u || sp == 78u ||
+                                 sp == 82u || sp == 83u || sp == 84u || sp == 85u);
+        const bool isOwnUnitSpell = (sp == 60u || sp == 79u || sp == 90u);
+        const bool isEnemyTargeted = (sp == 44u || sp == 46u || sp == 50u || sp == 54u ||
+                                      sp == 62u || sp == 68u || sp == 71u || sp == 72u ||
+                                      sp == 73u || sp == 80u || sp == 86u || sp == 87u ||
+                                      sp == 89u || (sp >= 93u && sp <= 101u));
+
+        if (isAllyBuff) {
+          const unsigned tgt = (!allies.empty() && (nextRng() & 1u)) ? allies.front() : 0u;
+          const auto tp = cSnap.world.creatures[tgt].ai.position;
+          castIntent.target = game::Handle{tgt, cSnap.generations[tgt]};
+          castIntent.position = {tp.x, tp.y, tp.z};
+        } else if (isOwnUnitSpell && !allies.empty()) {
+          const unsigned tgt = allies.front();
+          const auto tp = cSnap.world.creatures[tgt].ai.position;
+          castIntent.target = game::Handle{tgt, cSnap.generations[tgt]};
+          castIntent.position = {tp.x, tp.y, tp.z};
+        } else if (sp == 52u && !corpses.empty()) {
+          const unsigned tgt = corpses.front();
+          const auto tp = cSnap.world.creatures[tgt].ai.position;
+          castIntent.target = game::Handle{tgt, cSnap.generations[tgt]};
+          castIntent.position = {tp.x, tp.y, tp.z};
+        } else if (isEnemyTargeted && !hostiles.empty()) {
+          const unsigned tgt = hostiles.front();
+          const auto tp = cSnap.world.creatures[tgt].ai.position;
+          castIntent.target = game::Handle{tgt, cSnap.generations[tgt]};
+          castIntent.position = {tp.x, tp.y, tp.z};
+        }
+
+        auto issueBothIntent = [&](const game::CreatureIntent &intent, const char *label) -> bool {
+          bool okA = false, okR = false;
+          std::string errA, errR;
+          try { sessA.command(intent); okA = true; } catch (const std::exception &ex) { errA = ex.what(); }
+          try { sessRef.command(intent); okR = true; } catch (const std::exception &ex) { errR = ex.what(); }
+          if (okA != okR) {
+            fail(std::string("chaos tick ") + std::to_string(t) + " " + label +
+                 " spell=" + std::to_string(intent.spell) +
+                 " acceptance diverged: split=" + (okA ? "OK" : errA) +
+                 " ref=" + (okR ? "OK" : errR));
+          }
+          return okA && okR;
+        };
+
+        if (issueBothIntent(castIntent, "cast")) {
+          ++chaosCastsAccepted;
+          chaosSpellsLanded.insert(sp);
+          // Immediately probe RBF-08 duplicate-cast guard on the exact same tick (must refuse identically!).
+          if (t % effReloadEvery == 1u)
+            (void)issueBothIntent(castIntent, "dup_cast_rbf08");
+        } else {
+          ++chaosCastsRefused;
+        }
+
+        // Occasional move / attack using value-copied handles & positions (never dangling cSnap refs).
+        if (t % 5u == 0u && firstAllyH && firstHostileH) {
+          game::CreatureIntent atk;
+          atk.actor = *firstAllyH;
+          atk.kind = game::CreatureOrderKind::attack;
+          atk.target = *firstHostileH;
+          (void)issueBothIntent(atk, "attack");
+        } else if (t % 9u == 0u) {
+          game::CreatureIntent mv;
+          mv.actor = wizH;
+          mv.kind = game::CreatureOrderKind::move;
+          mv.position = {ax, ay, wizPos.z};
+          (void)issueBothIntent(mv, "move");
+        }
+      }
+
+      const unsigned beforeA = sessA.continuation().native.tick;
+      const unsigned beforeR = sessRef.continuation().native.tick;
+      sessA.step();
+      sessRef.step();
+      doneA = t;
+      doneRef = t;
+      if (sessA.outcome() != sessRef.outcome()) {
+        fail("chaos tick " + std::to_string(t) + " outcome diverged");
+        break;
+      }
+      if (sessA.outcome() != enc::MissionOutcome::inProgress)
+        break;
+      if (sessA.continuation().native.tick == beforeA || sessRef.continuation().native.tick == beforeR) {
+        fail("chaos tick " + std::to_string(t) + " failed to advance");
+        break;
+      }
+
+      if ((t % effReloadEvery) == 0u && t < totalTicks) {
+        // Count active mid-flight effects/projectiles/windups at the reload boundary.
+        const auto &curC = sessA.continuation();
+        bool anyMidFlight = false;
+        if (!curC.native.projectiles.empty()) {
+          for (const auto &pr : curC.native.projectiles)
+            if (pr.active) { anyMidFlight = true; break; }
+        }
+        if (!anyMidFlight && curC.native.wizards) {
+          for (const auto &ef : curC.native.wizards->effects)
+            if (ef.active) { anyMidFlight = true; break; }
+          for (const auto &ctrl : curC.native.wizards->controllers)
+            if (ctrl.pendingCast.has_value()) { anyMidFlight = true; break; }
+        }
+        if (anyMidFlight)
+          ++midFlightActiveReloads;
+
+        cp2 = sessA.exportCheckpointBytes();
+        meta2 = game::inspectSaveBytes(cp2, "chaos_mid_cp.mnmmis");
+        if (!meta2.valid)
+          fail("chaos tick " + std::to_string(t) + " cp inspectSaveBytes invalid: " + meta2.errorDetail);
+        if (meta2.format != game::SaveFormatKind::missionCheckpoint)
+          fail("chaos tick " + std::to_string(t) + " cp format != missionCheckpoint");
+        sessA = loaded.resume(cp2);
+        ++midReloads;
+      }
+    }
+    sessBHolder.emplace(std::move(sessA));
+  }
+
+  auto &sessB = *sessBHolder;
 
   // Stage 6: Compare sessB vs sessRef for exact deterministic parity
   const auto &cB = sessB.continuation();
@@ -2552,8 +2882,184 @@ int runSavRoundtripStress(const fs::path &install,
   const std::uint64_t hashRef = game::fnv1a64(cpRef);
   const bool byteExact = (cpB == cpRef);
   if (!byteExact) {
+    std::size_t firstDiff = 0u;
+    const std::size_t minSz = std::min(cpB.size(), cpRef.size());
+    while (firstDiff < minSz && cpB[firstDiff] == cpRef[firstDiff])
+      ++firstDiff;
+    std::size_t diffBytes = (cpB.size() > cpRef.size()) ? (cpB.size() - cpRef.size())
+                                                        : (cpRef.size() - cpB.size());
+    for (std::size_t i = 0u; i < minSz; ++i)
+      if (cpB[i] != cpRef[i]) ++diffBytes;
+
+    std::string sectionInfo;
+    try {
+      const auto dB = enc::decodeMissionCheckpoint(cpB);
+      const auto dR = enc::decodeMissionCheckpoint(cpRef);
+      if (dB.runnerSnapshot != dR.runnerSnapshot) sectionInfo += " runnerSnapshot";
+      if (dB.doorsSnapshot != dR.doorsSnapshot) sectionInfo += " doorsSnapshot";
+      if (dB.simulationState.systems != dR.simulationState.systems) {
+        const auto &sB = dB.simulationState.systems;
+        const auto &sR = dR.simulationState.systems;
+        std::size_t cmdDiffs = 0u;
+        std::size_t firstCmd = 0u;
+        bool foundFirst = false;
+        const std::size_t cm = std::min(sB.size(), sR.size());
+        for (std::size_t k = 0; k < cm; ++k) {
+          if (sB[k] != sR[k]) {
+            if (!foundFirst) { firstCmd = k; foundFirst = true; }
+            ++cmdDiffs;
+          }
+        }
+        sectionInfo += " CMD1(sz=" + std::to_string(sB.size()) + "/" + std::to_string(sR.size()) +
+                       " first=" + std::to_string(firstCmd) + " n=" + std::to_string(cmdDiffs) + " ";
+        if (foundFirst) {
+          char hexBuf[64];
+          std::snprintf(hexBuf, sizeof(hexBuf), "b=0x%02x r=0x%02x ", unsigned(sB[firstCmd]), unsigned(sR[firstCmd]));
+          sectionInfo += hexBuf;
+        }
+        const auto mB = cs::decode(sB);
+        const auto mR = cs::decode(sR);
+        if (mB.backend != mR.backend) sectionInfo += "backend ";
+        if (mB.generations != mR.generations) sectionInfo += "generations ";
+        if (mB.bindings.size() != mR.bindings.size()) sectionInfo += "bindingsSz ";
+        if (mB.world.creatures.size() == mR.world.creatures.size()) {
+          for (std::size_t ci = 0; ci < mB.world.creatures.size(); ++ci) {
+            const auto &aB = mB.world.creatures[ci];
+            const auto &aR = mR.world.creatures[ci];
+            if (aB.ai.visible != aR.ai.visible) sectionInfo += "vis[" + std::to_string(ci) + "] ";
+            if (aB.ai.target != aR.ai.target ||
+                aB.ai.corpseA != aR.ai.corpseA || aB.ai.corpseB != aR.ai.corpseB ||
+                aB.ai.bravery != aR.ai.bravery || aB.ai.flying != aR.ai.flying ||
+                aB.specialVision != aR.specialVision || aB.protection8c9 != aR.protection8c9 ||
+                aB.mode != aR.mode || aB.block7c != aR.block7c || aB.block71c != aR.block71c ||
+                aB.block723 != aR.block723 || aB.blockDE3 != aR.blockDE3) {
+              sectionInfo += "crMisc[" + std::to_string(ci) + "] ";
+            }
+          }
+        }
+        if (mB.native.ownerVisibility.has_value() && mR.native.ownerVisibility.has_value()) {
+          if (mB.native.ownerVisibility->sharing != mR.native.ownerVisibility->sharing)
+            sectionInfo += "visShare ";
+        }
+        if (mB.native.projectiles.size() != mR.native.projectiles.size()) {
+          sectionInfo += "projSz ";
+        } else {
+          for (std::size_t pi = 0; pi < mB.native.projectiles.size(); ++pi) {
+            if (mB.native.projectiles[pi].active != mR.native.projectiles[pi].active ||
+                mB.native.projectiles[pi].remaining != mR.native.projectiles[pi].remaining ||
+                mB.native.projectiles[pi].placement.position != mR.native.projectiles[pi].placement.position) {
+              sectionInfo += "proj[" + std::to_string(pi) + "] ";
+              break;
+            }
+          }
+        }
+        if (mB.native.observationPoints.size() != mR.native.observationPoints.size()) {
+          sectionInfo += "obsPtSz ";
+        } else {
+          for (std::size_t oi = 0; oi < mB.native.observationPoints.size(); ++oi) {
+            if (mB.native.observationPoints[oi].remaining != mR.native.observationPoints[oi].remaining) {
+              sectionInfo += "obsPt[" + std::to_string(oi) + "] ";
+              break;
+            }
+          }
+        }
+        if (mB.native.cells.size() != mR.native.cells.size()) {
+          sectionInfo += "cellsSize ";
+        } else {
+          for (std::size_t ci = 0; ci < mB.native.cells.size(); ++ci) {
+            if (mB.native.cells[ci].kind != mR.native.cells[ci].kind ||
+                mB.native.cells[ci].flags != mR.native.cells[ci].flags ||
+                mB.native.cells[ci].occupant != mR.native.cells[ci].occupant ||
+                mB.native.cells[ci].links != mR.native.cells[ci].links) {
+              sectionInfo += "cell[" + std::to_string(ci) + "] ";
+              break;
+            }
+          }
+        }
+        if (mB.native.random.left != mR.native.random.left ||
+            mB.native.random.right != mR.native.random.right ||
+            mB.native.random.words != mR.native.random.words) {
+          sectionInfo += "random ";
+        }
+        if (mB.native.wizards.has_value() != mR.native.wizards.has_value()) {
+          sectionInfo += "wizardsOpt ";
+        } else if (mB.native.wizards) {
+          const auto &wB = *mB.native.wizards;
+          const auto &wR = *mR.native.wizards;
+          if (wB.casts != wR.casts || wB.impacts != wR.impacts ||
+              wB.terrainEdits != wR.terrainEdits || wB.economy.manaRefundedFixed != wR.economy.manaRefundedFixed)
+            sectionInfo += "wizCounters ";
+          if (wB.effects.size() != wR.effects.size()) {
+            sectionInfo += "wizEffectsSize ";
+          } else {
+            for (std::size_t ei = 0; ei < wB.effects.size(); ++ei) {
+              const auto &eB = wB.effects[ei];
+              const auto &eR = wR.effects[ei];
+              if (eB.active != eR.active || eB.spell != eR.spell || eB.generation != eR.generation ||
+                  eB.extended.has_value() != eR.extended.has_value()) {
+                sectionInfo += "wizEff[" + std::to_string(ei) + "] ";
+                break;
+              }
+              if (eB.extended &&
+                  (eB.extended->kind != eR.extended->kind ||
+                   eB.extended->remainingTicks != eR.extended->remainingTicks ||
+                   eB.extended->pulseCounter != eR.extended->pulseCounter ||
+                   eB.extended->appliedCount != eR.extended->appliedCount ||
+                   eB.extended->resolved != eR.extended->resolved ||
+                   !(eB.extended->origin == eR.extended->origin) ||
+                   !(eB.extended->aim == eR.extended->aim))) {
+                sectionInfo += "wizExtEff[" + std::to_string(ei) + ",sp=" + std::to_string(eB.spell) + "] ";
+                break;
+              }
+            }
+          }
+          if (wB.controllers.size() == wR.controllers.size()) {
+            for (std::size_t ci = 0; ci < wB.controllers.size(); ++ci) {
+              if (wB.controllers[ci].lastCastTick != wR.controllers[ci].lastCastTick ||
+                  wB.controllers[ci].castSpellsThisTick != wR.controllers[ci].castSpellsThisTick) {
+                sectionInfo += "ctrlLastCast[" + std::to_string(ci) + "] ";
+              }
+              if (wB.controllers[ci].nextThink != wR.controllers[ci].nextThink ||
+                  wB.controllers[ci].cursor != wR.controllers[ci].cursor) {
+                sectionInfo += "ctrlThink[" + std::to_string(ci) + "] ";
+              }
+            }
+          }
+          if (wB.magicMistColumns != wR.magicMistColumns) sectionInfo += "magicMist ";
+          if (wB.fallingFireTiles.size() != wR.fallingFireTiles.size()) sectionInfo += "fallingFire ";
+          if (wB.cachedSuperFireballWaves.size() != wR.cachedSuperFireballWaves.size()) sectionInfo += "superFb ";
+          if (wB.friendlyDamage != wR.friendlyDamage) sectionInfo += "friendlyDmg ";
+        }
+        if (mB.maintenance.size() == mR.maintenance.size()) {
+          for (std::size_t mi = 0; mi < mB.maintenance.size(); ++mi) {
+            const auto &x = mB.maintenance[mi];
+            const auto &y = mR.maintenance[mi];
+            if (x.lifespan != y.lifespan || x.timer94 != y.timer94 || x.status744 != y.status744 ||
+                x.status778 != y.status778 || x.status77c != y.status77c || x.status780 != y.status780 ||
+                x.status819 != y.status819 || x.status8cd != y.status8cd || x.status8d5 != y.status8d5) {
+              sectionInfo += "maint[" + std::to_string(mi) + "] ";
+              break;
+            }
+          }
+        }
+        if (mB.native.ownerSources.has_value() && mR.native.ownerSources.has_value()) {
+          const auto &oB = *mB.native.ownerSources;
+          const auto &oR = *mR.native.ownerSources;
+          if (oB.decisions != oR.decisions || oB.splits != oR.splits || oB.merges != oR.merges ||
+              oB.storage.sources.random.words != oR.storage.sources.random.words) {
+            sectionInfo += "ownerSources ";
+          }
+        }
+        sectionInfo += ")";
+      }
+    } catch (...) {
+      sectionInfo += " decodeErr";
+    }
     fail("final MNMMIS01 bytes differ: splitSize=" + std::to_string(cpB.size()) +
          " refSize=" + std::to_string(cpRef.size()) +
+         " firstDiff=" + std::to_string(firstDiff) +
+         " diffBytes=" + std::to_string(diffBytes) +
+         " sections=[" + sectionInfo + "]" +
          " splitFnv=" + std::to_string(hashB) + " refFnv=" + std::to_string(hashRef));
   }
 
@@ -2585,6 +3091,12 @@ int runSavRoundtripStress(const fs::path &install,
       << "  \"cp2Bytes\": " << cp2.size() << ",\n"
       << "  \"cp1Valid\": " << (meta1.valid ? "true" : "false") << ",\n"
       << "  \"cp2Valid\": " << (meta2.valid ? "true" : "false") << ",\n"
+      << "  \"chaosSpells\": " << (chaosSpells ? "true" : "false") << ",\n"
+      << "  \"midReloads\": " << midReloads << ",\n"
+      << "  \"midFlightActiveReloads\": " << midFlightActiveReloads << ",\n"
+      << "  \"chaosCastsAccepted\": " << chaosCastsAccepted << ",\n"
+      << "  \"chaosCastsRefused\": " << chaosCastsRefused << ",\n"
+      << "  \"chaosSpellsDistinct\": " << chaosSpellsLanded.size() << ",\n"
       << "  \"byteExactFinalCheckpoint\": " << (byteExact ? "true" : "false") << ",\n"
       << "  \"finalSimTick\": " << cB.native.tick << ",\n"
       << "  \"finalScenarioTick\": " << sessB.runner().elapsedTicks() << ",\n"
@@ -2627,6 +3139,10 @@ int main(int argc, char **argv) try {
   unsigned ticks = 40u;
   unsigned stepA = 40u;
   unsigned stepB = 20u;
+  bool chaosSpells = false;
+  unsigned reloadEvery = 7u;
+  unsigned chaosSeed = 20261224u;
+  unsigned chaosWindup = 0u;
   unsigned commandDelayTicks = 0u;
   bool allRegions = false;
   fs::path scriptOverridePath;
@@ -2652,6 +3168,14 @@ int main(int argc, char **argv) try {
       stepA = static_cast<unsigned>(std::stoul(argv[++i]));
     } else if (arg == "--step-b" && i + 1 < argc) {
       stepB = static_cast<unsigned>(std::stoul(argv[++i]));
+    } else if (arg == "--chaos-spells") {
+      chaosSpells = true;
+    } else if (arg == "--reload-every" && i + 1 < argc) {
+      reloadEvery = static_cast<unsigned>(std::stoul(argv[++i]));
+    } else if (arg == "--chaos-seed" && i + 1 < argc) {
+      chaosSeed = static_cast<unsigned>(std::stoul(argv[++i]));
+    } else if (arg == "--windup" && i + 1 < argc) {
+      chaosWindup = static_cast<unsigned>(std::stoul(argv[++i]));
     } else if (arg == "--sav" && i + 1 < argc) {
       savPath = argv[++i];
     } else if (arg == "--realm" && i + 1 < argc) {
@@ -2714,7 +3238,8 @@ int main(int argc, char **argv) try {
   }
   if (mode == "sav-roundtrip-stress") {
     return runSavRoundtripStress(install, savPath, explicitRealm, explicitRegionId,
-                                 explicitDifficulty, explicitSeed, stepA, stepB, outPath);
+                                 explicitDifficulty, explicitSeed, stepA, stepB,
+                                 chaosSpells, reloadEvery, chaosSeed, chaosWindup, outPath);
   }
   return runMicroDiff(install, realm, regionId, difficulty, seed, ticks, commandDelayTicks,
                       scriptOverride, playerWzdOverride, commandsPath, outPath);

@@ -1109,6 +1109,10 @@ def run_native_sav_roundtrip(
     difficulty: int | None = None,
     step_a: int = 40,
     step_b: int = 20,
+    chaos_spells: bool = False,
+    reload_every: int = 7,
+    chaos_seed: int = 20261224,
+    windup: int = 0,
 ) -> dict[str, Any]:
     bin_path = v4.resolve_native_dump_binary(dump_bin)
     media = v4.resolve_media_dir(clean_dir, "game-clean")
@@ -1127,6 +1131,16 @@ def run_native_sav_roundtrip(
             "--out",
             str(out_json),
         ]
+        if chaos_spells:
+            cmd += [
+                "--chaos-spells",
+                "--reload-every",
+                str(reload_every),
+                "--chaos-seed",
+                str(chaos_seed),
+                "--windup",
+                str(windup),
+            ]
         if realm is not None:
             cmd += ["--realm", realm]
         if region_id is not None:
@@ -1157,28 +1171,35 @@ def run_roundtrip_sweep(
     dump_bin: Path | None,
     step_a: int = 40,
     step_b: int = 20,
+    chaos_spells: bool = False,
+    reload_every: int = 7,
+    chaos_seed: int = 20261224,
+    windup: int = 0,
 ) -> dict[str, Any]:
     items: list[tuple[Path, str | None, int | None, int | None]] = []
+    def _meta_for_sav(sav: Path) -> tuple[Path, str | None, int | None, int | None]:
+        realm: str | None = None
+        region_id: int | None = None
+        difficulty: int | None = None
+        manifest_path = sav.parent.parent / "manifest.json"
+        if manifest_path.is_file():
+            try:
+                m = json.loads(manifest_path.read_text())
+                realm = m.get("realm")
+                region_id = int(m["regionId"]) if "regionId" in m else None
+                difficulty = int(m["difficulty"]) if "difficulty" in m else None
+            except Exception:
+                pass
+        return (sav, realm, region_id, difficulty)
+
     for root in sav_roots:
         if root.is_file() and root.suffix.lower() == ".sav":
-            items.append((root, None, None, None))
+            items.append(_meta_for_sav(root))
             continue
         if not root.is_dir():
             continue
         for sav in sorted(root.rglob("*.sav")):
-            realm: str | None = None
-            region_id: int | None = None
-            difficulty: int | None = None
-            manifest_path = sav.parent.parent / "manifest.json"
-            if manifest_path.is_file():
-                try:
-                    m = json.loads(manifest_path.read_text())
-                    realm = m.get("realm")
-                    region_id = int(m["regionId"]) if "regionId" in m else None
-                    difficulty = int(m["difficulty"]) if "difficulty" in m else None
-                except Exception:
-                    pass
-            items.append((sav, realm, region_id, difficulty))
+            items.append(_meta_for_sav(sav))
     results: list[dict[str, Any]] = []
     for sav, realm, region_id, difficulty in items:
         res = run_native_sav_roundtrip(
@@ -1190,6 +1211,10 @@ def run_roundtrip_sweep(
             difficulty=difficulty,
             step_a=step_a,
             step_b=step_b,
+            chaos_spells=chaos_spells,
+            reload_every=reload_every,
+            chaos_seed=chaos_seed,
+            windup=windup,
         )
         results.append(res)
     passed = sum(1 for r in results if r.get("ok"))
@@ -1609,6 +1634,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     rt.add_argument("--step-a", type=int, default=40)
     rt.add_argument("--step-b", type=int, default=20)
+    rt.add_argument("--chaos-spells", action="store_true", help="Cast all 73 playable spells & reload mid-flight")
+    rt.add_argument("--reload-every", type=int, default=7, help="Cold reload cadence in --chaos-spells mode")
+    rt.add_argument("--chaos-seed", type=int, default=20261224)
+    rt.add_argument("--windup", type=int, default=0, help="Cast windup ticks in --chaos-spells mode")
     rt.add_argument("--clean-dir", type=Path, default=None)
     rt.add_argument("--dump-bin", type=Path, default=None)
     rt.add_argument("--out", type=Path, default=None)
@@ -1622,6 +1651,10 @@ def main(argv: list[str] | None = None) -> int:
             dump_bin=args.dump_bin,
             step_a=args.step_a,
             step_b=args.step_b,
+            chaos_spells=args.chaos_spells,
+            reload_every=args.reload_every,
+            chaos_seed=args.chaos_seed,
+            windup=args.windup,
         )
         if args.out:
             args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -1630,10 +1663,16 @@ def main(argv: list[str] | None = None) -> int:
         for r in summary["results"]:
             tag = "PASS" if r.get("ok") else "FAIL"
             be = "BYTE-EXACT" if r.get("byteExactFinalCheckpoint") else "DIFF"
+            extra = (
+                f", casts={r.get('chaosCastsAccepted', 0)}, distinct={r.get('chaosSpellsDistinct', 0)}, "
+                f"reloads={r.get('midReloads', 0)}(midFlight={r.get('midFlightActiveReloads', 0)})"
+                if r.get("chaosSpells")
+                else ""
+            )
             print(
                 f"[{tag}] {r.get('realm', '?')}_R{r.get('regionId', '?')} "
                 f"{Path(r['savPath']).name} ({be}, cp1={r.get('cp1Bytes', 0)}B, "
-                f"cp2={r.get('cp2Bytes', 0)}B, tick={r.get('finalSimTick', 0)})"
+                f"cp2={r.get('cp2Bytes', 0)}B, tick={r.get('finalSimTick', 0)}{extra})"
             )
             for d in r.get("diffs") or []:
                 print(f"       - {d}")

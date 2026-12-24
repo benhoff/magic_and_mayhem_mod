@@ -266,7 +266,14 @@ def test_roundtrip_sweep_helper():
         orig = m.run_native_sav_roundtrip
         try:
             def _fake_ok(**kwargs):
-                calls.append((kwargs["sav_path"].name, kwargs["realm"], kwargs["region_id"], kwargs["difficulty"]))
+                calls.append((
+                    kwargs["sav_path"].name,
+                    kwargs["realm"],
+                    kwargs["region_id"],
+                    kwargs["difficulty"],
+                    kwargs.get("chaos_spells", False),
+                    kwargs.get("reload_every", 7),
+                ))
                 return {
                     "ok": True,
                     "savPath": str(kwargs["sav_path"]),
@@ -279,9 +286,15 @@ def test_roundtrip_sweep_helper():
                     "diffs": [],
                 }
             m.run_native_sav_roundtrip = _fake_ok
-            summary = m.run_roundtrip_sweep([root], clean_dir=None, dump_bin=None, step_a=40, step_b=20)
+            summary = m.run_roundtrip_sweep(
+                [root], clean_dir=None, dump_bin=None, step_a=40, step_b=20,
+                chaos_spells=True, reload_every=5,
+            )
             assert summary["ok"] and summary["passed"] == 2 and summary["total"] == 2 and summary["byteExact"] == 2
-            assert calls == [("ms_0.sav", "Medieval", 15, 1), ("ms_1.sav", "Medieval", 15, 1)]
+            assert calls == [
+                ("ms_0.sav", "Medieval", 15, 1, True, 5),
+                ("ms_1.sav", "Medieval", 15, 1, True, 5),
+            ]
 
             def _fake_fail(**kwargs):
                 ok = kwargs["sav_path"].name == "ms_0.sav"

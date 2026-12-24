@@ -119,6 +119,7 @@ CampaignMissionSession CampaignMissionSession::fromCheckpoint(
   session.dialogues_ = cp.dialogues;
   session.pendingInteractions_ = cp.pendingInteractions;
   session.gainedItems_ = cp.gainedItems;
+  session.keyUsesRemaining_ = cp.keyUsesRemaining;
   session.usedArtefacts_ = cp.usedArtefacts;
   session.pickedUpArtefacts_ = cp.pickedUpArtefacts;
   session.awardedIngredients_ = cp.awardedIngredients;
@@ -130,6 +131,7 @@ CampaignMissionSession CampaignMissionSession::fromCheckpoint(
   session.observedInterfaceCommands_ = cp.observedInterfaceCommands;
   session.observedTutorialCommands_ = cp.observedTutorialCommands;
   session.selectedTutorialSpell_ = cp.selectedTutorialSpell;
+  session.highlightedTutorialSpell_ = cp.highlightedTutorialSpell;
   session.selectedCreatureType_ = cp.selectedCreatureType;
   if (!cp.doorsSnapshot.empty())
     session.doors_ = game::decodeDoorSystemState(cp.doorsSnapshot, session.config_.doorCatalog);
@@ -137,7 +139,9 @@ CampaignMissionSession CampaignMissionSession::fromCheckpoint(
     if (obj.active)
       session.knownActiveWorldObjects_.insert(obj.id);
   }
-  session.syncDiplomacyToSession();
+  // Preserve exact persisted actor.ai.visible timers across cold checkpoint resume
+  // (e.g., active Invisibility / visibility decay counters).
+  session.syncDiplomacyToSession(/*refreshActorVisibility=*/false);
   const auto &curCont = session.session_.continuation();
   const auto &initDims = session.profile_.initial.world.dimensions;
   const auto &curDims = curCont.world.dimensions;
@@ -868,7 +872,7 @@ void CampaignMissionSession::initializeChangedLocationSnapshots(
   }
 }
 
-void CampaignMissionSession::syncDiplomacyToSession() {
+void CampaignMissionSession::syncDiplomacyToSession(bool refreshActorVisibility) {
   const auto &dip = runner_.diplomacy();
   const auto &names = dip.armyNames();
   if (names.empty())
@@ -918,7 +922,7 @@ void CampaignMissionSession::syncDiplomacyToSession() {
         }
       }
     }
-    if (c.native.ownerVisibility) {
+    if (refreshActorVisibility && c.native.ownerVisibility) {
       const auto &sharing = c.native.ownerVisibility->sharing;
       for (auto &actor : c.world.creatures) {
         if (!actor.ai.active || actor.ai.owner < 0 || actor.ai.owner >= 8)

@@ -196,6 +196,7 @@ struct CampaignMissionCheckpoint {
   std::vector<MissionDialogueRecord> dialogues;
   std::vector<MissionPendingInteraction> pendingInteractions;
   std::set<std::int32_t> gainedItems;
+  std::map<std::int32_t, std::int32_t> keyUsesRemaining;
   std::set<std::int32_t> usedArtefacts;
   std::set<std::int32_t> pickedUpArtefacts;
   std::set<std::uint32_t> awardedIngredients;
@@ -207,6 +208,7 @@ struct CampaignMissionCheckpoint {
   std::set<std::string> observedInterfaceCommands;
   std::set<std::string> observedTutorialCommands;
   std::optional<std::int32_t> selectedTutorialSpell;
+  std::optional<std::int32_t> highlightedTutorialSpell;
   std::optional<std::int32_t> selectedCreatureType;
 };
 
@@ -407,7 +409,7 @@ private:
   void populateMpsWanderingCreatures(cs::model::RandomState &mapRng);
   void lockInitialKeyCharacterAlliances();
   void initializeChangedLocationSnapshots(const cs::Continuation &baseline);
-  void syncDiplomacyToSession();
+  void syncDiplomacyToSession(bool refreshActorVisibility = true);
   void stampTriggerLocationCells();
   int ensureArmyOwner(std::string_view armyName);
   MissionActorBinding *findActorMutable(std::string_view name);

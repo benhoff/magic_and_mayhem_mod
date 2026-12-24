@@ -859,11 +859,44 @@ RegionBotReport runRegionBotAndReloadFuzz(const std::filesystem::path &installRo
     // Plan legitimate player commands strictly from control state and replay identically to both.
     const auto planned = planPlayerBotCommands(control, loaded.profile, t, botRng);
     for (const auto &cmd : planned) {
-      const bool okC = applyBotCommand(control, cmd, &totals);
-      const bool okS = applyBotCommand(shadow, cmd, nullptr);
-      require(okC == okS,
-              label + " tick " + std::to_string(t) + " (after reload " + lastReloadTrigger +
-                  "@" + std::to_string(lastReloadTick) + "): command acceptance diverged");
+      std::string errC, errS;
+      auto runCmd = [&](enc::CampaignMissionSession &s, BotActivityStats *st,
+                        std::string &errOut) -> bool {
+        if (cmd.kind == BotCommand::Kind::creatureIntent) {
+          try {
+            s.command(cmd.intent);
+            if (st) {
+              if (cmd.intent.kind == game::CreatureOrderKind::move) ++st->moveOrders;
+              else if (cmd.intent.kind == game::CreatureOrderKind::clear) ++st->stopOrders;
+              else if (cmd.intent.kind == game::CreatureOrderKind::attack) ++st->attackOrders;
+              else if (cmd.intent.kind == game::CreatureOrderKind::cast) ++st->castOrdersAccepted;
+            }
+            return true;
+          } catch (const std::exception &ex) {
+            errOut = ex.what();
+            if (st && cmd.intent.kind == game::CreatureOrderKind::cast)
+              ++st->castOrdersRefused;
+            return false;
+          }
+        }
+        return applyBotCommand(s, cmd, st);
+      };
+      const bool okC = runCmd(control, &totals, errC);
+      const bool okS = runCmd(shadow, nullptr, errS);
+      if (okC != okS) {
+        std::ostringstream detail;
+        detail << label << " tick " << t << " (after reload " << lastReloadTrigger << "@"
+               << lastReloadTick << "): command acceptance diverged"
+               << " kind=" << static_cast<int>(cmd.kind)
+               << " order=" << static_cast<int>(cmd.intent.kind)
+               << " spell=" << cmd.intent.spell
+               << " actor=" << cmd.intent.actor.slot << ":" << cmd.intent.actor.generation
+               << " door=" << cmd.doorId
+               << " ui=" << cmd.interfaceCommand
+               << " okC=" << okC << "(" << errC << ")"
+               << " okS=" << okS << "(" << errS << ")";
+        require(false, detail.str());
+      }
     }
 
     const auto t0 = std::chrono::steady_clock::now();
