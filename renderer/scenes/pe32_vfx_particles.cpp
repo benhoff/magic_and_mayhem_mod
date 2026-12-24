@@ -227,6 +227,11 @@ int pe32ClampPestFlyVelocity(int v, int topSpeed) {
     return std::clamp(v, -topSpeed, topSpeed);
 }
 
+int pe32SyrinxCharmParticleCount(int width, int height) {
+    const int count = (width * (height + 1) + 1) * 6;
+    return count > 0 ? count : 0;
+}
+
 Pe32ParticleManager::Pe32ParticleManager(int worldSubW,
                                          int worldSubH,
                                          int worldSubD,
@@ -309,6 +314,42 @@ bool Pe32ParticleManager::spawnPestFly(Pe32SubTilePos pos,
     p.lives = 1;
     p.tag = tag;
     return spawn(p);
+}
+
+std::size_t Pe32ParticleManager::spawnCharmBurst(Pe32SubTilePos basePos,
+                                                 int width,
+                                                 int height,
+                                                 std::uint32_t tag) {
+    // Exact Chaos.exe 0x00467a35..0x00467b26 + 0x00549a00 (type 0x19):
+    // count = (width * (height + 1) + 1) * 6, zSpan = height * 16,
+    // dx/dy in [-16, +15], dz in [0, zSpan), lifetime = 0x19 + rand % 12.
+    const int count = pe32SyrinxCharmParticleCount(width, height);
+    if (count <= 0)
+        return 0u;
+    const int zSpan = height > 0 ? (height << 4) : 0;
+    std::size_t spawned = 0u;
+    for (int i = 0; i < count; ++i) {
+        const std::uint32_t rZ = nextRandom() & 0x7fffffffu;
+        const std::uint32_t rY = nextRandom() & 0x7fffffffu;
+        const std::uint32_t rX = nextRandom() & 0x7fffffffu;
+        const int dz = zSpan > 0 ? static_cast<int>(rZ % static_cast<std::uint32_t>(zSpan)) : 0;
+        const int dy = static_cast<int>(rY & 0x1fu) - 16;
+        const int dx = static_cast<int>(rX & 0x1fu) - 16;
+        const int life = 25 + static_cast<int>((nextRandom() & 0x7fffffffu) % 12u);
+
+        Pe32Particle p;
+        p.kind = Pe32ParticleKind::charmSparkle;
+        p.pos = {basePos.x + dx, basePos.y + dy, std::max(0, basePos.z + dz)};
+        p.vx = 0;
+        p.vy = 0;
+        p.vz = 1;
+        p.intensity = 96;
+        p.lives = life;
+        p.tag = tag;
+        if (spawn(p))
+            ++spawned;
+    }
+    return spawned;
 }
 
 bool Pe32ParticleManager::updateSingleParticle(Pe32Particle& p,
@@ -403,6 +444,15 @@ bool Pe32ParticleManager::updateSingleParticle(Pe32Particle& p,
     }
 
     case Pe32ParticleKind::ambientEffect: {
+        const bool baseAlive =
+            pe32StepBaseParticle(p.pos, p.vx, p.vy, p.vz, worldSubW_, worldSubH_, worldSubD_);
+        if (!baseAlive || p.lives <= 1)
+            return false;
+        --p.lives;
+        return true;
+    }
+
+    case Pe32ParticleKind::charmSparkle: {
         const bool baseAlive =
             pe32StepBaseParticle(p.pos, p.vx, p.vy, p.vz, worldSubW_, worldSubH_, worldSubD_);
         if (!baseAlive || p.lives <= 1)

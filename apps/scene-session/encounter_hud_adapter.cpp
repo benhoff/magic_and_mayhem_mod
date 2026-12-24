@@ -103,6 +103,26 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
     }
   }
 
+  // Exact Chaos.exe 0x0052b81f..0x0052b869 -> 0x4d9890:
+  // Surface newly sighted enemies into HudSnapshot::activeAlert when no
+  // higher-priority mission dialogue or reward banner is active.
+  if (!snap.activeAlert && state.native.ownerVisibility) {
+    const auto &sighted = state.native.ownerVisibility->sightedEnemySlots;
+    for (auto it = sighted.rbegin(); it != sighted.rend(); ++it) {
+      const int slot = *it;
+      if (slot < 0 || std::size_t(slot) >= state.world.creatures.size())
+        continue;
+      const auto &cr = state.world.creatures[std::size_t(slot)].ai;
+      if (!cr.active || cr.health == 0u || detail::ownerIsAlliedToLocal(cr.owner, status))
+        continue;
+      snap.activeAlert = hud::HudAlert{
+          std::uint64_t(state.native.tick) * 256u + std::uint64_t(slot),
+          QStringLiteral("Enemy sighted: %1").arg(detail::speciesName(cr.type)),
+          hud::AlertSeverity::warning};
+      break;
+    }
+  }
+
   for (const auto &sel : view.selection) {
     if (scene.selectable(sel))
       snap.selection.push_back(toHudUnitId(sel));

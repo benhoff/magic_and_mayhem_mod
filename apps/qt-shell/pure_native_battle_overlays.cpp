@@ -27,9 +27,18 @@ void PureNativeBattleWindow::resizeEvent(QResizeEvent *event) {
     miniMenu_->setGeometry(rect());
   if (preferencesOverlay_)
     preferencesOverlay_->setGeometry(rect());
+  if (scrollViewer_ && scrollViewer_->modalActive())
+    scrollViewer_->setGeometry(rect());
 }
 
 void PureNativeBattleWindow::keyPressEvent(QKeyEvent *event) {
+  if (scrollViewer_ && scrollViewer_->modalActive() &&
+      (event->key() == Qt::Key_Space || event->key() == Qt::Key_Return ||
+       event->key() == Qt::Key_Enter || event->key() == Qt::Key_Escape)) {
+    event->accept();
+    closeScrollModal();
+    return;
+  }
   if (nativeDialogue_ && nativeDialogue_->active &&
       (event->key() == Qt::Key_Space || event->key() == Qt::Key_Return ||
        event->key() == Qt::Key_Enter || event->key() == Qt::Key_Escape ||
@@ -72,6 +81,13 @@ bool PureNativeBattleWindow::eventFilter(QObject *watched, QEvent *event) {
   }
   if (watched == viewport_ && event->type() == QEvent::KeyPress) {
     auto *keyEvent = static_cast<QKeyEvent *>(event);
+    if (scrollViewer_ && scrollViewer_->modalActive() &&
+        (keyEvent->key() == Qt::Key_Space || keyEvent->key() == Qt::Key_Return ||
+         keyEvent->key() == Qt::Key_Enter || keyEvent->key() == Qt::Key_Escape)) {
+      keyEvent->accept();
+      closeScrollModal();
+      return true;
+    }
     if (nativeDialogue_ && nativeDialogue_->active &&
         (keyEvent->key() == Qt::Key_Space || keyEvent->key() == Qt::Key_Return ||
          keyEvent->key() == Qt::Key_Enter || keyEvent->key() == Qt::Key_Escape ||
@@ -102,6 +118,7 @@ void PureNativeBattleWindow::syncRouterSuspension() {
   const bool blocked =
       ((nativeDialogue_ && nativeDialogue_->active) && !hasActiveTutorialPrompt()) ||
       (confirmModal_ && confirmModal_->modalActive()) ||
+      (scrollViewer_ && scrollViewer_->modalActive()) ||
       (miniMenu_ && !miniMenu_->isHidden()) ||
       (preferencesOverlay_ && !preferencesOverlay_->isHidden());
   router_->setSuspended(blocked);
@@ -300,6 +317,7 @@ void PureNativeBattleWindow::refreshIdleCreaturesOverlay() {
       (miniMenu_ && miniMenu_->isVisible()) ||
       (preferencesOverlay_ && preferencesOverlay_->isVisible()) ||
       (confirmModal_ && confirmModal_->isVisible()) ||
+      (scrollViewer_ && scrollViewer_->isVisible()) ||
       (dialogueCard_ && dialogueCard_->isVisible());
   const bool active =
       session_ && !isReplayMode() && !modalOpen &&
@@ -388,6 +406,7 @@ bool PureNativeBattleWindow::canAutoResumeBattle() const {
   if (const auto m = session_->missionStatus(); m && m->pausedForDialogue)
     return false;
   if ((confirmModal_ && confirmModal_->modalActive()) ||
+      (scrollViewer_ && scrollViewer_->modalActive()) ||
       (miniMenu_ && !miniMenu_->isHidden()) ||
       (preferencesOverlay_ && !preferencesOverlay_->isHidden()))
     return false;
@@ -612,6 +631,7 @@ void PureNativeBattleWindow::clearDialogueCard() {
   }
   const bool overlayBlocking =
       (confirmModal_ && confirmModal_->modalActive()) ||
+      (scrollViewer_ && scrollViewer_->modalActive()) ||
       (miniMenu_ && !miniMenu_->isHidden()) ||
       (preferencesOverlay_ && !preferencesOverlay_->isHidden());
   if (shouldResume && session_ && !isReplayMode() && !options_.smokeTest &&
@@ -836,6 +856,61 @@ void PureNativeBattleWindow::requestConfirm(const QString &prompt, const QString
   modal.button0 = yesLabel.isEmpty() ? QStringLiteral("Yes") : yesLabel;
   modal.button1 = noLabel;
   confirmModal_->applyModal(modal);
+}
+
+void PureNativeBattleWindow::openScrollModal(unsigned scrollId) {
+  if (!scrollViewer_)
+    return;
+  // Exact Chaos.exe 0x004db080 (ScrollViewer::OpenScroll):
+  // Resolve scroll text from Text/scrolls.txt (G03..G07), play sound 0x32d (813),
+  // lazily allocate 520x364 backdrop surface (G01) + animation (G02), and pause
+  // the world (0x46ee20(1)) while modal is displayed.
+  const auto resolved = hudAssets_.resolveScroll(scrollId);
+  if (!scrollViewer_->modalActive())
+    resumeAfterScroll_ = resumeAfterScroll_ || isBattleRunning();
+  pause();
+  if (router_)
+    router_->setSuspended(true);
+  if (audio_) {
+    audio_->playPe32SoundId(NativeScrollViewerWidget::kOpenSoundId, -350, 50u,
+                            mnm::audio::AudioChannel::ui);
+  }
+  scrollViewer_->openScroll(scrollId,
+                            QString::fromStdString(resolved.heading),
+                            QString::fromStdString(resolved.body),
+                            hudAssets_.scrollBackdrop());
+  refreshHudOnly();
+}
+
+void PureNativeBattleWindow::closeScrollModal() {
+  if (!scrollViewer_ || !scrollViewer_->modalActive())
+    return;
+  const bool shouldResume = resumeAfterScroll_;
+  resumeAfterScroll_ = false;
+  scrollViewer_->clearScroll();
+  syncRouterSuspension();
+  if (shouldResume && canAutoResumeBattle())
+    startRenderLoop();
+  if (viewport_)
+    viewport_->setFocus();
+  refreshHudOnly();
+}
+
+void PureNativeBattleWindow::syncCollectedScrollEvents() {
+  if (!session_)
+    return;
+  const auto events = encounter::collectedScrollEvents(session_->committed());
+  if (events.size() <= lastCollectedScrollCount_)
+    return;
+  std::optional<unsigned> localScrollId;
+  for (std::size_t i = lastCollectedScrollCount_; i < events.size(); ++i) {
+    if (events[i].owner == 0)
+      localScrollId = events[i].scrollId;
+  }
+  lastCollectedScrollCount_ = events.size();
+  if (localScrollId && !options_.smokeTest && !options_.benchmarkReport && !isReplayMode()) {
+    openScrollModal(*localScrollId);
+  }
 }
 
 void PureNativeBattleWindow::initializeForTests() {

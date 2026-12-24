@@ -340,6 +340,20 @@ void PureNativeBattleWindow::setupDialogueAndModals() {
             }
           });
 
+  scrollViewer_ = new NativeScrollViewerWidget(this);
+  connect(scrollViewer_, &NativeScrollViewerWidget::dismissed, this,
+          [this](std::uint32_t) {
+            const bool shouldResume = resumeAfterScroll_;
+            resumeAfterScroll_ = false;
+            syncRouterSuspension();
+            if (shouldResume && canAutoResumeBattle()) {
+              startRenderLoop();
+            }
+            if (viewport_)
+              viewport_->setFocus();
+            refreshHudOnly();
+          });
+
   if (options_.initialPreferences)
     preferences_ = *options_.initialPreferences;
   if (options_.initialNativeOptions) {

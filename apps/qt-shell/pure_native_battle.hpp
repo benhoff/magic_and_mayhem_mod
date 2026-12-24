@@ -5,6 +5,7 @@
 #include "mini_menu_widget.hpp"
 #include "native_confirm_modal.hpp"
 #include "native_dialogue_card.hpp"
+#include "native_scroll_viewer.hpp"
 #include "preferences_widget.hpp"
 #include "pure_native_battle_audio.hpp"
 #include "pure_native_battle_entry.hpp"
@@ -126,6 +127,7 @@ public:
   const LiveHudAssets &hudAssets() const { return hudAssets_; }
   NativeDialogueCardWidget *dialogueCardWidget() const { return dialogueCard_; }
   NativeConfirmModal *confirmModalWidget() const { return confirmModal_; }
+  NativeScrollViewerWidget *scrollViewerWidget() const { return scrollViewer_; }
   MiniMenuWidget *miniMenuWidget() const { return miniMenu_; }
   PreferencesWidget *preferencesWidget() const { return preferencesOverlay_; }
   const PreferencesWidget::Settings &preferences() const { return preferences_; }
@@ -138,6 +140,8 @@ public:
   void closeInBattleMenu();
   void showDialogueCard(const HudDialogueCardSnapshot &card);
   void clearDialogueCard();
+  void openScrollModal(unsigned scrollId);
+  void closeScrollModal();
   void requestConfirm(const QString &prompt, const QString &yesLabel, const QString &noLabel,
                       std::function<void()> onYes);
   bool selectScenarioById(const QString &scenarioId);
@@ -243,6 +247,7 @@ private:
   void display(bool refreshAudio = true);
   void syncMissionDoorEvents();
   void syncMissionPortalEvents();
+  void syncCollectedScrollEvents();
   void refreshHudOnly(bool applyWidgetsNow = true);
   void applyPendingHudWidgets();
   void syncNativeDialogueOverlay();
@@ -309,6 +314,7 @@ private:
   mnm::scene::EncounterHoverHint lastHoverHint_;
   std::size_t lastMissionRewardCount_ = 0;
   std::size_t lastMissionDoorEventCount_ = 0;
+  std::size_t lastCollectedScrollCount_ = 0;
   struct TrackedPortalAudioState {
     bool open = true;
     bool playedEnter = false;
@@ -329,6 +335,7 @@ private:
   LiveHudAssets hudAssets_;
   NativeDialogueCardWidget *dialogueCard_ = nullptr;
   NativeConfirmModal *confirmModal_ = nullptr;
+  NativeScrollViewerWidget *scrollViewer_ = nullptr;
   MiniMenuWidget *miniMenu_ = nullptr;
   PreferencesWidget *preferencesOverlay_ = nullptr;
   PreferencesWidget::Settings preferences_;
@@ -340,6 +347,7 @@ private:
   bool resumeAfterDialogue_ = false;
   bool resumeAfterMenu_ = false;
   bool resumeAfterConfirm_ = false;
+  bool resumeAfterScroll_ = false;
   bool awaitingDeathFinale_ = false;
   bool testManualClock_ = false;
   bool commanderEnabled_ = false;

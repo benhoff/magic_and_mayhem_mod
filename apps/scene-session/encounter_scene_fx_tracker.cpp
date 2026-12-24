@@ -495,6 +495,35 @@ void EncounterScene::trackExtendedEffectAndProjectileVisuals(
     spawnExplosionEffect(impFine, impCell, state.world.dimensions, imp.largeExplosion);
     explodedCellsThisTick.insert({impCell.x, impCell.y, impCell.z});
   }
+  if (pe32Particles_) {
+    // Exact Chaos.exe 0x00467a2f..0x00467b26 + 0x00549a00 (type 0x19):
+    // Consume Syrinx Pipes visible charm cues and spawn (width*(height+1)+1)*6 sparkles.
+    for (const auto &cue : encounter::simulationCues(state)) {
+      if (cue.seq <= lastSeenCharmCueSeq_)
+        continue;
+      if (cue.kind != encounter::SimulationCueKind::effectCue ||
+          cue.spellOrCueId != 0x19u) {
+        continue;
+      }
+      lastSeenCharmCueSeq_ = cue.seq;
+      render::Pe32SubTilePos basePos{
+          cue.position.x * 32 + 16,
+          cue.position.y * 32 + 16,
+          std::max(0, cue.position.z * 16)};
+      int w = 1;
+      int h = 1;
+      if (cue.actorSlot < state.world.creatures.size()) {
+        const auto &cr = state.world.creatures[cue.actorSlot];
+        basePos = {cr.finePosition.x + int(cr.aimXY),
+                   cr.finePosition.y + int(cr.aimXY),
+                   std::max(0, cr.finePosition.z)};
+        w = std::max(1, int(cr.width));
+        h = std::max(1, int(cr.height));
+      }
+      totalPe32ParticlesSpawned_ +=
+          pe32Particles_->spawnCharmBurst(basePos, w, h, cue.actorSlot);
+    }
+  }
   for (const auto &[key, prev] : trackedExtendedEffects_) {
     if (nextExtended.find(key) != nextExtended.end() || prev.explosionSpawned ||
         exactImpactKeys.count(key) != 0u)

@@ -26,6 +26,17 @@ int main() try {
     auto book=std::get<ScrollText>(decodeScrollText(scroll));scroll.clear();
     require(book.entries.size()==2 && book.entries[0].id==2 && book.entries[0].heading==" ");
     require(book.entries[0].body==" first\r\nsecond" && book.entries[1].heading==" title ");
+    // Exact Chaos.exe 0x004db080 (ScrollViewer::OpenScroll G03..G07) parser & bounds checks:
+    const auto resolved1=resolvePe32ScrollText(book,1u);
+    require(resolved1.found && resolved1.heading=="title " && resolved1.body=="body");
+    const auto resolved2=resolvePe32ScrollText(book,2u);
+    require(resolved2.found && resolved2.heading.empty() && resolved2.body=="first\r\nsecond");
+    const auto oob=resolvePe32ScrollText(book,99u);
+    require(!oob.found && oob.heading==kPe32DefaultScrollHeading && oob.body==kPe32DefaultScrollBody);
+    const auto slice=parsePe32ScrollSlice("~HS   Ancient Rune~HE   ~BS  Read carefully~BE ignored tail",7u);
+    require(slice.found && slice.scrollId==7u && slice.heading=="Ancient Rune" && slice.body=="Read carefully");
+    const auto literalOnly=parsePe32ScrollSlice("Plain literal body",8u);
+    require(literalOnly.heading==kPe32DefaultScrollHeading && literalOnly.body=="Plain literal body");
     for(auto invalid:{"[Scroll0]\n~HS x~HE\n~BS y~BE", "[Scroll1]\n~HS x", "[Scroll1]\n~HS x~HE\n~BS y~BE\n[Scroll1]"})
         rejected(decodeScrollText(bytes(invalid)),TextErrorCode::malformedData);
     rejected(decodeScrollText(bytes("[Scroll1]\n~HS ~XX~HE\n~BS x~BE")),TextErrorCode::unsupportedSyntax);

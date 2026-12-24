@@ -193,6 +193,8 @@ void LiveHudAssets::clear() {
     icons_.clear();
     creaturePortraits_.clear();
     wizardPortraits_.clear();
+    scrollText_.reset();
+    scrollBackdrop_ = {};
 }
 
 bool LiveHudAssets::load(const QString& gameRoot, QString* error) {
@@ -350,8 +352,51 @@ bool LiveHudAssets::load(const QString& gameRoot, QString* error) {
         }
     }
 
+    // Load Text/scrolls.txt and Bitmaps/Scroll.BMP for ScrollViewer::OpenScroll (0x004db080).
+    if (auto opened = store.open("Text/scrolls.txt");
+        std::holds_alternative<std::unique_ptr<mnm::assets::AssetFile>>(opened)) {
+        auto decoded = mnm::assets::loadScrollText(
+            *std::get<std::unique_ptr<mnm::assets::AssetFile>>(opened));
+        if (auto* parsed = std::get_if<mnm::assets::ScrollText>(&decoded)) {
+            scrollText_ = std::move(*parsed);
+        }
+    }
+    if (auto opened = store.open("Bitmaps/Scroll.BMP");
+        std::holds_alternative<std::unique_ptr<mnm::assets::AssetFile>>(opened)) {
+        mnm::assets::BmpLimits limits;
+        limits.inputBytes = 4 * 1024 * 1024;
+        limits.width = 1024;
+        limits.height = 1024;
+        limits.pixels = 1024u * 1024u;
+        limits.decodedBytes = limits.pixels * 3u;
+        auto decoded = mnm::assets::loadBmp(
+            *std::get<std::unique_ptr<mnm::assets::AssetFile>>(opened), limits);
+        if (const auto* bmp = std::get_if<mnm::assets::BmpImage>(&decoded)) {
+            QImage img(int(bmp->width), int(bmp->height), QImage::Format_ARGB32);
+            img.fill(Qt::transparent);
+            for (std::uint32_t y = 0; y < bmp->height; ++y) {
+                auto* dst = reinterpret_cast<QRgb*>(img.scanLine(int(y)));
+                const std::size_t rowOff = std::size_t(y) * bmp->width * 3u;
+                for (std::uint32_t x = 0; x < bmp->width; ++x) {
+                    const std::size_t off = rowOff + std::size_t(x) * 3u;
+                    const std::uint8_t r = bmp->rgb[off + 0];
+                    const std::uint8_t g = bmp->rgb[off + 1];
+                    const std::uint8_t b = bmp->rgb[off + 2];
+                    // Pure-blue (0,0,255) chroma key on retail Bitmaps/Scroll.BMP.
+                    if (r == 0u && g == 0u && b == 255u) {
+                        dst[x] = qRgba(0, 0, 0, 0);
+                    } else {
+                        dst[x] = qRgba(r, g, b, 255);
+                    }
+                }
+            }
+            scrollBackdrop_ = std::move(img);
+        }
+    }
+
     loaded_ = uiConfigBundle_.has_value() || gotTips || gotSums || gotIcons ||
-              !creaturePortraits_.isEmpty() || !wizardPortraits_.isEmpty();
+              !creaturePortraits_.isEmpty() || !wizardPortraits_.isEmpty() ||
+              scrollText_.has_value();
     if (!loaded_ && error) {
         *error = !iconErr.isEmpty() ? iconErr : (!tipErr.isEmpty() ? tipErr : sumErr);
     }
@@ -425,6 +470,15 @@ QImage LiveHudAssets::creaturePortrait(std::uint32_t creatureType, std::uint32_t
         return creaturePortraits_[qsizetype(creatureType)];
     }
     return {};
+}
+
+mnm::assets::Pe32ResolvedScroll LiveHudAssets::resolveScroll(std::uint32_t scrollId) const {
+    if (!scrollText_) {
+        return mnm::assets::Pe32ResolvedScroll{
+            scrollId, false, mnm::assets::kPe32DefaultScrollHeading,
+            mnm::assets::kPe32DefaultScrollBody};
+    }
+    return mnm::assets::resolvePe32ScrollText(*scrollText_, scrollId);
 }
 
 mnm::hud::SpellAlignment LiveHudAssets::spellAlignment(std::uint32_t spellId) {

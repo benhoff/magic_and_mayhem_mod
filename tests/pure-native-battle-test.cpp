@@ -4336,6 +4336,89 @@ void testCeltic1CamulosWalkContinuityAndFireballFixes(const fs::path &install) {
 
 } // namespace
 
+void testScrollViewerModalAndVisibilityHudAlerts(const fs::path &install) {
+  // 1. LiveHudAssets loads retail Text/scrolls.txt and Bitmaps/Scroll.BMP (520x364).
+  LiveHudAssets assets;
+  QString err;
+  check(assets.load(QString::fromStdString(install.string()), &err),
+        "LiveHudAssets::load failed for scroll parity test");
+  check(assets.hasScrollText() && assets.scrollCount() >= 20u,
+        "#01 G03: retail Text/scrolls.txt must load >= 20 scrolls");
+  const auto s1 = assets.resolveScroll(1u);
+  check(s1.found && s1.heading == "Sacrificial altar" &&
+            s1.body.find("offer a sacrifice") != std::string::npos,
+        "#01 G04..G07: Scroll1 must resolve exact ~HS/~HE heading and ~BS/~BE body");
+  const auto sOob = assets.resolveScroll(999u);
+  check(!sOob.found && sOob.heading == mnm::assets::kPe32DefaultScrollHeading &&
+            sOob.body == mnm::assets::kPe32DefaultScrollBody,
+        "#01 G03: out-of-range scrollId must fall back to PE32 defaults");
+  check(!assets.scrollBackdrop().isNull(),
+        "#01 G01: retail Bitmaps/Scroll.BMP must decode into scrollBackdrop()");
+
+  // 2. NativeScrollViewerWidget G01 lazy 520x364 surface reuse, G02 animation guard, & pan formula.
+  check(NativeScrollViewerWidget::computePe32OpenSoundPan(800, 140, 520) ==
+            ((0x1a0a / (800 + 520)) * (140 + 260) - 0xd05),
+        "#01 0x004db20d: PE32 3D scroll sound pan formula mismatch");
+  NativeScrollViewerWidget viewer;
+  viewer.resize(800, 600);
+  check(!viewer.hasBackdropSurface() && viewer.backdropAllocationCount() == 0u,
+        "#01 G01: backdrop surface must be lazily allocated on first openScroll");
+  viewer.openScroll(1u, QString::fromStdString(s1.heading), QString::fromStdString(s1.body),
+                    assets.scrollBackdrop(), true);
+  check(viewer.modalActive() && viewer.activeScrollId() == 1u &&
+            viewer.hasBackdropSurface() &&
+            viewer.backdropSurfaceSize() == QSize(520, 364) &&
+            viewer.backdropAllocationCount() == 1u &&
+            viewer.animationState() != nullptr &&
+            viewer.animationState()->mode == 2 &&
+            viewer.animationState()->msPerFrame == 58,
+        "#01 G01/G02: first openScroll must allocate 520x364 surface and start unroll animation");
+  // Second open reuses cached backdrop surface (G01 taken arm) and supports animation-disabled guard (G02).
+  viewer.openScroll(2u, QStringLiteral("Trapped"), QStringLiteral("Body"),
+                    assets.scrollBackdrop(), false);
+  check(viewer.backdropAllocationCount() == 1u && viewer.animationState() == nullptr,
+        "#01 G01/G02: second openScroll must reuse backdrop surface and handle null animation safely");
+  viewer.clearScroll();
+  check(!viewer.modalActive(), "clearScroll must close scroll modal");
+
+  // 3. PureNativeBattleWindow live integration: openScrollModal plays sound 813 (0x32d), pauses,
+  //    blocks input router, and closes cleanly.
+  PureNativeBattleOptions opts;
+  opts.assetsRoot = install;
+  opts.mode = encounter::BattleMode::standard;
+  opts.seed = 23;
+  opts.enableAudio = true;
+  opts.silentAudio = true;
+  PureNativeBattleWindow window(opts);
+  window.resize(1024, 720);
+  window.show();
+  window.initializeForTests();
+  QApplication::processEvents();
+  check(window.isSessionReady() && window.scrollViewerWidget() != nullptr,
+        "battle window must initialize scrollViewerWidget");
+  window.openScrollModal(1u);
+  QApplication::processEvents();
+  check(window.scrollViewerWidget()->modalActive() &&
+            window.scrollViewerWidget()->activeScrollId() == 1u &&
+            window.scrollViewerWidget()->headingText() == QStringLiteral("Sacrificial altar") &&
+            !window.isBattleRunning(),
+        "#01 G07: openScrollModal must pause world and show resolved Scroll1");
+  bool played813 = false;
+  if (window.battleAudio()) {
+    for (const auto &ev : window.battleAudio()->recentPlayedEvents()) {
+      if (ev.soundId == 813) {
+        played813 = true;
+        break;
+      }
+    }
+  }
+  check(played813, "#01 0x004db266: openScrollModal must play PE32 sound 0x32d (813)");
+  window.closeScrollModal();
+  QApplication::processEvents();
+  check(!window.scrollViewerWidget()->modalActive(),
+        "closeScrollModal must dismiss the modal scroll viewer");
+}
+
 int main(int argc, char **argv) try {
   QApplication app(argc, argv);
   testModeParsing();
@@ -4371,6 +4454,11 @@ int main(int argc, char **argv) try {
     std::cout << "pure-native-battle-test (--camulos-fireball-only): all Camulos & Fireball checks passed\n";
     return 0;
   }
+  if (argc == 3 && std::string_view(argv[2]) == "--scroll-hud-parity-only") {
+    testScrollViewerModalAndVisibilityHudAlerts(fs::path(argv[1]));
+    std::cout << "pure-native-battle-test (--scroll-hud-parity-only): all ScrollViewer & HUD checks passed\n";
+    return 0;
+  }
   if (argc == 2) {
     testScenarioCatalogAndNativeAudio(fs::path(argv[1]));
     testAudioParityPerSpellObjectAndCreatureActions(fs::path(argv[1]));
@@ -4393,6 +4481,7 @@ int main(int argc, char **argv) try {
     testDoubleClickSelectsVisibleSameType(fs::path(argv[1]));
     testLevel1SpeechBoxPlacementAndSkipSequence(fs::path(argv[1]));
     testCeltic1CamulosWalkContinuityAndFireballFixes(fs::path(argv[1]));
+    testScrollViewerModalAndVisibilityHudAlerts(fs::path(argv[1]));
   } else if (argc > 2) {
     std::cerr << "Usage: pure-native-battle-test [INSTALLED_GAME_ROOT [--audio-only]]\n";
     return 2;

@@ -1038,6 +1038,14 @@ std::vector<render::SceneDraw> emitEncounterPe32ParticleDraws(
       mode = render::CompositeMode::additive;
       break;
     }
+    case render::Pe32ParticleKind::charmSparkle: {
+      const float fade = std::clamp(float(p.lives) / 25.0f, 0.3f, 1.0f);
+      w = 3;
+      h = 3;
+      rgb = scaleRgb(render::Rgb8{255, 168, 255}, fade * visDim);
+      mode = render::CompositeMode::additive;
+      break;
+    }
     }
 
     const int left = std::max(viewport.left, sx - w / 2);

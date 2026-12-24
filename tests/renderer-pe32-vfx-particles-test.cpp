@@ -351,6 +351,34 @@ void testSpawnFloatingNumber49d720() {
           "max three-digit 999 -> seqs 21, 31, 41");
 }
 
+void testSyrinxPipesCharmParticleBurst467a2f() {
+    using namespace mnm::render;
+    // Exact 0x00467a35..0x00467a4c: count = (width * (height + 1) + 1) * 6.
+    check(pe32SyrinxCharmParticleCount(1, 1) == 18, "1x1 charm burst count == 18");
+    check(pe32SyrinxCharmParticleCount(2, 2) == 42, "2x2 charm burst count == 42");
+    check(pe32SyrinxCharmParticleCount(1, 2) == 24, "1x2 charm burst count == 24");
+
+    Pe32ParticleManager mgr(64 * 32, 64 * 32, 16 * 16, Pe32VfxConfig::retailDefaults(), 0x51a0u);
+    const Pe32SubTilePos base{320, 480, 32};
+    const std::size_t spawned = mgr.spawnCharmBurst(base, 1, 2, 7u);
+    check(spawned == 24u && mgr.countKind(Pe32ParticleKind::charmSparkle) == 24u,
+          "spawnCharmBurst(1, 2) must spawn exactly 24 charmSparkle particles");
+    for (const auto& p : mgr.particles()) {
+        check(p.kind == Pe32ParticleKind::charmSparkle, "kind must be charmSparkle");
+        check(p.pos.x >= base.x - 16 && p.pos.x <= base.x + 15,
+              "charm burst dx must lie in [-16, +15]");
+        check(p.pos.y >= base.y - 16 && p.pos.y <= base.y + 15,
+              "charm burst dy must lie in [-16, +15]");
+        check(p.pos.z >= base.z && p.pos.z < base.z + 2 * 16,
+              "charm burst dz must lie in [0, height*16)");
+        check(p.lives >= 25 && p.lives < 37, "charm burst lifetime in [25, 36]");
+    }
+    for (int t = 0; t < 40; ++t)
+        (void)mgr.stepTick();
+    check(mgr.countKind(Pe32ParticleKind::charmSparkle) == 0u,
+          "charmSparkle particles must expire after lifetime");
+}
+
 } // namespace
 
 int main() {
@@ -360,6 +388,7 @@ int main() {
     testChaosCfgParsing();
     testFractalLightning4e08a0And4e0f00();
     testSpawnFloatingNumber49d720();
+    testSyrinxPipesCharmParticleBurst467a2f();
     std::cout << "renderer-pe32-vfx-particles-test: PASS\n";
     return 0;
 }

@@ -167,6 +167,9 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
   } else if (after.interruptions > before.interruptions) {
     feedback_ = QStringLiteral("Cast interrupted!");
   }
+  syncCollectedScrollEvents();
+  if (scrollViewer_ && scrollViewer_->modalActive())
+    stopLoop = true;
   syncAudioListener();
   syncTerrainAmbient();
   syncDialogueMusicDucking();
@@ -358,6 +361,7 @@ void PureNativeBattleWindow::stepSession() {
   } else if (after.interruptions > before.interruptions) {
     feedback_ = QStringLiteral("Cast interrupted!");
   }
+  syncCollectedScrollEvents();
   syncAudioListener();
   syncTerrainAmbient();
   syncDialogueMusicDucking();
@@ -1032,11 +1036,17 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
     pendingConfirmYes_ = {};
     confirmModal_->clearModal();
   }
+  if (scrollViewer_)
+    scrollViewer_->clearScroll();
+  lastCollectedScrollCount_ = session_
+                                  ? encounter::collectedScrollEvents(session_->committed()).size()
+                                  : 0u;
   if (router_)
     router_->setSuspended(false);
   resumeAfterDialogue_ = false;
   resumeAfterMenu_ = false;
   resumeAfterConfirm_ = false;
+  resumeAfterScroll_ = false;
   awaitingDeathFinale_ = false;
   cancel();
   if (!checkpoint && options_.openingDialogue && options_.openingDialogue->active &&
@@ -1078,6 +1088,7 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
       (missionInfo && missionInfo->pausedForDialogue);
   const bool overlayBlocking =
       (confirmModal_ && confirmModal_->modalActive()) ||
+      (scrollViewer_ && scrollViewer_->modalActive()) ||
       (miniMenu_ && !miniMenu_->isHidden()) ||
       (preferencesOverlay_ && !preferencesOverlay_->isHidden());
   if (!testManualClock_ && !options_.smokeTest && !options_.benchmarkReport &&

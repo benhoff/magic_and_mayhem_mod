@@ -107,12 +107,17 @@ float pe32TexturedGoreScale(int x, int y, int width, int height, float upper, fl
 // Exact 0x005495ef..0x0054967b Pest Fly symmetric velocity clamp [-TopSpeed, +TopSpeed].
 int pe32ClampPestFlyVelocity(int v, int topSpeed);
 
+// Exact 0x00467a35..0x00467a4c (Artifact::UseSyrinxPipes G08):
+// charm particle burst count = (width * (height + 1) + 1) * 6.
+int pe32SyrinxCharmParticleCount(int width, int height);
+
 enum class Pe32ParticleKind : std::uint8_t {
     spellCast = 0,
     bloodDroplet = 1,
     goreChunk = 2,
     pestFly = 3,
     ambientEffect = 4,
+    charmSparkle = 5, // Exact 0x00549a00 type 0x19 (Subvert/Syrinx Pipes charm burst)
 };
 
 struct Pe32Particle {
@@ -160,6 +165,9 @@ public:
     // Rolls PercentAsGore (0x00548e61) to spawn either a goreChunk or bloodDroplet.
     bool spawnBloodOrGore(Pe32SubTilePos pos, int vx, int vy, int vz, std::uint32_t tag = 0);
     bool spawnPestFly(Pe32SubTilePos pos, Pe32SubTilePos target, std::uint32_t tag = 0);
+    // Exact 0x00467a35..0x00467b26 + 0x00549a00 type-0x19 Syrinx Pipes charm burst:
+    // spawns (width * (height + 1) + 1) * 6 charmSparkle particles in XY[-16,+15], Z[0, height*16).
+    std::size_t spawnCharmBurst(Pe32SubTilePos basePos, int width, int height, std::uint32_t tag = 0);
 
     // Advances all active particles in exact backwards order with O(1) swap-and-pop removal.
     Pe32ParticleStepStats stepTick();

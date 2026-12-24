@@ -1,4 +1,5 @@
 #pragma once
+#include "../../assets/text.hpp"
 #include "../../assets/ui_config_catalog.hpp"
 #include "../gameplay-hud/hud_snapshot.hpp"
 #include <QCursor>
@@ -51,6 +52,13 @@ public:
     QImage creaturePortrait(std::uint32_t creatureType, std::uint32_t owner = 0u) const;
     QImage wizardPortrait(std::uint32_t owner = 0u) const;
 
+    // Exact Chaos.exe 0x004db080 (ScrollViewer::OpenScroll) assets:
+    // Text/scrolls.txt entries + Bitmaps/Scroll.BMP (520x364 parchment backdrop).
+    bool hasScrollText() const { return scrollText_.has_value(); }
+    std::size_t scrollCount() const { return scrollText_ ? scrollText_->entries.size() : 0u; }
+    mnm::assets::Pe32ResolvedScroll resolveScroll(std::uint32_t scrollId) const;
+    QImage scrollBackdrop() const { return scrollBackdrop_; }
+
     int iconCount() const { return int(icons_.size()); }
     int tooltipCount() const { return int(tooltips_.size()); }
     int portraitCount() const { return int(creaturePortraits_.size() + wizardPortraits_.size()); }
@@ -74,4 +82,6 @@ private:
     QVector<QImage> icons_;
     QVector<QImage> creaturePortraits_;
     QVector<QImage> wizardPortraits_;
+    std::optional<mnm::assets::ScrollText> scrollText_;
+    QImage scrollBackdrop_;
 };

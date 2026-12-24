@@ -339,6 +339,7 @@ class EncounterScene {
   std::uint32_t nextTransientEffectSlot_ = 1u;
   std::map<std::pair<unsigned, unsigned>, TrackedExtendedEffectVisual> trackedExtendedEffects_;
   std::uint64_t lastSeenEffectImpactSeq_ = 0u;
+  std::uint64_t lastSeenCharmCueSeq_ = 0u;
   std::optional<game::Point> lastExplosionFine_;
   std::map<std::pair<unsigned, unsigned>, TrackedCreatureProjectileVisual> trackedCreatureProjectiles_;
   std::uint64_t totalSummonBurstVisualsSpawned_ = 0u;

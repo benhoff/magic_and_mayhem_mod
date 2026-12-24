@@ -25,4 +25,19 @@ struct ScrollText {TextDocument document;std::vector<ScrollEntry> entries;};
 // Installed [ScrollN], ~HS/~HE and ~BS/~BE grammar; no display/trigger execution.
 TextResult<ScrollText> decodeScrollText(const std::vector<std::uint8_t>&,const TextLimits& limits={});
 TextResult<ScrollText> loadScrollText(AssetFile&,const TextLimits& limits={});
+
+// Exact Chaos.exe 0x004db080 (ScrollViewer::OpenScroll) default strings and
+// runtime inline ~HS/~HE/~BS/~BE parser (G03..G07: 0x004db2c7..0x004db3b9).
+inline constexpr const char* kPe32DefaultScrollHeading = "Heading";
+inline constexpr const char* kPe32DefaultScrollBody = "Scroll not defined in Scroll.txt";
+
+struct Pe32ResolvedScroll {
+    std::uint32_t scrollId = 0;
+    bool found = false;
+    std::string heading = kPe32DefaultScrollHeading;
+    std::string body = kPe32DefaultScrollBody;
+};
+
+Pe32ResolvedScroll parsePe32ScrollSlice(std::string_view slice, std::uint32_t scrollId = 0);
+Pe32ResolvedScroll resolvePe32ScrollText(const ScrollText& scrolls, std::uint32_t scrollId);
 }

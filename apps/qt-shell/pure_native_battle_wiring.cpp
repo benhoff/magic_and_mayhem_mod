@@ -261,6 +261,10 @@ void PureNativeBattleWindow::setupInputRouter() {
   connect(router_, &hud::NativeInputRouter::cycleIdleCreatureRequested, this,
           &PureNativeBattleWindow::cycleIdleCreature);
   connect(router_, &hud::NativeInputRouter::spaceActionRequested, this, [this] {
+    if (scrollViewer_ && scrollViewer_->modalActive()) {
+      closeScrollModal();
+      return;
+    }
     if (nativeDialogue_ && nativeDialogue_->active) {
       clearDialogueCard();
       return;
@@ -274,6 +278,10 @@ void PureNativeBattleWindow::setupInputRouter() {
     action([this] { togglePlayPause(); });
   });
   connect(router_, &hud::NativeInputRouter::cancelRequested, this, [this] {
+    if (scrollViewer_ && scrollViewer_->modalActive()) {
+      closeScrollModal();
+      return;
+    }
     if (nativeDialogue_ && nativeDialogue_->active) {
       clearDialogueCard();
       return;

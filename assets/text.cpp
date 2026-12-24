@@ -1,5 +1,6 @@
 #include "text.hpp"
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <limits>
 #include <new>
@@ -121,4 +122,110 @@ TextResult<ScrollText> decodeScrollText(const std::vector<std::uint8_t>& bytes,c
     });
 }
 TextResult<ScrollText> loadScrollText(AssetFile& file,const TextLimits& limits) {return load<ScrollText>(file,limits,decodeScrollText);}
+
+Pe32ResolvedScroll parsePe32ScrollSlice(std::string_view slice, std::uint32_t scrollId) {
+    // Exact Chaos.exe 0x004db2d1..0x004db3b9 (ScrollViewer::OpenScroll G04..G07):
+    // Defaults: heading = "Heading", body = "Scroll not defined in Scroll.txt",
+    // active output buffer starts at body. Non-'~' bytes copy verbatim; '~'
+    // dispatches 'H' (~HS/~HE) and 'B' (~BS/~BE) with isspace skipping.
+    Pe32ResolvedScroll out;
+    out.scrollId = scrollId;
+    out.found = true;
+
+    bool writingHeading = false;
+    bool bodyTouched = false;
+    bool done = false;
+    std::size_t i = 0;
+
+    auto skipSpaces = [&] {
+        while (i < slice.size() &&
+               std::isspace(static_cast<unsigned char>(slice[i])) != 0) {
+            ++i;
+        }
+    };
+
+    while (i < slice.size() && !done) {
+        const char ch = slice[i];
+        if (ch != '~') {
+            // Exact 0x004db2e4 taken arm (0x004db39f): literal copy into active buffer.
+            if (writingHeading) {
+                out.heading.push_back(ch);
+            } else {
+                if (!bodyTouched) {
+                    out.body.clear();
+                    bodyTouched = true;
+                }
+                out.body.push_back(ch);
+            }
+            ++i;
+            continue;
+        }
+        // Exact 0x004db2ea: inspect tag command byte after '~'.
+        ++i;
+        if (i >= slice.size())
+            break;
+        const char tag = slice[i];
+        if (tag == 'B') {
+            // Exact 0x004db2f0 taken arm (0x004db359): ~BS / ~BE body tags.
+            ++i;
+            if (i >= slice.size())
+                break;
+            const char sub = slice[i];
+            if (sub == 'S') {
+                // Exact 0x004db35f false arm: skip leading whitespace and direct to body.
+                ++i;
+                skipSpaces();
+                writingHeading = false;
+                out.body.clear();
+                bodyTouched = true;
+            } else if (sub == 'E') {
+                // Exact 0x004db38e: terminate body and stop parsing (done = 1).
+                if (!writingHeading && !bodyTouched) {
+                    out.body.clear();
+                    bodyTouched = true;
+                }
+                done = true;
+            }
+        } else if (tag == 'H') {
+            // Exact 0x004db2f4: ~HS / ~HE header tags.
+            ++i;
+            if (i >= slice.size())
+                break;
+            const char sub = slice[i];
+            if (sub == 'S') {
+                // Exact 0x004db300 false arm: skip leading whitespace and direct to heading.
+                ++i;
+                skipSpaces();
+                writingHeading = true;
+                out.heading.clear();
+            } else if (sub == 'E') {
+                // Exact 0x004db32c: skip trailing whitespace after ~HE and terminate heading.
+                ++i;
+                skipSpaces();
+                writingHeading = false;
+            }
+        }
+    }
+    return out;
+}
+
+Pe32ResolvedScroll resolvePe32ScrollText(const ScrollText& scrolls, std::uint32_t scrollId) {
+    // Exact Chaos.exe 0x004db2c7 (G03) scroll index bounds guard:
+    // out-of-range scrollId returns default ("Heading", "Scroll not defined in Scroll.txt").
+    if (scrollId == 0u)
+        return Pe32ResolvedScroll{scrollId, false, kPe32DefaultScrollHeading, kPe32DefaultScrollBody};
+    for (const auto& entry : scrolls.entries) {
+        if (entry.id == scrollId) {
+            std::string slice;
+            slice.reserve(entry.heading.size() + entry.body.size() + 14u);
+            slice.append("~HS");
+            slice.append(entry.heading);
+            slice.append("~HE~BS");
+            slice.append(entry.body);
+            slice.append("~BE");
+            return parsePe32ScrollSlice(slice, scrollId);
+        }
+    }
+    return Pe32ResolvedScroll{scrollId, false, kPe32DefaultScrollHeading, kPe32DefaultScrollBody};
+}
 }
