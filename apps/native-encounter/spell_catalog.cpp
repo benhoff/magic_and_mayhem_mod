@@ -771,14 +771,16 @@ void loadSpellCatalogMetadata(const assets::Config &spellsCfg,
   }
 
   // Parse mitems.cfg (Items 0..20)
+  // Exact Chaos.exe 0x00574dd5 & 0x00575007: clamp spell IDs to [0, 92] (92 = NO_SPELL)
+  // and clamp SelectionWeight to [0, 100] (giving 1,490 clamped total weight).
   state.ingredientRecipes.assign(21, {});
   for (unsigned i = 0; i < 21; ++i) {
     const std::string sec = "Item_" + std::to_string(i);
     auto &r = state.ingredientRecipes[i];
-    r.spell[0] = unsigned(std::clamp(cfgInt(mitemsCfg, sec, "LawSpell", 0), 0, 103));
-    r.spell[1] = unsigned(std::clamp(cfgInt(mitemsCfg, sec, "NeutralSpell", 0), 0, 103));
-    r.spell[2] = unsigned(std::clamp(cfgInt(mitemsCfg, sec, "ChaosSpell", 0), 0, 103));
-    r.weight = unsigned(std::max(0, cfgInt(mitemsCfg, sec, "SelectionWeight", 50)));
+    r.spell[0] = unsigned(std::clamp(cfgInt(mitemsCfg, sec, "LawSpell", 92), 0, 92));
+    r.spell[1] = unsigned(std::clamp(cfgInt(mitemsCfg, sec, "NeutralSpell", 92), 0, 92));
+    r.spell[2] = unsigned(std::clamp(cfgInt(mitemsCfg, sec, "ChaosSpell", 92), 0, 92));
+    r.weight = unsigned(std::clamp(cfgInt(mitemsCfg, sec, "SelectionWeight", 50), 0, 100));
   }
 
   // Parse chaos.cfg [MANA_SYSTEM] (0x004e59c0..0x004e5fe5, clamped [1, 100]) & [GLOBAL_OPTIONS] AlignDrift.

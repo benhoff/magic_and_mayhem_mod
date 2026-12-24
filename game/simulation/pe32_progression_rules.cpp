@@ -470,4 +470,105 @@ bool Pe32WorldObjQueue::push(const Pe32WorldObjQueueEntry& entry) noexcept {
     return true;
 }
 
+std::array<Pe32QuickBattleMitemEntry, kPe32QuickBattleMitemCount>
+canonicalPe32QuickBattleMitemTable() noexcept {
+    // Exact installed CFG/Encrypted/mitems.cfg table (Item_0..Item_20):
+    // {RawSelectionWeight, {LawSpell, NeutralSpell, ChaosSpell}, {0, 0, 0}}.
+    // Note Items 1 (150), 3 (200), 4 (150) clamp to 100 in 0x00574f50 (total 1,490).
+    return {{
+        {100, {6u, 17u, 8u}, {0u, 0u, 0u}},
+        {150, {41u, 71u, 52u}, {0u, 0u, 0u}},
+        {50, {74u, 73u, 46u}, {0u, 0u, 0u}},
+        {200, {1u, 15u, 10u}, {0u, 0u, 0u}},
+        {150, {3u, 19u, 14u}, {0u, 0u, 0u}},
+        {50, {83u, 34u, 35u}, {0u, 0u, 0u}},
+        {50, {54u, 82u, 79u}, {0u, 0u, 0u}},
+        {50, {69u, 72u, 65u}, {0u, 0u, 0u}},
+        {50, {68u, 80u, 75u}, {0u, 0u, 0u}},
+        {100, {7u, 16u, 11u}, {0u, 0u, 0u}},
+        {100, {2u, 22u, 13u}, {0u, 0u, 0u}},
+        {100, {4u, 21u, 9u}, {0u, 0u, 0u}},
+        {50, {43u, 85u, 86u}, {0u, 0u, 0u}},
+        {50, {50u, 44u, 42u}, {0u, 0u, 0u}},
+        {50, {84u, 88u, 58u}, {0u, 0u, 0u}},
+        {50, {92u, 70u, 91u}, {0u, 0u, 0u}},
+        {40, {81u, 55u, 62u}, {0u, 0u, 0u}},
+        {50, {78u, 87u, 33u}, {0u, 0u, 0u}},
+        {50, {38u, 77u, 76u}, {0u, 0u, 0u}},
+        {100, {5u, 60u, 12u}, {0u, 0u, 0u}},
+        {100, {20u, 18u, 23u}, {0u, 0u, 0u}},
+    }};
+}
+
+Pe32QuickBattleMitemSampleResult pe32SampleQuickBattleMagicItems(
+    const std::array<Pe32QuickBattleMitemEntry, kPe32QuickBattleMitemCount>& items,
+    std::int32_t requestedCount,
+    std::uint32_t manaLimit,
+    const std::function<std::uint32_t()>& nextRngRaw) {
+    Pe32QuickBattleMitemSampleResult out;
+    // Exact 0x005751f8..0x00575212: clamp requestedCount to [0, 21].
+    if (requestedCount <= 0)
+        out.clampedCount = 0;
+    else if (requestedCount >= static_cast<std::int32_t>(kPe32QuickBattleMitemCount))
+        out.clampedCount = static_cast<std::int32_t>(kPe32QuickBattleMitemCount);
+    else
+        out.clampedCount = requestedCount;
+
+    // Exact 0x0057526f..0x00575309: build eligible {itemId, clampedWeight} pool.
+    struct PoolSlot {
+        std::int32_t itemId = -1;
+        std::int32_t weight = 0;
+    };
+    std::array<PoolSlot, kPe32QuickBattleMitemCount> pool{};
+    std::int32_t eligibleCount = 0;
+    std::int32_t totalWeight = 0;
+    for (std::size_t idx = 0u; idx < kPe32QuickBattleMitemCount; ++idx) {
+        const std::int32_t w = pe32ClampMitemSelectionWeight(items[idx].selectionWeight);
+        if (w <= 0)
+            continue;
+        // Exact 0x0057529c..0x005752d5: unsigned ManaCost <= manaLimit for all 3 spells.
+        const auto& costs = items[idx].spellManaCosts;
+        if (costs[0] > manaLimit || costs[1] > manaLimit || costs[2] > manaLimit)
+            continue;
+        pool[static_cast<std::size_t>(eligibleCount)] = {static_cast<std::int32_t>(idx), w};
+        ++eligibleCount;
+        totalWeight += w;
+    }
+
+    out.eligibleCount = eligibleCount;
+    out.eligibleTotalWeight = totalWeight;
+    if (out.clampedCount <= 0 || eligibleCount <= 0 || totalWeight <= 0)
+        return out;
+
+    // Exact 0x0057531d..0x005753b1: weighted without-replacement draw.
+    out.pickedIds.reserve(static_cast<std::size_t>(std::min(out.clampedCount, eligibleCount)));
+    std::int32_t remaining = eligibleCount;
+    for (std::int32_t drawn = 0; drawn < out.clampedCount; ++drawn) {
+        if (remaining <= 0 || totalWeight <= 0)
+            break;
+        const std::uint32_t rawRng = nextRngRaw ? nextRngRaw() : 0u;
+        const std::int32_t roll = static_cast<std::int32_t>(
+            (rawRng & 0x7fffffffu) % static_cast<std::uint32_t>(totalWeight));
+        std::int32_t cum = 0;
+        std::int32_t chosenSlot = 0;
+        for (std::int32_t s = 0; s < eligibleCount; ++s) {
+            if (pool[static_cast<std::size_t>(s)].itemId == -1)
+                continue;
+            cum += pool[static_cast<std::size_t>(s)].weight;
+            if (roll < cum) {
+                chosenSlot = s;
+                break;
+            }
+        }
+        auto& picked = pool[static_cast<std::size_t>(chosenSlot)];
+        if (picked.itemId < 0)
+            break;
+        out.pickedIds.push_back(static_cast<std::uint32_t>(picked.itemId));
+        picked.itemId = -1;
+        totalWeight -= picked.weight;
+        --remaining;
+    }
+    return out;
+}
+
 } // namespace mnm::game

@@ -1,11 +1,13 @@
 #include "../apps/command-session/native_owner_planner.hpp"
 #include "../apps/command-session/native_owner_visibility.hpp"
 #include "../apps/native-encounter/campaign_mission.hpp"
+#include "../apps/native-encounter/combat_internal.hpp"
 #include "../apps/native-encounter/encounter.hpp"
 #include "../apps/native-encounter/strategic_ai.hpp"
 #include "../assets/wizard.hpp"
 #include "../game/persistence/snapshot.hpp"
 #include "../game/simulation/pe32_spell_ai_scoring.hpp"
+#include "../reconstruction/combat/autonomy.hpp"
 #include "../reconstruction/creature-ai/owner_task6_feature_inputs.hpp"
 #include <algorithm>
 #include <cmath>
@@ -644,6 +646,10 @@ void testDifficultyArtifactsAndAiCfgWiring(const std::filesystem::path &installR
       auto &enemyGuard = c.world.creatures.at(3);
       enemyGuard.ai.position = {std::clamp(wizPos.x + 2, 1, c.world.dimensions.x - 2),
                                 wizPos.y, wizPos.z};
+      enemyGuard.finePosition = {enemyGuard.ai.position.x * 32,
+                                 enemyGuard.ai.position.y * 32,
+                                 enemyGuard.ai.position.z * 16};
+      enemyGuard.ai.visible[0] = 30;
       enemyGuard.ai.health = enemyGuard.ai.maximumHealth;
       (void)enemyPos;
       for (unsigned objId : {8u, 7u, 26u, 10u}) {
@@ -3517,6 +3523,192 @@ void testChasedRivalWizardCastsInsteadOfEndlessRetreat(
   runChaseScenario(25u, "low HP <35% Kind-12 + fear retreat");
 }
 
+void testPe32CfgGuard512bWave2CombatDoorsQbParity(const std::filesystem::path &installRoot) {
+  // 1. GAP-512B-45 (0x00516220 Creature::SelectImmediateOpponent): bestScore = -1 admits score == 0.
+  {
+    namespace rc = mnm::reconstruction::combat;
+    rc::AutonomousWorld world;
+    world.dimensions = {16, 16, 8};
+    // relation == 0 means hostile; 1 means allied.
+    world.relation[0][0] = 1u;
+    world.relation[1][1] = 1u;
+    world.relation[0][1] = 0u;
+    world.relation[1][0] = 0u;
+
+    rc::AutonomousCreature actor;
+    actor.ai.slot = 0u;
+    actor.ai.active = true;
+    actor.ai.owner = 0;
+    actor.ai.type = 1u;
+    actor.ai.position = {5, 5, 1};
+    actor.ai.health = 500;
+    actor.ai.maximumHealth = 500;
+
+    rc::AutonomousCreature enemy;
+    enemy.ai.slot = 1u;
+    enemy.ai.active = true;
+    enemy.ai.owner = 1;
+    enemy.ai.type = 1u;
+    enemy.ai.position = {6, 5, 1};
+    enemy.ai.health = 500;
+    enemy.ai.maximumHealth = 500;
+    enemy.ai.visible[0] = 30;
+    // score == 0: health >= 500 (max(0,500-hp)==0), hth == 0, non-wizard (0), rng == 0.
+    world.creatures = {actor, enemy};
+
+    rc::AiGeometry geom;
+    geom.reach = [](const rc::AutonomousCreature &, const rc::AutonomousCreature &,
+                    rc::Cell) { return true; };
+    geom.hazardous = [](const rc::AutonomousCreature &, rc::Cell) { return false; };
+    geom.legal = [](const rc::AutonomousCreature &, rc::Cell, rc::Cell, unsigned) {
+      return true;
+    };
+    geom.lineOfSight = [](const rc::AutonomousCreature &, rc::Cell) { return true; };
+    const bool picked = rc::immediateOpponent(
+        world.creatures[0], world, geom, []() -> std::uint32_t { return 0u; });
+    require(picked && world.creatures[0].ai.target == 1,
+            "GAP-512B-45 (0x00516220): bestScore=-1 must admit valid enemy with score == 0");
+  }
+
+  // 2. GAP-512B-10 (0x005164f0 FindRangedOpponent), GAP-512B-11 (0x00515620 HasClearShot visibility),
+  //    and GAP-512B-16 (0x00466f40 Thor's Hammer visibility + LOS guard).
+  {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Plains";
+    req.section = "CPsec01";
+    req.summonRoster = {1u, 9u}; // Brownie(1), Elf(9, ranged)
+    req.initialGuards = {{9u, 0u}, {1u, 1u}};
+    req.poolCapacity = 8;
+    req.startingMana = 200;
+    req.humanPlayer = true;
+    const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    auto profPtr = std::make_shared<Profile>(profile);
+    cs::Continuation c = profile.initial;
+
+    // Position Elf (slot 2, owner 0) and enemy Brownie (slot 3, owner 1) 2 tiles apart in open air
+    // with Brownie stamped into cell occupancy so 0x004e1740 projectile collision sees it.
+    auto &elf = c.world.creatures[2];
+    auto &brownie = c.world.creatures[3];
+    const auto p0 = elf.ai.position;
+    const auto dims = c.world.dimensions;
+    const int bx = std::clamp(p0.x + 2, 1, dims.x - 2);
+    brownie.ai.position = {bx, p0.y, p0.z};
+    brownie.finePosition = {brownie.ai.position.x * 32, brownie.ai.position.y * 32,
+                            brownie.ai.position.z * 16};
+    elf.finePosition = {p0.x * 32, p0.y * 32, p0.z * 16};
+    for (int x = std::min(p0.x, bx); x <= std::max(p0.x, bx); ++x) {
+      for (int dz = 0; dz < 4 && p0.z + dz < dims.z; ++dz) {
+        const std::size_t idx =
+            (std::size_t(p0.z + dz) * std::size_t(dims.y) + std::size_t(p0.y)) *
+                std::size_t(dims.x) +
+            std::size_t(x);
+        if (idx < c.native.cells.size()) {
+          c.native.cells[idx].kind = 0u;
+          c.native.cells[idx].flags &= std::uint16_t(~0x4000u);
+          if (x == bx && dz < int(brownie.height))
+            c.native.cells[idx].occupant = std::uint16_t(brownie.ai.slot + 1u);
+        }
+      }
+    }
+    elf.rangedDistance = 320;
+    elf.mode = 0u;
+    elf.blockDE3 = 0u;
+    elf.cooldown = 0;
+
+    combat_detail::Combat combat(c, profPtr);
+    const unsigned spell = combat.effectiveRangedSpell(elf);
+    require(spell != 0u, "Elf must have an active rangedSpell");
+
+    // GAP-512B-11: invisible target (visible[owner] == 0) must fail rangedInRange & FindRangedOpponent.
+    brownie.ai.visible[0] = 0;
+    c.world.creatures[1].ai.visible[0] = 0; // hide rival wizard too
+    require(!combat.rangedInRange(elf, brownie, 320u),
+            "GAP-512B-11 (0x00515620): rangedInRange must reject target with visible[owner] == 0");
+    require(combat.bestRangedOpponentSlot(elf, spell) == -1,
+            "GAP-512B-11: FindRangedOpponent must reject invisible targets");
+
+    // Make enemy Brownie visible -> rangedInRange & FindRangedOpponent succeed.
+    brownie.ai.visible[0] = 30;
+    require(combat.rangedInRange(elf, brownie, 320u),
+            "GAP-512B-11: rangedInRange must accept visible in-range target with clear LOS");
+    require(combat.bestRangedOpponentSlot(elf, spell) == 3,
+            "GAP-512B-10: FindRangedOpponent must pick visible enemy Elf target");
+
+    // GAP-512B-10 pre-scan guards: mode != 0, blockDE3 != 0, levitated non-flier must reject.
+    elf.mode = 2u;
+    require(combat.bestRangedOpponentSlot(elf, spell) == -1,
+            "GAP-512B-10 (0x00516512): mode != 0 must block FindRangedOpponent");
+    elf.mode = 0u;
+    elf.blockDE3 = 1u;
+    require(combat.bestRangedOpponentSlot(elf, spell) == -1,
+            "GAP-512B-10 (0x00516549): blockDE3 != 0 must block FindRangedOpponent");
+    elf.blockDE3 = 0u;
+    elf.form = 1u;
+    elf.formCapability = 0u;
+    elf.animationKind = 0u;
+    require(combat.bestRangedOpponentSlot(elf, spell) == -1,
+            "GAP-512B-10 (0x00516523): levitated non-flier must block FindRangedOpponent");
+    elf.form = 0u;
+
+    // GAP-512B-16 (0x00466f40 Thor's Hammer): enemy with visible[owner] == 0 must not be hit!
+    auto live = createLive(profile, 91u);
+    const auto wizPos = live.continuation().world.creatures.at(0).ai.position;
+    live.mutate([&](cs::Continuation &cont) {
+      auto &eg = cont.world.creatures.at(3);
+      eg.ai.position = {std::clamp(wizPos.x + 2, 1, cont.world.dimensions.x - 2),
+                        wizPos.y, wizPos.z};
+      eg.finePosition = {eg.ai.position.x * 32, eg.ai.position.y * 32, eg.ai.position.z * 16};
+      eg.ai.health = eg.ai.maximumHealth;
+      cs::NativeWorldObject obj;
+      obj.position = wizPos;
+      obj.category = cs::NativeWorldObjectKind::manaArtifact;
+      obj.objectType = 10u; // Thor's Hammer
+      obj.active = true;
+      addWorldObject(cont, obj);
+    });
+    (void)live.step(); // pick up hammer
+    unsigned hammerSlot = UINT32_MAX;
+    for (unsigned idx = 0u; idx < live.continuation().world.creatures.at(0).inventory.size(); ++idx) {
+      const auto &slot = live.continuation().world.creatures.at(0).inventory[idx];
+      if (slot.available && slot.count > 0u && slot.kind == 10u) {
+        hammerSlot = idx;
+        break;
+      }
+    }
+    require(hammerSlot != UINT32_MAX, "Thor's Hammer picked up for GAP-512B-16 test");
+    live.mutate([&](cs::Continuation &cont) {
+      cont.world.creatures.at(3).ai.health = cont.world.creatures.at(3).ai.maximumHealth;
+      cont.world.creatures.at(3).ai.visible[0] = 0; // unseen by wizard 0
+    });
+    const unsigned unseenHpBefore = live.continuation().world.creatures.at(3).ai.health;
+    require(activateInventoryArtifact(live, profile, 0u, hammerSlot),
+            "Thor's Hammer activated for unseen-target guard test");
+    require(live.continuation().world.creatures.at(3).ai.health == unseenHpBefore,
+            "GAP-512B-16 (0x00466f40): Thor's Hammer must not damage enemies unseen by caster");
+  }
+
+  // 3. GAP-512B-18 (0x004f06b0 Map::DeployPlacesOfPower): QuickBattle mode redirects chance == 100
+  //    PoP markers into the optional weighted pool, so quickBattlePlacesOfPower = 0 spawns 0 PoPs.
+  {
+    RealmBattleRequest qbReq;
+    qbReq.realm = "Celtic/Plains";
+    qbReq.section = "CPsec01";
+    qbReq.summonRoster = {1u};
+    qbReq.poolCapacity = 6;
+    qbReq.startingMana = 120;
+    qbReq.quickBattlePlacesOfPower = 0u;
+    const Profile qbZero = decodeInputs(loadRealmBattleInputs(installRoot, qbReq));
+    require(qbZero.mps.has_value() && qbZero.mps->powerPoints.empty(),
+            "GAP-512B-18 (0x004f06b0): QuickBattle quickBattlePlacesOfPower=0 must place 0 PoPs even when map has chance==100 markers");
+
+    qbReq.quickBattlePlacesOfPower = 3u;
+    const Profile qbThree = decodeInputs(loadRealmBattleInputs(installRoot, qbReq));
+    require(qbThree.mps.has_value() && !qbThree.mps->powerPoints.empty() &&
+                qbThree.mps->powerPoints.size() <= 3u,
+            "GAP-512B-18 (0x004f06b0): QuickBattle quickBattlePlacesOfPower=3 must respect cap");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -3544,6 +3736,7 @@ int main(int argc, char **argv) try {
   testCfgGuardTrapMutualExclusionAndDisenchantParity(installRoot);
   testPe32Gap1k16AndTacticalAiDriftParity(installRoot);
   testChasedRivalWizardCastsInsteadOfEndlessRetreat(installRoot);
+  testPe32CfgGuard512bWave2CombatDoorsQbParity(installRoot);
   std::cout << "native-wizard-wzd-ai-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

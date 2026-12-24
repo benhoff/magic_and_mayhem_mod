@@ -116,7 +116,9 @@ struct DoorInstance {
     bool blocksPassage() const;
     bool containsFootprintXY(Point p) const;
     bool containsCell(Point p) const;
-    bool isOrthogonallyAdjacentXY(const DoorInstance& other) const;
+    bool isOrthogonallyAdjacentXY(const DoorInstance& other,
+                                  std::int32_t mapWidth = 0,
+                                  std::int32_t mapHeight = 0) const;
     std::int32_t distanceXY(Point p) const;
     std::vector<Point> occupiedCells() const;
 };
@@ -171,6 +173,12 @@ public:
     const std::vector<DoorInstance>& doors() const { return doors_; }
     bool pe32RulesEnabled() const { return pe32RulesEnabled_; }
     void setPe32RulesEnabled(bool enabled) { pe32RulesEnabled_ = enabled; }
+    void setMapDimensions(std::int32_t width, std::int32_t height) {
+        mapWidth_ = width > 0 ? width : 0;
+        mapHeight_ = height > 0 ? height : 0;
+    }
+    std::int32_t mapWidth() const { return mapWidth_; }
+    std::int32_t mapHeight() const { return mapHeight_; }
 
     // Registers a door/gate instance, inheriting height/key defaults from catalog.
     std::uint32_t addDoor(DoorInstance spec);
@@ -256,6 +264,8 @@ private:
     std::uint64_t tick_ = 0;
     std::uint32_t nextDoorId_ = 1;
     bool pe32RulesEnabled_ = false;
+    std::int32_t mapWidth_ = 0;
+    std::int32_t mapHeight_ = 0;
     std::vector<DoorInstance> doors_;
 };
 

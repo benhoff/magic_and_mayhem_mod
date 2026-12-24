@@ -71,26 +71,34 @@ unsigned Combat::effectiveRangedSpell(const m::AutonomousCreature &a) const {
 
 int Combat::bestRangedOpponentSlot(const m::AutonomousCreature &a,
                                    unsigned spell) {
-  // Exact Chaos.exe Creature::FindRangedOpponent (0x00516540..0x005167f6):
-  //   score = max(0, 700 - target.hp - dist * 20)
-  //         + lrc * 5  (where lrc = 10 for species 8/20, else LRC_Matrix[a][b],
-  //                     / 3 if target.physical && !attacker.physical)
-  //         + (target is wizard ? 100 : 0)
-  //         + ((R250::Next() & 0x7fffffff) % 50)   // 0x0051674a
+  // Exact Chaos.exe Creature::FindRangedOpponent (0x005164f0..0x005167fe):
+  //   - Pre-scan guards (0x00516512..0x0051656c): mode == 0, non-levitated (or flier/anim3),
+  //     blockDE3 == 0, non-airborne Dragon (18), rangedDistance > 0.
+  //   - stopOnFirst (0x00516583..0x005165a3): when cooldown/readiness/motion is active,
+  //     probe only the first candidate passing score > bestScore, then exit (0x005167b3).
+  //   - bestScore initializes to -1 (0x00516506) so valid score == 0 targets are admitted.
+  if (a.mode != 0u || a.blockDE3 != 0u)
+    return -1;
+  const bool levitated =
+      (a.form != 0u) ||
+      (a.ai.slot < c.maintenance.size() && c.maintenance[a.ai.slot].status819 > 0u);
+  if (levitated && !a.formCapability && a.animationKind != 3u)
+    return -1;
   if (a.ai.type == 18u && a.ai.flying)
     return -1;
   const int maxDist = a.rangedDistance;
   if (maxDist <= 0)
     return -1;
+  const bool stopOnFirst = !canPe32ActorFireRanged(c, *p, a.ai.slot);
   const auto &nt = p->native.types.at(a.ai.type);
   int bestSlot = -1;
-  int bestScore = 0;
+  int bestScore = -1;
   for (const auto &b : c.world.creatures) {
     if (!b.ai.active || !b.ai.health || b.ai.slot == a.ai.slot)
       continue;
     if (c.world.relation.at(unsigned(a.ai.owner)).at(unsigned(b.ai.owner)) != 0)
       continue;
-    if (!b.ai.visible.at(unsigned(a.ai.owner)))
+    if (a.ai.owner < 0 || a.ai.owner >= 8 || !b.ai.visible.at(unsigned(a.ai.owner)))
       continue;
     const int dist = m::creatureDistance(a.ai.position, b.ai.position,
                                          c.world.dimensions);
@@ -111,19 +119,20 @@ int Combat::bestRangedOpponentSlot(const m::AutonomousCreature &a,
     score += int((m::nextRandom(c.native.random) & 0x7fffffffu) % 50u);
     if (score <= bestScore)
       continue;
-    if (!pe32WithinFineRange(c, *p, a, b, unsigned(maxDist) * 32u))
-      continue;
-    if (!hasClearProjectileShot(c, *p, a.ai.slot, b.ai.slot, spell))
-      continue;
-    bestScore = score;
-    bestSlot = int(b.ai.slot);
+    if (pe32WithinFineRange(c, *p, a, b, unsigned(maxDist) * 32u) &&
+        hasClearProjectileShot(c, *p, a.ai.slot, b.ai.slot, spell)) {
+      bestScore = score;
+      bestSlot = int(b.ai.slot);
+    }
+    if (stopOnFirst)
+      break;
   }
   return bestSlot;
 }
 
 bool Combat::findRangedOpponent(m::AutonomousCreature &a) {
   const unsigned spell = effectiveRangedSpell(a);
-  if (!spell || !canPe32ActorFireRanged(c, *p, a.ai.slot))
+  if (!spell)
     return false;
   const int bestSlot = bestRangedOpponentSlot(a, spell);
   if (bestSlot < 0)
@@ -136,6 +145,10 @@ bool Combat::rangedInRange(const m::AutonomousCreature &a,
                    const m::AutonomousCreature &target, unsigned rangeFine) {
   const unsigned spell = effectiveRangedSpell(a);
   if (!spell || !target.ai.active || !target.ai.health)
+    return false;
+  // Exact Chaos.exe Creature::HasClearShotAtCreature (0x00515680..0x00515694):
+  // require valid attacker owner [0..7] and target visible to attacker's owner.
+  if (a.ai.owner < 0 || a.ai.owner >= 8 || !target.ai.visible.at(unsigned(a.ai.owner)))
     return false;
   if (!pe32WithinFineRange(c, *p, a, target, rangeFine))
     return false;

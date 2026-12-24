@@ -1,4 +1,5 @@
 #include "combat_internal.hpp"
+#include "../../game/simulation/pe32_los_projectile.hpp"
 #include "../command-session/native_facing.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_sources.hpp"
@@ -558,21 +559,65 @@ Combat::ArtifactUseOutcome Combat::executeArtifactEffect(m::AutonomousCreature &
     }
     return ArtifactUseOutcome::triggered;
   case game::Pe32ObjectDispatchKind::thorsHammer: {
-    // Chaos.exe 0x00466f40: strike nearest living hostile within Data2 (20) tiles.
+    // Exact Chaos.exe 0x00466f40: strike nearest living hostile within Data2 (20) tiles
+    // passing Creature::HasClearShotAtCreature (0x00515620: visibility + clear LOS).
     m::AutonomousCreature *nearest = nullptr;
     int bestDist = act.areaRadius + 1;
+    const int maxRangeTiles = act.areaRadius > 0 ? act.areaRadius : 20;
+    const std::int32_t maxSubRange = static_cast<std::int32_t>(maxRangeTiles) << 5;
+    const auto dims = c.world.dimensions;
+    auto isVoxelBlocked = [&](std::int32_t tx, std::int32_t ty, std::int32_t tz,
+                              int vx, int vy, int vz) -> bool {
+      if (tz < 0 || tz >= dims.z || dims.x <= 0 || dims.y <= 0)
+        return true;
+      int wx = tx % dims.x;
+      if (wx < 0)
+        wx += dims.x;
+      int wy = ty % dims.y;
+      if (wy < 0)
+        wy += dims.y;
+      const std::size_t idx =
+          (std::size_t(tz) * std::size_t(dims.y) + std::size_t(wy)) *
+              std::size_t(dims.x) +
+          std::size_t(wx);
+      if (idx >= c.native.cells.size())
+        return true;
+      const auto &cell = c.native.cells[idx];
+      if (cell.kind == 0u || cell.kind >= p->native.terrain.size())
+        return false;
+      game::Pe32VoxelMask32 mask{};
+      for (std::size_t i = 0u; i < 32u; ++i)
+        mask[i] = std::to_integer<std::uint8_t>(p->native.terrain[cell.kind].unknown_00[i]);
+      return game::pe32IsTerrainVoxelSolid(mask, vx, vy, vz);
+    };
+    const int srcZ = std::min(dims.z - 1, a.ai.position.z + std::max<int>(1, int(a.height) - 1));
+    const game::Pe32IntVec3 losStart{
+        a.ai.position.x * 32 + 16, a.ai.position.y * 32 + 16, srcZ * 16};
     for (auto &other : c.world.creatures) {
       if (!other.ai.active || !other.ai.health || other.ai.slot == a.ai.slot)
         continue;
       if (c.world.relation.at(unsigned(a.ai.owner))
               .at(unsigned(other.ai.owner)) != 0)
         continue;
+      if (a.ai.owner < 0 || a.ai.owner >= 8 ||
+          !other.ai.visible.at(unsigned(a.ai.owner)))
+        continue;
       const int dist = m::creatureDistance(
           a.ai.position, other.ai.position, c.world.dimensions);
-      if (dist <= act.areaRadius && dist < bestDist) {
-        bestDist = dist;
-        nearest = &other;
-      }
+      if (dist > maxRangeTiles || dist >= bestDist)
+        continue;
+      const int dstZ =
+          std::min(dims.z - 1, other.ai.position.z + std::max<int>(1, int(other.height) - 1));
+      const game::Pe32IntVec3 losEnd{
+          other.ai.position.x * 32 + 16, other.ai.position.y * 32 + 16, dstZ * 16};
+      const bool clearLos = game::pe32TraceLineOfSightQuarterSub(
+          losStart, losEnd, maxSubRange, dims.x, dims.y, isVoxelBlocked,
+          [](std::int32_t, std::int32_t, std::int32_t) { return false; },
+          /*ignoreMist=*/true);
+      if (!clearLos)
+        continue;
+      bestDist = dist;
+      nearest = &other;
     }
     if (nearest) {
       typedDamage(*nearest, act.areaDamage > 0 ? act.areaDamage : 29,

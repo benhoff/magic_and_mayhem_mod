@@ -692,10 +692,17 @@ PersistenceResult<SpellRecipeCatalog> decodeSpellRecipeCatalog(const Config& mit
                 rec.name = gsec->title;
         }
         if (const auto* wt = mitemsCfg.find(sec, "SelectionWeight")) {
-            if (const auto wv = parseInt(*wt))
-                rec.selectionWeight = *wv;
+            if (const auto wv = parseInt(*wt)) {
+                // Exact Chaos.exe 0x00575007: clamp SelectionWeight to [0, 100]
+                // (clamping Brimstone 150, Mandrake 200, Holly 150 -> 100; total = 1,490).
+                rec.selectionWeight = std::clamp(*wv, 0, 100);
+            }
         }
-        rec.spells = {*law, *neu, *cha};
+        // Exact Chaos.exe 0x00574dd5: clamp spell IDs >= 92 to NO_SPELL sentinel 92 (0x5c).
+        auto clampMitemSpell = [](std::uint32_t sp) -> std::uint32_t {
+            return sp >= 92u ? 92u : sp;
+        };
+        rec.spells = {clampMitemSpell(*law), clampMitemSpell(*neu), clampMitemSpell(*cha)};
         catalog.ingredients[i] = std::move(rec);
     }
 

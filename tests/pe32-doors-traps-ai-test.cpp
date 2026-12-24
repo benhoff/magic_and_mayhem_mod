@@ -34,12 +34,15 @@ void testPe32DoorRules() {
                 pe32DoorClampU16Cap(20000) == 9999,
             "pe32DoorClampU16Cap [0, 9999] mismatch");
 
-    // 0x004F36EA vertical span multiplier & slice count.
+    // 0x004F36EA vertical span multiplier & exact Height slice count (GAP-512B-30):
+    // 0x004f372c computes limit = Height * ebx and increments acc += ebx each iteration
+    // while stepping z += 1, executing exactly Height iterations regardless of spanMultiplier.
     require(pe32DoorSpanMultiplier(10, 10, 20) == 1, "a == b must yield span multiplier 1");
     require(pe32DoorSpanMultiplier(10, 12, 10) == 2, "a == c must yield span multiplier 2");
     require(pe32DoorSpanMultiplier(10, 12, 14) == 4, "otherwise must yield span multiplier 4");
-    require(pe32DoorClearSliceCount(4, 10, 12, 14) == 16, "4 * 4 = 16 cleared slices");
-    require(pe32DoorClearSliceCount(99, 10, 10, 20) == 10, "clamped height 10 * 1 = 10");
+    require(pe32DoorClearSliceCount(4, 10, 12, 14) == 4,
+            "0x004f372c..0x004f37c4 clears exactly Height (4) slices");
+    require(pe32DoorClearSliceCount(99, 10, 10, 20) == 10, "clamped height 10 clears 10 slices");
 
     // 0x0048797D post-load flag pass and 0x004F3766 flag clear.
     require(pe32DoorPostLoadTileFlags(0x0001u, true, -1) == 0x0081u,
@@ -74,6 +77,20 @@ void testPe32DoorRules() {
         const auto res = pe32DoorCanOpenTile(kPe32DoorTileFlagLocked, 1, {}, true);
         require(res.canOpen && !res.matchedInventorySlot.has_value(),
                 "cheat override must unlock locked door");
+    }
+    // GAP-512B-31 (0x0050f963..0x0050f97a): Hand of Glory (16) has 3 charges, Key (51) has 1.
+    {
+        Pe32DoorInventorySlot handOfGlory{16, true, kPe32DoorKeyMultiUseCharges};
+        require(!pe32DoorConsumeKeyUse(handOfGlory) && handOfGlory.active && handOfGlory.usesLeft == 2,
+                "Hand of Glory use 1/3 must keep slot active with 2 usesLeft");
+        require(!pe32DoorConsumeKeyUse(handOfGlory) && handOfGlory.active && handOfGlory.usesLeft == 1,
+                "Hand of Glory use 2/3 must keep slot active with 1 usesLeft");
+        require(pe32DoorConsumeKeyUse(handOfGlory) && !handOfGlory.active && handOfGlory.usesLeft == 0,
+                "Hand of Glory use 3/3 must deplete and deactivate slot");
+
+        Pe32DoorInventorySlot singleKey{51, true, 1};
+        require(pe32DoorConsumeKeyUse(singleKey) && !singleKey.active && singleKey.usesLeft == 0,
+                "single-use Key (51) must deplete on first use");
     }
 }
 

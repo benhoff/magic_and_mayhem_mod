@@ -287,7 +287,12 @@ bool Combat::knockback(m::AutonomousCreature &a,
   cs::NativeCreatureGeometry g(c, p->native);
   auto r = m::admitKnockback(
       input, m::nextRandom(c.native.random),
-      [&](auto q) { return g.legal(a, q); },
+      [&](auto q) {
+        // Exact Chaos.exe 0x00521396 -> 0x00514360 (Creature::AcceptMove):
+        // validates step/cliff legality (0x004f3990) and diagonal corner occupancy.
+        unsigned cat = 0u;
+        return g.move(a, a.ai.position, q, cat);
+      },
       [&](auto q) {
         return cs::immediateNativeRoute(c,p->native,a,q,a.routeMode);
       });

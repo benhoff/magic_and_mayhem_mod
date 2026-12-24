@@ -105,6 +105,25 @@ void CampaignMissionSession::applyDoorStepResult(const game::DoorStepResult &ste
   if (!step.terrainDeltas.empty())
     applyDoorTerrainDeltas(step.terrainDeltas);
   for (const auto &[actorName, keyId] : step.consumedKeys) {
+    // Exact Chaos.exe 0x0050f9b2..0x0050f9c5: decrement multi-use key (+0x10 usesLeft)
+    // and only remove key from inventory once usesLeft reaches 0 (Hand of Glory 0x10 = 3 uses).
+    game::Pe32DoorInventorySlot slot{};
+    slot.objectId = keyId;
+    slot.active = true;
+    auto it = keyUsesRemaining_.find(keyId);
+    if (it == keyUsesRemaining_.end()) {
+      slot.usesLeft = (keyId == game::kPe32DoorKeyMultiUseObjectId)
+                          ? game::kPe32DoorKeyMultiUseCharges
+                          : 1;
+    } else {
+      slot.usesLeft = it->second;
+    }
+    const bool depleted = game::pe32DoorConsumeKeyUse(slot);
+    if (!depleted) {
+      keyUsesRemaining_[keyId] = slot.usesLeft;
+      continue;
+    }
+    keyUsesRemaining_.erase(keyId);
     gainedItems_.erase(keyId);
     if (auto *actor = findActorMutable(actorName)) {
       actor->artefacts.erase(
@@ -129,6 +148,7 @@ std::size_t CampaignMissionSession::registerScriptDoors(
     std::uint32_t defaultDoorTypeId,
     bool doorsAndGatesOnly) {
   const auto dims = session_.continuation().world.dimensions;
+  doors_.setMapDimensions(dims.x, dims.y);
   game::DoorGateSystem staged(config_.doorCatalog);
   const std::size_t found = staged.registerDoorsFromScript(
       script, areas, defaultDoorTypeId, doorsAndGatesOnly);

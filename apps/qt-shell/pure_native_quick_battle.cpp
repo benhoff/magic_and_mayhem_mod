@@ -4,6 +4,8 @@
 #include "pure_native_scenarios.hpp"
 
 #include "../../assets/asset_file.hpp"
+#include "../../assets/grimoire_catalog.hpp"
+#include "../../game/simulation/pe32_progression_rules.hpp"
 #include "pure_native_quick_battle.hpp"
 #include <QFile>
 #include <QRegularExpression>
@@ -77,12 +79,60 @@ int snapToRange(int value, int minVal, int maxVal, int step) {
   return minVal + ((clamped - minVal + step / 2) / step) * step;
 }
 
-const std::vector<unsigned> &fullSpellbookIngredientOrder() {
-  static const std::vector<unsigned> kOrder = {
-      1u, 2u, 5u, 6u, 7u, 8u, 12u, 13u, 14u, 15u, 16u,
-      17u, 18u, 0u, 3u, 4u, 9u, 10u, 11u, 19u, 20u,
-  };
-  return kOrder;
+bool isFullSpellbookNonSummonIngredient(unsigned id) {
+  switch (id) {
+  case 1u:
+  case 2u:
+  case 5u:
+  case 6u:
+  case 7u:
+  case 8u:
+  case 12u:
+  case 13u:
+  case 14u:
+  case 15u:
+  case 16u:
+  case 17u:
+  case 18u:
+    return true;
+  default:
+    return false;
+  }
+}
+
+std::array<mnm::game::Pe32QuickBattleMitemEntry, mnm::game::kPe32QuickBattleMitemCount>
+buildQuickBattleMitemEntries(const std::filesystem::path &assetsRoot, bool restrictedRoster) {
+  auto entries = mnm::game::canonicalPe32QuickBattleMitemTable();
+  if (!assetsRoot.empty()) {
+    auto storeRes = mnm::assets::AssetStore::create(assetsRoot);
+    if (const auto *store = std::get_if<mnm::assets::AssetStore>(&storeRes)) {
+      auto recipesRes = mnm::assets::loadSpellRecipeCatalog(*store);
+      if (const auto *recipes = std::get_if<mnm::assets::SpellRecipeCatalog>(&recipesRes)) {
+        for (std::size_t i = 0u; i < entries.size(); ++i) {
+          const auto &rec = recipes->ingredients[i];
+          entries[i].selectionWeight = rec.selectionWeight;
+          entries[i].spellIds = rec.spells;
+          for (std::size_t a = 0u; a < 3u; ++a) {
+            const std::uint32_t sid = rec.spells[a];
+            if (sid < mnm::game::kPe32MitemNoSpellSentinel) {
+              if (const auto *sp = recipes->findSpell(sid))
+                entries[i].spellManaCosts[a] =
+                    sp->manaCost > 0 ? static_cast<std::uint32_t>(sp->manaCost) : 0u;
+            }
+          }
+        }
+      }
+    }
+  }
+  if (restrictedRoster) {
+    // When the player selected a restricted/custom creature roster, exclude the 8
+    // summon-producing ingredients so we do not silently add extra summons beyond the roster.
+    for (std::size_t i = 0u; i < entries.size(); ++i) {
+      if (!isFullSpellbookNonSummonIngredient(static_cast<unsigned>(i)))
+        entries[i].selectionWeight = 0;
+    }
+  }
+  return entries;
 }
 
 const std::vector<unsigned> &fullSpellbookExtraSpells() {
@@ -704,17 +754,25 @@ bool buildQuickBattleEmbeddedSpec(const PureNativeQuickBattleConfig &config,
         std::clamp(config.talismans[1], 0u, 7u),
         std::clamp(config.talismans[2], 0u, 7u),
     };
-    const auto &order = fullSpellbookIngredientOrder();
-    // First 13 entries in fullSpellbookIngredientOrder() are non-summon ingredients;
-    // when the player selected a restricted/custom creature roster, avoid silently
-    // adding extra summon-producing ingredients beyond the requested roster.
+    // Exact PE32 0x005751b0 weighted without-replacement sampling over mitems.cfg
+    // (clamped SelectionWeight [0, 100], all 3 spells ManaCost <= startingMana).
+    // When the player selected a restricted/custom creature roster, exclude the 8
+    // summon-producing ingredients so we do not silently add extra summons beyond the roster.
     const bool restrictedRoster =
         config.rosterPreset != QuickBattleRosterPreset::All23 &&
         config.rosterPreset != QuickBattleRosterPreset::MapDefault;
-    const std::size_t maxGrant = restrictedRoster ? std::min<std::size_t>(13u, order.size())
-                                                  : order.size();
-    const std::size_t grantCount = std::min<std::size_t>(config.magicItems, maxGrant);
-    spec.spellbox.grantIngredients.assign(order.begin(), order.begin() + std::ptrdiff_t(grantCount));
+    const auto mitemTable = buildQuickBattleMitemEntries(assetsRoot, restrictedRoster);
+    std::uint32_t rngState = config.seed != 0u ? config.seed : 0x6d6e6d31u;
+    auto nextRng = [&rngState]() -> std::uint32_t {
+      rngState = rngState * 1664525u + 1013904223u;
+      return rngState;
+    };
+    const auto sampled = mnm::game::pe32SampleQuickBattleMagicItems(
+        mitemTable, static_cast<std::int32_t>(config.magicItems), mana, nextRng);
+    spec.spellbox.grantIngredients.clear();
+    spec.spellbox.grantIngredients.reserve(sampled.pickedIds.size());
+    for (const std::uint32_t id : sampled.pickedIds)
+      spec.spellbox.grantIngredients.push_back(static_cast<unsigned>(id));
     spec.spellbox.extraSpells = fullSpellbookExtraSpells();
   } else {
     spec.fullSpellbookOverride = false;

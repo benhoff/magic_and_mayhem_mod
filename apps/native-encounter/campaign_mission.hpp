@@ -452,6 +452,7 @@ private:
   std::vector<ChangedLocationSnapshot> changedLocationSnapshots_;
   std::set<std::uint32_t> knownActiveWorldObjects_;
   std::set<std::int32_t> gainedItems_;
+  std::map<std::int32_t, std::int32_t> keyUsesRemaining_;
   std::set<std::int32_t> usedArtefacts_;
   std::set<std::int32_t> pickedUpArtefacts_;
   std::set<std::uint32_t> awardedIngredients_;

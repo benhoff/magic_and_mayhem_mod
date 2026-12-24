@@ -3,6 +3,7 @@
 #include "../game/simulation/difficulty_artifacts.hpp"
 #include "../game/simulation/grimoire_research.hpp"
 #include "../game/simulation/pe32_progression_rules.hpp"
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -371,6 +372,71 @@ void testBatch7WizardPoolVoiceQueueAndSlotsLt100B() {
     CHECK(q.count == 0 && q.cursor == 0);
 }
 
+void testQuickBattleMitemsSampler() {
+    // GAP-512B-19: exact 0x00574c70 spell-ID clamp, 0x00574f50 SelectionWeight clamp [0, 100],
+    // and 0x005751b0 weighted without-replacement sampler.
+    CHECK(pe32ClampMitemSpellId(-1) == 92u);
+    CHECK(pe32ClampMitemSpellId(0) == 0u);
+    CHECK(pe32ClampMitemSpellId(91) == 91u);
+    CHECK(pe32ClampMitemSpellId(92) == 92u);
+    CHECK(pe32ClampMitemSpellId(150) == 92u);
+
+    CHECK(pe32ClampMitemSelectionWeight(-5) == 0);
+    CHECK(pe32ClampMitemSelectionWeight(0) == 0);
+    CHECK(pe32ClampMitemSelectionWeight(40) == 40);
+    CHECK(pe32ClampMitemSelectionWeight(100) == 100);
+    CHECK(pe32ClampMitemSelectionWeight(150) == 100);
+    CHECK(pe32ClampMitemSelectionWeight(200) == 100);
+
+    auto table = canonicalPe32QuickBattleMitemTable();
+    std::int32_t clampedSum = 0;
+    for (const auto& entry : table)
+        clampedSum += pe32ClampMitemSelectionWeight(entry.selectionWeight);
+    CHECK(clampedSum == 1490);
+
+    // Clamp requestedCount to [0, 21] and verify without-replacement distinct draws.
+    std::uint32_t rng = 0x12345678u;
+    auto nextRng = [&rng]() -> std::uint32_t {
+        rng = rng * 1664525u + 1013904223u;
+        return rng;
+    };
+    const auto all21 = pe32SampleQuickBattleMagicItems(table, 99, 1000u, nextRng);
+    CHECK(all21.clampedCount == 21);
+    CHECK(all21.eligibleCount == 21);
+    CHECK(all21.eligibleTotalWeight == 1490);
+    CHECK(all21.pickedIds.size() == 21u);
+    {
+        auto sorted = all21.pickedIds;
+        std::sort(sorted.begin(), sorted.end());
+        for (std::uint32_t i = 0u; i < 21u; ++i)
+            CHECK(sorted[i] == i);
+    }
+
+    // Negative/zero requestedCount -> 0 picks.
+    CHECK(pe32SampleQuickBattleMagicItems(table, -3, 1000u, nextRng).pickedIds.empty());
+    CHECK(pe32SampleQuickBattleMagicItems(table, 0, 1000u, nextRng).pickedIds.empty());
+
+    // Mana-limit filter (0x0057529c..0x005752d5): any spell > manaLimit excludes item;
+    // weight <= 0 also excludes item.
+    table[0].selectionWeight = 0;
+    table[1].spellManaCosts = {10u, 80u, 20u}; // Neutral 80 > 50 -> excluded
+    table[2].spellManaCosts = {50u, 50u, 50u}; // All <= 50 -> eligible
+    const auto filtered = pe32SampleQuickBattleMagicItems(table, 21, 50u, nextRng);
+    CHECK(filtered.eligibleCount == 19);
+    CHECK(filtered.pickedIds.size() == 19u);
+    CHECK(std::find(filtered.pickedIds.begin(), filtered.pickedIds.end(), 0u) ==
+          filtered.pickedIds.end());
+    CHECK(std::find(filtered.pickedIds.begin(), filtered.pickedIds.end(), 1u) ==
+          filtered.pickedIds.end());
+    CHECK(std::find(filtered.pickedIds.begin(), filtered.pickedIds.end(), 2u) !=
+          filtered.pickedIds.end());
+
+    // Deterministic roll selection: roll 0 selects first eligible item (item 2),
+    // second roll 0 selects next remaining item (item 3).
+    const auto det = pe32SampleQuickBattleMagicItems(table, 2, 50u, []() { return 0u; });
+    CHECK(det.pickedIds.size() == 2u && det.pickedIds[0] == 2u && det.pickedIds[1] == 3u);
+}
+
 } // namespace
 
 int main() {
@@ -383,6 +449,7 @@ int main() {
     testWizardLevelsRankBoostersAndDeathManaRefund();
     testPlaythroughSessionPe32ModeEndToEnd();
     testBatch7WizardPoolVoiceQueueAndSlotsLt100B();
+    testQuickBattleMitemsSampler();
     std::cout << "pe32-progression-rules-test: ALL PASSED\n";
     return 0;
 }

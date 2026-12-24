@@ -111,7 +111,9 @@ assets::SpellRecipeCatalog canonicalInstalledSpellRecipes() {
 
     assets::SpellRecipeCatalog cat;
     for (std::uint32_t i = 0; i < assets::kIngredientCount; ++i) {
-        cat.ingredients[i] = {i, kItems[i].name, kItems[i].weight,
+        // Exact 0x00574f50 SelectionWeight clamp [0, 100] (clamped sum = 1,490).
+        cat.ingredients[i] = {i, kItems[i].name,
+                              pe32ClampMitemSelectionWeight(kItems[i].weight),
                               {kItems[i].law, kItems[i].neutral, kItems[i].chaos}};
         for (std::uint32_t al = 0; al < 3u; ++al) {
             const std::uint32_t sp = cat.ingredients[i].spells[al];

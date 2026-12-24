@@ -402,8 +402,8 @@ void testPe32DoorRulesAndCollapseTraps() {
     right.requiredObjectNum = 51;
     const auto rightId = sys.addDoor(right);
 
-    require(sys.findDoor(leftId)->occupiedCells().size() == 8u,
-            "PE32 spanMultiplier=2 on Height=4 must occupy 8 vertical slices");
+    require(sys.findDoor(leftId)->occupiedCells().size() == 4u,
+            "PE32 OpenDoor (0x004f372c..0x004f37c4) clears exactly Height (4) vertical slices");
 
     // Non-wizard creature (species 1 = Redcap) cannot unlock locked door even carrying key 51.
     DoorActorProbe redcap{"Redcap", 0, {10, 9, 1}, true, {51}, 1, false};
@@ -425,8 +425,42 @@ void testPe32DoorRulesAndCollapseTraps() {
             saw813 = true;
     }
     require(saw813, "PE32 OpenDoor must emit hardcoded sound 813 (0x032D)");
-    require(chainOut.terrainDeltas.size() == 16u,
-            "opening both 1x1x8 leaves must emit 16 passable terrain deltas");
+    require(chainOut.terrainDeltas.size() == 8u,
+            "opening both 1x1x4 leaves must emit 8 passable terrain deltas");
+
+    // GAP-512B-31: toroidal XY wrap across map seam (x=0 <-> x=31) for proximity & chain.
+    {
+        DoorGateSystem wrapSys;
+        wrapSys.setPe32RulesEnabled(true);
+        wrapSys.setMapDimensions(32, 32);
+
+        DoorInstance westSeam;
+        westSeam.doorTypeId = 0u;
+        westSeam.name = "West Seam Leaf";
+        westSeam.minCorner = {0, 5, 1};
+        westSeam.maxCorner = {0, 5, 1};
+        westSeam.tileHeight = 2;
+        westSeam.lockMode = DoorLockMode::unlocked;
+        const auto westId = wrapSys.addDoor(westSeam);
+
+        DoorInstance eastSeam;
+        eastSeam.doorTypeId = 0u;
+        eastSeam.name = "East Seam Leaf";
+        eastSeam.minCorner = {31, 5, 1};
+        eastSeam.maxCorner = {31, 5, 1};
+        eastSeam.tileHeight = 2;
+        eastSeam.lockMode = DoorLockMode::unlocked;
+        const auto eastId = wrapSys.addDoor(eastSeam);
+
+        // Actor at x=31, y=4 is diagonally/orthogonally adjacent across wrap to (0, 5).
+        DoorActorProbe seamWalker{"Cornelius", 0, {31, 4, 1}, true, {}, 0, false};
+        DoorStepResult wrapOut;
+        require(wrapSys.tryOpen(westId, seamWalker, &wrapOut) == DoorInteractionResult::opened,
+                "toroidal XY wrap must accept proximity across map x=31 <-> x=0 seam");
+        require(wrapSys.findDoor(westId)->state == DoorState::open &&
+                    wrapSys.findDoor(eastId)->state == DoorState::open,
+                "toroidal XY wrap must chain orthogonal door open across x=0 <-> x=31 seam");
+    }
 
     // Greek Arena COLLAPSE terrain trap registers and destroys door cleanly.
     ScenarioAreaIndex areas;

@@ -929,6 +929,15 @@ bool canPe32ActorFireRanged(const cs::Continuation &c, const Profile &p,
   const auto &a = c.world.creatures[slot];
   if (!a.ai.active || !a.ai.health)
     return false;
+  // Exact Chaos.exe 0x00516512..0x0051653e: stunned/special mode, levitated non-flier
+  // (+0x798 / status819 without flight capability or animationKind==3), and blockDE3 block ranged fire.
+  if (a.mode != 0u || a.blockDE3 != 0u)
+    return false;
+  const bool levitated =
+      (a.form != 0u) ||
+      (slot < c.maintenance.size() && c.maintenance[slot].status819 > 0u);
+  if (levitated && !a.formCapability && a.animationKind != 3u)
+    return false;
   const auto &e = c.execution[slot];
   game::simulation::Pe32CreatureSpeciesTraits traits{};
   traits.speciesId = int(a.ai.type);

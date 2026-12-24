@@ -199,9 +199,10 @@ const char* doorLockModeName(DoorLockMode mode) {
 }
 
 std::int32_t DoorInstance::effectiveTileHeight() const {
+    // Exact Chaos.exe 0x004f372c..0x004f37c4: Map::OpenDoor computes limit = Height * spanMultiplier
+    // AND increments acc += spanMultiplier per slice (z += 1), clearing exactly Height slices.
     const std::int32_t baseH = std::max<std::int32_t>(1, tileHeight);
-    const std::int32_t mult = std::max<std::int32_t>(1, spanMultiplier);
-    return std::min<std::int32_t>(baseH * mult, DoorGateSystem::kMaxTileHeight);
+    return std::min<std::int32_t>(baseH, DoorGateSystem::kMaxTileHeight);
 }
 
 std::uint16_t DoorInstance::pe32TileFlags() const {
@@ -231,13 +232,31 @@ bool DoorInstance::containsCell(Point p) const {
            p.z >= minCorner.z && p.z < minCorner.z + h;
 }
 
-bool DoorInstance::isOrthogonallyAdjacentXY(const DoorInstance& other) const {
+bool DoorInstance::isOrthogonallyAdjacentXY(const DoorInstance& other,
+                                            std::int32_t mapWidth,
+                                            std::int32_t mapHeight) const {
     if (minCorner.z != other.minCorner.z)
         return false;
+    auto wrapCoord = [](std::int32_t v, std::int32_t span) -> std::int32_t {
+        if (span <= 0)
+            return v;
+        std::int32_t r = v % span;
+        return r < 0 ? r + span : r;
+    };
     const bool overlapX = minCorner.x <= other.maxCorner.x && other.minCorner.x <= maxCorner.x;
     const bool overlapY = minCorner.y <= other.maxCorner.y && other.minCorner.y <= maxCorner.y;
-    const bool touchX = (maxCorner.x + 1 == other.minCorner.x) || (other.maxCorner.x + 1 == minCorner.x);
-    const bool touchY = (maxCorner.y + 1 == other.minCorner.y) || (other.maxCorner.y + 1 == minCorner.y);
+    const bool touchX =
+        (maxCorner.x + 1 == other.minCorner.x) ||
+        (other.maxCorner.x + 1 == minCorner.x) ||
+        (mapWidth > 0 &&
+         (wrapCoord(maxCorner.x + 1, mapWidth) == wrapCoord(other.minCorner.x, mapWidth) ||
+          wrapCoord(other.maxCorner.x + 1, mapWidth) == wrapCoord(minCorner.x, mapWidth)));
+    const bool touchY =
+        (maxCorner.y + 1 == other.minCorner.y) ||
+        (other.maxCorner.y + 1 == minCorner.y) ||
+        (mapHeight > 0 &&
+         (wrapCoord(maxCorner.y + 1, mapHeight) == wrapCoord(other.minCorner.y, mapHeight) ||
+          wrapCoord(other.maxCorner.y + 1, mapHeight) == wrapCoord(minCorner.y, mapHeight)));
     return (touchX && overlapY) || (touchY && overlapX);
 }
 
@@ -500,7 +519,7 @@ void DoorGateSystem::openOrthogonalNeighborsPe32(std::uint32_t seedDoorId,
                 neighbor.lockMode == DoorLockMode::scriptSealed) {
                 continue;
             }
-            if (!snapshot.isOrthogonallyAdjacentXY(neighbor))
+            if (!snapshot.isOrthogonallyAdjacentXY(neighbor, mapWidth_, mapHeight_))
                 continue;
             neighbor.lockMode = DoorLockMode::unlocked;
             neighbor.state = DoorState::open;
@@ -523,8 +542,17 @@ bool DoorGateSystem::actorMatchesPe32Proximity(const DoorInstance& door,
         actor.position.z >= door.minCorner.z + h + 1) {
         return false;
     }
+    auto wrapCoord = [](std::int32_t v, std::int32_t span) -> std::int32_t {
+        if (span <= 0)
+            return v;
+        std::int32_t r = v % span;
+        return r < 0 ? r + span : r;
+    };
     for (const auto& [dx, dy] : offsets) {
-        const Point probe{actor.position.x + dx, actor.position.y + dy, door.minCorner.z};
+        const Point probe{
+            mapWidth_ > 0 ? wrapCoord(actor.position.x + dx, mapWidth_) : (actor.position.x + dx),
+            mapHeight_ > 0 ? wrapCoord(actor.position.y + dy, mapHeight_) : (actor.position.y + dy),
+            door.minCorner.z};
         if (door.containsFootprintXY(probe))
             return true;
     }

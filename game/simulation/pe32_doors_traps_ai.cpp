@@ -275,7 +275,12 @@ std::int32_t pe32DoorClearSliceCount(std::int32_t height,
                                      std::int32_t tileA,
                                      std::int32_t tileB,
                                      std::int32_t tileC) noexcept {
-    return pe32DoorClampHeight(height) * pe32DoorSpanMultiplier(tileA, tileB, tileC);
+    // Exact Chaos.exe 0x004f372c..0x004f37c4: limit = Height * spanMultiplier and
+    // loop counter increments by spanMultiplier per slice (add eax, ebx; inc ebp),
+    // so exactly Height slices are cleared regardless of spanMultiplier (1/2/4).
+    const std::int32_t mult = pe32DoorSpanMultiplier(tileA, tileB, tileC);
+    const std::int32_t clampedH = pe32DoorClampHeight(height);
+    return mult > 0 ? clampedH : 0;
 }
 
 bool pe32DoorIsWizardSpecies(std::int32_t speciesId) noexcept {
@@ -287,6 +292,18 @@ bool pe32DoorIsWizardSpecies(std::int32_t speciesId) noexcept {
 bool pe32DoorIsKeyObject(std::int32_t objectId) noexcept {
     return objectId == kPe32DoorKeySingleUseObjectId ||
            objectId == kPe32DoorKeyMultiUseObjectId;
+}
+
+bool pe32DoorConsumeKeyUse(Pe32DoorInventorySlot& slot) noexcept {
+    if (!slot.active)
+        return false;
+    if (slot.usesLeft > 1) {
+        --slot.usesLeft;
+        return false;
+    }
+    slot.usesLeft = 0;
+    slot.active = false;
+    return true;
 }
 
 std::uint16_t pe32DoorPostLoadTileFlags(std::uint16_t existingFlags,
@@ -309,8 +326,10 @@ Pe32DoorOpenCheck pe32DoorCanOpenTile(
 
     if (isLocked && pe32DoorIsWizardSpecies(speciesId)) {
         for (std::size_t idx = 0; idx < inventory.size(); ++idx) {
-            if (inventory[idx].active && pe32DoorIsKeyObject(inventory[idx].objectId))
+            if (inventory[idx].active && inventory[idx].usesLeft > 0 &&
+                pe32DoorIsKeyObject(inventory[idx].objectId)) {
                 return {true, idx};
+            }
         }
     }
     if (isUnlocked || cheatOverride)

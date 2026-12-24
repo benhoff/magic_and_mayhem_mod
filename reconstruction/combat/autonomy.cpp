@@ -266,7 +266,9 @@ bool immediateOpponent(AutonomousCreature &a, const AutonomousWorld &w,
       a.blockDE3 || a.block71c || a.block723)
     return false;
   std::optional<std::uint32_t> best;
-  std::int32_t score = 0;
+  // Exact Chaos.exe 0x00516239: bestScore starts at -1 (0xffffffff) so a valid
+  // adjacent hostile scoring 0 (hp>=500, hth==0, non-wizard, rand%50==0) passes 0x00516497.
+  std::int32_t score = -1;
   for (const auto &b : w.creatures) {
     if (!b.ai.active || b.ai.slot == a.ai.slot || !hostile(a, b, w) ||
         !b.ai.health)

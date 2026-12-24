@@ -239,6 +239,8 @@ void buildMpsSummaryAndProjectMap(DecodedRealmBattleInputs &d, Profile &p) {
     };
     std::vector<PowerPointCandidate> selectedPoPs;
     std::vector<OptionalPoPEntry> optEntries;
+    std::set<std::tuple<int, int, int>> occupiedPoPCells;
+    const bool isQuickBattleMode = d.quickBattlePlacesOfPower.has_value();
     int totalWeight = 0;
     for (const auto &item : d.mps.placements) {
       if (item.kind != assets::MpsKind::artifact || item.parameters[0] != 61)
@@ -248,15 +250,22 @@ void buildMpsSummaryAndProjectMap(DecodedRealmBattleInputs &d, Profile &p) {
         continue;
       if (isTerrainClass16(pos))
         break;
+      const auto cellKey = std::make_tuple(pos.x, pos.y, pos.z);
+      if (occupiedPoPCells.count(cellKey) != 0u)
+        continue;
       const unsigned variant = unsigned(std::clamp(item.parameters[2], 0, 1));
       const int chance = item.parameters[1];
-      if (chance == 100) {
+      // Exact Chaos.exe 0x004f07da/0x004f07df: in Quick Battle / Multiplayer (mode 1 or 2),
+      // redirect chance == 100 PoP markers into the optional weighted random pool instead
+      // of greedily placing them in pass 1.
+      if (chance == 100 && !isQuickBattleMode) {
         if (selectedPoPs.size() < popCap) {
+          occupiedPoPCells.insert(cellKey);
           selectedPoPs.push_back({pos, variant, chance});
           if (selectedPoPs.size() >= popCap)
             break;
         }
-      } else {
+      } else if (chance > 0) {
         totalWeight += chance;
         optEntries.push_back({totalWeight, {pos, variant, chance}});
       }
@@ -266,8 +275,12 @@ void buildMpsSummaryAndProjectMap(DecodedRealmBattleInputs &d, Profile &p) {
           int((cs::model::nextRandom(mapRng) & 0x7fffffffu) % unsigned(totalWeight));
       ++summary.popRngDraws;
       std::size_t picked = optEntries.size();
+      int running = 0;
       for (std::size_t i = 0; i < optEntries.size(); ++i) {
-        if (r < optEntries[i].cumWeight) {
+        if (optEntries[i].cumWeight < 0)
+          continue;
+        running += optEntries[i].cand.chance;
+        if (r < running) {
           picked = i;
           break;
         }
@@ -276,7 +289,11 @@ void buildMpsSummaryAndProjectMap(DecodedRealmBattleInputs &d, Profile &p) {
         break;
       optEntries[picked].cumWeight = -1;
       totalWeight -= optEntries[picked].cand.chance;
-      selectedPoPs.push_back(optEntries[picked].cand);
+      const auto &pickedCand = optEntries[picked].cand;
+      const auto cellKey =
+          std::make_tuple(pickedCand.ground.x, pickedCand.ground.y, pickedCand.ground.z);
+      if (occupiedPoPCells.insert(cellKey).second)
+        selectedPoPs.push_back(pickedCand);
     }
 
     // Exact Chaos.exe 0x004f09e0 Map::GetWizardStartPos (GAP-1K-08):

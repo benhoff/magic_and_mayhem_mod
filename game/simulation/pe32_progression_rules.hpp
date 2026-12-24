@@ -2,9 +2,11 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace mnm::game {
 
@@ -297,5 +299,65 @@ struct Pe32WorldObjQueue {
     bool peekFirst(Pe32WorldObjQueueEntry& out) noexcept;         // 0x004c1d80
     bool push(const Pe32WorldObjQueueEntry& entry) noexcept;      // 0x004c1e10
 };
+
+// ---------------------------------------------------------------------------
+// Exact QuickBattle mitems.cfg spell-ID clamp (0x00574c70), SelectionWeight
+// clamp (0x00574f50), and weighted without-replacement sampler (0x005751b0)
+// ---------------------------------------------------------------------------
+
+inline constexpr std::size_t kPe32QuickBattleMitemCount = 21u;   // 0x15 (Item_0..Item_20)
+inline constexpr std::uint32_t kPe32MitemNoSpellSentinel = 92u;  // 0x5c
+inline constexpr std::int32_t kPe32MitemWeightMax = 100;         // 0x64
+
+// Exact 0x00574dcd..0x00574ddc: valid spell IDs are [0, 91]; negative or >= 92 -> 92.
+constexpr std::uint32_t pe32ClampMitemSpellId(std::int32_t rawSpellId) noexcept {
+    if (rawSpellId <= -1 || rawSpellId >= static_cast<std::int32_t>(kPe32MitemNoSpellSentinel))
+        return kPe32MitemNoSpellSentinel;
+    return static_cast<std::uint32_t>(rawSpellId);
+}
+
+// Exact 0x00574ff6..0x00575010: SelectionWeight clamped to [0, 100].
+constexpr std::int32_t pe32ClampMitemSelectionWeight(std::int32_t rawWeight) noexcept {
+    if (rawWeight <= 0)
+        return 0;
+    if (rawWeight >= kPe32MitemWeightMax)
+        return kPe32MitemWeightMax;
+    return rawWeight;
+}
+
+struct Pe32QuickBattleMitemEntry {
+    std::int32_t selectionWeight = 0;            // raw or clamped SelectionWeight
+    std::array<std::uint32_t, 3> spellIds{       // {Law, Neutral, Chaos}
+        kPe32MitemNoSpellSentinel,
+        kPe32MitemNoSpellSentinel,
+        kPe32MitemNoSpellSentinel,
+    };
+    std::array<std::uint32_t, 3> spellManaCosts{0u, 0u, 0u}; // ManaCost for each slot
+};
+
+struct Pe32QuickBattleMitemSampleResult {
+    std::vector<std::uint32_t> pickedIds;
+    std::int32_t clampedCount = 0;
+    std::int32_t eligibleCount = 0;
+    std::int32_t eligibleTotalWeight = 0;
+};
+
+// Canonical 21-item mitems.cfg table with exact installed Law/Neutral/Chaos spell IDs,
+// raw SelectionWeights (sum = 1,690; clamped sum = 1,490), and zero default mana costs
+// (callers with loaded spells.cfg populate spellManaCosts per entry).
+std::array<Pe32QuickBattleMitemEntry, kPe32QuickBattleMitemCount>
+canonicalPe32QuickBattleMitemTable() noexcept;
+
+// Exact 0x005751b0..0x005753d6 QuickBattle weighted magic-item sampler:
+//   1. Clamp requestedCount to [0, 21] (0x005751f8..0x00575212).
+//   2. Filter Item_0..Item_20: clamped SelectionWeight > 0 and all 3 spell ManaCosts
+//      <= manaLimit (unsigned comparison `ja` at 0x0057529c..0x005752d5).
+//   3. Draw up to clampedCount distinct item indices without replacement using
+//      roll = (nextRngRaw() & 0x7fffffff) % remainingTotalWeight (0x00575334..0x00575394).
+Pe32QuickBattleMitemSampleResult pe32SampleQuickBattleMagicItems(
+    const std::array<Pe32QuickBattleMitemEntry, kPe32QuickBattleMitemCount>& items,
+    std::int32_t requestedCount,
+    std::uint32_t manaLimit,
+    const std::function<std::uint32_t()>& nextRngRaw);
 
 } // namespace mnm::game

@@ -49,9 +49,12 @@ inline constexpr std::array<std::pair<std::int32_t, std::int32_t>, 4>
 inline constexpr std::array<std::pair<std::int32_t, std::int32_t>, 4>
     kPe32DoorProximity2x2Offsets{{{0, -1}, {2, 0}, {1, 2}, {-1, 2}}};
 
+inline constexpr std::int32_t kPe32DoorKeyMultiUseCharges = 3; // Hand of Glory (0x10) default uses
+
 struct Pe32DoorInventorySlot {
     std::int32_t objectId = -1;
     bool active = false;
+    std::int32_t usesLeft = 1; // +0x10 in Chaos.exe (1 for Key 51/52, 3 for Hand of Glory 16)
 };
 
 struct Pe32DoorOpenCheck {
@@ -69,7 +72,9 @@ std::int32_t pe32DoorSpanMultiplier(std::int32_t tileA,
                                     std::int32_t tileB,
                                     std::int32_t tileC) noexcept;
 
-// Total vertical slices cleared by OpenDoor (Height * spanMultiplier).
+// Exact 0x004F3721..0x004F37C4 cleared vertical slice count: Chaos.exe computes
+// limit = Height * spanMultiplier AND increments acc += spanMultiplier per iteration
+// (stepping z += 1), clearing exactly Height vertical slices.
 std::int32_t pe32DoorClearSliceCount(std::int32_t height,
                                      std::int32_t tileA,
                                      std::int32_t tileB,
@@ -77,6 +82,11 @@ std::int32_t pe32DoorClearSliceCount(std::int32_t height,
 
 bool pe32DoorIsWizardSpecies(std::int32_t speciesId) noexcept;
 bool pe32DoorIsKeyObject(std::int32_t objectId) noexcept;
+
+// Exact 0x0050F9B2..0x0050F9C5: decrements slot.usesLeft (+0x10) and deactivates
+// the slot only when usesLeft reaches 0 (preserving 3-use Hand of Glory 0x10 across
+// 3 doors). Returns true iff the slot was depleted and deactivated.
+bool pe32DoorConsumeKeyUse(Pe32DoorInventorySlot& slot) noexcept;
 
 // Post-load tile pass (0x0048797D..0x004879E4): sets 0x0080 when terrain has a
 // valid doorDef index and DoorDef.ObjectNum == -1 (NONE).
