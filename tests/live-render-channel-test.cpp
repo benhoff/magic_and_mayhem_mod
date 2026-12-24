@@ -1,4 +1,5 @@
 #include "live_command_renderer.hpp"
+#include "failure_diagnostics.hpp"
 #include "gl_viewport.hpp"
 #include <QApplication>
 #include <QTemporaryDir>
@@ -206,7 +207,7 @@ unsigned synthetic(GlViewport& viewport){
     }
     for(unsigned budget:{0u,MNM_RENDER_COMMANDS_V1_POLL_BYTES+1u}){
         QTemporaryDir dir;LiveCommandRenderer live(viewport);check(live.create(dir.filePath("invalid-budget"),832,2),"invalid budget create");
-        check(!live.poll(budget) && live.error()=="Invalid command poll budget" && !live.ended(),"invalid caller budget refusal");
+        check(!live.poll(budget) && mnm::render::renderFailureSummary(live.error())=="Invalid command poll budget" && !live.ended(),"invalid caller budget refusal");
     }
     for(unsigned batch:{1u,7u,65536u}){
         QTemporaryDir dir;LiveCommandRenderer live(viewport);auto path=dir.filePath("ring");check(live.create(path,123,2),"ring create");Writer mapped(path);
