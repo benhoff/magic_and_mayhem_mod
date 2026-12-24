@@ -92,7 +92,7 @@ class NativeContext {
     g.legal=[this](const auto &a,model::Cell from,model::Cell to,unsigned ignore){int category=5;from=normalized(from);to=normalized(to);return r::accept_creature_move(a.ai.slot+1,{from.x,from.y,from.z},{to.x,to.y,to.z},ignore!=0,category,geometry_.acceptance());};
     g.reach=[this](const auto &a,const auto &b,model::Cell p){return geometry_.reach(a,b,normalized(p));};return g;
   }
-  r::CreatureScalarState scalar(const model::AutonomousCreature &a){auto s=p_->types.at(a.ai.type).scalar;if(!p_->types.at(a.ai.type).canFly)s.type_3c=0;s.default_scalar=p_->defaultScalar;s.object_778=int(c_.maintenance.at(a.ai.slot).status778);s.object_77c=int(c_.maintenance.at(a.ai.slot).status77c);return s;}
+  r::CreatureScalarState scalar(const model::AutonomousCreature &a){auto s=p_->types.at(a.ai.type).scalar;if(!p_->types.at(a.ai.type).canFly)s.type_3c=0;s.default_scalar=p_->defaultScalar;s.object_778=int(c_.maintenance.at(a.ai.slot).status778);s.object_77c=int(c_.maintenance.at(a.ai.slot).status77c);if(a.flag104!=0||a.ai.flying!=0||c_.maintenance.at(a.ai.slot).status819>0){bool hasFlight=false;for(unsigned idx=24u;idx<48u;++idx){if(s.type_d8[idx]!=0u){hasFlight=true;break;}}if(!hasFlight){for(unsigned idx=0u;idx<24u;++idx)s.type_d8[24u+idx]=s.type_d8[idx];}}return s;}
   model::Cell normalized(model::Cell point){auto d=c_.world.dimensions;point.x=r::normalize_coordinate(point.x,d.x);point.y=r::normalize_coordinate(point.y,d.y);need(point.z>=0&&point.z<d.z,"native route layer unavailable");return point;}
   void facing(model::AutonomousCreature &a,model::Cell target){
     auto d=c_.world.dimensions;target=normalized(target);

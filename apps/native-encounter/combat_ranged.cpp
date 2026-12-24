@@ -600,6 +600,15 @@ void Combat::advanceScythianBow() {
     // Exact 0x00498c84: reset scan timer to 30 ticks (0x1e).
     exec.rangedDeadline = c.native.tick + game::kPe32ScythianBowScanIntervalTicks;
 
+    const bool origRules = c.native.wizards && c.native.wizards->economy.originalRules;
+    const auto &nt = p->native.types.at(a.ai.type);
+    const unsigned dir = c.actions.motion.at(a.ai.slot).direction & 7u;
+    const auto offset = nt.muzzleOffsets.at(dir);
+    const unsigned sx = wrapFine(a.finePosition.x + a.aimXY + (origRules ? 0 : offset.x), dims.x * 32);
+    const unsigned sy = wrapFine(a.finePosition.y + a.aimXY + (origRules ? 0 : offset.y), dims.y * 32);
+    const unsigned sz = clampFine(origRules ? (a.finePosition.z + 64) : (a.finePosition.z + a.aimZ + offset.z),
+                                  dims.z * 16);
+
     std::vector<game::Pe32ScythianBowCandidate> candidates;
     candidates.reserve(c.world.creatures.size());
     for (const auto &b : c.world.creatures) {
@@ -610,7 +619,20 @@ void Combat::advanceScythianBow() {
       game::Pe32ScythianBowCandidate cand;
       cand.slot = b.ai.slot;
       cand.tileDist = m::creatureDistance(a.ai.position, b.ai.position, dims);
-      cand.fineDist = pe32FineDistance3D(c, *p, a, b);
+      if (origRules) {
+        // Exact Chaos.exe 0x00491e41..0x00491e7a -> 0x4e1400:
+        // measure 3D fine distance from the hovering bow turret (sx, sy, wiz.fine.z + 64)
+        // to the target's aim center (b.fine.x + aimXY, b.fine.y + aimXY, b.fine.z + aimZ).
+        const int tx = int(wrapFine(b.finePosition.x + b.aimXY, dims.x * 32));
+        const int ty = int(wrapFine(b.finePosition.y + b.aimXY, dims.y * 32));
+        const int tz = int(clampFine(b.finePosition.z + b.aimZ, dims.z * 16));
+        const int dx = game::pe32TorusSignedDelta(tx, int(sx), dims.x * 32);
+        const int dy = game::pe32TorusSignedDelta(ty, int(sy), dims.y * 32);
+        const int dz = tz - int(sz);
+        cand.fineDist = int(std::sqrt(double(dx) * dx + double(dy) * dy + double(dz) * dz));
+      } else {
+        cand.fineDist = pe32FineDistance3D(c, *p, a, b);
+      }
       cand.hp = static_cast<std::int32_t>(b.ai.health);
       cand.speciesId = static_cast<std::int32_t>(b.ai.type);
       cand.active = b.ai.active;
@@ -619,15 +641,6 @@ void Combat::advanceScythianBow() {
       cand.visibleToOwner = b.ai.visible.at(unsigned(a.ai.owner)) != 0;
       candidates.push_back(cand);
     }
-
-    const bool origRules = c.native.wizards && c.native.wizards->economy.originalRules;
-    const auto &nt = p->native.types.at(a.ai.type);
-    const unsigned dir = c.actions.motion.at(a.ai.slot).direction & 7u;
-    const auto offset = nt.muzzleOffsets.at(dir);
-    const unsigned sx = wrapFine(a.finePosition.x + a.aimXY + (origRules ? 0 : offset.x), dims.x * 32);
-    const unsigned sy = wrapFine(a.finePosition.y + a.aimXY + (origRules ? 0 : offset.y), dims.y * 32);
-    const unsigned sz = clampFine(origRules ? (a.finePosition.z + 64) : (a.finePosition.z + a.aimZ + offset.z),
-                                  dims.z * 16);
 
     const bool preferForced = (a.ai.behavior == 3u) || (a.block784 != 0u);
     const std::optional<std::uint32_t> forcedTarget =

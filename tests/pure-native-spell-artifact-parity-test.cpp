@@ -297,10 +297,11 @@ void testSpell46GorgonVsPestilence(const std::filesystem::path &install) {
           "Clearing Pestilence disturbed Gorgon Stare stone stun");
 
   // Disenchant (43) clears Gorgon Stare stone stun cleanly!
+  // Target the stunned Troll directly (exact Chaos.exe 0x0057b9eb aim at target.fine+aim).
   for (int attempt = 0; attempt < 15 && live.continuation().world.creatures[3].mode == 1u;
        ++attempt) {
     ensureWizardReady(live, 0);
-    live.command(makeGroundCast(live, 0, 43, live.continuation().world.creatures[3].ai.position));
+    live.command(makeActorCast(live, 0, 43, 3));
     for (int t = 0; t < 6; ++t)
       live.step();
   }
@@ -530,7 +531,7 @@ void testArtifactBuffSyncAndImmunities(const std::filesystem::path &install) {
   // Test Salamander Skin (24) fire immunity on Troll 3 against Fire (58) + Super Fireball (62) + Fireball (71)
   const unsigned troll3HpBefore = live.continuation().world.creatures[3].ai.health;
   ensureWizardReady(live, 0);
-  live.command(makeGroundCast(live, 0, 58, live.continuation().world.creatures[3].ai.position));
+  live.command(makeActorCast(live, 0, 58, 3));
   ensureWizardReady(live, 0);
   live.command(makeActorCast(live, 0, 71, 3));
   ensureWizardReady(live, 0);
@@ -557,7 +558,7 @@ void testArtifactBuffSyncAndImmunities(const std::filesystem::path &install) {
   for (int attempt = 0; attempt < 15 && live.continuation().maintenance[4].status821 > 0u;
        ++attempt) {
     ensureWizardReady(live, 0);
-    live.command(makeGroundCast(live, 0, 43, live.continuation().world.creatures[4].ai.position));
+    live.command(makeActorCast(live, 0, 43, 4));
     live.step();
     live.step();
   }
@@ -3523,6 +3524,17 @@ void testStage1DeferredLiveEncounterWiring(const std::filesystem::path &install)
     const auto dims = c.world.dimensions;
     const auto wp = c.world.creatures.at(0).ai.position;
     const m::Cell dst{std::clamp(wp.x + 4, 2, dims.x - 3), wp.y, std::max(1, wp.z)};
+    cs::NativeCreatureGeometry geom(c, prof.native);
+    for (unsigned s = 1u; s < c.world.creatures.size(); ++s) {
+      auto &cr = c.world.creatures[s];
+      if (cr.ai.active && cr.ai.position.y == wp.y &&
+          cr.ai.position.x >= std::min(wp.x, dst.x) &&
+          cr.ai.position.x <= std::max(wp.x, dst.x)) {
+        geom.reserve(cr, cr.ai.position, false);
+        cr.ai.active = false;
+        cr.ai.health = 0u;
+      }
+    }
     for (int x = std::min(wp.x, dst.x); x <= std::max(wp.x, dst.x); ++x) {
       for (int z = 1; z < dims.z; ++z) {
         const std::size_t idx =

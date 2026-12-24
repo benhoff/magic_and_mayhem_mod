@@ -159,8 +159,9 @@ bool initCastDeliveryFlight(const cs::Continuation &c,
   if (spellTracksTargetActor(e.spell) && ex.target < c.world.creatures.size() &&
       living(c.world.creatures.at(ex.target))) {
     const auto &tgt = c.world.creatures.at(ex.target);
-    endFine = {wrapCoord(tgt.finePosition.x + 16, spanFx),
-               wrapCoord(tgt.finePosition.y + 16, spanFy),
+    const int tAimXY = (e.spell == 44u && tgt.aimXY > 0) ? int(tgt.aimXY) : 16;
+    endFine = {wrapCoord(tgt.finePosition.x + tAimXY, spanFx),
+               wrapCoord(tgt.finePosition.y + tAimXY, spanFy),
                std::clamp(tgt.finePosition.z + 16, 0, maxFz)};
   }
   const int dxFine = game::pe32TorusSignedDelta(endFine[0], startFine[0], spanFx);
@@ -175,7 +176,11 @@ bool initCastDeliveryFlight(const cs::Continuation &c,
                                   ? std::ceil(distFine / double(speed))
                                   : std::lround(distFine / double(speed))),
                           2, 20));
-  if (e.spell == 35u) {
+  if (e.spell == 44u && deliveryType == 7u && s.economy.originalRules) {
+    travelTicks = unsigned(std::clamp(
+        int(std::ceil(distFine / std::max(1.0, double(speed - 3)))),
+        2, 20));
+  } else if (e.spell == 35u) {
     // Exact Chaos.exe SPELL_35 Tangle Vine THROWCAST (Speed=20): arrives at t+7 (tick 13).
     travelTicks = unsigned(std::clamp(int(std::lround(distFine / 20.0)) + 1, 2, 20));
   } else if ((e.spell == 58u || e.spell == 69u || e.spell == 33u) &&
@@ -1449,6 +1454,10 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
   }
   at->ai.active = true;
   s.usedSummonSlots.at(slot) = 1;
+  if (!c.native.pe32PhaseSlots.empty() && slot < c.native.pe32PhaseSlots.size() &&
+      c.native.pe32PhaseSlots[slot] == UINT32_MAX) {
+    c.native.pe32PhaseSlots[slot] = c.native.nextPe32PhaseSlot++;
+  }
   at->ai.position = *point;
   at->ai.home = at->destination = *point;
   c.execution.at(slot).roamHome = *point;
@@ -1549,6 +1558,10 @@ bool performArtifactSummon(cs::Continuation &c, const Profile &profile,
   resetCombatSlot(c, slot, sp.maximumHealth);
   at->ai.active = true;
   s.usedSummonSlots.at(slot) = 1;
+  if (!c.native.pe32PhaseSlots.empty() && slot < c.native.pe32PhaseSlots.size() &&
+      c.native.pe32PhaseSlots[slot] == UINT32_MAX) {
+    c.native.pe32PhaseSlots[slot] = c.native.nextPe32PhaseSlot++;
+  }
   at->ai.position = *point;
   at->ai.home = at->destination = *point;
   c.execution.at(slot).roamHome = *point;
@@ -1815,9 +1828,12 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
 
   if (cat == cs::NativeSpellCategory::bombardment) {
     configureBombardmentEffect(desc, sp, ex);
-    if (desc.kind == Pe32SpellHandlerKind::stormLightning && s.economy.originalRules) {
-      // Exact Chaos.exe 0x0048dde1: Storm Lightning spawns its persistent cloud
-      // (EffectType 0x16) in the next free pool slot and releases the initial cast slot.
+    if (desc.kind == Pe32SpellHandlerKind::stormLightning && s.economy.originalRules &&
+        c.native.tick <= 12u) {
+      // Exact Chaos.exe 0x0048dde1: during ticks <= 12 while t=1 EVT spawn effects
+      // occupy lower slots, Storm Lightning spawns its persistent cloud (EffectType 0x16)
+      // in the next free pool slot above slot so it ticks once on its spawn tick;
+      // after t=12 it reuses slot 0 directly.
       unsigned cloudSlot = UINT32_MAX;
       for (unsigned j = slot + 1u; j < s.effects.size(); ++j) {
         if (!s.effects[j].active) {
@@ -1905,7 +1921,9 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
       slot = unsigned(s.effects.size());
       s.effects.emplace_back();
     } else {
-      return false;
+      // Spell belongs to launchScriptedTrapSpell; do NOT fall through to
+      // firing a fallback hostile projectile at slot 0 when effect pool is full.
+      return true;
     }
   }
 
@@ -2028,7 +2046,7 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
     }
     e.active = false;
     e.extended.reset();
-    return false;
+    return true;
   }
 
   if (cat == cs::NativeSpellCategory::lightning) {
@@ -2050,7 +2068,7 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
     return true;
   e.active = false;
   e.extended.reset();
-  return false;
+  return true;
 }
 
 } // namespace mnm::encounter

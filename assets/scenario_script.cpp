@@ -387,6 +387,9 @@ void applyField(ScenarioEvent& ev,
         if (key == "initalmana") {
             diagnostics.push_back({ScenarioDiagnosticCode::typoKeyAlias, ev.id, lineNumber, rawKey,
                                    "Accepted shipped typo 'InitalMana' as 'InitialMana'"});
+            dep.initialManaFromTypo = true;
+        } else {
+            dep.initialManaFromTypo = false;
         }
         setInt(dep.initialMana);
         return;

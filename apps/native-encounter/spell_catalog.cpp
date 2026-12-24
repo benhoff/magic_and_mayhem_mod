@@ -408,7 +408,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.defaultDamage = 50;
     d.defaultDuration = 12000u;
     d.defaultStrength = 60;
-    d.warmupTicks = 4u; // EffectType 0x4a morph animation before 0x00520fe0
+    d.warmupTicks = 4u; // Exact Chaos.exe EffectType 0x4a morph animation before 0x00520fe0
   }
   {
     auto &d = reg(46u, 0x0048c49au, Pe32SpellHandlerKind::gorgonStare);
@@ -1585,10 +1585,13 @@ void advanceExtendedTargetedBuffs(cs::Continuation &c, const Profile &profile,
     auto &e = s.effects[i];
     if (!e.active || !e.extended)
       continue;
-    if (e.extended->kind != cs::NativeExtendedEffectKind::targetedBuff)
-      continue;
     const auto &desc = pe32SpellDescriptor(e.spell);
-    tickTargetedExtendedEffect(c, profile, commands, fx, s, desc, e);
+    if (e.extended->kind == cs::NativeExtendedEffectKind::targetedBuff) {
+      tickTargetedExtendedEffect(c, profile, commands, fx, s, desc, e);
+    } else if (e.extended->kind == cs::NativeExtendedEffectKind::castDelivery &&
+               desc.category == cs::NativeSpellCategory::specialSummon) {
+      tickCastDeliveryEffect(c, profile, commands, fx, s, desc, i, e);
+    }
   }
 }
 
@@ -1864,6 +1867,11 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
       break;
 
     case cs::NativeExtendedEffectKind::castDelivery:
+      if (desc.category == cs::NativeSpellCategory::specialSummon) {
+        // Stepped in advanceExtendedTargetedBuffs() after creature projectiles
+        // so earlier-slot creature projectiles resolve before newly cast Clone/RaiseDead.
+        break;
+      }
       tickCastDeliveryEffect(c, profile, commands, fx, s, desc, i, e);
       break;
 
@@ -1904,6 +1912,10 @@ void advancePreCreatureWizardEffects(cs::Continuation &c, const Profile &profile
               tgt.block723 == 0u && mt.status114 == 0u && mt.status8cd == 0 &&
               !isTargetMagicImmune(c, ex.target)) {
             commands.reset(tgt);
+            // Exact Chaos.exe 0x005228db (StartLevitate): 2x2 creatures use
+            // platform animation sequence base+1 (13 frames vs 14 frames for 1x1).
+            if (tgt.width == 2u && ex.pulseCounter > 0u)
+              --ex.pulseCounter;
           }
         }
       }

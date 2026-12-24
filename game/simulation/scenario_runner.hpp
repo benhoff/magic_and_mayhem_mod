@@ -159,6 +159,7 @@ struct ScenarioDeploymentAction {
     bool temporary = false;
     std::optional<std::int32_t> initialHealth;
     std::optional<std::int32_t> initialMana;
+    bool initialManaFromTypo = false;
     std::optional<std::int32_t> initialPoison;
     std::string rank;
     std::optional<std::int32_t> aggression;

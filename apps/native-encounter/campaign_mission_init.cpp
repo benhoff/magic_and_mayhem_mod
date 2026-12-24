@@ -168,6 +168,12 @@ void CampaignMissionSession::bindInitialArmiesAndPlayer() {
   b.lastArenaPosition = a0.ai.position;
   b.lastScriptPosition = config_.coordTransform.toScript(a0.ai.position);
   actors_.push_back(std::move(b));
+  session_.mutate([](cs::Continuation &cont) {
+    cont.native.pe32PhaseSlots.assign(cont.world.creatures.size(), UINT32_MAX);
+    if (!cont.native.pe32PhaseSlots.empty())
+      cont.native.pe32PhaseSlots[0] = 0u;
+    cont.native.nextPe32PhaseSlot = 1u;
+  });
 }
 
 void CampaignMissionSession::initializePlayerPreTickIdleAnimation(
@@ -507,7 +513,22 @@ void CampaignMissionSession::populateMpsWanderingCreatures(cs::model::RandomStat
       std::optional<cs::model::Cell> stand;
       if (wrappedPos.z >= 0 && wrappedPos.z < cont.world.dimensions.z &&
           geom.legal(actor, wrappedPos)) {
-        stand = wrappedPos;
+        // Exact Chaos.exe 0x004f561c..0x004f5665: when the authored MPS cell is
+        // legal, apply downward gravity drop for unsupported non-flying,
+        // non-submerged-aquatic creatures (e.g. Greek R4 GVsec09 Goblins authored
+        // at z=9 above half-height z=8) without shifting laterally off valid cells.
+        cs::model::Cell dropped = wrappedPos;
+        const bool bypassGravity =
+            sp.canFly || (actor.movementKind == 2u && dropped.z < int(profile_.waterLevel));
+        if (!bypassGravity) {
+          while (dropped.z > 0 && !geom.ground(actor, dropped)) {
+            const cs::model::Cell below{dropped.x, dropped.y, dropped.z - 1};
+            if (!geom.legal(actor, below))
+              break;
+            dropped = below;
+          }
+        }
+        stand = dropped;
       } else {
         stand = findLegalStandNear(cont, actor, wrappedPos, sp.canFly);
       }
@@ -585,6 +606,9 @@ void CampaignMissionSession::populateMpsWanderingCreatures(cs::model::RandomStat
           cont.native.wizards->usedSummonSlots[chosenSlot] = 0u;
       }
       syncMixedSummonSource(cont, chosenSlot);
+      if (chosenSlot < cont.native.pe32PhaseSlots.size()) {
+        cont.native.pe32PhaseSlots[chosenSlot] = cont.native.nextPe32PhaseSlot++;
+      }
       // Exact Chaos.exe 0x004f058a -> 0x00506290 -> 0x00520790: each spawned
       // wandering creature consumes 2 mainRng draws (0x00516870 + 0x0050dbe4).
       (void)cs::model::nextRandom(mapRng);

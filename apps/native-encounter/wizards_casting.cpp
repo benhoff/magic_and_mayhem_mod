@@ -99,7 +99,9 @@ void WizardFrame::orientAndAnimateWizardCast(unsigned actor, m::Cell aim) {
       break;
     }
   }
-  if (castBlockPopulated && !caster.ai.motion) {
+  // Exact Chaos.exe parity: in originalRules, both player and AI wizards stay in
+  // their idle/walk action (1/2) rather than transitioning to action 25.
+  if (!s.economy.originalRules && castBlockPopulated && !caster.ai.motion) {
     commands.action(caster, 25u);
   }
 }

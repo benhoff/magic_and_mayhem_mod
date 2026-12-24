@@ -222,6 +222,12 @@ bool nativeCellObservedByOwner(const Continuation &c,
   return false;
 }
 std::function<unsigned(unsigned)> nativePhaseSlotIndex(const Continuation &c) {
+  if (!c.native.pe32PhaseSlots.empty()) {
+    const auto &slots = c.native.pe32PhaseSlots;
+    return [slots](unsigned slot) {
+      return (slot < slots.size() && slots[slot] != UINT32_MAX) ? slots[slot] : slot;
+    };
+  }
   if (!c.native.wizards || !c.native.worldSummonGenerations)
     return {};
   const auto &gens = *c.native.worldSummonGenerations;

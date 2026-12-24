@@ -1769,16 +1769,16 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     const std::int32_t ty = wrapSub(tgt.finePosition.y + tgt.aimXY, hSub);
     const std::int32_t tz = std::clamp<std::int32_t>(
         tgt.finePosition.z + tgt.aimZ, 0, std::max<std::int32_t>(0, dSub - 1));
+    const auto footprint =
+        reconstruction::initializeCreatureFootprint(tgt.height, tgt.width == 2);
+    const std::int32_t boundXY = std::min<std::int32_t>(64, int(tgt.width) * 32);
+    const std::int32_t boundZ = int(tgt.height) * 16;
     bool foundImpact = false;
     if (wSub > 0 && hSub > 0 && dSub > 0 && (sx != tx || sy != ty || sz != tz)) {
       std::int32_t x = sx, y = sy, z = sz, dist = 0, dummy = 0;
       auto ray = game::Pe32Ray3D::init(x, y, z, tx, ty, tz, dims.x, dims.y, 32, &dummy);
       m::Cell curCell{x >> 5, y >> 5, z >> 4};
       m::Cell prevCell = curCell;
-      const auto footprint =
-          reconstruction::initializeCreatureFootprint(tgt.height, tgt.width == 2);
-      const std::int32_t boundXY = std::min<std::int32_t>(64, int(tgt.width) * 32);
-      const std::int32_t boundZ = int(tgt.height) * 16;
       for (unsigned stepIdx = 0; stepIdx < 4096u; ++stepIdx) {
         ray.step(x, y, z, dist);
         if (z < 0 || z >= dSub)
@@ -1928,6 +1928,36 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
         editFn(c, profile, fx, slotIdx);
     }
   } else if (desc.kind == Pe32SpellHandlerKind::gooeyBlob) {
+    // Exact Chaos.exe 0x0048d9a7 -> 0x00489f90: Gooey Blob THROWCAST impact drops
+    // to the ground surface before creating the ground blob / entangling targets,
+    // so mid-air hits on airborne flyers (e.g. Griffin at z=7) drop to the floor
+    // without entangling the flying creature in mid-air.
+    if (s.economy.originalRules && !c.native.cells.empty() &&
+        dims.x > 0 && dims.y > 0 && dims.z > 1) {
+      auto probeDrop = [&](std::int32_t x, std::int32_t y,
+                           std::int32_t z) -> game::Pe32GroundDropCellInfo {
+        game::Pe32GroundDropCellInfo info;
+        if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
+          return info;
+        const std::size_t idx =
+            (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) *
+                std::size_t(dims.x) +
+            std::size_t(x);
+        if (idx >= c.native.cells.size())
+          return info;
+        const auto &cell = c.native.cells[idx];
+        info.tileId = cell.kind;
+        if (cell.kind < profile.native.terrain.size())
+          info.classification94 = profile.native.terrain[cell.kind].classification_94;
+        return info;
+      };
+      const auto drop = game::pe32DropEffectToGroundSurface(
+          {ex.aim.x, ex.aim.y, ex.aim.z}, {dims.x, dims.y, dims.z}, probeDrop);
+      if (!drop.released) {
+        ex.aim = {drop.landedCell.x, drop.landedCell.y, drop.landedCell.z};
+        ex.trailCells = {ex.aim};
+      }
+    }
     expandGooeyBlob2x2Footprint(c, profile, ex);
     // Chaos.exe 0x0048d9a7 / 0x004954f2 -> 0x0050cf30: THROWCAST impact enters
     // entangled behavior 6 (including wizards) without locking block723 yet so

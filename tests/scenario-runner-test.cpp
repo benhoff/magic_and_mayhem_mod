@@ -278,9 +278,11 @@ void testSpatialRangeArtefactAndOutcomePredicates() {
     world.actors.push_back(makeActor("Camulos", "Camulos", 0, true, {20, 20, 2}));
     require(runner.step(world).empty(), "excluded species and far rival trigger nothing");
 
-    // Move Cornelius into TrapZone and close to Camulos
+    // Move Cornelius into TrapZone; Camulos at {18, 18, 2} has PE32 0x004f4b30/2
+    // octile distance (2*4 + 4 + 0)/2 = 6 > 5 (out of Range=5), whereas {17, 17, 2}
+    // has octile distance (2*3 + 3 + 0)/2 = 4 <= 5.
     world.actors[1].position = {14, 14, 2};
-    world.actors[2].position = {18, 18, 2}; // Chebyshev dist 4 <= 5
+    world.actors[2].position = {17, 17, 2};
     const auto a2 = runner.step(world);
     require(a2.size() == 2, "trap + xp fired");
     require(runner.totalExperiencePoints() == 25, "xp accumulated");

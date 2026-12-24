@@ -2460,6 +2460,10 @@ def diff_micro_traces(
                     n_tgt = int(nv) if nv is not None else -1
                     wv = list(w_slot_to_key[w_tgt]) if w_tgt in w_slot_to_key else w_tgt
                     nv = list(n_slot_to_key[n_tgt]) if n_tgt in n_slot_to_key else n_tgt
+                if field == "magicResist" and wv is not None and nv is not None:
+                    # MnmOracle.dll v4 packs REC_SIM_WIZARD.magicResist in 7 bits (max 127).
+                    if int(wv) == 127 and int(nv) > 127:
+                        nv = 127
                 if wv != nv:
                     div = {
                         "tick": tick,

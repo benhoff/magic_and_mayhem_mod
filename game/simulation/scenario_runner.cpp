@@ -161,10 +161,19 @@ void applyPe32CompleteEvent(const assets::ScenarioEvent& ev,
     }
 }
 
-std::int32_t chebyshevDistance2D(const Point& a, const Point& b) {
-    const std::int32_t dx = a.x >= b.x ? (a.x - b.x) : (b.x - a.x);
-    const std::int32_t dy = a.y >= b.y ? (a.y - b.y) : (b.y - a.y);
-    return std::max(dx, dy);
+// Exact Chaos.exe 0x00565aff / 0x00565b47 -> 0x004f4b30 (Map::Distance) / 2:
+// toroidal XY + 3D octile distance (2*max + mid + min) / 2 in tiles.
+std::int32_t pe32EvtDistanceTiles(const Point& a, const Point& b, int mapW, int mapH) {
+    std::int32_t dx = a.x >= b.x ? (a.x - b.x) : (b.x - a.x);
+    std::int32_t dy = a.y >= b.y ? (a.y - b.y) : (b.y - a.y);
+    const std::int32_t dz = a.z >= b.z ? (a.z - b.z) : (b.z - a.z);
+    if (mapW > 0 && dx > mapW / 2)
+        dx = mapW - dx;
+    if (mapH > 0 && dy > mapH / 2)
+        dy = mapH - dy;
+    std::array<std::int32_t, 3> d{{dx, dy, dz}};
+    std::sort(d.begin(), d.end());
+    return (d[2] * 2 + d[1] + d[0]) / 2;
 }
 
 bool actorPossessesArtefact(const ScenarioActorState& actor, std::int32_t artefactId) {
@@ -1396,7 +1405,8 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
             b->status != ScenarioCharacterStatus::aliveInBattle) {
             return fail;
         }
-        const std::int32_t dist = chebyshevDistance2D(a->position, b->position);
+        const std::int32_t dist =
+            pe32EvtDistanceTiles(a->position, b->position, areas_.mapWidth(), areas_.mapHeight());
         const bool outOfRange = c.outOfRange.value_or(false);
         if (outOfRange) {
             if (dist <= *c.range)
@@ -1650,6 +1660,7 @@ ScenarioAction ScenarioRunner::fireEvent(std::size_t slotIndex,
         p.temporary = ev.deployment.temporary.value_or(false);
         p.initialHealth = ev.deployment.initialHealth;
         p.initialMana = ev.deployment.initialMana;
+        p.initialManaFromTypo = ev.deployment.initialManaFromTypo;
         p.initialPoison = ev.deployment.initialPoison;
         p.rank = ev.deployment.rank.value_or(std::string{});
         p.aggression = ev.deployment.aggression;

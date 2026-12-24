@@ -244,6 +244,10 @@ struct NativeProviderState {
   unsigned activeManaSpriteCount = 0u;
   std::vector<std::pair<std::uint32_t, std::uint32_t>> grimoireDiscoveryQueue;
   std::vector<reconstruction::combat::Cell> collapseDeque;
+  // Exact Chaos.exe sequential CreatureManager slot index for phase20/phase90/visibility
+  // cadences (0 = player wizard, 1..M = MPS creatures, M+1.. = EVT deployments incl. wizards).
+  std::vector<unsigned> pe32PhaseSlots;
+  unsigned nextPe32PhaseSlot = 0u;
   struct NativeOccupancyCache {
     std::vector<reconstruction::OccupancyCell> cells;
     std::vector<int> rows;

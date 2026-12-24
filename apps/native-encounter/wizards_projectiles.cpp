@@ -1249,11 +1249,14 @@ bool hasClearBallisticThrowArc(const cs::Continuation &c, const Profile &profile
     const std::int32_t cAimX = wrapSub(actor.finePosition.x + actor.aimXY, wSub);
     const std::int32_t cAimY = wrapSub(actor.finePosition.y + actor.aimXY, hSub);
     const std::int32_t cAimZ = actor.finePosition.z + actor.aimZ;
+    // Exact Chaos.exe 0x004e26a8..0x004e26e9: skip the creature only when its
+    // live aim cell (fine + aim) matches targetSub's cell in X, Y, AND Z.
+    // Ground-targeted throw arcs (targetSlot == nullopt, targetSub.z = z*16+8)
+    // do NOT skip creatures standing on the target ground tile when cAimZ lies
+    // in a higher Z cell (e.g. Mandrake/Troll at (8,67,4) blocking Fire/MagicMist).
     if (((cAimX ^ targetSub.x) & ~31) == 0 &&
         ((cAimY ^ targetSub.y) & ~31) == 0 &&
-        (((cAimZ ^ targetSub.z) & ~15) == 0 ||
-         ((targetSub.z >> 4) >= actor.ai.position.z &&
-          (targetSub.z >> 4) < actor.ai.position.z + int(std::max(1u, actor.height)))))
+        ((cAimZ ^ targetSub.z) & ~15) == 0)
       return;
     const std::int32_t zPx = zCell * 16;
     if (!isFine) {

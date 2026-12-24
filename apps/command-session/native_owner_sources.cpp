@@ -705,6 +705,64 @@ void updateNativeOwnerBrain(Continuation &c,
   s.lastDecisions.clear();
   s.lastExecutions.clear();
   maintainOwnerBrainSources(c, strategic);
+  auto wizardPhaseSlot = [&](unsigned actor) -> std::uint32_t {
+    if (actor < c.native.pe32PhaseSlots.size() &&
+        c.native.pe32PhaseSlots[actor] != UINT32_MAX) {
+      return c.native.pe32PhaseSlots[actor];
+    }
+    return actor;
+  };
+  const bool pe32RoundRobinWizards =
+      wizard && c.native.wizards && c.native.wizards->economy.originalRules &&
+      c.native.wizards->controllers.size() > 1u;
+  // Exact Chaos.exe Brain 1 (WizardSpellBrain) readiness: when EVT deploys a
+  // rival AI wizard on tick 1 after pendingRoots was already seeded with
+  // wandering/ordinary roots, enqueue the new wizard root at pendingRoots.back()
+  // in ascending pe32PhaseSlot order (lowest slot at .back() = popped first).
+  if (pe32RoundRobinWizards && !storage.pendingRoots.empty()) {
+    bool addedWizardRoot = false;
+    for (const auto &ctrl : c.native.wizards->controllers) {
+      if (ctrl.actor >= c.world.creatures.size())
+        continue;
+      const auto &a = c.world.creatures[ctrl.actor];
+      if (!a.ai.active || a.ai.health == 0 || a.ai.owner < 0 || a.ai.owner >= 8 ||
+          c.world.human.at(unsigned(a.ai.owner)))
+        continue;
+      if (const auto node = storage.sources.roots.at(ctrl.actor)[0];
+          node && !storage.sources.graph[*node].parent) {
+        if (s.driver->current && *s.driver->current == *node)
+          continue;
+        auto &pr = storage.pendingRoots;
+        if (std::find(pr.begin(), pr.end(), *node) == pr.end()) {
+          pr.push_back(*node);
+          addedWizardRoot = true;
+        }
+      }
+    }
+    if (addedWizardRoot) {
+      if (s.driver->phase && s.driver->current &&
+          !wizardSourceActor(c, *s.driver->current).has_value()) {
+        const unsigned prevCur = *s.driver->current;
+        auto &pr = storage.pendingRoots;
+        if (std::find(pr.begin(), pr.end(), prevCur) == pr.end())
+          pr.insert(pr.begin(), prevCur);
+        s.driver->phase = 0;
+        s.driver->current.reset();
+      }
+      auto &pr = storage.pendingRoots;
+      auto split = pr.end();
+      while (split != pr.begin() && wizardSourceActor(c, *(split - 1)).has_value())
+        --split;
+      std::sort(split, pr.end(), [&](unsigned lhs, unsigned rhs) {
+        const unsigned la = wizardSourceActor(c, lhs).value_or(UINT32_MAX);
+        const unsigned ra = wizardSourceActor(c, rhs).value_or(UINT32_MAX);
+        const std::uint32_t lp = wizardPhaseSlot(la);
+        const std::uint32_t rp = wizardPhaseSlot(ra);
+        return (lp != rp) ? (lp > rp) : (la > ra);
+      });
+    }
+  }
+  bool aiWizardPlannedThisTick = false;
   auto visit = [&](unsigned i, NativeOwnerTaskVisit &request) {
     auto &row = s.planners.at(i);
     auto base = std::move(*c.native.ownerPlanner);
@@ -728,10 +786,34 @@ void updateNativeOwnerBrain(Continuation &c,
       if (!storage.sources.graph[node].parent && !wizardSourceActor(c, node))
         roots.push_back(node);
     const auto &controllers = c.native.wizards->controllers;
-    for (auto at = controllers.rbegin(); at != controllers.rend(); ++at)
-      if (const auto node = storage.sources.roots.at(at->actor)[0];
-          node && !storage.sources.graph[*node].parent)
-        roots.push_back(*node);
+    if (pe32RoundRobinWizards) {
+      struct WizRoot {
+        std::uint32_t phase;
+        unsigned actor;
+        unsigned node;
+      };
+      std::vector<WizRoot> wizRoots;
+      wizRoots.reserve(controllers.size());
+      for (const auto &ctrl : controllers) {
+        if (const auto node = storage.sources.roots.at(ctrl.actor)[0];
+            node && !storage.sources.graph[*node].parent) {
+          wizRoots.push_back({wizardPhaseSlot(ctrl.actor), ctrl.actor, *node});
+        }
+      }
+      // Sort descending so lowest pe32PhaseSlot (sp 24) sits at .back() and pops first.
+      std::sort(wizRoots.begin(), wizRoots.end(),
+                [](const WizRoot &a, const WizRoot &b) {
+                  return (a.phase != b.phase) ? (a.phase > b.phase)
+                                              : (a.actor > b.actor);
+                });
+      for (const auto &wr : wizRoots)
+        roots.push_back(wr.node);
+    } else {
+      for (auto at = controllers.rbegin(); at != controllers.rend(); ++at)
+        if (const auto node = storage.sources.roots.at(at->actor)[0];
+            node && !storage.sources.graph[*node].parent)
+          roots.push_back(*node);
+    }
     return roots;
   };
   lower.cleanup = [&] {
@@ -804,6 +886,28 @@ void updateNativeOwnerBrain(Continuation &c,
     }
     if (wizard)
       if (const auto actor = wizardSourceActor(c, root)) {
+        if (pe32RoundRobinWizards) {
+          const auto &a = c.world.creatures.at(*actor);
+          const auto it = std::find_if(
+              c.native.wizards->controllers.begin(),
+              c.native.wizards->controllers.end(),
+              [&](const auto &ctrl) { return ctrl.actor == *actor; });
+          const bool readyAiWizard =
+              it != c.native.wizards->controllers.end() &&
+              !it->active && c.native.wizards->tick >= it->nextThink &&
+              a.ai.active && a.ai.health > 0 &&
+              a.ai.owner >= 0 && a.ai.owner < 8 &&
+              !c.world.human.at(unsigned(a.ai.owner));
+          if (readyAiWizard && aiWizardPlannedThisTick) {
+            budget = 0;
+            return;
+          }
+          const int beforeBudget = budget;
+          wizard->plan(*actor, budget);
+          if (readyAiWizard && budget < beforeBudget)
+            aiWizardPlannedThisTick = true;
+          return;
+        }
         wizard->plan(*actor, budget);
         return;
       }

@@ -573,7 +573,7 @@ int main(int argc, char **argv) try {
           c.native.wizards->teleports = savedTp;
         });
       }
-      live.command(makeGroundCast(live, 0, 43, live.continuation().world.creatures[2].ai.position));
+      live.command(makeActorCast(live, 0, 43, 2));
       stepUntilCastDeliveriesLand(live);
       live.step();
     }
@@ -1084,7 +1084,7 @@ int main(int argc, char **argv) try {
     // 6e. Judgement (81): never banishes enemy wizard (species 0/24/25/26), banishes creature via MR roll
     ensureWizardReady(plive, 0);
     const unsigned enemyWizHpBefore = plive.continuation().world.creatures[1].ai.health;
-    plive.command(makeGroundCast(plive, 0, 81, plive.continuation().world.creatures[1].ai.position));
+    plive.command(makeActorCast(plive, 0, 81, 1));
     plive.step();
     plive.step();
     require(plive.continuation().world.creatures[1].ai.health == enemyWizHpBefore,
@@ -1924,7 +1924,7 @@ int main(int argc, char **argv) try {
     // 9a. castDelivery (LOF_THROWCAST=6, SPELL_58 Fire) from left edge to right edge.
     {
       ensureWizardReady(wLive, 0u);
-      wLive.command(makeGroundCast(wLive, 0u, 58u, rightStand));
+      wLive.command(makeActorCast(wLive, 0u, 58u, 3u));
       require(hasCastDeliveryInFlight(wLive, 58u, 6u),
               "Fire (58) cast across wrapped edge must launch castDelivery (type 6)");
       unsigned fireTicks = 0u;

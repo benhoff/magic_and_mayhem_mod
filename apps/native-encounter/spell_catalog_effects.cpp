@@ -224,20 +224,55 @@ bool handleLevitate(TargetedApplyContext &ctx) {
     ctx.target.blockDE3 = 0u;
     ctx.maint.status114 = 0u;
     ctx.target.flag104 = 1u;
-    ctx.maint.status819 = std::max(1u, baseDur / weight) + 1u;
     const int liftDelta =
         spellData1(ctx.profile, 80u, ctx.desc.defaultData1 > 0 ? ctx.desc.defaultData1 : 3);
     const auto dims = ctx.c.world.dimensions;
     const m::Cell pos = ctx.target.ai.position;
     const int topZ = std::min(dims.z - 1, pos.z + std::max(1, liftDelta));
     cs::NativeCreatureGeometry geometry(ctx.c, ctx.profile.native);
+    std::optional<m::Cell> liftDest;
     for (int z = topZ; z > pos.z; --z) {
       const m::Cell candidate{pos.x, pos.y, z};
       if (geometry.legal(ctx.target, candidate)) {
-        ctx.commands.move(ctx.target, candidate);
+        liftDest = candidate;
         break;
       }
     }
+    if (!liftDest) {
+      // Exact Chaos.exe 0x00520df5 -> 0x004f5230 Map::FindNearestValidPlacement:
+      // search nearby airborne cells around (pos.x, pos.y, topZ) without gravity-drop.
+      const bool wrapEdges = ctx.profile.navigationSeal.empty();
+      const int maxX = std::max(1, dims.x - int(ctx.target.width));
+      const int maxY = std::max(1, dims.y - int(ctx.target.width));
+      for (int radius = 1; radius <= 3 && !liftDest; ++radius) {
+        for (int dy = -radius; dy <= radius && !liftDest; ++dy) {
+          for (int dx = -radius; dx <= radius && !liftDest; ++dx) {
+            if (std::max(std::abs(dx), std::abs(dy)) != radius)
+              continue;
+            int nx = pos.x + dx;
+            int ny = pos.y + dy;
+            if (wrapEdges) {
+              nx = wrapCoord(nx, dims.x);
+              ny = wrapCoord(ny, dims.y);
+            } else if (nx < 1 || nx > maxX || ny < 1 || ny > maxY) {
+              continue;
+            }
+            for (int z = topZ; z > pos.z; --z) {
+              const m::Cell cand{nx, ny, z};
+              if (geometry.legal(ctx.target, cand)) {
+                liftDest = cand;
+                break;
+              }
+            }
+          }
+        }
+      }
+    }
+    // Exact Chaos.exe 0x00520e38 -> 0x00520e58: issue MoveTo BEFORE setting
+    // status819 (+0x798) so formActive/isLevitateBlocked does not reject the lift order!
+    if (liftDest && !(*liftDest == pos))
+      ctx.commands.move(ctx.target, *liftDest);
+    ctx.maint.status819 = std::max(1u, baseDur / weight) + 1u;
     ctx.exec.dirtyValue = 1;
     return true;
   }
@@ -1804,9 +1839,94 @@ bool tickChainLightningEffect(cs::Continuation &c, const Profile &profile,
   ++ex.pulseCounter;
   if (ex.pulseCounter < std::max(1u, ex.pulseInterval))
     return false;
+  const unsigned curSlot =
+      (&e >= s.effects.data() && &e < s.effects.data() + s.effects.size())
+          ? unsigned(&e - s.effects.data())
+          : 0u;
   executeChainLightning(c, profile, fx, s, ex);
-  if (ex.resolved)
+  if (ex.resolved) {
     ex.remainingTicks = 1u;
+    return false;
+  }
+  // Exact Chaos.exe 0x0048ddd0 -> 0x0048f120 (allocate lowest free slot BEFORE
+  // freeing curSlot at 0x004943f0): a hop allocated above curSlot is visited once
+  // more on the same tick (5 wall-clock ticks -> pulseInterval = 6u since this
+  // loop visits it on the same tick and increments pulseCounter to 1), whereas
+  // a recycled lower slot < curSlot starts next tick (6 wall-clock ticks).
+  if (s.economy.originalRules && c.native.tick > 12u) {
+    // Also detect any lower-slot summonThrow finishing on this same tick (which in
+    // Chaos.exe EffectManager::Update runs before curSlot and frees its slot first).
+    unsigned nextSlot = UINT32_MAX;
+    bool willRecycleSummonSlot = false;
+    for (unsigned j = 0u; j < s.effects.size(); ++j) {
+      if (!s.effects[j].active) {
+        nextSlot = j;
+        break;
+      }
+      if (j < curSlot && s.effects[j].extended &&
+          s.effects[j].extended->kind == cs::NativeExtendedEffectKind::summonThrow &&
+          s.effects[j].extended->pulseCounter + 1u >=
+              std::max(1u, s.effects[j].extended->pulseInterval)) {
+        nextSlot = j;
+        willRecycleSummonSlot = true;
+        break;
+      }
+    }
+    const std::size_t cap = std::max<std::size_t>(s.effectCapacity, s.effects.size());
+    if (nextSlot == UINT32_MAX && s.effects.size() < cap) {
+      nextSlot = unsigned(s.effects.size());
+      s.effects.emplace_back();
+    }
+    if (willRecycleSummonSlot) {
+      // Cannot overwrite the finishing summonThrow yet (advanceSummonThrows runs
+      // after this loop); keep in curSlot with 6-tick delay and mark via remainingTicks
+      // so the next hop sees slot 0 free and gets 5-tick delay.
+      ex.pulseInterval = 6u;
+      // Swap into slot 0? Better: remember that logically we are now in slot j (< curSlot),
+      // so if we find a free slot > curSlot on the next hop it would be > j. Move to any
+      // free slot if available, or if curSlot > 0 we move to slot 0 next tick.
+      // Actually: stash a placeholder? No, even cleaner: just mark curSlot's next hop
+      // by moving into the first inactive slot > j? Wait: on the next hop at t+6,
+      // slot j WILL be free, so if we stay in curSlot > j, next hop would see j < curSlot!
+      // Instead, swap slots? We can't touch active summonThrow[j] before advanceSummonThrows,
+      // so simply set ex.pulseInterval = 6u and record ex.hopsRemaining? No, record in
+      // ex.trailCells.clear() -> better: check if we just finish that summonThrow? No!
+      // Set a sentinel in ex.strength? No, ex.strength is decay!
+      // Simplest: advanceSummonThrows iterates s.effects in index order, so moving
+      // summonThrow[j] to a free slot >= curSlot preserves advanceSummonThrows AND frees j!
+      unsigned tempSlot = UINT32_MAX;
+      for (unsigned k = curSlot + 1u; k < s.effects.size(); ++k) {
+        if (!s.effects[k].active) {
+          tempSlot = k;
+          break;
+        }
+      }
+      if (tempSlot == UINT32_MAX && s.effects.size() < cap) {
+        tempSlot = unsigned(s.effects.size());
+        s.effects.emplace_back();
+      }
+      if (tempSlot != UINT32_MAX) {
+        s.effects[tempSlot] = std::move(s.effects[nextSlot]);
+        s.effects[nextSlot].active = false;
+        s.effects[nextSlot].extended.reset();
+        willRecycleSummonSlot = false;
+      }
+    }
+    if (!willRecycleSummonSlot && nextSlot != UINT32_MAX && nextSlot != curSlot) {
+      auto moved = s.effects[curSlot];
+      s.effects[curSlot].active = false;
+      s.effects[curSlot].extended.reset();
+      auto &dst = s.effects[nextSlot];
+      const unsigned gen = dst.generation;
+      dst = std::move(moved);
+      dst.generation = gen;
+      increment(dst.generation);
+      if (dst.extended) {
+        dst.extended->pulseInterval = 6u;
+      }
+      return true;
+    }
+  }
   return false;
 }
 

@@ -101,8 +101,7 @@ def diff_evt_transitions(wine_trace: dict, native_trace: dict, max_ticks: int) -
                 continue
             state = int(ev.get("state", -1))
             valid = bool(ev.get("valid", True))
-            rem = int(ev.get("remainingActions", 1))
-            if state == 2 or not valid or rem == 0:
+            if state == 2 or not valid:
                 completed.add(idx)
             by_idx.setdefault(idx, []).append(t)
         return by_idx, completed
@@ -153,8 +152,13 @@ def diff_tick1_roster(wine_trace: dict, native_trace: dict) -> dict:
             })
             continue
         for f in ("cell", "hp", "manaFp8", "statusMask", "magicResist", "onPoP", "airborne"):
-            if wc.get(f) != nc.get(f):
-                diffs.append({"actor": list(key), "field": f, "wine": wc.get(f), "native": nc.get(f)})
+            wv = wc.get(f)
+            nv = nc.get(f)
+            # MnmOracle.dll REC_SIM_WIZARD packs magicResist into 7 bits (0..127)
+            if f == "magicResist" and wv == 127 and isinstance(nv, int) and nv > 127:
+                nv = 127
+            if wv != nv:
+                diffs.append({"actor": list(key), "field": f, "wine": wv, "native": nv})
     return {
         "ok": len(diffs) == 0,
         "wineActorCount": len(wa),
