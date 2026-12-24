@@ -9,8 +9,6 @@ import re
 import struct
 import subprocess
 import sys
-from coverage_claims import behavior_contract,required_sources
-from coverage_evidence import read_bytes,write_report
 ROOT=Path(__file__).resolve().parents[1]
 NAMES=['indexed1','indexed4','indexed8','rgb555','bgrx32','masks16','masks32','rle4','rle8','core']
 IDS=['NP.bmp.'+name for name in NAMES]
@@ -80,7 +78,7 @@ def fixtures(root):
     return families
 
 
-def digest(p):return hashlib.sha256(read_bytes(p,root=ROOT)).hexdigest()
+def digest(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
 
 def main():
@@ -101,9 +99,8 @@ def main():
     if args.reuse_builds and (not buildroot.is_relative_to(ROOT/'working/tests') or not (buildroot/'.retain').is_file()):parser.error('Require retained owned build root')
     out.mkdir(parents=True);(out/'.retain').write_text('Retain N25 raw fixtures, binaries and execution logs.\n');(out/'tmp').mkdir()
     env=dict(os.environ,TMPDIR=str(out/'tmp'),ASAN_OPTIONS='detect_leaks=0:halt_on_error=1',UBSAN_OPTIONS='halt_on_error=1:print_stacktrace=1',LIBGL_ALWAYS_SOFTWARE='1',LP_NUM_THREADS='2')
-    from coverage_register import load_register
-    r=load_register(ROOT);bs={b['id']:b for b in r['behaviors']};builds={b['id']:b for b in r['builds']}
-    paths=set().union(*(required_sources(bs[i])|set(bs[i]['documents']) for i in IDS));candidates={}
+    paths={'assets/bmp.cpp','assets/bmp.hpp','assets/CMakeLists.txt','renderer/resources/CMakeLists.txt','tests/bmp-loader-test.cpp','tests/bmp-encoding-test.cpp','tests/bmp-rendering-test.cpp','tools/test-rendering-twentyfifth-ten.py'}
+    candidates={}
     # Pin the native asset/renderer build input domain before execution. Compiler
     # dependency files below must be a subset; this includes linked utility code.
     for base in ['assets','renderer']:
@@ -124,7 +121,7 @@ def main():
                     rel=t.relative_to(ROOT).as_posix()
                     if rel not in paths:paths.add(rel);pending.append(rel)
     sources={p:digest(ROOT/p) for p in sorted(paths)}
-    report=dict(schema=1,success=False,sources=sources,claims=[dict(behavior=i,contract_sha256=behavior_contract(bs[i],builds)) for i in IDS],commands=[],native={},inputs={},original_game_executed=False,original_artifacts_consumed=False,live_replacement=False,
+    report=dict(schema=1,success=False,sources=sources,claims=[dict(behavior=i) for i in IDS],commands=[],native={},inputs={},original_game_executed=False,original_artifacts_consumed=False,live_replacement=False,
         source_revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),artifacts=out.relative_to(ROOT).as_posix(),scope='Ten native BMP decoder domains under partial AS.bmp. CPU fixture byte/RGB comparisons, bounded hostile-input controls and real resource-manager/RGB565/upload/draw/retirement composition on software OpenGL. Native policy only; no original loader comparison, installed asset domain expansion requirement, whole-scene/hardware/performance or live acceptance. Explicit defaults and mask rounding are native choices.')
     def run(label,argv,timeout=1800):
         argv=[str(x) for x in argv];res=subprocess.run(argv,cwd=ROOT,env=env,capture_output=True,timeout=timeout);data=(res.stdout+b'\n'+res.stderr).decode(errors='replace');(out/(label+'.log')).write_text(data)
@@ -156,7 +153,7 @@ def main():
         report['owned_source_variants']={p:(ROOT/p).read_text() for p in paths if p in {'assets/bmp.cpp','assets/bmp.hpp','assets/CMakeLists.txt','renderer/resources/CMakeLists.txt','tests/bmp-loader-test.cpp','tests/bmp-encoding-test.cpp','tests/bmp-rendering-test.cpp','tools/test-rendering-twentyfifth-ten.py'}}
     finally:
         report['sources_stable']=all(digest(ROOT/p)==h for p,h in sources.items());report['inputs_stable']=all(hashlib.sha256((ROOT/p).read_bytes()).hexdigest()==h for p,h in report['inputs'].items());report['success']=bool(report['success'] and report['sources_stable'] and report['inputs_stable'])
-        write_report(ROOT,destination,(json.dumps(report,indent=2)+'\n').encode());print(json.dumps({k:report.get(k) for k in ['success','error','sources_stable','inputs_stable']}),flush=True)
+        destination.parent.mkdir(parents=True,exist_ok=True);destination.write_bytes((json.dumps(report,indent=2)+'\n').encode());print(json.dumps({k:report.get(k) for k in ['success','error','sources_stable','inputs_stable']}),flush=True)
     return 0 if report['success'] else 1
 
 

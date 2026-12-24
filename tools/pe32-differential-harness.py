@@ -565,10 +565,13 @@ def main(argv: list[str] | None = None) -> int:
         }
 
         if args.write_evidence is not None:
-            import coverage_evidence
-
+            out_path = args.write_evidence
+            if not out_path.is_absolute():
+                out_path = root / out_path
             encoded = (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode("utf-8")
-            sha = coverage_evidence.write_report(root, args.write_evidence, encoded)
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_bytes(encoded)
+            sha = hashlib.sha256(encoded).hexdigest()
             payload["evidence_written"] = {
                 "path": str(args.write_evidence),
                 "sha256": sha,

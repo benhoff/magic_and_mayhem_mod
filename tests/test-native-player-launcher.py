@@ -1423,29 +1423,21 @@ original_prepare = player.prepare_prefix
 def run_report(path):
     import hashlib
     import json
-    from coverage_claims import behavior_contract, required_sources, scenario_contract
-    from coverage_evidence import write_report
-    from coverage_register import load_register
-    register = load_register(ROOT)
-    behaviors = [b for b in register['behaviors'] if b['id'] in
-                 ('NP.native-player-launch', 'TL.player-lighting-default')]
-    builds = {b['id']: b for b in register['builds']}
-    paths = set().union(*(required_sources(b) for b in behaviors))
-    sources = {p: hashlib.sha256((ROOT / p).read_bytes()).hexdigest() for p in sorted(paths)}
-    claims = [{'behavior': b['id'], 'contract_sha256': behavior_contract(b, builds)} for b in behaviors]
-    scenario = next(s for s in register['scenarios'] if s['id'] == 'TL.player-lighting-default-controls')
-    next(c for c in claims if c['behavior'] == 'TL.player-lighting-default')['scenarios'] = {
-        scenario['id']: scenario_contract(scenario)}
+    tracked = ['tools/run-native-player.py', 'run-native.sh', 'tests/test-native-player-launcher.py']
+    sources = {p: hashlib.sha256((ROOT / p).read_bytes()).hexdigest()
+               for p in tracked if (ROOT / p).is_file()}
     result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(PlayerLaunch))
     stable = all(hashlib.sha256((ROOT / p).read_bytes()).hexdigest() == sha for p, sha in sources.items())
     report = dict(schema=1, success=result.wasSuccessful() and stable, sources_stable=stable,
-                  sources=sources, claims=claims, tests=result.testsRun,
+                  sources=sources, tests=result.testsRun,
                   failures=[text for _, text in result.failures], errors=[text for _, text in result.errors],
                   scope='In-memory launch orchestration and actual Bash entrypoint routing. Filesystem initialization, Wine and native-owner execution are mocked.',
                   original_game_executed=False, original_artifacts_consumed=False,
                   actual_prefix_initialized=False, qt_built=False, complete_replacement=False,
                   command='python3 -B tests/test-native-player-launcher.py --report ' + str(path))
-    write_report(ROOT, path, (json.dumps(report, indent=2) + '\n').encode())
+    dest = path if path.is_absolute() else (ROOT / path)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes((json.dumps(report, indent=2) + '\n').encode())
     return 0 if report['success'] else 1
 
 

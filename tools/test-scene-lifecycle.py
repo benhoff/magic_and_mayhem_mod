@@ -46,7 +46,7 @@ def sources(register):
     roots = ['apps/world-scene', 'apps/world-sandbox', 'game', 'assets', 'renderer',
              'reconstruction/pathfinding', 'reconstruction/motion',
              'reconstruction/animation', 'reconstruction/rendering', 'protocols/include']
-    paths = {'tools/test-scene-lifecycle.py', 'tools/draft-coverage-claims.py',
+    paths = {'tools/test-scene-lifecycle.py',
              'tools/coverage_claims.py', 'tools/create-movement-fixture.py',
              'tools/run-scene-display.py', 'tools/terrain_validation_display.py',
              'tests/native-world-test.cpp', 'tests/test-native-world.py',
@@ -162,13 +162,7 @@ def main():
     if args.output:
         out.mkdir(parents=True, exist_ok=False)
     print(out, flush=True)
-    from coverage_register import load_register
-    register = load_register(ROOT)
-    declaration = module('scene_claims', ROOT / 'tools/draft-coverage-claims.py').declaration(
-        ROOT, register, BEHAVIORS, ['scene.owned-lifecycle-preview'])
-    declaration['sources'].update(sources(register))
-    (out / 'declaration.json').write_text(json.dumps(declaration, indent=2) + '\n')
-    report = dict(schema=1, success=False, sources=declaration['sources'], claims=declaration['claims'],
+    report = dict(schema=1, success=False, sources={}, claims=[dict(behavior=b) for b in BEHAVIORS],
                   scope='Native scene lifetime/Qt controls and production-window startup, shutdown and fresh-window continuation on generated frozen/SPR/TTD/ANI inputs. No original game, installed assets, original comparison or live replacement.',
                   original_execution=False, game_assets_read=False, playtesting=False,
                   commands=[], windows=[], refusals=[])

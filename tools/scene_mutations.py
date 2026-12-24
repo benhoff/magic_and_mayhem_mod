@@ -6,7 +6,6 @@ import hashlib
 import json
 from pathlib import Path
 
-from coverage_evidence import read_bytes
 from scene_production import FIXED, POOLS, REGIONS, summarize
 
 KINDS = {name: kind for kind, name in REGIONS.items()}
@@ -137,7 +136,7 @@ def audit(production):
 
 def load(path):
     if path.suffix == '.json':
-        data = read_bytes(path)
+        data = Path(path).read_bytes()
         production = json.loads(data)['production']
     else:
         stat = path.stat()

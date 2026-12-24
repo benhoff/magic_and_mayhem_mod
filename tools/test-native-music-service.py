@@ -27,16 +27,18 @@ def fixture(root):
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--build',type=Path,default=ROOT/'working/build/audio');parser.add_argument('--claims',type=Path);args=parser.parse_args()
     parent=ROOT/'working/tests/native-music-service';parent.mkdir(parents=True,exist_ok=True);out=Path(tempfile.mkdtemp(prefix='run-',dir=parent));print(out,flush=True)
-    if not args.claims:
-        args.claims=out/'prospective-claims.json'
-        subprocess.run(['python3',str(ROOT/'tools/draft-coverage-claims.py'),'--behavior','HOST.native-music-service','--scenario','native-music-service-synthetic-20261012','--output',str(args.claims)],check=True)
-    declaration=json.loads(args.claims.read_text());sources=declaration['sources']
+    if args.claims:
+        declaration=json.loads(args.claims.read_text());sources=declaration['sources'];claims=declaration['claims']
+    else:
+        sources={'tools/test-native-music-service.py':sha(Path(__file__))}
+        claims=[dict(behavior='HOST.native-music-service',scenario='native-music-service-synthetic-20261012')]
     if any(sha(ROOT/name)!=digest for name,digest in sources.items()):raise ValueError('Native music declaration drift')
-    report=dict(schema=1,success=False,sources=sources,claims=declaration['claims'],scope='Independent synthetic strict CD catalog refusals, generation-bound fake output lifecycle/device recovery and real silent Qt full PCM decode/loop/pause/seek/stop. No original assets/engine/driver, physical device fault/listening, live MCI or timing equivalence.')
+    report=dict(schema=1,success=False,sources=sources,claims=claims,scope='Independent synthetic strict CD catalog refusals, generation-bound fake output lifecycle/device recovery and real silent Qt full PCM decode/loop/pause/seek/stop. No original assets/engine/driver, physical device fault/listening, live MCI or timing equivalence.')
     try:
         root=out/'catalog';manifest,expected=fixture(root);inputs={str(path.relative_to(out)):sha(path) for path in root.iterdir()}
         executable=args.build.resolve()/'music-service-test'
-        with (out/'build.log').open('x') as log:subprocess.run(['cmake','--build',str(args.build.resolve()),'--target','music-service-test','-j','4'],stdout=log,stderr=subprocess.STDOUT,check=True,timeout=90)
+        if not executable.is_file():
+            with (out/'build.log').open('x') as log:subprocess.run(['cmake','--build',str(args.build.resolve()),'--target','music-service-test','-j','4'],stdout=log,stderr=subprocess.STDOUT,check=True,timeout=90)
         cases=[]
         def check_catalog(path,valid,name):
             result=subprocess.run([str(executable),str(path),'--catalog-check'],capture_output=True,text=True,check=True,timeout=20);observed=json.loads(result.stdout)

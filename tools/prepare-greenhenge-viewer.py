@@ -10,7 +10,6 @@ import subprocess
 
 from campaign_kind5_trace import decode, match, read_graph
 from campaign_kind5_world import CELL, HEADER, SAMPLES, make_world
-from coverage_evidence import read_bytes
 from evidence_local import local_evidence
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -151,7 +150,7 @@ def prepare(original_root, output, native_startup=False):
             planner_text = '\n'.join(' '.join(map(str, row)) for row in (header, *placements)) + '\n'
         else:
             with local_evidence(ROOT, verify_archives=False):
-                trace, captured_graph, terrain = (read_bytes(RECORDS / name) for name in CAPTURE)
+                trace, captured_graph, terrain = ((RECORDS / name).read_bytes() for name in CAPTURE)
             goal, _, install, _ = match(decode(trace), 'Regus', 'CP1 Unicorn2')
             graph = read_graph(captured_graph)
             movement = graph['movement']

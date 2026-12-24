@@ -10,7 +10,6 @@ from statistics import mean, median
 import struct
 from zipfile import ZipFile
 
-from coverage_evidence import read_bytes
 from drawing_observed_inputs import regular_bytes
 from engine_cadence import decode_bytes, distribution, update_pacer_samples
 from world_queue_probe import decode as decode_queue, timing_summary
@@ -58,7 +57,7 @@ def read_replay(session, phase):
 
 
 def read_bundle(bundle, save):
-    with ZipFile(BytesIO(read_bytes(bundle))) as archive:
+    with ZipFile(BytesIO(Path(bundle).read_bytes())) as archive:
         replays = []
         for phase in (0, 1):
             traces = []

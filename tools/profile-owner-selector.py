@@ -8,7 +8,6 @@ from pathlib import Path
 import struct
 from zipfile import ZipFile
 
-from coverage_evidence import read_bytes
 from engine_cadence import decode_bytes, distribution, update_pacer_samples
 from evidence_local import local_evidence
 from primary_ai_launch import SOURCE
@@ -247,7 +246,7 @@ def main():
         print(json.dumps(diagnostics(args.inputs.read_bytes()), indent=2))
         return
     with local_evidence(ROOT, verify_archives=False):
-        raw = read_bytes(args.inputs, root=ROOT)
+        raw = Path(args.inputs).read_bytes()
     with ZipFile(BytesIO(raw)) as bundle:
         print(json.dumps(analyze(bundle), indent=2))
 

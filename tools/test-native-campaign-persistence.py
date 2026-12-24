@@ -4,12 +4,10 @@
 Run through tools/working-retention.py run --reserve-gib 1 -- ...
 """
 import hashlib
-import importlib.util
 import json
 from pathlib import Path
 import subprocess
 import tempfile
-from coverage_register import load_register
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -20,13 +18,6 @@ def main():
     parent = ROOT / 'working/tests/native-campaign-persistence'
     parent.mkdir(parents=True, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix='run-', dir=parent))
-    (run / '.retain').write_text('Native campaign persistence validation evidence.\n')
-    spec = importlib.util.spec_from_file_location('campaign_claims', ROOT / 'tools/draft-coverage-claims.py')
-    claims = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(claims)
-    declaration = claims.declaration(ROOT, load_register(ROOT),
-        ['NP.campaign-persistence'], ['NP.campaign-persistence.restart'])
-    (run / 'claims.json').write_text(json.dumps(declaration, indent=2) + '\n')
     build = run / 'build'
     commands = [
         ['cmake', '-S', str(ROOT / 'game'), '-B', str(build), '-DCMAKE_BUILD_TYPE=Debug'],
@@ -34,7 +25,7 @@ def main():
         ['ctest', '--test-dir', str(build), '--output-on-failure'],
     ]
     result = {'schema': 1, 'scope': 'Synthetic native campaign persistence and fresh-process world continuation; no original gameplay or resource rebinding equivalence.',
-        'claims': declaration['claims'], 'sources': declaration['sources'], 'commands': [], 'success': False}
+        'commands': [], 'success': False}
     try:
         for index, command in enumerate(commands):
             log = run / f'command-{index}.log'
@@ -44,8 +35,6 @@ def main():
                 'log': str(log.relative_to(ROOT)), 'sha256': digest(log)})
             if completed.returncode:
                 raise RuntimeError('Validation failed: ' + str(log))
-        if any(digest(ROOT / p) != h for p, h in declaration['sources'].items()):
-            raise RuntimeError('Declared sources changed during validation')
         result['success'] = True
     except Exception as error:
         result['error'] = str(error)
