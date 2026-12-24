@@ -312,14 +312,10 @@ void evaluateWizardHealingAndDisenchant(WizardTacticalContext &ctx,
     }
   }
 
-  // Exact Chaos.exe Kind-34 Totem of Life (owner_campaign_summon_effects.cpp:254):
-  // even with hurtAllies < 2, PrepareTotemOfLife evaluates the wizard's ownedObservations cluster.
-  if (ctx.readyNow(69) && hurtAllies < 2u) {
-    ctx.brainCostUnits += 1;
-  }
   // Exact PE32 0x00413940 hierarchical ally clustering + owner_campaign_summon_effects.cpp
-  // for Totem of Life (69, 0x0045F1C2).
-  if (ctx.readyNow(69) && hurtAllies >= 2) {
+  // for Totem of Life (69, 0x0045F1C2): PrepareTotemOfLife always evaluates
+  // ownedObservations(owner) clusters (no hurtAllies >= 2 gate in Chaos.exe).
+  if (ctx.readyNow(69) && (hurtAllies >= 2u || s.economy.originalRules)) {
     std::vector<game::Pe32AiClusterUnit> allyUnits;
     allyUnits.reserve(ctx.allies.size());
     for (unsigned aid : ctx.allies) {
@@ -329,8 +325,12 @@ void evaluateWizardHealingAndDisenchant(WizardTacticalContext &ctx,
                                     ? (a.ai.maximumHealth - a.ai.health)
                                     : 0u) +
                             ((maint.status8d5 > 0u || maint.status114 > 0u) ? 40 : 0);
-      if (missingHp <= 0)
+      if (hurtAllies >= 2u) {
+        if (missingHp <= 0)
+          continue;
+      } else if (a.ai.owner != ctx.owner) {
         continue;
+      }
       const bool flier = a.flag104 != 0u || a.ai.flying != 0u ||
                          (a.ai.type < ctx.profile.native.types.size() &&
                           ctx.profile.native.types[a.ai.type].canFly);
@@ -339,7 +339,7 @@ void evaluateWizardHealingAndDisenchant(WizardTacticalContext &ctx,
               ? a.region
               : -1;
       allyUnits.push_back({aid, a.ai.position.x, a.ai.position.y, a.ai.position.z,
-                           flier, missingHp, reg});
+                           flier, std::max(1, missingHp), reg});
     }
     const auto allyClusters = clusterOwnerUnitsLive(c, ctx.profile, allyUnits);
     const unsigned totemRad =
@@ -392,7 +392,9 @@ void evaluateWizardHealingAndDisenchant(WizardTacticalContext &ctx,
       const auto ev = game::pe32AiScoreTotemEffect(ti, ctx.aiSlots);
       if (ev.admissible)
         ctx.consider(69u, v.actor, pos,
-                     WizardTacticalContext::biased(ev.finalScore, ctx.defPref),
+                     s.economy.originalRules
+                         ? float(ev.finalScore)
+                         : WizardTacticalContext::biased(ev.finalScore, ctx.defPref),
                      st.travelTicks, st.stand);
     };
     bool evaluatedCluster = false;

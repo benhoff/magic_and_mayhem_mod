@@ -3873,6 +3873,35 @@ void testHighValueLiveAiTailsParity(const std::filesystem::path &installRoot) {
     require(!withoutKind6.has_value() || withKind6->score > withoutKind6->score + 0.05,
             "0x0045ce50 G05: Blood Lust score must increase when caster has Kind-6 task rather than relying on ally engaged/behavior");
   }
+
+  // 4. Exact Chaos.exe Kind-34 Totem of Life (owner_campaign_summon_effects.cpp:200,
+  //    verified live on Greek R2 Aeolus T3): under originalRules, Totem of Life (69)
+  //    evaluates strict-owned ownedObservations even when all owned units are at full HP
+  //    (hurtAllies == 0) and uses raw PE32 score without non-PE32 defPref bias.
+  {
+    auto c = profile.initial;
+    auto &ctrl = c.native.wizards->controllers[1];
+    c.native.wizards->economy.originalRules = true;
+    ctrl.learned.fill(false);
+    ctrl.learned[69] = true;
+    ctrl.maximumMana = 200u;
+    c.native.wizards->admission.resource[ctrl.actor] = 200u * 256u;
+    for (auto &cr : c.world.creatures) {
+      if (cr.ai.active)
+        cr.ai.health = cr.ai.maximumHealth;
+    }
+    for (auto &mt : c.maintenance) {
+      mt.status8d5 = 0u;
+      mt.status114 = 0u;
+    }
+    int brainCost = 0;
+    const auto plan = selectFullWizardTacticalPlan(
+        c, profile, ctrl, zeroWait, clearLos, &brainCost);
+    require(plan.has_value() && plan->spell == 69u,
+            "owner_campaign_summon_effects.cpp: originalRules Totem of Life (69) must evaluate ownedObservations even with hurtAllies == 0");
+    require(brainCost >= 2,
+            "Totem of Life (69) + Mana Reserve (59) must accrue >= 2 Brain 1 planning units");
+  }
 }
 
 } // namespace
