@@ -477,14 +477,197 @@ bool CampaignMissionSession::initializeDeployedActor(
   return true;
 }
 
+namespace {
+
+std::optional<cs::model::Cell> findActiveArtefactAnchor(const cs::Continuation &c,
+                                                        std::int32_t artefactId) {
+  const unsigned wantedArt = static_cast<unsigned>(std::max<std::int32_t>(0, artefactId));
+  for (const auto &obj : c.native.worldObjects) {
+    if (obj.active && obj.objectType == wantedArt)
+      return obj.position;
+  }
+  return std::nullopt;
+}
+
+bool hasFreeWizardEffectSlot(const cs::Continuation &c) {
+  if (!c.native.wizards || c.native.wizards->effects.empty())
+    return true;
+  for (const auto &ef : c.native.wizards->effects) {
+    if (!ef.active)
+      return true;
+  }
+  return false;
+}
+
+void applyDeploymentRankPromotion(cs::Continuation &c, const Profile &profile,
+                                  const game::ScenarioDeploymentAction &dep, unsigned slot,
+                                  std::uint32_t gen) {
+  if (dep.rank.empty())
+    return;
+  if (eqIgnoreCase(dep.rank, "LORD")) {
+    grantPe32TrapPromotion(c, profile, {slot, gen}, game::Pe32TrapPromotion::Lord);
+  } else if (eqIgnoreCase(dep.rank, "KING")) {
+    grantPe32TrapPromotion(c, profile, {slot, gen}, game::Pe32TrapPromotion::King);
+  }
+}
+
+// Exact Chaos.exe 0x005692d0..0x00569348: EVT DEPLOYMENT InitialHealth is a
+// percentage of GetMaxHealth() (including values > 100%, e.g. Giant 140% = 588).
+// Returns true if the resulting HP is 0 and the actor was deactivated as dead.
+bool applyDeploymentInitialHealthScaling(cs::Continuation &c, const Profile &profile,
+                                         const game::ScenarioDeploymentAction &dep,
+                                         cs::model::AutonomousCreature &actor, unsigned slot,
+                                         unsigned firstCreatureSlot,
+                                         std::optional<std::uint32_t> restoreGenOnDeath,
+                                         bool refreshOwnerSourcesOnWizardDeath) {
+  if (!dep.initialHealth || *dep.initialHealth < 0)
+    return false;
+  const unsigned scaledHp = static_cast<unsigned>(
+      (std::uint64_t(actor.ai.maximumHealth) * std::uint64_t(*dep.initialHealth)) / 100u);
+  actor.ai.health = scaledHp;
+  if (scaledHp != 0u)
+    return false;
+
+  cs::NativeCreatureGeometry geom(c, profile.native);
+  actor.ai.active = false;
+  geom.reserve(actor, actor.ai.position, false);
+  if (restoreGenOnDeath && slot < c.generations.size())
+    c.generations[slot] = *restoreGenOnDeath;
+  resetCombatSlot(c, slot, actor.ai.maximumHealth);
+  if (slot >= firstCreatureSlot) {
+    if (c.native.worldSummonGenerations && slot < c.native.worldSummonGenerations->size())
+      (*c.native.worldSummonGenerations)[slot] = 0u;
+    if (c.native.wizards && slot < c.native.wizards->usedSummonSlots.size())
+      c.native.wizards->usedSummonSlots[slot] = 0u;
+    syncMixedSummonSource(c, slot);
+  } else if (refreshOwnerSourcesOnWizardDeath && c.native.ownerSources) {
+    cs::updateNativeWorldPlannerSources(c);
+  }
+  return true;
+}
+
+void assignDeployedActorRegion(cs::Continuation &c, const Profile &profile,
+                               cs::NativeCreatureGeometry &geom,
+                               cs::model::AutonomousCreature &actor, cs::model::Cell stand) {
+  if (c.native.regions.empty())
+    return;
+  const auto regQuery =
+      cs::nativeRegionalQuery(geom, actor, {actor.ai.slot, actor.ai.owner, 0, 0});
+  const auto regServices = cs::nativeRegionalServices(c, profile.native, geom, actor);
+  int bestReg = cs::model::lookupNavigationRegion(c.native.regions, stand, regQuery,
+                                                  c.world.dimensions, profile.native.boundary, 0, 0,
+                                                  regServices);
+  if (bestReg < 0) {
+    int bestDist = INT32_MAX;
+    for (std::size_t ri = 0; ri < c.native.regions.size(); ++ri) {
+      const int d =
+          cs::model::creatureDistance(stand, c.native.regions[ri].position, c.world.dimensions);
+      if (d < bestDist) {
+        bestDist = d;
+        bestReg = int(ri);
+      }
+    }
+  }
+  actor.region = bestReg;
+}
+
+void registerDeployedSummonOwnership(cs::Continuation &c,
+                                     const cs::model::AutonomousCreature &actor, unsigned slot,
+                                     std::uint32_t gen, bool isWiz, unsigned firstCreatureSlot) {
+  // Register summon-slot ownership BEFORE EVT Rank promotion (grantPe32TrapPromotion
+  // writes veterancy XP and immediately re-validates checkBackend(c, true), which
+  // rejects XP on a slot whose worldSummonGenerations != 0 and usedSummonSlots == 0).
+  const bool plannerSummonEligible =
+      !isWiz && cs::isOrdinaryCombatType(actor.ai.type) && actor.ai.kind == 1;
+  if (plannerSummonEligible && slot >= firstCreatureSlot) {
+    if (c.native.worldSummonGenerations && slot < c.native.worldSummonGenerations->size())
+      (*c.native.worldSummonGenerations)[slot] = gen;
+    if (c.native.wizards && slot < c.native.wizards->usedSummonSlots.size())
+      c.native.wizards->usedSummonSlots[slot] = 1u;
+    syncMixedSummonSource(c, slot);
+  } else if (slot >= firstCreatureSlot) {
+    if (c.native.worldSummonGenerations && slot < c.native.worldSummonGenerations->size())
+      (*c.native.worldSummonGenerations)[slot] = 0u;
+    if (c.native.wizards && slot < c.native.wizards->usedSummonSlots.size())
+      c.native.wizards->usedSummonSlots[slot] = 0u;
+    syncMixedSummonSource(c, slot);
+  } else if (c.native.ownerSources) {
+    cs::updateNativeWorldPlannerSources(c);
+  }
+}
+
+std::int32_t resolveRivalWizardBindingSpecies(const std::vector<MissionActorBinding> &actors,
+                                              const MissionActorBinding *existing,
+                                              unsigned requestedSpecies, bool isWiz,
+                                              unsigned chosenSlot) {
+  std::int32_t bindingSpecies = static_cast<std::int32_t>(requestedSpecies);
+  if (!isWiz || chosenSlot == 0u)
+    return bindingSpecies;
+  // Exact Chaos.exe: rival wizards deployed via EVT Wizard=True are assigned
+  // PE32 species 24, 25, 26 sequentially in deployment order regardless of any
+  // script CreatureType field (e.g. CelticScript7 EVENT_2 Percival -> 24,
+  // MedievalScript4 EVENT_14 Ambrosius -> 26).
+  if (existing && existing->isWizard && existing->speciesId >= 24 && existing->speciesId <= 26)
+    return existing->speciesId;
+
+  std::array<bool, 3> used{};
+  for (const auto &a : actors) {
+    if (a.isWizard && a.speciesId >= 24 && a.speciesId <= 26)
+      used[static_cast<std::size_t>(a.speciesId - 24)] = true;
+  }
+  for (std::size_t idx = 0; idx < used.size(); ++idx) {
+    if (!used[idx])
+      return static_cast<std::int32_t>(24 + idx);
+  }
+  return 24;
+}
+
+void upsertMissionActorBinding(std::vector<MissionActorBinding> &actors,
+                               MissionActorBinding *existing, const std::string &actorName,
+                               const game::ScenarioDeploymentAction &dep, unsigned chosenSlot,
+                               std::uint32_t chosenGen, int owner, std::int32_t bindingSpecies,
+                               bool isWiz, cs::model::Cell placedCell,
+                               game::Point placedScriptPos) {
+  if (existing) {
+    existing->slot = chosenSlot;
+    existing->generation = chosenGen;
+    existing->owner = owner;
+    existing->army = dep.army.empty() ? existing->army : dep.army;
+    existing->speciesId = bindingSpecies;
+    existing->isWizard = isWiz;
+    existing->keyCharacter = dep.keyCharacter;
+    existing->guard = dep.guard;
+    existing->exited = false;
+    existing->artefacts = dep.artefacts;
+    existing->lastArenaPosition = placedCell;
+    existing->lastScriptPosition = placedScriptPos;
+    return;
+  }
+  MissionActorBinding b;
+  b.name = actorName;
+  b.army = dep.army.empty() ? actorName : dep.army;
+  b.slot = chosenSlot;
+  b.generation = chosenGen;
+  b.owner = owner;
+  b.speciesId = bindingSpecies;
+  b.isWizard = isWiz;
+  b.keyCharacter = dep.keyCharacter;
+  b.guard = dep.guard;
+  b.artefacts = dep.artefacts;
+  b.lastArenaPosition = placedCell;
+  b.lastScriptPosition = placedScriptPos;
+  actors.push_back(std::move(b));
+}
+
+} // namespace
+
 void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentAction &dep) {
   const int owner = ensureArmyOwner(dep.army.empty() ? dep.characterName : dep.army);
   // Exact Chaos.exe 0x00568b73..0x00568b82: wizard species are {0, 24, 25, 26}.
   const bool isWiz =
       dep.wizard ||
       (dep.creatureType &&
-       (*dep.creatureType == 0 ||
-        (*dep.creatureType >= 24 && *dep.creatureType <= 26)));
+       (*dep.creatureType == 0 || (*dep.creatureType >= 24 && *dep.creatureType <= 26)));
   const unsigned requestedSpecies =
       isWiz ? 0u : (dep.creatureType && *dep.creatureType > 0 ? unsigned(*dep.creatureType) : 10u);
 
@@ -492,10 +675,9 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
   // exist on the generated region map (e.g. an unselected Random section such
   // as GM12/GL10), skip spawning rather than falling back to (5, 5, 2).
   const bool artefactAnchored =
-      eqIgnoreCase(dep.deploymentType, "ARTEFACT") ||
-      dep.deployNextToArtefactId.has_value();
-  if (!dep.locationName.empty() && !dep.resolvedLocation &&
-      dep.deployNextToCharacter.empty() && !artefactAnchored) {
+      eqIgnoreCase(dep.deploymentType, "ARTEFACT") || dep.deployNextToArtefactId.has_value();
+  if (!dep.locationName.empty() && !dep.resolvedLocation && dep.deployNextToCharacter.empty() &&
+      !artefactAnchored) {
     return;
   }
   game::Point scriptPos{5, 5, 2};
@@ -528,22 +710,14 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     // scan active world objects for the anchor artefact's position.
     std::optional<cs::model::Cell> artefactAnchorArena;
     if (artefactAnchored && dep.deployNextToArtefactId) {
-      const unsigned wantedArt =
-          static_cast<unsigned>(std::max<std::int32_t>(0, *dep.deployNextToArtefactId));
-      for (const auto &obj : c.native.worldObjects) {
-        if (obj.active && obj.objectType == wantedArt) {
-          artefactAnchorArena = obj.position;
-          break;
-        }
-      }
+      artefactAnchorArena = findActiveArtefactAnchor(c, *dep.deployNextToArtefactId);
       if (!artefactAnchorArena && !dep.resolvedLocation)
         return;
     }
 
     if (dep.deployedArtefact && *dep.deployedArtefact > 0) {
-      cs::model::Cell dropOrigin =
-          artefactAnchorArena.value_or(
-              config_.coordTransform.toArena(scriptPos, c.world.dimensions.z));
+      cs::model::Cell dropOrigin = artefactAnchorArena.value_or(
+          config_.coordTransform.toArena(scriptPos, c.world.dimensions.z));
       // Exact Chaos.exe 0x00568760 / 0x00568785: standalone artefact deployed
       // next to a character offsets X by +1 before calling FindDropCell.
       if (resolvedFromCharacter && !artefactAnchorArena) {
@@ -557,91 +731,47 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     if (dep.characterName.empty() && !dep.creatureType && !dep.wizard)
       return;
 
+    const unsigned firstCreatureSlot =
+        (c.native.wizards && !c.native.wizards->controllers.empty())
+            ? unsigned(c.native.wizards->controllers.size())
+            : 2u;
+    const auto *existingNamed = dep.characterName.empty() ? nullptr : findActor(dep.characterName);
+    const bool alreadyActiveNamed =
+        existingNamed != nullptr && existingNamed->slot < c.world.creatures.size() &&
+        c.world.creatures[existingNamed->slot].ai.active &&
+        c.world.creatures[existingNamed->slot].ai.health > 0u;
     // Exact Chaos.exe 0x00568adc: EffectManager::Alloc pool check when deploying
     // a new character via summon effect (0x40 / 0x29). Skip spawn when the
     // effect pool is completely exhausted and actor is not already active.
-    const bool alreadyActiveNamed =
-        !dep.characterName.empty() && findActor(dep.characterName) != nullptr &&
-        findActor(dep.characterName)->slot < c.world.creatures.size() &&
-        c.world.creatures[findActor(dep.characterName)->slot].ai.active &&
-        c.world.creatures[findActor(dep.characterName)->slot].ai.health > 0u;
-    if (!alreadyActiveNamed && c.native.wizards && !c.native.wizards->effects.empty()) {
-      bool hasFreeEffect = false;
-      for (const auto &ef : c.native.wizards->effects) {
-        if (!ef.active) {
-          hasFreeEffect = true;
-          break;
-        }
-      }
-      if (!hasFreeEffect)
-        return;
-    }
+    if (!alreadyActiveNamed && !hasFreeWizardEffectSlot(c))
+      return;
 
     // Exact Chaos.exe 0x005688e4..0x0056893d -> 0x00568be0:
     // If the named DeployedCharacter is already ALIVE_IN_BATTLE (e.g. MedievalScript10
     // EVENT_4 re-deploying Cornelius with InitialMana=0, or boss mana/buff re-deploys),
     // apply deployment directives in place and return WITHOUT relocating or resetting.
     if (alreadyActiveNamed) {
-      const auto *exActor = findActor(dep.characterName);
-      chosenSlot = exActor->slot;
+      chosenSlot = existingNamed->slot;
       chosenGen = chosenSlot < c.generations.size() ? c.generations[chosenSlot] : 1u;
       auto &actor = c.world.creatures[chosenSlot];
       placedCell = actor.ai.position;
-      if (!dep.rank.empty()) {
-        if (eqIgnoreCase(dep.rank, "LORD")) {
-          grantPe32TrapPromotion(c, profile_, {chosenSlot, chosenGen},
-                                 game::Pe32TrapPromotion::Lord);
-        } else if (eqIgnoreCase(dep.rank, "KING")) {
-          grantPe32TrapPromotion(c, profile_, {chosenSlot, chosenGen},
-                                 game::Pe32TrapPromotion::King);
-        }
-      }
-      if (dep.initialHealth && *dep.initialHealth >= 0) {
-        const unsigned scaledHp = static_cast<unsigned>(
-            (std::uint64_t(actor.ai.maximumHealth) *
-             std::uint64_t(*dep.initialHealth)) /
-            100u);
-        actor.ai.health = scaledHp;
-        if (scaledHp == 0u) {
-          const unsigned firstCreatureSlot =
-              (c.native.wizards && !c.native.wizards->controllers.empty())
-                  ? unsigned(c.native.wizards->controllers.size())
-                  : 2u;
-          cs::NativeCreatureGeometry geom(c, profile_.native);
-          actor.ai.active = false;
-          geom.reserve(actor, actor.ai.position, false);
-          resetCombatSlot(c, chosenSlot, actor.ai.maximumHealth);
-          if (chosenSlot >= firstCreatureSlot) {
-            if (c.native.worldSummonGenerations &&
-                chosenSlot < c.native.worldSummonGenerations->size()) {
-              (*c.native.worldSummonGenerations)[chosenSlot] = 0u;
-            }
-            if (c.native.wizards && chosenSlot < c.native.wizards->usedSummonSlots.size())
-              c.native.wizards->usedSummonSlots[chosenSlot] = 0u;
-            syncMixedSummonSource(c, chosenSlot);
-          } else if (c.native.ownerSources) {
-            cs::updateNativeWorldPlannerSources(c);
-          }
-          deployedDead = true;
-          return;
-        }
+      applyDeploymentRankPromotion(c, profile_, dep, chosenSlot, chosenGen);
+      if (applyDeploymentInitialHealthScaling(c, profile_, dep, actor, chosenSlot,
+                                              firstCreatureSlot, std::nullopt, true)) {
+        deployedDead = true;
+        return;
       }
       applyDeploymentStatusesAndDirectives(c, profile_, dep, actor, chosenSlot, isWiz);
       return;
     }
 
-    const unsigned firstCreatureSlot =
-        (c.native.wizards && !c.native.wizards->controllers.empty())
-            ? unsigned(c.native.wizards->controllers.size())
-            : 2u;
     chosenSlot = chooseDeploymentSlot(c, dep, owner, isWiz, firstCreatureSlot);
     if (chosenSlot == UINT32_MAX)
       return;
     const std::uint32_t priorGen =
         chosenSlot < c.generations.size() ? c.generations[chosenSlot] : 0u;
-    if (!initializeDeployedActor(c, dep, chosenSlot, owner, isWiz,
-                                 requestedSpecies, firstCreatureSlot,
-                                 chosenGen)) {
+    if (!initializeDeployedActor(c, dep, chosenSlot, owner, isWiz, requestedSpecies,
+                                 firstCreatureSlot, chosenGen)) {
       if (chosenSlot < c.generations.size())
         c.generations[chosenSlot] = priorGen;
       chosenSlot = UINT32_MAX;
@@ -650,18 +780,15 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
 
     auto &actor = c.world.creatures[chosenSlot];
     cs::NativeCreatureGeometry geom(c, profile_.native);
-    auto arenaTarget =
-        artefactAnchorArena.value_or(
-            config_.coordTransform.toArena(scriptPos, c.world.dimensions.z));
+    auto arenaTarget = artefactAnchorArena.value_or(
+        config_.coordTransform.toArena(scriptPos, c.world.dimensions.z));
     // Exact Chaos.exe 0x00568a8c / 0x00568ab5: DeploymentType=CHARACTER
     // (DeployNextToCharacter) offsets X by +1 before summoning via Effect 0x29/0x40.
-    if (resolvedFromCharacter && !artefactAnchorArena && c.world.dimensions.x > 0) {
+    if (resolvedFromCharacter && !artefactAnchorArena && c.world.dimensions.x > 0)
       arenaTarget.x = (arenaTarget.x + 1) % c.world.dimensions.x;
-    }
-    const bool canFly =
-        (actor.ai.type < profile_.native.types.size() &&
-         profile_.native.types[actor.ai.type].canFly) ||
-        actor.flag104 != 0u;
+    const bool canFly = (actor.ai.type < profile_.native.types.size() &&
+                         profile_.native.types[actor.ai.type].canFly) ||
+                        actor.flag104 != 0u;
     const auto stand = findLegalStandNear(c, actor, arenaTarget, canFly);
     if (!stand) {
       actor.ai.active = false;
@@ -672,6 +799,7 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       chosenSlot = UINT32_MAX;
       return;
     }
+
     actor.ai.active = true;
     actor.ai.position = *stand;
     if (canFly && !geom.ground(actor, *stand))
@@ -679,32 +807,13 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     actor.ai.home = *stand;
     actor.destination = *stand;
     actor.chosenDestination = *stand;
-    if (!c.native.regions.empty()) {
-      const auto regQuery = cs::nativeRegionalQuery(geom, actor, {actor.ai.slot, actor.ai.owner, 0, 0});
-      const auto regServices = cs::nativeRegionalServices(c, profile_.native, geom, actor);
-      int bestReg = cs::model::lookupNavigationRegion(
-          c.native.regions, *stand, regQuery, c.world.dimensions,
-          profile_.native.boundary, 0, 0, regServices);
-      if (bestReg < 0) {
-        int bestDist = INT32_MAX;
-        for (std::size_t ri = 0; ri < c.native.regions.size(); ++ri) {
-          const int d =
-              cs::model::creatureDistance(*stand, c.native.regions[ri].position, c.world.dimensions);
-          if (d < bestDist) {
-            bestDist = d;
-            bestReg = int(ri);
-          }
-        }
-      }
-      actor.region = bestReg;
-    }
+    assignDeployedActorRegion(c, profile_, geom, actor, *stand);
     if (chosenSlot < c.execution.size())
       c.execution[chosenSlot].roamHome = *stand;
     geom.snap(actor, *stand);
     geom.reserve(actor, *stand, true);
-    if (chosenSlot < c.native.pe32PhaseSlots.size()) {
+    if (chosenSlot < c.native.pe32PhaseSlots.size())
       c.native.pe32PhaseSlots[chosenSlot] = c.native.nextPe32PhaseSlot++;
-    }
     assignDeploymentInitialFacing(c, profile_, chosenSlot, owner, isWiz, *stand);
     commands.reset(actor);
     // Exact Chaos.exe 0x00568f0d..0x00568f1d: EVT DEPLOYMENT +0x388 GorgonStare
@@ -712,145 +821,45 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     if (!isWiz && dep.gorgonStareTicks && *dep.gorgonStareTicks > 0) {
       actor.mode = 1u;
       if (chosenSlot < c.execution.size()) {
-        c.execution[chosenSlot].absorptionTimer =
-            static_cast<unsigned>(*dep.gorgonStareTicks);
+        c.execution[chosenSlot].absorptionTimer = static_cast<unsigned>(*dep.gorgonStareTicks);
         c.execution[chosenSlot].dirtyValue = 1;
       }
       commands.transition(actor, 8u);
     }
     placedCell = *stand;
 
-    // Register summon-slot ownership BEFORE EVT Rank promotion (grantPe32TrapPromotion
-    // writes veterancy XP and immediately re-validates checkBackend(c, true), which
-    // rejects XP on a slot whose worldSummonGenerations != 0 and usedSummonSlots == 0).
-    const bool plannerSummonEligible =
-        !isWiz && cs::isOrdinaryCombatType(actor.ai.type) && actor.ai.kind == 1;
-    if (plannerSummonEligible && chosenSlot >= firstCreatureSlot) {
-      if (c.native.worldSummonGenerations && chosenSlot < c.native.worldSummonGenerations->size())
-        (*c.native.worldSummonGenerations)[chosenSlot] = chosenGen;
-      if (c.native.wizards && chosenSlot < c.native.wizards->usedSummonSlots.size())
-        c.native.wizards->usedSummonSlots[chosenSlot] = 1u;
-      syncMixedSummonSource(c, chosenSlot);
-    } else if (chosenSlot >= firstCreatureSlot) {
-      if (c.native.worldSummonGenerations && chosenSlot < c.native.worldSummonGenerations->size())
-        (*c.native.worldSummonGenerations)[chosenSlot] = 0u;
-      if (c.native.wizards && chosenSlot < c.native.wizards->usedSummonSlots.size())
-        c.native.wizards->usedSummonSlots[chosenSlot] = 0u;
-      syncMixedSummonSource(c, chosenSlot);
-    } else if (c.native.ownerSources) {
-      cs::updateNativeWorldPlannerSources(c);
-    }
-
+    registerDeployedSummonOwnership(c, actor, chosenSlot, chosenGen, isWiz, firstCreatureSlot);
     // Exact Chaos.exe EVT DEPLOYMENT Rank promotion (LORD +50%, KING +100% HP/MR/combat)
     // runs before InitialHealth % scaling (0x00568c96..0x00568ced -> 0x514e40, no wizard gate here).
-    if (!dep.rank.empty()) {
-      if (eqIgnoreCase(dep.rank, "LORD")) {
-        grantPe32TrapPromotion(c, profile_, {chosenSlot, chosenGen},
-                               game::Pe32TrapPromotion::Lord);
-      } else if (eqIgnoreCase(dep.rank, "KING")) {
-        grantPe32TrapPromotion(c, profile_, {chosenSlot, chosenGen},
-                               game::Pe32TrapPromotion::King);
-      }
-    }
-    if (dep.initialHealth && *dep.initialHealth >= 0) {
-      // Exact Chaos.exe 0x005692d0..0x00569348: EVT DEPLOYMENT InitialHealth is
-      // a percentage of GetMaxHealth() (including values > 100%, e.g. Giant 140% = 588).
-      // When the resulting HP is 0 (e.g. InitialHealth = 0), PE32 calls Creature::Die
-      // (0x50cdc0) and jumps to 0x56956b, skipping script roster and AI brain registration.
-      const unsigned scaledHp = static_cast<unsigned>(
-          (std::uint64_t(actor.ai.maximumHealth) *
-           std::uint64_t(*dep.initialHealth)) /
-          100u);
-      actor.ai.health = scaledHp;
-      if (scaledHp == 0u) {
-        actor.ai.active = false;
-        geom.reserve(actor, *stand, false);
-        if (chosenSlot < c.generations.size())
-          c.generations[chosenSlot] = priorGen;
-        resetCombatSlot(c, chosenSlot, actor.ai.maximumHealth);
-        if (chosenSlot >= firstCreatureSlot) {
-          if (c.native.worldSummonGenerations &&
-              chosenSlot < c.native.worldSummonGenerations->size()) {
-            (*c.native.worldSummonGenerations)[chosenSlot] = 0u;
-          }
-          if (c.native.wizards && chosenSlot < c.native.wizards->usedSummonSlots.size())
-            c.native.wizards->usedSummonSlots[chosenSlot] = 0u;
-          syncMixedSummonSource(c, chosenSlot);
-        }
-        deployedDead = true;
-        return;
-      }
+    applyDeploymentRankPromotion(c, profile_, dep, chosenSlot, chosenGen);
+    if (applyDeploymentInitialHealthScaling(c, profile_, dep, actor, chosenSlot, firstCreatureSlot,
+                                            priorGen, false)) {
+      deployedDead = true;
+      return;
     }
   });
 
-  if (chosenSlot != UINT32_MAX) {
-    ++stats_.deploymentsExecuted;
-    if (deployedDead)
-      return;
-    const std::string actorName =
-        dep.characterName.empty() ? ("Unit_" + std::to_string(chosenSlot)) : dep.characterName;
-    std::int32_t bindingSpecies = static_cast<std::int32_t>(requestedSpecies);
-    if (isWiz && chosenSlot > 0u) {
-      // Exact Chaos.exe: rival wizards deployed via EVT Wizard=True are assigned
-      // PE32 species 24, 25, 26 sequentially in deployment order regardless of any
-      // script CreatureType field (e.g. CelticScript7 EVENT_2 Percival -> 24,
-      // MedievalScript4 EVENT_14 Ambrosius -> 26).
-      if (const auto *ex = findActor(actorName);
-          ex && ex->isWizard && ex->speciesId >= 24 && ex->speciesId <= 26) {
-        bindingSpecies = ex->speciesId;
-      } else {
-        std::array<bool, 3> used{};
-        for (const auto &a : actors_) {
-          if (a.isWizard && a.speciesId >= 24 && a.speciesId <= 26)
-            used[static_cast<std::size_t>(a.speciesId - 24)] = true;
-        }
-        bindingSpecies = 24;
-        for (std::size_t idx = 0; idx < used.size(); ++idx) {
-          if (!used[idx]) {
-            bindingSpecies = static_cast<std::int32_t>(24 + idx);
-            break;
-          }
-        }
-      }
-    }
-    // When deployment displaced the actor off the authored arenaTarget cell
-    // (e.g. Celtic R4 EVENT_60 C4ALLFaun displaced off occupied CV0 PoP),
-    // record the actual placed script coordinates so DependentLocation / NotAtLocation
-    // predicates observe the real position instead of the occupied authored cell.
-    const auto authoredArenaPos =
-        config_.coordTransform.toArena(scriptPos, session_.continuation().world.dimensions.z);
-    const game::Point placedScriptPos =
-        (placedCell == authoredArenaPos) ? scriptPos : config_.coordTransform.toScript(placedCell);
-    if (auto *existing = findActorMutable(actorName)) {
-      existing->slot = chosenSlot;
-      existing->generation = chosenGen;
-      existing->owner = owner;
-      existing->army = dep.army.empty() ? existing->army : dep.army;
-      existing->speciesId = bindingSpecies;
-      existing->isWizard = isWiz;
-      existing->keyCharacter = dep.keyCharacter;
-      existing->guard = dep.guard;
-      existing->exited = false;
-      existing->artefacts = dep.artefacts;
-      existing->lastArenaPosition = placedCell;
-      existing->lastScriptPosition = placedScriptPos;
-    } else {
-      MissionActorBinding b;
-      b.name = actorName;
-      b.army = dep.army.empty() ? actorName : dep.army;
-      b.slot = chosenSlot;
-      b.generation = chosenGen;
-      b.owner = owner;
-      b.speciesId = bindingSpecies;
-      b.isWizard = isWiz;
-      b.keyCharacter = dep.keyCharacter;
-      b.guard = dep.guard;
-      b.artefacts = dep.artefacts;
-      b.lastArenaPosition = placedCell;
-      b.lastScriptPosition = placedScriptPos;
-      actors_.push_back(std::move(b));
-    }
-  }
+  if (chosenSlot == UINT32_MAX)
+    return;
+  ++stats_.deploymentsExecuted;
+  if (deployedDead)
+    return;
+
+  const std::string actorName =
+      dep.characterName.empty() ? ("Unit_" + std::to_string(chosenSlot)) : dep.characterName;
+  auto *existing = findActorMutable(actorName);
+  const std::int32_t bindingSpecies = resolveRivalWizardBindingSpecies(
+      actors_, existing, requestedSpecies, isWiz, chosenSlot);
+  // When deployment displaced the actor off the authored arenaTarget cell
+  // (e.g. Celtic R4 EVENT_60 C4ALLFaun displaced off occupied CV0 PoP),
+  // record the actual placed script coordinates so DependentLocation / NotAtLocation
+  // predicates observe the real position instead of the occupied authored cell.
+  const auto authoredArenaPos =
+      config_.coordTransform.toArena(scriptPos, session_.continuation().world.dimensions.z);
+  const game::Point placedScriptPos =
+      (placedCell == authoredArenaPos) ? scriptPos : config_.coordTransform.toScript(placedCell);
+  upsertMissionActorBinding(actors_, existing, actorName, dep, chosenSlot, chosenGen, owner,
+                            bindingSpecies, isWiz, placedCell, placedScriptPos);
 }
 
 void CampaignMissionSession::applyScriptedWizardCast(
