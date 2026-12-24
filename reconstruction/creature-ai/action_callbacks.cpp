@@ -40,11 +40,16 @@ void tickIdleAction(AutonomousCreature &a, CreatureExecution &,
         }
         a.ai.readiness = 0;
         if (a.ai.engaged) {
-          if (a.ai.action == 10)
-            decrementEngagement(a, w.creatures.at(unsigned(a.ai.target)));
-          else if (a.ai.action == 20) {
+          if (a.ai.action == 10) {
+            if (a.ai.target >= 0 && unsigned(a.ai.target) < w.creatures.size())
+              decrementEngagement(a, w.creatures.at(unsigned(a.ai.target)));
+            else
+              a.ai.engaged = 0;
+          } else if (a.ai.action == 20) {
             a.ai.engaged = 0;
-            s.releaseEngagement(w.creatures.at(unsigned(a.alternateTarget)));
+            if (a.alternateTarget >= 0 &&
+                unsigned(a.alternateTarget) < w.creatures.size())
+              s.releaseEngagement(w.creatures.at(unsigned(a.alternateTarget)));
           }
         }
         a.ai.marker = 0;
@@ -60,7 +65,8 @@ void tickIdleAction(AutonomousCreature &a, CreatureExecution &,
         if (a.ai.engaged && (a.ai.action == 10 || a.ai.action == 20)) {
           int target = a.ai.action == 10 ? a.ai.target : a.alternateTarget;
           a.ai.engaged = 0;
-          s.releaseEngagement(w.creatures.at(unsigned(target)));
+          if (target >= 0 && unsigned(target) < w.creatures.size())
+            s.releaseEngagement(w.creatures.at(unsigned(target)));
         }
         a.ai.marker = 0;
         s.behavior(a, 10);
@@ -111,11 +117,14 @@ void tickMeleeAction(AutonomousCreature &a, CreatureExecution &e,
         unsigned(alternate ? a.alternateTarget : a.ai.target));
   };
   if (a.animationKind == 1 && s.poll(a, true) == 2) {
-    auto &b = target();
-    s.defendedDamage(b, env.overlayDamage, a.ai.owner, state.contributors);
-    s.notifyHit(b);
-    if (!b.ai.health)
-      return;
+    const int tid = alternate ? a.alternateTarget : a.ai.target;
+    if (tid >= 0 && unsigned(tid) < w.creatures.size()) {
+      auto &b = target();
+      s.defendedDamage(b, env.overlayDamage, a.ai.owner, state.contributors);
+      s.notifyHit(b);
+      if (!b.ai.health)
+        return;
+    }
   }
   if (event == 2) {
     if ((alternate ? a.alternateTarget : a.ai.target) < 0 ||
@@ -145,13 +154,19 @@ void tickMeleeAction(AutonomousCreature &a, CreatureExecution &e,
         s.effect(a, effect, a.ai.position);
   } else if (event == 1) {
     if (a.ai.engaged && (a.ai.action == 10 || a.ai.action == 20)) {
-      auto &b = w.creatures.at(
-          unsigned(a.ai.action == 10 ? a.ai.target : a.alternateTarget));
-      if (alternate && a.ai.action == 20) {
+      const int engagedTarget =
+          a.ai.action == 10 ? a.ai.target : a.alternateTarget;
+      if (engagedTarget >= 0 &&
+          unsigned(engagedTarget) < w.creatures.size()) {
+        auto &b = w.creatures.at(unsigned(engagedTarget));
+        if (alternate && a.ai.action == 20) {
+          a.ai.engaged = 0;
+          s.releaseEngagement(b);
+        } else
+          decrementEngagement(a, b);
+      } else {
         a.ai.engaged = 0;
-        s.releaseEngagement(b);
-      } else
-        decrementEngagement(a, b);
+      }
     }
     s.action(a, 15);
     unsigned delay = (s.random() & 0x7fffffffu) % 3;

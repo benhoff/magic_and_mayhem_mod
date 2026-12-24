@@ -126,5 +126,57 @@ int main()try {
   auto old=command_session::decode(v2);need(old.actions.motion.empty()&&!old.originalBehaviorBindings,"v2 migration invented action state");
   auto missing=seed;missing.actions={};auto wrong=s.world().state();wrong.systems=command_session::encode(missing);
   game::World rejected(0);rejected.restore(wrong);refuses([&]{game::CreatureRuleSession bad(std::move(rejected),runtime);});
+  // Regression test: cleared target (-1) while engaged must safely release engagement
+  // instead of throwing std::out_of_range in tickMeleeAction / tickIdleAction.
+  {
+    auto cb = fullInitial(10);
+    auto &actor = cb.world.creatures[0];
+    actor.ai.engaged = 1;
+    actor.ai.target = -1;
+    actor.alternateTarget = -1;
+    actor.animationKind = 1;
+    m::ActionCallbackServices svc{};
+    svc.poll = [](auto &, bool overlay) { return overlay ? 2 : 1; };
+    svc.random = []() { return 0u; };
+    svc.action = [](auto &c, unsigned act) { c.ai.action = act; };
+    svc.behavior = [](auto &c, unsigned beh) { c.ai.behavior = beh; };
+    svc.immediate = [](auto &) { return true; };
+    svc.rangedOpponent = [](auto &) { return true; };
+    svc.runBehavior = [](auto &) {};
+    svc.reset = [](auto &) {};
+    svc.hit = [](auto &) {};
+    svc.interactionHit = [](auto &) {};
+    svc.notifyHit = [](auto &) {};
+    svc.defendedDamage = [](auto &, unsigned, int, const auto &) {};
+    svc.releaseEngagement = [](auto &) {};
+    svc.effect = [](auto &, unsigned, m::Cell) {};
+    svc.cue = [](auto &, m::ActionCue, unsigned) {};
+    svc.diagnostic = [](unsigned) {};
+    m::ActionCallbackEnvironment env{23, false};
+    m::tickMeleeAction(actor, cb.execution[0], cb.world, cb.maintenance[0],
+                       cb.actions.callbacks[0], false, env, svc);
+    need(!actor.ai.engaged && actor.ai.action == 15,
+         "tickMeleeAction primary with target=-1 must clear engaged cleanly");
+    actor.ai.engaged = 1;
+    actor.ai.action = 20;
+    m::tickMeleeAction(actor, cb.execution[0], cb.world, cb.maintenance[0],
+                       cb.actions.callbacks[0], true, env, svc);
+    need(!actor.ai.engaged && actor.ai.action == 15,
+         "tickMeleeAction alternate with alternateTarget=-1 must clear engaged cleanly");
+    actor.ai.behavior = 1;
+    actor.blockDE3 = 0;
+    actor.ai.engaged = 1;
+    actor.ai.action = 10;
+    m::tickIdleAction(actor, cb.execution[0], cb.world, cb.actions.callbacks[0], svc);
+    need(!actor.ai.engaged && actor.ai.behavior == 9,
+         "tickIdleAction immediate with target=-1 must clear engaged cleanly");
+    svc.immediate = [](auto &) { return false; };
+    actor.ai.behavior = 1;
+    actor.ai.engaged = 1;
+    actor.ai.action = 20;
+    m::tickIdleAction(actor, cb.execution[0], cb.world, cb.actions.callbacks[0], svc);
+    need(!actor.ai.engaged && actor.ai.behavior == 10,
+         "tickIdleAction rangedOpponent with alternateTarget=-1 must clear engaged cleanly");
+  }
   std::cout<<"{\"action_bodies_passed\":true,\"action_body_handlers\":14,\"action_body_ticks\":"<<ticks<<",\"action_body_digest\":"<<digest<<",\"action_body_rollback\":true,\"v2_action_migration\":true}\n";return 0;
 }catch(const std::exception &e){std::cerr<<e.what()<<'\n';return 1;}

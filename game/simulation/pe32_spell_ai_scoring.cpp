@@ -1617,8 +1617,8 @@ Pe32AiStandSearchResult pe32AiFindSpellCastStand(
     if (in.maxExpansions <= 0)
         return {};
     Pe32AiStandSearchState state;
-    // Allow up to in.maxExpansions full node pops in single-shot mode.
-    std::int32_t budget = in.maxExpansions + 1;
+    // Strictly cap single-shot expansions at in.maxExpansions.
+    std::int32_t budget = in.maxExpansions;
     auto res = pe32AiAdvanceSpellCastStand(
         state, in, budget, canCastFrom, expandNeighbors, nextRandom);
     if (res.paused && state.hasBest) {
