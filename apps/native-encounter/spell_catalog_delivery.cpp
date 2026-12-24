@@ -596,7 +596,7 @@ bool snapGroundSpellAnchor25(cs::Continuation &c, const Profile &profile,
     const auto &cell = c.native.cells[idx];
     info.tileId = cell.kind;
     info.creatureOccupant = cell.occupant;
-    info.itemOccupant = 0xffffu;
+    info.itemOccupant = worldObjectOccupantAt(c, {x, y, z});
     if (cell.kind < profile.native.terrain.size()) {
       info.flagsB0 = profile.native.terrain[cell.kind].flags_b0;
       info.classification94 = profile.native.terrain[cell.kind].classification_94;
@@ -1315,6 +1315,10 @@ bool spawnTangleSeedTrap(cs::Continuation &c, const Profile &profile,
   while (bz + 1 < dims.z && isFullSolidAt(bz))
     ++bz;
   const m::Cell behind{bx, by, bz};
+  const auto &desc35 = pe32SpellDescriptor(35u);
+  const auto &meta35 = spellMetaFor(s, 35u);
+  const int chainLen =
+      spellData1(profile, 35u, desc35.defaultData1 > 0 ? desc35.defaultData1 : 5);
   const unsigned gen = freeIt->generation;
   *freeIt = {};
   freeIt->generation = gen;
@@ -1328,23 +1332,48 @@ bool spawnTangleSeedTrap(cs::Continuation &c, const Profile &profile,
   ex.origin = caster.ai.position;
   ex.aim = behind;
   ex.radius = 2u;
-  // Exact Chaos.exe 0x00467ea0..0x00467f10: root pillar (damage=0 -> wingDir=-1),
-  // SPELL[35].Data1 chain length, and SpellStrength pillar height.
-  const int chainLen =
-      (35u < profile.spellCfg.size() && profile.spellCfg[35].loaded &&
-       profile.spellCfg[35].data1 > 0)
-          ? profile.spellCfg[35].data1
-          : 5;
-  ex.damage = 0; // Root pillar sentinel (stepTangleVinePillar decodes wingDir = damage - 1 = -1)
-  ex.hopsRemaining = unsigned(std::max(0, chainLen - 2));
-  ex.strength =
-      (35u < s.spellMeta.size() && s.spellMeta[35].strength > 0)
-          ? s.spellMeta[35].strength
-          : 3;
+  // Exact 0x00467ee5..0x00467ef9: root vine (wingDir=-1 => damage=0), chain length = SPELL[35].Data1.
+  ex.damage = 0;
+  ex.strength = std::max(1, meta35.strength > 0 ? meta35.strength : desc35.defaultStrength);
+  ex.hopsRemaining = unsigned(std::max(0, chainLen));
+  ex.appliedCount = 0u;
   ex.remainingTicks = durationTicks > 0u ? durationTicks : 100u;
   ex.pulseInterval = s.economy.originalRules ? 1u : 5u;
-  ex.trailCells.push_back(behind);
+  ex.pulseCounter = 0u;
+  ex.trailCells = {behind};
   freeIt->extended = std::move(ex);
+
+  // Exact Chaos.exe 0x00467f1e..0x00467f36 (G07): optional secondary EffectType 0x28 burst (param 0x1f).
+  auto fxIt = std::find_if(s.effects.begin(), s.effects.end(),
+                           [](const auto &ef) { return !ef.active; });
+  if (fxIt != s.effects.end()) {
+    const unsigned fxGen = fxIt->generation;
+    *fxIt = {};
+    fxIt->generation = fxGen;
+    increment(fxIt->generation);
+    fxIt->active = true;
+    fxIt->spell = 35u;
+    fxIt->placement.active = true;
+    fxIt->placement.initialized = true;
+    fxIt->placement.type = 0x28u;
+    fxIt->placement.units = {
+        static_cast<std::uint32_t>(behind.x * 32 + 16),
+        static_cast<std::uint32_t>(behind.y * 32 + 16),
+        static_cast<std::uint32_t>(behind.z * 16),
+    };
+    fxIt->placement.parameters[0] = 0x1fu;
+    cs::NativeExtendedEffect burst;
+    burst.kind = cs::NativeExtendedEffectKind::terrainEdit;
+    burst.resolved = true;
+    burst.source = actor;
+    burst.owner = unsigned(caster.ai.owner);
+    burst.origin = behind;
+    burst.aim = behind;
+    burst.damage = 0x1f;
+    burst.remainingTicks = 8u;
+    burst.pulseInterval = 1u;
+    fxIt->extended = std::move(burst);
+  }
   return true;
 }
 

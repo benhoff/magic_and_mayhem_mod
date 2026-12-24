@@ -1274,6 +1274,106 @@ void testWaveBMovingCasterThrowLead4e2e70() {
                "0x4e2e70_g08_vertical_throw_applies_moving_lead");
 }
 
+void testBatchDBlastWave4a02e0() {
+    // GAP-512B-34 (#13 0x004A02E0): delayed EffectType 0x2c, pool-exhausted immediate fallback,
+    // mode-0 terrain + creature (-1,0) + Gooey Blob 0x1a drain, and mode-1 Fire 0x0e / ignition.
+    std::vector<Pe32BlastTerrainRecord> terrain(3u);
+    terrain[0].blastResistance = kPe32BlastIndestructibleResistance;
+    terrain[1].classification94 = 0x10;
+    terrain[1].blastResistance = 10u;
+    terrain[1].destroyedMorphKind = 0u;
+    terrain[1].flagsB0 = 0x08u;
+
+    Pe32BlastWaveGrid wave{};
+    wave.center = {5, 5, 2};
+    wave.power[Pe32BlastWaveGrid::index(
+        kPe32BlastGridCenter, kPe32BlastGridCenter, kPe32BlastGridCenter)] = 40;
+    wave.power[Pe32BlastWaveGrid::index(
+        kPe32BlastGridCenter + 2, kPe32BlastGridCenter, kPe32BlastGridCenter)] = 25;
+
+    // 1. Delayed EffectType 0x2c with pool budget = 1 -> 1 delayed, 1 immediate fallback.
+    std::int32_t recordedDelay = -1;
+    std::int32_t damagedOwner = 99;
+    std::int32_t damagedSource = 99;
+    int blobDrained = 0;
+    Pe32BlastWaveDispatchCallbacks cb0{};
+    int delayedBudget = 1;
+    cb0.spawnDelayedBlastCell = [&](std::int32_t, std::int32_t, std::int32_t,
+                                    std::int32_t, std::int32_t delay,
+                                    Pe32BlastWaveMode) -> bool {
+        if (delayedBudget > 0) {
+            --delayedBudget;
+            recordedDelay = delay;
+            return true;
+        }
+        return false;
+    };
+    cb0.probeCreatureMidHeightMatch = [](std::int32_t wx, std::int32_t, std::int32_t) {
+        return wx == 7;
+    };
+    cb0.damageCreature = [&](std::int32_t, std::int32_t, std::int32_t, std::int32_t,
+                             std::int32_t ownerId, std::int32_t sourceId) {
+        damagedOwner = ownerId;
+        damagedSource = sourceId;
+    };
+    cb0.drainGooeyBlob = [&](std::int32_t, std::int32_t, std::int32_t, std::int32_t) {
+        ++blobDrained;
+        return true;
+    };
+    auto getCell0 = [](std::int32_t wx, std::int32_t, std::int32_t) -> Pe32BlastMorphCellState {
+        Pe32BlastMorphCellState st{};
+        if (wx == 7) {
+            st.kind = 1u;
+            st.occupant = 3u;
+            st.flags = 0x20u; // Gooey Blob present (flags & 0x30 != 0 && !(flags & 0x10))
+        }
+        return st;
+    };
+    int sets0 = 0;
+    auto setCell0 = [&](std::int32_t, std::int32_t, std::int32_t,
+                        const Pe32BlastMorphCellState&) { ++sets0; };
+    const auto sum0 = pe32ApplyBlastWave(
+        wave, Pe32BlastWaveMode::explosive, 2, 16, 16, 8, terrain,
+        getCell0, setCell0, nullptr, &cb0);
+    expectEq(sum0.delayedCellsSpawned, 1u, "0x4a02e0_delayed_0x2c_spawned");
+    expectEq(recordedDelay, 1, "0x4a02e0_center_delay_eq_1");
+    expectEq(sum0.immediateFallbackCells, 1u, "0x4a02e0_pool_exhausted_fallback");
+    expectEq(sum0.creaturesDamaged, 1u, "0x4a02e0_mode0_creature_damaged");
+    expectEq(damagedOwner, -1, "0x4a02e0_mode0_creature_owner_neg1");
+    expectEq(damagedSource, 0, "0x4a02e0_mode0_creature_source_0");
+    expectEq(sum0.gooeyBlobsDrained, 1u, "0x4a02e0_mode0_blob_drained");
+    expectTrue(sets0 > 0 && blobDrained == 1, "0x4a02e0_mode0_terrain_and_blob_called");
+
+    // 2. Mode 1 (fire wave): non-air spawns Fire 0x0e; air with creature ignites with casterOwner.
+    std::int32_t ignitedOwner = -1;
+    Pe32BlastWaveDispatchCallbacks cb1{};
+    cb1.probeCreatureMidHeightMatch = [](std::int32_t wx, std::int32_t, std::int32_t) {
+        return wx == 5;
+    };
+    cb1.igniteCreature = [&](std::int32_t, std::int32_t, std::int32_t, std::int32_t co) {
+        ignitedOwner = co;
+    };
+    cb1.spawnFireEffect = [](std::int32_t, std::int32_t, std::int32_t, std::int32_t) {
+        return true;
+    };
+    auto getCell1 = [](std::int32_t wx, std::int32_t, std::int32_t) -> Pe32BlastMorphCellState {
+        Pe32BlastMorphCellState st{};
+        if (wx == 5) {
+            st.kind = 0u;
+            st.occupant = 2u;
+        } else if (wx == 7) {
+            st.kind = 1u;
+        }
+        return st;
+    };
+    const auto sum1 = pe32ApplyBlastWave(
+        wave, Pe32BlastWaveMode::fireWave, 4, 16, 16, 8, terrain,
+        getCell1, setCell0, nullptr, &cb1);
+    expectEq(sum1.creaturesIgnited, 1u, "0x4a02e0_mode1_air_creature_ignited");
+    expectEq(ignitedOwner, 4, "0x4a02e0_mode1_ignite_caster_owner");
+    expectEq(sum1.fireEffectsSpawned, 1u, "0x4a02e0_mode1_nonair_fire_spawned");
+}
+
 } // namespace
 
 int main() {
@@ -1300,6 +1400,7 @@ int main() {
     testPe32LosProjectileEdgeBranches();
     testStage2WaveAGaps09_10_12();
     testWaveBMovingCasterThrowLead4e2e70();
+    testBatchDBlastWave4a02e0();
     if (gFailures != 0) {
         std::cerr << gFailures << " failure(s)\n";
         return EXIT_FAILURE;

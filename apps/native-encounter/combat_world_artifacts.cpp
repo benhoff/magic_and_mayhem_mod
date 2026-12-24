@@ -1,5 +1,7 @@
 #include "combat_internal.hpp"
+#include "../../game/simulation/pe32_gameplay_rules.hpp"
 #include "../../game/simulation/pe32_los_projectile.hpp"
+#include "../../game/simulation/pe32_spell_handlers.hpp"
 #include "../command-session/native_facing.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_sources.hpp"
@@ -347,23 +349,25 @@ bool Combat::addToInventory(m::AutonomousCreature &a, unsigned kind,
   if (charges == 0u)
     return true;
   // Exact Chaos.exe 0x005097b0..0x005099c5 (Creature::AddInventoryItem):
-  // 1. Enforce 26-unique-item cap via 0x00509dd0 (exempting >= 97 relics and duplicates).
-  std::vector<game::Pe32WizardSpellbookSlot> activeSlots;
-  activeSlots.reserve(a.inventory.size());
-  bool hasDuplicateKind = false;
+  // G01/G02 (0x005097c9 / 0x005097ce): 26-unique-item cap via 0x00509dd0,
+  // exempting campaign relics/ingredients (kind >= 97 / 0x61) and duplicates.
+  std::vector<game::Pe32WizardSpellbookSlot> invSlots;
+  invSlots.reserve(a.inventory.size());
+  bool duplicateKind = false;
   for (const auto &slot : a.inventory) {
-    if (!slot.available)
-      continue;
-    activeSlots.push_back({slot.kind, true});
-    if (slot.kind == kind)
-      hasDuplicateKind = true;
+    invSlots.push_back({slot.kind, slot.available != 0u && slot.count > 0u});
+    if (slot.available && slot.count > 0u && slot.kind == kind)
+      duplicateKind = true;
   }
-  const bool uniqueCapBlocked =
-      (game::pe32WizardCountUniqueActiveSpellsPlusBase(activeSlots, 0u) >= 26u) &&
-      (kind < 97u) && !hasDuplicateKind;
-  // 2. If full (>= 42 slots) or unique-cap blocked: allow silent eviction of a
-  //    non-Rune slot for Runes of Law/Chaos (23/25) when notifyUi == false (0x005097ff).
-  if (a.inventoryCount >= a.inventory.size() || uniqueCapBlocked) {
+  const std::uint32_t uniqueCount =
+      game::pe32WizardCountUniqueActiveSpellsPlusBase(invSlots, 0u);
+  const bool capBlocked =
+      (uniqueCount >= game::kPe32WizardMaxUniqueSpellCount) &&
+      (kind < 97u) && !duplicateKind;
+
+  // G03/G04 (0x005097f5 / 0x005097ff): if inventory full (>= 42) or cap-blocked,
+  // silently evict first non-{23,25} slot when !notifyUi && kind in {23, 25} (Runes).
+  if (a.inventoryCount >= a.inventory.size() || capBlocked) {
     if (!notifyUi && (kind == 23u || kind == 25u)) {
       bool evicted = false;
       for (auto &slot : a.inventory) {
@@ -381,10 +385,16 @@ bool Combat::addToInventory(m::AutonomousCreature &a, unsigned kind,
       if (!evicted)
         return false;
     } else {
+      if (notifyUi && a.ai.owner == c.world.localOwner) {
+        recordSimulationCue(
+            c, {0u, c.native.tick, SimulationCueKind::artifactAudio, 1011u,
+                a.ai.slot, 7u, a.ai.position});
+      }
       return false;
     }
   }
-  // 3. Allocate a distinct inactive slot out of 42 (no charge merging, 0x00509868).
+
+  // G05 (0x00509868): always allocate a distinct inactive slot (no charge merging).
   for (auto &slot : a.inventory) {
     if (!slot.available) {
       slot.kind = kind;
@@ -392,16 +402,24 @@ bool Combat::addToInventory(m::AutonomousCreature &a, unsigned kind,
       slot.count = charges;
       slot.available = 1;
       ++a.inventoryCount;
-      // Exact Chaos.exe 0x005099a8: emit pickup sound 0x322 for local player unless Mana Sprite (19).
-      if (notifyUi && a.ai.owner == 0 && kind != 19u) {
-        SimulationAudioCue cue;
-        cue.tick = c.native.tick;
-        cue.kind = SimulationCueKind::artifactAudio;
-        cue.spellOrCueId = 0x322u;
-        cue.actorSlot = a.ai.slot;
-        cue.auxArg = kind;
-        cue.position = a.ai.position;
-        recordSimulationCue(c, cue);
+      // G06/G07 (0x005098dc / 0x00509911): local-player Grimoire discovery + 20-entry queue.
+      if (a.ai.owner == c.world.localOwner) {
+        const auto disc = game::pe32GrimoireDiscoveryForObjectId(kind);
+        if (disc.valid &&
+            c.native.grimoireDiscoveryQueue.size() < game::kPe32GrimoireDiscoveryQueueCap) {
+          const std::pair<std::uint32_t, std::uint32_t> entry{disc.chapter, disc.section};
+          if (std::find(c.native.grimoireDiscoveryQueue.begin(),
+                        c.native.grimoireDiscoveryQueue.end(),
+                        entry) == c.native.grimoireDiscoveryQueue.end()) {
+            c.native.grimoireDiscoveryQueue.push_back(entry);
+          }
+        }
+        // G08 (0x005099a8): emit pickup sound 0x322 unless Mana Sprite (19) or !notifyUi.
+        if (notifyUi && kind != 19u) {
+          recordSimulationCue(
+              c, {0u, c.native.tick, SimulationCueKind::artifactAudio,
+                  game::kPe32SoundInventoryPickup, a.ai.slot, kind, a.ai.position});
+        }
       }
       return true;
     }
@@ -615,40 +633,59 @@ Combat::ArtifactUseOutcome Combat::executeArtifactEffect(m::AutonomousCreature &
     }
     return ArtifactUseOutcome::triggered;
   case game::Pe32ObjectDispatchKind::thorsHammer: {
-    // Exact Chaos.exe 0x00466f40: strike nearest living hostile within Data2 (20) tiles
-    // passing Creature::HasClearShotAtCreature (0x00515620: visibility + clear LOS).
-    m::AutonomousCreature *nearest = nullptr;
-    int bestDist = act.areaRadius + 1;
-    const int maxRangeTiles = act.areaRadius > 0 ? act.areaRadius : 20;
-    const std::int32_t maxSubRange = static_cast<std::int32_t>(maxRangeTiles) << 5;
+    // Exact Chaos.exe 0x00466f40 (Artifact::UseThorsHammer):
+    // 1. Scan living hostiles within Data2 (20) tiles (0x004e1380) passing
+    //    Creature::HasClearShotAtCreature (0x00515620: visibility + clear 3D LOS
+    //    at rangeTiles << 5), picking strictly nearest (init bestDist=2000).
+    // 2. Allocate free effect slot (0x00467063) and spawn EffectType 0x39 (57) thrown
+    //    hammer projectile with OBJECT[10].Data3 (10) and speed 0x14 (20).
     const auto dims = c.world.dimensions;
-    auto isVoxelBlocked = [&](std::int32_t tx, std::int32_t ty, std::int32_t tz,
-                              int vx, int vy, int vz) -> bool {
-      if (tz < 0 || tz >= dims.z || dims.x <= 0 || dims.y <= 0)
+    const int rangeTiles = act.areaRadius > 0 ? act.areaRadius : 20;
+    const std::int32_t maxSubRange = static_cast<std::int32_t>(rangeTiles) << 5;
+    const game::Pe32IntVec3 startSub{
+        a.finePosition.x + a.aimXY, a.finePosition.y + a.aimXY,
+        a.finePosition.z + a.aimZ};
+    auto hasClearLosTo = [&](const m::AutonomousCreature &other) -> bool {
+      if (c.native.cells.empty() || dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
         return true;
-      int wx = tx % dims.x;
-      if (wx < 0)
-        wx += dims.x;
-      int wy = ty % dims.y;
-      if (wy < 0)
-        wy += dims.y;
-      const std::size_t idx =
-          (std::size_t(tz) * std::size_t(dims.y) + std::size_t(wy)) *
-              std::size_t(dims.x) +
-          std::size_t(wx);
-      if (idx >= c.native.cells.size())
-        return true;
-      const auto &cell = c.native.cells[idx];
-      if (cell.kind == 0u || cell.kind >= p->native.terrain.size())
+      const game::Pe32IntVec3 endSub{
+          other.finePosition.x + other.aimXY, other.finePosition.y + other.aimXY,
+          other.finePosition.z + other.aimZ};
+      const auto terrainCount = p->native.terrain.size();
+      auto probeVoxelBlocked = [&](std::int32_t tx, std::int32_t ty, std::int32_t tz,
+                                   std::int32_t vx, std::int32_t vy, std::int32_t vz) -> bool {
+        if (tz < 0 || tz >= dims.z)
+          return true;
+        std::int32_t wx = tx % dims.x;
+        if (wx < 0)
+          wx += dims.x;
+        std::int32_t wy = ty % dims.y;
+        if (wy < 0)
+          wy += dims.y;
+        const std::size_t idx =
+            (std::size_t(tz) * std::size_t(dims.y) + std::size_t(wy)) *
+                std::size_t(dims.x) +
+            std::size_t(wx);
+        if (idx >= c.native.cells.size())
+          return true;
+        const auto &cell = c.native.cells[idx];
+        if ((cell.flags & 0x4000u) != 0u)
+          return true;
+        if (cell.kind == 0u || (cell.flags & 0x80u) != 0u || cell.kind >= terrainCount)
+          return false;
+        const auto *mask = reinterpret_cast<const game::Pe32VoxelMask32 *>(
+            p->native.terrain[cell.kind].unknown_00.data());
+        return game::pe32IsTerrainVoxelSolid(*mask, vx, vy, vz);
+      };
+      auto probeMist = [&](std::int32_t, std::int32_t, std::int32_t) -> bool {
         return false;
-      game::Pe32VoxelMask32 mask{};
-      for (std::size_t i = 0u; i < 32u; ++i)
-        mask[i] = std::to_integer<std::uint8_t>(p->native.terrain[cell.kind].unknown_00[i]);
-      return game::pe32IsTerrainVoxelSolid(mask, vx, vy, vz);
+      };
+      return game::pe32TraceLineOfSightQuarterSub(
+          startSub, endSub, maxSubRange, dims.x, dims.y,
+          probeVoxelBlocked, probeMist, a.ai.type == 22u);
     };
-    const int srcZ = std::min(dims.z - 1, a.ai.position.z + std::max<int>(1, int(a.height) - 1));
-    const game::Pe32IntVec3 losStart{
-        a.ai.position.x * 32 + 16, a.ai.position.y * 32 + 16, srcZ * 16};
+    m::AutonomousCreature *nearest = nullptr;
+    int bestDist = 2000;
     for (auto &other : c.world.creatures) {
       if (!other.ai.active || !other.ai.health || other.ai.slot == a.ai.slot)
         continue;
@@ -658,83 +695,82 @@ Combat::ArtifactUseOutcome Combat::executeArtifactEffect(m::AutonomousCreature &
       if (a.ai.owner < 0 || a.ai.owner >= 8 ||
           !other.ai.visible.at(unsigned(a.ai.owner)))
         continue;
-      const int dist = m::creatureDistance(
-          a.ai.position, other.ai.position, c.world.dimensions);
-      if (dist > maxRangeTiles || dist >= bestDist)
+      const auto rCheck = game::pe32CheckTileRange3D(
+          {a.ai.position.x, a.ai.position.y, a.ai.position.z},
+          {other.ai.position.x, other.ai.position.y, other.ai.position.z},
+          rangeTiles, dims.x, dims.y);
+      if (!rCheck.withinRange)
         continue;
-      const int dstZ =
-          std::min(dims.z - 1, other.ai.position.z + std::max<int>(1, int(other.height) - 1));
-      const game::Pe32IntVec3 losEnd{
-          other.ai.position.x * 32 + 16, other.ai.position.y * 32 + 16, dstZ * 16};
-      const bool clearLos = game::pe32TraceLineOfSightQuarterSub(
-          losStart, losEnd, maxSubRange, dims.x, dims.y, isVoxelBlocked,
-          [](std::int32_t, std::int32_t, std::int32_t) { return false; },
-          /*ignoreMist=*/true);
-      if (!clearLos)
+      if (!hasClearLosTo(other))
         continue;
-      bestDist = dist;
-      nearest = &other;
+      if (rCheck.distTiles < bestDist) {
+        bestDist = rCheck.distTiles;
+        nearest = &other;
+      }
     }
     if (nearest) {
-      // Exact Chaos.exe 0x00467164: spawn Effect 0x39 projectile with OBJECT[10].Data3 (10)
-      // and 0x14 (20) alongside magic damage.
       if (c.native.wizards) {
         auto &ws = *c.native.wizards;
-        auto freeIt = std::find_if(ws.effects.begin(), ws.effects.end(),
-                                   [](const auto &ef) { return !ef.active; });
-        if (freeIt == ws.effects.end())
-          return ArtifactUseOutcome::notTriggered;
-        auto clampFine = [](int v, int limit) -> unsigned {
-          return unsigned(std::clamp(v, 0, std::max(0, limit - 1)));
-        };
-        const unsigned sx = clampFine(a.finePosition.x + a.aimXY, dims.x * 32);
-        const unsigned sy = clampFine(a.finePosition.y + a.aimXY, dims.y * 32);
-        const unsigned sz = clampFine(a.finePosition.z + a.aimZ, dims.z * 16);
-        const unsigned tx = clampFine(nearest->finePosition.x + nearest->aimXY, dims.x * 32);
-        const unsigned ty = clampFine(nearest->finePosition.y + nearest->aimXY, dims.y * 32);
-        const unsigned tz = clampFine(nearest->finePosition.z + nearest->aimZ, dims.z * 16);
-        const std::size_t startIdx =
-            (std::size_t(sz >> 4) * std::size_t(dims.y) + std::size_t(sy >> 5)) *
-                std::size_t(dims.x) +
-            std::size_t(sx >> 5);
-        if ((sx != tx || sy != ty || sz != tz) &&
-            startIdx < c.native.cells.size() &&
-            (c.native.cells[startIdx].flags & 0x4000u) == 0u) {
-          const unsigned prevGen = freeIt->generation;
-          *freeIt = {};
-          freeIt->generation = prevGen + 1u;
-          if (freeIt->generation == 0u)
-            freeIt->generation = 1u;
-          freeIt->active = true;
-          freeIt->spell = 72u; // Effect 0x39 Thor's Hammer bolt visual (Data3=10, param=20)
-          freeIt->movement.candidate = reconstruction::NoCreature;
-          cs::NativeExtendedEffect ex{};
-          ex.kind = cs::NativeExtendedEffectKind::areaProjectile;
-          ex.source = a.ai.slot;
-          ex.target = nearest->ai.slot;
-          ex.owner = unsigned(std::max(0, a.ai.owner));
-          ex.origin = a.ai.position;
-          ex.aim = nearest->ai.position;
-          ex.radius = 20u; // Exact Chaos.exe 0x00467164: 0x14
-          ex.strength = artSpec.effectParam > 0 ? artSpec.effectParam : 10; // OBJECT[10].Data3
-          ex.damage = 0; // Impact damage applied below
-          ex.remainingTicks = 8u;
-          ex.pulseInterval = 1u;
-          std::array<std::uint32_t, 63> input{};
-          input[0] = sx;
-          input[1] = sy;
-          input[2] = sz;
-          input[3] = tx;
-          input[4] = ty;
-          input[5] = tz;
-          input[6] = a.ai.slot;
-          input[7] = nearest->ai.slot;
-          input[8] = 73u;
-          input[9] = 28u;
-          initializeType3Projectile(c, input, freeIt->placement,
-                                    freeIt->movement.movement);
-          freeIt->extended = std::move(ex);
+        const std::size_t cap = std::max<std::size_t>(ws.effectCapacity, ws.effects.size());
+        std::size_t chosen = ws.effects.size();
+        for (std::size_t slot = 0u; slot < ws.effects.size(); ++slot) {
+          if (!ws.effects[slot].active) {
+            chosen = slot;
+            break;
+          }
         }
+        if (chosen == ws.effects.size() && ws.effects.size() < cap)
+          ws.effects.emplace_back();
+        if (chosen >= ws.effects.size()) {
+          if (fromInventory)
+            count(5);
+          return ArtifactUseOutcome::notTriggered;
+        }
+        auto &ef = ws.effects[chosen];
+        const unsigned prevGen = ef.generation;
+        ef = {};
+        ef.generation = prevGen + 1u;
+        if (ef.generation == 0u)
+          ef.generation = 1u;
+        ef.active = true;
+        ef.spell = 71u; // Extended areaProjectile driver (ex.hopsRemaining == 0x39u routes to ET 57)
+        ef.movement.candidate = reconstruction::NoCreature;
+        std::array<std::uint32_t, 63> input{};
+        const int maxFineZ = std::max(1, dims.z * 16 - 1);
+        auto wrapFine = [](int v, int span) -> unsigned {
+          if (span <= 0)
+            return 0u;
+          int m = v % span;
+          return static_cast<unsigned>(m < 0 ? m + span : m);
+        };
+        input[0] = wrapFine(startSub.x, std::max(1, dims.x * 32));
+        input[1] = wrapFine(startSub.y, std::max(1, dims.y * 32));
+        input[2] = static_cast<std::uint32_t>(std::clamp(startSub.z, 0, maxFineZ));
+        input[3] = wrapFine(nearest->finePosition.x + nearest->aimXY, std::max(1, dims.x * 32));
+        input[4] = wrapFine(nearest->finePosition.y + nearest->aimXY, std::max(1, dims.y * 32));
+        input[5] = static_cast<std::uint32_t>(
+            std::clamp(nearest->finePosition.z + nearest->aimZ, 0, maxFineZ));
+        input[6] = a.ai.slot;
+        input[7] = nearest->ai.slot;
+        input[8] = 73u;   // Type-3 linear projectile collision kind
+        input[9] = 0x14u; // Speed = 20 (0x00467193)
+        initializeType3Projectile(c, input, ef.placement, ef.movement.movement);
+        cs::NativeExtendedEffect ex;
+        ex.kind = cs::NativeExtendedEffectKind::areaProjectile;
+        ex.source = a.ai.slot;
+        ex.target = nearest->ai.slot;
+        ex.owner = static_cast<unsigned>(a.ai.owner);
+        ex.origin = a.ai.position;
+        ex.aim = nearest->ai.position;
+        ex.radius = 20u; // Exact Chaos.exe 0x00467164: 0x14 speed/param
+        ex.damage = act.areaDamage > 0 ? act.areaDamage : 29;
+        // Exact 0x00467164..0x00467183: OBJECT[10].Data3 (10 = Thor's Hammer drop ID).
+        ex.strength = artSpec.effectParam > 0 ? artSpec.effectParam : 10;
+        ex.hopsRemaining = 0x39u; // Tag: ET 57 (0x39) thrown artifact projectile
+        ex.remainingTicks = 48u;
+        ex.pulseInterval = 1u;
+        ef.extended = std::move(ex);
+        return ArtifactUseOutcome::triggered;
       }
       typedDamage(*nearest, act.areaDamage > 0 ? act.areaDamage : 29,
                   DamageKind::magic, a.ai.owner, int(a.ai.slot), true);
@@ -1402,15 +1438,14 @@ void Combat::advanceWorldObjects() {
                                   : 0);
         const int dxy = std::max(dx, dy);
         const int dz = std::abs(a.ai.position.z - obj.position.z);
-        const int allowedDist = isChestObj ? maxDist : 0;
-        if (dxy > allowedDist || dz > allowedDist)
-          continue;
-        if (!isChestObj && maxDist > 0)
-          continue;
-        // Exact Chaos.exe 0x0046824d: do not re-visit same-cell (dxy==0, dz==0) chests in
-        // the maxDist==1 pass of the same tick (preserves two-step unlock -> open).
-        if (isChestObj && maxDist == 1 && dxy == 0 && dz == 0)
-          continue;
+        const int dist3 = std::max(dxy, dz);
+        if (isChestObj) {
+          if (dist3 != maxDist)
+            continue;
+        } else {
+          if (maxDist > 0 || dist3 != 0)
+            continue;
+        }
         auto markConsumed = [&] {
           obj.active = false;
           if (c.native.wizards)
@@ -1418,22 +1453,32 @@ void Combat::advanceWorldObjects() {
           count(5);
         };
 
-        // 1. Chests (OBJECT_50 / NativeWorldObjectKind::chest, Chaos.exe 0x004681f0)
+        // 1. Chests (OBJECT_50 / NativeWorldObjectKind::chest) — Exact 0x004681f0:
         if (obj.category == cs::NativeWorldObjectKind::chest ||
             (artSpec && artSpec->dispatchKind == game::Pe32ObjectDispatchKind::chest)) {
           if ((mask & ArtifactUseOpenChest) && !a.block7c) {
-            // Exact Chaos.exe 0x00468219..0x0046828b:
-            // obj.owner == 1 marks an explicitly unlocked chest (+0x6e == -1).
+            // G02 (0x00468219): explicit unlocked sentinel (obj.owner == 1) vs locked
+            // (+0x6e != -1 -> health > 0), with fallback for legacy synthetic tests.
             const bool locked =
                 (obj.owner != 1) &&
-                (obj.health > 0u || (obj.spellGrant == 0u && obj.magnitude == 0u));
+                (obj.health > 0u ||
+                 (obj.maximumHealth == 0u && obj.spellGrant == 0u && obj.magnitude == 0u));
             if (locked) {
-              // Exact Chaos.exe 0x0046822c: only the opener itself (if a wizard) can spend a key!
-              if (!isWizard || !consumeLockedChestKey(a))
+              // G03 (0x0046822c): ONLY wizards (0x411e50 & +0x7c==0) may consume their OWN key.
+              if (isWizard && consumeLockedChestKey(a)) {
+                // G04 (0x0046824d): two-step unlock — clear lock (+0x6e = -1) and RETURN without opening yet.
+                obj.health = 0u;
+                obj.maximumHealth = 1u;
+                obj.owner = 1;
+                count(5);
                 continue;
-              // Exact Chaos.exe 0x0046824d (two-step open): unlock and return without opening yet.
-              obj.health = 0u;
-              obj.owner = 1;
+              }
+              // G05 (0x0046828b): local player receives HUD locked-chest message (4).
+              if (a.ai.owner == c.world.localOwner) {
+                recordSimulationCue(
+                    c, {0u, c.native.tick, SimulationCueKind::artifactAudio, 1011u,
+                        a.ai.slot, 4u, obj.position});
+              }
               continue;
             }
             m::AutonomousCreature *recipient = &a;
@@ -1443,22 +1488,71 @@ void Combat::advanceWorldObjects() {
                 recipient = &c.world.creatures[*wizSlot];
               }
             }
-            // Exact Chaos.exe 0x004683de: check wizard inventory (< 42) and UI cap (< 26)
-            // before opening a chest so loot is never silently lost.
+            // Authored MPS chest payload: 1000..1122 -> itemId 0..122 (Chaos.exe 0x00468404).
+            const bool hasAuthoredPayload =
+                (obj.magnitude >= 1000u && obj.magnitude <= 1122u);
+            const unsigned payloadId =
+                hasAuthoredPayload ? (obj.magnitude - 1000u) : 0u;
+            // G07 (0x004683de): refuse to open if owner wizard inventory >= 42 or unique >= 26.
             if (m::isWizardKind(recipient->ai.kind) || recipient->ai.type == 0u) {
-              if (recipient->inventoryCount >= 42u)
-                continue;
-              std::vector<game::Pe32WizardSpellbookSlot> activeSlots;
+              std::vector<game::Pe32WizardSpellbookSlot> recSlots;
+              recSlots.reserve(recipient->inventory.size());
+              bool hasPayloadDup = false;
               for (const auto &sl : recipient->inventory) {
-                if (sl.available)
-                  activeSlots.push_back({sl.kind, true});
+                recSlots.push_back({sl.kind, sl.available != 0u && sl.count > 0u});
+                if (hasAuthoredPayload && sl.available && sl.count > 0u &&
+                    sl.kind == payloadId) {
+                  hasPayloadDup = true;
+                }
               }
-              if (game::pe32WizardCountUniqueActiveSpellsPlusBase(activeSlots, 0u) >= 26u)
+              const std::uint32_t recUnique =
+                  game::pe32WizardCountUniqueActiveSpellsPlusBase(recSlots, 0u);
+              const bool payloadExempt =
+                  hasAuthoredPayload && ((payloadId >= 97u) || hasPayloadDup);
+              if (recipient->inventoryCount >= recipient->inventory.size() ||
+                  (recUnique >= game::kPe32WizardMaxUniqueSpellCount && !payloadExempt)) {
                 continue;
+              }
             }
-            // Exact Chaos.exe 0x00468404: authored MPS chest payload (1000..1122 -> itemId 0..122).
-            if (obj.magnitude >= 1000u && obj.magnitude <= 1122u) {
-              const unsigned payloadId = obj.magnitude - 1000u;
+            // G06/G08 (0x0046834c / 0x00468404): scan 4 cardinal neighbors for chest-wall
+            // flags_b0 & 0x10 (and z+1 upper tile flags_b0 & 0x10, 0xc9..0xcc +8 anim offset).
+            unsigned chestOpenAnimIdx = 0u;
+            if (!c.native.cells.empty() && c.world.dimensions.x > 0 &&
+                c.world.dimensions.y > 0 && c.world.dimensions.z > 0) {
+              constexpr int kCardDx[4] = {0, 1, 0, -1};
+              constexpr int kCardDy[4] = {-1, 0, 1, 0};
+              const auto d = c.world.dimensions;
+              for (unsigned dir = 0u; dir < 4u; ++dir) {
+                const int nx = (obj.position.x + kCardDx[dir] + d.x) % d.x;
+                const int ny = (obj.position.y + kCardDy[dir] + d.y) % d.y;
+                const std::size_t idx0 =
+                    (std::size_t(obj.position.z) * std::size_t(d.y) + std::size_t(ny)) *
+                        std::size_t(d.x) +
+                    std::size_t(nx);
+                if (idx0 >= c.native.cells.size())
+                  continue;
+                const unsigned k0 = c.native.cells[idx0].kind;
+                if (k0 < p->native.terrain.size() &&
+                    (p->native.terrain[k0].flags_b0 & 0x10u) != 0u &&
+                    obj.position.z + 1 < d.z) {
+                  const std::size_t idx1 =
+                      (std::size_t(obj.position.z + 1) * std::size_t(d.y) + std::size_t(ny)) *
+                          std::size_t(d.x) +
+                      std::size_t(nx);
+                  if (idx1 < c.native.cells.size()) {
+                    const unsigned k1 = c.native.cells[idx1].kind;
+                    if (k1 < p->native.terrain.size() &&
+                        (p->native.terrain[k1].flags_b0 & 0x10u) != 0u) {
+                      chestOpenAnimIdx = dir + ((k1 >= 0xc9u && k1 <= 0xccu) ? 8u : 0u);
+                      break;
+                    }
+                  }
+                }
+              }
+            }
+            (void)chestOpenAnimIdx;
+            // G08 (0x00468404 -> 0x00468470): spawn/deliver authored chest payload +0x6a when present.
+            if (hasAuthoredPayload) {
               const auto *payloadSpec = p->artifactCatalog.find(payloadId);
               const unsigned payloadCharges =
                   payloadSpec ? std::max(1u, payloadSpec->initialCharges) : 1u;

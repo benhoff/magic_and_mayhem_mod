@@ -2262,6 +2262,107 @@ std::vector<Pe32BlastTerrainEdit> pe32ApplyBlastDamageToCell(
     return edits;
 }
 
+Pe32BlastWaveApplySummary pe32ApplyBlastWave(
+    const Pe32BlastWaveGrid& wave,
+    Pe32BlastWaveMode mode,
+    std::int32_t casterOwner,
+    std::int32_t mapWidthTiles,
+    std::int32_t mapHeightTiles,
+    std::int32_t mapDepthTiles,
+    const std::vector<Pe32BlastTerrainRecord>& terrain,
+    const Pe32BlastMorphCellGetter& getCell,
+    const Pe32BlastMorphCellSetter& setCell,
+    const Pe32BlastEffectCallbacks* effectCallbacks,
+    const Pe32BlastWaveDispatchCallbacks* dispatchCallbacks) {
+    Pe32BlastWaveApplySummary summary;
+    if (mapWidthTiles <= 0 || mapHeightTiles <= 0 || mapDepthTiles <= 0 || !getCell)
+        return summary;
+
+    // Exact 0x004A0346..0x004A0682 loop over all 6,859 sorted radial entries.
+    const auto& table = pe32BlastOrderTable();
+    for (const auto& e : table) {
+        const std::int32_t wPower = wave.atLocal(e.gx, e.gy, e.gz);
+        // G01 (0x004a037d): skip zero-power cells.
+        if (wPower <= 0)
+            continue;
+        const std::int32_t wz = wave.center.z + e.gz - kPe32BlastGridCenter;
+        if (wz < 0 || wz >= mapDepthTiles)
+            continue;
+        // G02 (0x004a03a3 / 0x004a03b6): toroidal XY wrap.
+        const std::int32_t wx =
+            pe32BlastWrapCoord(wave.center.x + e.gx - kPe32BlastGridCenter, mapWidthTiles);
+        const std::int32_t wy =
+            pe32BlastWrapCoord(wave.center.y + e.gy - kPe32BlastGridCenter, mapHeightTiles);
+
+        // G03 (0x004a03d2): allocate delayed EffectType 0x2c with
+        // delay = (dist3D(|gx-9|, |gy-9|, |gz-9| / 2) / 2) + 1; fall back to
+        // immediate mode-0 / mode-1 application when pool is exhausted (false).
+        if (dispatchCallbacks && dispatchCallbacks->spawnDelayedBlastCell) {
+            const std::int32_t adx = std::abs(e.gx - kPe32BlastGridCenter);
+            const std::int32_t ady = std::abs(e.gy - kPe32BlastGridCenter);
+            const std::int32_t adzHalf = std::abs(e.gz - kPe32BlastGridCenter) / 2;
+            const std::int32_t dist = pe32CreatureDistance3D(
+                {0, 0, 0}, {adx, ady, adzHalf}, 0, 0);
+            const std::int32_t delayTicks = (dist / 2) + 1;
+            if (dispatchCallbacks->spawnDelayedBlastCell(wx, wy, wz, wPower, delayTicks, mode)) {
+                ++summary.delayedCellsSpawned;
+                continue;
+            }
+        }
+        ++summary.immediateFallbackCells;
+
+        const Pe32BlastMorphCellState cell = getCell(wx, wy, wz);
+        // G04 (0x004a0495): dispatch mode 0 (explosive) vs mode 1 (fire wave).
+        if (mode == Pe32BlastWaveMode::explosive) {
+            // G06 (0x004a0598): non-air cell -> MapCell::ApplyBlastDamage (0x004eb040).
+            if (cell.kind != 0u && !terrain.empty() && setCell) {
+                auto cellEdits = pe32ApplyBlastDamageToCell(
+                    {wx, wy, wz}, wPower, mapWidthTiles, mapHeightTiles, mapDepthTiles,
+                    terrain, getCell, setCell, effectCallbacks);
+                summary.terrainEdits.insert(
+                    summary.terrainEdits.end(), cellEdits.begin(), cellEdits.end());
+            }
+            // G07 (0x004a05f0): creature mid-height voxel hit -> 0x00514860(power, -1, 0).
+            if (cell.occupant != 0xffffu && dispatchCallbacks &&
+                dispatchCallbacks->damageCreature) {
+                const bool midMatch =
+                    !dispatchCallbacks->probeCreatureMidHeightMatch ||
+                    dispatchCallbacks->probeCreatureMidHeightMatch(wx, wy, wz);
+                if (midMatch) {
+                    dispatchCallbacks->damageCreature(wx, wy, wz, wPower, -1, 0);
+                    ++summary.creaturesDamaged;
+                }
+            }
+            // G08 (0x004a0604..0x004a0669): Gooey Blob 0x1a drain when
+            // (flags & 0x30) != 0 && (flags & 0x10) == 0.
+            if ((cell.flags & 0x30u) != 0u && (cell.flags & 0x10u) == 0u &&
+                dispatchCallbacks && dispatchCallbacks->drainGooeyBlob) {
+                if (dispatchCallbacks->drainGooeyBlob(wx, wy, wz, wPower))
+                    ++summary.gooeyBlobsDrained;
+            }
+        } else if (mode == Pe32BlastWaveMode::fireWave) {
+            // G05 (0x004a04a6): air tile -> ignite occupant creature via 0x0050d9f0(casterOwner);
+            // non-air tile -> allocate and spawn EffectType 0x0e (Fire).
+            if (cell.kind == 0u) {
+                if (cell.occupant != 0xffffu && dispatchCallbacks &&
+                    dispatchCallbacks->igniteCreature) {
+                    const bool midMatch =
+                        !dispatchCallbacks->probeCreatureMidHeightMatch ||
+                        dispatchCallbacks->probeCreatureMidHeightMatch(wx, wy, wz);
+                    if (midMatch) {
+                        dispatchCallbacks->igniteCreature(wx, wy, wz, casterOwner);
+                        ++summary.creaturesIgnited;
+                    }
+                }
+            } else if (dispatchCallbacks && dispatchCallbacks->spawnFireEffect) {
+                if (dispatchCallbacks->spawnFireEffect(wx, wy, wz, wPower))
+                    ++summary.fireEffectsSpawned;
+            }
+        }
+    }
+    return summary;
+}
+
 std::vector<Pe32BlastTerrainEdit> pe32ApplyBlastWaveToTerrain(
     const Pe32BlastWaveGrid& wave,
     std::int32_t mapWidthTiles,
@@ -2271,30 +2372,11 @@ std::vector<Pe32BlastTerrainEdit> pe32ApplyBlastWaveToTerrain(
     const Pe32BlastMorphCellGetter& getCell,
     const Pe32BlastMorphCellSetter& setCell,
     const Pe32BlastEffectCallbacks* effectCallbacks) {
-    std::vector<Pe32BlastTerrainEdit> allEdits;
-    if (mapWidthTiles <= 0 || mapHeightTiles <= 0 || mapDepthTiles <= 0 ||
-        terrain.empty() || !getCell || !setCell) {
-        return allEdits;
-    }
-    // Exact 0x004A0346..0x004A0682 loop over all 6,859 sorted radial entries.
-    const auto& table = pe32BlastOrderTable();
-    for (const auto& e : table) {
-        const std::int32_t wPower = wave.atLocal(e.gx, e.gy, e.gz);
-        if (wPower <= 0)
-            continue;
-        const std::int32_t wz = wave.center.z + e.gz - kPe32BlastGridCenter;
-        if (wz < 0 || wz >= mapDepthTiles)
-            continue;
-        const std::int32_t wx =
-            pe32BlastWrapCoord(wave.center.x + e.gx - kPe32BlastGridCenter, mapWidthTiles);
-        const std::int32_t wy =
-            pe32BlastWrapCoord(wave.center.y + e.gy - kPe32BlastGridCenter, mapHeightTiles);
-        auto cellEdits = pe32ApplyBlastDamageToCell(
-            {wx, wy, wz}, wPower, mapWidthTiles, mapHeightTiles, mapDepthTiles,
-            terrain, getCell, setCell, effectCallbacks);
-        allEdits.insert(allEdits.end(), cellEdits.begin(), cellEdits.end());
-    }
-    return allEdits;
+    return pe32ApplyBlastWave(
+               wave, Pe32BlastWaveMode::explosive, -1, mapWidthTiles,
+               mapHeightTiles, mapDepthTiles, terrain, getCell, setCell,
+               effectCallbacks, nullptr)
+        .terrainEdits;
 }
 
 // ===========================================================================

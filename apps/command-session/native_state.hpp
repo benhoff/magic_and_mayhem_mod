@@ -231,6 +231,14 @@ struct NativeProviderState {
   // Transient in-memory cache coherence stamp for NativeCreatureGeometry (not
   // persisted in CMD1). Incremented whenever cells[] is mutated.
   std::uint64_t cellEpoch = 0;
+  // Transient runtime parity trackers (not persisted in CMD1):
+  // - 0x004efd22 / 0x004efe90: Mana Sprite (19) respawn markers & active count ([map+0x7f8]).
+  // - 0x00509966: local-player Grimoire pickup discovery queue (cap 20).
+  // - 0x0046f3c0 / 0x0046f800: CollapseManager persistent deduplicated cell deque ([+0xfc26]).
+  std::vector<reconstruction::combat::Cell> manaSpriteRespawnCells;
+  unsigned activeManaSpriteCount = 0u;
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> grimoireDiscoveryQueue;
+  std::vector<reconstruction::combat::Cell> collapseDeque;
   struct NativeOccupancyCache {
     std::vector<reconstruction::OccupancyCell> cells;
     std::vector<int> rows;

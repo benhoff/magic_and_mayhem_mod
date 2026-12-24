@@ -977,7 +977,400 @@ std::size_t applyNativeBlastTerrainDamage(cs::Continuation &c,
   const auto edits = game::pe32ApplyBlastWaveToTerrain(
       wave, dims.x, dims.y, dims.z, terrainRecs, getCell, setCell,
       &effectCallbacks);
+  // Exact Chaos.exe 0x004eb040 -> 0x0046f3c0 / 0x004ec8b0: enqueue every cell
+  // cleared to air by blast damage onto the persistent CollapseManager deque so
+  // non-trap terrain destruction cascades floating collapses and drops/falls.
+  std::vector<std::pair<m::Cell, std::uint16_t>> blastCleared;
+  for (const auto &ed : edits) {
+    if (ed.newKind == 0u && ed.oldKind != 0u) {
+      const m::Cell cc{ed.cell.x, ed.cell.y, ed.cell.z};
+      enqueueCellCollapse(c, cc);
+      blastCleared.emplace_back(cc, ed.oldKind);
+    }
+  }
+  if (!blastCleared.empty())
+    triggerUnsupportedDropsAndFalls(c, profile, nullptr, blastCleared);
   return edits.size();
+}
+
+bool enqueueCellCollapse(cs::Continuation &c, cs::model::Cell cell) {
+  // Exact Chaos.exe 0x0046f4e4..0x0046f5b9 (CollapseManager::TriggerCellCollapse):
+  // Deduplicated persistent deque append (returns false if cell already queued).
+  if (!c.native.collapseDeque.empty()) {
+    for (const auto &existing : c.native.collapseDeque) {
+      if (existing == cell)
+        return false;
+    }
+  }
+  c.native.collapseDeque.push_back(cell);
+  return true;
+}
+
+void triggerUnsupportedDropsAndFalls(
+    cs::Continuation &c, const Profile &profile,
+    cs::model::OwnedCreatureCommands *commands,
+    const std::vector<std::pair<cs::model::Cell, std::uint16_t>> &clearedWithOldKind) {
+  // Exact Chaos.exe 0x004ec8b0 (MapCell::TriggerUnsupportedDropsAndFalls):
+  // - G01 (0x004ec8e7): inspect z+1 iff oldTile.classification_94 == 0x10 && z+1 < mapZ, else z.
+  // - G02 (0x004ec918): record 2x2 overlapping occupant check (cell.flags & 0x2000 or width == 2).
+  // - G03 (0x004ec94e): convert static WorldObjects on target cell to EffectType 0x3d.
+  // - G04..G06 (0x004ec98c..0x004eca53): check creature support (geom.ground) -> StartFall (beh 16).
+  // - G07..G08 (0x004eca69..0x004eca9c): arm gravity (+0x222) on attached effects {14,15,25,26,85}.
+  if (clearedWithOldKind.empty())
+    return;
+  const auto dims = c.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+    return;
+  const bool wrapToroidal = profile.navigationSeal.empty();
+
+  struct TargetLayerCell {
+    m::Cell cell;
+    bool scan2x2 = false;
+  };
+  std::vector<TargetLayerCell> targets;
+  targets.reserve(clearedWithOldKind.size());
+  for (const auto &[cc, oldKind] : clearedWithOldKind) {
+    const bool isFullSolid10 =
+        oldKind != 0u && oldKind < profile.native.terrain.size() &&
+        profile.native.terrain[oldKind].classification_94 == 0x10;
+    const int targetZ = (isFullSolid10 && cc.z + 1 < dims.z) ? (cc.z + 1) : cc.z;
+    if (targetZ < 0 || targetZ >= dims.z)
+      continue;
+    bool has2x2Flag = false;
+    const std::size_t tIdx =
+        (std::size_t(targetZ) * std::size_t(dims.y) + std::size_t(cc.y)) *
+            std::size_t(dims.x) +
+        std::size_t(cc.x);
+    if (tIdx < c.native.cells.size())
+      has2x2Flag = (c.native.cells[tIdx].flags & 0x2000u) != 0u;
+    targets.push_back({{cc.x, cc.y, targetZ}, has2x2Flag});
+  }
+
+  // G03 (0x004ec94e): convert unsupported static WorldObjects on target cells to EffectType 0x3d.
+  if (!c.native.worldObjects.empty() && c.native.wizards) {
+    auto &ws = *c.native.wizards;
+    auto cellSolidAt = [&](int x, int y, int z) -> bool {
+      if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
+        return false;
+      const std::size_t idx =
+          (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) * std::size_t(dims.x) +
+          std::size_t(x);
+      return idx < c.native.cells.size() && c.native.cells[idx].kind != 0u;
+    };
+    for (auto &obj : c.native.worldObjects) {
+      if (!obj.active)
+        continue;
+      const bool onTarget = std::any_of(
+          targets.begin(), targets.end(),
+          [&](const TargetLayerCell &t) { return obj.position == t.cell; });
+      if (!onTarget)
+        continue;
+      if (obj.position.z <= 0 ||
+          cellSolidAt(obj.position.x, obj.position.y, obj.position.z) ||
+          cellSolidAt(obj.position.x, obj.position.y, obj.position.z - 1)) {
+        continue;
+      }
+      // Reuse existing inactive slot without reallocating ws.effects during active ticks.
+      std::size_t chosen = ws.effects.size();
+      for (std::size_t slot = 0u; slot < ws.effects.size(); ++slot) {
+        if (!ws.effects[slot].active) {
+          chosen = slot;
+          break;
+        }
+      }
+      const bool hasSlot = chosen < ws.effects.size();
+      game::Pe32WorldObjectFallSource src{};
+      src.cell = {obj.position.x, obj.position.y, obj.position.z};
+      src.objectTypeId = static_cast<std::int32_t>(obj.objectType);
+      src.payload6a = static_cast<std::int32_t>(obj.id);
+      src.payload6e = static_cast<std::int32_t>(obj.category);
+      src.payload72 = static_cast<std::int32_t>(obj.magnitude);
+      src.payload76 = static_cast<std::int32_t>(obj.spellGrant);
+      const auto params = game::pe32ConvertWorldObjectToFallingEffect3D(src, hasSlot);
+      if (!params.spawned)
+        break;
+      auto &e = ws.effects[chosen];
+      const unsigned prevGen = e.generation;
+      e = {};
+      e.generation = prevGen + 1u;
+      if (e.generation == 0u)
+        e.generation = 1u;
+      e.active = true;
+      e.spell = 38u;
+      e.movement.candidate = reconstruction::NoCreature;
+      e.placement.active = true;
+      e.placement.units = {
+          static_cast<std::uint32_t>(std::max(0, params.startSubcell.x)),
+          static_cast<std::uint32_t>(std::max(0, params.startSubcell.y)),
+          static_cast<std::uint32_t>(std::max(0, params.startSubcell.z)),
+      };
+      cs::NativeExtendedEffect ex;
+      ex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+      ex.resolved = true;
+      ex.source = UINT32_MAX;
+      ex.target = UINT32_MAX;
+      ex.owner = 0u;
+      ex.origin = obj.position;
+      ex.aim = obj.position;
+      ex.radius = 1u;
+      ex.hopsRemaining = params.effectType;
+      ex.damage = params.payload6a;
+      ex.strength = params.startSubcell.z;
+      ex.appliedCount = 0u;
+      ex.pulseCounter = 0u;
+      ex.pulseInterval = 1u;
+      ex.remainingTicks = 256u;
+      e.extended = std::move(ex);
+      if (params.destroySourceObject)
+        obj.active = false;
+    }
+  }
+
+  // G02 / G04..G06 (0x004ec918..0x004eca5c): single-cell and 2x2 overlapping actor fall check.
+  if (commands != nullptr) {
+    cs::NativeCreatureGeometry geom(c, profile.native);
+    for (auto &a : c.world.creatures) {
+      if (!living(a) || a.ai.flying || a.ai.motion || a.ai.behavior == 16u ||
+          a.ai.type == 27u)
+        continue;
+      const int span = std::max(1, int(a.width));
+      bool affected = false;
+      for (const auto &t : targets) {
+        if (a.ai.position.z != t.cell.z)
+          continue;
+        if (a.ai.position.x == t.cell.x && a.ai.position.y == t.cell.y) {
+          affected = true;
+          break;
+        }
+        // 2x2 overlapping-footprint pass (G02: 0x004ec918 -> 0x004ecac4).
+        if (span > 1 || t.scan2x2) {
+          for (int dy = 0; dy < span && !affected; ++dy) {
+            for (int dx = 0; dx < span && !affected; ++dx) {
+              const int fx = wrapToroidal
+                                 ? wrapCoord(a.ai.position.x + dx, dims.x)
+                                 : std::clamp(a.ai.position.x + dx, 0, dims.x - 1);
+              const int fy = wrapToroidal
+                                 ? wrapCoord(a.ai.position.y + dy, dims.y)
+                                 : std::clamp(a.ai.position.y + dy, 0, dims.y - 1);
+              if (fx == t.cell.x && fy == t.cell.y)
+                affected = true;
+            }
+          }
+          if (affected)
+            break;
+        }
+      }
+      if (!affected || geom.ground(a, a.ai.position))
+        continue;
+      if (a.ai.slot < c.movement.size())
+        c.movement[a.ai.slot].landingKind = unsigned(std::max(0, a.ai.position.z));
+      a.ai.marker = 0u;
+      a.blockDE3 = 0u;
+      if (a.ai.slot < c.execution.size()) {
+        c.execution[a.ai.slot].block962 = 0u;
+        c.execution[a.ai.slot].block963 = 0u;
+      }
+      a.ai.readiness = 0u;
+      if (a.ai.engaged && a.ai.action == 10u && a.ai.target >= 0 &&
+          unsigned(a.ai.target) < c.world.creatures.size()) {
+        auto &opp = c.world.creatures[unsigned(a.ai.target)];
+        a.ai.engaged = 0u;
+        if (opp.ai.incoming > 0u)
+          --opp.ai.incoming;
+      }
+      commands->transition(a, 16u);
+    }
+  }
+
+  // G07 / G08 (0x004eca69..0x004ecab6): arm gravity (+0x222) on attached effects of types
+  // {14 (Fire/58), 15, 25, 26 (Gooey Blob/33), 85} via pe32SetEffectGravityArmed222.
+  if (c.native.wizards) {
+    for (auto &ef : c.native.wizards->effects) {
+      if (!ef.active || !ef.extended)
+        continue;
+      auto &ex = *ef.extended;
+      std::uint32_t pe32Type = ef.placement.type;
+      if (pe32Type == 0u) {
+        if (ef.spell == 58u)
+          pe32Type = 14u; // 0x0e Fire
+        else if (ef.spell == 33u)
+          pe32Type = 26u; // 0x1a Gooey Blob
+      }
+      const bool gravityEligible =
+          (pe32Type == 14u || pe32Type == 15u || pe32Type == 25u ||
+           pe32Type == 26u || pe32Type == 85u);
+      if (!gravityEligible)
+        continue;
+      const bool onTarget = std::any_of(
+          targets.begin(), targets.end(),
+          [&](const TargetLayerCell &t) { return ex.aim == t.cell; });
+      if (!onTarget)
+        continue;
+      game::Pe32EffectPoolSlotMeta meta{};
+      meta.active = true;
+      meta.effectType = pe32Type;
+      meta.gravityArmed222 = static_cast<std::int32_t>(ef.placement.parameters[26]);
+      meta.fallSpeed226 = static_cast<std::int32_t>(ef.placement.parameters[27]);
+      game::pe32SetEffectGravityArmed222(meta, 1);
+      ef.placement.parameters[26] = static_cast<std::uint32_t>(meta.gravityArmed222);
+      ef.placement.parameters[27] = static_cast<std::uint32_t>(meta.fallSpeed226);
+    }
+  }
+}
+
+std::size_t drainPendingTerrainCollapses(
+    cs::Continuation &c, const Profile &profile,
+    cs::model::OwnedCreatureCommands *commands) {
+  if (c.native.collapseDeque.empty())
+    return 0u;
+  const auto dims = c.world.dimensions;
+  std::vector<game::Pe32IntVec3> removedVec;
+  removedVec.reserve(c.native.collapseDeque.size());
+  for (const auto &rc : c.native.collapseDeque)
+    removedVec.push_back({rc.x, rc.y, rc.z});
+  c.native.collapseDeque.clear();
+
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0 || c.native.cells.empty())
+    return 0u;
+  auto cellKindAt = [&](std::int32_t x, std::int32_t y, std::int32_t z) -> std::uint16_t {
+    const std::size_t idx =
+        (static_cast<std::size_t>(z) * static_cast<std::size_t>(dims.y) +
+         static_cast<std::size_t>(y)) *
+            static_cast<std::size_t>(dims.x) +
+        static_cast<std::size_t>(x);
+    return idx < c.native.cells.size() ? c.native.cells[idx].kind : 0u;
+  };
+  auto blockMaskAt = [&](std::uint16_t kind) -> const game::Pe32VoxelMask32 * {
+    if (kind == 0u || kind >= profile.native.terrain.size())
+      return nullptr;
+    return reinterpret_cast<const game::Pe32VoxelMask32 *>(
+        profile.native.terrain[kind].unknown_00.data());
+  };
+  auto isAnchored = [&](std::int32_t x, std::int32_t y, std::int32_t z) -> bool {
+    if (z == 0)
+      return true;
+    const std::size_t idx =
+        (static_cast<std::size_t>(z) * static_cast<std::size_t>(dims.y) +
+         static_cast<std::size_t>(y)) *
+            static_cast<std::size_t>(dims.x) +
+        static_cast<std::size_t>(x);
+    if (idx >= c.native.cells.size())
+      return true;
+    const auto &cell = c.native.cells[idx];
+    if ((cell.flags & 0x4000u) != 0u)
+      return true;
+    if (cell.kind < profile.native.terrain.size()) {
+      std::uint32_t prop9c = 0u;
+      std::memcpy(&prop9c,
+                  profile.native.terrain[cell.kind].unknown_98.data() + 4,
+                  sizeof(prop9c));
+      if (prop9c == 0xffu)
+        return true;
+    }
+    return false;
+  };
+  const auto floatingCells = game::pe32FindFloatingTerrainCollapse(
+      removedVec, dims.x, dims.y, dims.z, cellKindAt, blockMaskAt, isAnchored);
+  if (floatingCells.empty())
+    return 0u;
+
+  const std::uint16_t flagMask =
+      static_cast<std::uint16_t>(0x4000u | game::kPe32DoorTileFlagUnlocked |
+                                 game::kPe32DoorTileFlagLocked |
+                                 game::kPe32MapCellFlagAnimated);
+  std::vector<cs::NativeTerrainEdit> floatingEdits;
+  std::vector<std::pair<m::Cell, std::uint16_t>> collapsedTiles;
+  floatingEdits.reserve(floatingCells.size());
+  collapsedTiles.reserve(floatingCells.size());
+  for (const auto &fc : floatingCells) {
+    const m::Cell tc{fc.x, fc.y, fc.z};
+    const std::uint16_t oldKind = cellKindAt(fc.x, fc.y, fc.z);
+    if (oldKind == 0u)
+      continue;
+    floatingEdits.push_back({tc, 0u, flagMask, 0u});
+    collapsedTiles.emplace_back(tc, oldKind);
+  }
+  if (floatingEdits.empty())
+    return 0u;
+  if (c.native.regionalMaintenance && c.native.route.useRegions) {
+    cs::editNativeTerrain(c, profile.native, floatingEdits);
+  } else {
+    cs::NativeCreatureGeometry geom(c, profile.native);
+    for (const auto &ed : floatingEdits) {
+      const std::size_t idx =
+          (std::size_t(ed.position.z) * std::size_t(dims.y) + std::size_t(ed.position.y)) *
+              std::size_t(dims.x) +
+          std::size_t(ed.position.x);
+      if (idx < c.native.cells.size()) {
+        c.native.cells[idx].kind = 0u;
+        c.native.cells[idx].flags &= static_cast<std::uint16_t>(~ed.flagsMask);
+        ++c.native.cellEpoch;
+        geom.syncEditedCell(idx);
+      }
+    }
+  }
+
+  // Spawn EffectType 0x17 falling collapsed block effects for each collapsed tile.
+  if (c.native.wizards) {
+    auto &ws = *c.native.wizards;
+    const std::size_t maxSlots = std::max<std::size_t>(ws.effectCapacity, ws.effects.size());
+    for (const auto &[tc, oldKind] : collapsedTiles) {
+      unsigned collapseWeight = 0u;
+      if (oldKind < profile.native.terrain.size()) {
+        const auto *raw = reinterpret_cast<const std::uint8_t *>(
+            &profile.native.terrain[oldKind]);
+        std::uint32_t h = 0u;
+        std::memcpy(&h, raw + 0x80, 4);
+        const unsigned layers = std::min<unsigned>(h << 2, 16u);
+        for (unsigned bi = 0u; bi < layers * 8u; ++bi) {
+          unsigned byteVal = raw[bi];
+          while (byteVal != 0u) {
+            collapseWeight += byteVal & 1u;
+            byteVal >>= 1u;
+          }
+        }
+      }
+      std::size_t chosen = ws.effects.size();
+      for (std::size_t slot = 0u; slot < ws.effects.size(); ++slot) {
+        if (!ws.effects[slot].active) {
+          chosen = slot;
+          break;
+        }
+      }
+      if (chosen == ws.effects.size() && ws.effects.size() < maxSlots)
+        ws.effects.emplace_back();
+      if (chosen >= ws.effects.size())
+        break;
+      auto &ef = ws.effects[chosen];
+      const unsigned prevGen = ef.generation;
+      ef = {};
+      ef.generation = prevGen + 1u;
+      if (ef.generation == 0u)
+        ef.generation = 1u;
+      ef.active = true;
+      ef.spell = 38u;
+      ef.movement.candidate = reconstruction::NoCreature;
+      cs::NativeExtendedEffect ex;
+      ex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+      ex.resolved = true;
+      ex.source = UINT32_MAX;
+      ex.target = UINT32_MAX;
+      ex.owner = 0u;
+      ex.origin = tc;
+      ex.aim = tc;
+      ex.radius = 0x17u;
+      ex.damage = static_cast<int>(collapseWeight);
+      ex.strength = tc.z * 16;
+      ex.appliedCount = 0u;
+      ex.pulseCounter = 0u;
+      ex.pulseInterval = 1u;
+      ex.remainingTicks = 256u;
+      ef.extended = std::move(ex);
+    }
+  }
+
+  triggerUnsupportedDropsAndFalls(c, profile, commands, collapsedTiles);
+  return collapsedTiles.size();
 }
 
 game::Pe32AiLoadoutCatalog buildPe32AiLoadoutCatalog(
@@ -1402,6 +1795,9 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
       break;
     }
   }
+  // Exact Chaos.exe 0x0046f800: drain any pending CollapseManager deque cells across ticks.
+  if (!c.native.collapseDeque.empty())
+    (void)drainPendingTerrainCollapses(c, profile, &commands);
 }
 
 void advancePreCreatureWizardEffects(cs::Continuation &c, const Profile &profile,

@@ -358,6 +358,34 @@ void testWizardProfileInitDefault() {
             "0x00592399 raises maxMana floor to drafted spell cost");
 }
 
+void testGrimoireDiscoveryForObjectId() {
+    // Exact 0x00509911..0x00509a9c (Creature::AddInventoryItem Grimoire routing).
+    const auto food0 = pe32GrimoireDiscoveryForObjectId(0u);
+    require(food0.valid && food0.chapter == 7u && food0.section == 1u,
+            "0x005099f8 food 0..4 maps to chapter 7 section 1");
+    const auto statue35 = pe32GrimoireDiscoveryForObjectId(35u);
+    require(statue35.valid && statue35.chapter == 7u && statue35.section == 28u,
+            "0x005099f8 statues 28..49 map to chapter 7 section 28");
+    const auto key52 = pe32GrimoireDiscoveryForObjectId(52u);
+    require(key52.valid && key52.chapter == 7u && key52.section == 51u,
+            "0x005099f8 keys 51..52 map to chapter 7 section 51");
+    const auto scroll55 = pe32GrimoireDiscoveryForObjectId(55u);
+    require(scroll55.valid && scroll55.chapter == 7u && scroll55.section == 53u,
+            "0x005099f8 scrolls 53..56 map to chapter 7 section 53");
+    const auto art70 = pe32GrimoireDiscoveryForObjectId(70u);
+    require(art70.valid && art70.chapter == 7u && art70.section == 62u,
+            "0x005099f8 grouped items 62..84 map to chapter 7 section 62");
+    const auto hammer10 = pe32GrimoireDiscoveryForObjectId(10u);
+    require(hammer10.valid && hammer10.chapter == 7u && hammer10.section == 10u,
+            "0x005099f8 ungrouped <97 keeps chapter 7 section=id");
+    const auto relic100 = pe32GrimoireDiscoveryForObjectId(100u);
+    require(relic100.valid && relic100.chapter == 6u && relic100.section == 4u,
+            "0x00509926 relics 97..119 map to chapter 6 section=id-96");
+    const auto special121 = pe32GrimoireDiscoveryForObjectId(121u);
+    require(special121.valid && special121.chapter == 7u && special121.section == 121u,
+            "0x00509917 ids 120..122 map to chapter 7 section=id");
+}
+
 } // namespace
 
 int main() {
@@ -368,6 +396,7 @@ int main() {
     testWizardUniqueActiveSpellCount();
     testWizardAddBaseSpell();
     testWizardProfileInitDefault();
+    testGrimoireDiscoveryForObjectId();
     std::cout << "pe32-gameplay-rules-test: ALL PASSED\n";
     return 0;
 }

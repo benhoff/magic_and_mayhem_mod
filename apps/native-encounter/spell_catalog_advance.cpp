@@ -496,6 +496,42 @@ void tickAreaProjectileEffect(cs::Continuation &c, const Profile &profile,
       (ex.trailCells.empty() || !(ex.trailCells.back() == curCell)))
     ex.trailCells.push_back(curCell);
 
+  // Exact Chaos.exe 0x00499082..0x00499320 (ET 57 / 0x39 Thrown Thor's Hammer):
+  if (ex.hopsRemaining == 0x39u || e.placement.type == 0x39u) {
+    const unsigned hitId = e.placement.parameters[7];
+    const bool hitValid =
+        (result == 0) && hitId < c.world.creatures.size() &&
+        living(c.world.creatures.at(hitId));
+    // Map Type-3 step result (0=creature, 3=in-flight, 1/2/other=terrain/bound) to 0x0049908a.
+    const std::int32_t flightStep =
+        (result == 0) ? 0 : (result == 3 ? 4 : 1);
+    const auto out = game::pe32EvaluateThrownArtifactTick(
+        flightStep, hitValid, /*dropCellFound=*/true);
+    if (out.updateOrPlayLoopSound && ex.remainingTicks > 1u) {
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::artifactAudio,
+              out.loopSoundId, ex.source, 0u, curCell});
+      --ex.remainingTicks;
+      return;
+    }
+    if (out.applyCreatureImpact && hitValid &&
+        !isTargetMagicImmune(c, hitId, &profile)) {
+      auto &hitActorRef = c.world.creatures.at(hitId);
+      if (ex.damage > 0) {
+        fx.damage(hitActorRef, ex.damage, int(ex.owner), ex.source);
+        increment(s.impacts);
+      }
+      notifySpellAttackRetaliation(c, hitActorRef, ex.source);
+    }
+    if (out.destroyEffect || ex.remainingTicks <= 1u) {
+      e.active = false;
+      e.extended.reset();
+    } else {
+      --ex.remainingTicks;
+    }
+    return;
+  }
+
   const bool hitActor = (result == 0);
   const bool hitTerrain = (result != 0 && result != 3);
   const bool expired = (ex.remainingTicks <= 1);
@@ -1104,6 +1140,28 @@ void stepFallingWorldObject(cs::Continuation &c, const Profile &profile,
   if (landed || ex.remainingTicks <= 1u) {
     m::Cell dest = ex.aim;
     if (dims.x > 0 && dims.y > 0 && dims.z > 1) {
+      // Exact 0x0049353a -> 0x0048a0c0 Effect::DropToGroundSurface pre-snap.
+      auto probeDrop = [&](std::int32_t x, std::int32_t y,
+                           std::int32_t z) -> game::Pe32GroundDropCellInfo {
+        game::Pe32GroundDropCellInfo info;
+        if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
+          return info;
+        const std::size_t idx =
+            (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) *
+                std::size_t(dims.x) +
+            std::size_t(x);
+        if (idx >= c.native.cells.size())
+          return info;
+        const auto &cell = c.native.cells[idx];
+        info.tileId = cell.kind;
+        if (cell.kind < profile.native.terrain.size())
+          info.classification94 = profile.native.terrain[cell.kind].classification_94;
+        return info;
+      };
+      const auto drop = game::pe32DropEffectToGroundSurface(
+          {dest.x, dest.y, dest.z}, {dims.x, dims.y, dims.z}, probeDrop);
+      if (!drop.released)
+        dest = {drop.landedCell.x, drop.landedCell.y, drop.landedCell.z};
       const bool wrapToroidal = profile.navigationSeal.empty();
       auto probeCell = [&](std::int32_t x, std::int32_t y,
                            std::int32_t z) -> game::Pe32GroundSnapCellInfo {
@@ -1119,7 +1177,7 @@ void stepFallingWorldObject(cs::Continuation &c, const Profile &profile,
         const auto &cell = c.native.cells[idx];
         info.tileId = cell.kind;
         info.creatureOccupant = cell.occupant;
-        info.itemOccupant = 0xffffu;
+        info.itemOccupant = worldObjectOccupantAt(c, {x, y, z});
         if (cell.kind < profile.native.terrain.size()) {
           info.flagsB0 = profile.native.terrain[cell.kind].flags_b0;
           info.classification94 = profile.native.terrain[cell.kind].classification_94;

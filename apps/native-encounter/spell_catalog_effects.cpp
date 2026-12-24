@@ -1231,8 +1231,11 @@ void pulseMagicMistZone(ZoneTickContext &ctx) {
 void pulseJudgementZone(ZoneTickContext &ctx) {
   // Exact Chaos.exe 0x0048d49e + 0x00493a20 (TickEffect case 69 / kPe32StateJudgementArea):
   // Persistent area-zap pulsing on 3-tick cadence (kPe32JudgementZapCooldownTicks = 3),
+  // resolving owner == -1 & flag54 == 4 to the Wandering army (0x00493a42),
   // using 0x004e1380 (pe32CheckTileRange3D) with SPELL[81].Duration range (10) and
-  // SPELL[81].Damage (75) as the hyperbolic MR banish numerator, drawing from world PRNG 0x006e1ac8.
+  // SPELL[81].Damage (75) as the hyperbolic MR banish numerator, drawing from world PRNG 0x006e1ac8,
+  // checking effect-pool exhaustion for EffectType 0x22 sky bolts (0x00493b7e) at
+  // pe32JudgementBoltOriginSubcell (0x00493bb2).
   const auto dims = ctx.c.world.dimensions;
   const auto &jMeta = spellMetaFor(ctx.s, ctx.desc.spellId);
   const int jStrength = ctx.ex.damage > 0 ? ctx.ex.damage : ctx.desc.defaultDamage;
@@ -1240,20 +1243,101 @@ void pulseJudgementZone(ZoneTickContext &ctx) {
       ctx.desc.spellId < ctx.s.spells.size() && ctx.s.spells[ctx.desc.spellId].duration > 0
           ? ctx.s.spells[ctx.desc.spellId].duration
           : int(ctx.desc.defaultDuration);
-  const int rangeTiles = std::max<int>(int(ctx.ex.radius), std::max(1, spellDurRange));
+  // Exact 0x00493b60: use SPELL[81].Duration directly under originalRules (never widen via ex.radius).
+  const int rangeTiles = ctx.s.economy.originalRules
+                             ? std::max(1, spellDurRange)
+                             : std::max<int>(int(ctx.ex.radius), std::max(1, spellDurRange));
+  // Exact 0x00493a42 (G01): resolve owner == -1 (encoded as source==UINT32_MAX &&
+  // hopsRemaining==4 to satisfy CMD1 ex.owner < 8 invariant) & flag54 == 4 to Wandering army.
+  const bool unassignedFlag54 = (ctx.ex.source == UINT32_MAX && ctx.ex.hopsRemaining == 4u);
+  const std::int32_t rawOwner =
+      unassignedFlag54 ? -1 : static_cast<std::int32_t>(ctx.ex.owner);
+  const std::uint32_t flag54 = unassignedFlag54 ? 4u : 0u;
+  std::int32_t wanderingArmyId = -1;
+  if (rawOwner < 0) {
+    // Identify first controller-less owner (Wandering / neutral map army, defaulting to 2).
+    std::array<bool, 8> hasWizard{};
+    for (const auto &ctrl : ctx.s.controllers) {
+      if (ctrl.actor < ctx.c.world.creatures.size()) {
+        const int co = ctx.c.world.creatures[ctrl.actor].ai.owner;
+        if (co >= 0 && co < 8)
+          hasWizard[static_cast<std::size_t>(co)] = true;
+      }
+    }
+    for (std::int32_t oid = 2; oid < 8; ++oid) {
+      if (!hasWizard[static_cast<std::size_t>(oid)]) {
+        wanderingArmyId = oid;
+        break;
+      }
+    }
+    if (wanderingArmyId < 0)
+      wanderingArmyId = 2;
+  }
   const std::int32_t effOwner =
-      game::pe32ResolveJudgementOwnerArmy(int(ctx.ex.owner), 0u, -1);
+      game::pe32ResolveJudgementOwnerArmy(rawOwner, flag54, wanderingArmyId);
+  if (rawOwner < 0 && effOwner >= 0 && effOwner < 8) {
+    ctx.ex.owner = static_cast<unsigned>(effOwner);
+    ctx.ex.hopsRemaining = 0u;
+  }
+
+  auto allocateSkyBoltSlot = [&]() -> cs::NativeWizardEffect * {
+    // Search existing inactive slots without reallocating ctx.s.effects (which would
+    // invalidate caller references e / ctx.ex during the effect-tick loop).
+    for (auto &slot : ctx.s.effects) {
+      if (!slot.active)
+        return &slot;
+    }
+    return nullptr;
+  };
+
   for (auto &a : ctx.c.world.creatures) {
-    if (isTargetMagicImmune(ctx.c, a.ai.slot))
+    if (!ctx.s.economy.originalRules && isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
     const auto rangeCheck = game::pe32CheckTileRange3D(
         {ctx.ex.aim.x, ctx.ex.aim.y, ctx.ex.aim.z},
         {a.ai.position.x, a.ai.position.y, a.ai.position.z},
         rangeTiles, dims.x, dims.y);
     if (!game::pe32IsJudgementAreaTargetEligible(
-            living(a), isAllied(ctx.c, effOwner, a.ai.owner), int(a.ai.type),
-            rangeCheck.withinRange)) {
+            living(a),
+            effOwner >= 0 && isAllied(ctx.c, effOwner, a.ai.owner),
+            int(a.ai.type), rangeCheck.withinRange)) {
       continue;
+    }
+    // Exact 0x00493b7e (G07): EffectType 0x22 sky-bolt allocation; abort remaining scan if pool full.
+    if (ctx.s.economy.originalRules) {
+      cs::NativeWizardEffect *bolt = allocateSkyBoltSlot();
+      if (!bolt)
+        break;
+      const auto skySub = game::pe32JudgementBoltOriginSubcell(
+          a.ai.position.x, a.ai.position.y, a.ai.position.z, dims.z);
+      const unsigned prevGen = bolt->generation;
+      *bolt = {};
+      bolt->generation = prevGen;
+      increment(bolt->generation);
+      bolt->active = true;
+      bolt->spell = 81u;
+      bolt->placement.active = true;
+      bolt->placement.initialized = true;
+      bolt->placement.type = 0x22u;
+      bolt->placement.units = {
+          static_cast<std::uint32_t>(std::max<std::int32_t>(0, skySub.x)),
+          static_cast<std::uint32_t>(std::max<std::int32_t>(0, skySub.y)),
+          static_cast<std::uint32_t>(std::max<std::int32_t>(0, skySub.z)),
+      };
+      cs::NativeExtendedEffect boltEx;
+      boltEx.kind = cs::NativeExtendedEffectKind::terrainEdit;
+      boltEx.resolved = true;
+      boltEx.source = ctx.ex.source;
+      boltEx.target = a.ai.slot;
+      boltEx.owner = (effOwner >= 0 && effOwner < 8) ? static_cast<unsigned>(effOwner) : 0u;
+      boltEx.origin = {
+          std::clamp(skySub.x >> 5, 0, std::max(0, dims.x - 1)),
+          std::clamp(skySub.y >> 5, 0, std::max(0, dims.y - 1)),
+          std::clamp(skySub.z >> 4, 0, std::max(0, dims.z - 1))};
+      boltEx.aim = a.ai.position;
+      boltEx.remainingTicks = 2u;
+      boltEx.pulseInterval = 1u;
+      bolt->extended = std::move(boltEx);
     }
     const auto jRes = game::pe32EvaluateJudgementTarget(
         m::nextRandom(ctx.c.native.random), jStrength, int(a.ai.type),

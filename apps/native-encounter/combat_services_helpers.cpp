@@ -319,6 +319,43 @@ void Combat::handleMaintenanceOwnerEvent(m::AutonomousCreature &a, unsigned owne
   const unsigned slot = a.ai.slot;
   auto &exec = c.execution.at(slot);
   auto &mt = c.maintenance.at(slot);
+  // Exact Chaos.exe 0x00518174: read SPELL[52].Data1 ([0x6ba65d]), default 75.
+  const int basePct =
+      (p && p->spellCfg[52].loaded && p->spellCfg[52].data1 > 0)
+          ? p->spellCfg[52].data1
+          : 75;
+
+  // Exact Chaos.exe 0x00518183 -> 0x0051830c..0x005183bf (living-target undead conversion):
+  // When animation8bd != 0 on a living creature (health != 0), verify cell occupancy
+  // via 0x004f13f0; if blocked, destroy via 0x00506d30 and return; else mark +0x98=1 /
+  // +0xf8=1, scale HP by SPELL[52].Data1% (min 1), and play stand-up action 22 unless
+  // species in {11, 13, 14}.
+  if (a.ai.active && a.ai.health != 0u && mt.animation8bd != 0u) {
+    cs::NativeCreatureGeometry g(c, p->native);
+    if (!g.cell(a, a.ai.position)) {
+      remove(a);
+      mt.animation8bd = 0u;
+      return;
+    }
+    mt.random98 = 1u;
+    a.ai.physical = 1u; // +0xf8 raised/undead flag (0x0051836e)
+    const unsigned maxHp = std::max(1u, a.ai.maximumHealth);
+    const unsigned scaledHp =
+        std::max(1u, (a.ai.health * static_cast<unsigned>(std::max(1, basePct))) / 100u);
+    a.ai.health = std::min(maxHp, scaledHp);
+    auto hs = healthState(a);
+    hs.health = a.ai.health;
+    hs.bar = std::min(14u, (a.ai.health * 15u) / maxHp);
+    store(a, hs);
+    if (commands && a.ai.type != 11u && a.ai.type != 13u && a.ai.type != 14u)
+      commands->action(a, 22u);
+    if (owner < 8u && a.ai.visible[owner] == 0u)
+      a.ai.visible[owner] = 1u;
+    exec.dirtyValue = 1u;
+    count(5);
+    return;
+  }
+
   // Exact Chaos.exe 0x00518214..0x005183cf (Creature::Resurrect Phase 2):
   // When animation8bd reaches event 2 on a dead corpse, revive in-place.
   if (a.ai.active && a.ai.health == 0u &&
@@ -330,10 +367,6 @@ void Combat::handleMaintenanceOwnerEvent(m::AutonomousCreature &a, unsigned owne
     }
     // Exact Chaos.exe 0x00518174..0x005182ae: SPELL_52.Data1 ([0x6ba65d], default 75%)
     // minus decay quarter per corpseB stage.
-    const int basePct =
-        (p->spellCfg.size() > 52u && p->spellCfg[52].loaded && p->spellCfg[52].data1 > 0)
-            ? p->spellCfg[52].data1
-            : 75;
     int pct = basePct;
     if (a.ai.corpseB == 1u)
       pct -= basePct / 4;
@@ -416,10 +449,11 @@ void Combat::handleMaintenanceOwnerEvent(m::AutonomousCreature &a, unsigned owne
       a.ai.visible[owner] = 1u;
     }
 
-    if (!preserveStun)
+    // Exact 0x00518220..0x00518242: preserve stunned behavior == 8 on owner transfer; otherwise reset to idle (1).
+    if (!preserveStun && commands)
       commands->transition(a, 1u);
     // 0x0051839d..0x005183b6: non-Skeleton/Zombie/Wraith plays reverse death stand-up (action 22).
-    if (a.ai.type != 11u && a.ai.type != 13u && a.ai.type != 14u)
+    if (commands && a.ai.type != 11u && a.ai.type != 13u && a.ai.type != 14u)
       commands->action(a, 22u);
     cs::updateNativeWorldPlannerSources(c);
     count(5);

@@ -83,144 +83,6 @@ void spawnCollapsedTerrainBlockEffects(
   }
 }
 
-void triggerUnsupportedActorFalls(cs::Continuation &c, const Profile &profile,
-                                  cs::model::OwnedCreatureCommands &commands,
-                                  const std::vector<cs::model::Cell> &clearedCells) {
-  // Exact Chaos.exe 0x004ec8b0 -> 0x00521670 (Creature::StartFall):
-  // any non-flying creature standing on or directly above a cleared/collapsed tile
-  // that lost ground support immediately enters behavior 16 / action 24 (falling).
-  if (clearedCells.empty())
-    return;
-  cs::NativeCreatureGeometry geom(c, profile.native);
-  for (auto &a : c.world.creatures) {
-    if (!isLiving(a) || a.ai.flying || a.ai.motion || a.ai.behavior == 16u ||
-        a.ai.type == 27u)
-      continue;
-    bool affected = false;
-    for (const auto &cc : clearedCells) {
-      if (a.ai.position.x == cc.x && a.ai.position.y == cc.y &&
-          (a.ai.position.z == cc.z || a.ai.position.z == cc.z + 1)) {
-        affected = true;
-        break;
-      }
-    }
-    if (!affected || geom.ground(a, a.ai.position))
-      continue;
-    if (a.ai.slot < c.movement.size())
-      c.movement[a.ai.slot].landingKind = unsigned(std::max(0, a.ai.position.z));
-    a.ai.marker = 0u;
-    a.blockDE3 = 0u;
-    if (a.ai.slot < c.execution.size()) {
-      c.execution[a.ai.slot].block962 = 0u;
-      c.execution[a.ai.slot].block963 = 0u;
-    }
-    a.ai.readiness = 0u;
-    if (a.ai.engaged && a.ai.action == 10u && a.ai.target >= 0 &&
-        unsigned(a.ai.target) < c.world.creatures.size()) {
-      auto &opp = c.world.creatures[unsigned(a.ai.target)];
-      a.ai.engaged = 0u;
-      if (opp.ai.incoming > 0u)
-        --opp.ai.incoming;
-    }
-    commands.transition(a, 16u);
-  }
-}
-
-void convertUnsupportedWorldObjectsToFallingEffects(
-    cs::Continuation &c, const Profile &profile,
-    const std::vector<cs::model::Cell> &clearedCells) {
-  // Exact Chaos.exe 0x004ec8b0 (0x004ec975) -> 0x00543f30 (WorldObject::ConvertToFallingEffect3D):
-  // converts each static WorldObject on an unsupported collapsing cell into EffectType 0x3d
-  // at (x*32+16, y*32+16, z*16), copying +0x2a/+0x6a/+0x6e/+0x72/+0x76, then destroys the static object.
-  if (clearedCells.empty() || c.native.worldObjects.empty() || !c.native.wizards)
-    return;
-  const auto dims = c.world.dimensions;
-  auto &ws = *c.native.wizards;
-  const std::size_t maxSlots = std::max<std::size_t>(ws.effectCapacity, ws.effects.size());
-  auto cellSolidAt = [&](int x, int y, int z) -> bool {
-    if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
-      return false;
-    const std::size_t idx =
-        (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) * std::size_t(dims.x) +
-        std::size_t(x);
-    return idx < c.native.cells.size() && c.native.cells[idx].kind != 0u;
-  };
-  (void)profile;
-  for (auto &obj : c.native.worldObjects) {
-    if (!obj.active)
-      continue;
-    bool affected = false;
-    for (const auto &cc : clearedCells) {
-      if (obj.position.x == cc.x && obj.position.y == cc.y &&
-          (obj.position.z == cc.z || obj.position.z == cc.z + 1)) {
-        affected = true;
-        break;
-      }
-    }
-    if (!affected)
-      continue;
-    if (obj.position.z <= 0 || cellSolidAt(obj.position.x, obj.position.y, obj.position.z) ||
-        cellSolidAt(obj.position.x, obj.position.y, obj.position.z - 1)) {
-      continue;
-    }
-    std::size_t chosen = ws.effects.size();
-    for (std::size_t slot = 0; slot < ws.effects.size(); ++slot) {
-      if (!ws.effects[slot].active) {
-        chosen = slot;
-        break;
-      }
-    }
-    if (chosen == ws.effects.size() && ws.effects.size() < maxSlots)
-      ws.effects.emplace_back();
-    const bool hasSlot = chosen < ws.effects.size();
-    game::Pe32WorldObjectFallSource src{};
-    src.cell = {obj.position.x, obj.position.y, obj.position.z};
-    src.objectTypeId = static_cast<std::int32_t>(obj.objectType);
-    src.payload6a = static_cast<std::int32_t>(obj.id);
-    src.payload6e = static_cast<std::int32_t>(obj.category);
-    src.payload72 = static_cast<std::int32_t>(obj.magnitude);
-    src.payload76 = static_cast<std::int32_t>(obj.spellGrant);
-    const auto params = game::pe32ConvertWorldObjectToFallingEffect3D(src, hasSlot);
-    if (!params.spawned)
-      break;
-    auto &e = ws.effects[chosen];
-    const unsigned prevGen = e.generation;
-    e = {};
-    e.generation = prevGen + 1u;
-    if (e.generation == 0u)
-      e.generation = 1u;
-    e.active = true;
-    e.spell = 38u; // Terrain catalog ID for EffectType 0x3d falling WorldObject
-    e.movement.candidate = reconstruction::NoCreature;
-    e.placement.active = true;
-    e.placement.units = {
-        static_cast<std::uint32_t>(std::max(0, params.startSubcell.x)),
-        static_cast<std::uint32_t>(std::max(0, params.startSubcell.y)),
-        static_cast<std::uint32_t>(std::max(0, params.startSubcell.z)),
-    };
-
-    cs::NativeExtendedEffect ex;
-    ex.kind = cs::NativeExtendedEffectKind::terrainEdit;
-    ex.resolved = true;
-    ex.source = UINT32_MAX;
-    ex.target = UINT32_MAX;
-    ex.owner = 0u;
-    ex.origin = obj.position;
-    ex.aim = obj.position;
-    ex.radius = 1u;
-    ex.hopsRemaining = params.effectType; // Tag: Chaos.exe EffectType 0x3d (61 <= 64 codec bound)
-    ex.damage = params.payload6a;         // WorldObject ID to restore on 0x0049a195 landing
-    ex.strength = params.startSubcell.z;  // Exact fineZ (z << 4)
-    ex.appliedCount = 0u;
-    ex.pulseCounter = 0u;
-    ex.pulseInterval = 1u;
-    ex.remainingTicks = 256u;
-    e.extended = std::move(ex);
-    if (params.destroySourceObject)
-      obj.active = false;
-  }
-}
-
 // Statue/wall-mounted TrapSpell emitters (e.g. Medieval/REGION15 MM03 Fire Gen 3)
 // can sit inside a solid terrain block or solid subcell bitmask, causing instant
 // step-1 terrain self-collision. Lift above or step out toward the target cell
@@ -412,7 +274,7 @@ void CampaignMissionSession::applyTerrainTrap(
     }
   }
   std::vector<cs::NativeTerrainEdit> edits;
-  std::vector<cs::model::Cell> clearedCells;
+  std::vector<std::pair<cs::model::Cell, std::uint16_t>> clearedWithOldKind;
   std::vector<std::pair<cs::model::Cell, std::uint16_t>> collapsedTiles;
   for (const auto &[tc, sectionRot] : targetCells) {
     const std::size_t idx =
@@ -462,7 +324,7 @@ void CampaignMissionSession::applyTerrainTrap(
       if (cell.kind == 0u && terrainEventKind == game::Pe32TrapTerrainEvent::Collapse)
         continue;
       targetKind = 0u;
-      clearedCells.push_back(tc);
+      clearedWithOldKind.emplace_back(tc, cell.kind);
       if (terrainEventKind == game::Pe32TrapTerrainEvent::Collapse && cell.kind != 0u)
         collapsedTiles.emplace_back(tc, cell.kind);
     }
@@ -472,80 +334,19 @@ void CampaignMissionSession::applyTerrainTrap(
     cs::editNativeTerrain(c, profile_.native, edits);
     terrainEdited = true;
   }
-  // Exact Chaos.exe 0x0046f800 -> 0x00501810 -> 0x004e3990 (6-face voxel contact
-  // floating-terrain collapse): after removing tiles, collapse any neighboring
-  // non-anchored terrain islands that have lost 6-face voxel contact to every
-  // anchored cell (z==0, flags&0x4000, or indestructible terrain +0x9c==0xff).
-  if (!creating && !clearedCells.empty()) {
-    std::vector<game::Pe32IntVec3> removedVec;
-    removedVec.reserve(clearedCells.size());
-    for (const auto &rc : clearedCells)
-      removedVec.push_back({rc.x, rc.y, rc.z});
-    auto cellKindAt = [&](std::int32_t x, std::int32_t y, std::int32_t z) -> std::uint16_t {
-      const std::size_t idx =
-          (static_cast<std::size_t>(z) * static_cast<std::size_t>(dims.y) +
-           static_cast<std::size_t>(y)) *
-              static_cast<std::size_t>(dims.x) +
-          static_cast<std::size_t>(x);
-      return idx < c.native.cells.size() ? c.native.cells[idx].kind : 0u;
-    };
-    auto blockMaskAt = [&](std::uint16_t kind) -> const game::Pe32VoxelMask32 * {
-      if (kind == 0u || kind >= profile_.native.terrain.size())
-        return nullptr;
-      return reinterpret_cast<const game::Pe32VoxelMask32 *>(
-          profile_.native.terrain[kind].unknown_00.data());
-    };
-    auto isAnchored = [&](std::int32_t x, std::int32_t y, std::int32_t z) -> bool {
-      if (z == 0)
-        return true;
-      const std::size_t idx =
-          (static_cast<std::size_t>(z) * static_cast<std::size_t>(dims.y) +
-           static_cast<std::size_t>(y)) *
-              static_cast<std::size_t>(dims.x) +
-          static_cast<std::size_t>(x);
-      if (idx >= c.native.cells.size())
-        return true;
-      const auto &cell = c.native.cells[idx];
-      if ((cell.flags & 0x4000u) != 0u)
-        return true;
-      if (cell.kind < profile_.native.terrain.size()) {
-        std::uint32_t prop9c = 0u;
-        std::memcpy(&prop9c,
-                    profile_.native.terrain[cell.kind].unknown_98.data() + 4,
-                    sizeof(prop9c));
-        if (prop9c == 0xffu)
-          return true;
-      }
-      return false;
-    };
-    const auto floatingCells = game::pe32FindFloatingTerrainCollapse(
-        removedVec, dims.x, dims.y, dims.z, cellKindAt, blockMaskAt, isAnchored);
-    if (!floatingCells.empty()) {
-      const std::uint16_t flagMask =
-          static_cast<std::uint16_t>(0x4000u | game::kPe32DoorTileFlagUnlocked |
-                                     game::kPe32DoorTileFlagLocked |
-                                     game::kPe32MapCellFlagAnimated);
-      std::vector<cs::NativeTerrainEdit> floatingEdits;
-      floatingEdits.reserve(floatingCells.size());
-      for (const auto &fc : floatingCells) {
-        const cs::model::Cell tc{fc.x, fc.y, fc.z};
-        const std::uint16_t oldKind = cellKindAt(fc.x, fc.y, fc.z);
-        if (oldKind == 0u)
-          continue;
-        floatingEdits.push_back({tc, 0u, flagMask, 0u});
-        clearedCells.push_back(tc);
-        collapsedTiles.emplace_back(tc, oldKind);
-      }
-      if (!floatingEdits.empty()) {
-        cs::editNativeTerrain(c, profile_.native, floatingEdits);
-        terrainEdited = true;
-      }
-    }
-  }
   spawnCollapsedTerrainBlockEffects(c, profile_, collapsedTiles);
-  if (!creating) {
-    convertUnsupportedWorldObjectsToFallingEffects(c, profile_, clearedCells);
-    triggerUnsupportedActorFalls(c, profile_, commands, clearedCells);
+  // Exact Chaos.exe 0x0046f3c0 / 0x0046f800 / 0x004ec8b0:
+  // Enqueue cleared cells onto the persistent deduplicated CollapseManager deque,
+  // run TriggerUnsupportedDropsAndFalls (class94==0x10 layer, 2x2 actors, attached
+  // effect gravity arming), and drain cascading floating-terrain collapses.
+  if (!creating && !clearedWithOldKind.empty()) {
+    for (const auto &[cc, oldKind] : clearedWithOldKind) {
+      (void)oldKind;
+      enqueueCellCollapse(c, cc);
+    }
+    triggerUnsupportedDropsAndFalls(c, profile_, &commands, clearedWithOldKind);
+    if (drainPendingTerrainCollapses(c, profile_, &commands) > 0u)
+      terrainEdited = true;
   }
 }
 

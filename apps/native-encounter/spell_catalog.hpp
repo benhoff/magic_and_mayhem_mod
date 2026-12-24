@@ -255,6 +255,27 @@ void advancePendingWizardCasts(
     const std::function<void(unsigned actor, unsigned spell, unsigned target,
                              cs::model::Cell aim)> &commitCast);
 
+// Exact Chaos.exe 0x0046f3c0 (CollapseManager::TriggerCellCollapse):
+// Push a cleared terrain cell onto c.native.collapseDeque if not already queued.
+bool enqueueCellCollapse(cs::Continuation &c, cs::model::Cell cell);
+
+// Exact Chaos.exe 0x004ec8b0 (MapCell::TriggerUnsupportedDropsAndFalls):
+// Selects layer z+1 iff oldTile.classification_94 == 0x10 && z+1 < mapZ else z,
+// converts unsupported WorldObjects to EffectType 0x3d, checks single and 2x2
+// overlapping creatures calling StartFall (behavior 16), and arms gravity (+0x222)
+// on attached effects of types {14, 15, 25, 26, 85} via pe32SetEffectGravityArmed222.
+void triggerUnsupportedDropsAndFalls(
+    cs::Continuation &c, const Profile &profile,
+    cs::model::OwnedCreatureCommands *commands,
+    const std::vector<std::pair<cs::model::Cell, std::uint16_t>> &clearedWithOldKind);
+
+// Exact Chaos.exe 0x0046f800: drain c.native.collapseDeque across ticks,
+// collapsing floating islands (pe32FindFloatingTerrainCollapse), spawning
+// EffectType 0x17 falling blocks, and invoking triggerUnsupportedDropsAndFalls.
+std::size_t drainPendingTerrainCollapses(
+    cs::Continuation &c, const Profile &profile,
+    cs::model::OwnedCreatureCommands *commands);
+
 // Check whether a spell requires an enemy actor, friendly actor, or ground aim.
 bool spellIsHostileActorTarget(unsigned spell);
 bool spellIsFriendlyActorTarget(unsigned spell);

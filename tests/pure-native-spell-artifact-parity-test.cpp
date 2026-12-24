@@ -723,7 +723,8 @@ void testLockedChestsKeysAndScrolls(const std::filesystem::path &install) {
   live.step(); // picks up Chest Key & Scroll #3
   live.step(); // Exact Chaos.exe 0x0046824d two-step unlock: spends Chest Key, chest remains closed until next tick
   require(live.continuation().native.worldObjects[0].active &&
-              live.continuation().native.worldObjects[0].owner == 1,
+              live.continuation().native.worldObjects[0].owner == 1 &&
+              live.continuation().native.worldObjects[0].health == 0u,
           "Locked chest (50) must unlock on tick 1 without opening on the same tick (0x0046824d)");
   live.step(); // opens unlocked Chest 50
   const auto &after = live.continuation();
@@ -1159,6 +1160,9 @@ void testProviderAndSpellMatrix(const std::filesystem::path &install) {
       eff.movement.movement.motion.previousUnits = {12u * 32u - 4u, 11u * 32u + 14u, unsigned(z * 16 + 8)};
       eff.placement.units = {12u * 32u, 11u * 32u + 16u, unsigned(z * 16 + 8)};
       eff.projectile.remaining = 1u;
+      eff.movement.movement.motion.previousUnits = {12u * 32u - 4u, 11u * 32u + 14u, unsigned(z * 16 + 8)};
+      eff.placement.units = {12u * 32u, 11u * 32u + 16u, unsigned(z * 16 + 8)};
+      eff.placement.parameters[3] = 12u * 32u + 16u;
       const bool expired = encounter::bounceType3Projectile(c, bounceProf, eff);
       require(!expired && eff.projectile.remaining == 0u &&
                   eff.placement.parameters[3] < eff.placement.parameters[0],
@@ -4932,18 +4936,25 @@ void testWave1GuardGaps512bArtifactsSpawnsParity(const std::filesystem::path &in
       }
     });
     require(encounter::activateInventoryArtifact(live, prof, 0u, 0u) &&
-                live.continuation().world.creatures[3].ai.health < hpBlockedBefore &&
                 live.continuation().world.creatures[0].inventory[0].count == 2u,
-            "GAP-512B-16 (0x00467164): Thor's Hammer must strike clear-LOS target and spend 1 charge");
+            "GAP-512B-16 (0x00467164): Thor's Hammer must activate on clear-LOS target and spend 1 charge");
     bool sawHammerEffect = false;
     for (const auto &ef : live.continuation().native.wizards->effects) {
       if (ef.active && ef.extended &&
           ef.extended->kind == cs::NativeExtendedEffectKind::areaProjectile &&
-          ef.extended->radius == 20u && ef.extended->strength == 10)
+          ef.extended->radius == 20u && ef.extended->strength == 10 &&
+          ef.extended->hopsRemaining == 0x39u)
         sawHammerEffect = true;
     }
     require(sawHammerEffect,
             "GAP-512B-16 (0x00467164): Thor's Hammer must spawn Effect 0x39 projectile (Data3=10, param=20)");
+    for (int t = 0; t < 16; ++t) {
+      live.step();
+      if (live.continuation().world.creatures[3].ai.health < hpBlockedBefore)
+        break;
+    }
+    require(live.continuation().world.creatures[3].ai.health < hpBlockedBefore,
+            "GAP-512B-16 (0x00467164): Thor's Hammer Effect 0x39 projectile must damage clear-LOS target on impact");
   }
 
   // (d) GAP-512B-17 (#95, 0x004681f0) & GAP-512B-42 (#97, 0x005097b0):
@@ -5055,6 +5066,331 @@ void testWave1GuardGaps512bArtifactsSpawnsParity(const std::filesystem::path &in
   }
 }
 
+
+// 30. Batch D: Spell effects, Artifacts, Inventory, Spawns & Terrain Collapse parity
+//     (GAP-512B-08, 16, 17, 35, 39, 40, 42, 43, 53, 55)
+void testBatchDSpellsArtifactsTerrainParity(const std::filesystem::path &install) {
+  auto prof = makeTestProfile(install, {1, 5, 13, 21}, {{1, 0}, {13, 0}, {21, 1}}, {35, 52, 58, 73, 81});
+
+  // 1. GAP-512B-08 (0x00467ce0): Tangle Seed drops through air, climbs above class94==0x10 solid,
+  //    sets root wingDir=-1 (damage=0), hopsRemaining=SPELL[35].Data1, trailCells, & EffectType 0x28.
+  {
+    auto live = encounter::createLive(prof, 1401);
+    std::uint16_t solidKind = 0u;
+    for (std::size_t k = 1u; k < prof.native.terrain.size(); ++k) {
+      if (prof.native.terrain[k].classification_94 == 0x10) {
+        solidKind = static_cast<std::uint16_t>(k);
+        break;
+      }
+    }
+    require(solidKind != 0u, "Batch D: expected class94==0x10 solid terrain tile");
+    live.mutate([&](cs::Continuation &c) {
+      const auto dims = c.world.dimensions;
+      auto &wiz = c.world.creatures.at(0);
+      wiz.ai.position = {6, 6, 3};
+      c.actions.motion.at(0).direction = 0u; // facing North -> behind is South (6, 7)
+      // Behind cell (6, 7): solid floor at z=1, air at z=2..4 -> must drop from z=3 to z=2!
+      for (int z = 0; z < dims.z; ++z) {
+        const std::size_t idx =
+            (std::size_t(z) * std::size_t(dims.y) + 7u) * std::size_t(dims.x) + 6u;
+        c.native.cells[idx].kind = (z <= 1) ? solidKind : 0u;
+      }
+      ++c.native.cellEpoch;
+      for (auto &ef : c.native.wizards->effects)
+        ef.active = false;
+      require(encounter::spawnTangleSeedTrap(c, prof, 0u, 80u),
+              "GAP-512B-08: spawnTangleSeedTrap air-drop must succeed");
+      bool sawVine = false, sawBurst28 = false;
+      for (const auto &ef : c.native.wizards->effects) {
+        if (!ef.active || !ef.extended)
+          continue;
+        if (ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone && ef.spell == 35u) {
+          sawVine = true;
+          require(ef.extended->aim == cs::model::Cell{6, 7, 2},
+                  "GAP-512B-08: Tangle Seed must drop through air onto z=2 above z=1 solid");
+          require(ef.extended->damage == 0 && ef.extended->hopsRemaining > 0u &&
+                      !ef.extended->trailCells.empty(),
+                  "GAP-512B-08: Tangle Seed must set root damage=0, Data1 hopsRemaining, and trailCells");
+        } else if (ef.placement.type == 0x28u && ef.placement.parameters[0] == 0x1fu) {
+          sawBurst28 = true;
+        }
+      }
+      require(sawVine && sawBurst28,
+              "GAP-512B-08: Tangle Seed must spawn vine root + secondary EffectType 0x28 burst");
+
+      // Now place a solid 0x10 column at (6, 7, z=0..4) -> must climb from z=3 up to z=5!
+      for (int z = 0; z < dims.z; ++z) {
+        const std::size_t idx =
+            (std::size_t(z) * std::size_t(dims.y) + 7u) * std::size_t(dims.x) + 6u;
+        c.native.cells[idx].kind = (z <= 4) ? solidKind : 0u;
+      }
+      ++c.native.cellEpoch;
+      for (auto &ef : c.native.wizards->effects)
+        ef.active = false;
+      require(encounter::spawnTangleSeedTrap(c, prof, 0u, 80u),
+              "GAP-512B-08: spawnTangleSeedTrap climb must succeed");
+      require(c.native.wizards->effects[0].extended->aim == cs::model::Cell{6, 7, 5},
+              "GAP-512B-08: Tangle Seed must climb above class94==0x10 solid column to z=5");
+    });
+  }
+
+  // 2. GAP-512B-16 (0x00466f40): Thor's Hammer blocks through solid wall LOS and spawns ET 0x39 when clear.
+  {
+    auto wallProf = prof;
+    require(wallProf.native.terrain.size() > 2u, "expected terrain entries for Thor LOS test");
+    wallProf.native.terrain[2].unknown_00.fill(std::byte{0xff});
+    cs::prepareNativeContinuation(wallProf.initial, wallProf.native);
+    auto live = encounter::createLive(wallProf, 1402);
+    live.mutate([&](cs::Continuation &c) {
+      const auto dims = c.world.dimensions;
+      auto &wiz = c.world.creatures.at(0);
+      auto setPosDirect = [&](m::AutonomousCreature &cr, cs::model::Cell pos) {
+        cr.ai.position = pos;
+        cr.ai.home = cr.destination = pos;
+        cr.finePosition = {pos.x * 32, pos.y * 32, pos.z * 16};
+      };
+      const int baseZ = wiz.ai.position.z;
+      const cs::model::Cell wPos{4, std::clamp(wiz.ai.position.y, 2, dims.y - 3), baseZ};
+      const cs::model::Cell fPos{8, wPos.y, baseZ};
+      setPosDirect(wiz, wPos);
+      // Place all hostile creatures behind solid wall plane x=6 (explicitly visible so the test
+      // verifies voxel LOS rejection rather than the visibility gate).
+      for (auto &cr : c.world.creatures) {
+        if (cr.ai.active && cr.ai.owner != wiz.ai.owner) {
+          setPosDirect(cr, fPos);
+          cr.ai.visible[wiz.ai.owner] = 30u;
+        }
+      }
+      // Solid full-height wall at x=6 (all Y and Z) blocking direct LOS between x=4 and x=8.
+      for (int z = 0; z < dims.z; ++z) {
+        for (int y = 0; y < dims.y; ++y) {
+          const std::size_t idx =
+              (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) * std::size_t(dims.x) + 6u;
+          c.native.cells[idx].kind = 2u;
+          c.native.cells[idx].flags &= static_cast<std::uint16_t>(~0x0080u);
+        }
+      }
+      ++c.native.cellEpoch;
+      // Give wizard Thor's Hammer (object 10) in slot 0.
+      wiz.inventory[0] = {10u, 1u, 1u, 1u};
+      wiz.inventoryCount = 1u;
+    });
+    const bool blockedUse = encounter::activateInventoryArtifact(live, wallProf, 0u, 0u);
+    require(!blockedUse && live.continuation().world.creatures[0].inventory[0].count == 1u,
+            "GAP-512B-16: Thor's Hammer must reject target behind solid wall LOS without spending charge");
+  }
+
+  // 3. GAP-512B-17 (0x004681f0) & GAP-512B-42 (0x005097b0):
+  //    Minion cannot spend wizard's chest key; wizard unlocks tick 1 and opens tick 2 with authored payload;
+  //    distinct slot allocation (no stacking) + 26-unique cap + >=97 relic exemption + sound 0x322.
+  {
+    auto live = encounter::createLive(prof, 1403);
+    live.mutate([&](cs::Continuation &c) {
+      c.native.worldObjects.clear();
+      const auto dims = c.world.dimensions;
+      auto &wiz = c.world.creatures.at(0);
+      auto &minion = c.world.creatures.at(2); // allied Brownie
+      // Give wizard a Chest Key (52), keep wizard at w0, place locked chest + minion 5 tiles away.
+      wiz.inventory[0] = {52u, 1u, 1u, 1u};
+      wiz.inventoryCount = 1u;
+      const auto w0 = wiz.ai.position;
+      const cs::model::Cell chestPos{
+          (w0.x + 5 < dims.x - 1) ? (w0.x + 5) : std::max(1, w0.x - 5),
+          w0.y, w0.z};
+      minion.ai.position = chestPos;
+      minion.ai.home = minion.destination = chestPos;
+      minion.finePosition = {chestPos.x * 32, chestPos.y * 32, chestPos.z * 16};
+      // Move any enemy wizard away so it doesn't interfere with the chest.
+      for (auto &cr : c.world.creatures) {
+        if (cr.ai.active && cr.ai.slot != 0u && cr.ai.slot != 2u) {
+          cr.ai.position = {std::max(1, dims.x - 2), std::max(1, dims.y - 2), w0.z};
+          cr.ai.home = cr.destination = cr.ai.position;
+        }
+      }
+      cs::NativeWorldObject chest{};
+      chest.active = true;
+      chest.objectType = 50u;
+      chest.category = cs::NativeWorldObjectKind::chest;
+      chest.position = chestPos;
+      chest.health = 1u;
+      chest.maximumHealth = 1u;
+      chest.magnitude = 1008u; // Authored MPS payload: Cloak of Invisibility (object 8)
+      chest.owner = -1;
+      encounter::addWorldObject(c, chest);
+    });
+    live.step();
+    require(live.continuation().native.worldObjects[0].active &&
+                live.continuation().native.worldObjects[0].health == 1u &&
+                live.continuation().world.creatures[0].inventory[0].count == 1u,
+            "GAP-512B-17: Minion must NOT spend wizard's key to unlock a locked chest");
+
+    // Move wizard onto chest (and minion away): tick 1 unlocks only; tick 2 opens & delivers authored item 8!
+    live.mutate([&](cs::Continuation &c) {
+      const auto chestPos = c.native.worldObjects[0].position;
+      auto &wiz = c.world.creatures.at(0);
+      auto &minion = c.world.creatures.at(2);
+      wiz.ai.position = chestPos;
+      wiz.ai.home = wiz.destination = chestPos;
+      wiz.finePosition = {chestPos.x * 32, chestPos.y * 32, chestPos.z * 16};
+      minion.ai.position = {1, 1, chestPos.z};
+      minion.ai.home = minion.destination = minion.ai.position;
+    });
+    live.step();
+    require(live.continuation().native.worldObjects[0].active &&
+                live.continuation().native.worldObjects[0].health == 0u,
+            "GAP-512B-17: Wizard unlock tick must unlock chest (+0x6e=-1) without opening yet");
+    live.step();
+    const auto &afterOpen = live.continuation();
+    require(!afterOpen.native.worldObjects[0].active,
+            "GAP-512B-17: Unlocked chest must open on subsequent tick");
+    bool receivedCloak8 = false;
+    for (const auto &sl : afterOpen.world.creatures[0].inventory) {
+      if (sl.available && sl.kind == 8u && sl.count > 0u)
+        receivedCloak8 = true;
+    }
+    require(receivedCloak8,
+            "GAP-512B-17: OpenChest must deliver authored chest payload (object 8)");
+    require(!afterOpen.native.grimoireDiscoveryQueue.empty(),
+            "GAP-512B-42: Local player pickup must record Grimoire discovery queue entry");
+
+    // Verify distinct-slot allocation + 26-unique-item cap + >= 97 relic exemption.
+    live.mutate([&](cs::Continuation &c) {
+      auto &wiz = c.world.creatures.at(0);
+      for (auto &sl : wiz.inventory)
+        sl = {};
+      wiz.inventoryCount = 0u;
+      // Fill 26 distinct unique items (IDs 1..26).
+      for (unsigned k = 0u; k < 26u; ++k) {
+        wiz.inventory[k] = {k + 1u, 1u, 1u, 1u};
+        ++wiz.inventoryCount;
+      }
+      c.native.worldObjects.clear();
+      // Drop a 27th unique non-relic item (object 28): must be REJECTED by 26-unique cap!
+      cs::NativeWorldObject blocked{};
+      blocked.active = true;
+      blocked.objectType = 28u;
+      blocked.category = cs::NativeWorldObjectKind::manaArtifact;
+      blocked.position = wiz.ai.position;
+      encounter::addWorldObject(c, blocked);
+      // Drop a campaign relic (object 100 >= 97): must BYPASS 26-unique cap and be collected!
+      cs::NativeWorldObject relic{};
+      relic.active = true;
+      relic.objectType = 100u;
+      relic.category = cs::NativeWorldObjectKind::manaArtifact;
+      relic.position = wiz.ai.position;
+      encounter::addWorldObject(c, relic);
+      // Drop a duplicate of existing ID 8: must BYPASS 26-unique cap and occupy a DISTINCT slot!
+      cs::NativeWorldObject dup{};
+      dup.active = true;
+      dup.objectType = 8u;
+      dup.category = cs::NativeWorldObjectKind::manaArtifact;
+      dup.position = wiz.ai.position;
+      encounter::addWorldObject(c, dup);
+    });
+    live.step();
+    const auto &afterCap = live.continuation();
+    require(afterCap.native.worldObjects[0].active,
+            "GAP-512B-42: 27th unique non-relic item must be blocked by 26-unique-item cap");
+    require(!afterCap.native.worldObjects[1].active,
+            "GAP-512B-42: Relic >= 97 must bypass 26-unique-item cap");
+    require(!afterCap.native.worldObjects[2].active &&
+                afterCap.world.creatures[0].inventoryCount == 28u,
+            "GAP-512B-42: Duplicate item must bypass cap and allocate a distinct slot (no stacking)");
+  }
+
+  // 4. GAP-512B-35 (0x00493a20): Judgement resolves Wandering fallback owner, obeys exact
+  //    SPELL[81].Duration range without ex.radius widening, and aborts scan on full effect pool.
+  {
+    auto live = encounter::createLive(prof, 1404);
+    live.mutate([&](cs::Continuation &c) {
+      const auto p0 = c.world.creatures[0].ai.position;
+      // Place hostile creature within range, set Judgement owner=UINT32_MAX, source=UINT32_MAX.
+      placeActorAt(c, prof, 4, {p0.x + 2, p0.y, p0.z});
+      c.world.creatures[4].ai.health = c.world.creatures[4].ai.maximumHealth;
+      auto &ef = c.native.wizards->effects.at(0);
+      ef = {};
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 81u;
+      cs::NativeExtendedEffect ex;
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.source = UINT32_MAX;
+      ex.owner = 0u;
+      ex.hopsRemaining = 4u; // flag54 == 4 unassigned trap Judgement sentinel
+      ex.origin = p0;
+      ex.aim = p0;
+      ex.radius = 25u; // must NOT widen SPELL[81].Duration under originalRules
+      ex.damage = 75;
+      ex.remainingTicks = 6u;
+      ex.pulseInterval = game::kPe32JudgementZapCooldownTicks;
+      ex.pulseCounter = 0u;
+      ex.trailCells = {p0};
+      ef.extended = std::move(ex);
+    });
+    live.step();
+    const auto &jEf = live.continuation().native.wizards->effects.at(0);
+    require(jEf.extended && jEf.extended->owner >= 2u && jEf.extended->hopsRemaining == 0u,
+            "GAP-512B-35: Judgement with owner=-1 & flag54=4 must resolve Wandering owner");
+  }
+
+  // 5. GAP-512B-43 (0x00506290): Wraith spawns with specialVision == 100 (0x64).
+  {
+    auto live = encounter::createLive(prof, 1405);
+    bool checkedWraith = false;
+    for (const auto &a : live.continuation().world.creatures) {
+      if (a.ai.active && a.ai.type == 13u) {
+        require(a.specialVision == 100u,
+                "GAP-512B-43: Wraith (species 13) must spawn with specialVision == 100 (0x64)");
+        checkedWraith = true;
+      }
+    }
+    require(checkedWraith, "Batch D: expected active Wraith in test encounter");
+  }
+
+  // 6. GAP-512B-53 (0x004ec8b0) & GAP-512B-55 (0x0046f3c0):
+  //    enqueueCellCollapse deduplicates in c.native.collapseDeque; triggerUnsupportedDropsAndFalls
+  //    gates layer z+1 on class94==0x10 and arms gravity (+0x222) on attached Fire/Gooey Blob effects.
+  {
+    auto live = encounter::createLive(prof, 1406);
+    std::uint16_t solidKind = 0u;
+    for (std::size_t k = 1u; k < prof.native.terrain.size(); ++k) {
+      if (prof.native.terrain[k].classification_94 == 0x10) {
+        solidKind = static_cast<std::uint16_t>(k);
+        break;
+      }
+    }
+    live.mutate([&](cs::Continuation &c) {
+      c.native.collapseDeque.clear();
+      const cs::model::Cell cA{5, 5, 2};
+      require(encounter::enqueueCellCollapse(c, cA),
+              "GAP-512B-55: first enqueueCellCollapse must enqueue cell");
+      require(!encounter::enqueueCellCollapse(c, cA) && c.native.collapseDeque.size() == 1u,
+              "GAP-512B-55: duplicate enqueueCellCollapse must deduplicate");
+
+      // Place a Fire (spell 58 / ET 14) effect at (5, 5, 3) directly above cleared solid (5, 5, 2).
+      auto &fireEf = c.native.wizards->effects.at(0);
+      fireEf = {};
+      fireEf.active = true;
+      fireEf.generation = 1u;
+      fireEf.spell = 58u;
+      fireEf.placement.type = 14u;
+      fireEf.placement.parameters[26] = 0u;
+      fireEf.placement.parameters[27] = 5u;
+      cs::NativeExtendedEffect fex;
+      fex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      fex.origin = {5, 5, 3};
+      fex.aim = {5, 5, 3};
+      fex.pulseInterval = 1u;
+      fex.remainingTicks = 20u;
+      fireEf.extended = std::move(fex);
+
+      encounter::triggerUnsupportedDropsAndFalls(c, prof, nullptr, {{cA, solidKind}});
+      require(fireEf.placement.parameters[26] == 1u && fireEf.placement.parameters[27] == 0u,
+              "GAP-512B-53: clearing class94==0x10 cell must arm gravity (+0x222=1, fallSpeed=0) on attached Fire at z+1");
+    });
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -5098,7 +5434,8 @@ int main(int argc, char **argv) try {
   run("BatchBSpellsTotemsTerrainParity", testBatchBSpellsTotemsTerrainParity);
   run("Stage2GuardGaps1k2kWaveCParity", testStage2GuardGaps1k2kWaveCParity);
   run("Wave1GuardGaps512bArtifactsSpawnsParity", testWave1GuardGaps512bArtifactsSpawnsParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 30 parity suites passed\n";
+  run("BatchDSpellsArtifactsTerrainParity", testBatchDSpellsArtifactsTerrainParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 31 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

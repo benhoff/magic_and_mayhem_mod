@@ -49,6 +49,16 @@ inline int spellData1(const Profile &profile, unsigned spell, int fallback) {
   return fallback;
 }
 
+inline std::uint16_t worldObjectOccupantAt(const cs::Continuation &c,
+                                           m::Cell cell) noexcept {
+  for (std::size_t i = 0u; i < c.native.worldObjects.size(); ++i) {
+    const auto &obj = c.native.worldObjects[i];
+    if (obj.active && obj.position == cell)
+      return static_cast<std::uint16_t>(std::min<std::size_t>(i, 0xfffeu));
+  }
+  return 0xffffu;
+}
+
 inline int wrapCoord(int v, int span) {
   if (span <= 0)
     return 0;

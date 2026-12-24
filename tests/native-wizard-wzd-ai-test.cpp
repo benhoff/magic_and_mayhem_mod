@@ -642,14 +642,32 @@ void testDifficultyArtifactsAndAiCfgWiring(const std::filesystem::path &installR
     const auto wizPos = live.continuation().world.creatures.at(0).ai.position;
     const auto enemyPos = live.continuation().world.creatures.at(1).ai.position;
     live.mutate([&](cs::Continuation &c) {
-      // Place enemy guard right next to player wizard for Thor's Hammer AoE test.
+      // Place enemy guard right next to player wizard with synced finePosition, occupancy, & clear LOS for Thor's Hammer.
       auto &enemyGuard = c.world.creatures.at(3);
+      cs::NativeCreatureGeometry geom(c, profInit.native);
+      geom.reserve(enemyGuard, enemyGuard.ai.position, false);
       enemyGuard.ai.position = {std::clamp(wizPos.x + 2, 1, c.world.dimensions.x - 2),
                                 wizPos.y, wizPos.z};
       enemyGuard.finePosition = {enemyGuard.ai.position.x * 32,
                                  enemyGuard.ai.position.y * 32,
                                  enemyGuard.ai.position.z * 16};
       enemyGuard.ai.visible[0] = 30;
+      geom.snap(enemyGuard, enemyGuard.ai.position);
+      geom.reserve(enemyGuard, enemyGuard.ai.position, true);
+      if (!c.native.cells.empty() && c.world.dimensions.x > 0 && c.world.dimensions.y > 0) {
+        for (int tx = std::min(wizPos.x, enemyGuard.ai.position.x);
+             tx <= std::max(wizPos.x, enemyGuard.ai.position.x); ++tx) {
+          for (int tz = wizPos.z; tz <= std::min(wizPos.z + 2, c.world.dimensions.z - 1); ++tz) {
+            const std::size_t idx =
+                (std::size_t(tz) * std::size_t(c.world.dimensions.y) + std::size_t(wizPos.y)) *
+                    std::size_t(c.world.dimensions.x) +
+                std::size_t(tx);
+            if (idx < c.native.cells.size())
+              c.native.cells[idx].kind = 0u;
+          }
+        }
+        ++c.native.cellEpoch;
+      }
       enemyGuard.ai.health = enemyGuard.ai.maximumHealth;
       (void)enemyPos;
       for (unsigned objId : {8u, 7u, 26u, 10u}) {
@@ -686,6 +704,22 @@ void testDifficultyArtifactsAndAiCfgWiring(const std::filesystem::path &installR
             "Seven League Boots (object 26) activated from inventory");
     require(activateInventoryArtifact(live, profInit, 0u, hammerSlot),
             "Thor's Hammer (object 10) activated from inventory");
+    // Exact Chaos.exe 0x00466f40: Thor's Hammer spawns EffectType 0x39 (57) projectile
+    // with OBJECT[10].Data3 (10) and speed 20; advance a few ticks for flight + impact.
+    bool sawHammerEffect39 = false;
+    if (live.continuation().native.wizards) {
+      for (const auto &ef : live.continuation().native.wizards->effects) {
+        if (ef.active && ef.extended && ef.extended->hopsRemaining == 0x39u)
+          sawHammerEffect39 = true;
+      }
+    }
+    require(sawHammerEffect39,
+            "Thor's Hammer (object 10) must spawn EffectType 0x39 (57) projectile");
+    for (int t = 0; t < 12; ++t) {
+      (void)live.step();
+      if (live.continuation().world.creatures.at(3).ai.health < enemyHpBefore)
+        break;
+    }
     const auto &after = live.continuation();
     require(after.world.creatures.at(0).specialVision > 0u,
             "Cloak of Invisibility (object 8) granted live invisibility");
@@ -694,7 +728,7 @@ void testDifficultyArtifactsAndAiCfgWiring(const std::filesystem::path &installR
     require(after.maintenance.at(0).status778 > 0u,
             "Seven League Boots (object 26) granted live speed boost");
     require(after.world.creatures.at(3).ai.health < enemyHpBefore,
-            "Thor's Hammer (object 10) dealt live AoE magic damage to nearby enemy");
+            "Thor's Hammer (object 10) ET 0x39 projectile dealt live magic damage to nearby enemy");
   }
 }
 

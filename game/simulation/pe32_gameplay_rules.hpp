@@ -236,6 +236,25 @@ std::uint32_t pe32WizardCountUniqueActiveSpellsPlusBase(
     const std::vector<Pe32WizardSpellbookSlot>& slots,
     std::uint32_t baseCount = 0u) noexcept;
 
+// Exact 0x00509911..0x00509a9c (Creature::AddInventoryItem Grimoire chapter 6/7
+// routing & 20-entry notification queue):
+// - objectId < 97 (0x61): chapter 7, with switch 0x5099f8 remapping grouped IDs
+//   (0..4 -> 1, 28..49 -> 28, 51..52 -> 51, 53..56 -> 53, 62..84 -> 62).
+// - objectId in {120..122} (0x78..0x7a): chapter 7, section = objectId.
+// - objectId in [97..119]: chapter 6, section = objectId - 96 (0x60).
+// Valid iff 0 <= chapter < 10 && 0 <= section < 124 (0x7c).
+constexpr std::size_t kPe32GrimoireDiscoveryQueueCap = 20u; // 0x14
+constexpr std::uint32_t kPe32SoundInventoryPickup = 0x322u; // 802
+
+struct Pe32GrimoireDiscoveryEntry {
+    std::uint32_t chapter = 0u;
+    std::uint32_t section = 0u;
+    bool valid = false;
+};
+
+Pe32GrimoireDiscoveryEntry pe32GrimoireDiscoveryForObjectId(
+    std::uint32_t objectId) noexcept;
+
 // Exact 0x00509b60 (88 B, called by 0x00592780 @ 0x00592dda Wizard::Init):
 // Wizard::AddBaseSpell ignores excluded IDs {0, 24 (0x18), 25 (0x19), 26 (0x1a)},
 // appends up to 30 (0x1e) base spell IDs into [+0x570 + 4*count] incrementing

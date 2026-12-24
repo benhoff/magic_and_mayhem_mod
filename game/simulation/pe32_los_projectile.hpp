@@ -702,6 +702,68 @@ std::vector<Pe32BlastTerrainEdit> pe32ApplyBlastDamageToCell(
     const Pe32BlastMorphCellSetter& setCell,
     const Pe32BlastEffectCallbacks* effectCallbacks = nullptr);
 
+// Exact 0x004A02E0 outer blast-wave mode (mode 0 = explosive, mode 1 = fire wave).
+enum class Pe32BlastWaveMode : std::uint32_t {
+    explosive = 0u,
+    fireWave = 1u,
+};
+
+// Optional callbacks for full 0x004A02E0 (BlastWave::ApplyBlastWave) dispatch:
+//  - spawnDelayedBlastCell (G03 0x004a03d2): returns true if EffectType 0x2c was
+//    allocated with delay = (dist3D(|dx|,|dy|,|dz|/2) / 2) + 1; returns false on
+//    effect-pool exhaustion to fall back to immediate mode-0 / mode-1 application.
+//  - probeCreatureMidHeightMatch (G05/G07 0x004a0503/0x004a05f0): returns true iff
+//    the cell occupant creature's mid-height cell (x, y, z + (height >> 1)) matches
+//    (wx, wy, wz).
+//  - damageCreature (G07 0x004a05fb): mode-0 immediate 0x00514860(power, -1, 0).
+//  - drainGooeyBlob (G08 0x004a065c): mode-0 immediate EffectType 0x1a drain
+//    (returns true if an active blob was drained).
+//  - spawnFireEffect (G05 0x004a04a8): mode-1 non-air EffectType 0x0e spawn.
+//  - igniteCreature (G05 0x004a0503): mode-1 air creature 0x0050d9f0(casterOwner).
+struct Pe32BlastWaveDispatchCallbacks {
+    std::function<bool(std::int32_t wx, std::int32_t wy, std::int32_t wz,
+                       std::int32_t power, std::int32_t delayTicks,
+                       Pe32BlastWaveMode mode)> spawnDelayedBlastCell;
+    std::function<bool(std::int32_t wx, std::int32_t wy, std::int32_t wz)>
+        probeCreatureMidHeightMatch;
+    std::function<void(std::int32_t wx, std::int32_t wy, std::int32_t wz,
+                       std::int32_t power, std::int32_t ownerId,
+                       std::int32_t sourceId)> damageCreature;
+    std::function<bool(std::int32_t wx, std::int32_t wy, std::int32_t wz,
+                       std::int32_t power)> drainGooeyBlob;
+    std::function<bool(std::int32_t wx, std::int32_t wy, std::int32_t wz,
+                       std::int32_t power)> spawnFireEffect;
+    std::function<void(std::int32_t wx, std::int32_t wy, std::int32_t wz,
+                       std::int32_t casterOwner)> igniteCreature;
+};
+
+struct Pe32BlastWaveApplySummary {
+    std::vector<Pe32BlastTerrainEdit> terrainEdits;
+    std::uint32_t delayedCellsSpawned = 0u;
+    std::uint32_t immediateFallbackCells = 0u;
+    std::uint32_t creaturesDamaged = 0u;
+    std::uint32_t gooeyBlobsDrained = 0u;
+    std::uint32_t fireEffectsSpawned = 0u;
+    std::uint32_t creaturesIgnited = 0u;
+};
+
+// Exact 0x004A02E0 (BlastWave::ApplyBlastWave) full dispatcher over all 6,859
+// sorted radial DDA entries: delayed EffectType 0x2c allocation with pool-exhausted
+// fallback to mode 0 (terrain + creature + Gooey Blob drain) or mode 1 (Fire 0x0e
+// on non-air / creature ignition on air).
+Pe32BlastWaveApplySummary pe32ApplyBlastWave(
+    const Pe32BlastWaveGrid& wave,
+    Pe32BlastWaveMode mode,
+    std::int32_t casterOwner,
+    std::int32_t mapWidthTiles,
+    std::int32_t mapHeightTiles,
+    std::int32_t mapDepthTiles,
+    const std::vector<Pe32BlastTerrainRecord>& terrain,
+    const Pe32BlastMorphCellGetter& getCell,
+    const Pe32BlastMorphCellSetter& setCell,
+    const Pe32BlastEffectCallbacks* effectCallbacks = nullptr,
+    const Pe32BlastWaveDispatchCallbacks* dispatchCallbacks = nullptr);
+
 // Exact 0x004A02E0 outer blast-wave terrain application loop over the 6,859-entry
 // sorted radial DDA table, applying 0x004EB040 to every cell with wavePower > 0.
 std::vector<Pe32BlastTerrainEdit> pe32ApplyBlastWaveToTerrain(

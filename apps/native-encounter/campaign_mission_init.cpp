@@ -328,25 +328,36 @@ void CampaignMissionSession::populateMpsWorldObjects(cs::model::RandomState &map
       encounter::addWorldObject(cont, obj);
     }
     // 2. Spawn MPS artifact placements using exact Chaos.exe 0x004efc80..0x004efee5 roll:
+    //    register Mana Sprite (19) respawn marker before PRNG, skip Scrolls 53..56 in MP,
     //    skip if cell already occupied, break if terrain class == 0x10, then:
     //    roll = ((mapRng.Next() & 0x7fffffff) % 99) + 1;
     //    spawn iff roll - clamp(ArtefactDeployOffset[oid], -100, 100) <= spawnChance.
+    cont.native.manaSpriteRespawnCells.clear();
+    cont.native.activeManaSpriteCount = 0u;
+    auto cellHasWorldObject = [&](const cs::model::Cell &pos) -> bool {
+      for (const auto &existing : cont.native.worldObjects) {
+        if (existing.active && existing.position == pos)
+          return true;
+      }
+      return false;
+    };
     for (const auto &art : profile_.mps->artifactSpawns) {
       if (cont.native.worldObjects.size() >= 128u)
         break;
       if (!inBounds(art.position))
         continue;
+      // G02 (0x004efd22): register Mana Sprite (19) respawn marker BEFORE PRNG draw.
+      if (art.objectId == 19u)
+        cont.native.manaSpriteRespawnCells.push_back(art.position);
+      // G03 (0x004efd34): skip Scrolls 53..56 in multiplayer without consuming PRNG.
+      if (config_.multiplayer && art.objectId >= 53u && art.objectId <= 56u)
+        continue;
       const std::size_t cellIdx =
           (std::size_t(art.position.z) * std::size_t(dims.y) + std::size_t(art.position.y)) *
               std::size_t(dims.x) +
           std::size_t(art.position.x);
-      // Exact Chaos.exe 0x004efd73: skip already-occupied cell before drawing mainRng.
-      const bool cellOccupiedByObj = std::any_of(
-          cont.native.worldObjects.begin(), cont.native.worldObjects.end(),
-          [&](const cs::NativeWorldObject &existing) {
-            return existing.active && existing.position == art.position;
-          });
-      if (cellOccupiedByObj)
+      // G04 (0x004efd73): skip occupied cells (existing item or creature) before PRNG draw.
+      if (cellHasWorldObject(art.position))
         continue;
       if (cellIdx < cont.native.cells.size()) {
         const auto def = cont.native.cells[cellIdx].kind;
@@ -369,7 +380,7 @@ void CampaignMissionSession::populateMpsWorldObjects(cs::model::RandomState &map
         obj.category = cs::NativeWorldObjectKind::food;
         obj.magnitude = spec && spec->healthRestore > 0 ? unsigned(spec->healthRestore) : 40u;
       } else if (art.objectId == 50u) {
-        // Exact Chaos.exe 0x004efe4d: copy MPS chest contents (+0x18 -> +0x6a) and
+        // G07 (0x004efe4d): copy MPS chest contents (+0x18 -> +0x6a) and
         // lock state (+0x1c -> +0x6e; -1 = unlocked, != -1 = locked).
         obj.category = cs::NativeWorldObjectKind::chest;
         if (art.dataA >= 0 && art.dataA <= 122)
@@ -377,16 +388,16 @@ void CampaignMissionSession::populateMpsWorldObjects(cs::model::RandomState &map
         else
           obj.magnitude = 0u;
         if (art.dataB != -1) {
-          obj.health = 1u;
+          obj.health = unsigned(std::max(1, art.dataB));
           obj.maximumHealth = 1u;
           obj.owner = -1;
         } else {
           obj.health = 0u;
-          obj.maximumHealth = 0u;
+          obj.maximumHealth = 1u;
           obj.owner = 1; // Explicit unlocked sentinel for OpenChest (0x00468219)
         }
       } else if (art.objectId >= 53u && art.objectId <= 56u) {
-        // Exact Chaos.exe 0x004efe6f: preserve MPS scroll text index (+0x18 -> +0x6a).
+        // G08 (0x004efe6f): preserve MPS scroll text index (+0x18 -> +0x6a).
         obj.category = cs::NativeWorldObjectKind::manaArtifact;
         obj.magnitude = art.dataA >= 0 ? unsigned(art.dataA) : (art.objectId - 52u);
       } else {
@@ -397,6 +408,8 @@ void CampaignMissionSession::populateMpsWorldObjects(cs::model::RandomState &map
           obj.magnitude = spec->initialCharges;
         else
           obj.magnitude = 1u;
+        if (art.objectId == 19u)
+          ++cont.native.activeManaSpriteCount;
       }
       obj.position = art.position;
       encounter::addWorldObject(cont, obj);
@@ -480,8 +493,8 @@ void CampaignMissionSession::populateMpsWanderingCreatures(cs::model::RandomStat
       }
       applyLoadedSpeciesToActor(cont, chosenSlot, spawnOwner, sp);
       auto &actor = cont.world.creatures[chosenSlot];
-      // Exact Chaos.exe 0x004f0452: toroidally wrap MPS marker XY into [0, mapW/mapH).
-      auto wrapAxis = [](int v, int span) {
+      // Exact Chaos.exe 0x004f0452..0x004f0485 (G04): toroidally wrap MPS marker XY into [0, mapW/mapH).
+      auto wrapAxis = [](int v, int span) -> int {
         if (span <= 0)
           return 0;
         int r = v % span;
@@ -528,7 +541,7 @@ void CampaignMissionSession::populateMpsWanderingCreatures(cs::model::RandomStat
         actor.region = bestReg;
       }
       cont.execution[chosenSlot].roamHome = *stand;
-      // Exact Chaos.exe 0x004f05da..0x004f063f: MPS parameters[3..5] populate
+      // Exact Chaos.exe 0x004f05da..0x004f063f (G07): MPS parameters[3..5] populate
       // roamRange (+0xbdb), roamKind (+0xbdf), and flag704 (+0x704);
       // CreatureDef.WanderDist (+0x6a6501) -> roamAnnulus (+0xbe3),
       // CreatureDef.WanderDelay (+0x6a6505) -> roamInterval (+0xbe7), and

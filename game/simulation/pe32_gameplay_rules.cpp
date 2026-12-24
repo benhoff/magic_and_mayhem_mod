@@ -426,6 +426,42 @@ std::uint32_t pe32WizardCountUniqueActiveSpellsPlusBase(
                : static_cast<std::uint32_t>(total);
 }
 
+Pe32GrimoireDiscoveryEntry pe32GrimoireDiscoveryForObjectId(
+    std::uint32_t objectId) noexcept {
+    // Exact Chaos.exe 0x00509911..0x00509a9c Grimoire chapter 6/7 routing.
+    Pe32GrimoireDiscoveryEntry out{};
+    std::uint32_t chapter = 7u;
+    std::uint32_t section = objectId;
+    if (objectId < 0x61u) {
+        chapter = 7u;
+        if (objectId <= 4u) {
+            section = 1u;
+        } else if (objectId >= 28u && objectId <= 49u) {
+            section = 0x1cu; // 28
+        } else if (objectId == 51u || objectId == 52u) {
+            section = 0x33u; // 51
+        } else if (objectId >= 53u && objectId <= 56u) {
+            section = 0x35u; // 53
+        } else if (objectId >= 62u && objectId <= 84u) {
+            section = 0x3eu; // 62
+        } else {
+            section = objectId;
+        }
+    } else if (objectId == 0x78u || objectId == 0x79u || objectId == 0x7au) {
+        chapter = 7u;
+        section = objectId;
+    } else {
+        chapter = 6u;
+        section = objectId - 0x60u;
+    }
+    if (chapter < 10u && section < 0x7cu) {
+        out.chapter = chapter;
+        out.section = section;
+        out.valid = true;
+    }
+    return out;
+}
+
 Pe32WizardAddBaseSpellResult pe32WizardAddBaseSpell(
     std::vector<std::uint32_t>& baseSpells,
     std::uint32_t spellId,
