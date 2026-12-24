@@ -366,6 +366,10 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
                                    request.quickBattleArtefacts.has_value();
   if (hasQuickBattleRules)
     flags |= 2048u;
+  const bool hasHermesSpecies =
+      hasCaseInsensitiveFile(install / "Creatures/Hermes.ani");
+  if (hasHermesSpecies)
+    flags |= 4096u;
 
   game::Bytes out{'M', 'N', 'M', 'B', 'A', 'T', '0', '1'};
   putWord(out, flags);
@@ -483,6 +487,9 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
       putWord(out, std::min(*request.quickBattleManaSprites, 50u));
     if (request.quickBattleArtefacts)
       putWord(out, std::min(*request.quickBattleArtefacts, 50u));
+  }
+  if (hasHermesSpecies) {
+    putBlob(out, readCaseInsensitive(install / "Creatures/Hermes.ani"));
   }
   return out;
 }

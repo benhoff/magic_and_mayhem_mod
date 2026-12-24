@@ -95,6 +95,7 @@ struct NativeSceneSourceBindings {
   bool crocodileViewZero = false;
   bool visualElevationAndShadows = false;
   bool enableStatusPrintFx = false;
+  bool suppressHermesCreatureEntity = false;
   render::ColorLutConfig colorLutConfig = render::canonicalInstalledColorLutConfig();
   std::map<SceneIdentity, assets::PrintFxStep> activePrintFxSteps;
   std::map<SceneIdentity, std::array<int, 3>> previousFinePositions;

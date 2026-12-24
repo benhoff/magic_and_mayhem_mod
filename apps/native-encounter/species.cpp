@@ -277,7 +277,8 @@ LoadedSpecies loadSpeciesProfile(const assets::Config &cfg,
                                  unsigned assetIndex,
                                  const assets::Animation &animation,
                                  unsigned defaultScalar) {
-  need(isSupportedSpecies(type), "species is not a supported combatant (1..23)");
+  need(isSupportedSpecies(type) || type == 27u,
+       "species is not a supported combatant (1..23) or Hermes (27)");
   const auto section = "CREATURE_" + std::to_string(type);
   const auto rawMovement = assets::creatureMovementConfig(cfg, type);
   const auto movement = reconstruction::normalizeCreatureMovementConfig(rawMovement);

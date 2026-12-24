@@ -258,13 +258,14 @@ void EncounterScene::trackActorPrintFxAndDeaths(
     if (nowAlive && i < state.generations.size() && state.generations[i] != 0u) {
       const SceneIdentity id{game::Family::creature, i, state.generations[i]};
       if (!prev.active) {
-        if (bindings_.enableStatusPrintFx)
+        const bool isHermesType = (a.type == 27u);
+        if (bindings_.enableStatusPrintFx && !isHermesType)
           activePrintFx_[id] = render::startPrintFx(render::PrintFxId::summon);
         const bool isWizardType =
             (a.type == 0u || a.type == 24u || a.type == 25u || a.type == 26u);
-        if (!isWizardType)
+        if (!isWizardType && !isHermesType)
           spawnSummonBurstEffect(creature, state);
-        if (dt > 0u)
+        if (dt > 0u && !isHermesType)
           spawnPe32CastBurst(creature, std::max(2, pe32VfxConfig_.particlesPerFrame),
                              static_cast<std::uint32_t>(a.owner & 3));
       } else if (prev.owner >= 0 && prev.owner != a.owner) {
@@ -279,7 +280,7 @@ void EncounterScene::trackActorPrintFxAndDeaths(
           activePrintFx_[id] = render::startPrintFx(render::PrintFxId::reappearTeleport);
         if (dt > 0u)
           spawnPe32CastBurst(creature, std::max(2, pe32VfxConfig_.particlesPerFrame), 0u);
-      } else if (i < state.maintenance.size() && state.maintenance[i].status8cd == -1) {
+      } else if (i < state.maintenance.size() && state.maintenance[i].status8cd < 0) {
         // Exact Chaos.exe 0x0051e820 Creature::Unsummon: PRINTFX_8 water-ripple fade-out.
         if (bindings_.enableStatusPrintFx) {
           const auto pfxIt = activePrintFx_.find(id);
@@ -294,7 +295,7 @@ void EncounterScene::trackActorPrintFxAndDeaths(
         if (dt > 0u)
           spawnPe32BloodBurst(creature, 3);
       }
-    } else if (prev.active && !nowAlive && a.health == 0) {
+    } else if (prev.active && !nowAlive && a.health == 0 && a.type != 27u) {
       const bool isRealWizard =
           (a.type == 0u || a.type == 24u || a.type == 25u || a.type == 26u) &&
           creature.block7c == 0u;

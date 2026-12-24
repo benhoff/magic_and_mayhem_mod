@@ -420,6 +420,7 @@ private:
   void applyExperience(const game::ScenarioExperienceAction &xp);
   void applyPortal(std::uint32_t eventId, const game::ScenarioPortalAction &portal);
   void applyDialogue(const game::ScenarioAction &action, const game::ScenarioDialogueAction &dlg);
+  void spawnHermesForDialogue(const game::ScenarioDialogueAction &dlg);
   void dispatchHermesDeparture(const game::ScenarioDialogueAction &dlg);
   void syncItemsAndPortals();
   void capturePlayerPortalEntry();

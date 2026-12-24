@@ -86,8 +86,10 @@ void enableRegionalNavigation(Profile &p, unsigned capacity) {
                                  capacity);
   // GAP-512B-44 (0x0052454b): ensure CreatureDef[0..27].IsUndead (+0x58 /
   // 0x6a5fd8) is populated across all 28 species from creature.cfg even for
-  // species not in the current battle's summon roster.
-  if (p.initial.native.wizards) {
+  // species not in the current battle's summon roster (realm battles only so
+  // legacy MNMWIZ01/BattleMode::roster profileStamp stays invariant across
+  // decodeInputs vs enableRegionalNavigation).
+  if (p.initial.native.wizards && isRealmBattle(p.bytes)) {
     const auto cfg = encounterConfig(p);
     for (unsigned i = 0u; i < 28u; ++i) {
       if (const auto *v = cfg.find("CREATURE_" + std::to_string(i), "IsUndead")) {

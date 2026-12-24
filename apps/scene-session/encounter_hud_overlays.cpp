@@ -61,7 +61,7 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
       painter.drawEllipse(QRect(left - 2, top, int(frame.width) + 4, int(frame.height)));
       painter.restore();
     }
-    if (maint.status8cd != 0) {
+    if (maint.status8cd != 0 && a.type != 27u) {
       painter.save();
       painter.setRenderHint(QPainter::Antialiasing);
       painter.setPen(QPen(QColor("#b8b2a8"), 2.5));

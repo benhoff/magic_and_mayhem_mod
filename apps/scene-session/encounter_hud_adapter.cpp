@@ -187,7 +187,7 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
         u.statuses.push_back({QStringLiteral("invisibility"), QStringLiteral("Invisibility"),
                               actor.specialVision, true, QColor(QStringLiteral("#b5e8ff"))});
       }
-      if (maint.status8cd != 0) {
+      if (maint.status8cd != 0 && ai.type != 27u) {
         u.statuses.push_back({QStringLiteral("gorgon_stare"), QStringLiteral("Petrified"),
                               maint.status8cd > 0 ? std::uint32_t(maint.status8cd) : 0u, false,
                               QColor(QStringLiteral("#b0a89f"))});

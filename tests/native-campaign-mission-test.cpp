@@ -4317,6 +4317,149 @@ int main(int argc, char **argv) try {
         require(std::max(std::abs(p2Pos.x - wizPos.x), std::abs(p2Pos.y - wizPos.y)) <= 3,
                 "0x005698ce: RangeFromCharacter==0 portal must snap near Cornelius or active waypoint");
       }
+
+      // Hermes world-actor spawn & lifecycle (Chaos.exe 0x0056748b..0x00567a80, species 27):
+      // (a) Unmodified Celtic Region 2 (CelticScript2.CFG) spawns flying Hermes at [55,17,4]
+      //     with status8cd=200 on EVENT_47 (t=40), flies upward and despawns cleanly.
+      {
+        mnm::encounter::InstalledMissionLoadOptions hOpts;
+        hOpts.realm = "Celtic";
+        hOpts.regionId = 2;
+        hOpts.difficulty = 1;
+        hOpts.seed = 18u;
+        hOpts.loadCampaignWizardProfiles = true;
+        auto loadedH = mnm::encounter::loadInstalledCampaignMission(installRoot, hOpts);
+        loadedH.missionConfig.populateMpsWorldObjects = true;
+        loadedH.missionConfig.populateMpsWanderingCreatures = true;
+        auto hMission = loadedH.start(hOpts.seed);
+        bool sawEvent47Hermes = false;
+        int hermesMaxZ = 0;
+        bool hermesDespawned = false;
+        for (unsigned t = 1; t <= 160; ++t) {
+          hMission.step();
+          if (const auto pd = hMission.pendingDialogue()) {
+            if (pd->eventId == 47u) {
+              const auto *hb = hMission.findActor("Hermes");
+              require(hb != nullptr && hb->speciesId == 27 && hb->owner == 0,
+                      "EVENT_47 must bind Hermes actor (species 27, owner 0)");
+              const auto &hc = hMission.continuation();
+              const auto &ha = hc.world.creatures.at(hb->slot);
+              const auto &hm = hc.maintenance.at(hb->slot);
+              require(ha.ai.active && ha.ai.type == 27u && ha.ai.health == 500u &&
+                          ha.ai.position.x == 55 && ha.ai.position.y == 17 &&
+                          ha.ai.position.z == 4 && ha.ai.flying != 0u &&
+                          ha.flag104 != 0u && ha.ai.behavior == 2u &&
+                          ha.block723 == 0u && ha.block71c == 0u &&
+                          hm.status8cd == 200,
+                      "EVENT_47 must spawn flying Hermes at [55,17,4] with status8cd=200 and depart Move");
+              sawEvent47Hermes = true;
+              hermesMaxZ = ha.ai.position.z;
+            }
+            require(hMission.acknowledgeDialogue(pd->eventId),
+                    "acknowledge EVENT_47 Hermes dialogue");
+          }
+          if (sawEvent47Hermes) {
+            const auto *hb = hMission.findActor("Hermes");
+            const auto &hc = hMission.continuation();
+            if (hb && hb->slot < hc.world.creatures.size()) {
+              const auto &ha = hc.world.creatures[hb->slot];
+              if (ha.ai.active) {
+                hermesMaxZ = std::max(hermesMaxZ, ha.ai.position.z);
+                require(ha.block723 == 0u && ha.block71c == 0u,
+                        "Hermes must never be petrified/frozen while status8cd counts down");
+              } else {
+                hermesDespawned = true;
+              }
+            }
+          }
+        }
+        require(sawEvent47Hermes && hermesMaxZ >= 18 && hermesDespawned,
+                "Celtic Region 2 EVENT_47 Hermes must spawn at [55,17,4], fly to sky, and despawn cleanly");
+      }
+
+      // (b) Disembodied=True skips spawn; HermesWait=True waits until status8cd=200 + PRINTFX_8
+      //     fade-out despawns Hermes; subsequent Hermes dialogue reuses the same pool slot.
+      {
+        const std::string hermesLifecycleScript =
+            "[EVENT_1]\r\n"
+            "Valid = True\r\n"
+            "EventType = DIALOGUE\r\n"
+            "TimeElapsed = 1\r\n"
+            "SpeakingCharacter = Hermes\r\n"
+            "Disembodied = True\r\n"
+            "Speech = Disembodied voice only.\r\n"
+            "[EVENT_2]\r\n"
+            "Valid = True\r\n"
+            "EventType = DIALOGUE\r\n"
+            "TimeElapsed = 5\r\n"
+            "SpeakingCharacter = Hermes\r\n"
+            "HermesWait = True\r\n"
+            "Speech = Waiting Hermes.\r\n"
+            "[EVENT_3]\r\n"
+            "Valid = True\r\n"
+            "EventType = DIALOGUE\r\n"
+            "TimeElapsed = 230\r\n"
+            "SpeakingCharacter = Hermes\r\n"
+            "HermesWait = False\r\n"
+            "Speech = Departing Hermes.\r\n";
+        mnm::encounter::InstalledMissionLoadOptions hlOpts = gapOpts;
+        hlOpts.scriptOverrideText = hermesLifecycleScript;
+        auto loadedHl = mnm::encounter::loadInstalledCampaignMission(installRoot, hlOpts);
+        auto hlMission = mnm::encounter::CampaignMissionSession::create(
+            loadedHl.profile, hlOpts.seed,
+            mnm::game::ScenarioRunner(loadedHl.script, loadedHl.areas, loadedHl.diplomacy,
+                                      loadedHl.runnerConfig),
+            loadedHl.missionConfig);
+        unsigned firstHermesSlot = UINT32_MAX;
+        bool sawDisembodied = false;
+        bool sawWaiting = false;
+        bool sawTimedDespawn = false;
+        bool sawRespawnDepart = false;
+        for (unsigned t = 1; t <= 240; ++t) {
+          hlMission.step();
+          if (const auto pd = hlMission.pendingDialogue()) {
+            if (pd->eventId == 1u) {
+              require(hlMission.findActor("Hermes") == nullptr,
+                      "Disembodied=True Hermes dialogue must not spawn world-actor");
+              sawDisembodied = true;
+            } else if (pd->eventId == 2u) {
+              const auto *hb = hlMission.findActor("Hermes");
+              require(hb != nullptr && hb->speciesId == 27,
+                      "HermesWait=True dialogue must spawn Hermes world-actor");
+              firstHermesSlot = hb->slot;
+              const auto &hc = hlMission.continuation();
+              const auto &ha = hc.world.creatures.at(firstHermesSlot);
+              const auto &hm = hc.maintenance.at(firstHermesSlot);
+              require(ha.ai.active && ha.ai.behavior == 1u && hm.status8cd == 200 &&
+                          ha.block723 == 0u && ha.block71c == 0u,
+                      "HermesWait=True must keep Hermes waiting (beh=1) with status8cd=200 unfrozen");
+              sawWaiting = true;
+            } else if (pd->eventId == 3u) {
+              const auto *hb = hlMission.findActor("Hermes");
+              require(hb != nullptr && hb->slot == firstHermesSlot,
+                      "Subsequent Hermes dialogue must reuse Hermes's pool slot");
+              const auto &hc = hlMission.continuation();
+              const auto &ha = hc.world.creatures.at(hb->slot);
+              const auto &hm = hc.maintenance.at(hb->slot);
+              require(ha.ai.active && ha.ai.behavior == 2u && hm.status8cd == 200,
+                      "Respawned departing Hermes must issue Move (beh=2) with status8cd=200");
+              sawRespawnDepart = true;
+            }
+            require(hlMission.acknowledgeDialogue(pd->eventId),
+                    "acknowledge Hermes lifecycle dialogue");
+          }
+          if (sawWaiting && !sawRespawnDepart && t == 220u) {
+            const auto &hc = hlMission.continuation();
+            const auto &ha = hc.world.creatures.at(firstHermesSlot);
+            const auto &hm = hc.maintenance.at(firstHermesSlot);
+            require(!ha.ai.active && ha.ai.health == 0u && hm.status8cd == 0,
+                    "Waiting Hermes must despawn cleanly after status8cd=200 + PRINTFX_8 fade-out");
+            sawTimedDespawn = true;
+          }
+        }
+        require(sawDisembodied && sawWaiting && sawTimedDespawn && sawRespawnDepart,
+                "Hermes Disembodied / HermesWait / timed despawn / respawn lifecycle incomplete");
+      }
     }
   }
   std::cout << "native-campaign-mission-test: all checks passed\n";

@@ -2304,6 +2304,10 @@ LEVEL2_PARITY_SCENARIOS: dict[str, dict] = {
             "expectCorneliusOnFire": True,
             "expectCorneliusDamagedMaxHp": 185,
             "expectCorneliusHazardRecoilB11": True,
+            "expectHermesSpawns": [
+                (40, [55, 17, 4]),
+                (200, [47, 29, 6]),
+            ],
         },
     },
 }
@@ -2864,6 +2868,21 @@ def evaluate_level1_parity_invariants(trace: dict, checks: dict) -> dict:
             )
     if checks.get("expectCorneliusHazardRecoilB11") and not corn_saw_b11:
         failures.append("Cornelius never entered b11 fire/hazard recoil")
+    if "expectHermesSpawns" in checks:
+        for req_tick, req_cell in checks["expectHermesSpawns"]:
+            snap = snaps.get(int(req_tick))
+            hermes_list = [
+                a for a in (snap.get("creatures", []) if snap else [])
+                if int(a.get("pe32Species", a.get("species", -1))) == 27
+            ]
+            if not hermes_list:
+                failures.append(f"Hermes (species 27) did not spawn at tick {req_tick}")
+            else:
+                h = hermes_list[0]
+                if h.get("cell") != list(req_cell) or not h.get("airborne") or (int(h.get("statusMask", 0)) & 2048) == 0:
+                    failures.append(
+                        f"Hermes at tick {req_tick} mismatch: got cell={h.get('cell')} airborne={h.get('airborne')} statusMask={h.get('statusMask')} expected cell={req_cell}"
+                    )
 
     return {
         "passed": len(failures) == 0,

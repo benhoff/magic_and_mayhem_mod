@@ -289,7 +289,8 @@ Combat::Combat(cs::Continuation &state, std::shared_ptr<const Profile> profile)
       const auto &nt = p->native.types.at(a.ai.type);
       const bool isWizard = realmBattle && a.ai.type == 0 && a.ai.kind == 0;
       const bool isCreature = isSupportedSpecies(a.ai.type) && a.ai.kind == 1;
-      admitted = (isWizard || isCreature) &&
+      const bool isHermes = realmBattle && a.ai.type == 27u && a.ai.kind == 1;
+      admitted = (isWizard || isCreature || isHermes) &&
                  int(a.width) == nt.width && int(a.height) == nt.height &&
                  int(a.movementKind) == nt.movementKind;
     } else {

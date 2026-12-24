@@ -378,7 +378,25 @@ void advanceSecondaryStatusesAndAlignment(cs::Continuation &c,
       exec.dirtyValue = 1;
     }
     if (maint.status8cd != 0) {
-      if (a.block723 == 0 || a.block71c == 0) {
+      if (a.ai.type == 27u) {
+        // Exact Chaos.exe 0x00567a78 + 0x0050a43c..0x0050a468 (Hermes lifetime):
+        // Hermes uses status8cd (200 -> 0 -> -1 -> PRINTFX_8 9-tick fade-out) as a
+        // despawn timer while flying freely — never petrify/freeze Hermes.
+        if (maint.status8cd < 0) {
+          if (maint.status8cd <= -10) {
+            cs::NativeCreatureGeometry geom(c, profile.native);
+            geom.reserve(a, a.ai.position, false);
+            a.ai.motion = false;
+            a.ai.health = 0;
+            a.ai.active = false;
+            maint.status8cd = 0;
+            if (c.native.ownerSources)
+              cs::updateNativeWorldPlannerSources(c);
+            continue;
+          }
+          --maint.status8cd;
+        }
+      } else if (a.block723 == 0 || a.block71c == 0) {
         a.block723 = 1;
         a.block71c = 1;
         exec.dirtyValue = 1;

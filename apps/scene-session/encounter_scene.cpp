@@ -603,6 +603,7 @@ void EncounterScene::publishState(const command_session::Continuation &state,
   }
   const unsigned view = scene_->camera().view & 3u;
   bindings_.crocodileViewZero = baseCrocodileViewZero_ && view == 0;
+  bindings_.suppressHermesCreatureEntity = hasActiveHermesVisual();
   bindings_.interpolationAlpha = alpha;
   const bool usePrevFine = (alpha < 0.9999 && !previousFinePositions_.empty());
   if (usePrevFine)
@@ -645,6 +646,7 @@ void EncounterScene::syncPreparedTickIfBehind(const command_session::Continuatio
   // renderInterpolated() never encounters a clock gap > 1.
   const unsigned view = scene_->camera().view & 3u;
   bindings_.crocodileViewZero = baseCrocodileViewZero_ && view == 0;
+  bindings_.suppressHermesCreatureEntity = hasActiveHermesVisual();
   bindings_.interpolationAlpha = 1.0;
   bindings_.previousFinePositions.clear();
   bindings_.activePrintFxSteps.clear();

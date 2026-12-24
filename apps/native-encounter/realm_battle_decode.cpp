@@ -109,7 +109,7 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
   DecodedRealmBattleInputs d;
   std::size_t at = 8;
   const unsigned flags = takeWord(bytes, at);
-  need((flags & ~4095u) == 0, "realm battle unknown flags");
+  need((flags & ~8191u) == 0, "realm battle unknown flags");
   d.humanPlayer = (flags & 1u) != 0;
   d.powerPointsOnly = (flags & 2u) != 0;
   d.sealBorder = (flags & 4u) != 0;
@@ -122,6 +122,7 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
   d.hasRulesCfg = (flags & 512u) != 0;
   d.hasPlayerMaxHealth = (flags & 1024u) != 0;
   d.hasQuickBattleRules = (flags & 2048u) != 0;
+  d.hasHermesSpecies = (flags & 4096u) != 0;
 
   d.poolCapacity = takeWord(bytes, at);
   d.startingMana = takeWord(bytes, at);
@@ -480,6 +481,20 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
       need(v <= 50u, "realm battle quick battle artefacts bound");
       d.quickBattleArtefacts = v;
     }
+  }
+  if (d.hasHermesSpecies) {
+    auto ani = assets::decodeAnimation(takeBlob(bytes, at));
+    need(std::holds_alternative<assets::Animation>(ani),
+         "realm battle Hermes ANI decode");
+    const unsigned assetIndex = unsigned(p.native.animation.size());
+    p.native.animation.push_back(std::get<assets::Animation>(std::move(ani)));
+    auto loaded = loadSpeciesProfile(d.cfg, d.hth, 27u, assetIndex,
+                                     p.native.animation.back(),
+                                     p.native.defaultScalar);
+    p.native.types[27u] = loaded.nativeType;
+    p.stun[27u] = loaded.stun;
+    p.taskCredit[27u] = loaded.credit;
+    p.dynamicSpecies.emplace(27u, std::move(loaded));
   }
   need(at == bytes.size(), "realm battle trailing data");
 

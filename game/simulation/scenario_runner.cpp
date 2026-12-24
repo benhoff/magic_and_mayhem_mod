@@ -1530,6 +1530,15 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
                 if (actor.status != ScenarioCharacterStatus::aliveInBattle)
                     continue;
             }
+            // Exact Chaos.exe: Hermes (species 27) is a scripted messenger owl and must
+            // not trip generic ARMY / ANY_CREATURE spatial triggers or traps unless
+            // explicitly targeted by TriggerCharacter or TriggerCreatureType.
+            if (actor.speciesId == simulation::kPe32EvtHermesSpeciesId &&
+                !(c.triggerCharacter && equalsIgnoreCase(actor.name, *c.triggerCharacter)) &&
+                !(c.triggerCreatureType &&
+                  *c.triggerCreatureType == simulation::kPe32EvtHermesSpeciesId)) {
+                continue;
+            }
             if (!areas_.contains(*c.triggerLocation, actor.position, config_.strictAreaZ))
                 continue;
             if (c.triggerArmy && !equalsIgnoreCase(actor.army, *c.triggerArmy))

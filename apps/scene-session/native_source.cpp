@@ -177,6 +177,8 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
     const auto &a = c.world.creatures[i];
     if (!a.ai.active)
       continue;
+    if (b.suppressHermesCreatureEntity && a.ai.type == 27u)
+      continue;
     // PE32 wizards vanish when WIZARD_DIE (Effect 22) erupts rather than freezing
     // in a standing pose if battle outcome stops simulation before deathBehavior tick+1.
     if (a.ai.health == 0 && !b.wizardDeathVisuals.empty() &&
@@ -347,7 +349,7 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
     }
     if (b.enableStatusPrintFx && a.ai.health > 0) {
       const bool hasMaint = i < c.maintenance.size();
-      if (hasMaint && c.maintenance[i].status8cd > 0) {
+      if (hasMaint && c.maintenance[i].status8cd > 0 && a.ai.type != 27u) {
         main.colorLut = render::ColorLutEffect::stone;
       } else if (execution.mitigation90 > 0) {
         main.colorLut = render::ColorLutEffect::metal;
