@@ -1,6 +1,6 @@
 // Reuse the independently compared health endpoints and private PE mapper.
 #define MNM_HEALTH_MAIN unused_health_reference_main
-#include "ordinary-health-test.cpp"
+#include "../../ordinary-health-test.cpp"
 #undef MNM_HEALTH_MAIN
 #include "animation.hpp"
 #include "melee.hpp"

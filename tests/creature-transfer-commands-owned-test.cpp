@@ -293,9 +293,9 @@ BehaviorExecutionServices idleServices(unsigned slot) {
   s.follow = [](auto &) -> bool {
     throw std::runtime_error("owned follow service escaped");
   };
-  s.queue = [](auto &) -> bool {
-    throw std::runtime_error("owned queue service escaped");
-  };
+  // OwnedCreatureCommands::idle preserves s.queue as an optional pre-queue guard
+  // (e.g. pending cast / Levitate suppression) before invoking OwnedCreatureCommands::queue.
+  s.queue = {};
   s.action = [slot](auto &, unsigned kind) { idleAction(slot, kind); };
   return s;
 }

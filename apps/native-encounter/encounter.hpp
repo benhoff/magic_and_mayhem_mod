@@ -13,6 +13,7 @@
 #include "../command-session/native_regional_graph.hpp"
 #include "../world-scene/map_navigation.hpp"
 #include <filesystem>
+#include <map>
 #include <unordered_map>
 namespace mnm::encounter {
 namespace cs = command_session;
@@ -193,7 +194,9 @@ struct Profile {
   std::array<std::array<int,28>,28> stun{};
   std::string realmLabel;
   std::optional<MpsPlacementSummary> mps;
-  std::unordered_map<unsigned, LoadedSpecies> dynamicSpecies;
+  // Ordered map so deterministic fallbacks (.begin()) always pick an ordinary
+  // combatant (1..23) ahead of special non-combatants like Hermes (27).
+  std::map<unsigned, LoadedSpecies> dynamicSpecies;
   std::array<SpellCfgEntry, 104> spellCfg{};
   bool powerPointsOnly = false;
   unsigned waterLevel = 0;

@@ -113,8 +113,11 @@ int main(int argc, char **argv) try {
     req.humanPlayer = true;
     const auto bytes = encounter::loadRealmBattleInputs(install, req);
     auto profile = encounter::decodeInputs(bytes);
-    require(profile.dynamicSpecies.size() == 23,
-            "expected all 23 dynamic species decoded");
+    require(profile.dynamicSpecies.size() == 23u + profile.dynamicSpecies.count(27u),
+            "expected all 23 dynamic species decoded (plus optional Hermes 27)");
+    for (unsigned sp : all23)
+      require(profile.dynamicSpecies.count(sp) == 1u,
+              "expected requested species 1..23 decoded");
 
     // Verify exact installed species capabilities for all groups.
     const std::set<unsigned> expectedFlyers{4, 6, 12, 15, 18};

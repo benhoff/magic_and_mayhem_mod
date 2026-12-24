@@ -84,7 +84,11 @@ int main(int argc, char **argv) try {
     const auto bytes = encounter::loadRealmBattleInputs(install, req);
     require(encounter::isRealmBattle(bytes), "MNMBAT01 magic missing");
     auto profile = encounter::decodeInputs(bytes);
-    require(profile.dynamicSpecies.size() == 9, "expected all 9 dynamic species");
+    require(profile.dynamicSpecies.size() == 9u + profile.dynamicSpecies.count(27u),
+            "expected all 9 dynamic species (plus optional Hermes 27)");
+    for (unsigned sp : req.summonRoster)
+      require(profile.dynamicSpecies.count(sp) == 1u,
+              "expected requested dynamic species decoded");
     // Isolate Wizard 0's 2-slot dynamic pool allocation and recycling from
     // enemy AI summons while stepping through summonThrow travel arcs.
     profile.initial.native.wizards->admission.resource[1] = 0;

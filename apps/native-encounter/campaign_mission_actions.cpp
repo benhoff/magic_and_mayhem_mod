@@ -339,11 +339,17 @@ bool CampaignMissionSession::initializeDeployedActor(
   if (!isWiz) {
     unsigned effectiveSpecies = requestedSpecies;
     if (!profile_.dynamicSpecies.count(effectiveSpecies)) {
-      // Fallback to first loaded species in profile if a campaign script names
-      // a species not bundled into a bounded test fixture.
-      if (!profile_.dynamicSpecies.empty())
-        effectiveSpecies = profile_.dynamicSpecies.begin()->first;
-      else
+      // Fallback to first loaded ordinary combatant species in profile if a
+      // campaign script names a species not bundled into a bounded test fixture.
+      bool foundFallback = false;
+      for (const auto &kv : profile_.dynamicSpecies) {
+        if (cs::isOrdinaryCombatType(kv.first)) {
+          effectiveSpecies = kv.first;
+          foundFallback = true;
+          break;
+        }
+      }
+      if (!foundFallback)
         return false;
     }
     if (!reusingActiveActor && cs::isOrdinaryCombatType(effectiveSpecies) &&
@@ -1918,6 +1924,16 @@ void CampaignMissionSession::spawnHermesForDialogue(const game::ScenarioDialogue
       actor.ai.active = false;
       actor.ai.health = 0;
       resetCombatSlot(c, chosenSlot, actor.ai.maximumHealth);
+      // Clear summon-slot generation tag before returning: applyLoadedSpeciesToActor
+      // already set actor.ai.type = 27u (non-ordinary), so leaving a non-zero
+      // worldSummonGenerations entry would fail validateNativeWizards.
+      if (c.native.worldSummonGenerations &&
+          chosenSlot < c.native.worldSummonGenerations->size()) {
+        (*c.native.worldSummonGenerations)[chosenSlot] = 0u;
+      }
+      if (c.native.wizards && chosenSlot < c.native.wizards->usedSummonSlots.size())
+        c.native.wizards->usedSummonSlots[chosenSlot] = 0u;
+      syncMixedSummonSource(c, chosenSlot);
       chosenSlot = UINT32_MAX;
       return;
     }
