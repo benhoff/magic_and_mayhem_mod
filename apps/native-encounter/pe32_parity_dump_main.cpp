@@ -1634,13 +1634,59 @@ int runSavReplay(const fs::path &install,
           }
         } else if (cmd.kind == "cast" && cmd.args.size() >= 9) {
           if (auto ah = makeHandle(cmd.args[1])) {
+            const auto &caster = c.world.creatures[ah->slot];
+            const auto cPos = caster.ai.position;
             game::CreatureIntent intent;
             intent.actor = *ah;
             intent.kind = game::CreatureOrderKind::cast;
             intent.spell = unsigned(cmd.args[0]);
-            intent.position = {cmd.args[6], cmd.args[7], cmd.args[8]};
-            if (cmd.args[2] >= 0)
-              intent.target = makeHandle(cmd.args[2]);
+            if (cmd.args[2] == -2) {
+              // Dynamically target nearest living hostile non-Hermes creature
+              int bestDist = INT32_MAX;
+              std::optional<unsigned> bestSlot;
+              for (unsigned sl = 0u; sl < c.world.creatures.size(); ++sl) {
+                const auto &cand = c.world.creatures[sl];
+                if (!cand.ai.active || cand.ai.health == 0u || cand.ai.type == 27u)
+                  continue;
+                if (cand.ai.owner == caster.ai.owner)
+                  continue;
+                if (caster.ai.owner >= 0 && caster.ai.owner < 8 &&
+                    cand.ai.owner >= 0 && cand.ai.owner < 8 &&
+                    c.world.relation[std::size_t(caster.ai.owner)][std::size_t(cand.ai.owner)] != 0)
+                  continue;
+                const int d = std::max(std::abs(cand.ai.position.x - cPos.x),
+                                       std::abs(cand.ai.position.y - cPos.y));
+                if (d < bestDist) {
+                  bestDist = d;
+                  bestSlot = sl;
+                }
+              }
+              if (bestSlot && *bestSlot < c.generations.size() && c.generations[*bestSlot] != 0u) {
+                const auto tp = c.world.creatures[*bestSlot].ai.position;
+                intent.target = game::Handle{*bestSlot, c.generations[*bestSlot]};
+                intent.position = {tp.x, tp.y, tp.z};
+              } else {
+                intent.position = {cPos.x + 2, cPos.y, cPos.z};
+              }
+            } else if (cmd.args[6] < 0) {
+              if (cmd.args[2] >= 0) {
+                if (auto th = makeHandle(cmd.args[2])) {
+                  const auto tp = c.world.creatures[th->slot].ai.position;
+                  intent.target = *th;
+                  intent.position = {tp.x, tp.y, tp.z};
+                }
+              } else {
+                // Relative offset from caster's live tile: (cPos.x + a7, cPos.y + a8, cPos.z)
+                const auto dims = c.world.dimensions;
+                const int rx = std::clamp(cPos.x + cmd.args[7], 1, std::max(1, dims.x - 2));
+                const int ry = std::clamp(cPos.y + cmd.args[8], 1, std::max(1, dims.y - 2));
+                intent.position = {rx, ry, cPos.z};
+              }
+            } else {
+              intent.position = {cmd.args[6], cmd.args[7], cmd.args[8]};
+              if (cmd.args[2] >= 0)
+                intent.target = makeHandle(cmd.args[2]);
+            }
             mission.command(intent);
             accepted = true;
           }

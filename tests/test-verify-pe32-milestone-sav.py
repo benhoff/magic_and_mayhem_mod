@@ -47,6 +47,7 @@ def test_command_script_and_rebasing():
         milestone_ticks=[25, 240],
         quiet_wait=30,
         window_ticks=120,
+        profile="walk",
     )
     assert "reseed 1 212" in script
     assert "save 25 0 30" in script
@@ -58,6 +59,24 @@ def test_command_script_and_rebasing():
     # First action absTick = 25 + 32 + 12 = 69 -> rel_tick = 38
     assert "move 38 0 12 12 4" in rebased
     assert "stop 116 0" in rebased
+
+    # Active encounter profile emits live -1/-2 summon, buff, move-toward-hostile, and combat casts
+    active_script, active_sched = m.build_wine_command_script(
+        spec,
+        player_cell=(10, 12, 4),
+        map_dims=[64, 64, 16],
+        milestone_ticks=[25, 220],
+        quiet_wait=30,
+        window_ticks=120,
+        profile="active",
+        nearest_hostile_cell=(20, 12, 4),
+        nearest_pop_cell=(10, 18, 4),
+    )
+    assert "cast 65 1 0 -1 -1 -1 -1 -1 1 0" in active_script
+    assert "cast 79 74 0 0 -1 -1 -1 -1 -1 -1" in active_script
+    assert "move 95 0 14 12 4" in active_script
+    assert "cast 119 71 0 -2 -1 -1 -1 -1 -1 -1" in active_script
+    assert len(active_sched[0]["commands"]) == 6
 
 
 def test_semantic_assertions_pass_and_fail():

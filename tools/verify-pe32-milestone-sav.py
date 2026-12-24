@@ -64,11 +64,21 @@ class MilestoneRegionSpec:
     quiet_wait_override: int | None = None
     window_ticks_override: int | None = None
     # Relative high-level actions inside each milestone window:
-    # tuples of (offset_tick, kind, params) where kind in {"move_rel", "cast_self", "stop"}
+    # tuples of (offset_tick, kind, params) where kind in:
+    #   {"move_rel", "move_toward_hostile", "move_toward_pop",
+    #    "summon_near", "cast_buff", "cast_hostile", "cast_self", "stop"}
     window_actions: tuple[tuple[int, str, tuple[Any, ...]], ...] = (
         (10, "move_rel", (2, 0)),
         (45, "move_rel", (0, 2)),
         (80, "stop", ()),
+    )
+    active_window_actions: tuple[tuple[int, str, tuple[Any, ...]], ...] = (
+        (8, "summon_near", (1, 1, 0)),
+        (22, "cast_buff", (74,)),
+        (36, "move_toward_hostile", (4,)),
+        (60, "cast_hostile", (71,)),
+        (86, "move_toward_pop", (3,)),
+        (106, "stop", ()),
     )
 
     @property
@@ -90,6 +100,14 @@ TIER1_REGIONS: tuple[MilestoneRegionSpec, ...] = (
         focus="largest script (188 ev), 75 traps, 5 wizards, 19 door refs",
         seed=212,
         window_actions=((12, "move_rel", (2, 0)), (50, "move_rel", (-1, 2)), (90, "stop", ())),
+        active_window_actions=(
+            (8, "summon_near", (1, 1, 0)),
+            (22, "cast_buff", (74,)),
+            (38, "move_toward_hostile", (4,)),
+            (62, "cast_hostile", (71,)),
+            (88, "summon_near", (1, 0, 1)),
+            (108, "stop", ()),
+        ),
     ),
     MilestoneRegionSpec(
         tier=1,
@@ -99,6 +117,14 @@ TIER1_REGIONS: tuple[MilestoneRegionSpec, ...] = (
         focus="76 traps, 20 simultaneous tick-1 totems, effect pool stress",
         seed=315,
         window_actions=((12, "move_rel", (1, 1)), (55, "move_rel", (-1, 1)), (95, "stop", ())),
+        active_window_actions=(
+            (8, "cast_buff", (74,)),
+            (24, "summon_near", (1, 1, 0)),
+            (42, "move_toward_hostile", (3,)),
+            (66, "cast_hostile", (73,)),
+            (90, "cast_buff", (41,)),
+            (108, "stop", ()),
+        ),
     ),
     MilestoneRegionSpec(
         tier=1,
@@ -108,6 +134,14 @@ TIER1_REGIONS: tuple[MilestoneRegionSpec, ...] = (
         focus="9 wizard deploys, 74 dialogues, 12 diplomacy flips (finale)",
         seed=316,
         window_actions=((15, "move_rel", (2, 0)), (60, "move_rel", (0, -2)), (95, "stop", ())),
+        active_window_actions=(
+            (8, "summon_near", (1, 1, 0)),
+            (22, "cast_buff", (74,)),
+            (38, "move_toward_hostile", (4,)),
+            (62, "cast_hostile", (72,)),
+            (86, "cast_buff", (41,)),
+            (106, "stop", ()),
+        ),
     ),
     MilestoneRegionSpec(
         tier=1,
@@ -117,6 +151,13 @@ TIER1_REGIONS: tuple[MilestoneRegionSpec, ...] = (
         focus="174 ev, 36 traps, 31 door refs, 4 wizards, 2 portals",
         seed=108,
         window_actions=((12, "move_rel", (2, 1)), (50, "move_rel", (0, 2)), (88, "stop", ())),
+        active_window_actions=(
+            (8, "summon_near", (1, 1, 0)),
+            (28, "move_toward_hostile", (4,)),
+            (54, "cast_hostile", (71,)),
+            (80, "move_toward_pop", (3,)),
+            (104, "stop", ()),
+        ),
     ),
 )
 
@@ -168,6 +209,12 @@ TIER2_REGIONS: tuple[MilestoneRegionSpec, ...] = (
         name="The Misty Marshes",
         focus="4 portals, 24 commands, marsh/aquatic terrain",
         seed=106,
+        active_window_actions=(
+            (10, "summon_near", (1, 1, 0)),
+            (32, "move_rel", (2, 0)),
+            (58, "cast_hostile", (71,)),
+            (88, "stop", ()),
+        ),
     ),
     MilestoneRegionSpec(
         tier=2,
@@ -176,6 +223,14 @@ TIER2_REGIONS: tuple[MilestoneRegionSpec, ...] = (
         name="Mount Erymanthos",
         focus="28 traps, creature-only floor buttons (ExcludeCreatureType)",
         seed=209,
+        active_window_actions=(
+            (6, "cast_buff", (74,)),
+            (20, "summon_near", (1, 1, 0)),
+            (38, "cast_hostile", (71,)),
+            (62, "cast_buff", (41,)),
+            (86, "cast_hostile", (73,)),
+            (106, "stop", ()),
+        ),
     ),
     MilestoneRegionSpec(
         tier=2,
@@ -197,6 +252,7 @@ TIER2_REGIONS: tuple[MilestoneRegionSpec, ...] = (
         quiet_wait_override=0,
         window_ticks_override=12,
         window_actions=((2, "move_rel", (1, 0)), (8, "stop", ())),
+        active_window_actions=((2, "move_rel", (1, 0)), (8, "stop", ())),
     ),
 )
 
@@ -246,6 +302,29 @@ def _clamp_cell(x: int, y: int, z: int, dims: list[int]) -> tuple[int, int, int]
     )
 
 
+def _step_toward(
+    origin: tuple[int, int, int],
+    target: tuple[int, int, int] | None,
+    step_dist: int,
+    dims: list[int],
+) -> tuple[int, int, int]:
+    px, py, pz = origin
+    if target is None:
+        return _clamp_cell(px + step_dist, py, pz, dims)
+    dx = target[0] - px
+    dy = target[1] - py
+    dist = max(abs(dx), abs(dy))
+    if dist <= 0:
+        return _clamp_cell(px + min(2, step_dist), py, pz, dims)
+    scale = min(1.0, float(step_dist) / float(dist))
+    return _clamp_cell(
+        px + int(round(dx * scale)),
+        py + int(round(dy * scale)),
+        pz,
+        dims,
+    )
+
+
 def build_wine_command_script(
     spec: MilestoneRegionSpec,
     *,
@@ -254,59 +333,73 @@ def build_wine_command_script(
     milestone_ticks: list[int],
     quiet_wait: int,
     window_ticks: int,
+    profile: str = "active",
+    nearest_hostile_cell: tuple[int, int, int] | None = None,
+    nearest_pop_cell: tuple[int, int, int] | None = None,
 ) -> tuple[str, list[dict[str, Any]]]:
     """Generate a Wine MnmOracle command script with quiet milestone saves and window actions.
 
-    Returns (script_text, scheduled_window_actions) where scheduled_window_actions lists
-    the high-level actions intended for each milestone window.
+    profile="active" issues region-tailored combat/summon/buff/movement orders using live
+    `-1`/`-2` coord resolution; profile="walk" issues lightweight movement + stop orders.
     """
     lines = [
-        f"# Milestone .sav capture script for {spec.realm} R{spec.region_id} ({spec.name})",
+        f"# Milestone .sav capture script ({profile}) for {spec.realm} R{spec.region_id} ({spec.name})",
         f"reseed 1 {spec.seed}",
     ]
     px, py, pz = player_cell
     scheduled: list[dict[str, Any]] = []
+    actions = spec.active_window_actions if profile == "active" else spec.window_actions
 
     for slot_id, base_tick in enumerate(milestone_ticks):
         lines.append(f"save {base_tick} {slot_id} {max(0, quiet_wait)}")
-        # Schedule high-level actions after the save's worst-case quiet-wait window,
-        # OR at base_tick + offset when quiet_wait is modest. Using action_start = base_tick
-        # + quiet_wait guarantees every action happens strictly AFTER the .sav was written!
         action_base = base_tick + max(2, quiet_wait + 2)
         win_cmds: list[dict[str, Any]] = []
-        for offset, kind, params in spec.window_actions:
+        for offset, kind, params in actions:
             if offset >= window_ticks:
                 continue
             abs_tick = action_base + offset
             if kind == "move_rel":
                 dx, dy = int(params[0]), int(params[1])
                 tx, ty, tz = _clamp_cell(px + dx, py + dy, pz, map_dims)
-                cmd_line = f"move {abs_tick} 0 {tx} {ty} {tz}"
-                lines.append(cmd_line)
-                win_cmds.append(
-                    {"absTick": abs_tick, "kind": "move", "args": [0, tx, ty, tz]}
-                )
+                lines.append(f"move {abs_tick} 0 {tx} {ty} {tz}")
+                win_cmds.append({"absTick": abs_tick, "kind": "move", "args": [0, tx, ty, tz]})
+            elif kind == "move_toward_hostile":
+                step_d = int(params[0]) if params else 4
+                tx, ty, tz = _step_toward(player_cell, nearest_hostile_cell, step_d, map_dims)
+                lines.append(f"move {abs_tick} 0 {tx} {ty} {tz}")
+                win_cmds.append({"absTick": abs_tick, "kind": "move", "args": [0, tx, ty, tz]})
+            elif kind == "move_toward_pop":
+                step_d = int(params[0]) if params else 3
+                tx, ty, tz = _step_toward(player_cell, nearest_pop_cell, step_d, map_dims)
+                lines.append(f"move {abs_tick} 0 {tx} {ty} {tz}")
+                win_cmds.append({"absTick": abs_tick, "kind": "move", "args": [0, tx, ty, tz]})
             elif kind == "stop":
                 lines.append(f"stop {abs_tick} 0")
                 win_cmds.append({"absTick": abs_tick, "kind": "stop", "args": [0]})
-            elif kind == "cast_self":
+            elif kind == "cast_buff" or kind == "cast_self":
                 spell_id = int(params[0])
-                lines.append(
-                    f"cast {abs_tick} {spell_id} 0 0 {px} {py} {pz} {px} {py} {pz}"
-                )
-                win_cmds.append(
-                    {
-                        "absTick": abs_tick,
-                        "kind": "cast",
-                        "args": [spell_id, 0, 0, px, py, pz, px, py, pz],
-                    }
-                )
+                args_list = [spell_id, 0, 0, -1, -1, -1, -1, -1, -1]
+                lines.append(f"cast {abs_tick} " + " ".join(str(x) for x in args_list))
+                win_cmds.append({"absTick": abs_tick, "kind": "cast", "args": args_list})
+            elif kind == "summon_near":
+                spell_id = int(params[0])
+                dx = int(params[1]) if len(params) > 1 else 1
+                dy = int(params[2]) if len(params) > 2 else 0
+                args_list = [spell_id, 0, -1, -1, -1, -1, -1, dx, dy]
+                lines.append(f"cast {abs_tick} " + " ".join(str(x) for x in args_list))
+                win_cmds.append({"absTick": abs_tick, "kind": "cast", "args": args_list})
+            elif kind == "cast_hostile":
+                spell_id = int(params[0])
+                args_list = [spell_id, 0, -2, -1, -1, -1, -1, -1, -1]
+                lines.append(f"cast {abs_tick} " + " ".join(str(x) for x in args_list))
+                win_cmds.append({"absTick": abs_tick, "kind": "cast", "args": args_list})
         scheduled.append(
             {
                 "slotId": slot_id,
                 "requestedSaveTick": base_tick,
                 "quietWait": quiet_wait,
                 "windowTicks": window_ticks,
+                "profile": profile,
                 "commands": win_cmds,
             }
         )
@@ -676,6 +769,34 @@ def evaluate_semantic_assertions(
             {"nativeHpDelta": n_hp_delta, "nativeManaDelta": n_mana_delta},
         )
 
+    # 7. Active command execution parity (moves/casts/summons accepted)
+    n_cmds = native_rep.get("commandsInjected") or []
+    n_casts = [c for c in n_cmds if c.get("kind") == "cast"]
+    n_casts_ok = sum(1 for c in n_casts if c.get("accepted"))
+    n_cmds_ok = sum(1 for c in n_cmds if c.get("accepted"))
+    s_own0 = int((start_st.get("livingByOwner") or [0])[0])
+    e_own0 = int((end_st.get("livingByOwner") or [0])[0])
+    start_mana_whole = int(start_st.get("playerManaFp8", 0)) >> 8
+    wine_spent_mana = bool(wine_win and int(wine_win.get("playerManaFp8Delta", 0)) < 0)
+    all_oom = bool(n_casts) and all("mana" in str(c.get("error", "")).lower() for c in n_casts)
+    expected_oom = all_oom and start_mana_whole < 10 and not wine_spent_mana
+    cmd_status = "WARN" if (n_casts and n_casts_ok == 0 and not expected_oom) else "PASS"
+    add_check(
+        "active_commands_parity",
+        cmd_status,
+        f"cmdsAccepted={n_cmds_ok}/{len(n_cmds)}, castsAccepted={n_casts_ok}/{len(n_casts)}, playerArmy={s_own0}->{e_own0}"
+        + (" (0-mana start, matches Wine)" if expected_oom else ""),
+        {
+            "commandsAccepted": n_cmds_ok,
+            "commandsTotal": len(n_cmds),
+            "castsAccepted": n_casts_ok,
+            "castsTotal": len(n_casts),
+            "playerArmyStart": s_own0,
+            "playerArmyEnd": e_own0,
+            "expectedOom": expected_oom,
+        },
+    )
+
     fail_count = sum(1 for c in checks if c["status"] == "FAIL")
     warn_count = sum(1 for c in checks if c["status"] == "WARN")
     return {
@@ -727,9 +848,9 @@ def run_native_sav_replay(
         return json.loads(out_json.read_text())
 
 
-def _find_player_init_cell(
+def _find_region_init_layout(
     spec: MilestoneRegionSpec, clean_dir: Path | None, dump_bin: Path | None
-) -> tuple[tuple[int, int, int], list[int]]:
+) -> dict[str, Any]:
     init = v4.run_native_init_dump(
         clean_dir=clean_dir,
         dump_bin=dump_bin,
@@ -740,12 +861,42 @@ def _find_player_init_cell(
         dump_tick=1,
     )
     reg = (init.get("regions") or [{}])[0]
-    dims = (reg.get("header") or {}).get("mapDims") or [64, 64, 16]
-    for cr in reg.get("creatures") or []:
+    dims = [int(d) for d in ((reg.get("header") or {}).get("mapDims") or [64, 64, 16])]
+    player_cell = (8, 8, 2)
+    player_owner = 0
+    creatures = reg.get("creatures") or []
+    for cr in creatures:
         if int(cr.get("slot", -1)) == 0:
             c = cr.get("cell") or [8, 8, 2]
-            return (int(c[0]), int(c[1]), int(c[2])), [int(d) for d in dims]
-    return (8, 8, 2), [int(d) for d in dims]
+            player_cell = (int(c[0]), int(c[1]), int(c[2]))
+            player_owner = int(cr.get("owner", 0))
+            break
+    nearest_hostile = None
+    best_hd = 10**9
+    for cr in creatures:
+        if int(cr.get("slot", -1)) == 0 or int(cr.get("hp", 0)) <= 0:
+            continue
+        if int(cr.get("species", 0)) == 27 or int(cr.get("owner", 0)) == player_owner:
+            continue
+        c = cr.get("cell") or [0, 0, 0]
+        d = max(abs(int(c[0]) - player_cell[0]), abs(int(c[1]) - player_cell[1]))
+        if d < best_hd:
+            best_hd = d
+            nearest_hostile = (int(c[0]), int(c[1]), int(c[2]))
+    nearest_pop = None
+    best_pd = 10**9
+    for pp in reg.get("powerPoints") or []:
+        if len(pp) >= 3:
+            d = max(abs(int(pp[0]) - player_cell[0]), abs(int(pp[1]) - player_cell[1]))
+            if d < best_pd:
+                best_pd = d
+                nearest_pop = (int(pp[0]), int(pp[1]), int(pp[2]))
+    return {
+        "playerCell": player_cell,
+        "mapDims": dims,
+        "nearestHostileCell": nearest_hostile,
+        "nearestPopCell": nearest_pop,
+    }
 
 
 def capture_wine_milestones_for_region(
@@ -755,6 +906,7 @@ def capture_wine_milestones_for_region(
     milestone_ticks: list[int],
     quiet_wait: int,
     window_ticks: int,
+    profile: str,
     clean_dir: Path | None,
     nocd_dir: Path | None,
     dump_bin: Path | None,
@@ -769,7 +921,9 @@ def capture_wine_milestones_for_region(
     eff_quiet_wait = spec.quiet_wait_override if spec.quiet_wait_override is not None else quiet_wait
     eff_window_ticks = spec.window_ticks_override if spec.window_ticks_override is not None else window_ticks
 
-    player_cell, map_dims = _find_player_init_cell(spec, clean_dir, dump_bin)
+    layout = _find_region_init_layout(spec, clean_dir, dump_bin)
+    player_cell = layout["playerCell"]
+    map_dims = layout["mapDims"]
     cmd_script, scheduled = build_wine_command_script(
         spec,
         player_cell=player_cell,
@@ -777,6 +931,9 @@ def capture_wine_milestones_for_region(
         milestone_ticks=eff_milestones,
         quiet_wait=eff_quiet_wait,
         window_ticks=eff_window_ticks,
+        profile=profile,
+        nearest_hostile_cell=layout["nearestHostileCell"],
+        nearest_pop_cell=layout["nearestPopCell"],
     )
     (reg_dir / "wine_commands.txt").write_text(cmd_script, encoding="ascii")
 
@@ -1012,6 +1169,12 @@ def main(argv: list[str] | None = None) -> int:
                 default=120,
                 help="Replay window length after each milestone save (default: 120)",
             )
+            sp.add_argument(
+                "--profile",
+                default="active",
+                choices=("active", "walk"),
+                help="Action profile: 'active' (summons/buffs/combat casts/movement) or 'walk' (default: active)",
+            )
             sp.add_argument("--timeout", type=int, default=120, help="Wine run timeout in seconds (1..120)")
             sp.add_argument("--workers", type=int, default=1, help="Parallel Wine workers (1..2)")
 
@@ -1065,6 +1228,7 @@ def main(argv: list[str] | None = None) -> int:
                     milestone_ticks=milestone_ticks,
                     quiet_wait=args.quiet_wait,
                     window_ticks=args.window_ticks,
+                    profile=args.profile,
                     clean_dir=args.clean_dir,
                     nocd_dir=args.nocd_dir,
                     dump_bin=args.dump_bin,

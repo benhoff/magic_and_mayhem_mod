@@ -4557,6 +4557,105 @@ int main(int argc, char **argv) try {
                     !dpMission.playerExitedViaPortal(),
                 "picking up ingredient adjacent to portal prematurely sucked Cornelius into exit portal");
       }
+
+      // Regression 1 (Greek R9 Mount Erymanthos Army_0=Wandering, Army_1=Cornelius):
+      // applyOriginalSavedWorld must NOT force PE32 slot 0 ("Wandering", isHuman=false)
+      // to native owner 0 when slot 1 is explicitly Cornelius (isHuman=true).
+      {
+        mnm::encounter::InstalledMissionLoadOptions gr9Opts;
+        gr9Opts.realm = "Greek";
+        gr9Opts.regionId = 9;
+        gr9Opts.difficulty = 1;
+        gr9Opts.seed = 209u;
+        gr9Opts.regionSeed = 209u;
+        gr9Opts.stitchFullRegion = true;
+        gr9Opts.loadCampaignWizardProfiles = true;
+        gr9Opts.startEnemyWizardDormant = true;
+        gr9Opts.autoCompleteDialogue = true;
+        auto gr9Loaded = mnm::encounter::loadInstalledCampaignMission(installRoot, gr9Opts);
+        auto gr9Session = gr9Loaded.start(209u);
+
+        mnm::assets::SavedCampaignProgress gr9Camp;
+        gr9Camp.realmName = "Greek";
+        gr9Camp.activeBattleRegionId = 9u;
+        gr9Camp.playerWizard.name = "Cornelius";
+
+        const auto pCell = gr9Session.continuation().world.creatures[0].ai.position;
+        const auto pScript = gr9Session.config().coordTransform.toScript(pCell);
+        mnm::assets::SavedWorld gr9World;
+        gr9World.stateSlots.push_back({0u, false, "Wandering", -1});
+        gr9World.stateSlots.push_back({1u, true, "Cornelius", 0});
+        gr9World.stateSlots.push_back({2u, false, "Theseus", 1});
+
+        mnm::assets::SavedWorldCreature cornelius;
+        cornelius.creatureId = 0u;
+        cornelius.speciesId = 0u;
+        cornelius.tileX = pScript.x;
+        cornelius.tileY = pScript.y;
+        cornelius.tileZ = pScript.z;
+        cornelius.health = 295;
+        cornelius.maxHealth = 380;
+        cornelius.manaFp8 = 115 * 256;
+        cornelius.maxMana = 115;
+        cornelius.owner = 1; // PE32 Army_1 = Cornelius!
+        gr9World.creatures.push_back(cornelius);
+
+        mnm::assets::SavedWorldCreature giant;
+        giant.creatureId = 3u;
+        giant.speciesId = 21u;
+        giant.tileX = pScript.x + 1;
+        giant.tileY = pScript.y;
+        giant.tileZ = pScript.z;
+        giant.health = 420;
+        giant.owner = 0; // PE32 Army_0 = Wandering (hostile!)
+        gr9World.creatures.push_back(giant);
+
+        const auto rep = gr9Session.applyOriginalSavedWorld(gr9World, gr9Camp);
+        require(rep.restoredWizards == 1u && rep.restoredCreatures == 1u,
+                "Greek R9 SavedWorld did not restore Cornelius + Wandering Giant");
+        const auto &cAfter = gr9Session.continuation();
+        require(cAfter.world.creatures[0].ai.owner == 0,
+                "PE32 Army_1 Cornelius must map to native owner 0");
+        bool sawHostileGiant = false;
+        for (unsigned s = 1u; s < cAfter.world.creatures.size(); ++s) {
+          const auto &a = cAfter.world.creatures[s];
+          if (a.ai.active && a.ai.type == 21u) {
+            require(a.ai.owner != 0,
+                    "PE32 Army_0 Wandering Giant was wrongly mapped to player owner 0");
+            require(cAfter.world.relation[0][unsigned(a.ai.owner)] == 0,
+                    "Restored Wandering Giant must remain hostile to Cornelius");
+            sawHostileGiant = true;
+          }
+        }
+        require(sawHostileGiant, "Restored Wandering Giant missing from active creatures");
+      }
+
+      // Regression 2 (Celtic R6 The Misty Marshes):
+      // Allied AI wizard (Percival) picking up Mana Sprite (19) must project into
+      // ScenarioActorState::artefacts and trigger PossessingArmy=Percival EVENT_6 -> 7 -> 97.
+      {
+        mnm::encounter::InstalledMissionLoadOptions cr6Opts;
+        cr6Opts.realm = "Celtic";
+        cr6Opts.regionId = 6;
+        cr6Opts.difficulty = 1;
+        cr6Opts.seed = 106u;
+        cr6Opts.regionSeed = 106u;
+        cr6Opts.stitchFullRegion = true;
+        cr6Opts.loadCampaignWizardProfiles = true;
+        cr6Opts.startEnemyWizardDormant = true;
+        cr6Opts.autoCompleteDialogue = true;
+        auto cr6Loaded = mnm::encounter::loadInstalledCampaignMission(installRoot, cr6Opts);
+        auto cr6Session = cr6Loaded.start(106u);
+        for (unsigned t = 0u; t < 120u; ++t) {
+          if (cr6Session.pausedForDialogue()) {
+            if (auto dlg = cr6Session.pendingDialogue())
+              cr6Session.acknowledgeDialogue(dlg->eventId);
+          }
+          cr6Session.step();
+        }
+        require(cr6Session.runner().isCompleted(6u) && cr6Session.runner().isCompleted(7u),
+                "Celtic R6 Percival Mana Sprite pickup failed to complete EVENT_6 / EVENT_7 (PossessingArmy=Percival)");
+      }
     }
   }
   std::cout << "native-campaign-mission-test: all checks passed\n";

@@ -260,6 +260,18 @@ game::ScenarioWorldView CampaignMissionSession::buildWorldView() const {
       st.maxHealth = static_cast<std::int32_t>(std::max(1u, a.ai.maximumHealth));
       st.status = isLiving(a) ? game::ScenarioCharacterStatus::aliveInBattle
                               : game::ScenarioCharacterStatus::deadInBattle;
+      // Exact Chaos.exe 0x0056bea0 (CheckArmyHasArtefact): project live inventory items
+      // of any living actor (including allied/rival wizards like Percival on Celtic R6)
+      // into ScenarioActorState::artefacts so PossessingArmy + DependentArtefact matches.
+      if (isLiving(a)) {
+        for (const auto &inv : a.inventory) {
+          if (inv.available && inv.count > 0u && inv.kind > 0u) {
+            const auto id = static_cast<std::int32_t>(inv.kind);
+            if (std::find(st.artefacts.begin(), st.artefacts.end(), id) == st.artefacts.end())
+              st.artefacts.push_back(id);
+          }
+        }
+      }
       if (b.isWizard && c.native.wizards) {
         if (b.slot < c.native.wizards->admission.resource.size())
           st.mana = static_cast<std::int32_t>(c.native.wizards->admission.resource[b.slot] / 256u);
@@ -927,43 +939,73 @@ void CampaignMissionSession::syncItemsAndPortals() {
     }
   }
 
-  // Mirror collected player world objects (e.g. keys, quest artefacts, dropped ingredients)
-  // into gainedItems_ and fire Chaos.exe 0x004689de -> 0x00564e90(class=6 ArtefactPickedUp) triggers.
-  std::vector<std::int32_t> newlyPickedUp;
+  // Mirror collected world objects (e.g. keys, quest artefacts, Mana Sprites, dropped ingredients)
+  // onto the picking actor/army and fire Chaos.exe 0x004689de -> 0x00564e90(class=6 ArtefactPickedUp).
+  std::vector<std::pair<std::int32_t, std::string>> newlyPickedUp;
   for (const auto &obj : c.native.worldObjects) {
     if (obj.active) {
       knownActiveWorldObjects_.insert(obj.id);
     } else if (knownActiveWorldObjects_.erase(obj.id) > 0u && obj.objectType > 0u &&
                obj.category != cs::NativeWorldObjectKind::destructible) {
       const auto keyId = static_cast<std::int32_t>(obj.objectType);
-      gainedItems_.insert(keyId);
-      pickedUpArtefacts_.insert(keyId);
-      newlyPickedUp.push_back(keyId);
-      if (keyId >= 97 && keyId <= 117) {
-        const auto ingId = static_cast<std::uint32_t>(keyId - 97);
-        if (awardedIngredients_.insert(ingId).second) {
-          rewardHistory_.push_back(
-              {runner_.elapsedTicks(), MissionRewardKind::ingredient,
-               static_cast<std::int64_t>(ingId),
-               std::string("Ingredient acquired: ") + missionIngredientName(ingId)});
+      // Identify which living actor picked up this world object (preferring an actor
+      // nearest obj.position whose live inventory now holds keyId).
+      MissionActorBinding *picker = nullptr;
+      int bestDist = INT32_MAX;
+      for (auto &b : actors_) {
+        if (b.exited || b.slot >= c.world.creatures.size())
+          continue;
+        const auto &a = c.world.creatures[b.slot];
+        if (!isLiving(a))
+          continue;
+        bool hasInInv = false;
+        for (const auto &inv : a.inventory) {
+          if (inv.available && inv.count > 0u && static_cast<std::int32_t>(inv.kind) == keyId) {
+            hasInInv = true;
+            break;
+          }
         }
-        gainedItems_.insert(static_cast<std::int32_t>(ingId));
-      }
-      if (auto *player = findActorMutable(config_.playerName)) {
-        if (std::find(player->artefacts.begin(), player->artefacts.end(), keyId) ==
-            player->artefacts.end()) {
-          player->artefacts.push_back(keyId);
+        const int d = std::max(std::abs(a.ai.position.x - obj.position.x),
+                               std::abs(a.ai.position.y - obj.position.y));
+        const int score = d - (hasInInv ? 1000 : 0);
+        if (d <= 4 && score < bestDist) {
+          bestDist = score;
+          picker = &b;
         }
       }
+      const bool pickedByPlayer = (!picker || picker->owner == 0);
+      const std::string pickerArmy = picker ? picker->army : config_.playerArmy;
+      if (pickedByPlayer) {
+        gainedItems_.insert(keyId);
+        pickedUpArtefacts_.insert(keyId);
+        if (keyId >= 97 && keyId <= 117) {
+          const auto ingId = static_cast<std::uint32_t>(keyId - 97);
+          if (awardedIngredients_.insert(ingId).second) {
+            rewardHistory_.push_back(
+                {runner_.elapsedTicks(), MissionRewardKind::ingredient,
+                 static_cast<std::int64_t>(ingId),
+                 std::string("Ingredient acquired: ") + missionIngredientName(ingId)});
+          }
+          gainedItems_.insert(static_cast<std::int32_t>(ingId));
+        }
+      }
+      MissionActorBinding *recipient =
+          picker ? picker : findActorMutable(config_.playerName);
+      if (recipient &&
+          std::find(recipient->artefacts.begin(), recipient->artefacts.end(), keyId) ==
+              recipient->artefacts.end()) {
+        recipient->artefacts.push_back(keyId);
+      }
+      newlyPickedUp.push_back({keyId, pickerArmy});
     }
   }
   if (!newlyPickedUp.empty()) {
     const auto viewNow = buildWorldView();
     std::vector<game::ScenarioAction> pickupActions;
-    for (std::int32_t artId : newlyPickedUp) {
+    for (const auto &[artId, armyName] : newlyPickedUp) {
       auto triggered = runner_.handleArtefactEvent(
           game::simulation::Pe32EvtTriggerClass::ArtefactPickedUp,
-          artId, config_.playerArmy, viewNow);
+          artId, armyName, viewNow);
       pickupActions.insert(pickupActions.end(), triggered.begin(), triggered.end());
     }
     if (!pickupActions.empty()) {

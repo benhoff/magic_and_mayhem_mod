@@ -399,17 +399,31 @@ CampaignMissionSession::applyOriginalSavedWorld(
   }
 
   // 2. Build PE32 army slot -> native owner (0..7) and army name mappings.
+  // Note: PE32 Army_0 is NOT always the human player (e.g. Greek R9 Mount Erymanthos
+  // has Army_0 = Wandering (hostile) and Army_1 = Cornelius (human)). Only map a
+  // state slot to native owner 0 when it is explicitly human or matches playerArmy/playerName,
+  // falling back to slot 0 only when no slot identifies the player.
   std::map<std::int32_t, int> pe32OwnerToNative;
   std::map<std::int32_t, std::string> pe32OwnerName;
+  bool anyExplicitPlayerSlot = false;
+  for (const auto &slot : savedWorld.stateSlots) {
+    if (slot.isHuman || eqIgnoreCase(slot.name, config_.playerArmy) ||
+        eqIgnoreCase(slot.name, config_.playerName)) {
+      anyExplicitPlayerSlot = true;
+      break;
+    }
+  }
   for (const auto &slot : savedWorld.stateSlots) {
     const std::int32_t peOwner = static_cast<std::int32_t>(slot.slot);
+    const bool isPlayerSlot =
+        slot.isHuman || eqIgnoreCase(slot.name, config_.playerArmy) ||
+        eqIgnoreCase(slot.name, config_.playerName) ||
+        (!anyExplicitPlayerSlot && slot.slot == 0u && slot.name.empty());
     std::string armyName = slot.name;
     if (armyName.empty())
-      armyName = (slot.isHuman || slot.slot == 0u) ? config_.playerArmy
-                                                   : ("Army_" + std::to_string(slot.slot));
+      armyName = isPlayerSlot ? config_.playerArmy : ("Army_" + std::to_string(slot.slot));
     pe32OwnerName[peOwner] = armyName;
-    if (slot.isHuman || slot.slot == 0u || eqIgnoreCase(armyName, config_.playerArmy) ||
-        eqIgnoreCase(armyName, config_.playerName)) {
+    if (isPlayerSlot) {
       pe32OwnerToNative[peOwner] = 0;
     } else {
       pe32OwnerToNative[peOwner] = ensureArmyOwner(armyName);
@@ -418,13 +432,13 @@ CampaignMissionSession::applyOriginalSavedWorld(
   auto resolveNativeOwner = [&](std::int32_t peOwner, std::string &armyOut) -> int {
     if (const auto nameIt = pe32OwnerName.find(peOwner); nameIt != pe32OwnerName.end())
       armyOut = nameIt->second;
-    else if (peOwner == 0)
+    else if (peOwner == 0 && !anyExplicitPlayerSlot)
       armyOut = config_.playerArmy;
     else
       armyOut = "Wandering";
     if (const auto it = pe32OwnerToNative.find(peOwner); it != pe32OwnerToNative.end())
       return it->second;
-    if (peOwner == 0)
+    if (peOwner == 0 && !anyExplicitPlayerSlot)
       return 0;
     return ensureArmyOwner(armyOut);
   };

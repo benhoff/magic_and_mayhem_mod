@@ -1070,24 +1070,88 @@ static void dispatch_scheduled_commands(uint32_t tick) {
         for (uint32_t k = 0u; k < sizeof(pkt); ++k) pkt[k] = 0u;
         put_u32_le(pkt + 4u, 4u);
         put_u32_le(pkt + 8u, 33u);
-        /* Chaos.exe CastSpell::Execute (0x57baea / 0x57bcb1) reads opcode-4 src/dst
-         * coordinates in fine voxel units (tile*32+16 for X/Y, tile*16+8 for Z). */
-        pkt[12] = (uint8_t)(cmd->a0 & 0xffu);       /* spell_id */
-        put_u16_le(pkt + 13u, cmd->a3 * 32u + 16u); /* src_x (fine) */
-        put_u16_le(pkt + 15u, cmd->a4 * 32u + 16u); /* src_y (fine) */
-        put_u16_le(pkt + 17u, cmd->a5 * 16u + 8u);  /* src_z (fine) */
-        put_u16_le(pkt + 19u, cmd->a6 * 32u + 16u); /* dst_x (fine) */
-        put_u16_le(pkt + 21u, cmd->a7 * 32u + 16u); /* dst_y (fine) */
-        put_u16_le(pkt + 23u, cmd->a8 * 16u + 8u);  /* dst_z (fine) */
-        pkt[25] = ((int32_t)cmd->a1 < 0) ? 0xffu : (uint8_t)(cmd->a1 & 0xffu);
-        pkt[26] = ((int32_t)cmd->a2 < 0) ? 0xffu : (uint8_t)(cmd->a2 & 0xffu);
-        /* +0x1c: caster owner */
-        uint32_t caster_owner = 0u;
         uint32_t cbase = read_u32_safe(0x006def58u);
         uint32_t ccap = read_u32_safe(0x006def5cu);
+        uint32_t chi = read_u32_safe(0x006df180u);
+        uint32_t caster_owner = 0u;
+        uint32_t sx = cmd->a3, sy = cmd->a4, sz = cmd->a5;
         if (cbase >= 0x00010000u && (int32_t)cmd->a1 >= 0 && cmd->a1 < ccap) {
-          caster_owner = read_u32_safe(cbase + cmd->a1 * 0xe4bu + 0x174u);
+          uint32_t cp = cbase + cmd->a1 * 0xe4bu;
+          caster_owner = read_u32_safe(cp + 0x174u);
+          if ((int32_t)cmd->a3 < 0) {
+            sx = read_u32_safe(cp + 0x08u);
+            sy = read_u32_safe(cp + 0x0cu);
+            sz = read_u32_safe(cp + 0x10u);
+          }
         }
+        int32_t tgt_slot = (int32_t)cmd->a2;
+        uint32_t tx = cmd->a6, ty = cmd->a7, tz = cmd->a8;
+        if (tgt_slot == -2 && cbase >= 0x00010000u && ccap > 0u && ccap <= 512u) {
+          /* Dynamically resolve nearest living non-Hermes enemy to caster */
+          uint32_t lim = (chi < ccap) ? chi : ccap;
+          if (lim > 256u) lim = 256u;
+          uint32_t best_d = 0xffffffffu;
+          int32_t best_slot = -1;
+          for (uint32_t sl = 0u; sl < lim; ++sl) {
+            uint32_t tp = cbase + sl * 0xe4bu;
+            if (read_u32_safe(tp + 0x04u) == 0u || read_u32_safe(tp + 0x00u) != sl)
+              continue;
+            if ((int32_t)read_u32_safe(tp + 0xe4u) <= 0)
+              continue;
+            uint32_t towner = read_u32_safe(tp + 0x174u);
+            if (towner == caster_owner)
+              continue;
+            uint32_t sp_ptr = read_u32_safe(tp + 0xacu);
+            uint32_t sp = (sp_ptr >= 0x00010000u) ? (read_u32_safe(sp_ptr) & 0xffu) : 0u;
+            if (sp == 27u)
+              continue;
+            uint32_t cx = read_u32_safe(tp + 0x08u);
+            uint32_t cy = read_u32_safe(tp + 0x0cu);
+            uint32_t dx = (cx > sx) ? (cx - sx) : (sx - cx);
+            uint32_t dy = (cy > sy) ? (cy - sy) : (sy - cy);
+            uint32_t d = (dx > dy) ? dx : dy;
+            if (d < best_d) {
+              best_d = d;
+              best_slot = (int32_t)sl;
+            }
+          }
+          tgt_slot = best_slot;
+          if (tgt_slot >= 0) {
+            uint32_t tp = cbase + (uint32_t)tgt_slot * 0xe4bu;
+            tx = read_u32_safe(tp + 0x08u);
+            ty = read_u32_safe(tp + 0x0cu);
+            tz = read_u32_safe(tp + 0x10u);
+          } else {
+            tx = sx + 2u;
+            ty = sy;
+            tz = sz;
+          }
+        } else if ((int32_t)cmd->a6 < 0) {
+          if (tgt_slot >= 0 && cbase >= 0x00010000u && (uint32_t)tgt_slot < ccap) {
+            uint32_t tp = cbase + (uint32_t)tgt_slot * 0xe4bu;
+            tx = read_u32_safe(tp + 0x08u);
+            ty = read_u32_safe(tp + 0x0cu);
+            tz = read_u32_safe(tp + 0x10u);
+          } else {
+            /* Relative offset from live caster position: (sx + a7, sy + a8, sz) */
+            int32_t rx = (int32_t)sx + (int32_t)cmd->a7;
+            int32_t ry = (int32_t)sy + (int32_t)cmd->a8;
+            tx = (rx > 0) ? (uint32_t)rx : 1u;
+            ty = (ry > 0) ? (uint32_t)ry : 1u;
+            tz = sz;
+          }
+        }
+        /* Chaos.exe CastSpell::Execute (0x57baea / 0x57bcb1) reads opcode-4 src/dst
+         * coordinates in fine voxel units (tile*32+16 for X/Y, tile*16+8 for Z). */
+        pkt[12] = (uint8_t)(cmd->a0 & 0xffu); /* spell_id */
+        put_u16_le(pkt + 13u, sx * 32u + 16u);
+        put_u16_le(pkt + 15u, sy * 32u + 16u);
+        put_u16_le(pkt + 17u, sz * 16u + 8u);
+        put_u16_le(pkt + 19u, tx * 32u + 16u);
+        put_u16_le(pkt + 21u, ty * 32u + 16u);
+        put_u16_le(pkt + 23u, tz * 16u + 8u);
+        pkt[25] = ((int32_t)cmd->a1 < 0) ? 0xffu : (uint8_t)(cmd->a1 & 0xffu);
+        pkt[26] = (tgt_slot < 0) ? 0xffu : (uint8_t)((uint32_t)tgt_slot & 0xffu);
         put_u32_le(pkt + 28u, caster_owner);
         pkt[32] = 0u;
         submit_cmd((void *)0x006a2898u, pkt);
