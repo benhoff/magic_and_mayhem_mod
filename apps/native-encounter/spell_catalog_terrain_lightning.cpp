@@ -867,4 +867,243 @@ const std::array<TerrainEditFn, kHandlerKindCount> &terrainEditTable() {
   return table;
 }
 
+namespace {
+
+bool triggerMeteorShower(cs::Continuation &c, cs::NativeWizardState &s,
+                         const Pe32SpellDescriptor &desc,
+                         cs::NativeExtendedEffect &) {
+  const auto &mMeta = spellMetaFor(s, desc.spellId);
+  return game::pe32ShouldSpawnMeteor(
+      m::nextRandom(c.native.random), mMeta.strength > 0 ? mMeta.strength : desc.defaultStrength);
+}
+
+bool triggerStormLightning(cs::Continuation &c, cs::NativeWizardState &s,
+                           const Pe32SpellDescriptor &desc,
+                           cs::NativeExtendedEffect &ex) {
+  if (s.economy.originalRules) {
+    const unsigned stormStrength =
+        ex.strength > 0 ? unsigned(ex.strength) : unsigned(desc.defaultStrength);
+    return game::pe32StormLightningStrikesFromPrng(m::nextRandom(c.native.random), stormStrength);
+  }
+  if (ex.pulseCounter == 0) {
+    ex.pulseCounter = ex.pulseInterval;
+    return true;
+  }
+  --ex.pulseCounter;
+  return false;
+}
+
+} // namespace
+
+const std::array<BombardmentTriggerFn, kHandlerKindCount> &
+bombardmentTriggerTable() {
+  static const auto table = [] {
+    std::array<BombardmentTriggerFn, kHandlerKindCount> t{};
+    t[kindIdx(Pe32SpellHandlerKind::meteorShower)] = &triggerMeteorShower;
+    t[kindIdx(Pe32SpellHandlerKind::stormLightning)] = &triggerStormLightning;
+    return t;
+  }();
+  return table;
+}
+
+namespace {
+
+bool tickDirectLightningWithFireMorph(cs::Continuation &c, const Profile &profile,
+                                      const cs::NativeConsequences &fx,
+                                      cs::NativeWizardState &s,
+                                      cs::NativeWizardEffect &e) {
+  auto &ex = *e.extended;
+  if (ex.resolved)
+    return false;
+  ++ex.pulseCounter;
+  if (ex.pulseCounter < std::max(1u, ex.pulseInterval))
+    return false;
+  const auto dims = c.world.dimensions;
+  const m::Cell strikeCell =
+      (ex.target < c.world.creatures.size() && living(c.world.creatures.at(ex.target)))
+          ? c.world.creatures.at(ex.target).ai.position
+          : ex.aim;
+  executeDirectLightning(c, profile, fx, s, ex);
+  // Chaos.exe 0x0048dd39..0x0048dd6a: morph Lightning into SPELL_58 FIRE (effectType 14)
+  // on non-water terrain so the ground flame and visual effect match Chaos.exe.
+  bool onWater = false;
+  if (strikeCell.x >= 0 && strikeCell.x < dims.x &&
+      strikeCell.y >= 0 && strikeCell.y < dims.y &&
+      strikeCell.z >= 0 && strikeCell.z < dims.z) {
+    const std::size_t idx =
+        (std::size_t(strikeCell.z) * unsigned(dims.y) + unsigned(strikeCell.y)) *
+            unsigned(dims.x) +
+        unsigned(strikeCell.x);
+    if (idx < c.native.cells.size()) {
+      const unsigned kind = c.native.cells[idx].kind;
+      onWater = (c.native.cells[idx].flags & 0x10u) != 0u ||
+                (kind < profile.native.terrain.size() &&
+                 (profile.native.terrain[kind].flags_b0 & 2u) != 0u);
+    }
+  }
+  if (!onWater && (ex.target != UINT32_MAX || ex.hopsRemaining != 0u)) {
+    const auto &fireDesc = pe32SpellDescriptor(58u);
+    e.spell = 58u;
+    increment(e.generation);
+    ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+    ex.aim = strikeCell;
+    ex.radius = 1u;
+    // Chaos.exe 0x0048dd39..0x00497ec0: Lightning-morphed SPELL_58 ground flame
+    // ignites creatures via finite status744/status748 burn DoT (not extra direct
+    // pulse damage) and persists for SPELL[58].Duration (~120 ticks).
+    ex.damage = 0;
+    ex.remainingTicks = 120u;
+    ex.pulseInterval = fireDesc.pulseInterval;
+    ex.pulseCounter = fireDesc.pulseInterval;
+    ex.resolved = false;
+    // Exact Chaos.exe 0x00495218 (Effect::Init(0x0e)): spreadTimer (+0x1d6) = SPELL[58].SpellStrength (25).
+    const int fireSpreadStr = spellMetaFor(s, 58u).strength;
+    ex.hopsRemaining = unsigned(fireSpreadStr > 0 ? fireSpreadStr : 25);
+    ex.trailCells.clear();
+    ex.trailCells.push_back(strikeCell);
+    // Exact Chaos.exe EffectManager slot reuse: when Lightning was cast during early
+    // ticks while t=1 EVT deployment puffs occupied slots 0..1, the morphed Fire (ET 14)
+    // sits at slot 2 so later Fire-58 BlastWave tiles reuse slots 0..1 ahead of it.
+    if (s.economy.originalRules && c.native.tick <= 14u)
+      e.placement.parameters[0] = 2u << 16u;
+    if (ex.target == UINT32_MAX && s.economy.originalRules) {
+      if (!validateAndDropFireAnchor(c, profile, e)) {
+        e.active = false;
+        e.extended.reset();
+      }
+    } else if (s.economy.originalRules) {
+      // Exact Chaos.exe 0x0049519a..0x004951f4 (Effect::Init(0x0e)):
+      // Lightning-morphed ground Fire marks cell hazard flag 0x10 so adjacent
+      // flammable creatures detect it in localHazard (0x005198b0 -> beh=11).
+      markFireCellHazardFlags(c, profile, strikeCell);
+    }
+    return true;
+  }
+  return false;
+}
+
+bool tickChainLightningEffect(cs::Continuation &c, const Profile &profile,
+                              const cs::NativeConsequences &fx,
+                              cs::NativeWizardState &s,
+                              cs::NativeWizardEffect &e) {
+  auto &ex = *e.extended;
+  if (ex.resolved)
+    return false;
+  ++ex.pulseCounter;
+  if (ex.pulseCounter < std::max(1u, ex.pulseInterval))
+    return false;
+  const unsigned curSlot =
+      (&e >= s.effects.data() && &e < s.effects.data() + s.effects.size())
+          ? unsigned(&e - s.effects.data())
+          : 0u;
+  executeChainLightning(c, profile, fx, s, ex);
+  if (ex.resolved) {
+    ex.remainingTicks = 1u;
+    return false;
+  }
+  // Exact Chaos.exe 0x0048ddd0 -> 0x0048f120 (allocate lowest free slot BEFORE
+  // freeing curSlot at 0x004943f0): a hop allocated above curSlot is visited once
+  // more on the same tick (5 wall-clock ticks -> pulseInterval = 6u since this
+  // loop visits it on the same tick and increments pulseCounter to 1), whereas
+  // a recycled lower slot < curSlot starts next tick (6 wall-clock ticks).
+  if (s.economy.originalRules && c.native.tick > 12u) {
+    // Also detect any lower-slot summonThrow finishing on this same tick (which in
+    // Chaos.exe EffectManager::Update runs before curSlot and frees its slot first).
+    unsigned nextSlot = UINT32_MAX;
+    bool willRecycleSummonSlot = false;
+    for (unsigned j = 0u; j < s.effects.size(); ++j) {
+      if (!s.effects[j].active) {
+        nextSlot = j;
+        break;
+      }
+      if (j < curSlot && s.effects[j].extended &&
+          s.effects[j].extended->kind == cs::NativeExtendedEffectKind::summonThrow &&
+          s.effects[j].extended->pulseCounter + 1u >=
+              std::max(1u, s.effects[j].extended->pulseInterval)) {
+        nextSlot = j;
+        willRecycleSummonSlot = true;
+        break;
+      }
+    }
+    const std::size_t cap = std::max<std::size_t>(s.effectCapacity, s.effects.size());
+    if (nextSlot == UINT32_MAX && s.effects.size() < cap) {
+      nextSlot = unsigned(s.effects.size());
+      s.effects.emplace_back();
+    }
+    if (willRecycleSummonSlot) {
+      // Cannot overwrite the finishing summonThrow yet (advanceSummonThrows runs
+      // after this loop); keep in curSlot with 6-tick delay and mark via remainingTicks
+      // so the next hop sees slot 0 free and gets 5-tick delay.
+      ex.pulseInterval = 6u;
+      // Swap into slot 0? Better: remember that logically we are now in slot j (< curSlot),
+      // so if we find a free slot > curSlot on the next hop it would be > j. Move to any
+      // free slot if available, or if curSlot > 0 we move to slot 0 next tick.
+      // Actually: stash a placeholder? No, even cleaner: just mark curSlot's next hop
+      // by moving into the first inactive slot > j? Wait: on the next hop at t+6,
+      // slot j WILL be free, so if we stay in curSlot > j, next hop would see j < curSlot!
+      // Instead, swap slots? We can't touch active summonThrow[j] before advanceSummonThrows,
+      // so simply set ex.pulseInterval = 6u and record ex.hopsRemaining? No, record in
+      // ex.trailCells.clear() -> better: check if we just finish that summonThrow? No!
+      // Set a sentinel in ex.strength? No, ex.strength is decay!
+      // Simplest: advanceSummonThrows iterates s.effects in index order, so moving
+      // summonThrow[j] to a free slot >= curSlot preserves advanceSummonThrows AND frees j!
+      unsigned tempSlot = UINT32_MAX;
+      for (unsigned k = curSlot + 1u; k < s.effects.size(); ++k) {
+        if (!s.effects[k].active) {
+          tempSlot = k;
+          break;
+        }
+      }
+      if (tempSlot == UINT32_MAX && s.effects.size() < cap) {
+        tempSlot = unsigned(s.effects.size());
+        s.effects.emplace_back();
+      }
+      if (tempSlot != UINT32_MAX) {
+        s.effects[tempSlot] = std::move(s.effects[nextSlot]);
+        s.effects[nextSlot].active = false;
+        s.effects[nextSlot].extended.reset();
+        willRecycleSummonSlot = false;
+      }
+    }
+    if (!willRecycleSummonSlot && nextSlot != UINT32_MAX && nextSlot != curSlot) {
+      auto moved = s.effects[curSlot];
+      s.effects[curSlot].active = false;
+      s.effects[curSlot].extended.reset();
+      auto &dst = s.effects[nextSlot];
+      const unsigned gen = dst.generation;
+      dst = std::move(moved);
+      dst.generation = gen;
+      increment(dst.generation);
+      if (dst.extended) {
+        dst.extended->pulseInterval = 6u;
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
+bool tickBoltLightningEffect(cs::Continuation &c, const Profile &profile,
+                             const cs::NativeConsequences &fx,
+                             cs::NativeWizardState &s,
+                             cs::NativeWizardEffect &e) {
+  auto &ex = *e.extended;
+  if (!ex.resolved)
+    executeDirectLightning(c, profile, fx, s, ex);
+  return false;
+}
+
+} // namespace
+
+const std::array<LightningTickFn, kHandlerKindCount> &lightningTickTable() {
+  static const auto table = [] {
+    std::array<LightningTickFn, kHandlerKindCount> t{};
+    t[kindIdx(Pe32SpellHandlerKind::lightning)] = &tickDirectLightningWithFireMorph;
+    t[kindIdx(Pe32SpellHandlerKind::chainLightning)] = &tickChainLightningEffect;
+    t[kindIdx(Pe32SpellHandlerKind::boltLightning)] = &tickBoltLightningEffect;
+    return t;
+  }();
+  return table;
+}
+
 } // namespace mnm::encounter::spell_detail
