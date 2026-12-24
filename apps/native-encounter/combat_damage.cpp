@@ -198,8 +198,10 @@ m::StunState Combat::controlState(const m::AutonomousCreature &a) {
   s.pending = a.ai.pending;
   s.action = a.ai.action;
   s.engaged = a.ai.engaged;
-  s.incoming = a.ai.target >= 0
-                   ? c.world.creatures.at(unsigned(a.ai.target)).ai.incoming
+  // Exact Chaos.exe 0x0050d1c5..0x0050d228: action 20 engages alternateTarget (+0x6a8).
+  const int engagedSlot = (a.ai.action == 20u) ? a.alternateTarget : a.ai.target;
+  s.incoming = (engagedSlot >= 0 && unsigned(engagedSlot) < c.world.creatures.size())
+                   ? c.world.creatures.at(unsigned(engagedSlot)).ai.incoming
                    : 0;
   s.marker = a.ai.marker;
   s.readiness = a.ai.readiness;
@@ -208,7 +210,8 @@ m::StunState Combat::controlState(const m::AutonomousCreature &a) {
   s.configFlag = a.configFlags;
   s.form = a.form;
   s.flight = a.ai.flying;
-  s.savedHeight = 0;
+  s.savedHeight =
+      a.ai.slot < c.movement.size() ? c.movement[a.ai.slot].landingKind : 0u;
   s.blockDE3 = a.blockDE3;
   s.block962 = e.block962;
   s.block963 = e.block963;
@@ -217,8 +220,10 @@ m::StunState Combat::controlState(const m::AutonomousCreature &a) {
   s.timer = int(e.absorptionTimer);
   s.target = a.ai.target;
   s.position = a.ai.position;
-  s.attachment = false;
-  s.queueEffects = false;
+  s.attachment = e.routeEffect.has_value();
+  s.queueEffects = std::any_of(
+      e.orders.begin(), e.orders.end(),
+      [](const auto &o) { return o.kind == 2u && o.effect.has_value(); });
   s.surface = false;
   return s;
 }
@@ -226,25 +231,46 @@ m::StunState Combat::controlState(const m::AutonomousCreature &a) {
 void Combat::applyControl(m::AutonomousCreature &a, const m::StunResult &r) {
   const auto &s = r.state;
   auto &e = c.execution.at(a.ai.slot);
-  if (a.ai.engaged && a.ai.target >= 0)
-    c.world.creatures.at(unsigned(a.ai.target)).ai.incoming = s.incoming;
+  const int engagedSlot = (a.ai.action == 20u) ? a.alternateTarget : a.ai.target;
+  if (a.ai.engaged && engagedSlot >= 0 &&
+      unsigned(engagedSlot) < c.world.creatures.size()) {
+    c.world.creatures.at(unsigned(engagedSlot)).ai.incoming = s.incoming;
+  }
   a.ai.engaged = s.engaged;
   a.ai.pending = s.pending;
   a.ai.marker = s.marker;
   a.ai.readiness = s.readiness;
   a.mode = s.mode;
+  a.form = s.form;
+  if (a.ai.slot < c.movement.size())
+    c.movement[a.ai.slot].landingKind = s.savedHeight;
   e.absorptionTimer = unsigned(s.timer);
   a.blockDE3 = s.blockDE3;
   e.block962 = s.block962;
   e.block963 = s.block963;
   for (auto event : r.events) {
-    if (event.kind == m::ControlEffect::behavior)
+    if (event.kind == m::ControlEffect::behavior) {
       commands->transition(a, unsigned(event.argument));
-    else if (event.kind == m::ControlEffect::reset)
+    } else if (event.kind == m::ControlEffect::reset) {
       commands->reset(a);
-    else
+    } else if (event.kind == m::ControlEffect::releaseAttachment) {
+      // Exact Chaos.exe 0x0050d288..0x0050d295: release move-marker VFX (+0x6e8).
+      if (e.routeEffect.has_value()) {
+        releaseEffectToken(*e.routeEffect);
+        e.routeEffect.reset();
+      }
+    } else if (event.kind == m::ControlEffect::releaseQueue) {
+      // Exact Chaos.exe 0x0050d295..0x0050d2d6: release queued kind-2 order marker effects (+0x8f9).
+      for (auto &ord : e.orders) {
+        if (ord.kind == 2u && ord.effect.has_value()) {
+          releaseEffectToken(*ord.effect);
+          ord.effect.reset();
+        }
+      }
+    } else {
       throw std::invalid_argument(
           "unsupported ordinary encounter control consequence");
+    }
   }
 }
 
@@ -291,6 +317,18 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
   input.creditAvailable = {false, false};
   input.status = 0;
   input.blocked = a.block7c;
+  const unsigned savedStatus78c =
+      (a.ai.slot < c.maintenance.size()) ? c.maintenance[a.ai.slot].status78c : 0u;
+  const bool armedLucifer =
+      savedStatus78c > 0u && a.ai.slot < c.maintenance.size() &&
+      c.maintenance[a.ai.slot].damageEffect.has_value() &&
+      c.native.wizards.has_value();
+  input.lucifersFarewell = armedLucifer;
+  input.airborneStationary = (a.ai.flying != 0u && !a.ai.motion);
+  input.popFlag = (a.ai.gateFC != 0u);
+  input.speciesKind = a.ai.type;
+  if (c.native.wizards && a.ai.slot < c.native.wizards->admission.resource.size())
+    input.manaFp8 = c.native.wizards->admission.resource[a.ai.slot];
   // Iron Skin (spell 74, mitigation90 > 0) reduces incoming combat/spell damage
   // by SpellStrength% (default 66% from spells.cfg) when Stage S6 metadata is loaded.
   int effectiveAmount = amount;
@@ -460,19 +498,38 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
     }
     if (triggerLucifer && c.native.wizards) {
       const auto &ws = *c.native.wizards;
-      const int dmg = (ws.spellMeta.size() > 79u && ws.spellMeta[79].damage > 0)
-                          ? ws.spellMeta[79].damage
-                          : 50;
-      const unsigned rad = (ws.spellMeta.size() > 79u && ws.spellMeta[79].radius > 0)
-                               ? std::max(3u, ws.spellMeta[79].radius)
-                               : 3u;
+      // Exact Chaos.exe 0x00514a5a..0x00514a84:
+      //   power = min(150, status78c * SPELL[79].Data1 [0x6bf268] + SPELL[79].Damage [0x6bf244])
+      //   dropoff = SPELL[79].SpellStrength [0x6bf0f3] -> radius = max(2, power / dropoff)
+      //   passed to Creature::ExplodeOrBanish (0x00520100, damages all living incl. allies).
+      const int baseDmg =
+          (ws.spellMeta.size() > 79u && ws.spellMeta[79].damage > 0)
+              ? ws.spellMeta[79].damage
+              : 50;
+      const int scalePerCharge =
+          (p->spellCfg.size() > 79u && p->spellCfg[79].loaded && p->spellCfg[79].data1 > 0)
+              ? p->spellCfg[79].data1
+              : 2;
+      const int dropoff =
+          (ws.spellMeta.size() > 79u && ws.spellMeta[79].strength > 0)
+              ? ws.spellMeta[79].strength
+              : 8;
+      const int dmg =
+          std::min<int>(150, int(savedStatus78c) * scalePerCharge + baseDmg);
+      const unsigned rad =
+          ws.economy.originalRules
+              ? std::max<unsigned>(2u, unsigned(dmg / std::max(1, dropoff)))
+              : ((ws.spellMeta.size() > 79u && ws.spellMeta[79].radius > 0)
+                     ? std::max(3u, ws.spellMeta[79].radius)
+                     : 3u);
       triggerSpellAreaBlast(
           c,
           [this](m::AutonomousCreature &victim, int d, int own, unsigned src) {
             health(victim, m::Entry::defendedDamage, d, own, int(src), true);
           },
           luciferSrc, luciferOwner, deathPos, rad, dmg,
-          /*affectAllies=*/false, /*affectWizards=*/true, /*applyBurn=*/true, p.get());
+          /*affectAllies=*/ws.economy.originalRules, /*affectWizards=*/true,
+          /*applyBurn=*/true, p.get());
       remove(a);
     }
   }
@@ -492,14 +549,28 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
   }
   count(1, before >= a.ai.health ? before - a.ai.health : 0);
   for (auto event : r.events) {
-    if (event.kind == m::Effect::feedback && isCombatCreature(a.ai.type) &&
+    if (event.kind == m::Effect::feedback &&
+        (isCombatCreature(a.ai.type) || m::isWizardKind(a.ai.kind)) &&
         c.native.ownerPlanner && c.native.ownerPlanner->grouped &&
         c.native.ownerPlanner->grouped->replanning &&
         c.native.ownerPlanner->grouped->replanning->eventInputs) {
-      // Ordinary empty-mana/rank0 feedback. Lethal cleanup has already
-      // zeroed health and emits quantity0; do not credit pre-cleanup HP.
-      const auto credited = m::contributionAccount(
-          p->taskCredit, a.ai.type, 0, int(event.a), 0, 0, 0);
+      // Exact Chaos.exe 0x00514afd..0x00514b48 & 0x00514bc2..0x00514bd6:
+      // pass lethal mana>>8 and PoP ratio [0x5e1908]/[0x5e1904] into 0x00416d80,
+      // and double the task credit when the victim is a wizard {0, 24, 25, 26}.
+      const float popRatio =
+          event.c != 0u
+              ? float(std::max<std::int32_t>(0, p->pe32StatusTick.manaPerPulse)) /
+                    float(std::max<std::int32_t>(1, p->pe32StatusTick.manaGenDelay))
+              : 0.0f;
+      // Exact Chaos.exe 0x00514b2e..0x00514b56: pass pre-damage HP as `level`
+      // on nonlethal hits (so previous = level - quantity + 1 = postHp + 1 >= 1),
+      // and 0 on lethal hits (after cleanup zeroed health).
+      const int levelHp = event.a > 0u ? int(before) : 0;
+      unsigned credited = m::contributionAccount(
+          p->taskCredit, a.ai.type, levelHp, int(event.a), float(event.b),
+          float(event.b), popRatio);
+      if (m::isWizardKind(a.ai.kind) && credited <= UINT32_MAX / 2u)
+        credited *= 2u;
       if (amount < 0 || entry != m::Entry::signedHealth)
         cs::creditNativeOwnerDamage(c, a.ai.slot, sourceSlot, credited);
       else {
@@ -526,7 +597,36 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
         }
       }
     }
-    if (event.kind == m::Effect::behavior) {
+    if (event.kind == m::Effect::airborneFallDeath) {
+      // Exact Chaos.exe 0x00514ace..0x00514adf -> 0x00521670 (Creature::BeginFalling):
+      // airborne stationary death saves Z into +0xa4 (landingKind), disengages,
+      // and enters falling behavior 16 (species 27 resets).
+      count(4);
+      if (a.ai.active) {
+        if (a.ai.type == 27u) {
+          commands->reset(a);
+        } else {
+          auto &exec = c.execution.at(a.ai.slot);
+          a.ai.marker = 0u;
+          if (a.ai.slot < c.movement.size())
+            c.movement[a.ai.slot].landingKind = unsigned(std::max(0, a.ai.position.z));
+          a.blockDE3 = 0u;
+          exec.block962 = 0u;
+          exec.block963 = 0u;
+          a.ai.readiness = 0u;
+          if (a.ai.engaged && (a.ai.action == 10u || a.ai.action == 20u)) {
+            const int peerSlot = (a.ai.action == 10u) ? a.ai.target : a.alternateTarget;
+            a.ai.engaged = 0u;
+            if (peerSlot >= 0 && unsigned(peerSlot) < c.world.creatures.size()) {
+              auto &peer = c.world.creatures[unsigned(peerSlot)];
+              if (peer.ai.incoming > 0u)
+                --peer.ai.incoming;
+            }
+          }
+          commands->transition(a, 16u);
+        }
+      }
+    } else if (event.kind == m::Effect::behavior) {
       count(4);
       a.ai.marker = 0;
       // Note: c.native.search[0] is the shared multi-tick A* route continuation buffer

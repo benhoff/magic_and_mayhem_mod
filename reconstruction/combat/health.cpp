@@ -26,22 +26,39 @@ struct Work {
       }
     const auto before = s.health;
     if (amount >= before) {
-      s.marker = 0;
-      emit(Effect::scenarioQuery);
-      emit(Effect::killTracker);
-      s.cacheA = s.cacheB = 0;
-      emit(Effect::definitionQuery);
-      emit(Effect::spatialCleanup);
-      s.health = 0;
-      s.gate9c = s.expiry = s.timer = s.rank = 0;
-      s.target = 0xffffffffU;
-      emit(Effect::detachActor, p.slot);
-      s.flag104 = 0;
-      emit(Effect::behavior, 5);
-      emit(Effect::repair);
-      // Cleanup already wrote health zero. With zero mana/no multiplier,
-      // the original feedback boundary receives four zero stack words.
-      emit(Effect::feedback, 0, 0, 0);
+      if (p.specialDefeatBranch) {
+        // Exact Chaos.exe 0x00514a14..0x00514a44: +0x7c != 0 && +0x80 == 0
+        // skips ordinary behavior-5 death and jumps to lethal feedback (0x00514af1).
+        emit(Effect::specialDefeat, p.slot);
+      } else if (p.lucifersFarewell) {
+        // Exact Chaos.exe 0x00514a4f..0x00514a89: +0x78c != 0 triggers 0x00520100
+        // explosive death and jumps to 0x00514af1, skipping behavior 5.
+        s.health = 0;
+        emit(Effect::lucifersFarewell, p.slot);
+      } else {
+        s.marker = 0;
+        emit(Effect::scenarioQuery);
+        emit(Effect::killTracker);
+        s.cacheA = s.cacheB = 0;
+        emit(Effect::definitionQuery);
+        emit(Effect::spatialCleanup);
+        s.health = 0;
+        s.gate9c = s.expiry = s.timer = s.rank = 0;
+        s.target = 0xffffffffU;
+        emit(Effect::detachActor, p.slot);
+        s.flag104 = 0;
+        if (p.airborneStationary) {
+          // Exact Chaos.exe 0x00514ace..0x00514adf: airborne stationary creatures
+          // enter 0x00521670 fall-death (behavior 16) instead of behavior 5.
+          emit(Effect::airborneFallDeath, p.slot);
+        } else {
+          emit(Effect::behavior, 5);
+        }
+        emit(Effect::repair);
+      }
+      // Exact Chaos.exe 0x00514af1..0x00514b48: lethal feedback carries
+      // (hp=0, mana >> 8, popFlag). Defaults (0, 0) emit four zero words.
+      emit(Effect::feedback, 0, p.manaFp8 >> 8, p.popFlag ? 1u : 0u);
     } else {
       emit(Effect::feedback, amount, 0, 0);
       s.health -= amount;
@@ -51,12 +68,19 @@ struct Work {
       }
     }
     if (p.contributions) {
+      // Exact Chaos.exe 0x00514bc2..0x00514c11: wizard species {0, 24, 25, 26}
+      // double the AI task contribution credit on both accounts.
+      const bool wizardVictim =
+          (p.speciesKind == 0u || p.speciesKind == 24u ||
+           p.speciesKind == 25u || p.speciesKind == 26u);
+      const std::uint32_t creditDelta =
+          wizardVictim ? (p.feedbackValue * 2u) : p.feedbackValue;
       emit(Effect::creditA, p.contributionIds[0]);
       if (p.creditAvailable[0])
-        s.credit[0] += p.feedbackValue;
+        s.credit[0] += creditDelta;
       emit(Effect::creditB, p.contributionIds[1]);
       if (p.creditAvailable[1])
-        s.credit[1] += p.feedbackValue;
+        s.credit[1] += creditDelta;
     }
     return amount < before;
   }

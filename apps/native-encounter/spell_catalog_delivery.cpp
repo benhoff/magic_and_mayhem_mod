@@ -637,43 +637,182 @@ bool adjustTeleportDestination(const cs::Continuation &c, const Profile &profile
 
 bool performTeleport(cs::Continuation &c, const Profile &profile,
                      m::OwnedCreatureCommands &commands, unsigned actor,
-                     m::Cell destination) {
+                     m::Cell destination, bool airborneDrop) {
   auto &a = c.world.creatures.at(actor);
   if (!living(a))
     return false;
   cs::NativeCreatureGeometry geometry(c, profile.native);
+  // Exact Chaos.exe 0x0051e890 Event 9 (0x0051e952..0x0051ec40):
+  // Save flag104; when airborneDrop (+0x718) is active, temporarily force flag104 = 1
+  // so 0x4f5230 placement admits mid-air landing cells.
+  unsigned savedFlag104 = a.flag104;
+  if (airborneDrop)
+    a.flag104 = 1u;
   auto stand = findLegalStandNear(geometry, a, destination, c.world.dimensions, 6,
                                   profile.navigationSeal.empty());
-  if (!stand)
-    return false;
-  geometry.reserve(a, a.ai.position, false);
-  if (a.ai.motion) {
-    const auto &seg = c.actions.segments.at(actor);
-    if (seg.cursor < seg.count)
-      geometry.reserve(a, seg.route.at(seg.cursor).position, false);
+  bool relocated = false;
+  if (stand) {
+    relocated = true;
+    geometry.reserve(a, a.ai.position, false);
+    if (a.ai.motion) {
+      const auto &seg = c.actions.segments.at(actor);
+      if (seg.cursor < seg.count)
+        geometry.reserve(a, seg.route.at(seg.cursor).position, false);
+    }
+    a.ai.position = *stand;
+    a.destination = *stand;
+    a.ai.home = *stand;
+    c.execution.at(actor).roamHome = *stand;
+    geometry.snap(a, *stand);
+    geometry.reserve(a, *stand, true);
+
+    // Exact 0x0051ea19 -> 0x0051aa30 (Creature::CheckStepTileFireAndCrush):
+    // 1. Ignite non-fire-immune creatures landing on an active SPELL_58 fire tile.
+    if (a.protection8c9 == 0u && c.native.wizards && actor < c.maintenance.size()) {
+      const unsigned burnTime =
+          a.ai.type < profile.native.types.size() ? profile.native.types[a.ai.type].burnTime : 0u;
+      if (burnTime > 0u) {
+        for (const auto &ef : c.native.wizards->effects) {
+          if (!ef.active || ef.spell != 58u || !ef.extended ||
+              ef.extended->kind != cs::NativeExtendedEffectKind::persistentZone)
+            continue;
+          const auto &ex = *ef.extended;
+          const int dx = a.ai.position.x - ex.aim.x;
+          const int dy = a.ai.position.y - ex.aim.y;
+          const int r = int(std::max(1u, ex.radius));
+          if (dx * dx + dy * dy <= r * r && std::abs(a.ai.position.z - ex.aim.z) <= 2) {
+            auto &mt = c.maintenance[actor];
+            mt.status744 = std::max(mt.status744, burnTime);
+            mt.status748 = unsigned(std::max<std::int32_t>(1, profile.pe32StatusTick.spell58FireData1));
+            mt.status74c = ex.owner;
+            break;
+          }
+        }
+      }
+    }
+    // 2. Crushable terrain morph (+0xc8 morph kind != -1 -> 0x004eb820).
+    {
+      const auto d = c.world.dimensions;
+      if (d.x > 0 && d.y > 0 && d.z > 0 && !profile.native.terrain.empty()) {
+        const int tx = r::normalize_coordinate(a.ai.position.x, d.x);
+        const int ty = r::normalize_coordinate(a.ai.position.y, d.y);
+        const int tz = a.ai.position.z;
+        if (tz >= 0 && tz < d.z) {
+          std::size_t idx =
+              (std::size_t(tz) * std::size_t(d.y) + std::size_t(ty)) * std::size_t(d.x) +
+              std::size_t(tx);
+          if (idx < c.native.cells.size()) {
+            std::uint16_t kind = c.native.cells[idx].kind;
+            if (kind < profile.native.terrain.size() &&
+                profile.native.terrain[kind].classification_94 == 16u && tz > 0) {
+              idx = (std::size_t(tz - 1) * std::size_t(d.y) + std::size_t(ty)) *
+                        std::size_t(d.x) +
+                    std::size_t(tx);
+              kind = c.native.cells[idx].kind;
+            }
+            if (kind < profile.native.terrain.size()) {
+              std::int32_t morphKind = -1;
+              std::memcpy(&morphKind, profile.native.terrain[kind].unknown_b1.data() + 0x17,
+                          sizeof(morphKind));
+              if (morphKind >= 0 && std::size_t(morphKind) < profile.native.terrain.size() &&
+                  std::uint16_t(morphKind) != kind) {
+                auto &cell = c.native.cells[idx];
+                if (profile.native.terrain[kind].classification_94 == 16u)
+                  cell.flags &= static_cast<std::uint16_t>(~0x0001u);
+                cell.kind = static_cast<std::uint16_t>(morphKind);
+                if (profile.native.terrain[std::size_t(morphKind)].classification_94 == 16u)
+                  cell.flags |= 0x0001u;
+                else if (morphKind == 0)
+                  cell.flags &= static_cast<std::uint16_t>(~0x0003u);
+                ++c.native.cellEpoch;
+                geometry.syncEditedCell(idx);
+              }
+            }
+          }
+        }
+      }
+    }
+    // Exact 0x0051ea24: if the actor deactivated during landing hazard, return
+    // immediately without restoring flag104 or resetting behavior.
+    if (!a.ai.active || !a.ai.health)
+      return true;
+
+    a.ai.motion = false;
+    if (actor < c.actions.segments.size()) {
+      c.actions.segments[actor].cursor = 0u;
+      c.actions.segments[actor].count = 0u;
+    }
+    auto &exec = c.execution.at(actor);
+    // Exact 0x0051ea46: clear active stun mode (+0xa0) & timer (+0x9c).
+    if (a.mode != 0u) {
+      a.mode = 0u;
+      exec.absorptionTimer = 0u;
+    }
+    // Exact 0x0051ea6f: clear airborne flag (+0x108).
+    a.ai.flying = 0u;
+    // Exact 0x0051ea7d: drain active form (+0x798 / Levitate status819) and clear saved flag104.
+    const bool hasLevitate =
+        actor < c.maintenance.size() && c.maintenance[actor].status819 > 0u;
+    if (a.form != 0u || hasLevitate) {
+      a.form = 0u;
+      if (actor < c.maintenance.size())
+        c.maintenance[actor].status819 = 0u;
+      savedFlag104 = 0u;
+    }
+    commands.reset(a);
+    // Exact 0x0051eaa1..0x0051eab9: clear forced-move & pushback flags.
+    a.blockDE3 = 0u;
+    exec.block963 = 0u;
+    exec.block962 = 0u;
+    a.block723 = 0u;
+
+    if (c.native.route.useRegions && !c.native.regions.empty()) {
+      const auto query = cs::nativeRegionalQuery(geometry, a, {actor, a.ai.owner, 0, 0});
+      a.region = m::lookupNavigationRegion(
+          c.native.regions, a.ai.position, query, c.world.dimensions,
+          profile.native.boundary, 0, 0,
+          cs::nativeRegionalServices(c, profile.native, geometry, a));
+    }
+    if (c.native.wizards)
+      increment(c.native.wizards->teleports);
   }
-  a.ai.motion = false;
-  if (actor < c.actions.segments.size()) {
-    c.actions.segments[actor].cursor = 0u;
-    c.actions.segments[actor].count = 0u;
+
+  // Exact 0x0051ead6: always restore saved flag104 (even if placement was refused).
+  a.flag104 = savedFlag104;
+
+  // Exact 0x0051eae0..0x0051ec40: when airborneDrop (+0x718) is set, re-check
+  // landing-cell legality (0x004f4900) under restored flag104; if illegal, type 27
+  // resets while all others disengage and enter falling behavior 16 (0x50aa30(16)).
+  if (airborneDrop) {
+    const bool legalNow =
+        geometry.legal(a, a.ai.position) &&
+        (a.flag104 != 0u || geometry.ground(a, a.ai.position));
+    if (!legalNow) {
+      if (a.ai.type == 27u) {
+        commands.reset(a);
+      } else {
+        auto &exec = c.execution.at(actor);
+        a.ai.marker = 0u;
+        if (actor < c.movement.size())
+          c.movement[actor].landingKind = unsigned(std::max(0, a.ai.position.z));
+        a.blockDE3 = 0u;
+        exec.block962 = 0u;
+        exec.block963 = 0u;
+        a.ai.readiness = 0u;
+        if (a.ai.engaged && (a.ai.action == 10u || a.ai.action == 20u)) {
+          const int peerSlot = (a.ai.action == 10u) ? a.ai.target : a.alternateTarget;
+          a.ai.engaged = 0u;
+          if (peerSlot >= 0 && unsigned(peerSlot) < c.world.creatures.size()) {
+            auto &peer = c.world.creatures[unsigned(peerSlot)];
+            if (peer.ai.incoming > 0u)
+              --peer.ai.incoming;
+          }
+        }
+        commands.transition(a, 16u);
+      }
+    }
   }
-  a.ai.position = *stand;
-  a.destination = *stand;
-  a.ai.home = *stand;
-  c.execution.at(actor).roamHome = *stand;
-  geometry.snap(a, *stand);
-  geometry.reserve(a, *stand, true);
-  commands.reset(a);
-  if (c.native.route.useRegions && !c.native.regions.empty()) {
-    const auto query = cs::nativeRegionalQuery(geometry, a, {actor, a.ai.owner, 0, 0});
-    a.region = m::lookupNavigationRegion(
-        c.native.regions, a.ai.position, query, c.world.dimensions,
-        profile.native.boundary, 0, 0,
-        cs::nativeRegionalServices(c, profile.native, geometry, a));
-  }
-  if (c.native.wizards)
-    increment(c.native.wizards->teleports);
-  return true;
+  return relocated;
 }
 
 void triggerSpellAreaBlast(
@@ -786,6 +925,41 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
         // 12-tick resurrection animation (t+12 fires MaintenanceAnimation::owner ev=2).
         c.maintenance.at(target).animation8bd = 13u;
         c.execution.at(target).dirtyValue = 1u;
+        increment(s.summons);
+        return true;
+      }
+      // Exact Chaos.exe 0x00518183 -> 0x0051830c..0x005183cf (Creature::Resurrect
+      // living-target undead conversion branch): when targeting a living non-wizard
+      // creature on a non-graveyard tile, destroy & return false if another actor
+      // overlaps its cell (0x004f13f0 != 0); otherwise set +0x98/+0xf8 = 1, scale
+      // current HP by SPELL_52.Data1% (min 1), and play stand-up action 22 except
+      // undead species {11, 13, 14}.
+      if (!isGraveyardTile && target != actor && corpse.ai.active &&
+          corpse.ai.health > 0u && !m::isWizardKind(corpse.ai.kind)) {
+        cs::NativeCreatureGeometry geometry(c, profile.native);
+        if (!geometry.cell(corpse, corpse.ai.position)) {
+          geometry.reserve(corpse, corpse.ai.position, false);
+          corpse.ai.active = false;
+          corpse.ai.health = 0u;
+          corpse.ai.motion = false;
+          return false;
+        }
+        const int basePct =
+            (profile.spellCfg.size() > 52u && profile.spellCfg[52].loaded &&
+             profile.spellCfg[52].data1 > 0)
+                ? profile.spellCfg[52].data1
+                : 75;
+        if (target < c.maintenance.size())
+          c.maintenance[target].random98 = 1u;
+        corpse.ai.physical = 1u;
+        const unsigned scaledHp =
+            std::max(1u, (corpse.ai.health * unsigned(basePct)) / 100u);
+        corpse.ai.health = scaledHp;
+        c.execution.at(target).dirtyValue = 1u;
+        if (corpse.ai.type != 11u && corpse.ai.type != 13u &&
+            corpse.ai.type != 14u) {
+          commands.action(corpse, 22u);
+        }
         increment(s.summons);
         return true;
       }
