@@ -100,6 +100,13 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
 
   const auto before = lastAudioSnapshot_;
   const bool advanced = session_->stepSimulationOnly();
+  if (advanced && battleTimeLimit_.enabled && !battleTimeLimit_.expired) {
+    if (mnm::game::pe32StepBattleTimeLimit(battleTimeLimit_)) {
+      pause();
+      stopLoop = true;
+      feedback_ = QStringLiteral("Battle time limit reached");
+    }
+  }
   if (advanced && replay_.isRecording())
     replay_.onRecordedTickAdvanced(*session_);
   const auto status = session_->battle();
@@ -960,6 +967,12 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
   syncScenarioControls();
 
   const auto missionInfo = next->missionStatus();
+  // Exact Chaos.exe 0x00470b0c..0x00470b20 (World::LoadBattleLevel G05):
+  // Enable countdown timer iff Quick-Battle/MP mode (not campaign) and gameTime > 0.
+  const std::int32_t pe32Mode = missionInfo ? 0 : 1;
+  const std::int32_t pe32GameTime =
+      options_.quickBattleGameTime ? std::int32_t(*options_.quickBattleGameTime) : 0;
+  battleTimeLimit_ = mnm::game::pe32InitBattleTimeLimit(pe32Mode, pe32GameTime);
   const QString titleSuffix =
       missionInfo
           ? QStringLiteral("%1 • Campaign Mission")

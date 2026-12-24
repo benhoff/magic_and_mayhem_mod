@@ -864,17 +864,23 @@ bool snapGroundSpellAnchor25(cs::Continuation &c, const Profile &profile,
   return true;
 }
 
-void expandGooeyBlob2x2Footprint(const cs::Continuation &c, const Profile &profile,
+void expandGooeyBlob2x2Footprint(cs::Continuation &c, const Profile &profile,
                                  cs::NativeExtendedEffect &ex) {
   const auto dims = c.world.dimensions;
   if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
     return;
+  if (ex.hopsRemaining == game::kPe32GooeyBlob2x2SiblingCount)
+    return;
   const bool wrapToroidal = profile.navigationSeal.empty();
+  const bool originalRules = c.native.wizards && c.native.wizards->economy.originalRules;
   const int spellStr = pe32SpellDescriptor(33u).defaultStrength;
   for (const auto &a : c.world.creatures) {
-    if (!living(a) || a.width != 2u || m::isWizardKind(a.ai.kind) ||
-        isAllied(c, int(ex.owner), a.ai.owner) ||
-        isTargetMagicImmune(c, a.ai.slot, &profile)) {
+    if (!living(a) || a.width != 2u)
+      continue;
+    // Exact Chaos.exe 0x0048ad20 does not filter wizards/allies/MR when wrapping 2x2 footprints.
+    if (!originalRules &&
+        (m::isWizardKind(a.ai.kind) || isAllied(c, int(ex.owner), a.ai.owner) ||
+         isTargetMagicImmune(c, a.ai.slot, &profile))) {
       continue;
     }
     bool overlaps = false;
@@ -896,11 +902,80 @@ void expandGooeyBlob2x2Footprint(const cs::Continuation &c, const Profile &profi
     }
     if (!overlaps)
       continue;
+    // Exact Chaos.exe 0x0048adbf (G02) & 0x0048addb (G03): when 2x2 creature is
+    // mid-move (+0x618 != 0), relocate parent blob to active route step route[+0x977].
+    bool isMoving = false;
+    game::Pe32TileCoord3 routeStep{a.ai.position.x, a.ai.position.y, a.ai.position.z};
+    if (a.ai.motion && a.ai.slot < c.actions.segments.size()) {
+      const auto &seg = c.actions.segments[a.ai.slot];
+      if (seg.cursor < seg.count) {
+        const auto &wp = seg.route.at(seg.cursor).position;
+        isMoving = true;
+        routeStep = {wp.x, wp.y, wp.z};
+      }
+    }
     const auto wrap = game::pe32EvaluateGooeyBlob2x2Wrap(
-        {a.ai.position.x, a.ai.position.y, a.ai.position.z}, a.width, 0u,
-        ex.strength, spellStr, {dims.x, dims.y, dims.z}, wrapToroidal);
+        {a.ai.position.x, a.ai.position.y, a.ai.position.z}, a.width,
+        ex.hopsRemaining, int(ex.remainingTicks), spellStr,
+        {dims.x, dims.y, dims.z}, wrapToroidal, isMoving, routeStep);
     if (!wrap.expanded)
       continue;
+    const m::Cell rootCell{wrap.coveredCells[0].x, wrap.coveredCells[0].y, wrap.coveredCells[0].z};
+    if (wrap.relocatedParent)
+      ex.aim = rootCell;
+    // Exact 0x0048af0f (G05) & 0x0048af92 (G07): reserve up to 3 independent sibling
+    // EffectType 0x19 slots (breaking early if pool exhausted) and initialize each
+    // non-null sibling with decayed duration = parentDur - SpellStrength.
+    if (c.native.wizards) {
+      auto &ws = *c.native.wizards;
+      std::array<unsigned, game::kPe32GooeyBlob2x2SiblingCount> reservedSlots{
+          UINT32_MAX, UINT32_MAX, UINT32_MAX};
+      unsigned reservedCount = 0u;
+      for (unsigned k = 0u; k < game::kPe32GooeyBlob2x2SiblingCount; ++k) {
+        unsigned freeSlot = UINT32_MAX;
+        for (unsigned si = 0u; si < ws.effects.size(); ++si) {
+          if (!ws.effects[si].active) {
+            bool alreadyReserved = false;
+            for (unsigned r = 0u; r < reservedCount; ++r) {
+              if (reservedSlots[r] == si) {
+                alreadyReserved = true;
+                break;
+              }
+            }
+            if (!alreadyReserved) {
+              freeSlot = si;
+              break;
+            }
+          }
+        }
+        if (freeSlot == UINT32_MAX)
+          break; // Exact G05 (0x0048af0f): pool exhausted, break reservation loop.
+        reservedSlots[reservedCount++] = freeSlot;
+      }
+      ex.hopsRemaining = reservedCount;
+      const unsigned siblingDur =
+          unsigned(std::max<int>(1, wrap.childStrength));
+      for (unsigned k = 0u; k < game::kPe32GooeyBlob2x2SiblingCount; ++k) {
+        if (reservedSlots[k] == UINT32_MAX)
+          break; // Exact G07 (0x0048af92): null sibling pointer terminates init loop early.
+        const auto &sc = wrap.coveredCells[k + 1u];
+        const m::Cell sibCell{sc.x, sc.y, sc.z};
+        auto &sib = ws.effects[reservedSlots[k]];
+        const unsigned gen = sib.generation;
+        sib = {};
+        sib.generation = gen;
+        increment(sib.generation);
+        sib.active = true;
+        sib.spell = 33u;
+        cs::NativeExtendedEffect sex = ex;
+        sex.aim = sibCell;
+        sex.remainingTicks = siblingDur;
+        sex.hopsRemaining = game::kPe32GooeyBlob2x2SiblingCount;
+        sex.trailCells.clear();
+        sex.trailCells.push_back(sibCell);
+        sib.extended = std::move(sex);
+      }
+    }
     for (const auto &cc : wrap.coveredCells) {
       const m::Cell cell{cc.x, cc.y, cc.z};
       if (std::find(ex.trailCells.begin(), ex.trailCells.end(), cell) ==
@@ -908,6 +983,7 @@ void expandGooeyBlob2x2Footprint(const cs::Continuation &c, const Profile &profi
         ex.trailCells.push_back(cell);
       }
     }
+    break;
   }
 }
 

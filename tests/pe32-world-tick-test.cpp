@@ -285,6 +285,21 @@ void testStallsAndPauseGuard() {
         check(state.frameCounter == 6u && state.gameTick == 6u,
               "counters already advanced before Phase 21 NetHost stall");
     }
+
+    // 4. First-tick bootstrap (0x0046afd8 G01): runs iff frameCounter == 0 before Phase 1.
+    {
+        Pe32WorldTickState state;
+        state.frameCounter = 0u;
+        int bootstrapCalls = 0;
+        Pe32WorldTickCallbacks cb;
+        cb.firstTickBootstrap = [&]() { ++bootstrapCalls; };
+        const auto rep0 = executePe32WorldTick(state, cb, false);
+        check(rep0.firstTickBootstrapRan && bootstrapCalls == 1 && state.frameCounter == 1u,
+              "0x0046afd8 runs firstTickBootstrap on frameCounter == 0");
+        const auto rep1 = executePe32WorldTick(state, cb, false);
+        check(!rep1.firstTickBootstrapRan && bootstrapCalls == 1 && state.frameCounter == 2u,
+              "0x0046afd8 skips firstTickBootstrap when frameCounter != 0");
+    }
 }
 
 void testFindFirstWorldObjectOfType() {

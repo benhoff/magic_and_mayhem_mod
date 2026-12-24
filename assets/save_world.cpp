@@ -166,4 +166,159 @@ PersistenceResult<SavedWorld> decodeSavedWorld(const SavedGame& save,const World
     if(save.worldMarker!=0x17) return PersistenceError{PersistenceErrorCode::malformedData,0,"Save has no world section",std::nullopt};
     return decodeWorldState(save.worldTail,limits);
 }
+
+bool pe32PrepareCreatureLoadSelection(
+    Pe32CreatureLoadSlotState& slot,
+    const std::function<void()>& onHudRefresh) {
+    // Exact Chaos.exe 0x00527321 (G01): cmp [ebp+0x68], 0; je 0x00527362.
+    bool clearedPrimary = false;
+    if (slot.primarySelected) {
+        slot.primarySelected = false;
+        if (slot.selectedCount > 0u)
+            --slot.selectedCount;
+        slot.hudRefreshed = true;
+        if (onHudRefresh)
+            onHudRefresh();
+        clearedPrimary = true;
+    }
+    if (slot.secondarySelected) {
+        slot.secondarySelected = false;
+        slot.hudRefreshed = true;
+        if (onHudRefresh && !clearedPrimary)
+            onHudRefresh();
+    }
+    return clearedPrimary;
+}
+
+bool pe32EnsureCreatureSpeciesAniLoaded(
+    std::uint32_t speciesId,
+    std::uint32_t& loadedAniMask,
+    const std::function<bool(std::uint32_t)>& loadAniBank) {
+    // Exact Chaos.exe 0x00527898 (G04): test [species*stride+0x6dbf00], edx; jne 0x005278df.
+    if (speciesId >= 32u)
+        return false;
+    const std::uint32_t bit = (1u << speciesId);
+    if ((loadedAniMask & bit) != 0u)
+        return true;
+    if (!loadAniBank || !loadAniBank(speciesId))
+        return false;
+    loadedAniMask |= bit;
+    return true;
+}
+
+bool encodeSavedWorldCreature(
+    const SavedWorldCreature& creature,
+    const std::function<bool(const void*, std::size_t)>& writeChecked,
+    bool active) {
+    if (!writeChecked)
+        return false;
+    auto writeU32 = [&](std::uint32_t v) -> bool {
+        const std::uint8_t le[4] = {
+            static_cast<std::uint8_t>(v & 0xffu),
+            static_cast<std::uint8_t>((v >> 8) & 0xffu),
+            static_cast<std::uint8_t>((v >> 16) & 0xffu),
+            static_cast<std::uint8_t>((v >> 24) & 0xffu),
+        };
+        return writeChecked(le, 4u);
+    };
+    auto writeZeros = [&](std::size_t count) -> bool {
+        if (count == 0u)
+            return true;
+        std::vector<std::uint8_t> zeros(count, 0u);
+        return writeChecked(zeros.data(), zeros.size());
+    };
+    // Exact Chaos.exe 0x00524e16 (G01): check fwrite(entryId) == 1 before writing active (+0x04).
+    if (!writeU32(creature.creatureId))
+        return false;
+    if (!writeU32(active ? 1u : 0u))
+        return false;
+    if (!active)
+        return true;
+
+    // 140-byte pre-block (tileX/Y/Z, worldX/Y/Z, ..., summoner link at +15*4 / +16*4).
+    std::vector<std::uint8_t> pre(140u, 0u);
+    auto putI32 = [](std::vector<std::uint8_t>& buf, std::size_t off, std::int32_t v) {
+        const auto u = static_cast<std::uint32_t>(v);
+        buf[off + 0] = static_cast<std::uint8_t>(u & 0xffu);
+        buf[off + 1] = static_cast<std::uint8_t>((u >> 8) & 0xffu);
+        buf[off + 2] = static_cast<std::uint8_t>((u >> 16) & 0xffu);
+        buf[off + 3] = static_cast<std::uint8_t>((u >> 24) & 0xffu);
+    };
+    putI32(pre, 0u, creature.tileX);
+    putI32(pre, 4u, creature.tileY);
+    putI32(pre, 8u, creature.tileZ);
+    putI32(pre, 12u, creature.worldX);
+    putI32(pre, 16u, creature.worldY);
+    putI32(pre, 20u, creature.worldZ);
+    if (creature.summonerId >= 0) {
+        putI32(pre, 15u * 4u, 1);
+        putI32(pre, 16u * 4u, creature.summonerId);
+    }
+    if (!writeChecked(pre.data(), pre.size()))
+        return false;
+
+    if (!writeU32(creature.speciesId))
+        return false;
+    const bool isWizard = (creature.speciesId == 0u || creature.speciesId == 24u ||
+                           creature.speciesId == 25u || creature.speciesId == 26u);
+    if (isWizard) {
+        if (!writeU32(static_cast<std::uint32_t>(creature.animationFile.size())))
+            return false;
+        if (!creature.animationFile.empty() &&
+            !writeChecked(creature.animationFile.data(), creature.animationFile.size()))
+            return false;
+    }
+    // Primary animation marker (0xffffffff = none).
+    if (!writeU32(0xffffffffu))
+        return false;
+    if (!writeU32(static_cast<std::uint32_t>(creature.facing)))
+        return false;
+    if (!writeU32(static_cast<std::uint32_t>(creature.health)))
+        return false;
+    if (!writeU32(static_cast<std::uint32_t>(creature.manaFp8)))
+        return false;
+    if (!writeU32(static_cast<std::uint32_t>(creature.maxMana)))
+        return false;
+    if (creature.health == 0 && !writeZeros(12u))
+        return false;
+    if (!writeZeros(48u))
+        return false;
+    // Secondary animation marker (none).
+    if (!writeU32(0xffffffffu))
+        return false;
+    // 28-byte s28 block (aiControlled at +0, owner at +20).
+    std::vector<std::uint8_t> s28(28u, 0u);
+    putI32(s28, 0u, creature.aiControlled ? 1 : 0);
+    putI32(s28, 20u, creature.owner);
+    if (!writeChecked(s28.data(), s28.size()))
+        return false;
+    // 42*24 entries + 469 bytes + u8(0) + kind(0) + 4 bytes + 25 bytes + 3*u32(0).
+    if (!writeZeros(42u * 24u + 469u + 1u + 4u + 4u + 25u + 12u))
+        return false;
+    // 56-byte s56 block (maxHealth at +0).
+    std::vector<std::uint8_t> s56(56u, 0u);
+    putI32(s56, 0u, creature.maxHealth);
+    if (!writeChecked(s56.data(), s56.size()))
+        return false;
+    // commands=0 + 737 bytes + word-lists(8 + 0 + 0 + 4) + 4 bytes + flag(0) + 129 bytes.
+    if (!writeU32(0u))
+        return false;
+    if (!writeZeros(737u + 8u + 4u + 4u + 4u + 4u + 4u + 129u))
+        return false;
+    return true;
+}
+
+PersistenceResult<SavedWorldCreature> decodeSavedWorldCreature(
+    const Bytes& bytes, const WorldLimits& limits) {
+    return persistence_detail::guarded<SavedWorldCreature>([&] {
+        Reader reader(bytes, limits);
+        reader.creature();
+        if (reader.c.p != reader.c.b.size())
+            fail(PersistenceErrorCode::malformedData, reader.c.p,
+                 "Unexpected trailing bytes in creature record");
+        if (reader.result.creatures.empty())
+            return SavedWorldCreature{};
+        return std::move(reader.result.creatures.front());
+    });
+}
 }

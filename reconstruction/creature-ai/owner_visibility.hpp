@@ -16,9 +16,15 @@ struct VisibilityActor {
   SightDefinition definition;
   std::array<unsigned, 8> visible{};
   std::array<int, 8> observer{{-1, -1, -1, -1, -1, -1, -1, -1}};
+  bool prevLocalVisible = false; // Exact 0x0052b5e0 [edi+0x44] prior-visibility latch
 };
 struct VisibilityState {
   unsigned capacity = 125, phase = 0;
+  int localPlayer = -1; // Exact 0x00644520 local player army slot (-1 = headless/disabled)
+};
+struct VisibilityNotifyCallbacks {
+  std::function<void(int slot)> onEnemySighted; // 0x004d9890(creature, 0)
+  std::function<void(int slot)> onEnemyLost;    // 0x004d9ac0(creature)
 };
 using VisionRelations = std::array<std::array<std::uint8_t, 8>, 8>;
 struct SightSample {
@@ -39,12 +45,13 @@ bool pointSight(const VisibilityActor &, Cell, Extent, unsigned attenuation,
 // original integer-degree sectors. Coincident points retain their direction.
 std::optional<unsigned> fineCoordinateFacing(Cell from, int aimXY, Cell target,
                                              Extent);
-// 52b540 simulation projection: local player -1, no observation points.
-// UI discovery/notifications and local commander's special reveal are excluded.
+// 52b540 visibility update: supports localPlayer [0..7] prior-visibility latch
+// (+0x44 at 0x0052b5e0) and enemy-sighted/lost callbacks (0x0052b81f -> 0x4d9890/0x4d9ac0).
 void updateOwnerVisibility(
     VisibilityState &, std::vector<VisibilityActor> &, const VisionRelations &,
     const VisionRelations &,
     const std::function<bool(const VisibilityActor &, const VisibilityActor &)>
         &,
-    const std::function<unsigned(unsigned)> &phaseSlotIndex = {});
+    const std::function<unsigned(unsigned)> &phaseSlotIndex = {},
+    const VisibilityNotifyCallbacks &notify = {});
 } // namespace mnm::reconstruction::combat

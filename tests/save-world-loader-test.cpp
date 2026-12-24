@@ -169,6 +169,68 @@ int main(int argc, char** argv) try {
                   << " playerHP=" << w.creatures[0].health << "/" << w.creatures[0].maxHealth
                   << " manaFp8=" << w.creatures[0].manaFp8 << "\n";
     }
+    // Exact Chaos.exe Creature::Load (0x00527310 G01/G04) & Creature::Save (0x00524df0 G01) guards:
+    {
+        // G01 (0x00527321): primarySelected (+0x68) cleanup + selectedCount decrement + HUD refresh.
+        Pe32CreatureLoadSlotState slot{};
+        slot.primarySelected = true;
+        slot.secondarySelected = false;
+        slot.selectedCount = 3u;
+        int hudCalls = 0;
+        check(pe32PrepareCreatureLoadSelection(slot, [&] { ++hudCalls; }));
+        check(!slot.primarySelected && slot.selectedCount == 2u && slot.hudRefreshed && hudCalls == 1);
+
+        // G01 taken arm: primarySelected == 0 skips primary deselect, checks secondary (+0x70).
+        Pe32CreatureLoadSlotState slotSec{};
+        slotSec.primarySelected = false;
+        slotSec.secondarySelected = true;
+        slotSec.selectedCount = 2u;
+        int hudCalls2 = 0;
+        check(!pe32PrepareCreatureLoadSelection(slotSec, [&] { ++hudCalls2; }));
+        check(!slotSec.secondarySelected && slotSec.selectedCount == 2u && slotSec.hudRefreshed && hudCalls2 == 1);
+
+        // G04 (0x00527898): species ANI bank cached vs uncached load success/failure.
+        std::uint32_t aniMask = (1u << 10u);
+        int loads = 0;
+        check(pe32EnsureCreatureSpeciesAniLoaded(10u, aniMask, [&](std::uint32_t) { ++loads; return true; }));
+        check(loads == 0);
+        check(pe32EnsureCreatureSpeciesAniLoaded(11u, aniMask, [&](std::uint32_t sp) { ++loads; return sp == 11u; }));
+        check(loads == 1 && (aniMask & (1u << 11u)) != 0u);
+        check(!pe32EnsureCreatureSpeciesAniLoaded(12u, aniMask, [&](std::uint32_t) { ++loads; return false; }));
+        check(loads == 2 && (aniMask & (1u << 12u)) == 0u);
+
+        // Creature::Save G01 (0x00524e16): short write fails immediately; full write round-trips.
+        SavedWorldCreature orig{};
+        orig.creatureId = 7u;
+        orig.speciesId = 0u;
+        orig.animationFile = "creatures\\wizard1.ani";
+        orig.tileX = 12; orig.tileY = 34; orig.tileZ = 4;
+        orig.worldX = 384; orig.worldY = 1088; orig.worldZ = 65;
+        orig.facing = 144; orig.health = 180; orig.maxHealth = 200;
+        orig.manaFp8 = 10240; orig.maxMana = 50; orig.owner = 0;
+        orig.aiControlled = false; orig.summonerId = -1;
+
+        int writeCalls = 0;
+        check(!encodeSavedWorldCreature(orig, [&](const void*, std::size_t) { ++writeCalls; return false; }));
+        check(writeCalls == 1);
+
+        Bytes encoded;
+        check(encodeSavedWorldCreature(orig, [&](const void* data, std::size_t n) {
+            const auto* p = static_cast<const std::uint8_t*>(data);
+            encoded.insert(encoded.end(), p, p + n);
+            return true;
+        }));
+        const auto rt = decodeSavedWorldCreature(encoded);
+        check(std::holds_alternative<SavedWorldCreature>(rt));
+        const auto& dec = std::get<SavedWorldCreature>(rt);
+        check(dec.creatureId == orig.creatureId && dec.speciesId == orig.speciesId &&
+              dec.animationFile == orig.animationFile && dec.tileX == orig.tileX &&
+              dec.tileY == orig.tileY && dec.tileZ == orig.tileZ &&
+              dec.health == orig.health && dec.maxHealth == orig.maxHealth &&
+              dec.manaFp8 == orig.manaFp8 && dec.maxMana == orig.maxMana &&
+              dec.owner == orig.owner && dec.aiControlled == orig.aiControlled);
+    }
+
     std::cout<<"world ownership, ranges, truncation, budgets and envelope checks passed\n";
     return 0;
 } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}

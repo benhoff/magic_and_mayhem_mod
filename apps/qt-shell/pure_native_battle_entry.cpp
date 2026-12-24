@@ -27,6 +27,7 @@ QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidg
   opts.quickBattlePlacesOfPower = spec.quickBattlePlacesOfPower;
   opts.quickBattleManaSprites = spec.quickBattleManaSprites;
   opts.quickBattleArtefacts = spec.quickBattleArtefacts;
+  opts.quickBattleGameTime = spec.quickBattleGameTime;
   opts.exitButtonText = std::move(spec.exitButtonText);
   opts.seed = spec.seed;
   opts.enableAudio = spec.enableAudio;

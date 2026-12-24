@@ -299,13 +299,28 @@ void updateNativeOwnerVisibility(Continuation &c,
     return;
   }
   std::vector<model::VisibilityActor> actors;
-  for (unsigned i = 0; i < c.world.creatures.size(); ++i)
-    actors.push_back(projection(c, i));
   auto &v = *c.native.ownerVisibility;
+  if (v.prevLocalVisible.size() < c.world.creatures.size())
+    v.prevLocalVisible.resize(c.world.creatures.size(), 0u);
+  v.sightedEnemySlots.clear();
+  v.lostEnemySlots.clear();
+  for (unsigned i = 0; i < c.world.creatures.size(); ++i) {
+    auto proj = projection(c, i);
+    proj.prevLocalVisible = (v.prevLocalVisible[i] != 0u);
+    actors.push_back(std::move(proj));
+  }
   for (unsigned o = 0u; o < 8u; ++o) {
     if (v.glassesVisionTicks[o] > 0u)
       --v.glassesVisionTicks[o];
   }
+  const int localOwner =
+      (profile.maintenance.localOwner >= 0 && profile.maintenance.localOwner < 8)
+          ? profile.maintenance.localOwner
+          : v.scan.localPlayer;
+  v.scan.localPlayer = localOwner;
+  model::VisibilityNotifyCallbacks notify;
+  notify.onEnemySighted = [&](int slot) { v.sightedEnemySlots.push_back(slot); };
+  notify.onEnemyLost = [&](int slot) { v.lostEnemySlots.push_back(slot); };
   const auto sample = sampler(c, profile);
   const unsigned mistAttenuation = nativeMagicMistSightAttenuation(c);
   model::updateOwnerVisibility(v.scan, actors, c.world.relation, v.sharing,
@@ -314,10 +329,11 @@ void updateNativeOwnerVisibility(Continuation &c,
                                      a, b, c.world.dimensions, mistAttenuation,
                                      sample);
                                },
-                               nativePhaseSlotIndex(c));
+                               nativePhaseSlotIndex(c), notify);
   for (unsigned i = 0; i < actors.size(); ++i) {
     c.world.creatures[i].ai.visible = actors[i].visible;
     v.observers[i] = actors[i].observer;
+    v.prevLocalVisible[i] = actors[i].prevLocalVisible ? 1u : 0u;
   }
   // Exact Chaos.exe 0x0052b79c: Glasses of Vision (+0x819) global reveal fallback.
   applyGlassesOfVisionGlobalReveal(c);

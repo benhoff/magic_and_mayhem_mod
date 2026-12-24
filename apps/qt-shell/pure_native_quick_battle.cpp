@@ -496,6 +496,7 @@ PureNativeQuickBattleConfig createDefaultQuickBattleConfig(
   cfg.placesOfPower = unsigned(std::clamp(int(qb.placesOfPower), 0, 15));
   cfg.manaSprites = unsigned(std::clamp(int(qb.manaSprites), 0, 50));
   cfg.artefacts = unsigned(snapToRange(int(qb.artefacts), 0, 50, 5));
+  cfg.gameTime = unsigned(snapToRange(int(qb.gameTime), 0, 240, 5));
   cfg.talismans = {
       unsigned(std::clamp(int(qb.lawTalisman), 0, 7)),
       unsigned(std::clamp(int(qb.neutralTalisman), 0, 7)),
@@ -596,6 +597,8 @@ void syncConfigFromWidgetSetup(PureNativeQuickBattleConfig &config,
       unsigned(std::clamp(setup.values[int(SinglePlayerBattleWidget::Rule::ManaSprites)], 0, 50));
   config.artefacts =
       unsigned(std::clamp(setup.values[int(SinglePlayerBattleWidget::Rule::Artefacts)], 0, 50));
+  config.gameTime =
+      unsigned(std::clamp(setup.values[int(SinglePlayerBattleWidget::Rule::GameTime)], 0, 240));
   unsigned widgetActive = 0u;
   for (const auto &p : setup.players)
     if (p.active)
@@ -718,6 +721,7 @@ bool buildQuickBattleEmbeddedSpec(const PureNativeQuickBattleConfig &config,
   spec.quickBattlePlacesOfPower = std::clamp(config.placesOfPower, 0u, 15u);
   spec.quickBattleManaSprites = std::clamp(config.manaSprites, 0u, 50u);
   spec.quickBattleArtefacts = std::clamp(config.artefacts, 0u, 50u);
+  spec.quickBattleGameTime = std::clamp(config.gameTime, 0u, 240u);
 
   if (wizCount > 2u || config.teamMode != QuickBattleTeamMode::FreeForAll) {
     spec.wizards.clear();

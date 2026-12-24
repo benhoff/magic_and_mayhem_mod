@@ -407,7 +407,7 @@ bool validateTotemPlacementAndClearHazards(cs::Continuation &c, const Profile &p
                                            cs::NativeWizardEffect &e);
 bool snapGroundSpellAnchor25(cs::Continuation &c, const Profile &profile,
                              cs::NativeWizardEffect &e);
-void expandGooeyBlob2x2Footprint(const cs::Continuation &c, const Profile &profile,
+void expandGooeyBlob2x2Footprint(cs::Continuation &c, const Profile &profile,
                                  cs::NativeExtendedEffect &ex);
 
 void setTotemColumnBlocked(cs::Continuation &c, const Profile &profile,

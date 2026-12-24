@@ -78,6 +78,7 @@ struct PureNativeQuickBattleConfig {
   unsigned placesOfPower = 4;
   unsigned manaSprites = 5;
   unsigned artefacts = 5;
+  unsigned gameTime = 0; // 0..240 minutes (0 = unlimited, 0x00470b14 G05)
   std::array<unsigned, 3> talismans{3u, 3u, 3u}; // Law, Neutral, Chaos
   std::uint32_t seed = 17;
   bool commander = true;

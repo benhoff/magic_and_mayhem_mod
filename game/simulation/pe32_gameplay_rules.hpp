@@ -546,4 +546,48 @@ std::vector<Pe32WizardManaSnapshotCredit> pe32UpdateWizardPerceivedManaSnapshots
 constexpr std::array<float, 2> kPe32BrainFeedbackThresholds{{0.58f, 1.71f}};
 std::uint32_t pe32QuantizeBrainFeedbackBucket(float progressRatio) noexcept;
 
+// Exact 0x004db080 ScrollViewer::OpenScroll (1,020 B, 512B-1KB #01 G01/G02):
+// - G01 (0x004db169): if backdropHandle != -1 reuse existing surface; else lazily
+//   allocate 520x364 scroll backdrop surface via allocateBackdrop(520, 364).
+// - G02 (0x004db1a0): null-guard scroll sprite animation allocation (0x56d4e0);
+//   when non-null construct animation and emit 3D pan sound 0x32d (813).
+inline constexpr std::int32_t kPe32ScrollBackdropWidth = 520;
+inline constexpr std::int32_t kPe32ScrollBackdropHeight = 364;
+inline constexpr std::uint32_t kPe32ScrollOpenSoundId = 0x32du; // 813
+
+struct Pe32ScrollViewerState {
+    std::int32_t backdropHandle = -1; // [ebp+0x4]
+    bool animAllocated = false;       // [ebp+0x20f] != nullptr
+    std::uint32_t openCount = 0u;
+    std::uint32_t lastScrollId = 0u;
+    std::uint32_t lastSoundId = 0u;
+};
+
+struct Pe32ScrollViewerOpenOutcome {
+    bool reusedBackdrop = false;
+    bool allocatedBackdrop = false;
+    bool animConstructed = false;
+    std::uint32_t soundId = 0u;
+};
+
+Pe32ScrollViewerOpenOutcome pe32OpenScrollViewer(
+    Pe32ScrollViewerState& state,
+    std::uint32_t scrollId,
+    const std::function<std::int32_t(std::int32_t, std::int32_t)>& allocateBackdrop,
+    const std::function<bool(std::uint32_t)>& allocateAnimation);
+
+// Exact 0x00470950 World::LoadBattleLevel G05 (0x00470b0c..0x00470b20, 512B-1KB #03):
+// Enables battle countdown timer ([esi+0x10317]=1) iff gameMode in {1=QuickBattle, 2=MP}
+// and gameTimeMinutes ([0x6c3778]) > 0; leaves timer disabled for campaign (0) or <= 0.
+struct Pe32BattleTimeLimitState {
+    bool enabled = false;           // [esi+0x10317]
+    std::uint32_t totalTicks = 0u;  // minutes * 60 * 20 Hz
+    std::uint32_t remainingTicks = 0u;
+    bool expired = false;
+};
+
+Pe32BattleTimeLimitState pe32InitBattleTimeLimit(std::int32_t gameMode,
+                                                 std::int32_t gameTimeMinutes) noexcept;
+bool pe32StepBattleTimeLimit(Pe32BattleTimeLimitState& state) noexcept;
+
 } // namespace mnm::game

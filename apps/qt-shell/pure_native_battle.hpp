@@ -12,6 +12,7 @@
 #include "pure_native_music_host.hpp"
 #include "pure_native_scenarios.hpp"
 #include "../../game/persistence/save_library.hpp"
+#include "../../game/simulation/pe32_gameplay_rules.hpp"
 #include "../gameplay-hud/control_groups.hpp"
 #include "../gameplay-hud/gameplay_hud.hpp"
 #include "../gameplay-hud/native_input_router.hpp"
@@ -72,6 +73,7 @@ struct PureNativeBattleOptions {
   std::optional<unsigned> quickBattlePlacesOfPower;
   std::optional<unsigned> quickBattleManaSprites;
   std::optional<unsigned> quickBattleArtefacts;
+  std::optional<unsigned> quickBattleGameTime;
   QString exitButtonText;
   std::optional<std::filesystem::path> replayPath;
   std::optional<std::filesystem::path> autoSaveReplayDir;
@@ -393,6 +395,7 @@ private:
   QShortcut *roofRemovalShortcut_ = nullptr;
   bool roofRemovalActive_ = false;
   QLabel *perfOverlay_ = nullptr;
+  mnm::game::Pe32BattleTimeLimitState battleTimeLimit_{};
   QLabel *loadingOverlay_ = nullptr;
   std::uint64_t lastPowerSiteAmbientPulses_ = 0u;
   bool performanceHudVisible_ = false;

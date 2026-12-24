@@ -481,6 +481,50 @@ void testWave5AndUpperBandGameplayRules() {
         require(dbgNot.timeSystem == Pe32AiTimeSystem::NotionalTime,
                 "0x004e5590 parses [DEBUG] NOTIONAL_TIME");
     }
+
+    // 3. 0x004db080 ScrollViewer::OpenScroll G01 (520x364 lazy backdrop) & G02 (anim null guard + 0x32d)
+    {
+        Pe32ScrollViewerState sv{};
+        int allocCalls = 0;
+        int allocW = 0, allocH = 0;
+        auto allocBackdrop = [&](std::int32_t w, std::int32_t h) -> std::int32_t {
+            ++allocCalls;
+            allocW = w;
+            allocH = h;
+            return 42;
+        };
+        // First open allocates 520x364 backdrop; null anim allocation safely guards without deref.
+        const auto failAnim = pe32OpenScrollViewer(sv, 3u, allocBackdrop, [](std::uint32_t) { return false; });
+        require(failAnim.allocatedBackdrop && !failAnim.reusedBackdrop && !failAnim.animConstructed &&
+                    failAnim.soundId == 0u && allocCalls == 1 && allocW == 520 && allocH == 364 &&
+                    sv.backdropHandle == 42 && !sv.animAllocated,
+                "0x004db169/0x004db1a0 lazy 520x364 backdrop alloc + null anim guard");
+        // Second open reuses backdrop handle != -1 and constructs anim + emits sound 0x32d.
+        const auto okOpen = pe32OpenScrollViewer(sv, 4u, allocBackdrop, [](std::uint32_t) { return true; });
+        require(!okOpen.allocatedBackdrop && okOpen.reusedBackdrop && okOpen.animConstructed &&
+                    okOpen.soundId == kPe32ScrollOpenSoundId && allocCalls == 1 &&
+                    sv.animAllocated && sv.openCount == 1u && sv.lastScrollId == 4u,
+                "0x004db169/0x004db1a0 reuses backdrop and constructs scroll anim + sound 0x32d");
+    }
+
+    // 4. 0x00470950 World::LoadBattleLevel G05 Quick-Battle / MP battle time-limit timer
+    {
+        const auto camp = pe32InitBattleTimeLimit(0, 10);
+        require(!camp.enabled && camp.totalTicks == 0u,
+                "0x00470b0c disables battle time-limit in campaign mode 0");
+        const auto unlimited = pe32InitBattleTimeLimit(1, 0);
+        require(!unlimited.enabled && unlimited.totalTicks == 0u,
+                "0x00470b14 disables battle time-limit when gameTime <= 0");
+        auto timed = pe32InitBattleTimeLimit(1, 5);
+        require(timed.enabled && timed.totalTicks == 5u * 60u * 20u &&
+                    timed.remainingTicks == timed.totalTicks && !timed.expired,
+                "0x00470b14 enables 20Hz countdown for QuickBattle mode 1 gameTime > 0");
+        timed.remainingTicks = 2u;
+        require(!pe32StepBattleTimeLimit(timed) && timed.remainingTicks == 1u && !timed.expired,
+                "battle timer decrements without expiring early");
+        require(pe32StepBattleTimeLimit(timed) && timed.remainingTicks == 0u && timed.expired,
+                "battle timer expires at remainingTicks == 0");
+    }
 }
 
 } // namespace

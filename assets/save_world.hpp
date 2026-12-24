@@ -1,5 +1,6 @@
 #pragma once
 #include "persistence.hpp"
+#include <functional>
 namespace mnm::assets {
 // Byte ranges into owned raw input, never legacy host pointers. Groups may overlap
 // their children; record extents are explicit and field semantics remain raw.
@@ -48,6 +49,37 @@ PersistenceResult<SavedWorld> decodeWorldState(const Bytes&,const WorldLimits& =
 PersistenceResult<SavedWorld> loadWorldState(AssetFile&,const WorldLimits& = {});
 // Explicit structural decoding, independent of the permissive envelope reader.
 PersistenceResult<SavedWorld> decodeSavedWorld(const SavedGame&,const WorldLimits& = {});
+
+// Exact Chaos.exe Creature::Load (0x00527310) G01 pre-load selection cleanup (0x00527321):
+// When primarySelected (+0x68) != 0, deselect creature, decrement selectedCount (0x6e984c),
+// and invoke HUD refresh; when == 0, proceed to secondary selection (+0x70) check.
+struct Pe32CreatureLoadSlotState {
+    bool primarySelected = false;   // creature+0x68
+    bool secondarySelected = false; // creature+0x70
+    std::uint32_t selectedCount = 0u; // 0x006e984c
+    bool hudRefreshed = false;
+};
+bool pe32PrepareCreatureLoadSelection(
+    Pe32CreatureLoadSlotState& slot,
+    const std::function<void()>& onHudRefresh = {});
+
+// Exact Chaos.exe Creature::Load (0x00527310) G04 species ANI bank loaded guard (0x00527898):
+// Tests cached bit for speciesId; if already cached binds directly, otherwise invokes
+// loadAniBank(speciesId) and returns false (-1 error) if loading fails.
+bool pe32EnsureCreatureSpeciesAniLoaded(
+    std::uint32_t speciesId,
+    std::uint32_t& loadedAniMask,
+    const std::function<bool(std::uint32_t)>& loadAniBank);
+
+// Exact Chaos.exe Creature::Save (0x00524df0) G01 checked binary serializer (0x00524e16):
+// Writes entry ID (+0x00), active (+0x04), and full PE32 creature record layout compatible
+// with Reader::creature; aborts immediately returning false (-1) on any short/failed write.
+bool encodeSavedWorldCreature(
+    const SavedWorldCreature& creature,
+    const std::function<bool(const void*, std::size_t)>& writeChecked,
+    bool active = true);
+PersistenceResult<SavedWorldCreature> decodeSavedWorldCreature(
+    const Bytes& bytes, const WorldLimits& limits = {});
 
 // Semantic original No-CD campaign save reader (version-20 envelope blocks).
 // Decodes statically verified wizard, spellbox controller, realm, and difficulty

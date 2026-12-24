@@ -149,7 +149,8 @@ void updateOwnerVisibility(
     const VisionRelations &relations, const VisionRelations &sharing,
     const std::function<bool(const VisibilityActor &, const VisibilityActor &)>
         &sight,
-    const std::function<unsigned(unsigned)> &phaseSlotIndex) {
+    const std::function<unsigned(unsigned)> &phaseSlotIndex,
+    const VisibilityNotifyCallbacks &notify) {
   const auto phases = state.capacity / 10;
   if (state.capacity < 10 || state.capacity > 125 ||
       actors.size() > state.capacity || state.phase >= phases)
@@ -157,9 +158,15 @@ void updateOwnerVisibility(
   for (const auto &a : actors)
     if (a.owner < 0 || a.owner >= 8 || a.direction >= 8)
       throw std::invalid_argument("visibility actor domain");
+  const bool hasLocalPlayer = (state.localPlayer >= 0 && state.localPlayer < 8);
   const auto phase = state.phase;
   for (auto &a : actors)
-    if (a.active)
+    if (a.active) {
+      // Exact Chaos.exe 0x0052b5e0 (G02): snapshot prior local-player visibility (+0x44)
+      // before timer decay when creature does not belong to localPlayer [0x644520].
+      if (hasLocalPlayer && a.owner != state.localPlayer) {
+        a.prevLocalVisible = (a.visible[unsigned(state.localPlayer)] != 0u);
+      }
       for (unsigned owner = 0; owner < 8; ++owner)
         if (int(owner) != a.owner &&
             !shared(relations, sharing, a.owner, owner)) {
@@ -168,6 +175,7 @@ void updateOwnerVisibility(
           if (!a.visible[owner])
             a.observer[owner] = -1;
         }
+    }
   if (++state.phase >= phases)
     state.phase = 0;
   for (unsigned i = 0; i < actors.size(); ++i) {
@@ -193,6 +201,25 @@ void updateOwnerVisibility(
           b.observer[owner] = -1;
         }
       b.observer[unsigned(a.owner)] = a.slot;
+    }
+  }
+  // Exact Chaos.exe 0x0052b7ea..0x0052b869 (G08): fire enemy-sighted (0x4d9890) when
+  // previously unseen living non-allied creature becomes visible to localPlayer, and
+  // enemy-lost (0x4d9ac0) when previously visible creature drops to 0.
+  if (hasLocalPlayer) {
+    const unsigned local = unsigned(state.localPlayer);
+    for (const auto &a : actors) {
+      if (!a.active || a.owner == state.localPlayer || a.type == 27)
+        continue;
+      if (relations[local][unsigned(a.owner)] != 0u)
+        continue;
+      const bool nowVisible = (a.visible[local] != 0u);
+      if (!a.prevLocalVisible) {
+        if (nowVisible && a.health > 0 && notify.onEnemySighted)
+          notify.onEnemySighted(a.slot);
+      } else if (!nowVisible && notify.onEnemyLost) {
+        notify.onEnemyLost(a.slot);
+      }
     }
   }
 }

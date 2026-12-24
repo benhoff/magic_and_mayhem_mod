@@ -75,6 +75,14 @@ Pe32WorldTickReport executePe32WorldTick(Pe32WorldTickState& state,
             report.executedPhases.push_back(phase);
     };
 
+    // Pre-Phase 1 (0x0046afd8, G01): cmp [esi+0xfd62], 0; jne 0x0046b0d8.
+    // Run first-tick lockstep/log bootstrap only on frame 0; skip directly to Phase 1 thereafter.
+    if (state.frameCounter == 0u) {
+        report.firstTickBootstrapRan = true;
+        if (callbacks.firstTickBootstrap)
+            callbacks.firstTickBootstrap();
+    }
+
     // Phase 1: Lockstep command drain BEFORE frameCounter / g_gameTick increment (0x0046b444).
     mark(Pe32WorldTickPhase::netProcessFrame);
     if (callbacks.netProcessFrame && !callbacks.netProcessFrame(state.frameCounter)) {

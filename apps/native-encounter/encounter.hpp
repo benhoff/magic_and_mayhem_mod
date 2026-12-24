@@ -313,7 +313,9 @@ void initializeCreatureProjectile(
     reconstruction::EffectPlacementRecord &placement,
     reconstruction::EffectTransitionState &movement);
 bool bounceType3Projectile(const cs::Continuation &, const Profile &,
-                           cs::NativeWizardEffect &effect);
+                           cs::NativeWizardEffect &effect,
+                           bool releaseOnExpire = true,
+                           const std::function<void(unsigned)> &onUnlinkCell = {});
 class SparseType3ProjectilePool {
 public:
   SparseType3ProjectilePool(const cs::Continuation &c, unsigned capacity);

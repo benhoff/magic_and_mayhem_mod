@@ -970,4 +970,61 @@ std::uint32_t pe32QuantizeBrainFeedbackBucket(float progressRatio) noexcept {
     return bucket;
 }
 
+Pe32ScrollViewerOpenOutcome pe32OpenScrollViewer(
+    Pe32ScrollViewerState& state,
+    std::uint32_t scrollId,
+    const std::function<std::int32_t(std::int32_t, std::int32_t)>& allocateBackdrop,
+    const std::function<bool(std::uint32_t)>& allocateAnimation) {
+    Pe32ScrollViewerOpenOutcome out;
+    // Exact 0x004db169 (G01): cmp [ebp+0x4], -1; jne reuse.
+    if (state.backdropHandle != -1) {
+        out.reusedBackdrop = true;
+    } else if (allocateBackdrop) {
+        const std::int32_t handle =
+            allocateBackdrop(kPe32ScrollBackdropWidth, kPe32ScrollBackdropHeight);
+        if (handle != -1) {
+            state.backdropHandle = handle;
+            out.allocatedBackdrop = true;
+        }
+    }
+    // Exact 0x004db1a0 (G02): null-guard scroll animation allocation (0x56d4e0).
+    if (!allocateAnimation || !allocateAnimation(scrollId)) {
+        state.animAllocated = false;
+        out.animConstructed = false;
+        return out;
+    }
+    state.animAllocated = true;
+    state.lastScrollId = scrollId;
+    state.lastSoundId = kPe32ScrollOpenSoundId;
+    ++state.openCount;
+    out.animConstructed = true;
+    out.soundId = kPe32ScrollOpenSoundId;
+    return out;
+}
+
+Pe32BattleTimeLimitState pe32InitBattleTimeLimit(std::int32_t gameMode,
+                                                 std::int32_t gameTimeMinutes) noexcept {
+    Pe32BattleTimeLimitState state;
+    // Exact 0x00470b0c..0x00470b20 (G05): only modes 1 (QuickBattle) and 2 (MP) with
+    // gameTime > 0 enable the countdown timer ([esi+0x10317] = 1).
+    if ((gameMode == 1 || gameMode == 2) && gameTimeMinutes > 0) {
+        const std::uint32_t clampedMinutes =
+            static_cast<std::uint32_t>(std::clamp<std::int32_t>(gameTimeMinutes, 1, 240));
+        state.enabled = true;
+        state.totalTicks = clampedMinutes * 60u * 20u;
+        state.remainingTicks = state.totalTicks;
+    }
+    return state;
+}
+
+bool pe32StepBattleTimeLimit(Pe32BattleTimeLimitState& state) noexcept {
+    if (!state.enabled || state.expired)
+        return state.expired;
+    if (state.remainingTicks > 0u)
+        --state.remainingTicks;
+    if (state.remainingTicks == 0u)
+        state.expired = true;
+    return state.expired;
+}
+
 } // namespace mnm::game

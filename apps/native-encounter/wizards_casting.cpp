@@ -588,7 +588,7 @@ void WizardFrame::projectiles() {
     };
     lower.bounce = [&](auto &, bool releaseOnExpire) {
       increment(s.bounces);
-      if (!bounceType3Projectile(c, profile, e) && releaseOnExpire)
+      if (!bounceType3Projectile(c, profile, e, releaseOnExpire) && releaseOnExpire)
         e.active = false;
     };
     lower.release = [&](auto &) { e.active = false; increment(s.expirations); };

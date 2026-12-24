@@ -269,6 +269,10 @@ bool Combat::deliverItemToWizard(m::AutonomousCreature &wiz, unsigned objectType
       aux->scrollEvents.push_back(
           CollectedScrollEvent{scrollId, wiz.ai.slot, wiz.ai.owner, c.native.tick});
     }
+    // Exact Chaos.exe 0x004db080 ScrollViewer::OpenScroll: play 3D pan sound 0x32d (813).
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::artifactAudio,
+            game::kPe32ScrollOpenSoundId, wiz.ai.slot, scrollId, wiz.ai.position});
     if (spellGrant > 0u)
       grantOwnerMana(wiz.ai.owner, 0u, spellGrant);
     if (spawnVisual) {
@@ -927,6 +931,21 @@ Combat::ArtifactUseOutcome Combat::executeArtifactEffect(m::AutonomousCreature &
                     ? 30
                     : 0;
           }
+        }
+        // Exact Chaos.exe 0x00467a2f..0x00467b26 (G08): if charmed creature is visible
+        // to local player [0x644520], emit (width * (height + 1) + 1) * 6 charm particles
+        // (type 0x19 = 25); skip when not visible to local player.
+        const int localOwner = p->native.maintenance.localOwner;
+        const bool visibleToLocal =
+            (localOwner >= 0 && localOwner < 8 &&
+             other.ai.visible[unsigned(localOwner)] != 0u);
+        const std::uint32_t charmParticles = game::pe32SyrinxCharmParticleCount(
+            visibleToLocal, other.width, other.height);
+        if (charmParticles > 0u) {
+          recordSimulationCue(
+              c, {0u, c.native.tick, SimulationCueKind::effectCue,
+                  game::kPe32SyrinxCharmParticleType, other.ai.slot,
+                  charmParticles, other.ai.position});
         }
         cs::updateNativeWorldPlannerSources(c);
         if (c.native.wizards)

@@ -181,8 +181,17 @@ void initializeType3Projectile(
 }
 
 bool bounceType3Projectile(const cs::Continuation &c, const Profile &profile,
-                           cs::NativeWizardEffect &effect) {
+                           cs::NativeWizardEffect &effect,
+                           bool releaseOnExpire,
+                           const std::function<void(unsigned)> &onUnlinkCell) {
   // Exact Chaos.exe 0x0048ee40 -> 0x004f6ae0 ricochet reflection & bounce decrement.
+  // G1 (0x0048ee4f): when releaseOnExpire (arg0) != 0, unlink effect from previous
+  // cell effect list (0x00488330); when == 0, skip unlinking.
+  if (releaseOnExpire) {
+    if (onUnlinkCell)
+      onUnlinkCell(effect.placement.cell);
+    effect.placement.next = r::NoEffect;
+  }
   const auto dims = c.world.dimensions;
   const unsigned w = unsigned(dims.x), h = unsigned(dims.y), l = unsigned(dims.z);
   const auto terrainCount = profile.native.terrain.size();
@@ -257,8 +266,11 @@ bool bounceType3Projectile(const cs::Continuation &c, const Profile &profile,
       nextParams[5] = unsigned(ricochet.nextTargetSub.z);
       // Preserve nextParams[6] (creator slot) per 0x0048ee40; only clear hit target.
       nextParams[7] = UINT32_MAX;
+      const unsigned savedNext = effect.placement.next;
       initializeType3Projectile(c, nextParams, effect.placement,
                                 effect.movement.movement);
+      if (!releaseOnExpire)
+        effect.placement.next = savedNext;
       effect.movement.candidate = r::NoCreature;
       reflectedUpdated = true;
     }

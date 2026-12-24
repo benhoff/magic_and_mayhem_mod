@@ -586,9 +586,34 @@ void pulseFireZone(ZoneTickContext &ctx) {
           ctx.profile.navigationSeal.empty() ||
           (nextCell.x >= 1 && nextCell.x < dims.x - 1 &&
            nextCell.y >= 1 && nextCell.y < dims.y - 1);
-      if (insideBorder &&
-          std::find(ctx.ex.trailCells.begin(), ctx.ex.trailCells.end(), nextCell) ==
-              ctx.ex.trailCells.end()) {
+      bool alreadyBurning =
+          std::find(ctx.ex.trailCells.begin(), ctx.ex.trailCells.end(), nextCell) !=
+          ctx.ex.trailCells.end();
+      unsigned freeSlot = UINT32_MAX;
+      for (unsigned si = 0u; si < ctx.s.effects.size(); ++si) {
+        const auto &ef = ctx.s.effects[si];
+        if (!ef.active) {
+          if (freeSlot == UINT32_MAX)
+            freeSlot = si;
+        } else if (ef.spell == 58u && ef.extended && ef.extended->aim == nextCell) {
+          alreadyBurning = true;
+        }
+      }
+      // Exact Chaos.exe 0x0048a62f (G07): abort Fire 0x0e spawn if effect pool is exhausted;
+      // otherwise initialize an independent Fire EffectType 0x0e at nextCell.
+      if (insideBorder && !alreadyBurning && freeSlot != UINT32_MAX) {
+        auto &child = ctx.s.effects[freeSlot];
+        const unsigned gen = child.generation;
+        child = {};
+        child.generation = gen;
+        increment(child.generation);
+        child.active = true;
+        child.spell = 58u;
+        cs::NativeExtendedEffect cex = ctx.ex;
+        cex.aim = nextCell;
+        cex.trailCells.clear();
+        cex.trailCells.push_back(nextCell);
+        child.extended = std::move(cex);
         ctx.ex.trailCells.push_back(nextCell);
         markFireCellHazardFlags(ctx.c, ctx.profile, nextCell);
       }
@@ -756,10 +781,36 @@ void pulseStickyHazardZone(ZoneTickContext &ctx) {
       const bool insideBorder =
           wrapToroidal || (nextCell.x >= 1 && nextCell.x < dims.x - 1 &&
                            nextCell.y >= 1 && nextCell.y < dims.y - 1);
-      // Exact InitEffect(0x19) 0x004954b0 flag 0x20 guard: do not duplicate existing blob cells.
-      if (insideBorder &&
-          std::find(ctx.ex.trailCells.begin(), ctx.ex.trailCells.end(), nextCell) ==
-              ctx.ex.trailCells.end()) {
+      bool alreadyHasBlob =
+          std::find(ctx.ex.trailCells.begin(), ctx.ex.trailCells.end(), nextCell) !=
+          ctx.ex.trailCells.end();
+      unsigned freeSlot = UINT32_MAX;
+      for (unsigned si = 0u; si < ctx.s.effects.size(); ++si) {
+        const auto &ef = ctx.s.effects[si];
+        if (!ef.active) {
+          if (freeSlot == UINT32_MAX)
+            freeSlot = si;
+        } else if (ef.spell == 33u && ef.extended && ef.extended->aim == nextCell) {
+          alreadyHasBlob = true;
+        }
+      }
+      // Exact Chaos.exe 0x0048ac3e (G07): abort spread after PRNG draw if effect pool is
+      // full; otherwise spawn independent child EffectType 0x19 with decayed duration
+      // (parentInitialDuration - SpellStrength) and 0x004954b0 flag 0x20 dedup guard.
+      if (insideBorder && !alreadyHasBlob && freeSlot != UINT32_MAX) {
+        auto &child = ctx.s.effects[freeSlot];
+        const unsigned gen = child.generation;
+        child = {};
+        child.generation = gen;
+        increment(child.generation);
+        child.active = true;
+        child.spell = 33u;
+        cs::NativeExtendedEffect cex = ctx.ex;
+        cex.aim = nextCell;
+        cex.remainingTicks = unsigned(std::max<int>(1, spread.childDuration));
+        cex.trailCells.clear();
+        cex.trailCells.push_back(nextCell);
+        child.extended = std::move(cex);
         ctx.ex.trailCells.push_back(nextCell);
       }
     }
@@ -1489,9 +1540,18 @@ void pulseGuardianTotem(ZoneTickContext &ctx) {
           : int(ctx.desc.defaultDuration);
   const std::int32_t maxSubRange =
       static_cast<std::int32_t>(std::max<int>(int(ctx.ex.radius), std::max(1, spellDurRange))) << 5;
+  // Exact Chaos.exe 0x00490f68..0x00490f91 (G03): incremental cursor batching
+  // cursor + floor(Data1 * 125 / 100), clamped at 125 (0x7d) with cursor wrap to 0.
+  const int guardianData1 = spellData1(ctx.profile, ctx.desc.spellId, ctx.desc.defaultData1);
+  const auto scanBatch =
+      game::pe32ComputeGuardianScanBatch(ctx.ex.hopsRemaining, guardianData1);
+  ctx.ex.hopsRemaining = scanBatch.nextCursor;
+  const std::size_t scanEnd =
+      std::min<std::size_t>(scanBatch.endSlot, ctx.c.world.creatures.size());
   m::AutonomousCreature *bestTarget = nullptr;
   int bestDist = 2000; // Exact 0x00490f20 (0x7d0)
-  for (auto &a : ctx.c.world.creatures) {
+  for (std::size_t idx = scanBatch.startSlot; idx < scanEnd; ++idx) {
+    auto &a = ctx.c.world.creatures[idx];
     if (!living(a) || isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner))
       continue;
     const std::int32_t halfW = static_cast<std::int32_t>(std::max(1u, a.width)) * 16;

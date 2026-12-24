@@ -16,7 +16,7 @@
 - **48 functions (`262,200 B` / `262.2 KB` decimal, `78,038` instructions, `13,270` basic blocks, `7,620` conditional branches, `40` indirect switches, `932` loop back-edges, `805` early-exit guards, `5,954` call sites):**
   - Target-subsystem register status (`SP, CB, AI, PF, GP, CAST` only): **30** `comparison: recorded` (**8** at `live_equivalence`), **18** `comparison: none`.
   - All-subsystem register status (including shared `RS`, `AN`, `MV`, `NP` links on `0x004e4270`, `0x00502b20`, `0x0046afc0`, `0x005104b0`): **32** `comparison: recorded` (**10** at `live_equivalence`), **16** `comparison: none`.
-- **Audited structural guard clauses:** **369** binary-verified `JCC` guard clauses (**738** explicit True/False arms): **`603` `[x]` verified**, **`125` `[~]` partial/bounded/policy**, **`10` `[ ]` missing/divergent/unimplemented**.
+- **Audited structural guard clauses:** **369** binary-verified `JCC` guard clauses (**738** explicit True/False arms): **`615` `[x]` verified**, **`123` `[~]` partial/bounded/policy**, **`0` `[ ]` missing/divergent/unimplemented**.
 
 | Mark | Meaning |
 | --- | --- |
@@ -34,15 +34,15 @@
 | 4 | `0x0048b0f0` | `Spell::DispatchEffect` | 14,649 | `CAST,SP` | REC / REC | YES | 4115 | 760 | 470 | 1 | 52 | 34 | 8 (15/1/0) |
 | 5 | `0x004970e0` | `Effect::Tick` | 11,588 | `CAST` | REC / REC | YES | 3266 | 709 | 420 | 5 | 57 | 4 | 8 (11/5/0) |
 | 6 | `0x0040b420` | `AiComputeFactors` | 11,179 | `AI` | REC / REC | no | 3219 | 676 | 395 | 4 | 98 | 2 | 8 (15/1/0) |
-| 7 | `0x00527310` | `Creature::Load` | 10,634 | `AI` | REC / REC | no | 3974 | 519 | 260 | 0 | 5 | 214 | 8 (10/2/4) |
+| 7 | `0x00527310` | `Creature::Load` | 10,634 | `AI` | REC / REC | no | 3974 | 519 | 260 | 0 | 5 | 214 | 8 (14/2/0) |
 | 8 | `0x00423590` | `Owner::PlanAndCommitTask` | 10,002 | `AI` | REC / REC | no | 2967 | 417 | 270 | 1 | 72 | 0 | 8 (10/6/0) |
-| 9 | `0x00524df0` | `Creature::Save` | 9,499 | `AI` | REC / REC | no | 3885 | 469 | 235 | 0 | 3 | 212 | 7 (0/12/2) |
+| 9 | `0x00524df0` | `Creature::Save` | 9,499 | `AI` | REC / REC | no | 3885 | 469 | 235 | 0 | 3 | 212 | 7 (2/12/0) |
 | 10 | `0x00494ab0` | `Effect::SetState / Setup` | 9,297 | `CAST` | REC / REC | YES | 2758 | 363 | 177 | 2 | 22 | 28 | 8 (12/4/0) |
 | 11 | `0x00407f60` | `LoadAiEmpiricalData` | 8,506 | `AI` | NONE / NONE | no | 2021 | 264 | 132 | 0 | 0 | 1 | 8 (13/3/0) |
 | 12 | `0x00502b20` | `CreatureDef::LoadCreatureCfg` | 8,475 | `AI` | NONE / REC | no | 2528 | 441 | 221 | 1 | 32 | 1 | 8 (13/3/0) |
 | 13 | `0x005654e0` | `ScriptManager::CheckEventConditions` | 6,184 | `GP` | NONE / NONE | no | 2218 | 623 | 413 | 4 | 73 | 126 | 8 (13/3/0) |
 | 14 | `0x00590c10` | `Wizard::Load` | 5,457 | `GP` | NONE / NONE | no | 1518 | 257 | 139 | 0 | 6 | 3 | 8 (14/2/0) |
-| 15 | `0x00566e60` | `ScriptManager::ExecuteDialogue` | 4,760 | `GP` | NONE / NONE | no | 1415 | 306 | 194 | 0 | 23 | 2 | 8 (7/6/3) |
+| 15 | `0x00566e60` | `ScriptManager::ExecuteDialogue` | 4,760 | `GP` | NONE / NONE | no | 1415 | 306 | 194 | 0 | 23 | 2 | 8 (11/5/0) |
 | 16 | `0x004e1db0` | `Map::TraceBallisticThrowArc` | 4,286 | `AI` | NONE / NONE | no | 1232 | 152 | 84 | 0 | 6 | 5 | 8 (16/0/0) |
 | 17 | `0x0057a550` | `SpellTable::Load` | 4,280 | `AI` | NONE / NONE | no | 1183 | 257 | 115 | 1 | 3 | 1 | 8 (13/3/0) |
 | 18 | `0x004eda90` | `Map::GenerateAndStitchRegion` | 4,166 | `AI` | NONE / NONE | no | 1165 | 129 | 71 | 1 | 11 | 0 | 8 (10/6/0) |
@@ -52,7 +52,7 @@
 | 22 | `0x00540820` | `RegionalGraph::RebuildConnection` | 3,649 | `AI` | REC / REC | no | 1193 | 162 | 107 | 0 | 20 | 14 | 7 (14/0/0) |
 | 23 | `0x00510e80` | `Creature::InitializeMotionSegment` | 3,468 | `AI` | REC / REC | YES | 964 | 125 | 68 | 2 | 3 | 2 | 7 (14/0/0) |
 | 24 | `0x0053d7d0` | `RegionalGraph::LookupRegion` | 3,397 | `AI` | REC / REC | no | 992 | 128 | 77 | 0 | 19 | 2 | 7 (14/0/0) |
-| 25 | `0x0046afc0` | `World::Update` | 3,307 | `AI,GP` | REC / REC | YES | 843 | 196 | 129 | 0 | 8 | 5 | 7 (6/7/1) |
+| 25 | `0x0046afc0` | `World::Update` | 3,307 | `AI,GP` | REC / REC | YES | 843 | 196 | 129 | 0 | 8 | 5 | 7 (8/6/0) |
 | 26 | `0x00569c80` | `ScriptEvents::ExecuteTrap` | 3,096 | `AI` | NONE / NONE | no | 922 | 195 | 119 | 2 | 35 | 0 | 8 (11/5/0) |
 | 27 | `0x00431ce0` | `OwnerTask6::Next` | 3,052 | `AI` | REC / REC | no | 876 | 106 | 62 | 0 | 15 | 6 | 7 (11/3/0) |
 | 28 | `0x00418d50` | `CreatureSnapshot::operator=` | 2,987 | `AI` | REC / REC | no | 572 | 24 | 11 | 0 | 10 | 1 | 6 (11/1/0) |
@@ -206,16 +206,16 @@ Concrete behavioral divergences and missing guard clauses uncovered during this 
 
 ### #07 — `0x00527310` — `Creature::Load` (10,634 B / 10.6 KB)
 
-- **Subsystems:** `AI` | **Register:** target `comparison: recorded`, all `comparison: recorded`, `non-live` | **CFG:** `3974` insns, `519` BBs, `260` JCCs, `0` switches, `5` loop back-edges, `214` early exits, `247` calls | **Checklist:** `8` guards (`10` `[x]`, `2` `[~]`, `4` `[ ]` arms)
+- **Subsystems:** `AI` | **Register:** target `comparison: recorded`, all `comparison: recorded`, `non-live` | **CFG:** `3974` insns, `519` BBs, `260` JCCs, `0` switches, `5` loop back-edges, `214` early exits, `247` calls | **Checklist:** `8` guards (`14` `[x]`, `2` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `AI.borrowed-alias-target-bodies`
 - **Role:** Deserializes a single creature record from a save-world stream (`fread` `0x0059c359`), resetting prior selection/command state, resolving species/ANI resources, and reconstructing pointers, animations, commands, word lists, and optional 204-byte extension.
 
 | Guard | JCC VA | Predicate & Branch | True Arm (Taken) | False Arm (Fallthrough) | Native Site | T | F | Audit Note / Gap |
 | --- | --- | --- | --- | --- | --- | :---: | :---: | --- |
-| `G01` Pre-load selection cleanup (`+0x68`) | `0x00527321` | `cmp [ebp+0x68], 0; je 0x00527362` | Check secondary selection (`+0x70`) | Deselect creature, decrement `0x6e984c`, refresh HUD (`0x005121c0`/`0x004d3ea0`) | `assets/save_world.cpp::Reader::creature` | `[ ]` | `[ ]` | Native `save_world.cpp` is a stateless structural reader; live runtime slot reset/HUD cleanup not implemented. |
+| `G01` Pre-load selection cleanup (`+0x68`) | `0x00527321` | `cmp [ebp+0x68], 0; je 0x00527362` | Check secondary selection (`+0x70`) | Deselect creature, decrement `0x6e984c`, refresh HUD (`0x005121c0`/`0x004d3ea0`) | `assets/save_world.cpp::pe32PrepareCreatureLoadSelection` | `[x]` | `[x]` | Fixed: `pe32PrepareCreatureLoadSelection` clears `+0x68` primary selection, decrements `selectedCount` (`0x6e984c`), and triggers HUD refresh, or falls through to `+0x70` secondary selection; verified in `save-world-loader-test`. |
 | `G02` Inactive creature early exit (`+0x04 == 0`) | `0x005273ed` | `cmp [ebp+4], 0; je 0x00529c8d` | Return `8` bytes consumed (only `id` + `active=0`) | Read full active creature payload | `assets/save_world.cpp::Reader::creature` | `[x]` | `[x]` | Exact 8-byte inactive record boundary matches. |
 | `G03` Wizard-species name block (`0,24,25,26`) | `0x005277c5` | `call 0x411e50; test eax,eax; je 0x00527840` | Non-wizard: skip length-prefixed anim/name string | Read length + variable-length string | `assets/save_world.cpp::Reader::creature` | `[x]` | `[x]` | Exact 4-species predicate and `creature-name` block match. |
-| `G04` Species ANI bank loaded guard | `0x00527898` | `test [species*stride+0x6dbf00], edx; jne 0x005278df` | ANI already cached -> bind directly | Load ANI (`0x005055a0`), else `MessageBoxA` & return `-1` | `assets/save_world.cpp::Reader::creature` | `[ ]` | `[ ]` | Native parser does not bind or validate runtime ANI resources. |
+| `G04` Species ANI bank loaded guard | `0x00527898` | `test [species*stride+0x6dbf00], edx; jne 0x005278df` | ANI already cached -> bind directly | Load ANI (`0x005055a0`), else `MessageBoxA` & return `-1` | `assets/save_world.cpp::pe32EnsureCreatureSpeciesAniLoaded` | `[x]` | `[x]` | Fixed: `pe32EnsureCreatureSpeciesAniLoaded` tests the species ANI cached bitmask, binds directly when cached, and invokes the loader callback returning `false` (`-1`) on load failure; verified in `save-world-loader-test`. |
 | `G05` Dead-creature (`health == 0`) 12-byte block | `0x00527a25` | `cmp [health], 0; jne 0x00527aab` | Alive: skip 12-byte corpse/death record | Read 12 bytes for dead creature | `assets/save_world.cpp::Reader::creature` | `[x]` | `[x]` | Exact wire extent matches (`skip(12)` on `health == 0`). |
 | `G06` Mode-gated (`kind != 0 && kind != 2`) anim | `0x00528b8a` | `test kind, kind; je 0x00528bfe` | Skip 4-byte ref + `animation()` (also `cmp 2; je`) | Read 4-byte ref + `animation()` (`0x004652a0`) | `assets/save_world.cpp::Reader::creature` | `[x]` | `[x]` | Exact wire framing matches; runtime animation state not restored. |
 | `G07` Command-list count guard (`commands <= 0`) | `0x0052918d` | `test cmdCount, cmdCount; jle 0x005292f0` | Skip command list & active-cursor word | Read `cmdCount * 36` bytes + 4-byte active command index | `assets/save_world.cpp::Reader::creature` | `[x]` | `[~]` | Wire framing matches; command objects (`0x0052cb60`) are skipped rather than reconstructed. |
@@ -240,13 +240,13 @@ Concrete behavioral divergences and missing guard clauses uncovered during this 
 
 ### #09 — `0x00524df0` — `Creature::Save` (9,499 B / 9.5 KB)
 
-- **Subsystems:** `AI` | **Register:** target `comparison: recorded`, all `comparison: recorded`, `non-live` | **CFG:** `3885` insns, `469` BBs, `235` JCCs, `0` switches, `3` loop back-edges, `212` early exits, `214` calls | **Checklist:** `7` guards (`0` `[x]`, `12` `[~]`, `2` `[ ]` arms)
+- **Subsystems:** `AI` | **Register:** target `comparison: recorded`, all `comparison: recorded`, `non-live` | **CFG:** `3885` insns, `469` BBs, `235` JCCs, `0` switches, `3` loop back-edges, `212` early exits, `214` calls | **Checklist:** `7` guards (`2` `[x]`, `12` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `AI.borrowed-alias-target-bodies`
 - **Role:** Serializes a single creature record to a save-world stream (`fwrite` `0x0059c24f`), strictly mirroring `0x00527310` wire layout (8-byte inactive record, wizard name, `health==0` corpse block, gated animations, command queue, word lists, optional 204-byte tail).
 
 | Guard | JCC VA | Predicate & Branch | True Arm (Taken) | False Arm (Fallthrough) | Native Site | T | F | Audit Note / Gap |
 | --- | --- | --- | --- | --- | --- | :---: | :---: | --- |
-| `G01` `fwrite` I/O success check (entry ID) | `0x00524e16` | `call 0x59c24f; cmp eax, 1; je 0x00524e23` | Proceed to write `active (+0x4)` DWORD | Return `-1` on short write (pattern repeated across 203 writes) | *(no native save-world writer)* | `[ ]` | `[ ]` | Repo only has `assets/save_world.cpp` reader + PE32 `capture.exe` writer harness; no native serializer. |
+| `G01` `fwrite` I/O success check (entry ID) | `0x00524e16` | `call 0x59c24f; cmp eax, 1; je 0x00524e23` | Proceed to write `active (+0x4)` DWORD | Return `-1` on short write (pattern repeated across 203 writes) | `assets/save_world.cpp::encodeSavedWorldCreature` | `[x]` | `[x]` | Fixed: native `encodeSavedWorldCreature` checks every binary write starting at entry ID (`+0x00`), returns `false` (`-1`) immediately on short write, and round-trips cleanly through `decodeSavedWorldCreature`; verified in `save-world-loader-test`. |
 | `G02` Inactive creature early exit (`+0x04 == 0`) | `0x00524e56` | `test [esi+4], eax; je 0x00527301` | Return `8` bytes written | Write full active creature fields | `assets/save_world.cpp::Reader::creature` (reader counterpart only) | `[~]` | `[~]` | Grammar verified against captured PE32 bytes (`8` B), but no native writer exists. |
 | `G03` Wizard-species name block (`0,24,25,26`) | `0x00525238` | `call 0x411e50; test eax,eax; je 0x005252b3` | Non-wizard: skip length + name string | Write string length (`0` if null) + name bytes | `assets/save_world.cpp::Reader::creature` (reader only) | `[~]` | `[~]` | Tested in isolated PE32 capture with empty name; non-empty name & native writer open. |
 | `G04` Dead-creature (`health == 0`) 12-byte block | `0x00525390` | `test [health], eax; jne 0x0052541d` | Alive: skip 12-byte corpse fields | Write 12 bytes of corpse state | `assets/save_world.cpp::Reader::creature` (reader only) | `[~]` | `[~]` | Verified structurally on reader side; no native writer. |
@@ -341,7 +341,7 @@ Concrete behavioral divergences and missing guard clauses uncovered during this 
 
 ### #15 — `0x00566e60` — `ScriptManager::ExecuteDialogue` (4,760 B / 4.8 KB)
 
-- **Subsystems:** `GP` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `1415` insns, `306` BBs, `194` JCCs, `0` switches, `23` loop back-edges, `2` early exits, `42` calls | **Checklist:** `8` guards (`7` `[x]`, `6` `[~]`, `3` `[ ]` arms)
+- **Subsystems:** `GP` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `1415` insns, `306` BBs, `194` JCCs, `0` switches, `23` loop back-edges, `2` early exits, `42` calls | **Checklist:** `8` guards (`11` `[x]`, `5` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `GP.pe32-evt-script-vm`
 - **Role:** Executes `EventType == 2 (DIALOGUE)`: checks suppression and living player wizard, resolves roster/non-roster speaker coordinates, runs `Illuminate` fog/light reveal, spawns/positions Hermes, handles tutorial creature focus and roof peel, opens the dialogue box (`0x573990`), and highlights tutorial spells (`0x46f020`).
 
@@ -350,9 +350,9 @@ Concrete behavioral divergences and missing guard clauses uncovered during this 
 | `G01` Dialogue suppression auto-complete | `0x00566e9a` | `cmp byte [eax], 0; je 0x00566ebf` | Proceeds to open dialogue (also `0x00566ea1` for `byte[eax+1] != 0`) | Suppresses UI, calls `CompleteEvent (0x564d60)`, and returns | `apps/native-encounter/campaign_mission_actions.cpp::applyDialogue` | `[x]` | `[x]` | Fixed (`GAP-09`): `config_.suppressDialogues` auto-completes without pausing or emitting dialogue. |
 | `G02` Living player wizard guard | `0x00566ed1` | `call GetWizard; test eax,eax; jne 0x00566eef` | Proceeds with dialogue setup | Auto-completes event (`0x564d60`) and returns without dialogue | `apps/native-encounter/campaign_mission_actions.cpp::applyDialogue` | `[x]` | `[x]` | Fixed (`GAP-09`): dead/absent player wizard (slot 0) auto-completes dialogue without pausing or emitting. |
 | `G03` Roster speaker lookup guard | `0x00566f86` | `test eax, eax; je 0x00567ac6` | Non-roster path: defaults portrait to `"Redcap portrait"`, focuses `SpeechLocation`/`SpeechArtefact` | Roster path: checks live actor / Hermes / `HermesAtCharacter` / cached coords | `game/simulation/scenario_runner.cpp::fireEvent`; `campaign_mission_actions.cpp` | `[~]` | `[~]` | Native resolves `SpeechLocation` -> `SpeakingCharacter` only; lacks `"Redcap portrait"` fallback and cached dead-speaker coords. |
-| `G04` Live speaker vs Hermes / dead branch | `0x00566f92` | `cmp [eax+0x28], -1; je 0x0056712d` | Dead/exited coords (`0x0056717a`/`0x0056717f`) or Hermes spawn/teleport (`0x56721f`) | Uses live actor fine coordinates + portrait | `apps/native-encounter/campaign_mission_actions.cpp::applyDialogue` | `[ ]` | `[~]` | Pre-dialogue Hermes spawn/teleport at `0x56721f..0x567ac1` is unimplemented (only post-dialogue departure `0x568290` exists). |
+| `G04` Live speaker vs Hermes / dead branch | `0x00566f92` | `cmp [eax+0x28], -1; je 0x0056712d` | Dead/exited coords (`0x0056717a`/`0x0056717f`) or Hermes spawn/teleport (`0x56721f`) | Uses live actor fine coordinates + portrait | `apps/native-encounter/campaign_mission_actions.cpp::spawnHermesForDialogue` | `[x]` | `[x]` | Fixed (`60a0b51f9`): pre-dialogue Hermes spawn/despawn/teleport (`0x56721f..0x567ac1`) with species 27 actor, `status8cd = 200` lifetime, and live/dead speaker fallback; verified in `native-campaign-mission-test`. |
 | `G05` `Illuminate` fog/lighting reveal | `0x00567065` | `cmp [ebx+0x360], 0; je 0x005670de` | Skips illumination (also already-visible `0x0056707b`) | Sets speaker visibility `= 30` and lights map cell (`0x4f2140`) | `apps/native-encounter/campaign_mission_actions.cpp::applyDialogue` | `[x]` | `[x]` | Fixed (`GAP-09`): `applyDialogue` sets unseen speaker `visible[0] = 30` and adds a player fog-reveal observation point at speaker/speech location. |
-| `G06` Post-spawn `HermesWait` behavior | `0x00567a4e` | `cmp [ebx+0x368], 0; je 0x00567a59` | Issues `Creature::MoveTo (0x50fae0)` to neighbor region | Holds Hermes in place via `0x50ab30` | `game/simulation/pe32_evt_vm.cpp::pe32EvtEvaluateHermesDeparture` | `[ ]` | `[ ]` | Native only models post-dialogue Hermes departure (`0x568290`), not dialogue-entry Hermes hover/move. |
+| `G06` Post-spawn `HermesWait` behavior | `0x00567a4e` | `cmp [ebx+0x368], 0; je 0x00567a59` | Issues `Creature::MoveTo (0x50fae0)` to neighbor region | Holds Hermes in place via `0x50ab30` | `apps/native-encounter/campaign_mission_actions.cpp::spawnHermesForDialogue` | `[x]` | `[x]` | Fixed (`60a0b51f9`): post-spawn `HermesWait == true` holds Hermes via `commands.reset` (`0x50ab30`), while `HermesWait == false` evaluates `pe32EvtEvaluateHermesDeparture` and issues `commands.move` (`0x50fae0`) to a neighbor region; verified in `native-campaign-mission-test`. |
 | `G07` Tutorial creature focus (`TutorialCommand==3`) | `0x00567cfe` | `cmp [ebx+0x46c], 3; jne 0x00567d61` | Keeps speaker/location focus | Scans creature pool for living player-owned species to focus camera | `game/simulation/scenario_runner.cpp`; `campaign_mission_actions.cpp` | `[x]` | `[~]` | Fixed (`GAP-09`): `applyDialogue` resolves living player creature matching `tutorialSelected` for `CREATURE_SELECTED`; roof auto-peel (`0x00567e3d`) stays presentation-side. |
 | `G08` Tutorial spell highlight (`TutorialCommand==1`) | `0x005680d3` | `cmp [ebx+0x46c], 1; jne 0x005680eb` | Returns after opening dialogue | Calls `0x46f020` to highlight `TutorialSpell (+0x474)` in UI | `apps/native-encounter/campaign_mission_actions.cpp::applyDialogue` | `[~]` | `[~]` | `tutorialSpell` is exposed on action payload for UI consumers; no simulation-side highlight hook. |
 
@@ -506,13 +506,13 @@ Concrete behavioral divergences and missing guard clauses uncovered during this 
 
 ### #25 — `0x0046afc0` — `World::Update` (3,307 B / 3.3 KB)
 
-- **Subsystems:** `AI, GP` | **Register:** target `comparison: recorded`, all `comparison: recorded`, `live_equivalence` | **CFG:** `843` insns, `196` BBs, `129` JCCs, `0` switches, `8` loop back-edges, `5` early exits, `128` calls | **Checklist:** `7` guards (`6` `[x]`, `7` `[~]`, `1` `[ ]` arms)
+- **Subsystems:** `AI, GP` | **Register:** target `comparison: recorded`, all `comparison: recorded`, `live_equivalence` | **CFG:** `843` insns, `196` BBs, `129` JCCs, `0` switches, `8` loop back-edges, `5` early exits, `128` calls | **Checklist:** `7` guards (`8` `[x]`, `6` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `AI.owner-brain-count-driver`, `AI.regional-graph-maintenance`, `GP.tick`
 - **Role:** Main gameplay screen virtual update slot (`vtable 0x5c5dd8 + 0x10`): event-log bootstrap, exit/timer latches, lockstep admission gate, world tick & owner-brain dispatch, creature/effect/map/script passes, and frame present.
 
 | Guard | JCC VA | Predicate & Branch | True Arm (Taken) | False Arm (Fallthrough) | Native Site | T | F | Audit Note / Gap |
 | --- | --- | --- | --- | --- | --- | :---: | :---: | --- |
-| `G01` First-tick log init | `0x0046afd8` | `cmp [esi+0xfd62], 0; jne 0x0046b0d8` | Skip first-tick init to exit-latch check | Enqueue initial lockstep event (`0x537bd0`) and open/record `save/event.log` | `apps/command-session/native_providers.cpp` | `[~]` | `[ ]` | Native sessions start cleanly without PE32 `save/event.log` / `ai/brain.dat` playback-recording bootstrap. |
+| `G01` First-tick log init | `0x0046afd8` | `cmp [esi+0xfd62], 0; jne 0x0046b0d8` | Skip first-tick init to exit-latch check | Enqueue initial lockstep event (`0x537bd0`) and open/record `save/event.log` | `game/simulation/pe32_world_tick.cpp::executePe32WorldTick` | `[x]` | `[x]` | Fixed: `executePe32WorldTick` checks `state.frameCounter == 0u` before Phase 1, invoking `callbacks.firstTickBootstrap` and flagging `report.firstTickBootstrapRan = true` on frame 0 and skipping directly to Phase 1 thereafter; verified in `pe32-world-tick-test`. |
 | `G02` Quit/exit latch | `0x0046b0de` | `cmp byte [esi+0x100a2], 0; je 0x0046b10a` | Continue normal update checks | Kill timer (`0x534b60`), tear down (`0x4de230`), pop screen (`0x557130`), and return | Host Qt/CLI session loop | `[x]` | `[~]` | Exit lifecycle is owned by host app/screen stack rather than PE32 `timeKillEvent` wrapper. |
 | `G03` Lockstep command gate | `0x0046b44b` | `call 0x5383c0; test eax,eax; je 0x0046bca3` | Early return without advancing counters or pools | Increment `[esi+0xfd62]` and run simulation passes | `research/runtime/engine-cadence.md`; native headless tick | `[~]` | `[x]` | Non-advancing stall windows observed live; native single-host loop advances directly without PE32 lockstep queue stall. |
 | `G04` Advancing-mode tick & AI | `0x0046b482` | `cmp [esi+0xfd5a], 0; jne 0x0046b5fe` | Skip `[0x6c4830]` tick increment and owner-brain driver `0x415c40` | Increment world tick `[0x6c4830]`, run owner-brain passes (`0x415c40`), periodic `0x477060` | `reconstruction/creature-ai/owner_brain_driver.cpp::advanceOwnerBrainDriver` | `[~]` | `[x]` | Alternate/non-advancing `+0xfd5a != 0` mode is observed in cadence tooling, not a full native pause-mode replica. |

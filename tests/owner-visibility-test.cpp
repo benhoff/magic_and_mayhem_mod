@@ -351,6 +351,41 @@ int main(int argc, char **argv) try {
   }
   need(visible && hidden && shared && expired && locked && rays,
        "missing visibility witnesses");
+  // Exact Chaos.exe 0x0052b540 G02 (0x0052b5e0) & G08 (0x0052b81f):
+  // Local-player prior-visibility latch (+0x44) and enemy-sighted (0x4d9890) /
+  // enemy-lost (0x4d9ac0) UI notifications.
+  {
+    m::VisibilityState locState{10, 0, 0}; // localPlayer = owner 0, phases = 1
+    m::VisionRelations rel{}, shr{};
+    rel[0][0] = 2;
+    rel[1][1] = 2;
+    std::vector<m::VisibilityActor> actors(2);
+    actors[0].slot = 0; actors[0].owner = 0; actors[0].type = 0;
+    actors[0].active = true; actors[0].health = 200;
+    actors[0].visible[0] = 30;
+    actors[1].slot = 1; actors[1].owner = 1; actors[1].type = 10;
+    actors[1].active = true; actors[1].health = 100;
+    actors[1].visible[0] = 0; actors[1].visible[1] = 30;
+
+    std::vector<int> sighted, lost;
+    m::VisibilityNotifyCallbacks notify;
+    notify.onEnemySighted = [&](int s) { sighted.push_back(s); };
+    notify.onEnemyLost = [&](int s) { lost.push_back(s); };
+
+    // Tick 1: owner 0 spots enemy slot 1 -> prevLocalVisible was false, now visible -> onEnemySighted(1).
+    m::updateOwnerVisibility(locState, actors, rel, shr,
+                             [](const auto &, const auto &) { return true; }, {}, notify);
+    need(sighted.size() == 1u && sighted[0] == 1 && lost.empty() && !actors[1].prevLocalVisible,
+         "0x0052b81f newly visible enemy must trigger onEnemySighted");
+
+    // Tick 2: already visible (timer 1 -> decays to 0 with no sight) -> prevLocalVisible true -> onEnemyLost(1).
+    actors[1].visible[0] = 1;
+    sighted.clear();
+    m::updateOwnerVisibility(locState, actors, rel, shr,
+                             [](const auto &, const auto &) { return false; }, {}, notify);
+    need(sighted.empty() && lost.size() == 1u && lost[0] == 1 && actors[1].prevLocalVisible,
+         "0x0052b5e0/0x0052b81f previously visible enemy dropping to 0 must trigger onEnemyLost");
+  }
   unsigned refusals = 0;
   for (unsigned capacity : {0u, 9u, 126u}) {
     m::VisibilityState s{capacity, 0};

@@ -116,6 +116,9 @@ struct Pe32WorldTickState {
 };
 
 struct Pe32WorldTickCallbacks {
+    // Pre-Phase 1 (0x0046afd8, G01): invoked once when frameCounter (world->0xfd62) == 0
+    // before lockstep processing (initial lockstep event / playback log bootstrap).
+    std::function<void()> firstTickBootstrap;
     // Phase 1: returns false when stalled waiting on lockstep peers (aborts tick early).
     std::function<bool(std::uint32_t frameCounter)> netProcessFrame;
     // Phase 6: periodic 512-tick hook (runs only when (gameTick & 0x1ff) == 0).
@@ -158,6 +161,7 @@ struct Pe32WorldTickCallbacks {
 };
 
 struct Pe32WorldTickReport {
+    bool firstTickBootstrapRan = false;
     bool stalledByNetClient = false;
     bool stalledByNetHost = false;
     bool quitRequested = false;

@@ -5421,6 +5421,111 @@ void testBatchDSpellsArtifactsTerrainParity(const std::filesystem::path &install
   }
 }
 
+void testFinal26GuardGapsParity(const std::filesystem::path &install) {
+  auto prof = makeTestProfile(install, {1, 5, 21}, {{1, 0}, {21, 1}}, {33, 58, 70, 73});
+
+  // 1. 0x0048ee40 (#67 G1): RicochetProjectile releaseOnExpire cell unlink guard.
+  {
+    auto live = encounter::createLive(prof, 1501);
+    live.mutate([&](cs::Continuation &c) {
+      cs::NativeWizardEffect eff{};
+      eff.active = true;
+      eff.spell = 73u;
+      eff.projectile.remaining = 3u;
+      eff.placement.cell = 17u;
+      eff.placement.next = 9u;
+      eff.placement.units = {64u, 64u, 32u};
+      eff.movement.movement.motion.previousUnits = {64u, 64u, 32u};
+      unsigned unlinkedCell = UINT32_MAX;
+      (void)encounter::bounceType3Projectile(
+          c, prof, eff, false, [&](unsigned cell) { unlinkedCell = cell; });
+      require(unlinkedCell == UINT32_MAX && eff.placement.next == 9u,
+              "0x0048ee4f releaseOnExpire==false must skip old cell unlink");
+      eff.projectile.remaining = 3u;
+      eff.placement.cell = 17u;
+      (void)encounter::bounceType3Projectile(
+          c, prof, eff, true, [&](unsigned cell) { unlinkedCell = cell; });
+      require(unlinkedCell == 17u && eff.placement.next == mnm::reconstruction::NoEffect,
+              "0x0048ee4f releaseOnExpire==true must unlink effect from previous cell");
+    });
+  }
+
+  // 2. 0x0048ad20 (#88 G02/G03/G05/G07): Gooey Blob 2x2 mid-move relocation + sibling pool exhaustion.
+  {
+    auto live = encounter::createLive(prof, 1502);
+    cs::Continuation c = live.continuation();
+    {
+      const auto dims = c.world.dimensions;
+      auto &big = c.world.creatures.at(3);
+      big.width = 2u;
+      big.ai.active = true;
+      big.ai.health = 100u;
+      const m::Cell root{std::clamp(dims.x / 2, 2, dims.x - 4),
+                         std::clamp(dims.y / 2, 2, dims.y - 4),
+                         big.ai.position.z};
+      big.ai.position = root;
+      big.ai.motion = true;
+      auto &seg = c.actions.segments.at(big.ai.slot);
+      seg.cursor = 0u;
+      seg.count = 1u;
+      seg.route[0].position = {root.x + 1, root.y, root.z};
+
+      auto &ws = *c.native.wizards;
+      for (auto &ef : ws.effects) {
+        ef.active = false;
+        ef.extended.reset();
+      }
+      const std::size_t n = ws.effects.size();
+      cs::NativeExtendedEffect fillerEx{};
+      fillerEx.kind = cs::NativeExtendedEffectKind::persistentZone;
+      fillerEx.source = 0u;
+      fillerEx.owner = 0u;
+      fillerEx.aim = {0, 0, 0};
+      fillerEx.remainingTicks = 10u;
+      fillerEx.pulseInterval = 1u;
+      fillerEx.radius = 1u;
+      for (std::size_t i = 0u; i + 2u < n; ++i) {
+        ws.effects[i].active = true;
+        ws.effects[i].generation = std::max(1u, ws.effects[i].generation);
+        ws.effects[i].spell = 58u;
+        ws.effects[i].extended = fillerEx;
+      }
+      auto &parent = ws.effects[0];
+      parent.active = true;
+      parent.generation = std::max(1u, parent.generation);
+      parent.spell = 33u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.source = 0u;
+      ex.owner = 0u;
+      ex.aim = root;
+      ex.remainingTicks = 440u;
+      ex.pulseInterval = 1u;
+      ex.radius = 1u;
+      ex.strength = 60;
+      ex.hopsRemaining = 0u;
+      ex.trailCells.push_back(root);
+      parent.extended = ex;
+
+      encounter::spell_detail::expandGooeyBlob2x2Footprint(c, prof, *parent.extended);
+      require(parent.extended->aim == m::Cell{root.x + 1, root.y, root.z},
+              "0x0048adbf/0x0048addb mid-move 2x2 must relocate parent to active route step");
+      require(parent.extended->hopsRemaining == 2u,
+              "0x0048af0f pool exhaustion must cap sibling reservation at 2 available slots");
+      unsigned spawnedSibs = 0u;
+      for (std::size_t i = n - 2u; i < n; ++i) {
+        if (ws.effects[i].active && ws.effects[i].spell == 33u && ws.effects[i].extended) {
+          require(ws.effects[i].extended->remainingTicks == 380u,
+                  "0x0048af92 sibling EffectType 0x19 must inherit parentDur - SpellStrength (380)");
+          ++spawnedSibs;
+        }
+      }
+      require(spawnedSibs == 2u,
+              "0x0048af92 must initialize exactly the 2 reserved non-null sibling Effect slots");
+    }
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -5465,7 +5570,8 @@ int main(int argc, char **argv) try {
   run("Stage2GuardGaps1k2kWaveCParity", testStage2GuardGaps1k2kWaveCParity);
   run("Wave1GuardGaps512bArtifactsSpawnsParity", testWave1GuardGaps512bArtifactsSpawnsParity);
   run("BatchDSpellsArtifactsTerrainParity", testBatchDSpellsArtifactsTerrainParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 31 parity suites passed\n";
+  run("Final26GuardGapsParity", testFinal26GuardGapsParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 32 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

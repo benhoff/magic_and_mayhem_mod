@@ -68,6 +68,11 @@ struct NativeOwnerVisibility {
   // Transient per-owner Glasses of Vision (+0x819) global reveal timer
   // (not serialized in CMD1 wire format; 0x0052b79c).
   std::array<unsigned,8> glassesVisionTicks{};
+  // Transient local-player prior-visibility latch (+0x44, 0x0052b5e0) and
+  // per-tick enemy-sighted/lost notification queues (0x0052b81f -> 0x4d9890/0x4d9ac0).
+  std::vector<std::uint8_t> prevLocalVisible;
+  std::vector<int> sightedEnemySlots;
+  std::vector<int> lostEnemySlots;
 };
 struct NativeOwnerReplanning {
   reconstruction::combat::OwnerTask6Admission admission;

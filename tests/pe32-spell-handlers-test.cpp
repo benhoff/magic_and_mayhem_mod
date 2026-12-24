@@ -1375,6 +1375,36 @@ void testWave5AndUpperBandSpellHandlers() {
         check(journal.popupQueue.size() == kPe32SpellJournalPopupCap &&
                   journal.discoveredSpells[25u] == 1u,
               "0x00490e1f caps popup queue at 20 while still recording discovery bits");
+        // 512B-1KB #20 G03 (0x00490f8a): Guardian Totem incremental scan batch cap at 125.
+        const auto b0 = pe32ComputeGuardianScanBatch(0u, 20); // step = floor(20*125/100) = 25
+        check(b0.startSlot == 0u && b0.endSlot == 25u && b0.nextCursor == 25u && !b0.wrapped,
+              "0x00490f8a keeps end < 125 and advances cursor incrementally");
+        const auto b1 = pe32ComputeGuardianScanBatch(110u, 20); // 110 + 25 = 135 >= 125
+        check(b1.startSlot == 110u && b1.endSlot == 125u && b1.nextCursor == 0u && b1.wrapped,
+              "0x00490f8a clamps end at 125 and wraps cursor to 0");
+
+        // 512B-1KB #23 G08 (0x00467a2f): Syrinx Pipes local-player visibility particle burst.
+        check(pe32SyrinxCharmParticleCount(false, 2u, 3u) == 0u,
+              "0x00467a2f skips charm particle burst when creature hidden from local player");
+        check(pe32SyrinxCharmParticleCount(true, 1u, 2u) == (1u * (2u + 1u) + 1u) * 6u &&
+                  pe32SyrinxCharmParticleCount(true, 2u, 3u) == (2u * (3u + 1u) + 1u) * 6u,
+              "0x00467a2f computes (width*(height+1)+1)*6 charm particles when visible");
+
+        // 512B-1KB #88 G02/G03 (0x0048adbf/0x0048addb): Gooey Blob 2x2 mid-move route relocation.
+        const auto statWrap = pe32EvaluateGooeyBlob2x2Wrap(
+            {4, 5, 2}, 2u, 0u, 440, 60, {16, 16, 8}, true, false, {9, 9, 2});
+        check(statWrap.expanded && !statWrap.relocatedParent &&
+                  statWrap.coveredCells[0] == Pe32TileCoord3{4, 5, 2} &&
+                  statWrap.childStrength == 380,
+              "0x0048adbf stationary 2x2 keeps creature root");
+        const auto moveWrap = pe32EvaluateGooeyBlob2x2Wrap(
+            {4, 5, 2}, 2u, 0u, 440, 60, {16, 16, 8}, true, true, {5, 6, 2});
+        check(moveWrap.expanded && moveWrap.relocatedParent &&
+                  moveWrap.coveredCells[0] == Pe32TileCoord3{5, 6, 2} &&
+                  moveWrap.coveredCells[1] == Pe32TileCoord3{6, 6, 2} &&
+                  moveWrap.coveredCells[2] == Pe32TileCoord3{5, 7, 2} &&
+                  moveWrap.coveredCells[3] == Pe32TileCoord3{6, 7, 2},
+              "0x0048adbf/0x0048addb mid-move 2x2 relocates parent to active route step");
     }
 
     // 6. 0x00520100 G07 (1-2KB #64) +0x678 parent-chain 2-slot task credit pair

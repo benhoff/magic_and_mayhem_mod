@@ -356,20 +356,24 @@ inline constexpr std::array<std::pair<std::int32_t, std::int32_t>, 3>
 
 struct Pe32GooeyBlobWrapOutcome {
     bool expanded = false;
+    bool relocatedParent = false; // Exact 0x0048adbf (G02): true when creature mid-move (+0x618 != 0)
     std::array<Pe32TileCoord3, 4> coveredCells{}; // [0]=root, [1..3]=(+1,0),(0,+1),(+1,+1)
     std::int32_t childStrength = 0;
 };
 
 // Exact 0x00495514..0x00495527 -> 0x0048ad20: expands Gooey Blob across all 4 tiles
 // of a 2x2 footprint creature (footprintWidth == 2 && existingChildCount != 3),
-// decrementing sibling strength by SPELL[33].SpellStrength.
+// decrementing sibling strength by SPELL[33].SpellStrength. When creatureMoving (+0x618 != 0),
+// relocates parent to activeRouteStep (creature->route[+0x977]) per 0x0048adbf/0x0048addb.
 Pe32GooeyBlobWrapOutcome pe32EvaluateGooeyBlob2x2Wrap(Pe32TileCoord3 creatureRoot,
                                                       std::uint32_t footprintWidth,
                                                       std::uint32_t existingChildCount,
                                                       std::int32_t currentStrength,
                                                       std::int32_t spellStrength,
                                                       Pe32TileCoord3 mapDims,
-                                                      bool wrapToroidal = true);
+                                                      bool wrapToroidal = true,
+                                                      bool creatureMoving = false,
+                                                      Pe32TileCoord3 activeRouteStep = {});
 
 // 6.2b Gooey Blob neighbor-tile spread (0x0048aa50, TickEffect 0x0048d99d, SPELL_33):
 // Exact 8-way clockwise offset table at 0x005dda28:
@@ -1451,5 +1455,31 @@ struct Pe32TaskCreditNode {
 std::array<std::int32_t, 2> pe32ResolveExplosionTaskCreditPair(
     std::int32_t creatureId,
     const std::function<Pe32TaskCreditNode(std::int32_t)>& lookupNode);
+
+// Exact 0x00490ed0 Effect::TickGuardianTotem G03 (0x00490f8a, 512B-1KB #20):
+// Incremental creature scan batch [startSlot, endSlot) with step = floor(Data1 * 125 / 100),
+// clamped at 125 (0x7d) with nextCursor wrapping to 0 when end >= 125.
+inline constexpr std::uint32_t kPe32GuardianScanPoolCap = 125u; // 0x7d
+
+struct Pe32GuardianScanBatch {
+    std::uint32_t startSlot = 0u;
+    std::uint32_t endSlot = 0u;
+    std::uint32_t nextCursor = 0u;
+    bool wrapped = false;
+};
+
+Pe32GuardianScanBatch pe32ComputeGuardianScanBatch(
+    std::uint32_t cursor,
+    std::int32_t spellData1,
+    std::uint32_t poolCap = kPe32GuardianScanPoolCap) noexcept;
+
+// Exact 0x004677f0 Artifact::UseSyrinxPipes G08 (0x00467a2f, 512B-1KB #23):
+// Returns 0 when charmed creature is not visible to local player [0x644520];
+// otherwise returns (width * (height + 1) + 1) * 6 charm particles (type 0x19).
+inline constexpr std::uint32_t kPe32SyrinxCharmParticleType = 0x19u; // 25
+
+std::uint32_t pe32SyrinxCharmParticleCount(bool visibleToLocalPlayer,
+                                           std::uint32_t creatureWidth,
+                                           std::uint32_t creatureHeight) noexcept;
 
 } // namespace mnm::game

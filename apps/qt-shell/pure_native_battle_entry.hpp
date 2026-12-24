@@ -61,6 +61,7 @@ struct PureNativeEmbeddedBattleSpec {
   std::optional<unsigned> quickBattlePlacesOfPower;
   std::optional<unsigned> quickBattleManaSprites;
   std::optional<unsigned> quickBattleArtefacts;
+  std::optional<unsigned> quickBattleGameTime;
   QString exitButtonText;
   bool enableAudio = true;
   bool silentAudio = false;

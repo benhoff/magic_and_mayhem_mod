@@ -450,7 +450,9 @@ Pe32GooeyBlobWrapOutcome pe32EvaluateGooeyBlob2x2Wrap(Pe32TileCoord3 creatureRoo
                                                       std::int32_t currentStrength,
                                                       std::int32_t spellStrength,
                                                       Pe32TileCoord3 mapDims,
-                                                      bool wrapToroidal) {
+                                                      bool wrapToroidal,
+                                                      bool creatureMoving,
+                                                      Pe32TileCoord3 activeRouteStep) {
     Pe32GooeyBlobWrapOutcome out;
     if (footprintWidth != 2u || existingChildCount == kPe32GooeyBlob2x2SiblingCount ||
         mapDims.x <= 0 || mapDims.y <= 0 || mapDims.z <= 0) {
@@ -461,14 +463,18 @@ Pe32GooeyBlobWrapOutcome pe32EvaluateGooeyBlob2x2Wrap(Pe32TileCoord3 creatureRoo
             return wrapAxis(v, span);
         return std::clamp<std::int32_t>(v, 0, span - 1);
     };
+    // Exact 0x0048adbf (G02) & 0x0048addb (G03): when creature is mid-move (+0x618 != 0),
+    // relocate parent blob to the active route destination step (route[+0x977]).
+    const Pe32TileCoord3 anchor = creatureMoving ? activeRouteStep : creatureRoot;
     out.expanded = true;
-    out.coveredCells[0] = {mapCoord(creatureRoot.x, mapDims.x),
-                           mapCoord(creatureRoot.y, mapDims.y),
-                           std::clamp<std::int32_t>(creatureRoot.z, 0, mapDims.z - 1)};
+    out.relocatedParent = creatureMoving;
+    out.coveredCells[0] = {mapCoord(anchor.x, mapDims.x),
+                           mapCoord(anchor.y, mapDims.y),
+                           std::clamp<std::int32_t>(anchor.z, 0, mapDims.z - 1)};
     for (std::size_t i = 0; i < kPe32GooeyBlob2x2SiblingOffsets.size(); ++i) {
         const auto [dx, dy] = kPe32GooeyBlob2x2SiblingOffsets[i];
-        out.coveredCells[i + 1u] = {mapCoord(creatureRoot.x + dx, mapDims.x),
-                                    mapCoord(creatureRoot.y + dy, mapDims.y),
+        out.coveredCells[i + 1u] = {mapCoord(anchor.x + dx, mapDims.x),
+                                    mapCoord(anchor.y + dy, mapDims.y),
                                     out.coveredCells[0].z};
     }
     out.childStrength = currentStrength - spellStrength;
@@ -2131,6 +2137,43 @@ std::array<std::int32_t, 2> pe32ResolveExplosionTaskCreditPair(
         cur = node.parentCreatureId;
     }
     return pair;
+}
+
+Pe32GuardianScanBatch pe32ComputeGuardianScanBatch(
+    std::uint32_t cursor,
+    std::int32_t spellData1,
+    std::uint32_t poolCap) noexcept {
+    Pe32GuardianScanBatch out;
+    const std::uint32_t cap = poolCap > 0u ? poolCap : kPe32GuardianScanPoolCap;
+    const std::uint32_t start = (cursor < cap) ? cursor : 0u;
+    const std::uint32_t pct =
+        spellData1 > 0 ? static_cast<std::uint32_t>(spellData1) : 100u;
+    const std::uint32_t step = std::max<std::uint32_t>(1u, (pct * cap) / 100u);
+    const std::uint32_t rawEnd = start + step;
+    out.startSlot = start;
+    // Exact 0x00490f8a (G03): cmp edx, 0x7d; jb keep_end; else clamp to 125 and wrap cursor to 0.
+    if (rawEnd < cap) {
+        out.endSlot = rawEnd;
+        out.nextCursor = rawEnd;
+        out.wrapped = false;
+    } else {
+        out.endSlot = cap;
+        out.nextCursor = 0u;
+        out.wrapped = true;
+    }
+    return out;
+}
+
+std::uint32_t pe32SyrinxCharmParticleCount(bool visibleToLocalPlayer,
+                                           std::uint32_t creatureWidth,
+                                           std::uint32_t creatureHeight) noexcept {
+    // Exact 0x00467a2f..0x00467b26 (G08): skip when not visible to local player [0x644520];
+    // otherwise spawn (width * (height + 1) + 1) * 6 charm particles (type 0x19).
+    if (!visibleToLocalPlayer)
+        return 0u;
+    const std::uint32_t w = std::max<std::uint32_t>(1u, creatureWidth);
+    const std::uint32_t h = std::max<std::uint32_t>(1u, creatureHeight);
+    return (w * (h + 1u) + 1u) * 6u;
 }
 
 } // namespace mnm::game
