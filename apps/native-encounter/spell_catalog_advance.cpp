@@ -30,10 +30,23 @@ void linkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cell 
     if (c.actions.objects.objects[cur].kind == 26u)
       return;
   }
-  if (c.actions.objects.objects.size() >= 65534u)
-    return;
-  const auto newIdx = std::uint16_t(c.actions.objects.objects.size());
-  c.actions.objects.objects.push_back({26u, c.actions.objects.heads[idx]});
+  // Reuse any unlinked slot (kind == 0 && next == 0xffff) before growing the pool
+  // so repeated Gooey Blob placements never exhaust the CMD1 action-object pool cap.
+  std::uint16_t newIdx = 0xffffu;
+  for (std::uint16_t si = 0u; si < c.actions.objects.objects.size(); ++si) {
+    if (c.actions.objects.objects[si].kind == 0u &&
+        c.actions.objects.objects[si].next == 0xffffu) {
+      newIdx = si;
+      c.actions.objects.objects[si] = {26u, c.actions.objects.heads[idx]};
+      break;
+    }
+  }
+  if (newIdx == 0xffffu) {
+    if (c.actions.objects.objects.size() >= 1024u)
+      return;
+    newIdx = std::uint16_t(c.actions.objects.objects.size());
+    c.actions.objects.objects.push_back({26u, c.actions.objects.heads[idx]});
+  }
   c.actions.objects.heads[idx] = newIdx;
   if (idx < c.native.cells.size()) {
     c.native.cells[idx].flags |= 0x20u;

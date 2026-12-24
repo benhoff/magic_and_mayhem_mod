@@ -482,8 +482,12 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
     const bool hostile = spellIsHostileActorTarget(spell);
     const bool anyLivingCreature =
         (spell == 86u || spell == 80u) && !m::isWizardKind(recipient.kind);
+    const bool isAllied =
+        (recipient.owner == 0) ||
+        (recipient.owner >= 0 && recipient.owner < 8 &&
+         c.world.relation[0][unsigned(recipient.owner)] != 0);
     need(recipient.active && recipient.health &&
-             (anyLivingCreature || (hostile != (recipient.owner == 0))),
+             (anyLivingCreature || (hostile != isAllied)),
          spell == 42 ? "Blood Lust needs a living ally"
                      : hostile ? "Hostile spell needs a living enemy"
                                : "Friendly spell needs a living ally");
@@ -577,8 +581,11 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
     return;
   }
   need(s.casts != before, summoning ? "Summon unavailable" : "Cast blocked");
-  if (summoning || spell == 52 || spell == 86 || spell == 54)
-    cs::updateNativeWorldPlannerSources(c);
+  // Always synchronize mixed World planner sources after any successful cast so
+  // immediate kills (e.g. Lightning/Chain Lightning/Unsummon/Creature Explode
+  // killing an enemy wizard or creature) never leave stale admitted leaves when
+  // LiveSession::command validates the continuation.
+  cs::updateNativeWorldPlannerSources(c);
 }
 
 void WizardFrame::runPreCreature() {

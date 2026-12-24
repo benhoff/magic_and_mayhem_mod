@@ -148,16 +148,14 @@ void OwnedCreatureCommands::idle(AutonomousCreature &a) {
   s.queue = [this, queueGuard = std::move(queueGuard)](auto &actor) {
     if (queueGuard && !queueGuard(actor))
       return false;
-    // A failed route can cycle back to the stand still occupied by this
-    // actor. The Move finishes synchronously. Defer the next leg to idle
-    // instead of advancing the same cursor inside its delivery callback.
-    const auto &q = execution_.at(actor.ai.slot);
-    if (queueActive_.at(actor.ai.slot) && q.queuedFlag && q.orders.size() == 2 &&
-        q.orders.front().kind == 2 && q.orders.back().kind == 2) {
-      const auto &leg = q.orderCursor == q.orders.front().serial ? q.orders.front() : q.orders.back();
-      if (leg.serial == q.orderCursor && leg.destination == actor.ai.position)
-        return false;
-    }
+    // A delivered order for a combat creature (Move returning to the actor's
+    // current stand, or ranged Target resetting back to idle inside deliver())
+    // can finish synchronously while queue() is already active. Defer the next
+    // queued order to the next idle tick instead of re-entering queue() inside
+    // its own delivery callback. (Preserve strict refusal for type-27 target
+    // admission faults tested by native-command-session-test.)
+    if (queueActive_.at(actor.ai.slot) && actor.ai.type != 27u)
+      return false;
     return queue(actor);
   };
   idleBehavior(a, s);

@@ -436,7 +436,7 @@ void validate(const Continuation &c){
        "native command action continuation pool differs");
   if(!a.callbacks.empty()) {
     need(a.objects.dimensions.x==d.x&&a.objects.dimensions.y==d.y&&a.objects.dimensions.z==d.z&&
-         a.objects.heads.size()==std::uint64_t(d.x)*d.y*d.z&&a.objects.heads.size()<=524288&&a.objects.objects.size()<=128,
+         a.objects.heads.size()==std::uint64_t(d.x)*d.y*d.z&&a.objects.heads.size()<=524288&&a.objects.objects.size()<=1024,
          "native command object action world differs");
     for(auto h:a.objects.heads)need(h==0xffff||h<a.objects.objects.size(),"native command object head differs");
     for(const auto &o:a.objects.objects)need(o.next==0xffff||o.next<a.objects.objects.size(),"native command object link differs");

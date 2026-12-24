@@ -36,8 +36,12 @@ model::SightSampler sampler(const Continuation &c,
                             const NativeCreatureProfile &profile) {
   return [&c, &profile](model::Cell p, unsigned x, unsigned y, unsigned z) {
     const auto d = c.world.dimensions;
-    if (p.x < 0 || p.x >= d.x || p.y < 0 || p.y >= d.y || p.z < 0 || p.z >= d.z)
+    if (p.x < 0 || p.x >= d.x || p.y < 0 || p.y >= d.y)
       throw std::invalid_argument("native sight sample outside admitted map");
+    if (p.z < 0 || p.z >= 0x20000000)
+      return model::SightSample{true, true, false};
+    if (p.z >= d.z)
+      return model::SightSample{false, false, false};
     const auto &cell =
         c.native.cells.at((std::size_t(p.z) * d.y + p.y) * d.x + p.x);
     const auto &terrain = profile.terrain.at(cell.kind);

@@ -1,4 +1,5 @@
 #include "native_regional_graph.hpp"
+#include "native_owner_sources.hpp"
 #include "native_owner_visibility.hpp"
 #include "../../game/simulation/pe32_pathfinding_scheduler.hpp"
 #include "../../reconstruction/creature-ai/regional_startup_graph.hpp"
@@ -261,6 +262,7 @@ void editNativeTerrain(Continuation &c, const NativeCreatureProfile &p,
                                      model::navigationChangeMode(before, after),
                                      d, c.native.regionalMaintenance->state);
     }
+    updateNativeWorldPlannerSources(c);
     validate(c);
   } catch (...) {
     for (auto it = savedCells.rbegin(); it != savedCells.rend(); ++it)
@@ -340,6 +342,7 @@ void resetNativeTerrainCells(Continuation &c, const NativeCreatureProfile &p,
                                      model::navigationChangeMode(before, after),
                                      d, c.native.regionalMaintenance->state);
     }
+    updateNativeWorldPlannerSources(c);
     validate(c);
   } catch (...) {
     for (auto it = savedCells.rbegin(); it != savedCells.rend(); ++it)

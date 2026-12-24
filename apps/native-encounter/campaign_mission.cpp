@@ -628,16 +628,27 @@ bool CampaignMissionSession::relocateActor(std::string_view actorName,
     const auto arenaTarget = config_.coordTransform.toArena(scriptPosition, c.world.dimensions.z);
     cs::NativeCreatureGeometry geom(c, profile_.native);
     geom.reserve(a, a.ai.position, false);
+    if (a.ai.motion && binding->slot < c.actions.segments.size()) {
+      const auto &seg = c.actions.segments[binding->slot];
+      if (seg.cursor < seg.count)
+        geom.reserve(a, seg.route.at(seg.cursor).position, false);
+    }
     const auto stand = findLegalStandNear(c, a, arenaTarget, a.ai.flying != 0);
     if (!stand) {
       geom.reserve(a, a.ai.position, true);
       return;
     }
+    a.ai.motion = false;
+    a.ai.marker = 0u;
     a.ai.position = *stand;
     a.destination = *stand;
     a.chosenDestination = *stand;
     geom.snap(a, *stand);
     geom.reserve(a, *stand, true);
+    if (binding->slot < c.actions.segments.size()) {
+      c.actions.segments[binding->slot].cursor = 0u;
+      c.actions.segments[binding->slot].count = 0u;
+    }
     if (binding->slot < c.actions.motion.size()) {
       const unsigned dir = c.actions.motion[binding->slot].direction;
       c.actions.motion[binding->slot] = {};
@@ -1080,19 +1091,52 @@ void CampaignMissionSession::capturePlayerPortalEntry() {
           return;
         cs::NativeCreatureGeometry geom(mut, profile_.native);
         geom.reserve(wiz, wiz.ai.position, false);
+        if (wiz.ai.motion && slot < mut.actions.segments.size()) {
+          const auto &seg = mut.actions.segments[slot];
+          if (seg.cursor < seg.count)
+            geom.reserve(wiz, seg.route.at(seg.cursor).position, false);
+          mut.actions.segments[slot].cursor = 0u;
+          mut.actions.segments[slot].count = 0u;
+        }
         wiz.ai.position = portalCell;
         wiz.destination = portalCell;
         wiz.chosenDestination = portalCell;
         geom.snap(wiz, portalCell);
         if (hasPedestal)
           wiz.finePosition.z = portalCell.z * 16 + 8;
-        geom.reserve(wiz, portalCell, true);
+        bool portalFootprintFree = true;
+        const auto d = mut.world.dimensions;
+        for (unsigned y = 0; y < wiz.width && portalFootprintFree; ++y) {
+          for (unsigned x = 0; x < wiz.width && portalFootprintFree; ++x) {
+            for (unsigned z = 0; z < wiz.height && portalCell.z + int(z) < d.z; ++z) {
+              const int qx = (portalCell.x + int(x)) % d.x;
+              const int qy = (portalCell.y + int(y)) % d.y;
+              const int qz = portalCell.z + int(z);
+              const std::size_t idx =
+                  (std::size_t(qz) * std::size_t(d.y) + std::size_t(qy)) * std::size_t(d.x) +
+                  std::size_t(qx);
+              if (idx >= mut.native.cells.size()) {
+                portalFootprintFree = false;
+                break;
+              }
+              const auto &cell = mut.native.cells[idx];
+              if ((cell.flags & 3u) != 0u && cell.occupant != 0xffffu &&
+                  cell.occupant != wiz.ai.slot + 1u) {
+                portalFootprintFree = false;
+                break;
+              }
+            }
+          }
+        }
+        if (portalFootprintFree)
+          geom.reserve(wiz, portalCell, true);
         if (slot < mut.actions.motion.size()) {
           const unsigned dir = mut.actions.motion[slot].direction;
           mut.actions.motion[slot] = {};
           mut.actions.motion[slot].direction = dir;
         }
         wiz.ai.motion = 0;
+        wiz.ai.marker = 0u;
         wiz.ai.behavior = 8; // Chaos.exe 0x0050d060 Stun(-1, mode=3)
         wiz.mode = 3;
         commands.reset(wiz);

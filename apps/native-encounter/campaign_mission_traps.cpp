@@ -639,13 +639,32 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
             dest.z = std::clamp(dest.z, 1, std::max(1, dims.z - 2));
             cs::NativeCreatureGeometry geom(c, profile_.native);
             geom.reserve(actor, actor.ai.position, false);
+            if (actor.ai.motion && *targetActorSlot < c.actions.segments.size()) {
+              const auto &seg = c.actions.segments[*targetActorSlot];
+              if (seg.cursor < seg.count)
+                geom.reserve(actor, seg.route.at(seg.cursor).position, false);
+            }
+            if (const auto stand = findLegalStandNear(c, actor, dest, actor.ai.flying != 0))
+              dest = *stand;
             actor.ai.motion = false;
+            actor.ai.marker = 0u;
             actor.ai.position = dest;
             actor.destination = dest;
+            actor.chosenDestination = dest;
             actor.ai.home = dest;
             c.execution.at(*targetActorSlot).roamHome = dest;
+            if (*targetActorSlot < c.actions.segments.size()) {
+              c.actions.segments[*targetActorSlot].cursor = 0u;
+              c.actions.segments[*targetActorSlot].count = 0u;
+            }
+            if (*targetActorSlot < c.actions.motion.size()) {
+              const unsigned dir = c.actions.motion[*targetActorSlot].direction;
+              c.actions.motion[*targetActorSlot] = {};
+              c.actions.motion[*targetActorSlot].direction = dir;
+            }
             geom.snap(actor, dest);
             geom.reserve(actor, dest, true);
+            commands.reset(actor);
             if (c.native.wizards)
               ++c.native.wizards->teleports;
           }
@@ -657,6 +676,13 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
               !game::pe32DoorIsWizardSpecies(static_cast<std::int32_t>(actor.ai.type))) {
             cs::NativeCreatureGeometry geom(c, profile_.native);
             geom.reserve(actor, actor.ai.position, false);
+            if (actor.ai.motion && *targetActorSlot < c.actions.segments.size()) {
+              const auto &seg = c.actions.segments[*targetActorSlot];
+              if (seg.cursor < seg.count)
+                geom.reserve(actor, seg.route.at(seg.cursor).position, false);
+              c.actions.segments[*targetActorSlot].cursor = 0u;
+              c.actions.segments[*targetActorSlot].count = 0u;
+            }
             if (*targetActorSlot < c.maintenance.size())
               c.maintenance[*targetActorSlot].status8cd = -1;
             actor.ai.motion = false;
