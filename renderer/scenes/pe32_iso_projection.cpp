@@ -62,15 +62,15 @@ int Pe32IsoCamera::centerY() const {
 }
 
 int Pe32IsoCamera::camSubX() const {
-    return (tileX << kPe32IsoSubTileShiftXY) + offX + kPe32IsoTileHalfSubXY;
+    return tileX * (1 << kPe32IsoSubTileShiftXY) + offX + kPe32IsoTileHalfSubXY;
 }
 
 int Pe32IsoCamera::camSubY() const {
-    return (tileY << kPe32IsoSubTileShiftXY) + offY + kPe32IsoTileHalfSubXY;
+    return tileY * (1 << kPe32IsoSubTileShiftXY) + offY + kPe32IsoTileHalfSubXY;
 }
 
 int Pe32IsoCamera::camSubZ() const {
-    return (tileZ << kPe32IsoSubTileShiftZ) + offZ;
+    return tileZ * (1 << kPe32IsoSubTileShiftZ) + offZ;
 }
 
 int pe32WrapToroidalSubDelta(int delta, int mapSubSize) {
@@ -95,8 +95,8 @@ Pe32ScreenPoint pe32ProjectSubTile(const Pe32IsoCamera& cam,
     const int cx = cam.centerX();
     const int cy = cam.centerY();
 
-    const int mapSubW = mapWidthTiles << kPe32IsoSubTileShiftXY;
-    const int mapSubH = mapHeightTiles << kPe32IsoSubTileShiftXY;
+    const int mapSubW = mapWidthTiles * (1 << kPe32IsoSubTileShiftXY);
+    const int mapSubH = mapHeightTiles * (1 << kPe32IsoSubTileShiftXY);
 
     const int dx = pe32WrapToroidalSubDelta(cam.camSubX() - worldSubX, mapSubW);
     const int dy = pe32WrapToroidalSubDelta(cam.camSubY() - worldSubY, mapSubH);
@@ -123,9 +123,9 @@ Pe32ScreenPoint pe32ProjectTileCenter(const Pe32IsoCamera& cam,
                                       int mapWidthTiles,
                                       int mapHeightTiles) {
     return pe32ProjectSubTile(cam,
-                              (tileX << kPe32IsoSubTileShiftXY) + kPe32IsoTileHalfSubXY,
-                              (tileY << kPe32IsoSubTileShiftXY) + kPe32IsoTileHalfSubXY,
-                              tileZ << kPe32IsoSubTileShiftZ,
+                              tileX * (1 << kPe32IsoSubTileShiftXY) + kPe32IsoTileHalfSubXY,
+                              tileY * (1 << kPe32IsoSubTileShiftXY) + kPe32IsoTileHalfSubXY,
+                              tileZ * (1 << kPe32IsoSubTileShiftZ),
                               mapWidthTiles,
                               mapHeightTiles);
 }
@@ -161,12 +161,12 @@ Pe32IsoTileXY pe32PickTileAtZ(const Pe32IsoCamera& cam,
                               int mapWidthTiles,
                               int mapHeightTiles) {
     const Pe32SubDeltaXY d = pe32UnprojectScreenToSubDelta(
-        cam, screenX, screenY, tileZ << kPe32IsoSubTileShiftZ);
+        cam, screenX, screenY, tileZ * (1 << kPe32IsoSubTileShiftZ));
     const int worldSubX = cam.camSubX() - d.dx;
     const int worldSubY = cam.camSubY() - d.dy;
 
-    const int mapSubW = mapWidthTiles << kPe32IsoSubTileShiftXY;
-    const int mapSubH = mapHeightTiles << kPe32IsoSubTileShiftXY;
+    const int mapSubW = mapWidthTiles * (1 << kPe32IsoSubTileShiftXY);
+    const int mapSubH = mapHeightTiles * (1 << kPe32IsoSubTileShiftXY);
     const int wrappedSubX = positiveMod(worldSubX, mapSubW);
     const int wrappedSubY = positiveMod(worldSubY, mapSubH);
     return {wrappedSubX >> kPe32IsoSubTileShiftXY, wrappedSubY >> kPe32IsoSubTileShiftXY};

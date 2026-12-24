@@ -94,6 +94,16 @@ void testToroidalSeamWrapAndInversePick() {
             expectEq(picked.y, t[1], "roundtrip_pick_y");
         }
     }
+
+    // Regression (UBSan): negative tile coordinates must wrap cleanly without signed left-shift UB.
+    cam.rotation = 0;
+    const Pe32ScreenPoint negWrap = pe32ProjectTileCenter(cam, -1, -2, -1, 64, 64);
+    const Pe32ScreenPoint posWrap = pe32ProjectTileCenter(cam, 63, 62, -1, 64, 64);
+    expectEq(negWrap.x, posWrap.x, "neg_tile_wrap_x");
+    expectEq(negWrap.y, posWrap.y, "neg_tile_wrap_y");
+    const Pe32IsoTileXY negPick = pe32PickTileAtZ(cam, negWrap.x, negWrap.y, -1, 64, 64);
+    expectEq(negPick.x, 63, "neg_tile_pick_x");
+    expectEq(negPick.y, 62, "neg_tile_pick_y");
 }
 
 void testSelectToleranceAndChaosCfgParser() {

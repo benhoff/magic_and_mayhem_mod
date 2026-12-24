@@ -4387,6 +4387,34 @@ void testBatchBSpellsTotemsTerrainParity(const std::filesystem::path &install) {
     require(live.continuation().world.creatures[4].ai.health == e4WallBefore &&
                 live.continuation().world.creatures[5].ai.health == e5WallBefore,
             "GAP-512B-03 (0x00491030): Guardian Totem must NOT shoot through a solid voxel wall");
+
+    // Regression: Guardian incremental scan cursor (0..124, kPe32GuardianScanPoolCap=125)
+    // and Tangle Vine packed 4+4-bit branch counts (0..255) stored in ex.hopsRemaining
+    // must pass CMD1 validation and round-trip cleanly (Medieval R15 Guardian hops=72 fix).
+    live.mutate([&](cs::Continuation &c) {
+      c.native.wizards->effects.at(0).extended->hopsRemaining = 72u;
+    });
+    const auto g72Snap = game::encodeSnapshot(live.exportState());
+    auto g72Dec = game::decodeSnapshot(g72Snap);
+    auto g72Prof = encounter::decodeInputs(g72Dec.campaign);
+    auto g72Resumed = cs::LiveSession::fromState(g72Dec, encounter::runtime(g72Prof));
+    require(g72Resumed.continuation().native.wizards->effects.at(0).extended->hopsRemaining == 72u,
+            "Guardian hopsRemaining=72 scan cursor must round-trip through CMD1");
+
+    live.mutate([&](cs::Continuation &c) {
+      c.native.wizards->effects.at(0).extended->hopsRemaining = 124u;
+      auto &tv = c.native.wizards->effects.at(1);
+      tv.spell = 35u;
+      tv.extended->kind = cs::NativeExtendedEffectKind::persistentZone;
+      tv.extended->hopsRemaining = 0x55u; // 5 left + 5 right branch steps
+    });
+    const auto tvSnap = game::encodeSnapshot(live.exportState());
+    auto tvDec = game::decodeSnapshot(tvSnap);
+    auto tvProf = encounter::decodeInputs(tvDec.campaign);
+    auto tvResumed = cs::LiveSession::fromState(tvDec, encounter::runtime(tvProf));
+    require(tvResumed.continuation().native.wizards->effects.at(0).extended->hopsRemaining == 124u &&
+                tvResumed.continuation().native.wizards->effects.at(1).extended->hopsRemaining == 0x55u,
+            "Guardian cursor (124) and Tangle Vine packed branch steps (0x55) must round-trip through CMD1");
   }
 
   // 4. GAP-512B-06 (0x0057c426 + 0x0048f120 Chain Lightning):

@@ -234,6 +234,7 @@ struct Writer {
       if(version>=26)value(v.mixedSourceSplits);
       if(version>=33){value(v.projectiles);value(v.worldObjects);value(v.observationPoints);}
       if(version>=34){value(v.mapObservationIntel);}
+      if(version>=36){value(v.pe32PhaseSlots);value(v.nextPe32PhaseSlot);}
     }}}
     else if constexpr(std::is_same_v<T,NativeWizardState>){
       std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));
@@ -338,6 +339,7 @@ struct Reader {
       if(version>=26)value(v.mixedSourceSplits);
       if(version>=33){value(v.projectiles);value(v.worldObjects);value(v.observationPoints);}
       if(version>=34){value(v.mapObservationIntel);}
+      if(version>=36){value(v.pe32PhaseSlots);value(v.nextPe32PhaseSlot);}
     }}}
     else if constexpr(std::is_same_v<T,NativeWizardState>){
       std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));
@@ -540,6 +542,9 @@ void validate(const Continuation &c){
            op.range>=0&&op.range<=128&&op.remaining<=1000000,
            "native observation point state");
     }
+    need(native.pe32PhaseSlots.empty()||native.pe32PhaseSlots.size()==n,"native pe32PhaseSlots size differs");
+    for(unsigned ps:native.pe32PhaseSlots)need(ps==UINT32_MAX||ps<=4096u,"native pe32PhaseSlot bound");
+    need(native.nextPe32PhaseSlot<=4096u,"native nextPe32PhaseSlot bound");
     need(native.mapObservationIntel.scanCursor>=0&&
          native.mapObservationIntel.scanCursor<int(game::kPe32MaxMapObservationPoints),
          "native map observation intel cursor");
@@ -607,6 +612,9 @@ game::Bytes encode(const Continuation &input, unsigned version){
                   [](const auto &a){return a.intelligence>=0;}) ||
       (input.native.ownerSources && input.native.ownerSources->search &&
        input.native.ownerSources->search->bestStrategic.has_value());
+  const bool hasV36State=
+      !input.native.pe32PhaseSlots.empty() || input.native.nextPe32PhaseSlot!=0u;
+  if(!version && hasV36State)version=36;
   if(!version && hasV35State)version=35;
   if(!version && hasObsIntel)version=34;
   if(!version && stageS5)version=33;
@@ -625,7 +633,8 @@ game::Bytes encode(const Continuation &input, unsigned version){
   if(!version && driver)version=19;
   if(!version && extended)version=18;
   if(!version)version=input.native.ownerSources || (input.native.ownerPlanner && !input.native.ownerPlanner->members.empty())?17:16;
-  validate(input);need(version>=1&&version<=35,"unsupported native command write version");
+  validate(input);need(version>=1&&version<=36,"unsupported native command write version");
+  if(version<36)need(!hasV36State,"legacy command write loses v36 PE32 phase slots");
   if(version<35)need(!hasV35State,"legacy command write loses v35 creature intelligence/strategic search candidate");
   if(version<34)need(!hasObsIntel,"legacy command write loses map observation point intel");
   if(version<33)need(!stageS5,"legacy command write loses S5 projectiles/objects/observation points");
@@ -674,7 +683,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
 }
 Continuation decode(const game::Bytes &bytes){
   need(bytes.size()>=8&&bytes.size()<=16*1024*1024&&game::Bytes(bytes.begin(),bytes.begin()+4)==game::Bytes{'C','M','D','1'},"unknown native command continuation");
-  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=35,"unsupported native command continuation version");Continuation c;r.version=version;
+  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=36,"unsupported native command continuation version");Continuation c;r.version=version;
   if(version==1)std::apply([&](auto &...x){(r.value(x),...);},fieldsV1(c));
   else if(version==2)std::apply([&](auto &...x){(r.value(x),...);},fieldsV2(c));
   else if(version==3)std::apply([&](auto &...x){(r.value(x),...);},fieldsV3(c));

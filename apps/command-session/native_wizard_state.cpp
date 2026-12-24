@@ -349,6 +349,9 @@ void validateNativeWizards(const Continuation &c) {
     if (e.active) {
       if (e.extended) {
         const auto &ex = *e.extended;
+        // hopsRemaining holds chain/delivery counters (0..64), Guardian's 0..124
+        // incremental scan cursor (kPe32GuardianScanPoolCap = 125), or Tangle
+        // Vine's packed 4+4-bit left/right branch step counts (0..255).
         need(e.generation && isCatalogSpell(e.spell) &&
                  ex.kind != NativeExtendedEffectKind::none &&
                  unsigned(ex.kind) <= unsigned(NativeExtendedEffectKind::castDelivery) &&
@@ -359,7 +362,7 @@ void validateNativeWizards(const Continuation &c) {
                  ex.strength >= 0 && ex.strength <= 100000 &&
                  ex.remainingTicks <= 1000000 &&
                  ex.pulseInterval >= 1 && ex.pulseInterval <= 10000 &&
-                 ex.hopsRemaining <= 64 &&
+                 ex.hopsRemaining <= 255 &&
                  ex.visitedActors.size() <= 128 &&
                  ex.trailCells.size() <= 128,
              "native wizard extended effect state");

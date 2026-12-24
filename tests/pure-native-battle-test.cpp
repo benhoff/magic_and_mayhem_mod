@@ -1086,6 +1086,11 @@ void testSpellbookWindowS5S6(const fs::path &install) {
 
   // Click Summon Griffin -> enters targeted summon placement mode, then click nearby ground
   // to begin 4-tick cast windup & display hudCastWindup.
+  // CFsec01 spawns the wizard beneath a z=10..11 canopy/roof; enable roof removal while
+  // clicking the adjacent floor cell so pickGround hits the interior ground tile (clear
+  // PE32 LOF_THROWCAST arc) instead of the overhead canopy.
+  window.toggleRoofRemoval();
+  QApplication::processEvents();
   griffinBtn->click();
   QApplication::processEvents();
   {
@@ -1104,6 +1109,13 @@ void testSpellbookWindowS5S6(const fs::path &install) {
             continue;
           if (const auto sp = window.session()->projectCellToScreen({cx, cy, wp.z})) {
             if (const auto wpt = window.toWidgetPoint(*sp)) {
+              const auto roundTripScene = window.toScenePoint(*wpt);
+              if (!roundTripScene)
+                continue;
+              const auto picked =
+                  window.session()->pickGround(roundTripScene->x(), roundTripScene->y());
+              if (!picked || std::abs(picked->z - wp.z) > 1)
+                continue;
               QMouseEvent press(QEvent::MouseButtonPress, QPointF(*wpt), QPointF(*wpt),
                                 Qt::RightButton, Qt::RightButton, Qt::NoModifier);
               QApplication::sendEvent(&window.viewport(), &press);
@@ -2867,6 +2879,12 @@ void testConsecutiveSummonKeepsArmed(const fs::path &install) {
         "mana preview cost must be 0 before selecting a spell");
   const QRect viewportBeforeArm = window.viewport().geometry();
 
+  // CFsec01 spawns the wizard beneath a z=10..11 canopy/roof; enable roof removal so
+  // consecutive summon right-clicks target open interior floor tiles with clear PE32
+  // LOF_THROWCAST arcs instead of throwing across the overhead canopy.
+  window.toggleRoofRemoval();
+  QApplication::processEvents();
+
   // Select Summon Zombie ONCE.
   zombieBtn->click();
   QApplication::processEvents();
@@ -3302,7 +3320,7 @@ void testPe32CastOrbDeliveryAndWizardCastAnimation(const fs::path &install) {
         "Bury (38) must collapse terrain upon THROWCAST orb arrival");
 
   // 2. AGENT3 / LOF_PARTICLE (30): Invisibility (85) on ally Hero (slot 2).
-  const auto &hero = scene.committed().world.creatures.at(2);
+  const auto heroPos = scene.committed().world.creatures.at(2).ai.position;
   const scene::SceneIdentity heroId{game::Family::creature, 2u,
                                     scene.committed().generations.at(2u)};
   scene.cast(wizId, 85u, heroId);
@@ -3316,7 +3334,7 @@ void testPe32CastOrbDeliveryAndWizardCastAnimation(const fs::path &install) {
         break;
       }
     }
-    if (std::abs(hero.ai.position.x - wizPos.x) + std::abs(hero.ai.position.y - wizPos.y) >= 1)
+    if (std::abs(heroPos.x - wizPos.x) + std::abs(heroPos.y - wizPos.y) >= 1)
       check(foundAgent3, "Invisibility (85) must launch PE32 AGENT3 (30) particle delivery");
   }
   // Allow AGENT3 delivery flight plus authentic PE32 10-tick Invisibility (EffectType 0x22) warmup.
@@ -3440,6 +3458,11 @@ void testDoubleClickSelectsVisibleSameType(const fs::path &install) {
   auto *session = const_cast<mnm::scene::EncounterScene *>(window.session());
   check(session != nullptr, "double-click test session missing");
 
+  // CFsec01 spawns the wizard beneath a z=10..11 canopy/roof; enable roof removal so
+  // summon clicks target open interior floor tiles with clear PE32 LOF_THROWCAST arcs.
+  window.toggleRoofRemoval();
+  QApplication::processEvents();
+
   auto *summonZombieBtn = window.findChild<QPushButton *>("Summon Zombie");
   auto *summonFaunBtn = window.findChild<QPushButton *>("Summon Faun");
   check(summonZombieBtn != nullptr && summonFaunBtn != nullptr,
@@ -3451,13 +3474,22 @@ void testDoubleClickSelectsVisibleSameType(const fs::path &install) {
       btn->click();
       QApplication::processEvents();
     }
+    auto countFriendly = [&](unsigned typeId) {
+      unsigned n = 0u;
+      for (const auto &cr : session->committed().world.creatures) {
+        if (cr.ai.active && cr.ai.health > 0 && cr.ai.owner == 0 && cr.ai.type == typeId)
+          ++n;
+      }
+      return n;
+    };
+    const unsigned beforeCount = countFriendly(spellId);
     const auto st = session->battle();
     const auto wizPos = session->committed().world.creatures.at(st->wizard.slot).ai.position;
     const auto dims = session->committed().world.dimensions;
-    bool placed = false;
-    for (int r = 1; r <= 6 && !placed; ++r) {
-      for (int dy = -r; dy <= r && !placed; ++dy) {
-        for (int dx = -r; dx <= r && !placed; ++dx) {
+    bool spawned = false;
+    for (int r = 1; r <= 6 && !spawned; ++r) {
+      for (int dy = -r; dy <= r && !spawned; ++dy) {
+        for (int dx = -r; dx <= r && !spawned; ++dx) {
           if (std::max(std::abs(dx), std::abs(dy)) != r)
             continue;
           const int cx = wizPos.x + dx + biasDx;
@@ -3467,27 +3499,32 @@ void testDoubleClickSelectsVisibleSameType(const fs::path &install) {
           const auto sp = session->projectCellToScreen({cx, cy, wizPos.z});
           if (!sp)
             continue;
-          const auto picked = session->pickGround(sp->x(), sp->y());
-          if (!picked || picked->x != cx || picked->y != cy || std::abs(picked->z - wizPos.z) > 1)
-            continue;
           const auto wp = window.toWidgetPoint(*sp);
           if (!wp)
+            continue;
+          const auto rtScene = window.toScenePoint(*wp);
+          if (!rtScene)
+            continue;
+          const auto picked = session->pickGround(rtScene->x(), rtScene->y());
+          if (!picked || std::abs(picked->z - wizPos.z) > 1)
             continue;
           const unsigned beforeM = session->battle()->mana;
           Q_EMIT const_cast<mnm::hud::NativeInputRouter &>(window.inputRouter())
               .aimClickRequested(spellId, *wp);
           QApplication::processEvents();
-          if (session->battle()->mana < beforeM || session->battle()->pendingCast.has_value())
-            placed = true;
+          if (session->battle()->mana >= beforeM && !session->battle()->pendingCast.has_value())
+            continue;
+          for (int t = 0; t < 20 && countFriendly(spellId) <= beforeCount; ++t) {
+            window.stepSimulationTicksForTests(1);
+            QApplication::processEvents();
+          }
+          if (countFriendly(spellId) > beforeCount)
+            spawned = true;
         }
       }
     }
-    check(placed, "failed to summon test creature near wizard (spell " + std::to_string(spellId) +
-                      ", mana=" + std::to_string(session->battle()->mana) + ")");
-    for (int t = 0; t < 20; ++t) {
-      window.stepSimulationTicksForTests(1);
-      QApplication::processEvents();
-    }
+    check(spawned, "failed to summon test creature near wizard (spell " + std::to_string(spellId) +
+                       ", mana=" + std::to_string(session->battle()->mana) + ")");
   };
 
   summonNear(summonZombieBtn, 14u, 2, 0, true);
