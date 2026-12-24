@@ -151,7 +151,12 @@ endif()
 add_library(mnm-pe32-evt-vm STATIC simulation/pe32_evt_vm.cpp)
 target_include_directories(mnm-pe32-evt-vm PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(mnm-pe32-evt-vm PRIVATE -Wall -Wextra -Werror -pedantic)
-add_library(mnm-pe32-doors-traps-ai STATIC simulation/pe32_doors_traps_ai.cpp simulation/pe32_spell_ai_scoring.cpp)
+add_library(mnm-pe32-doors-traps-ai STATIC
+  simulation/pe32_doors_traps_ai.cpp
+  simulation/pe32_spell_ai_scoring.cpp
+  simulation/pe32_spell_ai_offense.cpp
+  simulation/pe32_spell_ai_spatial.cpp
+  simulation/pe32_spell_ai_tasks.cpp)
 target_include_directories(mnm-pe32-doors-traps-ai PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(mnm-pe32-doors-traps-ai PRIVATE -Wall -Wextra -Werror -pedantic)
 add_library(mnm-scenario-runner STATIC simulation/scenario_runner.cpp)
