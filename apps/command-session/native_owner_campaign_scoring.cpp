@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <memory>
 #include <queue>
 
 namespace mnm::command_session {
@@ -49,16 +50,29 @@ std::uint64_t brainModelFingerprint(const model::BrainInferenceModel &m) noexcep
   return h;
 }
 
-const model::CompiledBrainInference &cachedCompiledBrainModel(
-    const model::BrainInferenceModel &model) {
-  struct CacheSlot {
-    const model::BrainInferenceModel *ptr = nullptr;
-    std::uint64_t fingerprint = 0;
-    std::uint64_t age = 0;
-    model::CompiledBrainInference compiled;
+struct CompiledBrainCacheSlot {
+  static constexpr std::size_t kMaxMemoDim = 80u;
+  static constexpr std::size_t kMemoWays = 4u;
+  static constexpr std::size_t kMemoSets = 512u; // 2048 total entries (power of 2)
+  static constexpr std::size_t kMemoSize = kMemoSets * kMemoWays;
+  struct MemoEntry {
+    std::uint64_t hash = 0;
+    std::uint8_t count = 0;
+    bool valid = false;
+    std::array<float, 3> probs{};
+    std::array<std::int32_t, kMaxMemoDim> features{};
   };
+  const model::BrainInferenceModel *ptr = nullptr;
+  std::uint64_t fingerprint = 0;
+  std::uint64_t age = 0;
+  model::CompiledBrainInference compiled;
+  std::unique_ptr<std::array<MemoEntry, kMemoSize>> memo;
+};
+
+CompiledBrainCacheSlot &cachedCompiledBrainSlot(
+    const model::BrainInferenceModel &model) {
   constexpr std::size_t kSlots = 32u;
-  thread_local std::array<CacheSlot, kSlots> cache{};
+  thread_local std::array<CompiledBrainCacheSlot, kSlots> cache{};
   thread_local std::uint64_t clock = 0u;
   const std::uint64_t fp = brainModelFingerprint(model);
   std::size_t victim = 0u;
@@ -66,7 +80,7 @@ const model::CompiledBrainInference &cachedCompiledBrainModel(
   for (std::size_t i = 0; i < kSlots; ++i) {
     if (cache[i].ptr == &model && cache[i].fingerprint == fp) {
       cache[i].age = ++clock;
-      return cache[i].compiled;
+      return cache[i];
     }
     if (cache[i].age < oldest) {
       oldest = cache[i].age;
@@ -74,8 +88,81 @@ const model::CompiledBrainInference &cachedCompiledBrainModel(
     }
   }
   auto compiled = model::compileBrainInference(model);
-  cache[victim] = {&model, fp, ++clock, std::move(compiled)};
-  return cache[victim].compiled;
+  auto &slot = cache[victim];
+  slot.ptr = &model;
+  slot.fingerprint = fp;
+  slot.age = ++clock;
+  slot.compiled = std::move(compiled);
+  slot.memo.reset();
+  return slot;
+}
+
+bool inferMemoizedCompiledBrain3(
+    CompiledBrainCacheSlot &slot, const std::int32_t *features,
+    std::size_t count, std::array<float, 3> &out) {
+  if (!features || slot.compiled.layers.size() != 3u || count == 0u ||
+      count > CompiledBrainCacheSlot::kMaxMemoDim ||
+      count != slot.compiled.dimension) {
+    return false;
+  }
+  std::uint64_t h = 14695981039346656037ull ^ count;
+  const std::size_t pairs = count / 2u;
+  for (std::size_t i = 0; i < pairs; ++i) {
+    std::uint64_t word = 0;
+    std::memcpy(&word, features + i * 2u, sizeof(word));
+    h ^= word;
+    h *= 1099511628211ull;
+  }
+  if ((count & 1u) != 0u) {
+    h ^= std::uint64_t(std::uint32_t(features[count - 1u]));
+    h *= 1099511628211ull;
+  }
+  // SplitMix64 avalanche so differences in upper-32-bit tail features spread across all set bits.
+  h ^= h >> 30;
+  h *= 0xbf58476d1ce4e5b9ull;
+  h ^= h >> 27;
+  h *= 0x94d049bb133111ebull;
+  h ^= h >> 31;
+  if (!slot.memo)
+    slot.memo = std::make_unique<
+        std::array<CompiledBrainCacheSlot::MemoEntry,
+                   CompiledBrainCacheSlot::kMemoSize>>();
+  auto &table = *slot.memo;
+  const std::size_t setIdx =
+      std::size_t(h) & (CompiledBrainCacheSlot::kMemoSets - 1u);
+  const std::size_t base = setIdx * CompiledBrainCacheSlot::kMemoWays;
+  for (std::size_t w = 0; w < CompiledBrainCacheSlot::kMemoWays; ++w) {
+    const auto &e = table[base + w];
+    if (e.valid && e.hash == h && e.count == count &&
+        std::memcmp(e.features.data(), features, count * sizeof(std::int32_t)) ==
+            0) {
+      out = e.probs;
+      return true;
+    }
+  }
+  const auto probs = model::inferOwnerTaskCompiled(slot.compiled, features, count);
+  if (probs.size() != 3u)
+    return false;
+  for (std::size_t w = CompiledBrainCacheSlot::kMemoWays - 1u; w > 0u; --w)
+    table[base + w] = table[base + w - 1u];
+  auto &dst = table[base];
+  dst.hash = h;
+  dst.count = std::uint8_t(count);
+  dst.probs = {probs[0], probs[1], probs[2]};
+  std::memcpy(dst.features.data(), features, count * sizeof(std::int32_t));
+  dst.valid = true;
+  out = dst.probs;
+  return true;
+}
+
+std::vector<float> inferMemoizedCompiledBrain(
+    const model::BrainInferenceModel &model, const std::int32_t *features,
+    std::size_t count) {
+  auto &slot = cachedCompiledBrainSlot(model);
+  std::array<float, 3> out{};
+  if (inferMemoizedCompiledBrain3(slot, features, count, out))
+    return {out[0], out[1], out[2]};
+  return model::inferOwnerTaskCompiled(slot.compiled, features, count);
 }
 
 unsigned chebyshevDistance(model::Cell a, model::Cell b) {
@@ -468,8 +555,7 @@ namespace group_planner_detail {
 std::vector<float> inferCachedNativeBrainModel(
     const model::BrainInferenceModel &model, const std::int32_t *features,
     std::size_t count) {
-  const auto &compiled = cachedCompiledBrainModel(model);
-  return model::inferOwnerTaskCompiled(compiled, features, count);
+  return inferMemoizedCompiledBrain(model, features, count);
 }
 
 NativeStrategicOrder *findActiveStrategicOrderForMembers(
@@ -1261,10 +1347,15 @@ std::optional<float> scoreNativeCampaignTask(
   std::copy(prefix.begin(), prefix.end(), features.begin());
   std::copy(tailFeatures.begin(), tailFeatures.end(),
             features.begin() + std::ptrdiff_t(prefix.size()));
-  const auto &compiled = cachedCompiledBrainModel(model);
-  const auto probs = model::inferOwnerTaskCompiled(
-      compiled, features.data(), prefix.size() + tailFeatures.size());
-  std::array<float, 3> effective{probs[0], probs[1], probs[2]};
+  auto &slot = cachedCompiledBrainSlot(model);
+  std::array<float, 3> effective{};
+  if (!inferMemoizedCompiledBrain3(slot, features.data(),
+                                   prefix.size() + tailFeatures.size(),
+                                   effective)) {
+    const auto probs = model::inferOwnerTaskCompiled(
+        slot.compiled, features.data(), prefix.size() + tailFeatures.size());
+    effective = {probs[0], probs[1], probs[2]};
+  }
   // Fallback prior smoothing only when spells.cfg AI_* weights were not loaded.
   if (!p.hasSpellAiWeights && (kind == 9u || kind == 13u) &&
       effective[0] > 0.90f && effective[2] < 0.05f) {
