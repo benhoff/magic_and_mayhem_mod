@@ -386,4 +386,229 @@ void setTotemColumnBlocked(cs::Continuation &c, const Profile &profile,
   }
 }
 
+namespace {
+
+bool hasOverlappingFireOrBlobAt(const cs::NativeWizardState &s,
+                                const cs::NativeWizardEffect &self, m::Cell aim, int sliceZ) {
+  for (const auto &other : s.effects) {
+    if (&other == &self || !other.active || !other.extended)
+      continue;
+    if (other.spell == 58u && other.extended->hopsRemaining == 64u) {
+      for (const auto &tc : other.extended->trailCells) {
+        if (tc.x == aim.x && tc.y == aim.y && tc.z == sliceZ)
+          return true;
+      }
+    } else if ((other.spell == 58u || other.spell == 33u) &&
+               other.extended->aim.x == aim.x && other.extended->aim.y == aim.y &&
+               other.extended->aim.z == sliceZ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void cancelOverlappingFireAndBlobAt(cs::Continuation &c, cs::NativeWizardState &s,
+                                    const cs::NativeWizardEffect &self, m::Cell aim, int sliceZ) {
+  const auto dims = c.world.dimensions;
+  for (auto &other : s.effects) {
+    if (&other == &self || !other.active || !other.extended)
+      continue;
+    if (other.spell == 58u && other.extended->hopsRemaining == 64u) {
+      auto &oex = *other.extended;
+      std::size_t writeIdx = 0u;
+      for (std::size_t k = 0u; k < oex.trailCells.size(); ++k) {
+        const auto &tc = oex.trailCells[k];
+        if (tc.x == aim.x && tc.y == aim.y && tc.z == sliceZ) {
+          for (int dz = 0; dz <= 1; ++dz) {
+            const int tz = tc.z + dz;
+            if (tc.x >= 0 && tc.x < dims.x && tc.y >= 0 && tc.y < dims.y && tz >= 0 &&
+                tz < dims.z) {
+              const std::size_t idx =
+                  (std::size_t(tz) * std::size_t(dims.y) + std::size_t(tc.y)) *
+                      std::size_t(dims.x) +
+                  std::size_t(tc.x);
+              if (idx < c.native.cells.size())
+                c.native.cells[idx].flags &= ~0x10u;
+            }
+          }
+          continue;
+        }
+        if (writeIdx != k) {
+          oex.trailCells[writeIdx] = tc;
+          if (writeIdx < other.placement.parameters.size() &&
+              k < other.placement.parameters.size()) {
+            other.placement.parameters[writeIdx] = other.placement.parameters[k];
+          }
+        }
+        ++writeIdx;
+      }
+      oex.trailCells.resize(writeIdx);
+    } else if ((other.spell == 58u || other.spell == 33u) &&
+               other.extended->aim.x == aim.x && other.extended->aim.y == aim.y &&
+               other.extended->aim.z == sliceZ) {
+      other.active = false;
+      other.extended.reset();
+    }
+  }
+}
+
+void applyTotemWarmupTileWrite(cs::Continuation &c, const Profile &profile, m::Cell aim,
+                               int sliceZ, std::uint16_t writtenTileId) {
+  const auto dims = c.world.dimensions;
+  if (sliceZ < 0 || sliceZ >= dims.z || aim.x < 0 || aim.x >= dims.x || aim.y < 0 ||
+      aim.y >= dims.y || c.native.cells.empty()) {
+    return;
+  }
+  const std::size_t sIdx =
+      (std::size_t(sliceZ) * std::size_t(dims.y) + std::size_t(aim.y)) * std::size_t(dims.x) +
+      std::size_t(aim.x);
+  if (sIdx >= c.native.cells.size())
+    return;
+  c.native.cells[sIdx].flags |= 0x4000u;
+  c.native.cells[sIdx].links =
+      static_cast<std::uint16_t>((c.native.cells[sIdx].links & 0xfffcu) | 0x0200u);
+  if (writtenTileId < profile.native.terrain.size())
+    c.native.cells[sIdx].kind = writtenTileId;
+  ++c.native.cellEpoch;
+  cs::NativeCreatureGeometry geom(c, profile.native);
+  geom.syncEditedCell(sIdx);
+}
+
+// Exact Chaos.exe 0x0048fdd0 Effect::TickTotemWarmup (GAP-1K-11):
+// Step rising totem slices via pe32StepTotemWarmupSlice during warmup;
+// abort if a rising slice is obstructed by a creature or world object,
+// cancel overlapping Fire/Blob, and emit kPe32SoundTotemRise on slice 1.
+// Returns true if the totem was aborted and deactivated.
+bool stepTotemWarmup(cs::Continuation &c, const Profile &profile, cs::NativeWizardState &s,
+                     const Pe32SpellDescriptor &desc, cs::NativeWizardEffect &e) {
+  auto &ex = *e.extended;
+  if (ex.appliedCount != 0u || ex.pulseCounter == 0u || !s.economy.originalRules)
+    return false;
+  const auto spec = game::pe32TotemPillarSpec(e.spell);
+  if (!spec.valid)
+    return false;
+  const int sliceIdx =
+      int(desc.warmupTicks > ex.pulseCounter ? (desc.warmupTicks - ex.pulseCounter) : 0u);
+  if (sliceIdx < 0 || sliceIdx >= spec.pillarHeight)
+    return false;
+
+  const int sliceZ = ex.aim.z + sliceIdx;
+  bool hasCreature = false;
+  for (const auto &a : c.world.creatures) {
+    if (living(a) && a.ai.position.x == ex.aim.x && a.ai.position.y == ex.aim.y &&
+        a.ai.position.z == sliceZ) {
+      hasCreature = true;
+      break;
+    }
+  }
+  bool hasItem = false;
+  for (const auto &obj : c.native.worldObjects) {
+    if (obj.active && obj.position.x == ex.aim.x && obj.position.y == ex.aim.y &&
+        obj.position.z == sliceZ) {
+      hasItem = true;
+      break;
+    }
+  }
+  const bool hasFireOrBlob = hasOverlappingFireOrBlobAt(s, e, ex.aim, sliceZ);
+  const auto res =
+      game::pe32StepTotemWarmupSlice(e.spell, sliceIdx, hasItem, hasCreature, hasFireOrBlob);
+  if (res.aborted) {
+    // Exact Chaos.exe 0x0048d87b -> 0x0049a4a0 (G07): refund mana and
+    // destroy the disrupted totem warmup effect.
+    const int refundCost = spellManaCost(s, e.spell);
+    if (refundCost > 0)
+      addWizardMana(s, ex.source, unsigned(refundCost) * 256u);
+    setTotemColumnBlocked(c, profile, ex.aim, false, e.spell);
+    e.active = false;
+    e.extended.reset();
+    return true;
+  }
+  if (res.cancelFireAndBlob)
+    cancelOverlappingFireAndBlobAt(c, s, e, ex.aim, sliceZ);
+  if (res.playRiseSound) {
+    SimulationAudioCue cue;
+    cue.tick = c.native.tick;
+    cue.kind = SimulationCueKind::artifactAudio;
+    cue.spellOrCueId = res.soundId;
+    cue.actorSlot = ex.source;
+    cue.position = ex.aim;
+    recordSimulationCue(c, cue);
+  }
+  applyTotemWarmupTileWrite(c, profile, ex.aim, sliceZ, res.writtenTileId);
+  return false;
+}
+
+} // namespace
+
+void tickTotemEffect(cs::Continuation &c, const Profile &profile,
+                     m::OwnedCreatureCommands &commands, const cs::NativeConsequences &fx,
+                     cs::NativeWizardState &s, const Pe32SpellDescriptor &desc,
+                     cs::NativeWizardEffect &e) {
+  if (stepTotemWarmup(c, profile, s, desc, e))
+    return;
+  auto &ex = *e.extended;
+  if (ex.appliedCount == 0u && ex.pulseCounter == 0u)
+    setTotemColumnBlocked(c, profile, ex.aim, true, e.spell);
+  if (ex.pulseCounter == 0) {
+    const unsigned beforeApplied = ex.appliedCount;
+    ZoneTickContext zctx{c, profile, commands, fx, s, desc, ex};
+    if (const auto pulseFn = totemPulseTable()[kindIdx(desc.kind)])
+      pulseFn(zctx);
+    // Exact Chaos.exe 0x00491100 (Guardian) & 0x00491481 (Totem of Life):
+    // only reload cooldown when a target was found; Fear/Lorelei always reload.
+    const bool targetGatedCooldown = (desc.kind == Pe32SpellHandlerKind::guardian ||
+                                      desc.kind == Pe32SpellHandlerKind::totemOfLife);
+    if (!targetGatedCooldown) {
+      ++ex.appliedCount;
+      // Exact Chaos.exe 0x004908a0 (1-2KB #21 G01): Totem of Fear (91) and
+      // Lorelei (92) step rolling creature batches every tick under originalRules.
+      ex.pulseCounter = s.economy.originalRules ? 0u : ex.pulseInterval;
+    } else if (ex.appliedCount > beforeApplied) {
+      ex.pulseCounter = ex.pulseInterval;
+    }
+  } else {
+    --ex.pulseCounter;
+  }
+  if (ex.remainingTicks <= 1) {
+    setTotemColumnBlocked(c, profile, ex.aim, false, e.spell);
+    increment(s.expirations);
+    e.active = false;
+    e.extended.reset();
+  } else {
+    --ex.remainingTicks;
+  }
+}
+
 } // namespace mnm::encounter::spell_detail
+
+namespace mnm::encounter {
+using namespace spell_detail;
+
+unsigned teardownOwnerTotemEffects(cs::Continuation &c, const Profile &profile,
+                                   unsigned owner) {
+  // Exact Chaos.exe 0x0049e170 -> 0x00490260 (EffectManager::TeardownOwnerTotems):
+  // Collapse all active totem pillars (65/69/70/91/92) owned by `owner`, clearing
+  // their terrain tiles and deactivating the effects.
+  if (!c.native.wizards)
+    return 0u;
+  unsigned collapsed = 0u;
+  for (auto &ef : c.native.wizards->effects) {
+    if (!ef.active || !ef.extended)
+      continue;
+    if (ef.extended->owner != owner)
+      continue;
+    const bool isTotemSpell =
+        ef.extended->kind == cs::NativeExtendedEffectKind::totem ||
+        ef.spell == 65u || ef.spell == 69u || ef.spell == 70u ||
+        ef.spell == 91u || ef.spell == 92u;
+    if (!isTotemSpell)
+      continue;
+    setTotemColumnBlocked(c, profile, ef.extended->aim, false, ef.spell);
+    ef.active = false;
+    ef.extended.reset();
+    ++collapsed;
+  }
+  return collapsed;
+}
+
+} // namespace mnm::encounter

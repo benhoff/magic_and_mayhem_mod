@@ -415,6 +415,12 @@ void expandGooeyBlob2x2Footprint(cs::Continuation &c, const Profile &profile,
 
 void setTotemColumnBlocked(cs::Continuation &c, const Profile &profile,
                            m::Cell base, bool blocked, unsigned spellId = 0u);
+void tickTotemEffect(cs::Continuation &c, const Profile &profile,
+                     m::OwnedCreatureCommands &commands,
+                     const cs::NativeConsequences &fx,
+                     cs::NativeWizardState &s,
+                     const Pe32SpellDescriptor &desc,
+                     cs::NativeWizardEffect &e);
 void advanceSecondaryStatusesAndAlignment(cs::Continuation &c,
                                           const Profile &profile,
                                           m::OwnedCreatureCommands &commands,
