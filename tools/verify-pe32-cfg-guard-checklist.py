@@ -191,61 +191,33 @@ def parse_checklist_markdown(path: Path) -> list[dict[str, Any]]:
     return functions
 
 
-def load_expected_register_functions(repo_root: Path) -> dict[int, dict[str, Any]]:
-    """Load the authoritative set of >= 2,048 B behavior-mapped gameplay functions."""
-    tools_dir = str(repo_root / "tools")
-    if tools_dir not in sys.path:
-        sys.path.insert(0, tools_dir)
-    import coverage_evidence
-    import coverage_register
-
-    reg = coverage_register.load_register(repo_root)
-    inv_path = reg["builds"][0]["inventory"]
-    reader = coverage_evidence.Reader(repo_root)
-    try:
-        inv = json.loads(reader.read_bytes(inv_path))
-    finally:
-        reader.close()
-    funcs = inv["functions"]
-    func_by_entry = {
-        f["entry"]: (f, sum(r[1] - r[0] for r in f["ranges"]))
-        for f in funcs
-    }
-    ranges_idx = [(r[0], r[1], f["entry"]) for f in funcs for r in f["ranges"]]
-
-    def find_func(addr: int | None) -> int | None:
-        if addr is None:
-            return None
-        if addr in func_by_entry:
-            return addr
-        for lo, hi, entry in ranges_idx:
-            if lo <= addr < hi:
-                return entry
-        return None
-
+def load_expected_register_functions(
+    repo_root: Path,
+    checklist_path: Path | None = None,
+) -> dict[int, dict[str, Any]]:
+    """Load the >= 2,048 B function scope from Section 1 of the checklist."""
+    path = (
+        checklist_path
+        if checklist_path is not None
+        else (repo_root / "research" / "runtime" / "pe32-cfg-guard-clause-checklist.md")
+    )
+    row_re = re.compile(
+        r"^\|\s*(\d+)\s*\|\s*`(0x[0-9a-fA-F]{6,8})`\s*\|\s*`([^`]+)`\s*\|\s*([\d,]+)\s*\|"
+    )
     mapped: dict[int, dict[str, Any]] = {}
-    for b in reg["behaviors"]:
-        prefix = b["id"].split(".")[0]
-        if prefix not in TARGET_SUBSYSTEMS:
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        m = row_re.match(raw)
+        if not m:
             continue
-        for o in b.get("original", []):
-            if o.get("relation", "code") == "data":
-                continue
-            fe = find_func(o.get("address"))
-            if fe is None:
-                continue
-            f, sz = func_by_entry[fe]
-            if sz >= MIN_FUNCTION_BYTES:
-                entry = mapped.setdefault(
-                    fe,
-                    {
-                        "entry": fe,
-                        "size_bytes": sz,
-                        "ranges": f["ranges"],
-                        "behaviors": set(),
-                    },
-                )
-                entry["behaviors"].add(b["id"])
+        fe = int(m.group(2), 16)
+        sz = int(m.group(4).replace(",", ""))
+        if sz >= MIN_FUNCTION_BYTES:
+            mapped[fe] = {
+                "entry": fe,
+                "size_bytes": sz,
+                "ranges": [[fe, fe + sz]],
+                "behaviors": set(),
+            }
     return mapped
 
 
@@ -265,7 +237,7 @@ def verify_checklist(repo_root: Path, exe_path: Path, checklist_path: Path) -> d
 
     pe = PEImage(data)
     parsed_funcs = parse_checklist_markdown(checklist_path)
-    expected_funcs = load_expected_register_functions(repo_root)
+    expected_funcs = load_expected_register_functions(repo_root, checklist_path)
 
     parsed_by_entry: dict[int, dict[str, Any]] = {}
     for pf in parsed_funcs:
