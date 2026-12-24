@@ -135,6 +135,7 @@ auto fields(model::OwnerSourceStorage &v){return std::tie(v.sources,v.manager,v.
 auto fields(NativeSourcePlanner &v){return std::tie(v.source,v.planner);}
 auto fields(model::OwnerSourceDecision &v){return std::tie(v.reset,v.stage,v.winner,v.bias,v.winningBias);}
 auto fields(model::OwnerSourceDecisionInputs &v){return std::tie(v.members,v.speeds,v.otherMembers,v.otherTask,v.splitFirst,v.weighted);}
+auto fields(NativeStrategicCandidate &v){return std::tie(v.kind,v.targetIndex,v.destination,v.duration,v.score,v.emergency);}
 auto fields(NativeOwnerSourceSearch &v){return std::tie(v.source,v.other,v.currentSerial,v.otherSerial,v.hasOther,v.decision,v.inputs,v.scratch);}
 auto fieldsV17(NativeOwnerSources &v){return std::tie(v.storage,v.planners,v.nextSerial);}
 auto fields(model::OwnerBrainDriver &v){return std::tie(v.clock,v.phase,v.current,v.execution);}
@@ -205,7 +206,15 @@ struct Writer {
   game::Bytes bytes;
   void word(std::uint32_t v){for(unsigned i=0;i<4;++i)bytes.push_back(std::uint8_t(v>>(8*i)));}
   template<class T>void value(T &v){
-    if constexpr(std::is_same_v<T,NativeProviderState>){word(v.present);if(v.present){if(version<5)std::apply([&](auto &...x){(value(x),...);},fieldsV4(v));else if(version==5)std::apply([&](auto &...x){(value(x),...);},fieldsV5(v));else if(version==6)std::apply([&](auto &...x){(value(x),...);},fieldsV6(v));else if(version==7)std::apply([&](auto &...x){(value(x),...);},fieldsV7(v));else if(version==8)std::apply([&](auto &...x){(value(x),...);},fieldsV8(v));else if(version==9)std::apply([&](auto &...x){(value(x),...);},fieldsV9(v));else if(version==10)std::apply([&](auto &...x){(value(x),...);},fieldsV10(v));else if(version==11)std::apply([&](auto &...x){(value(x),...);},fieldsV11(v));else if(version<17)std::apply([&](auto &...x){(value(x),...);},fieldsV16(v));else if(version<20)std::apply([&](auto &...x){(value(x),...);},fieldsV19(v));else {
+    if constexpr(std::is_same_v<T,model::AutonomousCreature>){
+      std::apply([&](auto &...x){(value(x),...);},fields(v));
+      if(version>=35)value(v.intelligence);
+    }
+    else if constexpr(std::is_same_v<T,NativeOwnerSourceSearch>){
+      std::apply([&](auto &...x){(value(x),...);},fields(v));
+      if(version>=35)value(v.bestStrategic);
+    }
+    else if constexpr(std::is_same_v<T,NativeProviderState>){word(v.present);if(v.present){if(version<5)std::apply([&](auto &...x){(value(x),...);},fieldsV4(v));else if(version==5)std::apply([&](auto &...x){(value(x),...);},fieldsV5(v));else if(version==6)std::apply([&](auto &...x){(value(x),...);},fieldsV6(v));else if(version==7)std::apply([&](auto &...x){(value(x),...);},fieldsV7(v));else if(version==8)std::apply([&](auto &...x){(value(x),...);},fieldsV8(v));else if(version==9)std::apply([&](auto &...x){(value(x),...);},fieldsV9(v));else if(version==10)std::apply([&](auto &...x){(value(x),...);},fieldsV10(v));else if(version==11)std::apply([&](auto &...x){(value(x),...);},fieldsV11(v));else if(version<17)std::apply([&](auto &...x){(value(x),...);},fieldsV16(v));else if(version<20)std::apply([&](auto &...x){(value(x),...);},fieldsV19(v));else {
       std::apply([&](auto &...x){(value(x),...);},fields(v));
       if(version>=22){
         compactModels=true;
@@ -290,7 +299,28 @@ struct Reader {
   const game::Bytes &bytes;std::size_t pos=0;unsigned version=16;bool compactModels=false;
   std::uint32_t word(){need(bytes.size()-pos>=4,"truncated native command continuation");std::uint32_t v=0;for(unsigned i=0;i<4;++i)v|=std::uint32_t(bytes[pos++])<<(8*i);return v;}
   template<class T>void value(T &v){
-    if constexpr(std::is_same_v<T,NativeProviderState>){auto tag=word();need(tag<=1,"invalid native provider tag");v.present=tag!=0;if(v.present){if(version<5)std::apply([&](auto &...x){(value(x),...);},fieldsV4(v));else if(version==5)std::apply([&](auto &...x){(value(x),...);},fieldsV5(v));else if(version==6)std::apply([&](auto &...x){(value(x),...);},fieldsV6(v));else if(version==7)std::apply([&](auto &...x){(value(x),...);},fieldsV7(v));else if(version==8)std::apply([&](auto &...x){(value(x),...);},fieldsV8(v));else if(version==9)std::apply([&](auto &...x){(value(x),...);},fieldsV9(v));else if(version==10)std::apply([&](auto &...x){(value(x),...);},fieldsV10(v));else if(version==11)std::apply([&](auto &...x){(value(x),...);},fieldsV11(v));else if(version<17)std::apply([&](auto &...x){(value(x),...);},fieldsV16(v));else if(version<20)std::apply([&](auto &...x){(value(x),...);},fieldsV19(v));else {
+    if constexpr(std::is_same_v<T,model::AutonomousCreature>){
+      std::apply([&](auto &...x){(value(x),...);},fields(v));
+      if(version>=35){
+        value(v.intelligence);
+        need(v.intelligence>=-1 && v.intelligence<=10000,"native creature intelligence bound");
+      }
+    }
+    else if constexpr(std::is_same_v<T,NativeOwnerSourceSearch>){
+      std::apply([&](auto &...x){(value(x),...);},fields(v));
+      if(version>=35){
+        value(v.bestStrategic);
+        if(v.bestStrategic){
+          need(v.bestStrategic->kind<=16u,"native strategic candidate kind");
+          need(v.bestStrategic->duration>=0 && v.bestStrategic->duration<=1000000,
+               "native strategic candidate duration");
+          need(v.bestStrategic->score==v.bestStrategic->score &&
+                   v.bestStrategic->score>=-1e6f && v.bestStrategic->score<=1e6f,
+               "native strategic candidate score");
+        }
+      }
+    }
+    else if constexpr(std::is_same_v<T,NativeProviderState>){auto tag=word();need(tag<=1,"invalid native provider tag");v.present=tag!=0;if(v.present){if(version<5)std::apply([&](auto &...x){(value(x),...);},fieldsV4(v));else if(version==5)std::apply([&](auto &...x){(value(x),...);},fieldsV5(v));else if(version==6)std::apply([&](auto &...x){(value(x),...);},fieldsV6(v));else if(version==7)std::apply([&](auto &...x){(value(x),...);},fieldsV7(v));else if(version==8)std::apply([&](auto &...x){(value(x),...);},fieldsV8(v));else if(version==9)std::apply([&](auto &...x){(value(x),...);},fieldsV9(v));else if(version==10)std::apply([&](auto &...x){(value(x),...);},fieldsV10(v));else if(version==11)std::apply([&](auto &...x){(value(x),...);},fieldsV11(v));else if(version<17)std::apply([&](auto &...x){(value(x),...);},fieldsV16(v));else if(version<20)std::apply([&](auto &...x){(value(x),...);},fieldsV19(v));else {
       std::apply([&](auto &...x){(value(x),...);},fields(v));
       if(version>=22){
         compactModels=true;
@@ -572,6 +602,12 @@ game::Bytes encode(const Continuation &input, unsigned version){
   const bool stageS5=!input.native.projectiles.empty() ||
       !input.native.worldObjects.empty() || !input.native.observationPoints.empty();
   const bool hasObsIntel=hasNonDefaultMapObservationIntel(input.native.mapObservationIntel);
+  const bool hasV35State=
+      std::any_of(input.world.creatures.begin(),input.world.creatures.end(),
+                  [](const auto &a){return a.intelligence>=0;}) ||
+      (input.native.ownerSources && input.native.ownerSources->search &&
+       input.native.ownerSources->search->bestStrategic.has_value());
+  if(!version && hasV35State)version=35;
   if(!version && hasObsIntel)version=34;
   if(!version && stageS5)version=33;
   if(!version && stageS6)version=32;
@@ -589,7 +625,8 @@ game::Bytes encode(const Continuation &input, unsigned version){
   if(!version && driver)version=19;
   if(!version && extended)version=18;
   if(!version)version=input.native.ownerSources || (input.native.ownerPlanner && !input.native.ownerPlanner->members.empty())?17:16;
-  validate(input);need(version>=1&&version<=34,"unsupported native command write version");
+  validate(input);need(version>=1&&version<=35,"unsupported native command write version");
+  if(version<35)need(!hasV35State,"legacy command write loses v35 creature intelligence/strategic search candidate");
   if(version<34)need(!hasObsIntel,"legacy command write loses map observation point intel");
   if(version<33)need(!stageS5,"legacy command write loses S5 projectiles/objects/observation points");
   if(version<32)need(!stageS6,"legacy command write loses Stage S6 wizard/strategic state");
@@ -637,7 +674,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
 }
 Continuation decode(const game::Bytes &bytes){
   need(bytes.size()>=8&&bytes.size()<=16*1024*1024&&game::Bytes(bytes.begin(),bytes.begin()+4)==game::Bytes{'C','M','D','1'},"unknown native command continuation");
-  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=34,"unsupported native command continuation version");Continuation c;r.version=version;
+  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=35,"unsupported native command continuation version");Continuation c;r.version=version;
   if(version==1)std::apply([&](auto &...x){(r.value(x),...);},fieldsV1(c));
   else if(version==2)std::apply([&](auto &...x){(r.value(x),...);},fieldsV2(c));
   else if(version==3)std::apply([&](auto &...x){(r.value(x),...);},fieldsV3(c));

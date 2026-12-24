@@ -1030,6 +1030,24 @@ std::optional<cs::NativeStrategicCandidate> evaluateBestWizardStrategicDefense(
                            });
 }
 
+namespace {
+
+// NativeStrategicOrder::score is transient (not serialized in CMD1 v32).
+// Derive a deterministic per-kind baseline from persisted ord.kind everywhere
+// strategic order replacement / priority checks run so CMD1 cold-reloads stay
+// bit-exact with uninterrupted runs.
+float strategicOrderBaselineScore(unsigned kind) {
+  if (kind == 13u)
+    return 0.85f;
+  if (kind == 12u)
+    return 0.75f;
+  if (kind == 10u)
+    return 0.70f;
+  return 0.50f;
+}
+
+} // namespace
+
 bool hasActiveWizardStrategicDefense(const cs::Continuation &c, unsigned actor,
                                      unsigned *outKind, float *outScore) {
   if (!c.native.wizards || !c.native.wizards->strategic.enabled)
@@ -1041,9 +1059,7 @@ bool hasActiveWizardStrategicDefense(const cs::Continuation &c, unsigned actor,
       if (outKind)
         *outKind = ord.kind;
       if (outScore) {
-        // NativeStrategicOrder::score is not persisted in CMD1; derive a
-        // deterministic per-kind floor from persisted ord.kind for cold-resume parity.
-        *outScore = (ord.kind == 13u) ? 0.85f : ((ord.kind == 12u) ? 0.75f : 0.70f);
+        *outScore = strategicOrderBaselineScore(ord.kind);
       }
       return true;
     }
@@ -1079,7 +1095,7 @@ bool installWizardStrategicDefense(cs::Continuation &c, const Profile &profile,
       prev.started = int(existingIt->started);
       prev.expires =
           std::max(int(existingIt->started) + 1, int(existingIt->expires));
-      prev.value = std::clamp(existingIt->score, -1.0f, 1.0f);
+      prev.value = strategicOrderBaselineScore(existingIt->kind);
       prev.completed = existingIt->complete;
       m::OwnerReplacementPolicy policy;
       if (c.native.regionalDanger && owner < 8u) {
@@ -1238,7 +1254,7 @@ void advanceStrategicWorldAndWizards(cs::Continuation &c, const Profile &profile
             prev.started = int(existingIt->started);
             prev.expires = std::max(int(existingIt->started) + 1,
                                     int(existingIt->expires));
-            prev.value = std::clamp(existingIt->score, -1.0f, 1.0f);
+            prev.value = strategicOrderBaselineScore(existingIt->kind);
             prev.completed = existingIt->complete;
             m::OwnerReplacementPolicy policy;
             if (c.native.regionalDanger && owner < 8u) {
@@ -1383,10 +1399,7 @@ cs::NativeStrategicSourceServices buildNativeStrategicSourceServices(
         m::OwnerPreviousTask prev;
         prev.started = int(ord.started);
         prev.expires = std::max(int(ord.started) + 1, int(ord.expires));
-        // Deterministic per-kind baseline (ord.score is not serialized in CMD1).
-        prev.value = (ord.kind == 13u) ? 0.85f
-                     : ((ord.kind == 12u) ? 0.75f
-                        : ((ord.kind == 10u) ? 0.70f : 0.50f));
+        prev.value = strategicOrderBaselineScore(ord.kind);
         prev.completed = ord.complete;
         return prev;
       }

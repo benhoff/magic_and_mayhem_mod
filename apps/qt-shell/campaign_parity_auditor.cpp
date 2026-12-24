@@ -357,7 +357,7 @@ MatrixSummary runFullMatrixAudit(const fs::path &install, AuditCollector &audit)
 
   // 1. All 28 Creatures (CREATURE_0 .. CREATURE_27)
   // Also note which spells EncounterScene binds for creature ranged projectiles.
-  const std::set<unsigned> sceneBoundProjSpells = {93u, 94u, 95u, 96u, 98u, 99u, 100u};
+  const std::set<unsigned> sceneBoundProjSpells = {93u, 94u, 95u, 96u, 97u, 98u, 99u, 100u, 101u, 102u};
 
   for (unsigned cid = 0; cid < 28u; ++cid) {
     ++summary.creaturesChecked;
@@ -432,9 +432,9 @@ MatrixSummary runFullMatrixAudit(const fs::path &install, AuditCollector &audit)
                      ctag + " ranged spell " + std::to_string(rangedSpell) +
                          " missing from spells.cfg");
         }
-        if (rangedSpell == 97u) {
-          // Authentic Chaos.exe (00489200): Black Dog Hypnotic Gaze (SPELL_97) has no
-          // type-3 effectani.cfg sprite and renders via procedural gaze sparks in encounter_vfx_fow.
+        if (rangedSpell == 97u || rangedSpell == 101u) {
+          // Authentic Chaos.exe (0048e5ca / EffectType 0x22): Black Dog Gaze (97) & Champion of Law
+          // Paralysis Ray (101) bind ANI_30 in EncounterScene and render procedural gaze/beam effects.
         } else {
           const unsigned lookupSpell = (rangedSpell == 100u) ? 102u : rangedSpell;
           const auto ordinal =
@@ -3270,7 +3270,9 @@ CombatMatrixSummary runGameplayCombatMatrixAudit(const fs::path &install,
             actionThumb = cropActionThumbnail(arena.present(), projectPoint(arena, midCell));
           }
         }
-        if (c.maintenance.at(dummySlot).status780 > 0 ||
+        if (d.ai.behavior == 8u ||
+            c.maintenance.at(dummySlot).status114 > 0 ||
+            c.maintenance.at(dummySlot).status780 > 0 ||
             c.maintenance.at(dummySlot).status8cd != 0 ||
             c.maintenance.at(dummySlot).status77c > 0 ||
             c.maintenance.at(dummySlot).status744 > 0 ||
@@ -3471,16 +3473,17 @@ CombatMatrixSummary runGameplayCombatMatrixAudit(const fs::path &install,
   // ==========================================================================
   // SECTION B: ALL 104 SPELLS x CAST (SPELL_0..SPELL_103)
   // ==========================================================================
-  // Owning species for creature-only ranged spells 93..100:
+  // Owning species for creature-only ranged spells (exact Chaos.exe creature.cfg / 0x0048e5ca / 0x0048b3ee):
+  // Note: SPELL_98 (Magic Arrow) & SPELL_100 (Bolt Lightning) are exercised via direct spell cast below.
   const std::map<unsigned, unsigned> creatureSpellOwner = {
-      {93u, 3u},  // Arrow -> Elf
-      {94u, 10u}, // Stone -> Redcap
-      {95u, 2u},  // Spear -> Centaur
-      {96u, 9u},  // Quill -> Manticore
-      {97u, 8u},  // Hypnotic Gaze -> Black Dog
-      {98u, 20u}, // Magic Arrow -> Champion of Law
-      {99u, 18u}, // Fire Attack -> Dragon
-      {100u, 23u} // Bolt Lightning -> Champion of Chaos
+      {93u, 3u},   // Arrow -> Elf
+      {94u, 10u},  // Stone -> Redcap
+      {95u, 2u},   // Spear -> Centaur
+      {96u, 9u},   // Quill -> Manticore
+      {97u, 8u},   // Hypnotic Gaze -> Black Dog
+      {99u, 18u},  // Fire Attack -> Dragon
+      {101u, 20u}, // Paralysis Ray -> Champion of Law
+      {102u, 23u}  // Pestilence Bolt -> Champion of Chaos
   };
 
   for (unsigned sid = 0u; sid < 104u; ++sid) {
@@ -3581,6 +3584,8 @@ CombatMatrixSummary runGameplayCombatMatrixAudit(const fs::path &install,
             }
           }
           if (c.world.creatures.at(dummySlot).ai.health < dumHp0 ||
+              c.world.creatures.at(dummySlot).ai.behavior == 8u ||
+              c.maintenance.at(dummySlot).status114 > 0 ||
               c.maintenance.at(dummySlot).status780 > 0 ||
               c.maintenance.at(dummySlot).status8cd != 0 ||
               c.maintenance.at(dummySlot).status77c > 0) {
@@ -3618,7 +3623,75 @@ CombatMatrixSummary runGameplayCombatMatrixAudit(const fs::path &install,
       continue;
     }
 
-    // Active wizard spell (1..92)
+    // SPELL_98 (Magic Arrow): authentic Chaos.exe Scythian Bow (SPELL_78) wizard ranged attack.
+    if (sid == 98u) {
+      const game::Point midCell{(wizHome.x + enemyHome.x) / 2, (wizHome.y + enemyHome.y) / 2,
+                                wizHome.z};
+      arena.centerCameraOnCell(midCell);
+      arena.renderInterpolated(1.0);
+      const QImage beforeImg = arena.present();
+      const QPointF midPt = projectPoint(arena, midCell);
+      const QRect roi = centeredRoiForPoint(beforeImg, midPt);
+      audio.setListener({float(midCell.x), float(midCell.y)});
+      audio.clearPlayedHistory();
+      audio.advanceClockForTests(400u);
+      auto snap = mnm::shell::captureBattleAudioSnapshot(arena.committed(), arena.battle(), nullptr);
+      const auto wizId = makeId(arena.committed(), 0u);
+      const auto enemyId = makeId(arena.committed(), 3u);
+      const auto enemyHp0 = arena.committed().world.creatures.at(3).ai.health;
+
+      arena.cast(wizId, 78u, wizId);
+      bool sawProj = false;
+      bool sawSfx = false;
+      std::uint64_t bestDiff = 0u;
+      QImage bestThumb;
+      for (int t = 0; t < 48; ++t) {
+        if (t == 4 || t == 10)
+          arena.requestAttack(wizId, enemyId);
+        const bool sampleFrame = (t == 6 || t == 12 || t == 18 || t == 24 || t == 32);
+        stepArenaWithAudio(arena, snap, sampleFrame);
+        const auto &c = arena.committed();
+        bool justSpawnedProj = false;
+        for (const auto &pr : c.native.projectiles) {
+          if (pr.active && pr.spell == 98u) {
+            if (!sawProj)
+              justSpawnedProj = true;
+            sawProj = true;
+          }
+        }
+        if (c.world.creatures.at(3).ai.health < enemyHp0)
+          sawProj = true;
+        if (sampleFrame || justSpawnedProj) {
+          if (!sampleFrame)
+            arena.renderInterpolated(1.0);
+          const QImage curImg = arena.present();
+          const auto diff = countChangedPixelsInRect(beforeImg, curImg, roi);
+          if (diff > bestDiff) {
+            bestDiff = diff;
+            bestThumb = cropActionThumbnail(curImg, midPt);
+          }
+        }
+        if (!audio.recentPlayedEvents().empty())
+          sawSfx = true;
+        if (sawProj && bestDiff > 0u && sawSfx && t >= 12)
+          break;
+      }
+      const bool ok = sawProj && bestDiff > 0u && sawSfx;
+      if (!ok) {
+        audit.fail(Bucket::mapLightWater, scope, "SPELL_SCYTHIAN_ARROW",
+                   sec + " (Magic Arrow via Scythian Bow) failed: proj=" +
+                       std::to_string(sawProj) + " px=" + std::to_string(bestDiff) +
+                       " sfx=" + std::to_string(sawSfx));
+      } else {
+        ++summary.spellsPassed;
+      }
+      tiles.push_back({"SPELLS", title,
+                       "S78 px=" + std::to_string(bestDiff) + (sawSfx ? " sfx" : " NO-SFX"), ok,
+                       false, bestThumb});
+      continue;
+    }
+
+    // Active wizard spell (1..92, plus internal SPELL_100 Bolt Lightning)
     // Special target preparation per spell semantics:
     const bool isEquipWizardSpell = (sid == 78u || sid == 83u || sid == 84u);
     const bool isRaiseDead = (sid == 52u);
@@ -3639,6 +3712,10 @@ CombatMatrixSummary runGameplayCombatMatrixAudit(const fs::path &install,
 
     // Pre-configure arena state for exact spell preconditions
     arena.mutateSandboxState([&](command_session::Continuation &c) {
+      if (sid == 100u && c.native.wizards && !c.native.wizards->controllers.empty()) {
+        // SPELL_100 (Bolt Lightning) is an internal non-book spell; unlock for sandbox verification.
+        c.native.wizards->controllers[0].learned[sid] = true;
+      }
       if (sid == 60u && c.native.wizards) {
         // Leave headroom below maximumMana (2000) so Unsummon's mana refund is measurable.
         c.native.wizards->admission.resource[0] = 1500u << 8;
@@ -4688,6 +4765,13 @@ ObjectsMatrixSummary runObjectsArtifactsMatrixAudit(const fs::path &install,
         if (kind == DK::food && activatedFromInv) {
           for (int t = 0; t < 40; ++t)
             stepWithAudio(snap, false);
+        } else if (kind == DK::thorsHammer && activatedFromInv) {
+          // Exact Chaos.exe ET 57 thrown hammer projectile (speed=20) takes ~4-12 ticks to hit.
+          for (int t = 0; t < 16; ++t) {
+            stepWithAudio(snap, false);
+            if (arena.committed().world.creatures.at(3).ai.health < enemyHp0)
+              break;
+          }
         }
         stepWithAudio(snap, true);
       }

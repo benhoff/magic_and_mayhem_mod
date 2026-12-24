@@ -88,7 +88,7 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
           }
         }
       }
-      // Bind authentic effectani.cfg sprites for creature ranged projectiles (SPELL_93..100).
+      // Bind authentic effectani.cfg sprites for creature ranged projectiles (SPELL_93..102).
       bindings_.creatureProjectileVisuals.clear();
       try {
         auto effectCatalog = assets::loadEffectAnimationCatalog(*store);
@@ -96,11 +96,11 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
         sharedAnims.reserve(effectCatalog.animations.size());
         for (auto &anim : effectCatalog.animations)
           sharedAnims.push_back(std::make_shared<const assets::Animation>(std::move(anim)));
-        for (unsigned spell : {93u, 94u, 95u, 96u, 97u, 98u, 99u, 100u}) {
+        for (unsigned spell : {93u, 94u, 95u, 96u, 97u, 98u, 99u, 100u, 101u, 102u}) {
           const unsigned lookupSpell = (spell == 100u) ? 102u : spell;
           const auto ordinal =
-              (spell == 97u)
-                  ? 30u // Authentic effectani.cfg ANI_30 hypnotic spiral for Black Dog Gaze
+              (spell == 97u || spell == 101u)
+                  ? 30u // Authentic effectani.cfg ANI_30 hypnotic/paralysis beam (EffectType 0x22)
                   : reconstruction::selectEffectAnimation(3u, lookupSpell, {}, UINT32_MAX, {});
           if (ordinal == reconstruction::NoEffectAnimation ||
               ordinal >= effectCatalog.recipes.entries.size())

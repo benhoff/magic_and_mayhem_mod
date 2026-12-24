@@ -199,18 +199,26 @@ MissionOverlay::MissionOverlay(QWidget *parent) : QWidget(parent) {
   setObjectName(QStringLiteral("hudMissionOverlay"));
   setAccessibleName(QStringLiteral("Mission controls and status bar"));
   setAttribute(Qt::WA_StyledBackground, true);
-  setStyleSheet(QStringLiteral("QWidget#hudMissionOverlay { background:#0d121b; }"));
+  setStyleSheet(QStringLiteral(
+      "QWidget#hudMissionOverlay { background:#0d121b; }"
+      "QWidget#hudMissionOverlay QPushButton { background:#1a2433; color:#efe6cf; "
+      "border:1px solid #4a5a72; border-radius:3px; padding:2px 4px; font-size:11px; font-weight:600; }"
+      "QWidget#hudMissionOverlay QPushButton:checked { background:#2a405c; color:#fff4cf; "
+      "border:1px solid #ffe086; }"
+      "QWidget#hudMissionOverlay QPushButton:hover { background:#25354b; }"
+      "QWidget#hudMissionOverlay QPushButton:disabled { background:#141a24; color:#646e7d; "
+      "border:1px solid #2b3340; }"));
 
   auto *root = new QVBoxLayout(this);
   root->setContentsMargins(4, 2, 4, 2);
   root->setSpacing(2);
 
   auto *topRow = new QHBoxLayout;
-  topRow->setSpacing(4);
+  topRow->setSpacing(3);
 
   leadingLayout_ = new QHBoxLayout;
   leadingLayout_->setContentsMargins(0, 0, 0, 0);
-  leadingLayout_->setSpacing(4);
+  leadingLayout_->setSpacing(3);
   topRow->addLayout(leadingLayout_);
 
   auto makeButton = [&](const char *text, const char *objName, auto handler, bool checkable = false) {
@@ -218,12 +226,6 @@ MissionOverlay::MissionOverlay(QWidget *parent) : QWidget(parent) {
     btn->setObjectName(QString::fromLatin1(objName));
     btn->setFocusPolicy(Qt::NoFocus);
     btn->setCheckable(checkable);
-    btn->setStyleSheet(QStringLiteral(
-        "QPushButton { background:#1a2433; color:#efe6cf; border:1px solid #4a5a72; "
-        "border-radius:3px; padding:2px 6px; font-weight:600; }"
-        "QPushButton:checked { background:#2a405c; color:#fff4cf; border:1px solid #ffe086; }"
-        "QPushButton:hover { background:#25354b; }"
-        "QPushButton:disabled { background:#141a24; color:#646e7d; border:1px solid #2b3340; }"));
     connect(btn, &QPushButton::clicked, this, handler);
     topRow->addWidget(btn);
     return btn;

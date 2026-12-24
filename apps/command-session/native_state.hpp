@@ -135,8 +135,8 @@ struct NativeOwnerSourceSearch {
   reconstruction::combat::OwnerSourceDecision decision;
   reconstruction::combat::OwnerSourceDecisionInputs inputs;
   NativeOwnerPlanner scratch;
-  // Transient winning strategic candidate (Kinds 7-14) across proposal stages
-  // 0/2/4 when unified brain0 strategic evaluation is active (not persisted in CMD1).
+  // Winning strategic candidate (Kinds 7-14) across proposal stages 0/2/4 when
+  // unified brain0 strategic evaluation is active (persisted in CMD1 v35+).
   std::optional<NativeStrategicCandidate> bestStrategic;
 };
 struct NativeOwnerSources {

@@ -720,6 +720,20 @@ void updateNativeOwnerBrain(Continuation &c,
     *c.native.ownerPlanner = std::move(base);
   };
   model::OwnerBrainDriverServices lower;
+  lower.sources = [&] {
+    if (!wizard)
+      return storage.manager.nodes;
+    std::vector<unsigned> roots;
+    for (auto node : storage.manager.nodes)
+      if (!storage.sources.graph[node].parent && !wizardSourceActor(c, node))
+        roots.push_back(node);
+    const auto &controllers = c.native.wizards->controllers;
+    for (auto at = controllers.rbegin(); at != controllers.rend(); ++at)
+      if (const auto node = storage.sources.roots.at(at->actor)[0];
+          node && !storage.sources.graph[*node].parent)
+        roots.push_back(*node);
+    return roots;
+  };
   lower.cleanup = [&] {
     if (wizard)
       wizard->cleanup();
@@ -736,6 +750,12 @@ void updateNativeOwnerBrain(Continuation &c,
           }
         }
       }
+      // If pendingRoots is empty at cleanup time, seed the full root sweep BEFORE
+      // hoisting urgent ordinary roots; otherwise inserting an urgent root into an
+      // empty queue prevents advanceOwnerBrainDriver from calling lower.sources(),
+      // permanently starving all wizard brain1 roots and non-urgent squads!
+      if (!urgentRoots.empty() && storage.pendingRoots.empty())
+        storage.pendingRoots = lower.sources();
       for (unsigned root : urgentRoots) {
         if (std::find(storage.manager.nodes.begin(), storage.manager.nodes.end(),
                       root) != storage.manager.nodes.end() &&
@@ -773,20 +793,6 @@ void updateNativeOwnerBrain(Continuation &c,
   // Owned snapshots are retained inside each evaluator. This service has no
   // pointer-backed world to swap; mutable-world cache epochs remain explicit.
   lower.snapshot = [](bool) {};
-  lower.sources = [&] {
-    if (!wizard)
-      return storage.manager.nodes;
-    std::vector<unsigned> roots;
-    for (auto node : storage.manager.nodes)
-      if (!storage.sources.graph[node].parent && !wizardSourceActor(c, node))
-        roots.push_back(node);
-    const auto &controllers = c.native.wizards->controllers;
-    for (auto at = controllers.rbegin(); at != controllers.rend(); ++at)
-      if (const auto node = storage.sources.roots.at(at->actor)[0];
-          node && !storage.sources.graph[*node].parent)
-        roots.push_back(*node);
-    return roots;
-  };
   lower.hasTask = [&](unsigned root) {
     return storage.sources.information.at(root).recipient.has_value();
   };

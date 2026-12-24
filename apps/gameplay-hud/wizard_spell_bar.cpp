@@ -47,38 +47,38 @@ QString spellButtonStyle(SpellAlignment alignment, bool aiming, bool castable,
   if (tutorialTarget) {
     return QStringLiteral(
         "QPushButton { background:#352c14; color:#fff8dc; border:2px solid #ffd859; "
-        "border-radius:4px; padding:3px 6px; font-weight:700; }"
+        "border-radius:4px; padding:2px 4px; font-size:11px; font-weight:700; }"
         "QPushButton:hover { background:#473b1a; border:2px solid #fff099; }");
   }
   if (tutorialDimmed) {
     return QStringLiteral(
         "QPushButton { background:#12161e; color:#555d6b; border:1px solid #262c38; "
-        "border-radius:4px; padding:3px 6px; }");
+        "border-radius:4px; padding:2px 4px; font-size:11px; }");
   }
   if (aiming) {
     return QStringLiteral(
                "QPushButton { background:#2a3a52; color:#fff6d6; border:2px solid #ffe086; "
-               "border-radius:4px; padding:3px 6px; font-weight:700; }")
+               "border-radius:4px; padding:2px 4px; font-size:11px; font-weight:700; }")
         ;
   }
   if (!castable) {
     return isItem
                ? QStringLiteral(
                      "QPushButton { background:#1e1914; color:#8d7f6c; border:1px solid #4a3c2a; "
-                     "border-radius:4px; padding:3px 6px; }")
+                     "border-radius:4px; padding:2px 4px; font-size:11px; }")
                : QStringLiteral(
                      "QPushButton { background:#181e28; color:#6d7686; border:1px solid #303949; "
-                     "border-radius:4px; padding:3px 6px; }");
+                     "border-radius:4px; padding:2px 4px; font-size:11px; }");
   }
   if (isItem) {
     return QStringLiteral(
         "QPushButton { background:#2b2114; color:#f7ebd0; border:1px solid #d89b44; "
-        "border-radius:4px; padding:3px 6px; font-weight:600; }"
+        "border-radius:4px; padding:2px 4px; font-size:11px; font-weight:600; }"
         "QPushButton:hover { background:#3d2f1a; border:1px solid #ffe086; }");
   }
   return QStringLiteral(
              "QPushButton { background:#1b2636; color:#efe6cf; border:1px solid %1; "
-             "border-radius:4px; padding:3px 6px; font-weight:600; }"
+             "border-radius:4px; padding:2px 4px; font-size:11px; font-weight:600; }"
              "QPushButton:hover { background:#25354c; border:1px solid #ffe086; }")
       .arg(accent);
 }
@@ -499,6 +499,8 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   spellScroll_->setWidgetResizable(true);
   spellScroll_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   spellScroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+  spellScroll_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+  spellScroll_->setMinimumWidth(0);
   spellScroll_->setStyleSheet(QStringLiteral(
       "QScrollArea { background:transparent; }"
       "QScrollBar:horizontal { height:6px; background:#10151f; border:none; }"
@@ -509,7 +511,7 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   spellContainer_->setStyleSheet(QStringLiteral("background:transparent;"));
   spellLayout_ = new QHBoxLayout(spellContainer_);
   spellLayout_->setContentsMargins(0, 0, 0, 0);
-  spellLayout_->setSpacing(4);
+  spellLayout_->setSpacing(3);
   spellLayout_->addStretch();
   spellScroll_->setWidget(spellContainer_);
   spellScroll_->setFixedHeight(34);
@@ -851,7 +853,7 @@ void WizardSpellBar::syncSpells(const std::vector<HudSpellSlot> &spells,
         if (tutorialDimmed)
           img = img.convertToFormat(QImage::Format_Grayscale8).convertToFormat(QImage::Format_ARGB32);
         btn->setIcon(QIcon(QPixmap::fromImage(img)));
-        btn->setIconSize(QSize(20, 20));
+        btn->setIconSize(QSize(16, 16));
         btn->setProperty("mnmIconKey", spell.icon.cacheKey());
         btn->setProperty("mnmIconDim", tutorialDimmed);
       }
