@@ -577,8 +577,11 @@ void Combat::pulseLureAura(m::AutonomousCreature &a) {
     intelligence = spIt->second.intelligence;
   const unsigned denom = std::max(1u, intelligence + strength);
   const unsigned threshold = (100u * strength) / denom;
-  const m::Cell targetFine{a.ai.position.x * 32 + 16, a.ai.position.y * 32 + 16,
-                           a.ai.position.z * 16 + 8};
+  const m::Cell targetFine{
+      a.finePosition.x + int(a.aimXY > 0 ? a.aimXY : a.width * 16u),
+      a.finePosition.y + int(a.aimXY > 0 ? a.aimXY : a.width * 16u),
+      a.finePosition.z + (a.aimZ > 0 ? a.aimZ : int(a.height) * 8)};
+  const auto dims = c.world.dimensions;
   for (auto &other : c.world.creatures) {
     if (!other.ai.active || !other.ai.health || other.ai.slot == a.ai.slot)
       continue;
@@ -593,8 +596,11 @@ void Combat::pulseLureAura(m::AutonomousCreature &a) {
     if (const auto osp = p->dynamicSpecies.find(other.ai.type);
         osp != p->dynamicSpecies.end() && osp->second.sight.range > 0)
       sight = osp->second.sight.range;
-    if (std::abs(other.ai.position.z - a.ai.position.z) > 4 ||
-        m::creatureDistance(other.ai.position, a.ai.position, c.world.dimensions) > sight)
+    const int dxTile = std::abs(game::pe32TorusSignedDelta(
+        a.ai.position.x, other.ai.position.x, dims.x));
+    const int dyTile = std::abs(game::pe32TorusSignedDelta(
+        a.ai.position.y, other.ai.position.y, dims.y));
+    if (dxTile > sight || dyTile > sight)
       continue;
     if (c.native.ownerVisibility &&
         !cs::nativePointSight(c, p->native, other.ai.slot, targetFine))

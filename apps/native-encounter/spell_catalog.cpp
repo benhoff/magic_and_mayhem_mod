@@ -178,7 +178,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.defaultDamage = 50;
     d.defaultDuration = 12000u;
     d.defaultStrength = 60;
-    d.warmupTicks = 4u; // Exact Chaos.exe EffectType 0x4a morph animation before 0x00520fe0
+    d.warmupTicks = 6u; // Exact Chaos.exe EffectType 0x4a morph animation before 0x00520fe0 (6 ticks)
   }
   {
     auto &d = reg(46u, 0x0048c49au, Pe32SpellHandlerKind::gorgonStare);
@@ -211,7 +211,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.immuneBlockedDebuff = true;
     d.defaultStrength = 8;
     d.defaultData1 = 10;
-    d.warmupTicks = 15u; // EffectType 0x50 animation before 0x0048bfa1 resist roll
+    d.warmupTicks = 16u; // Exact Chaos.exe EffectType 0x50 animation before 0x0048bfa1 resist roll (16 ticks)
   }
   {
     auto &d = reg(97u, 0x0048e5cau, Pe32SpellHandlerKind::hypnoticGaze);
@@ -316,7 +316,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.minDuration = 40u;
     d.maxDuration = 600u;
     d.pulseInterval = 12u; // Exact 13-tick cadence (t=19, 32, 45) via 0x004908a0
-    d.warmupTicks = 11u;   // Exact 11-tick EffectType 0x20 totem rise (t=9 -> t=19)
+    d.warmupTicks = 8u;    // Exact 7-tick ET 0x20 totem rise + 1st ET 0x21 tick (8 ticks after ET 6 impact)
     d.defaultStrength = 15;
     d.defaultData1 = 10;
   }
@@ -357,6 +357,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.minDuration = 20u;
     d.maxDuration = 600u;
     d.pulseInterval = 12u;
+    d.warmupTicks = 18u; // Exact Chaos.exe 0x0048d679 -> ET 44 + 17-tick ET 45 anim before 0x005340b0
     d.defaultStrength = 3;
     d.defaultData1 = 100;
   }
@@ -636,25 +637,11 @@ void advancePreCreatureWizardEffects(cs::Continuation &c, const Profile &profile
       continue;
     auto &ex = *e.extended;
     if (!ex.resolved) {
-      // Exact Chaos.exe 0x0048bcd6 -> 0x00522880 -> 0x0050ab30: immediate Creature::Reset
-      // on the cast tick (t=6) before counting down the 13-tick platform warmup (+0x7cc).
-      if (ex.appliedCount == 0u && ex.pulseCounter > 0u) {
-        ex.appliedCount = 1u;
-        if (ex.target < c.world.creatures.size() && ex.target < c.maintenance.size()) {
-          auto &tgt = c.world.creatures.at(ex.target);
-          const auto &mt = c.maintenance.at(ex.target);
-          if (living(tgt) && !m::isWizardKind(tgt.ai.kind) && !tgt.block7c &&
-              mt.status819 == 0u && tgt.ai.flying == 0u && tgt.flag104 == 0u &&
-              tgt.block723 == 0u && mt.status114 == 0u && mt.status8cd == 0 &&
-              !isTargetMagicImmune(c, ex.target)) {
-            commands.reset(tgt);
-            // Exact Chaos.exe 0x005228db (StartLevitate): 2x2 creatures use
-            // platform animation sequence base+1 (13 frames vs 14 frames for 1x1).
-            if (tgt.width == 2u && ex.pulseCounter > 0u)
-              --ex.pulseCounter;
-          }
-        }
-      }
+      // Exact Chaos.exe 0x0050a3af: wait until ET 11 has delivered StartLevitate
+      // (appliedCount == 1, post-creature in tickTargetedExtendedEffect), then tick
+      // the +0x7cc platform animation pre-creature before Creature::Update.
+      if (ex.appliedCount == 0u)
+        continue;
       if (ex.pulseCounter > 0u) {
         --ex.pulseCounter;
       } else {

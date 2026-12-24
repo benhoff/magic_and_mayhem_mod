@@ -36,10 +36,16 @@ unsigned refundWizardEquipMissing(const cs::Continuation &, unsigned spell,
       .manaRefundFp8;
 }
 
+unsigned refundEarthbindMissing(const cs::Continuation &, unsigned, int manaCost,
+                                bool wizCaster) {
+  return wizCaster ? game::pe32ManaRefundFp8(manaCost) : 0u;
+}
+
 const std::array<MissingTargetRefundFn, kHandlerKindCount> &
 missingTargetRefundTable() {
   static const auto table = [] {
     std::array<MissingTargetRefundFn, kHandlerKindCount> t{};
+    t[kindIdx(Pe32SpellHandlerKind::earthbind)] = &refundEarthbindMissing;
     t[kindIdx(Pe32SpellHandlerKind::levitate)] = &refundLevitateMissing;
     t[kindIdx(Pe32SpellHandlerKind::lure)] = &refundLureMissing;
     t[kindIdx(Pe32SpellHandlerKind::lucifersFarewell)] = &refundLucifersMissing;
@@ -139,6 +145,10 @@ bool handleWizardEquip(TargetedApplyContext &ctx) {
     ctx.maint.status8c5 = std::max(ctx.desc.defaultDuration, ctx.dur);
     ctx.exec.rangedDeadline =
         ctx.s.economy.originalRules ? (ctx.c.native.tick + 1u) : 0u;
+    // Exact Chaos.exe ET 52 (Scythian Bow hovering turret): keep the effect slot
+    // occupied for the duration of the equip so later casts follow exact slot reuse order.
+    if (ctx.s.economy.originalRules)
+      ctx.ex.remainingTicks = std::max(ctx.ex.remainingTicks, ctx.maint.status8c5);
     break;
   case game::Pe32WizardEquipMode::ornithopter:
     if (ctx.profile.native.types.at(ctx.target.ai.type).scalar.type_d8[24] != 0)
@@ -375,6 +385,22 @@ bool handleSubversion(TargetedApplyContext &ctx) {
       }
       cs::updateNativeWorldPlannerSources(ctx.c);
       increment(ctx.s.subversions);
+    } else if (ctx.s.economy.originalRules) {
+      // Exact Chaos.exe 0x0048c21d..0x0048c285 (SPELL_54 Subversion resist failure):
+      // Reduce non-wizard target magic resistance (+0x84 = power84) by (Data1 * mr) / 100.
+      const unsigned spType = ctx.target.ai.type;
+      if (spType != 0u && spType != 24u && spType != 25u && spType != 26u) {
+        const unsigned curMr = unsigned(std::max(0, mr));
+        const unsigned data1 = unsigned(std::max(
+            0, spellData1(ctx.profile, 54u, ctx.desc.defaultData1 > 0 ? ctx.desc.defaultData1 : 10)));
+        const unsigned delta = (data1 * curMr) / 100u;
+        ctx.exec.power84 = (curMr <= delta) ? 0u : (curMr - delta);
+        ctx.exec.dirtyValue = 1u;
+        // Exact Chaos.exe tick order: Creature::Update MR recovery (0x4f9e90) runs before
+        // EffectManager::Update (handleSubversion), so do not recover +1 on this same tick.
+        if (ctx.maint.powerDeadline < ctx.c.native.tick)
+          ctx.maint.powerDeadline = ctx.c.native.tick;
+      }
     }
   }
   return true;
@@ -395,7 +421,7 @@ bool handleUnsummon(TargetedApplyContext &ctx) {
          ctx.s.admission.spells[game::kPe32IllusionSpellId].cost > 0u)
             ? ctx.s.admission.spells[game::kPe32IllusionSpellId].cost
             : game::kPe32DefaultIllusionManaCost;
-    const bool isIllusion = (ctx.maint.lifespan > 0);
+    const bool isIllusion = (ctx.maint.lifespan > 0 || ctx.target.block7c != 0u);
     const unsigned refundFp8 =
         ctx.s.economy.originalRules
             ? game::pe32UnsummonManaRefundFp8(baseCost, ctx.target.ai.health,
@@ -499,8 +525,7 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
   const bool wizCaster = isWizardCaster(c, ex.source);
   const int manaCost = spellManaCost(s, spell);
   const bool targetInBounds = ex.target < c.world.creatures.size();
-  const bool targetAlive = targetInBounds && living(c.world.creatures.at(ex.target)) &&
-                           !c.world.creatures.at(ex.target).block7c;
+  const bool targetAlive = targetInBounds && living(c.world.creatures.at(ex.target));
   if (!targetAlive) {
     if (const auto refundFn = missingTargetRefundTable()[kindIdx(desc.kind)]) {
       const unsigned refundFp8 = refundFn(c, spell, manaCost, wizCaster);

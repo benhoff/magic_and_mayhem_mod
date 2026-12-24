@@ -172,6 +172,7 @@ auto fieldsV20Tail(NativeWizardState &v){return std::tie(v.cureAsset,v.cureSeque
 auto fieldsV32Tail(NativeWizardState &v){return std::tie(v.spellMeta,v.ingredientRecipes,v.economy,v.strategic,v.interruptions,v.subversions,v.teleports,v.terrainEdits,v.dispels);}
 auto fields(NativeWizardPlan &v){return std::tuple_cat(fieldsV20(v),std::tie(v.summonWait));}
 auto fieldsV21(NativeWizardController &v){return std::tuple_cat(fieldsV20(v),std::tie(v.executionComplete));}
+auto fields(NativeWizardController::ScriptedActionRuntime &v){return std::tie(v.valid,v.completed,v.remainingActions,v.countdownTicks);}
 auto fields(NativeWizardController &v){return std::tuple_cat(fieldsV21(v),std::tie(v.spellbook,v.pendingCast));}
 auto fields(NativeMixedTaskDriver &v){return std::tie(v.driver,v.pendingRoots);}
 auto fieldsV19(NativeProviderState &v){return std::tuple_cat(fieldsV16(v),std::tie(v.ownerSources));}
@@ -246,10 +247,63 @@ struct Writer {
       if(version>=21)value(v.mixed);
       if(version>=31){value(v.bloodLustAsset);value(v.bloodLustSequence);}
       if(version>=32)std::apply([&](auto &...x){(value(x),...);},fieldsV32Tail(v));
+      if(version>=37){
+        std::vector<std::uint64_t> sfKeys;
+        sfKeys.reserve(v.cachedSuperFireballWaves.size());
+        for(const auto &kv:v.cachedSuperFireballWaves)sfKeys.push_back(kv.first);
+        std::sort(sfKeys.begin(),sfKeys.end());
+        need(sfKeys.size()<=32,"native super fireball cache limit");
+        word(std::uint32_t(sfKeys.size()));
+        for(std::uint64_t k:sfKeys){
+          word(std::uint32_t(k>>32u));
+          word(std::uint32_t(k&0xffffffffu));
+          const auto &grid=v.cachedSuperFireballWaves.at(k);
+          need(grid.size()<=8192,"native super fireball grid limit");
+          word(std::uint32_t(grid.size()));
+          for(int val:grid){int tmp=val;value(tmp);}
+        }
+        std::vector<std::uint64_t> ffKeys;
+        ffKeys.reserve(v.fallingFireTiles.size());
+        for(const auto &kv:v.fallingFireTiles)ffKeys.push_back(kv.first);
+        std::sort(ffKeys.begin(),ffKeys.end());
+        need(ffKeys.size()<=512,"native falling fire cache limit");
+        word(std::uint32_t(ffKeys.size()));
+        for(std::uint64_t k:ffKeys){
+          word(std::uint32_t(k>>32u));
+          word(std::uint32_t(k&0xffffffffu));
+          int fineZ=v.fallingFireTiles.at(k).first;
+          unsigned fallSpeed=v.fallingFireTiles.at(k).second;
+          value(fineZ);value(fallSpeed);
+        }
+        std::vector<std::uint64_t> mmKeys;
+        mmKeys.reserve(v.magicMistColumns.size());
+        for(const auto &kv:v.magicMistColumns)mmKeys.push_back(kv.first);
+        std::sort(mmKeys.begin(),mmKeys.end());
+        need(mmKeys.size()<=32,"native magic mist cache limit");
+        word(std::uint32_t(mmKeys.size()));
+        for(std::uint64_t k:mmKeys){
+          word(std::uint32_t(k>>32u));
+          word(std::uint32_t(k&0xffffffffu));
+          const auto &cols=v.magicMistColumns.at(k);
+          std::vector<std::uint32_t> cKeys;
+          cKeys.reserve(cols.size());
+          for(const auto &ckv:cols)cKeys.push_back(ckv.first);
+          std::sort(cKeys.begin(),cKeys.end());
+          need(cKeys.size()<=512,"native magic mist column limit");
+          word(std::uint32_t(cKeys.size()));
+          for(std::uint32_t ck:cKeys){
+            word(ck);
+            int minZ=cols.at(ck).first;
+            int maxZ=cols.at(ck).second;
+            value(minZ);value(maxZ);
+          }
+        }
+        value(v.friendlyDamage);
+      }
     }
     else if constexpr(std::is_same_v<T,NativeWizardEffect>){if(version<32)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr(std::is_same_v<T,NativeWizardPlan>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
-    else if constexpr(std::is_same_v<T,NativeWizardController>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else if(version<32)std::apply([&](auto &...x){(value(x),...);},fieldsV21(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
+    else if constexpr(std::is_same_v<T,NativeWizardController>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else if(version<32)std::apply([&](auto &...x){(value(x),...);},fieldsV21(v));else{std::apply([&](auto &...x){(value(x),...);},fields(v));if(version>=37)value(v.scriptedActionTimers);}}
     else if constexpr(std::is_same_v<T,NativeOwnerReplanning>){if(version<15)std::apply([&](auto &...x){(value(x),...);},fieldsV14(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr (std::is_same_v<T, NativeOwnerSources>) {
       if (version < 18)
@@ -355,10 +409,58 @@ struct Reader {
       if(version>=31){value(v.bloodLustAsset);value(v.bloodLustSequence);}
       else{v.bloodLustAsset=0;v.bloodLustSequence=0;}
       if(version>=32)std::apply([&](auto &...x){(value(x),...);},fieldsV32Tail(v));
+      v.cachedSuperFireballWaves.clear();
+      v.fallingFireTiles.clear();
+      v.magicMistColumns.clear();
+      if(version>=37){
+        const auto sfCount=word();
+        need(sfCount<=32,"native super fireball cache limit");
+        for(unsigned i=0;i<sfCount;++i){
+          const std::uint64_t hi=word();
+          const std::uint64_t lo=word();
+          const std::uint64_t key=(hi<<32u)|lo;
+          const auto gCount=word();
+          need(gCount<=8192,"native super fireball grid limit");
+          std::vector<int> grid(gCount);
+          for(auto &val:grid)value(val);
+          v.cachedSuperFireballWaves.emplace(key,std::move(grid));
+        }
+        const auto ffCount=word();
+        need(ffCount<=512,"native falling fire cache limit");
+        for(unsigned i=0;i<ffCount;++i){
+          const std::uint64_t hi=word();
+          const std::uint64_t lo=word();
+          const std::uint64_t key=(hi<<32u)|lo;
+          int fineZ=0;unsigned fallSpeed=0;
+          value(fineZ);value(fallSpeed);
+          v.fallingFireTiles.emplace(key,std::make_pair(fineZ,fallSpeed));
+        }
+        const auto mmCount=word();
+        need(mmCount<=32,"native magic mist cache limit");
+        for(unsigned i=0;i<mmCount;++i){
+          const std::uint64_t hi=word();
+          const std::uint64_t lo=word();
+          const std::uint64_t key=(hi<<32u)|lo;
+          const auto cCount=word();
+          need(cCount<=512,"native magic mist column limit");
+          std::unordered_map<std::uint32_t,std::pair<int,int>> cols;
+          cols.reserve(cCount);
+          for(unsigned ci=0;ci<cCount;++ci){
+            const std::uint32_t ck=word();
+            int minZ=0,maxZ=0;
+            value(minZ);value(maxZ);
+            cols.emplace(ck,std::make_pair(minZ,maxZ));
+          }
+          v.magicMistColumns.emplace(key,std::move(cols));
+        }
+        value(v.friendlyDamage);
+      }else{
+        v.friendlyDamage={};
+      }
     }
     else if constexpr(std::is_same_v<T,NativeWizardEffect>){if(version<32)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr(std::is_same_v<T,NativeWizardPlan>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
-    else if constexpr(std::is_same_v<T,NativeWizardController>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else if(version<32)std::apply([&](auto &...x){(value(x),...);},fieldsV21(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
+    else if constexpr(std::is_same_v<T,NativeWizardController>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else if(version<32)std::apply([&](auto &...x){(value(x),...);},fieldsV21(v));else{std::apply([&](auto &...x){(value(x),...);},fields(v));if(version>=37)value(v.scriptedActionTimers);else v.scriptedActionTimers={};}}
     else if constexpr(std::is_same_v<T,NativeOwnerReplanning>){if(version<15)std::apply([&](auto &...x){(value(x),...);},fieldsV14(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr (std::is_same_v<T, NativeOwnerSources>) {
       if (version < 18)
@@ -613,6 +715,24 @@ game::Bytes encode(const Continuation &input, unsigned version){
        input.native.ownerSources->search->bestStrategic.has_value());
   const bool hasV36State=
       !input.native.pe32PhaseSlots.empty() || input.native.nextPe32PhaseSlot!=0u;
+  const bool hasV37State=
+      input.native.wizards &&
+      (!input.native.wizards->cachedSuperFireballWaves.empty() ||
+       !input.native.wizards->fallingFireTiles.empty() ||
+       !input.native.wizards->magicMistColumns.empty() ||
+       std::any_of(input.native.wizards->friendlyDamage.begin(),
+                   input.native.wizards->friendlyDamage.end(),
+                   [](const auto &row){
+                     return std::any_of(row.begin(),row.end(),[](unsigned d){return d!=0u;});
+                   }) ||
+       std::any_of(input.native.wizards->controllers.begin(),
+                   input.native.wizards->controllers.end(),
+                   [](const auto &ctrl){
+                     return std::any_of(ctrl.scriptedActionTimers.begin(),
+                                        ctrl.scriptedActionTimers.end(),
+                                        [](const auto &rt){return rt.valid;});
+                   }));
+  if(!version && hasV37State)version=37;
   if(!version && hasV36State)version=36;
   if(!version && hasV35State)version=35;
   if(!version && hasObsIntel)version=34;
@@ -632,7 +752,8 @@ game::Bytes encode(const Continuation &input, unsigned version){
   if(!version && driver)version=19;
   if(!version && extended)version=18;
   if(!version)version=input.native.ownerSources || (input.native.ownerPlanner && !input.native.ownerPlanner->members.empty())?17:16;
-  validate(input);need(version>=1&&version<=36,"unsupported native command write version");
+  validate(input);need(version>=1&&version<=37,"unsupported native command write version");
+  if(version<37)need(!hasV37State,"legacy command write loses v37 spell blast/mist/fire caches");
   if(version<36)need(!hasV36State,"legacy command write loses v36 PE32 phase slots");
   if(version<35)need(!hasV35State,"legacy command write loses v35 creature intelligence/strategic search candidate");
   if(version<34)need(!hasObsIntel,"legacy command write loses map observation point intel");
@@ -682,7 +803,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
 }
 Continuation decode(const game::Bytes &bytes){
   need(bytes.size()>=8&&bytes.size()<=16*1024*1024&&game::Bytes(bytes.begin(),bytes.begin()+4)==game::Bytes{'C','M','D','1'},"unknown native command continuation");
-  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=36,"unsupported native command continuation version");Continuation c;r.version=version;
+  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=37,"unsupported native command continuation version");Continuation c;r.version=version;
   if(version==1)std::apply([&](auto &...x){(r.value(x),...);},fieldsV1(c));
   else if(version==2)std::apply([&](auto &...x){(r.value(x),...);},fieldsV2(c));
   else if(version==3)std::apply([&](auto &...x){(r.value(x),...);},fieldsV3(c));

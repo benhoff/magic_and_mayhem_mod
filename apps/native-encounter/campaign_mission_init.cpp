@@ -42,6 +42,7 @@ CampaignMissionSession::CampaignMissionSession(Profile profile,
   // (TerrainDef[+0xac] != 0xff && DoorDef.ObjectNum == -1) with flags |= 0x0080.
   if (!profile_.native.terrain.empty() && !config_.doorCatalog.specs.empty()) {
     session_.mutate([&](cs::Continuation &c) {
+      bool anyChanged = false;
       for (auto &cell : c.native.cells) {
         if (cell.kind == 0u || cell.kind >= profile_.native.terrain.size())
           continue;
@@ -51,8 +52,17 @@ CampaignMissionSession::CampaignMissionSession(Profile profile,
           continue;
         if (const auto *spec = config_.doorCatalog.find(doorIdx)) {
           const std::int32_t objNum = spec->requiredObjectNum.value_or(-1);
-          cell.flags = game::pe32DoorPostLoadTileFlags(cell.flags, true, objNum);
+          const std::uint16_t nextFlags =
+              game::pe32DoorPostLoadTileFlags(cell.flags, true, objNum);
+          if (nextFlags != cell.flags) {
+            cell.flags = nextFlags;
+            anyChanged = true;
+          }
         }
+      }
+      if (anyChanged) {
+        ++c.native.cellEpoch;
+        c.native.geometryCache.reset();
       }
     });
   }

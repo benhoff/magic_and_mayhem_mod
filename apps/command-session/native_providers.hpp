@@ -19,11 +19,15 @@ struct NativeCreatureType {
   reconstruction::CreatureScalarState scalar;
   unsigned regionalFlightClearance=0;
   // Extended S5 species attributes (hashed into profileStamp only when non-default).
-  unsigned rangedRecovery=0,rangedSpell=0,magicResist=0,burnTime=0,burnDamage=0,weight=0;
+  unsigned rangedRecovery=0,rangedSpell=0,magicResist=0,intelligence=0,burnTime=0,burnDamage=0,weight=0;
   unsigned artifactUseMask=0; // bit 0=EAT, 1=PICKUP, 2=COLLECT, 3=OPENCHEST
   bool canFly=false,isUndead=false,isPhysical=true;
   std::array<int,28> lrc{};
   std::array<model::Cell,8> muzzleOffsets{};
+  // Exact Chaos.exe CreatureType + 0x78..0xd7 (MarkerHoriz[8], MarkerVert[8],
+  // MarkerDiag[8]) immediately preceding type_d8 (+0xd8); read when reverse
+  // cardinal walk (block722) decrements samplePtr past index 0 before rewind.
+  std::array<int,24> markerOffsets{};
 };
 // Immutable decoded inputs. Applications may load actual ANI/CFG/MAP assets;
 // profile construction/import and complete campaign construction are separate.

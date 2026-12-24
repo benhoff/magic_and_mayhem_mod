@@ -104,6 +104,14 @@ void unlinkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cel
     prev = cur;
     cur = node.next;
   }
+  // Exact 0x004955f2 cleanup: if ET 25 (GOOEY_BLOBSTART) marked 0x20 before
+  // kind-26 linking occurred, still clear 0x20 on expiration.
+  if (idx < c.native.cells.size() && (c.native.cells[idx].flags & 0x20u) != 0u) {
+    c.native.cells[idx].flags &= static_cast<std::uint16_t>(~0x20u);
+    ++c.native.cellEpoch;
+    cs::NativeCreatureGeometry geom(c, profile.native);
+    geom.syncEditedCell(idx);
+  }
 }
 
 namespace {
@@ -368,9 +376,7 @@ void tickGooeyBlobZone(cs::Continuation &c, const Profile &profile, ZoneTickCont
     for (const auto &tc : ex.trailCells)
       linkGooeyActionObject(c, profile, tc);
     ++ex.appliedCount;
-    // Exact Chaos.exe 0x004908a0 (1-2KB #21 G01): Pestilence (65) steps
-    // rolling creature batches every tick under originalRules.
-    ex.pulseCounter = zctx.s.economy.originalRules ? 0u : ex.pulseInterval;
+    ex.pulseCounter = ex.pulseInterval;
   } else {
     immobilizeStickyHazardTargets(zctx, false);
     --ex.pulseCounter;
@@ -399,6 +405,7 @@ void tickPestilenceZone(cs::Continuation &c, const Profile &profile, ZoneTickCon
 }
 
 void tickSuperFireballZone(cs::Continuation &c, const Profile &profile,
+                           m::OwnedCreatureCommands &commands,
                            const cs::NativeConsequences &fx, cs::NativeWizardState &s,
                            unsigned slotIdx, cs::NativeWizardEffect &e) {
   // Exact Chaos.exe 0x0049f6e0 -> 0x004a02e0 -> 0x00498897..0x00498a97 (EffectType 0x2c -> 0x2d):
@@ -408,7 +415,16 @@ void tickSuperFireballZone(cs::Continuation &c, const Profile &profile,
   // height match, retaliation timer, and active Gooey Blob lifetime drain).
   auto &ex = *e.extended;
   const unsigned elapsed = ex.appliedCount + 1u;
+  const std::uint64_t waveKey =
+      (std::uint64_t(slotIdx) << 32u) | std::uint64_t(e.generation);
   if (elapsed == 1u) {
+    // Snapshot detonation-tick blast wave before delayed ET 0x2d rings
+    // destroy terrain (matching Chaos.exe 0x0049f6e0 at detonation).
+    const auto detWave = propagateNativeBlastWave(
+        c, profile, ex.aim, std::max(1, ex.damage),
+        std::max(1, ex.strength), false);
+    s.cachedSuperFireballWaves[waveKey].assign(
+        detWave.power.begin(), detWave.power.end());
     m::Cell impFine{ex.aim.x * 32 + 16, ex.aim.y * 32 + 16, ex.aim.z * 16 + 16};
     m::Cell impCell = ex.aim;
     if (ex.target < c.world.creatures.size() && living(c.world.creatures[ex.target])) {
@@ -429,11 +445,55 @@ void tickSuperFireballZone(cs::Continuation &c, const Profile &profile,
     std::optional<game::Pe32BlastWaveGrid> wave;
     auto ensureWave = [&]() -> const game::Pe32BlastWaveGrid & {
       if (!wave) {
-        wave = propagateNativeBlastWave(c, profile, ex.aim, std::max(1, ex.damage),
-                                        std::max(1, ex.strength), false);
+        auto it = s.cachedSuperFireballWaves.find(waveKey);
+        if (it != s.cachedSuperFireballWaves.end() &&
+            it->second.size() == game::kPe32BlastGridCells) {
+          game::Pe32BlastWaveGrid cached{};
+          cached.center = {ex.aim.x, ex.aim.y, ex.aim.z};
+          std::copy(it->second.begin(), it->second.end(), cached.power.begin());
+          wave = cached;
+        } else {
+          wave = propagateNativeBlastWave(c, profile, ex.aim, std::max(1, ex.damage),
+                                          std::max(1, ex.strength), false);
+        }
       }
       return *wave;
     };
+    // Exact Chaos.exe 0x00498897..0x004988a5 (EffectType 0x2d mode 0):
+    // apply MapCell::ApplyBlastDamage (0x004eb040) to every terrain cell in
+    // this tick's blast ring (hitElapsed == elapsed), morphing destructible
+    // tiles, extinguishing attached ET 14 Fire on cleared air cells, and
+    // enqueuing unsupported tree/structure collapses.
+    {
+      const auto &fullWave = ensureWave();
+      game::Pe32BlastWaveGrid ringWave{};
+      ringWave.center = fullWave.center;
+      bool anyRingCell = false;
+      for (int gx = 0; gx < game::kPe32BlastGridDim; ++gx) {
+        const int rx = gx - game::kPe32BlastGridCenter;
+        for (int gy = 0; gy < game::kPe32BlastGridDim; ++gy) {
+          const int ry = gy - game::kPe32BlastGridCenter;
+          for (int gz = 0; gz < game::kPe32BlastGridDim; ++gz) {
+            const std::size_t idx = game::Pe32BlastWaveGrid::index(gx, gy, gz);
+            const int pwr = fullWave.power[idx];
+            if (pwr <= 0)
+              continue;
+            const int rz = gz - game::kPe32BlastGridCenter;
+            const int dist = game::pe32CreatureDistance3D(
+                {0, 0, 0}, {std::abs(rx), std::abs(ry), std::abs(rz) / 2},
+                dims.x, dims.y);
+            if (unsigned((dist / 2) + 1) + 9u == elapsed) {
+              ringWave.power[idx] = pwr;
+              anyRingCell = true;
+            }
+          }
+        }
+      }
+      if (anyRingCell) {
+        (void)applyNativeBlastWaveGridTerrainDamage(
+            c, profile, ringWave, &commands);
+      }
+    }
     auto tileIdAt = [&](int x, int y, int z) -> std::uint16_t {
       if (c.native.cells.empty() || x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 ||
           z >= dims.z)
@@ -527,6 +587,8 @@ void tickSuperFireballZone(cs::Continuation &c, const Profile &profile,
       }
     }
   }
+  if (ex.remainingTicks <= 1u)
+    s.cachedSuperFireballWaves.erase(waveKey);
   ++ex.appliedCount;
 }
 
@@ -539,7 +601,7 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
                               const Pe32SpellDescriptor &desc, unsigned slotIdx,
                               cs::NativeWizardEffect &e) {
   auto &ex = *e.extended;
-  ZoneTickContext zctx{c, profile, commands, fx, s, desc, ex};
+  ZoneTickContext zctx{c, profile, commands, fx, s, desc, ex, slotIdx, e.generation};
   if (desc.kind == Pe32SpellHandlerKind::tangleVine && s.economy.originalRules) {
     tickTangleVineZone(c, profile, s, slotIdx);
     return;
@@ -552,10 +614,14 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
   } else if (desc.kind == Pe32SpellHandlerKind::pestilence) {
     tickPestilenceZone(c, profile, zctx, e);
   } else if (desc.kind == Pe32SpellHandlerKind::superFireball) {
-    tickSuperFireballZone(c, profile, fx, s, slotIdx, e);
+    tickSuperFireballZone(c, profile, commands, fx, s, slotIdx, e);
   } else if (desc.kind == Pe32SpellHandlerKind::tornado) {
     // Exact Chaos.exe 0x0048e900: Tornado ticks every world frame (0x00492b40 spin-up
     // spawning 4 sub-vortices/tick up to 36 / ceiling, then 0x00492de0 full vortex).
+    if (ex.pulseCounter > 0u) {
+      --ex.pulseCounter;
+      return;
+    }
     if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
       pulseFn(zctx);
     ++ex.appliedCount;
@@ -563,9 +629,7 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
     if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
       pulseFn(zctx);
     ++ex.appliedCount;
-    // Exact Chaos.exe 0x004908a0 (1-2KB #21 G01): Pestilence (65) steps
-    // rolling creature batches every tick under originalRules.
-    ex.pulseCounter = zctx.s.economy.originalRules ? 0u : ex.pulseInterval;
+    ex.pulseCounter = ex.pulseInterval;
   } else {
     if (desc.isStickyHazard)
       immobilizeStickyHazardTargets(zctx, false);
@@ -578,6 +642,9 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
         unlinkGooeyActionObject(c, profile, tc);
     } else if (e.spell == 58u) {
       clearFireHazardFlags(c, profile, e);
+    } else if (e.spell == 77u) {
+      s.magicMistColumns.erase(
+          (std::uint64_t(slotIdx) << 32u) | std::uint64_t(e.generation));
     }
     increment(s.expirations);
     e.active = false;

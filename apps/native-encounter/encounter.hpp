@@ -214,6 +214,7 @@ struct Profile {
   bool powerPointsOnly = false;
   bool multiplayer = false; // Exact Chaos.exe [0x68991c] multiplayer flag
   unsigned waterLevel = 0;
+  unsigned windDirection = 0; // Exact Chaos.exe 0x006a291c (0=N, 1=NE, ..., 7=NW)
   std::optional<reconstruction::FixedRegionPlan> regionPlan;
   std::string terrainSpriteDir; // Relative asset dir for stitched regions (e.g. "Realms/Greek/Village")
   std::array<std::string, 2> wizardNames{};

@@ -104,14 +104,30 @@ bool nativeCellHasMagicMist(const Continuation &c, model::Cell p) {
   if (!c.native.wizards)
     return false;
   const auto d = c.world.dimensions;
-  for (const auto &ef : c.native.wizards->effects) {
+  for (std::size_t si = 0u; si < c.native.wizards->effects.size(); ++si) {
+    const auto &ef = c.native.wizards->effects[si];
     if (!ef.active || ef.spell != 77u || !ef.extended ||
         ef.extended->kind != NativeExtendedEffectKind::persistentZone)
       continue;
     const auto &ex = *ef.extended;
-    if (!ex.trailCells.empty()) {
+    if (ex.appliedCount == 0u)
+      continue;
+    const std::uint64_t mistKey =
+        (std::uint64_t(si) << 32u) | std::uint64_t(ef.generation);
+    const auto mit = c.native.wizards->magicMistColumns.find(mistKey);
+    if (mit != c.native.wizards->magicMistColumns.end()) {
+      const std::uint32_t colKey =
+          (std::uint32_t(p.y & 0xffff) << 16u) | std::uint32_t(p.x & 0xffff);
+      const auto cit = mit->second.find(colKey);
+      if (cit != mit->second.end() && p.z >= cit->second.first &&
+          p.z <= cit->second.second)
+        return true;
+      continue;
+    }
+    if (ex.trailCells.size() > 1u) {
       for (const auto &tc : ex.trailCells) {
-        if (tc.x == p.x && tc.y == p.y && p.z >= tc.z && p.z <= tc.z + 2)
+        if (tc.x == p.x && tc.y == p.y &&
+            (tc.z == p.z || (p.z >= tc.z && p.z <= tc.z + 1)))
           return true;
       }
     } else {
@@ -130,7 +146,8 @@ unsigned nativeMagicMistSightAttenuation(const Continuation &c) {
     return 0u;
   for (const auto &ef : c.native.wizards->effects) {
     if (ef.active && ef.spell == 77u && ef.extended &&
-        ef.extended->kind == NativeExtendedEffectKind::persistentZone) {
+        ef.extended->kind == NativeExtendedEffectKind::persistentZone &&
+        ef.extended->appliedCount != 0u) {
       // Exact Chaos.exe 0x006becc6 (g_spells[77].Data1 = 100 in retail spells.cfg).
       return 100u;
     }

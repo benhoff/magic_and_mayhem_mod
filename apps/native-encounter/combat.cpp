@@ -537,6 +537,12 @@ void Combat::bindMaintenanceServices(const std::shared_ptr<Combat> &self,
     self->drainActorMana(a, quantity);
   };
   f.maintenance.restoreMode = [self](auto &a, unsigned mode) {
+    if (self->c.native.wizards && self->c.native.wizards->economy.originalRules &&
+        a.ai.slot < self->c.maintenance.size() &&
+        self->c.maintenance[a.ai.slot].status819 > 0u) {
+      self->applyLevitateWindDrift(a, mode);
+      return;
+    }
     a.mode = mode;
     self->c.execution.at(a.ai.slot).dirtyValue = 1u;
   };
@@ -1076,14 +1082,29 @@ std::optional<cs::model::Cell> findNearestRegisteredCorpse(const cs::Continuatio
     const unsigned dxy = unsigned(std::max(std::abs(pos.x - aim.x),
                                            std::abs(pos.y - aim.y)));
     const unsigned dz = unsigned(std::abs(pos.z - aim.z));
-    if (dxy <= maxRadius && dz <= 4u && dxy < bestDist) {
+    if (dxy > maxRadius || dz > 4u)
+      return;
+    const bool better =
+        !best.has_value() || dxy < bestDist ||
+        (dxy == bestDist &&
+         std::tie(pos.z, pos.y, pos.x) < std::tie(best->z, best->y, best->x));
+    if (better) {
       bestDist = dxy;
       best = pos;
     }
   };
   if (auto state = findAux(&c)) {
-    for (const auto &corpse : state->corpses)
+    for (const auto &corpse : state->corpses) {
+      if (corpse.slot < c.world.creatures.size() &&
+          corpse.slot < c.generations.size()) {
+        const auto &a = c.world.creatures[corpse.slot];
+        if (c.generations[corpse.slot] != corpse.generation ||
+            a.ai.health > 0u || a.ai.corpseB == 4u) {
+          continue; // Stale aux corpse from a recycled/decayed slot
+        }
+      }
       consider(corpse.position);
+    }
   }
   for (const auto &a : c.world.creatures) {
     if (a.ai.active && a.ai.health == 0u &&

@@ -167,6 +167,12 @@ game::Pe32BlastWaveGrid propagateNativeBlastWave(const cs::Continuation &c,
 // destructible terrain blast morphing & 10-neighbor chain destruction over
 // Continuation cells, synchronizing NativeOccupancyCache (cellEpoch) and
 // enqueuing regional navigation repairs. Returns number of terrain morph edits.
+std::size_t applyNativeBlastWaveGridTerrainDamage(
+    cs::Continuation &c,
+    const Profile &profile,
+    const game::Pe32BlastWaveGrid &wave,
+    cs::model::OwnedCreatureCommands *commands = nullptr);
+
 std::size_t applyNativeBlastTerrainDamage(cs::Continuation &c,
                                           const Profile &profile,
                                           cs::model::Cell center,

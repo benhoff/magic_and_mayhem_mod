@@ -740,6 +740,26 @@ void WizardFrame::runPostCreatureSpells() {
   if (!s.spellMeta.empty() ||
       std::any_of(s.effects.begin(), s.effects.end(),
                   [](const auto &e) { return e.active && e.extended.has_value(); })) {
+    // Only advance summonThrows before extended effects when an active castDelivery
+    // occupies a higher slot (matching EffectManager slot order, e.g. s319 Pestilence
+    // hitting a newly summoned Troll on the same tick) without disturbing arrow timing.
+    if (s.economy.originalRules) {
+      bool hasEarlierSummonBeforeCastDelivery = false;
+      bool seenSummon = false;
+      for (const auto &ef : s.effects) {
+        if (!ef.active || !ef.extended)
+          continue;
+        if (ef.extended->kind == cs::NativeExtendedEffectKind::summonThrow)
+          seenSummon = true;
+        else if (seenSummon &&
+                 ef.extended->kind == cs::NativeExtendedEffectKind::castDelivery) {
+          hasEarlierSummonBeforeCastDelivery = true;
+          break;
+        }
+      }
+      if (hasEarlierSummonBeforeCastDelivery)
+        advanceSummonThrows();
+    }
     advanceExtendedWizardEffects(c, profile, commands, fx);
   }
 }

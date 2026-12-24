@@ -170,6 +170,103 @@ void Combat::renewMovementOrder(m::AutonomousCreature &a,
            x >= 0 && x < dims.x && y >= 0 && y < dims.y &&
            z >= 0 && z < dims.z;
   };
+  // Exact Chaos.exe 0x00510010 -> 0x0051f270 (Creature::Push renewal):
+  // pulseTornadoZone stores push-back descriptor {srcX, srcY, srcZ, dirX, dirY, dirZ, speed=300, maxRange}
+  // in movement[slot].renewedOrder when deferring a push while a.ai.motion != 0. Never misinterpret
+  // push source coordinates (e.g. srcX == 2/3/4) as a CreatureOrder::kind!
+  constexpr unsigned kTornadoPushSpeed = 300u;
+  if (order[6] == kTornadoPushSpeed && order[7] > 0u && order[7] <= 16u) {
+    const m::Cell src{int(order[0]), int(order[1]), int(order[2])};
+    if (validCell(src.x, src.y, src.z)) {
+      const bool wrapToroidal = p->navigationSeal.empty();
+      const auto terrainCount = p->native.terrain.size();
+      cs::NativeCreatureGeometry geom(c, p->native);
+      auto isWallTile = [&](std::int32_t tx, std::int32_t ty, std::int32_t tz) -> bool {
+        if (tz < 0 || tz >= dims.z || tx < 0 || tx >= dims.x || ty < 0 || ty >= dims.y)
+          return true;
+        const std::size_t idx =
+            (std::size_t(tz) * std::size_t(dims.y) + std::size_t(ty)) * std::size_t(dims.x) +
+            std::size_t(tx);
+        const auto &cell = c.native.cells[idx];
+        return cell.kind != 0u && (cell.flags & 0x80u) == 0u &&
+               cell.kind < terrainCount &&
+               p->native.terrain[cell.kind].classification_94 == 0x10u;
+      };
+      game::Pe32ConePushbackInput pushInput{};
+      pushInput.srcTile = {src.x, src.y, src.z};
+      pushInput.dirTiles = {static_cast<std::int32_t>(order[3]),
+                            static_cast<std::int32_t>(order[4]),
+                            static_cast<std::int32_t>(order[5])};
+      pushInput.maxRangeTiles = static_cast<std::int32_t>(order[7]);
+      pushInput.footprintWidth = std::max<std::int32_t>(1, int(a.width));
+      pushInput.footprintHeight = std::max<std::int32_t>(1, int(a.height));
+      pushInput.targetTile = {a.ai.position.x, a.ai.position.y, a.ai.position.z};
+      pushInput.mapWidthTiles = dims.x;
+      pushInput.mapHeightTiles = dims.y;
+      pushInput.mapDepthTiles = dims.z;
+      pushInput.minLayerZ = 0;
+      const unsigned slot = a.ai.slot;
+      if (slot < c.native.initialization.size())
+        c.native.initialization[slot].specialRate73c = kTornadoPushSpeed;
+      a.block723 = 1u;
+      m::Cell cur = a.ai.position;
+      unsigned prevDir =
+          slot < c.actions.motion.size() ? c.actions.motion[slot].direction : 0u;
+      auto &seg = c.actions.segments.at(slot);
+      auto built = seg.route;
+      unsigned builtCount = 0u;
+      while (builtCount < built.size()) {
+        pushInput.targetTile = {cur.x, cur.y, cur.z};
+        unsigned stepCat = 0u;
+        auto canMoveTo = [&](game::Pe32IntVec3 cand) -> bool {
+          unsigned cat = 0u;
+          if (!geom.terrainMove(a, cur, {cand.x, cand.y, cand.z}, cat))
+            return false;
+          stepCat = cat;
+          return true;
+        };
+        const auto pushRes = game::pe32FindConePushbackTile(pushInput, isWallTile, canMoveTo);
+        if (!pushRes.found)
+          break;
+        const m::Cell next{pushRes.destination.x, pushRes.destination.y, pushRes.destination.z};
+        unsigned dir8 = prevDir;
+        int vertDelta = 0;
+        if (next.x == cur.x && next.y == cur.y) {
+          vertDelta = next.z - cur.z;
+        } else {
+          const int sdx = wrapToroidal ? game::pe32TorusSignedDelta(next.x, cur.x, dims.x)
+                                       : (next.x - cur.x);
+          const int sdy = wrapToroidal ? game::pe32TorusSignedDelta(next.y, cur.y, dims.y)
+                                       : (next.y - cur.y);
+          dir8 = game::pe32DirectionFromDelta(sdx, sdy);
+          vertDelta = 0;
+        }
+        const int flyingFlag = (stepCat == 1u || stepCat == 2u || stepCat == 3u) ? 1 : 0;
+        built[builtCount].position = next;
+        built[builtCount].remainder = {int(dir8), vertDelta, flyingFlag, int(stepCat)};
+        ++builtCount;
+        cur = next;
+        prevDir = dir8;
+      }
+      if (builtCount == 0u) {
+        // Exact Chaos.exe 0x0051f598: clear block723 and return without MoveTo so
+        // movementBehavior (0x005100c6) falls through to normal movement resumption.
+        a.block723 = 0u;
+      } else {
+        seg.count = builtCount;
+        seg.cursor = 0u;
+        for (unsigned k = 0u; k < builtCount; ++k)
+          seg.route[k] = built[k];
+        a.block723 = 0u;
+        commands->move(a, cur);
+        a.routePhase = 0u;
+        a.ai.marker = 1u;
+        a.block723 = 1u;
+        c.execution.at(slot).block722 = 1u;
+      }
+      return;
+    }
+  }
   if (order[0] == 2u || order[0] == 4u) {
     const m::Cell dest{int(order[1]), int(order[2]), int(order[3])};
     if (validCell(dest.x, dest.y, dest.z)) {
@@ -197,6 +294,143 @@ void Combat::renewMovementOrder(m::AutonomousCreature &a,
       validCell(a.destination.x, a.destination.y, a.destination.z)) {
     commands->move(a, a.destination);
   }
+}
+
+void Combat::applyLevitateWindDrift(m::AutonomousCreature &a, unsigned spell80Strength) {
+  // Exact Chaos.exe 0x0050a3aa -> 0x005142b0 -> 0x0051f270 (Creature::Push):
+  // Idle Levitating non-fliers drift downwind along global windDirection (0x6a291c),
+  // computing maxRange = (levitateTimer * spell80Strength) / 2304 + 2 and temporarily
+  // clearing +0x798 (status819), +0x784 (block784), and +0x723 (block723) around Push.
+  if (!commands || !p)
+    return;
+  const auto dims = c.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0 || c.native.cells.empty())
+    return;
+  const unsigned slot = a.ai.slot;
+  if (slot >= c.maintenance.size() || slot >= c.execution.size() ||
+      slot >= c.actions.segments.size())
+    return;
+  auto &mt = c.maintenance[slot];
+  if (mt.status819 == 0u)
+    return;
+
+  constexpr std::array<std::pair<int, int>, 8> kWindSrcOff = {{
+      {0, 2}, {-2, 2}, {-2, 0}, {-2, -2}, {0, -2}, {2, -2}, {2, 0}, {2, 2}}};
+  constexpr std::array<std::pair<int, int>, 8> kWindDirVec = {{
+      {0, -1}, {1, -1}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}}};
+
+  const unsigned windDir = p->windDirection & 7u;
+  const unsigned savedLev = mt.status819;
+  const unsigned savedBlock784 = a.block784;
+  const unsigned speed = spell80Strength > 0u ? spell80Strength : 60u;
+  const unsigned maxRange = static_cast<unsigned>(
+      (std::uint64_t(savedLev) * std::uint64_t(speed)) / 2304u + 2u);
+  const bool wrapToroidal = p->navigationSeal.empty();
+  auto normCoord = [&](int v, int span) -> int {
+    return wrapToroidal ? r::normalize_coordinate(v, span)
+                        : std::clamp(v, 0, std::max(0, span - 1));
+  };
+
+  const int srcX = normCoord(a.ai.position.x + kWindSrcOff[windDir].first, dims.x);
+  const int srcY = normCoord(a.ai.position.y + kWindSrcOff[windDir].second, dims.y);
+  const int srcZ = a.ai.position.z;
+
+  mt.status819 = 0u;
+  a.block784 = 0u;
+  a.block723 = 0u;
+
+  if (slot < c.native.initialization.size())
+    c.native.initialization[slot].specialRate73c = speed;
+
+  if (a.ai.motion) {
+    c.execution[slot].routeChanged = 1u;
+    a.block723 = 1u;
+    a.ai.pending = 2u;
+  } else {
+    const auto terrainCount = p->native.terrain.size();
+    cs::NativeCreatureGeometry geom(c, p->native);
+    auto isWallTile = [&](std::int32_t tx, std::int32_t ty, std::int32_t tz) -> bool {
+      if (tz < 0 || tz >= dims.z || tx < 0 || tx >= dims.x || ty < 0 || ty >= dims.y)
+        return true;
+      const std::size_t idx =
+          (std::size_t(tz) * std::size_t(dims.y) + std::size_t(ty)) * std::size_t(dims.x) +
+          std::size_t(tx);
+      const auto &cell = c.native.cells[idx];
+      return cell.kind != 0u && (cell.flags & 0x80u) == 0u &&
+             cell.kind < terrainCount &&
+             p->native.terrain[cell.kind].classification_94 == 0x10u;
+    };
+
+    game::Pe32ConePushbackInput pushInput{};
+    pushInput.srcTile = {srcX, srcY, srcZ};
+    pushInput.dirTiles = {kWindDirVec[windDir].first, kWindDirVec[windDir].second, 0};
+    pushInput.maxRangeTiles = static_cast<std::int32_t>(maxRange);
+    pushInput.footprintWidth = std::max<std::int32_t>(1, int(a.width));
+    pushInput.footprintHeight = std::max<std::int32_t>(1, int(a.height));
+    pushInput.targetTile = {a.ai.position.x, a.ai.position.y, a.ai.position.z};
+    pushInput.mapWidthTiles = dims.x;
+    pushInput.mapHeightTiles = dims.y;
+    pushInput.mapDepthTiles = dims.z;
+    pushInput.minLayerZ = 0;
+
+    a.block723 = 1u;
+    m::Cell cur = a.ai.position;
+    unsigned prevDir =
+        slot < c.actions.motion.size() ? c.actions.motion[slot].direction : 0u;
+    auto &seg = c.actions.segments[slot];
+    auto built = seg.route;
+    unsigned builtCount = 0u;
+    while (builtCount < built.size()) {
+      pushInput.targetTile = {cur.x, cur.y, cur.z};
+      unsigned stepCat = 0u;
+      auto canMoveTo = [&](game::Pe32IntVec3 cand) -> bool {
+        unsigned cat = 0u;
+        if (!geom.move(a, cur, {cand.x, cand.y, cand.z}, cat))
+          return false;
+        stepCat = cat;
+        return true;
+      };
+      const auto pushRes = game::pe32FindConePushbackTile(pushInput, isWallTile, canMoveTo);
+      if (!pushRes.found)
+        break;
+      const m::Cell next{pushRes.destination.x, pushRes.destination.y, pushRes.destination.z};
+      unsigned dir8 = prevDir;
+      int vertDelta = 0;
+      if (next.x == cur.x && next.y == cur.y) {
+        vertDelta = next.z - cur.z;
+      } else {
+        const int sdx = wrapToroidal ? game::pe32TorusSignedDelta(next.x, cur.x, dims.x)
+                                     : (next.x - cur.x);
+        const int sdy = wrapToroidal ? game::pe32TorusSignedDelta(next.y, cur.y, dims.y)
+                                     : (next.y - cur.y);
+        dir8 = game::pe32DirectionFromDelta(sdx, sdy);
+        vertDelta = 0;
+      }
+      const int flyingFlag = (stepCat == 1u || stepCat == 2u || stepCat == 3u) ? 1 : 0;
+      built[builtCount].position = next;
+      built[builtCount].remainder = {int(dir8), vertDelta, flyingFlag, int(stepCat)};
+      ++builtCount;
+      cur = next;
+      prevDir = dir8;
+    }
+    if (builtCount == 0u) {
+      a.block723 = 0u;
+    } else {
+      seg.count = builtCount;
+      seg.cursor = 0u;
+      for (unsigned k = 0u; k < builtCount; ++k)
+        seg.route[k] = built[k];
+      a.block723 = 0u;
+      commands->move(a, cur);
+      a.routePhase = 0u;
+      a.ai.marker = 1u;
+      a.block723 = 1u;
+      c.execution[slot].block722 = 1u;
+    }
+  }
+
+  mt.status819 = savedLev;
+  a.block784 = savedBlock784;
 }
 
 void Combat::expireCreatureStatus(m::AutonomousCreature &a) {

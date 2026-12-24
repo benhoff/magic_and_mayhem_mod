@@ -126,9 +126,32 @@ void tickTargetedExtendedEffect(cs::Continuation &c, const Profile &profile,
                                 cs::NativeWizardState &s,
                                 const Pe32SpellDescriptor &desc,
                                 cs::NativeWizardEffect &e) {
-  if (s.economy.originalRules && desc.kind == Pe32SpellHandlerKind::levitate)
-    return; // Ticked pre-creature in advancePreCreatureWizardEffects (0x0050a3af).
   auto &ex = *e.extended;
+  if (s.economy.originalRules && desc.kind == Pe32SpellHandlerKind::levitate) {
+    // Exact Chaos.exe 0x0048bcd6 -> 0x0050ab30 + 0x00522880: ET 11 runs POST-CREATURE
+    // on the cast-arrival tick to reset the target and arm the +0x7cc platform animation
+    // (13 ticks for width==1, 12 ticks for width==2), which then ticks PRE-CREATURE in
+    // advancePreCreatureWizardEffects (0x0050a3af).
+    if (!ex.resolved && ex.appliedCount == 0u && ex.pulseCounter > 0u) {
+      ex.appliedCount = 1u;
+      if (ex.target < c.world.creatures.size() && ex.target < c.maintenance.size()) {
+        auto &tgt = c.world.creatures.at(ex.target);
+        const auto &mt = c.maintenance.at(ex.target);
+        if (living(tgt) && !m::isWizardKind(tgt.ai.kind) && !tgt.block7c &&
+            mt.status819 == 0u && tgt.ai.flying == 0u && tgt.flag104 == 0u &&
+            tgt.block723 == 0u && mt.status114 == 0u && mt.status8cd == 0 &&
+            !isTargetMagicImmune(c, ex.target)) {
+          commands.reset(tgt);
+          if (tgt.width == 2u && ex.pulseCounter > 2u)
+            --ex.pulseCounter;
+        }
+      }
+      // Subtract 1 tick for this post-creature tick; advancePreCreatureWizardEffects
+      // counts down remaining ticks and applies when pulseCounter reaches 0 on the lift tick.
+      ex.pulseCounter = ex.pulseCounter > 1u ? (ex.pulseCounter - 1u) : 0u;
+    }
+    return;
+  }
   if (!ex.resolved) {
     if (ex.pulseCounter > 0u) {
       --ex.pulseCounter;

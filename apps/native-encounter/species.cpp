@@ -353,6 +353,7 @@ LoadedSpecies loadSpeciesProfile(const assets::Config &cfg,
   nt.scalar.type_3c = reconstruction::creatureMovementMaximum(nt.scalar.type_d8, movement.canFly);
   nt.scalar.default_scalar = defaultScalar;
   nt.routeCostFactor = std::max(1, int(nt.scalar.type_3c));
+  nt.routeFlagPenalty = (burnDamage != 0u);
   nt.regionalFlightClearance = movement.canFly ? flyingHeight : 0u;
   nt.canFly = movement.canFly;
   nt.isUndead = isUndead;
@@ -360,10 +361,31 @@ LoadedSpecies loadSpeciesProfile(const assets::Config &cfg,
   nt.rangedSpell = rangedSpell;
   nt.rangedRecovery = unsigned(fireRate);
   nt.magicResist = magicResist;
+  nt.intelligence = intelligence;
   nt.burnTime = burnTime;
   nt.burnDamage = burnDamage;
   nt.weight = weight;
   nt.artifactUseMask = artifactUseMask;
+  auto parseMarker8 = [&](const char *key, std::size_t dstOffset) {
+    const auto *raw = cfg.find(section, key);
+    if (!raw || raw->empty())
+      return;
+    std::istringstream ss(*raw);
+    std::string tok;
+    std::size_t idx = 0u;
+    while (idx < 8u && std::getline(ss, tok, ',')) {
+      const auto first = tok.find_first_not_of(" \t");
+      const auto last = tok.find_last_not_of(" \t");
+      if (first == std::string::npos)
+        continue;
+      nt.markerOffsets[dstOffset + idx] =
+          parseInt(tok.substr(first, last - first + 1));
+      ++idx;
+    }
+  };
+  parseMarker8("MarkerHoriz", 0u);
+  parseMarker8("MarkerVert", 8u);
+  parseMarker8("MarkerDiag", 16u);
 
   out.sight.range = parseInt(requireField(cfg, section, "ViewRange"));
   out.sight.aimXY = movement.width == 1 ? 16 : 32;

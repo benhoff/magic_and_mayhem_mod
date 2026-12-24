@@ -299,7 +299,8 @@ void testSpell46GorgonVsPestilence(const std::filesystem::path &install) {
           "Clearing Pestilence disturbed Gorgon Stare stone stun");
 
   // Disenchant (43) clears Gorgon Stare stone stun cleanly!
-  // Target the stunned Troll directly (exact Chaos.exe 0x0057b9eb aim at target.fine+aim).
+  // Target the petrified Troll actor (as Chaos.exe UI does when clicking a creature;
+  // ground-aiming at a 2x2 height-4 Troll's feet cell is blocked by its own body in 0x004e26a8).
   for (int attempt = 0; attempt < 15 && live.continuation().world.creatures[3].mode == 1u;
        ++attempt) {
     ensureWizardReady(live, 0);
@@ -3723,6 +3724,10 @@ void testStage1DeferredLiveEncounterWiring(const std::filesystem::path &install)
             std::size_t(x);
         if (idx < c.native.cells.size()) {
           c.native.cells[idx].flags &= std::uint16_t(~0x4000u);
+          if (x != wp.x) {
+            c.native.cells[idx].flags &= std::uint16_t(~0x3u);
+            c.native.cells[idx].occupant = 0xffffu;
+          }
           c.native.cells[idx].kind = (z == wp.z) ? 1u : 0u;
         }
       }
@@ -4672,6 +4677,8 @@ void testBatchBSpellsTotemsTerrainParity(const std::filesystem::path &install) {
       ef.active = true;
       ef.extended->resolved = false;
       ef.extended->visitedActors.clear();
+      ef.extended->source = 0u;
+      ef.extended->owner = 0u;
       ef.extended->target = 4u;
       ef.extended->damage = 30;
       ef.extended->hopsRemaining = 4u;
@@ -7289,6 +7296,206 @@ void testFinalSimParityTails(const std::filesystem::path &install) {
   }
 }
 
+void testFuzzExpansionPe32Parity(const std::filesystem::path &install) {
+  auto prof = makeTestProfile(
+      install, {1u, 10u},
+      {{1u, 1}, {10u, 1}},
+      {33u, 46u, 58u, 65u, 75u, 77u, 86u});
+  prof.initial.native.wizards->economy.originalRules = true;
+
+  // 1. Wizard CREATURE_0 and loaded species populate markerOffsets (+0x78..+0xd7)
+  //    and intelligence (+0x14) for reverse cardinal walks (block722) and Magic Mist.
+  {
+    auto hasAnyMarker = [](const std::array<int, 24> &m) {
+      return std::any_of(m.begin(), m.end(), [](int v) { return v != 0; });
+    };
+    require(hasAnyMarker(prof.native.types[0].markerOffsets),
+            "FuzzParity: Wizard CREATURE_0 must populate MarkerHoriz/Vert/Diag");
+    require(prof.native.types[0].intelligence > 0u,
+            "FuzzParity: Wizard CREATURE_0 must populate intelligence");
+    require(hasAnyMarker(prof.native.types[10].markerOffsets) &&
+                prof.native.types[10].intelligence > 0u,
+            "FuzzParity: Elf species must populate markerOffsets and intelligence");
+  }
+
+  // 2. SPELL_33 Gooey Blob (0x0048d9b4..0x0048db28 & 0x004955f2):
+  //    - Air impact drops onto ground surface via pe32DropEffectToGroundSurface
+  //    - Duplicate blob on cell already having flags & 0x20 aborts
+  //    - unlinkGooeyActionObject clears flags & 0x20 even if kind-26 was never linked
+  {
+    auto live = encounter::createLive(prof, 1501);
+    live.mutate([&](cs::Continuation &c) {
+      const auto dims = c.world.dimensions;
+      const m::Cell ground = c.world.creatures.at(0).ai.position;
+      require(ground.z + 1 < dims.z, "FuzzParity: expected air layer above wizard");
+      const m::Cell air{ground.x, ground.y, ground.z + 1};
+      const std::size_t gIdx =
+          (std::size_t(ground.z) * std::size_t(dims.y) + std::size_t(ground.y)) *
+              std::size_t(dims.x) +
+          std::size_t(ground.x);
+
+      cs::NativeWizardEffect blob{};
+      blob.active = true;
+      blob.spell = 33u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.aim = air;
+      ex.trailCells = {air};
+      blob.extended = ex;
+
+      const bool okDrop =
+          encounter::spell_detail::snapGroundSpellAnchor25(c, prof, blob);
+      require(okDrop && blob.extended->aim == ground &&
+                  blob.extended->trailCells.at(0) == ground,
+              "FuzzParity: SPELL_33 air impact must drop onto ground cell (0x0048d9b4)");
+
+      // Simulate ET 25 (GOOEY_BLOBSTART) marking flags |= 0x20 before kind-26 link.
+      c.native.cells[gIdx].flags |= 0x20u;
+      cs::NativeWizardEffect dup = blob;
+      dup.extended->aim = air;
+      dup.extended->trailCells = {air};
+      require(!encounter::spell_detail::snapGroundSpellAnchor25(c, prof, dup),
+              "FuzzParity: duplicate SPELL_33 on cell with flags&0x20 must abort (0x0048db13)");
+
+      // Unlinking ET 25 before kind-26 must still clear flags & 0x20.
+      encounter::spell_detail::unlinkGooeyActionObject(c, prof, ground);
+      require((c.native.cells[gIdx].flags & 0x20u) == 0u,
+              "FuzzParity: unlinkGooeyActionObject must clear flags&0x20 on ET 25 expiry");
+    });
+  }
+
+  // 3. SPELL_86 Illusion (0x0048ce99..0x0048cf56): spawned illusion marks block7c = 1
+  //    so melee/ranged disbelief checks (0x0050c123 / 0x00515a06) execute.
+  {
+    auto live = encounter::createLive(prof, 1502);
+    unsigned enemyElf = UINT32_MAX;
+    live.mutate([&](cs::Continuation &c) {
+      const m::Cell wizPos = c.world.creatures.at(0).ai.position;
+      for (auto &a : c.world.creatures) {
+        if (a.ai.active && a.ai.owner == 1 && a.ai.type == 10u) {
+          enemyElf = a.ai.slot;
+          placeActorAt(c, prof, a.ai.slot, {wizPos.x + 3, wizPos.y, wizPos.z});
+          break;
+        }
+      }
+    });
+    require(enemyElf != UINT32_MAX, "FuzzParity: expected enemy Elf for Illusion cast");
+    ensureWizardReady(live, 0u);
+    live.command(makeActorCast(live, 0u, 86u, enemyElf));
+    for (int t = 0; t < 25; ++t)
+      live.step();
+    bool foundIllusion = false;
+    for (const auto &a : live.continuation().world.creatures) {
+      if (a.ai.active && a.ai.owner == 0 && a.ai.type == 10u && a.block7c == 1u) {
+        foundIllusion = true;
+        break;
+      }
+    }
+    require(foundIllusion,
+            "FuzzParity: SPELL_86 Illusion must spawn friendly copy with block7c == 1");
+  }
+
+  // 4. SPELL_46 Gorgon Stare: distance-scaled travelTicks clamp(lround(distFine/speed), 10, 20).
+  {
+    auto measureGorgonTravel = [&](int dxTiles, int dyTiles) -> unsigned {
+      auto live = encounter::createLive(prof, 1503);
+      unsigned targetSlot = UINT32_MAX;
+      live.mutate([&](cs::Continuation &c) {
+        const auto dims = c.world.dimensions;
+        const m::Cell wNow = c.world.creatures.at(0).ai.position;
+        const int tx = (wNow.x + dxTiles < dims.x - 2) ? (wNow.x + dxTiles)
+                                                       : (wNow.x - dxTiles);
+        const int ty = (wNow.y + dyTiles < dims.y - 2) ? (wNow.y + dyTiles)
+                                                       : (wNow.y - dyTiles);
+        for (auto &a : c.world.creatures) {
+          if (a.ai.active && a.ai.owner == 1 && a.ai.type == 1u) {
+            targetSlot = a.ai.slot;
+            cs::NativeCreatureGeometry geom(c, prof.native);
+            geom.reserve(a, a.ai.position, false);
+            const m::Cell dst{std::clamp(tx, 1, dims.x - 2),
+                              std::clamp(ty, 1, dims.y - 2), wNow.z};
+            a.ai.position = a.ai.home = a.destination = dst;
+            a.finePosition = {dst.x * 32, dst.y * 32, wNow.z * 16};
+            geom.reserve(a, dst, true);
+            break;
+          }
+        }
+      });
+      require(targetSlot != UINT32_MAX, "FuzzParity: expected target for Gorgon Stare");
+      ensureWizardReady(live, 0u);
+      live.command(makeActorCast(live, 0u, 46u, targetSlot));
+      for (int t = 0; t < 6; ++t) {
+        if (live.continuation().native.wizards) {
+          for (const auto &ef : live.continuation().native.wizards->effects) {
+            if (ef.active && ef.spell == 46u && ef.extended &&
+                ef.extended->kind == cs::NativeExtendedEffectKind::castDelivery) {
+              return ef.extended->pulseInterval;
+            }
+          }
+        }
+        live.step();
+      }
+      return 0u;
+    };
+    const unsigned nearTicks = measureGorgonTravel(2, 0);
+    const unsigned farTicks = measureGorgonTravel(8, 5);
+    require(nearTicks == 10u,
+            "FuzzParity: near SPELL_46 Gorgon Stare must clamp travelTicks to 10");
+    require(farTicks > 10u && farTicks <= 20u,
+            "FuzzParity: far SPELL_46 Gorgon Stare must scale travelTicks in (10, 20]");
+  }
+
+  // 5. SPELL_58 Fire (0x0048db4c): periodic ET 14 cluster damage applies FireDamage
+  //    without calling SetOnFire (leaves status744 == 0 on stationary actor).
+  {
+    auto live = encounter::createLive(prof, 1504);
+    unsigned victimSlot = UINT32_MAX;
+    unsigned hpBefore = 0u;
+    live.mutate([&](cs::Continuation &c) {
+      const m::Cell wizPos = c.world.creatures.at(0).ai.position;
+      for (auto &a : c.world.creatures) {
+        if (a.ai.active && a.ai.owner == 1 && a.ai.type == 1u) {
+          victimSlot = a.ai.slot;
+          placeActorAt(c, prof, a.ai.slot, {wizPos.x + 4, wizPos.y, wizPos.z});
+          a.ai.health = a.ai.maximumHealth;
+          a.block723 = 1u;
+          hpBefore = a.ai.health;
+          c.maintenance.at(victimSlot).status744 = 0u;
+          c.maintenance.at(victimSlot).status748 = 0u;
+          auto &fireEf = c.native.wizards->effects.at(0);
+          fireEf = {};
+          fireEf.active = true;
+          fireEf.generation = 1u;
+          fireEf.spell = 58u;
+          fireEf.placement.parameters[0] = (c.native.tick & 0x3fffffu);
+          cs::NativeExtendedEffect ex{};
+          ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+          ex.owner = 0u;
+          ex.source = 0u;
+          ex.aim = a.ai.position;
+          ex.origin = a.ai.position;
+          ex.trailCells = {a.ai.position};
+          ex.damage = 4;
+          ex.hopsRemaining = 64u; // PE32 ET 14 Fire BlastWave cluster sentinel
+          ex.appliedCount = 20u;  // Past BlastWave ring window (10..16): pure ET 14 ticks
+          ex.pulseInterval = 1u;
+          ex.pulseCounter = 0u;
+          ex.remainingTicks = 200u;
+          fireEf.extended = std::move(ex);
+          break;
+        }
+      }
+    });
+    require(victimSlot != UINT32_MAX, "FuzzParity: expected victim for ET 14 Fire check");
+    for (int t = 0; t < 12; ++t)
+      live.step();
+    require(live.continuation().world.creatures.at(victimSlot).ai.health < hpBefore,
+            "FuzzParity: ET 14 periodic Fire (0x0048db4c) must deal FireDamage to actor above tile");
+    require(live.continuation().maintenance.at(victimSlot).status744 == 0u,
+            "FuzzParity: ET 14 periodic Fire damage (0x0048db4c) must not invoke SetOnFire");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -7340,7 +7547,8 @@ int main(int argc, char **argv) try {
   run("CombatAiAndPlacementBatchParity", testCombatAiAndPlacementBatchParity);
   run("ResumableStandSearchAndPlanCommitParity", testResumableStandSearchAndPlanCommitParity);
   run("FinalSimParityTails", testFinalSimParityTails);
-  std::cout << "pure-native-spell-artifact-parity-test: all 38 parity suites passed\n";
+  run("FuzzExpansionPe32Parity", testFuzzExpansionPe32Parity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 39 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

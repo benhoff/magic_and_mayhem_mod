@@ -211,19 +211,74 @@ game::Pe32BlastWaveGrid propagateNativeBlastWave(const cs::Continuation &c,
       dims.x, dims.y, dims.z, query);
 }
 
-std::size_t applyNativeBlastTerrainDamage(cs::Continuation &c,
-                                          const Profile &profile,
-                                          cs::model::Cell center,
-                                          int initialPower,
-                                          int falloffPerTile,
-                                          bool ignoreResistance) {
+namespace {
+void extinguishFireOnClearedCell(cs::Continuation &c, const Profile &profile,
+                                 std::int32_t wx, std::int32_t wy,
+                                 std::int32_t wz) {
+  if (!c.native.wizards)
+    return;
   const auto dims = c.world.dimensions;
-  if (initialPower <= 0 || dims.x <= 0 || dims.y <= 0 || dims.z <= 0 ||
+  auto clearFlagsAt = [&](int x, int y, int z) {
+    if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0 || x < 0 || x >= dims.x ||
+        y < 0 || y >= dims.y || z < 0 || z >= dims.z)
+      return;
+    const std::size_t idx =
+        (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) *
+            std::size_t(dims.x) +
+        std::size_t(x);
+    if (idx < c.native.cells.size() && (c.native.cells[idx].flags & 0x10u) != 0u) {
+      c.native.cells[idx].flags &= ~0x10u;
+      ++c.native.cellEpoch;
+      cs::NativeCreatureGeometry geom(c, profile.native);
+      geom.syncEditedCell(idx);
+    }
+  };
+  for (auto &ef : c.native.wizards->effects) {
+    if (!ef.active || !ef.extended || ef.spell != 58u)
+      continue;
+    auto &fex = *ef.extended;
+    if (!fex.trailCells.empty()) {
+      std::size_t writeIdx = 0u;
+      bool removedAny = false;
+      for (std::size_t k = 0u; k < fex.trailCells.size(); ++k) {
+        const auto &fc = fex.trailCells[k];
+        if (fc.x == wx && fc.y == wy && fc.z == wz) {
+          removedAny = true;
+          continue;
+        }
+        if (writeIdx != k) {
+          fex.trailCells[writeIdx] = fex.trailCells[k];
+          if (writeIdx < ef.placement.parameters.size() &&
+              k < ef.placement.parameters.size()) {
+            ef.placement.parameters[writeIdx] = ef.placement.parameters[k];
+          }
+        }
+        ++writeIdx;
+      }
+      if (removedAny) {
+        fex.trailCells.resize(writeIdx);
+        clearFlagsAt(wx, wy, wz);
+        clearFlagsAt(wx, wy, wz + 1);
+      }
+    } else if (fex.aim.x == wx && fex.aim.y == wy &&
+               (fex.aim.z == wz || fex.aim.z == wz + 1)) {
+      ef.active = false;
+      ef.extended.reset();
+    }
+  }
+}
+} // namespace
+
+std::size_t applyNativeBlastWaveGridTerrainDamage(
+    cs::Continuation &c,
+    const Profile &profile,
+    const game::Pe32BlastWaveGrid &wave,
+    cs::model::OwnedCreatureCommands *commands) {
+  const auto dims = c.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0 ||
       c.native.cells.empty() || profile.native.terrain.empty()) {
     return 0u;
   }
-  const auto wave = propagateNativeBlastWave(
-      c, profile, center, initialPower, falloffPerTile, ignoreResistance);
 
   const std::size_t tCount = profile.native.terrain.size();
   std::vector<game::Pe32BlastTerrainRecord> terrainRecs(tCount);
@@ -337,17 +392,9 @@ std::size_t applyNativeBlastTerrainDamage(cs::Continuation &c,
   effectCallbacks.onTileDestroyed = [&](std::int32_t wx, std::int32_t wy,
                                         std::int32_t wz, bool becameAir) {
     collapseTotemsAtColumn(wx, wy, wz, /*includeBaseOnly=*/true);
-    if (!becameAir || !c.native.wizards)
+    if (!becameAir)
       return;
-    for (auto &ef : c.native.wizards->effects) {
-      if (!ef.active || !ef.extended || ef.spell != 58u)
-        continue;
-      if (ef.extended->aim.x == wx && ef.extended->aim.y == wy &&
-          (ef.extended->aim.z == wz || ef.extended->aim.z == wz + 1)) {
-        ef.active = false;
-        ef.extended.reset();
-      }
-    }
+    extinguishFireOnClearedCell(c, profile, wx, wy, wz);
   };
 
   const auto edits = game::pe32ApplyBlastWaveToTerrain(
@@ -365,8 +412,24 @@ std::size_t applyNativeBlastTerrainDamage(cs::Continuation &c,
     }
   }
   if (!blastCleared.empty())
-    triggerUnsupportedDropsAndFalls(c, profile, nullptr, blastCleared);
+    triggerUnsupportedDropsAndFalls(c, profile, commands, blastCleared);
   return edits.size();
+}
+
+std::size_t applyNativeBlastTerrainDamage(cs::Continuation &c,
+                                          const Profile &profile,
+                                          cs::model::Cell center,
+                                          int initialPower,
+                                          int falloffPerTile,
+                                          bool ignoreResistance) {
+  const auto dims = c.world.dimensions;
+  if (initialPower <= 0 || dims.x <= 0 || dims.y <= 0 || dims.z <= 0 ||
+      c.native.cells.empty() || profile.native.terrain.empty()) {
+    return 0u;
+  }
+  const auto wave = propagateNativeBlastWave(
+      c, profile, center, initialPower, falloffPerTile, ignoreResistance);
+  return applyNativeBlastWaveGridTerrainDamage(c, profile, wave, nullptr);
 }
 
 bool enqueueCellCollapse(cs::Continuation &c, cs::model::Cell cell) {

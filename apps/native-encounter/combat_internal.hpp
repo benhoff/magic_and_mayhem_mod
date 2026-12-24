@@ -109,8 +109,6 @@ struct EncounterSessionAux {
   m::OwnerConversionState ownerConversion;
   // Exact 0x0050c0e4 / 0x005159c9 (+0x784/+0x788) subverted/lure attribution owner per slot.
   std::unordered_map<unsigned, int> subvertedOwnerBySlot;
-  // Exact 0x004656c0 (Army::RecordDamage) friendly-fire accumulator (betrayal at >= 100).
-  std::array<std::array<unsigned, 8>, 8> friendlyDamage{};
   // Exact 0x00490e1f (1-2KB #21 G08): local-player aura spell-journal discovery + 20-cap popup queue.
   game::Pe32SpellJournalState spellJournal;
   // Exact 0x00506e73 (512B-1K #19 G05): local-player wizard inventory snapshot taken on release.
@@ -281,6 +279,7 @@ public:
   bool prepareRangedKiteResponse(m::AutonomousCreature &a);
   void renewMovementOrder(m::AutonomousCreature &a,
                           const std::array<unsigned, 8> &order);
+  void applyLevitateWindDrift(m::AutonomousCreature &a, unsigned spell80Strength);
   void expireCreatureStatus(m::AutonomousCreature &a);
   void handleMaintenanceOwnerEvent(m::AutonomousCreature &a, unsigned owner);
   void runStrategicCreatureWork(m::AutonomousCreature &a);

@@ -515,7 +515,8 @@ bool hasOverlappingFireOrBlobAt(const cs::NativeWizardState &s,
   return false;
 }
 
-void cancelOverlappingFireAndBlobAt(cs::Continuation &c, cs::NativeWizardState &s,
+void cancelOverlappingFireAndBlobAt(cs::Continuation &c, const Profile &profile,
+                                    cs::NativeWizardState &s,
                                     const cs::NativeWizardEffect &self, m::Cell aim, int sliceZ) {
   const auto dims = c.world.dimensions;
   for (auto &other : s.effects) {
@@ -535,8 +536,11 @@ void cancelOverlappingFireAndBlobAt(cs::Continuation &c, cs::NativeWizardState &
                   (std::size_t(tz) * std::size_t(dims.y) + std::size_t(tc.y)) *
                       std::size_t(dims.x) +
                   std::size_t(tc.x);
-              if (idx < c.native.cells.size())
+              if (idx < c.native.cells.size()) {
                 c.native.cells[idx].flags &= ~0x10u;
+                ++c.native.cellEpoch;
+                cs::NativeCreatureGeometry(c, profile.native).syncEditedCell(idx);
+              }
             }
           }
           continue;
@@ -632,7 +636,7 @@ bool stepTotemWarmup(cs::Continuation &c, const Profile &profile, cs::NativeWiza
     return true;
   }
   if (res.cancelFireAndBlob)
-    cancelOverlappingFireAndBlobAt(c, s, e, ex.aim, sliceZ);
+    cancelOverlappingFireAndBlobAt(c, profile, s, e, ex.aim, sliceZ);
   if (res.playRiseSound) {
     SimulationAudioCue cue;
     cue.tick = c.native.tick;

@@ -9,6 +9,7 @@
 #include "../../reconstruction/rendering/effect_creature_collision.hpp"
 #include <array>
 #include <optional>
+#include <unordered_map>
 #include <vector>
 namespace mnm::command_session {
 enum NativeMixedEvaluator : unsigned {
@@ -360,8 +361,8 @@ struct NativeWizardController {
   // Native fix for retail pause-stacking spell burst: track spells cast on the current tick.
   std::optional<unsigned> lastCastTick;
   std::array<std::uint8_t, 104> castSpellsThisTick{};
-  // Exact Chaos.exe 0x00592e42..0x00592e60 (1-2KB #07 G07): transient runtime countdowns
-  // for .wzd ACTION_01..10 scripted wizard actions (reset on spawn, not serialized in CMD1).
+  // Exact Chaos.exe 0x00592e42..0x00592e60 (1-2KB #07 G07): runtime countdowns
+  // for .wzd ACTION_01..10 scripted wizard actions (reset on spawn, persisted in CMD1 v37).
   struct ScriptedActionRuntime {
     bool valid = false;
     bool completed = false;
@@ -411,6 +412,23 @@ struct NativeWizardState {
   NativeStrategicState strategic;
   unsigned interruptions = 0, subversions = 0, teleports = 0,
            terrainEdits = 0, dispels = 0;
+  // v37: Exact Chaos.exe 0x004656c0 (Army::RecordDamage) friendly-fire accumulator
+  // between distinct allied armies (mutual betrayal at >= 100 on unlocked alliances).
+  std::array<std::array<unsigned, 8>, 8> friendlyDamage{};
+  // v37: Per-continuation caches persisted in CMD1 v37 for cold-reload determinism:
+  // detonation-tick 19x19x19 Super Fireball blast wave grids keyed by
+  // (slotIdx<<32)|generation so delayed ET 0x2d rings evaluate against
+  // detonation-tick attenuation even after earlier rings destroy terrain.
+  std::unordered_map<std::uint64_t, std::vector<int>> cachedSuperFireballWaves;
+  // Transient per-continuation cache (not persisted in CMD1): falling ET 14
+  // Fire cluster tile gravity state ({fineZ, fallSpeed}) keyed by
+  // (slotIdx<<40)|(gen<<24)|(x<<16)|(y<<8)|initZ when supporting terrain
+  // collapses to air (Chaos.exe 0x004ec8b0 -> 0x00488bd0 -> 0x0049a16b).
+  std::unordered_map<std::uint64_t, std::pair<int, unsigned>> fallingFireTiles;
+  // Transient per-continuation cache (not persisted in CMD1): exact Chaos.exe
+  // 0x0048d679 -> 0x005340b0 Magic Mist per-(x,y) column [minZ, maxZ] extents
+  // keyed by (slotIdx<<32)|generation -> (y<<16)|x -> {minZ, maxZ}.
+  std::unordered_map<std::uint64_t, std::unordered_map<std::uint32_t, std::pair<int, int>>> magicMistColumns;
 };
 // Derive controller.learned from controller.spellbook + ingredientRecipes.
 void recomputeWizardSpellbook(NativeWizardController &controller,

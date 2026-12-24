@@ -48,6 +48,15 @@ int pe32FineDistance3D(const cs::Continuation &c, const Profile &p,
   return int(std::sqrt(double(dx * dx + dy * dy + dz * dz)));
 }
 
+bool pe32WithinFineRange(const cs::Continuation &c, const Profile &p,
+                         const m::AutonomousCreature &a,
+                         const m::AutonomousCreature &b, unsigned rangeFine) {
+  // Exact Chaos.exe Creature::HasClearShot (0x00515620) -> 0x004e1400:
+  // wrapped 3D fine-coordinate Euclidean distance from attacker's muzzle to target's aim center
+  // must be strictly less than rangeFine (FireRange << 5).
+  return pe32FineDistance3D(c, p, a, b) < int(rangeFine);
+}
+
 bool pe32HasClearDirectRayShot(const cs::Continuation &c, const Profile &p,
                                const m::AutonomousCreature &a,
                                const m::AutonomousCreature &b,
@@ -218,15 +227,12 @@ int Combat::bestRangedOpponentSlot(const m::AutonomousCreature &a,
     if (score <= bestScore)
       continue;
     const unsigned rangeFine = unsigned(maxDist) * 32u;
-    const std::array<std::int32_t, 3> targetFine{
-        b.finePosition.x + b.aimXY, b.finePosition.y + b.aimXY,
-        b.finePosition.z + b.aimZ};
-    // Exact Chaos.exe 0x00515350 (Creature::CanFireAtPoint) live wiring for ballistic
-    // spells 93..96 (range check 0x004e1400 + parabolic throw-arc solver 0x004e1db0).
+    // Exact Chaos.exe 0x00515620 (Creature::HasClearShotAtCreature):
+    // full 3D fine range + 3/5-range coarse downgrade + creatureProbe (0x004e1db0).
     const bool clearShot =
         (spell >= 93u && spell <= 96u)
-            ? hasClearProjectileShotToPoint(c, *p, a.ai.slot, targetFine, spell,
-                                            rangeFine, b.ai.slot)
+            ? (pe32WithinFineRange(c, *p, a, b, rangeFine) &&
+               hasClearProjectileShot(c, *p, a.ai.slot, b.ai.slot, spell))
             : pe32HasClearDirectRayShot(c, *p, a, b, rangeFine);
     if (clearShot) {
       bestScore = score;
@@ -259,12 +265,9 @@ bool Combat::rangedInRange(const m::AutonomousCreature &a,
   if (a.ai.owner < 0 || a.ai.owner >= 8 || !target.ai.visible.at(unsigned(a.ai.owner)))
     return false;
   if (spell >= 93u && spell <= 96u) {
-    const std::array<std::int32_t, 3> targetFine{
-        target.finePosition.x + target.aimXY,
-        target.finePosition.y + target.aimXY,
-        target.finePosition.z + target.aimZ};
-    return hasClearProjectileShotToPoint(c, *p, a.ai.slot, targetFine, spell,
-                                         rangeFine, target.ai.slot);
+    if (!pe32WithinFineRange(c, *p, a, target, rangeFine))
+      return false;
+    return hasClearProjectileShot(c, *p, a.ai.slot, target.ai.slot, spell);
   }
   return pe32HasClearDirectRayShot(c, *p, a, target, rangeFine);
 }
@@ -619,16 +622,17 @@ void Combat::advanceScythianBow() {
       cand.slot = b.ai.slot;
       cand.tileDist = m::creatureDistance(a.ai.position, b.ai.position, dims);
       if (origRules) {
-        // Exact Chaos.exe 0x00491e41..0x00491e7a -> 0x4e1400:
-        // measure 3D fine distance from the hovering bow turret (sx, sy, wiz.fine.z + 64)
-        // to the target's aim center (b.fine.x + aimXY, b.fine.y + aimXY, b.fine.z + aimZ).
+        // Exact Chaos.exe 0x00491e47..0x00491e7a -> 0x004e1400 (CheckFineRange3D):
+        // measures from hovering bow (sx, sy, sz) = (wiz.fine + 16, wiz.fine + 16, wiz.fine.z + 64)
+        // to target aim center (b.fine + aimXY, b.fine + aimXY, b.fine.z + aimZ).
         const int tx = int(wrapFine(b.finePosition.x + b.aimXY, dims.x * 32));
         const int ty = int(wrapFine(b.finePosition.y + b.aimXY, dims.y * 32));
         const int tz = int(clampFine(b.finePosition.z + b.aimZ, dims.z * 16));
         const int dx = game::pe32TorusSignedDelta(tx, int(sx), dims.x * 32);
         const int dy = game::pe32TorusSignedDelta(ty, int(sy), dims.y * 32);
         const int dz = tz - int(sz);
-        cand.fineDist = int(std::sqrt(double(dx) * dx + double(dy) * dy + double(dz) * dz));
+        cand.fineDist = static_cast<std::int32_t>(
+            std::sqrt(double(dx) * dx + double(dy) * dy + double(dz) * dz));
       } else {
         cand.fineDist = pe32FineDistance3D(c, *p, a, b);
       }
@@ -967,9 +971,9 @@ void Combat::advanceCreatureProjectiles() {
           if (target.ai.active && target.ai.health && dealtDamage > 0 &&
               hitSlot < c.maintenance.size()) {
             auto &mt = c.maintenance[hitSlot];
+            // Exact Chaos.exe 0x00515e75..0x00515e89: accumulate +0x8d5 and set owner +0x8dd
+            // without overwriting +0x8d9.
             mt.status8d5 += unsigned(dealtDamage);
-            mt.status8d9 =
-                c.native.tick + unsigned(std::max<std::int32_t>(1, p->pe32StatusTick.poisonDelay));
             mt.status8dd = unsigned(std::max(0, effectiveOwner));
           }
         } else {

@@ -293,11 +293,19 @@ class NativeContext {
     if(!selectedSamples)return;
     if(initial.sampleBank==0x71e)motion.samples.fill(initial.inlineSample);
     else {need(initial.sampleBank>=0xd8&&initial.sampleBank<0xd8+48*4,"native sample bank unavailable");const auto base=(initial.sampleBank-0xd8)/4;auto values=scalar(a).type_d8;for(unsigned i=0;i<48;++i)motion.samples[i]=int(values[i]);
-      // Short-stride cardinal reverse walks wrap past 12 samples before the
-      // reverse ANI emits event 2; tile the 12 cardinal samples so reverse
-      // decrements stay in bounds and periodic until rewind resets the cursor.
       unsigned span=0;for(unsigned i=0;i<12;++i)span+=values[i];
-      if(c_.execution.at(slot).block722 && base==0 && span<192u){
+      const auto &markers=p_->types.at(a.ai.type).markerOffsets;
+      const bool hasMarkers=std::any_of(markers.begin(),markers.end(),[](int v){return v!=0;});
+      if(c_.execution.at(slot).block722 && base==0 && hasMarkers){
+        // Exact Chaos.exe CreatureType + 0x78..0xd7 (MarkerHoriz/Vert/Diag)
+        // immediately precedes walk bank 0xd8. Reverse cardinal walks (block722)
+        // decrement samplePtr past index 0 into MarkerDiag[7], MarkerDiag[6]...
+        // before the reverse ANI emits event 2 and rewinds sampleCursor.
+        for(unsigned i=0;i<24;++i)motion.samples[i]=markers[i];
+        for(unsigned i=0;i<24;++i)motion.samples[24+i]=int(values[i]);
+        motion.sampleCursor+=24;motion.initialCursor+=24;
+      }else if(c_.execution.at(slot).block722 && base==0 && span<192u){
+        // Synthetic unit-test fallback when Marker* arrays are not populated.
         for(unsigned i=0;i<48;++i)motion.samples[i]=int(values[i%12]);
         motion.sampleCursor+=24;motion.initialCursor+=24;
       }else if(!c_.execution.at(slot).block722 && base==36){
@@ -467,12 +475,117 @@ class NativeContext {
     };
     s.routeMove=[this](auto &a,model::Cell p){return immediateNativeRoute(c_,*p_,a,normalized(p),a.routeMode);};return s;
   }
+  bool adjustNearestLegalCell(const model::AutonomousCreature &a, model::Cell &cand,
+                              unsigned maxDz) {
+    // Exact Chaos.exe 0x004f5230 (Map::FindFreeCellNear): concentric (r, k) ring search
+    // with local R250 seeded by cell index (z * dy + y) * dx + x:
+    //   1. Search dz = 0, +1, -1, ..., +-maxDz for first valid (0x4f46b0) & !boundary (0x4f41a0).
+    //   2. If !flag104 and !(movementKind == 2 && z < waterline), descend while
+    //      !ground (0x4f4330) && z > 0 && valid(z-1) && !boundary(z-1), then require ground.
+    //   3. Require valid && !boundary && unoccupied (0x4f47d0); if first occupied cell was
+    //      recorded as blockedAnchor (species != 22), also require line(blockedAnchor, test) (0x4f4ba0).
+    const auto d = c_.world.dimensions;
+    if (d.x <= 0 || d.y <= 0 || d.z <= 0)
+      return false;
+    const int maxR = 5;
+    const int dzLimit = int(maxDz);
+    const model::Cell origin = normalized(cand);
+    const std::uint32_t seedCell = std::uint32_t(
+        (std::clamp(origin.z, 0, d.z - 1) * d.y + std::clamp(origin.y, 0, d.y - 1)) * d.x +
+        std::clamp(origin.x, 0, d.x - 1));
+    auto localRng = model::seedRandom(seedCell);
+    auto h = geometry_.movement();
+    const auto params = reconstruction::creature_movement_parameters(geometry_.actor(a.ai.slot));
+    auto validAndClear = [&](int nx, int ny, int nz) -> bool {
+      if (nz < 0 || nz >= d.z)
+        return false;
+      const model::Cell p = normalized({nx, ny, nz});
+      const reconstruction::Coordinates q{p.x, p.y, p.z};
+      return h.check(reconstruction::MovementCheck::check_46b0, q, params) &&
+             !h.check(reconstruction::MovementCheck::check_41a0, q, params);
+    };
+    bool hasBlockedAnchor = false;
+    model::Cell blockedAnchor{};
+    for (int r = 0; r <= maxR; ++r) {
+      for (int k = 0; k <= r; ++k) {
+        int count = (r != 0) ? 4 : 2;
+        if (k != 0)
+          count *= 2;
+        if (r == k)
+          count /= 2;
+        std::array<int, 8> bag{{0, 1, 2, 3, 4, 5, 6, 7}};
+        int rem = count;
+        while (rem > 0) {
+          const int pick = int((model::nextRandom(localRng) & 0x7fffffffu) % unsigned(rem));
+          const int cIdx = bag[unsigned(pick)];
+          bag[unsigned(pick)] = bag[unsigned(rem - 1)];
+          --rem;
+          int ox = 0, oy = 0;
+          switch (cIdx) {
+          case 0: ox = r; oy = k; break;
+          case 1: ox = -k; oy = r; break;
+          case 2: ox = -r; oy = -k; break;
+          case 3: ox = k; oy = -r; break;
+          case 4: ox = k; oy = r; break;
+          case 5: ox = -r; oy = k; break;
+          case 6: ox = -k; oy = -r; break;
+          case 7: ox = r; oy = -k; break;
+          default: break;
+          }
+          const int nx = origin.x + ox;
+          const int ny = origin.y + oy;
+          int nz = origin.z;
+          for (int dz = 0; dz <= dzLimit; ++dz) {
+            if (origin.z + dz < d.z && validAndClear(nx, ny, origin.z + dz)) {
+              nz = origin.z + dz;
+              break;
+            }
+            if (origin.z - dz >= 0 && validAndClear(nx, ny, origin.z - dz)) {
+              nz = origin.z - dz;
+              break;
+            }
+          }
+          const bool needGround =
+              (a.flag104 == 0u) &&
+              !(a.movementKind == 2u && nz < p_->environment.waterline);
+          if (needGround) {
+            while (nz > 0 && !geometry_.ground(a, normalized({nx, ny, nz})) &&
+                   validAndClear(nx, ny, nz - 1)) {
+              --nz;
+            }
+            if (!geometry_.ground(a, normalized({nx, ny, nz})))
+              continue;
+          }
+          if (!validAndClear(nx, ny, nz))
+            continue;
+          const model::Cell test = normalized({nx, ny, nz});
+          if (geometry_.cell(a, test)) {
+            if (!hasBlockedAnchor || geometry_.line(a, blockedAnchor, test)) {
+              cand = test;
+              return true;
+            }
+          } else if (!hasBlockedAnchor && a.ai.type != 22u) {
+            blockedAnchor = test;
+            hasBlockedAnchor = true;
+          }
+        }
+      }
+    }
+    return false;
+  }
   model::BehaviorExecutionServices behavior(model::OwnedCreatureCommands &commands){
     auto s=fx_.behavior;
     s.immediate=[this](auto &a){if(isLevitateBlocked(a,true))return false;return model::immediateOpponent(a,c_.world,aiGeometry(),[this]{return random();});};s.interaction=[this](auto &a){if(isLevitateBlocked(a,true))return false;return model::idleGesture(a,c_.world,aiGeometry(),p_->types.at(a.ai.type).gestureScores,[this]{return random();},[this](auto &actor,model::Cell point){fineFacing(actor,point);});};
     s.action=[&commands](auto &a,unsigned n){commands.action(a,n);};s.behavior=[&commands](auto &a,unsigned n){commands.transition(a,n);};s.reset=[&commands](auto &a){commands.reset(a);};
     s.beginMotion=[this,&commands](auto &a){begin(a,commands);};s.reach=[this](const auto &a,const auto &b,model::Cell p){return geometry_.reach(a,b,p);};
     s.face=[this](auto &a,const auto &b){facingOpponent(a,b);};s.coordinateFace=[this](auto &a,model::Cell p){facing(a,p);};
+    if(!s.coordinateRange)s.coordinateRange=[this](auto &a,model::Cell targetFine,unsigned rangeSub){
+      const auto d=c_.world.dimensions;
+      if(rangeSub==0u||d.x<=0||d.y<=0)return false;
+      const game::Pe32IntVec3 src{a.finePosition.x+int(a.aimXY),a.finePosition.y+int(a.aimXY),a.finePosition.z+a.aimZ};
+      const game::Pe32IntVec3 dst{targetFine.x,targetFine.y,targetFine.z};
+      return game::pe32IsWithinSubTileRange3D(src,dst,int(rangeSub),d.x,d.y);
+    };
 
     return s;
   }
@@ -585,7 +698,7 @@ public:
       if(!s.regionRoute)s.regionRoute=[this](const auto &a,int from,int to){if(!c_.native.route.useRegions||c_.native.regions.empty())return true;std::array<int,50> path{};path.fill(-1);int budget=32;auto copy=c_.native.regionalSearch;return model::searchNavigationRegions(c_.native.regions,from,to,nativeRegionalQuery(geometry_,a,{a.ai.slot,a.ai.owner,0,0}),c_.world.dimensions,path,budget,true,copy,nativeRegionalServices(c_,*p_,geometry_,a))==1;};
       if(!s.diagnostic)s.diagnostic=[](unsigned){};
       if(!s.adjustedLanding)s.adjustedLanding=[this](const auto &a,model::Cell &cand,unsigned radius,bool){
-        return findNearestValidPlacement(a,cand,5,int(radius));
+        return adjustNearestLegalCell(a,cand,radius);
       };
       if(!s.response)s.response=[this](auto &a){return checkFallShatter(a);};
       if(!s.fallDamage)s.fallDamage=[this](auto &a,unsigned startZ,int landZ){
@@ -595,67 +708,6 @@ public:
       return s;
     };
     p.objects=[this](unsigned slot){model::ObjectActionServices s;s.poll=[this](auto &a,bool overlay){return poll(a,overlay);};s.cue=[this,slot](unsigned cue,model::Cell p){auto &a=c_.world.creatures.at(slot);fx_.callbacks.effect(a,cue,p);};return s;};return p;
-  }
-  bool findNearestValidPlacement(const model::AutonomousCreature &a,
-                                 model::Cell &cand, int maxR, int maxDz) {
-    // Exact Chaos.exe 0x004f5230: concentric (r, k) ring search with local R250
-    // seeded by cell index (z * dy + y) * dx + x, testing dz = 0, +1, -1, ..., ±maxDz.
-    const auto d = c_.world.dimensions;
-    if (d.x <= 0 || d.y <= 0 || d.z <= 0)
-      return false;
-    cand = normalized(cand);
-    const std::uint32_t seedCell = std::uint32_t(
-        (std::clamp(cand.z, 0, d.z - 1) * d.y + std::clamp(cand.y, 0, d.y - 1)) * d.x +
-        std::clamp(cand.x, 0, d.x - 1));
-    auto localRng = model::seedRandom(seedCell);
-    auto tryCell = [&](int nx, int ny, int nz) -> bool {
-      if (nz < 0 || nz >= d.z)
-        return false;
-      model::Cell test = normalized({nx, ny, nz});
-      if (geometry_.cell(a, test) && nativeRegionalLegal(geometry_, a, test, p_->boundary)) {
-        cand = test;
-        return true;
-      }
-      return false;
-    };
-    for (int r = 0; r <= maxR; ++r) {
-      for (int k = 0; k <= r; ++k) {
-        int count = (r != 0) ? 4 : 2;
-        if (k != 0)
-          count *= 2;
-        if (r == k)
-          count /= 2;
-        std::array<int, 8> bag{{0, 1, 2, 3, 4, 5, 6, 7}};
-        int rem = count;
-        while (rem > 0) {
-          const int pick = int((model::nextRandom(localRng) & 0x7fffffffu) % unsigned(rem));
-          const int cIdx = bag[unsigned(pick)];
-          bag[unsigned(pick)] = bag[unsigned(rem - 1)];
-          --rem;
-          int ox = 0, oy = 0;
-          switch (cIdx) {
-          case 0: ox = r; oy = k; break;
-          case 1: ox = -k; oy = r; break;
-          case 2: ox = -r; oy = -k; break;
-          case 3: ox = k; oy = -r; break;
-          case 4: ox = k; oy = r; break;
-          case 5: ox = -r; oy = k; break;
-          case 6: ox = -k; oy = -r; break;
-          case 7: ox = r; oy = -k; break;
-          default: break;
-          }
-          const int nx = cand.x + ox;
-          const int ny = cand.y + oy;
-          for (int dz = 0; dz <= maxDz; ++dz) {
-            if (tryCell(nx, ny, cand.z + dz))
-              return true;
-            if (dz > 0 && tryCell(nx, ny, cand.z - dz))
-              return true;
-          }
-        }
-      }
-    }
-    return false;
   }
   bool wizardShouldYieldAutonomyToCast(const model::AutonomousCreature &a) const {
     if (!model::isWizardKind(a.ai.kind) || a.ai.owner < 0 || a.ai.owner >= 8 ||
@@ -717,7 +769,22 @@ public:
     if(fx_.worldWork)fx_.worldWork(commands);
     updateNativeWorldPlannerSources(c_);
     for(auto &a:c_.world.creatures)if(a.ai.active){if(!channel(a,false).bound&&c_.execution.at(a.ai.slot).actionCallback)commands.action(a,a.ai.action);
-      auto s=fx_.maintenance;s.random=[this]{return random();};s.action=[&commands](auto &actor){commands.tickAction(actor);};s.poll=[this](auto &actor,model::MaintenanceAnimation which){
+      auto env=p_->maintenance;env.tick=c_.native.tick;
+      if(a.ai.type<p_->types.size()&&p_->types[a.ai.type].burnDamage>0u)env.effectDamage=p_->types[a.ai.type].burnDamage;
+      auto s=fx_.maintenance;s.random=[this]{return random();};
+      s.action=[this,&commands,envRestoreMode=env.restoreMode](auto &actor){
+        // Exact Chaos.exe 0x0050a351..0x0050a3aa: Levitate wind drift runs inside
+        // maintainCreature BEFORE tickAction (which may finish a move and set behavior=1).
+        if (c_.native.wizards && c_.native.wizards->economy.originalRules &&
+            actor.ai.active && actor.ai.health > 0u && !actor.form &&
+            c_.maintenance.at(actor.ai.slot).status819 > 0u &&
+            !actor.block723 && !actor.formCapability && actor.animationKind != 3u &&
+            !actor.mode && actor.ai.behavior == 1u && fx_.maintenance.restoreMode) {
+          fx_.maintenance.restoreMode(actor, envRestoreMode);
+        }
+        commands.tickAction(actor);
+      };
+      s.poll=[this](auto &actor,model::MaintenanceAnimation which){
         auto &ch = c_.native.animation.at(actor.ai.slot).auxiliary.at(unsigned(which));
         if (ch.bound)
           return poll(ch);
@@ -732,13 +799,11 @@ public:
         }
         return 0;
       };
-      auto env=p_->maintenance;env.tick=c_.native.tick;
-      if(a.ai.type<p_->types.size()&&p_->types[a.ai.type].burnDamage>0u)env.effectDamage=p_->types[a.ai.type].burnDamage;
       model::maintainCreature(a,c_.execution.at(a.ai.slot),c_.maintenance.at(a.ai.slot),c_.world,env,s);
     }
     for(auto &v:c_.native.worldAnimation)poll(v);
     model::SchedulerServices schedule;
-    schedule.route=[this,&commands](unsigned slot,auto &scheduler){c_.native.route.active=scheduler.continuation?1u:0u;c_.native.route.budget=scheduler.budget;auto &a=c_.world.creatures.at(slot);model::RouteExecutionServices s;s.request=[this](auto &actor,model::Cell point,unsigned mode,unsigned regions){return request(actor,point,mode,regions);};s.resumeDisplacement=[this,&commands,&s](auto &a){const auto result=displace(a,commands);s.displacementPending=c_.native.route.displacementContinuation!=0;return result;};s.queueFallback=[&commands](auto &actor){return commands.queue(actor);};s.reach=[this](const auto &actor,const auto &target,model::Cell point){return geometry_.reach(actor,target,point);};s.adjust=[this](const auto &actor,const auto &,model::Cell &point){return findNearestValidPlacement(actor,point,1,2);};s.legal=[this](const auto &actor,model::Cell point){return geometry_.legal(actor,normalized(point));};s.localReach=s.legal;s.beginMotion=[this,&commands](auto &actor){begin(actor,commands);};s.reset=[&commands](auto &actor){commands.reset(actor);};s.action=[&commands](auto &actor,unsigned n){commands.action(actor,n);};const auto yielded=model::continueCreatureRoute(a,c_.execution.at(slot),c_.world,s);scheduler.continuation=c_.native.route.active!=0;return yielded;};
+    schedule.route=[this,&commands](unsigned slot,auto &scheduler){c_.native.route.active=scheduler.continuation?1u:0u;c_.native.route.budget=scheduler.budget;auto &a=c_.world.creatures.at(slot);model::RouteExecutionServices s;s.request=[this](auto &actor,model::Cell point,unsigned mode,unsigned regions){return request(actor,point,mode,regions);};s.resumeDisplacement=[this,&commands,&s](auto &a){const auto result=displace(a,commands);s.displacementPending=c_.native.route.displacementContinuation!=0;return result;};s.queueFallback=[&commands](auto &actor){return commands.queue(actor);};s.reach=[this](const auto &actor,const auto &target,model::Cell point){return geometry_.reach(actor,target,point);};s.adjust=[this](const auto &actor,const auto &,model::Cell &point){point=normalized(point);if(geometry_.cell(actor,point)&&nativeRegionalLegal(geometry_,actor,point,p_->boundary))return true;return adjustNearestLegalCell(actor,point,3u);};s.legal=[this](const auto &actor,model::Cell point){point=normalized(point);return geometry_.cell(actor,point)&&nativeRegionalLegal(geometry_,actor,point,p_->boundary);};s.localReach=s.legal;s.beginMotion=[this,&commands](auto &actor){begin(actor,commands);};s.reset=[&commands](auto &actor){commands.reset(actor);};s.action=[&commands](auto &actor,unsigned n){commands.action(actor,n);};const auto yielded=model::continueCreatureRoute(a,c_.execution.at(slot),c_.world,s);scheduler.continuation=c_.native.route.active!=0;return yielded;};
     schedule.preDecision=[this,&commands](unsigned slot){
       auto &a=c_.world.creatures.at(slot);
       auto &exec=c_.execution.at(slot);
@@ -757,8 +822,13 @@ public:
           for (const auto &nr : c_.native.regions)
             livePeriodic.regions.push_back(nr.position);
           livePeriodic.regionCapacity = std::int32_t(livePeriodic.regions.size());
+          const auto &type = p_->types.at(a.ai.type);
+          // Exact Chaos.exe 0x00522d4c: Magic Mist relocation divides by CreatureDef.Intelligence (+0x14),
+          // falling back to periodicResistance when intelligence is not populated in synthetic profiles.
+          const unsigned mistResist =
+              type.intelligence > 0u ? type.intelligence : type.periodicResistance;
           model::periodicTerrain(
-              a, exec, p_->types.at(a.ai.type).periodicResistance, livePeriodic,
+              a, exec, mistResist, livePeriodic,
               {[this](model::Cell cell) { return nativeCellHasMagicMist(c_, normalized(cell)); },
                [this] { return random(); },
                [&commands](auto &actor) { commands.reset(actor); },

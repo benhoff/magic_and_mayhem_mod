@@ -123,6 +123,17 @@ void Combat::remove(m::AutonomousCreature &a) {
     auto &mt = c.maintenance[a.ai.slot];
     if (mt.statusEffect == 50u)
       mt.statusEffect.reset();
+    // Exact Chaos.exe 0x0051f865..0x0051f89d: purge active SPELL_50 Lure effects
+    // targeting this creature via Effect::Destroy (0x4943f0, no mana refund).
+    if (c.native.wizards) {
+      for (auto &ef : c.native.wizards->effects) {
+        if (ef.active && ef.spell == 50u && ef.extended &&
+            ef.extended->target == a.ai.slot) {
+          ef.active = false;
+          ef.extended.reset();
+        }
+      }
+    }
     // Exact 0x0051f7d6..0x0051f7e7 (Levitate drop) & 0x0051f904..0x0051f956
     // (Broomstick/Ornithopter mount teardown).
     if (mt.status819 > 0u) {
@@ -581,6 +592,17 @@ void Combat::handleLethalCreatureCleanup(m::AutonomousCreature &a, int source,
                                          int sourceSlot,
                                          unsigned savedStatus78c,
                                          bool wasKingBeforeDeath) {
+  // Exact Chaos.exe 0x0051f865..0x0051f89d (Creature::Die): purge active
+  // SPELL_50 Lure effects targeting the dying creature via 0x4943f0 (no mana refund).
+  if (c.native.wizards) {
+    for (auto &ef : c.native.wizards->effects) {
+      if (ef.active && ef.spell == 50u && ef.extended &&
+          ef.extended->target == a.ai.slot) {
+        ef.active = false;
+        ef.extended.reset();
+      }
+    }
+  }
   if (a.ai.slot < aux->actorArtifacts.size())
     aux->actorArtifacts[a.ai.slot].clear();
   restoreGlassesSightIfNeeded(a.ai.slot);
@@ -667,16 +689,22 @@ void Combat::processHealthEvents(m::AutonomousCreature &a, m::Entry entry,
       else
         cs::creditNativeOwnerHeal(c, a.ai.slot, credited);
     }
-    if (event.kind == m::Effect::attribution && !a.block7c && aux &&
+    if (event.kind == m::Effect::attribution && !a.block7c &&
         c.native.wizards && c.native.wizards->economy.originalRules) {
       // Exact Chaos.exe 0x00507ad4..0x00507b06 -> 0x004656c0 (Army::RecordDamage):
       // accumulate non-illusion friendly-fire damage between distinct allied armies
-      // and break mutual alliance once cumulative damage reaches 100 (0x64).
+      // and break mutual alliance once cumulative damage reaches 100 (0x64),
+      // respecting locked multiplayer/skirmish team alliances (Army+0x28).
       const unsigned victimOwner = event.b;
       const unsigned attackerOwner = event.c;
-      if (attackerOwner < 8u && victimOwner < 8u && attackerOwner != victimOwner &&
+      const bool teamLocked =
+          p && attackerOwner < p->wizardTeams.size() &&
+          victimOwner < p->wizardTeams.size() &&
+          p->wizardTeams[attackerOwner] == p->wizardTeams[victimOwner];
+      if (!teamLocked && attackerOwner < 8u && victimOwner < 8u &&
+          attackerOwner != victimOwner &&
           c.world.relation[attackerOwner][victimOwner] != 0) {
-        auto &accum = aux->friendlyDamage[attackerOwner][victimOwner];
+        auto &accum = c.native.wizards->friendlyDamage[attackerOwner][victimOwner];
         accum += event.a;
         if (accum >= 100u) {
           c.world.relation[attackerOwner][victimOwner] = 0;
@@ -999,9 +1027,10 @@ void Combat::hit(m::AutonomousCreature &a) {
       }
       if (b.ai.active && b.ai.health) {
         auto &bm = c.maintenance.at(b.ai.slot);
+        // Exact Chaos.exe 0x0050c6e7..0x0050c6fa: accumulate +0x8d5 and set owner +0x8dd
+        // WITHOUT overwriting +0x8d9 (next poison tick deadline), so a newly poisoned
+        // creature takes its first -1 HP tick on the very next frame (0x0050a780).
         bm.status8d5 += unsigned(std::max(1, poisonDmg));
-        bm.status8d9 =
-            c.native.tick + unsigned(std::max<std::int32_t>(1, p->pe32StatusTick.poisonDelay));
         bm.status8dd = unsigned(std::max(0, effectiveOwner));
       }
     } else if (event.kind == m::MeleeEffect::attackerHeal) {

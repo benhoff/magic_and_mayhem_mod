@@ -233,7 +233,7 @@ bool enterEntangledBehavior6(cs::Continuation &c, const Profile &profile,
     }
   }
   if (outcome.transitionToBehavior6) {
-    a.ai.target = -1;
+    // Exact Chaos.exe 0x0050cf30: EnterEntangledBehavior6 preserves +0x64c (a.ai.target).
     commands.transition(a, game::kPe32EntangledBehavior);
   }
   return true;
@@ -460,7 +460,11 @@ void pulsePestilenceZone(ZoneTickContext &ctx) {
   const auto dims = ctx.c.world.dimensions;
   const unsigned strength =
       unsigned(std::max(1, ctx.ex.strength > 0 ? ctx.ex.strength : ctx.desc.defaultStrength));
-  const int rangeTiles = int(std::max(1u, ctx.ex.radius));
+  const int rangeTiles = std::max(
+      1, (ctx.s.economy.originalRules && 65u < ctx.s.spells.size() &&
+          ctx.s.spells[65u].duration > 0)
+             ? ctx.s.spells[65u].duration
+             : int(ctx.ex.radius));
   std::size_t scanStart = 0u;
   std::size_t scanEnd = ctx.c.world.creatures.size();
   if (ctx.s.economy.originalRules) {
@@ -624,8 +628,10 @@ void pulseTornadoZone(ZoneTickContext &ctx) {
   cs::NativeCreatureGeometry geom(ctx.c, ctx.profile.native);
   const auto terrainCount = ctx.profile.native.terrain.size();
   const bool wrapToroidal = ctx.profile.navigationSeal.empty();
+  // Exact Chaos.exe 0x00492ee8: pull radius is SPELL[75].SpellStrength (0x6b1274 = 5), not Data1 (10).
+  const auto &torMeta = spellMetaFor(ctx.s, 75u);
   const int pullRange =
-      spellData1(ctx.profile, 75u, ctx.desc.defaultData1 > 0 ? ctx.desc.defaultData1 : 10);
+      torMeta.strength > 0 ? torMeta.strength : (ctx.desc.defaultStrength > 0 ? ctx.desc.defaultStrength : 5);
 
   auto isWallTile = [&](std::int32_t tx, std::int32_t ty, std::int32_t tz) -> bool {
     if (tz < 0 || tz >= dims.z || tx < 0 || tx >= dims.x || ty < 0 || ty >= dims.y)
@@ -723,7 +729,9 @@ void pulseTornadoZone(ZoneTickContext &ctx) {
         unsigned stepCat = 0u;
         auto canMoveTo = [&](game::Pe32IntVec3 cand) -> bool {
           unsigned cat = 0u;
-          if (!geom.move(a, cur, {cand.x, cand.y, cand.z}, cat))
+          // Exact Chaos.exe 0x004f6390 -> 0x004f3990: pushback route planning validates
+          // terrain movement (test_movement), not transient creature occupancy.
+          if (!geom.terrainMove(a, cur, {cand.x, cand.y, cand.z}, cat))
             return false;
           stepCat = cat;
           return true;
@@ -758,7 +766,8 @@ void pulseTornadoZone(ZoneTickContext &ctx) {
           seg.route[k] = built[k];
         a.block723 = 0u;
         ctx.commands.move(a, cur);
-        a.ai.marker = 1u;
+        a.routePhase = 0u; // Exact 0x0051f56a: clear +0x688 routePhase since seg.route is built.
+        a.ai.marker = 1u;  // Exact 0x0051f570: set +0xb8b route_present = 1.
         a.block723 = 1u;
         exec.block722 = 1u;
       }
@@ -792,6 +801,48 @@ void pulseTerrorZone(ZoneTickContext &ctx) {
   const int fleeDist = spellData1(ctx.profile, 76u, ctx.desc.defaultData1 > 0 ? ctx.desc.defaultData1 : 10);
   const auto dims = ctx.c.world.dimensions;
   for (auto &a : ctx.c.world.creatures) {
+    if (ctx.s.economy.originalRules) {
+      // Exact Chaos.exe 0x0048e634..0x0048e8b7 (SPELL_76 Terror):
+      // Active living non-wizard, blockDE3 == 0 (0x4938b0), non-allied ->
+      // roll CheckResist (0x48ec30 on world PRNG) BEFORE CheckTileRange3D (0x4e1380
+      // with SPELL[76].Duration = 12) -> ApplyTimedForcedMove (0x522970) fleeing by Data1 (10).
+      if (!living(a) || m::isWizardKind(a.ai.kind) || a.blockDE3 != 0u ||
+          isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner))
+        continue;
+      const auto ter = game::pe32EvaluateTerrorResist(
+          m::nextRandom(ctx.c.native.random), tStr, a.ai.bravery, tMeta.checkBR);
+      if (!ter.feared)
+        continue;
+      const auto rangeCheck = game::pe32CheckTileRange3D(
+          {ctx.ex.aim.x, ctx.ex.aim.y, ctx.ex.aim.z},
+          {a.ai.position.x, a.ai.position.y, a.ai.position.z},
+          std::max(1, terrorDurationTicks), dims.x, dims.y);
+      if (!rangeCheck.withinRange)
+        continue;
+      auto &exec = ctx.c.execution.at(a.ai.slot);
+      game::Pe32ForcedMoveState fm{a.blockDE3, static_cast<std::uint8_t>(exec.block962),
+                                   static_cast<std::int32_t>(exec.block963), a.ai.readiness};
+      if (!game::pe32ApplyTimedForcedMove(fm, a.ai.type, terrorDurationTicks))
+        continue;
+      const int dx = game::pe32TorusSignedDelta(a.ai.position.x, ctx.ex.aim.x, dims.x);
+      const int dy = game::pe32TorusSignedDelta(a.ai.position.y, ctx.ex.aim.y, dims.y);
+      const int tx = dx < 0 ? a.ai.position.x - fleeDist
+                            : (dx > 0 ? a.ai.position.x + fleeDist : a.ai.position.x);
+      const int ty = dy < 0 ? a.ai.position.y - fleeDist
+                            : (dy > 0 ? a.ai.position.y + fleeDist : a.ai.position.y);
+      const m::Cell goal =
+          ctx.profile.navigationSeal.empty()
+              ? m::Cell{wrapCoord(tx, dims.x), wrapCoord(ty, dims.y), a.ai.position.z}
+              : m::Cell{std::clamp(tx, 1, std::max(1, dims.x - 2)),
+                        std::clamp(ty, 1, std::max(1, dims.y - 2)), a.ai.position.z};
+      const int savedTarget = a.ai.target;
+      exec.block963 = static_cast<unsigned>(std::max(0, fm.block963));
+      ctx.commands.move(a, goal);
+      a.ai.target = savedTarget;
+      a.blockDE3 = fm.blockDE3;
+      a.ai.readiness = fm.readiness6ac;
+      continue;
+    }
     if (!living(a) || m::isWizardKind(a.ai.kind) ||
         isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
         !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, dims) ||
@@ -802,31 +853,6 @@ void pulseTerrorZone(ZoneTickContext &ctx) {
                                  static_cast<std::int32_t>(exec.block963), a.ai.readiness};
     if (!game::pe32ApplyTimedForcedMove(fm, a.ai.type, terrorDurationTicks))
       continue;
-    if (ctx.s.economy.originalRules) {
-      // Exact Chaos.exe 0x0048e6c4 -> 0x0048ec30 (world PRNG 0x006e1ac8) -> 0x00522970:
-      const auto ter = game::pe32EvaluateTerrorResist(
-          m::nextRandom(ctx.c.native.random), tStr, a.ai.bravery, tMeta.checkBR);
-      if (ter.feared) {
-        const int dx = game::pe32TorusSignedDelta(a.ai.position.x, ctx.ex.aim.x, dims.x);
-        const int dy = game::pe32TorusSignedDelta(a.ai.position.y, ctx.ex.aim.y, dims.y);
-        const int tx = dx < 0 ? a.ai.position.x - fleeDist
-                              : (dx > 0 ? a.ai.position.x + fleeDist : a.ai.position.x);
-        const int ty = dy < 0 ? a.ai.position.y - fleeDist
-                              : (dy > 0 ? a.ai.position.y + fleeDist : a.ai.position.y);
-        const m::Cell goal =
-            ctx.profile.navigationSeal.empty()
-                ? m::Cell{wrapCoord(tx, dims.x), wrapCoord(ty, dims.y), a.ai.position.z}
-                : m::Cell{std::clamp(tx, 1, std::max(1, dims.x - 2)),
-                          std::clamp(ty, 1, std::max(1, dims.y - 2)), a.ai.position.z};
-        const int savedTarget = a.ai.target;
-        exec.block963 = static_cast<unsigned>(std::max(0, fm.block963));
-        ctx.commands.move(a, goal);
-        a.ai.target = savedTarget;
-        a.blockDE3 = fm.blockDE3;
-        a.ai.readiness = fm.readiness6ac;
-      }
-      continue;
-    }
     const auto ter = game::pe32EvaluateTerrorResist(
         m::nextRandom(ctx.s.random), tStr, a.ai.bravery, tMeta.checkBR);
     if (ter.feared) {
@@ -846,10 +872,70 @@ void pulseTerrorZone(ZoneTickContext &ctx) {
 }
 
 void pulseMagicMistZone(ZoneTickContext &ctx) {
-  // Exact Chaos.exe 0x0048d679 -> 0x0049f5c0 -> 0x005340b0:
-  // Magic Mist emits tile mist fog without dealing creature HP damage.
-  if (ctx.s.economy.originalRules)
+  // Exact Chaos.exe 0x0048d679 -> 0x0049f5c0(center, SPELL[77].Damage=40, falloff=5,
+  // ignoreResistance=true) -> 0x005340b0 (MagicMist::Add):
+  // Magic Mist emits tile mist fog across the 3D BlastWave grid storing per-(x,y)
+  // column [minZ, maxZ] extents without dealing creature HP damage.
+  if (ctx.s.economy.originalRules) {
+    if (ctx.ex.appliedCount == 0u) {
+      ctx.ex.appliedCount = 1u;
+      const int initPwr = ctx.ex.damage > 0 ? ctx.ex.damage : ctx.desc.defaultDamage;
+      // Exact Chaos.exe 0x0048d728: push $0x5 (falloffPerTile = 5, NOT SpellStrength).
+      constexpr int kMagicMistFalloff = 5;
+      const auto dims = ctx.c.world.dimensions;
+      const bool wrapToroidal = ctx.profile.navigationSeal.empty();
+      const auto wave = propagateNativeBlastWave(
+          ctx.c, ctx.profile, ctx.ex.aim, initPwr, kMagicMistFalloff, true);
+      const std::uint64_t mistKey =
+          (std::uint64_t(ctx.effectSlot) << 32u) | std::uint64_t(ctx.generation);
+      auto &cols = ctx.s.magicMistColumns[mistKey];
+      cols.clear();
+      unsigned maxRad = std::max(1u, ctx.ex.radius);
+      for (int oz = -9; oz <= 9; ++oz) {
+        const int wz = ctx.ex.aim.z + oz;
+        if (wz < 0 || wz >= dims.z)
+          continue;
+        for (int oy = -9; oy <= 9; ++oy) {
+          const int wy = wrapToroidal
+                             ? ((ctx.ex.aim.y + oy) % dims.y + dims.y) % dims.y
+                             : (ctx.ex.aim.y + oy);
+          if (wy < 0 || wy >= dims.y)
+            continue;
+          for (int ox = -9; ox <= 9; ++ox) {
+            if (wave.atOffset(ox, oy, oz) <= 0)
+              continue;
+            const int wx = wrapToroidal
+                               ? ((ctx.ex.aim.x + ox) % dims.x + dims.x) % dims.x
+                               : (ctx.ex.aim.x + ox);
+            if (wx < 0 || wx >= dims.x)
+              continue;
+            const std::size_t idx =
+                (std::size_t(wz) * std::size_t(dims.y) + std::size_t(wy)) *
+                    std::size_t(dims.x) +
+                std::size_t(wx);
+            // Exact Chaos.exe 0x0048d6aa: skip cells with flags & 0x4000 (border/impassable).
+            if (idx < ctx.c.native.cells.size() &&
+                (ctx.c.native.cells[idx].flags & 0x4000u) != 0u)
+              continue;
+            const std::uint32_t colKey =
+                (std::uint32_t(wy & 0xffff) << 16u) | std::uint32_t(wx & 0xffff);
+            auto it = cols.find(colKey);
+            if (it == cols.end())
+              cols.emplace(colKey, std::make_pair(wz, wz));
+            else {
+              it->second.first = std::min(it->second.first, wz);
+              it->second.second = std::max(it->second.second, wz);
+            }
+            const unsigned r = unsigned(std::ceil(std::hypot(double(ox), double(oy))));
+            if (r > maxRad)
+              maxRad = r;
+          }
+        }
+      }
+      ctx.ex.radius = std::min(maxRad, 9u);
+    }
     return;
+  }
   for (auto &a : ctx.c.world.creatures) {
     if (!living(a) || !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, ctx.c.world.dimensions))
       continue;
@@ -977,9 +1063,11 @@ void pulseJudgementZone(ZoneTickContext &ctx) {
         m::nextRandom(ctx.c.native.random), jStrength, int(a.ai.type),
         targetMagicResist(ctx.c, ctx.profile, a), jMeta.checkMR);
     if (jRes.banished) {
-      ctx.fx.maintenance.health(a, -int(a.ai.health), effOwner, true);
+      // Exact Chaos.exe 0x00520100(0, 0x14): Judgement banishes without ChangeHealth's
+      // killer death-mana refund to effOwner and removes without leaving a corpse.
+      const int killOwner = ctx.s.economy.originalRules ? -1 : effOwner;
+      ctx.fx.maintenance.health(a, -int(a.ai.health), killOwner, true);
       if (ctx.s.economy.originalRules && !living(a)) {
-        // Exact Chaos.exe 0x00520100(0, 0x14): banished creatures vanish without leaving a corpse.
         cs::NativeCreatureGeometry geom(ctx.c, ctx.profile.native);
         geom.reserve(a, a.ai.position, false);
         a.ai.corpseA = 0u;

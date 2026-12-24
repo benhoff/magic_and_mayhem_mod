@@ -368,10 +368,30 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
     need(matchedRecipe != nullptr, "realm battle stitched region ID missing");
     if (const auto catRes = assets::decodeRealmScenarioCatalog(realmCfgBlob);
         std::holds_alternative<assets::RealmScenarioCatalog>(catRes)) {
+      auto parseWindDir = [](std::string_view raw) -> unsigned {
+        std::string up;
+        up.reserve(raw.size());
+        for (unsigned char ch : raw) {
+          if (!std::isspace(ch))
+            up.push_back(char(std::toupper(ch)));
+        }
+        // Exact Chaos.exe 0x0052dc9e..0x0052ddaa -> 0x006a291c mapping.
+        if (up == "NORTH") return 0u;
+        if (up == "NORTHEAST") return 1u;
+        if (up == "EAST") return 2u;
+        if (up == "SOUTHEAST") return 3u;
+        if (up == "SOUTH") return 4u;
+        if (up == "SOUTHWEST") return 5u;
+        if (up == "WEST") return 6u;
+        if (up == "NORTHWEST") return 7u;
+        return 0u;
+      };
       for (const auto &sr : std::get<assets::RealmScenarioCatalog>(catRes).regions) {
         if (sr.id == regionId) {
           if (sr.maxRegionOfPower && *sr.maxRegionOfPower >= 0)
             d.stitchedMaxRegionOfPower = static_cast<unsigned>(*sr.maxRegionOfPower);
+          if (sr.windDirection)
+            p.windDirection = parseWindDir(*sr.windDirection);
           break;
         }
       }

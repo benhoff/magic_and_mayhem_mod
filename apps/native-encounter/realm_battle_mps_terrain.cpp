@@ -109,9 +109,33 @@ void populateWizardStatsAndTypes(DecodedRealmBattleInputs &d, Profile &p) {
     wt.scalar.default_scalar = p.native.defaultScalar;
     wt.routeCostFactor = std::max(1, int(wt.scalar.type_3c));
     wt.magicResist = unsigned(std::clamp(configInt(d.cfg, "CREATURE_0", "MagicResist", 50), 0, 100));
+    wt.intelligence = unsigned(std::max(0, configInt(d.cfg, "CREATURE_0", "Intelligence", 50)));
     wt.burnTime = unsigned(std::max(0, configInt(d.cfg, "CREATURE_0", "BurnTime", 100)));
     wt.burnDamage = unsigned(std::max(0, configInt(d.cfg, "CREATURE_0", "BurnDamage", 9)));
+    wt.routeFlagPenalty = (wt.burnDamage != 0u);
     wt.weight = unsigned(std::clamp(configInt(d.cfg, "CREATURE_0", "Weight", 4), 1, 100));
+    {
+      auto parseMarker8 = [&](const char *key, std::size_t dstOffset) {
+        const auto *raw = d.cfg.find("CREATURE_0", key);
+        if (!raw || raw->empty())
+          return;
+        std::istringstream ss(*raw);
+        std::string tok;
+        std::size_t idx = 0u;
+        while (idx < 8u && std::getline(ss, tok, ',')) {
+          const auto first = tok.find_first_not_of(" \t");
+          const auto last = tok.find_last_not_of(" \t");
+          if (first == std::string::npos)
+            continue;
+          wt.markerOffsets[dstOffset + idx] =
+              std::stoi(tok.substr(first, last - first + 1));
+          ++idx;
+        }
+      };
+      parseMarker8("MarkerHoriz", 0u);
+      parseMarker8("MarkerVert", 8u);
+      parseMarker8("MarkerDiag", 16u);
+    }
     wt.artifactUseMask =
         ArtifactUseEat | ArtifactUsePickup | ArtifactUseCollect | ArtifactUseOpenChest;
     wt.isPhysical = true;

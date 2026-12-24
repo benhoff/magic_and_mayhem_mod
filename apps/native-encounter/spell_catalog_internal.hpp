@@ -149,8 +149,10 @@ inline unsigned targetMagicResistFor(const cs::Continuation &c, const Profile &p
       baseMr = unsigned(std::max<std::int32_t>(
           0, game::pe32ApplyCreatureRankBooster(int(baseMr), rank, profile.pe32ManaSystemRules)));
     }
-    if (slot < c.execution.size() && c.execution[slot].power84 > 0u)
-      return std::max(baseMr, c.execution[slot].power84);
+    if (slot < c.execution.size() &&
+        (c.execution[slot].power84 > 0u ||
+         (c.native.wizards && c.native.wizards->economy.originalRules)))
+      return c.execution[slot].power84;
   }
   return baseMr;
 }
@@ -257,6 +259,7 @@ struct ZoneTickContext {
   const Pe32SpellDescriptor &desc;
   cs::NativeExtendedEffect &ex;
   unsigned effectSlot = 0u;
+  unsigned generation = 0u;
 };
 
 using ZonePulseFn = void (*)(ZoneTickContext &ctx);

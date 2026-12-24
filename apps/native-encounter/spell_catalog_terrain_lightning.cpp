@@ -436,7 +436,9 @@ void executeChainLightning(cs::Continuation &c, const Profile &profile,
     increment(s.impacts);
     ++ex.appliedCount;
   }
-  notifySpellAttackRetaliation(c, victim, ex.source);
+  const unsigned retaliateSource =
+      !ex.visitedActors.empty() ? ex.visitedActors.front() : ex.source;
+  notifySpellAttackRetaliation(c, victim, retaliateSource);
 
   if (ex.hopsRemaining <= 1u || ex.visitedActors.size() >= 20u) {
     ex.hopsRemaining = 0u;
@@ -517,6 +519,14 @@ void executeChainLightning(cs::Continuation &c, const Profile &profile,
   }
   ex.damage = nextDamage;
   ex.target = nextTarget;
+  if (s.economy.originalRules) {
+    // Exact Chaos.exe 0x0048f3ec -> 0x00493f20 (0x004940ce):
+    // Bounced ET 48 sets source (+0x44) to the previous struck creature and
+    // initializes owner (+0x212) from that creature's owner, so enemy-to-enemy
+    // bounces do not credit death mana to the original wizard caster.
+    ex.source = current;
+    ex.owner = unsigned(std::max(0, victim.ai.owner));
+  }
   --ex.hopsRemaining;
   // Exact Chaos.exe 0x0048ddd0 -> 0x0048f120 (before 0x004943f0 frees the old slot):
   // When ET=48 starts in slot 0 (ticks > 12 after t=1 EVT spawn effects expire),
@@ -525,10 +535,7 @@ void executeChainLightning(cs::Continuation &c, const Profile &profile,
   // reuse freed lower slot X < Y (6 wall-clock ticks to impact). When cast during
   // early ticks <= 12 while EVT spawn effects occupy slots 0..3, ET=48 starts at
   // slot >= 4 so hop 1 reuses a lower freed slot < curSlot (6 wall-clock ticks).
-  const std::size_t hitCount =
-      (ex.visitedActors.size() > 1u && ex.visitedActors.front() == ex.source)
-          ? (ex.visitedActors.size() - 1u)
-          : ex.visitedActors.size();
+  const std::size_t hitCount = ex.trailCells.size();
   const bool earlySpawnSlotReuse = (c.native.tick <= 12u && hitCount == 1u);
   ex.pulseInterval = (!earlySpawnSlotReuse && (hitCount & 1u)) ? 5u : 6u;
   ex.pulseCounter = 0u;
@@ -568,7 +575,9 @@ void executeDirectLightning(cs::Continuation &c, const Profile &profile,
         ++ex.appliedCount;
       }
       // Chaos.exe 0x0048dcd9..0x0048dcf1 -> 0x00493790: notify target of spell attacker.
-      notifySpellAttackRetaliation(c, victim, ex.source);
+      const unsigned retaliateSource =
+      !ex.visitedActors.empty() ? ex.visitedActors.front() : ex.source;
+  notifySpellAttackRetaliation(c, victim, retaliateSource);
     }
   } else {
     if (to.x >= 0 && to.x < dims.x && to.y >= 0 && to.y < dims.y &&
@@ -658,7 +667,9 @@ void executeDirectLightning(cs::Continuation &c, const Profile &profile,
           increment(s.impacts);
           ++ex.appliedCount;
         }
-        notifySpellAttackRetaliation(c, victim, ex.source);
+        const unsigned retaliateSource =
+      !ex.visitedActors.empty() ? ex.visitedActors.front() : ex.source;
+  notifySpellAttackRetaliation(c, victim, retaliateSource);
       }
     }
   }
@@ -919,10 +930,16 @@ bool tickDirectLightningWithFireMorph(cs::Continuation &c, const Profile &profil
   if (ex.pulseCounter < std::max(1u, ex.pulseInterval))
     return false;
   const auto dims = c.world.dimensions;
-  const m::Cell strikeCell =
-      (ex.target < c.world.creatures.size() && living(c.world.creatures.at(ex.target)))
-          ? c.world.creatures.at(ex.target).ai.position
-          : ex.aim;
+  m::Cell strikeCell = ex.aim;
+  if (ex.target < c.world.creatures.size() && living(c.world.creatures.at(ex.target))) {
+    const auto &tgt = c.world.creatures.at(ex.target);
+    // Exact Chaos.exe 0x0048dd5a -> 0x00495135: ET 21 Lightning tracks the target's aim center
+    // (finePosition + aimXY), so a 2x2 creature at (13,63) spawns ET 14 Fire at (14,64).
+    const int aimXY = tgt.aimXY > 0 ? tgt.aimXY : int(tgt.width) * 16;
+    const int fx = wrapCoord(tgt.finePosition.x + aimXY, std::max(1, dims.x * 32));
+    const int fy = wrapCoord(tgt.finePosition.y + aimXY, std::max(1, dims.y * 32));
+    strikeCell = {fx >> 5, fy >> 5, tgt.ai.position.z};
+  }
   executeDirectLightning(c, profile, fx, s, ex);
   // Chaos.exe 0x0048dd39..0x0048dd6a: morph Lightning into SPELL_58 FIRE (effectType 14)
   // on non-water terrain so the ground flame and visual effect match Chaos.exe.
@@ -942,39 +959,62 @@ bool tickDirectLightningWithFireMorph(cs::Continuation &c, const Profile &profil
     }
   }
   if (!onWater && (ex.target != UINT32_MAX || ex.hopsRemaining != 0u)) {
-    const auto &fireDesc = pe32SpellDescriptor(58u);
     e.spell = 58u;
     increment(e.generation);
     ex.kind = cs::NativeExtendedEffectKind::persistentZone;
     ex.aim = strikeCell;
     ex.radius = 1u;
-    // Chaos.exe 0x0048dd39..0x00497ec0: Lightning-morphed SPELL_58 ground flame
-    // ignites creatures via finite status744/status748 burn DoT (not extra direct
-    // pulse damage) and persists for SPELL[58].Duration (~120 ticks).
+    // Exact Chaos.exe 0x0048dd5a -> 0x00495135 (ReInit ET 14):
+    // Use the multi-tile Fire cluster (hopsRemaining = 64u, appliedCount = 17u so
+    // BlastWave phase is skipped) so spawned spread tiles each tick & draw 0x00497e93
+    // per tile on exact Chaos.exe cadence.
     ex.damage = 0;
-    ex.remainingTicks = 120u;
-    ex.pulseInterval = fireDesc.pulseInterval;
-    ex.pulseCounter = fireDesc.pulseInterval;
+    ex.remainingTicks = 600u;
+    ex.pulseInterval = 1u;
+    ex.pulseCounter = 0u;
+    ex.appliedCount = 17u;
+    ex.hopsRemaining = 64u;
     ex.resolved = false;
-    // Exact Chaos.exe 0x00495218 (Effect::Init(0x0e)): spreadTimer (+0x1d6) = SPELL[58].SpellStrength (25).
-    const int fireSpreadStr = spellMetaFor(s, 58u).strength;
-    ex.hopsRemaining = unsigned(fireSpreadStr > 0 ? fireSpreadStr : 25);
     ex.trailCells.clear();
     ex.trailCells.push_back(strikeCell);
+    e.placement = {};
+    unsigned burnC4 = 1u;
+    if (strikeCell.x >= 0 && strikeCell.x < dims.x &&
+        strikeCell.y >= 0 && strikeCell.y < dims.y &&
+        strikeCell.z >= 0 && strikeCell.z < dims.z) {
+      const std::size_t sIdx =
+          (std::size_t(strikeCell.z) * std::size_t(dims.y) + std::size_t(strikeCell.y)) *
+              std::size_t(dims.x) +
+          std::size_t(strikeCell.x);
+      if (sIdx < c.native.cells.size())
+        burnC4 = std::max(1u, terrainBurnTimeC4(profile, c.native.cells[sIdx].kind));
+    }
     // Exact Chaos.exe EffectManager slot reuse: when Lightning was cast during early
     // ticks while t=1 EVT deployment puffs occupied slots 0..1, the morphed Fire (ET 14)
     // sits at slot 2 so later Fire-58 BlastWave tiles reuse slots 0..1 ahead of it.
-    if (s.economy.originalRules && c.native.tick <= 14u)
-      e.placement.parameters[0] = 2u << 16u;
+    const unsigned slotOrd = (s.economy.originalRules && c.native.tick <= 14u) ? 2u : 0u;
+    e.placement.parameters[0] =
+        (c.native.tick & 0x7ffu) |
+        ((std::min(burnC4, 0x7ffu) & 0x7ffu) << 11u) |
+        ((slotOrd & 0x3ffu) << 22u);
     if (ex.target == UINT32_MAX && s.economy.originalRules) {
       if (!validateAndDropFireAnchor(c, profile, e)) {
         e.active = false;
         e.extended.reset();
+      } else if (!ex.trailCells.empty()) {
+        const auto &lc = ex.trailCells[0];
+        const std::size_t lIdx =
+            (std::size_t(lc.z) * std::size_t(dims.y) + std::size_t(lc.y)) *
+                std::size_t(dims.x) +
+            std::size_t(lc.x);
+        if (lIdx < c.native.cells.size()) {
+          const unsigned lBurn =
+              std::max(1u, terrainBurnTimeC4(profile, c.native.cells[lIdx].kind));
+          e.placement.parameters[0] =
+              (c.native.tick & 0x7ffu) | ((std::min(lBurn, 0x7ffu) & 0x7ffu) << 11u);
+        }
       }
     } else if (s.economy.originalRules) {
-      // Exact Chaos.exe 0x0049519a..0x004951f4 (Effect::Init(0x0e)):
-      // Lightning-morphed ground Fire marks cell hazard flag 0x10 so adjacent
-      // flammable creatures detect it in localHazard (0x005198b0 -> beh=11).
       markFireCellHazardFlags(c, profile, strikeCell);
     }
     return true;

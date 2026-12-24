@@ -660,13 +660,22 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
     pin.mapHeightTiles = d.y;
     pin.mapDepthTiles = d.z;
     pin.wrapToroidal = profile.navigationSeal.empty();
+    auto mh = geometry.movement();
+    const auto params = r::creature_movement_parameters(geometry.actor(slot));
     const auto placed = game::pe32FindNearestValidPlacement(
         pin,
         [&]() { return m::nextRandom(localRng); },
-        [&](game::Pe32IntVec3 q) { return geometry.legal(*at, {q.x, q.y, q.z}); },
-        [&](game::Pe32IntVec3 q) { return !geometry.legal(*at, {q.x, q.y, q.z}); },
+        [&](game::Pe32IntVec3 q) {
+          return mh.check(r::MovementCheck::check_46b0, {q.x, q.y, q.z}, params);
+        },
+        [&](game::Pe32IntVec3 q) {
+          return mh.check(r::MovementCheck::check_41a0, {q.x, q.y, q.z}, params);
+        },
         [&](game::Pe32IntVec3 q) { return geometry.ground(*at, {q.x, q.y, q.z}); },
-        [&](game::Pe32IntVec3 q) { return geometry.legal(*at, {q.x, q.y, q.z}); });
+        [&](game::Pe32IntVec3 q) { return geometry.cell(*at, {q.x, q.y, q.z}); },
+        [&](game::Pe32IntVec3 a, game::Pe32IntVec3 b) {
+          return geometry.line(*at, {a.x, a.y, a.z}, {b.x, b.y, b.z});
+        });
     if (placed.found)
       point = m::Cell{placed.cell.x, placed.cell.y, placed.cell.z};
   }
@@ -728,6 +737,11 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
   if (sel.lifespanTicks > 0) {
     c.maintenance.at(slot).lifespan = sel.lifespanTicks;
     c.maintenance.at(slot).marker750 = 0;
+  }
+  if (spell == 86u) {
+    // Exact Chaos.exe 0x0048ce99..0x0048cf56 (SPELL_86 Illusion): mark Creature+0x7c = 1
+    // so melee/ranged disbelief checks (0x0050c123 / 0x00515a06) execute.
+    at->block7c = 1u;
   }
   at->ai.active = true;
   if (!isWizardClone)
