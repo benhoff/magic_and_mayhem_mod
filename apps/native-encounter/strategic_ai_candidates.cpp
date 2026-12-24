@@ -151,6 +151,7 @@ struct StrategicCandidateContext {
   int pProtect = 90;
   int pEvade = 0;
   int pCautious = 0;
+  cs::NativeCampaignScoreCache scoreCache;
   std::vector<cs::NativeStrategicCandidate> out;
 
   StrategicCandidateContext(cs::Continuation &cIn, const Profile &profileIn,
@@ -268,7 +269,7 @@ bool evaluateHazardEscape(StrategicCandidateContext &ctx) {
       ctx.c, ctx.profile.native, 13u, ctx.owner, ctx.members, escape,
       {int(ctx.lead.ai.health), int(ctx.lead.ai.maximumHealth), metrics.travel,
        metrics.destDanger, metrics.startRisk, 0},
-      100);
+      100, {}, &ctx.scoreCache);
   ctx.emit(13u, 0u, escape, metrics.travel,
            std::max(brainScore.value_or(0.90f), 0.85f), true);
   return true;
@@ -302,7 +303,7 @@ void evaluateTotemOfLife(StrategicCandidateContext &ctx) {
       ctx.c, ctx.profile.native, 13u, ctx.owner, ctx.members, totemPos,
       {int(ctx.lead.ai.health), int(ctx.lead.ai.maximumHealth), metrics.travel,
        metrics.destDanger, metrics.startRisk, 0},
-      100);
+      100, {}, &ctx.scoreCache);
   ctx.emit(13u, *bestTotem, totemPos, metrics.travel,
            brainScore.value_or(0.70f), false);
 }
@@ -352,7 +353,7 @@ void evaluateEvadeDetection(StrategicCandidateContext &ctx,
         evadePlan->destination,
         {evadePlan->metrics.travel, evadePlan->metrics.destDanger,
          evadePlan->metrics.startRisk, 0},
-        ctx.pEvade, {evadePlan->detectorSlot});
+        ctx.pEvade, {evadePlan->detectorSlot}, &ctx.scoreCache);
     float score = brainScore.value_or(evadePlan->brokeSight ? 0.86f : 0.72f);
     if (evadePlan->brokeSight)
       score = std::clamp(score + 0.15f, -0.99f, 0.99f);
@@ -456,7 +457,7 @@ void evaluateRetreat(StrategicCandidateContext &ctx, bool wizardLockedInMelee) {
         ctx.c, ctx.profile.native, 12u, ctx.owner, ctx.members, *retreatStand,
         {retreatMetrics.travel, retreatMetrics.destDanger,
          retreatMetrics.startRisk, 0},
-        ctx.pRetreat, {threat->ai.slot});
+        ctx.pRetreat, {threat->ai.slot}, &ctx.scoreCache);
     const bool critical =
         ctx.lead.ai.health * 100u < ctx.lead.ai.maximumHealth * 35u;
     ctx.emit(12u, threat->ai.slot, *retreatStand, retreatMetrics.travel,
@@ -501,7 +502,7 @@ void evaluateGuardWizard(StrategicCandidateContext &ctx) {
       ctx.c, ctx.profile.native, 14u, ctx.owner, ctx.members, wiz.ai.position,
       {metrics.nearestObsRadius, metrics.obsRadius, metrics.travel,
        metrics.destDanger, metrics.startRisk, 0},
-      ctx.pProtect, {*attacker});
+      ctx.pProtect, {*attacker}, &ctx.scoreCache);
   ctx.emit(14u, *attacker, wiz.ai.position, metrics.travel,
            brainScore.value_or(0.80f), false);
 }
@@ -553,7 +554,7 @@ void evaluateOccupyPowerPoint(StrategicCandidateContext &ctx) {
         ctx.c, ctx.profile.native, 8u, ctx.owner, ctx.members, pt,
         {metrics.nearestObsRadius, metrics.obsRadius, metrics.travel,
          metrics.destDanger, metrics.startRisk, 0},
-        ctx.pOccupy);
+        ctx.pOccupy, {}, &ctx.scoreCache);
     const float contestBonus = enemyHeld ? 1.15f : 1.0f;
     const float fallbackScore = std::clamp(
         ((float(ctx.pOccupy) * contestBonus) / (1.0f + 0.10f * float(d))) / 150.0f,
@@ -593,13 +594,14 @@ void evaluateCollectItems(StrategicCandidateContext &ctx) {
         ? cs::scoreNativeCampaignTask(
               ctx.c, ctx.profile.native, 9u, ctx.owner, itemScorerMembers,
               item.position,
-              {metrics.travel, metrics.destDanger, metrics.startRisk, 0}, weight)
+              {metrics.travel, metrics.destDanger, metrics.startRisk, 0}, weight,
+              {}, &ctx.scoreCache)
         : cs::scoreNativeCampaignTask(
               ctx.c, ctx.profile.native, 13u, ctx.owner, ctx.members,
               item.position,
               {int(ctx.lead.ai.health), int(ctx.lead.ai.maximumHealth),
                metrics.travel, metrics.destDanger, metrics.startRisk, 0},
-              weight);
+              weight, {}, &ctx.scoreCache);
     const float needBoost = (isFood && injured) ? 1.35f : 1.0f;
     const float fallbackScore = std::clamp(
         ((float(weight) * needBoost) / (1.0f + 0.10f * float(d))) / 150.0f,
@@ -636,7 +638,8 @@ void evaluateScout(StrategicCandidateContext &ctx) {
     if (metrics.reachable) {
       const auto brainScore = cs::scoreNativeCampaignTask(
           ctx.c, ctx.profile.native, 11u, ctx.owner, ctx.members, *stand,
-          {metrics.travel, metrics.destDanger, metrics.startRisk, 0}, ctx.pScout);
+          {metrics.travel, metrics.destDanger, metrics.startRisk, 0}, ctx.pScout,
+          {}, &ctx.scoreCache);
       const float fallbackScore =
           std::clamp((float(ctx.pScout) * 0.40f) / 150.0f, 0.01f, 0.99f);
       ctx.emit(11u, regionIdx, *stand, metrics.travel,
@@ -701,7 +704,7 @@ void evaluateCautiousAttack(StrategicCandidateContext &ctx) {
     const auto brainScore = cs::scoreNativeCampaignTask(
         ctx.c, ctx.profile.native, 7u, ctx.owner, ctx.members, clCenter,
         {spreadSqrt, metrics.travel, metrics.destDanger, metrics.startRisk, 0},
-        ctx.pCautious, cl.members);
+        ctx.pCautious, cl.members, &ctx.scoreCache);
     const float fallbackScore = std::clamp(
         (float(ctx.pCautious) / (1.0f + 0.08f * float(d))) / 140.0f, 0.01f, 0.99f);
     ctx.emit(7u, cl.members.front(), clCenter, metrics.travel,

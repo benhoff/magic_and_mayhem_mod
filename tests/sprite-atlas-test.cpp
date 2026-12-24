@@ -188,6 +188,48 @@ int main(int argc,char** argv)try{
         require(renderer.read(actual).pixels==oracle.pixels,"Overlapping instanced copies or nested destruction differ");
         const auto after=renderer.stats();require(after.maxCopyBatch==512&&after.copyBatches-before.copyBatches<12,"Consecutive opaque rectangles were not bounded and batched");
     }
+    // Batched additiveRect + disjoint/overlapping interleaved copy & blend must
+    // match the exact scalar oracle pixel-for-pixel while collapsing draw calls.
+    {
+        Image source{3,2,{0x1234,0x7e0,0xf800,0x001f,0x8765,0x4321}},maskPixels{3,2,{1,1,0,1,0,1}},oracle=background;
+        for(unsigned i=0;i<oracle.pixels.size();++i)oracle.pixels[i]=(i*733u+0x105u)&65535u;
+        auto src=renderer.create(source,spriteFormat),mask=renderer.create(maskPixels,{8,{}});
+        renderer.update(actual,0,0,oracle);
+        auto applyAdd=[&](Rect r,std::array<std::uint16_t,3> c){
+            for(int y=r.top;y<r.bottom;++y)for(int x=r.left;x<r.right;++x){
+                auto& d=oracle.pixels[std::size_t(y)*32+x];
+                d=(std::min(((d>>11)+c[0])&65535u,31u)<<11)|(std::min((((d>>5)&63)+c[1])&65535u,63u)<<5)|std::min(((d&31)+c[2])&65535u,31u);
+            }
+        };
+        auto applySprite=[&](int ox,int oy,CompositeMode mode){
+            for(int sy=0;sy<2;++sy)for(int sx=0;sx<3;++sx){
+                if(!maskPixels.pixels[std::size_t(sy)*3+sx])continue;
+                auto& d=oracle.pixels[std::size_t(oy+sy)*32+ox+sx];
+                const auto s=source.pixels[std::size_t(sy)*3+sx];
+                if(mode==CompositeMode::copy)d=s;
+                else if(mode==CompositeMode::half)d=((s>>1)&0x7bef)+((d>>1)&0x7bef);
+            }
+        };
+        const auto beforeDraws=renderer.stats().drawCalls;
+        renderer.batch([&]{
+            // Disjoint copy + additiveRect + half-blend + overlapping additiveRects (with 16-bit wrap).
+            applySprite(0,0,CompositeMode::copy);renderer.composite(src,actual,{0,0,3,2},0,0,mask,{});
+            applyAdd({10,2,14,5},{2,5,3});renderer.additiveRect(actual,{10,2,14,5},{2,5,3});
+            applySprite(4,0,CompositeMode::copy);renderer.composite(src,actual,{0,0,3,2},4,0,mask,{});
+            applyAdd({12,3,16,6},{65535,7,1});renderer.additiveRect(actual,{12,3,16,6},{65535,7,1});
+            SpriteComposite half{};half.mode=CompositeMode::half;
+            applySprite(11,2,CompositeMode::half);renderer.composite(src,actual,{0,0,3,2},11,2,mask,half);
+            applySprite(20,0,CompositeMode::copy);renderer.composite(src,actual,{0,0,3,2},20,0,mask,{});
+            // Overlapping copy on top of prior additiveRect/half-blend region must flush blends first.
+            applySprite(11,2,CompositeMode::copy);renderer.composite(src,actual,{0,0,3,2},11,2,mask,{});
+            // Overlapping additiveRect on top of prior copy must flush copies first.
+            applyAdd({11,2,14,4},{4,8,4});renderer.additiveRect(actual,{11,2,14,4},{4,8,4});
+        });
+        require(renderer.read(actual).pixels==oracle.pixels,"Batched additiveRect and disjoint copy/blend ordering differs from scalar oracle");
+        const auto usedDraws=renderer.stats().drawCalls-beforeDraws;
+        require(usedDraws<=5,"Batched additiveRect + disjoint copy/blend failed to coalesce draw calls");
+        renderer.destroy(mask);renderer.destroy(src);
+    }
     // 4K canvases (2 * 3840x2160 = 16.59M pixels) must not shrink the atlas
     // page down to 256x256 under GlBlitter's 64M global pixel ceiling.
     {

@@ -419,6 +419,37 @@ void upperBandPlannerTimedAndBrainInferenceStore() {
               rebuilt.probabilities.size() == 3u && store.at(42u).dimension == 5u,
           "0x0047674c rebuilds model in-place when feature dimension changes");
   }
+
+  // Compiled sparse BrainInferenceModel must match inferOwnerTask bit-for-bit.
+  {
+    BrainInferenceModel m;
+    m.key = 6u;
+    m.dimension = 6u;
+    m.layers.resize(3u);
+    for (unsigned li = 0u; li < 3u; ++li) {
+      auto &l = m.layers[li];
+      l.observations = 10.0f + float(li) * 5.0f;
+      l.outside = 0.5f;
+      l.nodes.resize(m.dimension);
+      for (unsigned i = 0u; i < m.dimension; ++i) {
+        l.nodes[i].fill(0.0f);
+        l.nodes[i][0] = 0.0f;
+        l.nodes[i][1] = 10.0f;
+        for (unsigned b = 0u; b < 10u; ++b)
+          l.nodes[i][b + 2u] = (i == 2u && b == 0u) ? 0.0f : (0.1f * float(b + 1u) - 0.35f * float(li));
+      }
+      l.matrix.assign(m.dimension * m.dimension, 0.0f);
+      for (unsigned r = 0u; r < m.dimension; ++r)
+        for (unsigned c = 0u; c < m.dimension; ++c)
+          if ((r + c + li) % 2u == 0u)
+            l.matrix[r * m.dimension + c] = 0.25f * float(int(r) - int(c) + 1) * (li == 1u ? -1.0f : 1.0f);
+    }
+    const auto compiled = compileBrainInference(m);
+    const std::vector<std::int32_t> feats{0, 4, 0, 9, 15, -2};
+    const auto ref = inferOwnerTask(m, feats);
+    const auto fast = inferOwnerTaskCompiled(compiled, feats.data(), feats.size());
+    check(ref == fast, "compiled sparse brain inference matches reference bit-for-bit");
+  }
 }
 } // namespace
 

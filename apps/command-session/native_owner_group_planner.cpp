@@ -285,7 +285,8 @@ std::optional<float> scoreHostileGroupCandidate(
       {int(std::sqrt(static_cast<long double>(node.uncertaintySquared))),
        g.paths.travel, g.paths.auxiliary / int(members.size()),
        g.paths.danger / int(members.size()), int(covered)});
-  const auto inference = model::inferOwnerTask(primary.model, s.features);
+  const auto inference = inferCachedNativeBrainModel(
+      primary.model, s.features.data(), s.features.size());
   s.candidateScore = model::ownerTaskValue(
       {{inference[0], inference[1], inference[2]}}, s.weights, s.percent);
   if (!(proposal && proposal->strategic &&

@@ -121,6 +121,14 @@ void main(){
         ivec4 r=texelFetch(blendCommands,command*2),source=texelFetch(blendCommands,command*2+1);
         ivec2 at=destination-r.xy;
         if(any(lessThan(at,ivec2(0)))||any(greaterThanEqual(at,r.zw)))continue;
+        if(source.z==6){
+            uvec3 ch=uvec3(d>>11u,(d>>5u)&63u,d&31u);
+            uvec3 addC=uvec3(uint(source.x),uint(source.y),uint(source.w));
+            ch=min((ch+addC)&uvec3(65535u),uvec3(31u,63u,31u));
+            d=(ch.x<<11u)|(ch.y<<5u)|ch.z;
+            written=true;
+            continue;
+        }
         at+=source.xy;
         if(texelFetch(sourceMask,at,0).r==0u)continue;
         uint s=texelFetch(sourcePixels,at,0).r;
@@ -445,6 +453,7 @@ struct GlBlitter::Impl {
     std::size_t blendReferences=0;
     Surface* blendDestination=nullptr;GLuint blendSource=0,blendMaskTexture=0;
     GLuint blendWordMask=0;
+    Rect blendBounds{},copyBounds{};
     const bool blendBatchEnabled=qEnvironmentVariableIntValue("MNM_NATIVE_COMPOSITE_BATCH_BASELINE")!=1;
     const bool uploadDependencies=qEnvironmentVariableIntValue("MNM_UPLOAD_FLUSH_BASELINE")!=1;
     const bool opaqueBatchEnabled=qEnvironmentVariableIntValue("MNM_OPAQUE_COPY_BASELINE")!=1;
@@ -730,6 +739,24 @@ struct GlBlitter::Impl {
     }
     static bool intersects(Rect a,Rect b){return a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom;}
     static Rect destinationRect(const std::array<GLint,4>& r){return {r[0],r[1],r[0]+r[2],r[1]+r[3]};}
+    bool copyConflicts(Surface& dst,Rect r,GLuint srcTex=0,GLuint maskTex=0) const {
+        if(instances.empty())return false;
+        if(copyDestination&&((srcTex&&copyDestination->native==srcTex)||(maskTex&&copyDestination->native==maskTex)))return true;
+        if(copySource==dst.native||copyMask==dst.native)return true;
+        if(copyDestination!=&dst)return false;
+        if(!intersects(r,copyBounds))return false;
+        return std::any_of(instances.begin(),instances.end(),[&](const CopyInstance& ci){
+            return intersects(r,destinationRect(ci.rectangle));});
+    }
+    bool blendConflicts(Surface& dst,Rect r,GLuint srcTex=0,GLuint maskTex=0) const {
+        if(blends.empty())return false;
+        if(blendDestination&&((srcTex&&blendDestination->native==srcTex)||(maskTex&&blendDestination->native==maskTex)))return true;
+        if(blendSource==dst.native||blendMaskTexture==dst.native)return true;
+        if(blendDestination!=&dst)return false;
+        if(!intersects(r,blendBounds))return false;
+        return std::any_of(blends.begin(),blends.end(),[&](const BlendInstance& bi){
+            return intersects(r,destinationRect(bi.rectangle));});
+    }
     void flushComposites(){
         if(blends.empty())return;
         Current current(context,surface,batchDepth>0);auto& dst=*blendDestination;
@@ -758,19 +785,37 @@ struct GlBlitter::Impl {
         }
         attach(dst.native,dst.width,dst.height);setScissor(true);gl.glScissor(area.left,area.top,area.right-area.left,area.bottom-area.top);textureBarrier();
         useProgram(blending->programId());
+        const GLuint safeSrc=blendSource?blendSource:dst.native;
+        const GLuint safeMask=blendMaskTexture?blendMaskTexture:dst.native;
         for(unsigned unit=0;unit<4;++unit){gl.glActiveTexture(GL_TEXTURE0+unit);
-            gl.glBindTexture(GL_TEXTURE_2D,unit==0?blendSource:unit==1?blendMaskTexture:unit==2?dst.native:paletteBank?paletteBank:blendSource);}
+            gl.glBindTexture(GL_TEXTURE_2D,unit==0?safeSrc:unit==1?safeMask:unit==2?dst.native:paletteBank?paletteBank:safeSrc);}
         gl.glUniform1ui(blendUniforms.blendMask,blendWordMask);gl.glUniform1i(blendUniforms.tileColumns,columns);
-        draw(3);blends.clear();blendReferences=0;check();
+        draw(3);blends.clear();blendReferences=0;blendDestination=nullptr;blendSource=0;blendMaskTexture=0;blendWordMask=0;blendBounds={};check();
     }
     void queueBlend(Surface& src,Surface& mask,Surface& dst,Rect r,int x,int y,CompositeMode mode,
                     GLuint wordMask,const std::array<std::uint16_t,256>* palette,std::uint64_t paletteStamp=0){
-        flushCopyInstances();flushDisplacements();const Rect destination{x,y,x+r.right-r.left,y+r.bottom-r.top};
+        flushDisplacements();const Rect destination{x,y,x+r.right-r.left,y+r.bottom-r.top};
+        if(copyConflicts(dst,destination,src.native,mask.native))flushCopyInstances();
         const auto references=std::size_t((destination.right-1)/32-destination.left/32+1)*((destination.bottom-1)/32-destination.top/32+1);
-        if(!blends.empty()&&(blendDestination!=&dst||blendSource!=src.native||blendMaskTexture!=mask.native||blendWordMask!=wordMask||blends.size()==512||blendReferences+references>65536))flushComposites();
+        if(!blends.empty()&&(blendDestination!=&dst||(blendSource&&blendSource!=src.native)||(blendMaskTexture&&blendMaskTexture!=mask.native)||blendWordMask!=wordMask||blends.size()==512||blendReferences+references>65536))flushComposites();
         GLint row=-1;if(palette)row=GLint(paletteRow(*palette,paletteStamp));
-        if(blends.empty()){blendDestination=&dst;blendSource=src.native;blendMaskTexture=mask.native;blendWordMask=wordMask;}
+        if(blends.empty()){blendDestination=&dst;blendSource=src.native;blendMaskTexture=mask.native;blendWordMask=wordMask;blendBounds=destination;}
+        else{if(!blendSource){blendSource=src.native;blendMaskTexture=mask.native;}
+             blendBounds={std::min(blendBounds.left,destination.left),std::min(blendBounds.top,destination.top),
+                          std::max(blendBounds.right,destination.right),std::max(blendBounds.bottom,destination.bottom)};}
         damage(dst,destination);blendReferences+=references;blends.push_back({{x,y,r.right-r.left,r.bottom-r.top},{r.left,r.top},{GLint(mode),row}});++counters.copies;
+    }
+    void queueAdditiveRect(Surface& dst,Rect r,const std::array<std::uint16_t,3>& channels){
+        flushDisplacements();
+        if(copyConflicts(dst,r))flushCopyInstances();
+        const auto references=std::size_t((r.right-1)/32-r.left/32+1)*((r.bottom-1)/32-r.top/32+1);
+        if(!blends.empty()&&(blendDestination!=&dst||blendWordMask!=0x7befu||blends.size()==512||blendReferences+references>65536))flushComposites();
+        if(blends.empty()){blendDestination=&dst;blendSource=0;blendMaskTexture=0;blendWordMask=0x7befu;blendBounds=r;}
+        else blendBounds={std::min(blendBounds.left,r.left),std::min(blendBounds.top,r.top),
+                          std::max(blendBounds.right,r.right),std::max(blendBounds.bottom,r.bottom)};
+        damage(dst,r);blendReferences+=references;
+        blends.push_back({{r.left,r.top,r.right-r.left,r.bottom-r.top},{GLint(channels[0]),GLint(channels[1])},{6,GLint(channels[2])}});
+        ++counters.copies;
     }
     void flushForUpload(Surface& target,Rect region){
         if(!uploadDependencies){flushCopies();return;}
@@ -926,15 +971,15 @@ struct GlBlitter::Impl {
         gl.glDrawArraysInstanced(GL_TRIANGLES,0,6,GLsizei(instances.size()));
         ++counters.drawCalls;counters.drawInstances+=instances.size();
         ++counters.copyBatches;counters.maxCopyBatch=std::max(counters.maxCopyBatch,std::uint64_t(instances.size()));
-        instances.clear();instancePalettes.clear();check();
+        instances.clear();instancePalettes.clear();copyDestination=nullptr;copySource=0;copyMask=0;copyBounds={};check();
     }
     void copyTexture(GLuint sourceTexture,GLuint maskTexture,Surface& dst,Rect r,int x,int y,
                      std::optional<std::uint32_t> key,std::uint32_t keyMask=UINT32_MAX,const std::array<std::uint16_t,256>* palette=nullptr,
                      std::uint64_t paletteStamp=0){
-        flushComposites();
         const Rect destRect{x,y,x+r.right-r.left,y+r.bottom-r.top};
         const auto area=std::uint64_t(r.right-r.left)*(r.bottom-r.top);
         const bool canBatchCopy=batchDepth && (maskTexture || key || palette || (opaqueBatchEnabled&&area<=4096));
+        if(!canBatchCopy||blendConflicts(dst,destRect,sourceTexture,maskTexture))flushComposites();
         std::optional<unsigned> resolvedPaletteRow;
         if(!displaces.empty()){
             const bool sourceConflict=displaceDestination&&(displaceDestination->native==sourceTexture||displaceDestination->native==maskTexture);
@@ -975,7 +1020,8 @@ struct GlBlitter::Impl {
                     if(found==instancePalettes.end()&&instancePalettes.size()==64){flushCopies();found=instancePalettes.end();}
                     if(found==instancePalettes.end()){row=unsigned(instancePalettes.size());instancePalettes.push_back(*palette);}else row=unsigned(found-instancePalettes.begin());}
             }
-            if(instances.empty()){copyDestination=&dst;copySource=sourceTexture;copyMask=maskTexture;copyKey=key;instanceKeyMask=keyMask;copyIndexed=palette!=nullptr;}
+            if(instances.empty()){copyDestination=&dst;copySource=sourceTexture;copyMask=maskTexture;copyKey=key;instanceKeyMask=keyMask;copyIndexed=palette!=nullptr;copyBounds=destRect;}
+            else copyBounds={std::min(copyBounds.left,destRect.left),std::min(copyBounds.top,destRect.top),std::max(copyBounds.right,destRect.right),std::max(copyBounds.bottom,destRect.bottom)};
             instances.push_back({{x,y,r.right-r.left,r.bottom-r.top},{r.left,r.top},GLint(row)});++counters.copies;return;
         }
         flushCopies();
@@ -1384,8 +1430,9 @@ void GlBlitter::destroy(SurfaceId id){
 void GlBlitter::update(SurfaceId id,int x,int y,const Image& patch){
     DiagnosticCall diagnostic(__func__,{std::uint64_t(id),std::uint64_t(x),std::uint64_t(y),std::uint64_t(patch.width),std::uint64_t(patch.height)});
     if(isolated_){isolated_->call(wire::message(wire::Op::update,id,x,y,patch),true);return;}
-    auto& p=*impl_;p.thread();p.flushCopies();auto& s=p.get(id);validateImage(patch,s.format.bits);
+    auto& p=*impl_;p.thread();auto& s=p.get(id);validateImage(patch,s.format.bits);
     if(x<0 || y<0 || x>s.width-patch.width || y>s.height-patch.height)throw std::runtime_error("Update rectangle is out of bounds");
+    p.flushForUpload(s,{x,y,x+patch.width,y+patch.height});
     Current current(p.context,p.surface);auto& g=p.gl;g.glActiveTexture(GL_TEXTURE0);g.glBindTexture(GL_TEXTURE_2D,s.native);
     g.glTexSubImage2D(GL_TEXTURE_2D,0,x,y,patch.width,patch.height,GL_RED_INTEGER,GL_UNSIGNED_INT,patch.pixels.data());p.uploadBytes(std::uint64_t(patch.width)*patch.height*4);
     p.check();s.validity.define({x,y,x+patch.width,y+patch.height});p.damage(s,{x,y,x+patch.width,y+patch.height},false);p.uploadedCoverage(s,x,y,patch.width,patch.height,patch.pixels.data());++p.counters.uploads;
@@ -1699,8 +1746,10 @@ void GlBlitter::sampleDestination(SurfaceId destination,const std::vector<Destin
     const auto frozen=p.snapshot(dst,source);p.damage(dst,damage);
     // Use the existing integer copy shader and bounded instance buffer. Every
     // source is frozen and destination spans are disjoint; no texture feedback.
-    p.copyDestination=&dst;p.copySource=frozen;p.copyMask=0;p.copyKey.reset();p.instanceKeyMask=UINT32_MAX;p.copyIndexed=false;
     for(const auto& s:spans){
+        if(p.instances.empty()){
+            p.copyDestination=&dst;p.copySource=frozen;p.copyMask=0;p.copyKey.reset();p.instanceKeyMask=UINT32_MAX;p.copyIndexed=false;p.copyBounds=damage;
+        }
         p.instances.push_back({{s.x,s.y,s.width,1},{s.sourceX-source.left,s.sourceY-source.top},0});
         if(p.instances.size()==4096)p.flushCopies();
     }
@@ -1714,8 +1763,12 @@ void GlBlitter::additiveRect(SurfaceId destination,Rect r,const std::array<std::
        r.left<0||r.top<0||r.right<=r.left||r.bottom<=r.top||r.right>dst.width||r.bottom>dst.height)
         throw std::invalid_argument("Additive rectangle requires in-bounds RGB565 storage");
     p.requireKnown(dst,{0,0,dst.width,dst.height},__func__,__LINE__);
+    Current current(p.context,p.surface,p.batchDepth>0);
+    if(p.textureBarrier&&p.batchDepth&&p.blendBatchEnabled){
+        p.queueAdditiveRect(dst,r,channels);return;
+    }
     p.damage(dst,r);
-    Current current(p.context,p.surface,p.batchDepth>0);auto& g=p.gl;auto region=r;const auto frozen=p.blendInput(dst,region,true);
+    auto& g=p.gl;auto region=r;const auto frozen=p.blendInput(dst,region,true);
     p.setScissor(true);g.glScissor(r.left,r.top,r.right-r.left,r.bottom-r.top);
     // Only oldPixels is sampled in mode6, at this fragment's destination texel.
     for(unsigned unit=0;unit<3;++unit){g.glActiveTexture(GL_TEXTURE0+unit);g.glBindTexture(GL_TEXTURE_2D,frozen);}

@@ -1,5 +1,6 @@
 #pragma once
 #include "native_providers.hpp"
+#include <memory>
 namespace mnm::command_session {
 model::OwnerPlannerActor nativeOwnerPlannerActor(const Continuation &,
                                                  const NativeCreatureProfile &,
@@ -76,11 +77,22 @@ std::array<int, 67> buildNativeCampaignFeaturePrefix(
     const Continuation &, const NativeCreatureProfile &, unsigned owner,
     const std::vector<unsigned> &members, int lifetime,
     const std::vector<unsigned> &contextEnemySlots = {});
+// Scoped read-only scratch cache for repeated scoreNativeCampaignTask() calls
+// on the same Continuation/owner within a single candidate evaluation pass.
+struct NativeCampaignScoreCache {
+  struct Impl;
+  std::unique_ptr<Impl> impl;
+  NativeCampaignScoreCache();
+  ~NativeCampaignScoreCache();
+  NativeCampaignScoreCache(NativeCampaignScoreCache &&) noexcept;
+  NativeCampaignScoreCache &operator=(NativeCampaignScoreCache &&) noexcept;
+};
 // Scores a campaign brain0 task (Kinds 8, 9, 11, 12, 13, 14) using the decoded
 // Brain.dat model in profile.brainModels via inferOwnerTask + ownerTaskValue.
 std::optional<float> scoreNativeCampaignTask(
     const Continuation &, const NativeCreatureProfile &, unsigned kind,
     unsigned owner, const std::vector<unsigned> &members,
     model::Cell destination, const std::vector<std::int32_t> &tailFeatures,
-    int wzdPercent, const std::vector<unsigned> &contextEnemySlots = {});
+    int wzdPercent, const std::vector<unsigned> &contextEnemySlots = {},
+    NativeCampaignScoreCache *cache = nullptr);
 } // namespace mnm::command_session

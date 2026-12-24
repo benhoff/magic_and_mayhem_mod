@@ -23,4 +23,8 @@ float competingStrategicFloor(const Continuation &c,
                               const std::vector<unsigned> &members,
                               model::Cell targetPos);
 
+std::vector<float> inferCachedNativeBrainModel(
+    const model::BrainInferenceModel &model, const std::int32_t *features,
+    std::size_t count);
+
 } // namespace mnm::command_session::group_planner_detail

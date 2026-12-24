@@ -14,7 +14,29 @@ struct BrainInferenceModel {
   unsigned key = 0, dimension = 0;
   std::vector<BrainInferenceLayer> layers;
 };
+struct CompiledBrainInference {
+  struct RowSpan {
+    unsigned begin = 0, end = 0;
+  };
+  struct NonZeroEntry {
+    unsigned column = 0;
+    double weight = 0.0;
+  };
+  struct Layer {
+    float observations = 0.0f, outside = 0.0f;
+    std::vector<std::array<float, 12>> nodes;
+    std::vector<RowSpan> rows;
+    std::vector<NonZeroEntry> entries;
+  };
+  unsigned dimension = 0;
+  unsigned activeLayers = 0;
+  std::vector<Layer> layers;
+};
 void validateBrainInference(const BrainInferenceModel &);
+CompiledBrainInference compileBrainInference(const BrainInferenceModel &);
+std::vector<float> inferOwnerTaskCompiled(const CompiledBrainInference &,
+                                          const std::int32_t *features,
+                                          std::size_t count);
 std::vector<float> inferOwnerTask(const BrainInferenceModel &,
                                   const std::vector<std::int32_t> &features);
 // Exact 0x004766b0 Brain::Infer store lifecycle (1-2KB #47 G01 & G02):

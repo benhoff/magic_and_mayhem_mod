@@ -586,7 +586,7 @@ void EncounterScene::publishState(const command_session::Continuation &state,
   const std::uint64_t liveRev =
       mission_ ? (mission_->session().mutationRevision() ^
                   (static_cast<std::uint64_t>(mission_->portals().size()) << 40))
-               : static_cast<std::uint64_t>(simulation_.world().state().sequence);
+               : static_cast<std::uint64_t>(simulation_.worldView().state().sequence);
   const bool needTickSync =
       forceTickSync ||
       state.native.tick != lastSyncedPublishTick_ ||

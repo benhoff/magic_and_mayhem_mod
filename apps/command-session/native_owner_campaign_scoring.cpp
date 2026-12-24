@@ -1,14 +1,82 @@
 #include "native_owner_group_planner_internal.hpp"
 #include "../../reconstruction/creature-ai/owner_group_features.hpp"
+#include "../../reconstruction/creature-ai/ownership_helpers.hpp"
 #include "native_owner_sources.hpp"
 #include "native_regional.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <queue>
 
 namespace mnm::command_session {
 namespace {
+
+std::uint64_t brainModelFingerprint(const model::BrainInferenceModel &m) noexcept {
+  std::uint64_t h = 14695981039346656037ull;
+  auto mix = [&](std::uint64_t v) noexcept {
+    h ^= v;
+    h *= 1099511628211ull;
+  };
+  auto mixF = [&](float f) noexcept {
+    std::uint32_t bits = 0;
+    std::memcpy(&bits, &f, sizeof(bits));
+    mix(bits);
+  };
+  mix(m.key);
+  mix(m.dimension);
+  mix(m.layers.size());
+  for (const auto &l : m.layers) {
+    mixF(l.observations);
+    mixF(l.outside);
+    mix(reinterpret_cast<std::uintptr_t>(l.nodes.data()));
+    mix(l.nodes.size());
+    mix(reinterpret_cast<std::uintptr_t>(l.matrix.data()));
+    mix(l.matrix.size());
+    if (!l.nodes.empty()) {
+      mixF(l.nodes.front()[0]);
+      mixF(l.nodes.front()[1]);
+      mixF(l.nodes.back()[0]);
+      mixF(l.nodes.back()[11]);
+    }
+    if (!l.matrix.empty()) {
+      mixF(l.matrix.front());
+      mixF(l.matrix[l.matrix.size() / 2]);
+      mixF(l.matrix.back());
+    }
+  }
+  return h;
+}
+
+const model::CompiledBrainInference &cachedCompiledBrainModel(
+    const model::BrainInferenceModel &model) {
+  struct CacheSlot {
+    const model::BrainInferenceModel *ptr = nullptr;
+    std::uint64_t fingerprint = 0;
+    std::uint64_t age = 0;
+    model::CompiledBrainInference compiled;
+  };
+  constexpr std::size_t kSlots = 32u;
+  thread_local std::array<CacheSlot, kSlots> cache{};
+  thread_local std::uint64_t clock = 0u;
+  const std::uint64_t fp = brainModelFingerprint(model);
+  std::size_t victim = 0u;
+  std::uint64_t oldest = std::numeric_limits<std::uint64_t>::max();
+  for (std::size_t i = 0; i < kSlots; ++i) {
+    if (cache[i].ptr == &model && cache[i].fingerprint == fp) {
+      cache[i].age = ++clock;
+      return cache[i].compiled;
+    }
+    if (cache[i].age < oldest) {
+      oldest = cache[i].age;
+      victim = i;
+    }
+  }
+  auto compiled = model::compileBrainInference(model);
+  cache[victim] = {&model, fp, ++clock, std::move(compiled)};
+  return cache[victim].compiled;
+}
 
 unsigned chebyshevDistance(model::Cell a, model::Cell b) {
   return unsigned(std::max(std::abs(a.x - b.x), std::abs(a.y - b.y)));
@@ -39,9 +107,14 @@ int nearestRegionForCell(
   if (movement) {
     int bestAdmitted = -1;
     int bestAdmittedDist = std::numeric_limits<int>::max();
-    for (std::size_t i = 0; i < c.native.regions.size(); ++i) {
-      const auto &r = c.native.regions[i];
-      if (chebyshevDistance(dest, r.position) > 5u)
+    const auto &regions = c.native.regions;
+    const std::size_t startIdx =
+        std::size_t(model::regionLowerBound(regions, dest.x - 5));
+    for (std::size_t i = startIdx; i < regions.size(); ++i) {
+      const auto &r = regions[i];
+      if (r.position.x > dest.x + 5)
+        break;
+      if (std::abs(dest.y - r.position.y) > 5)
         continue;
       if (!regionHasAdmittedConnection(r, *movement))
         continue;
@@ -143,12 +216,6 @@ SingleMemberRegionalProbe probeMemberRegionalPath(
     return model::regionHeuristic(regions[unsigned(node)].position, destPos, dims);
   };
 
-  std::vector<int> bestF(count, std::numeric_limits<int>::max());
-  std::vector<int> bestG(count, std::numeric_limits<int>::max());
-  std::vector<int> accCost(count, 0);
-  std::vector<int> accDanger(count, 0);
-  std::vector<int> parent(count, -1);
-
   struct OpenEntry {
     int f = 0;
     int node = -1;
@@ -156,27 +223,66 @@ SingleMemberRegionalProbe probeMemberRegionalPath(
       return f != o.f ? f > o.f : node > o.node;
     }
   };
-  std::priority_queue<OpenEntry, std::vector<OpenEntry>, std::greater<OpenEntry>> open;
+  struct ProbeScratch {
+    std::vector<std::uint32_t> stamp;
+    std::vector<int> bestF, bestG, accCost, accDanger, parent;
+    std::vector<OpenEntry> heap;
+    std::uint32_t gen = 0u;
+  };
+  thread_local ProbeScratch scratch;
+  if (scratch.stamp.size() < count) {
+    scratch.stamp.assign(count, 0u);
+    scratch.bestF.resize(count);
+    scratch.bestG.resize(count);
+    scratch.accCost.resize(count);
+    scratch.accDanger.resize(count);
+    scratch.parent.resize(count);
+  }
+  if (++scratch.gen == 0u) {
+    std::fill(scratch.stamp.begin(), scratch.stamp.end(), 0u);
+    scratch.gen = 1u;
+  }
+  const std::uint32_t curGen = scratch.gen;
+  auto getBestF = [&](unsigned n) -> int {
+    return scratch.stamp[n] == curGen ? scratch.bestF[n]
+                                      : std::numeric_limits<int>::max();
+  };
+  auto &heap = scratch.heap;
+  heap.clear();
+  auto cmp = std::greater<OpenEntry>{};
+  auto pushOpen = [&](OpenEntry e) {
+    heap.push_back(e);
+    std::push_heap(heap.begin(), heap.end(), cmp);
+  };
+  auto popOpen = [&]() {
+    std::pop_heap(heap.begin(), heap.end(), cmp);
+    heap.pop_back();
+  };
+
   const int hStart = heuristic(from);
-  bestG[unsigned(from)] = 0;
-  bestF[unsigned(from)] = hStart;
-  open.push({hStart, from});
+  scratch.stamp[unsigned(from)] = curGen;
+  scratch.bestG[unsigned(from)] = 0;
+  scratch.bestF[unsigned(from)] = hStart;
+  scratch.accCost[unsigned(from)] = 0;
+  scratch.accDanger[unsigned(from)] = 0;
+  scratch.parent[unsigned(from)] = -1;
+  pushOpen({hStart, from});
 
   int bestNode = from;
   int bestH = hStart;
   int remaining = std::max(1, expansionCap);
-  while (!open.empty()) {
-    const auto top = open.top();
-    if (top.f >= bestF[unsigned(to)])
+  while (!heap.empty()) {
+    const auto top = heap.front();
+    if (top.f >= getBestF(unsigned(to)))
       break;
-    open.pop();
-    if (top.f > bestF[unsigned(top.node)])
+    popOpen();
+    if (top.f > getBestF(unsigned(top.node)))
       continue;
     if (remaining-- <= 0)
       break;
-    const int curG = bestG[unsigned(top.node)];
-    const int curCost = accCost[unsigned(top.node)];
-    const int curDanger = accDanger[unsigned(top.node)];
+    const int curG = scratch.bestG[unsigned(top.node)];
+    const int curCost = scratch.accCost[unsigned(top.node)];
+    const int curDanger = scratch.accDanger[unsigned(top.node)];
     for (const auto &edge : regions[unsigned(top.node)].connections) {
       if (!model::regionConnectionAdmitted(edge, movement))
         continue;
@@ -197,17 +303,18 @@ SingleMemberRegionalProbe probeMemberRegionalPath(
       if (nextF64 >= std::numeric_limits<int>::max())
         continue;
       const int nextF = int(nextF64);
-      if (nextF < bestF[unsigned(next)]) {
-        bestG[unsigned(next)] = nextG;
-        bestF[unsigned(next)] = nextF;
-        accCost[unsigned(next)] =
+      if (nextF < getBestF(unsigned(next))) {
+        scratch.stamp[unsigned(next)] = curGen;
+        scratch.bestG[unsigned(next)] = nextG;
+        scratch.bestF[unsigned(next)] = nextF;
+        scratch.accCost[unsigned(next)] =
             int(std::min<std::int64_t>(std::int64_t(curCost) + edge.cost,
                                        std::numeric_limits<int>::max() - 1));
-        accDanger[unsigned(next)] =
+        scratch.accDanger[unsigned(next)] =
             int(std::min<std::int64_t>(std::int64_t(curDanger) + nodeDanger,
                                        1000000));
-        parent[unsigned(next)] = top.node;
-        open.push({nextF, next});
+        scratch.parent[unsigned(next)] = top.node;
+        pushOpen({nextF, next});
         if (nh < bestH) {
           bestH = nh;
           bestNode = next;
@@ -216,28 +323,28 @@ SingleMemberRegionalProbe probeMemberRegionalPath(
     }
   }
 
-  if (bestF[unsigned(to)] < std::numeric_limits<int>::max()) {
+  if (getBestF(unsigned(to)) < std::numeric_limits<int>::max()) {
     out.reached = true;
-    out.travel = model::ownerTaskTravelTime(accCost[unsigned(to)], speed);
-    out.pathDanger = accDanger[unsigned(to)];
+    out.travel = model::ownerTaskTravelTime(scratch.accCost[unsigned(to)], speed);
+    out.pathDanger = scratch.accDanger[unsigned(to)];
     int maxRisk = out.startRisk;
     int cur = to;
     for (std::size_t hops = 0; cur >= 0 && hops <= count; ++hops) {
       maxRisk = std::max(maxRisk, riskAt(cur));
       if (cur == from)
         break;
-      cur = parent[unsigned(cur)];
+      cur = scratch.parent[unsigned(cur)];
     }
     out.maxPathRisk = maxRisk;
-  } else if (open.empty()) {
+  } else if (heap.empty()) {
     out.exhausted = true;
   } else {
     // Expansion cap hit before proving unreachable: report lower-bound detour travel.
     const int estCost =
-        int(std::min<std::int64_t>(std::int64_t(accCost[unsigned(bestNode)]) + bestH,
+        int(std::min<std::int64_t>(std::int64_t(scratch.accCost[unsigned(bestNode)]) + bestH,
                                    std::numeric_limits<int>::max() - 1));
     out.travel = model::ownerTaskTravelTime(estCost, speed);
-    out.pathDanger = accDanger[unsigned(bestNode)];
+    out.pathDanger = scratch.accDanger[unsigned(bestNode)];
     out.maxPathRisk = std::max(out.startRisk, riskAt(bestNode));
   }
   return out;
@@ -357,6 +464,13 @@ int campaignTaskLifetime(unsigned kind,
 } // namespace
 
 namespace group_planner_detail {
+
+std::vector<float> inferCachedNativeBrainModel(
+    const model::BrainInferenceModel &model, const std::int32_t *features,
+    std::size_t count) {
+  const auto &compiled = cachedCompiledBrainModel(model);
+  return model::inferOwnerTaskCompiled(compiled, features, count);
+}
 
 NativeStrategicOrder *findActiveStrategicOrderForMembers(
     Continuation &c, const std::vector<unsigned> &members) {
@@ -826,11 +940,275 @@ std::array<int, 67> buildNativeCampaignFeaturePrefix(
   return prefix;
 }
 
+struct NativeCampaignScoreCache::Impl {
+  bool hasWorld = false;
+  model::OwnerTask6FeatureWorld world;
+
+  struct SidePrecomputed {
+    std::uint32_t baseResources = 0;
+    std::uint32_t cast = 0;
+    std::uint32_t blocked = 0;
+    int pointIncome = 0;
+    std::vector<unsigned> actorSeenPoints;
+    struct SpellEntry {
+      int wait = 0;
+      std::array<int, model::ownerTask6SpellWeightCount> weights{};
+    };
+    std::vector<SpellEntry> spells;
+  };
+
+  struct PrefixEntry {
+    std::vector<unsigned> members;
+    std::vector<unsigned> enemies;
+    bool hasSpellWeights = false;
+    bool hasTargets = false;
+    std::size_t sourceCount = 0;
+    std::size_t targetCount = 0;
+    int friendlyWizHealth = 100;
+    std::array<int, 67> basePrefix{};
+    SidePrecomputed friendly;
+    SidePrecomputed enemy;
+  };
+  std::vector<PrefixEntry> entries;
+
+  static int signedWord(std::uint32_t word) noexcept {
+    constexpr int never = std::numeric_limits<int>::max();
+    return word <= std::uint32_t(never) ? int(word) : -1 - int(~word);
+  }
+
+  static void precomputeActor(SidePrecomputed &out,
+                              const model::OwnerTask6ResourceActor &actor,
+                              unsigned peer,
+                              const model::OwnerTask6FeatureWorld &w,
+                              bool isEnemy) {
+    const bool sameOwner = actor.mana.owner == peer;
+    const int owner = int(actor.mana.owner);
+    unsigned points = 0, seenPoints = 0;
+    for (const auto &pt : w.points) {
+      if (pt.owner == owner) {
+        ++points;
+        seenPoints += pt.seen;
+      }
+    }
+    std::uint32_t availU = actor.observedMana;
+    if (sameOwner) {
+      availU = actor.mana.value;
+      for (const auto &item : actor.mana.inventory)
+        if (item.available && item.kind == 0x13u)
+          availU += item.magnitude * 256u;
+    }
+    const int available = signedWord(availU);
+    out.pointIncome = w.points.empty()
+                          ? 0
+                          : signedWord(unsigned(w.manaRate) * 1000u) /
+                                w.manaPeriod;
+    out.baseResources += unsigned(std::max(0, available) / 256);
+    if (seenPoints > 0u)
+      out.actorSeenPoints.push_back(seenPoints);
+    out.blocked += 100u * actor.castingBlocked;
+    if (!model::isWizardKind(actor.mana.kind))
+      return;
+    out.cast |= isEnemy || !actor.castingBlocked;
+    constexpr int never = std::numeric_limits<int>::max();
+    for (std::size_t i = 0; i < w.spells.size(); ++i) {
+      const auto &spell = w.spells[i];
+      if (!actor.knownSpells[i] ||
+          std::none_of(spell.weights.begin(), spell.weights.end(),
+                       [](int wt) { return wt > 0; }))
+        continue;
+      int waitVal = never;
+      if (sameOwner) {
+        waitVal = model::wizardSpellWait(actor.mana, spell.cost, 1, w.producers,
+                                         w.manaRate, w.manaPeriod);
+      } else {
+        const int deficit = signedWord(spell.cost * 256u - actor.observedMana);
+        if (deficit <= 0) {
+          waitVal = 0;
+        } else {
+          const int income = signedWord(points * unsigned(w.manaRate) * 256u);
+          if (income > 0 && spell.cost <= actor.mana.maximum) {
+            const int rounded =
+                signedWord(unsigned(deficit) + unsigned(income) - 1u);
+            waitVal = signedWord(unsigned(rounded / income) *
+                                 unsigned(w.manaPeriod));
+          }
+        }
+      }
+      if (waitVal != never)
+        out.spells.push_back({waitVal, spell.weights});
+    }
+  }
+
+  std::array<int, 67> buildPrefix(const Continuation &c,
+                                  const NativeCreatureProfile &p,
+                                  unsigned owner,
+                                  const std::vector<unsigned> &members,
+                                  int lifetime,
+                                  const std::vector<unsigned> &enemySlots) {
+    const bool useSpellWeights = c.native.wizards && p.hasSpellAiWeights;
+    const PrefixEntry *found = nullptr;
+    for (const auto &e : entries) {
+      if (e.hasSpellWeights == useSpellWeights && e.members == members &&
+          e.enemies == enemySlots) {
+        found = &e;
+        break;
+      }
+    }
+    if (!found) {
+      PrefixEntry entry;
+      entry.members = members;
+      entry.enemies = enemySlots;
+      entry.hasSpellWeights = useSpellWeights;
+      std::vector<model::OwnerPlannerActor> sourceStats;
+      std::vector<model::OwnerTask6ResourceActor> sourceRes;
+      sourceStats.reserve(members.size());
+      sourceRes.reserve(members.size());
+      for (unsigned slot : members) {
+        if (slot < c.world.creatures.size() &&
+            c.world.creatures[slot].ai.active &&
+            c.world.creatures[slot].ai.health != 0u) {
+          sourceStats.push_back(campaignPlannerActor(c, p, slot));
+          if (useSpellWeights)
+            sourceRes.push_back(
+                group_planner_detail::buildNativeTaskResourceActor(c, slot,
+                                                                   owner));
+          if (sourceStats.size() >= 125u)
+            break;
+        }
+      }
+      entry.sourceCount = sourceStats.size();
+      if (sourceStats.empty())
+        return entry.basePrefix;
+
+      std::vector<model::OwnerPlannerActor> targetStats;
+      std::vector<model::OwnerTask6ResourceActor> targetRes;
+      for (unsigned slot : enemySlots) {
+        if (slot < c.world.creatures.size() &&
+            c.world.creatures[slot].ai.active &&
+            c.world.creatures[slot].ai.health != 0u) {
+          targetStats.push_back(campaignPlannerActor(c, p, slot));
+          if (useSpellWeights)
+            targetRes.push_back(
+                group_planner_detail::buildNativeTaskResourceActor(c, slot,
+                                                                   owner));
+          if (targetStats.size() >= 125u)
+            break;
+        }
+      }
+      entry.targetCount = targetStats.size();
+      entry.hasTargets = !targetStats.empty();
+
+      if (useSpellWeights) {
+        if (!hasWorld) {
+          world = group_planner_detail::buildNativeTaskFeatureWorld(c, p, owner);
+          hasWorld = true;
+        }
+        const unsigned peer = sourceRes.front().mana.owner;
+        for (std::size_t i = 0; i < sourceStats.size(); ++i) {
+          if (sourceRes[i].castingBlocked) {
+            for (unsigned k = 0; k < 4u; ++k)
+              sourceStats[i].combatValue[k] /= 2;
+          }
+          precomputeActor(entry.friendly, sourceRes[i], peer, world, false);
+          if (model::isWizardKind(sourceRes[i].mana.kind)) {
+            if (sourceRes[i].castingBlocked) {
+              entry.friendlyWizHealth = 100;
+            } else {
+              const int pct = signedWord(100u * unsigned(sourceRes[i].health));
+              entry.friendlyWizHealth = sourceRes[i].maximumHealth > 0
+                                            ? pct / sourceRes[i].maximumHealth
+                                            : pct;
+            }
+          }
+        }
+        for (std::size_t i = 0; i < targetStats.size(); ++i)
+          precomputeActor(entry.enemy, targetRes[i], peer, world, true);
+      }
+
+      if (!targetStats.empty()) {
+        entry.basePrefix = model::hostileTaskGroupFeatures(
+            sourceStats, targetStats, c.world.dimensions);
+      } else {
+        entry.basePrefix = model::hostileTaskGroupFeatures(
+            sourceStats, std::vector<model::OwnerPlannerActor>{sourceStats.front()},
+            c.world.dimensions);
+        for (unsigned i = 0; i < 67u; ++i)
+          if (model::hostileTaskFeatureIds[i] >= 59u)
+            entry.basePrefix[i] = 0;
+      }
+      entries.push_back(std::move(entry));
+      found = &entries.back();
+    }
+
+    std::array<int, 67> prefix = found->basePrefix;
+    if (!found->hasSpellWeights || found->sourceCount == 0u)
+      return prefix;
+
+    const int clampedLife =
+        std::clamp(lifetime, 0, std::numeric_limits<int>::max() - 1);
+    auto evalSide = [&](const SidePrecomputed &side, std::uint32_t &resOut,
+                        std::array<std::uint32_t,
+                                   model::ownerTask6SpellWeightCount> &swOut) {
+      resOut = side.baseResources;
+      for (unsigned sp : side.actorSeenPoints) {
+        const int forecast =
+            signedWord(sp * unsigned(side.pointIncome) *
+                       unsigned(clampedLife)) /
+            1000;
+        resOut += unsigned(forecast);
+      }
+      swOut.fill(0u);
+      for (const auto &se : side.spells) {
+        if (se.wait <= clampedLife) {
+          for (std::size_t j = 0; j < se.weights.size(); ++j)
+            if (se.weights[j] > 0)
+              swOut[j] += unsigned(se.weights[j]);
+        }
+      }
+    };
+
+    std::uint32_t fRes = 0, eRes = 0;
+    std::array<std::uint32_t, model::ownerTask6SpellWeightCount> fSw{}, eSw{};
+    evalSide(found->friendly, fRes, fSw);
+    if (found->hasTargets)
+      evalSide(found->enemy, eRes, eSw);
+
+    for (std::size_t i = 0; i < 67u; ++i) {
+      const unsigned originalId = model::hostileTaskFeatureIds[i];
+      const bool target = originalId >= 59u;
+      if (target && !found->hasTargets)
+        continue;
+      const unsigned id = target ? originalId - 58u : originalId;
+      if (id == 35u)
+        prefix[i] = signedWord(target ? eRes : fRes);
+      else if (id == 36u)
+        prefix[i] = int(target ? found->enemy.cast : found->friendly.cast);
+      else if (id >= 37u && id <= 54u)
+        prefix[i] = signedWord(target ? eSw[id - 37u] : fSw[id - 37u]);
+      else if (id == 57u)
+        prefix[i] = signedWord(target ? found->enemy.blocked
+                                      : found->friendly.blocked) /
+                    int(target ? found->targetCount : found->sourceCount);
+      else if (id == 58u)
+        prefix[i] = found->friendlyWizHealth;
+    }
+    return prefix;
+  }
+};
+
+NativeCampaignScoreCache::NativeCampaignScoreCache() = default;
+NativeCampaignScoreCache::~NativeCampaignScoreCache() = default;
+NativeCampaignScoreCache::NativeCampaignScoreCache(
+    NativeCampaignScoreCache &&) noexcept = default;
+NativeCampaignScoreCache &NativeCampaignScoreCache::operator=(
+    NativeCampaignScoreCache &&) noexcept = default;
+
 std::optional<float> scoreNativeCampaignTask(
     const Continuation &c, const NativeCreatureProfile &p, unsigned kind,
     unsigned owner, const std::vector<unsigned> &members,
     model::Cell destination, const std::vector<std::int32_t> &tailFeatures,
-    int wzdPercent, const std::vector<unsigned> &contextEnemySlots) {
+    int wzdPercent, const std::vector<unsigned> &contextEnemySlots,
+    NativeCampaignScoreCache *cache) {
   auto it = p.brainModels.find(kind);
   // Shipped Brain.dat stores keys {6, 8, 9, 11, 12, 13, 14}; Kind 7 (CautiousAttack)
   // shares the exact 72-feature schema (67 prefix + 5 tail) of Kind 6, and Kind 10
@@ -870,13 +1248,22 @@ std::optional<float> scoreNativeCampaignTask(
     }
   }
   const int lifetime = campaignTaskLifetime(kind, tailFeatures);
-  const auto prefix = buildNativeCampaignFeaturePrefix(
-      c, p, owner, members, lifetime, enemySlots);
-  std::vector<std::int32_t> features;
-  features.reserve(model.dimension);
-  features.insert(features.end(), prefix.begin(), prefix.end());
-  features.insert(features.end(), tailFeatures.begin(), tailFeatures.end());
-  const auto probs = model::inferOwnerTask(model, features);
+  std::array<int, 67> prefix{};
+  if (cache) {
+    if (!cache->impl)
+      cache->impl = std::make_unique<NativeCampaignScoreCache::Impl>();
+    prefix = cache->impl->buildPrefix(c, p, owner, members, lifetime, enemySlots);
+  } else {
+    prefix = buildNativeCampaignFeaturePrefix(
+        c, p, owner, members, lifetime, enemySlots);
+  }
+  std::array<std::int32_t, 128> features{};
+  std::copy(prefix.begin(), prefix.end(), features.begin());
+  std::copy(tailFeatures.begin(), tailFeatures.end(),
+            features.begin() + std::ptrdiff_t(prefix.size()));
+  const auto &compiled = cachedCompiledBrainModel(model);
+  const auto probs = model::inferOwnerTaskCompiled(
+      compiled, features.data(), prefix.size() + tailFeatures.size());
   std::array<float, 3> effective{probs[0], probs[1], probs[2]};
   // Fallback prior smoothing only when spells.cfg AI_* weights were not loaded.
   if (!p.hasSpellAiWeights && (kind == 9u || kind == 13u) &&

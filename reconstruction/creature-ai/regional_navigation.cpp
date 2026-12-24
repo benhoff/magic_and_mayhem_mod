@@ -85,12 +85,42 @@ bool searchNavigationRegions(std::vector<NavigationRegion> &g,int start,int end,
   if(reset)s.dirty=true;
   if(s.dirty){s={};s.dirty=false;s.initialized=true;s.start=start;s.destination=end;s.best=start;s.bestHeuristic=regionHeuristic(g[start].position,g[end].position,d);s.open.push_back({0,start});s.records.push_back({start,0,-1,{}});}
   if(!s.initialized||s.start!=start||s.destination!=end)throw std::invalid_argument("regional search identity");
-  auto record=[&](int node)->RegionalSearchRecord &{for(auto &v:s.records)if(v.node==node)return v;s.records.push_back({node,INT32_MAX,-1,{}});return s.records.back();};
+  struct RecIndexScratch {
+    std::vector<std::uint32_t> stamp;
+    std::vector<std::uint32_t> index;
+    std::uint32_t gen=0;
+  };
+  thread_local RecIndexScratch idx;
+  const std::size_t gSize=g.size();
+  if(idx.stamp.size()<gSize){idx.stamp.assign(gSize,0);idx.index.resize(gSize);}
+  if(++idx.gen==0){std::fill(idx.stamp.begin(),idx.stamp.end(),0);idx.gen=1;}
+  const std::uint32_t gen=idx.gen;
+  for(std::size_t i=0;i<s.records.size();++i){
+    const int n=s.records[i].node;
+    if(n>=0&&std::size_t(n)<gSize&&idx.stamp[std::size_t(n)]!=gen){
+      idx.stamp[std::size_t(n)]=gen;
+      idx.index[std::size_t(n)]=std::uint32_t(i);
+    }
+  }
+  auto record=[&](int node)->RegionalSearchRecord &{
+    if(node>=0&&std::size_t(node)<gSize){
+      if(idx.stamp[std::size_t(node)]==gen)return s.records[idx.index[std::size_t(node)]];
+      idx.stamp[std::size_t(node)]=gen;
+      idx.index[std::size_t(node)]=std::uint32_t(s.records.size());
+      s.records.push_back({node,INT32_MAX,-1,{}});
+      return s.records.back();
+    }
+    for(auto &v:s.records)if(v.node==node)return v;
+    s.records.push_back({node,INT32_MAX,-1,{}});
+    return s.records.back();
+  };
   auto heuristic=[&](int node){return regionHeuristic(region(g,node).position,region(g,end).position,d);};
+  std::vector<Candidate> admitted;
   while(!s.open.empty()){
-    const auto front=*std::min_element(s.open.begin(),s.open.end(),[](auto a,auto b){return a.priority<b.priority;});
+    const auto frontIt=std::min_element(s.open.begin(),s.open.end(),[](auto a,auto b){return a.priority<b.priority;});
+    const auto front=*frontIt;
     if(front.priority>=record(end).priority){s.dirty=true;break;}
-    std::vector<Candidate> admitted;
+    admitted.clear();
     const auto prior=neighbor_movement(record(front.node).movement);
     if(budget>0){
       for(const auto &edge:region(g,front.node).connections){
@@ -104,7 +134,7 @@ bool searchNavigationRegions(std::vector<NavigationRegion> &g,int start,int end,
       --budget;
     }
     if(budget<=0)break; // Last expansion is discarded and remains queued.
-    auto at=std::find_if(s.open.begin(),s.open.end(),[&](auto v){return v.node==front.node&&v.priority==front.priority;});s.open.erase(at);
+    s.open.erase(frontIt);
     const auto h=heuristic(front.node);
     for(const auto &candidate:admitted){const int destination=int(candidate.node);const auto nh=heuristic(destination),priority=add(add(sub(candidate.edge_cost,h),nh),front.priority);auto &v=record(destination);
       if(priority<v.priority){v.priority=priority;v.predecessor=front.node;v.movement=candidate.movement;s.open.push_back({priority,destination});if(nh<s.bestHeuristic){s.bestHeuristic=nh;s.best=destination;}}
