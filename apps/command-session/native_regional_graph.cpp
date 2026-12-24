@@ -1,5 +1,7 @@
 #include "native_regional_graph.hpp"
 #include "../../game/simulation/pe32_pathfinding_scheduler.hpp"
+#include "../../reconstruction/creature-ai/regional_startup_graph.hpp"
+#include "native_wizard_state.hpp"
 #include <algorithm>
 #include <cstring>
 #include <stdexcept>
@@ -132,6 +134,48 @@ void prepareNativeRegionalGraph(
   c.native.regionalMaintenance->shapes = types;
   c.native.regionalSearch = {};
   c.native.route.useRegions = true;
+}
+std::vector<int> finalizeNativeRegionalGraph(
+    Continuation &c, const NativeCreatureProfile &p,
+    const std::vector<model::Cell> &powerPoints, unsigned capacity) {
+  if (c.native.regions.empty() || !c.native.regionalMaintenance)
+    return {};
+  const auto d = c.world.dimensions;
+  if (d.x < 2 || d.x > 128 || d.y < 2 || d.y > 128 || d.z < 2 || d.z > 32 ||
+      d.z > d.x)
+    return {};
+  const unsigned effCapacity =
+      std::max<unsigned>(capacity, unsigned(c.native.regions.size()));
+  std::vector<model::Cell> adjustedPoints;
+  adjustedPoints.reserve(powerPoints.size());
+  for (const auto &pt : powerPoints) {
+    if (pt.x < 0 || pt.x >= d.x || pt.y < 0 || pt.y >= d.y || pt.z < 0 ||
+        pt.z >= d.z)
+      continue;
+    const auto idx =
+        (std::size_t(pt.z) * std::size_t(d.y) + std::size_t(pt.y)) *
+            std::size_t(d.x) +
+        std::size_t(pt.x);
+    unsigned cls94 = 0u;
+    if (idx < c.native.cells.size()) {
+      const auto kind = c.native.cells[idx].kind;
+      if (kind < p.terrain.size())
+        cls94 = p.terrain[kind].classification_94;
+    }
+    adjustedPoints.push_back(
+        model::adjustStartupPowerPointCell(pt, cls94, d.z));
+  }
+  const std::vector<model::RegionalStartupSection> sections{{0, 0, d.x, d.y, 0u}};
+  NativeCreatureGeometry geometry(c, p);
+  const auto services = nativeRegionalGraphServices(c, p, geometry);
+  std::vector<int> boundRegions;
+  model::finalizeRegionalGraph(
+      c.native.regions, effCapacity, sections, adjustedPoints,
+      c.native.regionalMaintenance->shapes, c.native.regionalMaintenance->state,
+      services, &boundRegions, /*skipOnFullCapacity=*/true);
+  if (c.native.wizards)
+    c.native.wizards->strategic.powerPointRegions = boundRegions;
+  return boundRegions;
 }
 std::uint32_t maintainNativeRegionalGraphSteps(Continuation &c,
                                                const NativeCreatureProfile &p,

@@ -161,12 +161,14 @@ void finalizeRegionalGraph(std::vector<NavigationRegion>& graph, unsigned capaci
                            const std::vector<Cell>& powerPoints,
                            const std::array<RegionalCreatureShape, 28>& shapes,
                            NavigationMaintenance& maintenance,
-                           const RegionalGraphServices& services) {
+                           const RegionalGraphServices& services,
+                           std::vector<int>* outPowerPointRegions,
+                           bool skipOnFullCapacity) {
     const auto d = services.dimensions;
     if (graph.empty() || d.x < 2 || d.x > 128 || d.y < 2 || d.y > 128 ||
         d.z < 2 || d.z > 32 || d.z > d.x || capacity > 4096 || graph.size() > capacity ||
-        powerPoints.size() > capacity - graph.size() || !services.legal || !services.move ||
-        !services.route || !services.resumeRoute)
+        (!skipOnFullCapacity && powerPoints.size() > capacity - graph.size()) ||
+        !services.legal || !services.move || !services.route || !services.resumeRoute)
         throw std::invalid_argument("Invalid regional startup extent or capacity");
     for (const auto& section : sections)
         if (section.x < 0 || section.x >= d.x || section.y < 0 || section.y >= d.y ||
@@ -181,17 +183,39 @@ void finalizeRegionalGraph(std::vector<NavigationRegion>& graph, unsigned capaci
         sectionAt(p, sections);
     };
     for (const auto& node : graph) {
-        validatePosition(node.position);
+        if (skipOnFullCapacity) {
+            if (node.position.z < 0 || node.position.z >= d.z)
+                throw std::invalid_argument("Invalid regional startup position");
+            sectionAt(node.position, sections);
+            positions.emplace(positionKey(node.position));
+        } else {
+            validatePosition(node.position);
+        }
         for (const auto& edge : node.connections)
             if (edge.cost < 0 || (edge.cost && (edge.destination < 0 || unsigned(edge.destination) >= graph.size())))
                 throw std::invalid_argument("Invalid regional startup connection");
     }
-    for (const auto p : powerPoints)
-        validatePosition(p);
+    std::vector<Cell> appendPoints;
+    appendPoints.reserve(powerPoints.size());
+    for (const auto p : powerPoints) {
+        if (skipOnFullCapacity) {
+            if (p.z < 0 || p.z >= d.z)
+                continue;
+            sectionAt(p, sections);
+            if (positions.emplace(positionKey(p)).second)
+                appendPoints.push_back(p);
+        } else {
+            validatePosition(p);
+            appendPoints.push_back(p);
+        }
+    }
 
     auto staged = graph;
     auto pending = maintenance;
-    for (const auto p : powerPoints) {
+    for (const auto p : appendPoints) {
+        // Exact Chaos.exe 0x0053f7ee: skip append when count >= capacity.
+        if (staged.size() >= capacity)
+            break;
         NavigationRegion node;
         node.position = p;
         for (auto& edge : node.connections)
@@ -204,6 +228,31 @@ void finalizeRegionalGraph(std::vector<NavigationRegion>& graph, unsigned capaci
     reconnectRegionalBoundaries(staged, sections, shapes, services);
     while (navigationMaintenancePending(pending))
         maintainNavigationGraph(staged, shapes, pending, false, services);
+
+    // Exact Chaos.exe 0x0053f8be: bind each Place of Power's post-finalization
+    // region ID via lookupNavigationRegion (0x53d7d0, {h=4, w=1, movementKind=1}).
+    if (outPowerPointRegions) {
+        outPowerPointRegions->clear();
+        outPowerPointRegions->reserve(powerPoints.size());
+        const RegionalQuery query{{4, 1, 0, 1, 0, 0, 0}, false, false, false};
+        RegionalServices lookupServices;
+        lookupServices.legal = [&](Cell q) { return services.legal(q, query.movement); };
+        lookupServices.line = [&](Cell a, Cell b) {
+            return services.line ? services.line(a, b, query.movement) : false;
+        };
+        lookupServices.boundedRoute = [&](Cell a, Cell b) {
+            int budget = 12;
+            const auto path = services.route(a, b, query.movement, budget);
+            return !path.empty() && path.back() == b;
+        };
+        lookupServices.danger = [](int) { return 0; };
+        for (const auto p : powerPoints) {
+            outPowerPointRegions->push_back(
+                lookupNavigationRegion(staged, p, query, d, services.boundary, 0, 0,
+                                       lookupServices));
+        }
+    }
+
     maintenance = std::move(pending);
     graph = std::move(staged);
 }

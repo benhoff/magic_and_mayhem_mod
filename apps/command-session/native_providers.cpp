@@ -654,12 +654,59 @@ public:
     for(auto &v:c_.native.worldAnimation)poll(v);
     model::SchedulerServices schedule;
     schedule.route=[this,&commands](unsigned slot,auto &scheduler){c_.native.route.active=scheduler.continuation?1u:0u;c_.native.route.budget=scheduler.budget;auto &a=c_.world.creatures.at(slot);model::RouteExecutionServices s;s.request=[this](auto &actor,model::Cell point,unsigned mode,unsigned regions){return request(actor,point,mode,regions);};s.resumeDisplacement=[this,&commands,&s](auto &a){const auto result=displace(a,commands);s.displacementPending=c_.native.route.displacementContinuation!=0;return result;};s.queueFallback=[&commands](auto &actor){return commands.queue(actor);};s.reach=[this](const auto &actor,const auto &target,model::Cell point){return geometry_.reach(actor,target,point);};s.adjust=[this](const auto &actor,const auto &,model::Cell &point){point=normalized(point);return geometry_.legal(actor,point);};s.legal=[this](const auto &actor,model::Cell point){return geometry_.legal(actor,normalized(point));};s.localReach=s.legal;s.beginMotion=[this,&commands](auto &actor){begin(actor,commands);};s.reset=[&commands](auto &actor){commands.reset(actor);};s.action=[&commands](auto &actor,unsigned n){commands.action(actor,n);};const auto yielded=model::continueCreatureRoute(a,c_.execution.at(slot),c_.world,s);scheduler.continuation=c_.native.route.active!=0;return yielded;};
-    schedule.preDecision=[this,&commands](unsigned slot){auto &a=c_.world.creatures.at(slot);model::periodicTerrain(a,c_.execution.at(slot),p_->types.at(a.ai.type).periodicResistance,p_->periodic,{[this,slot](model::Cell p){return geometry_.ground(c_.world.creatures.at(slot),normalized(p));},[this]{return random();},[&commands](auto &actor){commands.reset(actor);},[&commands](auto &actor,model::Cell p){commands.move(actor,p);}});if(fx_.preDecision)fx_.preDecision(a);};
+    schedule.preDecision=[this,&commands](unsigned slot){
+      auto &a=c_.world.creatures.at(slot);
+      auto &exec=c_.execution.at(slot);
+      if (c_.native.wizards && !p_->periodic.terrainHasRegions) {
+        // GAP-512B-22 (0x00522ad0 / 0x00534490): live Magic Mist cloud relocation
+        // using active SPELL_77 persistent zones and SPELL_77.SpellStrength (0x6beb51).
+        const bool hasMist = nativeMagicMistSightAttenuation(c_) > 0u && c_.native.regions.size() > 1u;
+        if (hasMist || exec.terrainRelocation != 0u) {
+          model::PeriodicEnvironment livePeriodic;
+          livePeriodic.terrainHasRegions = hasMist;
+          livePeriodic.relocationStrength =
+              (77u < c_.native.wizards->spellMeta.size() && c_.native.wizards->spellMeta[77u].strength > 0)
+                  ? unsigned(c_.native.wizards->spellMeta[77u].strength)
+                  : 50u;
+          livePeriodic.regions.reserve(c_.native.regions.size());
+          for (const auto &nr : c_.native.regions)
+            livePeriodic.regions.push_back(nr.position);
+          livePeriodic.regionCapacity = std::int32_t(livePeriodic.regions.size());
+          model::periodicTerrain(
+              a, exec, p_->types.at(a.ai.type).periodicResistance, livePeriodic,
+              {[this](model::Cell cell) { return nativeCellHasMagicMist(c_, normalized(cell)); },
+               [this] { return random(); },
+               [&commands](auto &actor) { commands.reset(actor); },
+               [&commands](auto &actor, model::Cell cell) { commands.move(actor, cell); }});
+        }
+      } else {
+        model::periodicTerrain(a,exec,p_->types.at(a.ai.type).periodicResistance,p_->periodic,{[this,slot](model::Cell p){return geometry_.ground(c_.world.creatures.at(slot),normalized(p));},[this]{return random();},[&commands](auto &actor){commands.reset(actor);},[&commands](auto &actor,model::Cell p){commands.move(actor,p);}});
+      }
+      if(fx_.preDecision)fx_.preDecision(a);
+    };
     schedule.decision=[this,&commands](unsigned slot){auto &a=c_.world.creatures.at(slot);if(wizardShouldYieldAutonomyToCast(a))return;auto services=autonomy(commands);services.orient=[this,&a](model::Cell point){fineFacing(a,point);};model::autonomousDecision(a,c_.world,services);};
     schedule.valuation=[this](unsigned slot){auto &a=c_.world.creatures.at(slot);auto valuation=p_->valuation;
       // The regional-danger composition reads the same CFG words as route aging.
       // Keep the older explicit valuation environment for danger-disabled sessions.
-      if(c_.native.regionalDanger){const auto &type=p_->types.at(a.ai.type);valuation.factor589=type.routeCostFactor;valuation.factor5ad=type.routeFlagPenalty;}
+      const bool defaultValuation =
+          std::none_of(valuation.configured.begin(), valuation.configured.end(), [](bool v) { return v; }) &&
+          valuation.statusBonus[0] == 0 && valuation.statusBonus[1] == 0 &&
+          valuation.factor5c5 == 0 && valuation.factor5a9 == 0;
+      if (defaultValuation && c_.native.wizards) {
+        // GAP-512B-44 (0x005244f0): populate authentic per-species CreatureDef
+        // valuation tables (undead /3 flag, LRC[28], Lord/King +50%/+100%, MR, burn, speed).
+        const auto &type = p_->types.at(a.ai.type);
+        for (unsigned i = 0u; i < 28u; ++i)
+          valuation.configured[i] = p_->types[i].isUndead;
+        valuation.response = type.lrc;
+        valuation.statusBonus = {50, 100};
+        valuation.factor5c5 = int(type.magicResist);
+        valuation.factor5a9 = int(type.burnTime);
+        valuation.factor5ad = type.burnDamage > 0u ? int(type.burnDamage) : int(type.routeFlagPenalty);
+        valuation.factor589 = type.routeCostFactor;
+      } else if(c_.native.regionalDanger){
+        const auto &type=p_->types.at(a.ai.type);valuation.factor589=type.routeCostFactor;valuation.factor5ad=type.routeFlagPenalty;
+      }
       model::updateCreatureValue(a,c_.execution.at(slot),valuation);};schedule.region=[this](unsigned slot){auto &a=c_.world.creatures.at(slot);if(c_.native.route.useRegions)return model::lookupNavigationRegion(c_.native.regions,a.ai.position,nativeRegionalQuery(geometry_,a,{slot,a.ai.owner,0,0}),c_.world.dimensions,p_->boundary,0,0,nativeRegionalServices(c_,*p_,geometry_,a));need(bool(fx_.region),"native region service unavailable");return fx_.region(a);};schedule.ownerWork=[this](unsigned slot){need(bool(fx_.ownerWork),"native owner service unavailable");fx_.ownerWork(c_.world.creatures.at(slot));};
     schedule.phaseSlotIndex = nativePhaseSlotIndex(c_);
     model::scheduleCreatures(c_.world,c_.scheduler,c_.environment,schedule);

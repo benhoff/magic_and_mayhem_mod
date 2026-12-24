@@ -1,7 +1,16 @@
 #include "native_owner_visibility.hpp"
+#include "native_wizard_state.hpp"
+#include <algorithm>
+#include <cstdlib>
 #include <stdexcept>
 namespace mnm::command_session {
 namespace {
+int wrappedAxisDelta(int a, int b, int n) {
+  int d = std::abs(a - b);
+  if (n > 0 && d > n / 2)
+    d = n - d;
+  return d;
+}
 model::VisibilityActor projection(const Continuation &c, unsigned i) {
   const auto &a = c.world.creatures.at(i);
   model::VisibilityActor out;
@@ -34,10 +43,96 @@ model::SightSampler sampler(const Continuation &c,
     const auto &terrain = profile.terrain.at(cell.kind);
     const auto *bits = reinterpret_cast<const unsigned char *>(&terrain);
     return model::SightSample{cell.kind != 0 || cell.occupant != 65535,
-                              (bits[z * 8 + y] & (128u >> x)) != 0, false};
+                              (bits[z * 8 + y] & (128u >> x)) != 0,
+                              nativeCellHasMagicMist(c, p)};
   };
 }
+int findGlassesOfVisionWizardSlot(const Continuation &c, unsigned owner) {
+  if (!c.native.ownerVisibility || owner >= 8u)
+    return -1;
+  const auto &v = *c.native.ownerVisibility;
+  const bool explicitTimer = v.glassesVisionTicks[owner] > 0u;
+  for (unsigned i = 0u; i < c.world.creatures.size(); ++i) {
+    const auto &w = c.world.creatures[i];
+    if (!w.ai.active || !w.ai.health || w.ai.owner != int(owner) ||
+        !model::isWizardKind(w.ai.kind))
+      continue;
+    if (explicitTimer)
+      return int(w.ai.slot);
+    // Live combat_world_artifacts.cpp expands wizard ViewRange (+20 -> >=28)
+    // when Glasses of Vision (object 15) is active.
+    if (c.native.wizards && i < v.definitions.size() &&
+        v.definitions[i].range >= 28)
+      return int(w.ai.slot);
+  }
+  return -1;
+}
+void applyGlassesOfVisionGlobalReveal(Continuation &c) {
+  if (!c.native.ownerVisibility)
+    return;
+  auto &v = *c.native.ownerVisibility;
+  for (unsigned owner = 0u; owner < 8u; ++owner) {
+    const int wizSlot = findGlassesOfVisionWizardSlot(c, owner);
+    if (wizSlot < 0)
+      continue;
+    for (unsigned j = 0u; j < c.world.creatures.size(); ++j) {
+      auto &b = c.world.creatures[j];
+      if (!b.ai.active || b.ai.owner == int(owner) || b.ai.type == 27u ||
+          int(b.ai.visible[owner]) > 15)
+        continue;
+      if (b.specialVision && !b.ai.engaged && !b.ai.incoming &&
+          !b.ai.readiness)
+        continue;
+      b.ai.visible[owner] = 30u;
+      v.observers[j][owner] = wizSlot;
+      for (unsigned sharedOwner = 0u; sharedOwner < 8u; ++sharedOwner) {
+        if (c.world.relation[owner][sharedOwner] &&
+            v.sharing[owner][sharedOwner]) {
+          b.ai.visible[sharedOwner] = 30u;
+          v.observers[j][sharedOwner] = -1;
+        }
+      }
+    }
+  }
+}
 } // namespace
+bool nativeCellHasMagicMist(const Continuation &c, model::Cell p) {
+  if (!c.native.wizards)
+    return false;
+  const auto d = c.world.dimensions;
+  for (const auto &ef : c.native.wizards->effects) {
+    if (!ef.active || ef.spell != 77u || !ef.extended ||
+        ef.extended->kind != NativeExtendedEffectKind::persistentZone)
+      continue;
+    const auto &ex = *ef.extended;
+    if (!ex.trailCells.empty()) {
+      for (const auto &tc : ex.trailCells) {
+        if (tc.x == p.x && tc.y == p.y && p.z >= tc.z && p.z <= tc.z + 2)
+          return true;
+      }
+    } else {
+      const int rad = std::max(1, int(ex.radius));
+      const int dx = wrappedAxisDelta(p.x, ex.aim.x, d.x);
+      const int dy = wrappedAxisDelta(p.y, ex.aim.y, d.y);
+      if (dx * dx + dy * dy <= rad * rad && p.z >= ex.aim.z &&
+          p.z <= ex.aim.z + 2)
+        return true;
+    }
+  }
+  return false;
+}
+unsigned nativeMagicMistSightAttenuation(const Continuation &c) {
+  if (!c.native.wizards)
+    return 0u;
+  for (const auto &ef : c.native.wizards->effects) {
+    if (ef.active && ef.spell == 77u && ef.extended &&
+        ef.extended->kind == NativeExtendedEffectKind::persistentZone) {
+      // Exact Chaos.exe 0x006becc6 (g_spells[77].Data1 = 100 in retail spells.cfg).
+      return 100u;
+    }
+  }
+  return 0u;
+}
 void prepareNativeOwnerVisibility(
     Continuation &c, std::vector<model::SightDefinition> definitions,
     model::VisionRelations sharing) {
@@ -72,7 +167,8 @@ bool nativePointSight(const Continuation &c,
                       const NativeCreatureProfile &profile, unsigned observer,
                       model::Cell target) {
   return model::pointSight(projection(c, observer), target, c.world.dimensions,
-                           0, sampler(c, profile));
+                           nativeMagicMistSightAttenuation(c),
+                           sampler(c, profile));
 }
 bool nativeCellObservedByOwner(const Continuation &c,
                                const NativeCreatureProfile &profile, int owner,
@@ -102,8 +198,8 @@ bool nativeCellObservedByOwner(const Continuation &c,
       continue;
     const model::Cell fromFine{op.position.x * 32 + 16, op.position.y * 32 + 16,
                                op.position.z * 16 + 8};
-    if (model::sightRay(fromFine, targetFine, op.range, op.trueSight, d, 0,
-                        sample))
+    if (model::sightRay(fromFine, targetFine, op.range, op.trueSight, d,
+                        nativeMagicMistSightAttenuation(c), sample))
       return true;
   }
   // 2. Check living creatures belonging to owner (or allied sharing).
@@ -194,8 +290,8 @@ void updateNativeOwnerVisibility(Continuation &c,
           const model::Cell toFine{b.finePosition.x + b.aimXY,
                                    b.finePosition.y + b.aimXY,
                                    b.finePosition.z + b.aimZ};
-          if (model::sightRay(fromFine, toFine, op.range, op.trueSight, d, 0,
-                              sample))
+          if (model::sightRay(fromFine, toFine, op.range, op.trueSight, d,
+                              nativeMagicMistSightAttenuation(c), sample))
             b.ai.visible[unsigned(op.owner)] = 30;
         }
       }
@@ -206,17 +302,25 @@ void updateNativeOwnerVisibility(Continuation &c,
   for (unsigned i = 0; i < c.world.creatures.size(); ++i)
     actors.push_back(projection(c, i));
   auto &v = *c.native.ownerVisibility;
+  for (unsigned o = 0u; o < 8u; ++o) {
+    if (v.glassesVisionTicks[o] > 0u)
+      --v.glassesVisionTicks[o];
+  }
   const auto sample = sampler(c, profile);
+  const unsigned mistAttenuation = nativeMagicMistSightAttenuation(c);
   model::updateOwnerVisibility(v.scan, actors, c.world.relation, v.sharing,
                                [&](const auto &a, const auto &b) {
                                  return model::creatureSight(
-                                     a, b, c.world.dimensions, 0, sample);
+                                     a, b, c.world.dimensions, mistAttenuation,
+                                     sample);
                                },
                                nativePhaseSlotIndex(c));
   for (unsigned i = 0; i < actors.size(); ++i) {
     c.world.creatures[i].ai.visible = actors[i].visible;
     v.observers[i] = actors[i].observer;
   }
+  // Exact Chaos.exe 0x0052b79c: Glasses of Vision (+0x819) global reveal fallback.
+  applyGlassesOfVisionGlobalReveal(c);
   // Apply observation-point fog-of-war reveals beyond creature sight.
   if (!obsPoints.empty()) {
     const auto d = c.world.dimensions;
@@ -241,8 +345,8 @@ void updateNativeOwnerVisibility(Continuation &c,
         const model::Cell toFine{b.finePosition.x + b.aimXY,
                                  b.finePosition.y + b.aimXY,
                                  b.finePosition.z + b.aimZ};
-        if (!model::sightRay(fromFine, toFine, op.range, op.trueSight, d, 0,
-                             sample))
+        if (!model::sightRay(fromFine, toFine, op.range, op.trueSight, d,
+                             mistAttenuation, sample))
           continue;
         b.ai.visible[opOwner] = 30;
         v.observers[i][opOwner] = -1;
@@ -275,16 +379,33 @@ void updateNativeOwnerVisibility(Continuation &c,
       const auto d = c.world.dimensions;
       std::vector<game::Pe32ObservationPointActor> obsActors;
       obsActors.reserve(c.world.creatures.size());
+      bool anyExplicitFc = false;
+      for (const auto &a : c.world.creatures) {
+        if (a.ai.active && a.ai.health > 0 && a.ai.type != 27u &&
+            a.ai.slot < c.actions.segments.size() &&
+            c.actions.segments[a.ai.slot].scorePendingFc) {
+          anyExplicitFc = true;
+          break;
+        }
+      }
       for (const auto &a : c.world.creatures) {
         const bool isLiving = a.ai.active && a.ai.health > 0 && a.ai.type != 27u;
         bool onPop = false;
         if (isLiving) {
-          for (const auto &pt : mapPoints) {
-            if (std::max(std::abs(a.ai.position.x - pt.x),
-                         std::abs(a.ai.position.y - pt.y)) <= 1 &&
-                std::abs(a.ai.position.z - pt.z) <= 1) {
-              onPop = true;
-              break;
+          // Exact Chaos.exe 0x0052b97c: prefer creature +0xfc (scorePendingFc)
+          // when populated, falling back to toroidal 3D proximity for legacy
+          // setups that do not maintain segment scorePendingFc.
+          if (anyExplicitFc) {
+            onPop = a.ai.slot < c.actions.segments.size() &&
+                    c.actions.segments[a.ai.slot].scorePendingFc;
+          } else {
+            for (const auto &pt : mapPoints) {
+              if (std::max(wrappedAxisDelta(a.ai.position.x, pt.x, d.x),
+                           wrappedAxisDelta(a.ai.position.y, pt.y, d.y)) <= 1 &&
+                  std::abs(a.ai.position.z - pt.z) <= 1) {
+                onPop = true;
+                break;
+              }
             }
           }
         }
@@ -310,6 +431,7 @@ void refreshNativeOwnerVisibilitySight(Continuation &c,
                                        const NativeCreatureProfile &profile) {
   const auto d = c.world.dimensions;
   const auto sample = sampler(c, profile);
+  const unsigned mistAttenuation = nativeMagicMistSightAttenuation(c);
   if (c.native.ownerVisibility) {
     auto &v = *c.native.ownerVisibility;
     std::vector<model::VisibilityActor> actors;
@@ -331,7 +453,7 @@ void refreshNativeOwnerVisibilitySight(Continuation &c,
           continue;
         const bool locked =
             (a.engaged || a.incoming || a.readiness) && a.target == int(j);
-        if (!locked && !model::creatureSight(a, actors[j], d, 0, sample))
+        if (!locked && !model::creatureSight(a, actors[j], d, mistAttenuation, sample))
           continue;
         b.ai.visible[aOwner] = 30;
         v.observers[j][aOwner] = int(a.slot);
@@ -344,6 +466,7 @@ void refreshNativeOwnerVisibilitySight(Continuation &c,
         }
       }
     }
+    applyGlassesOfVisionGlobalReveal(c);
   }
   const auto &obsPoints = c.native.observationPoints;
   if (!obsPoints.empty()) {
@@ -368,8 +491,8 @@ void refreshNativeOwnerVisibilitySight(Continuation &c,
         const model::Cell toFine{b.finePosition.x + b.aimXY,
                                  b.finePosition.y + b.aimXY,
                                  b.finePosition.z + b.aimZ};
-        if (!model::sightRay(fromFine, toFine, op.range, op.trueSight, d, 0,
-                             sample))
+        if (!model::sightRay(fromFine, toFine, op.range, op.trueSight, d,
+                             mistAttenuation, sample))
           continue;
         b.ai.visible[opOwner] = 30;
         if (c.native.ownerVisibility) {

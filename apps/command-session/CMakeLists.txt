@@ -11,6 +11,7 @@ add_library(mnm-native-command-session STATIC runtime.cpp codec.cpp
   native_providers.cpp native_geometry.cpp native_route.cpp native_regional.cpp native_regional_graph.cpp
   ../../reconstruction/creature-ai/regional_navigation.cpp
   ../../reconstruction/creature-ai/regional_graph.cpp
+  ../../reconstruction/creature-ai/regional_startup_graph.cpp
   ../../reconstruction/creature-ai/regional_maintenance.cpp
   ../../reconstruction/creature-ai/regional_danger.cpp
   ../../reconstruction/creature-ai/owner_knowledge.cpp

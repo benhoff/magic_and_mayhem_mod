@@ -11,6 +11,15 @@ void prepareNativeRegionalGraph(
     Continuation &, const NativeCreatureProfile &,
     const std::array<model::RegionalCreatureShape, 28> &,
     unsigned capacity = 512);
+// Exact Chaos.exe 0x0053f710 (RegionalGraph::FinalizeStartupGraph) live adapter:
+// adjusts Place-of-Power Z via terrain classification_94 == 0x10 (0x0053f7b3),
+// appends/reconnects PoP nodes up to capacity (0x0053f7ee), drains pending
+// maintenance (0x0053f961/0x0053f973), and returns/stores bound PoP region IDs
+// via 0x0053f8be lookupNavigationRegion ({h=4, w=1, movementKind=1}).
+std::vector<int> finalizeNativeRegionalGraph(
+    Continuation &, const NativeCreatureProfile &,
+    const std::vector<model::Cell> &powerPoints,
+    unsigned capacity = 512);
 struct NativeTerrainEdit {
   model::Cell position;
   std::uint16_t kind = 0, flagsMask = 0, flagsValue = 0;

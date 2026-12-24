@@ -24,4 +24,8 @@ bool nativeCellObservedByOwner(const Continuation &, const NativeCreatureProfile
 std::optional<int> nativeObservedPowerPointHolder(const Continuation &,
                                                   std::size_t pointIndex,
                                                   int observerOwner);
+// Exact Chaos.exe 0x00534490 (MagicMist::HasMist) live cell query &
+// 0x006becc6 (SPELL_77.Data1 = 100) sight-ray attenuation penalty.
+bool nativeCellHasMagicMist(const Continuation &, model::Cell);
+unsigned nativeMagicMistSightAttenuation(const Continuation &);
 } // namespace mnm::command_session

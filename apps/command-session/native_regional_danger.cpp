@@ -14,6 +14,15 @@ void observe(Continuation &c, const NativeCreatureProfile &p) {
   in.tick = int(c.native.tick);
   in.dimensions = c.world.dimensions;
   in.allied = c.world.relation;
+  // GAP-512B-24 (0x0053a522 / 0x00523070): populate regionalRiskPowers from
+  // SPELL_91.SpellStrength (0x6c12bf) and SPELL_92.SpellStrength (0x6c1590).
+  if (c.native.wizards && c.native.wizards->spellMeta.size() > 92u &&
+      c.native.regionalRiskPowers[0] == 0u && c.native.regionalRiskPowers[1] == 0u) {
+    c.native.regionalRiskPowers[0] =
+        unsigned(std::max(0, c.native.wizards->spellMeta[91].strength));
+    c.native.regionalRiskPowers[1] =
+        unsigned(std::max(0, c.native.wizards->spellMeta[92].strength));
+  }
   std::vector<model::RegionalDangerActor> live;
   for (const auto &a : c.world.creatures) {
     const auto old =
@@ -33,6 +42,17 @@ void observe(Continuation &c, const NativeCreatureProfile &p) {
     out.health = a.ai.health;
     out.active = a.ai.active;
     out.threat = c.execution.at(a.ai.slot).combatValue[5];
+    // GAP-512B-24 (0x00529e40 / 0x00529fd9): sync actor.resource (+0xe8) and
+    // maximumResource from live wizard mana admission/controller state.
+    if (c.native.wizards && a.ai.slot < c.native.wizards->admission.resource.size()) {
+      out.resource = c.native.wizards->admission.resource[a.ai.slot];
+      for (const auto &ctrl : c.native.wizards->controllers) {
+        if (ctrl.actor == a.ai.slot) {
+          out.maximumResource = ctrl.maximumMana;
+          break;
+        }
+      }
+    }
     out.inventoryResource = 0;
     for (const auto &entry : a.inventory)
       if (entry.kind == 19 && entry.available)
@@ -55,6 +75,52 @@ void observe(Continuation &c, const NativeCreatureProfile &p) {
     live.push_back(out);
   }
   in.actors = std::move(live);
+  // GAP-512B-24 (0x0041f6a0 / 0x004202e0 / 0x00420e20): sync active spell
+  // effects (0x41 Pestilence, 0x45 Totem of Life, 0x46 Guardian, 0x5b Totem
+  // of Fear, 0x5c Lorelei), world hazards (75 Tornado +10, 34 Meteor Shower
+  // damage/10, 88 Storm Lightning damage/10), and Places of Power.
+  if (c.native.wizards && !c.native.wizards->spellMeta.empty()) {
+    const auto &ws = *c.native.wizards;
+    in.effects.clear();
+    in.hazards.clear();
+    for (const auto &ef : ws.effects) {
+      if (!ef.active || !ef.extended)
+        continue;
+      const auto &ex = *ef.extended;
+      if (ex.kind == NativeExtendedEffectKind::castDelivery ||
+          ex.kind == NativeExtendedEffectKind::summonThrow)
+        continue;
+      const unsigned sp = ef.spell;
+      if ((sp == 0x41u || sp == 0x45u || sp == 0x46u || sp == 0x5bu || sp == 0x5cu) &&
+          ex.owner < 8u && in.effects.size() < 128u) {
+        int rad = int(ex.radius);
+        if (rad <= 0 && sp < ws.spellMeta.size())
+          rad = int(ws.spellMeta[sp].radius);
+        in.effects.push_back({sp, int(ex.owner), std::max(0, rad), ex.aim});
+      } else if (sp == 75u && in.hazards.size() < 128u) {
+        // List 1 (0x689908): Tornado, fixed +10 with radius SPELL_75.SpellStrength (0x6be5af).
+        int rad = (75u < ws.spellMeta.size() && ws.spellMeta[75u].strength > 0)
+                      ? ws.spellMeta[75u].strength
+                      : int(std::max(1u, ex.radius));
+        in.hazards.push_back({ex.aim, std::max(0, rad), 10u});
+      } else if ((sp == 34u || sp == 88u) && in.hazards.size() < 128u) {
+        // Lists 2/3 (0x6898fc / 0x6898f0): Meteor Shower (34) / Storm Lightning (88),
+        // amount = Damage / 10 (0x6b7387 / 0x6c0b9d).
+        int rad = int(ex.radius);
+        if (rad <= 0 && sp < ws.spellMeta.size())
+          rad = int(ws.spellMeta[sp].radius);
+        const int dmg = ex.damage > 0
+                            ? ex.damage
+                            : (sp < ws.spellMeta.size() ? ws.spellMeta[sp].damage : 0);
+        in.hazards.push_back({ex.aim, std::max(0, rad), unsigned(std::max(0, dmg)) / 10u});
+      }
+    }
+    if (in.observationPoints.empty() && !ws.strategic.powerPoints.empty()) {
+      const std::size_t n = std::min<std::size_t>(ws.strategic.powerPoints.size(), 128u);
+      in.observationPoints.assign(ws.strategic.powerPoints.begin(),
+                                  ws.strategic.powerPoints.begin() + std::ptrdiff_t(n));
+    }
+  }
   d.state.actorSupport.resize(in.actors.size());
   if (c.native.ownerKnowledge)
     return;

@@ -407,8 +407,6 @@ GreenhengeStartupGraph buildGreenhengeStartupGraph(
                 placement.parameters[0] == 61 && placement.parameters[1] == 100) {
                 const auto ground = powerPoint(placement, p, w, h);
                 authored.push_back({ground, placement.parameters[2]});
-                // The installed point's class-16 terrain places the node above it.
-                points.push_back({ground.x, ground.y, ground.z + 1});
             }
     }
 
@@ -432,6 +430,24 @@ GreenhengeStartupGraph buildGreenhengeStartupGraph(
                 r::normalizeCreatureMovementConfig(a::creatureMovementConfig(cfg, 7)), *crop);
     } else {
         projectTerrain(*r::decode_route_world(bytes), world, profile);
+    }
+    // Exact Chaos.exe 0x0053f7b3: apply +1 Z iff terrain classification_94 == 0x10.
+    for (const auto& pp : authored) {
+        unsigned cls94 = 0u;
+        const auto& g = pp.ground;
+        if (g.x >= 0 && g.x < dimensions.x && g.y >= 0 && g.y < dimensions.y &&
+            g.z >= 0 && g.z < dimensions.z) {
+            const auto idx =
+                (std::size_t(g.z) * std::size_t(dimensions.y) + std::size_t(g.y)) *
+                    std::size_t(dimensions.x) +
+                std::size_t(g.x);
+            if (idx < world.native.cells.size()) {
+                const auto kind = world.native.cells[idx].kind;
+                if (kind < profile.terrain.size())
+                    cls94 = profile.terrain[kind].classification_94;
+            }
+        }
+        points.push_back(m::adjustStartupPowerPointCell(g, cls94, dimensions.z));
     }
     if (observeTerrain)
         observeTerrain(terrainProjection(world, profile));

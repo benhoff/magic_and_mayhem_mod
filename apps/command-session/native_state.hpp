@@ -65,6 +65,9 @@ struct NativeOwnerVisibility {
   reconstruction::combat::VisionRelations sharing{};
   std::vector<reconstruction::combat::SightDefinition> definitions;
   std::vector<std::array<int,8>> observers;
+  // Transient per-owner Glasses of Vision (+0x819) global reveal timer
+  // (not serialized in CMD1 wire format; 0x0052b79c).
+  std::array<unsigned,8> glassesVisionTicks{};
 };
 struct NativeOwnerReplanning {
   reconstruction::combat::OwnerTask6Admission admission;

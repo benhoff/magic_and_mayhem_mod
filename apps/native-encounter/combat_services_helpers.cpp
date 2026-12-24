@@ -432,9 +432,11 @@ void Combat::handleMaintenanceOwnerEvent(m::AutonomousCreature &a, unsigned owne
 }
 
 void Combat::runStrategicCreatureWork(m::AutonomousCreature &a) {
-  // Chaos.exe strategicCreatureWork (0x005210e0): periodic autonomous target
-  // acquisition (enemyRadius * 2 / ranged range) and idle roaming (roamRange / roamInterval)
-  // for Wandering / controller-less creatures.
+  // Exact Chaos.exe 0x00523470 (Creature::StrategicCreatureWork) -> 0x00523860
+  // (Creature::ChooseRoamRegion) delegated directly to portable strategy.cpp:
+  // handles strategyGuard suppression, reachable visible hostile acquisition
+  // (attack when enemyRadius+fearBias > 0, flee substate 2 when <= 0), and
+  // idle region roaming avoiding blocked Power-Point columns (0x6c5c84).
   if (!commands || !a.ai.active || !a.ai.health ||
       m::isWizardKind(a.ai.kind) || a.ai.type == 22u ||
       a.block7c || a.block723 || a.block71c || a.blockDE3 ||
@@ -448,47 +450,6 @@ void Combat::runStrategicCreatureWork(m::AutonomousCreature &a) {
   if (a.region < 0 && !c.native.regions.empty())
     a.region = resolveActorRegion(a);
 
-  // 1. Acquire nearest visible hostile within (enemyRadius + fearBias) * 2.
-  const m::AutonomousCreature *nearest = nullptr;
-  int bestDist = INT32_MAX;
-  for (const auto &b : c.world.creatures) {
-    if (!b.ai.active || !b.ai.health || b.ai.slot == a.ai.slot ||
-        b.ai.owner < 0 || b.ai.owner >= 8 ||
-        c.world.relation[unsigned(a.ai.owner)][unsigned(b.ai.owner)] ||
-        !b.ai.visible[unsigned(a.ai.owner)]) {
-      continue;
-    }
-    const int dist = m::creatureDistance(a.ai.position, b.ai.position,
-                                         c.world.dimensions);
-    if (dist < bestDist) {
-      nearest = &b;
-      bestDist = dist;
-    }
-  }
-  if (nearest) {
-    // Exact Chaos.exe strategicCreatureWork (0x005210e0 / strategy.cpp:84-88):
-    // autonomous target acquisition uses (FearHate_Matrix[species][targetType] + fearBias) * 2
-    // and transitions standing ranged (b=10), recoil (b=11), or melee (b=9) actors into
-    // pursuit (b=3) just like Chaos.exe without requiring behavior == 1.
-    const int radius = a.ai.enemyRadius.at(nearest->ai.type) + exec.fearBias;
-    if (radius > 0 && bestDist <= radius * 2) {
-      if (!((a.ai.behavior == 3u || a.ai.behavior == 9u) &&
-            a.ai.target == std::int32_t(nearest->ai.slot)))
-        (void)commands->target(a, std::int32_t(nearest->ai.slot));
-      return;
-    }
-  }
-
-  // 2. Idle wandering patrol via exact Chaos.exe 0x005210e0 -> 0x00523870 (chooseRoamRegion).
-  if (a.ai.motion || a.region == -1 || a.ai.behavior != 1u || exec.roamRange <= 0)
-    return;
-  if (exec.roamCooldown > 0)
-    exec.roamCooldown = std::max(0, exec.roamCooldown - 90);
-  if (exec.roamCooldown > 0)
-    return;
-  if (c.native.regions.size() <= 1u)
-    return;
-
   cs::NativeCreatureGeometry geom(c, p->native);
   const auto dims = c.world.dimensions;
   m::StrategyEnvironment env;
@@ -498,8 +459,85 @@ void Combat::runStrategicCreatureWork(m::AutonomousCreature &a) {
   env.regionCapacity = std::int32_t(env.regions.size());
   env.waterline = p->native.environment.waterline;
 
+  // GAP-512B-57 (0x005239d5): populate blocked columns from Places of Power (0x6c5c84).
+  if (c.native.wizards && !c.native.wizards->strategic.powerPoints.empty()) {
+    env.blockedColumns.reserve(c.native.wizards->strategic.powerPoints.size());
+    for (const auto &pt : c.native.wizards->strategic.powerPoints)
+      env.blockedColumns.push_back(pt);
+  } else if (c.native.regionalDanger &&
+             !c.native.regionalDanger->inputs.observationPoints.empty()) {
+    env.blockedColumns.reserve(c.native.regionalDanger->inputs.observationPoints.size());
+    for (const auto &pt : c.native.regionalDanger->inputs.observationPoints)
+      env.blockedColumns.push_back(pt);
+  }
+
+  // GAP-512B-20 (0x00523484 / 0x005234da): honor strategyGuard (+0x8e5) scenario suppression.
+  if (exec.strategyGuard != 0u) {
+    env.scenarios.push_back({1u, 1u, 1u, a.ai.slot});
+    env.scenarioActor = [](const m::StrategicScenario &sc) -> std::optional<unsigned> {
+      return sc.key;
+    };
+  }
+
+  auto regionReachable = [this, &geom, dims](const m::AutonomousCreature &actor,
+                                             int fromRegion, int toRegion,
+                                             unsigned budgetLimit) -> bool {
+    if (fromRegion < 0 || toRegion < 0 ||
+        unsigned(fromRegion) >= c.native.regions.size() ||
+        unsigned(toRegion) >= c.native.regions.size())
+      return false;
+    if (fromRegion == toRegion)
+      return true;
+    std::array<int, 50> path{};
+    path.fill(-1);
+    int budget = int(budgetLimit);
+    auto searchCopy = c.native.regionalSearch;
+    const auto query = cs::nativeRegionalQuery(geom, actor, {actor.ai.slot, actor.ai.owner, 0, 0});
+    const auto lower = cs::nativeRegionalServices(c, p->native, geom, actor);
+    return m::searchNavigationRegions(c.native.regions, fromRegion, toRegion,
+                                      query, dims, path, budget, true, searchCopy,
+                                      lower) == 1;
+  };
+
   m::StrategyServices sv;
   sv.random = [this] { return m::nextRandom(c.native.random); };
+  // GAP-512B-20 (0x005235ff): 0x524910 targetAdmitted reachability filter so
+  // unreachable enemies (airborne vs ground melee, or disconnected regions)
+  // do not starve reachable hostiles.
+  sv.admit = [this, &regionReachable](const m::AutonomousCreature &self,
+                                      const m::AutonomousCreature &cand) -> bool {
+    if (self.ai.ranged != 0u)
+      return true;
+    if (!self.flag104 && !self.ai.flying && cand.ai.flying != 0u &&
+        std::abs(cand.ai.position.z - self.ai.position.z) > int(self.height) + 1)
+      return false;
+    if (c.native.regions.size() > 1u && self.region >= 0 && cand.region >= 0 &&
+        self.region != cand.region) {
+      return regionReachable(self, self.region, cand.region, 250u);
+    }
+    return true;
+  };
+  sv.attack = [this](m::AutonomousCreature &actor, const m::AutonomousCreature &target) {
+    if (!((actor.ai.behavior == 3u || actor.ai.behavior == 9u) &&
+          actor.ai.target == std::int32_t(target.ai.slot))) {
+      (void)commands->target(actor, std::int32_t(target.ai.slot));
+    }
+  };
+  sv.releaseAlternate = [this](m::AutonomousCreature &, const m::AutonomousCreature &alt) {
+    if (alt.ai.slot < c.world.creatures.size()) {
+      auto &mutAlt = c.world.creatures.at(alt.ai.slot);
+      if (mutAlt.ai.incoming > 0u)
+        --mutAlt.ai.incoming;
+    }
+  };
+  sv.action = [this](m::AutonomousCreature &actor, unsigned act) {
+    commands->action(actor, act);
+  };
+  sv.substate = [this](m::AutonomousCreature &actor, unsigned sub) {
+    actor.substate = sub;
+    if (actor.ai.behavior != 11u)
+      commands->transition(actor, 11u);
+  };
   sv.insideInnerRadius = [dims](m::Cell pCell, m::Cell qCell, int radius) {
     if (radius < 0)
       return false;
@@ -524,23 +562,19 @@ void Combat::runStrategicCreatureWork(m::AutonomousCreature &a) {
     // roamKind 3 = supported underwater cell below waterline).
     return geom.ground(actor, cell);
   };
+  sv.regionReach = regionReachable;
+  sv.move = [this](m::AutonomousCreature &actor, m::Cell dest) {
+    commands->move(actor, dest);
+  };
 
-  const auto choice = m::chooseRoamRegion(a, exec, c.world, env, sv);
-  if (!choice.admitted)
-    return;
-
-  std::array<int, 50> path{};
-  path.fill(-1);
-  int budget = 250;
-  auto searchCopy = c.native.regionalSearch;
-  const auto query = cs::nativeRegionalQuery(geom, a, {a.ai.slot, a.ai.owner, 0, 0});
-  const auto lower = cs::nativeRegionalServices(c, p->native, geom, a);
-  if (m::searchNavigationRegions(c.native.regions, a.region, choice.region,
-                                 query, dims, path, budget, true, searchCopy,
-                                 lower) == 1) {
-    commands->move(a, env.regions.at(unsigned(choice.region)));
-    exec.roamCooldown = exec.roamInterval;
-  }
+  // chooseRoamRegion requires regionCapacity > 1; suppress roaming cleanly on
+  // 0/1-region maps without disabling hostile target acquisition or flee/evade.
+  const int savedRoamRange = exec.roamRange;
+  if (env.regionCapacity <= 1)
+    exec.roamRange = 0;
+  m::strategicCreatureWork(a, exec, c.world, env, sv);
+  if (env.regionCapacity <= 1)
+    exec.roamRange = savedRoamRange;
 }
 
 } // namespace mnm::encounter::combat_detail

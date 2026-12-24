@@ -84,6 +84,34 @@ navigationShapes(const Profile &p) {
 void enableRegionalNavigation(Profile &p, unsigned capacity) {
   cs::prepareNativeRegionalGraph(p.initial, p.native, navigationShapes(p),
                                  capacity);
+  // GAP-512B-44 (0x0052454b): ensure CreatureDef[0..27].IsUndead (+0x58 /
+  // 0x6a5fd8) is populated across all 28 species from creature.cfg even for
+  // species not in the current battle's summon roster.
+  if (p.initial.native.wizards) {
+    const auto cfg = encounterConfig(p);
+    for (unsigned i = 0u; i < 28u; ++i) {
+      if (const auto *v = cfg.find("CREATURE_" + std::to_string(i), "IsUndead")) {
+        std::string s = *v;
+        std::transform(s.begin(), s.end(), s.begin(),
+                       [](unsigned char ch) { return char(std::toupper(ch)); });
+        p.native.types[i].isUndead = (s == "TRUE" || s == "1" || s == "YES");
+      }
+    }
+  }
+  // GAP-512B-49 (0x0053f710): finalize startup regional graph with Places of
+  // Power (classification_94 == 0x10 Z-offset, node reconnect, maintenance
+  // drain, and post-finalization PoP region-ID binding).
+  const std::vector<cs::model::Cell> *powerPoints = nullptr;
+  if (p.mps && !p.mps->powerPoints.empty()) {
+    powerPoints = &p.mps->powerPoints;
+  } else if (p.initial.native.wizards &&
+             !p.initial.native.wizards->strategic.powerPoints.empty()) {
+    powerPoints = &p.initial.native.wizards->strategic.powerPoints;
+  }
+  if (powerPoints) {
+    (void)cs::finalizeNativeRegionalGraph(p.initial, p.native, *powerPoints,
+                                          capacity);
+  }
   cs::prepareNativeContinuation(p.initial, p.native);
 }
 void enableRegionalDanger(Profile &p) {
@@ -96,6 +124,31 @@ void enableRegionalDanger(Profile &p) {
     }
   for (unsigned i = 0; i < 8; ++i)
     inputs.shared[i][i] = 1;
+  // GAP-512B-24: seed observationPoints and regionalRiskPowers (SPELL_91/92
+  // SpellStrength) when MPS / wizard catalog state is present.
+  const std::vector<cs::model::Cell> *powerPoints = nullptr;
+  if (p.mps && !p.mps->powerPoints.empty()) {
+    powerPoints = &p.mps->powerPoints;
+  } else if (p.initial.native.wizards &&
+             !p.initial.native.wizards->strategic.powerPoints.empty()) {
+    powerPoints = &p.initial.native.wizards->strategic.powerPoints;
+  }
+  if (powerPoints) {
+    const std::size_t n = std::min<std::size_t>(powerPoints->size(), 128u);
+    inputs.observationPoints.assign(powerPoints->begin(),
+                                    powerPoints->begin() + std::ptrdiff_t(n));
+  }
+  if (p.initial.native.wizards) {
+    const auto &ws = *p.initial.native.wizards;
+    if (ws.spellMeta.size() > 92u &&
+        p.initial.native.regionalRiskPowers[0] == 0u &&
+        p.initial.native.regionalRiskPowers[1] == 0u) {
+      p.initial.native.regionalRiskPowers[0] =
+          unsigned(std::max(0, ws.spellMeta[91].strength));
+      p.initial.native.regionalRiskPowers[1] =
+          unsigned(std::max(0, ws.spellMeta[92].strength));
+    }
+  }
   cs::prepareNativeRegionalDanger(p.initial, p.native, std::move(inputs));
 }
 void enableOwnerKnowledge(Profile &p) {
