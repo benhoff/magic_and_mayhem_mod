@@ -344,9 +344,16 @@ bool damageWorldObject(cs::Continuation &, unsigned objectId, unsigned amount);
 // Exact Chaos.exe 0x004694e0 ArtifactManager::FindDropCell:
 // 25-entry 5x5 spiral x 5 Z levels (z+2..z-2) toroidal drop-cell search
 // requiring non-void cell with no object (or 0x3d PoP) and standable terrain.
-std::optional<cs::model::Cell> findArtifactDropCell(const cs::Continuation &,
-                                                    const Profile &,
-                                                    cs::model::Cell origin);
+// Optional excludedCell prevents dropping onto a reserved cell (e.g. an open portal).
+std::optional<cs::model::Cell> findArtifactDropCell(
+    const cs::Continuation &, const Profile &, cs::model::Cell origin,
+    std::optional<cs::model::Cell> excludedCell = std::nullopt);
+// Exact Chaos.exe 0x005137d0 -> 0x00469000 Creature::DropAllInventoryOnDeath:
+// Pass 1 drops campaign relics/ingredients (kind > 96); Pass 2 drops remaining
+// inventory items (skipping Mana Sprite 19 in multiplayer when skipManaSpriteInMp).
+unsigned dropActorInventoryOnDeath(cs::Continuation &, const Profile &,
+                                   cs::model::AutonomousCreature &,
+                                   bool skipManaSpriteInMp = false);
 struct SpawnOrPedestalResult {
   bool triggeredPedestal = false;
   bool spawned = false;

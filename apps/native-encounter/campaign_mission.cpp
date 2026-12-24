@@ -659,6 +659,8 @@ bool CampaignMissionSession::defeatActor(std::string_view actorName) {
     auto &a = c.world.creatures[binding->slot];
     if (!isLiving(a))
       return;
+    if (a.block7c == 0u)
+      (void)encounter::dropActorInventoryOnDeath(c, profile_, a, config_.multiplayer);
     cs::NativeCreatureGeometry geom(c, profile_.native);
     geom.reserve(a, a.ai.position, false);
     a.ai.health = 0;
@@ -666,8 +668,30 @@ bool CampaignMissionSession::defeatActor(std::string_view actorName) {
     syncMixedSummonSource(c, binding->slot);
     defeated = true;
   });
-  if (defeated)
+  if (defeated) {
+    // Drop any carried artefacts that were spawned onto the ground out of binding->artefacts.
+    const auto &c = session_.continuation();
+    if (binding->slot < c.world.creatures.size()) {
+      const auto &a = c.world.creatures[binding->slot];
+      binding->artefacts.erase(
+          std::remove_if(binding->artefacts.begin(), binding->artefacts.end(),
+                         [&](std::int32_t artId) {
+                           for (const auto &slot : a.inventory) {
+                             if (slot.available && slot.count > 0u &&
+                                 static_cast<std::int32_t>(slot.kind) == artId) {
+                               return false;
+                             }
+                           }
+                           return true;
+                         }),
+          binding->artefacts.end());
+    }
+    for (const auto &obj : c.native.worldObjects) {
+      if (obj.active)
+        knownActiveWorldObjects_.insert(obj.id);
+    }
     updateMissionOutcome();
+  }
   return defeated;
 }
 
@@ -788,7 +812,75 @@ CampaignMissionSession::resolvePortalEntryStand(const MissionPortal &portal) con
   return findLegalStandNear(c, probe, portal.arenaPosition, probe.ai.flying != 0);
 }
 
+void CampaignMissionSession::relocateCollectibleItemsOffOpenPortals() {
+  if (portals_.empty())
+    return;
+  bool anyOverlap = false;
+  {
+    const auto &c = session_.continuation();
+    for (const auto &portal : portals_) {
+      if (!portal.open)
+        continue;
+      for (const auto &obj : c.native.worldObjects) {
+        if (obj.active && obj.objectType != 61u &&
+            obj.category != cs::NativeWorldObjectKind::destructible &&
+            obj.category != cs::NativeWorldObjectKind::chest &&
+            obj.position == portal.arenaPosition) {
+          anyOverlap = true;
+          break;
+        }
+      }
+      if (anyOverlap)
+        break;
+      if (c.native.wizards) {
+        for (const auto &item : c.native.wizards->strategic.items) {
+          if (item.active && item.position == portal.arenaPosition) {
+            anyOverlap = true;
+            break;
+          }
+        }
+      }
+      if (anyOverlap)
+        break;
+    }
+  }
+  if (!anyOverlap)
+    return;
+  session_.mutate([&](cs::Continuation &c) {
+    for (const auto &portal : portals_) {
+      if (!portal.open)
+        continue;
+      for (auto &obj : c.native.worldObjects) {
+        if (!obj.active || obj.objectType == 61u ||
+            obj.category == cs::NativeWorldObjectKind::destructible ||
+            obj.category == cs::NativeWorldObjectKind::chest ||
+            !(obj.position == portal.arenaPosition)) {
+          continue;
+        }
+        if (const auto alt = encounter::findArtifactDropCell(
+                c, profile_, portal.arenaPosition, portal.arenaPosition)) {
+          obj.position = *alt;
+        }
+      }
+      if (c.native.wizards) {
+        for (auto &item : c.native.wizards->strategic.items) {
+          if (!item.active || !(item.position == portal.arenaPosition))
+            continue;
+          if (const auto alt = encounter::findArtifactDropCell(
+                  c, profile_, portal.arenaPosition, portal.arenaPosition)) {
+            item.position = *alt;
+          }
+        }
+      }
+    }
+  });
+}
+
 void CampaignMissionSession::syncItemsAndPortals() {
+  // Keep any dropped/spawned collectible pickups clear of open portal pedestals
+  // so players can pick them up without stepping into the exit portal.
+  relocateCollectibleItemsOffOpenPortals();
+
   const auto &c = session_.continuation();
   // Mirror collected player wizard ingredients into ScenarioRunner gainedItems.
   if (c.native.wizards && !c.native.wizards->controllers.empty()) {
@@ -806,8 +898,8 @@ void CampaignMissionSession::syncItemsAndPortals() {
     }
   }
 
-  // Mirror collected player world objects (e.g. keys, quest artefacts) into gainedItems_
-  // and fire Chaos.exe 0x004689de -> 0x00564e90(class=6 ArtefactPickedUp) triggers.
+  // Mirror collected player world objects (e.g. keys, quest artefacts, dropped ingredients)
+  // into gainedItems_ and fire Chaos.exe 0x004689de -> 0x00564e90(class=6 ArtefactPickedUp) triggers.
   std::vector<std::int32_t> newlyPickedUp;
   for (const auto &obj : c.native.worldObjects) {
     if (obj.active) {
@@ -818,6 +910,16 @@ void CampaignMissionSession::syncItemsAndPortals() {
       gainedItems_.insert(keyId);
       pickedUpArtefacts_.insert(keyId);
       newlyPickedUp.push_back(keyId);
+      if (keyId >= 97 && keyId <= 117) {
+        const auto ingId = static_cast<std::uint32_t>(keyId - 97);
+        if (awardedIngredients_.insert(ingId).second) {
+          rewardHistory_.push_back(
+              {runner_.elapsedTicks(), MissionRewardKind::ingredient,
+               static_cast<std::int64_t>(ingId),
+               std::string("Ingredient acquired: ") + missionIngredientName(ingId)});
+        }
+        gainedItems_.insert(static_cast<std::int32_t>(ingId));
+      }
       if (auto *player = findActorMutable(config_.playerName)) {
         if (std::find(player->artefacts.begin(), player->artefacts.end(), keyId) ==
             player->artefacts.end()) {
@@ -843,7 +945,7 @@ void CampaignMissionSession::syncItemsAndPortals() {
     }
   }
 
-  // Update cached script positions and check wizard portal entry.
+  // Update cached script positions, sync dropped artefacts for dead actors, and check portal entry.
   for (auto &b : actors_) {
     if (b.exited || b.slot >= c.world.creatures.size())
       continue;
@@ -855,6 +957,19 @@ void CampaignMissionSession::syncItemsAndPortals() {
       }
       if (a.ai.visible[0] != 0)
         b.discovered = true;
+    } else if (!b.artefacts.empty()) {
+      b.artefacts.erase(
+          std::remove_if(b.artefacts.begin(), b.artefacts.end(),
+                         [&](std::int32_t artId) {
+                           for (const auto &slot : a.inventory) {
+                             if (slot.available && slot.count > 0u &&
+                                 static_cast<std::int32_t>(slot.kind) == artId) {
+                               return false;
+                             }
+                           }
+                           return true;
+                         }),
+          b.artefacts.end());
     }
   }
 
@@ -914,12 +1029,15 @@ void CampaignMissionSession::capturePlayerPortalEntry() {
         !entryStand.has_value() ||
         entryStand->x != portal.arenaPosition.x ||
         entryStand->y != portal.arenaPosition.y;
-    const bool aimedAtPortal =
-        (a.destination.x == a.ai.position.x && a.destination.y == a.ai.position.y) ||
+    const bool aimedAtPortalCenter =
         (a.destination.x == portal.arenaPosition.x && a.destination.y == portal.arenaPosition.y);
+    const bool aimedAtFallbackStand =
+        centerUnstandable &&
+        (a.destination.x == a.ai.position.x && a.destination.y == a.ai.position.y);
     const bool stoppedBesideBlockedCenter =
-        (dxy == 1 && dz <= 2 && !a.ai.motion && aimedAtPortal &&
-         (cellOccupiedByOther(portal.arenaPosition) || centerUnstandable));
+        (dxy == 1 && dz <= 2 && !a.ai.motion &&
+         ((aimedAtPortalCenter && cellOccupiedByOther(portal.arenaPosition)) ||
+          aimedAtFallbackStand));
     if (onCenter || stoppedBesideBlockedCenter) {
       captured = &portal;
       break;

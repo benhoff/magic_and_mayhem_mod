@@ -540,17 +540,25 @@ void PureNativeBattleWindow::handleOrderClick(const QPoint &widgetPos, bool queu
     return;
   }
   const std::uint32_t cmdTick = session_->tick();
-  const auto portalTarget =
+  const auto rawPortalTarget =
       directive == hud::CommanderDirective::none ? session_->pickPortal(scenePos->x(), scenePos->y())
                                                  : std::nullopt;
+  const auto rawObjectTarget =
+      directive == hud::CommanderDirective::none
+          ? session_->pickWorldObject(scenePos->x(), scenePos->y())
+          : std::nullopt;
+  const bool preferObjOverPortal =
+      rawObjectTarget.has_value() &&
+      (!rawPortalTarget.has_value() ||
+       session_->prefersWorldObjectOverPortal(scenePos->x(), scenePos->y(),
+                                              *rawObjectTarget, *rawPortalTarget));
+  const auto portalTarget = preferObjOverPortal ? std::nullopt : rawPortalTarget;
   const auto doorTarget =
-      (!portalTarget && directive == hud::CommanderDirective::none)
+      (!portalTarget && !preferObjOverPortal && directive == hud::CommanderDirective::none)
           ? session_->pickDoor(scenePos->x(), scenePos->y())
           : std::nullopt;
   const auto objectTarget =
-      (!portalTarget && !doorTarget && directive == hud::CommanderDirective::none)
-          ? session_->pickWorldObject(scenePos->x(), scenePos->y())
-          : std::nullopt;
+      (!portalTarget && !doorTarget) ? rawObjectTarget : std::nullopt;
   const std::size_t doorEventsBefore =
       (session_->missionSession() != nullptr)
           ? session_->missionSession()->doorEventHistory().size()

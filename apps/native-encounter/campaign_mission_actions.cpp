@@ -1817,6 +1817,10 @@ void CampaignMissionSession::applyPortal(std::uint32_t eventId,
     }
   }
   portals_.push_back(mp);
+  // If a collectible item (e.g. wizard death drop) sits directly on the newly
+  // opened portal cell, nudge it to a valid adjacent drop cell so it remains
+  // visible and collectible without forcing the player into the exit portal.
+  relocateCollectibleItemsOffOpenPortals();
   rewardHistory_.push_back(
       {runner_.elapsedTicks(), MissionRewardKind::portalOpened,
        static_cast<std::int64_t>(eventId),

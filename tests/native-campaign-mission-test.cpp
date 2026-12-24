@@ -4463,6 +4463,94 @@ int main(int argc, char **argv) try {
         require(sawDisembodied && sawWaiting && sawTimedDespawn && sawRespawnDepart,
                 "Hermes Disembodied / HermesWait / timed despawn / respawn lifecycle incomplete");
       }
+
+      // Death inventory drop (0x005137d0) + PortalPosition=CHARACTER nudging:
+      // Killing a wizard carrying Artefact1=99 (Tincal) whose death immediately spawns a
+      // portal on their tile must drop Tincal onto an adjacent free cell (not buried under
+      // the portal), let Cornelius pick it up without prematurely entering the portal, and
+      // credit awardedIngredients (id 2), spellbook.ingredients[2], and CharactersArtefact=99 XP.
+      {
+        const std::string dropPortalScript =
+            "[EVENT_1]\r\n"
+            "Valid = True\r\n"
+            "EventType = DEPLOYMENT\r\n"
+            "TimeElapsed = 1\r\n"
+            "DeployedCharacter = Camulos\r\n"
+            "DeploymentType = LOCATION\r\n"
+            "DeployedArmy = Camulos\r\n"
+            "Temporary = False\r\n"
+            "DeploymentLocation = CF54 PoP\r\n"
+            "Wizard = True\r\n"
+            "Artefact1 = 99\r\n"
+            "[EVENT_2]\r\n"
+            "Valid = True\r\n"
+            "EventType = PORTAL\r\n"
+            "DependentCharacter = Camulos\r\n"
+            "DependentCharacterStatus = DEAD_IN_BATTLE\r\n"
+            "PortalPosition = CHARACTER\r\n"
+            "PortalCharacter = Camulos\r\n"
+            "[EVENT_3]\r\n"
+            "Valid = True\r\n"
+            "EventType = EXPERIENCE\r\n"
+            "DependentCharacter = Cornelius\r\n"
+            "DependentCharacterStatus = ALIVE_IN_BATTLE\r\n"
+            "CharactersArtefact = 99\r\n"
+            "DependentArtefactStatus = POSSESSED\r\n"
+            "ExperiencePoints = 40\r\n"
+            "ExperienceType = CHARACTER\r\n"
+            "ExperienceCharacter = Cornelius\r\n";
+        mnm::encounter::InstalledMissionLoadOptions dpOpts = gapOpts;
+        dpOpts.stitchFullRegion = true;
+        dpOpts.scriptOverrideText = dropPortalScript;
+        auto loadedDp = mnm::encounter::loadInstalledCampaignMission(installRoot, dpOpts);
+        auto dpMission = mnm::encounter::CampaignMissionSession::create(
+            loadedDp.profile, dpOpts.seed,
+            mnm::game::ScenarioRunner(loadedDp.script, loadedDp.areas, loadedDp.diplomacy,
+                                      loadedDp.runnerConfig),
+            loadedDp.missionConfig);
+        for (unsigned t = 0; t < 4 && dpMission.findActor("Camulos") == nullptr; ++t)
+          dpMission.step();
+        const auto *cam = dpMission.findActor("Camulos");
+        require(cam != nullptr, "Camulos with Artefact1=99 failed to deploy");
+        require(dpMission.defeatActor("Camulos"), "failed to defeat Camulos with Artefact1=99");
+        dpMission.step();
+        require(!dpMission.portals().empty() && dpMission.portals().front().open,
+                "portal did not open on defeated Camulos");
+        const auto portalPos = dpMission.portals().front().arenaPosition;
+        std::optional<mnm::command_session::model::Cell> tincalPos;
+        for (const auto &obj : dpMission.continuation().native.worldObjects) {
+          if (obj.active && obj.objectType == 99u) {
+            tincalPos = obj.position;
+            break;
+          }
+        }
+        require(tincalPos.has_value(),
+                "defeating Camulos carrying Artefact1=99 did not drop Tincal world object");
+        require(!(*tincalPos == portalPos),
+                "dropped ingredient was left buried on the open portal tile instead of nudged beside it");
+        const auto *camAfter = dpMission.findActor("Camulos");
+        require(camAfter != nullptr && camAfter->artefacts.empty(),
+                "dead Camulos binding still listed dropped artefact 99");
+        const mnm::game::Point tincalScript =
+            dpMission.config().coordTransform.toScript(*tincalPos);
+        require(dpMission.relocateActor("Cornelius", tincalScript),
+                "failed to move Cornelius onto dropped Tincal beside portal");
+        dpMission.step();
+        dpMission.step();
+        require(dpMission.awardedIngredients().count(2u) == 1u,
+                "picking up dropped ingredient 99 did not record awardedIngredients id 2");
+        require(dpMission.gainedItems().count(99) == 1u &&
+                    dpMission.gainedItems().count(2) == 1u,
+                "picking up dropped ingredient 99 did not record gainedItems 99 and 2");
+        require(dpMission.continuation().native.wizards &&
+                    dpMission.continuation().native.wizards->controllers[0].spellbook.ingredients[2] > 0u,
+                "picking up dropped ingredient 99 did not increment wizard spellbook ingredient 2");
+        require(dpMission.totalExperience() >= 40,
+                "picking up dropped Tincal did not trigger CharactersArtefact=99 XP event");
+        require(dpMission.outcome() == mnm::encounter::MissionOutcome::inProgress &&
+                    !dpMission.playerExitedViaPortal(),
+                "picking up ingredient adjacent to portal prematurely sucked Cornelius into exit portal");
+      }
     }
   }
   std::cout << "native-campaign-mission-test: all checks passed\n";

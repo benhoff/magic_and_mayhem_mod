@@ -778,6 +778,8 @@ public:
   }
   std::optional<PickedWorldObject> pickWorldObject(int x, int y) const;
   std::optional<encounter::MissionPortal> pickPortal(int x, int y) const;
+  bool prefersWorldObjectOverPortal(int x, int y, const PickedWorldObject &obj,
+                                    const encounter::MissionPortal &portal) const;
   std::optional<game::DoorInstance> pickDoor(int x, int y) const;
   unsigned spawnWorldObject(command_session::NativeWorldObject object);
   std::uint32_t spawnDoor(game::DoorInstance spec);

@@ -2791,6 +2791,46 @@ void testArtifactDropAndPedestalParity(const std::filesystem::path &install) {
       require((upCell.flags & 0x0008u) != 0u && upCell.kind == standableFullKind,
               "0x00469170 must set animated bit 0x0008 and apply doors.ani upper tile swap");
     }
+
+    // 5. excludedCell must skip a reserved tile (e.g. open portal) even when it holds only a PoP.
+    const m::Cell exclBase{base.x + 2, base.y, base.z};
+    const auto dropExcl = encounter::findArtifactDropCell(c, prof, exclBase, exclBase);
+    require(dropExcl && *dropExcl == m::Cell{exclBase.x, exclBase.y - 1, exclBase.z},
+            "findArtifactDropCell must skip excludedCell and step to first spiral neighbor");
+
+    // 6. 0x005137d0 -> 0x00469000 dropActorInventoryOnDeath: drops >96 relics/ingredients first,
+    //    then remaining items (skipping Mana Sprite 19 in MP), clearing inventory slots.
+    {
+      auto &victim = c.world.creatures[1];
+      victim.ai.active = true;
+      victim.ai.health = 100u;
+      victim.ai.position = {base.x - 1, base.y, base.z};
+      victim.inventoryCount = 0u;
+      for (auto &sl : victim.inventory)
+        sl = {};
+      victim.inventory[0] = {19u, 30u, 1u, 1u}; // Mana Sprite (skipped in MP)
+      victim.inventory[1] = {2u, 40u, 1u, 1u};  // Fruit (Pass 2)
+      victim.inventory[2] = {99u, 1u, 1u, 1u};  // Tincal ingredient (Pass 1 > 96)
+      victim.inventoryCount = 3u;
+
+      const std::size_t beforeObjs = c.native.worldObjects.size();
+      const unsigned droppedMp =
+          encounter::dropActorInventoryOnDeath(c, prof, victim, /*skipManaSpriteInMp=*/true);
+      require(droppedMp == 2u && c.native.worldObjects.size() == beforeObjs + 2u,
+              "0x005137d0 MP death drop must drop ingredient 99 and food 2 while skipping Mana Sprite 19");
+      require(c.native.worldObjects[beforeObjs].objectType == 99u &&
+                  c.native.worldObjects[beforeObjs + 1u].objectType == 2u,
+              "0x005137d0 must drop campaign relic/ingredient (>96) in Pass 1 before other items");
+      require(victim.inventoryCount == 1u && victim.inventory[0].available == 1u &&
+                  victim.inventory[1].available == 0u && victim.inventory[2].available == 0u,
+              "0x005137d0 must clear dropped slots while preserving skipped MP Mana Sprite");
+
+      const unsigned droppedSp =
+          encounter::dropActorInventoryOnDeath(c, prof, victim, /*skipManaSpriteInMp=*/false);
+      require(droppedSp == 1u && victim.inventoryCount == 0u &&
+                  c.native.worldObjects.back().objectType == 19u,
+              "0x005137d0 SP death drop must drop Mana Sprite 19 as well");
+    }
   });
 }
 

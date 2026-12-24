@@ -1206,6 +1206,68 @@ int main(int argc, char **argv) try {
     require(msOpen.has_value() && !msOpen->portals.empty() && msOpen->portals.front().open,
             "defeating Camulos did not open exit portal");
     const auto portal = msOpen->portals.front();
+    // Spawn a dropped ingredient (Tincal = 99) directly on the open portal tile,
+    // step once so it nudges onto an adjacent tile, then verify hover + right-click
+    // prioritize collecting the adjacent ingredient WITHOUT triggering portal exit!
+    {
+      command_session::NativeWorldObject tincal;
+      tincal.active = true;
+      tincal.objectType = 99u; // Tincal (ingredient 2)
+      tincal.category = command_session::NativeWorldObjectKind::manaArtifact;
+      tincal.position = portal.arenaPosition;
+      tincal.magnitude = 1u;
+      const unsigned tincalId = reopenedMission.spawnWorldObject(std::move(tincal));
+      reopenedMission.step();
+      ++totalFrames;
+      for (unsigned d = 0; d < 8; ++d) {
+        if (const auto ms = reopenedMission.missionStatus();
+            ms && ms->pausedForDialogue && ms->pendingDialogue) {
+          reopenedMission.acknowledgeMissionDialogue(ms->pendingDialogue->eventId);
+        } else {
+          break;
+        }
+      }
+      const auto &droppedObj = reopenedMission.committed().native.worldObjects.at(tincalId);
+      require(droppedObj.active && !(droppedObj.position == portal.arenaPosition),
+              "ingredient spawned on open portal tile was not nudged onto adjacent cell");
+      const auto &pDims0 = reopenedMission.committed().world.dimensions;
+      const game::Point pickupStart{
+          std::clamp(droppedObj.position.x - 2, 2, std::max(2, pDims0.x - 3)),
+          droppedObj.position.y,
+          droppedObj.position.z};
+      require(reopenedMission.missionSession()->relocateActor("Cornelius", pickupStart),
+              "failed to relocate Cornelius near adjacent dropped ingredient");
+      reopenedMission.centerCameraOnCell(
+          {droppedObj.position.x, droppedObj.position.y, droppedObj.position.z});
+      const auto ingScreen = reopenedMission.projectCellToScreen(
+          {droppedObj.position.x, droppedObj.position.y, droppedObj.position.z});
+      require(ingScreen.has_value(), "failed to project dropped ingredient beside portal");
+      const int ix = int(std::round(ingScreen->x()));
+      const int iy = int(std::round(ingScreen->y())) - 6;
+      const auto ingHint = scene::resolveEncounterHoverHint(reopenedMission, ix, iy, true);
+      require(ingHint.cursor == hud::CursorKind::pickupObject &&
+                  ingHint.label.startsWith(QStringLiteral("Collect")),
+              "hover hint for ingredient beside open portal was hijacked by portal");
+      const auto ingOrder = reopenedMission.requestOrder(mb0->wizard, ix, iy);
+      require(ingOrder.has_value(), "requestOrder on ingredient beside open portal rejected");
+      for (unsigned t = 0; t < 160; ++t) {
+        reopenedMission.step();
+        ++totalFrames;
+        if (const auto ms = reopenedMission.missionStatus();
+            ms && ms->pausedForDialogue && ms->pendingDialogue) {
+          reopenedMission.acknowledgeMissionDialogue(ms->pendingDialogue->eventId);
+        }
+        if (!reopenedMission.committed().native.worldObjects.at(tincalId).active)
+          break;
+      }
+      require(!reopenedMission.committed().native.worldObjects.at(tincalId).active,
+              "right-clicking ingredient beside open portal did not collect it");
+      require(reopenedMission.missionSession()->awardedIngredients().count(2u) == 1u,
+              "collecting dropped Tincal beside open portal did not award ingredient 2");
+      require(reopenedMission.battle()->result == scene::BattleResult::playing &&
+                  !reopenedMission.missionStatus()->exitedViaPortal,
+              "collecting ingredient beside open portal prematurely exited mission");
+    }
     // Place Cornelius 3 cells away from the open portal so we test real right-click walk-in.
     const auto &pDims = reopenedMission.committed().world.dimensions;
     const game::Point walkStart{

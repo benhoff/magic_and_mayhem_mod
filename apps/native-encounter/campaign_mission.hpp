@@ -423,6 +423,7 @@ private:
   void spawnHermesForDialogue(const game::ScenarioDialogueAction &dlg);
   void dispatchHermesDeparture(const game::ScenarioDialogueAction &dlg);
   void syncItemsAndPortals();
+  void relocateCollectibleItemsOffOpenPortals();
   void capturePlayerPortalEntry();
   void advancePortalEntryAnimations();
   void advancePendingInteractions();

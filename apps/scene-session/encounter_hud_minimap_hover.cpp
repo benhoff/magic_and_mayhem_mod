@@ -169,7 +169,12 @@ EncounterHoverHint resolveEncounterHoverHint(const EncounterScene &scene, int x,
       return hint;
     }
   }
-  if (const auto portal = scene.pickPortal(x, y)) {
+  const auto portal = scene.pickPortal(x, y);
+  const auto obj = scene.pickWorldObject(x, y);
+  const bool preferObjOverPortal =
+      obj.has_value() &&
+      (!portal.has_value() || scene.prefersWorldObjectOverPortal(x, y, *obj, *portal));
+  if (portal && !preferObjOverPortal) {
     hint.cursor = hasFriendlySelection ? hud::CursorKind::move : hud::CursorKind::select;
     hint.label = portal->locationName.empty()
                      ? QStringLiteral("Enter Open Mission Portal")
@@ -177,33 +182,35 @@ EncounterHoverHint resolveEncounterHoverHint(const EncounterScene &scene, int x,
                            .arg(QString::fromStdString(portal->locationName));
     return hint;
   }
-  if (const auto door = scene.pickDoor(x, y)) {
-    const QString doorName = door->name.empty()
-                                 ? QStringLiteral("Gate")
-                                 : QString::fromStdString(door->name);
-    if (door->state == game::DoorState::open || door->state == game::DoorState::opening) {
-      hint.cursor = hasFriendlySelection ? hud::CursorKind::openChest : hud::CursorKind::select;
-      hint.label = QStringLiteral("Close %1").arg(doorName);
-    } else if (door->lockMode == game::DoorLockMode::scriptSealed) {
-      hint.cursor = hud::CursorKind::invalidTarget;
-      hint.label = QStringLiteral("%1 (Sealed)").arg(doorName);
-    } else if (door->lockMode == game::DoorLockMode::keyObject && door->requiredObjectNum) {
-      const bool hasKey = scene.missionSession() &&
-                          scene.missionSession()->actorHasDoorKey(0u, *door->requiredObjectNum);
-      if (hasKey) {
+  if (!preferObjOverPortal) {
+    if (const auto door = scene.pickDoor(x, y)) {
+      const QString doorName = door->name.empty()
+                                   ? QStringLiteral("Gate")
+                                   : QString::fromStdString(door->name);
+      if (door->state == game::DoorState::open || door->state == game::DoorState::opening) {
         hint.cursor = hasFriendlySelection ? hud::CursorKind::openChest : hud::CursorKind::select;
-        hint.label = QStringLiteral("Unlock & Open %1").arg(doorName);
-      } else {
+        hint.label = QStringLiteral("Close %1").arg(doorName);
+      } else if (door->lockMode == game::DoorLockMode::scriptSealed) {
         hint.cursor = hud::CursorKind::invalidTarget;
-        hint.label = QStringLiteral("%1 (Locked — Key Required)").arg(doorName);
+        hint.label = QStringLiteral("%1 (Sealed)").arg(doorName);
+      } else if (door->lockMode == game::DoorLockMode::keyObject && door->requiredObjectNum) {
+        const bool hasKey = scene.missionSession() &&
+                            scene.missionSession()->actorHasDoorKey(0u, *door->requiredObjectNum);
+        if (hasKey) {
+          hint.cursor = hasFriendlySelection ? hud::CursorKind::openChest : hud::CursorKind::select;
+          hint.label = QStringLiteral("Unlock & Open %1").arg(doorName);
+        } else {
+          hint.cursor = hud::CursorKind::invalidTarget;
+          hint.label = QStringLiteral("%1 (Locked — Key Required)").arg(doorName);
+        }
+      } else {
+        hint.cursor = hasFriendlySelection ? hud::CursorKind::openChest : hud::CursorKind::select;
+        hint.label = QStringLiteral("Open %1").arg(doorName);
       }
-    } else {
-      hint.cursor = hasFriendlySelection ? hud::CursorKind::openChest : hud::CursorKind::select;
-      hint.label = QStringLiteral("Open %1").arg(doorName);
+      return hint;
     }
-    return hint;
   }
-  if (const auto obj = scene.pickWorldObject(x, y)) {
+  if (obj) {
     if (obj->destructible) {
       hint.cursor = hud::CursorKind::attack;
       hint.label = obj->maximumHealth > 0

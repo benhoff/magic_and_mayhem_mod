@@ -454,6 +454,11 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
     if (a.ai.slot < aux->actorArtifacts.size())
       aux->actorArtifacts[a.ai.slot].clear();
     restoreGlassesSightIfNeeded(a.ai.slot);
+    // Exact Chaos.exe 0x0051f616 -> 0x005137d0 -> 0x00469000:
+    // on non-quiet, non-illusion death, drop carried inventory items (campaign
+    // relics/ingredients > 96 first, then remaining items) via FindDropCell.
+    if (a.block7c == 0u && !(source == a.ai.owner && sourceSlot < 0))
+      (void)dropActorInventoryOnDeath(c, *p, a, /*skipManaSpriteInMp=*/false);
     bool triggerLucifer = false;
     unsigned luciferSrc = a.ai.slot;
     unsigned luciferOwner = unsigned(std::max(0, a.ai.owner));

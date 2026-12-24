@@ -211,13 +211,23 @@ EncounterScene::requestGroup(const std::vector<SceneIdentity> &members, int x, i
     return *target;
   }
 
-  // Interactive open mission portal click: move selected unit(s) onto the
-  // portal stand so Cornelius walks into it and completes the mission.
+  // Interactive open mission portal, door, or world-object click.
+  // When both a collectible/interactive world object and an open portal match
+  // the pointer, disambiguate via exact ground column and screen proximity
+  // (breaking ties in favor of the world object so pickups beside or on a
+  // portal can be collected without prematurely triggering portal exit).
   if (directive != Directive::guard && directive != Directive::patrol) {
-    if (const auto portal = pickPortal(x, y)) {
-      game::Point goal{portal->arenaPosition.x, portal->arenaPosition.y, portal->arenaPosition.z};
+    const auto portalHit = pickPortal(x, y);
+    const auto objHit = pickWorldObject(x, y);
+    const bool preferObjOverPortal =
+        objHit.has_value() &&
+        (!portalHit.has_value() || prefersWorldObjectOverPortal(x, y, *objHit, *portalHit));
+
+    if (portalHit && !preferObjOverPortal) {
+      game::Point goal{portalHit->arenaPosition.x, portalHit->arenaPosition.y,
+                       portalHit->arenaPosition.z};
       if (mission_) {
-        if (const auto entry = mission_->resolvePortalEntryStand(*portal))
+        if (const auto entry = mission_->resolvePortalEntryStand(*portalHit))
           goal = {entry->x, entry->y, entry->z};
         else if (const auto stand = resolveStandAtColumn(goal.x, goal.y))
           goal = *stand;
@@ -231,7 +241,7 @@ EncounterScene::requestGroup(const std::vector<SceneIdentity> &members, int x, i
 
     // Interactive door / gate click: toggle immediately if already adjacent,
     // otherwise move to the nearest walkable stand beside the doorway and toggle on arrival.
-    if (mission_) {
+    if (mission_ && !preferObjOverPortal) {
       if (const auto door = pickDoor(x, y); door && door->state != game::DoorState::destroyed) {
         if (!queued)
           clearDestructibleTargets(members);
@@ -264,7 +274,8 @@ EncounterScene::requestGroup(const std::vector<SceneIdentity> &members, int x, i
 
     // Interactive world object or map item click (chest, mana shard, ingredient,
     // talisman, food, or destructible crate/barrel).
-    if (const auto obj = pickWorldObject(x, y)) {
+    if (objHit) {
+      const auto &obj = objHit;
       const auto resolved =
           resolveInteractionStand(state, members.front().slot, obj->position, obj->destructible);
       const game::Point goal = resolved ? *resolved : obj->position;
@@ -881,7 +892,7 @@ std::optional<encounter::MissionPortal> EncounterScene::pickPortal(int x, int y)
     return {};
 
   const render::Pe32IsoCamera cam = pe32IsoCamera();
-  const int pickTol = std::min(32, std::max(1, pe32SelectTolerance_));
+  const int pickTol = std::min(24, std::max(1, pe32SelectTolerance_));
   const auto ground = pickedStand(x, y);
   std::optional<encounter::MissionPortal> best;
   double bestDistSq = double(pickTol) * double(pickTol);
@@ -893,20 +904,15 @@ std::optional<encounter::MissionPortal> EncounterScene::pickPortal(int x, int y)
         cam, portal.arenaPosition.x, portal.arenaPosition.y, portal.arenaPosition.z,
         dims.x, dims.y);
     const render::Pe32ScreenPoint target{p.x, p.y - 6};
-    auto wrappedAbs = [](int a, int b, int span) {
-      int delta = std::abs(a - b);
-      return span > 0 ? std::min(delta, span - delta) : delta;
-    };
-    const bool nearGround =
-        ground.has_value() &&
-        std::max(wrappedAbs(ground->x, portal.arenaPosition.x, dims.x),
-                 wrappedAbs(ground->y, portal.arenaPosition.y, dims.y)) <= 1;
-    if (!nearGround && !render::pe32IsWithinSelectTolerance({x, y}, target, pickTol))
+    const bool exactColumn =
+        ground.has_value() && ground->x == portal.arenaPosition.x &&
+        ground->y == portal.arenaPosition.y;
+    if (!exactColumn && !render::pe32IsWithinSelectTolerance({x, y}, target, pickTol))
       continue;
     const double dx = double(x) - double(target.x);
     const double dy = double(y) - double(target.y);
     double distSq = dx * dx + dy * dy;
-    if (nearGround) {
+    if (exactColumn) {
       distSq = std::min(distSq, 1.0);
     }
     if (distSq <= bestDistSq) {
@@ -915,6 +921,38 @@ std::optional<encounter::MissionPortal> EncounterScene::pickPortal(int x, int y)
     }
   }
   return best;
+}
+
+bool EncounterScene::prefersWorldObjectOverPortal(
+    int x, int y, const PickedWorldObject &obj,
+    const encounter::MissionPortal &portal) const {
+  const auto &state = committed();
+  const auto dims = state.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+    return true;
+  const auto ground = pickedStand(x, y);
+  const bool exactObj =
+      ground.has_value() && ground->x == obj.position.x && ground->y == obj.position.y;
+  const bool exactPortal =
+      ground.has_value() && ground->x == portal.arenaPosition.x &&
+      ground->y == portal.arenaPosition.y;
+  if (exactObj)
+    return true;
+  if (exactPortal)
+    return false;
+  const render::Pe32IsoCamera cam = pe32IsoCamera();
+  const int objOffsetY =
+      (obj.source == EncounterWorldObjectSource::mapItem) ? -8 : -6;
+  const auto po = render::pe32ProjectTileCenter(
+      cam, obj.position.x, obj.position.y, obj.position.z, dims.x, dims.y);
+  const auto pp = render::pe32ProjectTileCenter(
+      cam, portal.arenaPosition.x, portal.arenaPosition.y, portal.arenaPosition.z,
+      dims.x, dims.y);
+  const double odx = double(x) - double(po.x);
+  const double ody = double(y) - double(po.y + objOffsetY);
+  const double pdx = double(x) - double(pp.x);
+  const double pdy = double(y) - double(pp.y - 6);
+  return (odx * odx + ody * ody) <= (pdx * pdx + pdy * pdy);
 }
 
 std::optional<game::DoorInstance> EncounterScene::pickDoor(int x, int y) const {

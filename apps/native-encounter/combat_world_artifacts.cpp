@@ -13,9 +13,9 @@
 
 namespace mnm::encounter {
 
-std::optional<cs::model::Cell> findArtifactDropCell(const cs::Continuation &c,
-                                                    const Profile &p,
-                                                    cs::model::Cell origin) {
+std::optional<cs::model::Cell> findArtifactDropCell(
+    const cs::Continuation &c, const Profile &p, cs::model::Cell origin,
+    std::optional<cs::model::Cell> excludedCell) {
   const auto dims = c.world.dimensions;
   const std::size_t expectedCells =
       dims.x > 0 && dims.y > 0 && dims.z > 0
@@ -52,6 +52,12 @@ std::optional<cs::model::Cell> findArtifactDropCell(const cs::Continuation &c,
         pr.belowFlagsB0 = p.native.terrain[below.kind].flags_b0;
       }
     }
+    if (excludedCell && excludedCell->x == cx && excludedCell->y == cy &&
+        excludedCell->z == cz) {
+      pr.hasObject = true;
+      pr.objectType = 0u;
+      return pr;
+    }
     for (const auto &obj : c.native.worldObjects) {
       if (!obj.active)
         continue;
@@ -68,6 +74,71 @@ std::optional<cs::model::Cell> findArtifactDropCell(const cs::Continuation &c,
     return std::nullopt;
   }
   return cs::model::Cell{x, y, z};
+}
+
+unsigned dropActorInventoryOnDeath(cs::Continuation &c, const Profile &p,
+                                   cs::model::AutonomousCreature &a,
+                                   bool skipManaSpriteInMp) {
+  // Exact Chaos.exe 0x005137d0 -> 0x00469000 (Creature::DropAllInventoryOnDeath):
+  // Pass 1 drops campaign relics & spell ingredients (kind > 96);
+  // Pass 2 drops all remaining carried items (skipping Mana Sprite 19 in MP).
+  unsigned droppedCount = 0u;
+  auto dropSlot = [&](cs::model::InventoryEntry &slot) {
+    if (!slot.available || slot.count == 0u)
+      return;
+    const unsigned kind = slot.kind;
+    bool onEmptyPedestal = false;
+    for (const auto &existing : c.native.worldObjects) {
+      if (existing.active &&
+          existing.objectType == game::kPe32PedestalObjectType &&
+          existing.magnitude == 0u && existing.position == a.ai.position) {
+        onEmptyPedestal = true;
+        break;
+      }
+    }
+    std::optional<cs::model::Cell> dropPos;
+    if (onEmptyPedestal) {
+      dropPos = a.ai.position;
+    } else {
+      dropPos = findArtifactDropCell(c, p, a.ai.position);
+      if (!dropPos && c.native.cells.empty())
+        dropPos = a.ai.position;
+    }
+    if (!dropPos)
+      return;
+    cs::NativeWorldObject dropped;
+    dropped.active = true;
+    dropped.objectType = kind;
+    dropped.category = (kind <= 6u && kind != 5u)
+                           ? cs::NativeWorldObjectKind::food
+                           : cs::NativeWorldObjectKind::manaArtifact;
+    dropped.position = *dropPos;
+    dropped.magnitude = slot.magnitude;
+    dropped.spellGrant = 0u;
+    const auto res = spawnWorldObjectOrTriggerPedestal(
+        c, p, std::move(dropped), /*checkPedestalFlag=*/onEmptyPedestal,
+        slot.count);
+    if (res.spawned || res.triggeredPedestal) {
+      slot.available = 0u;
+      slot.kind = 0u;
+      slot.magnitude = 0u;
+      slot.count = 0u;
+      if (a.inventoryCount > 0u)
+        --a.inventoryCount;
+      ++droppedCount;
+    }
+  };
+  for (auto &slot : a.inventory) {
+    if (slot.available && slot.count > 0u && slot.kind > 96u)
+      dropSlot(slot);
+  }
+  for (auto &slot : a.inventory) {
+    if (slot.available && slot.count > 0u &&
+        !(skipManaSpriteInMp && slot.kind == 19u)) {
+      dropSlot(slot);
+    }
+  }
+  return droppedCount;
 }
 
 SpawnOrPedestalResult spawnWorldObjectOrTriggerPedestal(
@@ -308,6 +379,18 @@ bool Combat::deliverItemToWizard(m::AutonomousCreature &wiz, unsigned objectType
   }
   if (kind == game::Pe32ObjectDispatchKind::campaignRelic) {
     const bool stored = addToInventory(wiz, objectType, magnitude > 0u ? magnitude : 1u, 1u);
+    if (stored && objectType >= 97u && objectType <= 117u && c.native.wizards) {
+      const unsigned ingId = objectType - 97u;
+      for (auto &ctrl : c.native.wizards->controllers) {
+        if (ctrl.actor == wiz.ai.slot) {
+          ctrl.spellbook.ingredients[ingId] =
+              std::min(99u, ctrl.spellbook.ingredients[ingId] + 1u);
+          if (ctrl.spellbook.enabled)
+            cs::recomputeWizardSpellbook(ctrl, c.native.wizards->ingredientRecipes);
+          break;
+        }
+      }
+    }
     if (magnitude > 0u || spellGrant > 0u)
       grantOwnerMana(wiz.ai.owner, magnitude, spellGrant);
     if (stored && spawnVisual) {
