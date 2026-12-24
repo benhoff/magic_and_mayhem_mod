@@ -143,6 +143,24 @@ class Combat {
   void pulseLureAura(m::AutonomousCreature &a);
   void forceOrnithopterLanding(m::AutonomousCreature &a);
   void releaseUpkeepContribution(const m::AutonomousCreature &a);
+  void recordActionCue(const m::AutonomousCreature &a, m::ActionCue cueKind);
+  void handleHellHoundDeathBlast(m::AutonomousCreature &a, int power, unsigned dropoff);
+  void handlePhoenixDeathFireWave(m::AutonomousCreature &a);
+  void prepareAutonomyInteraction(m::AutonomousCreature &a);
+  void useAutonomyInventoryItem(m::AutonomousCreature &a, m::InventoryEntry &entry);
+  void refreshAutonomyInventory(unsigned slot);
+  static void bindActionCallbacks(const std::shared_ptr<Combat> &self,
+                                  cs::NativeConsequences &f);
+  static void bindRangedAndFlightServices(const std::shared_ptr<Combat> &self,
+                                          cs::NativeConsequences &f);
+  static void bindMovementAndSegmentServices(const std::shared_ptr<Combat> &self,
+                                             cs::NativeConsequences &f);
+  static void bindMaintenanceServices(const std::shared_ptr<Combat> &self,
+                                      cs::NativeConsequences &f);
+  static void bindDeathServices(const std::shared_ptr<Combat> &self,
+                                cs::NativeConsequences &f);
+  static void bindAutonomyServices(const std::shared_ptr<Combat> &self,
+                                   cs::NativeConsequences &f);
   bool isEnemyOwner(int owner) const;
   int effectiveAttackerOwner(const m::AutonomousCreature &atk) const;
   unsigned actorIntelligence(const m::AutonomousCreature &a) const;

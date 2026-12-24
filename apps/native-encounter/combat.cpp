@@ -308,17 +308,9 @@ Combat::Combat(cs::Continuation &state, std::shared_ptr<const Profile> profile)
   }
 }
 
-cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
-  // Top-down Chaos.exe VA provider matrix (see research/runtime/native-encounter-provider-spell-matrix.md):
-  // Every callback below is mapped to its exact Chaos.exe VA and classified as:
-  //   [IMPL]        implemented directly here or unconditionally bound in apps/command-session/native_providers.cpp
-  //   [ALT-PHASE]   implemented in an explicit encounter/campaign phase (advanceWorldObjects / DoorGateSystem)
-  //   [OMITTED]     intentionally omitted with static PE32 proof (pure VFX / UI marker / debug log / legacy AI cache)
-  //   (0 remaining gameplay gaps in Combat::services().)
-  cs::NativeConsequences f;
-  f.bindCommands = [self](auto &context) { self->commands = &context; };
+void Combat::bindActionCallbacks(const std::shared_ptr<Combat> &self,
+                                 cs::NativeConsequences &f) {
   auto noop = [](auto &) {};
-  auto no = [](auto &) { return false; };
   // [IMPL] 0x00516fd0 (Creature::HasAdjacentHostileForRenewal): orderMove (0x0050fc2e) &
   // orderTarget (0x0050aea6) check visible adjacent hostiles within 0x0050bd60 reach to set
   // routeRenewal + 10-tick disengage turn cooldown.
@@ -343,7 +335,7 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
       self->health(target, m::Entry::defendedDamage, int(amount), owner, -1, true);
   };
   f.damage = [self](auto &a, int amount, int owner, unsigned source) {
-    self->health(a,m::Entry::defendedDamage,amount,owner,int(source));
+    self->health(a, m::Entry::defendedDamage, amount, owner, int(source));
   };
   f.callbacks.stun = [self](auto &a, unsigned d, unsigned mode) {
     self->stun(a, d, mode);
@@ -352,23 +344,7 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
     return self->findRangedOpponent(a);
   };
   f.callbacks.cue = [self](auto &a, auto cueKind, unsigned) {
-    self->count(5);
-    // Exact Chaos.exe vocalization cues:
-    //   interaction (0x0050f090 action 6 event 3 -> 0x00570a90 taunt, auxArg = 1)
-    //   strike      (0x0050e90a / 0x005170e0 event 3 melee vocalization, auxArg = 2)
-    //   pain        (0x0050f71c stun action event 3 pain vocalization, auxArg = 3)
-    unsigned auxKind = 0u;
-    if (cueKind == m::ActionCue::interaction)
-      auxKind = 1u;
-    else if (cueKind == m::ActionCue::strike)
-      auxKind = 2u;
-    else if (cueKind == m::ActionCue::pain)
-      auxKind = 3u;
-    if (auxKind != 0u) {
-      recordSimulationCue(
-          self->c, {0u, self->c.native.tick, SimulationCueKind::actionAudio,
-                    unsigned(a.ai.type), a.ai.slot, auxKind, a.ai.position});
-    }
+    self->recordActionCue(a, cueKind);
   };
   f.callbacks.effect = [self](auto &a, unsigned soundId, auto pos) {
     self->count(5);
@@ -405,6 +381,10 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
     self->releaseEffectToken(token);
   };
   f.callbacks.interactionHit = [self](auto &a) { self->handleInteractionHit(a); };
+}
+
+void Combat::bindRangedAndFlightServices(const std::shared_ptr<Combat> &self,
+                                         cs::NativeConsequences &f) {
   f.behavior.blocked = [](auto &a) { return a.ai.incoming != 0; };
   f.behavior.rangedOpponent = [self](auto &a) {
     return self->findRangedOpponent(a);
@@ -433,12 +413,12 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
     if (damage)
       self->typedDamage(a, int(damage), DamageKind::fall, owner, -1, notify);
   };
-  if (c.native.wizards) {
-    f.worldWork = [self](auto &) { self->advancePreCreatureSystems(); };
-    f.postCreatureWorldWork = [self](auto &) { self->advancePostCreatureSystems(); };
-  } else {
-    f.worldWork = [self](auto &) { self->advanceWorldSystems(); };
-  }
+}
+
+void Combat::bindMovementAndSegmentServices(const std::shared_ptr<Combat> &self,
+                                            cs::NativeConsequences &f) {
+  auto noop = [](auto &) {};
+  auto no = [](auto &) { return false; };
   // [IMPL] 0x00517580 (Creature::CheckMotionOpponentResponse): unconditionally overridden by
   // NativeContext::bodyProviders (apps/command-session/native_providers.cpp) with model::motionOpponentResponse.
   f.motion.response = no;
@@ -468,12 +448,13 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
   // stepping onto active SPELL_58 fire tile ignites creature (+0x744/+0x748/+0x74c), and
   // stepping onto a crushable terrain tile (+0xc8 != -1) morphs cell.kind + flags in-place.
   f.completion.terrain = [self](auto &a) { self->checkStepTileFireAndCrush(a); };
-  if (c.native.ownerPlanner && c.native.ownerPlanner->grouped &&
-      c.native.ownerPlanner->grouped->replanning &&
-      c.native.ownerPlanner->grouped->replanning->eventInputs)
+  if (self->c.native.ownerPlanner && self->c.native.ownerPlanner->grouped &&
+      self->c.native.ownerPlanner->grouped->replanning &&
+      self->c.native.ownerPlanner->grouped->replanning->eventInputs) {
     f.completion.score = [self](unsigned type, float ratio) {
       return m::contributionAccount(self->p->taskCredit, type, 0, 0, 0, 0, ratio);
     };
+  }
   // [IMPL] 0x0050ed80 (Creature::TryAdjacentHazardOrObstacleInteract) + 0x0050ef94 species table:
   // checks adjacent flag-0x20 obstacle / destructible / Gooey Blob (EffectType 0x1a) to pause 10 or strike (action 18).
   f.movement.fallback = [self](auto &a) {
@@ -502,6 +483,11 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
   // [ALT-PHASE] 0x0050f850 (0x005103d8 -> 0x004f35d0): post-landing adjacent door/key unlock handled by DoorGateSystem.
   f.movement.refresh = noop;
   f.movement.remove = [self](auto &a) { self->remove(a); };
+}
+
+void Combat::bindMaintenanceServices(const std::shared_ptr<Combat> &self,
+                                     cs::NativeConsequences &f) {
+  auto noop = [](auto &) {};
   // [OMITTED] 0x00509e59..0x00509eb3 (0x00464b30/0x00464c10/0x00464d70): raw ANI frame-pointer bounds guard;
   // NoCdAnimationController in native_providers.cpp maintains valid bounds on every tick.
   f.maintenance.repairAnimation = noop;
@@ -574,108 +560,16 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
     mt.animation889 = 0u;
     mt.animation8bd = 0u;
   };
+}
+
+void Combat::bindDeathServices(const std::shared_ptr<Combat> &self,
+                               cs::NativeConsequences &f) {
   f.death.remove = [self](auto &a) { self->remove(a); };
   f.death.explode = [self](auto &a, int power, unsigned dropoff) {
-    // Exact Chaos.exe 0x0050d601..0x0050d62e -> 0x00520100(min(150, status78c*Data1+Damage), SpellStrength):
-    // Hell Hound (type == 8) death blast damages living creatures (including allies under originalRules)
-    // across radius = max(2, power / dropoff) and removes the exploded creature without a corpse.
-    if (self->c.native.wizards) {
-      const auto &ws = *self->c.native.wizards;
-      const auto origin = a.ai.position;
-      const int owner = a.ai.owner;
-      const unsigned slot = a.ai.slot;
-      const int effPower = std::min(150, std::max(0, power));
-      const unsigned effDropoff = std::max<unsigned>(1u, dropoff);
-      const unsigned rad = std::max<unsigned>(2u, unsigned(effPower) / effDropoff);
-      triggerSpellAreaBlast(
-          self->c,
-          [self](m::AutonomousCreature &victim, int d, int own, unsigned src) {
-            self->health(victim, m::Entry::defendedDamage, d, own, int(src), true);
-          },
-          slot, owner, origin, rad, effPower,
-          /*affectAllies=*/ws.economy.originalRules, /*affectWizards=*/true,
-          /*applyBurn=*/true, self->p.get());
-      self->remove(a);
-    } else {
-      self->aoeDeathBurst(a, std::max(1, power), DamageKind::magic);
-    }
+    self->handleHellHoundDeathBlast(a, power, dropoff);
   };
   f.death.specialRemoval = [self](auto &a) {
-    // Exact Chaos.exe 0x0050d63c -> 0x005141e0 (Phoenix type == 6 death fire wave):
-    // banishes Phoenix (0x00520100(0, 0x14)), then launches mode-1 Fire blast wave at
-    // (x, y, z+1) with power = (SPELL[58].Radius * 5 + 15) * 4 and dropoff = 20 (0x14).
-    const auto origin = a.ai.position;
-    const int owner = a.ai.owner;
-    const unsigned slot = a.ai.slot;
-    const auto dims = self->c.world.dimensions;
-    self->remove(a);
-    if (self->c.native.wizards) {
-      auto &ws = *self->c.native.wizards;
-      const unsigned spell58Rad =
-          (ws.spellMeta.size() > 58u && ws.spellMeta[58u].radius > 0u)
-              ? ws.spellMeta[58u].radius
-              : 3u;
-      const int wavePower = int((spell58Rad * 5u + 15u) << 2);
-      constexpr unsigned waveDropoff = 20u;
-      const unsigned rad = std::max<unsigned>(2u, unsigned(wavePower) / waveDropoff);
-      const m::Cell center{origin.x, origin.y, std::min(dims.z - 1, origin.z + 1)};
-      for (auto &other : self->c.world.creatures) {
-        if (!other.ai.active || !other.ai.health || other.ai.slot == slot)
-          continue;
-        if (!ws.economy.originalRules &&
-            self->c.world.relation.at(unsigned(owner))
-                    .at(unsigned(other.ai.owner)) != 0) {
-          continue;
-        }
-        const int dist = m::creatureDistance(center, other.ai.position, dims);
-        if (dist <= int(rad)) {
-          const int dmg = std::max(1, wavePower - dist * int(waveDropoff));
-          self->typedDamage(other, dmg, DamageKind::fire, owner, int(slot),
-                            true, /*igniteOnFire=*/true);
-        }
-      }
-      // Spawn ground SPELL_58 Fire hazard at Phoenix death cell when an effect slot is available.
-      auto freeIt = std::find_if(ws.effects.begin(), ws.effects.end(),
-                                 [](const auto &ef) { return !ef.active; });
-      if (freeIt != ws.effects.end()) {
-        const unsigned prevGen = freeIt->generation;
-        *freeIt = {};
-        freeIt->generation = prevGen + 1u;
-        if (freeIt->generation == 0u)
-          freeIt->generation = 1u;
-        freeIt->active = true;
-        freeIt->spell = 58u;
-        freeIt->movement.candidate = reconstruction::NoCreature;
-        cs::NativeExtendedEffect ex{};
-        ex.kind = cs::NativeExtendedEffectKind::persistentZone;
-        ex.source = slot;
-        ex.target = UINT32_MAX;
-        ex.owner = unsigned(std::max(0, owner));
-        ex.origin = origin;
-        ex.aim = origin;
-        ex.radius = spell58Rad;
-        ex.damage = (ws.spellMeta.size() > 58u && ws.spellMeta[58u].damage > 0)
-                        ? ws.spellMeta[58u].damage
-                        : 10;
-        ex.strength = (ws.spellMeta.size() > 58u && ws.spellMeta[58u].strength > 0)
-                          ? ws.spellMeta[58u].strength
-                          : 25;
-        ex.remainingTicks = 120u;
-        ex.pulseInterval = 12u;
-        ex.trailCells.push_back(origin);
-        freeIt->extended = std::move(ex);
-      }
-    } else {
-      for (auto &other : self->c.world.creatures) {
-        if (!other.ai.active || !other.ai.health || other.ai.slot == slot)
-          continue;
-        if (self->c.world.relation.at(unsigned(owner))
-                .at(unsigned(other.ai.owner)) != 0)
-          continue;
-        if (m::creatureDistance(origin, other.ai.position, dims) <= 6)
-          self->typedDamage(other, 35, DamageKind::fire, owner, int(slot), true);
-      }
-    }
+    self->handlePhoenixDeathFireWave(a);
   };
   f.death.registerCorpse = [self](auto &a) { self->recordCorpse(a); };
   // [IMPL] 0x0052af60 (CreatureManager::UnregisterCorpseListAndFlag): remove decayed corpse (corpseB == 4).
@@ -686,6 +580,10 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
     cs::NativeCreatureGeometry g(self->c, self->p->native);
     g.reserve(a, q, false);
   };
+}
+
+void Combat::bindAutonomyServices(const std::shared_ptr<Combat> &self,
+                                  cs::NativeConsequences &f) {
   f.autonomy.geometry.hazardOffsets = m::originalHazardOffsets;
   f.autonomy.geometry.escapeOffsets = m::originalEscapeOffsets;
   f.autonomy.geometry.retreatOffsets = m::originalRetreatOffsets;
@@ -701,45 +599,21 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
     return g.legal(a, to) && g.line(a, from, to);
   };
   f.autonomy.geometry.lineOfSight = [self](const auto &a, auto target) {
-    if(!self->c.native.ownerVisibility)return true;
-    return cs::nativePointSight(self->c,self->p->native,a.ai.slot,target);
+    if (!self->c.native.ownerVisibility)
+      return true;
+    return cs::nativePointSight(self->c, self->p->native, a.ai.slot, target);
   };
   f.autonomy.geometry.threatReaches = [self](const auto &a, const auto &threat) {
     return self->threatReachesActor(a, threat);
   };
   f.autonomy.prepareInteraction = [self](auto &a) {
-    a.ai.marker = 0u;
-    a.routePhase = 0u;
-    self->c.execution.at(a.ai.slot).displacementActive = 0u;
-    if (a.ai.target >= 0 && unsigned(a.ai.target) < self->c.world.creatures.size()) {
-      self->orientActorToward(a, self->c.world.creatures.at(unsigned(a.ai.target)).ai.position);
-    }
+    self->prepareAutonomyInteraction(a);
   };
   f.autonomy.useInventory = [self](auto &a, auto &entry) {
-    if (!entry.available || !entry.count)
-      return;
-    if (entry.kind <= 6 && entry.magnitude > 0) {
-      self->health(a, m::Entry::signedHealth, int(entry.magnitude),
-                   a.ai.owner, int(a.ai.slot), false);
-    } else if (entry.kind == 19 && entry.magnitude > 0) {
-      self->grantOwnerMana(a.ai.owner, entry.magnitude, 0);
-    }
-    --entry.count;
-    self->count(5);
+    self->useAutonomyInventoryItem(a, entry);
   };
   f.autonomy.refreshInventory = [self](unsigned slot) {
-    if (slot >= self->c.world.creatures.size())
-      return;
-    auto &actor = self->c.world.creatures[slot];
-    std::uint32_t liveItems = 0u;
-    for (auto &entry : actor.inventory) {
-      if (entry.available && entry.count > 0u)
-        ++liveItems;
-      else if (entry.count == 0u)
-        entry.available = 0u;
-    }
-    actor.inventoryCount = liveItems;
-    self->c.execution.at(slot).dirtyValue = 1u;
+    self->refreshAutonomyInventory(slot);
   };
   f.autonomy.orient = [self](m::Cell target) {
     if (!self->c.world.creatures.empty()) {
@@ -751,6 +625,29 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
   f.autonomy.changeHealth = [self](auto &a, int n) {
     self->health(a, m::Entry::signedHealth, n);
   };
+}
+
+cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
+  // Top-down Chaos.exe VA provider matrix (see research/runtime/native-encounter-provider-spell-matrix.md):
+  // Every callback below is mapped to its exact Chaos.exe VA and classified as:
+  //   [IMPL]        implemented directly here or unconditionally bound in apps/command-session/native_providers.cpp
+  //   [ALT-PHASE]   implemented in an explicit encounter/campaign phase (advanceWorldObjects / DoorGateSystem)
+  //   [OMITTED]     intentionally omitted with static PE32 proof (pure VFX / UI marker / debug log / legacy AI cache)
+  //   (0 remaining gameplay gaps in Combat::services().)
+  cs::NativeConsequences f;
+  f.bindCommands = [self](auto &context) { self->commands = &context; };
+  bindActionCallbacks(self, f);
+  bindRangedAndFlightServices(self, f);
+  if (c.native.wizards) {
+    f.worldWork = [self](auto &) { self->advancePreCreatureSystems(); };
+    f.postCreatureWorldWork = [self](auto &) { self->advancePostCreatureSystems(); };
+  } else {
+    f.worldWork = [self](auto &) { self->advanceWorldSystems(); };
+  }
+  bindMovementAndSegmentServices(self, f);
+  bindMaintenanceServices(self, f);
+  bindDeathServices(self, f);
+  bindAutonomyServices(self, f);
   f.region = [self](const auto &a) { return self->resolveActorRegion(a); };
   f.ownerWork = [self](auto &a) { self->runStrategicCreatureWork(a); };
   return f;

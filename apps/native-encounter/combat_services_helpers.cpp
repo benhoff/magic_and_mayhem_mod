@@ -625,4 +625,159 @@ void Combat::runStrategicCreatureWork(m::AutonomousCreature &a) {
     exec.roamRange = savedRoamRange;
 }
 
+void Combat::recordActionCue(const m::AutonomousCreature &a, m::ActionCue cueKind) {
+  count(5);
+  // Exact Chaos.exe vocalization cues:
+  //   interaction (0x0050f090 action 6 event 3 -> 0x00570a90 taunt, auxArg = 1)
+  //   strike      (0x0050e90a / 0x005170e0 event 3 melee vocalization, auxArg = 2)
+  //   pain        (0x0050f71c stun action event 3 pain vocalization, auxArg = 3)
+  unsigned auxKind = 0u;
+  if (cueKind == m::ActionCue::interaction)
+    auxKind = 1u;
+  else if (cueKind == m::ActionCue::strike)
+    auxKind = 2u;
+  else if (cueKind == m::ActionCue::pain)
+    auxKind = 3u;
+  if (auxKind != 0u) {
+    recordSimulationCue(c, {0u, c.native.tick, SimulationCueKind::actionAudio, unsigned(a.ai.type),
+                            a.ai.slot, auxKind, a.ai.position});
+  }
+}
+
+void Combat::handleHellHoundDeathBlast(m::AutonomousCreature &a, int power, unsigned dropoff) {
+  // Exact Chaos.exe 0x0050d601..0x0050d62e -> 0x00520100(min(150, status78c*Data1+Damage), SpellStrength):
+  // Hell Hound (type == 8) death blast damages living creatures (including allies under originalRules)
+  // across radius = max(2, power / dropoff) and removes the exploded creature without a corpse.
+  if (c.native.wizards) {
+    const auto &ws = *c.native.wizards;
+    const auto origin = a.ai.position;
+    const int owner = a.ai.owner;
+    const unsigned slot = a.ai.slot;
+    const int effPower = std::min(150, std::max(0, power));
+    const unsigned effDropoff = std::max<unsigned>(1u, dropoff);
+    const unsigned rad = std::max<unsigned>(2u, unsigned(effPower) / effDropoff);
+    triggerSpellAreaBlast(
+        c,
+        [this](m::AutonomousCreature &victim, int d, int own, unsigned src) {
+          health(victim, m::Entry::defendedDamage, d, own, int(src), true);
+        },
+        slot, owner, origin, rad, effPower,
+        /*affectAllies=*/ws.economy.originalRules, /*affectWizards=*/true,
+        /*applyBurn=*/true, p.get());
+    remove(a);
+  } else {
+    aoeDeathBurst(a, std::max(1, power), DamageKind::magic);
+  }
+}
+
+void Combat::handlePhoenixDeathFireWave(m::AutonomousCreature &a) {
+  // Exact Chaos.exe 0x0050d63c -> 0x005141e0 (Phoenix type == 6 death fire wave):
+  // banishes Phoenix (0x00520100(0, 0x14)), then launches mode-1 Fire blast wave at
+  // (x, y, z+1) with power = (SPELL[58].Radius * 5 + 15) * 4 and dropoff = 20 (0x14).
+  const auto origin = a.ai.position;
+  const int owner = a.ai.owner;
+  const unsigned slot = a.ai.slot;
+  const auto dims = c.world.dimensions;
+  remove(a);
+  if (c.native.wizards) {
+    auto &ws = *c.native.wizards;
+    const unsigned spell58Rad =
+        (ws.spellMeta.size() > 58u && ws.spellMeta[58u].radius > 0u) ? ws.spellMeta[58u].radius
+                                                                     : 3u;
+    const int wavePower = int((spell58Rad * 5u + 15u) << 2);
+    constexpr unsigned waveDropoff = 20u;
+    const unsigned rad = std::max<unsigned>(2u, unsigned(wavePower) / waveDropoff);
+    const m::Cell center{origin.x, origin.y, std::min(dims.z - 1, origin.z + 1)};
+    for (auto &other : c.world.creatures) {
+      if (!other.ai.active || !other.ai.health || other.ai.slot == slot)
+        continue;
+      if (!ws.economy.originalRules &&
+          c.world.relation.at(unsigned(owner)).at(unsigned(other.ai.owner)) != 0) {
+        continue;
+      }
+      const int dist = m::creatureDistance(center, other.ai.position, dims);
+      if (dist <= int(rad)) {
+        const int dmg = std::max(1, wavePower - dist * int(waveDropoff));
+        typedDamage(other, dmg, DamageKind::fire, owner, int(slot), true, /*igniteOnFire=*/true);
+      }
+    }
+    // Spawn ground SPELL_58 Fire hazard at Phoenix death cell when an effect slot is available.
+    auto freeIt = std::find_if(ws.effects.begin(), ws.effects.end(),
+                               [](const auto &ef) { return !ef.active; });
+    if (freeIt != ws.effects.end()) {
+      const unsigned prevGen = freeIt->generation;
+      *freeIt = {};
+      freeIt->generation = prevGen + 1u;
+      if (freeIt->generation == 0u)
+        freeIt->generation = 1u;
+      freeIt->active = true;
+      freeIt->spell = 58u;
+      freeIt->movement.candidate = reconstruction::NoCreature;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.source = slot;
+      ex.target = UINT32_MAX;
+      ex.owner = unsigned(std::max(0, owner));
+      ex.origin = origin;
+      ex.aim = origin;
+      ex.radius = spell58Rad;
+      ex.damage = (ws.spellMeta.size() > 58u && ws.spellMeta[58u].damage > 0)
+                      ? ws.spellMeta[58u].damage
+                      : 10;
+      ex.strength = (ws.spellMeta.size() > 58u && ws.spellMeta[58u].strength > 0)
+                        ? ws.spellMeta[58u].strength
+                        : 25;
+      ex.remainingTicks = 120u;
+      ex.pulseInterval = 12u;
+      ex.trailCells.push_back(origin);
+      freeIt->extended = std::move(ex);
+    }
+  } else {
+    for (auto &other : c.world.creatures) {
+      if (!other.ai.active || !other.ai.health || other.ai.slot == slot)
+        continue;
+      if (c.world.relation.at(unsigned(owner)).at(unsigned(other.ai.owner)) != 0)
+        continue;
+      if (m::creatureDistance(origin, other.ai.position, dims) <= 6)
+        typedDamage(other, 35, DamageKind::fire, owner, int(slot), true);
+    }
+  }
+}
+
+void Combat::prepareAutonomyInteraction(m::AutonomousCreature &a) {
+  a.ai.marker = 0u;
+  a.routePhase = 0u;
+  c.execution.at(a.ai.slot).displacementActive = 0u;
+  if (a.ai.target >= 0 && unsigned(a.ai.target) < c.world.creatures.size()) {
+    orientActorToward(a, c.world.creatures.at(unsigned(a.ai.target)).ai.position);
+  }
+}
+
+void Combat::useAutonomyInventoryItem(m::AutonomousCreature &a, m::InventoryEntry &entry) {
+  if (!entry.available || !entry.count)
+    return;
+  if (entry.kind <= 6 && entry.magnitude > 0) {
+    health(a, m::Entry::signedHealth, int(entry.magnitude), a.ai.owner, int(a.ai.slot), false);
+  } else if (entry.kind == 19 && entry.magnitude > 0) {
+    grantOwnerMana(a.ai.owner, entry.magnitude, 0);
+  }
+  --entry.count;
+  count(5);
+}
+
+void Combat::refreshAutonomyInventory(unsigned slot) {
+  if (slot >= c.world.creatures.size())
+    return;
+  auto &actor = c.world.creatures[slot];
+  std::uint32_t liveItems = 0u;
+  for (auto &entry : actor.inventory) {
+    if (entry.available && entry.count > 0u)
+      ++liveItems;
+    else if (entry.count == 0u)
+      entry.available = 0u;
+  }
+  actor.inventoryCount = liveItems;
+  c.execution.at(slot).dirtyValue = 1u;
+}
+
 } // namespace mnm::encounter::combat_detail
