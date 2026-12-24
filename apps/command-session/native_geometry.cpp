@@ -167,8 +167,29 @@ void NativeCreatureGeometry::reserve(const model::AutonomousCreature &a,model::C
   const auto baseIdx=index(state_,p);
   auto &base=state_.native.cells.at(baseIdx);
   if(add)base.links&=0xff7f;
-  // 0x5095ec..0x50961f, admitted empty auxiliary references/object columns.
-  else if(!base.kind&&base.occupant==0xffff&&!(base.flags&0x2000)&&state_.actions.objects.heads.at(baseIdx)==0xffff)base.links|=0x80;
+  // Exact Chaos.exe 0x005095ec..0x00509623 (512B-1K #116 G06/G07):
+  // set open-cell bit 0x80 only when base cell is air, unoccupied, has no
+  // corpse bit (0x2000), no attached effect/object head (+2), no active
+  // WorldObject at p (+6), and no active Magic Mist / smoke column (0x534520).
+  else if(!base.kind&&base.occupant==0xffff&&!(base.flags&0x2000)&&state_.actions.objects.heads.at(baseIdx)==0xffff){
+    bool clearOfObjectsAndSmoke=true;
+    for(const auto &obj:state_.native.worldObjects){
+      if(obj.active&&obj.position==p){clearOfObjectsAndSmoke=false;break;}
+    }
+    if(clearOfObjectsAndSmoke&&state_.native.wizards){
+      for(const auto &ef:state_.native.wizards->effects){
+        if(!ef.active||!ef.extended||ef.spell!=77u)continue;
+        if(ef.extended->kind!=NativeExtendedEffectKind::persistentZone)continue;
+        const int rad=int(std::max(1u,ef.extended->radius));
+        const int dx=mnm::game::pe32TorusSignedDelta(p.x,ef.extended->aim.x,d.x);
+        const int dy=mnm::game::pe32TorusSignedDelta(p.y,ef.extended->aim.y,d.y);
+        if(dx*dx+dy*dy<=rad*rad&&std::abs(p.z-ef.extended->aim.z)<=3){
+          clearOfObjectsAndSmoke=false;break;
+        }
+      }
+    }
+    if(clearOfObjectsAndSmoke)base.links|=0x80;
+  }
   if(keepSynced){
     syncCell(*slot,baseIdx);
     if(base.kind>=profile_.terrain.size())slot->terrainValid=false;

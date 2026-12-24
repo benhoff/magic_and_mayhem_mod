@@ -26,7 +26,9 @@ OwnerSourceGroupResult executeOwnerSourceGroupTask(
     const std::vector<int> &net, int percent, const std::vector<int> &threat,
     int &budget, bool allowWizardBystanders, bool commanderInDistress,
     bool applyWizardPriorityMultipliers,
-    const std::vector<bool> *actorRanged) {
+    const std::vector<bool> *actorRanged,
+    const std::vector<unsigned> *memberActiveTaskKind,
+    const std::vector<int> *actorSpeed) {
   validateOwnerMemoryGroups(task.groups, world.dimensions);
   const auto size = world.creatures.size();
   if (!size || size > 125 || members.empty() || members.size() > size ||
@@ -44,7 +46,10 @@ OwnerSourceGroupResult executeOwnerSourceGroupTask(
     const auto &a = world.creatures[id].ai;
     if (!a.active || !a.health || a.owner != int(owner))
       throw std::invalid_argument("owner source group inactive member");
-    if (a.kind != 1 || a.ranged || a.health > 46340)
+    const bool validMemberKind =
+        a.kind == 1 ||
+        (allowWizardBystanders && applyWizardPriorityMultipliers && a.kind == 0);
+    if (!validMemberKind || a.ranged || a.health > 46340)
       throw std::invalid_argument("owner group task ordinary source");
   }
   for (const auto &b : world.creatures)
@@ -119,25 +124,64 @@ OwnerSourceGroupResult executeOwnerSourceGroupTask(
   for (auto id : root.children)
     activeChildren += nodes[id].memoryKey < 0 || nodes[id].activity != 0;
   int minimum = INT_MAX, maximum = 0;
+  int maxNonWizSq = 0;
+  int minMeleeSq = INT_MAX, maxMeleeSq = 0;
+  int groupMarchSpeed = 0;
   for (auto id : members) {
-    const int d = square(world.creatures[id].ai.position, root.position,
-                         world.dimensions);
+    const auto &cr = world.creatures[id].ai;
+    const int d = square(cr.position, root.position, world.dimensions);
     minimum = std::min(minimum, d);
     maximum = std::max(maximum, d);
+    const bool isWiz = (cr.kind == 0);
+    const bool isRanged =
+        actorRanged && id < actorRanged->size() && (*actorRanged)[id];
+    if (!isWiz)
+      maxNonWizSq = std::max(maxNonWizSq, d);
+    if (!isWiz && !isRanged) {
+      minMeleeSq = std::min(minMeleeSq, d);
+      maxMeleeSq = std::max(maxMeleeSq, d);
+    }
+    if (actorSpeed && id < actorSpeed->size() && (*actorSpeed)[id] > 0) {
+      groupMarchSpeed = groupMarchSpeed == 0
+                            ? (*actorSpeed)[id]
+                            : std::min(groupMarchSpeed, (*actorSpeed)[id]);
+    }
   }
   if (minimum < 10 && !activeChildren)
     return out;
   const int near = int(std::sqrt(static_cast<long double>(minimum)));
   const int far = int(std::sqrt(static_cast<long double>(maximum)));
+  const int maxNonWiz = int(std::sqrt(static_cast<long double>(maxNonWizSq)));
   const int spread = far - near > int(members.size()) + 1
                          ? (far + near) * (far + near) / 4
                          : 0;
+  // Exact Chaos.exe 0x00432b30..0x00432bf0 (1-2KB #13 G07): wizard standoff
+  // band ((maxNonWiz + 3)^2) and melee cohesion band when wizard mode is active.
+  const int wizardStandOffSq =
+      (applyWizardPriorityMultipliers && maxNonWizSq > 0)
+          ? (maxNonWiz + 3) * (maxNonWiz + 3)
+          : 0;
+  int meleeHoldSq = spread;
+  if (applyWizardPriorityMultipliers && minMeleeSq < INT_MAX) {
+    const int minMelee = int(std::sqrt(static_cast<long double>(minMeleeSq)));
+    const int maxMelee = int(std::sqrt(static_cast<long double>(maxMeleeSq)));
+    meleeHoldSq = (maxMelee - minMelee > int(members.size()) + 1)
+                      ? (maxMelee + minMelee) * (maxMelee + minMelee) / 4
+                      : 0;
+  }
   out.continuing = true;
   std::vector<unsigned> assigned(size);
   for (unsigned i = 0; i < members.size(); ++i) {
     const auto &a = world.creatures[members[i]].ai;
     auto &order = out.orders[i];
     order.continuing = true;
+    // Exact Chaos.exe 0x00432c59 (1-2KB #13 G05): skip members that hold an
+    // active sub-task kind != 59 (0x3b) alongside busy/dirty checks.
+    if (memberActiveTaskKind && members[i] < memberActiveTaskKind->size()) {
+      const unsigned activeKind = (*memberActiveTaskKind)[members[i]];
+      if (activeKind != 0u && activeKind != 59u)
+        continue;
+    }
     if (a.engaged || a.incoming || a.readiness || a.dirty932)
       continue;
     const bool memberRanged =
@@ -179,15 +223,33 @@ OwnerSourceGroupResult executeOwnerSourceGroupTask(
         order.target = int(id);
       }
     }
-    if (square(a.position, root.position, world.dimensions) < spread) {
-      order.stop = true;
-      order.target = -1;
-    } else if (best != INT_MIN) {
-      order.kind = OwnerHostileOrderKind::target;
-      assigned[unsigned(order.target)] += unsigned(threat[members[i]]);
+    const int distSq = square(a.position, root.position, world.dimensions);
+    if (best != INT_MIN) {
+      const bool meleeHold =
+          applyWizardPriorityMultipliers
+              ? (!memberRanged && a.kind != 0 && distSq < meleeHoldSq)
+              : (distSq < spread);
+      const bool wizardHold =
+          applyWizardPriorityMultipliers && a.kind == 0 && distSq < wizardStandOffSq;
+      if (meleeHold || wizardHold) {
+        order.stop = true;
+        order.target = -1;
+      } else {
+        order.kind = OwnerHostileOrderKind::target;
+        assigned[unsigned(order.target)] += unsigned(threat[members[i]]);
+      }
     } else {
-      order.kind = OwnerHostileOrderKind::move;
-      order.position = root.position;
+      const bool wizardMarchHold =
+          applyWizardPriorityMultipliers && a.kind == 0 &&
+          distSq < wizardStandOffSq && distSq > 25;
+      if (distSq < spread || wizardMarchHold) {
+        order.stop = true;
+        order.target = -1;
+      } else {
+        order.kind = OwnerHostileOrderKind::move;
+        order.position = root.position;
+        order.groupMarchSpeed = groupMarchSpeed;
+      }
     }
   }
   return out;

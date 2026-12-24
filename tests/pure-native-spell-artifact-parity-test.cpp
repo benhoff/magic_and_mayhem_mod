@@ -8,6 +8,7 @@
 #include "../apps/native-encounter/spell_catalog.hpp"
 #include "../apps/native-encounter/spell_catalog_internal.hpp"
 #include "../apps/native-encounter/strategic_ai.hpp"
+#include "../reconstruction/creature-ai/owner_task6_owner.hpp"
 #include "../reconstruction/rendering/actor_ownership.hpp"
 #include "../game/persistence/snapshot.hpp"
 #include "../game/simulation/pe32_spell_ai_scoring.hpp"
@@ -7496,6 +7497,245 @@ void testFuzzExpansionPe32Parity(const std::filesystem::path &install) {
   }
 }
 
+void testGameplayFeatureGapsBatch(const std::filesystem::path &install) {
+  // 1. 0x00432900 (#13 G05/G07): TaskKind6::ExecuteAggressiveAttack
+  //    - G05: skip member holding active sub-task kind != 59 (while admitting kind == 59)
+  //    - G07: wizard standoff ((maxNonWiz + 3)^2) + 0x40ac70 slowest-member groupMarchSpeed.
+  {
+    m::AutonomousWorld world{};
+    world.dimensions = {64, 64, 8};
+    world.relation = {};
+    for (unsigned i = 0; i < 8; ++i)
+      world.relation[i][i] = 1;
+    // Slot 0: owner 0 wizard at (12, 10, 4) -> dist 2 from target center (14, 10, 4) -> inside standoff!
+    // Slot 1: owner 0 melee at (10, 10, 4) -> dist 4 from target center -> maxNonWiz = 4 -> standoff = 7^2 = 49
+    // Slot 2: owner 0 melee at (9, 10, 4) with active sub-task kind 8 (!= 59) -> skipped!
+    // Slot 3: owner 0 melee at (9, 11, 4) with active sub-task kind 59 -> admitted!
+    // Slot 4: owner 1 enemy at (14, 10, 4)
+    world.creatures.resize(5);
+    auto setup = [&](unsigned slot, int owner, unsigned kind, m::Cell pos, unsigned hp) {
+      auto &cr = world.creatures[slot];
+      cr.ai.slot = slot;
+      cr.ai.active = true;
+      cr.ai.owner = owner;
+      cr.ai.kind = kind;
+      cr.ai.health = hp;
+      cr.ai.maximumHealth = hp;
+      cr.ai.position = pos;
+      cr.ai.physical = 1;
+    };
+    setup(0u, 0, 0u, {12, 10, 4}, 200u);
+    setup(1u, 0, 1u, {10, 10, 4}, 100u);
+    setup(2u, 0, 1u, {9, 10, 4}, 100u);
+    setup(3u, 0, 1u, {9, 11, 4}, 100u);
+    setup(4u, 1, 1u, {14, 10, 4}, 100u);
+
+    m::OwnerKnowledge know{};
+    m::OwnerMemory obs{};
+    obs.memory.key = 10;
+    obs.memory.actor.slot = 4;
+    obs.memory.actor.owner = 1;
+    obs.markedTick = 100;
+    know.records[0].push_back(obs);
+
+    m::OwnerGroupTask task{};
+    task.groups.nodes.resize(3);
+    task.groups.nodes[0].parent = -1;
+    task.groups.nodes[0].children = {1u};
+    task.groups.nodes[1].parent = 0;
+    task.groups.nodes[1].children = {2u};
+    task.groups.nodes[1].position = {14, 10, 4};
+    task.groups.nodes[2].parent = 1;
+    task.groups.nodes[2].memoryKey = 10;
+    task.groups.nodes[2].position = {14, 10, 4};
+    task.root = 1u;
+    task.risk = 1000;
+
+    const std::vector<unsigned> members = {0u, 1u, 2u, 3u};
+    const std::vector<int> raw = {0, 0, 0, 0};
+    const std::vector<int> net = {0, 0, 0, 0};
+    const std::vector<int> threat = {100, 100, 100, 100, 100};
+    const std::vector<bool> actorRanged = {false, false, false, false, false};
+    const std::vector<unsigned> activeTaskKinds = {0u, 0u, 8u, 59u, 0u};
+    const std::vector<int> actorSpeeds = {18, 12, 16, 20, 14};
+    int budget = 100;
+    const auto res = m::executeOwnerSourceGroupTask(
+        task, know, 100, 0u, members, world, raw, net, 100, threat, budget,
+        /*allowWizardBystanders=*/true, /*commanderInDistress=*/false,
+        /*applyWizardPriorityMultipliers=*/true, &actorRanged,
+        &activeTaskKinds, &actorSpeeds);
+    require(res.continuing && res.orders.size() == 4u,
+            "0x00432900: TaskKind6 execution must continue across 4-member mixed squad");
+    require(res.orders[0].stop && res.orders[0].target == -1,
+            "0x00432e5d G07: wizard inside wizardStandOffSq must hold/stop instead of attacking");
+    require(res.orders[1].kind == m::OwnerHostileOrderKind::target && res.orders[1].target == 4,
+            "0x00432e5d G07: melee escort outside hold band must target enemy 4");
+    require(res.orders[2].kind == m::OwnerHostileOrderKind::none && !res.orders[2].stop,
+            "0x00432c59 G05: member holding active task kind 8 (!= 59) must be skipped");
+    require(res.orders[3].kind == m::OwnerHostileOrderKind::target && res.orders[3].target == 4,
+            "0x00432c59 G05: member holding active task kind 59 must NOT be skipped");
+
+    // March case (stale observation -> no live target, march toward target center with group speed 12):
+    m::OwnerGroupTask marchTask = task;
+    know.records[0][0].markedTick = 50; // stale -> usable=true, targets empty -> march arm
+    world.creatures[0].ai.position = {0, 10, 4}; // far from target (14,10) -> outside standoff
+    int marchBudget = 100;
+    const auto marchRes = m::executeOwnerSourceGroupTask(
+        marchTask, know, 100, 0u, members, world, raw, net, 100, threat, marchBudget,
+        true, false, true, &actorRanged, &activeTaskKinds, &actorSpeeds);
+    require(marchRes.continuing && marchRes.orders[1].stop &&
+                marchRes.orders[0].kind == m::OwnerHostileOrderKind::move &&
+                marchRes.orders[0].groupMarchSpeed == 12,
+            "0x00432ed4 G07: front unit must hold for cohesion while trailing unit marches at slowest member speed (0x40ac70 = 12)");
+  }
+
+  // 2. 0x00468b10 (#66 G06): Holy Water (18) spawns ET 0x0b (param 0x26) effect at caster tile
+  //    alongside radius-6 undead hostile damage.
+  {
+    auto prof = makeTestProfile(install, {11}, {{11, 1}}, {});
+    auto live = encounter::createLive(prof, 2102);
+    live.mutate([&](cs::Continuation &c) {
+      const auto wPos = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2, {(wPos.x + 2) % c.world.dimensions.x, wPos.y, wPos.z});
+      c.world.creatures[2].ai.health = 200u;
+      c.world.creatures[2].ai.maximumHealth = 200u;
+      auto &inv = c.world.creatures[0].inventory[0];
+      inv = {};
+      inv.available = 1u;
+      inv.kind = 18u; // Holy Water
+      inv.count = 1u;
+      inv.magnitude = 100u;
+      c.world.creatures[0].inventoryCount = 1u;
+    });
+    require(encounter::activateInventoryArtifact(live, prof, 0u, 0u),
+            "0x00468ea2 G06: Holy Water activation must succeed with free effect slot");
+    bool sawEffect0b = false;
+    for (const auto &ef : live.continuation().native.wizards->effects) {
+      if (ef.active && ef.placement.active && ef.placement.type == 0x0bu &&
+          ef.placement.parameters[0] == 0x26u) {
+        sawEffect0b = true;
+        break;
+      }
+    }
+    require(sawEffect0b,
+            "0x00468ea2 G06: Holy Water must allocate active EffectType 0x0b (param 0x26)");
+    require(live.continuation().world.creatures[2].ai.health < 200u,
+            "0x00468e48 G06: Holy Water must damage nearby undead hostile");
+  }
+
+  // 3. 0x005093e0 (#116 G06/G07): Creature::ClearOccupancy (+6 WorldObject & 0x534520 smoke gate).
+  {
+    auto prof = makeTestProfile(install, {1}, {{1, 0}, {1, 1}}, {});
+    auto live = encounter::createLive(prof, 2103);
+    cs::Continuation c = live.continuation();
+    const auto &a = c.world.creatures[2];
+    const m::Cell p = a.ai.position;
+    const auto d = c.world.dimensions;
+    const std::size_t baseIdx =
+        (std::size_t(p.z) * std::size_t(d.y) + std::size_t(p.y)) * std::size_t(d.x) +
+        std::size_t(p.x);
+    c.native.cells[baseIdx].kind = 0u;
+    c.native.cells[baseIdx].flags &= std::uint16_t(~0x2000u);
+    c.actions.objects.heads[baseIdx] = 0xffffu;
+    cs::NativeCreatureGeometry geom(c, prof.native);
+
+    // Case A: WorldObject at p (+6 != 0xffff) blocks setting open-cell bit 0x80.
+    cs::NativeWorldObject obj{};
+    obj.id = 9001u;
+    obj.active = true;
+    obj.position = p;
+    c.native.worldObjects.push_back(obj);
+    c.native.cells[baseIdx].links &= 0xff7fu;
+    geom.reserve(a, p, false);
+    require((c.native.cells[baseIdx].links & 0x80u) == 0u,
+            "0x00509608 G06: ClearOccupancy must NOT set open-cell bit 0x80 when active WorldObject occupies cell");
+
+    // Case B: Active Magic Mist (spell 77) covering p (0x534520 == 0) blocks setting 0x80.
+    c.native.worldObjects.clear();
+    geom.reserve(a, p, true);
+    auto &mist = c.native.wizards->effects[0];
+    mist = {};
+    mist.active = true;
+    mist.spell = 77u;
+    cs::NativeExtendedEffect mex{};
+    mex.kind = cs::NativeExtendedEffectKind::persistentZone;
+    mex.aim = p;
+    mex.radius = 4u;
+    mex.remainingTicks = 20u;
+    mist.extended = mex;
+    geom.reserve(a, p, false);
+    require((c.native.cells[baseIdx].links & 0x80u) == 0u,
+            "0x0050961d G07: ClearOccupancy must NOT set open-cell bit 0x80 under active Magic Mist");
+
+    // Case C: Clearing Mist leaves empty cell -> sets open-cell bit 0x80.
+    mist.active = false;
+    mist.extended.reset();
+    geom.reserve(a, p, true);
+    geom.reserve(a, p, false);
+    require((c.native.cells[baseIdx].links & 0x80u) != 0u,
+            "0x0050961d G06/G07: ClearOccupancy must set open-cell bit 0x80 when cell is completely empty");
+  }
+
+  // 4. 0x00428b40 (#56 G07): OwnerTask6Owner::retire conditionally calls enqueuePending (0x416fe0)
+  //    iff mode-3 traversal yields an actor after unbinding source+5.
+  {
+    struct MockMem {
+      std::unordered_map<std::uint32_t, std::uint8_t> mem;
+      std::uint32_t nextAddr = 0x10000u;
+      std::uint32_t allocate(std::uint32_t n) {
+        const std::uint32_t p = nextAddr;
+        nextAddr += ((n + 15u) & ~15u) + 16u;
+        return p;
+      }
+      void free(std::uint32_t) {}
+      void destroySource(std::uint32_t) {}
+      std::uint8_t get8(std::uint32_t a) const {
+        auto it = mem.find(a);
+        return it == mem.end() ? 0u : it->second;
+      }
+      void set8(std::uint32_t a, std::uint8_t v) { mem[a] = v; }
+      std::uint32_t get32(std::uint32_t a) const {
+        return std::uint32_t(get8(a)) | (std::uint32_t(get8(a + 1u)) << 8) |
+               (std::uint32_t(get8(a + 2u)) << 16) | (std::uint32_t(get8(a + 3u)) << 24);
+      }
+      void set32(std::uint32_t a, std::uint32_t v) {
+        set8(a, std::uint8_t(v & 0xffu));
+        set8(a + 1u, std::uint8_t((v >> 8) & 0xffu));
+        set8(a + 2u, std::uint8_t((v >> 16) & 0xffu));
+        set8(a + 3u, std::uint8_t((v >> 24) & 0xffu));
+      }
+    };
+    MockMem mm;
+    mm.set32(0x5d854cu, 3u); // active source traversal mode = 3
+    // Build a minimal actor leaf source at 0x2000 with activity = 3 (+0x89) and actor = 0x3000 (+0x35).
+    const std::uint32_t src = 0x2000u;
+    mm.set32(src + 0x35u, 0x3000u);
+    mm.set32(src + 0x41u, 0x01010101u);
+    mm.set32(src + 0x45u, 0x01010101u);
+    mm.set32(src + 0x89u, 3u);
+    m::OwnerTask6Owner<MockMem> owner(mm, src);
+    owner.prepareCached(src, 10u);
+    owner.install(1u, 0.5f);
+    std::vector<std::uint32_t> enqueued;
+    require(owner.retire(12u, false, [&](std::uint32_t s) { enqueued.push_back(s); }),
+            "0x00428df1 G07: retire must succeed once tick >= expires");
+    require(enqueued.size() == 1u && enqueued[0] == src,
+            "0x00428df1 G07: non-empty mode-3 source must be re-enqueued via 0x416fe0 callback");
+
+    // Now lower source activity below mode 3 (+0x89 = 0): retire must NOT re-enqueue!
+    mm.set32(src + 0x89u, 3u);
+    owner.prepareCached(src, 10u);
+    owner.install(20u, 0.5f);
+    mm.set32(src + 0x89u, 0u); // mode-3 drain will yield 0
+    enqueued.clear();
+    require(owner.retire(35u, false, [&](std::uint32_t s) { enqueued.push_back(s); }),
+            "0x00428df1 G07: retire must succeed for empty mode-3 source");
+    require(enqueued.empty(),
+            "0x00428df1 G07: empty mode-3 source must NOT be re-enqueued");
+    owner.close();
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -7548,7 +7788,8 @@ int main(int argc, char **argv) try {
   run("ResumableStandSearchAndPlanCommitParity", testResumableStandSearchAndPlanCommitParity);
   run("FinalSimParityTails", testFinalSimParityTails);
   run("FuzzExpansionPe32Parity", testFuzzExpansionPe32Parity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 39 parity suites passed\n";
+  run("GameplayFeatureGapsBatch", testGameplayFeatureGapsBatch);
+  std::cout << "pure-native-spell-artifact-parity-test: all 40 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

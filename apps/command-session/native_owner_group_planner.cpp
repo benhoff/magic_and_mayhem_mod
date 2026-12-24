@@ -41,7 +41,8 @@ void resetGroupProbeState(NativeOwnerGroupPlanner &g) {
   g.paths.travel = g.paths.auxiliary = g.paths.danger = g.paths.risk = 0;
 }
 
-bool executeActiveGroupTask(Continuation &c, NativeOwnerPlanner &s,
+bool executeActiveGroupTask(Continuation &c, const NativeCreatureProfile &p,
+                            NativeOwnerPlanner &s,
                             NativeOwnerGroupPlanner &g,
                             NativeOwnerReplanning *replanning,
                             model::OwnedCreatureCommands &commands, int tick,
@@ -132,10 +133,29 @@ bool executeActiveGroupTask(Continuation &c, NativeOwnerPlanner &s,
   }
   const auto &evalWorld = groupWorld ? *groupWorld : c.world;
   const bool hasWizards = c.native.wizards.has_value();
+  // Exact Chaos.exe 0x00432c59 (G05) & 0x0040ac70 (G07): track per-member active
+  // strategic task kind and movement speed for sub-task != 59 skip and group march speed.
+  std::vector<unsigned> memberActiveTaskKind(c.world.creatures.size(), 0u);
+  if (c.native.wizards) {
+    for (const auto &ord : c.native.wizards->strategic.orders) {
+      if (ord.complete || ord.kind == 0u)
+        continue;
+      for (unsigned mSlot : ord.members) {
+        if (mSlot < memberActiveTaskKind.size())
+          memberActiveTaskKind[mSlot] = ord.kind;
+      }
+    }
+  }
+  std::vector<int> actorSpeed(c.world.creatures.size(), 0);
+  for (unsigned mSlot : members) {
+    if (mSlot < actorSpeed.size())
+      actorSpeed[mSlot] = nativeOwnerPlannerActor(c, p, mSlot).speed;
+  }
   const auto out = model::executeOwnerSourceGroupTask(
       *g.active, *c.native.ownerKnowledge, tick, s.owner, members, evalWorld,
       raw, net, g.excessPercent, threat, budget, hasWizards,
-      commanderInDistress, hasWizards, &actorRanged);
+      commanderInDistress, hasWizards, &actorRanged, &memberActiveTaskKind,
+      &actorSpeed);
   if (verify)
     (*visit->verifier)({*before, *g.active, *c.native.ownerKnowledge,
                         c.world, members, raw, net, threat, tick, s.owner,
@@ -771,7 +791,7 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
       c.native.ownerSources && c.native.ownerSources->driver.has_value();
 
   auto execute = [&](int &budget) {
-    return executeActiveGroupTask(c, s, g, replanning, commands, tick, visit,
+    return executeActiveGroupTask(c, p, s, g, replanning, commands, tick, visit,
                                   budget);
   };
   auto plan = [&](int &budget) {

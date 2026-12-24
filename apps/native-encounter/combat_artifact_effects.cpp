@@ -509,7 +509,40 @@ Combat::ArtifactUseOutcome Combat::executeArtifactEffect(m::AutonomousCreature &
     return ArtifactUseOutcome::triggered;
   }
   case game::Pe32ObjectDispatchKind::holyWater: {
-    // Chaos.exe 0x00468e48: damage nearby living undead hostiles.
+    // Exact Chaos.exe 0x00468ea2..0x00468ec5 (1-2KB #66 G06): allocate EffectType 0x0b
+    // (param 0x26) at caster tile alongside radius-6 living undead hostile damage.
+    if (c.native.wizards) {
+      for (auto &ef : c.native.wizards->effects) {
+        if (ef.active)
+          continue;
+        const unsigned prevGen = ef.generation;
+        ef = {};
+        ef.generation = prevGen + 1u;
+        if (ef.generation == 0u)
+          ef.generation = 1u;
+        ef.active = true;
+        ef.spell = 18u;
+        ef.placement.active = true;
+        ef.placement.initialized = true;
+        ef.placement.type = 0x0bu;
+        ef.placement.position = {unsigned(a.ai.position.x), unsigned(a.ai.position.y),
+                                 unsigned(a.ai.position.z)};
+        ef.placement.units = {unsigned(a.ai.position.x * 32 + 16),
+                              unsigned(a.ai.position.y * 32 + 16),
+                              unsigned(a.ai.position.z * 16)};
+        ef.placement.parameters[0] = 0x26u;
+        cs::NativeExtendedEffect burst;
+        burst.kind = cs::NativeExtendedEffectKind::terrainEdit;
+        burst.owner = unsigned(std::max(0, a.ai.owner));
+        burst.source = a.ai.slot;
+        burst.origin = a.ai.position;
+        burst.aim = a.ai.position;
+        burst.resolved = true;
+        burst.remainingTicks = 6u;
+        ef.extended = std::move(burst);
+        break;
+      }
+    }
     const int radius = act.areaRadius > 0 ? act.areaRadius : 6;
     for (auto &other : c.world.creatures) {
       if (!other.ai.active || !other.ai.health || other.ai.slot == a.ai.slot)

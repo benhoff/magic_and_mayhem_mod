@@ -37,10 +37,18 @@ public:
         if(!sources.nextActor(borrowed,cursor))throw std::invalid_argument("task6 source actor absent");
         evaluator=objects.task6();if(!evaluator)throw std::runtime_error("task6 fresh evaluator allocation");
     }
-    bool retire(U tick,bool completed=false){
+    template<class EnqueuePending>
+    bool retire(U tick,bool completed,EnqueuePending&& enqueuePending){
         if(!active||(!completed&&tick<m.get32(active+0x10)))return false;
         if(completed)m.set8(active+0x14,1);
-        m.set32(borrowed+5,0);sources.drain(borrowed,3);release(active);active=0;return true;
+        m.set32(borrowed+5,0);
+        // Exact Chaos.exe 0x00428df1 (512B-1K #56 G07): re-enqueue source via
+        // 0x416fe0 only when mode-3 traversal still yields at least one actor.
+        if(sources.drain(borrowed,3))enqueuePending(borrowed);
+        release(active);active=0;return true;
+    }
+    bool retire(U tick,bool completed=false){
+        return retire(tick,completed,[](U){});
     }
     void close(){if(active){m.set32(borrowed+5,0);release(active);active=0;}if(evaluator){release(evaluator);evaluator=0;}}
 };
