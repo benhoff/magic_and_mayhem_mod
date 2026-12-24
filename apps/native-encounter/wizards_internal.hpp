@@ -84,6 +84,24 @@ class WizardFrame {
   void createEffect(unsigned slot, unsigned type,
                     const cast::CastEffectDescriptor &d);
   void orientAndAnimateWizardCast(unsigned actor, m::Cell aim);
+  bool checkImmediateCastAdmissibility(unsigned actor, unsigned spell,
+                                       unsigned target, bool hasActorTarget) const;
+  cast::CastDescriptor buildImmediateCastDescriptor(unsigned actor, unsigned spell,
+                                                    unsigned target, m::Cell aim,
+                                                    bool hasActorTarget) const;
+  bool checkImmediateCastPath(unsigned actor, unsigned spell, unsigned target,
+                              m::Cell aim, bool isGround, bool isSummon,
+                              bool isThrowArcSpell) const;
+  void deliverImmediateCastSecondary(unsigned actor, unsigned spell, unsigned target,
+                                     m::Cell aim, bool isSummon, bool isSpecialSummon,
+                                     unsigned slot, unsigned type,
+                                     const cast::CastEffectDescriptor &effect);
+  void relocateWizardForTeleport(unsigned actor, unsigned spell,
+                                 m::AutonomousCreature &a, m::Cell dest);
+  void applyImmediateCastAreaEffect(unsigned actor, unsigned spell,
+                                    m::AutonomousCreature &victim);
+  void propagateImmediateCastObservation(unsigned actor, unsigned spell,
+                                         unsigned target, m::Cell aim);
   void castSpellImmediate(unsigned actor, unsigned spell, unsigned target, m::Cell aim);
   void castSpell(unsigned actor, unsigned spell, unsigned target, m::Cell aim);
 
