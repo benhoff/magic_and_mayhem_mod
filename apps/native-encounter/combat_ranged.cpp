@@ -897,9 +897,26 @@ void Combat::advanceCreatureProjectiles() {
             }
           }
         }
+        if (pr.spell == 99u) {
+          const m::Cell impFine{target.finePosition.x + int(target.aimXY),
+                                target.finePosition.y + int(target.aimXY),
+                                target.finePosition.z + target.aimZ};
+          recordEffectImpact(
+              c, {0u, c.native.tick, pr.spell, 0x80000000u | i, pr.generation,
+                  impFine, target.ai.position, false});
+        }
       }
       pr.active = false;
     } else if (code == 1 || code == 2 || code == 4 || pr.remaining == 0) {
+      if (pr.spell == 99u) {
+        const m::Cell impFine{int(pr.placement.units[0]), int(pr.placement.units[1]),
+                              int(pr.placement.units[2])};
+        const m::Cell impCell{int(pr.placement.position[0]), int(pr.placement.position[1]),
+                              int(pr.placement.position[2])};
+        recordEffectImpact(
+            c, {0u, c.native.tick, pr.spell, 0x80000000u | i, pr.generation,
+                impFine, impCell, false});
+      }
       pr.active = false;
     }
   }

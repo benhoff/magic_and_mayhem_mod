@@ -835,6 +835,19 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
     // after detonation, evaluated via pe32EvaluateExplosion45Tick (mode 0: exact midpoint
     // height match, retaliation timer, and active Gooey Blob lifetime drain).
     const unsigned elapsed = ex.appliedCount + 1u;
+    if (elapsed == 1u) {
+      m::Cell impFine{ex.aim.x * 32 + 16, ex.aim.y * 32 + 16, ex.aim.z * 16 + 16};
+      m::Cell impCell = ex.aim;
+      if (ex.target < c.world.creatures.size() && living(c.world.creatures[ex.target])) {
+        const auto &tgt = c.world.creatures[ex.target];
+        impFine = {tgt.finePosition.x + int(tgt.aimXY),
+                   tgt.finePosition.y + int(tgt.aimXY),
+                   tgt.finePosition.z + tgt.aimZ};
+        impCell = tgt.ai.position;
+      }
+      recordEffectImpact(
+          c, {0u, c.native.tick, e.spell, slotIdx, e.generation, impFine, impCell, true});
+    }
     if (elapsed >= 10u) {
       const auto dims = c.world.dimensions;
       const game::Pe32TileCoord3 mapDims{dims.x, dims.y, dims.z};

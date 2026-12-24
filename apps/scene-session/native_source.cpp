@@ -1138,7 +1138,9 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
   }
   const auto &objects = c.actions.objects;
   if (!objects.objects.empty() &&
-      (!b.objectGenerations.empty() || c.native.worldObjects.empty())) {
+      (!b.objectGenerations.empty() ||
+       (c.native.worldObjects.empty() && b.extendedSpellVisuals.empty() &&
+        b.worldObjectVisuals.empty()))) {
     if (objects.objects.size() > 65536 ||
         b.objectGenerations.size() != objects.objects.size() ||
         objects.heads.size() != c.native.cells.size())

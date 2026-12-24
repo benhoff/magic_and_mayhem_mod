@@ -515,7 +515,7 @@ void EncounterScene::trackExtendedEffectAndProjectileVisuals(
     if (!pr.active || !pr.placement.active)
       continue;
     const game::Point fine{int(pr.placement.units[0]), int(pr.placement.units[1]),
-                           int(pr.placement.units[2]) + 16};
+                           int(pr.placement.units[2])};
     const game::Point cell{int(pr.placement.position[0]), int(pr.placement.position[1]),
                            int(pr.placement.position[2])};
     nextProj.emplace(std::make_pair(pi, pr.generation),
@@ -541,7 +541,8 @@ void EncounterScene::trackExtendedEffectAndProjectileVisuals(
     }
   }
   for (const auto &[key, prev] : trackedCreatureProjectiles_) {
-    if (nextProj.find(key) != nextProj.end())
+    if (nextProj.find(key) != nextProj.end() ||
+        exactImpactKeys.count({0x80000000u | key.first, key.second}) != 0u)
       continue;
     if (prev.spell == 99u) // Fire Attack (Hellhound / Dragon)
       spawnExplosionEffect(prev.fine, prev.cell, state.world.dimensions, false);
