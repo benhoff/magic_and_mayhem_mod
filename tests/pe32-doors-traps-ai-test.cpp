@@ -1083,7 +1083,8 @@ void testPe32SpellbookAiScoring() {
         require(pe32AiScoreUnsummon(ui, table).admissible,
                 "Unsummon must accept when mana < maxMana/2");
 
-        // Illusion (86): higher illusion % lowers score via -57.
+        // Illusion (86): higher illusion % lowers score via -57, and observed
+        // hostile Disenchant (43) applies -0.33 per hostile owner (0x0045E363).
         Pe32AiIllusionInput ii{};
         ii.creatureProfileScore = 0.5;
         ii.ownedGroup = {caster, allyPop};
@@ -1091,6 +1092,15 @@ void testPe32SpellbookAiScoring() {
         ii.ctx = ctx;
         ii.cast = cast;
         const auto illClean = pe32AiScoreIllusion(ii, table);
+        ii.disenchantHostileCount = 1;
+        const auto illDisenchant1 = pe32AiScoreIllusion(ii, table);
+        ii.disenchantHostileCount = 6;
+        const auto illDisenchantClamped = pe32AiScoreIllusion(ii, table);
+        require(illClean.finalScore > illDisenchant1.finalScore &&
+                    illDisenchant1.finalScore > illDisenchantClamped.finalScore &&
+                    illDisenchantClamped.finalScore >= -1.0,
+                "Illusion score must decrease by 0.33 per hostile observed with Disenchant, clamped at -1.0");
+        ii.disenchantHostileCount = 0;
         ii.ownedGroup = {allyIll, allyIll, allyIll};
         const auto illHeavy = pe32AiScoreIllusion(ii, table);
         require(illClean.finalScore > illHeavy.finalScore,

@@ -640,8 +640,13 @@ bool isStrategicOrderInvalidOrDone(const cs::Continuation &c,
       ord.members.end());
   bool done = ord.complete || ord.members.empty() || ws.tick >= ord.expires;
   if (!done && ord.kind == 9) {
-    if (ord.targetIndex >= strat.items.size() || !strat.items[ord.targetIndex].active)
+    if ((ord.targetIndex & kWorldObjectItemTag) != 0u) {
+      const unsigned wi = ord.targetIndex & ~kWorldObjectItemTag;
+      if (wi >= c.native.worldObjects.size() || !c.native.worldObjects[wi].active)
+        done = true;
+    } else if (ord.targetIndex >= strat.items.size() || !strat.items[ord.targetIndex].active) {
       done = true;
+    }
   } else if (!done && ord.kind == 8) {
     if (ord.targetIndex >= strat.powerPoints.size() ||
         powerPointOccupiedByAlly(c, profile, ord.owner, ord.targetIndex))

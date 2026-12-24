@@ -1367,6 +1367,11 @@ Pe32AiSpellEvalResult pe32AiScoreIllusion(
         in.ownedGroup, in.enemyGroup,
         {{-57, 5.0}, {-71, 10.0}},
         w, acc, table, in.ctx);
+    // Exact Chaos.exe 0x0045E363..0x0045E385 (owner_campaign_actor_utility.cpp:81-86):
+    // subtract 0.33 (clamped at -1.0) for each hostile owner observed with SPELL_43 Disenchant.
+    for (std::int32_t i = 0; i < in.disenchantHostileCount; ++i) {
+        acc = std::max(-1.0, acc - 0.33);
+    }
     return pe32AiFinalizeSpellEval(true, false, acc, w, in.cast, table);
 }
 

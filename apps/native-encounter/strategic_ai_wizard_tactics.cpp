@@ -312,6 +312,11 @@ void evaluateWizardHealingAndDisenchant(WizardTacticalContext &ctx,
     }
   }
 
+  // Exact Chaos.exe Kind-34 Totem of Life (owner_campaign_summon_effects.cpp:254):
+  // even with hurtAllies < 2, PrepareTotemOfLife evaluates the wizard's ownedObservations cluster.
+  if (ctx.readyNow(69) && hurtAllies < 2u) {
+    ctx.brainCostUnits += 1;
+  }
   // Exact PE32 0x00413940 hierarchical ally clustering + owner_campaign_summon_effects.cpp
   // for Totem of Life (69, 0x0045F1C2).
   if (ctx.readyNow(69) && hurtAllies >= 2) {
@@ -1026,6 +1031,8 @@ void evaluateWizardSummonSpells(WizardTacticalContext &ctx) {
       const int w = ctx.spellWaitOf(cand);
       if (w < 0 || w > WizardTacticalContext::kMaxManaWaitTicks)
         continue;
+      // Exact Chaos.exe Kind-15 Summon planning cost (owner_campaign_summon.cpp:146).
+      ctx.brainCostUnits += 2;
       const auto &candSpecies = ctx.profile.dynamicSpecies.at(cand);
       const auto prof = ctx.scoreCreatureProfile(
           buildSpeciesCandidateMetrics(candSpecies), summonBaseScore,
@@ -1147,6 +1154,8 @@ void evaluateWizardSummonSpells(WizardTacticalContext &ctx) {
       if (!rdSp && !ctx.profile.dynamicSpecies.empty())
         rdSp = &ctx.profile.dynamicSpecies.begin()->second;
       if (st.found && rdSp) {
+        // Exact Chaos.exe Kind-26 Raise Dead planning cost (owner_campaign_scout_raise.cpp:265).
+        ctx.brainCostUnits += 1;
         const double summonBase = game::pe32AiComputeSummonBaseScore(
             ctx.friendlyMetrics, ctx.enemyMetrics, ctx.undeadMask, ctx.aiSlots,
             ctx.strengthMods);
@@ -1160,10 +1169,13 @@ void evaluateWizardSummonSpells(WizardTacticalContext &ctx) {
     }
   }
 
-  // Exact Chaos.exe 0x004618f0 (TaskKind57::PrepareIllusion, owner_campaign_actor_utility.cpp):
+  // Exact Chaos.exe 0x0045DC90..0x0045E3A9 (TaskKind57::PrepareIllusion / NextCandidate,
+  // owner_campaign_actor_utility.cpp):
   // - Requires 3-slot capacity headroom (used + 2 < limit).
-  // - Scans BOTH nearby owned allies AND nearby visible hostiles in range.
-  // - Allows cloning wizards when fewer than 2 allied wizard illusions currently exist.
+  // - Scans strict-owned allies (0x00410EF1) and visible hostiles within SPELL[86].Range
+  //   (0x0045DD4E / 0x0045E124) and visible to caster->owner (0x0045E092).
+  // - Allows cloning wizards when fewer than 2 allied wizard illusions currently exist (0x0045DEED).
+  // - Subtracts 0.33 per hostile active wizard observed with SPELL_43 Disenchant (0x0045E363).
   if (ctx.readyNow(86) && ctx.ownedCombatCount + 2u < summonCap) {
     unsigned existingWizardIllusions = 0u;
     for (unsigned aid : ctx.allies) {
@@ -1176,6 +1188,17 @@ void evaluateWizardSummonSpells(WizardTacticalContext &ctx) {
         ++existingWizardIllusions;
     }
     const bool includeWizards = existingWizardIllusions < 2u;
+    std::int32_t disenchantHostileCount = 0;
+    if (ctx.owner >= 0 && ctx.owner < 8 && 43u < s.admission.spells.size()) {
+      for (unsigned eo = 0u; eo < 8u; ++eo) {
+        if (isAllied(c, ctx.owner, int(eo)) || !findOwnerWizardConst(c, int(eo)))
+          continue;
+        if (s.admission.spells[43u].observed[unsigned(ctx.owner)][eo] != 0u)
+          ++disenchantHostileCount;
+      }
+    }
+    const unsigned illRange = ctx.spellRangeOf(86u);
+    const auto dims = c.world.dimensions;
     const double summonBase = game::pe32AiComputeSummonBaseScore(
         ctx.friendlyMetrics, ctx.enemyMetrics, ctx.undeadMask, ctx.aiSlots,
         ctx.strengthMods);
@@ -1183,10 +1206,25 @@ void evaluateWizardSummonSpells(WizardTacticalContext &ctx) {
         ctx.threatMetrics.empty() ? ctx.enemyMetrics : ctx.threatMetrics;
     std::vector<unsigned> illCandidates;
     illCandidates.reserve(ctx.allies.size() + ctx.enemies.size());
-    for (unsigned aid : ctx.allies)
+    for (unsigned aid : ctx.allies) {
+      const auto &a = c.world.creatures[aid];
+      if (a.ai.owner != ctx.owner)
+        continue;
+      if (unsigned(m::creatureDistance(wizard.ai.position, a.ai.position, dims)) >
+          illRange * 2u)
+        continue;
+      if (aid != v.actor && ctx.owner >= 0 && ctx.owner < 8 &&
+          a.ai.visible[unsigned(ctx.owner)] == 0u)
+        continue;
       illCandidates.push_back(aid);
-    for (unsigned eid : ctx.enemies)
+    }
+    for (unsigned eid : ctx.enemies) {
+      const auto &e = c.world.creatures[eid];
+      if (unsigned(m::creatureDistance(wizard.ai.position, e.ai.position, dims)) >
+          illRange * 2u)
+        continue;
       illCandidates.push_back(eid);
+    }
     for (unsigned cid : illCandidates) {
       const auto &cand = c.world.creatures[cid];
       if (cand.block7c != 0u)
@@ -1196,11 +1234,14 @@ void evaluateWizardSummonSpells(WizardTacticalContext &ctx) {
       const auto st = ctx.resolveSpellStand(86u, cid, cand.ai.position, false, true, 0u, 50);
       if (!st.found)
         continue;
+      // Exact Chaos.exe 0x0045E2AD (owner_campaign_actor_utility.cpp:179): -1 budget per candidate.
+      ctx.brainCostUnits += 1;
       const unsigned castDist = cellChebyshev(st.stand, cand.ai.position);
       const auto prof =
           ctx.scoreCreatureProfile(ctx.metricsOf(cid), summonBase, illThreats);
       game::Pe32AiIllusionInput ii;
       ii.creatureProfileScore = prof.finalScore;
+      ii.disenchantHostileCount = disenchantHostileCount;
       ii.ownedGroup = ctx.friendlyMetrics;
       ii.enemyGroup = ctx.enemyMetrics;
       ii.ctx = ctx.groupCtx;
@@ -1590,6 +1631,19 @@ void WizardTacticalContext::consider(unsigned spell, unsigned target,
                                      m::Cell aim, float score, int summonWait,
                                      std::optional<m::Cell> customStand) {
   const float clamped = std::clamp(score, -1.0f, 1.0f);
+  // Exact Chaos.exe Brain 1 per-evaluated-candidate notional planning cost
+  // (Summon/RaiseDead/Illusion/SpyingEye account for their own exact costs at evaluation time).
+  if (spell == 73u) {
+    brainCostUnits += 2; // owner_campaign_wizard.cpp:86
+  } else if (spell == 33u || spell == 34u || spell == 35u || spell == 38u ||
+             spell == 44u || spell == 46u || spell == 50u || spell == 54u ||
+             spell == 58u || spell == 60u || spell == 62u || spell == 65u ||
+             spell == 69u || spell == 70u || spell == 71u || spell == 72u ||
+             spell == 75u || spell == 76u || spell == 77u || spell == 80u ||
+             spell == 81u || spell == 87u || spell == 88u || spell == 89u ||
+             spell == 91u || spell == 92u) {
+    brainCostUnits += 1;
+  }
   const int manaW = spell < 104u ? std::max(0, spellWaitOf(spell)) : 0;
   cs::NativeWizardPlan p;
   p.spell = spell;
@@ -1704,6 +1758,8 @@ ResolvedStand WizardTacticalContext::resolveSpellStand(
 
   const auto res = game::pe32AiFindSpellCastStand(sin, canCastFrom, expandNeighbors);
   standSearchBudget = std::max(0, standSearchBudget - res.expanded);
+  if (res.expanded > 0)
+    brainCostUnits += (res.expanded + 5) / 6; // Exact 0x0042efaa (~6 expansions/unit, 40/tick)
   if (!res.found)
     return {};
   return {true, m::Cell{res.stand.x, res.stand.y, res.stand.z}, res.travelTicks};
@@ -1999,11 +2055,15 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     const cs::Continuation &c, const Profile &profile,
     const cs::NativeWizardController &v,
     const std::function<int(unsigned actor, unsigned spell, unsigned count)> &waitFn,
-    const std::function<bool(unsigned source, unsigned target)> &clearShotFn) {
+    const std::function<bool(unsigned source, unsigned target)> &clearShotFn,
+    int *outBrainCostUnits) {
   using namespace strategic_detail;
   const auto &wizard = c.world.creatures.at(v.actor);
-  if (!living(wizard))
+  if (!living(wizard)) {
+    if (outBrainCostUnits)
+      *outBrainCostUnits = 0;
     return std::nullopt;
+  }
 
   WizardTacticalContext ctx(c, profile, v, waitFn, clearShotFn);
   const unsigned cureMag =
@@ -2013,9 +2073,23 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
   evaluateWizardHealingAndDisenchant(ctx, cureMag);
   evaluateWizardAllyBuffs(ctx);
   evaluateWizardOffenseAndSpatialSpells(ctx);
+  // Exact Chaos.exe Kind-35 Guardian / Kind-55 Totem of Fear (owner_campaign_summon_effects.cpp:254):
+  // when enemies are absent, Prepare still probes the wizard's ownedObservations cluster.
+  if (ctx.enemies.empty()) {
+    if (ctx.readyNow(70))
+      ctx.brainCostUnits += 1;
+    if (ctx.readyNow(91))
+      ctx.brainCostUnits += 1;
+  }
   evaluateWizardSacrificeSpells(ctx);
   evaluateWizardSummonSpells(ctx);
   evaluateWizardSpyingEye(ctx);
+
+  // Exact Chaos.exe Kind-59 Mana Reserve planning cost (owner_campaign_mana.cpp:192).
+  if (v.maximumMana > 0u)
+    ctx.brainCostUnits += 1;
+  if (outBrainCostUnits)
+    *outBrainCostUnits = ctx.brainCostUnits;
 
   // Exact PE32 Kind-59 Mana Reserve (owner_campaign_mana.cpp / 0x0044B6D0):
   // Competes as a "conserve mana" baseline against non-emergency spell candidates

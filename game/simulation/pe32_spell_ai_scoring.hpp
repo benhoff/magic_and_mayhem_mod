@@ -343,6 +343,7 @@ Pe32AiSpellEvalResult pe32AiScoreUnsummon(
 
 struct Pe32AiIllusionInput {
     double creatureProfileScore = 0.0; // From 0x0040F1B0
+    std::int32_t disenchantHostileCount = 0; // Hostile owners observed with SPELL_43 (0x0045E363)
     std::vector<Pe32AiCreatureMetrics> ownedGroup;
     std::vector<Pe32AiCreatureMetrics> enemyGroup;
     Pe32AiGroupEvalContext ctx{};

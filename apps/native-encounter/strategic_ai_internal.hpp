@@ -21,6 +21,10 @@ namespace mnm::encounter::strategic_detail {
 
 namespace m = cs::model;
 
+// High-bit tag in NativeStrategicOrder::targetIndex for Kind-9 orders
+// targeting an active worldObject (Mana Sprite / food) rather than strat.items.
+inline constexpr unsigned kWorldObjectItemTag = 0x40000000u;
+
 inline bool living(const m::AutonomousCreature &a) {
   return a.ai.active && a.ai.health != 0;
 }
@@ -334,6 +338,7 @@ struct WizardTacticalContext {
 
   bool wizardCanStepToStand = false;
   int standSearchBudget = 160;
+  int brainCostUnits = 0;
   std::optional<cs::NativeCreatureGeometry> standGeom;
   int wizardMotionSpeed = 720;
 

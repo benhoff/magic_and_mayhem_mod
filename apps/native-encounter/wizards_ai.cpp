@@ -21,12 +21,35 @@ void WizardFrame::select(cs::NativeWizardController &v, int &budget) {
   if (!s.spellMeta.empty()) {
     if (budget <= 0)
       return;
-    --budget;
-    increment(s.decisions);
+    int brainCostUnits = 0;
     auto chosen = selectFullWizardTacticalPlan(
         c, profile, v,
         [&](unsigned a, unsigned sp, unsigned cnt) { return wait(a, sp, cnt); },
-        [&](unsigned src, unsigned tgt) { return clearShot(src, tgt); });
+        [&](unsigned src, unsigned tgt) { return clearShot(src, tgt); },
+        &brainCostUnits);
+    // Exact Chaos.exe Brain 1 multi-tick notional planning budget:
+    // chaos.cfg AI_timelimit = 30 -> 15 for Brain 1 (0x0046b5e3) -> 7 planning units/tick
+    // (0x00415c40). When a wizard's Brain 1 sweep consumes >= 7 planning units, the owner
+    // brain retains the wizard on pendingRoots for 1 + brainCostUnits / 7 ticks before
+    // installing the winning task.
+    const auto &selWizard = c.world.creatures.at(v.actor);
+    const bool pe32Brain1Budget =
+        s.economy.originalRules && c.native.ownerSources.has_value() &&
+        s.controllers.size() > 1u && selWizard.ai.owner >= 0 &&
+        selWizard.ai.owner < 8 && !c.world.human.at(unsigned(selWizard.ai.owner));
+    if (pe32Brain1Budget && brainCostUnits >= 7) {
+      const int maxRetainTicks =
+          std::max(1, int(std::min<std::size_t>(c.world.creatures.size(), 8u)));
+      const int requiredTicks =
+          std::clamp(1 + brainCostUnits / 7, 1, maxRetainTicks);
+      if (int(v.cursor) + 1 < requiredTicks) {
+        ++v.cursor;
+        budget = 0;
+        return;
+      }
+    }
+    --budget;
+    increment(s.decisions);
     if (s.strategic.enabled) {
       const auto &wizard = c.world.creatures.at(v.actor);
       bool hasOwnedSquad = false;

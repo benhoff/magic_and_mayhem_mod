@@ -566,25 +566,23 @@ void evaluateOccupyPowerPoint(StrategicCandidateContext &ctx) {
 
 void evaluateCollectItems(StrategicCandidateContext &ctx) {
   if (ctx.stationedPi || (ctx.pCollect <= 0 && ctx.pFood <= 0) ||
-      ctx.strat.items.empty())
+      (ctx.strat.items.empty() && ctx.c.native.worldObjects.empty()))
     return;
   const bool injured = ctx.lead.ai.health * 5u < ctx.lead.ai.maximumHealth * 4u;
-  for (unsigned ii = 0; ii < ctx.strat.items.size(); ++ii) {
-    const auto &item = ctx.strat.items[ii];
-    if (!item.active || ctx.itemClaimedByOther(ii))
-      continue;
-    const bool isFood = item.kind == cs::NativeMapItemKind::food;
+  auto considerItem = [&](unsigned targetIdx, m::Cell pos, bool isFood) {
+    if (ctx.itemClaimedByOther(targetIdx))
+      return;
     const int weight = isFood ? ctx.pFood : ctx.pCollect;
     if (weight <= 0)
-      continue;
+      return;
     if (isFood && ctx.lead.ai.health >= ctx.lead.ai.maximumHealth)
-      continue;
-    const unsigned d = cellChebyshev(ctx.lead.ai.position, item.position);
+      return;
+    const unsigned d = cellChebyshev(ctx.lead.ai.position, pos);
     if (d >= 24u)
-      continue;
-    const auto metrics = ctx.probeMetrics(item.position, !isFood, 250);
+      return;
+    const auto metrics = ctx.probeMetrics(pos, !isFood, 250);
     if (!metrics.reachable)
-      continue;
+      return;
     const std::vector<unsigned> itemScorerMembers =
         (!isFood && ctx.wizCtrl &&
          living(ctx.c.world.creatures.at(ctx.wizCtrl->actor)))
@@ -593,12 +591,10 @@ void evaluateCollectItems(StrategicCandidateContext &ctx) {
     const auto brainScore = !isFood
         ? cs::scoreNativeCampaignTask(
               ctx.c, ctx.profile.native, 9u, ctx.owner, itemScorerMembers,
-              item.position,
-              {metrics.travel, metrics.destDanger, metrics.startRisk, 0}, weight,
-              {}, &ctx.scoreCache)
+              pos, {metrics.travel, metrics.destDanger, metrics.startRisk, 0},
+              weight, {}, &ctx.scoreCache)
         : cs::scoreNativeCampaignTask(
-              ctx.c, ctx.profile.native, 13u, ctx.owner, ctx.members,
-              item.position,
+              ctx.c, ctx.profile.native, 13u, ctx.owner, ctx.members, pos,
               {int(ctx.lead.ai.health), int(ctx.lead.ai.maximumHealth),
                metrics.travel, metrics.destDanger, metrics.startRisk, 0},
               weight, {}, &ctx.scoreCache);
@@ -606,8 +602,26 @@ void evaluateCollectItems(StrategicCandidateContext &ctx) {
     const float fallbackScore = std::clamp(
         ((float(weight) * needBoost) / (1.0f + 0.10f * float(d))) / 150.0f,
         0.01f, 0.99f);
-    ctx.emit(9u, ii, item.position, metrics.travel,
+    ctx.emit(9u, targetIdx, pos, metrics.travel,
              brainScore.value_or(fallbackScore), false);
+  };
+  for (unsigned ii = 0; ii < ctx.strat.items.size(); ++ii) {
+    const auto &item = ctx.strat.items[ii];
+    if (!item.active)
+      continue;
+    considerItem(ii, item.position, item.kind == cs::NativeMapItemKind::food);
+  }
+  for (unsigned wi = 0; wi < ctx.c.native.worldObjects.size(); ++wi) {
+    const auto &obj = ctx.c.native.worldObjects[wi];
+    if (!obj.active)
+      continue;
+    const bool isFood = obj.category == cs::NativeWorldObjectKind::food;
+    const bool isManaSprite =
+        obj.category == cs::NativeWorldObjectKind::manaArtifact &&
+        obj.objectType == 19u;
+    if (!isFood && !isManaSprite)
+      continue;
+    considerItem(kWorldObjectItemTag | wi, obj.position, isFood);
   }
 }
 

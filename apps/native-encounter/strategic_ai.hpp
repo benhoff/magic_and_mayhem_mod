@@ -74,6 +74,7 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     const cs::Continuation &c, const Profile &profile,
     const cs::NativeWizardController &controller,
     const std::function<int(unsigned actor, unsigned spell, unsigned count)> &waitFn,
-    const std::function<bool(unsigned source, unsigned target)> &clearShotFn);
+    const std::function<bool(unsigned source, unsigned target)> &clearShotFn,
+    int *outBrainCostUnits = nullptr);
 
 } // namespace mnm::encounter
