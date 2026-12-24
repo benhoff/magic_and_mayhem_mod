@@ -406,15 +406,17 @@ void testPe32LightningProjectionAndRendering() {
                 "PE32 lightning tile fits <=64x64 SceneRenderer contract");
     }
 
-    // 2. Entity-to-entity arc (0x004918B0) and fade/expiry across stepTick (0x004E0F00).
+    // 2. Entity-to-entity arc (0x004918B0): verify Guardian (style=2 gold/amber) &
+    //    Totem of Life (style=3 emerald) palettes and fade/expiry across stepTick (0x004E0F00).
     pool.clear();
     const Pe32SubTilePos fromSub{9 * 32 + 16, 10 * 32 + 16, 2 * 16 + 12};
     const Pe32SubTilePos toSub{11 * 32 + 16, 10 * 32 + 16, 2 * 16 + 12};
     require(pool.spawnEntityArc(fromSub, toSub, 2, 2, 0, 0, 3, 30, rng),
-            "spawnEntityArc should succeed");
+            "spawnEntityArc (style 2 Guardian) should succeed");
     const auto segsT0 = projectPe32LightningSegments(pool, cam, 32, 32, vp);
-    require(!segsT0.empty() && segsT0[0].intensity == 255u,
-            "Fresh entity arc has full intensity");
+    require(!segsT0.empty() && segsT0[0].intensity == 255u &&
+                segsT0[0].glowColor.r > segsT0[0].glowColor.b && segsT0[0].endpointFlashes,
+            "Fresh Guardian (style 2) arc has full intensity, warm gold/amber glow, and endpoint flashes");
     pool.stepTick(); // remainingTicks: 3 -> 2
     const auto segsT1 = projectPe32LightningSegments(pool, cam, 32, 32, vp);
     require(!segsT1.empty() && segsT1[0].intensity == 210u,
@@ -427,6 +429,14 @@ void testPe32LightningProjectionAndRendering() {
     require(pool.activeCount() == 0u &&
                 projectPe32LightningSegments(pool, cam, 32, 32, vp).empty(),
             "Expired PE32 lightning segments disappear cleanly");
+
+    // 3. Totem of Life (ET 0x2a, style 3) radiant emerald healing beam.
+    require(pool.spawnEntityArc(fromSub, toSub, 3, 3, 0, 0, 3, 32, rng),
+            "spawnEntityArc (style 3 Totem of Life) should succeed");
+    const auto lifeSegs = projectPe32LightningSegments(pool, cam, 32, 32, vp);
+    require(!lifeSegs.empty() && lifeSegs[0].glowColor.g > lifeSegs[0].glowColor.r &&
+                lifeSegs[0].glowColor.g > lifeSegs[0].glowColor.b && lifeSegs[0].endpointFlashes,
+            "Totem of Life (style 3) beam has emerald green glow and endpoint flashes");
 }
 
 } // namespace

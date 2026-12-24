@@ -211,7 +211,8 @@ BattleAudioSnapshot captureBattleAudioSnapshot(
         int px = e.extended->aim.x;
         int py = e.extended->aim.y;
         if ((e.extended->kind == mnm::command_session::NativeExtendedEffectKind::areaProjectile ||
-             e.extended->kind == mnm::command_session::NativeExtendedEffectKind::summonThrow) &&
+             e.extended->kind == mnm::command_session::NativeExtendedEffectKind::summonThrow ||
+             e.extended->kind == mnm::command_session::NativeExtendedEffectKind::castDelivery) &&
             e.placement.active) {
           px = int(e.placement.units[0]) / 32;
           py = int(e.placement.units[1]) / 32;
@@ -226,6 +227,7 @@ BattleAudioSnapshot captureBattleAudioSnapshot(
             std::uint32_t(e.spell),
             e.extended->kind,
             anchor,
+            e.placement.active ? std::uint32_t(e.placement.type) : 0u,
         });
         switch (e.extended->kind) {
         case mnm::command_session::NativeExtendedEffectKind::areaProjectile:

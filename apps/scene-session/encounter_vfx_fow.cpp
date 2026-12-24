@@ -330,14 +330,32 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
       }
       case command_session::NativeExtendedEffectKind::terrainEdit: {
         // Bury (38) renders its authentic PE32 3D ANI_51 sparkle curtain in EncounterScene
-        // (0x004a02e0 -> Effect 0x2c/0x2d), without an artificial yellow ground ring.
-        if (e.spell == 38u)
+        // (0x004a02e0 -> Effect 0x2c/0x2d), and Tangle Seed ET 0x28 renders [ANI_31] directly,
+        // without an artificial yellow ground ring.
+        if (e.spell == 38u ||
+            (e.placement.active && e.placement.type == 0x28u))
           break;
         if (!allowEffectCell(ex.aim.x, ex.aim.y))
           break;
         const auto [cx, cy] = projectCell(ex.aim);
         if (!pointNearViewport(cx, cy, viewport, 140.0f))
           break;
+        if (e.placement.active && e.placement.type == 0x0bu) {
+          // Exact Chaos.exe 0x00468ea2 -> 0x0048d417 (ET 0x0b Holy Water radial wave):
+          // expanding radiant golden-white cleansing wave across radius 6.
+          const float progress =
+              std::clamp(static_cast<float>(6u - std::min(6u, ex.remainingTicks)) / 5.0f,
+                         0.15f, 1.0f);
+          const float rx = std::clamp(24.0f + progress * 96.0f, 24.0f, 128.0f);
+          render::VfxGroundRing wave = render::makeHazardRing(
+              cx, cy, rx, rx * 0.5f, render::Rgb8{255, 250, 210},
+              render::Rgb8{255, 224, 128}, progress);
+          wave.thickness = 2.6f;
+          wave.rimAlpha = static_cast<std::uint8_t>(std::lround(235.0f * (1.15f - 0.5f * progress)));
+          wave.fillAlpha = static_cast<std::uint8_t>(std::lround(72.0f * (1.1f - 0.6f * progress)));
+          frame.groundRings.push_back(wave);
+          break;
+        }
         const render::Rgb8 tint{255, 224, 134};
         const float rx = std::clamp(static_cast<float>(ex.radius) * 16.0f, 24.0f, 120.0f);
         frame.groundRings.push_back(

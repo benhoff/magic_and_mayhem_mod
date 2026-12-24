@@ -108,8 +108,10 @@ void testScenarioCatalogAndNativeAudio(const fs::path &install) {
   // Verify 2D spatial audio distance culling + managed spell loop lifecycle + PE32 audio dispatch.
   audio.setListener({10.0f, 10.0f, 0u, true, true});
   check(audio.listener().pe32SpatialModel, "PE32 spatial model enabled on battle audio listener");
-  check(audio.playPe32SoundId(1024, 0, 0) && audio.lastSoundId() == 410,
-        "PE32 missing ID 1024 must fall back to 410 ('Generic impact')");
+  check(audio.playPe32SoundId(1024, 0, 0) && audio.lastSoundId() == 1023,
+        "RBF-04: PE32 missing ID 1024 ('Creature shatter') must alias to 1023 ('Creature explode')");
+  check(audio.playPe32SoundId(9998, 0, 0) && audio.lastSoundId() == 410,
+        "Unaliased missing PE32 sound ID 9998 must fall back to 410 ('Generic impact')");
   check(audio.playPe32SpellCast(1u, std::nullopt, true, 0) && audio.lastSoundId() == 701,
         "PE32 global summon cast (spell 1) must play 701");
   check(!audio.playPe32SpellCast(
@@ -263,6 +265,42 @@ void testAudioParityPerSpellObjectAndCreatureActions(const fs::path &install) {
     check(!audio.recentPlayedEvents().empty() &&
               audio.recentPlayedEvents().back().spellId == sc.spellId,
           std::string("Played event history must record spellId for ") + sc.label);
+  }
+
+  // Exact Chaos.exe 0x00495e5e (ET 0x2a Totem of Life bolt -> 754) & 0x00495e09 (ET 0x2e Guardian
+  // Totem bolt -> 910); plus ET 0x0b (Holy Water) & ET 0x28 (Tangle Seed) burst de-duplication.
+  {
+    audio.advanceClockForTests(120u);
+    audio.clearPlayedHistory();
+    mnm::shell::BattleAudioSnapshot b, a;
+    a.activeExtendedEffects.push_back(
+        {20u, 1u, 69u, mnm::command_session::NativeExtendedEffectKind::castDelivery, nearVisible,
+         0x2au});
+    audio.observeTransition(b, a);
+    check(hasPlayedSound(754),
+          "ET 0x2a Totem of Life bolt (0x00495e5e) must play exact sound ID 754");
+  }
+  {
+    audio.advanceClockForTests(120u);
+    audio.clearPlayedHistory();
+    mnm::shell::BattleAudioSnapshot b, a;
+    a.activeExtendedEffects.push_back(
+        {21u, 1u, 70u, mnm::command_session::NativeExtendedEffectKind::castDelivery, nearVisible,
+         0x2eu});
+    audio.observeTransition(b, a);
+    check(hasPlayedSound(910),
+          "ET 0x2e Guardian Totem bolt (0x00495e09) must play exact sound ID 910");
+  }
+  for (std::uint32_t burstType : {0x0bu, 0x28u}) {
+    audio.advanceClockForTests(120u);
+    audio.clearPlayedHistory();
+    mnm::shell::BattleAudioSnapshot b, a;
+    a.activeExtendedEffects.push_back(
+        {22u, 1u, burstType == 0x0bu ? 18u : 35u,
+         mnm::command_session::NativeExtendedEffectKind::terrainEdit, nearVisible, burstType});
+    audio.observeTransition(b, a);
+    check(audio.recentPlayedEvents().empty(),
+          "ET 0x0b / ET 0x28 burst effects must not emit duplicate generic terrainEdit sounds");
   }
 
   // Exploding projectile impacts: Fireball (71), Super Fireball straight (89), and creature Fire Attack (99) -> 1026.

@@ -443,6 +443,24 @@ void EncounterScene::trackExtendedEffectAndProjectileVisuals(
               }
             }
           }
+        } else if (ex.kind == command_session::NativeExtendedEffectKind::castDelivery &&
+                   ef.placement.active &&
+                   (ef.placement.type == 0x2au || ef.placement.type == 0x2eu) &&
+                   newlySeen) {
+          // Exact Chaos.exe 0x00498a9c (ET 0x2e Guardian bolt: style=2, life=3, subdiv=3, jitter=32)
+          // & 0x00498b03 (ET 0x2a Totem of Life bolt: style=3, life=3, subdiv=3, jitter=32):
+          // spawn 3D fractal midpoint-displacement beam via 0x004918b0 from totem muzzle to target.
+          const render::Pe32SubTilePos fromSub{
+              int(ef.placement.parameters[0]), int(ef.placement.parameters[1]),
+              std::max(0, int(ef.placement.parameters[2]))};
+          const render::Pe32SubTilePos toSub{
+              int(ef.placement.parameters[3]), int(ef.placement.parameters[4]),
+              std::max(0, int(ef.placement.parameters[5]))};
+          const int arcStyle = (ef.placement.type == 0x2au) ? 3 : 2;
+          if (pe32Lightning_->spawnEntityArc(fromSub, toSub, 3, arcStyle, 0, 0, 3, 32,
+                                             lightningRng)) {
+            ++totalPe32LightningBoltsSpawned_;
+          }
         } else if (ex.kind == command_session::NativeExtendedEffectKind::bombardment &&
                    ef.spell == 88u &&
                    !state.native.wizards->economy.originalRules &&
@@ -461,16 +479,34 @@ void EncounterScene::trackExtendedEffectAndProjectileVisuals(
       if (dt > 0u && ex.kind == command_session::NativeExtendedEffectKind::areaProjectile &&
           ef.placement.active && (ef.spell == 71u || ef.spell == 62u || ef.spell == 89u)) {
         spawnSmokeTrailEffect(fine, cell, state.world.dimensions, ef.spell);
+      } else if (ex.kind == command_session::NativeExtendedEffectKind::terrainEdit &&
+                 ef.placement.active && ef.placement.type == 0x0bu &&
+                 prevIt == trackedExtendedEffects_.end() && pe32Particles_) {
+        // Exact Chaos.exe 0x00468ea2 -> ET 0x0b Holy Water radiant burst sparkles.
+        const render::Pe32SubTilePos origin{fine.x, fine.y, std::max(8, fine.z)};
+        for (int k = 0; k < 12; ++k) {
+          const int vx = nextPe32ParticleRandSigned(5);
+          const int vy = nextPe32ParticleRandSigned(5);
+          const int vz = 2 + int(nextPe32ParticleRand() % 5u);
+          if (pe32Particles_->spawnSpellCastParticle(origin, vx, vy, vz, 48,
+                                                     static_cast<std::uint32_t>(k & 1))) {
+            ++totalPe32ParticlesSpawned_;
+          }
+        }
       } else if (dt > 0u &&
                  ex.kind == command_session::NativeExtendedEffectKind::castDelivery &&
                  ef.placement.active && pe32Particles_) {
-        // Emit trailing magic sparkles for AGENT3 (LOF_PARTICLE) and THROWCAST/STRAIGHTCAST orbs.
+        // Emit trailing magic sparkles for AGENT3 (LOF_PARTICLE), Totem bolts (0x2a/0x2e),
+        // and THROWCAST/STRAIGHTCAST orbs.
+        const bool isTotemBolt = (ef.placement.type == 0x2au || ef.placement.type == 0x2eu);
         const bool isAgent3 = (ex.hopsRemaining == 30u);
         const std::uint32_t colorTag =
-            (ef.spell == 50u || ef.spell == 91u || ef.spell == 92u) ? 0u
+            (ef.placement.type == 0x2au) ? 1u
+            : (ef.placement.type == 0x2eu) ? 2u
+            : (ef.spell == 50u || ef.spell == 91u || ef.spell == 92u) ? 0u
             : (ef.spell == 33u || ef.spell == 52u || ef.spell == 58u) ? 2u
                                                                       : 1u;
-        const int sparks = isAgent3 ? 4 : 1;
+        const int sparks = isAgent3 ? 4 : (isTotemBolt ? 3 : 1);
         const render::Pe32SubTilePos origin{fine.x, fine.y, std::max(4, fine.z)};
         for (int k = 0; k < sparks; ++k) {
           pe32ParticleRng_ = pe32ParticleRng_ * 1103515245u + 12345u;

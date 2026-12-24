@@ -117,6 +117,7 @@ struct BattleAudioSnapshot {
     mnm::command_session::NativeExtendedEffectKind kind =
         mnm::command_session::NativeExtendedEffectKind::none;
     ActiveEventAnchor emitter;
+    std::uint32_t placementType = 0;
   };
   struct ActiveWorldObject {
     std::uint32_t id = 0;

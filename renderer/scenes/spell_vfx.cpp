@@ -480,8 +480,24 @@ std::vector<VfxLightningSegment> projectPe32LightningSegments(
             seg.glowColor = Rgb8{70, 152, 245};
             seg.coreRadius = 1.1f;
             seg.glowRadius = 3.2f;
-        } else if (entry.style >= 2) {
-            // Entity-to-entity / custom-style arc (0x004918B0).
+        } else if (entry.style == 2) {
+            // Exact Chaos.exe 0x00498a9c (ET 0x2e Guardian Totem bolt: style=2):
+            // electric golden-amber energy arc from totem muzzle to target.
+            seg.coreColor = Rgb8{255, 246, 200};
+            seg.glowColor = Rgb8{255, 168, 48};
+            seg.coreRadius = 1.4f;
+            seg.glowRadius = 4.2f;
+            seg.endpointFlashes = true;
+        } else if (entry.style == 3) {
+            // Exact Chaos.exe 0x00498b03 (ET 0x2a Totem of Life heal bolt: style=3):
+            // radiant emerald-white healing beam from totem muzzle to wounded ally.
+            seg.coreColor = Rgb8{232, 255, 236};
+            seg.glowColor = Rgb8{76, 236, 132};
+            seg.coreRadius = 1.4f;
+            seg.glowRadius = 4.2f;
+            seg.endpointFlashes = true;
+        } else if (entry.style >= 4) {
+            // Custom entity-to-entity arc (0x004918B0).
             seg.coreColor = Rgb8{236, 248, 255};
             seg.glowColor = Rgb8{112, 184, 255};
             seg.coreRadius = 1.4f;

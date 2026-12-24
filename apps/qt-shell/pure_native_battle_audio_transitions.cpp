@@ -125,6 +125,19 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
     std::int32_t baseAtten = -450;
     switch (eff.kind) {
     case mnm::command_session::NativeExtendedEffectKind::castDelivery:
+      // Exact Chaos.exe 0x00495e5e (ET 0x2a Totem of Life bolt -> PlaySound3D 0x2f2 = 754)
+      // & 0x00495e09 (ET 0x2e Guardian Totem bolt -> PlaySound3D 0x38e = 910).
+      if (eff.placementType == 0x2au || eff.placementType == 0x2eu) {
+        const std::int32_t boltSfxId = (eff.placementType == 0x2au) ? 754 : 910;
+        if (eff.emitter.valid) {
+          playSoundIdAt(boltSfxId, makeEmitter(eff.emitter, -450),
+                        mnm::audio::AudioChannel::spells, 80u);
+        } else if (player_->playSoundId(boltSfxId, nowMs(), -450, 0, 80u,
+                                        mnm::audio::AudioChannel::spells)) {
+          recordPlayedEvent(boltSfxId, eff.spellId, -1, -1);
+        }
+        continue;
+      }
       // Exact Chaos.exe 0x00571180 PlaySpellCastSound: THROWCAST / STRAIGHTCAST / AGENT3
       // spell launches emit the PE32 cast sound (e.g. 701 'Generic spell cast') rather
       // than the UI SpellBoxSound (731 Bury, 737 Subversion, 754 Totem, etc.).
@@ -138,6 +151,13 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
         markCastPlayed(eff.spellId);
         continue;
       }
+      break;
+    case mnm::command_session::NativeExtendedEffectKind::terrainEdit:
+      // ET 0x0b (Holy Water) & ET 0x28 (Tangle Seed burst) already emit their
+      // authentic artifact sound via SimulationCueKind::artifactAudio on use.
+      if (eff.placementType == 0x0bu || eff.placementType == 0x28u)
+        continue;
+      baseAtten = -450;
       break;
     case mnm::command_session::NativeExtendedEffectKind::lightning:
       handledExtendedLightning = true;

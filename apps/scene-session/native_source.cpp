@@ -675,6 +675,11 @@ unsigned resolveExtendedEffectPhase(const command_session::NativeWizardEffect &e
     // PE32 THROWCAST (6) / STRAIGHTCAST (7) / AGENT3 (30) traveling cast orb.
     return 3u;
   }
+  if (ex.kind == command_session::NativeExtendedEffectKind::terrainEdit &&
+      effect.placement.active && effect.placement.type == 0x28u) {
+    // Exact Chaos.exe 0x00496ea9 (ET 0x28, param 0x1f = 31): Tangle Seed [ANI_31] burst.
+    return 4u;
+  }
   if (effect.spell == 33u) {
     // Gooey Blob: ANI_41 start -> ANI_42 norm -> ANI_43 die
     return ex.appliedCount == 0u ? 1u : (ex.remainingTicks <= 8u ? 2u : 0u);
@@ -700,6 +705,16 @@ void appendExtendedWizardEffectEntity(const command_session::Continuation &c,
                                       SceneSourceSnapshot &result) {
   const auto dimensions = c.world.dimensions;
   const auto &ex = *effect.extended;
+  // Exact Chaos.exe 0x00495df2 (ET 0x2e Guardian bolt), 0x00495e47 (ET 0x2a Totem of Life
+  // bolt), and 0x00495080 (ET 0x0b Holy Water): all call 0x464c80 to clear sprite animation
+  // and render via the 3D fractal lightning pool / radial wave + particles instead.
+  if (effect.placement.active &&
+      ((ex.kind == command_session::NativeExtendedEffectKind::castDelivery &&
+        (effect.placement.type == 0x2au || effect.placement.type == 0x2eu)) ||
+       (ex.kind == command_session::NativeExtendedEffectKind::terrainEdit &&
+        effect.placement.type == 0x0bu))) {
+    return;
+  }
   const unsigned phase = resolveExtendedEffectPhase(effect);
   auto visIt = b.extendedSpellVisuals.find(effect.spell | (phase << 16));
   if (visIt == b.extendedSpellVisuals.end() && phase != 0u)

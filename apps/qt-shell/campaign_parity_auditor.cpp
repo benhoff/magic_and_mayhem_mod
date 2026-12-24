@@ -5979,7 +5979,12 @@ struct OracleCapturedFrame {
 };
 
 unsigned oraclePe32EffectTypeForExtended(unsigned spellId,
-                                        const command_session::NativeExtendedEffect &ex) {
+                                        const command_session::NativeExtendedEffect &ex,
+                                        unsigned placementType = 0u) {
+  if (placementType == 0x2au || placementType == 0x2eu ||
+      placementType == 0x0bu || placementType == 0x28u) {
+    return placementType; // ET 42 TotemOfLife bolt, ET 46 Guardian bolt, ET 11 HolyWater, ET 40 TangleSeed burst
+  }
   if (ex.kind == command_session::NativeExtendedEffectKind::summonThrow)
     return 6u; // THROWCAST
   if (ex.kind == command_session::NativeExtendedEffectKind::castDelivery)
@@ -6225,7 +6230,8 @@ struct OracleTelemetryCollector {
         int fineX = 0, fineY = 0, fineZ = 0;
         if (e.extended) {
           const auto &ex = *e.extended;
-          etype = oraclePe32EffectTypeForExtended(e.spell, ex);
+          etype = oraclePe32EffectTypeForExtended(
+              e.spell, ex, e.placement.active ? e.placement.type : 0u);
           if (e.placement.active) {
             exX = int(e.placement.position[0]);
             exY = int(e.placement.position[1]);

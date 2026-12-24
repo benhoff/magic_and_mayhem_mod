@@ -533,6 +533,9 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
         bindExtendedSpell(34u, 0u, reconstruction::selectEffectAnimation(36u, 34u, noClasses, UINT32_MAX, noClasses), 16); // Meteor exploding -> ANI_56
         bindExtendedSpell(34u, 2u, reconstruction::selectEffectAnimation(37u, 34u, noClasses, UINT32_MAX, noClasses), 16); // Meteor terrain hit -> ANI_57
         bindExtendedSpell(35u, 0u, reconstruction::selectEffectAnimation(0u, 35u, noClasses, UINT32_MAX, noClasses), 16); // Tangle Vine -> ANI_63
+        // Exact Chaos.exe 0x00467f1e -> 0x00496ea9 (ET 0x28, param 0x1f = 31):
+        // Tangle Seed secondary vine burst plays effectani.cfg [ANI_31].
+        bindExtendedSpell(35u, 4u, 31u, 16);
         bindExtendedSpell(38u, 0u, reconstruction::selectEffectAnimation(0u, 38u, noClasses, UINT32_MAX, noClasses), 16); // Bury -> ANI_51
         bindExtendedSpell(43u, 0u, reconstruction::selectEffectAnimation(0u, 43u, noClasses, UINT32_MAX, noClasses), 16); // Disenchant -> ANI_48
         bindExtendedSpell(44u, 0u, reconstruction::selectEffectAnimation(0u, 44u, noClasses, UINT32_MAX, noClasses), 16); // Earthbind -> ANI_71

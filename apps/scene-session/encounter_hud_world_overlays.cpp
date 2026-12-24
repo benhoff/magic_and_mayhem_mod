@@ -448,6 +448,10 @@ void paintWorldProjectedOverlays(QPainter &painter,
       case command_session::NativeExtendedEffectKind::castDelivery: {
         if (!e.placement.active)
           break;
+        // ET 0x2a (Totem of Life) & ET 0x2e (Guardian) render via 3D fractal lightning arcs.
+        if (ex.kind == command_session::NativeExtendedEffectKind::castDelivery &&
+            (e.placement.type == 0x2au || e.placement.type == 0x2eu))
+          break;
         const int cx = int(e.placement.position[0]);
         const int cy = int(e.placement.position[1]);
         if (!allowEffectCell(cx, cy))
