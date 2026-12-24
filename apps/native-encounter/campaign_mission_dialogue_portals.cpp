@@ -1,0 +1,759 @@
+#include "campaign_mission_internal.hpp"
+#include "../../game/simulation/pe32_spell_ai_scoring.hpp"
+#include "../../game/simulation/pe32_spell_handlers.hpp"
+#include "../command-session/native_facing.hpp"
+#include "../command-session/native_geometry.hpp"
+#include "../command-session/native_owner_planner.hpp"
+#include "../command-session/native_owner_visibility.hpp"
+#include "../command-session/native_regional.hpp"
+#include "../command-session/native_regional_graph.hpp"
+#include "species.hpp"
+#include "spell_catalog.hpp"
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+
+namespace mnm::encounter {
+using namespace mission_detail;
+
+void CampaignMissionSession::applyPortal(std::uint32_t eventId,
+                                         const game::ScenarioPortalAction &portal) {
+  ++stats_.portalsOpened;
+  MissionPortal mp;
+  mp.eventId = eventId;
+  mp.locationName = portal.portalLocation;
+  mp.countdown = portal.countdown;
+  mp.open = true;
+  const auto &cont = session_.continuation();
+  bool arenaResolvedDirectly = false;
+  // Exact Chaos.exe 0x00569661..0x00569729 (PortalPosition == ARTEFACT):
+  // scan active world objects for the target artefact's cell.
+  if (eqIgnoreCase(portal.portalPosition, "ARTEFACT") && portal.portalArtefact) {
+    const unsigned wantedArt =
+        static_cast<unsigned>(std::max<std::int32_t>(0, *portal.portalArtefact));
+    for (const auto &obj : cont.native.worldObjects) {
+      if (obj.active && obj.objectType == wantedArt) {
+        mp.arenaPosition = obj.position;
+        mp.scriptPosition = config_.coordTransform.toScript(obj.position);
+        arenaResolvedDirectly = true;
+        break;
+      }
+    }
+  }
+  if (!arenaResolvedDirectly) {
+    if (portal.resolvedLocation) {
+      mp.scriptPosition = *portal.resolvedLocation;
+    } else if (!portal.portalCharacter.empty()) {
+      if (const auto *a = findActor(portal.portalCharacter))
+        mp.scriptPosition = a->lastScriptPosition;
+    }
+    mp.arenaPosition = config_.coordTransform.toArena(
+        mp.scriptPosition, cont.world.dimensions.z);
+  }
+  // Exact Chaos.exe 0x005697f9 (PortalRadius / RangeFromCharacter PRNG scatter)
+  // and 0x005698ce (moving-character active route waypoint snap).
+  if (!arenaResolvedDirectly && !portal.portalCharacter.empty()) {
+    const int radius = portal.rangeFromCharacter.value_or(0);
+    if (radius > 0) {
+      session_.mutate([&](cs::Continuation &c) {
+        const auto rX = cs::model::nextRandom(c.native.random) & 0x7fffffffu;
+        const auto rY = cs::model::nextRandom(c.native.random) & 0x7fffffffu;
+        int sx = mp.arenaPosition.x + (radius / 2) - int(rX % unsigned(radius));
+        int sy = mp.arenaPosition.y + (radius / 2) - int(rY % unsigned(radius));
+        if (c.world.dimensions.x > 0) {
+          sx %= c.world.dimensions.x;
+          if (sx < 0)
+            sx += c.world.dimensions.x;
+        }
+        if (c.world.dimensions.y > 0) {
+          sy %= c.world.dimensions.y;
+          if (sy < 0)
+            sy += c.world.dimensions.y;
+        }
+        mp.arenaPosition.x = sx;
+        mp.arenaPosition.y = sy;
+      });
+    } else if (const auto *a = findActor(portal.portalCharacter);
+               a && !a->exited && a->slot < cont.world.creatures.size()) {
+      const auto &actor = cont.world.creatures[a->slot];
+      if (isLiving(actor) && actor.ai.motion &&
+          a->slot < cont.actions.segments.size()) {
+        const auto &seg = cont.actions.segments[a->slot];
+        if (seg.cursor < seg.count && seg.cursor < seg.route.size()) {
+          mp.arenaPosition = seg.route[seg.cursor].position;
+        }
+      }
+    }
+  }
+  // Exact Chaos.exe 0x0049635F -> 0x004F5B00: snap portal to a legal ground
+  // stand and verify reachability from the player wizard via regional A*
+  // (budget 500, no danger/traffic penalties).
+  bool regionalSnapped = false;
+  if (!cont.world.creatures.empty() && cont.world.creatures[0].ai.active &&
+      cont.native.route.useRegions && !cont.native.regions.empty()) {
+    session_.mutate([&](cs::Continuation &c) {
+      cs::NativeCreatureGeometry geom(c, profile_.native);
+      const auto snap = cs::nativeSnapPortalToReachableRegion(
+          c, profile_.native, geom, c.world.creatures[0], mp.arenaPosition,
+          [&](cs::model::Cell candidate) {
+            return findLegalStandNear(c, c.world.creatures[0], candidate, false);
+          },
+          500);
+      if (snap.ok) {
+        // Only allow cross-map regional relocation (snappedToNearestRegion) for
+        // character-anchored portals (e.g. opened on a flying/unreachable actor).
+        // Explicit PortalPosition=LOCATION portals (e.g. Medieval R15 EVENT_2
+        // behind maze walls beyond the 500-node A* budget) must stay at their
+        // authored location rather than snapping onto the player's starting cell.
+        if (snap.snappedToNearestRegion && !portal.portalCharacter.empty()) {
+          mp.arenaPosition = snap.position;
+          regionalSnapped = true;
+        } else {
+          const int dxy = std::max(std::abs(snap.position.x - mp.arenaPosition.x),
+                                   std::abs(snap.position.y - mp.arenaPosition.y));
+          if (dxy <= 1) {
+            mp.arenaPosition = snap.position;
+            regionalSnapped = true;
+          }
+        }
+      }
+    });
+  }
+  if (!regionalSnapped && !cont.world.creatures.empty()) {
+    if (const auto stand = findLegalStandNear(cont, cont.world.creatures[0], mp.arenaPosition, false)) {
+      const int dxy = std::max(std::abs(stand->x - mp.arenaPosition.x),
+                               std::abs(stand->y - mp.arenaPosition.y));
+      if (dxy <= 1)
+        mp.arenaPosition = *stand;
+    }
+  }
+  mp.openedTick = cont.native.tick;
+  if (!portal.portalCharacter.empty() &&
+      !eqIgnoreCase(portal.portalCharacter, config_.playerName)) {
+    if (const auto *a = findActor(portal.portalCharacter); a && !a->exited) {
+      // Exact Chaos.exe 0x00569934 (ScriptManager::ExecutePortal G04):
+      // When DependentCharacter == PortalCharacter && DependentCharacterStatus ==
+      // DEAD_IN_BATTLE (2), run 0x50d060(-1, 3, 0) freeze + set status8cd = 0x37 (55),
+      // and force ET 0x3e (non-capture) when the actor is airborne (+0x108 / flying != 0).
+      const bool depDeadCapture =
+          eqIgnoreCase(portal.dependentCharacter, portal.portalCharacter) &&
+          game::simulation::pe32EvtParseDependentCharStatus(
+              portal.dependentCharacterStatus) ==
+              game::simulation::Pe32EvtDependentCharStatus::DeadInBattle;
+      bool actorAirborne = false;
+      if (a->slot < cont.world.creatures.size()) {
+        actorAirborne = cont.world.creatures[a->slot].ai.flying != 0;
+      }
+      if (depDeadCapture) {
+        session_.mutate([&](cs::Continuation &c) {
+          if (a->slot < c.world.creatures.size()) {
+            auto &cr = c.world.creatures[a->slot];
+            if (cr.ai.active) {
+              cr.mode = 3u;
+              cr.ai.behavior = 8u;
+            }
+          }
+          if (a->slot < c.maintenance.size())
+            c.maintenance[a->slot].status8cd = 0x37;
+        });
+      }
+      if (actorAirborne) {
+        // Exact 0x00569b6c / 0x00569c15: airborne creature forces ET 0x3e instead of direct capture.
+        mp.forcedAirbornePortal = true;
+      } else {
+        // Exact Chaos.exe 0x00493434..0x004934b0: a portal opened directly on a defeated
+        // non-player character (e.g. Camulos in CelticScript1 EVENT_16) captures them and
+        // calls 0x0056c3b0 (EXITED_FROM_BATTLE) after 25 ticks, enabling EVENT_17 / EVENT_21.
+        mp.exitCharacter = a->name;
+        mp.exitDelayTicks = 25;
+        mp.entryStarted = true;
+        mp.entryElapsedTicks = 0;
+        mp.exitingSlot = a->slot;
+      }
+    }
+  }
+  portals_.push_back(mp);
+  // If a collectible item (e.g. wizard death drop) sits directly on the newly
+  // opened portal cell, nudge it to a valid adjacent drop cell so it remains
+  // visible and collectible without forcing the player into the exit portal.
+  relocateCollectibleItemsOffOpenPortals();
+  rewardHistory_.push_back(
+      {runner_.elapsedTicks(), MissionRewardKind::portalOpened,
+       static_cast<std::int64_t>(eventId),
+       mp.locationName.empty()
+           ? std::string("Exit portal opened")
+           : ("Exit portal opened at " + mp.locationName)});
+
+  // Add an observation point at the portal so the player can see the exit portal,
+  // and emit immediate portal SFX when Sound is configured with SoundDelay == 0
+  // (exact Chaos.exe 0x00569c33..0x00569c61).
+  session_.mutate([&](cs::Continuation &c) {
+    cs::NativeObservationPoint op;
+    op.position = mp.arenaPosition;
+    op.owner = 0;
+    op.range = 6;
+    op.permanent = true;
+    op.trueSight = false;
+    addObservationPoint(c, op);
+    if (!portal.sound.empty() && portal.soundDelay.value_or(0) == 0) {
+      unsigned cueId = 0u;
+      try {
+        std::size_t pos = 0;
+        const long parsed = std::stol(portal.sound, &pos, 10);
+        if (pos == portal.sound.size() && parsed >= 0)
+          cueId = static_cast<unsigned>(parsed);
+      } catch (...) {
+      }
+      SimulationAudioCue cue;
+      cue.tick = c.native.tick;
+      cue.kind = SimulationCueKind::actionAudio;
+      cue.spellOrCueId = cueId;
+      cue.actorSlot = 0u;
+      cue.auxArg = 0u;
+      cue.position = mp.arenaPosition;
+      recordSimulationCue(c, cue);
+    }
+  });
+}
+
+void CampaignMissionSession::spawnHermesForDialogue(const game::ScenarioDialogueAction &dlg) {
+  // Exact Chaos.exe 0x0056748b..0x00567a80 (ScriptManager::ExecuteDialogue):
+  // When SpeakingCharacter == "Hermes" and Disembodied == false, spawn Hermes
+  // (species 27, owner 0, facing 5) above SpeechLocation (or SpeechArtefact /
+  // player fallback), set status8cd = 200 lifetime, and issue Reset (if
+  // HermesWait == true) or departure Move (if HermesWait == false).
+  const auto spIt = profile_.dynamicSpecies.find(27u);
+  if (spIt == profile_.dynamicSpecies.end())
+    return;
+  const auto &hermesSp = spIt->second;
+
+  unsigned chosenSlot = UINT32_MAX;
+  std::uint32_t chosenGen = 0u;
+  cs::model::Cell placedCell{};
+
+  session_.mutateWithCommands([&](cs::Continuation &c,
+                                  cs::model::OwnedCreatureCommands &commands) {
+    cs::NativeCreatureGeometry geom(c, profile_.native);
+
+    // 1. Resolve target cell (0x0056748b..0x00567620):
+    //    SpeechLocation -> SpeechArtefact active world object -> player wizard fallback.
+    std::optional<cs::model::Cell> targetArena;
+    if (!dlg.locationName.empty() && dlg.resolvedLocation) {
+      targetArena = config_.coordTransform.toArena(*dlg.resolvedLocation, c.world.dimensions.z);
+    } else if (!dlg.speechArtefact.empty()) {
+      int wantedArt = -1;
+      try {
+        std::size_t pos = 0;
+        const long parsed = std::stol(dlg.speechArtefact, &pos, 10);
+        if (pos == dlg.speechArtefact.size() && parsed >= 0)
+          wantedArt = static_cast<int>(parsed);
+      } catch (...) {
+      }
+      if (wantedArt >= 0) {
+        for (const auto &obj : c.native.worldObjects) {
+          if (obj.active && static_cast<int>(obj.objectType) == wantedArt) {
+            targetArena = obj.position;
+            break;
+          }
+        }
+      }
+    }
+    if (!targetArena && !c.world.creatures.empty() && isLiving(c.world.creatures[0]))
+      targetArena = c.world.creatures[0].ai.position;
+    if (!targetArena && dlg.resolvedLocation)
+      targetArena = config_.coordTransform.toArena(*dlg.resolvedLocation, c.world.dimensions.z);
+    if (!targetArena)
+      return;
+
+    const unsigned firstCreatureSlot =
+        (c.native.wizards && !c.native.wizards->controllers.empty())
+            ? unsigned(c.native.wizards->controllers.size())
+            : 2u;
+    auto isPlannerOwned = [&](unsigned s) {
+      if (!c.native.ownerPlanner)
+        return false;
+      const auto &primary = *c.native.ownerPlanner;
+      return primary.actor == s ||
+             std::find(primary.members.begin(), primary.members.end(), s) !=
+                 primary.members.end();
+    };
+
+    // 2. Despawn prior active Hermes if present (0x00567630..0x00567672),
+    //    and reuse Hermes's previously allocated dynamic pool slot when valid.
+    unsigned reuseSlot = UINT32_MAX;
+    if (const auto *existing = findActor("Hermes")) {
+      if (existing->slot >= firstCreatureSlot &&
+          existing->slot < c.world.creatures.size() &&
+          !isPlannerOwned(existing->slot)) {
+        auto &prev = c.world.creatures[existing->slot];
+        if (prev.ai.active) {
+          geom.reserve(prev, prev.ai.position, false);
+          prev.ai.motion = false;
+          prev.ai.health = 0;
+          prev.ai.active = false;
+          if (existing->slot < c.maintenance.size())
+            c.maintenance[existing->slot].status8cd = 0;
+          syncMixedSummonSource(c, existing->slot);
+        }
+        reuseSlot = existing->slot;
+      }
+    }
+
+    // 3. Allocate a dynamic pool slot (only reservedPoolSlot slots so
+    //    validateNativeWizardConfiguration stays satisfied for species 27).
+    if (reuseSlot != UINT32_MAX) {
+      chosenSlot = reuseSlot;
+    } else {
+      auto canAllocNew = [&](unsigned s) {
+        if (isPlannerOwned(s))
+          return false;
+        if (c.native.worldSummonGenerations &&
+            s < c.native.worldSummonGenerations->size() &&
+            (*c.native.worldSummonGenerations)[s] == 0u) {
+          return false;
+        }
+        return true;
+      };
+      for (unsigned s = firstCreatureSlot; s < c.world.creatures.size(); ++s) {
+        if (!c.world.creatures[s].ai.active && canAllocNew(s)) {
+          chosenSlot = s;
+          break;
+        }
+      }
+      if (chosenSlot == UINT32_MAX) {
+        for (unsigned s = firstCreatureSlot; s < c.world.creatures.size(); ++s) {
+          if (c.world.creatures[s].ai.health == 0 && canAllocNew(s)) {
+            chosenSlot = s;
+            break;
+          }
+        }
+      }
+    }
+    if (chosenSlot == UINT32_MAX)
+      return;
+
+    auto &actor = c.world.creatures[chosenSlot];
+    if (actor.ai.active)
+      geom.reserve(actor, actor.ai.position, false);
+
+    // 4. Populate species 27 (Hermes) owned by Cornelius (owner 0).
+    //    Keep c.generations[chosenSlot] unchanged because worldSummonGenerations[chosenSlot]
+    //    is cleared to 0 for non-ordinary species (Runtime::project requires matching generation).
+    chosenGen = chosenSlot < c.generations.size() ? c.generations[chosenSlot] : 1u;
+    applyLoadedSpeciesToActor(c, chosenSlot, 0, hermesSp);
+    if (c.native.ownerVisibility &&
+        chosenSlot < c.native.ownerVisibility->definitions.size()) {
+      c.native.ownerVisibility->definitions[chosenSlot] = hermesSp.sight;
+      const auto &sharing = c.native.ownerVisibility->sharing;
+      for (unsigned observer = 0; observer < 8u; ++observer) {
+        actor.ai.visible[observer] =
+            (observer == 0u || (c.world.relation[0][observer] && sharing[0][observer]))
+                ? 30
+                : 0;
+      }
+    }
+    resetCombatSlot(c, chosenSlot, hermesSp.maximumHealth);
+    if (chosenSlot < c.native.animation.size())
+      c.native.animation[chosenSlot] = {};
+    if (chosenSlot < c.actions.motion.size())
+      c.actions.motion[chosenSlot] = {};
+
+    // 5. Find nearest legal flying cell (0x00567782 -> 0x004f5230).
+    //    Check one layer above target first if ground cell is occupied by an object/unit,
+    //    otherwise exact target cell or nearest airborne cell.
+    cs::model::Cell probeTarget = *targetArena;
+    if (probeTarget.z + 1 < c.world.dimensions.z - 1) {
+      bool targetOccupied = false;
+      for (const auto &obj : c.native.worldObjects) {
+        if (obj.active && obj.position == probeTarget) {
+          targetOccupied = true;
+          break;
+        }
+      }
+      if (!targetOccupied && !geom.legal(actor, probeTarget))
+        targetOccupied = true;
+      if (targetOccupied)
+        ++probeTarget.z;
+    }
+    const auto stand = findLegalStandNear(c, actor, probeTarget, /*allowAir=*/true);
+    if (!stand) {
+      actor.ai.active = false;
+      actor.ai.health = 0;
+      resetCombatSlot(c, chosenSlot, actor.ai.maximumHealth);
+      // Clear summon-slot generation tag before returning: applyLoadedSpeciesToActor
+      // already set actor.ai.type = 27u (non-ordinary), so leaving a non-zero
+      // worldSummonGenerations entry would fail validateNativeWizards.
+      if (c.native.worldSummonGenerations &&
+          chosenSlot < c.native.worldSummonGenerations->size()) {
+        (*c.native.worldSummonGenerations)[chosenSlot] = 0u;
+      }
+      if (c.native.wizards && chosenSlot < c.native.wizards->usedSummonSlots.size())
+        c.native.wizards->usedSummonSlots[chosenSlot] = 0u;
+      syncMixedSummonSource(c, chosenSlot);
+      chosenSlot = UINT32_MAX;
+      return;
+    }
+
+    actor.ai.active = true;
+    actor.ai.position = *stand;
+    actor.ai.flying = geom.ground(actor, *stand) ? 0u : 1u;
+    actor.ai.home = *stand;
+    actor.destination = *stand;
+    actor.chosenDestination = *stand;
+    if (!c.native.regions.empty()) {
+      int bestReg = -1;
+      int bestDist = INT32_MAX;
+      for (std::size_t ri = 0; ri < c.native.regions.size(); ++ri) {
+        const int d = cs::model::creatureDistance(
+            *stand, c.native.regions[ri].position, c.world.dimensions);
+        if (d < bestDist) {
+          bestDist = d;
+          bestReg = int(ri);
+        }
+      }
+      actor.region = bestReg;
+    }
+    if (chosenSlot < c.execution.size())
+      c.execution[chosenSlot].roamHome = *stand;
+    geom.snap(actor, *stand);
+    geom.reserve(actor, *stand, true);
+
+    // Exact Chaos.exe 0x0056781b: initial facing 5 (SW, toward camera).
+    if (chosenSlot < c.actions.motion.size())
+      c.actions.motion[chosenSlot].direction = 5u;
+    if (chosenSlot < c.execution.size()) {
+      c.execution[chosenSlot].animationFacing =
+          (5u - 2u * profile_.native.cameraTurn) & 7u;
+    }
+
+    // Mark pool slot as non-summon (species 27 is not an ordinary combatant).
+    if (c.native.worldSummonGenerations &&
+        chosenSlot < c.native.worldSummonGenerations->size()) {
+      (*c.native.worldSummonGenerations)[chosenSlot] = 0u;
+    }
+    if (c.native.wizards && chosenSlot < c.native.wizards->usedSummonSlots.size())
+      c.native.wizards->usedSummonSlots[chosenSlot] = 0u;
+    syncMixedSummonSource(c, chosenSlot);
+
+    // 6. Exact Chaos.exe 0x00567a48..0x00567a7f:
+    //    Reset (wait) when HermesWait == true, else issue immediate fly-away Move;
+    //    always set status8cd = 200 (0xc8) lifetime countdown.
+    commands.reset(actor);
+    if (!dlg.hermesWait && c.world.dimensions.z > 0) {
+      game::simulation::Pe32EvtHermesCaps caps;
+      caps.width = static_cast<std::int32_t>(actor.width);
+      caps.height = static_cast<std::int32_t>(actor.height);
+      caps.canFly = actor.flag104 != 0u;
+      caps.moveCategory = static_cast<std::int32_t>(actor.movementKind);
+      std::vector<game::simulation::Pe32EvtHermesRegionLink> links;
+      if (!c.native.regions.empty()) {
+        const auto services = cs::nativeRegionalServices(c, profile_.native, geom, actor);
+        const auto query = cs::nativeRegionalQuery(geom, actor, cs::model::ActorRegionQuery{});
+        int curRegion = cs::model::lookupNavigationRegion(
+            c.native.regions, actor.ai.position, query, c.world.dimensions,
+            profile_.native.boundary, 0, 0, services);
+        if (curRegion >= 0) {
+          actor.region = curRegion;
+        } else if (actor.region >= 0 &&
+                   static_cast<std::size_t>(actor.region) < c.native.regions.size()) {
+          curRegion = actor.region;
+        }
+        if (curRegion >= 0 &&
+            static_cast<std::size_t>(curRegion) < c.native.regions.size()) {
+          const auto &node = c.native.regions[static_cast<std::size_t>(curRegion)];
+          links.reserve(node.connections.size());
+          for (const auto &conn : node.connections) {
+            game::simulation::Pe32EvtHermesRegionLink link;
+            link.cost = conn.cost;
+            link.targetRegionId = conn.destination;
+            link.clearance = conn.clearance;
+            if (conn.destination >= 0 &&
+                static_cast<std::size_t>(conn.destination) < c.native.regions.size()) {
+              const auto &dst = c.native.regions[static_cast<std::size_t>(conn.destination)];
+              link.targetX = dst.position.x;
+              link.targetY = dst.position.y;
+              link.targetParameter = dst.parameter;
+            }
+            links.push_back(link);
+          }
+        }
+      }
+      const auto outcome = game::simulation::pe32EvtEvaluateHermesDeparture(
+          "Hermes", false, actor.ai.position.x, actor.ai.position.y,
+          c.world.dimensions.z, caps, links);
+      if (outcome.shouldDepart) {
+        commands.move(actor, cs::model::Cell{outcome.destinationX, outcome.destinationY,
+                                             outcome.destinationZ});
+      }
+    }
+    if (chosenSlot < c.maintenance.size())
+      c.maintenance[chosenSlot].status8cd = 200;
+
+    placedCell = *stand;
+  });
+
+  if (chosenSlot == UINT32_MAX)
+    return;
+
+  const auto placedScript = config_.coordTransform.toScript(placedCell);
+  if (auto *existing = findActorMutable("Hermes")) {
+    existing->army = config_.playerArmy;
+    existing->owner = 0;
+    existing->slot = chosenSlot;
+    existing->generation = chosenGen;
+    existing->speciesId = 27;
+    existing->isWizard = false;
+    existing->keyCharacter = false;
+    existing->exited = false;
+    existing->discovered = true;
+    existing->lastArenaPosition = placedCell;
+    existing->lastScriptPosition = placedScript;
+  } else {
+    MissionActorBinding binding;
+    binding.name = "Hermes";
+    binding.army = config_.playerArmy;
+    binding.owner = 0;
+    binding.slot = chosenSlot;
+    binding.generation = chosenGen;
+    binding.speciesId = 27;
+    binding.isWizard = false;
+    binding.keyCharacter = false;
+    binding.exited = false;
+    binding.discovered = true;
+    binding.lastArenaPosition = placedCell;
+    binding.lastScriptPosition = placedScript;
+    actors_.push_back(std::move(binding));
+  }
+}
+
+void CampaignMissionSession::dispatchHermesDeparture(const game::ScenarioDialogueAction &dlg) {
+  // Exact Chaos.exe 0x00568171 -> 0x00568290 (script.cpp):
+  // When a dialogue spoken by "Hermes" completes with HermesWait == false,
+  // order Hermes's creature to fly up to z = mapZ - 1 (at the first traversable
+  // active neighbor region if available, else straight above current X/Y).
+  const std::string &speaker =
+      !dlg.speakingCharacter.empty() ? dlg.speakingCharacter : dlg.speakerName;
+  if (!eqIgnoreCase(speaker, "Hermes") || dlg.hermesWait)
+    return;
+  const MissionActorBinding *hermesBinding = findActor("Hermes");
+  if (!hermesBinding || hermesBinding->exited)
+    return;
+
+  session_.mutateWithCommands([&](cs::Continuation &c,
+                                  cs::model::OwnedCreatureCommands &commands) {
+    if (hermesBinding->slot >= c.world.creatures.size())
+      return;
+    auto &hermes = c.world.creatures[hermesBinding->slot];
+    if (!isLiving(hermes))
+      return;
+    const auto dims = c.world.dimensions;
+    if (dims.z <= 0)
+      return;
+
+    game::simulation::Pe32EvtHermesCaps caps;
+    caps.width = static_cast<std::int32_t>(hermes.width);
+    caps.height = static_cast<std::int32_t>(hermes.height);
+    caps.canFly = hermes.flag104 != 0u;
+    caps.moveCategory = static_cast<std::int32_t>(hermes.movementKind);
+
+    std::vector<game::simulation::Pe32EvtHermesRegionLink> links;
+    if (!c.native.regions.empty()) {
+      cs::NativeCreatureGeometry geometry(c, profile_.native);
+      const auto services = cs::nativeRegionalServices(c, profile_.native, geometry, hermes);
+      const auto query = cs::nativeRegionalQuery(geometry, hermes, cs::model::ActorRegionQuery{});
+      int curRegion = cs::model::lookupNavigationRegion(
+          c.native.regions, hermes.ai.position, query, dims, profile_.native.boundary, 0, 0,
+          services);
+      if (curRegion >= 0) {
+        hermes.region = curRegion;
+      } else if (hermes.region >= 0 &&
+                 static_cast<std::size_t>(hermes.region) < c.native.regions.size()) {
+        curRegion = hermes.region;
+      }
+      if (curRegion >= 0 && static_cast<std::size_t>(curRegion) < c.native.regions.size()) {
+        const auto &node = c.native.regions[static_cast<std::size_t>(curRegion)];
+        links.reserve(node.connections.size());
+        for (const auto &conn : node.connections) {
+          game::simulation::Pe32EvtHermesRegionLink link;
+          link.cost = conn.cost;
+          link.targetRegionId = conn.destination;
+          link.clearance = conn.clearance;
+          if (conn.destination >= 0 &&
+              static_cast<std::size_t>(conn.destination) < c.native.regions.size()) {
+            const auto &dst = c.native.regions[static_cast<std::size_t>(conn.destination)];
+            link.targetX = dst.position.x;
+            link.targetY = dst.position.y;
+            link.targetParameter = dst.parameter;
+          }
+          links.push_back(link);
+        }
+      }
+    }
+
+    const auto outcome = game::simulation::pe32EvtEvaluateHermesDeparture(
+        speaker, dlg.hermesWait, hermes.ai.position.x, hermes.ai.position.y, dims.z, caps, links);
+    if (outcome.shouldDepart) {
+      commands.move(hermes, cs::model::Cell{outcome.destinationX, outcome.destinationY,
+                                            outcome.destinationZ});
+    }
+  });
+}
+
+void CampaignMissionSession::applyDialogue(const game::ScenarioAction &action,
+                                           const game::ScenarioDialogueAction &dlg) {
+  // Exact Chaos.exe 0x00566e9a..0x00566eec (ScriptManager::ExecuteDialogue):
+  //   1. Dialogue suppression active (config_.suppressDialogues) -> immediately
+  //      auto-complete without pausing or emitting a dialogue box.
+  //   2. Player wizard (slot 0) dead or inactive -> immediately auto-complete
+  //      without pausing or emitting a dialogue box.
+  const auto &cont = session_.continuation();
+  const bool playerWizardAlive =
+      !cont.world.creatures.empty() && isLiving(cont.world.creatures[0]);
+  if (config_.suppressDialogues || !playerWizardAlive) {
+    runner_.acknowledgeDialogue(action.eventId);
+    if (config_.suppressDialogues)
+      dispatchHermesDeparture(dlg);
+    return;
+  }
+
+  game::ScenarioDialogueAction recordedDlg = dlg;
+
+  // Exact Chaos.exe 0x0056748b..0x00567a80: when Hermes speaks (and is not
+  // Disembodied), spawn the flying Hermes owl world-actor (species 27, owner 0,
+  // status8cd = 200 lifetime) above the dialogue target before illumination.
+  const std::string &dialogueSpeaker =
+      !recordedDlg.speakingCharacter.empty() ? recordedDlg.speakingCharacter
+                                             : recordedDlg.speakerName;
+  if (eqIgnoreCase(dialogueSpeaker, "Hermes") && !recordedDlg.disembodied) {
+    spawnHermesForDialogue(recordedDlg);
+  }
+
+  // Exact Chaos.exe 0x00566f86..0x00567bc0 (ScriptManager::ExecuteDialogue G03):
+  //   - Roster path (speaker in script roster): when no explicit SpeechLocation
+  //     is set, resolve live coordinates if alive, else cached death/exit
+  //     coordinates (lastScriptPosition, 0x0056717a / 0x0056717f).
+  //   - Non-roster path (not in roster and not Hermes): default empty portrait
+  //     to "Redcap portrait" (0x00567ac6) and focus SpeechArtefact world position
+  //     if SpeechLocation is unset.
+  const MissionActorBinding *rosterSpeaker =
+      !recordedDlg.speakingCharacter.empty()
+          ? findActor(recordedDlg.speakingCharacter)
+          : nullptr;
+  const auto &postHermesCont = session_.continuation();
+  if (rosterSpeaker != nullptr) {
+    if (!recordedDlg.resolvedLocation) {
+      if (!rosterSpeaker->exited &&
+          rosterSpeaker->slot < postHermesCont.world.creatures.size() &&
+          isLiving(postHermesCont.world.creatures[rosterSpeaker->slot])) {
+        recordedDlg.resolvedLocation = config_.coordTransform.toScript(
+            postHermesCont.world.creatures[rosterSpeaker->slot].ai.position);
+      } else {
+        recordedDlg.resolvedLocation = rosterSpeaker->lastScriptPosition;
+      }
+    }
+  } else {
+    if (!dialogueSpeaker.empty() && !eqIgnoreCase(dialogueSpeaker, "Hermes") &&
+        recordedDlg.portrait.empty()) {
+      recordedDlg.portrait = "Redcap portrait";
+    }
+    if (!recordedDlg.resolvedLocation && !recordedDlg.speechArtefact.empty()) {
+      unsigned wantedArt = 0u;
+      bool parsedArt = true;
+      for (char ch : recordedDlg.speechArtefact) {
+        if (ch < '0' || ch > '9') {
+          parsedArt = false;
+          break;
+        }
+        wantedArt = wantedArt * 10u + unsigned(ch - '0');
+      }
+      if (parsedArt) {
+        for (const auto &obj : postHermesCont.native.worldObjects) {
+          if (obj.active && obj.objectType == wantedArt) {
+            recordedDlg.resolvedLocation = config_.coordTransform.toScript(obj.position);
+            break;
+          }
+        }
+        if (!recordedDlg.resolvedLocation && wantedArt >= 97u && wantedArt <= 117u &&
+            postHermesCont.native.wizards) {
+          const unsigned itemId = wantedArt - 97u;
+          for (const auto &item : postHermesCont.native.wizards->strategic.items) {
+            if (item.active && item.kind == cs::NativeMapItemKind::ingredient &&
+                item.itemId == itemId) {
+              recordedDlg.resolvedLocation =
+                  config_.coordTransform.toScript(item.position);
+              break;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Exact Chaos.exe 0x00567065..0x005670d4 & 0x00567c6a..0x00567ca2:
+  // Illuminate = True reveals an unseen speaking character (visible[0] = 30)
+  // and adds a player observation point so fog-of-war illuminates the speaker
+  // or speech location.
+  if (recordedDlg.illuminate) {
+    const MissionActorBinding *speaker = rosterSpeaker;
+    session_.mutate([&](cs::Continuation &c) {
+      std::optional<cs::model::Cell> revealCell;
+      if (speaker && !speaker->exited && speaker->slot < c.world.creatures.size()) {
+        auto &spActor = c.world.creatures[speaker->slot];
+        if (isLiving(spActor)) {
+          if (spActor.ai.visible[0] == 0)
+            spActor.ai.visible[0] = 30;
+          revealCell = spActor.ai.position;
+        }
+      }
+      if (!revealCell && recordedDlg.resolvedLocation) {
+        revealCell = config_.coordTransform.toArena(
+            *recordedDlg.resolvedLocation, c.world.dimensions.z);
+      }
+      if (revealCell) {
+        cs::NativeObservationPoint op;
+        op.position = *revealCell;
+        op.owner = 0;
+        op.range = 6;
+        op.remaining = 30u;
+        op.permanent = false;
+        op.trueSight = false;
+        addObservationPoint(c, op);
+      }
+    });
+  }
+
+  // Exact Chaos.exe 0x00567cfe..0x00567dcb: tutorial CREATURE_SELECTED focus
+  // locates the first living player-owned creature matching tutorialSelected
+  // species and directs the dialogue camera target to its position.
+  if (recordedDlg.tutorialSelected && *recordedDlg.tutorialSelected >= 0 &&
+      (eqIgnoreCase(recordedDlg.tutorialCommand, "CREATURE_SELECTED") ||
+       !recordedDlg.resolvedLocation.has_value())) {
+    const unsigned wantedSpecies = static_cast<unsigned>(*recordedDlg.tutorialSelected);
+    for (const auto &a : cont.world.creatures) {
+      if (isLiving(a) && a.ai.owner == 0 && a.ai.type == wantedSpecies) {
+        recordedDlg.resolvedLocation = config_.coordTransform.toScript(a.ai.position);
+        break;
+      }
+    }
+  }
+
+  // Exact Chaos.exe 0x005680d3..0x005680eb (G08): when TutorialCommand == 1
+  // (SPELL_SELECTED) and TutorialSpell (+0x474) is present, latch the highlighted
+  // tutorial spell for UI consumers (0x0046f020) until selected or replaced.
+  if (eqIgnoreCase(recordedDlg.tutorialCommand, "SPELL_SELECTED") &&
+      recordedDlg.tutorialSpell && *recordedDlg.tutorialSpell >= 0) {
+    highlightedTutorialSpell_ = *recordedDlg.tutorialSpell;
+  } else if (!recordedDlg.tutorialCommand.empty()) {
+    highlightedTutorialSpell_.reset();
+  }
+
+  ++stats_.dialoguesEmitted;
+  const bool autoAck = !runner_.pendingDialogueEventId().has_value() ||
+                       *runner_.pendingDialogueEventId() != action.eventId;
+  dialogues_.push_back({action.eventId, action.tick, recordedDlg, autoAck});
+  if (autoAck)
+    dispatchHermesDeparture(recordedDlg);
+}
+
+} // namespace mnm::encounter
