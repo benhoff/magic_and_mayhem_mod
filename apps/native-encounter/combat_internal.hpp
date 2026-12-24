@@ -168,6 +168,24 @@ class Combat {
                                m::AutonomousCreature &target);
   void count(unsigned i, unsigned n = 1);
   m::State healthState(const m::AutonomousCreature &a);
+  m::Inputs buildHealthInputs(const m::AutonomousCreature &a, int source,
+                              bool notify, unsigned &savedStatus78c) const;
+  std::optional<int> resolveEffectiveDamageAmount(
+      const m::AutonomousCreature &a, m::Entry entry, int amount, int source,
+      int sourceSlot, bool rankAlreadyApplied);
+  void applyCreatureDeathManaEconomy(const m::AutonomousCreature &a, int source,
+                                     int sourceSlot);
+  void triggerLucifersFarewellExplosion(m::AutonomousCreature &a,
+                                        unsigned luciferSrc,
+                                        unsigned luciferOwner,
+                                        m::Cell deathPos,
+                                        unsigned savedStatus78c);
+  void handleLethalCreatureCleanup(m::AutonomousCreature &a, int source,
+                                   int sourceSlot, unsigned savedStatus78c,
+                                   bool wasKingBeforeDeath);
+  void processHealthEvents(m::AutonomousCreature &a, m::Entry entry, int amount,
+                           int sourceSlot, unsigned before,
+                           const std::vector<m::Event> &events);
   void store(m::AutonomousCreature &a, const m::State &s);
   void remove(m::AutonomousCreature &a);
   void repairPeers(unsigned removed);

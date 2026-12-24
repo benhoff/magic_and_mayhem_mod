@@ -343,10 +343,9 @@ bool Combat::knockback(m::AutonomousCreature &a,
   return r.admitted;
 }
 
-void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
-            int source, int sourceSlot, bool notify,
-            bool rankAlreadyApplied) {
-  need(commands != nullptr, "encounter operation context missing");
+m::Inputs Combat::buildHealthInputs(const m::AutonomousCreature &a, int source,
+                                    bool notify,
+                                    unsigned &savedStatus78c) const {
   m::Inputs input;
   input.baseMaximum =
       (p->scenario == 10 || isSpeciesSkirmish(p->bytes) || isRealmMapSkirmish(p->bytes))
@@ -366,7 +365,7 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
   input.creditAvailable = {false, false};
   input.status = 0;
   input.blocked = a.block7c;
-  const unsigned savedStatus78c =
+  savedStatus78c =
       (a.ai.slot < c.maintenance.size()) ? c.maintenance[a.ai.slot].status78c : 0u;
   const bool armedLucifer =
       savedStatus78c > 0u && a.ai.slot < c.maintenance.size() &&
@@ -378,12 +377,19 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
   input.speciesKind = a.ai.type;
   if (c.native.wizards && a.ai.slot < c.native.wizards->admission.resource.size())
     input.manaFp8 = c.native.wizards->admission.resource[a.ai.slot];
-  // Iron Skin (spell 74, mitigation90 > 0) reduces incoming combat/spell damage
-  // by SpellStrength% (default 66% from spells.cfg) when Stage S6 metadata is loaded.
+  return input;
+}
+
+std::optional<int> Combat::resolveEffectiveDamageAmount(
+    const m::AutonomousCreature &a, m::Entry entry, int amount, int source,
+    int sourceSlot, bool rankAlreadyApplied) {
   int effectiveAmount = amount;
   const bool isDamage = (entry == m::Entry::defendedDamage && amount > 0) ||
                         (entry == m::Entry::signedHealth && amount < 0);
-  if (!rankAlreadyApplied && isDamage && sourceSlot >= 0 &&
+  if (!isDamage)
+    return effectiveAmount;
+
+  if (!rankAlreadyApplied && sourceSlot >= 0 &&
       unsigned(sourceSlot) < c.world.creatures.size() &&
       c.native.wizards && c.native.wizards->economy.originalRules &&
       c.backend.size() > xpOffset(c, 0)) {
@@ -405,7 +411,7 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
       }
     }
   }
-  if (isDamage && isEnemyOwner(source) &&
+  if (isEnemyOwner(source) &&
       !(c.native.wizards && c.native.wizards->economy.originalRules) &&
       p->difficulty != game::CampaignDifficulty::apprentice) {
     const int dmgPct = game::difficultyModifiers(p->difficulty).enemyDamagePct;
@@ -415,240 +421,225 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
       effectiveAmount = effectiveAmount < 0 ? -scaled : scaled;
     }
   }
-  if (isDamage) {
-    const auto defMods = unitArtifactMods(a.ai.slot);
-    // Chaos.exe 0x00514884: Amulet of Protection (+0x8c5) grants 100% damage invulnerability.
-    if (defMods.damageImmune)
-      return;
-    const bool ironSkinActive =
-        c.execution.at(a.ai.slot).mitigation90 > 0 &&
-        c.native.wizards && !c.native.wizards->spellMeta.empty();
-    const bool defenderGiant =
-        defMods.incomingDamageDivisor >= 4 ||
-        (a.ai.slot < c.maintenance.size() && c.maintenance[a.ai.slot].status81d > 0u);
-    if (ironSkinActive || defenderGiant) {
-      const int mag = std::abs(effectiveAmount);
-      if (c.native.wizards && c.native.wizards->economy.originalRules) {
-        // Exact 0x00514892..0x005148de ApplyDamage order: Iron Skin then Gauntlet (/4).
-        const int pct = ironSkinActive
-                            ? std::clamp(c.native.wizards->spellMeta[74].strength, 0, 100)
-                            : 0;
-        const auto mitigated =
-            game::pe32ApplyDamageMitigation(mag, ironSkinActive, pct,
-                                            defenderGiant,
-                                            /*invulnerable=*/false);
-        if (mitigated.finalDamage <= 0)
-          return;
-        effectiveAmount =
-            effectiveAmount < 0 ? -mitigated.finalDamage : mitigated.finalDamage;
-      } else {
-        int reduced = mag;
-        if (ironSkinActive) {
-          const int pct = std::clamp(c.native.wizards->spellMeta[74].strength, 0, 95);
-          reduced = std::max(1, (reduced * (100 - pct) + 50) / 100);
-        }
-        if (defenderGiant)
-          reduced /= 4;
-        if (reduced <= 0)
-          return;
-        effectiveAmount = effectiveAmount < 0 ? -reduced : reduced;
+
+  const auto defMods = unitArtifactMods(a.ai.slot);
+  // Chaos.exe 0x00514884: Amulet of Protection (+0x8c5) grants 100% damage invulnerability.
+  if (defMods.damageImmune)
+    return std::nullopt;
+  // Iron Skin (spell 74, mitigation90 > 0) reduces incoming combat/spell damage
+  // by SpellStrength% (default 66% from spells.cfg) when Stage S6 metadata is loaded.
+  const bool ironSkinActive =
+      c.execution.at(a.ai.slot).mitigation90 > 0 &&
+      c.native.wizards && !c.native.wizards->spellMeta.empty();
+  const bool defenderGiant =
+      defMods.incomingDamageDivisor >= 4 ||
+      (a.ai.slot < c.maintenance.size() && c.maintenance[a.ai.slot].status81d > 0u);
+  if (ironSkinActive || defenderGiant) {
+    const int mag = std::abs(effectiveAmount);
+    if (c.native.wizards && c.native.wizards->economy.originalRules) {
+      // Exact 0x00514892..0x005148de ApplyDamage order: Iron Skin then Gauntlet (/4).
+      const int pct = ironSkinActive
+                          ? std::clamp(c.native.wizards->spellMeta[74].strength, 0, 100)
+                          : 0;
+      const auto mitigated =
+          game::pe32ApplyDamageMitigation(mag, ironSkinActive, pct,
+                                          defenderGiant,
+                                          /*invulnerable=*/false);
+      if (mitigated.finalDamage <= 0)
+        return std::nullopt;
+      effectiveAmount =
+          effectiveAmount < 0 ? -mitigated.finalDamage : mitigated.finalDamage;
+    } else {
+      int reduced = mag;
+      if (ironSkinActive) {
+        const int pct = std::clamp(c.native.wizards->spellMeta[74].strength, 0, 95);
+        reduced = std::max(1, (reduced * (100 - pct) + 50) / 100);
       }
-    }
-    // Exact Chaos.exe 0x005148de..0x0051491b -> 0x00513e40 (Creature::Damage):
-    // Petrified (mode == 1) / Frozen (mode == 2) creatures take ZERO HP damage unless
-    // post-mitigation damage >= SpellDef[46/101].Damage, in which case non-wizard/non-Hermes
-    // targets shatter immediately (lethal damage = current HP).
-    if (c.native.wizards && c.native.wizards->economy.originalRules &&
-        (a.mode == 1u || a.mode == 2u)) {
-      if (m::isWizardKind(a.ai.kind) || a.ai.type == 27u)
-        return;
-      const int mag = std::abs(effectiveAmount);
-      const int petrifyThr =
-          (c.native.wizards->spellMeta.size() > 46u &&
-           c.native.wizards->spellMeta[46u].damage > 0)
-              ? c.native.wizards->spellMeta[46u].damage
-              : game::kPe32PetrifyShatterThreshold;
-      const int freezeThr =
-          (c.native.wizards->spellMeta.size() > 101u &&
-           c.native.wizards->spellMeta[101u].damage > 0)
-              ? c.native.wizards->spellMeta[101u].damage
-              : game::kPe32FreezeShatterThreshold;
-      const int threshold = (a.mode == 2u) ? freezeThr : petrifyThr;
-      if (mag < threshold)
-        return;
-      const int lethal = int(a.ai.health);
-      effectiveAmount = effectiveAmount < 0 ? -lethal : lethal;
+      if (defenderGiant)
+        reduced /= 4;
+      if (reduced <= 0)
+        return std::nullopt;
+      effectiveAmount = effectiveAmount < 0 ? -reduced : reduced;
     }
   }
-  auto before = a.ai.health;
-  const bool wasKingBeforeDeath =
-      before > 0u && a.ai.active && isCombatCreature(a.ai.type) &&
-      ((a.ai.slot < c.execution.size() && c.execution[a.ai.slot].bonusMode124 == 2u) ||
-       (a.ai.slot < c.generations.size() &&
-        pe32CreatureRank(c, *p, {a.ai.slot, c.generations[a.ai.slot]}) == 2u));
-  // Pass rank=0 into ordinary health::apply because a.ai.maximumHealth already
-  // carries any Lord/King boost and Combat::health owns exact 0x0052ae60 ranked
-  // lethal cleanup (clearing +0x124 and promoting the highest-XP survivor King).
-  auto st = healthState(a);
-  const unsigned savedRank = st.rank;
-  st.rank = 0u;
-  auto r = m::apply(st, input, entry, effectiveAmount);
-  r.state.rank = r.state.health > 0u ? savedRank : 0u;
-  store(a, r.state);
-  // Interrupt pending cast windup if the casting wizard takes damage.
-  if (a.ai.health < before && c.native.wizards) {
-    auto &ws = *c.native.wizards;
-    for (auto &ctrl : ws.controllers) {
-      if (ctrl.actor == a.ai.slot && ctrl.pendingCast) {
-        ctrl.pendingCast.reset();
-        ++ws.interruptions;
+  // Exact Chaos.exe 0x005148de..0x0051491b -> 0x00513e40 (Creature::Damage):
+  // Petrified (mode == 1) / Frozen (mode == 2) creatures take ZERO HP damage unless
+  // post-mitigation damage >= SpellDef[46/101].Damage, in which case non-wizard/non-Hermes
+  // targets shatter immediately (lethal damage = current HP).
+  if (c.native.wizards && c.native.wizards->economy.originalRules &&
+      (a.mode == 1u || a.mode == 2u)) {
+    if (m::isWizardKind(a.ai.kind) || a.ai.type == 27u)
+      return std::nullopt;
+    const int mag = std::abs(effectiveAmount);
+    const int petrifyThr =
+        (c.native.wizards->spellMeta.size() > 46u &&
+         c.native.wizards->spellMeta[46u].damage > 0)
+            ? c.native.wizards->spellMeta[46u].damage
+            : game::kPe32PetrifyShatterThreshold;
+    const int freezeThr =
+        (c.native.wizards->spellMeta.size() > 101u &&
+         c.native.wizards->spellMeta[101u].damage > 0)
+            ? c.native.wizards->spellMeta[101u].damage
+            : game::kPe32FreezeShatterThreshold;
+    const int threshold = (a.mode == 2u) ? freezeThr : petrifyThr;
+    if (mag < threshold)
+      return std::nullopt;
+    const int lethal = int(a.ai.health);
+    effectiveAmount = effectiveAmount < 0 ? -lethal : lethal;
+  }
+  return effectiveAmount;
+}
+
+void Combat::applyCreatureDeathManaEconomy(const m::AutonomousCreature &a,
+                                           int source, int sourceSlot) {
+  // Original mana economy (Chaos.exe 0x0050796e..0x005079c8, chaos.cfg [MANA_SYSTEM]):
+  // pay ManaGeneration% of summon cost on combat creature death to the KILLER's
+  // living wizard (source >= 0), while optional healthReductionPercent applies to
+  // the victim's own living wizard. Exclude self-banish/Unsummon (source == owner && sourceSlot < 0)
+  // which already pays its own proportional HP refund (0x0048c589).
+  if (!isCombatCreature(a.ai.type) || !c.native.wizards ||
+      !c.native.wizards->economy.originalRules ||
+      (source == a.ai.owner && sourceSlot < 0)) {
+    return;
+  }
+  auto &ws = *c.native.wizards;
+  const unsigned cost =
+      a.ai.type < ws.admission.spells.size() ? ws.admission.spells[a.ai.type].cost : 0u;
+  const unsigned refundFixed = unsigned(std::max(
+      0, game::pe32DeathManaRefundFp8(int(cost), p->pe32ManaSystemRules)));
+  if (source >= 0 && refundFixed > 0) {
+    for (const auto &ctrl : ws.controllers) {
+      const auto &wiz = c.world.creatures.at(ctrl.actor);
+      if (wiz.ai.active && wiz.ai.health && wiz.ai.owner == source) {
+        auto &res = ws.admission.resource.at(ctrl.actor);
+        const unsigned maxMana = ctrl.maximumMana * 256u;
+        const unsigned added = std::min(maxMana - std::min(res, maxMana), refundFixed);
+        res = std::min(maxMana, res + refundFixed);
+        ws.economy.manaRefundedFixed += added;
+        ++ws.economy.creatureDeathsRefunded;
         break;
       }
     }
   }
-  if (before && !a.ai.health) {
-    if (a.ai.slot < aux->actorArtifacts.size())
-      aux->actorArtifacts[a.ai.slot].clear();
-    restoreGlassesSightIfNeeded(a.ai.slot);
-    // Exact Chaos.exe 0x0051f616 -> 0x005137d0 -> 0x00469000:
-    // on non-quiet, non-illusion death, drop carried inventory items (campaign
-    // relics/ingredients > 96 first, then remaining items) via FindDropCell.
-    if (a.block7c == 0u && !(source == a.ai.owner && sourceSlot < 0))
-      (void)dropActorInventoryOnDeath(c, *p, a, /*skipManaSpriteInMp=*/false);
-    bool triggerLucifer = false;
-    unsigned luciferSrc = a.ai.slot;
-    unsigned luciferOwner = unsigned(std::max(0, a.ai.owner));
-    const m::Cell deathPos = a.ai.position;
-    if (a.ai.slot < c.maintenance.size()) {
-      auto &mt = c.maintenance[a.ai.slot];
-      if (mt.status78c > 0u && mt.damageEffect.has_value() && c.native.wizards) {
-        triggerLucifer = true;
-        luciferSrc = *mt.damageEffect < c.world.creatures.size()
-                         ? *mt.damageEffect
-                         : a.ai.slot;
-        luciferOwner =
-            unsigned(std::max(0, c.world.creatures.at(luciferSrc).ai.owner));
-        mt.status78c = 0u;
-        mt.status790 = 0u;
-        mt.damageEffect.reset();
-      }
-    }
-    if (!triggerLucifer && p->native.corpseLifetime == 0u)
-      recordCorpse(a);
-    repairPeers(a.ai.slot);
-    // Exact Chaos.exe 0x0051f775 -> 0x0052ae60: clear dying creature's rank (+0x124)
-    // and if a King died, promote the highest-XP living survivor of the same species.
-    if (a.ai.slot < c.execution.size())
-      c.execution[a.ai.slot].bonusMode124 = 0u;
-    if (wasKingBeforeDeath)
-      (void)promoteNextKingForSpecies(c, *p, a.ai.type, a.ai.slot);
-    // Exact Chaos.exe 0x0050774f..0x00507964 & 0x0051f7ee -> 0x0049e170 -> 0x00490260:
-    // when a non-illusion wizard dies, immediately kill all remaining living creatures
-    // belonging to that army (-100000 HP, killer = -1) and tear down their active totems.
-    if (m::isWizardKind(a.ai.kind) && a.block7c == 0u && c.native.wizards &&
-        c.native.wizards->economy.originalRules) {
-      const int deadWizardOwner = a.ai.owner;
-      for (auto &other : c.world.creatures) {
-        if (other.ai.slot != a.ai.slot && other.ai.active && other.ai.health &&
-            other.ai.owner == deadWizardOwner) {
-          health(other, m::Entry::signedHealth, -100000, -1, -1, false);
-        }
-      }
-      if (deadWizardOwner >= 0)
-        (void)teardownOwnerTotemEffects(c, *p, unsigned(deadWizardOwner));
-    }
-    // Original mana economy (Chaos.exe 0x0050796e..0x005079c8, chaos.cfg [MANA_SYSTEM]):
-    // pay ManaGeneration% of summon cost on combat creature death to the KILLER's
-    // living wizard (source >= 0), while optional healthReductionPercent applies to
-    // the victim's own living wizard. Exclude self-banish/Unsummon (source == owner && sourceSlot < 0)
-    // which already pays its own proportional HP refund (0x0048c589).
-    if (isCombatCreature(a.ai.type) && c.native.wizards &&
-        c.native.wizards->economy.originalRules &&
-        !(source == a.ai.owner && sourceSlot < 0)) {
-      auto &ws = *c.native.wizards;
-      const unsigned cost =
-          a.ai.type < ws.admission.spells.size() ? ws.admission.spells[a.ai.type].cost : 0u;
-      const unsigned refundFixed = unsigned(std::max(
-          0, game::pe32DeathManaRefundFp8(int(cost), p->pe32ManaSystemRules)));
-      if (source >= 0 && refundFixed > 0) {
-        for (const auto &ctrl : ws.controllers) {
-          const auto &wiz = c.world.creatures.at(ctrl.actor);
-          if (wiz.ai.active && wiz.ai.health && wiz.ai.owner == source) {
-            auto &res = ws.admission.resource.at(ctrl.actor);
-            const unsigned maxMana = ctrl.maximumMana * 256u;
-            const unsigned added = std::min(maxMana - std::min(res, maxMana), refundFixed);
-            res = std::min(maxMana, res + refundFixed);
-            ws.economy.manaRefundedFixed += added;
-            ++ws.economy.creatureDeathsRefunded;
-            break;
-          }
-        }
-      }
-      if (ws.economy.healthReductionPercent > 0 && a.ai.maximumHealth > 0) {
-        for (const auto &ctrl : ws.controllers) {
-          const auto &wiz = c.world.creatures.at(ctrl.actor);
-          if (wiz.ai.active && wiz.ai.health && wiz.ai.owner == a.ai.owner) {
-            const int loss = int((a.ai.maximumHealth * ws.economy.healthReductionPercent) / 100u);
-            if (loss > 0)
-              health(c.world.creatures.at(ctrl.actor), m::Entry::signedHealth, -loss, -1, -1, false);
-            break;
-          }
-        }
-      }
-    }
-    if (triggerLucifer && c.native.wizards) {
-      const auto &ws = *c.native.wizards;
-      // Exact Chaos.exe 0x00514a5a..0x00514a84:
-      //   power = min(150, status78c * SPELL[79].Data1 [0x6bf268] + SPELL[79].Damage [0x6bf244])
-      //   dropoff = SPELL[79].SpellStrength [0x6bf0f3] -> radius = max(2, power / dropoff)
-      //   passed to Creature::ExplodeOrBanish (0x00520100, damages all living incl. allies).
-      const int baseDmg =
-          (ws.spellMeta.size() > 79u && ws.spellMeta[79].damage > 0)
-              ? ws.spellMeta[79].damage
-              : 50;
-      const int scalePerCharge =
-          (p->spellCfg.size() > 79u && p->spellCfg[79].loaded && p->spellCfg[79].data1 > 0)
-              ? p->spellCfg[79].data1
-              : 2;
-      const int dropoff =
-          (ws.spellMeta.size() > 79u && ws.spellMeta[79].strength > 0)
-              ? ws.spellMeta[79].strength
-              : 8;
-      const int dmg =
-          std::min<int>(150, int(savedStatus78c) * scalePerCharge + baseDmg);
-      const unsigned rad =
-          ws.economy.originalRules
-              ? std::max<unsigned>(2u, unsigned(dmg / std::max(1, dropoff)))
-              : ((ws.spellMeta.size() > 79u && ws.spellMeta[79].radius > 0)
-                     ? std::max(3u, ws.spellMeta[79].radius)
-                     : 3u);
-      triggerSpellAreaBlast(
-          c,
-          [this](m::AutonomousCreature &victim, int d, int own, unsigned src) {
-            health(victim, m::Entry::defendedDamage, d, own, int(src), true);
-          },
-          luciferSrc, luciferOwner, deathPos, rad, dmg,
-          /*affectAllies=*/ws.economy.originalRules, /*affectWizards=*/true,
-          /*applyBurn=*/true, p.get());
-      remove(a);
-    }
-  }
-  if (a.ai.health < before && isDamage && !reflecting && sourceSlot >= 0 &&
-      unsigned(sourceSlot) < c.world.creatures.size() &&
-      unsigned(sourceSlot) != a.ai.slot) {
-    const auto defMods = unitArtifactMods(a.ai.slot);
-    if (defMods.reflectedDamage > 0) {
-      auto &attacker = c.world.creatures[unsigned(sourceSlot)];
-      if (attacker.ai.active && attacker.ai.health) {
-        reflecting = true;
-        health(attacker, m::Entry::defendedDamage, defMods.reflectedDamage,
-               a.ai.owner, int(a.ai.slot), false);
-        reflecting = false;
+  if (ws.economy.healthReductionPercent > 0 && a.ai.maximumHealth > 0) {
+    for (const auto &ctrl : ws.controllers) {
+      const auto &wiz = c.world.creatures.at(ctrl.actor);
+      if (wiz.ai.active && wiz.ai.health && wiz.ai.owner == a.ai.owner) {
+        const int loss = int((a.ai.maximumHealth * ws.economy.healthReductionPercent) / 100u);
+        if (loss > 0)
+          health(c.world.creatures.at(ctrl.actor), m::Entry::signedHealth, -loss, -1, -1, false);
+        break;
       }
     }
   }
-  count(1, before >= a.ai.health ? before - a.ai.health : 0);
-  for (auto event : r.events) {
+}
+
+void Combat::triggerLucifersFarewellExplosion(m::AutonomousCreature &a,
+                                              unsigned luciferSrc,
+                                              unsigned luciferOwner,
+                                              m::Cell deathPos,
+                                              unsigned savedStatus78c) {
+  if (!c.native.wizards)
+    return;
+  const auto &ws = *c.native.wizards;
+  // Exact Chaos.exe 0x00514a5a..0x00514a84:
+  //   power = min(150, status78c * SPELL[79].Data1 [0x6bf268] + SPELL[79].Damage [0x6bf244])
+  //   dropoff = SPELL[79].SpellStrength [0x6bf0f3] -> radius = max(2, power / dropoff)
+  //   passed to Creature::ExplodeOrBanish (0x00520100, damages all living incl. allies).
+  const int baseDmg =
+      (ws.spellMeta.size() > 79u && ws.spellMeta[79].damage > 0)
+          ? ws.spellMeta[79].damage
+          : 50;
+  const int scalePerCharge =
+      (p->spellCfg.size() > 79u && p->spellCfg[79].loaded && p->spellCfg[79].data1 > 0)
+          ? p->spellCfg[79].data1
+          : 2;
+  const int dropoff =
+      (ws.spellMeta.size() > 79u && ws.spellMeta[79].strength > 0)
+          ? ws.spellMeta[79].strength
+          : 8;
+  const int dmg =
+      std::min<int>(150, int(savedStatus78c) * scalePerCharge + baseDmg);
+  const unsigned rad =
+      ws.economy.originalRules
+          ? std::max<unsigned>(2u, unsigned(dmg / std::max(1, dropoff)))
+          : ((ws.spellMeta.size() > 79u && ws.spellMeta[79].radius > 0)
+                 ? std::max(3u, ws.spellMeta[79].radius)
+                 : 3u);
+  triggerSpellAreaBlast(
+      c,
+      [this](m::AutonomousCreature &victim, int d, int own, unsigned src) {
+        health(victim, m::Entry::defendedDamage, d, own, int(src), true);
+      },
+      luciferSrc, luciferOwner, deathPos, rad, dmg,
+      /*affectAllies=*/ws.economy.originalRules, /*affectWizards=*/true,
+      /*applyBurn=*/true, p.get());
+  remove(a);
+}
+
+void Combat::handleLethalCreatureCleanup(m::AutonomousCreature &a, int source,
+                                         int sourceSlot,
+                                         unsigned savedStatus78c,
+                                         bool wasKingBeforeDeath) {
+  if (a.ai.slot < aux->actorArtifacts.size())
+    aux->actorArtifacts[a.ai.slot].clear();
+  restoreGlassesSightIfNeeded(a.ai.slot);
+  // Exact Chaos.exe 0x0051f616 -> 0x005137d0 -> 0x00469000:
+  // on non-quiet, non-illusion death, drop carried inventory items (campaign
+  // relics/ingredients > 96 first, then remaining items) via FindDropCell.
+  if (a.block7c == 0u && !(source == a.ai.owner && sourceSlot < 0))
+    (void)dropActorInventoryOnDeath(c, *p, a, /*skipManaSpriteInMp=*/false);
+  bool triggerLucifer = false;
+  unsigned luciferSrc = a.ai.slot;
+  unsigned luciferOwner = unsigned(std::max(0, a.ai.owner));
+  const m::Cell deathPos = a.ai.position;
+  if (a.ai.slot < c.maintenance.size()) {
+    auto &mt = c.maintenance[a.ai.slot];
+    if (mt.status78c > 0u && mt.damageEffect.has_value() && c.native.wizards) {
+      triggerLucifer = true;
+      luciferSrc = *mt.damageEffect < c.world.creatures.size()
+                       ? *mt.damageEffect
+                       : a.ai.slot;
+      luciferOwner =
+          unsigned(std::max(0, c.world.creatures.at(luciferSrc).ai.owner));
+      mt.status78c = 0u;
+      mt.status790 = 0u;
+      mt.damageEffect.reset();
+    }
+  }
+  if (!triggerLucifer && p->native.corpseLifetime == 0u)
+    recordCorpse(a);
+  repairPeers(a.ai.slot);
+  // Exact Chaos.exe 0x0051f775 -> 0x0052ae60: clear dying creature's rank (+0x124)
+  // and if a King died, promote the highest-XP living survivor of the same species.
+  if (a.ai.slot < c.execution.size())
+    c.execution[a.ai.slot].bonusMode124 = 0u;
+  if (wasKingBeforeDeath)
+    (void)promoteNextKingForSpecies(c, *p, a.ai.type, a.ai.slot);
+  // Exact Chaos.exe 0x0050774f..0x00507964 & 0x0051f7ee -> 0x0049e170 -> 0x00490260:
+  // when a non-illusion wizard dies, immediately kill all remaining living creatures
+  // belonging to that army (-100000 HP, killer = -1) and tear down their active totems.
+  if (m::isWizardKind(a.ai.kind) && a.block7c == 0u && c.native.wizards &&
+      c.native.wizards->economy.originalRules) {
+    const int deadWizardOwner = a.ai.owner;
+    for (auto &other : c.world.creatures) {
+      if (other.ai.slot != a.ai.slot && other.ai.active && other.ai.health &&
+          other.ai.owner == deadWizardOwner) {
+        health(other, m::Entry::signedHealth, -100000, -1, -1, false);
+      }
+    }
+    if (deadWizardOwner >= 0)
+      (void)teardownOwnerTotemEffects(c, *p, unsigned(deadWizardOwner));
+  }
+  applyCreatureDeathManaEconomy(a, source, sourceSlot);
+  if (triggerLucifer)
+    triggerLucifersFarewellExplosion(a, luciferSrc, luciferOwner, deathPos, savedStatus78c);
+}
+
+void Combat::processHealthEvents(m::AutonomousCreature &a, m::Entry entry,
+                                 int amount, int sourceSlot, unsigned before,
+                                 const std::vector<m::Event> &events) {
+  for (auto event : events) {
     if (event.kind == m::Effect::feedback &&
         (isCombatCreature(a.ai.type) || m::isWizardKind(a.ai.kind)) &&
         c.native.ownerPlanner && c.native.ownerPlanner->grouped &&
@@ -738,6 +729,66 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
     } else if (event.kind == m::Effect::pain)
       count(5);
   }
+}
+
+void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
+            int source, int sourceSlot, bool notify,
+            bool rankAlreadyApplied) {
+  need(commands != nullptr, "encounter operation context missing");
+  unsigned savedStatus78c = 0u;
+  const m::Inputs input = buildHealthInputs(a, source, notify, savedStatus78c);
+  const bool isDamage = (entry == m::Entry::defendedDamage && amount > 0) ||
+                        (entry == m::Entry::signedHealth && amount < 0);
+  const auto effectiveAmount = resolveEffectiveDamageAmount(
+      a, entry, amount, source, sourceSlot, rankAlreadyApplied);
+  if (!effectiveAmount)
+    return;
+
+  const auto before = a.ai.health;
+  const bool wasKingBeforeDeath =
+      before > 0u && a.ai.active && isCombatCreature(a.ai.type) &&
+      ((a.ai.slot < c.execution.size() && c.execution[a.ai.slot].bonusMode124 == 2u) ||
+       (a.ai.slot < c.generations.size() &&
+        pe32CreatureRank(c, *p, {a.ai.slot, c.generations[a.ai.slot]}) == 2u));
+  // Pass rank=0 into ordinary health::apply because a.ai.maximumHealth already
+  // carries any Lord/King boost and Combat::health owns exact 0x0052ae60 ranked
+  // lethal cleanup (clearing +0x124 and promoting the highest-XP survivor King).
+  auto st = healthState(a);
+  const unsigned savedRank = st.rank;
+  st.rank = 0u;
+  auto r = m::apply(st, input, entry, *effectiveAmount);
+  r.state.rank = r.state.health > 0u ? savedRank : 0u;
+  store(a, r.state);
+
+  // Interrupt pending cast windup if the casting wizard takes damage.
+  if (a.ai.health < before && c.native.wizards) {
+    auto &ws = *c.native.wizards;
+    for (auto &ctrl : ws.controllers) {
+      if (ctrl.actor == a.ai.slot && ctrl.pendingCast) {
+        ctrl.pendingCast.reset();
+        ++ws.interruptions;
+        break;
+      }
+    }
+  }
+  if (before && !a.ai.health)
+    handleLethalCreatureCleanup(a, source, sourceSlot, savedStatus78c, wasKingBeforeDeath);
+  if (a.ai.health < before && isDamage && !reflecting && sourceSlot >= 0 &&
+      unsigned(sourceSlot) < c.world.creatures.size() &&
+      unsigned(sourceSlot) != a.ai.slot) {
+    const auto defMods = unitArtifactMods(a.ai.slot);
+    if (defMods.reflectedDamage > 0) {
+      auto &attacker = c.world.creatures[unsigned(sourceSlot)];
+      if (attacker.ai.active && attacker.ai.health) {
+        reflecting = true;
+        health(attacker, m::Entry::defendedDamage, defMods.reflectedDamage,
+               a.ai.owner, int(a.ai.slot), false);
+        reflecting = false;
+      }
+    }
+  }
+  count(1, before >= a.ai.health ? before - a.ai.health : 0);
+  processHealthEvents(a, entry, amount, sourceSlot, before, r.events);
 }
 
 void Combat::typedDamage(m::AutonomousCreature &target, int amount, DamageKind kind,
