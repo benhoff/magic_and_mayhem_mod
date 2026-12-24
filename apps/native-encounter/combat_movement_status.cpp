@@ -211,10 +211,12 @@ void Combat::checkStepTileFireAndCrush(m::AutonomousCreature &a) {
         }
         if (onFireTile) {
           auto &mt = c.maintenance.at(a.ai.slot);
-          mt.status744 = std::max(mt.status744, burnTime);
-          mt.status748 =
-              unsigned(std::max<std::int32_t>(1, p->pe32StatusTick.spell58FireData1));
-          mt.status74c = ex.owner;
+          if (mt.status744 == 0u) {
+            mt.status744 = burnTime;
+            mt.status748 =
+                unsigned(std::max<std::int32_t>(1, p->pe32StatusTick.spell58FireData1));
+            mt.status74c = ex.owner;
+          }
           break;
         }
       }

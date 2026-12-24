@@ -218,6 +218,23 @@ void writeCreatureSnapshotJson(std::ostream &os,
     }
   }
   const std::uint32_t statusMask = computeStatusMask(c, slot);
+  const auto *exec = (slot < c.execution.size()) ? &c.execution[slot] : nullptr;
+  const auto *m = (slot < c.maintenance.size()) ? &c.maintenance[slot] : nullptr;
+  const unsigned stMr = std::min(255u, mr);
+  const int stStone =
+      !m ? 0 : (m->status8cd < 0 ? -1 : std::min(254, m->status8cd));
+  const unsigned stInvis = std::min(65535u, a.specialVision);
+  const unsigned stIronSkin = std::min(65535u, exec ? exec->mitigation90 : 0u);
+  const unsigned stBloodLust = std::min(65535u, m ? m->timer94 : 0u);
+  const unsigned stEarthbind = std::min(65535u, m ? m->flight110 : 0u);
+  const unsigned stOnFire = std::min(65535u, m ? m->status744 : 0u);
+  const unsigned stHaste = std::min(65535u, m ? m->status778 : 0u);
+  const unsigned stSlow = std::min(65535u, m ? m->status77c : 0u);
+  const unsigned stFear = std::min(65535u, m ? m->status780 : 0u);
+  const unsigned stLevitate = std::min(65535u, m ? m->status819 : 0u);
+  const unsigned stPoison = std::min(255u, m ? m->status8d5 : 0u);
+  const bool stPestilence = (m && m->status114 != 0u);
+  const bool stLucifer = (m && m->status78c != 0u);
   const int fineX = a.finePosition.x;
   const int fineY = a.finePosition.y;
   const int fineZ = a.finePosition.z;
@@ -253,7 +270,22 @@ void writeCreatureSnapshotJson(std::ostream &os,
      << ",\"cell\":[" << a.ai.position.x << "," << a.ai.position.y << "," << a.ai.position.z << "]"
      << ",\"fine\":[" << fineX << "," << fineY << "," << fineZ << "]"
      << ",\"statusMask\":" << statusMask
-     << "}";
+     << ",\"statuses\":{"
+     << "\"magicResist\":" << stMr
+     << ",\"stone\":" << stStone
+     << ",\"invisibility\":" << stInvis
+     << ",\"ironSkin\":" << stIronSkin
+     << ",\"bloodLust\":" << stBloodLust
+     << ",\"earthbind\":" << stEarthbind
+     << ",\"onFire\":" << stOnFire
+     << ",\"haste\":" << stHaste
+     << ",\"slow\":" << stSlow
+     << ",\"fear\":" << stFear
+     << ",\"levitate\":" << stLevitate
+     << ",\"poison\":" << stPoison
+     << ",\"pestilence\":" << (stPestilence ? "true" : "false")
+     << ",\"lucifer\":" << (stLucifer ? "true" : "false")
+     << "}}";
 }
 
 void writeStaticTablesJson(std::ostream &os,
@@ -773,8 +805,16 @@ int runMicroDiff(const fs::path &install,
   std::ostringstream ticksJson;
   std::ostringstream cmdsJson;
   std::ostringstream evtTransJson;
+  std::ostringstream effectPosJson;
+  std::ostringstream spellSoundsJson;
+  std::ostringstream audioCuesJson;
   bool firstCmdLog = true;
   bool firstEvtTrans = true;
+  bool firstEffectPos = true;
+  bool firstSpellSound = true;
+  bool firstAudioCue = true;
+  // Drain any startup cues before tick 1 so per-tick audio cues reflect simulation ticks.
+  (void)enc::drainSimulationCues(mission.continuation());
   const auto &scriptEvts = mission.runner().script().events;
   std::vector<int> prevEvtState(scriptEvts.size(), -1);
   std::vector<std::uint32_t> prevEvtActs(scriptEvts.size(), 0u);
@@ -793,16 +833,19 @@ int runMicroDiff(const fs::path &install,
       if (requestedSlot < 0)
         return std::nullopt;
       const unsigned u = unsigned(requestedSlot);
-      // Native reserves slots 1..3 for dormant campaign wizards/planner, whereas
-      // Chaos.exe allocates creatures densely starting at slot 1. Shift PE32
-      // pool indices >= 1 past any untouched dormant prefix slots (1..3).
+      // Native reserves leading slots (e.g. 1..3 or 1..4 on multi-wizard regions)
+      // for dormant campaign wizards/planner, whereas Chaos.exe allocates deployed
+      // creatures densely starting at slot 1. Skip all contiguous untouched dormant
+      // prefix slots starting at slot 1.
       unsigned dormantPrefix = 0u;
       if (u > 0u) {
-        for (unsigned s = 1u; s <= 3u && s < c.world.creatures.size(); ++s) {
+        for (unsigned s = 1u; s < c.world.creatures.size(); ++s) {
           const auto &r = c.world.creatures[s].ai;
           if (!r.active && r.health == 0 && !r.corpseA && !r.corpseB &&
               !r.history && !r.recent) {
             ++dormantPrefix;
+          } else {
+            break;
           }
         }
       }
@@ -919,10 +962,27 @@ int runMicroDiff(const fs::path &install,
       if (cmd.kind != "reseed") {
         // Exact Chaos.exe World::Tick Phase 1 (ProcessNetworkCommands) runs before
         // g_gameTick increments from t-1 to t, so synchronous command PRNG draws
-        // (e.g. OrderMove(currentPos) -> idle gesture on stop) stamp at tick t-1.
+        // and PlaySpellCastSound triggers stamp at tick t-1.
         const unsigned phase1Tick = (t > 0u) ? (t - 1u) : t;
         extractR250Draws(phase1Tick, "main", beforeCmdMain,
                          mission.continuation().native.random, allDraws);
+        for (const auto &cue : enc::drainSimulationCues(mission.continuation())) {
+          if (!firstAudioCue) audioCuesJson << ",\n";
+          firstAudioCue = false;
+          audioCuesJson << "    {\"tick\":" << phase1Tick
+                        << ",\"kind\":" << unsigned(cue.kind)
+                        << ",\"spellOrCueId\":" << cue.spellOrCueId
+                        << ",\"actorSlot\":" << cue.actorSlot
+                        << ",\"auxArg\":" << cue.auxArg
+                        << ",\"cell\":[" << cue.position.x << "," << cue.position.y << "," << cue.position.z << "]}";
+          if (cue.kind == enc::SimulationCueKind::cast && cue.spellOrCueId > 0u) {
+            if (!firstSpellSound) spellSoundsJson << ",\n";
+            firstSpellSound = false;
+            spellSoundsJson << "    {\"tick\":" << phase1Tick
+                            << ",\"spellId\":" << cue.spellOrCueId
+                            << ",\"cell\":[" << cue.position.x << "," << cue.position.y << "," << cue.position.z << "]}";
+          }
+        }
       }
 
       if (!firstCmdLog) cmdsJson << ",\n";
@@ -946,6 +1006,62 @@ int runMicroDiff(const fs::path &install,
     extractR250Draws(t, "main", beforeMain, afterC.native.random, allDraws);
     if (hasWiz && afterC.native.wizards)
       extractR250Draws(t, "wizard", beforeWiz, afterC.native.wizards->random, allDraws);
+
+    // Drain per-tick simulation audio cues (spell casts, melee/action SFX, artifact SFX).
+    for (const auto &cue : enc::drainSimulationCues(afterC)) {
+      if (!firstAudioCue) audioCuesJson << ",\n";
+      firstAudioCue = false;
+      audioCuesJson << "    {\"tick\":" << afterC.native.tick
+                    << ",\"kind\":" << unsigned(cue.kind)
+                    << ",\"spellOrCueId\":" << cue.spellOrCueId
+                    << ",\"actorSlot\":" << cue.actorSlot
+                    << ",\"auxArg\":" << cue.auxArg
+                    << ",\"cell\":[" << cue.position.x << "," << cue.position.y << "," << cue.position.z << "]}";
+      if (cue.kind == enc::SimulationCueKind::cast && cue.spellOrCueId > 0u) {
+        if (!firstSpellSound) spellSoundsJson << ",\n";
+        firstSpellSound = false;
+        spellSoundsJson << "    {\"tick\":" << afterC.native.tick
+                        << ",\"spellId\":" << cue.spellOrCueId
+                        << ",\"cell\":[" << cue.position.x << "," << cue.position.y << "," << cue.position.z << "]}";
+      }
+    }
+
+    // Snapshot active spell / projectile / hazard effects on this tick.
+    if (afterC.native.wizards) {
+      const auto &fxList = afterC.native.wizards->effects;
+      for (std::size_t ei = 0; ei < fxList.size(); ++ei) {
+        const auto &fx = fxList[ei];
+        if (!fx.active)
+          continue;
+        int ex = int(fx.placement.position[0]);
+        int ey = int(fx.placement.position[1]);
+        int ez = int(fx.placement.position[2]);
+        int fxFineX = int(fx.placement.units[0]);
+        int fxFineY = int(fx.placement.units[1]);
+        int fxFineZ = int(fx.placement.units[2]);
+        unsigned extKind = 0u;
+        unsigned remTicks = 0u;
+        if (fx.extended) {
+          extKind = unsigned(fx.extended->kind);
+          remTicks = fx.extended->remainingTicks;
+          if (ex == 0 && ey == 0 && ez == 0) {
+            ex = fx.extended->aim.x;
+            ey = fx.extended->aim.y;
+            ez = fx.extended->aim.z;
+          }
+        }
+        if (!firstEffectPos) effectPosJson << ",\n";
+        firstEffectPos = false;
+        effectPosJson << "    {\"tick\":" << afterC.native.tick
+                      << ",\"slot\":" << ei
+                      << ",\"effectType\":" << fx.placement.type
+                      << ",\"spellId\":" << fx.spell
+                      << ",\"extendedKind\":" << extKind
+                      << ",\"remainingTicks\":" << remTicks
+                      << ",\"cell\":[" << ex << "," << ey << "," << ez << "]"
+                      << ",\"fine\":[" << fxFineX << "," << fxFineY << "," << fxFineZ << "]}";
+      }
+    }
 
     // Record any EVT state / actionsExecuted transitions on this tick.
     const auto runnerSnap = mission.runner().snapshot();
@@ -987,10 +1103,67 @@ int runMicroDiff(const fs::path &install,
                    << "}";
     }
 
+    const auto popCells = collectPowerPoints(afterC, mission.profile());
+    std::array<unsigned, 8> popByOwner{};
+    std::array<unsigned, 8> livingByOwner{};
+    unsigned activeCount = 0u;
+    unsigned livingCount = 0u;
+    unsigned wizardCount = 0u;
+    unsigned totalOccupiedPoP = 0u;
+    for (unsigned slot = 0u; slot < afterC.world.creatures.size(); ++slot) {
+      const auto &cr = afterC.world.creatures[slot];
+      if (!cr.ai.active)
+        continue;
+      ++activeCount;
+      if (cs::model::isWizardKind(cr.ai.kind))
+        ++wizardCount;
+      if (cr.ai.health > 0u) {
+        ++livingCount;
+        const int pe32Own = mission.pe32OwnerForNativeOwner(cr.ai.owner);
+        if (pe32Own >= 0 && pe32Own < 8)
+          ++livingByOwner[std::size_t(pe32Own)];
+        const int span = std::max(1, int(cr.width));
+        bool onPop = false;
+        for (const auto &pt : popCells) {
+          if (pt.x >= cr.ai.position.x && pt.x < cr.ai.position.x + span &&
+              pt.y >= cr.ai.position.y && pt.y < cr.ai.position.y + span &&
+              pt.z == cr.ai.position.z) {
+            onPop = true;
+            break;
+          }
+        }
+        if (onPop) {
+          ++totalOccupiedPoP;
+          if (pe32Own >= 0 && pe32Own < 8)
+            ++popByOwner[std::size_t(pe32Own)];
+        }
+      }
+    }
+    unsigned activeWorldObjCount = 0u;
+    for (const auto &wo : afterC.native.worldObjects) {
+      if (wo.active)
+        ++activeWorldObjCount;
+    }
+
     if (t > 1u) ticksJson << ",\n";
     ticksJson << "    {\"tick\":" << afterC.native.tick
-              << ",\"maxPoP\":" << collectPowerPoints(afterC, mission.profile()).size()
-              << ",\"creatures\":[";
+              << ",\"maxPoP\":" << popCells.size()
+              << ",\"totalOccupiedPoP\":" << totalOccupiedPoP
+              << ",\"livingCount\":" << livingCount
+              << ",\"activeCount\":" << activeCount
+              << ",\"wizardCount\":" << wizardCount
+              << ",\"activeWorldObjectCount\":" << activeWorldObjCount
+              << ",\"popByOwner\":[";
+    for (std::size_t k = 0; k < 8; ++k) {
+      if (k) ticksJson << ",";
+      ticksJson << popByOwner[k];
+    }
+    ticksJson << "],\"livingByOwner\":[";
+    for (std::size_t k = 0; k < 8; ++k) {
+      if (k) ticksJson << ",";
+      ticksJson << livingByOwner[k];
+    }
+    ticksJson << "],\"creatures\":[";
     bool firstCr = true;
     for (unsigned slot = 0u; slot < afterC.world.creatures.size(); ++slot) {
       if (!afterC.world.creatures[slot].ai.active)
@@ -1021,6 +1194,9 @@ int runMicroDiff(const fs::path &install,
   *os << "  \"ticks\": " << ticks << ",\n";
   *os << "  \"commandsInjected\": [\n" << cmdsJson.str() << "\n  ],\n";
   *os << "  \"evtTransitions\": [\n" << evtTransJson.str() << "\n  ],\n";
+  *os << "  \"effectPositions\": [\n" << effectPosJson.str() << "\n  ],\n";
+  *os << "  \"spellSounds\": [\n" << spellSoundsJson.str() << "\n  ],\n";
+  *os << "  \"audioCues\": [\n" << audioCuesJson.str() << "\n  ],\n";
   *os << "  \"dialogues\": [\n";
   for (std::size_t i = 0; i < mission.dialogueHistory().size(); ++i) {
     const auto &d = mission.dialogueHistory()[i];

@@ -33,6 +33,8 @@ def check_command_syntax(lines: tuple[str, ...]) -> None:
             assert len(toks) == 3
         elif op == "attack":
             assert len(toks) == 4
+        elif op == "use_item":
+            assert len(toks) == 4
         elif op == "cast":
             assert len(toks) == 11
             spell = int(toks[2])
@@ -55,15 +57,39 @@ def main() -> int:
         assert len(c1.commands) == 9
         check_command_syntax(c1.commands)
 
-    # 2. Motif cases cover all 3 arenas and valid syntax.
+    # 2. Motif cases cover all arenas (including multi-realm Medieval, Greek, bridge & artifact arenas).
     motifs = mod.generate_motif_cases()
-    assert len(motifs) >= 8
+    assert len(motifs) >= 15
     seen_arenas = {m.arena for m in motifs}
     assert seen_arenas == set(mod.ARENAS.keys()), f"missing arena coverage: {seen_arenas}"
+    realms = {mod.ARENAS[a].realm for a in mod.ARENAS}
+    assert realms == {"Celtic", "Greek", "Medieval"}, f"expected all 3 realms, got {realms}"
+    assert any(any(c.startswith("use_item ") for c in m.commands) for m in motifs), "expected use_item motif"
     for m in motifs:
         check_command_syntax(m.commands)
         script = m.command_script()
         assert "reseed 1 " in script
+
+    # 2b. Verify artifact arena generates valid use_item commands across random seeds.
+    saw_use_item = False
+    for seed in range(1, 40):
+        ac = mod.generate_random_case(seed, arena_name="celtic1_artifact_courier_clash", ticks=90, num_commands=8)
+        check_command_syntax(ac.commands)
+        if any(c.startswith("use_item ") for c in ac.commands):
+            saw_use_item = True
+    assert saw_use_item, "expected random generator to emit use_item on artifact arena"
+
+    # 2c. Verify trace-pe32-campaign-diff.py interactive play-trace presets have valid syntax.
+    trace_spec = importlib.util.spec_from_file_location(
+        "trace_pe32_campaign_diff", REPO / "tools" / "trace-pe32-campaign-diff.py"
+    )
+    assert trace_spec and trace_spec.loader
+    trace_mod = importlib.util.module_from_spec(trace_spec)
+    trace_spec.loader.exec_module(trace_mod)
+    assert len(trace_mod.PLAY_TRACE_PRESETS) >= 4
+    for pname, preset in trace_mod.PLAY_TRACE_PRESETS.items():
+        lines = tuple(ln.strip() for ln in preset["commands"].splitlines() if ln.strip() and not ln.strip().startswith("#"))
+        check_command_syntax(lines)
 
     # 3. Delta-minimizer shrinks a 6-command stream down to the 2 commands that trigger a synthetic bug.
     synthetic = mod.FuzzCase(

@@ -567,12 +567,14 @@ void pulseFireZone(ZoneTickContext &ctx) {
               : 0u;
       if (burnTime > 0u) {
         auto &maint = ctx.c.maintenance.at(a.ai.slot);
+        // Exact Chaos.exe Effect 14 (TickFire): only ignite creatures that are not
+        // already burning (status744 == 0); do not reset an active burn countdown.
         if (maint.status744 == 0u) {
           maint.status748 = unsigned(std::max<std::int32_t>(
               1, ctx.profile.pe32StatusTick.spell58FireData1));
+          maint.status744 = burnTime;
+          maint.status74c = ctx.ex.owner;
         }
-        maint.status744 = std::max(maint.status744, burnTime);
-        maint.status74c = ctx.ex.owner;
       }
     }
   }

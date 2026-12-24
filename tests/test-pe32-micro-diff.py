@@ -29,6 +29,11 @@ def test_prng_and_cmd_binary_decoding():
     buf += struct.pack("<8I", v4.REC_CMD_INJECTED, 4, 0 | (2 << 16), 0 | (42 << 16), 42, 0, 0, 1)
     buf += struct.pack("<8I", v4.REC_CMD_INJECTED, 5, 1 | (6 << 16), 0 | (0 << 16), 0, 0, 0, 1)
     buf += struct.pack("<8I", v4.REC_EVT_TRANSITION, 20, 2 | (5 << 16), 1 | (0 << 8), 1, 0, 9, 0)
+    buf += struct.pack("<8I", v4.REC_SOUND_2D, 6, 701, 0, 0, 0, 0x0056F010, 1234)
+    buf += struct.pack("<8I", v4.REC_SOUND_SPELL_CAST, 6, 71, 10, 71, 4, 0, 0x00571190)
+    buf += struct.pack("<8I", v4.REC_SOUND_3D, 7, 384, 11, 64, 4, 1, 0x00571320)
+    buf += struct.pack("<8I", v4.REC_ANIM_SEQ, 7, (1 << 24) | (10 << 16) | 2, 14, (3 << 16) | 1, 0x48, 0x00464CC0, 0)
+    buf += struct.pack("<8I", v4.REC_EFFECT_POS, 8, (2 << 16) | 3, 71, 336, 2288, 72, 10 | (71 << 8) | (4 << 16))
 
     dec = v4.decode_oracle_v4_bin(bytes(buf))
     assert len(dec["prngSeeds"]) == 1
@@ -41,6 +46,11 @@ def test_prng_and_cmd_binary_decoding():
     assert len(dec["evtTransitions"]) == 1
     assert dec["evtTransitions"][0]["index"] == 2 and dec["evtTransitions"][0]["tick"] == 20
     assert dec["evtTransitions"][0]["state"] == 1 and dec["evtTransitions"][0]["prevState"] == 0
+    assert len(dec["sounds2d"]) == 1 and dec["sounds2d"][0]["soundId"] == 701
+    assert len(dec["spellSounds"]) == 1 and dec["spellSounds"][0]["spellId"] == 71 and dec["spellSounds"][0]["cell"] == [10, 71, 4]
+    assert len(dec["sounds3d"]) == 1 and dec["sounds3d"][0]["soundId"] == 384 and dec["sounds3d"][0]["dedupe"] is True
+    assert len(dec["animSequences"]) == 1 and dec["animSequences"][0]["seq"] == 14 and dec["animSequences"][0]["speciesOrType"] == 10
+    assert len(dec["effectPositions"]) == 1 and dec["effectPositions"][0]["spellId"] == 71 and dec["effectPositions"][0]["effectType"] == 2
 
 
 def test_exact_first_tick_first_field_divergence(micro_mod):
@@ -123,6 +133,46 @@ def test_exact_first_tick_first_field_divergence(micro_mod):
     brain_w["prngDraws"].append({"seq": 3, "tick": 3, "instance": "0x006a29d8", "callerVa": "0x0052d43b", "value": 777})
     assert micro_mod.diff_micro_traces(brain_w, copy.deepcopy(wine))["exactMatch"] is True
 
+    # Exact per-tick status timer divergence (even when statusMask bits match!) must be caught
+    st_w = copy.deepcopy(wine)
+    st_n = copy.deepcopy(wine)
+    base_st = {
+        "stone": 0, "invisibility": 0, "ironSkin": 0, "bloodLust": 0, "earthbind": 0,
+        "onFire": 0, "haste": 15, "slow": 0, "fear": 0, "levitate": 0, "poison": 0,
+        "pestilence": False, "lucifer": False,
+    }
+    st_w["simSnapshots"][1]["creatures"][0]["statuses"] = dict(base_st)
+    st_n["simSnapshots"][1]["creatures"][0]["statuses"] = {**base_st, "haste": 14}
+    d_st = micro_mod.diff_micro_traces(st_w, st_n, compare_status_timers=True)
+    assert d_st["exactMatch"] is False
+    assert d_st["firstStatusTimerDivergence"]["tick"] == 2
+    assert d_st["firstStatusTimerDivergence"]["field"] == "statuses.haste"
+    assert micro_mod.diff_micro_traces(st_w, st_n, compare_status_timers=False)["exactMatch"] is True
+
+    # World summary PoP occupancy divergence must be caught when compare_world_summary=True
+    ws_w = copy.deepcopy(wine)
+    ws_n = copy.deepcopy(wine)
+    ws_w["simSnapshots"][2]["totalOccupiedPoP"] = 1
+    ws_n["simSnapshots"][2]["totalOccupiedPoP"] = 0
+    ws_w["simSnapshots"][2]["popByOwner"] = [1, 0, 0, 0, 0, 0, 0, 0]
+    ws_n["simSnapshots"][2]["popByOwner"] = [0, 0, 0, 0, 0, 0, 0, 0]
+    d_ws = micro_mod.diff_micro_traces(ws_w, ws_n, compare_world_summary=True)
+    assert d_ws["exactMatch"] is False
+    assert d_ws["firstStateDivergence"]["tick"] == 3 and d_ws["firstStateDivergence"]["field"] == "totalOccupiedPoP"
+
+    # Optional spell-sound and active-effect spellId diffs must localize exact tick
+    se_w = copy.deepcopy(wine)
+    se_n = copy.deepcopy(wine)
+    se_w["spellSounds"] = [{"tick": 2, "spellId": 71}]
+    se_n["spellSounds"] = [{"tick": 2, "spellId": 72}]
+    se_w["effectPositions"] = [{"tick": 3, "spellId": 71}]
+    se_n["effectPositions"] = []
+    assert micro_mod.diff_micro_traces(se_w, se_n)["exactMatch"] is True
+    d_ss = micro_mod.diff_micro_traces(se_w, se_n, compare_spell_sounds=True)
+    assert d_ss["exactMatch"] is False and d_ss["firstSoundDivergence"]["tick"] == 2
+    d_ef = micro_mod.diff_micro_traces(se_w, se_n, compare_effects=True)
+    assert d_ef["exactMatch"] is False and d_ef["firstEffectDivergence"]["tick"] == 3
+
 
 def test_native_micro_determinism_and_commands(micro_mod):
     """Run headless native-pe32-parity-dump --micro-diff twice on move_stop and assert byte-exact determinism."""
@@ -153,7 +203,9 @@ def test_native_status_poison_corpse_dragon_mechanics(micro_mod):
     redcap_t1 = [c for c in st["simSnapshots"][0]["creatures"] if c["species"] == 10][0]
     redcap_t25 = [c for c in st["simSnapshots"][-1]["creatures"] if c["species"] == 10][0]
     assert redcap_t1["statusMask"] == (1 | 2 | 4 | 64), f"unexpected tick-1 statusMask: {redcap_t1['statusMask']}"
+    assert "statuses" in redcap_t1 and redcap_t1["statuses"]["haste"] > 0 and redcap_t1["statuses"]["bloodLust"] > 0
     assert redcap_t25["statusMask"] == 0, f"expected expired statusMask at tick 25, got {redcap_t25['statusMask']}"
+    assert redcap_t25["statuses"]["haste"] == 0 and redcap_t25["statuses"]["invisibility"] == 0
     assert redcap_t25["cell"] != redcap_t1["cell"], "hasted Redcap did not advance along move path"
 
     # 2. Poison DoT cadence: InitialPoison=8 drains 8 HP (110 -> 102) and clears poison bit (4096)

@@ -38,6 +38,62 @@ import pe32_oracle_v4 as v4  # noqa: E402
 
 DEFAULT_REGIONS = "Celtic:3,Celtic:4,Greek:1,Greek:2,Medieval:1,Medieval:2"
 
+# Built-in interactive campaign play-traces executed on UNMODIFIED campaign scripts.
+# Each preset defines region, horizon, and player NetClient commands layered on top of
+# authentic campaign openings so mid/late-opening movement, summoning, and EVT triggers
+# are diffed live against Chaos.exe.
+PLAY_TRACE_PRESETS: dict[str, dict] = {
+    "celtic1_play": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "ticks": 240,
+        "seed": 18,
+        "difficulty": 1,
+        "commands": (
+            "reseed 1 18\n"
+            "move 20 0 14 70 4\n"
+            "cast 55 1 0 -1 14 70 4 15 69 4\n"
+            "move 80 0 18 66 4\n"
+        ),
+    },
+    "celtic2_play": {
+        "realm": "Celtic",
+        "regionId": 2,
+        "ticks": 240,
+        "seed": 18,
+        "difficulty": 1,
+        "commands": (
+            "reseed 1 18\n"
+            "move 20 0 26 60 4\n"
+            "move 90 0 28 56 4\n"
+        ),
+    },
+    "greek1_play": {
+        "realm": "Greek",
+        "regionId": 1,
+        "ticks": 240,
+        "seed": 18,
+        "difficulty": 1,
+        "commands": (
+            "reseed 1 18\n"
+            "move 25 0 20 55 6\n"
+            "cast 60 1 0 -1 20 55 6 21 54 6\n"
+        ),
+    },
+    "medieval1_play": {
+        "realm": "Medieval",
+        "regionId": 1,
+        "ticks": 240,
+        "seed": 18,
+        "difficulty": 1,
+        "commands": (
+            "reseed 1 18\n"
+            "move 15 0 49 72 6\n"
+            "cast 55 1 0 -1 49 72 6 48 73 6\n"
+        ),
+    },
+}
+
 
 def _ensure_local_storage_policy() -> None:
     if os.environ.get("MNM_WORKING_STORAGE_POLICY"):
@@ -178,6 +234,12 @@ def run_campaign_diff(
     difficulty: int,
     compare_fine: bool,
     compare_prng: bool,
+    compare_status_timers: bool = True,
+    compare_world_summary: bool = True,
+    compare_spell_sounds: bool = False,
+    compare_effects: bool = False,
+    command_script: str | None = None,
+    tag_suffix: str = "",
     timeout_s: int,
     dump_bin: Path | None,
     nocd_dir: Path | None,
@@ -189,11 +251,11 @@ def run_campaign_diff(
     w_dir = wine_dir or (out_dir / "wine")
     w_dir.mkdir(parents=True, exist_ok=True)
 
-    cmd_script = f"reseed 1 {seed}\n"
+    cmd_script = command_script if command_script is not None else f"reseed 1 {seed}\n"
     rows = []
 
     for realm, rid in regions:
-        tag = f"{realm.lower()}{rid}_d{difficulty}_s{seed}"
+        tag = f"{realm.lower()}{rid}_d{difficulty}_s{seed}{tag_suffix}"
         w_path = w_dir / f"{tag}.json"
         if capture_wine:
             print(f"[TRACE] Capturing live Chaos.exe for {realm} R{rid} (ticks={ticks}, seed={seed})...", flush=True)
@@ -240,6 +302,10 @@ def run_campaign_diff(
             max_ticks=ticks,
             compare_prng=compare_prng,
             compare_fine=compare_fine,
+            compare_status_timers=compare_status_timers,
+            compare_world_summary=compare_world_summary,
+            compare_spell_sounds=compare_spell_sounds,
+            compare_effects=compare_effects,
         )
         t1 = diff_tick1_roster(w_trace, n_trace)
         evt = diff_evt_transitions(w_trace, n_trace, ticks)
@@ -258,6 +324,9 @@ def run_campaign_diff(
             "firstDivergence": diff["firstDivergence"],
             "firstStateDivergence": diff["firstStateDivergence"],
             "firstPrngDivergence": diff["firstPrngDivergence"],
+            "firstStatusTimerDivergence": diff.get("firstStatusTimerDivergence"),
+            "firstSoundDivergence": diff.get("firstSoundDivergence"),
+            "firstEffectDivergence": diff.get("firstEffectDivergence"),
             "totalDivergences": diff["totalDivergences"],
             "winePrngDrawsTotal": diff["winePrngDrawsTotal"],
             "nativePrngDrawsTotal": diff["nativePrngDrawsTotal"],
@@ -306,12 +375,29 @@ def main() -> int:
     for name in ("run", "diff"):
         sp = sub.add_parser(name)
         sp.add_argument("--regions", default=DEFAULT_REGIONS, help="Comma-separated Realm:Id list or 'all'")
-        sp.add_argument("--ticks", type=int, default=120)
-        sp.add_argument("--seed", type=int, default=18)
-        sp.add_argument("--difficulty", type=int, default=1)
+        sp.add_argument(
+            "--play-trace",
+            choices=sorted(PLAY_TRACE_PRESETS.keys()),
+            default=None,
+            help="Run a built-in interactive play-trace preset on an unmodified campaign region",
+        )
+        sp.add_argument(
+            "--commands",
+            type=Path,
+            default=None,
+            help="Optional NetClient command script file to inject on the selected campaign region(s)",
+        )
+        sp.add_argument("--ticks", type=int, default=None)
+        sp.add_argument("--seed", type=int, default=None)
+        sp.add_argument("--difficulty", type=int, default=None)
         sp.add_argument("--timeout", type=int, default=110)
         sp.add_argument("--compare-fine", action="store_true", default=True)
+        sp.add_argument("--no-compare-fine", dest="compare_fine", action="store_false")
         sp.add_argument("--no-prng", action="store_true")
+        sp.add_argument("--no-compare-status-timers", dest="compare_status_timers", action="store_false", default=True)
+        sp.add_argument("--no-compare-world-summary", dest="compare_world_summary", action="store_false", default=True)
+        sp.add_argument("--compare-spell-sounds", action="store_true", default=False)
+        sp.add_argument("--compare-effects", action="store_true", default=False)
         sp.add_argument("--out", type=Path, required=True)
         sp.add_argument("--dump-bin", type=Path, default=None)
         sp.add_argument("--nocd-dir", type=Path, default=None)
@@ -319,17 +405,44 @@ def main() -> int:
         if name == "diff":
             sp.add_argument("--wine-dir", type=Path, required=True)
     args = ap.parse_args()
-    regions = parse_regions(args.regions)
+
+    command_script: str | None = None
+    tag_suffix = ""
+    if args.play_trace:
+        preset = PLAY_TRACE_PRESETS[args.play_trace]
+        regions = [(preset["realm"], int(preset["regionId"]))]
+        ticks = int(args.ticks if args.ticks is not None else preset["ticks"])
+        seed = int(args.seed if args.seed is not None else preset["seed"])
+        difficulty = int(args.difficulty if args.difficulty is not None else preset["difficulty"])
+        command_script = preset["commands"]
+        tag_suffix = f"_{args.play_trace}"
+    else:
+        regions = parse_regions(args.regions)
+        ticks = int(args.ticks if args.ticks is not None else 120)
+        seed = int(args.seed if args.seed is not None else 18)
+        difficulty = int(args.difficulty if args.difficulty is not None else 1)
+
+    if args.commands is not None:
+        command_script = args.commands.read_text(encoding="utf-8")
+        if not tag_suffix:
+            tag_suffix = f"_{args.commands.stem}"
+
     report = run_campaign_diff(
         regions,
         args.out,
         capture_wine=(args.cmd == "run"),
         wine_dir=getattr(args, "wine_dir", None),
-        ticks=args.ticks,
-        seed=args.seed,
-        difficulty=args.difficulty,
+        ticks=ticks,
+        seed=seed,
+        difficulty=difficulty,
         compare_fine=args.compare_fine,
         compare_prng=not args.no_prng,
+        compare_status_timers=args.compare_status_timers,
+        compare_world_summary=args.compare_world_summary,
+        compare_spell_sounds=args.compare_spell_sounds,
+        compare_effects=args.compare_effects,
+        command_script=command_script,
+        tag_suffix=tag_suffix,
         timeout_s=args.timeout,
         dump_bin=args.dump_bin,
         nocd_dir=args.nocd_dir,

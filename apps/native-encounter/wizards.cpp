@@ -288,8 +288,30 @@ unsigned WizardFrame::ownerManaProducers(int owner) const {
     if (owner >= 0 && owner < 8) {
       const std::uint8_t bit = std::uint8_t(1u << unsigned(owner));
       for (const auto &site : realmPowerSites(c, profile)) {
-        if (!site.contested && (site.ownerMask & bit) != 0u)
-          ++count;
+        if (site.contested || (site.ownerMask & bit) == 0u)
+          continue;
+        if (s.economy.originalRules) {
+          // Exact Chaos.exe Creature::Update PoP pulse (0x00509f90..0x00509fcb):
+          // only a living creature whose footprint directly overlaps the Place of
+          // Power tile (+0xfc onPoP) generates mana — adjacent/lower-Z tiles do not.
+          bool exactOverlap = false;
+          for (const auto &a : c.world.creatures) {
+            if (!living(a) || a.ai.owner != owner)
+              continue;
+            const int span = std::max(1, int(a.width));
+            if (site.position.x >= a.ai.position.x &&
+                site.position.x < a.ai.position.x + span &&
+                site.position.y >= a.ai.position.y &&
+                site.position.y < a.ai.position.y + span &&
+                site.position.z == a.ai.position.z) {
+              exactOverlap = true;
+              break;
+            }
+          }
+          if (!exactOverlap)
+            continue;
+        }
+        ++count;
       }
     }
     if (!profile.powerPointsOnly) {
@@ -621,7 +643,7 @@ void WizardFrame::runPreCreature() {
             ? (s.tick > 1u && ((s.tick - 1u) % (regenPeriod + 1u) == 0u))
             : (s.tick % regenPeriod == 0u);
     if (regenDue) {
-      if (producers) {
+      if (producers && regenRate > 0u) {
         unsigned regenFixed = s.economy.originalRules
                                   ? producers * game::pe32PowerPointPulseFp8(profile.pe32ManaSystemRules)
                                   : regenRate * producers * 256u;

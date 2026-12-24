@@ -835,12 +835,15 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
       if (burnTime == 0u)
         return;
       auto &maint = c.maintenance.at(victim.ai.slot);
+      // Exact Chaos.exe Effect 14 (TickFire) ignition: only ignite creatures that
+      // are not already burning (status744 == 0); standing on a fire tile does not
+      // reset an active burn countdown back to full burnTime.
       if (maint.status744 == 0u) {
         maint.status748 = unsigned(std::max<std::int32_t>(
             1, profile.pe32StatusTick.spell58FireData1));
+        maint.status744 = burnTime;
+        maint.status74c = ownerId;
       }
-      maint.status744 = std::max(maint.status744, burnTime);
-      maint.status74c = ownerId;
     };
 
     if (ex.hopsRemaining == kFireBlastWaveSentinel) {

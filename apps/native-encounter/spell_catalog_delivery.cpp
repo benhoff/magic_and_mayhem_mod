@@ -1058,9 +1058,11 @@ bool performTeleport(cs::Continuation &c, const Profile &profile,
           const int r = int(std::max(1u, ex.radius));
           if (dx * dx + dy * dy <= r * r && std::abs(a.ai.position.z - ex.aim.z) <= 2) {
             auto &mt = c.maintenance[actor];
-            mt.status744 = std::max(mt.status744, burnTime);
-            mt.status748 = unsigned(std::max<std::int32_t>(1, profile.pe32StatusTick.spell58FireData1));
-            mt.status74c = ex.owner;
+            if (mt.status744 == 0u) {
+              mt.status744 = burnTime;
+              mt.status748 = unsigned(std::max<std::int32_t>(1, profile.pe32StatusTick.spell58FireData1));
+              mt.status74c = ex.owner;
+            }
             break;
           }
         }

@@ -110,6 +110,22 @@ class ArenaSpec:
     ally_slots: tuple[int, ...]
     hostile_slots: tuple[int, ...]
     slot_anchor: dict[int, tuple[int, int, int]]
+    wizard_cell: tuple[int, int, int] = CORNELIUS_CELL
+    walkable_tiles: tuple[tuple[int, int, int], ...] = LOCAL_WALKABLE_TILES
+    summon_tiles: tuple[tuple[int, int, int], ...] = (
+        (12, 71, 4),
+        (11, 70, 4),
+        (9, 70, 4),
+        (13, 71, 4),
+    )
+    ground_tiles: tuple[tuple[int, int, int], ...] = (
+        (8, 67, 4),
+        (9, 69, 4),
+        (11, 65, 4),
+        (12, 71, 4),
+        (13, 71, 4),
+    )
+    artifact_tiles: tuple[tuple[int, int, int], ...] = ()
 
 
 ARENAS: dict[str, ArenaSpec] = {
@@ -420,6 +436,238 @@ CreatureType = 21
             4: (12, 64, 4),
         },
     ),
+    "medieval1_carbonek_castle": ArenaSpec(
+        name="medieval1_carbonek_castle",
+        realm="Medieval",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied Hero next to Cornelius on Carbonek terrace (z=6)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = MedAllyHero
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArmy = Cornelius
+Temporary = True
+CreatureType = 5
+
+[EVENT_2]
+COMMENT = Deploy hostile Skeleton at M101 Deploy Lucan on castle courtyard (z=6)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = MedFoeSkel
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = M101 Deploy Lucan
+CreatureType = 11
+
+[EVENT_3]
+COMMENT = Deploy hostile Griffin at M101 Deploy Lucan (flyer on multi-Z castle)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = MedFoeGriffin
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = M101 Deploy Lucan
+CreatureType = 4
+""",
+        ally_slots=(0, 1),
+        hostile_slots=(2, 3),
+        slot_anchor={
+            0: (49, 76, 6),
+            1: (50, 76, 6),
+            2: (48, 73, 6),
+            3: (49, 73, 6),
+        },
+        wizard_cell=(49, 76, 6),
+        walkable_tiles=(
+            (49, 76, 6),
+            (50, 76, 6),
+            (49, 75, 6),
+            (49, 74, 6),
+            (49, 73, 6),
+            (49, 72, 6),
+            (48, 75, 6),
+            (48, 74, 6),
+            (48, 73, 6),
+            (50, 75, 6),
+        ),
+        summon_tiles=((49, 74, 6), (48, 75, 6), (50, 75, 6), (49, 73, 6)),
+        ground_tiles=((48, 73, 6), (49, 73, 6), (49, 72, 6), (48, 74, 6)),
+    ),
+    "greek8_colchis_doors": ArenaSpec(
+        name="greek8_colchis_doors",
+        realm="Greek",
+        region_id=8,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy friendly Brownie inside GP02 Lucan cell (behind locked door)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = CellRunner
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = GP02 Lucan deployment
+CreatureType = 1
+
+[EVENT_2]
+COMMENT = Deploy hostile Manticore (native Greek R8 species) next to Cornelius in Colchis Palace courtyard (z=6)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = PalaceGuard
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArmy = WANDERING
+Temporary = True
+CreatureType = 9
+
+[EVENT_3]
+COMMENT = Open GP02 Lucan cell door at tick 10 via EVT TRAP DESTRUCTION
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+TimeElapsed = 10
+TrapTargetLocation = GP02 Lucan cell door
+TrapTarget = LOCATION
+TerrainEvent = DESTRUCTION
+""",
+        ally_slots=(0, 1),
+        hostile_slots=(2,),
+        slot_anchor={
+            0: (18, 59, 6),
+            1: (8, 53, 7),
+            2: (19, 59, 6),
+        },
+        wizard_cell=(18, 59, 6),
+        walkable_tiles=(
+            (18, 59, 6),
+            (18, 58, 6),
+            (18, 57, 6),
+            (18, 56, 6),
+            (18, 55, 6),
+            (17, 57, 6),
+            (19, 57, 6),
+            (8, 53, 7),
+            (8, 51, 7),
+            (8, 48, 7),
+        ),
+        summon_tiles=((18, 57, 6), (17, 58, 6), (19, 58, 6), (18, 56, 6)),
+        ground_tiles=((18, 55, 6), (17, 56, 6), (19, 59, 6), (8, 48, 7)),
+    ),
+    "celtic1_river_bridge_hazards": ArenaSpec(
+        name="celtic1_river_bridge_hazards",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied Redcap on CF52 Place of Power (mana regen + high ground)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = PopGuard
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF52 PoP
+CreatureType = 10
+
+[EVENT_2]
+COMMENT = Deploy hostile Brownie on destructible river bridge (WaterLevel=3)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = BridgeBrownie
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF52 Bridge Collapse1
+CreatureType = 1
+
+[EVENT_3]
+COMMENT = Deploy hostile Redcap near CF50 Hermes1 within Cornelius cast range
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = RiverFoe
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 10
+
+[EVENT_4]
+COMMENT = Destroy bridge tiles at tick 12 so BridgeBrownie drops into river water
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+TimeElapsed = 12
+TrapTargetLocation = CF52 Bridge Collapse1
+TerrainEvent = DESTRUCTION
+""",
+        ally_slots=(0, 1),
+        hostile_slots=(2, 3),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (23, 57, 6),
+            2: (30, 52, 4),
+            3: (11, 64, 4),
+        },
+        wizard_cell=(10, 71, 4),
+        walkable_tiles=LOCAL_WALKABLE_TILES + ((23, 57, 6), (24, 57, 6), (22, 57, 6)),
+    ),
+    "celtic1_artifact_courier_clash": ArenaSpec(
+        name="celtic1_artifact_courier_clash",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy full-HP allied Redcap courier 3 tiles from Fruit at (14,53,4)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = CourierRedcap
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF51 Tutorial 5
+CreatureType = 10
+
+[EVENT_2]
+COMMENT = Deploy hostile Redcap near Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = ArtifactFoe
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+""",
+        ally_slots=(0, 1),
+        hostile_slots=(2,),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (14, 56, 4),
+            2: (7, 67, 4),
+        },
+        wizard_cell=(10, 71, 4),
+        walkable_tiles=LOCAL_WALKABLE_TILES + ((14, 56, 4), (14, 55, 4), (14, 54, 4), (14, 53, 4)),
+        artifact_tiles=((14, 53, 4),),
+    ),
 }
 
 # Verified PE32 spell pools grouped by targeting semantics.
@@ -481,19 +729,27 @@ def generate_random_case(
     cmds: list[str] = [f"reseed 1 {prng_seed}"]
 
     # Track approximate Cornelius cell after explicit moves/teleports so cast src stays close.
-    wiz_cell = CORNELIUS_CELL
+    wiz_cell = arena.wizard_cell
     non_wiz_allies = [s for s in arena.ally_slots if s != 0]
 
-    for t in raw_ticks:
+    for idx_cmd, t in enumerate(raw_ticks):
         roll = rng.random()
-        if roll < 0.22:
+        if arena.artifact_tiles and non_wiz_allies and idx_cmd == 0 and roll < 0.55:
+            # Send courier onto an artifact tile early so pickup/teleport can resolve.
+            actor = non_wiz_allies[0]
+            dest = rng.choice(arena.artifact_tiles)
+            cmds.append(f"move {t} {actor} {dest[0]} {dest[1]} {dest[2]}")
+        elif arena.artifact_tiles and roll < 0.14:
+            # Exercise opcode-8 use_item on wizard (slot 0) inventory slot 0.
+            cmds.append(f"use_item {t} 0 0")
+        elif roll < 0.24:
             # Move an ally or Cornelius.
             actor = rng.choice(arena.ally_slots)
-            dest = rng.choice(LOCAL_WALKABLE_TILES)
+            dest = rng.choice(arena.walkable_tiles)
             cmds.append(f"move {t} {actor} {dest[0]} {dest[1]} {dest[2]}")
             if actor == 0:
                 wiz_cell = dest
-        elif roll < 0.34:
+        elif roll < 0.35:
             # Stop an ally or Cornelius (interrupts motion or cast).
             actor = rng.choice(arena.ally_slots)
             cmds.append(f"stop {t} {actor}")
@@ -524,11 +780,11 @@ def generate_random_case(
                 cmds.append(_fmt_cast(t, sp, 0, 0, wiz_cell, wiz_cell))
             elif cat == "summon":
                 sp = rng.choice(SUMMON_SPELLS)
-                dst = rng.choice(((12, 71, 4), (11, 70, 4), (9, 70, 4), (13, 71, 4)))
+                dst = rng.choice(arena.summon_tiles)
                 cmds.append(_fmt_cast(t, sp, 0, -1, wiz_cell, dst))
             else:
                 sp = rng.choice(GROUND_SPELLS)
-                dst = rng.choice(((8, 67, 4), (9, 69, 4), (11, 65, 4), (12, 71, 4), (13, 71, 4)))
+                dst = rng.choice(arena.ground_tiles)
                 cmds.append(_fmt_cast(t, sp, 0, -1, wiz_cell, dst))
                 if sp == 55:
                     wiz_cell = dst
@@ -709,6 +965,60 @@ def generate_motif_cases() -> list[FuzzCase]:
                 _fmt_cast(44, 38, 0, 4, (10, 71, 4), (12, 64, 4)),
             ),
         ),
+        FuzzCase(
+            name="motif_medieval1_castle_elevation_cast",
+            arena="medieval1_carbonek_castle",
+            seed=1212,
+            ticks=65,
+            commands=(
+                "reseed 1 1212",
+                "move 4 0 49 74 6",
+                "attack 4 1 2",
+                # Multi-Z castle terrace: cast Fireball (71) & Earthbind (44) against courtyard Skeleton & flying Griffin.
+                _fmt_cast(12, 71, 0, 2, (49, 75, 6), (48, 73, 6)),
+                _fmt_cast(32, 44, 0, 3, (49, 74, 6), (49, 73, 6)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_greek8_door_breach_combat",
+            arena="greek8_colchis_doors",
+            seed=1313,
+            ticks=90,
+            commands=(
+                "reseed 1 1313",
+                # Move Cornelius on palace stairs (z=6->5), cast Fireball (71) at PalaceGuard, summon Brownie, and sprint CellRunner through opened door at tick 14.
+                "move 4 0 18 55 6",
+                _fmt_cast(10, 71, 0, 2, (18, 57, 6), (19, 59, 6)),
+                "move 14 1 8 48 7",
+                _fmt_cast(30, 1, 0, -1, (18, 55, 6), (17, 56, 6)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_river_bridge_collapse_cast",
+            arena="celtic1_river_bridge_hazards",
+            seed=1414,
+            ticks=65,
+            commands=(
+                "reseed 1 1414",
+                # Bridge collapses at tick 12 dropping BridgeBrownie into river while PopGuard holds PoP & Cornelius casts Lightning (72) + Fire (58).
+                _fmt_cast(6, 72, 0, 3, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(26, 58, 0, -1, (10, 71, 4), (11, 64, 4)),
+                "move 36 1 24 57 6",
+            ),
+        ),
+        FuzzCase(
+            name="motif_artifact_pickup_teleport_use_item",
+            arena="celtic1_artifact_courier_clash",
+            seed=1515,
+            ticks=165,
+            commands=(
+                "reseed 1 1515",
+                # Courier picks up Fruit at (14,53,4) -> 54-tick teleport to Cornelius -> Fireball duel -> opcode-8 use_item heal.
+                "move 4 1 14 53 4",
+                _fmt_cast(8, 71, 0, 2, (10, 71, 4), (7, 67, 4)),
+                "use_item 138 0 0",
+            ),
+        ),
     ]
 
 
@@ -803,6 +1113,10 @@ def run_paired_case(
     dump_bin: Path | None,
     command_delay_ticks: int,
     compare_fine: bool,
+    compare_status_timers: bool = True,
+    compare_world_summary: bool = True,
+    compare_spell_sounds: bool = False,
+    compare_effects: bool = False,
     timeout_s: int,
     out_dir: Path | None = None,
 ) -> dict:
@@ -850,6 +1164,10 @@ def run_paired_case(
         max_ticks=case.ticks,
         compare_prng=True,
         compare_fine=compare_fine,
+        compare_status_timers=compare_status_timers,
+        compare_world_summary=compare_world_summary,
+        compare_spell_sounds=compare_spell_sounds,
+        compare_effects=compare_effects,
     )
     diff["case"] = case.name
     diff["arena"] = case.arena
@@ -879,6 +1197,10 @@ def main() -> int:
         sp.add_argument("--command-delay-ticks", type=int, default=2)
         sp.add_argument("--compare-fine", action="store_true", default=True)
         sp.add_argument("--no-compare-fine", dest="compare_fine", action="store_false")
+        sp.add_argument("--no-compare-status-timers", dest="compare_status_timers", action="store_false", default=True)
+        sp.add_argument("--no-compare-world-summary", dest="compare_world_summary", action="store_false", default=True)
+        sp.add_argument("--compare-spell-sounds", action="store_true", default=False)
+        sp.add_argument("--compare-effects", action="store_true", default=False)
         if mode == "run":
             sp.add_argument("--minimize", action="store_true")
             sp.add_argument("--max-minimize-steps", type=int, default=16)
@@ -889,8 +1211,9 @@ def main() -> int:
 
     cases: list[FuzzCase] = []
     if args.suite in ("motifs", "both"):
+        filter_terms = [t.strip() for t in args.filter.split(",") if t.strip()]
         for mc in generate_motif_cases():
-            if not args.filter or args.filter in mc.name:
+            if not filter_terms or any(t in mc.name for t in filter_terms):
                 cases.append(mc)
     if args.suite in ("random", "both"):
         for i in range(args.count):
@@ -936,7 +1259,16 @@ def main() -> int:
                 player_wzd=arena.player_wzd,
                 command_script=cmd_text,
             )
-            sd = micro_mod.diff_micro_traces(t1, t2, max_ticks=case.ticks, compare_fine=True)
+            sd = micro_mod.diff_micro_traces(
+                t1,
+                t2,
+                max_ticks=case.ticks,
+                compare_fine=True,
+                compare_status_timers=args.compare_status_timers,
+                compare_world_summary=args.compare_world_summary,
+                compare_spell_sounds=args.compare_spell_sounds,
+                compare_effects=args.compare_effects,
+            )
             ok = bool(sd["exactMatch"]) and sd["ticksCompared"] > 0
             print(
                 f"[FUZZ_NATIVE] {case.name:36s}: ticks={sd['ticksCompared']} "
@@ -960,6 +1292,10 @@ def main() -> int:
             dump_bin=args.dump_bin,
             command_delay_ticks=args.command_delay_ticks,
             compare_fine=args.compare_fine,
+            compare_status_timers=args.compare_status_timers,
+            compare_world_summary=args.compare_world_summary,
+            compare_spell_sounds=args.compare_spell_sounds,
+            compare_effects=args.compare_effects,
             timeout_s=args.timeout_s,
             out_dir=args.out / "traces",
         )
@@ -993,6 +1329,10 @@ def main() -> int:
                     dump_bin=args.dump_bin,
                     command_delay_ticks=args.command_delay_ticks,
                     compare_fine=args.compare_fine,
+                    compare_status_timers=args.compare_status_timers,
+                    compare_world_summary=args.compare_world_summary,
+                    compare_spell_sounds=args.compare_spell_sounds,
+                    compare_effects=args.compare_effects,
                     timeout_s=args.timeout_s,
                     out_dir=None,
                 )

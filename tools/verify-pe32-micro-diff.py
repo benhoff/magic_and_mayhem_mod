@@ -2324,6 +2324,27 @@ EXACT_ACTOR_FIELDS = (
     "magicResist",
 )
 
+EXACT_STATUS_TIMER_FIELDS = (
+    "stone",
+    "invisibility",
+    "ironSkin",
+    "bloodLust",
+    "earthbind",
+    "onFire",
+    "haste",
+    "slow",
+    "fear",
+    "levitate",
+    "poison",
+    "pestilence",
+    "lucifer",
+)
+
+WORLD_SUMMARY_FIELDS = (
+    "totalOccupiedPoP",
+    "popByOwner",
+)
+
 
 def _actors_by_key(creatures: list[dict]) -> dict[tuple[int, int, int], dict]:
     """Index non-Hermes active actors by (pe32_owner, pe32_species, ordinal_within_pair)."""
@@ -2349,6 +2370,10 @@ def diff_micro_traces(
     max_ticks: int | None = None,
     compare_prng: bool = True,
     compare_fine: bool = False,
+    compare_status_timers: bool = True,
+    compare_world_summary: bool = True,
+    compare_spell_sounds: bool = False,
+    compare_effects: bool = False,
 ) -> dict:
     """Exact tick-by-tick diff pinpointing the first tick, first actor/stream, and first field divergence."""
     w_snaps = {int(s["tick"]): s for s in (wine_trace.get("simSnapshots") or [])}
@@ -2374,11 +2399,46 @@ def diff_micro_traces(
             continue
         n_prng_by_tick.setdefault(int(d["tick"]), []).append(d)
 
+    w_spell_sounds_by_tick: dict[int, list[int]] = {}
+    n_spell_sounds_by_tick: dict[int, list[int]] = {}
+    # Compare wizard spell cast sounds (1..92); creature ranged attacks (93..102)
+    # are tracked separately via rangedVolleys / actionAudio in native.
+    if compare_spell_sounds:
+        for ev in wine_trace.get("spellSounds") or []:
+            sid = int(ev.get("spellId", 0))
+            if 1 <= sid <= 92:
+                w_spell_sounds_by_tick.setdefault(int(ev.get("tick", 0)), []).append(sid)
+        for ev in native_trace.get("spellSounds") or []:
+            sid = int(ev.get("spellId", 0))
+            if 1 <= sid <= 92:
+                n_spell_sounds_by_tick.setdefault(int(ev.get("tick", 0)), []).append(sid)
+
+    w_effects_by_tick: dict[int, set[int]] = {}
+    n_effects_by_tick: dict[int, set[int]] = {}
+    # Cosmetic/ambient PE32 EffectTypes whose +0x4c field holds speciesId, -1, or post-detonation
+    # explosion puffs rather than an active in-flight wizard spell/hazard:
+    #   8=CREATESPELL (EVT deployment puff), 13=EXPLODE, 17=PLACEOFPOWER,
+    #   22=WIZARD_DIE, 36=METEOR_EXPLODE, 71=FIREWORKS.
+    _COSMETIC_EFFECT_TYPES = {8, 13, 17, 22, 36, 71}
+    if compare_effects:
+        for ev in wine_trace.get("effectPositions") or []:
+            sid = int(ev.get("spellId", 0))
+            etype = int(ev.get("effectType", 0))
+            if 1 <= sid <= 92 and etype not in _COSMETIC_EFFECT_TYPES:
+                w_effects_by_tick.setdefault(int(ev.get("tick", 0)), set()).add(sid)
+        for ev in native_trace.get("effectPositions") or []:
+            sid = int(ev.get("spellId", 0))
+            if 1 <= sid <= 92:
+                n_effects_by_tick.setdefault(int(ev.get("tick", 0)), set()).add(sid)
+
     actor_fields = list(EXACT_ACTOR_FIELDS) + (["fine"] if compare_fine else [])
 
     all_divergences: list[dict] = []
     first_state_div = None
     first_prng_div = None
+    first_status_timer_div = None
+    first_sound_div = None
+    first_effect_div = None
 
     for tick in common_ticks:
         # 1. Exact PRNG draw stream comparison at tick
@@ -2414,7 +2474,7 @@ def diff_micro_traces(
                         first_prng_div = div
                     break  # First divergent PRNG draw on this tick is sufficient
 
-        # 2. Exact per-actor simulation field comparison at tick
+        # 2. Exact per-actor & world simulation field comparison at tick
         ws = w_snaps[tick]
         ns = n_snaps[tick]
         if int(ws.get("maxPoP", 0)) != int(ns.get("maxPoP", 0)):
@@ -2428,6 +2488,20 @@ def diff_micro_traces(
             all_divergences.append(div)
             if first_state_div is None:
                 first_state_div = div
+
+        if compare_world_summary:
+            for wf in WORLD_SUMMARY_FIELDS:
+                if wf in ws and wf in ns and ws[wf] != ns[wf]:
+                    div = {
+                        "tick": tick,
+                        "category": "world",
+                        "field": wf,
+                        "wine": ws[wf],
+                        "native": ns[wf],
+                    }
+                    all_divergences.append(div)
+                    if first_state_div is None:
+                        first_state_div = div
 
         w_actors = _actors_by_key(ws.get("creatures") or [])
         n_actors = _actors_by_key(ns.get("creatures") or [])
@@ -2483,8 +2557,74 @@ def diff_micro_traces(
                     if first_state_div is None:
                         first_state_div = div
 
+            if compare_status_timers:
+                w_st = wa.get("statuses")
+                n_st = na.get("statuses")
+                if isinstance(w_st, dict) and isinstance(n_st, dict):
+                    for sf in EXACT_STATUS_TIMER_FIELDS:
+                        if sf not in w_st or sf not in n_st:
+                            continue
+                        wsv = w_st[sf]
+                        nsv = n_st[sf]
+                        if wsv != nsv:
+                            div = {
+                                "tick": tick,
+                                "category": "status_timer",
+                                "actor": {
+                                    "owner": owner,
+                                    "species": sp,
+                                    "ordinal": ordinal,
+                                    "wineSlot": wa.get("slot"),
+                                    "nativeSlot": na.get("slot"),
+                                },
+                                "field": f"statuses.{sf}",
+                                "wine": wsv,
+                                "native": nsv,
+                            }
+                            all_divergences.append(div)
+                            if first_status_timer_div is None:
+                                first_status_timer_div = div
+
+        # 3. Optional per-tick cast spell-sound trigger comparison
+        if compare_spell_sounds:
+            w_ss = sorted(w_spell_sounds_by_tick.get(tick, []))
+            n_ss = sorted(n_spell_sounds_by_tick.get(tick, []))
+            if w_ss != n_ss:
+                div = {
+                    "tick": tick,
+                    "category": "sound",
+                    "field": "spellSounds",
+                    "wine": w_ss,
+                    "native": n_ss,
+                }
+                all_divergences.append(div)
+                if first_sound_div is None:
+                    first_sound_div = div
+
+        # 4. Optional per-tick active spell-effect presence comparison
+        if compare_effects:
+            w_ef = sorted(w_effects_by_tick.get(tick, set()))
+            n_ef = sorted(n_effects_by_tick.get(tick, set()))
+            if w_ef != n_ef:
+                div = {
+                    "tick": tick,
+                    "category": "effect",
+                    "field": "activeSpellIds",
+                    "wine": w_ef,
+                    "native": n_ef,
+                }
+                all_divergences.append(div)
+                if first_effect_div is None:
+                    first_effect_div = div
+
     first_div = None
-    for cand in (first_state_div, first_prng_div):
+    for cand in (
+        first_state_div,
+        first_prng_div,
+        first_status_timer_div,
+        first_sound_div,
+        first_effect_div,
+    ):
         if cand is not None and (first_div is None or cand["tick"] < first_div["tick"]):
             first_div = cand
 
@@ -2501,6 +2641,9 @@ def diff_micro_traces(
         "firstDivergence": first_div,
         "firstStateDivergence": first_state_div,
         "firstPrngDivergence": first_prng_div,
+        "firstStatusTimerDivergence": first_status_timer_div,
+        "firstSoundDivergence": first_sound_div,
+        "firstEffectDivergence": first_effect_div,
         "totalDivergences": len(all_divergences),
         "sampleDivergences": all_divergences[:64],
     }
@@ -2958,6 +3101,10 @@ def run_micro_suite(
     dump_bin: Path | None = None,
     command_delay_ticks: int = 2,
     compare_fine: bool = False,
+    compare_status_timers: bool = True,
+    compare_world_summary: bool = True,
+    compare_spell_sounds: bool = False,
+    compare_effects: bool = False,
 ) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     w_dir = wine_dir or (out_dir / "wine-micro")
@@ -3013,6 +3160,10 @@ def run_micro_suite(
             max_ticks=sc["ticks"],
             compare_prng=bool(sc.get("logPrng", True)),
             compare_fine=compare_fine,
+            compare_status_timers=compare_status_timers,
+            compare_world_summary=compare_world_summary,
+            compare_spell_sounds=compare_spell_sounds,
+            compare_effects=compare_effects,
         )
         diff["scenario"] = name
         if sc.get("mode") == "ai_parity" and sc.get("checks"):
@@ -3101,6 +3252,32 @@ def main() -> int:
                 action="store_true",
                 help="Also compare exact sub-tile fine coordinates [fx, fy, fz] on every tick",
             )
+            sp.add_argument(
+                "--no-compare-status-timers",
+                dest="compare_status_timers",
+                action="store_false",
+                default=True,
+                help="Disable per-tick exact status timer comparisons (REC_SIM_STATUS)",
+            )
+            sp.add_argument(
+                "--no-compare-world-summary",
+                dest="compare_world_summary",
+                action="store_false",
+                default=True,
+                help="Disable per-tick world PoP occupancy summary comparisons (REC_SIM_WORLD)",
+            )
+            sp.add_argument(
+                "--compare-spell-sounds",
+                action="store_true",
+                default=False,
+                help="Also compare per-tick cast spell-sound triggers (REC_SOUND_SPELL_CAST)",
+            )
+            sp.add_argument(
+                "--compare-effects",
+                action="store_true",
+                default=False,
+                help="Also compare per-tick active effect spell IDs (REC_EFFECT_POS)",
+            )
         if name == "diff":
             sp.add_argument("--wine-dir", type=Path, required=True)
 
@@ -3166,6 +3343,10 @@ def main() -> int:
         dump_bin=args.dump_bin,
         command_delay_ticks=getattr(args, "command_delay_ticks", 2),
         compare_fine=getattr(args, "compare_fine", False),
+        compare_status_timers=getattr(args, "compare_status_timers", True),
+        compare_world_summary=getattr(args, "compare_world_summary", True),
+        compare_spell_sounds=getattr(args, "compare_spell_sounds", False),
+        compare_effects=getattr(args, "compare_effects", False),
     )
     if any(r["ticksCompared"] == 0 for r in report["scenarios"]):
         return 1

@@ -194,6 +194,11 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
     init_info = None
     world_ticks = []
     effects = []
+    effect_positions = []
+    sounds_2d = []
+    spell_sounds = []
+    sounds_3d = []
+    anim_sequences = []
     camera_dialogue = []
     evt_transitions = []
     prng_seeds = []
@@ -259,6 +264,53 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
                 "spellId": b,
                 "cell": [c_val, d, e],
                 "aniOrd": f,
+            })
+        elif kind == REC_SOUND_2D:
+            sounds_2d.append({
+                "tick": tick,
+                "soundId": a,
+                "flags": b,
+                "volume": _i32(c_val),
+                "pan": _i32(d),
+                "callerVa": f"0x{e:08x}",
+                "tickCountMs": f,
+            })
+        elif kind == REC_SOUND_SPELL_CAST:
+            spell_sounds.append({
+                "tick": tick,
+                "spellId": a,
+                "cell": [b, c_val, d],
+                "isGlobal": bool(e),
+                "callerVa": f"0x{f:08x}",
+            })
+        elif kind == REC_SOUND_3D:
+            sounds_3d.append({
+                "tick": tick,
+                "soundId": a,
+                "cell": [b, c_val, d],
+                "dedupe": bool(e),
+                "callerVa": f"0x{f:08x}",
+            })
+        elif kind == REC_ANIM_SEQ:
+            anim_sequences.append({
+                "tick": tick,
+                "ownerKind": (a >> 24) & 0xFF,
+                "speciesOrType": (a >> 16) & 0xFF,
+                "slot": a & 0xFFFF,
+                "seq": b,
+                "actionOrSpell": (c_val >> 16) & 0xFFFF,
+                "flags": c_val & 0xFFFF,
+                "fieldOff": d,
+                "callerVa": f"0x{e:08x}",
+            })
+        elif kind == REC_EFFECT_POS:
+            effect_positions.append({
+                "tick": tick,
+                "effectType": (a >> 16) & 0xFFFF,
+                "slot": a & 0xFFFF,
+                "spellId": b,
+                "fine": [_i32(c_val), _i32(d), _i32(e)],
+                "cell": [f & 0xFF, (f >> 8) & 0xFF, (f >> 16) & 0xFF],
             })
         elif kind == REC_CAMERA_DIALOGUE:
             camera_dialogue.append({
@@ -582,6 +634,11 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
         "init": init_info,
         "worldTicks": world_ticks,
         "effects": effects,
+        "effectPositions": effect_positions,
+        "sounds2d": sounds_2d,
+        "spellSounds": spell_sounds,
+        "sounds3d": sounds_3d,
+        "animSequences": anim_sequences,
         "cameraDialogue": camera_dialogue,
         "evtTransitions": evt_transitions,
         "prngSeeds": prng_seeds,
