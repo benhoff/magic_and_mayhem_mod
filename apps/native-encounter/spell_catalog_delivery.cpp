@@ -2012,8 +2012,7 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
 
   const auto &sp = s.spells.at(spell);
   const auto &meta = spellMetaFor(s, spell);
-  const bool friendlySpell =
-      (cat == cs::NativeSpellCategory::allyBuff || cat == cs::NativeSpellCategory::totem);
+  const bool friendlySpell = (cat == cs::NativeSpellCategory::allyBuff);
   const unsigned effSource = friendlySpell ? 0u : trapAttacker;
   const unsigned effOwner =
       friendlySpell ? 0u : static_cast<unsigned>(std::max(0, trapOwner));

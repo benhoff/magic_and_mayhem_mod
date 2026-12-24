@@ -153,6 +153,8 @@ void populateWizardsAndSpellbooks(DecodedRealmBattleInputs &d, Profile &p) {
   ws.admission.resource.resize(d.poolCapacity);
   ws.admission.direction.resize(d.poolCapacity);
   ws.usedSummonSlots.assign(std::max<std::size_t>(8, d.poolCapacity), 0);
+  if (d.enableFullSpellbook)
+    ws.effectCapacity = 32u;
   ws.effects.resize(ws.effectCapacity);
   ws.regenerationRate = 5;
   ws.regenerationPeriod = 5;

@@ -312,6 +312,7 @@ unsigned CampaignMissionSession::chooseDeploymentSlot(
         existing->slot >= firstCreatureSlot &&
         existing->slot < c.world.creatures.size() &&
         c.world.creatures[existing->slot].ai.active &&
+        c.world.creatures[existing->slot].ai.health > 0u &&
         canUseCreatureSlot(existing->slot)) {
       return existing->slot;
     }
@@ -541,7 +542,8 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     const bool alreadyActiveNamed =
         !dep.characterName.empty() && findActor(dep.characterName) != nullptr &&
         findActor(dep.characterName)->slot < c.world.creatures.size() &&
-        c.world.creatures[findActor(dep.characterName)->slot].ai.active;
+        c.world.creatures[findActor(dep.characterName)->slot].ai.active &&
+        c.world.creatures[findActor(dep.characterName)->slot].ai.health > 0u;
     if (!alreadyActiveNamed && c.native.wizards && !c.native.wizards->effects.empty()) {
       bool hasFreeEffect = false;
       for (const auto &ef : c.native.wizards->effects) {

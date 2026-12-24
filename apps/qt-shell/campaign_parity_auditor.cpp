@@ -1042,7 +1042,7 @@ RegionAuditStats auditRegion(const fs::path &install,
   opts.startEnemyWizardDormant = true;
   opts.stitchFullRegion = true;
   opts.loadCampaignWizardProfiles = true;
-  opts.poolCapacity = 32u;
+  opts.poolCapacity = 96u;
   opts.startingMana = 200u;
 
   auto scene = scene::EncounterScene::createMission(install, opts);
@@ -1206,21 +1206,37 @@ RegionAuditStats auditRegion(const fs::path &install,
                        ") ground tile is NOT stamped with class 16 rune stone");
       }
 
-      // Check PoP stand legality
+      // Check PoP stand legality (on a creature-free copy of the static terrain grid)
       if (!c0.world.creatures.empty()) {
         auto staticCont = c0;
         for (auto &cr : staticCont.world.creatures) {
           cr.ai.active = false;
           cr.ai.health = 0;
         }
+        for (auto &nc : staticCont.native.cells)
+          nc.occupant = 0xffffu;
+        ++staticCont.native.cellEpoch;
+        staticCont.native.geometryCache.reset();
         command_session::NativeCreatureGeometry staticGeom(staticCont, profile.native);
         auto wizProbe = c0.world.creatures[0];
         wizProbe.ai.active = false;
         if (!staticGeom.legal(wizProbe, {px, py, pz})) {
+          std::ostringstream stackOss;
+          for (int hz = std::max(0, pz - 1); hz <= std::min(dims.z - 1, pz + 4); ++hz) {
+            const std::size_t cidx =
+                (std::size_t(hz) * std::size_t(dims.y) + std::size_t(py)) * std::size_t(dims.x) +
+                std::size_t(px);
+            const auto &nc = staticCont.native.cells[cidx];
+            const unsigned cls = (nc.kind < profile.native.terrain.size())
+                                     ? unsigned(profile.native.terrain[nc.kind].classification_94)
+                                     : 999u;
+            stackOss << " z=" << hz << "(k=" << nc.kind << ",cls=" << cls << ",fl=0x" << std::hex
+                     << nc.flags << std::dec << ",occ=" << nc.occupant << ")";
+          }
           audit.fail(Bucket::mapLightWater, scope, "POP_LEGAL_STAND",
                      "Place of Power #" + std::to_string(pi) + " at (" + std::to_string(px) + "," +
                          std::to_string(py) + "," + std::to_string(pz) +
-                         ") is NOT a legal walkable stand for wizard");
+                         ") is NOT a legal walkable stand for wizard [" + stackOss.str() + "]");
         }
         const std::uint64_t colKey =
             (std::uint64_t(std::uint32_t(px)) << 32) | std::uint32_t(py);
@@ -1382,8 +1398,21 @@ RegionAuditStats auditRegion(const fs::path &install,
           const auto prevCam = scene.scene().camera();
           scene.centerCameraOnCell(site.stand);
           const QImage probeImg = captureLabeledFrame(scene, wizSel, 1.0);
+          const auto popPt = scene.projectCellToScreen(site.stand);
           scene.setCamera(prevCam);
-          const double lit = nonBlackFraction(probeImg);
+          // Measure brightness inside a 120x120 ROI centered on the unexplored PoP itself
+          // so Cornelius's nearby explored spawn corner at the viewport edge does not cause
+          // false positives while any leaked PoP ring, beacon, or enemy sprite is still caught.
+          QImage roiImg = probeImg;
+          if (popPt && probeImg.width() > 0 && probeImg.height() > 0) {
+            const int half = 60;
+            const int x0 = std::clamp(int(std::lround(popPt->x())) - half, 0, probeImg.width() - 1);
+            const int y0 = std::clamp(int(std::lround(popPt->y())) - half, 0, probeImg.height() - 1);
+            const int x1 = std::clamp(int(std::lround(popPt->x())) + half, x0 + 1, probeImg.width());
+            const int y1 = std::clamp(int(std::lround(popPt->y())) + half, y0 + 1, probeImg.height());
+            roiImg = probeImg.copy(x0, y0, x1 - x0, y1 - y0);
+          }
+          const double lit = nonBlackFraction(roiImg);
           if (lit > 0.002) {
             audit.fail(Bucket::mapLightWater, scope, "FOW_ENEMY_POP_LEAK",
                        "Unexplored enemy-occupied PoP at (" + std::to_string(sx) + "," +
@@ -1456,6 +1485,7 @@ RegionAuditStats auditRegion(const fs::path &install,
   std::vector<double> tickLatencies;
   tickLatencies.reserve(maxTicks);
   std::vector<TrackedTrapProjectile> trackedTraps;
+  std::map<std::string, int> deployedRankByName;
   std::map<unsigned, WalkTracker> walkTrackers;
   bool capturedOpening = false;
   bool capturedPoP = false;
@@ -1536,13 +1566,50 @@ RegionAuditStats auditRegion(const fs::path &install,
 
     // Inspect MissionStepReport actions (Deploy, Trap, Door, Portal)
     if (const auto &rep = scene.lastMissionStepReport()) {
+      const auto eqNoCase = [](std::string_view a, std::string_view b) {
+        if (a.size() != b.size())
+          return false;
+        for (std::size_t i = 0; i < a.size(); ++i) {
+          if (std::tolower(static_cast<unsigned char>(a[i])) !=
+              std::tolower(static_cast<unsigned char>(b[i])))
+            return false;
+        }
+        return true;
+      };
+      // Pre-scan same-tick deployments so when two events on the same tick deploy the
+      // same named character (e.g. GreekScript8 EVENT_4 + EVENT_6 promoting G8LADragon1
+      // to LORD), we validate against the final post-tick promoted rank.
+      for (const auto &act : rep->scenarioActions) {
+        if (const auto *dep = std::get_if<game::ScenarioDeploymentAction>(&act.payload)) {
+          if (!dep->characterName.empty()) {
+            int rankTier = 0;
+            if (eqNoCase(dep->rank, "KING"))
+              rankTier = 2;
+            else if (eqNoCase(dep->rank, "LORD"))
+              rankTier = 1;
+            auto &storedTier = deployedRankByName[dep->characterName];
+            if (rankTier > storedTier)
+              storedTier = rankTier;
+          }
+        }
+      }
       for (const auto &act : rep->scenarioActions) {
         // --- DEPLOYMENT INVARIANTS ---
         if (const auto *dep = std::get_if<game::ScenarioDeploymentAction>(&act.payload)) {
           ++stats.deploysObserved;
           const bool deploysActor =
               !dep->characterName.empty() || dep->creatureType.has_value() || dep->wizard;
-          if (deploysActor && !dep->characterName.empty()) {
+          // Exact Chaos.exe EVT DEPLOYMENT behavior: deployments targeting an unselected
+          // Random section location (!locationName.empty() && !resolvedLocation) or
+          // InitialHealth == 0 intentionally skip spawning.
+          const bool artefactAnchored =
+              eqNoCase(dep->deploymentType, "ARTEFACT") ||
+              dep->deployNextToArtefactId.has_value();
+          const bool intentionallySkipped =
+              (!dep->locationName.empty() && !dep->resolvedLocation &&
+               dep->deployNextToCharacter.empty() && !artefactAnchored) ||
+              (dep->initialHealth && *dep->initialHealth == 0);
+          if (deploysActor && !dep->characterName.empty() && !intentionallySkipped) {
             const auto *binding = mission->findActor(dep->characterName);
             if (!binding) {
               audit.fail(Bucket::scriptVm, scope, "DEPLOY_BIND_MISSING",
@@ -1567,14 +1634,33 @@ RegionAuditStats auditRegion(const fs::path &install,
                                std::to_string(cr.ai.type));
               }
               if (!expectWiz) {
-                const int cfgHp = parseIntOr(
+                const int rawCfgHp = parseIntOr(
                     creatureCfg, "CREATURE_" + std::to_string(expectSpecies), "Health", 0);
-                if (cfgHp > 0 && int(cr.ai.maximumHealth) != cfgHp) {
+                // Exact Chaos.exe CreatureType::Load [1, 500] clamp + EVT Rank promotion
+                // (LORD = 3/2, KING = 2). In-place re-deployment of an already-living
+                // promoted actor preserves its rank (Chaos.exe 0x00568be0).
+                int rankTier = 0;
+                if (eqNoCase(dep->rank, "KING"))
+                  rankTier = 2;
+                else if (eqNoCase(dep->rank, "LORD"))
+                  rankTier = 1;
+                auto &storedTier = deployedRankByName[dep->characterName];
+                if (rankTier > storedTier)
+                  storedTier = rankTier;
+                const int effectiveTier = rankTier > 0 ? rankTier : storedTier;
+                int expectedHp = rawCfgHp > 0 ? std::clamp(rawCfgHp, 1, 500) : 0;
+                if (expectedHp > 0) {
+                  if (effectiveTier == 1)
+                    expectedHp = (expectedHp * 3) / 2;
+                  else if (effectiveTier == 2)
+                    expectedHp = expectedHp * 2;
+                }
+                if (expectedHp > 0 && int(cr.ai.maximumHealth) != expectedHp) {
                   audit.fail(Bucket::scriptVm, scope, "DEPLOY_STATS",
                              "Deployed '" + dep->characterName + "' (species " +
-                                 std::to_string(expectSpecies) + ") maxHealth=" +
-                                 std::to_string(cr.ai.maximumHealth) + " != creature.cfg Health=" +
-                                 std::to_string(cfgHp));
+                                 std::to_string(expectSpecies) + ", rank='" + dep->rank +
+                                 "') maxHealth=" + std::to_string(cr.ai.maximumHealth) +
+                                 " != expected=" + std::to_string(expectedHp));
                 }
               }
               if (!cr.ai.active || cr.ai.health == 0) {
@@ -2251,7 +2337,12 @@ LifecycleSummary runLifecycleParityAudit(const fs::path &install, AuditCollector
   }};
   for (unsigned sid : extendedSpells) {
     ++summary.spellSpritesVerified;
-    if (!scene.hasAuthenticSpellEffectSprite(sid) || !scene.hasDepthSortedSpellEffectSprite(sid)) {
+    // Lightning (72), Chain Lightning (87), and Storm Lightning (88) intentionally
+    // render via the 3D fractal Pe32LightningPool (Chaos.exe 0x00464c80) rather than
+    // depth-sorted effectani.cfg sprites.
+    const bool fractalLightning = (sid == 72u || sid == 87u || sid == 88u);
+    if (!scene.hasAuthenticSpellEffectSprite(sid) ||
+        (!fractalLightning && !scene.hasDepthSortedSpellEffectSprite(sid))) {
       audit.fail(Bucket::mapLightWater, scope, "EXTENDED_SPELL_EFFECTANI",
                  "SPELL_" + std::to_string(sid) + " (" + scene::spellName(sid) +
                      ") missing authentic depth-sorted effectani.cfg sprite");

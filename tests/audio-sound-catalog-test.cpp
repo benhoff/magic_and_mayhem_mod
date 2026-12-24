@@ -636,7 +636,14 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
     const auto audit = cat.auditCoverage();
     require(audit.playerSpellsCovered == 63u && audit.missingPlayerSpells.empty(),
             "Audit: 63/63 player spells must be covered");
-    require(audit.totalSpellsCovered == 75u, "Audit: all 75 catalog spells must be covered");
+    require(audit.totalSpellsCovered == 76u, "Audit: all 76 catalog spells must be covered");
+    require(cat.spellSoundId(101u, mnm::audio::SpellSoundPhase::cast) == 384,
+            "Champion of Law Paralysis Ray (SPELL_101) cast sound must resolve to 384 (COL ranged combat)");
+    {
+        const auto hermes = cat.speciesProfile(27u, false);
+        require(hermes.has_value() && hermes->flinch == 0,
+                "Hermes (species 27) profile must have silent flinch (0) per 0x005708e0");
+    }
     require(audit.speciesCovered == 23u && audit.missingSpeciesIds.empty(),
             "Audit: 23/23 species must be covered across all 8 actions and 6 footfall surfaces");
     require(audit.wizardStagesCovered == 5u, "Audit: all 5 wizard voice stages must be covered");
@@ -732,7 +739,7 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
               << " species=" << audit.speciesCovered << "/23"
               << " wizards=" << audit.wizardStagesCovered << "/5"
               << " player_spells=" << audit.playerSpellsCovered << "/63"
-              << " total_spells=" << audit.totalSpellsCovered << "/75"
+              << " total_spells=" << audit.totalSpellsCovered << "/76"
               << " objects=" << audit.objectsCovered << "/123"
               << " system_cues=" << audit.systemCuesCovered << "/" << mnm::audio::kSystemSoundCueCount
               << " reachable_wavs=" << audit.reachableConcreteWaveCount

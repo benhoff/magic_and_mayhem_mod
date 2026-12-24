@@ -281,6 +281,7 @@ SpellSoundFamily classifySpellSoundFamily(std::uint32_t spellId) {
     case 68:
     case 80:
     case 97:
+    case 101:
         return SpellSoundFamily::targetedDebuff;
     case 62:
     case 71:
@@ -380,10 +381,11 @@ SpellSoundProfile buildSpellSoundProfile(std::uint32_t spellId, std::int32_t cfg
             case 68: p.cast = 729; break; // Winds of justice / Sloth
             case 80: p.cast = 716; break; // Levitate
             case 97: p.cast = 6; break;   // Hypnotic Gaze (PE32 PlaySpellCastSound: Dog gaze)
+            case 101: p.cast = 384; break; // Paralysis Ray (Sounds.ini 384='COL ranged combat')
             default: p.cast = 701; break;
             }
         }
-        p.impact = (spellId == 97) ? 713 : p.cast;
+        p.impact = (spellId == 97 || spellId == 101) ? 713 : p.cast;
         break;
     case SpellSoundFamily::projectile: {
         // Creature ranged projectiles (93..99, 102) always use Chaos.exe's exact
@@ -938,6 +940,14 @@ std::optional<SpeciesSoundProfile> SoundCatalog::speciesProfile(std::uint32_t sp
         if (speciesId == 26) {
             auto p = wizardProfile(WizardVoiceStage::female);
             p.speciesId = speciesId;
+            return p;
+        }
+        if (speciesId == 27) {
+            auto p = builtinSpeciesProfiles().front();
+            p.speciesId = speciesId;
+            p.name = "Hermes";
+            // Exact Chaos.exe 0x005708e0: out-of-range species 27 has silent flinch.
+            p.flinch = 0;
             return p;
         }
         auto p = builtinSpeciesProfiles().front();
