@@ -102,6 +102,8 @@ struct EncounterSessionAux {
   std::vector<std::uint32_t> actorColorMasks;
   std::vector<SimulationAudioCue> simulationCues;
   std::uint64_t nextCueSeq = 1u;
+  std::vector<EffectImpactEvent> effectImpacts;
+  std::uint64_t nextImpactSeq = 1u;
   std::uint32_t lastTick = 0u;
   std::uint64_t lastTouchSeq = 0u;
   m::OwnerConversionState ownerConversion;

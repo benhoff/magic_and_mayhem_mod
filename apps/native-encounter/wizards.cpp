@@ -429,20 +429,25 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
        "Select your living wizard first");
   const bool summoning = cs::isSummonSpell(spell);
   const bool groundTargeted = cs::spellTargetsGround(spell);
+  const bool groundFallbackProjectile =
+      !summoning && !groundTargeted && !intent.target.has_value() &&
+      (spell == 71u || spell == 62u || spell == 89u);
+  const bool effectiveGround = groundTargeted || groundFallbackProjectile;
   const bool hasExplicitSummonAim =
       summoning && (intent.position.x != 0 || intent.position.y != 0 || intent.position.z != 0);
   if (summoning) {
     need(!intent.target.has_value(), "Choose a spell target");
-  } else if (!groundTargeted) {
+  } else if (!effectiveGround) {
     need(intent.target.has_value(), "Choose a spell target");
   }
-  const auto target = intent.target ? intent.target->slot : actor;
+  const unsigned target =
+      intent.target ? intent.target->slot : (groundFallbackProjectile ? UINT32_MAX : actor);
   const m::Cell aim =
       intent.target ? c.world.creatures.at(target).ai.position
-      : (groundTargeted || hasExplicitSummonAim)
+      : (effectiveGround || hasExplicitSummonAim)
           ? m::Cell{intent.position.x, intent.position.y, intent.position.z}
           : caster.ai.position;
-  if (!summoning && !groundTargeted) {
+  if (!summoning && !effectiveGround) {
     const auto &recipient = c.world.creatures.at(target).ai;
     const bool hostile = spellIsHostileActorTarget(spell);
     const bool anyLivingCreature =
@@ -462,7 +467,7 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
     need(spell != 42 || (!c.maintenance.at(target).timer94 && !hasPendingBloodLust(target)),
          "Ally already has Blood Lust");
   }
-  if (groundTargeted || hasExplicitSummonAim) {
+  if (effectiveGround || hasExplicitSummonAim) {
     const auto d = c.world.dimensions;
     need(aim.x >= 0 && aim.x < d.x && aim.y >= 0 && aim.y < d.y &&
              aim.z >= 0 && aim.z < d.z,
@@ -493,8 +498,7 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
             : 7u;
     need(summonCellInRange(caster.ai.position, aim, c.world.dimensions, spellRange),
          "Target out of range");
-    need(!playerCastBlocked, "Wizard busy");
-  } else if (groundTargeted) {
+  } else if (effectiveGround) {
     const int r = s.spells.at(spell).range;
     if (r > 0) {
       const bool inGroundRange =
@@ -509,13 +513,23 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
                  unsigned(r) * 2u);
       need(inGroundRange, "Target out of range");
     }
-    need(!playerCastBlocked, "Wizard busy");
   } else {
     need(inRange(actor, spell, target), "Target out of range");
-    need(!playerCastBlocked, "Wizard busy");
   }
+  need(!playerCastBlocked, "Wizard busy");
   need(!controller(actor).pendingCast.has_value(), "Already casting");
+  // When interruptible cast windup is enabled, cleanly cancel active move orders
+  // so the wizard finishes its current micro-step and commits the cast instead of
+  // aborting windup; under authentic 0-windup PE32 rules (0x0057baea), the wizard
+  // casts immediately without clobbering an active walk order.
   const bool hasWindup = spell < s.spellMeta.size() && s.spellMeta[spell].castWindup > 0;
+  if (hasWindup) {
+    auto &w = c.world.creatures.at(actor);
+    if (w.ai.motion || w.ai.behavior == 2u || w.ai.engaged) {
+      commands.clear(w);
+      commands.reset(w);
+    }
+  }
   const auto before = s.casts;
   castSpell(actor, spell, target, aim);
   if (hasWindup) {

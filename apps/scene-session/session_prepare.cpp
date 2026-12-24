@@ -120,8 +120,21 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
       auto sequence = fallback ? layer.animation.fallbackSequence
                                : layer.animation.sequence;
       bool remapped = fallback;
+      const auto seqLen =
+          (visual.animation && sequence + 1u < visual.animation->starts.size())
+              ? (visual.animation->starts[sequence + 1u] -
+                 visual.animation->starts[sequence])
+              : 0u;
+      const bool continuationFits =
+          layer.animation.continuation.has_value() &&
+          (!layer.animation.continuation->forward.active ||
+           layer.animation.continuation->forward.pc < seqLen) &&
+          (!layer.animation.continuation->forward.displayedRecord ||
+           *layer.animation.continuation->forward.displayedRecord < seqLen) &&
+          (!layer.animation.continuation->reverse ||
+           layer.animation.continuation->reverseLength <= seqLen);
       const bool owned =
-          fallback || (!layer.animation.continuation && !layer.animation.pose);
+          fallback || (!continuationFits && !layer.animation.pose);
       if (owned && visual.animation &&
           sequence + 1u < visual.animation->starts.size() &&
           visual.animation->starts[sequence + 1u] -
@@ -158,7 +171,7 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
                                      owned, sequence, remapped,
                                      layer.animation.fallbackSequence});
       if (!fallback) {
-        if (layer.animation.continuation)
+        if (continuationFits)
           restores.emplace_back(id, *layer.animation.continuation);
         else if (layer.animation.pose) {
           if (layer.animation.pose->sequence != layer.animation.sequence)
@@ -224,11 +237,15 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
           continue;
         const auto snap = animation.snapshot(id);
         if (!snap.state.forward.active || !snap.state.forward.displayedRecord) {
-          const auto restartSeq = it->second.fallbackSequence;
+          // Walk sequences (0..7) loop in place rather than flashing an idle fallback frame;
+          // one-shot sequences (e.g. cast release) return cleanly to their directional idle.
+          const bool keepLoopingWalk = it->second.sourceSequence < 8u;
+          const auto restartSeq =
+              keepLoopingWalk ? it->second.sourceSequence : it->second.fallbackSequence;
           restarts.push_back(
               {id, SceneAnimationCommand::Operation::startForward, restartSeq, {}});
           it->second.sourceSequence = restartSeq;
-          it->second.fallback = true;
+          it->second.fallback = !keepLoopingWalk;
         }
       }
       if (!restarts.empty())

@@ -574,6 +574,26 @@ public:
     };
     p.objects=[this](unsigned slot){model::ObjectActionServices s;s.poll=[this](auto &a,bool overlay){return poll(a,overlay);};s.cue=[this,slot](unsigned cue,model::Cell p){auto &a=c_.world.creatures.at(slot);fx_.callbacks.effect(a,cue,p);};return s;};return p;
   }
+  bool wizardShouldYieldAutonomyToCast(const model::AutonomousCreature &a) const {
+    if (!model::isWizardKind(a.ai.kind) || a.ai.owner < 0 || a.ai.owner >= 8 ||
+        c_.world.human.at(unsigned(a.ai.owner)) || !c_.native.wizards ||
+        c_.native.wizards->spellMeta.empty())
+      return false;
+    const auto &ws = *c_.native.wizards;
+    for (const auto &v : ws.controllers) {
+      if (v.actor != a.ai.slot)
+        continue;
+      const bool activeReady =
+          v.active && !v.active->issued &&
+          v.active->spell < ws.admission.spells.size() &&
+          v.actor < ws.admission.resource.size() &&
+          ws.admission.resource[v.actor] >=
+              ws.admission.spells[v.active->spell].cost * 256u;
+      if (activeReady || v.pendingCast)
+        return true;
+    }
+    return false;
+  }
   void body(model::AutonomousCreature &a,unsigned kind,model::OwnedCreatureCommands &commands){bind(commands);
     auto s=behavior(commands);model::CommandBehaviorProviders p;
     p.behavior=[s](unsigned){return s;};
@@ -584,7 +604,10 @@ public:
     else if(kind==9)model::immediateAttackBehavior(a,c_.world,s);
     else if(kind==10){s.coordinateFace=[this](auto &a,model::Cell p){fineFacing(a,p);};model::standingRangedBehavior(a,c_.execution.at(a.ai.slot),c_.world,c_.native.tick,s);}
     else if(kind==13)model::displacementBehavior(a,c_.execution.at(a.ai.slot),s);
-    else if(kind==11){auto services=autonomy(commands);services.orient=[this,&a](model::Cell point){fineFacing(a,point);};model::autonomousBehavior(a,c_.world,services);}
+    else if(kind==11){
+      if(a.substate==2u&&wizardShouldYieldAutonomyToCast(a)){commands.reset(a);}
+      else{auto services=autonomy(commands);services.orient=[this,&a](model::Cell point){fineFacing(a,point);};model::autonomousBehavior(a,c_.world,services);}
+    }
     else model::specialBehavior(a,c_.execution.at(a.ai.slot),kind,s);
   }
   std::vector<game::CreatureRuleEvent> frame(model::OwnedCreatureCommands &commands){
@@ -632,7 +655,7 @@ public:
     model::SchedulerServices schedule;
     schedule.route=[this,&commands](unsigned slot,auto &scheduler){c_.native.route.active=scheduler.continuation?1u:0u;c_.native.route.budget=scheduler.budget;auto &a=c_.world.creatures.at(slot);model::RouteExecutionServices s;s.request=[this](auto &actor,model::Cell point,unsigned mode,unsigned regions){return request(actor,point,mode,regions);};s.resumeDisplacement=[this,&commands,&s](auto &a){const auto result=displace(a,commands);s.displacementPending=c_.native.route.displacementContinuation!=0;return result;};s.queueFallback=[&commands](auto &actor){return commands.queue(actor);};s.reach=[this](const auto &actor,const auto &target,model::Cell point){return geometry_.reach(actor,target,point);};s.adjust=[this](const auto &actor,const auto &,model::Cell &point){point=normalized(point);return geometry_.legal(actor,point);};s.legal=[this](const auto &actor,model::Cell point){return geometry_.legal(actor,normalized(point));};s.localReach=s.legal;s.beginMotion=[this,&commands](auto &actor){begin(actor,commands);};s.reset=[&commands](auto &actor){commands.reset(actor);};s.action=[&commands](auto &actor,unsigned n){commands.action(actor,n);};const auto yielded=model::continueCreatureRoute(a,c_.execution.at(slot),c_.world,s);scheduler.continuation=c_.native.route.active!=0;return yielded;};
     schedule.preDecision=[this,&commands](unsigned slot){auto &a=c_.world.creatures.at(slot);model::periodicTerrain(a,c_.execution.at(slot),p_->types.at(a.ai.type).periodicResistance,p_->periodic,{[this,slot](model::Cell p){return geometry_.ground(c_.world.creatures.at(slot),normalized(p));},[this]{return random();},[&commands](auto &actor){commands.reset(actor);},[&commands](auto &actor,model::Cell p){commands.move(actor,p);}});if(fx_.preDecision)fx_.preDecision(a);};
-    schedule.decision=[this,&commands](unsigned slot){auto &a=c_.world.creatures.at(slot);auto services=autonomy(commands);services.orient=[this,&a](model::Cell point){fineFacing(a,point);};model::autonomousDecision(a,c_.world,services);};
+    schedule.decision=[this,&commands](unsigned slot){auto &a=c_.world.creatures.at(slot);if(wizardShouldYieldAutonomyToCast(a))return;auto services=autonomy(commands);services.orient=[this,&a](model::Cell point){fineFacing(a,point);};model::autonomousDecision(a,c_.world,services);};
     schedule.valuation=[this](unsigned slot){auto &a=c_.world.creatures.at(slot);auto valuation=p_->valuation;
       // The regional-danger composition reads the same CFG words as route aging.
       // Keep the older explicit valuation environment for danger-disabled sessions.

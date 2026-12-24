@@ -736,6 +736,8 @@ bool PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
   }
   const bool summoning = command_session::isSummonSpell(spell);
   const bool groundSpell = command_session::spellTargetsGround(spell) || summoning;
+  const bool allowsGroundFallback =
+      !groundSpell && (spell == 71u || spell == 62u || spell == 89u);
   if (!groundSpell && session_)
     session_->setHoveredGroundTarget(std::nullopt);
   const auto scenePos = toScenePoint(widgetPos);
@@ -744,6 +746,7 @@ bool PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
   const std::uint32_t cmdTick = session_->tick();
   std::optional<game::Point> groundCell;
   std::optional<SceneIdentity> hitActor;
+  bool castWasGroundCell = false;
   try {
     if (groundSpell) {
       groundCell = session_->pickGround(scenePos->x(), scenePos->y());
@@ -753,11 +756,30 @@ bool PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
                       : "Right-click valid terrain to cast this spell");
       }
       session_->castAtCell(status.wizard, spell, *groundCell);
+      castWasGroundCell = true;
     } else {
       hitActor = session_->pickActor(scenePos->x(), scenePos->y());
       if (!hitActor)
         hitActor = session_->pickActorPe32(scenePos->x(), scenePos->y());
-      session_->cast(status.wizard, spell, hitActor);
+      if (hitActor && hitActor->family == game::Family::creature) {
+        const auto &creatures = session_->committed().world.creatures;
+        if (allowsGroundFallback && hitActor->slot < creatures.size() &&
+            creatures[hitActor->slot].ai.owner == 0) {
+          // Don't lock onto Cornelius/allies when free-aiming a straight Fireball past them.
+          hitActor.reset();
+        }
+      }
+      if (hitActor) {
+        session_->cast(status.wizard, spell, hitActor);
+      } else if (allowsGroundFallback) {
+        groundCell = session_->pickGround(scenePos->x(), scenePos->y());
+        if (!groundCell)
+          throw std::invalid_argument("Right-click a target or terrain within range to cast");
+        session_->castAtCell(status.wizard, spell, *groundCell);
+        castWasGroundCell = true;
+      } else {
+        session_->cast(status.wizard, spell, hitActor);
+      }
     }
   } catch (const std::invalid_argument &error) {
     const QString msg = QString::fromUtf8(error.what());
@@ -787,7 +809,7 @@ bool PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
     mnm::shell::BattleReplayCommand cmd;
     cmd.wizard = status.wizard;
     cmd.spellId = spell;
-    if (groundSpell && groundCell) {
+    if (castWasGroundCell && groundCell) {
       cmd.kind = mnm::shell::BattleReplayCommandKind::castAtCell;
       cmd.cell = *groundCell;
     } else {

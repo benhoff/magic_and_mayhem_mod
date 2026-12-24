@@ -519,10 +519,12 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
         };
         const std::vector<std::uint32_t> noClasses;
         // Core selectEffectAnimation() mappings
-        bindExtendedSpell(71u, 0u, reconstruction::selectEffectAnimation(2u, 71u, noClasses, UINT32_MAX, noClasses), 16); // Fireball -> ANI_0
-        bindExtendedSpell(62u, 0u, reconstruction::selectEffectAnimation(5u, 62u, noClasses, UINT32_MAX, noClasses), 16); // Super Fireball -> ANI_0
+        // areaProjectile placement.units[2] is already at muzzle/torso height (fineZ + aimZ);
+        // keep liftZ = 0 so Fireball / Super Fireball flight sprites don't float a full tile too high.
+        bindExtendedSpell(71u, 0u, reconstruction::selectEffectAnimation(2u, 71u, noClasses, UINT32_MAX, noClasses), 0); // Fireball -> ANI_0
+        bindExtendedSpell(62u, 0u, reconstruction::selectEffectAnimation(5u, 62u, noClasses, UINT32_MAX, noClasses), 0); // Super Fireball -> ANI_0
         bindExtendedSpell(62u, 2u, reconstruction::selectEffectAnimation(0u, 62u, noClasses, UINT32_MAX, noClasses), 16); // Super Fireball flame -> ANI_59
-        bindExtendedSpell(89u, 0u, reconstruction::selectEffectAnimation(2u, 89u, noClasses, UINT32_MAX, noClasses), 16); // Super Fireball (straight) -> ANI_0
+        bindExtendedSpell(89u, 0u, reconstruction::selectEffectAnimation(2u, 89u, noClasses, UINT32_MAX, noClasses), 0); // Super Fireball (straight) -> ANI_0
         bindExtendedSpell(89u, 2u, reconstruction::selectEffectAnimation(0u, 89u, noClasses, UINT32_MAX, noClasses), 16);
         bindExtendedSpell(33u, 1u, 41u, 16); // Gooey Blob start -> ANI_41
         bindExtendedSpell(33u, 0u, 42u, 16); // Gooey Blob norm -> ANI_42

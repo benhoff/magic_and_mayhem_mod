@@ -481,17 +481,21 @@ std::optional<SceneIdentity> EncounterScene::pickActorPe32(int x, int y) const {
                            state.generations[slot]};
     if (!selectable(id) || !actorVisibleToLocal(state, static_cast<unsigned>(slot)))
       continue;
-    const int subX = c.finePosition.x != 0 || c.finePosition.y != 0
-                         ? c.finePosition.x
-                         : (c.ai.position.x << render::kPe32IsoSubTileShiftXY) +
-                               render::kPe32IsoTileHalfSubXY;
-    const int subY = c.finePosition.x != 0 || c.finePosition.y != 0
-                         ? c.finePosition.y
-                         : (c.ai.position.y << render::kPe32IsoSubTileShiftXY) +
-                               render::kPe32IsoTileHalfSubXY;
-    const int subZ = c.finePosition.x != 0 || c.finePosition.y != 0
-                         ? c.finePosition.z
-                         : (c.ai.position.z << render::kPe32IsoSubTileShiftZ);
+    const auto fine = interpolatedActorFineCenter(id);
+    const int subX = fine ? fine->x
+                          : (c.finePosition.x != 0 || c.finePosition.y != 0
+                                 ? c.finePosition.x
+                                 : (c.ai.position.x << render::kPe32IsoSubTileShiftXY) +
+                                       render::kPe32IsoTileHalfSubXY);
+    const int subY = fine ? fine->y
+                          : (c.finePosition.x != 0 || c.finePosition.y != 0
+                                 ? c.finePosition.y
+                                 : (c.ai.position.y << render::kPe32IsoSubTileShiftXY) +
+                                       render::kPe32IsoTileHalfSubXY);
+    const int subZ = fine ? fine->z
+                          : (c.finePosition.x != 0 || c.finePosition.y != 0
+                                 ? c.finePosition.z
+                                 : (c.ai.position.z << render::kPe32IsoSubTileShiftZ));
     const auto projected =
         render::pe32ProjectSubTile(cam, subX, subY, subZ, dims.x, dims.y);
     if (!render::pe32IsWithinSelectTolerance(cursor, projected, pe32SelectTolerance_))

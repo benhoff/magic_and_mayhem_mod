@@ -155,10 +155,19 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
   cast::CastDescriptor descriptor{};
   descriptor[0] = spell;
   descriptor[7] = actor;
-  descriptor[8] = (isSummon || (isGround && spell != 52)) ? UINT32_MAX : target;
+  const bool hasActorTarget =
+      !isSummon && (!isGround || spell == 52) && target < c.world.creatures.size();
+  descriptor[8] = hasActorTarget ? target : UINT32_MAX;
   descriptor[4] = unsigned(aim.x * 32 + 16);
   descriptor[5] = unsigned(aim.y * 32 + 16);
-  descriptor[6] = unsigned(aim.z * 16 + 8);
+  const bool groundStraightProjectile =
+      !hasActorTarget && (spell == 71u || spell == 62u || spell == 89u);
+  const int aimFineZ =
+      groundStraightProjectile
+          ? std::min<int>(aim.z * 16 + c.world.creatures.at(actor).aimZ,
+                          std::max(0, c.world.dimensions.z * 16 - 1))
+          : (aim.z * 16 + 8);
+  descriptor[6] = unsigned(std::max(0, aimFineZ));
   descriptor[9] = 1;
   descriptor[10] = UINT32_MAX;
   cast::CastAdmissionServices lower;
@@ -379,16 +388,17 @@ void WizardFrame::castSpell(unsigned actor, unsigned spell, unsigned target, m::
     }
     cs::NativePendingCast pc;
     pc.spell = spell;
-    pc.target = (cs::isSummonSpell(spell) || cs::spellTargetsGround(spell))
-                    ? UINT32_MAX
-                    : target;
+    const bool hasValidActorTarget =
+        !cs::isSummonSpell(spell) && !cs::spellTargetsGround(spell) &&
+        target < c.world.creatures.size();
+    pc.target = hasValidActorTarget ? target : UINT32_MAX;
     pc.aim = aim;
     pc.startedTick = s.tick;
     pc.remainingTicks = s.spellMeta[spell].castWindup;
     pc.totalTicks = s.spellMeta[spell].castWindup;
     pc.casterHealthAtStart = c.world.creatures.at(actor).ai.health;
     pc.reservedManaFixed = 0;
-    pc.targetIsActor = cs::spellTargetsActor(spell);
+    pc.targetIsActor = cs::spellTargetsActor(spell) && hasValidActorTarget;
     ctrl.pendingCast = pc;
     return;
   }

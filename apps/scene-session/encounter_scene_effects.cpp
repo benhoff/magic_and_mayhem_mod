@@ -82,6 +82,10 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
   activePickupVisuals_.clear();
   nextPickupVisualSlot_ = 30000u;
   trackedExtendedEffects_.clear();
+  lastSeenEffectImpactSeq_ = 0u;
+  lastExplosionFine_.reset();
+  for (const auto &imp : encounter::effectImpacts(state))
+    lastSeenEffectImpactSeq_ = std::max(lastSeenEffectImpactSeq_, imp.seq);
   trackedCreatureProjectiles_.clear();
   totalSummonBurstVisualsSpawned_ = 0u;
   totalCreateSpellVisualsSpawned_ = 0u;
@@ -547,6 +551,7 @@ void EncounterScene::spawnExplosionEffect(
     (void)eff.controller->tick();
   }
   transientEffects_.push_back(std::move(eff));
+  lastExplosionFine_ = game::Point{fx, fy, fz};
   ++totalExplosionVisualsSpawned_;
 
   // Fiery ember burst particles complementing the authentic explosion sprite.

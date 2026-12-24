@@ -318,12 +318,22 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
       if (overrideRes.kind != main.animation.resource.kind ||
           overrideRes.name != main.animation.resource.name) {
         main.animation.resource = overrideRes;
-        // Simulation runs body.state against b.animations[body.asset] (player wizard ANI),
-        // whose sequence lengths/opcode offsets differ from rival wizard ANIs (e.g.
-        // celticwizard.ani vs wizard1.ani). Clear the incompatible continuation so
-        // SceneSession owns and advances this wizard's own ANI natively via visualTicks.
-        main.animation.continuation.reset();
-        wizardResourceOverridden = true;
+        // All wizard ANIs (wizard1..6.ani, celticwizard.ani, Medwizard01.ani) share the
+        // exact 17-record walk cycle in seq 0..7 (12 frames + Event 2 at index 14).
+        // Keeping the simulation's body.state continuation during walk sequences keeps
+        // baked .ani spriteOffset lockstep-synchronized with actionRouteCounters[1..2]
+        // (residualX/Y), preventing out-of-phase back-and-forth sprite jumping.
+        // Non-walk sequences (cast/idle/death) still reset continuation because their
+        // record counts differ across wizard ANIs.
+        const bool compatibleWalkContinuation =
+            body.bound && body.sequence < 8u && body.state.forward.active &&
+            !body.state.reverse && body.state.forward.pc < 17u &&
+            (!body.state.forward.displayedRecord ||
+             *body.state.forward.displayedRecord < 17u);
+        if (!compatibleWalkContinuation) {
+          main.animation.continuation.reset();
+          wizardResourceOverridden = true;
+        }
       }
     }
     main.animation.fallbackWhenEmpty = !wizardResourceOverridden;

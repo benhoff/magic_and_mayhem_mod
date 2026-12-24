@@ -316,8 +316,7 @@ void EncounterScene::trackExtendedEffectAndProjectileVisuals(
       const game::Point fine =
           isMovingProj
               ? game::Point{int(ef.placement.units[0]), int(ef.placement.units[1]),
-                            int(ef.placement.units[2]) +
-                                (ex.kind == command_session::NativeExtendedEffectKind::areaProjectile ? 16 : 0)}
+                            int(ef.placement.units[2])}
               : game::Point{ex.aim.x * 32 + 16, ex.aim.y * 32 + 16, ex.aim.z * 16 + 16};
       const game::Point cell{
           isMovingProj ? (int(ef.placement.units[0]) >> 5) : ex.aim.x,
@@ -440,8 +439,20 @@ void EncounterScene::trackExtendedEffectAndProjectileVisuals(
       }
     }
   }
+  std::set<std::pair<unsigned, unsigned>> exactImpactKeys;
+  for (const auto &imp : encounter::effectImpacts(state)) {
+    if (imp.seq <= lastSeenEffectImpactSeq_)
+      continue;
+    lastSeenEffectImpactSeq_ = imp.seq;
+    exactImpactKeys.emplace(imp.effectSlot, imp.effectGeneration);
+    const game::Point impFine{imp.fine.x, imp.fine.y, imp.fine.z};
+    const game::Point impCell{imp.cell.x, imp.cell.y, imp.cell.z};
+    spawnExplosionEffect(impFine, impCell, state.world.dimensions, imp.largeExplosion);
+    explodedCellsThisTick.insert({impCell.x, impCell.y, impCell.z});
+  }
   for (const auto &[key, prev] : trackedExtendedEffects_) {
-    if (nextExtended.find(key) != nextExtended.end() || prev.explosionSpawned)
+    if (nextExtended.find(key) != nextExtended.end() || prev.explosionSpawned ||
+        exactImpactKeys.count(key) != 0u)
       continue;
     if (prev.spell == 71u) {
       spawnExplosionEffect(prev.fine, prev.cell, state.world.dimensions, false);

@@ -1111,6 +1111,28 @@ bool activateInventoryArtifact(cs::LiveSession &session, const Profile &p,
       });
   return activated;
 }
+void recordEffectImpact(const cs::Continuation &c, EffectImpactEvent impact) {
+  auto state = getOrCreateAux(&c);
+  if (!state)
+    return;
+  std::lock_guard<std::mutex> lock(auxRegistryMutex());
+  if (impact.seq == 0u)
+    impact.seq = state->nextImpactSeq++;
+  else if (impact.seq >= state->nextImpactSeq)
+    state->nextImpactSeq = impact.seq + 1u;
+  if (state->effectImpacts.size() >= 128u) {
+    state->effectImpacts.erase(state->effectImpacts.begin(),
+                               state->effectImpacts.begin() + 32);
+  }
+  state->effectImpacts.push_back(impact);
+}
+std::vector<EffectImpactEvent> effectImpacts(const cs::Continuation &c) {
+  auto state = findAux(&c);
+  if (!state)
+    return {};
+  std::lock_guard<std::mutex> lock(auxRegistryMutex());
+  return state->effectImpacts;
+}
 void recordSimulationCue(const cs::Continuation &c, SimulationAudioCue cue) {
   auto state = getOrCreateAux(&c);
   if (!state)

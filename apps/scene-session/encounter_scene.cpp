@@ -1367,6 +1367,8 @@ bool EncounterScene::restoreReplaySnapshotInPlace(const game::Bytes &snapshotByt
   transientEffects_.clear();
   nextTransientEffectSlot_ = 1u;
   trackedExtendedEffects_.clear();
+  lastSeenEffectImpactSeq_ = 0u;
+  lastExplosionFine_.reset();
   trackedCreatureProjectiles_.clear();
   wizardDeathEffects_.clear();
   wizardDeathFireworks_.clear();

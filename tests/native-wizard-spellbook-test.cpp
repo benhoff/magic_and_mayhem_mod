@@ -2056,6 +2056,172 @@ int main(int argc, char **argv) try {
     runGap07Slice1ALiveTests(install);
   } catch (const std::exception &e) { throw std::runtime_error(std::string("[S10] ") + e.what()); }
 
+  // ---------------------------------------------------------------------------
+  // 11. Fireball (71) While Walking, Ground-Aimed Fallback at Torso Height,
+  //     Exact Impact Telemetry, and Windup Stopping vs Explicit Move Interrupt
+  // ---------------------------------------------------------------------------
+  try {
+    auto runFireballWalkingCase = [&](unsigned windupTicks) {
+      encounter::RealmBattleRequest freq;
+      freq.realm = "Celtic/Plains";
+      freq.section = "CPsec01";
+      freq.summonRoster = {1, 5, 21};
+      freq.initialGuards = {{21, 1}}; // slot 2 = enemy Troll
+      freq.poolCapacity = 8;
+      freq.startingMana = 400;
+      freq.humanPlayer = true;
+      freq.powerPointsOnly = true;
+      freq.enableFullSpellbook = true;
+      freq.extraSpells = {71, 89};
+      freq.defaultCastWindup = windupTicks;
+      auto fprof = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, freq));
+      fprof.initial.native.wizards->admission.resource[1] = 0;
+      auto flive = encounter::createLive(fprof, 73u + windupTicks);
+
+      // Position enemy Troll 4 tiles away from Wizard 0 on a verified legal,
+      // clear-LOS ground tile, and pick an opposite-direction walk destination.
+      command_session::model::Cell walkDest{};
+      command_session::model::Cell enemyCell{};
+      auto placeEnemyAtClearStand = [&](command_session::Continuation &c) {
+        command_session::NativeCreatureGeometry geom(c, fprof.native);
+        const auto w0Pos = c.world.creatures[0].ai.position;
+        auto &enemy = c.world.creatures[2];
+        auto findGround = [&](const command_session::model::AutonomousCreature &cr,
+                              int x, int y, int refZ)
+            -> std::optional<command_session::model::Cell> {
+          if (x < 2 || x >= c.world.dimensions.x - 2 ||
+              y < 2 || y >= c.world.dimensions.y - 2)
+            return std::nullopt;
+          for (int dz : {0, 1, -1, 2, -2}) {
+            const int z = refZ + dz;
+            if (z < 0 || z >= c.world.dimensions.z)
+              continue;
+            const command_session::model::Cell p{x, y, z};
+            if (geom.legal(cr, p) && geom.ground(cr, p))
+              return p;
+          }
+          return std::nullopt;
+        };
+        if (enemyCell.x == 0 && enemyCell.y == 0) {
+          const std::array<std::pair<int, int>, 8> dirs{
+              {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}}};
+          bool found = false;
+          for (const auto &[dx, dy] : dirs) {
+            for (int dist = 3; dist <= 7 && !found; ++dist) {
+              const auto cand = findGround(enemy, w0Pos.x + dx * dist, w0Pos.y + dy * dist, w0Pos.z);
+              const auto back = findGround(c.world.creatures[0], w0Pos.x - dx * 4, w0Pos.y - dy * 4, w0Pos.z);
+              if (!cand || !back)
+                continue;
+              geom.reserve(enemy, enemy.ai.position, false);
+              enemy.ai.position = *cand;
+              enemy.finePosition = {cand->x * 32, cand->y * 32, cand->z * 16};
+              geom.reserve(enemy, *cand, true);
+              if (encounter::clearSpellShot(c, fprof, 0u, 2u)) {
+                enemyCell = *cand;
+                walkDest = *back;
+                found = true;
+              }
+            }
+          }
+          require(found, "Could not find clear-LOS Fireball test lane on CPsec01");
+        } else {
+          geom.reserve(enemy, enemy.ai.position, false);
+          enemy.ai.position = enemyCell;
+          enemy.finePosition = {enemyCell.x * 32, enemyCell.y * 32, enemyCell.z * 16};
+          geom.reserve(enemy, enemyCell, true);
+        }
+        enemy.destination = enemyCell;
+        enemy.ai.home = enemyCell;
+        enemy.ai.motion = false;
+        enemy.ai.behavior = 8u; // Hold enemy stationary on test lane while verifying Fireball aim
+        enemy.mode = 1u;
+        enemy.ai.health = enemy.ai.maximumHealth;
+        enemy.ai.visible[0] = 30u;
+      };
+      flive.mutate(placeEnemyAtClearStand);
+
+      // Helper: start wizard 0 walking and step until ai.motion == true.
+      auto startWalking = [&]() {
+        flive.command({{0u, flive.continuation().generations[0]},
+                       game::CreatureOrderKind::move,
+                       {walkDest.x, walkDest.y, walkDest.z},
+                       {}});
+        for (int t = 0; t < 8 && !flive.continuation().world.creatures[0].ai.motion; ++t)
+          flive.step();
+        require(flive.continuation().world.creatures[0].ai.motion,
+                "Wizard 0 failed to enter ai.motion walking state");
+      };
+
+      // 11a. Cast Fireball (71) at enemy actor WHILE walking (must NOT throw "Wizard busy").
+      startWalking();
+      const unsigned castsBeforeA = flive.continuation().native.wizards->casts;
+      const unsigned hpBeforeA = flive.continuation().world.creatures[2].ai.health;
+      const unsigned intBeforeA = flive.continuation().native.wizards->interruptions;
+      flive.command(makeActorCast(flive, 0u, 71u, 2u));
+      for (int t = 0; t < 24 && flive.continuation().world.creatures[2].ai.health == hpBeforeA; ++t)
+        flive.step();
+      require(flive.continuation().native.wizards->casts > castsBeforeA,
+              "Actor-targeted Fireball while walking did not commit cast");
+      require(flive.continuation().native.wizards->interruptions == intBeforeA,
+              "Stopping micro-step must not falsely interrupt Fireball windup");
+      require(flive.continuation().world.creatures[2].ai.health < hpBeforeA,
+              "Actor-targeted Fireball while walking did not damage enemy");
+      const auto impactsA = encounter::effectImpacts(flive.continuation());
+      require(!impactsA.empty() && impactsA.back().spell == 71u,
+              "Fireball impact telemetry was not recorded");
+
+      // 11b. Cast ground-aimed Fireball (71, !intent.target) WHILE walking:
+      //      must succeed, launch at torso height (not floor +8), and damage enemy.
+      startWalking();
+      const unsigned castsBeforeG = flive.continuation().native.wizards->casts;
+      const unsigned hpBeforeG = flive.continuation().world.creatures[2].ai.health;
+      flive.command(makeGroundCast(flive, 0u, 71u, enemyCell));
+      bool sawTorsoHeightProjectile = false;
+      const int expectedTorsoZ = enemyCell.z * 16 + flive.continuation().world.creatures[0].aimZ;
+      for (int t = 0; t < 24; ++t) {
+        for (const auto &ef : flive.continuation().native.wizards->effects) {
+          if (ef.active && ef.spell == 71u && ef.extended &&
+              ef.extended->kind == command_session::NativeExtendedEffectKind::areaProjectile) {
+            // Torso height aimZ is ~32..48, well above raw floor+8.
+            if (int(ef.placement.units[2]) >= enemyCell.z * 16 + 20 &&
+                std::abs(int(ef.placement.units[2]) - expectedTorsoZ) <= 24)
+              sawTorsoHeightProjectile = true;
+          }
+        }
+        if (flive.continuation().world.creatures[2].ai.health < hpBeforeG &&
+            sawTorsoHeightProjectile)
+          break;
+        flive.step();
+      }
+      require(flive.continuation().native.wizards->casts > castsBeforeG,
+              "Ground-aimed Fireball while walking did not commit cast");
+      require(sawTorsoHeightProjectile,
+              "Ground-aimed Fireball did not fly at caster torso height");
+      require(flive.continuation().world.creatures[2].ai.health < hpBeforeG,
+              "Ground-aimed Fireball did not damage enemy along flight path");
+
+      // 11c. When windup > 0, an explicit NEW move order during windup must still interrupt.
+      if (windupTicks > 0u) {
+        ensureWizardReady(flive, 0u);
+        const unsigned intBefore = flive.continuation().native.wizards->interruptions;
+        flive.command(makeGroundCast(flive, 0u, 71u, enemyCell));
+        require(flive.continuation().native.wizards->controllers[0].pendingCast.has_value(),
+                "Expected pendingCast during Fireball windup");
+        flive.command({{0u, flive.continuation().generations[0]},
+                       game::CreatureOrderKind::move,
+                       {walkDest.x, walkDest.y, walkDest.z},
+                       {}});
+        flive.step();
+        require(flive.continuation().native.wizards->interruptions > intBefore &&
+                    !flive.continuation().native.wizards->controllers[0].pendingCast.has_value(),
+                "Explicit new Move order during Fireball windup must still interrupt cast");
+      }
+    };
+
+    runFireballWalkingCase(0u);
+    runFireballWalkingCase(4u);
+  } catch (const std::exception &e) { throw std::runtime_error(std::string("[S11] ") + e.what()); }
+
   const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                              std::chrono::steady_clock::now() - started)
                              .count();

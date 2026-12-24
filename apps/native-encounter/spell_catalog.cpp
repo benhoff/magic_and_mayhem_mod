@@ -1459,9 +1459,13 @@ void advancePendingWizardCasts(
     auto pc = *ctrl.pendingCast;
     const unsigned actorId = ctrl.actor;
     const auto &caster = c.world.creatures.at(actorId);
+    const bool stoppingToCast =
+        caster.ai.motion && caster.ai.pending == 1u;
     bool interrupted = false;
-    if (!living(caster) || caster.ai.behavior == 8 || caster.ai.behavior == 2 ||
-        caster.ai.motion || caster.block7c || caster.blockDE3 ||
+    if (!living(caster) || caster.ai.behavior == 8 ||
+        (caster.ai.behavior == 2 && !stoppingToCast) ||
+        (caster.ai.motion && !stoppingToCast) ||
+        caster.block7c || caster.blockDE3 ||
         caster.block71c || caster.block723 ||
         caster.ai.health < pc.casterHealthAtStart) {
       interrupted = true;
@@ -1478,6 +1482,10 @@ void advancePendingWizardCasts(
     }
     if (ctrl.pendingCast->remainingTicks > 1) {
       --ctrl.pendingCast->remainingTicks;
+      continue;
+    }
+    if (stoppingToCast) {
+      // Wait for the wizard's already-cancelling micro-step to settle before releasing.
       continue;
     }
     ctrl.pendingCast.reset();

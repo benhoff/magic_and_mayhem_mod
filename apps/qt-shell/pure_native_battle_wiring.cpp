@@ -162,7 +162,8 @@ void PureNativeBattleWindow::setupInputRouter() {
     } else {
       const unsigned dist = unsigned(mnm::reconstruction::combat::creatureDistance(
           wizPos, {cell->x, cell->y, cell->z}, committed.world.dimensions));
-      valid = (dist <= range);
+      // creatureDistance returns 2x octagonal tiles (1 tile = 2 units).
+      valid = (dist <= range * 2u);
     }
     session_->setHoveredGroundTarget(valid ? std::optional<mnm::game::Point>(*cell) : std::nullopt);
     return valid;

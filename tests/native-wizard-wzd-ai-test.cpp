@@ -3402,6 +3402,121 @@ void testPe32Gap1k16AndTacticalAiDriftParity(const std::filesystem::path &instal
   }
 }
 
+void testChasedRivalWizardCastsInsteadOfEndlessRetreat(
+    const std::filesystem::path &installRoot) {
+  // Regression for Celtic 1 Camulos endless-retreat cast lockout:
+  // Camulos (Wizards/Celtic11.wzd) has Retreat=100, AggressiveAttack=100,
+  // and START_SPELLS={11, 10, 71} (Skeleton, Redcap, Fireball).
+  // When Cornelius chases him inside HTH FearHate_Matrix=-9 radius (9 tiles),
+  // Camulos must yield from autonomous fear retreat (behavior==11, substate==2)
+  // and Kind-12 strategic retreat (even below 35% HP) to actually cast spells.
+  auto runChaseScenario = [&](unsigned rivalHpPercent, const char *label) {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = allCreatureSpecies();
+    req.poolCapacity = 16;
+    req.startingMana = 200;
+    req.humanPlayer = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.playerWizardPath = "Wizards/_start.wzd";
+    req.enemyWizardPath = "Wizards/Celtic11.wzd";
+    req.useAuthenticEnemySpellbook = true;
+    req.difficulty = 1u;
+
+    const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    auto live = createLive(profile, rivalHpPercent == 100u ? 101u : 102u);
+    live.mutate([&](cs::Continuation &c) {
+      cs::NativeCreatureGeometry geom(c, profile.native);
+      auto &w0 = c.world.creatures.at(0u);
+      auto &w1 = c.world.creatures.at(1u);
+      // Place Cornelius 4 tiles from Camulos on a legal walkable stand with clear LOS.
+      const auto cPos = w1.ai.position;
+      cs::model::Cell chasePos = w0.ai.position;
+      for (int dist = 3; dist <= 6; ++dist) {
+        const std::array<cs::model::Cell, 4> probes{{
+            {cPos.x + dist, cPos.y, cPos.z},
+            {cPos.x - dist, cPos.y, cPos.z},
+            {cPos.x, cPos.y + dist, cPos.z},
+            {cPos.x, cPos.y - dist, cPos.z},
+        }};
+        bool found = false;
+        for (const auto &p : probes) {
+          if (p.x >= 2 && p.x < c.world.dimensions.x - 2 && p.y >= 2 &&
+              p.y < c.world.dimensions.y - 2 && geom.legal(w0, p) &&
+              geom.ground(w0, p)) {
+            chasePos = p;
+            found = true;
+            break;
+          }
+        }
+        if (found)
+          break;
+      }
+      geom.reserve(w0, w0.ai.position, false);
+      w0.ai.position = chasePos;
+      w0.destination = chasePos;
+      w0.ai.home = chasePos;
+      w0.ai.motion = false;
+      w0.finePosition = {chasePos.x * 32, chasePos.y * 32, chasePos.z * 16};
+      geom.reserve(w0, chasePos, true);
+
+      w1.ai.health = std::max(1u, (w1.ai.maximumHealth * rivalHpPercent) / 100u);
+      w0.ai.visible[1] = 30u;
+      w1.ai.visible[0] = 30u;
+      c.native.wizards->admission.resource.at(1u) =
+          c.native.wizards->controllers.at(1u).maximumMana * 256u;
+    });
+
+    const unsigned castsBefore = live.continuation().native.wizards->casts;
+    for (int t = 0; t < 120; ++t) {
+      if (t % 4 == 0) {
+        const auto &cur = live.continuation();
+        if (cur.world.creatures.at(0u).ai.active &&
+            cur.world.creatures.at(0u).ai.health > 0u &&
+            cur.world.creatures.at(1u).ai.active &&
+            cur.world.creatures.at(1u).ai.health > 0u) {
+          const auto camPos = cur.world.creatures.at(1u).ai.position;
+          live.command({{0u, cur.generations.at(0u)},
+                        mnm::game::CreatureOrderKind::move,
+                        {camPos.x, camPos.y, camPos.z},
+                        {}});
+        }
+      }
+      live.step();
+      if (live.continuation().native.wizards->casts > castsBefore)
+        break;
+    }
+    if (live.continuation().native.wizards->casts <= castsBefore) {
+      const auto &cur = live.continuation();
+      const auto &w1 = cur.world.creatures.at(1u);
+      const auto &ctrl = cur.native.wizards->controllers.at(1u);
+      std::string learnedList;
+      for (unsigned sp = 0; sp < ctrl.learned.size(); ++sp)
+        if (ctrl.learned[sp])
+          learnedList += std::to_string(sp) + ",";
+      std::string diag = "Chased Camulos (" + std::string(label) +
+                         ") remained locked in endless retreat without casting any spell"
+                         " [beh=" + std::to_string(w1.ai.behavior) +
+                         " sub=" + std::to_string(w1.substate) +
+                         " act=" + std::to_string(w1.ai.action) +
+                         " mot=" + std::to_string(w1.ai.motion) +
+                         " res=" + std::to_string(cur.native.wizards->admission.resource.at(1u)) +
+                         " dec=" + std::to_string(cur.native.wizards->decisions) +
+                         " ref=" + std::to_string(cur.native.wizards->refusedCasts) +
+                         " active=" + (ctrl.active ? std::to_string(ctrl.active->spell) : "none") +
+                         " learned=" + learnedList +
+                         " vis0=" + std::to_string(cur.world.creatures.at(0u).ai.visible[1]) +
+                         " ownerCtrl1=" + std::to_string(cur.environment.ownerController[1]) + "]";
+      throw std::runtime_error(diag);
+    }
+  };
+
+  runChaseScenario(100u, "full HP autonomous fear retreat");
+  runChaseScenario(25u, "low HP <35% Kind-12 + fear retreat");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -3428,6 +3543,7 @@ int main(int argc, char **argv) try {
   testPe32Group4StrategicTacticalWiring(installRoot);
   testCfgGuardTrapMutualExclusionAndDisenchantParity(installRoot);
   testPe32Gap1k16AndTacticalAiDriftParity(installRoot);
+  testChasedRivalWizardCastsInsteadOfEndlessRetreat(installRoot);
   std::cout << "native-wizard-wzd-ai-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

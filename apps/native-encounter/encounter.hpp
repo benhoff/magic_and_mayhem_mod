@@ -502,6 +502,18 @@ struct SimulationAudioCue {
   unsigned auxArg = 0;
   cs::model::Cell position{};
 };
+struct EffectImpactEvent {
+  std::uint64_t seq = 0;
+  std::uint32_t tick = 0;
+  unsigned spell = 0;
+  unsigned effectSlot = 0;
+  unsigned effectGeneration = 0;
+  cs::model::Cell fine{};
+  cs::model::Cell cell{};
+  bool largeExplosion = false;
+};
+void recordEffectImpact(const cs::Continuation &, EffectImpactEvent);
+std::vector<EffectImpactEvent> effectImpacts(const cs::Continuation &);
 void recordSimulationCue(const cs::Continuation &, SimulationAudioCue);
 std::vector<SimulationAudioCue> simulationCues(const cs::Continuation &);
 std::vector<SimulationAudioCue> drainSimulationCues(const cs::Continuation &);

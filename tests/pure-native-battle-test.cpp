@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <set>
 #include <stdexcept>
 
 namespace {
@@ -3959,6 +3960,343 @@ void testLevel1SpeechBoxPlacementAndSkipSequence(const fs::path &install) {
   }
 }
 
+void testCeltic1CamulosWalkContinuityAndFireballFixes(const fs::path &install) {
+  // 1. Bug 1: Rival wizard using overridden ANI (celticwizard.ani over wizard1.ani)
+  //    must preserve walk continuation across >1 full 12-tick Event-2 cycle without
+  //    jumping backwards in screen space or flashing idle, and pickActorPe32 must
+  //    project its interpolated fine position mid-step.
+  {
+    encounter::RealmBattleRequest req;
+    req.realm = "Celtic/Plains";
+    req.section = "CPsec01";
+    req.summonRoster = {1, 10, 11};
+    req.poolCapacity = 8;
+    req.startingMana = 200;
+    req.humanPlayer = true;
+    req.enableFullSpellbook = true;
+    req.playerWizardPath = "Wizards/_start.wzd";
+    req.enemyWizardPath = "Wizards/Celtic11.wzd"; // Camulos -> celticwizard.ani over wizard1.ani
+    req.useAuthenticEnemySpellbook = true;
+    auto inputs = encounter::loadRealmBattleInputs(install, req);
+    auto prof = encounter::decodeInputs(std::move(inputs));
+    // Zero enemy mana so Camulos cleanly executes our walk order without casting.
+    prof.initial.native.wizards->admission.resource[1] = 0;
+    auto seedLive = encounter::createLive(prof, 91u);
+
+    // Find a straight walkable >=5-tile runway for Camulos (slot 1), allowing +-1 terrain slope.
+    game::Point walkGoal{};
+    seedLive.mutate([&](command_session::Continuation &c) {
+      command_session::NativeCreatureGeometry geom(c, prof.native);
+      const auto start = c.world.creatures.at(1u).ai.position;
+      const std::array<std::pair<int, int>, 8> dirs{
+          {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}}};
+      int bestLen = -1;
+      for (const auto &[dx, dy] : dirs) {
+        int len = 0;
+        int curZ = start.z;
+        game::Point last{start.x, start.y, start.z};
+        for (int step = 1; step <= 10; ++step) {
+          const int nx = start.x + dx * step;
+          const int ny = start.y + dy * step;
+          if (nx < 2 || nx >= c.world.dimensions.x - 2 ||
+              ny < 2 || ny >= c.world.dimensions.y - 2)
+            break;
+          bool stepped = false;
+          for (int dz : {0, 1, -1}) {
+            const int nz = curZ + dz;
+            if (nz < 0 || nz >= c.world.dimensions.z)
+              continue;
+            const command_session::model::Cell p{nx, ny, nz};
+            if (geom.legal(c.world.creatures.at(1u), p) &&
+                geom.ground(c.world.creatures.at(1u), p)) {
+              curZ = nz;
+              last = {p.x, p.y, p.z};
+              stepped = true;
+              break;
+            }
+          }
+          if (!stepped)
+            break;
+          len = step;
+        }
+        if (len > bestLen) {
+          bestLen = len;
+          walkGoal = last;
+        }
+      }
+      check(bestLen >= 5, "Expected >=5 tile straight runway for Camulos walk continuity test");
+      c.world.creatures.at(1u).ai.visible[0] = 30u;
+    });
+    // Issue a direct move order to Camulos (slot 1) via mutateWithCommands (owner 1 is AI).
+    seedLive.mutateWithCommands([&](command_session::Continuation &c,
+                                    command_session::model::OwnedCreatureCommands &commands) {
+      commands.move(c.world.creatures.at(1u), {walkGoal.x, walkGoal.y, walkGoal.z});
+    });
+    scene::EncounterScene scene(install, seedLive.exportState());
+    scene.setInWorldFogOfWar(false);
+    const auto startPos = scene.committed().world.creatures.at(1u).ai.position;
+    scene.centerCameraOnCell({startPos.x, startPos.y, startPos.z});
+
+    const auto findCamulosEntry = [&](const scene::SceneFramePlan &plan)
+        -> const scene::SceneFrameEntry * {
+      for (const auto &entry : plan.queue) {
+        if (entry.actor && entry.actor->slot == 1u)
+          return &entry;
+      }
+      return nullptr;
+    };
+
+    std::vector<QPoint> anchors;
+    std::set<std::uint32_t> motionFrames;
+    bool pickedMidStep = false;
+    int backwardJumps = 0;
+    const auto camulosId = scene::SceneIdentity{
+        game::Family::creature, 1u, scene.committed().generations.at(1u)};
+    const auto startAnchorOpt = [&]() -> std::optional<QPoint> {
+      if (const auto *e = findCamulosEntry(scene.frame()))
+        return QPoint(e->draw.anchorX, e->draw.anchorY);
+      return std::nullopt;
+    }();
+    check(startAnchorOpt.has_value(), "Camulos must be visible in initial scene frame");
+    anchors.push_back(*startAnchorOpt);
+
+    for (int t = 0; t < 24; ++t) {
+      scene.step();
+      const auto &cam = scene.committed().world.creatures.at(1u);
+      const auto *entry = findCamulosEntry(scene.frame());
+      check(entry != nullptr, "Camulos disappeared from rendered frame while walking");
+      const QPoint cur(entry->draw.anchorX, entry->draw.anchorY);
+      if (cam.ai.motion) {
+        motionFrames.insert(entry->draw.frame);
+        // Check pickActorPe32 at the interpolated fine center while Camulos is mid-step.
+        if (!pickedMidStep) {
+          const auto interpFine = scene.interpolatedActorFineCenter(camulosId);
+          check(interpFine.has_value(), "Expected interpolated fine center for walking Camulos");
+          const auto dims = scene.committed().world.dimensions;
+          const auto proj = render::pe32ProjectSubTile(
+              scene.pe32IsoCamera(), interpFine->x, interpFine->y, interpFine->z, dims.x, dims.y);
+          const auto hit = scene.pickActorPe32(proj.x, proj.y);
+          if (hit && hit->slot == 1u)
+            pickedMidStep = true;
+        }
+      }
+      anchors.push_back(cur);
+      if (!cam.ai.motion && t > 8)
+        break;
+    }
+    const QPoint netDelta = anchors.back() - anchors.front();
+    const int netMagSq = netDelta.x() * netDelta.x() + netDelta.y() * netDelta.y();
+    check(netMagSq >= 100,
+          "Camulos must move meaningfully across screen during walk continuity test");
+    for (std::size_t i = 1; i < anchors.size(); ++i) {
+      const QPoint stepDelta = anchors[i] - anchors[i - 1];
+      const int dot = stepDelta.x() * netDelta.x() + stepDelta.y() * netDelta.y();
+      // Reject any noticeable backward screen jump along the travel axis.
+      if (dot < -netMagSq / 8)
+        ++backwardJumps;
+    }
+    check(backwardJumps == 0,
+          "Walking Camulos (celticwizard.ani) jumped backwards in screen space (" +
+              std::to_string(backwardJumps) + " jumps)");
+    check(motionFrames.size() >= 3u,
+          "Walking Camulos must cycle walk sprite frames instead of resetting to frame 0");
+    check(pickedMidStep,
+          "pickActorPe32 failed to hit walking Camulos at interpolated fine center");
+  }
+
+  // 2. Bug 4: Fireball VFX flight height (liftZ == 0) & exact impact explosion
+  //    coordinates for both point-blank (1-tile) and ranged (5-tile) casts.
+  {
+    auto runFireballExplosionCheck = [&](int tileDist, const char *label) {
+      encounter::RealmBattleRequest req;
+      req.realm = "Celtic/Plains";
+      req.section = "CPsec01";
+      req.summonRoster = {1, 5, 21};
+      req.initialGuards = {{21, 1}}; // slot 2 = enemy Troll
+      req.poolCapacity = 8;
+      req.startingMana = 400;
+      req.humanPlayer = true;
+      req.powerPointsOnly = true;
+      req.enableFullSpellbook = true;
+      req.extraSpells = {71};
+      auto inputs = encounter::loadRealmBattleInputs(install, req);
+      auto prof = encounter::decodeInputs(std::move(inputs));
+      prof.initial.native.wizards->admission.resource[1] = 0;
+      auto seedLive = encounter::createLive(prof, 88u + unsigned(tileDist));
+
+      game::Point targetTorsoFine{};
+      game::Point casterFine{};
+      seedLive.mutate([&](command_session::Continuation &c) {
+        command_session::NativeCreatureGeometry geom(c, prof.native);
+        const auto w0 = c.world.creatures.at(0u);
+        casterFine = {w0.finePosition.x + w0.aimXY, w0.finePosition.y + w0.aimXY,
+                      w0.finePosition.z + w0.aimZ};
+        auto &enemy = c.world.creatures.at(2u);
+        const command_session::model::Cell ePos{
+            std::min(c.world.dimensions.x - 3, w0.ai.position.x + tileDist),
+            w0.ai.position.y, w0.ai.position.z};
+        geom.reserve(enemy, enemy.ai.position, false);
+        enemy.ai.position = ePos;
+        enemy.destination = ePos;
+        enemy.ai.home = ePos;
+        enemy.ai.motion = false;
+        enemy.ai.health = enemy.ai.maximumHealth;
+        enemy.ai.visible[0] = 30u;
+        enemy.finePosition = {ePos.x * 32, ePos.y * 32, ePos.z * 16};
+        geom.reserve(enemy, ePos, true);
+        targetTorsoFine = {enemy.finePosition.x + enemy.aimXY,
+                           enemy.finePosition.y + enemy.aimXY,
+                           enemy.finePosition.z + enemy.aimZ};
+      });
+
+      scene::EncounterScene scene(install, seedLive.exportState());
+      scene.setInWorldFogOfWar(false);
+      const auto w0Pos = scene.committed().world.creatures.at(0u).ai.position;
+      scene.centerCameraOnCell({w0Pos.x, w0Pos.y, w0Pos.z});
+
+      const scene::SceneIdentity wizId{
+          game::Family::creature, 0u, scene.committed().generations.at(0u)};
+      const scene::SceneIdentity enemyId{
+          game::Family::creature, 2u, scene.committed().generations.at(2u)};
+      const auto explosionsBefore = scene.totalExplosionVisualsSpawned();
+      scene.cast(wizId, 71u, enemyId);
+
+      for (int t = 0; t < 20 && scene.totalExplosionVisualsSpawned() == explosionsBefore; ++t)
+        scene.step();
+      check(scene.totalExplosionVisualsSpawned() > explosionsBefore,
+            std::string("Fireball (") + label + ") did not spawn explosion visual on impact");
+      const auto expFine = scene.lastExplosionFine();
+      check(expFine.has_value(),
+            std::string("Fireball (") + label + ") missing lastExplosionFine telemetry");
+      const int dxT = std::abs(expFine->x - targetTorsoFine.x);
+      const int dyT = std::abs(expFine->y - targetTorsoFine.y);
+      const int dzT = std::abs(expFine->z - targetTorsoFine.z);
+      check(dxT <= 48 && dyT <= 48 && dzT <= 24,
+            std::string("Fireball (") + label + ") explosion spawned away from target torso: exp=(" +
+                std::to_string(expFine->x) + "," + std::to_string(expFine->y) + "," +
+                std::to_string(expFine->z) + ") target=(" + std::to_string(targetTorsoFine.x) +
+                "," + std::to_string(targetTorsoFine.y) + "," +
+                std::to_string(targetTorsoFine.z) + ") caster=(" + std::to_string(casterFine.x) +
+                "," + std::to_string(casterFine.y) + "," + std::to_string(casterFine.z) + ")");
+      if (tileDist == 1) {
+        const int distToTarget = dxT + dyT;
+        const int distToCaster =
+            std::abs(expFine->x - casterFine.x) + std::abs(expFine->y - casterFine.y);
+        check(distToTarget < distToCaster,
+              "Point-blank Fireball explosion must spawn on the hit enemy, not back on Cornelius");
+      }
+    };
+
+    runFireballExplosionCheck(1, "point-blank 1-tile");
+    runFireballExplosionCheck(5, "ranged 5-tile");
+  }
+
+  // 3. Bug 3 (UI input layer): With Fireball (71) armed, right-clicking empty ground
+  //    at distance 10 tiles (creatureDistance ~20, > range=15 but <= range*2=30) while
+  //    wizard 0 is walking must fall back to ground-aimed cast and NOT fail with
+  //    "Target out of range" or "Wizard busy".
+  {
+    PureNativeBattleOptions opts;
+    opts.assetsRoot = install;
+    opts.realmScenario = "Celtic/Plains/CPsec01";
+    opts.mode = encounter::BattleMode::roster;
+    opts.commander = true;
+    opts.seed = 47;
+    opts.enableAudio = false;
+    opts.spellbox.enabled = true;
+    opts.spellbox.startingMana = 250;
+    opts.spellbox.controlLimit = 12;
+    opts.spellbox.defaultCastWindup = 3;
+    opts.spellbox.talismans = {2u, 2u, 2u};
+    opts.spellbox.extraSpells = {71u};
+
+    PureNativeBattleWindow win(opts);
+    win.resize(1280, 800);
+    win.show();
+    win.initializeForTests();
+    QApplication::processEvents();
+    check(win.isSessionReady(), "PureNativeBattleWindow failed to init for Fireball ground-aim test");
+
+    auto *fireballBtn = win.findChild<QPushButton *>(QStringLiteral("Fireball"));
+    check(fireballBtn != nullptr && fireballBtn->isEnabled(),
+          "Fireball spell button missing or disabled");
+
+    // Pick an empty walkable ground cell 9-11 tiles away from wizard 0 (dist 18..22 oct).
+    const auto &state0 = win.session()->committed();
+    const auto w0Pos = state0.world.creatures.at(0u).ai.position;
+    const auto dims = state0.world.dimensions;
+    std::optional<game::Point> groundAimCell;
+    for (int dist = 10; dist >= 8 && !groundAimCell; --dist) {
+      const std::array<game::Point, 4> probes{{
+          {w0Pos.x + dist, w0Pos.y, w0Pos.z},
+          {w0Pos.x - dist, w0Pos.y, w0Pos.z},
+          {w0Pos.x, w0Pos.y + dist, w0Pos.z},
+          {w0Pos.x, w0Pos.y - dist, w0Pos.z},
+      }};
+      for (const auto &p : probes) {
+        if (p.x < 2 || p.x >= dims.x - 2 || p.y < 2 || p.y >= dims.y - 2)
+          continue;
+        bool occupied = false;
+        for (const auto &cr : state0.world.creatures) {
+          if (cr.ai.active && cr.ai.health > 0 &&
+              std::abs(cr.ai.position.x - p.x) <= 1 &&
+              std::abs(cr.ai.position.y - p.y) <= 1) {
+            occupied = true;
+            break;
+          }
+        }
+        if (occupied)
+          continue;
+        win.centerCameraOnCell(p);
+        QApplication::processEvents();
+        if (const auto sp = win.session()->projectCellToScreen(p)) {
+          if (!win.session()->pickActor(int(sp->x()), int(sp->y())) &&
+              win.session()->pickGround(int(sp->x()), int(sp->y())).has_value()) {
+            groundAimCell = p;
+            break;
+          }
+        }
+      }
+    }
+    check(groundAimCell.has_value(),
+          "Could not find empty pickable ground tile 8-10 tiles away for Fireball range test");
+
+    // Start wizard 0 walking first so ai.motion is true.
+    const auto wizId = win.session()->battle()->wizard;
+    auto *mutSession = const_cast<scene::EncounterScene *>(win.session());
+    (void)mutSession->requestGroupAtCell(
+        {wizId}, *groundAimCell, encounter::Formation::line, encounter::Directive::automatic);
+    for (int t = 0; t < 6 && !win.session()->committed().world.creatures.at(0u).ai.motion; ++t)
+      win.stepSimulationTicksForTests(1);
+    check(win.session()->committed().world.creatures.at(0u).ai.motion,
+          "Wizard 0 did not start walking before Fireball UI click test");
+
+    // Arm Fireball and right-click the empty ground cell at distance 8-10 tiles.
+    fireballBtn->click();
+    QApplication::processEvents();
+    check(win.lastHudSnapshot().aimingSpellId == std::optional<unsigned>(71u),
+          "Clicking Fireball must arm spell 71");
+
+    win.centerCameraOnCell(*groundAimCell);
+    QApplication::processEvents();
+    const auto sp = win.session()->projectCellToScreen(*groundAimCell);
+    check(sp.has_value(), "Ground aim cell failed to project to screen");
+    const auto wp = win.toWidgetPoint(*sp);
+    check(wp.has_value(), "Ground aim cell failed to map to widget point");
+
+    const unsigned castsBefore = win.session()->committed().native.wizards->casts;
+    QMouseEvent rightClick(QEvent::MouseButtonPress, QPointF(*wp), QPointF(*wp),
+                           Qt::RightButton, Qt::RightButton, Qt::NoModifier);
+    QApplication::sendEvent(&win.viewport(), &rightClick);
+    QApplication::processEvents();
+    win.stepSimulationTicksForTests(4);
+    QApplication::processEvents();
+    check(win.session()->committed().native.wizards->casts > castsBefore,
+          "Right-clicking empty ground at 8-10 tiles with Fireball armed while walking must cast "
+          "(feedback=" + win.lastHudSnapshot().feedbackMessage.toStdString() + ")");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -3990,6 +4328,12 @@ int main(int argc, char **argv) try {
     std::cout << "pure-native-battle-test (--speech-box-only): all Level 1 speech-box & skip checks passed\n";
     return 0;
   }
+  if (argc == 3 && std::string_view(argv[2]) == "--camulos-fireball-only") {
+    testPe32CastOrbDeliveryAndWizardCastAnimation(fs::path(argv[1]));
+    testCeltic1CamulosWalkContinuityAndFireballFixes(fs::path(argv[1]));
+    std::cout << "pure-native-battle-test (--camulos-fireball-only): all Camulos & Fireball checks passed\n";
+    return 0;
+  }
   if (argc == 2) {
     testScenarioCatalogAndNativeAudio(fs::path(argv[1]));
     testAudioParityPerSpellObjectAndCreatureActions(fs::path(argv[1]));
@@ -4011,6 +4355,7 @@ int main(int argc, char **argv) try {
     testArtifactPickupVisualsAndHudActivation(fs::path(argv[1]));
     testDoubleClickSelectsVisibleSameType(fs::path(argv[1]));
     testLevel1SpeechBoxPlacementAndSkipSequence(fs::path(argv[1]));
+    testCeltic1CamulosWalkContinuityAndFireballFixes(fs::path(argv[1]));
   } else if (argc > 2) {
     std::cerr << "Usage: pure-native-battle-test [INSTALLED_GAME_ROOT [--audio-only]]\n";
     return 2;

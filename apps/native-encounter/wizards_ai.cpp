@@ -35,7 +35,7 @@ void WizardFrame::select(cs::NativeWizardController &v, int &budget) {
       float activeDefScore = -1.0f;
       const bool hasActiveDef = hasActiveWizardStrategicDefense(
           c, v.actor, &activeDefKind, &activeDefScore);
-      if (bestDefense && bestDefense->emergency) {
+      if (bestDefense && bestDefense->kind == 13u && bestDefense->emergency) {
         // Emergency Kind 13 AoE hazard escape: only an immediate in-place
         // survival spell (Teleport / Cure / Iron Skin / Invisibility) with
         // equal or higher score may cast before escaping the hazard.
@@ -482,7 +482,10 @@ bool WizardFrame::execute(cs::NativeWizardController &v) {
           return false;
         }
       }
-      if (wizard.ai.behavior != 1u && wizard.ai.behavior != 2u) {
+      const bool autonomousRetreat =
+          wizard.ai.behavior == 11u && wizard.substate == 2u;
+      if (wizard.ai.behavior != 1u && wizard.ai.behavior != 2u &&
+          !autonomousRetreat) {
         restoreQueuedWizardOrder();
         return false;
       }
@@ -500,6 +503,15 @@ bool WizardFrame::execute(cs::NativeWizardController &v) {
       restoreQueuedWizardOrder();
       return false;
     }
+  }
+  if (!s.spellMeta.empty() && !p.issued &&
+      (cs::isSummonSpell(p.spell) || wizard.ai.position == p.stand) &&
+      wizard.ai.behavior == 2u && !(wizard.destination == p.stand) &&
+      wait(v.actor, p.spell, 1) == 0) {
+    // Cancel leftover retreat/evasion walk so the wizard finishes its current
+    // micro-step and casts instead of fleeing until the spell task expires.
+    commands.clear(wizard);
+    commands.reset(wizard);
   }
 
   m::WizardTargetTaskServices lower;
@@ -696,9 +708,16 @@ void WizardFrame::maintainWizardStrategicDefense(cs::NativeWizardController &v) 
   }
 
   // 2. Maintain and execute any active wizard defensive/evasion order, pausing
-  //    movement while casting windup or walking to a higher-priority brain1 stand.
+  //    movement while casting windup, walking to a higher-priority brain1 stand,
+  //    or stopping to execute an affordable unissued in-place spell.
+  const bool hasReadyUnissuedSpell =
+      v.active && !v.active->issued &&
+      v.active->spell < s.admission.spells.size() &&
+      v.actor < s.admission.resource.size() &&
+      s.admission.resource[v.actor] >=
+          s.admission.spells[v.active->spell].cost * 256u;
   const bool pauseMovementForCast =
-      v.pendingCast.has_value() || walkingToSpellStand;
+      v.pendingCast.has_value() || walkingToSpellStand || hasReadyUnissuedSpell;
   cleanupAndExecuteWizardStrategicDefense(c, profile, commands, v.actor,
                                           pauseMovementForCast);
 

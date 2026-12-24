@@ -500,12 +500,19 @@ void tickAreaProjectileEffect(cs::Continuation &c, const Profile &profile,
   const bool hitTerrain = (result != 0 && result != 3);
   const bool expired = (ex.remainingTicks <= 1);
   if (hitActor || hitTerrain || expired) {
+    m::Cell impactFine{int(e.placement.units[0]), int(e.placement.units[1]),
+                       int(e.placement.units[2])};
+    m::Cell impactCell = curCell;
     if (hitActor) {
       const unsigned hitId = e.placement.parameters[7];
       if (hitId < c.world.creatures.size() &&
           living(c.world.creatures.at(hitId)) &&
           !isTargetMagicImmune(c, hitId, &profile)) {
         auto &hitActorRef = c.world.creatures.at(hitId);
+        impactFine = {hitActorRef.finePosition.x + hitActorRef.aimXY,
+                      hitActorRef.finePosition.y + hitActorRef.aimXY,
+                      hitActorRef.finePosition.z + hitActorRef.aimZ};
+        impactCell = hitActorRef.ai.position;
         const bool fireBlocked = (desc.isFireDamage && hitActorRef.protection8c9 > 0);
         if (!fireBlocked && ex.damage > 0) {
           fx.damage(hitActorRef, ex.damage, int(ex.owner), ex.source);
@@ -525,6 +532,11 @@ void tickAreaProjectileEffect(cs::Continuation &c, const Profile &profile,
           }
         }
       }
+    }
+    if (e.spell == 71u || e.spell == 62u || e.spell == 89u) {
+      recordEffectImpact(
+          c, {0u, c.native.tick, e.spell, slotIdx, e.generation, impactFine,
+              impactCell, e.spell == 62u || e.spell == 89u});
     }
     if (desc.isSplashProjectile) {
       applyAreaDamage(c, fx, s, ex.source, ex.owner, curCell,
