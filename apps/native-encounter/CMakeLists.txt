@@ -87,6 +87,13 @@ target_compile_options(native-campaign-all-regions-endurance-test PRIVATE -Wall 
 add_executable(native-campaign-bot-reload-fuzz-test ../../tests/native-campaign-bot-reload-fuzz-test.cpp)
 target_link_libraries(native-campaign-bot-reload-fuzz-test PRIVATE mnm-native-encounter)
 target_compile_options(native-campaign-bot-reload-fuzz-test PRIVATE -Wall -Wextra -Werror -pedantic)
+add_executable(native-persistence-codec-fuzz-test
+  ../../tests/native-persistence-codec-fuzz-test.cpp
+  ../../assets/save_loader.cpp
+  ../../assets/save_world.cpp
+  ../../assets/save_campaign.cpp)
+target_link_libraries(native-persistence-codec-fuzz-test PRIVATE mnm-native-encounter mnm-campaign-progression mnm-save-library mnm-battle-replay mnm-campaign)
+target_compile_options(native-persistence-codec-fuzz-test PRIVATE -Wall -Wextra -Werror -pedantic -ffunction-sections -fdata-sections)
 add_executable(native-chaos-soak-fuzz-test ../../tests/native-chaos-soak-fuzz-test.cpp)
 target_link_libraries(native-chaos-soak-fuzz-test PRIVATE mnm-native-encounter)
 target_compile_options(native-chaos-soak-fuzz-test PRIVATE -Wall -Wextra -Werror -pedantic)
