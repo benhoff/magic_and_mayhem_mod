@@ -750,7 +750,16 @@ bool PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
     return false;
   }
   const bool summoning = command_session::isSummonSpell(spell);
+  const auto spellCat = command_session::classifyWizardSpell(spell);
   const bool groundSpell = command_session::spellTargetsGround(spell) || summoning;
+  // Ground AoE throw-arc spells (Fire, Gooey Blob, Tangle Vine, Bury, Disenchant,
+  // Pestilence, Sloth, Tornado, Terror, Magic Mist, Judgement) accept a clicked
+  // creature target in Chaos.exe (0x0057b9b9) so CastSpell aims at target+aim and
+  // skips the target's torso in 0x004e26a8 instead of failing "Cast blocked".
+  // Summons, Teleport (55), and Totems (69/70/91/92) strictly require empty terrain.
+  const bool groundAllowsActorTarget =
+      groundSpell && !summoning && spell != 55u &&
+      spellCat != command_session::NativeSpellCategory::totem;
   const bool allowsGroundFallback =
       !groundSpell && (spell == 71u || spell == 62u || spell == 89u);
   if (!groundSpell && session_)
@@ -764,14 +773,27 @@ bool PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
   bool castWasGroundCell = false;
   try {
     if (groundSpell) {
-      groundCell = session_->pickGround(scenePos->x(), scenePos->y());
-      if (!groundCell) {
-        throw std::invalid_argument(
-            summoning ? "Right-click valid terrain within range to summon"
-                      : "Right-click valid terrain to cast this spell");
+      if (groundAllowsActorTarget) {
+        hitActor = session_->pickActor(scenePos->x(), scenePos->y());
+        if (!hitActor)
+          hitActor = session_->pickActorPe32(scenePos->x(), scenePos->y());
+        if (hitActor && hitActor->family == game::Family::creature &&
+            hitActor->slot == status.wizard.slot) {
+          hitActor.reset();
+        }
       }
-      session_->castAtCell(status.wizard, spell, *groundCell);
-      castWasGroundCell = true;
+      if (hitActor) {
+        session_->cast(status.wizard, spell, hitActor);
+      } else {
+        groundCell = session_->pickGround(scenePos->x(), scenePos->y());
+        if (!groundCell) {
+          throw std::invalid_argument(
+              summoning ? "Right-click valid terrain within range to summon"
+                        : "Right-click valid terrain to cast this spell");
+        }
+        session_->castAtCell(status.wizard, spell, *groundCell);
+        castWasGroundCell = true;
+      }
     } else {
       hitActor = session_->pickActor(scenePos->x(), scenePos->y());
       if (!hitActor)

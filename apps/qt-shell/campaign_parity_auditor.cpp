@@ -1144,7 +1144,8 @@ RegionAuditStats auditRegion(const fs::path &install,
       geom.reserve(wizProbe, wiz0.ai.position, false);
       const bool anchorExactLegal =
           (anchor.x >= 0 && anchor.x < dims.x && anchor.y >= 0 && anchor.y < dims.y &&
-           anchor.z >= 0 && anchor.z < dims.z && geom.legal(wizProbe, anchor));
+           anchor.z >= 0 && anchor.z < dims.z && geom.legal(wizProbe, anchor) &&
+           geom.ground(wizProbe, anchor));
       geom.reserve(wizProbe, wiz0.ai.position, true);
       if (dist > 4) {
         audit.fail(Bucket::mapLightWater, scope, "SPAWN_MPS_ANCHOR",
@@ -1155,9 +1156,15 @@ RegionAuditStats auditRegion(const fs::path &install,
                        std::to_string(anchor.x) + "," + std::to_string(anchor.y) + "," +
                        std::to_string(anchor.z) + ")");
       } else if (anchorExactLegal && dist > 1) {
+        const bool anchorGround = geom.ground(wizProbe, anchor);
         audit.warn(Bucket::mapLightWater, scope, "SPAWN_MPS_ANCHOR_OFFSET",
-                   "Player wizard spawn offset by " + std::to_string(dist) +
-                       " tiles even though MPS anchor is legal");
+                   "Player wizard spawn (" + std::to_string(wiz0.ai.position.x) + "," +
+                       std::to_string(wiz0.ai.position.y) + "," +
+                       std::to_string(wiz0.ai.position.z) + ") offset by " +
+                       std::to_string(dist) + " tiles from MPS anchor (" +
+                       std::to_string(anchor.x) + "," + std::to_string(anchor.y) + "," +
+                       std::to_string(anchor.z) + ", ground=" +
+                       std::to_string(anchorGround ? 1 : 0) + ")");
       }
     }
 
@@ -1771,10 +1778,33 @@ RegionAuditStats auditRegion(const fs::path &install,
             }
 
             if (!foundNewProj) {
+              std::ostringstream trapDiag;
+              if (targetCell) {
+                trapDiag << " tgt=(" << targetCell->x << "," << targetCell->y << ","
+                         << targetCell->z << ")[";
+                for (int hz = std::max(0, targetCell->z - 1);
+                     hz <= std::min(dims.z - 1, targetCell->z + 8); ++hz) {
+                  if (targetCell->x >= 0 && targetCell->x < dims.x && targetCell->y >= 0 &&
+                      targetCell->y < dims.y) {
+                    const std::size_t idx =
+                        (std::size_t(hz) * std::size_t(dims.y) + std::size_t(targetCell->y)) *
+                            std::size_t(dims.x) +
+                        std::size_t(targetCell->x);
+                    if (idx < afterC.native.cells.size()) {
+                      const auto &nc = afterC.native.cells[idx];
+                      if (nc.kind != 0u || nc.occupant != 0xffffu || (nc.flags & 0x4000u) != 0u) {
+                        trapDiag << " z" << hz << "(k=" << nc.kind << ",fl=0x" << std::hex
+                                 << nc.flags << std::dec << ",o=" << nc.occupant << ")";
+                      }
+                    }
+                  }
+                }
+                trapDiag << "]";
+              }
               audit.warn(Bucket::scriptVm, scope, "TRAP_SPELL_NO_PROJECTILE",
                          "Trap event " + std::to_string(act.eventId) + " at tick " +
                              std::to_string(t) + " spell=" + std::to_string(rawSpell) +
-                             " did not spawn a tracked projectile/effect (may be instant/non-projectile)");
+                             " did not spawn a tracked projectile/effect" + trapDiag.str());
             }
 
             if (!capturedOpening && t <= 40) {
@@ -3880,9 +3910,14 @@ CombatMatrixSummary runGameplayCombatMatrixAudit(const fs::path &install,
     const auto wizId = makeId(cBefore, 0u);
     bool castAccepted = true;
     try {
+      const bool groundAoEOnEnemy =
+          command_session::spellTargetsGround(sid) &&
+          cat != command_session::NativeSpellCategory::totem &&
+          cat != command_session::NativeSpellCategory::relocate &&
+          sid != 52u;
       if (cat == command_session::NativeSpellCategory::summon) {
         arena.cast(wizId, sid, std::nullopt);
-      } else if (command_session::spellTargetsActor(sid)) {
+      } else if (command_session::spellTargetsActor(sid) || groundAoEOnEnemy) {
         scene::SceneIdentity tgt = wizId;
         if (isEquipWizardSpell) {
           tgt = wizId;
@@ -3893,6 +3928,35 @@ CombatMatrixSummary runGameplayCombatMatrixAudit(const fs::path &install,
           tgt = makeId(cBefore, 3u);
         }
         arena.cast(wizId, sid, tgt);
+      } else if (cat == command_session::NativeSpellCategory::totem) {
+        // Chaos.exe pe32ValidateTotemPlacement rejects placing a totem on a
+        // creature-occupied tile; pick the nearest clear adjacent ground tile.
+        game::Point totemCell = focusCell;
+        auto isOccupiedByLiving = [&](int x, int y, int z) {
+          for (const auto &a : cBefore.world.creatures) {
+            if (a.ai.active && a.ai.health > 0 && a.ai.position.x == x &&
+                a.ai.position.y == y && std::abs(a.ai.position.z - z) <= 2) {
+              return true;
+            }
+          }
+          return false;
+        };
+        if (isOccupiedByLiving(totemCell.x, totemCell.y, totemCell.z)) {
+          static constexpr std::array<std::pair<int, int>, 8> kOffsets = {{
+              {-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1},
+          }};
+          for (const auto &[dx, dy] : kOffsets) {
+            const int nx = focusCell.x + dx;
+            const int ny = focusCell.y + dy;
+            if (nx > 0 && nx < cBefore.world.dimensions.x - 1 &&
+                ny > 0 && ny < cBefore.world.dimensions.y - 1 &&
+                !isOccupiedByLiving(nx, ny, focusCell.z)) {
+              totemCell = {nx, ny, focusCell.z};
+              break;
+            }
+          }
+        }
+        arena.castAtCell(wizId, sid, totemCell);
       } else {
         arena.castAtCell(wizId, sid, focusCell);
       }

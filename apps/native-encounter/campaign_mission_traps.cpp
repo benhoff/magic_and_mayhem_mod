@@ -576,6 +576,25 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
             trig && trig->slot < c.world.creatures.size()) {
           return trig->slot;
         }
+        // Unbound summoned/wandering creatures are projected into ScenarioRunner
+        // as "__slot_<N>" (campaign_mission.cpp); parse directly so ACTIVE /
+        // CREATURE_TYPE traps (e.g. GreekScript10 EVENT_62 Earthbind) target them.
+        constexpr std::string_view kSlotPrefix = "__slot_";
+        if (trap.triggeringCharacter.size() > kSlotPrefix.size() &&
+            trap.triggeringCharacter.compare(0, kSlotPrefix.size(), kSlotPrefix) == 0) {
+          unsigned parsedSlot = 0u;
+          bool digitsOk = true;
+          for (std::size_t i = kSlotPrefix.size(); i < trap.triggeringCharacter.size(); ++i) {
+            const char ch = trap.triggeringCharacter[i];
+            if (ch < '0' || ch > '9') {
+              digitsOk = false;
+              break;
+            }
+            parsedSlot = parsedSlot * 10u + unsigned(ch - '0');
+          }
+          if (digitsOk && parsedSlot < c.world.creatures.size())
+            return parsedSlot;
+        }
       }
       return std::nullopt;
     };
