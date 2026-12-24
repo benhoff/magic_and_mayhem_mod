@@ -17,7 +17,7 @@
   - Target-subsystem register status (`SP, CB, AI, PF, GP, CAST` only): **59** `comparison: recorded` (**20** at `live_equivalence`), **82** `comparison: none`.
   - All-subsystem register status: **61** `comparison: recorded` (**20** at `live_equivalence`), **80** `comparison: none`.
   - Note: `#036` (`0x004ada70`, `3` JCCs total), `#037` (`0x004ba500`, `3` JCCs total), and `#130` (`0x0040af00`, `4` JCCs total) each contain fewer than `6` conditional branches in `Chaos.exe`; **100%** of their JCCs are anchored and audited.
-- **Audited structural guard clauses:** **1,052** binary-verified `JCC` guard clauses (**2,104** explicit True/False arms): **`2001` `[x]` verified**, **`103` `[~]` partial/bounded/policy**, **`0` `[ ]` missing/divergent/unimplemented**.
+- **Audited structural guard clauses:** **1,052** binary-verified `JCC` guard clauses (**2,104** explicit True/False arms): **`2002` `[x]` verified**, **`102` `[~]` partial/bounded/policy**, **`0` `[ ]` missing/divergent/unimplemented**.
 
 | Mark | Meaning |
 | --- | --- |
@@ -113,7 +113,7 @@
 | 82 | `0x00529e40` | `Creature::ComputeRegionalSupport` | 680 | `AI` | REC / REC | no | 212 | 34 | 23 | 0 | 0 | 1 | 8 (16/0/0) |
 | 83 | `0x0041f6a0` | `RegionalDanger::AccumulateHostileEffects` | 679 | `AI` | REC / REC | no | 196 | 43 | 20 | 1 | 1 | 1 | 7 (14/0/0) |
 | 84 | `0x004534a0` | `TaskKind16::PrepareSpyingEye` | 675 | `AI` | NONE / NONE | no | 205 | 39 | 27 | 0 | 6 | 1 | 8 (16/0/0) |
-| 85 | `0x0050f090` | `Creature::TickIdleAction` | 665 | `AI` | REC / REC | no | 222 | 44 | 22 | 1 | 0 | 12 | 7 (13/1/0) |
+| 85 | `0x0050f090` | `Creature::TickIdleAction` | 665 | `AI` | REC / REC | no | 222 | 44 | 22 | 1 | 0 | 12 | 7 (14/0/0) |
 | 86 | `0x004e14a0` | `Map::TraceSightRay` | 664 | `AI` | REC / REC | no | 228 | 46 | 28 | 0 | 2 | 2 | 7 (14/0/0) |
 | 87 | `0x004f4f90` | `Map::AdjustNavigationCell` | 664 | `AI` | REC / REC | no | 217 | 28 | 18 | 0 | 5 | 2 | 7 (14/0/0) |
 | 88 | `0x0048ad20` | `Effect::WrapGooeyBlob2x2` | 663 | `SP` | NONE / NONE | no | 193 | 25 | 13 | 0 | 3 | 1 | 7 (13/1/0) |
@@ -170,7 +170,7 @@
 | 139 | `0x0042a340` | `std::vector<void*>::insert` | 521 | `AI` | REC / REC | no | 216 | 51 | 32 | 0 | 9 | 4 | 7 (14/0/0) |
 | 140 | `0x0046f3c0` | `CollapseManager::TriggerCellCollapse` | 518 | `AI` | NONE / NONE | no | 164 | 22 | 13 | 0 | 1 | 2 | 7 (12/2/0) |
 | 141 | `0x00493a20` | `Effect::TickJudgementArea` | 516 | `SP` | NONE / NONE | no | 154 | 21 | 15 | 0 | 1 | 1 | 8 (16/0/0) |
-| **Tot** | **141 functions** | — | **102,765** | — | **59 / 61 REC** | **20 YES** | **31,926** | **5,298** | **3,273** | **17** | **446** | **346** | **1,052 (2001/103/0)** |
+| **Tot** | **141 functions** | — | **102,765** | — | **59 / 61 REC** | **20 YES** | **31,926** | **5,298** | **3,273** | **17** | **446** | **346** | **1,052 (2002/102/0)** |
 
 ## 2. Priority Guard Gaps & Behavioral Divergences Register
 
@@ -1628,7 +1628,7 @@ Concrete behavioral divergences and missing guard clauses uncovered across the 1
 
 ### #85 — `0x0050f090` — `Creature::TickIdleAction` (665 B / 0.67 KB)
 
-- **Subsystems:** `AI` | **Register:** target `comparison: recorded`, all `comparison: recorded`, `non-live` | **CFG:** `222` insns, `44` BBs, `22` JCCs, `1` switches, `0` loop back-edges, `12` exits, `19` calls | **Checklist:** `7` guards (`13` `[x]`, `1` `[~]`, `0` `[ ]` arms)
+- **Subsystems:** `AI` | **Register:** target `comparison: recorded`, all `comparison: recorded`, `non-live` | **CFG:** `222` insns, `44` BBs, `22` JCCs, `1` switches, `0` loop back-edges, `12` exits, `19` calls | **Checklist:** `7` guards (`14` `[x]`, `0` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `AI.action-callbacks`, `AI.owned-action-bodies`
 - **Role:** Shared action callback for idle/gesture/eat/remove/loop actions (1, 6, 16, 17, 19, 22, 25): polls main and optional overlay animation channels; on event 1 interrupts idle behavior 1 for immediate melee (behavior 9) or ranged (behavior 10) opponents before invoking runBehavior; on events 3/6 dispatches action audio/SFX cues.
 
@@ -1639,7 +1639,7 @@ Concrete behavioral divergences and missing guard clauses uncovered across the 1
 | `G3` Idle interrupt eligibility (beh 1, !blockDE3, type != 22) | `0x0050f0e6` | `cmp dword ptr [esi+0xa8], 0x16 -> je 0x0050f251` | Species 22 (or behavior != 1 / blockDE3 != 0 at 0x0050f0c9/0x0050f0d9) -> jump to runBehavior [esi+0x5f4] | Eligible idle creature -> probe immediateOpponent then rangedOpponent | reconstruction/creature-ai/action_callbacks.cpp:34,66 | `[x]` | `[x]` | Exact behavior == 1 && !blockDE3 && type != 22 gate. |
 | `G4` Immediate melee opponent interrupt (0x516220) | `0x0050f0f5` | `call 0x516220; test eax, eax -> je 0x0050f1af` | No immediate melee opponent -> probe rangedOpponent (0x5164f0) | Immediate opponent found -> type 27 resets, else disengage (10->dec, 20->0x50eb60), readiness=0, marker=0, behavior(9) | reconstruction/creature-ai/action_callbacks.cpp:35-51 | `[x]` | `[x]` | Exact type-27 reset, asymmetric action-10/20 disengage, and behavior 9 transition. |
 | `G5` Ranged opponent interrupt (0x5164f0) | `0x0050f1b8` | `call 0x5164f0; test eax, eax -> je 0x0050f251` | No ranged opponent -> call current behavior handler [esi+0x5f4] | Ranged opponent found -> type 27 resets, else disengage (10/20->0x50eb60), readiness=0, marker=0, behavior(10) | reconstruction/creature-ai/action_callbacks.cpp:52-65; apps/native-encounter/combat.cpp:341 | `[x]` | `[x]` | Wired in live native-encounter via findRangedOpponent -> bestRangedOpponentSlot. |
-| `G6` Event 3 action-cue switch (1, 6, 16, 17, 19) | `0x0050f266` | `cmp edi, 3 -> jne 0x0050f300` | Not event 3 -> test event 6 (Griffin wing SFX 0x203) | Switch action-1 (0..18): 1->0x5705e0 idle, 6->0x570a90 taunt, 16->0x36, 17->0xc0, 19->0x570bd0 remove | reconstruction/creature-ai/action_callbacks.cpp:67-84; apps/native-encounter/combat.cpp:344-362 | `[x]` | `[~]` | Portable tickIdleAction and pe32_creature_status_fsm match all 5 cases; live combat.cpp emits audio cues for actions 6/16/17 but ignores ActionCue::idle (1) and remove (19). |
+| `G6` Event 3 action-cue switch (1, 6, 16, 17, 19) | `0x0050f266` | `cmp edi, 3 -> jne 0x0050f300` | Not event 3 -> test event 6 (Griffin wing SFX 0x203) | Switch action-1 (0..18): 1->0x5705e0 idle, 6->0x570a90 taunt, 16->0x36, 17->0xc0, 19->0x570bd0 remove | reconstruction/creature-ai/action_callbacks.cpp:67-84; apps/native-encounter/combat_services_helpers.cpp::recordActionCue; apps/qt-shell/pure_native_battle_audio_transitions.cpp | `[x]` | `[x]` | Fixed: live `Combat::recordActionCue` forwards all 5 Event-3 cue types (`interaction` auxArg 1, `strike` 2, `pain` 3, `idle` 4 -> `0x5705e0`, `remove` 5 -> `0x570bd0`), and `pure_native_battle_audio_transitions.cpp` dispatches every case cleanly. |
 | `G7` Event 6 wing-flap SFX (0x203) | `0x0050f303` | `cmp edi, 6 -> jne 0x0050f325` | Event != 6 -> return | Event == 6 -> play sound 0x203 (515) at creature cell via 0x571310 | reconstruction/creature-ai/action_callbacks.cpp:85-86; apps/native-encounter/combat.cpp:355-362 | `[x]` | `[x]` | Exact 0x203 sound emission in both portable and live combat.cpp. |
 
 ### #86 — `0x004e14a0` — `Map::TraceSightRay` (664 B / 0.66 KB)

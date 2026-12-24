@@ -4926,6 +4926,101 @@ int main(int argc, char **argv) try {
         require(rSess.totalExperience() == 0,
                 "already-completed EVENT_1 re-fired after mid-battle SavedWorld restore");
       }
+
+      // #49 0x00487570 Doors::LoadConfig G07/G08 (post-load unlocked-door 0x0080 tile flag pass)
+      // & #12 0x005695c0 ExecutePortal G04 (DependentCharacter==PortalCharacter && DEAD_IN_BATTLE ->
+      // status8cd=0x37 + airborne flying!=0 ET 0x3e forcedAirbornePortal override):
+      {
+        const std::string portalG04Script =
+            "[EVENT_1]\r\n"
+            "Valid = True\r\n"
+            "EventType = DEPLOYMENT\r\n"
+            "TimeElapsed = 1\r\n"
+            "DeployedCharacter = Camulos\r\n"
+            "DeploymentType = LOCATION\r\n"
+            "DeployedArmy = Camulos\r\n"
+            "Temporary = False\r\n"
+            "DeploymentLocation = CF54 PoP\r\n"
+            "Wizard = True\r\n"
+            "[EVENT_2]\r\n"
+            "Valid = True\r\n"
+            "EventType = PORTAL\r\n"
+            "DependentCharacter = Camulos\r\n"
+            "DependentCharacterStatus = DEAD_IN_BATTLE\r\n"
+            "PortalPosition = CHARACTER\r\n"
+            "PortalCharacter = Camulos\r\n";
+        mnm::encounter::InstalledMissionLoadOptions pgOpts = gapOpts;
+        pgOpts.stitchFullRegion = true;
+        pgOpts.scriptOverrideText = portalG04Script;
+        auto loadedPg = mnm::encounter::loadInstalledCampaignMission(installRoot, pgOpts);
+        // Find two existing door terrain definitions (TerrainDef[+0xac] != 0xff) in the
+        // loaded profile without mutating immutable profile.native.terrain, configure one
+        // unlocked (ObjectNum=-1) and one locked (ObjectNum=51) in doorCatalog, and verify
+        // #49 G07/G08 post-load scan sets flags |= 0x0080 only on the unlocked door cell.
+        std::uint16_t unlockedKind = 0u, lockedKind = 0u;
+        std::uint32_t unlockedDoorId = UINT32_MAX, lockedDoorId = UINT32_MAX;
+        for (std::size_t k = 1u; k < loadedPg.profile.native.terrain.size(); ++k) {
+          const std::uint8_t dIdx = std::to_integer<std::uint8_t>(
+              loadedPg.profile.native.terrain[k].unknown_98[0x14]);
+          if (dIdx == 0xffu)
+            continue;
+          if (unlockedKind == 0u) {
+            unlockedKind = static_cast<std::uint16_t>(k);
+            unlockedDoorId = dIdx;
+          } else if (dIdx != unlockedDoorId && lockedKind == 0u) {
+            lockedKind = static_cast<std::uint16_t>(k);
+            lockedDoorId = dIdx;
+            break;
+          }
+        }
+        auto doorProf = loadedPg.profile;
+        std::size_t unlockedCellIdx = 0u, lockedCellIdx = 1u;
+        if (unlockedKind != 0u && lockedKind != 0u) {
+          loadedPg.missionConfig.doorCatalog.specs.clear();
+          mnm::game::DoorRuleSpec uSpec{};
+          uSpec.doorTypeId = unlockedDoorId;
+          uSpec.requiredObjectNum = std::nullopt;
+          mnm::game::DoorRuleSpec lSpec{};
+          lSpec.doorTypeId = lockedDoorId;
+          lSpec.requiredObjectNum = 51;
+          loadedPg.missionConfig.doorCatalog.specs.push_back(uSpec);
+          loadedPg.missionConfig.doorCatalog.specs.push_back(lSpec);
+          std::sort(loadedPg.missionConfig.doorCatalog.specs.begin(),
+                    loadedPg.missionConfig.doorCatalog.specs.end(),
+                    [](const mnm::game::DoorRuleSpec &a, const mnm::game::DoorRuleSpec &b) {
+                      return a.doorTypeId < b.doorTypeId;
+                    });
+          doorProf.initial.native.cells[unlockedCellIdx].kind = unlockedKind;
+          doorProf.initial.native.cells[unlockedCellIdx].flags = 0x0001u;
+          doorProf.initial.native.cells[lockedCellIdx].kind = lockedKind;
+          doorProf.initial.native.cells[lockedCellIdx].flags = 0x0001u;
+        }
+
+        auto pgMission = mnm::encounter::CampaignMissionSession::create(
+            doorProf, pgOpts.seed,
+            mnm::game::ScenarioRunner(loadedPg.script, loadedPg.areas, loadedPg.diplomacy,
+                                      loadedPg.runnerConfig),
+            loadedPg.missionConfig);
+        if (unlockedKind != 0u && lockedKind != 0u) {
+          require((pgMission.continuation().native.cells[unlockedCellIdx].flags & 0x0080u) != 0u,
+                  "0x004879d8 Doors::LoadConfig G08: post-load pass must set 0x0080 on unlocked door tile");
+          require((pgMission.continuation().native.cells[lockedCellIdx].flags & 0x0080u) == 0u,
+                  "0x004879d8 Doors::LoadConfig G08: post-load pass must NOT set 0x0080 on locked door tile");
+        }
+
+        // Now verify #12 ExecutePortal G04: defeating Camulos opens portal with status8cd = 0x37.
+        pgMission.step();
+        const auto *cam = pgMission.findActor("Camulos");
+        require(cam != nullptr, "#12 G04 test: Camulos failed to deploy");
+        const unsigned camSlot = cam->slot;
+        require(pgMission.defeatActor("Camulos"), "#12 G04 test: failed to defeat Camulos");
+        pgMission.step();
+        require(!pgMission.portals().empty() && !pgMission.portals().front().forcedAirbornePortal &&
+                    pgMission.portals().front().entryStarted,
+                "0x00569934 ExecutePortal G04: grounded dead-character portal must capture character");
+        require(pgMission.continuation().maintenance[camSlot].status8cd == 0x37,
+                "0x00569934 ExecutePortal G04: DependentCharacter==PortalCharacter dead capture must set status8cd = 0x37 (55)");
+      }
     }
   }
   std::cout << "native-campaign-mission-test: all checks passed\n";

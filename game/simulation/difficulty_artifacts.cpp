@@ -449,9 +449,13 @@ std::vector<const ArtifactRuleSpec*> ArtifactCatalog::byCategory(ArtifactCategor
 
 ArtifactCatalog buildArtifactCatalog(const assets::ObjectCatalog& objects) {
     ArtifactCatalog out;
-    out.artifacts.reserve(objects.objects.size());
-    for (const auto& obj : objects.objects)
-        out.artifacts.push_back(buildRuleFromObjectSpec(obj));
+    // Exact Chaos.exe 0x005447a1 (ObjectTable::LoadObjectsCfg G01): clamp object count to [0, 500].
+    const std::size_t clampedCount = static_cast<std::size_t>(
+        clampPe32ObjectCount(static_cast<std::int32_t>(
+            std::min<std::size_t>(objects.objects.size(), 1000000u))));
+    out.artifacts.reserve(clampedCount);
+    for (std::size_t i = 0u; i < clampedCount; ++i)
+        out.artifacts.push_back(buildRuleFromObjectSpec(objects.objects[i]));
     std::sort(out.artifacts.begin(), out.artifacts.end(),
               [](const ArtifactRuleSpec& a, const ArtifactRuleSpec& b) {
                   return a.objectId < b.objectId;

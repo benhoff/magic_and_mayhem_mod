@@ -486,6 +486,32 @@ void testPe32FindDropCellAndPedestalTrigger() {
         require(pe32EvaluateSpawnWorldObjectOrTriggerPedestal(req, false, nbs).spawnData76 == 9u,
                 "0x00469170 must preserve +0x76 for type 0x39");
     }
+
+    // 3. #18 0x005446a0 G01..G07: buildArtifactCatalog enforces [0, 500] count cap and
+    //    clamps Data1..Data4 / Occurrence / AnimNum / Weighting on runtime ArtifactCatalog.
+    {
+        mnm::assets::ObjectCatalog oversized;
+        oversized.declaredCount = 512u;
+        oversized.objects.reserve(512u);
+        for (std::uint32_t i = 0u; i < 512u; ++i) {
+            mnm::assets::ObjectSpec spec;
+            spec.id = i;
+            spec.data = {1500.7, -5.0, 250.0, 0.0};
+            spec.occurrence = 200;
+            spec.animNum = 1200;
+            spec.weighting = -10;
+            spec.usedBy = mnm::assets::ObjectUser::wizard;
+            oversized.objects.push_back(spec);
+        }
+        const auto built = buildArtifactCatalog(oversized);
+        require(built.artifacts.size() == 500u,
+                "0x005447a1 G01: buildArtifactCatalog must clamp object count to 500");
+        const auto* first = built.find(0u);
+        require(first && first->data1 == 1000 && first->data2 == 0 && first->data3 == 100 &&
+                    first->initialCharges == 1u && first->occurrence == 100 &&
+                    first->animNum == 999 && first->weighting == 0,
+                "0x005446a0 G02..G07: buildArtifactCatalog must clamp all runtime object fields");
+    }
 }
 
 } // namespace

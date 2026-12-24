@@ -74,6 +74,7 @@ struct MissionPortal {
   std::string exitCharacter;
   std::optional<std::int32_t> exitDelayTicks;
   bool entryStarted = false;
+  bool forcedAirbornePortal = false; // Exact 0x00569934 +0x108 airborne ET 0x3e override
   std::uint32_t entryElapsedTicks = 0;
   std::optional<unsigned> exitingSlot;
   std::uint32_t openedTick = 0;

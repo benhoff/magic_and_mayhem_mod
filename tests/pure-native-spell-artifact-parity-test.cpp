@@ -3834,21 +3834,31 @@ void testStage1DeferredLiveEncounterWiring(const std::filesystem::path &install)
     require(!fireEf.active,
             "0x0048fdd0 valid totem placement must cancel overlapping Fire (58) effect");
 
-    // 4. 0x0050e7a0 / 0x0050f090 / 0x00570a90 live actionAudio simulation cue emission.
+    // 4. 0x0050e7a0 / 0x0050f090 / 0x00570a90 / 0x005705e0 / 0x00570bd0 live actionAudio cue emission.
     const std::size_t cuesBefore = encounter::simulationCues(c).size();
     fx.callbacks.effect(c.world.creatures.at(2), 0x36u, occ); // Redcap cap-dip (54)
-    fx.callbacks.cue(c.world.creatures.at(2), m::ActionCue::interaction, 0u); // Taunt
+    fx.callbacks.cue(c.world.creatures.at(2), m::ActionCue::interaction, 0u); // Taunt (auxArg 1)
+    fx.callbacks.cue(c.world.creatures.at(2), m::ActionCue::idle, 0u);        // Idle (auxArg 4)
+    fx.callbacks.cue(c.world.creatures.at(2), m::ActionCue::remove, 0u);      // Remove (auxArg 5)
     const auto &cuesAfter = encounter::simulationCues(c);
-    require(cuesAfter.size() >= cuesBefore + 2u,
+    require(cuesAfter.size() >= cuesBefore + 4u,
             "combat.cpp callbacks.effect and callbacks.cue must emit actionAudio SimulationCues");
-    const auto &c1 = cuesAfter[cuesAfter.size() - 2u];
-    const auto &c2 = cuesAfter[cuesAfter.size() - 1u];
+    const auto &c1 = cuesAfter[cuesAfter.size() - 4u];
+    const auto &c2 = cuesAfter[cuesAfter.size() - 3u];
+    const auto &c3 = cuesAfter[cuesAfter.size() - 2u];
+    const auto &c4 = cuesAfter[cuesAfter.size() - 1u];
     require(c1.kind == encounter::SimulationCueKind::actionAudio &&
             c1.spellOrCueId == 0x36u && c1.auxArg == 0u,
             "callbacks.effect must emit direct actionAudio cue id 0x36");
     require(c2.kind == encounter::SimulationCueKind::actionAudio &&
             c2.auxArg == 1u && c2.spellOrCueId == unsigned(c.world.creatures.at(2).ai.type),
             "callbacks.cue(interaction) must emit species taunt actionAudio cue");
+    require(c3.kind == encounter::SimulationCueKind::actionAudio &&
+            c3.auxArg == 4u && c3.spellOrCueId == unsigned(c.world.creatures.at(2).ai.type),
+            "0x0050f090 G6: callbacks.cue(idle) must emit species idle actionAudio cue (auxArg 4)");
+    require(c4.kind == encounter::SimulationCueKind::actionAudio &&
+            c4.auxArg == 5u && c4.spellOrCueId == unsigned(c.world.creatures.at(2).ai.type),
+            "0x0050f090 G6: callbacks.cue(remove) must emit species remove actionAudio cue (auxArg 5)");
   });
 }
 
@@ -6319,6 +6329,57 @@ void testCastAdmissibilityAndCombatTailsParity(const std::filesystem::path &inst
     }
     require(sawDiscoveryCue,
             "0x00490e1f G08: aura spell discovery must emit notification cue with auxArg == 5");
+  }
+
+  // 5. #50 0x004e1740 Map::TraceStraightCastRay G04:
+  //    Active Magic Mist (EffectType 0xa / SPELL_77) along a clear ray adds
+  //    SPELL[77].Data1 (ds:0x6becc6) attenuation per entered mist cell, turning a
+  //    clear shot (rc == 0) into out-of-range (rc == 1).
+  {
+    auto prof = makeTestProfile(install, {1, 5}, {{5, 0}, {1, 1}}, {77});
+    auto live = encounter::createLive(prof, 1891);
+    live.mutate([&](cs::Continuation &c) {
+      const auto w0 = c.world.creatures[0].ai.position;
+      const auto d = c.world.dimensions;
+      const int txCell = std::clamp(w0.x + 4, 1, d.x - 2);
+      for (int x = w0.x; x <= txCell; ++x) {
+        for (int z = w0.z; z <= std::min(d.z - 1, w0.z + 2); ++z) {
+          auto &cl = c.native.cells[(std::size_t(z) * std::size_t(d.y) + std::size_t(w0.y)) *
+                                        std::size_t(d.x) +
+                                    std::size_t(x)];
+          cl.kind = 0u;
+          cl.occupant = 0xffffu;
+          cl.flags &= static_cast<std::uint16_t>(~0x4000u);
+        }
+      }
+      const std::array<std::int32_t, 3> tgtFine{
+          txCell * 32 + 16, w0.y * 32 + 16, w0.z * 16 + c.world.creatures[0].aimZ};
+      const int clearRc = encounter::tracePe32StraightCastRay(
+          c, prof, 0u, tgtFine, 160, UINT32_MAX);
+      require(clearRc == 0,
+              "0x004e1740 G04 baseline: unobstructed 4-tile straight ray within range 160 must return 0");
+      auto &ef = c.native.wizards->effects.at(0);
+      ef = {};
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 77u;
+      cs::NativeExtendedEffect ex;
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.owner = 1u;
+      ex.source = 1u;
+      ex.origin = {w0.x + 2, w0.y, w0.z};
+      ex.aim = {w0.x + 2, w0.y, w0.z};
+      ex.radius = 2u;
+      ex.remainingTicks = 60u;
+      ex.trailCells = {{w0.x + 1, w0.y, w0.z}, {w0.x + 2, w0.y, w0.z}, {w0.x + 3, w0.y, w0.z}};
+      ef.extended = std::move(ex);
+      const int mistRc = encounter::tracePe32StraightCastRay(
+          c, prof, 0u, tgtFine, 160, UINT32_MAX);
+      require(mistRc == 1,
+              "0x004e19b7 G04: Magic Mist (SPELL_77) along straight ray must add fog attenuation and return 1 (out of range)");
+      ef.active = false;
+      ef.extended.reset();
+    });
   }
 }
 

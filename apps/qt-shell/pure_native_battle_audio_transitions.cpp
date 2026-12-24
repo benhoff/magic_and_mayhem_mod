@@ -296,7 +296,49 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
             playPe32SoundId(taunts.ids[i], -450, 40u);
           }
         }
-      } else if (cue.spellOrCueId > 0u) {
+      } else if (cue.auxArg == 2u) {
+        // Exact Chaos.exe 0x0050e90a / 0x005170e0 melee strike vocalization.
+        if (cue.emitter.valid) {
+          playSpeciesAt(cue.spellOrCueId, mnm::audio::SpeciesSoundAction::meleeAttack,
+                        makeEmitter(cue.emitter, -450), false);
+        } else {
+          playSpecies(cue.spellOrCueId, mnm::audio::SpeciesSoundAction::meleeAttack, false, -450);
+        }
+      } else if (cue.auxArg == 3u) {
+        // Exact Chaos.exe 0x0050f71c stun/pain flinch vocalization.
+        const auto wizVoice = static_cast<mnm::audio::WizardVoiceStage>(
+            cue.actorSlot == 0u ? after.playerWizardVoice : after.enemyWizardVoice);
+        if (const auto flinchId =
+                mnm::audio::pe32SpeciesFlinchSoundId(cue.spellOrCueId, wizVoice)) {
+          if (cue.emitter.valid) {
+            playSoundIdAt(*flinchId, makeEmitter(cue.emitter, -450),
+                          mnm::audio::AudioChannel::creatures, 40u);
+          } else {
+            playPe32SoundId(*flinchId, -450, 40u);
+          }
+        }
+      } else if (cue.auxArg == 4u) {
+        // Exact Chaos.exe 0x0050f090 action 1 event 3 -> 0x005705e0 species idle sound.
+        if (cue.emitter.valid) {
+          playSpeciesAt(cue.spellOrCueId, mnm::audio::SpeciesSoundAction::idle,
+                        makeEmitter(cue.emitter, -550), false);
+        } else {
+          playSpecies(cue.spellOrCueId, mnm::audio::SpeciesSoundAction::idle, false, -550);
+        }
+      } else if (cue.auxArg == 5u) {
+        // Exact Chaos.exe 0x0050f090 action 19 event 3 -> 0x00570bd0 species remove/death sound.
+        const auto wizVoice = static_cast<mnm::audio::WizardVoiceStage>(
+            cue.actorSlot == 0u ? after.playerWizardVoice : after.enemyWizardVoice);
+        if (const auto deathId =
+                mnm::audio::pe32SpeciesDeathSoundId(cue.spellOrCueId, wizVoice)) {
+          if (cue.emitter.valid) {
+            playSoundIdAt(*deathId, makeEmitter(cue.emitter, -450),
+                          mnm::audio::AudioChannel::creatures, 40u);
+          } else {
+            playPe32SoundId(*deathId, -450, 40u);
+          }
+        }
+      } else if (cue.auxArg == 0u && cue.spellOrCueId > 0u) {
         // Exact Chaos.exe 0x0050e7a0 / 0x005170e0 event-4 melee SFX (419, 279, 1, 125, 252, 198)
         // and 0x0050f090 event-3/6 SFX (54 Redcap cap-dip, 192 Troll eat, 515 Griffin wings).
         if (cue.emitter.valid) {

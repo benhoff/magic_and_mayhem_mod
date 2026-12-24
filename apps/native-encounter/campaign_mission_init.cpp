@@ -36,6 +36,25 @@ CampaignMissionSession::CampaignMissionSession(Profile profile,
       doors_(config_.doorCatalog) {
   initializeBindings();
   syncDiplomacyToSession();
+  // Exact Chaos.exe 0x004879b0..0x004879e5 (Doors::LoadConfig G07/G08):
+  // Post-load full-map scan over all cells marking unlocked door tiles
+  // (TerrainDef[+0xac] != 0xff && DoorDef.ObjectNum == -1) with flags |= 0x0080.
+  if (!profile_.native.terrain.empty() && !config_.doorCatalog.specs.empty()) {
+    session_.mutate([&](cs::Continuation &c) {
+      for (auto &cell : c.native.cells) {
+        if (cell.kind == 0u || cell.kind >= profile_.native.terrain.size())
+          continue;
+        const std::uint8_t doorIdx = std::to_integer<std::uint8_t>(
+            profile_.native.terrain[cell.kind].unknown_98[0x14]);
+        if (doorIdx == 0xffu)
+          continue;
+        if (const auto *spec = config_.doorCatalog.find(doorIdx)) {
+          const std::int32_t objNum = spec->requiredObjectNum.value_or(-1);
+          cell.flags = game::pe32DoorPostLoadTileFlags(cell.flags, true, objNum);
+        }
+      }
+    });
+  }
   initializeChangedLocationSnapshots(session_.continuation());
   for (const auto &obj : session_.continuation().native.worldObjects) {
     if (obj.active)

@@ -1826,6 +1826,8 @@ ScenarioAction ScenarioRunner::fireEvent(std::size_t slotIndex,
         p.portalPosition = ev.portal.portalPosition.value_or(std::string{});
         p.portalLocation = ev.portal.portalLocation.value_or(std::string{});
         p.portalCharacter = ev.portal.portalCharacter.value_or(std::string{});
+        p.dependentCharacter = ev.conditions.dependentCharacter.value_or(std::string{});
+        p.dependentCharacterStatus = ev.conditions.dependentCharacterStatus.value_or(std::string{});
         for (const auto& kv : ev.rawFields) {
             if (equalsIgnoreCase(kv.key, "PortalArtefact") ||
                 equalsIgnoreCase(kv.key, "Artefact")) {

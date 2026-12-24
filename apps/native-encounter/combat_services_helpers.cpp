@@ -637,6 +637,8 @@ void Combat::recordActionCue(const m::AutonomousCreature &a, m::ActionCue cueKin
   //   interaction (0x0050f090 action 6 event 3 -> 0x00570a90 taunt, auxArg = 1)
   //   strike      (0x0050e90a / 0x005170e0 event 3 melee vocalization, auxArg = 2)
   //   pain        (0x0050f71c stun action event 3 pain vocalization, auxArg = 3)
+  //   idle        (0x0050f090 action 1 event 3 -> 0x005705e0 idle sound, auxArg = 4)
+  //   remove      (0x0050f090 action 19 event 3 -> 0x00570bd0 remove/death sound, auxArg = 5)
   unsigned auxKind = 0u;
   if (cueKind == m::ActionCue::interaction)
     auxKind = 1u;
@@ -644,6 +646,10 @@ void Combat::recordActionCue(const m::AutonomousCreature &a, m::ActionCue cueKin
     auxKind = 2u;
   else if (cueKind == m::ActionCue::pain)
     auxKind = 3u;
+  else if (cueKind == m::ActionCue::idle)
+    auxKind = 4u;
+  else if (cueKind == m::ActionCue::remove)
+    auxKind = 5u;
   if (auxKind != 0u) {
     recordSimulationCue(c, {0u, c.native.tick, SimulationCueKind::actionAudio, unsigned(a.ai.type),
                             a.ai.slot, auxKind, a.ai.position});

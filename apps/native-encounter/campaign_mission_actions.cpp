@@ -1862,14 +1862,45 @@ void CampaignMissionSession::applyPortal(std::uint32_t eventId,
   if (!portal.portalCharacter.empty() &&
       !eqIgnoreCase(portal.portalCharacter, config_.playerName)) {
     if (const auto *a = findActor(portal.portalCharacter); a && !a->exited) {
-      // Exact Chaos.exe 0x00493434..0x004934b0: a portal opened directly on a defeated
-      // non-player character (e.g. Camulos in CelticScript1 EVENT_16) captures them and
-      // calls 0x0056c3b0 (EXITED_FROM_BATTLE) after 25 ticks, enabling EVENT_17 / EVENT_21.
-      mp.exitCharacter = a->name;
-      mp.exitDelayTicks = 25;
-      mp.entryStarted = true;
-      mp.entryElapsedTicks = 0;
-      mp.exitingSlot = a->slot;
+      // Exact Chaos.exe 0x00569934 (ScriptManager::ExecutePortal G04):
+      // When DependentCharacter == PortalCharacter && DependentCharacterStatus ==
+      // DEAD_IN_BATTLE (2), run 0x50d060(-1, 3, 0) freeze + set status8cd = 0x37 (55),
+      // and force ET 0x3e (non-capture) when the actor is airborne (+0x108 / flying != 0).
+      const bool depDeadCapture =
+          eqIgnoreCase(portal.dependentCharacter, portal.portalCharacter) &&
+          game::simulation::pe32EvtParseDependentCharStatus(
+              portal.dependentCharacterStatus) ==
+              game::simulation::Pe32EvtDependentCharStatus::DeadInBattle;
+      bool actorAirborne = false;
+      if (a->slot < cont.world.creatures.size()) {
+        actorAirborne = cont.world.creatures[a->slot].ai.flying != 0;
+      }
+      if (depDeadCapture) {
+        session_.mutate([&](cs::Continuation &c) {
+          if (a->slot < c.world.creatures.size()) {
+            auto &cr = c.world.creatures[a->slot];
+            if (cr.ai.active) {
+              cr.mode = 3u;
+              cr.ai.behavior = 8u;
+            }
+          }
+          if (a->slot < c.maintenance.size())
+            c.maintenance[a->slot].status8cd = 0x37;
+        });
+      }
+      if (actorAirborne) {
+        // Exact 0x00569b6c / 0x00569c15: airborne creature forces ET 0x3e instead of direct capture.
+        mp.forcedAirbornePortal = true;
+      } else {
+        // Exact Chaos.exe 0x00493434..0x004934b0: a portal opened directly on a defeated
+        // non-player character (e.g. Camulos in CelticScript1 EVENT_16) captures them and
+        // calls 0x0056c3b0 (EXITED_FROM_BATTLE) after 25 ticks, enabling EVENT_17 / EVENT_21.
+        mp.exitCharacter = a->name;
+        mp.exitDelayTicks = 25;
+        mp.entryStarted = true;
+        mp.entryElapsedTicks = 0;
+        mp.exitingSlot = a->slot;
+      }
     }
   }
   portals_.push_back(mp);

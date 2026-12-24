@@ -30,12 +30,18 @@ struct MpsArtifactSpawn {
   int dataA = 0;
   int dataB = 0;
 };
+struct MpsDoorWallAnimAttachment {
+  cs::model::Cell position{};
+  std::uint32_t sequenceId = 0u;
+};
 struct MpsPlacementSummary {
   std::vector<cs::model::Cell> wizardAnchors;
   std::vector<MpsCreatureSpawn> creatures;
   std::vector<cs::model::Cell> artifacts;
   std::vector<MpsArtifactSpawn> artifactSpawns;
   std::vector<cs::model::Cell> kind6ArtifactAnchors;
+  std::vector<cs::model::Cell> doorWallMarkers;
+  std::vector<MpsDoorWallAnimAttachment> doorWallAnims;
   std::vector<cs::model::Cell> powerPoints;
   unsigned popRngDraws = 0u;
   unsigned wizardStartRngDraws = 0u;
@@ -543,6 +549,10 @@ enum class SimulationCueKind : unsigned {
   // Direct creature action/melee/taunt SFX from 0x0050e7a0, 0x005170e0, 0x0050f090, 0x00570a90.
   // auxArg == 0: spellOrCueId is a direct Sounds.ini sound ID (419, 279, 1, 125, 252, 198, 54, 192, 515).
   // auxArg == 1: spellOrCueId is a creature species ID for 0x00570a90 taunt lookup.
+  // auxArg == 2: spellOrCueId is a creature species ID for 0x0050e90a / 0x005170e0 strike vocalization.
+  // auxArg == 3: spellOrCueId is a creature species ID for 0x0050f71c pain/flinch vocalization.
+  // auxArg == 4: spellOrCueId is a creature species ID for 0x0050f090 action 1 -> 0x005705e0 idle sound.
+  // auxArg == 5: spellOrCueId is a creature species ID for 0x0050f090 action 19 -> 0x00570bd0 remove/death sound.
   actionAudio = 7
 };
 struct SimulationAudioCue {

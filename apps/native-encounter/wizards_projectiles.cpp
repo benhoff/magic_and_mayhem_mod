@@ -1290,6 +1290,38 @@ int tracePe32StraightCastRay(const cs::Continuation &c, const Profile &profile,
       curCx = ncx;
       curCy = ncy;
       curCz = ncz;
+      // Exact Chaos.exe 0x004e19b7 (Map::TraceStraightCastRay G04):
+      // Active Magic Mist (EffectType 0xa / SPELL_77) covering the entered cell
+      // adds ds:0x6becc6 (SPELL[77].Data1, default 100) to distSteps.
+      if (c.native.wizards) {
+        const std::int32_t mistPenalty =
+            (77u < profile.spellCfg.size() && profile.spellCfg[77].loaded &&
+             profile.spellCfg[77].data1 > 0)
+                ? profile.spellCfg[77].data1
+                : game::kPe32MagicMistLosPenalty;
+        for (const auto &ef : c.native.wizards->effects) {
+          if (!ef.active || ef.spell != 77u || !ef.extended)
+            continue;
+          const auto &ex = *ef.extended;
+          bool inMist = false;
+          if (!ex.trailCells.empty()) {
+            for (const auto &mc : ex.trailCells) {
+              if (mc.x == curCx && mc.y == curCy && std::abs(mc.z - curCz) <= 2) {
+                inMist = true;
+                break;
+              }
+            }
+          } else {
+            const int dx = game::pe32TorusSignedDelta(curCx, ex.aim.x, dims.x);
+            const int dy = game::pe32TorusSignedDelta(curCy, ex.aim.y, dims.y);
+            const int r = int(std::max(1u, ex.radius));
+            if (dx * dx + dy * dy <= r * r && std::abs(curCz - ex.aim.z) <= 2)
+              inMist = true;
+          }
+          if (inMist)
+            distSteps += mistPenalty;
+        }
+      }
     }
     if (curCx == endCx && curCy == endCy && curCz == endCz)
       return 0;

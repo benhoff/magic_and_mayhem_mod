@@ -182,6 +182,11 @@ void buildMpsSummaryAndProjectMap(DecodedRealmBattleInputs &d, Profile &p) {
           summary.artifactSpawns.push_back({pos, unsigned(std::max(0, item.parameters[0])),
                                             item.parameters[1], item.parameters[2],
                                             item.parameters[3]});
+          // Exact Chaos.exe 0x004f0015 (Map::DeployQuickBattleArtefacts G04):
+          // Record non-kind-6 objectId == 0x32 (50) markers for 4-way door-wall
+          // animation attachment probing in realm_battle_arena_setup.cpp.
+          if (item.parameters[0] == 0x32)
+            summary.doorWallMarkers.push_back(pos);
         }
       } else if (rawKind == 6) {
         fallbackKind6PoPs.push_back(pos);

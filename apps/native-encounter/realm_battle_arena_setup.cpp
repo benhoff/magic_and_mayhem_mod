@@ -870,6 +870,48 @@ void placeActorsAndFinalizeBattle(DecodedRealmBattleInputs &d, Profile &p) {
     }
   }
 
+  // Exact Chaos.exe 0x004f0011..0x004f0103 (Map::DeployQuickBattleArtefacts G04):
+  // Probe 4 cardinal neighbors (0x5e4380) around objectId == 0x32 markers for
+  // flags_b0 & 0x10 wall pairs on z and z+1, selecting doors.ani sequence (+8 for 0xc9..0xcc).
+  if (p.mps && !p.mps->doorWallMarkers.empty() && !p.native.terrain.empty() &&
+      dims.x > 0 && dims.y > 0 && dims.z > 0) {
+    constexpr int kCardDx[4] = {0, 1, 0, -1};
+    constexpr int kCardDy[4] = {-1, 0, 1, 0};
+    for (const auto &marker : p.mps->doorWallMarkers) {
+      if (marker.x < 0 || marker.x >= dims.x || marker.y < 0 || marker.y >= dims.y ||
+          marker.z < 0 || marker.z + 1 >= dims.z) {
+        continue;
+      }
+      std::array<bool, 4> wallPairs{};
+      std::array<std::uint16_t, 4> upperTiles{};
+      for (std::size_t dir = 0u; dir < 4u; ++dir) {
+        const int nx = (marker.x + kCardDx[dir] + dims.x) % dims.x;
+        const int ny = (marker.y + kCardDy[dir] + dims.y) % dims.y;
+        const std::size_t idx0 =
+            (std::size_t(marker.z) * std::size_t(dims.y) + std::size_t(ny)) *
+                std::size_t(dims.x) +
+            std::size_t(nx);
+        const std::size_t idx1 =
+            (std::size_t(marker.z + 1) * std::size_t(dims.y) + std::size_t(ny)) *
+                std::size_t(dims.x) +
+            std::size_t(nx);
+        if (idx0 >= p.initial.native.cells.size() || idx1 >= p.initial.native.cells.size())
+          continue;
+        const std::uint16_t k0 = p.initial.native.cells[idx0].kind;
+        const std::uint16_t k1 = p.initial.native.cells[idx1].kind;
+        upperTiles[dir] = k1;
+        if (k0 < p.native.terrain.size() && k1 < p.native.terrain.size() &&
+            (p.native.terrain[k0].flags_b0 & 0x10u) != 0u &&
+            (p.native.terrain[k1].flags_b0 & 0x10u) != 0u) {
+          wallPairs[dir] = true;
+        }
+      }
+      if (const auto seq = game::pe32SelectQuickBattleDoorWallAnimSequence(wallPairs, upperTiles)) {
+        p.mps->doorWallAnims.push_back({marker, *seq});
+      }
+    }
+  }
+
   // Exact Chaos.exe 0x004eff00 Map::DeployQuickBattleArtefacts:
   // When Quick-Battle / Multiplayer placement rules are provided, deploy weighted
   // WorldObjects (objects.cfg 0..96 Weighting) across kind==6 candidate anchors plus

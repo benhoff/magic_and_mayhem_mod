@@ -288,6 +288,8 @@ struct ScenarioPortalAction {
     std::string portalPosition;
     std::string portalLocation;
     std::string portalCharacter;
+    std::string dependentCharacter;
+    std::string dependentCharacterStatus;
     std::optional<std::int32_t> portalArtefact;
     std::optional<Point> resolvedLocation;
     std::optional<std::int32_t> countdown;
