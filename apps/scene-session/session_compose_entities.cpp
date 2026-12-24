@@ -281,7 +281,8 @@ void SceneSession::ComposeContext::composeEntitiesAndEffects() {
            detail::narrow(std::int64_t(layer.priority) + visitPriority)}, camera.view);
       const int drawX = detail::narrow(std::int64_t(anchorX) + offset.x);
       const int drawY = detail::narrow(std::int64_t(anchorY) + offset.y);
-      if (entity.effectDraw) {
+      if (entity.effectDraw ||
+          (layer.kind == 2 && resourceId.kind == assets::ResourceKind::effect)) {
         const auto *effSprite = std::get_if<assets::Sprite>(&resource.image);
         const bool effClipped = effSprite && !effSprite->frames.at(frame).empty() &&
             (std::int64_t(drawX) - effSprite->frames.at(frame).originX < viewport.left ||

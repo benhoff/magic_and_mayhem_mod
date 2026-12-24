@@ -507,6 +507,8 @@ int main(int argc, char **argv) try {
       for (unsigned t = 0; t < 96; ++t) {
         s6Scene.step();
         ++totalFrames;
+        require(s6Scene.lastVfxStats().beams == 0u,
+                "Storm Lightning (88) must not emit fallback 2D VfxBeam when Pe32LightningPool is active");
         if (s6Scene.activePe32LightningSegmentCount() > 0u &&
             s6Scene.lastVfxStats().pe32LightningDraws > 0u) {
           sawPe32LightningDraws = true;

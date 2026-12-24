@@ -52,6 +52,21 @@ struct NativeSceneSourceBindings {
     std::vector<FrameStep> sustain;
     std::vector<FrameStep> winddown;
   };
+  // Exact Chaos.exe 0x004fb43d..0x004fb4ef + 0x0052b2e8..0x0052b350:
+  // effectani.cfg [ANI_6] (EFFECTS3, TRANSPARENT printer = 2):
+  //   index 0 -> seq 2 (normal creatures including wizards),
+  //   index 1 -> seq 3 (small creatures: species 1 and 15).
+  struct BurningFlameVisual {
+    struct FrameStep {
+      std::uint32_t frame = 0;
+      int dx = 0;
+      int dy = 0;
+    };
+    assets::ResourceId resource;
+    std::uint32_t sequence = 0;
+    std::uint32_t printer = 2;
+    std::vector<FrameStep> steps;
+  };
   struct TransientEffectSpriteVisual {
     std::uint32_t slotId = 0;
     std::uint32_t generation = 1;
@@ -89,7 +104,12 @@ struct NativeSceneSourceBindings {
   std::array<unsigned, 28> flyingHeights{};
   std::array<bool, 28> naturalFlyers{};
   std::array<std::optional<LevitatePlatformVisual>, 2> levitatePlatformVisuals{};
+  // Exact Chaos.exe Effect::Init(0x0e) (0x004952be..0x0049534a):
+  // [ANI_6] (EFFECTS3, TRANSPARENT) seq 0..3 indexed by tile flammability tier.
+  std::array<std::optional<EffectAniVisual>, 4> fireFlameVisuals{};
+  std::array<std::optional<BurningFlameVisual>, 2> burningFlameVisuals{};
   std::vector<std::int16_t> terrainHeights;
+  std::vector<std::uint16_t> terrainFlammability;
   std::array<reconstruction::AttachmentPoint, 28> overlayPoints{};
   std::array<std::optional<unsigned>, 28> secondaryAuxiliary{};
   std::array<std::optional<reconstruction::CreatureSpecialView>, 28> special{};

@@ -929,6 +929,10 @@ public:
   bool hasDepthSortedObjectSprite(unsigned objectType) const;
   bool hasAuthenticSpellEffectSprite(unsigned spellId) const;
   bool hasDepthSortedSpellEffectSprite(unsigned spellId) const;
+  bool hasAuthenticBurningFlameSprite() const {
+    return bindings_.burningFlameVisuals[0].has_value() &&
+           !bindings_.burningFlameVisuals[0]->steps.empty();
+  }
   std::string worldObjectDisplayName(unsigned objectType) const;
 };
 } // namespace mnm::scene

@@ -397,18 +397,18 @@ void paintWorldProjectedOverlays(QPainter &painter,
         break;
       }
       case command_session::NativeExtendedEffectKind::bombardment: {
-        if (gpuVfx || !allowEffectCell(ex.aim.x, ex.aim.y))
+        // Storm Lightning (88) has no ground ellipse or fixed center bolt in Chaos.exe.
+        if (gpuVfx || e.spell == 88u || !allowEffectCell(ex.aim.x, ex.aim.y))
           break;
         const QPointF center = projectCell(ex.aim);
         if (!onScreen(center))
           break;
-        const bool storm = e.spell == 88;
-        const QColor tint = storm ? QColor("#7ce2ff") : QColor("#ff6b2e");
+        const QColor tint("#ff6b2e");
         const double rx = std::clamp(double(ex.radius) * 18.0, 28.0, 150.0);
         painter.setBrush(QColor(tint.red(), tint.green(), tint.blue(), 46));
         painter.setPen(QPen(tint, 2.0));
         painter.drawEllipse(center, rx, rx * 0.5);
-        // Falling meteor / lightning streak.
+        // Falling meteor streak.
         const QPointF sky(center.x() - 24.0 + double(pulse) * 3.0, center.y() - 72.0);
         painter.setPen(QPen(QColor("#fff3c4"), 3.0, Qt::SolidLine, Qt::RoundCap));
         painter.drawLine(sky, center);

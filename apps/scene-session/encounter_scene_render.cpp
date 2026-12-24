@@ -140,6 +140,12 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
         for (const auto &e : c.native.wizards->effects) {
           if (!e.active)
             continue;
+          // Storm Lightning (SPELL_88, ET 0x09 -> [FXA_9]) has LightSourceDiameter = 0
+          // in effects.cfg; only child SPELL_72 bolts ([FXA_21], diameter 10) emit light.
+          if (e.extended && e.spell == 88u &&
+              e.extended->kind == command_session::NativeExtendedEffectKind::bombardment) {
+            continue;
+          }
           int lx = 0, ly = 0, lz = 0;
           if (e.placement.active) {
             lx = static_cast<int>(e.placement.units[0]) / 32;
@@ -154,8 +160,15 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
           }
           int radiusTiles = 6;
           if (!effectTypeCatalog_.effects.empty()) {
+            const std::uint32_t fxaType =
+                e.placement.type != 0u
+                    ? e.placement.type
+                    : ((e.extended &&
+                        e.extended->kind == command_session::NativeExtendedEffectKind::lightning)
+                           ? 21u
+                           : 0u);
             const auto meta =
-                render::resolveEffectRenderMetadata(e.placement.type, effectTypeCatalog_, 16);
+                render::resolveEffectRenderMetadata(fxaType, effectTypeCatalog_, 16);
             if (meta.lightRadiusPixels > 0)
               radiusTiles = std::clamp(meta.lightRadiusPixels / 12, 2, 14);
           }
@@ -315,7 +328,7 @@ void EncounterScene::redraw(SceneFramePlan next,
       (inWorldSpellVfx_ && pe32Particles_) ? &*pe32Particles_ : nullptr,
       (inWorldSpellVfx_ && pe32MagicMist_ && pe32MagicMist_->active()) ? &*pe32MagicMist_ : nullptr,
       powerSites.empty() ? nullptr : &powerSites,
-      (inWorldSpellVfx_ && pe32Lightning_ && pe32Lightning_->activeCount() > 0u) ? &*pe32Lightning_ : nullptr);
+      (inWorldSpellVfx_ && pe32Lightning_) ? &*pe32Lightning_ : nullptr);
   if (inWorldSpellVfx_ && !bloodSplatters_.empty() && dims.x > 0 && dims.y > 0) {
     static const render::Image kBloodBright{
         2, 2,

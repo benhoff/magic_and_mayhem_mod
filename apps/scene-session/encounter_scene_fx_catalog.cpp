@@ -427,6 +427,75 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
           }
         }
 
+        // 1g. Bind authentic Chaos.exe ground Fire (Effect::Init(0x0e) @ 0x004952be..0x0049534a)
+        //     and burning-creature flames (0x004fb43d..0x004fb4ef + 0x0052b2e8..0x0052b350):
+        //     effectani.cfg [ANI_6] (EFFECTS3, base seq 0, SpritePrinter = TRANSPARENT (2)):
+        //       seq 0 (flam >= 48), seq 1 (20..47), seq 2 (5..19 & normal burning creatures),
+        //       seq 3 (< 5 & small burning creatures species 1 & 15).
+        constexpr std::size_t kFireFlameAniOrdinal = 6u;
+        if (kFireFlameAniOrdinal < effectCatalog.recipes.entries.size()) {
+          const auto &fireCfg = effectCatalog.recipes.entries[kFireFlameAniOrdinal];
+          if (fireCfg.assetIndex < sharedAnims.size()) {
+            const auto &fireAnim = *sharedAnims[fireCfg.assetIndex];
+            const assets::ResourceId fireRes{assets::ResourceKind::effect,
+                                             "effects" + std::to_string(fireCfg.assetIndex)};
+            const bool fireReg = std::any_of(
+                bindings_.animations.begin(), bindings_.animations.end(),
+                [&](const assets::ResourceId &id) {
+                  return id.kind == fireRes.kind && id.name == fireRes.name;
+                });
+            if (fireReg) {
+              for (std::uint32_t tier = 0u; tier < 4u; ++tier) {
+                const std::uint32_t seq = fireCfg.sequence + tier;
+                if (std::size_t(seq) + 1u >= fireAnim.starts.size())
+                  continue;
+                const auto first = fireAnim.starts[seq];
+                const auto end = fireAnim.starts[seq + 1u];
+                if (end <= first || end > fireAnim.records.size())
+                  continue;
+                std::vector<assets::AnimationRecord> recs(
+                    fireAnim.records.begin() + first, fireAnim.records.begin() + end);
+                reconstruction::NoCdAnimationController ctrl(recs);
+                ctrl.start(false);
+                NativeSceneSourceBindings::EffectAniVisual vis;
+                vis.resource = fireRes;
+                vis.sequence = seq;
+                vis.printer = fireCfg.printer; // 2 = TRANSPARENT (4-pass 0x57e8e0)
+                vis.lit = false;
+                vis.liftZ = 16;
+                NativeSceneSourceBindings::BurningFlameVisual burnVis;
+                burnVis.resource = fireRes;
+                burnVis.sequence = seq;
+                burnVis.printer = fireCfg.printer;
+                for (unsigned step = 0u; step < 64u; ++step) {
+                  const std::int32_t ev = ctrl.tick();
+                  if (ctrl.state().forward.displayedRecord.has_value()) {
+                    const std::uint32_t recIdx = *ctrl.state().forward.displayedRecord;
+                    vis.cycleStates.push_back(ctrl.state());
+                    if (recIdx < recs.size() && recs[recIdx].argument >= 0) {
+                      std::int32_t dx = 0, dy = 0;
+                      std::memcpy(&dx, &recs[recIdx].metadata[0], sizeof(dx));
+                      std::memcpy(&dy, &recs[recIdx].metadata[1], sizeof(dy));
+                      burnVis.steps.push_back(
+                          {static_cast<std::uint32_t>(recs[recIdx].argument), int(dx), int(dy)});
+                    }
+                  }
+                  if (ev == 1 || !ctrl.state().forward.active)
+                    break;
+                }
+                if (!vis.cycleStates.empty())
+                  bindings_.fireFlameVisuals[tier] = std::move(vis);
+                if (!burnVis.steps.empty()) {
+                  if (tier == 2u)
+                    bindings_.burningFlameVisuals[0] = std::move(burnVis);
+                  else if (tier == 3u)
+                    bindings_.burningFlameVisuals[1] = std::move(burnVis);
+                }
+              }
+            }
+          }
+        }
+
         // 2. Bind authentic effectani.cfg sprites for extended wizard spells via selectEffectAnimation.
         auto bindExtendedSpell = [&](unsigned spellId, unsigned phase, std::uint32_t ordinal,
                                      int liftZ = 16) {
@@ -467,23 +536,34 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
         bindExtendedSpell(44u, 0u, reconstruction::selectEffectAnimation(0u, 44u, noClasses, UINT32_MAX, noClasses), 16); // Earthbind -> ANI_71
         bindExtendedSpell(50u, 0u, reconstruction::selectEffectAnimation(0u, 50u, noClasses, UINT32_MAX, noClasses), 16); // Lure -> ANI_30
         bindExtendedSpell(54u, 0u, reconstruction::selectEffectAnimation(0u, 54u, noClasses, UINT32_MAX, noClasses), 16); // Subversion -> ANI_75
-        bindExtendedSpell(58u, 0u, reconstruction::selectEffectAnimation(0u, 58u, noClasses, UINT32_MAX, noClasses), 16); // Fire -> ANI_59
+        // Fire (58, EffectType 0x0e @ 0x004952be): authentic [ANI_6] (EFFECTS3 seq 0..3,
+        // TRANSPARENT 4-pass flame) instead of opaque ANI_59.
+        if (bindings_.fireFlameVisuals[2].has_value()) {
+          authenticSpellIds_.insert(58u);
+          bindings_.extendedSpellVisuals[58u] = *bindings_.fireFlameVisuals[2];
+        } else {
+          bindExtendedSpell(58u, 0u, 6u, 16);
+        }
         bindExtendedSpell(68u, 0u, reconstruction::selectEffectAnimation(0u, 68u, noClasses, UINT32_MAX, noClasses), 16); // Sloth -> ANI_87
         bindExtendedSpell(74u, 0u, reconstruction::selectEffectAnimation(0u, 74u, noClasses, UINT32_MAX, noClasses), 16); // Iron Skin -> ANI_34
         bindExtendedSpell(77u, 0u, reconstruction::selectEffectAnimation(0u, 77u, noClasses, UINT32_MAX, noClasses), 16); // Magic Mist -> ANI_28
         bindExtendedSpell(79u, 0u, reconstruction::selectEffectAnimation(0u, 79u, noClasses, UINT32_MAX, noClasses), 16); // Lucifer's Farewell -> ANI_70
         bindExtendedSpell(82u, 0u, reconstruction::selectEffectAnimation(0u, 82u, noClasses, UINT32_MAX, noClasses), 16); // Haste -> ANI_69
         // Totems (ANI_24/25/26 in EFFECTS6 seq 178..180), Tornado (ANI_9/10),
-        // Lightning / Chain / Storm (ANI_60/66 in EFFECTS7), Judgement (ANI_72 in EFFECTS9)
+        // Judgement (ANI_72 in EFFECTS9).
+        // Lightning (72, ET 0x15 @ 0x00495415), Chain Lightning (87, ET 0x30 @ 0x00495e7a),
+        // and Storm Lightning (88, ET 0x09 @ 0x0049578f) all call 0x00464c80 in Chaos.exe
+        // to clear their sprite animation and render strictly via the 3D fractal midpoint-
+        // displacement lightning pool (0x004e08a0 / 0x00491810 / 0x004918b0).
         bindExtendedSpell(69u, 0u, 24u, 16); // Totem of Life -> ANI_24 (Law)
         bindExtendedSpell(70u, 0u, 25u, 16); // Guardian -> ANI_25 (Neutral)
         bindExtendedSpell(91u, 0u, 26u, 16); // Totem of Fear -> ANI_26 (Chaos)
         bindExtendedSpell(92u, 0u, 24u, 16); // Lorelei -> ANI_24 (Law)
         bindExtendedSpell(75u, 1u, 9u, 16);  // Tornado spinup -> ANI_9
         bindExtendedSpell(75u, 0u, 10u, 16); // Tornado loop -> ANI_10
-        bindExtendedSpell(72u, 0u, 60u, 16); // Lightning -> ANI_60
-        bindExtendedSpell(87u, 0u, 66u, 16); // Chain Lightning -> ANI_66
-        bindExtendedSpell(88u, 0u, 66u, 16); // Storm Lightning -> ANI_66
+        authenticSpellIds_.insert(72u);      // Lightning -> 3D Pe32LightningPool
+        authenticSpellIds_.insert(87u);      // Chain Lightning -> 3D Pe32LightningPool
+        authenticSpellIds_.insert(88u);      // Storm Lightning -> 3D Pe32LightningPool
         bindExtendedSpell(81u, 0u, 72u, 16); // Judgement -> ANI_72
         // Non-extended authentic spells (Cure=41, Blood Lust=42, Magic Sphere=73)
         for (unsigned nonExtSpell : {41u, 42u, 73u}) {
@@ -977,7 +1057,7 @@ void EncounterScene::populateArtAtlasEffectSpecs() {
   addSpellAtlas(44u, reconstruction::selectEffectAnimation(0u, 44u, noClasses, UINT32_MAX, noClasses));
   addSpellAtlas(50u, reconstruction::selectEffectAnimation(0u, 50u, noClasses, UINT32_MAX, noClasses));
   addSpellAtlas(54u, reconstruction::selectEffectAnimation(0u, 54u, noClasses, UINT32_MAX, noClasses));
-  addSpellAtlas(58u, reconstruction::selectEffectAnimation(0u, 58u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(58u, 6u); // Fire -> ANI_6 (EFFECTS3 TRANSPARENT flame)
   addSpellAtlas(68u, reconstruction::selectEffectAnimation(0u, 68u, noClasses, UINT32_MAX, noClasses));
   addSpellAtlas(69u, 24u);
   addSpellAtlas(70u, 25u);

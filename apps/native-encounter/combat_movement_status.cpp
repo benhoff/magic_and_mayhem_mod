@@ -170,15 +170,46 @@ void Combat::checkStepTileFireAndCrush(m::AutonomousCreature &a) {
     const unsigned burnTime =
         a.ai.type < p->native.types.size() ? p->native.types[a.ai.type].burnTime : 0u;
     if (burnTime > 0u) {
+      const auto dims = c.world.dimensions;
+      const int w = std::max(1, int(a.width));
+      const bool wrapToroidal = p->navigationSeal.empty();
+      auto overlapsFireCell = [&](const m::Cell &fc) -> bool {
+        // Exact Chaos.exe 0x0049519a..0x004951f4 + 0x0051aa30:
+        // Fire marks (fc.x, fc.y, fc.z) and (fc.x, fc.y, fc.z + 1) above solid ground,
+        // igniting only when a creature steps directly onto a burning cell (never adjacent).
+        if (a.ai.position.z != fc.z && a.ai.position.z != fc.z + 1)
+          return false;
+        for (int oy = 0; oy < w; ++oy) {
+          for (int ox = 0; ox < w; ++ox) {
+            const int fx = wrapToroidal && dims.x > 0
+                               ? r::normalize_coordinate(a.ai.position.x + ox, dims.x)
+                               : (a.ai.position.x + ox);
+            const int fy = wrapToroidal && dims.y > 0
+                               ? r::normalize_coordinate(a.ai.position.y + oy, dims.y)
+                               : (a.ai.position.y + oy);
+            if (fx == fc.x && fy == fc.y)
+              return true;
+          }
+        }
+        return false;
+      };
       for (const auto &ef : c.native.wizards->effects) {
         if (!ef.active || ef.spell != 58u || !ef.extended ||
             ef.extended->kind != cs::NativeExtendedEffectKind::persistentZone)
           continue;
         const auto &ex = *ef.extended;
-        const int dx = a.ai.position.x - ex.aim.x;
-        const int dy = a.ai.position.y - ex.aim.y;
-        const int r = int(std::max(1u, ex.radius));
-        if (dx * dx + dy * dy <= r * r && std::abs(a.ai.position.z - ex.aim.z) <= 2) {
+        bool onFireTile = false;
+        if (!ex.trailCells.empty()) {
+          for (const auto &fc : ex.trailCells) {
+            if (overlapsFireCell(fc)) {
+              onFireTile = true;
+              break;
+            }
+          }
+        } else {
+          onFireTile = overlapsFireCell(ex.aim);
+        }
+        if (onFireTile) {
           auto &mt = c.maintenance.at(a.ai.slot);
           mt.status744 = std::max(mt.status744, burnTime);
           mt.status748 =

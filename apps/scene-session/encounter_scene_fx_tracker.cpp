@@ -345,8 +345,9 @@ void EncounterScene::trackExtendedEffectAndProjectileVisuals(
       // 0x00491810 sky strike & 0x004918b0 entity arc) for Lightning (72),
       // Chain Lightning (87), Storm Lightning (88), and Bolt Lightning (100).
       if (pe32Lightning_) {
-        auto cellToSub = [](const command_session::model::Cell &c) -> render::Pe32SubTilePos {
-          return {c.x * 32 + 16, c.y * 32 + 16, std::max(0, c.z * 16 + 12)};
+        auto cellToSub = [](const command_session::model::Cell &c,
+                            int zOffset) -> render::Pe32SubTilePos {
+          return {c.x * 32 + 16, c.y * 32 + 16, std::max(0, c.z * 16 + zOffset)};
         };
         auto lightningRng = [&]() -> std::uint32_t {
           pe32ParticleRng_ = pe32ParticleRng_ * 1103515245u + 12345u;
@@ -356,13 +357,26 @@ void EncounterScene::trackExtendedEffectAndProjectileVisuals(
         const unsigned prevApplied = newlySeen ? 0u : prevIt->second.appliedCount;
         const std::size_t prevTrail = newlySeen ? 0u : prevIt->second.trailCount;
         if (ex.kind == command_session::NativeExtendedEffectKind::lightning) {
-          if (ef.spell == 72u && (newlySeen || ex.appliedCount > prevApplied)) {
-            const auto impactCell =
-                (ex.target < state.world.creatures.size())
-                    ? state.world.creatures[ex.target].ai.position
-                    : ex.aim;
-            if (pe32Lightning_->spawnSkyStrike(cellToSub(impactCell), 4, true, lightningRng))
-              ++totalPe32LightningBoltsSpawned_;
+          if (ef.spell == 72u) {
+            // Exact Chaos.exe 0x00497c12..0x00497cb8 + 0x00491810:
+            // ET 0x15 Lightning flashes SPELL[72].SpellStrength (3) crackling forked
+            // sky strikes during its 6-tick descent (pulseCounter 0, 2, 4; lifetime=2)
+            // before dealing damage and morphing into ground Fire on tick 6.
+            const bool cracklePulse =
+                newlySeen ||
+                (dt > 0u && !ex.resolved &&
+                 (ex.pulseCounter == 2u || ex.pulseCounter == 4u)) ||
+                ex.appliedCount > prevApplied;
+            if (cracklePulse) {
+              const bool hitCreature = (ex.target < state.world.creatures.size());
+              const auto impactCell =
+                  hitCreature ? state.world.creatures[ex.target].ai.position : ex.aim;
+              const int zOff = hitCreature ? 12 : 16; // top surface of solid ground tile
+              if (pe32Lightning_->spawnSkyStrike(
+                      cellToSub(impactCell, zOff), 2, true, lightningRng)) {
+                ++totalPe32LightningBoltsSpawned_;
+              }
+            }
           } else if ((ef.spell == 87u || ef.spell == 100u) &&
                      (newlySeen || ex.trailCells.size() > prevTrail ||
                       ex.appliedCount > prevApplied)) {
@@ -372,22 +386,27 @@ void EncounterScene::trackExtendedEffectAndProjectileVisuals(
                 const auto fromCell = (ti == 0u) ? ex.origin : ex.trailCells[ti - 1u];
                 const auto toCell = ex.trailCells[ti];
                 if (pe32Lightning_->spawnEntityArc(
-                        cellToSub(fromCell), cellToSub(toCell), 5, 0, 0, 0, 4, 32, lightningRng)) {
+                        cellToSub(fromCell, 12), cellToSub(toCell, 12),
+                        5, 0, 0, 0, 4, 32, lightningRng)) {
                   ++totalPe32LightningBoltsSpawned_;
                 }
               }
             } else if (newlySeen) {
               if (pe32Lightning_->spawnEntityArc(
-                      cellToSub(ex.origin), cellToSub(ex.aim), 5, 0, 0, 0, 4, 32, lightningRng)) {
+                      cellToSub(ex.origin, 12), cellToSub(ex.aim, 12),
+                      5, 0, 0, 0, 4, 32, lightningRng)) {
                 ++totalPe32LightningBoltsSpawned_;
               }
             }
           }
         } else if (ex.kind == command_session::NativeExtendedEffectKind::bombardment &&
                    ef.spell == 88u &&
+                   !state.native.wizards->economy.originalRules &&
                    ((newlySeen && ex.appliedCount > 0u) || ex.appliedCount > prevApplied)) {
+          // Non-originalRules fallback only: in originalRules mode each Storm strike
+          // allocates a real child SPELL_72 (ET 0x15) effect that owns the sky strike.
           const auto strikeCell = ex.trailCells.empty() ? ex.aim : ex.trailCells.back();
-          if (pe32Lightning_->spawnSkyStrike(cellToSub(strikeCell), 5, true, lightningRng))
+          if (pe32Lightning_->spawnSkyStrike(cellToSub(strikeCell, 16), 3, true, lightningRng))
             ++totalPe32LightningBoltsSpawned_;
         }
       }

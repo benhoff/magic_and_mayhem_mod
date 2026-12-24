@@ -295,50 +295,37 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
         break;
       }
       case command_session::NativeExtendedEffectKind::bombardment: {
+        const bool storm = e.spell == 88u;
+        // Exact Chaos.exe EffectType 0x09 (SPELL_88 Storm Lightning, 0x0049578f):
+        // Storm Lightning has NO ground ellipse and NO fixed center bolt; individual
+        // strikes spawn child SPELL_72 (ET 0x15) 3D fractal bolts via Pe32LightningPool.
+        if (storm)
+          break;
         if (!allowEffectCell(ex.aim.x, ex.aim.y))
           break;
         const auto [cx, cy] = projectCell(ex.aim);
         if (!pointNearViewport(cx, cy, viewport, 180.0f))
           break;
-        const bool storm = e.spell == 88u;
-        const render::Rgb8 rim = storm ? render::Rgb8{124, 226, 255} : render::Rgb8{255, 108, 46};
-        const render::Rgb8 fill = storm ? render::Rgb8{72, 168, 220} : render::Rgb8{210, 64, 20};
+        const render::Rgb8 rim{255, 108, 46};
+        const render::Rgb8 fill{210, 64, 20};
         const float rx = std::clamp(static_cast<float>(ex.radius) * 18.0f, 28.0f, 150.0f);
         frame.groundRings.push_back(
             render::makeHazardRing(cx, cy, rx, rx * 0.5f, rim, fill, hazardPhase));
         const float skyX = cx - 26.0f + static_cast<float>(tick & 7u) * 3.5f;
         const float skyY = cy - 78.0f;
-        if (storm) {
-          if (!suppressFallbackLightningBeams) {
-            render::VfxBeam bolt;
-            bolt.x0 = skyX;
-            bolt.y0 = skyY;
-            bolt.x1 = cx;
-            bolt.y1 = cy;
-            bolt.coreColor = render::Rgb8{240, 252, 255};
-            bolt.glowColor = render::Rgb8{96, 212, 255};
-            bolt.coreRadius = 1.6f;
-            bolt.glowRadius = 4.6f;
-            bolt.jaggedness = 10.0f;
-            bolt.segments = 7u;
-            bolt.seed = static_cast<std::uint32_t>((tick + 1u) * 7919u + ei * 53u);
-            frame.beams.push_back(bolt);
-          }
-        } else {
-          render::VfxProjectileTrail meteor;
-          meteor.tailX = skyX;
-          meteor.tailY = skyY;
-          meteor.headX = cx;
-          meteor.headY = cy;
-          meteor.headColor = render::Rgb8{255, 244, 196};
-          meteor.tailColor = render::Rgb8{255, 92, 24};
-          meteor.headRadius = 6.5f;
-          meteor.tailRadius = 1.8f;
-          meteor.intensity = 255u;
-          meteor.seed = static_cast<std::uint32_t>((tick + 1u) * 3571u + ei * 41u);
-          meteor.sparks = true;
-          frame.projectiles.push_back(meteor);
-        }
+        render::VfxProjectileTrail meteor;
+        meteor.tailX = skyX;
+        meteor.tailY = skyY;
+        meteor.headX = cx;
+        meteor.headY = cy;
+        meteor.headColor = render::Rgb8{255, 244, 196};
+        meteor.tailColor = render::Rgb8{255, 92, 24};
+        meteor.headRadius = 6.5f;
+        meteor.tailRadius = 1.8f;
+        meteor.intensity = 255u;
+        meteor.seed = static_cast<std::uint32_t>((tick + 1u) * 3571u + ei * 41u);
+        meteor.sparks = true;
+        frame.projectiles.push_back(meteor);
         break;
       }
       case command_session::NativeExtendedEffectKind::terrainEdit: {
@@ -617,19 +604,34 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
           if (!allowEffectCell(ex.aim.x, ex.aim.y))
             break;
           const auto [ax, ay] = projectCell(ex.aim);
-          pushLight(ax, ay - 10, resolveRadius(fxaId, 68), render::Rgb8{120, 212, 255}, 102u);
+          const std::uint32_t boltFxa = fxaId ? fxaId : 21u; // [FXA_21] LightSourceDiameter = 10
+          pushLight(ax, ay - 10, resolveRadius(boltFxa, 68), render::Rgb8{120, 212, 255}, 102u);
           break;
         }
         case command_session::NativeExtendedEffectKind::bombardment: {
+          // Chaos.exe [FXA_9] (Storm Lightning ET 0x09) has LightSourceDiameter = 0;
+          // only individual [FXA_21] lightning bolts flash on strike.
+          if (e.spell == 88u)
+            break;
           if (!allowEffectCell(ex.aim.x, ex.aim.y))
             break;
           const auto [cx, cy] = projectCell(ex.aim);
-          const bool storm = e.spell == 88u;
-          pushLight(cx, cy, resolveRadius(fxaId, 76),
-                    storm ? render::Rgb8{112, 210, 255} : render::Rgb8{255, 110, 38}, 96u);
+          pushLight(cx, cy, resolveRadius(fxaId, 76), render::Rgb8{255, 110, 38}, 96u);
           break;
         }
         case command_session::NativeExtendedEffectKind::persistentZone: {
+          if (e.spell == 58u && !ex.trailCells.empty()) {
+            const auto [rim, _fill] = hazardColors(e.spell);
+            const std::size_t lightCap = std::min<std::size_t>(ex.trailCells.size(), 8u);
+            for (std::size_t ti = 0u; ti < lightCap; ++ti) {
+              const auto &tc = ex.trailCells[ti];
+              if (!allowEffectCell(tc.x, tc.y))
+                continue;
+              const auto [cx, cy] = projectCell(tc);
+              pushLight(cx, cy, resolveRadius(fxaId, 52), rim, 64u);
+            }
+            break;
+          }
           if (!allowEffectCell(ex.aim.x, ex.aim.y))
             break;
           const auto [cx, cy] = projectCell(ex.aim);
@@ -1122,13 +1124,17 @@ std::vector<render::SceneDraw> emitEncounterPe32LightningDraws(
         render::projectPe32LightningSegments(pool, projectFn, viewport, 64.0f);
   } else {
     frame.lightningSegments.reserve(pool.segments().size());
+    auto wrapTile = [](int v, int span) {
+      int r = v % span;
+      return r < 0 ? r + span : r;
+    };
     for (const auto &entry : pool.segments()) {
       if (entry.remainingTicks <= 0)
         continue;
-      const int tx0 = entry.seg.x0 >> render::kPe32SubTileShiftXY;
-      const int ty0 = entry.seg.y0 >> render::kPe32SubTileShiftXY;
-      const int tx1 = entry.seg.x1 >> render::kPe32SubTileShiftXY;
-      const int ty1 = entry.seg.y1 >> render::kPe32SubTileShiftXY;
+      const int tx0 = wrapTile(entry.seg.x0 >> render::kPe32SubTileShiftXY, dims.x);
+      const int ty0 = wrapTile(entry.seg.y0 >> render::kPe32SubTileShiftXY, dims.y);
+      const int tx1 = wrapTile(entry.seg.x1 >> render::kPe32SubTileShiftXY, dims.x);
+      const int ty1 = wrapTile(entry.seg.y1 >> render::kPe32SubTileShiftXY, dims.y);
       if (!vis.isExplored(tx0, ty0) && !vis.isExplored(tx1, ty1))
         continue;
       const auto [sx0, sy0] = projectFn(entry.seg.x0, entry.seg.y0, entry.seg.z0);
@@ -1308,11 +1314,12 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
   // 1. In-world additive RGB565 Spell VFX + FXA dynamic point lights
   //    (submitted before FOW so unexplored darkness masks lights cleanly).
   if (enableSpellVfx) {
+    const bool pe32LightningAvailable = (pe32Lightning != nullptr);
     const bool hasPe32Lightning =
-        pe32Lightning != nullptr && pe32Lightning->activeCount() > 0u;
+        pe32LightningAvailable && pe32Lightning->activeCount() > 0u;
     const auto vfxFrame = buildEncounterSpellVfxFrame(
         state, camera, viewport, missionPortals, visualTickOffset, powerSites,
-        visibilityStates, enableFogOfWar, hasPe32Lightning);
+        visibilityStates, enableFogOfWar, pe32LightningAvailable);
     stats.groundRings = vfxFrame.groundRings.size();
     stats.projectiles = vfxFrame.projectiles.size();
     stats.beams = vfxFrame.beams.size();

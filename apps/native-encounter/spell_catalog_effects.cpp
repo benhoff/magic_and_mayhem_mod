@@ -468,30 +468,53 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
 }
 
 void pulseFireZone(ZoneTickContext &ctx) {
-  // 0x0048db4c: species-specific CreatureDef.FireDamage quirk from CREATURE.CFG.
+  // Exact Chaos.exe 0x0048db4c (SPELL_58 Fire):
+  // Only creatures occupying an active burning cell (fc.x, fc.y, fc.z or fc.z+1) take
+  // species-specific CreatureDef.FireDamage and ignite (not adjacent tiles in ex.radius,
+  // and not skipping allies — walking into any ground fire burns non-fire-immune actors).
   const auto dims = ctx.c.world.dimensions;
+  const bool wrapToroidal = ctx.profile.navigationSeal.empty();
   const int fallbackDmg = std::max(1, ctx.ex.damage > 0 ? ctx.ex.damage : ctx.desc.defaultDamage);
+  auto overlapsFireCell = [&](const m::AutonomousCreature &a, const m::Cell &fc) -> bool {
+    if (a.ai.position.z != fc.z && a.ai.position.z != fc.z + 1)
+      return false;
+    const int w = std::max(1, int(a.width));
+    for (int oy = 0; oy < w; ++oy) {
+      for (int ox = 0; ox < w; ++ox) {
+        const int fx = wrapToroidal && dims.x > 0
+                           ? wrapCoord(a.ai.position.x + ox, dims.x)
+                           : (a.ai.position.x + ox);
+        const int fy = wrapToroidal && dims.y > 0
+                           ? wrapCoord(a.ai.position.y + oy, dims.y)
+                           : (a.ai.position.y + oy);
+        if (fx == fc.x && fy == fc.y)
+          return true;
+      }
+    }
+    return false;
+  };
   for (auto &a : ctx.c.world.creatures) {
-    if (!living(a) || isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
+    if (!living(a) ||
+        (!ctx.s.economy.originalRules && isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner)) ||
         isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
-    const bool inFire =
-        ctx.s.economy.originalRules
-            ? ((!ctx.ex.trailCells.empty() &&
-                std::any_of(ctx.ex.trailCells.begin(), ctx.ex.trailCells.end(),
-                            [&](m::Cell fc) {
-                              return fc.x == a.ai.position.x && fc.y == a.ai.position.y &&
-                                     std::abs(fc.z - a.ai.position.z) <= 1;
-                            })) ||
-               (ctx.ex.trailCells.empty() &&
-                a.ai.position.x == ctx.ex.aim.x && a.ai.position.y == ctx.ex.aim.y &&
-                std::abs(a.ai.position.z - ctx.ex.aim.z) <= 1))
-            : (withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, dims) ||
+    bool inFire = false;
+    if (ctx.s.economy.originalRules) {
+      if (!ctx.ex.trailCells.empty()) {
+        for (const auto &fc : ctx.ex.trailCells) {
+          if (overlapsFireCell(a, fc)) {
+            inFire = true;
+            break;
+          }
+        }
+      } else {
+        inFire = overlapsFireCell(a, ctx.ex.aim);
+      }
+    } else {
+      inFire = withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, dims) ||
                std::any_of(ctx.ex.trailCells.begin(), ctx.ex.trailCells.end(),
-                           [&](m::Cell fc) {
-                             return fc.x == a.ai.position.x && fc.y == a.ai.position.y &&
-                                    std::abs(fc.z - a.ai.position.z) <= 1;
-                           }));
+                           [&](m::Cell fc) { return overlapsFireCell(a, fc); });
+    }
     if (!inFire)
       continue;
     if (ctx.ex.damage > 0) {

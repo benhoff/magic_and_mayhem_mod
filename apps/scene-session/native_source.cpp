@@ -96,10 +96,14 @@ nativeSceneBindings(const command_session::NativeCreatureProfile &profile,
     result.overlayPoints[i] = reconstruction::AttachmentPoint::first;
   }
   result.terrainHeights.resize(profile.terrain.size(), 0);
+  result.terrainFlammability.resize(profile.terrain.size(), 0);
   for (std::size_t k = 0; k < profile.terrain.size(); ++k) {
     const int h = profile.terrain[k].classification_94;
     if (h > 0)
       result.terrainHeights[k] = std::int16_t(std::clamp(h, 0, 16));
+    std::uint32_t flam = 0u;
+    std::memcpy(&flam, profile.terrain[k].unknown_98.data() + 8, sizeof(flam));
+    result.terrainFlammability[k] = std::uint16_t(std::min<std::uint32_t>(flam, 0xffffu));
   }
   return result;
 }
@@ -434,6 +438,31 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
         }
       }
     }
+    // Exact Chaos.exe 0x004fb43d..0x004fb4ef + 0x0052b2e8..0x0052b350:
+    // Living creatures on fire (status744 > 0) render [ANI_6] (EFFECTS3, TRANSPARENT
+    // printer = 2) at priority +8 in front of body: seq 3 for species 1 & 15,
+    // seq 2 for all other creatures (including wizards).
+    if (a.ai.health > 0 && i < c.maintenance.size() && c.maintenance[i].status744 > 0u) {
+      const std::size_t sizeIdx = (a.ai.type == 1u || a.ai.type == 15u) ? 1u : 0u;
+      const auto &burnOpt = b.burningFlameVisuals[sizeIdx].has_value()
+                                ? b.burningFlameVisuals[sizeIdx]
+                                : b.burningFlameVisuals[0];
+      if (burnOpt.has_value() && !burnOpt->resource.name.empty() && !burnOpt->steps.empty()) {
+        const auto &burnVis = *burnOpt;
+        const auto &step = burnVis.steps[(c.native.tick + i * 3u) % burnVis.steps.size()];
+        SceneLayerSource flame;
+        flame.channel = 6u;
+        flame.priority = 8;
+        flame.kind = static_cast<int>(burnVis.printer);
+        flame.lit = false;
+        flame.livingOnly = true;
+        flame.animation.resource = burnVis.resource;
+        flame.animation.sequence = burnVis.sequence;
+        flame.animation.fixedFrame = step.frame;
+        flame.animation.fixedFrameOffset = reconstruction::AnimationOffset{step.dx, step.dy};
+        entity.layers.push_back(std::move(flame));
+      }
+    }
     if (animation.overlay.bound) {
       auto overlay = layer(animation.overlay, 4, b);
       overlay.attachment = b.overlayPoints.at(a.ai.type);
@@ -515,6 +544,88 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
         if (b.extendedSpellVisuals.empty())
           continue;
         const auto &ex = *effect.extended;
+        // Exact Chaos.exe Effect::Init(0x0e) (0x004952be..0x0049534a):
+        // Active SPELL_58 Fire renders [ANI_6] (EFFECTS3 seq 0..3, TRANSPARENT) on EVERY
+        // burning cell in ex.trailCells (not just ex.aim), picking flame size by tile
+        // flammability (>=48 -> seq 0, >=20 -> seq 1, >=5 -> seq 2, <5 -> seq 3).
+        if (effect.spell == 58u &&
+            ex.kind == command_session::NativeExtendedEffectKind::persistentZone) {
+          const std::uint32_t gen = effect.generation ? effect.generation : 1u;
+          const int spanFx = dimensions.x * 32;
+          const int spanFy = dimensions.y * 32;
+          const int maxFz = std::max(0, dimensions.z * 16 - 1);
+          auto wrapFine = [](int v, int span) {
+            if (span <= 0)
+              return 0;
+            int r = v % span;
+            return r < 0 ? r + span : r;
+          };
+          std::vector<model::Cell> burnCells;
+          if (!ex.trailCells.empty())
+            burnCells = ex.trailCells;
+          else
+            burnCells.push_back(ex.aim);
+          for (std::size_t ci = 0; ci < burnCells.size(); ++ci) {
+            const auto &bc = burnCells[ci];
+            const int cx = std::clamp(bc.x, 0, std::max(0, dimensions.x - 1));
+            const int cy = std::clamp(bc.y, 0, std::max(0, dimensions.y - 1));
+            const int cz = std::clamp(bc.z, 0, std::max(0, dimensions.z - 1));
+            const std::uint8_t minVis = isAlliedOwner(ex.owner) ? 1u : 2u;
+            if (visAt(cx, cy) < minVis)
+              continue;
+            const std::size_t cIdx =
+                (std::size_t(cz) * std::size_t(dimensions.y) + std::size_t(cy)) *
+                    std::size_t(dimensions.x) +
+                std::size_t(cx);
+            const std::uint16_t tileKind =
+                cIdx < c.native.cells.size() ? c.native.cells[cIdx].kind : 0u;
+            const int surfaceH =
+                (tileKind < b.terrainHeights.size() && b.terrainHeights[tileKind] > 0)
+                    ? int(b.terrainHeights[tileKind])
+                    : 16;
+            const unsigned flam =
+                tileKind < b.terrainFlammability.size() ? unsigned(b.terrainFlammability[tileKind]) : 10u;
+            const std::size_t tier = (flam >= 48u) ? 0u : (flam >= 20u) ? 1u : (flam >= 5u) ? 2u : 3u;
+            const NativeSceneSourceBindings::EffectAniVisual *fireVis = nullptr;
+            if (b.fireFlameVisuals[tier].has_value() &&
+                !b.fireFlameVisuals[tier]->cycleStates.empty()) {
+              fireVis = &*b.fireFlameVisuals[tier];
+            } else if (const auto it58 = b.extendedSpellVisuals.find(58u);
+                       it58 != b.extendedSpellVisuals.end() && !it58->second.cycleStates.empty()) {
+              fireVis = &it58->second;
+            }
+            if (!fireVis || fireVis->resource.name.empty())
+              continue;
+            const int fx = wrapFine(cx * 32 + 16, spanFx);
+            const int fy = wrapFine(cy * 32 + 16, spanFy);
+            const int fz = std::clamp(cz * 16 + surfaceH, 0, maxFz);
+            SceneEntitySource entity;
+            entity.identity = {
+                game::Family::missileEffect,
+                ci == 0u ? i : (10000u + i * 32u + static_cast<unsigned>(ci)),
+                gen};
+            entity.type = 58u;
+            entity.owner = int(ex.owner);
+            entity.requiresLightAdmission = false;
+            entity.projectEffectFromCell = false;
+            entity.cell = {cx, cy, std::clamp(fz / 16, 0, std::max(0, dimensions.z - 1))};
+            entity.fine = {fx, fy, fz};
+            entity.effectDraw = SceneEffectDrawState{fireVis->printer, fireVis->lit};
+            SceneLayerSource visual;
+            visual.channel = 3;
+            visual.kind = int(fireVis->printer);
+            visual.priority = 7;
+            visual.lit = fireVis->lit;
+            visual.animation.resource = fireVis->resource;
+            visual.animation.sequence = fireVis->sequence;
+            visual.animation.continuation =
+                fireVis->cycleStates[(c.native.tick + i * 5u + ci * 3u) %
+                                     fireVis->cycleStates.size()];
+            entity.layers.push_back(std::move(visual));
+            result.entities.push_back(std::move(entity));
+          }
+          continue;
+        }
         unsigned phase = 0u;
         if (ex.kind == command_session::NativeExtendedEffectKind::castDelivery) {
           // PE32 THROWCAST (6) / STRAIGHTCAST (7) / AGENT3 (30) traveling cast orb.

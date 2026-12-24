@@ -801,6 +801,20 @@ void testProviderAndSpellMatrix(const std::filesystem::path &install) {
     require(c.maintenance[3].status744 > 0u,
             "completion.terrain (0x0051aa30) did not ignite creature stepping onto SPELL_58 fire");
     c.maintenance[3].status744 = 0u;
+    // Stepping adjacent (not on the burning cell) must NOT ignite even when ex.radius == 2.
+    c.native.wizards->effects.back().extended->aim.x =
+        (troll.ai.position.x + 2) % std::max(1, c.world.dimensions.x);
+    fx.completion.terrain(troll);
+    require(c.maintenance[3].status744 == 0u,
+            "completion.terrain (0x0051aa30) must not ignite creature standing outside burning tile");
+    // Stepping onto a spread trailCell DOES ignite.
+    c.native.wizards->effects.back().extended->trailCells.push_back(
+        c.native.wizards->effects.back().extended->aim);
+    c.native.wizards->effects.back().extended->trailCells.push_back(troll.ai.position);
+    fx.completion.terrain(troll);
+    require(c.maintenance[3].status744 > 0u,
+            "completion.terrain (0x0051aa30) must ignite creature stepping onto spread fire trailCell");
+    c.maintenance[3].status744 = 0u;
     troll.protection8c9 = 50u; // Fire immunity blocks ignition
     fx.movement.invalidate(troll);
     require(c.maintenance[3].status744 == 0u,

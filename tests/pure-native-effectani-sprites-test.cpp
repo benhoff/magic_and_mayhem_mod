@@ -238,11 +238,13 @@ int main(int argc, char **argv) try {
   scene.step();
 
   // 4. Verify all extended wizard spell effectani.cfg bindings & atlas lookups.
-  const std::vector<unsigned> extendedSpells = {
+  //    Note: Lightning (72, ET 0x15), Chain Lightning (87, ET 0x30), and Storm
+  //    Lightning (88, ET 0x09) clear their sprite animation in Chaos.exe (0x00464c80)
+  //    and render strictly via Pe32LightningPool (0x004e08a0) — never a ground sprite.
+  const std::vector<unsigned> spriteExtendedSpells = {
       33u, 34u, 35u, 38u, 43u, 44u, 50u, 54u, 58u, 62u, 68u, 69u,
-      70u, 71u, 72u, 74u, 75u, 77u, 79u, 81u, 82u, 87u, 88u, 89u,
-      91u, 92u};
-  for (unsigned sp : extendedSpells) {
+      70u, 71u, 74u, 75u, 77u, 79u, 81u, 82u, 89u, 91u, 92u};
+  for (unsigned sp : spriteExtendedSpells) {
     require(scene.hasAuthenticSpellEffectSprite(sp),
             "missing authentic spell effect sprite for SPELL_" + std::to_string(sp));
     require(scene.hasDepthSortedSpellEffectSprite(sp),
@@ -251,6 +253,23 @@ int main(int argc, char **argv) try {
         unsigned(command_session::NativeExtendedEffectKind::persistentZone), sp, 0u);
     require(!img.isNull() && img.width() > 0 && img.height() > 0,
             "failed to decode authentic QImage for SPELL_" + std::to_string(sp));
+  }
+  for (unsigned sp : {72u, 87u, 88u}) {
+    require(scene.hasAuthenticSpellEffectSprite(sp),
+            "missing authentic 3D lightning registration for SPELL_" + std::to_string(sp));
+    require(!scene.hasDepthSortedSpellEffectSprite(sp),
+            "SPELL_" + std::to_string(sp) +
+                " must not bind a ground sprite (Chaos.exe clears animation via 0x00464c80)");
+  }
+  require(scene.hasAuthenticBurningFlameSprite(),
+          "missing authentic ANI_6 EFFECTS3 burning-creature flame sprite");
+  {
+    const auto it58 = scene.bindings().extendedSpellVisuals.find(58u);
+    require(it58 != scene.bindings().extendedSpellVisuals.end() && it58->second.printer == 2u,
+            "SPELL_58 Fire must bind TRANSPARENT (printer=2) ANI_6 flame, not opaque ANI_59");
+    require(scene.bindings().fireFlameVisuals[0].has_value() &&
+                scene.bindings().fireFlameVisuals[3].has_value(),
+            "SPELL_58 Fire must load all 4 ANI_6 flammability flame tiers (EFFECTS3 seq 0..3)");
   }
   for (unsigned sp : {1u, 2u, 6u, 8u, 17u, 23u, 41u, 42u, 52u, 73u, 93u, 94u, 95u, 96u, 98u, 99u, 100u}) {
     require(scene.hasAuthenticSpellEffectSprite(sp),
@@ -425,7 +444,7 @@ int main(int argc, char **argv) try {
   std::cout << "pure-native-effectani-sprites-test PASS: recipes="
             << scene.loadedEffectAniRecipeCount()
             << " activeObjects=" << activeObjectSpriteCount
-            << " extendedSpells=" << extendedSpells.size()
+            << " extendedSpells=" << (spriteExtendedSpells.size() + 3u)
             << " summonBursts=" << scene.totalSummonBurstVisualsSpawned()
             << " explosionBursts=" << scene.totalExplosionVisualsSpawned() << "\n";
   return 0;

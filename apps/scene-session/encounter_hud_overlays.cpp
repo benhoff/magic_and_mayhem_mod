@@ -69,7 +69,7 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
       painter.drawEllipse(QRect(left - 3, top - 2, int(frame.width) + 6, int(frame.height) + 4));
       painter.restore();
     }
-    if (maint.status744 > 0) {
+    if (maint.status744 > 0 && !scene.hasAuthenticBurningFlameSprite()) {
       painter.save();
       painter.setRenderHint(QPainter::Antialiasing);
       painter.setPen(QPen(QColor("#ff7b3b"), 2.0));
