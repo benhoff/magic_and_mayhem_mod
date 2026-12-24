@@ -267,6 +267,72 @@ buildNavigationNodes(unsigned capacity, const RegionalGraphServices &s) {
   return g;
 }
 namespace {
+void probeConnectionGroup(Cell from, Cell to, int group, int width, int free,
+                          int kind,
+                          const std::array<RegionalCreatureShape, 28> &types,
+                          int adjustment, RegionConnection &e,
+                          const RegionalGraphServices &s,
+                          int explicitBudget = 0) {
+  auto list = navigationHeights(types, group == 0, group == 1, kind, width);
+  // Exact Chaos.exe 0x0053ce70 / 0x0053d64e: save original start.z / end.z for
+  // PE32 category 3 (group == 2 -> clearance[6..8], SwimmingAbility == 2) so
+  // underwater Z-clamping to (s.boundary - height) does not mutate caller coords.
+  const int savedFromZ = from.z;
+  const int savedToZ = to.z;
+  for (unsigned i = 0; i < list.size() && list[i] != -1; ++i) {
+    const int height = list[i];
+    const unsigned base = unsigned(group * 3);
+    if (e.clearance[base] && e.clearance[base + unsigned(width)] >= height &&
+        (group != 4 || e.clearance[14 + unsigned(width)] <= height))
+      continue;
+    Cell probeFrom = from;
+    Cell probeTo = to;
+    // Exact Chaos.exe 0x0053cf1c..0x0053cf3f: when group == 2 (PE32 case 3,
+    // clearance[6..8] / +0x3a), clamp submerged endpoints to waterLevel - height.
+    if (group == 2) {
+      if (probeFrom.z < s.boundary)
+        probeFrom.z = s.boundary - height;
+      if (probeTo.z < s.boundary)
+        probeTo.z = s.boundary - height;
+    }
+    auto p = parameters(height, width, free, kind);
+    if (!s.legal(probeFrom, p) || !s.legal(probeTo, p)) {
+      if (group != 4 && i == 0)
+        break;
+      continue;
+    }
+    // Exact Chaos.exe 0x0053cfe6: use explicit nonzero budget override if supplied.
+    int budget = explicitBudget != 0 ? explicitBudget
+                                     : (group ? 62 : 125) + adjustment;
+    int cost = 0;
+    bool reached = navigationDirectRoute(probeFrom, probeTo, p, budget, cost, s);
+    if (!reached) {
+      auto path = s.route(probeFrom, probeTo, p, budget);
+      reached = !path.empty() && path.back() == probeTo;
+      if (reached) {
+        cost = 0;
+        for (unsigned j = 1; j < path.size(); ++j)
+          cost += metric(path[j - 1], path[j], s) * 4;
+      }
+    }
+    if (reached) {
+      if (!e.cost)
+        e.cost = cost;
+      e.clearance[base] = 1;
+      e.clearance[base + unsigned(width)] = std::int8_t(
+          std::max(int(e.clearance[base + unsigned(width)]), height));
+      if (group == 4)
+        e.clearance[14 + unsigned(width)] = std::int8_t(
+            std::min(int(e.clearance[14 + unsigned(width)]), height));
+    }
+    if (group != 4 && (reached || i == 0)) {
+      if (i == 1 || !reached)
+        break;
+    }
+  }
+  from.z = savedFromZ;
+  to.z = savedToZ;
+}
 RegionConnection connection(Cell from, Cell to,
                             const std::array<RegionalCreatureShape, 28> &types,
                             int destination, int adjustment,
@@ -280,45 +346,8 @@ RegionConnection connection(Cell from, Cell to,
     return s.legal(from, p) && s.legal(to, p);
   };
   const auto attempt = [&](int group, int width, int free, int kind) {
-    auto list = navigationHeights(types, group == 0, group == 1, kind, width);
-    for (unsigned i = 0; i < list.size() && list[i] != -1; ++i) {
-      const int height = list[i];
-      const unsigned base = unsigned(group * 3);
-      if (e.clearance[base] && e.clearance[base + unsigned(width)] >= height &&
-          (group != 4 || e.clearance[14 + unsigned(width)] <= height))
-        continue;
-      auto p = parameters(height, width, free, kind);
-      if (!s.legal(from, p) || !s.legal(to, p)) {
-        if (group != 4 && i == 0)
-          break;
-        continue;
-      }
-      int budget = (group ? 62 : 125) + adjustment, cost = 0;
-      bool reached = navigationDirectRoute(from, to, p, budget, cost, s);
-      if (!reached) {
-        auto path = s.route(from, to, p, budget);
-        reached = !path.empty() && path.back() == to;
-        if (reached) {
-          cost = 0;
-          for (unsigned j = 1; j < path.size(); ++j)
-            cost += metric(path[j - 1], path[j], s) * 4;
-        }
-      }
-      if (reached) {
-        if (!e.cost)
-          e.cost = cost;
-        e.clearance[base] = 1;
-        e.clearance[base + unsigned(width)] = std::int8_t(
-            std::max(int(e.clearance[base + unsigned(width)]), height));
-        if (group == 4)
-          e.clearance[14 + unsigned(width)] = std::int8_t(
-              std::min(int(e.clearance[14 + unsigned(width)]), height));
-      }
-      if (group != 4 && (reached || i == 0)) {
-        if (i == 1 || !reached)
-          break;
-      }
-    }
+    probeConnectionGroup(from, to, group, width, free, kind, types, adjustment,
+                         e, s, 0);
   };
   if (legal(2, 0, 0)) {
     attempt(0, 2, 0, 0);
@@ -449,5 +478,12 @@ void reconnectNavigationNode(std::vector<NavigationRegion> &g, unsigned index,
       *right = e;
     }
   }
+}
+void probeNavigationConnectionClearance(
+    Cell from, Cell to, int group, int width, int free, int kind,
+    const std::array<RegionalCreatureShape, 28> &types, int adjustment,
+    RegionConnection &e, const RegionalGraphServices &s, int explicitBudget) {
+  probeConnectionGroup(from, to, group, width, free, kind, types, adjustment, e,
+                       s, explicitBudget);
 }
 } // namespace mnm::reconstruction::combat

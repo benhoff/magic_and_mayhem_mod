@@ -57,4 +57,13 @@ void buildNavigationConnections(std::vector<NavigationRegion> &,
 void reconnectNavigationNode(std::vector<NavigationRegion> &, unsigned,
                              const std::array<RegionalCreatureShape, 28> &,
                              const RegionalGraphServices &);
+// Exact Chaos.exe 0x0053ce50 (RegionalGraph::TestConnectionClearance):
+// probes heights for movement group 0..4 (group 2 = PE32 category 3 swimming
+// clearance[6..8] with underwater Z-clamp to s.boundary - height, saving and
+// restoring start/end Z; optional explicitBudget > 0 overrides default budget).
+void probeNavigationConnectionClearance(
+    Cell from, Cell to, int group, int width, int free, int kind,
+    const std::array<RegionalCreatureShape, 28> &types, int adjustment,
+    RegionConnection &e, const RegionalGraphServices &s,
+    int explicitBudget = 0);
 } // namespace mnm::reconstruction::combat

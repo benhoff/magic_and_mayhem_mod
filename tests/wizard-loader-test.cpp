@@ -60,5 +60,52 @@ int main() try {
     limits={};limits.entries=0;bad(minimal+"[START_SPELLS]\nSPELL_1=1\n",PersistenceErrorCode::limitExceeded,limits);
     limits={};limits.maximumIndex=91;bad(minimal+"[START_SPELLS]\nSPELL_92=1\n",PersistenceErrorCode::limitExceeded,limits);
     check(good(decodeWizard(text(minimal+"[START_SPELLS]\nSPELL_65535=0\n"))).startSpells.size()==1,"sparse index storage");
+
+    // GAP-10 (0x00590c10 Wizard::Load) normalization & action/object guards:
+    {
+        std::string pe32 =
+            "[GENERAL]\nName=\"Merlin\"\nMaxHealth=0\nMaxMana=150\nIntelligence=80\n"
+            "[START_MAGIC_ITEMS]\nMITEM_1=TRUE\nMITEM_2=TRUE\nMITEM_17=TRUE\nMITEM_18=TRUE\nMITEM_20=TRUE\n"
+            "[START_OBJECTS]\n";
+        for (int i = 1; i <= 50; ++i)
+            pe32 += "OBJECT_" + std::to_string(i) + "=TRUE\n";
+        pe32 +=
+            "[ACTION_01]\nValid=TRUE\nWaitingTime=3\nNumberOfActions=Infinite\nRating=150\nSpellType=42\nInterrupt=TRUE\n"
+            "[ACTION_02]\nValid=FALSE\nWaitingTime=5\nSpellType=10\n"
+            "[ACTION_03]\nValid=TRUE\nWaitingTime=2\nNumberOfActions=4\nRating=0\nSpellType=104\nInterrupt=FALSE\n"
+            "[ACTION_04]\nValid=TRUE\nSpellType=0\n"
+            "[ACTION_11]\nValid=TRUE\nSpellType=12\n";
+        auto raw = good(decodeWizard(text(pe32)));
+        check(raw.actions.at(1).numberOfActions == -1, "Infinite NumberOfActions decoded as -1");
+        check(raw.actions.at(1).interrupt == true, "Interrupt=TRUE decoded");
+        check(raw.actions.at(3).interrupt == false, "Interrupt=FALSE decoded");
+
+        const auto full = normalizePe32WizardLoad(raw, /*demoMode=*/false);
+        check(full.maxHealth == 100 && full.maxMana == 150 && full.intelligence == 80,
+              "G02 zero MaxHealth preserves default 100 while nonzero stats overwrite");
+        check(full.startObjects.size() == kPe32WizardMaxStartObjects,
+              "G05 START_OBJECTS capped at 42 slots");
+        check(full.magicItems[0] == 1 && full.magicItems[1] == 2 &&
+                  full.magicItems[2] == 17 && full.magicItems[3] == 18 &&
+                  full.magicItems[4] == 20 && full.magicItems[5] == -1,
+              "G04 full-mode magic items deduplicated into 25-slot table");
+        check(full.actions.size() == 3u,
+              "G06 ACTION_01..10 Valid=TRUE gate skips ACTION_02 (FALSE) and ACTION_11 (>10)");
+        check(full.actions[0].slot == 1u && full.actions[0].waitingTimeTicks == 51 &&
+                  full.actions[0].numberOfActions == -1 && full.actions[0].rating == 2 &&
+                  full.actions[0].spellType == 42 && full.actions[0].interrupt,
+              "G06/G07 valid action scales *17, Infinite->-1, (150-50)/50=2, SpellType=42");
+        check(full.actions[1].slot == 3u && full.actions[1].waitingTimeTicks == 34 &&
+                  full.actions[1].numberOfActions == 4 && full.actions[1].rating == -1 &&
+                  full.actions[1].spellType == -1 && !full.actions[1].interrupt,
+              "G07 SpellType>=104 normalized to -1 and (0-50)/50=-1");
+        check(full.actions[2].slot == 4u && full.actions[2].spellType == -1,
+              "G07 SpellType<=0 normalized to -1");
+
+        const auto demo = normalizePe32WizardLoad(raw, /*demoMode=*/true);
+        check(demo.magicItems[0] == 1 && demo.magicItems[1] == 2 &&
+                  demo.magicItems[2] == 17 && demo.magicItems[3] == -1,
+              "G03 demo-mode restricts magic items to {1,2,3,4,17}");
+    }
     std::cout<<"Wizard loader fixtures passed\n";return 0;
 } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}

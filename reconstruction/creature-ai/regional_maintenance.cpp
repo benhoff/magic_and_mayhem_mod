@@ -50,6 +50,10 @@ bool clearance(Cell from, Cell to, int group, int width, int free, int kind,
   const auto heights =
       navigationHeights(types, group == 0, group == 1, kind, width);
   const unsigned base = unsigned(group * 3);
+  // Exact Chaos.exe 0x0054171e / 0x00542160: save original from.z / to.z for
+  // PE32 category 3 (group == 2 -> clearance[6..8], SwimmingAbility == 2).
+  const int savedFromZ = from.z;
+  const int savedToZ = to.z;
   bool progressed = false;
   while (m.height < 6 && heights[unsigned(m.height)] != -1) {
     const int height = heights[unsigned(m.height)];
@@ -60,8 +64,16 @@ bool clearance(Cell from, Cell to, int group, int width, int free, int kind,
     };
     if (!admitted(m.working) && (!m.closing || admitted(m.previous))) {
       bool reached = false;
+      Cell probeFrom = from;
+      Cell probeTo = to;
+      if (group == 2) {
+        if (probeFrom.z < s.boundary)
+          probeFrom.z = s.boundary - height;
+        if (probeTo.z < s.boundary)
+          probeTo.z = s.boundary - height;
+      }
       const auto p = parameters(height, width, free, kind);
-      if (s.legal(from, p) && s.legal(to, p)) {
+      if (s.legal(probeFrom, p) && s.legal(probeTo, p)) {
         const bool fresh = reset || progressed;
         if (fresh)
           m.remaining = admitted(m.previous) ? 125 : (group ? 31 : 41);
@@ -69,14 +81,18 @@ bool clearance(Cell from, Cell to, int group, int width, int free, int kind,
         const int before = local;
         int cost = 0;
         if (fresh)
-          reached = navigationDirectRoute(from, to, p, local, cost, s);
+          reached = navigationDirectRoute(probeFrom, probeTo, p, local, cost, s);
         if (!reached) {
-          const auto path = s.resumeRoute(from, to, p, local, fresh, m.probe);
+          const auto path =
+              s.resumeRoute(probeFrom, probeTo, p, local, fresh, m.probe);
           m.remaining -= before - local;
           budget -= before - local;
-          if (local < 1 && m.remaining > 0)
+          if (local < 1 && m.remaining > 0) {
+            from.z = savedFromZ;
+            to.z = savedToZ;
             return false;
-          reached = !path.empty() && path.back() == to;
+          }
+          reached = !path.empty() && path.back() == probeTo;
           if (reached)
             cost = pathCost(path, s.dimensions);
         }
@@ -94,12 +110,17 @@ bool clearance(Cell from, Cell to, int group, int width, int free, int kind,
         }
       }
       if (group != 4 &&
-          ((reached && m.height == 1) || (!reached && m.height == 0)))
+          ((reached && m.height == 1) || (!reached && m.height == 0))) {
+        from.z = savedFromZ;
+        to.z = savedToZ;
         return true;
+      }
       progressed = true;
     }
     ++m.height;
   }
+  from.z = savedFromZ;
+  to.z = savedToZ;
   return true;
 }
 void publish(std::vector<NavigationRegion> &g, NavigationMaintenance &m) {
@@ -333,5 +354,13 @@ void maintainNavigationGraph(std::vector<NavigationRegion> &g,
     ++m.other;
   }
   m.active = -1;
+}
+bool probeNavigationMaintenanceClearance(
+    Cell from, Cell to, int group, int width, int free, int kind, bool reset,
+    int &budget, NavigationMaintenance &m,
+    const std::array<RegionalCreatureShape, 28> &types,
+    const RegionalGraphServices &s) {
+  return clearance(from, to, group, width, free, kind, reset, budget, m, types,
+                   s);
 }
 } // namespace mnm::reconstruction::combat

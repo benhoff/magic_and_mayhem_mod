@@ -29,4 +29,11 @@ void maintainNavigationGraph(std::vector<NavigationRegion> &,
                              const std::array<RegionalCreatureShape, 28> &,
                              NavigationMaintenance &, bool blocked,
                              const RegionalGraphServices &);
+// Exact Chaos.exe 0x005416d0 (RegionalGraph::ProbeClearance) direct entry
+// including PE32 category 3 (group == 2 -> clearance[6..8]) underwater Z-clamp.
+bool probeNavigationMaintenanceClearance(
+    Cell from, Cell to, int group, int width, int free, int kind, bool reset,
+    int &budget, NavigationMaintenance &,
+    const std::array<RegionalCreatureShape, 28> &,
+    const RegionalGraphServices &);
 } // namespace mnm::reconstruction::combat

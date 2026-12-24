@@ -3,6 +3,9 @@
 #include "../apps/native-encounter/encounter.hpp"
 #include "../apps/native-encounter/spell_catalog.hpp"
 #include "../apps/command-session/native_owner_sources.hpp"
+#include "../apps/command-session/native_providers.hpp"
+#include "../reconstruction/creature-ai/regional_graph.hpp"
+#include "../reconstruction/creature-ai/regional_maintenance.hpp"
 #include "../game/persistence/snapshot.hpp"
 #include <algorithm>
 #include <chrono>
@@ -905,6 +908,199 @@ int main(int argc, char **argv) try {
               "GAP-512B-39 Phase 2 reads dynamic SPELL[52].Data1 (80 - 80/4 = 60%)");
       require(corpse.ai.behavior == 8u && corpse.mode == 1u,
               "GAP-512B-39 Phase 2 preserves stunned behavior 8 on owner transfer");
+    }
+  }
+
+  // 9. GAP-12 (RegionalGraph Category-3 underwater Z-clamp) &
+  //    Option-2 native_providers.cpp parity (GAP-512B-23, 37, 46, 47, 50, 58).
+  {
+    namespace rc = reconstruction::combat;
+    // 9a. GAP-12: TestConnectionClearance (0x0053ce50) & ProbeClearance (0x005416d0)
+    //     group == 2 (PE32 category 3 -> clearance[6..8], SwimmingAbility == 2)
+    //     underwater Z-clamp to s.boundary - height + explicit budget override.
+    {
+      std::array<rc::RegionalCreatureShape, 28> shapes{};
+      shapes[10] = {2, 1, 2}; // height=2, width=1, SwimmingAbility==2
+      shapes[11] = {3, 1, 2}; // height=3, width=1, SwimmingAbility==2
+
+      std::vector<int> probedFromZ;
+      std::vector<int> probedToZ;
+      int seenRouteBudget = 0;
+      rc::RegionalGraphServices svcs;
+      svcs.dimensions = {16, 16, 10};
+      svcs.boundary = 6; // waterLevel = 6
+      svcs.legal = [&](rc::Cell q, const reconstruction::CreatureMovementParameters &) {
+        return q.z >= 0 && q.z < 10;
+      };
+      svcs.move = [&](rc::Cell a, rc::Cell b,
+                      const reconstruction::CreatureMovementParameters &) {
+        return a.z == b.z && std::abs(a.x - b.x) <= 1 && std::abs(a.y - b.y) <= 1;
+      };
+      svcs.route = [&](rc::Cell a, rc::Cell b,
+                       const reconstruction::CreatureMovementParameters &, int &budget) {
+        seenRouteBudget = budget;
+        probedFromZ.push_back(a.z);
+        probedToZ.push_back(b.z);
+        return std::vector<rc::Cell>{a, b};
+      };
+      svcs.resumeRoute = [&](rc::Cell a, rc::Cell b,
+                             const reconstruction::CreatureMovementParameters &,
+                             int &budget, bool, rc::NavigationProbeState &) {
+        probedFromZ.push_back(a.z);
+        probedToZ.push_back(b.z);
+        budget -= 1;
+        return std::vector<rc::Cell>{a, b};
+      };
+
+      // Force A* fallback by placing endpoints 2 tiles apart where greedy move rejects x==4
+      svcs.move = [](rc::Cell, rc::Cell,
+                     const reconstruction::CreatureMovementParameters &) {
+        return false;
+      };
+      rc::RegionConnection conn{};
+      conn.destination = 1;
+      conn.clearance.fill(0);
+      // from.z = 2 (< boundary=6) -> clamped to 6 - height (4 for h=2, 3 for h=3)
+      // to.z = 7 (>= boundary=6) -> kept at 7!
+      rc::probeNavigationConnectionClearance(
+          {2, 2, 2}, {4, 2, 7}, /*group=*/2, /*width=*/1, /*free=*/0, /*kind=*/2,
+          shapes, /*adjustment=*/0, conn, svcs, /*explicitBudget=*/19);
+      require(conn.clearance[6] == 1 && conn.clearance[7] == 3,
+              "GAP-12 TestConnectionClearance writes clearance[6..7] for group 2");
+      require(probedFromZ.size() >= 2u && probedFromZ[0] == 4 && probedFromZ[1] == 3,
+              "GAP-12 submerged from.z clamped to waterLevel - height (6-2=4, 6-3=3)");
+      require(probedToZ[0] == 7 && probedToZ[1] == 7,
+              "GAP-12 above-water to.z >= boundary preserved");
+      require(seenRouteBudget > 0 && seenRouteBudget <= 19,
+              "GAP-12 explicit nonzero budget override honored (0x0053cfe6, direct route charges <= 1 unit)");
+
+      // Contrast with default explicitBudget == 0 (uses 62 + adjustment):
+      seenRouteBudget = 0;
+      rc::RegionConnection defaultConn{};
+      defaultConn.destination = 1;
+      defaultConn.clearance.fill(0);
+      rc::probeNavigationConnectionClearance(
+          {2, 2, 2}, {4, 2, 7}, /*group=*/2, /*width=*/1, /*free=*/0, /*kind=*/2,
+          shapes, /*adjustment=*/0, defaultConn, svcs, /*explicitBudget=*/0);
+      require(seenRouteBudget >= 60,
+              "GAP-12 default explicitBudget=0 uses standard 62-unit budget");
+
+      // Maintenance ProbeClearance (0x005416d0) group == 2 underwater Z-clamp:
+      probedFromZ.clear();
+      probedToZ.clear();
+      rc::NavigationMaintenance maint{};
+      maint.other = 1;
+      int budget = 25;
+      const bool done = rc::probeNavigationMaintenanceClearance(
+          {2, 2, 1}, {4, 2, 2}, /*group=*/2, /*width=*/1, /*free=*/0, /*kind=*/2,
+          /*reset=*/true, budget, maint, shapes, svcs);
+      require(done, "GAP-12 maintenance ProbeClearance completes");
+      require(maint.working.clearance[6] == 1 && maint.working.clearance[7] == 3,
+              "GAP-12 maintenance ProbeClearance records clearance[6..7]");
+      require(probedFromZ.size() >= 2u && probedFromZ[0] == 4 && probedFromZ[1] == 3 &&
+                  probedToZ[0] == 4 && probedToZ[1] == 3,
+              "GAP-12 maintenance ProbeClearance clamps both submerged endpoints to waterLevel - height");
+    }
+
+    // 9b. Option-2 native_providers.cpp (GAP-512B-23, 37, 46, 47, 50, 58):
+    //     Verify OrientToFineCoord (animationKind 2/3 & block855), SelectAttackAnimation
+    //     with Gooey Blob (kind 26), Excalibur overlay damage (SPELL[83].Damage),
+    //     Hell Hound DeathEnvironment explosionBase/Scale/Mode, and DisplaceRouteBlocker
+    //     diagnostic flag all execute cleanly without throwing.
+    {
+      encounter::RealmBattleRequest req;
+      req.realm = "Celtic/Plains";
+      req.section = "CPsec01";
+      req.summonRoster = {17};
+      req.initialGuards = {{17, 0}, {17, 1}};
+      req.poolCapacity = 8;
+      req.humanPlayer = true;
+      req.enableFullSpellbook = true;
+      auto profile = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, req));
+      auto live = encounter::createLive(profile, 17);
+
+      // Step with animationKind == 2, 3, and block855 == 1 (GAP-512B-50) +
+      // route.diagnostic == 1 (GAP-512B-58) + Excalibur animationKind == 1 (GAP-512B-46/37):
+      live.mutate([&](command_session::Continuation &c) {
+        c.native.route.diagnostic = 1u;
+        auto &g0 = c.world.creatures.at(2);
+        auto &g1 = c.world.creatures.at(3);
+        g0.animationKind = 3u;
+        c.execution.at(2).block855 = 1u;
+        g1.animationKind = 2u;
+        // Also link a Gooey Blob (kind 26) object at g0.destination to exercise
+        // SelectAttackAnimation object lookup (GAP-512B-47).
+        const auto d = c.world.dimensions;
+        if (d.x > 0 && d.y > 0 && d.z > 0) {
+          if (c.actions.objects.heads.empty())
+            c.actions.objects.heads.assign(
+                std::size_t(d.x) * std::size_t(d.y) * std::size_t(d.z), 0xffffu);
+          const auto pos = g0.ai.position;
+          const std::size_t idx =
+              (std::size_t(pos.z) * std::size_t(d.y) + std::size_t(pos.y)) *
+                  std::size_t(d.x) +
+              std::size_t(pos.x);
+          if (idx < c.actions.objects.heads.size()) {
+            const std::uint16_t objIdx = std::uint16_t(c.actions.objects.objects.size());
+            rc::ActionObject blobObj{};
+            blobObj.kind = 26u;
+            blobObj.next = c.actions.objects.heads[idx];
+            c.actions.objects.objects.push_back(blobObj);
+            c.actions.objects.heads[idx] = objIdx;
+          }
+        }
+        // Trigger Excalibur SPELL[83] damage config & Hell Hound (type 8) death explosion
+        // via DeathBehavior (GAP-512B-23):
+        if (c.native.wizards && c.native.wizards->spellMeta.size() > 83u) {
+          c.native.wizards->spellMeta[79u].damage = 50;
+          c.native.wizards->spellMeta[79u].strength = 8;
+          c.native.wizards->spellMeta[83u].damage = 18;
+        }
+      });
+      for (int t = 0; t < 5; ++t)
+        live.step();
+
+      // Verify direct Hell Hound DeathEnvironment explosion power via nativeProviders (GAP-512B-23):
+      auto cDeath = live.continuation();
+      int observedExplosionPower = 0;
+      unsigned observedExplosionMode = 0u;
+      auto hooksFactory = command_session::nativeProviders(
+          profile.native, [&](command_session::Continuation &) {
+            command_session::NativeConsequences fx;
+            fx.death.explode = [&](rc::AutonomousCreature &, int power, unsigned mode) {
+              observedExplosionPower = power;
+              observedExplosionMode = mode;
+            };
+            fx.death.releaseReference = [](rc::AutonomousCreature &) {};
+            fx.death.remove = [](rc::AutonomousCreature &a) { a.ai.active = false; };
+            return fx;
+          });
+      auto hooks = hooksFactory(cDeath);
+      rc::OwnedCreatureCommands cmdsDeath(
+          cDeath.world, cDeath.execution, cDeath.bindings, hooks.execution,
+          hooks.idle, hooks.follow, hooks.queue,
+          [](rc::AutonomousCreature &, unsigned) {},
+          [](rc::AutonomousCreature &) {}, [](unsigned) {}, hooks.peer);
+      cmdsDeath.installBodies(hooks.commandBodies, /*original=*/true);
+      auto &hh = cDeath.world.creatures.at(2);
+      hh.ai.active = true;
+      hh.ai.type = 8u; // Hell Hound
+      hh.ai.health = 0u;
+      hh.ai.behavior = 5u;
+      hh.ai.action = 19u; // death animation complete -> triggers 0x50d601 explosion
+      hh.ai.corpseA = 0u;
+      hh.ai.corpseB = 0u;
+      cDeath.maintenance.at(2).status78c = 30u; // 30 * 2 + 50 = 110 (<= 150)
+      hooks.commandBodies(hh, 5u, cmdsDeath);
+      require(observedExplosionPower == 110 && observedExplosionMode == 8u,
+              "GAP-512B-23 DeathBehavior populates explosionBase=50, scale=2, mode=8 -> power=110");
+
+      // Clamp at 150 when status78c * 2 + 50 > 150 (0x0050d61d):
+      observedExplosionPower = 0;
+      cDeath.maintenance.at(2).status78c = 80u; // 80 * 2 + 50 = 210 -> clamped to 150
+      hooks.commandBodies(hh, 5u, cmdsDeath);
+      require(observedExplosionPower == 150,
+              "GAP-512B-23 DeathBehavior clamps Hell Hound explosion power at 150");
     }
   }
 

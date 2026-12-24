@@ -503,6 +503,24 @@ public:
             if(dx<=2&&dy<=2){obj=model::AttackSelectionObject{bp,26u};break;}
           }
         }
+        if(!target && !obj && !c_.actions.objects.heads.empty()){
+          const auto d=c_.world.dimensions;
+          if(d.x>0 && d.y>0 && d.z>0 && a.destination.z>=0 && a.destination.z<d.z){
+            const auto dest=normalized(a.destination);
+            const std::size_t cellIdx=(std::size_t(dest.z)*std::size_t(d.y)+std::size_t(dest.y))*std::size_t(d.x)+std::size_t(dest.x);
+            if(cellIdx<c_.actions.objects.heads.size()){
+              unsigned guard=0u;
+              for(std::uint16_t cur=c_.actions.objects.heads[cellIdx];
+                  cur!=0xffffu && cur<c_.actions.objects.objects.size() && guard++<128u;
+                  cur=c_.actions.objects.objects[cur].next){
+                if(c_.actions.objects.objects[cur].kind==26u){
+                  obj=model::AttackSelectionObject{dest,26u};
+                  break;
+                }
+              }
+            }
+          }
+        }
         const auto result=model::selectAttackAnimation(state,c_.world.dimensions,p_->cameraTurn,other,obj);
         motion.direction=result.state.direction;e.animationFacing=result.state.facing;e.animationOffset=result.state.offset;
         for(auto effect:result.events){
@@ -540,7 +558,7 @@ public:
     }
   }
   model::CommandActionBodyProviders bodyProviders(model::OwnedCreatureCommands &commands){model::CommandActionBodyProviders p;
-    p.callbacks=[this](unsigned){auto s=fx_.callbacks;s.immediate=[this](auto &a){if(isLevitateBlocked(a,true))return false;return model::immediateOpponent(a,c_.world,aiGeometry(),[this]{return random();});};s.poll=[this](auto &a,bool overlay){return poll(a,overlay);};s.random=[this]{return random();};s.rewind=[this](auto &a){rewind(a);};return s;};
+    p.callbacks=[this](unsigned){auto s=fx_.callbacks;s.immediate=[this](auto &a){if(isLevitateBlocked(a,true))return false;return model::immediateOpponent(a,c_.world,aiGeometry(),[this]{return random();});};s.poll=[this](auto &a,bool overlay){return poll(a,overlay);};s.random=[this]{return random();};s.rewind=[this](auto &a){rewind(a);};if(!s.defendedDamage)s.defendedDamage=[this](auto &target,unsigned dmg,int owner,const std::array<int,2> &){if(dmg&&fx_.damage)fx_.damage(target,int(dmg),owner,target.ai.slot);};if(!s.cue)s.cue=[](auto &,model::ActionCue,unsigned){};return s;};
     p.motion=[this,&commands](unsigned){auto s=fx_.motion;s.response=[this](auto &a){return model::motionOpponentResponse(a,c_.world,aiGeometry());};s.poll=[this](auto &a,bool overlay){return poll(a,overlay);};s.rewind=[this](auto &a){rewind(a);};s.completeSegment=[this,&commands](auto &a){complete(a,commands);};s.updateOrders=fx_.callbacks.updateOrders;s.legal=[this](const auto &a,model::Cell p){return nativeRegionalLegal(geometry_,a,normalized(p),p_->boundary);};s.stun=fx_.callbacks.stun;s.effect=fx_.callbacks.effect;s.releaseEffect=fx_.callbacks.releaseEffect;s.cameraTurn=p_->cameraTurn;return s;};
     p.flight=[this,&commands](unsigned){
       auto s=fx_.flight;
@@ -654,7 +672,7 @@ public:
     p.ranged=[this,s,&commands](unsigned){auto out=fx_.ranged;out.orient=[this](auto &actor,model::Cell point){fineFacing(actor,point);};out.action=[&commands](auto &actor,unsigned n){commands.action(actor,n);};out.maintainTarget=[this,s](auto &actor){model::maintainTargetBehavior(actor,c_.execution.at(actor.ai.slot),c_.world,p_->maintenance.restoreMode,s);};return out;};
     p.movement=[this,&commands](unsigned){auto out=fx_.movement;out.beginMotion=[this,&commands](auto &actor){begin(actor,commands);};out.move=[&commands](auto &actor,model::Cell point){commands.move(actor,point);};out.relocate=[this](auto &actor,model::Cell point){geometry_.snap(actor,normalized(point));};out.releaseOccupancy=[this](auto &actor,model::Cell point){geometry_.reserve(actor,normalized(point),false);};out.adjust=[this](const auto &actor,model::Cell &point){point=normalized(point);return geometry_.legal(actor,point);};out.clearOverlay=[this](auto &actor){channel(actor,true)={};};if(!out.landingHealth)out.landingHealth=[this](auto &actor,unsigned startZ,int landZ){return computeFallDamage(actor,startZ,landZ);};if(!out.setHealth)out.setHealth=[this](auto &actor,unsigned dmg){if(dmg&&fx_.damage)fx_.damage(actor,int(dmg),-1,actor.ai.slot);};return out;};
     if(kind>=2&&kind<=4){model::OwnedCommandBehaviors bodies(c_.world,c_.execution,c_.maintenance,c_.movement,commands,{c_.native.tick,p_->maintenance.restoreMode},p);bodies.dispatch(a,kind);}
-    else if(kind==5){auto d=fx_.death;d.action=[&commands](auto &actor,unsigned n){commands.action(actor,n);};model::DeathEnvironment env{};if(c_.native.wizards){const auto &ws=*c_.native.wizards;env.explosionBase=(ws.spellMeta.size()>79u&&ws.spellMeta[79u].damage>0)?ws.spellMeta[79u].damage:50;env.explosionScale=2;env.explosionMode=(ws.spellMeta.size()>79u&&ws.spellMeta[79u].strength>0)?unsigned(ws.spellMeta[79u].strength):8u;}if(p_->corpseLifetime>0u){const bool isIllusion=a.ai.slot<c_.maintenance.size()&&c_.maintenance[a.ai.slot].lifespan>0&&a.block723==0u;env.corpseLifetime=p_->corpseLifetime;env.corpseConfigured=!isIllusion&&a.ai.type<p_->types.size()&&p_->types[a.ai.type].isPhysical;}model::deathBehavior(a,c_.maintenance.at(a.ai.slot),c_.movement.at(a.ai.slot),env,d);}
+    else if(kind==5){auto d=fx_.death;d.action=[&commands](auto &actor,unsigned n){commands.action(actor,n);};model::DeathEnvironment env{};if(c_.native.wizards){const auto &ws=*c_.native.wizards;env.explosionBase=(ws.spellMeta.size()>79u&&ws.spellMeta[79u].damage>0)?ws.spellMeta[79u].damage:50;env.explosionScale=2;env.explosionMode=(ws.spellMeta.size()>79u&&ws.spellMeta[79u].strength>0)?unsigned(ws.spellMeta[79u].strength):8u;}else{env.explosionBase=50;env.explosionScale=2;env.explosionMode=8u;}if(p_->corpseLifetime>0u){const bool isIllusion=a.ai.slot<c_.maintenance.size()&&c_.maintenance[a.ai.slot].lifespan>0&&a.block723==0u;env.corpseLifetime=p_->corpseLifetime;env.corpseConfigured=!isIllusion&&a.ai.type<p_->types.size()&&p_->types[a.ai.type].isPhysical;}model::deathBehavior(a,c_.maintenance.at(a.ai.slot),c_.movement.at(a.ai.slot),env,d);}
     else if(kind==9)model::immediateAttackBehavior(a,c_.world,s);
     else if(kind==10){s.coordinateFace=[this](auto &a,model::Cell p){fineFacing(a,p);};model::standingRangedBehavior(a,c_.execution.at(a.ai.slot),c_.world,c_.native.tick,s);}
     else if(kind==13)model::displacementBehavior(a,c_.execution.at(a.ai.slot),s);

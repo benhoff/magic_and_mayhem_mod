@@ -72,10 +72,11 @@ std::optional<std::string> string(const Config& c,const std::string& section,con
 WizardAction action(const Config& c,const std::string& section,const WizardLimits& limits) {
     WizardAction a;
     a.valid=flag(c,section,"valid");
+    a.interrupt=flag(c,section,"interrupt");
     const std::pair<const char*,std::optional<std::int32_t> WizardAction::*> fields[]={
         {"begintime",&WizardAction::beginTime},{"endtime",&WizardAction::endTime},
         {"dependancy",&WizardAction::dependency},{"waitingtime",&WizardAction::waitingTime},
-        {"rating",&WizardAction::rating},{"numberofactions",&WizardAction::numberOfActions},
+        {"rating",&WizardAction::rating},
         {"health",&WizardAction::health},{"mana",&WizardAction::mana},
         {"sectionid",&WizardAction::sectionId},{"spelltype",&WizardAction::spellType},
         {"spelltargetid",&WizardAction::spellTargetId},{"xposition",&WizardAction::xPosition},
@@ -83,6 +84,12 @@ WizardAction action(const Config& c,const std::string& section,const WizardLimit
         {"xtargetposition",&WizardAction::xTargetPosition},{"ytargetposition",&WizardAction::yTargetPosition},
         {"ztargetposition",&WizardAction::zTargetPosition}};
     for(const auto& f:fields) a.*f.second=number(c,section,f.first);
+    // Exact Chaos.exe 0x00591f6b: NumberOfActions accepts "Infinite" -> -1.
+    if(const auto* rawCount=c.find(section,"numberofactions")) {
+        const auto trimmed=trim(*rawCount);
+        if(lower(trimmed)=="infinite") a.numberOfActions=-1;
+        else a.numberOfActions=integer(trimmed,section+"/numberofactions");
+    }
     a.nodeType=string(c,section,"nodetype",limits);a.targetNodeType=string(c,section,"targetnodetype",limits);
     a.destination=string(c,section,"destination",limits);a.spellTarget=string(c,section,"spelltarget",limits);
     return a;
@@ -147,5 +154,81 @@ WizardResult decodeWizard(const Bytes& bytes,const WizardLimits& limits) {
 WizardResult loadWizard(AssetFile& file,const WizardLimits& limits) {
     PersistenceLimits inputLimits;inputLimits.inputBytes=limits.inputBytes;
     return persistence_detail::load<WizardDefinition>(file,inputLimits,[&](const Bytes& bytes){return decodeWizard(bytes,limits);});
+}
+Pe32LoadedWizard normalizePe32WizardLoad(const WizardDefinition& def, bool demoMode) {
+    Pe32LoadedWizard out;
+    out.name = def.stats.name;
+    out.magicItems.fill(-1);
+    // Exact Chaos.exe 0x00590e1a..0x00590f1e (G02): non-zero stat overwrite guard.
+    auto overwriteNonZero = [](std::int32_t& dst, const std::optional<std::int32_t>& src) {
+        if (src && *src != 0) dst = *src;
+    };
+    overwriteNonZero(out.maxHealth, def.stats.maxHealth);
+    overwriteNonZero(out.maxMana, def.stats.maxMana);
+    overwriteNonZero(out.intelligence, def.stats.intelligence);
+    overwriteNonZero(out.magicResistance, def.stats.magicResistance);
+    overwriteNonZero(out.controlLimit, def.stats.controlLimit);
+    overwriteNonZero(out.combatModifier, def.stats.combatModifier);
+    overwriteNonZero(out.difficultyModifier, def.stats.difficultyModifier);
+
+    // Exact Chaos.exe 0x00591200..0x00591321 (G03/G04): demo-mode magic item allowlist
+    // {1, 2, 3, 4, 17} and 25-slot deduplicating insert.
+    auto demoMagicItemAllowed = [](std::uint32_t id) {
+        return id == 1u || id == 2u || id == 3u || id == 4u || id == 17u;
+    };
+    for (const auto& [id, enabled] : def.startMagicItems) {
+        if (!enabled) continue;
+        if (demoMode && !demoMagicItemAllowed(id)) continue;
+        const auto itemId = static_cast<std::int32_t>(id);
+        bool duplicate = false;
+        std::size_t freeSlot = kPe32WizardMaxKnownMagicItems;
+        for (std::size_t i = 0; i < kPe32WizardMaxKnownMagicItems; ++i) {
+            if (out.magicItems[i] == itemId) { duplicate = true; break; }
+            if (out.magicItems[i] == -1 && freeSlot == kPe32WizardMaxKnownMagicItems)
+                freeSlot = i;
+        }
+        if (!duplicate && freeSlot < kPe32WizardMaxKnownMagicItems)
+            out.magicItems[freeSlot] = itemId;
+    }
+
+    // Exact Chaos.exe 0x0059156e (G05): START_OBJECTS 42-slot (0x2a) cap.
+    for (const auto& [id, enabled] : def.startObjects) {
+        if (!enabled) continue;
+        if (out.startObjects.size() >= kPe32WizardMaxStartObjects) break;
+        out.startObjects.push_back(id);
+    }
+
+    // Exact Chaos.exe 0x005916ef..0x005920ee (G06/G07): ACTION_01..10 Valid=TRUE gate,
+    // SpellType clamp (<=0 || >=104 -> -1), WaitingTime*17, Infinite->-1, (Rating-50)/50, Interrupt.
+    for (const auto& [slotId, act] : def.actions) {
+        if (slotId < 1u || slotId > kPe32WizardMaxActions) continue;
+        if (!act.valid || !*act.valid) continue;
+        Pe32LoadedWizardAction outAct;
+        outAct.slot = slotId;
+        outAct.valid = true;
+        outAct.interrupt = act.interrupt.value_or(false);
+        outAct.beginTime = act.beginTime.value_or(0);
+        outAct.endTime = act.endTime.value_or(0);
+        outAct.dependency = act.dependency.value_or(0);
+        outAct.waitingTimeTicks = act.waitingTime.value_or(0) * 17;
+        outAct.numberOfActions = act.numberOfActions.value_or(0);
+        outAct.rating = act.rating ? ((*act.rating - 50) / 50) : 0;
+        const std::int32_t rawSpell = act.spellType.value_or(-1);
+        outAct.spellType = (rawSpell > 0 && rawSpell < kPe32WizardSpellIdMaxExclusive)
+                               ? rawSpell
+                               : -1;
+        outAct.health = act.health.value_or(0);
+        outAct.mana = act.mana.value_or(0);
+        outAct.sectionId = act.sectionId.value_or(0);
+        outAct.spellTargetId = act.spellTargetId.value_or(0);
+        outAct.xPosition = act.xPosition.value_or(0);
+        outAct.yPosition = act.yPosition.value_or(0);
+        outAct.zPosition = act.zPosition.value_or(0);
+        outAct.xTargetPosition = act.xTargetPosition.value_or(0);
+        outAct.yTargetPosition = act.yTargetPosition.value_or(0);
+        outAct.zTargetPosition = act.zTargetPosition.value_or(0);
+        out.actions.push_back(outAct);
+    }
+    return out;
 }
 }
