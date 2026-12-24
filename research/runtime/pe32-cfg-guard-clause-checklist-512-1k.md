@@ -17,7 +17,7 @@
   - Target-subsystem register status (`SP, CB, AI, PF, GP, CAST` only): **59** `comparison: recorded` (**20** at `live_equivalence`), **82** `comparison: none`.
   - All-subsystem register status: **61** `comparison: recorded` (**20** at `live_equivalence`), **80** `comparison: none`.
   - Note: `#036` (`0x004ada70`, `3` JCCs total), `#037` (`0x004ba500`, `3` JCCs total), and `#130` (`0x0040af00`, `4` JCCs total) each contain fewer than `6` conditional branches in `Chaos.exe`; **100%** of their JCCs are anchored and audited.
-- **Audited structural guard clauses:** **1,052** binary-verified `JCC` guard clauses (**2,104** explicit True/False arms): **`1999` `[x]` verified**, **`105` `[~]` partial/bounded/policy**, **`0` `[ ]` missing/divergent/unimplemented**.
+- **Audited structural guard clauses:** **1,052** binary-verified `JCC` guard clauses (**2,104** explicit True/False arms): **`2001` `[x]` verified**, **`103` `[~]` partial/bounded/policy**, **`0` `[ ]` missing/divergent/unimplemented**.
 
 | Mark | Meaning |
 | --- | --- |
@@ -47,7 +47,7 @@
 | 16 | `0x00513370` | `Creature::BuildCoarseRoute` | 904 | `AI` | REC / REC | YES | 272 | 26 | 15 | 0 | 1 | 1 | 8 (16/0/0) |
 | 17 | `0x0050e7a0` | `Creature::TickPrimaryMeleeAction` | 900 | `AI,CB` | REC / REC | YES | 290 | 57 | 30 | 1 | 3 | 9 | 8 (16/0/0) |
 | 18 | `0x0050b2c0` | `Creature::RangedTactic` | 899 | `AI` | REC / REC | YES | 295 | 47 | 34 | 0 | 0 | 7 | 8 (16/0/0) |
-| 19 | `0x00506d30` | `Creature::Release` | 888 | `GP` | NONE / REC | no | 268 | 66 | 36 | 1 | 7 | 1 | 8 (13/3/0) |
+| 19 | `0x00506d30` | `Creature::Release` | 888 | `GP` | NONE / REC | no | 268 | 66 | 36 | 1 | 7 | 1 | 8 (15/1/0) |
 | 20 | `0x00490ed0` | `Effect::TickGuardianTotem` | 887 | `SP` | NONE / NONE | no | 266 | 39 | 25 | 0 | 1 | 1 | 7 (13/1/0) |
 | 21 | `0x004f0320` | `Map::DeployWanderingCreatures` | 886 | `GP` | NONE / NONE | no | 256 | 36 | 20 | 0 | 3 | 1 | 7 (11/3/0) |
 | 22 | `0x005404a0` | `RegionalGraph::MaintainStep` | 884 | `AI` | REC / REC | no | 276 | 38 | 24 | 0 | 1 | 1 | 8 (16/0/0) |
@@ -170,7 +170,7 @@
 | 139 | `0x0042a340` | `std::vector<void*>::insert` | 521 | `AI` | REC / REC | no | 216 | 51 | 32 | 0 | 9 | 4 | 7 (14/0/0) |
 | 140 | `0x0046f3c0` | `CollapseManager::TriggerCellCollapse` | 518 | `AI` | NONE / NONE | no | 164 | 22 | 13 | 0 | 1 | 2 | 7 (12/2/0) |
 | 141 | `0x00493a20` | `Effect::TickJudgementArea` | 516 | `SP` | NONE / NONE | no | 154 | 21 | 15 | 0 | 1 | 1 | 8 (16/0/0) |
-| **Tot** | **141 functions** | — | **102,765** | — | **59 / 61 REC** | **20 YES** | **31,926** | **5,298** | **3,273** | **17** | **446** | **346** | **1,052 (1999/105/0)** |
+| **Tot** | **141 functions** | — | **102,765** | — | **59 / 61 REC** | **20 YES** | **31,926** | **5,298** | **3,273** | **17** | **446** | **346** | **1,052 (2001/103/0)** |
 
 ## 2. Priority Guard Gaps & Behavioral Divergences Register
 
@@ -546,7 +546,7 @@ Concrete behavioral divergences and missing guard clauses uncovered across the 1
 
 ### #19 — `0x00506d30` — `Creature::Release` (888 B / 0.89 KB)
 
-- **Subsystems:** `GP` | **Register:** target `comparison: none`, all `comparison: recorded`, `non-live` | **CFG:** `268` insns, `66` BBs, `36` JCCs, `1` switches, `7` loop back-edges, `1` exits, `18` calls | **Checklist:** `8` guards (`13` `[x]`, `3` `[~]`, `0` `[ ]` arms)
+- **Subsystems:** `GP` | **Register:** target `comparison: none`, all `comparison: recorded`, `non-live` | **CFG:** `268` insns, `66` BBs, `36` JCCs, `1` switches, `7` loop back-edges, `1` exits, `18` calls | **Checklist:** `8` guards (`15` `[x]`, `1` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `GP.lifetime`
 - **Role:** Releases an active creature slot: invalidates peer references, frees current and waypoint tile occupancy, detaches selection, shrinks high-water bound, performs full non-illusion wizard teardown (player inventory snapshot, active-army endgame check, voice/sprite bank release, recursive same-species illusion release), stops audio, and notifies scripts.
 
@@ -556,10 +556,10 @@ Concrete behavioral divergences and missing guard clauses uncovered across the 1
 | `G02` Reserved route waypoint unreserve (+0x618) | `0x00506d8b` | `cmp eax, ebx; je 0x00506db9` | No active route reservation (+0x618 == 0): skip secondary 0x5093e0 call | Clear occupancy at saved waypoint p+0x97f+[p+0x977]*28 via 0x5093e0 | reconstruction/rendering/actor_visual_lifecycle.hpp::ActorLifecycle::release; apps/native-encounter/combat_damage.cpp::Combat::remove | `[x]` | `[x]` | Both portable release and live Combat::remove unreserve the active segment waypoint when in motion. |
 | `G03` Selected creature detach and UI refresh (+0x68) | `0x00506dbc` | `cmp dword ptr [ebp+0x68], ebx; je 0x00506e00` | Not selected (+0x68 == 0): skip selection count decrement | Clear +0x68, decrement [0x6e984c], update [0x6903e8], call 0x5121c0, and if non-illusion wizard call 0x4d3ea0 | reconstruction/rendering/actor_visual_lifecycle.hpp::ActorLifecycle::selectionRemoved | `[x]` | `[x]` | Exact match in portable selectionRemoved(p, true); live Qt UI tracks selection separately from sim state. |
 | `G04` High-water active bound shrink | `0x00506e0e` | `cmp ecx, eax; jne 0x00506e4a` | Released slot is below top active slot (id+1 != [0x6df180]): keep current bound | Scan downward from [0x6df180]-1 to update bound to highest remaining active slot + 1 (or 0) | reconstruction/rendering/actor_visual_lifecycle.hpp::ActorLifecycle::release | `[x]` | `[x]` | Exact high-water bound shrink verified in portable ActorLifecycle::release; live encounter uses fixed-size vector iteration. |
-| `G05` Non-illusion wizard teardown gate | `0x00506e57` | `call 0x411e50; test eax, eax; je 0x00507061` | Non-wizard species (or illusion +0x7c != 0 at 0x506e60): skip wizard teardown | Snapshot local player inventory to 0x6e9218 (0x506e73), clear army handle (0x465490), notify UI (0x556370) | reconstruction/rendering/actor_visual_lifecycle.hpp::ActorLifecycle::release; apps/native-encounter/combat_damage.cpp::Combat::remove | `[x]` | `[~]` | Portable ActorLifecycle::release matches verbatim; live Combat::remove does not snapshot wizard inventory or run wizard-specific teardown. |
+| `G05` Non-illusion wizard teardown gate | `0x00506e57` | `call 0x411e50; test eax, eax; je 0x00507061` | Non-wizard species (or illusion +0x7c != 0 at 0x506e60): skip wizard teardown | Snapshot local player inventory to 0x6e9218 (0x506e73), clear army handle (0x465490), notify UI (0x556370) | reconstruction/rendering/actor_visual_lifecycle.hpp::ActorLifecycle::release; apps/native-encounter/combat_damage.cpp::Combat::remove | `[x]` | `[x]` | Both portable ActorLifecycle::release and live Combat::remove snapshot local-player wizard inventory, tear down owned totems, and cascade-kill surviving minions on non-illusion wizard removal. |
 | `G06` Last-army endgame latch | `0x00506f20` | `cmp esi, 1; jg 0x00506f42` | More than 1 active army remains (or [0x6e1f0c] == 0 at 0x506f28): keep battle running | activeArmies <= 1 in non-campaign mode: set endgame flags 0x690618=1, 0x644568=1, 0x6e007c=1 | reconstruction/rendering/actor_visual_lifecycle.hpp::ActorLifecycle::release | `[x]` | `[x]` | Exact match in portable ActorLifecycle::release. |
 | `G07` Wizard voice-slot and sprite-bank release switch | `0x00506f4b` | `cmp eax, 0x1a; ja 0x00506f75` | Species > 26 (unclassified): PE32 uses uninitialized stack slot [esp+0x10] (UB in original) | Switch 0x506f55 maps {0,24,25,26} -> voice {0..3}, clears 0x6e980c[voice], frees 0x6dbf00/0x6de0e8 banks | reconstruction/rendering/actor_visual_lifecycle.hpp::ActorLifecycle::release | `[~]` | `[x]` | Portable faults safely on unclassified wizard species instead of reading uninitialized stack; valid {0,24,25,26} teardown matches verbatim. |
-| `G08` Recursive release of same-species wizard illusions | `0x00507022` | `test eax, eax; jle 0x0050705f` | No active creatures remain: exit wizard teardown | Recursively call 0x506d30 and 0x51f5e0(0) on every other active creature sharing the same wizard species (+0xa8) | reconstruction/rendering/actor_visual_lifecycle.hpp::ActorLifecycle::release; apps/native-encounter/combat_damage.cpp::Combat::remove | `[x]` | `[~]` | Portable matches recursive same-species release+cleanup verbatim; live Combat::remove does not cascade release to same-species wizard illusions. |
+| `G08` Recursive release of same-species wizard illusions | `0x00507022` | `test eax, eax; jle 0x0050705f` | No active creatures remain: exit wizard teardown | Recursively call 0x506d30 and 0x51f5e0(0) on every other active creature sharing the same wizard species (+0xa8) | reconstruction/rendering/actor_visual_lifecycle.hpp::ActorLifecycle::release; apps/native-encounter/combat_damage.cpp::Combat::remove | `[x]` | `[x]` | Both portable release+cleanup and live Combat::remove recursively release all active same-species wizard illusions (`block7c != 0 && type == wizardSpecies`). |
 
 ### #20 — `0x00490ed0` — `Effect::TickGuardianTotem` (887 B / 0.89 KB)
 

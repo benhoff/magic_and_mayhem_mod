@@ -6,6 +6,7 @@
 #include "../../game/simulation/pe32_gameplay_rules.hpp"
 #include "../../game/simulation/pe32_iso_drowning_speech.hpp"
 #include "../../game/simulation/pe32_progression_rules.hpp"
+#include "../../game/simulation/pe32_spell_handlers.hpp"
 #include "../../reconstruction/creature-ai/regional_graph.hpp"
 #include "../../reconstruction/creature-ai/contribution_account.hpp"
 #include "../../reconstruction/rendering/terrain_region.hpp"
@@ -309,6 +310,25 @@ bool hasClearProjectileShotToPoint(const cs::Continuation &, const Profile &,
                                    std::array<std::int32_t, 3> targetFine,
                                    unsigned spell, unsigned rangeFine,
                                    std::optional<unsigned> ignoreTarget = std::nullopt);
+// Exact Chaos.exe 0x004e1740 Map::TraceStraightCastRay used by 0x0057c730
+// (CheckCastAdmissible) LOFType 1 (LOF_STRAIGHTCAST):
+//   0 = clear (reached target cell), 1 = out of range, 2 = out of Z bounds,
+//   3 = solid terrain voxel, 4 = intervening allied creature, 5 = intervening hostile creature.
+int tracePe32StraightCastRay(const cs::Continuation &, const Profile &,
+                             unsigned source,
+                             std::array<std::int32_t, 3> targetFine,
+                             int rangeFine,
+                             unsigned ignoreTarget = UINT32_MAX,
+                             std::optional<cs::model::Cell> standOverride = std::nullopt);
+// Exact Chaos.exe 0x0057c730 CastManager::CheckCastAdmissible (G01..G08):
+//   0 = admissible, 1 = ground-redirect, 2 = ally blocks LOF1, 3 = hostile blocks LOF1,
+//   4 = invalid target / blocked ally / missing flags_b0 & 8, 5 = out of range / unseen,
+//   6 = terrain blocks LOF1, 7 = throw-arc obstructed.
+int checkPe32CastAdmissible(const cs::Continuation &, const Profile &,
+                            unsigned caster, unsigned spell,
+                            std::optional<unsigned> target,
+                            cs::model::Cell aim,
+                            std::optional<cs::model::Cell> standOverride = std::nullopt);
 // Exact Chaos.exe 0x004e1db0 parabolic throw-arc voxel clearance probe used by
 // 0x0057b710 (CAST.admission) and 0x0057c730 (CheckCastAdmissible) for LOF_THROWCAST.
 bool hasClearBallisticThrowArc(const cs::Continuation &, const Profile &,
@@ -420,6 +440,13 @@ struct ActiveArtifactPickup {
 };
 std::vector<ActiveArtifactPickup> activeArtifactPickups(const cs::Continuation &);
 std::vector<CollectedScrollEvent> collectedScrollEvents(const cs::Continuation &);
+game::Pe32SpellJournalState spellJournalState(const cs::Continuation &);
+bool recordAuraSpellJournalDiscovery(const cs::Continuation &, unsigned spellId,
+                                     bool isLocalPlayerTarget,
+                                     unsigned targetSlot = UINT32_MAX,
+                                     cs::model::Cell pos = {});
+std::vector<cs::model::InventoryEntry>
+lastRemovedPlayerWizardInventory(const cs::Continuation &);
 std::optional<unsigned> lastCollectedScrollId(const cs::Continuation &);
 std::vector<cs::model::Cell> registeredCorpseCells(const cs::Continuation &);
 bool activateInventoryArtifact(cs::Continuation &, const Profile &,

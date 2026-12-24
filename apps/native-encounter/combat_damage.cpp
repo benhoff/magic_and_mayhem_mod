@@ -151,6 +151,41 @@ void Combat::remove(m::AutonomousCreature &a) {
   for (auto &peer : c.world.creatures)
     if (peer.ai.active && peer.ai.target == int(a.ai.slot))
       commands->reset(peer);
+
+  // Exact Chaos.exe 0x00506d30 G05 (0x00506e57) & G08 (0x00507022):
+  // Non-illusion wizard teardown snapshots local-player inventory, tears down
+  // owned totems/surviving minions if removed directly (e.g. banish/explode),
+  // and recursively releases all active same-species wizard illusions.
+  if (m::isWizardKind(a.ai.kind) && a.block7c == 0u) {
+    if (a.ai.owner == c.world.localOwner && aux) {
+      std::lock_guard<std::mutex> lock(auxRegistryMutex());
+      aux->lastPlayerWizardInventory.assign(a.inventory.begin(),
+                                            a.inventory.end());
+    }
+    const unsigned wizardSpecies = a.ai.type;
+    const int deadWizardOwner = a.ai.owner;
+    if (c.native.wizards && c.native.wizards->economy.originalRules) {
+      if (deadWizardOwner >= 0)
+        (void)teardownOwnerTotemEffects(c, *p, unsigned(deadWizardOwner));
+      for (auto &other : c.world.creatures) {
+        if (other.ai.slot != a.ai.slot && other.ai.active && other.ai.health &&
+            other.ai.owner == deadWizardOwner && !m::isWizardKind(other.ai.kind)) {
+          health(other, m::Entry::signedHealth, -100000, -1, -1, false);
+        }
+      }
+    }
+    // G08 (0x00507022): recursively release every other active illusion creature
+    // sharing the released non-illusion wizard's species (e.g. Spell 86 wizard illusions).
+    // Guard on block7c != 0u so real rival wizards that also use species 0 in native
+    // encounters are never released.
+    for (auto &other : c.world.creatures) {
+      if (other.ai.slot != a.ai.slot && other.ai.active &&
+          other.block7c != 0u && other.ai.type == wizardSpecies) {
+        other.ai.health = 0u;
+        remove(other);
+      }
+    }
+  }
 }
 
 int Combat::effectiveAttackerOwner(const m::AutonomousCreature &atk) const {

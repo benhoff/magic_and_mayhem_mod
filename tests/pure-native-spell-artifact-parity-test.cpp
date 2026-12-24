@@ -5990,6 +5990,334 @@ void testHighValueLiveTailsParity(const std::filesystem::path &install) {
   }
 }
 
+void testCastAdmissibilityAndCombatTailsParity(const std::filesystem::path &install) {
+  // 1. 0x0057c730 CastManager::CheckCastAdmissible (G01/G03/G08) live wiring.
+  {
+    auto prof = makeTestProfile(install, {1, 5, 21}, {{21, 0}, {21, 1}, {21, 1}},
+                                {35, 46, 52, 74});
+    auto live = encounter::createLive(prof, 1701);
+    live.mutate([&](cs::Continuation &c) {
+      const auto dims = c.world.dimensions;
+      const auto base = c.world.creatures[0].ai.position;
+      // Clear a 9-tile open horizontal corridor East of Wizard 0 across chest height.
+      for (int dx = 0; dx <= 9; ++dx) {
+        const int tx = (base.x + dx) % dims.x;
+        for (int dz = 0; dz < 3 && base.z + dz < dims.z; ++dz) {
+          const std::size_t idx =
+              (std::size_t(base.z + dz) * std::size_t(dims.y) + std::size_t(base.y)) *
+                  std::size_t(dims.x) +
+              std::size_t(tx);
+          c.native.cells[idx].kind = 0u;
+          c.native.cells[idx].flags &= ~0x4000u;
+        }
+      }
+      auto snapDirectly = [&](unsigned slot, m::Cell p) {
+        cs::NativeCreatureGeometry geom(c, prof.native);
+        auto &a = c.world.creatures[slot];
+        geom.reserve(a, a.ai.position, false);
+        a.ai.position = p;
+        geom.snap(a, p);
+        geom.reserve(a, p, true);
+      };
+      // Move Wizard 1, Ally Troll (slot 2), and Enemy Troll B (slot 4) off the lane.
+      snapDirectly(1u, {base.x, (base.y + 5) % dims.y, base.z});
+      snapDirectly(2u, {base.x, (base.y + 3) % dims.y, base.z});
+      snapDirectly(4u, {base.x, (base.y + 4) % dims.y, base.z});
+      // Place Enemy Troll A (slot 3) exactly 4 tiles East along the open corridor.
+      const m::Cell e3Pos{(base.x + 4) % dims.x, base.y, base.z};
+      snapDirectly(3u, e3Pos);
+      c.world.creatures[3].ai.visible[0] = 30;
+      c.world.creatures[4].ai.visible[0] = 30;
+
+      // (a) G01 (0x0057c827): Spell 52 (Raise Dead) on dead corpse snaps aim to corpse tile center.
+      auto &corpse = c.world.creatures[2];
+      corpse.ai.health = 0u;
+      corpse.ai.active = true;
+      corpse.ai.corpseA = 100u;
+      require(encounter::checkPe32CastAdmissible(
+                  c, prof, 0u, 52u, 2u, m::Cell{0, 0, 0}) == 0,
+              "0x0057c827 G01: Raise Dead on dead corpse must snap aim to corpse tile center and return 0");
+      corpse.ai.health = corpse.ai.maximumHealth;
+      corpse.ai.corpseA = 0u;
+
+      // (b) G03 (0x0057ca6f / 0x0057cac8): LOFType 1 (Gorgon Stare 46, lofType == 7u).
+      require(prof.spellCfg[46].lofType == 7u, "expected SPELL_46 to have LOF_STRAIGHTCAST (7)");
+      const int rcClear = encounter::checkPe32CastAdmissible(c, prof, 0u, 46u, 3u, e3Pos);
+      require(rcClear == 0,
+              ("0x0057cac8 G03: clear LOFType 1 shot to visible enemy must return 0 (got " +
+                  std::to_string(rcClear) + ")").c_str());
+      c.world.creatures[3].ai.visible[0] = 0;
+      const int rcHidden = encounter::checkPe32CastAdmissible(c, prof, 0u, 46u, 3u, e3Pos);
+      require(rcHidden == 5,
+              ("0x0057ca6f G03: unseen LOFType 1 actor target must return 5 (got " +
+                  std::to_string(rcHidden) + ")").c_str());
+      c.world.creatures[3].ai.visible[0] = 30;
+
+      // Intervening solid terrain wall (3 cells tall, covering wizard chest height)
+      // mid-corridor -> return 6 (rayRc == 3).
+      const int midX = (base.x + 2) % dims.x;
+      const int midY = base.y;
+      std::uint16_t solidTid = 1u;
+      for (std::size_t k = 1u; k < prof.native.terrain.size(); ++k) {
+        if (prof.native.terrain[k].classification_94 == 0x10) {
+          solidTid = std::uint16_t(k);
+          break;
+        }
+      }
+      std::vector<std::tuple<std::size_t, std::uint16_t, std::uint16_t>> savedWall;
+      for (int dz = 0; dz < 3 && base.z + dz < dims.z; ++dz) {
+        const std::size_t idx =
+            (std::size_t(base.z + dz) * std::size_t(dims.y) + std::size_t(midY)) *
+                std::size_t(dims.x) +
+            std::size_t(midX);
+        savedWall.emplace_back(idx, c.native.cells[idx].kind, c.native.cells[idx].flags);
+        c.native.cells[idx].kind = solidTid;
+        c.native.cells[idx].flags |= 0x4000u;
+      }
+      const int rcWall = encounter::checkPe32CastAdmissible(c, prof, 0u, 46u, 3u, e3Pos);
+      require(rcWall == 6,
+              ("0x0057cac8 G03: terrain voxel blocking LOFType 1 ray must return 6 (got " +
+                  std::to_string(rcWall) + ")").c_str());
+      for (const auto &[idx, k, f] : savedWall) {
+        c.native.cells[idx].kind = k;
+        c.native.cells[idx].flags = f;
+      }
+
+      // Intervening ally at (midX, midY, base.z) -> return 2 (rayRc == 4);
+      // intervening hostile at same cell -> return 3 (rayRc == 5).
+      snapDirectly(2u, {midX, midY, base.z});
+      const int rcAlly = encounter::checkPe32CastAdmissible(c, prof, 0u, 46u, 3u, e3Pos);
+      require(rcAlly == 2,
+              ("0x0057cac8 G03: intervening allied creature on LOFType 1 ray must return 2 (got " +
+                  std::to_string(rcAlly) + ")").c_str());
+      snapDirectly(2u, {base.x, (base.y + 3) % dims.y, base.z});
+      snapDirectly(4u, {midX, midY, base.z});
+      const int rcHostile = encounter::checkPe32CastAdmissible(c, prof, 0u, 46u, 3u, e3Pos);
+      require(rcHostile == 3,
+              ("0x0057cac8 G03: intervening hostile creature on LOFType 1 ray must return 3 (got " +
+                  std::to_string(rcHostile) + ")").c_str());
+      snapDirectly(4u, {base.x, (base.y + 4) % dims.y, base.z});
+
+      // (c) G08 (0x0057ce21): ground-target AllowedTargets 0x20/0x2c requires flags_b0 & 8;
+      //     creature-only AllowedTargets rejects ground target & wrong allegiance.
+      std::uint16_t walkableTid = 0u, nonWalkableTid = 0u;
+      for (std::size_t k = 1u; k < prof.native.terrain.size(); ++k) {
+        const bool b8 = (prof.native.terrain[k].flags_b0 & 8u) != 0u;
+        if (b8 && walkableTid == 0u)
+          walkableTid = std::uint16_t(k);
+        if (!b8 && nonWalkableTid == 0u)
+          nonWalkableTid = std::uint16_t(k);
+      }
+      require(walkableTid != 0u && nonWalkableTid != 0u,
+              "expected both flags_b0&8 and !(flags_b0&8) terrain defs in catalog");
+      const m::Cell testGround{std::clamp(base.x + 2, 1, dims.x - 2), base.y, base.z};
+      const std::size_t tgIdx =
+          (std::size_t(testGround.z) * std::size_t(dims.y) + std::size_t(testGround.y)) *
+              std::size_t(dims.x) +
+          std::size_t(testGround.x);
+      // Force synthetic mask 0x20 on spell 35 to test exact flags_b0 & 8 gate.
+      c.native.wizards->spellMeta[35].allowedTargets = 0x20u;
+      c.native.cells[tgIdx].kind = nonWalkableTid;
+      require(encounter::checkPe32CastAdmissible(c, prof, 0u, 35u, std::nullopt, testGround) == 4,
+              "0x0057ce21 G08: mask 0x20 on tile lacking flags_b0 & 8 must return 4");
+      c.native.cells[tgIdx].kind = walkableTid;
+      require(encounter::checkPe32CastAdmissible(c, prof, 0u, 35u, std::nullopt, testGround) == 0,
+              "0x0057ce21 G08: mask 0x20 on tile with flags_b0 & 8 must return 0");
+      // Creature-only enemy spell (46, mask 0x04) on ground or on ally -> return 4.
+      c.native.wizards->spellMeta[46].allowedTargets = 0x04u;
+      require(encounter::checkPe32CastAdmissible(c, prof, 0u, 46u, std::nullopt, testGround) == 4,
+              "0x0057ce21 G08: creature-only spell without actor target must return 4");
+      require(encounter::checkPe32CastAdmissible(c, prof, 0u, 46u, 2u, c.world.creatures[2].ai.position) == 4,
+              "0x0057ce21 G08: enemy-only spell targeting allied creature must return 4");
+    });
+  }
+
+  // 2. 0x00506d30 G05/G08 (Combat::remove): non-illusion wizard removal snapshots local-player
+  //    inventory, tears down owner totems & surviving minions, and recursively releases
+  //    same-species wizard illusions without touching rival real wizards.
+  {
+    auto prof = makeTestProfile(install, {1, 5}, {{1, 0}, {1, 1}, {1, 0}}, {69});
+    auto live = encounter::createLive(prof, 1702);
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      auto &w0 = c.world.creatures[0];
+      auto &w1 = c.world.creatures[1];
+      auto &allyMinion = c.world.creatures[2];
+      // Put an item in Player Wizard 0's inventory for G05 snapshot check.
+      w0.inventory[0] = {10u, 1u, 2u, 1u};
+      w0.inventoryCount = 1u;
+      // Turn owner-0 guard slot 4 into an active wizard illusion (block7c = 1, type = w0.ai.type) for G08.
+      auto &wizIllusion = c.world.creatures[4];
+      wizIllusion.ai.active = true;
+      wizIllusion.ai.health = 50u;
+      wizIllusion.ai.maximumHealth = 50u;
+      wizIllusion.ai.owner = w0.ai.owner;
+      wizIllusion.ai.type = w0.ai.type;
+      wizIllusion.ai.kind = w0.ai.kind;
+      wizIllusion.width = w0.width;
+      wizIllusion.height = w0.height;
+      wizIllusion.movementKind = w0.movementKind;
+      wizIllusion.block7c = 1u;
+      // Place an active Totem of Life (69) owned by Owner 0.
+      auto &totemEf = c.native.wizards->effects.at(0);
+      totemEf = {};
+      totemEf.active = true;
+      totemEf.generation = 1u;
+      totemEf.spell = 69u;
+      cs::NativeExtendedEffect tex{};
+      tex.kind = cs::NativeExtendedEffectKind::totem;
+      tex.source = 0u;
+      tex.owner = 0u;
+      tex.origin = w0.ai.position;
+      tex.aim = w0.ai.position;
+      tex.remainingTicks = 200u;
+      tex.pulseInterval = 10u;
+      totemEf.extended = tex;
+
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(commands);
+      fx.death.remove(w0);
+
+      const auto snapInv = encounter::lastRemovedPlayerWizardInventory(c);
+      require(!snapInv.empty() && snapInv[0].available != 0u && snapInv[0].kind == 10u,
+              "0x00506e73 G05: Combat::remove on local player wizard must snapshot inventory");
+      require(!totemEf.active,
+              "0x00506d30 G05: Combat::remove on non-illusion wizard must tear down owned totems");
+      require(allyMinion.ai.health == 0u,
+              "0x00506d30 G05: Combat::remove on non-illusion wizard must cascade-kill surviving minions");
+      require(!wizIllusion.ai.active && wizIllusion.ai.health == 0u,
+              "0x00507022 G08: Combat::remove on non-illusion wizard must recursively release same-species illusions");
+      require(w1.ai.active && w1.ai.health > 0u,
+              "0x00507022 G08: rival non-illusion wizard must NOT be released");
+    });
+  }
+
+  // 3. 0x00520100 G05/G06 (performCreatureExplosion): exact (dist3D/4) < (damage/falloff)
+  //    linear falloff and 0x4e1db0 throw-arc LOS occlusion.
+  {
+    auto prof = makeTestProfile(install, {1, 5}, {{1, 0}, {1, 1}, {1, 1}, {1, 1}, {1, 1}}, {90});
+    auto live = encounter::createLive(prof, 1703);
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      const auto dims = c.world.dimensions;
+      const auto center = c.world.creatures[2].ai.position;
+      // Clear open air around explosion center in [-8, +8] along X and [-3, +3] along Y.
+      for (int dz = 0; dz < 4 && center.z + dz < dims.z; ++dz) {
+        for (int dy = -3; dy <= 3; ++dy) {
+          for (int dx = -8; dx <= 8; ++dx) {
+            const int tx = (center.x + dx + dims.x) % dims.x;
+            const int ty = (center.y + dy + dims.y) % dims.y;
+            const std::size_t idx =
+                (std::size_t(center.z + dz) * std::size_t(dims.y) + std::size_t(ty)) *
+                    std::size_t(dims.x) +
+                std::size_t(tx);
+            c.native.cells[idx].kind = 0u;
+            c.native.cells[idx].flags &= ~0x4000u;
+          }
+        }
+      }
+      auto snapDirectly = [&](unsigned slot, m::Cell p) {
+        cs::NativeCreatureGeometry geom(c, prof.native);
+        auto &a = c.world.creatures[slot];
+        geom.reserve(a, a.ai.position, false);
+        a.ai.position = p;
+        geom.snap(a, p);
+        geom.reserve(a, p, true);
+        a.ai.health = a.ai.maximumHealth = 100u;
+      };
+      // damage = 40, falloff = 10 -> maxSteps = 4.
+      // Slot 3 at dx=+1: dist3D=2, steps=0 -> dealt = 40 (HP 100 -> 60).
+      // Slot 4 at dx=+2: dist3D=4, steps=1 -> dealt = 30 (HP 100 -> 70).
+      // Slot 5 at dx=+8: dist3D=16, steps=4 >= maxSteps -> dealt = 0 (HP 100).
+      // Slot 6 at dx=-2 behind full-height solid wall at dx=-1 -> LOS blocked, dealt = 0 (HP 100).
+      snapDirectly(3u, {(center.x + 1) % dims.x, center.y, center.z});
+      snapDirectly(4u, {(center.x + 2) % dims.x, center.y, center.z});
+      snapDirectly(5u, {(center.x + 8) % dims.x, center.y, center.z});
+      snapDirectly(6u, {(center.x + dims.x - 2) % dims.x, center.y, center.z});
+      // Build full-height wall column at dx=-1 to occlude 0x4e1db0 throw arc to slot 6.
+      const int wallX = (center.x + dims.x - 1) % dims.x;
+      for (int z = 0; z < dims.z; ++z) {
+        const std::size_t idx =
+            (std::size_t(z) * std::size_t(dims.y) + std::size_t(center.y)) *
+                std::size_t(dims.x) +
+            std::size_t(wallX);
+        c.native.cells[idx].flags |= 0x4000u;
+      }
+
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(commands);
+      encounter::performCreatureExplosion(c, prof, fx, 0u, 2u, /*damage=*/40,
+                                          /*radius=*/4u, /*falloff=*/10);
+      require(c.world.creatures[3].ai.health == 60u,
+              "0x00520339 G05: victim at steps=0 must take exact full damage (40 -> 60 HP)");
+      require(c.world.creatures[4].ai.health == 70u,
+              "0x00520339 G05: victim at steps=1 with falloff=10 must take exact 30 damage (70 HP)");
+      require(c.world.creatures[5].ai.health == 100u,
+              "0x00520339 G05: victim at steps >= damage/falloff must take 0 damage");
+      require(c.world.creatures[6].ai.health == 100u,
+              "0x005203dd G06: victim occluded by wall blocking 0x4e1db0 throw arc must take 0 damage");
+    });
+  }
+
+  // 4. 0x004908a0 G08 (Aura spell-journal discovery): Pestilence (65), Totem of Fear (91),
+  //    and Lorelei (92) record local-player spell discovery with dedup and emit cue auxArg=5.
+  {
+    auto prof = makeTestProfile(install, {1, 5}, {{1, 0}, {1, 1}}, {65, 91, 92});
+    auto live = encounter::createLive(prof, 1704);
+    auto runAura = [&](unsigned spellId) {
+      live.mutate([&](cs::Continuation &c) {
+        const auto p2 = c.world.creatures[2].ai.position; // owner 0 == localOwner
+        c.world.creatures[2].ai.bravery = 0u;
+        c.world.creatures[2].block723 = 0u;
+        c.world.creatures[2].block71c = 0u;
+        c.world.creatures[2].blockDE3 = 0u;
+        c.execution[2].block962 = 0u;
+        c.execution[2].block963 = 0u;
+        c.maintenance[2].status114 = 0u;
+        c.maintenance[2].status819 = 0u;
+        auto &ef = c.native.wizards->effects.at(0);
+        ef = {};
+        ef.active = true;
+        ef.generation = 1u;
+        ef.spell = spellId;
+        cs::NativeExtendedEffect ex{};
+        ex.kind = spellId == 65u ? cs::NativeExtendedEffectKind::persistentZone
+                                 : cs::NativeExtendedEffectKind::totem;
+        ex.source = 1u;
+        ex.owner = 1u;
+        ex.origin = p2;
+        ex.aim = p2;
+        ex.radius = 6u;
+        ex.strength = 5000;
+        ex.pulseInterval = 1u;
+        ex.pulseCounter = 0u;
+        ex.remainingTicks = 10u;
+        ef.extended = ex;
+      });
+      for (int t = 0; t < 2; ++t)
+        live.step();
+    };
+    live.mutate([&](cs::Continuation &c) { encounter::drainSimulationCues(c); });
+    runAura(65u);
+    runAura(65u); // repeated pulse must deduplicate
+    runAura(91u);
+    runAura(92u);
+    const auto journal = encounter::spellJournalState(live.continuation());
+    require(journal.discoveredSpells[65] == 1u &&
+                journal.discoveredSpells[91] == 1u &&
+                journal.discoveredSpells[92] == 1u,
+            "0x00490e1f G08: live Pestilence (65), Totem of Fear (91), and Lorelei (92) pulses must record player spell discovery");
+    require(journal.popupQueue.size() == 3u,
+            "0x00490e1f G08: spell-journal discovery must deduplicate repeated pulses to exactly 3 popups");
+    bool sawDiscoveryCue = false;
+    for (const auto &cue : encounter::simulationCues(live.continuation())) {
+      if (cue.kind == encounter::SimulationCueKind::visibilityNotice &&
+          cue.auxArg == 5u && cue.spellOrCueId == 65u)
+        sawDiscoveryCue = true;
+    }
+    require(sawDiscoveryCue,
+            "0x00490e1f G08: aura spell discovery must emit notification cue with auxArg == 5");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -6036,7 +6364,8 @@ int main(int argc, char **argv) try {
   run("BatchDSpellsArtifactsTerrainParity", testBatchDSpellsArtifactsTerrainParity);
   run("Final26GuardGapsParity", testFinal26GuardGapsParity);
   run("HighValueLiveTailsParity", testHighValueLiveTailsParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 33 parity suites passed\n";
+  run("CastAdmissibilityAndCombatTailsParity", testCastAdmissibilityAndCombatTailsParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 34 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

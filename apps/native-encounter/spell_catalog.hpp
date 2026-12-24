@@ -177,7 +177,8 @@ std::size_t applyNativeBlastTerrainDamage(cs::Continuation &c,
 // Execute Creature Explode (spell 90) / Lucifer's Farewell (spell 79) AoE blast.
 void performCreatureExplosion(cs::Continuation &c, const Profile &profile,
                               const cs::NativeConsequences &fx, unsigned source,
-                              unsigned victim, int damage, unsigned radius);
+                              unsigned victim, int damage, unsigned radius,
+                              int falloff = 0);
 
 // Apply a spell AoE blast around center (shared by Creature Explode & Lucifer's Farewell).
 // When profile is non-null, applies exact Chaos.exe 0x0049F6E0/0x0049F7E0 3D voxel-wall

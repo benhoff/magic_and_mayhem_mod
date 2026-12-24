@@ -1274,7 +1274,8 @@ void triggerSpellAreaBlast(
 
 void performCreatureExplosion(cs::Continuation &c, const Profile &profile,
                               const cs::NativeConsequences &fx, unsigned source,
-                              unsigned victim, int damage, unsigned radius) {
+                              unsigned victim, int damage, unsigned radius,
+                              int falloff) {
   if (victim >= c.world.creatures.size() || !c.native.wizards)
     return;
   auto &target = c.world.creatures.at(victim);
@@ -1285,6 +1286,19 @@ void performCreatureExplosion(cs::Continuation &c, const Profile &profile,
     return;
   const unsigned owner = unsigned(c.world.creatures.at(source).ai.owner);
   const m::Cell center = target.ai.position;
+  const auto dims = c.world.dimensions;
+  const std::int32_t wSub = std::max(1, dims.x) * 32;
+  const std::int32_t hSub = std::max(1, dims.y) * 32;
+  const std::int32_t dSub = std::max(1, dims.z) * 16;
+  auto wrapSub = [](std::int32_t v, std::int32_t span) -> std::int32_t {
+    const std::int32_t m = v % span;
+    return m < 0 ? m + span : m;
+  };
+  const game::Pe32IntVec3 originSub{
+      wrapSub(target.finePosition.x + target.aimXY, wSub),
+      wrapSub(target.finePosition.y + target.aimXY, hSub),
+      std::clamp<std::int32_t>(target.finePosition.z + target.aimZ, 0,
+                               std::max(0, dSub - 1))};
   // Exact Chaos.exe 0x00520160: play explosion sound 0x3ff (1023) for every
   // species except species 6 (Phoenix).
   if (target.ai.type != 6u) {
@@ -1317,11 +1331,107 @@ void performCreatureExplosion(cs::Continuation &c, const Profile &profile,
       target.ai.active = false;
     }
   }
-  // Exact Chaos.exe 0x005202b7: Creature::ExplodeOrBanish damages ALL other living creatures
-  // (including allies) under originalRules.
-  const bool affectAllies = s.economy.originalRules;
+  // Exact Chaos.exe 0x0052018c (G03): damage <= 0 is vanish-only (no AoE blast).
+  if (damage <= 0)
+    return;
+
+  if (s.economy.originalRules && dims.x > 0 && dims.y > 0 && dims.z > 0 &&
+      !c.native.cells.empty()) {
+    // Exact Chaos.exe 0x005202b0..0x00520468 (G04/G05/G06):
+    // Scan all other living creatures (allies and wizards included); compute
+    // 0x4eaca0 toroidal 3D octile distance, steps = dist3D / 4; skip if
+    // steps >= damage / falloff; trace 0x4e1db0 parabolic LOS (speed = 28,
+    // fineCheck = true) between centers; deal linear damage - steps * falloff.
+    const int effFalloff =
+        falloff > 0 ? falloff : std::max(1, damage / int(std::max(1u, radius)));
+    const int maxSteps = damage / std::max(1, effFalloff);
+    if (maxSteps <= 0)
+      return;
+    const auto terrainCount = profile.native.terrain.size();
+    const bool wrapToroidal = profile.navigationSeal.empty();
+    auto octMetric3 = [](int a, int b, int cc) -> int {
+      int v0 = std::abs(a), v1 = std::abs(b), v2 = std::abs(cc);
+      if (v0 < v1) std::swap(v0, v1);
+      if (v0 < v2) std::swap(v0, v2);
+      if (v1 < v2) std::swap(v1, v2);
+      return v0 + (v1 >> 1) + (v2 >> 2);
+    };
+    const game::Pe32VoxelSolidProbe voxelProbe =
+        [&c, &profile, dims, terrainCount](std::int32_t tx, std::int32_t ty,
+                                           std::int32_t tz, std::int32_t vx,
+                                           std::int32_t vy,
+                                           std::int32_t vz) -> bool {
+      if (tz < 0 || tz >= dims.z || tx < 0 || tx >= dims.x || ty < 0 ||
+          ty >= dims.y)
+        return false;
+      const std::size_t idx =
+          (std::size_t(tz) * std::size_t(dims.y) + std::size_t(ty)) *
+              std::size_t(dims.x) +
+          std::size_t(tx);
+      if (idx >= c.native.cells.size())
+        return false;
+      const auto &cell = c.native.cells[idx];
+      if ((cell.flags & 0x4000u) != 0u)
+        return true;
+      if (cell.kind == 0u || (cell.flags & 0x80u) != 0u || cell.kind >= terrainCount)
+        return false;
+      const auto byte = std::to_integer<std::uint8_t>(
+          profile.native.terrain[cell.kind]
+              .unknown_00[unsigned(vy & 7) + unsigned(vz & 3) * 8u]);
+      return (byte & (0x80u >> unsigned(vx & 7))) != 0u;
+    };
+
+    std::vector<std::pair<unsigned, int>> hits;
+    for (const auto &cand : c.world.creatures) {
+      if (!living(cand) || cand.ai.slot == victim)
+        continue;
+      const int dx = wrapToroidal
+                         ? r::wrapped_difference(cand.ai.position.x, center.x, dims.x)
+                         : (cand.ai.position.x - center.x);
+      const int dy = wrapToroidal
+                         ? r::wrapped_difference(cand.ai.position.y, center.y, dims.y)
+                         : (cand.ai.position.y - center.y);
+      const int dz = cand.ai.position.z - center.z;
+      const int dist3D = octMetric3(dx * 2, dy * 2, dz);
+      const int steps = dist3D / 4;
+      if (steps >= maxSteps)
+        continue;
+      const int dealt = damage - steps * effFalloff;
+      if (dealt <= 0)
+        continue;
+      const game::Pe32IntVec3 aimSub{
+          wrapSub(cand.finePosition.x + cand.aimXY, wSub),
+          wrapSub(cand.finePosition.y + cand.aimXY, hSub),
+          std::clamp<std::int32_t>(cand.finePosition.z + cand.aimZ, 0,
+                                   std::max(0, dSub - 1))};
+      bool losClear = true;
+      if (!(originSub.x == aimSub.x && originSub.y == aimSub.y &&
+            originSub.z == aimSub.z)) {
+        const auto sol = game::pe32SolveBallisticThrowVelocity(
+            originSub, aimSub, /*speed=*/28, dims.x, dims.y, dims.z, voxelProbe,
+            /*fineCheck=*/true, game::kPe32BallisticGravity);
+        losClear = sol.clear;
+      }
+      if (!losClear)
+        continue;
+      hits.emplace_back(cand.ai.slot, dealt);
+    }
+    for (const auto &[hitSlot, dealt] : hits) {
+      if (hitSlot >= c.world.creatures.size())
+        continue;
+      auto &h = c.world.creatures[hitSlot];
+      if (!living(h))
+        continue;
+      if (fx.damage)
+        fx.damage(h, dealt, int(owner), source);
+      notifySpellAttackRetaliation(c, h, source);
+    }
+    return;
+  }
+
+  // Non-originalRules fallback:
   applyAreaDamageWithCallback(c, fx.damage, s, source, owner, center,
-                              std::max(2u, radius), std::max(1, damage), affectAllies,
+                              std::max(2u, radius), std::max(1, damage), false,
                               true, true, false, false, &profile);
 }
 

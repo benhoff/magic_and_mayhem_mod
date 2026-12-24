@@ -1,10 +1,217 @@
 #include "wizards_internal.hpp"
 #include "spell_catalog.hpp"
+#include "../../game/simulation/pe32_doors_traps_ai.hpp"
 #include "../../game/simulation/pe32_los_projectile.hpp"
 #include "../command-session/native_facing.hpp"
 #include "../command-session/native_wizards.hpp"
 #include <algorithm>
 #include <cmath>
+
+namespace mnm::encounter {
+
+int checkPe32CastAdmissible(const cs::Continuation &c, const Profile &profile,
+                            unsigned caster, unsigned spell,
+                            std::optional<unsigned> target, cs::model::Cell aim,
+                            std::optional<cs::model::Cell> standOverride) {
+  namespace m = cs::model;
+  if (!c.native.wizards || caster >= c.world.creatures.size() || spell >= 104u)
+    return 4;
+  const auto &s = *c.native.wizards;
+  const auto &casterA = c.world.creatures.at(caster);
+  if (!detail::living(casterA))
+    return 4;
+  const auto dims = c.world.dimensions;
+  const std::int32_t wSub = std::max(1, dims.x) * 32;
+  const std::int32_t hSub = std::max(1, dims.y) * 32;
+  const std::int32_t maxZ = std::max(0, dims.z * 16 - 1);
+  auto wrapSub = [](std::int32_t v, std::int32_t span) -> std::int32_t {
+    std::int32_t m = v % span;
+    return m < 0 ? m + span : m;
+  };
+  auto cellTerrainFlagsB0 = [&](m::Cell p) -> std::uint8_t {
+    if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0 || p.z < 0 || p.z >= dims.z)
+      return 0u;
+    const int wx = ((p.x % dims.x) + dims.x) % dims.x;
+    const int wy = ((p.y % dims.y) + dims.y) % dims.y;
+    auto kindAt = [&](int z) -> std::uint16_t {
+      const std::size_t idx =
+          (std::size_t(z) * std::size_t(dims.y) + std::size_t(wy)) *
+              std::size_t(dims.x) +
+          std::size_t(wx);
+      return idx < c.native.cells.size() ? c.native.cells[idx].kind : 0u;
+    };
+    std::uint16_t tid = kindAt(p.z);
+    // In native encounter, ground casts often aim at the standable air cell
+    // directly above the terrain surface (kind == 0 at z, surface at z - 1).
+    if (tid == 0u && p.z > 0)
+      tid = kindAt(p.z - 1);
+    return tid < profile.native.terrain.size()
+               ? profile.native.terrain[tid].flags_b0
+               : 0u;
+  };
+
+  const bool hasTarget = target.has_value() && *target < c.world.creatures.size();
+  std::int32_t tx = wrapSub(aim.x * 32 + 16, wSub);
+  std::int32_t ty = wrapSub(aim.y * 32 + 16, hSub);
+  std::int32_t tz = std::clamp(aim.z * 16 + 8, 0, maxZ);
+  if (hasTarget) {
+    const auto &targetA = c.world.creatures.at(*target);
+    // G01 (0x0057c827): Spell 52 (Raise Dead) on dead corpse snaps to corpse tile center.
+    if (spell == 52u && targetA.ai.health == 0u) {
+      aim = targetA.ai.position;
+      tx = wrapSub(aim.x * 32 + 16, wSub);
+      ty = wrapSub(aim.y * 32 + 16, hSub);
+      tz = std::clamp(aim.z * 16 + 8, 0, maxZ);
+    } else {
+      tx = wrapSub(targetA.finePosition.x + targetA.aimXY, wSub);
+      ty = wrapSub(targetA.finePosition.y + targetA.aimXY, hSub);
+      tz = std::clamp(targetA.finePosition.z + targetA.aimZ, 0, maxZ);
+    }
+  }
+
+  const std::int32_t baseFx =
+      standOverride ? (standOverride->x * 32) : casterA.finePosition.x;
+  const std::int32_t baseFy =
+      standOverride ? (standOverride->y * 32) : casterA.finePosition.y;
+  const std::int32_t baseFz =
+      standOverride ? (standOverride->z * 16) : casterA.finePosition.z;
+  const std::int32_t sx = wrapSub(baseFx + casterA.aimXY, wSub);
+  const std::int32_t sy = wrapSub(baseFy + casterA.aimXY, hSub);
+  const std::int32_t sz = std::clamp(baseFz + casterA.aimZ, 0, maxZ);
+
+  const unsigned lofType =
+      (spell < profile.spellCfg.size() && profile.spellCfg[spell].loaded)
+          ? profile.spellCfg[spell].lofType
+          : 0u;
+  const int rangeTiles = spell < s.spells.size() ? s.spells[spell].range : 0;
+  const int rangeFine = rangeTiles > 0 ? (rangeTiles * 32) : 0;
+
+  if (lofType == 7u) {
+    // G03 (0x0057ca6f / 0x0057cac8): LOFType 1 (LOF_STRAIGHTCAST).
+    unsigned ignoreSlot = caster;
+    if (hasTarget) {
+      const auto &targetA = c.world.creatures.at(*target);
+      if (casterA.ai.owner < 0 || casterA.ai.owner >= 8 ||
+          targetA.ai.visible[unsigned(casterA.ai.owner)] == 0u) {
+        return 5;
+      }
+      ignoreSlot = *target;
+    }
+    if (rangeFine > 0) {
+      const int rayRc = tracePe32StraightCastRay(
+          c, profile, caster, {tx, ty, tz}, rangeFine, ignoreSlot, standOverride);
+      switch (rayRc) {
+      case 1: return 5;
+      case 2: break;
+      case 3: return 6;
+      case 4: return 2;
+      case 5: return 3;
+      default: break;
+      }
+    }
+  } else if (lofType == 6u) {
+    // G04 (0x0057ca40): LOFType 2 (LOF_THROWCAST).
+    if (!hasTarget || *target != caster) {
+      if (rangeFine > 0 &&
+          !game::pe32IsWithinSubTileRange3D({sx, sy, sz}, {tx, ty, tz},
+                                            rangeFine, dims.x, dims.y)) {
+        return 5;
+      }
+      if (!standOverride &&
+          !hasClearBallisticThrowArc(c, profile, caster, aim, spell,
+                                     hasTarget ? target : std::nullopt)) {
+        return 7;
+      }
+    }
+  } else {
+    // G02 (0x0057caf7): LOFType 0 (Unsummon 60 bypasses range check).
+    if (spell != 60u && rangeFine > 0 &&
+        !game::pe32IsWithinSubTileRange3D({sx, sy, sz}, {tx, ty, tz},
+                                          rangeFine, dims.x, dims.y)) {
+      return 5;
+    }
+  }
+
+  // G05 (0x0057cb87): Raise Dead (52) admits active dead corpse or graveyard tile (flags_b0 & 4).
+  if (spell == 52u) {
+    if (hasTarget) {
+      const auto &targetA = c.world.creatures.at(*target);
+      if (targetA.ai.health == 0u &&
+          (targetA.ai.active || targetA.ai.corpseA != 0u || targetA.ai.corpseB != 0u)) {
+        return 0;
+      }
+    }
+    const m::Cell tile{tx >> 5, ty >> 5, tz >> 4};
+    return int((~cellTerrainFlagsB0(tile)) & 4u);
+  }
+
+  const unsigned rawMask =
+      spell < s.spellMeta.size() ? (s.spellMeta[spell].allowedTargets & 0xffu) : 0u;
+  if (hasTarget) {
+    const auto &targetA = c.world.creatures.at(*target);
+    // G06 (0x0057cbf9): strict same-owner for {79, 60, 54}; diplomacy matrix otherwise.
+    const bool strictOwnerSpell =
+        (spell == 79u || spell == 60u || spell == 54u);
+    const bool allied =
+        strictOwnerSpell
+            ? (targetA.ai.owner == casterA.ai.owner)
+            : (targetA.ai.owner == casterA.ai.owner ||
+               (casterA.ai.owner >= 0 && targetA.ai.owner >= 0 &&
+                unsigned(casterA.ai.owner) < c.world.relation.size() &&
+                unsigned(targetA.ai.owner) <
+                    c.world.relation[unsigned(casterA.ai.owner)].size() &&
+                c.world.relation[unsigned(casterA.ai.owner)]
+                                [unsigned(targetA.ai.owner)] != 0));
+    unsigned mask = rawMask;
+    if (allied) {
+      mask |= 0x40u;
+      if (m::isWizardKind(targetA.ai.kind) && targetA.block7c == 0u)
+        mask |= 0x80u;
+      // G07 (0x0057cc73): refuse 9 buff/status spells on ANY allied creature with +0x7c != 0.
+      if (targetA.block7c != 0u) {
+        switch (spell) {
+        case 41u: case 42u: case 74u: case 78u: case 79u:
+        case 82u: case 83u: case 84u: case 85u:
+          return 4;
+        default:
+          break;
+        }
+      }
+    }
+    if (rawMask == 0u)
+      return 0;
+    switch (mask) {
+    case 0xc2u: case 0x04u: case 0x48u: case 0x4cu: case 0x0cu:
+    case 0xceu: case 0x4eu: case 0x0eu: case 0x4du: case 0x0du:
+    case 0x4au: case 0xcau: case 0x05u: case 0x49u: case 0xcbu:
+    case 0x4bu: case 0xcfu: case 0x4fu: case 0x0fu: case 0x6cu:
+    case 0x2cu:
+      return 0;
+    case 0x01u: case 0x41u: case 0xc1u: case 0x20u: case 0x60u:
+    case 0xe0u: case 0xecu:
+      return 1;
+    default:
+      return 4;
+    }
+  } else {
+    if (rawMask == 0u)
+      return 0;
+    // G08 (0x0057ce21): ground target AllowedTargets & flags_b0 & 8 (0x20/0x2c).
+    switch (rawMask) {
+    case 0x02u: case 0x08u: case 0x04u: case 0x0cu: case 0x0eu: case 0x0au:
+      return 4;
+    case 0x20u:
+    case 0x2cu: {
+      const m::Cell tile{tx >> 5, ty >> 5, tz >> 4};
+      return (cellTerrainFlagsB0(tile) & 8u) != 0u ? 0 : 4;
+    }
+    default:
+      return 0;
+    }
+  }
+}
+
+} // namespace mnm::encounter
 
 namespace mnm::encounter::detail {
 
@@ -112,37 +319,6 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
     increment(s.refusedCasts);
     return;
   }
-  // Exact Chaos.exe 0x0057c730 (CheckCastAdmissible) target-ownership & blocked-ally guards:
-  if (s.economy.originalRules && actor < c.world.creatures.size() &&
-      target < c.world.creatures.size()) {
-    const auto &casterA = c.world.creatures.at(actor);
-    const auto &targetA = c.world.creatures.at(target);
-    if ((spell == 60u || spell == 79u) && targetA.ai.owner != casterA.ai.owner) {
-      increment(s.refusedCasts);
-      return;
-    }
-    // Exact 0x0057cbf6 -> 0x0057cc34: Subversion (54) treats only strict same-owner
-    // targets as allied (cannot subvert own unit, may subvert third-party allies).
-    if (spell == 54u && targetA.ai.owner == casterA.ai.owner) {
-      increment(s.refusedCasts);
-      return;
-    }
-    const bool targetAllied =
-        targetA.ai.owner == casterA.ai.owner ||
-        (casterA.ai.owner >= 0 && targetA.ai.owner >= 0 &&
-         unsigned(casterA.ai.owner) < c.world.relation.size() &&
-         unsigned(targetA.ai.owner) < c.world.relation[unsigned(casterA.ai.owner)].size() &&
-         c.world.relation[unsigned(casterA.ai.owner)][unsigned(targetA.ai.owner)] != 0);
-    // Exact 0x0057cc6e..0x0057ccc0: refuses all 9 spells on ANY allied creature with +0x7c != 0.
-    const bool blocksAlliedBlocked =
-        spell == 41u || spell == 42u || spell == 74u || spell == 78u ||
-        spell == 79u || spell == 82u || spell == 83u || spell == 84u ||
-        spell == 85u;
-    if (blocksAlliedBlocked && targetAllied && targetA.block7c != 0u) {
-      increment(s.refusedCasts);
-      return;
-    }
-  }
   const bool isGround = cs::spellTargetsGround(spell);
   const bool isSummon = cs::isSummonSpell(spell);
   const bool isSpecialSummon = (spell == 52 || spell == 86);
@@ -153,6 +329,92 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
       spell == 68u || spell == 69u || spell == 70u || spell == 75u || spell == 76u ||
       spell == 77u || spell == 81u || spell == 91u || spell == 92u || spell == 93u ||
       spell == 94u || spell == 95u || spell == 96u || spell == 102u;
+  const bool hasActorTarget =
+      !isSummon && spell != 55u &&
+      (!isGround || spell == 52u || (s.economy.originalRules && isThrowArcSpell)) &&
+      target < c.world.creatures.size();
+
+  // Exact Chaos.exe 0x0057c827 (G01): Spell 52 (Raise Dead) snaps aim coordinates
+  // to the targeted corpse's tile center when target is a dead corpse (health == 0).
+  if (s.economy.originalRules && spell == 52u && hasActorTarget &&
+      c.world.creatures.at(target).ai.health == 0u) {
+    aim = c.world.creatures.at(target).ai.position;
+  }
+
+  // Exact Chaos.exe 0x0057c730 (CheckCastAdmissible) target-ownership (G06),
+  // blocked-ally (G07), and actor-target AllowedTargets validation:
+  if (s.economy.originalRules && actor < c.world.creatures.size()) {
+    const auto &casterA = c.world.creatures.at(actor);
+    if (target < c.world.creatures.size()) {
+      const auto &targetA = c.world.creatures.at(target);
+      if ((spell == 60u || spell == 79u) && targetA.ai.owner != casterA.ai.owner) {
+        increment(s.refusedCasts);
+        return;
+      }
+      // Exact 0x0057cbf6 -> 0x0057cc34: Subversion (54) treats only strict same-owner
+      // targets as allied (cannot subvert own unit, may subvert third-party allies).
+      if (spell == 54u && targetA.ai.owner == casterA.ai.owner) {
+        increment(s.refusedCasts);
+        return;
+      }
+      const bool targetAllied =
+          targetA.ai.owner == casterA.ai.owner ||
+          (casterA.ai.owner >= 0 && targetA.ai.owner >= 0 &&
+           unsigned(casterA.ai.owner) < c.world.relation.size() &&
+           unsigned(targetA.ai.owner) < c.world.relation[unsigned(casterA.ai.owner)].size() &&
+           c.world.relation[unsigned(casterA.ai.owner)][unsigned(targetA.ai.owner)] != 0);
+      // Exact 0x0057cc6e..0x0057ccc0: refuses all 9 spells on ANY allied creature with +0x7c != 0.
+      const bool blocksAlliedBlocked =
+          spell == 41u || spell == 42u || spell == 74u || spell == 78u ||
+          spell == 79u || spell == 82u || spell == 83u || spell == 84u ||
+          spell == 85u;
+      if (blocksAlliedBlocked && targetAllied && targetA.block7c != 0u) {
+        increment(s.refusedCasts);
+        return;
+      }
+    }
+
+    // Actor-target AllowedTargets bitmask gate (0x0057ccc6..0x0057cde6):
+    // Ground-target flags_b0 & 8 (0x20/0x2c) and LOFType 1 ray-checks live in
+    // checkPe32CastAdmissible (0x0057c730) rather than CastSpell (0x0057b710),
+    // matching Chaos.exe where throw-cast spells snap via 0x00493530 on landing.
+    const unsigned rawMask =
+        spell < s.spellMeta.size() ? (s.spellMeta[spell].allowedTargets & 0xffu) : 0u;
+    if (rawMask != 0u && spell != 52u && hasActorTarget) {
+      const auto &targetA = c.world.creatures.at(target);
+      const bool strictOwnerSpell =
+          (spell == 79u || spell == 60u || spell == 54u);
+      const bool allied =
+          strictOwnerSpell
+              ? (targetA.ai.owner == casterA.ai.owner)
+              : (targetA.ai.owner == casterA.ai.owner ||
+                 (casterA.ai.owner >= 0 && targetA.ai.owner >= 0 &&
+                  unsigned(casterA.ai.owner) < c.world.relation.size() &&
+                  unsigned(targetA.ai.owner) <
+                      c.world.relation[unsigned(casterA.ai.owner)].size() &&
+                  c.world.relation[unsigned(casterA.ai.owner)]
+                                  [unsigned(targetA.ai.owner)] != 0));
+      unsigned mask = rawMask;
+      if (allied) {
+        mask |= 0x40u;
+        if (m::isWizardKind(targetA.ai.kind) && targetA.block7c == 0u)
+          mask |= 0x80u;
+      }
+      switch (mask) {
+      case 0xc2u: case 0x04u: case 0x48u: case 0x4cu: case 0x0cu:
+      case 0xceu: case 0x4eu: case 0x0eu: case 0x4du: case 0x0du:
+      case 0x4au: case 0xcau: case 0x05u: case 0x49u: case 0xcbu:
+      case 0x4bu: case 0xcfu: case 0x4fu: case 0x0fu: case 0x6cu:
+      case 0x2cu:
+      case 0x01u: case 0x41u: case 0xc1u: case 0x20u: case 0x60u:
+      case 0xe0u: case 0xecu:
+        break;
+      default:
+        increment(s.refusedCasts);
+        return;
+      }
+    }
+  }
   const bool overrideTravelKind =
       s.economy.originalRules && isThrowArcSpell && spell < s.admission.spells.size();
   const int savedTravelKind =
@@ -166,10 +428,6 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
   cast::CastDescriptor descriptor{};
   descriptor[0] = spell;
   descriptor[7] = actor;
-  const bool hasActorTarget =
-      !isSummon && spell != 55u &&
-      (!isGround || spell == 52u || (s.economy.originalRules && isThrowArcSpell)) &&
-      target < c.world.creatures.size();
   descriptor[8] = hasActorTarget ? target : UINT32_MAX;
   descriptor[4] = unsigned(aim.x * 32 + 16);
   descriptor[5] = unsigned(aim.y * 32 + 16);
@@ -345,7 +603,10 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
     const unsigned rad = spell < s.spellMeta.size() && s.spellMeta[spell].radius > 0
                              ? s.spellMeta[spell].radius
                              : 3u;
-    performCreatureExplosion(c, profile, fx, actor, victim.ai.slot, dmg, rad);
+    const int falloff = spell < s.spellMeta.size() && s.spellMeta[spell].strength > 0
+                            ? s.spellMeta[spell].strength
+                            : 0;
+    performCreatureExplosion(c, profile, fx, actor, victim.ai.slot, dmg, rad, falloff);
     applySpellAlignmentBalance(s, actor, spell);
     increment(s.casts);
   };

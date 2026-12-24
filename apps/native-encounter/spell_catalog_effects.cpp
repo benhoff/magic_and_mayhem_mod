@@ -433,8 +433,10 @@ bool handleCreatureExplode(TargetedApplyContext &ctx) {
   if (living(ctx.target) && !m::isWizardKind(ctx.target.ai.kind) &&
       ctx.target.ai.owner == int(ctx.ex.owner)) {
     const int dmg = ctx.meta.damage > 0 ? ctx.meta.damage : ctx.desc.defaultDamage;
+    const int falloff = ctx.meta.strength > 0 ? ctx.meta.strength : 0;
     performCreatureExplosion(ctx.c, ctx.profile, ctx.fx, ctx.ex.source, ctx.ex.target,
-                             std::max(1, dmg), std::max(ctx.desc.defaultRadius, ctx.meta.radius));
+                             std::max(1, dmg), std::max(ctx.desc.defaultRadius, ctx.meta.radius),
+                             falloff);
   }
   return true;
 }
@@ -999,6 +1001,10 @@ void pulsePestilenceZone(ZoneTickContext &ctx) {
       maint.status114 = 2u;
       maint.status118 = ctx.c.native.tick + game::simulation::kPe32PestilenceTickInterval;
       maint.status74c = ctx.ex.owner;
+      // Exact Chaos.exe 0x00490e1f (1-2KB #21 G08): record player spell-journal discovery.
+      (void)recordAuraSpellJournalDiscovery(
+          ctx.c, ctx.desc.spellId, a.ai.owner == ctx.c.world.localOwner,
+          a.ai.slot, a.ai.position);
     }
   }
 }
@@ -1323,6 +1329,10 @@ void pulseTerrorZone(ZoneTickContext &ctx) {
       pushFleeMove(ctx.c, ctx.profile, ctx.commands, a, ctx.ex.aim);
       a.blockDE3 = fm.blockDE3;
       a.ai.readiness = fm.readiness6ac;
+      // Exact Chaos.exe 0x00490e1f (1-2KB #21 G08): record player spell-journal discovery.
+      (void)recordAuraSpellJournalDiscovery(
+          ctx.c, ctx.desc.spellId, a.ai.owner == ctx.c.world.localOwner,
+          a.ai.slot, a.ai.position);
     }
   }
   ctx.ex.resolved = true;
@@ -1687,6 +1697,10 @@ void pulseTotemOfFear(ZoneTickContext &ctx) {
       pushFleeMove(ctx.c, ctx.profile, ctx.commands, a, ctx.ex.aim);
       a.blockDE3 = fm.blockDE3;
       a.ai.readiness = fm.readiness6ac;
+      // Exact Chaos.exe 0x00490e1f (1-2KB #21 G08): record player spell-journal discovery.
+      (void)recordAuraSpellJournalDiscovery(
+          ctx.c, ctx.desc.spellId, a.ai.owner == ctx.c.world.localOwner,
+          a.ai.slot, a.ai.position);
     }
   }
 }
@@ -1725,6 +1739,10 @@ void pulseLoreleiTotem(ZoneTickContext &ctx) {
           ctx.commands.move(a, ctx.ex.aim);
           a.blockDE3 = fm.blockDE3;
           a.ai.readiness = fm.readiness6ac;
+          // Exact Chaos.exe 0x00490e1f (1-2KB #21 G08): record player spell-journal discovery.
+          (void)recordAuraSpellJournalDiscovery(
+              ctx.c, ctx.desc.spellId, a.ai.owner == ctx.c.world.localOwner,
+              a.ai.slot, a.ai.position);
         }
       }
       continue;

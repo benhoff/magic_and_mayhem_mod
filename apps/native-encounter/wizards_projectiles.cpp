@@ -1,4 +1,5 @@
 #include "wizards_internal.hpp"
+#include "../../game/simulation/pe32_doors_traps_ai.hpp"
 #include "../../game/simulation/pe32_los_projectile.hpp"
 #include "../../reconstruction/rendering/creature_footprint.hpp"
 #include "../../reconstruction/rendering/effect_trajectory_initializer.hpp"
@@ -1202,6 +1203,152 @@ bool hasClearProjectileShotToPoint(const cs::Continuation &c,
     return 0;
   };
   return game::pe32CanCreatureFireAtPoint(input, voxelProbe, directRayCheck);
+}
+
+int tracePe32StraightCastRay(const cs::Continuation &c, const Profile &profile,
+                             unsigned source,
+                             std::array<std::int32_t, 3> targetFine,
+                             int rangeFine, unsigned ignoreTarget,
+                             std::optional<cs::model::Cell> standOverride) {
+  // Exact Chaos.exe 0x004e1740 (Map::TraceStraightCastRay):
+  //   0 = clear (reached target cell)
+  //   1 = out of range (dist/2 >= rangeFine or rangeFine <= 0)
+  //   2 = exited Z bounds
+  //   3 = solid terrain voxel
+  //   4 = intervening allied creature (after 32 grace steps)
+  //   5 = intervening hostile creature (after 32 grace steps)
+  if (source >= c.world.creatures.size() || rangeFine <= 0)
+    return 1;
+  const auto &a = c.world.creatures.at(source);
+  if (!living(a))
+    return 1;
+  const auto dims = c.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+    return 2;
+  const std::int32_t wSub = dims.x * 32;
+  const std::int32_t hSub = dims.y * 32;
+  const std::int32_t dSub = dims.z * 16;
+  auto wrapSub = [](std::int32_t v, std::int32_t span) -> std::int32_t {
+    std::int32_t m = v % span;
+    return m < 0 ? m + span : m;
+  };
+  const std::int32_t tx = wrapSub(targetFine[0], wSub);
+  const std::int32_t ty = wrapSub(targetFine[1], hSub);
+  const std::int32_t tz = std::clamp(targetFine[2], 0, dSub - 1);
+  const std::int32_t baseFx =
+      standOverride ? (standOverride->x * 32) : a.finePosition.x;
+  const std::int32_t baseFy =
+      standOverride ? (standOverride->y * 32) : a.finePosition.y;
+  const std::int32_t baseFz =
+      standOverride ? (standOverride->z * 16) : a.finePosition.z;
+  // Exact Chaos.exe 0x0040ad00 / 0x004eacc0: orient muzzle toward aim point.
+  const std::int32_t aimDx = game::pe32TorusSignedDelta(tx, baseFx + a.aimXY, wSub);
+  const std::int32_t aimDy = game::pe32TorusSignedDelta(ty, baseFy + a.aimXY, hSub);
+  const unsigned dir =
+      (aimDx != 0 || aimDy != 0)
+          ? unsigned(game::pe32AiCompassDirection8(aimDx, aimDy) & 7)
+          : (source < c.actions.motion.size() ? (c.actions.motion[source].direction & 7u) : 0u);
+  const m::Cell offset = profile.native.types.at(a.ai.type).muzzleOffsets.at(dir);
+  std::int32_t sx = wrapSub(baseFx + a.aimXY + offset.x, wSub);
+  std::int32_t sy = wrapSub(baseFy + a.aimXY + offset.y, hSub);
+  std::int32_t sz = std::clamp(baseFz + a.aimZ + offset.z, 0, dSub - 1);
+
+  std::int32_t curCx = sx >> 5;
+  std::int32_t curCy = sy >> 5;
+  std::int32_t curCz = sz >> 4;
+  const std::int32_t endCx = tx >> 5;
+  const std::int32_t endCy = ty >> 5;
+  const std::int32_t endCz = tz >> 4;
+  if (curCx == endCx && curCy == endCy && curCz == endCz)
+    return 0;
+
+  const auto terrainCount = profile.native.terrain.size();
+  const unsigned w = unsigned(dims.x), h = unsigned(dims.y);
+  auto cellAt = [&](std::int32_t cx, std::int32_t cy, std::int32_t cz) -> const auto & {
+    return c.native.cells[(std::size_t(cz) * std::size_t(h) + std::size_t(cy)) *
+                              std::size_t(w) +
+                          std::size_t(cx)];
+  };
+
+  std::int32_t dummy = 0;
+  std::int32_t distSteps = 0;
+  auto ray = game::Pe32Ray3D::init(sx, sy, sz, tx, ty, tz, dims.x, dims.y, 32, &dummy);
+  std::int32_t graceSteps = 32;
+  std::int32_t lastVx = -1, lastVy = -1, lastVz = -1;
+  const unsigned maxIters =
+      std::min<unsigned>(8192u, unsigned(rangeFine) * 4u + 64u);
+  for (unsigned stepIdx = 0; stepIdx < maxIters; ++stepIdx) {
+    ray.step(sx, sy, sz, distSteps);
+    sx = wrapSub(sx, wSub);
+    sy = wrapSub(sy, hSub);
+    const std::int32_t ncx = sx >> 5;
+    const std::int32_t ncy = sy >> 5;
+    const std::int32_t ncz = sz >> 4;
+    if (ncx != curCx || ncy != curCy || ncz != curCz) {
+      if (ncz < 0 || ncz >= dims.z)
+        return 2;
+      curCx = ncx;
+      curCy = ncy;
+      curCz = ncz;
+    }
+    if (curCx == endCx && curCy == endCy && curCz == endCz)
+      return 0;
+
+    const auto &cell = cellAt(curCx, curCy, curCz);
+    if ((cell.flags & 0x4000u) != 0u)
+      return 3;
+    const std::uint16_t occ = cell.occupant;
+    if (occ != 0xffffu || cell.kind != 0u) {
+      const std::int32_t vx = (sx >> 2) & 7;
+      const std::int32_t vy = (sy >> 2) & 7;
+      const std::int32_t vz = (sz >> 2) & 3;
+      if (vx != lastVx || vy != lastVy || vz != lastVz) {
+        if (cell.kind != 0u && (cell.flags & 0x80u) == 0u &&
+            cell.kind < terrainCount &&
+            terrainSubcellOccupied(profile, cell.kind,
+                                   {unsigned(vx), unsigned(vy), unsigned(vz)})) {
+          return 3;
+        }
+        lastVx = vx;
+        lastVy = vy;
+        lastVz = vz;
+      }
+      --graceSteps;
+      if (occ != 0xffffu && graceSteps <= 0) {
+        const unsigned cid = unsigned(occ - 1u);
+        if (cid < c.world.creatures.size() && cid != source && cid != ignoreTarget) {
+          const auto &cr = c.world.creatures[cid];
+          if (living(cr) && cr.ai.type != 27u) {
+            const std::int32_t dx =
+                wSub > 128 ? game::pe32TorusSignedDelta(sx, cr.finePosition.x, wSub)
+                           : signedEffectBits(std::uint32_t(sx) - unsigned(cr.finePosition.x));
+            const std::int32_t dy =
+                hSub > 128 ? game::pe32TorusSignedDelta(sy, cr.finePosition.y, hSub)
+                           : signedEffectBits(std::uint32_t(sy) - unsigned(cr.finePosition.y));
+            const std::int32_t dz =
+                signedEffectBits(std::uint32_t(sz) - unsigned(cr.finePosition.z));
+            if (dx >= 0 && dx < 64 && dy >= 0 && dy < 64 && dz >= 0 &&
+                std::uint32_t(dz) < (cr.height << 4)) {
+              const auto footprint =
+                  r::initializeCreatureFootprint(cr.height, cr.width == 2);
+              if (footprint.occupied(dx, dy, dz)) {
+                const bool allied =
+                    a.ai.owner == cr.ai.owner ||
+                    (a.ai.owner >= 0 && cr.ai.owner >= 0 &&
+                     unsigned(a.ai.owner) < c.world.relation.size() &&
+                     unsigned(cr.ai.owner) < c.world.relation[unsigned(a.ai.owner)].size() &&
+                     c.world.relation[unsigned(a.ai.owner)][unsigned(cr.ai.owner)] != 0);
+                return allied ? 4 : 5;
+              }
+            }
+          }
+        }
+      }
+    }
+    if ((distSteps / 2) >= rangeFine)
+      return 1;
+  }
+  return 1;
 }
 
 bool hasClearBallisticThrowArc(const cs::Continuation &c, const Profile &profile,

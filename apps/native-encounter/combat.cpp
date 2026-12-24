@@ -1251,6 +1251,40 @@ std::vector<CollectedScrollEvent> collectedScrollEvents(const cs::Continuation &
     return {};
   return state->scrollEvents;
 }
+game::Pe32SpellJournalState spellJournalState(const cs::Continuation &c) {
+  auto state = findAux(&c);
+  if (!state)
+    return {};
+  std::lock_guard<std::mutex> lock(auxRegistryMutex());
+  return state->spellJournal;
+}
+bool recordAuraSpellJournalDiscovery(const cs::Continuation &c, unsigned spellId,
+                                     bool isLocalPlayerTarget,
+                                     unsigned targetSlot,
+                                     cs::model::Cell pos) {
+  auto state = getOrCreateAux(&c);
+  bool queued = false;
+  {
+    std::lock_guard<std::mutex> lock(auxRegistryMutex());
+    queued = game::pe32RecordAuraSpellJournalDiscovery(
+        state->spellJournal, spellId, isLocalPlayerTarget);
+  }
+  if (queued) {
+    // Exact Chaos.exe 0x00490e1f: enqueue notification type 5 for newly discovered aura spell.
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::visibilityNotice, spellId,
+            targetSlot, 5u, pos});
+  }
+  return queued;
+}
+std::vector<cs::model::InventoryEntry>
+lastRemovedPlayerWizardInventory(const cs::Continuation &c) {
+  auto state = findAux(&c);
+  if (!state)
+    return {};
+  std::lock_guard<std::mutex> lock(auxRegistryMutex());
+  return state->lastPlayerWizardInventory;
+}
 std::optional<unsigned> lastCollectedScrollId(const cs::Continuation &c) {
   auto state = findAux(&c);
   if (!state || state->scrollEvents.empty())
