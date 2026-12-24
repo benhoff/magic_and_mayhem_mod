@@ -1262,7 +1262,6 @@ bool performArtifactSummon(cs::Continuation &c, const Profile &profile,
 
 bool spawnTangleSeedTrap(cs::Continuation &c, const Profile &profile,
                          unsigned actor, unsigned durationTicks) {
-  (void)profile;
   if (!c.native.wizards || actor >= c.world.creatures.size())
     return false;
   auto &s = *c.native.wizards;
@@ -1282,16 +1281,46 @@ bool spawnTangleSeedTrap(cs::Continuation &c, const Profile &profile,
     int r = v % span;
     return r < 0 ? r + span : r;
   };
-  const m::Cell behind{
-      wrapAxis(caster.ai.position.x + kDx[behindDir], dims.x),
-      wrapAxis(caster.ai.position.y + kDy[behindDir], dims.y),
-      caster.ai.position.z};
+  const int bx = profile.navigationSeal.empty()
+                     ? wrapAxis(caster.ai.position.x + kDx[behindDir], dims.x)
+                     : std::clamp(caster.ai.position.x + kDx[behindDir], 0,
+                                  std::max(0, dims.x - 1));
+  const int by = profile.navigationSeal.empty()
+                     ? wrapAxis(caster.ai.position.y + kDy[behindDir], dims.y)
+                     : std::clamp(caster.ai.position.y + kDy[behindDir], 0,
+                                  std::max(0, dims.y - 1));
+  int bz = std::clamp(caster.ai.position.z, 0, std::max(0, dims.z - 1));
+  const bool hasCells =
+      dims.x > 0 && dims.y > 0 && dims.z > 0 &&
+      c.native.cells.size() ==
+          std::size_t(dims.x) * std::size_t(dims.y) * std::size_t(dims.z);
+  auto cellKindAt = [&](int z) -> std::uint16_t {
+    if (!hasCells || z < 0 || z >= dims.z)
+      return 0u;
+    const std::size_t idx =
+        (std::size_t(z) * std::size_t(dims.y) + std::size_t(by)) *
+            std::size_t(dims.x) +
+        std::size_t(bx);
+    return idx < c.native.cells.size() ? c.native.cells[idx].kind : 0u;
+  };
+  auto isFullSolidAt = [&](int z) -> bool {
+    const std::uint16_t k = cellKindAt(z);
+    return k != 0u && k < profile.native.terrain.size() &&
+           profile.native.terrain[k].classification_94 == 0x10;
+  };
+  // Exact Chaos.exe 0x00467e0e (G04): drop downward through air (tileId == 0).
+  while (bz > 0 && cellKindAt(bz) == 0u)
+    --bz;
+  // Exact Chaos.exe 0x00467e4e / 0x00467e9b (G05/G06): climb above full-height 0x10 solid blocks.
+  while (bz + 1 < dims.z && isFullSolidAt(bz))
+    ++bz;
+  const m::Cell behind{bx, by, bz};
   const unsigned gen = freeIt->generation;
   *freeIt = {};
   freeIt->generation = gen;
   increment(freeIt->generation);
   freeIt->active = true;
-  freeIt->spell = 35u; // Tangle Vine
+  freeIt->spell = 35u; // Tangle Vine (EffectType 0x38)
   cs::NativeExtendedEffect ex;
   ex.kind = cs::NativeExtendedEffectKind::persistentZone;
   ex.source = actor;
@@ -1299,10 +1328,22 @@ bool spawnTangleSeedTrap(cs::Continuation &c, const Profile &profile,
   ex.origin = caster.ai.position;
   ex.aim = behind;
   ex.radius = 2u;
-  ex.damage = 1;
-  ex.strength = 1;
+  // Exact Chaos.exe 0x00467ea0..0x00467f10: root pillar (damage=0 -> wingDir=-1),
+  // SPELL[35].Data1 chain length, and SpellStrength pillar height.
+  const int chainLen =
+      (35u < profile.spellCfg.size() && profile.spellCfg[35].loaded &&
+       profile.spellCfg[35].data1 > 0)
+          ? profile.spellCfg[35].data1
+          : 5;
+  ex.damage = 0; // Root pillar sentinel (stepTangleVinePillar decodes wingDir = damage - 1 = -1)
+  ex.hopsRemaining = unsigned(std::max(0, chainLen - 2));
+  ex.strength =
+      (35u < s.spellMeta.size() && s.spellMeta[35].strength > 0)
+          ? s.spellMeta[35].strength
+          : 3;
   ex.remainingTicks = durationTicks > 0u ? durationTicks : 100u;
-  ex.pulseInterval = 5u;
+  ex.pulseInterval = s.economy.originalRules ? 1u : 5u;
+  ex.trailCells.push_back(behind);
   freeIt->extended = std::move(ex);
   return true;
 }

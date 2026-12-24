@@ -340,6 +340,14 @@ void CampaignMissionSession::populateMpsWorldObjects(cs::model::RandomState &map
           (std::size_t(art.position.z) * std::size_t(dims.y) + std::size_t(art.position.y)) *
               std::size_t(dims.x) +
           std::size_t(art.position.x);
+      // Exact Chaos.exe 0x004efd73: skip already-occupied cell before drawing mainRng.
+      const bool cellOccupiedByObj = std::any_of(
+          cont.native.worldObjects.begin(), cont.native.worldObjects.end(),
+          [&](const cs::NativeWorldObject &existing) {
+            return existing.active && existing.position == art.position;
+          });
+      if (cellOccupiedByObj)
+        continue;
       if (cellIdx < cont.native.cells.size()) {
         const auto def = cont.native.cells[cellIdx].kind;
         if (def != 0u && def < profile_.native.terrain.size() &&
@@ -361,8 +369,26 @@ void CampaignMissionSession::populateMpsWorldObjects(cs::model::RandomState &map
         obj.category = cs::NativeWorldObjectKind::food;
         obj.magnitude = spec && spec->healthRestore > 0 ? unsigned(spec->healthRestore) : 40u;
       } else if (art.objectId == 50u) {
+        // Exact Chaos.exe 0x004efe4d: copy MPS chest contents (+0x18 -> +0x6a) and
+        // lock state (+0x1c -> +0x6e; -1 = unlocked, != -1 = locked).
         obj.category = cs::NativeWorldObjectKind::chest;
-        obj.magnitude = unsigned(std::max(0, art.dataA));
+        if (art.dataA >= 0 && art.dataA <= 122)
+          obj.magnitude = 1000u + unsigned(art.dataA);
+        else
+          obj.magnitude = 0u;
+        if (art.dataB != -1) {
+          obj.health = 1u;
+          obj.maximumHealth = 1u;
+          obj.owner = -1;
+        } else {
+          obj.health = 0u;
+          obj.maximumHealth = 0u;
+          obj.owner = 1; // Explicit unlocked sentinel for OpenChest (0x00468219)
+        }
+      } else if (art.objectId >= 53u && art.objectId <= 56u) {
+        // Exact Chaos.exe 0x004efe6f: preserve MPS scroll text index (+0x18 -> +0x6a).
+        obj.category = cs::NativeWorldObjectKind::manaArtifact;
+        obj.magnitude = art.dataA >= 0 ? unsigned(art.dataA) : (art.objectId - 52u);
       } else {
         obj.category = cs::NativeWorldObjectKind::manaArtifact;
         if (spec && spec->manaRestore > 0)
@@ -454,14 +480,23 @@ void CampaignMissionSession::populateMpsWanderingCreatures(cs::model::RandomStat
       }
       applyLoadedSpeciesToActor(cont, chosenSlot, spawnOwner, sp);
       auto &actor = cont.world.creatures[chosenSlot];
+      // Exact Chaos.exe 0x004f0452: toroidally wrap MPS marker XY into [0, mapW/mapH).
+      auto wrapAxis = [](int v, int span) {
+        if (span <= 0)
+          return 0;
+        int r = v % span;
+        return r < 0 ? r + span : r;
+      };
+      const cs::model::Cell wrappedPos{
+          wrapAxis(mc.position.x, cont.world.dimensions.x),
+          wrapAxis(mc.position.y, cont.world.dimensions.y),
+          mc.position.z};
       std::optional<cs::model::Cell> stand;
-      if (mc.position.x >= 0 && mc.position.x < cont.world.dimensions.x &&
-          mc.position.y >= 0 && mc.position.y < cont.world.dimensions.y &&
-          mc.position.z >= 0 && mc.position.z < cont.world.dimensions.z &&
-          geom.legal(actor, mc.position)) {
-        stand = mc.position;
+      if (wrappedPos.z >= 0 && wrappedPos.z < cont.world.dimensions.z &&
+          geom.legal(actor, wrappedPos)) {
+        stand = wrappedPos;
       } else {
-        stand = findLegalStandNear(cont, actor, mc.position, sp.canFly);
+        stand = findLegalStandNear(cont, actor, wrappedPos, sp.canFly);
       }
       if (!stand) {
         actor.ai.active = false;
@@ -493,12 +528,18 @@ void CampaignMissionSession::populateMpsWanderingCreatures(cs::model::RandomStat
         actor.region = bestReg;
       }
       cont.execution[chosenSlot].roamHome = *stand;
-      // Exact Chaos.exe 0x004f05da..0x004f060d: MPS parameters[3..5] populate
+      // Exact Chaos.exe 0x004f05da..0x004f063f: MPS parameters[3..5] populate
       // roamRange (+0xbdb), roamKind (+0xbdf), and flag704 (+0x704);
-      // CreatureDef.WanderDist (+0x6a6501) populates roamAnnulus (+0xbe3).
+      // CreatureDef.WanderDist (+0x6a6501) -> roamAnnulus (+0xbe3),
+      // CreatureDef.WanderDelay (+0x6a6505) -> roamInterval (+0xbe7), and
+      // flag704 != 0 latches fearBias (+0xbef) = 5.
       cont.execution[chosenSlot].roamRange = mc.roamRange;
       cont.execution[chosenSlot].roamKind = mc.roamKind;
+      cont.execution[chosenSlot].roamAnnulus = sp.roamRange;
+      cont.execution[chosenSlot].roamInterval = sp.roamInterval;
       actor.ai.flag704 = mc.flag704 != 0;
+      if (mc.flag704 != 0)
+        cont.execution[chosenSlot].fearBias = 5;
       geom.snap(actor, *stand);
       geom.reserve(actor, *stand, true);
       commands.reset(actor);

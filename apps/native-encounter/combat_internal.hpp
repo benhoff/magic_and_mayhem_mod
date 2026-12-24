@@ -183,7 +183,8 @@ public:
   void grantOwnerMana(int owner, unsigned manaAmount, unsigned spellGrant);
   std::optional<unsigned> findOwnerWizardSlot(int owner) const;
   bool addToInventory(m::AutonomousCreature &a, unsigned kind,
-                    unsigned magnitude, unsigned charges = 1u);
+                    unsigned magnitude, unsigned charges = 1u,
+                    bool notifyUi = true);
   bool consumeLockedChestKey(m::AutonomousCreature &a);
   void grantWeightedChestLoot(m::AutonomousCreature &a);
   void spawnArtifactPickupEffect(ArtifactPickupKind kind, unsigned objectType,

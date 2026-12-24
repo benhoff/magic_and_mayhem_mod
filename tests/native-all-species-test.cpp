@@ -184,7 +184,8 @@ int main(int argc, char **argv) try {
       if (a.ai.active && a.ai.owner == 0 && a.ai.type != 0)
         liveOwner0Types.insert(a.ai.type);
       if (a.ai.active && a.ai.type == 13) {
-        require(a.specialVision == 255, "Wraith did not spawn stealthed");
+        // Exact Chaos.exe 0x0050652e..0x00506542: Wraith spawns with +0x8c = 100 (0x64).
+        require(a.specialVision == 100, "Wraith did not spawn stealthed (+0x8c == 100)");
         sawWraithStealth = true;
       }
       if (a.ai.active && a.ai.type == 22) {
@@ -743,7 +744,7 @@ int main(int argc, char **argv) try {
         ++totalTicks;
       }
       const auto &wraith = live.continuation().world.creatures[0];
-      require(wraith.specialVision == 255, "Wraith lost permanent stealth");
+      require(wraith.specialVision == 100, "Wraith lost permanent stealth (+0x8c == 100)");
       require(wraith.ai.visible[1] == 0,
               "Hero should not see stealthed Wraith");
       require(wraith.ai.visible[2] > 0,

@@ -469,7 +469,9 @@ void applyLoadedSpeciesToActor(cs::Continuation &c,
   actor.flag104 = sp.canFly ? 1u : 0u;
   actor.formCapability = sp.canFly ? 1u : 0u;
   actor.ai.flying = 0;
-  actor.specialVision = sp.type == 13 ? 255u : 0u;
+  // Exact Chaos.exe 0x0050652e..0x00506542 (Creature::Activate): Wraith (species 13)
+  // spawns with initial invisibility +0x8c = 100 (0x64).
+  actor.specialVision = sp.type == 13 ? 100u : 0u;
   if (sp.artifactUseMask != 0)
     actor.configFlags |= 4u;
   else

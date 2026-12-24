@@ -258,14 +258,17 @@ bool Combat::deliverItemToWizard(m::AutonomousCreature &wiz, unsigned objectType
       objectType <= 122u ? p->artifactCatalog.find(objectType) : nullptr;
   const auto kind = artSpec ? artSpec->dispatchKind : game::Pe32ObjectDispatchKind::noOp;
   if (kind == game::Pe32ObjectDispatchKind::scroll) {
+    // Exact Chaos.exe 0x004efe6f: prefer MPS authored scroll index (magnitude) when present.
     const unsigned scrollId =
-        (objectType >= 53u && objectType <= 56u) ? (objectType - 52u) : 1u;
+        magnitude > 0u
+            ? magnitude
+            : ((objectType >= 53u && objectType <= 56u) ? (objectType - 52u) : 1u);
     if (aux->scrollEvents.size() < 128u) {
       aux->scrollEvents.push_back(
           CollectedScrollEvent{scrollId, wiz.ai.slot, wiz.ai.owner, c.native.tick});
     }
-    if (magnitude > 0u || spellGrant > 0u)
-      grantOwnerMana(wiz.ai.owner, magnitude, spellGrant);
+    if (spellGrant > 0u)
+      grantOwnerMana(wiz.ai.owner, 0u, spellGrant);
     if (spawnVisual) {
       spawnArtifactPickupEffect(ArtifactPickupKind::wizardPickup, objectType,
                                 magnitude, spellGrant, 1u, wiz.ai.slot,
@@ -340,17 +343,48 @@ bool Combat::deliverItemToWizard(m::AutonomousCreature &wiz, unsigned objectType
 }
 
 bool Combat::addToInventory(m::AutonomousCreature &a, unsigned kind,
-                    unsigned magnitude, unsigned charges) {
+                    unsigned magnitude, unsigned charges, bool notifyUi) {
   if (charges == 0u)
     return true;
-  for (auto &slot : a.inventory) {
-    if (slot.available && slot.kind == kind && slot.magnitude == magnitude) {
-      slot.count += charges;
-      return true;
+  // Exact Chaos.exe 0x005097b0..0x005099c5 (Creature::AddInventoryItem):
+  // 1. Enforce 26-unique-item cap via 0x00509dd0 (exempting >= 97 relics and duplicates).
+  std::vector<game::Pe32WizardSpellbookSlot> activeSlots;
+  activeSlots.reserve(a.inventory.size());
+  bool hasDuplicateKind = false;
+  for (const auto &slot : a.inventory) {
+    if (!slot.available)
+      continue;
+    activeSlots.push_back({slot.kind, true});
+    if (slot.kind == kind)
+      hasDuplicateKind = true;
+  }
+  const bool uniqueCapBlocked =
+      (game::pe32WizardCountUniqueActiveSpellsPlusBase(activeSlots, 0u) >= 26u) &&
+      (kind < 97u) && !hasDuplicateKind;
+  // 2. If full (>= 42 slots) or unique-cap blocked: allow silent eviction of a
+  //    non-Rune slot for Runes of Law/Chaos (23/25) when notifyUi == false (0x005097ff).
+  if (a.inventoryCount >= a.inventory.size() || uniqueCapBlocked) {
+    if (!notifyUi && (kind == 23u || kind == 25u)) {
+      bool evicted = false;
+      for (auto &slot : a.inventory) {
+        if (slot.available && slot.kind != 23u && slot.kind != 25u) {
+          slot.available = 0u;
+          slot.kind = 0u;
+          slot.magnitude = 0u;
+          slot.count = 0u;
+          if (a.inventoryCount > 0u)
+            --a.inventoryCount;
+          evicted = true;
+          break;
+        }
+      }
+      if (!evicted)
+        return false;
+    } else {
+      return false;
     }
   }
-  if (a.inventoryCount >= a.inventory.size())
-    return false;
+  // 3. Allocate a distinct inactive slot out of 42 (no charge merging, 0x00509868).
   for (auto &slot : a.inventory) {
     if (!slot.available) {
       slot.kind = kind;
@@ -358,6 +392,17 @@ bool Combat::addToInventory(m::AutonomousCreature &a, unsigned kind,
       slot.count = charges;
       slot.available = 1;
       ++a.inventoryCount;
+      // Exact Chaos.exe 0x005099a8: emit pickup sound 0x322 for local player unless Mana Sprite (19).
+      if (notifyUi && a.ai.owner == 0 && kind != 19u) {
+        SimulationAudioCue cue;
+        cue.tick = c.native.tick;
+        cue.kind = SimulationCueKind::artifactAudio;
+        cue.spellOrCueId = 0x322u;
+        cue.actorSlot = a.ai.slot;
+        cue.auxArg = kind;
+        cue.position = a.ai.position;
+        recordSimulationCue(c, cue);
+      }
       return true;
     }
   }
@@ -631,6 +676,66 @@ Combat::ArtifactUseOutcome Combat::executeArtifactEffect(m::AutonomousCreature &
       nearest = &other;
     }
     if (nearest) {
+      // Exact Chaos.exe 0x00467164: spawn Effect 0x39 projectile with OBJECT[10].Data3 (10)
+      // and 0x14 (20) alongside magic damage.
+      if (c.native.wizards) {
+        auto &ws = *c.native.wizards;
+        auto freeIt = std::find_if(ws.effects.begin(), ws.effects.end(),
+                                   [](const auto &ef) { return !ef.active; });
+        if (freeIt == ws.effects.end())
+          return ArtifactUseOutcome::notTriggered;
+        auto clampFine = [](int v, int limit) -> unsigned {
+          return unsigned(std::clamp(v, 0, std::max(0, limit - 1)));
+        };
+        const unsigned sx = clampFine(a.finePosition.x + a.aimXY, dims.x * 32);
+        const unsigned sy = clampFine(a.finePosition.y + a.aimXY, dims.y * 32);
+        const unsigned sz = clampFine(a.finePosition.z + a.aimZ, dims.z * 16);
+        const unsigned tx = clampFine(nearest->finePosition.x + nearest->aimXY, dims.x * 32);
+        const unsigned ty = clampFine(nearest->finePosition.y + nearest->aimXY, dims.y * 32);
+        const unsigned tz = clampFine(nearest->finePosition.z + nearest->aimZ, dims.z * 16);
+        const std::size_t startIdx =
+            (std::size_t(sz >> 4) * std::size_t(dims.y) + std::size_t(sy >> 5)) *
+                std::size_t(dims.x) +
+            std::size_t(sx >> 5);
+        if ((sx != tx || sy != ty || sz != tz) &&
+            startIdx < c.native.cells.size() &&
+            (c.native.cells[startIdx].flags & 0x4000u) == 0u) {
+          const unsigned prevGen = freeIt->generation;
+          *freeIt = {};
+          freeIt->generation = prevGen + 1u;
+          if (freeIt->generation == 0u)
+            freeIt->generation = 1u;
+          freeIt->active = true;
+          freeIt->spell = 72u; // Effect 0x39 Thor's Hammer bolt visual (Data3=10, param=20)
+          freeIt->movement.candidate = reconstruction::NoCreature;
+          cs::NativeExtendedEffect ex{};
+          ex.kind = cs::NativeExtendedEffectKind::areaProjectile;
+          ex.source = a.ai.slot;
+          ex.target = nearest->ai.slot;
+          ex.owner = unsigned(std::max(0, a.ai.owner));
+          ex.origin = a.ai.position;
+          ex.aim = nearest->ai.position;
+          ex.radius = 20u; // Exact Chaos.exe 0x00467164: 0x14
+          ex.strength = artSpec.effectParam > 0 ? artSpec.effectParam : 10; // OBJECT[10].Data3
+          ex.damage = 0; // Impact damage applied below
+          ex.remainingTicks = 8u;
+          ex.pulseInterval = 1u;
+          std::array<std::uint32_t, 63> input{};
+          input[0] = sx;
+          input[1] = sy;
+          input[2] = sz;
+          input[3] = tx;
+          input[4] = ty;
+          input[5] = tz;
+          input[6] = a.ai.slot;
+          input[7] = nearest->ai.slot;
+          input[8] = 73u;
+          input[9] = 28u;
+          initializeType3Projectile(c, input, freeIt->placement,
+                                    freeIt->movement.movement);
+          freeIt->extended = std::move(ex);
+        }
+      }
       typedDamage(*nearest, act.areaDamage > 0 ? act.areaDamage : 29,
                   DamageKind::magic, a.ai.owner, int(a.ai.slot), true);
       return ArtifactUseOutcome::triggered;
@@ -1302,6 +1407,10 @@ void Combat::advanceWorldObjects() {
           continue;
         if (!isChestObj && maxDist > 0)
           continue;
+        // Exact Chaos.exe 0x0046824d: do not re-visit same-cell (dxy==0, dz==0) chests in
+        // the maxDist==1 pass of the same tick (preserves two-step unlock -> open).
+        if (isChestObj && maxDist == 1 && dxy == 0 && dz == 0)
+          continue;
         auto markConsumed = [&] {
           obj.active = false;
           if (c.native.wizards)
@@ -1309,23 +1418,23 @@ void Combat::advanceWorldObjects() {
           count(5);
         };
 
-        // 1. Chests (OBJECT_50 / NativeWorldObjectKind::chest)
+        // 1. Chests (OBJECT_50 / NativeWorldObjectKind::chest, Chaos.exe 0x004681f0)
         if (obj.category == cs::NativeWorldObjectKind::chest ||
             (artSpec && artSpec->dispatchKind == game::Pe32ObjectDispatchKind::chest)) {
           if ((mask & ArtifactUseOpenChest) && !a.block7c) {
+            // Exact Chaos.exe 0x00468219..0x0046828b:
+            // obj.owner == 1 marks an explicitly unlocked chest (+0x6e == -1).
             const bool locked =
-                obj.health > 0u || (obj.spellGrant == 0u && obj.magnitude == 0u);
+                (obj.owner != 1) &&
+                (obj.health > 0u || (obj.spellGrant == 0u && obj.magnitude == 0u));
             if (locked) {
-              bool unlocked = consumeLockedChestKey(a);
-              if (!unlocked && !isWizard) {
-                if (const auto wizSlot = findOwnerWizardSlot(a.ai.owner);
-                    wizSlot && *wizSlot < c.world.creatures.size()) {
-                  unlocked = consumeLockedChestKey(c.world.creatures[*wizSlot]);
-                }
-              }
-              if (!unlocked)
+              // Exact Chaos.exe 0x0046822c: only the opener itself (if a wizard) can spend a key!
+              if (!isWizard || !consumeLockedChestKey(a))
                 continue;
+              // Exact Chaos.exe 0x0046824d (two-step open): unlock and return without opening yet.
               obj.health = 0u;
+              obj.owner = 1;
+              continue;
             }
             m::AutonomousCreature *recipient = &a;
             if (!isWizard) {
@@ -1334,7 +1443,28 @@ void Combat::advanceWorldObjects() {
                 recipient = &c.world.creatures[*wizSlot];
               }
             }
-            if (obj.magnitude > 0u || obj.spellGrant > 0u) {
+            // Exact Chaos.exe 0x004683de: check wizard inventory (< 42) and UI cap (< 26)
+            // before opening a chest so loot is never silently lost.
+            if (m::isWizardKind(recipient->ai.kind) || recipient->ai.type == 0u) {
+              if (recipient->inventoryCount >= 42u)
+                continue;
+              std::vector<game::Pe32WizardSpellbookSlot> activeSlots;
+              for (const auto &sl : recipient->inventory) {
+                if (sl.available)
+                  activeSlots.push_back({sl.kind, true});
+              }
+              if (game::pe32WizardCountUniqueActiveSpellsPlusBase(activeSlots, 0u) >= 26u)
+                continue;
+            }
+            // Exact Chaos.exe 0x00468404: authored MPS chest payload (1000..1122 -> itemId 0..122).
+            if (obj.magnitude >= 1000u && obj.magnitude <= 1122u) {
+              const unsigned payloadId = obj.magnitude - 1000u;
+              const auto *payloadSpec = p->artifactCatalog.find(payloadId);
+              const unsigned payloadCharges =
+                  payloadSpec ? std::max(1u, payloadSpec->initialCharges) : 1u;
+              (void)deliverItemToWizard(*recipient, payloadId, 0u, 0u,
+                                        payloadCharges, /*spawnVisual=*/true);
+            } else if (obj.magnitude > 0u || obj.spellGrant > 0u) {
               grantOwnerMana(recipient->ai.owner, obj.magnitude, obj.spellGrant);
               if (obj.magnitude > 0u && recipient->ai.health < recipient->ai.maximumHealth)
                 health(*recipient, m::Entry::signedHealth, int(obj.magnitude),
