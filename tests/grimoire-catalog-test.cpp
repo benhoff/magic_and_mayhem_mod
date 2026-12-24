@@ -55,6 +55,35 @@ void testSyntheticGrimoireAndRefusals() {
                     decodeGrimoireCatalog(Bytes(bad.begin(), bad.end()))),
                 "unsupported ~ directive rejected");
     }
+
+    // Exact 0x0057a8bc (>=2KB #17 G03): MagicItemsNeeded comma tokenization + NoRequired.
+    {
+        const std::string spText =
+            "[SPELL_10]\n"
+            "MagicItemsNeeded = Brimstone, Mandrake, NONE\n"
+            "NoRequired = 1\n"
+            "[SPELL_11]\n"
+            "MagicItemsNeeded = Holly, Tincal\n"
+            "[SPELL_12]\n"
+            "MagicItemsNeeded = NONE\n";
+        auto cfgRes = decodeConfig(Bytes(spText.begin(), spText.end()));
+        require(std::holds_alternative<Config>(cfgRes), "synthetic spells.cfg decoded");
+        const auto& cfg = std::get<Config>(cfgRes);
+
+        const auto p10 = parsePe32SpellMagicItemsNeeded(cfg, 10u);
+        require(p10.itemTokens.size() == 2u && p10.itemTokens[0] == "Brimstone" &&
+                    p10.itemTokens[1] == "Mandrake" && p10.noRequired == 1,
+                "0x0057a8bc parses comma tokens skipping NONE with explicit NoRequired");
+
+        const auto p11 = parsePe32SpellMagicItemsNeeded(cfg, 11u);
+        require(p11.itemTokens.size() == 2u && p11.itemTokens[0] == "Holly" &&
+                    p11.itemTokens[1] == "Tincal" && p11.noRequired == 2,
+                "0x0057a8bc defaults NoRequired to parsed token count when omitted");
+
+        const auto p12 = parsePe32SpellMagicItemsNeeded(cfg, 12u);
+        require(p12.itemTokens.empty() && p12.noRequired == 0,
+                "0x0057a8bc NONE yields empty itemTokens and 0 required");
+    }
 }
 
 void testInstalledGrimoireAndSpellRecipes(const std::string& installRoot) {

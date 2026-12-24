@@ -108,6 +108,25 @@ void testQuickBattleSetupDecoder() {
     require(std::holds_alternative<UiConfigError>(tooBig) &&
                 std::get<UiConfigError>(tooBig).code == UiConfigErrorCode::limitExceeded,
             "input byte limit must fail with limitExceeded");
+
+    // Exact 0x004addc0 / 0x004ba850 lenient decoder preserves fallback defaults for omitted keys/sections.
+    QuickBattleSetupConfig fb{};
+    fb.singlePlayer = {111, 222, 13, 140, 2, 3, 4, 50, 2, 3, 4, 5, 19, 2};
+    fb.multiplayer = {333, 444, 9, 95, 1, 1, 2, 25, 3, 2, 3, 4, 14, 6};
+    auto partial = decodeQuickBattleSetupConfigLenient(
+        toBytes("[DEFAULTS-SINGLE]\nmana=250\nControlLimit=30\n"), fb);
+    require(std::holds_alternative<QuickBattleSetupConfig>(partial),
+            "lenient QuickBattleSetup decoder accepts partial keys and missing section");
+    const auto& pCfg = std::get<QuickBattleSetupConfig>(partial);
+    require(pCfg.singlePlayer.mana == 250 && pCfg.singlePlayer.health == 222 &&
+                pCfg.singlePlayer.controlLimit == 30 && pCfg.singlePlayer.regionIndex == 2 &&
+                pCfg.multiplayer.mana == 333 && pCfg.multiplayer.regionIndex == 6,
+            "lenient QuickBattleSetup preserves fallback values for omitted keys/sections");
+
+    auto badVal = decodeQuickBattleSetupConfigLenient(
+        toBytes("[DEFAULTS-SINGLE]\nmana=not_an_int\n"), fb);
+    require(std::holds_alternative<UiConfigError>(badVal),
+            "lenient QuickBattleSetup still fails closed on malformed integers");
 }
 
 void testCursorsDoorsSpeechBoxesAndStrings() {

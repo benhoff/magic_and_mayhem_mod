@@ -1280,6 +1280,126 @@ void testSlice1ETotemPlacementAndWarmup() {
           "0x004915d0 allows adjacent totem tile strictly outside dz = [-8..+7]");
 }
 
+void testWave5AndUpperBandSpellHandlers() {
+    // 1. 0x0048fdd0 + 0x00490174 (1-2KB #60 G08) totem warmup slice with Z relink
+    {
+        std::vector<Pe32EffectLinkNode> pool(10u);
+        Pe32EffectMapCellLinkState cellCur{};
+        Pe32EffectMapCellLinkState cellNext{};
+        check(pe32LinkEffectToMapCell(cellCur, 4u, pool), "seed totem link at z=2");
+
+        const auto r0 = pe32StepTotemWarmupSliceWithRelink(
+            69u, 0, {3, 4, 2}, 10, false, false, true, 4u, cellCur, cellNext, 0u, pool);
+        check(!r0.slice.aborted && !r0.slice.completed && r0.slice.writtenTileId == 0x153u &&
+                  r0.relink.stepped && r0.relink.linkedNewCell &&
+                  r0.relink.newCell == Pe32TileCoord3{3, 4, 3} && r0.relink.newSubZ == 48 &&
+                  cellCur.effectHead == kPe32MapCellEffectListEmpty && cellNext.effectHead == 4u,
+              "0x00490174 relinks continuing totem slice upward z->z+1");
+
+        // Final slice completes without relinking further upward
+        Pe32EffectMapCellLinkState cellAbove{};
+        const auto rFinal = pe32StepTotemWarmupSliceWithRelink(
+            69u, 5, {3, 4, 3}, 10, false, false, false, 4u, cellNext, cellAbove, 0u, pool);
+        check(!rFinal.slice.aborted && rFinal.slice.completed && !rFinal.relink.stepped &&
+                  cellNext.effectHead == 4u && cellAbove.effectHead == kPe32MapCellEffectListEmpty,
+              "0x00490174 does not relink past final totem slice");
+
+        // Aborted slice skips relink
+        const auto rAbort = pe32StepTotemWarmupSliceWithRelink(
+            69u, 1, {3, 4, 3}, 10, false, true, false, 4u, cellNext, cellAbove, 0u, pool);
+        check(rAbort.slice.aborted && !rAbort.relink.stepped,
+              "0x00490174 skips relink when warmup slice aborts");
+    }
+
+    // 2. 0x00492b40 (#094) Effect::SpinupTornado
+    {
+        // Ceiling cap on level 0 -> 1
+        Pe32TornadoSpinupState ceilSt{};
+        ceilSt.originTile = {4, 4, 5};
+        ceilSt.level = 0;
+        ceilSt.maxQuads = 36;
+        const auto ceilRes = pe32SpinupTornadoTick(
+            ceilSt, {16, 16, 6}, []() -> std::optional<std::int32_t> { return 1; });
+        check(ceilRes.cappedByCeilingOrPool && ceilRes.spawns.empty() && ceilSt.maxQuads == 0,
+              "0x00492b40 caps maxQuads when originZ + 1 >= mapZ");
+
+        // Normal 4-quad spiral with toroidal wrap, dx==1/dy==-1 offset adjustment, rotation=1
+        Pe32TornadoSpinupState st{};
+        st.originTile = {0, 0, 2};
+        st.level = 0;
+        st.spawnedCount = 0;
+        st.maxQuads = 36;
+        st.quadIndex = 0;
+        st.groundClass94 = 7;
+        st.cameraRotation = 1u;
+        std::int32_t nextSlot = 10;
+        const auto tick = pe32SpinupTornadoTick(
+            st, {16, 16, 10}, [&]() -> std::optional<std::int32_t> { return nextSlot++; });
+        check(!tick.cappedByCeilingOrPool && tick.spawns.size() == 4u &&
+                  st.spawnedCount == 4 && st.quadIndex == 0 && st.level == 2,
+              "0x00492b40 bumps level 0->1, spawns 4 quads, and advances level 1->2 on quad wrap");
+        // Quad 0: (-1,-1) -> wrapped (15,15), dy==-1 -> subY=(15*32+16)+1=497, level=1 -> subZ=(2+1)*16=48, rot=1 -> sprite 3
+        check(tick.spawns[0].subPos.x == 15 * 32 + 16 && tick.spawns[0].subPos.y == 15 * 32 + 17 &&
+                  tick.spawns[0].subPos.z == 48 && tick.spawns[0].spriteIndex == 3,
+              "0x00492b40 quad 0 applies toroidal wrap, dy==-1 +1, level=1 subZ=48, rot=1 sprite 3");
+        // Quad 2: (+1,+1) -> wrapped (1,1), dx==1 -> subX=(1*32+16)-1=47, subY=48, sprite = 2+((2+1)&3) = 5
+        check(tick.spawns[2].subPos.x == 47 && tick.spawns[2].subPos.y == 48 &&
+                  tick.spawns[2].spriteIndex == 5,
+              "0x00492b40 quad 2 applies dx==1 -1 adjustment and sprite 5");
+
+        // Pool exhaustion caps maxQuads = spawnedCount
+        std::int32_t avail = 2;
+        const auto poolCap = pe32SpinupTornadoTick(
+            st, {16, 16, 10}, [&]() -> std::optional<std::int32_t> {
+                return avail-- > 0 ? std::optional<std::int32_t>{99} : std::nullopt;
+            });
+        check(poolCap.cappedByCeilingOrPool && poolCap.spawns.size() == 2u &&
+                  st.maxQuads == st.spawnedCount && st.spawnedCount == 6,
+              "0x00492b40 caps maxQuads on child pool exhaustion");
+    }
+
+    // 5. 0x004908a0 G08 (1-2KB #21) Spell journal discovery + 20-entry cap
+    {
+        Pe32SpellJournalState journal{};
+        check(!pe32RecordAuraSpellJournalDiscovery(journal, 71u, false) &&
+                  journal.popupQueue.empty(),
+              "0x00490e1f ignores non-player aura target");
+        check(pe32RecordAuraSpellJournalDiscovery(journal, 71u, true) &&
+                  journal.discoveredSpells[71u] == 1u && journal.popupQueue.size() == 1u,
+              "0x00490e1f records new player spell discovery");
+        check(!pe32RecordAuraSpellJournalDiscovery(journal, 71u, true) &&
+                  journal.popupQueue.size() == 1u,
+              "0x00490e1f deduplicates already-discovered spell");
+        for (std::uint32_t s = 1u; s <= 25u; ++s)
+            (void)pe32RecordAuraSpellJournalDiscovery(journal, s, true);
+        check(journal.popupQueue.size() == kPe32SpellJournalPopupCap &&
+                  journal.discoveredSpells[25u] == 1u,
+              "0x00490e1f caps popup queue at 20 while still recording discovery bits");
+    }
+
+    // 6. 0x00520100 G07 (1-2KB #64) +0x678 parent-chain 2-slot task credit pair
+    {
+        auto lookup = [](std::int32_t id) -> Pe32TaskCreditNode {
+            if (id == 10)
+                return {3, 20};
+            if (id == 20)
+                return {7, -1};
+            if (id == 30)
+                return {9, 30}; // self-cycle guard
+            return {-1, -1};
+        };
+        const auto pair = pe32ResolveExplosionTaskCreditPair(10, lookup);
+        check(pair[0] == 3 && pair[1] == 7,
+              "0x00520411 walks +0x678 parent chain to populate 2-slot credit pair");
+        const auto single = pe32ResolveExplosionTaskCreditPair(20, lookup);
+        check(single[0] == 7 && single[1] == -1,
+              "0x00520411 leaves second slot -1 when no parent exists");
+        const auto cyc = pe32ResolveExplosionTaskCreditPair(30, lookup);
+        check(cyc[0] == 9 && cyc[1] == -1,
+              "0x00520411 prevents infinite self-cycle on +0x678");
+    }
+}
+
 } // namespace
 
 int main() try {
@@ -1295,6 +1415,7 @@ int main() try {
     testSlice1AEffectTypeParityRules();
     testPe32SpellHandlersEdgeBranches();
     testSlice1ETotemPlacementAndWarmup();
+    testWave5AndUpperBandSpellHandlers();
     std::cout << "pe32-spell-handlers-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {

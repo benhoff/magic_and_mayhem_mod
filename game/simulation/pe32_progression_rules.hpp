@@ -500,4 +500,50 @@ struct Pe32RealmBattleOutcomeResult {
 Pe32RealmBattleOutcomeResult pe32ApplyRealmBattleOutcome(
     Pe32RealmBattleOutcomeState& state);
 
+// ---------------------------------------------------------------------------
+// Exact 0x004ea5a0 SaveSystem::WriteNamedSave (996 B) .sav Envelope Codec
+// ---------------------------------------------------------------------------
+
+inline constexpr std::uint32_t kPe32NamedSaveVersion = 0x14u; // 20 (0x004ea6e9)
+inline constexpr std::size_t kPe32NamedSaveHeaderBytes = 12u; // "SAV\0" + version + totalSize
+inline constexpr std::size_t kPe32NamedSaveMetaBytes = 0x200u; // 512 B (0x004ea705)
+inline constexpr std::size_t kPe32NamedSaveGlobalBlockBytes = 0x18u; // 24 B (0x004ea767)
+inline constexpr std::size_t kPe32NamedSaveBattleHeaderBytes = 0x18u; // 24 B (0x004ea808)
+inline constexpr std::uint32_t kPe32NamedSaveBattlePresentTag = 0x17u; // 23 (0x004ea7df)
+
+// Exact 0x004ea5c1..0x004ea64c: builds "Save\\<name>.sav".
+std::string pe32BuildNamedSavePath(std::string_view saveName);
+
+struct Pe32NamedSaveEnvelope {
+    std::array<std::uint8_t, kPe32NamedSaveMetaBytes> metadata{}; // 0x200 B [0x6ddd58]
+    std::vector<std::uint8_t> wizardPayload;                      // 0x594290
+    std::vector<std::uint8_t> realmPayload;                       // 0x54e750
+    std::vector<std::uint8_t> grimoirePayload;                    // 0x577580
+    std::array<std::uint8_t, kPe32NamedSaveGlobalBlockBytes> globalBlock{}; // 0x18 B [0x689910]
+    std::vector<std::uint8_t> scriptPayload;                      // 0x56d200
+    std::int32_t ratingMax = 0;                                   // [0x6e2034]
+    std::int32_t ratingEarned = 0;                                // [0x6e2038]
+    bool hasBattleWorld = false;                                  // [0x6c54dc] != 0 -> tag 0x17
+    std::array<std::uint8_t, kPe32NamedSaveBattleHeaderBytes> battleHeader{}; // 0x18 B [0x656620]
+    std::vector<std::uint8_t> battleWorldPayload;                 // 0x4713a0
+};
+
+struct Pe32NamedSaveWriteResult {
+    std::int32_t statusCode = 0; // 1 = ok, 2 = exists & !allowOverwrite, 0 = error
+    std::uint32_t totalBytes = 0u;
+    std::vector<std::uint8_t> encodedBytes;
+};
+
+// Exact 0x004ea5a0 WriteNamedSave binary layout encoder + overwrite guard.
+Pe32NamedSaveWriteResult pe32EncodeNamedSaveEnvelope(
+    const Pe32NamedSaveEnvelope& env,
+    bool fileAlreadyExists,
+    bool allowOverwrite);
+
+// Companion structural decoder verifying header magic "SAV\0", version 0x14,
+// backpatched total size, rating fields, and optional battle tag (0x17 vs 0x00).
+bool pe32DecodeNamedSaveEnvelopeHeader(const std::vector<std::uint8_t>& bytes,
+                                       std::uint32_t& outVersion,
+                                       std::uint32_t& outTotalSize) noexcept;
+
 } // namespace mnm::game

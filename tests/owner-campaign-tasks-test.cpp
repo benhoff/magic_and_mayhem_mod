@@ -1,3 +1,4 @@
+#include "../reconstruction/creature-ai/brain_inference.hpp"
 #include "../reconstruction/creature-ai/owner_campaign_tasks.hpp"
 #include "../reconstruction/creature-ai/owner_planner.hpp"
 
@@ -361,6 +362,64 @@ void summonPreparation() {
   check(queried.empty() && task.choices.empty() && task.cursor == 0 &&
             task.deadline == 120, "kind 15 near-capacity refusal preserves deadline");
 }
+
+void upperBandPlannerTimedAndBrainInferenceStore() {
+  // 1-2KB #39 G02 (0x0042857c): advanceOwnerTaskSelection timedBudgetExpired yield
+  {
+    OwnerTaskSelection sel;
+    RandomState rng = seedRandom(11);
+    std::array<unsigned, 2> perEvalCalls{0u, 0u};
+    unsigned finishes = 0, saves = 0;
+    OwnerTaskSelectionServices svc{
+        2, true,
+        [](unsigned) {},
+        [&](unsigned idx, int &budget) -> std::optional<float> {
+          if (perEvalCalls[idx] >= 1u)
+            return {};
+          --budget;
+          ++perEvalCalls[idx];
+          return idx == 0u ? 0.4f : 0.7f;
+        },
+        [&](unsigned) { ++saves; },
+        [&] { ++finishes; },
+    };
+    int budget = 100; // plenty of count budget, but timed callback expires after evaluator 0
+    unsigned timerChecks = 0;
+    const bool saved1 = advanceOwnerTaskSelection(
+        sel, budget, rng, svc, 0.0f, true, false,
+        [&]() { return ++timerChecks >= 2u; });
+    check(saved1 && !sel.reset && sel.evaluator == 0u && perEvalCalls[0] == 1u &&
+              perEvalCalls[1] == 0u && saves == 1u && finishes == 0u,
+          "0x0042857c timed budget yield interrupts sweep before evaluator 1");
+    // Resume with non-expiring timer evaluates evaluator 1 and finishes cleanly
+    const bool saved2 = advanceOwnerTaskSelection(
+        sel, budget, rng, svc, 0.0f, true, false, []() { return false; });
+    check(saved2 && sel.reset && perEvalCalls[1] == 1u && saves == 2u && finishes == 1u,
+          "0x0042857c resumed timed sweep completes remaining evaluator");
+  }
+
+  // 1-2KB #47 G01/G02 (0x004766b0): Brain::Infer lazy insert + dimension mismatch rebuild
+  {
+    std::map<unsigned, BrainInferenceModel> store;
+    const std::vector<std::int32_t> f3{10, 20, 30};
+    const auto lazy = inferOwnerTaskWithModelStore(42u, f3, store, 3u);
+    check(lazy.lazyInserted && !lazy.rebuiltOnDimensionMismatch &&
+              lazy.probabilities.size() == 3u && store.count(42u) == 1u &&
+              store.at(42u).dimension == 3u,
+          "0x004767c2 lazily inserts default untrained model for missing key");
+
+    const auto hit = inferOwnerTaskWithModelStore(42u, f3, store, 3u);
+    check(!hit.lazyInserted && !hit.rebuiltOnDimensionMismatch &&
+              hit.probabilities.size() == 3u,
+          "0x004766b0 reuses matching-dimension model without rebuild");
+
+    const std::vector<std::int32_t> f5{1, 2, 3, 4, 5};
+    const auto rebuilt = inferOwnerTaskWithModelStore(42u, f5, store, 3u);
+    check(!rebuilt.lazyInserted && rebuilt.rebuiltOnDimensionMismatch &&
+              rebuilt.probabilities.size() == 3u && store.at(42u).dimension == 5u,
+          "0x0047674c rebuilds model in-place when feature dimension changes");
+  }
+}
 } // namespace
 
 int main() try {
@@ -370,6 +429,7 @@ int main() try {
   itemExecution();
   cellExecution();
   summonPreparation();
+  upperBandPlannerTimedAndBrainInferenceStore();
   std::cout << "owner campaign tasks: " << checks << " checks\n";
 } catch (const std::exception &e) {
   std::cerr << e.what() << '\n';

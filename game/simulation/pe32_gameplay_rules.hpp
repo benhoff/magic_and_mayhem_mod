@@ -350,6 +350,55 @@ bool pe32InitDefaultWizardProfile(
     Pe32DefaultWizardProfile& outProfile,
     const Pe32PersonalityDefaults& personality = canonicalPe32PersonalityDefaults());
 
+// ---------------------------------------------------------------------------
+// 6. Wave 5 & >= 2 KB Training Feedback Ratio & Install/Debug Config
+//    - 0x00428b40 G08 OwnerBrain::StepActiveTasks 0x477040 training ratio (#056)
+//    - 0x004e4270 G01/G02/G07 Install Type.cfg & [DEBUG] AI_timesystem parser (>=2KB #02)
+// ---------------------------------------------------------------------------
+
+// Exact 0x00428c54..0x00428cf7 OwnerBrain::StepActiveTasks 0x477040 training bucket:
+//   ratio = (((ownProgress + 1) / (ownTotal + 1)) * (baseWeight + 0.001)) / (wizardRatio + 0.001)
+//   Buckets against [0x5c5348] = {0.58f, 1.71f}:
+//     ratio <= 0.58f -> 0, ratio <= 1.71f -> 1, else -> 2.
+struct Pe32OwnerTaskTrainingFeedback {
+    bool emitFeedback = false;
+    float ratio = 0.0f;
+    std::int32_t bucket = 0; // 0, 1, or 2
+};
+
+Pe32OwnerTaskTrainingFeedback pe32ComputeOwnerTaskTrainingBucket(
+    bool sourceHasTrainingFlag,
+    std::int32_t trainingModelId,
+    bool wizardFound,
+    std::int32_t wizardNum,
+    std::int32_t wizardDenom,
+    std::int32_t ownProgress,
+    std::int32_t ownTotal,
+    float baseWeight) noexcept;
+
+// Exact 0x004e454d..0x004e4563 Install Type.cfg & 0x004e5590 [DEBUG] AI_timesystem loaders.
+struct Pe32InstallTypeConfig {
+    bool hasInstallTypeKey = false;
+    bool fullInstall = false;
+    std::string rawInstallType;
+};
+
+Pe32InstallTypeConfig parsePe32InstallTypeConfig(std::string_view iniText);
+
+enum class Pe32AiTimeSystem : std::uint8_t {
+    NotionalTime = 0, // [0x6e1f64] = 0 (count-based deterministic budget)
+    RealTime = 1,     // [0x6e1f64] = 1 (rdtsc wall-clock budget)
+};
+
+struct Pe32AiDebugConfig {
+    Pe32AiTimeSystem timeSystem = Pe32AiTimeSystem::NotionalTime;
+    std::int32_t aiTimeLimit = 0;
+    std::int32_t aiDivPlan = 1;
+    std::int32_t aiDivExec = 1;
+};
+
+Pe32AiDebugConfig parsePe32AiDebugConfigFromChaosCfg(std::string_view iniText);
+
 // Exact 0x005168ae..0x005168c5 27-case species switch: returns false for
 // species {0, 15, 17, 22, 24, 25, 26} and out-of-range (> 26).
 bool pe32AiCanSpeciesTaunt(std::uint32_t speciesId);

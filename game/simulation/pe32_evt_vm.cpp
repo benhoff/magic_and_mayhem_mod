@@ -806,4 +806,172 @@ bool pe32EvtCheckTriggerPrecondition(Pe32EvtTriggerClass triggerClass,
     return false;
 }
 
+// ===========================================================================
+// Wave 5 & >= 2 KB EVT Execution / Load-Time Semantic Validation
+// ===========================================================================
+
+Pe32EvtExecuteExperienceResult pe32EvtExecuteExperience(
+    const Pe32EvtExecuteExperienceInput& input) {
+    Pe32EvtExecuteExperienceResult out{};
+
+    // Exact 0x0056b1f0..0x0056b396: 3-mode target coordinate resolver (+0x3d4).
+    switch (input.experienceType) {
+    case Pe32EvtExperienceType::Character: // 1
+        for (const auto& entry : input.roster) {
+            if (!entry.active || entry.name != input.characterName)
+                continue;
+            if (entry.creatureId != -1) {
+                out.targetCoord = {
+                    entry.creaturePos.x,
+                    entry.creaturePos.y,
+                    entry.creaturePos.z + entry.creatureHeight,
+                };
+                out.hasTargetCoord = true;
+            } else if (entry.status24 == 2 || entry.status24 == 4) {
+                out.targetCoord = entry.savedPos;
+                out.hasTargetCoord = true;
+            }
+            break;
+        }
+        break;
+    case Pe32EvtExperienceType::Location: // 2
+        if (input.resolvedLocationPoint.has_value()) {
+            out.targetCoord = *input.resolvedLocationPoint;
+            out.hasTargetCoord = true;
+        }
+        break;
+    case Pe32EvtExperienceType::Artefact: // 3
+        for (const auto& obj : input.worldObjects) {
+            if (obj.objectType == input.artefactType) {
+                out.targetCoord = obj.pos;
+                out.hasTargetCoord = true;
+                break;
+            }
+        }
+        break;
+    case Pe32EvtExperienceType::None:
+        break;
+    }
+
+    // Exact 0x0056b39d..0x0056b3c8: optional camera pan (+0x41c) when coord resolved.
+    if (input.panCamera && out.hasTargetCoord) {
+        out.pannedCamera = true;
+    }
+
+    // Exact 0x0056b3c8..0x0056b41b: itemGained = rawItemGained == -1 ? -1 : rawItemGained - 97.
+    out.itemGainedId = (input.rawItemGained == -1) ? -1 : (input.rawItemGained - 97);
+    out.totalEarnedXp = input.priorEarnedXp + input.xpAmount;
+
+    // Exact 0x0056b41b..0x0056b4c2: format banner "%s %d %s (%d/%d)" when xpMessage non-empty.
+    if (!input.xpMessage.empty()) {
+        out.formattedBanner = input.xpMessage + " " + std::to_string(input.xpAmount) + " " +
+                              input.experiencePointsLabel + " (" +
+                              std::to_string(out.totalEarnedXp) + "/" +
+                              std::to_string(input.totalActiveEventXp) + ")";
+    }
+
+    // Exact 0x0056b4c2..0x0056b502: floating XP text at targetCoord (0x0049d720).
+    if (out.hasTargetCoord) {
+        out.spawnedFloatingXp = true;
+    }
+
+    // Exact 0x0056b502..0x0056b531: play 3D sound iff soundId != -1 && soundDelay == 0.
+    if (input.soundId != -1 && input.soundDelay == 0) {
+        out.played3dSound = true;
+        out.playedSoundId = input.soundId;
+    }
+
+    return out;
+}
+
+Pe32EvtValidationReport pe32EvtValidateScenarioEvents(
+    const std::vector<Pe32EvtValidationEventRecord>& events,
+    std::int32_t declaredEventCount,
+    bool validateScriptsGaps) {
+    Pe32EvtValidationReport report{};
+
+    // Exact 0x00560ecd: loaded-event count guard (<= 0 returns immediately).
+    if (declaredEventCount <= 0 && events.empty())
+        return report;
+
+    // Exact 0x0055a94f: ValidateScripts missing-ID gap detection across 1..declaredEventCount.
+    if (validateScriptsGaps && declaredEventCount > 0) {
+        for (std::int32_t id = 1; id <= declaredEventCount; ++id) {
+            bool present = false;
+            for (const auto& ev : events) {
+                if (ev.eventId == id) {
+                    present = true;
+                    break;
+                }
+            }
+            if (!present) {
+                report.ok = false;
+                report.missingEventIds.push_back(id);
+                report.diagnostics.push_back("SCRIPT ERROR: Event " + std::to_string(id) + " missing");
+            }
+        }
+    }
+
+    auto hasValidEventId = [&](std::int32_t targetId) -> bool {
+        for (const auto& ev : events) {
+            if (ev.eventId == targetId && ev.valid)
+                return true;
+        }
+        return false;
+    };
+
+    // Exact 0x00560ede..0x00563950: per-event semantic validation pass.
+    for (const auto& ev : events) {
+        if (!ev.valid)
+            continue;
+
+        const auto typeCode = static_cast<std::uint8_t>(ev.eventType);
+        if (typeCode == 0u || typeCode > 9u || typeCode == 7u) {
+            report.ok = false;
+            report.diagnostics.push_back("Event " + std::to_string(ev.eventId) + ": invalid EventType");
+        } else {
+            switch (ev.eventType) {
+            case Pe32EvtEventType::Dialogue:
+                // Exact 0x00561e29: disembodied DIALOGUE requires valid scroll-box type (> 0).
+                if (ev.disembodiedDialogue && ev.scrollBoxType <= 0) {
+                    report.ok = false;
+                    report.diagnostics.push_back("Event " + std::to_string(ev.eventId) +
+                                                 ": disembodied DIALOGUE missing scroll type");
+                }
+                break;
+            case Pe32EvtEventType::Deployment:
+                // Exact 0x005620e1: DEPLOYMENT type 1 (Character) requires non-empty character name.
+                if (ev.deploymentType == Pe32EvtDeploymentType::Character &&
+                    ev.deployCharacterName.empty()) {
+                    report.ok = false;
+                    report.diagnostics.push_back("Event " + std::to_string(ev.eventId) +
+                                                 ": character DEPLOYMENT missing character name");
+                }
+                break;
+            case Pe32EvtEventType::Trap:
+                // Exact 0x005626c9: TRAP TrapTarget switch accepts 1..7.
+                if (ev.trapTarget < 1 || ev.trapTarget > 7) {
+                    report.ok = false;
+                    report.diagnostics.push_back("Event " + std::to_string(ev.eventId) +
+                                                 ": TRAP TrapTarget out of range 1..7");
+                }
+                break;
+            default:
+                break;
+            }
+        }
+
+        // Exact 0x005638f2: Complete1..5 referenced-event validity check.
+        for (const std::int32_t depId : ev.completeDependencies) {
+            if (depId > 0 && !hasValidEventId(depId)) {
+                report.ok = false;
+                report.diagnostics.push_back("Event " + std::to_string(ev.eventId) +
+                                             ": dangling Complete dependency " + std::to_string(depId));
+            }
+        }
+    }
+
+    return report;
+}
+
 } // namespace mnm::game::simulation

@@ -1,5 +1,6 @@
 #include "../apps/command-session/runtime.hpp"
 #include "../game/persistence/snapshot.hpp"
+#include "../reconstruction/creature-ai/owner_brain_driver.hpp"
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -175,6 +176,36 @@ int main() try {
     }
     need(snapshot(liveOnly)==snapshot(roundTrip),"live continuation diverged from per-tick serialized stepping");
     need(!liveOnly.worldView().state().systems.empty(),"world() did not cache materialized systems");
+  }
+  // Verify >=2KB #41 G04/G07 (0x00415d3b skipPlanning & 0x00416418 timedExecutionExpired)
+  {
+    m::OwnerBrainDriver drv{};
+    m::OwnerSourceStorage storage{};
+    unsigned planCalls = 0, execCalls = 0;
+    m::OwnerBrainDriverServices svc{};
+    svc.cleanup = []() {};
+    svc.snapshot = [](bool) {};
+    svc.sources = []() { return std::vector<unsigned>{}; };
+    svc.hasTask = [](unsigned) { return false; };
+    svc.plan = [&](unsigned, bool, int &b) { ++planCalls; --b; };
+    svc.tasks = []() { return std::vector<unsigned>{1u, 2u, 3u}; };
+    svc.execute = [&](unsigned, int &b) { ++execCalls; --b; };
+
+    // skipPlanning == true bypasses planning phase and executes tasks directly
+    drv.skipPlanning = true;
+    (void)m::advanceOwnerBrainDriver(drv, storage, 20, svc, false);
+    need(planCalls == 0 && execCalls == 3, "0x00415d3b skipPlanning must bypass planning and run tasks");
+
+    // executionTimingMode == 1 (timed/rdtsc) interrupts task execution loop before count budget reaches 0
+    m::OwnerBrainDriver drvTimed{};
+    drvTimed.skipPlanning = true;
+    drvTimed.executionTimingMode = 1u;
+    execCalls = 0;
+    unsigned checks = 0;
+    svc.timedBudgetRemaining = [&]() { return ++checks < 2; };
+    (void)m::advanceOwnerBrainDriver(drvTimed, storage, 100, svc, false);
+    need(execCalls == 1 && !drvTimed.execution.empty(),
+         "0x00416418 timedBudgetRemaining must stop task execution early and retain remaining tasks");
   }
   std::uint64_t digest=1469598103934665603ull;
   for(auto byte:snapshot(resumed))digest=(digest^byte)*1099511628211ull;

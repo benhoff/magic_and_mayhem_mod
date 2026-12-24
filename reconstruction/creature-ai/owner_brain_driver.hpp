@@ -30,8 +30,7 @@ void validateOwnerBrainDriver(const OwnerBrainDriver &);
 // World46b5be..46b5e8 supplies floor(allocation/2) independently to each
 // brain. Odd remainders are discarded at this World boundary.
 int ownerWorldBrainAllocation(int total);
-OwnerBrainBudget advanceOwnerBrainDriver(OwnerBrainDriver &,
-                                         OwnerSourceStorage &, int total,
-                                         const OwnerBrainDriverServices &,
-                                         bool disabled = false);
+OwnerBrainBudget advanceOwnerBrainDriver(
+    OwnerBrainDriver &, OwnerSourceStorage &, int total,
+    const OwnerBrainDriverServices &, bool disabled = false);
 } // namespace mnm::reconstruction::combat

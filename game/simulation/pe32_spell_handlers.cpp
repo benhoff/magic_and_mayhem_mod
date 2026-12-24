@@ -1996,4 +1996,141 @@ Pe32TotemWarmupSliceResult pe32StepTotemWarmupSlice(
     return out;
 }
 
+Pe32TotemWarmupRelinkResult pe32StepTotemWarmupSliceWithRelink(
+    std::uint32_t spellId,
+    std::int32_t sliceIndex,
+    Pe32TileCoord3 currentCell,
+    std::int32_t mapZ,
+    bool cellHasItem,
+    bool cellHasCreature,
+    bool cellHasFireOrBlob,
+    std::uint16_t effectId,
+    Pe32EffectMapCellLinkState& currentCellLink,
+    Pe32EffectMapCellLinkState& nextCellLink,
+    std::uint16_t nextCellTileId,
+    std::vector<Pe32EffectLinkNode>& pool) {
+    Pe32TotemWarmupRelinkResult out{};
+    out.slice = pe32StepTotemWarmupSlice(
+        spellId, sliceIndex, cellHasItem, cellHasCreature, cellHasFireOrBlob);
+    if (!out.slice.aborted && !out.slice.completed) {
+        // Exact 0x00490174: move totem effect entity + cell chain upward onto z+1.
+        out.relink = pe32StepEffectUpOneZCell(
+            currentCell, mapZ, effectId, currentCellLink, nextCellLink, nextCellTileId, pool);
+    }
+    return out;
+}
+
+// ---------------------------------------------------------------------------
+// 14. Wave 5 & Upper-Band Effect Helpers
+// ---------------------------------------------------------------------------
+
+Pe32TornadoSpinupTickResult pe32SpinupTornadoTick(
+    Pe32TornadoSpinupState& state,
+    Pe32TileCoord3 mapDims,
+    const std::function<std::optional<std::int32_t>()>& allocateChildSlot) {
+    Pe32TornadoSpinupTickResult out{};
+    if (mapDims.x <= 0 || mapDims.y <= 0 || mapDims.z <= 0)
+        return out;
+
+    // Exact 0x00492b96..0x00492bc7: if level == 0, check z + 1 < mapZ -> level = 1,
+    // else cap maxQuads = spawnedCount and return immediately.
+    if (state.level == 0) {
+        if (static_cast<std::uint32_t>(state.originTile.z + 1) >=
+            static_cast<std::uint32_t>(mapDims.z)) {
+            state.maxQuads = state.spawnedCount;
+            out.cappedByCeilingOrPool = true;
+            return out;
+        }
+        state.level = 1;
+    }
+
+    // Exact 0x00492bdb..0x00492dc2: up to 4 quad spawns per tick.
+    const std::uint32_t rot = state.cameraRotation <= 3u ? state.cameraRotation : 0u;
+    for (int iter = 0; iter < 4; ++iter) {
+        const auto slotOpt = allocateChildSlot ? allocateChildSlot() : std::nullopt;
+        if (!slotOpt.has_value()) {
+            state.maxQuads = state.spawnedCount;
+            out.cappedByCeilingOrPool = true;
+            return out;
+        }
+
+        const std::int32_t q = state.quadIndex & 3;
+        const auto [dx, dy] = kPe32TornadoSpinupQuadOffsets[static_cast<std::size_t>(q)];
+        const std::int32_t tx = wrapAxis(state.originTile.x + dx, mapDims.x);
+        const std::int32_t ty = wrapAxis(state.originTile.y + dy, mapDims.y);
+
+        std::int32_t subX = (tx << 5) + 16;
+        std::int32_t subY = (ty << 5) + 16;
+        if (dx == 1)
+            --subX; // 0x00492cf8..0x00492d02
+        if (dy == -1)
+            ++subY; // 0x00492d06..0x00492d10
+
+        const std::int32_t zOffset = (state.level == 0) ? (state.groundClass94 + 1) : 0;
+        const std::int32_t subZ = ((state.originTile.z + state.level) << 4) + zOffset;
+        const std::int32_t spriteIdx =
+            2 + static_cast<std::int32_t>((static_cast<std::uint32_t>(state.spawnedCount) + rot) & 3u);
+
+        out.spawns.push_back({{subX, subY, subZ}, spriteIdx, *slotOpt, q, state.level});
+
+        ++state.spawnedCount;
+        ++state.quadIndex;
+        if (state.quadIndex > 3) {
+            state.quadIndex = 0;
+            ++state.level;
+            if (static_cast<std::uint32_t>(state.originTile.z + state.level) >=
+                static_cast<std::uint32_t>(mapDims.z)) {
+                state.maxQuads = state.spawnedCount;
+                out.cappedByCeilingOrPool = true;
+            }
+        }
+        if (state.spawnedCount == state.maxQuads)
+            state.quadIndex = 0;
+    }
+    return out;
+}
+
+bool pe32RecordAuraSpellJournalDiscovery(Pe32SpellJournalState& journal,
+                                         std::uint32_t spellId,
+                                         bool isLocalPlayerTarget) noexcept {
+    // Exact 0x00490e1f (1-2KB #21 G08): record player spell-encounter discovery
+    // and enqueue notification popup capped at 20 (0x14).
+    if (!isLocalPlayerTarget || spellId >= journal.discoveredSpells.size())
+        return false;
+    if (journal.discoveredSpells[spellId] != 0u)
+        return false;
+    journal.discoveredSpells[spellId] = 1u;
+    if (journal.popupQueue.size() < kPe32SpellJournalPopupCap) {
+        journal.popupQueue.push_back(spellId);
+        return true;
+    }
+    return false;
+}
+
+std::array<std::int32_t, 2> pe32ResolveExplosionTaskCreditPair(
+    std::int32_t creatureId,
+    const std::function<Pe32TaskCreditNode(std::int32_t)>& lookupNode) {
+    // Exact 0x00520411 (1-2KB #64 G07): walk creature +0x678 parent chain to
+    // resolve the 2-slot brain/task credit pair [selfTask, parentTask].
+    std::array<std::int32_t, 2> pair{-1, -1};
+    if (!lookupNode || creatureId < 0)
+        return pair;
+    std::int32_t cur = creatureId;
+    for (std::size_t depth = 0u; depth < 8u && cur >= 0; ++depth) {
+        const auto node = lookupNode(cur);
+        if (node.taskSlot >= 0) {
+            if (pair[0] < 0)
+                pair[0] = node.taskSlot;
+            else if (pair[1] < 0 && node.taskSlot != pair[0]) {
+                pair[1] = node.taskSlot;
+                break;
+            }
+        }
+        if (node.parentCreatureId == cur)
+            break;
+        cur = node.parentCreatureId;
+    }
+    return pair;
+}
+
 } // namespace mnm::game

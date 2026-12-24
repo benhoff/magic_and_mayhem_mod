@@ -220,8 +220,11 @@ std::optional<std::uint32_t> parseIndexedSectionId(
     return parseUInt32(sectionLower.substr(prefixLower.size()));
 }
 
-UiConfigResult<QuickBattleDefaults> decodeQuickBattleSection(const ParsedSection& sec) {
-    QuickBattleDefaults out{};
+UiConfigResult<QuickBattleDefaults> decodeQuickBattleSection(
+    const ParsedSection& sec,
+    QuickBattleDefaults baseDefaults = {},
+    bool requireAllKeys = true) {
+    QuickBattleDefaults out = baseDefaults;
     std::set<std::string> seenKeys;
     for (const auto& entry : sec.entries) {
         if (!seenKeys.insert(entry.keyLower).second)
@@ -250,15 +253,17 @@ UiConfigResult<QuickBattleDefaults> decodeQuickBattleSection(const ParsedSection
                              "QuickBattleSetup.cfg: unknown key " + entry.keyLower);
     }
 
-    static constexpr const char* kRequiredKeys[] = {
-        "mana", "health", "magicitems", "selectiontime", "lawtalisman",
-        "neutraltalisman", "chaostalisman", "gametime", "lives",
-        "placesofpower", "manasprites", "artefacts", "controllimit", "regionindex",
-    };
-    for (const char* req : kRequiredKeys) {
-        if (!seenKeys.count(req))
-            return makeError(UiConfigErrorCode::malformedData, sec.lineNumber,
-                             std::string("QuickBattleSetup.cfg: missing required key ") + req);
+    if (requireAllKeys) {
+        static constexpr const char* kRequiredKeys[] = {
+            "mana", "health", "magicitems", "selectiontime", "lawtalisman",
+            "neutraltalisman", "chaostalisman", "gametime", "lives",
+            "placesofpower", "manasprites", "artefacts", "controllimit", "regionindex",
+        };
+        for (const char* req : kRequiredKeys) {
+            if (!seenKeys.count(req))
+                return makeError(UiConfigErrorCode::malformedData, sec.lineNumber,
+                                 std::string("QuickBattleSetup.cfg: missing required key ") + req);
+        }
     }
     return out;
 }
@@ -334,6 +339,35 @@ UiConfigResult<QuickBattleSetupConfig> decodeQuickBattleSetupConfig(
     if (!hasSingle || !hasMulti)
         return makeError(UiConfigErrorCode::malformedData, 0,
                          "QuickBattleSetup.cfg: missing [DEFAULTS-SINGLE] or [DEFAULTS-MULTIPLAYER]");
+    return out;
+}
+
+UiConfigResult<QuickBattleSetupConfig> decodeQuickBattleSetupConfigLenient(
+    const std::vector<std::uint8_t>& bytes,
+    const QuickBattleSetupConfig& fallback,
+    const UiConfigLimits& limits) {
+    auto textRes = validateRawText(bytes, limits, "QuickBattleSetup.cfg");
+    if (auto* err = std::get_if<UiConfigError>(&textRes))
+        return *err;
+    auto secsRes = parseIniSections(std::get<std::string>(textRes), true,
+                                    limits.maxEntries, "QuickBattleSetup.cfg");
+    if (auto* err = std::get_if<UiConfigError>(&secsRes))
+        return *err;
+
+    QuickBattleSetupConfig out = fallback;
+    for (const auto& sec : std::get<std::vector<ParsedSection>>(secsRes)) {
+        if (sec.nameLower == "defaults-single") {
+            auto decoded = decodeQuickBattleSection(sec, out.singlePlayer, /*requireAllKeys=*/false);
+            if (auto* err = std::get_if<UiConfigError>(&decoded))
+                return *err;
+            out.singlePlayer = std::get<QuickBattleDefaults>(decoded);
+        } else if (sec.nameLower == "defaults-multiplayer") {
+            auto decoded = decodeQuickBattleSection(sec, out.multiplayer, /*requireAllKeys=*/false);
+            if (auto* err = std::get_if<UiConfigError>(&decoded))
+                return *err;
+            out.multiplayer = std::get<QuickBattleDefaults>(decoded);
+        }
+    }
     return out;
 }
 

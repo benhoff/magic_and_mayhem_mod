@@ -169,4 +169,15 @@ PersistenceResult<SpellRecipeCatalog> loadSpellRecipeCatalog(
     const AssetStore& store,
     const GrimoireCatalog* grimoire = nullptr);
 
+// Exact 0x0057a8bc (>=2KB #17 G03): parses spells.cfg [SPELL_N] MagicItemsNeeded
+// comma-separated list and optional NoRequired count.
+struct Pe32SpellMagicItemsNeeded {
+    std::vector<std::string> itemTokens;
+    std::int32_t noRequired = 0;
+};
+
+Pe32SpellMagicItemsNeeded parsePe32SpellMagicItemsNeeded(
+    const Config& spellsCfg,
+    std::uint32_t spellId);
+
 } // namespace mnm::assets

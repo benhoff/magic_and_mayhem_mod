@@ -106,6 +106,48 @@ std::vector<float> inferOwnerTask(const BrainInferenceModel &m,
     score = float(static_cast<InferenceReal>(score) / sum);
   return scores;
 }
+BrainInferenceStoreOutcome inferOwnerTaskWithModelStore(
+    unsigned modelKey, const std::vector<std::int32_t> &features,
+    std::map<unsigned, BrainInferenceModel> &models,
+    unsigned defaultLayerCount) {
+  if (features.empty() || features.size() > 128u || defaultLayerCount == 0u ||
+      defaultLayerCount > 64u)
+    throw std::invalid_argument("owner brain store feature/layer dimensions");
+  auto makeDefaultModel = [&](unsigned key, unsigned dim, unsigned layers) {
+    BrainInferenceModel m{};
+    m.key = key;
+    m.dimension = dim;
+    m.layers.resize(layers);
+    for (auto &layer : m.layers) {
+      layer.observations = 0.0f;
+      layer.outside = 0.0f;
+      layer.nodes.resize(dim);
+      for (auto &node : layer.nodes) {
+        node.fill(0.0f);
+        node[1] = 1.0f;
+      }
+      layer.matrix.assign(std::size_t(dim) * std::size_t(dim), 0.0f);
+    }
+    return m;
+  };
+
+  BrainInferenceStoreOutcome out{};
+  auto it = models.find(modelKey);
+  if (it == models.end()) {
+    // Exact 0x004767c2: lazy insert default untrained model.
+    it = models.emplace(
+        modelKey, makeDefaultModel(modelKey, unsigned(features.size()), defaultLayerCount)).first;
+    out.lazyInserted = true;
+  } else if (it->second.dimension != features.size()) {
+    // Exact 0x0047674c: rebuild/reset mismatched model rather than failing.
+    const unsigned layers =
+        it->second.layers.empty() ? defaultLayerCount : unsigned(it->second.layers.size());
+    it->second = makeDefaultModel(modelKey, unsigned(features.size()), layers);
+    out.rebuiltOnDimensionMismatch = true;
+  }
+  out.probabilities = inferOwnerTask(it->second, features);
+  return out;
+}
 float ownerTaskValue(const std::array<float, 3> &p,
                      const std::array<float, 3> &w, int percent) {
   for (float f : p)

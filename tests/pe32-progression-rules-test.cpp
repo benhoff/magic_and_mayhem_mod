@@ -548,6 +548,50 @@ int main() {
               stRollback.lastWinnerGlobal == 0);
     }
 
+    // Exact 0x004ea5a0 (#005) SaveSystem::WriteNamedSave .sav envelope codec.
+    {
+        CHECK(pe32BuildNamedSavePath("MySave") == "Save\\MySave.sav");
+
+        Pe32NamedSaveEnvelope env{};
+        env.metadata[0] = 0x41u;
+        env.metadata[511] = 0x5au;
+        env.wizardPayload = {1u, 2u, 3u, 4u};
+        env.realmPayload = {5u, 6u};
+        env.grimoirePayload = {7u, 8u, 9u};
+        env.globalBlock[0] = 0x11u;
+        env.scriptPayload = {10u, 11u};
+        env.ratingMax = 1000;
+        env.ratingEarned = 750;
+        env.hasBattleWorld = false;
+
+        // Overwrite guard: fileAlreadyExists && !allowOverwrite -> statusCode == 2
+        const auto blocked = pe32EncodeNamedSaveEnvelope(env, true, false);
+        CHECK(blocked.statusCode == 2 && blocked.encodedBytes.empty());
+
+        // Without battle world -> tag 0x00, header round-trips with version 0x14
+        const auto noBattle = pe32EncodeNamedSaveEnvelope(env, false, false);
+        CHECK(noBattle.statusCode == 1 && noBattle.totalBytes == noBattle.encodedBytes.size());
+        std::uint32_t ver = 0u, totalSize = 0u;
+        CHECK(pe32DecodeNamedSaveEnvelopeHeader(noBattle.encodedBytes, ver, totalSize));
+        CHECK(ver == kPe32NamedSaveVersion && totalSize == noBattle.totalBytes);
+        // Last 4 bytes are battle tag 0x00000000
+        const std::size_t nbLen = noBattle.encodedBytes.size();
+        CHECK(noBattle.encodedBytes[nbLen - 4] == 0u && noBattle.encodedBytes[nbLen - 1] == 0u);
+
+        // With battle world -> tag 0x17 + 0x18 battle header + battleWorldPayload
+        env.hasBattleWorld = true;
+        env.battleHeader[0] = 0x99u;
+        env.battleWorldPayload = {0xdeu, 0xadu, 0xbeu, 0xefu};
+        const auto withBattle = pe32EncodeNamedSaveEnvelope(env, true, true);
+        CHECK(withBattle.statusCode == 1 && withBattle.totalBytes == withBattle.encodedBytes.size());
+        CHECK(withBattle.totalBytes == nbLen + kPe32NamedSaveBattleHeaderBytes + 4u);
+        CHECK(pe32DecodeNamedSaveEnvelopeHeader(withBattle.encodedBytes, ver, totalSize));
+        CHECK(ver == kPe32NamedSaveVersion && totalSize == withBattle.totalBytes);
+        // Tag dword right before battleHeader + 4-byte payload is 0x17
+        const std::size_t tagOff = withBattle.totalBytes - kPe32NamedSaveBattleHeaderBytes - 4u - 4u;
+        CHECK(withBattle.encodedBytes[tagOff] == kPe32NamedSaveBattlePresentTag);
+    }
+
     std::cout << "pe32-progression-rules-test: ALL PASSED\n";
     return 0;
 }

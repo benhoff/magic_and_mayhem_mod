@@ -16,10 +16,9 @@ int ownerWorldBrainAllocation(int total) {
     throw std::invalid_argument("owner World count allocation");
   return total / 2;
 }
-OwnerBrainBudget advanceOwnerBrainDriver(OwnerBrainDriver &s,
-                                         OwnerSourceStorage &v, int total,
-                                         const OwnerBrainDriverServices &p,
-                                         bool disabled) {
+OwnerBrainBudget advanceOwnerBrainDriver(
+    OwnerBrainDriver &s, OwnerSourceStorage &v, int total,
+    const OwnerBrainDriverServices &p, bool disabled) {
   validateOwnerBrainDriver(s);
   if (total < 0 || total > 1000000 || s.clock == INT_MAX || !p.cleanup ||
       !p.snapshot || !p.sources || !p.hasTask || !p.plan || !p.tasks ||
@@ -87,8 +86,6 @@ OwnerBrainBudget advanceOwnerBrainDriver(OwnerBrainDriver &s,
       }
     }
   }
-  if (!fresh)
-    p.snapshot(false);
   if (s.execution.empty())
     s.execution = p.tasks();
   // Exact Chaos.exe 0x00416418 (G07): execution timing mode switch:

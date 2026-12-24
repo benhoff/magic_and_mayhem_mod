@@ -757,4 +757,97 @@ Pe32RealmBattleOutcomeResult pe32ApplyRealmBattleOutcome(
     return out;
 }
 
+// ---------------------------------------------------------------------------
+// Exact 0x004ea5a0 SaveSystem::WriteNamedSave (996 B) .sav Envelope Codec
+// ---------------------------------------------------------------------------
+
+std::string pe32BuildNamedSavePath(std::string_view saveName) {
+    // Exact 0x004ea5c1..0x004ea64c: "Save\\" + saveName + ".sav".
+    std::string path("Save\\");
+    path.append(saveName);
+    path.append(".sav");
+    return path;
+}
+
+Pe32NamedSaveWriteResult pe32EncodeNamedSaveEnvelope(
+    const Pe32NamedSaveEnvelope& env,
+    bool fileAlreadyExists,
+    bool allowOverwrite) {
+    Pe32NamedSaveWriteResult out{};
+    // Exact 0x004ea64a..0x004ea679: return status 2 if file exists and !allowOverwrite.
+    if (!allowOverwrite && fileAlreadyExists) {
+        out.statusCode = 2;
+        return out;
+    }
+
+    std::vector<std::uint8_t> buf;
+    auto appendU32 = [&](std::uint32_t v) {
+        buf.push_back(static_cast<std::uint8_t>(v & 0xffu));
+        buf.push_back(static_cast<std::uint8_t>((v >> 8u) & 0xffu));
+        buf.push_back(static_cast<std::uint8_t>((v >> 16u) & 0xffu));
+        buf.push_back(static_cast<std::uint8_t>((v >> 24u) & 0xffu));
+    };
+    auto appendBytes = [&](const std::uint8_t* data, std::size_t n) {
+        buf.insert(buf.end(), data, data + n);
+    };
+
+    // 1. 12-byte header (0x004ea6ba..0x004ea6f2): "SAV\0", version 0x14, totalSize placeholder.
+    buf.push_back('S');
+    buf.push_back('A');
+    buf.push_back('V');
+    buf.push_back('\0');
+    appendU32(kPe32NamedSaveVersion);
+    appendU32(0u); // backpatched at 0x004ea836..0x004ea84c
+
+    // 2. 0x200 B metadata block (0x004ea703).
+    appendBytes(env.metadata.data(), env.metadata.size());
+    // 3. Wizard, realm, grimoire payloads (0x004ea720..0x004ea756).
+    appendBytes(env.wizardPayload.data(), env.wizardPayload.size());
+    appendBytes(env.realmPayload.data(), env.realmPayload.size());
+    appendBytes(env.grimoirePayload.data(), env.grimoirePayload.size());
+    // 4. 0x18 B global block (0x004ea764) + script payload (0x004ea781).
+    appendBytes(env.globalBlock.data(), env.globalBlock.size());
+    appendBytes(env.scriptPayload.data(), env.scriptPayload.size());
+    // 5. Rating globals 0x6e2034 (ratingMax) & 0x6e2038 (ratingEarned) (0x004ea79a..0x004ea7be).
+    appendU32(static_cast<std::uint32_t>(env.ratingMax));
+    appendU32(static_cast<std::uint32_t>(env.ratingEarned));
+    // 6. Battle-present marker: 0x17 if hasBattleWorld else 0x00 (0x004ea7cf..0x004ea7ed).
+    appendU32(env.hasBattleWorld ? kPe32NamedSaveBattlePresentTag : 0u);
+    if (env.hasBattleWorld) {
+        // 7. Optional 0x18 B battle header (0x004ea805) + battle world payload (0x004ea81c).
+        appendBytes(env.battleHeader.data(), env.battleHeader.size());
+        appendBytes(env.battleWorldPayload.data(), env.battleWorldPayload.size());
+    }
+
+    // 8. Backpatch total size into header offset +8 (0x004ea836..0x004ea84c).
+    const auto totalSize = static_cast<std::uint32_t>(buf.size());
+    buf[8] = static_cast<std::uint8_t>(totalSize & 0xffu);
+    buf[9] = static_cast<std::uint8_t>((totalSize >> 8u) & 0xffu);
+    buf[10] = static_cast<std::uint8_t>((totalSize >> 16u) & 0xffu);
+    buf[11] = static_cast<std::uint8_t>((totalSize >> 24u) & 0xffu);
+
+    out.statusCode = 1;
+    out.totalBytes = totalSize;
+    out.encodedBytes = std::move(buf);
+    return out;
+}
+
+bool pe32DecodeNamedSaveEnvelopeHeader(const std::vector<std::uint8_t>& bytes,
+                                       std::uint32_t& outVersion,
+                                       std::uint32_t& outTotalSize) noexcept {
+    if (bytes.size() < kPe32NamedSaveHeaderBytes)
+        return false;
+    if (bytes[0] != 'S' || bytes[1] != 'A' || bytes[2] != 'V' || bytes[3] != '\0')
+        return false;
+    auto readU32 = [&](std::size_t off) -> std::uint32_t {
+        return static_cast<std::uint32_t>(bytes[off]) |
+               (static_cast<std::uint32_t>(bytes[off + 1u]) << 8u) |
+               (static_cast<std::uint32_t>(bytes[off + 2u]) << 16u) |
+               (static_cast<std::uint32_t>(bytes[off + 3u]) << 24u);
+    };
+    outVersion = readU32(4u);
+    outTotalSize = readU32(8u);
+    return outVersion == kPe32NamedSaveVersion && outTotalSize == bytes.size();
+}
+
 } // namespace mnm::game

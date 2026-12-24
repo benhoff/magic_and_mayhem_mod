@@ -10,10 +10,10 @@ void validateOwnerTaskSelection(const OwnerTaskSelection &s, unsigned count) {
       s.ties > 1000000)
     throw std::invalid_argument("owner task selection domain");
 }
-bool advanceOwnerTaskSelection(OwnerTaskSelection &s, int &budget,
-                               RandomState &random,
-                               const OwnerTaskSelectionServices &p, float bias,
-                               bool save, bool rejectOne) {
+bool advanceOwnerTaskSelection(
+    OwnerTaskSelection &s, int &budget, RandomState &random,
+    const OwnerTaskSelectionServices &p, float bias, bool save, bool rejectOne,
+    const std::function<bool()> &timedBudgetExpired) {
   validateOwnerTaskSelection(s, p.count);
   if (!std::isfinite(bias) || !p.prepare || !p.next || !p.save || !p.finish)
     throw std::invalid_argument("owner task selection services");
@@ -31,8 +31,15 @@ bool advanceOwnerTaskSelection(OwnerTaskSelection &s, int &budget,
     s.weight = 0;
     if (p.count)
       p.prepare(0);
-    if (p.root && --budget < 1)
-      return false;
+    // Exact 0x0042857c: count mode (--budget < 1) vs timed/rdtsc mode (6e1f64==1).
+    if (p.root) {
+      if (timedBudgetExpired) {
+        if (timedBudgetExpired())
+          return false;
+      } else if (--budget < 1) {
+        return false;
+      }
+    }
   }
   unsigned i = s.evaluator;
   for (; i < p.count; ++i) {
@@ -73,7 +80,7 @@ bool advanceOwnerTaskSelection(OwnerTaskSelection &s, int &budget,
         }
       }
     }
-    if (budget < 1) {
+    if (timedBudgetExpired ? timedBudgetExpired() : (budget < 1)) {
       s.evaluator = i;
       return changed;
     }

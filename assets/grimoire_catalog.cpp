@@ -765,4 +765,31 @@ PersistenceResult<SpellRecipeCatalog> loadSpellRecipeCatalog(const AssetStore& s
                                     summaries ? &*summaries : nullptr, grimoire);
 }
 
+Pe32SpellMagicItemsNeeded parsePe32SpellMagicItemsNeeded(
+    const Config& spellsCfg,
+    std::uint32_t spellId) {
+    Pe32SpellMagicItemsNeeded out{};
+    const std::string sec = "SPELL_" + std::to_string(spellId);
+    if (const auto* raw = spellsCfg.find(sec, "MagicItemsNeeded")) {
+        std::size_t pos = 0;
+        while (pos <= raw->size()) {
+            const std::size_t comma = raw->find(',', pos);
+            const std::size_t end = (comma == std::string::npos) ? raw->size() : comma;
+            const std::string tok = trim(std::string_view(*raw).substr(pos, end - pos));
+            if (!tok.empty() && asciiUpper(tok) != "NONE")
+                out.itemTokens.push_back(tok);
+            if (comma == std::string::npos)
+                break;
+            pos = comma + 1u;
+        }
+    }
+    if (const auto* req = spellsCfg.find(sec, "NoRequired")) {
+        if (const auto v = parseInt(*req))
+            out.noRequired = std::max<std::int32_t>(0, *v);
+    } else {
+        out.noRequired = static_cast<std::int32_t>(out.itemTokens.size());
+    }
+    return out;
+}
+
 } // namespace mnm::assets

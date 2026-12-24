@@ -442,6 +442,47 @@ void testGap512b60OwnerTablePopSnapshotsAndFeedback() {
             "0x00428cdf/0x00428ceb {0.58f, 1.71f} 3-bucket quantization");
 }
 
+void testWave5AndUpperBandGameplayRules() {
+    // 1. 0x00428b40 G08 (#056) OwnerBrain::StepActiveTasks 0x477040 training ratio & bucket
+    {
+        const auto off = pe32ComputeOwnerTaskTrainingBucket(false, 2, true, 1, 1, 1, 1, 1.0f);
+        require(!off.emitFeedback, "0x00428c54 skips when source training flag is false");
+        const auto neg = pe32ComputeOwnerTaskTrainingBucket(true, -1, true, 1, 1, 1, 1, 1.0f);
+        require(!neg.emitFeedback, "0x00428c54 skips when trainingModelId < 0");
+
+        const auto low = pe32ComputeOwnerTaskTrainingBucket(true, 1, true, 10, 10, 0, 9, 1.0f);
+        const auto mid = pe32ComputeOwnerTaskTrainingBucket(true, 1, true, 5, 10, 5, 10, 1.0f);
+        const auto high = pe32ComputeOwnerTaskTrainingBucket(true, 1, true, 0, 10, 9, 9, 1.0f);
+        require(low.emitFeedback && low.bucket == 0 &&
+                    mid.emitFeedback && mid.bucket == 1 &&
+                    high.emitFeedback && high.bucket == 2,
+                "0x00428c54 buckets ratio against {0.58f, 1.71f} into {0, 1, 2}");
+    }
+
+    // 2. 0x004e4270 G01/G02/G07 (>=2KB #02) Install Type.cfg & [DEBUG] AI_timesystem
+    {
+        const auto full = parsePe32InstallTypeConfig("[INSTALL]\nInstall Type = Full\n");
+        require(full.hasInstallTypeKey && full.fullInstall && full.rawInstallType == "Full",
+                "0x004e454d parses Install Type=Full");
+        const auto minInst = parsePe32InstallTypeConfig("Install Type = Minimum\n");
+        require(minInst.hasInstallTypeKey && !minInst.fullInstall,
+                "0x004e454d distinguishes non-Full Install Type");
+        const auto none = parsePe32InstallTypeConfig("[INSTALL]\nOther=1\n");
+        require(!none.hasInstallTypeKey && !none.fullInstall,
+                "0x004e454d missing Install Type key");
+
+        const auto dbgRt = parsePe32AiDebugConfigFromChaosCfg(
+            "[DEBUG]\nAI_timesystem = REAL_TIME\nAI_timelimit = 500\nAI_div_plan = 2\nAI_div_exec = 4\n");
+        require(dbgRt.timeSystem == Pe32AiTimeSystem::RealTime && dbgRt.aiTimeLimit == 500 &&
+                    dbgRt.aiDivPlan == 2 && dbgRt.aiDivExec == 4,
+                "0x004e5590 parses [DEBUG] REAL_TIME & limits");
+        const auto dbgNot = parsePe32AiDebugConfigFromChaosCfg(
+            "[DEBUG]\nAI_timesystem = NOTIONAL_TIME\n");
+        require(dbgNot.timeSystem == Pe32AiTimeSystem::NotionalTime,
+                "0x004e5590 parses [DEBUG] NOTIONAL_TIME");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -454,6 +495,7 @@ int main() {
     testWizardProfileInitDefault();
     testGrimoireDiscoveryForObjectId();
     testGap512b60OwnerTablePopSnapshotsAndFeedback();
+    testWave5AndUpperBandGameplayRules();
     std::cout << "pe32-gameplay-rules-test: ALL PASSED\n";
     return 0;
 }

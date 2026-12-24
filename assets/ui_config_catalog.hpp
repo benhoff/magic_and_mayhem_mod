@@ -162,6 +162,13 @@ struct UiConfigBundle {
 UiConfigResult<QuickBattleSetupConfig> decodeQuickBattleSetupConfig(
     const std::vector<std::uint8_t>& bytes,
     const UiConfigLimits& limits = {});
+// Exact 0x004addc0 / 0x004ba850 lenient QuickBattleSetup.cfg decoder:
+// preserves per-key values from `fallback` when optional keys or sections are
+// omitted (matching Win32 GetPrivateProfileStringA key-presence guards).
+UiConfigResult<QuickBattleSetupConfig> decodeQuickBattleSetupConfigLenient(
+    const std::vector<std::uint8_t>& bytes,
+    const QuickBattleSetupConfig& fallback = {},
+    const UiConfigLimits& limits = {});
 UiConfigResult<QuickBattleSetupConfig> loadQuickBattleSetupConfig(
     const AssetStore& store,
     const UiConfigLimits& limits = {});

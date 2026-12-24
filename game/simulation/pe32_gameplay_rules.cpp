@@ -656,6 +656,92 @@ bool pe32InitDefaultWizardProfile(
     return true;
 }
 
+// ---------------------------------------------------------------------------
+// 6. Wave 5 & >= 2 KB Training Feedback Ratio & Install/Debug Config
+// ---------------------------------------------------------------------------
+
+Pe32OwnerTaskTrainingFeedback pe32ComputeOwnerTaskTrainingBucket(
+    bool sourceHasTrainingFlag,
+    std::int32_t trainingModelId,
+    bool wizardFound,
+    std::int32_t wizardNum,
+    std::int32_t wizardDenom,
+    std::int32_t ownProgress,
+    std::int32_t ownTotal,
+    float baseWeight) noexcept {
+    Pe32OwnerTaskTrainingFeedback out{};
+    // Exact 0x00428c54..0x00428c67: requires source training flag != 0 and modelId >= 0.
+    if (!sourceHasTrainingFlag || trainingModelId < 0)
+        return out;
+
+    const double wizardRatio =
+        wizardFound ? (static_cast<double>(wizardNum) / static_cast<double>(wizardDenom + 1)) : 0.0;
+    const double ownRatio =
+        static_cast<double>(ownProgress + 1) / static_cast<double>(ownTotal + 1);
+    const float ratio = static_cast<float>(
+        (ownRatio * (static_cast<double>(baseWeight) + 0.001)) / (wizardRatio + 0.001));
+
+    // Exact 0x00428cd4..0x00428ced: compare against [0x5c5348] = {0.58f, 1.71f}.
+    static constexpr std::array<float, 2> kThresholds{{0.58f, 1.71f}};
+    std::int32_t bucket = 0;
+    for (float th : kThresholds) {
+        if (ratio <= th)
+            break;
+        ++bucket;
+    }
+
+    out.emitFeedback = true;
+    out.ratio = ratio;
+    out.bucket = bucket;
+    return out;
+}
+
+Pe32InstallTypeConfig parsePe32InstallTypeConfig(std::string_view iniText) {
+    Pe32InstallTypeConfig out{};
+    const IniSections sections = parseIniText(iniText);
+    for (const auto& [secName, kv] : sections) {
+        (void)secName;
+        const auto it = kv.find("INSTALL TYPE");
+        if (it != kv.end()) {
+            out.hasInstallTypeKey = true;
+            out.rawInstallType = it->second;
+            out.fullInstall = (toUpperAscii(it->second) == "FULL");
+            return out;
+        }
+    }
+    return out;
+}
+
+Pe32AiDebugConfig parsePe32AiDebugConfigFromChaosCfg(std::string_view iniText) {
+    Pe32AiDebugConfig out{};
+    const IniSections sections = parseIniText(iniText);
+    const auto secIt = sections.find("DEBUG");
+    if (secIt == sections.end())
+        return out;
+    const auto& sec = secIt->second;
+
+    if (const auto it = sec.find("AI_TIMESYSTEM"); it != sec.end()) {
+        const std::string val = toUpperAscii(it->second);
+        if (val == "REAL_TIME")
+            out.timeSystem = Pe32AiTimeSystem::RealTime;
+        else if (val == "NOTIONAL_TIME")
+            out.timeSystem = Pe32AiTimeSystem::NotionalTime;
+    }
+    if (const auto it = sec.find("AI_TIMELIMIT"); it != sec.end()) {
+        if (const auto v = tryParseInt32(it->second))
+            out.aiTimeLimit = *v;
+    }
+    if (const auto it = sec.find("AI_DIV_PLAN"); it != sec.end()) {
+        if (const auto v = tryParseInt32(it->second))
+            out.aiDivPlan = std::max<std::int32_t>(1, *v);
+    }
+    if (const auto it = sec.find("AI_DIV_EXEC"); it != sec.end()) {
+        if (const auto v = tryParseInt32(it->second))
+            out.aiDivExec = std::max<std::int32_t>(1, *v);
+    }
+    return out;
+}
+
 bool pe32AiCanSpeciesTaunt(std::uint32_t speciesId) {
     // Exact 27-case species switch at 0x005168ae..0x005168c5 (table 0x00516ad4 / 0x00516adc):
     // excludes wizards {0, 24, 25, 26}, Bat (15), Crocodile (17), and Spying Eye (22).

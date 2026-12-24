@@ -552,4 +552,85 @@ struct Pe32EvtTriggerPrecondInput {
 bool pe32EvtCheckTriggerPrecondition(Pe32EvtTriggerClass triggerClass,
                                      const Pe32EvtTriggerPrecondInput& input) noexcept;
 
+// ===========================================================================
+// Wave 5 & >= 2 KB EVT Execution / Load-Time Semantic Validation
+//   - 0x0056b1e0 ScriptManager::ExecuteExperience (#025, 872 B)
+//   - 0x0055a650 G03 ValidateScripts missing-ID gap check
+//   - 0x00560eb0 ScriptManager::ValidateEvent (14,787 B)
+// ===========================================================================
+
+struct Pe32EvtExperienceRosterEntry {
+    bool active = false;             // [edi+0x00] != 0
+    std::string name;                // [edi+0x04]
+    std::int32_t status24 = 0;       // [edi+0x24] (2 or 4 => use stored xyz +0x2c..+0x34)
+    std::int32_t creatureId = -1;    // [edi+0x28] (!= -1 => live creature xyz + height)
+    Pe32EvtPoint3D creaturePos{};    // [creature+0x08..+0x10]
+    std::int32_t creatureHeight = 0; // [creatureDef+0x0c]
+    Pe32EvtPoint3D savedPos{};       // [edi+0x2c..+0x34]
+};
+
+struct Pe32EvtExperienceWorldObject {
+    std::int32_t objectType = 0;     // [obj+0x2a]
+    Pe32EvtPoint3D pos{};            // [obj+0x08..+0x10]
+};
+
+struct Pe32EvtExecuteExperienceInput {
+    Pe32EvtExperienceType experienceType = Pe32EvtExperienceType::None; // +0x3d4
+    std::string characterName;           // +0x3d8 (type 1)
+    std::string locationName;            // +0x3f8 (type 2)
+    std::int32_t artefactType = -1;      // +0x418 (type 3)
+    bool panCamera = false;              // +0x41c != 0
+    std::int32_t xpAmount = 0;           // +0x2cc
+    std::string xpMessage;               // +0x2d0
+    std::int32_t rawItemGained = -1;     // +0x3d0 (-1 or >= 97 -> -97)
+    std::int32_t soundId = -1;           // +0x2c
+    std::int32_t soundDelay = 0;         // +0x30 (plays 3D SFX iff soundId != -1 && soundDelay == 0)
+    std::int32_t priorEarnedXp = 0;      // sum of prior 0x4a0d70 journal entries
+    std::int32_t totalActiveEventXp = 0; // sum of active valid type-8 event XP
+    std::string experiencePointsLabel = "Experience Points"; // messages.cfg STR_35
+    std::vector<Pe32EvtExperienceRosterEntry> roster;
+    std::vector<Pe32EvtExperienceWorldObject> worldObjects;
+    std::optional<Pe32EvtPoint3D> resolvedLocationPoint; // 0x0056ba90 result
+};
+
+struct Pe32EvtExecuteExperienceResult {
+    bool hasTargetCoord = false;
+    Pe32EvtPoint3D targetCoord{};
+    bool pannedCamera = false;
+    std::int32_t itemGainedId = -1;
+    std::int32_t totalEarnedXp = 0;
+    std::string formattedBanner;         // "%s %d %s (%d/%d)" when xpMessage non-empty
+    bool spawnedFloatingXp = false;      // 0x0049d720 at targetCoord
+    bool played3dSound = false;          // 0x00571310 when soundId != -1 && soundDelay == 0
+    std::int32_t playedSoundId = -1;
+};
+
+Pe32EvtExecuteExperienceResult pe32EvtExecuteExperience(
+    const Pe32EvtExecuteExperienceInput& input);
+
+// Exact 0x0055a650 G03 (ValidateScripts missing-ID gap alert) &
+// 0x00560eb0 ScriptManager::ValidateEvent cross-event semantic validator.
+struct Pe32EvtValidationEventRecord {
+    std::int32_t eventId = 0;        // 1-based [EVENT_i] index
+    bool valid = false;
+    Pe32EvtEventType eventType = Pe32EvtEventType::Null;
+    bool disembodiedDialogue = false;
+    std::int32_t scrollBoxType = 0;  // DIALOGUE scroll type (> 0 required if disembodied)
+    Pe32EvtDeploymentType deploymentType = Pe32EvtDeploymentType::None;
+    std::string deployCharacterName;
+    std::int32_t trapTarget = 0;     // TRAP TrapTarget (valid range 1..7)
+    std::array<std::int32_t, 5> completeDependencies{-1, -1, -1, -1, -1}; // Complete1..5
+};
+
+struct Pe32EvtValidationReport {
+    bool ok = true;
+    std::vector<std::int32_t> missingEventIds; // 0x0055a94f ValidateScripts gap IDs
+    std::vector<std::string> diagnostics;
+};
+
+Pe32EvtValidationReport pe32EvtValidateScenarioEvents(
+    const std::vector<Pe32EvtValidationEventRecord>& events,
+    std::int32_t declaredEventCount,
+    bool validateScriptsGaps = true);
+
 } // namespace mnm::game::simulation

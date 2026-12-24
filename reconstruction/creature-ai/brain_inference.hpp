@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <map>
 #include <vector>
 namespace mnm::reconstruction::combat {
 // Owned numeric model; independent of asset IO and original packed containers.
@@ -16,6 +17,20 @@ struct BrainInferenceModel {
 void validateBrainInference(const BrainInferenceModel &);
 std::vector<float> inferOwnerTask(const BrainInferenceModel &,
                                   const std::vector<std::int32_t> &features);
+// Exact 0x004766b0 Brain::Infer store lifecycle (1-2KB #47 G01 & G02):
+//   - Missing model key (0x004767c2): lazily allocates & inserts a default
+//     untrained model matching features.size() and defaultLayerCount.
+//   - Feature-dimension mismatch (0x0047674c): resets & rebuilds the model
+//     for the current feature dimension instead of throwing.
+struct BrainInferenceStoreOutcome {
+  std::vector<float> probabilities;
+  bool lazyInserted = false;
+  bool rebuiltOnDimensionMismatch = false;
+};
+BrainInferenceStoreOutcome inferOwnerTaskWithModelStore(
+    unsigned modelKey, const std::vector<std::int32_t> &features,
+    std::map<unsigned, BrainInferenceModel> &models,
+    unsigned defaultLayerCount = 3u);
 // 414ff0 followed by 40edb0, with a present commander and explicit task
 // percent.
 float ownerTaskValue(const std::array<float, 3> &probabilities,

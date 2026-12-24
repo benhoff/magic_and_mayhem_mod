@@ -1368,4 +1368,88 @@ Pe32TotemWarmupSliceResult pe32StepTotemWarmupSlice(
     bool cellHasCreature,
     bool cellHasFireOrBlob) noexcept;
 
+// Exact 0x0048fdd0 + 0x00490174 (1-2KB #60 G08):
+// Steps totem warmup slice and relinks the totem effect entity upward onto the
+// next Z-slice (cell z -> z+1) when warmup continues and z+1 < mapZ.
+struct Pe32TotemWarmupRelinkResult {
+    Pe32TotemWarmupSliceResult slice{};
+    Pe32StepUpOneZOutcome relink{};
+};
+
+Pe32TotemWarmupRelinkResult pe32StepTotemWarmupSliceWithRelink(
+    std::uint32_t spellId,
+    std::int32_t sliceIndex,
+    Pe32TileCoord3 currentCell,
+    std::int32_t mapZ,
+    bool cellHasItem,
+    bool cellHasCreature,
+    bool cellHasFireOrBlob,
+    std::uint16_t effectId,
+    Pe32EffectMapCellLinkState& currentCellLink,
+    Pe32EffectMapCellLinkState& nextCellLink,
+    std::uint16_t nextCellTileId,
+    std::vector<Pe32EffectLinkNode>& pool);
+
+// ---------------------------------------------------------------------------
+// 14. Wave 5 & Upper-Band Effect Helpers:
+//     - 0x00492b40 Effect::SpinupTornado (#094, 643 B)
+//     - 0x004908a0 G08 Player spell-journal discovery + 20-entry cap (1-2KB #21)
+//     - 0x00520100 G07 Explosion +0x678 parent-chain 2-slot credit pair (1-2KB #64)
+// ---------------------------------------------------------------------------
+
+// 14.1 Exact 0x00492b40 Effect::SpinupTornado (643 B):
+inline constexpr std::array<std::pair<std::int32_t, std::int32_t>, 4>
+    kPe32TornadoSpinupQuadOffsets{{{-1, -1}, {-1, 1}, {1, 1}, {1, -1}}};
+
+struct Pe32TornadoSpinupQuadSpawn {
+    Pe32WorldSubcellPoint subPos{};
+    std::int32_t spriteIndex = 2; // 2..5 from rotated table 0x5dfb38..0x5dfce8
+    std::int32_t childSlot = 0;
+    std::int32_t quadIndex = 0;
+    std::int32_t level = 0;
+};
+
+struct Pe32TornadoSpinupState {
+    Pe32TileCoord3 originTile{};     // [esi+0x08/+0x0c/+0x10]
+    std::int32_t level = 0;          // [esi+0x50]
+    std::int32_t spawnedCount = 0;   // [esi+0x58]
+    std::int32_t maxQuads = 36;      // [esi+0x1d6]
+    std::int32_t quadIndex = 0;      // [esi+0x1da] (0..3)
+    std::int32_t groundClass94 = 0;  // [tileDef+0x94] used when level == 0
+    std::uint32_t cameraRotation = 0u; // [0x5fed78] (0..3)
+};
+
+struct Pe32TornadoSpinupTickResult {
+    bool cappedByCeilingOrPool = false;
+    std::vector<Pe32TornadoSpinupQuadSpawn> spawns;
+};
+
+Pe32TornadoSpinupTickResult pe32SpinupTornadoTick(
+    Pe32TornadoSpinupState& state,
+    Pe32TileCoord3 mapDims,
+    const std::function<std::optional<std::int32_t>()>& allocateChildSlot);
+
+// 14.4 Exact 0x004908a0 G08 (1-2KB #21): player spell-journal discovery + 20-entry cap.
+inline constexpr std::size_t kPe32SpellJournalPopupCap = 20u; // 0x14
+
+struct Pe32SpellJournalState {
+    std::array<std::uint8_t, 124> discoveredSpells{};
+    std::vector<std::uint32_t> popupQueue; // capped at 20
+};
+
+bool pe32RecordAuraSpellJournalDiscovery(Pe32SpellJournalState& journal,
+                                         std::uint32_t spellId,
+                                         bool isLocalPlayerTarget) noexcept;
+
+// 14.5 Exact 0x00520100 G07 (1-2KB #64): resolve 2-slot brain/task credit pair
+// walking creature +0x678 parent chain.
+struct Pe32TaskCreditNode {
+    std::int32_t taskSlot = -1;
+    std::int32_t parentCreatureId = -1; // +0x678
+};
+
+std::array<std::int32_t, 2> pe32ResolveExplosionTaskCreditPair(
+    std::int32_t creatureId,
+    const std::function<Pe32TaskCreditNode(std::int32_t)>& lookupNode);
+
 } // namespace mnm::game

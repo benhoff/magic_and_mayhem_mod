@@ -674,6 +674,92 @@ void testSlice1bEvtVmSwitches() {
     }
 }
 
+void testWave5AndUpperBandEvtVm() {
+    // 1. 0x0056b1e0 (#025) ScriptManager::ExecuteExperience
+    {
+        // Mode 1: Character (live creature adds creatureHeight to Z)
+        Pe32EvtExecuteExperienceInput in{};
+        in.experienceType = Pe32EvtExperienceType::Character;
+        in.characterName = "Cornelius";
+        in.panCamera = true;
+        in.xpAmount = 50;
+        in.xpMessage = "Bonus";
+        in.rawItemGained = 100; // 100 - 97 = 3
+        in.soundId = 77;
+        in.soundDelay = 0;
+        in.priorEarnedXp = 100;
+        in.totalActiveEventXp = 300;
+        in.roster.push_back({true, "Cornelius", 1, 5, {10, 12, 2}, 4, {1, 2, 3}});
+
+        const auto r1 = pe32EvtExecuteExperience(in);
+        require(r1.hasTargetCoord && r1.targetCoord.x == 10 && r1.targetCoord.y == 12 &&
+                    r1.targetCoord.z == 6 && r1.pannedCamera && r1.itemGainedId == 3 &&
+                    r1.totalEarnedXp == 150 &&
+                    r1.formattedBanner == "Bonus 50 Experience Points (150/300)" &&
+                    r1.spawnedFloatingXp && r1.played3dSound && r1.playedSoundId == 77,
+                "0x0056b1e0 Character live mode computes z+height, banner, item-97, pan & 3D SFX");
+
+        // Dead/exited roster entry (creatureId == -1, status24 == 2) uses savedPos; soundDelay != 0 suppresses SFX
+        in.roster[0].creatureId = -1;
+        in.roster[0].status24 = 2;
+        in.soundDelay = 10;
+        in.rawItemGained = -1;
+        const auto rDead = pe32EvtExecuteExperience(in);
+        require(rDead.hasTargetCoord && rDead.targetCoord.x == 1 && rDead.targetCoord.y == 2 &&
+                    rDead.targetCoord.z == 3 && rDead.itemGainedId == -1 && !rDead.played3dSound,
+                "0x0056b1e0 status24==2 uses savedPos and soundDelay!=0 skips 3D SFX");
+
+        // Mode 2: Location
+        Pe32EvtExecuteExperienceInput locIn{};
+        locIn.experienceType = Pe32EvtExperienceType::Location;
+        locIn.locationName = "Shrine";
+        locIn.resolvedLocationPoint = Pe32EvtPoint3D{8, 9, 1};
+        locIn.xpAmount = 25;
+        const auto rLoc = pe32EvtExecuteExperience(locIn);
+        require(rLoc.hasTargetCoord && rLoc.targetCoord.x == 8 && rLoc.targetCoord.y == 9 &&
+                    rLoc.targetCoord.z == 1 && rLoc.spawnedFloatingXp && rLoc.formattedBanner.empty(),
+                "0x0056b1e0 Location mode resolves location coord and omits banner when xpMessage empty");
+
+        // Mode 3: Artefact
+        Pe32EvtExecuteExperienceInput artIn{};
+        artIn.experienceType = Pe32EvtExperienceType::Artefact;
+        artIn.artefactType = 42;
+        artIn.worldObjects.push_back({10, {1, 1, 1}});
+        artIn.worldObjects.push_back({42, {14, 15, 3}});
+        const auto rArt = pe32EvtExecuteExperience(artIn);
+        require(rArt.hasTargetCoord && rArt.targetCoord.x == 14 && rArt.targetCoord.y == 15 &&
+                    rArt.targetCoord.z == 3,
+                "0x0056b1e0 Artefact mode matches world object type");
+    }
+
+    // 2. 0x0055a650 G03 (ValidateScripts missing-ID gap) & 0x00560eb0 (ValidateEvent)
+    {
+        std::vector<Pe32EvtValidationEventRecord> good = {
+            {1, true, Pe32EvtEventType::Dialogue, true, 2, Pe32EvtDeploymentType::None, "", 0, {-1, -1, -1, -1, -1}},
+            {2, true, Pe32EvtEventType::Trap, false, 0, Pe32EvtDeploymentType::None, "", 3, {1, -1, -1, -1, -1}},
+        };
+        const auto repOk = pe32EvtValidateScenarioEvents(good, 2, true);
+        require(repOk.ok && repOk.missingEventIds.empty() && repOk.diagnostics.empty(),
+                "0x00560eb0 accepts valid cross-event script");
+
+        // Empty count guard (0x00560ecd returns immediately with no errors)
+        const auto repEmpty = pe32EvtValidateScenarioEvents({}, 0, true);
+        require(repEmpty.ok && repEmpty.diagnostics.empty(),
+                "0x00560ecd returns early cleanly when declaredEventCount <= 0 and events empty");
+
+        // Missing ID gap (1, 3 with declaredCount=3 -> missing ID 2), plus semantic errors
+        std::vector<Pe32EvtValidationEventRecord> bad = {
+            {1, true, Pe32EvtEventType::Dialogue, true, 0, Pe32EvtDeploymentType::None, "", 0, {99, -1, -1, -1, -1}},
+            {3, true, Pe32EvtEventType::Deployment, false, 0, Pe32EvtDeploymentType::Character, "", 0, {-1, -1, -1, -1, -1}},
+            {4, true, Pe32EvtEventType::Trap, false, 0, Pe32EvtDeploymentType::None, "", 8, {-1, -1, -1, -1, -1}},
+        };
+        const auto repBad = pe32EvtValidateScenarioEvents(bad, 4, true);
+        require(!repBad.ok && repBad.missingEventIds.size() == 1u &&
+                    repBad.missingEventIds[0] == 2 && repBad.diagnostics.size() >= 4u,
+                "0x0055a94f/0x00560eb0 catches missing ID gap, disembodied scroll, empty deploy char, bad trap target, dangling Complete");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -684,6 +770,7 @@ int main() {
     testGroup1LocationCenterInterfaceCommandDeathAndExitGate();
     testGroup2100bEvtVmHelpers();
     testSlice1bEvtVmSwitches();
+    testWave5AndUpperBandEvtVm();
     std::cout << "pe32-evt-vm-test: all checks passed\n";
     return 0;
 }
