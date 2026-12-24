@@ -27,6 +27,14 @@ struct Inputs {
   std::array<bool, 2> creditAvailable{{true, true}};
   // Unrecovered helper returns are explicit supplied boundaries, not models.
   std::uint32_t feedbackValue = 7, slot = 0;
+  // Exact Chaos.exe 0x00514990 lethal/feedback/credit guards (default 0/false
+  // preserves the bounded ordinary class-1/type-17 behavior for legacy callers).
+  bool specialDefeatBranch = false; // +0x7c != 0 && +0x80 == 0 (0x00514a14)
+  bool lucifersFarewell = false;    // +0x78c != 0 (0x00514a4f)
+  bool airborneStationary = false;  // +0x108 != 0 && +0x618 == 0 (0x00514ace)
+  bool popFlag = false;             // +0xfc != 0 (0x00514afd)
+  std::uint32_t manaFp8 = 0;        // +0xe8 (0x00514b13, shifted >> 8)
+  std::uint32_t speciesKind = 1;    // +0xac->type ({0,24,25,26} double credit at 0x00514bc2)
 };
 enum class Effect : std::uint32_t {
   status = 1,
@@ -47,7 +55,10 @@ enum class Effect : std::uint32_t {
   selectedQuery,
   barSet,
   barNotify,
-  pain
+  pain,
+  specialDefeat,
+  lucifersFarewell,
+  airborneFallDeath
 };
 struct Event {
   Effect kind;

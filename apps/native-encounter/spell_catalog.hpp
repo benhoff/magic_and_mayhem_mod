@@ -146,10 +146,12 @@ void applySpellAlignmentBalance(cs::NativeWizardState &state, unsigned actor,
 bool adjustTeleportDestination(const cs::Continuation &c, const Profile &profile,
                                unsigned actor, cs::model::Cell &destination);
 
-// Execute Teleport (spell 55) relocation with occupancy/route/region cleanup.
+// Execute Teleport (spell 55) relocation with exact Chaos.exe 0x0051e890 Event 9
+// occupancy/route/hazard/stun/form/region cleanup and +0x718 airborne-drop
+// falling-behavior-16 fallback.
 bool performTeleport(cs::Continuation &c, const Profile &profile,
                      cs::model::OwnedCreatureCommands &commands, unsigned actor,
-                     cs::model::Cell destination);
+                     cs::model::Cell destination, bool airborneDrop = false);
 
 // Exact Chaos.exe 0x0049F6E0 / 0x0049F7E0 3D terrain-attenuated blast wave
 // propagation over Continuation cells and Profile terrain voxel masks + TTD +0x9C

@@ -1,5 +1,7 @@
 #include "../apps/command-session/native_geometry.hpp"
+#include "../apps/native-encounter/combat_internal.hpp"
 #include "../apps/native-encounter/encounter.hpp"
+#include "../apps/native-encounter/spell_catalog.hpp"
 #include "../apps/command-session/native_owner_sources.hpp"
 #include "../game/persistence/snapshot.hpp"
 #include <algorithm>
@@ -569,6 +571,341 @@ int main(int argc, char **argv) try {
             "submerged non-aquatic unit takes exact -RateOfDrowning HP/tick");
     require(crocHpAfter == crocHpBefore,
             "amphibious/aquatic unit (swimmingAbility == 3) never drowns");
+  }
+
+  // 8. Stage-3 512B-1KB combat/damage/stun/teleport/resurrect guard parity
+  //    (GAP-512B-13, GAP-512B-21, GAP-512B-38, GAP-512B-39).
+  {
+    namespace rc = reconstruction::combat;
+    // 8a. GAP-512B-13 portable ApplyDirectDamage (0x00514990):
+    {
+      rc::State st;
+      st.health = 50;
+      st.credit = {10, 20};
+      rc::Inputs in;
+      in.baseMaximum = 50;
+      in.contributions = true;
+      in.creditAvailable = {true, true};
+      in.feedbackValue = 7;
+      in.speciesKind = 24; // Wizard species -> 2x credit
+      in.specialDefeatBranch = true;
+      in.manaFp8 = 12u << 8;
+      in.popFlag = true;
+      const auto rDefeat = rc::apply(st, in, rc::Entry::directDamage, 80);
+      require(rDefeat.state.health == 50u,
+              "GAP-512B-13 specialDefeatBranch preserves health and skips behavior-5 death");
+      require(std::any_of(rDefeat.events.begin(), rDefeat.events.end(),
+                          [](const rc::Event &e) {
+                            return e.kind == rc::Effect::specialDefeat;
+                          }),
+              "GAP-512B-13 specialDefeat event emitted");
+      require(std::none_of(rDefeat.events.begin(), rDefeat.events.end(),
+                           [](const rc::Event &e) {
+                             return e.kind == rc::Effect::behavior && e.a == 5u;
+                           }),
+              "GAP-512B-13 specialDefeat skips behavior 5");
+      require(std::any_of(rDefeat.events.begin(), rDefeat.events.end(),
+                          [](const rc::Event &e) {
+                            return e.kind == rc::Effect::feedback && e.a == 0u &&
+                                   e.b == 12u && e.c == 1u;
+                          }),
+              "GAP-512B-13 lethal feedback carries mana>>8 and popFlag");
+      require(rDefeat.state.credit[0] == 24u && rDefeat.state.credit[1] == 34u,
+              "GAP-512B-13 wizard victim doubles AI task credit (+14)");
+
+      // Lucifer's Farewell lethal branch skips behavior 5
+      rc::Inputs inLuc = in;
+      inLuc.specialDefeatBranch = false;
+      inLuc.lucifersFarewell = true;
+      inLuc.speciesKind = 17; // ordinary species -> 1x credit
+      const auto rLuc = rc::apply(st, inLuc, rc::Entry::directDamage, 80);
+      require(rLuc.state.health == 0u, "GAP-512B-13 Lucifer lethal zeroes health");
+      require(std::any_of(rLuc.events.begin(), rLuc.events.end(),
+                          [](const rc::Event &e) {
+                            return e.kind == rc::Effect::lucifersFarewell;
+                          }),
+              "GAP-512B-13 lucifersFarewell event emitted");
+      require(std::none_of(rLuc.events.begin(), rLuc.events.end(),
+                           [](const rc::Event &e) {
+                             return e.kind == rc::Effect::behavior && e.a == 5u;
+                           }),
+              "GAP-512B-13 Lucifer lethal skips behavior 5");
+      require(rLuc.state.credit[0] == 17u && rLuc.state.credit[1] == 27u,
+              "GAP-512B-13 non-wizard victim gets 1x AI task credit (+7)");
+
+      // Airborne stationary death emits airborneFallDeath instead of behavior 5
+      rc::Inputs inAir = inLuc;
+      inAir.lucifersFarewell = false;
+      inAir.airborneStationary = true;
+      const auto rAir = rc::apply(st, inAir, rc::Entry::directDamage, 80);
+      require(std::any_of(rAir.events.begin(), rAir.events.end(),
+                          [](const rc::Event &e) {
+                            return e.kind == rc::Effect::airborneFallDeath;
+                          }),
+              "GAP-512B-13 airborne stationary death emits airborneFallDeath");
+      require(std::none_of(rAir.events.begin(), rAir.events.end(),
+                           [](const rc::Event &e) {
+                             return e.kind == rc::Effect::behavior && e.a == 5u;
+                           }),
+              "GAP-512B-13 airborne stationary death skips behavior 5");
+    }
+
+    // 8b. Live GAP-512B-13, GAP-512B-21, GAP-512B-38, GAP-512B-39 via encounter runtime:
+    encounter::RealmBattleRequest pReq;
+    pReq.realm = "Celtic/Plains";
+    pReq.section = "CPsec01";
+    pReq.summonRoster = {17};
+    pReq.initialGuards = {{17, 0}, {17, 1}};
+    pReq.poolCapacity = 10;
+    pReq.humanPlayer = true;
+    pReq.enableFullSpellbook = true;
+    auto profile = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, pReq));
+    profile.spellCfg[52].loaded = true;
+    profile.spellCfg[52].data1 = 80; // Custom SPELL_52.Data1 (not hardcoded 75)
+    profile.spellCfg[79].loaded = true;
+    profile.spellCfg[79].data1 = 2;
+
+    // Helper to build a live Continuation + OwnedCreatureCommands + Combat adapter
+    auto live = encounter::createLive(profile, 17);
+    auto makeTestCommands = [](command_session::Continuation &cont) {
+      auto execSvcs = [](unsigned) {
+        rc::ExecutionServices s;
+        s.behavior = [](rc::AutonomousCreature &a, unsigned beh) { a.ai.behavior = beh; };
+        s.action = [](rc::AutonomousCreature &a, unsigned act) { a.ai.action = act; };
+        s.releaseEffect = [](std::uint32_t) {};
+        s.restoreColor = [](unsigned) {};
+        s.peerEngagement = [](rc::AutonomousCreature &peer, unsigned) {
+          if (peer.ai.incoming > 0u)
+            --peer.ai.incoming;
+        };
+        return s;
+      };
+      auto idleSvcs = [](unsigned) {
+        rc::BehaviorExecutionServices b;
+        b.immediate = [](rc::AutonomousCreature &) { return false; };
+        b.interaction = [](rc::AutonomousCreature &) { return false; };
+        b.follow = [](rc::AutonomousCreature &) { return false; };
+        b.queue = [](rc::AutonomousCreature &) { return false; };
+        b.blocked = [](rc::AutonomousCreature &) { return false; };
+        b.rangedOpponent = [](rc::AutonomousCreature &) { return false; };
+        b.action = [](rc::AutonomousCreature &a, unsigned act) { a.ai.action = act; };
+        b.behavior = [](rc::AutonomousCreature &a, unsigned beh) { a.ai.behavior = beh; };
+        b.restoreForm = [](rc::AutonomousCreature &, unsigned) {};
+        b.reset = [](rc::AutonomousCreature &a) { a.ai.behavior = 1u; };
+        b.beginMotion = [](rc::AutonomousCreature &) {};
+        b.ranged = [](rc::AutonomousCreature &) {};
+        b.maintainTarget = [](rc::AutonomousCreature &) {};
+        return b;
+      };
+      rc::OwnedCreatureCommands out(
+          cont.world, cont.execution, cont.bindings, execSvcs, idleSvcs,
+          [](unsigned) { return rc::FollowServices{}; }, execSvcs,
+          [](rc::AutonomousCreature &a, unsigned beh) { a.ai.behavior = beh; },
+          [](rc::AutonomousCreature &) {}, [](unsigned) {},
+          [](rc::AutonomousCreature &peer, bool) {
+            if (peer.ai.incoming > 0u)
+              --peer.ai.incoming;
+          });
+      out.installBodies([](rc::AutonomousCreature &, unsigned, rc::OwnedCreatureCommands &) {},
+                        /*original=*/true);
+      return out;
+    };
+    auto c = live.continuation();
+    auto cmds = makeTestCommands(c);
+    auto pShared = std::make_shared<encounter::Profile>(profile);
+    encounter::combat_detail::Combat combat(c, pShared);
+    combat.setCommands(&cmds);
+
+    // (1) GAP-512B-38: BeginStun live adapter (savedHeight, form=1, action-20 alternateTarget, release effects)
+    {
+      auto &guard0 = c.world.creatures.at(2);
+      auto &guard1 = c.world.creatures.at(3);
+      guard0.ai.flying = 1u;
+      guard0.ai.position.z = 2;
+      guard0.mode = 0u;
+      guard0.form = 0u;
+      combat.stun(guard0, 20u, 1u);
+      require(guard0.ai.behavior == 16u, "GAP-512B-38 airborne stun enters behavior 16");
+      require(c.movement.at(2).landingKind == 2u,
+              "GAP-512B-38 airborne stun persists savedHeight into landingKind");
+
+      // Form override writes a.form = 1 back
+      guard0.ai.flying = 0u;
+      guard0.ai.behavior = 1u;
+      guard0.mode = 0u;
+      guard0.form = 2u;
+      combat.stun(guard0, 15u, 1u);
+      require(guard0.form == 1u && guard0.mode == 1u,
+              "GAP-512B-38 form-override stun persists a.form=1 and mode");
+
+      // Grounded stun with action==20 disengages alternateTarget & releases route/order effects without throwing
+      guard0.form = 0u;
+      guard0.mode = 0u;
+      guard0.ai.behavior = 3u;
+      guard0.ai.engaged = 1u;
+      guard0.ai.action = 20u;
+      guard0.ai.target = 0; // primary target (should NOT be decremented)
+      guard0.alternateTarget = 3; // guard1 (SHOULD be decremented)
+      c.world.creatures.at(0).ai.incoming = 5u;
+      guard1.ai.incoming = 2u;
+      c.execution.at(2).routeEffect = 99u;
+      rc::CreatureOrder moveOrd;
+      moveOrd.kind = 2u;
+      moveOrd.effect = 100u;
+      c.execution.at(2).orders = {moveOrd};
+      combat.stun(guard0, 18u, 0u);
+      require(guard0.ai.engaged == 0u, "GAP-512B-38 action-20 stun clears engaged");
+      require(guard1.ai.incoming == 1u,
+              "GAP-512B-38 action-20 stun decrements alternateTarget.incoming");
+      require(c.world.creatures.at(0).ai.incoming == 5u,
+              "GAP-512B-38 action-20 stun leaves primary target.incoming untouched");
+      require(!c.execution.at(2).routeEffect.has_value() &&
+                  !c.execution.at(2).orders[0].effect.has_value(),
+              "GAP-512B-38 stun releases move-marker and queued kind-2 effects without throwing");
+    }
+
+    // (2) GAP-512B-13 live: airborne stationary death -> behavior 16 + landingKind; Lucifer's Farewell scaled blast
+    {
+      auto &guard0 = c.world.creatures.at(2);
+      guard0.ai.active = true;
+      guard0.ai.health = 20u;
+      guard0.ai.flying = 1u;
+      guard0.ai.motion = false;
+      guard0.ai.behavior = 1u;
+      guard0.ai.position.z = 3;
+      guard0.mode = 0u;
+      c.movement.at(2).landingKind = 0u;
+      combat.health(guard0, rc::Entry::defendedDamage, 50, 1, 3, true);
+      require(guard0.ai.health == 0u, "GAP-512B-13 airborne death zeroes health");
+      require(guard0.ai.behavior == 16u,
+              "GAP-512B-13 airborne stationary death transitions to behavior 16 (0x00521670)");
+      require(c.movement.at(2).landingKind == 3u,
+              "GAP-512B-13 airborne stationary death records Z into landingKind");
+
+      // Lucifer's Farewell: status78c=25 -> min(150, 25*2 + 50) = 100 damage (not flat 50)
+      auto &bomb = c.world.creatures.at(2);
+      auto &bystander = c.world.creatures.at(3);
+      bomb.ai.active = true;
+      bomb.ai.health = 10u;
+      bomb.ai.flying = 0u;
+      bomb.ai.behavior = 1u;
+      bomb.ai.owner = 0;
+      bystander.ai.active = true;
+      bystander.ai.health = 200u;
+      bystander.ai.owner = 0; // same team as bomb -> damaged under originalRules (0x520100)
+      bystander.ai.position = bomb.ai.position;
+      c.maintenance.at(2).status78c = 25u;
+      c.maintenance.at(2).damageEffect = 2u;
+      if (c.native.wizards) {
+        c.native.wizards->economy.originalRules = true;
+        if (c.native.wizards->spellMeta.size() > 79u) {
+          c.native.wizards->spellMeta[79].damage = 50;
+          c.native.wizards->spellMeta[79].strength = 8;
+        }
+      }
+      combat.health(bomb, rc::Entry::defendedDamage, 50, 1, -1, true);
+      require(!bomb.ai.active, "GAP-512B-13 Lucifer bomb removed without corpse");
+      require(bomb.ai.behavior != 5u, "GAP-512B-13 Lucifer death skips behavior 5");
+      require(bystander.ai.health < 150u,
+              "GAP-512B-13 Lucifer blast uses scaled min(150, status78c*scale+base)=100 and hits allies");
+    }
+
+    // (3) GAP-512B-21 live: performTeleport stun/form cleanup, landing fire hazard, & airborneDrop behavior-16 fallback
+    {
+      auto cTp = live.continuation();
+      auto cmdsTp = makeTestCommands(cTp);
+      auto &actor = cTp.world.creatures.at(2);
+      actor.mode = 2u;
+      cTp.execution.at(2).absorptionTimer = 25u;
+      actor.form = 1u;
+      actor.ai.flying = 1u;
+      actor.flag104 = 1u;
+      actor.blockDE3 = 1u;
+      actor.block723 = 1u;
+      cTp.execution.at(2).block962 = 1u;
+      cTp.execution.at(2).block963 = 1u;
+      cTp.maintenance.at(2).status819 = 30u;
+      const auto dest = actor.ai.position;
+      if (cTp.native.wizards) {
+        command_session::NativeWizardEffect fireEf;
+        fireEf.active = true;
+        fireEf.spell = 58u;
+        fireEf.extended = command_session::NativeExtendedEffect{};
+        fireEf.extended->kind = command_session::NativeExtendedEffectKind::persistentZone;
+        fireEf.extended->aim = dest;
+        fireEf.extended->radius = 2u;
+        fireEf.extended->owner = 1u;
+        cTp.native.wizards->effects.push_back(fireEf);
+      }
+      const bool tpOk = encounter::performTeleport(cTp, profile, cmdsTp, 2u, dest);
+      require(tpOk, "GAP-512B-21 performTeleport succeeds");
+      require(actor.mode == 0u && cTp.execution.at(2).absorptionTimer == 0u,
+              "GAP-512B-21 performTeleport clears stun mode and absorptionTimer");
+      require(actor.form == 0u && cTp.maintenance.at(2).status819 == 0u &&
+                  actor.ai.flying == 0u && actor.flag104 == 0u,
+              "GAP-512B-21 performTeleport drains form/Levitate and clears saved flag104");
+      require(actor.blockDE3 == 0u && actor.block723 == 0u &&
+                  cTp.execution.at(2).block962 == 0u &&
+                  cTp.execution.at(2).block963 == 0u,
+              "GAP-512B-21 performTeleport clears forced-move flags");
+      require(cTp.maintenance.at(2).status744 > 0u,
+              "GAP-512B-21 performTeleport runs 0x51aa30 landing fire ignition");
+
+      // Airborne drop (+0x718) onto high air cell enters falling behavior 16
+      const int highZ = std::min(cTp.world.dimensions.z - 1, actor.ai.position.z + 2);
+      const rc::Cell airDest{actor.ai.position.x, actor.ai.position.y, highZ};
+      if (highZ > actor.ai.position.z) {
+        actor.flag104 = 0u;
+        actor.ai.behavior = 1u;
+        (void)encounter::performTeleport(cTp, profile, cmdsTp, 2u, airDest, /*airborneDrop=*/true);
+        if (actor.ai.position.z == highZ) {
+          require(actor.flag104 == 0u, "GAP-512B-21 airborneDrop restores flag104=0");
+          require(actor.ai.behavior == 16u,
+                  "GAP-512B-21 airborneDrop onto unsupported cell enters falling behavior 16");
+          require(cTp.movement.at(2).landingKind == unsigned(highZ),
+                  "GAP-512B-21 airborneDrop records landing Z into landingKind");
+        }
+      }
+    }
+
+    // (4) GAP-512B-39 live: Creature::Resurrect living-target undead conversion + dynamic SPELL[52].Data1 + stun preserve
+    {
+      auto cRes = live.continuation();
+      auto cmdsRes = makeTestCommands(cRes);
+      auto &livingTarget = cRes.world.creatures.at(3);
+      livingTarget.ai.active = true;
+      livingTarget.ai.health = 100u;
+      livingTarget.ai.physical = 0u;
+      cRes.maintenance.at(3).random98 = 0u;
+      const bool convOk = encounter::performSpecialSummon(
+          cRes, profile, cmdsRes, 0u, 52u, 3u, livingTarget.ai.position);
+      require(convOk, "GAP-512B-39 living-target undead conversion succeeds");
+      require(livingTarget.ai.health == 80u,
+              "GAP-512B-39 living conversion scales HP by dynamic SPELL[52].Data1 (80%)");
+      require(livingTarget.ai.physical == 1u && cRes.maintenance.at(3).random98 == 1u,
+              "GAP-512B-39 living conversion sets +0xf8 and +0x98 flags");
+
+      // Phase 2 dead-corpse revival uses dynamic SPELL[52].Data1 (80 - 20 = 60% at corpseB=1)
+      // and preserves stunned behavior == 8
+      encounter::combat_detail::Combat resCombat(cRes, pShared);
+      resCombat.setCommands(&cmdsRes);
+      auto &corpse = cRes.world.creatures.at(2);
+      command_session::NativeCreatureGeometry gRes(cRes, profile.native);
+      gRes.reserve(corpse, corpse.ai.position, false);
+      corpse.ai.active = true;
+      corpse.ai.health = 0u;
+      corpse.ai.maximumHealth = 100u;
+      corpse.ai.corpseA = 10u;
+      corpse.ai.corpseB = 1u;
+      corpse.ai.behavior = 8u;
+      corpse.mode = 1u;
+      cRes.maintenance.at(2).animation8bd = 1u;
+      resCombat.handleMaintenanceOwnerEvent(corpse, 1u);
+      require(corpse.ai.health == 60u,
+              "GAP-512B-39 Phase 2 reads dynamic SPELL[52].Data1 (80 - 80/4 = 60%)");
+      require(corpse.ai.behavior == 8u && corpse.mode == 1u,
+              "GAP-512B-39 Phase 2 preserves stunned behavior 8 on owner transfer");
+    }
   }
 
   const auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(

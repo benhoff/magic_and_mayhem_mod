@@ -328,8 +328,12 @@ void Combat::handleMaintenanceOwnerEvent(m::AutonomousCreature &a, unsigned owne
       mt.animation8bd = 0u;
       return;
     }
-    // Exact Chaos.exe 0x00518174..0x005182ae: SPELL_52.Data1 (75%) minus decay quarter per corpseB stage.
-    constexpr int basePct = 75;
+    // Exact Chaos.exe 0x00518174..0x005182ae: SPELL_52.Data1 ([0x6ba65d], default 75%)
+    // minus decay quarter per corpseB stage.
+    const int basePct =
+        (p->spellCfg.size() > 52u && p->spellCfg[52].loaded && p->spellCfg[52].data1 > 0)
+            ? p->spellCfg[52].data1
+            : 75;
     int pct = basePct;
     if (a.ai.corpseB == 1u)
       pct -= basePct / 4;
@@ -339,9 +343,19 @@ void Combat::handleMaintenanceOwnerEvent(m::AutonomousCreature &a, unsigned owne
       pct -= 3 * (basePct / 4);
     pct = std::max(1, pct);
 
+    // Exact Chaos.exe 0x00518220..0x0051824d: only run owner-change cleanup when
+    // oldOwner != newOwner, and preserve stunned behavior == 8 (0x0051823b..0x0051823e).
+    const bool ownerChanged = (a.ai.owner != int(owner));
+    const bool preserveStun = (a.ai.behavior == 8u);
+    const unsigned savedMode = a.mode;
+    const unsigned savedAbsorptionTimer = exec.absorptionTimer;
+
     g.reserve(a, a.ai.position, true);
     unregisterCorpse(a);
-    a.ai.owner = int(owner);
+    if (ownerChanged) {
+      a.ai.owner = int(owner);
+      a.ai.pending = 0u;
+    }
     a.ai.corpseA = 0u;
     a.ai.corpseB = 0u;
     a.ai.history = 0u;
@@ -351,12 +365,13 @@ void Combat::handleMaintenanceOwnerEvent(m::AutonomousCreature &a, unsigned owne
     a.ai.motion = 0u;
     a.ai.engaged = 0u;
     a.ai.incoming = 0u;
-    a.ai.pending = 0u;
+    if (!preserveStun)
+      a.ai.pending = 0u;
     a.ai.physical = 1u; // +0xf8 raised flag (0x0051836e): no second corpse
     a.block71c = 0u;
     a.block723 = 0u;
     a.block784 = 0u;
-    a.mode = 0u;
+    a.mode = preserveStun ? savedMode : 0u;
     a.protection8c9 = 0u;
 
     const auto savedHome = exec.roamHome;
@@ -368,6 +383,8 @@ void Combat::handleMaintenanceOwnerEvent(m::AutonomousCreature &a, unsigned owne
     exec.roamRange = savedRange;
     exec.roamKind = savedKind;
     exec.animationFacing = savedFacing;
+    if (preserveStun)
+      exec.absorptionTimer = savedAbsorptionTimer;
     if (a.ai.type < p->native.types.size())
       exec.power84 = p->native.types[a.ai.type].magicResist;
     exec.dirtyValue = 1u;
@@ -399,7 +416,8 @@ void Combat::handleMaintenanceOwnerEvent(m::AutonomousCreature &a, unsigned owne
       a.ai.visible[owner] = 1u;
     }
 
-    commands->transition(a, 1u);
+    if (!preserveStun)
+      commands->transition(a, 1u);
     // 0x0051839d..0x005183b6: non-Skeleton/Zombie/Wraith plays reverse death stand-up (action 22).
     if (a.ai.type != 11u && a.ai.type != 13u && a.ai.type != 14u)
       commands->action(a, 22u);
