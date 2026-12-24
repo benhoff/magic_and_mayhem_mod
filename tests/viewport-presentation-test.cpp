@@ -10,6 +10,7 @@
 #include <QKeyEvent>
 #include <QMainWindow>
 #include <QLabel>
+#include <QElapsedTimer>
 #include <QEventLoop>
 #include <QScreen>
 #include <QTimer>
@@ -29,6 +30,11 @@ unsigned comparisons=0;
 unsigned onscreenComparisons=0;
 std::uint64_t inputPixels=0;
 void settle(){QEventLoop loop;QTimer::singleShot(100,&loop,&QEventLoop::quit);loop.exec();}
+template<class Pred>
+void waitUntil(Pred&& pred,int timeoutMs=2000){
+    QElapsedTimer timer;timer.start();
+    while(!pred() && timer.elapsed()<timeoutMs){QCoreApplication::processEvents(QEventLoop::AllEvents,20);}
+}
 void screenCompare(QMainWindow& window,GlViewport& viewport,QColor expected){
     settle();const auto screenshot=window.screen()->grabWindow(window.winId()).toImage();
     require(!screenshot.isNull(),"Cannot capture composited window");
@@ -60,6 +66,7 @@ void startupAndStreaming(){
     require(!toolbar->isHidden() && !log->isHidden(),"Blank native viewport hid launch controls");
     mnm::render::GlBlitter renderer(viewport->context());const auto surface=renderer.create({4,3,std::vector<std::uint32_t>(12,0x1f437f)},{24,{0xff0000,0xff00,0xff}});
     viewport->setGpuFrame(renderer.presentGpu(surface));placeholder->hide();
+    waitUntil([&]{return toolbar->isHidden() && log->isHidden();});
     screenCompare(window,*viewport,QColor(31,67,127));require(toolbar->isHidden() && log->isHidden(),"Ready frame did not hide fullscreen chrome");
     QColor previous(31,67,127);
     for(unsigned i=0;i<8;++i){

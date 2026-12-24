@@ -20,5 +20,7 @@ int main(){
  snapshot.objects.push_back(table.source(3,{true,0,8,8,0,8,8}));cycle.step(snapshot);
  require(cycle.field().at(8,8,0)==-85 && snapshot.objects[0].lightIndex==4);
  fields={};fields.values[3][0]="1";table.reload(fields.values);require(table.lightIndex(3)==1);
- snapshot.objects[0]=table.source(3,snapshot.objects[0]);refused=false;try{cycle.step(snapshot);}catch(const std::invalid_argument&){refused=true;}require(refused && cycle.ticks()==1);
+ snapshot.objects[0]=table.source(3,snapshot.objects[0]);cycle.step(snapshot);require(cycle.ticks()==2);
+ fields={};fields.values[3][0]="34";table.reload(fields.values);require(table.lightIndex(3)==33);
+ snapshot.objects[0].lightIndex=34;refused=false;try{cycle.step(snapshot);}catch(const std::invalid_argument&){refused=true;}require(refused && cycle.ticks()==2);
 }

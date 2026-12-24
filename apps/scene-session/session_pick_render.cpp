@@ -45,11 +45,11 @@ ScenePickResult ScenePickSnapshot::pick(int x, int y,
   result.actorDepth = depthFloor;
   result.artifactDepth = depthFloor;
   bool proxActive = true;
-  int proxDx = proxRadius;
-  int proxDy = proxRadius;
-  const auto distSq = [](int dx, int dy) -> std::uint64_t {
-    const auto ax = std::uint64_t(dx < 0 ? -std::int64_t(dx) : std::int64_t(dx));
-    const auto ay = std::uint64_t(dy < 0 ? -std::int64_t(dy) : std::int64_t(dy));
+  std::int64_t proxDx = proxRadius;
+  std::int64_t proxDy = proxRadius;
+  const auto distSq = [](std::int64_t dx, std::int64_t dy) -> std::uint64_t {
+    const auto ax = std::uint64_t(dx < 0 ? -dx : dx);
+    const auto ay = std::uint64_t(dy < 0 ? -dy : dy);
     return ax * ax + ay * ay;
   };
   std::array<bool, 256> boxSeen{};
@@ -58,7 +58,7 @@ ScenePickResult ScenePickSnapshot::pick(int x, int y,
       continue;
     const auto &frames = maskBanks[e.bankIndex]->frames;
     if (e.kind == EntryKind::terrain) {
-      const int mdx = x - e.x, mdy = y - e.y;
+      const std::int64_t mdx = std::int64_t(x) - e.x, mdy = std::int64_t(y) - e.y;
       if (mdx < -128 || mdx > 128 || mdy < -128 || mdy > 128)
         continue;
       bool hit = e.frame0 < frames.size() && frames[e.frame0].hit(e.x, e.y, x, y);
@@ -77,9 +77,9 @@ ScenePickResult ScenePickSnapshot::pick(int x, int y,
       const auto &frame = frames[e.frame0];
       bool hit = false;
       if (e.flag) {
-        const int cx = e.x + int(frame.width >> 1) - frame.originX;
-        const int cy = e.y + int(frame.height >> 2) - frame.originY;
-        hit = distSq(x - cx, y - cy) < 900ull;
+        const std::int64_t cx = std::int64_t(e.x) + std::int64_t(frame.width >> 1) - frame.originX;
+        const std::int64_t cy = std::int64_t(e.y) + std::int64_t(frame.height >> 2) - frame.originY;
+        hit = distSq(std::int64_t(x) - cx, std::int64_t(y) - cy) < 900ull;
       } else {
         hit = frame.hit(e.x, e.y, x, y);
       }
@@ -109,10 +109,10 @@ ScenePickResult ScenePickSnapshot::pick(int x, int y,
         picked = true;
         proxActive = false;
       } else if (proxActive) {
-        const int cx = e.x + int(frame.width >> 1) - frame.originX;
-        const int cy = e.y + int(frame.height >> 2) - frame.originY;
-        const int dx = std::abs(x - cx);
-        const int dy = std::abs(y - cy);
+        const std::int64_t cx = std::int64_t(e.x) + std::int64_t(frame.width >> 1) - frame.originX;
+        const std::int64_t cy = std::int64_t(e.y) + std::int64_t(frame.height >> 2) - frame.originY;
+        const std::int64_t dx = std::abs(std::int64_t(x) - cx);
+        const std::int64_t dy = std::abs(std::int64_t(y) - cy);
         if (distSq(dx, dy) < distSq(proxDx, proxDy)) {
           proxDx = dx;
           proxDy = dy;

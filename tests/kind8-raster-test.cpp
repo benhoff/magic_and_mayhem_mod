@@ -18,14 +18,14 @@ static QByteArray wire(){
 }
 static render::Image background(){render::Image b{32,12,{}};for(unsigned i=0;i<384;++i)b.pixels.push_back((i*7919+0x1234)&65535);return b;}
 static render::Image formula(render::Image b,const legacy::WorldFrame& frame){
-    for(const auto& d:frame.draws){if(d.colourRectangle){const auto& source=d.colourRectangle->pixels;for(int y=0;y<b.height;++y)for(int x=0;x<b.width;++x){
+    for(const auto& d:frame.draws){if(d.colourRectangle){const auto& source=d.colourRectangle->pixels;for(int y=0;y<b.height;++y){for(int x=0;x<b.width;++x){
         if(x<d.x||y<d.y||std::int64_t(x)>=std::int64_t(d.x)+source.width||std::int64_t(y)>=std::int64_t(d.y)+source.height||x<d.clip.left||y<d.clip.top||x>=d.clip.right||y>=d.clip.bottom)continue;
         const auto v=source.pixels[std::size_t(y-d.y)*source.width+x-d.x];auto& dest=b.pixels[std::size_t(y)*b.width+x];
         if(d.composite.mode==render::CompositeMode::copy)dest=v;
         else if(d.composite.mode==render::CompositeMode::half)dest=((v>>1)&0x7bef)+((dest>>1)&0x7bef);
         else if(d.composite.mode==render::CompositeMode::quarterSource){const auto half=(dest>>1)&0x7bef;dest=half+((half>>1)&0x7bef)+((v>>2)&0x39e7);}
         else{const auto half=(v>>1)&0x7bef;dest=half+((half>>1)&0x7bef)+((dest>>2)&0x39e7);}
-    }continue;}const auto a=*d.additive;for(int y=0;y<b.height;++y)for(int x=0;x<b.width;++x){
+    }}continue;}const auto a=*d.additive;for(int y=0;y<b.height;++y)for(int x=0;x<b.width;++x){
         if(x<d.x||y<d.y||std::int64_t(x)>=std::int64_t(d.x)+a.width||std::int64_t(y)>=std::int64_t(d.y)+a.height||x<d.clip.left||y<d.clip.top||x>=d.clip.right||y>=d.clip.bottom)continue;
         auto& p=b.pixels[std::size_t(y)*b.width+x];const auto red=std::min(((p>>11)+a.channels[0])&65535u,31u),green=std::min((((p>>5)&63)+a.channels[1])&65535u,63u),blue=std::min(((p&31)+a.channels[2])&65535u,31u);p=red<<11|green<<5|blue;
     }}return b;

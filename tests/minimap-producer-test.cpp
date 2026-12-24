@@ -11,7 +11,7 @@ void put(std::vector<std::uint8_t> &b, unsigned i, std::uint32_t v) {
 template<class F> void refuses(F f) { bool failed=false;try {f();}catch(const std::exception &){failed=true;}check(failed); }
 legacy::CanvasProducer packet(unsigned view,bool rgb555,unsigned kind) {
   legacy::CanvasProducer c{};c.fields[2]=24;c.fields[3]=1;c.fields[5]=80;c.fields[6]=80;c.fields[7]=83;c.payload.resize(148);
-  std::uint32_t m[37]={kind,8,6,4,3,16,24,30,12,view,unsigned(rgb555),1,1,3,2,4,1,0,128,64};
+  std::uint32_t m[37]={kind,8,6,4,3,16,24,30,12,view,unsigned(rgb555),1,1,kind==2?0u:3u,2,4,1,0,128,64};
   for(unsigned i=0;i<4;++i){m[20+i*2]=(i&1)?1:unsigned(-1);m[21+i*2]=(i&2)?1:unsigned(-1);}
   for(unsigned i=0;i<9;++i)m[28+i]=0x1000+i*351;
   for(unsigned i=0;i<37;++i)put(c.payload,i*4,m[i]);

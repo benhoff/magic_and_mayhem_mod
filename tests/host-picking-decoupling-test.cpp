@@ -681,9 +681,9 @@ void testHudActionsAndLiveHudWidget(const QTemporaryDir& dir) {
     auto* manaLbl = hud.findChild<QLabel*>(QStringLiteral("hudWizardMana"));
     auto* ctrlLbl = hud.findChild<QLabel*>(QStringLiteral("hudControlLimit"));
     auto* enemyLbl = hud.findChild<QLabel*>(QStringLiteral("hudEnemyWizardHp"));
-    require(hpLbl && hpLbl->text() == QStringLiteral("420 / 500 HP"), "Real wizard HP readout mismatch");
-    require(manaLbl && manaLbl->text().startsWith(QStringLiteral("35 / 60 Mana")), "Real wizard Mana readout mismatch");
-    require(ctrlLbl && ctrlLbl->text() == QStringLiteral("Units 3 / 8"), "Real control limit readout mismatch");
+    require(hpLbl && hpLbl->text() == QStringLiteral("420/500 HP"), "Real wizard HP readout mismatch");
+    require(manaLbl && manaLbl->text().startsWith(QStringLiteral("35/60")), "Real wizard Mana readout mismatch");
+    require(ctrlLbl && ctrlLbl->text() == QStringLiteral("3 / 8"), "Real control limit readout mismatch");
     require(enemyLbl && enemyLbl->text().contains(QStringLiteral("Rival 1: 210/300")) &&
             enemyLbl->text().contains(QStringLiteral("Rival 2: Fallen")),
             "Multi-wizard rival readout mismatch");

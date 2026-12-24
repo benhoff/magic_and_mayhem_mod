@@ -88,7 +88,15 @@ int main(int argc,char** argv) try{
     // Exercise LiveMenuSession's staging-exit branch and subsequent reuse.
     check(QDir().mkpath(repo.filePath("tools")),"tools directory");
     check(QDir().mkpath(repo.filePath("evidence")),"evidence directory");
-    check(QFile::copy(QFileInfo(QString::fromUtf8(__FILE__)).dir().filePath("../tools/menu_save_store.py"),repo.filePath("tools/menu_save_store.py")),"production save recovery helper");
+    QString helperPath=QFileInfo(QString::fromUtf8(__FILE__)).dir().filePath("../tools/menu_save_store.py");
+    if(!QFile::exists(helperPath)){
+        for(QDir dir(QCoreApplication::applicationDirPath());;dir.cdUp()){
+            const auto candidate=dir.filePath("tools/menu_save_store.py");
+            if(QFile::exists(candidate)){helperPath=candidate;break;}
+            if(dir.isRoot())break;
+        }
+    }
+    check(QFile::copy(helperPath,repo.filePath("tools/menu_save_store.py")),"production save recovery helper");
     const auto prepare=repo.filePath("tools/prepare-menu-observer.py");
     script(prepare,"import time\nprint('Evidence directory: staging-must-not-launch',flush=True)\ntime.sleep(30)\n");
     LiveMenuSession session(repo.path());session.preferencesMenusEnabled=false;
