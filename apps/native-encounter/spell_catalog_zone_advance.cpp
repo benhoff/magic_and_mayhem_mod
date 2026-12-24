@@ -1,0 +1,590 @@
+#include "spell_catalog_internal.hpp"
+#include "../command-session/native_owner_sources.hpp"
+#include "../../reconstruction/rendering/creature_footprint.hpp"
+#include <algorithm>
+#include <cmath>
+
+namespace mnm::encounter::spell_detail {
+namespace {
+
+void linkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cell pos) {
+  const auto d = c.world.dimensions;
+  if (pos.x < 0 || pos.x >= d.x || pos.y < 0 || pos.y >= d.y ||
+      pos.z < 0 || pos.z >= d.z)
+    return;
+  const std::size_t idx =
+      (std::size_t(pos.z) * std::size_t(d.y) + std::size_t(pos.y)) *
+          std::size_t(d.x) +
+      std::size_t(pos.x);
+  if (idx >= c.actions.objects.heads.size())
+    return;
+  // Exact 0x004882b0 Effect::LinkToMapCell: skip cells with flags & 0x4000, clear links bit 0x80.
+  if (idx < c.native.cells.size() &&
+      (c.native.cells[idx].flags & game::kPe32MapCellBlockEffectLinkFlag) != 0u) {
+    return;
+  }
+  // Reuse existing kind-26 node on this cell if already linked.
+  for (std::uint16_t cur = c.actions.objects.heads[idx];
+       cur != 0xffff && cur < c.actions.objects.objects.size();
+       cur = c.actions.objects.objects[cur].next) {
+    if (c.actions.objects.objects[cur].kind == 26u)
+      return;
+  }
+  // Reuse any unlinked slot (kind == 0 && next == 0xffff) before growing the pool
+  // so repeated Gooey Blob placements never exhaust the CMD1 action-object pool cap.
+  std::uint16_t newIdx = 0xffffu;
+  for (std::uint16_t si = 0u; si < c.actions.objects.objects.size(); ++si) {
+    if (c.actions.objects.objects[si].kind == 0u &&
+        c.actions.objects.objects[si].next == 0xffffu) {
+      newIdx = si;
+      c.actions.objects.objects[si] = {26u, c.actions.objects.heads[idx]};
+      break;
+    }
+  }
+  if (newIdx == 0xffffu) {
+    if (c.actions.objects.objects.size() >= 1024u)
+      return;
+    newIdx = std::uint16_t(c.actions.objects.objects.size());
+    c.actions.objects.objects.push_back({26u, c.actions.objects.heads[idx]});
+  }
+  c.actions.objects.heads[idx] = newIdx;
+  if (idx < c.native.cells.size()) {
+    c.native.cells[idx].flags |= 0x20u;
+    c.native.cells[idx].links &= static_cast<std::uint16_t>(~game::kPe32MapCellClearOnLinkBit);
+    ++c.native.cellEpoch;
+    cs::NativeCreatureGeometry geom(c, profile.native);
+    geom.syncEditedCell(idx);
+  }
+}
+
+} // namespace
+
+void unlinkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cell pos) {
+  const auto d = c.world.dimensions;
+  if (pos.x < 0 || pos.x >= d.x || pos.y < 0 || pos.y >= d.y ||
+      pos.z < 0 || pos.z >= d.z)
+    return;
+  const std::size_t idx =
+      (std::size_t(pos.z) * std::size_t(d.y) + std::size_t(pos.y)) *
+          std::size_t(d.x) +
+      std::size_t(pos.x);
+  if (idx >= c.actions.objects.heads.size())
+    return;
+  std::uint16_t prev = 0xffff;
+  std::uint16_t cur = c.actions.objects.heads[idx];
+  unsigned guard = 0u;
+  while (cur != 0xffff && cur < c.actions.objects.objects.size() &&
+         guard++ < 128u) {
+    auto &node = c.actions.objects.objects[cur];
+    if (node.kind == 26u) {
+      if (prev == 0xffff)
+        c.actions.objects.heads[idx] = node.next;
+      else
+        c.actions.objects.objects[prev].next = node.next;
+      node.next = 0xffff;
+      node.kind = 0u;
+      bool anotherKind26 = false;
+      unsigned g2 = 0u;
+      for (std::uint16_t k = c.actions.objects.heads[idx];
+           k != 0xffff && k < c.actions.objects.objects.size() && g2++ < 128u;
+           k = c.actions.objects.objects[k].next) {
+        if (c.actions.objects.objects[k].kind == 26u) {
+          anotherKind26 = true;
+          break;
+        }
+      }
+      if (!anotherKind26 && idx < c.native.cells.size()) {
+        c.native.cells[idx].flags &= static_cast<std::uint16_t>(~0x20u);
+        ++c.native.cellEpoch;
+        cs::NativeCreatureGeometry geom(c, profile.native);
+        geom.syncEditedCell(idx);
+      }
+      return;
+    }
+    prev = cur;
+    cur = node.next;
+  }
+}
+
+namespace {
+
+unsigned allocateChildEffectSlot(cs::NativeWizardState &s, unsigned afterIdx) {
+  for (unsigned j = afterIdx + 1u; j < s.effects.size(); ++j) {
+    if (!s.effects[j].active)
+      return j;
+  }
+  const std::size_t cap = std::max<std::size_t>(s.effectCapacity, s.effects.size());
+  if (s.effects.size() < cap) {
+    const unsigned idx = unsigned(s.effects.size());
+    s.effects.emplace_back();
+    return idx;
+  }
+  for (unsigned j = 0u; j < afterIdx && j < s.effects.size(); ++j) {
+    if (!s.effects[j].active)
+      return j;
+  }
+  return UINT32_MAX;
+}
+
+} // namespace
+
+void stepTangleVinePillar(cs::Continuation &c, const Profile &profile,
+                          cs::NativeWizardState &s, unsigned slotIdx,
+                          bool initialRootTick) {
+  auto &e = s.effects[slotIdx];
+  if (!e.active || !e.extended)
+    return;
+  const auto dims = c.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+    return;
+  const bool wrapToroidal = profile.navigationSeal.empty();
+  const auto aim = e.extended->aim;
+  const auto origin = e.extended->origin;
+  const unsigned source = e.extended->source;
+  const unsigned owner = e.extended->owner;
+  const int heightStep = int(e.extended->appliedCount);
+  const int maxHeight = std::max(1, e.extended->strength);
+  const int wingDir = e.extended->damage - 1; // 0 => -1 (root), 1..8 => dir 0..7
+  const unsigned chainRem = e.extended->hopsRemaining;
+  const int z = aim.z + heightStep;
+
+  auto deactivate = [&]() {
+    auto &cur = s.effects[slotIdx];
+    cur.active = false;
+    cur.extended.reset();
+  };
+
+  if (z < 0) {
+    deactivate();
+    return;
+  }
+  // Exact Chaos.exe 0x0049248e (G01): when z + step >= mapZ, skip tile write and
+  // jump to 0x4927f5 so heightStep == 1 wing-split and step increment still run!
+  if (z < dims.z) {
+    const std::size_t idx =
+        (std::size_t(z) * std::size_t(dims.y) + std::size_t(aim.y)) *
+            std::size_t(dims.x) +
+        std::size_t(aim.x);
+    if (idx >= c.native.cells.size()) {
+      deactivate();
+      return;
+    }
+    if (heightStep > 0 && c.native.cells[idx].kind != 0u) {
+      deactivate();
+      return;
+    }
+    // Exact Chaos.exe 0x00492450..0x00492630: only empty-occupant cells grow vine
+    // blocks and draw from world simulation PRNG (0x006e1ac8 = c.native.random).
+    if (c.native.cells[idx].occupant == 0xffffu) {
+      std::uint16_t vineTile = 0x89u;
+      const unsigned curKind = c.native.cells[idx].kind;
+      if (heightStep == 0) {
+        const bool lowOrEmpty =
+            curKind == 0u ||
+            (curKind < profile.native.terrain.size() &&
+             profile.native.terrain[curKind].classification_94 < 2);
+        if (lowOrEmpty) {
+          const std::uint32_t r = m::nextRandom(c.native.random);
+          vineTile = static_cast<std::uint16_t>((r & 1u) + 0x81u);
+        }
+      } else if (heightStep == maxHeight || z >= dims.z - 1) {
+        const std::uint32_t r = m::nextRandom(c.native.random);
+        vineTile = static_cast<std::uint16_t>(((r & 0x7fffffffu) % 5u) + 0x83u);
+      } else {
+        const std::uint32_t r = m::nextRandom(c.native.random);
+        vineTile = static_cast<std::uint16_t>(((r & 0x7fffffffu) % 12u) + 0x75u);
+      }
+      if (vineTile < profile.native.terrain.size()) {
+        c.native.cells[idx].kind = vineTile;
+        c.native.cells[idx].links =
+            static_cast<std::uint16_t>((c.native.cells[idx].links & 0xfffcu) | 0x0200u);
+        ++c.native.cellEpoch;
+        cs::NativeCreatureGeometry geom(c, profile.native);
+        geom.syncEditedCell(idx);
+      }
+    }
+
+    // Exact Chaos.exe 0x0049275d..0x004927f3 (G06): when heightStep == 1 or
+    // (heightStep >= 2 and cell below has an occupant), trigger the 0x31 vine
+    // entangle sub-effect on the occupant in the cell below.
+    const bool belowOccupied =
+        (z > 0) && [&]() {
+          const std::size_t bIdx =
+              (std::size_t(z - 1) * std::size_t(dims.y) + std::size_t(aim.y)) *
+                  std::size_t(dims.x) +
+              std::size_t(aim.x);
+          return bIdx < c.native.cells.size() &&
+                 c.native.cells[bIdx].occupant != 0xffffu;
+        }();
+    if (heightStep == 1 || (heightStep >= 2 && belowOccupied)) {
+      if (z > 0) {
+        const std::size_t bIdx =
+            (std::size_t(z - 1) * std::size_t(dims.y) + std::size_t(aim.y)) *
+                std::size_t(dims.x) +
+            std::size_t(aim.x);
+        if (bIdx < c.native.cells.size()) {
+          const unsigned occ = c.native.cells[bIdx].occupant;
+          if (occ < c.world.creatures.size() && living(c.world.creatures[occ]) &&
+              !isAllied(c, int(owner), c.world.creatures[occ].ai.owner) &&
+              !isTargetMagicImmune(c, occ, &profile)) {
+            c.world.creatures[occ].block723 = 1u;
+          }
+        }
+      }
+    }
+  }
+
+  // Exact Chaos.exe 0x00492800..0x00492840: when heightStep == 1, root splits
+  // perpendicularly (0x00492360) and wing children propagate (0x00492890).
+  if (heightStep == 1) {
+    auto probeWalkableCell = [&](std::int32_t x, std::int32_t y,
+                                 std::int32_t zz) -> game::Pe32GooeyBlobSpreadCellInfo {
+      game::Pe32GooeyBlobSpreadCellInfo info;
+      if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || zz < 0 || zz >= dims.z)
+        return info;
+      const std::size_t ci =
+          (std::size_t(zz) * std::size_t(dims.y) + std::size_t(y)) *
+              std::size_t(dims.x) +
+          std::size_t(x);
+      if (ci >= c.native.cells.size())
+        return info;
+      const auto &cell = c.native.cells[ci];
+      info.tileId = cell.kind;
+      if (cell.kind < profile.native.terrain.size()) {
+        info.flagsB0 = profile.native.terrain[cell.kind].flags_b0;
+        info.classification94 = profile.native.terrain[cell.kind].classification_94;
+      }
+      return info;
+    };
+    auto spawnWing = [&](unsigned dir, unsigned childChain) {
+      const auto res = game::pe32SpreadTangleVineDir(
+          {aim.x, aim.y, aim.z}, dir, {dims.x, dims.y, dims.z},
+          probeWalkableCell, wrapToroidal);
+      if (!res.spawned)
+        return;
+      const m::Cell nextCell{res.targetCell.x, res.targetCell.y, res.targetCell.z};
+      if (!wrapToroidal &&
+          (nextCell.x < 1 || nextCell.x >= dims.x - 1 ||
+           nextCell.y < 1 || nextCell.y >= dims.y - 1))
+        return;
+      const unsigned childSlot = allocateChildEffectSlot(s, slotIdx);
+      if (childSlot == UINT32_MAX)
+        return;
+      auto &ce = s.effects[childSlot];
+      const unsigned gen = ce.generation;
+      ce = {};
+      ce.generation = gen;
+      increment(ce.generation);
+      ce.active = true;
+      ce.spell = 35u;
+      cs::NativeExtendedEffect cex;
+      cex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      cex.source = source;
+      cex.target = UINT32_MAX;
+      cex.owner = owner;
+      cex.origin = origin;
+      cex.aim = nextCell;
+      cex.radius = 1u;
+      cex.damage = int(dir) + 1;
+      cex.strength = maxHeight;
+      cex.hopsRemaining = childChain;
+      cex.appliedCount = 0u;
+      cex.pulseInterval = 1u;
+      cex.pulseCounter = 0u;
+      cex.remainingTicks = 40u;
+      cex.trailCells.push_back(nextCell);
+      ce.extended = std::move(cex);
+    };
+    if (wingDir == -1) {
+      const int dx = wrapToroidal
+                         ? game::pe32TorusSignedDelta(aim.x, origin.x, dims.x)
+                         : (aim.x - origin.x);
+      const int dy = wrapToroidal
+                         ? game::pe32TorusSignedDelta(aim.y, origin.y, dims.y)
+                         : (aim.y - origin.y);
+      const unsigned facing = game::pe32Direction8FromDelta(dx, dy);
+      const auto [leftDir, rightDir] = game::pe32TangleVinePerpendicularDirs(facing);
+      spawnWing(leftDir, chainRem);
+      spawnWing(rightDir, chainRem);
+    } else if (chainRem > 0u) {
+      spawnWing(unsigned(wingDir), chainRem - 1u);
+    }
+  }
+
+  auto &cur = s.effects[slotIdx];
+  if (!cur.active || !cur.extended)
+    return;
+  cur.extended->appliedCount = unsigned(heightStep + 1);
+  if (heightStep >= maxHeight) {
+    deactivate();
+    return;
+  }
+  cur.extended->pulseCounter = initialRootTick ? 0u : 1u;
+}
+
+namespace {
+
+void tickTangleVineZone(cs::Continuation &c, const Profile &profile, cs::NativeWizardState &s,
+                        unsigned slotIdx) {
+  auto &ex = *s.effects[slotIdx].extended;
+  if (ex.pulseCounter == 0u) {
+    stepTangleVinePillar(c, profile, s, slotIdx, false);
+  } else {
+    --ex.pulseCounter;
+  }
+  auto &curE = s.effects[slotIdx];
+  if (!curE.active || !curE.extended)
+    return;
+  if (curE.extended->remainingTicks <= 1u) {
+    curE.active = false;
+    curE.extended.reset();
+  } else {
+    --curE.extended->remainingTicks;
+  }
+}
+
+void tickGooeyBlobZone(cs::Continuation &c, const Profile &profile, ZoneTickContext &zctx) {
+  auto &ex = zctx.ex;
+  // Exact Chaos.exe GOOEY_BLOBSTART -> GOOEY_BLOBNORM (0x004956b1) -> 0x0048d941:
+  // 1. During GOOEY_BLOBSTART warmup (appliedCount==0, pulseCounter>0): no stun, no PRNG.
+  // 2. On warmup completion (appliedCount==0, pulseCounter==0): draw 1 PRNG (% 3 idle
+  //    variant, 0x004956b1), link kind-26 object in c.actions.objects so action 13 holds,
+  //    arm Data1=18 pulse timer, activate GOOEY_BLOBNORM next tick.
+  // 3. During GOOEY_BLOBNORM (appliedCount>=1, pulseCounter>0): immobilize (beh=6, no dmg).
+  // 4. On pulseCounter==0 (every 18 ticks): deal Damage=4 + 1 PRNG spread (0x0048ac08).
+  if (ex.appliedCount == 0u) {
+    if (ex.pulseCounter == 0u) {
+      (void)(m::nextRandom(c.native.random) % 3u);
+      for (const auto &tc : ex.trailCells)
+        linkGooeyActionObject(c, profile, tc);
+      ex.appliedCount = 1u;
+      ex.pulseCounter = ex.pulseInterval;
+    } else {
+      --ex.pulseCounter;
+    }
+  } else if (ex.pulseCounter == 0u) {
+    if (const auto pulseFn = persistentZonePulseTable()[kindIdx(zctx.desc.kind)])
+      pulseFn(zctx);
+    for (const auto &tc : ex.trailCells)
+      linkGooeyActionObject(c, profile, tc);
+    ++ex.appliedCount;
+    // Exact Chaos.exe 0x004908a0 (1-2KB #21 G01): Pestilence (65) steps
+    // rolling creature batches every tick under originalRules.
+    ex.pulseCounter = zctx.s.economy.originalRules ? 0u : ex.pulseInterval;
+  } else {
+    immobilizeStickyHazardTargets(zctx, false);
+    --ex.pulseCounter;
+  }
+}
+
+void tickPestilenceZone(cs::Continuation &c, const Profile &profile, ZoneTickContext &zctx,
+                        const cs::NativeWizardEffect &e) {
+  auto &ex = zctx.ex;
+  // Exact Chaos.exe 0x0048d85b -> EffectType 0x20 -> 0x0048fdd0 (height=7 for Pestilence 65) -> 0x004908a0:
+  // Pestilence totem occupies a solid 7-tile-tall column blocking LOS & movement.
+  if (ex.appliedCount == 0u && ex.pulseCounter == 0u)
+    setTotemColumnBlocked(c, profile, ex.aim, true, e.spell);
+  if (ex.pulseCounter == 0u) {
+    if (const auto pulseFn = persistentZonePulseTable()[kindIdx(zctx.desc.kind)])
+      pulseFn(zctx);
+    ++ex.appliedCount;
+    // Exact Chaos.exe 0x004908a0 (1-2KB #21 G01): Pestilence (65) steps
+    // rolling creature batches every tick under originalRules.
+    ex.pulseCounter = zctx.s.economy.originalRules ? 0u : ex.pulseInterval;
+  } else {
+    --ex.pulseCounter;
+  }
+  if (ex.remainingTicks <= 1u)
+    setTotemColumnBlocked(c, profile, ex.aim, false, e.spell);
+}
+
+void tickSuperFireballZone(cs::Continuation &c, const Profile &profile,
+                           const cs::NativeConsequences &fx, cs::NativeWizardState &s,
+                           unsigned slotIdx, cs::NativeWizardEffect &e) {
+  // Exact Chaos.exe 0x0049f6e0 -> 0x004a02e0 -> 0x00498897..0x00498a97 (EffectType 0x2c -> 0x2d):
+  // Each cell at offset (rx, ry, rz) inside [-9, 9]^3 receives its delayed blast wave
+  // at elapsed = (pe32CreatureDistance3D(0, {|rx|, |ry|, |rz|/2}) / 2 + 1) + 9 ticks
+  // after detonation, evaluated via pe32EvaluateExplosion45Tick (mode 0: exact midpoint
+  // height match, retaliation timer, and active Gooey Blob lifetime drain).
+  auto &ex = *e.extended;
+  const unsigned elapsed = ex.appliedCount + 1u;
+  if (elapsed == 1u) {
+    m::Cell impFine{ex.aim.x * 32 + 16, ex.aim.y * 32 + 16, ex.aim.z * 16 + 16};
+    m::Cell impCell = ex.aim;
+    if (ex.target < c.world.creatures.size() && living(c.world.creatures[ex.target])) {
+      const auto &tgt = c.world.creatures[ex.target];
+      impFine = {tgt.finePosition.x + int(tgt.aimXY), tgt.finePosition.y + int(tgt.aimXY),
+                 tgt.finePosition.z + tgt.aimZ};
+      impCell = tgt.ai.position;
+    }
+    recordEffectImpact(
+        c, {0u, c.native.tick, e.spell, slotIdx, e.generation, impFine, impCell, true});
+  }
+  if (elapsed >= 10u) {
+    const auto dims = c.world.dimensions;
+    const game::Pe32TileCoord3 mapDims{dims.x, dims.y, dims.z};
+    const bool wrapToroidal = profile.navigationSeal.empty();
+    const std::int32_t casterId =
+        ex.source < c.world.creatures.size() ? static_cast<std::int32_t>(ex.source) : -1;
+    std::optional<game::Pe32BlastWaveGrid> wave;
+    auto ensureWave = [&]() -> const game::Pe32BlastWaveGrid & {
+      if (!wave) {
+        wave = propagateNativeBlastWave(c, profile, ex.aim, std::max(1, ex.damage),
+                                        std::max(1, ex.strength), false);
+      }
+      return *wave;
+    };
+    auto tileIdAt = [&](int x, int y, int z) -> std::uint16_t {
+      if (c.native.cells.empty() || x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 ||
+          z >= dims.z)
+        return 0u;
+      const std::size_t idx =
+          (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) * std::size_t(dims.x) +
+          std::size_t(x);
+      return idx < c.native.cells.size() ? std::uint16_t(c.native.cells[idx].kind) : 0u;
+    };
+
+    std::vector<bool> damagedSlots(c.world.creatures.size(), false);
+    for (std::size_t ci = 0; ci < c.world.creatures.size(); ++ci) {
+      auto &a = c.world.creatures[ci];
+      if (!living(a) || damagedSlots[ci])
+        continue;
+      const int rx = game::pe32TorusSignedDelta(a.ai.position.x, ex.aim.x, dims.x);
+      const int ry = game::pe32TorusSignedDelta(a.ai.position.y, ex.aim.y, dims.y);
+      const int hitZ = a.ai.position.z + int(a.height >> 1);
+      const int rz = hitZ - ex.aim.z;
+      if (std::abs(rx) > game::kPe32BlastGridCenter || std::abs(ry) > game::kPe32BlastGridCenter ||
+          std::abs(rz) > game::kPe32BlastGridCenter)
+        continue;
+      const int dist = game::pe32CreatureDistance3D(
+          {0, 0, 0}, {std::abs(rx), std::abs(ry), std::abs(rz) / 2}, dims.x, dims.y);
+      if (elapsed != unsigned((dist / 2) + 1) + 9u)
+        continue;
+      const int pwr = ensureWave().atOffset(rx, ry, rz);
+      if (pwr <= 0)
+        continue;
+      const game::Pe32TileCoord3 blastOrigin{a.ai.position.x, a.ai.position.y, hitZ};
+      const auto probeCell = [&](game::Pe32TileCoord3 cell) -> game::Pe32Explosion45CellOccupant {
+        game::Pe32Explosion45CellOccupant occ;
+        if (cell.x == a.ai.position.x && cell.y == a.ai.position.y && cell.z == hitZ) {
+          occ.hasCreature = true;
+          occ.creatureSlot = a.ai.slot;
+          occ.creaturePos = {a.ai.position.x, a.ai.position.y, a.ai.position.z};
+          occ.creatureDefHeight = a.height;
+        }
+        return occ;
+      };
+      const auto exp45 = game::pe32EvaluateExplosion45Tick(
+          game::Pe32Explosion45Mode::blastDamageAndBurn, blastOrigin, mapDims,
+          tileIdAt(blastOrigin.x, blastOrigin.y, blastOrigin.z), 0u, 0u, 0, pwr, casterId,
+          probeCell, wrapToroidal);
+      if (exp45.damagedCreatureSlot && *exp45.damagedCreatureSlot == a.ai.slot &&
+          !isTargetMagicImmune(c, a.ai.slot, &profile) && a.protection8c9 == 0u) {
+        damagedSlots[ci] = true;
+        fx.damage(a, pwr, int(ex.owner), ex.source);
+        if (exp45.retaliationTimer > 0)
+          notifySpellAttackRetaliation(c, a, ex.source);
+        increment(s.impacts);
+      }
+    }
+
+    // Exact Chaos.exe 0x004989e2..0x00498a8b: blast cells drain overlapping active Gooey Blobs
+    // (ET 0x1a / SPELL_33) via pe32EvaluateExplosion45Tick.
+    for (auto &other : s.effects) {
+      if (&other == &e || !other.active || !other.extended || other.spell != 33u)
+        continue;
+      auto &oex = *other.extended;
+      if (oex.kind != cs::NativeExtendedEffectKind::persistentZone || oex.appliedCount == 0u)
+        continue;
+      const int rx = game::pe32TorusSignedDelta(oex.aim.x, ex.aim.x, dims.x);
+      const int ry = game::pe32TorusSignedDelta(oex.aim.y, ex.aim.y, dims.y);
+      const int rz = oex.aim.z - ex.aim.z;
+      if (std::abs(rx) > game::kPe32BlastGridCenter || std::abs(ry) > game::kPe32BlastGridCenter ||
+          std::abs(rz) > game::kPe32BlastGridCenter)
+        continue;
+      const int dist = game::pe32CreatureDistance3D(
+          {0, 0, 0}, {std::abs(rx), std::abs(ry), std::abs(rz) / 2}, dims.x, dims.y);
+      if (elapsed != unsigned((dist / 2) + 1) + 9u)
+        continue;
+      const int pwr = ensureWave().atOffset(rx, ry, rz);
+      if (pwr <= 0)
+        continue;
+      const game::Pe32TileCoord3 blobOrigin{oex.aim.x, oex.aim.y, oex.aim.z};
+      const auto exp45 = game::pe32EvaluateExplosion45Tick(
+          game::Pe32Explosion45Mode::blastDamageAndBurn, blobOrigin, mapDims,
+          tileIdAt(blobOrigin.x, blobOrigin.y, blobOrigin.z), 0x20u, 0x1au,
+          static_cast<std::int32_t>(oex.remainingTicks), pwr, casterId, nullptr, wrapToroidal);
+      if (exp45.blobDrain.hitBlob) {
+        if (exp45.blobDrain.newRemainingLifetime <= 0) {
+          for (const auto &tc : oex.trailCells)
+            unlinkGooeyActionObject(c, profile, tc);
+          increment(s.expirations);
+          other.active = false;
+          other.extended.reset();
+        } else {
+          oex.remainingTicks = static_cast<unsigned>(exp45.blobDrain.newRemainingLifetime);
+        }
+      }
+    }
+  }
+  ++ex.appliedCount;
+}
+
+} // namespace
+
+void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
+                              m::OwnedCreatureCommands &commands,
+                              const cs::NativeConsequences &fx,
+                              cs::NativeWizardState &s,
+                              const Pe32SpellDescriptor &desc, unsigned slotIdx,
+                              cs::NativeWizardEffect &e) {
+  auto &ex = *e.extended;
+  ZoneTickContext zctx{c, profile, commands, fx, s, desc, ex};
+  if (desc.kind == Pe32SpellHandlerKind::tangleVine && s.economy.originalRules) {
+    tickTangleVineZone(c, profile, s, slotIdx);
+    return;
+  }
+  if (desc.kind == Pe32SpellHandlerKind::gooeyBlob) {
+    tickGooeyBlobZone(c, profile, zctx);
+  } else if (desc.kind == Pe32SpellHandlerKind::fireTile) {
+    if (tickFireTileZone(c, profile, commands, fx, s, desc, slotIdx, e))
+      return;
+  } else if (desc.kind == Pe32SpellHandlerKind::pestilence) {
+    tickPestilenceZone(c, profile, zctx, e);
+  } else if (desc.kind == Pe32SpellHandlerKind::superFireball) {
+    tickSuperFireballZone(c, profile, fx, s, slotIdx, e);
+  } else if (desc.kind == Pe32SpellHandlerKind::tornado) {
+    // Exact Chaos.exe 0x0048e900: Tornado ticks every world frame (0x00492b40 spin-up
+    // spawning 4 sub-vortices/tick up to 36 / ceiling, then 0x00492de0 full vortex).
+    if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
+      pulseFn(zctx);
+    ++ex.appliedCount;
+  } else if (ex.pulseCounter == 0) {
+    if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
+      pulseFn(zctx);
+    ++ex.appliedCount;
+    // Exact Chaos.exe 0x004908a0 (1-2KB #21 G01): Pestilence (65) steps
+    // rolling creature batches every tick under originalRules.
+    ex.pulseCounter = zctx.s.economy.originalRules ? 0u : ex.pulseInterval;
+  } else {
+    if (desc.isStickyHazard)
+      immobilizeStickyHazardTargets(zctx, false);
+    --ex.pulseCounter;
+  }
+
+  if (ex.remainingTicks <= 1) {
+    if (desc.kind == Pe32SpellHandlerKind::gooeyBlob) {
+      for (const auto &tc : ex.trailCells)
+        unlinkGooeyActionObject(c, profile, tc);
+    } else if (e.spell == 58u) {
+      clearFireHazardFlags(c, profile, e);
+    }
+    increment(s.expirations);
+    e.active = false;
+    e.extended.reset();
+  } else {
+    --ex.remainingTicks;
+  }
+}
+
+} // namespace mnm::encounter::spell_detail

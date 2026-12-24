@@ -442,6 +442,15 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
                               cs::NativeWizardState &s,
                               const Pe32SpellDescriptor &desc, unsigned slotIdx,
                               cs::NativeWizardEffect &e);
+void stepTangleVinePillar(cs::Continuation &c, const Profile &profile,
+                          cs::NativeWizardState &s, unsigned slotIdx,
+                          bool initialRootTick);
+bool tickFireTileZone(cs::Continuation &c, const Profile &profile,
+                      m::OwnedCreatureCommands &commands,
+                      const cs::NativeConsequences &fx,
+                      cs::NativeWizardState &s,
+                      const Pe32SpellDescriptor &desc, unsigned slotIdx,
+                      cs::NativeWizardEffect &e);
 void unlinkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cell pos);
 void stepFallingTerrainCollapse(cs::Continuation &c, const Profile &profile,
                                 const cs::NativeConsequences &fx,

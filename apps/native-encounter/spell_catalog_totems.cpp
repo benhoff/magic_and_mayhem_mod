@@ -343,4 +343,47 @@ const std::array<ZonePulseFn, kHandlerKindCount> &totemPulseTable() {
   return table;
 }
 
+void setTotemColumnBlocked(cs::Continuation &c, const Profile &profile,
+                           m::Cell base, bool blocked, unsigned spellId) {
+  const auto d = c.world.dimensions;
+  if (base.x < 0 || base.x >= d.x || base.y < 0 || base.y >= d.y)
+    return;
+  // Exact Chaos.exe 0x0048fdd0 pillar heights: 6 for {69 Totem of Life, 91 Totem of Fear},
+  // 7 for {65 Pestilence, 70 Guardian, 92 Lorelei}; fallback 8 if spellId == 0.
+  const auto spec = game::pe32TotemPillarSpec(spellId);
+  const int height = spec.valid ? spec.pillarHeight : 8;
+  cs::NativeCreatureGeometry geom(c, profile.native);
+  for (int dz = 0; dz < height; ++dz) {
+    const int z = base.z + dz;
+    if (z < 0 || z >= d.z)
+      continue;
+    const std::size_t idx =
+        (std::size_t(z) * std::size_t(d.y) + std::size_t(base.y)) *
+            std::size_t(d.x) +
+        std::size_t(base.x);
+    if (idx < c.native.cells.size()) {
+      auto &cell = c.native.cells[idx];
+      if (blocked) {
+        cell.flags |= 0x4000u;
+        cell.links = static_cast<std::uint16_t>((cell.links & 0xfffcu) | 0x0200u);
+        if (spec.valid) {
+          const std::uint16_t sliceTile =
+              static_cast<std::uint16_t>(spec.baseTileId + static_cast<std::uint16_t>(dz));
+          if (sliceTile < profile.native.terrain.size())
+            cell.kind = sliceTile;
+        }
+      } else {
+        cell.flags &= std::uint16_t(~0x4000u);
+        if (spec.valid &&
+            cell.kind >= spec.baseTileId &&
+            cell.kind < static_cast<std::uint16_t>(spec.baseTileId + spec.pillarHeight)) {
+          cell.kind = 0u;
+        }
+      }
+      ++c.native.cellEpoch;
+      geom.syncEditedCell(idx);
+    }
+  }
+}
+
 } // namespace mnm::encounter::spell_detail
