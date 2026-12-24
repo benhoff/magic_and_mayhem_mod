@@ -332,6 +332,13 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
     return self->resolveSpiralDuplicateCell(a, q);
   };
   f.callbacks.hit = [self](auto &a) { self->hit(a); };
+  // Exact Chaos.exe 0x0050e855 / 0x005171b0: Excalibur (animationKind == 1) melee overlay
+  // event 2 deals bonus SPELL[83].Damage via Creature::ApplyDamage (0x00514860).
+  f.callbacks.defendedDamage = [self](auto &target, unsigned amount, int owner,
+                                      const std::array<int, 2> &) {
+    if (amount > 0u)
+      self->health(target, m::Entry::defendedDamage, int(amount), owner, -1, true);
+  };
   f.damage = [self](auto &a, int amount, int owner, unsigned source) {
     self->health(a,m::Entry::defendedDamage,amount,owner,int(source));
   };
@@ -343,11 +350,21 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
   };
   f.callbacks.cue = [self](auto &a, auto cueKind, unsigned) {
     self->count(5);
-    // Exact Chaos.exe 0x0050f090 action 6 event 3 -> 0x00570a90 species taunt SFX.
-    if (cueKind == m::ActionCue::interaction) {
+    // Exact Chaos.exe vocalization cues:
+    //   interaction (0x0050f090 action 6 event 3 -> 0x00570a90 taunt, auxArg = 1)
+    //   strike      (0x0050e90a / 0x005170e0 event 3 melee vocalization, auxArg = 2)
+    //   pain        (0x0050f71c stun action event 3 pain vocalization, auxArg = 3)
+    unsigned auxKind = 0u;
+    if (cueKind == m::ActionCue::interaction)
+      auxKind = 1u;
+    else if (cueKind == m::ActionCue::strike)
+      auxKind = 2u;
+    else if (cueKind == m::ActionCue::pain)
+      auxKind = 3u;
+    if (auxKind != 0u) {
       recordSimulationCue(
           self->c, {0u, self->c.native.tick, SimulationCueKind::actionAudio,
-                    unsigned(a.ai.type), a.ai.slot, 1u, a.ai.position});
+                    unsigned(a.ai.type), a.ai.slot, auxKind, a.ai.position});
     }
   };
   f.callbacks.effect = [self](auto &a, unsigned soundId, auto pos) {
@@ -555,11 +572,107 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
     mt.animation8bd = 0u;
   };
   f.death.remove = [self](auto &a) { self->remove(a); };
-  f.death.explode = [self](auto &a, int power, unsigned) {
-    self->aoeDeathBurst(a, std::max(20, power), DamageKind::magic);
+  f.death.explode = [self](auto &a, int power, unsigned dropoff) {
+    // Exact Chaos.exe 0x0050d601..0x0050d62e -> 0x00520100(min(150, status78c*Data1+Damage), SpellStrength):
+    // Hell Hound (type == 8) death blast damages living creatures (including allies under originalRules)
+    // across radius = max(2, power / dropoff) and removes the exploded creature without a corpse.
+    if (self->c.native.wizards) {
+      const auto &ws = *self->c.native.wizards;
+      const auto origin = a.ai.position;
+      const int owner = a.ai.owner;
+      const unsigned slot = a.ai.slot;
+      const int effPower = std::min(150, std::max(0, power));
+      const unsigned effDropoff = std::max<unsigned>(1u, dropoff);
+      const unsigned rad = std::max<unsigned>(2u, unsigned(effPower) / effDropoff);
+      triggerSpellAreaBlast(
+          self->c,
+          [self](m::AutonomousCreature &victim, int d, int own, unsigned src) {
+            self->health(victim, m::Entry::defendedDamage, d, own, int(src), true);
+          },
+          slot, owner, origin, rad, effPower,
+          /*affectAllies=*/ws.economy.originalRules, /*affectWizards=*/true,
+          /*applyBurn=*/true, self->p.get());
+      self->remove(a);
+    } else {
+      self->aoeDeathBurst(a, std::max(1, power), DamageKind::magic);
+    }
   };
   f.death.specialRemoval = [self](auto &a) {
-    self->aoeDeathBurst(a, 35, DamageKind::fire);
+    // Exact Chaos.exe 0x0050d63c -> 0x005141e0 (Phoenix type == 6 death fire wave):
+    // banishes Phoenix (0x00520100(0, 0x14)), then launches mode-1 Fire blast wave at
+    // (x, y, z+1) with power = (SPELL[58].Radius * 5 + 15) * 4 and dropoff = 20 (0x14).
+    const auto origin = a.ai.position;
+    const int owner = a.ai.owner;
+    const unsigned slot = a.ai.slot;
+    const auto dims = self->c.world.dimensions;
+    self->remove(a);
+    if (self->c.native.wizards) {
+      auto &ws = *self->c.native.wizards;
+      const unsigned spell58Rad =
+          (ws.spellMeta.size() > 58u && ws.spellMeta[58u].radius > 0u)
+              ? ws.spellMeta[58u].radius
+              : 3u;
+      const int wavePower = int((spell58Rad * 5u + 15u) << 2);
+      constexpr unsigned waveDropoff = 20u;
+      const unsigned rad = std::max<unsigned>(2u, unsigned(wavePower) / waveDropoff);
+      const m::Cell center{origin.x, origin.y, std::min(dims.z - 1, origin.z + 1)};
+      for (auto &other : self->c.world.creatures) {
+        if (!other.ai.active || !other.ai.health || other.ai.slot == slot)
+          continue;
+        if (!ws.economy.originalRules &&
+            self->c.world.relation.at(unsigned(owner))
+                    .at(unsigned(other.ai.owner)) != 0) {
+          continue;
+        }
+        const int dist = m::creatureDistance(center, other.ai.position, dims);
+        if (dist <= int(rad)) {
+          const int dmg = std::max(1, wavePower - dist * int(waveDropoff));
+          self->typedDamage(other, dmg, DamageKind::fire, owner, int(slot),
+                            true, /*igniteOnFire=*/true);
+        }
+      }
+      // Spawn ground SPELL_58 Fire hazard at Phoenix death cell when an effect slot is available.
+      auto freeIt = std::find_if(ws.effects.begin(), ws.effects.end(),
+                                 [](const auto &ef) { return !ef.active; });
+      if (freeIt != ws.effects.end()) {
+        const unsigned prevGen = freeIt->generation;
+        *freeIt = {};
+        freeIt->generation = prevGen + 1u;
+        if (freeIt->generation == 0u)
+          freeIt->generation = 1u;
+        freeIt->active = true;
+        freeIt->spell = 58u;
+        freeIt->movement.candidate = reconstruction::NoCreature;
+        cs::NativeExtendedEffect ex{};
+        ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+        ex.source = slot;
+        ex.target = UINT32_MAX;
+        ex.owner = unsigned(std::max(0, owner));
+        ex.origin = origin;
+        ex.aim = origin;
+        ex.radius = spell58Rad;
+        ex.damage = (ws.spellMeta.size() > 58u && ws.spellMeta[58u].damage > 0)
+                        ? ws.spellMeta[58u].damage
+                        : 10;
+        ex.strength = (ws.spellMeta.size() > 58u && ws.spellMeta[58u].strength > 0)
+                          ? ws.spellMeta[58u].strength
+                          : 25;
+        ex.remainingTicks = 120u;
+        ex.pulseInterval = 12u;
+        ex.trailCells.push_back(origin);
+        freeIt->extended = std::move(ex);
+      }
+    } else {
+      for (auto &other : self->c.world.creatures) {
+        if (!other.ai.active || !other.ai.health || other.ai.slot == slot)
+          continue;
+        if (self->c.world.relation.at(unsigned(owner))
+                .at(unsigned(other.ai.owner)) != 0)
+          continue;
+        if (m::creatureDistance(origin, other.ai.position, dims) <= 6)
+          self->typedDamage(other, 35, DamageKind::fire, owner, int(slot), true);
+      }
+    }
   };
   f.death.registerCorpse = [self](auto &a) { self->recordCorpse(a); };
   // [IMPL] 0x0052af60 (CreatureManager::UnregisterCorpseListAndFlag): remove decayed corpse (corpseB == 4).

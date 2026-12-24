@@ -1571,7 +1571,10 @@ int main(int argc, char **argv) try {
             "Terrain flag 0x10 must be reported hazardous");
     c.native.cells.at(cellIdx).flags &= ~0x10u;
 
-    // Active persistentZone (Fire 58) marks cells inside radius hazardous; Pestilence (65) ignores undead.
+    // Active persistentZone (Fire 58) marks cells inside radius hazardous in non-originalRules mode;
+    // Pestilence (65) ignores undead. (In originalRules mode, 0x00522f50 checks cell flags 0x10 only.)
+    const bool savedOriginalRules = c.native.wizards->economy.originalRules;
+    c.native.wizards->economy.originalRules = false;
     cs::NativeWizardEffect zone;
     zone.active = true;
     zone.spell = 58u;
@@ -1589,6 +1592,7 @@ int main(int argc, char **argv) try {
     troll.ai.type = 21u;
     require(f.autonomy.geometry.hazardous(troll, probeCell),
             "Living actor must see Pestilence persistentZone as hazardous");
+    c.native.wizards->economy.originalRules = savedOriginalRules;
 
     // 2. Threat reach (Totem of Destruction 70).
     cs::NativeWizardEffect totem;
@@ -2221,6 +2225,253 @@ int main(int argc, char **argv) try {
     runFireballWalkingCase(0u);
     runFireballWalkingCase(4u);
   } catch (const std::exception &e) { throw std::runtime_error(std::string("[S11] ") + e.what()); }
+
+  // ---------------------------------------------------------------------------
+  // 12. Wave 2 Live Combat & Provider Guard Parity
+  //     (GAP-512B-23, 37, 46, 47, 48, 50, 58)
+  // ---------------------------------------------------------------------------
+  try {
+    // 12a. GAP-512B-23 (0x0050d580 DeathBehavior):
+    //      Hell Hound (type 8) uses SPELL[79] Damage + status78c*Data1 (clamped <= 150)
+    //      via 0x00520100 (damaging allies under originalRules); Phoenix (type 6) runs
+    //      0x005141e0 banish + mode-1 Fire blast wave (ignition + SPELL_58 ground fire).
+    {
+      encounter::RealmBattleRequest req;
+      req.realm = "Celtic/Plains";
+      req.section = "CPsec01";
+      req.summonRoster = {1u, 6u, 8u}; // Brownie(1), Phoenix(6), Hell Hound(8)
+      req.initialGuards = {{8u, 0u}, {1u, 0u}, {1u, 1u}, {6u, 0u}};
+      req.poolCapacity = 10;
+      req.startingMana = 200;
+      req.humanPlayer = true;
+      auto profile = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, req));
+      auto live = encounter::createLive(profile, 7101u);
+
+      // Hell Hound (slot 2, owner 0) with status78c = 60 -> min(150, 60*2+50) = 150.
+      // Place allied Brownie (slot 3, owner 0) and enemy Brownie (slot 4, owner 1) 1 tile away.
+      unsigned allyHpBefore = 0u, enemyHpBefore = 0u;
+      live.mutate([&](command_session::Continuation &c) {
+        c.native.wizards->economy.originalRules = true;
+        auto &hh = c.world.creatures[2];
+        auto &ally = c.world.creatures[3];
+        auto &enemy = c.world.creatures[4];
+        const auto pos = hh.ai.position;
+        const auto d = c.world.dimensions;
+        ally.ai.position = {std::clamp(pos.x + 1, 1, d.x - 2), pos.y, pos.z};
+        ally.finePosition = {ally.ai.position.x * 32, ally.ai.position.y * 32, ally.ai.position.z * 16};
+        enemy.ai.position = {std::clamp(pos.x - 1, 1, d.x - 2), pos.y, pos.z};
+        enemy.finePosition = {enemy.ai.position.x * 32, enemy.ai.position.y * 32, enemy.ai.position.z * 16};
+        ally.ai.health = ally.ai.maximumHealth = 300u;
+        enemy.ai.health = enemy.ai.maximumHealth = 300u;
+        allyHpBefore = ally.ai.health;
+        enemyHpBefore = enemy.ai.health;
+        c.maintenance[2].status78c = 60u;
+        hh.ai.health = 0u;
+        hh.ai.action = 19u;
+        hh.ai.behavior = 1u;
+      });
+      // Invoke behavior 5 (deathBehavior) via native providers.
+      live.mutateWithCommands([&](command_session::Continuation &c,
+                                  command_session::model::OwnedCreatureCommands &cmds) {
+        cmds.transition(c.world.creatures[2], 5u);
+      });
+      require(!live.continuation().world.creatures[2].ai.active,
+              "GAP-512B-23 (0x0050d601): Hell Hound death explosion must remove actor without corpse");
+      require(live.continuation().world.creatures[4].ai.health + 40u < enemyHpBefore,
+              "GAP-512B-23 (0x0050d61d): Hell Hound explosion must use SPELL[79] power (<=150), not flat 20");
+      require(live.continuation().world.creatures[3].ai.health < allyHpBefore,
+              "GAP-512B-23 (0x0050d601): Hell Hound 0x00520100 blast must damage allies under originalRules");
+
+      // Phoenix (slot 5, owner 0) death -> 0x005141e0 banish + mode-1 Fire wave + SPELL_58 Fire tile.
+      unsigned enemyHpPhoenixBefore = 0u;
+      live.mutate([&](command_session::Continuation &c) {
+        auto &phx = c.world.creatures[5];
+        auto &enemy = c.world.creatures[4];
+        const auto pos = phx.ai.position;
+        const auto d = c.world.dimensions;
+        enemy.ai.position = {std::clamp(pos.x + 1, 1, d.x - 2), pos.y, pos.z};
+        enemy.finePosition = {enemy.ai.position.x * 32, enemy.ai.position.y * 32, enemy.ai.position.z * 16};
+        enemy.ai.health = enemy.ai.maximumHealth = 300u;
+        c.maintenance[4].status744 = 0u;
+        enemyHpPhoenixBefore = enemy.ai.health;
+        phx.ai.health = 0u;
+        phx.ai.action = 19u;
+        phx.ai.behavior = 1u;
+      });
+      live.mutateWithCommands([&](command_session::Continuation &c,
+                                  command_session::model::OwnedCreatureCommands &cmds) {
+        cmds.transition(c.world.creatures[5], 5u);
+      });
+      require(!live.continuation().world.creatures[5].ai.active,
+              "GAP-512B-23 (0x0050d63c): Phoenix 0x005141e0 removal must banish actor without corpse");
+      require(live.continuation().world.creatures[4].ai.health < enemyHpPhoenixBefore &&
+                  live.continuation().maintenance[4].status744 > 0u,
+              "GAP-512B-23 (0x005141e0): Phoenix death fire wave must damage and ignite nearby enemy");
+      bool sawPhoenixFire = false;
+      for (const auto &ef : live.continuation().native.wizards->effects) {
+        if (ef.active && ef.spell == 58u && ef.extended &&
+            ef.extended->kind == command_session::NativeExtendedEffectKind::persistentZone)
+          sawPhoenixFire = true;
+      }
+      require(sawPhoenixFire,
+              "GAP-512B-23 (0x005141e0): Phoenix death fire wave must spawn SPELL_58 ground fire");
+    }
+
+    // 12b. GAP-512B-37 (0x0050e7a0, 0x0050f590), GAP-512B-46 (0x005170e0),
+    //      GAP-512B-47 (0x0050e400), GAP-512B-48 (0x00516220/0x0050fae0/0x00524130),
+    //      GAP-512B-50 (0x005084f0), & GAP-512B-58 (0x0051a600).
+    {
+      encounter::RealmBattleRequest req;
+      req.realm = "Celtic/Plains";
+      req.section = "CPsec01";
+      req.summonRoster = {1u, 21u}; // Brownie(1), 2x2 Troll(21)
+      req.initialGuards = {{1u, 0u}, {1u, 1u}, {21u, 0u}};
+      req.poolCapacity = 8;
+      req.startingMana = 200;
+      req.humanPlayer = true;
+      auto profile = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, req));
+      auto live = encounter::createLive(profile, 7102u);
+
+      // GAP-512B-37 & GAP-512B-46: Excalibur (animationKind == 1) defendedDamage bound +
+      // strike/pain cues recorded, and repairOverlay does not throw for animationKind == 1.
+      {
+        auto cCopy = live.continuation();
+        encounter::drainSimulationCues(cCopy);
+        auto fx = encounter::consequences(profile)(cCopy);
+        require(bool(fx.callbacks.defendedDamage),
+                "GAP-512B-37/46: Combat::services must bind f.callbacks.defendedDamage");
+        auto &victim = cCopy.world.creatures[3];
+        victim.ai.health = victim.ai.maximumHealth = 200u;
+        auto hooks = command_session::nativeProviders(profile.native, encounter::consequences(profile))(cCopy);
+        command_session::model::OwnedCreatureCommands cmds{
+            cCopy.world, cCopy.execution, cCopy.bindings, hooks.execution, hooks.idle,
+            hooks.follow, hooks.queue, hooks.body, hooks.supplied, hooks.release, hooks.peer};
+        cmds.installBodies(hooks.commandBodies, hooks.originalBehaviorBindings);
+        cmds.installActions(hooks.actionTransition, hooks.actionTick);
+        fx.bindCommands(cmds);
+        fx.callbacks.defendedDamage(victim, 15u, 0, {-1, -1});
+        require(victim.ai.health < 200u,
+                "GAP-512B-37/46: f.callbacks.defendedDamage must apply SPELL[83] bonus damage");
+
+        // Strike & pain audio cues forwarded to SimulationCueKind::actionAudio.
+        fx.callbacks.cue(cCopy.world.creatures[2], command_session::model::ActionCue::strike, 0u);
+        fx.callbacks.cue(cCopy.world.creatures[2], command_session::model::ActionCue::pain, 0u);
+        const auto cues = encounter::drainSimulationCues(cCopy);
+        bool sawStrike = false, sawPain = false;
+        for (const auto &q : cues) {
+          if (q.kind == encounter::SimulationCueKind::actionAudio && q.auxArg == 2u)
+            sawStrike = true;
+          if (q.kind == encounter::SimulationCueKind::actionAudio && q.auxArg == 3u)
+            sawPain = true;
+        }
+        require(sawStrike && sawPain,
+                "GAP-512B-37 (0x0050e90a / 0x0050f71c): strike and pain ActionCues must emit actionAudio");
+
+        // GAP-512B-50 (0x005084f0): fineFacing must NOT throw for animationKind 2, 3, or block855.
+        for (unsigned ak : {2u, 3u, 0u}) {
+          auto &actor = cCopy.world.creatures[2];
+          actor.animationKind = ak;
+          cCopy.execution[2].block855 = (ak == 0u) ? 1u : 0u;
+          auto execSvc = hooks.execution(2u);
+          execSvc.orient(actor, {actor.finePosition.x + 64, actor.finePosition.y, actor.finePosition.z});
+        }
+        cCopy.world.creatures[2].animationKind = 0u;
+        cCopy.execution[2].block855 = 0u;
+
+        // GAP-512B-47 (0x0050e400): 2x2 Troll with animationKind=3 & block855=1 attacking
+        // adjacent Gooey Blob (target == nullptr) must face blob without throwing.
+        auto &troll = cCopy.world.creatures[4];
+        troll.animationKind = 3u;
+        cCopy.execution[4].block855 = 1u;
+        const auto tPos = troll.ai.position;
+        auto &blobSlot = cCopy.native.wizards->effects.front();
+        blobSlot = {};
+        blobSlot.active = true;
+        blobSlot.spell = 33u;
+        command_session::NativeExtendedEffect blobEx{};
+        blobEx.kind = command_session::NativeExtendedEffectKind::persistentZone;
+        blobEx.aim = {std::clamp(tPos.x + 2, 1, cCopy.world.dimensions.x - 2), tPos.y, tPos.z};
+        blobEx.origin = blobEx.aim;
+        blobEx.remainingTicks = 100u;
+        blobSlot.extended = blobEx;
+        cmds.action(troll, 18u); // Interaction attack with target == nullptr -> selectAttackAnimation(obj=blob)
+        troll.animationKind = 1u;
+        cmds.action(troll, 15u); // Exercises repairOverlay for animationKind == 1 without throwing
+      }
+
+      // GAP-512B-48 (0x00516220, 0x0050fae0, 0x00524130):
+      // Live Levitate (status819 > 0) must block orderMove, advanceOrders, and immediateOpponent.
+      {
+        auto liveLev = encounter::createLive(profile, 7103u);
+        const auto origPos = liveLev.continuation().world.creatures[2].ai.position;
+        const auto d = liveLev.continuation().world.dimensions;
+        const command_session::model::Cell moveGoal{
+            std::clamp(origPos.x + 3, 1, d.x - 2), origPos.y, origPos.z};
+        liveLev.mutate([&](command_session::Continuation &c) {
+          auto &br = c.world.creatures[2];
+          auto &foe = c.world.creatures[3];
+          br.ai.behavior = 1u;
+          br.destination = origPos;
+          br.formCapability = 0u;
+          br.animationKind = 0u;
+          c.maintenance[2].status819 = 40u; // Active Levitate
+          // Place visible adjacent enemy right next to levitating Brownie.
+          foe.ai.position = {std::clamp(origPos.x + 1, 1, d.x - 2), origPos.y, origPos.z};
+          foe.finePosition = {foe.ai.position.x * 32, foe.ai.position.y * 32, foe.ai.position.z * 16};
+          foe.ai.visible[0] = 30;
+          br.ai.target = -1;
+        });
+        // 1. orderMove must be rejected while status819 > 0.
+        liveLev.mutateWithCommands([&](command_session::Continuation &c,
+                                       command_session::model::OwnedCreatureCommands &cmds) {
+          cmds.move(c.world.creatures[2], moveGoal);
+          require(c.world.creatures[2].ai.behavior == 1u &&
+                      c.world.creatures[2].destination == origPos,
+                  "GAP-512B-48 (0x0050fb53): Levitate status819 must block orderMove");
+          // 2. advanceOrders must return false while status819 > 0.
+          command_session::model::CreatureOrder ord{};
+          ord.kind = 2u;
+          ord.destination = moveGoal;
+          cmds.append(c.world.creatures[2], ord);
+          require(!cmds.queue(c.world.creatures[2]),
+                  "GAP-512B-48 (0x005241ca): Levitate status819 must block advanceOrders");
+          // 3. immediateOpponent must return false while status819 > 0.
+          auto hooks = command_session::nativeProviders(
+              profile.native, encounter::consequences(profile))(c);
+          auto idleSvc = hooks.idle(2u);
+          require(!idleSvc.immediate(c.world.creatures[2]),
+                  "GAP-512B-48 (0x00516261): Levitate status819 must block immediateOpponent");
+          // 4. Clearing status819 immediately allows orderMove.
+          c.maintenance[2].status819 = 0u;
+          cmds.move(c.world.creatures[2], moveGoal);
+          require(c.world.creatures[2].destination == moveGoal,
+                  "GAP-512B-48: clearing status819 must re-enable orderMove");
+        });
+      }
+
+      // GAP-512B-58 (0x0051a600): setting c.native.route.diagnostic = 1 must NOT throw on displacement.
+      {
+        auto liveDiag = encounter::createLive(profile, 7104u);
+        liveDiag.mutate([&](command_session::Continuation &c) {
+          c.native.route.diagnostic = 1u;
+          const auto p0 = c.world.creatures[2].ai.position;
+          const auto d = c.world.dimensions;
+          // Place allied Troll directly in front of Brownie and order Brownie through it.
+          auto &troll = c.world.creatures[4];
+          troll.ai.position = {std::clamp(p0.x + 1, 1, d.x - 2), p0.y, p0.z};
+          troll.finePosition = {troll.ai.position.x * 32, troll.ai.position.y * 32, troll.ai.position.z * 16};
+        });
+        const auto p0 = liveDiag.continuation().world.creatures[2].ai.position;
+        const auto d = liveDiag.continuation().world.dimensions;
+        liveDiag.command({{2u, liveDiag.continuation().generations[2]},
+                          game::CreatureOrderKind::move,
+                          {std::clamp(p0.x + 4, 1, d.x - 2), p0.y, p0.z},
+                          {}});
+        for (int t = 0; t < 16; ++t)
+          liveDiag.step();
+      }
+    }
+  } catch (const std::exception &e) { throw std::runtime_error(std::string("[S12] ") + e.what()); }
 
   const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                              std::chrono::steady_clock::now() - started)

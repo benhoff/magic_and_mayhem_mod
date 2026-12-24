@@ -10,10 +10,12 @@ void release(std::optional<std::uint32_t> &token, const ExecutionServices &s) {
     token.reset();
   }
 }
-bool orderBlocked(const AutonomousCreature &a, const CreatureExecution &) {
+bool orderBlocked(const AutonomousCreature &a, const CreatureExecution &,
+                  const ExecutionServices &s) {
+  const bool inForm = a.form || (s.formActive && s.formActive(a));
   return !a.ai.health || a.ai.behavior == 15 || a.ai.behavior == 6 ||
          a.ai.behavior == 8 || a.ai.behavior == 16 || a.mode || a.block784 ||
-         a.blockDE3 || a.form || a.block71c || a.block723;
+         a.blockDE3 || inForm || a.block71c || a.block723;
 }
 void disengage(AutonomousCreature &a, AutonomousWorld &w,
                const ExecutionServices &s) {
@@ -157,7 +159,7 @@ void setFollow(AutonomousCreature &a, CreatureExecution &e, AutonomousWorld &w,
     e.follow = -1;
     return;
   }
-  if (orderBlocked(a, e))
+  if (orderBlocked(a, e, s))
     return;
   resetBehavior(a, e, w, s);
   e.follow = target;
@@ -165,7 +167,7 @@ void setFollow(AutonomousCreature &a, CreatureExecution &e, AutonomousWorld &w,
 
 void orderMove(AutonomousCreature &a, CreatureExecution &e, AutonomousWorld &w,
                Cell destination, const ExecutionServices &s) {
-  if (a.ai.pending == 8 || orderBlocked(a, e))
+  if (a.ai.pending == 8 || orderBlocked(a, e, s))
     return;
   a.ai.marker = a.ai.readiness = 0;
   disengage(a, w, s);

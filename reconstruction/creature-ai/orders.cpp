@@ -35,7 +35,8 @@ bool orderTarget(AutonomousCreature &a, CreatureExecution &e,
     resetBehavior(a, e, w, s);
     return false;
   }
-  if (a.ai.type == 22 || !a.ai.health || blocked(a) || (a.block723 && !a.form))
+  const bool inForm = a.form || (s.formActive && s.formActive(a));
+  if (a.ai.type == 22 || !a.ai.health || blocked(a) || (a.block723 && !inForm))
     return false;
   auto &b = w.creatures.at(unsigned(target));
   if (a.ai.behavior == 3 && a.ai.target == target)
@@ -66,7 +67,8 @@ void orderCoordinateAttack(AutonomousCreature &a, CreatureExecution &e,
     resetBehavior(a, e, w, s);
     return;
   }
-  if (a.ai.type == 22 || blocked(a) || a.form || a.block723)
+  const bool inForm = a.form || (s.formActive && s.formActive(a));
+  if (a.ai.type == 22 || blocked(a) || inForm || a.block723)
     return;
   a.ai.readiness = 0;
   disengage(a, w, s, false);
@@ -149,9 +151,10 @@ void appendOrder(AutonomousCreature &a, CreatureExecution &e,
 }
 bool advanceOrders(AutonomousCreature &a, CreatureExecution &e,
                    const ExecutionServices &s) {
+  const bool inForm = a.form || (s.formActive && s.formActive(a));
   if (e.orders.empty() || a.ai.behavior == 15 || a.ai.behavior == 6 ||
       a.ai.behavior == 8 || a.ai.type == 22 || a.block784 || a.blockDE3 ||
-      (a.form && !a.formCapability && a.animationKind != 3))
+      (inForm && !a.formCapability && a.animationKind != 3))
     return false;
   auto current =
       std::find_if(e.orders.begin(), e.orders.end(),

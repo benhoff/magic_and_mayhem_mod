@@ -69,6 +69,9 @@ struct ExecutionServices {
   std::function<bool(Cell &)> adjustDuplicate;
   std::function<Cell(AutonomousCreature &, Cell)> duplicateMove;
   std::function<int(Cell)> terrainHeight;
+  // Optional live Levitate/form predicate (+0x798 / status819) so live sessions
+  // that track Levitate outside `a.form` enforce exact 0x0050fae0/0x00524130 guards.
+  std::function<bool(const AutonomousCreature &)> formActive;
 };
 std::optional<unsigned> behaviorHandler(unsigned);
 std::optional<unsigned> actionHandler(unsigned);
