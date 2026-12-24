@@ -475,7 +475,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
       if (alreadyActive)
         continue;
       const std::uint32_t spellId =
-          (proj.spellId >= 93u && proj.spellId <= 100u) ? proj.spellId : kSpellRangedShotId;
+          (proj.spellId >= 93u && proj.spellId <= 102u) ? proj.spellId : kSpellRangedShotId;
       if (spellId == 97u) {
         // Faun Hypnotic Gaze: play Faun rangedAttack (266 Faun pipes) instead of silent/dog gaze.
         const std::uint32_t sp = proj.hasAttacker ? proj.attackerSpeciesId : 19u;
@@ -526,7 +526,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
       if (stillActive)
         continue;
       const std::uint32_t spellId =
-          (prev.spellId >= 93u && prev.spellId <= 100u) ? prev.spellId : kSpellRangedShotId;
+          (prev.spellId >= 93u && prev.spellId <= 102u) ? prev.spellId : kSpellRangedShotId;
       const std::int32_t impactAtten = (spellId == 99u) ? -450 : -650;
       if (prev.emitter.valid) {
         playSpellAt(spellId, mnm::audio::SpellSoundPhase::impact,
@@ -677,11 +677,24 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
                           makeEmitter(bestAttacker->emitter, -550), atkEnemyWiz);
           }
 
-          const bool isEnemyWiz = (prev.speciesId == 0u && prev.owner != 0);
+          const bool isWizardVictim =
+              prev.speciesId == 0u || (prev.speciesId >= 24u && prev.speciesId <= 26u);
           bool playedHit = false;
-          if (prev.speciesId > 0u || prev.slot <= 1u) {
+          if (isWizardVictim) {
+            const std::uint8_t stageRaw = prev.wizardVoice.value_or(
+                prev.speciesId == 24u ? 1u
+                                      : (prev.speciesId == 25u ? 2u
+                                                               : (prev.speciesId == 26u ? 4u
+                                                                                        : (prev.owner == 0 ? 0u : 3u))));
+            const auto flinchId = mnm::audio::pe32SpeciesFlinchSoundId(
+                prev.speciesId, static_cast<mnm::audio::WizardVoiceStage>(stageRaw));
+            if (flinchId) {
+              playedHit = playSoundIdAt(*flinchId, makeEmitter(*anchor, -600),
+                                        mnm::audio::AudioChannel::creatures, 80u);
+            }
+          } else if (prev.speciesId > 0u) {
             playedHit = playSpeciesAt(prev.speciesId, mnm::audio::SpeciesSoundAction::flinch,
-                                      makeEmitter(*anchor, -600), isEnemyWiz);
+                                      makeEmitter(*anchor, -600), false);
           }
           if (!playedHit) {
             const std::int32_t id =

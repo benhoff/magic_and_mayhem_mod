@@ -135,6 +135,8 @@ struct BattleAudioSnapshot {
     bool flying = false;
     std::int32_t targetSlot = -1;
     mnm::audio::FootfallSurface surface = mnm::audio::FootfallSurface::grass;
+    // Exact Chaos.exe 0x005708e0 creature+0x95e voice stage for wizards (0..4).
+    std::optional<std::uint8_t> wizardVoice = std::nullopt;
   };
 
   std::optional<unsigned> playerWizardMana;

@@ -401,6 +401,55 @@ void testAudioParityPerSpellObjectAndCreatureActions(const fs::path &install) {
     check(hasPlayedSound(52), "Melee hit must play Redcap victim flinch 52");
   }
 
+  // 5b. Creature ranged spells 101 (Paralysis Ray -> 384) and 102 (COC ranged -> 394)
+  // must not be clamped down to 93 (Elf bow 415).
+  {
+    audio.advanceClockForTests(120u);
+    audio.clearPlayedHistory();
+    mnm::shell::BattleAudioSnapshot b, a;
+    a.creatureProjectilesActive = 1u;
+    a.activeCreatureProjectiles.push_back({1u, 1u, 102u, nearVisible, 23u, 0, true});
+    audio.observeTransition(b, a);
+    check(hasPlayedSound(394), "Champion of Chaos (23) SPELL_102 must play 394 (COC ranged combat)");
+    check(!hasPlayedSound(415) && !hasPlayedSound(440) && !hasPlayedSound(441),
+          "SPELL_102 must not fall back to Elf bow 415");
+  }
+  {
+    audio.advanceClockForTests(120u);
+    audio.clearPlayedHistory();
+    mnm::shell::BattleAudioSnapshot b, a;
+    a.creatureProjectilesActive = 1u;
+    a.activeCreatureProjectiles.push_back({2u, 1u, 101u, nearVisible, 20u, 0, true});
+    audio.observeTransition(b, a);
+    check(hasPlayedSound(384), "Champion of Law (20) SPELL_101 must play 384 (COL ranged combat)");
+  }
+
+  // 5c. Wizard flinch must honor PE32 0x005708e0 voice stages (0..4) across all slots (>=2).
+  for (const auto &[slot, sp, owner, expectedFlinch] :
+       std::array<std::tuple<std::uint32_t, std::uint32_t, std::int32_t, std::int32_t>, 4>{{
+           {0u, 24u, 0, 466},  // Mwiz flinch
+           {0u, 25u, 0, 481},  // Owiz flinch
+           {1u, 26u, 1, 1201}, // Fwiz flinch
+           {3u, 0u, 2, 1101},  // Multi-wizard slot>=2 Ewiz flinch
+       }}) {
+    audio.advanceClockForTests(120u);
+    audio.clearPlayedHistory();
+    mnm::shell::BattleAudioSnapshot b, a;
+    mnm::shell::BattleAudioSnapshot::ActiveCreatureHealth wiz;
+    wiz.slot = slot;
+    wiz.health = 200u;
+    wiz.emitter = nearVisible;
+    wiz.speciesId = sp;
+    wiz.owner = owner;
+    b.activeCreatureHealth = {wiz};
+    wiz.health = 170u;
+    a.activeCreatureHealth = {wiz};
+    a.hits = 1u;
+    audio.observeTransition(b, a);
+    check(hasPlayedSound(expectedFlinch),
+          "Wizard flinch must play PE32 voice-stage sound " + std::to_string(expectedFlinch));
+  }
+
   // 6. Creature eat sound on food consumption (Centaur 2 -> 73, Dragon 18 -> 37).
   for (const auto [sp, expectedEat] : std::array<std::pair<std::uint32_t, std::int32_t>, 2>{{
            {2u, 73}, {18u, 37},
