@@ -87,6 +87,7 @@ CMD_KIND_NAMES = {
     4: "attack",
     5: "cast",
     6: "use_item",
+    7: "save",
 }
 
 ALL_CAMPAIGN_REGIONS: tuple[tuple[str, int], ...] = (
@@ -729,6 +730,7 @@ def run_wine_pe32_headless(
     log_prng: bool = False,
     command_script: str | None = None,
     auto_dismiss_dialogue: bool = False,
+    save_out_dir: Path | None = None,
     stop_tick: int = 4,
     timeout_s: int = 45,
 ) -> dict:
@@ -793,6 +795,7 @@ def run_wine_pe32_headless(
             shutil.copy2(src_player, dst_start)
     if custom_script is not None:
         (game_dir / "Realms/Celtic/CelticScript1.CFG").write_text(custom_script, encoding="latin1")
+    (game_dir / "Save").mkdir(parents=True, exist_ok=True)
 
     tests_root = REPO / "working/tests"
     tests_root.mkdir(parents=True, exist_ok=True)
@@ -1016,6 +1019,18 @@ def run_wine_pe32_headless(
         if decoded is None:
             raise RuntimeError(f"[{name}] No MNMORCL1 data produced by Chaos.exe")
 
+        saved_files: list[str] = []
+        if save_out_dir is not None:
+            save_out_dir = Path(save_out_dir)
+            save_out_dir.mkdir(parents=True, exist_ok=True)
+            save_dir = game_dir / "Save"
+            if save_dir.is_dir():
+                for sav in sorted(save_dir.iterdir()):
+                    if sav.is_file() and sav.suffix.lower() == ".sav":
+                        dst = save_out_dir / sav.name
+                        shutil.copy2(sav, dst)
+                        saved_files.append(str(dst))
+        decoded["savedFiles"] = saved_files
         decoded["realm"] = realm
         decoded["regionId"] = region_id
         decoded["oracleDllSha256"] = oracle_dll_sha

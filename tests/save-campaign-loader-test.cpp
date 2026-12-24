@@ -297,7 +297,15 @@ void testStrictRefusals() {
     bad([](auto& s) { putWord(s.wizards[0].prefix, 0x08, 1); }, "secondary player wizard");
     bad([](auto& s) { putString(s.wizards[0].prefix, 0x0c, 16, ""); }, "empty player name");
     bad([](auto& s) { s.wizards[0].prefix[0x0c] = 7; }, "non-printable player name");
-    bad([](auto& s) { putSigned(s.wizards[0].prefix, 0x3c, 201); }, "player maxMana > 200");
+    {
+        auto medievalStarter = base;
+        putSigned(medievalStarter.wizards[0].prefix, 0x3c, 325);
+        const auto mres = decodeSavedCampaign(medievalStarter);
+        check(std::holds_alternative<SavedCampaignProgress>(mres) &&
+                  std::get<SavedCampaignProgress>(mres).playerWizard.maxMana == 325,
+              "Medieval _startMEDIEVAL.wzd maxMana=325 accepted");
+    }
+    bad([](auto& s) { putSigned(s.wizards[0].prefix, 0x3c, 1001); }, "player maxMana > 1000");
     bad([](auto& s) { putSigned(s.wizards[0].prefix, 0x40, 801); }, "player maxHealth > 800");
     bad([](auto& s) { putSigned(s.wizards[0].prefix, 0x44, 41); }, "player controlLimit > 40");
     bad([](auto& s) { putSigned(s.wizards[0].prefix, 0x48, 1001); }, "magicResistance > 1000");

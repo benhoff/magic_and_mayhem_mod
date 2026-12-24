@@ -156,7 +156,7 @@ def parse_original_campaign_save(raw_bytes):
                 '<7i', prefix, 0x3C
             )
             xp = struct.unpack_from('<I', prefix, 0x58)[0]
-            if not (0 <= max_mana <= 200 and 0 <= max_hp <= 800 and 0 <= ctrl_limit <= 40):
+            if not (0 <= max_mana <= 1000 and 0 <= max_hp <= 800 and 0 <= ctrl_limit <= 40):
                 raise ValueError('Primary player wizard stats out of campaign bounds')
             if xp > 1_000_000_000:
                 raise ValueError('Primary player wizard experience out of bounds')

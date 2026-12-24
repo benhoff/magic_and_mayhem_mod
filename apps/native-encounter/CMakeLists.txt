@@ -104,9 +104,13 @@ target_compile_options(native-chaos-soak-fuzz-test PRIVATE -Wall -Wextra -Werror
 add_executable(native-campaign-script-verifier ../../tests/native-campaign-script-verifier.cpp)
 target_link_libraries(native-campaign-script-verifier PRIVATE mnm-native-encounter)
 target_compile_options(native-campaign-script-verifier PRIVATE -Wall -Wextra -Werror -pedantic)
-add_executable(native-pe32-parity-dump pe32_parity_dump_main.cpp)
+add_executable(native-pe32-parity-dump
+  pe32_parity_dump_main.cpp
+  ../../assets/save_loader.cpp
+  ../../assets/save_world.cpp
+  ../../assets/save_campaign.cpp)
 target_link_libraries(native-pe32-parity-dump PRIVATE mnm-native-encounter)
-target_compile_options(native-pe32-parity-dump PRIVATE -Wall -Wextra -Werror -pedantic)
+target_compile_options(native-pe32-parity-dump PRIVATE -Wall -Wextra -Werror -pedantic -ffunction-sections -fdata-sections)
 set(MNM_ENCOUNTER_INSTALL "" CACHE PATH "Installation for bounded encounter test")
 if(MNM_ENCOUNTER_INSTALL)
   enable_testing()

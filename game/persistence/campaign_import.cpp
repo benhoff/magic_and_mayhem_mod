@@ -52,7 +52,7 @@ void validateWizardProfile(const assets::SavedWizardProfile& w, bool isPlayer) {
         if (!w.active) fail("imported player wizard is inactive");
         if (w.secondary) fail("imported player wizard is marked secondary");
         if (w.name.empty() || !isPrintableAscii(w.name)) fail("imported player wizard name is invalid");
-        if (w.maxMana < 0 || w.maxMana > 200) fail("imported player wizard maxMana out of bounds");
+        if (w.maxMana < 0 || w.maxMana > 1000) fail("imported player wizard maxMana out of bounds");
         if (w.maxHealth < 0 || w.maxHealth > 800) fail("imported player wizard maxHealth out of bounds");
         if (w.controlLimit < 0 || w.controlLimit > 40) fail("imported player wizard controlLimit out of bounds");
     } else if (w.active) {

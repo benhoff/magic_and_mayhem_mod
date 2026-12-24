@@ -86,8 +86,8 @@ SavedWizardProfile decodeWizardRecord(const SavedWizard& raw, std::uint32_t slot
             fail(PersistenceErrorCode::malformedData, slot, "player wizard record is marked secondary");
         if (w.name.empty() || !isPrintableAscii(w.name))
             fail(PersistenceErrorCode::malformedData, slot, "player wizard name is empty or non-printable");
-        if (w.maxMana < 0 || w.maxMana > 200)
-            fail(PersistenceErrorCode::malformedData, 0x3c, "player wizard maxMana out of campaign bounds (0..200)");
+        if (w.maxMana < 0 || w.maxMana > 1000)
+            fail(PersistenceErrorCode::malformedData, 0x3c, "player wizard maxMana out of campaign bounds (0..1000)");
         if (w.maxHealth < 0 || w.maxHealth > 800)
             fail(PersistenceErrorCode::malformedData, 0x40, "player wizard maxHealth out of campaign bounds (0..800)");
         if (w.controlLimit < 0 || w.controlLimit > 40)

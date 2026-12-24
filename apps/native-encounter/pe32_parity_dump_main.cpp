@@ -7,6 +7,8 @@
 //
 // Zero Qt, zero OpenGL, zero Xvfb dependency.
 #include "../../assets/persistence.hpp"
+#include "../../assets/save_world.hpp"
+#include "../command-session/native_geometry.hpp"
 #include "campaign_mission.hpp"
 #include "species.hpp"
 #include <algorithm>
@@ -616,6 +618,7 @@ struct ScriptCmd {
   std::string kind;
   unsigned tick = 0;
   std::vector<int> args;
+  std::string textArg;
 };
 
 std::vector<ScriptCmd> loadCommandFile(const fs::path &path) {
@@ -632,9 +635,18 @@ std::vector<ScriptCmd> loadCommandFile(const fs::path &path) {
     ScriptCmd cmd;
     if (!(iss >> cmd.kind >> cmd.tick))
       continue;
-    int v = 0;
-    while (iss >> v)
-      cmd.args.push_back(v);
+    if (cmd.kind == "move_area") {
+      std::string rest;
+      std::getline(iss, rest);
+      auto first = rest.find_first_not_of(" \t\r\n");
+      auto last = rest.find_last_not_of(" \t\r\n");
+      if (first != std::string::npos && last != std::string::npos)
+        cmd.textArg = rest.substr(first, last - first + 1);
+    } else {
+      int v = 0;
+      while (iss >> v)
+        cmd.args.push_back(v);
+    }
     out.push_back(std::move(cmd));
   }
   return out;
@@ -1232,15 +1244,694 @@ int runMicroDiff(const fs::path &install,
   return 0;
 }
 
+const char *missionOutcomeName(enc::MissionOutcome o) {
+  switch (o) {
+  case enc::MissionOutcome::inProgress: return "inProgress";
+  case enc::MissionOutcome::victory: return "victory";
+  case enc::MissionOutcome::defeat: return "defeat";
+  }
+  return "unknown";
+}
+
+struct SemanticSnapshot {
+  unsigned tick = 0;
+  bool playerActive = false;
+  unsigned playerHp = 0;
+  unsigned playerMaxHp = 0;
+  unsigned playerManaFp8 = 0;
+  unsigned playerMaxMana = 0;
+  cs::model::Cell playerCell{};
+  unsigned activeCreatures = 0;
+  unsigned livingCreatures = 0;
+  unsigned livingWizards = 0;
+  std::array<unsigned, 8> livingByOwner{};
+  unsigned openDoors = 0;
+  unsigned closedDoors = 0;
+  unsigned openPortals = 0;
+  std::int64_t totalExperience = 0;
+  std::size_t gainedItemsCount = 0;
+  std::size_t awardedIngredientsCount = 0;
+  std::size_t completedEvents = 0;
+  enc::MissionOutcome outcome = enc::MissionOutcome::inProgress;
+};
+
+SemanticSnapshot captureSemanticSnapshot(const enc::CampaignMissionSession &mission) {
+  SemanticSnapshot s;
+  const auto &c = mission.continuation();
+  s.tick = c.native.tick;
+  if (!c.world.creatures.empty()) {
+    const auto &p = c.world.creatures[0];
+    s.playerActive = p.ai.active && p.ai.health > 0u;
+    s.playerHp = p.ai.health;
+    s.playerMaxHp = p.ai.maximumHealth;
+    s.playerCell = p.ai.position;
+  }
+  if (c.native.wizards) {
+    if (!c.native.wizards->admission.resource.empty())
+      s.playerManaFp8 = c.native.wizards->admission.resource[0];
+    if (!c.native.wizards->controllers.empty())
+      s.playerMaxMana = c.native.wizards->controllers[0].maximumMana;
+  }
+  for (const auto &a : c.world.creatures) {
+    if (!a.ai.active)
+      continue;
+    ++s.activeCreatures;
+    if (a.ai.health > 0u) {
+      ++s.livingCreatures;
+      const unsigned sp = a.ai.type;
+      if (sp == 0u || sp == 24u || sp == 25u || sp == 26u)
+        ++s.livingWizards;
+      if (a.ai.owner >= 0 && a.ai.owner < 8)
+        ++s.livingByOwner[std::size_t(a.ai.owner)];
+    }
+  }
+  for (const auto &d : mission.doors().doors()) {
+    if (d.state == game::DoorState::open || d.state == game::DoorState::opening ||
+        d.state == game::DoorState::destroyed)
+      ++s.openDoors;
+    else
+      ++s.closedDoors;
+  }
+  for (const auto &p : mission.portals()) {
+    if (p.open)
+      ++s.openPortals;
+  }
+  s.totalExperience = mission.totalExperience();
+  s.gainedItemsCount = mission.gainedItems().size();
+  s.awardedIngredientsCount = mission.awardedIngredients().size();
+  s.completedEvents = mission.runner().completedEventCount();
+  s.outcome = mission.outcome();
+  return s;
+}
+
+void writeSemanticSnapshotJson(std::ostream &os, const SemanticSnapshot &s) {
+  os << "{"
+     << "\"tick\":" << s.tick
+     << ",\"playerActive\":" << (s.playerActive ? "true" : "false")
+     << ",\"playerHp\":" << s.playerHp
+     << ",\"playerMaxHp\":" << s.playerMaxHp
+     << ",\"playerManaFp8\":" << s.playerManaFp8
+     << ",\"playerMaxMana\":" << s.playerMaxMana
+     << ",\"playerCell\":[" << s.playerCell.x << "," << s.playerCell.y << "," << s.playerCell.z << "]"
+     << ",\"activeCreatures\":" << s.activeCreatures
+     << ",\"livingCreatures\":" << s.livingCreatures
+     << ",\"livingWizards\":" << s.livingWizards
+     << ",\"livingByOwner\":[";
+  for (std::size_t k = 0; k < 8; ++k) {
+    if (k) os << ",";
+    os << s.livingByOwner[k];
+  }
+  os << "]"
+     << ",\"openDoors\":" << s.openDoors
+     << ",\"closedDoors\":" << s.closedDoors
+     << ",\"openPortals\":" << s.openPortals
+     << ",\"totalExperience\":" << s.totalExperience
+     << ",\"gainedItemsCount\":" << s.gainedItemsCount
+     << ",\"awardedIngredientsCount\":" << s.awardedIngredientsCount
+     << ",\"completedEvents\":" << s.completedEvents
+     << ",\"outcome\":\"" << missionOutcomeName(s.outcome) << "\""
+     << "}";
+}
+
+int runSavReplay(const fs::path &install,
+                 const fs::path &savPath,
+                 const std::optional<std::string> &explicitRealm,
+                 const std::optional<std::int32_t> &explicitRegionId,
+                 const std::optional<std::int32_t> &explicitDifficulty,
+                 const std::optional<unsigned> &explicitSeed,
+                 unsigned ticks,
+                 unsigned commandDelayTicks,
+                 const std::optional<std::string> &scriptOverride,
+                 const fs::path &commandsPath,
+                 const fs::path &outPath) {
+  std::vector<ScriptCmd> cmds;
+  if (!commandsPath.empty())
+    cmds = loadCommandFile(commandsPath);
+
+  const auto rawSav = readWholeFile(savPath);
+  game::Bytes plainSav;
+  auto packedNoCd = assets::decodePackedContainer(
+      rawSav, assets::PersistenceLimits{}, assets::ContainerTransform::noCdSave);
+  if (std::holds_alternative<assets::PackedContainer>(packedNoCd)) {
+    plainSav = std::move(std::get<assets::PackedContainer>(packedNoCd).decoded);
+  } else {
+    auto packedCfg = assets::decodePackedContainer(
+        rawSav, assets::PersistenceLimits{}, assets::ContainerTransform::cfgBytes);
+    if (std::holds_alternative<assets::PackedContainer>(packedCfg)) {
+      plainSav = std::move(std::get<assets::PackedContainer>(packedCfg).decoded);
+    } else {
+      plainSav = rawSav;
+    }
+  }
+
+  auto savedGameRes = assets::decodeSavedGame(plainSav);
+  if (const auto *err = std::get_if<assets::PersistenceError>(&savedGameRes))
+    throw std::runtime_error("decodeSavedGame failed: " + err->detail);
+  const auto &savedGame = std::get<assets::SavedGame>(savedGameRes);
+
+  assets::SavedCampaignOptions campOpts;
+  campOpts.requireSpellboxConsistency = false;
+  auto campRes = assets::decodeSavedCampaign(savedGame, campOpts);
+  if (const auto *err = std::get_if<assets::PersistenceError>(&campRes))
+    throw std::runtime_error("decodeSavedCampaign failed: " + err->detail);
+  const auto &savedCampaign = std::get<assets::SavedCampaignProgress>(campRes);
+
+  auto worldRes = assets::decodeSavedWorld(savedGame);
+  if (const auto *err = std::get_if<assets::PersistenceError>(&worldRes))
+    throw std::runtime_error("decodeSavedWorld failed: " + err->detail);
+  const auto &savedWorld = std::get<assets::SavedWorld>(worldRes);
+
+  unsigned savLivingCount = 0u;
+  unsigned savWizardCount = 0u;
+  for (const auto &sc : savedWorld.creatures) {
+    if (sc.health > 0) {
+      ++savLivingCount;
+      if (sc.speciesId == 0u || sc.speciesId == 24u || sc.speciesId == 25u || sc.speciesId == 26u)
+        ++savWizardCount;
+    }
+  }
+
+  enc::InstalledMissionLoadOptions opts;
+  opts.realm = explicitRealm ? *explicitRealm
+                             : (!savedCampaign.realmName.empty() ? savedCampaign.realmName : "Celtic");
+  if (explicitRegionId) {
+    opts.regionId = *explicitRegionId;
+  } else if (savedCampaign.activeBattleRegionId && *savedCampaign.activeBattleRegionId >= 1u &&
+             *savedCampaign.activeBattleRegionId <= 16u) {
+    opts.regionId = static_cast<std::int32_t>(*savedCampaign.activeBattleRegionId);
+  } else {
+    opts.regionId = 1;
+  }
+  opts.difficulty = explicitDifficulty
+                        ? *explicitDifficulty
+                        : static_cast<std::int32_t>(std::clamp(savedCampaign.difficulty, 0u, 3u));
+  const unsigned prngSeed = explicitSeed
+                                ? *explicitSeed
+                                : savedCampaign.activeBattlePrngSeed.value_or(17u);
+  opts.seed = prngSeed ? prngSeed : 17u;
+  opts.regionSeed = opts.seed;
+  opts.autoCompleteDialogue = true;
+  opts.startEnemyWizardDormant = true;
+  opts.stitchFullRegion = true;
+  opts.loadCampaignWizardProfiles = true;
+  opts.poolCapacity = std::clamp(std::max({96u, savLivingCount + 8u}), 24u, 125u);
+
+  if (savedCampaign.playerWizard.maxMana > 0) {
+    opts.startingMana =
+        static_cast<unsigned>(std::clamp(savedCampaign.playerWizard.maxMana, 1, 1000));
+  }
+  opts.talismans = {
+      std::clamp(savedCampaign.playerWizard.talismanCounts[0], 1u, 7u),
+      std::clamp(savedCampaign.playerWizard.talismanCounts[1], 1u, 7u),
+      std::clamp(savedCampaign.playerWizard.talismanCounts[2], 1u, 7u),
+  };
+  for (std::uint32_t ing : savedCampaign.playerWizard.ingredients) {
+    if (ing < 21u)
+      opts.grantIngredients.push_back(ing);
+  }
+  for (std::uint32_t sp : savedCampaign.playerWizard.unlockedSpells) {
+    if (sp > 23u && sp <= 103u)
+      opts.extraSpells.push_back(sp);
+  }
+  if (savedCampaign.spellbox.populated) {
+    std::array<int, 63> slots{};
+    slots.fill(-1);
+    for (const auto &a : savedCampaign.spellbox.assignments) {
+      if (a.alignment < 3u && a.slot < 21u && a.ingredientId < 21u)
+        slots[a.alignment * 21u + a.slot] = static_cast<int>(a.ingredientId);
+    }
+    opts.playerTalismanAssignments = slots;
+  }
+  if (savedCampaign.playerWizard.controlLimit > 0) {
+    opts.playerControlLimit =
+        static_cast<unsigned>(std::clamp(savedCampaign.playerWizard.controlLimit, 1, 40));
+  }
+  if (savedCampaign.playerWizard.maxHealth > 0) {
+    opts.playerMaxHealth =
+        static_cast<unsigned>(std::clamp(savedCampaign.playerWizard.maxHealth, 1, 800));
+  }
+  if (scriptOverride)
+    opts.scriptOverrideText = *scriptOverride;
+
+  auto loaded = enc::loadInstalledCampaignMission(install, opts);
+  if (loaded.profile.initial.native.wizards) {
+    for (const auto &cmd : cmds) {
+      if (cmd.kind == "cast" && !cmd.args.empty()) {
+        const unsigned spellId = unsigned(cmd.args[0]);
+        for (auto &ctrl : loaded.profile.initial.native.wizards->controllers) {
+          if (spellId < ctrl.learned.size())
+            ctrl.learned[spellId] = true;
+        }
+      }
+    }
+  }
+  auto mission = loaded.start(opts.seed);
+  auto importReport = mission.applyOriginalSavedWorld(savedWorld, savedCampaign);
+  importReport.realm = loaded.realm;
+  importReport.regionId = loaded.regionId;
+
+  const auto startSnap = captureSemanticSnapshot(mission);
+  const auto startItems = mission.gainedItems();
+  const auto startIngredients = mission.awardedIngredients();
+  const std::size_t startDoorEvents = mission.doorEventHistory().size();
+
+  struct LivingRecord {
+    unsigned species = 0;
+    int owner = 0;
+    bool isWizard = false;
+  };
+  std::map<unsigned, LivingRecord> prevLiving;
+  auto scanLiving = [&](const cs::Continuation &c) {
+    std::map<unsigned, LivingRecord> m;
+    for (unsigned s = 0u; s < c.world.creatures.size(); ++s) {
+      const auto &a = c.world.creatures[s];
+      if (a.ai.active && a.ai.health > 0u) {
+        const unsigned sp = a.ai.type;
+        m[s] = {sp, a.ai.owner, (sp == 0u || sp == 24u || sp == 25u || sp == 26u)};
+      }
+    }
+    return m;
+  };
+  prevLiving = scanLiving(mission.continuation());
+
+  struct DeathRecord {
+    unsigned tick = 0;
+    unsigned slot = 0;
+    unsigned species = 0;
+    int owner = 0;
+    bool isWizard = false;
+  };
+  std::vector<DeathRecord> deaths;
+
+  std::ostringstream cmdsJson;
+  std::ostringstream evtTransJson;
+  std::ostringstream ticksJson;
+  bool firstCmdLog = true;
+  bool firstEvtTrans = true;
+  bool firstTickSnap = true;
+  const auto &scriptEvts = mission.runner().script().events;
+  std::vector<int> prevEvtState(scriptEvts.size(), -1);
+  std::vector<std::uint32_t> prevEvtActs(scriptEvts.size(), 0u);
+
+  auto appendSimSnap = [&](unsigned snapTick) {
+    const auto &c = mission.continuation();
+    if (!firstTickSnap) ticksJson << ",\n";
+    firstTickSnap = false;
+    ticksJson << "    {\"tick\":" << snapTick << ",\"creatures\":[";
+    bool firstCr = true;
+    for (unsigned slot = 0u; slot < c.world.creatures.size(); ++slot) {
+      if (!c.world.creatures[slot].ai.active)
+        continue;
+      if (!firstCr) ticksJson << ",";
+      firstCr = false;
+      writeCreatureSnapshotJson(ticksJson, mission, c, mission.profile(), slot);
+    }
+    ticksJson << "]}";
+  };
+  appendSimSnap(0u);
+
+  unsigned ticksCompleted = 0u;
+  bool softLocked = false;
+  std::string stepError;
+
+  for (unsigned t = 1u; t <= ticks; ++t) {
+    if (mission.pausedForDialogue()) {
+      if (auto dlg = mission.pendingDialogue()) {
+        if (!dlg->action.tutorialCommand.empty()) {
+          mission.recordTutorialCommand(dlg->action.tutorialCommand);
+          (void)mission.dispatchInterfaceCommand(dlg->action.tutorialCommand);
+        }
+        if (mission.pausedForDialogue())
+          mission.acknowledgeDialogue(dlg->eventId);
+      }
+    }
+
+    auto resolveActiveSlotIn = [](const cs::Continuation &c, int requestedSlot)
+        -> std::optional<unsigned> {
+      if (requestedSlot < 0)
+        return std::nullopt;
+      const unsigned u = unsigned(requestedSlot);
+      if (u < c.world.creatures.size() && c.world.creatures[u].ai.active &&
+          u < c.generations.size() && c.generations[u] != 0u) {
+        return u;
+      }
+      std::vector<unsigned> activeSlots;
+      for (unsigned s = 0u; s < c.world.creatures.size(); ++s) {
+        if (c.world.creatures[s].ai.active && s < c.generations.size() && c.generations[s] != 0u)
+          activeSlots.push_back(s);
+      }
+      if (u < activeSlots.size())
+        return activeSlots[u];
+      return std::nullopt;
+    };
+
+    for (std::size_t ci = 0; ci < cmds.size(); ++ci) {
+      const auto &cmd = cmds[ci];
+      const unsigned effectiveTick =
+          (cmd.kind == "reseed" || cmd.kind == "save") ? cmd.tick : (cmd.tick + commandDelayTicks);
+      if (effectiveTick != t)
+        continue;
+      bool accepted = false;
+      std::string errMsg;
+      const auto &c = mission.continuation();
+      auto makeHandle = [&](int slot) -> std::optional<game::Handle> {
+        auto resolved = resolveActiveSlotIn(c, slot);
+        if (!resolved)
+          return std::nullopt;
+        return game::Handle{*resolved, c.generations[*resolved]};
+      };
+
+      try {
+        if (cmd.kind == "save") {
+          accepted = true;
+        } else if (cmd.kind == "reseed" && cmd.args.size() >= 1) {
+          mission.reseedSimulationRandom(std::uint32_t(cmd.args[0]));
+          accepted = true;
+        } else if (cmd.kind == "move" && cmd.args.size() >= 4) {
+          if (auto h = makeHandle(cmd.args[0])) {
+            game::CreatureIntent intent;
+            intent.actor = *h;
+            intent.kind = game::CreatureOrderKind::move;
+            intent.position = {cmd.args[1], cmd.args[2], cmd.args[3]};
+            mission.command(intent);
+            accepted = true;
+          }
+        } else if (cmd.kind == "stop" && cmd.args.size() >= 1) {
+          if (auto h = makeHandle(cmd.args[0]))
+            accepted = mission.stopPlayerGroup({*h});
+        } else if (cmd.kind == "attack" && cmd.args.size() >= 2) {
+          auto ah = makeHandle(cmd.args[0]);
+          auto th = makeHandle(cmd.args[1]);
+          if (ah && th) {
+            game::CreatureIntent intent;
+            intent.actor = *ah;
+            intent.kind = game::CreatureOrderKind::attack;
+            intent.target = *th;
+            mission.command(intent);
+            accepted = true;
+          }
+        } else if (cmd.kind == "cast" && cmd.args.size() >= 9) {
+          if (auto ah = makeHandle(cmd.args[1])) {
+            game::CreatureIntent intent;
+            intent.actor = *ah;
+            intent.kind = game::CreatureOrderKind::cast;
+            intent.spell = unsigned(cmd.args[0]);
+            intent.position = {cmd.args[6], cmd.args[7], cmd.args[8]};
+            if (cmd.args[2] >= 0)
+              intent.target = makeHandle(cmd.args[2]);
+            mission.command(intent);
+            accepted = true;
+          }
+        } else if (cmd.kind == "use_item" && cmd.args.size() >= 2) {
+          if (auto ah = makeHandle(cmd.args[0])) {
+            accepted = mission.activateInventoryArtifact(
+                ah->slot, unsigned(std::max(0, cmd.args[1])));
+          }
+        } else if (cmd.kind == "move_area" && !cmd.textArg.empty()) {
+          const auto boxes = loaded.areas.findAreas(cmd.textArg);
+          if (!boxes.empty()) {
+            const auto dims = c.world.dimensions;
+            const auto center = boxes.front().center(dims.x, dims.y);
+            if (auto h = makeHandle(0)) {
+              game::CreatureIntent intent;
+              intent.actor = *h;
+              intent.kind = game::CreatureOrderKind::move;
+              intent.position = center;
+              mission.command(intent);
+              accepted = true;
+            }
+          }
+        } else if (cmd.kind == "pickup_nearest") {
+          const int wantType = cmd.args.empty() ? -1 : cmd.args[0];
+          const auto wizPos = c.world.creatures[0].ai.position;
+          int bestDist = INT32_MAX;
+          std::optional<cs::model::Cell> targetCell;
+          for (const auto &wo : c.native.worldObjects) {
+            if (!wo.active) continue;
+            if (wantType >= 0 && int(wo.objectType) != wantType) continue;
+            const int d = std::max(std::abs(wo.position.x - wizPos.x),
+                                   std::abs(wo.position.y - wizPos.y));
+            if (d < bestDist) {
+              bestDist = d;
+              targetCell = wo.position;
+            }
+          }
+          if (targetCell) {
+            if (auto h = makeHandle(0)) {
+              game::CreatureIntent intent;
+              intent.actor = *h;
+              intent.kind = game::CreatureOrderKind::move;
+              intent.position = {targetCell->x, targetCell->y, targetCell->z};
+              mission.command(intent);
+              accepted = true;
+            }
+          }
+        } else if (cmd.kind == "interact_door") {
+          const auto wizPos = c.world.creatures[0].ai.position;
+          std::optional<std::uint32_t> doorId;
+          if (!cmd.args.empty()) {
+            doorId = static_cast<std::uint32_t>(cmd.args[0]);
+          } else if (const auto *d = mission.findDoorNear(wizPos, 3, 3)) {
+            doorId = d->id;
+          }
+          if (doorId) {
+            const auto ir = mission.interactDoor(*doorId, 0u);
+            accepted = (ir == game::DoorInteractionResult::opened ||
+                        ir == game::DoorInteractionResult::unlockedAndOpened ||
+                        ir == game::DoorInteractionResult::closed);
+          }
+        } else if (cmd.kind == "enter_portal") {
+          for (const auto &p : mission.portals()) {
+            if (!p.open) continue;
+            if (auto stand = mission.resolvePortalEntryStand(p)) {
+              if (auto h = makeHandle(0)) {
+                game::CreatureIntent intent;
+                intent.actor = *h;
+                intent.kind = game::CreatureOrderKind::move;
+                intent.position = {stand->x, stand->y, stand->z};
+                mission.command(intent);
+                accepted = true;
+                break;
+              }
+            }
+          }
+        }
+      } catch (const std::exception &ex) {
+        accepted = false;
+        errMsg = ex.what();
+      }
+
+      if (!firstCmdLog) cmdsJson << ",\n";
+      firstCmdLog = false;
+      cmdsJson << "    {\"index\":" << ci << ",\"tick\":" << t
+               << ",\"kind\":\"" << jsonEscape(cmd.kind) << "\""
+               << ",\"accepted\":" << (accepted ? "true" : "false");
+      if (!errMsg.empty())
+        cmdsJson << ",\"error\":\"" << jsonEscape(errMsg) << "\"";
+      cmdsJson << "}";
+    }
+
+    const unsigned tickBefore = mission.continuation().native.tick;
+    try {
+      mission.step();
+    } catch (const std::exception &ex) {
+      softLocked = true;
+      stepError = ex.what();
+      break;
+    }
+    const auto &afterC = mission.continuation();
+    if (afterC.native.tick == tickBefore && mission.outcome() == enc::MissionOutcome::inProgress) {
+      softLocked = true;
+      stepError = "Simulation tick failed to advance at step " + std::to_string(t);
+      break;
+    }
+    ticksCompleted = t;
+
+    const auto curLiving = scanLiving(afterC);
+    for (const auto &[slot, rec] : prevLiving) {
+      if (curLiving.find(slot) == curLiving.end()) {
+        deaths.push_back({t, slot, rec.species, rec.owner, rec.isWizard});
+      }
+    }
+    prevLiving = curLiving;
+
+    const auto runnerSnap = mission.runner().snapshot();
+    for (std::size_t ei = 0; ei < scriptEvts.size() && ei < runnerSnap.slots.size(); ++ei) {
+      const auto &ev = scriptEvts[ei];
+      if (!ev.valid) continue;
+      const auto &sl = runnerSnap.slots[ei];
+      int curState = sl.completed ? 2 : (sl.postPauseRemaining > 0 ? 3 : (sl.prePauseRemaining >= 0 ? 1 : 0));
+      const std::uint32_t curActs = sl.actionsExecuted;
+      const int prevSt = (prevEvtState[ei] < 0) ? 0 : prevEvtState[ei];
+      if (prevEvtState[ei] < 0) {
+        prevEvtState[ei] = curState;
+        prevEvtActs[ei] = curActs;
+        if (curState == 0 && curActs == 0u) continue;
+      } else if (curState == prevEvtState[ei] && curActs == prevEvtActs[ei]) {
+        continue;
+      } else {
+        prevEvtState[ei] = curState;
+        prevEvtActs[ei] = curActs;
+      }
+      if (!firstEvtTrans) evtTransJson << ",\n";
+      firstEvtTrans = false;
+      evtTransJson << "    {\"tick\":" << t
+                   << ",\"index\":" << ev.id
+                   << ",\"eventType\":" << evtTypeEnumPe32(ev.type)
+                   << ",\"eventTypeName\":\"" << jsonEscape(assets::scenarioEventTypeName(ev.type)) << "\""
+                   << ",\"state\":" << curState
+                   << ",\"prevState\":" << prevSt
+                   << ",\"actionsExecuted\":" << curActs
+                   << "}";
+    }
+
+    if (t == ticks || (t % 10u) == 0u)
+      appendSimSnap(t);
+    if (mission.outcome() != enc::MissionOutcome::inProgress)
+      break;
+  }
+
+  const auto endSnap = captureSemanticSnapshot(mission);
+  std::vector<std::int32_t> newItems;
+  for (std::int32_t id : mission.gainedItems()) {
+    if (startItems.count(id) == 0u)
+      newItems.push_back(id);
+  }
+  std::vector<std::uint32_t> newIngredients;
+  for (std::uint32_t id : mission.awardedIngredients()) {
+    if (startIngredients.count(id) == 0u)
+      newIngredients.push_back(id);
+  }
+
+  std::ofstream outFile;
+  std::ostream *os = &std::cout;
+  if (!outPath.empty()) {
+    if (outPath.has_parent_path())
+      fs::create_directories(outPath.parent_path());
+    outFile.open(outPath);
+    if (!outFile)
+      throw std::runtime_error("Cannot open output file: " + outPath.string());
+    os = &outFile;
+  }
+
+  *os << "{\n";
+  *os << "  \"mode\": \"native_sav_replay\",\n";
+  *os << "  \"savPath\": \"" << jsonEscape(savPath.string()) << "\",\n";
+  *os << "  \"realm\": \"" << jsonEscape(loaded.realm) << "\",\n";
+  *os << "  \"regionId\": " << loaded.regionId << ",\n";
+  *os << "  \"regionName\": \"" << jsonEscape(loaded.regionName) << "\",\n";
+  *os << "  \"ticksRequested\": " << ticks << ",\n";
+  *os << "  \"ticksCompleted\": " << ticksCompleted << ",\n";
+  *os << "  \"savImport\": {"
+      << "\"realm\":\"" << jsonEscape(importReport.realm) << "\""
+      << ",\"regionId\":" << importReport.regionId
+      << ",\"mapPath\":\"" << jsonEscape(importReport.mapPath) << "\""
+      << ",\"prngSeed\":" << importReport.prngSeed
+      << ",\"restoredWizards\":" << importReport.restoredWizards
+      << ",\"restoredCreatures\":" << importReport.restoredCreatures
+      << ",\"skippedDeadCreatures\":" << importReport.skippedDeadCreatures
+      << ",\"skippedUnplacedCreatures\":" << importReport.skippedUnplacedCreatures
+      << ",\"restoredFlags\":" << importReport.restoredFlags
+      << ",\"restoredCompletedRegions\":" << importReport.restoredCompletedRegions
+      << ",\"playerHealth\":" << importReport.playerHealth
+      << ",\"playerMaxHealth\":" << importReport.playerMaxHealth
+      << ",\"playerManaFp8\":" << importReport.playerManaFp8
+      << ",\"playerMaxMana\":" << importReport.playerMaxMana
+      << ",\"savCreatureCount\":" << savedWorld.creatures.size()
+      << ",\"savLivingCount\":" << savLivingCount
+      << ",\"savWizardCount\":" << savWizardCount
+      << "},\n";
+  *os << "  \"startState\": ";
+  writeSemanticSnapshotJson(*os, startSnap);
+  *os << ",\n";
+  *os << "  \"endState\": ";
+  writeSemanticSnapshotJson(*os, endSnap);
+  *os << ",\n";
+  *os << "  \"deltas\": {"
+      << "\"playerHpDelta\":" << (std::int64_t(endSnap.playerHp) - std::int64_t(startSnap.playerHp))
+      << ",\"playerManaFp8Delta\":" << (std::int64_t(endSnap.playerManaFp8) - std::int64_t(startSnap.playerManaFp8))
+      << ",\"experienceDelta\":" << (endSnap.totalExperience - startSnap.totalExperience)
+      << ",\"livingDelta\":" << (std::int64_t(endSnap.livingCreatures) - std::int64_t(startSnap.livingCreatures))
+      << ",\"doorsOpenedDelta\":" << (std::int64_t(endSnap.openDoors) - std::int64_t(startSnap.openDoors))
+      << ",\"portalsOpenedDelta\":" << (std::int64_t(endSnap.openPortals) - std::int64_t(startSnap.openPortals))
+      << ",\"deathsCount\":" << deaths.size()
+      << ",\"doorEventsCount\":" << (mission.doorEventHistory().size() - startDoorEvents)
+      << "},\n";
+  *os << "  \"healthChecks\": {"
+      << "\"softLocked\":" << (softLocked ? "true" : "false")
+      << ",\"stepError\":\"" << jsonEscape(stepError) << "\""
+      << ",\"outcome\":\"" << missionOutcomeName(mission.outcome()) << "\""
+      << ",\"defeatReason\":\"" << jsonEscape(mission.defeatReason()) << "\""
+      << "},\n";
+  *os << "  \"deaths\": [\n";
+  for (std::size_t i = 0; i < deaths.size(); ++i) {
+    if (i) *os << ",\n";
+    *os << "    {\"tick\":" << deaths[i].tick
+        << ",\"slot\":" << deaths[i].slot
+        << ",\"species\":" << deaths[i].species
+        << ",\"owner\":" << deaths[i].owner
+        << ",\"isWizard\":" << (deaths[i].isWizard ? "true" : "false") << "}";
+  }
+  *os << "\n  ],\n";
+  *os << "  \"pickups\": {\"newItems\":[";
+  for (std::size_t i = 0; i < newItems.size(); ++i) {
+    if (i) *os << ",";
+    *os << newItems[i];
+  }
+  *os << "],\"newIngredients\":[";
+  for (std::size_t i = 0; i < newIngredients.size(); ++i) {
+    if (i) *os << ",";
+    *os << newIngredients[i];
+  }
+  *os << "]},\n";
+  *os << "  \"doors\": [\n";
+  for (std::size_t i = 0; i < mission.doors().doors().size(); ++i) {
+    const auto &d = mission.doors().doors()[i];
+    if (i) *os << ",\n";
+    *os << "    {\"id\":" << d.id
+        << ",\"state\":\"" << game::doorStateName(d.state) << "\"}";
+  }
+  *os << "\n  ],\n";
+  *os << "  \"portals\": [\n";
+  for (std::size_t i = 0; i < mission.portals().size(); ++i) {
+    const auto &p = mission.portals()[i];
+    if (i) *os << ",\n";
+    *os << "    {\"eventId\":" << p.eventId
+        << ",\"open\":" << (p.open ? "true" : "false")
+        << ",\"cell\":[" << p.arenaPosition.x << "," << p.arenaPosition.y << "," << p.arenaPosition.z << "]}";
+  }
+  *os << "\n  ],\n";
+  *os << "  \"dialogues\": [\n";
+  for (std::size_t i = 0; i < mission.dialogueHistory().size(); ++i) {
+    const auto &d = mission.dialogueHistory()[i];
+    if (i) *os << ",\n";
+    *os << "    {\"tick\":" << d.tick
+        << ",\"eventId\":" << d.eventId
+        << ",\"speakerName\":\"" << jsonEscape(d.action.speakerName) << "\""
+        << ",\"speech\":\"" << jsonEscape(d.action.speech) << "\"}";
+  }
+  *os << "\n  ],\n";
+  *os << "  \"commandsInjected\": [\n" << cmdsJson.str() << "\n  ],\n";
+  *os << "  \"evtTransitions\": [\n" << evtTransJson.str() << "\n  ],\n";
+  *os << "  \"simSnapshots\": [\n" << ticksJson.str() << "\n  ]\n";
+  *os << "}\n";
+  return 0;
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
   std::string mode;
   fs::path install;
+  fs::path savPath;
   std::string realm = "Celtic";
   std::int32_t regionId = 1;
   std::int32_t difficulty = 1;
   unsigned seed = 18u;
+  std::optional<std::string> explicitRealm;
+  std::optional<std::int32_t> explicitRegionId;
+  std::optional<std::int32_t> explicitDifficulty;
+  std::optional<unsigned> explicitSeed;
   unsigned dumpTick = 1u;
   unsigned ticks = 40u;
   unsigned commandDelayTicks = 0u;
@@ -1258,14 +1949,23 @@ int main(int argc, char **argv) try {
     } else if (arg == "--micro-diff" && i + 1 < argc) {
       mode = "micro-diff";
       install = argv[++i];
+    } else if (arg == "--sav-replay" && i + 1 < argc) {
+      mode = "sav-replay";
+      install = argv[++i];
+    } else if (arg == "--sav" && i + 1 < argc) {
+      savPath = argv[++i];
     } else if (arg == "--realm" && i + 1 < argc) {
       realm = argv[++i];
+      explicitRealm = realm;
     } else if (arg == "--region" && i + 1 < argc) {
       regionId = std::stoi(argv[++i]);
+      explicitRegionId = regionId;
     } else if (arg == "--difficulty" && i + 1 < argc) {
       difficulty = std::stoi(argv[++i]);
+      explicitDifficulty = difficulty;
     } else if (arg == "--seed" && i + 1 < argc) {
       seed = static_cast<unsigned>(std::stoul(argv[++i]));
+      explicitSeed = seed;
     } else if (arg == "--dump-tick" && i + 1 < argc) {
       dumpTick = static_cast<unsigned>(std::stoul(argv[++i]));
     } else if (arg == "--ticks" && i + 1 < argc) {
@@ -1288,10 +1988,11 @@ int main(int argc, char **argv) try {
     }
   }
 
-  if (mode.empty() || install.empty()) {
+  if (mode.empty() || install.empty() || (mode == "sav-replay" && savPath.empty())) {
     std::cerr << "Usage:\n"
               << "  native-pe32-parity-dump --init-dump <install> [--realm R --region N | --all-regions] [--out file.json]\n"
-              << "  native-pe32-parity-dump --micro-diff <install> --realm R --region N --seed S --ticks T [--commands cmd.txt] [--out file.json]\n";
+              << "  native-pe32-parity-dump --micro-diff <install> --realm R --region N --seed S --ticks T [--commands cmd.txt] [--out file.json]\n"
+              << "  native-pe32-parity-dump --sav-replay <install> --sav file.sav [--realm R --region N] [--ticks T] [--commands cmd.txt] [--out file.json]\n";
     return 2;
   }
 
@@ -1304,6 +2005,10 @@ int main(int argc, char **argv) try {
   if (mode == "init-dump") {
     return runInitDump(install, realm, regionId, difficulty, seed, dumpTick,
                        allRegions, scriptOverride, outPath);
+  }
+  if (mode == "sav-replay") {
+    return runSavReplay(install, savPath, explicitRealm, explicitRegionId, explicitDifficulty,
+                        explicitSeed, ticks, commandDelayTicks, scriptOverride, commandsPath, outPath);
   }
   return runMicroDiff(install, realm, regionId, difficulty, seed, ticks, commandDelayTicks,
                       scriptOverride, playerWzdOverride, commandsPath, outPath);

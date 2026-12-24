@@ -835,7 +835,7 @@ game::Bytes importOriginalBattleCheckpoint(
 
   if (savedCampaign.playerWizard.maxMana > 0) {
     opts.startingMana =
-        static_cast<unsigned>(std::clamp(savedCampaign.playerWizard.maxMana, 1, 200));
+        static_cast<unsigned>(std::clamp(savedCampaign.playerWizard.maxMana, 1, 1000));
   }
   if (!opts.talismans.has_value()) {
     opts.talismans = {

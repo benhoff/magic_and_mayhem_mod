@@ -134,6 +134,7 @@ enum OracleCmdKind {
   ORACLE_CMD_ATTACK = 4u,
   ORACLE_CMD_CAST = 5u,
   ORACLE_CMD_USE_ITEM = 6u,
+  ORACLE_CMD_SAVE = 7u,
 };
 
 struct OracleScriptCmd {
@@ -374,6 +375,13 @@ static void load_command_script(const char *path) {
       cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
       cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* actor slot */
       cmd.a1 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* inventory index */
+    } else if (token_eq(word, wlen, "save")) {
+      cmd.kind = ORACLE_CMD_SAVE;
+      cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
+      cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* milestone slot_id -> Save\ms_<id>.sav */
+      int wait_ok = 0;
+      int32_t wait_val = parse_i32_token(&p, &wait_ok);
+      cmd.a1 = (wait_ok && wait_val > 0) ? (uint32_t)wait_val : 0u; /* optional max quiet wait ticks */
     } else {
       ok = 0;
     }
@@ -915,11 +923,51 @@ static void put_u16_le(uint8_t *p, uint32_t v) {
   p[1] = (uint8_t)((v >> 8) & 0xffu);
 }
 
+static uint32_t count_in_flight_projectiles(void) {
+  uint32_t effects_base = read_u32_safe(0x00689498u);
+  uint32_t effect_cap = read_u32_safe(0x0068949cu);
+  uint32_t effect_hi = read_u32_safe(0x006898dcu);
+  if (effects_base < 0x00010000u || effect_cap == 0u || effect_cap > 8192u)
+    return 0u;
+  uint32_t limit = effect_hi;
+  if (limit > effect_cap)
+    limit = effect_cap;
+  if (limit > 512u)
+    limit = 512u;
+  uint32_t count = 0u;
+  for (uint32_t i = 0u; i < limit; ++i) {
+    uint32_t eptr = effects_base + i * 0x22eu;
+    if (read_u32_safe(eptr + 0x04u) == 0u)
+      continue;
+    uint32_t etype = read_u32_safe(eptr + 0x28u) & 0xffu;
+    switch (etype) {
+    case 1u:  /* STRAIGHTTHROW */
+    case 2u:  /* FIREBALL */
+    case 3u:  /* MISSILE / MAGIC SPHERE */
+    case 5u:  /* INDIRECTTHROW */
+    case 6u:  /* THROWCAST */
+    case 7u:  /* STRAIGHTCAST */
+    case 13u: /* EXPLODE */
+    case 21u: /* LIGHTNING */
+    case 30u: /* LOF_PARTICLE */
+    case 35u: /* METEOR_FALL */
+    case 36u: /* METEOR_EXPLODE */
+    case 41u: /* SUMMON_CREATURE */
+      ++count;
+      break;
+    default:
+      break;
+    }
+  }
+  return count;
+}
+
 static void dispatch_scheduled_commands(uint32_t tick) {
   if (g_cmd_count == 0u)
     return;
   typedef void (__attribute__((thiscall)) *SubmitFn)(void *, const void *);
   typedef void (__attribute__((thiscall)) *SeedFn)(void *, uint32_t);
+  typedef int (__attribute__((fastcall)) *WriteNamedSaveFn)(const char *, int);
   SubmitFn submit_cmd = (SubmitFn)0x00537bd0u;
 
   for (uint32_t i = 0u; i < g_cmd_count; ++i) {
@@ -932,8 +980,16 @@ static void dispatch_scheduled_commands(uint32_t tick) {
      * finalizing on tick 1 without re-running after tick 1 starts) so tick 1 draws
      * match native's pre-step tick-1 reseed bit-for-bit. */
     int pre_tick1_reseed = (cmd->kind == ORACLE_CMD_RESEED && cmd->tick == 1u && tick == 0u);
-    if (!pre_tick1_reseed && cmd->tick != tick)
+    uint32_t save_inflight = 0u;
+    if (cmd->kind == ORACLE_CMD_SAVE) {
+      if (tick < cmd->tick)
+        continue;
+      save_inflight = count_in_flight_projectiles();
+      if (save_inflight > 0u && tick < cmd->tick + cmd->a1)
+        continue; /* Defer until a quiet tick (no projectiles in flight) or wait deadline */
+    } else if (!pre_tick1_reseed && cmd->tick != tick) {
       continue;
+    }
     if (cmd->kind == ORACLE_CMD_RESEED && cmd->tick == 1u && tick == 1u) {
       cmd->executed = 1u;
       continue;
@@ -1049,13 +1105,40 @@ static void dispatch_scheduled_commands(uint32_t tick) {
         submit_cmd((void *)0x006a2898u, pkt);
         accepted = 1u;
       }
+    } else if (cmd->kind == ORACLE_CMD_SAVE) {
+      /* Chaos.exe SaveSystem::WriteNamedSave (0x004ea5a0, __fastcall: ecx=stem, edx=allowOverwrite).
+       * Verify expected prologue bytes (6a ff 68 5b) before invoking. */
+      if (read_u32_safe(0x004ea5a0u) == 0x5b68ff6au) {
+        char stem[32];
+        stem[0] = 'm'; stem[1] = 's'; stem[2] = '_';
+        uint32_t v = cmd->a0;
+        char rev[16];
+        uint32_t rlen = 0u;
+        if (v == 0u) {
+          rev[rlen++] = '0';
+        } else {
+          while (v > 0u && rlen < 12u) {
+            rev[rlen++] = (char)('0' + (v % 10u));
+            v /= 10u;
+          }
+        }
+        uint32_t pos = 3u;
+        while (rlen > 0u && pos < 28u)
+          stem[pos++] = rev[--rlen];
+        stem[pos] = 0;
+        WriteNamedSaveFn write_save = (WriteNamedSaveFn)0x004ea5a0u;
+        int rc = write_save(stem, 1);
+        accepted = (rc == 1) ? 1u : 0u;
+      }
     }
 
     struct OracleRecord crec;
     crec.kind = ORACLE_REC_CMD_INJECTED;
     crec.tick = tick;
     crec.a = (i & 0xffffu) | ((cmd->kind & 0xffffu) << 16);
-    crec.b = (cmd->a0 & 0xffffu) | ((cmd->a1 & 0xffffu) << 16);
+    crec.b = (cmd->kind == ORACLE_CMD_SAVE)
+                 ? ((cmd->a0 & 0xffffu) | ((save_inflight & 0xffffu) << 16))
+                 : ((cmd->a0 & 0xffffu) | ((cmd->a1 & 0xffffu) << 16));
     crec.c = cmd->a2;
     crec.d = cmd->a3 | (cmd->a4 << 16);
     crec.e = cmd->a6 | (cmd->a7 << 16);
