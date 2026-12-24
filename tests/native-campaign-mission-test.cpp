@@ -5186,6 +5186,18 @@ int main(int argc, char **argv) try {
         cw.inventory.push_back({2u, 118u, 0u, 0u, 0u, 1u, 1u});
         sw.creatures.push_back(cw);
 
+        // Non-ordinary flying creature (Dragon, species 18): must NOT desync
+        // Runtime::project generation identity or combat.cpp encounter experience.
+        mnm::assets::SavedWorldCreature dragon{};
+        dragon.creatureId = 7u;
+        dragon.speciesId = 18u;
+        dragon.tileX = std::min(dims.x - 2, pScr.x + 2);
+        dragon.tileY = pScr.y;
+        dragon.tileZ = std::min(dims.z - 2, pScr.z + 1);
+        dragon.health = 120;
+        dragon.owner = 1;
+        sw.creatures.push_back(dragon);
+
         // 1 dropped relic (Tincal=99) + 1 Mana Sprite (19)
         mnm::assets::SavedWorldObject wo1{};
         wo1.objectId = 0u;

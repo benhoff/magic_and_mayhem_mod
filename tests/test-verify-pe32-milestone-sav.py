@@ -148,11 +148,109 @@ def test_semantic_assertions_pass_and_fail():
     assert ev_organic["ok"]
 
 
+def test_objectives_profile_and_assertions():
+    m = _load_mod()
+    objs = m.resolve_region_specs("objectives", None)
+    assert len(objs) == 4, f"expected 4 flagship objective regions, got {len(objs)}"
+    assert {(r.realm, r.region_id) for r in objs} == {
+        ("Medieval", 15),
+        ("Greek", 10),
+        ("Greek", 4),
+        ("Celtic", 1),
+    }
+
+    r15 = m.resolve_region_specs("objectives", "Medieval:15", profile="objectives")[0]
+    script, sched = m.build_wine_command_script(
+        r15,
+        player_cell=(50, 52, 1),
+        map_dims=[100, 100, 16],
+        milestone_ticks=[15, 80, 235],
+        quiet_wait=8,
+        window_ticks=50,
+        profile="objectives",
+        areas={
+            "MM00 At B South Door": [49, 55, 1],
+            "MM00 At B East Door": [55, 49, 1],
+        },
+    )
+    assert len(sched) == 3
+    assert "move 27 0 49 55 1" in script
+    assert "move 92 0 55 49 1" in script
+    assert sched[1]["objectiveChecks"]["minRestoredOpenDoors"] == 1
+    assert sched[2]["objectiveChecks"]["minRestoredOpenDoors"] == 2
+
+    # Objective assertion passes when open doors, portals, diplomacy flip, and no-refire match
+    wine_win = {
+        "startPlayer": {"active": True, "hp": 200, "manaFp8": 100 * 256},
+        "endPlayer": {"active": True, "hp": 195, "manaFp8": 90 * 256},
+        "playerHpDelta": -5,
+        "playerManaFp8Delta": -10 * 256,
+        "deaths": [],
+        "priorCompletedEvts": [2, 38, 156],
+        "windowEvts": [154],
+        "windowPortals": [],
+    }
+    native_ok = {
+        "ticksRequested": 95,
+        "ticksCompleted": 95,
+        "savImport": {
+            "restoredWizards": 2,
+            "restoredCreatures": 10,
+            "restoredOpenDoors": 1,
+            "restoredPortals": 1,
+            "restoredDiplomacyPairs": 20,
+            "restoredCompletedEvents": 12,
+            "skippedUnplacedCreatures": 0,
+            "savLivingCount": 12,
+            "savWizardCount": 2,
+        },
+        "startState": {"playerActive": True, "playerHp": 200, "playerMaxHp": 200, "playerManaFp8": 100 * 256, "playerMaxMana": 325},
+        "endState": {"playerActive": True, "playerHp": 195, "playerMaxHp": 200, "playerManaFp8": 90 * 256, "playerMaxMana": 325},
+        "deltas": {"playerHpDelta": -5, "playerManaFp8Delta": -10 * 256, "experienceDelta": 0, "doorsOpenedDelta": 1},
+        "healthChecks": {"softLocked": False, "stepError": "", "outcome": "inProgress", "defeatReason": ""},
+        "diplomacy": {"startHostile": ["Cornelius:Redcap_King"], "endHostile": ["Cornelius:Redcap_King"]},
+        "deaths": [],
+        "pickups": {"newItems": [], "newIngredients": []},
+        "portals": [{"eventId": 2, "open": True}],
+        "dialogues": [],
+        "evtTransitions": [{"tick": 40, "index": 154}],
+    }
+    res_ok = m.evaluate_semantic_assertions(
+        wine_win,
+        native_ok,
+        objective_checks={
+            "minRestoredOpenDoors": 1,
+            "minRestoredPortals": 1,
+            "expectHostilePairIfPriorEvt": [38, "Cornelius:Redcap_King"],
+            "forbidRefireEvtsIfPrior": [2, 156],
+        },
+    )
+    assert res_ok["ok"], f"expected objective PASS, got {res_ok}"
+
+    # Refiring prior EVT 156 or losing diplomacy flip must FAIL
+    native_bad = dict(native_ok)
+    native_bad["diplomacy"] = {"startHostile": [], "endHostile": []}
+    native_bad["evtTransitions"] = [{"tick": 1, "index": 156}]
+    res_bad = m.evaluate_semantic_assertions(
+        wine_win,
+        native_bad,
+        objective_checks={
+            "minRestoredOpenDoors": 2,
+            "expectHostilePairIfPriorEvt": [38, "Cornelius:Redcap_King"],
+            "forbidRefireEvtsIfPrior": [156],
+        },
+    )
+    assert not res_bad["ok"]
+    obj_chk = [c for c in res_bad["checks"] if c["name"] == "objective_state_parity"][0]
+    assert obj_chk["status"] == "FAIL" and len(obj_chk["metrics"]["issues"]) == 3
+
+
 def main() -> int:
     test_tier_catalog()
     test_command_script_and_rebasing()
     test_semantic_assertions_pass_and_fail()
-    print("test-verify-pe32-milestone-sav.py: ALL PASS (3/3)")
+    test_objectives_profile_and_assertions()
+    print("test-verify-pe32-milestone-sav.py: ALL PASS (4/4)")
     return 0
 
 

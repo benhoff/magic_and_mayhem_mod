@@ -563,6 +563,53 @@ void writeRegionInitStateJson(std::ostream &os,
   }
   os << "\n    ],\n";
 
+  // Registered doors
+  os << "    \"doors\": [\n";
+  for (std::size_t di = 0; di < mission.doors().doors().size(); ++di) {
+    const auto &d = mission.doors().doors()[di];
+    if (di) os << ",\n";
+    const int cx = (d.minCorner.x + d.maxCorner.x) / 2;
+    const int cy = (d.minCorner.y + d.maxCorner.y) / 2;
+    const int cz = d.minCorner.z;
+    os << "      {\"id\":" << d.id
+       << ",\"name\":\"" << jsonEscape(d.name) << "\""
+       << ",\"cell\":[" << cx << "," << cy << "," << cz << "]"
+       << ",\"locked\":" << (d.lockMode == game::DoorLockMode::keyObject ? "true" : "false")
+       << ",\"open\":" << (d.state == game::DoorState::open ? "true" : "false")
+       << "}";
+  }
+  os << "\n    ],\n";
+
+  // Named EVT areas referenced by the script
+  {
+    std::set<std::string> areaNames;
+    auto addOpt = [&](const std::optional<std::string> &s) {
+      if (s && !s->empty()) areaNames.insert(*s);
+    };
+    for (const auto &ev : script.events) {
+      if (!ev.valid) continue;
+      addOpt(ev.conditions.dependentLocation);
+      addOpt(ev.conditions.triggerLocation);
+      addOpt(ev.deployment.deploymentLocation);
+      addOpt(ev.trap.trapTargetLocation);
+      addOpt(ev.trap.sourceLocation);
+      addOpt(ev.command.destinationLocation);
+      addOpt(ev.portal.portalLocation);
+    }
+    const auto dims = c.world.dimensions;
+    os << "    \"areas\": {\n";
+    bool firstArea = true;
+    for (const auto &aname : areaNames) {
+      const auto boxes = loaded.areas.findAreas(aname);
+      if (boxes.empty()) continue;
+      const auto ctr = boxes.front().center(dims.x, dims.y);
+      if (!firstArea) os << ",\n";
+      firstArea = false;
+      os << "      \"" << jsonEscape(aname) << "\":[" << ctr.x << "," << ctr.y << "," << ctr.z << "]";
+    }
+    os << "\n    },\n";
+  }
+
   // EVT events
   os << "    \"events\": [\n";
   for (std::size_t ui = 0; ui < uniqueEvtIndices.size(); ++ui) {
@@ -1643,6 +1690,19 @@ int runSavReplay(const fs::path &install,
   importReport.realm = loaded.realm;
   importReport.regionId = loaded.regionId;
 
+  auto captureHostilePairs = [](const enc::CampaignMissionSession &m) {
+    std::vector<std::string> out;
+    const auto &dip = m.runner().diplomacy();
+    const auto &names = dip.armyNames();
+    for (std::size_t i = 0; i < names.size(); ++i) {
+      for (std::size_t j = i + 1; j < names.size(); ++j) {
+        if (dip.areHostile(names[i], names[j]))
+          out.push_back(names[i] + ":" + names[j]);
+      }
+    }
+    return out;
+  };
+  const auto startHostilePairs = captureHostilePairs(mission);
   const auto startSnap = captureSemanticSnapshot(mission);
   const auto startItems = mission.gainedItems();
   const auto startIngredients = mission.awardedIngredients();
@@ -2003,6 +2063,7 @@ int runSavReplay(const fs::path &install,
   }
 
   const auto endSnap = captureSemanticSnapshot(mission);
+  const auto endHostilePairs = captureHostilePairs(mission);
   std::vector<std::int32_t> newItems;
   for (std::int32_t id : mission.gainedItems()) {
     if (startItems.count(id) == 0u)
@@ -2081,8 +2142,20 @@ int runSavReplay(const fs::path &install,
       << "\"softLocked\":" << (softLocked ? "true" : "false")
       << ",\"stepError\":\"" << jsonEscape(stepError) << "\""
       << ",\"outcome\":\"" << missionOutcomeName(mission.outcome()) << "\""
+      << ",\"playerExitedPortal\":" << (mission.playerExitedViaPortal() ? "true" : "false")
       << ",\"defeatReason\":\"" << jsonEscape(mission.defeatReason()) << "\""
       << "},\n";
+  *os << "  \"diplomacy\": {\"startHostile\":[";
+  for (std::size_t i = 0; i < startHostilePairs.size(); ++i) {
+    if (i) *os << ",";
+    *os << "\"" << jsonEscape(startHostilePairs[i]) << "\"";
+  }
+  *os << "],\"endHostile\":[";
+  for (std::size_t i = 0; i < endHostilePairs.size(); ++i) {
+    if (i) *os << ",";
+    *os << "\"" << jsonEscape(endHostilePairs[i]) << "\"";
+  }
+  *os << "]},\n";
   *os << "  \"deaths\": [\n";
   for (std::size_t i = 0; i < deaths.size(); ++i) {
     if (i) *os << ",\n";

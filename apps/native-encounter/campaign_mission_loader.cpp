@@ -778,12 +778,23 @@ CampaignMissionSession::applyOriginalSavedWorld(
       const int nativeOwner = resolveNativeOwner(sc.owner, armyName);
       const auto &sp = spIt->second;
       auto &actor = c.world.creatures[chosenSlot];
-      if (chosenSlot < c.generations.size())
+
+      applyLoadedSpeciesToActor(c, chosenSlot, nativeOwner, sp);
+      const bool plannerSummonEligible =
+          cs::isOrdinaryCombatType(actor.ai.type) && actor.ai.kind == 1;
+      const auto targetCell = toArenaTarget(sc);
+      const auto stand = findLegalStandNear(c, actor, targetCell, actor.ai.flying != 0);
+      if (!stand) {
+        actor.ai.active = false;
+        actor.ai.health = 0;
+        ++report.skippedUnplacedCreatures;
+        continue;
+      }
+      if (plannerSummonEligible && chosenSlot < c.generations.size())
         ++c.generations[chosenSlot];
       const std::uint32_t chosenGen =
           chosenSlot < c.generations.size() ? c.generations[chosenSlot] : 1u;
 
-      applyLoadedSpeciesToActor(c, chosenSlot, nativeOwner, sp);
       if (c.native.ownerVisibility &&
           chosenSlot < c.native.ownerVisibility->definitions.size()) {
         c.native.ownerVisibility->definitions[chosenSlot] = sp.sight;
@@ -801,15 +812,6 @@ CampaignMissionSession::applyOriginalSavedWorld(
       resetCombatSlot(c, chosenSlot, sp.maximumHealth);
       // Dynamic summon slots preserve a.ai.maximumHealth == sp.maximumHealth.
       actor.ai.health = std::clamp(static_cast<unsigned>(sc.health), 1u, actor.ai.maximumHealth);
-
-      const auto targetCell = toArenaTarget(sc);
-      const auto stand = findLegalStandNear(c, actor, targetCell, actor.ai.flying != 0);
-      if (!stand) {
-        actor.ai.active = false;
-        actor.ai.health = 0;
-        ++report.skippedUnplacedCreatures;
-        continue;
-      }
       actor.ai.active = true;
       actor.ai.position = *stand;
       actor.ai.home = *stand;
@@ -844,8 +846,6 @@ CampaignMissionSession::applyOriginalSavedWorld(
       if (c.native.wizards && chosenSlot < c.native.wizards->admission.direction.size())
         c.native.wizards->admission.direction[chosenSlot] = dir8;
 
-      const bool plannerSummonEligible =
-          cs::isOrdinaryCombatType(actor.ai.type) && actor.ai.kind == 1;
       if (plannerSummonEligible) {
         if (c.native.worldSummonGenerations && chosenSlot < c.native.worldSummonGenerations->size())
           (*c.native.worldSummonGenerations)[chosenSlot] = chosenGen;

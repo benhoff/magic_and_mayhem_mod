@@ -80,6 +80,9 @@ class MilestoneRegionSpec:
         (86, "move_toward_pop", (3,)),
         (106, "stop", ()),
     )
+    # Optional per-slot action schedules & objective assertions used by --profile objectives.
+    objective_slot_actions: tuple[tuple[tuple[int, str, tuple[Any, ...]], ...], ...] = ()
+    objective_slot_checks: tuple[dict[str, Any], ...] = ()
 
     @property
     def key(self) -> str:
@@ -257,12 +260,168 @@ TIER2_REGIONS: tuple[MilestoneRegionSpec, ...] = (
 )
 
 ALL_MILESTONE_REGIONS: tuple[MilestoneRegionSpec, ...] = TIER1_REGIONS + TIER2_REGIONS
+
+# Deep flagship objective scenarios (doors, open portals, arena boss collapse,
+# mid-battle diplomacy flip, boss active + ambush/bridge progression).
+OBJECTIVE_REGIONS: tuple[MilestoneRegionSpec, ...] = (
+    MilestoneRegionSpec(
+        tier=0,
+        realm="Medieval",
+        region_id=15,
+        name="Anglesey (Doors + Open Portal)",
+        focus="pressure-plate South & East doors (EVT 156/154) + open exit portal (EVT 2)",
+        difficulty=1,
+        seed=315,
+        milestone_ticks_override=(15, 80, 235),
+        quiet_wait_override=8,
+        window_ticks_override=50,
+        objective_slot_actions=(
+            (
+                (2, "move_area_cell", ("MM00 At B South Door",)),
+                (40, "cast_buff", (74,)),
+            ),
+            (
+                (2, "move_area_cell", ("MM00 At B East Door",)),
+                (38, "move_area_cell", ("MM00 At B East Door",)),
+            ),
+            (
+                (6, "cast_buff", (41,)),
+                (22, "cast_hostile", (71,)),
+                (42, "stop", ()),
+            ),
+        ),
+        objective_slot_checks=(
+            {"minRestoredPortals": 1},
+            {
+                "minRestoredOpenDoors": 1,
+                "minRestoredPortals": 1,
+                "forbidRefireEvtsIfPrior": [2, 156],
+            },
+            {
+                "minRestoredOpenDoors": 2,
+                "minRestoredPortals": 1,
+                "forbidRefireEvtsIfPrior": [2, 154, 156],
+            },
+        ),
+    ),
+    MilestoneRegionSpec(
+        tier=0,
+        realm="Greek",
+        region_id=10,
+        name="Attica (Boss + Cell Door Collapse)",
+        focus="GV62 Cell Two Door collapse (EVT 15) + Heracles arena combat + strictAreaZ",
+        difficulty=1,
+        seed=210,
+        milestone_ticks_override=(25, 190),
+        quiet_wait_override=15,
+        window_ticks_override=120,
+        objective_slot_actions=(
+            (
+                (4, "cast_buff", (74,)),
+                (16, "summon_near", (1, -1, 0)),
+                (28, "move_area_cell", ("GV62 Cell Two Door",)),
+                (50, "cast_hostile", (71,)),
+                (76, "cast_hostile", (73,)),
+                (100, "cast_hostile", (71,)),
+            ),
+            (
+                (8, "cast_buff", (41,)),
+                (22, "summon_near", (1, 0, -1)),
+                (42, "cast_hostile", (71,)),
+                (72, "cast_hostile", (73,)),
+                (105, "stop", ()),
+            ),
+        ),
+        objective_slot_checks=(
+            {"minRestoredWizards": 2},
+            {
+                "minRestoredOpenDoors": 1,
+                "forbidRefireEvtsIfPrior": [15],
+            },
+        ),
+    ),
+    MilestoneRegionSpec(
+        tier=0,
+        realm="Greek",
+        region_id=4,
+        name="Delphi (Mid-Battle Diplomacy Flip)",
+        focus="march onto GV09 Redcap Pop (EVT 38) flipping Redcap_King friendly -> hostile",
+        difficulty=1,
+        seed=204,
+        milestone_ticks_override=(15, 340),
+        quiet_wait_override=6,
+        window_ticks_override=95,
+        objective_slot_actions=(
+            (
+                (2, "move_area_cell", ("GV09 Redcap Pop",)),
+                (80, "move_area_cell", ("GV09 Redcap Pop",)),
+            ),
+            (
+                (8, "cast_buff", (74,)),
+                (26, "cast_hostile", (71,)),
+                (52, "summon_near", (1, 0, 1)),
+                (82, "stop", ()),
+            ),
+        ),
+        objective_slot_checks=(
+            {
+                "minRestoredDiplomacyPairs": 20,
+                "expectStartFriendlyPair": "Cornelius:Redcap_King",
+            },
+            {
+                "minRestoredDiplomacyPairs": 20,
+                "expectHostilePairIfPriorEvt": [38, "Cornelius:Redcap_King"],
+                "forbidRefireEvtsIfPrior": [38],
+            },
+        ),
+    ),
+    MilestoneRegionSpec(
+        tier=0,
+        realm="Celtic",
+        region_id=1,
+        name="Forest of Pain (Boss Active + Ambush/Bridge)",
+        focus="difficulty-3 Camulos live (EVT 25) + Redcap ambush clear + CF52 PoP/Bridge",
+        difficulty=3,
+        seed=101,
+        milestone_ticks_override=(20, 170),
+        quiet_wait_override=12,
+        window_ticks_override=120,
+        objective_slot_actions=(
+            (
+                (4, "cast_hostile", (71,)),
+                (18, "summon_near", (1, -1, -1)),
+                (36, "cast_hostile", (71,)),
+                (54, "move_area_cell", ("CF52 PoP",)),
+                (96, "move_area_cell", ("CF52 Bridge Trigger",)),
+            ),
+            (
+                (8, "cast_buff", (41,)),
+                (22, "summon_near", (1, 1, 0)),
+                (44, "cast_hostile", (71,)),
+                (68, "move_area_cell", ("CF54 PoP",)),
+                (108, "stop", ()),
+            ),
+        ),
+        objective_slot_checks=(
+            {"minRestoredWizards": 2},
+            {"minRestoredWizards": 2, "minCompletedEvents": 3},
+        ),
+    ),
+)
+
 REGION_BY_PAIR: dict[tuple[str, int], MilestoneRegionSpec] = {
     (r.realm.lower(), r.region_id): r for r in ALL_MILESTONE_REGIONS
 }
+OBJECTIVE_BY_PAIR: dict[tuple[str, int], MilestoneRegionSpec] = {
+    (r.realm.lower(), r.region_id): r for r in OBJECTIVE_REGIONS
+}
 
 
-def resolve_region_specs(tier: str, explicit_regions: str | None) -> list[MilestoneRegionSpec]:
+def resolve_region_specs(
+    tier: str, explicit_regions: str | None, profile: str = "active"
+) -> list[MilestoneRegionSpec]:
+    t = tier.strip().lower()
+    use_obj = (t == "objectives") or (profile == "objectives")
     if explicit_regions:
         out: list[MilestoneRegionSpec] = []
         for tok in explicit_regions.split(","):
@@ -274,21 +433,26 @@ def resolve_region_specs(tier: str, explicit_regions: str | None) -> list[Milest
             realm_s, rid_s = tok.split(":", 1)
             realm = realm_s.strip().capitalize()
             rid = int(rid_s.strip())
-            spec = REGION_BY_PAIR.get((realm.lower(), rid))
+            spec = (
+                OBJECTIVE_BY_PAIR.get((realm.lower(), rid))
+                if use_obj
+                else None
+            ) or REGION_BY_PAIR.get((realm.lower(), rid))
             if spec is None:
                 spec = MilestoneRegionSpec(
                     tier=0, realm=realm, region_id=rid, name=f"{realm} R{rid}", focus="custom"
                 )
             out.append(spec)
         return out
-    t = tier.strip().lower()
+    if t == "objectives":
+        return list(OBJECTIVE_REGIONS)
     if t == "1":
         return list(TIER1_REGIONS)
     if t == "2":
         return list(TIER2_REGIONS)
     if t == "all":
         return list(ALL_MILESTONE_REGIONS)
-    raise ValueError(f"Unsupported --tier '{tier}'; expected 1, 2, or all")
+    raise ValueError(f"Unsupported --tier '{tier}'; expected 1, 2, all, or objectives")
 
 
 def _clamp_cell(x: int, y: int, z: int, dims: list[int]) -> tuple[int, int, int]:
@@ -336,9 +500,11 @@ def build_wine_command_script(
     profile: str = "active",
     nearest_hostile_cell: tuple[int, int, int] | None = None,
     nearest_pop_cell: tuple[int, int, int] | None = None,
+    areas: dict[str, list[int]] | None = None,
 ) -> tuple[str, list[dict[str, Any]]]:
     """Generate a Wine MnmOracle command script with quiet milestone saves and window actions.
 
+    profile="objectives" runs per-slot objective schedules targeting named EVT areas/doors/bosses;
     profile="active" issues region-tailored combat/summon/buff/movement orders using live
     `-1`/`-2` coord resolution; profile="walk" issues lightweight movement + stop orders.
     """
@@ -348,12 +514,22 @@ def build_wine_command_script(
     ]
     px, py, pz = player_cell
     scheduled: list[dict[str, Any]] = []
-    actions = spec.active_window_actions if profile == "active" else spec.window_actions
+    areas_lower: dict[str, list[int]] = {k.lower(): v for k, v in (areas or {}).items()}
+    default_actions = spec.active_window_actions if profile in ("active", "objectives") else spec.window_actions
 
     for slot_id, base_tick in enumerate(milestone_ticks):
         lines.append(f"save {base_tick} {slot_id} {max(0, quiet_wait)}")
         action_base = base_tick + max(2, quiet_wait + 2)
         win_cmds: list[dict[str, Any]] = []
+        if profile == "objectives" and slot_id < len(spec.objective_slot_actions):
+            actions = spec.objective_slot_actions[slot_id]
+        else:
+            actions = default_actions
+        obj_checks = (
+            dict(spec.objective_slot_checks[slot_id])
+            if profile == "objectives" and slot_id < len(spec.objective_slot_checks)
+            else {}
+        )
         for offset, kind, params in actions:
             if offset >= window_ticks:
                 continue
@@ -361,6 +537,15 @@ def build_wine_command_script(
             if kind == "move_rel":
                 dx, dy = int(params[0]), int(params[1])
                 tx, ty, tz = _clamp_cell(px + dx, py + dy, pz, map_dims)
+                lines.append(f"move {abs_tick} 0 {tx} {ty} {tz}")
+                win_cmds.append({"absTick": abs_tick, "kind": "move", "args": [0, tx, ty, tz]})
+            elif kind == "move_area_cell":
+                area_name = str(params[0])
+                cell = areas_lower.get(area_name.lower())
+                if cell and len(cell) >= 3:
+                    tx, ty, tz = _clamp_cell(int(cell[0]), int(cell[1]), int(cell[2]), map_dims)
+                else:
+                    tx, ty, tz = _clamp_cell(px + 2, py, pz, map_dims)
                 lines.append(f"move {abs_tick} 0 {tx} {ty} {tz}")
                 win_cmds.append({"absTick": abs_tick, "kind": "move", "args": [0, tx, ty, tz]})
             elif kind == "move_toward_hostile":
@@ -400,6 +585,7 @@ def build_wine_command_script(
                 "quietWait": quiet_wait,
                 "windowTicks": window_ticks,
                 "profile": profile,
+                "objectiveChecks": obj_checks,
                 "commands": win_cmds,
             }
         )
@@ -537,6 +723,7 @@ def evaluate_semantic_assertions(
     hp_rel_tol: float = 0.30,
     mana_abs_tol: int = 45,
     mana_rel_tol: float = 0.35,
+    objective_checks: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Evaluate semantic (non-tick-exact) assertions on a milestone .sav replay window.
 
@@ -810,6 +997,98 @@ def evaluate_semantic_assertions(
         },
     )
 
+    # 8. Flagship objective-milestone assertions (doors, portals, diplomacy flips, no EVT refire)
+    if objective_checks:
+        obj_issues: list[str] = []
+        obj_notes: list[str] = []
+        prior_evts = set((wine_win or {}).get("priorCompletedEvts") or [])
+        n_win_evts = set(native_evts)
+        dip_info = native_rep.get("diplomacy") or {}
+        start_hostile = {
+            tuple(sorted(p.lower().split(":", 1)))
+            for p in (dip_info.get("startHostile") or [])
+            if ":" in p
+        }
+
+        def _norm_pair(pair_str: str) -> tuple[str, ...]:
+            parts = pair_str.lower().split(":", 1)
+            return tuple(sorted(parts))
+
+        if "minRestoredOpenDoors" in objective_checks:
+            want = int(objective_checks["minRestoredOpenDoors"])
+            got = int(imp.get("restoredOpenDoors", 0))
+            if got < want:
+                obj_issues.append(f"restoredOpenDoors={got} < {want}")
+            else:
+                obj_notes.append(f"openDoors={got}")
+        if "minRestoredPortals" in objective_checks:
+            want = int(objective_checks["minRestoredPortals"])
+            got = int(imp.get("restoredPortals", 0))
+            if got < want:
+                obj_issues.append(f"restoredPortals={got} < {want}")
+            else:
+                obj_notes.append(f"portals={got}")
+        if "minRestoredWizards" in objective_checks:
+            want = int(objective_checks["minRestoredWizards"])
+            got = int(imp.get("restoredWizards", 0))
+            if got < want:
+                obj_issues.append(f"restoredWizards={got} < {want}")
+            else:
+                obj_notes.append(f"wizards={got}")
+        if "minRestoredDiplomacyPairs" in objective_checks:
+            want = int(objective_checks["minRestoredDiplomacyPairs"])
+            got = int(imp.get("restoredDiplomacyPairs", 0))
+            if got < want:
+                obj_issues.append(f"restoredDiplomacyPairs={got} < {want}")
+            else:
+                obj_notes.append(f"dipPairs={got}")
+        if "minCompletedEvents" in objective_checks:
+            want = int(objective_checks["minCompletedEvents"])
+            got = int(imp.get("restoredCompletedEvents", 0))
+            if got < want:
+                obj_issues.append(f"restoredCompletedEvents={got} < {want}")
+            else:
+                obj_notes.append(f"doneEvts={got}")
+        if "expectStartFriendlyPair" in objective_checks:
+            pair_s = str(objective_checks["expectStartFriendlyPair"])
+            if _norm_pair(pair_s) in start_hostile:
+                obj_issues.append(f"expected {pair_s} friendly at save start, got hostile")
+            else:
+                obj_notes.append(f"friendly({pair_s})")
+        if "expectHostilePairIfPriorEvt" in objective_checks:
+            ev_id, pair_s = objective_checks["expectHostilePairIfPriorEvt"]
+            ev_id = int(ev_id)
+            if ev_id in prior_evts:
+                if _norm_pair(str(pair_s)) not in start_hostile:
+                    obj_issues.append(
+                        f"Wine fired EVT {ev_id} before save, expected {pair_s} hostile on restore"
+                    )
+                else:
+                    obj_notes.append(f"flippedHostile({pair_s}, EVT {ev_id})")
+            else:
+                obj_notes.append(f"EVT {ev_id} not yet prior")
+        if "forbidRefireEvtsIfPrior" in objective_checks:
+            refired = [
+                int(e)
+                for e in objective_checks["forbidRefireEvtsIfPrior"]
+                if int(e) in prior_evts and int(e) in n_win_evts
+            ]
+            if refired:
+                obj_issues.append(f"prior Wine events re-fired after .sav restore: {refired}")
+            else:
+                obj_notes.append("noPriorRefire")
+
+        add_check(
+            "objective_state_parity",
+            "FAIL" if obj_issues else "PASS",
+            "; ".join(obj_issues) if obj_issues else (", ".join(obj_notes) or "ok"),
+            {
+                "objectiveChecks": objective_checks,
+                "issues": obj_issues,
+                "notes": obj_notes,
+            },
+        )
+
     fail_count = sum(1 for c in checks if c["status"] == "FAIL")
     warn_count = sum(1 for c in checks if c["status"] == "WARN")
     return {
@@ -909,6 +1188,8 @@ def _find_region_init_layout(
         "mapDims": dims,
         "nearestHostileCell": nearest_hostile,
         "nearestPopCell": nearest_pop,
+        "areas": reg.get("areas") or {},
+        "doors": reg.get("doors") or [],
     }
 
 
@@ -947,6 +1228,7 @@ def capture_wine_milestones_for_region(
         profile=profile,
         nearest_hostile_cell=layout["nearestHostileCell"],
         nearest_pop_cell=layout["nearestPopCell"],
+        areas=layout.get("areas"),
     )
     (reg_dir / "wine_commands.txt").write_text(cmd_script, encoding="ascii")
 
@@ -1082,7 +1364,14 @@ def verify_cached_region(
         wine_win = extract_wine_window_summary(
             wine_trace, actual_tick, actual_tick + window_ticks
         )
-        eval_res = evaluate_semantic_assertions(wine_win, native_rep)
+        ms_obj_checks = ms.get("objectiveChecks") or (
+            dict(spec.objective_slot_checks[slot_id])
+            if ms.get("profile") == "objectives" and slot_id < len(spec.objective_slot_checks)
+            else None
+        )
+        eval_res = evaluate_semantic_assertions(
+            wine_win, native_rep, objective_checks=ms_obj_checks
+        )
         if not eval_res["ok"]:
             region_ok = False
         ms_results.append(
@@ -1158,7 +1447,7 @@ def main(argv: list[str] | None = None) -> int:
 
     for sub_name in ("run", "diff"):
         sp = sub.add_parser(sub_name)
-        sp.add_argument("--tier", default="all", choices=("1", "2", "all"))
+        sp.add_argument("--tier", default="all", choices=("1", "2", "all", "objectives"))
         sp.add_argument("--regions", default=None, help="Override regions, e.g. Greek:12,Medieval:15")
         sp.add_argument("--out", type=Path, default=Path("working/milestone-sav"))
         sp.add_argument("--clean-dir", type=Path, default=None)
@@ -1185,8 +1474,8 @@ def main(argv: list[str] | None = None) -> int:
             sp.add_argument(
                 "--profile",
                 default="active",
-                choices=("active", "walk"),
-                help="Action profile: 'active' (summons/buffs/combat casts/movement) or 'walk' (default: active)",
+                choices=("active", "walk", "objectives"),
+                help="Action profile: 'active', 'walk', or 'objectives' (flagship doors/bosses/diplomacy/portals)",
             )
             sp.add_argument("--timeout", type=int, default=120, help="Wine run timeout in seconds (1..120)")
             sp.add_argument("--workers", type=int, default=1, help="Parallel Wine workers (1..2)")
@@ -1224,7 +1513,10 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(eval_res, indent=2))
         return 0 if eval_res["ok"] else 1
 
-    specs = resolve_region_specs(args.tier, args.regions)
+    eff_profile = getattr(args, "profile", "objectives" if args.tier == "objectives" else "active")
+    if args.tier == "objectives" and args.cmd == "run" and eff_profile == "active":
+        eff_profile = "objectives"
+    specs = resolve_region_specs(args.tier, args.regions, profile=eff_profile)
     args.out.mkdir(parents=True, exist_ok=True)
 
     if args.cmd == "run":
@@ -1241,7 +1533,7 @@ def main(argv: list[str] | None = None) -> int:
                     milestone_ticks=milestone_ticks,
                     quiet_wait=args.quiet_wait,
                     window_ticks=args.window_ticks,
-                    profile=args.profile,
+                    profile=eff_profile,
                     clean_dir=args.clean_dir,
                     nocd_dir=args.nocd_dir,
                     dump_bin=args.dump_bin,
