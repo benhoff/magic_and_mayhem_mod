@@ -458,6 +458,46 @@ private:
   game::DoorActorProbe buildDoorActorProbe(unsigned actorSlot) const;
   void applyDoorStepResult(const game::DoorStepResult &step);
   void applyDoorTerrainDeltas(const std::vector<game::DoorTerrainDelta> &deltas);
+  bool isDynamicSavedPoolSlot(const cs::Continuation &c, unsigned slot,
+                              unsigned firstCreatureSlot) const;
+  void hydrateSavedCampaignFlagsAndRegions(
+      const assets::SavedCampaignProgress &savedCampaign,
+      OriginalBattleImportReport &report);
+  void restoreSavedActorInventory(cs::Continuation &c,
+                                  cs::model::AutonomousCreature &actor,
+                                  unsigned chosenSlot, int nativeOwner,
+                                  const assets::SavedWorldCreature &sc,
+                                  MissionActorBinding &binding,
+                                  OriginalBattleImportReport &report);
+  void restoreSavedWizards(
+      cs::Continuation &c, cs::model::OwnedCreatureCommands &commands,
+      const assets::SavedWorld &savedWorld,
+      const assets::SavedCampaignProgress &savedCampaign,
+      unsigned firstCreatureSlot,
+      const std::function<int(std::int32_t, std::string &)> &resolveNativeOwner,
+      const std::map<std::int32_t, const assets::SavedScriptCharacter *> &scriptCharById,
+      std::vector<MissionActorBinding> &newBindings,
+      OriginalBattleImportReport &report);
+  void restoreSavedCreatures(
+      cs::Continuation &c, cs::model::OwnedCreatureCommands &commands,
+      const assets::SavedWorld &savedWorld, unsigned firstCreatureSlot,
+      const std::function<int(std::int32_t, std::string &)> &resolveNativeOwner,
+      const std::map<std::int32_t, const assets::SavedScriptCharacter *> &scriptCharById,
+      std::vector<MissionActorBinding> &newBindings,
+      OriginalBattleImportReport &report);
+  void restoreSavedWorldObjects(cs::Continuation &c,
+                                const assets::SavedWorld &savedWorld,
+                                OriginalBattleImportReport &report);
+  void restoreSavedDoorStates(const assets::SavedWorld &savedWorld,
+                              OriginalBattleImportReport &report);
+  std::set<std::uint32_t> restoreSavedEventsAndDiplomacy(
+      const assets::SavedWorld &savedWorld,
+      const std::map<std::int32_t, std::string> &pe32OwnerName,
+      OriginalBattleImportReport &report);
+  void restoreSavedOpenPortals(
+      const assets::SavedWorld &savedWorld,
+      const std::set<std::uint32_t> &completedPortalEventIds,
+      OriginalBattleImportReport &report);
 
   Profile profile_;
   std::shared_ptr<const cs::Runtime> runtime_;
