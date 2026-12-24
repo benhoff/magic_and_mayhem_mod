@@ -195,7 +195,12 @@ target_compile_options(mnm-pe32-creature-status-fsm PRIVATE -Wall -Wextra -Werro
 add_library(mnm-pe32-lockstep STATIC simulation/pe32_lockstep.cpp)
 target_include_directories(mnm-pe32-lockstep PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(mnm-pe32-lockstep PRIVATE -Wall -Wextra -Werror -pedantic)
-add_library(mnm-pe32-los-projectile STATIC simulation/pe32_los_projectile.cpp)
+add_library(mnm-pe32-los-projectile STATIC
+    simulation/pe32_los_projectile.cpp
+    simulation/pe32_ballistic_solver.cpp
+    simulation/pe32_kinematics_pushback.cpp
+    simulation/pe32_blast_wave.cpp
+    simulation/pe32_terrain_placement_intel.cpp)
 target_include_directories(mnm-pe32-los-projectile PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(mnm-pe32-los-projectile PRIVATE -Wall -Wextra -Werror -pedantic)
 add_library(mnm-pe32-iso-drowning-speech STATIC simulation/pe32_iso_drowning_speech.cpp)
