@@ -584,11 +584,22 @@ def evaluate_semantic_assertions(
         if import_issues
         else (
             f"restored {imp.get('restoredWizards', 0)} wiz + "
-            f"{imp.get('restoredCreatures', 0)} creatures (savLiving={sav_living}, unplaced=0)"
+            f"{imp.get('restoredCreatures', 0)} creatures, "
+            f"{imp.get('restoredWorldObjects', 0)} objs, "
+            f"{imp.get('restoredPortals', 0)} portals, "
+            f"{imp.get('restoredOpenDoors', 0)} openDoors, "
+            f"{imp.get('restoredCompletedEvents', 0)} doneEvts "
+            f"(savLiving={sav_living}, unplaced=0)"
         ),
         {
             "savLiving": sav_living,
             "restoredTotal": restored_total,
+            "restoredWorldObjects": imp.get("restoredWorldObjects", 0),
+            "restoredPortals": imp.get("restoredPortals", 0),
+            "restoredOpenDoors": imp.get("restoredOpenDoors", 0),
+            "restoredUnlockedDoors": imp.get("restoredUnlockedDoors", 0),
+            "restoredCompletedEvents": imp.get("restoredCompletedEvents", 0),
+            "restoredActiveEvents": imp.get("restoredActiveEvents", 0),
             "unplaced": unplaced,
             "restoredFlags": imp.get("restoredFlags", 0),
         },

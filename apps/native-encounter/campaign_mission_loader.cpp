@@ -814,10 +814,221 @@ CampaignMissionSession::applyOriginalSavedWorld(
       b.lastScriptPosition = {sc.tileX, sc.tileY, sc.tileZ};
       newBindings.push_back(std::move(b));
     }
+
+    // 4. Restore active WorldObjects (ObjectManager::Save 0x00544ee0: relics, keys,
+    //    ingredients, Mana Sprites, food, chests, scrolls, Places of Power).
+    if (!savedWorld.worldObjects.empty() || !savedWorld.raw.empty()) {
+      c.native.worldObjects.clear();
+      c.native.activeManaSpriteCount = 0u;
+      knownActiveWorldObjects_.clear();
+      for (const auto &so : savedWorld.worldObjects) {
+        if (c.native.worldObjects.size() >= 128u)
+          break;
+        const game::Point scriptPos{
+            std::clamp(so.tileX, 0, std::max(0, dims.x - 1)),
+            std::clamp(so.tileY, 0, std::max(0, dims.y - 1)),
+            std::clamp(so.tileZ, 0, std::max(0, dims.z - 1)),
+        };
+        const auto pos = config_.coordTransform.toArena(scriptPos, dims.z);
+        const auto *spec = profile_.artifactCatalog.find(so.objectType);
+        cs::NativeWorldObject obj;
+        obj.active = true;
+        obj.objectType = so.objectType;
+        obj.position = pos;
+        if (so.objectType == 61u) {
+          obj.category = cs::NativeWorldObjectKind::manaArtifact;
+          obj.magnitude = 0u;
+        } else if (so.objectType <= 6u && so.objectType != 5u) {
+          obj.category = cs::NativeWorldObjectKind::food;
+          obj.magnitude = so.dataA > 0
+                              ? static_cast<unsigned>(so.dataA)
+                              : (spec && spec->healthRestore > 0
+                                     ? static_cast<unsigned>(spec->healthRestore)
+                                     : 40u);
+        } else if (so.objectType == 50u) {
+          obj.category = cs::NativeWorldObjectKind::chest;
+          obj.magnitude = (so.dataA >= 0 && so.dataA <= 122)
+                              ? (1000u + static_cast<unsigned>(so.dataA))
+                              : 0u;
+          if (so.dataB != -1) {
+            obj.health = static_cast<unsigned>(std::max(1, so.dataB));
+            obj.maximumHealth = 1u;
+            obj.owner = -1;
+          } else {
+            obj.health = 0u;
+            obj.maximumHealth = 1u;
+            obj.owner = 1; // Explicit unlocked sentinel for OpenChest (0x00468219)
+          }
+        } else if (so.objectType >= 53u && so.objectType <= 56u) {
+          obj.category = cs::NativeWorldObjectKind::manaArtifact;
+          obj.magnitude = so.dataA >= 0 ? static_cast<unsigned>(so.dataA)
+                                        : (so.objectType - 52u);
+        } else {
+          obj.category = cs::NativeWorldObjectKind::manaArtifact;
+          if (so.dataA > 0)
+            obj.magnitude = static_cast<unsigned>(so.dataA);
+          else if (spec && spec->manaRestore > 0)
+            obj.magnitude = static_cast<unsigned>(spec->manaRestore);
+          else if (so.charges > 0)
+            obj.magnitude = static_cast<unsigned>(so.charges);
+          else if (spec && spec->initialCharges > 0u)
+            obj.magnitude = spec->initialCharges;
+          else
+            obj.magnitude = 1u;
+          if (so.objectType == 19u)
+            ++c.native.activeManaSpriteCount;
+        }
+        encounter::addWorldObject(c, obj);
+        knownActiveWorldObjects_.insert(obj.id);
+        ++report.restoredWorldObjects;
+      }
+    }
   });
 
   if (!newBindings.empty())
     actors_ = std::move(newBindings);
+
+  // 5. Restore door open/closed/unlocked states from Map::Save (0x00501a60) cells.
+  {
+    const auto dims = session_.continuation().world.dimensions;
+    const std::size_t expectedCells =
+        (dims.x > 0 && dims.y > 0 && dims.z > 0)
+            ? static_cast<std::size_t>(dims.x) * static_cast<std::size_t>(dims.y) *
+                  static_cast<std::size_t>(dims.z)
+            : 0u;
+    if (expectedCells > 0u &&
+        savedWorld.mapWidth == static_cast<std::uint32_t>(dims.x) &&
+        savedWorld.mapHeight == static_cast<std::uint32_t>(dims.y) &&
+        savedWorld.mapDepth == static_cast<std::uint32_t>(dims.z) &&
+        savedWorld.mapCells.size() == expectedCells) {
+      game::DoorStepResult doorStep;
+      const auto existingDoors = doors_.doors();
+      for (const auto &door : existingDoors) {
+        const auto cells = door.occupiedCells();
+        if (cells.empty())
+          continue;
+        std::size_t validCount = 0u;
+        std::size_t openCellCount = 0u;
+        bool anyLockedFlag = false;
+        bool anyUnlockedFlag = false;
+        for (const auto &pt : cells) {
+          if (pt.x < 0 || pt.x >= dims.x || pt.y < 0 || pt.y >= dims.y ||
+              pt.z < 0 || pt.z >= dims.z)
+            continue;
+          const std::size_t idx =
+              (static_cast<std::size_t>(pt.z) * static_cast<std::size_t>(dims.y) +
+               static_cast<std::size_t>(pt.y)) *
+                  static_cast<std::size_t>(dims.x) +
+              static_cast<std::size_t>(pt.x);
+          const auto &mc = savedWorld.mapCells[idx];
+          ++validCount;
+          if (mc.tileKind == 0u && (mc.flags & 0x4000u) == 0u)
+            ++openCellCount;
+          if ((mc.flags & 0x0100u) != 0u)
+            anyLockedFlag = true;
+          if ((mc.flags & 0x0080u) != 0u)
+            anyUnlockedFlag = true;
+        }
+        if (validCount == 0u)
+          continue;
+        if (openCellCount == validCount && door.blocksPassage()) {
+          if (doors_.restoreDoorState(door.id, game::DoorState::open,
+                                      game::DoorLockMode::unlocked, &doorStep)) {
+            ++report.restoredOpenDoors;
+          }
+        } else if (door.lockMode == game::DoorLockMode::keyObject &&
+                   !anyLockedFlag && anyUnlockedFlag) {
+          if (doors_.restoreDoorState(door.id, door.state,
+                                      game::DoorLockMode::unlocked, &doorStep)) {
+            ++report.restoredUnlockedDoors;
+          }
+        }
+      }
+      if (!doorStep.terrainDeltas.empty())
+        applyDoorTerrainDeltas(doorStep.terrainDeltas);
+    }
+  }
+
+  // 6. Restore per-region EVT event states (EventManager::Save 0x0056cbe0) so
+  //    already-completed events do not re-fire on mid-battle .sav load.
+  std::set<std::uint32_t> completedPortalEventIds;
+  if (!savedWorld.events.empty()) {
+    std::map<std::uint32_t, const assets::SavedWorldEvent *> evById;
+    for (const auto &se : savedWorld.events) {
+      if (se.valid) {
+        evById[se.eventId] = &se;
+        if (se.eventType == 4u && se.state == 2u)
+          completedPortalEventIds.insert(se.eventId);
+      }
+    }
+    auto snap = runner_.snapshot();
+    if (savedWorld.counter > 0u)
+      snap.elapsedTicks = savedWorld.counter;
+    const auto &scriptEvents = runner_.script().events;
+    for (std::size_t i = 0; i < scriptEvents.size() && i < snap.slots.size(); ++i) {
+      const auto &ev = scriptEvents[i];
+      const auto it = evById.find(ev.id);
+      if (it == evById.end())
+        continue;
+      const auto &se = *it->second;
+      if (se.state == 2u) {
+        snap.slots[i].completed = true;
+        snap.slots[i].prePauseRemaining = -1;
+        snap.slots[i].postPauseRemaining = 0;
+        const std::uint32_t reqActs =
+            ev.numberOfActions && *ev.numberOfActions > 0
+                ? static_cast<std::uint32_t>(*ev.numberOfActions)
+                : 1u;
+        snap.slots[i].actionsExecuted = std::max(snap.slots[i].actionsExecuted, reqActs);
+        ++report.restoredCompletedEvents;
+      } else if (se.state == 1u) {
+        snap.slots[i].completed = false;
+        snap.slots[i].prePauseRemaining = se.prePause > 0 ? se.prePause : 0;
+        snap.slots[i].postPauseRemaining = 0;
+        ++report.restoredActiveEvents;
+      } else if (se.state == 3u) {
+        snap.slots[i].completed = false;
+        snap.slots[i].prePauseRemaining = -1;
+        snap.slots[i].postPauseRemaining = se.postPause > 0 ? se.postPause : 1;
+        ++report.restoredActiveEvents;
+      }
+    }
+    runner_.restore(snap);
+  }
+
+  // 7. Restore open exit portals (EffectManager::Save 0x0049d990: EffectType 62=0x3e / 65=0x41).
+  if (!savedWorld.effects.empty() || !savedWorld.raw.empty()) {
+    portals_.clear();
+    const auto dims = session_.continuation().world.dimensions;
+    std::vector<std::uint32_t> portalEvIds(completedPortalEventIds.begin(),
+                                           completedPortalEventIds.end());
+    if (portalEvIds.empty()) {
+      for (const auto &ev : runner_.script().events) {
+        if (ev.valid && ev.type == assets::ScenarioEventType::portal)
+          portalEvIds.push_back(ev.id);
+      }
+    }
+    std::size_t portalCursor = 0u;
+    for (const auto &eff : savedWorld.effects) {
+      if (eff.effectType != 62u && eff.effectType != 65u)
+        continue;
+      const game::Point scriptPos{
+          std::clamp(eff.tileX, 0, std::max(0, dims.x - 1)),
+          std::clamp(eff.tileY, 0, std::max(0, dims.y - 1)),
+          std::clamp(eff.tileZ, 0, std::max(0, dims.z - 1)),
+      };
+      MissionPortal mp;
+      mp.eventId = (portalCursor < portalEvIds.size()) ? portalEvIds[portalCursor++] : 0u;
+      mp.scriptPosition = scriptPos;
+      mp.arenaPosition = config_.coordTransform.toArena(scriptPos, dims.z);
+      mp.open = true;
+      portals_.push_back(std::move(mp));
+      ++report.restoredPortals;
+    }
+    if (!portals_.empty())
+      relocateCollectibleItemsOffOpenPortals();
+  }
+
   syncDiplomacyToSession();
   updateMissionOutcome();
   return report;

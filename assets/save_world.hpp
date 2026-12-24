@@ -74,14 +74,58 @@ struct SavedWorldCreature {
     std::int32_t activeCommandIndex=0; // cursor index into commands when !commands.empty()
     std::optional<std::array<std::uint32_t,51>> tailExtension; // esi+0xd03 != 0: 50 DWORDs (+0xd07) + 1 (+0xdcf) = 204 B
 };
+// Compact per-cell map snapshot extracted from Map::Save (0x00501a60, stride 12).
+struct SavedWorldMapCell {
+    std::uint16_t tileKind=0; // +0x00 tile ID (0 = air/opened door)
+    std::uint16_t flags=0;    // +0x0a cell flags (0x4000=solid, 0x0080=unlocked door, 0x0100=locked door)
+};
+// Semantic PE32 active effect extracted from EffectManager::Save (0x0049d990 / 0x0049aa90).
+// Portal effects carry effectType == 62 (0x3e, standard exit portal) or 65 (0x41, character-capture portal).
+struct SavedWorldEffect {
+    std::uint32_t effectId=0;       // +0x00 pool slot ID
+    std::uint32_t effectType=0;     // +0x28 PE32 EffectType (0..88)
+    std::int32_t tileX=0,tileY=0,tileZ=0;    // +0x08..+0x10
+    std::int32_t worldX=0,worldY=0,worldZ=0; // +0x14..+0x1c
+    std::int32_t fineX=0,fineY=0,fineZ=0;    // +0x2c..+0x34
+    std::int32_t spellId=-1;        // +0x4c
+};
+// Semantic PE32 active world object extracted from ObjectManager::Save (0x00544ee0 / 0x00544350).
+struct SavedWorldObject {
+    std::uint32_t objectId=0;       // +0x00 pool slot ID
+    std::uint32_t objectType=0;     // +0x2a (0..122: food, 19=ManaSprite, 50=Chest, 51/52=Keys, 53..56=Scrolls, 61=PoP, 97..117=Ingredients, 118..122=Relics)
+    std::int32_t tileX=0,tileY=0,tileZ=0;    // +0x08..+0x10
+    std::int32_t worldX=0,worldY=0,worldZ=0; // +0x14..+0x1c
+    std::uint32_t facing=0;         // +0x20
+    std::int32_t linkedEffect=-1;   // +0x66
+    std::int32_t dataA=0;           // +0x6a (chest payload / scroll index / pedestal artefact / magnitude)
+    std::int32_t dataB=0;           // +0x6e (chest lock key: -1=unlocked, else key objectId)
+    std::int32_t dataC=0;           // +0x72
+    std::int32_t charges=0;         // +0x76
+    std::int32_t dataE=0;           // +0x7a
+};
+// Semantic PE32 per-region EVT event state extracted from EventManager::Save (0x0056cbe0, stride 0x47c).
+struct SavedWorldEvent {
+    std::uint32_t eventId=0;        // 1-based [EVENT_N] (index + 1)
+    bool valid=false;               // +0x000
+    std::uint32_t eventType=0;      // +0x004
+    std::uint32_t state=0;          // +0x008 (0=pending, 1=active/prePause, 2=completed, 3=postPause)
+    std::int32_t remainingActions=0;// +0x00c (-1=repeating, 0=exhausted, >0=remaining)
+    std::int32_t prePause=0;        // +0x010
+    std::int32_t postPause=0;       // +0x014
+};
 struct SavedWorld {
     Bytes raw;
     std::string mapPath;
     std::array<std::uint32_t,4> globals{};
     std::uint32_t counter=0;
+    std::uint32_t mapWidth=0,mapHeight=0,mapDepth=0;
+    std::vector<SavedWorldMapCell> mapCells;
     std::vector<WorldBlock> blocks;
     std::vector<SavedWorldStateSlot> stateSlots;
     std::vector<SavedWorldCreature> creatures;
+    std::vector<SavedWorldEffect> effects;
+    std::vector<SavedWorldObject> worldObjects;
+    std::vector<SavedWorldEvent> events;
 };
 struct WorldLimits {
     std::uint64_t inputBytes=64*1024*1024,decodedBytes=96*1024*1024;

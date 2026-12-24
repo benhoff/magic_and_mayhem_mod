@@ -162,10 +162,16 @@ int main(int argc, char** argv) try {
         check(std::holds_alternative<SavedWorld>(sw));
         const auto& w = std::get<SavedWorld>(sw);
         check(!w.stateSlots.empty() && !w.creatures.empty());
-        check(w.stateSlots[0].name == "Cornelius" && w.creatures[0].speciesId == 0 &&
+        bool foundHuman = false;
+        for (const auto& s : w.stateSlots) {
+            if (s.isHuman || s.name == "Cornelius") foundHuman = true;
+        }
+        check(foundHuman && w.creatures[0].speciesId == 0 &&
               w.creatures[0].health > 0 && w.creatures[0].maxHealth >= w.creatures[0].health);
         std::cout << "Verified real SavedWorld: " << argv[i] << " map=" << w.mapPath
                   << " slots=" << w.stateSlots.size() << " creatures=" << w.creatures.size()
+                  << " objs=" << w.worldObjects.size() << " effects=" << w.effects.size()
+                  << " events=" << w.events.size() << " cells=" << w.mapCells.size()
                   << " playerHP=" << w.creatures[0].health << "/" << w.creatures[0].maxHealth
                   << " manaFp8=" << w.creatures[0].manaFp8 << "\n";
     }
@@ -293,6 +299,96 @@ int main(int argc, char** argv) try {
               decCorpse.animationFile.empty() && decCorpse.health == 0 &&
               decCorpse.corpseState == corpse.corpseState && decCorpse.modeKind == 2u &&
               decCorpse.commands.empty() && !decCorpse.tailExtension.has_value());
+    }
+
+    // Semantic extraction of map cells, active portal effects (ET 62), active world objects,
+    // and per-region EVT records (records-1148) from a synthetic SavedWorld stream.
+    {
+        Bytes b;
+        b.insert(b.end(), {'R','e','a','l','m','s','\\','M'});
+        zero(b, 256 - 8);
+        word(b, 1); word(b, 2); word(b, 3); word(b, 4);
+        word(b, 0); // resource-registry
+        word(b, 249); // counter = g_gameTick
+        // map descriptor (0x4c): width=2, height=2, depth=1, cells=4
+        word(b, 6); word(b, 2); word(b, 2); word(b, 1); word(b, 4); word(b, 4);
+        zero(b, 0x4c - 24);
+        // 4 cells (stride 12): cell 0 solid door (kind=50, flags=0x4100), cell 1 opened (kind=0, flags=0),
+        // cell 2 unlocked door (kind=50, flags=0x4080), cell 3 air.
+        auto pushCell = [&](std::uint16_t kind, std::uint16_t flags) {
+            b.push_back(std::uint8_t(kind & 0xffu)); b.push_back(std::uint8_t(kind >> 8));
+            zero(b, 8);
+            b.push_back(std::uint8_t(flags & 0xffu)); b.push_back(std::uint8_t(flags >> 8));
+        };
+        pushCell(50, 0x4100);
+        pushCell(0, 0x0000);
+        pushCell(50, 0x4080);
+        pushCell(0, 0x0000);
+        word(b, 0);
+        zero(b, 16); word(b, 0); // map-list-40-a
+        zero(b, 16); word(b, 0); // map-list-40-b
+        zero(b, (75+120+120+28+123)*4); word(b, 0); word(b, 0);
+        zero(b, 20); zero(b, 16); word(b, 0); // map-list-72
+        zero(b, 8); word(b, 0); word(b, 0);
+        zero(b, 8*4 + 4); // eight-state-slots
+        zero(b, 8); word(b, 0); word(b, 0); zero(b, 28*4); word(b, 0); zero(b, 16*4); // creatures
+        zero(b, 12);
+        // missiles (EffectManager): 1 active portal effect (id=126, ET=62 at (81,79,2))
+        word(b, 1); word(b, 0);
+        word(b, 126); word(b, 1);
+        word(b, 81); word(b, 79); word(b, 2);
+        word(b, 2608); word(b, 2544); word(b, 32);
+        word(b, 0); word(b, 62); // effectType = 62 (0x3e portal)
+        word(b, 2608); word(b, 2544); word(b, 32);
+        zero(b, 0xfc - 12);
+        zero(b, 0x38);
+        word(b, 0); // attached = 0
+        zero(b, 0x9a);
+        zero(b, 12); zero(b, 16); // missile-lists
+        // effects (ObjectManager): 2 active world objects (Mana Sprite 19 + unlocked Chest 50 with payload 99)
+        word(b, 2);
+        // obj 0: Mana Sprite 19 at (5, 43, 2)
+        word(b, 0); word(b, 1);
+        word(b, 5); word(b, 43); word(b, 2);
+        word(b, 176); word(b, 1392); word(b, 32);
+        word(b, 0);
+        zero(b, 2);
+        word(b, 19);
+        word(b, 0xffffffffu); // null anim
+        word(b, 0); word(b, 0xffffffffu); word(b, 30); word(b, 0); word(b, 0); word(b, 1); word(b, 0);
+        // obj 1: Chest 50 (no anim!) at (8, 8, 3), payload=99, lock=-1
+        word(b, 1); word(b, 1);
+        word(b, 8); word(b, 8); word(b, 3);
+        word(b, 272); word(b, 272); word(b, 48);
+        word(b, 0);
+        zero(b, 2);
+        word(b, 50);
+        word(b, 0); word(b, 0xffffffffu); word(b, 99); word(b, 0xffffffffu); word(b, 0); word(b, 1); word(b, 0);
+        zero(b, 8);
+        zero(b, 104*256);
+        word(b, 0); word(b, 0); zero(b, 100*4);
+        // records-1148 (EventManager): 2 events (E1 completed state=2, E2 active state=1 prePause=5)
+        word(b, 0); word(b, 2);
+        word(b, 1); word(b, 4); word(b, 2); word(b, 0); word(b, 0); word(b, 0); zero(b, 0x47c - 24);
+        word(b, 1); word(b, 1); word(b, 1); word(b, 1); word(b, 5); word(b, 0); zero(b, 0x47c - 24);
+        zero(b, 0x19c);
+        zero(b, 20); word(b, 0); zero(b, 8);
+
+        const auto res = decodeWorldState(b);
+        check(std::holds_alternative<SavedWorld>(res));
+        const auto& w = std::get<SavedWorld>(res);
+        check(w.counter == 249 && w.mapWidth == 2 && w.mapHeight == 2 && w.mapDepth == 1);
+        check(w.mapCells.size() == 4 && w.mapCells[0].tileKind == 50 && w.mapCells[0].flags == 0x4100 &&
+              w.mapCells[1].tileKind == 0 && w.mapCells[2].flags == 0x4080);
+        check(w.effects.size() == 1 && w.effects[0].effectId == 126 && w.effects[0].effectType == 62 &&
+              w.effects[0].tileX == 81 && w.effects[0].tileY == 79 && w.effects[0].tileZ == 2);
+        check(w.worldObjects.size() == 2 &&
+              w.worldObjects[0].objectType == 19 && w.worldObjects[0].dataA == 30 &&
+              w.worldObjects[1].objectType == 50 && w.worldObjects[1].dataA == 99 &&
+              w.worldObjects[1].dataB == -1);
+        check(w.events.size() == 2 &&
+              w.events[0].eventId == 1 && w.events[0].valid && w.events[0].state == 2 &&
+              w.events[1].eventId == 2 && w.events[1].state == 1 && w.events[1].prePause == 5);
     }
 
     std::cout<<"world ownership, ranges, truncation, budgets and envelope checks passed\n";

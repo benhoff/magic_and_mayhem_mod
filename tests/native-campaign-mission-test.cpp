@@ -4798,6 +4798,134 @@ int main(int argc, char **argv) try {
                     *dNonRoster.resolvedLocation == expectedArt99Script,
                 "0x00567ac6 ExecuteDialogue G03: non-roster dialogue with SpeechArtefact must focus artefact position");
       }
+
+      // Regression 3 (Mid-battle SavedWorld restoration gaps):
+      // applyOriginalSavedWorld must restore active worldObjects, open exit portals (ET 62),
+      // door open/unlocked states from mapCells, and per-region completed EVT events (so
+      // already-completed events do not re-fire after mid-battle .sav load).
+      {
+        const std::string restoreScript =
+            "[EVENT_1]\r\n"
+            "Valid = True\r\n"
+            "EventType = EXPERIENCE\r\n"
+            "TimeElapsed = 1\r\n"
+            "DependentCharacter = Cornelius\r\n"
+            "DependentCharacterStatus = ALIVE_IN_BATTLE\r\n"
+            "ExperiencePoints = 50\r\n"
+            "ExperienceType = CHARACTER\r\n"
+            "ExperienceCharacter = Cornelius\r\n"
+            "[EVENT_2]\r\n"
+            "Valid = True\r\n"
+            "EventType = PORTAL\r\n"
+            "Complete1 = 1\r\n"
+            "PortalPosition = LOCATION\r\n"
+            "PortalLocation = CF54 PoP\r\n";
+        mnm::encounter::InstalledMissionLoadOptions ropts = gapOpts;
+        ropts.stitchFullRegion = true;
+        ropts.scriptOverrideText = restoreScript;
+        auto rLoaded = mnm::encounter::loadInstalledCampaignMission(installRoot, ropts);
+        auto rSess = mnm::encounter::CampaignMissionSession::create(
+            rLoaded.profile, ropts.seed,
+            mnm::game::ScenarioRunner(rLoaded.script, rLoaded.areas, rLoaded.diplomacy,
+                                      rLoaded.runnerConfig),
+            rLoaded.missionConfig);
+
+        // Register a closed door and verify SavedWorld mapCells opening restores it.
+        const auto dims = rSess.continuation().world.dimensions;
+        const auto pCell = rSess.continuation().world.creatures[0].ai.position;
+        mnm::game::DoorInstance testDoor;
+        testDoor.name = "SavedGate";
+        testDoor.minCorner = {std::min(dims.x - 2, pCell.x + 2), pCell.y, pCell.z};
+        testDoor.maxCorner = testDoor.minCorner;
+        testDoor.tileHeight = 1;
+        testDoor.state = mnm::game::DoorState::closed;
+        testDoor.lockMode = mnm::game::DoorLockMode::keyObject;
+        testDoor.requiredObjectNum = 51;
+        const auto doorId = rSess.addDoor(testDoor);
+
+        mnm::assets::SavedCampaignProgress scamp;
+        scamp.realmName = "Celtic";
+        scamp.activeBattleRegionId = 1u;
+        scamp.playerWizard.name = "Cornelius";
+
+        mnm::assets::SavedWorld sw;
+        sw.counter = 249u;
+        sw.mapWidth = static_cast<std::uint32_t>(dims.x);
+        sw.mapHeight = static_cast<std::uint32_t>(dims.y);
+        sw.mapDepth = static_cast<std::uint32_t>(dims.z);
+        sw.mapCells.resize(static_cast<std::size_t>(dims.x) * dims.y * dims.z, {1u, 0x4100u});
+        // Mark testDoor's cell as cleared/open (tileKind=0, flags=0).
+        const std::size_t dIdx =
+            (static_cast<std::size_t>(testDoor.minCorner.z) * static_cast<std::size_t>(dims.y) +
+             static_cast<std::size_t>(testDoor.minCorner.y)) *
+                static_cast<std::size_t>(dims.x) +
+            static_cast<std::size_t>(testDoor.minCorner.x);
+        sw.mapCells[dIdx] = {0u, 0u};
+
+        sw.stateSlots.push_back({0u, true, "Cornelius", 0});
+        const auto pScr = rSess.config().coordTransform.toScript(pCell);
+        mnm::assets::SavedWorldCreature cw;
+        cw.creatureId = 0u;
+        cw.speciesId = 0u;
+        cw.tileX = pScr.x;
+        cw.tileY = pScr.y;
+        cw.tileZ = pScr.z;
+        cw.health = 180;
+        cw.maxHealth = 200;
+        cw.manaFp8 = 40 * 256;
+        cw.maxMana = 50;
+        cw.owner = 0;
+        sw.creatures.push_back(cw);
+
+        // 1 dropped relic (Tincal=99) + 1 Mana Sprite (19)
+        mnm::assets::SavedWorldObject wo1{};
+        wo1.objectId = 0u;
+        wo1.objectType = 99u;
+        wo1.tileX = pScr.x + 1;
+        wo1.tileY = pScr.y;
+        wo1.tileZ = pScr.z;
+        wo1.charges = 1;
+        sw.worldObjects.push_back(wo1);
+        mnm::assets::SavedWorldObject wo2{};
+        wo2.objectId = 1u;
+        wo2.objectType = 19u;
+        wo2.tileX = pScr.x + 3;
+        wo2.tileY = pScr.y;
+        wo2.tileZ = pScr.z;
+        wo2.dataA = 30;
+        sw.worldObjects.push_back(wo2);
+
+        // 1 open portal (EffectType 62)
+        mnm::assets::SavedWorldEffect pe{};
+        pe.effectId = 126u;
+        pe.effectType = 62u;
+        pe.tileX = pScr.x + 4;
+        pe.tileY = pScr.y;
+        pe.tileZ = pScr.z;
+        sw.effects.push_back(pe);
+
+        // Mark EVENT_1 and EVENT_2 already completed (state == 2)
+        sw.events.push_back({1u, true, 8u, 2u, 0, 0, 0});
+        sw.events.push_back({2u, true, 4u, 2u, 0, 0, 0});
+
+        const auto rep = rSess.applyOriginalSavedWorld(sw, scamp);
+        require(rep.restoredWorldObjects == 2u, "expected 2 restored worldObjects");
+        require(rep.restoredPortals == 1u && rSess.portals().size() == 1u &&
+                    rSess.portals().front().open && rSess.portals().front().eventId == 2u,
+                "expected 1 open restored portal bound to EVENT_2");
+        require(rep.restoredOpenDoors == 1u &&
+                    rSess.doors().findDoor(doorId)->state == mnm::game::DoorState::open,
+                "expected door cleared in SavedWorld mapCells to restore as open");
+        require(rep.restoredCompletedEvents == 2u && rSess.runner().isCompleted(1u) &&
+                    rSess.runner().isCompleted(2u) && rSess.runner().elapsedTicks() == 249u,
+                "expected EVENT_1 and EVENT_2 restored as completed at tick 249");
+
+        // Stepping must NOT re-fire already-completed EVENT_1 (+50 XP)!
+        rSess.step();
+        rSess.step();
+        require(rSess.totalExperience() == 0,
+                "already-completed EVENT_1 re-fired after mid-battle SavedWorld restore");
+      }
     }
   }
   std::cout << "native-campaign-mission-test: all checks passed\n";

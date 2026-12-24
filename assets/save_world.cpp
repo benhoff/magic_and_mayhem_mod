@@ -42,9 +42,24 @@ public:
     void array(const char* name,std::uint32_t stride) {block(name,[&]{const auto n=count();skip(std::uint64_t(n)*stride);});}
     void stateList(const char* name,std::uint32_t stride) {block(name,[&]{skip(16);const auto n=count();skip(std::uint64_t(n)*stride);});}
     void map() {
-        block("map",[&]{const auto header=c.p;fixed("descriptor",0x4c);const auto cells=persistence_detail::word(c.b,header+0x14);
+        block("map",[&]{const auto header=c.p;fixed("descriptor",0x4c);
+            const auto mw=persistence_detail::word(c.b,header+0x04);
+            const auto mh=persistence_detail::word(c.b,header+0x08);
+            const auto md=persistence_detail::word(c.b,header+0x0c);
+            const auto cells=persistence_detail::word(c.b,header+0x14);
             if(cells>limits.records) fail(PersistenceErrorCode::limitExceeded,header+0x14,"World cell count exceeds limit");
-            fixed("cells",std::uint64_t(cells)*12);skip(4);stateList("map-list-40-a",40);stateList("map-list-40-b",40);
+            const auto cellsOff=c.p;
+            fixed("cells",std::uint64_t(cells)*12);
+            result.mapWidth=mw; result.mapHeight=mh; result.mapDepth=md;
+            if(cells>0u && std::uint64_t(mw)*std::uint64_t(mh)*std::uint64_t(md)==std::uint64_t(cells)) {
+                result.mapCells.resize(cells);
+                for(std::uint32_t i=0;i<cells;++i) {
+                    const std::size_t off=cellsOff+std::size_t(i)*12u;
+                    result.mapCells[i].tileKind=static_cast<std::uint16_t>(c.b[off] | (std::uint16_t(c.b[off+1])<<8));
+                    result.mapCells[i].flags=static_cast<std::uint16_t>(c.b[off+10] | (std::uint16_t(c.b[off+11])<<8));
+                }
+            }
+            skip(4);stateList("map-list-40-a",40);stateList("map-list-40-b",40);
             fixed("map-arrays",(75+120+120+28+123)*4);array("map-byte-state",1);
             const auto n=count();for(std::uint32_t i=0;i<n;++i) block("map-animation",[&]{skip(4);animation();});
             skip(20);stateList("map-list-72",72);
@@ -54,14 +69,59 @@ public:
     bool lastCreatureActive=false;
     void creature();
     void missile() {
-        block("missile",[&]{skip(4);if(!word()) return;skip(8*4+0xfc+0x38);const auto attached=word();
-            if(attached) {skip(4);animation();}skip(0x9a);
+        block("missile",[&]{
+            const auto eid=word();
+            if(!word()) return;
+            const auto headOff=c.p;
+            skip(8*4);
+            const auto fcOff=c.p;
+            skip(0xfc+0x38);
+            const auto attached=word();
+            if(attached) {skip(4);animation();}
+            skip(0x9a);
+            SavedWorldEffect eff{};
+            eff.effectId=eid;
+            eff.tileX=persistence_detail::signedWord(c.b,headOff+0);
+            eff.tileY=persistence_detail::signedWord(c.b,headOff+4);
+            eff.tileZ=persistence_detail::signedWord(c.b,headOff+8);
+            eff.worldX=persistence_detail::signedWord(c.b,headOff+12);
+            eff.worldY=persistence_detail::signedWord(c.b,headOff+16);
+            eff.worldZ=persistence_detail::signedWord(c.b,headOff+20);
+            eff.effectType=persistence_detail::word(c.b,headOff+28);
+            eff.fineX=persistence_detail::signedWord(c.b,fcOff+0);
+            eff.fineY=persistence_detail::signedWord(c.b,fcOff+4);
+            eff.fineZ=persistence_detail::signedWord(c.b,fcOff+8);
+            eff.spellId=persistence_detail::signedWord(c.b,fcOff+0x20);
+            result.effects.push_back(eff);
         });
     }
     void effect() {
-        block("effect",[&]{skip(4);if(!word()) return;skip(7*4+2);const auto type=word();
+        block("effect",[&]{
+            const auto oid=word();
+            if(!word()) return;
+            const auto headOff=c.p;
+            skip(7*4+2);
+            const auto type=word();
             if(type!=0x32 && type!=0x3d) animation();
+            const auto tailOff=c.p;
             skip(0x1c);
+            SavedWorldObject obj{};
+            obj.objectId=oid;
+            obj.objectType=type;
+            obj.tileX=persistence_detail::signedWord(c.b,headOff+0);
+            obj.tileY=persistence_detail::signedWord(c.b,headOff+4);
+            obj.tileZ=persistence_detail::signedWord(c.b,headOff+8);
+            obj.worldX=persistence_detail::signedWord(c.b,headOff+12);
+            obj.worldY=persistence_detail::signedWord(c.b,headOff+16);
+            obj.worldZ=persistence_detail::signedWord(c.b,headOff+20);
+            obj.facing=persistence_detail::word(c.b,headOff+24);
+            obj.linkedEffect=persistence_detail::signedWord(c.b,tailOff+4);
+            obj.dataA=persistence_detail::signedWord(c.b,tailOff+8);
+            obj.dataB=persistence_detail::signedWord(c.b,tailOff+12);
+            obj.dataC=persistence_detail::signedWord(c.b,tailOff+16);
+            obj.charges=persistence_detail::signedWord(c.b,tailOff+20);
+            obj.dataE=persistence_detail::signedWord(c.b,tailOff+24);
+            result.worldObjects.push_back(obj);
         });
     }
     void parse();
@@ -98,7 +158,26 @@ void Reader::parse() {
         block("optional-records-660",[&]{if(word()) {const auto n=count();skip(std::uint64_t(n)*660);skip(0x6878);}});
         block("optional-records-6",[&]{if(word()) {const auto n=count();skip(std::uint64_t(n)*6);skip(16);}});
         block("100-conditional-slots",[&]{for(unsigned i=0;i<100;++i) block("conditional-slot",[&]{if(word()) skip(12);});});
-        block("records-1148",[&]{skip(4);const auto n=count();skip(std::uint64_t(n)*0x47c);skip(0x19c);});
+        block("records-1148",[&]{
+            skip(4);
+            const auto n=count();
+            const auto evBase=c.p;
+            skip(std::uint64_t(n)*0x47c);
+            result.events.reserve(n);
+            for(std::uint32_t i=0;i<n;++i) {
+                const std::size_t off=evBase+std::size_t(i)*0x47cu;
+                SavedWorldEvent ev{};
+                ev.eventId=i+1u;
+                ev.valid=persistence_detail::word(c.b,off+0x00)!=0u;
+                ev.eventType=persistence_detail::word(c.b,off+0x04);
+                ev.state=persistence_detail::word(c.b,off+0x08);
+                ev.remainingActions=persistence_detail::signedWord(c.b,off+0x0c);
+                ev.prePause=persistence_detail::signedWord(c.b,off+0x10);
+                ev.postPause=persistence_detail::signedWord(c.b,off+0x14);
+                result.events.push_back(ev);
+            }
+            skip(0x19c);
+        });
         fixed("world-controls",4+8+4+4);
         block("three-resource-slots",[&]{const auto n=count(3);for(std::uint32_t i=0;i<n;++i) block("resource-slot",[&]{const auto length=count();skip(std::uint64_t(length)+1+9);});});
         skip(8);

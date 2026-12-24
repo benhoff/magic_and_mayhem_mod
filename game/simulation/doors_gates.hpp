@@ -219,6 +219,12 @@ public:
                       std::optional<std::int32_t> createdTileKind = std::nullopt,
                       DoorStepResult* out = nullptr);
     bool destroyDoor(std::uint32_t doorId, DoorStepResult* out = nullptr);
+    // Direct state restoration for mid-battle save import (sets state/lockMode immediately
+    // with zero transition countdown and emits DoorTerrainDelta if passability changed).
+    bool restoreDoorState(std::uint32_t doorId,
+                          DoorState state,
+                          DoorLockMode lockMode,
+                          DoorStepResult* out = nullptr);
 
     // Advance open/close animations, proximity triggers, and occupant-safe auto-close.
     DoorStepResult step(const std::vector<DoorActorProbe>& actors = {});

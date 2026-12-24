@@ -830,8 +830,20 @@ int runMicroDiff(const fs::path &install,
   // Drain any startup cues before tick 1 so per-tick audio cues reflect simulation ticks.
   (void)enc::drainSimulationCues(mission.continuation());
   const auto &scriptEvts = mission.runner().script().events;
-  std::vector<int> prevEvtState(scriptEvts.size(), -1);
+  std::vector<int> prevEvtState(scriptEvts.size(), 0);
   std::vector<std::uint32_t> prevEvtActs(scriptEvts.size(), 0u);
+  {
+    // Seed baseline EVT state from restored .sav so evtTransitions only records
+    // events that actually transition during the replay window (1..ticks).
+    const auto initRunnerSnap = mission.runner().snapshot();
+    for (std::size_t ei = 0; ei < scriptEvts.size() && ei < initRunnerSnap.slots.size(); ++ei) {
+      const auto &sl = initRunnerSnap.slots[ei];
+      prevEvtState[ei] = sl.completed
+                             ? 2
+                             : (sl.postPauseRemaining > 0 ? 3 : (sl.prePauseRemaining >= 0 ? 1 : 0));
+      prevEvtActs[ei] = sl.actionsExecuted;
+    }
+  }
   // Capture actor tile at cmd.tick for `stop` commands so Native matches
   // Chaos.exe's ORACLE_CMD_STOP (opcode-5 move to current cell at submission tick).
   std::vector<std::optional<game::Point>> capturedStopCells(cmds.size());
@@ -1532,8 +1544,20 @@ int runSavReplay(const fs::path &install,
   bool firstEvtTrans = true;
   bool firstTickSnap = true;
   const auto &scriptEvts = mission.runner().script().events;
-  std::vector<int> prevEvtState(scriptEvts.size(), -1);
+  std::vector<int> prevEvtState(scriptEvts.size(), 0);
   std::vector<std::uint32_t> prevEvtActs(scriptEvts.size(), 0u);
+  {
+    // Seed baseline EVT state from restored .sav so evtTransitions only records
+    // events that actually transition during the replay window (1..ticks).
+    const auto initRunnerSnap = mission.runner().snapshot();
+    for (std::size_t ei = 0; ei < scriptEvts.size() && ei < initRunnerSnap.slots.size(); ++ei) {
+      const auto &sl = initRunnerSnap.slots[ei];
+      prevEvtState[ei] = sl.completed
+                             ? 2
+                             : (sl.postPauseRemaining > 0 ? 3 : (sl.prePauseRemaining >= 0 ? 1 : 0));
+      prevEvtActs[ei] = sl.actionsExecuted;
+    }
+  }
 
   auto appendSimSnap = [&](unsigned snapTick) {
     const auto &c = mission.continuation();
@@ -1877,6 +1901,13 @@ int runSavReplay(const fs::path &install,
       << ",\"prngSeed\":" << importReport.prngSeed
       << ",\"restoredWizards\":" << importReport.restoredWizards
       << ",\"restoredCreatures\":" << importReport.restoredCreatures
+      << ",\"restoredCommands\":" << importReport.restoredCommands
+      << ",\"restoredWorldObjects\":" << importReport.restoredWorldObjects
+      << ",\"restoredPortals\":" << importReport.restoredPortals
+      << ",\"restoredOpenDoors\":" << importReport.restoredOpenDoors
+      << ",\"restoredUnlockedDoors\":" << importReport.restoredUnlockedDoors
+      << ",\"restoredCompletedEvents\":" << importReport.restoredCompletedEvents
+      << ",\"restoredActiveEvents\":" << importReport.restoredActiveEvents
       << ",\"skippedDeadCreatures\":" << importReport.skippedDeadCreatures
       << ",\"skippedUnplacedCreatures\":" << importReport.skippedUnplacedCreatures
       << ",\"restoredFlags\":" << importReport.restoredFlags

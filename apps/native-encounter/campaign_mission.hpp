@@ -321,6 +321,12 @@ public:
     std::uint32_t restoredFlags = 0;
     std::uint32_t restoredCompletedRegions = 0;
     std::uint32_t restoredCommands = 0;
+    std::uint32_t restoredWorldObjects = 0;
+    std::uint32_t restoredPortals = 0;
+    std::uint32_t restoredOpenDoors = 0;
+    std::uint32_t restoredUnlockedDoors = 0;
+    std::uint32_t restoredCompletedEvents = 0;
+    std::uint32_t restoredActiveEvents = 0;
     std::int32_t playerHealth = 0;
     std::int32_t playerMaxHealth = 0;
     std::int32_t playerManaFp8 = 0;

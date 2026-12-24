@@ -662,6 +662,24 @@ DoorInteractionResult DoorGateSystem::tryClose(std::uint32_t doorId,
     return DoorInteractionResult::closed;
 }
 
+bool DoorGateSystem::restoreDoorState(std::uint32_t doorId,
+                                      DoorState state,
+                                      DoorLockMode lockMode,
+                                      DoorStepResult* out) {
+    auto* door = findDoorMutable(doorId);
+    if (!door)
+        return false;
+    const bool wasPassable = !door->blocksPassage();
+    door->state = state;
+    door->lockMode = lockMode;
+    door->transitionRemainingTicks = 0u;
+    door->clearTicksSinceOpen = 0u;
+    const bool nowPassable = !door->blocksPassage();
+    if (nowPassable != wasPassable)
+        emitTerrainDeltas(*door, nowPassable, out);
+    return true;
+}
+
 DoorInteractionResult DoorGateSystem::tryToggle(std::uint32_t doorId,
                                                 const DoorActorProbe& actor,
                                                 const std::vector<DoorActorProbe>& allActors,
