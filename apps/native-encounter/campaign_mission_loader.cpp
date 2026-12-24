@@ -963,26 +963,61 @@ std::set<std::uint32_t> CampaignMissionSession::restoreSavedEventsAndDiplomacy(
       if (it == evById.end())
         continue;
       const auto &se = *it->second;
+      const std::int32_t limit = ev.numberOfActions.value_or(1);
       if (se.state == 2u) {
         snap.slots[i].completed = true;
         snap.slots[i].prePauseRemaining = -1;
         snap.slots[i].postPauseRemaining = 0;
         const std::uint32_t reqActs =
-            ev.numberOfActions && *ev.numberOfActions > 0
-                ? static_cast<std::uint32_t>(*ev.numberOfActions)
-                : 1u;
+            limit > 0 ? static_cast<std::uint32_t>(limit) : 1u;
         snap.slots[i].actionsExecuted = std::max(snap.slots[i].actionsExecuted, reqActs);
         ++report.restoredCompletedEvents;
       } else if (se.state == 1u) {
+        // Exact Chaos.exe EventManager::Update (0x00564b47): state == 1 covers BOTH
+        // active prePause (+0x10 > 0) and active postPause cooldown (+0x18 > 0).
         snap.slots[i].completed = false;
-        snap.slots[i].prePauseRemaining = se.prePause > 0 ? se.prePause : 0;
-        snap.slots[i].postPauseRemaining = 0;
+        if (se.prePause > 0) {
+          snap.slots[i].prePauseRemaining = se.prePause;
+          snap.slots[i].postPauseRemaining = 0;
+          if (limit > 0 && se.remainingActions >= 0 && se.remainingActions <= limit) {
+            snap.slots[i].actionsExecuted =
+                static_cast<std::uint32_t>(limit - se.remainingActions);
+          }
+        } else if (se.postPause > 0) {
+          snap.slots[i].prePauseRemaining = -1;
+          snap.slots[i].postPauseRemaining = se.postPause;
+          if (limit > 0 && se.remainingActions >= 0 && se.remainingActions <= limit) {
+            const std::int32_t fired = std::clamp(limit - se.remainingActions + 1, 1, limit);
+            snap.slots[i].actionsExecuted = static_cast<std::uint32_t>(fired);
+          } else {
+            snap.slots[i].actionsExecuted = std::max(snap.slots[i].actionsExecuted, 1u);
+          }
+        } else {
+          // Active with both live timers at 0 (e.g. open dialogue/command): do not
+          // re-arm prePauseRemaining = 0 or the event would immediately re-fire on tick 1.
+          snap.slots[i].prePauseRemaining = -1;
+          snap.slots[i].postPauseRemaining = 0;
+          if (limit > 0 && se.remainingActions >= 0 && se.remainingActions <= limit) {
+            snap.slots[i].actionsExecuted =
+                static_cast<std::uint32_t>(limit - se.remainingActions);
+          }
+        }
         ++report.restoredActiveEvents;
       } else if (se.state == 3u) {
         snap.slots[i].completed = false;
         snap.slots[i].prePauseRemaining = -1;
         snap.slots[i].postPauseRemaining = se.postPause > 0 ? se.postPause : 1;
+        if (limit > 0 && se.remainingActions >= 0 && se.remainingActions <= limit) {
+          const std::int32_t fired = std::clamp(limit - se.remainingActions + 1, 1, limit);
+          snap.slots[i].actionsExecuted = static_cast<std::uint32_t>(fired);
+        } else {
+          snap.slots[i].actionsExecuted = std::max(snap.slots[i].actionsExecuted, 1u);
+        }
         ++report.restoredActiveEvents;
+      } else if (se.state == 0u && limit > 0 && se.remainingActions >= 0 &&
+                 se.remainingActions < limit) {
+        snap.slots[i].actionsExecuted =
+            static_cast<std::uint32_t>(limit - se.remainingActions);
       }
     }
   }

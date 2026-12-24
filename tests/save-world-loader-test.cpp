@@ -400,10 +400,14 @@ int main(int argc, char** argv) try {
         zero(b, 8);
         zero(b, 104*256);
         word(b, 0); word(b, 0); zero(b, 100*4);
-        // records-1148 (EventManager): 2 events (E1 completed state=2, E2 active state=1 prePause=5)
-        word(b, 0); word(b, 2);
-        word(b, 1); word(b, 4); word(b, 2); word(b, 0); word(b, 0); word(b, 0); zero(b, 0x47c - 24);
-        word(b, 1); word(b, 1); word(b, 1); word(b, 1); word(b, 5); word(b, 0); zero(b, 0x47c - 24);
+        // records-1148 (EventManager): 3 events:
+        //   E1 completed (state=2)
+        //   E2 active prePause (state=1, +0x10 live prePause=5)
+        //   E3 active postPause (state=1, rem=-1, +0x10=0, +0x14 prePauseConfig=17, +0x18 live postPause=2200, +0x1c=2250)
+        word(b, 0); word(b, 3);
+        word(b, 1); word(b, 4); word(b, 2); word(b, 0); word(b, 0); word(b, 0); word(b, 0); word(b, 0); zero(b, 0x47c - 32);
+        word(b, 1); word(b, 1); word(b, 1); word(b, 1); word(b, 5); word(b, 5); word(b, 0); word(b, 0); zero(b, 0x47c - 32);
+        word(b, 1); word(b, 3); word(b, 1); word(b, 0xffffffffu); word(b, 0); word(b, 17); word(b, 2200); word(b, 2250); zero(b, 0x47c - 32);
         zero(b, 0x19c);
         zero(b, 20); word(b, 0); zero(b, 8);
 
@@ -419,9 +423,13 @@ int main(int argc, char** argv) try {
               w.worldObjects[0].objectType == 19 && w.worldObjects[0].dataA == 30 &&
               w.worldObjects[1].objectType == 50 && w.worldObjects[1].dataA == 99 &&
               w.worldObjects[1].dataB == -1);
-        check(w.events.size() == 2 &&
+        check(w.events.size() == 3 &&
               w.events[0].eventId == 1 && w.events[0].valid && w.events[0].state == 2 &&
-              w.events[1].eventId == 2 && w.events[1].state == 1 && w.events[1].prePause == 5);
+              w.events[1].eventId == 2 && w.events[1].state == 1 &&
+              w.events[1].prePause == 5 && w.events[1].postPause == 0 &&
+              w.events[2].eventId == 3 && w.events[2].state == 1 &&
+              w.events[2].remainingActions == -1 && w.events[2].prePause == 0 &&
+              w.events[2].postPause == 2200);
     }
 
     std::cout<<"world ownership, ranges, truncation, budgets and envelope checks passed\n";

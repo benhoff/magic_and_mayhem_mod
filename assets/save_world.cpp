@@ -179,7 +179,7 @@ void Reader::parse() {
                 ev.state=persistence_detail::word(c.b,off+0x08);
                 ev.remainingActions=persistence_detail::signedWord(c.b,off+0x0c);
                 ev.prePause=persistence_detail::signedWord(c.b,off+0x10);
-                ev.postPause=persistence_detail::signedWord(c.b,off+0x14);
+                ev.postPause=persistence_detail::signedWord(c.b,off+0x18);
                 result.events.push_back(ev);
             }
             skip(0x19c);

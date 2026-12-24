@@ -504,11 +504,17 @@ void validateNativeOwnerSources(const Continuation &c, bool advancing) {
                      c.world.creatures.at(v.inputs.members.front()).ai.owner),
          "automatic source search identity");
     if (c.native.wizards) {
+      const unsigned maxMixed = s.expandedPool ? maxMerged : 3u;
+      // In expandedPool with mixedSourceSplits enabled, continueToSplitAfterMerge
+      // legally transitions a !splitFirst search from merge (stage 1/2) into split
+      // (stage 3 -> 4), which may yield across a tick boundary mid-stage-4.
+      const bool phaseValid =
+          s.expandedPool ? (!v.inputs.splitFirst || v.decision.stage == 4)
+                         : (v.inputs.splitFirst == (v.decision.stage == 4));
       need(c.native.mixedSourceSplits ||
                (!v.inputs.splitFirst && v.decision.stage != 4),
            "mixed source continuation has no split decisions");
-      need(v.inputs.splitFirst == (v.decision.stage == 4) &&
-               expected.size() <= 3,
+      need(phaseValid && expected.size() <= maxMixed,
            "mixed source search phase or member count");
     }
     model::validateOwnerTaskSelection(

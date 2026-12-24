@@ -245,12 +245,68 @@ def test_objectives_profile_and_assertions():
     assert obj_chk["status"] == "FAIL" and len(obj_chk["metrics"]["issues"]) == 3
 
 
+def test_roundtrip_sweep_helper():
+    import tempfile
+    import json
+    m = _load_mod()
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        reg = root / "Medieval_R15"
+        saves = reg / "saves"
+        saves.mkdir(parents=True)
+        (reg / "manifest.json").write_text(
+            json.dumps({"realm": "Medieval", "regionId": 15, "difficulty": 1})
+        )
+        sav0 = saves / "ms_0.sav"
+        sav1 = saves / "ms_1.sav"
+        sav0.write_bytes(b"stub0")
+        sav1.write_bytes(b"stub1")
+
+        calls = []
+        orig = m.run_native_sav_roundtrip
+        try:
+            def _fake_ok(**kwargs):
+                calls.append((kwargs["sav_path"].name, kwargs["realm"], kwargs["region_id"], kwargs["difficulty"]))
+                return {
+                    "ok": True,
+                    "savPath": str(kwargs["sav_path"]),
+                    "realm": kwargs["realm"],
+                    "regionId": kwargs["region_id"],
+                    "byteExactFinalCheckpoint": True,
+                    "cp1Bytes": 1000,
+                    "cp2Bytes": 1020,
+                    "finalSimTick": 60,
+                    "diffs": [],
+                }
+            m.run_native_sav_roundtrip = _fake_ok
+            summary = m.run_roundtrip_sweep([root], clean_dir=None, dump_bin=None, step_a=40, step_b=20)
+            assert summary["ok"] and summary["passed"] == 2 and summary["total"] == 2 and summary["byteExact"] == 2
+            assert calls == [("ms_0.sav", "Medieval", 15, 1), ("ms_1.sav", "Medieval", 15, 1)]
+
+            def _fake_fail(**kwargs):
+                ok = kwargs["sav_path"].name == "ms_0.sav"
+                return {
+                    "ok": ok,
+                    "savPath": str(kwargs["sav_path"]),
+                    "realm": kwargs["realm"],
+                    "regionId": kwargs["region_id"],
+                    "byteExactFinalCheckpoint": ok,
+                    "diffs": [] if ok else ["actor[0] mismatch"],
+                }
+            m.run_native_sav_roundtrip = _fake_fail
+            summary2 = m.run_roundtrip_sweep([root], clean_dir=None, dump_bin=None)
+            assert not summary2["ok"] and summary2["passed"] == 1 and summary2["failed"] == 1
+        finally:
+            m.run_native_sav_roundtrip = orig
+
+
 def main() -> int:
     test_tier_catalog()
     test_command_script_and_rebasing()
     test_semantic_assertions_pass_and_fail()
     test_objectives_profile_and_assertions()
-    print("test-verify-pe32-milestone-sav.py: ALL PASS (4/4)")
+    test_roundtrip_sweep_helper()
+    print("test-verify-pe32-milestone-sav.py: ALL PASS (5/5)")
     return 0
 
 

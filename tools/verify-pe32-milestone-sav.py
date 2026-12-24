@@ -1099,6 +1099,111 @@ def evaluate_semantic_assertions(
     }
 
 
+def run_native_sav_roundtrip(
+    *,
+    clean_dir: Path | None,
+    dump_bin: Path | None,
+    sav_path: Path,
+    realm: str | None = None,
+    region_id: int | None = None,
+    difficulty: int | None = None,
+    step_a: int = 40,
+    step_b: int = 20,
+) -> dict[str, Any]:
+    bin_path = v4.resolve_native_dump_binary(dump_bin)
+    media = v4.resolve_media_dir(clean_dir, "game-clean")
+    with tempfile.TemporaryDirectory(prefix="native-sav-roundtrip-") as tmp:
+        out_json = Path(tmp) / "roundtrip.json"
+        cmd = [
+            str(bin_path),
+            "--sav-roundtrip-stress",
+            str(media),
+            "--sav",
+            str(sav_path),
+            "--step-a",
+            str(step_a),
+            "--step-b",
+            str(step_b),
+            "--out",
+            str(out_json),
+        ]
+        if realm is not None:
+            cmd += ["--realm", realm]
+        if region_id is not None:
+            cmd += ["--region", str(region_id)]
+        if difficulty is not None:
+            cmd += ["--difficulty", str(difficulty)]
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if out_json.is_file():
+            res = json.loads(out_json.read_text())
+            if proc.returncode != 0 and res.get("ok", True):
+                res["ok"] = False
+                res.setdefault("diffs", []).append(proc.stderr.strip() or f"exit={proc.returncode}")
+            return res
+        return {
+            "mode": "sav_roundtrip_stress",
+            "ok": False,
+            "savPath": str(sav_path),
+            "realm": realm or "",
+            "regionId": region_id or 0,
+            "diffs": [proc.stderr.strip() or proc.stdout.strip() or f"exit={proc.returncode}"],
+        }
+
+
+def run_roundtrip_sweep(
+    sav_roots: list[Path],
+    *,
+    clean_dir: Path | None,
+    dump_bin: Path | None,
+    step_a: int = 40,
+    step_b: int = 20,
+) -> dict[str, Any]:
+    items: list[tuple[Path, str | None, int | None, int | None]] = []
+    for root in sav_roots:
+        if root.is_file() and root.suffix.lower() == ".sav":
+            items.append((root, None, None, None))
+            continue
+        if not root.is_dir():
+            continue
+        for sav in sorted(root.rglob("*.sav")):
+            realm: str | None = None
+            region_id: int | None = None
+            difficulty: int | None = None
+            manifest_path = sav.parent.parent / "manifest.json"
+            if manifest_path.is_file():
+                try:
+                    m = json.loads(manifest_path.read_text())
+                    realm = m.get("realm")
+                    region_id = int(m["regionId"]) if "regionId" in m else None
+                    difficulty = int(m["difficulty"]) if "difficulty" in m else None
+                except Exception:
+                    pass
+            items.append((sav, realm, region_id, difficulty))
+    results: list[dict[str, Any]] = []
+    for sav, realm, region_id, difficulty in items:
+        res = run_native_sav_roundtrip(
+            clean_dir=clean_dir,
+            dump_bin=dump_bin,
+            sav_path=sav,
+            realm=realm,
+            region_id=region_id,
+            difficulty=difficulty,
+            step_a=step_a,
+            step_b=step_b,
+        )
+        results.append(res)
+    passed = sum(1 for r in results if r.get("ok"))
+    byte_exact = sum(1 for r in results if r.get("byteExactFinalCheckpoint"))
+    return {
+        "ok": bool(results) and passed == len(results),
+        "total": len(results),
+        "passed": passed,
+        "failed": len(results) - passed,
+        "byteExact": byte_exact,
+        "results": results,
+    }
+
+
 def run_native_sav_replay(
     *,
     clean_dir: Path | None,
@@ -1491,7 +1596,52 @@ def main(argv: list[str] | None = None) -> int:
     rp.add_argument("--dump-bin", type=Path, default=None)
     rp.add_argument("--out", type=Path, default=None)
 
+    rt = sub.add_parser(
+        "roundtrip",
+        help="Offline checkpoint round-trip stress (import->resume->stepA->export->resume->stepB vs continuous)",
+    )
+    rt.add_argument(
+        "--roots",
+        type=Path,
+        nargs="+",
+        default=[Path("working/milestone-sav"), Path("working/milestone-sav-objectives")],
+        help="Directories or .sav files to sweep",
+    )
+    rt.add_argument("--step-a", type=int, default=40)
+    rt.add_argument("--step-b", type=int, default=20)
+    rt.add_argument("--clean-dir", type=Path, default=None)
+    rt.add_argument("--dump-bin", type=Path, default=None)
+    rt.add_argument("--out", type=Path, default=None)
+
     args = ap.parse_args(argv)
+
+    if args.cmd == "roundtrip":
+        summary = run_roundtrip_sweep(
+            list(args.roots),
+            clean_dir=args.clean_dir,
+            dump_bin=args.dump_bin,
+            step_a=args.step_a,
+            step_b=args.step_b,
+        )
+        if args.out:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(json.dumps(summary, indent=2) + "\n")
+        print("\n=== OFFLINE .SAV CHECKPOINT ROUND-TRIP STRESS SUMMARY ===")
+        for r in summary["results"]:
+            tag = "PASS" if r.get("ok") else "FAIL"
+            be = "BYTE-EXACT" if r.get("byteExactFinalCheckpoint") else "DIFF"
+            print(
+                f"[{tag}] {r.get('realm', '?')}_R{r.get('regionId', '?')} "
+                f"{Path(r['savPath']).name} ({be}, cp1={r.get('cp1Bytes', 0)}B, "
+                f"cp2={r.get('cp2Bytes', 0)}B, tick={r.get('finalSimTick', 0)})"
+            )
+            for d in r.get("diffs") or []:
+                print(f"       - {d}")
+        print(
+            f"\nTOTAL: {summary['passed']}/{summary['total']} passed "
+            f"(byteExact={summary['byteExact']}/{summary['total']})\n"
+        )
+        return 0 if summary["ok"] else 1
 
     if args.cmd == "replay-sav":
         cmd_text = args.commands.read_text(encoding="ascii") if args.commands else None

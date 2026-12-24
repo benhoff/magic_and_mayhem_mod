@@ -5263,6 +5263,184 @@ int main(int argc, char **argv) try {
                 "already-completed EVENT_1 re-fired after mid-battle SavedWorld restore");
       }
 
+      // Regression: EventManager::Save (0x0056cbe0) stores BOTH prePause (+0x10) and
+      // postPause (+0x18) under state == 1. A repeating (NumberOfActions=-1) or one-shot
+      // (NumberOfActions=1) event saved mid-postPause (state=1, prePause=0, postPause>0)
+      // MUST wait out postPauseRemaining instead of immediately re-firing on tick 1.
+      {
+        const std::string postPauseScript =
+            "[EVENT_1]\r\n"
+            "Valid = True\r\n"
+            "EventType = EXPERIENCE\r\n"
+            "NumberOfActions = -1\r\n"
+            "PostPause = 10\r\n"
+            "TimeElapsed = 1\r\n"
+            "ExperiencePoints = 25\r\n"
+            "ExperienceType = CHARACTER\r\n"
+            "ExperienceCharacter = Cornelius\r\n"
+            "[EVENT_2]\r\n"
+            "Valid = True\r\n"
+            "EventType = EXPERIENCE\r\n"
+            "NumberOfActions = 1\r\n"
+            "PostPause = 10\r\n"
+            "TimeElapsed = 1\r\n"
+            "ExperiencePoints = 100\r\n"
+            "ExperienceType = CHARACTER\r\n"
+            "ExperienceCharacter = Cornelius\r\n";
+        mnm::encounter::InstalledMissionLoadOptions ppOpts = gapOpts;
+        ppOpts.scriptOverrideText = postPauseScript;
+        auto loadedPp = mnm::encounter::loadInstalledCampaignMission(installRoot, ppOpts);
+        auto ppSess = loadedPp.start(17u);
+        mnm::assets::SavedCampaignProgress ppCamp{};
+        ppCamp.difficulty = 1u;
+        mnm::assets::SavedWorld ppWorld{};
+        ppWorld.counter = 50u;
+        // EVENT_1: repeating, state=1, rem=-1, prePause=0, postPause=4 (4 ticks of cooldown left)
+        ppWorld.events.push_back({1u, true, 8u, 1u, -1, 0, 4});
+        // EVENT_2: one-shot, state=1, rem=1, prePause=0, postPause=3 (3 ticks left before completing)
+        ppWorld.events.push_back({2u, true, 8u, 1u, 1, 0, 3});
+        const auto ppRep = ppSess.applyOriginalSavedWorld(ppWorld, ppCamp);
+        require(ppRep.restoredActiveEvents == 2u,
+                "expected 2 active postPause events restored");
+        // Ticks 1..4: neither EVENT_1 nor EVENT_2 may re-fire; EVENT_2 completes on tick 3.
+        for (int t = 1; t <= 4; ++t) {
+          ppSess.step();
+          require(ppSess.totalExperience() == 0,
+                  "event saved in state=1 postPause must NOT re-fire before cooldown expires");
+        }
+        require(ppSess.runner().isCompleted(2u),
+                "one-shot EVENT_2 must complete once restored postPause expires");
+        // Tick 5: EVENT_1 is now idle again (repeating) and fires once (+25 XP), then re-enters postPause.
+        ppSess.step();
+        require(ppSess.totalExperience() == 25 && !ppSess.runner().isCompleted(1u) &&
+                    ppSess.runner().isCompleted(2u),
+                "repeating EVENT_1 should fire once after postPause expires; one-shot EVENT_2 must stay completed");
+      }
+
+      // Regression: validateNativeOwnerSources must allow expandedPool + mixedSourceSplits
+      // continuations that yield across a tick boundary mid-stage-4 (split-after-merge with
+      // splitFirst == false), while still rejecting that state when !expandedPool or
+      // !mixedSourceSplits.
+      {
+        const std::string mergeSplitScript =
+            "[EVENT_1]\r\n"
+            "Valid = True\r\n"
+            "EventType = DEPLOYMENT\r\n"
+            "TimeElapsed = 1\r\n"
+            "DeployedCharacter = SplitRedcap1\r\n"
+            "DeploymentType = LOCATION\r\n"
+            "DeployedArmy = Camulos\r\n"
+            "CreatureType = 5\r\n"
+            "DeploymentLocation = CF54 PoP\r\n"
+            "[EVENT_2]\r\n"
+            "Valid = True\r\n"
+            "EventType = DEPLOYMENT\r\n"
+            "TimeElapsed = 1\r\n"
+            "DeployedCharacter = SplitRedcap2\r\n"
+            "DeploymentType = LOCATION\r\n"
+            "DeployedArmy = Camulos\r\n"
+            "CreatureType = 5\r\n"
+            "DeploymentLocation = CF54 PoP\r\n";
+        mnm::encounter::InstalledMissionLoadOptions msOpts = gapOpts;
+        msOpts.startEnemyWizardDormant = false;
+        msOpts.stitchFullRegion = true;
+        msOpts.poolCapacity = 48u;
+        msOpts.scriptOverrideText = mergeSplitScript;
+        auto loadedMs = mnm::encounter::loadInstalledCampaignMission(installRoot, msOpts);
+        auto msSess = loadedMs.start(17u);
+        for (int t = 0; t < 3; ++t)
+          msSess.step();
+        auto cont = msSess.continuation();
+        require(cont.native.wizards.has_value() && cont.native.ownerSources.has_value() &&
+                    cont.native.ownerSources->expandedPool && cont.native.mixedSourceSplits,
+                "expected expandedPool + mixedSourceSplits on stitched mission");
+        auto &os = *cont.native.ownerSources;
+        // Find or build a multi-member source node to synthesize a stage-4 split-after-merge yield.
+        std::optional<unsigned> multiSource;
+        for (const auto &row : os.planners) {
+          if (row.planner && row.planner->members.size() >= 2u) {
+            multiSource = row.source;
+            break;
+          }
+        }
+        if (!multiSource) {
+          std::map<unsigned, std::vector<unsigned>> byOwner;
+          for (const auto &row : os.planners) {
+            if (row.planner && !row.planner->members.empty())
+              byOwner[row.planner->owner].push_back(row.source);
+          }
+          for (const auto &[own, srcs] : byOwner) {
+            if (srcs.size() >= 2u) {
+              const auto ch = mnm::command_session::model::mergeOwnerSources(
+                  os.storage, srcs[0], srcs[1]);
+              for (auto task : ch.retiredTasks) {
+                if (task < os.planners.size() && os.planners[task].planner &&
+                    os.planners[task].planner->activeSerial) {
+                  ++os.retirements;
+                }
+              }
+              mnm::command_session::updateNativeWorldPlannerSources(cont);
+              multiSource = ch.root;
+              break;
+            }
+          }
+        }
+        require(multiSource.has_value(), "expected a multi-member owner source for stage-4 test");
+        const auto mems = mnm::command_session::model::ownerSourceMembers(
+            os.storage.sources.graph, *multiSource, 3);
+        require(mems.size() >= 2u, "merged source must have >= 2 members");
+        mnm::command_session::NativeOwnerSourceSearch srch{};
+        srch.source = *multiSource;
+        srch.decision.reset = false;
+        srch.decision.stage = 4u;
+        srch.inputs.members = mems;
+        srch.inputs.speeds.assign(mems.size(), 1u);
+        srch.inputs.splitFirst = false; // entered stage 4 via continueToSplitAfterMerge
+        srch.inputs.weighted = false;
+        const auto splitMems =
+            mnm::command_session::model::ownerSourceSplitMembers(srch.inputs, 125u);
+        srch.scratch = *cont.native.ownerPlanner;
+        srch.scratch.actor = splitMems.front();
+        srch.scratch.owner = static_cast<unsigned>(cont.world.creatures.at(mems.front()).ai.owner);
+        srch.scratch.members = splitMems;
+        srch.scratch.random = os.storage.sources.random;
+        srch.scratch.selection = {};
+        srch.scratch.selection.weighted = false;
+        srch.scratch.active = std::nullopt;
+        srch.scratch.grouped->perMember = true;
+        srch.scratch.grouped->active = std::nullopt;
+        srch.scratch.grouped->replanning->previous = std::nullopt;
+        os.search = srch;
+
+        // Valid under expandedPool + mixedSourceSplits:
+        mnm::command_session::validateNativeOwnerSources(cont, false);
+
+        // Must fail when mixedSourceSplits is disabled:
+        auto noSplits = cont;
+        noSplits.native.mixedSourceSplits = false;
+        bool threwNoSplits = false;
+        try {
+          mnm::command_session::validateNativeOwnerSources(noSplits, false);
+        } catch (const std::exception &) {
+          threwNoSplits = true;
+        }
+        require(threwNoSplits, "stage-4 search must still fail when mixedSourceSplits is false");
+
+        // Must fail when expandedPool is disabled (continueToSplitAfterMerge is expandedPool-only):
+        auto nonExpanded = cont;
+        nonExpanded.native.ownerSources->expandedPool = false;
+        if (mems.size() <= 3u) {
+          bool threwNonExp = false;
+          try {
+            mnm::command_session::validateNativeOwnerSources(nonExpanded, false);
+          } catch (const std::exception &) {
+            threwNonExp = true;
+          }
+          require(threwNonExp,
+                  "non-expandedPool !splitFirst stage-4 search must still fail validation");
+        }
+      }
+
       // #49 0x00487570 Doors::LoadConfig G07/G08 (post-load unlocked-door 0x0080 tile flag pass)
       // & #12 0x005695c0 ExecutePortal G04 (DependentCharacter==PortalCharacter && DEAD_IN_BATTLE ->
       // status8cd=0x37 + airborne flying!=0 ET 0x3e forcedAirbornePortal override):

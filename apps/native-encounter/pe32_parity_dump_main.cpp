@@ -8,6 +8,7 @@
 // Zero Qt, zero OpenGL, zero Xvfb dependency.
 #include "../../assets/persistence.hpp"
 #include "../../assets/save_world.hpp"
+#include "../../game/persistence/save_library.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "campaign_mission.hpp"
 #include "species.hpp"
@@ -2211,6 +2212,390 @@ int runSavReplay(const fs::path &install,
   return 0;
 }
 
+int runSavRoundtripStress(const fs::path &install,
+                          const fs::path &savPath,
+                          const std::optional<std::string> &explicitRealm,
+                          const std::optional<std::int32_t> &explicitRegionId,
+                          const std::optional<std::int32_t> &explicitDifficulty,
+                          const std::optional<unsigned> &explicitSeed,
+                          unsigned stepA,
+                          unsigned stepB,
+                          const fs::path &outPath) {
+  std::vector<std::string> diffs;
+  auto fail = [&](const std::string &msg) { diffs.push_back(msg); };
+
+  const auto rawSav = readWholeFile(savPath);
+  game::Bytes plainSav;
+  auto packedNoCd = assets::decodePackedContainer(
+      rawSav, assets::PersistenceLimits{}, assets::ContainerTransform::noCdSave);
+  if (std::holds_alternative<assets::PackedContainer>(packedNoCd)) {
+    plainSav = std::move(std::get<assets::PackedContainer>(packedNoCd).decoded);
+  } else {
+    auto packedCfg = assets::decodePackedContainer(
+        rawSav, assets::PersistenceLimits{}, assets::ContainerTransform::cfgBytes);
+    if (std::holds_alternative<assets::PackedContainer>(packedCfg)) {
+      plainSav = std::move(std::get<assets::PackedContainer>(packedCfg).decoded);
+    } else {
+      plainSav = rawSav;
+    }
+  }
+
+  auto savedGameRes = assets::decodeSavedGame(plainSav);
+  if (const auto *err = std::get_if<assets::PersistenceError>(&savedGameRes))
+    throw std::runtime_error("decodeSavedGame failed: " + err->detail);
+  const auto &savedGame = std::get<assets::SavedGame>(savedGameRes);
+
+  assets::SavedCampaignOptions campOpts;
+  campOpts.requireSpellboxConsistency = false;
+  auto campRes = assets::decodeSavedCampaign(savedGame, campOpts);
+  if (const auto *err = std::get_if<assets::PersistenceError>(&campRes))
+    throw std::runtime_error("decodeSavedCampaign failed: " + err->detail);
+  const auto &savedCampaign = std::get<assets::SavedCampaignProgress>(campRes);
+
+  auto worldRes = assets::decodeSavedWorld(savedGame);
+  if (const auto *err = std::get_if<assets::PersistenceError>(&worldRes))
+    throw std::runtime_error("decodeSavedWorld failed: " + err->detail);
+  const auto &savedWorld = std::get<assets::SavedWorld>(worldRes);
+
+  unsigned savLivingCount = 0u;
+  for (const auto &sc : savedWorld.creatures) {
+    if (sc.health > 0)
+      ++savLivingCount;
+  }
+
+  enc::InstalledMissionLoadOptions opts;
+  opts.realm = explicitRealm ? *explicitRealm
+                             : (!savedCampaign.realmName.empty() ? savedCampaign.realmName : "Celtic");
+  if (explicitRegionId) {
+    opts.regionId = *explicitRegionId;
+  } else if (savedCampaign.activeBattleRegionId && *savedCampaign.activeBattleRegionId >= 1u &&
+             *savedCampaign.activeBattleRegionId <= 16u) {
+    opts.regionId = static_cast<std::int32_t>(*savedCampaign.activeBattleRegionId);
+  } else {
+    opts.regionId = 1;
+  }
+  opts.difficulty = explicitDifficulty
+                        ? *explicitDifficulty
+                        : static_cast<std::int32_t>(std::clamp(savedCampaign.difficulty, 0u, 3u));
+  const unsigned prngSeed = explicitSeed
+                                ? *explicitSeed
+                                : savedCampaign.activeBattlePrngSeed.value_or(17u);
+  opts.seed = prngSeed ? prngSeed : 17u;
+  opts.regionSeed = opts.seed;
+  opts.autoCompleteDialogue = true;
+  opts.startEnemyWizardDormant = true;
+  opts.stitchFullRegion = true;
+  opts.loadCampaignWizardProfiles = true;
+  opts.poolCapacity = std::clamp(std::max({96u, savLivingCount + 8u}), 24u, 125u);
+
+  if (savedCampaign.playerWizard.maxMana > 0) {
+    opts.startingMana =
+        static_cast<unsigned>(std::clamp(savedCampaign.playerWizard.maxMana, 1, 1000));
+  }
+  opts.talismans = {
+      std::clamp(savedCampaign.playerWizard.talismanCounts[0], 1u, 7u),
+      std::clamp(savedCampaign.playerWizard.talismanCounts[1], 1u, 7u),
+      std::clamp(savedCampaign.playerWizard.talismanCounts[2], 1u, 7u),
+  };
+  for (std::uint32_t ing : savedCampaign.playerWizard.ingredients) {
+    if (ing < 21u)
+      opts.grantIngredients.push_back(ing);
+  }
+  for (std::uint32_t sp : savedCampaign.playerWizard.unlockedSpells) {
+    if (sp > 23u && sp <= 103u)
+      opts.extraSpells.push_back(sp);
+  }
+  if (savedCampaign.spellbox.populated) {
+    std::array<int, 63> slots{};
+    slots.fill(-1);
+    for (const auto &a : savedCampaign.spellbox.assignments) {
+      if (a.alignment < 3u && a.slot < 21u && a.ingredientId < 21u)
+        slots[a.alignment * 21u + a.slot] = static_cast<int>(a.ingredientId);
+    }
+    opts.playerTalismanAssignments = slots;
+  }
+  if (savedCampaign.playerWizard.controlLimit > 0) {
+    opts.playerControlLimit =
+        static_cast<unsigned>(std::clamp(savedCampaign.playerWizard.controlLimit, 1, 40));
+  }
+  if (savedCampaign.playerWizard.maxHealth > 0) {
+    opts.playerMaxHealth =
+        static_cast<unsigned>(std::clamp(savedCampaign.playerWizard.maxHealth, 1, 800));
+  }
+
+  // Stage 1: Import retail .sav into MNMMIS01 checkpoint bytes via importOriginalBattleCheckpoint
+  // (using a savedCampaign copy whose realm/region/difficulty reflect any explicit overrides).
+  assets::SavedCampaignProgress effCamp = savedCampaign;
+  effCamp.realmName = opts.realm;
+  effCamp.activeBattleRegionId = static_cast<std::uint32_t>(opts.regionId);
+  effCamp.difficulty = static_cast<std::uint32_t>(opts.difficulty);
+  effCamp.activeBattlePrngSeed = opts.seed;
+
+  enc::CampaignMissionSession::OriginalBattleImportReport importReport{};
+  const game::Bytes cp1 =
+      enc::importOriginalBattleCheckpoint(install, effCamp, savedWorld, opts, &importReport);
+
+  // Stage 2: Inspect cp1 via save_library::inspectSaveBytes
+  const auto meta1 = game::inspectSaveBytes(cp1, savPath.filename().string() + ".mnmmis");
+  if (!meta1.valid)
+    fail("cp1 inspectSaveBytes invalid: " + meta1.errorDetail);
+  if (meta1.format != game::SaveFormatKind::missionCheckpoint)
+    fail("cp1 inspectSaveBytes format is not missionCheckpoint");
+  if (meta1.difficulty != opts.difficulty) {
+    fail("cp1 inspectSaveBytes difficulty mismatch: meta=" + std::to_string(meta1.difficulty) +
+         " expected=" + std::to_string(opts.difficulty));
+  }
+
+  // Stage 3: Cold-resume BOTH sessA and sessRef from cp1
+  auto loaded = enc::loadInstalledCampaignMission(install, opts);
+  auto sessA = loaded.resume(cp1);
+  auto sessRef = loaded.resume(cp1);
+
+  auto stepLoop = [&](enc::CampaignMissionSession &m, unsigned n, const char *tag) -> unsigned {
+    unsigned done = 0u;
+    for (unsigned t = 1u; t <= n; ++t) {
+      if (m.pausedForDialogue()) {
+        if (auto dlg = m.pendingDialogue()) {
+          if (!dlg->action.tutorialCommand.empty()) {
+            m.recordTutorialCommand(dlg->action.tutorialCommand);
+            (void)m.dispatchInterfaceCommand(dlg->action.tutorialCommand);
+          }
+          if (m.pausedForDialogue())
+            m.acknowledgeDialogue(dlg->eventId);
+        }
+      }
+      const unsigned beforeTick = m.continuation().native.tick;
+      m.step();
+      done = t;
+      if (m.outcome() != enc::MissionOutcome::inProgress)
+        break;
+      if (m.continuation().native.tick == beforeTick) {
+        fail(std::string(tag) + ": tick failed to advance at step " + std::to_string(t));
+        break;
+      }
+    }
+    return done;
+  };
+
+  // Stage 4: Step sessA for stepA ticks -> export cp2 -> inspectSaveBytes -> cold-resume sessB -> stepB ticks
+  const unsigned doneA = stepLoop(sessA, stepA, "sessA");
+  const game::Bytes cp2 = sessA.exportCheckpointBytes();
+  const auto meta2 = game::inspectSaveBytes(cp2, "roundtrip_cp2.mnmmis");
+  if (!meta2.valid)
+    fail("cp2 inspectSaveBytes invalid: " + meta2.errorDetail);
+  if (meta2.format != game::SaveFormatKind::missionCheckpoint)
+    fail("cp2 inspectSaveBytes format is not missionCheckpoint");
+
+  auto sessB = loaded.resume(cp2);
+  const unsigned doneB = (sessB.outcome() == enc::MissionOutcome::inProgress)
+                             ? stepLoop(sessB, stepB, "sessB")
+                             : 0u;
+
+  // Stage 5: Continuous reference run from cp1 for stepA + stepB ticks
+  const unsigned doneRef = stepLoop(sessRef, stepA + stepB, "sessRef");
+
+  // Stage 6: Compare sessB vs sessRef for exact deterministic parity
+  const auto &cB = sessB.continuation();
+  const auto &cR = sessRef.continuation();
+  if (cB.native.tick != cR.native.tick) {
+    fail("simTick mismatch: split=" + std::to_string(cB.native.tick) +
+         " ref=" + std::to_string(cR.native.tick));
+  }
+  if (sessB.runner().elapsedTicks() != sessRef.runner().elapsedTicks()) {
+    fail("scenarioTick mismatch: split=" + std::to_string(sessB.runner().elapsedTicks()) +
+         " ref=" + std::to_string(sessRef.runner().elapsedTicks()));
+  }
+  if (sessB.outcome() != sessRef.outcome()) {
+    fail(std::string("outcome mismatch: split=") + missionOutcomeName(sessB.outcome()) +
+         " ref=" + missionOutcomeName(sessRef.outcome()));
+  }
+  if (sessB.totalExperience() != sessRef.totalExperience()) {
+    fail("experience mismatch: split=" + std::to_string(sessB.totalExperience()) +
+         " ref=" + std::to_string(sessRef.totalExperience()));
+  }
+
+  const auto snapB = captureSemanticSnapshot(sessB);
+  const auto snapR = captureSemanticSnapshot(sessRef);
+  if (snapB.playerHp != snapR.playerHp || snapB.playerManaFp8 != snapR.playerManaFp8 ||
+      snapB.playerActive != snapR.playerActive ||
+      !(snapB.playerCell == snapR.playerCell)) {
+    std::ostringstream oss;
+    oss << "player mismatch: split=(hp=" << snapB.playerHp << ",mana=" << snapB.playerManaFp8
+        << ",cell=[" << snapB.playerCell.x << "," << snapB.playerCell.y << "," << snapB.playerCell.z
+        << "]) ref=(hp=" << snapR.playerHp << ",mana=" << snapR.playerManaFp8
+        << ",cell=[" << snapR.playerCell.x << "," << snapR.playerCell.y << "," << snapR.playerCell.z << "])";
+    fail(oss.str());
+  }
+  if (cB.world.creatures.size() != cR.world.creatures.size()) {
+    fail("creature pool size mismatch");
+  } else {
+    unsigned actorDiffs = 0u;
+    for (std::size_t s = 0; s < cB.world.creatures.size(); ++s) {
+      const auto &aB = cB.world.creatures[s];
+      const auto &aR = cR.world.creatures[s];
+      if (aB.ai.active != aR.ai.active || aB.ai.health != aR.ai.health ||
+          aB.ai.type != aR.ai.type || aB.ai.owner != aR.ai.owner ||
+          !(aB.ai.position == aR.ai.position) || !(aB.finePosition == aR.finePosition) ||
+          aB.ai.behavior != aR.ai.behavior || aB.substate != aR.substate ||
+          aB.ai.action != aR.ai.action || aB.inventoryCount != aR.inventoryCount) {
+        if (actorDiffs < 5u) {
+          std::ostringstream oss;
+          oss << "actor[" << s << "] mismatch: split=(act=" << aB.ai.active
+              << ",hp=" << aB.ai.health << ",sp=" << aB.ai.type << ",own=" << aB.ai.owner
+              << ",pos=[" << aB.ai.position.x << "," << aB.ai.position.y << "," << aB.ai.position.z
+              << "],fine=[" << aB.finePosition.x << "," << aB.finePosition.y << "," << aB.finePosition.z
+              << "],b=" << aB.ai.behavior << ",sub=" << aB.substate << ",inv=" << aB.inventoryCount
+              << ") ref=(act=" << aR.ai.active << ",hp=" << aR.ai.health
+              << ",sp=" << aR.ai.type << ",own=" << aR.ai.owner
+              << ",pos=[" << aR.ai.position.x << "," << aR.ai.position.y << "," << aR.ai.position.z
+              << "],fine=[" << aR.finePosition.x << "," << aR.finePosition.y << "," << aR.finePosition.z
+              << "],b=" << aR.ai.behavior << ",sub=" << aR.substate << ",inv=" << aR.inventoryCount << ")";
+          fail(oss.str());
+        }
+        ++actorDiffs;
+      }
+    }
+    if (actorDiffs > 5u)
+      fail("total actor diffs=" + std::to_string(actorDiffs));
+  }
+
+  // Completed EVT state parity
+  const auto rSnapB = sessB.runner().snapshot();
+  const auto rSnapR = sessRef.runner().snapshot();
+  if (rSnapB.slots.size() != rSnapR.slots.size()) {
+    fail("runner slot count mismatch");
+  } else {
+    unsigned evtDiffs = 0u;
+    for (std::size_t i = 0; i < rSnapB.slots.size(); ++i) {
+      const auto &sB = rSnapB.slots[i];
+      const auto &sR = rSnapR.slots[i];
+      if (sB.completed != sR.completed || sB.actionsExecuted != sR.actionsExecuted ||
+          sB.prePauseRemaining != sR.prePauseRemaining ||
+          sB.postPauseRemaining != sR.postPauseRemaining) {
+        if (evtDiffs < 5u) {
+          std::ostringstream oss;
+          oss << "evt[" << (i + 1u) << "] mismatch: split=(done=" << sB.completed
+              << ",acts=" << sB.actionsExecuted << ",pre=" << sB.prePauseRemaining
+              << ",post=" << sB.postPauseRemaining << ") ref=(done=" << sR.completed
+              << ",acts=" << sR.actionsExecuted << ",pre=" << sR.prePauseRemaining
+              << ",post=" << sR.postPauseRemaining << ")";
+          fail(oss.str());
+        }
+        ++evtDiffs;
+      }
+    }
+    if (evtDiffs > 5u)
+      fail("total evt diffs=" + std::to_string(evtDiffs));
+  }
+
+  // Doors, portals, world objects, diplomacy parity
+  if (sessB.doors().doors().size() != sessRef.doors().doors().size()) {
+    fail("door count mismatch");
+  } else {
+    for (std::size_t i = 0; i < sessB.doors().doors().size(); ++i) {
+      const auto &dB = sessB.doors().doors()[i];
+      const auto &dR = sessRef.doors().doors()[i];
+      if (dB.id != dR.id || dB.state != dR.state || dB.lockMode != dR.lockMode) {
+        fail("door[" + std::to_string(dB.id) + "] state/lock mismatch");
+        break;
+      }
+    }
+  }
+  if (sessB.portals().size() != sessRef.portals().size()) {
+    fail("portal count mismatch");
+  } else {
+    for (std::size_t i = 0; i < sessB.portals().size(); ++i) {
+      const auto &pB = sessB.portals()[i];
+      const auto &pR = sessRef.portals()[i];
+      if (pB.eventId != pR.eventId || pB.open != pR.open || !(pB.arenaPosition == pR.arenaPosition)) {
+        fail("portal[" + std::to_string(i) + "] mismatch");
+        break;
+      }
+    }
+  }
+  if (cB.native.worldObjects.size() != cR.native.worldObjects.size()) {
+    fail("worldObject count mismatch: split=" + std::to_string(cB.native.worldObjects.size()) +
+         " ref=" + std::to_string(cR.native.worldObjects.size()));
+  } else {
+    for (std::size_t i = 0; i < cB.native.worldObjects.size(); ++i) {
+      const auto &oB = cB.native.worldObjects[i];
+      const auto &oR = cR.native.worldObjects[i];
+      if (oB.active != oR.active || oB.objectType != oR.objectType ||
+          !(oB.position == oR.position) || oB.magnitude != oR.magnitude) {
+        fail("worldObject[" + std::to_string(i) + "] mismatch");
+        break;
+      }
+    }
+  }
+  if (rSnapB.diplomacy.matrix != rSnapR.diplomacy.matrix ||
+      rSnapB.diplomacy.visionMatrix != rSnapR.diplomacy.visionMatrix) {
+    fail("diplomacy matrix mismatch");
+  }
+
+  // Final byte-exact checkpoint parity check
+  const game::Bytes cpB = sessB.exportCheckpointBytes();
+  const game::Bytes cpRef = sessRef.exportCheckpointBytes();
+  const std::uint64_t hashB = game::fnv1a64(cpB);
+  const std::uint64_t hashRef = game::fnv1a64(cpRef);
+  const bool byteExact = (cpB == cpRef);
+  if (!byteExact) {
+    fail("final MNMMIS01 bytes differ: splitSize=" + std::to_string(cpB.size()) +
+         " refSize=" + std::to_string(cpRef.size()) +
+         " splitFnv=" + std::to_string(hashB) + " refFnv=" + std::to_string(hashRef));
+  }
+
+  const bool ok = diffs.empty();
+  std::ofstream outFile;
+  std::ostream *os = &std::cout;
+  if (!outPath.empty()) {
+    if (outPath.has_parent_path())
+      fs::create_directories(outPath.parent_path());
+    outFile.open(outPath);
+    if (!outFile)
+      throw std::runtime_error("Cannot open output file: " + outPath.string());
+    os = &outFile;
+  }
+
+  *os << "{\n"
+      << "  \"mode\": \"sav_roundtrip_stress\",\n"
+      << "  \"ok\": " << (ok ? "true" : "false") << ",\n"
+      << "  \"savPath\": \"" << jsonEscape(savPath.string()) << "\",\n"
+      << "  \"realm\": \"" << jsonEscape(loaded.realm) << "\",\n"
+      << "  \"regionId\": " << loaded.regionId << ",\n"
+      << "  \"difficulty\": " << opts.difficulty << ",\n"
+      << "  \"stepA\": " << stepA << ",\n"
+      << "  \"stepB\": " << stepB << ",\n"
+      << "  \"doneA\": " << doneA << ",\n"
+      << "  \"doneB\": " << doneB << ",\n"
+      << "  \"doneRef\": " << doneRef << ",\n"
+      << "  \"cp1Bytes\": " << cp1.size() << ",\n"
+      << "  \"cp2Bytes\": " << cp2.size() << ",\n"
+      << "  \"cp1Valid\": " << (meta1.valid ? "true" : "false") << ",\n"
+      << "  \"cp2Valid\": " << (meta2.valid ? "true" : "false") << ",\n"
+      << "  \"byteExactFinalCheckpoint\": " << (byteExact ? "true" : "false") << ",\n"
+      << "  \"finalSimTick\": " << cB.native.tick << ",\n"
+      << "  \"finalScenarioTick\": " << sessB.runner().elapsedTicks() << ",\n"
+      << "  \"finalOutcome\": \"" << missionOutcomeName(sessB.outcome()) << "\",\n"
+      << "  \"savImport\": {"
+      << "\"restoredWizards\":" << importReport.restoredWizards
+      << ",\"restoredCreatures\":" << importReport.restoredCreatures
+      << ",\"restoredWorldObjects\":" << importReport.restoredWorldObjects
+      << ",\"restoredPortals\":" << importReport.restoredPortals
+      << ",\"restoredOpenDoors\":" << importReport.restoredOpenDoors
+      << ",\"restoredCompletedEvents\":" << importReport.restoredCompletedEvents
+      << ",\"restoredActiveEvents\":" << importReport.restoredActiveEvents
+      << ",\"restoredInventoryItems\":" << importReport.restoredInventoryItems
+      << ",\"restoredDiplomacyPairs\":" << importReport.restoredDiplomacyPairs
+      << "},\n"
+      << "  \"diffs\": [";
+  for (std::size_t i = 0; i < diffs.size(); ++i) {
+    if (i) *os << ", ";
+    *os << "\"" << jsonEscape(diffs[i]) << "\"";
+  }
+  *os << "]\n}\n";
+  return ok ? 0 : 1;
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -2227,6 +2612,8 @@ int main(int argc, char **argv) try {
   std::optional<unsigned> explicitSeed;
   unsigned dumpTick = 1u;
   unsigned ticks = 40u;
+  unsigned stepA = 40u;
+  unsigned stepB = 20u;
   unsigned commandDelayTicks = 0u;
   bool allRegions = false;
   fs::path scriptOverridePath;
@@ -2245,6 +2632,13 @@ int main(int argc, char **argv) try {
     } else if (arg == "--sav-replay" && i + 1 < argc) {
       mode = "sav-replay";
       install = argv[++i];
+    } else if (arg == "--sav-roundtrip-stress" && i + 1 < argc) {
+      mode = "sav-roundtrip-stress";
+      install = argv[++i];
+    } else if (arg == "--step-a" && i + 1 < argc) {
+      stepA = static_cast<unsigned>(std::stoul(argv[++i]));
+    } else if (arg == "--step-b" && i + 1 < argc) {
+      stepB = static_cast<unsigned>(std::stoul(argv[++i]));
     } else if (arg == "--sav" && i + 1 < argc) {
       savPath = argv[++i];
     } else if (arg == "--realm" && i + 1 < argc) {
@@ -2281,11 +2675,13 @@ int main(int argc, char **argv) try {
     }
   }
 
-  if (mode.empty() || install.empty() || (mode == "sav-replay" && savPath.empty())) {
+  if (mode.empty() || install.empty() ||
+      ((mode == "sav-replay" || mode == "sav-roundtrip-stress") && savPath.empty())) {
     std::cerr << "Usage:\n"
               << "  native-pe32-parity-dump --init-dump <install> [--realm R --region N | --all-regions] [--out file.json]\n"
               << "  native-pe32-parity-dump --micro-diff <install> --realm R --region N --seed S --ticks T [--commands cmd.txt] [--out file.json]\n"
-              << "  native-pe32-parity-dump --sav-replay <install> --sav file.sav [--realm R --region N] [--ticks T] [--commands cmd.txt] [--out file.json]\n";
+              << "  native-pe32-parity-dump --sav-replay <install> --sav file.sav [--realm R --region N] [--ticks T] [--commands cmd.txt] [--out file.json]\n"
+              << "  native-pe32-parity-dump --sav-roundtrip-stress <install> --sav file.sav [--realm R --region N] [--step-a 40] [--step-b 20] [--out file.json]\n";
     return 2;
   }
 
@@ -2302,6 +2698,10 @@ int main(int argc, char **argv) try {
   if (mode == "sav-replay") {
     return runSavReplay(install, savPath, explicitRealm, explicitRegionId, explicitDifficulty,
                         explicitSeed, ticks, commandDelayTicks, scriptOverride, commandsPath, outPath);
+  }
+  if (mode == "sav-roundtrip-stress") {
+    return runSavRoundtripStress(install, savPath, explicitRealm, explicitRegionId,
+                                 explicitDifficulty, explicitSeed, stepA, stepB, outPath);
   }
   return runMicroDiff(install, realm, regionId, difficulty, seed, ticks, commandDelayTicks,
                       scriptOverride, playerWzdOverride, commandsPath, outPath);

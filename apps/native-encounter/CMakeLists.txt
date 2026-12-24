@@ -112,7 +112,7 @@ add_executable(native-pe32-parity-dump
   ../../assets/save_loader.cpp
   ../../assets/save_world.cpp
   ../../assets/save_campaign.cpp)
-target_link_libraries(native-pe32-parity-dump PRIVATE mnm-native-encounter)
+target_link_libraries(native-pe32-parity-dump PRIVATE mnm-native-encounter mnm-save-library)
 target_compile_options(native-pe32-parity-dump PRIVATE -Wall -Wextra -Werror -pedantic -ffunction-sections -fdata-sections)
 set(MNM_ENCOUNTER_INSTALL "" CACHE PATH "Installation for bounded encounter test")
 if(MNM_ENCOUNTER_INSTALL)

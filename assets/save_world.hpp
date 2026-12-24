@@ -129,10 +129,10 @@ struct SavedWorldEvent {
     std::uint32_t eventId=0;        // 1-based [EVENT_N] (index + 1)
     bool valid=false;               // +0x000
     std::uint32_t eventType=0;      // +0x004
-    std::uint32_t state=0;          // +0x008 (0=pending, 1=active/prePause, 2=completed, 3=postPause)
+    std::uint32_t state=0;          // +0x008 (0=idle, 1=active prePause or postPause, 2=completed)
     std::int32_t remainingActions=0;// +0x00c (-1=repeating, 0=exhausted, >0=remaining)
-    std::int32_t prePause=0;        // +0x010
-    std::int32_t postPause=0;       // +0x014
+    std::int32_t prePause=0;        // +0x010 live prePauseRemaining (+0x014 is config prePause)
+    std::int32_t postPause=0;       // +0x018 live postPauseRemaining (+0x01c is config postPause)
 };
 struct SavedWorld {
     Bytes raw;
