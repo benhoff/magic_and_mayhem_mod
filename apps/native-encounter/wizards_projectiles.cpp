@@ -407,23 +407,27 @@ void SparseType3ProjectilePool::addSlot(
   }
 }
 
-unsigned SparseType3ProjectilePool::step(
-    unsigned slot, r::EffectCreatureTransitionState &state,
-    const cs::Continuation &c, const Profile &profile) {
+namespace {
+
+template <typename CellHeadList>
+std::size_t validateSparsePoolStepPreconditions(
+    unsigned slot, const r::EffectCreatureTransitionState &state,
+    const cs::Continuation &c, const Profile &profile, unsigned width,
+    unsigned height, unsigned layers,
+    const std::vector<r::EffectPlacementRecord> &records,
+    const CellHeadList &cellHeads, std::size_t creatureCount) {
   const auto terrainCount = profile.native.terrain.size();
   if (terrainCount == 0 || terrainCount > 4096)
     throw std::invalid_argument("Effect terrain catalog bound");
-  if (c.native.cells.size() != std::size_t(width_) * height_ * layers_ ||
-      slot >= records_.size() || creatures_.size() > 65535 ||
-      (state.candidate != r::NoCreature && state.candidate >= creatures_.size()))
+  if (c.native.cells.size() != std::size_t(width) * height * layers ||
+      slot >= records.size() || creatureCount > 65535 ||
+      (state.candidate != r::NoCreature && state.candidate >= creatureCount))
     throw std::invalid_argument("Creature collision world outside owned bounds");
-  const auto &rec = records_[slot];
-  const auto creator = rec.parameters[6];
+  const auto &rec = records[slot];
   const auto iterations = rec.parameters[9];
   const auto kind = rec.parameters[8];
   if (kind > 103u)
     throw std::invalid_argument("Unsupported creature collision kind");
-  const bool isBallistic = (rec.type == 4u || rec.type == 5u);
   const bool validType =
       (rec.type == 2u || rec.type == 3u || rec.type == 4u || rec.type == 5u ||
        rec.type == 23u || rec.type == 34u || rec.type == 46u ||
@@ -431,17 +435,17 @@ unsigned SparseType3ProjectilePool::step(
   if (!rec.active || !rec.initialized || !validType || iterations > 64 ||
       state.movement.motion.changes > 8192)
     throw std::invalid_argument("Effect projection outside empty-cell movement scope");
-  if (rec.units[0] >= width_ * 32u || rec.units[1] >= height_ * 32u ||
-      rec.units[2] >= layers_ * 16u ||
+  if (rec.units[0] >= width * 32u || rec.units[1] >= height * 32u ||
+      rec.units[2] >= layers * 16u ||
       rec.position != std::array<unsigned, 3>{rec.units[0] >> 5,
                                               rec.units[1] >> 5,
                                               rec.units[2] >> 4} ||
       !std::equal(rec.units.begin(), rec.units.end(), rec.parameters.begin()) ||
-      rec.cell != (rec.position[2] * height_ + rec.position[1]) * width_ +
+      rec.cell != (rec.position[2] * height + rec.position[1]) * width +
                       rec.position[0])
     throw std::invalid_argument("Inconsistent effect projection positions");
   for (auto pos : {rec.initialPosition, state.movement.previousPosition})
-    if (pos[0] >= width_ || pos[1] >= height_ || pos[2] >= layers_)
+    if (pos[0] >= width || pos[1] >= height || pos[2] >= layers)
       throw std::invalid_argument("Effect transition cache outside dimensions");
   if (c.native.cells[rec.cell].kind >= terrainCount)
     throw std::invalid_argument("Effect transition terrain outside owned catalog");
@@ -449,17 +453,252 @@ unsigned SparseType3ProjectilePool::step(
     throw std::invalid_argument("Effect transition terrain reference mismatch");
 
   // Verify sparse membership chains (matches transitionEffectCatalog).
-  std::vector<bool> seen(records_.size(), false);
-  for (const auto &ch : cellHeads_) {
-    for (unsigned at = ch.head; at != r::NoEffect; at = records_[at].next) {
-      if (at >= seen.size() || seen[at] || !records_[at].active ||
-          records_[at].cell != ch.cell)
+  std::vector<bool> seen(records.size(), false);
+  for (const auto &ch : cellHeads) {
+    for (unsigned at = ch.head; at != r::NoEffect; at = records[at].next) {
+      if (at >= seen.size() || seen[at] || !records[at].active ||
+          records[at].cell != ch.cell)
         throw std::invalid_argument("Invalid or duplicate effect membership chain");
       seen[at] = true;
     }
   }
   if (!seen[slot])
     throw std::invalid_argument("Moving effect is absent from its cell chain");
+  return terrainCount;
+}
+
+void gatherPoolCollisionCandidates(
+    const cs::Continuation &c, const std::array<unsigned, 3> &position,
+    unsigned width, unsigned height, unsigned layers, std::size_t creatureCount,
+    unsigned creator, bool skipCreatureCollision, bool allowCreatorSelfHit,
+    std::array<unsigned, 27> &candidates) {
+  candidates.fill(r::NoCreature);
+  if (skipCreatureCollision)
+    return;
+  for (unsigned i = 0; i < 27; ++i) {
+    int x = int(position[0]) + kCollisionNeighbors[i][0];
+    int y = int(position[1]) + kCollisionNeighbors[i][1];
+    int z = int(position[2]) + kCollisionNeighbors[i][2];
+    if (z < 0 || z >= int(layers))
+      continue;
+    x = (x + int(width)) % int(width);
+    y = (y + int(height)) % int(height);
+    const auto occ =
+        c.native.cells[(unsigned(z) * height + unsigned(y)) * width +
+                       unsigned(x)]
+            .occupant;
+    const auto ordinal = occ == 0xffff ? r::NoEffect : unsigned(occ - 1);
+    if (ordinal != r::NoEffect && ordinal < creatureCount &&
+        (ordinal != creator || allowCreatorSelfHit))
+      candidates[i] = ordinal;
+  }
+}
+
+template <typename CellHeadList>
+void relocateSlotInSparseCellChains(
+    unsigned slot, unsigned oldCell, unsigned destination, bool blocked,
+    std::vector<r::EffectPlacementRecord> &records, CellHeadList &cellHeads) {
+  auto &cur = records[slot];
+  // Detach from old cell chain.
+  auto oldIt = std::find_if(
+      cellHeads.begin(), cellHeads.end(),
+      [oldCell](const auto &h) { return h.cell == oldCell; });
+  if (oldIt != cellHeads.end()) {
+    if (oldIt->head == slot) {
+      if (cur.next == r::NoEffect)
+        cellHeads.erase(oldIt);
+      else
+        oldIt->head = cur.next;
+    } else {
+      unsigned before = oldIt->head;
+      while (records[before].next != slot)
+        before = records[before].next;
+      records[before].next = cur.next;
+    }
+  }
+  cur.next = r::NoEffect;
+  if (!blocked) {
+    auto newIt = std::find_if(
+        cellHeads.begin(), cellHeads.end(),
+        [destination](const auto &h) { return h.cell == destination; });
+    if (newIt == cellHeads.end()) {
+      cellHeads.push_back({destination, std::uint16_t(slot)});
+    } else {
+      unsigned tail = newIt->head;
+      while (records[tail].next != r::NoEffect)
+        tail = records[tail].next;
+      records[tail].next = std::uint16_t(slot);
+    }
+  }
+}
+
+std::optional<unsigned> checkPoolCreatureHit(
+    const std::vector<r::EffectCollisionCreature> &creatures,
+    const std::array<std::uint32_t, 3> &units,
+    const std::array<unsigned, 27> &candidates, unsigned width, unsigned height,
+    unsigned &lastCandidate) {
+  const auto spanFx = int(width * 32u);
+  const auto spanFy = int(height * 32u);
+  for (auto ordinal : candidates) {
+    lastCandidate = ordinal;
+    if (ordinal == r::NoCreature)
+      continue;
+    const auto &actor = creatures[ordinal];
+    if (actor.status == 27)
+      continue;
+    const auto dx = spanFx > 128
+                        ? game::pe32TorusSignedDelta(int(units[0]), int(actor.units[0]), spanFx)
+                        : signedEffectBits(units[0] - actor.units[0]);
+    const auto dy = spanFy > 128
+                        ? game::pe32TorusSignedDelta(int(units[1]), int(actor.units[1]), spanFy)
+                        : signedEffectBits(units[1] - actor.units[1]);
+    if (!actor.footprint.occupied(dx, dy,
+                                  signedEffectBits(units[2] - actor.units[2])))
+      continue;
+    return actor.id;
+  }
+  return std::nullopt;
+}
+
+template <typename ApplyUnitsFn>
+unsigned stepBallisticPoolProjectile(r::EffectPlacementRecord &cur,
+                                     r::EffectCreatureTransitionState &next,
+                                     unsigned width, unsigned height,
+                                     unsigned layers,
+                                     ApplyUnitsFn &&applySteppedUnits) {
+  // Exact 0x00489080 parabolic ballistic step + 0x004883f0 segment sweep.
+  const std::int32_t nextTick = std::int32_t(++cur.parameters[19]);
+  const game::Pe32IntVec3 origin{
+      std::int32_t(cur.parameters[13]),
+      std::int32_t(cur.parameters[14]),
+      std::int32_t(cur.parameters[15])};
+  const float vx = bitsToFloat(cur.parameters[16]);
+  const float vy = bitsToFloat(cur.parameters[17]);
+  const float vz = bitsToFloat(cur.parameters[18]);
+  const auto arc = game::pe32EvalBallisticArcStep(
+      origin, vx, vy, vz, nextTick, std::int32_t(layers));
+  cur.parameters[11] = std::uint32_t(arc.pitchFrame);
+  if (arc.outOfZBounds)
+    return 2u;
+
+  const std::int32_t wSub = std::int32_t(width * 32u);
+  const std::int32_t hSub = std::int32_t(height * 32u);
+  auto wrapSub = [](std::int32_t v, std::int32_t span) -> std::int32_t {
+    std::int32_t rem = v % span;
+    return rem < 0 ? rem + span : rem;
+  };
+  std::int32_t x = std::int32_t(cur.units[0]);
+  std::int32_t y = std::int32_t(cur.units[1]);
+  std::int32_t z = std::int32_t(cur.units[2]);
+  const std::int32_t txEnd = wrapSub(arc.nextSubPos.x, wSub);
+  const std::int32_t tyEnd = wrapSub(arc.nextSubPos.y, hSub);
+  const std::int32_t tzEnd = arc.nextSubPos.z;
+  cur.parameters[3] = std::uint32_t(txEnd);
+  cur.parameters[4] = std::uint32_t(tyEnd);
+  cur.parameters[5] = std::uint32_t(tzEnd);
+
+  unsigned result = 3u;
+  std::int32_t dist = std::int32_t(cur.parameters[21]);
+  const std::int32_t maxSubRange = std::int32_t(cur.parameters[20]);
+  if (x != txEnd || y != tyEnd || z != tzEnd) {
+    std::int32_t dummy = 0;
+    auto ray = game::Pe32Ray3D::init(
+        x, y, z, txEnd, tyEnd, tzEnd,
+        std::int32_t(width), std::int32_t(height), 32, &dummy);
+    constexpr unsigned kMaxSegmentSteps = 256u;
+    for (unsigned stepIdx = 0; stepIdx < kMaxSegmentSteps; ++stepIdx) {
+      next.movement.motion.previousUnits = cur.units;
+      ray.step(x, y, z, dist);
+      if (z < 0 || z >= std::int32_t(layers * 16u)) {
+        result = 2u;
+        break;
+      }
+      x = wrapSub(x, wSub);
+      y = wrapSub(y, hSub);
+      result = applySteppedUnits({std::uint32_t(x), std::uint32_t(y),
+                                  std::uint32_t(z)});
+      if (result != 3u)
+        break;
+      if (x == txEnd && y == tyEnd && z == tzEnd)
+        break;
+      if (maxSubRange > 0 && (dist / 2) > (maxSubRange + 32)) {
+        result = 4u;
+        break;
+      }
+    }
+  }
+  cur.parameters[21] = std::uint32_t(std::max<std::int32_t>(0, dist));
+  return result;
+}
+
+template <typename ApplyUnitsFn>
+unsigned stepLinearPoolProjectile(r::EffectPlacementRecord &cur,
+                                  r::EffectCreatureTransitionState &next,
+                                  const Profile &profile, unsigned layers,
+                                  unsigned iterations,
+                                  ApplyUnitsFn &&applySteppedUnits) {
+  // Exact Chaos.exe 0x00488ae6..0x00488b53 (G07):
+  // - EffectTypes 0x03 (3), 0x17 (23), and 0x47 (71) are exempt from the range cutoff.
+  // - EffectType 0x39 (57, Thrown Thor's Hammer) uses (OBJECT[10].Data1 + 1) << 5.
+  const bool rangeExempt =
+      (cur.type == 3u || cur.type == 23u || cur.type == 71u);
+  std::uint32_t effectiveRangeLimit =
+      cur.parameters[20] > 0u ? (cur.parameters[20] + 32u) : 0u;
+  if (cur.type == 0x39u) {
+    if (const auto *hammerSpec = profile.artifactCatalog.find(10u);
+        hammerSpec && hammerSpec->data1 > 0) {
+      effectiveRangeLimit =
+          (static_cast<std::uint32_t>(hammerSpec->data1) + 1u) << 5u;
+    }
+  }
+  unsigned result = 3u;
+  for (unsigned stepIdx = 0; stepIdx < iterations; ++stepIdx) {
+    if (next.movement.motion.changes > 8192)
+      throw std::invalid_argument("Effect projection outside empty-cell movement scope");
+    next.movement.motion.previousUnits = cur.units;
+    std::array<std::uint32_t, 3> units{cur.parameters[0], cur.parameters[1],
+                                       cur.parameters[2]};
+    next.movement.motion.trajectory.step(units, next.movement.motion.changes);
+    if (units[2] >= layers * 16u) {
+      std::copy(units.begin(), units.end(), cur.parameters.begin());
+      result = 2u;
+      break;
+    }
+    const unsigned stepRes = applySteppedUnits(units);
+    if (stepRes == 0u) {
+      // Exact Chaos.exe 0x00488a58..0x00488a6e (G06):
+      // EffectType 3 (Magic Sphere) latches returnCode=0 and finishes remaining
+      // sub-steps; all other effect types return 0 immediately on hit.
+      result = 0u;
+      if (cur.type != 3u)
+        break;
+    } else if (stepRes != 3u) {
+      result = stepRes;
+      break;
+    }
+    if (!rangeExempt && effectiveRangeLimit > 0u &&
+        (next.movement.motion.changes / 2u) > effectiveRangeLimit) {
+      result = 4u;
+      break;
+    }
+  }
+  return result;
+}
+
+} // namespace
+
+unsigned SparseType3ProjectilePool::step(
+    unsigned slot, r::EffectCreatureTransitionState &state,
+    const cs::Continuation &c, const Profile &profile) {
+  const auto terrainCount = validateSparsePoolStepPreconditions(
+      slot, state, c, profile, width_, height_, layers_, records_, cellHeads_,
+      creatures_.size());
+
+  const auto &rec = records_[slot];
+  const auto creator = rec.parameters[6];
+  const auto iterations = rec.parameters[9];
+  const auto kind = rec.parameters[8];
+  const bool isBallistic = (rec.type == 4u || rec.type == 5u);
 
   auto candidateRecords = records_;
   auto candidateHeads = cellHeads_;
@@ -473,36 +712,17 @@ unsigned SparseType3ProjectilePool::step(
   // SPELL_34 (0x22) admits self-collision with creator.
   const bool skipCreatureCollision = (kind == 68u);
   const bool allowCreatorSelfHit = (kind == 34u);
-  auto gather = [&]() {
-    candidates.fill(r::NoCreature);
-    if (skipCreatureCollision)
-      return;
-    for (unsigned i = 0; i < 27; ++i) {
-      int x = int(cur.position[0]) + kCollisionNeighbors[i][0];
-      int y = int(cur.position[1]) + kCollisionNeighbors[i][1];
-      int z = int(cur.position[2]) + kCollisionNeighbors[i][2];
-      if (z < 0 || z >= int(layers_))
-        continue;
-      x = (x + int(width_)) % int(width_);
-      y = (y + int(height_)) % int(height_);
-      const auto occ =
-          c.native.cells[(unsigned(z) * height_ + unsigned(y)) * width_ +
-                         unsigned(x)]
-              .occupant;
-      const auto ordinal = occ == 0xffff ? r::NoEffect : unsigned(occ - 1);
-      if (ordinal != r::NoEffect && ordinal < creatures_.size() &&
-          (ordinal != creator || allowCreatorSelfHit))
-        candidates[i] = ordinal;
-    }
-  };
-  if (!skipCreatureCollision)
-    gather();
+  if (!skipCreatureCollision) {
+    gatherPoolCollisionCandidates(c, cur.position, width_, height_, layers_,
+                                  creatures_.size(), creator,
+                                  skipCreatureCollision, allowCreatorSelfHit,
+                                  candidates);
+  }
 
   auto applySteppedUnits = [&](std::array<std::uint32_t, 3> units) -> unsigned {
     const auto previousCell = cur.position;
-    if (units[2] >= layers_ * 16u) {
+    if (units[2] >= layers_ * 16u)
       return 2u;
-    }
     units[0] = wrapEffectCoord(
         units[0], width_ * 32u,
         "Effect transition exceeds one-period wrapping scope");
@@ -521,41 +741,12 @@ unsigned SparseType3ProjectilePool::step(
       if (c.native.cells[destination].kind >= terrainCount)
         throw std::invalid_argument(
             "Effect transition terrain outside owned catalog");
-      // Detach from old cell chain.
-      auto oldIt = std::find_if(
-          candidateHeads.begin(), candidateHeads.end(),
-          [oldCell = cur.cell](const CellHead &h) { return h.cell == oldCell; });
-      if (oldIt != candidateHeads.end()) {
-        if (oldIt->head == slot) {
-          if (cur.next == r::NoEffect)
-            candidateHeads.erase(oldIt);
-          else
-            oldIt->head = cur.next;
-        } else {
-          unsigned before = oldIt->head;
-          while (candidateRecords[before].next != slot)
-            before = candidateRecords[before].next;
-          candidateRecords[before].next = cur.next;
-        }
-      }
-      cur.next = r::NoEffect;
+      const bool blocked = (c.native.cells[destination].flags & 0x4000u) != 0;
+      relocateSlotInSparseCellChains(slot, cur.cell, destination, blocked,
+                                     candidateRecords, candidateHeads);
       next.movement.previousPosition = cur.position;
       cur.position = position;
       cur.cell = destination;
-      const bool blocked = (c.native.cells[destination].flags & 0x4000u) != 0;
-      if (!blocked) {
-        auto newIt = std::find_if(
-            candidateHeads.begin(), candidateHeads.end(),
-            [destination](const CellHead &h) { return h.cell == destination; });
-        if (newIt == candidateHeads.end()) {
-          candidateHeads.push_back({destination, std::uint16_t(slot)});
-        } else {
-          unsigned tail = newIt->head;
-          while (candidateRecords[tail].next != r::NoEffect)
-            tail = candidateRecords[tail].next;
-          candidateRecords[tail].next = std::uint16_t(slot);
-        }
-      }
       next.movement.terrain = c.native.cells[destination].kind;
       if (!nearEffectCell(cur.position, cur.initialPosition, width_, height_))
         cur.initialPosition = next.movement.previousPosition;
@@ -574,144 +765,29 @@ unsigned SparseType3ProjectilePool::step(
       }
       std::copy(local.begin(), local.end(), cur.sentinels.begin());
     }
-    if (previousCell != cur.position && !skipCreatureCollision)
-      gather();
+    if (previousCell != cur.position && !skipCreatureCollision) {
+      gatherPoolCollisionCandidates(c, cur.position, width_, height_, layers_,
+                                    creatures_.size(), creator,
+                                    skipCreatureCollision, allowCreatorSelfHit,
+                                    candidates);
+    }
     if (!skipCreatureCollision) {
-      for (auto ordinal : candidates) {
-        next.candidate = ordinal;
-        if (ordinal == r::NoCreature)
-          continue;
-        const auto &actor = creatures_[ordinal];
-        if (actor.status == 27)
-          continue;
-        const auto spanFx = int(width_ * 32u);
-        const auto spanFy = int(height_ * 32u);
-        const auto dx = spanFx > 128
-                            ? game::pe32TorusSignedDelta(int(cur.units[0]), int(actor.units[0]), spanFx)
-                            : signedEffectBits(cur.units[0] - actor.units[0]);
-        const auto dy = spanFy > 128
-                            ? game::pe32TorusSignedDelta(int(cur.units[1]), int(actor.units[1]), spanFy)
-                            : signedEffectBits(cur.units[1] - actor.units[1]);
-        if (!actor.footprint.occupied(dx, dy,
-                                      signedEffectBits(cur.units[2] - actor.units[2])))
-          continue;
-        cur.parameters[7] = actor.id;
+      if (const auto hitId = checkPoolCreatureHit(
+              creatures_, cur.units, candidates, width_, height_,
+              next.candidate)) {
+        cur.parameters[7] = *hitId;
         return 0u;
       }
     }
     return 3u;
   };
 
-  unsigned result = 3;
-  if (isBallistic) {
-    // Exact 0x00489080 parabolic ballistic step + 0x004883f0 segment sweep.
-    const std::int32_t nextTick = std::int32_t(++cur.parameters[19]);
-    const game::Pe32IntVec3 origin{
-        std::int32_t(cur.parameters[13]),
-        std::int32_t(cur.parameters[14]),
-        std::int32_t(cur.parameters[15])};
-    const float vx = bitsToFloat(cur.parameters[16]);
-    const float vy = bitsToFloat(cur.parameters[17]);
-    const float vz = bitsToFloat(cur.parameters[18]);
-    const auto arc = game::pe32EvalBallisticArcStep(
-        origin, vx, vy, vz, nextTick, std::int32_t(layers_));
-    cur.parameters[11] = std::uint32_t(arc.pitchFrame);
-    if (arc.outOfZBounds) {
-      result = 2u;
-    } else {
-      const std::int32_t wSub = std::int32_t(width_ * 32u);
-      const std::int32_t hSub = std::int32_t(height_ * 32u);
-      auto wrapSub = [](std::int32_t v, std::int32_t span) -> std::int32_t {
-        std::int32_t m = v % span;
-        return m < 0 ? m + span : m;
-      };
-      std::int32_t x = std::int32_t(cur.units[0]);
-      std::int32_t y = std::int32_t(cur.units[1]);
-      std::int32_t z = std::int32_t(cur.units[2]);
-      const std::int32_t txEnd = wrapSub(arc.nextSubPos.x, wSub);
-      const std::int32_t tyEnd = wrapSub(arc.nextSubPos.y, hSub);
-      const std::int32_t tzEnd = arc.nextSubPos.z;
-      cur.parameters[3] = std::uint32_t(txEnd);
-      cur.parameters[4] = std::uint32_t(tyEnd);
-      cur.parameters[5] = std::uint32_t(tzEnd);
-
-      std::int32_t dist = std::int32_t(cur.parameters[21]);
-      const std::int32_t maxSubRange = std::int32_t(cur.parameters[20]);
-      if (x != txEnd || y != tyEnd || z != tzEnd) {
-        std::int32_t dummy = 0;
-        auto ray = game::Pe32Ray3D::init(
-            x, y, z, txEnd, tyEnd, tzEnd,
-            std::int32_t(width_), std::int32_t(height_), 32, &dummy);
-        constexpr unsigned kMaxSegmentSteps = 256u;
-        for (unsigned stepIdx = 0; stepIdx < kMaxSegmentSteps; ++stepIdx) {
-          next.movement.motion.previousUnits = cur.units;
-          ray.step(x, y, z, dist);
-          if (z < 0 || z >= std::int32_t(layers_ * 16u)) {
-            result = 2u;
-            break;
-          }
-          x = wrapSub(x, wSub);
-          y = wrapSub(y, hSub);
-          result = applySteppedUnits({std::uint32_t(x), std::uint32_t(y),
-                                      std::uint32_t(z)});
-          if (result != 3u)
-            break;
-          if (x == txEnd && y == tyEnd && z == tzEnd)
-            break;
-          if (maxSubRange > 0 && (dist / 2) > (maxSubRange + 32)) {
-            result = 4u;
-            break;
-          }
-        }
-      }
-      cur.parameters[21] = std::uint32_t(std::max<std::int32_t>(0, dist));
-    }
-  } else {
-    // Exact Chaos.exe 0x00488ae6..0x00488b53 (G07):
-    // - EffectTypes 0x03 (3), 0x17 (23), and 0x47 (71) are exempt from the range cutoff.
-    // - EffectType 0x39 (57, Thrown Thor's Hammer) uses (OBJECT[10].Data1 + 1) << 5.
-    const bool rangeExempt =
-        (cur.type == 3u || cur.type == 23u || cur.type == 71u);
-    std::uint32_t effectiveRangeLimit =
-        cur.parameters[20] > 0u ? (cur.parameters[20] + 32u) : 0u;
-    if (cur.type == 0x39u) {
-      if (const auto *hammerSpec = profile.artifactCatalog.find(10u);
-          hammerSpec && hammerSpec->data1 > 0) {
-        effectiveRangeLimit =
-            (static_cast<std::uint32_t>(hammerSpec->data1) + 1u) << 5u;
-      }
-    }
-    for (unsigned stepIdx = 0; stepIdx < iterations; ++stepIdx) {
-      if (next.movement.motion.changes > 8192)
-        throw std::invalid_argument("Effect projection outside empty-cell movement scope");
-      next.movement.motion.previousUnits = cur.units;
-      std::array<std::uint32_t, 3> units{cur.parameters[0], cur.parameters[1],
-                                         cur.parameters[2]};
-      next.movement.motion.trajectory.step(units, next.movement.motion.changes);
-      if (units[2] >= layers_ * 16u) {
-        std::copy(units.begin(), units.end(), cur.parameters.begin());
-        result = 2u;
-        break;
-      }
-      const unsigned stepRes = applySteppedUnits(units);
-      if (stepRes == 0u) {
-        // Exact Chaos.exe 0x00488a58..0x00488a6e (G06):
-        // EffectType 3 (Magic Sphere) latches returnCode=0 and finishes remaining
-        // sub-steps; all other effect types return 0 immediately on hit.
-        result = 0u;
-        if (cur.type != 3u)
-          break;
-      } else if (stepRes != 3u) {
-        result = stepRes;
-        break;
-      }
-      if (!rangeExempt && effectiveRangeLimit > 0u &&
-          (next.movement.motion.changes / 2u) > effectiveRangeLimit) {
-        result = 4u;
-        break;
-      }
-    }
-  }
+  const unsigned result =
+      isBallistic
+          ? stepBallisticPoolProjectile(cur, next, width_, height_, layers_,
+                                        applySteppedUnits)
+          : stepLinearPoolProjectile(cur, next, profile, layers_, iterations,
+                                     applySteppedUnits);
   records_ = std::move(candidateRecords);
   cellHeads_ = std::move(candidateHeads);
   state = std::move(next);
