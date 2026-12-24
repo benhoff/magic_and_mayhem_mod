@@ -1003,6 +1003,33 @@ std::size_t applyNativeBlastTerrainDamage(cs::Continuation &c,
   return edits.size();
 }
 
+unsigned teardownOwnerTotemEffects(cs::Continuation &c, const Profile &profile,
+                                   unsigned owner) {
+  // Exact Chaos.exe 0x0049e170 -> 0x00490260 (EffectManager::TeardownOwnerTotems):
+  // Collapse all active totem pillars (65/69/70/91/92) owned by `owner`, clearing
+  // their terrain tiles and deactivating the effects.
+  if (!c.native.wizards)
+    return 0u;
+  unsigned collapsed = 0u;
+  for (auto &ef : c.native.wizards->effects) {
+    if (!ef.active || !ef.extended)
+      continue;
+    if (ef.extended->owner != owner)
+      continue;
+    const bool isTotemSpell =
+        ef.extended->kind == cs::NativeExtendedEffectKind::totem ||
+        ef.spell == 65u || ef.spell == 69u || ef.spell == 70u ||
+        ef.spell == 91u || ef.spell == 92u;
+    if (!isTotemSpell)
+      continue;
+    setTotemColumnBlocked(c, profile, ef.extended->aim, false, ef.spell);
+    ef.active = false;
+    ef.extended.reset();
+    ++collapsed;
+  }
+  return collapsed;
+}
+
 bool enqueueCellCollapse(cs::Continuation &c, cs::model::Cell cell) {
   // Exact Chaos.exe 0x0046f4e4..0x0046f5b9 (CollapseManager::TriggerCellCollapse):
   // Deduplicated persistent deque append (returns false if cell already queued).

@@ -79,6 +79,8 @@ void applyPe32CreatureRankPromotion(cs::Continuation &c, const Profile &p,
       c.execution[slot].dirtyValue = 1u;
     }
   }
+  if (slot < c.execution.size())
+    c.execution[slot].bonusMode124 = std::min(newRank, 2u);
 }
 constexpr unsigned kPickupTrailerHeaderBytes = 20u;
 constexpr unsigned kPickupTrailerEntryBytes = 56u;
@@ -816,24 +818,86 @@ unsigned pe32CreatureRank(const cs::Continuation &c, const Profile &p, game::Han
   unsigned rank = game::pe32PromoteCreatureRank(
       0u, xp, th.lordXp, th.kingXp, /*speciesKingAlreadyExists=*/false, actor.ai.type, true);
   if (rank == 1u && th.kingXp > 0 && xp > th.kingXp) {
-    // Unique King per species guard (0x006def78): earliest living creature of this species
-    // exceeding kingXp holds King rank; subsequent ones remain Lord.
-    bool earlierKing = false;
-    for (unsigned i = 0; i < id.slot; ++i) {
+    // Unique King per species guard (0x006def78): if a living creature of this species
+    // already holds promoted King rank (bonusMode124 == 2), honor that King exclusively;
+    // otherwise fall back to the earliest living creature exceeding kingXp.
+    std::optional<unsigned> explicitKingSlot;
+    for (unsigned i = 0; i < c.world.creatures.size(); ++i) {
       const auto &other = c.world.creatures[i];
       if (!other.ai.active || !other.ai.health || other.ai.type != actor.ai.type)
         continue;
-      const auto otherXp = static_cast<std::int32_t>(
-          std::min<unsigned>(get(c.backend, xpOffset(c, i) + 4), 0x7fffffffu));
-      if (otherXp > th.kingXp) {
-        earlierKing = true;
+      if (i < c.execution.size() && c.execution[i].bonusMode124 == 2u) {
+        explicitKingSlot = i;
         break;
+      }
+    }
+    bool earlierKing = false;
+    if (explicitKingSlot.has_value()) {
+      earlierKing = (*explicitKingSlot != id.slot);
+    } else {
+      for (unsigned i = 0; i < id.slot; ++i) {
+        const auto &other = c.world.creatures[i];
+        if (!other.ai.active || !other.ai.health || other.ai.type != actor.ai.type)
+          continue;
+        const auto otherXp = static_cast<std::int32_t>(
+            std::min<unsigned>(get(c.backend, xpOffset(c, i) + 4), 0x7fffffffu));
+        if (otherXp > th.kingXp) {
+          earlierKing = true;
+          break;
+        }
       }
     }
     rank = game::pe32PromoteCreatureRank(1u, xp, th.lordXp, th.kingXp, earlierKing,
                                          actor.ai.type, true);
   }
   return rank;
+}
+std::optional<unsigned> promoteNextKingForSpecies(cs::Continuation &c, const Profile &p,
+                                                  unsigned species,
+                                                  unsigned excludedSlot) {
+  // Exact Chaos.exe 0x0052ae60 (CreatureManager::PromoteNextKingOnKingDeath):
+  // Find the living creature of `species` with the strictly highest XP and, if it
+  // exceeds kingXp, promote it to King (applying the HP/MR boost & bonusMode124 = 2).
+  if (!isVeterancyBackend(c) || !game::pe32IsRankEligibleSpecies(species) ||
+      species >= p.pe32SpeciesRankThresholds.size()) {
+    return std::nullopt;
+  }
+  const auto &th = p.pe32SpeciesRankThresholds[species];
+  if (th.lordXp <= 0 || th.kingXp <= 0)
+    return std::nullopt;
+  checkBackend(c, true);
+  for (unsigned i = 0; i < c.world.creatures.size(); ++i) {
+    if (i == excludedSlot)
+      continue;
+    const auto &other = c.world.creatures[i];
+    if (other.ai.active && other.ai.health && other.ai.type == species &&
+        i < c.execution.size() && c.execution[i].bonusMode124 == 2u) {
+      return std::nullopt;
+    }
+  }
+  std::int32_t bestXp = 0;
+  std::optional<unsigned> chosenSlot;
+  for (unsigned i = 0; i < c.world.creatures.size(); ++i) {
+    if (i == excludedSlot)
+      continue;
+    const auto &other = c.world.creatures[i];
+    if (!other.ai.active || !other.ai.health || other.ai.type != species)
+      continue;
+    const auto otherXp = static_cast<std::int32_t>(
+        std::min<unsigned>(get(c.backend, xpOffset(c, i) + 4), 0x7fffffffu));
+    if (bestXp < otherXp) {
+      bestXp = otherXp;
+      chosenSlot = i;
+    }
+  }
+  if (!chosenSlot || bestXp <= th.kingXp)
+    return std::nullopt;
+  const unsigned oldRank =
+      (*chosenSlot < c.execution.size() && c.execution[*chosenSlot].bonusMode124 < 2u)
+          ? c.execution[*chosenSlot].bonusMode124
+          : 0u;
+  applyPe32CreatureRankPromotion(c, p, *chosenSlot, oldRank, 2u);
+  return chosenSlot;
 }
 bool grantPe32TrapPromotion(cs::Continuation &c, const Profile &p, game::Handle id,
                             game::Pe32TrapPromotion mode) {

@@ -2832,6 +2832,119 @@ void testArtifactDropAndPedestalParity(const std::filesystem::path &install) {
               "0x005137d0 SP death drop must drop Mana Sprite 19 as well");
     }
   });
+
+  // 7. 0x0052ae60 (King-death successor promotion) & 0x0049e170->0x00490260 (dead-wizard totem teardown).
+  {
+    auto prof = makeTestProfile(install, {21}, {{21, 0}, {21, 0}, {21, 0}, {21, 1}}, {69, 70});
+    auto live = encounter::createLive(prof, 2241);
+    auto fxFactory = encounter::consequences(prof);
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      const auto &th = prof.pe32SpeciesRankThresholds.at(21u);
+      require(th.lordXp > 0 && th.kingXp > th.lordXp,
+              "Troll must have valid PE32 Lord/King XP thresholds");
+      const game::Handle h2{2u, c.generations.at(2u)};
+      const game::Handle h3{3u, c.generations.at(3u)};
+      const game::Handle h4{4u, c.generations.at(4u)};
+      const unsigned count = unsigned(c.world.creatures.size());
+      const unsigned xpBase = 8u + count * 31u * 4u + 24u;
+      auto setSlotXp = [&](unsigned slot, unsigned xp) {
+        const unsigned off = xpBase + 8u * slot + 4u;
+        for (unsigned b = 0; b < 4u; ++b)
+          c.backend.at(off + b) = std::uint8_t(xp >> (8u * b));
+      };
+      // Promote slot 2 to King, and slots 3 & 4 to Lord with XP > kingXp (slot 4 higher XP than slot 3).
+      require(encounter::grantPe32TrapPromotion(c, prof, h2, game::Pe32TrapPromotion::King),
+              "failed to promote slot 2 to King");
+      require(encounter::grantPe32TrapPromotion(c, prof, h3, game::Pe32TrapPromotion::Lord),
+              "failed to promote slot 3 to Lord");
+      require(encounter::grantPe32TrapPromotion(c, prof, h4, game::Pe32TrapPromotion::Lord),
+              "failed to promote slot 4 to Lord");
+      setSlotXp(3u, unsigned(th.kingXp) + 5u);
+      setSlotXp(4u, unsigned(th.kingXp) + 50u);
+      require(c.execution.at(2u).bonusMode124 == 2u &&
+                  encounter::pe32CreatureRank(c, prof, h2) == 2u,
+              "promoted King must have bonusMode124 == 2 and rank 2");
+      require(c.execution.at(3u).bonusMode124 == 1u &&
+                  c.execution.at(4u).bonusMode124 == 1u &&
+                  encounter::pe32CreatureRank(c, prof, h3) == 1u &&
+                  encounter::pe32CreatureRank(c, prof, h4) == 1u,
+              "rivals must remain Lord while existing King is alive");
+      const unsigned slot4LordMaxHp = c.world.creatures.at(4u).ai.maximumHealth;
+
+      // Kill the King (slot 2) via live combat health callback -> slot 4 (highest XP) must become King!
+      auto fx = fxFactory(c);
+      fx.bindCommands(commands);
+      fx.maintenance.health(c.world.creatures.at(2u), -100000, 1, false);
+      require(c.world.creatures.at(2u).ai.health == 0u &&
+                  c.execution.at(2u).bonusMode124 == 0u,
+              "dead King must clear bonusMode124");
+      require(c.execution.at(4u).bonusMode124 == 2u &&
+                  encounter::pe32CreatureRank(c, prof, h4) == 2u,
+              "0x0052ae60 must promote highest-XP living survivor (slot 4) to King");
+      require(c.world.creatures.at(4u).ai.maximumHealth > slot4LordMaxHp,
+              "0x0052ae60 King promotion must apply King maxHealth boost to successor");
+      require(c.execution.at(3u).bonusMode124 == 1u &&
+                  encounter::pe32CreatureRank(c, prof, h3) == 1u,
+              "lower-XP survivor (slot 3) must remain Lord after slot 4 takes King rank");
+
+      // Dead-wizard active totem teardown (0x0049e170 -> 0x00490260):
+      // Spawn one totem for owner 1 (enemy wizard) and one for owner 0 (player wizard),
+      // then kill enemy wizard (slot 1) and verify only owner 1's totem collapses & unblocks terrain.
+      const auto dims = c.world.dimensions;
+      const m::Cell enemyTotemCell{std::clamp(c.world.creatures[1].ai.position.x + 2, 2, dims.x - 3),
+                                   c.world.creatures[1].ai.position.y, 1};
+      const m::Cell playerTotemCell{std::clamp(c.world.creatures[0].ai.position.x + 2, 2, dims.x - 3),
+                                    c.world.creatures[0].ai.position.y, 1};
+      auto makeTotem = [&](unsigned spellId, unsigned owner, m::Cell pos) {
+        cs::NativeWizardEffect ef;
+        ef.active = true;
+        ef.spell = spellId;
+        cs::NativeExtendedEffect ex;
+        ex.kind = cs::NativeExtendedEffectKind::totem;
+        ex.owner = owner;
+        ex.source = owner;
+        ex.origin = pos;
+        ex.aim = pos;
+        ex.remainingTicks = 200u;
+        ef.extended = ex;
+        const auto spec = game::pe32TotemPillarSpec(spellId);
+        for (int dz = 0; dz < spec.pillarHeight && pos.z + dz < dims.z; ++dz) {
+          const std::size_t idx =
+              (std::size_t(pos.z + dz) * std::size_t(dims.y) + std::size_t(pos.y)) *
+                  std::size_t(dims.x) +
+              std::size_t(pos.x);
+          c.native.cells[idx].flags |= 0x4000u;
+          c.native.cells[idx].kind =
+              static_cast<std::uint16_t>(spec.baseTileId + std::uint16_t(dz));
+        }
+        std::size_t chosenIdx = c.native.wizards->effects.size();
+        for (std::size_t i = 0; i < c.native.wizards->effects.size(); ++i) {
+          if (!c.native.wizards->effects[i].active) {
+            chosenIdx = i;
+            break;
+          }
+        }
+        require(chosenIdx < c.native.wizards->effects.size(), "no free wizard effect slot");
+        ef.generation = c.native.wizards->effects[chosenIdx].generation + 1u;
+        c.native.wizards->effects[chosenIdx] = std::move(ef);
+        return chosenIdx;
+      };
+      const std::size_t enemyTotemIdx = makeTotem(70u, 1u, enemyTotemCell);
+      const std::size_t playerTotemIdx = makeTotem(69u, 0u, playerTotemCell);
+      fx.maintenance.health(c.world.creatures.at(1u), -100000, 0, false);
+      require(!c.native.wizards->effects.at(enemyTotemIdx).active,
+              "0x0049e170 must deactivate dead wizard's active totem");
+      const std::size_t eBaseIdx =
+          (std::size_t(enemyTotemCell.z) * std::size_t(dims.y) + std::size_t(enemyTotemCell.y)) *
+              std::size_t(dims.x) +
+          std::size_t(enemyTotemCell.x);
+      require((c.native.cells[eBaseIdx].flags & 0x4000u) == 0u &&
+                  c.native.cells[eBaseIdx].kind == 0u,
+              "0x00490260 must clear dead wizard's totem pillar terrain tiles and blocked flag");
+      require(c.native.wizards->effects.at(playerTotemIdx).active,
+              "0x0049e170 must leave other living wizards' totems untouched");
+    });
+  }
 }
 
 

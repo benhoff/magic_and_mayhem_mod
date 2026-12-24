@@ -659,13 +659,26 @@ bool CampaignMissionSession::defeatActor(std::string_view actorName) {
     auto &a = c.world.creatures[binding->slot];
     if (!isLiving(a))
       return;
+    const bool wasKing =
+        binding->slot < c.generations.size() &&
+        ((binding->slot < c.execution.size() && c.execution[binding->slot].bonusMode124 == 2u) ||
+         encounter::pe32CreatureRank(c, profile_, {binding->slot, c.generations[binding->slot]}) == 2u);
+    const unsigned deadSpecies = a.ai.type;
+    const bool wasWizard = cs::model::isWizardKind(a.ai.kind) && a.block7c == 0u;
+    const int deadOwner = a.ai.owner;
     if (a.block7c == 0u)
       (void)encounter::dropActorInventoryOnDeath(c, profile_, a, config_.multiplayer);
     cs::NativeCreatureGeometry geom(c, profile_.native);
     geom.reserve(a, a.ai.position, false);
     a.ai.health = 0;
     a.ai.active = false;
+    if (binding->slot < c.execution.size())
+      c.execution[binding->slot].bonusMode124 = 0u;
     syncMixedSummonSource(c, binding->slot);
+    if (wasKing)
+      (void)encounter::promoteNextKingForSpecies(c, profile_, deadSpecies, binding->slot);
+    if (wasWizard && deadOwner >= 0)
+      (void)encounter::teardownOwnerTotemEffects(c, profile_, unsigned(deadOwner));
     defeated = true;
   });
   if (defeated) {

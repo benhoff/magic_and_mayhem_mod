@@ -91,6 +91,11 @@ void Combat::store(m::AutonomousCreature &a, const m::State &s) {
 }
 
 void Combat::remove(m::AutonomousCreature &a) {
+  const bool wasKing =
+      a.ai.active && isCombatCreature(a.ai.type) &&
+      ((a.ai.slot < c.execution.size() && c.execution[a.ai.slot].bonusMode124 == 2u) ||
+       (a.ai.health > 0u && a.ai.slot < c.generations.size() &&
+        pe32CreatureRank(c, *p, {a.ai.slot, c.generations[a.ai.slot]}) == 2u));
   cs::NativeCreatureGeometry g(c, p->native);
   g.reserve(a, a.ai.position, false);
   if (a.ai.motion) {
@@ -110,6 +115,10 @@ void Combat::remove(m::AutonomousCreature &a) {
   }
   a.ai.active = false;
   a.ai.motion = false;
+  if (a.ai.slot < c.execution.size())
+    c.execution[a.ai.slot].bonusMode124 = 0u;
+  if (wasKing)
+    (void)promoteNextKingForSpecies(c, *p, a.ai.type, a.ai.slot);
   if (a.ai.slot < c.maintenance.size()) {
     auto &mt = c.maintenance[a.ai.slot];
     if (mt.statusEffect == 50u)
@@ -437,7 +446,19 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
     }
   }
   auto before = a.ai.health;
-  auto r = m::apply(healthState(a), input, entry, effectiveAmount);
+  const bool wasKingBeforeDeath =
+      before > 0u && a.ai.active && isCombatCreature(a.ai.type) &&
+      ((a.ai.slot < c.execution.size() && c.execution[a.ai.slot].bonusMode124 == 2u) ||
+       (a.ai.slot < c.generations.size() &&
+        pe32CreatureRank(c, *p, {a.ai.slot, c.generations[a.ai.slot]}) == 2u));
+  // Pass rank=0 into ordinary health::apply because a.ai.maximumHealth already
+  // carries any Lord/King boost and Combat::health owns exact 0x0052ae60 ranked
+  // lethal cleanup (clearing +0x124 and promoting the highest-XP survivor King).
+  auto st = healthState(a);
+  const unsigned savedRank = st.rank;
+  st.rank = 0u;
+  auto r = m::apply(st, input, entry, effectiveAmount);
+  r.state.rank = r.state.health > 0u ? savedRank : 0u;
   store(a, r.state);
   // Interrupt pending cast windup if the casting wizard takes damage.
   if (a.ai.health < before && c.native.wizards) {
@@ -480,8 +501,15 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
     if (!triggerLucifer && p->native.corpseLifetime == 0u)
       recordCorpse(a);
     repairPeers(a.ai.slot);
-    // Exact Chaos.exe 0x0050774f..0x00507964: when a non-illusion wizard dies,
-    // immediately kill all remaining living creatures belonging to that army (-100000 HP, killer = -1).
+    // Exact Chaos.exe 0x0051f775 -> 0x0052ae60: clear dying creature's rank (+0x124)
+    // and if a King died, promote the highest-XP living survivor of the same species.
+    if (a.ai.slot < c.execution.size())
+      c.execution[a.ai.slot].bonusMode124 = 0u;
+    if (wasKingBeforeDeath)
+      (void)promoteNextKingForSpecies(c, *p, a.ai.type, a.ai.slot);
+    // Exact Chaos.exe 0x0050774f..0x00507964 & 0x0051f7ee -> 0x0049e170 -> 0x00490260:
+    // when a non-illusion wizard dies, immediately kill all remaining living creatures
+    // belonging to that army (-100000 HP, killer = -1) and tear down their active totems.
     if (m::isWizardKind(a.ai.kind) && a.block7c == 0u && c.native.wizards &&
         c.native.wizards->economy.originalRules) {
       const int deadWizardOwner = a.ai.owner;
@@ -491,6 +519,8 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
           health(other, m::Entry::signedHealth, -100000, -1, -1, false);
         }
       }
+      if (deadWizardOwner >= 0)
+        (void)teardownOwnerTotemEffects(c, *p, unsigned(deadWizardOwner));
     }
     // Original mana economy (Chaos.exe 0x0050796e..0x005079c8, chaos.cfg [MANA_SYSTEM]):
     // pay ManaGeneration% of summon cost on combat creature death to the KILLER's

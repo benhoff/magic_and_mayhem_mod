@@ -232,6 +232,16 @@ struct Profile {
 unsigned pe32CreatureRank(const cs::Continuation &, const Profile &, game::Handle);
 bool grantPe32TrapPromotion(cs::Continuation &, const Profile &, game::Handle,
                             game::Pe32TrapPromotion);
+// Exact Chaos.exe 0x0052ae60 (CreatureManager::PromoteNextKingOnKingDeath):
+// When a King-ranked creature dies or is removed, promotes the highest-XP living
+// creature of the same species exceeding kingXp from Lord -> King.
+std::optional<unsigned> promoteNextKingForSpecies(cs::Continuation &, const Profile &,
+                                                  unsigned species,
+                                                  unsigned excludedSlot = UINT32_MAX);
+// Exact Chaos.exe 0x0049e170 -> 0x00490260 (EffectManager::TeardownOwnerTotems):
+// Collapses all active totem pillars (65/69/70/91/92) owned by `owner`, clearing
+// their terrain tiles and deactivating the effects.
+unsigned teardownOwnerTotemEffects(cs::Continuation &, const Profile &, unsigned owner);
 // Exact PE32 ranged firing guard (0x0050a8d0..0x0050a92b) and 16-state AI FSM
 // transition guard (0x0050aa30..0x0050ab02) wired from mnm-pe32-creature-status-fsm.
 bool canPe32ActorFireRanged(const cs::Continuation &, const Profile &, unsigned slot);
