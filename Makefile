@@ -8,7 +8,7 @@ BEFORE ?=
 
 .PHONY: help run run-original qt-shell \
 	configure build test-native \
-	verify-originals test-effect-stress \
+	verify-originals test-effect-stress test-land-branch \
 	prune-branches git-gc-loose
 
 help:
@@ -26,6 +26,7 @@ help:
 		'Verify & test:' \
 		'  make verify-originals           Verify immutable original/ manifest hashes' \
 		'  make test-effect-stress         Run the native effect stress harness' \
+		'  make test-land-branch           Run 8-way concurrency tests for tools/land-branch.py' \
 		'' \
 		'Maintenance:' \
 		'  make prune-branches             Dry-run merged local branch pruning (APPLY=1 to delete, BEFORE=YYYY-MM-DD optional)' \
@@ -55,6 +56,9 @@ verify-originals:
 
 test-effect-stress:
 	$(PYTHON) tests/test-effect-stress.py
+
+test-land-branch:
+	$(PYTHON) tests/test-land-branch.py
 
 prune-branches:
 	@APPLY="$(APPLY)" BEFORE="$(BEFORE)" $(PYTHON) -c 'import os, subprocess, sys; \

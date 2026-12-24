@@ -58,10 +58,15 @@ coverage register were retired at Git tag `archive/re-ledger-final`.)
 
 ## Git & development workflow
 
-- Use normal Git branches/worktrees (`git worktree add` when isolating parallel
-  work) and plain `git commit` / `git merge`.
-- Build and run focused native tests (and sanitizers where relevant) before
-  committing or merging to `master`.
+- Isolate parallel work in linked Git worktrees:
+  `git worktree add -b task/<name> working/worktrees/<name> master`
+  Never edit `master` directly while parallel agents are running.
+- Build and run focused native tests (and sanitizers where relevant) inside your
+  worktree, commit cleanly on your task branch, then land onto `master` through
+  the serialized `flock` helper so concurrent agents never thrash `master`:
+  `python3 -B tools/land-branch.py --root "$WT" --test-cmd "<fast check>" --clean-build --retire`
+  If `master` moved, `land-branch.py` rebases onto `master`, re-runs `--test-cmd`,
+  fast-forwards `master`, cleans `working/build`, and retires the worktree. On a
+  rebase conflict (exit 3), it aborts cleanly so you can resolve and retry.
 - Clean up temporary build/staging output and stop owned background processes
-  before finishing; remove finished worktrees cleanly with `git worktree remove`
-  (without `--force`). Never clean another task's active worktree or output.
+  before finishing; never clean another task's active worktree or output.
