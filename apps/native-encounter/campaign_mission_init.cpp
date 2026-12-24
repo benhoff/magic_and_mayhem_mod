@@ -60,21 +60,27 @@ CampaignMissionSession CampaignMissionSession::create(const Profile &profile,
                                                       unsigned seed,
                                                       game::ScenarioRunner runner,
                                                       CampaignMissionConfig config) {
-  auto rt = runtime(profile, {}, {}, /*deferOwnerVisibility=*/true);
+  Profile effectiveProfile = profile;
+  effectiveProfile.multiplayer = config.multiplayer;
+  auto rt = runtime(effectiveProfile, {}, {}, /*deferOwnerVisibility=*/true);
   cs::LiveSession live(rt, seed);
-  return CampaignMissionSession(profile, std::move(rt), std::move(live),
-                                std::move(runner), std::move(config));
+  return CampaignMissionSession(std::move(effectiveProfile), std::move(rt),
+                                std::move(live), std::move(runner),
+                                std::move(config));
 }
 
 CampaignMissionSession CampaignMissionSession::fromCheckpoint(
     const Profile &profile,
     game::ScenarioRunner runner,
     const CampaignMissionCheckpoint &cp) {
-  auto rt = runtime(profile, {}, {}, /*deferOwnerVisibility=*/true);
+  Profile effectiveProfile = profile;
+  effectiveProfile.multiplayer = cp.config.multiplayer;
+  auto rt = runtime(effectiveProfile, {}, {}, /*deferOwnerVisibility=*/true);
   auto live = cs::LiveSession::fromState(cp.simulationState, rt);
   runner.importSnapshot(cp.runnerSnapshot);
 
-  CampaignMissionSession session(CheckpointRestoreTag{}, profile, std::move(rt),
+  CampaignMissionSession session(CheckpointRestoreTag{},
+                                 std::move(effectiveProfile), std::move(rt),
                                  std::move(live), std::move(runner), cp.config);
   session.actors_ = cp.actors;
   session.armyOwners_ = cp.armyOwners;

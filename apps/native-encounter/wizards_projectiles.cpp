@@ -420,12 +420,13 @@ unsigned SparseType3ProjectilePool::step(
   const auto creator = rec.parameters[6];
   const auto iterations = rec.parameters[9];
   const auto kind = rec.parameters[8];
-  if (kind != 73)
+  if (kind > 103u)
     throw std::invalid_argument("Unsupported creature collision kind");
   const bool isBallistic = (rec.type == 4u || rec.type == 5u);
   const bool validType =
       (rec.type == 2u || rec.type == 3u || rec.type == 4u || rec.type == 5u ||
-       rec.type == 34u || rec.type == 46u);
+       rec.type == 23u || rec.type == 34u || rec.type == 46u ||
+       rec.type == 57u || rec.type == 71u);
   if (!rec.active || !rec.initialized || !validType || iterations > 64 ||
       state.movement.motion.changes > 8192)
     throw std::invalid_argument("Effect projection outside empty-cell movement scope");
@@ -465,8 +466,16 @@ unsigned SparseType3ProjectilePool::step(
   auto &cur = candidateRecords[slot];
 
   std::array<unsigned, 27> candidates;
+  candidates.fill(r::NoCreature);
+  // Exact Chaos.exe 0x0048843d / 0x00488501 (G01):
+  // SPELL_68 (0x44) skips the 27-neighbor creature scan entirely;
+  // SPELL_34 (0x22) admits self-collision with creator.
+  const bool skipCreatureCollision = (kind == 68u);
+  const bool allowCreatorSelfHit = (kind == 34u);
   auto gather = [&]() {
     candidates.fill(r::NoCreature);
+    if (skipCreatureCollision)
+      return;
     for (unsigned i = 0; i < 27; ++i) {
       int x = int(cur.position[0]) + kCollisionNeighbors[i][0];
       int y = int(cur.position[1]) + kCollisionNeighbors[i][1];
@@ -481,11 +490,12 @@ unsigned SparseType3ProjectilePool::step(
               .occupant;
       const auto ordinal = occ == 0xffff ? r::NoEffect : unsigned(occ - 1);
       if (ordinal != r::NoEffect && ordinal < creatures_.size() &&
-          ordinal != creator)
+          (ordinal != creator || allowCreatorSelfHit))
         candidates[i] = ordinal;
     }
   };
-  gather();
+  if (!skipCreatureCollision)
+    gather();
 
   auto applySteppedUnits = [&](std::array<std::uint32_t, 3> units) -> unsigned {
     const auto previousCell = cur.position;
@@ -563,28 +573,30 @@ unsigned SparseType3ProjectilePool::step(
       }
       std::copy(local.begin(), local.end(), cur.sentinels.begin());
     }
-    if (previousCell != cur.position)
+    if (previousCell != cur.position && !skipCreatureCollision)
       gather();
-    for (auto ordinal : candidates) {
-      next.candidate = ordinal;
-      if (ordinal == r::NoCreature)
-        continue;
-      const auto &actor = creatures_[ordinal];
-      if (actor.status == 27)
-        continue;
-      const auto spanFx = int(width_ * 32u);
-      const auto spanFy = int(height_ * 32u);
-      const auto dx = spanFx > 128
-                          ? game::pe32TorusSignedDelta(int(cur.units[0]), int(actor.units[0]), spanFx)
-                          : signedEffectBits(cur.units[0] - actor.units[0]);
-      const auto dy = spanFy > 128
-                          ? game::pe32TorusSignedDelta(int(cur.units[1]), int(actor.units[1]), spanFy)
-                          : signedEffectBits(cur.units[1] - actor.units[1]);
-      if (!actor.footprint.occupied(dx, dy,
-                                    signedEffectBits(cur.units[2] - actor.units[2])))
-        continue;
-      cur.parameters[7] = actor.id;
-      return 0u;
+    if (!skipCreatureCollision) {
+      for (auto ordinal : candidates) {
+        next.candidate = ordinal;
+        if (ordinal == r::NoCreature)
+          continue;
+        const auto &actor = creatures_[ordinal];
+        if (actor.status == 27)
+          continue;
+        const auto spanFx = int(width_ * 32u);
+        const auto spanFy = int(height_ * 32u);
+        const auto dx = spanFx > 128
+                            ? game::pe32TorusSignedDelta(int(cur.units[0]), int(actor.units[0]), spanFx)
+                            : signedEffectBits(cur.units[0] - actor.units[0]);
+        const auto dy = spanFy > 128
+                            ? game::pe32TorusSignedDelta(int(cur.units[1]), int(actor.units[1]), spanFy)
+                            : signedEffectBits(cur.units[1] - actor.units[1]);
+        if (!actor.footprint.occupied(dx, dy,
+                                      signedEffectBits(cur.units[2] - actor.units[2])))
+          continue;
+        cur.parameters[7] = actor.id;
+        return 0u;
+      }
     }
     return 3u;
   };
@@ -654,7 +666,20 @@ unsigned SparseType3ProjectilePool::step(
       cur.parameters[21] = std::uint32_t(std::max<std::int32_t>(0, dist));
     }
   } else {
-    const std::uint32_t maxSubRange = cur.parameters[20];
+    // Exact Chaos.exe 0x00488ae6..0x00488b53 (G07):
+    // - EffectTypes 0x03 (3), 0x17 (23), and 0x47 (71) are exempt from the range cutoff.
+    // - EffectType 0x39 (57, Thrown Thor's Hammer) uses (OBJECT[10].Data1 + 1) << 5.
+    const bool rangeExempt =
+        (cur.type == 3u || cur.type == 23u || cur.type == 71u);
+    std::uint32_t effectiveRangeLimit =
+        cur.parameters[20] > 0u ? (cur.parameters[20] + 32u) : 0u;
+    if (cur.type == 0x39u) {
+      if (const auto *hammerSpec = profile.artifactCatalog.find(10u);
+          hammerSpec && hammerSpec->data1 > 0) {
+        effectiveRangeLimit =
+            (static_cast<std::uint32_t>(hammerSpec->data1) + 1u) << 5u;
+      }
+    }
     for (unsigned stepIdx = 0; stepIdx < iterations; ++stepIdx) {
       if (next.movement.motion.changes > 8192)
         throw std::invalid_argument("Effect projection outside empty-cell movement scope");
@@ -664,14 +689,23 @@ unsigned SparseType3ProjectilePool::step(
       next.movement.motion.trajectory.step(units, next.movement.motion.changes);
       if (units[2] >= layers_ * 16u) {
         std::copy(units.begin(), units.end(), cur.parameters.begin());
-        result = 2;
+        result = 2u;
         break;
       }
-      result = applySteppedUnits(units);
-      if (result != 3u)
+      const unsigned stepRes = applySteppedUnits(units);
+      if (stepRes == 0u) {
+        // Exact Chaos.exe 0x00488a58..0x00488a6e (G06):
+        // EffectType 3 (Magic Sphere) latches returnCode=0 and finishes remaining
+        // sub-steps; all other effect types return 0 immediately on hit.
+        result = 0u;
+        if (cur.type != 3u)
+          break;
+      } else if (stepRes != 3u) {
+        result = stepRes;
         break;
-      if (cur.type != 3u && maxSubRange > 0u &&
-          (next.movement.motion.changes / 2u) > (maxSubRange + 32u)) {
+      }
+      if (!rangeExempt && effectiveRangeLimit > 0u &&
+          (next.movement.motion.changes / 2u) > effectiveRangeLimit) {
         result = 4u;
         break;
       }

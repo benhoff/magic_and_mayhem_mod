@@ -199,6 +199,7 @@ struct Profile {
   std::map<unsigned, LoadedSpecies> dynamicSpecies;
   std::array<SpellCfgEntry, 104> spellCfg{};
   bool powerPointsOnly = false;
+  bool multiplayer = false; // Exact Chaos.exe [0x68991c] multiplayer flag
   unsigned waterLevel = 0;
   std::optional<reconstruction::FixedRegionPlan> regionPlan;
   std::string terrainSpriteDir; // Relative asset dir for stitched regions (e.g. "Realms/Greek/Village")

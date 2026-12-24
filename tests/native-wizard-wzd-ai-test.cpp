@@ -3743,6 +3743,138 @@ void testPe32CfgGuard512bWave2CombatDoorsQbParity(const std::filesystem::path &i
   }
 }
 
+void testHighValueLiveAiTailsParity(const std::filesystem::path &installRoot) {
+  const auto zeroWait = [](unsigned, unsigned, unsigned) -> int { return 0; };
+  const auto clearLos = [](unsigned, unsigned) -> bool { return true; };
+
+  RealmBattleRequest req;
+  req.realm = "Celtic/Forest";
+  req.section = "CFsec01";
+  req.summonRoster = {1u, 10u, 21u};
+  req.initialGuards = {{10u, 0u}, {10u, 0u}, {10u, 1u}};
+  req.poolCapacity = 16;
+  req.startingMana = 200;
+  req.humanPlayer = true;
+  req.enableFullSpellbook = true;
+  req.enableStrategicAI = true;
+  req.difficulty = 3u;
+  const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+  const auto baseLive = createLive(profile, 417u);
+  const auto &baseC = baseLive.continuation();
+
+  auto prepWizardOnlySpell = [&](cs::Continuation &c, unsigned spellId) {
+    auto &ws = *c.native.wizards;
+    auto &ctrl = ws.controllers[1];
+    ctrl.learned.fill(false);
+    ctrl.learned[spellId] = true;
+    ws.admission.resource[1] = 200u * 256u;
+    ctrl.spellbook.aggressiveAttack = 100;
+    ctrl.spellbook.cautiousAttack = 100;
+    ctrl.spellbook.protectWizard = 100;
+    ctrl.spellbook.evadeDetection = 100;
+    ctrl.spellbook.retreat = 100;
+    for (auto &cr : c.world.creatures)
+      cr.ai.visible[1] = 0;
+  };
+
+  // 1. 0x0044b260 G04 (Subversion): active Invisibility (+0x8c) and Haste (+0x778)
+  //    must add 4 * (SPELL[85/82].ManaCost * chance) / 100 bonus to Subversion target benefit.
+  {
+    cs::Continuation c = baseC;
+    prepWizardOnlySpell(c, 54u);
+    const auto w1Pos = c.world.creatures[1].ai.position;
+    const auto dims = c.world.dimensions;
+    // Slots 2 and 3 are identical owner-0 Redcaps; place both symmetrically 4 tiles from Wizard 1.
+    auto &eA = c.world.creatures[2];
+    auto &eB = c.world.creatures[3];
+    require(eA.ai.owner == 0 && eB.ai.owner == 0 && eA.ai.type == eB.ai.type,
+            "expected two identical enemy Redcaps in slots 2 and 3");
+    eA.ai.position = {(w1Pos.x + 4) % dims.x, w1Pos.y, w1Pos.z};
+    eB.ai.position = {(w1Pos.x + dims.x - 4) % dims.x, w1Pos.y, w1Pos.z};
+    eA.ai.health = eA.ai.maximumHealth;
+    eB.ai.health = eB.ai.maximumHealth;
+    eA.ai.visible[1] = 30;
+    eB.ai.visible[1] = 30;
+    eA.specialVision = 0u;
+    eB.specialVision = 0u;
+    c.maintenance[2].status778 = 0u;
+    c.maintenance[3].status778 = 0u;
+    c.execution[2].mitigation90 = 0u;
+    c.execution[3].mitigation90 = 0u;
+    c.maintenance[2].timer94 = 0u;
+    c.maintenance[3].timer94 = 0u;
+
+    // Baseline: both unbuffed; give eB Invisibility (+0x8c) -> Wizard 1 must prefer eB (slot 3).
+    eB.specialVision = 200u;
+    const auto invisPlan = selectFullWizardTacticalPlan(
+        c, profile, c.native.wizards->controllers[1], zeroWait, clearLos);
+    require(invisPlan.has_value() && invisPlan->spell == 54u && invisPlan->target == 3u,
+            "0x0044b4f6 G04: Subversion must prefer enemy buffed with Invisibility (+0x8c)");
+
+    // Clear Invisibility, give eB Haste (+0x778) -> Wizard 1 must prefer eB (slot 3).
+    eB.specialVision = 0u;
+    c.maintenance[3].status778 = 200u;
+    const auto hastePlan = selectFullWizardTacticalPlan(
+        c, profile, c.native.wizards->controllers[1], zeroWait, clearLos);
+    require(hastePlan.has_value() && hastePlan->spell == 54u && hastePlan->target == 3u,
+            "0x0044b53a G04: Subversion must prefer enemy buffed with Haste (+0x778)");
+
+    // Clear Haste, give eB Iron Skin (+0x90) -> Wizard 1 must prefer eB (slot 3).
+    c.maintenance[3].status778 = 0u;
+    c.execution[3].mitigation90 = 200u;
+    const auto ironPlan = selectFullWizardTacticalPlan(
+        c, profile, c.native.wizards->controllers[1], zeroWait, clearLos);
+    require(ironPlan.has_value() && ironPlan->spell == 54u && ironPlan->target == 3u,
+            "0x0044b4dc G04: Subversion must prefer enemy buffed with Iron Skin (+0x90)");
+  }
+
+  // 2. 0x0045cb40 G05 (Blood Lust): unthreatened ally flips seed from -0.6 to +0.6
+  //    iff caster's active task is Kind 6 (not target's engaged/behavior == 3).
+  {
+    cs::Continuation c = baseC;
+    prepWizardOnlySpell(c, 42u);
+    const auto w1Pos = c.world.creatures[1].ai.position;
+    const auto dims = c.world.dimensions;
+    auto &ally = c.world.creatures[4]; // owner-1 Redcap
+    auto &enemy = c.world.creatures[2]; // owner-0 Redcap
+    require(ally.ai.owner == 1 && enemy.ai.owner == 0,
+            "expected owner-1 ally in slot 4 and owner-0 enemy in slot 2");
+    ally.ai.position = {(w1Pos.x + 1) % dims.x, w1Pos.y, w1Pos.z};
+    ally.ai.visible[1] = 30;
+    // Place enemy 10 tiles away (> 6 threat radius so allyThreats is empty).
+    enemy.ai.position = {(w1Pos.x + 10) % dims.x, w1Pos.y, w1Pos.z};
+    enemy.ai.visible[1] = 30;
+    c.maintenance[4].timer94 = 0u;
+    // Even if ally has engaged=1 & behavior=3, without Kind-6 task on caster seed stays -0.6.
+    ally.ai.engaged = 1u;
+    ally.ai.behavior = 3u;
+    c.native.wizards->strategic.orders.clear();
+    const auto withoutKind6 = selectFullWizardTacticalPlan(
+        c, profile, c.native.wizards->controllers[1], zeroWait, clearLos);
+
+    // Clear ally engaged/behavior, attach Kind-6 Aggressive Attack order to caster (slot 1):
+    // seed must flip to +0.6, strictly increasing Blood Lust score!
+    ally.ai.engaged = 0u;
+    ally.ai.behavior = 1u;
+    cs::NativeStrategicOrder ord{};
+    ord.source = 1u;
+    ord.owner = 1u;
+    ord.kind = 6u;
+    ord.serial = 4206u;
+    ord.started = c.native.wizards->tick;
+    ord.expires = c.native.wizards->tick + 200u;
+    ord.destination = enemy.ai.position;
+    ord.members = {1u, 4u};
+    c.native.wizards->strategic.orders.push_back(ord);
+    const auto withKind6 = selectFullWizardTacticalPlan(
+        c, profile, c.native.wizards->controllers[1], zeroWait, clearLos);
+    require(withKind6.has_value() && withKind6->spell == 42u && withKind6->target == 4u,
+            "0x0045ce50 G05: Blood Lust must select unthreatened ally when caster has active Kind-6 task");
+    require(!withoutKind6.has_value() || withKind6->score > withoutKind6->score + 0.05,
+            "0x0045ce50 G05: Blood Lust score must increase when caster has Kind-6 task rather than relying on ally engaged/behavior");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -3771,6 +3903,7 @@ int main(int argc, char **argv) try {
   testPe32Gap1k16AndTacticalAiDriftParity(installRoot);
   testChasedRivalWizardCastsInsteadOfEndlessRetreat(installRoot);
   testPe32CfgGuard512bWave2CombatDoorsQbParity(installRoot);
+  testHighValueLiveAiTailsParity(installRoot);
   std::cout << "native-wizard-wzd-ai-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

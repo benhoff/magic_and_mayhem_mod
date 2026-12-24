@@ -588,8 +588,10 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
           am.status778 > 0u
               ? (hasteDur > 0.0 ? std::clamp(double(am.status778) / hasteDur, 0.0, 1.0) : 0.5)
               : 0.0;
+      // Exact Chaos.exe 0x0045ce50 (TaskKind52::NextBloodLustCandidate):
+      // unthreatened ally flips seed from -0.6 to +0.6 iff caster's active task is Kind 6.
       bi.attackTaskActive =
-          (a.ai.engaged != 0u || a.ai.behavior == 3u || !allyThreats.empty());
+          (activeTaskKindForActor(c, s, ctx.owner, v.actor) == 6u);
       bi.ctx = ctx.groupCtx;
       bi.cast = ctx.makeCastCommon(spellId, castDist, delayTicks);
       return bi;
@@ -1454,9 +1456,10 @@ WizardTacticalContext::WizardTacticalContext(
       allies.push_back(a.ai.slot);
       if (a.ai.owner == owner && isCombatCreature(a.ai.type))
         ++ownedCombatCount;
-    } else if (a.ai.visible[unsigned(owner)] && a.specialVision == 0 &&
-               a.ai.type != 27u) {
-      // Exact PE32 0x0040F9E0: exclude Hermes (species 0x1b = 27) from hostile AI targets.
+    } else if (a.ai.visible[unsigned(owner)] && a.ai.type != 27u) {
+      // Exact PE32 0x0040F9E0: exclude Hermes (species 0x1b = 27) from hostile AI targets;
+      // invisibility (+0x8c specialVision) is already gated by visible[owner] (0x00508ca0),
+      // so detected invisible units and attacking Wraiths remain targetable (incl. Subversion +0x8c).
       enemies.push_back(a.ai.slot);
     }
   }

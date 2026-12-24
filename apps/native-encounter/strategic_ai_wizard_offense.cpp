@@ -31,18 +31,31 @@ void evaluateEnemyControlDebuffs(WizardTacticalContext &ctx, unsigned eid) {
       const std::int32_t subvChance = std::int32_t(game::pe32SpellResistChancePct(
           unsigned(std::max<std::int32_t>(1, subvStr)),
           unsigned(std::max<std::int32_t>(0, eMetrics.magicResist))));
-      // Exact Chaos.exe 0x0044b562 (0x51fef0 overlay mode 1/2/3 bonus):
-      // add 4 * (SPELL[overlaySpell].ManaCost * chance) / 100.
-      std::int32_t statusBonus =
-          (ee.mitigation90 > 0u ? 20 : 0) + (em.timer94 > 0u ? 15 : 0);
+      // Exact Chaos.exe 0x0044b4d6..0x0044b59d (TaskKind27::NextSubversionCandidate):
+      // For each active status (+0x90 Iron Skin 74, +0x8c Invisibility 85,
+      // +0x94 Blood Lust 42, +0x778 Haste 82) and 0x51fef0 overlay mode
+      // (1=Excalibur 83, 2=Scythian Bow 78, 3=Ornithopter 84), add
+      // 4 * (SPELL[spellId].ManaCost * chance) / 100.
+      std::int32_t statusBonus = 0;
+      auto addScaledSpellBonus = [&](unsigned spellId, std::int32_t fallbackCost) {
+        const std::int32_t cost =
+            spellId < s.admission.spells.size()
+                ? std::int32_t(s.admission.spells[spellId].cost)
+                : fallbackCost;
+        statusBonus += (4 * cost * subvChance) / 100;
+      };
+      if (ee.mitigation90 > 0u)
+        addScaledSpellBonus(74u, 20);
+      if (e.specialVision > 0u)
+        addScaledSpellBonus(85u, 20);
+      if (em.timer94 > 0u)
+        addScaledSpellBonus(42u, 20);
+      if (em.status778 > 0u)
+        addScaledSpellBonus(82u, 20);
       const unsigned ovMode = pe32OverlayMode(e, em);
       if (ovMode != 0u) {
         const unsigned ovSpell = ovMode == 1u ? 83u : (ovMode == 2u ? 78u : 84u);
-        const std::int32_t ovCost =
-            ovSpell < s.admission.spells.size()
-                ? std::int32_t(s.admission.spells[ovSpell].cost)
-                : 30;
-        statusBonus += (4 * ovCost * subvChance) / 100;
+        addScaledSpellBonus(ovSpell, 30);
       }
       game::Pe32AiTargetDebuffInput di;
       di.caster = ctx.casterMetrics();

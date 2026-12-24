@@ -5763,6 +5763,212 @@ void testFinal26GuardGapsParity(const std::filesystem::path &install) {
   }
 }
 
+void testHighValueLiveTailsParity(const std::filesystem::path &install) {
+  // 1. 0x00468470 G02: Campaign non-player item pickup guard.
+  //    In single-player (!multiplayer), non-player actors (owner != localOwner) may only
+  //    pick up Food (0..6), Mana Sprite (19), and PoP (61) — blocking campaign ingredients,
+  //    relics, scrolls, chests, and artefacts from being stolen by enemy AI.
+  {
+    auto prof = makeTestProfile(install, {1, 5}, {{5, 0}, {1, 1}}, {});
+    require(!prof.multiplayer, "single-player profile must default multiplayer=false");
+    auto live = encounter::createLive(prof, 1601);
+    live.mutate([&](cs::Continuation &c) {
+      c.native.worldObjects.clear();
+      const auto ePos = c.world.creatures[1].ai.position; // Enemy Wizard 1 (owner 1 != localOwner 0)
+      const auto pPos = c.world.creatures[0].ai.position; // Player Wizard 0 (owner 0 == localOwner 0)
+      c.world.creatures[1].ai.health = c.world.creatures[1].ai.maximumHealth / 2u;
+      c.native.wizards->admission.resource[1] = 20u * 256u;
+
+      auto spawnAt = [&](m::Cell pos, unsigned objType, cs::NativeWorldObjectKind cat,
+                         unsigned mag = 0u, int ownerSentinel = -1) {
+        cs::NativeWorldObject o{};
+        o.active = true;
+        o.objectType = objType;
+        o.category = cat;
+        o.position = pos;
+        o.magnitude = mag;
+        o.owner = ownerSentinel;
+        return encounter::addWorldObject(c, o);
+      };
+      // Blocked for enemy AI in single-player:
+      spawnAt(ePos, 99u, cs::NativeWorldObjectKind::manaArtifact);         // [0] Tincal ingredient
+      spawnAt(ePos, 118u, cs::NativeWorldObjectKind::manaArtifact);        // [1] Campaign relic
+      spawnAt(ePos, 53u, cs::NativeWorldObjectKind::manaArtifact, 1u);     // [2] Scroll 1
+      spawnAt(ePos, 10u, cs::NativeWorldObjectKind::manaArtifact);         // [3] Thor's Hammer
+      spawnAt(ePos, 50u, cs::NativeWorldObjectKind::chest, 20u, 1);        // [4] Unlocked chest
+      // Allowed for enemy AI in single-player:
+      spawnAt(ePos, 0u, cs::NativeWorldObjectKind::food, 25u);             // [5] Food
+      spawnAt(ePos, 19u, cs::NativeWorldObjectKind::manaArtifact, 25u);    // [6] Mana Sprite
+      // Allowed for player wizard in single-player:
+      spawnAt(pPos, 99u, cs::NativeWorldObjectKind::manaArtifact);         // [7] Tincal for Player 0
+    });
+    live.step();
+    const auto &afterSp = live.continuation();
+    require(afterSp.native.worldObjects[0].active,
+            "0x00468470 G02: enemy AI must not steal campaign ingredient (99) in single-player");
+    require(afterSp.native.worldObjects[1].active,
+            "0x00468470 G02: enemy AI must not steal campaign relic (118) in single-player");
+    require(afterSp.native.worldObjects[2].active,
+            "0x00468470 G02: enemy AI must not steal scroll (53) in single-player");
+    require(afterSp.native.worldObjects[3].active,
+            "0x00468470 G02: enemy AI must not steal artefact (10) in single-player");
+    require(afterSp.native.worldObjects[4].active,
+            "0x00468470 G02: enemy AI must not open chest (50) in single-player");
+    require(!afterSp.native.worldObjects[5].active,
+            "0x00468470 G02: enemy AI must still be allowed to pick up food (0..6)");
+    require(!afterSp.native.worldObjects[6].active,
+            "0x00468470 G02: enemy AI must still be allowed to pick up Mana Sprite (19)");
+    require(!afterSp.native.worldObjects[7].active,
+            "0x00468470 G02: local player wizard must still collect ingredient (99)");
+
+    // Multiplayer (multiplayer = true): enemy AI wizard CAN pick up artefact (10).
+    auto profMp = prof;
+    profMp.multiplayer = true;
+    auto liveMp = encounter::createLive(profMp, 1602);
+    liveMp.mutate([&](cs::Continuation &c) {
+      c.native.worldObjects.clear();
+      cs::NativeWorldObject hammer{};
+      hammer.active = true;
+      hammer.objectType = 10u;
+      hammer.category = cs::NativeWorldObjectKind::manaArtifact;
+      hammer.position = c.world.creatures[1].ai.position;
+      encounter::addWorldObject(c, hammer);
+    });
+    liveMp.step();
+    require(!liveMp.continuation().native.worldObjects[0].active,
+            "0x00468470 G02: enemy AI wizard must be allowed to pick up artefact (10) in multiplayer");
+  }
+
+  // 2. 0x004883f0 G01/G06/G07: SparseType3ProjectilePool::step live tails.
+  //    - G01: SPELL_68 (0x44) bypasses creature collision; SPELL_34 (0x22) allows creator self-hit.
+  //    - G06: EffectType 3 latches return 0 and completes all sub-steps vs non-type-3 immediate exit.
+  //    - G07: EffectTypes {3, 23, 71} are range-exempt; EffectType 0x39 uses (OBJECT[10].Data1+1)<<5.
+  {
+    auto prof = makeTestProfile(install, {1, 5}, {{1, 0}, {1, 1}}, {73});
+    auto live = encounter::createLive(prof, 1603);
+    live.mutate([&](cs::Continuation &c) {
+      const auto dims = c.world.dimensions;
+      const auto base = c.world.creatures[0].ai.position;
+      // Place 1x1 enemy Brownie (slot 3) 1 tile away from Wizard 0 on open ground.
+      placeActorAt(c, prof, 3, {std::clamp(base.x + 1, 1, dims.x - 4), base.y, base.z});
+      const auto &w0 = c.world.creatures[0];
+      const auto &e3 = c.world.creatures[3];
+      // Clear any blocking terrain around Wizard 0 and Brownie 3 so the ray stays in open air.
+      for (int dz = 0; dz < 2 && base.z + dz < dims.z; ++dz) {
+        for (int dy = -3; dy <= 3; ++dy) {
+          for (int dx = -3; dx <= 3; ++dx) {
+            const int tx = (base.x + dx + dims.x) % dims.x;
+            const int ty = (base.y + dy + dims.y) % dims.y;
+            const std::size_t idx =
+                (std::size_t(base.z + dz) * std::size_t(dims.y) + std::size_t(ty)) *
+                    std::size_t(dims.x) +
+                std::size_t(tx);
+            c.native.cells[idx].kind = 0u;
+            c.native.cells[idx].flags &= ~0x4000u;
+          }
+        }
+      }
+
+      auto runShot = [&](unsigned effectType, unsigned kind, unsigned creator,
+                         std::array<std::uint32_t, 3> fromSub,
+                         std::array<std::uint32_t, 3> toSub,
+                         unsigned iterations, unsigned maxSubRange,
+                         unsigned initialChanges,
+                         mnm::reconstruction::EffectPlacementRecord &outRec,
+                         mnm::reconstruction::EffectCreatureTransitionState &outState) {
+        std::array<std::uint32_t, 63> in{};
+        in[0] = fromSub[0];
+        in[1] = fromSub[1];
+        in[2] = fromSub[2];
+        in[3] = toSub[0];
+        in[4] = toSub[1];
+        in[5] = toSub[2];
+        in[6] = creator;
+        in[7] = UINT32_MAX;
+        in[8] = kind;
+        in[9] = iterations;
+        in[20] = maxSubRange;
+        mnm::encounter::initializeType3Projectile(c, in, outRec, outState.movement);
+        outRec.type = effectType;
+        outState.candidate = mnm::reconstruction::NoCreature;
+        outState.movement.motion.changes = initialChanges;
+        mnm::encounter::SparseType3ProjectilePool pool(c, 4u);
+        pool.addSlot(0u, outRec, c);
+        const unsigned res = pool.step(0u, outState, c, prof);
+        outRec = pool.records()[0u];
+        return res;
+      };
+
+      auto wrapFine = [](int v, int span) -> std::uint32_t {
+        int m = v % span;
+        return std::uint32_t(m < 0 ? m + span : m);
+      };
+      const int fx0 = w0.finePosition.x + w0.aimXY;
+      const int fy0 = w0.finePosition.y + w0.aimXY;
+      const int fz0 = w0.finePosition.z + std::min<int>(w0.aimZ, 10);
+      const int fxT = e3.finePosition.x + e3.aimXY;
+      const int fyT = e3.finePosition.y + e3.aimXY;
+      const int fzT = e3.finePosition.z + std::min<int>(e3.aimZ, 10);
+      const std::array<std::uint32_t, 3> fromW0{
+          wrapFine(fx0, dims.x * 32), wrapFine(fy0, dims.y * 32),
+          std::uint32_t(std::clamp(fz0, 0, dims.z * 16 - 1))};
+      const std::array<std::uint32_t, 3> toPastE3{
+          wrapFine(fx0 + 2 * (fxT - fx0), dims.x * 32),
+          wrapFine(fy0 + 2 * (fyT - fy0), dims.y * 32),
+          std::uint32_t(std::clamp(fzT, 0, dims.z * 16 - 1))};
+
+      // (a) G01: SPELL_68 (0x44) skips creature scan and passes through enemy slot 3.
+      mnm::reconstruction::EffectPlacementRecord r68{}, r73{};
+      mnm::reconstruction::EffectCreatureTransitionState s68{}, s73{};
+      const unsigned res68 = runShot(2u, 68u, 0u, fromW0, toPastE3, 64u, 512u, 0u, r68, s68);
+      const unsigned res73 = runShot(2u, 73u, 0u, fromW0, toPastE3, 64u, 512u, 0u, r73, s73);
+      require(res68 == 3u && r68.parameters[7] == UINT32_MAX,
+              "0x0048843d G01: SPELL_68 (0x44) must bypass creature collision scan");
+      require(res73 == 0u && r73.parameters[7] == 3u,
+              "0x0048843d G01: non-0x44 projectile must hit intervening creature slot 3");
+
+      // (b) G01: SPELL_34 (0x22) allows creator self-hit, whereas kind 73 skips creator.
+      mnm::reconstruction::EffectPlacementRecord r34{}, rNoSelf{};
+      mnm::reconstruction::EffectCreatureTransitionState s34{}, sNoSelf{};
+      const unsigned res34 = runShot(2u, 34u, 0u, fromW0, toPastE3, 4u, 512u, 0u, r34, s34);
+      const unsigned resNoSelf = runShot(2u, 73u, 0u, fromW0, toPastE3, 4u, 512u, 0u, rNoSelf, sNoSelf);
+      require(res34 == 0u && r34.parameters[7] == 0u,
+              "0x00488501 G01: SPELL_34 (0x22) must allow self-collision with creator");
+      require(resNoSelf == 3u,
+              "0x00488501 G01: non-0x22 projectile must skip creator self-collision");
+
+      // (c) G06: EffectType 3 latches hit=0 and finishes all remaining sub-steps vs type 2 early break.
+      mnm::reconstruction::EffectPlacementRecord rT3{};
+      mnm::reconstruction::EffectCreatureTransitionState sT3{};
+      const unsigned resT3 = runShot(3u, 73u, 0u, fromW0, toPastE3, 64u, 0u, 0u, rT3, sT3);
+      require(resT3 == 0u && rT3.parameters[7] == 3u,
+              "0x00488a61 G06: EffectType 3 must still return 0 and record hit target 3");
+      require(sT3.movement.motion.changes > s73.movement.motion.changes,
+              "0x00488a61 G06: EffectType 3 must continue remaining sub-steps after hit (unlike type 2)");
+
+      // (d) G07: Range limit exempts types {3, 23, 71}; type 0x39 uses (OBJECT[10].Data1 + 1) << 5.
+      auto runRange = [&](unsigned etype, unsigned initialChanges) {
+        mnm::reconstruction::EffectPlacementRecord rr{};
+        mnm::reconstruction::EffectCreatureTransitionState sr{};
+        return runShot(etype, 68u, 0u, fromW0, toPastE3, 2u, 32u, initialChanges, rr, sr);
+      };
+      require(runRange(2u, 200u) == 4u,
+              "0x00488b3f G07: standard projectile exceeding maxSubRange+32 must return 4");
+      require(runRange(3u, 200u) == 3u && runRange(23u, 200u) == 3u && runRange(71u, 200u) == 3u,
+              "0x00488ae6/0x00488b45/0x00488b4e G07: types {3, 23, 71} must be exempt from range cutoff");
+      const auto *hammerSpec = prof.artifactCatalog.find(10u);
+      const unsigned hammerLimit =
+          (hammerSpec && hammerSpec->data1 > 0)
+              ? ((unsigned(hammerSpec->data1) + 1u) << 5u)
+              : 64u;
+      require(runRange(0x39u, 200u) == 3u,
+              "0x00488af2 G07: EffectType 0x39 must use OBJECT[10].Data1 range rather than tiny parameters[20]");
+      require(runRange(0x39u, hammerLimit * 2u + 4u) == 4u,
+              "0x00488af2 G07: EffectType 0x39 must return 4 once changes/2 > (OBJECT[10].Data1 + 1) << 5");
+    });
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -5808,7 +6014,8 @@ int main(int argc, char **argv) try {
   run("Wave1GuardGaps512bArtifactsSpawnsParity", testWave1GuardGaps512bArtifactsSpawnsParity);
   run("BatchDSpellsArtifactsTerrainParity", testBatchDSpellsArtifactsTerrainParity);
   run("Final26GuardGapsParity", testFinal26GuardGapsParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 32 parity suites passed\n";
+  run("HighValueLiveTailsParity", testHighValueLiveTailsParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 33 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

@@ -842,6 +842,9 @@ Combat::ArtifactUseOutcome Combat::executeArtifactEffect(m::AutonomousCreature &
         input[8] = 73u;   // Type-3 linear projectile collision kind
         input[9] = 0x14u; // Speed = 20 (0x00467193)
         initializeType3Projectile(c, input, ef.placement, ef.movement.movement);
+        // Exact Chaos.exe 0x00467063 / 0x00488af2: EffectType 0x39 (57) thrown hammer
+        // uses (OBJECT[10].Data1 + 1) << 5 range check in StepLinearProjectile.
+        ef.placement.type = 0x39u;
         cs::NativeExtendedEffect ex;
         ex.kind = cs::NativeExtendedEffectKind::areaProjectile;
         ex.source = a.ai.slot;
@@ -1524,6 +1527,25 @@ void Combat::advanceWorldObjects() {
         const bool isChestObj =
             obj.category == cs::NativeWorldObjectKind::chest ||
             (artSpec && artSpec->dispatchKind == game::Pe32ObjectDispatchKind::chest);
+        // Exact Chaos.exe 0x00468470 G02 (0x004684a0..0x004684c4):
+        // When !g_isMultiplayer ([0x68991c] == 0) and !Creature::IsPlayer (0x506220,
+        // owner != localOwner), reject all world objects outside Food (0..6),
+        // Mana Sprite (19), and Place of Power (61). Prevents enemy AI armies in
+        // single-player campaign from stealing dropped ingredients, relics, scrolls,
+        // chests, or artefacts.
+        if (!p->multiplayer && a.ai.owner != c.world.localOwner) {
+          const bool allowedFood =
+              obj.category == cs::NativeWorldObjectKind::food ||
+              (obj.objectType <= 6u && !isChestObj &&
+               obj.category != cs::NativeWorldObjectKind::talisman);
+          const bool allowedManaSprite =
+              obj.objectType == 19u ||
+              (obj.category == cs::NativeWorldObjectKind::manaArtifact &&
+               obj.objectType == 0u);
+          const bool allowedPoP = (obj.objectType == 61u);
+          if (!allowedFood && !allowedManaSprite && !allowedPoP)
+            continue;
+        }
         // Exact Chaos.exe 0x0051a8f0..0x0051a962: passive world-object pickup checks
         // the creature's exact cell/footprint (dxy == 0 && dz == 0). Impassable chests
         // retain adjacent (maxDist == 1) interaction.
