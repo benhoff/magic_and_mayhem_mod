@@ -117,11 +117,18 @@ void applyDeploymentStatusesAndDirectives(
         c.execution[chosenSlot].dirtyValue = 1;
     }
   }
-  // Exact Chaos.exe EVT DEPLOYMENT ArtefactN -> creature inventory slots (+0x17c).
+  // Exact Chaos.exe 0x00569077..0x005690af -> 0x005097b0: EVT DEPLOYMENT ArtefactN
+  // bounds-checks artId against the objects.cfg table ([0x6b1254]/[0x6b1250]) and
+  // populates creature inventory slot count (Data4 initialCharges) and magnitude (Data1).
   if (!dep.artefacts.empty()) {
     for (std::int32_t artId : dep.artefacts) {
       if (artId < 0)
         continue;
+      const auto *spec =
+          profile.artifactCatalog.find(static_cast<std::uint32_t>(artId));
+      const unsigned initCount = spec ? std::max(1u, spec->initialCharges) : 1u;
+      const unsigned initMag =
+          (spec && spec->data1 > 0) ? static_cast<unsigned>(spec->data1) : 1u;
       bool alreadyInInv = false;
       for (const auto &slot : actor.inventory) {
         if (slot.available && static_cast<std::int32_t>(slot.kind) == artId) {
@@ -134,8 +141,8 @@ void applyDeploymentStatusesAndDirectives(
           if (!slot.available) {
             slot.available = 1u;
             slot.kind = static_cast<unsigned>(artId);
-            slot.count = 1u;
-            slot.magnitude = 1u;
+            slot.count = initCount;
+            slot.magnitude = initMag;
             ++actor.inventoryCount;
             break;
           }
@@ -2361,6 +2368,16 @@ void CampaignMissionSession::applyDialogue(const game::ScenarioAction &action,
         break;
       }
     }
+  }
+
+  // Exact Chaos.exe 0x005680d3..0x005680eb (G08): when TutorialCommand == 1
+  // (SPELL_SELECTED) and TutorialSpell (+0x474) is present, latch the highlighted
+  // tutorial spell for UI consumers (0x0046f020) until selected or replaced.
+  if (eqIgnoreCase(recordedDlg.tutorialCommand, "SPELL_SELECTED") &&
+      recordedDlg.tutorialSpell && *recordedDlg.tutorialSpell >= 0) {
+    highlightedTutorialSpell_ = *recordedDlg.tutorialSpell;
+  } else if (!recordedDlg.tutorialCommand.empty()) {
+    highlightedTutorialSpell_.reset();
   }
 
   ++stats_.dialoguesEmitted;

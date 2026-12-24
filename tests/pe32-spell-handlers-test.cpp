@@ -351,6 +351,35 @@ void testGroupAEffectSubHandlers() {
         auto noGrave = [](std::int32_t) -> bool { return false; };
         check(!pe32ComputeGraveyardColumnSink(3, 6, 42u, noGrave).collapsed,
               "Non-graveyard tile must not collapse");
+
+        // Staggered 3-step EffectType 0x18 stepper (0x00492090 G01..G06):
+        std::array<std::uint16_t, 6> col{1u, 10u, 20u, 30u, 40u, 0u};
+        auto readCol = [&](std::int32_t z) -> std::uint16_t { return col[std::size_t(z)]; };
+        auto hasColGrave = [](std::int32_t z) -> bool { return z == 1 || z == 2 || z == 3; };
+        Pe32GraveyardCollapseStepState st{};
+        const auto s1 = pe32StepGraveyardColumnCollapse(st, 3, 6, 42u, hasColGrave, readCol);
+        check(s1.ranFirstStep && s1.shouldLinkBaseCell && s1.shouldBlastBaseCell0xFF &&
+                  !s1.finished && st.baseZ == 1 && st.stepCounter == 2u &&
+                  s1.editCount == 2u && s1.edits[0].z == 2 && s1.edits[0].newTileId == 30u &&
+                  s1.edits[1].z == 3 && s1.edits[1].newTileId == 0u,
+              "Step 1 discovers baseZ=1, signals link+0xff blast, shifts z+2 (30) -> z+1, clears z+2");
+        for (std::uint32_t i = 0; i < s1.editCount; ++i)
+            col[std::size_t(s1.edits[i].z)] = s1.edits[i].newTileId;
+
+        const auto s2 = pe32StepGraveyardColumnCollapse(st, 1, 6, 42u, hasColGrave, readCol);
+        check(!s2.ranFirstStep && !s2.finished && st.stepCounter == 1u &&
+                  s2.editCount == 2u && s2.edits[0].z == 1 && s2.edits[0].newTileId == 30u &&
+                  s2.edits[1].z == 2 && s2.edits[1].newTileId == 0u,
+              "Step 2 skips discovery and shifts z+1 (30) -> baseZ, clears z+1");
+        for (std::uint32_t i = 0; i < s2.editCount; ++i)
+            col[std::size_t(s2.edits[i].z)] = s2.edits[i].newTileId;
+
+        const auto s3 = pe32StepGraveyardColumnCollapse(st, 1, 6, 42u, hasColGrave, readCol);
+        check(!s3.ranFirstStep && s3.finished && st.stepCounter == 0u &&
+                  s3.editCount == 1u && s3.edits[0].z == 1 && s3.edits[0].newTileId == 42u,
+              "Step 3 morphs baseZ to TileDef[466]+0xa4 (42) and finishes");
+        const auto s4 = pe32StepGraveyardColumnCollapse(st, 1, 6, 42u, hasColGrave, readCol);
+        check(s4.finished && s4.editCount == 0u, "Counter == 0 returns without modifying cells");
     }
 
     // 6.4 25-cell clockwise 5x5 spiral ground-cell snapping (0x00493530)

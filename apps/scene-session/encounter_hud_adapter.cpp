@@ -66,6 +66,11 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
         }
       }
     }
+    if (!snap.wizard.tutorialHighlightSpellId && mission->highlightedTutorialSpell &&
+        *mission->highlightedTutorialSpell >= 0) {
+      snap.wizard.tutorialHighlightSpellId =
+          static_cast<unsigned>(*mission->highlightedTutorialSpell);
+    }
     if (mission->pausedForDialogue) {
       snap.paused = true;
       snap.activeAlert = hud::HudAlert{

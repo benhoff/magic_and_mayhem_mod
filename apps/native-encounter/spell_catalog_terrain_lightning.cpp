@@ -749,11 +749,119 @@ void executeDisenchantEffect(cs::Continuation &c, const Profile &profile,
   }
 }
 
+void executeRaiseDeadGraveyardCollapse(cs::Continuation &c, const Profile &profile,
+                                       const cs::NativeConsequences &,
+                                       unsigned effectIdx) {
+  if (!c.native.wizards || effectIdx >= c.native.wizards->effects.size())
+    return;
+  auto &e = c.native.wizards->effects[effectIdx];
+  if (!e.extended)
+    return;
+  const auto dims = c.world.dimensions;
+  const m::Cell aim = e.extended->aim;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0 || aim.x < 0 || aim.x >= dims.x ||
+      aim.y < 0 || aim.y >= dims.y || aim.z < 0 || aim.z >= dims.z) {
+    e.extended->resolved = true;
+    e.extended->remainingTicks = 1u;
+    return;
+  }
+
+  const std::uint16_t replKind =
+      game::kPe32GraveyardReplacementTileIndex < profile.native.terrain.size()
+          ? terrainReplacementA4(profile, game::kPe32GraveyardReplacementTileIndex)
+          : std::uint16_t(0u);
+  auto cellIndex = [&](std::int32_t z) -> std::size_t {
+    return (std::size_t(z) * std::size_t(dims.y) + std::size_t(aim.y)) *
+               std::size_t(dims.x) +
+           std::size_t(aim.x);
+  };
+  auto hasGraveFlag = [&](std::int32_t z) -> bool {
+    if (z < 0 || z >= dims.z)
+      return false;
+    const std::size_t idx = cellIndex(z);
+    if (idx >= c.native.cells.size())
+      return false;
+    const unsigned k = c.native.cells[idx].kind;
+    return k < profile.native.terrain.size() &&
+           (profile.native.terrain[k].flags_b0 & game::kPe32GraveyardTileFlag) != 0u;
+  };
+  auto readTileId = [&](std::int32_t z) -> std::uint16_t {
+    if (z < 0 || z >= dims.z)
+      return 0u;
+    const std::size_t idx = cellIndex(z);
+    return idx < c.native.cells.size() ? static_cast<std::uint16_t>(c.native.cells[idx].kind)
+                                       : std::uint16_t(0u);
+  };
+
+  game::Pe32GraveyardCollapseStepState state{};
+  state.firstStep = (e.extended->appliedCount == 0u);
+  state.stepCounter = e.extended->hopsRemaining;
+  state.baseZ = aim.z;
+  const auto out = game::pe32StepGraveyardColumnCollapse(
+      state, aim.z, dims.z, replKind, hasGraveFlag, readTileId);
+
+  if (out.ranFirstStep) {
+    e.extended->aim.z = state.baseZ;
+    const std::size_t baseIdx = cellIndex(state.baseZ);
+    // Exact Chaos.exe 0x004920f9 (G02): link EffectType 0x18 into cell(baseZ) unless
+    // cell.flags & 0x4000 is set; clear cell.links bit 0x80 on link.
+    if (out.shouldLinkBaseCell && baseIdx < c.native.cells.size()) {
+      game::Pe32EffectMapCellLinkState cellLink{};
+      cellLink.flagsA = c.native.cells[baseIdx].flags;
+      cellLink.links8 = c.native.cells[baseIdx].links;
+      cellLink.effectHead = game::kPe32MapCellEffectListEmpty;
+      std::vector<game::Pe32EffectLinkNode> pool(c.native.wizards->effects.size());
+      if (game::pe32LinkEffectToMapCell(
+              cellLink, static_cast<std::uint16_t>(effectIdx), pool)) {
+        c.native.cells[baseIdx].links = cellLink.links8;
+      }
+    }
+    // Exact Chaos.exe 0x004921d0 -> 0x004eb040(0xff): single-cell blast damage on baseZ.
+    if (out.shouldBlastBaseCell0xFF) {
+      (void)applyNativeBlastTerrainDamage(
+          c, profile, {aim.x, aim.y, state.baseZ}, 0xff, 0xff, false);
+    }
+  }
+
+  if (out.editCount > 0u) {
+    std::vector<cs::NativeTerrainEdit> edits;
+    edits.reserve(out.editCount);
+    for (std::uint32_t ei = 0u; ei < out.editCount; ++ei) {
+      edits.push_back(
+          {{aim.x, aim.y, out.edits[ei].z}, out.edits[ei].newTileId, 0u, 0u});
+    }
+    cs::editNativeTerrain(c, profile.native, edits);
+    if (c.native.wizards)
+      increment(c.native.wizards->terrainEdits);
+  }
+
+  // Re-acquire after potential editNativeTerrain mutation.
+  if (!c.native.wizards || effectIdx >= c.native.wizards->effects.size())
+    return;
+  auto &eAfter = c.native.wizards->effects[effectIdx];
+  if (!eAfter.extended)
+    return;
+  ++eAfter.extended->appliedCount;
+  eAfter.extended->hopsRemaining = state.stepCounter;
+  if (out.finished) {
+    eAfter.extended->resolved = true;
+    eAfter.extended->remainingTicks = 1u;
+  } else {
+    eAfter.extended->pulseCounter =
+        game::kPe32GraveyardSinkStepInterval > 0u
+            ? (game::kPe32GraveyardSinkStepInterval - 1u)
+            : 0u;
+    if (eAfter.extended->remainingTicks < game::kPe32GraveyardSinkStepInterval + 2u)
+      eAfter.extended->remainingTicks = game::kPe32GraveyardSinkStepInterval + 2u;
+  }
+}
+
 const std::array<TerrainEditFn, kHandlerKindCount> &terrainEditTable() {
   static const auto table = [] {
     std::array<TerrainEditFn, kHandlerKindCount> t{};
     t[kindIdx(Pe32SpellHandlerKind::bury)] = &executeBuryEffect;
     t[kindIdx(Pe32SpellHandlerKind::disenchant)] = &executeDisenchantEffect;
+    t[kindIdx(Pe32SpellHandlerKind::raiseDead)] = &executeRaiseDeadGraveyardCollapse;
     return t;
   }();
   return table;

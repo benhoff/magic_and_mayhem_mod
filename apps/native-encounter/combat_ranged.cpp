@@ -48,15 +48,6 @@ int pe32FineDistance3D(const cs::Continuation &c, const Profile &p,
   return int(std::sqrt(double(dx * dx + dy * dy + dz * dz)));
 }
 
-bool pe32WithinFineRange(const cs::Continuation &c, const Profile &p,
-                         const m::AutonomousCreature &a,
-                         const m::AutonomousCreature &b, unsigned rangeFine) {
-  // Exact Chaos.exe Creature::HasClearShot (0x00515620) -> 0x004e1400:
-  // wrapped 3D fine-coordinate Euclidean distance from attacker's muzzle to target's aim center
-  // must be strictly less than rangeFine (FireRange << 5).
-  return pe32FineDistance3D(c, p, a, b) < int(rangeFine);
-}
-
 bool pe32HasClearDirectRayShot(const cs::Continuation &c, const Profile &p,
                                const m::AutonomousCreature &a,
                                const m::AutonomousCreature &b,
@@ -227,10 +218,15 @@ int Combat::bestRangedOpponentSlot(const m::AutonomousCreature &a,
     if (score <= bestScore)
       continue;
     const unsigned rangeFine = unsigned(maxDist) * 32u;
+    const std::array<std::int32_t, 3> targetFine{
+        b.finePosition.x + b.aimXY, b.finePosition.y + b.aimXY,
+        b.finePosition.z + b.aimZ};
+    // Exact Chaos.exe 0x00515350 (Creature::CanFireAtPoint) live wiring for ballistic
+    // spells 93..96 (range check 0x004e1400 + parabolic throw-arc solver 0x004e1db0).
     const bool clearShot =
         (spell >= 93u && spell <= 96u)
-            ? (pe32WithinFineRange(c, *p, a, b, rangeFine) &&
-               hasClearProjectileShot(c, *p, a.ai.slot, b.ai.slot, spell))
+            ? hasClearProjectileShotToPoint(c, *p, a.ai.slot, targetFine, spell,
+                                            rangeFine, b.ai.slot)
             : pe32HasClearDirectRayShot(c, *p, a, b, rangeFine);
     if (clearShot) {
       bestScore = score;
@@ -263,9 +259,12 @@ bool Combat::rangedInRange(const m::AutonomousCreature &a,
   if (a.ai.owner < 0 || a.ai.owner >= 8 || !target.ai.visible.at(unsigned(a.ai.owner)))
     return false;
   if (spell >= 93u && spell <= 96u) {
-    if (!pe32WithinFineRange(c, *p, a, target, rangeFine))
-      return false;
-    return hasClearProjectileShot(c, *p, a.ai.slot, target.ai.slot, spell);
+    const std::array<std::int32_t, 3> targetFine{
+        target.finePosition.x + target.aimXY,
+        target.finePosition.y + target.aimXY,
+        target.finePosition.z + target.aimZ};
+    return hasClearProjectileShotToPoint(c, *p, a.ai.slot, targetFine, spell,
+                                         rangeFine, target.ai.slot);
   }
   return pe32HasClearDirectRayShot(c, *p, a, target, rangeFine);
 }

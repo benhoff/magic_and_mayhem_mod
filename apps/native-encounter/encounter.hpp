@@ -307,7 +307,8 @@ bool hasClearProjectileShotFrom(const cs::Continuation &, const Profile &,
 bool hasClearProjectileShotToPoint(const cs::Continuation &, const Profile &,
                                    unsigned source,
                                    std::array<std::int32_t, 3> targetFine,
-                                   unsigned spell, unsigned rangeFine);
+                                   unsigned spell, unsigned rangeFine,
+                                   std::optional<unsigned> ignoreTarget = std::nullopt);
 // Exact Chaos.exe 0x004e1db0 parabolic throw-arc voxel clearance probe used by
 // 0x0057b710 (CAST.admission) and 0x0057c730 (CheckCastAdmissible) for LOF_THROWCAST.
 bool hasClearBallisticThrowArc(const cs::Continuation &, const Profile &,

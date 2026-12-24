@@ -1900,43 +1900,64 @@ void testGroupAEffectSubHandlersParity(const std::filesystem::path &install) {
             "SPELL_33 Gooey Blob did not immobilize 2x2 creature via non-root footprint overlap");
   }
 
-  // (c) Raise Dead graveyard collapse & depletion (0x00492090)
+  // (c) Raise Dead staggered 3-step EffectType 0x18 graveyard collapse & depletion (0x00492090)
   {
     auto prof = makeTestProfile(install, {1, 11, 14}, {{1, 0}, {11, 1}}, {52});
-    auto live = encounter::createLive(prof, 1303);
     auto graveProf = prof;
     // Mark a dedicated tile kind with graveyard flag (flags_b0 & 4) and configure TileDef[466]+0xa4
     const std::uint16_t graveKind = 2u;
+    const std::uint16_t graveTopKind = 3u;
     const std::uint16_t depletedKind = 1u;
     require(graveProf.native.terrain.size() > 466u, "terrain catalog expected >= 467 records");
     graveProf.native.terrain[graveKind].flags_b0 |= game::kPe32GraveyardTileFlag;
+    graveProf.native.terrain[graveTopKind].flags_b0 |= game::kPe32GraveyardTileFlag;
     graveProf.native.terrain[depletedKind].flags_b0 &= std::uint8_t(~game::kPe32GraveyardTileFlag);
     const std::uint32_t replVal = depletedKind;
     std::memcpy(graveProf.native.terrain[466].unknown_98.data() + 12, &replVal, sizeof(replVal));
 
-    const m::Cell graveCell{10, 10, 1};
-    live.mutate([&](cs::Continuation &c) {
+    auto live = encounter::createLive(prof, 1303);
+    const m::Cell graveCell{10, 10, 3}; // 3-layer graveyard column at z=1,2,3 (baseZ=1)
+    auto idxAt = [](const cs::Continuation &c, int x, int y, int z) -> std::size_t {
       const auto d = c.world.dimensions;
-      const std::size_t idx =
-          (std::size_t(graveCell.z) * std::size_t(d.y) + std::size_t(graveCell.y)) *
-              std::size_t(d.x) +
-          std::size_t(graveCell.x);
-      c.native.cells[idx].kind = graveKind;
-      c.native.cells[idx].occupant = 0xffffu;
+      return (std::size_t(z) * std::size_t(d.y) + std::size_t(y)) * std::size_t(d.x) +
+             std::size_t(x);
+    };
+    live.mutate([&](cs::Continuation &c) {
+      c.native.cells[idxAt(c, 10, 10, 1)].kind = graveKind;
+      c.native.cells[idxAt(c, 10, 10, 1)].links |= 0x0080u;
+      c.native.cells[idxAt(c, 10, 10, 1)].flags &= std::uint16_t(~0x4000u);
+      c.native.cells[idxAt(c, 10, 10, 1)].occupant = 0xffffu;
+      c.native.cells[idxAt(c, 10, 10, 2)].kind = graveKind;
+      c.native.cells[idxAt(c, 10, 10, 2)].occupant = 0xffffu;
+      c.native.cells[idxAt(c, 10, 10, 3)].kind = graveTopKind;
+      c.native.cells[idxAt(c, 10, 10, 3)].occupant = 0xffffu;
     });
     bool raised = false;
     live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
       raised = encounter::performSpecialSummon(c, graveProf, commands, 0u, 52u, UINT32_MAX, graveCell);
+      // Step 1 ran immediately on spawn: baseZ=1 linked (bit 0x80 cleared), z=3 shifted -> z=2, z=3 cleared.
+      require(raised &&
+                  c.native.cells[idxAt(c, 10, 10, 3)].kind == 0u &&
+                  c.native.cells[idxAt(c, 10, 10, 2)].kind == graveTopKind &&
+                  c.native.cells[idxAt(c, 10, 10, 1)].kind != depletedKind &&
+                  (c.native.cells[idxAt(c, 10, 10, 1)].links & 0x0080u) == 0u,
+              "EffectType 0x18 step 1 must link baseZ (clear 0x80), shift z+2 -> z+1, and clear z+2");
+
+      // Advance 3 ticks through advanceExtendedWizardEffects -> step 2 shifts z+1 -> baseZ and clears z+1.
+      const cs::NativeConsequences dummyFx{};
+      for (int t = 0; t < 3; ++t)
+        encounter::advanceExtendedWizardEffects(c, graveProf, commands, dummyFx);
+      require(c.native.cells[idxAt(c, 10, 10, 2)].kind == 0u &&
+                  c.native.cells[idxAt(c, 10, 10, 1)].kind == graveTopKind,
+              "EffectType 0x18 step 2 (+3 ticks) must shift z+1 -> baseZ and clear z+1");
+
+      // Advance 3 more ticks -> step 3 morphs baseZ to TileDef[466]+0xa4 (depletedKind).
+      for (int t = 0; t < 3; ++t)
+        encounter::advanceExtendedWizardEffects(c, graveProf, commands, dummyFx);
+      require(c.native.cells[idxAt(c, 10, 10, 1)].kind == depletedKind &&
+                  c.native.wizards->terrainEdits >= 3u,
+              "EffectType 0x18 step 3 (+6 ticks) must morph baseZ to TileDef[466]+0xa4");
     });
-    const auto &after = live.continuation();
-    const auto d = after.world.dimensions;
-    const std::size_t idx =
-        (std::size_t(graveCell.z) * std::size_t(d.y) + std::size_t(graveCell.y)) *
-            std::size_t(d.x) +
-        std::size_t(graveCell.x);
-    require(raised && after.native.cells[idx].kind == depletedKind &&
-                after.native.wizards->terrainEdits >= 1u,
-            "SPELL_52 Raise Dead on graveyard tile (0x00492090) did not collapse/deplete column");
   }
 
   // (d) Judgement 25-cell spiral snap (0x00493530) + persistent 3-tick area-zap (0x00493a20)

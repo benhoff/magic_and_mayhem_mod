@@ -117,6 +117,7 @@ struct EncounterMissionStatus {
   std::int32_t difficulty = 1;
   bool pausedForDialogue = false;
   std::optional<encounter::MissionDialogueRecord> pendingDialogue;
+  std::optional<std::int32_t> highlightedTutorialSpell;
   std::vector<encounter::MissionPortal> portals;
   std::vector<game::DoorInstance> doors;
   std::vector<game::DoorEvent> doorEventHistory;

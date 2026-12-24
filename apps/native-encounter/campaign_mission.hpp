@@ -340,6 +340,9 @@ public:
   const std::string &defeatReason() const { return defeatReason_; }
   bool pausedForDialogue() const;
   std::optional<MissionDialogueRecord> pendingDialogue() const;
+  std::optional<std::int32_t> highlightedTutorialSpell() const {
+    return highlightedTutorialSpell_;
+  }
   const std::vector<MissionDialogueRecord> &dialogueHistory() const { return dialogues_; }
   const std::vector<MissionActorBinding> &actors() const { return actors_; }
   const MissionActorBinding *findActor(std::string_view name) const;
@@ -470,6 +473,7 @@ private:
   std::set<std::string> observedInterfaceCommands_;
   std::set<std::string> observedTutorialCommands_;
   std::optional<std::int32_t> selectedTutorialSpell_;
+  std::optional<std::int32_t> highlightedTutorialSpell_;
   std::optional<std::int32_t> selectedCreatureType_;
 };
 

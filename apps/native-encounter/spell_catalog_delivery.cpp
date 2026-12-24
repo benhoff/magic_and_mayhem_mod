@@ -1563,39 +1563,72 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
   commands.reset(*at);
   increment(s.summons);
   // Exact Chaos.exe 0x0048c9b0 -> 0x00492090 (EffectType 0x18): raising undead from
-  // a graveyard tile (TileDef.flags_b0 & 4) collapses the graveyard column and replaces
-  // the base tile with TileDef[466].replacement (+0xa4) so the grave is depleted.
+  // a graveyard tile (TileDef.flags_b0 & 4) spawns a staggered 3-step EffectType 0x18
+  // column collapse (interval = 3 ticks): step 1 discovers baseZ, links respecting
+  // 0x4000, blasts 0xff, and shifts baseZ+2 -> baseZ+1; step 2 shifts baseZ+1 -> baseZ;
+  // step 3 replaces baseZ with TileDef[466].replacement (+0xa4).
   if (spell == 52u && isGraveyardTile && !consumedCorpseCell) {
-    const auto d = c.world.dimensions;
-    const std::uint16_t replKind =
-        game::kPe32GraveyardReplacementTileIndex < profile.native.terrain.size()
-            ? terrainReplacementA4(profile, game::kPe32GraveyardReplacementTileIndex)
-            : std::uint16_t(0u);
-    auto hasGraveFlag = [&](std::int32_t z) -> bool {
-      if (z < 0 || z >= d.z)
-        return false;
-      const std::size_t idx =
-          (std::size_t(z) * std::size_t(d.y) + std::size_t(aim.y)) *
-              std::size_t(d.x) +
-          std::size_t(aim.x);
-      if (idx >= c.native.cells.size())
-        return false;
-      const unsigned k = c.native.cells[idx].kind;
-      return k < profile.native.terrain.size() &&
-             (profile.native.terrain[k].flags_b0 & game::kPe32GraveyardTileFlag) != 0u;
-    };
-    const auto sink =
-        game::pe32ComputeGraveyardColumnSink(aim.z, d.z, replKind, hasGraveFlag);
-    if (sink.collapsed && sink.editCount > 0u) {
-      std::vector<cs::NativeTerrainEdit> edits;
-      edits.reserve(sink.editCount);
-      for (std::uint32_t ei = 0u; ei < sink.editCount; ++ei) {
-        edits.push_back(
-            {{aim.x, aim.y, sink.finalEdits[ei].z}, sink.finalEdits[ei].newTileId, 0u, 0u});
+    unsigned effSlot = UINT32_MAX;
+    for (unsigned i = 0u; i < s.effects.size(); ++i) {
+      if (!s.effects[i].active) {
+        effSlot = i;
+        break;
       }
-      cs::editNativeTerrain(c, profile.native, edits);
-      if (c.native.wizards)
-        increment(c.native.wizards->terrainEdits);
+    }
+    if (effSlot != UINT32_MAX) {
+      auto &ef = s.effects[effSlot];
+      const unsigned nextGen = ef.generation + 1u;
+      ef = {};
+      ef.active = true;
+      ef.generation = nextGen ? nextGen : 1u;
+      ef.spell = 52u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+      ex.source = actor;
+      ex.owner = unsigned(std::max(0, owner));
+      ex.aim = aim;
+      ex.origin = aim;
+      ex.hopsRemaining = game::kPe32GraveyardSinkTotalSteps; // 3 -> 2 -> 1 -> 0
+      ex.appliedCount = 0u; // firstStepFlag != 0
+      ex.pulseInterval = game::kPe32GraveyardSinkStepInterval;
+      ex.pulseCounter = 0u;
+      ex.remainingTicks = 12u;
+      ex.resolved = false;
+      ef.extended = ex;
+      const cs::NativeConsequences dummyFx{};
+      executeRaiseDeadGraveyardCollapse(c, profile, dummyFx, effSlot);
+    } else {
+      const auto d = c.world.dimensions;
+      const std::uint16_t replKind =
+          game::kPe32GraveyardReplacementTileIndex < profile.native.terrain.size()
+              ? terrainReplacementA4(profile, game::kPe32GraveyardReplacementTileIndex)
+              : std::uint16_t(0u);
+      auto hasGraveFlag = [&](std::int32_t z) -> bool {
+        if (z < 0 || z >= d.z)
+          return false;
+        const std::size_t idx =
+            (std::size_t(z) * std::size_t(d.y) + std::size_t(aim.y)) *
+                std::size_t(d.x) +
+            std::size_t(aim.x);
+        if (idx >= c.native.cells.size())
+          return false;
+        const unsigned k = c.native.cells[idx].kind;
+        return k < profile.native.terrain.size() &&
+               (profile.native.terrain[k].flags_b0 & game::kPe32GraveyardTileFlag) != 0u;
+      };
+      const auto sink =
+          game::pe32ComputeGraveyardColumnSink(aim.z, d.z, replKind, hasGraveFlag);
+      if (sink.collapsed && sink.editCount > 0u) {
+        std::vector<cs::NativeTerrainEdit> edits;
+        edits.reserve(sink.editCount);
+        for (std::uint32_t ei = 0u; ei < sink.editCount; ++ei) {
+          edits.push_back(
+              {{aim.x, aim.y, sink.finalEdits[ei].z}, sink.finalEdits[ei].newTileId, 0u, 0u});
+        }
+        cs::editNativeTerrain(c, profile.native, edits);
+        if (c.native.wizards)
+          increment(c.native.wizards->terrainEdits);
+      }
     }
   }
   return true;

@@ -16,7 +16,7 @@
 - **48 functions (`262,200 B` / `262.2 KB` decimal, `78,038` instructions, `13,270` basic blocks, `7,620` conditional branches, `40` indirect switches, `932` loop back-edges, `805` early-exit guards, `5,954` call sites):**
   - Target-subsystem register status (`SP, CB, AI, PF, GP, CAST` only): **30** `comparison: recorded` (**8** at `live_equivalence`), **18** `comparison: none`.
   - All-subsystem register status (including shared `RS`, `AN`, `MV`, `NP` links on `0x004e4270`, `0x00502b20`, `0x0046afc0`, `0x005104b0`): **32** `comparison: recorded` (**10** at `live_equivalence`), **16** `comparison: none`.
-- **Audited structural guard clauses:** **369** binary-verified `JCC` guard clauses (**738** explicit True/False arms): **`647` `[x]` verified**, **`91` `[~]` partial/bounded/policy**, **`0` `[ ]` missing/divergent/unimplemented**.
+- **Audited structural guard clauses:** **369** binary-verified `JCC` guard clauses (**738** explicit True/False arms): **`650` `[x]` verified**, **`88` `[~]` partial/bounded/policy**, **`0` `[ ]` missing/divergent/unimplemented**.
 
 | Mark | Meaning |
 | --- | --- |
@@ -42,7 +42,7 @@
 | 12 | `0x00502b20` | `CreatureDef::LoadCreatureCfg` | 8,475 | `AI` | NONE / REC | no | 2528 | 441 | 221 | 1 | 32 | 1 | 8 (13/3/0) |
 | 13 | `0x005654e0` | `ScriptManager::CheckEventConditions` | 6,184 | `GP` | NONE / NONE | no | 2218 | 623 | 413 | 4 | 73 | 126 | 8 (13/3/0) |
 | 14 | `0x00590c10` | `Wizard::Load` | 5,457 | `GP` | NONE / NONE | no | 1518 | 257 | 139 | 0 | 6 | 3 | 8 (14/2/0) |
-| 15 | `0x00566e60` | `ScriptManager::ExecuteDialogue` | 4,760 | `GP` | NONE / NONE | no | 1415 | 306 | 194 | 0 | 23 | 2 | 8 (12/4/0) |
+| 15 | `0x00566e60` | `ScriptManager::ExecuteDialogue` | 4,760 | `GP` | NONE / NONE | no | 1415 | 306 | 194 | 0 | 23 | 2 | 8 (14/2/0) |
 | 16 | `0x004e1db0` | `Map::TraceBallisticThrowArc` | 4,286 | `AI` | NONE / NONE | no | 1232 | 152 | 84 | 0 | 6 | 5 | 8 (16/0/0) |
 | 17 | `0x0057a550` | `SpellTable::Load` | 4,280 | `AI` | NONE / NONE | no | 1183 | 257 | 115 | 1 | 3 | 1 | 8 (13/3/0) |
 | 18 | `0x004eda90` | `Map::GenerateAndStitchRegion` | 4,166 | `AI` | NONE / NONE | no | 1165 | 129 | 71 | 1 | 11 | 0 | 8 (10/6/0) |
@@ -63,7 +63,7 @@
 | 33 | `0x00509e50` | `Creature::Maintain` | 2,688 | `AI` | REC / REC | YES | 789 | 190 | 121 | 0 | 10 | 5 | 7 (14/0/0) |
 | 34 | `0x004f6ae0` | `Map::ReflectVelocityOnVoxels` | 2,645 | `CB` | NONE / NONE | no | 821 | 91 | 55 | 0 | 9 | 14 | 8 (15/1/0) |
 | 35 | `0x0053c320` | `RegionalGraph::BuildConnection` | 2,567 | `AI` | REC / REC | no | 865 | 93 | 63 | 0 | 12 | 4 | 7 (12/2/0) |
-| 36 | `0x00568be0` | `ScriptEvents::ExecuteDeployment` | 2,524 | `CB` | NONE / NONE | no | 725 | 154 | 91 | 0 | 7 | 0 | 8 (12/4/0) |
+| 36 | `0x00568be0` | `ScriptEvents::ExecuteDeployment` | 2,524 | `CB` | NONE / NONE | no | 725 | 154 | 91 | 0 | 7 | 0 | 8 (13/3/0) |
 | 37 | `0x00421f70` | `EvaluateGeneralQueue` | 2,482 | `AI` | NONE / NONE | no | 743 | 66 | 45 | 1 | 11 | 11 | 10 (18/2/0) |
 | 38 | `0x0041d270` | `UpdateRegionalDeduction` | 2,475 | `AI` | REC / REC | no | 712 | 170 | 109 | 0 | 13 | 3 | 8 (16/0/0) |
 | 39 | `0x005104b0` | `Creature::TickMotionAction` | 2,442 | `AI` | REC / REC | YES | 655 | 144 | 75 | 2 | 4 | 5 | 8 (15/1/0) |
@@ -76,7 +76,7 @@
 | 46 | `0x004181d0` | `OwnerBrain::UpdateKnowledge` | 2,094 | `AI` | REC / REC | no | 531 | 90 | 59 | 0 | 11 | 4 | 8 (15/1/0) |
 | 47 | `0x004f3990` | `Map::TestMovement` | 2,064 | `PF` | REC / REC | YES | 737 | 97 | 73 | 0 | 14 | 23 | 8 (16/0/0) |
 | 48 | `0x0050db60` | `Creature::ChangeAction` | 2,059 | `AI` | REC / REC | no | 525 | 65 | 30 | 1 | 0 | 1 | 8 (15/1/0) |
-| **Tot** | **48 functions** | — | **262,200** | — | **30 / 32 REC** | **10 YES** | **78,038** | **13,270** | **7,620** | **40** | **932** | **805** | **369 (647/91/0)** |
+| **Tot** | **48 functions** | — | **262,200** | — | **30 / 32 REC** | **10 YES** | **78,038** | **13,270** | **7,620** | **40** | **932** | **805** | **369 (650/88/0)** |
 
 ## 2. Priority Guard Gaps & Behavioral Divergences Register
 
@@ -341,7 +341,7 @@ Concrete behavioral divergences and missing guard clauses uncovered during this 
 
 ### #15 — `0x00566e60` — `ScriptManager::ExecuteDialogue` (4,760 B / 4.8 KB)
 
-- **Subsystems:** `GP` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `1415` insns, `306` BBs, `194` JCCs, `0` switches, `23` loop back-edges, `2` early exits, `42` calls | **Checklist:** `8` guards (`12` `[x]`, `4` `[~]`, `0` `[ ]` arms)
+- **Subsystems:** `GP` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `1415` insns, `306` BBs, `194` JCCs, `0` switches, `23` loop back-edges, `2` early exits, `42` calls | **Checklist:** `8` guards (`14` `[x]`, `2` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `GP.pe32-evt-script-vm`
 - **Role:** Executes `EventType == 2 (DIALOGUE)`: checks suppression and living player wizard, resolves roster/non-roster speaker coordinates, runs `Illuminate` fog/light reveal, spawns/positions Hermes, handles tutorial creature focus and roof peel, opens the dialogue box (`0x573990`), and highlights tutorial spells (`0x46f020`).
 
@@ -354,7 +354,7 @@ Concrete behavioral divergences and missing guard clauses uncovered during this 
 | `G05` `Illuminate` fog/lighting reveal | `0x00567065` | `cmp [ebx+0x360], 0; je 0x005670de` | Skips illumination (also already-visible `0x0056707b`) | Sets speaker visibility `= 30` and lights map cell (`0x4f2140`) | `apps/native-encounter/campaign_mission_actions.cpp::applyDialogue` | `[x]` | `[x]` | Fixed (`GAP-09`): `applyDialogue` sets unseen speaker `visible[0] = 30` and adds a player fog-reveal observation point at speaker/speech location. |
 | `G06` Post-spawn `HermesWait` behavior | `0x00567a4e` | `cmp [ebx+0x368], 0; je 0x00567a59` | Issues `Creature::MoveTo (0x50fae0)` to neighbor region | Holds Hermes in place via `0x50ab30` | `apps/native-encounter/campaign_mission_actions.cpp::spawnHermesForDialogue` | `[x]` | `[x]` | Fixed (`60a0b51f9`): post-spawn `HermesWait == true` holds Hermes via `commands.reset` (`0x50ab30`), while `HermesWait == false` evaluates `pe32EvtEvaluateHermesDeparture` and issues `commands.move` (`0x50fae0`) to a neighbor region; verified in `native-campaign-mission-test`. |
 | `G07` Tutorial creature focus (`TutorialCommand==3`) | `0x00567cfe` | `cmp [ebx+0x46c], 3; jne 0x00567d61` | Keeps speaker/location focus | Scans creature pool for living player-owned species to focus camera | `game/simulation/scenario_runner.cpp`; `campaign_mission_actions.cpp`; `apps/scene-session/encounter_scene_render.cpp` | `[x]` | `[x]` | Fixed (`GAP-09`): `applyDialogue` resolves living player creature matching `tutorialSelected` for `CREATURE_SELECTED`, and `EncounterScene::updateAutoRoofCut` auto-peels overhead roofs over covered dialogue focus cells (`0x00567e3d`). |
-| `G08` Tutorial spell highlight (`TutorialCommand==1`) | `0x005680d3` | `cmp [ebx+0x46c], 1; jne 0x005680eb` | Returns after opening dialogue | Calls `0x46f020` to highlight `TutorialSpell (+0x474)` in UI | `apps/native-encounter/campaign_mission_actions.cpp::applyDialogue` | `[~]` | `[~]` | `tutorialSpell` is exposed on action payload for UI consumers; no simulation-side highlight hook. |
+| `G08` Tutorial spell highlight (`TutorialCommand==1`) | `0x005680d3` | `cmp [ebx+0x46c], 1; jne 0x005680eb` | Returns after opening dialogue | Calls `0x46f020` to highlight `TutorialSpell (+0x474)` in UI | `apps/native-encounter/campaign_mission_actions.cpp::applyDialogue`; `apps/scene-session/encounter_hud_adapter.cpp` | `[x]` | `[x]` | Fixed: `applyDialogue` latches `CampaignMissionSession::highlightedTutorialSpell_` on `SPELL_SELECTED` (`TutorialCommand==1`), clears on selection, and `EncounterScene` + `EncounterHudAdapter` drive `snap.wizard.tutorialHighlightSpellId` live; verified in `native-campaign-mission-test`. |
 
 ### #16 — `0x004e1db0` — `Map::TraceBallisticThrowArc` (4,286 B / 4.3 KB)
 
@@ -683,7 +683,7 @@ Concrete behavioral divergences and missing guard clauses uncovered during this 
 
 ### #36 — `0x00568be0` — `ScriptEvents::ExecuteDeployment` (2,524 B / 2.5 KB)
 
-- **Subsystems:** `CB` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `725` insns, `154` BBs, `91` JCCs, `0` switches, `7` loop back-edges, `0` early exits, `50` calls | **Checklist:** `8` guards (`12` `[x]`, `4` `[~]`, `0` `[ ]` arms)
+- **Subsystems:** `CB` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `725` insns, `154` BBs, `91` JCCs, `0` switches, `7` loop back-edges, `0` early exits, `50` calls | **Checklist:** `8` guards (`13` `[x]`, `3` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `CB.pe32-combat-and-speech-formulas`
 - **Role:** Scenario `DEPLOYMENT` post-spawn configurator: applies rank promotion, equipment (`SWORD`/`BOW`/`WINGS`), buffs/debuffs (undead, invisibility, bloodlust, iron skin, haste, levitate, stun, flight), initial mana %, poison, lifespan, carried artefacts, roam/guard directives, navigation region, initial health % (with 0% death skip), script roster registration, and owner-brain registration.
 
@@ -694,7 +694,7 @@ Concrete behavioral divergences and missing guard clauses uncovered during this 
 | `G03` Undead deployment flag | `0x00568dea` | `test [ebx+0x370], eax; je 0x00568e09` | Not undead: skip | Set `[esi+0xf8] = 1`; if `[esi+0x98] == 0` (`0x568dfa`), push color `3` (`0x54dcb0`) | `apps/native-encounter/campaign_mission_actions.cpp::applyDeploymentStatusesAndDirectives` | `[x]` | `[x]` | Fixed: sets `actor.ai.physical = 1u` and pushes color bit `3` via `pushActorColorBit` when status slot (`specialVision`) is clear. |
 | `G04` Levitation / GorgonStare / EarthBind setters | `0x00568e59` | `test [ebx+0x384], eax; je 0x00568f0d` | No levitation (`+0x384`): proceed to GorgonStare (`+0x388` `0x568f15`) & EarthBind (`+0x38c` `0x568f2a`) | Apply `0x520c70` and spawn particle emitter `0x547210` if `[0x5e14ac] > 0` | `apps/native-encounter/campaign_mission_actions.cpp::applyDeploymentStatusesAndDirectives` | `[x]` | `[x]` | Fixed (`GAP-03`): parses and applies `+0x384` `Levitation` (`flag104=1, status819`), `+0x388` `GorgonStare` stun (`mode=1, behavior=8, absorptionTimer`), and `+0x38c` `EarthBind` (`flight110`, clears flight). |
 | `G05` `InitialMana` percentage | `0x00569003` | `test [ebx+0x394], eax; jl 0x00569041` | `< 0`: leave default mana | Drain `[esi+0xec] << 8`, then add `(pct * maxMana / 100) << 8` via `0x507f00` (allows `0%` and `>100%`) | `apps/native-encounter/campaign_mission_actions.cpp::applyDeploymentStatusesAndDirectives` | `[x]` | `[x]` | Fixed: applies `(pct * maxMana / 100) * 256` for any slot with a controller without clamping `> 100%` to `maxMana`. |
-| `G06` Carried artefact slots (x3) | `0x00569077` | `cmp [edi], -1; je 0x005690ab` | Empty slot `-1`: advance loop (`0x5690af`) | Bounds-check `< [0x6b1254]` and call `0x5097b0` using `[0x6b1250]` object-table metadata | `apps/native-encounter/campaign_mission_actions.cpp::applyDeploymentStatusesAndDirectives` | `[x]` | `[~]` | Native inserts non-negative `dep.artefacts` with hardcoded `count=1, magnitude=1` rather than `[0x6b1250]` table defaults. |
+| `G06` Carried artefact slots (x3) | `0x00569077` | `cmp [edi], -1; je 0x005690ab` | Empty slot `-1`: advance loop (`0x5690af`) | Bounds-check `< [0x6b1254]` and call `0x5097b0` using `[0x6b1250]` object-table metadata | `apps/native-encounter/campaign_mission_actions.cpp::applyDeploymentStatusesAndDirectives` | `[x]` | `[x]` | Fixed: looks up `profile.artifactCatalog.find(artId)` (`objects.cfg` `[0x6b1250]`) to initialize `slot.count` (`initialCharges` Data4) and `slot.magnitude` (`data1`). |
 | `G07` `InitialHealth` % & `0%` death | `0x005692d6` | `cmp [ebx+0x390], 0; jl 0x0056934d` | `< 0`: keep full HP and register roster/brains | Scale `hp = GetMaxHealth() * pct / 100`; if `hp == 0` (`0x56933f`), call `Die (0x50cdc0)` and skip roster/brain registration | `apps/native-encounter/campaign_mission_actions.cpp::applyDeployment` | `[x]` | `[x]` | Fixed (`GAP-03`): scales integer `(maxHealth * pct) / 100` for `pct >= 0`; when `scaledHp == 0`, deactivates/unreserves actor and skips roster & brain registration (`0x56933f -> 0x56956b`). |
 | `G08` Owner AI brain registration | `0x00569527` | `test [esp+0x10], eax; jne 0x0056956b` | Non-AI/player-ineligible owner: skip AI brain registration | If `[esi+0x8e5] != 0`, register in `0x690600`; if wizard species `{0,24,25,26}` & `[esi+0x7c] == 0`, also register in `0x644550` | `apps/native-encounter/campaign_mission_actions.cpp::applyDeployment` | `[~]` | `[~]` | Native uses `plannerSummonEligible` + `syncMixedSummonSource` instead of PE32's dual `0x690600`/`0x644550` brain registration. |
 

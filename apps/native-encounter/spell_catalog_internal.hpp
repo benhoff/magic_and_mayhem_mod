@@ -371,6 +371,9 @@ bool enterEntangledBehavior6(cs::Continuation &c, const Profile &profile,
                              m::AutonomousCreature &a);
 void immobilizeStickyHazardTargets(ZoneTickContext &ctx, bool applyContactDamage);
 const std::array<ZonePulseFn, kHandlerKindCount> &totemPulseTable();
+void executeRaiseDeadGraveyardCollapse(cs::Continuation &c, const Profile &profile,
+                                       const cs::NativeConsequences &fx,
+                                       unsigned effectIdx);
 const std::array<TerrainEditFn, kHandlerKindCount> &terrainEditTable();
 const std::array<BombardmentTriggerFn, kHandlerKindCount> &bombardmentTriggerTable();
 const std::array<LightningTickFn, kHandlerKindCount> &lightningTickTable();

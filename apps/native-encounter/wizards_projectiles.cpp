@@ -1044,7 +1044,8 @@ bool hasClearProjectileShot(const cs::Continuation &c, const Profile &profile,
 bool hasClearProjectileShotToPoint(const cs::Continuation &c,
                                    const Profile &profile, unsigned source,
                                    std::array<std::int32_t, 3> targetFine,
-                                   unsigned spell, unsigned rangeFine) {
+                                   unsigned spell, unsigned rangeFine,
+                                   std::optional<unsigned> ignoreTarget) {
   if (source >= c.world.creatures.size() || rangeFine == 0u)
     return false;
   const auto &a = c.world.creatures.at(source);
@@ -1081,7 +1082,7 @@ bool hasClearProjectileShotToPoint(const cs::Continuation &c,
   const auto terrainCount = profile.native.terrain.size();
   const unsigned w = unsigned(dims.x), h = unsigned(dims.y), l = unsigned(dims.z);
   const game::Pe32DirectRayCheckFn directRayCheck =
-      [&c, &profile, source, dims, w, h, l, terrainCount](
+      [&c, &profile, source, ignoreTarget, dims, w, h, l, terrainCount](
           game::Pe32IntVec3 muzzleSub, game::Pe32IntVec3 targetSub,
           std::int32_t maxSubRange) -> std::int32_t {
     // Exact 0x00515598 -> 0x004e1740 direct-fire raycheck returning:
@@ -1131,7 +1132,7 @@ bool hasClearProjectileShotToPoint(const cs::Continuation &c,
                 .occupant;
         const auto ordinal = occ == 0xffff ? r::NoEffect : unsigned(occ - 1);
         if (ordinal != r::NoEffect && ordinal < c.world.creatures.size() &&
-            ordinal != source) {
+            ordinal != source && (!ignoreTarget || ordinal != *ignoreTarget)) {
           candidates[i] = ordinal;
         }
       }

@@ -596,6 +596,75 @@ Pe32GraveyardSinkOutcome pe32ComputeGraveyardColumnSink(
     return out;
 }
 
+Pe32GraveyardCollapseStepOutcome pe32StepGraveyardColumnCollapse(
+    Pe32GraveyardCollapseStepState& state,
+    std::int32_t startZ,
+    std::int32_t mapZ,
+    std::uint16_t tile466ReplacementKind,
+    const Pe32GraveyardLayerFlagProbe& hasGraveyardFlag,
+    const Pe32GraveyardTileReadFn& readTileId) {
+    Pe32GraveyardCollapseStepOutcome out{};
+    if (mapZ <= 0 || startZ < 0 || startZ >= mapZ) {
+        out.finished = true;
+        return out;
+    }
+
+    // Exact Chaos.exe 0x004920a4 (G01): firstStepFlag != 0 discovers baseZ, links, and blasts 0xff.
+    if (state.firstStep) {
+        state.firstStep = false;
+        out.ranFirstStep = true;
+        std::int32_t depth = 0;
+        std::int32_t curZ = startZ;
+        // Exact 0x004921a2 (G03): walk downward while (TileDef.flags_b0 & 4) != 0.
+        while (curZ >= 0 && hasGraveyardFlag && hasGraveyardFlag(curZ)) {
+            ++depth;
+            --curZ;
+        }
+        out.graveDepth = depth;
+        if (depth <= 0) {
+            state.baseZ = startZ;
+            out.shouldLinkBaseCell = true;
+            out.shouldBlastBaseCell0xFF = true;
+            out.finished = true;
+            state.stepCounter = 0u;
+            return out;
+        }
+        state.baseZ = std::clamp<std::int32_t>(startZ + 1 - depth, 0, mapZ - 1);
+        out.shouldLinkBaseCell = true;
+        out.shouldBlastBaseCell0xFF = true;
+    }
+
+    const std::int32_t baseZ = std::clamp<std::int32_t>(state.baseZ, 0, mapZ - 1);
+    const std::uint32_t step = state.stepCounter;
+    if (step == 0u || step > 3u) {
+        // Exact 0x004922df (G06 taken): counter outside {1,2,3} returns without modifying cells.
+        out.finished = true;
+        return out;
+    }
+    state.stepCounter = step - 1u;
+
+    if (step == 3u) {
+        // Exact 0x004922df fallthrough (G06 F): copy cell(baseZ+2) down into baseZ+1 and clear baseZ+2.
+        if (baseZ + 2 < mapZ) {
+            const std::uint16_t upper = readTileId ? readTileId(baseZ + 2) : 0u;
+            out.edits[out.editCount++] = {baseZ + 1, upper};
+            out.edits[out.editCount++] = {baseZ + 2, 0u};
+        }
+    } else if (step == 2u) {
+        // Exact 0x004922dc (G05 T): copy cell(baseZ+1) down into baseZ and clear baseZ+1.
+        if (baseZ + 1 < mapZ) {
+            const std::uint16_t mid = readTileId ? readTileId(baseZ + 1) : 0u;
+            out.edits[out.editCount++] = {baseZ, mid};
+            out.edits[out.editCount++] = {baseZ + 1, 0u};
+        }
+    } else {
+        // Exact 0x004922d9 (G04 T): morph baseZ to TileDef[466].replacement (+0xa4) and finish.
+        out.edits[out.editCount++] = {baseZ, tile466ReplacementKind};
+        out.finished = true;
+    }
+    return out;
+}
+
 Pe32GroundSnapOutcome pe32SnapToNearestValidGroundCell25(Pe32TileCoord3 origin,
                                                          Pe32TileCoord3 mapDims,
                                                          const Pe32GroundSnapProbe& probeCell,

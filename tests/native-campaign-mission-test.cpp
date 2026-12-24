@@ -3423,11 +3423,17 @@ void testGroup1Pe32MissionOutcomeAndEvtParity(const std::filesystem::path &insta
     require(mission.pausedForDialogue() && mission.pendingDialogue().has_value() &&
                 mission.pendingDialogue()->eventId == 29u,
             "tutorial dialogue 29 must pause mission");
+    require(mission.highlightedTutorialSpell().has_value() &&
+                *mission.highlightedTutorialSpell() == 14,
+            "0x005680d3 SPELL_SELECTED tutorial dialogue must latch highlightedTutorialSpell=14");
 
     // Wrong spell does not dismiss
     const auto miss = mission.dispatchInterfaceCommand("SPELL_SELECTED", 71);
     require(!miss.dismissedDialogueEventId.has_value() && mission.pausedForDialogue(),
             "wrong spell must not auto-dismiss tutorial dialogue");
+    require(mission.highlightedTutorialSpell().has_value() &&
+                *mission.highlightedTutorialSpell() == 14,
+            "wrong spell selection must preserve highlightedTutorialSpell=14");
 
     // Right spell auto-dismisses headlessly (without Qt)
     const auto hit = mission.dispatchInterfaceCommand("SPELL_SELECTED", 14);

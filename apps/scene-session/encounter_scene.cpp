@@ -711,6 +711,7 @@ std::optional<EncounterMissionStatus> EncounterScene::missionStatus() const {
   out.difficulty = loadedMission_->difficulty;
   out.pausedForDialogue = mission_->pausedForDialogue();
   out.pendingDialogue = mission_->pendingDialogue();
+  out.highlightedTutorialSpell = mission_->highlightedTutorialSpell();
   out.portals = mission_->portals();
   out.doors = mission_->doors().doors();
   out.doorEventHistory = mission_->doorEventHistory();

@@ -467,6 +467,40 @@ Pe32GraveyardSinkOutcome pe32ComputeGraveyardColumnSink(
     std::uint16_t tile466ReplacementKind,
     const Pe32GraveyardLayerFlagProbe& hasGraveyardFlag);
 
+// Exact 0x00492090 stateful staggered EffectType 0x18 stepper:
+//   - firstStep == true  (G01 F / G03): walks downward counting graveyard depth,
+//     computes baseZ = startZ + 1 - depth, signals cell link (G02 0x4000 check) and
+//     0x4eb040(0xff) blast at baseZ, clears firstStep, and executes step 3 -> 2.
+//   - step == 3 -> 2     (G06 F): shifts tile(baseZ+2) -> baseZ+1, clears baseZ+2 to 0.
+//   - step == 2 -> 1     (G05 T): shifts tile(baseZ+1) -> baseZ, clears baseZ+1 to 0.
+//   - step == 1 -> 0     (G04 T): replaces baseZ with tile466ReplacementKind and finishes.
+//   - step == 0 || > 3   (G06 T): returns without modifying cells.
+struct Pe32GraveyardCollapseStepState {
+    bool firstStep = true;
+    std::uint32_t stepCounter = kPe32GraveyardSinkTotalSteps; // 3 -> 2 -> 1 -> 0
+    std::int32_t baseZ = 0;
+};
+
+struct Pe32GraveyardCollapseStepOutcome {
+    bool ranFirstStep = false;
+    bool shouldLinkBaseCell = false;
+    bool shouldBlastBaseCell0xFF = false;
+    bool finished = false;
+    std::int32_t graveDepth = 0;
+    std::array<Pe32GraveyardColumnEdit, 2> edits{};
+    std::uint32_t editCount = 0;
+};
+
+using Pe32GraveyardTileReadFn = std::function<std::uint16_t(std::int32_t z)>;
+
+Pe32GraveyardCollapseStepOutcome pe32StepGraveyardColumnCollapse(
+    Pe32GraveyardCollapseStepState& state,
+    std::int32_t startZ,
+    std::int32_t mapZ,
+    std::uint16_t tile466ReplacementKind,
+    const Pe32GraveyardLayerFlagProbe& hasGraveyardFlag,
+    const Pe32GraveyardTileReadFn& readTileId);
+
 // 6.4 25-cell clockwise 5x5 spiral ground-cell snapping (0x00493530, table 0x005dffbc):
 inline constexpr std::array<std::pair<std::int32_t, std::int32_t>, 25>
     kPe32Spiral5x5Offsets{{

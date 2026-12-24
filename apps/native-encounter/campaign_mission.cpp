@@ -541,8 +541,11 @@ game::ScenarioInterfaceCommandResult CampaignMissionSession::dispatchInterfaceCo
     std::string_view commandName,
     std::optional<std::int32_t> spellId,
     std::optional<std::int32_t> creatureType) {
-  if (spellId.has_value())
+  if (spellId.has_value()) {
     selectedTutorialSpell_ = spellId;
+    if (highlightedTutorialSpell_ && *highlightedTutorialSpell_ == *spellId)
+      highlightedTutorialSpell_.reset();
+  }
   if (creatureType.has_value())
     selectedCreatureType_ = creatureType;
   const auto worldView = buildWorldView();
@@ -582,6 +585,8 @@ void CampaignMissionSession::setSelectedActor(std::string_view actorName) {
 
 void CampaignMissionSession::setSelectedTutorialSpell(std::optional<std::int32_t> spellId) {
   selectedTutorialSpell_ = spellId;
+  if (highlightedTutorialSpell_ && spellId && *highlightedTutorialSpell_ == *spellId)
+    highlightedTutorialSpell_.reset();
 }
 
 void CampaignMissionSession::setSelectedCreatureType(std::optional<std::int32_t> creatureType) {
