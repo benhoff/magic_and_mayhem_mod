@@ -628,67 +628,85 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
     if (hasSpellTrap) {
       // 1. Exact PE32 Spell Trap dispatch (0x00569EE0):
       //    Spell 55 = Teleport swap, Spell 60 = Direct Unsummon (sound 728), others = projectile cast.
+      auto unlockTrapTargetDiscovery = [&](unsigned slot) {
+        for (auto &binding : actors_) {
+          if (binding.slot == slot) {
+            binding.discovered = true;
+            break;
+          }
+        }
+      };
       if (spellDispatch == game::Pe32TrapSpellDispatch::TeleportSwap) {
         if (targetActorSlot && trap.resolvedSourceLocation) {
           auto &actor = c.world.creatures[*targetActorSlot];
           if (isLiving(actor)) {
+            unlockTrapTargetDiscovery(*targetActorSlot);
             cs::model::Cell dest =
                 config_.coordTransform.toArena(*trap.resolvedSourceLocation, dims.z);
             dest.x = std::clamp(dest.x, 1, std::max(1, dims.x - 2));
             dest.y = std::clamp(dest.y, 1, std::max(1, dims.y - 2));
             dest.z = std::clamp(dest.z, 1, std::max(1, dims.z - 2));
-            cs::NativeCreatureGeometry geom(c, profile_.native);
-            geom.reserve(actor, actor.ai.position, false);
-            if (actor.ai.motion && *targetActorSlot < c.actions.segments.size()) {
-              const auto &seg = c.actions.segments[*targetActorSlot];
-              if (seg.cursor < seg.count)
-                geom.reserve(actor, seg.route.at(seg.cursor).position, false);
+            // Exact Chaos.exe 0x0056a093..0x0056a180: route Teleport trap through
+            // full teleport delivery (occupancy/fire/crush/visibility/stun/form/region)
+            // while preserving clean motion/marker/chosenDestination reset.
+            if (!performTeleport(c, profile_, commands, *targetActorSlot, dest, false)) {
+              cs::NativeCreatureGeometry geom(c, profile_.native);
+              geom.reserve(actor, actor.ai.position, false);
+              if (actor.ai.motion && *targetActorSlot < c.actions.segments.size()) {
+                const auto &seg = c.actions.segments[*targetActorSlot];
+                if (seg.cursor < seg.count)
+                  geom.reserve(actor, seg.route.at(seg.cursor).position, false);
+              }
+              if (const auto stand = findLegalStandNear(c, actor, dest, actor.ai.flying != 0))
+                dest = *stand;
+              actor.ai.motion = false;
+              actor.ai.position = dest;
+              actor.destination = dest;
+              actor.ai.home = dest;
+              c.execution.at(*targetActorSlot).roamHome = dest;
+              if (*targetActorSlot < c.actions.segments.size()) {
+                c.actions.segments[*targetActorSlot].cursor = 0u;
+                c.actions.segments[*targetActorSlot].count = 0u;
+              }
+              geom.snap(actor, dest);
+              geom.reserve(actor, dest, true);
+              commands.reset(actor);
+              if (c.native.wizards)
+                ++c.native.wizards->teleports;
             }
-            if (const auto stand = findLegalStandNear(c, actor, dest, actor.ai.flying != 0))
-              dest = *stand;
-            actor.ai.motion = false;
             actor.ai.marker = 0u;
-            actor.ai.position = dest;
-            actor.destination = dest;
-            actor.chosenDestination = dest;
-            actor.ai.home = dest;
-            c.execution.at(*targetActorSlot).roamHome = dest;
-            if (*targetActorSlot < c.actions.segments.size()) {
-              c.actions.segments[*targetActorSlot].cursor = 0u;
-              c.actions.segments[*targetActorSlot].count = 0u;
-            }
+            actor.chosenDestination = actor.ai.position;
             if (*targetActorSlot < c.actions.motion.size()) {
               const unsigned dir = c.actions.motion[*targetActorSlot].direction;
               c.actions.motion[*targetActorSlot] = {};
               c.actions.motion[*targetActorSlot].direction = dir;
             }
-            geom.snap(actor, dest);
-            geom.reserve(actor, dest, true);
-            commands.reset(actor);
-            if (c.native.wizards)
-              ++c.native.wizards->teleports;
+            recordSimulationCue(
+                c, {0u, c.native.tick, SimulationCueKind::cast, 55u,
+                    *targetActorSlot, 0u, actor.ai.position});
           }
         }
       } else if (spellDispatch == game::Pe32TrapSpellDispatch::DirectUnsummon) {
         if (targetActorSlot) {
           auto &actor = c.world.creatures[*targetActorSlot];
-          if (isLiving(actor) &&
-              !game::pe32DoorIsWizardSpecies(static_cast<std::int32_t>(actor.ai.type))) {
-            cs::NativeCreatureGeometry geom(c, profile_.native);
-            geom.reserve(actor, actor.ai.position, false);
-            if (actor.ai.motion && *targetActorSlot < c.actions.segments.size()) {
-              const auto &seg = c.actions.segments[*targetActorSlot];
-              if (seg.cursor < seg.count)
-                geom.reserve(actor, seg.route.at(seg.cursor).position, false);
+          if (isLiving(actor)) {
+            // Exact Chaos.exe 0x00569f97..0x0056a075 (no wizard species exclusion):
+            // unlock target discovery ([eax+0x2a8]), invoke Creature::Unsummon
+            // (0x51e820 / Event 8), clear active route segments, and play sound 0x2d8 (728).
+            unlockTrapTargetDiscovery(*targetActorSlot);
+            const cs::model::Cell unsummonPos = actor.ai.position;
+            if (*targetActorSlot < c.maintenance.size())
+              c.maintenance[*targetActorSlot].status8cd = -1;
+            (void)dispatchCreatureEffectCallback(
+                c, profile_, commands, *targetActorSlot, 8u, unsummonPos, false);
+            if (*targetActorSlot < c.actions.segments.size()) {
               c.actions.segments[*targetActorSlot].cursor = 0u;
               c.actions.segments[*targetActorSlot].count = 0u;
             }
-            if (*targetActorSlot < c.maintenance.size())
-              c.maintenance[*targetActorSlot].status8cd = -1;
-            actor.ai.motion = false;
-            actor.ai.health = 0;
-            actor.ai.active = false;
             syncMixedSummonSource(c, *targetActorSlot);
+            recordSimulationCue(
+                c, {0u, c.native.tick, SimulationCueKind::effectCue, 0x2d8u,
+                    *targetActorSlot, 60u, unsummonPos});
           }
         }
       } else if (spellDispatch == game::Pe32TrapSpellDispatch::GenericSpellCast &&

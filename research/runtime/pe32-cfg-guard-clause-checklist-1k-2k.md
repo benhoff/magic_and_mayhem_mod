@@ -17,7 +17,7 @@
   - Target-subsystem register status (`SP, CB, AI, PF, GP, CAST` only): **24** `comparison: recorded` (**6** at `live_equivalence`), **48** `comparison: none`.
   - All-subsystem register status: **24** `comparison: recorded` (**6** at `live_equivalence`), **48** `comparison: none`.
   - Note: `#69` (`0x00559970`, `ScriptEvent::ScriptEvent`, `1,039 B`) is a straight-line branchless constructor (`1` basic block, `0` JCCs in `Chaos.exe`), leaving **71** branching functions with structural JCC guard clauses.
-- **Audited structural guard clauses:** **539** binary-verified `JCC` guard clauses (**1078** explicit True/False arms): **`962` `[x]` verified**, **`116` `[~]` partial/bounded/policy**, **`0` `[ ]` missing/divergent/unimplemented** (updated after Waves A–C `GAP-1K-01`–`GAP-1K-18`, Batch A/6B, `80a581cc0` tactical AI sync, and live cast-admissibility/combat-tail wiring).
+- **Audited structural guard clauses:** **539** binary-verified `JCC` guard clauses (**1078** explicit True/False arms): **`963` `[x]` verified**, **`115` `[~]` partial/bounded/policy**, **`0` `[ ]` missing/divergent/unimplemented** (updated after Waves A–C `GAP-1K-01`–`GAP-1K-18`, Batch A/6B, `80a581cc0` tactical AI sync, live cast-admissibility/combat-tail wiring, and `#19 G05` sync).
 
 | Mark | Meaning |
 | --- | --- |
@@ -47,7 +47,7 @@
 | 16 | `0x0044b260` | `TaskKind27::NextSubversionCandidate` | 1,628 | `AI` | NONE / NONE | no | 473 | 40 | 22 | 0 | 1 | 2 | 7 (14/0/0) |
 | 17 | `0x0054b800` | `Pathfinder::SearchRoute` | 1,608 | `AI` | REC / REC | no | 451 | 35 | 19 | 0 | 4 | 1 | 7 (14/0/0) |
 | 18 | `0x005446a0` | `ObjectTable::LoadObjectsCfg` | 1,607 | `GP` | NONE / NONE | no | 476 | 92 | 48 | 0 | 1 | 1 | 7 (1/13/0) |
-| 19 | `0x005685a0` | `ScriptManager::ExecuteDeployment` | 1,588 | `SP` | NONE / NONE | no | 490 | 120 | 69 | 0 | 11 | 6 | 8 (9/7/0) |
+| 19 | `0x005685a0` | `ScriptManager::ExecuteDeployment` | 1,588 | `SP` | NONE / NONE | no | 490 | 120 | 69 | 0 | 11 | 6 | 8 (10/6/0) |
 | 20 | `0x00413330` | `Owner::BuildObservationGroups` | 1,548 | `AI` | REC / REC | no | 513 | 84 | 53 | 0 | 18 | 1 | 8 (16/0/0) |
 | 21 | `0x004908a0` | `Effect::TickSharedAura` | 1,533 | `SP` | NONE / NONE | no | 482 | 102 | 70 | 0 | 11 | 1 | 8 (13/3/0) |
 | 22 | `0x00416590` | `SourceController::RegisterActor` | 1,518 | `AI` | REC / REC | no | 468 | 76 | 47 | 0 | 7 | 1 | 8 (16/0/0) |
@@ -101,7 +101,7 @@
 | 70 | `0x004156b0` | `OwnerBrain::Reset` | 1,035 | `AI` | NONE / NONE | no | 321 | 26 | 13 | 0 | 3 | 1 | 8 (16/0/0) |
 | 71 | `0x00492450` | `Effect::TickTangleVine` | 1,034 | `SP` | NONE / NONE | no | 314 | 44 | 29 | 0 | 2 | 1 | 8 (16/0/0) |
 | 72 | `0x0051b300` | `Creature::ProbeRegionalDisplacement` | 1,029 | `AI` | REC / REC | no | 294 | 50 | 31 | 0 | 5 | 1 | 8 (16/0/0) |
-| **Tot** | **72 functions** | — | **98,635** | — | **24 / 24 REC** | **6 YES** | **30,213** | **4,719** | **2,886** | **12** | **452** | **156** | **539 (962/116/0)** |
+| **Tot** | **72 functions** | — | **98,635** | — | **24 / 24 REC** | **6 YES** | **30,213** | **4,719** | **2,886** | **12** | **452** | **156** | **539 (963/115/0)** |
 
 ## 2. Priority Guard Gaps & Behavioral Divergences Register
 
@@ -421,7 +421,7 @@ Concrete behavioral divergences and missing guard clauses uncovered across the 7
 
 ### #19 — `0x005685a0` — `ScriptManager::ExecuteDeployment` (1,588 B / 1.6 KB)
 
-- **Subsystems:** `SP` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `490` insns, `120` BBs, `69` JCCs, `0` switches, `11` loop back-edges, `6` exits, `13` calls | **Checklist:** `8` guards (`9` `[x]`, `7` `[~]`, `0` `[ ]` arms)
+- **Subsystems:** `SP` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `490` insns, `120` BBs, `69` JCCs, `0` switches, `11` loop back-edges, `6` exits, `13` calls | **Checklist:** `8` guards (`10` `[x]`, `6` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `SP.pe32-spell-handlers`
 - **Role:** Dispatches EVT `EventType=3` (`DEPLOYMENT`) either to a mutually exclusive standalone artefact drop (`0x4694e0`/`0x468ad0`) or to character/creature spawning (direct `0x00568be0` update if already alive, otherwise deferred via Effect `0x29`/`0x40`).
 
@@ -431,7 +431,7 @@ Concrete behavioral divergences and missing guard clauses uncovered across the 7
 | `G02` `DeployLocationType == 3` artefact anchor | `0x00568631` | `dec eax; jne 0x00568815` | Invalid location type completes event without dropping | Scan world artefact list (`0x544d60`) for `[ebx+0x358]` anchor coords | `apps/native-encounter/campaign_mission_actions.cpp::applyDeployment` | `[x]` | `[x]` | Fixed (`GAP-1K-13`): `applyDeployment` supports `DeployLocationType == ARTEFACT` anchor scan (`c.native.worldObjects`) and `+1` X offset for standalone artefact next to character. |
 | `G03` `ArtifactManager::FindDropCell` | `0x005687b3` | `call 0x4694e0; test eax, eax; je 0x00568815` | Abort artefact drop and complete event when no valid drop cell exists | Spawn artefact at resolved drop cell via `0x468ad0` and copy template | `apps/native-encounter/campaign_mission_actions.cpp::deployStandaloneArtefact` | `[x]` | `[x]` | Fixed (`GAP-1K-13`): `deployStandaloneArtefact` calls `findArtifactDropCell (0x4694e0)` and aborts drop when no valid drop cell exists. |
 | `G04` Empty `CharacterName` gate | `0x00568850` | `strcmp([ebx+0x2cc], ""); test eax, eax; je 0x00568bc7` | Return without setting active state or completing | Mark `[ev+0x8] = 1` and search script roster (`0x6f37f8`) | `apps/native-encounter/campaign_mission_actions.cpp::applyDeployment` | `[~]` | `[x]` | Native returns early only when `characterName.empty() && !creatureType && !wizard`. |
-| `G05` Already `ALIVE_IN_BATTLE` re-deploy | `0x005688f0` | `cmp [ebp+0x24], 0x1; jne 0x00568940` | Not yet alive: resolve coordinates and spawn summon effect | Invoke `0x00568be0(creaturePtr, eventIdx)` directly in place | `apps/native-encounter/campaign_mission_actions.cpp::chooseDeploymentSlot` | `[x]` | `[~]` | Native reuses the active slot synchronously without separating in-place `0x568be0` re-deploy from deferred summon VFX. |
+| `G05` Already `ALIVE_IN_BATTLE` re-deploy | `0x005688f0` | `cmp [ebp+0x24], 0x1; jne 0x00568940` | Not yet alive: resolve coordinates and spawn summon effect | Invoke `0x00568be0(creaturePtr, eventIdx)` directly in place | `apps/native-encounter/campaign_mission_actions.cpp::applyDeployment` | `[x]` | `[x]` | Fixed: `applyDeployment` detects `alreadyActiveNamed` and applies rank/HP/mana/statuses/directives directly in place without relocating or re-spawning. |
 | `G06` `EffectManager::Alloc` pool check | `0x00568adc` | `test ecx, ecx; jne 0x00568af5` | Proceed to coordinate validity check and effect init | Reset `[ev+0x8] = 0` so deployment retries next tick | `apps/native-encounter/campaign_mission_actions.cpp::applyDeployment` | `[x]` | `[~]` | Fixed (`GAP-1K-13`): `applyDeployment` checks free effect slots when spawning new actors and skips spawn when pool is exhausted (synchronous spawn path does not reset runner event state). |
 | `G07` Resolved coordinate flag | `0x00568af7` | `test ebx, ebx; je 0x00568bb6` | Unresolved deployment coordinates call `CompleteEvent (0x564d60)` | Populate effect setup struct with fine coords `(x*32+16, y*32+16, z*16)` | `apps/native-encounter/campaign_mission_actions.cpp::applyDeployment` | `[~]` | `[~]` | Native returns early on missing named location (leaving event completion to runner) and spawns directly instead of emitting an effect. |
 | `G08` Wizard vs creature summon effect | `0x00568b73` | `test esi, esi; je 0x00568b9d` | Wizard species `0` (or `0x18..0x1a` at `0x00568b78..0x00568b82`) spawns Effect `0x40` (64) | Non-wizard spawns Effect `0x29` (41) via `0x493f20` | `apps/native-encounter/campaign_mission_actions.cpp::applyDeployment` | `[x]` | `[~]` | Fixed (`GAP-1K-13`): `applyDeployment` now detects all wizard species `{0, 24, 25, 26}` (synchronous spawn path omits deferred Effect `0x40`/`0x29` handoff). |

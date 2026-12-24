@@ -4656,6 +4656,148 @@ int main(int argc, char **argv) try {
         require(cr6Session.runner().isCompleted(6u) && cr6Session.runner().isCompleted(7u),
                 "Celtic R6 Percival Mana Sprite pickup failed to complete EVENT_6 / EVENT_7 (PossessingArmy=Percival)");
       }
+
+      // #15 ExecuteDialogue G03 (dead roster speaker cached lastScriptPosition + non-roster
+      // "Redcap portrait" & SpeechArtefact focus) & #26 ExecuteTrap G03/G04 (TeleportSwap
+      // performTeleport + cast cue 55 + discovery; DirectUnsummon sound 0x2d8 + no wizard exclusion):
+      {
+        const std::string dlgTrapScript =
+            "[EVENT_1]\r\n"
+            "Valid = True\r\n"
+            "EventType = DEPLOYMENT\r\n"
+            "TimeElapsed = 1\r\n"
+            "DeployedCharacter = Camulos\r\n"
+            "DeploymentType = LOCATION\r\n"
+            "DeployedArmy = Camulos\r\n"
+            "Temporary = False\r\n"
+            "DeploymentLocation = CF54 PoP\r\n"
+            "Wizard = True\r\n"
+            "Levitation = 50\r\n"
+            "[EVENT_2]\r\n"
+            "Valid = True\r\n"
+            "EventType = TRAP\r\n"
+            "TimeElapsed = 2\r\n"
+            "TrapTarget = CHARACTER\r\n"
+            "TrapTargetCharacter = Camulos\r\n"
+            "SourceLocation = CF54 PoP\r\n"
+            "TrapSpell = 55\r\n"
+            "[EVENT_3]\r\n"
+            "Valid = True\r\n"
+            "EventType = TRAP\r\n"
+            "TimeElapsed = 3\r\n"
+            "TrapTarget = CHARACTER\r\n"
+            "TrapTargetCharacter = Camulos\r\n"
+            "TrapSpell = 60\r\n"
+            "[EVENT_4]\r\n"
+            "Valid = True\r\n"
+            "EventType = DIALOGUE\r\n"
+            "TimeElapsed = 4\r\n"
+            "SpeakingCharacter = Camulos\r\n"
+            "SpeakerStatus = DEAD_IN_BATTLE\r\n"
+            "Speech = Dead roster speaker cached coord test\r\n"
+            "[EVENT_5]\r\n"
+            "Valid = True\r\n"
+            "EventType = DEPLOYMENT\r\n"
+            "TimeElapsed = 4\r\n"
+            "DeploymentType = LOCATION\r\n"
+            "DeploymentLocation = CF54 PoP\r\n"
+            "DeployedArtefact = 99\r\n"
+            "[EVENT_6]\r\n"
+            "Valid = True\r\n"
+            "EventType = DIALOGUE\r\n"
+            "TimeElapsed = 5\r\n"
+            "SpeakingCharacter = MysteriousVoice\r\n"
+            "SpeechArtefact = 99\r\n"
+            "Speech = Non-roster Redcap portrait and artefact focus test\r\n";
+        mnm::encounter::InstalledMissionLoadOptions dtOpts = gapOpts;
+        dtOpts.stitchFullRegion = true;
+        dtOpts.scriptOverrideText = dlgTrapScript;
+        auto loadedDt = mnm::encounter::loadInstalledCampaignMission(installRoot, dtOpts);
+        loadedDt.runnerConfig.autoCompleteDialogue = true;
+        auto dtMission = mnm::encounter::CampaignMissionSession::create(
+            loadedDt.profile, dtOpts.seed,
+            mnm::game::ScenarioRunner(loadedDt.script, loadedDt.areas, loadedDt.diplomacy,
+                                      loadedDt.runnerConfig),
+            loadedDt.missionConfig);
+        // Tick 1: deploy Camulos (levitating via Levitation=50).
+        dtMission.step();
+        const auto *cam1 = dtMission.findActor("Camulos");
+        require(cam1 != nullptr, "G03/G04 parity test: Camulos failed to deploy");
+        const unsigned camSlot = cam1->slot;
+        require(dtMission.continuation().maintenance[camSlot].status819 > 0u,
+                "G03/G04 parity test: Levitation=50 should initialize status819 > 0");
+        // Tick 2: Teleport trap (Spell 55) -> full performTeleport (clears Levitation) + discovered + cast cue 55.
+        dtMission.step();
+        {
+          const auto &c2 = dtMission.continuation();
+          const auto *cam2 = dtMission.findActor("Camulos");
+          require(cam2 && cam2->discovered,
+                  "0x0056a093 ExecuteTrap G03: Teleport trap must unlock actor discovery");
+          require(c2.maintenance[camSlot].status819 == 0u,
+                  "0x0056a093 ExecuteTrap G03: Teleport trap must run full performTeleport (clearing Levitation)");
+          bool sawTeleCue = false;
+          for (const auto &cue : mnm::encounter::simulationCues(c2)) {
+            if (cue.kind == mnm::encounter::SimulationCueKind::cast &&
+                cue.spellOrCueId == 55u && cue.actorSlot == camSlot) {
+              sawTeleCue = true;
+              break;
+            }
+          }
+          require(sawTeleCue, "0x0056a093 ExecuteTrap G03: Teleport trap must emit Spell 55 cast cue");
+        }
+        // Tick 3: DirectUnsummon trap (Spell 60) on wizard Camulos (NO wizard exclusion!) + sound 0x2d8.
+        dtMission.step();
+        const mnm::game::Point camCachedPos = dtMission.findActor("Camulos")->lastScriptPosition;
+        {
+          const auto &c3 = dtMission.continuation();
+          require(!c3.world.creatures[camSlot].ai.active &&
+                      c3.world.creatures[camSlot].ai.health == 0u,
+                  "0x00569f97 ExecuteTrap G04: DirectUnsummon trap must unsummon wizards without exclusion");
+          bool sawUnsummonSound = false;
+          for (const auto &cue : mnm::encounter::simulationCues(c3)) {
+            if (cue.kind == mnm::encounter::SimulationCueKind::effectCue &&
+                cue.spellOrCueId == 0x2d8u && cue.actorSlot == camSlot) {
+              sawUnsummonSound = true;
+              break;
+            }
+          }
+          require(sawUnsummonSound,
+                  "0x00569f97 ExecuteTrap G04: DirectUnsummon trap must emit sound cue 0x2d8 (728)");
+        }
+        // Tick 4: Dead roster speaker dialogue (EVENT_4) + standalone artefact 99 drop (EVENT_5).
+        dtMission.step();
+        std::optional<mnm::command_session::model::Cell> art99Cell;
+        if (dtMission.continuation().native.wizards) {
+          for (const auto &item :
+               dtMission.continuation().native.wizards->strategic.items) {
+            if (item.active &&
+                item.kind == mnm::command_session::NativeMapItemKind::ingredient &&
+                item.itemId == 2u) {
+              art99Cell = item.position;
+              break;
+            }
+          }
+        }
+        require(art99Cell.has_value(),
+                "G03/G04 parity test: DeployedArtefact=99 should spawn ingredient 2 on tick 4");
+        // Tick 5..6: Non-roster SpeechArtefact dialogue (EVENT_6).
+        for (int s = 0; s < 3 && dtMission.dialogueHistory().size() < 2u; ++s)
+          dtMission.step();
+        const auto &dlgs = dtMission.dialogueHistory();
+        require(dlgs.size() >= 2u, "G03 ExecuteDialogue test expected 2 emitted dialogues");
+        const auto &dRoster = dlgs[dlgs.size() - 2u].action;
+        const auto &dNonRoster = dlgs[dlgs.size() - 1u].action;
+        require(dRoster.resolvedLocation.has_value() &&
+                    *dRoster.resolvedLocation == camCachedPos,
+                "0x0056717a ExecuteDialogue G03: dead roster speaker must fall back to cached lastScriptPosition");
+        require(dNonRoster.portrait == "Redcap portrait",
+                "0x00567ac6 ExecuteDialogue G03: non-roster speaker with empty portrait must default to 'Redcap portrait'");
+        const mnm::game::Point expectedArt99Script =
+            dtMission.config().coordTransform.toScript(*art99Cell);
+        require(dNonRoster.resolvedLocation.has_value() &&
+                    *dNonRoster.resolvedLocation == expectedArt99Script,
+                "0x00567ac6 ExecuteDialogue G03: non-roster dialogue with SpeechArtefact must focus artefact position");
+      }
     }
   }
   std::cout << "native-campaign-mission-test: all checks passed\n";

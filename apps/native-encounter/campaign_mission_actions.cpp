@@ -2319,15 +2319,73 @@ void CampaignMissionSession::applyDialogue(const game::ScenarioAction &action,
     spawnHermesForDialogue(recordedDlg);
   }
 
+  // Exact Chaos.exe 0x00566f86..0x00567bc0 (ScriptManager::ExecuteDialogue G03):
+  //   - Roster path (speaker in script roster): when no explicit SpeechLocation
+  //     is set, resolve live coordinates if alive, else cached death/exit
+  //     coordinates (lastScriptPosition, 0x0056717a / 0x0056717f).
+  //   - Non-roster path (not in roster and not Hermes): default empty portrait
+  //     to "Redcap portrait" (0x00567ac6) and focus SpeechArtefact world position
+  //     if SpeechLocation is unset.
+  const MissionActorBinding *rosterSpeaker =
+      !recordedDlg.speakingCharacter.empty()
+          ? findActor(recordedDlg.speakingCharacter)
+          : nullptr;
+  const auto &postHermesCont = session_.continuation();
+  if (rosterSpeaker != nullptr) {
+    if (!recordedDlg.resolvedLocation) {
+      if (!rosterSpeaker->exited &&
+          rosterSpeaker->slot < postHermesCont.world.creatures.size() &&
+          isLiving(postHermesCont.world.creatures[rosterSpeaker->slot])) {
+        recordedDlg.resolvedLocation = config_.coordTransform.toScript(
+            postHermesCont.world.creatures[rosterSpeaker->slot].ai.position);
+      } else {
+        recordedDlg.resolvedLocation = rosterSpeaker->lastScriptPosition;
+      }
+    }
+  } else {
+    if (!dialogueSpeaker.empty() && !eqIgnoreCase(dialogueSpeaker, "Hermes") &&
+        recordedDlg.portrait.empty()) {
+      recordedDlg.portrait = "Redcap portrait";
+    }
+    if (!recordedDlg.resolvedLocation && !recordedDlg.speechArtefact.empty()) {
+      unsigned wantedArt = 0u;
+      bool parsedArt = true;
+      for (char ch : recordedDlg.speechArtefact) {
+        if (ch < '0' || ch > '9') {
+          parsedArt = false;
+          break;
+        }
+        wantedArt = wantedArt * 10u + unsigned(ch - '0');
+      }
+      if (parsedArt) {
+        for (const auto &obj : postHermesCont.native.worldObjects) {
+          if (obj.active && obj.objectType == wantedArt) {
+            recordedDlg.resolvedLocation = config_.coordTransform.toScript(obj.position);
+            break;
+          }
+        }
+        if (!recordedDlg.resolvedLocation && wantedArt >= 97u && wantedArt <= 117u &&
+            postHermesCont.native.wizards) {
+          const unsigned itemId = wantedArt - 97u;
+          for (const auto &item : postHermesCont.native.wizards->strategic.items) {
+            if (item.active && item.kind == cs::NativeMapItemKind::ingredient &&
+                item.itemId == itemId) {
+              recordedDlg.resolvedLocation =
+                  config_.coordTransform.toScript(item.position);
+              break;
+            }
+          }
+        }
+      }
+    }
+  }
+
   // Exact Chaos.exe 0x00567065..0x005670d4 & 0x00567c6a..0x00567ca2:
   // Illuminate = True reveals an unseen speaking character (visible[0] = 30)
   // and adds a player observation point so fog-of-war illuminates the speaker
   // or speech location.
   if (recordedDlg.illuminate) {
-    const MissionActorBinding *speaker =
-        !recordedDlg.speakingCharacter.empty()
-            ? findActor(recordedDlg.speakingCharacter)
-            : nullptr;
+    const MissionActorBinding *speaker = rosterSpeaker;
     session_.mutate([&](cs::Continuation &c) {
       std::optional<cs::model::Cell> revealCell;
       if (speaker && !speaker->exited && speaker->slot < c.world.creatures.size()) {
