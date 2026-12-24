@@ -705,6 +705,27 @@ void applyRetailScenarioScriptFixups(ScenarioScript& script) {
         optEq(e115->trap.terrainEvent, "DESTRUCTION")) {
         e115->valid = false;
     }
+
+    // INTENTIONAL NATIVE FIX (RBF-15, see docs/retail-bug-fixes.md):
+    // GreekScript3.CFG (The Elysian Fields) EVENT_32 (Ariadne's EXITED_FROM_BATTLE
+    // parting threat) omits Complete1 = 33 (unlike Camulos in CelticScript1 EVENT_17
+    // and Medea in GreekScript8 EVENT_108). Chain EVENT_32 to Death Portal EVENT_33.
+    if (auto* e32 = findEvent(32);
+        e32 && e32->valid && e32->type == ScenarioEventType::dialogue &&
+        e32->completeIds.empty() &&
+        optEq(e32->conditions.dependentCharacter, "Ariadne") &&
+        optEq(e32->conditions.dependentCharacterStatus, "EXITED_FROM_BATTLE") &&
+        optEq(e32->dialogue.speakingCharacter, "Ariadne") &&
+        optEq(e32->dialogue.speakerStatus, "EXITED_FROM_BATTLE")) {
+        if (const auto* e33 = findEvent(33);
+            e33 && e33->valid && e33->type == ScenarioEventType::portal &&
+            optEq(e33->conditions.dependentCharacter, "Ariadne") &&
+            optEq(e33->conditions.dependentCharacterStatus, "DEAD_IN_BATTLE") &&
+            optEq(e33->portal.portalPosition, "CHARACTER") &&
+            optEq(e33->portal.portalCharacter, "Ariadne")) {
+            e32->completeIds.push_back(33u);
+        }
+    }
 }
 
 ScenarioResult<ScenarioScript> decodeScenarioScript(const std::vector<std::uint8_t>& bytes,

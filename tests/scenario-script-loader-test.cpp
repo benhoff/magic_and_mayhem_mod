@@ -536,6 +536,18 @@ void testInstalledCorpus(const std::filesystem::path& installRoot) {
                 "RBF-12 fixes 2 unresolved MV26 Door EVT refs in MedievalScript14");
     }
 
+    // RBF-15: GreekScript3 (The Elysian Fields) EVENT_32 chained to Death Portal EVENT_33
+    {
+        const auto fixed = loadInstalledScript("Realms/Greek/GreekScript3.CFG", false);
+        const auto strict = loadInstalledScript("Realms/Greek/GreekScript3.CFG", true);
+        const auto& fixedE32 = findEv(fixed, 32);
+        const auto& strictE32 = findEv(strict, 32);
+        require(fixedE32.completeIds.size() == 1 && fixedE32.completeIds[0] == 33u,
+                "RBF-15 GreekScript3 EVENT_32 chained to Death Portal EVENT_33");
+        require(strictE32.completeIds.empty(),
+                "RBF-15 strictPe32V1000Data preserves unchained GreekScript3 EVENT_32");
+    }
+
     const char* realmCfgs[] = {
         "Realms/Celtic/Celtic.cfg",
         "Realms/Greek/Greek.cfg",

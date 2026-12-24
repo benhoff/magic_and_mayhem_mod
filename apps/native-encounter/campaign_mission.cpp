@@ -1297,6 +1297,41 @@ void CampaignMissionSession::advancePortalEntryAnimations() {
           syncMixedSummonSource(c, slot);
         });
       }
+    } else if (!isPlayerPortal && portal.exitingSlot &&
+               !config_.strictPe32BossDeathPortal &&
+               !portal.exitCharacter.empty() &&
+               runner_.hasExitedEventFor(portal.exitCharacter)) {
+      // INTENTIONAL NATIVE FIX (RBF-15, see docs/retail-bug-fixes.md):
+      // Hold escaping boss upright on their Death Portal during the 25-tick exit
+      // and run the 9-tick PRINTFX_8 water-ripple vanish starting at tick 16 so
+      // they dematerialize cleanly (health >= 1, no WIZARD_DIE corpse) before
+      // exitActorThroughPortal fires EXITED_FROM_BATTLE at tick 25.
+      const unsigned slot = *portal.exitingSlot;
+      const cs::model::Cell portalCell = portal.arenaPosition;
+      const bool hasPedestal = 0x16eu < profile_.native.terrain.size();
+      session_.mutate([&](cs::Continuation &c) {
+        if (slot >= c.world.creatures.size())
+          return;
+        auto &wiz = c.world.creatures[slot];
+        if (!wiz.ai.active)
+          return;
+        if (wiz.ai.health == 0u) {
+          wiz.ai.health = 1u;
+          syncMixedSummonSource(c, slot);
+          if (c.native.ownerSources)
+            cs::updateNativeWorldPlannerSources(c);
+        }
+        wiz.ai.position = portalCell;
+        wiz.destination = portalCell;
+        wiz.chosenDestination = portalCell;
+        wiz.finePosition = {portalCell.x * 32, portalCell.y * 32,
+                            portalCell.z * 16 + (hasPedestal ? 8 : 0)};
+        wiz.ai.motion = 0;
+        wiz.ai.behavior = 8;
+        wiz.mode = 3;
+        if (portal.entryElapsedTicks == 16u && slot < c.maintenance.size())
+          c.maintenance[slot].status8cd = -1;
+      });
     }
     if (portal.exitDelayTicks && *portal.exitDelayTicks > 0) {
       --(*portal.exitDelayTicks);

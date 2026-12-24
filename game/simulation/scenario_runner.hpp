@@ -469,6 +469,12 @@ public:
     // with PortalCharacter == actorName is waiting on actorName's death so the
     // Death Portal transitions them to EXITED_FROM_BATTLE before KeyCharacter defeat.
     bool hasPendingDeathPortalFor(std::string_view actorName) const;
+    // INTENTIONAL NATIVE FIX (RBF-15, see docs/retail-bug-fixes.md):
+    // True if any valid event in the scenario references actorName with
+    // EXITED_FROM_BATTLE (e.g. Ariadne GreekScript3, Camulos CelticScript1,
+    // Medea GreekScript8/11, Mordred MedievalScript4/9), identifying an escaping
+    // boss who should vanish upright through their Death Portal rather than die.
+    bool hasExitedEventFor(std::string_view actorName) const;
     bool hasTutorialWatch() const { return hasTutorialWatch_; }
     std::vector<std::string> changedLocationNames() const;
     std::vector<std::string> keyDeploymentCharacters() const;

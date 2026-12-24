@@ -163,6 +163,16 @@ struct CampaignMissionConfig {
   bool pauseSimulationOnDialogue = true;
   bool suppressDialogues = false; // Exact Chaos.exe 0x00566e9a dialogue-suppression auto-complete gate
   bool multiplayer = false;       // Exact Chaos.exe [0x68991c] multiplayer flag (skips Scrolls 53..56)
+  // INTENTIONAL NATIVE FIX (RBF-14, see docs/retail-bug-fixes.md):
+  // When false (native default), scattered character portals (RangeFromCharacter > 0)
+  // that land on impassable terrain/water snap to a legal reachable ground tile or
+  // fall back to the character's death cell. Set true for raw PE32 scatter parity.
+  bool strictPe32PortalScatter = false;
+  // INTENTIONAL NATIVE FIX (RBF-15, see docs/retail-bug-fixes.md):
+  // When false (native default), escaping bosses captured by a Death Portal stay
+  // upright and dematerialize cleanly via PRINTFX_8 fade-out instead of dropping dead
+  // as a corpse. Set true for raw PE32 health=0 death-portal behavior.
+  bool strictPe32BossDeathPortal = false;
   bool populateMpsWorldObjects = false;
   bool populateMpsWanderingCreatures = false;
   std::uint32_t mpsDeploySeed = 18u;

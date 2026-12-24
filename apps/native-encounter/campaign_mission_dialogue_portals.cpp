@@ -53,6 +53,10 @@ void CampaignMissionSession::applyPortal(std::uint32_t eventId,
   }
   // Exact Chaos.exe 0x005697f9 (PortalRadius / RangeFromCharacter PRNG scatter)
   // and 0x005698ce (moving-character active route waypoint snap).
+  const cs::model::Cell preScatterPos = mp.arenaPosition;
+  const bool scatteredPortal =
+      !arenaResolvedDirectly && !portal.portalCharacter.empty() &&
+      portal.rangeFromCharacter.value_or(0) > 0;
   if (!arenaResolvedDirectly && !portal.portalCharacter.empty()) {
     const int radius = portal.rangeFromCharacter.value_or(0);
     if (radius > 0) {
@@ -90,6 +94,7 @@ void CampaignMissionSession::applyPortal(std::uint32_t eventId,
   // stand and verify reachability from the player wizard via regional A*
   // (budget 500, no danger/traffic penalties).
   bool regionalSnapped = false;
+  std::optional<cs::model::Cell> regionalFallbackPos;
   if (!cont.world.creatures.empty() && cont.world.creatures[0].ai.active &&
       cont.native.route.useRegions && !cont.native.regions.empty()) {
     session_.mutate([&](cs::Continuation &c) {
@@ -101,6 +106,7 @@ void CampaignMissionSession::applyPortal(std::uint32_t eventId,
           },
           500);
       if (snap.ok) {
+        regionalFallbackPos = snap.position;
         // Only allow cross-map regional relocation (snappedToNearestRegion) for
         // character-anchored portals (e.g. opened on a flying/unreachable actor).
         // Explicit PortalPosition=LOCATION portals (e.g. Medieval R15 EVENT_2
@@ -120,12 +126,36 @@ void CampaignMissionSession::applyPortal(std::uint32_t eventId,
       }
     });
   }
+  std::optional<cs::model::Cell> localStandPos;
+  bool localSnapped = false;
   if (!regionalSnapped && !cont.world.creatures.empty()) {
-    if (const auto stand = findLegalStandNear(cont, cont.world.creatures[0], mp.arenaPosition, false)) {
-      const int dxy = std::max(std::abs(stand->x - mp.arenaPosition.x),
-                               std::abs(stand->y - mp.arenaPosition.y));
-      if (dxy <= 1)
-        mp.arenaPosition = *stand;
+    localStandPos = findLegalStandNear(cont, cont.world.creatures[0], mp.arenaPosition, false);
+    if (localStandPos) {
+      const int dxy = std::max(std::abs(localStandPos->x - mp.arenaPosition.x),
+                               std::abs(localStandPos->y - mp.arenaPosition.y));
+      if (dxy <= 1) {
+        mp.arenaPosition = *localStandPos;
+        localSnapped = true;
+      }
+    }
+  }
+  // INTENTIONAL NATIVE FIX (RBF-14, see docs/retail-bug-fixes.md):
+  // Boss death portals with RangeFromCharacter > 0 (e.g. Esclados/Valerin range=15,
+  // Yeorick range=6, Medea/Evrain/LawOverlord range=5) can scatter onto deep water,
+  // cliffs, or walls where no legal stand exists within dxy <= 1. Rather than
+  // stranding the exit portal on an impassable tile, snap to the nearest reachable
+  // legal ground stand or fall back to the boss's pre-scatter cell.
+  if (!config_.strictPe32PortalScatter && scatteredPortal &&
+      !regionalSnapped && !localSnapped && !cont.world.creatures.empty()) {
+    if (regionalFallbackPos) {
+      mp.arenaPosition = *regionalFallbackPos;
+    } else if (localStandPos) {
+      mp.arenaPosition = *localStandPos;
+    } else if (const auto anchorStand =
+                   findLegalStandNear(cont, cont.world.creatures[0], preScatterPos, false)) {
+      mp.arenaPosition = *anchorStand;
+    } else {
+      mp.arenaPosition = preScatterPos;
     }
   }
   mp.openedTick = cont.native.tick;
@@ -188,6 +218,36 @@ void CampaignMissionSession::applyPortal(std::uint32_t eventId,
         mp.entryStarted = true;
         mp.entryElapsedTicks = 0;
         mp.exitingSlot = a->slot;
+        // INTENTIONAL NATIVE FIX (RBF-15, see docs/retail-bug-fixes.md):
+        // For bosses scripted to escape through their Death Portal (EXITED_FROM_BATTLE,
+        // e.g. Ariadne in GreekScript3, Camulos in CelticScript1, Medea in GreekScript8/11,
+        // Mordred in MedievalScript4/9), keep the wizard upright on the portal cell with
+        // health >= 1 while the 25-tick portal vanish plays instead of dropping dead as a
+        // corpse (strictPe32BossDeathPortal=true preserves raw health=0 behavior).
+        if (!config_.strictPe32BossDeathPortal && runner_.hasExitedEventFor(a->name)) {
+          const unsigned exitSlot = a->slot;
+          const cs::model::Cell portalCell = mp.arenaPosition;
+          const bool hasPedestal = 0x16eu < profile_.native.terrain.size();
+          session_.mutate([&](cs::Continuation &c) {
+            if (exitSlot >= c.world.creatures.size())
+              return;
+            auto &wiz = c.world.creatures[exitSlot];
+            wiz.ai.active = true;
+            if (wiz.ai.health == 0u)
+              wiz.ai.health = 1u;
+            wiz.ai.position = portalCell;
+            wiz.destination = portalCell;
+            wiz.chosenDestination = portalCell;
+            wiz.finePosition = {portalCell.x * 32, portalCell.y * 32,
+                                portalCell.z * 16 + (hasPedestal ? 8 : 0)};
+            wiz.ai.motion = 0;
+            wiz.ai.behavior = 8;
+            wiz.mode = 3;
+            syncMixedSummonSource(c, exitSlot);
+            if (c.native.ownerSources)
+              cs::updateNativeWorldPlannerSources(c);
+          });
+        }
       }
     }
   } else if (!portal.portalCharacter.empty()) {

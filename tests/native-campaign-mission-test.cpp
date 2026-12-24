@@ -3990,21 +3990,149 @@ int main(int argc, char **argv) try {
       require(dpMission.defeatActor("Ariadne"), "Ariadne defeated");
       require(dpMission.outcome() == MissionOutcome::inProgress,
               "0x0056c290: KeyCharacter with pending Death Portal must not trigger defeat");
+      require(dpMission.runner().hasExitedEventFor("Ariadne"),
+              "RBF-15: ScenarioRunner detects Ariadne EXITED_FROM_BATTLE escape dialogue");
+      bool sawUprightEscape = false;
+      bool sawRippleVanish = false;
+      const unsigned ariadneSlot = dpMission.findActor("Ariadne")->slot;
       for (int t = 0; t < 27; ++t) {
         (void)dpMission.step();
         require(dpMission.outcome() == MissionOutcome::inProgress,
                 "0x0056c290: KeyCharacter exiting through Death Portal must stay inProgress");
+        const auto &cNow = dpMission.continuation();
+        if (t == 2 && ariadneSlot < cNow.world.creatures.size()) {
+          const auto &w = cNow.world.creatures[ariadneSlot];
+          if (w.ai.active && w.ai.health >= 1u && w.mode == 3)
+            sawUprightEscape = true;
+        }
+        if (t == 17 && ariadneSlot < cNow.maintenance.size() &&
+            cNow.maintenance[ariadneSlot].status8cd == -1) {
+          sawRippleVanish = true;
+        }
       }
+      require(sawUprightEscape && sawRippleVanish,
+              "RBF-15: escaping boss stays upright (health>=1) and runs PRINTFX_8 vanish before exit");
       require(!dpMission.portals().empty(), "Ariadne Death Portal opened");
       require(dpMission.findActor("Ariadne")->exited,
               "Ariadne transitioned to EXITED_FROM_BATTLE via Death Portal");
+      require(dpMission.continuation().world.creatures[ariadneSlot].ai.health >= 1u &&
+                  !dpMission.continuation().world.creatures[ariadneSlot].ai.active,
+              "RBF-15: escaping boss dematerializes without corpse health==0");
       require(dpMission.runner().isCompleted(3u),
               "Ariadne EXITED_FROM_BATTLE dialogue fired after Death Portal");
+
+      // RBF-15 oracle parity opt-in: strictPe32BossDeathPortal=true preserves raw health==0.
+      {
+        CampaignMissionConfig strictMcfg = dpMcfg;
+        strictMcfg.strictPe32BossDeathPortal = true;
+        auto strictDp = CampaignMissionSession::create(
+            profile, 101u, ScenarioRunner(dpScript, dpAreas, dpDip, dpRcfg), strictMcfg);
+        (void)strictDp.step();
+        require(strictDp.defeatActor("Ariadne"), "strict Ariadne defeated");
+        (void)strictDp.step();
+        const unsigned sSlot = strictDp.findActor("Ariadne")->slot;
+        require(strictDp.continuation().world.creatures[sSlot].ai.health == 0u,
+                "RBF-15 strictPe32BossDeathPortal preserves raw PE32 health==0 during exit delay");
+      }
 
       // Contrast: KeyCharacter Lucan WITHOUT a Death Portal must still trigger mission defeat.
       require(dpMission.defeatActor("Lucan"), "Lucan defeated");
       require(dpMission.outcome() == MissionOutcome::defeat,
               "0x0056c290: KeyCharacter without Death Portal must trigger mission defeat");
+
+      // RBF-14: Scattered boss death portal (RangeFromCharacter > 0) landing inside a
+      // solid impassable wall block must snap to a legal ground tile by default, while
+      // strictPe32PortalScatter=true reproduces the raw impassable scattered cell.
+      {
+        ScenarioScript scScript;
+        {
+          ScenarioEvent ev;
+          ev.id = 1;
+          ev.type = ScenarioEventType::portal;
+          ev.portal.portalPosition = "CHARACTER";
+          ev.portal.portalCharacter = "Cornelius";
+          ev.conditions.rangeFromCharacter = "15";
+          scScript.events.push_back(ev);
+        }
+        // Pick a seed whose RangeFromCharacter=15 scatter lands inside a reachable
+        // region >= 3 tiles from Cornelius so surrounding it with a 5x5 solid wall
+        // leaves strictPe32PortalScatter=true stranded on the impassable cell (dxy > 1)
+        // while RBF-14 (strictPe32PortalScatter=false) rescues it to a legal ground stand.
+        const auto p0 = profile.initial.world.creatures[0].ai.position;
+        const auto wDims = profile.initial.world.dimensions;
+        std::uint16_t solidKind = 1u;
+        for (std::size_t k = 1u; k < profile.native.terrain.size(); ++k) {
+          if (profile.native.terrain[k].classification_94 == 16u) {
+            solidKind = static_cast<std::uint16_t>(k);
+            break;
+          }
+        }
+        CampaignMissionConfig probeCfg = dpMcfg;
+        probeCfg.strictPe32PortalScatter = true;
+        bool verifiedRbf14 = false;
+        if (!profile.initial.native.cells.empty()) {
+          for (unsigned s = 101u; s < 200u && !verifiedRbf14; ++s) {
+            auto probeMission = CampaignMissionSession::create(
+                profile, s, ScenarioRunner(scScript, dpAreas, dpDip, dpRcfg), probeCfg);
+            (void)probeMission.step();
+            if (probeMission.portals().size() != 1u)
+              continue;
+            const auto rawScatterPos = probeMission.portals()[0].arenaPosition;
+            if (std::max(std::abs(rawScatterPos.x - p0.x), std::abs(rawScatterPos.y - p0.y)) < 3)
+              continue;
+            Profile wallProf = profile;
+            wallProf.initial.native.geometryCache.reset();
+            ++wallProf.initial.native.cellEpoch;
+            for (int dy = -2; dy <= 2; ++dy) {
+              for (int dx = -2; dx <= 2; ++dx) {
+                const int wx = rawScatterPos.x + dx;
+                const int wy = rawScatterPos.y + dy;
+                if (wx < 0 || wx >= wDims.x || wy < 0 || wy >= wDims.y)
+                  continue;
+                if (wx == p0.x && wy == p0.y)
+                  continue;
+                for (int wz = 0; wz < wDims.z; ++wz) {
+                  const std::size_t idx =
+                      (std::size_t(wz) * std::size_t(wDims.y) + std::size_t(wy)) *
+                          std::size_t(wDims.x) +
+                      std::size_t(wx);
+                  if (idx < wallProf.initial.native.cells.size()) {
+                    wallProf.initial.native.cells[idx].kind = solidKind;
+                    wallProf.initial.native.cells[idx].flags |= 0x0001u;
+                  }
+                }
+              }
+            }
+            auto strictSc = CampaignMissionSession::create(
+                wallProf, s, ScenarioRunner(scScript, dpAreas, dpDip, dpRcfg), probeCfg);
+            (void)strictSc.step();
+            if (strictSc.portals().size() != 1u)
+              continue;
+            auto strictCont = strictSc.continuation();
+            mnm::command_session::NativeCreatureGeometry strictGeom(strictCont, wallProf.native);
+            const auto strictPortalPos = strictSc.portals()[0].arenaPosition;
+            if (strictGeom.legal(strictCont.world.creatures[0], strictPortalPos))
+              continue;
+
+            // Strict mode stranded on impassable wall; verify native RBF-14 rescues it!
+            CampaignMissionConfig fixedCfg = dpMcfg;
+            fixedCfg.strictPe32PortalScatter = false;
+            auto fixedSc = CampaignMissionSession::create(
+                wallProf, s, ScenarioRunner(scScript, dpAreas, dpDip, dpRcfg), fixedCfg);
+            (void)fixedSc.step();
+            require(fixedSc.portals().size() == 1u, "RBF-14 native scattered portal opened");
+            auto fixedCont = fixedSc.continuation();
+            mnm::command_session::NativeCreatureGeometry fixedGeom(fixedCont, wallProf.native);
+            const auto fixedPortalPos = fixedSc.portals()[0].arenaPosition;
+            require(fixedGeom.legal(fixedCont.world.creatures[0], fixedPortalPos) &&
+                        fixedGeom.ground(fixedCont.world.creatures[0], fixedPortalPos),
+                    "RBF-14 native default snaps impassable scattered portal to legal ground stand");
+            verifiedRbf14 = true;
+          }
+          require(verifiedRbf14,
+                  "RBF-14 exercised impassable scatter cell (strict stranded vs native rescued)");
+        }
+      }
     }
 
     // 15. Regression for combat_damage.cpp slot-0 behavior interrupt vs shared A* search:

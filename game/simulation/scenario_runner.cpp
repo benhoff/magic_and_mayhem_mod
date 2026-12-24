@@ -632,6 +632,31 @@ bool ScenarioRunner::hasPendingDeathPortalFor(std::string_view actorName) const 
     return false;
 }
 
+bool ScenarioRunner::hasExitedEventFor(std::string_view actorName) const {
+    const std::string low = asciiLower(trim(actorName));
+    if (low.empty())
+        return false;
+    for (const auto& ev : script_.events) {
+        if (!ev.valid)
+            continue;
+        if (ev.conditions.dependentCharacter &&
+            asciiLower(trim(*ev.conditions.dependentCharacter)) == low &&
+            ev.conditions.dependentCharacterStatus &&
+            simulation::pe32EvtParseDependentCharStatus(*ev.conditions.dependentCharacterStatus) ==
+                simulation::Pe32EvtDependentCharStatus::ExitedFromBattle) {
+            return true;
+        }
+        if (ev.dialogue.speakingCharacter &&
+            asciiLower(trim(*ev.dialogue.speakingCharacter)) == low &&
+            ev.dialogue.speakerStatus &&
+            simulation::pe32EvtParseDependentCharStatus(*ev.dialogue.speakerStatus) ==
+                simulation::Pe32EvtDependentCharStatus::ExitedFromBattle) {
+            return true;
+        }
+    }
+    return false;
+}
+
 std::vector<std::string> ScenarioRunner::changedLocationNames() const {
     std::vector<std::string> out;
     std::set<std::string> seen;
