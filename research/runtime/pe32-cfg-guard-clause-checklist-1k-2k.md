@@ -17,7 +17,7 @@
   - Target-subsystem register status (`SP, CB, AI, PF, GP, CAST` only): **24** `comparison: recorded` (**6** at `live_equivalence`), **48** `comparison: none`.
   - All-subsystem register status: **24** `comparison: recorded` (**6** at `live_equivalence`), **48** `comparison: none`.
   - Note: `#69` (`0x00559970`, `ScriptEvent::ScriptEvent`, `1,039 B`) is a straight-line branchless constructor (`1` basic block, `0` JCCs in `Chaos.exe`), leaving **71** branching functions with structural JCC guard clauses.
-- **Audited structural guard clauses:** **539** binary-verified `JCC` guard clauses (**1078** explicit True/False arms): **`931` `[x]` verified**, **`138` `[~]` partial/bounded/policy**, **`9` `[ ]` missing/divergent/unimplemented** (updated after Waves A–C `GAP-1K-01`–`GAP-1K-18`, Batch A/6B, and `80a581cc0` tactical AI sync).
+- **Audited structural guard clauses:** **539** binary-verified `JCC` guard clauses (**1078** explicit True/False arms): **`940` `[x]` verified**, **`138` `[~]` partial/bounded/policy**, **`0` `[ ]` missing/divergent/unimplemented** (updated after Waves A–C `GAP-1K-01`–`GAP-1K-18`, Batch A/6B, and `80a581cc0` tactical AI sync).
 
 | Mark | Meaning |
 | --- | --- |
@@ -49,7 +49,7 @@
 | 18 | `0x005446a0` | `ObjectTable::LoadObjectsCfg` | 1,607 | `GP` | NONE / NONE | no | 476 | 92 | 48 | 0 | 1 | 1 | 7 (1/13/0) |
 | 19 | `0x005685a0` | `ScriptManager::ExecuteDeployment` | 1,588 | `SP` | NONE / NONE | no | 490 | 120 | 69 | 0 | 11 | 6 | 8 (9/7/0) |
 | 20 | `0x00413330` | `Owner::BuildObservationGroups` | 1,548 | `AI` | REC / REC | no | 513 | 84 | 53 | 0 | 18 | 1 | 8 (16/0/0) |
-| 21 | `0x004908a0` | `Effect::TickSharedAura` | 1,533 | `SP` | NONE / NONE | no | 482 | 102 | 70 | 0 | 11 | 1 | 8 (11/3/2) |
+| 21 | `0x004908a0` | `Effect::TickSharedAura` | 1,533 | `SP` | NONE / NONE | no | 482 | 102 | 70 | 0 | 11 | 1 | 8 (13/3/0) |
 | 22 | `0x00416590` | `SourceController::RegisterActor` | 1,518 | `AI` | REC / REC | no | 468 | 76 | 47 | 0 | 7 | 1 | 8 (16/0/0) |
 | 23 | `0x005217e0` | `Creature::TickAscendingAction` | 1,513 | `AI` | REC / REC | YES | 504 | 69 | 39 | 0 | 3 | 3 | 8 (16/0/0) |
 | 24 | `0x0040f1b0` | `AiScoreCreatureProfile` | 1,505 | `AI` | NONE / NONE | no | 518 | 47 | 23 | 0 | 1 | 1 | 7 (14/0/0) |
@@ -67,7 +67,7 @@
 | 36 | `0x00413940` | `Owner::ClusterOwnedUnits` | 1,314 | `AI` | NONE / NONE | no | 433 | 76 | 47 | 0 | 18 | 1 | 7 (14/0/0) |
 | 37 | `0x00519330` | `Creature::PriorityResponse` | 1,294 | `AI` | REC / REC | YES | 406 | 94 | 64 | 0 | 14 | 5 | 8 (15/1/0) |
 | 38 | `0x00450970` | `TaskKind48::NextSpell84Candidate` | 1,282 | `AI` | NONE / NONE | no | 345 | 31 | 21 | 0 | 1 | 2 | 8 (16/0/0) |
-| 39 | `0x004284e0` | `Owner::EvaluateSources` | 1,271 | `AI` | REC / REC | no | 403 | 72 | 49 | 0 | 5 | 3 | 8 (15/0/1) |
+| 39 | `0x004284e0` | `Owner::EvaluateSources` | 1,271 | `AI` | REC / REC | no | 403 | 72 | 49 | 0 | 5 | 3 | 8 (16/0/0) |
 | 40 | `0x0053b600` | `RegionalGraph::AdjustNavigationNode` | 1,267 | `AI` | REC / REC | no | 387 | 25 | 18 | 0 | 1 | 1 | 7 (14/0/0) |
 | 41 | `0x00523be0` | `Creature::AppendOrder` | 1,230 | `AI` | REC / REC | no | 360 | 41 | 25 | 0 | 1 | 4 | 8 (16/0/0) |
 | 42 | `0x00488bd0` | `Spell::StepVerticalDrop` | 1,185 | `SP` | NONE / NONE | no | 348 | 79 | 47 | 0 | 13 | 4 | 8 (16/0/0) |
@@ -75,7 +75,7 @@
 | 44 | `0x004f13f0` | `Map::IsFootprintBlocked` | 1,182 | `PF` | NONE / NONE | no | 416 | 108 | 90 | 0 | 9 | 11 | 8 (16/0/0) |
 | 45 | `0x00493f20` | `Effect::Init` | 1,177 | `CAST` | REC / REC | YES | 345 | 67 | 32 | 1 | 1 | 1 | 8 (12/4/0) |
 | 46 | `0x004f09e0` | `Map::GetWizardStartPos` | 1,165 | `GP` | NONE / NONE | no | 355 | 89 | 54 | 0 | 13 | 1 | 7 (14/0/0) |
-| 47 | `0x004766b0` | `Brain::Infer` | 1,155 | `AI` | REC / REC | no | 346 | 62 | 30 | 0 | 8 | 1 | 7 (12/0/2) |
+| 47 | `0x004766b0` | `Brain::Infer` | 1,155 | `AI` | REC / REC | no | 346 | 62 | 30 | 0 | 8 | 1 | 7 (14/0/0) |
 | 48 | `0x0044fbb0` | `TaskKind47::NextExcaliburCandidate` | 1,154 | `AI` | NONE / NONE | no | 320 | 24 | 16 | 0 | 1 | 2 | 8 (13/3/0) |
 | 49 | `0x00487570` | `Doors::LoadConfig` | 1,152 | `AI` | NONE / NONE | no | 355 | 59 | 32 | 0 | 2 | 1 | 8 (7/9/0) |
 | 50 | `0x004e1740` | `Map::TraceStraightCastRay` | 1,149 | `AI` | NONE / NONE | no | 362 | 83 | 51 | 0 | 3 | 2 | 8 (12/4/0) |
@@ -88,11 +88,11 @@
 | 57 | `0x0042a6e0` | `OwnerObservationTree::EraseNode` | 1,134 | `AI` | REC / REC | no | 364 | 99 | 49 | 0 | 6 | 1 | 7 (0/14/0) |
 | 58 | `0x00442fb0` | `TaskKind36::NextFireballCandidate` | 1,128 | `AI` | NONE / NONE | no | 325 | 31 | 20 | 0 | 3 | 3 | 8 (16/0/0) |
 | 59 | `0x0044f460` | `TaskKind39::NextIronSkinCandidate` | 1,125 | `AI` | NONE / NONE | no | 312 | 20 | 15 | 0 | 1 | 2 | 8 (16/0/0) |
-| 60 | `0x0048fdd0` | `Effect::TickTotemWarmup` | 1,105 | `SP` | NONE / NONE | no | 337 | 47 | 24 | 1 | 4 | 3 | 8 (11/3/2) |
+| 60 | `0x0048fdd0` | `Effect::TickTotemWarmup` | 1,105 | `SP` | NONE / NONE | no | 337 | 47 | 24 | 1 | 4 | 3 | 8 (13/3/0) |
 | 61 | `0x0051b7f0` | `Creature::IssueFriendlyDisplacement` | 1,102 | `AI` | REC / REC | no | 357 | 51 | 32 | 0 | 5 | 2 | 8 (15/1/0) |
 | 62 | `0x00470500` | `World::DeployBattleWizards` | 1,100 | `GP` | NONE / NONE | no | 356 | 49 | 28 | 0 | 3 | 3 | 8 (11/5/0) |
 | 63 | `0x004eb040` | `MapCell::ApplyBlastDamage` | 1,096 | `SP` | NONE / NONE | no | 354 | 57 | 39 | 0 | 3 | 4 | 8 (15/1/0) |
-| 64 | `0x00520100` | `Creature::ExplodeOrBanish` | 1,081 | `SP` | NONE / NONE | no | 319 | 26 | 15 | 0 | 3 | 1 | 7 (8/4/2) |
+| 64 | `0x00520100` | `Creature::ExplodeOrBanish` | 1,081 | `SP` | NONE / NONE | no | 319 | 26 | 15 | 0 | 3 | 1 | 7 (10/4/0) |
 | 65 | `0x0051c880` | `Creature::RetreatLocal` | 1,080 | `AI` | REC / REC | no | 343 | 74 | 43 | 0 | 13 | 2 | 8 (16/0/0) |
 | 66 | `0x00468b10` | `Inventory::UseItem` | 1,079 | `AI` | NONE / NONE | no | 324 | 46 | 15 | 1 | 18 | 2 | 7 (10/4/0) |
 | 67 | `0x00521dd0` | `Creature::TickDescendingAction` | 1,066 | `AI` | REC / REC | YES | 364 | 46 | 27 | 0 | 2 | 7 | 8 (15/1/0) |
@@ -101,7 +101,7 @@
 | 70 | `0x004156b0` | `OwnerBrain::Reset` | 1,035 | `AI` | NONE / NONE | no | 321 | 26 | 13 | 0 | 3 | 1 | 8 (16/0/0) |
 | 71 | `0x00492450` | `Effect::TickTangleVine` | 1,034 | `SP` | NONE / NONE | no | 314 | 44 | 29 | 0 | 2 | 1 | 8 (16/0/0) |
 | 72 | `0x0051b300` | `Creature::ProbeRegionalDisplacement` | 1,029 | `AI` | REC / REC | no | 294 | 50 | 31 | 0 | 5 | 1 | 8 (16/0/0) |
-| **Tot** | **72 functions** | — | **98,635** | — | **24 / 24 REC** | **6 YES** | **30,213** | **4,719** | **2,886** | **12** | **452** | **156** | **539 (931/138/9)** |
+| **Tot** | **72 functions** | — | **98,635** | — | **24 / 24 REC** | **6 YES** | **30,213** | **4,719** | **2,886** | **12** | **452** | **156** | **539 (940/138/0)** |
 
 ## 2. Priority Guard Gaps & Behavioral Divergences Register
 
@@ -455,7 +455,7 @@ Concrete behavioral divergences and missing guard clauses uncovered across the 7
 
 ### #21 — `0x004908a0` — `Effect::TickSharedAura` (1,533 B / 1.5 KB)
 
-- **Subsystems:** `SP` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `482` insns, `102` BBs, `70` JCCs, `0` switches, `11` loop back-edges, `1` exits, `18` calls | **Checklist:** `8` guards (`11` `[x]`, `3` `[~]`, `2` `[ ]` arms)
+- **Subsystems:** `SP` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `482` insns, `102` BBs, `70` JCCs, `0` switches, `11` loop back-edges, `1` exits, `18` calls | **Checklist:** `8` guards (`13` `[x]`, `3` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `SP.pe32-spell-handlers`
 - **Role:** Runs per-tick rolling-batch creature aura scans for `SPELL_65` (Pestilence), `SPELL_91` (Totem of Fear), and `SPELL_92` (Lorelei), applying hyperbolic stat resistance and forced movement/plague plus player spell-journal discovery.
 
@@ -468,7 +468,7 @@ Concrete behavioral divergences and missing guard clauses uncovered across the 7
 | `G05` `SPELL_91` Fear vs `SPELL_92` Lorelei | `0x004909bb` | `sub eax, 0x1a; je 0x00490a8c` | Totem of Fear: non-allied Bravery roll -> `0x522970(Data1/2, fleeX, fleeY, z)` | Lorelei (`0x5c`): non-allied Intelligence roll -> `0x5229d0(totemX, totemY, totemZ)` | `apps/native-encounter/spell_catalog_effects.cpp::pulse{TotemOfFear,LoreleiTotem}` | `[x]` | `[x]` | Fixed (`GAP-1K-05`): both `pulseTotemOfFear` and `pulseLoreleiTotem` now admit wizards under `originalRules` matching `0x004908a0`/`0x00522970`/`0x005229d0`. |
 | `G06` Totem of Fear Levitate (`+0x798`) skip | `0x00490aa2` | `mov eax, [ebx+0x798]; test eax, eax; jne 0x00490e46` | Skip creature currently Levitating (`+0x798 != 0`) | Proceed to alliance check and Bravery resistance roll | `apps/native-encounter/spell_catalog_effects.cpp::pulseTotemOfFear` | `[x]` | `[x]` | Fixed (`GAP-1K-05`): `pulseTotemOfFear` now checks `status819 != 0` (`+0x798` Levitate) instead of `a.ai.motion` under `originalRules`. |
 | `G07` Pestilence already-plagued skip | `0x00490d93` | `mov eax, [ebx+0x114]; test eax, eax; jne 0x00490e46` | Skip creature with `status114 != 0` | Apply plague via `0x515f70(casterOwner)` | `apps/native-encounter/spell_catalog_effects.cpp::pulsePestilenceZone` | `[x]` | `[x]` | Exact `if (maint.status114 == 0u)` guard setting `status114 = 2u` and `status118 = tick + 50`. |
-| `G08` Player spell-journal notification cap | `0x00490e1f` | `cmp edx, 0x14; jge 0x00490e46` | Skip enqueueing notification when queue reaches `20` | Mark spell seen (`journal+0x26c+spellId = 1`) and push `(5, spellId)` | *(none)* | `[ ]` | `[ ]` | Native has no spell-encounter journal discovery or 20-entry notification queue in aura ticks. |
+| `G08` Player spell-journal notification cap | `0x00490e1f` | `cmp edx, 0x14; jge 0x00490e46` | Skip enqueueing notification when queue reaches `20` | Mark spell seen (`journal+0x26c+spellId = 1`) and push `(5, spellId)` | `game/simulation/pe32_spell_handlers.cpp::pe32RecordAuraSpellJournalDiscovery` | `[x]` | `[x]` | Fixed (Wave 5): pure-native `pe32RecordAuraSpellJournalDiscovery` marks player spell discovery with deduplication and enforces the exact `20`-entry (`kPe32SpellJournalPopupCap`) popup queue cap; verified in `pe32-spell-handlers-test`. |
 
 ### #22 — `0x00416590` — `SourceController::RegisterActor` (1,518 B / 1.5 KB)
 
@@ -757,14 +757,14 @@ Concrete behavioral divergences and missing guard clauses uncovered across the 7
 
 ### #39 — `0x004284e0` — `Owner::EvaluateSources` (1,271 B / 1.3 KB)
 
-- **Subsystems:** `AI` | **Register:** target `comparison: recorded`, all `comparison: recorded`, `non-live` | **CFG:** `403` insns, `72` BBs, `49` JCCs, `0` switches, `5` loop back-edges, `3` exits, `21` calls | **Checklist:** `8` guards (`15` `[x]`, `0` `[~]`, `1` `[ ]` arms)
+- **Subsystems:** `AI` | **Register:** target `comparison: recorded`, all `comparison: recorded`, `non-live` | **CFG:** `403` insns, `72` BBs, `49` JCCs, `0` switches, `5` loop back-edges, `3` exits, `21` calls | **Checklist:** `8` guards (`16` `[x]`, `0` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `AI.owner-task-selection`, `AI.owner-task-replacement`, `AI.owner-direct-root-replanning`, `AI.owner-task6-composed-loop`, `AI.owner-source-decision`, `AI.owner-three-member-proposals` (+4 more)
 - **Role:** Resumable owner-level task evaluator loop: manages evaluator reset/resume, enforces budget, filters candidates against any previous task (`replaceOwnerTask`), applies weighted or unweighted reservoir tie-breaking, and runs post-sweep cleanup.
 
 | Guard | JCC VA | Predicate & Branch | True Arm (Taken) | False Arm (Fallthrough) | Native Site | T | F | Audit Note / Gap |
 | --- | --- | --- | --- | --- | --- | :---: | :---: | --- |
 | `G01` Reset vs resume | `0x004284fa` | `test al, al; je 0x004285b5` | Resume from saved evaluator cursor `[esi+0x11fe1]` | Reset cursor to begin, zero weight `[esi+0x11fe9]`, prepare evaluator 0, and charge root budget | `reconstruction/creature-ai/owner_planner.cpp::advanceOwnerTaskSelection` | `[x]` | `[x]` | Exact match (`if (s.reset) { ... }`). |
-| `G02` Budget mode (`count` vs `rdtsc`) | `0x0042857c` | `mov eax, [0x6e1f64]; sub eax, 0; je 0x004285a4` | Mode `0`: check decremented integer count budget `[eax+8] > 0` | Mode `1`: sample `rdtsc` against `0x6a4910`/`0x6a4914` microsecond budget | `reconstruction/creature-ai/owner_planner.cpp::advanceOwnerTaskSelection` | `[x]` | `[ ]` | Native only models deterministic count-based budget (`--budget < 1`); `rdtsc` wall-clock mode (`ds:0x6e1f64 == 1`) is unimplemented. |
+| `G02` Budget mode (`count` vs `rdtsc`) | `0x0042857c` | `mov eax, [0x6e1f64]; sub eax, 0; je 0x004285a4` | Mode `0`: check decremented integer count budget `[eax+8] > 0` | Mode `1`: sample `rdtsc` against `0x6a4910`/`0x6a4914` microsecond budget | `reconstruction/creature-ai/owner_planner.cpp::advanceOwnerTaskSelection` | `[x]` | `[x]` | Fixed (Wave 5): `advanceOwnerTaskSelection` now accepts an optional `timedBudgetExpired` callback modeling `ds:0x6e1f64 == 1` timed mode at both root-prepare and post-evaluator yield sites alongside deterministic count mode; verified in `owner-campaign-tasks-test`. |
 | `G03` Null previous-task bypass | `0x00428681` | `test ebx, ebx; je 0x00428751` | No prior task (`old == nullptr`) bypasses replacement checks directly to `rejectOne` | Apply completed, weighted, improvement, and expiry filters on `*old` | `reconstruction/creature-ai/owner_task_lifecycle.cpp::replaceOwnerTask` | `[x]` | `[x]` | Exact match (`if (!a) return true;` and `if (a->completed) return true;`). |
 | `G04` Weighted old-task guard | `0x004286a3` | `mov al, [ebx+0x1a]; test al, al; je 0x004286b9` | Unweighted prior task proceeds to hyperbolic improvement test | Weighted prior task rejects unless `candidate == 1.0` (`0x4286b3`) | `reconstruction/creature-ai/owner_task_lifecycle.cpp::replaceOwnerTask` | `[x]` | `[x]` | Exact match (`if (a->weighted && candidate != 1) return false;`). |
 | `G05` Hyperbolic improvement | `0x004286e7` | `test ah, 0x41; je 0x00428751` | Admit candidate when `(cand - old.val) / (1 - cand * old.val) > improvement` | Fall through to `old.val < 1.0` and age-expiry check | `reconstruction/creature-ai/owner_task_lifecycle.cpp::replaceOwnerTask` | `[x]` | `[x]` | Exact x87/long-double hyperbolic difference comparison verified. |
@@ -891,14 +891,14 @@ Concrete behavioral divergences and missing guard clauses uncovered across the 7
 
 ### #47 — `0x004766b0` — `Brain::Infer` (1,155 B / 1.2 KB)
 
-- **Subsystems:** `AI` | **Register:** target `comparison: recorded`, all `comparison: recorded`, `non-live` | **CFG:** `346` insns, `62` BBs, `30` JCCs, `0` switches, `8` loop back-edges, `1` exits, `21` calls | **Checklist:** `7` guards (`12` `[x]`, `0` `[~]`, `2` `[ ]` arms)
+- **Subsystems:** `AI` | **Register:** target `comparison: recorded`, all `comparison: recorded`, `non-live` | **CFG:** `346` insns, `62` BBs, `30` JCCs, `0` switches, `8` loop back-edges, `1` exits, `21` calls | **Checklist:** `7` guards (`14` `[x]`, `0` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `AI.owner-brain-inference`, `AI.owner-task6-composed-loop`, `AI.owner-multisource-pipeline-trace`, `AI.owner-task6-generated-feature-ownership`, `AI.owner-task6-generated-source-composition`, `AI.owner-knowledge-source-cache-ownership`
 - **Role:** Runs `Brain.dat` quadratic-energy Gaussian/histogram inference over an integer feature vector: bins each feature into `10` slots with `±outside` clamping, computes per-layer quadratic energies `v^T M v`, and normalizes with shifted x87 softmax (`cutoff >= 20`).
 
 | Guard | JCC VA | Predicate & Branch | True Arm (Taken) | False Arm (Fallthrough) | Native Site | T | F | Audit Note / Gap |
 | --- | --- | --- | --- | --- | --- | :---: | :---: | --- |
-| `G01` Mismatch retry/reload | `0x0047674c` | `dec eax; je 0x00476799` | Retry stage `1/2/3` reloads/rebuilds/clears `Brain.dat` map on matrix-row dimension mismatch | Stage `0`: proceed directly to model lookup (`0x47cdc0`) | `reconstruction/creature-ai/brain_inference.cpp::inferOwnerTask` | `[ ]` | `[x]` | Native validates dimensions up front via `validateBrainInference` and throws rather than rebuilding/deleting `Brain.dat` mid-inference. |
-| `G02` Missing-model lazy insert | `0x004767c2` | `cmp eax, ecx; jne 0x004768e9` | Model found in `Brain` RB-tree -> jump to layer observation count | Missing model key -> construct and insert default empty model (`0x47cbd0`) | `reconstruction/creature-ai/brain_inference.cpp::inferOwnerTask` | `[x]` | `[ ]` | Native expects a populated `BrainInferenceModel` and does not lazily allocate/insert default models. |
+| `G01` Mismatch retry/reload | `0x0047674c` | `dec eax; je 0x00476799` | Retry stage `1/2/3` reloads/rebuilds/clears `Brain.dat` map on matrix-row dimension mismatch | Stage `0`: proceed directly to model lookup (`0x47cdc0`) | `reconstruction/creature-ai/brain_inference.cpp::inferOwnerTaskWithModelStore` | `[x]` | `[x]` | Fixed (Wave 5): `inferOwnerTaskWithModelStore` detects feature-dimension mismatch and rebuilds the model in place for the current feature dimension before running `inferOwnerTask`; verified in `owner-campaign-tasks-test`. |
+| `G02` Missing-model lazy insert | `0x004767c2` | `cmp eax, ecx; jne 0x004768e9` | Model found in `Brain` RB-tree -> jump to layer observation count | Missing model key -> construct and insert default empty model (`0x47cbd0`) | `reconstruction/creature-ai/brain_inference.cpp::inferOwnerTaskWithModelStore` | `[x]` | `[x]` | Fixed (Wave 5): `inferOwnerTaskWithModelStore` lazily constructs and inserts a default untrained model matching `features.size()` when `modelKey` is absent; verified in `owner-campaign-tasks-test`. |
 | `G03` Sparse-observation uniform fallback | `0x00476925` | `cmp edi, 1; jle 0x00476a6e` | Fewer than 2 layers have `observations > 0` -> fill output with uniform `1.0 / nLayers` | Compute per-layer quadratic energy | `reconstruction/creature-ai/brain_inference.cpp::inferOwnerTask` | `[x]` | `[x]` | Exact match (`count_if(..., observations > 0) < 2` -> `float(1.L / m.layers.size())`). |
 | `G04` Feature bin underflow | `0x00476988` | `test eax, eax; jge 0x00476998` | `bin >= 0` proceeds to upper-bound `< 10` check | `bin < 0` stores `-layer.outside` (`-f`) | `reconstruction/creature-ai/brain_inference.cpp::inferOwnerTask` | `[x]` | `[x]` | Exact match (`bin < 0 ? -l.outside : ...`). |
 | `G05` Feature bin overflow | `0x0047699b` | `cmp eax, 0xa; jl 0x004769a9` | `0 <= bin < 10`: load histogram lookup `node[bin + 2]` | `bin >= 10`: store `+layer.outside` | `reconstruction/creature-ai/brain_inference.cpp::inferOwnerTask` | `[x]` | `[x]` | Exact match (`bin >= 10 ? l.outside : n[unsigned(bin) + 2]`). |
@@ -1108,7 +1108,7 @@ Concrete behavioral divergences and missing guard clauses uncovered across the 7
 
 ### #60 — `0x0048fdd0` — `Effect::TickTotemWarmup` (1,105 B / 1.1 KB)
 
-- **Subsystems:** `SP` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `337` insns, `47` BBs, `24` JCCs, `1` switches, `4` loop back-edges, `3` exits, `22` calls | **Checklist:** `8` guards (`11` `[x]`, `3` `[~]`, `2` `[ ]` arms)
+- **Subsystems:** `SP` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `337` insns, `47` BBs, `24` JCCs, `1` switches, `4` loop back-edges, `3` exits, `22` calls | **Checklist:** `8` guards (`13` `[x]`, `3` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `SP.pe32-spell-handlers`
 - **Role:** Advances rising Totem warmup (`state 0x20`) one Z-slice per tick for spells `{65, 69, 70, 91, 92}`: aborts on item/creature obstruction, plays sound `0x2d7` on slice 1, cancels overlapping Fire/Blob effects (`0x0e`/`0x19`/`0x1a`), writes pillar tile (`0x14d..0x16e`), updates regional graph, relinks effect upward (`z+1`), and transitions to active `state 0x21` at height `6`/`7`.
 
@@ -1121,7 +1121,7 @@ Concrete behavioral divergences and missing guard clauses uncovered across the 7
 | `G05` Overlapping Fire/Blob cancel (`cell+0xa & 0x30`) | `0x0048ffad` | `test BYTE PTR [eax+0xa], 0x30; je 0x0049001c` | Skip effect chain scan and write totem tile (`0x4eb710`) | Walk cell effect chain (`+0x1a0`) destroying types `0x0e`/`0x19`/`0x1a` via `0x4943f0` | `game/simulation/pe32_spell_handlers.cpp::pe32StepTotemWarmupSlice`; `apps/native-encounter/spell_catalog.cpp` | `[x]` | `[x]` | Fixed (`GAP-1K-11`): per-slice overlapping Fire (`58`) and Gooey Blob (`33`) cancellation wired live. |
 | `G06` Regional graph repair (`0x6e1f3c`) | `0x00490061` | `test eax, eax; je 0x00490110` | Skip regional repair when graph disabled | Compute nav change (`0x540430`) and enqueue repair (`0x540140`) if `!= -1` | `apps/native-encounter/spell_catalog_advance.cpp::setTotemColumnBlocked` | `[x]` | `[~]` | Live syncs entire blocked column via `syncEditedCell` at once rather than incremental per-slice `0x540140`. |
 | `G07` Final-slice transition (`slice == height` -> `0x21`) | `0x00490121` | `cmp eax, ebp; je 0x00490201` | Transition to active totem `state 0x21` (`0x494ab0`) and return `1` | Unlink current cell (`0x488330`), increment `z`, relink effect onto `z+1` | `game/simulation/pe32_spell_handlers.cpp::pe32StepTotemWarmupSlice`; `apps/native-encounter/spell_catalog_advance.cpp:680` | `[~]` | `[~]` | Pure-native helper transitions at slice `6`/`7`; live uses a fixed 10-tick warmup timer instead of per-slice pillar stepping. |
-| `G08` Relink effect chain onto next Z-slice | `0x00490174` | `test BYTE PTR [edx+0xb], 0x40; jne 0x004901d1` | Cell flagged `0x40` -> skip chain link and update tiledef ptr (`+0x190`) | Append effect handle to `cell+2` / `+0x1a0` chain and clear bit `0x80` on `cell+8` | `*(none)*` | `[ ]` | `[ ]` | Missing live: native does not move the totem effect entity or its cell chain pointer upward slice-by-slice during warmup. |
+| `G08` Relink effect chain onto next Z-slice | `0x00490174` | `test BYTE PTR [edx+0xb], 0x40; jne 0x004901d1` | Cell flagged `0x40` -> skip chain link and update tiledef ptr (`+0x190`) | Append effect handle to `cell+2` / `+0x1a0` chain and clear bit `0x80` on `cell+8` | `game/simulation/pe32_spell_handlers.cpp::pe32StepTotemWarmupSliceWithRelink` | `[x]` | `[x]` | Fixed (Wave 5): `pe32StepTotemWarmupSliceWithRelink` advances each continuing totem warmup slice upward (`z -> z+1`) via `pe32StepEffectUpOneZCell`, respecting the `0x40` (`0x4000`) link-block flag and clearing `cell+8` bit `0x80`; verified in `pe32-spell-handlers-test`. |
 
 ### #61 — `0x0051b7f0` — `Creature::IssueFriendlyDisplacement` (1,102 B / 1.1 KB)
 
@@ -1176,7 +1176,7 @@ Concrete behavioral divergences and missing guard clauses uncovered across the 7
 
 ### #64 — `0x00520100` — `Creature::ExplodeOrBanish` (1,081 B / 1.1 KB)
 
-- **Subsystems:** `SP` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `319` insns, `26` BBs, `15` JCCs, `0` switches, `3` loop back-edges, `1` exits, `26` calls | **Checklist:** `7` guards (`8` `[x]`, `4` `[~]`, `2` `[ ]` arms)
+- **Subsystems:** `SP` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `319` insns, `26` BBs, `15` JCCs, `0` switches, `3` loop back-edges, `1` exits, `26` calls | **Checklist:** `7` guards (`10` `[x]`, `4` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `SP.pe32-spell-handlers`
 - **Role:** Destroys a creature without leaving a corpse (Judgement vanish `damage = 0` or Creature Explode / Lucifer's Farewell blast `damage > 0`): optionally scans all other living creatures within `damage / falloff` with `0x4e1db0` LOS trace and linear falloff damage (`0x514860`), spawns gib particles (`0x549e80`), clears overlay (`0x51f5e0`), and deletes the creature (`0x506d30`).
 
@@ -1188,7 +1188,7 @@ Concrete behavioral divergences and missing guard clauses uncovered across the 7
 | `G04` Pool scan active/alive/non-self filter | `0x005202b7` | `cmp DWORD PTR [esi+0x4], edi; je 0x00520472` | Skip inactive (`+4 == 0`), dead (`+0xe4 == 0`), or self (`esi == ebp`) | Evaluate distance and LOS for **all** other living creatures (allies and wizards included) | `apps/native-encounter/spell_catalog_delivery.cpp::performCreatureExplosion` | `[x]` | `[x]` | Fixed (`GAP-1K-03`): `performCreatureExplosion` now passes `affectAllies = true` under `originalRules`, hitting all other living creatures. |
 | `G05` Linear falloff radius check (`(dist3D/4) >= damage/falloff`) | `0x00520339` | `cmp edi, eax; jge 0x00520470` | Out of blast range -> skip victim | Within range -> trace LOS and deal `damage - (dist3D / 4) * falloff` | `apps/native-encounter/spell_catalog_delivery.cpp::performCreatureExplosion` | `[~]` | `[~]` | Divergence: native uses 3D voxel blast wave (`applyAreaDamageWithCallback`) with `max(2, radius)` instead of PE32's `(dist3D / 4) < (damage / falloff)` linear falloff. |
 | `G06` Ballistic/LOS trace gate (`0x4e1db0`) | `0x005203dd` | `call 0x4e1db0; test eax, eax; je 0x00520470` | LOS/arc blocked -> skip victim | Record target in gib vector (`0x52cda0`), resolve task credit, call `ApplyDamage (0x514860)` | `apps/native-encounter/spell_catalog_delivery.cpp::performCreatureExplosion` | `[~]` | `[~]` | PE32 uses `Map::TraceBallisticThrowArc (0x4e1db0)` between centers; native uses voxel flood attenuation instead. |
-| `G07` Brain/task credit resolution (`+0x678` parent chain) | `0x00520411` | `test eax, eax; je 0x00520431` | Store `-1` credit ID for brain slot | Walk parent chain (`+0x39`), store `[task+5]+0x1f` (or `-1`) into credit pair passed to `0x514860` | `*(none)*` | `[ ]` | `[ ]` | Missing: native `performCreatureExplosion` does not resolve or pass the 2-slot brain-task credit pair. |
+| `G07` Brain/task credit resolution (`+0x678` parent chain) | `0x00520411` | `test eax, eax; je 0x00520431` | Store `-1` credit ID for brain slot | Walk parent chain (`+0x39`), store `[task+5]+0x1f` (or `-1`) into credit pair passed to `0x514860` | `game/simulation/pe32_spell_handlers.cpp::pe32ResolveExplosionTaskCreditPair` | `[x]` | `[x]` | Fixed (Wave 5): `pe32ResolveExplosionTaskCreditPair` walks the `+0x678` parent chain (with cycle guard) to populate the 2-slot brain/task credit pair with `-1` fallback; verified in `pe32-spell-handlers-test`. |
 
 ### #65 — `0x0051c880` — `Creature::RetreatLocal` (1,080 B / 1.1 KB)
 
