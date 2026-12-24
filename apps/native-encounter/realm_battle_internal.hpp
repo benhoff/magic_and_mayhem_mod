@@ -105,6 +105,7 @@ struct DecodedRealmBattleInputs {
   bool hasPlayerMaxHealth = false;
   bool hasQuickBattleRules = false;
   bool hasHermesSpecies = false;
+  bool sp1Balance = false;
 
   unsigned poolCapacity = 0;
   unsigned startingMana = 0;

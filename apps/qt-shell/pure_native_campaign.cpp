@@ -232,9 +232,9 @@ bool PureNativeCampaignWindow::loadAssets(QString *error) {
       *error = QString::fromUtf8(e.what());
     return false;
   }
-  QString adapterErr;
-  grimoireAdapter_.load(options_.assetsRoot, &adapterErr);
   loadSavedPreferences();
+  QString adapterErr;
+  grimoireAdapter_.load(options_.assetsRoot, &adapterErr, nativeOptions_.sp1Balance);
   if (options_.enableAudio) {
     music_ = std::make_unique<mnm::shell::PureNativeMusicHost>(this);
     music_->setMasterVolumeAttenuation(preferences_.musicLevel);
@@ -317,6 +317,9 @@ void PureNativeCampaignWindow::loadSavedPreferences() {
   if (obj.contains(QStringLiteral("showPerformanceHud")))
     nativeOptions_.showPerformanceHud =
         obj.value(QStringLiteral("showPerformanceHud")).toBool(nativeOptions_.showPerformanceHud);
+  if (obj.contains(QStringLiteral("sp1Balance")))
+    nativeOptions_.sp1Balance =
+        obj.value(QStringLiteral("sp1Balance")).toBool(nativeOptions_.sp1Balance);
   preferences_ = loaded;
   options_.scaling = GlViewport::Scaling(std::clamp(int(nativeOptions_.scaling), 0, 2));
   options_.fullscreen = nativeOptions_.fullscreen;
@@ -350,6 +353,7 @@ void PureNativeCampaignWindow::savePreferences() const {
           : 0;
   obj[QStringLiteral("edgeScrolling")] = nativeOptions_.edgeScrolling;
   obj[QStringLiteral("showPerformanceHud")] = nativeOptions_.showPerformanceHud;
+  obj[QStringLiteral("sp1Balance")] = nativeOptions_.sp1Balance;
   const auto path = options_.saveDir / "preferences.json";
   QSaveFile out(QString::fromStdString(path.string()));
   if (out.open(QIODevice::WriteOnly)) {
@@ -362,6 +366,10 @@ void PureNativeCampaignWindow::applyCurrentPreferences() {
   options_.scaling = GlViewport::Scaling(std::clamp(int(nativeOptions_.scaling), 0, 2));
   options_.fullscreen = nativeOptions_.fullscreen;
   state_.defaultDifficulty = std::clamp(nativeOptions_.difficulty, 0, 3);
+  if (grimoireAdapter_.loaded() && grimoireAdapter_.sp1Balance() != nativeOptions_.sp1Balance) {
+    QString adapterErr;
+    grimoireAdapter_.load(options_.assetsRoot, &adapterErr, nativeOptions_.sp1Balance);
+  }
   if (music_)
     music_->setMasterVolumeAttenuation(preferences_.musicLevel);
   if (uiAudio_) {

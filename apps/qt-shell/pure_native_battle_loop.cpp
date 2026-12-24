@@ -871,6 +871,7 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
       req.quickBattleManaSprites = std::min(*options_.quickBattleManaSprites, 50u);
     if (options_.quickBattleArtefacts)
       req.quickBattleArtefacts = std::min(*options_.quickBattleArtefacts, 50u);
+    req.sp1Balance = nativeOptions_.sp1Balance;
     const unsigned wizardCount =
         !req.wizards.empty() ? unsigned(req.wizards.size()) : 2u;
     if (req.initialGuards.empty() && !req.summonRoster.empty()) {
@@ -903,6 +904,7 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
     mopts.autoCompleteDialogue = false;
     mopts.startEnemyWizardDormant = true;
     mopts.poolCapacity = 32u;
+    mopts.sp1Balance = nativeOptions_.sp1Balance;
     if (options_.spellbox.enabled) {
       mopts.startingMana = std::max(1u, options_.spellbox.startingMana);
       mopts.defaultCastWindup = options_.spellbox.defaultCastWindup;

@@ -32,12 +32,13 @@ public:
         int frameRateLimit = 0; // 0 = VSync (display refresh), 30 / 60 / 120 = user FPS cap
         bool edgeScrolling = true;
         bool showPerformanceHud = false;
+        bool sp1Balance = false; // Opt-in official UK SP1 (v1.1) spell/creature/Greek WZD balance
         bool operator==(const NativeOptions& other) const {
             return scaling==other.scaling && fullscreen==other.fullscreen && difficulty==other.difficulty &&
                 uiLevel==other.uiLevel && spellsLevel==other.spellsLevel &&
                 creaturesLevel==other.creaturesLevel && ambientLevel==other.ambientLevel &&
                 frameRateLimit==other.frameRateLimit && edgeScrolling==other.edgeScrolling &&
-                showPerformanceHud==other.showPerformanceHud;
+                showPerformanceHud==other.showPerformanceHud && sp1Balance==other.sp1Balance;
         }
     };
     struct Settings {
@@ -104,6 +105,7 @@ private:
     QComboBox* frameRate_=nullptr;
     QCheckBox* edgeScrolling_=nullptr;
     QCheckBox* showPerformanceHud_=nullptr;
+    QCheckBox* sp1Balance_=nullptr;
     std::array<QLabel*,4> channelLabels_{};
     std::array<QSlider*,4> channelSliders_{};
     bool acceptedCreatureTitles_=true;

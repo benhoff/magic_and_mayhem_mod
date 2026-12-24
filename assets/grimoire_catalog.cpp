@@ -1,4 +1,5 @@
 #include "grimoire_catalog.hpp"
+#include "sp1_balance.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -576,7 +577,8 @@ PersistenceResult<GrimoireStatTable> decodeGrimoireStatTable(const Config& spell
     return table;
 }
 
-PersistenceResult<GrimoireStatTable> loadGrimoireStatTable(const AssetStore& store) {
+PersistenceResult<GrimoireStatTable> loadGrimoireStatTable(const AssetStore& store,
+                                                           bool sp1Balance) {
     auto sp = loadConfigFromStore(store, "CFG/Encrypted/spells.cfg", true);
     if (auto* err = std::get_if<PersistenceError>(&sp))
         return *err;
@@ -586,7 +588,13 @@ PersistenceResult<GrimoireStatTable> loadGrimoireStatTable(const AssetStore& sto
     auto hth = loadConfigFromStore(store, "CFG/Encrypted/HTH.cfg", true);
     if (auto* err = std::get_if<PersistenceError>(&hth))
         return *err;
-    return decodeGrimoireStatTable(std::get<Config>(sp), std::get<Config>(cr), std::get<Config>(hth));
+    auto& spellsCfg = std::get<Config>(sp);
+    auto& creatureCfg = std::get<Config>(cr);
+    if (sp1Balance) {
+        applySp1SpellBalance(spellsCfg);
+        applySp1CreatureBalance(creatureCfg);
+    }
+    return decodeGrimoireStatTable(spellsCfg, creatureCfg, std::get<Config>(hth));
 }
 
 std::optional<std::int32_t> resolveGrimoireDynamicValue(const GrimoireStatTable& stats,

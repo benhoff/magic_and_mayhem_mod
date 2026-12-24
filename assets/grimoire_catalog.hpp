@@ -126,7 +126,8 @@ PersistenceResult<GrimoireStatTable> decodeGrimoireStatTable(
     const Config& spellsCfg,
     const Config& creatureCfg,
     const Config& hthCfg);
-PersistenceResult<GrimoireStatTable> loadGrimoireStatTable(const AssetStore& store);
+PersistenceResult<GrimoireStatTable> loadGrimoireStatTable(const AssetStore& store,
+                                                           bool sp1Balance = false);
 
 std::optional<std::int32_t> resolveGrimoireDynamicValue(
     const GrimoireStatTable& stats,

@@ -30,7 +30,7 @@ confirmed defects in the original 1998 retail `Chaos.exe` (v1.000 / v1.100).
 
 ## Notes on Shipped Data Left Intentionally Unmodified
 
-- **Official UK SP1 balance tweaks (`CFG/Encrypted/{chaos,creature,spells}.cfg` and `Wizards/Greek{31,32,51,52}.wzd`):** Gameplay/network balance adjustments rather than broken-script/softlock bugs; native loads whatever installed `.cfg`/`.wzd` files are present without silently altering balance tables.
+- **Official UK SP1 balance tweaks (`CFG/Encrypted/{spells,creature}.cfg` and `Wizards/Greek{31,32,51,52}.wzd`):** Gameplay balance adjustments rather than broken-script/softlock bugs; native defaults preserve installed v1.000 data untouched for oracle parity, while an opt-in **SP1 (v1.1) Balance** checkbox in Preferences applies these official balance deltas on load (`assets/sp1_balance.{hpp,cpp}`, `PreferencesWidget::NativeOptions::sp1Balance`). Dial-up `chaos.cfg` network delays and `chatmessage.cfg` DirectPlay lobby strings are omitted.
 - **`GreekScript8.CFG` `EVENT_49` (`Valid = NULL`, `EventType = False`):** Intentionally stubbed out with no action payload; kept `valid = false`.
 - **Multiplayer orphaned `.evt` references (`MultiplayerScript36 EVENT_9`, `37 EVENT_10`, `39 EVENT_13..15`):** Referenced door/button `.evt` boxes were deleted from `MVsec21.evt`/`MCsec14.evt`; safely ignored at runtime without crashing.
 

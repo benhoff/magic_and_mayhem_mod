@@ -137,6 +137,21 @@ void testInstalledGrimoireAndSpellRecipes(const std::string& installRoot) {
     }
     require(checkedBrownieHealth, "Brownie dynamic health verified");
 
+    // 2b. Verify opt-in SP1 (v1.1) balance overlay vs v1.000 default on installed data.
+    auto sp1StatRes = loadGrimoireStatTable(store, /*sp1Balance=*/true);
+    require(std::holds_alternative<GrimoireStatTable>(sp1StatRes), "installed SP1 GrimoireStatTable loaded");
+    const auto& sp1Stats = std::get<GrimoireStatTable>(sp1StatRes);
+    require(stats.spellManaCost.at(69) == 90 && sp1Stats.spellManaCost.at(69) == 45,
+            "SP1 balance lowers Totem of Life mana 90 -> 45");
+    require(stats.spellManaCost.at(71) == 6 && sp1Stats.spellManaCost.at(71) == 7,
+            "SP1 balance adjusts Fireball mana 6 -> 7");
+    require(stats.spellRange.at(99) == 16 && sp1Stats.spellRange.at(99) == 12,
+            "SP1 balance tightens Fire Attack range 16 -> 12");
+    require(stats.creatures.at(3).health == 70 && sp1Stats.creatures.at(3).health == 75 &&
+                stats.creatures.at(12).health == 130 && sp1Stats.creatures.at(12).health == 120 &&
+                stats.creatures.at(22).health == 125 && sp1Stats.creatures.at(22).health == 170,
+            "SP1 balance adjusts Elf (70->75), Vampire (130->120), Eye (125->170) HP");
+
     // 3. Load mitems.cfg + spells.cfg + Spell Summaries.cfg and verify 100% parity with
     //    canonicalInstalledSpellRecipes() across all 21 ingredients x 3 alignments (63 recipes)!
     auto recRes = loadSpellRecipeCatalog(store, &grimoire);

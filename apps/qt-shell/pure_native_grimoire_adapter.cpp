@@ -28,10 +28,12 @@ QString formatDynamicValue(const assets::GrimoireDynamicField &field, std::int32
 
 } // namespace
 
-bool PureNativeGrimoireAdapter::load(const std::filesystem::path &assetsRoot, QString *error) {
+bool PureNativeGrimoireAdapter::load(const std::filesystem::path &assetsRoot, QString *error,
+                                     bool sp1Balance) {
   if (error)
     error->clear();
   loaded_ = false;
+  sp1Balance_ = sp1Balance;
   dynamicStatValues_.clear();
 
   auto storeResult = assets::AssetStore::create(assetsRoot);
@@ -50,7 +52,7 @@ bool PureNativeGrimoireAdapter::load(const std::filesystem::path &assetsRoot, QS
   }
   grimoireCatalog_ = std::move(std::get<assets::GrimoireCatalog>(catalogResult));
 
-  auto statsResult = assets::loadGrimoireStatTable(store);
+  auto statsResult = assets::loadGrimoireStatTable(store, sp1Balance);
   if (auto *err = std::get_if<assets::PersistenceError>(&statsResult)) {
     if (error)
       *error = QString::fromStdString(err->detail);

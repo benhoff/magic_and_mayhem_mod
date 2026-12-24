@@ -158,6 +158,7 @@ void PureNativeBattleWindow::applyNativeOptions(const PreferencesWidget::NativeO
           : 0;
   nativeOptions_.edgeScrolling = options.edgeScrolling;
   nativeOptions_.showPerformanceHud = options.showPerformanceHud;
+  nativeOptions_.sp1Balance = options.sp1Balance;
   setTargetRenderHz(nativeOptions_.frameRateLimit > 0 ? double(nativeOptions_.frameRateLimit) : 0.0);
   setViewportScaling(GlViewport::Scaling(std::clamp(int(nativeOptions_.scaling), 0, 2)));
   if (router_)

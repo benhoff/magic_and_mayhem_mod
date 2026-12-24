@@ -1,6 +1,7 @@
 #include "realm_battle_internal.hpp"
 #include "region_stitch.hpp"
 #include "species.hpp"
+#include "../../assets/sp1_balance.hpp"
 #include "../../game/simulation/pe32_world_tick.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -109,7 +110,7 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
   DecodedRealmBattleInputs d;
   std::size_t at = 8;
   const unsigned flags = takeWord(bytes, at);
-  need((flags & ~8191u) == 0, "realm battle unknown flags");
+  need((flags & ~16383u) == 0, "realm battle unknown flags");
   d.humanPlayer = (flags & 1u) != 0;
   d.powerPointsOnly = (flags & 2u) != 0;
   d.sealBorder = (flags & 4u) != 0;
@@ -123,6 +124,7 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
   d.hasPlayerMaxHealth = (flags & 1024u) != 0;
   d.hasQuickBattleRules = (flags & 2048u) != 0;
   d.hasHermesSpecies = (flags & 4096u) != 0;
+  d.sp1Balance = (flags & 8192u) != 0;
 
   d.poolCapacity = takeWord(bytes, at);
   d.startingMana = takeWord(bytes, at);
@@ -173,12 +175,18 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
   d.cfg = unpackConfig(cfgBytes);
   d.hth = unpackConfig(hthBytes);
   d.spells = unpackConfig(spellsBytes);
+  if (d.sp1Balance) {
+    assets::applySp1CreatureBalance(d.cfg);
+    assets::applySp1SpellBalance(d.spells);
+  }
   d.recipes = assets::readEffectAnimationRecipes(unpackConfig(effectAniCfgBytes));
   auto wizardResult = assets::decodeWizard(wzdBytes);
   need(std::holds_alternative<assets::WizardDefinition>(wizardResult),
        "realm battle WZD decode");
-  const auto wizardDef =
+  auto wizardDef =
       std::get<assets::WizardDefinition>(std::move(wizardResult));
+  if (d.sp1Balance)
+    assets::applySp1WizardBalance(wizardDef);
   auto wizardAniDecoded = assets::decodeAnimation(wizardAniBytes);
   need(std::holds_alternative<assets::Animation>(wizardAniDecoded),
        "realm battle wizard ANI decode");
@@ -403,6 +411,8 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
     need(std::holds_alternative<assets::WizardDefinition>(enemyWzdRes),
          "realm battle enemy WZD decode");
     enemyWizardDef = std::get<assets::WizardDefinition>(std::move(enemyWzdRes));
+    if (d.sp1Balance)
+      assets::applySp1WizardBalance(enemyWizardDef);
   }
 
   if (d.hasMultiWizard) {
@@ -423,7 +433,10 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
       auto wzdRes = assets::decodeWizard(wzdBlob);
       need(std::holds_alternative<assets::WizardDefinition>(wzdRes),
            "realm battle multi-wizard WZD decode");
-      d.wizardDefs.push_back(std::get<assets::WizardDefinition>(std::move(wzdRes)));
+      auto wzdDef = std::get<assets::WizardDefinition>(std::move(wzdRes));
+      if (d.sp1Balance)
+        assets::applySp1WizardBalance(wzdDef);
+      d.wizardDefs.push_back(std::move(wzdDef));
       d.wizardTeams.push_back(team);
       d.wizardHumans.push_back((wFlags & 1u) != 0);
       d.wizardAuthenticSpellbook.push_back((wFlags & 2u) != 0);

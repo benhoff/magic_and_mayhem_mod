@@ -9,7 +9,7 @@ add_subdirectory(../../reconstruction/rendering/effect-creature wizard-effects)
 # AssetFile wrappers are discarded; no substitute AssetFile implementation.
 add_library(mnm-encounter-input-decoders STATIC
   ../../assets/config_loader.cpp ../../assets/packed_container.cpp ../../assets/dat.cpp
-  ../../assets/wizard.cpp ../../assets/effect_animation_catalog.cpp
+  ../../assets/wizard.cpp ../../assets/sp1_balance.cpp ../../assets/effect_animation_catalog.cpp
   ../../assets/creature_movement.cpp ../../assets/map.cpp ../../assets/mps.cpp
   ../../assets/evt.cpp ../../assets/nod.cpp ../../assets/region_recipe.cpp ../../assets/scenario_script.cpp
   ../../assets/encrypted_cfg_catalog.cpp ../../assets/ui_config_catalog.cpp

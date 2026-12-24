@@ -125,6 +125,9 @@ struct RealmBattleRequest {
   std::optional<unsigned> quickBattlePlacesOfPower;
   std::optional<unsigned> quickBattleManaSprites;
   std::optional<unsigned> quickBattleArtefacts;
+  // Opt-in official UK SP1 (v1.100) gameplay balance overlay (spells.cfg,
+  // creature.cfg, Greek31/32/51/52.wzd); serialized under MNMBAT01 flag bit 8192.
+  bool sp1Balance = false;
 };
 struct CampaignWizardPaths {
   std::string playerWizardPath;

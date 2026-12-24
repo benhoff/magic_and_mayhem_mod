@@ -573,6 +573,7 @@ bool PureNativeCampaignWindow::importOriginalSaveAndResumeBattle(
     opts.autoCompleteDialogue = false;
     opts.stitchFullRegion = true;
     opts.loadCampaignWizardProfiles = true;
+    opts.sp1Balance = nativeOptions_.sp1Balance;
     cpBytes = mnm::encounter::importOriginalBattleCheckpoint(
         options_.assetsRoot, *imported.decodedCampaign, *imported.decodedWorld, opts,
         &battleReport);

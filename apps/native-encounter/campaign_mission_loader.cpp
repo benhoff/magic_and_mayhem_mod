@@ -160,6 +160,7 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   req.playerTalismanAssignments = options.playerTalismanAssignments;
   req.playerControlLimit = options.playerControlLimit;
   req.playerMaxHealth = options.playerMaxHealth;
+  req.sp1Balance = options.sp1Balance;
 
   game::ScenarioAreaIndex areas;
   int scriptW = 0;

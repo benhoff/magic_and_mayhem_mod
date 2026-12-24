@@ -373,6 +373,8 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
       hasCaseInsensitiveFile(install / "Creatures/Hermes.ani");
   if (hasHermesSpecies)
     flags |= 4096u;
+  if (request.sp1Balance)
+    flags |= 8192u;
 
   game::Bytes out{'M', 'N', 'M', 'B', 'A', 'T', '0', '1'};
   putWord(out, flags);

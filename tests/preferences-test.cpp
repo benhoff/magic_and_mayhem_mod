@@ -44,6 +44,25 @@ int main(int argc,char** argv){
    PreferencesWidget::ControlPolicy unavailable;unavailable.canCancel=true;titles.setControlAvailability(unavailable);
    require(!toggle->isEnabled(),"title draft disabled when OK is unavailable");
   }
+  {
+   // Verify opt-in SP1 (v1.1) Balance native preference checkbox: defaults off,
+   // Cancel rolls back draft, OK commits & emits nativeOptionsApplied, disabled when !canApply.
+   PreferencesWidget sp1Widget;
+   sp1Widget.setNativeOptionsVisible(true);
+   auto* sp1Check=sp1Widget.findChild<QCheckBox*>("preferencesSp1Balance");
+   require(sp1Check&&!sp1Check->isChecked()&&!sp1Widget.nativeOptions().sp1Balance,"SP1 balance defaults off");
+   int nativeApplied=0; PreferencesWidget::NativeOptions seenNative;
+   QObject::connect(&sp1Widget,&PreferencesWidget::nativeOptionsApplied,&sp1Widget,[&](const auto& opts){++nativeApplied;seenNative=opts;});
+   sp1Check->click();
+   require(sp1Widget.draftNativeOptions().sp1Balance&&!sp1Widget.nativeOptions().sp1Balance,"SP1 balance draft separate from accepted");
+   sp1Widget.findChild<QPushButton*>("preferencesCancel")->click();
+   require(!sp1Check->isChecked()&&!sp1Widget.nativeOptions().sp1Balance&&nativeApplied==0,"Cancel discards SP1 balance draft");
+   sp1Check->click();
+   sp1Widget.findChild<QPushButton*>("preferencesOk")->click();
+   require(sp1Widget.nativeOptions().sp1Balance&&nativeApplied==1&&seenNative.sp1Balance,"OK commits SP1 balance opt-in");
+   PreferencesWidget::ControlPolicy locked; locked.canCancel=true; sp1Widget.setControlAvailability(locked);
+   require(!sp1Check->isEnabled(),"SP1 balance disabled when OK is unavailable");
+  }
   require(QDir().mkpath(root+"/CFG")&&QDir().mkpath(root+"/Interface/BattleOptionsScreen/800x600"),"directories");
   QByteArray strings("[STRINGS]\n");for(int i=0;i<40;++i)strings+=QString("STR_%1=Fixture %2\n").arg(i,2,10,QLatin1Char('0')).arg(i).toLatin1();write(root+"/CFG/interface screens text.cfg",strings);
   const auto dir=root+"/Interface/BattleOptionsScreen",config=dir+"/screen (Battle Options).cfg";

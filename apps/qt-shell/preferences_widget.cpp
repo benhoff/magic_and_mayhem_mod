@@ -109,6 +109,12 @@ PreferencesWidget::PreferencesWidget(QWidget* parent) : QWidget(parent) {
     showPerformanceHud_->setStyleSheet("QCheckBox { color: #3e2313; background: transparent; }");
     showPerformanceHud_->installEventFilter(this);
     showPerformanceHud_->hide();
+    sp1Balance_=new QCheckBox("SP1 (v1.1) Balance",this);
+    sp1Balance_->setObjectName("preferencesSp1Balance");
+    sp1Balance_->setToolTip("Apply official UK Service Pack 1 (v1.1) spell, creature, and Greek wizard balance tuning to new battles and Grimoire stats.");
+    sp1Balance_->setStyleSheet("QCheckBox { color: #3e2313; background: transparent; }");
+    sp1Balance_->installEventFilter(this);
+    sp1Balance_->hide();
     static constexpr const char* kChannelTitles[4]={"UI","Spells","Creatures","Ambient"};
     static constexpr const char* kChannelLabelNames[4]={
         "preferencesUiLabel","preferencesSpellsLabel","preferencesCreaturesLabel","preferencesAmbientLabel"};
@@ -145,7 +151,7 @@ PreferencesWidget::PreferencesWidget(QWidget* parent) : QWidget(parent) {
     QWidget::setTabOrder(difficulty_,frameRate_); QWidget::setTabOrder(frameRate_,channelSliders_[3]); QWidget::setTabOrder(channelSliders_[3],channelSliders_[1]);
     QWidget::setTabOrder(channelSliders_[1],channelSliders_[2]); QWidget::setTabOrder(channelSliders_[2],channelSliders_[0]);
     QWidget::setTabOrder(channelSliders_[0],edgeScrolling_); QWidget::setTabOrder(edgeScrolling_,showPerformanceHud_);
-    QWidget::setTabOrder(showPerformanceHud_,ok_); QWidget::setTabOrder(ok_,cancel_);
+    QWidget::setTabOrder(showPerformanceHud_,sp1Balance_); QWidget::setTabOrder(sp1Balance_,ok_); QWidget::setTabOrder(ok_,cancel_);
     populate(accepted_);
 }
 bool PreferencesWidget::loadAssets(const QString& root, QString* error) {
@@ -215,6 +221,7 @@ void PreferencesWidget::setControlAvailability(const ControlPolicy& policy){
     frameRate_->setEnabled(policy.canApply);
     edgeScrolling_->setEnabled(policy.canApply);
     showPerformanceHud_->setEnabled(policy.canApply);
+    sp1Balance_->setEnabled(policy.canApply);
     for(int i=0;i<4;++i)channelSliders_[i]->setEnabled(policy.canApply && policy.sliders[1]);
 }
 void PreferencesWidget::setCreatureTitlesVisible(bool enabled){
@@ -231,6 +238,7 @@ void PreferencesWidget::setNativeOptionsVisible(bool visible){
     frameRate_->setVisible(visible);
     edgeScrolling_->setVisible(visible);
     showPerformanceHud_->setVisible(visible);
+    sp1Balance_->setVisible(visible);
     for(int i=0;i<4;++i){channelLabels_[i]->setVisible(visible);channelSliders_[i]->setVisible(visible);}
     arrange();
 }
@@ -260,6 +268,7 @@ void PreferencesWidget::setNativeOptions(const NativeOptions& options){
     acceptedNative_.frameRateLimit=sanitizeFrameRateLimit(options.frameRateLimit);
     acceptedNative_.edgeScrolling=options.edgeScrolling;
     acceptedNative_.showPerformanceHud=options.showPerformanceHud;
+    acceptedNative_.sp1Balance=options.sp1Balance;
     populating_=true;
     fullscreen_->setChecked(acceptedNative_.fullscreen);
     scaling_->setCurrentIndex(std::clamp(int(acceptedNative_.scaling),0,2));
@@ -267,6 +276,7 @@ void PreferencesWidget::setNativeOptions(const NativeOptions& options){
     frameRate_->setCurrentIndex(frameRateComboIndex(acceptedNative_.frameRateLimit));
     edgeScrolling_->setChecked(acceptedNative_.edgeScrolling);
     showPerformanceHud_->setChecked(acceptedNative_.showPerformanceHud);
+    sp1Balance_->setChecked(acceptedNative_.sp1Balance);
     channelSliders_[0]->setValue(acceptedNative_.uiLevel);
     channelSliders_[1]->setValue(acceptedNative_.spellsLevel);
     channelSliders_[2]->setValue(acceptedNative_.creaturesLevel);
@@ -285,6 +295,7 @@ PreferencesWidget::NativeOptions PreferencesWidget::draftNativeOptions() const {
     opts.frameRateLimit=sanitizeFrameRateLimit(frameRate_->currentData().toInt());
     opts.edgeScrolling=edgeScrolling_->isChecked();
     opts.showPerformanceHud=showPerformanceHud_->isChecked();
+    opts.sp1Balance=sp1Balance_->isChecked();
     return opts;
 }
 void PreferencesWidget::populate(const Settings& settings) {
@@ -300,6 +311,7 @@ void PreferencesWidget::populate(const Settings& settings) {
     frameRate_->setCurrentIndex(frameRateComboIndex(acceptedNative_.frameRateLimit));
     edgeScrolling_->setChecked(acceptedNative_.edgeScrolling);
     showPerformanceHud_->setChecked(acceptedNative_.showPerformanceHud);
+    sp1Balance_->setChecked(acceptedNative_.sp1Balance);
     channelSliders_[0]->setValue(std::clamp(acceptedNative_.uiLevel,-5000,0));
     channelSliders_[1]->setValue(std::clamp(acceptedNative_.spellsLevel,-5000,0));
     channelSliders_[2]->setValue(std::clamp(acceptedNative_.creaturesLevel,-5000,0));
@@ -353,6 +365,7 @@ void PreferencesWidget::arrange() {
         channelSliders_[0]->setGeometry(map(QRect(500,511,200,18)));
         edgeScrolling_->setGeometry(map(QRect(70,530,190,18))); edgeScrolling_->setFont(compactFont);
         showPerformanceHud_->setGeometry(map(QRect(276,530,210,18))); showPerformanceHud_->setFont(compactFont);
+        sp1Balance_->setGeometry(map(QRect(496,530,240,18))); sp1Balance_->setFont(compactFont);
     } else {
         creatureTitles_->setGeometry(map(QRect(100,475,360,30))); creatureTitles_->setFont(font);
     }

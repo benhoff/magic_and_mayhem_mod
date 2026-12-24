@@ -24,8 +24,10 @@ namespace mnm::shell {
 // presentation-only GrimoireWidget and SpellResearchWidget models.
 class PureNativeGrimoireAdapter {
 public:
-  bool load(const std::filesystem::path &assetsRoot, QString *error = nullptr);
+  bool load(const std::filesystem::path &assetsRoot, QString *error = nullptr,
+            bool sp1Balance = false);
   bool loaded() const { return loaded_; }
+  bool sp1Balance() const { return sp1Balance_; }
 
   const assets::GrimoireCatalog &grimoireCatalog() const { return grimoireCatalog_; }
   const assets::GrimoireStatTable &statTable() const { return statTable_; }
@@ -65,6 +67,7 @@ private:
   void rebuildDynamicStatValues();
 
   bool loaded_ = false;
+  bool sp1Balance_ = false;
   assets::GrimoireCatalog grimoireCatalog_{};
   assets::GrimoireStatTable statTable_{};
   assets::SpellRecipeCatalog recipeCatalog_{};

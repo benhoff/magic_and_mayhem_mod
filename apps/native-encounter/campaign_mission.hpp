@@ -530,6 +530,8 @@ struct InstalledMissionLoadOptions {
   std::optional<std::string> scriptOverrideText{};
   // Optional relative .wzd override for the player wizard (e.g. "Wizards/_start.wzd").
   std::optional<std::string> playerWizardPathOverride{};
+  // Opt-in official UK SP1 (v1.100) gameplay balance overlay (spells/creature/Greek WZDs).
+  bool sp1Balance = false;
 };
 
 struct LoadedCampaignMission {

@@ -634,6 +634,52 @@ void testSevenWizardCampaignMissions(const std::filesystem::path &installRoot) {
     require(mission.session().tick() == 15u,
             "Celtic REGION8 5-wizard campaign mission stepped 15 ticks cleanly");
   }
+
+  // 3. Opt-in SP1 (v1.1) balance overlay on Greek REGION3 (The Elysian Fields):
+  //    default sp1Balance=false preserves v1.000 stats; sp1Balance=true applies SP1
+  //    creature HP (Elf/Vampire/Eye), spell costs/ranges, and Greek31/32 wizard caps.
+  {
+    InstalledMissionLoadOptions baseOpts;
+    baseOpts.realm = "Greek";
+    baseOpts.regionId = 3;
+    baseOpts.poolCapacity = 24u;
+    baseOpts.stitchFullRegion = true;
+    baseOpts.loadCampaignWizardProfiles = true;
+    baseOpts.autoCompleteDialogue = true;
+
+    baseOpts.sp1Balance = false;
+    const auto v100 = loadInstalledCampaignMission(installRoot, baseOpts);
+
+    InstalledMissionLoadOptions sp1Opts = baseOpts;
+    sp1Opts.sp1Balance = true;
+    const auto sp1 = loadInstalledCampaignMission(installRoot, sp1Opts);
+
+    require(v100.profile.dynamicSpecies.at(3u).maximumHealth == 70u &&
+                sp1.profile.dynamicSpecies.at(3u).maximumHealth == 75u &&
+                v100.profile.dynamicSpecies.at(12u).maximumHealth == 130u &&
+                sp1.profile.dynamicSpecies.at(12u).maximumHealth == 120u &&
+                v100.profile.dynamicSpecies.at(22u).maximumHealth == 125u &&
+                sp1.profile.dynamicSpecies.at(22u).maximumHealth == 170u,
+            "SP1 balance overlay updates Elf (70->75), Vampire (130->120), Eye (125->170) HP");
+    const auto &v100W = v100.profile.initial.native.wizards;
+    const auto &sp1W = sp1.profile.initial.native.wizards;
+    require(v100W && sp1W &&
+                v100W->admission.spells.at(69u).cost == 90u &&
+                sp1W->admission.spells.at(69u).cost == 45u &&
+                v100W->admission.spells.at(71u).cost == 6u &&
+                sp1W->admission.spells.at(71u).cost == 7u &&
+                v100W->spells.at(99u).range == 16 &&
+                sp1W->spells.at(99u).range == 12,
+            "SP1 balance overlay updates spell mana costs and Fire Attack range");
+    require(v100W->controllers.size() >= 3u && sp1W->controllers.size() >= 3u &&
+                v100W->controllers[1].maximumMana == 140u &&
+                sp1W->controllers[1].maximumMana == 120u &&
+                v100W->controllers[1].spellbook.controlLimit == 12u &&
+                sp1W->controllers[1].spellbook.controlLimit == 8u &&
+                v100W->controllers[2].maximumMana == 250u &&
+                sp1W->controllers[2].maximumMana == 200u,
+            "SP1 balance overlay updates Greek31 (Dionysus) and Greek32 (Ariadne) wizard caps");
+  }
 }
 
 } // namespace
