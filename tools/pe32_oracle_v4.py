@@ -68,6 +68,15 @@ REC_INIT_CREATURE_EXT = 22
 REC_INIT_HEADER = 23
 REC_CMD_INJECTED = 24
 REC_EVT_TRANSITION = 25
+REC_TERRAIN_DELTA = 26
+REC_WORLD_OBJ_DELTA = 27
+
+WORLD_OBJ_EVENT_NAMES = {
+    0: "init",
+    1: "spawn",
+    2: "despawn",
+    3: "move",
+}
 
 HTH_MATRIX_NAMES = (
     "HTH_Matrix",
@@ -205,6 +214,8 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
     prng_seeds = []
     prng_draws = []
     commands_injected = []
+    terrain_deltas = []
+    world_object_deltas = []
     sim_by_tick: dict[int, dict] = {}
 
     # Init-dump accumulators
@@ -593,6 +604,29 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
                 "a2": _i32(c_val),
                 "accepted": bool(f),
             })
+        elif kind == REC_TERRAIN_DELTA:
+            terrain_deltas.append({
+                "tick": tick,
+                "cell": [a & 0xFF, (a >> 8) & 0xFF, (a >> 16) & 0xFF],
+                "prevKind": b & 0xFFFF,
+                "kind": (b >> 16) & 0xFFFF,
+                "prevFlags": c_val & 0xFFFF,
+                "flags": (c_val >> 16) & 0xFFFF,
+            })
+        elif kind == REC_WORLD_OBJ_DELTA:
+            ev_id = (b >> 24) & 0xFF
+            ev_name = WORLD_OBJ_EVENT_NAMES.get(ev_id, f"ev_{ev_id}")
+            entry = {
+                "tick": tick,
+                "slot": a & 0xFFFF,
+                "objectId": (a >> 16) & 0xFFFF,
+                "event": ev_name,
+                "cell": [b & 0xFF, (b >> 8) & 0xFF, (b >> 16) & 0xFF],
+                "charges": c_val,
+            }
+            if ev_name == "move":
+                entry["prevCell"] = [d & 0xFF, (d >> 8) & 0xFF, (d >> 16) & 0xFF]
+            world_object_deltas.append(entry)
 
     # Attach matrices to creatureDefs
     for sp, entry in creature_defs.items():
@@ -645,6 +679,8 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
         "prngSeeds": prng_seeds,
         "prngDraws": prng_draws,
         "commandsInjected": commands_injected,
+        "terrainDeltas": terrain_deltas,
+        "worldObjectDeltas": world_object_deltas,
         "simSnapshots": sim_snapshots,
         "initDump": init_dump,
     }

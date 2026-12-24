@@ -42,6 +42,7 @@ typedef const char *LPCSTR;
 #define INVALID_HANDLE_VALUE ((HANDLE)(uintptr_t)-1)
 #define MEM_COMMIT 0x1000u
 #define MEM_RESERVE 0x2000u
+#define PAGE_READWRITE 0x04u
 #define PAGE_EXECUTE_READWRITE 0x40u
 
 __declspec(dllimport) DWORD __stdcall GetEnvironmentVariableA(LPCSTR name, char *buf, DWORD size);
@@ -106,6 +107,8 @@ enum OracleRecordKind {
   ORACLE_REC_INIT_HEADER = 23u,
   ORACLE_REC_CMD_INJECTED = 24u,
   ORACLE_REC_EVT_TRANSITION = 25u,
+  ORACLE_REC_TERRAIN_DELTA = 26u,
+  ORACLE_REC_WORLD_OBJ_DELTA = 27u,
 };
 
 /* Shared simulation status bitmask (matches native tools & Python decoders) */
@@ -188,6 +191,31 @@ static uint32_t g_evt_last_state[128];
 static uint32_t g_evt_last_rem[128];
 static uint32_t g_evt_tracker_inited = 0;
 
+/* Per-tick terrain (kind + gameplay flags10) & WorldObject delta tracker */
+#define ORACLE_TRACKED_TERRAIN_FLAGS 0x41b4u
+#define ORACLE_ANIM_TILE_FLAG 0x0008u
+#define ORACLE_TERRAIN_PACK_MASK (ORACLE_TRACKED_TERRAIN_FLAGS | ORACLE_ANIM_TILE_FLAG)
+#define ORACLE_MAX_WOBJ_TRACKED 512u
+
+struct OraclePrevWorldObj {
+  uint8_t active;
+  uint8_t x;
+  uint8_t y;
+  uint8_t z;
+  uint16_t object_id;
+  uint16_t charges;
+};
+
+static uint32_t g_last_world_delta_tick = 0xffffffffu;
+static uint32_t g_world_delta_records_written = 0u;
+static uint32_t *g_terrain_prev = 0;
+static uint32_t g_terrain_w = 0u;
+static uint32_t g_terrain_h = 0u;
+static uint32_t g_terrain_l = 0u;
+static uint32_t g_terrain_total = 0u;
+static struct OraclePrevWorldObj g_wobj_prev[ORACLE_MAX_WOBJ_TRACKED];
+static uint32_t g_wobj_prev_inited = 0u;
+
 /* v4 controls & state */
 static uint32_t g_init_dump_enabled = 0;
 static uint32_t g_init_dump_target_tick = 1u;
@@ -216,6 +244,12 @@ static uint32_t read_u32_safe(uint32_t addr) {
   if (addr < 0x00010000u || addr > 0x7fff0000u)
     return 0;
   return *(const volatile uint32_t *)(uintptr_t)addr;
+}
+
+static uint16_t read_u16_safe(uint32_t addr) {
+  if (addr < 0x00010000u || addr > 0x7fff0000u)
+    return 0;
+  return *(const volatile uint16_t *)(uintptr_t)addr;
 }
 
 static uint8_t read_u8_safe(uint32_t addr) {
@@ -1427,6 +1461,237 @@ static void sample_sim_state_snapshot(uint32_t tick) {
   ++g_sim_records_written;
 }
 
+static void sample_world_deltas(uint32_t tick) {
+  if (tick == 0u || tick == g_last_world_delta_tick)
+    return;
+  g_last_world_delta_tick = tick;
+
+  /* 1. Terrain cell mutations: g_map (0x006c5490), dims at +4/+8/+12, cells at +0x4c (stride 12). */
+  uint32_t mw = read_u32_safe(0x006c5494u);
+  uint32_t mh = read_u32_safe(0x006c5498u);
+  uint32_t ml = read_u32_safe(0x006c549cu);
+  uint32_t cells_base = read_u32_safe(0x006c54dcu);
+  if (cells_base >= 0x00010000u && mw > 0u && mw <= 256u && mh > 0u && mh <= 256u &&
+      ml > 0u && ml <= 32u) {
+    uint32_t total = mw * mh * ml;
+    if (total > 0u && total <= 1048576u) {
+      if (!g_terrain_prev) {
+        g_terrain_prev = (uint32_t *)VirtualAlloc(
+            0, total * 4u, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        if (g_terrain_prev) {
+          g_terrain_w = mw;
+          g_terrain_h = mh;
+          g_terrain_l = ml;
+          g_terrain_total = total;
+          for (uint32_t idx = 0u; idx < total; ++idx) {
+            uint32_t cp = cells_base + idx * 12u;
+            uint32_t kind = (uint32_t)read_u16_safe(cp);
+            uint32_t flags10 = (uint32_t)read_u16_safe(cp + 10u);
+            g_terrain_prev[idx] =
+                (kind & 0xffffu) | ((flags10 & ORACLE_TERRAIN_PACK_MASK) << 16);
+          }
+        }
+      } else if (total == g_terrain_total && mw == g_terrain_w && mh == g_terrain_h &&
+                 ml == g_terrain_l) {
+        uint32_t idx = 0u;
+        for (uint32_t z = 0u; z < ml; ++z) {
+          for (uint32_t y = 0u; y < mh; ++y) {
+            for (uint32_t x = 0u; x < mw; ++x, ++idx) {
+              uint32_t cp = cells_base + idx * 12u;
+              uint32_t kind = (uint32_t)read_u16_safe(cp);
+              uint32_t flags10 = (uint32_t)read_u16_safe(cp + 10u);
+              uint32_t cur =
+                  (kind & 0xffffu) | ((flags10 & ORACLE_TERRAIN_PACK_MASK) << 16);
+              uint32_t prev = g_terrain_prev[idx];
+              if (cur == prev)
+                continue;
+              g_terrain_prev[idx] = cur;
+              uint32_t prev_kind = prev & 0xffffu;
+              uint32_t prev_flags = prev >> 16;
+              uint32_t cur_flags = cur >> 16;
+              /* Skip purely visual animated-tile frame cycling (0x004f2e20) or Place of Power
+               * center glow frame cycling (Effect 17 cycling TileDef class 16 tiles 285..291)
+               * when the tile stays non-empty and none of the tracked gameplay flags changed. */
+              if (kind != 0u &&
+                  (prev_flags & ORACLE_TRACKED_TERRAIN_FLAGS) ==
+                      (cur_flags & ORACLE_TRACKED_TERRAIN_FLAGS)) {
+                if ((prev_flags & ORACLE_ANIM_TILE_FLAG) != 0u &&
+                    (cur_flags & ORACLE_ANIM_TILE_FLAG) != 0u) {
+                  continue;
+                }
+                if (prev_kind != 0u && prev_kind < 4096u && kind < 4096u) {
+                  uint32_t tile_defs = read_u32_safe(0x0065660cu);
+                  if (tile_defs >= 0x00010000u &&
+                      read_u32_safe(tile_defs + prev_kind * 0x164u + 0x94u) == 16u &&
+                      read_u32_safe(tile_defs + kind * 0x164u + 0x94u) == 16u) {
+                    continue;
+                  }
+                }
+              }
+              if (g_world_delta_records_written < 120000u) {
+                struct OracleRecord trec;
+                trec.kind = ORACLE_REC_TERRAIN_DELTA;
+                trec.tick = tick;
+                trec.a = (x & 0xffu) | ((y & 0xffu) << 8) | ((z & 0xffu) << 16);
+                trec.b = (prev_kind & 0xffffu) | ((kind & 0xffffu) << 16);
+                trec.c = (prev_flags & ORACLE_TRACKED_TERRAIN_FLAGS) |
+                         ((cur_flags & ORACLE_TRACKED_TERRAIN_FLAGS) << 16);
+                trec.d = (prev_flags & ORACLE_ANIM_TILE_FLAG) |
+                         ((cur_flags & ORACLE_ANIM_TILE_FLAG) << 16);
+                trec.e = 0u;
+                trec.f = 0u;
+                write_record(&trec);
+                ++g_world_delta_records_written;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /* 2. Ground WorldObject / artifact spawn, despawn (pickup/eat/destroy), and move deltas. */
+  uint32_t wobj_base = read_u32_safe(0x006b1248u);
+  uint32_t wobj_cap = read_u32_safe(0x006b124cu);
+  if (wobj_base < 0x00010000u || wobj_cap == 0u || wobj_cap > 4096u)
+    return;
+  uint32_t limit = wobj_cap;
+  if (limit > ORACLE_MAX_WOBJ_TRACKED)
+    limit = ORACLE_MAX_WOBJ_TRACKED;
+
+  if (!g_wobj_prev_inited) {
+    for (uint32_t slot = 0u; slot < ORACLE_MAX_WOBJ_TRACKED; ++slot) {
+      g_wobj_prev[slot].active = 0u;
+      g_wobj_prev[slot].x = 0u;
+      g_wobj_prev[slot].y = 0u;
+      g_wobj_prev[slot].z = 0u;
+      g_wobj_prev[slot].object_id = 0u;
+      g_wobj_prev[slot].charges = 0u;
+    }
+    for (uint32_t slot = 0u; slot < limit; ++slot) {
+      uint32_t wp = wobj_base + slot * 0x7eu;
+      if (read_u32_safe(wp + 0x04u) == 0u)
+        continue;
+      uint32_t oid = read_u32_safe(wp + 0x2au) & 0xffffu;
+      uint32_t wx = read_u32_safe(wp + 0x08u) & 0xffu;
+      uint32_t wy = read_u32_safe(wp + 0x0cu) & 0xffu;
+      uint32_t wz = read_u32_safe(wp + 0x10u) & 0xffu;
+      uint32_t charges = read_u32_safe(wp + 0x76u);
+      g_wobj_prev[slot].active = 1u;
+      g_wobj_prev[slot].x = (uint8_t)wx;
+      g_wobj_prev[slot].y = (uint8_t)wy;
+      g_wobj_prev[slot].z = (uint8_t)wz;
+      g_wobj_prev[slot].object_id = (uint16_t)oid;
+      g_wobj_prev[slot].charges = (uint16_t)clamp_u16(charges);
+      if (g_world_delta_records_written < 120000u) {
+        struct OracleRecord wrec;
+        wrec.kind = ORACLE_REC_WORLD_OBJ_DELTA;
+        wrec.tick = tick;
+        wrec.a = (slot & 0xffffu) | ((oid & 0xffffu) << 16);
+        wrec.b = wx | (wy << 8) | (wz << 16) | (0u << 24); /* 0 = init */
+        wrec.c = charges;
+        wrec.d = 0u;
+        wrec.e = 0u;
+        wrec.f = 0u;
+        write_record(&wrec);
+        ++g_world_delta_records_written;
+      }
+    }
+    g_wobj_prev_inited = 1u;
+    return;
+  }
+
+  for (uint32_t slot = 0u; slot < limit; ++slot) {
+    uint32_t wp = wobj_base + slot * 0x7eu;
+    uint8_t active = (read_u32_safe(wp + 0x04u) != 0u) ? 1u : 0u;
+    struct OraclePrevWorldObj prev = g_wobj_prev[slot];
+    if (!active && !prev.active)
+      continue;
+    uint32_t oid = active ? (read_u32_safe(wp + 0x2au) & 0xffffu) : 0u;
+    uint32_t wx = active ? (read_u32_safe(wp + 0x08u) & 0xffu) : 0u;
+    uint32_t wy = active ? (read_u32_safe(wp + 0x0cu) & 0xffu) : 0u;
+    uint32_t wz = active ? (read_u32_safe(wp + 0x10u) & 0xffu) : 0u;
+    uint32_t charges = active ? read_u32_safe(wp + 0x76u) : 0u;
+
+    if (!prev.active && active) {
+      if (g_world_delta_records_written < 120000u) {
+        struct OracleRecord wrec;
+        wrec.kind = ORACLE_REC_WORLD_OBJ_DELTA;
+        wrec.tick = tick;
+        wrec.a = (slot & 0xffffu) | ((oid & 0xffffu) << 16);
+        wrec.b = wx | (wy << 8) | (wz << 16) | (1u << 24); /* 1 = spawn */
+        wrec.c = charges;
+        wrec.d = 0u;
+        wrec.e = 0u;
+        wrec.f = 0u;
+        write_record(&wrec);
+        ++g_world_delta_records_written;
+      }
+    } else if (prev.active && !active) {
+      if (g_world_delta_records_written < 120000u) {
+        struct OracleRecord wrec;
+        wrec.kind = ORACLE_REC_WORLD_OBJ_DELTA;
+        wrec.tick = tick;
+        wrec.a = (slot & 0xffffu) | (((uint32_t)prev.object_id & 0xffffu) << 16);
+        wrec.b = (uint32_t)prev.x | ((uint32_t)prev.y << 8) | ((uint32_t)prev.z << 16) |
+                 (2u << 24); /* 2 = despawn */
+        wrec.c = (uint32_t)prev.charges;
+        wrec.d = 0u;
+        wrec.e = 0u;
+        wrec.f = 0u;
+        write_record(&wrec);
+        ++g_world_delta_records_written;
+      }
+    } else if (prev.object_id != (uint16_t)oid) {
+      if (g_world_delta_records_written + 1u < 120000u) {
+        struct OracleRecord drec;
+        drec.kind = ORACLE_REC_WORLD_OBJ_DELTA;
+        drec.tick = tick;
+        drec.a = (slot & 0xffffu) | (((uint32_t)prev.object_id & 0xffffu) << 16);
+        drec.b = (uint32_t)prev.x | ((uint32_t)prev.y << 8) | ((uint32_t)prev.z << 16) |
+                 (2u << 24); /* 2 = despawn old */
+        drec.c = (uint32_t)prev.charges;
+        drec.d = 0u;
+        drec.e = 0u;
+        drec.f = 0u;
+        write_record(&drec);
+        struct OracleRecord srec;
+        srec.kind = ORACLE_REC_WORLD_OBJ_DELTA;
+        srec.tick = tick;
+        srec.a = (slot & 0xffffu) | ((oid & 0xffffu) << 16);
+        srec.b = wx | (wy << 8) | (wz << 16) | (1u << 24); /* 1 = spawn new */
+        srec.c = charges;
+        srec.d = 0u;
+        srec.e = 0u;
+        srec.f = 0u;
+        write_record(&srec);
+        g_world_delta_records_written += 2u;
+      }
+    } else if (prev.x != (uint8_t)wx || prev.y != (uint8_t)wy || prev.z != (uint8_t)wz) {
+      if (g_world_delta_records_written < 120000u) {
+        struct OracleRecord mrec;
+        mrec.kind = ORACLE_REC_WORLD_OBJ_DELTA;
+        mrec.tick = tick;
+        mrec.a = (slot & 0xffffu) | ((oid & 0xffffu) << 16);
+        mrec.b = wx | (wy << 8) | (wz << 16) | (3u << 24); /* 3 = move */
+        mrec.c = charges;
+        mrec.d = (uint32_t)prev.x | ((uint32_t)prev.y << 8) | ((uint32_t)prev.z << 16);
+        mrec.e = 0u;
+        mrec.f = 0u;
+        write_record(&mrec);
+        ++g_world_delta_records_written;
+      }
+    }
+
+    g_wobj_prev[slot].active = active;
+    g_wobj_prev[slot].x = (uint8_t)wx;
+    g_wobj_prev[slot].y = (uint8_t)wy;
+    g_wobj_prev[slot].z = (uint8_t)wz;
+    g_wobj_prev[slot].object_id = (uint16_t)oid;
+    g_wobj_prev[slot].charges = (uint16_t)clamp_u16(charges);
+  }
+}
+
 void oracle_on_world_update(uint32_t ecx_this, uint32_t *esp_entry) {
   (void)ecx_this;
   (void)esp_entry;
@@ -1452,6 +1717,8 @@ void oracle_on_world_update(uint32_t ecx_this, uint32_t *esp_entry) {
   sample_active_effect_trajectories(tick);
   /* Sample per-tick wizard/creature/PoP/status simulation snapshot once per simulation tick. */
   sample_sim_state_snapshot(tick);
+  /* Sample per-tick terrain cell (kind/door/hazard flags) and WorldObject/artifact deltas. */
+  sample_world_deltas(tick);
   /* Track every EVT event state / remainingActions transition across the mission. */
   sample_evt_transitions(tick);
 

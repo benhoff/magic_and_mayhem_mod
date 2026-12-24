@@ -34,6 +34,8 @@ def test_prng_and_cmd_binary_decoding():
     buf += struct.pack("<8I", v4.REC_SOUND_3D, 7, 384, 11, 64, 4, 1, 0x00571320)
     buf += struct.pack("<8I", v4.REC_ANIM_SEQ, 7, (1 << 24) | (10 << 16) | 2, 14, (3 << 16) | 1, 0x48, 0x00464CC0, 0)
     buf += struct.pack("<8I", v4.REC_EFFECT_POS, 8, (2 << 16) | 3, 71, 336, 2288, 72, 10 | (71 << 8) | (4 << 16))
+    buf += struct.pack("<8I", v4.REC_TERRAIN_DELTA, 10, 8 | (50 << 8) | (7 << 16), 120 | (0 << 16), 0x0180 | (0x0000 << 16), 0, 0, 0)
+    buf += struct.pack("<8I", v4.REC_WORLD_OBJ_DELTA, 12, 3 | (4 << 16), 14 | (53 << 8) | (4 << 16) | (2 << 24), 1, 0, 0, 0)
 
     dec = v4.decode_oracle_v4_bin(bytes(buf))
     assert len(dec["prngSeeds"]) == 1
@@ -51,6 +53,10 @@ def test_prng_and_cmd_binary_decoding():
     assert len(dec["sounds3d"]) == 1 and dec["sounds3d"][0]["soundId"] == 384 and dec["sounds3d"][0]["dedupe"] is True
     assert len(dec["animSequences"]) == 1 and dec["animSequences"][0]["seq"] == 14 and dec["animSequences"][0]["speciesOrType"] == 10
     assert len(dec["effectPositions"]) == 1 and dec["effectPositions"][0]["spellId"] == 71 and dec["effectPositions"][0]["effectType"] == 2
+    assert len(dec["terrainDeltas"]) == 1
+    assert dec["terrainDeltas"][0] == {"tick": 10, "cell": [8, 50, 7], "prevKind": 120, "kind": 0, "prevFlags": 0x0180, "flags": 0}
+    assert len(dec["worldObjectDeltas"]) == 1
+    assert dec["worldObjectDeltas"][0] == {"tick": 12, "slot": 3, "objectId": 4, "event": "despawn", "cell": [14, 53, 4], "charges": 1}
 
 
 def test_exact_first_tick_first_field_divergence(micro_mod):
@@ -172,6 +178,29 @@ def test_exact_first_tick_first_field_divergence(micro_mod):
     assert d_ss["exactMatch"] is False and d_ss["firstSoundDivergence"]["tick"] == 2
     d_ef = micro_mod.diff_micro_traces(se_w, se_n, compare_effects=True)
     assert d_ef["exactMatch"] is False and d_ef["firstEffectDivergence"]["tick"] == 3
+
+    # Optional per-tick terrain/door/hazard & WorldObject/artifact delta diffs
+    wd_w = copy.deepcopy(wine)
+    wd_n = copy.deepcopy(wine)
+    wd_w["terrainDeltas"] = [{"tick": 2, "cell": [8, 50, 7], "prevKind": 120, "kind": 0, "prevFlags": 0x0180, "flags": 0}]
+    wd_n["terrainDeltas"] = [{"tick": 2, "cell": [8, 50, 7], "prevKind": 120, "kind": 0, "prevFlags": 0x0180, "flags": 0x4000}]
+    wd_w["worldObjectDeltas"] = [{"tick": 3, "slot": 0, "objectId": 4, "event": "despawn", "cell": [14, 53, 4]}]
+    wd_n["worldObjectDeltas"] = [{"tick": 3, "slot": 5, "objectId": 4, "event": "despawn", "cell": [14, 53, 4]}]
+    assert micro_mod.diff_micro_traces(wd_w, wd_n)["exactMatch"] is True
+    d_td = micro_mod.diff_micro_traces(wd_w, wd_n, compare_world_deltas=True)
+    assert d_td["exactMatch"] is False
+    assert d_td["firstWorldDeltaDivergence"]["tick"] == 2
+    assert d_td["firstWorldDeltaDivergence"]["category"] == "terrain_delta"
+    assert d_td["firstWorldDeltaDivergence"]["cell"] == [8, 50, 7]
+    # Matching terrain delta + slot-independent matching worldObject despawn must pass
+    wd_n["terrainDeltas"][0]["flags"] = 0
+    assert micro_mod.diff_micro_traces(wd_w, wd_n, compare_world_deltas=True)["exactMatch"] is True
+    # Missing artifact pickup/despawn must be caught at exact tick 3
+    wd_n["worldObjectDeltas"] = []
+    d_wo = micro_mod.diff_micro_traces(wd_w, wd_n, compare_world_deltas=True)
+    assert d_wo["exactMatch"] is False
+    assert d_wo["firstWorldDeltaDivergence"]["tick"] == 3
+    assert d_wo["firstWorldDeltaDivergence"]["category"] == "world_object"
 
 
 def test_native_micro_determinism_and_commands(micro_mod):

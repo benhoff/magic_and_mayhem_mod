@@ -822,11 +822,27 @@ int runMicroDiff(const fs::path &install,
   std::ostringstream effectPosJson;
   std::ostringstream spellSoundsJson;
   std::ostringstream audioCuesJson;
+  std::ostringstream terrainDeltasJson;
+  std::ostringstream worldObjectDeltasJson;
   bool firstCmdLog = true;
   bool firstEvtTrans = true;
   bool firstEffectPos = true;
   bool firstSpellSound = true;
   bool firstAudioCue = true;
+  bool firstTerrainDelta = true;
+  bool firstWorldObjDelta = true;
+  constexpr std::uint32_t kTrackedTerrainFlags = 0x41b4u;
+  constexpr std::uint32_t kAnimTileFlag = 0x0008u;
+  constexpr std::uint32_t kTerrainPackMask = kTrackedTerrainFlags | kAnimTileFlag;
+  std::vector<std::uint32_t> prevTerrainCells;
+  bool terrainBaselineInited = false;
+  struct TrackedWorldObj {
+    bool active = false;
+    unsigned objectId = 0u;
+    int x = 0, y = 0, z = 0;
+  };
+  std::vector<TrackedWorldObj> prevWorldObjs;
+  bool worldObjBaselineInited = false;
   // Drain any startup cues before tick 1 so per-tick audio cues reflect simulation ticks.
   (void)enc::drainSimulationCues(mission.continuation());
   const auto &scriptEvts = mission.runner().script().events;
@@ -1171,6 +1187,127 @@ int runMicroDiff(const fs::path &install,
         ++activeWorldObjCount;
     }
 
+    // Track per-tick terrain cell mutations (kind + gameplay flags10 mask 0x41b4) matching
+    // MnmOracle.dll ORACLE_REC_TERRAIN_DELTA.
+    {
+      const auto dims = afterC.world.dimensions;
+      const std::size_t expectedCells =
+          (dims.x > 0 && dims.y > 0 && dims.z > 0)
+              ? std::size_t(dims.x) * std::size_t(dims.y) * std::size_t(dims.z)
+              : 0u;
+      if (expectedCells > 0u && afterC.native.cells.size() == expectedCells) {
+        if (!terrainBaselineInited) {
+          prevTerrainCells.resize(expectedCells);
+          for (std::size_t idx = 0u; idx < expectedCells; ++idx) {
+            const auto &cell = afterC.native.cells[idx];
+            prevTerrainCells[idx] =
+                (std::uint32_t(cell.kind) & 0xffffu) |
+                ((std::uint32_t(cell.flags) & kTerrainPackMask) << 16);
+          }
+          terrainBaselineInited = true;
+        } else if (prevTerrainCells.size() == expectedCells) {
+          std::size_t idx = 0u;
+          for (int z = 0; z < dims.z; ++z) {
+            for (int y = 0; y < dims.y; ++y) {
+              for (int x = 0; x < dims.x; ++x, ++idx) {
+                const auto &cell = afterC.native.cells[idx];
+                const std::uint32_t cur =
+                    (std::uint32_t(cell.kind) & 0xffffu) |
+                    ((std::uint32_t(cell.flags) & kTerrainPackMask) << 16);
+                const std::uint32_t prev = prevTerrainCells[idx];
+                if (cur == prev)
+                  continue;
+                prevTerrainCells[idx] = cur;
+                const std::uint32_t prevKind = prev & 0xffffu;
+                const std::uint32_t curKind = cur & 0xffffu;
+                const std::uint32_t prevFlags = prev >> 16;
+                const std::uint32_t curFlags = cur >> 16;
+                if ((prevFlags & kAnimTileFlag) != 0u &&
+                    (curFlags & kAnimTileFlag) != 0u && curKind != 0u &&
+                    (prevFlags & kTrackedTerrainFlags) ==
+                        (curFlags & kTrackedTerrainFlags)) {
+                  continue;
+                }
+                if (!firstTerrainDelta) terrainDeltasJson << ",\n";
+                firstTerrainDelta = false;
+                terrainDeltasJson << "    {\"tick\":" << afterC.native.tick
+                                  << ",\"cell\":[" << x << "," << y << "," << z << "]"
+                                  << ",\"prevKind\":" << prevKind
+                                  << ",\"kind\":" << curKind
+                                  << ",\"prevFlags\":" << (prevFlags & kTrackedTerrainFlags)
+                                  << ",\"flags\":" << (curFlags & kTrackedTerrainFlags)
+                                  << "}";
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Track per-tick ground WorldObject / artifact init, spawn, despawn, and move deltas matching
+    // MnmOracle.dll ORACLE_REC_WORLD_OBJ_DELTA.
+    {
+      const auto &wobjs = afterC.native.worldObjects;
+      if (!worldObjBaselineInited) {
+        prevWorldObjs.resize(wobjs.size());
+        for (std::size_t si = 0u; si < wobjs.size(); ++si) {
+          const auto &wo = wobjs[si];
+          prevWorldObjs[si] = {wo.active, wo.objectType, wo.position.x,
+                               wo.position.y, wo.position.z};
+          if (!wo.active)
+            continue;
+          if (!firstWorldObjDelta) worldObjectDeltasJson << ",\n";
+          firstWorldObjDelta = false;
+          worldObjectDeltasJson << "    {\"tick\":" << afterC.native.tick
+                                << ",\"slot\":" << si
+                                << ",\"objectId\":" << wo.objectType
+                                << ",\"event\":\"init\""
+                                << ",\"cell\":[" << wo.position.x << ","
+                                << wo.position.y << "," << wo.position.z << "]}";
+        }
+        worldObjBaselineInited = true;
+      } else {
+        const std::size_t maxSlots = std::max(prevWorldObjs.size(), wobjs.size());
+        if (prevWorldObjs.size() < maxSlots)
+          prevWorldObjs.resize(maxSlots);
+        for (std::size_t si = 0u; si < maxSlots; ++si) {
+          const auto prev = prevWorldObjs[si];
+          const bool curActive = (si < wobjs.size()) && wobjs[si].active;
+          const unsigned curObjId = curActive ? wobjs[si].objectType : 0u;
+          const int cx = curActive ? wobjs[si].position.x : 0;
+          const int cy = curActive ? wobjs[si].position.y : 0;
+          const int cz = curActive ? wobjs[si].position.z : 0;
+          if (!prev.active && !curActive)
+            continue;
+          auto emitObjDelta = [&](const char *evName, unsigned oid, int ox, int oy, int oz,
+                                  bool hasPrevCell, int px, int py, int pz) {
+            if (!firstWorldObjDelta) worldObjectDeltasJson << ",\n";
+            firstWorldObjDelta = false;
+            worldObjectDeltasJson << "    {\"tick\":" << afterC.native.tick
+                                  << ",\"slot\":" << si
+                                  << ",\"objectId\":" << oid
+                                  << ",\"event\":\"" << evName << "\""
+                                  << ",\"cell\":[" << ox << "," << oy << "," << oz << "]";
+            if (hasPrevCell) {
+              worldObjectDeltasJson << ",\"prevCell\":[" << px << "," << py << "," << pz << "]";
+            }
+            worldObjectDeltasJson << "}";
+          };
+          if (!prev.active && curActive) {
+            emitObjDelta("spawn", curObjId, cx, cy, cz, false, 0, 0, 0);
+          } else if (prev.active && !curActive) {
+            emitObjDelta("despawn", prev.objectId, prev.x, prev.y, prev.z, false, 0, 0, 0);
+          } else if (prev.objectId != curObjId) {
+            emitObjDelta("despawn", prev.objectId, prev.x, prev.y, prev.z, false, 0, 0, 0);
+            emitObjDelta("spawn", curObjId, cx, cy, cz, false, 0, 0, 0);
+          } else if (prev.x != cx || prev.y != cy || prev.z != cz) {
+            emitObjDelta("move", curObjId, cx, cy, cz, true, prev.x, prev.y, prev.z);
+          }
+          prevWorldObjs[si] = {curActive, curObjId, cx, cy, cz};
+        }
+      }
+    }
+
     if (t > 1u) ticksJson << ",\n";
     ticksJson << "    {\"tick\":" << afterC.native.tick
               << ",\"maxPoP\":" << popCells.size()
@@ -1223,6 +1360,8 @@ int runMicroDiff(const fs::path &install,
   *os << "  \"effectPositions\": [\n" << effectPosJson.str() << "\n  ],\n";
   *os << "  \"spellSounds\": [\n" << spellSoundsJson.str() << "\n  ],\n";
   *os << "  \"audioCues\": [\n" << audioCuesJson.str() << "\n  ],\n";
+  *os << "  \"terrainDeltas\": [\n" << terrainDeltasJson.str() << "\n  ],\n";
+  *os << "  \"worldObjectDeltas\": [\n" << worldObjectDeltasJson.str() << "\n  ],\n";
   *os << "  \"dialogues\": [\n";
   for (std::size_t i = 0; i < mission.dialogueHistory().size(); ++i) {
     const auto &d = mission.dialogueHistory()[i];

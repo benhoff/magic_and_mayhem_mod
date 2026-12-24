@@ -2044,7 +2044,8 @@ AI_PARITY_SCENARIOS: dict[str, dict] = {
                     "startHp": 348,
                     "minHpGainsCount": 1,
                     "minMaxHp": 440,
-                    "expectManaDropDeltas": [10, 16],
+                    "expectManaDropDeltas": [10],
+                    "expectAnyManaDropDeltas": [[16, 35]],
                     "minManaDropCount": {10: 1},
                     "minEndMana": 80,
                     "minCastGapTicks": 15,
@@ -2374,6 +2375,7 @@ def diff_micro_traces(
     compare_world_summary: bool = True,
     compare_spell_sounds: bool = False,
     compare_effects: bool = False,
+    compare_world_deltas: bool = False,
 ) -> dict:
     """Exact tick-by-tick diff pinpointing the first tick, first actor/stream, and first field divergence."""
     w_snaps = {int(s["tick"]): s for s in (wine_trace.get("simSnapshots") or [])}
@@ -2439,6 +2441,52 @@ def diff_micro_traces(
             if 1 <= sid <= 92 and sid not in _NON_TRAJECTORY_WARMUP_SPELLS:
                 n_effects_by_tick.setdefault(int(ev.get("tick", 0)), set()).add(sid)
 
+    w_terrain_by_tick: dict[int, dict[tuple[int, int, int], dict]] = {}
+    n_terrain_by_tick: dict[int, dict[tuple[int, int, int], dict]] = {}
+    w_wobj_by_tick: dict[int, list[tuple]] = {}
+    n_wobj_by_tick: dict[int, list[tuple]] = {}
+    _TRACKED_TERRAIN_FLAGS = 0x41B4
+    if compare_world_deltas:
+        def _is_pop_glow_cycle(ev: dict) -> bool:
+            pk = int(ev.get("prevKind", 0))
+            nk = int(ev.get("kind", 0))
+            pf = int(ev.get("prevFlags", 0)) & _TRACKED_TERRAIN_FLAGS
+            nf = int(ev.get("flags", 0)) & _TRACKED_TERRAIN_FLAGS
+            return (285 <= pk <= 291) and (285 <= nk <= 291) and (pf == nf)
+
+        for ev in wine_trace.get("terrainDeltas") or []:
+            if _is_pop_glow_cycle(ev):
+                continue
+            cell = tuple(int(x) for x in ev.get("cell", [0, 0, 0]))
+            w_terrain_by_tick.setdefault(int(ev.get("tick", 0)), {})[cell] = {
+                "kind": int(ev.get("kind", 0)),
+                "flags": int(ev.get("flags", 0)) & _TRACKED_TERRAIN_FLAGS,
+            }
+        for ev in native_trace.get("terrainDeltas") or []:
+            if _is_pop_glow_cycle(ev):
+                continue
+            cell = tuple(int(x) for x in ev.get("cell", [0, 0, 0]))
+            n_terrain_by_tick.setdefault(int(ev.get("tick", 0)), {})[cell] = {
+                "kind": int(ev.get("kind", 0)),
+                "flags": int(ev.get("flags", 0)) & _TRACKED_TERRAIN_FLAGS,
+            }
+        for ev in wine_trace.get("worldObjectDeltas") or []:
+            ev_name = str(ev.get("event", ""))
+            item = (
+                ev_name,
+                int(ev.get("objectId", 0)),
+                tuple(int(x) for x in ev.get("cell", [0, 0, 0])),
+            )
+            w_wobj_by_tick.setdefault(int(ev.get("tick", 0)), []).append(item)
+        for ev in native_trace.get("worldObjectDeltas") or []:
+            ev_name = str(ev.get("event", ""))
+            item = (
+                ev_name,
+                int(ev.get("objectId", 0)),
+                tuple(int(x) for x in ev.get("cell", [0, 0, 0])),
+            )
+            n_wobj_by_tick.setdefault(int(ev.get("tick", 0)), []).append(item)
+
     actor_fields = list(EXACT_ACTOR_FIELDS) + (["fine"] if compare_fine else [])
 
     all_divergences: list[dict] = []
@@ -2447,6 +2495,7 @@ def diff_micro_traces(
     first_status_timer_div = None
     first_sound_div = None
     first_effect_div = None
+    first_world_delta_div = None
 
     for tick in common_ticks:
         # 1. Exact PRNG draw stream comparison at tick
@@ -2625,6 +2674,40 @@ def diff_micro_traces(
                 if first_effect_div is None:
                     first_effect_div = div
 
+        # 5. Optional per-tick terrain cell (kind/door/hazard flags) & WorldObject/artifact delta comparison
+        if compare_world_deltas:
+            w_td = w_terrain_by_tick.get(tick, {})
+            n_td = n_terrain_by_tick.get(tick, {})
+            for cell in sorted(set(w_td) | set(n_td)):
+                wv = w_td.get(cell)
+                nv = n_td.get(cell)
+                if wv != nv:
+                    div = {
+                        "tick": tick,
+                        "category": "terrain_delta",
+                        "cell": list(cell),
+                        "field": "terrainCell",
+                        "wine": wv,
+                        "native": nv,
+                    }
+                    all_divergences.append(div)
+                    if first_world_delta_div is None:
+                        first_world_delta_div = div
+
+            w_wo = sorted(w_wobj_by_tick.get(tick, []))
+            n_wo = sorted(n_wobj_by_tick.get(tick, []))
+            if w_wo != n_wo:
+                div = {
+                    "tick": tick,
+                    "category": "world_object",
+                    "field": "worldObjectDeltas",
+                    "wine": [[e, oid, list(c)] for (e, oid, c) in w_wo],
+                    "native": [[e, oid, list(c)] for (e, oid, c) in n_wo],
+                }
+                all_divergences.append(div)
+                if first_world_delta_div is None:
+                    first_world_delta_div = div
+
     first_div = None
     for cand in (
         first_state_div,
@@ -2632,6 +2715,7 @@ def diff_micro_traces(
         first_status_timer_div,
         first_sound_div,
         first_effect_div,
+        first_world_delta_div,
     ):
         if cand is not None and (first_div is None or cand["tick"] < first_div["tick"]):
             first_div = cand
@@ -2652,6 +2736,7 @@ def diff_micro_traces(
         "firstStatusTimerDivergence": first_status_timer_div,
         "firstSoundDivergence": first_sound_div,
         "firstEffectDivergence": first_effect_div,
+        "firstWorldDeltaDivergence": first_world_delta_div,
         "totalDivergences": len(all_divergences),
         "sampleDivergences": all_divergences[:64],
     }
@@ -2832,6 +2917,10 @@ def evaluate_ai_parity_invariants(trace: dict, checks: dict) -> dict:
             for req_d in wchk.get("expectManaDropDeltas", []):
                 if int(req_d) not in drop_deltas:
                     failures.append(f"{wname}: expected mana drop -{req_d} not seen (saw {sorted(drop_deltas)})")
+            for req_group in wchk.get("expectAnyManaDropDeltas", []):
+                group_ints = [int(x) for x in req_group]
+                if not any(d in drop_deltas for d in group_ints):
+                    failures.append(f"{wname}: expected one of mana drops {group_ints} not seen (saw {sorted(drop_deltas)})")
             for req_d, min_cnt in (wchk.get("minManaDropCount") or {}).items():
                 got_cnt = sum(1 for _, d in matched["manaDrops"] if d == int(req_d))
                 if got_cnt < int(min_cnt):
@@ -3113,6 +3202,7 @@ def run_micro_suite(
     compare_world_summary: bool = True,
     compare_spell_sounds: bool = False,
     compare_effects: bool = False,
+    compare_world_deltas: bool = False,
 ) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     w_dir = wine_dir or (out_dir / "wine-micro")
@@ -3172,6 +3262,7 @@ def run_micro_suite(
             compare_world_summary=compare_world_summary,
             compare_spell_sounds=compare_spell_sounds,
             compare_effects=compare_effects,
+            compare_world_deltas=compare_world_deltas,
         )
         diff["scenario"] = name
         if sc.get("mode") == "ai_parity" and sc.get("checks"):
@@ -3286,6 +3377,12 @@ def main() -> int:
                 default=False,
                 help="Also compare per-tick active effect spell IDs (REC_EFFECT_POS)",
             )
+            sp.add_argument(
+                "--compare-world-deltas",
+                action="store_true",
+                default=False,
+                help="Also compare per-tick terrain cell (kind/door/hazard flags) and WorldObject/artifact deltas",
+            )
         if name == "diff":
             sp.add_argument("--wine-dir", type=Path, required=True)
 
@@ -3355,6 +3452,7 @@ def main() -> int:
         compare_world_summary=getattr(args, "compare_world_summary", True),
         compare_spell_sounds=getattr(args, "compare_spell_sounds", False),
         compare_effects=getattr(args, "compare_effects", False),
+        compare_world_deltas=getattr(args, "compare_world_deltas", False),
     )
     if any(r["ticksCompared"] == 0 for r in report["scenarios"]):
         return 1

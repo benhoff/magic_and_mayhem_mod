@@ -1117,6 +1117,7 @@ def run_paired_case(
     compare_world_summary: bool = True,
     compare_spell_sounds: bool = False,
     compare_effects: bool = False,
+    compare_world_deltas: bool = True,
     timeout_s: int,
     out_dir: Path | None = None,
 ) -> dict:
@@ -1168,6 +1169,7 @@ def run_paired_case(
         compare_world_summary=compare_world_summary,
         compare_spell_sounds=compare_spell_sounds,
         compare_effects=compare_effects,
+        compare_world_deltas=compare_world_deltas,
     )
     diff["case"] = case.name
     diff["arena"] = case.arena
@@ -1201,6 +1203,8 @@ def main() -> int:
         sp.add_argument("--no-compare-world-summary", dest="compare_world_summary", action="store_false", default=True)
         sp.add_argument("--compare-spell-sounds", action="store_true", default=False)
         sp.add_argument("--compare-effects", action="store_true", default=False)
+        sp.add_argument("--compare-world-deltas", action="store_true", default=True)
+        sp.add_argument("--no-compare-world-deltas", dest="compare_world_deltas", action="store_false")
         if mode == "run":
             sp.add_argument("--minimize", action="store_true")
             sp.add_argument("--max-minimize-steps", type=int, default=16)
@@ -1268,6 +1272,7 @@ def main() -> int:
                 compare_world_summary=args.compare_world_summary,
                 compare_spell_sounds=args.compare_spell_sounds,
                 compare_effects=args.compare_effects,
+                compare_world_deltas=args.compare_world_deltas,
             )
             ok = bool(sd["exactMatch"]) and sd["ticksCompared"] > 0
             print(
@@ -1296,6 +1301,7 @@ def main() -> int:
             compare_world_summary=args.compare_world_summary,
             compare_spell_sounds=args.compare_spell_sounds,
             compare_effects=args.compare_effects,
+            compare_world_deltas=args.compare_world_deltas,
             timeout_s=args.timeout_s,
             out_dir=args.out / "traces",
         )
@@ -1333,6 +1339,7 @@ def main() -> int:
                     compare_world_summary=args.compare_world_summary,
                     compare_spell_sounds=args.compare_spell_sounds,
                     compare_effects=args.compare_effects,
+                    compare_world_deltas=args.compare_world_deltas,
                     timeout_s=args.timeout_s,
                     out_dir=None,
                 )

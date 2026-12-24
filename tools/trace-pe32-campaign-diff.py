@@ -238,6 +238,7 @@ def run_campaign_diff(
     compare_world_summary: bool = True,
     compare_spell_sounds: bool = False,
     compare_effects: bool = False,
+    compare_world_deltas: bool = False,
     command_script: str | None = None,
     tag_suffix: str = "",
     timeout_s: int,
@@ -306,6 +307,7 @@ def run_campaign_diff(
             compare_world_summary=compare_world_summary,
             compare_spell_sounds=compare_spell_sounds,
             compare_effects=compare_effects,
+            compare_world_deltas=compare_world_deltas,
         )
         t1 = diff_tick1_roster(w_trace, n_trace)
         evt = diff_evt_transitions(w_trace, n_trace, ticks)
@@ -327,6 +329,7 @@ def run_campaign_diff(
             "firstStatusTimerDivergence": diff.get("firstStatusTimerDivergence"),
             "firstSoundDivergence": diff.get("firstSoundDivergence"),
             "firstEffectDivergence": diff.get("firstEffectDivergence"),
+            "firstWorldDeltaDivergence": diff.get("firstWorldDeltaDivergence"),
             "totalDivergences": diff["totalDivergences"],
             "winePrngDrawsTotal": diff["winePrngDrawsTotal"],
             "nativePrngDrawsTotal": diff["nativePrngDrawsTotal"],
@@ -398,6 +401,7 @@ def main() -> int:
         sp.add_argument("--no-compare-world-summary", dest="compare_world_summary", action="store_false", default=True)
         sp.add_argument("--compare-spell-sounds", action="store_true", default=False)
         sp.add_argument("--compare-effects", action="store_true", default=False)
+        sp.add_argument("--compare-world-deltas", action="store_true", default=False)
         sp.add_argument("--out", type=Path, required=True)
         sp.add_argument("--dump-bin", type=Path, default=None)
         sp.add_argument("--nocd-dir", type=Path, default=None)
@@ -441,6 +445,7 @@ def main() -> int:
         compare_world_summary=args.compare_world_summary,
         compare_spell_sounds=args.compare_spell_sounds,
         compare_effects=args.compare_effects,
+        compare_world_deltas=args.compare_world_deltas,
         command_script=command_script,
         tag_suffix=tag_suffix,
         timeout_s=args.timeout,
