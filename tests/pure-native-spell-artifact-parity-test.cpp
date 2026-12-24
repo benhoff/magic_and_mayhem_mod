@@ -3233,6 +3233,51 @@ void testZeroHitArtifactDispatchesAndConversion(const std::filesystem::path &ins
           "activateInventoryArtifact failed on manaSprite (19)");
   require(live.continuation().native.wizards->admission.resource[0] > manaBefore,
           "manaSprite dispatch did not grant owner mana");
+  // 2b. World Mana Sprite pickup (Chaos.exe 0x00468597): stores object 19 in wizard
+  // inventory for on-demand click activation rather than wasting mana at full cap,
+  // emits 3D sound 1025 (0x401), and does NOT spawn a floating wizardPickup icon.
+  {
+    const auto wPos = live.continuation().world.creatures[0].ai.position;
+    live.mutate([&](cs::Continuation &c) {
+      if (c.native.wizards)
+        c.native.wizards->admission.resource[0] =
+            c.native.wizards->controllers[0].maximumMana * 256u;
+      cs::NativeWorldObject ms{};
+      ms.active = true;
+      ms.objectType = 19u;
+      ms.category = cs::NativeWorldObjectKind::manaArtifact;
+      ms.position = wPos;
+      ms.magnitude = 30u;
+      encounter::addWorldObject(c, ms);
+    });
+    const auto cuesBefore = encounter::simulationCues(live.continuation()).size();
+    live.step();
+    const auto &afterMs = live.continuation();
+    bool hasInvManaSprite = false;
+    for (const auto &sl : afterMs.world.creatures[0].inventory) {
+      if (sl.available && sl.kind == 19u && sl.count > 0u) {
+        hasInvManaSprite = true;
+        break;
+      }
+    }
+    require(hasInvManaSprite,
+            "0x00468597: world Mana Sprite pickup must store object 19 in wizard inventory");
+    bool played1025 = false;
+    const auto cuesAfter = encounter::simulationCues(afterMs);
+    for (std::size_t ci = cuesBefore; ci < cuesAfter.size(); ++ci) {
+      if (cuesAfter[ci].kind == encounter::SimulationCueKind::artifactAudio &&
+          cuesAfter[ci].spellOrCueId == 1025u) {
+        played1025 = true;
+        break;
+      }
+    }
+    require(played1025,
+            "0x004685cb: world Mana Sprite pickup must emit sound cue 1025 (0x401)");
+    for (const auto &pk : encounter::activeArtifactPickups(afterMs)) {
+      require(!(pk.kind == encounter::ArtifactPickupKind::wizardPickup && pk.objectType == 19u),
+              "0x004685dc: world Mana Sprite pickup must play in-place ANI_37, not wizardPickup");
+    }
+  }
 
   // 3. Holy Water (object 18): re-anchor enemy undead Skeleton & living Brownie nearby
   live.mutate([&](cs::Continuation &c) {

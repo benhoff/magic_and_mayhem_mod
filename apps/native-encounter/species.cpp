@@ -461,6 +461,9 @@ void applyLoadedSpeciesToActor(cs::Continuation &c,
   // (model::AiCreature::physical) stores IsUndead, while CreatureDef+0x54
   // (NativeCreatureType::isPhysical) stores IsPhysical.
   actor.ai.physical = sp.isUndead ? 1u : 0u;
+  // Exact Chaos.exe 0x006a652d + type * 0x5c9 (CreatureDef.BurnDamage): non-zero
+  // enables fire/hazard avoidance in coarse_route, full_segment_setup, and localHazard (beh=11).
+  actor.hazardSensitive = sp.burnDamage != 0u ? 1u : 0u;
   actor.ai.ranged = sp.rangedSpell != 0 ? 1u : 0u;
   actor.rangedDistance = sp.rangedSpell != 0 ? sp.fireRange : 0;
   actor.flag104 = sp.canFly ? 1u : 0u;

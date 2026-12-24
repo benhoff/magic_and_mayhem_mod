@@ -591,6 +591,7 @@ void pulseFireZone(ZoneTickContext &ctx) {
           std::find(ctx.ex.trailCells.begin(), ctx.ex.trailCells.end(), nextCell) ==
               ctx.ex.trailCells.end()) {
         ctx.ex.trailCells.push_back(nextCell);
+        markFireCellHazardFlags(ctx.c, nextCell);
       }
     }
   }

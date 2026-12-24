@@ -934,6 +934,8 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
     if (desc.kind == Pe32SpellHandlerKind::gooeyBlob) {
       for (const auto &tc : ex.trailCells)
         unlinkGooeyActionObject(c, profile, tc);
+    } else if (e.spell == 58u) {
+      clearFireHazardFlags(c, profile, e);
     }
     increment(s.expirations);
     e.active = false;

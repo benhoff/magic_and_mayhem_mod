@@ -36,6 +36,8 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
   pe32AnimatedTiles_.clear();
   pe32PowerPointTimers_.resetAll();
   pe32ManaSpriteSpawner_.reset(state.native.tick);
+  trackedManaSprites_.clear();
+  manaSpritesSeeded_ = false;
   powerSiteEffects_.clear();
   portalVisualStates_.clear();
   activePortalRings_.clear();

@@ -4674,7 +4674,7 @@ ObjectsMatrixSummary runObjectsArtifactsMatrixAudit(const fs::path &install,
       const auto statusOpt = arena.battle();
       const auto &cPostPickup = arena.committed();
       if (statusOpt && statusOpt->wizard.slot < cPostPickup.world.creatures.size() &&
-          kind != DK::chest && kind != DK::manaSprite && kind != DK::scroll &&
+          kind != DK::chest && kind != DK::scroll &&
           kind != DK::keyUnlock && kind != DK::campaignRelic && kind != DK::noOp) {
         const auto &inv = cPostPickup.world.creatures[statusOpt->wizard.slot].inventory;
         for (unsigned invIdx = 0u; invIdx < inv.size(); ++invIdx) {

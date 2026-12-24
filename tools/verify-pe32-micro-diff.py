@@ -2260,6 +2260,54 @@ LEVEL1_PARITY_SCENARIOS: dict[str, dict] = {
     },
 }
 
+# Full unmodified Celtic Region 2 (The Plains of Greenhenge, CelticScript2.CFG)
+# opening scenario validated side-by-side against live Chaos.exe (Difficulty 1):
+# covers startup deploys, wandering skeletons (EVENT_52..61), Hermes Mana Sprite
+# tutorial (EVENT_47), Mana Sprite pickup into inventory (EVENT_48/49), Hermes
+# storm warning (EVENT_2/3), Storm Lightning traps (EVENT_1 & EVENT_4), Fire
+# ignition/damage, and fire hazard recoil (beh=11).
+LEVEL2_PARITY_SCENARIOS: dict[str, dict] = {
+    "celtic2_opening_d1": {
+        "realm": "Celtic",
+        "regionId": 2,
+        "difficulty": 1,
+        "seed": 18,
+        "ticks": 360,
+        "customScript": None,
+        "autoDismissDialogue": True,
+        "logPrng": False,
+        "timeoutS": 115,
+        "commands": (
+            "reseed 1 18\n"
+            "move 45 0 55 17 3\n"
+            "move 130 0 49 23 4\n"
+            "move 270 0 46 25 4\n"
+        ),
+        "mode": "level1_parity",
+        "checks": {
+            "expectedTick1Actors": [
+                (0, 0, [53, 20, 3], 200, 50),
+                (3, 7, [13, 29, 7], 200, 0),
+                (1, 11, [17, 16, 9], 30, 0),
+                (1, 11, [19, 16, 9], 30, 0),
+                (2, 11, [28, 76, 4], 30, 0),
+                (2, 11, [2, 77, 3], 30, 0),
+                (2, 11, [38, 12, 3], 30, 0),
+                (2, 11, [10, 5, 4], 30, 0),
+                (2, 11, [77, 2, 3], 30, 0),
+                (2, 11, [51, 1, 3], 30, 0),
+            ],
+            "expectedCompletedEvents": [
+                1, 2, 3, 4, 6, 7, 15, 16, 47, 48, 49, 52, 53, 56, 57, 60, 61,
+            ],
+            "expectMinWanderingSkeletonsMovingB2": 6,
+            "expectCorneliusOnFire": True,
+            "expectCorneliusDamagedMaxHp": 185,
+            "expectCorneliusHazardRecoilB11": True,
+        },
+    },
+}
+
 EXACT_ACTOR_FIELDS = (
     "hp",
     "manaFp8",
@@ -2724,6 +2772,10 @@ def evaluate_level1_parity_invariants(trace: dict, checks: dict) -> dict:
     r3_min_hp: int | None = None
     r5_saw_b3 = False
     brownie_min_y: int | None = None
+    wandering_b2_slots: set[int] = set()
+    corn_saw_on_fire = False
+    corn_min_hp: int | None = None
+    corn_saw_b11 = False
 
     for snap in snaps:
         crs = snap.get("creatures") or []
@@ -2736,6 +2788,14 @@ def evaluate_level1_parity_invariants(trace: dict, checks: dict) -> dict:
             sl = int(c.get("slot", -1))
             beh = int(c.get("behavior", 0))
             hp = int(c.get("hp", 0))
+            if own == 0 and is_wizard(c):
+                corn_min_hp = hp if corn_min_hp is None else min(corn_min_hp, hp)
+                if int(c.get("statusMask", 0)) & 32:
+                    corn_saw_on_fire = True
+                if beh == 11:
+                    corn_saw_b11 = True
+            if own == 2 and sp == 11 and beh == 2:
+                wandering_b2_slots.add(sl)
             if own == 1 and is_wizard(c):
                 if cam_start_hp is None:
                     cam_start_hp = hp
@@ -2789,6 +2849,21 @@ def evaluate_level1_parity_invariants(trace: dict, checks: dict) -> dict:
             failures.append(
                 f"Brownie fled too far north (minY={brownie_min_y} < {checks['expectBrownieMinYAtLeast']})"
             )
+    if "expectMinWanderingSkeletonsMovingB2" in checks:
+        req_w = int(checks["expectMinWanderingSkeletonsMovingB2"])
+        if len(wandering_b2_slots) < req_w:
+            failures.append(
+                f"Only {len(wandering_b2_slots)} wandering skeletons entered b2 roam (expected >= {req_w})"
+            )
+    if checks.get("expectCorneliusOnFire") and not corn_saw_on_fire:
+        failures.append("Cornelius never ignited (statusMask & 32) during storm/fire walk")
+    if "expectCorneliusDamagedMaxHp" in checks:
+        if corn_min_hp is None or corn_min_hp > int(checks["expectCorneliusDamagedMaxHp"]):
+            failures.append(
+                f"Cornelius min HP {corn_min_hp} > {checks['expectCorneliusDamagedMaxHp']}"
+            )
+    if checks.get("expectCorneliusHazardRecoilB11") and not corn_saw_b11:
+        failures.append("Cornelius never entered b11 fire/hazard recoil")
 
     return {
         "passed": len(failures) == 0,
@@ -2806,6 +2881,10 @@ def evaluate_level1_parity_invariants(trace: dict, checks: dict) -> dict:
             "r3SawB13": r3_saw_b13,
             "r5SawB3": r5_saw_b3,
             "brownieMinY": brownie_min_y,
+            "wanderingSkeletonsB2": len(wandering_b2_slots),
+            "corneliusMinHp": corn_min_hp,
+            "corneliusSawOnFire": corn_saw_on_fire,
+            "corneliusSawB11": corn_saw_b11,
         },
     }
 
@@ -2817,6 +2896,8 @@ def select_micro_scenarios(raw: str | None) -> list[tuple[str, dict]]:
         return list(AI_PARITY_SCENARIOS.items())
     if raw.strip().lower() == "level1":
         return list(LEVEL1_PARITY_SCENARIOS.items())
+    if raw.strip().lower() == "level2":
+        return list(LEVEL2_PARITY_SCENARIOS.items())
     if raw.strip().lower() == "all-with-ai":
         return list(MICRO_SCENARIOS.items()) + list(AI_PARITY_SCENARIOS.items())
     if raw.strip().lower() == "all-with-level1":
@@ -2825,7 +2906,12 @@ def select_micro_scenarios(raw: str | None) -> list[tuple[str, dict]]:
             + list(AI_PARITY_SCENARIOS.items())
             + list(LEVEL1_PARITY_SCENARIOS.items())
         )
-    all_map = {**MICRO_SCENARIOS, **AI_PARITY_SCENARIOS, **LEVEL1_PARITY_SCENARIOS}
+    all_map = {
+        **MICRO_SCENARIOS,
+        **AI_PARITY_SCENARIOS,
+        **LEVEL1_PARITY_SCENARIOS,
+        **LEVEL2_PARITY_SCENARIOS,
+    }
     out = []
     for tok in raw.split(","):
         k = tok.strip()

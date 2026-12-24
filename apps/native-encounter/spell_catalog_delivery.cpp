@@ -288,7 +288,92 @@ bool activateExtendedSpellPayload(const cs::NativeWizardState &s,
   return false;
 }
 
-bool validateAndDropFireAnchor(const cs::Continuation &c, const Profile &profile,
+void markFireCellHazardFlags(cs::Continuation &c, m::Cell fc) {
+  // Exact Chaos.exe 0x0049519a..0x004951f4 (Effect::Init(0x0e) Fire):
+  // mark (fc.x, fc.y, fc.z) and (fc.x, fc.y, fc.z + 1) with map-cell hazard bit 0x10
+  // so localHazard (0x00511xxx -> beh=11), fire spread (0x0048a540), and Lightning
+  // fire de-duplication (0x0048dd2c) all observe active ground fire.
+  const auto dims = c.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0 || c.native.cells.empty())
+    return;
+  if (fc.x < 0 || fc.x >= dims.x || fc.y < 0 || fc.y >= dims.y)
+    return;
+  for (int dz = 0; dz <= 1; ++dz) {
+    const int z = fc.z + dz;
+    if (z < 0 || z >= dims.z)
+      continue;
+    const std::size_t idx =
+        (std::size_t(z) * std::size_t(dims.y) + std::size_t(fc.y)) *
+            std::size_t(dims.x) +
+        std::size_t(fc.x);
+    if (idx < c.native.cells.size())
+      c.native.cells[idx].flags |= 0x10u;
+  }
+}
+
+void clearFireHazardFlags(cs::Continuation &c, const Profile &profile,
+                          const cs::NativeWizardEffect &expiring) {
+  if (!expiring.extended || expiring.spell != 58u)
+    return;
+  const auto dims = c.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0 || c.native.cells.empty())
+    return;
+  const auto &ex = *expiring.extended;
+  auto coveredByOtherFire = [&](int x, int y, int z) -> bool {
+    if (!c.native.wizards)
+      return false;
+    for (const auto &other : c.native.wizards->effects) {
+      if (&other == &expiring || !other.active || other.spell != 58u ||
+          !other.extended ||
+          other.extended->kind != cs::NativeExtendedEffectKind::persistentZone) {
+        continue;
+      }
+      const auto &oex = *other.extended;
+      if (!oex.trailCells.empty()) {
+        for (const auto &tc : oex.trailCells) {
+          if (tc.x == x && tc.y == y && (z == tc.z || z == tc.z + 1))
+            return true;
+        }
+      } else if (oex.aim.x == x && oex.aim.y == y &&
+                 (z == oex.aim.z || z == oex.aim.z + 1)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  auto clearOne = [&](m::Cell fc) {
+    if (fc.x < 0 || fc.x >= dims.x || fc.y < 0 || fc.y >= dims.y)
+      return;
+    for (int dz = 0; dz <= 1; ++dz) {
+      const int z = fc.z + dz;
+      if (z < 0 || z >= dims.z)
+        continue;
+      if (profile.waterLevel > 0u && z < int(profile.waterLevel))
+        continue;
+      const std::size_t idx =
+          (std::size_t(z) * std::size_t(dims.y) + std::size_t(fc.y)) *
+              std::size_t(dims.x) +
+          std::size_t(fc.x);
+      if (idx >= c.native.cells.size())
+        continue;
+      const unsigned kind = c.native.cells[idx].kind;
+      if (kind < profile.native.terrain.size() &&
+          (profile.native.terrain[kind].flags_b0 & 2u) != 0u) {
+        continue;
+      }
+      if (!coveredByOtherFire(fc.x, fc.y, z))
+        c.native.cells[idx].flags &= static_cast<std::uint16_t>(~0x10u);
+    }
+  };
+  if (!ex.trailCells.empty()) {
+    for (const auto &fc : ex.trailCells)
+      clearOne(fc);
+  } else {
+    clearOne(ex.aim);
+  }
+}
+
+bool validateAndDropFireAnchor(cs::Continuation &c, const Profile &profile,
                                cs::NativeWizardEffect &e) {
   if (!e.extended)
     return true;
@@ -328,6 +413,7 @@ bool validateAndDropFireAnchor(const cs::Continuation &c, const Profile &profile
     ex.trailCells[0] = ex.aim;
   else
     ex.trailCells.push_back(ex.aim);
+  markFireCellHazardFlags(c, ex.aim);
   return true;
 }
 
@@ -440,6 +526,8 @@ bool validateTotemPlacementAndClearHazards(cs::Continuation &c, const Profile &p
     const auto &oex = *other.extended;
     if (oex.aim.x == ex.aim.x && oex.aim.y == ex.aim.y &&
         std::abs(oex.aim.z - ex.aim.z) <= 1) {
+      if (other.spell == 58u)
+        clearFireHazardFlags(c, profile, other);
       other.active = false;
       other.extended.reset();
     }

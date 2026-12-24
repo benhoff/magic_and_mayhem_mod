@@ -163,6 +163,8 @@ void applyDisenchantImpl(cs::Continuation &c, const Profile &profile,
            k == cs::NativeExtendedEffectKind::totem ||
            k == cs::NativeExtendedEffectKind::bombardment) &&
           withinRadius(other.extended->aim, center, radius, c.world.dimensions)) {
+        if (other.spell == 58u)
+          clearFireHazardFlags(c, profile, other);
         other.active = false;
         other.extended.reset();
         anyDispelled = true;

@@ -274,16 +274,27 @@ bool Combat::deliverItemToWizard(m::AutonomousCreature &wiz, unsigned objectType
     return true;
   }
   if (kind == game::Pe32ObjectDispatchKind::manaSprite) {
+    // Exact Chaos.exe Switch 1 case 1 (0x00468597..0x0046867f):
+    // Mana Sprite (object 19) is stored in the wizard's inventory (+0x17c via 0x005097b0)
+    // so it appears in the spell/artifact list for on-demand +Data1 mana restoration
+    // (matching CelticScript2 EVENT_48), plays 3D sound 0x401 (1025), and triggers
+    // in-place [ANI_37] dissipation on the world object (no floating wizardPickup icon).
     const unsigned manaAmt =
         magnitude > 0u
             ? magnitude
             : (artSpec && artSpec->manaRestore > 0 ? unsigned(artSpec->manaRestore) : 30u);
-    grantOwnerMana(wiz.ai.owner, manaAmt, spellGrant);
-    if (spawnVisual) {
-      spawnArtifactPickupEffect(ArtifactPickupKind::wizardPickup, 19u,
-                                manaAmt, spellGrant, 1u, wiz.ai.slot,
-                                wiz.ai.slot, wiz.ai.owner);
-    }
+    if (!addToInventory(wiz, 19u, manaAmt, 1u))
+      return false;
+    if (spellGrant > 0u)
+      grantOwnerMana(wiz.ai.owner, 0u, spellGrant);
+    SimulationAudioCue cue;
+    cue.tick = c.native.tick;
+    cue.kind = SimulationCueKind::artifactAudio;
+    cue.spellOrCueId = 1025u; // Exact Chaos.exe 0x004685cb PlaySound3D(0x401)
+    cue.actorSlot = wiz.ai.slot;
+    cue.auxArg = 0u;
+    cue.position = wiz.ai.position;
+    recordSimulationCue(c, cue);
     return true;
   }
   if (kind == game::Pe32ObjectDispatchKind::campaignRelic) {

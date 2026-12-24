@@ -263,6 +263,7 @@ void populateWizardsAndSpellbooks(DecodedRealmBattleInputs &d, Profile &p) {
     a.ai.bravery = wizBravery;
     // Exact Chaos.exe 0x00502f41..0x00502f67: actor+0xf8 (ai.physical) is IsUndead.
     a.ai.physical = 0u;
+    a.hazardSensitive = p.native.types[0].burnDamage != 0u ? 1u : 0u;
     a.configFlags |= 4u;
     a.ai.hth = hth0;
     a.ai.enemyRadius = enemy0;

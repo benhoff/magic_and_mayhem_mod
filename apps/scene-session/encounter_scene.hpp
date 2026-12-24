@@ -331,6 +331,8 @@ class EncounterScene {
     std::optional<reconstruction::NoCdAnimationController> teleportController;
   };
   std::map<std::uint64_t, ActiveArtifactPickupVisual> activePickupVisuals_;
+  std::map<unsigned, game::Point> trackedManaSprites_;
+  bool manaSpritesSeeded_ = false;
   std::uint32_t nextPickupVisualSlot_ = 30000u;
   std::set<unsigned> authenticSpellIds_;
   std::vector<ActiveTransientEffect> transientEffects_;

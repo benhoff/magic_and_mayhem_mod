@@ -873,14 +873,20 @@ bool Combat::isCellHazardous(const m::AutonomousCreature &a, m::Cell pt) const {
         const auto &cell = c.native.cells[idx];
         if ((cell.flags & 0x10u) != 0u)
           return true;
-        if (z == pt.z && !a.ai.flying && !a.protection8c9 &&
+        if (!(c.native.wizards && c.native.wizards->economy.originalRules) &&
+            z == pt.z && !a.ai.flying && !a.protection8c9 &&
             cell.kind < p->native.terrain.size() &&
             (p->native.terrain[cell.kind].flags_b0 & 2u) != 0u)
           return true;
       }
     }
   }
-  if (c.native.wizards) {
+  // Exact Chaos.exe 0x00522f50 (Creature::IsCellHazardous):
+  // Tests ONLY map cell flags bit 0x10 across the creature's width x width footprint at
+  // z and z - 1 (burning SPELL_58 Fire tiles mark 0x10 via markFireCellHazardFlags).
+  // Do NOT treat Gooey Blob (33), Storm Lightning anchor (88), or other spell radii as
+  // 0x00522f50 fire hazards in originalRules mode.
+  if (c.native.wizards && !c.native.wizards->economy.originalRules) {
     const bool undead =
         a.ai.type < p->native.types.size() && p->native.types[a.ai.type].isUndead;
     for (const auto &ef : c.native.wizards->effects) {

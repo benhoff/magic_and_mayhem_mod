@@ -382,8 +382,11 @@ bool initCastDeliveryFlight(const cs::Continuation &c,
                             bool useOriginCell = false);
 bool activateExtendedSpellPayload(const cs::NativeWizardState &s,
                                   cs::NativeWizardEffect &e);
-bool validateAndDropFireAnchor(const cs::Continuation &c, const Profile &profile,
+bool validateAndDropFireAnchor(cs::Continuation &c, const Profile &profile,
                                cs::NativeWizardEffect &e);
+void markFireCellHazardFlags(cs::Continuation &c, m::Cell fc);
+void clearFireHazardFlags(cs::Continuation &c, const Profile &profile,
+                          const cs::NativeWizardEffect &expiring);
 // Exact Chaos.exe 0x004906f0 (placement headroom 6/7/8, stacking [0x14d..0x16e],
 // creature/z=0 guards -> mana refund on fail) + 0x0048fdd0 (cancels overlapping
 // Fire / Gooey Blob at totem cell on valid placement).

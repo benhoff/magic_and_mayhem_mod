@@ -391,6 +391,7 @@ bool CampaignMissionSession::initializeDeployedActor(
     actor.specialVision = 0u;
     actor.ai.flying = 0;
     actor.ai.physical = 0u;
+    actor.hazardSensitive = wizDef.burnDamage != 0u ? 1u : 0u;
     actor.ai.ranged = wizTemplate.ai.ranged;
     actor.ai.bravery = wizTemplate.ai.bravery;
     actor.ai.hth = existingControllerSlot ? preservedHth : wizTemplate.ai.hth;

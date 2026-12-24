@@ -517,17 +517,12 @@ void Combat::runStrategicCreatureWork(m::AutonomousCreature &a) {
   sv.legal = [&geom](const m::AutonomousCreature &actor, m::Cell cell) {
     return geom.legal(actor, cell);
   };
-  sv.water = [this, dims](const m::AutonomousCreature &, m::Cell cell) {
-    if (cell.x < 0 || cell.x >= dims.x || cell.y < 0 || cell.y >= dims.y ||
-        cell.z < 0 || cell.z >= dims.z)
-      return false;
-    const auto kind =
-        c.native.cells
-            .at((std::size_t(cell.z) * std::size_t(dims.y) + std::size_t(cell.y)) *
-                    std::size_t(dims.x) +
-                std::size_t(cell.x))
-            .kind;
-    return kind != 0u && (p->native.terrain.at(kind).flags_b0 & 2u) != 0u;
+  sv.water = [&geom](const m::AutonomousCreature &actor, m::Cell cell) {
+    // Exact Chaos.exe 0x00523a9b..0x00523b3c -> 0x00414890 -> 0x004f4330:
+    // chooseRoamRegion's predicate tests whether the candidate cell has supported
+    // ground (roamKind 1 = land roam, roamKind 2 = airborne !ground above waterline,
+    // roamKind 3 = supported underwater cell below waterline).
+    return geom.ground(actor, cell);
   };
 
   const auto choice = m::chooseRoamRegion(a, exec, c.world, env, sv);

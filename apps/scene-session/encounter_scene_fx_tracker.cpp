@@ -90,6 +90,50 @@ void EncounterScene::advanceActivePrintFx(const command_session::Continuation &s
 
 void EncounterScene::syncArtifactPickupVisuals(const command_session::Continuation &state,
                                                std::uint32_t dt) {
+  // Exact Chaos.exe 0x004685dc -> 0x00543ee0(obj, 0x25): when a Mana Sprite (object 19)
+  // is collected, it plays [ANI_37] (EFFECTS1 seq 11, SpritePrinter = TRANSPARENT) in
+  // place at the Mana Sprite's tile rather than floating an inventory-pickup icon.
+  {
+    const auto &dims0 = state.world.dimensions;
+    const int maxFx0 = std::max(0, dims0.x * 32 - 1);
+    const int maxFy0 = std::max(0, dims0.y * 32 - 1);
+    const int maxFz0 = std::max(0, dims0.z * 16 - 1);
+    std::map<unsigned, game::Point> currentManaSprites;
+    for (const auto &obj : state.native.worldObjects) {
+      if (obj.active && obj.objectType == 19u) {
+        currentManaSprites.emplace(
+            obj.id, game::Point{obj.position.x, obj.position.y, obj.position.z});
+      }
+    }
+    if (manaSpritesSeeded_ && 37u < effectAniRecipes_.size() &&
+        !effectAniRecipes_[37u].records.empty()) {
+      for (const auto &[objId, cell] : trackedManaSprites_) {
+        if (currentManaSprites.find(objId) != currentManaSprites.end())
+          continue;
+        ActiveTransientEffect eff;
+        eff.slotId = nextTransientEffectSlot_++;
+        eff.generation = 1u;
+        eff.effectType = 37u; // [ANI_37] Mana Sprite collect dissipate
+        eff.aniOrdinal = 37u;
+        eff.cell = cell;
+        eff.fine = {
+            std::clamp(cell.x * 32 + 16, 0, maxFx0),
+            std::clamp(cell.y * 32 + 16, 0, maxFy0),
+            std::clamp(cell.z * 16 + 8, 0, maxFz0)};
+        eff.ageTicks = 0u;
+        eff.maxTicks = 28u;
+        eff.emitLight = true;
+        eff.lightColor = render::Rgb8{140, 220, 255};
+        eff.controller.emplace(effectAniRecipes_[37u].records);
+        eff.controller->start(false);
+        (void)eff.controller->tick();
+        transientEffects_.push_back(std::move(eff));
+      }
+    }
+    trackedManaSprites_ = std::move(currentManaSprites);
+    manaSpritesSeeded_ = true;
+  }
+
   // Sync authentic Chaos.exe artifact pickup / eat / teleport-to-wizard visual controllers
   // (Effects6 Data1 pickup seq, Effects6 171+foodId eat seq, Effects5 seq 3 teleport sparkle).
   const auto activePickups = encounter::activeArtifactPickups(state);
