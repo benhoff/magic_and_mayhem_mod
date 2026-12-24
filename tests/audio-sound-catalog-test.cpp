@@ -802,14 +802,20 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
                 cat.spellSoundId(41u, mnm::audio::SpellSoundPhase::pe32Cast) == 749,
             "SpellSoundPhase::pe32Cast resolves authoritative PE32 cast ID");
 
-    // Verify missing PE32 sound ID 1024 ('Creature shatter'):
-    // raw Sounds.ini lookup is empty; native fallback aliases to 1023 ('Creature explode');
-    // strict PE32 fallback maps to 410 ('Generic impact').
+    // Verify missing PE32 sound ID 1024 ('Creature shatter', RBF-04) and
+    // missing Stream.wav sound ID 1016 ('Stream', RBF-13):
+    // raw Sounds.ini lookup is empty; native fallback aliases to 1023 / 1021;
+    // strict PE32 fallback maps both to 410 ('Generic impact').
     require(!cat.resolveSoundId(1024).has_value(), "1024 absent in raw Sounds.ini lookup");
     require(cat.resolveSoundIdWithPe32Fallback(1024) == 1023,
-            "Native fix aliases missing ID 1024 ('Creature shatter') -> 1023 ('Creature explode')");
+            "RBF-04 native fix aliases missing ID 1024 ('Creature shatter') -> 1023 ('Creature explode')");
     require(cat.resolveSoundIdWithPe32Fallback(1024, 0, true) == 410,
-            "Strict PE32 fallback maps missing ID 1024 -> 410 ('Generic impact')");
+            "RBF-04 strict PE32 fallback maps missing ID 1024 -> 410 ('Generic impact')");
+    require(!cat.resolveSoundId(1016).has_value(), "1016 ('Stream') unplayable in raw Sounds.ini lookup");
+    require(cat.resolveSoundIdWithPe32Fallback(1016) == 1021,
+            "RBF-13 native fix aliases missing ID 1016 ('Stream') -> 1021 ('Water')");
+    require(cat.resolveSoundIdWithPe32Fallback(1016, 0, true) == 410,
+            "RBF-13 strict PE32 fallback maps missing ID 1016 -> 410 ('Generic impact')");
 
     // Verify exact PE32 distance attenuation, FOW muffling, rotation projection & +/-3333 pan.
     require(mnm::audio::pe32DistanceVolumeMb(0, 60) == 0 &&

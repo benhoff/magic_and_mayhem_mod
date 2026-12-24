@@ -294,10 +294,13 @@ public:
     const SoundEntry* entry(std::int32_t soundId) const;
     std::optional<std::int32_t> resolveSoundId(std::int32_t soundId,
                                                std::uint32_t selectionSeed = 0) const;
-    // INTENTIONAL NATIVE FIX (RBF-04, see docs/retail-bug-fixes.md):
-    // When strictPe32Fallback=false (native default), missing commented-out ID 1024
-    // ('Creature shatter', 0x00513ece) maps to 1023 ('Creature explode') if playable
-    // before falling back to 410 ('Generic impact').
+    // INTENTIONAL NATIVE FIX (RBF-04 & RBF-13, see docs/retail-bug-fixes.md):
+    // When strictPe32Fallback=false (native default):
+    // - RBF-04: missing commented-out ID 1024 ('Creature shatter', 0x00513ece)
+    //   maps to 1023 ('Creature explode') when playable.
+    // - RBF-13: unplayable ID 1016 ('Stream', missing Stream.wav on retail CD)
+    //   maps to 1021 ('Water') when playable.
+    // Pass strictPe32Fallback=true for raw PE32 410 ('Generic impact') fallback.
     std::optional<std::int32_t> resolveSoundIdWithPe32Fallback(
         std::int32_t soundId,
         std::uint32_t selectionSeed = 0,

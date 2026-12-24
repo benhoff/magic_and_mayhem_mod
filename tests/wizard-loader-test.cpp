@@ -107,5 +107,24 @@ int main() try {
                   demo.magicItems[2] == 17 && demo.magicItems[3] == -1,
               "G03 demo-mode restricts magic items to {1,2,3,4,17}");
     }
+
+    // RBF-09: Medieval164.wzd Dinas Emrys Lucan -> UndeadLucan (strictPe32V1000Data preserves Lucan)
+    {
+        const std::string med164 =
+            "[GENERAL]\nName = \"Lucan\"\nMaxHealth = 1000\nMaxMana = 250\n"
+            "DifficultyModifier = 0\nOccupyPowerPoint = 105\nWizardAnimFile = Lucan\n";
+        const auto fixed = good(decodeWizard(text(med164)));
+        check(fixed.stats.name == "UndeadLucan",
+              "RBF-09 native default renames Medieval164 Lucan -> UndeadLucan");
+        const auto strict = good(decodeWizard(text(med164), {}, /*strictPe32V1000Data=*/true));
+        check(strict.stats.name == "Lucan",
+              "RBF-09 strictPe32V1000Data preserves unpatched v1.000 Lucan");
+        // Other Lucan WZDs (e.g. Medieval82.wzd) must NOT be renamed.
+        const std::string otherLucan =
+            "[GENERAL]\nName = \"Lucan\"\nMaxHealth = 890\nMaxMana = 0\n"
+            "DifficultyModifier = 0\nOccupyPowerPoint = 120\nWizardAnimFile = Lucan\n";
+        check(good(decodeWizard(text(otherLucan))).stats.name == "Lucan",
+              "RBF-09 leaves non-Dinas Emrys Lucan WZDs untouched");
+    }
     std::cout<<"Wizard loader fixtures passed\n";return 0;
 } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}

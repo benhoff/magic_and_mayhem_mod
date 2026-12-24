@@ -293,12 +293,19 @@ using ScenarioResult = std::variant<T, ScenarioError>;
 // Read-only owned parser for installed *Script*.CFG event definitions.
 // Preserves all raw fields, handles multi-line Speech/Comment continuations,
 // and records shipped authoring anomalies/typos in diagnostics without executing scripts.
+// INTENTIONAL NATIVE FIX (RBF-09, RBF-10, RBF-11, RBF-12, see docs/retail-bug-fixes.md):
+// When strictPe32V1000Data=false (native default), applies official UK SP1
+// script bug fixes (Dinas Emrys UndeadLucan, allied Temporary=True, Carbonek
+// Overlord portal RangeFromCharacter=0) and Carleon MV26 Door EVT area repair.
+// Pass strictPe32V1000Data=true for unpatched v1.000 oracle parity.
 ScenarioResult<ScenarioScript> decodeScenarioScript(
     const std::vector<std::uint8_t>& bytes,
-    const ScenarioScriptLimits& limits = {});
+    const ScenarioScriptLimits& limits = {},
+    bool strictPe32V1000Data = false);
 ScenarioResult<ScenarioScript> loadScenarioScript(
     AssetFile& file,
-    const ScenarioScriptLimits& limits = {});
+    const ScenarioScriptLimits& limits = {},
+    bool strictPe32V1000Data = false);
 
 struct ScenarioLocationRef {
     std::uint32_t eventId = 0;
@@ -400,12 +407,18 @@ struct RealmScenarioCatalog {
     std::vector<ScenarioDiagnostic> diagnostics;
 };
 
+// INTENTIONAL NATIVE FIX (RBF-09, see docs/retail-bug-fixes.md):
+// When strictPe32V1000Data=false (native default), Medieval.cfg [REGION16]
+// (Dinas Emrys) Army_3 is normalized from "Lucan" to SP1's "UndeadLucan".
+// Pass strictPe32V1000Data=true for unpatched v1.000 oracle parity.
 ScenarioResult<RealmScenarioCatalog> decodeRealmScenarioCatalog(
     const std::vector<std::uint8_t>& bytes,
-    const ScenarioScriptLimits& limits = {});
+    const ScenarioScriptLimits& limits = {},
+    bool strictPe32V1000Data = false);
 ScenarioResult<RealmScenarioCatalog> loadRealmScenarioCatalog(
     AssetFile& file,
-    const ScenarioScriptLimits& limits = {});
+    const ScenarioScriptLimits& limits = {},
+    bool strictPe32V1000Data = false);
 
 // Read-only semantic view over decoded MpsPlacement / MpsAsset records.
 // Leaves assets/mps.{hpp,cpp} unchanged while exposing kind 6 (Place of Power)

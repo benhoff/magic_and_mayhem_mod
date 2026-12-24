@@ -65,8 +65,15 @@ struct WizardLimits {
         maximumIndex=65535, stringBytes=1024;
 };
 using WizardResult = PersistenceResult<WizardDefinition>;
-WizardResult decodeWizard(const Bytes&, const WizardLimits& = {});
-WizardResult loadWizard(AssetFile&, const WizardLimits& = {});
+// INTENTIONAL NATIVE FIX (RBF-09, see docs/retail-bug-fixes.md):
+// When strictPe32V1000Data=false (native default), unpatched v1.000
+// Wizards/Medieval164.wzd (Dinas Emrys) has its Name normalized from "Lucan"
+// to official UK SP1's "UndeadLucan". Pass strictPe32V1000Data=true for
+// raw v1.000 oracle parity.
+WizardResult decodeWizard(const Bytes&, const WizardLimits& = {},
+                          bool strictPe32V1000Data = false);
+WizardResult loadWizard(AssetFile&, const WizardLimits& = {},
+                        bool strictPe32V1000Data = false);
 // Normalize a decoded WizardDefinition with exact Chaos.exe 0x00590c10 guards:
 // non-zero stat overwrites, optional demo allowlist, 25-slot deduped magic items,
 // 42-slot START_OBJECTS cap, ACTION_01..10 Valid=TRUE gating, *17 wait ticks,

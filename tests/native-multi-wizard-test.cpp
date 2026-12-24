@@ -551,14 +551,15 @@ void testSevenWizardCampaignMissions(const std::filesystem::path &installRoot) {
             "Medieval REGION16 initialized all 7 simultaneous wizard controllers");
     require(loaded.missionConfig.playerName == "Cornelius",
             "Medieval REGION16 player is Cornelius");
-    // Verify authentic Boss/Ally stats from Medieval161..166.wzd:
+    // Verify authentic Boss/Ally stats from Medieval161..166.wzd
+    // (RBF-09 applies SP1's UndeadLucan rename to Medieval164.wzd / REGION16 Army_3):
     require(loaded.profile.allWizardNames[1] == "ChaosOverlord" &&
                 loaded.profile.initial.world.creatures[1].ai.maximumHealth == 2000u &&
                 loaded.profile.allWizardNames[2] == "NeutralOverlord" &&
                 loaded.profile.initial.world.creatures[2].ai.maximumHealth == 2500u &&
                 loaded.profile.allWizardNames[3] == "LawOverlord" &&
                 loaded.profile.initial.world.creatures[3].ai.maximumHealth == 3000u &&
-                loaded.profile.allWizardNames[4] == "Lucan" &&
+                loaded.profile.allWizardNames[4] == "UndeadLucan" &&
                 loaded.profile.allWizardNames[5] == "Ariadne" &&
                 loaded.profile.allWizardNames[6] == "Percival",
             "Medieval REGION16 loaded all 6 authentic NPC wizards with exact HP");
@@ -568,7 +569,7 @@ void testSevenWizardCampaignMissions(const std::filesystem::path &installRoot) {
                 mission.ownerForArmy("ChaosOverlord") == 1 &&
                 mission.ownerForArmy("NeutralOverlord") == 2 &&
                 mission.ownerForArmy("LawOverlord") == 3 &&
-                mission.ownerForArmy("Lucan") == 4 &&
+                mission.ownerForArmy("UndeadLucan") == 4 &&
                 mission.ownerForArmy("Ariadne") == 5 &&
                 mission.ownerForArmy("Percival") == 6 &&
                 mission.ownerForArmy("Wandering") == 7,

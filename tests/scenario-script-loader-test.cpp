@@ -436,8 +436,105 @@ void testInstalledCorpus(const std::filesystem::path& installRoot) {
 
     require(scriptFiles == 60 && totalEvents == 4055, "installed script corpus counts");
     require(unrecognizedKeys == 0, "every installed script key is recognized");
-    require(totalLocRefs == 2624 && resolvedLocRefs == 2612,
-            "installed EVT cross-reference counts");
+    // INTENTIONAL NATIVE FIX (RBF-12): remapping MedievalScript14 EVENT_114
+    // (MV26 Door Trigger 1 / MV26 Door 1 -> MV26 Door Trigger / MV26 Door)
+    // raises resolved EVT location refs from 2612 (v1.000) to 2614.
+    require(totalLocRefs == 2624 && resolvedLocRefs == 2614,
+            "installed EVT cross-reference counts (native RBF-12 fixed)");
+
+    // Verify RBF-09, RBF-10, RBF-11, RBF-12 on installed scripts in both native
+    // default mode and strictPe32V1000Data=true oracle parity mode.
+    auto loadInstalledScript = [&](const char* rel, bool strict) {
+        auto opened = store.open(rel);
+        require(std::holds_alternative<std::unique_ptr<AssetFile>>(opened), "open script");
+        auto decoded = loadScenarioScript(*std::get<std::unique_ptr<AssetFile>>(opened), {}, strict);
+        require(std::holds_alternative<ScenarioScript>(decoded), "decode script");
+        return std::get<ScenarioScript>(std::move(decoded));
+    };
+    auto findEv = [](const ScenarioScript& s, std::uint32_t id) -> const ScenarioEvent& {
+        for (const auto& ev : s.events) {
+            if (ev.id == id)
+                return ev;
+        }
+        throw std::runtime_error("missing expected event id");
+    };
+
+    // RBF-09: Dinas Emrys MedievalScript16 Lucan -> UndeadLucan (preserving Portrait/SpeakerName)
+    {
+        const auto fixed = loadInstalledScript("Realms/Medieval/MedievalScript16.CFG", false);
+        const auto strict = loadInstalledScript("Realms/Medieval/MedievalScript16.CFG", true);
+        require(findEv(fixed, 73).deployment.deployedCharacter == std::string("UndeadLucan") &&
+                    findEv(fixed, 73).deployment.deployedArmy == std::string("UndeadLucan") &&
+                    findEv(fixed, 74).diplomacy.diplomacyArmy == std::string("UndeadLucan") &&
+                    findEv(fixed, 76).dialogue.speakingCharacter == std::string("UndeadLucan") &&
+                    findEv(fixed, 76).dialogue.portrait == std::string("Lucan") &&
+                    findEv(fixed, 76).dialogue.speakerName == std::string("Lucan") &&
+                    findEv(fixed, 113).conditions.dependentCharacter == std::string("UndeadLucan") &&
+                    findEv(fixed, 113).dialogue.speakingCharacter == std::string("UndeadLucan") &&
+                    findEv(fixed, 120).diplomacy.diplomacyArmy == std::string("UndeadLucan") &&
+                    findEv(fixed, 130).dialogue.speakingCharacter == std::string("UndeadLucan") &&
+                    findEv(fixed, 134).diplomacy.diplomacyArmy == std::string("UndeadLucan"),
+                "RBF-09 native default applies SP1 UndeadLucan rename to MedievalScript16");
+        require(findEv(strict, 73).deployment.deployedCharacter == std::string("Lucan") &&
+                    findEv(strict, 120).diplomacy.diplomacyArmy == std::string("Lucan"),
+                "RBF-09 strictPe32V1000Data preserves unpatched v1.000 Lucan");
+    }
+
+    // RBF-10 & RBF-11: Carbonek MedievalScript8 Ariadne Temporary=True, Lucan preserved,
+    // Overlord death portal EVENT_84 RangeFromCharacter=0.
+    {
+        const auto fixed = loadInstalledScript("Realms/Medieval/MedievalScript8.CFG", false);
+        const auto strict = loadInstalledScript("Realms/Medieval/MedievalScript8.CFG", true);
+        require(findEv(fixed, 1).deployment.temporary == true,
+                "RBF-10 MedievalScript8 EVENT_1 Ariadne marked Temporary=True");
+        require(!findEv(fixed, 2).deployment.temporary.has_value(),
+                "RBF-10 MedievalScript8 EVENT_2 Lucan kept non-temporary for story death");
+        require(findEv(fixed, 84).conditions.rangeFromCharacter == std::string("0"),
+                "RBF-11 MedievalScript8 EVENT_84 portal RangeFromCharacter=0");
+        require(!findEv(strict, 1).deployment.temporary.has_value() &&
+                    findEv(strict, 84).conditions.rangeFromCharacter == std::string("10"),
+                "RBF-10/11 strictPe32V1000Data preserves v1.000 MedievalScript8");
+    }
+
+    // RBF-10: GreekScript11, MedievalScript1/6/9/14/15 Temporary=True + MedievalScript14 EVENT_88 preserved
+    {
+        const auto g11 = loadInstalledScript("Realms/Greek/GreekScript11.CFG", false);
+        require(findEv(g11, 1).deployment.temporary == true &&
+                    findEv(g11, 2).deployment.temporary == true,
+                "RBF-10 GreekScript11 Lucan & Ariadne Temporary=True");
+        const auto m6 = loadInstalledScript("Realms/Medieval/MedievalScript6.CFG", false);
+        require(findEv(m6, 1).deployment.temporary == true,
+                "RBF-10 MedievalScript6 Ariadne Temporary=True");
+        const auto m9 = loadInstalledScript("Realms/Medieval/MedievalScript9.CFG", false);
+        require(findEv(m9, 1).deployment.temporary == true &&
+                    findEv(m9, 2).deployment.temporary == true &&
+                    findEv(m9, 29).deployment.temporary == true,
+                "RBF-10 MedievalScript9 Ariadne EVENT_1/2/29 Temporary=True");
+    }
+
+    // RBF-10 & RBF-12: Carleon MedievalScript14 Temporary=True + MV26 Door EVT remap
+    {
+        const auto fixed = loadInstalledScript("Realms/Medieval/MedievalScript14.CFG", false);
+        const auto strict = loadInstalledScript("Realms/Medieval/MedievalScript14.CFG", true);
+        require(findEv(fixed, 1).deployment.temporary == true &&
+                    findEv(fixed, 2).deployment.temporary == true &&
+                    findEv(fixed, 5).deployment.temporary == true &&
+                    findEv(fixed, 59).deployment.temporary == true &&
+                    !findEv(fixed, 88).deployment.temporary.has_value(),
+                "RBF-10 MedievalScript14 Ariadne Temporary=True while EVENT_88 kill preserved");
+        require(findEv(fixed, 114).conditions.dependentLocation == std::string("MV26 Door Trigger") &&
+                    findEv(fixed, 114).trap.trapTargetLocation == std::string("MV26 Door") &&
+                    !findEv(fixed, 115).valid,
+                "RBF-12 MedievalScript14 EVENT_114 remapped to MV26 Door EVT names & EVENT_115 disabled");
+        require(findEv(strict, 114).conditions.dependentLocation == std::string("MV26 Door Trigger 1") &&
+                    findEv(strict, 114).trap.trapTargetLocation == std::string("MV26 Door 1") &&
+                    findEv(strict, 115).valid,
+                "RBF-12 strictPe32V1000Data preserves v1.000 MV26 Door refs");
+        const auto strictXref = crossCheckScenarioLocations(strict, allEvts);
+        const auto fixedXref = crossCheckScenarioLocations(fixed, allEvts);
+        require(fixedXref.resolvedRefs == strictXref.resolvedRefs + 2,
+                "RBF-12 fixes 2 unresolved MV26 Door EVT refs in MedievalScript14");
+    }
 
     const char* realmCfgs[] = {
         "Realms/Celtic/Celtic.cfg",
@@ -461,6 +558,32 @@ void testInstalledCorpus(const std::filesystem::path& installRoot) {
             totalArmies += r.armies.size();
     }
     require(totalRegions == 85 && totalArmies == 203, "installed realm catalog counts");
+
+    // RBF-09: Medieval.cfg REGION16 Army_3 Lucan -> UndeadLucan (strictPe32V1000Data preserves Lucan)
+    {
+        auto openMed = store.open("Realms/Medieval/Medieval.cfg");
+        require(std::holds_alternative<std::unique_ptr<AssetFile>>(openMed), "open Medieval.cfg");
+        const auto fixedMed = std::get<RealmScenarioCatalog>(
+            loadRealmScenarioCatalog(*std::get<std::unique_ptr<AssetFile>>(openMed), {}, false));
+        auto openMed2 = store.open("Realms/Medieval/Medieval.cfg");
+        const auto strictMed = std::get<RealmScenarioCatalog>(
+            loadRealmScenarioCatalog(*std::get<std::unique_ptr<AssetFile>>(openMed2), {}, true));
+        auto army3Name = [](const RealmScenarioCatalog& c) -> std::string {
+            for (const auto& r : c.regions) {
+                if (r.id == 16) {
+                    for (const auto& a : r.armies) {
+                        if (a.index == 3)
+                            return a.name;
+                    }
+                }
+            }
+            return {};
+        };
+        require(army3Name(fixedMed) == "UndeadLucan",
+                "RBF-09 Medieval.cfg REGION16 Army_3 normalized to UndeadLucan");
+        require(army3Name(strictMed) == "Lucan",
+                "RBF-09 strictPe32V1000Data preserves v1.000 Medieval.cfg REGION16 Army_3=Lucan");
+    }
 }
 
 void testPe32ValidateEvent00560eb0() {

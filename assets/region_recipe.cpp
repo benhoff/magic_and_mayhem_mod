@@ -18,7 +18,7 @@ struct List {
 };
 }
 std::string regionSectionPath(const RegionRecipe& r,std::uint32_t section){std::ostringstream s;s<<r.path<<'/'<<r.prefix<<std::setfill('0')<<std::setw(2)<<section<<".map";return s.str();}
-PersistenceResult<std::vector<RegionRecipe>> decodeRegionRecipes(const Bytes& input,const PersistenceLimits& limits){
+PersistenceResult<std::vector<RegionRecipe>> decodeRegionRecipes(const Bytes& input,const PersistenceLimits& limits,bool strictPe32V1000Data){
  return guarded<std::vector<RegionRecipe>>([&]{
   cap(input.size(),limits.inputBytes);Bytes bytes=input;
   cap(bytes.size(),limits.decodedBytes);if(std::find(bytes.begin(),bytes.end(),0)!=bytes.end())fail(PersistenceErrorCode::malformedData,0,"NUL in region CFG");
@@ -45,17 +45,29 @@ PersistenceResult<std::vector<RegionRecipe>> decodeRegionRecipes(const Bytes& in
     cap(r.specific.size()+1,50);r.specific.push_back({unsigned(id),rotation,x,y});
    }
    const auto random=f.count("random")?f.at("random"):std::string{};List q{random};if(!q.end()){q.token('(');while(true){const auto id=q.number();q.token('_');const auto n=q.number();if(id<0 || id>99 || n<1 || n>999)fail(PersistenceErrorCode::malformedData,0,"Region random fields");cap(r.random.size()+1,50);r.random.push_back({unsigned(id),unsigned(n)});q.ws();if(q.at<random.size() && random[q.at]==','){q.token(',');continue;}q.token(')');break;}if(!q.end())fail(PersistenceErrorCode::malformedData,0,"Region random trailing bytes");}
+   // INTENTIONAL NATIVE FIX (RBF-11, see docs/retail-bug-fixes.md):
+   // Official UK SP1 (v1.100) pins Greek.cfg [REGION5] (Parnassus) sections
+   // 02 and 14 to (02,3,1,1) and (14,2,3,1) instead of unplaced (-1,-1,-1).
+   if(!strictPe32V1000Data &&
+      r.id==5 && r.name=="Parnassus." && r.prefix=="GMsec" &&
+      r.columns==4 && r.rows==4 && r.specific.size()==3 &&
+      r.specific[0].section==2 && r.specific[0].rotation==-1 && r.specific[0].column==-1 && r.specific[0].row==-1 &&
+      r.specific[1].section==3 && r.specific[1].rotation==-1 && r.specific[1].column==-1 && r.specific[1].row==-1 &&
+      r.specific[2].section==14 && r.specific[2].rotation==-1 && r.specific[2].column==-1 && r.specific[2].row==-1){
+    r.specific[0]={2u,3,1,1};
+    r.specific[2]={14u,2,3,1};
+   }
    result.push_back(std::move(r));
   }
   if(result.empty())fail(PersistenceErrorCode::malformedData,0,"No region recipes");
   return result;
  });
 }
-PersistenceResult<std::vector<RegionRecipe>> loadRegionRecipes(AssetFile& file,bool packed,const PersistenceLimits& limits){
+PersistenceResult<std::vector<RegionRecipe>> loadRegionRecipes(AssetFile& file,bool packed,const PersistenceLimits& limits,bool strictPe32V1000Data){
  return persistence_detail::load<std::vector<RegionRecipe>>(file,limits,[&](const Bytes& bytes)->PersistenceResult<std::vector<RegionRecipe>>{
-  if(!packed)return decodeRegionRecipes(bytes,limits);
+  if(!packed)return decodeRegionRecipes(bytes,limits,strictPe32V1000Data);
   auto r=decodePackedContainer(bytes,limits);if(auto* e=std::get_if<PersistenceError>(&r))return *e;
-  return decodeRegionRecipes(std::get<PackedContainer>(r).decoded,limits);
+  return decodeRegionRecipes(std::get<PackedContainer>(r).decoded,limits,strictPe32V1000Data);
  });
 }
 }

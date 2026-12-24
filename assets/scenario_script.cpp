@@ -555,8 +555,161 @@ const char* scenarioDiagnosticCodeName(ScenarioDiagnosticCode code) {
     return "unknown";
 }
 
+void applyRetailScenarioScriptFixups(ScenarioScript& script) {
+    auto optEq = [](const std::optional<std::string>& opt, std::string_view expected) {
+        return opt.has_value() && *opt == expected;
+    };
+    auto findEvent = [&](std::uint32_t id) -> ScenarioEvent* {
+        for (auto& ev : script.events) {
+            if (ev.id == id)
+                return &ev;
+        }
+        return nullptr;
+    };
+
+    // INTENTIONAL NATIVE FIX (RBF-09, see docs/retail-bug-fixes.md):
+    // Official UK SP1 (v1.100) renames Lucan -> UndeadLucan across 12 events in
+    // MedievalScript16.CFG (Dinas Emrys) while preserving Portrait/SpeakerName = Lucan,
+    // fixing the Wizard-difficulty secret ending where dead Lucan failed to deploy.
+    if (const auto* e73 = findEvent(73);
+        e73 && e73->type == ScenarioEventType::deployment &&
+        optEq(e73->deployment.deployedCharacter, "Lucan") &&
+        optEq(e73->deployment.deployedArmy, "Lucan") &&
+        optEq(e73->deployment.deployNextToCharacter, "Cornelius")) {
+        if (const auto* e120 = findEvent(120);
+            e120 && e120->type == ScenarioEventType::diplomacy &&
+            e120->minimumDifficulty == 3 &&
+            optEq(e120->diplomacy.diplomacyArmy, "Lucan") &&
+            optEq(e120->diplomacy.friendlyArmy, "Wandering")) {
+            constexpr std::array<std::uint32_t, 12> kSp1LucanEvents = {
+                73u, 74u, 76u, 79u, 80u, 84u, 86u, 87u, 113u, 120u, 130u, 134u};
+            for (auto& ev : script.events) {
+                if (std::find(kSp1LucanEvents.begin(), kSp1LucanEvents.end(), ev.id) ==
+                    kSp1LucanEvents.end()) {
+                    continue;
+                }
+                if (optEq(ev.deployment.deployedCharacter, "Lucan"))
+                    ev.deployment.deployedCharacter = "UndeadLucan";
+                if (optEq(ev.deployment.deployedArmy, "Lucan"))
+                    ev.deployment.deployedArmy = "UndeadLucan";
+                if (optEq(ev.diplomacy.diplomacyArmy, "Lucan"))
+                    ev.diplomacy.diplomacyArmy = "UndeadLucan";
+                if (optEq(ev.dialogue.speakingCharacter, "Lucan"))
+                    ev.dialogue.speakingCharacter = "UndeadLucan";
+                if (optEq(ev.conditions.dependentCharacter, "Lucan"))
+                    ev.conditions.dependentCharacter = "UndeadLucan";
+            }
+        }
+    }
+
+    // INTENTIONAL NATIVE FIX (RBF-10, see docs/retail-bug-fixes.md):
+    // Official UK SP1 (v1.100) marks allied Lucan/Ariadne deployments Temporary=True
+    // across 11 campaign scripts (GreekScript11, MedievalScript1/4/5/6/7/8/9/14/15)
+    // so temporary ally deaths do not permanently break later missions. Deliberately
+    // excludes MedievalScript8 EVENT_2 (Lucan's story death in Carbonek) and
+    // MedievalScript14 EVENT_88 (InitialHealth=0 if Cornelius abandons Ariadne).
+    bool isMedievalScript9 = false;
+    for (auto& ev : script.events) {
+        if (!ev.valid || ev.type != ScenarioEventType::deployment)
+            continue;
+        if (ev.id == 1 && optEq(ev.deployment.deployedCharacter, "Lucan") &&
+            (optEq(ev.deployment.deploymentLocation, "GF06 Deploy Lucan") ||
+             optEq(ev.deployment.deploymentLocation, "M101 Deploy Lucan"))) {
+            ev.deployment.temporary = true;
+        } else if (ev.id == 2 && optEq(ev.deployment.deployedCharacter, "Ariadne") &&
+                   (optEq(ev.deployment.deploymentLocation, "GF06 Deploy Ariadne") ||
+                    optEq(ev.deployment.deploymentLocation, "M101 Deploy Ariadne"))) {
+            ev.deployment.temporary = true;
+        } else if (ev.id == 1 && optEq(ev.deployment.deployedCharacter, "Ariadne") &&
+                   (optEq(ev.deployment.deploymentLocation, "MS14 Deploy Ariadne") ||
+                    optEq(ev.deployment.deploymentLocation, "MM04 Deploy Ariadne") ||
+                    optEq(ev.deployment.deploymentLocation, "M150 Deploy Ariadne") ||
+                    optEq(ev.deployment.deploymentLocation, "M228 Deploy Ariadne") ||
+                    optEq(ev.deployment.deploymentLocation, "MC01 Deploy Ariadne") ||
+                    optEq(ev.deployment.deploymentLocation, "MM00 Deploy Ariadne"))) {
+            ev.deployment.temporary = true;
+            if (optEq(ev.deployment.deploymentLocation, "MC01 Deploy Ariadne"))
+                isMedievalScript9 = true;
+        }
+    }
+    if (isMedievalScript9) {
+        for (const std::uint32_t id : {2u, 29u}) {
+            if (auto* ev = findEvent(id);
+                ev && ev->valid && ev->type == ScenarioEventType::deployment &&
+                optEq(ev->deployment.deployedCharacter, "Ariadne") &&
+                optEq(ev->deployment.deployNextToCharacter, "Ariadne")) {
+                ev->deployment.temporary = true;
+            }
+        }
+    }
+    if (auto* e1 = findEvent(1);
+        e1 && e1->valid && e1->type == ScenarioEventType::deployment &&
+        optEq(e1->deployment.deployedCharacter, "Ariadne") &&
+        optEq(e1->deployment.deployNextToCharacter, "Cornelius") &&
+        e1->deployment.wizard == true) {
+        // MedievalScript6: EVENT_2 deploys Esclados at MF56 Deploy Esclados.
+        if (const auto* e2 = findEvent(2);
+            e2 && e2->type == ScenarioEventType::deployment &&
+            optEq(e2->deployment.deployedCharacter, "Esclados") &&
+            optEq(e2->deployment.deploymentLocation, "MF56 Deploy Esclados")) {
+            e1->deployment.temporary = true;
+        }
+        // MedievalScript14 (Carleon): EVENT_2 redeploys poisoned Ariadne (InitialPoison=10).
+        if (const auto* e2 = findEvent(2);
+            e2 && e2->type == ScenarioEventType::deployment &&
+            optEq(e2->deployment.deployedCharacter, "Ariadne") &&
+            optEq(e2->deployment.deployNextToCharacter, "Ariadne") &&
+            e2->deployment.initialPoison == 10) {
+            for (const std::uint32_t id : {1u, 2u, 3u, 4u, 5u, 59u}) {
+                if (auto* ev = findEvent(id);
+                    ev && ev->valid && ev->type == ScenarioEventType::deployment &&
+                    optEq(ev->deployment.deployedCharacter, "Ariadne") &&
+                    ev->deployment.initialHealth != 0) {
+                    ev->deployment.temporary = true;
+                }
+            }
+        }
+    }
+
+    // INTENTIONAL NATIVE FIX (RBF-11, see docs/retail-bug-fixes.md):
+    // Official UK SP1 (v1.100) fixes Carbonek (MedievalScript8.CFG EVENT_84)
+    // Overlord death portal scatter by setting RangeFromCharacter from 10 to 0.
+    if (auto* e84 = findEvent(84);
+        e84 && e84->valid && e84->type == ScenarioEventType::portal &&
+        optEq(e84->conditions.dependentCharacter, "Overlord") &&
+        optEq(e84->conditions.dependentCharacterStatus, "DEAD_IN_BATTLE") &&
+        optEq(e84->portal.portalPosition, "CHARACTER") &&
+        optEq(e84->portal.portalCharacter, "Overlord") &&
+        optEq(e84->conditions.rangeFromCharacter, "10")) {
+        e84->conditions.rangeFromCharacter = "0";
+    }
+
+    // INTENTIONAL NATIVE FIX (RBF-12, see docs/retail-bug-fixes.md):
+    // Unpatched even in SP1: MedievalScript14.CFG (Carleon) EVENT_114 references
+    // non-existent "MV26 Door Trigger 1" / "MV26 Door 1", whereas MVsec26.evt
+    // defines "MV26 Door" flanked by two "MV26 Door Trigger" boxes. Remap
+    // EVENT_114 so the village door opens from either side, and disable the
+    // orphaned second-door duplicate EVENT_115 ("MV26 Door Trigger 2" / "MV26 Door 2").
+    if (auto* e114 = findEvent(114);
+        e114 && e114->valid && e114->type == ScenarioEventType::trap &&
+        optEq(e114->conditions.dependentLocation, "MV26 Door Trigger 1") &&
+        optEq(e114->trap.trapTargetLocation, "MV26 Door 1") &&
+        optEq(e114->trap.terrainEvent, "DESTRUCTION")) {
+        e114->conditions.dependentLocation = "MV26 Door Trigger";
+        e114->trap.trapTargetLocation = "MV26 Door";
+    }
+    if (auto* e115 = findEvent(115);
+        e115 && e115->valid && e115->type == ScenarioEventType::trap &&
+        optEq(e115->conditions.dependentLocation, "MV26 Door Trigger 2") &&
+        optEq(e115->trap.trapTargetLocation, "MV26 Door 2") &&
+        optEq(e115->trap.terrainEvent, "DESTRUCTION")) {
+        e115->valid = false;
+    }
+}
+
 ScenarioResult<ScenarioScript> decodeScenarioScript(const std::vector<std::uint8_t>& bytes,
-                                                    const ScenarioScriptLimits& limits) try {
+                                                    const ScenarioScriptLimits& limits,
+                                                    bool strictPe32V1000Data) try {
     if (bytes.size() > limits.inputBytes)
         fail(ScenarioErrorCode::limitExceeded, 0, 0, "Scenario script input limit exceeded");
     for (std::size_t i = 0; i < bytes.size(); ++i) {
@@ -695,6 +848,8 @@ ScenarioResult<ScenarioScript> decodeScenarioScript(const std::vector<std::uint8
     }
 
     finalizeCurrent();
+    if (!strictPe32V1000Data)
+        applyRetailScenarioScriptFixups(script);
     return script;
 } catch (const ScenarioError& error) {
     return error;
@@ -707,7 +862,8 @@ ScenarioResult<ScenarioScript> decodeScenarioScript(const std::vector<std::uint8
 }
 
 ScenarioResult<ScenarioScript> loadScenarioScript(AssetFile& file,
-                                                  const ScenarioScriptLimits& limits) {
+                                                  const ScenarioScriptLimits& limits,
+                                                  bool strictPe32V1000Data) {
     if (limits.inputBytes > std::uint64_t(std::numeric_limits<std::int64_t>::max())) {
         return ScenarioError{ScenarioErrorCode::invalidArgument, 0, 0,
                              "Scenario script input limit exceeds file API range", std::nullopt};
@@ -716,7 +872,8 @@ ScenarioResult<ScenarioScript> loadScenarioScript(AssetFile& file,
     if (const auto* error = std::get_if<Error>(&bytes)) {
         return ScenarioError{ScenarioErrorCode::assetInput, 0, 0, error->detail, *error};
     }
-    return decodeScenarioScript(std::get<std::vector<std::uint8_t>>(bytes), limits);
+    return decodeScenarioScript(std::get<std::vector<std::uint8_t>>(bytes), limits,
+                                strictPe32V1000Data);
 }
 
 std::vector<ScenarioLocationRef> collectScenarioLocationRefs(const ScenarioScript& script) {
@@ -799,7 +956,8 @@ char armyRelationChar(ArmyRelation relation) {
 
 ScenarioResult<RealmScenarioCatalog> decodeRealmScenarioCatalog(
     const std::vector<std::uint8_t>& bytes,
-    const ScenarioScriptLimits& limits) try {
+    const ScenarioScriptLimits& limits,
+    bool strictPe32V1000Data) try {
     if (bytes.size() > limits.inputBytes)
         fail(ScenarioErrorCode::limitExceeded, 0, 0, "Realm scenario input limit exceeded");
     for (std::size_t i = 0; i < bytes.size(); ++i) {
@@ -1018,6 +1176,25 @@ ScenarioResult<RealmScenarioCatalog> decodeRealmScenarioCatalog(
     for (auto& region : catalog.regions) {
         if (region.spritePath.empty())
             region.spritePath = region.path;
+        // INTENTIONAL NATIVE FIX (RBF-09, see docs/retail-bug-fixes.md):
+        // Official UK SP1 (v1.100) renames Medieval.cfg [REGION16] (Dinas Emrys)
+        // Army_3 from "Lucan" to "UndeadLucan" to match Medieval164.wzd and
+        // MedievalScript16.CFG so the Wizard-difficulty secret ending triggers.
+        if (!strictPe32V1000Data &&
+            region.id == 16 &&
+            region.name == "Dinas Emrys." &&
+            asciiLower(region.path) == "realms\\medieval\\dinas") {
+            bool hasChaos = false, hasNeutral = false, hasLaw = false;
+            RealmArmy* lucanArmy = nullptr;
+            for (auto& army : region.armies) {
+                if (army.name == "ChaosOverlord") hasChaos = true;
+                else if (army.name == "NeutralOverlord") hasNeutral = true;
+                else if (army.name == "LawOverlord") hasLaw = true;
+                else if (army.index == 3 && army.name == "Lucan") lucanArmy = &army;
+            }
+            if (hasChaos && hasNeutral && hasLaw && lucanArmy)
+                lucanArmy->name = "UndeadLucan";
+        }
     }
 
     if (catalog.regions.empty())
@@ -1034,7 +1211,8 @@ ScenarioResult<RealmScenarioCatalog> decodeRealmScenarioCatalog(
 }
 
 ScenarioResult<RealmScenarioCatalog> loadRealmScenarioCatalog(AssetFile& file,
-                                                              const ScenarioScriptLimits& limits) {
+                                                              const ScenarioScriptLimits& limits,
+                                                              bool strictPe32V1000Data) {
     if (limits.inputBytes > std::uint64_t(std::numeric_limits<std::int64_t>::max())) {
         return ScenarioError{ScenarioErrorCode::invalidArgument, 0, 0,
                              "Realm scenario input limit exceeds file API range", std::nullopt};
@@ -1043,7 +1221,8 @@ ScenarioResult<RealmScenarioCatalog> loadRealmScenarioCatalog(AssetFile& file,
     if (const auto* error = std::get_if<Error>(&bytes)) {
         return ScenarioError{ScenarioErrorCode::assetInput, 0, 0, error->detail, *error};
     }
-    return decodeRealmScenarioCatalog(std::get<std::vector<std::uint8_t>>(bytes), limits);
+    return decodeRealmScenarioCatalog(std::get<std::vector<std::uint8_t>>(bytes), limits,
+                                      strictPe32V1000Data);
 }
 
 const char* mpsSemanticKindName(MpsSemanticKind kind) {

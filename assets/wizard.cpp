@@ -95,7 +95,7 @@ WizardAction action(const Config& c,const std::string& section,const WizardLimit
     return a;
 }
 }
-WizardResult decodeWizard(const Bytes& bytes,const WizardLimits& limits) {
+WizardResult decodeWizard(const Bytes& bytes,const WizardLimits& limits,bool strictPe32V1000Data) {
     return guarded<WizardDefinition>([&] {
         cap(bytes.size(),limits.inputBytes);
         PersistenceLimits textLimits;textLimits.decodedBytes=limits.inputBytes;textLimits.lines=limits.lines;
@@ -148,12 +148,25 @@ WizardResult decodeWizard(const Bytes& bytes,const WizardLimits& limits) {
         };
         selections("start_spells","spell_",w.startSpells);selections("start_objects","object_",w.startObjects);
         selections("start_magic_items","mitem_",w.startMagicItems);
+        // INTENTIONAL NATIVE FIX (RBF-09, see docs/retail-bug-fixes.md):
+        // Official UK SP1 (v1.100) renames Dinas Emrys's Wizards/Medieval164.wzd
+        // from "Lucan" to "UndeadLucan" so the Wizard-difficulty secret ending
+        // deploys Lucan even after his earlier death in Carbonek.
+        if (!strictPe32V1000Data &&
+            w.stats.name == "Lucan" &&
+            w.stats.maxHealth == 1000 &&
+            w.stats.maxMana == 250 &&
+            w.stats.difficultyModifier == 0 &&
+            w.stats.occupyPowerPoint == 105 &&
+            w.stats.animationFile && *w.stats.animationFile == "Lucan") {
+            w.stats.name = "UndeadLucan";
+        }
         return w;
     });
 }
-WizardResult loadWizard(AssetFile& file,const WizardLimits& limits) {
+WizardResult loadWizard(AssetFile& file,const WizardLimits& limits,bool strictPe32V1000Data) {
     PersistenceLimits inputLimits;inputLimits.inputBytes=limits.inputBytes;
-    return persistence_detail::load<WizardDefinition>(file,inputLimits,[&](const Bytes& bytes){return decodeWizard(bytes,limits);});
+    return persistence_detail::load<WizardDefinition>(file,inputLimits,[&](const Bytes& bytes){return decodeWizard(bytes,limits,strictPe32V1000Data);});
 }
 Pe32LoadedWizard normalizePe32WizardLoad(const WizardDefinition& def, bool demoMode) {
     Pe32LoadedWizard out;

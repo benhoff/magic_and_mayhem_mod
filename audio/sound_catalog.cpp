@@ -909,12 +909,20 @@ std::optional<std::int32_t> SoundCatalog::resolveSoundIdWithPe32Fallback(
     bool strictPe32Fallback) const {
     if (const auto direct = resolveSoundId(soundId, selectionSeed))
         return direct;
-    // Retail Sounds.ini commented out `;1024='Creature shatter'` while Chaos.exe
-    // still dispatches PlaySound3D(1024) at 0x00513ece. In native mode, alias 1024
-    // to 1023 ('Creature explode') rather than generic impact 410.
-    if (!strictPe32Fallback && soundId == 1024) {
-        if (const auto shatterAlias = resolveSoundId(1023, selectionSeed))
-            return shatterAlias;
+    // INTENTIONAL NATIVE FIX (RBF-04 & RBF-13, see docs/retail-bug-fixes.md):
+    // - RBF-04: Retail Sounds.ini commented out `;1024='Creature shatter'` while
+    //   Chaos.exe still dispatches PlaySound3D(1024) at 0x00513ece; alias to
+    //   1023 ('Creature explode') rather than generic impact 410.
+    // - RBF-13: Retail Sounds.ini maps 1016='Stream' but Stream.wav was omitted
+    //   from the CD; alias to 1021 ('Water') rather than generic impact 410.
+    if (!strictPe32Fallback) {
+        if (soundId == 1024) {
+            if (const auto shatterAlias = resolveSoundId(1023, selectionSeed))
+                return shatterAlias;
+        } else if (soundId == 1016) {
+            if (const auto streamAlias = resolveSoundId(1021, selectionSeed))
+                return streamAlias;
+        }
     }
     return resolveSoundId(kPe32MissingSoundFallbackId, selectionSeed);
 }
