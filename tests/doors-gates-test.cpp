@@ -484,6 +484,37 @@ void testPe32DoorRulesAndCollapseTraps() {
     require(arenaDoors.applyScenarioTrap(trapAct, &collapseOut) == 1u &&
                 arenaDoors.findDoorByLocation("GA01 Cell Two Door")->state == DoorState::destroyed,
             "COLLAPSE trap must open/destroy registered door");
+
+    // Medieval 7 regression: floor switches/buttons containing "Gate" (e.g. "M102 Gate Button"
+    // / "Change switch graphic") must NOT be registered as blocking doors, while the actual
+    // "M102 Main Gate" COLLAPSE trap must still register.
+    ScenarioAreaIndex gardenAreas;
+    gardenAreas.addArea("M102 Gate Button", {44, 71, 6}, {44, 71, 6});
+    gardenAreas.addArea("M102 Main Gate", {46, 69, 6}, {53, 69, 14});
+    ScenarioScript gardenScript;
+    ScenarioEvent btnEv;
+    btnEv.id = 64;
+    btnEv.type = ScenarioEventType::trap;
+    btnEv.comment = "Change switch graphic";
+    btnEv.trap.trapTargetLocation = "M102 Gate Button";
+    btnEv.trap.terrainEvent = "CREATION";
+    btnEv.trap.createdTerrain = 2162;
+    gardenScript.events.push_back(btnEv);
+    ScenarioEvent gateEv;
+    gateEv.id = 65;
+    gateEv.type = ScenarioEventType::trap;
+    gateEv.comment = "Collapse main gate";
+    gateEv.trap.trapTargetLocation = "M102 Main Gate";
+    gateEv.trap.terrainEvent = "COLLAPSE";
+    gardenScript.events.push_back(gateEv);
+
+    DoorGateSystem gardenDoors;
+    require(gardenDoors.registerDoorsFromScript(gardenScript, gardenAreas, 0u, true) == 1u,
+            "floor switch named 'M102 Gate Button' must not register as a blocking door");
+    require(gardenDoors.findDoorByLocation("M102 Gate Button") == nullptr,
+            "gate button switch must not be present in DoorGateSystem");
+    require(gardenDoors.findDoorByLocation("M102 Main Gate") != nullptr,
+            "actual M102 Main Gate COLLAPSE trap must register in DoorGateSystem");
 }
 
 } // namespace

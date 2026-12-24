@@ -109,6 +109,8 @@ enum OracleRecordKind {
   ORACLE_REC_EVT_TRANSITION = 25u,
   ORACLE_REC_TERRAIN_DELTA = 26u,
   ORACLE_REC_WORLD_OBJ_DELTA = 27u,
+  ORACLE_REC_MISSION_MILESTONE = 28u,
+  ORACLE_REC_PLAYER_ITEM = 29u,
 };
 
 /* Shared simulation status bitmask (matches native tools & Python decoders) */
@@ -138,6 +140,13 @@ enum OracleCmdKind {
   ORACLE_CMD_CAST = 5u,
   ORACLE_CMD_USE_ITEM = 6u,
   ORACLE_CMD_SAVE = 7u,
+  ORACLE_CMD_IFACE = 8u,
+  ORACLE_CMD_MOVE_PORTAL = 9u,
+  ORACLE_CMD_CAST_OWNER = 10u,
+  ORACLE_CMD_ATTACK_OWNER = 11u,
+  ORACLE_CMD_MOVE_OWNER = 12u,
+  ORACLE_CMD_MOVE_ITEM = 13u,
+  ORACLE_CMD_IFACE_EVT = 14u,
 };
 
 struct OracleScriptCmd {
@@ -155,7 +164,7 @@ struct OracleScriptCmd {
   uint32_t executed;
 };
 
-#define ORACLE_MAX_CMDS 128u
+#define ORACLE_MAX_CMDS 256u
 
 struct OracleRecord {
   uint32_t kind;
@@ -187,9 +196,17 @@ static uint32_t g_last_sp_event = 0xffffffffu;
 static uint32_t g_last_sim_snap_tick = 0xffffffffu;
 static uint32_t g_sim_records_written = 0;
 static uint32_t g_last_evt_scan_tick = 0xffffffffu;
-static uint32_t g_evt_last_state[128];
-static uint32_t g_evt_last_rem[128];
+static uint32_t g_evt_last_state[256];
+static uint32_t g_evt_last_rem[256];
 static uint32_t g_evt_tracker_inited = 0;
+static uint32_t g_milestone_inited = 0;
+static uint32_t g_last_milestone_flags = 0xffffffffu;
+static int32_t g_last_milestone_xp = -1;
+static uint32_t g_last_exp_count = 0;
+static uint32_t g_last_inv_count = 0xffffffffu;
+static uint32_t g_last_portal_count = 0xffffffffu;
+static uint32_t g_last_inv_obj[42];
+static uint32_t g_last_inv_chg[42];
 
 /* Per-tick terrain (kind + gameplay flags10) & WorldObject delta tracker */
 #define ORACLE_TRACKED_TERRAIN_FLAGS 0x41b4u
@@ -262,12 +279,30 @@ static uint32_t current_game_tick(void) {
   return read_u32_safe(0x006c4830u);
 }
 
+static struct OracleRecord g_write_buf[256];
+static uint32_t g_write_buf_cnt = 0u;
+
+static void flush_write_buf_locked(void) {
+  if (g_log_handle == INVALID_HANDLE_VALUE || g_write_buf_cnt == 0u)
+    return;
+  DWORD written = 0;
+  WriteFile(g_log_handle, g_write_buf, (DWORD)(g_write_buf_cnt * sizeof(g_write_buf[0])), &written, 0);
+  g_write_buf_cnt = 0u;
+}
+
 static void write_record(const struct OracleRecord *rec) {
   if (g_log_handle == INVALID_HANDLE_VALUE)
     return;
-  DWORD written = 0;
   acquire_lock();
-  WriteFile(g_log_handle, rec, (DWORD)sizeof(*rec), &written, 0);
+  g_write_buf[g_write_buf_cnt++] = *rec;
+  int force_flush = (g_write_buf_cnt >= 256u ||
+                     rec->kind == ORACLE_REC_INIT ||
+                     rec->kind == ORACLE_REC_INIT_HEADER ||
+                     rec->kind == ORACLE_REC_CAMERA_DIALOGUE ||
+                     rec->kind == ORACLE_REC_MISSION_MILESTONE ||
+                     rec->kind == ORACLE_REC_WORLD_TICK);
+  if (force_flush)
+    flush_write_buf_locked();
   release_lock();
 }
 
@@ -335,7 +370,7 @@ static int token_eq(const char *s, uint32_t len, const char *lit) {
   return i == len && lit[i] == 0;
 }
 
-static char g_cmd_script_buf[8192];
+static char g_cmd_script_buf[16384];
 
 static void load_command_script(const char *path) {
   HANDLE f = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, 0,
@@ -416,6 +451,43 @@ static void load_command_script(const char *path) {
       int wait_ok = 0;
       int32_t wait_val = parse_i32_token(&p, &wait_ok);
       cmd.a1 = (wait_ok && wait_val > 0) ? (uint32_t)wait_val : 0u; /* optional max quiet wait ticks */
+    } else if (token_eq(word, wlen, "iface")) {
+      cmd.kind = ORACLE_CMD_IFACE;
+      cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
+      cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* cmd_id 1..9 */
+      cmd.a1 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* arg1 (spellId or -1) */
+      cmd.a2 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* arg2 (creatureType or -1) */
+    } else if (token_eq(word, wlen, "move_portal")) {
+      cmd.kind = ORACLE_CMD_MOVE_PORTAL;
+      cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
+      cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* actor slot */
+    } else if (token_eq(word, wlen, "cast_owner")) {
+      cmd.kind = ORACLE_CMD_CAST_OWNER;
+      cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
+      cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* spell_id */
+      cmd.a1 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* source_slot */
+      cmd.a2 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* target_owner */
+    } else if (token_eq(word, wlen, "attack_owner")) {
+      cmd.kind = ORACLE_CMD_ATTACK_OWNER;
+      cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
+      cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* attacker_slot */
+      cmd.a1 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* target_owner */
+    } else if (token_eq(word, wlen, "move_owner")) {
+      cmd.kind = ORACLE_CMD_MOVE_OWNER;
+      cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
+      cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* actor_slot */
+      cmd.a1 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* target_owner */
+    } else if (token_eq(word, wlen, "move_item")) {
+      cmd.kind = ORACLE_CMD_MOVE_ITEM;
+      cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
+      cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* actor_slot */
+      cmd.a1 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* object_id */
+    } else if (token_eq(word, wlen, "iface_evt")) {
+      cmd.kind = ORACLE_CMD_IFACE_EVT;
+      cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* 1-based event_id */
+      cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;   /* cmd_id 1..9 */
+      cmd.a1 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;   /* arg1 (spellId or -1) */
+      cmd.a2 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;   /* arg2 (creatureType or -1) */
     } else {
       ok = 0;
     }
@@ -996,6 +1068,115 @@ static uint32_t count_in_flight_projectiles(void) {
   return count;
 }
 
+static int find_living_slot_for_owner(uint32_t target_owner,
+                                      uint32_t *slot_out,
+                                      uint32_t *x_out,
+                                      uint32_t *y_out,
+                                      uint32_t *z_out) {
+  uint32_t cbase = read_u32_safe(0x006def58u);
+  uint32_t ccap = read_u32_safe(0x006def5cu);
+  uint32_t chi = read_u32_safe(0x006df180u);
+  if (cbase < 0x00010000u || ccap == 0u || ccap > 512u)
+    return 0;
+  uint32_t limit = (chi < ccap) ? chi : ccap;
+  if (limit > 256u)
+    limit = 256u;
+  uint32_t fallback_slot = 0xffffffffu;
+  uint32_t best_dist2 = 0xffffffffu;
+  int32_t ref_x = 0, ref_y = 0;
+  if (read_u32_safe(cbase + 0x04u) != 0u) {
+    ref_x = (int32_t)(read_u32_safe(cbase + 0x08u) & 0xffu);
+    ref_y = (int32_t)(read_u32_safe(cbase + 0x0cu) & 0xffu);
+  }
+  for (uint32_t s = 0u; s < limit; ++s) {
+    uint32_t cp = cbase + s * 0xe4bu;
+    if (read_u32_safe(cp + 0x04u) == 0u || read_u32_safe(cp + 0x00u) != s)
+      continue;
+    if ((int32_t)read_u32_safe(cp + 0xe4u) <= 0)
+      continue;
+    if (read_u32_safe(cp + 0x174u) != target_owner)
+      continue;
+    uint32_t spec_ptr = read_u32_safe(cp + 0xacu);
+    uint32_t sp = (spec_ptr >= 0x00010000u)
+                      ? (read_u32_safe(spec_ptr) & 0xffu)
+                      : (read_u32_safe(cp + 0xa8u) & 0xffu);
+    if (sp == 27u)
+      continue;
+    if (sp == 0u || sp == 24u || sp == 25u || sp == 26u) {
+      *slot_out = s;
+      *x_out = read_u32_safe(cp + 0x08u) & 0xffu;
+      *y_out = read_u32_safe(cp + 0x0cu) & 0xffu;
+      *z_out = read_u32_safe(cp + 0x10u) & 0xffu;
+      return 1;
+    }
+    int32_t cx = (int32_t)(read_u32_safe(cp + 0x08u) & 0xffu);
+    int32_t cy = (int32_t)(read_u32_safe(cp + 0x0cu) & 0xffu);
+    uint32_t d2 = (uint32_t)((cx - ref_x) * (cx - ref_x) + (cy - ref_y) * (cy - ref_y));
+    if (fallback_slot == 0xffffffffu || d2 < best_dist2) {
+      best_dist2 = d2;
+      fallback_slot = s;
+    }
+  }
+  if (fallback_slot != 0xffffffffu) {
+    uint32_t cp = cbase + fallback_slot * 0xe4bu;
+    *slot_out = fallback_slot;
+    *x_out = read_u32_safe(cp + 0x08u) & 0xffu;
+    *y_out = read_u32_safe(cp + 0x0cu) & 0xffu;
+    *z_out = read_u32_safe(cp + 0x10u) & 0xffu;
+    return 1;
+  }
+  return 0;
+}
+
+static int is_portal_effect_type(uint32_t etype) {
+  return etype == 62u || etype == 65u || etype == 78u;
+}
+
+static int find_open_portal_cell(uint32_t *x_out, uint32_t *y_out, uint32_t *z_out) {
+  uint32_t ebase = read_u32_safe(0x00689498u);
+  uint32_t ecap = read_u32_safe(0x0068949cu);
+  uint32_t ehi = read_u32_safe(0x006898dcu);
+  if (ebase < 0x00010000u || ecap == 0u || ecap > 8192u)
+    return 0;
+  uint32_t limit = (ehi < ecap) ? ehi : ecap;
+  if (limit > 512u)
+    limit = 512u;
+  for (uint32_t s = 0u; s < limit; ++s) {
+    uint32_t ep = ebase + s * 0x22eu;
+    if (read_u32_safe(ep + 4u) == 0u)
+      continue;
+    if (is_portal_effect_type(read_u32_safe(ep + 0x28u))) {
+      *x_out = read_u32_safe(ep + 0x08u) & 0xffu;
+      *y_out = read_u32_safe(ep + 0x0cu) & 0xffu;
+      *z_out = read_u32_safe(ep + 0x10u) & 0xffu;
+      return 1;
+    }
+  }
+  return 0;
+}
+
+static int find_world_object_cell(uint32_t target_obj_id,
+                                  uint32_t *x_out,
+                                  uint32_t *y_out,
+                                  uint32_t *z_out) {
+  uint32_t wbase = read_u32_safe(0x006b1248u);
+  uint32_t wcap = read_u32_safe(0x006b124cu);
+  if (wbase < 0x00010000u || wcap == 0u || wcap > 4096u)
+    return 0;
+  for (uint32_t s = 0u; s < wcap; ++s) {
+    uint32_t wp = wbase + s * 0x7eu;
+    if (read_u32_safe(wp + 0x04u) == 0u)
+      continue;
+    if ((read_u32_safe(wp + 0x2au) & 0xffffu) == target_obj_id) {
+      *x_out = read_u32_safe(wp + 0x08u) & 0xffu;
+      *y_out = read_u32_safe(wp + 0x0cu) & 0xffu;
+      *z_out = read_u32_safe(wp + 0x10u) & 0xffu;
+      return 1;
+    }
+  }
+  return 0;
+}
+
 static void dispatch_scheduled_commands(uint32_t tick) {
   if (g_cmd_count == 0u)
     return;
@@ -1015,13 +1196,25 @@ static void dispatch_scheduled_commands(uint32_t tick) {
      * match native's pre-step tick-1 reseed bit-for-bit. */
     int pre_tick1_reseed = (cmd->kind == ORACLE_CMD_RESEED && cmd->tick == 1u && tick == 0u);
     uint32_t save_inflight = 0u;
+    int iface_evt_match = 0;
     if (cmd->kind == ORACLE_CMD_SAVE) {
       if (tick < cmd->tick)
         continue;
       save_inflight = count_in_flight_projectiles();
       if (save_inflight > 0u && tick < cmd->tick + cmd->a1)
         continue; /* Defer until a quiet tick (no projectiles in flight) or wait deadline */
-    } else if (!pre_tick1_reseed && cmd->tick != tick) {
+    } else if (cmd->kind == ORACLE_CMD_IFACE_EVT) {
+      uint32_t sp_active = (uint32_t)read_u8_safe(0x006c4838u + 0x21u);
+      uint32_t sp_closing = (uint32_t)read_u8_safe(0x006c4838u + 0x22u);
+      uint32_t sp_card = (uint32_t)read_u8_safe(0x006c4838u + 0x23u);
+      uint32_t sp_event = read_u32_safe(0x006c4838u + 0x40u);
+      if (sp_active != 0u && sp_closing == 0u && sp_card != 0u &&
+          cmd->tick >= 1u && sp_event == (cmd->tick - 1u)) {
+        iface_evt_match = 1;
+      } else {
+        continue;
+      }
+    } else if (!pre_tick1_reseed && !iface_evt_match && cmd->tick != tick) {
       continue;
     }
     if (cmd->kind == ORACLE_CMD_RESEED && cmd->tick == 1u && tick == 1u) {
@@ -1228,6 +1421,157 @@ static void dispatch_scheduled_commands(uint32_t tick) {
         int rc = write_save(stem, 1);
         accepted = (rc == 1) ? 1u : 0u;
       }
+    } else if (cmd->kind == ORACLE_CMD_IFACE || cmd->kind == ORACLE_CMD_IFACE_EVT) {
+      /* Exact ScriptManager::OnInterfaceCommand(cmd, arg1, arg2) at 0x0056c060 */
+      typedef void (__attribute__((thiscall)) *IfaceFn)(void *, int32_t, int32_t, int32_t);
+      IfaceFn iface_fn = (IfaceFn)0x0056c060u;
+      iface_fn((void *)0x006f3a70u, (int32_t)cmd->a0, (int32_t)cmd->a1, (int32_t)cmd->a2);
+      accepted = 1u;
+    } else if (cmd->kind == ORACLE_CMD_MOVE_PORTAL) {
+      uint32_t px = 0u, py = 0u, pz = 0u;
+      if (find_open_portal_cell(&px, &py, &pz) && netclient_can_submit(21u)) {
+        uint8_t pkt[21];
+        for (uint32_t k = 0u; k < sizeof(pkt); ++k) pkt[k] = 0u;
+        put_u32_le(pkt + 4u, 5u);
+        put_u32_le(pkt + 8u, 21u);
+        pkt[12] = (uint8_t)(cmd->a0 & 0xffu);
+        put_u16_le(pkt + 13u, px);
+        put_u16_le(pkt + 15u, py);
+        put_u16_le(pkt + 17u, pz);
+        submit_cmd((void *)0x006a2898u, pkt);
+        accepted = 1u;
+      }
+    } else if (cmd->kind == ORACLE_CMD_CAST_OWNER) {
+      uint32_t tslot = 0u, tx = 0u, ty = 0u, tz = 0u;
+      uint32_t cbase = read_u32_safe(0x006def58u);
+      uint32_t ccap = read_u32_safe(0x006def5cu);
+      if (cbase >= 0x00010000u && cmd->a1 < ccap &&
+          find_living_slot_for_owner(cmd->a2, &tslot, &tx, &ty, &tz) &&
+          netclient_can_submit(33u)) {
+        uint32_t scp = cbase + cmd->a1 * 0xe4bu;
+        uint32_t sx = read_u32_safe(scp + 0x08u) & 0xffu;
+        uint32_t sy = read_u32_safe(scp + 0x0cu) & 0xffu;
+        uint32_t sz = read_u32_safe(scp + 0x10u) & 0xffu;
+        uint32_t caster_owner = read_u32_safe(scp + 0x174u);
+        uint8_t pkt[33];
+        for (uint32_t k = 0u; k < sizeof(pkt); ++k) pkt[k] = 0u;
+        put_u32_le(pkt + 4u, 4u);
+        put_u32_le(pkt + 8u, 33u);
+        pkt[12] = (uint8_t)(cmd->a0 & 0xffu);
+        put_u16_le(pkt + 13u, sx * 32u + 16u);
+        put_u16_le(pkt + 15u, sy * 32u + 16u);
+        put_u16_le(pkt + 17u, sz * 16u + 8u);
+        put_u16_le(pkt + 19u, tx * 32u + 16u);
+        put_u16_le(pkt + 21u, ty * 32u + 16u);
+        put_u16_le(pkt + 23u, tz * 16u + 8u);
+        pkt[25] = (uint8_t)(cmd->a1 & 0xffu);
+        pkt[26] = (uint8_t)(tslot & 0xffu);
+        put_u32_le(pkt + 28u, caster_owner);
+        pkt[32] = 0u;
+        submit_cmd((void *)0x006a2898u, pkt);
+        accepted = 1u;
+      }
+    } else if (cmd->kind == ORACLE_CMD_ATTACK_OWNER) {
+      uint32_t tslot = 0u, tx = 0u, ty = 0u, tz = 0u;
+      if (find_living_slot_for_owner(cmd->a1, &tslot, &tx, &ty, &tz)) {
+        if ((int32_t)cmd->a0 < 0) {
+          /* -1 => command every living non-wizard creature owned by Cornelius (slot 0's owner) */
+          uint32_t cbase = read_u32_safe(0x006def58u);
+          uint32_t ccap = read_u32_safe(0x006def5cu);
+          uint32_t chi = read_u32_safe(0x006df180u);
+          uint32_t limit = (chi < ccap) ? chi : ccap;
+          if (limit > 256u) limit = 256u;
+          if (cbase >= 0x00010000u && limit > 0u) {
+            uint32_t player_owner = read_u32_safe(cbase + 0x174u);
+            for (uint32_t s = 1u; s < limit; ++s) {
+              uint32_t cp = cbase + s * 0xe4bu;
+              if (read_u32_safe(cp + 0x04u) == 0u) continue;
+              if ((int32_t)read_u32_safe(cp + 0xe4u) <= 0) continue;
+              if (read_u32_safe(cp + 0x174u) != player_owner) continue;
+              uint32_t spec_ptr = read_u32_safe(cp + 0xacu);
+              uint32_t sp = (spec_ptr >= 0x00010000u)
+                                ? (read_u32_safe(spec_ptr) & 0xffu)
+                                : (read_u32_safe(cp + 0xa8u) & 0xffu);
+              if (sp == 0u || sp == 24u || sp == 25u || sp == 26u || sp == 27u) continue;
+              if (!netclient_can_submit(14u)) break;
+              uint8_t pkt[14];
+              for (uint32_t k = 0u; k < sizeof(pkt); ++k) pkt[k] = 0u;
+              put_u32_le(pkt + 4u, 7u);
+              put_u32_le(pkt + 8u, 14u);
+              pkt[12] = (uint8_t)(s & 0xffu);
+              pkt[13] = (uint8_t)(tslot & 0xffu);
+              submit_cmd((void *)0x006a2898u, pkt);
+              accepted = 1u;
+            }
+          }
+        } else if (netclient_can_submit(14u)) {
+          uint8_t pkt[14];
+          for (uint32_t k = 0u; k < sizeof(pkt); ++k) pkt[k] = 0u;
+          put_u32_le(pkt + 4u, 7u);
+          put_u32_le(pkt + 8u, 14u);
+          pkt[12] = (uint8_t)(cmd->a0 & 0xffu);
+          pkt[13] = (uint8_t)(tslot & 0xffu);
+          submit_cmd((void *)0x006a2898u, pkt);
+          accepted = 1u;
+        }
+      }
+    } else if (cmd->kind == ORACLE_CMD_MOVE_OWNER) {
+      uint32_t tslot = 0u, tx = 0u, ty = 0u, tz = 0u;
+      if (find_living_slot_for_owner(cmd->a1, &tslot, &tx, &ty, &tz) &&
+          netclient_can_submit(21u)) {
+        uint32_t cbase = read_u32_safe(0x006def58u);
+        uint32_t ccap = read_u32_safe(0x006def5cu);
+        int skip_close = 0;
+        if (cbase >= 0x00010000u && cmd->a0 < ccap) {
+          uint32_t acp = cbase + cmd->a0 * 0xe4bu;
+          int32_t ax = (int32_t)(read_u32_safe(acp + 0x08u) & 0xffu);
+          int32_t ay = (int32_t)(read_u32_safe(acp + 0x0cu) & 0xffu);
+          int32_t dx = (int32_t)tx - ax;
+          int32_t dy = (int32_t)ty - ay;
+          int32_t adx = dx < 0 ? -dx : dx;
+          int32_t ady = dy < 0 ? -dy : dy;
+          if (dx * dx + dy * dy <= 36) {
+            skip_close = 1;
+          } else if (adx <= 40 && ady <= 40) {
+            int32_t cheb = adx > ady ? adx : ady;
+            if (cheb > 5) {
+              int32_t nx = (int32_t)tx - (dx * 5) / cheb;
+              int32_t ny = (int32_t)ty - (dy * 5) / cheb;
+              if (nx >= 0 && ny >= 0) {
+                tx = (uint32_t)nx;
+                ty = (uint32_t)ny;
+              }
+            }
+          }
+        }
+        if (!skip_close) {
+          uint8_t pkt[21];
+          for (uint32_t k = 0u; k < sizeof(pkt); ++k) pkt[k] = 0u;
+          put_u32_le(pkt + 4u, 5u);
+          put_u32_le(pkt + 8u, 21u);
+          pkt[12] = (uint8_t)(cmd->a0 & 0xffu);
+          put_u16_le(pkt + 13u, tx);
+          put_u16_le(pkt + 15u, ty);
+          put_u16_le(pkt + 17u, tz);
+          submit_cmd((void *)0x006a2898u, pkt);
+          accepted = 1u;
+        }
+      }
+    } else if (cmd->kind == ORACLE_CMD_MOVE_ITEM) {
+      uint32_t ox = 0u, oy = 0u, oz = 0u;
+      if (find_world_object_cell(cmd->a1, &ox, &oy, &oz) &&
+          netclient_can_submit(21u)) {
+        uint8_t pkt[21];
+        for (uint32_t k = 0u; k < sizeof(pkt); ++k) pkt[k] = 0u;
+        put_u32_le(pkt + 4u, 5u);
+        put_u32_le(pkt + 8u, 21u);
+        pkt[12] = (uint8_t)(cmd->a0 & 0xffu);
+        put_u16_le(pkt + 13u, ox);
+        put_u16_le(pkt + 15u, oy);
+        put_u16_le(pkt + 17u, oz);
+        submit_cmd((void *)0x006a2898u, pkt);
+        accepted = 1u;
+      }
     }
 
     struct OracleRecord crec;
@@ -1254,11 +1598,11 @@ static void sample_evt_transitions(uint32_t tick) {
   uint32_t evt_count = read_u32_safe(0x006f3a78u);
   if (evt_base < 0x00010000u || evt_count == 0u || evt_count > 512u)
     return;
-  if (evt_count > 128u)
-    evt_count = 128u;
+  if (evt_count > 256u)
+    evt_count = 256u;
 
   if (!g_evt_tracker_inited) {
-    for (uint32_t i = 0u; i < 128u; ++i) {
+    for (uint32_t i = 0u; i < 256u; ++i) {
       g_evt_last_state[i] = 0xffffffffu;
       g_evt_last_rem[i] = 0xffffffffu;
     }
@@ -1692,6 +2036,131 @@ static void sample_world_deltas(uint32_t tick) {
   }
 }
 
+static void sample_mission_milestones(uint32_t tick) {
+  if (!g_milestone_inited) {
+    for (uint32_t k = 0u; k < 42u; ++k) {
+      g_last_inv_obj[k] = 0xffffffffu;
+      g_last_inv_chg[k] = 0u;
+    }
+    g_milestone_inited = 1u;
+  }
+
+  uint32_t defeat = (tick >= 5u &&
+                     (read_u8_safe(0x006dbc27u) != 0u ||
+                      read_u32_safe(0x006deed0u) != 0u)) ? 1u : 0u;
+  uint32_t victory = (tick >= 5u && !defeat &&
+                      (read_u8_safe(0x006dbc25u) != 0u ||
+                       read_u8_safe(0x006dbc28u) != 0u ||
+                       read_u32_safe(0x006f2aa8u) != 0u)) ? 1u : 0u;
+  uint32_t portal_active = (uint32_t)read_u8_safe(0x006dbc26u);
+  uint32_t flags = (victory & 0xffu) | ((portal_active & 0xffu) << 8) | ((defeat & 0xffu) << 16);
+
+  /* Sum ExperienceList ([0x00634754]: +0x0 base, +0x4 count, stride 0x108: +0x0 points, +0x104 itemGained) */
+  int32_t total_xp = 0;
+  uint32_t exp_cnt = 0u;
+  int32_t last_exp_item = -1;
+  uint32_t exp_list = read_u32_safe(0x00634754u);
+  if (exp_list >= 0x00010000u) {
+    uint32_t ebase = read_u32_safe(exp_list);
+    uint32_t raw_cnt = read_u32_safe(exp_list + 4u);
+    if (ebase >= 0x00010000u && raw_cnt <= 256u) {
+      exp_cnt = raw_cnt;
+      for (uint32_t i = 0u; i < exp_cnt; ++i) {
+        int32_t pts = (int32_t)read_u32_safe(ebase + i * 0x108u);
+        int32_t item = (int32_t)read_u32_safe(ebase + i * 0x108u + 0x104u);
+        total_xp += pts;
+        if (i >= g_last_exp_count) {
+          last_exp_item = item;
+          if (item != -1) {
+            struct OracleRecord irec;
+            irec.kind = ORACLE_REC_PLAYER_ITEM;
+            irec.tick = tick;
+            irec.a = 1u; /* sourceKind=1: ExperienceList ItemGained */
+            irec.b = (uint32_t)item;
+            irec.c = (uint32_t)pts;
+            irec.d = i;
+            irec.e = 0u;
+            irec.f = 0u;
+            write_record(&irec);
+          }
+        }
+      }
+      g_last_exp_count = exp_cnt;
+    }
+  }
+
+  /* Track Cornelius (slot 0) 42-slot inventory (+0x178 count, +0x17c array stride 0x18: +0x00 objId, +0x14 charges) */
+  uint32_t inv_cnt = 0u;
+  uint32_t cbase = read_u32_safe(0x006def58u);
+  uint32_t ccap = read_u32_safe(0x006def5cu);
+  if (cbase >= 0x00010000u && ccap > 0u && ccap <= 512u && read_u32_safe(cbase + 0x04u) != 0u) {
+    inv_cnt = read_u32_safe(cbase + 0x178u);
+    if (inv_cnt > 42u)
+      inv_cnt = 42u;
+    for (uint32_t k = 0u; k < 42u; ++k) {
+      uint32_t sp = cbase + 0x17cu + k * 0x18u;
+      uint32_t oid = read_u32_safe(sp + 0x00u);
+      uint32_t chg = read_u32_safe(sp + 0x14u);
+      if (chg != 0u && (oid != g_last_inv_obj[k] || chg != g_last_inv_chg[k])) {
+        struct OracleRecord irec;
+        irec.kind = ORACLE_REC_PLAYER_ITEM;
+        irec.tick = tick;
+        irec.a = 2u; /* sourceKind=2: Cornelius inventory slot */
+        irec.b = oid;
+        irec.c = chg;
+        irec.d = k;
+        irec.e = inv_cnt;
+        irec.f = 0u;
+        write_record(&irec);
+      }
+      g_last_inv_obj[k] = (chg != 0u) ? oid : 0xffffffffu;
+      g_last_inv_chg[k] = chg;
+    }
+  }
+
+  /* Count active PORTAL (effectType == 62) effects */
+  uint32_t portal_cnt = 0u;
+  uint32_t ebase = read_u32_safe(0x00689498u);
+  uint32_t ecap = read_u32_safe(0x0068949cu);
+  uint32_t ehi = read_u32_safe(0x006898dcu);
+  if (ebase >= 0x00010000u && ecap > 0u && ecap <= 8192u) {
+    uint32_t limit = (ehi < ecap) ? ehi : ecap;
+    if (limit > 512u)
+      limit = 512u;
+    for (uint32_t s = 0u; s < limit; ++s) {
+      uint32_t ep = ebase + s * 0x22eu;
+      if (read_u32_safe(ep + 4u) != 0u && is_portal_effect_type(read_u32_safe(ep + 0x28u)))
+        ++portal_cnt;
+    }
+  }
+
+  if (flags != g_last_milestone_flags ||
+      total_xp != g_last_milestone_xp ||
+      inv_cnt != g_last_inv_count ||
+      portal_cnt != g_last_portal_count) {
+    g_last_milestone_flags = flags;
+    g_last_milestone_xp = total_xp;
+    g_last_inv_count = inv_cnt;
+    g_last_portal_count = portal_cnt;
+    struct OracleRecord mrec;
+    mrec.kind = ORACLE_REC_MISSION_MILESTONE;
+    mrec.tick = tick;
+    mrec.a = flags;
+    mrec.b = (uint32_t)total_xp;
+    mrec.c = exp_cnt;
+    mrec.d = inv_cnt;
+    mrec.e = portal_cnt;
+    mrec.f = (uint32_t)last_exp_item;
+    write_record(&mrec);
+    if (victory != 0u || defeat != 0u) {
+      acquire_lock();
+      flush_write_buf_locked();
+      FlushFileBuffers(g_log_handle);
+      release_lock();
+    }
+  }
+}
+
 void oracle_on_world_update(uint32_t ecx_this, uint32_t *esp_entry) {
   (void)ecx_this;
   (void)esp_entry;
@@ -1721,6 +2190,8 @@ void oracle_on_world_update(uint32_t ecx_this, uint32_t *esp_entry) {
   sample_world_deltas(tick);
   /* Track every EVT event state / remainingActions transition across the mission. */
   sample_evt_transitions(tick);
+  /* Track mission victory/defeat, XP awards, player inventory/items, and active portals. */
+  sample_mission_milestones(tick);
 
   /* Log tick 1..120 every tick, then every 5th tick to stay compact on long runs */
   if (g_world_ticks_seen > 120u && (g_world_ticks_seen % 5u) != 0u)
@@ -2087,9 +2558,12 @@ BOOL __stdcall DllMain(void *instance, DWORD reason, void *reserved) {
     }
   } else if (reason == DLL_PROCESS_DETACH) {
     if (g_log_handle != INVALID_HANDLE_VALUE) {
+      acquire_lock();
+      flush_write_buf_locked();
       FlushFileBuffers(g_log_handle);
       CloseHandle(g_log_handle);
       g_log_handle = INVALID_HANDLE_VALUE;
+      release_lock();
     }
   }
   return 1;

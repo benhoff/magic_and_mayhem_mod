@@ -88,8 +88,13 @@ void CampaignMissionSession::applyDoorTerrainDeltas(
         // clear the occupied door tile to air (kind 0) when opened/destroyed (0x0056A32A).
         targetKind = 0u;
       }
-      const std::uint16_t flagMask = delta.passable ? 0x4180u : 0x4000u;
-      const std::uint16_t flagValue = delta.passable ? 0u : 0x4000u;
+      // Exact Chaos.exe 0x0056a466 (andw $0xfe7f): CREATION of a real tile (>0) clears
+      // door/animated flags without setting the 0x4000 map-border void seal bit; only
+      // synthetic zero-tile closed doors use 0x4000 to block passage.
+      const std::uint16_t flagMask =
+          delta.passable ? 0x4180u : (targetKind > 0u ? 0x0188u : 0x4000u);
+      const std::uint16_t flagValue =
+          delta.passable ? 0u : (targetKind > 0u ? 0u : 0x4000u);
       edits.push_back({{x, y, z}, targetKind, flagMask, flagValue});
     }
     if (!edits.empty()) {

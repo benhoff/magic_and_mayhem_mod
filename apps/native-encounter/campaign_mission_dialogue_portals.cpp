@@ -335,6 +335,12 @@ void CampaignMissionSession::applyPortal(std::uint32_t eventId,
     op.permanent = true;
     op.trueSight = false;
     addObservationPoint(c, op);
+    if (mp.entryStarted) {
+      // Exact Chaos.exe 0x00493433: PlaySound3D(0x410 = 1040) on Death Portal entry capture.
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::actionAudio, 1040u,
+              mp.exitingSlot.value_or(0u), 0u, mp.arenaPosition});
+    }
     if (!portal.sound.empty() && portal.soundDelay.value_or(0) == 0) {
       unsigned cueId = 0u;
       try {

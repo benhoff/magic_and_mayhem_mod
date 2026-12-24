@@ -531,7 +531,7 @@ std::size_t validateSparsePoolStepPreconditions(
       seen[at] = true;
     }
   }
-  if (!seen[slot])
+  if (!seen[slot] && !(c.native.cells[rec.cell].flags & 0x4000u))
     throw std::invalid_argument("Moving effect is absent from its cell chain");
   return terrainCount;
 }
@@ -580,9 +580,10 @@ void relocateSlotInSparseCellChains(
         oldIt->head = cur.next;
     } else {
       unsigned before = oldIt->head;
-      while (records[before].next != slot)
+      while (before != r::NoEffect && records[before].next != slot)
         before = records[before].next;
-      records[before].next = cur.next;
+      if (before != r::NoEffect)
+        records[before].next = cur.next;
     }
   }
   cur.next = r::NoEffect;

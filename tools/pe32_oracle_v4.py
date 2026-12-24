@@ -70,6 +70,8 @@ REC_CMD_INJECTED = 24
 REC_EVT_TRANSITION = 25
 REC_TERRAIN_DELTA = 26
 REC_WORLD_OBJ_DELTA = 27
+REC_MISSION_MILESTONE = 28
+REC_PLAYER_ITEM = 29
 
 WORLD_OBJ_EVENT_NAMES = {
     0: "init",
@@ -97,6 +99,13 @@ CMD_KIND_NAMES = {
     5: "cast",
     6: "use_item",
     7: "save",
+    8: "iface",
+    9: "move_portal",
+    10: "cast_owner",
+    11: "attack_owner",
+    12: "move_owner",
+    13: "move_item",
+    14: "iface_evt",
 }
 
 ALL_CAMPAIGN_REGIONS: tuple[tuple[str, int], ...] = (
@@ -209,8 +218,11 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
     spell_sounds = []
     sounds_3d = []
     anim_sequences = []
+    sounds = []
     camera_dialogue = []
     evt_transitions = []
+    mission_milestones = []
+    player_items = []
     prng_seeds = []
     prng_draws = []
     commands_injected = []
@@ -287,6 +299,11 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
                 "callerVa": f"0x{e:08x}",
                 "tickCountMs": f,
             })
+            sounds.append({
+                "tick": tick,
+                "kind": "2d",
+                "id": a,
+            })
         elif kind == REC_SOUND_SPELL_CAST:
             spell_sounds.append({
                 "tick": tick,
@@ -295,6 +312,12 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
                 "isGlobal": bool(e),
                 "callerVa": f"0x{f:08x}",
             })
+            sounds.append({
+                "tick": tick,
+                "kind": "spell_cast",
+                "id": a,
+                "cell": [b, c_val, d],
+            })
         elif kind == REC_SOUND_3D:
             sounds_3d.append({
                 "tick": tick,
@@ -302,6 +325,12 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
                 "cell": [b, c_val, d],
                 "dedupe": bool(e),
                 "callerVa": f"0x{f:08x}",
+            })
+            sounds.append({
+                "tick": tick,
+                "kind": "3d",
+                "id": a,
+                "cell": [b, c_val, d],
             })
         elif kind == REC_ANIM_SEQ:
             anim_sequences.append({
@@ -323,6 +352,26 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
                 "spellId": b,
                 "fine": [_i32(c_val), _i32(d), _i32(e)],
                 "cell": [f & 0xFF, (f >> 8) & 0xFF, (f >> 16) & 0xFF],
+            })
+        elif kind == REC_MISSION_MILESTONE:
+            mission_milestones.append({
+                "tick": tick,
+                "victory": bool(a & 0xFF),
+                "portalActive": bool((a >> 8) & 0xFF),
+                "defeat": bool((a >> 16) & 0xFF),
+                "totalExperience": _i32(b),
+                "expCount": c_val,
+                "playerInvCount": d,
+                "portalCount": e,
+                "lastExpItemGained": _i32(f),
+            })
+        elif kind == REC_PLAYER_ITEM:
+            player_items.append({
+                "tick": tick,
+                "source": "exp_item_gained" if a == 1 else "inventory",
+                "itemId": _i32(b),
+                "chargesOrPoints": _i32(c_val),
+                "slotOrIndex": d,
             })
         elif kind == REC_CAMERA_DIALOGUE:
             camera_dialogue.append({
@@ -665,6 +714,13 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
             "creatures": [init_creatures[k] for k in sorted(init_creatures)],
         }
 
+    victory = any(m["victory"] for m in mission_milestones)
+    defeat = any(m["defeat"] for m in mission_milestones)
+    victory_tick = next((m["tick"] for m in mission_milestones if m["victory"]), None)
+    defeat_tick = next((m["tick"] for m in mission_milestones if m["defeat"]), None)
+    total_experience = mission_milestones[-1]["totalExperience"] if mission_milestones else 0
+    outcome = "victory" if victory else ("defeat" if defeat else "inProgress")
+
     return {
         "init": init_info,
         "worldTicks": world_ticks,
@@ -674,8 +730,17 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
         "spellSounds": spell_sounds,
         "sounds3d": sounds_3d,
         "animSequences": anim_sequences,
+        "sounds": sounds,
         "cameraDialogue": camera_dialogue,
         "evtTransitions": evt_transitions,
+        "missionMilestones": mission_milestones,
+        "playerItems": player_items,
+        "outcome": outcome,
+        "victory": victory,
+        "defeat": defeat,
+        "victoryTick": victory_tick,
+        "defeatTick": defeat_tick,
+        "totalExperience": total_experience,
         "prngSeeds": prng_seeds,
         "prngDraws": prng_draws,
         "commandsInjected": commands_injected,
@@ -768,6 +833,7 @@ def run_wine_pe32_headless(
     auto_dismiss_dialogue: bool = False,
     save_out_dir: Path | None = None,
     stop_tick: int = 4,
+    stop_on_outcome: bool = False,
     timeout_s: int = 45,
 ) -> dict:
     """Run Chaos.exe under Wine with MnmOracle.dll v4, using engine stop-tick & command injection.
@@ -894,7 +960,7 @@ def run_wine_pe32_headless(
         with (run_root / "launcher.log").open("w") as llog:
             launcher = subprocess.Popen(
                 [
-                    str(find_main_repo() / "tools/run-menu-observer.py"),
+                    str(REPO / "tools/run-menu-observer.py"),
                     str(experiment),
                     "--seconds",
                     str(timeout_s),
@@ -1010,6 +1076,7 @@ def run_wine_pe32_headless(
         have_init_hdr = False
         latest_speech_active = False
         latest_speech_closing = False
+        outcome_reached = False
         while time.monotonic() < deadline:
             if oracle_bin.exists():
                 fsize = oracle_bin.stat().st_size
@@ -1019,7 +1086,7 @@ def run_wine_pe32_headless(
                         fh.seek(scan_offset)
                         chunk = fh.read(aligned_end - scan_offset)
                     for off in range(0, len(chunk), 32):
-                        r_kind, r_tick, _, _, _, r_d, _, _ = struct.unpack_from("<8I", chunk, off)
+                        r_kind, r_tick, r_a, _, _, r_d, _, _ = struct.unpack_from("<8I", chunk, off)
                         if r_kind in (REC_SIM_WORLD, REC_SIM_WIZARD, REC_SIM_CREATURE) and r_tick > max_t:
                             max_t = r_tick
                             last_tick_advance_wall = time.monotonic()
@@ -1028,20 +1095,27 @@ def run_wine_pe32_headless(
                         elif r_kind == REC_CAMERA_DIALOGUE:
                             latest_speech_active = bool(r_d & 1)
                             latest_speech_closing = bool(r_d & 2)
+                        elif r_kind == REC_MISSION_MILESTONE:
+                            if (r_a & 0xFF) != 0 or ((r_a >> 16) & 0xFF) != 0:
+                                outcome_reached = True
                     scan_offset = aligned_end
                 have_init = (not init_dump) or have_init_hdr
-                if auto_dismiss_dialogue:
+                if auto_dismiss_dialogue and not outcome_reached:
                     now = time.monotonic()
                     need_dismiss = (latest_speech_active and not latest_speech_closing) or (
-                        max_t > 0 and (now - last_tick_advance_wall) >= 1.0
+                        max_t > 0 and (now - last_tick_advance_wall) >= 3.0
                     )
                     if need_dismiss and (now - last_dismiss_wall) >= 0.25:
                         click_xy(400, 230)
                         press_key(0x0020)
                         last_dismiss_wall = now
-                if have_init and (max_t >= target_wait_tick or (init_dump and stop_tick <= 3)):
-                    # Give stop-tick exit a moment to flush cleanly
-                    time.sleep(0.25)
+                if have_init and (
+                    (stop_on_outcome and outcome_reached)
+                    or max_t >= target_wait_tick
+                    or (init_dump and stop_tick <= 3)
+                ):
+                    # Give stop-tick or outcome exit a moment to flush cleanly
+                    time.sleep(0.35 if outcome_reached else 0.25)
                     decoded = decode_oracle_v4_bin(oracle_bin.read_bytes())
                     break
             if launcher.poll() is not None:
@@ -1165,6 +1239,8 @@ def run_native_micro_diff(
     seed: int = 18,
     ticks: int = 30,
     command_delay_ticks: int = 0,
+    stop_on_outcome: bool = False,
+    respect_tutorial_dialogue: bool = False,
     script_override: str | None = None,
     player_wzd: str | None = None,
     command_script: str | None = None,
@@ -1185,6 +1261,10 @@ def run_native_micro_diff(
             "--command-delay-ticks", str(command_delay_ticks),
             "--out", str(out_json),
         ]
+        if stop_on_outcome:
+            cmd.append("--stop-on-outcome")
+        if respect_tutorial_dialogue:
+            cmd.append("--respect-tutorial-dialogue")
         if script_override is not None:
             sc_path = tp / "override.cfg"
             sc_path.write_text(script_override, encoding="latin1")

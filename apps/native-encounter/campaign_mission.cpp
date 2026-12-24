@@ -1182,6 +1182,9 @@ void CampaignMissionSession::capturePlayerPortalEntry() {
         wiz.ai.behavior = 8; // Chaos.exe 0x0050d060 Stun(-1, mode=3)
         wiz.mode = 3;
         commands.reset(wiz);
+        // Exact Chaos.exe 0x00493433: PlaySound3D(0x410 = 1040) on portal entry start.
+        recordSimulationCue(
+            mut, {0u, mut.native.tick, SimulationCueKind::actionAudio, 1040u, slot, 0u, portalCell});
       });
 }
 
@@ -1252,6 +1255,15 @@ void CampaignMissionSession::advancePortalEntryAnimations() {
     if (!portal.entryStarted)
       continue;
     ++portal.entryElapsedTicks;
+    if (portal.entryElapsedTicks == 15u) {
+      // Exact Chaos.exe 0x00493481: PlaySound3D(0x411 = 1041) 15 ticks into portal entry.
+      const unsigned exitSlot = portal.exitingSlot.value_or(0u);
+      const cs::model::Cell portalCell = portal.arenaPosition;
+      session_.mutate([&](cs::Continuation &c) {
+        recordSimulationCue(
+            c, {0u, c.native.tick, SimulationCueKind::actionAudio, 1041u, exitSlot, 0u, portalCell});
+      });
+    }
     const bool isPlayerPortal =
         !portal.exitCharacter.empty() &&
         eqIgnoreCase(portal.exitCharacter, config_.playerName);

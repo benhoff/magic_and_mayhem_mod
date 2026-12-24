@@ -5660,6 +5660,137 @@ int main(int argc, char **argv) try {
   testPe32CfgGuardRegressionsA(installRoot);
   testPe32CfgGuardRegressionsB(installRoot);
   testCheckpointFidelityV38AndV5(installRoot);
+  // Full-map milestone parity regressions:
+  // 1) Medieval 7 floor button CREATION trap (EVENT_64, tile 2162) must NOT set 0x4000u
+  //    or soft-lock Cornelius on top of the button, while EVENT_65 opens the Main Gate.
+  // 2) Portal entry (Death Portal + Player Portal) must emit Chaos.exe 0x00493433 / 0x00493481
+  //    SFX 1040 (0x410) at entry start and 1041 (0x411) 15 ticks later.
+  // 3) Active moving Type-3 projectiles occupying a flags & 0x4000u cell must not throw
+  //    "Moving effect is absent from its cell chain".
+  {
+    {
+      InstalledMissionLoadOptions m7Opts;
+      m7Opts.realm = "Medieval";
+      m7Opts.regionId = 7;
+      m7Opts.difficulty = 0;
+      m7Opts.seed = 18u;
+      m7Opts.regionSeed = 18u;
+      m7Opts.autoCompleteDialogue = true;
+      m7Opts.startEnemyWizardDormant = true;
+      m7Opts.stitchFullRegion = true;
+      m7Opts.loadCampaignWizardProfiles = true;
+      m7Opts.poolCapacity = 96u;
+      auto loadedM7 = loadInstalledCampaignMission(installRoot, m7Opts);
+      if (loadedM7.profile.initial.native.wizards &&
+          !loadedM7.profile.initial.native.wizards->controllers.empty()) {
+        loadedM7.profile.initial.native.wizards->controllers[0].learned[41u] = true;
+        loadedM7.profile.initial.native.wizards->controllers[0].learned[71u] = true;
+      }
+      // 4) Healing a wizard by an amount >= before+1 (e.g., HP=99 healed by +100 via Heal 41)
+      //    must pass post-heal HP as `level` into contributionAccount rather than throwing
+      //    "account quantity divisor" when `before - healed + 1 == 0`.
+      if (!loadedM7.profile.initial.world.creatures.empty()) {
+        loadedM7.profile.initial.world.creatures[0].ai.health = 99u;
+      }
+      auto m7 = loadedM7.start(18u);
+      (void)m7.step();
+      {
+        const auto pos0 = m7.continuation().world.creatures.at(0).ai.position;
+        CreatureIntent healSelf;
+        healSelf.actor = Handle{0u, m7.continuation().generations.at(0)};
+        healSelf.kind = CreatureOrderKind::cast;
+        healSelf.spell = 41u;
+        healSelf.target = healSelf.actor;
+        healSelf.position = Point{pos0.x, pos0.y, pos0.z};
+        m7.command(healSelf);
+        for (int t = 0; t < 35; ++t)
+          (void)m7.step();
+        const unsigned healedHp = m7.continuation().world.creatures.at(0).ai.health;
+        const std::string healMsg =
+            "Heal (41) on wizard at 99 HP must succeed without contributionAccount divisor throw (hp=" +
+            std::to_string(healedHp) + ")";
+        require(healedHp > 99u, healMsg.c_str());
+      }
+      require(m7.doors().findDoorByLocation("M102 Gate Button") == nullptr,
+              "Medieval 7 M102 Gate Button must not be registered as a blocking door");
+      // Fire a Fireball directly across the closed Main Gate (46..53, 69, 6..14 which has
+      // flags & 0x4000u) to verify SparseType3ProjectilePool::step() never throws on unlinked
+      // 0x4000u cells.
+      require(m7.relocateActor("Cornelius", Point{49, 71, 6}),
+              "failed to relocate Cornelius in front of Medieval 7 Main Gate");
+      {
+        CreatureIntent fbGate;
+        fbGate.actor = Handle{0u, m7.continuation().generations.at(0)};
+        fbGate.kind = CreatureOrderKind::cast;
+        fbGate.spell = 71u;
+        fbGate.position = Point{49, 68, 6};
+        m7.command(fbGate);
+        for (int t = 0; t < 18; ++t)
+          (void)m7.step();
+      }
+      require(m7.relocateActor("Cornelius", Point{44, 71, 7}),
+              "failed to relocate Cornelius onto Medieval 7 gate button");
+      bool sawBtn = false;
+      bool sawGate = false;
+      for (int t = 0; t < 40 && !(sawBtn && sawGate); ++t) {
+        (void)m7.step();
+        sawBtn = m7.runner().isCompleted(64u);
+        sawGate = m7.runner().isCompleted(65u);
+      }
+      require(sawBtn && sawGate, "Medieval 7 EVENT_64 (button) and EVENT_65 (main gate) must complete");
+      const auto &c = m7.continuation();
+      const std::size_t btnIdx =
+          (static_cast<std::size_t>(6) * static_cast<std::size_t>(c.world.dimensions.y) +
+           static_cast<std::size_t>(71)) *
+              static_cast<std::size_t>(c.world.dimensions.x) +
+          static_cast<std::size_t>(44);
+      require(c.native.cells.at(btnIdx).kind == 2162u,
+              "Medieval 7 EVENT_64 CREATION must set button cell (44,71,6) to tile 2162");
+      require((c.native.cells.at(btnIdx).flags & 0x4000u) == 0u,
+              "Medieval 7 EVENT_64 CREATION must NOT set 0x4000u on floor button cell");
+      CreatureIntent walkOff;
+      walkOff.actor = Handle{0u, c.generations.at(0)};
+      walkOff.kind = CreatureOrderKind::move;
+      walkOff.position = Point{50, 67, 6};
+      m7.command(walkOff);
+      for (int t = 0; t < 60; ++t)
+        (void)m7.step();
+      const auto endPos = m7.continuation().world.creatures.at(0).ai.position;
+      require(endPos.x != 44 || endPos.y != 71,
+              "Cornelius must walk cleanly off Medieval 7 gate button without soft-lock");
+    }
+    {
+      InstalledMissionLoadOptions c1Opts;
+      c1Opts.realm = "Celtic";
+      c1Opts.regionId = 1;
+      c1Opts.difficulty = 3;
+      c1Opts.seed = 18u;
+      c1Opts.regionSeed = 18u;
+      c1Opts.autoCompleteDialogue = true;
+      c1Opts.startEnemyWizardDormant = true;
+      c1Opts.stitchFullRegion = true;
+      auto loadedC1 = loadInstalledCampaignMission(installRoot, c1Opts);
+      auto c1 = loadedC1.start(18u);
+      (void)c1.step();
+      (void)drainSimulationCues(c1.continuation());
+
+      // Defeat Camulos -> Death Portal EVENT_16 must emit authentic PE32 1040 (t=0) and 1041 (t+15).
+      require(c1.defeatActor("Camulos"), "failed to defeat Camulos for portal SFX check");
+      bool saw1040 = false;
+      bool saw1041 = false;
+      for (int t = 0; t < 35; ++t) {
+        (void)c1.step();
+        for (const auto &cue : drainSimulationCues(c1.continuation())) {
+          if (cue.kind == SimulationCueKind::actionAudio && cue.auxArg == 0u) {
+            if (cue.spellOrCueId == 1040u) saw1040 = true;
+            if (cue.spellOrCueId == 1041u) saw1041 = true;
+          }
+        }
+      }
+      require(saw1040 && saw1041,
+              "Death Portal entry must emit authentic Chaos.exe SFX 1040 (0x410) and 1041 (0x411)");
+    }
+  }
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

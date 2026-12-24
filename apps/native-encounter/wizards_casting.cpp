@@ -165,7 +165,8 @@ int checkPe32CastAdmissible(const cs::Continuation &c, const Profile &profile,
     unsigned mask = rawMask;
     if (allied) {
       mask |= 0x40u;
-      if (m::isWizardKind(targetA.ai.kind) && targetA.block7c == 0u)
+      if (targetA.ai.owner == casterA.ai.owner &&
+          m::isWizardKind(targetA.ai.kind) && targetA.block7c == 0u)
         mask |= 0x80u;
       // G07 (0x0057cc73): refuse 9 buff/status spells on ANY allied creature with +0x7c != 0.
       if (targetA.block7c != 0u) {
@@ -396,7 +397,8 @@ bool WizardFrame::checkImmediateCastAdmissibility(unsigned actor, unsigned spell
     unsigned mask = rawMask;
     if (allied) {
       mask |= 0x40u;
-      if (m::isWizardKind(targetA.ai.kind) && targetA.block7c == 0u)
+      if (targetA.ai.owner == casterA.ai.owner &&
+          m::isWizardKind(targetA.ai.kind) && targetA.block7c == 0u)
         mask |= 0x80u;
     }
     if (!isAllowedActorTargetMask(mask))

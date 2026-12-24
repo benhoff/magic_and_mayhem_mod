@@ -675,10 +675,12 @@ void Combat::processHealthEvents(m::AutonomousCreature &a, m::Entry entry,
               ? float(std::max<std::int32_t>(0, p->pe32StatusTick.manaPerPulse)) /
                     float(std::max<std::int32_t>(1, p->pe32StatusTick.manaGenDelay))
               : 0.0f;
-      // Exact Chaos.exe 0x00514b2e..0x00514b56: pass pre-damage HP as `level`
-      // on nonlethal hits (so previous = level - quantity + 1 = postHp + 1 >= 1),
-      // and 0 on lethal hits (after cleanup zeroed health).
-      const int levelHp = event.a > 0u ? int(before) : 0;
+      // Exact Chaos.exe 0x00514b2e..0x00514b56 (damage) & signedHealth heal:
+      // pass the higher HP endpoint (pre-damage HP on nonlethal hits, post-heal
+      // HP on heals) as `level` so `previous = level - quantity + 1` equals
+      // `lowerHp + 1 >= 1`, and 0 on lethal hits (after cleanup zeroed health).
+      const int levelHp =
+          event.a > 0u ? int(std::max(before, a.ai.health)) : 0;
       unsigned credited = m::contributionAccount(
           p->taskCredit, a.ai.type, levelHp, int(event.a), float(event.b),
           float(event.b), popRatio);

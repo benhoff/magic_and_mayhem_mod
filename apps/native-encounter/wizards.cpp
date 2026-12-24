@@ -490,8 +490,13 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
         (recipient.owner == 0) ||
         (recipient.owner >= 0 && recipient.owner < 8 &&
          c.world.relation[0][unsigned(recipient.owner)] != 0);
-    need(recipient.active && recipient.health &&
-             (anyLivingCreature || (hostile != isAllied)),
+    // Exact Chaos.exe 0x0057baea: friendly targeted spells (e.g. Cure 41) can
+    // target allied NPC armies (relation[0][owner] != 0), while hostile spells
+    // can target any non-player army (owner != 0), including truce/friendly
+    // rivals such as Esclados on Medieval 6 prior to EVENT_34.
+    const bool validTarget =
+        anyLivingCreature || (hostile ? (recipient.owner != 0) : isAllied);
+    need(recipient.active && recipient.health && validTarget,
          spell == 42 ? "Blood Lust needs a living ally"
                      : hostile ? "Hostile spell needs a living enemy"
                                : "Friendly spell needs a living ally");

@@ -38,6 +38,14 @@ bool eqIgnoreCase(std::string_view a, std::string_view b) {
 
 bool containsDoorKeyword(std::string_view text) {
     const std::string low = asciiLower(text);
+    // Exclude floor buttons/switches/levers/graphics whose names mention the gate/door
+    // they actuate (e.g. Medieval R7 "M102 Gate Button" / "Change switch graphic").
+    if (low.find("button") != std::string::npos ||
+        low.find("switch") != std::string::npos ||
+        low.find("lever") != std::string::npos ||
+        low.find("graphic") != std::string::npos) {
+        return false;
+    }
     return low.find("door") != std::string::npos ||
            low.find("gate") != std::string::npos ||
            low.find("blockade") != std::string::npos ||

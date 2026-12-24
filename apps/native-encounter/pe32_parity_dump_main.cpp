@@ -823,6 +823,8 @@ int runMicroDiff(const fs::path &install,
                  unsigned seed,
                  unsigned ticks,
                  unsigned commandDelayTicks,
+                 bool stopOnOutcome,
+                 bool respectTutorialDialogue,
                  const std::optional<std::string> &scriptOverride,
                  const std::optional<std::string> &playerWzdOverride,
                  const fs::path &commandsPath,
@@ -837,7 +839,7 @@ int runMicroDiff(const fs::path &install,
   opts.difficulty = difficulty;
   opts.seed = seed;
   opts.regionSeed = seed;
-  opts.autoCompleteDialogue = true;
+  opts.autoCompleteDialogue = !respectTutorialDialogue;
   opts.startEnemyWizardDormant = true;
   opts.stitchFullRegion = true;
   opts.loadCampaignWizardProfiles = true;
@@ -865,7 +867,7 @@ int runMicroDiff(const fs::path &install,
   // directly without consulting the UI talisman spellbook.
   if (loaded.profile.initial.native.wizards) {
     for (const auto &cmd : cmds) {
-      if (cmd.kind == "cast" && !cmd.args.empty()) {
+      if ((cmd.kind == "cast" || cmd.kind == "cast_owner") && !cmd.args.empty()) {
         const unsigned spellId = unsigned(cmd.args[0]);
         for (auto &ctrl : loaded.profile.initial.native.wizards->controllers) {
           if (spellId < ctrl.learned.size())
@@ -885,6 +887,8 @@ int runMicroDiff(const fs::path &install,
   std::ostringstream audioCuesJson;
   std::ostringstream terrainDeltasJson;
   std::ostringstream worldObjectDeltasJson;
+  std::ostringstream soundsJson;
+  std::ostringstream effectsJson;
   bool firstCmdLog = true;
   bool firstEvtTrans = true;
   bool firstEffectPos = true;
@@ -892,6 +896,13 @@ int runMicroDiff(const fs::path &install,
   bool firstAudioCue = true;
   bool firstTerrainDelta = true;
   bool firstWorldObjDelta = true;
+  bool firstSoundLog = true;
+  bool firstEffectLog = true;
+  std::set<std::pair<unsigned, unsigned>> seenEffects;
+  std::set<std::int32_t> observedPlayerItems;
+  std::optional<unsigned> victoryTick;
+  std::optional<unsigned> defeatTick;
+  unsigned postOutcomeTicks = 0u;
   constexpr std::uint32_t kTrackedTerrainFlags = 0x41b4u;
   constexpr std::uint32_t kAnimTileFlag = 0x0008u;
   constexpr std::uint32_t kTerrainPackMask = kTrackedTerrainFlags | kAnimTileFlag;
@@ -924,11 +935,61 @@ int runMicroDiff(const fs::path &install,
   // Capture actor tile at cmd.tick for `stop` commands so Native matches
   // Chaos.exe's ORACLE_CMD_STOP (opcode-5 move to current cell at submission tick).
   std::vector<std::optional<game::Point>> capturedStopCells(cmds.size());
+  std::vector<bool> ifaceEvtExecuted(cmds.size(), false);
+
+  auto ifaceCmdName = [](int cmdId) -> const char * {
+    switch (cmdId) {
+    case 1: return "SPELL_SELECTED";
+    case 2: return "SPELL_CAST";
+    case 3: return "CREATURE_SELECTED";
+    case 4: return "MOVEMENT_ORDER";
+    case 5: return "FLYING_ORDER";
+    case 6: return "ATTACK_ORDER";
+    case 7: return "DRAG_SELECTION";
+    case 8: return "ROOF_REMOVAL";
+    case 9: return "MAP_ROTATED";
+    default: return "";
+    }
+  };
 
   for (unsigned t = 1u; t <= ticks; ++t) {
-    if (mission.pausedForDialogue()) {
-      if (auto dlg = mission.pendingDialogue())
+    for (int dlgGuard = 0; dlgGuard < 8 && mission.pausedForDialogue(); ++dlgGuard) {
+      auto dlg = mission.pendingDialogue();
+      if (!dlg)
+        break;
+      bool handledByIfaceEvt = false;
+      for (std::size_t ci = 0; ci < cmds.size(); ++ci) {
+        const auto &cmd = cmds[ci];
+        if (cmd.kind != "iface_evt" || ifaceEvtExecuted[ci])
+          continue;
+        if (cmd.tick == dlg->eventId && cmd.args.size() >= 3) {
+          ifaceEvtExecuted[ci] = true;
+          const char *cname = ifaceCmdName(cmd.args[0]);
+          bool accepted = false;
+          if (cname && *cname) {
+            std::optional<std::int32_t> spArg;
+            std::optional<std::int32_t> crArg;
+            if (cmd.args[1] >= 0) spArg = cmd.args[1];
+            if (cmd.args[2] >= 0) crArg = cmd.args[2];
+            mission.dispatchInterfaceCommand(cname, spArg, crArg);
+            accepted = true;
+          }
+          if (!firstCmdLog) cmdsJson << ",\n";
+          firstCmdLog = false;
+          cmdsJson << "    {\"index\":" << ci << ",\"tick\":" << t
+                   << ",\"kind\":\"iface_evt\",\"accepted\":" << (accepted ? "true" : "false") << "}";
+          handledByIfaceEvt = true;
+          break;
+        }
+      }
+      if (handledByIfaceEvt)
+        continue;
+      const bool hasTutorialCmd =
+          respectTutorialDialogue && !dlg->action.tutorialCommand.empty();
+      if (!hasTutorialCmd)
         mission.acknowledgeDialogue(dlg->eventId);
+      else
+        break;
     }
 
     auto resolveActiveSlotIn = [](const cs::Continuation &c, int requestedSlot)
@@ -986,8 +1047,10 @@ int runMicroDiff(const fs::path &install,
     // commandDelayTicks to align with Chaos.exe's NetClient turn buffer).
     for (std::size_t ci = 0; ci < cmds.size(); ++ci) {
       const auto &cmd = cmds[ci];
+      if (cmd.kind == "iface_evt")
+        continue;
       const unsigned effectiveTick =
-          (cmd.kind == "reseed") ? cmd.tick : (cmd.tick + commandDelayTicks);
+          (cmd.kind == "reseed" || cmd.kind == "iface") ? cmd.tick : (cmd.tick + commandDelayTicks);
       if (effectiveTick != t)
         continue;
       bool accepted = false;
@@ -999,12 +1062,54 @@ int runMicroDiff(const fs::path &install,
           return std::nullopt;
         return game::Handle{*resolved, c.generations[*resolved]};
       };
+      auto findLivingOwnerHandle = [&](int targetPe32Owner) -> std::optional<game::Handle> {
+        std::optional<unsigned> fallback;
+        int bestDist2 = 0x7fffffff;
+        int refX = 0, refY = 0;
+        if (!c.world.creatures.empty() && c.world.creatures[0].ai.active) {
+          refX = c.world.creatures[0].ai.position.x;
+          refY = c.world.creatures[0].ai.position.y;
+        }
+        for (unsigned s = 0u; s < c.world.creatures.size(); ++s) {
+          const auto &cr = c.world.creatures[s];
+          if (!cr.ai.active || cr.ai.health == 0u)
+            continue;
+          if (cr.ai.type == 27u)
+            continue;
+          if (mission.pe32OwnerForNativeOwner(cr.ai.owner) != targetPe32Owner)
+            continue;
+          if (s >= c.generations.size() || c.generations[s] == 0u)
+            continue;
+          if (cs::model::isWizardKind(cr.ai.kind))
+            return game::Handle{s, c.generations[s]};
+          const int dx = cr.ai.position.x - refX;
+          const int dy = cr.ai.position.y - refY;
+          const int d2 = dx * dx + dy * dy;
+          if (!fallback || d2 < bestDist2) {
+            bestDist2 = d2;
+            fallback = s;
+          }
+        }
+        if (fallback)
+          return game::Handle{*fallback, c.generations[*fallback]};
+        return std::nullopt;
+      };
 
       const auto beforeCmdMain = mission.continuation().native.random;
       try {
         if (cmd.kind == "reseed" && cmd.args.size() >= 1) {
           mission.reseedSimulationRandom(std::uint32_t(cmd.args[0]));
           accepted = true;
+        } else if (cmd.kind == "iface" && cmd.args.size() >= 3) {
+          const char *cname = ifaceCmdName(cmd.args[0]);
+          if (cname && *cname) {
+            std::optional<std::int32_t> spArg;
+            std::optional<std::int32_t> crArg;
+            if (cmd.args[1] >= 0) spArg = cmd.args[1];
+            if (cmd.args[2] >= 0) crArg = cmd.args[2];
+            mission.dispatchInterfaceCommand(cname, spArg, crArg);
+            accepted = true;
+          }
         } else if (cmd.kind == "move" && cmd.args.size() >= 4) {
           if (auto h = makeHandle(cmd.args[0])) {
             game::CreatureIntent intent;
@@ -1013,6 +1118,66 @@ int runMicroDiff(const fs::path &install,
             intent.position = {cmd.args[1], cmd.args[2], cmd.args[3]};
             mission.command(intent);
             accepted = true;
+          }
+        } else if (cmd.kind == "move_portal" && cmd.args.size() >= 1) {
+          if (auto h = makeHandle(cmd.args[0])) {
+            for (const auto &portal : mission.portals()) {
+              if (!portal.open)
+                continue;
+              auto stand = mission.resolvePortalEntryStand(portal);
+              const auto dst = stand ? *stand : portal.arenaPosition;
+              game::CreatureIntent intent;
+              intent.actor = *h;
+              intent.kind = game::CreatureOrderKind::move;
+              intent.position = {dst.x, dst.y, dst.z};
+              mission.command(intent);
+              accepted = true;
+              break;
+            }
+          }
+        } else if (cmd.kind == "move_owner" && cmd.args.size() >= 2) {
+          auto ah = makeHandle(cmd.args[0]);
+          auto th = findLivingOwnerHandle(cmd.args[1]);
+          if (ah && th) {
+            const auto &ap = c.world.creatures[ah->slot].ai.position;
+            auto tp = c.world.creatures[th->slot].ai.position;
+            const int dx = tp.x - ap.x;
+            const int dy = tp.y - ap.y;
+            const int adx = dx < 0 ? -dx : dx;
+            const int ady = dy < 0 ? -dy : dy;
+            if (dx * dx + dy * dy > 36) {
+              if (adx <= 40 && ady <= 40) {
+                const int cheb = adx > ady ? adx : ady;
+                if (cheb > 5) {
+                  const int nx = tp.x - (dx * 5) / cheb;
+                  const int ny = tp.y - (dy * 5) / cheb;
+                  if (nx >= 0 && ny >= 0) {
+                    tp.x = nx;
+                    tp.y = ny;
+                  }
+                }
+              }
+              game::CreatureIntent intent;
+              intent.actor = *ah;
+              intent.kind = game::CreatureOrderKind::move;
+              intent.position = {tp.x, tp.y, tp.z};
+              mission.command(intent);
+              accepted = true;
+            }
+          }
+        } else if (cmd.kind == "move_item" && cmd.args.size() >= 2) {
+          if (auto ah = makeHandle(cmd.args[0])) {
+            for (const auto &obj : c.native.worldObjects) {
+              if (!obj.active || int(obj.objectType) != cmd.args[1])
+                continue;
+              game::CreatureIntent intent;
+              intent.actor = *ah;
+              intent.kind = game::CreatureOrderKind::move;
+              intent.position = {obj.position.x, obj.position.y, obj.position.z};
+              mission.command(intent);
+              accepted = true;
+              break;
+            }
           }
         } else if (cmd.kind == "stop" && cmd.args.size() >= 1) {
           if (auto h = makeHandle(cmd.args[0])) {
@@ -1038,6 +1203,34 @@ int runMicroDiff(const fs::path &install,
             mission.command(intent);
             accepted = true;
           }
+        } else if (cmd.kind == "attack_owner" && cmd.args.size() >= 2) {
+          auto th = findLivingOwnerHandle(cmd.args[1]);
+          if (th) {
+            if (cmd.args[0] < 0) {
+              for (unsigned s = 1u; s < c.world.creatures.size(); ++s) {
+                const auto &cr = c.world.creatures[s];
+                if (!cr.ai.active || cr.ai.health == 0u || cr.ai.owner != 0)
+                  continue;
+                if (cs::model::isWizardKind(cr.ai.kind) || cr.ai.type == 27u)
+                  continue;
+                if (s >= c.generations.size() || c.generations[s] == 0u)
+                  continue;
+                game::CreatureIntent intent;
+                intent.actor = game::Handle{s, c.generations[s]};
+                intent.kind = game::CreatureOrderKind::attack;
+                intent.target = *th;
+                mission.command(intent);
+                accepted = true;
+              }
+            } else if (auto ah = makeHandle(cmd.args[0])) {
+              game::CreatureIntent intent;
+              intent.actor = *ah;
+              intent.kind = game::CreatureOrderKind::attack;
+              intent.target = *th;
+              mission.command(intent);
+              accepted = true;
+            }
+          }
         } else if (cmd.kind == "cast" && cmd.args.size() >= 9) {
           // cast <tick> <spell> <src_slot> <tgt_slot|-1> <sx> <sy> <sz> <tx> <ty> <tz>
           if (auto ah = makeHandle(cmd.args[1])) {
@@ -1048,6 +1241,20 @@ int runMicroDiff(const fs::path &install,
             intent.position = {cmd.args[6], cmd.args[7], cmd.args[8]};
             if (cmd.args[2] >= 0)
               intent.target = makeHandle(cmd.args[2]);
+            mission.command(intent);
+            accepted = true;
+          }
+        } else if (cmd.kind == "cast_owner" && cmd.args.size() >= 3) {
+          auto ah = makeHandle(cmd.args[1]);
+          auto th = findLivingOwnerHandle(cmd.args[2]);
+          if (ah && th) {
+            const auto &tp = c.world.creatures[th->slot].ai.position;
+            game::CreatureIntent intent;
+            intent.actor = *ah;
+            intent.kind = game::CreatureOrderKind::cast;
+            intent.spell = unsigned(cmd.args[0]);
+            intent.target = *th;
+            intent.position = {tp.x, tp.y, tp.z};
             mission.command(intent);
             accepted = true;
           }
@@ -1062,7 +1269,7 @@ int runMicroDiff(const fs::path &install,
         accepted = false;
         errMsg = ex.what();
       }
-      if (cmd.kind != "reseed") {
+      if (cmd.kind != "reseed" && cmd.kind != "iface") {
         // Exact Chaos.exe World::Tick Phase 1 (ProcessNetworkCommands) runs before
         // g_gameTick increments from t-1 to t, so synchronous command PRNG draws
         // and PlaySpellCastSound triggers stamp at tick t-1.
@@ -1103,7 +1310,7 @@ int runMicroDiff(const fs::path &install,
     const auto beforeWiz = hasWiz ? mission.continuation().native.wizards->random
                                   : mnm::reconstruction::combat::RandomState{};
 
-    mission.step();
+    const auto stepRep = mission.step();
 
     const auto &afterC = mission.continuation();
     extractR250Draws(t, "main", beforeMain, afterC.native.random, allDraws);
@@ -1111,6 +1318,13 @@ int runMicroDiff(const fs::path &install,
       extractR250Draws(t, "wizard", beforeWiz, afterC.native.wizards->random, allDraws);
 
     // Drain per-tick simulation audio cues (spell casts, melee/action SFX, artifact SFX).
+    auto emitSound = [&](unsigned tickVal, const char *kindStr, int idVal) {
+      if (!firstSoundLog) soundsJson << ",\n";
+      firstSoundLog = false;
+      soundsJson << "    {\"tick\":" << tickVal
+                 << ",\"kind\":\"" << kindStr << "\""
+                 << ",\"id\":" << idVal << "}";
+    };
     for (const auto &cue : enc::drainSimulationCues(afterC)) {
       if (!firstAudioCue) audioCuesJson << ",\n";
       firstAudioCue = false;
@@ -1126,6 +1340,28 @@ int runMicroDiff(const fs::path &install,
         spellSoundsJson << "    {\"tick\":" << afterC.native.tick
                         << ",\"spellId\":" << cue.spellOrCueId
                         << ",\"cell\":[" << cue.position.x << "," << cue.position.y << "," << cue.position.z << "]}";
+      }
+      if (cue.kind == enc::SimulationCueKind::cast) {
+        emitSound(cue.tick, "spell_cast", int(cue.spellOrCueId));
+      } else if (cue.kind == enc::SimulationCueKind::artifactAudio) {
+        emitSound(cue.tick, "artifact_audio", int(cue.spellOrCueId));
+      } else if (cue.kind == enc::SimulationCueKind::actionAudio && cue.auxArg == 0u) {
+        emitSound(cue.tick, "action_audio", int(cue.spellOrCueId));
+      } else if (cue.kind == enc::SimulationCueKind::effectCue) {
+        emitSound(cue.tick, "effect_cue", int(cue.spellOrCueId));
+      }
+    }
+    for (const auto &act : stepRep.scenarioActions) {
+      std::string sndStr;
+      if (const auto *tp = std::get_if<game::ScenarioTrapAction>(&act.payload))
+        sndStr = tp->sound;
+      else if (const auto *dp = std::get_if<game::ScenarioDialogueAction>(&act.payload))
+        sndStr = dp->sound;
+      if (!sndStr.empty()) {
+        try {
+          emitSound(afterC.native.tick, "evt_sound", std::stoi(sndStr));
+        } catch (...) {
+        }
       }
     }
 
@@ -1163,8 +1399,34 @@ int runMicroDiff(const fs::path &install,
                       << ",\"remainingTicks\":" << remTicks
                       << ",\"cell\":[" << ex << "," << ey << "," << ez << "]"
                       << ",\"fine\":[" << fxFineX << "," << fxFineY << "," << fxFineZ << "]}";
+        if (seenEffects.insert({unsigned(ei), fx.generation}).second) {
+          if (!firstEffectLog) effectsJson << ",\n";
+          firstEffectLog = false;
+          const auto cell = fx.extended ? fx.extended->origin : cs::model::Cell{};
+          effectsJson << "    {\"tick\":" << afterC.native.tick
+                      << ",\"spellId\":" << fx.spell
+                      << ",\"extendedKind\":" << extKind
+                      << ",\"cell\":[" << cell.x << "," << cell.y << "," << cell.z << "]}";
+        }
       }
     }
+    for (std::uint32_t pid : stepRep.newlyOpenedPortals) {
+      if (!firstEffectLog) effectsJson << ",\n";
+      firstEffectLog = false;
+      effectsJson << "    {\"tick\":" << afterC.native.tick
+                  << ",\"effectType\":62,\"spellId\":0,\"portalEventId\":" << pid << "}";
+    }
+    // Track player inventory items ever observed on Cornelius (slot 0).
+    if (!afterC.world.creatures.empty()) {
+      for (const auto &inv : afterC.world.creatures[0].inventory) {
+        if (inv.available && inv.count > 0u)
+          observedPlayerItems.insert(static_cast<std::int32_t>(inv.kind));
+      }
+    }
+    if (!victoryTick && mission.outcome() == enc::MissionOutcome::victory)
+      victoryTick = afterC.native.tick;
+    if (!defeatTick && mission.outcome() == enc::MissionOutcome::defeat)
+      defeatTick = afterC.native.tick;
 
     // Record any EVT state / actionsExecuted transitions on this tick.
     const auto runnerSnap = mission.runner().snapshot();
@@ -1397,6 +1659,10 @@ int runMicroDiff(const fs::path &install,
       writeCreatureSnapshotJson(ticksJson, mission, afterC, mission.profile(), slot);
     }
     ticksJson << "]}";
+    if (stopOnOutcome && mission.outcome() != enc::MissionOutcome::inProgress) {
+      if (++postOutcomeTicks >= 3u)
+        break;
+    }
   }
 
   std::ofstream outFile;
@@ -1410,12 +1676,30 @@ int runMicroDiff(const fs::path &install,
     os = &outFile;
   }
 
+  const char *outcomeStr = "inProgress";
+  if (mission.outcome() == enc::MissionOutcome::victory)
+    outcomeStr = "victory";
+  else if (mission.outcome() == enc::MissionOutcome::defeat)
+    outcomeStr = "defeat";
+
   *os << "{\n";
   *os << "  \"mode\": \"native_micro_diff\",\n";
   *os << "  \"realm\": \"" << jsonEscape(loaded.realm) << "\",\n";
   *os << "  \"regionId\": " << loaded.regionId << ",\n";
   *os << "  \"seed\": " << seed << ",\n";
-  *os << "  \"ticks\": " << ticks << ",\n";
+  *os << "  \"ticks\": " << mission.continuation().native.tick << ",\n";
+  *os << "  \"outcome\": \"" << outcomeStr << "\",\n";
+  *os << "  \"victory\": " << (mission.outcome() == enc::MissionOutcome::victory ? "true" : "false") << ",\n";
+  *os << "  \"defeat\": " << (mission.outcome() == enc::MissionOutcome::defeat ? "true" : "false") << ",\n";
+  if (victoryTick)
+    *os << "  \"victoryTick\": " << *victoryTick << ",\n";
+  else
+    *os << "  \"victoryTick\": null,\n";
+  if (defeatTick)
+    *os << "  \"defeatTick\": " << *defeatTick << ",\n";
+  else
+    *os << "  \"defeatTick\": null,\n";
+  *os << "  \"defeatReason\": \"" << jsonEscape(mission.defeatReason()) << "\",\n";
   *os << "  \"commandsInjected\": [\n" << cmdsJson.str() << "\n  ],\n";
   *os << "  \"evtTransitions\": [\n" << evtTransJson.str() << "\n  ],\n";
   *os << "  \"effectPositions\": [\n" << effectPosJson.str() << "\n  ],\n";
@@ -1439,10 +1723,45 @@ int runMicroDiff(const fs::path &install,
     if (i) *os << ",\n";
     *os << "    {\"eventId\":" << p.eventId
         << ",\"open\":" << (p.open ? "true" : "false")
+        << ",\"openedTick\":" << p.openedTick
+        << ",\"entryStarted\":" << (p.entryStarted ? "true" : "false")
+        << ",\"exitCharacter\":\"" << jsonEscape(p.exitCharacter) << "\""
         << ",\"cell\":[" << p.arenaPosition.x << "," << p.arenaPosition.y << "," << p.arenaPosition.z << "]}";
   }
   *os << "\n  ],\n";
   *os << "  \"totalExperience\": " << mission.totalExperience() << ",\n";
+  *os << "  \"gainedItems\": [";
+  {
+    bool first = true;
+    for (std::int32_t item : mission.gainedItems()) {
+      if (!first) *os << ",";
+      first = false;
+      *os << item;
+    }
+  }
+  *os << "],\n";
+  *os << "  \"awardedIngredients\": [";
+  {
+    bool first = true;
+    for (std::uint32_t ing : mission.awardedIngredients()) {
+      if (!first) *os << ",";
+      first = false;
+      *os << ing;
+    }
+  }
+  *os << "],\n";
+  *os << "  \"observedPlayerItems\": [";
+  {
+    bool first = true;
+    for (std::int32_t item : observedPlayerItems) {
+      if (!first) *os << ",";
+      first = false;
+      *os << item;
+    }
+  }
+  *os << "],\n";
+  *os << "  \"effects\": [\n" << effectsJson.str() << "\n  ],\n";
+  *os << "  \"sounds\": [\n" << soundsJson.str() << "\n  ],\n";
   *os << "  \"terrainEditsExecuted\": " << mission.stats().terrainEditsExecuted << ",\n";
   *os << "  \"prngDraws\": [\n";
   for (std::size_t i = 0; i < allDraws.size(); ++i) {
@@ -3144,6 +3463,8 @@ int main(int argc, char **argv) try {
   unsigned chaosSeed = 20261224u;
   unsigned chaosWindup = 0u;
   unsigned commandDelayTicks = 0u;
+  bool stopOnOutcome = false;
+  bool respectTutorialDialogue = false;
   bool allRegions = false;
   fs::path scriptOverridePath;
   std::optional<std::string> playerWzdOverride;
@@ -3196,6 +3517,10 @@ int main(int argc, char **argv) try {
       ticks = static_cast<unsigned>(std::stoul(argv[++i]));
     } else if (arg == "--command-delay-ticks" && i + 1 < argc) {
       commandDelayTicks = static_cast<unsigned>(std::stoul(argv[++i]));
+    } else if (arg == "--stop-on-outcome") {
+      stopOnOutcome = true;
+    } else if (arg == "--respect-tutorial-dialogue") {
+      respectTutorialDialogue = true;
     } else if (arg == "--all-regions") {
       allRegions = true;
     } else if (arg == "--script-override" && i + 1 < argc) {
@@ -3242,7 +3567,8 @@ int main(int argc, char **argv) try {
                                  chaosSpells, reloadEvery, chaosSeed, chaosWindup, outPath);
   }
   return runMicroDiff(install, realm, regionId, difficulty, seed, ticks, commandDelayTicks,
-                      scriptOverride, playerWzdOverride, commandsPath, outPath);
+                      stopOnOutcome, respectTutorialDialogue, scriptOverride, playerWzdOverride,
+                      commandsPath, outPath);
 } catch (const std::exception &ex) {
   std::cerr << "native-pe32-parity-dump error: " << ex.what() << "\n";
   return 1;
