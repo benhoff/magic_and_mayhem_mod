@@ -514,15 +514,12 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
 } // namespace mnm::encounter
 
 namespace mnm::encounter::spell_detail {
+namespace {
 
-void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
-                            m::OwnedCreatureCommands &commands,
-                            const cs::NativeConsequences &fx,
-                            cs::NativeWizardState &s,
-                            const Pe32SpellDescriptor &desc, unsigned slotIdx,
-                            cs::NativeWizardEffect &e) {
+bool advanceCastDeliveryFlight(const cs::Continuation &c,
+                               const Pe32SpellDescriptor &desc,
+                               cs::NativeWizardEffect &e) {
   auto &ex = *e.extended;
-  const unsigned spell = e.spell;
   const auto dims = c.world.dimensions;
   const unsigned total = std::max(1u, ex.pulseInterval);
   const int spanFx = std::max(1, dims.x * 32);
@@ -567,209 +564,306 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
   if (ex.pulseCounter < total) {
     if (ex.remainingTicks > 1u)
       --ex.remainingTicks;
-    return;
+    return false;
   }
-  // Cast orb arrived at target/destination: activate authentic spell payload!
-  if (desc.category == cs::NativeSpellCategory::specialSummon) {
-    const unsigned source = ex.source;
-    const unsigned target = ex.target;
-    const m::Cell aim = ex.aim;
-    const int manaCost = std::max(0, ex.damage);
+  return true;
+}
+
+void activateSpecialSummonDelivery(cs::Continuation &c, const Profile &profile,
+                                   m::OwnedCreatureCommands &commands,
+                                   unsigned spell, cs::NativeWizardEffect &e) {
+  auto &ex = *e.extended;
+  const unsigned source = ex.source;
+  const unsigned target = ex.target;
+  const m::Cell aim = ex.aim;
+  const int manaCost = std::max(0, ex.damage);
+  e.active = false;
+  e.extended.reset();
+  const bool casterValid =
+      source < c.world.creatures.size() && living(c.world.creatures.at(source));
+  if (!casterValid)
+    return;
+  const bool summoned =
+      performSpecialSummon(c, profile, commands, source, spell, target, aim);
+  if (summoned) {
+    cs::updateNativeWorldPlannerSources(c);
+  } else {
+    // Exact Chaos.exe 0x00495aac..0x00495b58 (ET 64 cast-commit failure & refund gates):
+    const std::uint32_t flag5c = (manaCost <= 0) ? 4u : 0u;
+    const std::int32_t casterSpecies =
+        static_cast<std::int32_t>(c.world.creatures.at(source).ai.type);
+    const auto failOut = game::pe32EvaluateEffect64CastFailure(
+        true, false, true, flag5c, casterSpecies, manaCost);
+    if (failOut.manaRefundFp8 > 0u)
+      refundSpecialSummonMana(c, source, failOut.manaRefundFp8);
+  }
+}
+
+void resolveSuperFireballImpactCell(const cs::Continuation &c,
+                                    const Profile &profile,
+                                    cs::NativeExtendedEffect &ex) {
+  // Exact Chaos.exe 0x0048b306 -> 0x0049f5c0 impact voxel: EffectType 2
+  // (EXPLODINGMISSILE) steps along the 3D ray from caster muzzle to target
+  // aim center and detonates at Effect+0x1f6/+0x1fa/+0x1fe (the last map
+  // cell occupied by the missile before entering the target's 3D footprint).
+  const auto dims = c.world.dimensions;
+  const auto &tgt = c.world.creatures.at(ex.target);
+  const std::int32_t wSub = dims.x * 32;
+  const std::int32_t hSub = dims.y * 32;
+  const std::int32_t dSub = dims.z * 16;
+  auto wrapSub = [](std::int32_t v, std::int32_t span) -> std::int32_t {
+    if (span <= 0)
+      return v;
+    std::int32_t rem = v % span;
+    return rem < 0 ? rem + span : rem;
+  };
+  std::int32_t sx = ex.origin.x * 32 + 16;
+  std::int32_t sy = ex.origin.y * 32 + 16;
+  std::int32_t sz = ex.origin.z * 16 + 32;
+  if (ex.source < c.world.creatures.size()) {
+    const auto &src = c.world.creatures.at(ex.source);
+    const unsigned dir = ex.source < c.actions.motion.size()
+                             ? (c.actions.motion[ex.source].direction & 7u)
+                             : 0u;
+    const m::Cell off =
+        src.ai.type < profile.native.types.size()
+            ? profile.native.types[src.ai.type].muzzleOffsets.at(dir)
+            : m::Cell{};
+    sx = wrapSub(src.finePosition.x + src.aimXY + off.x, wSub);
+    sy = wrapSub(src.finePosition.y + src.aimXY + off.y, hSub);
+    sz = std::clamp<std::int32_t>(src.finePosition.z + src.aimZ + off.z, 0,
+                                  std::max<std::int32_t>(0, dSub - 1));
+  }
+  const std::int32_t tx = wrapSub(tgt.finePosition.x + tgt.aimXY, wSub);
+  const std::int32_t ty = wrapSub(tgt.finePosition.y + tgt.aimXY, hSub);
+  const std::int32_t tz = std::clamp<std::int32_t>(
+      tgt.finePosition.z + tgt.aimZ, 0, std::max<std::int32_t>(0, dSub - 1));
+  const auto footprint =
+      reconstruction::initializeCreatureFootprint(tgt.height, tgt.width == 2);
+  const std::int32_t boundXY = std::min<std::int32_t>(64, int(tgt.width) * 32);
+  const std::int32_t boundZ = int(tgt.height) * 16;
+  bool foundImpact = false;
+  if (wSub > 0 && hSub > 0 && dSub > 0 && (sx != tx || sy != ty || sz != tz)) {
+    std::int32_t x = sx, y = sy, z = sz, dist = 0, dummy = 0;
+    auto ray = game::Pe32Ray3D::init(x, y, z, tx, ty, tz, dims.x, dims.y, 32, &dummy);
+    m::Cell curCell{x >> 5, y >> 5, z >> 4};
+    m::Cell prevCell = curCell;
+    for (unsigned stepIdx = 0; stepIdx < 4096u; ++stepIdx) {
+      ray.step(x, y, z, dist);
+      if (z < 0 || z >= dSub)
+        break;
+      x = wrapSub(x, wSub);
+      y = wrapSub(y, hSub);
+      const m::Cell nextCell{x >> 5, y >> 5, z >> 4};
+      if (nextCell.x != curCell.x || nextCell.y != curCell.y ||
+          nextCell.z != curCell.z) {
+        prevCell = curCell;
+        curCell = nextCell;
+      }
+      const std::int32_t fdx =
+          game::pe32TorusSignedDelta(x, tgt.finePosition.x, wSub);
+      const std::int32_t fdy =
+          game::pe32TorusSignedDelta(y, tgt.finePosition.y, hSub);
+      const std::int32_t fdz = z - tgt.finePosition.z;
+      if (fdx >= 0 && fdx < boundXY && fdy >= 0 && fdy < boundXY &&
+          fdz >= 0 && fdz < boundZ && footprint.occupied(fdx, fdy, fdz)) {
+        ex.aim = prevCell;
+        foundImpact = true;
+        break;
+      }
+      if (x == tx && y == ty && z == tz)
+        break;
+    }
+  }
+  if (!foundImpact) {
+    const int dx = game::pe32TorusSignedDelta(ex.origin.x, tgt.ai.position.x, dims.x);
+    const int dy = game::pe32TorusSignedDelta(ex.origin.y, tgt.ai.position.y, dims.y);
+    int cx = tgt.ai.position.x;
+    int cy = tgt.ai.position.y;
+    if (std::abs(dy) >= std::abs(dx) && dy != 0)
+      cy += (dy > 0 ? int(tgt.width) : -1);
+    else if (dx != 0)
+      cx += (dx > 0 ? int(tgt.width) : -1);
+    if (profile.navigationSeal.empty()) {
+      cx = wrapCoord(cx, dims.x);
+      cy = wrapCoord(cy, dims.y);
+    } else {
+      cx = std::clamp(cx, 0, std::max(0, dims.x - 1));
+      cy = std::clamp(cy, 0, std::max(0, dims.y - 1));
+    }
+    const int cz = std::clamp(tgt.ai.position.z + int(tgt.height >> 1),
+                              0, std::max(0, dims.z - 1));
+    ex.aim = {cx, cy, cz};
+  }
+}
+
+void activateTangleVineDelivery(cs::Continuation &c, const Profile &profile,
+                                cs::NativeWizardState &s,
+                                const Pe32SpellDescriptor &desc,
+                                unsigned slotIdx, cs::NativeWizardEffect &e) {
+  // Exact Chaos.exe 0x0048e49b (case 0x23) -> EffectType 0x38 (0x00492450):
+  // Step 1 cell back toward caster if aimed at an occupied creature cell,
+  // arm root pillar (wingDir = -1, chainRem = Data1 - 1, maxHeight = SpellStrength),
+  // and execute the initial z+0 growth step on the landing tick.
+  auto &ex = *e.extended;
+  const auto dims = c.world.dimensions;
+  if (ex.target < c.world.creatures.size() &&
+      living(c.world.creatures.at(ex.target))) {
+    const auto &tgt = c.world.creatures.at(ex.target);
+    const int dx = game::pe32TorusSignedDelta(ex.origin.x, tgt.ai.position.x, dims.x);
+    const int dy = game::pe32TorusSignedDelta(ex.origin.y, tgt.ai.position.y, dims.y);
+    int cx = tgt.ai.position.x;
+    int cy = tgt.ai.position.y;
+    if (std::abs(dy) >= std::abs(dx) && dy != 0)
+      cy += (dy > 0 ? 1 : -1);
+    else if (dx != 0)
+      cx += (dx > 0 ? 1 : -1);
+    if (profile.navigationSeal.empty()) {
+      cx = wrapCoord(cx, dims.x);
+      cy = wrapCoord(cy, dims.y);
+    } else {
+      cx = std::clamp(cx, 0, std::max(0, dims.x - 1));
+      cy = std::clamp(cy, 0, std::max(0, dims.y - 1));
+    }
+    ex.aim = {cx, cy, tgt.ai.position.z};
+  }
+  if (!activateExtendedSpellPayload(s, e)) {
     e.active = false;
     e.extended.reset();
-    const bool casterValid =
-        source < c.world.creatures.size() && living(c.world.creatures.at(source));
-    if (casterValid) {
-      const bool summoned =
-          performSpecialSummon(c, profile, commands, source, spell, target, aim);
-      if (summoned) {
-        cs::updateNativeWorldPlannerSources(c);
-      } else {
-        // Exact Chaos.exe 0x00495aac..0x00495b58 (ET 64 cast-commit failure & refund gates):
-        const std::uint32_t flag5c = (manaCost <= 0) ? 4u : 0u;
-        const std::int32_t casterSpecies =
-            static_cast<std::int32_t>(c.world.creatures.at(source).ai.type);
-        const auto failOut = game::pe32EvaluateEffect64CastFailure(
-            true, false, true, flag5c, casterSpecies, manaCost);
-        if (failOut.manaRefundFp8 > 0u)
-          refundSpecialSummonMana(c, source, failOut.manaRefundFp8);
-      }
-    }
     return;
   }
+  auto &ex2 = *s.effects[slotIdx].extended;
+  const int chainLen = spellData1(profile, 35u, desc.defaultData1 > 0 ? desc.defaultData1 : 5);
+  ex2.hopsRemaining = unsigned(std::max(0, chainLen - 2));
+  ex2.damage = 0; // Root pillar sentinel (decoded as wingDir = damage - 1 = -1)
+  ex2.strength = std::max(1, ex2.strength > 0 ? ex2.strength : desc.defaultStrength);
+  ex2.appliedCount = 0u;
+  ex2.pulseInterval = 1u;
+  ex2.pulseCounter = 0u;
+  ex2.remainingTicks = 40u;
+  stepTangleVinePillar(c, profile, s, slotIdx, true);
+}
+
+void activateFireTileBlastWaveDelivery(const cs::Continuation &c,
+                                       const Profile &profile,
+                                       const cs::NativeWizardState &s,
+                                       cs::NativeWizardEffect &e) {
+  // Exact Chaos.exe 0x0048dc0f..0x0048dc7f (SPELL_58 Fire THROWCAST arrival):
+  // launches BlastWave(mode=1, power=(SPELL[58].Duration*5+15)*4, falloff=20, ignoreResistance=true)
+  // from the impact cell (lifting onto z+1 if aimed into a full solid block class94==16).
+  auto &ex = *e.extended;
+  const auto dims = c.world.dimensions;
+  if (!c.native.cells.empty() && ex.aim.x >= 0 && ex.aim.x < dims.x &&
+      ex.aim.y >= 0 && ex.aim.y < dims.y && ex.aim.z >= 0 &&
+      ex.aim.z + 1 < dims.z) {
+    const std::size_t idx =
+        (std::size_t(ex.aim.z) * std::size_t(dims.y) + std::size_t(ex.aim.y)) *
+            std::size_t(dims.x) +
+        std::size_t(ex.aim.x);
+    if (idx < c.native.cells.size()) {
+      const unsigned kind = c.native.cells[idx].kind;
+      if (kind != 0u && kind < profile.native.terrain.size() &&
+          profile.native.terrain[kind].classification_94 == 16) {
+        ++ex.aim.z;
+      }
+    }
+  }
+  e.placement = {};
+  ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+  // Exact Chaos.exe 0x0048dc31..0x0048dc56: reads SPELL[58].Radius enum (0=SMALL, 1=MEDIUM, 2=LARGE;
+  // NativeSpellMetadata stores tile radius 3/5/7), computing initialPower = (enum * 5 + 15) * 4 = 80
+  // with falloffPerTile = 20 (0x14).
+  const unsigned metaRad = spellMetaFor(s, 58u).radius;
+  const int fireRadEnum = metaRad >= 3u ? int((metaRad - 3u) / 2u) : 0;
+  ex.damage = (fireRadEnum * 5 + 15) * 4;
+  ex.strength = 20;       // Exact 0x0048dc54 falloffPerTile = 0x14
+  ex.hopsRemaining = 64u; // Fire BlastWave cluster sentinel (<= 64 wire bound)
+  ex.appliedCount = 0u;
+  ex.pulseInterval = 1u;
+  ex.pulseCounter = 0u;
+  ex.remainingTicks = 600u;
+  ex.resolved = false;
+  ex.trailCells.clear();
+}
+
+void activateGooeyBlobDelivery(cs::Continuation &c, const Profile &profile,
+                               m::OwnedCreatureCommands &commands,
+                               const cs::NativeWizardState &s,
+                               cs::NativeExtendedEffect &ex) {
+  // Exact Chaos.exe 0x0048d9a7 -> 0x00489f90: Gooey Blob THROWCAST impact drops
+  // to the ground surface before creating the ground blob / entangling targets,
+  // so mid-air hits on airborne flyers (e.g. Griffin at z=7) drop to the floor
+  // without entangling the flying creature in mid-air.
+  const auto dims = c.world.dimensions;
+  if (s.economy.originalRules && !c.native.cells.empty() &&
+      dims.x > 0 && dims.y > 0 && dims.z > 1) {
+    auto probeDrop = [&](std::int32_t x, std::int32_t y,
+                         std::int32_t z) -> game::Pe32GroundDropCellInfo {
+      game::Pe32GroundDropCellInfo info;
+      if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
+        return info;
+      const std::size_t idx =
+          (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) *
+              std::size_t(dims.x) +
+          std::size_t(x);
+      if (idx >= c.native.cells.size())
+        return info;
+      const auto &cell = c.native.cells[idx];
+      info.tileId = cell.kind;
+      if (cell.kind < profile.native.terrain.size())
+        info.classification94 = profile.native.terrain[cell.kind].classification_94;
+      return info;
+    };
+    const auto drop = game::pe32DropEffectToGroundSurface(
+        {ex.aim.x, ex.aim.y, ex.aim.z}, {dims.x, dims.y, dims.z}, probeDrop);
+    if (!drop.released) {
+      ex.aim = {drop.landedCell.x, drop.landedCell.y, drop.landedCell.z};
+      ex.trailCells = {ex.aim};
+    }
+  }
+  expandGooeyBlob2x2Footprint(c, profile, ex);
+  // Chaos.exe 0x0048d9a7 / 0x004954f2 -> 0x0050cf30: THROWCAST impact enters
+  // entangled behavior 6 (including wizards) without locking block723 yet so
+  // GOOEY_BLOBSTART warmup runs before GOOEY_BLOBNORM entangles.
+  for (auto &a : c.world.creatures) {
+    if (!living(a) || isAllied(c, int(ex.owner), a.ai.owner) ||
+        isTargetMagicImmune(c, a.ai.slot, &profile))
+      continue;
+    if (a.ai.position.x == ex.aim.x && a.ai.position.y == ex.aim.y &&
+        std::abs(a.ai.position.z - ex.aim.z) <= 1) {
+      (void)enterEntangledBehavior6(c, profile, commands, a);
+    }
+  }
+}
+
+} // namespace
+
+void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
+                            m::OwnedCreatureCommands &commands,
+                            const cs::NativeConsequences &fx,
+                            cs::NativeWizardState &s,
+                            const Pe32SpellDescriptor &desc, unsigned slotIdx,
+                            cs::NativeWizardEffect &e) {
+  if (!advanceCastDeliveryFlight(c, desc, e))
+    return;
+  // Cast orb arrived at target/destination: activate authentic spell payload!
+  const unsigned spell = e.spell;
+  if (desc.category == cs::NativeSpellCategory::specialSummon) {
+    activateSpecialSummonDelivery(c, profile, commands, spell, e);
+    return;
+  }
+  auto &ex = *e.extended;
   if (desc.kind == Pe32SpellHandlerKind::superFireball &&
       ex.target < c.world.creatures.size() &&
       living(c.world.creatures.at(ex.target))) {
-    // Exact Chaos.exe 0x0048b306 -> 0x0049f5c0 impact voxel: EffectType 2
-    // (EXPLODINGMISSILE) steps along the 3D ray from caster muzzle to target
-    // aim center and detonates at Effect+0x1f6/+0x1fa/+0x1fe (the last map
-    // cell occupied by the missile before entering the target's 3D footprint).
-    const auto &tgt = c.world.creatures.at(ex.target);
-    const std::int32_t wSub = dims.x * 32;
-    const std::int32_t hSub = dims.y * 32;
-    const std::int32_t dSub = dims.z * 16;
-    auto wrapSub = [](std::int32_t v, std::int32_t span) -> std::int32_t {
-      if (span <= 0)
-        return v;
-      std::int32_t m = v % span;
-      return m < 0 ? m + span : m;
-    };
-    std::int32_t sx = ex.origin.x * 32 + 16;
-    std::int32_t sy = ex.origin.y * 32 + 16;
-    std::int32_t sz = ex.origin.z * 16 + 32;
-    if (ex.source < c.world.creatures.size()) {
-      const auto &src = c.world.creatures.at(ex.source);
-      const unsigned dir = ex.source < c.actions.motion.size()
-                               ? (c.actions.motion[ex.source].direction & 7u)
-                               : 0u;
-      const m::Cell off =
-          src.ai.type < profile.native.types.size()
-              ? profile.native.types[src.ai.type].muzzleOffsets.at(dir)
-              : m::Cell{};
-      sx = wrapSub(src.finePosition.x + src.aimXY + off.x, wSub);
-      sy = wrapSub(src.finePosition.y + src.aimXY + off.y, hSub);
-      sz = std::clamp<std::int32_t>(src.finePosition.z + src.aimZ + off.z, 0,
-                                    std::max<std::int32_t>(0, dSub - 1));
-    }
-    const std::int32_t tx = wrapSub(tgt.finePosition.x + tgt.aimXY, wSub);
-    const std::int32_t ty = wrapSub(tgt.finePosition.y + tgt.aimXY, hSub);
-    const std::int32_t tz = std::clamp<std::int32_t>(
-        tgt.finePosition.z + tgt.aimZ, 0, std::max<std::int32_t>(0, dSub - 1));
-    const auto footprint =
-        reconstruction::initializeCreatureFootprint(tgt.height, tgt.width == 2);
-    const std::int32_t boundXY = std::min<std::int32_t>(64, int(tgt.width) * 32);
-    const std::int32_t boundZ = int(tgt.height) * 16;
-    bool foundImpact = false;
-    if (wSub > 0 && hSub > 0 && dSub > 0 && (sx != tx || sy != ty || sz != tz)) {
-      std::int32_t x = sx, y = sy, z = sz, dist = 0, dummy = 0;
-      auto ray = game::Pe32Ray3D::init(x, y, z, tx, ty, tz, dims.x, dims.y, 32, &dummy);
-      m::Cell curCell{x >> 5, y >> 5, z >> 4};
-      m::Cell prevCell = curCell;
-      for (unsigned stepIdx = 0; stepIdx < 4096u; ++stepIdx) {
-        ray.step(x, y, z, dist);
-        if (z < 0 || z >= dSub)
-          break;
-        x = wrapSub(x, wSub);
-        y = wrapSub(y, hSub);
-        const m::Cell nextCell{x >> 5, y >> 5, z >> 4};
-        if (nextCell.x != curCell.x || nextCell.y != curCell.y ||
-            nextCell.z != curCell.z) {
-          prevCell = curCell;
-          curCell = nextCell;
-        }
-        const std::int32_t fdx =
-            game::pe32TorusSignedDelta(x, tgt.finePosition.x, wSub);
-        const std::int32_t fdy =
-            game::pe32TorusSignedDelta(y, tgt.finePosition.y, hSub);
-        const std::int32_t fdz = z - tgt.finePosition.z;
-        if (fdx >= 0 && fdx < boundXY && fdy >= 0 && fdy < boundXY &&
-            fdz >= 0 && fdz < boundZ && footprint.occupied(fdx, fdy, fdz)) {
-          ex.aim = prevCell;
-          foundImpact = true;
-          break;
-        }
-        if (x == tx && y == ty && z == tz)
-          break;
-      }
-    }
-    if (!foundImpact) {
-      const int dx = game::pe32TorusSignedDelta(ex.origin.x, tgt.ai.position.x, dims.x);
-      const int dy = game::pe32TorusSignedDelta(ex.origin.y, tgt.ai.position.y, dims.y);
-      int cx = tgt.ai.position.x;
-      int cy = tgt.ai.position.y;
-      if (std::abs(dy) >= std::abs(dx) && dy != 0)
-        cy += (dy > 0 ? int(tgt.width) : -1);
-      else if (dx != 0)
-        cx += (dx > 0 ? int(tgt.width) : -1);
-      if (profile.navigationSeal.empty()) {
-        cx = wrapCoord(cx, dims.x);
-        cy = wrapCoord(cy, dims.y);
-      } else {
-        cx = std::clamp(cx, 0, std::max(0, dims.x - 1));
-        cy = std::clamp(cy, 0, std::max(0, dims.y - 1));
-      }
-      const int cz = std::clamp(tgt.ai.position.z + int(tgt.height >> 1),
-                                0, std::max(0, dims.z - 1));
-      ex.aim = {cx, cy, cz};
-    }
+    resolveSuperFireballImpactCell(c, profile, ex);
   }
   if (desc.kind == Pe32SpellHandlerKind::tangleVine && s.economy.originalRules) {
-    // Exact Chaos.exe 0x0048e49b (case 0x23) -> EffectType 0x38 (0x00492450):
-    // Step 1 cell back toward caster if aimed at an occupied creature cell,
-    // arm root pillar (wingDir = -1, chainRem = Data1 - 1, maxHeight = SpellStrength),
-    // and execute the initial z+0 growth step on the landing tick.
-    if (ex.target < c.world.creatures.size() &&
-        living(c.world.creatures.at(ex.target))) {
-      const auto &tgt = c.world.creatures.at(ex.target);
-      const int dx = game::pe32TorusSignedDelta(ex.origin.x, tgt.ai.position.x, dims.x);
-      const int dy = game::pe32TorusSignedDelta(ex.origin.y, tgt.ai.position.y, dims.y);
-      int cx = tgt.ai.position.x;
-      int cy = tgt.ai.position.y;
-      if (std::abs(dy) >= std::abs(dx) && dy != 0)
-        cy += (dy > 0 ? 1 : -1);
-      else if (dx != 0)
-        cx += (dx > 0 ? 1 : -1);
-      if (profile.navigationSeal.empty()) {
-        cx = wrapCoord(cx, dims.x);
-        cy = wrapCoord(cy, dims.y);
-      } else {
-        cx = std::clamp(cx, 0, std::max(0, dims.x - 1));
-        cy = std::clamp(cy, 0, std::max(0, dims.y - 1));
-      }
-      ex.aim = {cx, cy, tgt.ai.position.z};
-    }
-    if (!activateExtendedSpellPayload(s, e)) {
-      e.active = false;
-      e.extended.reset();
-      return;
-    }
-    auto &ex2 = *s.effects[slotIdx].extended;
-    const int chainLen = spellData1(profile, 35u, desc.defaultData1 > 0 ? desc.defaultData1 : 5);
-    ex2.hopsRemaining = unsigned(std::max(0, chainLen - 2));
-    ex2.damage = 0; // Root pillar sentinel (decoded as wingDir = damage - 1 = -1)
-    ex2.strength = std::max(1, ex2.strength > 0 ? ex2.strength : desc.defaultStrength);
-    ex2.appliedCount = 0u;
-    ex2.pulseInterval = 1u;
-    ex2.pulseCounter = 0u;
-    ex2.remainingTicks = 40u;
-    stepTangleVinePillar(c, profile, s, slotIdx, true);
+    activateTangleVineDelivery(c, profile, s, desc, slotIdx, e);
     return;
   }
   if (desc.kind == Pe32SpellHandlerKind::fireTile && s.economy.originalRules) {
-    // Exact Chaos.exe 0x0048dc0f..0x0048dc7f (SPELL_58 Fire THROWCAST arrival):
-    // launches BlastWave(mode=1, power=(SPELL[58].Duration*5+15)*4, falloff=20, ignoreResistance=true)
-    // from the impact cell (lifting onto z+1 if aimed into a full solid block class94==16).
-    if (!c.native.cells.empty() && ex.aim.x >= 0 && ex.aim.x < dims.x &&
-        ex.aim.y >= 0 && ex.aim.y < dims.y && ex.aim.z >= 0 &&
-        ex.aim.z + 1 < dims.z) {
-      const std::size_t idx =
-          (std::size_t(ex.aim.z) * std::size_t(dims.y) + std::size_t(ex.aim.y)) *
-              std::size_t(dims.x) +
-          std::size_t(ex.aim.x);
-      if (idx < c.native.cells.size()) {
-        const unsigned kind = c.native.cells[idx].kind;
-        if (kind != 0u && kind < profile.native.terrain.size() &&
-            profile.native.terrain[kind].classification_94 == 16) {
-          ++ex.aim.z;
-        }
-      }
-    }
-    e.placement = {};
-    ex.kind = cs::NativeExtendedEffectKind::persistentZone;
-    // Exact Chaos.exe 0x0048dc31..0x0048dc56: reads SPELL[58].Radius enum (0=SMALL, 1=MEDIUM, 2=LARGE;
-    // NativeSpellMetadata stores tile radius 3/5/7), computing initialPower = (enum * 5 + 15) * 4 = 80
-    // with falloffPerTile = 20 (0x14).
-    const unsigned metaRad = spellMetaFor(s, 58u).radius;
-    const int fireRadEnum = metaRad >= 3u ? int((metaRad - 3u) / 2u) : 0;
-    ex.damage = (fireRadEnum * 5 + 15) * 4;
-    ex.strength = 20;                   // Exact 0x0048dc54 falloffPerTile = 0x14
-    ex.hopsRemaining = 64u;             // Fire BlastWave cluster sentinel (<= 64 wire bound)
-    ex.appliedCount = 0u;
-    ex.pulseInterval = 1u;
-    ex.pulseCounter = 0u;
-    ex.remainingTicks = 600u;
-    ex.resolved = false;
-    ex.trailCells.clear();
+    activateFireTileBlastWaveDelivery(c, profile, s, e);
     return;
   }
   if (!activateExtendedSpellPayload(s, e) ||
@@ -794,49 +888,7 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
         editFn(c, profile, fx, slotIdx);
     }
   } else if (desc.kind == Pe32SpellHandlerKind::gooeyBlob) {
-    // Exact Chaos.exe 0x0048d9a7 -> 0x00489f90: Gooey Blob THROWCAST impact drops
-    // to the ground surface before creating the ground blob / entangling targets,
-    // so mid-air hits on airborne flyers (e.g. Griffin at z=7) drop to the floor
-    // without entangling the flying creature in mid-air.
-    if (s.economy.originalRules && !c.native.cells.empty() &&
-        dims.x > 0 && dims.y > 0 && dims.z > 1) {
-      auto probeDrop = [&](std::int32_t x, std::int32_t y,
-                           std::int32_t z) -> game::Pe32GroundDropCellInfo {
-        game::Pe32GroundDropCellInfo info;
-        if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
-          return info;
-        const std::size_t idx =
-            (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) *
-                std::size_t(dims.x) +
-            std::size_t(x);
-        if (idx >= c.native.cells.size())
-          return info;
-        const auto &cell = c.native.cells[idx];
-        info.tileId = cell.kind;
-        if (cell.kind < profile.native.terrain.size())
-          info.classification94 = profile.native.terrain[cell.kind].classification_94;
-        return info;
-      };
-      const auto drop = game::pe32DropEffectToGroundSurface(
-          {ex.aim.x, ex.aim.y, ex.aim.z}, {dims.x, dims.y, dims.z}, probeDrop);
-      if (!drop.released) {
-        ex.aim = {drop.landedCell.x, drop.landedCell.y, drop.landedCell.z};
-        ex.trailCells = {ex.aim};
-      }
-    }
-    expandGooeyBlob2x2Footprint(c, profile, ex);
-    // Chaos.exe 0x0048d9a7 / 0x004954f2 -> 0x0050cf30: THROWCAST impact enters
-    // entangled behavior 6 (including wizards) without locking block723 yet so
-    // GOOEY_BLOBSTART warmup runs before GOOEY_BLOBNORM entangles.
-    for (auto &a : c.world.creatures) {
-      if (!living(a) || isAllied(c, int(ex.owner), a.ai.owner) ||
-          isTargetMagicImmune(c, a.ai.slot, &profile))
-        continue;
-      if (a.ai.position.x == ex.aim.x && a.ai.position.y == ex.aim.y &&
-          std::abs(a.ai.position.z - ex.aim.z) <= 1) {
-        (void)enterEntangledBehavior6(c, profile, commands, a);
-      }
-    }
+    activateGooeyBlobDelivery(c, profile, commands, s, ex);
   }
 }
 
