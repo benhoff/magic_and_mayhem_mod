@@ -16,6 +16,8 @@ constexpr std::uint32_t kGrimoireChapterCount = 8;
 constexpr std::uint32_t kGrimoireSectionStride = 124;
 constexpr std::uint32_t kGrimoireMaxFlatIndex = 1240; // 10 * 124 in MNMCAMP / .sav
 constexpr std::uint32_t kIngredientCount = 21;
+constexpr std::uint32_t kPe32MitemTableSlots = 25; // Chaos.exe 0x00574c70 [Item_0..Item_24]
+constexpr std::uint32_t kPe32MitemNoSpell = 92;    // Chaos.exe 0x00574dd5 NO_SPELL sentinel (0x5c)
 
 enum class GrimoireDynamicKind {
     manaCost,
@@ -150,6 +152,8 @@ struct SpellCatalogEntry {
 
 struct SpellRecipeCatalog {
     std::array<IngredientRecipe, kIngredientCount> ingredients{};
+    // Exact Chaos.exe 0x00574c70 25-slot [Item_0..Item_24] Law/Neutral/Chaos spell table.
+    std::array<std::array<std::uint32_t, 3>, kPe32MitemTableSlots> pe32MitemSpellTable{};
     std::map<std::uint32_t, SpellCatalogEntry> spells;
 
     std::optional<std::uint32_t> spellForRecipe(std::uint32_t ingredientId,
@@ -168,6 +172,14 @@ PersistenceResult<SpellRecipeCatalog> decodeSpellRecipeCatalog(
 PersistenceResult<SpellRecipeCatalog> loadSpellRecipeCatalog(
     const AssetStore& store,
     const GrimoireCatalog* grimoire = nullptr);
+
+// Exact Chaos.exe 0x00574c70 (QuickBattle::LoadMItemsSpellTable):
+// Loops 25 slots [Item_0..Item_24]; returns immediately if outTable is null (G02);
+// preserves existing slot entry when LawSpell/NeutralSpell/ChaosSpell is absent or empty (G03);
+// clamps parsed values <= -1 or >= 92 to NO_SPELL sentinel 92 (G04..G06).
+bool pe32LoadMItemsSpellTable(
+    const Config& mitemsCfg,
+    std::array<std::array<std::uint32_t, 3>, kPe32MitemTableSlots>* outTable);
 
 // Exact 0x0057a8bc (>=2KB #17 G03): parses spells.cfg [SPELL_N] MagicItemsNeeded
 // comma-separated list and optional NoRequired count.

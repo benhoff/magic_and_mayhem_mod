@@ -16,21 +16,63 @@ struct SavedWorldStateSlot {
     std::string name; // +0x4c (32 bytes, e.g. "Cornelius", "Camulos", "Wandering")
     std::int32_t wizardIndex=-1; // +0x14c index into SavedGame::wizards
 };
-// Semantic PE32 battle creature extracted from creatures (0x00524df0).
+// Semantic PE32 animation reference serialized by Anim::Save (0x00465180):
+//   animId == 0xffffffff -> 4-byte null marker
+//   otherwise            -> 16-byte block (animId, field20, field24, frameIndex)
+struct SavedWorldAnimRef {
+    std::uint32_t animId=0xffffffffu;
+    std::uint32_t field20=0u;
+    std::uint32_t field24=0u;
+    std::uint32_t frameIndex=0u;
+    bool present() const { return animId != 0xffffffffu; }
+    bool operator==(const SavedWorldAnimRef& o) const {
+        return animId == o.animId && field20 == o.field20 &&
+               field24 == o.field24 && frameIndex == o.frameIndex;
+    }
+};
+// Semantic PE32 creature command serialized by Command::Save (0x0052c9d0, 36 bytes = 9 DWORDs):
+//   base 0x0052c620 (type, x, y, z, targetCreatureId or -1) + tail (arg14, arg18, arg1c, effectIndex or -1).
+struct SavedWorldCreatureCommand {
+    std::int32_t type=0;
+    std::int32_t x=0;
+    std::int32_t y=0;
+    std::int32_t z=0;
+    std::int32_t targetCreatureId=-1;
+    std::int32_t arg14=0;
+    std::int32_t arg18=0;
+    std::int32_t arg1c=0;
+    std::int32_t effectIndex=-1;
+    bool operator==(const SavedWorldCreatureCommand& o) const {
+        return type == o.type && x == o.x && y == o.y && z == o.z &&
+               targetCreatureId == o.targetCreatureId && arg14 == o.arg14 &&
+               arg18 == o.arg18 && arg1c == o.arg1c && effectIndex == o.effectIndex;
+    }
+};
+// Semantic PE32 battle creature extracted from creatures (0x00524df0 / 0x00527310).
 struct SavedWorldCreature {
     std::uint32_t creatureId=0; // esi+0x00 pool ID (matches ScriptState::characters.creatureId)
+    bool active=true; // esi+0x04 active flag (0 = 8-byte inactive record)
     std::uint32_t speciesId=0; // 0/24/25/26 = wizard, 1..23 = creature species
     std::string animationFile; // populated for wizard species (0/24/25/26)
     std::int32_t tileX=0,tileY=0,tileZ=0; // esi+0x08..0x10 tile coordinates
     std::int32_t worldX=0,worldY=0,worldZ=0; // esi+0x14..0x1c fine world coordinates
     std::int32_t facing=0; // esi+0xe0 orientation/angle
     std::int32_t health=0; // esi+0xe4 current HP (0 = dead/corpse)
+    std::array<std::uint32_t,3> corpseState{}; // health==0 12-byte block (+0xf0, +0xf4, +0x690)
     std::int32_t maxHealth=0; // s56[0] wizard max HP (0 for non-wizards; species default applies)
     std::int32_t manaFp8=0; // esi+0xe8 current mana in 24.8 fixed-point
     std::int32_t maxMana=0; // esi+0xec integer max mana
     std::int32_t owner=0; // esi+0x174 (s28[5]) army slot index 0..7
     bool aiControlled=false; // s28[0] != 0
     std::int32_t summonerId=-1; // pre[16] when pre[15] != 0, else -1
+    SavedWorldAnimRef primaryAnim{};
+    SavedWorldAnimRef secondaryAnim{};
+    std::uint32_t modeKind=0u; // esi+0x7cd (when != 0 && != 2, modeEffectRef + modeAnim follow)
+    std::uint32_t modeEffectRef=0xffffffffu; // EffectManager::GetIndex([esi+0x7f1])
+    SavedWorldAnimRef modeAnim{}; // esi+0x7d5
+    std::vector<SavedWorldCreatureCommand> commands; // esi+0x8f9 / 0x902 (36 B each)
+    std::int32_t activeCommandIndex=0; // cursor index into commands when !commands.empty()
+    std::optional<std::array<std::uint32_t,51>> tailExtension; // esi+0xd03 != 0: 50 DWORDs (+0xd07) + 1 (+0xdcf) = 204 B
 };
 struct SavedWorld {
     Bytes raw;

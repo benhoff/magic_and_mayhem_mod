@@ -27,7 +27,18 @@ public:
         action();result.blocks[index].size=c.p-result.blocks[index].offset;parent=previous;
     }
     void fixed(const char* name,std::uint64_t bytes) {block(name,[&]{skip(bytes);});}
-    void animation() {block("animation",[&]{if(word()!=0xffffffffU) skip(12);});}
+    SavedWorldAnimRef animation() {
+        SavedWorldAnimRef ref{};
+        block("animation",[&]{
+            ref.animId=word();
+            if(ref.animId!=0xffffffffU) {
+                ref.field20=word();
+                ref.field24=word();
+                ref.frameIndex=word();
+            }
+        });
+        return ref;
+    }
     void array(const char* name,std::uint32_t stride) {block(name,[&]{const auto n=count();skip(std::uint64_t(n)*stride);});}
     void stateList(const char* name,std::uint32_t stride) {block(name,[&]{skip(16);const auto n=count();skip(std::uint64_t(n)*stride);});}
     void map() {
@@ -39,6 +50,8 @@ public:
             skip(20);stateList("map-list-72",72);
         });
     }
+    std::uint32_t lastCreatureId=0u;
+    bool lastCreatureActive=false;
     void creature();
     void missile() {
         block("missile",[&]{skip(4);if(!word()) return;skip(8*4+0xfc+0x38);const auto attached=word();
@@ -96,7 +109,10 @@ void Reader::parse() {
 void Reader::creature() {
     block("creature",[&]{
         const auto cid=word();
-        if(!word()) return;
+        lastCreatureId=cid;
+        const auto isActive=word();
+        lastCreatureActive=(isActive!=0u);
+        if(!isActive) return;
         const auto preOff=c.p;
         skip(140);
         const auto type=word();
@@ -109,29 +125,67 @@ void Reader::creature() {
                 animFile=fixedString(c.b,nameOff,n);
             });
         }
-        animation();
+        const auto primaryAnim=animation();
         const auto facing=static_cast<std::int32_t>(word());
         const auto health=static_cast<std::int32_t>(word());
         const auto manaFp8=static_cast<std::int32_t>(word());
         const auto maxMana=static_cast<std::int32_t>(word());
-        if(!health) skip(12);
-        skip(48);animation();
+        std::array<std::uint32_t,3> corpseState{};
+        if(!health) {
+            corpseState[0]=word();
+            corpseState[1]=word();
+            corpseState[2]=word();
+        }
+        skip(48);
+        const auto secondaryAnim=animation();
         const auto s28Off=c.p;
         skip(28);fixed("42-creature-entries",42*24);
-        skip(469);if(c.u8()) animation();const auto kind=word();skip(4);if(kind!=0 && kind!=2) {skip(4);animation();}
-        skip(25);if(word()) animation();if(word()) animation();if(word()) animation();
-        const auto s56Off=c.p;
-        skip(56);const auto commands=count();
-        for(std::uint32_t i=0;i<commands;++i) {
-            block("creature-command",[&]{skip(36);});
+        skip(469);if(c.u8()) (void)animation();
+        const auto kind=word();
+        skip(4);
+        std::uint32_t modeEffectRef=0xffffffffu;
+        SavedWorldAnimRef modeAnim{};
+        if(kind!=0 && kind!=2) {
+            modeEffectRef=word();
+            modeAnim=animation();
         }
-        if(commands) skip(4);
+        skip(25);if(word()) (void)animation();if(word()) (void)animation();if(word()) (void)animation();
+        const auto s56Off=c.p;
+        skip(56);
+        const auto cmdCount=count();
+        std::vector<SavedWorldCreatureCommand> commands;
+        commands.reserve(cmdCount);
+        for(std::uint32_t i=0;i<cmdCount;++i) {
+            block("creature-command",[&]{
+                SavedWorldCreatureCommand cmd{};
+                cmd.type=static_cast<std::int32_t>(word());
+                cmd.x=static_cast<std::int32_t>(word());
+                cmd.y=static_cast<std::int32_t>(word());
+                cmd.z=static_cast<std::int32_t>(word());
+                cmd.targetCreatureId=static_cast<std::int32_t>(word());
+                cmd.arg14=static_cast<std::int32_t>(word());
+                cmd.arg18=static_cast<std::int32_t>(word());
+                cmd.arg1c=static_cast<std::int32_t>(word());
+                cmd.effectIndex=static_cast<std::int32_t>(word());
+                commands.push_back(cmd);
+            });
+        }
+        std::int32_t activeCommandIndex=0;
+        if(cmdCount) activeCommandIndex=static_cast<std::int32_t>(word());
         skip(737);
         block("creature-word-lists",[&]{skip(8);auto n=count(30);skip(std::uint64_t(n)*4);n=count(30);skip(std::uint64_t(n)*4);skip(4);});
-        skip(4);if(word()) skip(204);skip(129);
+        skip(4);
+        std::optional<std::array<std::uint32_t,51>> tailExtension;
+        if(word()) {
+            std::array<std::uint32_t,51> ext{};
+            for(auto& w : ext) w=word();
+            tailExtension=ext;
+        }
+        skip(129);
 
         SavedWorldCreature rec;
         rec.creatureId=cid;
+        rec.active=true;
         rec.speciesId=type;
         rec.animationFile=std::move(animFile);
         rec.tileX=persistence_detail::signedWord(c.b,preOff+0);
@@ -142,6 +196,7 @@ void Reader::creature() {
         rec.worldZ=persistence_detail::signedWord(c.b,preOff+20);
         rec.facing=facing;
         rec.health=health;
+        rec.corpseState=corpseState;
         rec.maxHealth=persistence_detail::signedWord(c.b,s56Off+0);
         rec.manaFp8=manaFp8;
         rec.maxMana=maxMana;
@@ -149,6 +204,14 @@ void Reader::creature() {
         rec.owner=persistence_detail::signedWord(c.b,s28Off+20);
         const auto linked=persistence_detail::signedWord(c.b,preOff+15*4);
         rec.summonerId=linked?persistence_detail::signedWord(c.b,preOff+16*4):-1;
+        rec.primaryAnim=primaryAnim;
+        rec.secondaryAnim=secondaryAnim;
+        rec.modeKind=kind;
+        rec.modeEffectRef=modeEffectRef;
+        rec.modeAnim=modeAnim;
+        rec.commands=std::move(commands);
+        rec.activeCommandIndex=activeCommandIndex;
+        rec.tailExtension=tailExtension;
         result.creatures.push_back(std::move(rec));
     });
 }
@@ -227,12 +290,20 @@ bool encodeSavedWorldCreature(
         std::vector<std::uint8_t> zeros(count, 0u);
         return writeChecked(zeros.data(), zeros.size());
     };
-    // Exact Chaos.exe 0x00524e16 (G01): check fwrite(entryId) == 1 before writing active (+0x04).
+    auto writeAnim = [&](const SavedWorldAnimRef& ref) -> bool {
+        if (!ref.present())
+            return writeU32(0xffffffffu);
+        return writeU32(ref.animId) && writeU32(ref.field20) &&
+               writeU32(ref.field24) && writeU32(ref.frameIndex);
+    };
+    const bool effectiveActive = active && creature.active;
+    // Exact Chaos.exe 0x00524e16 (G01) & 0x00524e56 (G02):
+    // check fwrite(entryId) == 1, then active (+0x04); inactive record terminates at 8 bytes.
     if (!writeU32(creature.creatureId))
         return false;
-    if (!writeU32(active ? 1u : 0u))
+    if (!writeU32(effectiveActive ? 1u : 0u))
         return false;
-    if (!active)
+    if (!effectiveActive)
         return true;
 
     // 140-byte pre-block (tileX/Y/Z, worldX/Y/Z, ..., summoner link at +15*4 / +16*4).
@@ -259,6 +330,7 @@ bool encodeSavedWorldCreature(
 
     if (!writeU32(creature.speciesId))
         return false;
+    // Exact Chaos.exe 0x00525238 (G03): wizard species {0, 24, 25, 26} write length + name bytes.
     const bool isWizard = (creature.speciesId == 0u || creature.speciesId == 24u ||
                            creature.speciesId == 25u || creature.speciesId == 26u);
     if (isWizard) {
@@ -268,8 +340,7 @@ bool encodeSavedWorldCreature(
             !writeChecked(creature.animationFile.data(), creature.animationFile.size()))
             return false;
     }
-    // Primary animation marker (0xffffffff = none).
-    if (!writeU32(0xffffffffu))
+    if (!writeAnim(creature.primaryAnim))
         return false;
     if (!writeU32(static_cast<std::uint32_t>(creature.facing)))
         return false;
@@ -279,12 +350,16 @@ bool encodeSavedWorldCreature(
         return false;
     if (!writeU32(static_cast<std::uint32_t>(creature.maxMana)))
         return false;
-    if (creature.health == 0 && !writeZeros(12u))
-        return false;
+    // Exact Chaos.exe 0x00525390 (G04): dead creature (health == 0) writes 12-byte corpse block (+0xf0/+0xf4/+0x690).
+    if (creature.health == 0) {
+        for (std::uint32_t cw : creature.corpseState) {
+            if (!writeU32(cw))
+                return false;
+        }
+    }
     if (!writeZeros(48u))
         return false;
-    // Secondary animation marker (none).
-    if (!writeU32(0xffffffffu))
+    if (!writeAnim(creature.secondaryAnim))
         return false;
     // 28-byte s28 block (aiControlled at +0, owner at +20).
     std::vector<std::uint8_t> s28(28u, 0u);
@@ -292,18 +367,64 @@ bool encodeSavedWorldCreature(
     putI32(s28, 20u, creature.owner);
     if (!writeChecked(s28.data(), s28.size()))
         return false;
-    // 42*24 entries + 469 bytes + u8(0) + kind(0) + 4 bytes + 25 bytes + 3*u32(0).
-    if (!writeZeros(42u * 24u + 469u + 1u + 4u + 4u + 25u + 12u))
+    // 42*24 entries + 469 bytes + u8(0) + modeKind (+0x7cd) + 4 bytes.
+    if (!writeZeros(42u * 24u + 469u + 1u))
+        return false;
+    if (!writeU32(creature.modeKind))
+        return false;
+    if (!writeZeros(4u))
+        return false;
+    // Exact Chaos.exe 0x00526430 (G05): kind != 0 && kind != 2 writes 4-byte effect ref + Anim::Save.
+    if (creature.modeKind != 0u && creature.modeKind != 2u) {
+        if (!writeU32(creature.modeEffectRef))
+            return false;
+        if (!writeAnim(creature.modeAnim))
+            return false;
+    }
+    // 25 bytes + 3 optional animation flags (0).
+    if (!writeZeros(25u + 12u))
         return false;
     // 56-byte s56 block (maxHealth at +0).
     std::vector<std::uint8_t> s56(56u, 0u);
     putI32(s56, 0u, creature.maxHealth);
     if (!writeChecked(s56.data(), s56.size()))
         return false;
-    // commands=0 + 737 bytes + word-lists(8 + 0 + 0 + 4) + 4 bytes + flag(0) + 129 bytes.
-    if (!writeU32(0u))
+    // Exact Chaos.exe 0x0052696f (G06): command count + N*36-byte Command::Save (0x0052c9d0) + active cursor.
+    if (!writeU32(static_cast<std::uint32_t>(creature.commands.size())))
         return false;
-    if (!writeZeros(737u + 8u + 4u + 4u + 4u + 4u + 4u + 129u))
+    if (!creature.commands.empty()) {
+        for (const auto& cmd : creature.commands) {
+            if (!writeU32(static_cast<std::uint32_t>(cmd.type)) ||
+                !writeU32(static_cast<std::uint32_t>(cmd.x)) ||
+                !writeU32(static_cast<std::uint32_t>(cmd.y)) ||
+                !writeU32(static_cast<std::uint32_t>(cmd.z)) ||
+                !writeU32(static_cast<std::uint32_t>(cmd.targetCreatureId)) ||
+                !writeU32(static_cast<std::uint32_t>(cmd.arg14)) ||
+                !writeU32(static_cast<std::uint32_t>(cmd.arg18)) ||
+                !writeU32(static_cast<std::uint32_t>(cmd.arg1c)) ||
+                !writeU32(static_cast<std::uint32_t>(cmd.effectIndex))) {
+                return false;
+            }
+        }
+        if (!writeU32(static_cast<std::uint32_t>(creature.activeCommandIndex)))
+            return false;
+    }
+    // 737 bytes + word-lists(8 + 0 + 0 + 4) + 4 bytes.
+    if (!writeZeros(737u + 8u + 4u + 4u + 4u + 4u))
+        return false;
+    // Exact Chaos.exe 0x005270ab (G07): optional 204-byte tail extension (50 DWORDs + 1 trailing DWORD).
+    if (creature.tailExtension) {
+        if (!writeU32(1u))
+            return false;
+        for (std::uint32_t w : *creature.tailExtension) {
+            if (!writeU32(w))
+                return false;
+        }
+    } else {
+        if (!writeU32(0u))
+            return false;
+    }
+    if (!writeZeros(129u))
         return false;
     return true;
 }
@@ -316,8 +437,12 @@ PersistenceResult<SavedWorldCreature> decodeSavedWorldCreature(
         if (reader.c.p != reader.c.b.size())
             fail(PersistenceErrorCode::malformedData, reader.c.p,
                  "Unexpected trailing bytes in creature record");
-        if (reader.result.creatures.empty())
-            return SavedWorldCreature{};
+        if (reader.result.creatures.empty()) {
+            SavedWorldCreature inactive{};
+            inactive.creatureId = reader.lastCreatureId;
+            inactive.active = reader.lastCreatureActive;
+            return inactive;
+        }
         return std::move(reader.result.creatures.front());
     });
 }

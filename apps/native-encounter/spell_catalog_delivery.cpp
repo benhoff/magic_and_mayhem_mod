@@ -1011,6 +1011,51 @@ bool adjustTeleportDestination(const cs::Continuation &c, const Profile &profile
   return false;
 }
 
+bool dispatchCreatureEffectCallback(
+    cs::Continuation &c, const Profile &profile,
+    cs::model::OwnedCreatureCommands &commands,
+    unsigned actor, unsigned event,
+    cs::model::Cell destination, bool airborneDrop,
+    int localOwner) {
+  if (actor >= c.world.creatures.size())
+    return false;
+  // Exact Chaos.exe 0x0051e8d5 (G1): cmp (event - 5), 9; ja 0x0051ec4d.
+  if (event < 5u || event > 14u)
+    return false;
+  auto &a = c.world.creatures[actor];
+  switch (event) {
+  case 5u:
+  case 14u:
+    // Exact Chaos.exe 0x0051e8ef (G2): test [ebp+0x7c], eax; check localOwner match;
+    // push color 12 (species 13) or 7 (others) via 0x54dad0.
+    if (a.block7c != 0u && a.ai.owner == localOwner) {
+      pushActorColorBit(c, actor, a.ai.type == 13u ? 12u : 7u);
+      return true;
+    }
+    return false;
+  case 8u: {
+    // Exact Chaos.exe 0x0051e930: clear +0x8cd, force death/removal (0x51f5e0 + 0x506d30).
+    cs::NativeCreatureGeometry geometry(c, profile.native);
+    if (a.ai.active)
+      geometry.reserve(a, a.ai.position, false);
+    if (a.ai.motion && actor < c.actions.segments.size()) {
+      const auto &seg = c.actions.segments[actor];
+      if (seg.cursor < seg.count)
+        geometry.reserve(a, seg.route.at(seg.cursor).position, false);
+    }
+    a.ai.active = false;
+    a.ai.health = 0u;
+    a.ai.motion = false;
+    commands.reset(a);
+    return true;
+  }
+  case 9u:
+    return performTeleport(c, profile, commands, actor, destination, airborneDrop);
+  default:
+    return false;
+  }
+}
+
 bool performTeleport(cs::Continuation &c, const Profile &profile,
                      m::OwnedCreatureCommands &commands, unsigned actor,
                      m::Cell destination, bool airborneDrop) {

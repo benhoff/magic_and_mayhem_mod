@@ -186,6 +186,37 @@ int main(int argc, char** argv) try {
     testSyntheticGrimoireAndRefusals();
     if (argc >= 2)
         testInstalledGrimoireAndSpellRecipes(argv[1]);
+    // Exact Chaos.exe 0x00574c70 (QuickBattle::LoadMItemsSpellTable):
+    // G02 null table, G03 missing/empty key preservation, G04..G06 <=-1/>=92 -> 92 clamp, G07 25 slots [Item_0..Item_24].
+    {
+        const std::string mitemsRaw =
+            "[Item_0]\nLawSpell=41\nNeutralSpell=-1\nChaosSpell=99\n"
+            "[Item_1]\nLawSpell=\nNeutralSpell=74\n"
+            "[Item_24]\nLawSpell=55\nNeutralSpell=92\nChaosSpell=83\n";
+        const Bytes mitemsBytes(reinterpret_cast<const std::uint8_t*>(mitemsRaw.data()),
+                                reinterpret_cast<const std::uint8_t*>(mitemsRaw.data() + mitemsRaw.size()));
+        auto cfgRes = decodeConfig(mitemsBytes);
+        require(std::holds_alternative<Config>(cfgRes), "synthetic mitems.cfg decoded");
+        const auto& cfg = std::get<Config>(cfgRes);
+
+        // G02: null output pointer succeeds cleanly without dereferencing.
+        require(pe32LoadMItemsSpellTable(cfg, nullptr), "pe32LoadMItemsSpellTable null table guard");
+
+        std::array<std::array<std::uint32_t, 3>, kPe32MitemTableSlots> tbl{};
+        for (auto& row : tbl)
+            row = {77u, 78u, 79u};
+        require(pe32LoadMItemsSpellTable(cfg, &tbl), "pe32LoadMItemsSpellTable 25-slot load");
+        // Slot 0: valid 41, negative -1 -> 92, >=92 (99) -> 92.
+        require(tbl[0][0] == 41u && tbl[0][1] == 92u && tbl[0][2] == 92u,
+                "slot 0 clamps <=-1 and >=92 to NO_SPELL sentinel 92");
+        // Slot 1: empty LawSpell & missing ChaosSpell preserve prior entries 77 / 79; NeutralSpell=74 applied.
+        require(tbl[1][0] == 77u && tbl[1][1] == 74u && tbl[1][2] == 79u,
+                "slot 1 preserves existing values on empty/missing keys");
+        // Slot 24: 25th slot [Item_24] parsed (G07), 92 clamped to 92.
+        require(tbl[24][0] == 55u && tbl[24][1] == 92u && tbl[24][2] == 83u,
+                "slot 24 [Item_24] parsed across full 25-slot PE32 loop");
+    }
+
     std::cout << "grimoire-catalog-test: all checks passed\n";
     return 0;
 } catch (const std::exception& error) {

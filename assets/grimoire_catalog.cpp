@@ -664,11 +664,45 @@ const SpellCatalogEntry* SpellRecipeCatalog::findSpell(std::uint32_t spellId) co
     return it != spells.end() ? &it->second : nullptr;
 }
 
+bool pe32LoadMItemsSpellTable(
+    const Config& mitemsCfg,
+    std::array<std::array<std::uint32_t, 3>, kPe32MitemTableSlots>* outTable) {
+    // Exact Chaos.exe 0x00574d96 (G02): null output table skips INI reads for all slots.
+    if (!outTable)
+        return true;
+    static constexpr std::array<const char*, 3> kKeys = {
+        "LawSpell", "NeutralSpell", "ChaosSpell"
+    };
+    // Exact Chaos.exe 0x00574e74 (G07): loop all 25 slots [Item_0..Item_24].
+    for (std::uint32_t i = 0; i < kPe32MitemTableSlots; ++i) {
+        const std::string sec = "Item_" + std::to_string(i);
+        for (std::uint32_t a = 0; a < 3u; ++a) {
+            // Exact Chaos.exe 0x00574dbe (G03): missing or empty key preserves existing slot value.
+            const auto* raw = mitemsCfg.find(sec, kKeys[a]);
+            if (!raw)
+                continue;
+            const std::string trimmed = trim(*raw);
+            if (trimmed.empty())
+                continue;
+            const auto parsed = parseInt(trimmed);
+            const std::int32_t v = parsed ? *parsed : 0;
+            // Exact Chaos.exe 0x00574dd0..0x00574dd5 (G04..G06): <= -1 or >= 92 -> 92 (NO_SPELL).
+            (*outTable)[i][a] = (v <= -1 || v >= static_cast<std::int32_t>(kPe32MitemNoSpell))
+                                    ? kPe32MitemNoSpell
+                                    : static_cast<std::uint32_t>(v);
+        }
+    }
+    return true;
+}
+
 PersistenceResult<SpellRecipeCatalog> decodeSpellRecipeCatalog(const Config& mitemsCfg,
                                                                const Config& spellsCfg,
                                                                const Config* summariesCfg,
                                                                const GrimoireCatalog* grimoire) {
     SpellRecipeCatalog catalog;
+    for (auto& row : catalog.pe32MitemSpellTable)
+        row.fill(kPe32MitemNoSpell);
+    (void)pe32LoadMItemsSpellTable(mitemsCfg, &catalog.pe32MitemSpellTable);
     for (std::uint32_t i = 0; i < kIngredientCount; ++i) {
         const std::string sec = "Item_" + std::to_string(i);
         const auto* lawS = mitemsCfg.find(sec, "LawSpell");

@@ -1,5 +1,6 @@
 #include "menu-sprite-fixtures.hpp"
 #include "single_player_battle_widget.hpp"
+#include "../../assets/ui_config_catalog.hpp"
 #include "menu_preview.hpp"
 #include "quick_battle_menu_widget.hpp"
 #include <QApplication>
@@ -82,7 +83,28 @@ int main(int argc,char** argv) {
     button("singlePlayerMap")->setFocus();QApplication::sendEvent(button("singlePlayerMap"),&enter);require(maps==1&&starts==2,"Enter respects Map focus");
     for(int i=0;i<4;++i){button(qPrintable(QString("singlePlayerPortrait%1").arg(i)))->click();button(qPrintable(QString("singlePlayerColour%1").arg(i)))->click();require(changed==i&&colour==i,"slot-specific portrait and colour intent");}
     button("singlePlayerRemove2")->click();require(removed==2,"first remove slot");button("singlePlayerRemove3")->click();require(removed==3,"second remove slot");
-    require(widget.setSetup(setup,&error),"reset model");auto invalid=setup;invalid.values[0]=51;require(!widget.setSetup(invalid,&error)&&widget.setup().values[0]==50,"off-step model rejected without mutation");require(widget.setEngineSetup(invalid,&error)&&widget.setup().values[0]==51&&slider(1)->value()==51,"engine off-step default preserved");require(widget.setSetup(setup),"restore after engine snapshot");invalid=setup;invalid.players[0].handicap=55;require(!widget.setSetup(invalid,&error),"out of range handicap");invalid=setup;invalid.mapName.clear();require(!widget.setSetup(invalid,&error),"incomplete map rejected");invalid=setup;invalid.players[1].portraitId.clear();require(!widget.setSetup(invalid,&error),"incomplete active player rejected");
+    require(widget.setSetup(setup,&error),"reset model");auto invalid=setup;invalid.values[0]=51;require(!widget.setSetup(invalid,&error)&&widget.setup().values[0]==50,"off-step model rejected without mutation");require(widget.setEngineSetup(invalid,&error)&&widget.setup().values[0]==51&&slider(1)->value()==51,"engine off-step default preserved");require(widget.setSetup(setup),"restore after engine snapshot");
+    // Exact Chaos.exe 0x004addc0 (QuickBattleSP::LoadDefaults): clamp [DEFAULTS-SINGLE] against .cfg slider bounds.
+    {
+        mnm::assets::QuickBattleDefaults rawDef{};
+        rawDef.mana = 10; rawDef.health = 9999; rawDef.magicItems = 99; rawDef.selectionTime = 5;
+        rawDef.lawTalisman = 99; rawDef.neutralTalisman = -5; rawDef.chaosTalisman = 4;
+        rawDef.gameTime = 500; rawDef.lives = 0; rawDef.placesOfPower = 99;
+        rawDef.manaSprites = -1; rawDef.artefacts = 23; rawDef.controlLimit = 99;
+        widget.applyQuickBattleDefaults(rawDef);
+        const auto applied = widget.setup().values;
+        require(applied[0] == 50 && applied[1] == 800 && applied[2] == 21 && applied[3] == 30 &&
+                applied[4] == 7 && applied[5] == 0 && applied[6] == 4 && applied[7] == 240 &&
+                applied[8] == 1 && applied[9] == 15 && applied[10] == 0 && applied[11] == 25 &&
+                applied[12] == 30,
+                "SinglePlayerBattleWidget::applyQuickBattleDefaults clamps all 13 sliders to .cfg bounds");
+        rawDef.mana = 999; rawDef.health = 10; rawDef.controlLimit = -3;
+        widget.applyQuickBattleDefaults(rawDef);
+        const auto applied2 = widget.setup().values;
+        require(applied2[0] == 200 && applied2[1] == 100 && applied2[12] == 0,
+                "SinglePlayerBattleWidget::applyQuickBattleDefaults clamps mana max=200, health min=100, control min=0");
+        require(widget.setSetup(setup),"restore after applyQuickBattleDefaults");
+    }invalid=setup;invalid.players[0].handicap=55;require(!widget.setSetup(invalid,&error),"out of range handicap");invalid=setup;invalid.mapName.clear();require(!widget.setSetup(invalid,&error),"incomplete map rejected");invalid=setup;invalid.players[1].portraitId.clear();require(!widget.setSetup(invalid,&error),"incomplete active player rejected");
     auto draft=setup;draft.players[0].active=false;require(widget.setSetup(draft)&&!button("singlePlayerStart")->isEnabled(),"human required");draft=setup;for(int i=1;i<4;++i)draft.players[i].active=false;require(widget.setSetup(draft)&&!button("singlePlayerStart")->isEnabled()&&!button("singlePlayerColour2")->isEnabled()&&!button("singlePlayerRemove2")->isEnabled()&&button("singlePlayerPortrait2")->isEnabled(),"opponent guard and inactive slot controls");
     require(widget.setSetup(setup),"restore model");QKeyEvent escape(QEvent::KeyPress,Qt::Key_Escape,Qt::NoModifier);QApplication::sendEvent(slider(4),&escape);require(cancels==1,"Escape from slider");QApplication::sendEvent(button("singlePlayerCancel"),&enter);require(cancels==2&&starts==2,"Enter on Cancel");
     widget.resize(1200,600);app.processEvents();require(widget.contentRect()==QRect(200,0,800,600)&&slider(1)->geometry()==QRect(800,150,175,25),"wide geometry");const auto capture=widget.grab().toImage();require(capture.pixelColor(10,10)==QColor(Qt::black)&&qAbs(capture.pixelColor(210,590).blue()-150)<4,"background and letterbox");widget.resize(400,600);app.processEvents();require(slider(1)->geometry()==QRect(300,225,88,13),"scaled geometry");

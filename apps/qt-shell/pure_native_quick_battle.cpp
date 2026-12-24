@@ -439,7 +439,9 @@ PureNativeQuickBattleConfig createDefaultQuickBattleConfig(
   const auto names = wizardNames.size() >= 12 ? wizardNames : defaultWizardNames();
   const auto colours = quickBattleColourNames();
 
-  const assets::QuickBattleDefaults qb = defaults ? *defaults : assets::QuickBattleDefaults{};
+  const assets::QuickBattleDefaults qb =
+      defaults ? clampQuickBattleDefaults(*defaults)
+               : clampQuickBattleDefaults(assets::QuickBattleDefaults{});
   const QuickBattleMapEntry *initialMap = nullptr;
   // Exact PE32 0x004ae652: honor QuickBattleSetup.cfg regionIndex when defaults are
   // supplied, matching multiplayerRegionId first or indexing playable realm maps.

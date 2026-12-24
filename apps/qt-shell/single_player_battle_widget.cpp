@@ -1,4 +1,5 @@
 #include "single_player_battle_widget.hpp"
+#include "../../assets/ui_config_catalog.hpp"
 #include "menu_assets.hpp"
 #include <QFontMetrics>
 #include <QKeyEvent>
@@ -143,6 +144,30 @@ bool SinglePlayerBattleWidget::setEngineSetup(const Setup& value,QString* error)
     if(error)error->clear();
     if(!validSetup(value,minimum_,maximum_,step_,false)){if(error)*error="Engine battle setup outside recovered bounds.";return false;}
     setup_=value;populate();arrange();return true;
+}
+void SinglePlayerBattleWidget::applyQuickBattleDefaults(const mnm::assets::QuickBattleDefaults& defaults) {
+    const std::array<int,13> raw{
+        defaults.mana,
+        defaults.health,
+        defaults.magicItems,
+        defaults.selectionTime,
+        defaults.lawTalisman,
+        defaults.neutralTalisman,
+        defaults.chaosTalisman,
+        defaults.gameTime,
+        defaults.lives,
+        defaults.placesOfPower,
+        defaults.manaSprites,
+        defaults.artefacts,
+        defaults.controlLimit,
+    };
+    for (int i=0;i<13;++i) {
+        const int clamped=qBound(minimum_[i],raw[i],maximum_[i]);
+        const int snapped=qBound(minimum_[i],minimum_[i]+((clamped-minimum_[i]+step_[i]/2)/step_[i])*step_[i],maximum_[i]);
+        setup_.values[i]=snapped;
+    }
+    populate();
+    arrange();
 }
 SinglePlayerBattleWidget::Setup SinglePlayerBattleWidget::setup() const { return setup_; }
 void SinglePlayerBattleWidget::populate() {

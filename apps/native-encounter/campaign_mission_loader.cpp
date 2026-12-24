@@ -608,6 +608,21 @@ CampaignMissionSession::applyOriginalSavedWorld(
       if (chosenSlot < c.native.animation.size())
         c.native.animation[chosenSlot] = {};
       commands.reset(actor);
+      if (!sc.commands.empty()) {
+        const std::size_t cmdIdx = static_cast<std::size_t>(
+            std::clamp(sc.activeCommandIndex, 0,
+                       static_cast<std::int32_t>(sc.commands.size() - 1u)));
+        const auto &cmd = sc.commands[cmdIdx];
+        const game::Point cmdPos{
+            std::clamp(cmd.x, 0, std::max(0, dims.x - 1)),
+            std::clamp(cmd.y, 0, std::max(0, dims.y - 1)),
+            std::clamp(cmd.z, 0, std::max(0, dims.z - 1)),
+        };
+        const auto cmdArena = config_.coordTransform.toArena(cmdPos, dims.z);
+        actor.destination = cmdArena;
+        actor.chosenDestination = cmdArena;
+        ++report.restoredCommands;
+      }
 
       const unsigned dir8 = facingToDir8(sc.facing);
       if (chosenSlot < c.actions.motion.size())
@@ -724,6 +739,21 @@ CampaignMissionSession::applyOriginalSavedWorld(
       if (chosenSlot < c.native.animation.size())
         c.native.animation[chosenSlot] = {};
       commands.reset(actor);
+      if (!sc.commands.empty()) {
+        const std::size_t cmdIdx = static_cast<std::size_t>(
+            std::clamp(sc.activeCommandIndex, 0,
+                       static_cast<std::int32_t>(sc.commands.size() - 1u)));
+        const auto &cmd = sc.commands[cmdIdx];
+        const game::Point cmdPos{
+            std::clamp(cmd.x, 0, std::max(0, dims.x - 1)),
+            std::clamp(cmd.y, 0, std::max(0, dims.y - 1)),
+            std::clamp(cmd.z, 0, std::max(0, dims.z - 1)),
+        };
+        const auto cmdArena = config_.coordTransform.toArena(cmdPos, dims.z);
+        actor.destination = cmdArena;
+        actor.chosenDestination = cmdArena;
+        ++report.restoredCommands;
+      }
 
       const unsigned dir8 = facingToDir8(sc.facing);
       if (chosenSlot < c.actions.motion.size())

@@ -7,6 +7,9 @@
 class QLabel;
 class QPushButton;
 class QSlider;
+namespace mnm::assets {
+struct QuickBattleDefaults;
+}
 class SinglePlayerBattleWidget final : public QWidget {
     Q_OBJECT
 public:
@@ -31,6 +34,10 @@ public:
     bool setSetup(const Setup& setup, QString* error = nullptr);
     // Original defaults are clamped by the engine but need not lie on a step.
     bool setEngineSetup(const Setup& setup,QString* error=nullptr);
+    // Exact Chaos.exe 0x004addc0 (QuickBattleSP::LoadDefaults): clamp all 13
+    // [DEFAULTS-SINGLE] rules to live .cfg slider bounds [minimum_[i], maximum_[i]]
+    // and snap to step_[i].
+    void applyQuickBattleDefaults(const mnm::assets::QuickBattleDefaults& defaults);
     Setup setup() const;
     QRect contentRect() const;
     void focusFirstControl();

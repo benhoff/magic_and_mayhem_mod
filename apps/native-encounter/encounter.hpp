@@ -541,4 +541,5 @@ void recordSimulationCue(const cs::Continuation &, SimulationAudioCue);
 std::vector<SimulationAudioCue> simulationCues(const cs::Continuation &);
 std::vector<SimulationAudioCue> drainSimulationCues(const cs::Continuation &);
 std::uint32_t actorColorMask(const cs::Continuation &, unsigned slot);
+void pushActorColorBit(const cs::Continuation &, unsigned slot, unsigned key);
 } // namespace mnm::encounter

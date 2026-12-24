@@ -282,4 +282,18 @@ bool spellIsFriendlyActorTarget(unsigned spell);
 bool isActorInsideHostileHazard(const cs::Continuation &c, unsigned actor,
                                 cs::model::Cell pos);
 
+// Exact Chaos.exe 0x0051e890 (Creature::OnEffectCallback):
+// Dispatches effect lifecycle events 5..14 on a creature:
+//   - outside 5..14 -> false (0)
+//   - 5 / 14        -> if block7c != 0 && owner == localOwner, push color cue
+//                      12 (species 13) or 7 (others) via pushActorColorBit
+//   - 8             -> forced removal/death (0x51f5e0 + 0x506d30)
+//   - 9             -> teleport landing (performTeleport)
+bool dispatchCreatureEffectCallback(
+    cs::Continuation &c, const Profile &profile,
+    cs::model::OwnedCreatureCommands &commands,
+    unsigned actor, unsigned event,
+    cs::model::Cell destination = {}, bool airborneDrop = false,
+    int localOwner = 0);
+
 } // namespace mnm::encounter

@@ -320,6 +320,7 @@ public:
     std::uint32_t skippedUnplacedCreatures = 0;
     std::uint32_t restoredFlags = 0;
     std::uint32_t restoredCompletedRegions = 0;
+    std::uint32_t restoredCommands = 0;
     std::int32_t playerHealth = 0;
     std::int32_t playerMaxHealth = 0;
     std::int32_t playerManaFp8 = 0;

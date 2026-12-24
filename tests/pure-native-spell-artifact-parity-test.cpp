@@ -5717,6 +5717,50 @@ void testFinal26GuardGapsParity(const std::filesystem::path &install) {
               "0x0048af92 must initialize exactly the 2 reserved non-null sibling Effect slots");
     }
   }
+
+  // (e) Exact Chaos.exe 0x0051e890 (Creature::OnEffectCallback) live dispatch:
+  //     G1 range check (<5 / >14), G2 event 5/14 block7c + localOwner color cue (12 for sp 13, 7 else),
+  //     event 8 forced removal, and event 9 teleport delegation.
+  {
+    auto live = encounter::createLive(prof, 1503);
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      const unsigned slot = 3u;
+      auto &actor = c.world.creatures.at(slot);
+      const auto savedActor = actor;
+      actor.ai.active = true;
+      actor.ai.health = 100u;
+      actor.ai.owner = 0;
+      actor.ai.type = 13u; // species 13 -> color bit 12
+      actor.block7c = 0u;
+      // G1: out-of-range events return false without touching color mask.
+      require(!encounter::dispatchCreatureEffectCallback(c, prof, commands, slot, 4u),
+              "0x0051e8d5 event 4 outside 5..14 must return false");
+      require(!encounter::dispatchCreatureEffectCallback(c, prof, commands, slot, 15u),
+              "0x0051e8d5 event 15 outside 5..14 must return false");
+      // G2 taken: block7c == 0 suppresses event 5/14 color cue.
+      require(!encounter::dispatchCreatureEffectCallback(c, prof, commands, slot, 5u),
+              "0x0051e8ef block7c==0 must suppress event 5 color cue");
+      require((encounter::actorColorMask(c, slot) & ((1u << 12u) | (1u << 7u))) == 0u,
+              "color mask must stay clear when block7c==0");
+      // G2 fallthrough: block7c != 0 && owner == localOwner pushes bit 12 for species 13 and bit 7 for others.
+      actor.block7c = 1u;
+      require(encounter::dispatchCreatureEffectCallback(c, prof, commands, slot, 5u, {}, false, 0),
+              "0x0051e8ef event 5 with block7c!=0 must push color bit 12 for species 13");
+      require((encounter::actorColorMask(c, slot) & (1u << 12u)) != 0u,
+              "species 13 event 5 must set color bit 12");
+      actor.ai.type = 10u;
+      require(encounter::dispatchCreatureEffectCallback(c, prof, commands, slot, 14u, {}, false, 0),
+              "0x0051e8ef event 14 with block7c!=0 must push color bit 7 for non-13 species");
+      require((encounter::actorColorMask(c, slot) & (1u << 7u)) != 0u,
+              "non-13 species event 14 must set color bit 7");
+      // Event 8: forced death/removal.
+      require(encounter::dispatchCreatureEffectCallback(c, prof, commands, slot, 8u),
+              "0x0051e930 event 8 must force removal");
+      require(!actor.ai.active && actor.ai.health == 0u,
+              "event 8 must deactivate creature and zero health");
+      actor = savedActor;
+    });
+  }
 }
 
 } // namespace

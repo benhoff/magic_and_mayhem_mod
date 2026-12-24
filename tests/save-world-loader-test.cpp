@@ -199,9 +199,30 @@ int main(int argc, char** argv) try {
         check(!pe32EnsureCreatureSpeciesAniLoaded(12u, aniMask, [&](std::uint32_t) { ++loads; return false; }));
         check(loads == 2 && (aniMask & (1u << 12u)) == 0u);
 
-        // Creature::Save G01 (0x00524e16): short write fails immediately; full write round-trips.
+        // Creature::Save G01..G07 & Creature::Load G07..G08 full wire round-trip:
+        // (a) G02 inactive record -> exact 8 bytes, decodes back as active=false with creatureId.
+        {
+            SavedWorldCreature inactive{};
+            inactive.creatureId = 42u;
+            inactive.active = false;
+            Bytes inactiveBytes;
+            check(encodeSavedWorldCreature(inactive, [&](const void* data, std::size_t n) {
+                const auto* p = static_cast<const std::uint8_t*>(data);
+                inactiveBytes.insert(inactiveBytes.end(), p, p + n);
+                return true;
+            }, /*active=*/false));
+            check(inactiveBytes.size() == 8u);
+            const auto rtInactive = decodeSavedWorldCreature(inactiveBytes);
+            check(std::holds_alternative<SavedWorldCreature>(rtInactive));
+            const auto& decIn = std::get<SavedWorldCreature>(rtInactive);
+            check(decIn.creatureId == 42u && !decIn.active);
+        }
+
+        // (b) G01 short write fails immediately; G03 wizard non-empty name + G05 non-null modeAnim +
+        //     G06 multi-command queue + cursor + G07 204-byte tailExtension round-trip.
         SavedWorldCreature orig{};
         orig.creatureId = 7u;
+        orig.active = true;
         orig.speciesId = 0u;
         orig.animationFile = "creatures\\wizard1.ani";
         orig.tileX = 12; orig.tileY = 34; orig.tileZ = 4;
@@ -209,6 +230,20 @@ int main(int argc, char** argv) try {
         orig.facing = 144; orig.health = 180; orig.maxHealth = 200;
         orig.manaFp8 = 10240; orig.maxMana = 50; orig.owner = 0;
         orig.aiControlled = false; orig.summonerId = -1;
+        orig.primaryAnim = {3u, 11u, 22u, 5u};
+        orig.secondaryAnim = {7u, 33u, 44u, 2u};
+        orig.modeKind = 3u; // != 0 && != 2 -> writes modeEffectRef + modeAnim
+        orig.modeEffectRef = 9u;
+        orig.modeAnim = {12u, 55u, 66u, 8u};
+        orig.commands = {
+            SavedWorldCreatureCommand{1, 15, 36, 4, -1, 10, 20, 30, -1},
+            SavedWorldCreatureCommand{2, 20, 40, 4, 14, 11, 21, 31, 5},
+        };
+        orig.activeCommandIndex = 1;
+        std::array<std::uint32_t, 51> ext{};
+        for (std::size_t i = 0; i < ext.size(); ++i)
+            ext[i] = static_cast<std::uint32_t>(0x1000u + i);
+        orig.tailExtension = ext;
 
         int writeCalls = 0;
         check(!encodeSavedWorldCreature(orig, [&](const void*, std::size_t) { ++writeCalls; return false; }));
@@ -223,12 +258,41 @@ int main(int argc, char** argv) try {
         const auto rt = decodeSavedWorldCreature(encoded);
         check(std::holds_alternative<SavedWorldCreature>(rt));
         const auto& dec = std::get<SavedWorldCreature>(rt);
-        check(dec.creatureId == orig.creatureId && dec.speciesId == orig.speciesId &&
+        check(dec.active && dec.creatureId == orig.creatureId && dec.speciesId == orig.speciesId &&
               dec.animationFile == orig.animationFile && dec.tileX == orig.tileX &&
               dec.tileY == orig.tileY && dec.tileZ == orig.tileZ &&
               dec.health == orig.health && dec.maxHealth == orig.maxHealth &&
               dec.manaFp8 == orig.manaFp8 && dec.maxMana == orig.maxMana &&
-              dec.owner == orig.owner && dec.aiControlled == orig.aiControlled);
+              dec.owner == orig.owner && dec.aiControlled == orig.aiControlled &&
+              dec.primaryAnim == orig.primaryAnim && dec.secondaryAnim == orig.secondaryAnim &&
+              dec.modeKind == orig.modeKind && dec.modeEffectRef == orig.modeEffectRef &&
+              dec.modeAnim == orig.modeAnim && dec.commands == orig.commands &&
+              dec.activeCommandIndex == orig.activeCommandIndex &&
+              dec.tailExtension.has_value() && *dec.tailExtension == *orig.tailExtension);
+
+        // (c) G03 non-wizard omits name + G04 dead health==0 writes 12-byte corpse block +
+        //     G05 modeKind==2 omits mode anim + G06 empty commands + G07 absent tail extension.
+        SavedWorldCreature corpse{};
+        corpse.creatureId = 19u;
+        corpse.speciesId = 10u; // non-wizard
+        corpse.health = 0;
+        corpse.corpseState = {0x111u, 0x222u, 0x333u};
+        corpse.modeKind = 2u;
+        corpse.owner = 2;
+        corpse.aiControlled = true;
+        Bytes corpseBytes;
+        check(encodeSavedWorldCreature(corpse, [&](const void* data, std::size_t n) {
+            const auto* p = static_cast<const std::uint8_t*>(data);
+            corpseBytes.insert(corpseBytes.end(), p, p + n);
+            return true;
+        }));
+        const auto rtCorpse = decodeSavedWorldCreature(corpseBytes);
+        check(std::holds_alternative<SavedWorldCreature>(rtCorpse));
+        const auto& decCorpse = std::get<SavedWorldCreature>(rtCorpse);
+        check(decCorpse.creatureId == 19u && decCorpse.speciesId == 10u &&
+              decCorpse.animationFile.empty() && decCorpse.health == 0 &&
+              decCorpse.corpseState == corpse.corpseState && decCorpse.modeKind == 2u &&
+              decCorpse.commands.empty() && !decCorpse.tailExtension.has_value());
     }
 
     std::cout<<"world ownership, ranges, truncation, budgets and envelope checks passed\n";

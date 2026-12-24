@@ -1363,4 +1363,13 @@ std::uint32_t actorColorMask(const cs::Continuation &c, unsigned slot) {
     return 0u;
   return state->actorColorMasks[slot];
 }
+void pushActorColorBit(const cs::Continuation &c, unsigned slot, unsigned key) {
+  auto state = getOrCreateAux(&c);
+  if (!state)
+    return;
+  std::lock_guard<std::mutex> lock(auxRegistryMutex());
+  if (slot >= state->actorColorMasks.size())
+    state->actorColorMasks.resize(slot + 1u, 0u);
+  state->actorColorMasks[slot] |= (1u << (key & 31u));
+}
 } // namespace mnm::encounter

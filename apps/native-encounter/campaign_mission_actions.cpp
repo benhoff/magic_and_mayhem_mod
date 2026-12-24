@@ -61,21 +61,24 @@ void applyDeploymentStatusesAndDirectives(
     cs::model::AutonomousCreature &actor, unsigned chosenSlot, bool isWiz) {
   // Exact Chaos.exe: script key typo 'InitalMana' (e.g. CelticScript5 EVENT_1)
   // is ignored by Chaos.exe's parser, leaving wizard mana at full MaxMana.
-  if (isWiz && dep.initialMana && !dep.initialManaFromTypo && *dep.initialMana >= 0 &&
+  // Exact Chaos.exe 0x00569003..0x00569041 (G05): drain maxMana<<8 then add
+  // (pct * maxMana / 100) << 8, allowing 0% and >100% without clamping to maxMana.
+  if (dep.initialMana && !dep.initialManaFromTypo && *dep.initialMana >= 0 &&
       c.native.wizards && chosenSlot < c.native.wizards->admission.resource.size()) {
     unsigned maxMana = 0u;
+    bool hasController = false;
     for (const auto &ctrl : c.native.wizards->controllers) {
       if (ctrl.actor == chosenSlot) {
         maxMana = ctrl.maximumMana;
+        hasController = true;
         break;
       }
     }
-    // Exact Chaos.exe EVT DEPLOYMENT InitialMana: percentage (0..100) of wizard MaxMana
-    // (e.g. MedievalScript16 EVENT_20 ChaosOverlord MaxMana=1000 InitialMana=50 -> 500).
-    const unsigned scaledMana = static_cast<unsigned>(
-        (std::uint64_t(maxMana) * std::uint64_t(*dep.initialMana)) / 100u);
-    const unsigned boundedMana = std::min(scaledMana, maxMana);
-    c.native.wizards->admission.resource[chosenSlot] = boundedMana * 256u;
+    if (hasController) {
+      const unsigned scaledMana = static_cast<unsigned>(
+          (std::uint64_t(maxMana) * std::uint64_t(*dep.initialMana)) / 100u);
+      c.native.wizards->admission.resource[chosenSlot] = scaledMana * 256u;
+    }
   }
   // Exact Chaos.exe EVT DEPLOYMENT Equipment (0x00568ced..0x00568dd0 -> 0x0051ff00):
   //   1 SWORD (Excalibur), 2 BOW (Scythian Bow), 3 WINGS (Ornithopter).
@@ -193,8 +196,13 @@ void applyDeploymentStatusesAndDirectives(
              c.maintenance[chosenSlot].lifespan == 0u) {
     c.maintenance[chosenSlot].lifespan = 1000u;
   }
-  if (dep.undead)
+  // Exact Chaos.exe 0x00568dea..0x00568e09 (G03): set undead flag (+0xf8 = 1)
+  // and push color 3 (0x54dcb0) when status slot (+0x98 / invisibility) is clear.
+  if (dep.undead) {
     actor.ai.physical = 1u;
+    if (actor.specialVision == 0u)
+      pushActorColorBit(c, chosenSlot, 3u);
+  }
 
   // Apply scripted deployment AI directives (exact Chaos.exe 0x005690bb & 0x00569169..0x005691d9):
   actor.ai.flag704 = (!isWiz && dep.guard) ? 1u : 0u;
@@ -566,7 +574,7 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       chosenGen = chosenSlot < c.generations.size() ? c.generations[chosenSlot] : 1u;
       auto &actor = c.world.creatures[chosenSlot];
       placedCell = actor.ai.position;
-      if (!isWiz && !dep.rank.empty()) {
+      if (!dep.rank.empty()) {
         if (eqIgnoreCase(dep.rank, "LORD")) {
           grantPe32TrapPromotion(c, profile_, {chosenSlot, chosenGen},
                                  game::Pe32TrapPromotion::Lord);
@@ -715,8 +723,8 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     }
 
     // Exact Chaos.exe EVT DEPLOYMENT Rank promotion (LORD +50%, KING +100% HP/MR/combat)
-    // runs before InitialHealth % scaling (0x005692d0..0x00569348).
-    if (!isWiz && !dep.rank.empty()) {
+    // runs before InitialHealth % scaling (0x00568c96..0x00568ced -> 0x514e40, no wizard gate here).
+    if (!dep.rank.empty()) {
       if (eqIgnoreCase(dep.rank, "LORD")) {
         grantPe32TrapPromotion(c, profile_, {chosenSlot, chosenGen},
                                game::Pe32TrapPromotion::Lord);

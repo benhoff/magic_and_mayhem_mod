@@ -780,16 +780,45 @@ void loadSpellCatalogMetadata(const assets::Config &spellsCfg,
     }
   }
 
-  // Parse mitems.cfg (Items 0..20)
-  // Exact Chaos.exe 0x00574dd5 & 0x00575007: clamp spell IDs to [0, 92] (92 = NO_SPELL)
-  // and clamp SelectionWeight to [0, 100] (giving 1,490 clamped total weight).
+  // Parse mitems.cfg across PE32's full 25-slot [Item_0..Item_24] table (0x00574c70):
+  //   - G03 (0x00574dbe): missing or empty LawSpell/NeutralSpell/ChaosSpell preserves slot
+  //     (initialized to NO_SPELL sentinel 92 rather than 0).
+  //   - G04..G06 (0x00574dd5): parsed values <= -1 or >= 92 map to 92 (NO_SPELL).
+  //   - SelectionWeight (0x00575007) clamped to [0, 100] (1,490 clamped total weight).
+  constexpr unsigned kPe32MitemSlots = 25u;
+  constexpr unsigned kPe32NoSpell = 92u;
+  std::array<std::array<unsigned, 3>, kPe32MitemSlots> mitemSpellTable{};
+  for (auto &row : mitemSpellTable)
+    row.fill(kPe32NoSpell);
+  static constexpr std::array<const char *, 3> kMitemSpellKeys = {
+      "LawSpell", "NeutralSpell", "ChaosSpell"};
+  for (unsigned i = 0; i < kPe32MitemSlots; ++i) {
+    const std::string sec = "Item_" + std::to_string(i);
+    for (unsigned a = 0; a < 3u; ++a) {
+      const auto *raw = mitemsCfg.find(sec, kMitemSpellKeys[a]);
+      if (!raw)
+        continue;
+      std::size_t first = raw->find_first_not_of(" \t\r\n");
+      if (first == std::string::npos)
+        continue;
+      try {
+        const int v = std::stoi(raw->substr(first));
+        mitemSpellTable[i][a] =
+            (v <= -1 || v >= static_cast<int>(kPe32NoSpell))
+                ? kPe32NoSpell
+                : static_cast<unsigned>(v);
+      } catch (...) {
+        mitemSpellTable[i][a] = 0u;
+      }
+    }
+  }
   state.ingredientRecipes.assign(21, {});
   for (unsigned i = 0; i < 21; ++i) {
     const std::string sec = "Item_" + std::to_string(i);
     auto &r = state.ingredientRecipes[i];
-    r.spell[0] = unsigned(std::clamp(cfgInt(mitemsCfg, sec, "LawSpell", 92), 0, 92));
-    r.spell[1] = unsigned(std::clamp(cfgInt(mitemsCfg, sec, "NeutralSpell", 92), 0, 92));
-    r.spell[2] = unsigned(std::clamp(cfgInt(mitemsCfg, sec, "ChaosSpell", 92), 0, 92));
+    r.spell[0] = mitemSpellTable[i][0];
+    r.spell[1] = mitemSpellTable[i][1];
+    r.spell[2] = mitemSpellTable[i][2];
     r.weight = unsigned(std::clamp(cfgInt(mitemsCfg, sec, "SelectionWeight", 50), 0, 100));
   }
 
