@@ -426,6 +426,13 @@ struct WizardTacticalContext {
   }
 };
 
+void evaluateWizardSurvivalSpells(WizardTacticalContext &ctx, unsigned cureMag);
+void evaluateWizardHealingAndDisenchant(WizardTacticalContext &ctx,
+                                        unsigned cureMag);
+void evaluateWizardAllyBuffs(WizardTacticalContext &ctx);
+void evaluateWizardSacrificeSpells(WizardTacticalContext &ctx);
+void evaluateWizardSummonSpells(WizardTacticalContext &ctx);
+void evaluateWizardSpyingEye(WizardTacticalContext &ctx);
 void evaluateWizardOffenseAndSpatialSpells(WizardTacticalContext &ctx);
 
 } // namespace mnm::encounter::strategic_detail
