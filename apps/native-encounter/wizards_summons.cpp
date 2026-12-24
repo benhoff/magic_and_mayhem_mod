@@ -523,21 +523,26 @@ bool WizardFrame::launchSummonThrow(unsigned actor, unsigned spell, m::Cell aim)
           : (spell == 22u && spellSpeed >= 20.0)
                 ? unsigned(std::clamp(int(std::floor(distFine / spellSpeed)) + 1, 3, 24))
                 : unsigned(std::clamp(int(std::ceil(distFine / spellSpeed)) + 2, 5, 24));
-  if (distFine > 48.0 && s.economy.originalRules && !c.native.cells.empty() &&
+  m::Cell finalDest = *dest;
+  if (s.economy.originalRules && !c.native.cells.empty() &&
       c.world.dimensions.x > 0 && c.world.dimensions.y > 0 &&
       c.world.dimensions.z > 0) {
     const auto dims = c.world.dimensions;
     const int spanFx = dims.x * 32;
     const int spanFy = dims.y * 32;
     const int maxFz = std::max(0, dims.z * 16 - 1);
+    const bool hasExplicitAim = aim.x != caster.ai.position.x ||
+                                aim.y != caster.ai.position.y ||
+                                aim.z != caster.ai.position.z;
+    const m::Cell targetVoxelCell = hasExplicitAim ? aim : *dest;
     const game::Pe32IntVec3 bOrigin{
         wrap(caster.finePosition.x + int(caster.aimXY), spanFx),
         wrap(caster.finePosition.y + int(caster.aimXY), spanFy),
         std::clamp(caster.finePosition.z + int(caster.aimZ > 0 ? caster.aimZ : int(caster.height) * 8), 0, maxFz)};
     const game::Pe32IntVec3 bAim{
-        wrap(dest->x * 32 + 16, spanFx),
-        wrap(dest->y * 32 + 16, spanFy),
-        std::clamp(dest->z * 16 + 8, 0, maxFz)};
+        wrap(targetVoxelCell.x * 32 + 16, spanFx),
+        wrap(targetVoxelCell.y * 32 + 16, spanFy),
+        std::clamp(targetVoxelCell.z * 16 + 8, 0, maxFz)};
     const std::size_t terrainCount = profile.native.terrain.size();
     auto voxelProbe = [&](std::int32_t tx, std::int32_t ty, std::int32_t tz,
                           std::int32_t vx, std::int32_t vy,
@@ -565,8 +570,9 @@ bool WizardFrame::launchSummonThrow(unsigned actor, unsigned spell, m::Cell aim)
         dims.z, voxelProbe, true, game::kPe32BallisticGravity);
     if (sol.clear || sol.vx != 0.0f || sol.vy != 0.0f || sol.vz != 0.0f) {
       std::int32_t x = bOrigin.x, y = bOrigin.y, z = bOrigin.z;
+      std::int32_t lastFreeX = x, lastFreeY = y, lastFreeZ = z;
       unsigned hitFrame = 0u;
-      for (std::int32_t frame = 1; frame <= 40 && hitFrame == 0u; ++frame) {
+      for (std::int32_t frame = 1; frame <= 60 && hitFrame == 0u; ++frame) {
         const auto arc = game::pe32EvalBallisticArcStep(
             bOrigin, sol.vx, sol.vy, sol.vz, frame, dims.z);
         if (arc.outOfZBounds) {
@@ -581,20 +587,37 @@ bool WizardFrame::launchSummonThrow(unsigned actor, unsigned spell, m::Cell aim)
         for (unsigned st = 0u; st < 128u; ++st) {
           if (x == nx && y == ny && z == nz)
             break;
+          const std::int32_t px = x, py = y, pz = z;
           ray.step(x, y, z, dummy);
           x = wrap(x, spanFx);
           y = wrap(y, spanFy);
           if (z < 0 || z >= dims.z * 16 ||
               voxelProbe(x >> 5, y >> 5, z >> 4, (x >> 2) & 7, (y >> 2) & 7, (z >> 2) & 3)) {
+            lastFreeX = px;
+            lastFreeY = py;
+            lastFreeZ = pz;
             hitFrame = unsigned(frame);
             break;
           }
+          lastFreeX = x;
+          lastFreeY = y;
+          lastFreeZ = z;
         }
       }
-      if (hitFrame > 0u)
-        travelTicks = std::clamp(hitFrame, 3u, 24u);
+      if (hitFrame > 0u) {
+        travelTicks = std::clamp(hitFrame, 3u, 60u);
+        if (hasExplicitAim) {
+          const m::Cell impactCell{
+              wrap(lastFreeX >> 5, dims.x),
+              wrap(lastFreeY >> 5, dims.y),
+              std::clamp(lastFreeZ >> 4, 0, dims.z - 1)};
+          if (const auto impactDest = resolveSummonDestination(actor, spell, impactCell))
+            finalDest = *impactDest;
+        }
+      }
     }
   }
+  ex.aim = finalDest;
   ex.pulseInterval = travelTicks;
   ex.pulseCounter = 0u;
   ex.remainingTicks = travelTicks;

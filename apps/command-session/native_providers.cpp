@@ -585,59 +585,7 @@ public:
       if(!s.regionRoute)s.regionRoute=[this](const auto &a,int from,int to){if(!c_.native.route.useRegions||c_.native.regions.empty())return true;std::array<int,50> path{};path.fill(-1);int budget=32;auto copy=c_.native.regionalSearch;return model::searchNavigationRegions(c_.native.regions,from,to,nativeRegionalQuery(geometry_,a,{a.ai.slot,a.ai.owner,0,0}),c_.world.dimensions,path,budget,true,copy,nativeRegionalServices(c_,*p_,geometry_,a))==1;};
       if(!s.diagnostic)s.diagnostic=[](unsigned){};
       if(!s.adjustedLanding)s.adjustedLanding=[this](const auto &a,model::Cell &cand,unsigned radius,bool){
-        // Exact Chaos.exe 0x004f5230: concentric (r, k) ring search with local R250
-        // seeded by cell index (z * dy + y) * dx + x, testing dz = 0, +1, -1, ..., ±radius.
-        const auto d=c_.world.dimensions;
-        if(d.x<=0||d.y<=0||d.z<=0)return false;
-        const int maxR=5;
-        const int maxDz=int(radius);
-        const std::uint32_t seedCell=std::uint32_t(
-            (std::clamp(cand.z,0,d.z-1)*d.y+std::clamp(cand.y,0,d.y-1))*d.x+
-            std::clamp(cand.x,0,d.x-1));
-        auto localRng=model::seedRandom(seedCell);
-        auto tryCell=[&](int nx,int ny,int nz)->bool{
-          if(nz<0||nz>=d.z)return false;
-          model::Cell test=normalized({nx,ny,nz});
-          if(geometry_.cell(a,test)&&nativeRegionalLegal(geometry_,a,test,p_->boundary)){
-            cand=test;
-            return true;
-          }
-          return false;
-        };
-        for(int r=0;r<=maxR;++r){
-          for(int k=0;k<=r;++k){
-            int count=(r!=0)?4:2;
-            if(k!=0)count*=2;
-            if(r==k)count/=2;
-            std::array<int,8> bag{{0,1,2,3,4,5,6,7}};
-            int rem=count;
-            while(rem>0){
-              const int pick=int((model::nextRandom(localRng)&0x7fffffffu)%unsigned(rem));
-              const int cIdx=bag[unsigned(pick)];
-              bag[unsigned(pick)]=bag[unsigned(rem-1)];
-              --rem;
-              int ox=0,oy=0;
-              switch(cIdx){
-              case 0: ox=r; oy=k; break;
-              case 1: ox=-k; oy=r; break;
-              case 2: ox=-r; oy=-k; break;
-              case 3: ox=k; oy=-r; break;
-              case 4: ox=k; oy=r; break;
-              case 5: ox=-r; oy=k; break;
-              case 6: ox=-k; oy=-r; break;
-              case 7: ox=r; oy=-k; break;
-              default: break;
-              }
-              const int nx=cand.x+ox;
-              const int ny=cand.y+oy;
-              for(int dz=0;dz<=maxDz;++dz){
-                if(tryCell(nx,ny,cand.z+dz))return true;
-                if(dz>0&&tryCell(nx,ny,cand.z-dz))return true;
-              }
-            }
-          }
-        }
-        return false;
+        return findNearestValidPlacement(a,cand,5,int(radius));
       };
       if(!s.response)s.response=[this](auto &a){return checkFallShatter(a);};
       if(!s.fallDamage)s.fallDamage=[this](auto &a,unsigned startZ,int landZ){
@@ -647,6 +595,67 @@ public:
       return s;
     };
     p.objects=[this](unsigned slot){model::ObjectActionServices s;s.poll=[this](auto &a,bool overlay){return poll(a,overlay);};s.cue=[this,slot](unsigned cue,model::Cell p){auto &a=c_.world.creatures.at(slot);fx_.callbacks.effect(a,cue,p);};return s;};return p;
+  }
+  bool findNearestValidPlacement(const model::AutonomousCreature &a,
+                                 model::Cell &cand, int maxR, int maxDz) {
+    // Exact Chaos.exe 0x004f5230: concentric (r, k) ring search with local R250
+    // seeded by cell index (z * dy + y) * dx + x, testing dz = 0, +1, -1, ..., ±maxDz.
+    const auto d = c_.world.dimensions;
+    if (d.x <= 0 || d.y <= 0 || d.z <= 0)
+      return false;
+    cand = normalized(cand);
+    const std::uint32_t seedCell = std::uint32_t(
+        (std::clamp(cand.z, 0, d.z - 1) * d.y + std::clamp(cand.y, 0, d.y - 1)) * d.x +
+        std::clamp(cand.x, 0, d.x - 1));
+    auto localRng = model::seedRandom(seedCell);
+    auto tryCell = [&](int nx, int ny, int nz) -> bool {
+      if (nz < 0 || nz >= d.z)
+        return false;
+      model::Cell test = normalized({nx, ny, nz});
+      if (geometry_.cell(a, test) && nativeRegionalLegal(geometry_, a, test, p_->boundary)) {
+        cand = test;
+        return true;
+      }
+      return false;
+    };
+    for (int r = 0; r <= maxR; ++r) {
+      for (int k = 0; k <= r; ++k) {
+        int count = (r != 0) ? 4 : 2;
+        if (k != 0)
+          count *= 2;
+        if (r == k)
+          count /= 2;
+        std::array<int, 8> bag{{0, 1, 2, 3, 4, 5, 6, 7}};
+        int rem = count;
+        while (rem > 0) {
+          const int pick = int((model::nextRandom(localRng) & 0x7fffffffu) % unsigned(rem));
+          const int cIdx = bag[unsigned(pick)];
+          bag[unsigned(pick)] = bag[unsigned(rem - 1)];
+          --rem;
+          int ox = 0, oy = 0;
+          switch (cIdx) {
+          case 0: ox = r; oy = k; break;
+          case 1: ox = -k; oy = r; break;
+          case 2: ox = -r; oy = -k; break;
+          case 3: ox = k; oy = -r; break;
+          case 4: ox = k; oy = r; break;
+          case 5: ox = -r; oy = k; break;
+          case 6: ox = -k; oy = -r; break;
+          case 7: ox = r; oy = -k; break;
+          default: break;
+          }
+          const int nx = cand.x + ox;
+          const int ny = cand.y + oy;
+          for (int dz = 0; dz <= maxDz; ++dz) {
+            if (tryCell(nx, ny, cand.z + dz))
+              return true;
+            if (dz > 0 && tryCell(nx, ny, cand.z - dz))
+              return true;
+          }
+        }
+      }
+    }
+    return false;
   }
   bool wizardShouldYieldAutonomyToCast(const model::AutonomousCreature &a) const {
     if (!model::isWizardKind(a.ai.kind) || a.ai.owner < 0 || a.ai.owner >= 8 ||
@@ -729,7 +738,7 @@ public:
     }
     for(auto &v:c_.native.worldAnimation)poll(v);
     model::SchedulerServices schedule;
-    schedule.route=[this,&commands](unsigned slot,auto &scheduler){c_.native.route.active=scheduler.continuation?1u:0u;c_.native.route.budget=scheduler.budget;auto &a=c_.world.creatures.at(slot);model::RouteExecutionServices s;s.request=[this](auto &actor,model::Cell point,unsigned mode,unsigned regions){return request(actor,point,mode,regions);};s.resumeDisplacement=[this,&commands,&s](auto &a){const auto result=displace(a,commands);s.displacementPending=c_.native.route.displacementContinuation!=0;return result;};s.queueFallback=[&commands](auto &actor){return commands.queue(actor);};s.reach=[this](const auto &actor,const auto &target,model::Cell point){return geometry_.reach(actor,target,point);};s.adjust=[this](const auto &actor,const auto &,model::Cell &point){point=normalized(point);return geometry_.legal(actor,point);};s.legal=[this](const auto &actor,model::Cell point){return geometry_.legal(actor,normalized(point));};s.localReach=s.legal;s.beginMotion=[this,&commands](auto &actor){begin(actor,commands);};s.reset=[&commands](auto &actor){commands.reset(actor);};s.action=[&commands](auto &actor,unsigned n){commands.action(actor,n);};const auto yielded=model::continueCreatureRoute(a,c_.execution.at(slot),c_.world,s);scheduler.continuation=c_.native.route.active!=0;return yielded;};
+    schedule.route=[this,&commands](unsigned slot,auto &scheduler){c_.native.route.active=scheduler.continuation?1u:0u;c_.native.route.budget=scheduler.budget;auto &a=c_.world.creatures.at(slot);model::RouteExecutionServices s;s.request=[this](auto &actor,model::Cell point,unsigned mode,unsigned regions){return request(actor,point,mode,regions);};s.resumeDisplacement=[this,&commands,&s](auto &a){const auto result=displace(a,commands);s.displacementPending=c_.native.route.displacementContinuation!=0;return result;};s.queueFallback=[&commands](auto &actor){return commands.queue(actor);};s.reach=[this](const auto &actor,const auto &target,model::Cell point){return geometry_.reach(actor,target,point);};s.adjust=[this](const auto &actor,const auto &,model::Cell &point){return findNearestValidPlacement(actor,point,1,2);};s.legal=[this](const auto &actor,model::Cell point){return geometry_.legal(actor,normalized(point));};s.localReach=s.legal;s.beginMotion=[this,&commands](auto &actor){begin(actor,commands);};s.reset=[&commands](auto &actor){commands.reset(actor);};s.action=[&commands](auto &actor,unsigned n){commands.action(actor,n);};const auto yielded=model::continueCreatureRoute(a,c_.execution.at(slot),c_.world,s);scheduler.continuation=c_.native.route.active!=0;return yielded;};
     schedule.preDecision=[this,&commands](unsigned slot){
       auto &a=c_.world.creatures.at(slot);
       auto &exec=c_.execution.at(slot);

@@ -267,8 +267,10 @@ void writeCreatureSnapshotJson(std::ostream &os,
      << ",\"onPoP\":" << (onPop ? 1 : 0)
      << ",\"airborne\":" << (a.ai.flying ? "true" : "false")
      << ",\"behavior\":" << a.ai.behavior
+     << ",\"substate\":" << a.substate
      << ",\"action\":" << a.ai.action
      << ",\"targetSlot\":" << a.ai.target
+     << ",\"destination\":[" << a.destination.x << "," << a.destination.y << "," << a.destination.z << "]"
      << ",\"cell\":[" << a.ai.position.x << "," << a.ai.position.y << "," << a.ai.position.z << "]"
      << ",\"fine\":[" << fineX << "," << fineY << "," << fineZ << "]"
      << ",\"statusMask\":" << statusMask

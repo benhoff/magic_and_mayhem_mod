@@ -1,4 +1,5 @@
 #include "combat_internal.hpp"
+#include "../../reconstruction/combat/autonomy_tables.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_sources.hpp"
 #include "../command-session/native_regional.hpp"
@@ -535,21 +536,34 @@ void Combat::runStrategicCreatureWork(m::AutonomousCreature &a) {
 
   m::StrategyServices sv;
   sv.random = [this] { return m::nextRandom(c.native.random); };
-  // GAP-512B-20 (0x005235ff): 0x524910 targetAdmitted reachability filter so
-  // unreachable enemies (airborne vs ground melee, or disconnected regions)
-  // do not starve reachable hostiles.
-  sv.admit = [this, &regionReachable](const m::AutonomousCreature &self,
-                                      const m::AutonomousCreature &cand) -> bool {
+  // Exact Chaos.exe 0x005235f8 -> 0x00524910 (Creature::TargetAdmitted):
+  // greedy local reachability walk using originalRouteOffsets, accept_creature_move
+  // (ignoreOccupants = true), and melee reach.
+  m::AiGeometry admitGeom;
+  admitGeom.routeOffsets = m::originalRouteOffsets;
+  admitGeom.reach = [&geom, dims](const m::AutonomousCreature &a,
+                                  const m::AutonomousCreature &b,
+                                  m::Cell pCell) {
+    pCell.x = r::normalize_coordinate(pCell.x, dims.x);
+    pCell.y = r::normalize_coordinate(pCell.y, dims.y);
+    return geom.reach(a, b, pCell);
+  };
+  admitGeom.legal = [&geom, dims](const m::AutonomousCreature &a,
+                                  m::Cell from, m::Cell to, unsigned ignore) {
+    int category = 5;
+    from.x = r::normalize_coordinate(from.x, dims.x);
+    from.y = r::normalize_coordinate(from.y, dims.y);
+    to.x = r::normalize_coordinate(to.x, dims.x);
+    to.y = r::normalize_coordinate(to.y, dims.y);
+    return r::accept_creature_move(a.ai.slot + 1, {from.x, from.y, from.z},
+                                   {to.x, to.y, to.z}, ignore != 0, category,
+                                   geom.acceptance());
+  };
+  sv.admit = [dims, admitGeom](const m::AutonomousCreature &self,
+                               const m::AutonomousCreature &cand) -> bool {
     if (self.ai.ranged != 0u)
       return true;
-    if (!self.flag104 && !self.ai.flying && cand.ai.flying != 0u &&
-        std::abs(cand.ai.position.z - self.ai.position.z) > int(self.height) + 1)
-      return false;
-    if (c.native.regions.size() > 1u && self.region >= 0 && cand.region >= 0 &&
-        self.region != cand.region) {
-      return regionReachable(self, self.region, cand.region, 250u);
-    }
-    return true;
+    return m::targetAdmitted(self, cand, dims, admitGeom);
   };
   sv.attack = [this](m::AutonomousCreature &actor, const m::AutonomousCreature &target) {
     if (!((actor.ai.behavior == 3u || actor.ai.behavior == 9u) &&

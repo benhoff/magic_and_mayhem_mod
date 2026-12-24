@@ -837,6 +837,122 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
     }
   } else if (desc.kind == Pe32SpellHandlerKind::fireTile) {
     constexpr unsigned kFireBlastWaveSentinel = 64u;
+    auto tickSingleFireTile = [&](cs::NativeWizardEffect &fe, bool decrementLifetime) {
+      if (!fe.active || !fe.extended)
+        return;
+      auto &fex = *fe.extended;
+      ZoneTickContext fzctx{c, profile, commands, fx, s, desc, fex};
+      // Single ground Fire tile (e.g. Lightning-morphed SPELL_58):
+      // Exact Chaos.exe 0x00499d75..0x00499e23 (shared gravity-armed waterline check for ET 14).
+      if (!c.native.cells.empty() && c.world.dimensions.x > 0 && c.world.dimensions.y > 0 &&
+          c.world.dimensions.z > 1 && fex.aim.x >= 0 && fex.aim.x < c.world.dimensions.x &&
+          fex.aim.y >= 0 && fex.aim.y < c.world.dimensions.y && fex.aim.z > 0 &&
+          fex.aim.z < c.world.dimensions.z) {
+        const auto dims = c.world.dimensions;
+        const std::size_t curIdx =
+            (std::size_t(fex.aim.z) * std::size_t(dims.y) + std::size_t(fex.aim.y)) *
+                std::size_t(dims.x) +
+            std::size_t(fex.aim.x);
+        const std::size_t belowIdx =
+            (std::size_t(fex.aim.z - 1) * std::size_t(dims.y) + std::size_t(fex.aim.y)) *
+                std::size_t(dims.x) +
+            std::size_t(fex.aim.x);
+        if (curIdx < c.native.cells.size() && c.native.cells[curIdx].kind == 0u &&
+            belowIdx < c.native.cells.size() && c.native.cells[belowIdx].kind == 0u) {
+          const std::uint32_t prevFineZ = static_cast<std::uint32_t>(fex.aim.z << 4);
+          --fex.aim.z;
+          const bool hitGround =
+              fex.aim.z <= 0 ||
+              c.native.cells[(std::size_t(fex.aim.z - 1) * std::size_t(dims.y) +
+                              std::size_t(fex.aim.y)) *
+                                 std::size_t(dims.x) +
+                             std::size_t(fex.aim.x)]
+                      .kind != 0u;
+          const auto fallOut = game::pe32EvaluateFallingEffectWaterlineAndLanding(
+              true, fe.active, game::kPe32EffectTypeFireActive, fex.aim.z, prevFineZ,
+              static_cast<std::int32_t>(profile.waterLevel), hitGround ? 0u : 3u);
+          if (fallOut.extinguishedFire ||
+              fallOut.landingDispatch == game::Pe32FallingLandingDispatch::cleanup4995ae) {
+            clearFireHazardFlags(c, profile, fe);
+            increment(s.expirations);
+            fe.active = false;
+            fe.extended.reset();
+            return;
+          }
+          if (!fex.trailCells.empty())
+            fex.trailCells[0] = fex.aim;
+        }
+      }
+      // Exact Chaos.exe 0x00497e89..0x00497f17 (EffectType 0x0e SPELL_58 Fire tile):
+      (void)(1u + ((m::nextRandom(c.native.random) & 0x7fffffffu) % 99u));
+      if (s.economy.originalRules && c.world.dimensions.x > 0 &&
+          c.world.dimensions.y > 0 && c.world.dimensions.z > 1) {
+        if (fex.hopsRemaining == 0u) {
+          const int fireSpreadStr = spellMetaFor(s, 58u).strength;
+          const unsigned spreadPeriod =
+              unsigned(fireSpreadStr > 0 ? fireSpreadStr : 25);
+          fex.hopsRemaining = spreadPeriod;
+          const auto dims = c.world.dimensions;
+          auto nextFirePrng = [&]() -> std::uint32_t {
+            return m::nextRandom(c.native.random);
+          };
+          auto probeFireCell = [&](std::int32_t x, std::int32_t y,
+                                   std::int32_t z) -> game::Pe32FireSpreadCellInfo {
+            game::Pe32FireSpreadCellInfo info;
+            if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
+              return info;
+            const std::size_t idx =
+                (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) *
+                    std::size_t(dims.x) +
+                std::size_t(x);
+            if (idx >= c.native.cells.size())
+              return info;
+            const auto &cell = c.native.cells[idx];
+            info.tileId = cell.kind;
+            info.flags = cell.flags;
+            info.flammability = terrainFlammabilityA0(profile, cell.kind);
+            return info;
+          };
+          const auto spread = game::pe32EvaluateFireSpreadLazy(
+              {fex.aim.x, fex.aim.y, fex.aim.z}, {dims.x, dims.y, dims.z},
+              nextFirePrng, probeFireCell);
+          if (spread.spread && fex.trailCells.size() < 24u) {
+            const m::Cell nextCell{spread.targetCell.x, spread.targetCell.y,
+                                   spread.targetCell.z};
+            const bool insideBorder =
+                profile.navigationSeal.empty() ||
+                (nextCell.x >= 1 && nextCell.x < dims.x - 1 &&
+                 nextCell.y >= 1 && nextCell.y < dims.y - 1);
+            if (insideBorder &&
+                std::find(fex.trailCells.begin(), fex.trailCells.end(), nextCell) ==
+                    fex.trailCells.end()) {
+              fex.trailCells.push_back(nextCell);
+              markFireCellHazardFlags(c, profile, nextCell);
+            }
+          }
+        } else {
+          --fex.hopsRemaining;
+        }
+      }
+      if (fex.pulseCounter == 0u) {
+        if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
+          pulseFn(fzctx);
+        ++fex.appliedCount;
+        fex.pulseCounter = fex.pulseInterval;
+      } else {
+        --fex.pulseCounter;
+      }
+      if (decrementLifetime) {
+        if (fex.remainingTicks <= 1u) {
+          clearFireHazardFlags(c, profile, fe);
+          increment(s.expirations);
+          fe.active = false;
+          fe.extended.reset();
+        } else {
+          --fex.remainingTicks;
+        }
+      }
+    };
     auto igniteActorFromFire = [&](m::AutonomousCreature &victim, unsigned ownerId) {
       if (!living(victim) || isTargetMagicImmune(c, victim.ai.slot) ||
           victim.protection8c9 > 0u)
@@ -930,8 +1046,26 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
         return info;
       };
 
-      // 1. Tick all currently live ground Fire tiles (born before c.native.tick).
+      // 1. Tick all currently live ground Fire tiles (born before c.native.tick),
+      //    interleaving any deferred earlier single-tile Fire effects (e.g. early-cast
+      //    Lightning Fire at EffectManager slot 2) at their exact reused-slot rank.
+      std::vector<std::pair<unsigned, unsigned>> deferredEarlyFires;
+      if (s.economy.originalRules && !ex.trailCells.empty()) {
+        for (unsigned j = 0u; j < slotIdx && j < s.effects.size(); ++j) {
+          const auto &other = s.effects[j];
+          if (!other.active || !other.extended || other.spell != 58u)
+            continue;
+          if (other.extended->kind != cs::NativeExtendedEffectKind::persistentZone ||
+              other.extended->hopsRemaining == kFireBlastWaveSentinel)
+            continue;
+          const unsigned lowerSlots = other.placement.parameters[0] >> 16u;
+          if (lowerSlots > 0u)
+            deferredEarlyFires.emplace_back(j, lowerSlots);
+        }
+      }
+      std::vector<bool> deferredTicked(deferredEarlyFires.size(), false);
       std::vector<bool> keepTile(ex.trailCells.size(), true);
+      std::size_t liveTileIdx = 0u;
       for (std::size_t k = 0u; k < ex.trailCells.size(); ++k) {
         const m::Cell fc = ex.trailCells[k];
         const unsigned packedMeta =
@@ -939,6 +1073,13 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
         const unsigned birthTick = packedMeta & 0xffffu;
         if (c.native.tick <= birthTick)
           continue;
+        for (std::size_t di = 0u; di < deferredEarlyFires.size(); ++di) {
+          if (!deferredTicked[di] && liveTileIdx >= deferredEarlyFires[di].second) {
+            deferredTicked[di] = true;
+            tickSingleFireTile(s.effects[deferredEarlyFires[di].first], true);
+          }
+        }
+        ++liveTileIdx;
         const unsigned age = c.native.tick - birthTick;
         // Exact 0x00497e89: draw 1 simulation PRNG (1 + (rand() & 0x7fffffff) % 99).
         (void)(1u + ((m::nextRandom(c.native.random) & 0x7fffffffu) % 99u));
@@ -1037,6 +1178,12 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
           clearOneFireCellFlags(fc, k);
           keepTile[k] = false;
           continue;
+        }
+      }
+      for (std::size_t di = 0u; di < deferredEarlyFires.size(); ++di) {
+        if (!deferredTicked[di]) {
+          deferredTicked[di] = true;
+          tickSingleFireTile(s.effects[deferredEarlyFires[di].first], true);
         }
       }
 
@@ -1162,105 +1309,25 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
     }
 
     // Single ground Fire tile (e.g. Lightning-morphed SPELL_58):
-    // Exact Chaos.exe 0x00499d75..0x00499e23 (shared gravity-armed waterline check for ET 14).
-    if (!c.native.cells.empty() && c.world.dimensions.x > 0 && c.world.dimensions.y > 0 &&
-        c.world.dimensions.z > 1 && ex.aim.x >= 0 && ex.aim.x < c.world.dimensions.x &&
-        ex.aim.y >= 0 && ex.aim.y < c.world.dimensions.y && ex.aim.z > 0 &&
-        ex.aim.z < c.world.dimensions.z) {
-      const auto dims = c.world.dimensions;
-      const std::size_t curIdx =
-          (std::size_t(ex.aim.z) * std::size_t(dims.y) + std::size_t(ex.aim.y)) *
-              std::size_t(dims.x) +
-          std::size_t(ex.aim.x);
-      const std::size_t belowIdx =
-          (std::size_t(ex.aim.z - 1) * std::size_t(dims.y) + std::size_t(ex.aim.y)) *
-              std::size_t(dims.x) +
-          std::size_t(ex.aim.x);
-      if (curIdx < c.native.cells.size() && c.native.cells[curIdx].kind == 0u &&
-          belowIdx < c.native.cells.size() && c.native.cells[belowIdx].kind == 0u) {
-        const std::uint32_t prevFineZ = static_cast<std::uint32_t>(ex.aim.z << 4);
-        --ex.aim.z;
-        const bool hitGround =
-            ex.aim.z <= 0 ||
-            c.native.cells[(std::size_t(ex.aim.z - 1) * std::size_t(dims.y) +
-                            std::size_t(ex.aim.y)) *
-                               std::size_t(dims.x) +
-                           std::size_t(ex.aim.x)]
-                    .kind != 0u;
-        const auto fallOut = game::pe32EvaluateFallingEffectWaterlineAndLanding(
-            true, e.active, game::kPe32EffectTypeFireActive, ex.aim.z, prevFineZ,
-            static_cast<std::int32_t>(profile.waterLevel), hitGround ? 0u : 3u);
-        if (fallOut.extinguishedFire ||
-            fallOut.landingDispatch == game::Pe32FallingLandingDispatch::cleanup4995ae) {
-          clearFireHazardFlags(c, profile, e);
-          increment(s.expirations);
-          e.active = false;
-          e.extended.reset();
-          return;
+    // If an active Fire BlastWave cluster in a later slot has live tiles that reused
+    // EffectManager slots below this early-cast Fire tile, defer to the cluster loop
+    // so tiles update in exact ascending Chaos.exe EffectManager slot order.
+    if (s.economy.originalRules && (e.placement.parameters[0] >> 16u) > 0u) {
+      bool deferToBlastWave = false;
+      for (unsigned j = slotIdx + 1u; j < s.effects.size(); ++j) {
+        const auto &other = s.effects[j];
+        if (other.active && other.extended && other.spell == 58u &&
+            other.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+            other.extended->hopsRemaining == kFireBlastWaveSentinel &&
+            !other.extended->trailCells.empty()) {
+          deferToBlastWave = true;
+          break;
         }
-        if (!ex.trailCells.empty())
-          ex.trailCells[0] = ex.aim;
       }
+      if (deferToBlastWave)
+        return;
     }
-    // Exact Chaos.exe 0x00497e89..0x00497f17 (EffectType 0x0e SPELL_58 Fire tile):
-    (void)(1u + ((m::nextRandom(c.native.random) & 0x7fffffffu) % 99u));
-    if (s.economy.originalRules && c.world.dimensions.x > 0 &&
-        c.world.dimensions.y > 0 && c.world.dimensions.z > 1) {
-      if (ex.hopsRemaining == 0u) {
-        const int fireSpreadStr = spellMetaFor(s, 58u).strength;
-        const unsigned spreadPeriod =
-            unsigned(fireSpreadStr > 0 ? fireSpreadStr : 25);
-        ex.hopsRemaining = spreadPeriod;
-        const auto dims = c.world.dimensions;
-        auto nextFirePrng = [&]() -> std::uint32_t {
-          return m::nextRandom(c.native.random);
-        };
-        auto probeFireCell = [&](std::int32_t x, std::int32_t y,
-                                 std::int32_t z) -> game::Pe32FireSpreadCellInfo {
-          game::Pe32FireSpreadCellInfo info;
-          if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
-            return info;
-          const std::size_t idx =
-              (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) *
-                  std::size_t(dims.x) +
-              std::size_t(x);
-          if (idx >= c.native.cells.size())
-            return info;
-          const auto &cell = c.native.cells[idx];
-          info.tileId = cell.kind;
-          info.flags = cell.flags;
-          info.flammability = terrainFlammabilityA0(profile, cell.kind);
-          return info;
-        };
-        const auto spread = game::pe32EvaluateFireSpreadLazy(
-            {ex.aim.x, ex.aim.y, ex.aim.z}, {dims.x, dims.y, dims.z},
-            nextFirePrng, probeFireCell);
-        if (spread.spread && ex.trailCells.size() < 24u) {
-          const m::Cell nextCell{spread.targetCell.x, spread.targetCell.y,
-                                 spread.targetCell.z};
-          const bool insideBorder =
-              profile.navigationSeal.empty() ||
-              (nextCell.x >= 1 && nextCell.x < dims.x - 1 &&
-               nextCell.y >= 1 && nextCell.y < dims.y - 1);
-          if (insideBorder &&
-              std::find(ex.trailCells.begin(), ex.trailCells.end(), nextCell) ==
-                  ex.trailCells.end()) {
-            ex.trailCells.push_back(nextCell);
-            markFireCellHazardFlags(c, profile, nextCell);
-          }
-        }
-      } else {
-        --ex.hopsRemaining;
-      }
-    }
-    if (ex.pulseCounter == 0u) {
-      if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
-        pulseFn(zctx);
-      ++ex.appliedCount;
-      ex.pulseCounter = ex.pulseInterval;
-    } else {
-      --ex.pulseCounter;
-    }
+    tickSingleFireTile(e, false);
   } else if (desc.kind == Pe32SpellHandlerKind::pestilence) {
     // Exact Chaos.exe 0x0048d85b -> EffectType 0x20 -> 0x0048fdd0 (height=7 for Pestilence 65) -> 0x004908a0:
     // Pestilence totem occupies a solid 7-tile-tall column blocking LOS & movement.

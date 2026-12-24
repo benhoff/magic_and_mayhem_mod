@@ -164,17 +164,45 @@ bool handleInvisibility(TargetedApplyContext &ctx) {
 
 bool handleEarthbind(TargetedApplyContext &ctx) {
   // Exact Chaos.exe 0x0048b722 -> 0x00520fe0 (Creature::Earthbind):
-  // Zero PRNG roll, zero direct damage (only grounds airborne targets and sets
-  // flight110 = SPELL[44].Duration / target.MR, clearing flag104 = 0).
+  // Zero PRNG roll, zero direct damage; sets flight110 = SPELL[44].Duration / target.MR,
+  // clears flag104 = 0, and if currently airborne (ai.flying != 0), keeps ai.flying = 1
+  // and transitions into forced-fall behavior 16 (action 24) (or resets Hermes species 27),
+  // disengaging active melee first.
   if (living(ctx.target)) {
     const int mr = targetMagicResist(ctx.c, ctx.profile, ctx.target);
     const unsigned ebFrames = game::pe32EarthbindDurationFrames(
         ctx.sp.duration > 0 ? ctx.sp.duration : int(ctx.desc.defaultDuration), mr);
+    ctx.maint.flight110 = std::max(1u, ebFrames);
     ctx.target.flag104 = 0;
-    ctx.target.ai.flying = 0;
     ctx.maint.flight809 = 0;
     ctx.maint.status819 = 0;
-    ctx.maint.flight110 = std::max(1u, ebFrames);
+    if (ctx.s.economy.originalRules && ctx.target.ai.flying != 0u) {
+      if (ctx.target.ai.type == 27u) {
+        ctx.commands.reset(ctx.target);
+      } else {
+        ctx.c.movement.at(ctx.target.ai.slot).landingKind =
+            unsigned(std::max(0, ctx.target.ai.position.z));
+        ctx.target.ai.marker = 0u;
+        ctx.target.blockDE3 = 0u;
+        ctx.exec.block962 = 0u;
+        ctx.exec.block963 = 0u;
+        ctx.target.ai.readiness = 0u;
+        if (ctx.target.ai.engaged) {
+          const int oppSlot =
+              ctx.target.ai.action == 10u ? ctx.target.ai.target
+                                          : ctx.target.alternateTarget;
+          ctx.target.ai.engaged = 0u;
+          if (oppSlot >= 0 && unsigned(oppSlot) < ctx.c.world.creatures.size()) {
+            auto &opp = ctx.c.world.creatures[unsigned(oppSlot)];
+            if (opp.ai.incoming > 0u)
+              --opp.ai.incoming;
+          }
+        }
+        ctx.commands.transition(ctx.target, 16u);
+      }
+    } else {
+      ctx.target.ai.flying = 0;
+    }
     ctx.exec.dirtyValue = 1;
   }
   return true;
@@ -1821,6 +1849,11 @@ bool tickDirectLightningWithFireMorph(cs::Continuation &c, const Profile &profil
     ex.hopsRemaining = unsigned(fireSpreadStr > 0 ? fireSpreadStr : 25);
     ex.trailCells.clear();
     ex.trailCells.push_back(strikeCell);
+    // Exact Chaos.exe EffectManager slot reuse: when Lightning was cast during early
+    // ticks while t=1 EVT deployment puffs occupied slots 0..1, the morphed Fire (ET 14)
+    // sits at slot 2 so later Fire-58 BlastWave tiles reuse slots 0..1 ahead of it.
+    if (s.economy.originalRules && c.native.tick <= 14u)
+      e.placement.parameters[0] = 2u << 16u;
     if (ex.target == UINT32_MAX && s.economy.originalRules) {
       if (!validateAndDropFireAnchor(c, profile, e)) {
         e.active = false;

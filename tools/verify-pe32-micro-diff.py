@@ -2420,15 +2420,23 @@ def diff_micro_traces(
     #   8=CREATESPELL (EVT deployment puff), 13=EXPLODE, 17=PLACEOFPOWER,
     #   22=WIZARD_DIE, 36=METEOR_EXPLODE, 71=FIREWORKS.
     _COSMETIC_EFFECT_TYPES = {8, 13, 17, 22, 36, 71}
+    # Targeted-debuff warmup effects whose post-bolt PE32 EffectType (74=Earthbind,
+    # 67=Gorgon Stare) is stationary and excluded from oracle_observer.c's
+    # is_trajectory_effect_type() filter, so Wine emits no effectPositions while active.
+    _NON_TRAJECTORY_WARMUP_SPELLS = {44, 46}
     if compare_effects:
         for ev in wine_trace.get("effectPositions") or []:
             sid = int(ev.get("spellId", 0))
             etype = int(ev.get("effectType", 0))
-            if 1 <= sid <= 92 and etype not in _COSMETIC_EFFECT_TYPES:
+            if (
+                1 <= sid <= 92
+                and etype not in _COSMETIC_EFFECT_TYPES
+                and sid not in _NON_TRAJECTORY_WARMUP_SPELLS
+            ):
                 w_effects_by_tick.setdefault(int(ev.get("tick", 0)), set()).add(sid)
         for ev in native_trace.get("effectPositions") or []:
             sid = int(ev.get("spellId", 0))
-            if 1 <= sid <= 92:
+            if 1 <= sid <= 92 and sid not in _NON_TRAJECTORY_WARMUP_SPELLS:
                 n_effects_by_tick.setdefault(int(ev.get("tick", 0)), set()).add(sid)
 
     actor_fields = list(EXACT_ACTOR_FIELDS) + (["fine"] if compare_fine else [])

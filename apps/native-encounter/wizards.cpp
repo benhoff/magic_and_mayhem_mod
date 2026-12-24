@@ -519,11 +519,13 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
     w.ai.engaged = 0;
     w.ai.behavior = 1;
   }
-  // Exact Chaos.exe 0x0057baea / 0x0057c730: a human player wizard can cast
-  // while walking (a.ai.motion != 0) or while wearing self-forms (Scythian Bow,
-  // Excalibur, Ornithopter; a.form != 0). Only hard incapacitation blocks cast.
+  // Exact Chaos.exe 0x0057b710 / 0x0057c730: a human player wizard can cast
+  // while walking (a.ai.motion != 0), while wearing self-forms (Scythian Bow,
+  // Excalibur, Ornithopter; a.form != 0), or during brief melee knockback/reel
+  // (behavior == 8 && mode == 0). Petrification (mode != 0) and hard locks block cast.
   const bool playerCastBlocked =
-      caster.ai.behavior == 8 || caster.mode != 0 || caster.blockDE3 != 0 ||
+      (!s.economy.originalRules && caster.ai.behavior == 8) ||
+      caster.mode != 0 || caster.blockDE3 != 0 ||
       caster.block71c != 0 || caster.block723 != 0;
   if (hasExplicitSummonAim) {
     const unsigned spellRange =
