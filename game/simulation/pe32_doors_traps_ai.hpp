@@ -520,7 +520,9 @@ Pe32AiChokepointResult pe32AiFindChokepointAlongPath(
     Pe32AiGridCell anchor,
     std::int32_t minDistFromAnchor,
     std::int32_t maxSearchWidth,
-    const Pe32AiStepPassableFn& stepPassable);
+    const Pe32AiStepPassableFn& stepPassable,
+    std::int32_t mapWidthTiles = 0,
+    std::int32_t mapHeightTiles = 0);
 
 // 0x00413940 (called by 0x0045E677 Guardian 70, 0x0045F1C2 Totem of Life 69,
 // 0x0045FEA7 Totem of Fear 91 / Lorelei 92):

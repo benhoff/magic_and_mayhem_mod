@@ -570,6 +570,71 @@ PureNativeQuickBattleConfig createDefaultQuickBattleConfig(
   return cfg;
 }
 
+MultiplayerLobbyWidget::Lobby createDefaultMultiplayerLobby(
+    const std::vector<QuickBattleMapEntry> &maps,
+    const assets::QuickBattleDefaults *defaults) {
+  MultiplayerLobbyWidget::Lobby lobby;
+  const assets::QuickBattleDefaults qb =
+      defaults ? clampQuickBattleDefaults(*defaults)
+               : clampQuickBattleDefaults(assets::QuickBattleDefaults{});
+
+  const QuickBattleMapEntry *initialMap = nullptr;
+  if (defaults && qb.regionIndex >= 0) {
+    const unsigned wantedRegion = static_cast<unsigned>(qb.regionIndex);
+    for (const auto &entry : maps) {
+      if (entry.multiplayerRegionId && *entry.multiplayerRegionId == wantedRegion) {
+        initialMap = &entry;
+        break;
+      }
+    }
+    if (!initialMap) {
+      std::size_t realmIdx = 0;
+      for (const auto &entry : maps) {
+        if (!entry.isRealmBattle)
+          continue;
+        if (realmIdx == static_cast<std::size_t>(qb.regionIndex)) {
+          initialMap = &entry;
+          break;
+        }
+        ++realmIdx;
+      }
+    }
+  }
+  if (!initialMap) {
+    for (const auto &entry : maps) {
+      if (entry.isRealmBattle) {
+        initialMap = &entry;
+        break;
+      }
+    }
+  }
+  if (!initialMap && !maps.empty())
+    initialMap = &maps.front();
+
+  if (initialMap) {
+    lobby.mapId = initialMap->id;
+    lobby.mapName = initialMap->displayName;
+  }
+
+  // Exact Chaos.exe 0x004ba850 slider order & clamped/snapped bounds.
+  lobby.values = {
+      snapToRange(int(qb.mana), 50, 200, 10),
+      snapToRange(int(qb.health), 100, 800, 20),
+      std::clamp(int(qb.magicItems), 0, 21),
+      snapToRange(int(qb.selectionTime), 30, 3000, 10),
+      std::clamp(int(qb.lawTalisman), 0, 7),
+      std::clamp(int(qb.neutralTalisman), 0, 7),
+      std::clamp(int(qb.chaosTalisman), 0, 7),
+      snapToRange(int(qb.gameTime), 0, 240, 5),
+      std::clamp(int(qb.lives), 1, 20),
+      std::clamp(int(qb.placesOfPower), 0, 15),
+      std::clamp(int(qb.manaSprites), 0, 50),
+      snapToRange(int(qb.artefacts), 0, 50, 5),
+      std::clamp(int(qb.controlLimit), 0, 30),
+  };
+  return lobby;
+}
+
 void syncConfigFromWidgetSetup(PureNativeQuickBattleConfig &config,
                                const SinglePlayerBattleWidget::Setup &setup) {
   config.widgetSetup = setup;

@@ -806,10 +806,12 @@ void pulseStickyHazardZone(ZoneTickContext &ctx) {
     const m::Cell base = ctx.ex.trailCells.back();
     const unsigned spellStrength =
         unsigned(std::max(1, ctx.ex.strength > 0 ? ctx.ex.strength : ctx.desc.defaultStrength));
-    const std::uint32_t prngWord = m::nextRandom(ctx.s.random);
-    const auto spread = game::pe32EvaluateGooeyBlobSpread(
+    // Exact Chaos.exe 0x0048aa91 (G01) & 0x0048abf8 (G06): gate on remainingTicks >= spellStrength
+    // and non-empty candidates BEFORE drawing PRNG (lazy callback).
+    const auto spread = game::pe32EvaluateGooeyBlobSpreadLazy(
         {base.x, base.y, base.z}, {dims.x, dims.y, dims.z}, ctx.ex.remainingTicks,
-        static_cast<std::int32_t>(ctx.ex.remainingTicks), spellStrength, prngWord,
+        static_cast<std::int32_t>(ctx.ex.remainingTicks), spellStrength,
+        [&]() { return m::nextRandom(ctx.s.random); },
         probeWalkableCell, wrapToroidal);
     if (spread.spread) {
       const m::Cell nextCell{spread.targetCell.x, spread.targetCell.y, spread.targetCell.z};
@@ -1500,10 +1502,14 @@ void pulseTotemOfLife(ZoneTickContext &ctx) {
   const std::size_t count = ctx.c.world.creatures.size();
   if (count == 0u)
     return;
-  const std::size_t startCursor =
-      (ctx.ex.target < count) ? std::size_t(ctx.ex.target) : 0u;
-  for (std::size_t step = 0u; step < count; ++step) {
-    const std::size_t idx = (startCursor + step) % count;
+  // Exact Chaos.exe 0x00491367..0x0049138c (G03): incremental cursor batching
+  // cursor + floor(Data1 * 125 / 100), clamped at 125 (0x7d) with cursor wrap to 0.
+  const int lifeData1 = spellData1(ctx.profile, ctx.desc.spellId, ctx.desc.defaultData1);
+  const auto scanBatch =
+      game::pe32ComputeGuardianScanBatch(ctx.ex.hopsRemaining, lifeData1);
+  ctx.ex.hopsRemaining = scanBatch.nextCursor;
+  const std::size_t scanEnd = std::min<std::size_t>(scanBatch.endSlot, count);
+  for (std::size_t idx = scanBatch.startSlot; idx < scanEnd; ++idx) {
     auto &a = ctx.c.world.creatures[idx];
     if (!living(a) || !isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner))
       continue;

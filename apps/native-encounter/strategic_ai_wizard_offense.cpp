@@ -666,7 +666,9 @@ void evaluateSpatialEntanglingSpells(
     const auto approachPath = traceLineCells(clCell, wizard.ai.position, 16u);
     const auto choke = game::pe32AiFindChokepointAlongPath(
         approachPath, {wizard.ai.position.x, wizard.ai.position.y, wizard.ai.position.z},
-        2, 8, stepPassable);
+        2, 8, stepPassable,
+        ctx.profile.navigationSeal.empty() ? dims.x : 0,
+        ctx.profile.navigationSeal.empty() ? dims.y : 0);
 
     std::vector<game::Pe32AiCreatureMetrics> clMetrics;
     clMetrics.reserve(cl.members.size());

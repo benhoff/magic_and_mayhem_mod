@@ -17,7 +17,7 @@
   - Target-subsystem register status (`SP, CB, AI, PF, GP, CAST` only): **59** `comparison: recorded` (**20** at `live_equivalence`), **82** `comparison: none`.
   - All-subsystem register status: **61** `comparison: recorded` (**20** at `live_equivalence`), **80** `comparison: none`.
   - Note: `#036` (`0x004ada70`, `3` JCCs total), `#037` (`0x004ba500`, `3` JCCs total), and `#130` (`0x0040af00`, `4` JCCs total) each contain fewer than `6` conditional branches in `Chaos.exe`; **100%** of their JCCs are anchored and audited.
-- **Audited structural guard clauses:** **1,052** binary-verified `JCC` guard clauses (**2,104** explicit True/False arms): **`1974` `[x]` verified**, **`130` `[~]` partial/bounded/policy**, **`0` `[ ]` missing/divergent/unimplemented**.
+- **Audited structural guard clauses:** **1,052** binary-verified `JCC` guard clauses (**2,104** explicit True/False arms): **`1978` `[x]` verified**, **`126` `[~]` partial/bounded/policy**, **`0` `[ ]` missing/divergent/unimplemented**.
 
 | Mark | Meaning |
 | --- | --- |
@@ -82,7 +82,7 @@
 | 51 | `0x005164f0` | `Creature::FindRangedOpponent` | 783 | `CB` | NONE / NONE | no | 226 | 56 | 40 | 0 | 10 | 2 | 8 (16/0/0) |
 | 52 | `0x0051ef60` | `Creature::ForceOrnithopterLanding` | 772 | `SP` | NONE / NONE | no | 242 | 39 | 25 | 0 | 1 | 5 | 8 (14/2/0) |
 | 53 | `0x00412cc0` | `ObsGroup::CollectTotemOwnedAllies` | 768 | `AI` | NONE / NONE | no | 235 | 22 | 14 | 0 | 2 | 1 | 7 (14/0/0) |
-| 54 | `0x004912d0` | `Effect::TickTotemOfLife` | 766 | `SP` | NONE / NONE | no | 222 | 35 | 24 | 0 | 1 | 1 | 7 (11/3/0) |
+| 54 | `0x004912d0` | `Effect::TickTotemOfLife` | 766 | `SP` | NONE / NONE | no | 222 | 35 | 24 | 0 | 1 | 1 | 7 (13/1/0) |
 | 55 | `0x00484150` | `EffectCircleSpanTable::Build` | 758 | `AI` | NONE / NONE | no | 264 | 16 | 9 | 0 | 1 | 1 | 8 (16/0/0) |
 | 56 | `0x00428b40` | `OwnerBrain::StepActiveTasks` | 754 | `AI` | REC / REC | no | 241 | 34 | 20 | 0 | 3 | 1 | 8 (15/1/0) |
 | 57 | `0x00412fc0` | `AiFindTotemHazardCell` | 750 | `AI` | NONE / NONE | no | 247 | 48 | 28 | 1 | 2 | 2 | 8 (16/0/0) |
@@ -104,7 +104,7 @@
 | 73 | `0x0048a270` | `Effect::TraceSkyDropImpact` | 709 | `SP` | NONE / NONE | no | 203 | 46 | 29 | 0 | 6 | 2 | 8 (16/0/0) |
 | 74 | `0x00516220` | `Creature::SelectImmediateOpponent` | 709 | `AI` | REC / REC | YES | 200 | 53 | 38 | 0 | 11 | 2 | 8 (16/0/0) |
 | 75 | `0x00492090` | `Effect::CollapseGraveyardColumn` | 706 | `SP` | NONE / NONE | no | 210 | 33 | 14 | 0 | 3 | 3 | 6 (4/8/0) |
-| 76 | `0x0048aa50` | `Effect::SpreadGooeyBlob` | 705 | `SP` | NONE / NONE | no | 203 | 35 | 24 | 0 | 6 | 1 | 7 (11/3/0) |
+| 76 | `0x0048aa50` | `Effect::SpreadGooeyBlob` | 705 | `SP` | NONE / NONE | no | 203 | 35 | 24 | 0 | 6 | 1 | 7 (13/1/0) |
 | 77 | `0x00521160` | `Creature::TryMeleeKnockback` | 703 | `CB` | REC / REC | YES | 214 | 60 | 41 | 0 | 6 | 1 | 8 (16/0/0) |
 | 78 | `0x0042cde0` | `OwnerObservationTree::InsertNode` | 697 | `AI` | REC / REC | no | 219 | 52 | 26 | 0 | 1 | 1 | 7 (0/14/0) |
 | 79 | `0x0045d4d0` | `TaskKind53::NextSelfHasteCandidate` | 696 | `AI` | NONE / NONE | no | 225 | 19 | 11 | 0 | 0 | 2 | 7 (14/0/0) |
@@ -170,7 +170,7 @@
 | 139 | `0x0042a340` | `std::vector<void*>::insert` | 521 | `AI` | REC / REC | no | 216 | 51 | 32 | 0 | 9 | 4 | 7 (14/0/0) |
 | 140 | `0x0046f3c0` | `CollapseManager::TriggerCellCollapse` | 518 | `AI` | NONE / NONE | no | 164 | 22 | 13 | 0 | 1 | 2 | 7 (12/2/0) |
 | 141 | `0x00493a20` | `Effect::TickJudgementArea` | 516 | `SP` | NONE / NONE | no | 154 | 21 | 15 | 0 | 1 | 1 | 8 (16/0/0) |
-| **Tot** | **141 functions** | — | **102,765** | — | **59 / 61 REC** | **20 YES** | **31,926** | **5,298** | **3,273** | **17** | **446** | **346** | **1,052 (1974/130/0)** |
+| **Tot** | **141 functions** | — | **102,765** | — | **59 / 61 REC** | **20 YES** | **31,926** | **5,298** | **3,273** | **17** | **446** | **346** | **1,052 (1978/126/0)** |
 
 ## 2. Priority Guard Gaps & Behavioral Divergences Register
 
@@ -1118,7 +1118,7 @@ Concrete behavioral divergences and missing guard clauses uncovered across the 1
 
 ### #54 — `0x004912d0` — `Effect::TickTotemOfLife` (766 B / 0.77 KB)
 
-- **Subsystems:** `SP` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `222` insns, `35` BBs, `24` JCCs, `0` switches, `1` loop back-edges, `1` exits, `5` calls | **Checklist:** `7` guards (`11` `[x]`, `3` `[~]`, `0` `[ ]` arms)
+- **Subsystems:** `SP` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `222` insns, `35` BBs, `24` JCCs, `0` switches, `1` loop back-edges, `1` exits, `5` calls | **Checklist:** `7` guards (`13` `[x]`, `1` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `SP.pe32-spell-handlers`
 - **Role:** Decrements Totem of Life (SPELL_69) cooldown, scans an incremental creature batch with 3D LOS from z+2 for the first wounded ally (health < maxHealth), and spawns a single EffectType 0x2a heal/cure bolt.
 
@@ -1126,7 +1126,7 @@ Concrete behavioral divergences and missing guard clauses uncovered across the 1
 | --- | --- | --- | --- | --- | --- | :---: | :---: | --- |
 | `G01` Totem of Life cooldown gate | `0x004912ea` | `test eax, eax; jg 0x004915c6` | Cooldown [esi+0x1d2] > 0 after decrement: return without scanning | Cooldown <= 0: proceed to wounded-ally scan | `apps/native-encounter/spell_catalog.cpp::pe32SpellDescriptor` & `apps/native-encounter/spell_catalog.cpp` | `[x]` | `[x]` | Live totem pulseInterval = 50 (exact SPELL[69].SpellStrength) gates pulseTotemOfLife. |
 | `G02` Totem muzzle Z+2 ceiling check | `0x00491322` | `cmp eax, ecx; jge 0x004915c6` | Abort scan if origin.z + 2 >= mapDepth | Compute LOS origin at (x*32+16, y*32+16, (z+2)*16) | `apps/native-encounter/spell_catalog_effects.cpp::pulseTotemOfLife` | `[x]` | `[x]` | Fixed (`GAP-512B-03`): checks muzzle Z+2 >= dims.z and computes LOS origin above totem top. |
-| `G03` Incremental scan batch cap at 125 | `0x00491384` | `cmp edx, 0x7d; jb 0x0049138e` | Keep scan batch end cursor + floor(Data1 * 125 / 100) < 125 | Clamp batch end to 125 (0x7d) | `apps/native-encounter/spell_catalog_effects.cpp::pulseTotemOfLife` | `[~]` | `[~]` | Live advances round-robin cursor (`ex.target`) across pulses, wrapping over the full active pool rather than Data1*125/100 slice size. |
+| `G03` Incremental scan batch cap at 125 | `0x00491384` | `cmp edx, 0x7d; jb 0x0049138e` | Keep scan batch end cursor + floor(Data1 * 125 / 100) < 125 | Clamp batch end to 125 (0x7d) | `game/simulation/pe32_spell_handlers.cpp::pe32ComputeGuardianScanBatch`; `apps/native-encounter/spell_catalog_effects.cpp::pulseTotemOfLife` | `[x]` | `[x]` | Fixed: `pulseTotemOfLife` now uses `pe32ComputeGuardianScanBatch` (`cursor + floor(Data1 * 125 / 100)` clamped at `125` with wrap to `0`), matching Guardian Totem (`#20 G03`). |
 | `G04` Allied-only filter | `0x004913e2` | `test dl, dl; je 0x00491434` | Skip non-allied creature | Allied living creature: proceed to health < maxHealth check | `apps/native-encounter/spell_catalog_effects.cpp::pulseTotemOfLife` | `[x]` | `[x]` | Matches isAllied filter. |
 | `G05` Wounded-only (health < maxHealth) gate | `0x004913ef` | `cmp dword ptr [esp + 0x1c], eax; jae 0x00491434` | Creature at full HP (health >= maxHealth): skip entirely (no bolt and no poison cure) | Wounded ally (health < maxHealth): test 3D LOS | `apps/native-encounter/spell_catalog_effects.cpp::pulseTotemOfLife` | `[x]` | `[x]` | Fixed (`GAP-512B-03`): skips full-HP allies (`health >= maximumHealth`) before LOS and Pestilence/poison cure. |
 | `G06` 3D LOS check & single-target break | `0x00491432` | `test eax, eax; jne 0x00491451` | Clear 3D LOS within Duration<<5: select this FIRST wounded ally, advance cursor, and break loop | LOS blocked or out of range: continue scanning batch | `apps/native-encounter/spell_catalog_effects.cpp::pulseTotemOfLife` | `[x]` | `[x]` | Fixed (`GAP-512B-03`): wired exact 0x4e14a0 3D quarter-sub LOS + Magic Mist and single-target break with cursor advance. |
@@ -1480,18 +1480,18 @@ Concrete behavioral divergences and missing guard clauses uncovered across the 1
 
 ### #76 — `0x0048aa50` — `Effect::SpreadGooeyBlob` (705 B / 0.70 KB)
 
-- **Subsystems:** `SP` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `203` insns, `35` BBs, `24` JCCs, `0` switches, `6` loop back-edges, `1` exits, `6` calls | **Checklist:** `7` guards (`11` `[x]`, `3` `[~]`, `0` `[ ]` arms)
+- **Subsystems:** `SP` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `203` insns, `35` BBs, `24` JCCs, `0` switches, `6` loop back-edges, `1` exits, `6` calls | **Checklist:** `7` guards (`13` `[x]`, `1` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `SP.pe32-spell-handlers`
 - **Role:** Gooey Blob (SPELL_33) periodic spread helper that gates on remainingTicks >= SpellStrength, collects walkable tiles across 8 clockwise neighbors and 3 Z layers, picks one via SIM PRNG, and spawns child EffectType 0x19.
 
 | Guard | JCC VA | Predicate & Branch | True Arm (Taken) | False Arm (Fallthrough) | Native Site | T | F | Audit Note / Gap |
 | --- | --- | --- | --- | --- | --- | :---: | :---: | --- |
-| `G01` Remaining lifetime >= SPELL[33].SpellStrength gate | `0x0048aa91` | `cmp edx, dword ptr [ecx + eax + 0x6b1274]; jb 0x0048ad06` | Remaining ticks [esi+0x1d2] < SpellStrength (unsigned): abort without scanning or drawing PRNG | Scan 8 clockwise neighbors (0x5dda28) for spread candidates | `game/simulation/pe32_spell_handlers.cpp::pe32EvaluateGooeyBlobSpread` & `apps/native-encounter/spell_catalog_effects.cpp::pulseStickyHazardZone` | `[~]` | `[x]` | Portable matches exactly; live pulseStickyHazardZone draws ctx.s.random BEFORE calling pe32EvaluateGooeyBlobSpread, consuming PRNG even when remainingTicks < SpellStrength. |
+| `G01` Remaining lifetime >= SPELL[33].SpellStrength gate | `0x0048aa91` | `cmp edx, dword ptr [ecx + eax + 0x6b1274]; jb 0x0048ad06` | Remaining ticks [esi+0x1d2] < SpellStrength (unsigned): abort without scanning or drawing PRNG | Scan 8 clockwise neighbors (0x5dda28) for spread candidates | `game/simulation/pe32_spell_handlers.cpp::pe32EvaluateGooeyBlobSpreadLazy` & `apps/native-encounter/spell_catalog_effects.cpp::pulseStickyHazardZone` | `[x]` | `[x]` | Fixed: live `pulseStickyHazardZone` now uses `pe32EvaluateGooeyBlobSpreadLazy`, aborting cleanly when `remainingTicks < spellStrength` without drawing PRNG; verified in `pe32-spell-handlers-test`. |
 | `G02` Vertical scan Z bounds (1 <= z < mapZ) | `0x0048ab1b` | `cmp eax, dword ptr [0x6c549c]; jae 0x0048ab9a` | Layer z >= mapDepth (or z < 1 at 0x48ab0f/0x48ab20): skip layer | Probe here (z) and below (z-1) tile definitions | `game/simulation/pe32_spell_handlers.cpp::pe32EvaluateGooeyBlobSpread` | `[x]` | `[x]` | Exact match on z = origin.z+1, origin.z, origin.z-1 requiring 1 <= nz < mapDims.z. |
 | `G03` Air over walkable full-height (0x10) block | `0x0048ab62` | `test byte ptr [ecx + 0xb0], 0x8; jne 0x0048abaf` | here==0 && below!=0 && below.class94==0x10 && (below.flags_b0 & 8): record candidate and break Z loop | Fall through to non-air walkable tile check | `game/simulation/pe32_spell_handlers.cpp::pe32EvaluateGooeyBlobSpread` | `[x]` | `[x]` | Exact match on airOverWalkableFullBlock predicate. |
 | `G04` Non-air walkable non-full-height tile | `0x0048ab8e` | `test byte ptr [ecx + 0xb0], 0x8; jne 0x0048abaf` | here!=0 && here.class94!=0x10 && (here.flags_b0 & 8): record candidate and break Z loop | Advance to next lower Z layer | `game/simulation/pe32_spell_handlers.cpp::pe32EvaluateGooeyBlobSpread` | `[x]` | `[x]` | Exact match on walkableNonFullTile predicate. |
 | `G05` 8-way clockwise neighbor scan loop | `0x0048abeb` | `cmp eax, 0x5dda6c; jl 0x0048aaaa` | Continue scanning remaining clockwise offsets in 0x5dda28..0x5dda68 | Finish neighbor scan and check candidate count | `game/simulation/pe32_spell_handlers.cpp::pe32EvaluateGooeyBlobSpread` | `[x]` | `[x]` | kPe32GooeyBlobSpreadOffsets matches all 8 clockwise (dx,dy) pairs from 0x5dda28. |
-| `G06` Non-empty candidate gate before SIM PRNG draw | `0x0048abf8` | `cmp edi, 0x1; jb 0x0048ad06` | Zero candidates found: return without drawing world SIM PRNG (0x6e1ac8) | Draw (R250(0x6e1ac8) & 0x7fffffff) % count to choose spread cell | `game/simulation/pe32_spell_handlers.cpp::pe32EvaluateGooeyBlobSpread` & `apps/native-encounter/spell_catalog_effects.cpp::pulseStickyHazardZone` | `[~]` | `[~]` | Portable matches; live draws from ctx.s.random (effect stream, not SIM PRNG 0x6e1ac8) unconditionally prior to candidate count check. |
+| `G06` Non-empty candidate gate before SIM PRNG draw | `0x0048abf8` | `cmp edi, 0x1; jb 0x0048ad06` | Zero candidates found: return without drawing world SIM PRNG (0x6e1ac8) | Draw (R250(0x6e1ac8) & 0x7fffffff) % count to choose spread cell | `game/simulation/pe32_spell_handlers.cpp::pe32EvaluateGooeyBlobSpreadLazy` & `apps/native-encounter/spell_catalog_effects.cpp::pulseStickyHazardZone` | `[x]` | `[~]` | Fixed T arm: `pe32EvaluateGooeyBlobSpreadLazy` skips PRNG draw when 0 candidates exist; F arm draws from effect stream `ctx.s.random` rather than world SIM PRNG `0x6e1ac8` to preserve lockstep cadence. |
 | `G07` Child EffectType 0x19 spawn with reduced duration | `0x0048ac3e` | `test eax, eax; je 0x0048ad06` | Effect pool full: abort spread after PRNG draw | Spawn independent child EffectType 0x19 with duration = parentInitialDuration (+0x50) - SpellStrength | `apps/native-encounter/spell_catalog_effects.cpp::pulseStickyHazardZone` | `[x]` | `[x]` | Fixed: `pulseStickyHazardZone` checks `s.effects` free slot capacity (aborting cleanly when pool full) and spawns an independent child `SPELL_33` EffectType `0x19` with decayed `remainingTicks = parentInitialDuration - SpellStrength`. |
 
 ### #77 — `0x00521160` — `Creature::TryMeleeKnockback` (703 B / 0.70 KB)

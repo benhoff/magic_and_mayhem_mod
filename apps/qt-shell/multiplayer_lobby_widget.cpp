@@ -157,6 +157,38 @@ bool MultiplayerLobbyWidget::validLobby(const Lobby& value,const std::array<int,
     }
     return true;
 }
+void MultiplayerLobbyWidget::applyQuickBattleDefaults(
+    const mnm::assets::QuickBattleDefaults& defaults) {
+    // Exact Chaos.exe 0x004ba850 (QuickBattleMP::LoadDefaults):
+    // clamp & snap all 13 [DEFAULTS-MULTIPLAYER] slider rules to the configured
+    // MultiplayerLobbyWidget ranges and steps.
+    const std::array<int,13> raw{
+        defaults.mana,
+        defaults.health,
+        defaults.magicItems,
+        defaults.selectionTime,
+        defaults.lawTalisman,
+        defaults.neutralTalisman,
+        defaults.chaosTalisman,
+        defaults.gameTime,
+        defaults.lives,
+        defaults.placesOfPower,
+        defaults.manaSprites,
+        defaults.artefacts,
+        defaults.controlLimit,
+    };
+    for (int i = 0; i < 13; ++i) {
+        const int clamped = qBound(minimum_[i], raw[i], maximum_[i]);
+        const int snapped =
+            qBound(minimum_[i],
+                   minimum_[i] + ((clamped - minimum_[i] + step_[i] / 2) / step_[i]) * step_[i],
+                   maximum_[i]);
+        lobby_.values[i] = snapped;
+    }
+    populate();
+    arrange();
+    update();
+}
 bool MultiplayerLobbyWidget::setLobby(const Lobby& value,QString* error) {
     if (error) error->clear();
     if (!validLobby(value,minimum_,maximum_,step_)) {if (error) *error="Invalid battle setup model.";return false;}

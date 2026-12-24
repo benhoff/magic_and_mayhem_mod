@@ -2565,6 +2565,25 @@ void testSpawnScriptedWizard48f930() {
                     !r.appliedDeploymentProperties && applyCalls == 0,
                 "0x48f930 G07: creature slot -1 must skip ApplyDeploymentProperties and return 1");
     }
+
+    // #11 0x00414180 G06: Brain1::FindChokepointAlongPath toroidal XY seam wrap.
+    {
+        // Route runs north along x=0 (mapWidth=16, mapHeight=16); perpendicular rays are (-1,0) and (+1,0).
+        // When wrapping is enabled, stepping (-1,0) from x=0 wraps to x=15, which is passable,
+        // widening the corridor to width 3 (x=15, 0, 1) instead of stopping at x=-1 (width 2).
+        const std::vector<Pe32AiGridCell> route{{0, 6, 1}, {0, 5, 1}, {0, 4, 1}};
+        auto passable = [](std::int32_t, std::int32_t, std::int32_t,
+                           std::int32_t tx, std::int32_t ty, std::int32_t tz) -> bool {
+            if (tz != 1 || ty < 0 || ty >= 16)
+                return false;
+            return tx == 0 || tx == 1 || tx == 15;
+        };
+        const auto noWrap = pe32AiFindChokepointAlongPath(route, {0, 0, 1}, 2, 8, passable, 0, 0);
+        const auto wrapped = pe32AiFindChokepointAlongPath(route, {0, 0, 1}, 2, 8, passable, 16, 16);
+        require(noWrap.found && noWrap.corridorWidth == 2 &&
+                    wrapped.found && wrapped.corridorWidth == 3,
+                "0x004145e5 G06: toroidal wrap must step across x=0 <-> x=15 map seam");
+    }
 }
 
 } // namespace

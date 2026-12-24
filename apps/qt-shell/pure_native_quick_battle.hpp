@@ -2,6 +2,7 @@
 
 #include "../../assets/ui_config_catalog.hpp"
 #include "map_selection_widget.hpp"
+#include "multiplayer_lobby_widget.hpp"
 #include "pure_native_battle_entry.hpp"
 #include "single_player_battle_widget.hpp"
 #include <QString>
@@ -132,6 +133,13 @@ std::optional<std::vector<unsigned>> resolveQuickBattleRoster(
 // and optional CFG/QuickBattleSetup.cfg defaults.
 PureNativeQuickBattleConfig createDefaultQuickBattleConfig(
     const std::vector<QuickBattleMapEntry> &maps, const QVector<QString> &wizardNames,
+    const assets::QuickBattleDefaults *defaults = nullptr);
+
+// Exact Chaos.exe 0x004ba850 (QuickBattleMP::LoadDefaults): construct default
+// MultiplayerLobbyWidget::Lobby values & regionIndex map from CFG/QuickBattleSetup.cfg
+// [DEFAULTS-MULTIPLAYER] (clamped via clampQuickBattleDefaults).
+MultiplayerLobbyWidget::Lobby createDefaultMultiplayerLobby(
+    const std::vector<QuickBattleMapEntry> &maps,
     const assets::QuickBattleDefaults *defaults = nullptr);
 
 // Synchronize SinglePlayerBattleWidget rule/player edits into PureNativeQuickBattleConfig.

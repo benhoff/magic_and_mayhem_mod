@@ -1,4 +1,5 @@
 #pragma once
+#include "../../assets/ui_config_catalog.hpp"
 #include <QImage>
 #include "menu_sprites.hpp"
 #include <QMetaType>
@@ -41,6 +42,9 @@ public:
     QVector<Message> messages() const { return messages_; }
     void clearChat();
     bool loadAssets(const QString& root, QString* error = nullptr);
+    // Exact Chaos.exe 0x004ba850 (QuickBattleMP::LoadDefaults): clamp and apply
+    // [DEFAULTS-MULTIPLAYER] rules from CFG/QuickBattleSetup.cfg to the 13 lobby sliders.
+    void applyQuickBattleDefaults(const mnm::assets::QuickBattleDefaults& defaults);
     bool setLobby(const Lobby& setup, QString* error = nullptr);
     Lobby lobby() const;
     void setLiveViewOnly(bool enabled);

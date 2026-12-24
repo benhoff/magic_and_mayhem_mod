@@ -17,7 +17,7 @@
   - Target-subsystem register status (`SP, CB, AI, PF, GP, CAST` only): **24** `comparison: recorded` (**6** at `live_equivalence`), **48** `comparison: none`.
   - All-subsystem register status: **24** `comparison: recorded` (**6** at `live_equivalence`), **48** `comparison: none`.
   - Note: `#69` (`0x00559970`, `ScriptEvent::ScriptEvent`, `1,039 B`) is a straight-line branchless constructor (`1` basic block, `0` JCCs in `Chaos.exe`), leaving **71** branching functions with structural JCC guard clauses.
-- **Audited structural guard clauses:** **539** binary-verified `JCC` guard clauses (**1078** explicit True/False arms): **`940` `[x]` verified**, **`138` `[~]` partial/bounded/policy**, **`0` `[ ]` missing/divergent/unimplemented** (updated after Waves A–C `GAP-1K-01`–`GAP-1K-18`, Batch A/6B, and `80a581cc0` tactical AI sync).
+- **Audited structural guard clauses:** **539** binary-verified `JCC` guard clauses (**1078** explicit True/False arms): **`944` `[x]` verified**, **`134` `[~]` partial/bounded/policy**, **`0` `[ ]` missing/divergent/unimplemented** (updated after Waves A–C `GAP-1K-01`–`GAP-1K-18`, Batch A/6B, `80a581cc0` tactical AI sync, and partial-tail polish).
 
 | Mark | Meaning |
 | --- | --- |
@@ -39,7 +39,7 @@
 | 8 | `0x0049f7e0` | `BlastWave::AttenuateStep` | 1,788 | `AI` | NONE / NONE | no | 622 | 145 | 75 | 1 | 0 | 2 | 7 (14/0/0) |
 | 9 | `0x0050b650` | `Creature::SelectRangedKiteStep` | 1,771 | `CB` | NONE / NONE | no | 570 | 85 | 50 | 0 | 12 | 2 | 7 (13/1/0) |
 | 10 | `0x004f5b00` | `Map::SnapToReachableRegion` | 1,751 | `GP` | NONE / NONE | no | 516 | 43 | 24 | 0 | 3 | 6 | 7 (12/2/0) |
-| 11 | `0x00414180` | `Brain1::FindChokepointAlongPath` | 1,747 | `AI` | NONE / NONE | no | 558 | 47 | 34 | 0 | 10 | 2 | 7 (10/4/0) |
+| 11 | `0x00414180` | `Brain1::FindChokepointAlongPath` | 1,747 | `AI` | NONE / NONE | no | 558 | 47 | 34 | 0 | 10 | 2 | 7 (11/3/0) |
 | 12 | `0x005695c0` | `ScriptManager::ExecutePortal` | 1,720 | `GP` | NONE / NONE | no | 507 | 107 | 68 | 0 | 16 | 1 | 7 (11/3/0) |
 | 13 | `0x00432900` | `TaskKind6::ExecuteAggressiveAttack` | 1,699 | `AI` | REC / REC | no | 549 | 100 | 74 | 0 | 5 | 1 | 7 (9/5/0) |
 | 14 | `0x00433cd0` | `TaskKind7::ExecuteCautiousAttack` | 1,682 | `AI` | NONE / NONE | no | 545 | 100 | 74 | 0 | 5 | 1 | 7 (13/1/0) |
@@ -76,7 +76,7 @@
 | 45 | `0x00493f20` | `Effect::Init` | 1,177 | `CAST` | REC / REC | YES | 345 | 67 | 32 | 1 | 1 | 1 | 8 (12/4/0) |
 | 46 | `0x004f09e0` | `Map::GetWizardStartPos` | 1,165 | `GP` | NONE / NONE | no | 355 | 89 | 54 | 0 | 13 | 1 | 7 (14/0/0) |
 | 47 | `0x004766b0` | `Brain::Infer` | 1,155 | `AI` | REC / REC | no | 346 | 62 | 30 | 0 | 8 | 1 | 7 (14/0/0) |
-| 48 | `0x0044fbb0` | `TaskKind47::NextExcaliburCandidate` | 1,154 | `AI` | NONE / NONE | no | 320 | 24 | 16 | 0 | 1 | 2 | 8 (13/3/0) |
+| 48 | `0x0044fbb0` | `TaskKind47::NextExcaliburCandidate` | 1,154 | `AI` | NONE / NONE | no | 320 | 24 | 16 | 0 | 1 | 2 | 8 (16/0/0) |
 | 49 | `0x00487570` | `Doors::LoadConfig` | 1,152 | `AI` | NONE / NONE | no | 355 | 59 | 32 | 0 | 2 | 1 | 8 (7/9/0) |
 | 50 | `0x004e1740` | `Map::TraceStraightCastRay` | 1,149 | `AI` | NONE / NONE | no | 362 | 83 | 51 | 0 | 3 | 2 | 8 (12/4/0) |
 | 51 | `0x0051f5e0` | `Creature::Cleanup` | 1,148 | `CB,GP` | REC / REC | YES | 326 | 87 | 55 | 0 | 3 | 1 | 8 (16/0/0) |
@@ -101,7 +101,7 @@
 | 70 | `0x004156b0` | `OwnerBrain::Reset` | 1,035 | `AI` | NONE / NONE | no | 321 | 26 | 13 | 0 | 3 | 1 | 8 (16/0/0) |
 | 71 | `0x00492450` | `Effect::TickTangleVine` | 1,034 | `SP` | NONE / NONE | no | 314 | 44 | 29 | 0 | 2 | 1 | 8 (16/0/0) |
 | 72 | `0x0051b300` | `Creature::ProbeRegionalDisplacement` | 1,029 | `AI` | REC / REC | no | 294 | 50 | 31 | 0 | 5 | 1 | 8 (16/0/0) |
-| **Tot** | **72 functions** | — | **98,635** | — | **24 / 24 REC** | **6 YES** | **30,213** | **4,719** | **2,886** | **12** | **452** | **156** | **539 (940/138/0)** |
+| **Tot** | **72 functions** | — | **98,635** | — | **24 / 24 REC** | **6 YES** | **30,213** | **4,719** | **2,886** | **12** | **452** | **156** | **539 (944/134/0)** |
 
 ## 2. Priority Guard Gaps & Behavioral Divergences Register
 
@@ -293,7 +293,7 @@ Concrete behavioral divergences and missing guard clauses uncovered across the 7
 
 ### #11 — `0x00414180` — `Brain1::FindChokepointAlongPath` (1,747 B / 1.7 KB)
 
-- **Subsystems:** `AI` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `558` insns, `47` BBs, `34` JCCs, `0` switches, `10` loop back-edges, `2` exits, `74` calls | **Checklist:** `7` guards (`10` `[x]`, `4` `[~]`, `0` `[ ]` arms)
+- **Subsystems:** `AI` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `558` insns, `47` BBs, `34` JCCs, `0` switches, `10` loop back-edges, `2` exits, `74` calls | **Checklist:** `7` guards (`11` `[x]`, `3` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `AI.pe32-doors-traps-ai-formulas`
 - **Role:** Walks an enemy approach route up to a minimum anchor distance and sweeps both perpendicular rays `(-dy, +dx)` and `(+dy, -dx)` across `dz in {+1, 0, -1}` to select the narrowest traversable corridor chokepoint for Gooey Blob (`33`) and Tangle Vine (`35`).
 
@@ -304,7 +304,7 @@ Concrete behavioral divergences and missing guard clauses uncovered across the 7
 | `G03` Vertical-only step skip | `0x0041436b` | `cmp DWORD PTR [esp+0x28], eax; je 0x0041480a` | `nxt.x == cur.x && nxt.y == cur.y` (`0x414365`): skip perpendicular sweep | Compute perpendicular ray 1 `(-dy, +dx)` and ray 2 `(+dy, -dx)` | `game/simulation/pe32_doors_traps_ai.cpp::pe32AiFindChokepointAlongPath` | `[x]` | `[x]` | Exact `if (dx == 0 && dy == 0) continue;` skips vertical-only segments. |
 | `G04` Ray-1 width budget guard | `0x004143b5` | `cmp DWORD PTR [edx], 1; jle 0x00414598` | `bestWidth <= 1`: skip ray 1 sweep | Sweep ray 1 `(-dy, +dx)` while `width < bestWidth` (`0x414592`) | `game/simulation/pe32_doors_traps_ai.cpp::pe32AiFindChokepointAlongPath` | `[x]` | `[x]` | `while (width < bestWidth)` enforces exact budget cutoff. |
 | `G05` Ray-1 `dz in {+1, 0, -1}` step passability | `0x00414546` | `call 0x514360; test eax, eax; je 0x00414598` | Step blocked (`0x514360 == 0` after `{+1,0,-1}` `0x414890/940/9f0` probe): end ray 1 | Advance `(cx, cy, cz)`, increment `width`, continue ray 1 | `game/simulation/pe32_doors_traps_ai.cpp::pe32AiFindChokepointAlongPath`; `apps/native-encounter/strategic_ai_wizard_offense.cpp::evaluateSpatialEntanglingSpells` | `[~]` | `[~]` | `pe32AiFindChokepointAlongPath` sweeps `{1, 0, -1}` cleanly; live callback tests `geom.legal && geom.ground` without `0x514360` step-transition validation. |
-| `G06` Ray-2 width budget & wrap | `0x004145e5` | `cmp edx, DWORD PTR [eax]; jge 0x004147e9` | `width >= bestWidth`: skip ray 2 sweep | Sweep opposite ray `(+dy, -dx)` across `{+1, 0, -1}` wrapping XY modulo `(mapW, mapH)` (`0x41478f..0x4147c4`) | `game/simulation/pe32_doors_traps_ai.cpp::pe32AiFindChokepointAlongPath` | `[x]` | `[~]` | Budget cutoff matches; `walkRay` omits toroidal XY wrap of `tx, ty` across map seams. |
+| `G06` Ray-2 width budget & wrap | `0x004145e5` | `cmp edx, DWORD PTR [eax]; jge 0x004147e9` | `width >= bestWidth`: skip ray 2 sweep | Sweep opposite ray `(+dy, -dx)` across `{+1, 0, -1}` wrapping XY modulo `(mapW, mapH)` (`0x41478f..0x4147c4`) | `game/simulation/pe32_doors_traps_ai.cpp::pe32AiFindChokepointAlongPath`; `apps/native-encounter/strategic_ai_wizard_offense.cpp` | `[x]` | `[x]` | Fixed: `walkRay` wraps `(tx, ty)` toroidally modulo `(mapWidthTiles, mapHeightTiles)` across map seams and live `evaluateSpatialEntanglingSpells` supplies map dimensions when toroidal; verified in `pe32-doors-traps-ai-test`. |
 | `G07` Narrower chokepoint update | `0x00414813` | `cmp edx, esi; jge 0x0041425f` | `width >= bestWidth`: discard cell and continue route | Record `found = 1`, `bestCell = cur`, `bestWidth = width` | `game/simulation/pe32_doors_traps_ai.cpp::pe32AiFindChokepointAlongPath` | `[x]` | `[x]` | Exact strict `<` narrowing update. |
 
 ### #12 — `0x005695c0` — `ScriptManager::ExecutePortal` (1,720 B / 1.7 KB)
@@ -907,7 +907,7 @@ Concrete behavioral divergences and missing guard clauses uncovered across the 7
 
 ### #48 — `0x0044fbb0` — `TaskKind47::NextExcaliburCandidate` (1,154 B / 1.2 KB)
 
-- **Subsystems:** `AI` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `320` insns, `24` BBs, `16` JCCs, `0` switches, `1` loop back-edges, `2` exits, `25` calls | **Checklist:** `8` guards (`13` `[x]`, `3` `[~]`, `0` `[ ]` arms)
+- **Subsystems:** `AI` | **Register:** target `comparison: none`, all `comparison: none`, `non-live` | **CFG:** `320` insns, `24` BBs, `16` JCCs, `0` switches, `1` loop back-edges, `2` exits, `25` calls | **Checklist:** `8` guards (`16` `[x]`, `0` `[~]`, `0` `[ ]` arms)
 - **Behaviors:** `AI.pe32-campaign-task-methods`
 - **Role:** Campaign AI task kind `47` candidate iterator for Spell `83` (`0x53`, Excalibur): scans eligible allies (including wizards), seeds wizard targets at `{1.0, 2.0}` when threatened, folds 8 target and 8 area features, and finalizes via `AiScoreSpellCast`.
 
@@ -915,12 +915,12 @@ Concrete behavioral divergences and missing guard clauses uncovered across the 7
 | --- | --- | --- | --- | --- | --- | :---: | :---: | --- |
 | `G01` Prepared eligibility | `0x0044fbde` | `cmp [esi+0x149], bl; je 0x0044fcae` | Return `0` immediately when unprepared | Fetch next ally from cursor (`0x4079f0`) | `reconstruction/creature-ai/owner_campaign_movement_spells.cpp::nextCampaignExcaliburCandidate` | `[x]` | `[x]` | Exact match (`if (!scan.eligible) return std::nullopt;`). |
 | `G02` Deadline check | `0x0044fc0a` | `cmp edi, [esi+0x16]; jg 0x0044fcae` | Stop scanning and return `0` when `tick > deadline` | Filter current ally candidate | `reconstruction/creature-ai/owner_campaign_movement_spells.cpp::nextCampaignExcaliburCandidate` | `[x]` | `[x]` | Exact match (`tick <= scan.deadline`). |
-| `G03` Motion-status exclusion | `0x0044fc1d` | `call 0x51fef0; test eax, eax; jne 0x0044fc8e` | Skip ally with active motion-status block | Check `+0x7c` and `+0x78c` exclusions | `reconstruction/creature-ai/owner_campaign_movement_spells.cpp::nextCampaignExcaliburCandidate`; `apps/native-encounter/strategic_ai_wizard_tactics.cpp::evaluateWizardAllyBuffs` | `[~]` | `[x]` | Portable `[x]`; live `evaluateWizardAllyBuffs:598` omits `hasMotionStatus`. |
-| `G04` Treatment-excluded `+0x78c` | `0x0044fc30` | `cmp [eax+0x78c], ebx; jne 0x0044fc8e` | Skip ally with Lucifer/treatment-excluded flag (`+0x78c`) | Check cast admission `0x40ad00` for spell `0x53` | `reconstruction/creature-ai/owner_campaign_movement_spells.cpp::nextCampaignExcaliburCandidate`; `apps/native-encounter/strategic_ai_wizard_tactics.cpp::evaluateWizardAllyBuffs` | `[~]` | `[x]` | Portable `[x]`; live checks `block7c` and `status821 == 0`, skipping `+0x78c` exclusion. |
+| `G03` Motion-status exclusion | `0x0044fc1d` | `call 0x51fef0; test eax, eax; jne 0x0044fc8e` | Skip ally with active motion-status block | Check `+0x7c` and `+0x78c` exclusions | `reconstruction/creature-ai/owner_campaign_movement_spells.cpp::nextCampaignExcaliburCandidate`; `apps/native-encounter/strategic_ai_wizard_tactics.cpp::evaluateWizardAllyBuffs` | `[x]` | `[x]` | Fixed: live `evaluateWizardAllyBuffs` checks `overlayMode == 0u` (`pe32OverlayMode`, matching `0x51fef0`). |
+| `G04` Treatment-excluded `+0x78c` | `0x0044fc30` | `cmp [eax+0x78c], ebx; jne 0x0044fc8e` | Skip ally with Lucifer/treatment-excluded flag (`+0x78c`) | Check cast admission `0x40ad00` for spell `0x53` | `reconstruction/creature-ai/owner_campaign_movement_spells.cpp::nextCampaignExcaliburCandidate`; `apps/native-encounter/strategic_ai_wizard_tactics.cpp::evaluateWizardAllyBuffs` | `[x]` | `[x]` | Fixed: live `evaluateWizardAllyBuffs` checks `!a.block7c && am.status78c == 0u`. |
 | `G05` Cast admission (`0x53`) | `0x0044fc8c` | `sete al; cmp al, bl; jne 0x0044fcc7` | Cast admitted (`0x40ad00 == 0`) -> proceed to Excalibur scoring | Advance to next ally | `reconstruction/creature-ai/owner_campaign_movement_spells.cpp::nextCampaignExcaliburCandidate`; `apps/native-encounter/strategic_ai_wizard_tactics.cpp::evaluateWizardAllyBuffs` | `[x]` | `[x]` | Portable calls `s.canCast(..., 83, ...)`; live gates on `resolveSpellStand(83u, ...)`. |
 | `G06` Target threat-list gate | `0x0044fd67` | `call 0x4078a0; test eax, eax; jle 0x0044feb6` | No enemies targeting ally -> skip wizard seed and 8 target features | Apply wizard seed (if wizard) and fold `{12:2,2:2,7:1,-6:1,70:2,-59:1,60:2,64:2}` | `reconstruction/creature-ai/owner_campaign_movement_spells.cpp::scoreExcalibur`; `game/simulation/pe32_spell_ai_scoring.cpp::pe32AiScoreExcalibur` | `[x]` | `[x]` | Exact weights and empty-threat skip verified in both portable and `pe32AiScoreExcalibur`. |
 | `G07` Wizard target `{1.0, 2.0}` seed | `0x0044fd8c` | `cmp eax, 0x1a; jne 0x0044fd9f` | Non-wizard keeps `{0.0, 0.0}` seed | Wizard (`{0,24,25,26}`) seeds `{score=1.0f, weight=2.0f}` | `reconstruction/creature-ai/owner_campaign_movement_spells.cpp::scoreExcalibur`; `apps/native-encounter/strategic_ai_wizard_tactics.cpp::evaluateWizardAllyBuffs` | `[x]` | `[x]` | Fixed (`GAP-1K-06`): removed `combatAlly` gate in `evaluateWizardAllyBuffs` so wizards are eligible Excalibur (`83`) targets live. |
-| `G08` Area opponent fold | `0x0044ff9e` | `call 0x4078a0; test eax, eax; jle 0x0044fffe` | Empty nearby opponents list skips 8-factor area fold | Fold `{-1:1,2:1,-6:1,7:1,70:1,-59:1,60:1,64:1}` within `max(r93,r94,r95)` | `reconstruction/creature-ai/owner_campaign_movement_spells.cpp::scoreExcalibur`; `apps/native-encounter/strategic_ai_wizard_tactics.cpp::evaluateWizardAllyBuffs` | `[~]` | `[x]` | Portable matches exact `max(r93,r94,r95)`; live uses fixed radius `8u` and falls back to `ctx.enemyMetrics`. |
+| `G08` Area opponent fold | `0x0044ff9e` | `call 0x4078a0; test eax, eax; jle 0x0044fffe` | Empty nearby opponents list skips 8-factor area fold | Fold `{-1:1,2:1,-6:1,7:1,70:1,-59:1,60:1,64:1}` within `max(r93,r94,r95)` | `reconstruction/creature-ai/owner_campaign_movement_spells.cpp::scoreExcalibur`; `apps/native-encounter/strategic_ai_wizard_tactics.cpp::evaluateWizardAllyBuffs` | `[x]` | `[x]` | Fixed: live `evaluateWizardAllyBuffs` uses `obsRange = pe32ObservedAttackRange(s)` (`max(r93,r94,r95)`) with no fallback to `ctx.enemyMetrics`. |
 
 ### #49 — `0x00487570` — `Doors::LoadConfig` (1,152 B / 1.2 KB)
 

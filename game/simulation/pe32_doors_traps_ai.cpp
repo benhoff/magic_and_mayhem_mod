@@ -1126,7 +1126,9 @@ Pe32AiChokepointResult pe32AiFindChokepointAlongPath(
     Pe32AiGridCell anchor,
     std::int32_t minDistFromAnchor,
     std::int32_t maxSearchWidth,
-    const Pe32AiStepPassableFn& stepPassable) {
+    const Pe32AiStepPassableFn& stepPassable,
+    std::int32_t mapWidthTiles,
+    std::int32_t mapHeightTiles) {
     Pe32AiChokepointResult out{};
     if (path.size() < 2u || !stepPassable)
         return out;
@@ -1138,6 +1140,12 @@ Pe32AiChokepointResult pe32AiFindChokepointAlongPath(
 
     auto sgn = [](std::int32_t v) noexcept -> std::int32_t {
         return (v > 0) ? 1 : ((v < 0) ? -1 : 0);
+    };
+    auto wrapCoord = [](std::int32_t v, std::int32_t span) noexcept -> std::int32_t {
+        if (span <= 0)
+            return v;
+        std::int32_t m = v % span;
+        return m < 0 ? (m + span) : m;
     };
 
     for (std::size_t i = 0; i + 1u < path.size(); ++i) {
@@ -1153,15 +1161,16 @@ Pe32AiChokepointResult pe32AiFindChokepointAlongPath(
             continue;
 
         // Exact 0x00414180 perpendicular corridor cross-section scan:
-        // Ray 1 = (-dy, +dx), Ray 2 = (+dy, -dx), probing dz in {+1, 0, -1}.
+        // Ray 1 = (-dy, +dx), Ray 2 = (+dy, -dx), probing dz in {+1, 0, -1}
+        // with toroidal XY wrap across map seams (0x004145e5 G06).
         std::int32_t width = 1;
         auto walkRay = [&](std::int32_t rx, std::int32_t ry) {
             std::int32_t cx = cur.x;
             std::int32_t cy = cur.y;
             std::int32_t cz = cur.z;
             while (width < bestWidth) {
-                const std::int32_t tx = cx + rx;
-                const std::int32_t ty = cy + ry;
+                const std::int32_t tx = wrapCoord(cx + rx, mapWidthTiles);
+                const std::int32_t ty = wrapCoord(cy + ry, mapHeightTiles);
                 bool stepped = false;
                 for (std::int32_t dz : {1, 0, -1}) {
                     if (stepPassable(cx, cy, cz, tx, ty, cz + dz)) {

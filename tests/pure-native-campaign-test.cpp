@@ -517,6 +517,15 @@ void testQuickBattleModelAndSpecResolver(const std::filesystem::path &assetsRoot
       require(secondMapCfg.mapId != cfg.mapId,
               "createDefaultQuickBattleConfig must honor QuickBattleDefaults::regionIndex");
     }
+    // Verify GAP-11 (#40 0x004ba850 QuickBattleMP::LoadDefaults) multiplayer lobby defaults consumer.
+    const auto mpLobby = mnm::shell::createDefaultMultiplayerLobby(maps, &rawDefaults);
+    require(mpLobby.values[0] == 200 && mpLobby.values[1] == 100 && mpLobby.values[12] == 30 &&
+                !mpLobby.mapId.isEmpty(),
+            "createDefaultMultiplayerLobby must clamp MP defaults and select regionIndex map");
+    if (maps.size() >= 2 && maps[0].isRealmBattle && maps[1].isRealmBattle) {
+      require(mpLobby.mapId == secondMapCfg.mapId,
+              "createDefaultMultiplayerLobby must resolve the same regionIndex map");
+    }
   }
   cfg.mapId = QStringLiteral("Greek/Plains/GPsec01");
   cfg.mapName = QStringLiteral("Greek Plains — Sunlit Steppe");

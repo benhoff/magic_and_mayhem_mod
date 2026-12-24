@@ -940,7 +940,37 @@ void EncounterScene::syncRoofCutLevel(const command_session::Continuation &state
   int cutBaseZ = dims.z;
   int firstRoofZ = dims.z;
   auto cam = scene_->camera();
-  if (!state.world.creatures.empty()) {
+  auto probeCellRoof = [&](int px, int py, int pz) {
+    const int zMin = pz + 2;
+    const int zMax = std::min(dims.z - 1, pz + 10);
+    for (int rz = zMin; rz <= zMax && !underRoof; ++rz) {
+      if (!hasSolidAt(px, py, rz))
+        continue;
+      int coveredCols = 0;
+      for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+          if (hasSolidAt(px + dx, py + dy, rz) ||
+              hasSolidAt(px + dx, py + dy, rz - 1) ||
+              hasSolidAt(px + dx, py + dy, rz + 1)) {
+            ++coveredCols;
+          }
+        }
+      }
+      if (coveredCols >= 6) {
+        underRoof = true;
+        firstRoofZ = rz;
+        cutBaseZ = pz;
+      }
+    }
+  };
+  // Exact Chaos.exe 0x00567e3d (ScriptManager::ExecuteDialogue G07):
+  // When a tutorial/mission dialogue focuses a covered indoor speaker or creature,
+  // auto-peel the overhead roof so the subject remains clearly visible.
+  if (dialogueFocus_.active) {
+    probeCellRoof(dialogueFocus_.speakerCell.x, dialogueFocus_.speakerCell.y,
+                  dialogueFocus_.speakerCell.z);
+  }
+  if (!underRoof && !state.world.creatures.empty()) {
     const auto &wiz = state.world.creatures[0].ai;
     if (wiz.active && wiz.health > 0) {
       cutBaseZ = wiz.position.z;
@@ -951,26 +981,7 @@ void EncounterScene::syncRoofCutLevel(const command_session::Continuation &state
       const int camDist = std::max(wrappedAbs(int(cam.column), wiz.position.x, dims.x),
                                    wrappedAbs(int(cam.row), wiz.position.y, dims.y));
       if (camDist <= 14) {
-        const int zMin = wiz.position.z + 2;
-        const int zMax = std::min(dims.z - 1, wiz.position.z + 10);
-        for (int rz = zMin; rz <= zMax && !underRoof; ++rz) {
-          if (!hasSolidAt(wiz.position.x, wiz.position.y, rz))
-            continue;
-          int coveredCols = 0;
-          for (int dy = -1; dy <= 1; ++dy) {
-            for (int dx = -1; dx <= 1; ++dx) {
-              if (hasSolidAt(wiz.position.x + dx, wiz.position.y + dy, rz) ||
-                  hasSolidAt(wiz.position.x + dx, wiz.position.y + dy, rz - 1) ||
-                  hasSolidAt(wiz.position.x + dx, wiz.position.y + dy, rz + 1)) {
-                ++coveredCols;
-              }
-            }
-          }
-          if (coveredCols >= 6) {
-            underRoof = true;
-            firstRoofZ = rz;
-          }
-        }
+        probeCellRoof(wiz.position.x, wiz.position.y, wiz.position.z);
       }
     }
   }

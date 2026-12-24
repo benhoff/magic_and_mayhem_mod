@@ -481,16 +481,17 @@ Pe32GooeyBlobWrapOutcome pe32EvaluateGooeyBlob2x2Wrap(Pe32TileCoord3 creatureRoo
     return out;
 }
 
-Pe32GooeyBlobSpreadOutcome pe32EvaluateGooeyBlobSpread(Pe32TileCoord3 origin,
-                                                       Pe32TileCoord3 mapDims,
-                                                       std::uint32_t remainingTicks,
-                                                       std::int32_t parentInitialDuration,
-                                                       std::uint32_t spellStrength,
-                                                       std::uint32_t prngWord,
-                                                       const Pe32GooeyBlobCellProbe& probeCell,
-                                                       bool wrapToroidal) {
+Pe32GooeyBlobSpreadOutcome pe32EvaluateGooeyBlobSpreadLazy(
+    Pe32TileCoord3 origin,
+    Pe32TileCoord3 mapDims,
+    std::uint32_t remainingTicks,
+    std::int32_t parentInitialDuration,
+    std::uint32_t spellStrength,
+    const std::function<std::uint32_t()>& nextPrng,
+    const Pe32GooeyBlobCellProbe& probeCell,
+    bool wrapToroidal) {
     Pe32GooeyBlobSpreadOutcome out;
-    if (!probeCell || mapDims.x <= 0 || mapDims.y <= 0 || mapDims.z <= 1)
+    if (!probeCell || !nextPrng || mapDims.x <= 0 || mapDims.y <= 0 || mapDims.z <= 1)
         return out;
     // Exact 0x0048aa8a: unsigned cmp [esi+0x1d2], SPELL[spellId].SpellStrength.
     if (remainingTicks < spellStrength)
@@ -536,13 +537,25 @@ Pe32GooeyBlobSpreadOutcome pe32EvaluateGooeyBlobSpread(Pe32TileCoord3 origin,
     if (count == 0u)
         return out;
 
-    // Exact 0x0048abfe..0x0048ac17 & 0x0048acec: (R250 & 0x7fffffff) % count,
-    // child duration (+0x50) = parentInitialDuration - SpellStrength.
-    out.chosenIndex = prngMod(prngWord, count);
+    // Exact 0x0048abfe..0x0048ac17 & 0x0048acec: draw PRNG ONLY when count > 0.
+    out.chosenIndex = prngMod(nextPrng(), count);
     out.targetCell = candidates[out.chosenIndex];
     out.childDuration = parentInitialDuration - static_cast<std::int32_t>(spellStrength);
     out.spread = true;
     return out;
+}
+
+Pe32GooeyBlobSpreadOutcome pe32EvaluateGooeyBlobSpread(Pe32TileCoord3 origin,
+                                                       Pe32TileCoord3 mapDims,
+                                                       std::uint32_t remainingTicks,
+                                                       std::int32_t parentInitialDuration,
+                                                       std::uint32_t spellStrength,
+                                                       std::uint32_t prngWord,
+                                                       const Pe32GooeyBlobCellProbe& probeCell,
+                                                       bool wrapToroidal) {
+    return pe32EvaluateGooeyBlobSpreadLazy(
+        origin, mapDims, remainingTicks, parentInitialDuration, spellStrength,
+        [prngWord]() { return prngWord; }, probeCell, wrapToroidal);
 }
 
 Pe32GraveyardSinkOutcome pe32ComputeGraveyardColumnSink(

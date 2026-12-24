@@ -1428,6 +1428,43 @@ void testWave5AndUpperBandSpellHandlers() {
         check(cyc[0] == 9 && cyc[1] == -1,
               "0x00520411 prevents infinite self-cycle on +0x678");
     }
+
+    // #76 0x0048aa50 G01/G06: pe32EvaluateGooeyBlobSpreadLazy draws PRNG ONLY when
+    // remainingTicks >= spellStrength AND walkable candidateCount > 0.
+    {
+        unsigned prngDraws = 0u;
+        auto nextPrng = [&]() -> std::uint32_t {
+            ++prngDraws;
+            return 3u;
+        };
+        auto walkableProbe = [](std::int32_t, std::int32_t, std::int32_t z) -> Pe32GooeyBlobSpreadCellInfo {
+            if (z == 0)
+                return {1u, kPe32GooeyBlobWalkableFlag, kPe32GooeyBlobFullBlockHeight};
+            return {0u, 0u, 0u};
+        };
+        auto blockedProbe = [](std::int32_t, std::int32_t, std::int32_t) -> Pe32GooeyBlobSpreadCellInfo {
+            return {0u, 0u, 0u};
+        };
+
+        // (a) remainingTicks < spellStrength -> 0 PRNG draws.
+        const auto lowLife = pe32EvaluateGooeyBlobSpreadLazy(
+            {4, 4, 1}, {16, 16, 4}, 10u, 100, 18u, nextPrng, walkableProbe, true);
+        check(!lowLife.spread && prngDraws == 0u,
+              "0x0048aa91 G01: remainingTicks < spellStrength must not draw PRNG");
+
+        // (b) 0 walkable candidates -> 0 PRNG draws.
+        const auto noCands = pe32EvaluateGooeyBlobSpreadLazy(
+            {4, 4, 1}, {16, 16, 4}, 50u, 100, 18u, nextPrng, blockedProbe, true);
+        check(!noCands.spread && noCands.candidateCount == 0u && prngDraws == 0u,
+              "0x0048abf8 G06: zero candidates must not draw PRNG");
+
+        // (c) valid candidates -> exactly 1 PRNG draw and spreads cleanly.
+        const auto okSpread = pe32EvaluateGooeyBlobSpreadLazy(
+            {4, 4, 1}, {16, 16, 4}, 50u, 100, 18u, nextPrng, walkableProbe, true);
+        check(okSpread.spread && okSpread.candidateCount == 8u && prngDraws == 1u &&
+                  okSpread.childDuration == 82,
+              "0x0048aa50: valid spread must draw exactly 1 PRNG word and set decayed duration");
+    }
 }
 
 } // namespace

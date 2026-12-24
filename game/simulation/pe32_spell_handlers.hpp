@@ -424,6 +424,18 @@ Pe32GooeyBlobSpreadOutcome pe32EvaluateGooeyBlobSpread(Pe32TileCoord3 origin,
                                                        const Pe32GooeyBlobCellProbe& probeCell,
                                                        bool wrapToroidal = true);
 
+// Exact 0x0048aa50 conditional PRNG-draw variant: invokes nextPrng only when
+// remainingTicks >= spellStrength (0x0048aa91) AND candidateCount > 0 (0x0048abf8).
+Pe32GooeyBlobSpreadOutcome pe32EvaluateGooeyBlobSpreadLazy(
+    Pe32TileCoord3 origin,
+    Pe32TileCoord3 mapDims,
+    std::uint32_t remainingTicks,
+    std::int32_t parentInitialDuration,
+    std::uint32_t spellStrength,
+    const std::function<std::uint32_t()>& nextPrng,
+    const Pe32GooeyBlobCellProbe& probeCell,
+    bool wrapToroidal = true);
+
 // 6.3 Raise Dead graveyard column collapse & depletion (0x00492090, case 24 / 0x18):
 inline constexpr std::uint32_t kPe32GraveyardSinkStepInterval = 3u; // 0x498efc
 inline constexpr std::uint32_t kPe32GraveyardSinkTotalSteps = 3u;   // 0x4961a1
