@@ -1,8 +1,10 @@
 #pragma once
 
 #include "pe32_gameplay_rules.hpp"
+#include "pe32_los_projectile.hpp"
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string_view>
 
@@ -182,5 +184,87 @@ std::int32_t pe32StepSpeechBoxSpeed(std::int32_t currentSpeed,
                                     std::uint32_t tier,
                                     const Pe32SpeechBoxConfig& cfg =
                                         canonicalPe32SpeechBoxConfig()) noexcept;
+
+// Exact 0x00574591..0x00574617 2D Chebyshev 8*speed braking velocity step:
+// decelerates toward startSpeed[tier] iff |targetX-curX| < 8*speed &&
+// |targetY-curY| < 8*speed; otherwise accelerates toward maxSpeed[tier].
+std::int32_t pe32StepSpeechBoxSpeed2D(std::int32_t currentSpeed,
+                                      std::int32_t targetSubX,
+                                      std::int32_t targetSubY,
+                                      std::int32_t curSubX,
+                                      std::int32_t curSubY,
+                                      std::uint32_t tier,
+                                      const Pe32SpeechBoxConfig& cfg =
+                                          canonicalPe32SpeechBoxConfig()) noexcept;
+
+// Exact 0x00574410 SpeechBox::TickScrollAndDismiss state & tick output.
+struct Pe32SpeechBoxState {
+    bool active = false;             // +0x21
+    bool closing = false;            // +0x22
+    bool readyToDismiss = false;     // +0x23
+    bool skipScroll = false;         // +0x60
+    bool enteredTargetTile = false;  // +0xbe
+    bool keepVoiceOpen = false;      // +0xb9 (0 => stop voice handle +0x04 -> -1 on text-scroll)
+    std::int32_t voiceHandle = -1;   // +0x04
+    std::int32_t targetSubX = 0;     // +0x30
+    std::int32_t targetSubY = 0;     // +0x34
+    std::int32_t targetSubZ = 0;     // +0x38
+    std::int32_t curSubX = 0;        // +0xa9
+    std::int32_t curSubY = 0;        // +0xad
+    std::int32_t curSubZ = 0;        // +0xb1
+    std::int32_t scrollComplete = 0; // +0x6d
+    std::int32_t speed = 0;          // +0xb5
+    std::int32_t frameCounter = 0;   // +0xba
+    std::uint32_t speedTier = 0;     // +0xbf (0..2)
+    std::int32_t scrollDelayCounter = 2; // global [0x5f08f4] (2 -> 1 -> 0 -> reset 2)
+    Pe32Ray3D ray{};                 // +0x71 (0x004df3a0 / 0x004df500)
+};
+
+struct Pe32SpeechBoxTickResult {
+    bool cameraMoved = false;
+    std::int32_t cameraStepsTaken = 0;
+    bool dismissed = false;              // 0x00574800 + 0x0046ee60 + [0x5e16fc] = 2
+    bool textScrolled = false;           // 0x00574730
+    bool voiceStopped = false;           // 0x004a4f70 + voiceHandle = -1
+    bool becameReadyToDismiss = false;   // +0x23 transitioned 0 -> 1
+    std::optional<std::int32_t> newGameState; // 2 on dismissal
+};
+
+// Exact 0x00574410 SpeechBox::TickScrollAndDismiss per-frame FSM.
+// Optional onTextScroll callback runs when 0x00574730 fires (allowing caller to
+// update state.scrollComplete / state.keepVoiceOpen).
+Pe32SpeechBoxTickResult pe32TickSpeechBoxScrollAndDismiss(
+    Pe32SpeechBoxState& state,
+    std::int32_t mapWidthTiles,
+    std::int32_t mapHeightTiles,
+    const Pe32SpeechBoxConfig& cfg = canonicalPe32SpeechBoxConfig(),
+    const std::function<void(Pe32SpeechBoxState&)>& onTextScroll = {});
+
+// ---------------------------------------------------------------------------
+// 6. Effect 16-Way & 8-Way Compass Facing (0x00487d60, 0x00488010)
+// ---------------------------------------------------------------------------
+
+// Exact 0x00487d60 Effect::UpdateFacing16:
+// Computes toroidal shortest fine-unit delta (mapW<<5, mapH<<5) and quantizes
+// atan(dy/dx) * 57.29577951308 into 16 isometric facing buckets {12, 38, 52, 78, 90}.
+// Leaves facing16 unchanged on zero delta (dx == 0 && dy == 0).
+void pe32UpdateEffectFacing16(std::int32_t startSubX,
+                              std::int32_t startSubY,
+                              std::int32_t endSubX,
+                              std::int32_t endSubY,
+                              std::int32_t mapWidthTiles,
+                              std::int32_t mapHeightTiles,
+                              std::uint32_t& facing16) noexcept;
+
+// Exact 0x00488010 Effect::ComputeFacing8:
+// Computes toroidal shortest fine-unit delta (mapW<<5, mapH<<5) and quantizes
+// atan(dy/dx) * 57.29577951308 into 8 compass buckets {23, 68, 90}.
+// Returns 0 on zero delta (dx == 0 && dy == 0).
+std::uint32_t pe32ComputeEffectFacing8(std::int32_t startSubX,
+                                       std::int32_t startSubY,
+                                       std::int32_t endSubX,
+                                       std::int32_t endSubY,
+                                       std::int32_t mapWidthTiles,
+                                       std::int32_t mapHeightTiles) noexcept;
 
 } // namespace mnm::game

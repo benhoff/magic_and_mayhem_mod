@@ -203,6 +203,180 @@ void testMeleePositionalModifierAndSpeechBoxPhysics() {
     // Tier 2: start=24, accel=12, max=256.
     require(pe32StepSpeechBoxSpeed(24, 500, 120, 2u, speech) == 36, "tier 2 accel");
     require(pe32StepSpeechBoxSpeed(250, 500, 120, 2u, speech) == 256, "tier 2 clamp max");
+
+    // Exact 0x00574591..0x00574617 2D Chebyshev 8*speed braking threshold:
+    // speed=20 => 8*speed=160. If |dx|<160 && |dy|<160 => decel; if either >=160 => accel.
+    require(pe32StepSpeechBoxSpeed2D(20, 159, 100, 0, 0, 0u, speech) == 14,
+            "2D Chebyshev decel when both |dx| and |dy| < 8*speed");
+    require(pe32StepSpeechBoxSpeed2D(20, 160, 10, 0, 0, 0u, speech) == 26,
+            "2D Chebyshev accel when |dx| >= 8*speed even if |dy| is small");
+    require(pe32StepSpeechBoxSpeed2D(20, 10, 160, 0, 0, 0u, speech) == 26,
+            "2D Chebyshev accel when |dy| >= 8*speed even if |dx| is small");
+}
+
+void testSpeechBoxTickScrollAndDismissFsm() {
+    const auto cfg = canonicalPe32SpeechBoxConfig();
+
+    // 1. Inactive gate (+0x21 == 0): no-op, frameCounter unchanged.
+    {
+        Pe32SpeechBoxState st{};
+        st.active = false;
+        st.frameCounter = 5;
+        const auto r = pe32TickSpeechBoxScrollAndDismiss(st, 32, 32, cfg);
+        require(!r.cameraMoved && !r.dismissed && !r.textScrolled && st.frameCounter == 5,
+                "0x00574435 inactive speechbox must return immediately");
+    }
+
+    // 2. Camera pan loop with toroidal wrap, target-tile latch (+0xbe), and 2D speed ramp.
+    {
+        Pe32SpeechBoxState st{};
+        st.active = true;
+        st.curSubX = 10;
+        st.curSubY = 64;
+        st.curSubZ = 16;
+        st.targetSubX = 32 * 32 - 10; // wrapped west across X=0 boundary (delta = -20)
+        st.targetSubY = 64;
+        st.targetSubZ = 16;
+        st.speed = 12;
+        st.speedTier = 0u;
+        st.ray = Pe32Ray3D::init(st.curSubX, st.curSubY, st.curSubZ,
+                                 st.targetSubX, st.targetSubY, st.targetSubZ,
+                                 32, 32, 32);
+
+        const auto r1 = pe32TickSpeechBoxScrollAndDismiss(st, 32, 32, cfg);
+        require(r1.cameraMoved && r1.cameraStepsTaken == 12 && st.frameCounter == 1,
+                "0x00574410 camera pan step 1");
+        require(st.curSubX == 32 * 32 - 2 && st.enteredTargetTile,
+                "0x005744c0 toroidal X wrap and +0xbe target-tile latch");
+        // Distance to target is huge in unwrapped abs(1014-1022)=8 < 8*12=96 => decel 12-6=6 clamped to startSpeed 8.
+        require(st.speed == 8, "0x005745dd deceleration clamps to startSpeed[0]=8");
+
+        const auto r2 = pe32TickSpeechBoxScrollAndDismiss(st, 32, 32, cfg);
+        require(r2.cameraMoved && st.curSubX == st.targetSubX && st.curSubY == st.targetSubY,
+                "0x00574505 camera arrives at exact target sub-coordinates");
+    }
+
+    // 3. Target-tile overshoot exit break (+0xbe): moving past target tile breaks loop early.
+    {
+        Pe32SpeechBoxState st{};
+        st.active = true;
+        st.curSubX = 32 + 28; // inside target tile x=1 (32..63)
+        st.curSubY = 64;
+        st.curSubZ = 16;
+        st.targetSubX = 32 + 20; // behind ray direction so ray exits tile 1 into tile 2
+        st.targetSubY = 64;
+        st.targetSubZ = 16;
+        st.speed = 32;
+        st.ray = Pe32Ray3D::init(st.curSubX, st.curSubY, st.curSubZ,
+                                 st.curSubX + 64, st.curSubY, st.curSubZ,
+                                 32, 32, 32);
+        const auto r = pe32TickSpeechBoxScrollAndDismiss(st, 32, 32, cfg);
+        require(st.enteredTargetTile && r.cameraStepsTaken < 32 && st.curSubX == 64,
+                "0x00574578 exiting target tile after +0xbe latch breaks pan loop early");
+    }
+
+    // 4. skipScroll (+0x60) -> 2-frame text-scroll cadence [0x5f08f4], voice stop (+0xb9==0),
+    //    readyToDismiss (+0x23), and dismissal (+0x22 -> state 2).
+    {
+        Pe32SpeechBoxState st{};
+        st.active = true;
+        st.skipScroll = true;
+        st.curSubX = 0;
+        st.targetSubX = 400; // not arrived, bypassed by +0x60
+        st.voiceHandle = 7;
+        st.keepVoiceOpen = false;
+        st.scrollDelayCounter = 2;
+
+        // Tick 1: 2 -> 1 (no scroll)
+        auto r = pe32TickSpeechBoxScrollAndDismiss(st, 32, 32, cfg);
+        require(!r.cameraMoved && !r.textScrolled && st.scrollDelayCounter == 1 && st.voiceHandle == 7,
+                "0x00574648 delay 2->1 waits");
+        // Tick 2: 1 -> 0 (no scroll)
+        r = pe32TickSpeechBoxScrollAndDismiss(st, 32, 32, cfg);
+        require(!r.textScrolled && st.scrollDelayCounter == 0 && st.voiceHandle == 7,
+                "0x00574648 delay 1->0 waits");
+        // Tick 3: prev==0 -> textScrolled, reset delay=2, stop voice since keepVoiceOpen==0.
+        r = pe32TickSpeechBoxScrollAndDismiss(st, 32, 32, cfg,
+                                              [](Pe32SpeechBoxState& s) { s.scrollComplete = 1; });
+        require(r.textScrolled && r.voiceStopped && st.voiceHandle == -1 &&
+                    st.scrollDelayCounter == 2 && !st.readyToDismiss,
+                "0x00574659 text scroll fires, resets delay to 2, stops voice");
+        // Tick 4: scrollComplete != 0 -> latches readyToDismiss (+0x23 = 1).
+        r = pe32TickSpeechBoxScrollAndDismiss(st, 32, 32, cfg);
+        require(r.becameReadyToDismiss && st.readyToDismiss,
+                "0x00574698 scrollComplete latches +0x23 readyToDismiss");
+        // Tick 5: closing (+0x22) -> dismisses and sets gameState = 2.
+        st.closing = true;
+        r = pe32TickSpeechBoxScrollAndDismiss(st, 32, 32, cfg);
+        require(r.dismissed && !st.active && r.newGameState == 2,
+                "0x0057461d closing dismisses speech box and sets gameState=2");
+    }
+}
+
+void testEffectFacing16And8() {
+    // 0x00487d60 Effect::UpdateFacing16
+    std::uint32_t f16 = 9u;
+    pe32UpdateEffectFacing16(100, 100, 100, 100, 64, 64, f16);
+    require(f16 == 9u, "0x00487e56 zero delta must preserve existing facing16");
+
+    // Cardinal axes: N=0 (dy<0), E=4 (dx>0), S=8 (dy>0), W=12 (dx<0)
+    pe32UpdateEffectFacing16(100, 100, 100, 50, 64, 64, f16);
+    require(f16 == 0u, "facing16 North");
+    pe32UpdateEffectFacing16(100, 100, 150, 100, 64, 64, f16);
+    require(f16 == 4u, "facing16 East");
+    pe32UpdateEffectFacing16(100, 100, 100, 150, 64, 64, f16);
+    require(f16 == 8u, "facing16 South");
+    pe32UpdateEffectFacing16(100, 100, 50, 100, 64, 64, f16);
+    require(f16 == 12u, "facing16 West");
+
+    // Diagonals (45 deg): NE=2, SE=6, SW=10, NW=14
+    pe32UpdateEffectFacing16(100, 100, 200, 0, 64, 64, f16);
+    require(f16 == 2u, "facing16 NE");
+    pe32UpdateEffectFacing16(100, 100, 200, 200, 64, 64, f16);
+    require(f16 == 6u, "facing16 SE");
+    pe32UpdateEffectFacing16(100, 100, 0, 200, 64, 64, f16);
+    require(f16 == 10u, "facing16 SW");
+    pe32UpdateEffectFacing16(100, 100, 0, 0, 64, 64, f16);
+    require(f16 == 14u, "facing16 NW");
+
+    // Non-uniform 16-way buckets in NE quadrant (dx>0, dy<0): {12, 38, 52, 78, 90}
+    // atan(10/100)*57.295 = 5 deg (<12 -> 4), atan(40/100)*57.295 = 21 deg (<38 -> 3),
+    // atan(100/100)*57.295 = 45 deg (<52 -> 2), atan(200/100)*57.295 = 63 deg (<78 -> 1),
+    // atan(1000/100)*57.295 = 84 deg (<=90 -> 0).
+    pe32UpdateEffectFacing16(0, 1000, 100, 990, 64, 64, f16);
+    require(f16 == 4u, "facing16 NE <12 deg bucket");
+    pe32UpdateEffectFacing16(0, 1000, 100, 960, 64, 64, f16);
+    require(f16 == 3u, "facing16 NE [12,38) deg bucket");
+    pe32UpdateEffectFacing16(0, 1000, 100, 800, 64, 64, f16);
+    require(f16 == 1u, "facing16 NE [52,78) deg bucket");
+    pe32UpdateEffectFacing16(0, 1000, 100, 0, 64, 64, f16);
+    require(f16 == 0u, "facing16 NE [78,90] deg bucket");
+
+    // Modulo-16 wrap: NW near North (dx<0, dy<0, deg=5 -> 90-5=85 -> base=0; wait: near West dx=-100, dy=-10 -> deg=5 -> 90-5=85 -> base=0 + 12 = 12; near North dx=-10, dy=-100 -> deg=84 -> 90-84=6 -> base=4 + 12 = 16 -> wraps to 0!)
+    pe32UpdateEffectFacing16(1000, 1000, 990, 900, 64, 64, f16);
+    require(f16 == 0u, "0x00487ffc facing16 modulo-16 wrap (4+12=16 -> 0)");
+
+    // Toroidal wrap on 16x16 map (wSub = 512): start=10, end=502 -> wrapped dx=-20 -> West (12)
+    pe32UpdateEffectFacing16(10, 100, 502, 100, 16, 16, f16);
+    require(f16 == 12u, "0x00487df2 facing16 toroidal X wrap");
+
+    // 0x00488010 Effect::ComputeFacing8
+    require(pe32ComputeEffectFacing8(100, 100, 100, 100, 64, 64) == 0u,
+            "0x00488103 facing8 zero delta returns 0");
+    require(pe32ComputeEffectFacing8(100, 100, 100, 50, 64, 64) == 0u, "facing8 N");
+    require(pe32ComputeEffectFacing8(100, 100, 200, 0, 64, 64) == 1u, "facing8 NE");
+    require(pe32ComputeEffectFacing8(100, 100, 150, 100, 64, 64) == 2u, "facing8 E");
+    require(pe32ComputeEffectFacing8(100, 100, 200, 200, 64, 64) == 3u, "facing8 SE");
+    require(pe32ComputeEffectFacing8(100, 100, 100, 150, 64, 64) == 4u, "facing8 S");
+    require(pe32ComputeEffectFacing8(100, 100, 0, 200, 64, 64) == 5u, "facing8 SW");
+    require(pe32ComputeEffectFacing8(100, 100, 50, 100, 64, 64) == 6u, "facing8 W");
+    require(pe32ComputeEffectFacing8(100, 100, 0, 0, 64, 64) == 7u, "facing8 NW");
+    // Modulo-8 wrap: NW near North (dx=-10, dy=-100 -> deg=84 -> 90-84=6 < 23 -> base=2 + 6 = 8 -> wraps to 0!)
+    require(pe32ComputeEffectFacing8(1000, 1000, 990, 900, 64, 64) == 0u,
+            "0x00488241 facing8 modulo-8 wrap (2+6=8 -> 0)");
+    // Toroidal wrap on 16x16 map (wSub = 512): start=502, end=10 -> wrapped dx=+20 -> East (2)
+    require(pe32ComputeEffectFacing8(502, 100, 10, 100, 16, 16) == 2u,
+            "0x0048809b facing8 toroidal X wrap");
 }
 
 } // namespace
@@ -213,6 +387,8 @@ int main() try {
     testWaterDrowningSwitch();
     testRecoveryTimersAndMrClampQuirk();
     testMeleePositionalModifierAndSpeechBoxPhysics();
+    testSpeechBoxTickScrollAndDismissFsm();
+    testEffectFacing16And8();
     std::cout << "pe32-iso-drowning-speech-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {

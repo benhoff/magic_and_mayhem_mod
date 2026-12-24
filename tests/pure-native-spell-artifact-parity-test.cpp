@@ -1133,18 +1133,36 @@ void testProviderAndSpellMatrix(const std::filesystem::path &install) {
       require(continued, "bounceType3Projectile (0x0048ee40/0x004f6ae0) did not continue reflected Magic Sphere");
       require(eff.projectile.remaining == 9u,
               "bounceType3Projectile did not decrement remaining counter (+0x50)");
-      require(eff.placement.parameters[6] == UINT32_MAX,
-              "bounceType3Projectile did not clear post-bounce creator");
+      require(eff.placement.parameters[6] == 0u,
+              "bounceType3Projectile (0x0048ee40) must preserve creator slot (+0x44)");
       require(eff.placement.parameters[3] < eff.placement.parameters[0],
               "bounceType3Projectile did not reflect X trajectory back west off vertical wall");
       require(eff.placement.parameters[4] > eff.placement.parameters[1],
               "bounceType3Projectile did not preserve +Y drift on vertical wall ricochet");
 
-      // Exhaust remaining to 1 -> bounce decrements to 0 and terminates cleanly.
+      // Exact 0x0048eec1: 0x4000 flag on start cell skips cell-list relink without aborting bounce.
+      const std::size_t prevCellIdx =
+          (std::size_t(z) * std::size_t(d.y) + std::size_t(11)) * std::size_t(d.x) + 11u;
+      const auto savedFlags = c.native.cells[prevCellIdx].flags;
+      c.native.cells[prevCellIdx].flags |= 0x4000u;
+      encounter::initializeType3Projectile(c, desc, eff.placement, eff.movement.movement);
+      eff.movement.movement.motion.previousUnits = {12u * 32u - 4u, 11u * 32u + 14u, unsigned(z * 16 + 8)};
+      eff.placement.units = {12u * 32u, 11u * 32u + 16u, unsigned(z * 16 + 8)};
+      eff.projectile.remaining = 2u;
+      require(encounter::bounceType3Projectile(c, bounceProf, eff) && eff.projectile.remaining == 1u,
+              "bounceType3Projectile (0x0048eec1) must reflect even when start cell has 0x4000 flag");
+      c.native.cells[prevCellIdx].flags = savedFlags;
+
+      // Exhaust remaining to 1 -> exact 0x0048f0f1..0x0048f104 updates reflected trajectory BEFORE
+      // decrementing remaining to 0 and returning false (so releaseOnExpire==false keeps reflected ray).
+      encounter::initializeType3Projectile(c, desc, eff.placement, eff.movement.movement);
+      eff.movement.movement.motion.previousUnits = {12u * 32u - 4u, 11u * 32u + 14u, unsigned(z * 16 + 8)};
+      eff.placement.units = {12u * 32u, 11u * 32u + 16u, unsigned(z * 16 + 8)};
       eff.projectile.remaining = 1u;
       const bool expired = encounter::bounceType3Projectile(c, bounceProf, eff);
-      require(!expired && eff.projectile.remaining == 0u,
-              "bounceType3Projectile did not terminate when remaining counter reached 0");
+      require(!expired && eff.projectile.remaining == 0u &&
+                  eff.placement.parameters[3] < eff.placement.parameters[0],
+              "bounceType3Projectile must reflect trajectory before returning false on remaining==0");
     });
   }
 }
@@ -1987,6 +2005,30 @@ void testSectionCGameplayParity(const std::filesystem::path &install) {
     require(encounter::hasClearProjectileShotToPoint(c, prof, 0u, nearTarget, 98u, 8u * 32u),
             "hasClearProjectileShotToPoint (0x00515350) direct Magic Arrow should clear open target");
   }
+  // Exact 0x00515598 -> 0x004e1740 directRayCheck: intervening creature blocks direct-fire spell (98).
+  live.mutate([&](cs::Continuation &c) {
+    if (c.world.creatures.size() > 1u) {
+      const auto p0 = c.world.creatures[0].ai.position;
+      const auto dims = c.world.dimensions;
+      const m::Cell midCell{std::min(dims.x - 3, p0.x + 1), p0.y, p0.z};
+      const auto savedPos = c.world.creatures[1].ai.position;
+      const bool savedActive = c.world.creatures[1].ai.active;
+      const unsigned savedHealth = c.world.creatures[1].ai.health;
+      c.world.creatures[1].ai.active = true;
+      if (c.world.creatures[1].ai.health == 0u)
+        c.world.creatures[1].ai.health = std::max(1u, c.world.creatures[1].ai.maximumHealth);
+      placeActorAt(c, prof, 1u, midCell);
+      const auto &b = c.world.creatures[1];
+      const std::array<std::int32_t, 3> throughBlocker{
+          b.finePosition.x + b.aimXY, b.finePosition.y + b.aimXY,
+          b.finePosition.z + b.aimZ};
+      require(!encounter::hasClearProjectileShotToPoint(c, prof, 0u, throughBlocker, 98u, 12u * 32u),
+              "hasClearProjectileShotToPoint (0x0051559f) directRayCheck must block on intervening creature");
+      c.world.creatures[1].ai.active = savedActive;
+      c.world.creatures[1].ai.health = savedHealth;
+      placeActorAt(c, prof, 1u, savedPos);
+    }
+  });
 
   // 3. 0x004EB8A0: resetNativeTerrainCells resets animated/solid tile + flags/links + nav repair.
   live.mutate([&](cs::Continuation &c) {

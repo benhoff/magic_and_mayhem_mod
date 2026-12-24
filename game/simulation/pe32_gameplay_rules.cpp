@@ -508,6 +508,118 @@ Pe32PersonalityDefaults parsePe32PersonalityDefaultsFromChaosCfg(std::string_vie
     return out;
 }
 
+namespace {
+
+// Exact standalone PE32 R250 PRNG (0x0054e170 init + 0x0054e200 step).
+struct Pe32LocalR250Rng {
+    std::uint32_t first = 0u;
+    std::uint32_t second = 103u;
+    std::uint32_t lcg = 0u;
+    std::array<std::uint32_t, 250> words{};
+
+    void seed(std::uint32_t s) noexcept {
+        first = 0u;
+        second = 103u;
+        lcg = s;
+        for (unsigned n = 250u; n > 0u; --n) {
+            const std::uint64_t product = static_cast<std::uint64_t>(lcg) * 0x41c64e6du;
+            const auto low = static_cast<std::uint32_t>(product);
+            lcg = low + 0x3039u;
+            const std::uint32_t high =
+                (static_cast<std::uint32_t>(product >> 32u) << 16u) + 0xffffu +
+                static_cast<std::uint32_t>(lcg < low);
+            words[n - 1u] = (lcg >> 16u) | (high & 0xffff0000u);
+        }
+        for (unsigned i = 0u; i < 32u; ++i) {
+            words[3u + 7u * i] =
+                (words[3u + 7u * i] & (0xffffffffu >> i)) | (0x80000000u >> i);
+        }
+    }
+
+    std::uint32_t next() noexcept {
+        const std::uint32_t a = first;
+        const std::uint32_t b = second;
+        first = (a + 1u) % 250u;
+        second = (b + 1u) % 250u;
+        return words[a] ^= words[b];
+    }
+};
+
+} // namespace
+
+bool pe32InitDefaultWizardProfile(
+    const char* name,
+    std::int32_t flag08,
+    std::uint32_t initialMaxMana,
+    std::int32_t numSpells,
+    std::uint32_t seed,
+    const std::array<std::uint32_t, kPe32DefaultWizardSpellCount>& spellManaCosts,
+    Pe32DefaultWizardProfile& outProfile,
+    const Pe32PersonalityDefaults& personality) {
+    // Exact 0x005921de..0x00592203: null-name guard returns false without mutating profile.
+    if (name == nullptr)
+        return false;
+
+    outProfile = Pe32DefaultWizardProfile{};
+    outProfile.active = true;
+    outProfile.flag08 = flag08;
+    outProfile.name = name;
+    outProfile.maxHealth = kPe32DefaultWizardInitialHealth; // 400 (0x190)
+    outProfile.maxMana = initialMaxMana;
+    outProfile.id84 = -1;
+
+    // Exact 0x0059225f..0x005922b1: partition spells [0..91] excluding wizard
+    // species {0, 24, 25, 26} and zero-cost spells into creature (< 28) and
+    // non-creature (>= 28) candidate vectors.
+    std::vector<std::uint32_t> creaturePool;
+    std::vector<std::uint32_t> nonCreaturePool;
+    creaturePool.reserve(kPe32DefaultWizardCreatureSplit);
+    nonCreaturePool.reserve(kPe32DefaultWizardSpellCount - kPe32DefaultWizardCreatureSplit);
+    for (std::uint32_t sp = 0u; sp < kPe32DefaultWizardSpellCount; ++sp) {
+        if (sp == 0u || sp == 24u || sp == 25u || sp == 26u)
+            continue;
+        if (spellManaCosts[sp] == 0u)
+            continue;
+        if (sp < kPe32DefaultWizardCreatureSplit)
+            creaturePool.push_back(sp);
+        else
+            nonCreaturePool.push_back(sp);
+    }
+
+    // Exact 0x005922b3..0x005923b2: re-seed local R250 and draft numSpells.
+    Pe32LocalR250Rng rng;
+    rng.seed(seed);
+    if (numSpells > 0) {
+        outProfile.draftedSpells.reserve(static_cast<std::size_t>(numSpells));
+        for (std::int32_t i = 0; i < numSpells; ++i) {
+            const std::uint32_t parityWord = rng.next() & 0x7fffffffu;
+            std::vector<std::uint32_t>& pool =
+                ((parityWord & 1u) == 0u) ? creaturePool : nonCreaturePool;
+            if (pool.empty())
+                continue;
+            const std::size_t idx =
+                static_cast<std::size_t>((rng.next() & 0x7fffffffu) % pool.size());
+            const std::uint32_t picked = pool[idx];
+            outProfile.draftedSpells.push_back(picked);
+
+            // Swap-pop without replacement (0x0059233d..0x00592382).
+            std::swap(pool[idx], pool.back());
+            pool.pop_back();
+
+            // Exact PE32 0x00592385..0x0059239d quirk: reads *edi AFTER swap-pop
+            // (so the swapped-in tail element if idx < pool.size(), else picked)
+            // and compares against initialMaxMana (ebp), storing max into +0x3c.
+            const std::uint32_t postSwapSpellId = (idx < pool.size()) ? pool[idx] : picked;
+            const std::uint32_t spellCost = spellManaCosts[postSwapSpellId];
+            outProfile.maxMana = std::max(initialMaxMana, spellCost);
+        }
+    }
+
+    // Exact 0x005923b8..0x00592408: copy the 9 [PERSONALITY] globals.
+    outProfile.personality = personality;
+    return true;
+}
+
 bool pe32AiCanSpeciesTaunt(std::uint32_t speciesId) {
     // Exact 27-case species switch at 0x005168ae..0x005168c5 (table 0x00516ad4 / 0x00516adc):
     // excludes wizards {0, 24, 25, 26}, Bat (15), Crocodile (17), and Spying Eye (22).

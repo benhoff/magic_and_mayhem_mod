@@ -165,6 +165,17 @@ UiConfigResult<QuickBattleSetupConfig> loadQuickBattleSetupConfig(
     const AssetStore& store,
     const UiConfigLimits& limits = {});
 
+// Exact 0x004ada70 / 0x004ba500 QuickBattleSetup.cfg path join & INI serializers:
+// - buildQuickBattleSetupConfigPath replicates the empty-cwd and trailing '\\'/'/'
+//   separator guards (0x004adab6..0x004adaf3, 0x004ba546..0x004ba583).
+// - formatQuickBattleDefaultsSection writes all 14 keys in exact Chaos.exe order/casing.
+// - encodeQuickBattleSetupConfig encodes both [DEFAULTS-SINGLE] and [DEFAULTS-MULTIPLAYER].
+std::string buildQuickBattleSetupConfigPath(std::string_view baseDir);
+std::string formatQuickBattleDefaultsSection(std::string_view sectionName,
+                                             const QuickBattleDefaults& defaults);
+std::vector<std::uint8_t> encodeQuickBattleSetupConfig(
+    const QuickBattleSetupConfig& config);
+
 UiConfigResult<CursorConfigCatalog> decodeCursorConfigCatalog(
     const std::vector<std::uint8_t>& bytes,
     const UiConfigLimits& limits = {});

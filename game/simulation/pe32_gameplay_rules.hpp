@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -297,6 +298,38 @@ struct Pe32PersonalityDefaults {
 
 Pe32PersonalityDefaults canonicalPe32PersonalityDefaults();
 Pe32PersonalityDefaults parsePe32PersonalityDefaultsFromChaosCfg(std::string_view iniText);
+
+// Exact 0x00592170 WizardProfile::InitDefault (734 B):
+// Validates non-null name, sets maxHealth = 400 (0x190), maxMana, id84 = -1,
+// flag08, active = 1, splits spells [0..91] (excluding {0, 24, 25, 26} and
+// manaCost == 0) into creature (< 28) vs non-creature (>= 28) pools, re-seeds
+// a local PE32 R250 (0x54e170 / 0x54e200) with `seed`, drafts `numSpells` via
+// 50/50 parity pool selection + swap-pop without replacement, raises maxMana
+// per 0x00592385..0x0059239d, and copies the 9 [PERSONALITY] defaults.
+inline constexpr std::size_t kPe32DefaultWizardSpellCount = 92u; // 0x5c
+inline constexpr std::uint32_t kPe32DefaultWizardCreatureSplit = 28u; // 0x1c
+inline constexpr std::int32_t kPe32DefaultWizardInitialHealth = 400; // 0x190
+
+struct Pe32DefaultWizardProfile {
+    bool active = false;            // +0x00
+    std::int32_t flag08 = 0;        // +0x08
+    std::string name;               // +0x0c
+    std::uint32_t maxMana = 0u;     // +0x3c
+    std::int32_t maxHealth = 0;     // +0x40 (400 on init)
+    std::int32_t id84 = -1;         // +0x84
+    Pe32PersonalityDefaults personality{}; // +0x60..+0x80
+    std::vector<std::uint32_t> draftedSpells; // appended via +0x926 (0x590310)
+};
+
+bool pe32InitDefaultWizardProfile(
+    const char* name,
+    std::int32_t flag08,
+    std::uint32_t initialMaxMana,
+    std::int32_t numSpells,
+    std::uint32_t seed,
+    const std::array<std::uint32_t, kPe32DefaultWizardSpellCount>& spellManaCosts,
+    Pe32DefaultWizardProfile& outProfile,
+    const Pe32PersonalityDefaults& personality = canonicalPe32PersonalityDefaults());
 
 // Exact 0x005168ae..0x005168c5 27-case species switch: returns false for
 // species {0, 15, 17, 22, 24, 25, 26} and out-of-range (> 26).

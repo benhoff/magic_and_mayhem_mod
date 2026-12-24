@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <limits>
 #include <map>
@@ -317,6 +318,298 @@ std::int32_t pe32StepSpeechBoxSpeed(std::int32_t currentSpeed,
                                static_cast<std::int64_t>(cfg.accelSpeed[idx]);
     return static_cast<std::int32_t>(
         std::min<std::int64_t>(cfg.maxSpeed[idx], accel));
+}
+
+std::int32_t pe32StepSpeechBoxSpeed2D(std::int32_t currentSpeed,
+                                      std::int32_t targetSubX,
+                                      std::int32_t targetSubY,
+                                      std::int32_t curSubX,
+                                      std::int32_t curSubY,
+                                      std::uint32_t tier,
+                                      const Pe32SpeechBoxConfig& cfg) noexcept {
+    // Exact 0x00574591..0x00574617: 2D Chebyshev check against 8 * currentSpeed.
+    const std::size_t idx = (tier < 3u) ? static_cast<std::size_t>(tier) : 2u;
+    const std::int64_t absDx = std::abs(static_cast<std::int64_t>(targetSubX) -
+                                        static_cast<std::int64_t>(curSubX));
+    const std::int64_t absDy = std::abs(static_cast<std::int64_t>(targetSubY) -
+                                        static_cast<std::int64_t>(curSubY));
+    const std::int64_t brake = static_cast<std::int64_t>(currentSpeed) * 8ll;
+    if (absDx < brake && absDy < brake) {
+        const std::int64_t decel = static_cast<std::int64_t>(currentSpeed) -
+                                   static_cast<std::int64_t>(cfg.accelSpeed[idx]);
+        return static_cast<std::int32_t>(
+            std::max<std::int64_t>(cfg.startSpeed[idx], decel));
+    }
+    const std::int64_t accel = static_cast<std::int64_t>(currentSpeed) +
+                               static_cast<std::int64_t>(cfg.accelSpeed[idx]);
+    return static_cast<std::int32_t>(
+        std::min<std::int64_t>(cfg.maxSpeed[idx], accel));
+}
+
+Pe32SpeechBoxTickResult pe32TickSpeechBoxScrollAndDismiss(
+    Pe32SpeechBoxState& state,
+    std::int32_t mapWidthTiles,
+    std::int32_t mapHeightTiles,
+    const Pe32SpeechBoxConfig& cfg,
+    const std::function<void(Pe32SpeechBoxState&)>& onTextScroll) {
+    Pe32SpeechBoxTickResult result{};
+    // Exact 0x0057442f..0x00574435: active gate (+0x21).
+    if (!state.active)
+        return result;
+
+    const std::int32_t mapWSub = mapWidthTiles << 5;
+    const std::int32_t mapHSub = mapHeightTiles << 5;
+
+    // Exact 0x0057443b..0x00574453: increment frame counter (+0xba).
+    ++state.frameCounter;
+
+    const bool arrived = (state.curSubX == state.targetSubX &&
+                          state.curSubY == state.targetSubY &&
+                          state.curSubZ == state.targetSubZ);
+    // Exact 0x00574451..0x0057447e: pan camera unless arrived or skipScroll (+0x60) != 0.
+    if (!arrived && !state.skipScroll) {
+        if (state.speed > 0) {
+            std::int32_t distScratch = 0;
+            for (std::int32_t step = 0; step < state.speed; ++step) {
+                state.ray.step(state.curSubX, state.curSubY, state.curSubZ, distScratch);
+                if (mapWSub > 0) {
+                    if (state.curSubX < 0)
+                        state.curSubX += mapWSub;
+                    if (state.curSubX >= mapWSub)
+                        state.curSubX -= mapWSub;
+                }
+                if (mapHSub > 0) {
+                    if (state.curSubY < 0)
+                        state.curSubY += mapHSub;
+                    if (state.curSubY >= mapHSub)
+                        state.curSubY -= mapHSub;
+                }
+                result.cameraMoved = true;
+                ++result.cameraStepsTaken;
+
+                // Exact 0x005744ff..0x00574515: break on exact target coordinate match.
+                if (state.curSubX == state.targetSubX &&
+                    state.curSubY == state.targetSubY &&
+                    state.curSubZ == state.targetSubZ) {
+                    break;
+                }
+
+                // Exact 0x00574517..0x00574578: target-tile entry/exit overshoot latch (+0xbe).
+                const bool sameTile =
+                    (((state.targetSubX ^ state.curSubX) & ~0x1f) == 0) &&
+                    (((state.targetSubY ^ state.curSubY) & ~0x1f) == 0) &&
+                    (((state.targetSubZ ^ state.curSubZ) & ~0x0f) == 0);
+                if (sameTile) {
+                    if (!state.enteredTargetTile)
+                        state.enteredTargetTile = true;
+                } else if (state.enteredTargetTile) {
+                    break;
+                }
+            }
+        }
+
+        // Exact 0x00574591..0x00574617: 2D Chebyshev 8*speed accel/decel step.
+        state.speed = pe32StepSpeechBoxSpeed2D(
+            state.speed, state.targetSubX, state.targetSubY,
+            state.curSubX, state.curSubY, state.speedTier, cfg);
+        return result;
+    }
+
+    // Exact 0x00574618..0x00574640: dismissal request (+0x22 != 0).
+    if (state.closing) {
+        state.active = false;
+        state.closing = false;
+        result.dismissed = true;
+        result.newGameState = 2; // [0x5e16fc] = 2
+        return result;
+    }
+
+    // Exact 0x00574641..0x0057468f: 2-frame text-scroll countdown ([0x5f08f4]) when +0x6d == 0.
+    if (state.scrollComplete == 0) {
+        const std::int32_t prevCount = state.scrollDelayCounter;
+        --state.scrollDelayCounter;
+        if (prevCount == 0) {
+            result.textScrolled = true;
+            if (onTextScroll)
+                onTextScroll(state);
+            state.scrollDelayCounter = 2;
+            if (!state.keepVoiceOpen) {
+                state.voiceHandle = -1;
+                result.voiceStopped = true;
+            }
+            return result;
+        }
+        if (state.scrollComplete == 0)
+            return result;
+    }
+
+    // Exact 0x00574691..0x0057469c: latch readyToDismiss (+0x23 = 1).
+    if (!state.readyToDismiss) {
+        state.readyToDismiss = true;
+        result.becameReadyToDismiss = true;
+    }
+    return result;
+}
+
+// ---------------------------------------------------------------------------
+// 6. Effect 16-Way & 8-Way Compass Facing (0x00487d60, 0x00488010)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// Exact 0x005c6258 .rdata double constant (0x404ca5dc1a63c0b1).
+constexpr double kPe32RadToDegEffect = 57.29577951308;
+
+void pe32ComputeEffectToroidalDelta(std::int32_t startSubX,
+                                    std::int32_t startSubY,
+                                    std::int32_t endSubX,
+                                    std::int32_t endSubY,
+                                    std::int32_t mapWidthTiles,
+                                    std::int32_t mapHeightTiles,
+                                    std::int32_t& outDx,
+                                    std::int32_t& outDy) noexcept {
+    // Exact 0x00487d68..0x00487e1e / 0x00488022..0x004880c7 shortest toroidal image.
+    const std::int32_t wSub = mapWidthTiles << 5;
+    const std::int32_t hSub = mapHeightTiles << 5;
+
+    std::int32_t adjEndX = endSubX;
+    if (wSub > 0) {
+        const std::int32_t absDirect = std::abs(startSubX - endSubX);
+        const std::int32_t absPlusW = std::abs((startSubX - endSubX) + wSub);
+        const std::int32_t absMinusW = std::abs((startSubX - wSub) - endSubX);
+        if (absDirect > absPlusW)
+            adjEndX -= wSub;
+        if (absDirect > absMinusW)
+            adjEndX += wSub;
+    }
+
+    std::int32_t adjEndY = endSubY;
+    if (hSub > 0) {
+        const std::int32_t absDirect = std::abs(startSubY - endSubY);
+        const std::int32_t absPlusH = std::abs((startSubY - endSubY) + hSub);
+        const std::int32_t absMinusH = std::abs((startSubY - hSub) - endSubY);
+        if (absDirect > absPlusH)
+            adjEndY -= hSub;
+        if (absDirect > absMinusH)
+            adjEndY += hSub;
+    }
+
+    outDx = adjEndX - startSubX;
+    outDy = adjEndY - startSubY;
+}
+
+} // namespace
+
+void pe32UpdateEffectFacing16(std::int32_t startSubX,
+                              std::int32_t startSubY,
+                              std::int32_t endSubX,
+                              std::int32_t endSubY,
+                              std::int32_t mapWidthTiles,
+                              std::int32_t mapHeightTiles,
+                              std::uint32_t& facing16) noexcept {
+    std::int32_t dx = 0;
+    std::int32_t dy = 0;
+    pe32ComputeEffectToroidalDelta(startSubX, startSubY, endSubX, endSubY,
+                                   mapWidthTiles, mapHeightTiles, dx, dy);
+
+    // Exact 0x00487e34..0x00487e90: vertical axis & zero-delta no-op.
+    if (dx == 0) {
+        if (dy == 0)
+            return;
+        facing16 = (dy > 0) ? 8u : 0u;
+        return;
+    }
+    // Exact 0x00487e91..0x00487ed0: horizontal axis.
+    if (dy == 0) {
+        facing16 = (dx > 0) ? 4u : 12u;
+        return;
+    }
+
+    // Exact 0x00487ed1..0x00487f2a: |trunc(atan(dy/dx) * 57.29577951308)| with
+    // same-sign quadrant reflection (90 - deg).
+    const double angleDeg =
+        std::atan(static_cast<double>(dy) / static_cast<double>(dx)) * kPe32RadToDegEffect;
+    std::int32_t deg = std::abs(static_cast<std::int32_t>(angleDeg));
+    if ((dx < 0 && dy < 0) || (dx > 0 && dy > 0))
+        deg = 90 - deg;
+
+    // Exact 0x00487f2c..0x00487f7f: non-uniform 16-way isometric thresholds {12, 38, 52, 78, 90}.
+    std::uint32_t dir = facing16;
+    if (deg < 12)
+        dir = 4u;
+    else if (deg < 38)
+        dir = 3u;
+    else if (deg < 52)
+        dir = 2u;
+    else if (deg < 78)
+        dir = 1u;
+    else if (deg <= 90)
+        dir = 0u;
+
+    // Exact 0x00487f80..0x00487ff2: quadrant offsets (+4/+8/+12).
+    if (dx > 0 && dy > 0)
+        dir += 4u;
+    else if (dx < 0 && dy > 0)
+        dir += 8u;
+    else if (dx < 0 && dy < 0)
+        dir += 12u;
+
+    // Exact 0x00487ff3..0x00488006: modulo-16 wrap (> 15 -> -16).
+    if (dir > 15u)
+        dir -= 16u;
+    facing16 = dir;
+}
+
+std::uint32_t pe32ComputeEffectFacing8(std::int32_t startSubX,
+                                       std::int32_t startSubY,
+                                       std::int32_t endSubX,
+                                       std::int32_t endSubY,
+                                       std::int32_t mapWidthTiles,
+                                       std::int32_t mapHeightTiles) noexcept {
+    std::int32_t dx = 0;
+    std::int32_t dy = 0;
+    pe32ComputeEffectToroidalDelta(startSubX, startSubY, endSubX, endSubY,
+                                   mapWidthTiles, mapHeightTiles, dx, dy);
+
+    // Exact 0x004880e1..0x0048812e: vertical axis & zero-delta returns 0.
+    if (dx == 0) {
+        if (dy == 0)
+            return 0u;
+        return (dy > 0) ? 4u : 0u;
+    }
+    // Exact 0x0048812f..0x00488160: horizontal axis.
+    if (dy == 0)
+        return (dx > 0) ? 2u : 6u;
+
+    // Exact 0x00488161..0x004881bc: |trunc(atan(dy/dx) * 57.29577951308)| with
+    // same-sign quadrant reflection (90 - deg).
+    const double angleDeg =
+        std::atan(static_cast<double>(dy) / static_cast<double>(dx)) * kPe32RadToDegEffect;
+    std::int32_t deg = std::abs(static_cast<std::int32_t>(angleDeg));
+    if ((dx < 0 && dy < 0) || (dx > 0 && dy > 0))
+        deg = 90 - deg;
+
+    // Exact 0x004881bd..0x004881e1: 8-way thresholds {23, 68, 90}.
+    std::uint32_t dir = 0u;
+    if (deg < 23)
+        dir = 2u;
+    else if (deg < 68)
+        dir = 1u;
+    else if (deg <= 90)
+        dir = 0u;
+
+    // Exact 0x004881e2..0x0048823d: quadrant offsets (+2/+4/+6).
+    if (dx > 0 && dy > 0)
+        dir += 2u;
+    else if (dx < 0 && dy > 0)
+        dir += 4u;
+    else if (dx < 0 && dy < 0)
+        dir += 6u;
+
+    // Exact 0x0048823e..0x00488246: modulo-8 wrap (> 7 -> -8).
+    if (dir > 7u)
+        dir -= 8u;
+    return dir;
 }
 
 } // namespace mnm::game

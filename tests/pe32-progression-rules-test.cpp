@@ -450,6 +450,104 @@ int main() {
     testPlaythroughSessionPe32ModeEndToEnd();
     testBatch7WizardPoolVoiceQueueAndSlotsLt100B();
     testQuickBattleMitemsSampler();
+
+    // Exact 0x0046bcb0 World::AutoHarvestRegionRewards (4 passes).
+    {
+        Pe32AutoHarvestInput absent{};
+        absent.localPlayerWizardPresent = false;
+        absent.worldObjects.push_back({100, {1, 2, 3, 4}});
+        const auto emptyRes = pe32AutoHarvestRegionRewards(absent);
+        CHECK(emptyRes.xpRewards.empty() && emptyRes.itemGrants.empty());
+
+        Pe32AutoHarvestInput in{};
+        in.localPlayerWizardPresent = true;
+        in.difficulty = 2u; // Hard
+        in.localPlayerCreatureId = 0;
+        in.lookupObjectSpecData = [](std::int32_t id) {
+            return std::array<std::int32_t, 4>{id * 10, 1, 2, 3};
+        };
+        // Pass 1: EXPERIENCE events
+        in.events.push_back({8, 0, 1, 3, 250, "Win bonus", 105, {}, {-1, -1, -1}, -1}); // eligible -> itemGained=8
+        in.events.push_back({8, 2, -1, -1, 999, "Completed", -1, {}, {-1, -1, -1}, -1}); // state==2 skipped
+        in.events.push_back({8, 0, 3, 3, 500, "Too hard", -1, {}, {-1, -1, -1}, -1}); // diff<min skipped
+        // Pass 1: DEPLOYMENT events (character 3-slot vs standalone)
+        in.events.push_back({3, 0, -1, 2, 0, {}, -1, "Goblin", {5, 19, 42}, 99}); // 5(food) & 19(sprite) skipped, 42 granted
+        in.events.push_back({3, 0, 0, 2, 0, {}, -1, "", {-1, -1, -1}, 54}); // scroll 54 skipped
+        in.events.push_back({3, 0, 0, 2, 0, {}, -1, "", {-1, -1, -1}, 70}); // standalone 70 granted
+        // Pass 2 & Pass 4: world objects
+        in.worldObjects.push_back({98, {7, 8, 9, 10}});   // Pass 2 relic (>=97, notify=true), skipped in Pass 4
+        in.worldObjects.push_back({50, {45, 0, 0, 0}});   // Pass 2 chest payload 45 (notify=true), chest skipped in Pass 4
+        in.worldObjects.push_back({50, {55, 0, 0, 0}});   // Pass 2 chest payload scroll 55 skipped
+        in.worldObjects.push_back({61, {1, 0, 0, 0}});    // PoP (61) skipped in Pass 4
+        in.worldObjects.push_back({40, {11, 12, 13, 14}}); // Pass 4 ground artefact (notify=false)
+        // Pass 3: creature inventories
+        in.creatures.push_back({0, true, true, true, {{88, {1, 0, 0, 0}, true}}}); // player self skipped
+        in.creatures.push_back({1, true, false, true, {{88, {1, 0, 0, 0}, true}}}); // dead skipped
+        in.creatures.push_back({2, true, true, true, {{6, {0, 0, 0, 0}, true}, {77, {9, 9, 9, 9}, false}, {78, {5, 6, 7, 8}, true}}}); // only active 78 granted
+
+        const auto res = pe32AutoHarvestRegionRewards(in);
+        CHECK(res.xpRewards.size() == 1u && res.xpRewards[0].xpAmount == 250 &&
+              res.xpRewards[0].itemGainedId == 8);
+        CHECK(res.itemGrants.size() == 6u);
+        CHECK(res.itemGrants[0].objectId == 42 && res.itemGrants[0].pass == 1u && res.itemGrants[0].notify &&
+              res.itemGrants[1].objectId == 70 && res.itemGrants[1].pass == 1u && res.itemGrants[1].notify &&
+              res.itemGrants[2].objectId == 98 && res.itemGrants[2].pass == 2u && res.itemGrants[2].notify &&
+              res.itemGrants[3].objectId == 45 && res.itemGrants[3].pass == 2u && res.itemGrants[3].notify &&
+              res.itemGrants[4].objectId == 78 && res.itemGrants[4].pass == 3u && res.itemGrants[4].notify &&
+              res.itemGrants[5].objectId == 40 && res.itemGrants[5].pass == 4u && !res.itemGrants[5].notify);
+    }
+
+    // Exact 0x00550e10 RealmView::ApplyBattleOutcome.
+    {
+        // Victory: eliminate stationary matching-affiliation rival, transfer regions, unlock adjacent Grimoire entries capped at 20.
+        Pe32RealmBattleOutcomeState st{};
+        st.realmIndex = 2;
+        st.battleOutcome = 1; // victory
+        st.winnerWizardIndex = 0;
+        st.wizards = {
+            {true, false, 1, false, 0, 0},  // 0: winner (self skipped)
+            {true, false, 1, false, 1, 1},  // 1: eligible stationary matching affiliation -> eliminated
+            {true, true, 1, false, 2, 2},   // 2: moving -> spared
+            {true, false, 2, false, 3, 3},  // 3: different affiliation -> spared
+        };
+        st.regionOwners.assign(25u, 0);
+        st.regionOwners[0] = 1; // owned by rival 1 -> transfers to 0
+        st.regionOwners[1] = 2; // owned by spared rival 2 -> unchanged
+        st.regionAdjacency.assign(25u, std::vector<bool>(25u, false));
+        for (std::size_t j = 1u; j < 25u; ++j)
+            st.regionAdjacency[0][j] = true; // 24 adjacent regions -> 24 discovered, popupQueue capped at 20!
+
+        const auto rWin = pe32ApplyRealmBattleOutcome(st);
+        CHECK(rWin.victory && st.lastWinnerGlobal == 0);
+        CHECK(rWin.eliminatedWizards.size() == 1u && rWin.eliminatedWizards[0] == 1 &&
+              !st.wizards[1].eligible && st.wizards[2].eligible && st.wizards[3].eligible);
+        CHECK(rWin.transferredRegions.size() == 1u && rWin.transferredRegions[0] == 0 &&
+              st.regionOwners[0] == 0 && st.regionOwners[1] == 2);
+        CHECK(rWin.newlyUnlockedGrimoireEntries.size() == 24u &&
+              st.grimoire.popupQueue.size() == kPe32GrimoirePopupQueueCap);
+
+        // Non-victory: Celtic critical wizard defeat latches [0x659e3f]=1 and clears [0x659e50]=0.
+        Pe32RealmBattleOutcomeState stCeltic{};
+        stCeltic.realmIndex = kPe32RealmCelticIndex;
+        stCeltic.battleOutcome = 0;
+        stCeltic.winnerWizardIndex = 0;
+        stCeltic.wizards = {{true, false, 1, true, 3, 5}};
+        const auto rCeltic = pe32ApplyRealmBattleOutcome(stCeltic);
+        CHECK(!rCeltic.victory && rCeltic.latchedCelticDefeat &&
+              stCeltic.celticCriticalDefeatLatched && !stCeltic.realmSessionActive);
+
+        // Non-victory: non-Celtic restores prior destination.
+        Pe32RealmBattleOutcomeState stRollback{};
+        stRollback.realmIndex = 2;
+        stRollback.battleOutcome = 0;
+        stRollback.winnerWizardIndex = 0;
+        stRollback.wizards = {{true, false, 1, true, 3, 5}};
+        const auto rBack = pe32ApplyRealmBattleOutcome(stRollback);
+        CHECK(!rBack.victory && !rBack.latchedCelticDefeat && rBack.restoredPriorDestination &&
+              rBack.restoredDestinationRegion == 3 && stRollback.wizards[0].currentDestination == 3 &&
+              stRollback.lastWinnerGlobal == 0);
+    }
+
     std::cout << "pe32-progression-rules-test: ALL PASSED\n";
     return 0;
 }

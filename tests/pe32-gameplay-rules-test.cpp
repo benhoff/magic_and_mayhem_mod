@@ -290,6 +290,74 @@ void testWizardAddBaseSpell() {
             "0x00509b60 rejects additions once count reaches 30");
 }
 
+void testWizardProfileInitDefault() {
+    // Exact 0x00592170 WizardProfile::InitDefault.
+    std::array<std::uint32_t, kPe32DefaultWizardSpellCount> costs{};
+    costs.fill(0u);
+    // Give excluded wizard species non-zero costs to verify they are still excluded.
+    costs[0] = 50u;
+    costs[24] = 50u;
+    costs[25] = 50u;
+    costs[26] = 50u;
+    // Valid creature spells (< 28): 1, 2, 3, 27
+    costs[1] = 10u;
+    costs[2] = 20u;
+    costs[3] = 85u;
+    costs[27] = 35u;
+    // Valid non-creature spells (>= 28): 28, 50, 73, 91
+    costs[28] = 15u;
+    costs[50] = 40u;
+    costs[73] = 110u;
+    costs[91] = 25u;
+
+    // 1. Null-name guard returns false without mutating profile.
+    Pe32DefaultWizardProfile prof{};
+    prof.maxHealth = 99;
+    require(!pe32InitDefaultWizardProfile(nullptr, 1, 50u, 4, 12345u, costs, prof) &&
+                prof.maxHealth == 99,
+            "0x005921e0 null wizard name must fail cleanly");
+
+    // 2. numSpells <= 0 skips draft and still sets health=400, id84=-1, active=1, personality.
+    Pe32PersonalityDefaults customPers = canonicalPe32PersonalityDefaults();
+    customPers.aggressiveAttack = 142;
+    require(pe32InitDefaultWizardProfile("Cornelius", 7, 60u, 0, 999u, costs, prof, customPers),
+            "0x005922d5 zero-spell init succeeds");
+    require(prof.active && prof.name == "Cornelius" && prof.flag08 == 7 &&
+                prof.maxHealth == 400 && prof.maxMana == 60u && prof.id84 == -1 &&
+                prof.draftedSpells.empty() && prof.personality.aggressiveAttack == 142,
+            "0x00592170 base fields & personality defaults");
+
+    // 3. Positive draft picks distinct spells from creature (<28) & non-creature (>=28),
+    //    never picking excluded {0, 24, 25, 26} or zero-cost spells, and is deterministic by seed.
+    Pe32DefaultWizardProfile p1{}, p2{};
+    require(pe32InitDefaultWizardProfile("Lucan", 0, 30u, 8, 424242u, costs, p1) &&
+                pe32InitDefaultWizardProfile("Lucan", 0, 30u, 8, 424242u, costs, p2),
+            "0x00592170 deterministic seed init");
+    require(p1.draftedSpells == p2.draftedSpells && p1.maxMana == p2.maxMana,
+            "0x00592170 R250 parity draft is deterministic");
+    require(!p1.draftedSpells.empty() && p1.draftedSpells.size() <= 8u,
+            "0x00592170 drafts up to requested count from non-empty pools");
+    for (std::size_t i = 0; i < p1.draftedSpells.size(); ++i) {
+        const std::uint32_t sp = p1.draftedSpells[i];
+        require(sp != 0u && sp != 24u && sp != 25u && sp != 26u && costs[sp] > 0u,
+                "0x00592261/0x00592275 excludes wizard species and zero-cost spells");
+        for (std::size_t j = i + 1; j < p1.draftedSpells.size(); ++j) {
+            require(p1.draftedSpells[j] != sp,
+                    "0x0059233d swap-pop drafts without replacement");
+        }
+    }
+
+    // 4. Single-spell pool floor raise (0x00592399): only spell 73 (cost 110) in both/one pool.
+    std::array<std::uint32_t, kPe32DefaultWizardSpellCount> oneCost{};
+    oneCost[73] = 110u;
+    Pe32DefaultWizardProfile pFloor{};
+    require(pe32InitDefaultWizardProfile("Solo", 0, 30u, 20, 777u, oneCost, pFloor),
+            "single-spell pool init succeeds");
+    require(pFloor.draftedSpells.size() == 1u && pFloor.draftedSpells[0] == 73u &&
+                pFloor.maxMana == 110u,
+            "0x00592399 raises maxMana floor to drafted spell cost");
+}
+
 } // namespace
 
 int main() {
@@ -299,6 +367,7 @@ int main() {
     testSpellFamilyFormulas();
     testWizardUniqueActiveSpellCount();
     testWizardAddBaseSpell();
+    testWizardProfileInitDefault();
     std::cout << "pe32-gameplay-rules-test: ALL PASSED\n";
     return 0;
 }

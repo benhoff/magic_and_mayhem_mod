@@ -209,39 +209,37 @@ bool bounceType3Projectile(const cs::Continuation &c, const Profile &profile,
       prevOpenSub, hitSub, segOrigin, segTarget, dims.x, dims.y, dims.z,
       isSubSolid, 1.0f, 0);
 
-  // Exact 0x0048f0f1..0x0048f104: decrement remaining counter (+0x50) on bounce.
-  --effect.projectile.remaining;
-  if (!ricochet.reflected ||
-      signedEffectBits(effect.projectile.remaining) <= 0 ||
-      ricochet.nextTargetSub == ricochet.nextStartSub) {
-    return false;
+  // Exact 0x0048ee5d..0x0048f104: always snap/re-initialize the reflected
+  // trajectory BEFORE decrementing remaining (+0x50) so releaseOnExpire==false
+  // retains the reflected ray even on bounce exhaustion; 0x4000 cell flag only
+  // skips cell-list relink (0x0048eec1) rather than aborting reflection, and
+  // creator slot (+0x44 / nextParams[6]) is preserved.
+  bool reflectedUpdated = false;
+  if (ricochet.reflected && ricochet.nextTargetSub != ricochet.nextStartSub) {
+    const unsigned startTx = unsigned(ricochet.nextStartSub.x) >> 5;
+    const unsigned startTy = unsigned(ricochet.nextStartSub.y) >> 5;
+    const unsigned startTz = unsigned(ricochet.nextStartSub.z) >> 4;
+    if (startTx < w && startTy < h && startTz < l) {
+      auto nextParams = effect.placement.parameters;
+      nextParams[0] = unsigned(ricochet.nextStartSub.x);
+      nextParams[1] = unsigned(ricochet.nextStartSub.y);
+      nextParams[2] = unsigned(ricochet.nextStartSub.z);
+      nextParams[3] = unsigned(ricochet.nextTargetSub.x);
+      nextParams[4] = unsigned(ricochet.nextTargetSub.y);
+      nextParams[5] = unsigned(ricochet.nextTargetSub.z);
+      // Preserve nextParams[6] (creator slot) per 0x0048ee40; only clear hit target.
+      nextParams[7] = UINT32_MAX;
+      initializeType3Projectile(c, nextParams, effect.placement,
+                                effect.movement.movement);
+      effect.movement.candidate = r::NoCreature;
+      reflectedUpdated = true;
+    }
   }
 
-  const unsigned startTx = unsigned(ricochet.nextStartSub.x) >> 5;
-  const unsigned startTy = unsigned(ricochet.nextStartSub.y) >> 5;
-  const unsigned startTz = unsigned(ricochet.nextStartSub.z) >> 4;
-  if (startTx >= w || startTy >= h || startTz >= l)
-    return false;
-  const std::size_t startIdx =
-      (std::size_t(startTz) * std::size_t(h) + std::size_t(startTy)) *
-          std::size_t(w) +
-      std::size_t(startTx);
-  if ((c.native.cells[startIdx].flags & 0x4000u) != 0u)
-    return false;
-
-  auto nextParams = effect.placement.parameters;
-  nextParams[0] = unsigned(ricochet.nextStartSub.x);
-  nextParams[1] = unsigned(ricochet.nextStartSub.y);
-  nextParams[2] = unsigned(ricochet.nextStartSub.z);
-  nextParams[3] = unsigned(ricochet.nextTargetSub.x);
-  nextParams[4] = unsigned(ricochet.nextTargetSub.y);
-  nextParams[5] = unsigned(ricochet.nextTargetSub.z);
-  nextParams[6] = UINT32_MAX; // Post-bounce projectile can strike any actor (source cleared).
-  nextParams[7] = UINT32_MAX;
-  initializeType3Projectile(c, nextParams, effect.placement,
-                            effect.movement.movement);
-  effect.movement.candidate = r::NoCreature;
-  return true;
+  // Exact 0x0048f0f1..0x0048f104: decrement remaining counter (+0x50) after
+  // reflection; caller destroys effect iff return is false && releaseOnExpire.
+  --effect.projectile.remaining;
+  return reflectedUpdated && signedEffectBits(effect.projectile.remaining) > 0;
 }
 
 void initializeCreatureProjectile(
@@ -809,9 +807,17 @@ bool hasClearProjectileShotFrom(const cs::Continuation &c,
           const auto dest = (curPos[2] * h + curPos[1]) * w + curPos[0];
           if (c.native.cells[dest].kind >= terrainCount)
             return false;
-          if (terrainSubcellOccupied(profile, c.native.cells[dest].kind,
-                                     {local[0], local[1], local[2]})) {
-            return false;
+          if (fineCheck) {
+            if (terrainSubcellOccupied(profile, c.native.cells[dest].kind,
+                                       {local[0], local[1], local[2]})) {
+              return false;
+            }
+          } else {
+            const auto &cell = c.native.cells[dest];
+            if (cell.kind != 0u && (cell.flags & 0x8000u) == 0u &&
+                profile.native.terrain[cell.kind].classification_94 > 0) {
+              return false;
+            }
           }
           lastLocal = local;
         }
@@ -1030,7 +1036,129 @@ bool hasClearProjectileShotToPoint(const cs::Continuation &c,
   input.mapHeightTiles = dims.y;
   input.mapDepthTiles = dims.z;
   const auto voxelProbe = makeProjectileVoxelProbe(c, profile);
-  return game::pe32CanCreatureFireAtPoint(input, voxelProbe);
+  const auto terrainCount = profile.native.terrain.size();
+  const unsigned w = unsigned(dims.x), h = unsigned(dims.y), l = unsigned(dims.z);
+  const game::Pe32DirectRayCheckFn directRayCheck =
+      [&c, &profile, source, dims, w, h, l, terrainCount](
+          game::Pe32IntVec3 muzzleSub, game::Pe32IntVec3 targetSub,
+          std::int32_t maxSubRange) -> std::int32_t {
+    // Exact 0x00515598 -> 0x004e1740 direct-fire raycheck returning:
+    //   0 = clear / reached target, 5 = reached target cell/point,
+    //   1 = solid terrain / out of Z bounds, 2 = intervening creature, 3 = out of range.
+    if (!game::pe32IsWithinSubTileRange3D(muzzleSub, targetSub, maxSubRange,
+                                          dims.x, dims.y)) {
+      return 3;
+    }
+    const std::int32_t wSub = dims.x * 32;
+    const std::int32_t hSub = dims.y * 32;
+    const std::int32_t dSub = dims.z * 16;
+    auto wrapSub = [](std::int32_t v, std::int32_t span) -> std::int32_t {
+      std::int32_t m = v % span;
+      return m < 0 ? m + span : m;
+    };
+    std::int32_t x = wrapSub(muzzleSub.x, wSub);
+    std::int32_t y = wrapSub(muzzleSub.y, hSub);
+    std::int32_t z = muzzleSub.z;
+    const std::int32_t txEnd = wrapSub(targetSub.x, wSub);
+    const std::int32_t tyEnd = wrapSub(targetSub.y, hSub);
+    const std::int32_t tzEnd = targetSub.z;
+    if (z < 0 || z >= dSub || tzEnd < 0 || tzEnd >= dSub)
+      return 1;
+    if (x == txEnd && y == tyEnd && z == tzEnd)
+      return 0;
+
+    std::array<unsigned, 3> curPos{
+        unsigned(x) >> 5, unsigned(y) >> 5, unsigned(z) >> 4};
+    std::array<std::uint32_t, 3> lastLocal{
+        (std::uint32_t(x) >> 2) & 7u,
+        (std::uint32_t(y) >> 2) & 7u,
+        (std::uint32_t(z) >> 2) & 3u};
+    std::array<unsigned, 27> candidates;
+    auto gatherAt = [&](const std::array<unsigned, 3> &pos) {
+      candidates.fill(r::NoCreature);
+      for (unsigned i = 0; i < 27; ++i) {
+        int cx = int(pos[0]) + kCollisionNeighbors[i][0];
+        int cy = int(pos[1]) + kCollisionNeighbors[i][1];
+        int cz = int(pos[2]) + kCollisionNeighbors[i][2];
+        if (cz < 0 || cz >= int(l))
+          continue;
+        cx = (cx + int(w)) % int(w);
+        cy = (cy + int(h)) % int(h);
+        const auto occ =
+            c.native.cells[(unsigned(cz) * h + unsigned(cy)) * w + unsigned(cx)]
+                .occupant;
+        const auto ordinal = occ == 0xffff ? r::NoEffect : unsigned(occ - 1);
+        if (ordinal != r::NoEffect && ordinal < c.world.creatures.size() &&
+            ordinal != source) {
+          candidates[i] = ordinal;
+        }
+      }
+    };
+    gatherAt(curPos);
+
+    std::int32_t dummy = 0;
+    std::int32_t dist = 0;
+    auto ray = game::Pe32Ray3D::init(
+        x, y, z, txEnd, tyEnd, tzEnd, dims.x, dims.y, 32, &dummy);
+    const unsigned maxSteps = std::min<unsigned>(4096u, unsigned(maxSubRange) * 4u + 64u);
+    for (unsigned stepIdx = 0; stepIdx < maxSteps; ++stepIdx) {
+      ray.step(x, y, z, dist);
+      if (z < 0 || z >= dSub)
+        return 1;
+      x = wrapSub(x, wSub);
+      y = wrapSub(y, hSub);
+      const std::array<unsigned, 3> nextPos{
+          unsigned(x) >> 5, unsigned(y) >> 5, unsigned(z) >> 4};
+      if (nextPos != curPos) {
+        const auto dest = (nextPos[2] * h + nextPos[1]) * w + nextPos[0];
+        if (c.native.cells[dest].flags & 0x4000u)
+          return 1;
+        curPos = nextPos;
+        gatherAt(curPos);
+      }
+      const std::array<std::uint32_t, 3> local{
+          (std::uint32_t(x) >> 2) & 7u,
+          (std::uint32_t(y) >> 2) & 7u,
+          (std::uint32_t(z) >> 2) & 3u};
+      if (local != lastLocal) {
+        const auto dest = (curPos[2] * h + curPos[1]) * w + curPos[0];
+        if (c.native.cells[dest].kind >= terrainCount)
+          return 1;
+        if (terrainSubcellOccupied(profile, c.native.cells[dest].kind,
+                                   {local[0], local[1], local[2]})) {
+          return 1;
+        }
+        lastLocal = local;
+      }
+      for (auto ordinal : candidates) {
+        if (ordinal == r::NoCreature)
+          continue;
+        const auto &actor = c.world.creatures[ordinal];
+        if (!living(actor) || actor.ai.type == 27)
+          continue;
+        const auto dx = wSub > 128
+                            ? game::pe32TorusSignedDelta(x, actor.finePosition.x, wSub)
+                            : signedEffectBits(std::uint32_t(x) - unsigned(actor.finePosition.x));
+        const auto dy = hSub > 128
+                            ? game::pe32TorusSignedDelta(y, actor.finePosition.y, hSub)
+                            : signedEffectBits(std::uint32_t(y) - unsigned(actor.finePosition.y));
+        const auto dz = signedEffectBits(std::uint32_t(z) - unsigned(actor.finePosition.z));
+        if (dx < 0 || dx >= 64 || dy < 0 || dy >= 64 || dz < 0 ||
+            std::uint32_t(dz) >= (actor.height << 4))
+          continue;
+        const auto footprint =
+            r::initializeCreatureFootprint(actor.height, actor.width == 2);
+        if (footprint.occupied(dx, dy, dz))
+          return 2;
+      }
+      if (x == txEnd && y == tyEnd && z == tzEnd)
+        return 5;
+      if ((dist / 2) > (maxSubRange + 32))
+        return 3;
+    }
+    return 0;
+  };
+  return game::pe32CanCreatureFireAtPoint(input, voxelProbe, directRayCheck);
 }
 
 bool hasClearBallisticThrowArc(const cs::Continuation &c, const Profile &profile,

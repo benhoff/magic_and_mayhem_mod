@@ -392,10 +392,56 @@ void testInstalledUiConfigBundle(const fs::path& installRoot) {
               << " strings across 8 CFG tables\n";
 }
 
+void testQuickBattleSetupEncoderAndPathJoin() {
+    // Exact 0x004adab6..0x004adaf3 / 0x004ba546..0x004ba583 path-separator guards.
+    require(buildQuickBattleSetupConfigPath("") == "cfg\\QuickBattleSetup.cfg",
+            "empty cwd skips trailing separator");
+    require(buildQuickBattleSetupConfigPath("C:\\MnM\\") == "C:\\MnM\\cfg\\QuickBattleSetup.cfg",
+            "trailing backslash preserved without duplication");
+    require(buildQuickBattleSetupConfigPath("/opt/mnm/") == "/opt/mnm/cfg\\QuickBattleSetup.cfg",
+            "trailing forward slash skips backslash append");
+    require(buildQuickBattleSetupConfigPath("C:\\MnM") == "C:\\MnM\\cfg\\QuickBattleSetup.cfg",
+            "non-empty cwd without trailing slash appends backslash");
+
+    // Exact 14-key round-trip for both [DEFAULTS-SINGLE] and [DEFAULTS-MULTIPLAYER].
+    QuickBattleSetupConfig cfg{};
+    cfg.singlePlayer = {150, 500, 18, 180, 4, 5, 6, 60, 2, 6, 8, 7, 25, 3};
+    cfg.multiplayer = {90, 350, 12, 120, 1, 2, 3, 30, 3, 2, 4, 3, 12, 5};
+    const auto encoded = encodeQuickBattleSetupConfig(cfg);
+    const std::string text(encoded.begin(), encoded.end());
+    require(text.find("[DEFAULTS-SINGLE]\r\n") != std::string::npos &&
+                text.find("[DEFAULTS-MULTIPLAYER]\r\n") != std::string::npos &&
+                text.find("Artefacts=7\r\n") != std::string::npos &&
+                text.find("ControlLimit=12\r\n") != std::string::npos,
+            "encoded QuickBattleSetup.cfg preserves exact Chaos.exe section & key casing");
+
+    auto decodedRes = decodeQuickBattleSetupConfig(encoded);
+    require(std::holds_alternative<QuickBattleSetupConfig>(decodedRes),
+            "encoded QuickBattleSetup.cfg must decode cleanly");
+    const auto& dec = std::get<QuickBattleSetupConfig>(decodedRes);
+    require(dec.singlePlayer.mana == 150 && dec.singlePlayer.health == 500 &&
+                dec.singlePlayer.magicItems == 18 && dec.singlePlayer.selectionTime == 180 &&
+                dec.singlePlayer.lawTalisman == 4 && dec.singlePlayer.neutralTalisman == 5 &&
+                dec.singlePlayer.chaosTalisman == 6 && dec.singlePlayer.gameTime == 60 &&
+                dec.singlePlayer.lives == 2 && dec.singlePlayer.placesOfPower == 6 &&
+                dec.singlePlayer.manaSprites == 8 && dec.singlePlayer.artefacts == 7 &&
+                dec.singlePlayer.controlLimit == 25 && dec.singlePlayer.regionIndex == 3,
+            "singlePlayer round-trip mismatch");
+    require(dec.multiplayer.mana == 90 && dec.multiplayer.health == 350 &&
+                dec.multiplayer.magicItems == 12 && dec.multiplayer.selectionTime == 120 &&
+                dec.multiplayer.lawTalisman == 1 && dec.multiplayer.neutralTalisman == 2 &&
+                dec.multiplayer.chaosTalisman == 3 && dec.multiplayer.gameTime == 30 &&
+                dec.multiplayer.lives == 3 && dec.multiplayer.placesOfPower == 2 &&
+                dec.multiplayer.manaSprites == 4 && dec.multiplayer.artefacts == 3 &&
+                dec.multiplayer.controlLimit == 12 && dec.multiplayer.regionIndex == 5,
+            "multiplayer round-trip mismatch");
+}
+
 } // namespace
 
 int main(int argc, char** argv) try {
     testQuickBattleSetupDecoder();
+    testQuickBattleSetupEncoderAndPathJoin();
     testCursorsDoorsSpeechBoxesAndStrings();
     testSyntheticBundleAndMissingFile();
     if (argc >= 2)

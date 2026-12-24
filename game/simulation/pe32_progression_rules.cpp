@@ -571,4 +571,190 @@ Pe32QuickBattleMitemSampleResult pe32SampleQuickBattleMagicItems(
     return out;
 }
 
+// ---------------------------------------------------------------------------
+// Exact 0x0046bcb0 World::AutoHarvestRegionRewards (949 B)
+// ---------------------------------------------------------------------------
+
+Pe32AutoHarvestResult pe32AutoHarvestRegionRewards(const Pe32AutoHarvestInput& input) {
+    Pe32AutoHarvestResult out{};
+    // Exact 0x0046bcca: return immediately if local player wizard is absent/dead.
+    if (!input.localPlayerWizardPresent)
+        return out;
+
+    auto lookupSpecData = [&](std::int32_t objectId) -> std::array<std::int32_t, 4> {
+        if (input.lookupObjectSpecData)
+            return input.lookupObjectSpecData(objectId);
+        return {0, 0, 0, 0};
+    };
+
+    // Pass 1 (0x0046bcfc..0x0046be92): uncompleted difficulty-eligible EXPERIENCE (8)
+    // and DEPLOYMENT (3) EVT events.
+    for (const auto& ev : input.events) {
+        if (ev.eventType == 8 && ev.state != 2) {
+            if (!pe32ScenarioDifficultyAllows(input.difficulty, ev.minDifficulty, ev.maxDifficulty))
+                continue;
+            const std::int32_t itemGained =
+                (ev.rawItemGained == -1) ? -1 : (ev.rawItemGained - kPe32HarvestRelicThresholdId);
+            out.xpRewards.push_back({ev.xpAmount, ev.xpMessage, itemGained});
+        }
+        if (ev.eventType == 3 && ev.state != 2) {
+            if (!pe32ScenarioDifficultyAllows(input.difficulty, ev.minDifficulty, ev.maxDifficulty))
+                continue;
+            if (!ev.deployCharacter.empty()) {
+                // Exact 0x0046bdcd..0x0046be2b: 3 held-item slots at +0x39c.
+                for (const std::int32_t itemId : ev.deployHeldItems) {
+                    if (itemId == -1 || pe32IsAutoHarvestExcludedItemId(itemId))
+                        continue;
+                    out.itemGrants.push_back({itemId, lookupSpecData(itemId), true, 1u});
+                }
+            } else {
+                // Exact 0x0046be33..0x0046be7f: standalone deployed object at +0x30c.
+                const std::int32_t itemId = ev.deployStandaloneObjectId;
+                if (itemId != -1 && !pe32IsAutoHarvestExcludedItemId(itemId)) {
+                    out.itemGrants.push_back({itemId, lookupSpecData(itemId), true, 1u});
+                }
+            }
+        }
+    }
+
+    // Pass 2 (0x0046be98..0x0046bf41): world relics/ingredients (>= 0x61 = 97)
+    // and unopened chest payloads (type == 0x32 = 50).
+    for (const auto& obj : input.worldObjects) {
+        if (obj.objectType >= kPe32HarvestRelicThresholdId) {
+            out.itemGrants.push_back({obj.objectType, obj.data, true, 2u});
+        }
+        if (obj.objectType == kPe32HarvestChestObjectId) {
+            const std::int32_t payload = obj.data[0];
+            if (!pe32IsAutoHarvestExcludedItemId(payload)) {
+                out.itemGrants.push_back({payload, lookupSpecData(payload), true, 2u});
+            }
+        }
+    }
+
+    // Pass 3 (0x0046bf47..0x0046bfe7): other living creatures' 42-slot inventories.
+    for (const auto& creature : input.creatures) {
+        if (!creature.active || !creature.alive ||
+            creature.creatureId == input.localPlayerCreatureId ||
+            !creature.hasInventory) {
+            continue;
+        }
+        const std::size_t slotLimit =
+            std::min(creature.inventorySlots.size(), kPe32HarvestCreatureInventorySlots);
+        for (std::size_t s = 0u; s < slotLimit; ++s) {
+            const auto& slot = creature.inventorySlots[s];
+            if (!slot.active || pe32IsAutoHarvestExcludedItemId(slot.objectId))
+                continue;
+            out.itemGrants.push_back({slot.objectId, slot.data, true, 3u});
+        }
+    }
+
+    // Pass 4 (0x0046bfed..0x0046c060): remaining world ground artefacts (< 97,
+    // excluding food <= 6, Mana Sprite 19, Chest 50, Scrolls 53..56, PoP 61), notify = false.
+    for (const auto& obj : input.worldObjects) {
+        if (pe32IsAutoHarvestExcludedItemId(obj.objectType, /*worldGroundPass=*/true))
+            continue;
+        out.itemGrants.push_back({obj.objectType, obj.data, false, 4u});
+    }
+
+    return out;
+}
+
+// ---------------------------------------------------------------------------
+// Exact 0x00550e10 RealmView::ApplyBattleOutcome (689 B)
+// ---------------------------------------------------------------------------
+
+Pe32RealmBattleOutcomeResult pe32ApplyRealmBattleOutcome(
+    Pe32RealmBattleOutcomeState& state) {
+    Pe32RealmBattleOutcomeResult out{};
+    const std::int32_t winner = state.winnerWizardIndex;
+    const bool winnerValid =
+        winner >= 0 && static_cast<std::size_t>(winner) < state.wizards.size();
+
+    // Exact 0x00550e1c..0x00550e22: victory (+0xa27 == 1) vs non-victory split.
+    if (state.battleOutcome == 1) {
+        out.victory = true;
+        state.lastWinnerGlobal = winner;
+
+        const std::size_t requiredDiscoveredSize =
+            static_cast<std::size_t>(kPe32GrimoireChapterCount * kPe32GrimoireSectionCount);
+        if (state.grimoire.discovered.size() < requiredDiscoveredSize)
+            state.grimoire.discovered.resize(requiredDiscoveredSize, 0u);
+
+        const std::int32_t winnerAffil =
+            winnerValid ? state.wizards[static_cast<std::size_t>(winner)].affiliation : 0;
+
+        // Exact 0x00550e65..0x0055102c: scan wizards for stationary eligible rivals
+        // sharing affiliation with winner.
+        for (std::size_t i = 0u; i < state.wizards.size(); ++i) {
+            if (static_cast<std::int32_t>(i) == winner)
+                continue;
+            auto& rival = state.wizards[i];
+            if (!rival.eligible || rival.moving || rival.affiliation != winnerAffil)
+                continue;
+
+            rival.eligible = false;
+            out.eliminatedWizards.push_back(static_cast<std::int32_t>(i));
+
+            // Exact 0x00550ea0..0x00550ff8: transfer all regions owned by rival i to winner.
+            for (std::size_t r = 0u; r < state.regionOwners.size(); ++r) {
+                if (state.regionOwners[r] != static_cast<std::int32_t>(i))
+                    continue;
+                state.regionOwners[r] = winner;
+                out.transferredRegions.push_back(static_cast<std::int32_t>(r));
+
+                if (!state.playerGrimoireActive || state.regionOwners.empty())
+                    continue;
+
+                // Exact 0x00550f19..0x00550fbf: unlock Grimoire entries for adjacent regions.
+                for (std::size_t j = 0u; j < state.regionOwners.size(); ++j) {
+                    if (j == r)
+                        continue;
+                    const bool isAdj =
+                        r < state.regionAdjacency.size() &&
+                        j < state.regionAdjacency[r].size() &&
+                        state.regionAdjacency[r][j];
+                    if (!isAdj)
+                        continue;
+
+                    const std::int32_t chapter = state.realmIndex;
+                    const std::int32_t section = static_cast<std::int32_t>(j) + 1;
+                    if (chapter < 0 || chapter >= kPe32GrimoireChapterCount ||
+                        section < 0 || section >= kPe32GrimoireSectionCount) {
+                        continue;
+                    }
+                    const std::size_t flatIdx =
+                        static_cast<std::size_t>(chapter * kPe32GrimoireSectionCount + section);
+                    if (state.grimoire.discovered[flatIdx] >= 1u)
+                        continue;
+                    state.grimoire.discovered[flatIdx] = 1u;
+                    out.newlyUnlockedGrimoireEntries.push_back({chapter, section});
+                    if (state.grimoire.popupQueue.size() < kPe32GrimoirePopupQueueCap) {
+                        state.grimoire.popupQueue.push_back({chapter, section});
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    // Exact 0x00551064..0x00551091: non-victory Celtic critical-wizard defeat latch.
+    if (state.realmIndex == kPe32RealmCelticIndex && winnerValid &&
+        state.wizards[static_cast<std::size_t>(winner)].criticalInCeltic) {
+        state.celticCriticalDefeatLatched = true; // [0x659e3f] = 1
+        state.realmSessionActive = false;         // [0x659e50] = 0
+        out.latchedCelticDefeat = true;
+        return out;
+    }
+
+    // Exact 0x00551092..0x005510c0: restore prior destination (0x65a05d -> 0x65af5d).
+    state.lastWinnerGlobal = winner;
+    if (winnerValid) {
+        auto& w = state.wizards[static_cast<std::size_t>(winner)];
+        w.currentDestination = w.priorDestination;
+        out.restoredPriorDestination = true;
+        out.restoredDestinationRegion = w.currentDestination;
+    }
+    return out;
+}
+
 } // namespace mnm::game

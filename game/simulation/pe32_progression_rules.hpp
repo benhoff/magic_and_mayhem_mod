@@ -360,4 +360,144 @@ Pe32QuickBattleMitemSampleResult pe32SampleQuickBattleMagicItems(
     std::uint32_t manaLimit,
     const std::function<std::uint32_t()>& nextRngRaw);
 
+// ---------------------------------------------------------------------------
+// Exact 0x0046bcb0 World::AutoHarvestRegionRewards (949 B) 4-Pass Harvester
+// ---------------------------------------------------------------------------
+
+inline constexpr std::int32_t kPe32HarvestChestObjectId = 50;        // 0x32
+inline constexpr std::int32_t kPe32HarvestPlaceOfPowerObjectId = 61; // 0x3d
+inline constexpr std::int32_t kPe32HarvestRelicThresholdId = 97;     // 0x61
+inline constexpr std::size_t kPe32HarvestCreatureInventorySlots = 42u; // 0x2a
+
+// Exact exclusion predicate repeated at 0x0046bde2..0x0046bdf1, 0x0046bef0..0x0046beff,
+// 0x0046bfa2..0x0046bfb1, and 0x0046c017..0x0046c038:
+// Always excludes food (<= 6), Mana Sprite (19 = 0x13), and scrolls (53..56 = 0x35..0x38).
+// In Pass 4 (worldGroundPass == true), additionally excludes relics (>= 97),
+// Chest (50 = 0x32), and Place of Power (61 = 0x3d).
+constexpr bool pe32IsAutoHarvestExcludedItemId(
+    std::int32_t objectId,
+    bool worldGroundPass = false) noexcept {
+    if (objectId <= 6 || objectId == 19 || (objectId >= 53 && objectId <= 56))
+        return true;
+    if (worldGroundPass &&
+        (objectId >= kPe32HarvestRelicThresholdId ||
+         objectId == kPe32HarvestChestObjectId ||
+         objectId == kPe32HarvestPlaceOfPowerObjectId)) {
+        return true;
+    }
+    return false;
+}
+
+struct Pe32AutoHarvestEvtEvent {
+    std::int32_t eventType = 0;         // 8 = EXPERIENCE, 3 = DEPLOYMENT
+    std::int32_t state = 0;             // 2 = already completed/skipped
+    std::int32_t minDifficulty = -1;    // +0x6c (-1 = unbounded)
+    std::int32_t maxDifficulty = -1;    // +0x70 (-1 = unbounded)
+    std::int32_t xpAmount = 0;          // +0x2c8 (for type 8)
+    std::string xpMessage;              // +0x2cc (for type 8)
+    std::int32_t rawItemGained = -1;    // +0x3cc (-1 or >= 97 -> rawItemGained - 97)
+    std::string deployCharacter;        // +0x2c8 (empty => standalone object at +0x30c)
+    std::array<std::int32_t, 3> deployHeldItems{-1, -1, -1}; // +0x39c[0..2]
+    std::int32_t deployStandaloneObjectId = -1; // +0x30c
+};
+
+struct Pe32AutoHarvestWorldObject {
+    std::int32_t objectType = 0;            // +0x2a
+    std::array<std::int32_t, 4> data{};     // +0x6a..+0x76 (data[0] = chest payload for type 50)
+};
+
+struct Pe32AutoHarvestInventorySlot {
+    std::int32_t objectId = 0;              // slot + 0x00
+    std::array<std::int32_t, 4> data{};     // slot + 0x04..+0x10
+    bool active = false;                    // slot + 0x14 != 0
+};
+
+struct Pe32AutoHarvestCreature {
+    std::int32_t creatureId = 0;
+    bool active = true;                     // +0x04 != 0
+    bool alive = true;                      // +0xe4 != 0
+    bool hasInventory = false;              // +0x178 != 0
+    std::vector<Pe32AutoHarvestInventorySlot> inventorySlots;
+};
+
+struct Pe32AutoHarvestInput {
+    bool localPlayerWizardPresent = true;   // 0x00466870([0x644520]) != nullptr
+    std::uint32_t difficulty = 1u;          // [0x689924]
+    std::int32_t localPlayerCreatureId = 0; // skipped in Pass 3 (0x0046bf80)
+    std::vector<Pe32AutoHarvestEvtEvent> events;
+    std::vector<Pe32AutoHarvestWorldObject> worldObjects;
+    std::vector<Pe32AutoHarvestCreature> creatures;
+    std::function<std::array<std::int32_t, 4>(std::int32_t)> lookupObjectSpecData;
+};
+
+struct Pe32AutoHarvestXpReward {
+    std::int32_t xpAmount = 0;
+    std::string message;
+    std::int32_t itemGainedId = -1; // rawItemGained == -1 ? -1 : rawItemGained - 97
+};
+
+struct Pe32AutoHarvestItemGrant {
+    std::int32_t objectId = 0;
+    std::array<std::int32_t, 4> data{};
+    bool notify = true; // true in Passes 1..3, false in Pass 4
+    std::uint8_t pass = 1u;
+};
+
+struct Pe32AutoHarvestResult {
+    std::vector<Pe32AutoHarvestXpReward> xpRewards;
+    std::vector<Pe32AutoHarvestItemGrant> itemGrants;
+};
+
+Pe32AutoHarvestResult pe32AutoHarvestRegionRewards(const Pe32AutoHarvestInput& input);
+
+// ---------------------------------------------------------------------------
+// Exact 0x00550e10 RealmView::ApplyBattleOutcome (689 B)
+// ---------------------------------------------------------------------------
+
+inline constexpr std::int32_t kPe32RealmCelticIndex = 1;
+inline constexpr std::int32_t kPe32GrimoireChapterCount = 10;       // 0x0a
+inline constexpr std::int32_t kPe32GrimoireSectionCount = 124;      // 0x7c
+inline constexpr std::size_t kPe32GrimoirePopupQueueCap = 20u;      // 0x14
+
+struct Pe32RealmWizardState {
+    bool eligible = true;                   // +0x1795 / [0x65ab9d]
+    bool moving = false;                    // +0xc5d != 0
+    std::int32_t affiliation = 0;           // +0x1a15
+    bool criticalInCeltic = false;          // [4*w + 0x65ae1d] == 1
+    std::int32_t priorDestination = -1;     // [20*w + 0x65a05d]
+    std::int32_t currentDestination = -1;   // [4*w + 0x65af5d]
+};
+
+struct Pe32RealmGrimoireState {
+    std::vector<std::uint8_t> discovered;   // flat [chapter * 124 + section]
+    std::vector<std::pair<std::int32_t, std::int32_t>> popupQueue; // capped at 20
+};
+
+struct Pe32RealmBattleOutcomeState {
+    std::int32_t realmIndex = 0;            // 0x4bfb10 (1 = Celtic)
+    std::int32_t battleOutcome = 0;         // +0xa27 (1 = victory)
+    std::int32_t winnerWizardIndex = 0;     // +0xb49
+    bool playerGrimoireActive = true;       // [0x65bb86] != 0
+    std::vector<Pe32RealmWizardState> wizards;
+    std::vector<std::int32_t> regionOwners; // [0x65b1dd]
+    std::vector<std::vector<bool>> regionAdjacency; // N x N matrix
+    Pe32RealmGrimoireState grimoire;
+    std::int32_t lastWinnerGlobal = -1;     // [0x6f2d10]
+    bool celticCriticalDefeatLatched = false; // [0x659e3f]
+    bool realmSessionActive = true;         // [0x659e50]
+};
+
+struct Pe32RealmBattleOutcomeResult {
+    bool victory = false;
+    std::vector<std::int32_t> eliminatedWizards;
+    std::vector<std::int32_t> transferredRegions;
+    std::vector<std::pair<std::int32_t, std::int32_t>> newlyUnlockedGrimoireEntries;
+    bool latchedCelticDefeat = false;
+    bool restoredPriorDestination = false;
+    std::int32_t restoredDestinationRegion = -1;
+};
+
+Pe32RealmBattleOutcomeResult pe32ApplyRealmBattleOutcome(
+    Pe32RealmBattleOutcomeState& state);
+
 } // namespace mnm::game

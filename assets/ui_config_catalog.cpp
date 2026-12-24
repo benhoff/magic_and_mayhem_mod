@@ -346,6 +346,50 @@ UiConfigResult<QuickBattleSetupConfig> loadQuickBattleSetupConfig(
     return decodeQuickBattleSetupConfig(std::get<std::vector<std::uint8_t>>(bytes), limits);
 }
 
+std::string buildQuickBattleSetupConfigPath(std::string_view baseDir) {
+    // Exact 0x004adab6..0x004adaf3 (SP) / 0x004ba546..0x004ba583 (MP):
+    // Skip appending '\\' when baseDir is empty or already ends with '\\' or '/'.
+    std::string path(baseDir);
+    if (!path.empty() && path.back() != '\\' && path.back() != '/') {
+        path.push_back('\\');
+    }
+    path.append("cfg\\QuickBattleSetup.cfg");
+    return path;
+}
+
+std::string formatQuickBattleDefaultsSection(std::string_view sectionName,
+                                             const QuickBattleDefaults& defaults) {
+    // Exact 14 keys written by 0x004ada70 (0x5e093c) & 0x004ba500 (0x5e10fc).
+    std::string out;
+    out.reserve(256u);
+    out.push_back('[');
+    out.append(sectionName);
+    out.append("]\r\n");
+    out.append("mana=" + std::to_string(defaults.mana) + "\r\n");
+    out.append("health=" + std::to_string(defaults.health) + "\r\n");
+    out.append("magicItems=" + std::to_string(defaults.magicItems) + "\r\n");
+    out.append("selectionTime=" + std::to_string(defaults.selectionTime) + "\r\n");
+    out.append("lawTalisman=" + std::to_string(defaults.lawTalisman) + "\r\n");
+    out.append("neutralTalisman=" + std::to_string(defaults.neutralTalisman) + "\r\n");
+    out.append("chaosTalisman=" + std::to_string(defaults.chaosTalisman) + "\r\n");
+    out.append("gameTime=" + std::to_string(defaults.gameTime) + "\r\n");
+    out.append("lives=" + std::to_string(defaults.lives) + "\r\n");
+    out.append("placesOfPower=" + std::to_string(defaults.placesOfPower) + "\r\n");
+    out.append("manaSprites=" + std::to_string(defaults.manaSprites) + "\r\n");
+    out.append("Artefacts=" + std::to_string(defaults.artefacts) + "\r\n");
+    out.append("ControlLimit=" + std::to_string(defaults.controlLimit) + "\r\n");
+    out.append("regionIndex=" + std::to_string(defaults.regionIndex) + "\r\n");
+    return out;
+}
+
+std::vector<std::uint8_t> encodeQuickBattleSetupConfig(
+    const QuickBattleSetupConfig& config) {
+    std::string text = formatQuickBattleDefaultsSection("DEFAULTS-SINGLE", config.singlePlayer);
+    text.append("\r\n");
+    text.append(formatQuickBattleDefaultsSection("DEFAULTS-MULTIPLAYER", config.multiplayer));
+    return std::vector<std::uint8_t>(text.begin(), text.end());
+}
+
 UiConfigResult<CursorConfigCatalog> decodeCursorConfigCatalog(
     const std::vector<std::uint8_t>& bytes,
     const UiConfigLimits& limits) {
