@@ -28,9 +28,10 @@ struct OwnerSourceDecisionServices {
   // The absent producer preserves the old sole-candidate projection.
   std::function<void(RandomState &)> chooseOther;
 };
-Cell ownerSourceCenter(const std::vector<Cell> &, Extent);
+Cell ownerSourceCenter(const std::vector<Cell> &, Extent,
+                       unsigned maxMembers = 3u);
 int ownerSourceDistance(const std::vector<Cell> &, const std::vector<Cell> &,
-                        Extent);
+                        Extent, unsigned maxMembers = 3u);
 struct OwnerMergeCandidate {
   unsigned source = 0;
   int distance = 0;
@@ -42,11 +43,15 @@ chooseOwnerMergeCandidate(std::vector<OwnerMergeCandidate>, RandomState &);
 bool replaceOwnerSourceTask(float, const OwnerPreviousTask *, int,
                             const OwnerReplacementPolicy &);
 std::vector<unsigned>
-ownerSourceSplitMembers(const OwnerSourceDecisionInputs &);
+ownerSourceSplitMembers(const OwnerSourceDecisionInputs &,
+                        unsigned maxMembers = 3u);
 void validateOwnerSourceDecision(const OwnerSourceDecision &);
-void validateOwnerSourceDecisionInputs(const OwnerSourceDecisionInputs &);
+void validateOwnerSourceDecisionInputs(const OwnerSourceDecisionInputs &,
+                                       unsigned maxMembers = 3u);
 bool advanceOwnerSourceDecision(OwnerSourceDecision &, OwnerTaskSelection &,
                                 const OwnerSourceDecisionInputs &, int &budget,
                                 RandomState &,
-                                const OwnerSourceDecisionServices &);
+                                const OwnerSourceDecisionServices &,
+                                unsigned maxMembers = 3u,
+                                bool continueToSplitAfterMerge = false);
 } // namespace mnm::reconstruction::combat

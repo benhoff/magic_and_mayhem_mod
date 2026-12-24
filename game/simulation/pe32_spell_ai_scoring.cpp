@@ -1405,118 +1405,227 @@ std::uint64_t packStandCellKey(Pe32AiGridCell c) noexcept {
            static_cast<std::uint64_t>(static_cast<std::uint32_t>(c.z) & 0xFFFFFu);
 }
 
-struct StandQueueItem {
-    std::int32_t cost = 0;
-    std::uint32_t seq = 0u;
-    Pe32AiGridCell cell{};
-    bool operator>(const StandQueueItem& o) const noexcept {
-        return cost != o.cost ? cost > o.cost : seq > o.seq;
-    }
-};
-
 } // namespace
 
-Pe32AiStandSearchResult pe32AiFindSpellCastStand(
+static std::vector<Pe32AiGridCell> reconstructStandPath(
+    const Pe32AiStandSearchState& state) {
+    std::vector<Pe32AiGridCell> path;
+    if (!state.hasBest)
+        return path;
+    std::uint64_t cur = state.bestKey;
+    for (std::size_t guard = 0; guard < 4096u; ++guard) {
+        const auto it = state.records.find(cur);
+        if (it == state.records.end())
+            break;
+        path.push_back(it->second.cell);
+        if (cur == state.startKey || !it->second.hasPredecessor)
+            break;
+        cur = it->second.predecessor;
+    }
+    std::reverse(path.begin(), path.end());
+    return path;
+}
+
+static void populateCompletedStandResult(
+    const Pe32AiStandSearchState& state,
+    std::int32_t sliceExpanded,
+    Pe32AiStandSearchResult& res) {
+    res.expanded = sliceExpanded;
+    if (!state.hasBest)
+        return;
+    const std::int32_t speed = std::max<std::int32_t>(1, state.motionSpeed);
+    res.found = true;
+    res.stand = state.bestCell;
+    res.travelCost = state.bestCost;
+    res.travelTicks = state.bestCost > 0
+        ? std::max<std::int32_t>(
+              1, static_cast<std::int32_t>(
+                     (static_cast<std::int64_t>(state.bestCost) * 461) / speed))
+        : 0;
+    res.path = reconstructStandPath(state);
+}
+
+Pe32AiStandSearchResult pe32AiAdvanceSpellCastStand(
+    Pe32AiStandSearchState& state,
     const Pe32AiStandSearchInput& in,
+    std::int32_t& budget,
     const Pe32AiStandCanCastFn& canCastFrom,
-    const Pe32AiStandNeighborsFn& expandNeighbors) {
+    const Pe32AiStandNeighborsFn& expandNeighbors,
+    const Pe32AiStandRandomFn& nextRandom) {
     Pe32AiStandSearchResult res{};
-    if (!canCastFrom || in.maxExpansions <= 0 || in.mapWidth <= 0 ||
-        in.mapHeight <= 0 || in.mapDepth <= 0) {
+    if (!canCastFrom)
         return res;
+
+    // Exact 0x0042ED70 (G01): initialize fresh state when !state.initialized;
+    // otherwise resume existing open set, records, and bestCost across ticks.
+    if (!state.initialized) {
+        state.reset();
+        if (in.mapWidth <= 0 || in.mapHeight <= 0 || in.mapDepth <= 0)
+            return res;
+        Pe32AiGridCell start = in.start;
+        if (in.wrapXY) {
+            start.x = wrapStandCoord(start.x, in.mapWidth);
+            start.y = wrapStandCoord(start.y, in.mapHeight);
+        } else if (start.x < 0 || start.x >= in.mapWidth ||
+                   start.y < 0 || start.y >= in.mapHeight) {
+            return res;
+        }
+        if (start.z < 0 || start.z >= in.mapDepth)
+            return res;
+
+        state.start = start;
+        state.startKey = packStandCellKey(start);
+        state.mapWidth = in.mapWidth;
+        state.mapHeight = in.mapHeight;
+        state.mapDepth = in.mapDepth;
+        state.maxRadiusTiles = in.maxRadiusTiles;
+        state.motionSpeed = std::max<std::int32_t>(1, in.motionSpeed);
+        state.wrapXY = in.wrapXY;
+        state.records.reserve(static_cast<std::size_t>(
+            std::min<std::int32_t>(std::max<std::int32_t>(in.maxExpansions, 16) * 4, 512)));
+
+        Pe32AiStandNodeRecord startRec{};
+        startRec.cost = 0;
+        startRec.cell = start;
+        startRec.predecessor = state.startKey;
+        startRec.hasPredecessor = false;
+        state.records[state.startKey] = startRec;
+        state.open.push({0, state.nextSeq++, state.startKey, start});
+
+        // Exact 0x0042EE59 (G02): start-cell castability fast path (bestCost = 0).
+        if (canCastFrom(start)) {
+            state.bestCost = 0;
+            state.bestKey = state.startKey;
+            state.bestCell = start;
+            state.hasBest = true;
+        }
+        state.initialized = true;
     }
 
-    Pe32AiGridCell start = in.start;
-    if (in.wrapXY) {
-        start.x = wrapStandCoord(start.x, in.mapWidth);
-        start.y = wrapStandCoord(start.y, in.mapHeight);
-    }
-    if (start.z < 0 || start.z >= in.mapDepth)
-        return res;
-
-    // Fast path (cost == 0): cast from current cell with zero Dijkstra overhead.
-    res.expanded = 1;
-    if (canCastFrom(start)) {
-        res.found = true;
-        res.stand = start;
-        res.travelCost = 0;
-        res.travelTicks = 0;
+    if (!expandNeighbors || state.maxRadiusTiles <= 0) {
+        populateCompletedStandResult(state, state.totalExpanded == 0 ? 1 : 0, res);
+        state.initialized = false;
         return res;
     }
-    if (!expandNeighbors || in.maxRadiusTiles <= 0 || in.maxExpansions <= 1)
-        return res;
-
-    std::priority_queue<StandQueueItem, std::vector<StandQueueItem>, std::greater<StandQueueItem>>
-        open;
-    std::unordered_map<std::uint64_t, std::int32_t> bestCost;
-    bestCost.reserve(static_cast<std::size_t>(std::min<std::int32_t>(in.maxExpansions * 4, 512)));
-
-    std::uint32_t seq = 0u;
-    const std::uint64_t startKey = packStandCellKey(start);
-    bestCost[startKey] = 0;
-    open.push({0, seq++, start});
 
     std::vector<Pe32AiStandNeighbor> neighbors;
     neighbors.reserve(24u);
-    std::int32_t expansions = 0;
-    const std::int32_t speed = std::max<std::int32_t>(1, in.motionSpeed);
+    std::int32_t sliceExpanded = 0;
 
-    while (!open.empty() && expansions < in.maxExpansions) {
-        const StandQueueItem cur = open.top();
-        open.pop();
-
-        const std::uint64_t curKey = packStandCellKey(cur.cell);
-        const auto it = bestCost.find(curKey);
-        if (it == bestCost.end() || cur.cost > it->second)
+    // Exact 0x0042EE8C (G03): loop while !open.empty() && open.top().cost < bestCost.
+    while (!state.open.empty()) {
+        // Discard stale heap entries whose cost was superseded by a stricter relaxation.
+        const auto& peek = state.open.top();
+        const auto recIt = state.records.find(peek.key);
+        if (recIt == state.records.end() || peek.cost > recIt->second.cost) {
+            state.open.pop();
             continue;
+        }
+        if (peek.cost >= state.bestCost)
+            break;
 
-        ++expansions;
-        if (cur.cost > 0 && canCastFrom(cur.cell)) {
-            res.found = true;
-            res.stand = cur.cell;
-            res.travelCost = cur.cost;
-            // Exact Chaos.exe scale (owner_campaign_bolts.cpp:230: 4608 / motionSpeed
-            // per ortho tile step of cost 10 => (travelCost * 461) / motionSpeed).
-            res.travelTicks = std::max<std::int32_t>(
-                1, static_cast<std::int32_t>(
-                       (static_cast<std::int64_t>(cur.cost) * 461) / speed));
-            res.expanded = expansions;
+        // Exact 0x0042EF50 (G04): if budget <= 0 before or right after expansion,
+        // pause WITHOUT popping the current open-top node (0x0042F1B4).
+        if (budget <= 0) {
+            res.paused = true;
+            res.expanded = sliceExpanded;
             return res;
         }
 
+        const Pe32AiStandOpenNode cur = state.open.top();
         neighbors.clear();
         expandNeighbors(cur.cell, neighbors);
-        for (const auto& nb : neighbors) {
+        --budget;
+        ++sliceExpanded;
+        ++state.totalExpanded;
+        if (budget <= 0) {
+            res.paused = true;
+            res.expanded = sliceExpanded;
+            return res;
+        }
+        state.open.pop();
+
+        auto relaxNeighbor = [&](const Pe32AiStandNeighbor& nb) {
             Pe32AiGridCell next = nb.cell;
-            if (in.wrapXY) {
-                next.x = wrapStandCoord(next.x, in.mapWidth);
-                next.y = wrapStandCoord(next.y, in.mapHeight);
-            } else if (next.x < 0 || next.x >= in.mapWidth ||
-                       next.y < 0 || next.y >= in.mapHeight) {
-                continue;
+            if (state.wrapXY) {
+                next.x = wrapStandCoord(next.x, state.mapWidth);
+                next.y = wrapStandCoord(next.y, state.mapHeight);
+            } else if (next.x < 0 || next.x >= state.mapWidth ||
+                       next.y < 0 || next.y >= state.mapHeight) {
+                return;
             }
-            if (next.z < 0 || next.z >= in.mapDepth)
-                continue;
-            const std::int32_t dx =
-                std::abs(wrappedStandDelta(next.x, start.x, in.mapWidth, in.wrapXY));
-            const std::int32_t dy =
-                std::abs(wrappedStandDelta(next.y, start.y, in.mapHeight, in.wrapXY));
-            const std::int32_t dz = std::abs(next.z - start.z);
-            if (std::max(dx, dy) > in.maxRadiusTiles || dz > in.maxRadiusTiles)
-                continue;
+            if (next.z < 0 || next.z >= state.mapDepth)
+                return;
+            const std::int32_t dx = std::abs(
+                wrappedStandDelta(next.x, state.start.x, state.mapWidth, state.wrapXY));
+            const std::int32_t dy = std::abs(
+                wrappedStandDelta(next.y, state.start.y, state.mapHeight, state.wrapXY));
+            const std::int32_t dz = std::abs(next.z - state.start.z);
+            if (std::max(dx, dy) > state.maxRadiusTiles || dz > state.maxRadiusTiles)
+                return;
 
             const std::int32_t edge = nb.stepCost > 0 ? nb.stepCost : 10;
             const std::int32_t nextCost = cur.cost + edge;
             const std::uint64_t nextKey = packStandCellKey(next);
-            const auto prevIt = bestCost.find(nextKey);
-            if (prevIt == bestCost.end() || nextCost < prevIt->second) {
-                bestCost[nextKey] = nextCost;
-                open.push({nextCost, seq++, next});
+            auto& rec = state.records[nextKey];
+            // Exact 0x0042F01B (G06): strict < Dijkstra relaxation with predecessor.
+            if (nextCost < rec.cost) {
+                rec.cost = nextCost;
+                rec.cell = next;
+                rec.predecessor = cur.key;
+                rec.hasPredecessor = true;
+                state.open.push({nextCost, state.nextSeq++, nextKey, next});
+                // Exact 0x0042F077 (G07): evaluate castability at relaxation time.
+                if (nextCost < state.bestCost && canCastFrom(next)) {
+                    state.bestCost = nextCost;
+                    state.bestKey = nextKey;
+                    state.bestCell = next;
+                    state.hasBest = true;
+                }
             }
+        };
+
+        // Exact 0x0042EF77 (G05): R250 swap-pop neighbor shuffle when RNG is supplied.
+        if (nextRandom) {
+            while (!neighbors.empty()) {
+                const std::size_t n = neighbors.size();
+                const std::size_t pick =
+                    static_cast<std::size_t>((nextRandom() & 0x7fffffffu) % n);
+                const Pe32AiStandNeighbor nb = neighbors[pick];
+                if (pick + 1u != n)
+                    neighbors[pick] = neighbors.back();
+                neighbors.pop_back();
+                relaxNeighbor(nb);
+            }
+        } else {
+            for (const auto& nb : neighbors)
+                relaxNeighbor(nb);
         }
     }
 
-    res.expanded = expansions;
+    // Completed (open exhausted or open.top().cost >= bestCost): reconstruct path & reset init flag.
+    populateCompletedStandResult(state, sliceExpanded > 0 ? sliceExpanded : (state.totalExpanded == 0 ? 1 : 0), res);
+    state.initialized = false;
+    return res;
+}
+
+Pe32AiStandSearchResult pe32AiFindSpellCastStand(
+    const Pe32AiStandSearchInput& in,
+    const Pe32AiStandCanCastFn& canCastFrom,
+    const Pe32AiStandNeighborsFn& expandNeighbors,
+    const Pe32AiStandRandomFn& nextRandom) {
+    if (in.maxExpansions <= 0)
+        return {};
+    Pe32AiStandSearchState state;
+    // Allow up to in.maxExpansions full node pops in single-shot mode.
+    std::int32_t budget = in.maxExpansions + 1;
+    auto res = pe32AiAdvanceSpellCastStand(
+        state, in, budget, canCastFrom, expandNeighbors, nextRandom);
+    if (res.paused && state.hasBest) {
+        // Single-shot callers still receive the best castable stand found within budget.
+        res.paused = false;
+        populateCompletedStandResult(state, res.expanded, res);
+    }
     return res;
 }
 

@@ -136,16 +136,19 @@ void chooseOwnerMergePartner(const Continuation &c, NativeOwnerSources &s,
   };
   const auto *current = findSourcePlanner(s, v.source);
   const auto from = points(*current);
+  const unsigned maxMembers = s.expandedPool ? 125u : 3u;
+  const unsigned mergeCap = s.expandedPool ? 6u : 3u;
   for (auto id : s.storage.manager.nodes) {
     const auto *p = findSourcePlanner(s, id);
     if (p && id != v.source && p->owner == current->owner &&
         !p->members.empty() &&
         (!c.native.wizards ||
-         p->members.size() + current->members.size() <= 3) &&
+         p->members.size() + current->members.size() <= mergeCap) &&
         !(strategic && strategic->blocksMergePartner &&
           strategic->blocksMergePartner(id, p->owner, p->members)))
       choices.push_back(
-          {id, model::ownerSourceDistance(from, points(*p), c.world.dimensions)});
+          {id, model::ownerSourceDistance(from, points(*p), c.world.dimensions,
+                                          maxMembers)});
   }
   auto selected = model::chooseOwnerMergeCandidate(std::move(choices), random);
   v.hasOther = selected.has_value();
@@ -211,7 +214,8 @@ unsigned applyOwnerSourceTopologyChange(
       retireOwnerSourceTask(s, task, mixed, strategic);
     ++s.merges;
   } else if (winner == 4) {
-    const auto retained = model::ownerSourceSplitMembers(input);
+    const unsigned maxMembers = s.expandedPool ? 125u : 3u;
+    const auto retained = model::ownerSourceSplitMembers(input, maxMembers);
     std::vector<unsigned> moved;
     for (auto id : storage.manager.nodes) {
       const auto actor = storage.sources.graph[id].actor;
@@ -272,7 +276,8 @@ void commitAutomaticSourceDecision(
       members.insert(members.end(), v.inputs.otherMembers.begin(),
                      v.inputs.otherMembers.end());
     else if (winner == 4)
-      members = model::ownerSourceSplitMembers(v.inputs);
+      members = model::ownerSourceSplitMembers(
+          v.inputs, s.expandedPool ? 125u : 3u);
     const auto cands =
         strategic->evaluateCandidates(v.scratch.owner, members, true);
     for (const auto &cand : cands) {
@@ -385,9 +390,15 @@ void automatic(Continuation &c, const NativeCreatureProfile &profile,
                                        members, rootSource, bias, old,
                                        rejectOne, b);
   };
+  const unsigned maxMembers = s.expandedPool ? 125u : 3u;
+  const bool continueToSplitAfterMerge =
+      s.expandedPool && !replanDetachedSource && !v.inputs.splitFirst &&
+      v.inputs.members.size() >= 2u && s.splitReplanRoot != v.source &&
+      (!c.native.wizards || c.native.mixedSourceSplits) &&
+      s.storage.pending.wizard.size() < 3 && s.storage.pending.other.size() < 3;
   const bool done = model::advanceOwnerSourceDecision(
       v.decision, v.scratch.selection, v.inputs, budget,
-      s.storage.sources.random, lower);
+      s.storage.sources.random, lower, maxMembers, continueToSplitAfterMerge);
   if (!done)
     return;
   commitAutomaticSourceDecision(c, s, v, replanDetachedSource, strategic);
@@ -458,20 +469,21 @@ void validateNativeOwnerSources(const Continuation &c, bool advancing) {
   }
   if (s.search) {
     const auto &v = *s.search;
+    const unsigned maxMerged = s.expandedPool ? 125u : (s.driver ? 8u : 2u);
+    const unsigned decisionCap = s.expandedPool ? 125u : 3u;
     model::validateOwnerSourceDecision(v.decision);
-    model::validateOwnerSourceDecisionInputs(v.inputs);
+    model::validateOwnerSourceDecisionInputs(v.inputs, decisionCap);
     auto expected = v.inputs.members;
     if (v.decision.stage == 2)
       expected.insert(expected.end(), v.inputs.otherMembers.begin(),
                       v.inputs.otherMembers.end());
-    if (v.decision.stage == 4)
-      expected = model::ownerSourceSplitMembers(v.inputs);
+    else if (v.decision.stage == 4)
+      expected = model::ownerSourceSplitMembers(v.inputs, decisionCap);
     need((v.decision.stage == 0 || v.decision.stage == 2 ||
           v.decision.stage == 4) &&
              v.scratch.members == expected && v.scratch.random == random &&
              v.scratch.selection.weighted == v.inputs.weighted,
          "automatic source proposal continuation");
-    const unsigned maxMerged = s.expandedPool ? 125u : (s.driver ? 8u : 2u);
     need(!v.decision.reset && v.decision.stage < 5 &&
              !v.inputs.members.empty() &&
              v.inputs.members.size() + v.inputs.otherMembers.size() <=

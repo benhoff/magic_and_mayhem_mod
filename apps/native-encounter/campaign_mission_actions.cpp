@@ -145,6 +145,8 @@ void CampaignMissionSession::applyScriptedWizardCast(
               ? int(profile_.native.types[wiz.ai.type].scalar.type_3c)
               : 720;
       sin.wrapXY = false;
+      auto standRng = cs::model::seedRandom(
+          (actor->slot * 2654435761u) ^ (spell * 40503u) ^ cont.native.tick);
       const auto res = game::pe32AiFindSpellCastStand(
           sin,
           [&](game::Pe32AiGridCell cand) {
@@ -174,7 +176,8 @@ void CampaignMissionSession::applyScriptedWizardCast(
                 }
               }
             }
-          });
+          },
+          [&]() { return cs::model::nextRandom(standRng); });
       if (res.found) {
         standCell = cs::model::Cell{res.stand.x, res.stand.y, res.stand.z};
         travelTicks = res.travelTicks;

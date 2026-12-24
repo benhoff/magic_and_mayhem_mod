@@ -9,6 +9,7 @@
 #include "../apps/native-encounter/strategic_ai.hpp"
 #include "../reconstruction/rendering/actor_ownership.hpp"
 #include "../game/persistence/snapshot.hpp"
+#include "../game/simulation/pe32_spell_ai_scoring.hpp"
 #include "../game/simulation/pe32_spell_handlers.hpp"
 #include <algorithm>
 #include <cmath>
@@ -6867,6 +6868,154 @@ void testCombatAiAndPlacementBatchParity(const std::filesystem::path &install) {
   }
 }
 
+// 37. Multi-Tick Resumable SpellStandSearch (0x0042ed60) & Owner::PlanAndCommitTask (0x00423590)
+void testResumableStandSearchAndPlanCommitParity(const std::filesystem::path &) {
+  // 1. 0x0042ed60 (#43 G01/G03/G04/G05/G07): multi-tick budget-paused Dijkstra stand search
+  //    with non-pop pause, R250 swap-pop neighbor shuffle, relaxation-time canCastFrom,
+  //    open.top().cost < bestCost optimality bound, and predecessor path reconstruction.
+  {
+    game::Pe32AiStandSearchInput in{};
+    in.start = {5, 5, 4};
+    in.mapWidth = 16;
+    in.mapHeight = 16;
+    in.mapDepth = 8;
+    in.maxExpansions = 100;
+    in.maxRadiusTiles = 5;
+    in.motionSpeed = 720;
+    in.wrapXY = false;
+
+    // Two castable stands:
+    //   - (7, 6, 4) reached via diagonal (14) + ortho (10) + ortho (10) = 34 (or 10+14 = 24? Let's place it at (7, 7, 4): 14+14 = 28)
+    //   - (7, 5, 4) reached via 2 ortho steps (10 + 10 = 20) — strictly cheaper!
+    // Put a wall at (6, 5, 4) so (7, 5, 4) requires going around or make (8, 5, 4) cost 30 vs (7, 7, 4) cost 28.
+    // Even cleaner: castable at (7, 7, 4) (cost 28 via 2 diagonals) AND (8, 5, 4) (cost 30 via 3 ortho),
+    // with budget = 2 per slice so multiple slices must pause WITHOUT popping the top node!
+    auto canCast = [](game::Pe32AiGridCell p) {
+      return (p.x == 7 && p.y == 7 && p.z == 4) ||
+             (p.x == 8 && p.y == 5 && p.z == 4);
+    };
+    auto expand = [](game::Pe32AiGridCell from,
+                     std::vector<game::Pe32AiStandNeighbor> &out) {
+      constexpr int kDirs[8][3] = {
+          {0, -1, 10}, {1, 0, 10}, {0, 1, 10}, {-1, 0, 10},
+          {1, -1, 14}, {1, 1, 14}, {-1, 1, 14}, {-1, -1, 14}};
+      for (const auto &d : kDirs) {
+        const int nx = from.x + d[0], ny = from.y + d[1];
+        if (nx >= 0 && nx < 16 && ny >= 0 && ny < 16)
+          out.push_back({{nx, ny, from.z}, d[2]});
+      }
+    };
+
+    game::Pe32AiStandSearchState state;
+    auto rng = m::seedRandom(0x0042ed60u);
+    auto nextRng = [&]() { return m::nextRandom(rng); };
+
+    // Slice 1: budget = 1 expands start (5,5,4) and immediately pauses WITHOUT popping start!
+    std::int32_t b1 = 1;
+    const auto r1 = game::pe32AiAdvanceSpellCastStand(state, in, b1, canCast, expand, nextRng);
+    require(r1.paused && !r1.found && state.initialized && !state.open.empty() &&
+                state.open.top().cell.x == 5 && state.open.top().cell.y == 5,
+            "0x0042ef50 G04: budget=1 slice must pause without popping open.top()");
+
+    // Resume across small budget=3 slices until complete!
+    int slices = 1;
+    game::Pe32AiStandSearchResult finalRes{};
+    while (slices < 64) {
+      std::int32_t b = 3;
+      finalRes = game::pe32AiAdvanceSpellCastStand(state, in, b, canCast, expand, nextRng);
+      ++slices;
+      if (!finalRes.paused)
+        break;
+    }
+    require(!finalRes.paused && finalRes.found && !state.initialized && slices >= 3,
+            "0x0042ed70 G01: multi-slice stand search must resume across ticks and complete");
+    require(finalRes.stand.x == 7 && finalRes.stand.y == 7 && finalRes.stand.z == 4 &&
+                finalRes.travelCost == 28,
+            "0x0042ee8c G03: optimality bound must return strictly cheaper stand (cost 28 < 30)");
+    require(finalRes.path.size() == 3u &&
+                finalRes.path.front().x == 5 && finalRes.path.front().y == 5 &&
+                finalRes.path.back().x == 7 && finalRes.path.back().y == 7,
+            "0x0042f127 G07: completed stand search must reconstruct exact start->stand path");
+
+    // Verify deterministic R250 shuffle reproducibility (G05).
+    game::Pe32AiStandSearchState state2;
+    auto rng2 = m::seedRandom(0x0042ed60u);
+    std::int32_t bFull = 200;
+    const auto singleRes = game::pe32AiAdvanceSpellCastStand(
+        state2, in, bFull, canCast, expand, [&]() { return m::nextRandom(rng2); });
+    require(singleRes.found && singleRes.stand.x == finalRes.stand.x &&
+                singleRes.stand.y == finalRes.stand.y &&
+                singleRes.travelCost == finalRes.travelCost &&
+                singleRes.path.size() == finalRes.path.size(),
+            "0x0042ef77 G05: multi-slice resumed R250 search must match single-slice result");
+  }
+
+  // 2. 0x00423590 (#08 G02/G03/G04/G05): full 5-phase multi-tick Owner::PlanAndCommitTask
+  //    across an expanded 4-member squad + 2-member merge partner, pausing mid-sweep on budget,
+  //    completing stages 0 -> 1/2 -> 3/4 -> 5, and directly installing when previous == nullptr.
+  {
+    m::OwnerSourceDecision decision{};
+    m::OwnerTaskSelection sel{};
+    m::OwnerSourceDecisionInputs in{};
+    in.members = {0u, 1u, 2u, 3u};
+    in.speeds = {10, 40, 20, 30};
+    in.otherMembers = {4u, 5u};
+    in.splitFirst = false;
+    in.weighted = false;
+
+    const auto splitKept = m::ownerSourceSplitMembers(in, 125u);
+    require(splitKept.size() == 2u && splitKept[0] == 1u && splitKept[1] == 3u,
+            "0x00423590: 4-member speed split must keep top ceil(4/2)=2 fastest members {1, 3}");
+
+    auto rng = m::seedRandom(0x00423590u);
+    std::vector<std::size_t> visitedSizes;
+    m::OwnerSourceDecisionServices svcs{};
+    svcs.select = [&](const std::vector<unsigned> &members, bool, float bias,
+                      const m::OwnerPreviousTask *, bool, int &budget) -> bool {
+      --budget;
+      visitedSizes.push_back(members.size());
+      sel.reset = true;
+      // Score: stage 0 (4 members) = 0.2, stage 2 (6 members) = 0.4 + bias, stage 4 (2 members) = 0.85
+      const float cand = (members.size() == 2u) ? 0.85f
+                         : (members.size() == 6u) ? (0.4f + bias)
+                                                  : 0.2f;
+      if (cand > sel.value) {
+        sel.value = cand;
+        return true;
+      }
+      return false;
+    };
+
+    // Advance across small slices: tick 0 (budget=1) pauses without advancing stage 0,
+    // subsequent budget=2 slices advance 0 -> 1/2 -> 3/4 -> 5 cleanly (G02/G03/G04).
+    bool done = false;
+    int ticks = 0;
+    while (!done && ticks < 16) {
+      int budget = (ticks == 0) ? 1 : 2;
+      done = m::advanceOwnerSourceDecision(
+          decision, sel, in, budget, rng, svcs,
+          /*maxMembers=*/125u, /*continueToSplitAfterMerge=*/true);
+      if (ticks == 0) {
+        require(!done && decision.stage == 0u,
+                "0x00423590: budget exhaustion on stage 0 must pause without advancing stage");
+      }
+      ++ticks;
+    }
+    require(done && decision.stage == 5u && ticks >= 3,
+            "0x0042363f/0x00423a86 G02/G03: 5-phase sweep must resume across ticks to stage 5");
+    require(visitedSizes.size() >= 3u &&
+                std::find(visitedSizes.begin(), visitedSizes.end(), 4u) != visitedSizes.end() &&
+                std::find(visitedSizes.begin(), visitedSizes.end(), 6u) != visitedSizes.end() &&
+                std::find(visitedSizes.begin(), visitedSizes.end(), 2u) != visitedSizes.end(),
+            "0x00423a8f G04: 5-phase sweep must evaluate current (4), merged (6), and split (2) proposals");
+    require(decision.winner == 4,
+            "0x00423590: highest-scoring stage 4 split proposal must win across all 5 phases");
+    const m::OwnerReplacementPolicy policy{};
+    require(m::replaceOwnerSourceTask(sel.value - decision.winningBias, nullptr, 100, policy),
+            "0x00425a75 G05: absent previous task must directly admit winning proposal install");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -6916,7 +7065,8 @@ int main(int argc, char **argv) try {
   run("CastAdmissibilityAndCombatTailsParity", testCastAdmissibilityAndCombatTailsParity);
   run("Batches123LiveParity", testBatches123LiveParity);
   run("CombatAiAndPlacementBatchParity", testCombatAiAndPlacementBatchParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 36 parity suites passed\n";
+  run("ResumableStandSearchAndPlanCommitParity", testResumableStandSearchAndPlanCommitParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 37 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

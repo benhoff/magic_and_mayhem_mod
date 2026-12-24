@@ -4,7 +4,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <initializer_list>
+#include <limits>
+#include <queue>
+#include <unordered_map>
 #include <vector>
 
 namespace mnm::game {
@@ -374,22 +378,99 @@ struct Pe32AiStandSearchInput {
     bool wrapXY = true;
 };
 
+struct Pe32AiStandOpenNode {
+    std::int32_t cost = 0;
+    std::uint64_t seq = 0u;
+    std::uint64_t key = 0u;
+    Pe32AiGridCell cell{};
+    bool operator>(const Pe32AiStandOpenNode& o) const noexcept {
+        if (cost != o.cost)
+            return cost > o.cost;
+        return seq > o.seq;
+    }
+};
+
+struct Pe32AiStandNodeRecord {
+    std::int32_t cost = std::numeric_limits<std::int32_t>::max();
+    Pe32AiGridCell cell{};
+    std::uint64_t predecessor = 0u;
+    bool hasPredecessor = false;
+};
+
+// Exact Chaos.exe 0x0042ED60 multi-tick resumable stand-search context.
+struct Pe32AiStandSearchState {
+    bool initialized = false;
+    Pe32AiGridCell start{};
+    std::uint64_t startKey = 0u;
+    std::int32_t mapWidth = 0;
+    std::int32_t mapHeight = 0;
+    std::int32_t mapDepth = 0;
+    std::int32_t maxRadiusTiles = 6;
+    std::int32_t motionSpeed = 720;
+    bool wrapXY = true;
+    std::priority_queue<Pe32AiStandOpenNode, std::vector<Pe32AiStandOpenNode>,
+                        std::greater<Pe32AiStandOpenNode>>
+        open;
+    std::unordered_map<std::uint64_t, Pe32AiStandNodeRecord> records;
+    std::uint64_t nextSeq = 0u;
+    bool hasBest = false;
+    std::int32_t bestCost = std::numeric_limits<std::int32_t>::max();
+    std::uint64_t bestKey = 0u;
+    Pe32AiGridCell bestCell{};
+    std::int32_t totalExpanded = 0;
+
+    void reset() noexcept {
+        initialized = false;
+        start = {};
+        startKey = 0u;
+        while (!open.empty())
+            open.pop();
+        records.clear();
+        nextSeq = 0u;
+        hasBest = false;
+        bestCost = std::numeric_limits<std::int32_t>::max();
+        bestKey = 0u;
+        bestCell = {};
+        totalExpanded = 0;
+    }
+};
+
 struct Pe32AiStandSearchResult {
     bool found = false;
+    bool paused = false; // Exact 0x0042EF50 -> 0x0042F1B4 budget pause without popping top
     Pe32AiGridCell stand{};
     std::int32_t travelCost = 0;
     std::int32_t travelTicks = 0;
     std::int32_t expanded = 0;
+    std::vector<Pe32AiGridCell> path; // Reconstructed path start -> stand (0x0042F127..0x0042F1B2)
 };
 
 using Pe32AiStandCanCastFn = std::function<bool(Pe32AiGridCell stand)>;
 using Pe32AiStandNeighborsFn =
     std::function<void(Pe32AiGridCell from, std::vector<Pe32AiStandNeighbor>& out)>;
+using Pe32AiStandRandomFn = std::function<std::uint32_t()>;
+
+// Exact Chaos.exe 0x0042ED60 (SpellStandSearch::Advance):
+//   - G01 (0x0042ED70): init vs resume via state.initialized
+//   - G02 (0x0042EE59): start-cell fast castable check (bestCost = 0)
+//   - G03 (0x0042EE8C): open.top().cost < bestCost optimality bound
+//   - G04 (0x0042EF50): budget <= 0 after expand pauses WITHOUT popping open.top()
+//   - G05 (0x0042EF77): R250 (rng() & 0x7fffffff) % n swap-pop neighbor shuffle
+//   - G06 (0x0042F01B): strict < Dijkstra relaxation with predecessor tracking
+//   - G07 (0x0042F077): relaxation-time canCastFrom + predecessor path reconstruction
+Pe32AiStandSearchResult pe32AiAdvanceSpellCastStand(
+    Pe32AiStandSearchState& state,
+    const Pe32AiStandSearchInput& in,
+    std::int32_t& budget,
+    const Pe32AiStandCanCastFn& canCastFrom,
+    const Pe32AiStandNeighborsFn& expandNeighbors,
+    const Pe32AiStandRandomFn& nextRandom = {});
 
 Pe32AiStandSearchResult pe32AiFindSpellCastStand(
     const Pe32AiStandSearchInput& in,
     const Pe32AiStandCanCastFn& canCastFrom,
-    const Pe32AiStandNeighborsFn& expandNeighbors);
+    const Pe32AiStandNeighborsFn& expandNeighbors,
+    const Pe32AiStandRandomFn& nextRandom = {});
 
 // ---------------------------------------------------------------------------
 // 8. PE32 Brain1 Kind 59 Mana Reserve (vtable 0x005C550C, factory[52]:

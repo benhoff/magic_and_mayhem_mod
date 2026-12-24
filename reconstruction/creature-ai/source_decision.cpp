@@ -13,8 +13,10 @@ void validateOwnerSourceDecision(const OwnerSourceDecision &s) {
     throw std::invalid_argument("source decision state");
 }
 std::vector<unsigned>
-ownerSourceSplitMembers(const OwnerSourceDecisionInputs &i) {
-  if (i.members.size() < 2 || i.members.size() > 3 ||
+ownerSourceSplitMembers(const OwnerSourceDecisionInputs &i,
+                        unsigned maxMembers) {
+  const unsigned cap = std::clamp(maxMembers, 3u, 125u);
+  if (i.members.size() < 2 || i.members.size() > cap ||
       i.speeds.size() != i.members.size())
     throw std::invalid_argument("source decision partition domain");
   // 423590 inserts speed->traversal-index into a unique-key tree. Equal
@@ -34,10 +36,12 @@ ownerSourceSplitMembers(const OwnerSourceDecisionInputs &i) {
     out.push_back(i.members[j]);
   return out;
 }
-void validateOwnerSourceDecisionInputs(const OwnerSourceDecisionInputs &i) {
+void validateOwnerSourceDecisionInputs(const OwnerSourceDecisionInputs &i,
+                                       unsigned maxMembers) {
+  const unsigned cap = std::clamp(maxMembers, 3u, 125u);
   std::set<unsigned> unique(i.members.begin(), i.members.end());
   unique.insert(i.otherMembers.begin(), i.otherMembers.end());
-  if (i.members.empty() || i.members.size() + i.otherMembers.size() > 3 ||
+  if (i.members.empty() || i.members.size() + i.otherMembers.size() > cap ||
       i.members.size() != i.speeds.size() ||
       unique.size() != i.members.size() + i.otherMembers.size() ||
       (i.otherTask && i.otherMembers.empty()))
@@ -45,8 +49,10 @@ void validateOwnerSourceDecisionInputs(const OwnerSourceDecisionInputs &i) {
   if (i.otherTask)
     validateOwnerPreviousTask(*i.otherTask);
 }
-Cell ownerSourceCenter(const std::vector<Cell> &points, Extent d) {
-  if (points.empty() || points.size() > 3 || d.x < 1 || d.y < 1 || d.z < 1 ||
+Cell ownerSourceCenter(const std::vector<Cell> &points, Extent d,
+                       unsigned maxMembers) {
+  const unsigned cap = std::clamp(maxMembers, 3u, 125u);
+  if (points.empty() || points.size() > cap || d.x < 1 || d.y < 1 || d.z < 1 ||
       d.x > 1024 || d.y > 1024 || d.z > 1024)
     throw std::invalid_argument("source center domain");
   Cell out{};
@@ -62,8 +68,9 @@ Cell ownerSourceCenter(const std::vector<Cell> &points, Extent d) {
   return out;
 }
 int ownerSourceDistance(const std::vector<Cell> &a, const std::vector<Cell> &b,
-                        Extent d) {
-  const auto x = ownerSourceCenter(a, d), y = ownerSourceCenter(b, d);
+                        Extent d, unsigned maxMembers) {
+  const auto x = ownerSourceCenter(a, d, maxMembers),
+             y = ownerSourceCenter(b, d, maxMembers);
   int dx = std::abs(x.x - y.x), dy = std::abs(x.y - y.y), dz = x.z - y.z;
   dx = std::min(dx, d.x - dx);
   dy = std::min(dy, d.y - dy);
@@ -128,9 +135,11 @@ chooseOwnerMergeCandidate(std::vector<OwnerMergeCandidate> candidates,
 bool advanceOwnerSourceDecision(OwnerSourceDecision &s, OwnerTaskSelection &q,
                                 const OwnerSourceDecisionInputs &i, int &budget,
                                 RandomState &random,
-                                const OwnerSourceDecisionServices &services) {
+                                const OwnerSourceDecisionServices &services,
+                                unsigned maxMembers,
+                                bool continueToSplitAfterMerge) {
   validateOwnerSourceDecision(s);
-  validateOwnerSourceDecisionInputs(i);
+  validateOwnerSourceDecisionInputs(i, maxMembers);
   if (!services.select || budget < 0)
     throw std::invalid_argument("source decision services/budget");
   if (s.reset) {
@@ -145,7 +154,7 @@ bool advanceOwnerSourceDecision(OwnerSourceDecision &s, OwnerTaskSelection &q,
       if (services.chooseOther)
         services.chooseOther(random);
       if (i.otherMembers.empty()) {
-        s.stage = 5;
+        s.stage = (continueToSplitAfterMerge && i.members.size() >= 2) ? 3 : 5;
         continue;
       }
       // Partial shuffle consumes one draw even for the sole merge candidate.
@@ -169,7 +178,7 @@ bool advanceOwnerSourceDecision(OwnerSourceDecision &s, OwnerTaskSelection &q,
                      i.otherMembers.end());
       old = i.otherTask ? &*i.otherTask : nullptr;
     } else if (s.stage == 4)
-      members = ownerSourceSplitMembers(i);
+      members = ownerSourceSplitMembers(i, maxMembers);
     const bool changed =
         services.select(members, true, s.bias, old, s.stage == 2, budget);
     if (changed) {
@@ -185,7 +194,7 @@ bool advanceOwnerSourceDecision(OwnerSourceDecision &s, OwnerTaskSelection &q,
     if (s.stage == 0)
       s.stage = 1;
     else if (s.stage == 2)
-      s.stage = 5;
+      s.stage = (continueToSplitAfterMerge && i.members.size() >= 2) ? 3 : 5;
     else
       s.stage = 5;
   }

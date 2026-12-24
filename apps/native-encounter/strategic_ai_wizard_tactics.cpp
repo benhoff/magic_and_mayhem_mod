@@ -1758,10 +1758,59 @@ ResolvedStand WizardTacticalContext::resolveSpellStand(
     }
   };
 
-  const auto res = game::pe32AiFindSpellCastStand(sin, canCastFrom, expandNeighbors);
+  // Exact Chaos.exe 0x0042ed60 (1-2KB #43 G01/G03/G04/G05/G07):
+  // Multi-tick resumable stand search with R250 swap-pop neighbor shuffle,
+  // relaxation-time canCastFrom, open-top optimality bound, non-pop budget pause,
+  // and predecessor path reconstruction.
+  struct ResumableStandSlot {
+    std::array<std::uint32_t, 2> stamp{};
+    unsigned tick = 0u;
+    unsigned spell = 0u;
+    unsigned targetSlot = UINT32_MAX;
+    m::Cell start{};
+    m::Cell aim{};
+    bool requireClearShot = false;
+    unsigned minSelfSafetyRadius = 0u;
+    game::Pe32AiStandSearchState state;
+    m::RandomState rng{};
+  };
+  static thread_local std::unordered_map<unsigned, ResumableStandSlot> sResumableSlots;
+  auto &slot = sResumableSlots[v.actor];
+  const bool canResume =
+      slot.state.initialized &&
+      slot.stamp == c.native.profileStamp &&
+      c.native.tick > slot.tick && c.native.tick <= slot.tick + 4u &&
+      slot.spell == spell && slot.targetSlot == targetSlot &&
+      slot.start == wizard.ai.position && slot.aim == aimCell &&
+      slot.requireClearShot == requireClearShot &&
+      slot.minSelfSafetyRadius == minSelfSafetyRadius;
+  if (!canResume) {
+    slot.state.reset();
+    slot.stamp = c.native.profileStamp;
+    slot.spell = spell;
+    slot.targetSlot = targetSlot;
+    slot.start = wizard.ai.position;
+    slot.aim = aimCell;
+    slot.requireClearShot = requireClearShot;
+    slot.minSelfSafetyRadius = minSelfSafetyRadius;
+    const std::uint32_t seed =
+        (v.actor * 2654435761u) ^ (spell * 40503u) ^ (targetSlot * 1140071481u) ^
+        std::uint32_t((wizard.ai.position.z * dims.y + wizard.ai.position.y) * dims.x +
+                      wizard.ai.position.x);
+    slot.rng = m::seedRandom(seed);
+  }
+  slot.tick = c.native.tick;
+  std::int32_t sliceBudget = cappedGrant;
+  const auto res = game::pe32AiAdvanceSpellCastStand(
+      slot.state, sin, sliceBudget, canCastFrom, expandNeighbors,
+      [&]() { return m::nextRandom(slot.rng); });
   standSearchBudget = std::max(0, standSearchBudget - res.expanded);
   if (res.expanded > 0)
     brainCostUnits += (res.expanded + 5) / 6; // Exact 0x0042efaa (~6 expansions/unit, 40/tick)
+  if (res.paused) {
+    // Keep slot.state.initialized == true to resume on the next tick from the unpopped top node.
+    return {};
+  }
   if (!res.found)
     return {};
   return {true, m::Cell{res.stand.x, res.stand.y, res.stand.z}, res.travelTicks};
