@@ -1,6 +1,8 @@
 #include "campaign_mission_internal.hpp"
 #include "../command-session/native_geometry.hpp"
+#include "../command-session/native_regional.hpp"
 #include "../../reconstruction/animation/controller.hpp"
+#include "../../reconstruction/creature-ai/regional_navigation.hpp"
 #include "species.hpp"
 #include <algorithm>
 #include <cmath>
@@ -549,14 +551,22 @@ void CampaignMissionSession::populateMpsWanderingCreatures(cs::model::RandomStat
       actor.chosenDestination = *stand;
       actor.ai.home = *stand;
       if (!cont.native.regions.empty()) {
-        int bestReg = -1;
-        int bestDist = INT32_MAX;
-        for (std::size_t ri = 0; ri < cont.native.regions.size(); ++ri) {
-          const int d = cs::model::creatureDistance(*stand, cont.native.regions[ri].position,
-                                                    cont.world.dimensions);
-          if (d < bestDist) {
-            bestDist = d;
-            bestReg = int(ri);
+        // Exact Chaos.exe 0x0053d7d0 (lookupNavigationRegion): prefer a
+        // line-of-sight or bounded-route connected region before min-distance fallback.
+        const auto regQuery = cs::nativeRegionalQuery(geom, actor, {actor.ai.slot, actor.ai.owner, 0, 0});
+        const auto regServices = cs::nativeRegionalServices(cont, profile_.native, geom, actor);
+        int bestReg = cs::model::lookupNavigationRegion(
+            cont.native.regions, *stand, regQuery, cont.world.dimensions,
+            profile_.native.boundary, 0, 0, regServices);
+        if (bestReg < 0) {
+          int bestDist = INT32_MAX;
+          for (std::size_t ri = 0; ri < cont.native.regions.size(); ++ri) {
+            const int d = cs::model::creatureDistance(*stand, cont.native.regions[ri].position,
+                                                      cont.world.dimensions);
+            if (d < bestDist) {
+              bestDist = d;
+              bestReg = int(ri);
+            }
           }
         }
         actor.region = bestReg;

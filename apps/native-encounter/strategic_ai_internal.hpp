@@ -305,7 +305,8 @@ game::AiWizardArmySnapshot buildAiArmySnapshot(
 // Implemented in strategic_ai_candidates.cpp
 std::vector<cs::NativeStrategicCandidate> evaluateStrategicCandidatesForMembers(
     cs::Continuation &c, const Profile &profile, unsigned owner,
-    const std::vector<unsigned> &members, bool wizardOnly);
+    const std::vector<unsigned> &members, bool wizardOnly,
+    bool allowPassive = false);
 
 // Shared tactical wizard spell evaluation context
 // (implemented in strategic_ai_wizard_tactics.cpp, offense in strategic_ai_wizard_offense.cpp)

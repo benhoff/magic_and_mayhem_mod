@@ -17,6 +17,7 @@ struct SpecialSummonSelection {
   unsigned speciesType = 0u;
   bool prefersCorpse = false;
   int lifespanTicks = 0;
+  bool cloneWizard = false;
 };
 
 using SpecialSummonSelectFn = SpecialSummonSelection (*)(
@@ -29,11 +30,14 @@ SpecialSummonSelection selectIllusionSpecies(cs::Continuation &c,
                                              unsigned target) {
   if (target >= c.world.creatures.size() || !living(c.world.creatures.at(target)))
     return {};
-  const unsigned targetSpecies = c.world.creatures.at(target).ai.type;
-  const unsigned chosen = profile.dynamicSpecies.count(targetSpecies) != 0
-                              ? targetSpecies
-                              : profile.dynamicSpecies.begin()->first;
-  return {true, chosen, false, int(pe32SpellDescriptor(86u).defaultDuration)};
+  const auto &tgt = c.world.creatures.at(target);
+  const unsigned targetSpecies = tgt.ai.type;
+  if (profile.dynamicSpecies.count(targetSpecies) != 0)
+    return {true, targetSpecies, false, int(pe32SpellDescriptor(86u).defaultDuration), false};
+  if (m::isWizardKind(tgt.ai.kind))
+    return {true, targetSpecies, false, int(pe32SpellDescriptor(86u).defaultDuration), true};
+  return {true, profile.dynamicSpecies.begin()->first, false,
+          int(pe32SpellDescriptor(86u).defaultDuration), false};
 }
 
 SpecialSummonSelection selectRaiseDeadSpecies(cs::Continuation &c,
@@ -1410,7 +1414,14 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
     if (!sel.valid)
       return false;
   }
-  const auto &sp = profile.dynamicSpecies.at(sel.speciesType);
+  const LoadedSpecies *spPtr =
+      sel.cloneWizard ? nullptr : &profile.dynamicSpecies.at(sel.speciesType);
+  const auto *origWizard =
+      (sel.cloneWizard && target < c.world.creatures.size())
+          ? &c.world.creatures.at(target)
+          : nullptr;
+  if (!spPtr && !origWizard)
+    return false;
   auto at = std::find_if(c.world.creatures.begin(), c.world.creatures.end(),
                          [&](const auto &a) {
                            return cs::nativeWorldSummonAvailable(c, a.ai.slot);
@@ -1420,12 +1431,21 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
   const unsigned slot = at->ai.slot;
   const auto savedDormant = *at;
   at->ai.slot = slot;
-  at->ai.type = sp.type;
-  at->ai.kind = 1;
-  at->ai.owner = owner;
-  at->width = unsigned(sp.nativeType.width);
-  at->height = unsigned(sp.nativeType.height);
-  at->movementKind = unsigned(sp.nativeType.movementKind);
+  if (spPtr) {
+    at->ai.type = spPtr->type;
+    at->ai.kind = 1;
+    at->ai.owner = owner;
+    at->width = unsigned(spPtr->nativeType.width);
+    at->height = unsigned(spPtr->nativeType.height);
+    at->movementKind = unsigned(spPtr->nativeType.movementKind);
+  } else {
+    at->ai.type = origWizard->ai.type;
+    at->ai.kind = origWizard->ai.kind;
+    at->ai.owner = owner;
+    at->width = origWizard->width;
+    at->height = origWizard->height;
+    at->movementKind = origWizard->movementKind;
+  }
   std::optional<m::Cell> consumedCorpseCell;
   m::Cell spawnAnchor = aim;
   if (sel.prefersCorpse) {
@@ -1452,7 +1472,7 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
     game::Pe32NearestPlacementInput pin{};
     pin.anchor = {spawnAnchor.x, spawnAnchor.y, spawnAnchor.z};
     pin.speciesId = int(at->ai.type);
-    pin.canFly = at->ai.flying != 0u || sp.canFly;
+    pin.canFly = at->ai.flying != 0u || (spPtr && spPtr->canFly);
     pin.movementKind = int(at->movementKind);
     pin.waterLevel = int(profile.waterLevel);
     pin.mapWidthTiles = d.x;
@@ -1478,10 +1498,37 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
   if (consumedCorpseCell)
     consumeRegisteredCorpse(c, *consumedCorpseCell, &commands);
   cs::reuseNativeWorldSummon(c, profile.initial, slot);
-  applyLoadedSpeciesToActor(c, slot, owner, sp);
+  if (spPtr) {
+    applyLoadedSpeciesToActor(c, slot, owner, *spPtr);
+  } else {
+    auto &clone = c.world.creatures.at(slot);
+    const auto &src = c.world.creatures.at(target);
+    clone.ai.type = src.ai.type;
+    clone.ai.kind = src.ai.kind;
+    clone.ai.owner = owner;
+    clone.width = src.width;
+    clone.height = src.height;
+    clone.movementKind = src.movementKind;
+    clone.aimXY = src.aimXY;
+    clone.aimZ = src.aimZ;
+    clone.ai.health = src.ai.health;
+    clone.ai.maximumHealth = src.ai.maximumHealth;
+    clone.ai.bravery = src.ai.bravery;
+    clone.intelligence = src.intelligence;
+    clone.ai.hth = src.ai.hth;
+    clone.ai.enemyRadius = src.ai.enemyRadius;
+    clone.ai.allyRadius = src.ai.allyRadius;
+    clone.ai.retaliateThreshold = src.ai.retaliateThreshold;
+    clone.block7c = 1u;
+  }
   at = c.world.creatures.begin() + std::ptrdiff_t(slot);
   if (c.native.ownerVisibility) {
-    c.native.ownerVisibility->definitions.at(slot) = sp.sight;
+    if (spPtr) {
+      c.native.ownerVisibility->definitions.at(slot) = spPtr->sight;
+    } else if (target < c.native.ownerVisibility->definitions.size()) {
+      c.native.ownerVisibility->definitions.at(slot) =
+          c.native.ownerVisibility->definitions.at(target);
+    }
     const auto &sharing = c.native.ownerVisibility->sharing;
     const unsigned actorOwner = unsigned(owner);
     for (unsigned observer = 0; observer < 8; ++observer) {
@@ -1492,15 +1539,18 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
               : 0;
     }
   }
+  const bool isWizardClone = m::isWizardKind(at->ai.kind);
   if (c.native.worldSummonGenerations)
-    c.native.worldSummonGenerations->at(slot) = c.generations.at(slot);
-  resetCombatSlot(c, slot, sp.maximumHealth);
+    c.native.worldSummonGenerations->at(slot) =
+        isWizardClone ? 0u : c.generations.at(slot);
+  resetCombatSlot(c, slot, spPtr ? spPtr->maximumHealth : at->ai.maximumHealth);
   if (sel.lifespanTicks > 0) {
     c.maintenance.at(slot).lifespan = sel.lifespanTicks;
     c.maintenance.at(slot).marker750 = 0;
   }
   at->ai.active = true;
-  s.usedSummonSlots.at(slot) = 1;
+  if (!isWizardClone)
+    s.usedSummonSlots.at(slot) = 1;
   if (!c.native.pe32PhaseSlots.empty() && slot < c.native.pe32PhaseSlots.size() &&
       c.native.pe32PhaseSlots[slot] == UINT32_MAX) {
     c.native.pe32PhaseSlots[slot] = c.native.nextPe32PhaseSlot++;

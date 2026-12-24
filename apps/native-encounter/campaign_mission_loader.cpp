@@ -175,12 +175,14 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
     profile = decodeInputs(battleBytes);
     need(profile.regionPlan.has_value(), "stitched campaign mission missing region plan");
 
-    // Index all placed section .evt files using exact solved (column, row, rotation).
+    // Index all placed section .evt/.nod files using exact solved (column, row, rotation).
     const auto bundle = loadInstalledRegionBundle(installRoot, options.realm, wantedRegionId, true);
     terrainSpriteDir = bundle.spriteDirRel;
     const auto sectionAssets = decodeRegionSectionAssets(
-        bundle.sectionMapBytes, bundle.sectionMpsBytes, bundle.sectionEvtBytes);
+        bundle.sectionMapBytes, bundle.sectionMpsBytes, bundle.sectionEvtBytes,
+        bundle.sectionNodBytes);
     areas = buildStitchedEvtAreas(*profile.regionPlan, *recipe, sectionAssets);
+    (void)applyStitchedNodNavigationGraph(profile, *profile.regionPlan, *recipe, sectionAssets);
     scriptW = profile.initial.world.dimensions.x;
     scriptH = profile.initial.world.dimensions.y;
   } else {

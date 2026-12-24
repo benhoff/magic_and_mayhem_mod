@@ -716,7 +716,8 @@ void evaluateCautiousAttack(StrategicCandidateContext &ctx) {
 
 std::vector<cs::NativeStrategicCandidate> evaluateStrategicCandidatesForMembers(
     cs::Continuation &c, const Profile &profile, unsigned owner,
-    const std::vector<unsigned> &members, bool wizardOnly) {
+    const std::vector<unsigned> &members, bool wizardOnly,
+    bool allowPassive) {
   if (!c.native.wizards || !c.native.wizards->strategic.enabled ||
       members.empty() || owner >= 8u || c.world.human.at(owner) ||
       c.environment.ownerController.at(owner) < 0)
@@ -740,11 +741,12 @@ std::vector<cs::NativeStrategicCandidate> evaluateStrategicCandidatesForMembers(
   evaluateEvadeDetection(ctx, wizardLockedInMelee);
   // Kind 12: Retreat when injured/threatened.
   evaluateRetreat(ctx, wizardLockedInMelee);
-  if (ctx.wizardOnly)
+  if (ctx.wizardOnly && !allowPassive)
     return ctx.out;
 
   // Kind 14: Guard Wizard when commander is threatened.
-  evaluateGuardWizard(ctx);
+  if (!ctx.wizardOnly)
+    evaluateGuardWizard(ctx);
   // Don't interrupt a squad actively engaged in melee for passive tasks.
   if (ctx.lead.ai.engaged || ctx.lead.ai.behavior == 3)
     return ctx.out;
@@ -756,7 +758,8 @@ std::vector<cs::NativeStrategicCandidate> evaluateStrategicCandidatesForMembers(
   // Kind 11: Scout unexplored regions when no enemies are sighted.
   evaluateScout(ctx);
   // Kind 7: Cautious Attack (Chaos.exe 0x004330c0 / 0x00433cd0).
-  evaluateCautiousAttack(ctx);
+  if (!ctx.wizardOnly)
+    evaluateCautiousAttack(ctx);
 
   return ctx.out;
 }

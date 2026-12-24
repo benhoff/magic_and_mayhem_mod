@@ -11,7 +11,7 @@ add_library(mnm-encounter-input-decoders STATIC
   ../../assets/config_loader.cpp ../../assets/packed_container.cpp ../../assets/dat.cpp
   ../../assets/wizard.cpp ../../assets/effect_animation_catalog.cpp
   ../../assets/creature_movement.cpp ../../assets/map.cpp ../../assets/mps.cpp
-  ../../assets/evt.cpp ../../assets/region_recipe.cpp ../../assets/scenario_script.cpp
+  ../../assets/evt.cpp ../../assets/nod.cpp ../../assets/region_recipe.cpp ../../assets/scenario_script.cpp
   ../../assets/encrypted_cfg_catalog.cpp ../../assets/ui_config_catalog.cpp
   ../../assets/terrain_catalog.cpp ../world-scene/map_navigation.cpp
   ../../reconstruction/rendering/terrain_map.cpp
@@ -34,6 +34,7 @@ add_library(mnm-native-encounter STATIC profile.cpp species.cpp realm_map.cpp re
   ../../reconstruction/combat/health.cpp ../../reconstruction/casting/admission.cpp
   ../../reconstruction/creature-ai/owner_campaign_summon.cpp
   ../../reconstruction/creature-ai/owner_conversion.cpp
+  ../../reconstruction/creature-ai/regional_seed_graph.cpp
   ../../reconstruction/casting/cure_effect.cpp ../../reconstruction/casting/projectile.cpp
   ../../reconstruction/rendering/effect_motion_initializer.cpp
   ../../reconstruction/rendering/effect_trajectory_initializer.cpp

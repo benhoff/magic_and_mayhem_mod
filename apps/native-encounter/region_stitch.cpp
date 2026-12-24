@@ -429,6 +429,10 @@ LoadedRegionBundle loadInstalledRegionBundle(const std::filesystem::path &instal
       if (auto evtPath = resolveCaseInsensitive(sectionDir / evtName))
         out.sectionEvtBytes[secId] = readFileBytes(*evtPath);
     }
+
+    const auto nodName = formatSectionFilename(matchedRecipe->prefix, secId, ".nod");
+    if (auto nodPath = resolveCaseInsensitive(sectionDir / nodName))
+      out.sectionNodBytes[secId] = readFileBytes(*nodPath);
   }
   return out;
 }
@@ -436,7 +440,8 @@ LoadedRegionBundle loadInstalledRegionBundle(const std::filesystem::path &instal
 std::unordered_map<unsigned, StitchedSectionAssets> decodeRegionSectionAssets(
     const std::map<unsigned, game::Bytes> &mapBlobs,
     const std::map<unsigned, game::Bytes> &mpsBlobs,
-    const std::map<unsigned, game::Bytes> &evtBlobs) {
+    const std::map<unsigned, game::Bytes> &evtBlobs,
+    const std::map<unsigned, game::Bytes> &nodBlobs) {
   std::unordered_map<unsigned, StitchedSectionAssets> out;
   for (const auto &[secId, bytes] : mapBlobs) {
     auto mapRes = assets::decodeMap(bytes);
@@ -459,6 +464,12 @@ std::unordered_map<unsigned, StitchedSectionAssets> decodeRegionSectionAssets(
       need(std::holds_alternative<assets::EvtAsset>(evtRes),
            "failed to decode section EVT asset in region stitch");
       entry.evt.emplace(std::get<assets::EvtAsset>(std::move(evtRes)));
+    }
+    if (const auto nit = nodBlobs.find(secId); nit != nodBlobs.end() && !nit->second.empty()) {
+      auto nodRes = assets::decodeNod(nit->second);
+      need(std::holds_alternative<assets::NodAsset>(nodRes),
+           "failed to decode section NOD asset in region stitch");
+      entry.nod.emplace(std::get<assets::NodAsset>(std::move(nodRes)));
     }
   }
   return out;

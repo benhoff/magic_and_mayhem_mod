@@ -1121,22 +1121,28 @@ bool ScenarioRunner::dependenciesSatisfied(const assets::ScenarioEvent& ev) cons
 
 ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
     const assets::ScenarioEvent& ev,
-    const ScenarioWorldView& world) const {
+    const ScenarioWorldView& world,
+    bool bypassCommandCadence,
+    std::optional<std::uint64_t> overrideTick) const {
     TriggerMatch fail{};
     if (!ev.valid)
         return fail;
     // Exact PE32 CheckEventConditions order (0x005654eb..0x00565687):
     // Exact Chaos.exe 0x005651fd..0x0056520d: COMMAND (EventType 1) events are only
-    // polled every 20 simulation ticks (gameTick % 20 == 0).
-    if (ev.type == assets::ScenarioEventType::command && (elapsedTicks_ % 20u) != 0u)
+    // polled every 20 simulation ticks (gameTick % 20 == 0) from EventManager::CheckEvents
+    // (triggerClass = 1); Brain 0 TaskKind 5 (0x00440a50, triggerClass = 4) bypasses this gate.
+    const std::uint64_t evalTick = overrideTick.value_or(elapsedTicks_);
+    if (!bypassCommandCadence && ev.type == assets::ScenarioEventType::command &&
+        (evalTick % 20u) != 0u) {
         return fail;
+    }
 
     // 1. Time window (TimeElapsed / TimeLimit)
     const std::uint32_t timeElapsed =
         (ev.timeElapsed && *ev.timeElapsed > 0) ? static_cast<std::uint32_t>(*ev.timeElapsed) : 0u;
     const std::uint32_t timeLimit =
         (ev.timeLimit && *ev.timeLimit > 0) ? static_cast<std::uint32_t>(*ev.timeLimit) : 0u;
-    if (!simulation::pe32EvtTimeWindowAllows(elapsedTicks_, timeElapsed, timeLimit))
+    if (!simulation::pe32EvtTimeWindowAllows(evalTick, timeElapsed, timeLimit))
         return fail;
     // 2. Complete1..5 / InComplete1..5 AND/OR dependency gates
     if (!dependenciesSatisfied(ev))
@@ -1603,8 +1609,11 @@ std::optional<Point> ScenarioRunner::resolveLocationOrActor(
             return pt;
     }
     if (actorName) {
-        if (const auto* actor = world.findActor(*actorName))
+        if (const auto* actor = world.findActor(*actorName);
+            actor && (actor->status == ScenarioCharacterStatus::aliveInBattle ||
+                      actor->status == ScenarioCharacterStatus::deadInBattle)) {
             return actor->position;
+        }
     }
     return std::nullopt;
 }
@@ -1886,6 +1895,42 @@ ScenarioAction ScenarioRunner::fireEvent(std::size_t slotIndex,
         recomputeTutorialWatch();
     }
     return action;
+}
+
+std::vector<ScenarioAction> ScenarioRunner::pollBrainCommandEvents(
+    const ScenarioWorldView& world,
+    const std::function<bool(std::string_view)>& isActorIdle) {
+    std::vector<ScenarioAction> emitted;
+    if (!isActorIdle)
+        return emitted;
+    const std::uint64_t nextTick = elapsedTicks_ + 1u;
+    for (std::size_t i = 0; i < script_.events.size(); ++i) {
+        if (emitted.size() >= config_.maxActionsPerTick)
+            break;
+        const auto& ev = script_.events[i];
+        auto& slot = slots_[i];
+        if (slot.completed || !ev.valid || ev.type != assets::ScenarioEventType::command)
+            continue;
+        if (slot.postPauseRemaining > 0 || slot.prePauseRemaining >= 0)
+            continue;
+        // Exact Chaos.exe 0x00440a50 (Brain 0 TaskKind 5, triggerClass = 4):
+        // dispatch repeatable (NumberOfActions < 0) COMMAND events on-demand for idle actors
+        // before creature scheduling without advancing elapsedTicks_ or prematurely completing
+        // one-shot events gated on the 20-tick CheckEvents cadence.
+        if (ev.numberOfActions.value_or(1) >= 0)
+            continue;
+        if (!ev.command.commandCharacter || ev.command.commandCharacter->empty())
+            continue;
+        if (!isActorIdle(*ev.command.commandCharacter))
+            continue;
+        const auto match = evaluateConditions(ev, world, /*bypassCommandCadence=*/true, nextTick);
+        if (!match.satisfied)
+            continue;
+        auto act = fireEvent(i, ev, world, match.activeActor);
+        act.tick = nextTick;
+        emitted.push_back(std::move(act));
+    }
+    return emitted;
 }
 
 std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world) {

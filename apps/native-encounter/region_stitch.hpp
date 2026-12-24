@@ -3,6 +3,7 @@
 #include "../../assets/evt.hpp"
 #include "../../assets/map.hpp"
 #include "../../assets/mps.hpp"
+#include "../../assets/nod.hpp"
 #include "../../assets/region_recipe.hpp"
 #include "../../assets/scenario_script.hpp"
 #include "../../assets/terrain_catalog.hpp"
@@ -24,6 +25,7 @@ struct StitchedSectionAssets {
   assets::MapAsset map;
   std::optional<assets::MpsAsset> mps;
   std::optional<assets::EvtAsset> evt;
+  std::optional<assets::NodAsset> nod;
 };
 
 struct StitchedRegionResult {
@@ -79,6 +81,7 @@ struct LoadedRegionBundle {
   std::map<unsigned, game::Bytes> sectionMapBytes;
   std::map<unsigned, game::Bytes> sectionMpsBytes;
   std::map<unsigned, game::Bytes> sectionEvtBytes;
+  std::map<unsigned, game::Bytes> sectionNodBytes;
 };
 
 LoadedRegionBundle loadInstalledRegionBundle(const std::filesystem::path &installRoot,
@@ -90,6 +93,18 @@ LoadedRegionBundle loadInstalledRegionBundle(const std::filesystem::path &instal
 std::unordered_map<unsigned, StitchedSectionAssets> decodeRegionSectionAssets(
     const std::map<unsigned, game::Bytes> &mapBlobs,
     const std::map<unsigned, game::Bytes> &mpsBlobs,
-    const std::map<unsigned, game::Bytes> &evtBlobs = {});
+    const std::map<unsigned, game::Bytes> &evtBlobs = {},
+    const std::map<unsigned, game::Bytes> &nodBlobs = {});
+
+struct Profile;
+
+// Imports authored section .nod regional navigation graphs in solved FixedRegionPlan
+// order and finalizes them with exact Chaos.exe 0x0053f710 startup boundary reconnection
+// and Place of Power binding. Returns false if any placed section lacks .nod data.
+bool applyStitchedNodNavigationGraph(
+    Profile &profile,
+    const reconstruction::FixedRegionPlan &plan,
+    const assets::RegionRecipe &recipe,
+    const std::unordered_map<unsigned, StitchedSectionAssets> &sections);
 
 } // namespace mnm::encounter

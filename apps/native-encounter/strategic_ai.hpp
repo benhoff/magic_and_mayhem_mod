@@ -26,7 +26,8 @@ void advanceStrategicWorldAndWizards(cs::Continuation &c, const Profile &profile
 bool wizardNeedsEmergencyHazardEscape(const cs::Continuation &c, unsigned actor);
 
 std::optional<cs::NativeStrategicCandidate> evaluateBestWizardStrategicDefense(
-    cs::Continuation &c, const Profile &profile, unsigned actor);
+    cs::Continuation &c, const Profile &profile, unsigned actor,
+    bool allowPassive = false);
 
 bool hasActiveWizardStrategicDefense(const cs::Continuation &c, unsigned actor,
                                      unsigned *outKind = nullptr,

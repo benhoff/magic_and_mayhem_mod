@@ -400,6 +400,13 @@ public:
 
     std::vector<ScenarioAction> step(const ScenarioWorldView& world);
 
+    // Exact Chaos.exe 0x00440a50 Brain 0 TaskKind 5 (triggerClass = 4):
+    // polls repeatable COMMAND events for idle actors on every simulation tick
+    // without the 0x005651fd tick % 20 == 0 preemption cadence gate.
+    std::vector<ScenarioAction> pollBrainCommandEvents(
+        const ScenarioWorldView& world,
+        const std::function<bool(std::string_view)>& isActorIdle);
+
     // Exact Chaos.exe 0x0056c060 ScriptManager::OnInterfaceCommand(cmd, arg1, arg2):
     // auto-completes a matching active tutorial DIALOGUE using the 0x0056c188
     // per-command argument gate, recomputes hasTutorialWatch_, and transiently
@@ -504,7 +511,9 @@ private:
     bool dependenciesSatisfied(const assets::ScenarioEvent& ev) const;
     void recomputeTutorialWatch();
     TriggerMatch evaluateConditions(const assets::ScenarioEvent& ev,
-                                    const ScenarioWorldView& world) const;
+                                    const ScenarioWorldView& world,
+                                    bool bypassCommandCadence = false,
+                                    std::optional<std::uint64_t> overrideTick = std::nullopt) const;
     ScenarioAction fireEvent(std::size_t slotIndex,
                              const assets::ScenarioEvent& ev,
                              const ScenarioWorldView& world,

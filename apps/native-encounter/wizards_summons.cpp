@@ -32,6 +32,44 @@ std::optional<m::Cell> WizardFrame::summonPoint(unsigned actor, const m::Autonom
                                                 unsigned maxRange) {
   const auto casterPos = c.world.creatures.at(actor).ai.position;
   const auto dims = c.world.dimensions;
+  const auto tryPe32RingPlacement = [&](m::Cell anchor, bool enforceRange) -> std::optional<m::Cell> {
+    if (!s.economy.originalRules || !isRealmBattle(profile.bytes) ||
+        dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+      return std::nullopt;
+    // Exact Chaos.exe 0x004f5230 concentric ring search (cardinal-before-diagonal
+    // with local R250 seeded by cell index).
+    const std::uint32_t seedCell = std::uint32_t(
+        (std::clamp(anchor.z, 0, dims.z - 1) * dims.y +
+         std::clamp(anchor.y, 0, dims.y - 1)) *
+            dims.x +
+        std::clamp(anchor.x, 0, dims.x - 1));
+    auto localRng = m::seedRandom(seedCell);
+    game::Pe32NearestPlacementInput pin{};
+    pin.anchor = {anchor.x, anchor.y, anchor.z};
+    pin.speciesId = int(probe.ai.type);
+    pin.canFly = probe.flag104 != 0u || probe.ai.flying != 0u;
+    pin.movementKind = int(probe.movementKind);
+    pin.waterLevel = int(profile.waterLevel);
+    pin.mapWidthTiles = dims.x;
+    pin.mapHeightTiles = dims.y;
+    pin.mapDepthTiles = dims.z;
+    pin.wrapToroidal = profile.navigationSeal.empty();
+    auto cellOk = [&](game::Pe32IntVec3 q) -> bool {
+      const m::Cell cell{q.x, q.y, q.z};
+      return (!enforceRange || summonCellInRange(casterPos, cell, dims, maxRange)) &&
+             geometry.legal(probe, cell);
+    };
+    const auto placed = game::pe32FindNearestValidPlacement(
+        pin,
+        [&]() { return m::nextRandom(localRng); },
+        cellOk,
+        [&](game::Pe32IntVec3 q) { return !cellOk(q); },
+        [&](game::Pe32IntVec3 q) { return geometry.ground(probe, {q.x, q.y, q.z}); },
+        cellOk);
+    if (placed.found)
+      return m::Cell{placed.cell.x, placed.cell.y, placed.cell.z};
+    return std::nullopt;
+  };
   if (preferredAim) {
     const auto target = *preferredAim;
     const auto withinRange = [&](const m::Cell &q) {
@@ -73,6 +111,8 @@ std::optional<m::Cell> WizardFrame::summonPoint(unsigned actor, const m::Autonom
     };
     if (const auto exact = tryCell(target.x, target.y, target.z))
       return exact;
+    if (const auto ring = tryPe32RingPlacement(target, true))
+      return ring;
     for (int radius = 1; radius <= 3; ++radius) {
       for (int dy = -radius; dy <= radius; ++dy) {
         for (int dx = -radius; dx <= radius; ++dx) {
@@ -86,6 +126,26 @@ std::optional<m::Cell> WizardFrame::summonPoint(unsigned actor, const m::Autonom
     return std::nullopt;
   }
   const auto origin = casterPos;
+  if (s.economy.originalRules && isRealmBattle(profile.bytes) && origin.z > 1) {
+    // When an AI wizard casts a summon at its own finePosition (x*32, y*32, z*16)
+    // from an elevated dais (e.g. Place of Power), the ballistic throw from
+    // (x*32+16, y*32+16) through the NW tile corner (x*32, y*32) drops off the
+    // edge into (x-1, y-1, z-1) before hitting ground.
+    const bool sealed = !profile.navigationSeal.empty();
+    const int nwX = sealed ? (origin.x - 1) : wrap(origin.x - 1, dims.x);
+    const int nwY = sealed ? (origin.y - 1) : wrap(origin.y - 1, dims.y);
+    const bool nwInBounds =
+        !sealed || (nwX >= 1 && nwX <= std::max(1, dims.x - int(probe.width)) &&
+                    nwY >= 1 && nwY <= std::max(1, dims.y - int(probe.width)));
+    if (nwInBounds &&
+        !geometry.ground(probe, {nwX, nwY, origin.z}) &&
+        geometry.legal(probe, {nwX, nwY, origin.z - 1}) &&
+        geometry.ground(probe, {nwX, nwY, origin.z - 1})) {
+      return m::Cell{nwX, nwY, origin.z - 1};
+    }
+  }
+  if (const auto ring = tryPe32RingPlacement(origin, false))
+    return ring;
   if (isRealmBattle(profile.bytes)) {
     const bool sealed = !profile.navigationSeal.empty();
     const int maxX = std::max(1, dims.x - int(probe.width));
@@ -459,7 +519,7 @@ bool WizardFrame::launchSummonThrow(unsigned actor, unsigned spell, m::Cell aim)
           : 16.0;
   unsigned travelTicks =
       (distFine <= 48.0)
-          ? 4u
+          ? 3u
           : (spell == 22u && spellSpeed >= 20.0)
                 ? unsigned(std::clamp(int(std::floor(distFine / spellSpeed)) + 1, 3, 24))
                 : unsigned(std::clamp(int(std::ceil(distFine / spellSpeed)) + 2, 5, 24));

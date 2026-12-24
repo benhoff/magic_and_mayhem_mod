@@ -501,6 +501,12 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     if (const auto *other = findActor(dep.deployNextToCharacter)) {
       scriptPos = other->lastScriptPosition;
       resolvedFromCharacter = true;
+    } else if (!artefactAnchored) {
+      // Exact Chaos.exe 0x00568a64..0x00568af7: DeploymentType=CHARACTER
+      // (DeployNextToCharacter) skips spawning when the anchor character has
+      // not been deployed into battle yet (e.g. GreekScript3 EVENT_48/49
+      // referencing Dionysus before his deployment).
+      return;
     }
   }
 
@@ -667,14 +673,20 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     actor.destination = *stand;
     actor.chosenDestination = *stand;
     if (!c.native.regions.empty()) {
-      int bestReg = -1;
-      int bestDist = INT32_MAX;
-      for (std::size_t ri = 0; ri < c.native.regions.size(); ++ri) {
-        const int d =
-            cs::model::creatureDistance(*stand, c.native.regions[ri].position, c.world.dimensions);
-        if (d < bestDist) {
-          bestDist = d;
-          bestReg = int(ri);
+      const auto regQuery = cs::nativeRegionalQuery(geom, actor, {actor.ai.slot, actor.ai.owner, 0, 0});
+      const auto regServices = cs::nativeRegionalServices(c, profile_.native, geom, actor);
+      int bestReg = cs::model::lookupNavigationRegion(
+          c.native.regions, *stand, regQuery, c.world.dimensions,
+          profile_.native.boundary, 0, 0, regServices);
+      if (bestReg < 0) {
+        int bestDist = INT32_MAX;
+        for (std::size_t ri = 0; ri < c.native.regions.size(); ++ri) {
+          const int d =
+              cs::model::creatureDistance(*stand, c.native.regions[ri].position, c.world.dimensions);
+          if (d < bestDist) {
+            bestDist = d;
+            bestReg = int(ri);
+          }
         }
       }
       actor.region = bestReg;
@@ -794,6 +806,14 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
         }
       }
     }
+    // When deployment displaced the actor off the authored arenaTarget cell
+    // (e.g. Celtic R4 EVENT_60 C4ALLFaun displaced off occupied CV0 PoP),
+    // record the actual placed script coordinates so DependentLocation / NotAtLocation
+    // predicates observe the real position instead of the occupied authored cell.
+    const auto authoredArenaPos =
+        config_.coordTransform.toArena(scriptPos, session_.continuation().world.dimensions.z);
+    const game::Point placedScriptPos =
+        (placedCell == authoredArenaPos) ? scriptPos : config_.coordTransform.toScript(placedCell);
     if (auto *existing = findActorMutable(actorName)) {
       existing->slot = chosenSlot;
       existing->generation = chosenGen;
@@ -806,7 +826,7 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       existing->exited = false;
       existing->artefacts = dep.artefacts;
       existing->lastArenaPosition = placedCell;
-      existing->lastScriptPosition = scriptPos;
+      existing->lastScriptPosition = placedScriptPos;
     } else {
       MissionActorBinding b;
       b.name = actorName;
@@ -820,7 +840,7 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       b.guard = dep.guard;
       b.artefacts = dep.artefacts;
       b.lastArenaPosition = placedCell;
-      b.lastScriptPosition = scriptPos;
+      b.lastScriptPosition = placedScriptPos;
       actors_.push_back(std::move(b));
     }
   }
@@ -1571,8 +1591,20 @@ void CampaignMissionSession::applyCommand(const game::ScenarioCommandAction &cmd
   }
   if (destScript) {
     const auto arenaGoal = config_.coordTransform.toArena(*destScript, c.world.dimensions.z);
-    const auto stand = findLegalStandNear(c, c.world.creatures[actor->slot], arenaGoal,
-                                          c.world.creatures[actor->slot].ai.flying != 0);
+    // For LOCATION move commands (e.g. Celtic R4 EVENT_61 C4ALLFaun -> CV0 PoP),
+    // target the exact authored destination cell even if another friendly creature
+    // currently occupies it so the movement engine naturally displaces them.
+    std::optional<cs::model::Cell> stand;
+    if (destTypeUpper == "LOCATION" &&
+        arenaGoal.x >= 0 && arenaGoal.x < c.world.dimensions.x &&
+        arenaGoal.y >= 0 && arenaGoal.y < c.world.dimensions.y &&
+        arenaGoal.z >= 0 && arenaGoal.z < c.world.dimensions.z) {
+      stand = arenaGoal;
+    }
+    if (!stand) {
+      stand = findLegalStandNear(c, c.world.creatures[actor->slot], arenaGoal,
+                                 c.world.creatures[actor->slot].ai.flying != 0);
+    }
     if (stand) {
       if (actor->owner == 0) {
         intent.kind = game::CreatureOrderKind::move;

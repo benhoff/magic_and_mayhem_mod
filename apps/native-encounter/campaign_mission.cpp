@@ -1251,6 +1251,30 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
 
   advancePortalEntryAnimations();
 
+  // 0. Exact Chaos.exe 0x00440a50 (Brain 0 TaskKind 5, triggerClass = 4):
+  //    Before creature scheduling runs on ticks >= 2, poll repeatable COMMAND events
+  //    for idle actors so Brain 0 issues scripted movement orders on the exact tick
+  //    (e.g. Celtic R4 EVENT_61 C4ALLFaun->PoP, Medieval R12 EVENT_139 Pellinore->Cornelius).
+  std::vector<game::ScenarioAction> preCommandActions;
+  if (session_.tick() >= 1u) {
+    const auto preWorld = buildWorldView();
+    const auto &preCont = session_.continuation();
+    preCommandActions = runner_.pollBrainCommandEvents(
+        preWorld, [&](std::string_view name) -> bool {
+          const auto *rec = findActor(name);
+          if (!rec || rec->exited || rec->slot >= preCont.world.creatures.size())
+            return false;
+          const auto &cr = preCont.world.creatures[rec->slot];
+          return cr.ai.active && cr.ai.health > 0u && cr.ai.behavior == 1u;
+        });
+    if (!preCommandActions.empty()) {
+      session_.batchMutate([&]() {
+        for (const auto &act : preCommandActions)
+          applyAction(act);
+      });
+    }
+  }
+
   // 1. Advance live native simulation (Phases 1..19 & Phase 23 post-creature/spell FOW).
   report.simulationEvents = session_.step(input);
   syncItemsAndPortals();
@@ -1273,6 +1297,11 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
       for (const auto &act : report.scenarioActions)
         applyAction(act);
     });
+  }
+  if (!preCommandActions.empty()) {
+    report.scenarioActions.insert(report.scenarioActions.begin(),
+                                  preCommandActions.begin(),
+                                  preCommandActions.end());
   }
 
   // 4. Chaos.exe 0x0046bb89 -> CreatureManager::UpdateVisibility (0x0052b540):

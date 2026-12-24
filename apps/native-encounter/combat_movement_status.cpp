@@ -4,7 +4,9 @@
 #include "../command-session/native_owner_sources.hpp"
 #include "../command-session/native_owner_task_inputs.hpp"
 #include "../command-session/native_owner_visibility.hpp"
+#include "../command-session/native_regional.hpp"
 #include "../command-session/native_route.hpp"
+#include "../../reconstruction/creature-ai/regional_navigation.hpp"
 #include "../../reconstruction/combat/autonomy_tables.hpp"
 #include "../../reconstruction/rendering/creature_footprint.hpp"
 #include <algorithm>
@@ -965,6 +967,14 @@ bool Combat::threatReachesActor(const m::AutonomousCreature &a,
 std::int32_t Combat::resolveActorRegion(const m::AutonomousCreature &a) const {
   if (c.native.regions.empty())
     return -1;
+  cs::NativeCreatureGeometry geom(c, p->native);
+  const auto regQuery = cs::nativeRegionalQuery(geom, a, {a.ai.slot, a.ai.owner, 0, 0});
+  const auto regServices = cs::nativeRegionalServices(c, p->native, geom, a);
+  const int lookedUp = m::lookupNavigationRegion(
+      c.native.regions, a.ai.position, regQuery, c.world.dimensions,
+      p->native.boundary, 0, 0, regServices);
+  if (lookedUp >= 0)
+    return std::int32_t(lookedUp);
   std::int32_t best = -1;
   int bestDist = INT32_MAX;
   for (std::size_t i = 0; i < c.native.regions.size(); ++i) {

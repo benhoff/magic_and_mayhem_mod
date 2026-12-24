@@ -1,9 +1,12 @@
 #include "../../assets/creature_movement.hpp"
+#include "../../reconstruction/creature-ai/regional_seed_graph.hpp"
+#include "../../reconstruction/creature-ai/regional_startup_graph.hpp"
 #include "../../reconstruction/motion/creature_profile.hpp"
 #include "../command-session/native_regional_danger.hpp"
 #include "../command-session/native_regional_graph.hpp"
 #include "../command-session/native_owner_visibility.hpp"
 #include "../command-session/native_regional.hpp"
+#include "region_stitch.hpp"
 #include <algorithm>
 #include <charconv>
 #include <sstream>
@@ -115,6 +118,155 @@ void enableRegionalNavigation(Profile &p, unsigned capacity) {
                                           capacity);
   }
   cs::prepareNativeContinuation(p.initial, p.native);
+}
+
+bool applyStitchedNodNavigationGraph(
+    Profile &p,
+    const reconstruction::FixedRegionPlan &plan,
+    const assets::RegionRecipe &recipe,
+    const std::unordered_map<unsigned, StitchedSectionAssets> &sections) {
+  auto &c = p.initial;
+  const auto d = c.world.dimensions;
+  if (d.x < 2 || d.x > 128 || d.y < 2 || d.y > 128 || d.z < 2 || d.z > 32 ||
+      plan.blocks.empty()) {
+    return false;
+  }
+  const int side = 20;
+  const int mapCols = std::max(1, d.x / side);
+  const int mapRows = std::max(1, d.y / side);
+  auto wrapCoord = [](int v, int span) -> int {
+    if (span <= 0)
+      return 0;
+    int r = v % span;
+    return r < 0 ? r + span : r;
+  };
+  auto sourceSectionId = [&](std::size_t sourceIndex) -> unsigned {
+    if (sourceIndex < recipe.specific.size())
+      return recipe.specific[sourceIndex].section;
+    const std::size_t rnd = sourceIndex - recipe.specific.size();
+    return rnd < recipe.random.size() ? recipe.random[rnd].section : 0u;
+  };
+
+  std::vector<cs::model::NodSectionPlacement> seed;
+  std::vector<cs::model::RegionalStartupSection> bounds;
+  for (const auto &b : plan.blocks) {
+    if (b.sourceX != 0u || b.sourceY != 0u)
+      continue;
+    const unsigned secId = sourceSectionId(b.source);
+    const auto it = sections.find(secId);
+    if (it == sections.end() || !it->second.nod || it->second.nod->nodes.empty())
+      return false;
+    const int secW = int(it->second.map.width);
+    const int secH = int(it->second.map.height);
+    const int blkCols = std::max(1, secW / side);
+    const int blkRows = std::max(1, secH / side);
+    const unsigned rot = b.rotation % 4u;
+    int orgCol = int(b.column);
+    int orgRow = int(b.row);
+    if (blkCols > 1 || blkRows > 1) {
+      if (rot == 1u) {
+        orgCol = int(b.column) - blkRows + 1;
+      } else if (rot == 2u) {
+        orgCol = int(b.column) - blkCols + 1;
+        orgRow = int(b.row) - blkRows + 1;
+      } else if (rot == 3u) {
+        orgRow = int(b.row) - blkCols + 1;
+      }
+      orgCol = wrapCoord(orgCol, mapCols);
+      orgRow = wrapCoord(orgRow, mapRows);
+    }
+    const int ox = orgCol * side;
+    const int oy = orgRow * side;
+    seed.push_back({*it->second.nod, secW, secH, ox, oy, rot});
+
+    const int effW = (rot % 2u) ? secH : secW;
+    const int effH = (rot % 2u) ? secW : secH;
+    // Split any toroidal seam-wrapping multi-block section into in-bounds
+    // sub-rectangles so finalizeRegionalGraph's sectionAt() covers every cell.
+    for (int subX = 0; subX < effW; ) {
+      const int x0 = (ox + subX) % d.x;
+      const int wSpan = std::min(effW - subX, d.x - x0);
+      for (int subY = 0; subY < effH; ) {
+        const int y0 = (oy + subY) % d.y;
+        const int hSpan = std::min(effH - subY, d.y - y0);
+        bounds.push_back({x0, y0, wSpan, hSpan, rot});
+        subY += hSpan;
+      }
+      subX += wSpan;
+    }
+  }
+  if (seed.empty() || bounds.empty())
+    return false;
+
+  const unsigned mapArea = unsigned(d.x) * unsigned(d.y);
+  const unsigned capacity =
+      mapArea <= 1600u ? 1024u : (mapArea <= 6400u ? 2048u : 4096u);
+  const auto shapes = navigationShapes(p);
+  auto graph = cs::model::importRegionalSeed(seed, d, capacity);
+
+  std::vector<cs::model::Cell> adjustedPoints;
+  const std::vector<cs::model::Cell> *rawPoints = nullptr;
+  if (p.mps && !p.mps->powerPoints.empty()) {
+    rawPoints = &p.mps->powerPoints;
+  } else if (c.native.wizards && !c.native.wizards->strategic.powerPoints.empty()) {
+    rawPoints = &c.native.wizards->strategic.powerPoints;
+  }
+  if (rawPoints) {
+    adjustedPoints.reserve(rawPoints->size());
+    for (const auto &pt : *rawPoints) {
+      if (pt.x < 0 || pt.x >= d.x || pt.y < 0 || pt.y >= d.y ||
+          pt.z < 0 || pt.z >= d.z)
+        continue;
+      const auto idx =
+          (std::size_t(pt.z) * std::size_t(d.y) + std::size_t(pt.y)) *
+              std::size_t(d.x) +
+          std::size_t(pt.x);
+      unsigned cls94 = 0u;
+      if (idx < c.native.cells.size()) {
+        const auto kind = c.native.cells[idx].kind;
+        if (kind < p.native.terrain.size())
+          cls94 = p.native.terrain[kind].classification_94;
+      }
+      adjustedPoints.push_back(
+          cs::model::adjustStartupPowerPointCell(pt, cls94, d.z));
+    }
+  }
+
+  cs::NativeCreatureGeometry geometry(c, p.native);
+  const auto services = cs::nativeRegionalGraphServices(c, p.native, geometry);
+  cs::model::NavigationMaintenance maintenance;
+  std::vector<int> boundRegions;
+  cs::model::finalizeRegionalGraph(
+      graph, capacity, bounds, adjustedPoints, shapes, maintenance, services,
+      &boundRegions, /*skipOnFullCapacity=*/true);
+
+  c.native.regions = std::move(graph);
+  c.native.regionalSearch = {};
+  c.native.regionalMaintenance.emplace();
+  c.native.regionalMaintenance->shapes = shapes;
+  c.native.regionalMaintenance->state = std::move(maintenance);
+  c.native.route.useRegions = true;
+  if (c.native.wizards)
+    c.native.wizards->strategic.powerPointRegions = std::move(boundRegions);
+  for (auto &actor : c.world.creatures) {
+    if (!actor.ai.active)
+      continue;
+    const auto q = cs::nativeRegionalQuery(geometry, actor, {actor.ai.slot, actor.ai.owner, 0, 0});
+    const auto ls = cs::nativeRegionalServices(c, p.native, geometry, actor);
+    const int reg = cs::model::lookupNavigationRegion(
+        c.native.regions, actor.ai.position, q, d, p.native.boundary, 0, 0, ls);
+    actor.region = reg;
+  }
+  if (c.native.regionalDanger) {
+    auto savedInputs = std::move(c.native.regionalDanger->inputs);
+    for (auto &da : savedInputs.actors) {
+      if (da.slot >= 0 && unsigned(da.slot) < c.world.creatures.size())
+        da.region = c.world.creatures[unsigned(da.slot)].region;
+    }
+    c.native.regionalDanger.reset();
+    cs::prepareNativeRegionalDanger(c, p.native, std::move(savedInputs));
+  }
+  return true;
 }
 void enableRegionalDanger(Profile &p) {
   cs::model::RegionalDangerInputs inputs;

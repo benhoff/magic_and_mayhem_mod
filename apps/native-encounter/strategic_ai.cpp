@@ -1009,7 +1009,8 @@ bool wizardNeedsEmergencyHazardEscape(const cs::Continuation &c, unsigned actor)
 }
 
 std::optional<cs::NativeStrategicCandidate> evaluateBestWizardStrategicDefense(
-    cs::Continuation &c, const Profile &profile, unsigned actor) {
+    cs::Continuation &c, const Profile &profile, unsigned actor,
+    bool allowPassive) {
   if (!c.native.wizards || !c.native.wizards->strategic.enabled ||
       actor >= c.world.creatures.size())
     return std::nullopt;
@@ -1019,7 +1020,7 @@ std::optional<cs::NativeStrategicCandidate> evaluateBestWizardStrategicDefense(
       c.environment.ownerController.at(unsigned(w.ai.owner)) < 0)
     return std::nullopt;
   auto cands = evaluateStrategicCandidatesForMembers(
-      c, profile, unsigned(w.ai.owner), {actor}, true);
+      c, profile, unsigned(w.ai.owner), {actor}, true, allowPassive);
   if (cands.empty())
     return std::nullopt;
   return *std::max_element(cands.begin(), cands.end(),

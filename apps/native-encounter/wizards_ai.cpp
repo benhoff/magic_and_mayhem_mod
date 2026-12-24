@@ -29,8 +29,16 @@ void WizardFrame::select(cs::NativeWizardController &v, int &budget) {
         [&](unsigned src, unsigned tgt) { return clearShot(src, tgt); });
     if (s.strategic.enabled) {
       const auto &wizard = c.world.creatures.at(v.actor);
-      const auto bestDefense =
-          evaluateBestWizardStrategicDefense(c, profile, v.actor);
+      bool hasOwnedSquad = false;
+      for (const auto &other : c.world.creatures) {
+        if (other.ai.slot != v.actor && living(other) &&
+            other.ai.owner == wizard.ai.owner && !m::isWizardKind(other.ai.kind)) {
+          hasOwnedSquad = true;
+          break;
+        }
+      }
+      const auto bestDefense = evaluateBestWizardStrategicDefense(
+          c, profile, v.actor, !chosen.has_value() && !hasOwnedSquad);
       unsigned activeDefKind = 0u;
       float activeDefScore = -1.0f;
       const bool hasActiveDef = hasActiveWizardStrategicDefense(
