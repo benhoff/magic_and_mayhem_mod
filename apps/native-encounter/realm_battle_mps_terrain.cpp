@@ -453,10 +453,10 @@ void buildMpsSummaryAndProjectMap(DecodedRealmBattleInputs &d, Profile &p) {
                                game::simulation::kPe32PoisonDelayMax);
   p.pe32StatusTick.mrRecoveryDelay =
       std::clamp<std::int32_t>(p.pe32RecoveryTimers.mrDelay, 0,
-                               game::simulation::kPe32MrRecoveryDelayMax);
+                               game::simulation::kPe32MrRecoveryDelayNativeMax);
   if (d.enableFullSpellbook || d.enableStrategicAI) {
-    // Exact PE32 [POISON_POINTS] PoisonDelay (0x004e7c42: missing def=5, clamped [0, 25]),
-    // [MR_RECOVERY] MRDelay (0x004e7cc0: missing def=30, present clamped [0, 25]),
+    // [POISON_POINTS] PoisonDelay (0x004e7c42: missing def=5, clamped [0, 25]),
+    // [MR_RECOVERY] MRDelay (native fix: honor retail chaos.cfg MRDelay = 60, clamped [0, 1000]),
     // PoP upkeep delay (0x005e1904 = 5), and SPELL_58/SPELL_80 intervals.
     p.native.maintenance.upkeepInterval =
         unsigned(std::max<std::int32_t>(1, p.pe32StatusTick.manaGenDelay));

@@ -905,9 +905,17 @@ std::optional<std::int32_t> SoundCatalog::resolveSoundId(std::int32_t soundId,
 
 std::optional<std::int32_t> SoundCatalog::resolveSoundIdWithPe32Fallback(
     std::int32_t soundId,
-    std::uint32_t selectionSeed) const {
+    std::uint32_t selectionSeed,
+    bool strictPe32Fallback) const {
     if (const auto direct = resolveSoundId(soundId, selectionSeed))
         return direct;
+    // Retail Sounds.ini commented out `;1024='Creature shatter'` while Chaos.exe
+    // still dispatches PlaySound3D(1024) at 0x00513ece. In native mode, alias 1024
+    // to 1023 ('Creature explode') rather than generic impact 410.
+    if (!strictPe32Fallback && soundId == 1024) {
+        if (const auto shatterAlias = resolveSoundId(1023, selectionSeed))
+            return shatterAlias;
+    }
     return resolveSoundId(kPe32MissingSoundFallbackId, selectionSeed);
 }
 

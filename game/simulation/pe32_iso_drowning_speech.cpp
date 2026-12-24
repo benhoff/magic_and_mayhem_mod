@@ -192,27 +192,35 @@ std::int32_t pe32ComputeDrowningHealthDelta(std::int32_t z,
 // ---------------------------------------------------------------------------
 
 std::int32_t pe32ClampPoisonOrMrDelay(std::optional<std::int32_t> rawValue,
-                                      std::int32_t defaultIfMissing) noexcept {
+                                      std::int32_t defaultIfMissing,
+                                      std::int32_t maxValue) noexcept {
     if (!rawValue.has_value())
         return defaultIfMissing;
-    return std::clamp<std::int32_t>(*rawValue, 0, 25);
+    return std::clamp<std::int32_t>(*rawValue, 0, maxValue);
 }
 
-Pe32RecoveryTimersConfig canonicalPe32RecoveryTimersConfig() noexcept {
-    return Pe32RecoveryTimersConfig{};
+Pe32RecoveryTimersConfig canonicalPe32RecoveryTimersConfig(bool strictPe32MrDelayClamp) noexcept {
+    Pe32RecoveryTimersConfig cfg{};
+    cfg.mrDelay = strictPe32MrDelayClamp ? 25 : 60;
+    return cfg;
 }
 
-Pe32RecoveryTimersConfig parsePe32RecoveryTimersConfigFromChaosCfg(std::string_view iniText) {
+Pe32RecoveryTimersConfig parsePe32RecoveryTimersConfigFromChaosCfg(
+    std::string_view iniText,
+    bool strictPe32MrDelayClamp) {
     Pe32RecoveryTimersConfig cfg;
     const IniSections sections = parseIniSections(iniText);
 
     // 0x004e7c42: missing default = 5, present value clamped [0, 25].
     cfg.poisonDelay = pe32ClampPoisonOrMrDelay(
-        findInt(sections, "POISON_POINTS", "POISONDELAY"), 5);
+        findInt(sections, "POISON_POINTS", "POISONDELAY"), 5, 25);
 
-    // 0x004e7ccd: missing default = 30, present value clamped [0, 25] (retail 60 -> 25).
+    // 0x004e7ccd: missing default = 30. Strict PE32 clamps [0, 25] (crushing retail 60 -> 25);
+    // native default clamps [0, 1000] so retail chaos.cfg MRDelay = 60 is honored.
     cfg.mrDelay = pe32ClampPoisonOrMrDelay(
-        findInt(sections, "MR_RECOVERY", "MRDELAY"), 30);
+        findInt(sections, "MR_RECOVERY", "MRDELAY"),
+        30,
+        strictPe32MrDelayClamp ? 25 : kPe32MrDelayNativeMax);
 
     // 0x004e49dd: .data default = 256, clamped [0, 10000].
     if (const auto drift = findInt(sections, "GLOBAL_OPTIONS", "ALIGNDRIFT"))

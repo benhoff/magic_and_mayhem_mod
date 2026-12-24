@@ -802,10 +802,14 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
                 cat.spellSoundId(41u, mnm::audio::SpellSoundPhase::pe32Cast) == 749,
             "SpellSoundPhase::pe32Cast resolves authoritative PE32 cast ID");
 
-    // Verify missing PE32 sound ID 1024 resolves cleanly to fallback 410 ('Generic impact').
+    // Verify missing PE32 sound ID 1024 ('Creature shatter'):
+    // raw Sounds.ini lookup is empty; native fallback aliases to 1023 ('Creature explode');
+    // strict PE32 fallback maps to 410 ('Generic impact').
     require(!cat.resolveSoundId(1024).has_value(), "1024 absent in raw Sounds.ini lookup");
-    require(cat.resolveSoundIdWithPe32Fallback(1024) == 410,
-            "PE32 fallback maps missing ID 1024 -> 410 ('Generic impact')");
+    require(cat.resolveSoundIdWithPe32Fallback(1024) == 1023,
+            "Native fix aliases missing ID 1024 ('Creature shatter') -> 1023 ('Creature explode')");
+    require(cat.resolveSoundIdWithPe32Fallback(1024, 0, true) == 410,
+            "Strict PE32 fallback maps missing ID 1024 -> 410 ('Generic impact')");
 
     // Verify exact PE32 distance attenuation, FOW muffling, rotation projection & +/-3333 pan.
     require(mnm::audio::pe32DistanceVolumeMb(0, 60) == 0 &&
@@ -842,11 +846,14 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
     require(!pe32Dark.audible && pe32Dark.volumeAttenuation == -5000,
             "PE32 unexplored darkness (-127) silences at -5000 mB cutoff");
 
-    // Exercise SoundCatalogPlayer PE32 playback & fallback 1024 -> 410.
+    // Exercise SoundCatalogPlayer PE32 playback: RBF-04 aliases 1024 -> 1023 ('Creature explode'),
+    // while other missing IDs still fall back to 410 ('Generic impact').
     player.stopAll();
     player.setListener(pe32Lis);
-    require(player.playPe32SoundId(1024, 20000, 0, 0, 0) && player.lastPlayedSoundId() == 410,
-            "playPe32SoundId(1024) must play fallback 410 ('Generic impact')");
+    require(player.playPe32SoundId(1024, 20000, 0, 0, 0) && player.lastPlayedSoundId() == 1023,
+            "playPe32SoundId(1024) must play RBF-04 alias 1023 ('Creature explode')");
+    require(player.playPe32SoundId(99999, 20050, 0, 0, 0) && player.lastPlayedSoundId() == 410,
+            "playPe32SoundId(99999) must fall back to 410 ('Generic impact')");
     require(player.playPe32SpellCast(1u, std::nullopt, true, 20100, 0) &&
                 player.lastPlayedSoundId() == 701,
             "playPe32SpellCast(1, global) must play 701 ('Generic spell cast')");

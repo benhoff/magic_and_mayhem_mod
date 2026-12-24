@@ -32,6 +32,16 @@ std::optional<m::Cell> WizardFrame::summonPoint(unsigned actor, const m::Autonom
                                                 unsigned maxRange) {
   const auto casterPos = c.world.creatures.at(actor).ai.position;
   const auto dims = c.world.dimensions;
+  // INTENTIONAL NATIVE FIX (RBF-07, see docs/retail-bug-fixes.md):
+  // Wall-summoning exploit guard — when an explicit aim tile is requested on a real
+  // voxel map, every candidate landing cell (including snapped ring/radius neighbors)
+  // must have a clear ballistic throw arc from the caster so clicking a solid wall
+  // cannot teleport a summon across it.
+  const auto clearSummonArc = [&](const m::Cell &cell) -> bool {
+    if (!preferredAim.has_value() || c.native.cells.empty())
+      return true;
+    return hasClearBallisticThrowArc(c, profile, actor, cell, probe.ai.type);
+  };
   const auto tryPe32RingPlacement = [&](m::Cell anchor, bool enforceRange) -> std::optional<m::Cell> {
     if (!s.economy.originalRules || !isRealmBattle(profile.bytes) ||
         dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
@@ -57,7 +67,8 @@ std::optional<m::Cell> WizardFrame::summonPoint(unsigned actor, const m::Autonom
     auto cellOk = [&](game::Pe32IntVec3 q) -> bool {
       const m::Cell cell{q.x, q.y, q.z};
       return (!enforceRange || summonCellInRange(casterPos, cell, dims, maxRange)) &&
-             geometry.legal(probe, cell);
+             geometry.legal(probe, cell) &&
+             clearSummonArc(cell);
     };
     const auto placed = game::pe32FindNearestValidPlacement(
         pin,
@@ -89,7 +100,8 @@ std::optional<m::Cell> WizardFrame::summonPoint(unsigned actor, const m::Autonom
           if (nz < 1 || nz >= dims.z - 1)
             continue;
           const m::Cell q{wx, wy, nz};
-          if (withinRange(q) && geometry.legal(probe, q) && geometry.ground(probe, q))
+          if (withinRange(q) && geometry.legal(probe, q) && geometry.ground(probe, q) &&
+              clearSummonArc(q))
             return q;
         }
         return std::nullopt;
@@ -104,7 +116,8 @@ std::optional<m::Cell> WizardFrame::summonPoint(unsigned actor, const m::Autonom
         if (nz < 0 || nz >= dims.z)
           continue;
         const m::Cell q{wx, wy, nz};
-        if (withinRange(q) && geometry.legal(probe, q) && geometry.ground(probe, q))
+        if (withinRange(q) && geometry.legal(probe, q) && geometry.ground(probe, q) &&
+            clearSummonArc(q))
           return q;
       }
       return std::nullopt;

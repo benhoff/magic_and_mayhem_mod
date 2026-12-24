@@ -234,11 +234,15 @@ Rgb8 pe32ShadeRgbHill(Rgb8 src,
                       double colourPower = 2.2,
                       bool forceRow1Black = false);
 
-// Exact 0x00584672..0x00584737 underwater RGB factor tint (preserving 0x005846cf pure-blue quirk).
+// INTENTIONAL NATIVE FIX (RBF-06, see docs/retail-bug-fixes.md):
+// Underwater RGB factor tint (0x00584672..0x00584737).
+// When strictPe32Quirks=false (native default), pure-blue (0, 0, B) pixels apply blueFactor;
+// set strictPe32Quirks=true to reproduce the 0x005846cf pure-blue skip bug.
 Rgb8 pe32ApplyUnderwaterRgbTint(Rgb8 src,
                                 double redFactor = -0.3,
                                 double greenFactor = -0.1,
-                                double blueFactor = 0.6);
+                                double blueFactor = 0.6,
+                                bool strictPe32Quirks = false);
 
 struct Pe32PaletteShadeTable {
     int numLevels = 0;
@@ -257,19 +261,23 @@ Pe32PaletteShadeTable buildPe32PaletteShadeTable(
     int numLevels,
     const Pe32ShadeLutConfig& cfg = Pe32ShadeLutConfig::retailDefaults());
 
-// Exact 0x005844e5..0x00584760 underwater palette shade LUT builder
-// (preserves binary quirk using lightPower instead of uwLightPower and pure-blue skip).
+// INTENTIONAL NATIVE FIX (RBF-06, see docs/retail-bug-fixes.md):
+// Underwater palette shade LUT builder (0x005844e5..0x00584760).
+// When strictPe32Quirks=false (native default), uses cfg.uwLightPower and applies blueFactor
+// to pure-blue pixels; set strictPe32Quirks=true to reproduce 0x005844eb & 0x005846cf bugs.
 Pe32PaletteShadeTable buildPe32UnderwaterPaletteShadeTable(
     const std::array<Rgb8, 256>& basePalette,
     int numLevels,
-    const Pe32ShadeLutConfig& cfg = Pe32ShadeLutConfig::retailDefaults());
+    const Pe32ShadeLutConfig& cfg = Pe32ShadeLutConfig::retailDefaults(),
+    bool strictPe32Quirks = false);
 
-// Applies exact PE32 Hill-curve darkness (and optional underwater tint) in place onto an RGB565 Image.
+// Applies PE32 Hill-curve darkness (and optional underwater tint) in place onto an RGB565 Image.
 std::size_t applyPe32HillShadeToRgb565Image(
     Image& image,
     int darkness,
     const Pe32ShadeLutConfig& cfg = Pe32ShadeLutConfig::retailDefaults(),
     bool underwater = false,
-    std::optional<std::uint16_t> transparentKey = std::uint16_t{0u});
+    std::optional<std::uint16_t> transparentKey = std::uint16_t{0u},
+    bool strictPe32Quirks = false);
 
 } // namespace mnm::render

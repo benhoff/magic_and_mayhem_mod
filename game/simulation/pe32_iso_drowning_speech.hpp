@@ -104,9 +104,11 @@ std::int32_t pe32ComputeDrowningHealthDelta(std::int32_t z,
 // 3. Poison Delay, MR Recovery Clamp Quirk & AlignDrift (0x004e7c14..0x0050a80e)
 // ---------------------------------------------------------------------------
 
+inline constexpr std::int32_t kPe32MrDelayNativeMax = 1000;
+
 struct Pe32RecoveryTimersConfig {
     std::int32_t poisonDelay = 4;  // g_poisonDelay (0x006de830): missing def=5, clamp [0, 25], retail=4
-    std::int32_t mrDelay = 25;     // g_mrDelay (0x006a49dc): missing def=30, clamp [0, 25], retail 60->25!
+    std::int32_t mrDelay = 60;     // g_mrDelay (0x006a49dc): missing def=30, retail=60 (strict PE32 bug clamps to 25)
     std::int32_t alignDrift = 128; // g_alignDrift (0x005e1750): .data def=256, clamp [0, 10000], retail=128
 
     bool operator==(const Pe32RecoveryTimersConfig& o) const noexcept {
@@ -117,12 +119,18 @@ struct Pe32RecoveryTimersConfig {
     bool operator!=(const Pe32RecoveryTimersConfig& o) const noexcept { return !(*this == o); }
 };
 
-Pe32RecoveryTimersConfig canonicalPe32RecoveryTimersConfig() noexcept;
-Pe32RecoveryTimersConfig parsePe32RecoveryTimersConfigFromChaosCfg(std::string_view iniText);
+// INTENTIONAL NATIVE FIX (RBF-02, see docs/retail-bug-fixes.md):
+// Native default clamps MRDelay to [0, 1000] so retail chaos.cfg MRDelay = 60 is honored;
+// pass strictPe32MrDelayClamp=true to reproduce the 0x004e7ccd [0, 25] clamp bug.
+Pe32RecoveryTimersConfig canonicalPe32RecoveryTimersConfig(bool strictPe32MrDelayClamp = false) noexcept;
+Pe32RecoveryTimersConfig parsePe32RecoveryTimersConfigFromChaosCfg(
+    std::string_view iniText,
+    bool strictPe32MrDelayClamp = false);
 
-// Exact 0x004e7c42 (PoisonDelay def=5) and 0x004e7ccd (MRDelay def=30), both clamped [0, 25].
+// Exact 0x004e7c42 (PoisonDelay def=5, clamp [0, 25]) and 0x004e7ccd (MRDelay def=30).
 std::int32_t pe32ClampPoisonOrMrDelay(std::optional<std::int32_t> rawValue,
-                                      std::int32_t defaultIfMissing) noexcept;
+                                      std::int32_t defaultIfMissing,
+                                      std::int32_t maxValue = 25) noexcept;
 
 // Exact 0x0050a7b4: schedules nextPoisonTick = gameTick + poisonDelay.
 std::uint32_t pe32ScheduleNextPoisonTick(std::uint32_t gameTick,

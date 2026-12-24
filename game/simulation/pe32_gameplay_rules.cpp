@@ -591,7 +591,8 @@ bool pe32InitDefaultWizardProfile(
     std::uint32_t seed,
     const std::array<std::uint32_t, kPe32DefaultWizardSpellCount>& spellManaCosts,
     Pe32DefaultWizardProfile& outProfile,
-    const Pe32PersonalityDefaults& personality) {
+    const Pe32PersonalityDefaults& personality,
+    bool strictPe32SwapPopBug) {
     // Exact 0x005921de..0x00592203: null-name guard returns false without mutating profile.
     if (name == nullptr)
         return false;
@@ -642,12 +643,17 @@ bool pe32InitDefaultWizardProfile(
             std::swap(pool[idx], pool.back());
             pool.pop_back();
 
-            // Exact PE32 0x00592385..0x0059239d quirk: reads *edi AFTER swap-pop
-            // (so the swapped-in tail element if idx < pool.size(), else picked)
-            // and compares against initialMaxMana (ebp), storing max into +0x3c.
-            const std::uint32_t postSwapSpellId = (idx < pool.size()) ? pool[idx] : picked;
-            const std::uint32_t spellCost = spellManaCosts[postSwapSpellId];
-            outProfile.maxMana = std::max(initialMaxMana, spellCost);
+            if (strictPe32SwapPopBug) {
+                // Exact PE32 0x00592385..0x0059239d bug: reads *edi AFTER swap-pop
+                // (so the swapped-in tail element if idx < pool.size(), else picked)
+                // and compares against initialMaxMana (ebp), storing max into +0x3c.
+                const std::uint32_t postSwapSpellId = (idx < pool.size()) ? pool[idx] : picked;
+                const std::uint32_t spellCost = spellManaCosts[postSwapSpellId];
+                outProfile.maxMana = std::max(initialMaxMana, spellCost);
+            } else {
+                // Native fix: raise maxMana monotonically against the actually drafted spell.
+                outProfile.maxMana = std::max(outProfile.maxMana, spellManaCosts[picked]);
+            }
         }
     }
 

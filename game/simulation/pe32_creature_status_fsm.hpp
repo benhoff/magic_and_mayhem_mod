@@ -32,7 +32,8 @@ inline constexpr std::int32_t kPe32ManaPerPulseDefault = 5;       // 0x005e1908 
 inline constexpr std::int32_t kPe32PoisonDelayDefault = 5;        // [POISON_POINTS] PoisonDelay missing default
 inline constexpr std::int32_t kPe32PoisonDelayMax = 25;           // 0x19 clamp ceiling
 inline constexpr std::int32_t kPe32MrRecoveryDelayMissingDefault = 30; // 0x1e missing default
-inline constexpr std::int32_t kPe32MrRecoveryDelayMax = 25;       // 0x19 clamp ceiling (60; -> 25)
+inline constexpr std::int32_t kPe32MrRecoveryDelayMax = 25;       // 0x19 strict PE32 clamp ceiling (60 -> 25 bug)
+inline constexpr std::int32_t kPe32MrRecoveryDelayNativeMax = 1000; // Native fix: honor retail chaos.cfg MRDelay = 60
 
 inline constexpr std::uint32_t kPe32PestilenceTickInterval = 50u; // 0x32 (+0x118 reload)
 inline constexpr std::uint32_t kPe32PestilenceSoundId = 713u;     // 0x2c9 (SPELL_65.SpellBoxSound)
@@ -96,7 +97,7 @@ struct Pe32StatusTickConfig {
     std::int32_t manaGenDelay = kPe32ManaGenDelayDefault;
     std::int32_t manaPerPulse = kPe32ManaPerPulseDefault;
     std::int32_t poisonDelay = 4;       // installed chaos.cfg PoisonDelay = 4
-    std::int32_t mrRecoveryDelay = 25;  // installed chaos.cfg MRDelay = 60; clamped to 25
+    std::int32_t mrRecoveryDelay = 60;  // installed chaos.cfg MRDelay = 60 (native fix; strict PE32 clamps to 25)
     std::int32_t spell58FireData1 = 10; // SPELL_58 Data1 = 10
     std::int32_t spell65Strength = 15;  // SPELL_65 SpellStrength = 15
     std::int32_t spell65Damage = 10;    // SPELL_65 Damage = 10
@@ -193,6 +194,7 @@ struct Pe32CreatureStatusState {
 struct Pe32PestilenceNeighbor {
     bool alreadyInfected = false;
     std::int32_t prngRoll = 0; // (prng() & 0x7fffffff) % 100 in [0, 99]
+    std::int32_t immuneSystem = -1; // neighbor species.ImmuneSystem (+0x2c); <0 falls back to carrier traits.immuneSystem
 };
 
 struct Pe32PestilenceOutcome {
@@ -242,18 +244,28 @@ struct Pe32BehaviorTransitionResult {
 // Exact C-style atoi with ';' comment stripping matching Chaos.exe config loaders.
 std::int32_t ParsePe32ConfigAtoi(std::string_view raw) noexcept;
 
-// Exact chaos.cfg delay clamps at 0x004e7c00..0x004e7d16.
+// INTENTIONAL NATIVE FIX (RBF-02, see docs/retail-bug-fixes.md):
+// When strictPe32MrDelayClamp=false (native default), MRDelay clamps to [0, 1000]
+// so retail chaos.cfg's MRDelay = 60 is honored instead of crushed to 25.
 std::int32_t ClampPe32PoisonDelay(std::optional<std::string_view> raw) noexcept;
-std::int32_t ClampPe32MrRecoveryDelay(std::optional<std::string_view> raw) noexcept;
+std::int32_t ClampPe32MrRecoveryDelay(std::optional<std::string_view> raw,
+                                      bool strictPe32MrDelayClamp = false) noexcept;
 
-// Exact Creature::TickDiseaseOrPoison (0x00507cd0..0x00507ee5).
+// Creature::TickDiseaseOrPoison (0x00507cd0..0x00507ee5).
+// INTENTIONAL NATIVE FIX (RBF-01, see docs/retail-bug-fixes.md):
+// When strictPe32PestilenceQuirks=false (native default):
+//   - Curing on this tick suppresses damage for the cure tick.
+//   - Contagion divides by neighbor.immuneSystem (falling back to traits.immuneSystem)
+//     rather than self.species.intelligence.
+// Set strictPe32PestilenceQuirks=true to reproduce the exact Chaos.exe bugs (0x00507d69, 0x00507e85).
 Pe32PestilenceOutcome StepPe32PestilenceTick(
     Pe32CreatureStatusState& state,
     const Pe32CreatureSpeciesTraits& traits,
     const Pe32StatusTickConfig& cfg,
     std::uint32_t gameTick,
     std::int32_t cureRoll,
-    const std::vector<Pe32PestilenceNeighbor>& neighbors);
+    const std::vector<Pe32PestilenceNeighbor>& neighbors,
+    bool strictPe32PestilenceQuirks = false);
 
 // Exact Creature::UpdateStatusAndTimers (0x00509e50..0x0050a8cf).
 // If burnLethal is true and a burn DOT triggers on this tick, sets active=false and returns early
@@ -265,7 +277,8 @@ Pe32StatusTickEvents StepPe32CreatureStatusTick(
     std::uint32_t gameTick,
     std::int32_t pestilenceCureRoll = 0,
     const std::vector<Pe32PestilenceNeighbor>& pestilenceNeighbors = {},
-    bool burnLethal = false);
+    bool burnLethal = false,
+    bool strictPe32PestilenceQuirks = false);
 
 // Exact Creature::CanFireRanged (0x0050a8d0..0x0050a92b).
 bool CanFirePe32Ranged(

@@ -26,12 +26,16 @@ void TestChaosCfgDelayClamps() {
     Expect(ClampPe32PoisonDelay("25") == 25, "PoisonDelay 25 -> 25");
     Expect(ClampPe32PoisonDelay("99") == 25, "PoisonDelay 99 -> 25");
 
-    // [MR_RECOVERY] MRDelay: missing default 30, present clamp [0, 25] (60; -> 25!)
+    // [MR_RECOVERY] MRDelay: missing default 30; native default honors retail 60 (clamped [0, 1000]);
+    // strict PE32 mode reproduces the 0x004e7ccd [0, 25] clamp bug (60; -> 25).
     Expect(ClampPe32MrRecoveryDelay(std::nullopt) == 30, "MRDelay missing default == 30");
-    Expect(ClampPe32MrRecoveryDelay("60;") == 25, "MRDelay installed 60; clamped -> 25");
+    Expect(ClampPe32MrRecoveryDelay("60;") == 60, "Native MRDelay honors installed 60;");
     Expect(ClampPe32MrRecoveryDelay("12") == 12, "MRDelay 12 -> 12");
     Expect(ClampPe32MrRecoveryDelay("-5") == 0, "MRDelay -5 -> 0");
-    Expect(ClampPe32MrRecoveryDelay("26") == 25, "MRDelay 26 -> 25");
+    Expect(ClampPe32MrRecoveryDelay("26") == 26, "Native MRDelay 26 -> 26");
+    Expect(ClampPe32MrRecoveryDelay("2500") == 1000, "Native MRDelay clamps at 1000");
+    Expect(ClampPe32MrRecoveryDelay("60;", true) == 25, "Strict PE32 MRDelay 60; clamped -> 25");
+    Expect(ClampPe32MrRecoveryDelay("26", true) == 25, "Strict PE32 MRDelay 26 -> 25");
 }
 
 void TestInvisibilityAndWraithGuard() {
@@ -205,35 +209,62 @@ void TestPestilenceQuirksAndContagion() {
     st.pestilenceSourceHandle = 4;
 
     std::vector<Pe32PestilenceNeighbor> neighbors = {
-        {false, 22}, // < 23 -> infected
-        {false, 23}, // == 23 -> not infected
-        {true, 0},   // already infected -> skipped
+        {false, 22, 15}, // native spread vs immuneSystem=15 -> floor(1500/30)=50 (22 < 50 -> infected); strict PE32 vs intel=50 -> 23 (22 < 23 -> infected)
+        {false, 23, 15}, // native 23 < 50 -> infected if first; strict PE32 23 == 23 -> not infected
+        {true, 0, 2},    // already infected -> skipped
     };
 
-    // Cure roll 89 > 88 cures pestilence, YET authentic PE32 quirk still deals 10 damage this tick!
-    auto out = StepPe32PestilenceTick(st, dragon, cfg, 101, 89, neighbors);
-    Expect(out.cured && !st.pestilenceActive, "Roll 89 > 88 cures pestilence");
-    Expect(out.damageDealt == 10, "Cure tick still deals SPELL_65.Damage (10)");
-    Expect(out.neighborSlotCount == 12u, "TileSizeXY == 2 scans 12 neighbors");
-    Expect(out.spreadChance == 23, "Contagion uses self.species.Intelligence (23%)");
+    // Native default fixes: (1) cure roll 89 > 88 cures pestilence with ZERO damage on cure tick;
+    // (2) contagion uses neighbor.immuneSystem (15 -> 50%) rather than carrier intelligence (50 -> 23%).
+    {
+        auto nativeOut = StepPe32PestilenceTick(st, dragon, cfg, 101, 89, neighbors);
+        Expect(nativeOut.cured && !st.pestilenceActive, "Native: roll 89 > 88 cures pestilence");
+        Expect(nativeOut.damageDealt == 0, "Native fix: cure tick deals 0 damage");
+        Expect(nativeOut.neighborSlotCount == 12u, "TileSizeXY == 2 scans 12 neighbors");
+        Expect(nativeOut.spreadChance == 50, "Native fix: contagion uses neighbor.immuneSystem (50%)");
+        Expect(nativeOut.newlyInfectedIndices.size() == 1 && nativeOut.newlyInfectedIndices[0] == 0u,
+               "Native: infects first passing uninfected neighbor");
+        Expect(nativeOut.nextTick == 151u && st.pestilenceNextTick == 151u,
+               "Reloads nextTick = gameTick + 50");
+
+        // High neighbor immuneSystem (85 -> 15%) blocks roll 20 even when carrier immuneSystem is low (2 -> 88%).
+        st.pestilenceActive = true;
+        std::vector<Pe32PestilenceNeighbor> resistantNeighbor = {
+            {false, 20, 85}, // floor(1500/100) = 15% -> roll 20 resisted
+        };
+        auto resistOut = StepPe32PestilenceTick(st, dragon, cfg, 152, 50, resistantNeighbor);
+        Expect(!resistOut.cured && resistOut.damageDealt == 10,
+               "Native: uncured roll 50 <= 88 still deals 10 damage");
+        Expect(resistOut.spreadChance == 15 && resistOut.newlyInfectedIndices.empty(),
+               "Native fix: high neighbor immuneSystem resists contagion");
+    }
+
+    // Strict PE32 parity mode reproduces both Chaos.exe bugs (0x00507d69 cure-tick damage
+    // and 0x00507e85 carrier intelligence contagion).
+    st.pestilenceActive = true;
+    auto out = StepPe32PestilenceTick(st, dragon, cfg, 101, 89, neighbors, /*strictPe32PestilenceQuirks=*/true);
+    Expect(out.cured && !st.pestilenceActive, "Strict PE32: roll 89 > 88 cures pestilence");
+    Expect(out.damageDealt == 10, "Strict PE32 quirk: cure tick still deals SPELL_65.Damage (10)");
+    Expect(out.neighborSlotCount == 12u, "Strict PE32: TileSizeXY == 2 scans 12 neighbors");
+    Expect(out.spreadChance == 23, "Strict PE32 quirk: contagion uses self.species.Intelligence (23%)");
     Expect(out.newlyInfectedIndices.size() == 1 && out.newlyInfectedIndices[0] == 0u,
-           "Only uninfected neighbor with roll < 23 gets infected");
+           "Strict PE32: only uninfected neighbor with roll < 23 gets infected");
     Expect(out.nextTick == 151u && st.pestilenceNextTick == 151u, "Reloads nextTick = gameTick + 50");
 
     // Roll == 88 stays infected (strict > required to cure)
     st.pestilenceActive = true;
     st.invulnerableDamageFlag = true;
-    auto stay = StepPe32PestilenceTick(st, dragon, cfg, 200, 88, {});
+    auto stay = StepPe32PestilenceTick(st, dragon, cfg, 200, 88, {}, true);
     Expect(!stay.cured && st.pestilenceActive && stay.damageDealt == 0,
            "Roll == 88 stays infected; invulnerable flag suppresses damage");
 
     // GAP-512B-09 (0x00507ea4 -> 0x00507ed7): even when multiple uninfected neighbors
     // pass spreadRoll < spreadChance, PE32 infects AT MOST ONE neighbor per 50-tick cycle.
     std::vector<Pe32PestilenceNeighbor> multiPass = {
-        {true, 0},   // already infected -> skipped
-        {false, 5},  // < 23 -> FIRST uninfected hit (infected!)
-        {false, 1},  // < 23 -> MUST NOT be infected on same tick
-        {false, 2},  // < 23 -> MUST NOT be infected on same tick
+        {true, 0, 2},   // already infected -> skipped
+        {false, 5, 2},  // FIRST uninfected hit (infected!)
+        {false, 1, 2},  // MUST NOT be infected on same tick
+        {false, 2, 2},  // MUST NOT be infected on same tick
     };
     st.pestilenceActive = true;
     st.invulnerableDamageFlag = false;
@@ -283,7 +314,7 @@ void TestEarthbindFearLevitateArtifactsPetrifyOrnithopterVenomMr() {
     Expect(ev.petrifyBecamePermanent && st.petrifyTicks == -1, "Petrify 1 -> -1 permanent sentinel");
     Expect(ev.ornithopterForcedLanding && !st.airborne, "Ornithopter fuel 1 -> 0 forces landing");
     Expect(st.poisonPoints == 2 && st.poisonNextTick == 105, "Venom decrements and reloads +4");
-    Expect(st.currentMagicResist == 41 && st.mrNextTick == 126, "MR recovers +1 and reloads +25");
+    Expect(st.currentMagicResist == 41 && st.mrNextTick == 161, "MR recovers +1 and reloads +60 (native MRDelay)");
     Expect(st.gauntletMightTicks == 1 && st.glassesVisionTicks == 1 && st.meleeCooldownTicks == 1,
            "Artifact and melee timers decrement");
     Expect(st.ownerVisibilityAge[0] == 1u && st.ownerVisibilityAge[7] == 1u,

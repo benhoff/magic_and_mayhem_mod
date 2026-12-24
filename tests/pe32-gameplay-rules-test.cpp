@@ -356,6 +356,37 @@ void testWizardProfileInitDefault() {
     require(pFloor.draftedSpells.size() == 1u && pFloor.draftedSpells[0] == 73u &&
                 pFloor.maxMana == 110u,
             "0x00592399 raises maxMana floor to drafted spell cost");
+
+    // 5. Native fix vs strict PE32 swap-pop bug (0x00592385..0x0059239d):
+    //    When drafting 1 spell from a 2-spell pool {50 (cost 120), 60 (cost 20)},
+    //    native raises maxMana to the actually drafted spell's cost, whereas strict
+    //    PE32 reads the swapped-in tail spell after swap-pop!
+    std::array<std::uint32_t, kPe32DefaultWizardSpellCount> twoCosts{};
+    twoCosts[50] = 120u;
+    twoCosts[60] = 20u;
+    bool observedDivergence = false;
+    for (std::uint32_t seed = 1u; seed < 64u; ++seed) {
+        Pe32DefaultWizardProfile pNative{}, pStrict{};
+        require(pe32InitDefaultWizardProfile("Wiz", 0, 30u, 1, seed, twoCosts, pNative,
+                                             canonicalPe32PersonalityDefaults(), false) &&
+                    pe32InitDefaultWizardProfile("Wiz", 0, 30u, 1, seed, twoCosts, pStrict,
+                                                 canonicalPe32PersonalityDefaults(), true),
+                "two-spell swap-pop comparison init succeeds");
+        if (pNative.draftedSpells.size() == 1u && pNative.draftedSpells[0] == 50u) {
+            require(pNative.maxMana == 120u,
+                    "native fix raises maxMana to drafted spell 50's cost (120)");
+            require(pStrict.maxMana == 30u,
+                    "strict PE32 bug reads swapped-in tail spell 60 (cost 20) instead of drafted 50");
+            observedDivergence = true;
+            break;
+        }
+    }
+    require(observedDivergence, "verified swap-pop divergence between native fix and strict PE32");
+    // Also verify native maxMana is always >= max cost of all drafted spells.
+    for (std::uint32_t sp : p1.draftedSpells) {
+        require(p1.maxMana >= costs[sp],
+                "native fix guarantees maxMana covers every drafted spell");
+    }
 }
 
 void testGrimoireDiscoveryForObjectId() {

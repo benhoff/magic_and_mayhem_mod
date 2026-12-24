@@ -424,7 +424,9 @@ void testSpell52RaiseDeadCorpses(const std::filesystem::path &install) {
   require(corpsesAfter.size() + 1u == corpsesBefore.size(),
           "Raise Dead did not consume registered corpse");
 
-  // Fallback check: casting Raise Dead again with NO corpses still succeeds near aim!
+  // Fallback check: on the next tick (respecting RBF-08 same-tick burst guard),
+  // casting Raise Dead again with NO corpses still succeeds near aim!
+  live.step();
   ensureWizardReady(live, 0);
   live.command(makeGroundCast(live, 0, 52, w0Pos));
   require(live.continuation().native.wizards->summons == summonsBefore + 2u,
@@ -2429,7 +2431,9 @@ void testGroup2SpellAndHazardParity(const std::filesystem::path &install) {
     require(landedOnBurnable,
             "0x0048a770 Fire must drop through air from z=4 onto flammable tile z=1");
 
-    // Cast Fire onto non-burnable stone column (14,12,2): must reject stone tile placement!
+    // Cast Fire onto non-burnable stone column (14,12,2) on next tick (respecting RBF-08):
+    // must reject stone tile placement!
+    live.step();
     ensureWizardReady(live, 0);
     live.command(makeGroundCast(live, 0, 58, {14, 12, 2}));
     stepUntilCastDeliveriesLand(live);

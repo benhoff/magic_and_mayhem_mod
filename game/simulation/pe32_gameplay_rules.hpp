@@ -340,6 +340,10 @@ struct Pe32DefaultWizardProfile {
     std::vector<std::uint32_t> draftedSpells; // appended via +0x926 (0x590310)
 };
 
+// INTENTIONAL NATIVE FIX (RBF-03, see docs/retail-bug-fixes.md):
+// When strictPe32SwapPopBug=false (native default), raises maxMana monotonically
+// against the actually drafted spell's mana cost rather than the post-swap-pop
+// tail element (0x00592385..0x0059239d bug).
 bool pe32InitDefaultWizardProfile(
     const char* name,
     std::int32_t flag08,
@@ -348,7 +352,8 @@ bool pe32InitDefaultWizardProfile(
     std::uint32_t seed,
     const std::array<std::uint32_t, kPe32DefaultWizardSpellCount>& spellManaCosts,
     Pe32DefaultWizardProfile& outProfile,
-    const Pe32PersonalityDefaults& personality = canonicalPe32PersonalityDefaults());
+    const Pe32PersonalityDefaults& personality = canonicalPe32PersonalityDefaults(),
+    bool strictPe32SwapPopBug = false);
 
 // ---------------------------------------------------------------------------
 // 6. Wave 5 & >= 2 KB Training Feedback Ratio & Install/Debug Config

@@ -70,6 +70,7 @@ std::int32_t pe32ClampBattleTrackToken(std::int32_t value) noexcept;
 struct Pe32MusicCfgRegion {
     std::vector<std::int32_t> rawTracks;     // Raw atoi tokens (up to 14), preserves -1 wildcard.
     std::vector<std::int32_t> clampedTracks; // Exact 0x0058f690 clamped tokens (<= 0 -> 0).
+    bool isRandomisedWildcard = false;       // True when rawTracks == {-1} ("randomise tracks on CD").
 };
 
 struct Pe32MusicCfgParsed {
@@ -84,10 +85,14 @@ struct Pe32MusicCfgParsed {
 // caps each region list at 14 entries, and records both raw and clamped tokens.
 Pe32MusicCfgParsed parsePe32MusicCfg(std::string_view iniText);
 
-// Exact 0x0058f3c0..0x0058f6e8 MusicTracks cursor iterator.
+// INTENTIONAL NATIVE FIX (RBF-05, see docs/retail-bug-fixes.md):
+// When strictPe32WildcardClamp=false (native default), regions configured with "-1"
+// (Law=-1, Chaos=-1) expand to the sorted unique battle CD tracks instead of clamping to [0].
 class Pe32MusicTracks final {
 public:
-    bool load(std::string_view iniText, std::optional<std::string_view> regionKey = std::nullopt);
+    bool load(std::string_view iniText,
+              std::optional<std::string_view> regionKey = std::nullopt,
+              bool strictPe32WildcardClamp = false);
     void reset() noexcept { cursor_ = 0u; }
     std::int32_t nextTrack() noexcept;
 
@@ -97,6 +102,7 @@ public:
     std::size_t trackCount() const noexcept { return tracks_.size(); }
     const std::vector<std::int32_t>& tracks() const noexcept { return tracks_; }
     std::size_t cursor() const noexcept { return cursor_; }
+    bool isRandomisedWildcard() const noexcept { return isRandomisedWildcard_; }
 
 private:
     std::vector<std::int32_t> tracks_;
@@ -104,6 +110,7 @@ private:
     std::int32_t realmTrack_ = 0;
     std::int32_t battleEndTrack_ = 0;
     std::size_t cursor_ = 0u;
+    bool isRandomisedWildcard_ = false;
 };
 
 // ---------------------------------------------------------------------------

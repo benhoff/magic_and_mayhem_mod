@@ -564,6 +564,14 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
   }
   need(!playerCastBlocked, "Wizard busy");
   need(!controller(actor).pendingCast.has_value(), "Already casting");
+  // INTENTIONAL NATIVE FIX (RBF-08, see docs/retail-bug-fixes.md):
+  // Pause-stacking spell burst guard — refuse duplicate casts of the same spell on
+  // the exact same simulation tick (prevents stacking 10-15 Lightning casts while paused).
+  if (controller(actor).lastCastTick.has_value() &&
+      *controller(actor).lastCastTick == s.tick) {
+    need(controller(actor).castSpellsThisTick.at(spell) == 0u,
+         "Already cast this spell this tick");
+  }
   // When interruptible cast windup is enabled, cleanly cancel active move orders
   // so the wizard finishes its current micro-step and commits the cast instead of
   // aborting windup; under authentic 0-windup PE32 rules (0x0057baea), the wizard
@@ -578,11 +586,21 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
   }
   const auto before = s.casts;
   castSpell(actor, spell, target, aim);
+  auto recordCastTick = [&]() {
+    auto &ctrl = controller(actor);
+    if (!ctrl.lastCastTick.has_value() || *ctrl.lastCastTick != s.tick) {
+      ctrl.castSpellsThisTick.fill(0u);
+      ctrl.lastCastTick = s.tick;
+    }
+    ctrl.castSpellsThisTick.at(spell) = 1u;
+  };
   if (hasWindup) {
     need(controller(actor).pendingCast.has_value(), "Cast windup blocked");
+    recordCastTick();
     return;
   }
   need(s.casts != before, summoning ? "Summon unavailable" : "Cast blocked");
+  recordCastTick();
   // Always synchronize mixed World planner sources after any successful cast so
   // immediate kills (e.g. Lightning/Chain Lightning/Unsummon/Creature Explode
   // killing an enemy wizard or creature) never leave stale admitted leaves when

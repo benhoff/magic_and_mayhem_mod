@@ -895,7 +895,8 @@ Rgb8 pe32ShadeRgbHill(Rgb8 src,
 Rgb8 pe32ApplyUnderwaterRgbTint(Rgb8 src,
                                 double redFactor,
                                 double greenFactor,
-                                double blueFactor) {
+                                double blueFactor,
+                                bool strictPe32Quirks) {
     const double sum = static_cast<double>(int(src.r) + int(src.g) + int(src.b));
     int rOut = src.r;
     int gOut = src.g;
@@ -911,8 +912,10 @@ Rgb8 pe32ApplyUnderwaterRgbTint(Rgb8 src,
                                 (static_cast<double>(src.g) / sum) * (sum * greenFactor));
         anyRg = true;
     }
-    // Preserves Chaos.exe 0x005846cf quirk: pure-blue (0, 0, B) skips BlueFactor.
-    if (anyRg && sum > 0.0) {
+    // Chaos.exe 0x005846cf bug: pure-blue (0, 0, B) skips BlueFactor because it gates on anyRg.
+    // Native default applies blueFactor whenever src.b > 0 (or anyRg) with sum > 0.
+    const bool applyBlue = strictPe32Quirks ? anyRg : (anyRg || src.b > 0);
+    if (applyBlue && sum > 0.0) {
         bOut = static_cast<int>(static_cast<double>(src.b) +
                                 (static_cast<double>(src.b) / sum) * (sum * blueFactor));
     }
@@ -968,11 +971,13 @@ Pe32PaletteShadeTable buildPe32PaletteShadeTable(const std::array<Rgb8, 256>& ba
 
 Pe32PaletteShadeTable buildPe32UnderwaterPaletteShadeTable(const std::array<Rgb8, 256>& basePalette,
                                                            int numLevels,
-                                                           const Pe32ShadeLutConfig& rawCfg) {
+                                                           const Pe32ShadeLutConfig& rawCfg,
+                                                           bool strictPe32Quirks) {
     Pe32PaletteShadeTable table;
     if (numLevels <= 0)
         return table;
     const auto cfg = rawCfg.clamped();
+    const double uwPower = strictPe32Quirks ? cfg.lightPower : cfg.uwLightPower;
     table.numLevels = numLevels;
     table.levelShift = pe32ShadeLevelShift(numLevels);
     table.isRgb555 = cfg.isRgb555;
@@ -983,13 +988,14 @@ Pe32PaletteShadeTable buildPe32UnderwaterPaletteShadeTable(const std::array<Rgb8
         const bool forceBlack = (s == 1);
         const std::size_t rowBase = static_cast<std::size_t>(s - 1) * 256u;
         for (std::size_t i = 0; i < 256u; ++i) {
-            // Preserves 0x005844eb quirk: uwLightCurve pairs with cfg.lightPower (0x005f18d8).
+            // Strict PE32 0x005844eb bug pairs uwLightCurve with surface lightPower;
+            // native default uses uwLightPower.
             Rgb8 shaded = pe32ShadeRgbHill(basePalette[i], darkness, cfg.uwLightCurve,
-                                           cfg.lightPower, cfg.uwColourFactor, cfg.uwColourPower,
+                                           uwPower, cfg.uwColourFactor, cfg.uwColourPower,
                                            forceBlack);
             if (!forceBlack) {
                 shaded = pe32ApplyUnderwaterRgbTint(shaded, cfg.redFactor, cfg.greenFactor,
-                                                    cfg.blueFactor);
+                                                    cfg.blueFactor, strictPe32Quirks);
             }
             table.entries[rowBase + i] = pe32PackRgb16(shaded, cfg.isRgb555);
         }
@@ -1001,10 +1007,12 @@ std::size_t applyPe32HillShadeToRgb565Image(Image& image,
                                             int darkness,
                                             const Pe32ShadeLutConfig& rawCfg,
                                             bool underwater,
-                                            std::optional<std::uint16_t> transparentKey) {
+                                            std::optional<std::uint16_t> transparentKey,
+                                            bool strictPe32Quirks) {
     if (!validRgb565Image(image))
         return 0u;
     const auto cfg = rawCfg.clamped();
+    const double uwPower = strictPe32Quirks ? cfg.lightPower : cfg.uwLightPower;
     std::size_t modified = 0u;
     for (auto& px : image.pixels) {
         const std::uint16_t val = static_cast<std::uint16_t>(px & 0xffffu);
@@ -1012,9 +1020,10 @@ std::size_t applyPe32HillShadeToRgb565Image(Image& image,
             continue;
         Rgb8 rgb = unpackRgb565(val);
         if (underwater) {
-            rgb = pe32ShadeRgbHill(rgb, darkness, cfg.uwLightCurve, cfg.lightPower,
+            rgb = pe32ShadeRgbHill(rgb, darkness, cfg.uwLightCurve, uwPower,
                                    cfg.uwColourFactor, cfg.uwColourPower, false);
-            rgb = pe32ApplyUnderwaterRgbTint(rgb, cfg.redFactor, cfg.greenFactor, cfg.blueFactor);
+            rgb = pe32ApplyUnderwaterRgbTint(rgb, cfg.redFactor, cfg.greenFactor, cfg.blueFactor,
+                                             strictPe32Quirks);
         } else {
             rgb = pe32ShadeRgbHill(rgb, darkness, cfg.lightCurve, cfg.lightPower, cfg.colourFactor,
                                    cfg.colourPower, false);

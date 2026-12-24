@@ -11,8 +11,12 @@ provides launch, component, and contributor entry points.
 Keep one repository for reverse engineering, the incremental native port, and
 future game enhancements. Separate recovered behavior from native implementation
 choices and intentional gameplay changes through module responsibilities and
-dependencies. QWidget menus are an acceptable native implementation choice;
-preserving gameplay behavior does not require preserving the original UI code.
+dependencies. Confirmed original `Chaos.exe` defects intentionally fixed in
+native (along with their `strictPe32...` oracle-parity opt-ins) are tracked in
+[Intentional native fixes for historic retail bugs](retail-bug-fixes.md) so
+parity sweeps do not churn them back into bugs. QWidget menus are an acceptable
+native implementation choice; preserving gameplay behavior does not require
+preserving the original UI code.
 
 The campaign application is a hybrid: a native Qt host cooperates with the
 original PE32 game through Wine, injected adapters, and shared channels.

@@ -294,10 +294,14 @@ public:
     const SoundEntry* entry(std::int32_t soundId) const;
     std::optional<std::int32_t> resolveSoundId(std::int32_t soundId,
                                                std::uint32_t selectionSeed = 0) const;
-    // Exact PE32 SoundManager::PlaySoundId (0x0056f0f1) lookup: expands [Randomised]
-    // groups and substitutes 410 ('Generic impact') when a sound ID is missing/unplayable.
-    std::optional<std::int32_t> resolveSoundIdWithPe32Fallback(std::int32_t soundId,
-                                                               std::uint32_t selectionSeed = 0) const;
+    // INTENTIONAL NATIVE FIX (RBF-04, see docs/retail-bug-fixes.md):
+    // When strictPe32Fallback=false (native default), missing commented-out ID 1024
+    // ('Creature shatter', 0x00513ece) maps to 1023 ('Creature explode') if playable
+    // before falling back to 410 ('Generic impact').
+    std::optional<std::int32_t> resolveSoundIdWithPe32Fallback(
+        std::int32_t soundId,
+        std::uint32_t selectionSeed = 0,
+        bool strictPe32Fallback = false) const;
     std::optional<std::string> resolveWavePath(std::int32_t soundId,
                                                std::uint32_t selectionSeed = 0) const;
 

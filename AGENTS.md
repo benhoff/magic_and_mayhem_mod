@@ -8,7 +8,11 @@ supplement). Apply its machine capabilities, storage limits, paths, and build
 preferences; keep it untracked and machine-local. Run `make help` for the common
 local commands.
 
-See [Project architecture](docs/architecture.md) for current module boundaries.
+See [Project architecture](docs/architecture.md) for current module boundaries
+and [Intentional native fixes for historic retail bugs](docs/retail-bug-fixes.md)
+before changing any intentional native-vs-PE32 divergence (never revert
+documented retail bug fixes during parity sweeps; use their `strictPe32...`
+opt-in flags for oracle verification).
 
 ## Goal and architecture
 

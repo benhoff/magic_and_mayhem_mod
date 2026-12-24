@@ -340,13 +340,17 @@ void testPe32HillCurveAndUnderwaterPaletteLut() {
     require(forcedBlack.r == 0 && forcedBlack.g == 0 && forcedBlack.b == 0,
             "row 1 hard black override");
 
-    // 3. Underwater RGB tint & pure-blue quirk (0x00584672..0x00584737).
+    // 3. Underwater RGB tint: native fix applies BlueFactor to pure-blue (0,0,100);
+    //    strictPe32Quirks=true reproduces the 0x005846cf pure-blue skip bug.
     const Rgb8 uwGrey = pe32ApplyUnderwaterRgbTint({100, 100, 100}, -0.3, -0.1, 0.6);
     require(uwGrey.r == 70 && uwGrey.g == 90 && uwGrey.b == 160,
             "retail underwater tint (-0.3,-0.1,+0.6) on (100,100,100) -> (70,90,160)");
-    const Rgb8 uwPureBlue = pe32ApplyUnderwaterRgbTint({0, 0, 100}, -0.3, -0.1, 0.6);
-    require(uwPureBlue.r == 0 && uwPureBlue.g == 0 && uwPureBlue.b == 100,
-            "0x005846cf quirk: pure blue (0,0,100) skips BlueFactor");
+    const Rgb8 uwPureBlueNative = pe32ApplyUnderwaterRgbTint({0, 0, 100}, -0.3, -0.1, 0.6);
+    require(uwPureBlueNative.r == 0 && uwPureBlueNative.g == 0 && uwPureBlueNative.b == 160,
+            "native fix: pure blue (0,0,100) applies BlueFactor (+0.6) -> (0,0,160)");
+    const Rgb8 uwPureBlueStrict = pe32ApplyUnderwaterRgbTint({0, 0, 100}, -0.3, -0.1, 0.6, true);
+    require(uwPureBlueStrict.r == 0 && uwPureBlueStrict.g == 0 && uwPureBlueStrict.b == 100,
+            "strict PE32 0x005846cf quirk: pure blue (0,0,100) skips BlueFactor");
 
     // 4. RGB555 vs RGB565 packing (0x005826d1..0x00582710).
     require(pe32PackRgb16({255, 255, 255}, false) == 0xffffu &&
@@ -376,6 +380,17 @@ void testPe32HillCurveAndUnderwaterPaletteLut() {
     const Rgb8 uwBright = unpackRgb565(uwLut.lookupByLightValue(0, 1));
     require(uwBright.b > uwBright.g && uwBright.g > uwBright.r,
             "underwater palette LUT shifts neutral grey strongly toward blue-green");
+
+    // Verify native uwLightPower fix vs strict PE32 0x005844eb lightPower bug.
+    {
+        auto powerCfg = Pe32ShadeLutConfig::retailDefaults();
+        powerCfg.lightPower = 1.0;
+        powerCfg.uwLightPower = 4.0;
+        const auto uwLutNative = buildPe32UnderwaterPaletteShadeTable(pal, 32, powerCfg, false);
+        const auto uwLutStrict = buildPe32UnderwaterPaletteShadeTable(pal, 32, powerCfg, true);
+        require(uwLutNative.lookup(10, 1) != uwLutStrict.lookup(10, 1),
+                "native underwater LUT honors uwLightPower instead of surface lightPower");
+    }
 
     // 6. Direct RGB565 image shading preserves transparent key.
     auto spr = makeTestSprite16x16();

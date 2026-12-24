@@ -126,19 +126,24 @@ Pe32MusicCfgParsed parsePe32MusicCfg(std::string_view iniText) {
                     break;
                 p = comma + 1u;
             }
+            region.isRandomisedWildcard =
+                (region.rawTracks.size() == 1u && region.rawTracks[0] == -1);
             out.battleTracks[key] = std::move(region);
         }
     }
     return out;
 }
 
-bool Pe32MusicTracks::load(std::string_view iniText, std::optional<std::string_view> regionKey) {
+bool Pe32MusicTracks::load(std::string_view iniText,
+                           std::optional<std::string_view> regionKey,
+                           bool strictPe32WildcardClamp) {
     const Pe32MusicCfgParsed parsed = parsePe32MusicCfg(iniText);
     mainTrack_ = parsed.mainTrack;
     realmTrack_ = parsed.realmTrack;
     battleEndTrack_ = parsed.battleEndTrack;
     tracks_.clear();
     cursor_ = 0u;
+    isRandomisedWildcard_ = false;
 
     if (!regionKey.has_value())
         return true;
@@ -146,7 +151,31 @@ bool Pe32MusicTracks::load(std::string_view iniText, std::optional<std::string_v
     const std::string wantedLower = toLowerAscii(*regionKey);
     for (const auto& [k, reg] : parsed.battleTracks) {
         if (toLowerAscii(k) == wantedLower) {
-            tracks_ = reg.clampedTracks;
+            isRandomisedWildcard_ = reg.isRandomisedWildcard;
+            if (reg.isRandomisedWildcard && !strictPe32WildcardClamp) {
+                // Native fix for 0x0058f690: "-1" means randomise battle CD tracks
+                // rather than clamping to track 0. Collect sorted unique positive
+                // tracks declared across battle regions (falling back to 3..12).
+                std::vector<std::int32_t> pool;
+                for (const auto& [otherKey, otherReg] : parsed.battleTracks) {
+                    (void)otherKey;
+                    for (std::int32_t t : otherReg.rawTracks) {
+                        if (t > 0 && t < kPe32MaxTracksPlusOne)
+                            pool.push_back(t);
+                    }
+                }
+                std::sort(pool.begin(), pool.end());
+                pool.erase(std::unique(pool.begin(), pool.end()), pool.end());
+                if (pool.empty()) {
+                    for (std::int32_t t = 3; t < kPe32MaxTracksPlusOne - 1; ++t)
+                        pool.push_back(t);
+                }
+                if (pool.size() > static_cast<std::size_t>(kPe32MaxTracksPlusOne))
+                    pool.resize(static_cast<std::size_t>(kPe32MaxTracksPlusOne));
+                tracks_ = std::move(pool);
+            } else {
+                tracks_ = reg.clampedTracks;
+            }
             return true;
         }
     }

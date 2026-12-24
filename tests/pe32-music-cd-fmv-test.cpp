@@ -55,10 +55,32 @@ void testMusicCfgLoaderAndCursor() {
                 std::vector<std::int32_t>({3, 4, 9, 10}),
             "Celtic tracks with '=' stripped");
     require(parsed.battleTracks.at("Law").rawTracks == std::vector<std::int32_t>({-1}) &&
-                parsed.battleTracks.at("Law").clampedTracks == std::vector<std::int32_t>({0}),
-            "Law=-1 raw vs clamped [0] binary quirk");
+                parsed.battleTracks.at("Law").clampedTracks == std::vector<std::int32_t>({0}) &&
+                parsed.battleTracks.at("Law").isRandomisedWildcard,
+            "Law=-1 raw vs clamped [0] binary quirk and wildcard flag");
     require(parsed.battleTracks.at("Huge").clampedTracks.size() == 14u,
             "capped at kPe32MaxTracksPlusOne=14");
+
+    // Native fix vs strict PE32 quirk for Law=-1 / Chaos=-1 wildcard regions:
+    {
+        const std::string retailOnlyCfg =
+            "[GENERAL]\nmainTrack=2\nrealmTrack=4\nbattleEndTrack=13\n"
+            "[BATTLE_TRACKS]\n"
+            "Celtic=3,4,9,10\nGreek=5,6,9,10,11\nMedieval=7,8,9,10,11,12\n"
+            "Law=-1\nChaos=-1\n";
+        Pe32MusicTracks mtLawNative;
+        require(mtLawNative.load(retailOnlyCfg, "Law", false), "load Law native");
+        require(mtLawNative.isRandomisedWildcard() &&
+                    mtLawNative.tracks() ==
+                        std::vector<std::int32_t>({3, 4, 5, 6, 7, 8, 9, 10, 11, 12}),
+                "native fix expands Law=-1 wildcard to all battle CD tracks 3..12");
+
+        Pe32MusicTracks mtLawStrict;
+        require(mtLawStrict.load(retailOnlyCfg, "Law", true), "load Law strict PE32");
+        require(mtLawStrict.isRandomisedWildcard() &&
+                    mtLawStrict.tracks() == std::vector<std::int32_t>({0}),
+                "strict PE32 mode preserves Law=-1 -> [0] clamp quirk");
+    }
 
     // Pe32MusicTracks cursor iterator (0x0058f6c0 / 0x0058f6d0)
     Pe32MusicTracks mt;

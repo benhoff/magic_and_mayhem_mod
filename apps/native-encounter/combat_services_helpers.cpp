@@ -194,9 +194,9 @@ void Combat::renewMovementOrder(m::AutonomousCreature &a,
 void Combat::expireCreatureStatus(m::AutonomousCreature &a) {
   auto &mt = c.maintenance.at(a.ai.slot);
   if (mt.status114 == 2u) {
-    // Exact PE32 Creature::TickDiseaseOrPoison (0x00507cd0..0x00507ee5):
-    // hyperbolic cure vs. ImmuneSystem (+0x2c), cure-tick damage quirk (-SPELL_65.Damage),
-    // 8/12-neighbor contagion vs. self.species.Intelligence (+0x14), and +50-tick reload.
+    // Native fix for Chaos.exe 0x00507d69 / 0x00507e85..0x00507ea4:
+    // hyperbolic cure vs. ImmuneSystem (+0x2c), no damage on cure tick,
+    // 8/12-neighbor contagion vs. each neighbor's ImmuneSystem (+0x2c), and +50-tick reload.
     const auto &nt = p->native.types.at(a.ai.type);
     game::simulation::Pe32CreatureSpeciesTraits traits{};
     traits.speciesId = int(a.ai.type);
@@ -218,16 +218,13 @@ void Combat::expireCreatureStatus(m::AutonomousCreature &a) {
     const int cureRoll =
         st.alive ? int((m::nextRandom(c.native.random) & 0x7fffffffu) % 100u) : 0;
 
-    const std::uint32_t spreadDenom =
-        static_cast<std::uint32_t>(std::max<std::int32_t>(0, p->pe32StatusTick.spell65Strength)) +
-        static_cast<std::uint32_t>(std::max<std::int32_t>(0, traits.intelligence));
-    const int spreadChance =
-        (spreadDenom > 0u)
-            ? int((static_cast<std::uint32_t>(
-                       std::max<std::int32_t>(0, p->pe32StatusTick.spell65Strength)) *
-                   100u) /
-                  spreadDenom)
-            : 0;
+    const std::uint32_t pestStrength =
+        static_cast<std::uint32_t>(std::max<std::int32_t>(0, p->pe32StatusTick.spell65Strength));
+    auto neighborSpreadChance = [&](int neighborImmune) -> int {
+      const std::uint32_t denom =
+          pestStrength + static_cast<std::uint32_t>(std::max<std::int32_t>(0, neighborImmune));
+      return (denom > 0u) ? int((pestStrength * 100u) / denom) : 0;
+    };
 
     std::vector<unsigned> neighborSlots;
     std::vector<game::simulation::Pe32PestilenceNeighbor> neighbors;
@@ -239,9 +236,9 @@ void Combat::expireCreatureStatus(m::AutonomousCreature &a) {
             std::size_t(dPest.x) * std::size_t(dPest.y) * std::size_t(dPest.z);
 
     if (hasGrid) {
-      // Exact Chaos.exe 0x00507d94..0x00507eba: probe 8-cell (0x005e4e70) or 12-cell
-      // (0x005e4eb0) same-Z neighbor ring via cell.occupant (skipping 0xffff with no PRNG draw),
-      // stopping immediately once ONE uninfected neighbor passes spreadRoll < spreadChance.
+      // Probe 8-cell (0x005e4e70) or 12-cell (0x005e4eb0) same-Z neighbor ring via
+      // cell.occupant (skipping 0xffff with no PRNG draw), using each neighbor's
+      // ImmuneSystem (+0x2c) and stopping once ONE uninfected neighbor gets infected.
       const game::simulation::Pe32GridOffset2D *ringData =
           (traits.tileSizeXY == 2) ? game::simulation::kPe32PestilenceRing2x2.data()
                                    : game::simulation::kPe32PestilenceRing1x1.data();
@@ -259,12 +256,17 @@ void Combat::expireCreatureStatus(m::AutonomousCreature &a) {
         if (otherSlot >= c.world.creatures.size() || otherSlot == a.ai.slot)
           continue;
         const bool alreadyInf = c.maintenance.at(otherSlot).status114 != 0u;
+        const auto otherType = c.world.creatures.at(otherSlot).ai.type;
+        const int otherImmune =
+            (otherType < p->native.types.size())
+                ? int(p->native.types.at(otherType).periodicResistance)
+                : traits.immuneSystem;
         const int spreadRoll =
             int((m::nextRandom(c.native.random) & 0x7fffffffu) % 100u);
         neighborSlots.push_back(otherSlot);
         neighbors.push_back(
-            game::simulation::Pe32PestilenceNeighbor{alreadyInf, spreadRoll});
-        if (!alreadyInf && spreadRoll < spreadChance)
+            game::simulation::Pe32PestilenceNeighbor{alreadyInf, spreadRoll, otherImmune});
+        if (!alreadyInf && spreadRoll < neighborSpreadChance(otherImmune))
           break; // Exact 0x00507ea4 -> 0x00507ed7 early return (do not consume more PRNG)
       }
     } else {
@@ -282,12 +284,16 @@ void Combat::expireCreatureStatus(m::AutonomousCreature &a) {
         if (dxy > traits.tileSizeXY)
           continue;
         const bool alreadyInf = c.maintenance.at(other.ai.slot).status114 != 0u;
+        const int otherImmune =
+            (other.ai.type < p->native.types.size())
+                ? int(p->native.types.at(other.ai.type).periodicResistance)
+                : traits.immuneSystem;
         const int spreadRoll =
             int((m::nextRandom(c.native.random) & 0x7fffffffu) % 100u);
         neighborSlots.push_back(other.ai.slot);
         neighbors.push_back(
-            game::simulation::Pe32PestilenceNeighbor{alreadyInf, spreadRoll});
-        if (!alreadyInf && spreadRoll < spreadChance)
+            game::simulation::Pe32PestilenceNeighbor{alreadyInf, spreadRoll, otherImmune});
+        if (!alreadyInf && spreadRoll < neighborSpreadChance(otherImmune))
           break;
       }
     }

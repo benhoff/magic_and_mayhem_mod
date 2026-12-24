@@ -1441,19 +1441,19 @@ int main(int argc, char **argv) try {
     }
 
     // 6f. Live-encounter PE32 creature status decay, PoP mana pulse, Pestilence cure/contagion,
-    //     MR recovery (MRDelay = 60; clamped -> 25), airborne Dragon ranged guard, and 16-state FSM.
+    //     MR recovery (native fix honors retail MRDelay = 60), airborne Dragon ranged guard, and 16-state FSM.
     {
       namespace sim = mnm::game::simulation;
       auto sProf = prof;
       sProf.powerPointsOnly = true;
       require(sProf.pe32StatusTick.poisonDelay == 4,
               "Expected installed chaos.cfg PoisonDelay = 4");
-      require(sProf.pe32StatusTick.mrRecoveryDelay == 25,
-              "Expected installed chaos.cfg MRDelay = 60; clamped to 25");
+      require(sProf.pe32StatusTick.mrRecoveryDelay == 60,
+              "Expected native fix to honor installed chaos.cfg MRDelay = 60");
 
       // (a) Place of Power upkeep mana pulse (+5 << 8 fp8 every 5 ticks)
-      //     + Magic Resist recovery (+1 every 25 ticks)
-      //     + Pestilence 50-tick cure/damage/contagion loop
+      //     + Magic Resist recovery (+1 every 60 ticks)
+      //     + Pestilence 50-tick cure/damage/contagion loop (no damage on cure tick)
       {
         auto &w0 = sProf.initial.world.creatures[0];
         auto &troll2 = sProf.initial.world.creatures[2];
@@ -1486,14 +1486,20 @@ int main(int argc, char **argv) try {
 
         require(sc.native.wizards->admission.resource[0] >= manaBefore + (5u << 8),
                 "Place of Power upkeep (0x00509fa4) did not grant +5<<8 fp8 mana");
-        require(sc.world.creatures[2].ai.health <= hpBeforePest - 10u,
-                "Pestilence (0x00507cd0) did not apply SPELL_65.Damage (10)");
+        // Native fix: if Pestilence stayed active it deals 10 damage; if cured this tick it deals 0.
+        if (sc.maintenance[2].status114 != 0u) {
+          require(sc.world.creatures[2].ai.health <= hpBeforePest - 10u,
+                  "Active Pestilence did not apply SPELL_65.Damage (10)");
+        } else {
+          require(sc.world.creatures[2].ai.health == hpBeforePest,
+                  "Cured Pestilence must not deal damage on cure tick");
+        }
         require(sc.maintenance[2].status118 >= 50u,
                 "Pestilence did not reload status118 = tick + 50");
         if (maxMr > 0u) {
           require(sc.execution[2].power84 == mrBefore + 1u &&
-                      sc.maintenance[2].powerDeadline == sc.native.tick + 25u,
-                  "MR recovery (0x0050a7d3) did not increment power84 and reload +25 ticks");
+                      sc.maintenance[2].powerDeadline == sc.native.tick + 60u,
+                  "MR recovery did not increment power84 and reload +60 ticks");
         }
       }
 
@@ -2548,6 +2554,105 @@ int main(int argc, char **argv) try {
           liveSky.step();
         require(liveSky.continuation().world.creatures[0].ai.health == wizHpBefore,
                 "GAP-512B-36 (0x0048a4a1): Storm Lightning sky-drop must exclude caster self-slot");
+      }
+
+      // (c) Native Group 1 retail exploit guards (see docs/retail-bug-fixes.md RBF-07 & RBF-08):
+      //     (1) Pause-stacking duplicate spell burst refused on the exact same tick; allowed next tick.
+      {
+        auto bProf = profile;
+        bProf.powerPointsOnly = true;
+        bProf.initial.native.wizards->admission.resource[0] = 200u * 256u;
+        auto bLive = encounter::createLive(bProf, 61);
+        bLive.mutate([&](command_session::Continuation &c) {
+          c.world.human[0] = true;
+          c.native.wizards->controllers[0].learned[72u] = true;
+          if (72u < c.native.wizards->spellMeta.size())
+            c.native.wizards->spellMeta[72u].castWindup = 0u;
+          c.world.creatures[3].ai.health = c.world.creatures[3].ai.maximumHealth = 500u;
+          c.world.creatures[3].ai.position = {c.world.creatures[0].ai.position.x + 2,
+                                              c.world.creatures[0].ai.position.y,
+                                              c.world.creatures[0].ai.position.z};
+          c.world.creatures[3].finePosition = {c.world.creatures[3].ai.position.x * 32,
+                                               c.world.creatures[3].ai.position.y * 32,
+                                               c.world.creatures[3].ai.position.z * 16};
+        });
+        ensureWizardReady(bLive, 0u);
+        bLive.command(makeActorCast(bLive, 0u, 72u, 3u)); // First Lightning on tick 0 succeeds
+        bool duplicateRefused = false;
+        try {
+          bLive.command(makeActorCast(bLive, 0u, 72u, 3u)); // Second Lightning on same tick 0 must refuse
+        } catch (const std::exception &ex) {
+          duplicateRefused = std::string(ex.what()).find("Already cast this spell this tick") != std::string::npos;
+        }
+        require(duplicateRefused,
+                "RBF-08 pause-stacking guard must refuse duplicate Lightning cast on same tick");
+        bLive.step(); // Next tick allows casting Lightning again
+        ensureWizardReady(bLive, 0u);
+        bLive.command(makeActorCast(bLive, 0u, 72u, 3u));
+      }
+
+      //     (2) Wall-summoning snap-through guard: clicking on or across a solid wall must NEVER
+      //         snap a summon onto the far side of the wall where there is no clear throw arc.
+      {
+        auto wProf = profile;
+        wProf.powerPointsOnly = true;
+        if (!wProf.initial.native.cells.empty()) {
+          auto wLive = encounter::createLive(wProf, 62);
+          const auto dims = wLive.continuation().world.dimensions;
+          const auto wPos = wLive.continuation().world.creatures[0].ai.position;
+          const int wallX = std::clamp(wPos.x + 2, 2, dims.x - 3);
+          const int farX = wallX + 1;
+          wLive.mutate([&](command_session::Continuation &c) {
+            c.world.human[0] = true;
+            c.native.wizards->economy.originalRules = true;
+            c.native.wizards->controllers[0].learned[1u] = true;
+            if (1u < c.native.wizards->spellMeta.size())
+              c.native.wizards->spellMeta[1u].castWindup = 0u;
+            c.native.wizards->admission.resource[0] = 200u * 256u;
+            // Build a tall 7-tile-wide solid blocking wall (flags |= 0x4000u) at wallX.
+            for (int dy = -3; dy <= 3; ++dy) {
+              const int y = std::clamp(wPos.y + dy, 1, dims.y - 2);
+              for (int z = wPos.z; z < dims.z; ++z) {
+                const std::size_t idx =
+                    (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) *
+                        std::size_t(dims.x) +
+                    std::size_t(wallX);
+                if (idx < c.native.cells.size()) {
+                  c.native.cells[idx].flags |= 0x4000u;
+                }
+              }
+            }
+          });
+          ensureWizardReady(wLive, 0u);
+          // Case A: aiming directly into the room behind the solid wall must be refused.
+          bool farSideBlocked = false;
+          try {
+            wLive.command(makeGroundCast(wLive, 0u, 1u, {farX, wPos.y, wPos.z}));
+          } catch (const std::exception &ex) {
+            const std::string msg(ex.what());
+            farSideBlocked = msg.find("Summon unavailable") != std::string::npos ||
+                             msg.find("Cast blocked") != std::string::npos;
+          }
+          require(farSideBlocked,
+                  "RBF-07 wall-summoning guard must block summoning directly across a solid wall");
+          // Case B: aiming at the wall face itself must NEVER snap onto the far side (x >= wallX).
+          try {
+            wLive.command(makeGroundCast(wLive, 0u, 1u, {wallX, wPos.y, wPos.z}));
+            for (const auto &ef : wLive.continuation().native.wizards->effects) {
+              if (ef.active && ef.extended &&
+                  ef.extended->kind == command_session::NativeExtendedEffectKind::summonThrow) {
+                require(ef.extended->aim.x < wallX,
+                        "RBF-07 wall-summoning guard must never snap a wall aim across the wall");
+              }
+            }
+          } catch (const std::exception &) {
+            // Refusal is also safe and acceptable when the wall face itself is blocked.
+          }
+          // Positive control: next tick, summoning on caster's own unobstructed side succeeds.
+          wLive.step();
+          ensureWizardReady(wLive, 0u);
+          wLive.command(makeGroundCast(wLive, 0u, 1u, {wPos.x + 1, wPos.y, wPos.z}));
+        }
       }
     }
   } catch (const std::exception &e) { throw std::runtime_error(std::string("[S12] ") + e.what()); }

@@ -140,9 +140,15 @@ void testRecoveryTimersAndMrClampQuirk() {
 
     const auto timers = parsePe32RecoveryTimersConfigFromChaosCfg(retailCfg);
     require(timers.poisonDelay == 4, "retail PoisonDelay = 4");
-    require(timers.mrDelay == 25, "retail MRDelay = 60 clamped to 25");
+    require(timers.mrDelay == 60, "native fix honors retail MRDelay = 60");
     require(timers.alignDrift == 128, "retail AlignDrift = 128");
-    require(timers == canonicalPe32RecoveryTimersConfig(), "retail recovery timers match canonical");
+    require(timers == canonicalPe32RecoveryTimersConfig(), "retail recovery timers match native canonical");
+
+    // Strict PE32 parity mode reproduces the 0x004e7ccd bug: MRDelay = 60 clamped down to 25.
+    const auto strictTimers = parsePe32RecoveryTimersConfigFromChaosCfg(retailCfg, true);
+    require(strictTimers.mrDelay == 25, "strict PE32 MRDelay = 60 clamped to 25");
+    require(strictTimers == canonicalPe32RecoveryTimersConfig(true),
+            "strict retail recovery timers match strict canonical");
 
     // Negative / out-of-range clamps.
     const auto clamped = parsePe32RecoveryTimersConfigFromChaosCfg(
@@ -164,10 +170,10 @@ void testRecoveryTimersAndMrClampQuirk() {
     require(mr == 18 && nextMrTick == 50u, "MR unchanged when gameTick == nextMrTick");
     require(pe32StepMrRecoveryTick(mr, 20, 51u, nextMrTick, timers),
             "MR recovery fires when gameTick > nextMrTick");
-    require(mr == 19 && nextMrTick == 76u, "MR incremented and scheduled +25");
-    require(pe32StepMrRecoveryTick(mr, 20, 77u, nextMrTick, timers),
+    require(mr == 19 && nextMrTick == 111u, "MR incremented and scheduled +60 (native MRDelay)");
+    require(pe32StepMrRecoveryTick(mr, 20, 112u, nextMrTick, timers),
             "MR reaches baseMr");
-    require(mr == 20 && nextMrTick == 102u, "MR reached baseMr");
+    require(mr == 20 && nextMrTick == 172u, "MR reached baseMr");
     require(!pe32StepMrRecoveryTick(mr, 20, 200u, nextMrTick, timers),
             "MR does not exceed baseMr");
 

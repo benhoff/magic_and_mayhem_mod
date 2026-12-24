@@ -78,7 +78,8 @@ std::int32_t ClampPe32PoisonDelay(std::optional<std::string_view> raw) noexcept 
     return parsed;
 }
 
-std::int32_t ClampPe32MrRecoveryDelay(std::optional<std::string_view> raw) noexcept {
+std::int32_t ClampPe32MrRecoveryDelay(std::optional<std::string_view> raw,
+                                      bool strictPe32MrDelayClamp) noexcept {
     if (!raw.has_value()) {
         return kPe32MrRecoveryDelayMissingDefault;
     }
@@ -86,8 +87,10 @@ std::int32_t ClampPe32MrRecoveryDelay(std::optional<std::string_view> raw) noexc
     if (parsed <= 0) {
         return 0;
     }
-    if (parsed >= kPe32MrRecoveryDelayMax) {
-        return kPe32MrRecoveryDelayMax;
+    const std::int32_t ceiling =
+        strictPe32MrDelayClamp ? kPe32MrRecoveryDelayMax : kPe32MrRecoveryDelayNativeMax;
+    if (parsed >= ceiling) {
+        return ceiling;
     }
     return parsed;
 }
@@ -98,46 +101,51 @@ Pe32PestilenceOutcome StepPe32PestilenceTick(
     const Pe32StatusTickConfig& cfg,
     std::uint32_t gameTick,
     std::int32_t cureRoll,
-    const std::vector<Pe32PestilenceNeighbor>& neighbors) {
+    const std::vector<Pe32PestilenceNeighbor>& neighbors,
+    bool strictPe32PestilenceQuirks) {
     Pe32PestilenceOutcome out{};
     out.neighborSlotCount = (traits.tileSizeXY == 2) ? 12u : 8u;
 
-    if (state.alive) {
+    const std::uint32_t strength =
+        static_cast<std::uint32_t>(std::max<std::int32_t>(0, cfg.spell65Strength));
+    auto computeChance = [&](std::int32_t resistStat) -> std::int32_t {
         const std::uint32_t denom =
-            static_cast<std::uint32_t>(std::max<std::int32_t>(0, cfg.spell65Strength)) +
-            static_cast<std::uint32_t>(std::max<std::int32_t>(0, traits.immuneSystem));
-        const std::uint32_t stayChance =
-            (denom > 0u)
-                ? (static_cast<std::uint32_t>(std::max<std::int32_t>(0, cfg.spell65Strength)) * 100u) / denom
-                : 0u;
-        out.stayInfectedChance = static_cast<std::int32_t>(stayChance);
+            strength + static_cast<std::uint32_t>(std::max<std::int32_t>(0, resistStat));
+        return (denom > 0u) ? static_cast<std::int32_t>((strength * 100u) / denom) : 0;
+    };
+
+    if (state.alive) {
+        out.stayInfectedChance = computeChance(traits.immuneSystem);
 
         if (cureRoll > out.stayInfectedChance) {
             out.cured = true;
             state.pestilenceActive = false;
         }
 
-        // Authentic PE32 quirk (0x00507d69): damage still executes even on the cure tick.
-        if (!state.invulnerableDamageFlag) {
+        // Authentic PE32 bug (0x00507d69): damage still executes even on the cure tick.
+        // Native default fixes this so curing prevents damage on the cure tick.
+        if (!state.invulnerableDamageFlag && (strictPe32PestilenceQuirks || !out.cured)) {
             out.damageDealt = cfg.spell65Damage;
         }
     }
 
-    // Authentic PE32 quirks (0x00507e85..0x00507ea4): contagion divides by
+    // Authentic PE32 bug (0x00507e85..0x00507ea4): contagion divides by
     // self.species.Intelligence (+0x14), not neighbor.species.ImmuneSystem (+0x2c).
-    const std::uint32_t spreadDenom =
-        static_cast<std::uint32_t>(std::max<std::int32_t>(0, cfg.spell65Strength)) +
-        static_cast<std::uint32_t>(std::max<std::int32_t>(0, traits.intelligence));
-    const std::uint32_t spreadChance =
-        (spreadDenom > 0u)
-            ? (static_cast<std::uint32_t>(std::max<std::int32_t>(0, cfg.spell65Strength)) * 100u) / spreadDenom
-            : 0u;
-    out.spreadChance = static_cast<std::int32_t>(spreadChance);
+    // Native default uses each neighbor's immuneSystem (falling back to carrier immuneSystem).
+    out.spreadChance = computeChance(strictPe32PestilenceQuirks ? traits.intelligence : traits.immuneSystem);
 
     const std::size_t scanCount =
         std::min<std::size_t>(neighbors.size(), static_cast<std::size_t>(out.neighborSlotCount));
     for (std::size_t i = 0; i < scanCount; ++i) {
-        if (!neighbors[i].alreadyInfected && neighbors[i].prngRoll < out.spreadChance) {
+        const std::int32_t neighborSpreadChance =
+            strictPe32PestilenceQuirks
+                ? out.spreadChance
+                : computeChance(neighbors[i].immuneSystem >= 0 ? neighbors[i].immuneSystem
+                                                               : traits.immuneSystem);
+        if (!strictPe32PestilenceQuirks && !neighbors[i].alreadyInfected) {
+            out.spreadChance = neighborSpreadChance;
+        }
+        if (!neighbors[i].alreadyInfected && neighbors[i].prngRoll < neighborSpreadChance) {
             out.newlyInfectedIndices.push_back(i);
             // Exact Chaos.exe 0x00507ea4 -> 0x00507ed7 -> ret: infect at most ONE
             // neighbor per 50-tick Pestilence cycle, then immediately reschedule & return.
@@ -157,7 +165,8 @@ Pe32StatusTickEvents StepPe32CreatureStatusTick(
     std::uint32_t gameTick,
     std::int32_t pestilenceCureRoll,
     const std::vector<Pe32PestilenceNeighbor>& pestilenceNeighbors,
-    bool burnLethal) {
+    bool burnLethal,
+    bool strictPe32PestilenceQuirks) {
     Pe32StatusTickEvents ev{};
 
     // 1. Invisibility (+0x8c, 0x00509ee5..0x00509f48)
@@ -213,7 +222,8 @@ Pe32StatusTickEvents StepPe32CreatureStatusTick(
     // 5. Pestilence DOT (+0x114 / +0x118, 0x0050a0e1..0x0050a152)
     if (state.pestilenceActive && gameTick > state.pestilenceNextTick) {
         const Pe32PestilenceOutcome pest = StepPe32PestilenceTick(
-            state, traits, cfg, gameTick, pestilenceCureRoll, pestilenceNeighbors);
+            state, traits, cfg, gameTick, pestilenceCureRoll, pestilenceNeighbors,
+            strictPe32PestilenceQuirks);
         if (pest.damageDealt > 0) {
             ev.damageEvents.push_back(Pe32DamageEvent{pest.damageDealt, state.pestilenceSourceHandle, 1u});
         }

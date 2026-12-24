@@ -357,6 +357,9 @@ struct NativeWizardController {
   // v32+: talisman/ingredient spellbook & interruptible cast windup.
   NativeWizardSpellbook spellbook;
   std::optional<NativePendingCast> pendingCast;
+  // Native fix for retail pause-stacking spell burst: track spells cast on the current tick.
+  std::optional<unsigned> lastCastTick;
+  std::array<std::uint8_t, 104> castSpellsThisTick{};
 };
 struct NativeWizardEffect {
   bool active = false;
