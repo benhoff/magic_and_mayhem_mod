@@ -10,7 +10,8 @@
 #include <algorithm>
 #include <charconv>
 #include <sstream>
-#include "encounter.hpp"
+#include "encounter_combat_api.hpp"
+#include "encounter_profile.hpp"
 #include <stdexcept>
 namespace mnm::encounter {
 namespace {

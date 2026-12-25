@@ -1,5 +1,6 @@
 #include "../../game/persistence/snapshot.hpp"
-#include "encounter.hpp"
+#include "encounter_combat_api.hpp"
+#include "encounter_profile.hpp"
 #include "../command-session/native_owner_sources.hpp"
 #include <algorithm>
 #include <charconv>

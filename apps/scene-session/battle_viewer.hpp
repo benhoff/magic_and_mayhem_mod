@@ -4,7 +4,7 @@
 #include "encounter_scene.hpp"
 #include "../gameplay-hud/gameplay_hud.hpp"
 #include "../gameplay-hud/native_input_router.hpp"
-#include "../native-encounter/encounter.hpp"
+#include "../native-encounter/encounter_types.hpp"
 #include <QWidget>
 #include <functional>
 #include <memory>

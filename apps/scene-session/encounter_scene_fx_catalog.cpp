@@ -1,6 +1,5 @@
 #include "encounter_scene.hpp"
 #include "../../game/simulation/pe32_ballistic_solver.hpp"
-#include "../native-encounter/encounter.hpp"
 #include "../../assets/effect_animation_catalog.hpp"
 #include "../../assets/palette_lighting.hpp"
 #include "../../assets/sprite_loader.hpp"

@@ -1,4 +1,5 @@
 #include "pure_native_battle_audio.hpp"
+#include "../native-encounter/encounter_combat_api.hpp"
 #include <algorithm>
 #include <cmath>
 

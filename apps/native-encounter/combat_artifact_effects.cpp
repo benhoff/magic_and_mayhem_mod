@@ -1,4 +1,5 @@
 #include "combat_internal.hpp"
+#include "encounter_projectiles.hpp"
 #include "../../game/simulation/pe32_los_raycast.hpp"
 #include "../../game/simulation/pe32_spell_parity.hpp"
 #include "../command-session/native_facing.hpp"

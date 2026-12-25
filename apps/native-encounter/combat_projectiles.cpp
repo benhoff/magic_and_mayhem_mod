@@ -1,4 +1,5 @@
 #include "combat_internal.hpp"
+#include "encounter_projectiles.hpp"
 #include "../../game/simulation/pe32_ai_session_rules.hpp"
 #include "../../game/simulation/pe32_ballistic_solver.hpp"
 #include "../../game/simulation/pe32_kinematics_pushback.hpp"

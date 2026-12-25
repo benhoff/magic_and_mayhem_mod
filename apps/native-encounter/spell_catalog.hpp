@@ -2,7 +2,9 @@
 #include "../../assets/persistence.hpp"
 #include "../../assets/wizard.hpp"
 #include "../../reconstruction/casting/admission.hpp"
-#include "encounter.hpp"
+#include "encounter_combat_api.hpp"
+#include "encounter_profile.hpp"
+#include "encounter_projectiles.hpp"
 #include <array>
 #include <cstdint>
 #include <functional>

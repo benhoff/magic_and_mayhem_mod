@@ -2,7 +2,8 @@
 
 #include "../../audio/qt_output.hpp"
 #include "../../audio/sound_catalog.hpp"
-#include "../native-encounter/encounter.hpp"
+#include "../native-encounter/encounter_cues.hpp"
+#include "../native-encounter/encounter_types.hpp"
 #include "../scene-session/encounter_scene.hpp"
 #include <QElapsedTimer>
 #include <QObject>

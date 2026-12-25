@@ -1,4 +1,5 @@
 #include "encounter_hud_adapter_internal.hpp"
+#include "../native-encounter/encounter_combat_api.hpp"
 #include "../native-encounter/spell_catalog.hpp"
 #include <QStringList>
 #include <algorithm>

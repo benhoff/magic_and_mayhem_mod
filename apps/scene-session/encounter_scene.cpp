@@ -1,6 +1,7 @@
 #include "encounter_scene_internal.hpp"
 #include "../command-session/native_geometry.hpp"
-#include "../native-encounter/encounter.hpp"
+#include "../native-encounter/encounter_combat_api.hpp"
+#include "../native-encounter/encounter_profile.hpp"
 #include "../native-encounter/spell_catalog.hpp"
 #include "../../assets/persistence.hpp"
 #include "../../reconstruction/rendering/terrain_camera.hpp"

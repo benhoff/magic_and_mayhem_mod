@@ -1,5 +1,6 @@
 #pragma once
-#include "encounter.hpp"
+#include "encounter_combat_api.hpp"
+#include "encounter_profile.hpp"
 #include "spell_catalog.hpp"
 #include "wizards.hpp"
 #include "../../reconstruction/combat/health.hpp"

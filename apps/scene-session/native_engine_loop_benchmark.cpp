@@ -1,5 +1,6 @@
 #include "encounter_scene.hpp"
-#include "../native-encounter/encounter.hpp"
+#include "../native-encounter/encounter_combat_api.hpp"
+#include "../native-encounter/encounter_profile.hpp"
 #include "../../renderer/scenes/engine_loop_benchmark.hpp"
 #include <QCoreApplication>
 #include <QGuiApplication>

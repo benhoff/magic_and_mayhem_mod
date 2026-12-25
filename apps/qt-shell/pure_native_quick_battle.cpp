@@ -1,6 +1,6 @@
 // Include native encounter/scenario headers before Qt headers so Qt's `slots`
 // macro never collides with C++ members named `slots`.
-#include "../native-encounter/encounter.hpp"
+#include "../native-encounter/encounter_types.hpp"
 #include "pure_native_scenarios.hpp"
 
 #include "../../assets/asset_file.hpp"

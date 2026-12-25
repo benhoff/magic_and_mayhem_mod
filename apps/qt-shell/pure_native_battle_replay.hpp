@@ -1,7 +1,6 @@
 #pragma once
 
 #include "pure_native_battle_entry.hpp"
-#include "../native-encounter/encounter.hpp"
 #include "../scene-session/encounter_scene.hpp"
 #include "../../game/persistence/battle_replay.hpp"
 #include <cstddef>

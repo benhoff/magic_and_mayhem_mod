@@ -1,4 +1,5 @@
 #include "battle_viewer.hpp"
+#include "../native-encounter/encounter_profile.hpp"
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QLabel>

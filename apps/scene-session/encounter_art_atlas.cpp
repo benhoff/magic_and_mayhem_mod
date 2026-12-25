@@ -1,5 +1,5 @@
 #include "encounter_scene_internal.hpp"
-#include "../native-encounter/encounter.hpp"
+#include "../native-encounter/encounter_types.hpp"
 #include "../../assets/sprite_loader.hpp"
 #include <QPainter>
 #include <algorithm>

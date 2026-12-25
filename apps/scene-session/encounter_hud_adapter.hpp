@@ -2,7 +2,7 @@
 
 #include "encounter_scene.hpp"
 #include "../gameplay-hud/hud_snapshot.hpp"
-#include "../native-encounter/encounter.hpp"
+#include "../native-encounter/encounter_types.hpp"
 #include <QPoint>
 #include <QRectF>
 #include <QString>

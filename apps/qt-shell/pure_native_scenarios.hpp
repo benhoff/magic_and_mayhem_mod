@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../native-encounter/encounter.hpp"
+#include "../native-encounter/encounter_types.hpp"
 #include <filesystem>
 #include <optional>
 #include <string>

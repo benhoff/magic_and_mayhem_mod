@@ -1,6 +1,6 @@
 #include "encounter_scene.hpp"
 #include "../command-session/native_geometry.hpp"
-#include "../native-encounter/encounter.hpp"
+#include "../native-encounter/encounter_combat_api.hpp"
 #include "../../reconstruction/rendering/terrain_camera.hpp"
 #include <algorithm>
 #include <cmath>

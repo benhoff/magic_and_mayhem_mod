@@ -1,6 +1,7 @@
 #include "encounter_scene.hpp"
 #include "../../game/simulation/pe32_ballistic_solver.hpp"
-#include "../native-encounter/encounter.hpp"
+#include "../native-encounter/encounter_combat_api.hpp"
+#include "../native-encounter/encounter_types.hpp"
 #include "../../reconstruction/rendering/terrain_camera.hpp"
 #include <algorithm>
 #include <chrono>

@@ -1,4 +1,5 @@
 #include "strategic_ai_internal.hpp"
+#include "encounter_projectiles.hpp"
 #include "../../game/simulation/pe32_ballistic_solver.hpp"
 #include "../../game/simulation/pe32_blast_wave.hpp"
 #include "../../game/simulation/pe32_los_raycast.hpp"

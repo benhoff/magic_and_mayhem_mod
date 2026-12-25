@@ -1,5 +1,6 @@
 #pragma once
-#include "encounter.hpp"
+#include "encounter_combat_api.hpp"
+#include "encounter_profile.hpp"
 namespace mnm::encounter {
 // Staged native composition; no callback or host pointer enters a checkpoint.
 void castPlayerSpell(cs::Continuation &, const Profile &,

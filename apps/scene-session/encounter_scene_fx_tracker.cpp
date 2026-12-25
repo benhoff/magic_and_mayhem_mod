@@ -1,5 +1,6 @@
 #include "encounter_scene.hpp"
-#include "../native-encounter/encounter.hpp"
+#include "../native-encounter/encounter_combat_api.hpp"
+#include "../native-encounter/encounter_cues.hpp"
 #include <algorithm>
 #include <cmath>
 #include <map>

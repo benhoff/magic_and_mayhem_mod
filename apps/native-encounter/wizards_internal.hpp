@@ -1,5 +1,6 @@
 #pragma once
 #include "wizards.hpp"
+#include "encounter_projectiles.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../../reconstruction/casting/admission.hpp"
 #include <array>

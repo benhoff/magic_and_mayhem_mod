@@ -1,5 +1,5 @@
 #pragma once
-#include "encounter.hpp"
+#include "encounter_profile.hpp"
 #include "../../assets/persistence.hpp"
 #include <array>
 #include <optional>
