@@ -536,20 +536,35 @@ LoadedRegionBundle loadInstalledRegionBundle(const std::filesystem::path &instal
 
   for (unsigned secId : uniqueSections) {
     const auto mapName = formatSectionFilename(matchedRecipe->prefix, secId, ".map");
-    out.sectionMapBytes[secId] = readFileBytes(sectionDir / mapName);
+    std::filesystem::path resolvedDir = sectionDir;
+    auto mapPath = resolveCaseInsensitive(sectionDir / mapName);
+    if (!mapPath && spriteDir != sectionDir) {
+      mapPath = resolveCaseInsensitive(spriteDir / mapName);
+      if (mapPath)
+        resolvedDir = spriteDir;
+    }
+    out.sectionMapBytes[secId] = readFileBytes(mapPath ? *mapPath : (sectionDir / mapName));
+
+    auto resolveCompanion = [&](const std::string &name) -> std::optional<std::filesystem::path> {
+      if (auto p = resolveCaseInsensitive(resolvedDir / name))
+        return p;
+      if (resolvedDir != spriteDir)
+        return resolveCaseInsensitive(spriteDir / name);
+      return std::nullopt;
+    };
 
     const auto mpsName = formatSectionFilename(matchedRecipe->prefix, secId, ".mps");
-    if (auto mpsPath = resolveCaseInsensitive(sectionDir / mpsName))
+    if (auto mpsPath = resolveCompanion(mpsName))
       out.sectionMpsBytes[secId] = readFileBytes(*mpsPath);
 
     if (loadEvt) {
       const auto evtName = formatSectionFilename(matchedRecipe->prefix, secId, ".evt");
-      if (auto evtPath = resolveCaseInsensitive(sectionDir / evtName))
+      if (auto evtPath = resolveCompanion(evtName))
         out.sectionEvtBytes[secId] = readFileBytes(*evtPath);
     }
 
     const auto nodName = formatSectionFilename(matchedRecipe->prefix, secId, ".nod");
-    if (auto nodPath = resolveCaseInsensitive(sectionDir / nodName))
+    if (auto nodPath = resolveCompanion(nodName))
       out.sectionNodBytes[secId] = readFileBytes(*nodPath);
   }
   return out;
