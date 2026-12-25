@@ -243,6 +243,20 @@ std::optional<PureNativeCampaignState> stateFromJson(const QJsonObject &obj, QSt
     state.progression = game::CampaignProgression::startNew();
     state.syncProgressionFromUiState();
   } else {
+    if (state.talismanLoadout.isEmpty() && !state.progression.spellbook().equippedTalismans.empty()) {
+      for (const auto &eq : state.progression.spellbook().equippedTalismans) {
+        if (eq.alignment >= 3u)
+          continue;
+        if (const auto *spec = findCampaignSpellboxIngredientByMitemId(eq.ingredient)) {
+          CampaignTalismanAssignment assign;
+          assign.talismanId = QStringLiteral("talisman-%1-%2").arg(eq.alignment).arg(eq.slot);
+          assign.itemId = QLatin1String(spec->id);
+          assign.spellId = QStringLiteral("%1-a%2").arg(assign.itemId).arg(eq.alignment);
+          assign.alignment = int(eq.alignment);
+          state.talismanLoadout.push_back(std::move(assign));
+        }
+      }
+    }
     for (const auto &[regId, rec] : state.regionProgress) {
       int rIdx = -1;
       int localNum = 0;
@@ -534,6 +548,7 @@ std::optional<PureNativeCampaignState> loadPureNativeCampaignFromMnmc(
     PureNativeCampaignState state = createNewPureNativeCampaign(regions);
     state.progression = mnm::game::CampaignProgression::fromCampaignState(decoded);
     state.progression.setUpgradePricingMode(mnm::game::UpgradePricingMode::pe32CharacterScreen);
+    state.activeRealm = std::clamp(int(state.progression.activeRealmIndex()), 0, 2);
     state.syncUiStateFromProgression();
     state.campaignId = QString::fromStdString(decoded.identity.id);
     if (!decoded.player.empty())

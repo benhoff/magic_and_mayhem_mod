@@ -86,6 +86,32 @@ void testStateProgressionAndPersistence(const std::filesystem::path &assetsRoot)
             "fresh campaign stats/loadout must match _start.wzd (50 mana, 200 HP, 15 control)");
   }
 
+  // Verify complete 21-ingredient retail Spellbox catalog parity with canonicalInstalledSpellRecipes().
+  {
+    const auto &catalog = mnm::shell::campaignSpellboxCatalog();
+    const auto recipes = mnm::game::canonicalInstalledSpellRecipes();
+    require(catalog.size() == 21u, "campaignSpellboxCatalog must expose all 21 retail ingredients");
+    for (unsigned id = 0u; id < 21u; ++id) {
+      const auto *spec = mnm::shell::findCampaignSpellboxIngredientByMitemId(id);
+      require(spec != nullptr && spec->mitemId == id && spec->artIndex == int(id),
+              "every mitemId 0..20 must map 1:1 to mitems.spr frame index");
+      require(mnm::shell::findCampaignSpellboxIngredient(QLatin1String(spec->id)) == spec &&
+                  mnm::shell::findCampaignSpellboxIngredient(QString::number(id)) == spec,
+              "findCampaignSpellboxIngredient must resolve canonical and numeric mitem IDs");
+      for (unsigned a = 0u; a < 3u; ++a) {
+        const unsigned expectedSpell = recipes.ingredients[id].spells[a];
+        require(spec->spellIds[a] == expectedSpell && spec->spellArt[a] == int(expectedSpell + 2u),
+                "Spellbox catalog recipe spellId and Talisman.spr frame must match mitems.cfg");
+      }
+    }
+    // Verify legacy pre-21-ingredient save IDs migrate cleanly.
+    require(mnm::shell::findCampaignSpellboxIngredient(QStringLiteral("ingredient-sulfur"))->mitemId == 1u &&
+                mnm::shell::findCampaignSpellboxIngredient(QStringLiteral("ingredient-feather"))->mitemId == 14u &&
+                mnm::shell::findCampaignSpellboxIngredient(QStringLiteral("ingredient-dragonscale"))->mitemId == 20u &&
+                mnm::shell::findCampaignSpellboxIngredient(QStringLiteral("ingredient-batwing"))->mitemId == 11u,
+            "legacy placeholder Spellbox save IDs must map cleanly to retail ingredients");
+  }
+
   // Atomic JSON save/load/list/delete round-trip + Spellbox battle loadout resolution.
   QTemporaryDir tmp;
   require(tmp.isValid(), "temp dir created");
@@ -94,27 +120,30 @@ void testStateProgressionAndPersistence(const std::filesystem::path &assetsRoot)
   state.stats[1] = 320; // Upgraded Health -> flows into battle loadout
   state.stats[2] = 14;  // Control limit
   state.talismanLoadout.push_back(
-      {QStringLiteral("talisman-0-0"), QStringLiteral("ingredient-mandrake"),
-       QStringLiteral("ingredient-mandrake-a0"), 0});
+      {QStringLiteral("talisman-0-0"), QStringLiteral("ingredient-iron"),
+       QStringLiteral("ingredient-iron-a0"), 0});
   state.talismanLoadout.push_back(
-      {QStringLiteral("talisman-1-0"), QStringLiteral("ingredient-batwing"),
-       QStringLiteral("ingredient-batwing-a1"), 1});
+      {QStringLiteral("talisman-1-0"), QStringLiteral("ingredient-diamond"),
+       QStringLiteral("ingredient-diamond-a1"), 1});
   state.talismanLoadout.push_back(
-      {QStringLiteral("talisman-2-0"), QStringLiteral("ingredient-dragonscale"),
-       QStringLiteral("ingredient-dragonscale-a2"), 2});
+      {QStringLiteral("talisman-2-0"), QStringLiteral("ingredient-mandrake"),
+       QStringLiteral("ingredient-mandrake-a2"), 2});
 
   const auto resolved = state.resolveBattleLoadout();
   require(resolved.startingMana == 75 && resolved.maxHealth == 320 && resolved.controlLimit == 14,
           "resolved loadout mana/maxHealth/controlLimit mismatch");
-  require(resolved.talismanAssignments[0] == 2 && resolved.talismanAssignments[21] == 5 &&
+  require(resolved.talismanAssignments[0] == 18 && resolved.talismanAssignments[21] == 20 &&
               resolved.talismanAssignments[42] == 3,
-          "resolved talismanAssignments mitem IDs mismatch");
+          "resolved talismanAssignments mitem IDs mismatch (Iron=18, Diamond=20, Mandrake=3)");
   require(std::find(resolved.extraSpells.begin(), resolved.extraSpells.end(), 38u) !=
               resolved.extraSpells.end(),
-          "Bat Wing Neutral should unlock Bury (38) in extraSpells");
+          "Iron Law should unlock Bury (38) in extraSpells");
   require(std::find(resolved.summonRoster.begin(), resolved.summonRoster.end(), 18u) !=
               resolved.summonRoster.end(),
-          "Dragon Scale Chaos should unlock Summon Dragon (18) in summonRoster");
+          "Diamond Neutral should unlock Summon Dragon (18) in summonRoster");
+  require(std::find(resolved.summonRoster.begin(), resolved.summonRoster.end(), 10u) !=
+              resolved.summonRoster.end(),
+          "Mandrake Chaos should unlock Summon Redcap (10) in summonRoster");
 
   QString savedId, err;
   require(mnm::shell::savePureNativeCampaign(saveDir, QStringLiteral("Hero Run"), state, &savedId,
@@ -135,6 +164,13 @@ void testStateProgressionAndPersistence(const std::filesystem::path &assetsRoot)
   require(loadedResolved.talismanAssignments == resolved.talismanAssignments &&
               loadedResolved.controlLimit == 14,
           "loaded campaign resolved loadout matches pre-save loadout");
+
+  // Verify the companion .mnmc sidecar also persisted and reloads the real talisman loadout.
+  const auto mnmcLoaded = mnm::shell::loadPureNativeCampaignFromMnmc(
+      saveDir / (savedId.toStdString() + ".mnmc"), regions, &err);
+  require(mnmcLoaded.has_value() && mnmcLoaded->talismanLoadout.size() == 3 &&
+              mnmcLoaded->resolveBattleLoadout().talismanAssignments == resolved.talismanAssignments,
+          "MNMCAMP sidecar must persist and restore equipped 21-ingredient talisman loadout");
 
   require(mnm::shell::deletePureNativeCampaignSave(saveDir, savedId, &err),
           "delete campaign save succeeded");
@@ -177,20 +213,36 @@ void testCampaignWindowEndToEnd(const std::filesystem::path &assetsRoot) {
           "returned from Grimoire to Realm Viewer");
 
   require(window.openSpellbox(&err), "opened Spellbox");
-  require(window.spellboxWidget()->assignItem(QStringLiteral("ingredient-mandrake"),
+  {
+    const auto inv = window.spellboxWidget()->inventory();
+    require(inv.items.size() == 3,
+            "fresh campaign Spellbox must expose only the 3 starter _start.wzd ingredients (Brimstone, Mandrake, Holly)");
+    for (const auto &it : inv.items) {
+      require(it.quantity == 1, "authentic Spellbox items must have quantity 1 per owned ingredient");
+    }
+    require(!window.spellboxWidget()->assignItem(QStringLiteral("ingredient-diamond"),
+                                                 QStringLiteral("talisman-1-0"), &err),
+            "unowned ingredient (Diamond) must not be assignable before it is collected");
+  }
+  require(window.spellboxWidget()->assignItem(QStringLiteral("ingredient-brimstone"),
                                               QStringLiteral("talisman-0-0"), &err),
-          "assigned Mandrake to Law talisman");
-  require(window.spellboxWidget()->assignItem(QStringLiteral("ingredient-batwing"),
+          "assigned Brimstone to Law talisman (Cure)");
+  require(!window.spellboxWidget()->assignItem(QStringLiteral("ingredient-brimstone"),
+                                               QStringLiteral("talisman-1-0"), &err),
+          "already-slotted ingredient must not be assignable to a second talisman simultaneously");
+  require(window.spellboxWidget()->assignItem(QStringLiteral("ingredient-mandrake"),
                                               QStringLiteral("talisman-1-0"), &err),
-          "assigned Bat Wing to Neutral talisman");
-  require(window.spellboxWidget()->assignItem(QStringLiteral("ingredient-dragonscale"),
+          "assigned Mandrake to Neutral talisman (Summon Bat)");
+  require(window.spellboxWidget()->assignItem(QStringLiteral("ingredient-holly"),
                                               QStringLiteral("talisman-2-0"), &err),
-          "assigned Dragon Scale to Chaos talisman");
+          "assigned Holly to Chaos talisman (Summon Zombie)");
   const auto draftLoadout = window.spellboxWidget()->draftRequest();
   Q_EMIT window.spellboxWidget()->loadoutAccepted(draftLoadout);
   require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
           "returned from Spellbox to Realm Viewer");
-  require(window.state().talismanLoadout.size() == 3, "all 3 talisman assignments persisted");
+  require(window.state().talismanLoadout.size() == 3 &&
+              window.state().progression.spellbook().equippedTalismans.size() == 3,
+          "all 3 talisman assignments persisted to both campaign state and CampaignProgression");
 
   // 3. Open Region Entry on Celtic Region 1 -> launch live PureNativeBattleWindow
   require(!window.openRegionEntry(QStringLiteral("celtic-region-2"), &err),
@@ -213,12 +265,12 @@ void testCampaignWindowEndToEnd(const std::filesystem::path &assetsRoot) {
   require(window.battleWindow()->windowTitle().contains(QStringLiteral("The Forest of Pain")),
           "campaign Region 1 battle did not launch scripted Forest of Pain mission");
   // Verify Spellbox talisman loadout flowed live into the mounted battle HUD!
-  auto *buryBtn = window.battleWindow()->findChild<QPushButton *>(QStringLiteral("Bury"));
-  auto *dragonBtn =
-      window.battleWindow()->findChild<QPushButton *>(QStringLiteral("Summon Dragon"));
-  require(buryBtn != nullptr && dragonBtn != nullptr,
-          "Spellbox Neutral Bat Wing (Bury) & Chaos Dragon Scale (Summon Dragon) missing in battle HUD");
-  require(!buryBtn->icon().isNull() && !dragonBtn->icon().isNull(),
+  auto *cureBtn = window.battleWindow()->findChild<QPushButton *>(QStringLiteral("Cure"));
+  auto *batBtn =
+      window.battleWindow()->findChild<QPushButton *>(QStringLiteral("Summon Bat"));
+  require(cureBtn != nullptr && batBtn != nullptr,
+          "Spellbox Law Brimstone (Cure) & Neutral Mandrake (Summon Bat) missing in battle HUD");
+  require(!cureBtn->icon().isNull() && !batBtn->icon().isNull(),
           "Spellbox battle spell buttons missing real installed SplIcons.spr art");
   require(window.battleWindow()->findChild<QLabel *>(QStringLiteral("hudAlignmentBalance")) !=
               nullptr &&
@@ -1815,6 +1867,36 @@ void testMissionLootAndPortalCarryover(const std::filesystem::path &assetsRoot) 
         }
       }
     }
+  }
+
+  // Verify mission-looted Phosphorus (6) & Bloodstone (11) immediately appear in Spellbox
+  // with authentic mitems.spr art and slot cleanly into talismans (plus 0-XP PE32 discovery).
+  {
+    window.setSpellDiscoveryMode(mnm::game::SpellDiscoveryMode::pe32FreePortmanteau);
+    require(window.openSpellbox(&err), "opened Spellbox after mission loot");
+    const auto postLootInv = window.spellboxWidget()->inventory();
+    require(postLootInv.items.size() == 5,
+            "Spellbox must expose all 5 owned ingredients (1, 3, 4, 6, 11) after mission loot");
+    require(window.spellboxWidget()->assignItem(QStringLiteral("ingredient-bloodstone"),
+                                                QStringLiteral("talisman-0-0"), &err),
+            "mission-looted Bloodstone (11) must be assignable to Law talisman");
+    require(window.spellboxWidget()->assignItem(QStringLiteral("ingredient-phosphorus"),
+                                                QStringLiteral("talisman-1-0"), &err),
+            "mission-looted Phosphorus (6) must be assignable to Neutral talisman");
+    Q_EMIT window.spellboxWidget()->loadoutAccepted(window.spellboxWidget()->draftRequest());
+    const auto postSlotLoadout = window.state().resolveBattleLoadout();
+    require(postSlotLoadout.talismanAssignments[0] == 11 &&
+                postSlotLoadout.talismanAssignments[21] == 6 &&
+                std::find(postSlotLoadout.summonRoster.begin(), postSlotLoadout.summonRoster.end(),
+                          4u) != postSlotLoadout.summonRoster.end() &&
+                std::find(postSlotLoadout.extraSpells.begin(), postSlotLoadout.extraSpells.end(),
+                          82u) != postSlotLoadout.extraSpells.end(),
+            "slotted mission-looted Bloodstone (Griffin=4) & Phosphorus (Haste=82) must flow into battle loadout");
+    const auto &unlocked = window.state().progression.spellbook().unlockedSpells;
+    require(std::find(unlocked.begin(), unlocked.end(), 4u) != unlocked.end() &&
+                std::find(unlocked.begin(), unlocked.end(), 82u) != unlocked.end(),
+            "PE32 Portmanteau mode must discover slotted recipe spells (4, 82) at 0 XP");
+    window.setSpellDiscoveryMode(mnm::game::SpellDiscoveryMode::nativeXpResearch);
   }
 
   // Verify MNMCAMP v6 cold save/reload preserves collected mission ingredients and XP.

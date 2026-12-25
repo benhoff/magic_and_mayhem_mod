@@ -419,13 +419,7 @@ OriginalSaveImportResult importOriginalCampaignSaveFile(
     for (const auto &eq : sb.equippedTalismans) {
       if (eq.alignment >= 3u)
         continue;
-      const CampaignSpellboxIngredientSpec *matched = nullptr;
-      for (const auto &spec : campaignSpellboxCatalog()) {
-        if (spec.mitemId == eq.ingredient) {
-          matched = &spec;
-          break;
-        }
-      }
+      const auto *matched = findCampaignSpellboxIngredientByMitemId(eq.ingredient);
       if (!matched)
         continue;
       CampaignTalismanAssignment assign;

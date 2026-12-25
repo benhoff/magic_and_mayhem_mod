@@ -198,32 +198,95 @@ QVector<int> PureNativeCampaignState::characterUpgradeCosts(std::size_t statInde
 }
 
 const std::vector<CampaignSpellboxIngredientSpec> &campaignSpellboxCatalog() {
+  // Exact 21 installed retail ingredients from CFG/Encrypted/mitems.cfg, CFG/mitt.cfg,
+  // and CFG/Encrypted/spells.cfg.
+  // Artwork indices match Chaos.exe SpellBox.CPP (live_spell_menu_controller.cpp):
+  //   mitems.spr  (23 frames): frame = mitemId (0..20)
+  //   Talisman.spr (95 frames): frames 0..2 = empty Law/Neutral/Chaos; spell frame = spellId + 2 (3..94)
   static const std::vector<CampaignSpellboxIngredientSpec> kCatalog{
-      {"ingredient-mandrake", "Mandrake Root", 2u, 0,
-       {1u, 41u, 10u}, {"Summon Brownie", "Cure", "Summon Redcap"}, {3, 17, 10}},
-      {"ingredient-mistletoe", "Ginseng Root", 0u, 1,
-       {3u, 73u, 17u}, {"Summon Elf", "Magic Sphere", "Summon Crocodile"}, {4, 18, 11}},
-      {"ingredient-silver", "Unicorn Horn", 7u, 2,
-       {2u, 42u, 16u}, {"Summon Centaur", "Blood Lust", "Summon Basilisk"}, {5, 19, 12}},
-      {"ingredient-feather", "Phoenix Feather", 4u, 3,
-       {7u, 82u, 6u}, {"Summon Unicorn", "Haste", "Summon Phoenix"}, {6, 20, 13}},
-      {"ingredient-iron", "Troll Hide", 13u, 4,
-       {5u, 74u, 21u}, {"Summon Hero", "Iron Skin", "Summon Troll"}, {7, 21, 14}},
-      {"ingredient-sulfur", "Brimstone", 1u, 5,
-       {72u, 55u, 71u}, {"Lightning", "Teleport", "Fireball"}, {8, 23, 15}},
-      {"ingredient-dragonscale", "Dragon Scale", 3u, 6,
-       {87u, 85u, 18u}, {"Chain Lightning", "Invisibility", "Summon Dragon"}, {9, 24, 16}},
-      {"ingredient-batwing", "Bat Wing", 5u, 7,
-       {69u, 38u, 4u}, {"Totem of Life", "Bury", "Summon Griffin"}, {10, 25, 17}},
+      {"ingredient-alectorius", "Alectorius", 0u, 0,
+       {6u, 17u, 8u}, {"Summon Phoenix", "Summon Crocodile", "Summon Black Dog"}, {8, 19, 10}},
+      {"ingredient-brimstone", "Brimstone", 1u, 1,
+       {41u, 71u, 52u}, {"Cure", "Fireball", "Raise Dead"}, {43, 73, 54}},
+      {"ingredient-tincal", "Tincal", 2u, 2,
+       {74u, 73u, 46u}, {"Iron Skin", "Magic Sphere", "Gorgon Stare"}, {76, 75, 48}},
+      {"ingredient-mandrake", "Mandrake", 3u, 3,
+       {1u, 15u, 10u}, {"Summon Brownie", "Summon Bat", "Summon Redcap"}, {3, 17, 12}},
+      {"ingredient-holly", "Holly", 4u, 4,
+       {3u, 19u, 14u}, {"Summon Elf", "Summon Faun", "Summon Zombie"}, {5, 21, 16}},
+      {"ingredient-laurel", "Laurel", 5u, 5,
+       {83u, 34u, 35u}, {"Excalibur", "Meteor Shower", "Tangle Vine"}, {85, 36, 37}},
+      {"ingredient-phosphorus", "Phosphorus", 6u, 6,
+       {54u, 82u, 79u}, {"Subversion", "Haste", "Lucifer's Farewell"}, {56, 84, 81}},
+      {"ingredient-hemlock", "Hemlock", 7u, 7,
+       {69u, 72u, 65u}, {"Totem of Life", "Lightning", "Pestilence"}, {71, 74, 67}},
+      {"ingredient-belladonna", "Belladonna", 8u, 8,
+       {68u, 80u, 75u}, {"Sloth", "Levitate", "Tornado"}, {70, 82, 77}},
+      {"ingredient-clover", "Clover", 9u, 9,
+       {7u, 16u, 11u}, {"Summon Unicorn", "Summon Basilisk", "Summon Skeleton"}, {9, 18, 13}},
+      {"ingredient-galactides", "Galactides", 10u, 10,
+       {2u, 22u, 13u}, {"Summon Centaur", "Summon Eye", "Summon Wraith"}, {4, 24, 15}},
+      {"ingredient-bloodstone", "Bloodstone", 11u, 11,
+       {4u, 21u, 9u}, {"Summon Griffin", "Summon Troll", "Summon Manticore"}, {6, 23, 11}},
+      {"ingredient-blue-zircon", "Blue Zircon", 12u, 12,
+       {43u, 85u, 86u}, {"Disenchant", "Invisibility", "Illusion"}, {45, 87, 88}},
+      {"ingredient-valerian", "Valerian", 13u, 13,
+       {50u, 44u, 42u}, {"Lure", "Earthbind", "Blood Lust"}, {52, 46, 44}},
+      {"ingredient-salamanders-feather", "Salamanders Feather", 14u, 14,
+       {84u, 88u, 58u}, {"Ornithopter", "Storm Lightning", "Fire"}, {86, 90, 60}},
+      {"ingredient-calundronius", "Calundronius", 15u, 15,
+       {92u, 70u, 91u}, {"Lorelei", "Guardian", "Totem of Fear"}, {94, 72, 93}},
+      {"ingredient-silver", "Silver", 16u, 16,
+       {81u, 55u, 62u}, {"Judgement", "Teleport", "Super Fireball"}, {83, 57, 64}},
+      {"ingredient-mistletoe", "Mistletoe", 17u, 17,
+       {78u, 87u, 33u}, {"Scythian Bow", "Chain Lightning", "Gooey Blob"}, {80, 89, 35}},
+      {"ingredient-iron", "Iron", 18u, 18,
+       {38u, 77u, 76u}, {"Bury", "Magic Mist", "Terror"}, {40, 79, 78}},
+      {"ingredient-sardonyx", "Sardonyx", 19u, 19,
+       {5u, 60u, 12u}, {"Summon Hero", "Unsummon", "Summon Vampire"}, {7, 62, 14}},
+      {"ingredient-diamond", "Diamond", 20u, 20,
+       {20u, 18u, 23u}, {"Summon Champion of Law", "Summon Dragon", "Summon Champion of Chaos"}, {22, 20, 25}},
   };
   return kCatalog;
 }
 
+const CampaignSpellboxIngredientSpec *findCampaignSpellboxIngredientByMitemId(unsigned mitemId) {
+  const auto &catalog = campaignSpellboxCatalog();
+  if (mitemId < catalog.size() && catalog[mitemId].mitemId == mitemId)
+    return &catalog[mitemId];
+  for (const auto &spec : catalog) {
+    if (spec.mitemId == mitemId)
+      return &spec;
+  }
+  return nullptr;
+}
+
 const CampaignSpellboxIngredientSpec *findCampaignSpellboxIngredient(const QString &itemId) {
+  if (itemId.isEmpty())
+    return nullptr;
   for (const auto &spec : campaignSpellboxCatalog()) {
     if (itemId == QLatin1String(spec.id))
       return &spec;
   }
+  // Accept numeric mitem IDs ("0".."20") and MNMCAMP format ("ingredient-00".."ingredient-20").
+  bool ok = false;
+  const unsigned direct = itemId.toUInt(&ok);
+  if (ok && direct < 21u)
+    return findCampaignSpellboxIngredientByMitemId(direct);
+  if (itemId.startsWith(QStringLiteral("ingredient-"))) {
+    const unsigned suffixed = itemId.mid(11).toUInt(&ok);
+    if (ok && suffixed < 21u)
+      return findCampaignSpellboxIngredientByMitemId(suffixed);
+  }
+  // Backwards compatibility for pre-21-ingredient placeholder save IDs.
+  if (itemId == QStringLiteral("ingredient-sulfur"))
+    return findCampaignSpellboxIngredientByMitemId(1u); // Brimstone
+  if (itemId == QStringLiteral("ingredient-feather"))
+    return findCampaignSpellboxIngredientByMitemId(14u); // Salamanders Feather
+  if (itemId == QStringLiteral("ingredient-dragonscale"))
+    return findCampaignSpellboxIngredientByMitemId(20u); // Diamond (Summon Dragon)
+  if (itemId == QStringLiteral("ingredient-batwing"))
+    return findCampaignSpellboxIngredientByMitemId(11u); // Bloodstone (Summon Griffin)
   return nullptr;
 }
 
@@ -526,19 +589,69 @@ void PureNativeCampaignState::syncProgressionFromUiState() {
       cs.wizards[0].attributes[0] = std::clamp(stats[0], 0, 1000);
       cs.wizards[0].attributes[1] = std::clamp(stats[1], 0, 800);
       cs.wizards[0].attributes[2] = std::clamp(stats[2], 0, 40);
+      for (std::size_t a = 0; a < 3; ++a)
+        cs.wizards[0].attributes[3 + a] = std::clamp(stats[3 + a], 0, 7);
     }
     if (cs.spellbook) {
       for (std::size_t a = 0; a < 3; ++a) {
         cs.spellbook->talismanCounts[a] =
             std::uint32_t(std::clamp(stats[3 + a], 0, 7));
       }
-      auto &eq = cs.spellbook->equippedTalismans;
-      eq.erase(std::remove_if(eq.begin(), eq.end(),
-                              [&](const game::CampaignTalismanSlot &s) {
-                                return s.alignment >= 3u ||
-                                       s.slot >= cs.spellbook->talismanCounts[s.alignment];
-                              }),
-               eq.end());
+      // Build deduplicated owned ingredient set from progression + imports + assigned items.
+      std::set<std::uint32_t> ownedSet(cs.spellbook->ownedIngredients.begin(),
+                                       cs.spellbook->ownedIngredients.end());
+      for (unsigned ing : importedOwnedIngredients) {
+        if (ing < 21u)
+          ownedSet.insert(std::uint32_t(ing));
+      }
+
+      std::vector<game::CampaignTalismanSlot> nextEquipped;
+      std::set<std::pair<std::uint32_t, std::uint32_t>> usedSlots;
+      std::set<std::uint32_t> usedIngredients;
+      std::array<std::uint32_t, 3> nextSlot{0u, 0u, 0u};
+      QVector<CampaignTalismanAssignment> normalizedLoadout;
+      for (const auto &entry : talismanLoadout) {
+        const auto *spec = findCampaignSpellboxIngredient(entry.itemId);
+        if (!spec || spec->mitemId >= 21u)
+          continue;
+        const std::uint32_t align = std::uint32_t(std::clamp(entry.alignment, 0, 2));
+        const std::uint32_t maxSlots = cs.spellbook->talismanCounts[align];
+        if (maxSlots == 0u)
+          continue;
+        std::uint32_t slotIdx = nextSlot[align];
+        const auto parts = entry.talismanId.split(QLatin1Char('-'));
+        if (parts.size() == 3) {
+          bool ok = false;
+          const unsigned parsed = parts[2].toUInt(&ok);
+          if (ok && parsed < maxSlots)
+            slotIdx = std::uint32_t(parsed);
+        }
+        if (slotIdx >= maxSlots)
+          continue;
+        if (usedSlots.count({align, slotIdx}) > 0u || usedIngredients.count(spec->mitemId) > 0u)
+          continue;
+        usedSlots.insert({align, slotIdx});
+        usedIngredients.insert(spec->mitemId);
+        ownedSet.insert(spec->mitemId);
+        nextSlot[align] = std::max(nextSlot[align], slotIdx + 1u);
+        nextEquipped.push_back(game::CampaignTalismanSlot{align, slotIdx, spec->mitemId});
+
+        CampaignTalismanAssignment clean;
+        clean.talismanId = QStringLiteral("talisman-%1-%2").arg(align).arg(slotIdx);
+        clean.itemId = QLatin1String(spec->id);
+        clean.spellId = QStringLiteral("%1-a%2").arg(clean.itemId).arg(align);
+        clean.alignment = int(align);
+        normalizedLoadout.push_back(std::move(clean));
+      }
+      talismanLoadout = std::move(normalizedLoadout);
+
+      cs.spellbook->ownedIngredients.assign(ownedSet.begin(), ownedSet.end());
+      cs.spellbook->equippedTalismans = std::move(nextEquipped);
+      cs.spellbook->shelfIngredients.clear();
+      for (std::uint32_t ing : cs.spellbook->ownedIngredients) {
+        if (usedIngredients.count(ing) == 0u)
+          cs.spellbook->shelfIngredients.push_back(ing);
+      }
     }
     progression = game::CampaignProgression::fromCampaignState(cs);
     progression.setCampaignRating(savedRating);
@@ -570,6 +683,28 @@ void PureNativeCampaignState::syncProgressionFromUiState() {
 void PureNativeCampaignState::syncUiStateFromProgression() {
   experiencePoints = int(std::min<std::uint64_t>(progression.experience(), 1000000000ull));
   totalExperienceEarned = std::max(totalExperienceEarned, progression.totalExperienceEarned());
+  stats[0] = std::clamp(int(progression.maxMana()), 0, 1000);
+  stats[1] = std::clamp(int(progression.maxHealth()), 0, 800);
+  stats[2] = std::clamp(int(progression.controlLimit()), 0, 40);
+  const auto &sb = progression.spellbook();
+  for (std::size_t a = 0; a < 3; ++a)
+    stats[3 + a] = std::clamp(int(sb.talismanCounts[a]), 1, 7);
+  if (!sb.equippedTalismans.empty()) {
+    talismanLoadout.clear();
+    for (const auto &eq : sb.equippedTalismans) {
+      if (eq.alignment >= 3u)
+        continue;
+      const auto *spec = findCampaignSpellboxIngredientByMitemId(eq.ingredient);
+      if (!spec)
+        continue;
+      CampaignTalismanAssignment assign;
+      assign.talismanId = QStringLiteral("talisman-%1-%2").arg(eq.alignment).arg(eq.slot);
+      assign.itemId = QLatin1String(spec->id);
+      assign.spellId = QStringLiteral("%1-a%2").arg(assign.itemId).arg(eq.alignment);
+      assign.alignment = int(eq.alignment);
+      talismanLoadout.push_back(std::move(assign));
+    }
+  }
 }
 
 std::array<std::vector<CampaignRegionRecord>, 3> discoverCampaignRegions(

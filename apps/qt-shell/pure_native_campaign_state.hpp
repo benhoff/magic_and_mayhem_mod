@@ -77,6 +77,7 @@ struct CampaignSpellboxIngredientSpec {
 
 const std::vector<CampaignSpellboxIngredientSpec> &campaignSpellboxCatalog();
 const CampaignSpellboxIngredientSpec *findCampaignSpellboxIngredient(const QString &itemId);
+const CampaignSpellboxIngredientSpec *findCampaignSpellboxIngredientByMitemId(unsigned mitemId);
 
 struct CampaignResolvedSpellboxLoadout {
   unsigned startingMana = 50;
