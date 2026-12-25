@@ -456,8 +456,29 @@ private:
                         const std::string &destTypeUpper);
   void applyDiplomacy(const game::ScenarioDiplomacyAction &dip);
   void applyExperience(const game::ScenarioExperienceAction &xp);
+  bool resolvePortalInitialPosition(const game::ScenarioPortalAction &portal,
+                                    MissionPortal &mp,
+                                    cs::model::Cell &preScatterPos,
+                                    bool &scatteredPortal);
+  void snapPortalToLegalStand(const game::ScenarioPortalAction &portal,
+                              MissionPortal &mp,
+                              cs::model::Cell preScatterPos,
+                              bool scatteredPortal);
+  void configurePortalCaptureAndEffectType(std::uint32_t eventId,
+                                           const game::ScenarioPortalAction &portal,
+                                           bool arenaResolvedDirectly,
+                                           MissionPortal &mp);
+  void finalizeOpenedPortalEffects(const game::ScenarioPortalAction &portal,
+                                   const MissionPortal &mp);
   void applyPortal(std::uint32_t eventId, const game::ScenarioPortalAction &portal);
   void applyDialogue(const game::ScenarioAction &action, const game::ScenarioDialogueAction &dlg);
+  std::optional<cs::model::Cell> resolveHermesTargetArena(
+      const game::ScenarioDialogueAction &dlg, const cs::Continuation &c) const;
+  std::optional<cs::model::Cell> initializeHermesActorAndStand(
+      cs::Continuation &c, unsigned chosenSlot,
+      const LoadedSpecies &hermesSp, cs::model::Cell targetArena);
+  void upsertHermesActorBinding(unsigned chosenSlot, std::uint32_t chosenGen,
+                                cs::model::Cell placedCell);
   void spawnHermesForDialogue(const game::ScenarioDialogueAction &dlg);
   void dispatchHermesDeparture(const game::ScenarioDialogueAction &dlg);
   void syncItemsAndPortals();
