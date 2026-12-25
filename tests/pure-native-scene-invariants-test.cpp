@@ -1053,12 +1053,12 @@ void runSuite3SpellAndProjectileVfxInvariants(const fs::path &install, Report &r
         bool castOk = true;
         try {
           if (mode == CastMode::groundNear) {
-            // Pick an empty legal stand 3 tiles away for ground spells (totems/summons need empty tile).
+            // Pick an unobstructed empty legal stand 3-4 tiles away for ground-targeted
+            // castAtCell spells so PE32 throw-arc raychecks (0x004e26a8) are not blocked
+            // by the enemy standing on lane->to.
             game::Point aim{lane->to.x, lane->to.y, lane->to.z};
-            if (sp == 1u || sp == 14u || sp == 69u || sp == 70u || sp == 91u || sp == 92u || sp == 35u) {
-              if (const auto emptyGoal = findWalkRunway(scene.committed(), prof, 0u, 3, 4))
-                aim = *emptyGoal;
-            }
+            if (const auto emptyGoal = findWalkRunway(scene.committed(), prof, 0u, 3, 4))
+              aim = *emptyGoal;
             scene.castAtCell(wizId, sp, aim);
           } else if (mode == CastMode::enemyActor) {
             scene.cast(wizId, sp, enemyId);

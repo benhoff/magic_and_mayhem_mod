@@ -378,7 +378,12 @@ void EncounterScene::trackExtendedEffectAndProjectileVisuals(
         explodedNow = true;
       } else if (!explodedNow && ef.spell == 38u &&
                  ex.kind == command_session::NativeExtendedEffectKind::terrainEdit &&
-                 ex.resolved) {
+                 ex.resolved &&
+                 ex.radius != 0x17u && ex.hopsRemaining != 0x3du) {
+        // Only genuine SPELL_38 Bury terrain edits spawn the ANI_51 sparkle curtain;
+        // exclude EffectType 0x17 falling collapsed blocks (ex.radius == 0x17) and
+        // EffectType 0x3d falling world objects (ex.hopsRemaining == 0x3d) that reuse
+        // the spell=38 terrainEdit wire carrier.
         spawnBurySparkleCurtain(game::Point{ex.aim.x, ex.aim.y, ex.aim.z},
                                 ex.radius, state.world.dimensions);
         explodedNow = true;

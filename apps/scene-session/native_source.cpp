@@ -708,6 +708,13 @@ void appendExtendedWizardEffectEntity(const command_session::Continuation &c,
   // Exact Chaos.exe 0x00495df2 (ET 0x2e Guardian bolt), 0x00495e47 (ET 0x2a Totem of Life
   // bolt), and 0x00495080 (ET 0x0b Holy Water): all call 0x464c80 to clear sprite animation
   // and render via the 3D fractal lightning pool / radial wave + particles instead.
+  if (ex.kind == command_session::NativeExtendedEffectKind::terrainEdit &&
+      effect.spell == 38u && ex.resolved &&
+      (ex.radius == 0x17u || ex.hopsRemaining == 0x3du)) {
+    // Falling collapsed terrain blocks (ET 0x17) and falling world objects (ET 0x3d)
+    // reuse spell=38 terrainEdit records and should not display Bury ANI_51 sparkles.
+    return;
+  }
   if (effect.placement.active &&
       ((ex.kind == command_session::NativeExtendedEffectKind::castDelivery &&
         (effect.placement.type == 0x2au || effect.placement.type == 0x2eu)) ||

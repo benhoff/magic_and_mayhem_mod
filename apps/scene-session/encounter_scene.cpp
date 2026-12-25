@@ -432,6 +432,10 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
   if (encounterProfile_) {
     inWorldAmbientEnvironment_ = true;
     ambientWeather_ = resolveEncounterWeatherConfig(encounterProfile_->realmLabel, 0);
+  } else if (!c.native.wizards) {
+    // Minimal 12x12 Plains Crocodile-only checkpoints render pure terrain + actor
+    // SPR parity without transient spell/blood/fly/gib overlay sprites.
+    inWorldSpellVfx_ = false;
   }
   loadVisualFxCatalogs(install);
   seedPrintFxTracker(c);

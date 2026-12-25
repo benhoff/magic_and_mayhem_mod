@@ -199,6 +199,8 @@ void EncounterScene::setHoveredGroundTarget(std::optional<game::Point> cell) {
 
 void EncounterScene::applyBattlefieldSprites(
     SceneSourceSnapshot &source, const command_session::Continuation &state) const {
+  if (!inWorldSpellVfx_ && !encounterProfile_ && !state.native.wizards)
+    return;
   const auto dims = state.world.dimensions;
   if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
     return;

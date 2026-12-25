@@ -639,13 +639,13 @@ void EncounterScene::spawnBurySparkleCurtain(
         }
         transientEffects_.push_back(std::move(eff));
         ++spawned;
-        if (spawned >= 110u)
+        if (spawned >= 110u || transientEffects_.size() >= 384u)
           break;
       }
-      if (spawned >= 110u)
+      if (spawned >= 110u || transientEffects_.size() >= 384u)
         break;
     }
-    if (spawned >= 110u)
+    if (spawned >= 110u || transientEffects_.size() >= 384u)
       break;
   }
   if (spawned > 0u)
