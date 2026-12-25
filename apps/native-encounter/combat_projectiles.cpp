@@ -5,6 +5,7 @@
 #include "../../game/simulation/pe32_ballistic_solver.hpp"
 #include "../../game/simulation/pe32_kinematics_pushback.hpp"
 #include "../../game/simulation/pe32_los_raycast.hpp"
+#include "../../game/simulation/pe32_spell_effects.hpp"
 #include "../../game/simulation/pe32_spell_mechanics.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../../reconstruction/rendering/effect_creature_collision.hpp"
@@ -169,6 +170,11 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
                                slotPtr->placement,
                                slotPtr->movement.movement);
   slotPtr->placement.parameters[58] = c.native.tick;
+  // Exact Chaos.exe 0x0057bdd2 -> PlaySpellCastSound(93..102, x, y, z):
+  // emit creature ranged cast cue at muzzle cell on the firing tick.
+  recordSimulationCue(
+      c, {0u, c.native.tick, SimulationCueKind::cast, spell, a.ai.slot, 0u,
+          m::Cell{int(sx >> 5), int(sy >> 5), int(sz >> 4)}});
   count(5);
 }
 
@@ -411,6 +417,11 @@ void Combat::advanceScythianBow() {
       // completes 7-tick follow-through at t+38 -> morphs to ET 52 (timer=0),
       // and ET 52 scans immediately on t+39 (not t+31+30).
       exec.rangedDeadline = c.native.tick + 39u;
+    } else {
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::cast,
+              game::kPe32ScythianBowArrowSpellId, a.ai.slot, 0u,
+              m::Cell{int(sx >> 5), int(sy >> 5), int(sz >> 4)}});
     }
     count(5);
   }
@@ -559,6 +570,9 @@ bool Combat::tickScythianBowDraw(cs::NativeCreatureProjectile &pr) {
   const unsigned rangeTiles = std::max(1u, pr.placement.parameters[20] / 32u);
   initializeCreatureProjectile(c, *p, 98u, rangeTiles, input,
                                pr.placement, pr.movement.movement);
+  recordSimulationCue(
+      c, {0u, c.native.tick, SimulationCueKind::cast, 98u, pr.attacker, 0u,
+          m::Cell{int(input[0] >> 5), int(input[1] >> 5), int(input[2] >> 4)}});
   return false;
 }
 
@@ -640,6 +654,10 @@ void Combat::recordDragonFireImpact(unsigned slotIdx,
                                     m::Cell fine, m::Cell cell) {
   if (pr.spell != 99u)
     return;
+  // Exact Chaos.exe 0x0048b2bb: Dragon Fire Attack (SPELL_99) impact plays 0x3f5 (1013).
+  recordSimulationCue(
+      c, {0u, c.native.tick, SimulationCueKind::effectCue,
+          game::kPe32SoundBlastExplode, pr.attacker, pr.spell, cell});
   recordEffectImpact(
       c, {0u, c.native.tick, pr.spell, 0x80000000u | slotIdx, pr.generation,
           fine, cell, false});
@@ -670,6 +688,10 @@ void Combat::resolveCreatureProjectileHit(unsigned slotIdx,
         mt.status74c = unsigned(std::max(0, effectiveOwner));
         if (hitSlot < c.execution.size())
           c.execution[hitSlot].dirtyValue = 1;
+        // Exact Chaos.exe 0x00516134: Pestilence infection plays 713 at victim.
+        recordSimulationCue(
+            c, {0u, c.native.tick, SimulationCueKind::effectCue,
+                713u, hitSlot, 102u, target.ai.position});
       }
     }
     pr.active = false;

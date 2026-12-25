@@ -423,6 +423,10 @@ bool WizardFrame::summon(unsigned actor, unsigned spell, m::Cell aim) {
     }
     commands.reset(*at);
     increment(s.summons);
+    // Exact Chaos.exe 0x00494f28: Summon materialization plays 726.
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::effectCue, 726u,
+            slot, spell, *point});
     return true;
   }
   auto at = std::find_if(
@@ -463,6 +467,9 @@ bool WizardFrame::summon(unsigned actor, unsigned spell, m::Cell aim) {
                                 unsigned(owner), slot, c.seed + slot));
   }
   increment(s.summons);
+  recordSimulationCue(
+      c, {0u, c.native.tick, SimulationCueKind::effectCue, 726u,
+          at->ai.slot, spell, *point});
   return true;
 }
 

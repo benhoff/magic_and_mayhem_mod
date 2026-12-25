@@ -307,6 +307,22 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
 
   if (cat == cs::NativeSpellCategory::lightning) {
     configureLightningEffect(c, profile, desc, sp, ex);
+    // Exact Chaos.exe 0x00495441 (Lightning 72) / 0x00495ea6 (Chain Lightning 87):
+    // bolt initialization immediately plays 903 (Thunder) and, when striking a living
+    // non-magic-immune target, Creature::Shock (0x0052280e) plays 743 (Shocker).
+    if (spell == 72u || spell == 87u) {
+      const m::Cell thunderPos = (spell == 87u) ? ex.origin : ex.aim;
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::effectCue, 903u,
+              source, spell, thunderPos});
+      if (ex.target < c.world.creatures.size() &&
+          living(c.world.creatures.at(ex.target)) &&
+          !isTargetMagicImmune(c, ex.target)) {
+        recordSimulationCue(
+            c, {0u, c.native.tick, SimulationCueKind::effectCue, 743u,
+                ex.target, spell, c.world.creatures.at(ex.target).ai.position});
+      }
+    }
     e.extended = std::move(ex);
     applySpellAlignmentBalance(s, source, spell);
     return;
@@ -317,8 +333,9 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
     if (s.economy.originalRules)
       e.placement.parameters[kPe32FireClusterOrdParam] =
           allocatePe32FireClusterOrd(s, c.native.tick, 2u);
-    if (desc.kind == Pe32SpellHandlerKind::stormLightning && s.economy.originalRules &&
-        c.native.tick <= 12u) {
+    if ((desc.kind == Pe32SpellHandlerKind::stormLightning ||
+         desc.kind == Pe32SpellHandlerKind::meteorShower) &&
+        s.economy.originalRules && c.native.tick <= 12u) {
       // Exact Chaos.exe 0x0048dde1: during ticks <= 12 while t=1 EVT spawn effects
       // occupy lower slots, Storm Lightning spawns its persistent cloud (EffectType 0x16)
       // in the next free pool slot above slot so it ticks once on its spawn tick;
@@ -553,6 +570,19 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
 
   if (cat == cs::NativeSpellCategory::lightning) {
     configureLightningEffect(c, profile, desc, sp, ex);
+    if (spell == 72u || spell == 87u) {
+      const m::Cell thunderPos = (spell == 87u) ? ex.origin : ex.aim;
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::effectCue, 903u,
+              effSource, spell, thunderPos});
+      if (ex.target < c.world.creatures.size() &&
+          living(c.world.creatures.at(ex.target)) &&
+          !isTargetMagicImmune(c, ex.target)) {
+        recordSimulationCue(
+            c, {0u, c.native.tick, SimulationCueKind::effectCue, 743u,
+                ex.target, spell, c.world.creatures.at(ex.target).ai.position});
+      }
+    }
     e.extended = std::move(ex);
     return true;
   }

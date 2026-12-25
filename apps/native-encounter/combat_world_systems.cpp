@@ -100,14 +100,14 @@ void Combat::advanceActivePickups() {
       }
 
       // ArtifactPickupKind::objectTeleport (Effect 39 + Effect 55):
-      // 1. risingOnCarrier (25t) -> 2. teleportOut (6t) -> 3. teleportIn (6t) -> 4. descendingOnWizard (17t)
+      // 1. risingOnCarrier (27t) -> 2. teleportOut (6t) -> 3. teleportIn (6t) -> 4. descendingOnWizard (15t)
       if (pk.phase == ArtifactPickupPhase::risingOnCarrier) {
         if (pk.carrierSlot >= c.world.creatures.size())
           continue;
         const auto &carrier = c.world.creatures[pk.carrierSlot];
         if (!carrier.ai.active || carrier.ai.health == 0u)
           continue;
-        if (pk.phaseTick >= 25u) {
+        if (pk.phaseTick >= 27u) {
           pk.phase = ArtifactPickupPhase::teleportOut;
           pk.phaseTick = 0u;
           SimulationAudioCue cue;
@@ -161,7 +161,7 @@ void Combat::advanceActivePickups() {
         auto &wiz = c.world.creatures[pk.wizardSlot];
         if (!wiz.ai.active || wiz.ai.health == 0u)
           continue;
-        if (pk.phaseTick >= 17u) {
+        if (pk.phaseTick >= 15u) {
           const bool delivered = deliverItemToWizard(
               wiz, pk.objectType, pk.magnitude, pk.spellGrant, pk.charges,
               /*spawnVisual=*/false);

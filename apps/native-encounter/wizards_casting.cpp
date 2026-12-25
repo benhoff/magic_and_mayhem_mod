@@ -264,6 +264,10 @@ void WizardFrame::createEffect(unsigned slot, unsigned type,
   e.projectile.remaining = unsigned(s.spells.at(73).duration);
   launch(e, d);
   startAnimation(e, s.projectileAsset, s.projectileSequence);
+  // Exact Chaos.exe 0x00494bbd: Magic Sphere (ET 3) launch plays 0x2c6 (710).
+  recordSimulationCue(
+      c, {0u, c.native.tick, SimulationCueKind::effectCue, 710u, d[6], 73u,
+          m::Cell{int(d[0] >> 5), int(d[1] >> 5), int(d[2] >> 4)}});
 }
 
 void WizardFrame::orientAndAnimateWizardCast(unsigned actor, m::Cell aim) {
@@ -800,6 +804,10 @@ void WizardFrame::bloodLust(cs::NativeWizardEffect &e) {
         c.maintenance.at(e.cure.target).timer94 = unsigned(s.spells[42].duration);
         target.ai.bloodLust = true;
         c.execution.at(e.cure.target).dirtyValue = 1;
+        // Exact Chaos.exe 0x0048c487: Blood Lust delivery plays 705 at target.
+        recordSimulationCue(
+            c, {0u, c.native.tick, SimulationCueKind::effectCue, 705u,
+                e.cure.target, 42u, target.ai.position});
       }
     }
     e.active = false;

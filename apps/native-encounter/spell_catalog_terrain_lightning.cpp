@@ -459,10 +459,6 @@ void executeChainLightning(cs::Continuation &c, const Profile &profile,
   ex.trailCells.push_back(victim.ai.position);
   if (!isTargetMagicImmune(c, victim.ai.slot)) {
     fx.damage(victim, std::max(1, ex.damage), int(ex.owner), ex.source);
-    // Exact Chaos.exe 0x005227f5: lightning shock plays 743 ('Shocker') at victim.
-    recordSimulationCue(
-        c, {0u, c.native.tick, SimulationCueKind::artifactAudio, 743u,
-            victim.ai.slot, 0u, victim.ai.position});
     increment(s.impacts);
     ++ex.appliedCount;
   }
@@ -549,6 +545,18 @@ void executeChainLightning(cs::Continuation &c, const Profile &profile,
   }
   ex.damage = nextDamage;
   ex.target = nextTarget;
+  // Exact Chaos.exe 0x00495ea6 + 0x0052280e: Chain Lightning hop spawns ET 48
+  // playing 903 (Thunder) at hop origin and 743 (Shocker) on the next target.
+  recordSimulationCue(
+      c, {0u, c.native.tick, SimulationCueKind::effectCue, 903u,
+          current, 87u, victim.ai.position});
+  if (nextTarget < c.world.creatures.size() &&
+      living(c.world.creatures.at(nextTarget)) &&
+      !isTargetMagicImmune(c, nextTarget)) {
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::effectCue, 743u,
+            nextTarget, 87u, c.world.creatures.at(nextTarget).ai.position});
+  }
   if (s.economy.originalRules) {
     // Exact Chaos.exe 0x0048f3ec -> 0x00493f20 (0x004940ce):
     // Bounced ET 48 sets source (+0x44) to the previous struck creature and
@@ -597,10 +605,6 @@ void executeDirectLightning(cs::Continuation &c, const Profile &profile,
     if (living(victim)) {
       if (!isTargetMagicImmune(c, victim.ai.slot)) {
         fx.damage(victim, std::max(1, ex.damage), int(ex.owner), ex.source);
-        // Exact Chaos.exe 0x005227f5: lightning shock plays 743 ('Shocker') at victim.
-        recordSimulationCue(
-            c, {0u, c.native.tick, SimulationCueKind::artifactAudio, 743u,
-                victim.ai.slot, 0u, victim.ai.position});
         increment(s.impacts);
         ++ex.appliedCount;
       }

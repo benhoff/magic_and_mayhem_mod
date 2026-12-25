@@ -94,6 +94,10 @@ bool handleIronSkin(TargetedApplyContext &ctx) {
   ctx.exec.mitigation90 =
       ctx.sp.duration > 0 ? unsigned(ctx.sp.duration) : ctx.desc.defaultDuration;
   ctx.exec.dirtyValue = 1;
+  // Exact Chaos.exe 0x0048d848: Iron Skin delivery plays 714 at target.
+  recordSimulationCue(
+      ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue, 714u,
+              ctx.ex.target, 74u, ctx.target.ai.position});
   return true;
 }
 
@@ -103,6 +107,10 @@ bool handleHaste(TargetedApplyContext &ctx) {
       ctx.sp.duration > 0 ? unsigned(ctx.sp.duration) : ctx.desc.defaultDuration;
   ctx.maint.status77c = 0;
   ctx.exec.dirtyValue = 1;
+  // Exact Chaos.exe 0x0048c66c: Haste delivery plays 718 at target.
+  recordSimulationCue(
+      ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue, 718u,
+              ctx.ex.target, 82u, ctx.target.ai.position});
   return true;
 }
 
@@ -113,6 +121,9 @@ bool handleSlothTarget(TargetedApplyContext &ctx) {
   ctx.maint.status77c = ctx.dur;
   ctx.maint.status778 = 0;
   ctx.exec.dirtyValue = 1;
+  recordSimulationCue(
+      ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue, 729u,
+              ctx.ex.target, 68u, ctx.target.ai.position});
   return true;
 }
 
@@ -228,6 +239,13 @@ bool handleWizardEquip(TargetedApplyContext &ctx) {
     break;
   }
   ctx.exec.dirtyValue = 1;
+  // Exact Chaos.exe 0x0048e2e7 (Excalibur 748) / 0x0048e496 (Scythian Bow 751);
+  // Ornithopter returns eq.soundId == 0.
+  if (eq.soundId > 0u) {
+    recordSimulationCue(
+        ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue,
+                eq.soundId, ctx.ex.target, ctx.desc.spellId, ctx.target.ai.position});
+  }
   return true;
 }
 
@@ -237,6 +255,10 @@ bool handleInvisibility(TargetedApplyContext &ctx) {
   ctx.target.specialVision =
       ctx.sp.duration > 0 ? unsigned(ctx.sp.duration) : ctx.desc.defaultDuration;
   ctx.exec.dirtyValue = 1;
+  // Exact Chaos.exe 0x0048b716: Invisibility delivery plays 712 at target.
+  recordSimulationCue(
+      ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue, 712u,
+              ctx.ex.target, 85u, ctx.target.ai.position});
   return true;
 }
 
@@ -282,6 +304,11 @@ bool handleEarthbind(TargetedApplyContext &ctx) {
       ctx.target.ai.flying = 0;
     }
     ctx.exec.dirtyValue = 1;
+    // Exact Chaos.exe 0x0048b8a3: Earthbind delivery plays 0x2de (734) at target.
+    recordSimulationCue(
+        ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue,
+                game::kPe32SoundEarthbind, ctx.ex.target, 44u,
+                ctx.target.ai.position});
   }
   return true;
 }
@@ -298,6 +325,10 @@ bool handleGorgonStare(TargetedApplyContext &ctx) {
     if (ctx.fx.callbacks.stun)
       ctx.fx.callbacks.stun(ctx.target, stunDur, 1u);
     ctx.exec.dirtyValue = 1;
+    // Exact Chaos.exe 0x0049972e: Gorgon Stare petrify trigger plays 735 at target.
+    recordSimulationCue(
+        ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue, 735u,
+                ctx.ex.target, 46u, ctx.target.ai.position});
   }
   return true;
 }
@@ -386,6 +417,11 @@ bool handleLevitate(TargetedApplyContext &ctx) {
   ctx.maint.status819 = std::min(ctx.dur, ctx.desc.defaultDuration);
   ctx.target.block723 = 1;
   ctx.exec.dirtyValue = 1;
+  if (lev.soundId > 0u) {
+    recordSimulationCue(
+        ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue,
+                lev.soundId, ctx.ex.target, 80u, ctx.target.ai.position});
+  }
   return true;
 }
 
@@ -402,6 +438,12 @@ bool handleLure(TargetedApplyContext &ctx) {
   }
   ctx.maint.status780 = std::max(1u, lure.lureTimerFrames);
   ctx.maint.statusEffect = 50u;
+  // Exact Chaos.exe 0x0048d143: Lure delivery plays 0x2da (730) at target.
+  if (lure.soundId > 0u) {
+    recordSimulationCue(
+        ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue,
+                lure.soundId, ctx.ex.target, 50u, ctx.target.ai.position});
+  }
   if (!ctx.s.economy.originalRules) {
     const m::Cell casterPos = ctx.c.world.creatures.at(ctx.ex.source).ai.position;
     cs::NativeCreatureGeometry geometry(ctx.c, ctx.profile.native);
@@ -453,6 +495,10 @@ bool handleSubversion(TargetedApplyContext &ctx) {
       }
       cs::updateNativeWorldPlannerSources(ctx.c);
       increment(ctx.s.subversions);
+      // Exact Chaos.exe 0x0048c205: Subversion charm success plays 737 at target.
+      recordSimulationCue(
+          ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue, 737u,
+                  ctx.ex.target, 54u, ctx.target.ai.position});
     } else if (ctx.s.economy.originalRules) {
       // Exact Chaos.exe 0x0048c21d..0x0048c285 (SPELL_54 Subversion resist failure):
       // Reduce non-wizard target magic resistance (+0x84 = power84) by (Data1 * mr) / 100.
@@ -469,6 +515,16 @@ bool handleSubversion(TargetedApplyContext &ctx) {
         if (ctx.maint.powerDeadline < ctx.c.native.tick)
           ctx.maint.powerDeadline = ctx.c.native.tick;
       }
+      // Exact Chaos.exe 0x0048c2a6: Subversion resist failure plays 0x3f3 (1011) at target.
+      recordSimulationCue(
+          ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue,
+                  game::kPe32SoundSpellFail, ctx.ex.target, 54u,
+                  ctx.target.ai.position});
+    } else {
+      recordSimulationCue(
+          ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue,
+                  game::kPe32SoundSpellFail, ctx.ex.target, 54u,
+                  ctx.target.ai.position});
     }
   }
   return true;
@@ -501,6 +557,10 @@ bool handleUnsummon(TargetedApplyContext &ctx) {
     // Exact Chaos.exe 0x0051e820 -> ColorEffect 8 (PRINTFX_8) 9-tick fade-out:
     // removes creature 9 ticks after Unsummon impact (remainingTicks 10 -> 1).
     ctx.ex.remainingTicks = 10u;
+    // Exact Chaos.exe 0x0048c554: Unsummon execution plays 728 at target.
+    recordSimulationCue(
+        ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue, 728u,
+                ctx.ex.target, 60u, ctx.target.ai.position});
   }
   return true;
 }
@@ -523,6 +583,12 @@ bool handleLucifersFarewell(TargetedApplyContext &ctx) {
   ctx.maint.status78c = unsigned(lf.armedPayloadHp);
   ctx.maint.status790 = lf.detonateTick;
   ctx.maint.damageEffect = ctx.ex.source;
+  // Exact Chaos.exe 0x005206da: Lucifer's Farewell arm plays 0x2cf (719) at target.
+  if (lf.soundId > 0u) {
+    recordSimulationCue(
+        ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue,
+                lf.soundId, ctx.ex.target, 79u, ctx.target.ai.position});
+  }
   return true;
 }
 

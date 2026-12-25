@@ -561,6 +561,10 @@ void activateTangleVineDelivery(cs::Continuation &c, const Profile &profile,
   ex2.pulseInterval = 1u;
   ex2.pulseCounter = 0u;
   ex2.remainingTicks = 40u;
+  // Exact Chaos.exe 0x0048e5be: Tangle Vine root spawn plays 0x2c0 (704).
+  recordSimulationCue(
+      c, {0u, c.native.tick, SimulationCueKind::effectCue,
+          game::kPe32SoundTangleVine, ex2.source, 35u, ex2.aim});
   stepTangleVinePillar(c, profile, s, slotIdx, true);
 }
 
@@ -813,6 +817,17 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     const unsigned et45Life = desc.kind == Pe32SpellHandlerKind::disenchant ? 10u : 10u;
     const auto bw = propagateNativeBlastWave(c, profile, ex.aim, initPower, falloff, false);
     registerPe32BlastPoolLease(c, profile, s, bw, et45Life);
+    // Exact Chaos.exe 0x0049f68f: BlastWave detonation plays 0x3f5 (1013).
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::effectCue,
+            game::kPe32SoundBlastExplode, ex.source, spell, ex.aim});
+  } else if (desc.kind == Pe32SpellHandlerKind::magicMist ||
+             desc.kind == Pe32SpellHandlerKind::disenchant ||
+             desc.kind == Pe32SpellHandlerKind::bury) {
+    // Exact Chaos.exe 0x0049f68f: Magic Mist / non-originalRules Bury & Disenchant BlastWave plays 1013.
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::effectCue,
+            game::kPe32SoundBlastExplode, ex.source, spell, ex.aim});
   }
   if (ex.kind == cs::NativeExtendedEffectKind::targetedBuff ||
       ex.kind == cs::NativeExtendedEffectKind::targetedDebuff) {
@@ -826,6 +841,10 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     if (desc.warmupTicks == 0u || (wasEt30 && s.economy.originalRules))
       applyTargetedStatus(c, profile, commands, fx, s, spell, ex);
   } else if (desc.kind == Pe32SpellHandlerKind::tornado && s.economy.originalRules) {
+    // Exact Chaos.exe 0x0049572a: Tornado vortex spawn plays 729 at impact cell.
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::effectCue, 729u,
+            ex.source, 75u, ex.aim});
     // Exact Chaos.exe 0x0048e945..0x0048e955: Tornado impact draws 1 SIM PRNG
     // (0x0048eb40(2, 0) on 0x006e1ac8) for spin direction, spawns EffectType 9 in a
     // new EffectManager slot, and frees the ET 6 cast-delivery slot.

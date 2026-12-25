@@ -383,7 +383,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.minDuration = 60u;
     d.maxDuration = 600u;
     d.pulseInterval = 50u; // Exact SPELL[69].SpellStrength cooldown between heals (0x004912d0)
-    d.warmupTicks = 8u;    // Exact EffectType 0x20 rise + 0x2a heal beam after 6-tick ballistic throw (t=11 -> t=19)
+    d.warmupTicks = 7u;    // Exact 6-tick EffectType 0x20 rise + 1st ET 0x21 scan on t+7 (0x2a heal beam t=18 -> hp t=19)
     d.defaultStrength = 50;
     d.defaultData1 = 10;
   }
@@ -555,6 +555,12 @@ void tickTerrainEditEffect(cs::Continuation &c, const Profile &profile,
               m::nextRandom(c.native.random), jStrength, int(victim.ai.type),
               targetMagicResist(c, profile, victim), jMeta.checkMR);
           if (jRes.banished) {
+            // Exact Chaos.exe 0x00520183: Judgement banish plays 0x3ff (1023) except Phoenix (6).
+            if (victim.ai.type != 6u) {
+              recordSimulationCue(
+                  c, {0u, c.native.tick, SimulationCueKind::effectCue, 1023u,
+                      victim.ai.slot, 81u, victim.ai.position});
+            }
             fx.maintenance.health(victim, -int(victim.ai.health), -1, true);
             if (!living(victim)) {
               cs::NativeCreatureGeometry geom(c, profile.native);

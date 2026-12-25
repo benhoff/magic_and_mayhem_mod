@@ -251,6 +251,17 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
           play(BattleAudioCue::cure, -450);
         }
         handledCureCue = true;
+      } else if (cue.spellOrCueId > 0u && cue.spellOrCueId != 754u &&
+                 cue.spellOrCueId != 910u) {
+        // Direct Stage-2 PE32 spell delivery / impact / summon / lightning 3D SFX.
+        const auto sfxId = static_cast<std::int32_t>(cue.spellOrCueId);
+        if (cue.emitter.valid) {
+          playSoundIdAt(sfxId, makeEmitter(cue.emitter, -450),
+                        mnm::audio::AudioChannel::spells, 80u);
+        } else if (player_->playSoundId(sfxId, nowMs(), -450, 0, 80u,
+                                        mnm::audio::AudioChannel::spells)) {
+          recordPlayedEvent(sfxId, cue.auxArg, -1, -1);
+        }
       }
       break;
     }

@@ -9,6 +9,10 @@
 #include <cmath>
 
 namespace mnm::encounter::spell_detail {
+
+bool stepTotemWarmup(cs::Continuation &c, const Profile &profile, cs::NativeWizardState &s,
+                     const Pe32SpellDescriptor &desc, cs::NativeWizardEffect &e);
+
 namespace {
 
 void linkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cell pos) {
@@ -453,7 +457,9 @@ void tickGooeyBlobZone(cs::Continuation &c, const Profile &profile, ZoneTickCont
 }
 
 void tickPestilenceZone(cs::Continuation &c, const Profile &profile, ZoneTickContext &zctx,
-                        const cs::NativeWizardEffect &e) {
+                        cs::NativeWizardEffect &e) {
+  if (stepTotemWarmup(c, profile, zctx.s, zctx.desc, e))
+    return;
   auto &ex = zctx.ex;
   // Exact Chaos.exe 0x0048d85b -> EffectType 0x20 -> 0x0048fdd0 (height=7 for Pestilence 65) -> 0x004908a0:
   // Pestilence totem occupies a solid 7-tile-tall column blocking LOS & movement.
@@ -625,6 +631,10 @@ void prepareSuperFireballDetonation(cs::Continuation &c, const Profile &profile,
   }
   recordEffectImpact(
       c, {0u, c.native.tick, e.spell, slotIdx, e.generation, impFine, impCell, true});
+  // Exact Chaos.exe 0x0049f68f: Super Fireball / Fireball BlastWave detonation plays 0x3f5 (1013).
+  recordSimulationCue(
+      c, {0u, c.native.tick, SimulationCueKind::effectCue,
+          game::kPe32SoundBlastExplode, ex.source, e.spell, impCell});
 }
 
 namespace {

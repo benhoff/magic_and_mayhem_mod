@@ -2082,6 +2082,7 @@ def run_paired_case(
     compare_status_timers: bool = True,
     compare_world_summary: bool = True,
     compare_spell_sounds: bool = False,
+    compare_sounds_3d: bool = False,
     compare_effects: bool = False,
     compare_world_deltas: bool = True,
     timeout_s: int,
@@ -2134,6 +2135,7 @@ def run_paired_case(
         compare_status_timers=compare_status_timers,
         compare_world_summary=compare_world_summary,
         compare_spell_sounds=compare_spell_sounds,
+        compare_sounds_3d=compare_sounds_3d,
         compare_effects=compare_effects,
         compare_world_deltas=compare_world_deltas,
     )
@@ -2185,6 +2187,7 @@ def main() -> int:
         sp.add_argument("--no-compare-status-timers", dest="compare_status_timers", action="store_false", default=True)
         sp.add_argument("--no-compare-world-summary", dest="compare_world_summary", action="store_false", default=True)
         sp.add_argument("--compare-spell-sounds", action="store_true", default=False)
+        sp.add_argument("--compare-sounds-3d", action="store_true", default=False)
         sp.add_argument("--compare-effects", action="store_true", default=False)
         sp.add_argument("--compare-world-deltas", action="store_true", default=True)
         sp.add_argument("--no-compare-world-deltas", dest="compare_world_deltas", action="store_false")
@@ -2295,6 +2298,7 @@ def main() -> int:
                 compare_status_timers=args.compare_status_timers,
                 compare_world_summary=args.compare_world_summary,
                 compare_spell_sounds=args.compare_spell_sounds,
+                compare_sounds_3d=args.compare_sounds_3d,
                 compare_effects=args.compare_effects,
                 compare_world_deltas=args.compare_world_deltas,
             )
@@ -2324,6 +2328,7 @@ def main() -> int:
             compare_status_timers=args.compare_status_timers,
             compare_world_summary=args.compare_world_summary,
             compare_spell_sounds=args.compare_spell_sounds,
+            compare_sounds_3d=args.compare_sounds_3d,
             compare_effects=args.compare_effects,
             compare_world_deltas=args.compare_world_deltas,
             timeout_s=args.timeout_s,
@@ -2377,6 +2382,7 @@ def main() -> int:
                     compare_status_timers=args.compare_status_timers,
                     compare_world_summary=args.compare_world_summary,
                     compare_spell_sounds=args.compare_spell_sounds,
+                    compare_sounds_3d=args.compare_sounds_3d,
                     compare_effects=args.compare_effects,
                     compare_world_deltas=args.compare_world_deltas,
                     timeout_s=args.timeout_s,

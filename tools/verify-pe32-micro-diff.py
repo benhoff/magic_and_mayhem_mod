@@ -2374,6 +2374,7 @@ def diff_micro_traces(
     compare_status_timers: bool = True,
     compare_world_summary: bool = True,
     compare_spell_sounds: bool = False,
+    compare_sounds_3d: bool = False,
     compare_effects: bool = False,
     compare_world_deltas: bool = False,
 ) -> dict:
@@ -2403,17 +2404,31 @@ def diff_micro_traces(
 
     w_spell_sounds_by_tick: dict[int, list[int]] = {}
     n_spell_sounds_by_tick: dict[int, list[int]] = {}
-    # Compare wizard spell cast sounds (1..92); creature ranged attacks (93..102)
-    # are tracked separately via rangedVolleys / actionAudio in native.
+    # Compare all PlaySpellCastSound triggers (1..92 wizard spells AND 93..102 creature ranged casts).
     if compare_spell_sounds:
         for ev in wine_trace.get("spellSounds") or []:
             sid = int(ev.get("spellId", 0))
-            if 1 <= sid <= 92:
+            if 1 <= sid <= 102:
                 w_spell_sounds_by_tick.setdefault(int(ev.get("tick", 0)), []).append(sid)
         for ev in native_trace.get("spellSounds") or []:
             sid = int(ev.get("spellId", 0))
-            if 1 <= sid <= 92:
+            if 1 <= sid <= 102:
                 n_spell_sounds_by_tick.setdefault(int(ev.get("tick", 0)), []).append(sid)
+
+    w_sounds3d_by_tick: dict[int, list[int]] = {}
+    n_sounds3d_by_tick: dict[int, list[int]] = {}
+    # Compare all spell, effect, lightning, totem, artifact, and creature-ranged 3D SFX IDs
+    # (excludes ambient creature vocalizations/footsteps/melee swipes < 700 except ranged cast IDs).
+    _RANGED_CAST_3D_SOUND_IDS = {6, 35, 71, 95, 394, 415, 418}
+    if compare_sounds_3d:
+        for ev in wine_trace.get("sounds3d") or []:
+            snd = int(ev.get("soundId", 0))
+            if snd >= 700 or snd in _RANGED_CAST_3D_SOUND_IDS:
+                w_sounds3d_by_tick.setdefault(int(ev.get("tick", 0)), []).append(snd)
+        for ev in native_trace.get("sounds3d") or []:
+            snd = int(ev.get("soundId", 0))
+            if snd >= 700 or snd in _RANGED_CAST_3D_SOUND_IDS:
+                n_sounds3d_by_tick.setdefault(int(ev.get("tick", 0)), []).append(snd)
 
     w_effects_by_tick: dict[int, set[int]] = {}
     n_effects_by_tick: dict[int, set[int]] = {}
@@ -2653,6 +2668,22 @@ def diff_micro_traces(
                     "field": "spellSounds",
                     "wine": w_ss,
                     "native": n_ss,
+                }
+                all_divergences.append(div)
+                if first_sound_div is None:
+                    first_sound_div = div
+
+        # 3b. Optional per-tick spell/effect/ranged/artifact 3D SFX comparison
+        if compare_sounds_3d:
+            w_s3 = sorted(w_sounds3d_by_tick.get(tick, []))
+            n_s3 = sorted(n_sounds3d_by_tick.get(tick, []))
+            if w_s3 != n_s3:
+                div = {
+                    "tick": tick,
+                    "category": "sound",
+                    "field": "sounds3d",
+                    "wine": w_s3,
+                    "native": n_s3,
                 }
                 all_divergences.append(div)
                 if first_sound_div is None:
@@ -3204,6 +3235,7 @@ def run_micro_suite(
     compare_status_timers: bool = True,
     compare_world_summary: bool = True,
     compare_spell_sounds: bool = False,
+    compare_sounds_3d: bool = False,
     compare_effects: bool = False,
     compare_world_deltas: bool = False,
 ) -> dict:
@@ -3264,6 +3296,7 @@ def run_micro_suite(
             compare_status_timers=compare_status_timers,
             compare_world_summary=compare_world_summary,
             compare_spell_sounds=compare_spell_sounds,
+            compare_sounds_3d=compare_sounds_3d,
             compare_effects=compare_effects,
             compare_world_deltas=compare_world_deltas,
         )
@@ -3372,7 +3405,13 @@ def main() -> int:
                 "--compare-spell-sounds",
                 action="store_true",
                 default=False,
-                help="Also compare per-tick cast spell-sound triggers (REC_SOUND_SPELL_CAST)",
+                help="Also compare per-tick cast spell-sound triggers (REC_SOUND_SPELL_CAST, 1..102)",
+            )
+            sp.add_argument(
+                "--compare-sounds-3d",
+                action="store_true",
+                default=False,
+                help="Also compare per-tick spell/effect/ranged/artifact 3D SFX triggers (REC_SOUND_3D)",
             )
             sp.add_argument(
                 "--compare-effects",
@@ -3454,6 +3493,7 @@ def main() -> int:
         compare_status_timers=getattr(args, "compare_status_timers", True),
         compare_world_summary=getattr(args, "compare_world_summary", True),
         compare_spell_sounds=getattr(args, "compare_spell_sounds", False),
+        compare_sounds_3d=getattr(args, "compare_sounds_3d", False),
         compare_effects=getattr(args, "compare_effects", False),
         compare_world_deltas=getattr(args, "compare_world_deltas", False),
     )

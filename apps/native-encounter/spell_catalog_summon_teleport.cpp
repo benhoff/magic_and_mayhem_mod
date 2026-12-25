@@ -563,6 +563,10 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
         c.maintenance.at(target).animation8bd = 13u;
         c.execution.at(target).dirtyValue = 1u;
         increment(s.summons);
+        // Exact Chaos.exe 0x0048cb4b: Raise Dead resurrection plays 736.
+        recordSimulationCue(
+            c, {0u, c.native.tick, SimulationCueKind::effectCue, 736u,
+                target, 52u, corpse.ai.position});
         return true;
       }
       // Exact Chaos.exe 0x00518183 -> 0x0051830c..0x005183cf (Creature::Resurrect
@@ -603,6 +607,9 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
           commands.action(corpse, 22u);
         }
         increment(s.summons);
+        recordSimulationCue(
+            c, {0u, c.native.tick, SimulationCueKind::effectCue, 736u,
+                target, 52u, corpse.ai.position});
         return true;
       }
     }
@@ -784,6 +791,12 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
   geometry.reserve(*at, *point, true);
   commands.reset(*at);
   increment(s.summons);
+  // Exact Chaos.exe 0x0048cd9b (Illusion 86 -> 726) / 0x0048cb4b (Raise Dead 52 -> 736).
+  if (spell == 86u || spell == 52u) {
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::effectCue,
+            spell == 86u ? 726u : 736u, slot, spell, *point});
+  }
   // Exact Chaos.exe 0x0048c9b0 -> 0x00492090 (EffectType 0x18): raising undead from
   // a graveyard tile (TileDef.flags_b0 & 4) spawns a staggered 3-step EffectType 0x18
   // column collapse (interval = 3 ticks): step 1 discovers baseZ, links respecting

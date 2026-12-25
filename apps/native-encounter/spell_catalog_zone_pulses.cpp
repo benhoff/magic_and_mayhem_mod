@@ -531,6 +531,10 @@ void pulsePestilenceZone(ZoneTickContext &ctx) {
       maint.status114 = 2u;
       maint.status118 = ctx.c.native.tick + game::simulation::kPe32PestilenceTickInterval;
       maint.status74c = ctx.ex.owner;
+      // Exact Chaos.exe 0x00516134: Pestilence infection plays 713 at victim.
+      recordSimulationCue(
+          ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue,
+                  713u, a.ai.slot, ctx.desc.spellId, a.ai.position});
       // Exact Chaos.exe 0x00490e1f (1-2KB #21 G08): record player spell-journal discovery.
       (void)recordAuraSpellJournalDiscovery(
           ctx.c, ctx.desc.spellId, a.ai.owner == ctx.c.world.localOwner,
@@ -540,6 +544,12 @@ void pulsePestilenceZone(ZoneTickContext &ctx) {
 }
 
 void pulseSlothZone(ZoneTickContext &ctx) {
+  // Exact Chaos.exe 0x00496e5e: Sloth cone activation plays 729 once at aim cell.
+  if (ctx.ex.appliedCount == 0u) {
+    recordSimulationCue(
+        ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue, 729u,
+                ctx.ex.source, ctx.desc.spellId, ctx.ex.aim});
+  }
   // Exact Chaos.exe 0x004930c0..0x00493233 -> 0x0052b230 -> 0x0052a150 (ApplySlothCone):
   //   - 60-degree half-angle 3D forward cone (4 * dot^2 >= |v|^2 * |d|^2) in fine units
   //   - Range = SPELL[68].SpellStrength (300 fine units) via 0x004e1400
@@ -890,6 +900,10 @@ void pulseTerrorZone(ZoneTickContext &ctx) {
           a.ai.slot, a.ai.position);
     }
   }
+  // Exact Chaos.exe 0x0049961f: Terror burst plays 724 at aim cell.
+  recordSimulationCue(
+      ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue, 724u,
+              ctx.ex.source, ctx.desc.spellId, ctx.ex.aim});
   ctx.ex.resolved = true;
 }
 
@@ -1089,6 +1103,12 @@ void pulseJudgementZone(ZoneTickContext &ctx) {
         m::nextRandom(ctx.c.native.random), jStrength, int(a.ai.type),
         targetMagicResist(ctx.c, ctx.profile, a), jMeta.checkMR);
     if (jRes.banished) {
+      // Exact Chaos.exe 0x00520183: Judgement banish plays 0x3ff (1023) except Phoenix (6).
+      if (a.ai.type != 6u) {
+        recordSimulationCue(
+            ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue, 1023u,
+                    a.ai.slot, 81u, a.ai.position});
+      }
       // Exact Chaos.exe 0x00520100(0, 0x14): Judgement banishes without ChangeHealth's
       // killer death-mana refund to effOwner and removes without leaving a corpse.
       const int killOwner = ctx.s.economy.originalRules ? -1 : effOwner;

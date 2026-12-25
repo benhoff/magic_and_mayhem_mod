@@ -155,6 +155,10 @@ void tickTargetedExtendedEffect(cs::Continuation &c, const Profile &profile,
             tgt.block723 == 0u && mt.status114 == 0u && mt.status8cd == 0 &&
             !isTargetMagicImmune(c, ex.target)) {
           commands.reset(tgt);
+          // Exact Chaos.exe 0x0048bdb1: Levitate ET 11 arrival plays 0x2cc (716).
+          recordSimulationCue(
+              c, {0u, c.native.tick, SimulationCueKind::effectCue,
+                  game::kPe32SoundLevitate, ex.target, 80u, tgt.ai.position});
           if (tgt.width == 2u && ex.pulseCounter > 2u)
             --ex.pulseCounter;
         }
@@ -299,6 +303,10 @@ void tickAreaProjectileEffect(cs::Continuation &c, const Profile &profile,
       recordEffectImpact(
           c, {0u, c.native.tick, e.spell, slotIdx, e.generation, impactFine,
               impactCell, e.spell == 62u || e.spell == 89u});
+      // Exact Chaos.exe 0x0048b1eb: Fireball / Super Fireball explosion plays 0x3f5 (1013).
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::effectCue,
+              game::kPe32SoundBlastExplode, ex.source, e.spell, impactCell});
     }
     if (desc.isSplashProjectile) {
       applyAreaDamage(c, fx, s, ex.source, ex.owner, curCell,
@@ -457,6 +465,20 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
           cex.pulseInterval = 6u;
           cex.remainingTicks = 8u;
           ce.extended = std::move(cex);
+          // Exact Chaos.exe 0x00495441: Storm Lightning bolt spawn plays 903 (Thunder)
+          // and 743 (Shocker) if striking a living non-magic-immune creature.
+          recordSimulationCue(
+              c, {0u, c.native.tick, SimulationCueKind::effectCue, 903u,
+                  src, 72u, m::Cell{strike.x, strike.y, impactZ}});
+          if (sky.hitCreatureSlot >= 0 &&
+              std::size_t(sky.hitCreatureSlot) < c.world.creatures.size() &&
+              living(c.world.creatures[std::size_t(sky.hitCreatureSlot)]) &&
+              !isTargetMagicImmune(c, unsigned(sky.hitCreatureSlot))) {
+            recordSimulationCue(
+                c, {0u, c.native.tick, SimulationCueKind::effectCue, 743u,
+                    unsigned(sky.hitCreatureSlot), 72u,
+                    c.world.creatures[std::size_t(sky.hitCreatureSlot)].ai.position});
+          }
         }
       } else if (sky.valid && desc.kind == Pe32SpellHandlerKind::meteorShower) {
         // Exact Chaos.exe 0x0048e014 -> EffectType 0x23 (ET 35, SPELL_34 Meteor):
@@ -507,6 +529,10 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
           cex.hopsRemaining = fallSpeed;
           cex.remainingTicks = 64u;
           ce.extended = std::move(cex);
+          // Exact Chaos.exe 0x00494c72: Meteor sky spawn plays 720 at top of column.
+          recordSimulationCue(
+              c, {0u, c.native.tick, SimulationCueKind::effectCue, 720u,
+                  src, 34u, m::Cell{strike.x, strike.y, std::max(0, dims.z - 1)}});
         }
       } else if (sky.valid) {
         applyAreaDamage(c, fx, s, ex.source, ex.owner, {strike.x, strike.y, impactZ}, 0u,

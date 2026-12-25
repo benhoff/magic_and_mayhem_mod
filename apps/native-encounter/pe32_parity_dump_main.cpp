@@ -891,6 +891,7 @@ int runMicroDiff(const fs::path &install,
   std::ostringstream evtTransJson;
   std::ostringstream effectPosJson;
   std::ostringstream spellSoundsJson;
+  std::ostringstream sounds3dJson;
   std::ostringstream audioCuesJson;
   std::ostringstream terrainDeltasJson;
   std::ostringstream worldObjectDeltasJson;
@@ -900,6 +901,7 @@ int runMicroDiff(const fs::path &install,
   bool firstEvtTrans = true;
   bool firstEffectPos = true;
   bool firstSpellSound = true;
+  bool firstSound3d = true;
   bool firstAudioCue = true;
   bool firstTerrainDelta = true;
   bool firstWorldObjDelta = true;
@@ -1301,6 +1303,39 @@ int runMicroDiff(const fs::path &install,
         const unsigned phase1Tick = (t > 0u) ? (t - 1u) : t;
         extractR250Draws(phase1Tick, "main", beforeCmdMain,
                          mission.continuation().native.random, allDraws);
+        auto pe32CastSoundId = [](unsigned sid) -> unsigned {
+          if (sid >= 1u && sid <= 23u) return 701u;
+          switch (sid) {
+          case 97u: return 6u;
+          case 99u: return 35u;
+          case 95u: return 71u;
+          case 96u: return 95u;
+          case 102u: return 394u;
+          case 93u: return 415u;
+          case 94u: return 418u;
+          case 33u: case 35u: case 38u: case 43u: case 44u: case 46u:
+          case 50u: case 52u: case 54u: case 58u: case 65u: case 68u:
+          case 69u: case 70u: case 75u: case 76u: case 82u: case 86u:
+          case 91u: return 701u;
+          case 62u: case 71u: case 89u: return 708u;
+          case 81u: return 715u;
+          case 92u: return 717u;
+          case 55u: return 738u;
+          case 77u: return 739u;
+          case 41u: case 42u: case 74u: case 78u: case 79u: case 80u:
+          case 83u: case 84u: case 85u: return 749u;
+          case 98u: return 751u;
+          default: return 0u;
+          }
+        };
+        auto emitSound3dP1 = [&](unsigned tickVal, unsigned soundId, const cs::model::Cell &pos) {
+          if (soundId == 0u) return;
+          if (!firstSound3d) sounds3dJson << ",\n";
+          firstSound3d = false;
+          sounds3dJson << "    {\"tick\":" << tickVal
+                       << ",\"soundId\":" << soundId
+                       << ",\"cell\":[" << pos.x << "," << pos.y << "," << pos.z << "]}";
+        };
         for (const auto &cue : enc::drainSimulationCues(mission.continuation())) {
           if (!firstAudioCue) audioCuesJson << ",\n";
           firstAudioCue = false;
@@ -1316,6 +1351,13 @@ int runMicroDiff(const fs::path &install,
             spellSoundsJson << "    {\"tick\":" << phase1Tick
                             << ",\"spellId\":" << cue.spellOrCueId
                             << ",\"cell\":[" << cue.position.x << "," << cue.position.y << "," << cue.position.z << "]}";
+            emitSound3dP1(phase1Tick, pe32CastSoundId(cue.spellOrCueId), cue.position);
+          } else if (cue.kind == enc::SimulationCueKind::effectCue && cue.spellOrCueId > 0u) {
+            emitSound3dP1(phase1Tick, cue.spellOrCueId, cue.position);
+          } else if ((cue.kind == enc::SimulationCueKind::artifactAudio ||
+                      cue.kind == enc::SimulationCueKind::actionAudio) &&
+                     cue.auxArg == 0u && cue.spellOrCueId > 0u) {
+            emitSound3dP1(phase1Tick, cue.spellOrCueId, cue.position);
           }
         }
       }
@@ -1354,6 +1396,39 @@ int runMicroDiff(const fs::path &install,
       extractR250Draws(t, "wizard", beforeWiz, afterC.native.wizards->random, allDraws);
 
     // Drain per-tick simulation audio cues (spell casts, melee/action SFX, artifact SFX).
+    auto pe32CastSoundIdP2 = [](unsigned sid) -> unsigned {
+      if (sid >= 1u && sid <= 23u) return 701u;
+      switch (sid) {
+      case 97u: return 6u;
+      case 99u: return 35u;
+      case 95u: return 71u;
+      case 96u: return 95u;
+      case 102u: return 394u;
+      case 93u: return 415u;
+      case 94u: return 418u;
+      case 33u: case 35u: case 38u: case 43u: case 44u: case 46u:
+      case 50u: case 52u: case 54u: case 58u: case 65u: case 68u:
+      case 69u: case 70u: case 75u: case 76u: case 82u: case 86u:
+      case 91u: return 701u;
+      case 62u: case 71u: case 89u: return 708u;
+      case 81u: return 715u;
+      case 92u: return 717u;
+      case 55u: return 738u;
+      case 77u: return 739u;
+      case 41u: case 42u: case 74u: case 78u: case 79u: case 80u:
+      case 83u: case 84u: case 85u: return 749u;
+      case 98u: return 751u;
+      default: return 0u;
+      }
+    };
+    auto emitSound3dP2 = [&](unsigned tickVal, unsigned soundId, const cs::model::Cell &pos) {
+      if (soundId == 0u) return;
+      if (!firstSound3d) sounds3dJson << ",\n";
+      firstSound3d = false;
+      sounds3dJson << "    {\"tick\":" << tickVal
+                   << ",\"soundId\":" << soundId
+                   << ",\"cell\":[" << pos.x << "," << pos.y << "," << pos.z << "]}";
+    };
     auto emitSound = [&](unsigned tickVal, const char *kindStr, int idVal) {
       if (!firstSoundLog) soundsJson << ",\n";
       firstSoundLog = false;
@@ -1376,6 +1451,13 @@ int runMicroDiff(const fs::path &install,
         spellSoundsJson << "    {\"tick\":" << afterC.native.tick
                         << ",\"spellId\":" << cue.spellOrCueId
                         << ",\"cell\":[" << cue.position.x << "," << cue.position.y << "," << cue.position.z << "]}";
+        emitSound3dP2(afterC.native.tick, pe32CastSoundIdP2(cue.spellOrCueId), cue.position);
+      } else if (cue.kind == enc::SimulationCueKind::effectCue && cue.spellOrCueId > 0u) {
+        emitSound3dP2(afterC.native.tick, cue.spellOrCueId, cue.position);
+      } else if ((cue.kind == enc::SimulationCueKind::artifactAudio ||
+                  cue.kind == enc::SimulationCueKind::actionAudio) &&
+                 cue.auxArg == 0u && cue.spellOrCueId > 0u) {
+        emitSound3dP2(afterC.native.tick, cue.spellOrCueId, cue.position);
       }
       if (cue.kind == enc::SimulationCueKind::cast) {
         emitSound(cue.tick, "spell_cast", int(cue.spellOrCueId));
@@ -1750,6 +1832,7 @@ int runMicroDiff(const fs::path &install,
   *os << "  \"evtTransitions\": [\n" << evtTransJson.str() << "\n  ],\n";
   *os << "  \"effectPositions\": [\n" << effectPosJson.str() << "\n  ],\n";
   *os << "  \"spellSounds\": [\n" << spellSoundsJson.str() << "\n  ],\n";
+  *os << "  \"sounds3d\": [\n" << sounds3dJson.str() << "\n  ],\n";
   *os << "  \"audioCues\": [\n" << audioCuesJson.str() << "\n  ],\n";
   *os << "  \"terrainDeltas\": [\n" << terrainDeltasJson.str() << "\n  ],\n";
   *os << "  \"worldObjectDeltas\": [\n" << worldObjectDeltasJson.str() << "\n  ],\n";

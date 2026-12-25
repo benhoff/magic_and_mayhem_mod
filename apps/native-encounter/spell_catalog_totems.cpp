@@ -144,6 +144,22 @@ bool spawnTotemBoltEffect(ZoneTickContext &ctx, unsigned effectType,
   setCastDeliveryPlacement(ctx.c, bolt, startFine[0], startFine[1], startFine[2],
                            startFine, endFine, 0);
   bolt.placement.type = effectType;
+  // Exact Chaos.exe 0x00495e6d (Totem of Life ET 0x2a -> 754) and
+  // 0x00495e18 (Guardian ET 0x2e -> 910) + 0x0052280e (target Shocker -> 743).
+  if (effectType == 0x2au) {
+    recordSimulationCue(
+        ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue, 754u,
+                ctx.ex.source, spellId, m::Cell{ctx.ex.aim.x, ctx.ex.aim.y, muzzleZ}});
+  } else if (effectType == 0x2eu) {
+    recordSimulationCue(
+        ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue, 910u,
+                ctx.ex.source, spellId, m::Cell{ctx.ex.aim.x, ctx.ex.aim.y, muzzleZ}});
+    if (!isTargetMagicImmune(ctx.c, target.ai.slot, &ctx.profile)) {
+      recordSimulationCue(
+          ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue, 743u,
+                  target.ai.slot, spellId, target.ai.position});
+    }
+  }
   return true;
 }
 
@@ -669,6 +685,8 @@ void applyTotemWarmupTileWrite(cs::Continuation &c, const Profile &profile, m::C
   geom.syncEditedCell(sIdx);
 }
 
+} // namespace
+
 // Exact Chaos.exe 0x0048fdd0 Effect::TickTotemWarmup (GAP-1K-11):
 // Step rising totem slices 0..pillarHeight-1 via pe32StepTotemWarmupSlice during
 // warmup (tracked by e.placement.parameters[0], leaving ex.hopsRemaining at 0 for
@@ -733,8 +751,6 @@ bool stepTotemWarmup(cs::Continuation &c, const Profile &profile, cs::NativeWiza
   ++e.placement.parameters[0];
   return false;
 }
-
-} // namespace
 
 void tickTotemEffect(cs::Continuation &c, const Profile &profile,
                      m::OwnedCreatureCommands &commands, const cs::NativeConsequences &fx,
