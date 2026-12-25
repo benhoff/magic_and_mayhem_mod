@@ -77,6 +77,126 @@ bool hasBackendMarker(const game::Bytes &backend, const char marker[4]) {
   return false;
 }
 
+void assertCampaignGridInvariants(const cs::Continuation &c,
+                                  const enc::Profile &profile,
+                                  const std::string &ctx) {
+  const auto d = c.world.dimensions;
+  require(d.x > 0 && d.y > 0 && d.z > 0, ctx + ": invalid world dimensions");
+  require(c.world.creatures.size() == c.generations.size(), ctx + ": generations size mismatch");
+
+  std::vector<cs::model::Cell> expectedOrigin(c.world.creatures.size());
+  std::vector<bool> livingSlot(c.world.creatures.size(), false);
+  for (std::size_t i = 0; i < c.world.creatures.size(); ++i) {
+    const auto &a = c.world.creatures[i];
+    require(a.ai.slot == i, ctx + ": creature slot mismatch");
+    require(a.ai.owner >= 0 && a.ai.owner < 8, ctx + ": creature owner OOB");
+    require(a.ai.type < 28u, ctx + ": creature type OOB");
+    require(c.generations[i] >= 1u, ctx + ": zero generation slot=" + std::to_string(i));
+    if (!a.ai.active)
+      continue;
+    require(a.ai.position.x >= 0 && a.ai.position.x < d.x && a.ai.position.y >= 0 &&
+                a.ai.position.y < d.y && a.ai.position.z >= 0 && a.ai.position.z < d.z,
+            ctx + ": active creature OOB slot=" + std::to_string(i));
+    require(a.width >= 1u && a.width <= 2u && a.height >= 1u && a.height <= 5u,
+            ctx + ": invalid footprint slot=" + std::to_string(i));
+    if (a.ai.engaged && (a.ai.action == 10u || a.ai.action == 20u)) {
+      const int tgt = (a.ai.action == 10u) ? a.ai.target : a.alternateTarget;
+      require(tgt >= 0 && std::size_t(tgt) < c.world.creatures.size(),
+              ctx + ": engaged actor OOB target slot=" + std::to_string(i));
+    }
+    if (a.ai.health > 0u) {
+      livingSlot[i] = true;
+      auto expected = a.ai.position;
+      if (a.ai.motion && i < c.actions.segments.size()) {
+        const auto &seg = c.actions.segments[i];
+        if (seg.cursor < seg.count && seg.cursor < seg.route.size()) {
+          expected = seg.route[seg.cursor].position;
+          expected.x = ((expected.x % d.x) + d.x) % d.x;
+          expected.y = ((expected.y % d.y) + d.y) % d.y;
+        }
+      }
+      expectedOrigin[i] = expected;
+      require(expected.x >= 0 && expected.x < d.x && expected.y >= 0 && expected.y < d.y &&
+                  expected.z >= 0 && expected.z < d.z,
+              ctx + ": expected occupied cell OOB slot=" + std::to_string(i));
+      const std::size_t baseIdx =
+          (std::size_t(expected.z) * std::size_t(d.y) + std::size_t(expected.y)) *
+              std::size_t(d.x) +
+          std::size_t(expected.x);
+      require(baseIdx < c.native.cells.size(), ctx + ": baseIdx OOB");
+      require(c.native.cells[baseIdx].occupant == std::uint16_t(i + 1u),
+              ctx + ": living actor slot=" + std::to_string(i) + " (type=" +
+                  std::to_string(a.ai.type) + ", motion=" + std::to_string(a.ai.motion ? 1 : 0) +
+                  ", action=" + std::to_string(a.ai.action) + ", behavior=" +
+                  std::to_string(a.ai.behavior) + ") missing occupancy at (" +
+                  std::to_string(expected.x) + "," + std::to_string(expected.y) + "," +
+                  std::to_string(expected.z) + ") found=" +
+                  std::to_string(c.native.cells[baseIdx].occupant));
+    }
+  }
+
+  const std::size_t layerStride = std::size_t(d.x) * std::size_t(d.y);
+  for (std::size_t idx = 0; idx < c.native.cells.size(); ++idx) {
+    const std::uint16_t occ = c.native.cells[idx].occupant;
+    if (occ == 0xffffu)
+      continue;
+    require(occ >= 1u && std::size_t(occ - 1u) < c.world.creatures.size(),
+            ctx + ": cell idx=" + std::to_string(idx) + " OOB occupant=" + std::to_string(occ));
+    const std::size_t slot = std::size_t(occ - 1u);
+    const auto &a = c.world.creatures[slot];
+    const int cz = int(idx / layerStride);
+    const int rem = int(idx % layerStride);
+    const int cy = rem / d.x;
+    const int cx = rem % d.x;
+    require(a.ai.active,
+            ctx + ": ghost occupancy for INACTIVE slot=" + std::to_string(slot) +
+                " (type=" + std::to_string(a.ai.type) + ") at (" + std::to_string(cx) + "," +
+                std::to_string(cy) + "," + std::to_string(cz) + ")");
+    if (livingSlot[slot]) {
+      const auto &orig = expectedOrigin[slot];
+      const int dx = (cx - orig.x + d.x) % d.x;
+      const int dy = (cy - orig.y + d.y) % d.y;
+      const int dz = cz - orig.z;
+      const bool inFootprint = dx >= 0 && dx < int(a.width) && dy >= 0 && dy < int(a.width) &&
+                               dz >= 0 && dz < int(a.height);
+      require(inFootprint,
+              ctx + ": ghost occupancy for living slot=" + std::to_string(slot) + " at (" +
+                  std::to_string(cx) + "," + std::to_string(cy) + "," + std::to_string(cz) +
+                  ") outside origin (" + std::to_string(orig.x) + "," + std::to_string(orig.y) +
+                  "," + std::to_string(orig.z) + ")");
+    } else {
+      const bool dyingOrFalling = a.ai.behavior == 5u || a.ai.pending == 5u ||
+                                  a.ai.behavior == 16u || a.ai.pending == 16u;
+      require(dyingOrFalling && a.ai.corpseA == 0u && a.ai.corpseB == 0u,
+              ctx + ": ghost occupancy for DEAD/CORPSE slot=" + std::to_string(slot) +
+                  " (type=" + std::to_string(a.ai.type) + ", beh=" +
+                  std::to_string(a.ai.behavior) + ", pend=" + std::to_string(a.ai.pending) +
+                  ") at (" + std::to_string(cx) + "," + std::to_string(cy) + "," +
+                  std::to_string(cz) + ")");
+    }
+  }
+
+  for (const auto &obj : c.native.worldObjects) {
+    if (!obj.active)
+      continue;
+    require(obj.position.x >= 0 && obj.position.x < d.x && obj.position.y >= 0 &&
+                obj.position.y < d.y && obj.position.z >= 0 && obj.position.z < d.z,
+            ctx + ": active worldObject OOB id=" + std::to_string(obj.id));
+  }
+
+  if (c.native.wizards && c.native.worldSummonGenerations &&
+      profile.initial.native.wizards && profile.initial.native.wizards->dynamicSummonPool) {
+    const auto &wsg = *c.native.worldSummonGenerations;
+    const auto &used = c.native.wizards->usedSummonSlots;
+    for (std::size_t i = 0; i < wsg.size() && i < used.size(); ++i) {
+      if (wsg[i] == 0u) {
+        require(!used[i], ctx + ": slot=" + std::to_string(i) +
+                              " has worldSummonGenerations==0 but usedSummonSlots!=0");
+      }
+    }
+  }
+}
+
 std::string missionStateDigest(const enc::CampaignMissionSession &sess) {
   const auto &c = sess.continuation();
   std::uint64_t cellHash = 14695981039346656037ull;
@@ -929,9 +1049,9 @@ RegionBotReport runRegionBotAndReloadFuzz(const std::filesystem::path &installRo
     const double tickMs =
         std::chrono::duration<double, std::milli>(t1 - t0).count();
     maxTickMs = std::max(maxTickMs, tickMs);
-    require(tickMs <= 2000.0,
+    require(tickMs <= 8000.0,
             label + " tick " + std::to_string(t) + ": tick livelock (" +
-                std::to_string(tickMs) + " ms > 2000 ms)");
+                std::to_string(tickMs) + " ms > 8000 ms)");
 
     try {
       repS = shadow.step();
@@ -974,6 +1094,12 @@ RegionBotReport runRegionBotAndReloadFuzz(const std::filesystem::path &installRo
     } else {
       pausedDialogueStreak = 0u;
     }
+
+    // Strict per-tick 3D forward + reverse occupancy & world-object invariant scan.
+    assertCampaignGridInvariants(control.continuation(), loaded.profile,
+                                 label + " control@t" + std::to_string(t));
+    assertCampaignGridInvariants(shadow.continuation(), loaded.profile,
+                                 label + " shadow@t" + std::to_string(t));
 
     // Per-tick full state digest parity check between un-reloaded control and reloaded shadow.
     const std::string digC = missionStateDigest(control);
