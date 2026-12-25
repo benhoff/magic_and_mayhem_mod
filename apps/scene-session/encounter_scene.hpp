@@ -228,6 +228,7 @@ class EncounterScene {
   std::optional<render::GpuFrame> pendingGpuFrame_;
   SceneFramePlan frame_;
   std::uint32_t tick_ = 0, preparedTick_ = 0;
+  std::uint64_t preparedEpoch_ = 0u;
   EncounterStepTiming lastStepTiming_{};
   std::vector<std::uint8_t> exploredVisibility_;
   std::vector<std::uint8_t> currentVisibility_;

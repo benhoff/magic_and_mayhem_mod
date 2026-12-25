@@ -21,22 +21,26 @@ std::int32_t pe32ApplyFowMufflingMb(std::int32_t volMb,
     const std::int32_t fowVal = static_cast<std::int32_t>(fowVisibility);
     if (fowVal >= fowThreshold)
         return volMb;
-    if (fowThreshold <= -127)
+    if (fowThreshold <= -127 || fowVal <= -127)
         return kPe32SilenceCutoffMb;
     const double ratio =
         static_cast<double>(fowVal - fowThreshold) / static_cast<double>(-127 - fowThreshold);
-    const double muffled = (1.0 - ratio) * static_cast<double>(volMb + 5000) - 5000.0;
+    const double muffled = std::clamp(
+        (1.0 - ratio) * static_cast<double>(volMb + 5000) - 5000.0,
+        -10000.0, 0.0);
     return static_cast<std::int32_t>(std::trunc(muffled));
 }
 
 std::int32_t pe32IsometricScreenDx(std::int32_t dx,
                                    std::int32_t dy,
                                    std::uint8_t cameraRotation) {
+    const std::int64_t x = dx;
+    const std::int64_t y = dy;
     switch (cameraRotation & 3u) {
-    case 0u: return (dx - dy) / 2;
-    case 1u: return (dx + dy) / 2;
-    case 2u: return -((dx - dy) / 2);
-    default: return -((dx + dy) / 2);
+    case 0u: return static_cast<std::int32_t>((x - y) / 2);
+    case 1u: return static_cast<std::int32_t>((x + y) / 2);
+    case 2u: return static_cast<std::int32_t>(-((x - y) / 2));
+    default: return static_cast<std::int32_t>(-((x + y) / 2));
     }
 }
 

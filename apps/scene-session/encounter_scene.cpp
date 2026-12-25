@@ -374,6 +374,8 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
   }
   populateTransientEffectBindings(bindings_, c);
   const auto sharedTerrain = prepareSharedTerrain(c);
+  tick_ = c.native.tick;
+  preparedTick_ = c.native.tick;
   source = nativeSceneSnapshot(c, bindings_, epoch_, ++revision_, 0u, &sharedTerrain);
   publish(std::move(source), &c);
 }
@@ -482,6 +484,8 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
   }
   populateTransientEffectBindings(bindings_, c);
   const auto sharedTerrain = prepareSharedTerrain(c);
+  tick_ = c.native.tick;
+  preparedTick_ = c.native.tick;
   source = nativeSceneSnapshot(c, bindings_, epoch_, ++revision_, 0u, &sharedTerrain);
   publish(std::move(source), &c);
 }
@@ -670,7 +674,8 @@ void EncounterScene::syncPreparedTickIfBehind(const command_session::Continuatio
   applyPowerPointChargeEffects(snapshot, state);
   attachPublishedLight(snapshot, state);
   SceneFrameOptions frameOptions;
-  if (snapshot.tick > preparedTick_) {
+  const auto snapshotEpoch = snapshot.epoch;
+  if (preparedEpoch_ == snapshotEpoch && snapshot.tick > preparedTick_) {
     for (const auto &entity : snapshot.entities) {
       if (entity.identity.family != game::Family::creature || entity.type != 0)
         continue;
@@ -684,6 +689,7 @@ void EncounterScene::syncPreparedTickIfBehind(const command_session::Continuatio
     }
   }
   (void)scene_->prepare(std::move(snapshot), frameOptions);
+  preparedEpoch_ = snapshotEpoch;
   preparedTick_ = state.native.tick;
 }
 

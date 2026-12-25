@@ -1454,8 +1454,14 @@ SpatialMixResult computePe32SpatialMix(const SoundTuning& tuning,
         return out;
     }
 
+    const std::int32_t maxRange = static_cast<std::int32_t>(
+        std::min<std::uint32_t>(tuning.maxSoundDistance, 1000000u));
+    if (dist > static_cast<float>(maxRange)) {
+        out.volumeAttenuation = kPe32SilenceCutoffMb;
+        return out;
+    }
+
     const std::int32_t distTiles = static_cast<std::int32_t>(std::trunc(dist));
-    const std::int32_t maxRange = static_cast<std::int32_t>(tuning.maxSoundDistance);
     std::int32_t volMb = pe32DistanceVolumeMb(distTiles, maxRange);
     if (volMb <= kPe32SilenceCutoffMb) {
         out.volumeAttenuation = kPe32SilenceCutoffMb;

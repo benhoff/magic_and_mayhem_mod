@@ -1060,8 +1060,9 @@ void EncounterScene::publish(SceneSourceSnapshot source,
   lastColorLutActors_ = lutActors;
   lastPrintFxActors_ = pfxActors;
   const auto tick = source.tick;
+  const auto sourceEpoch = source.epoch;
   SceneFrameOptions frameOptions;
-  if (tick > preparedTick_) {
+  if (preparedEpoch_ == sourceEpoch && tick > preparedTick_) {
     for (const auto &entity : source.entities) {
       if (entity.identity.family != game::Family::creature || entity.type != 0)
         continue;
@@ -1079,6 +1080,7 @@ void EncounterScene::publish(SceneSourceSnapshot source,
   lastStepTiming_.prepareMs =
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - prepareStart)
           .count();
+  preparedEpoch_ = sourceEpoch;
   preparedTick_ = tick;
   redraw(std::move(next), stateOverride, visualTickOffset);
   tick_ = tick;
