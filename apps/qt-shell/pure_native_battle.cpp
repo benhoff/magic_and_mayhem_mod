@@ -553,11 +553,13 @@ void PureNativeBattleWindow::setupMissionToolbarAndAudio() {
 }
 
 void PureNativeBattleWindow::setupShortcuts() {
-  fullscreenShortcut_ = new QShortcut(QKeySequence(Qt::Key_F9), this);
-  fullscreenShortcut_->setContext(Qt::ApplicationShortcut);
-  connect(fullscreenShortcut_, &QShortcut::activated, this, [this] {
-    setFullscreen(!isFullscreenActive());
-  });
+  if (!options_.campaignEmbedded) {
+    fullscreenShortcut_ = new QShortcut(QKeySequence(Qt::Key_F9), this);
+    fullscreenShortcut_->setContext(Qt::ApplicationShortcut);
+    connect(fullscreenShortcut_, &QShortcut::activated, this, [this] {
+      setFullscreen(!isFullscreenActive());
+    });
+  }
 
   performanceHudShortcut_ = new QShortcut(QKeySequence(Qt::Key_F3), this);
   performanceHudShortcut_->setContext(Qt::WidgetWithChildrenShortcut);

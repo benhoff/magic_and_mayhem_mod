@@ -247,6 +247,8 @@ bool PureNativeCampaignWindow::openRealmViewer(QString *error) {
 
     realmViewer_->installEventFilter(this);
     realmTutorialCard_ = new NativeDialogueCardWidget(realmViewer_);
+    realmTutorialCard_->setFocusPolicy(Qt::StrongFocus);
+    realmTutorialCard_->installEventFilter(this);
     realmTutorialCard_->loadAssets(assetsRootQt_);
     connect(realmTutorialCard_, &NativeDialogueCardWidget::advanceRequested, this,
             [this](std::uint32_t) {
@@ -328,6 +330,7 @@ void PureNativeCampaignWindow::showRealmTutorialCardAt(int index) {
   card.body = dlg.speech;
   realmTutorialCard_->applyCard(card, imageRect, QSize(800, 600));
   realmTutorialCard_->raise();
+  realmTutorialCard_->setFocus(Qt::OtherFocusReason);
 }
 
 void PureNativeCampaignWindow::dismissRealmTutorial(bool markSeen) {
@@ -336,6 +339,8 @@ void PureNativeCampaignWindow::dismissRealmTutorial(bool markSeen) {
     state_.realmTutorialSeen = true;
   if (realmTutorialCard_)
     realmTutorialCard_->clearCard();
+  if (screen_ == Screen::RealmViewer && realmViewer_)
+    realmViewer_->focusFirstControl();
 }
 
 bool PureNativeCampaignWindow::openRegionEntry(const QString &regionId, QString *error) {

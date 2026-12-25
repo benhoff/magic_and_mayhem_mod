@@ -11,6 +11,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QKeyEvent>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QSaveFile>
@@ -165,9 +166,14 @@ PureNativeCampaignWindow::PureNativeCampaignWindow(PureNativeCampaignOptions opt
               onNo();
             }
           });
+
+  if (qApp)
+    qApp->installEventFilter(this);
 }
 
 PureNativeCampaignWindow::~PureNativeCampaignWindow() {
+  if (qApp)
+    qApp->removeEventFilter(this);
   stopActiveCutscene();
   if (music_)
     music_->stop();
@@ -185,10 +191,46 @@ void PureNativeCampaignWindow::resizeEvent(QResizeEvent *event) {
 }
 
 bool PureNativeCampaignWindow::eventFilter(QObject *watched, QEvent *event) {
-  if (watched == realmViewer_ && event && event->type() == QEvent::Resize &&
-      realmTutorialCard_ && realmTutorialIndex_ >= 0 &&
-      realmTutorialIndex_ < realmTutorialDialogs_.size()) {
+  if (event && (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress ||
+                event->type() == QEvent::KeyRelease)) {
+    if (const auto *w = qobject_cast<const QWidget *>(watched); w && w->window() == this) {
+      const auto *ke = static_cast<const QKeyEvent *>(event);
+      if (ke->key() == Qt::Key_F9 && ke->modifiers() == Qt::NoModifier) {
+        if (event->type() == QEvent::KeyPress && !ke->isAutoRepeat())
+          toggleFullscreen();
+        event->accept();
+        return true;
+      }
+    }
+  }
+  const bool tutorialOpen = realmTutorialCard_ && realmTutorialIndex_ >= 0 &&
+                            realmTutorialIndex_ < realmTutorialDialogs_.size();
+  if (watched == realmViewer_ && event && event->type() == QEvent::Resize && tutorialOpen) {
     showRealmTutorialCardAt(realmTutorialIndex_);
+  }
+  if (tutorialOpen && event && event->type() == QEvent::KeyPress &&
+      (watched == realmViewer_ || watched == realmTutorialCard_)) {
+    auto *ke = static_cast<QKeyEvent *>(event);
+    if (ke->isAutoRepeat())
+      return true;
+    const int key = ke->key();
+    if (key == Qt::Key_Space || key == Qt::Key_Return || key == Qt::Key_Enter) {
+      playUiSfx(UiSfx::PageTurn);
+      if (realmTutorialIndex_ + 1 < realmTutorialDialogs_.size())
+        showRealmTutorialCardAt(realmTutorialIndex_ + 1);
+      else
+        dismissRealmTutorial(true);
+      return true;
+    }
+    if (key == Qt::Key_Escape) {
+      playUiSfx(UiSfx::Click);
+      dismissRealmTutorial(true);
+      return true;
+    }
+    if (key == Qt::Key_Left || key == Qt::Key_Right || key == Qt::Key_Up ||
+        key == Qt::Key_Down || key == Qt::Key_Tab || key == Qt::Key_Backtab) {
+      return true;
+    }
   }
   return QMainWindow::eventFilter(watched, event);
 }
@@ -399,16 +441,27 @@ void PureNativeCampaignWindow::applyCurrentPreferences() {
     setEmbeddedPureNativeBattleScaling(battle_, options_.scaling);
   }
   if (isVisible()) {
-    if (options_.fullscreen && !isFullScreen())
-      showFullScreen();
-    else if (!options_.fullscreen && isFullScreen())
+    if (options_.fullscreen) {
+      if (!isFullScreen())
+        showFullScreen();
+    } else if (isFullScreen()) {
+      setWindowState(windowState() & ~Qt::WindowFullScreen);
       showNormal();
+    }
   } else {
     if (options_.fullscreen)
       setWindowState(windowState() | Qt::WindowFullScreen);
     else
       setWindowState(windowState() & ~Qt::WindowFullScreen);
   }
+}
+
+void PureNativeCampaignWindow::toggleFullscreen() {
+  nativeOptions_.fullscreen = !nativeOptions_.fullscreen;
+  savePreferences();
+  applyCurrentPreferences();
+  if (preferencesWidget_ && screen_ == Screen::Preferences)
+    preferencesWidget_->setNativeOptions(nativeOptions_);
 }
 
 const mnm::shell::CampaignRegionRecord *PureNativeCampaignWindow::findRegion(
@@ -430,20 +483,22 @@ void PureNativeCampaignWindow::setActiveScreen(Screen screen, QWidget *widget, c
 }
 
 void PureNativeCampaignWindow::updateStatusChrome() {
+  const bool battleOpen = (battle_ != nullptr);
   const bool showSaveBtn = (screen_ == Screen::RealmViewer || screen_ == Screen::RegionEntry);
   if (quickSaveButton_)
     quickSaveButton_->setVisible(showSaveBtn);
   if (tutorialButton_) {
-    tutorialButton_->setVisible(screen_ != Screen::Battle && screen_ != Screen::Cutscene);
+    tutorialButton_->setVisible(!battleOpen && screen_ != Screen::Battle &&
+                                screen_ != Screen::Cutscene);
     tutorialButton_->setText(state_.tutorialCompleted ? QStringLiteral("Tutorial (Done)")
                                                       : QStringLiteral("Tutorial"));
   }
   if (saveLibraryButton_)
-    saveLibraryButton_->setVisible(screen_ != Screen::SaveLibrary && screen_ != Screen::Battle &&
-                                   screen_ != Screen::Cutscene);
+    saveLibraryButton_->setVisible(!battleOpen && screen_ != Screen::SaveLibrary &&
+                                   screen_ != Screen::Battle && screen_ != Screen::Cutscene);
   if (replaysButton_)
-    replaysButton_->setVisible(screen_ != Screen::Replays && screen_ != Screen::Battle &&
-                               screen_ != Screen::Cutscene);
+    replaysButton_->setVisible(!battleOpen && screen_ != Screen::Replays &&
+                               screen_ != Screen::Battle && screen_ != Screen::Cutscene);
   if (screen_ == Screen::Battle || screen_ == Screen::Cutscene) {
     statusBar()->setVisible(false);
   } else {
@@ -493,9 +548,20 @@ void PureNativeCampaignWindow::performSaveCampaign(const QString &targetName) {
     statusBar()->showMessage(QStringLiteral("Save failed: %1").arg(err));
     return;
   }
+  bool checkpointSaved = false;
+  QString cpErr;
+  if (battle_ != nullptr && !isEmbeddedPureNativeBattleReplayMode(battle_) &&
+      isEmbeddedPureNativeBattleReady(battle_)) {
+    checkpointSaved = quickSaveEmbeddedPureNativeBattle(battle_, &cpErr);
+  }
   playUiSfx(UiSfx::RegionSelect);
   returnFromAuxiliary();
-  statusBar()->showMessage(QStringLiteral("Saved campaign '%1' cleanly.").arg(savedId));
+  if (checkpointSaved) {
+    statusBar()->showMessage(
+        QStringLiteral("Saved campaign '%1' and mid-battle checkpoint cleanly.").arg(savedId));
+  } else {
+    statusBar()->showMessage(QStringLiteral("Saved campaign '%1' cleanly.").arg(savedId));
+  }
 }
 
 void PureNativeCampaignWindow::showMainMenu() {
@@ -628,11 +694,16 @@ bool PureNativeCampaignWindow::openMiniMenu(QString *error) {
                       QString restartErr;
                       if (quickBattleActive_) {
                         launchQuickBattle(&restartErr);
+                      } else if (tutorialActive_) {
+                        launchTutorial(&restartErr);
                       } else if (activeBattleRegion_) {
                         const QString rid = activeBattleRegion_->id;
                         const int diff = activeBattleDifficulty_;
                         launchRegionBattle(rid, diff, &restartErr);
                       }
+                      if (!restartErr.isEmpty())
+                        statusBar()->showMessage(
+                            QStringLiteral("Restart failed: %1").arg(restartErr));
                     });
                 break;
               case MiniMenuWidget::Action::QuitBattle:
@@ -684,10 +755,13 @@ void PureNativeCampaignWindow::resumeActiveBattle() {
     return;
   }
   const QString title =
-      (!quickBattleActive_ && activeBattleRegion_)
-          ? QStringLiteral("Magic & Mayhem • %1 (%2)")
-                .arg(activeBattleRegion_->name, difficultyDisplayName(activeBattleDifficulty_))
-          : QStringLiteral("Magic & Mayhem • Pure Native Quick Battle");
+      tutorialActive_
+          ? QStringLiteral("Magic & Mayhem • Tutorial (Celtic Region 9)")
+          : ((!quickBattleActive_ && activeBattleRegion_)
+                 ? QStringLiteral("Magic & Mayhem • %1 (%2)")
+                       .arg(activeBattleRegion_->name,
+                            difficultyDisplayName(activeBattleDifficulty_))
+                 : QStringLiteral("Magic & Mayhem • Pure Native Quick Battle"));
   setActiveScreen(Screen::Battle, battle_, title);
   setEmbeddedPureNativeBattleInputSuspended(battle_, false);
   if (battleWasRunningBeforeMenu_)

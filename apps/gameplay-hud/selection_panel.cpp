@@ -237,10 +237,12 @@ SelectionPanel::SelectionPanel(QWidget *parent) : QWidget(parent) {
   patrolButton_ = makeButton("Patrol", [this] { Q_EMIT directiveSelected(CommanderDirective::patrol); });
   stopButton_ = makeButton("Stop", [this] { Q_EMIT directiveSelected(CommanderDirective::stop); });
 
-  commandHint_ = new QLabel(QStringLiteral("Drag to select • Shift-click to toggle • C to hide"));
+  commandHint_ = new QLabel(QStringLiteral("Drag • Shift toggle • C hide"));
   commandHint_->setObjectName(QStringLiteral("hudCommandHint"));
   commandHint_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-  commandHint_->setStyleSheet(QStringLiteral("color:#9aa8bd; font-size:11px;"));
+  commandHint_->setStyleSheet(QStringLiteral("color:#9aa8bd; font-size:10px;"));
+  commandHint_->setToolTip(QStringLiteral(
+      "Drag box to select • Shift-click to toggle selection • Press C to hide command bar"));
   cmdRow->addWidget(commandHint_, 1);
   commanderScroll->setWidget(commanderBar_);
   commanderScroll->hide();

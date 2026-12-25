@@ -7,11 +7,13 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFontMetrics>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMouseEvent>
 #include <QPushButton>
+#include <QShortcut>
 #include <QSlider>
 #include <QSpinBox>
 #include <QStatusBar>
@@ -3380,6 +3382,197 @@ void testSp1BalanceSpellboxAndQuickBattle(const std::filesystem::path &assetsRoo
   }
 }
 
+void testLiveUxWalkthroughRegressions(const std::filesystem::path &assetsRoot) {
+  QTemporaryDir tempDir;
+  require(tempDir.isValid(), "temp dir valid for live UX regression test");
+
+  PureNativeCampaignOptions opts;
+  opts.assetsRoot = assetsRoot;
+  opts.saveDir = std::filesystem::path(tempDir.path().toStdString());
+  opts.enableAudio = false;
+  opts.silentAudio = true;
+
+  QString err;
+  PureNativeCampaignWindow window(opts);
+  window.resize(1024, 740);
+  require(window.loadAssets(&err), "UX regression test window loaded assets");
+  window.show();
+  QApplication::processEvents();
+
+  // 1. F9 fullscreen toggle must work on PureNativeCampaignWindow via real Key_F9 events.
+  {
+    require(!window.nativeOptions().fullscreen, "fullscreen starts off");
+    QKeyEvent f9Press1(QEvent::KeyPress, Qt::Key_F9, Qt::NoModifier);
+    QApplication::sendEvent(window.mainMenuWidget(), &f9Press1);
+    QApplication::processEvents();
+    require(window.nativeOptions().fullscreen, "F9 KeyPress on MainMenu must enable fullscreen");
+    QKeyEvent f9Press2(QEvent::KeyPress, Qt::Key_F9, Qt::NoModifier);
+    QApplication::sendEvent(window.mainMenuWidget(), &f9Press2);
+    QApplication::processEvents();
+    require(!window.nativeOptions().fullscreen, "second F9 KeyPress on MainMenu must restore windowed");
+  }
+
+  // 2. Save Library & Battle Replays must update status bar text and exit cleanly on Escape.
+  {
+    require(window.openSaveLibrary(&err), "openSaveLibrary succeeded");
+    QApplication::processEvents();
+    require(window.currentScreen() == PureNativeCampaignWindow::Screen::SaveLibrary,
+            "on SaveLibrary screen");
+    require(window.statusBar()->currentMessage().contains(QStringLiteral("Save Library")),
+            "SaveLibrary must update status bar message");
+    auto *saveLibPage = window.findChild<QWidget *>(QStringLiteral("saveLibraryPage"));
+    require(saveLibPage != nullptr, "saveLibraryPage widget present");
+    bool triggeredEsc = false;
+    for (auto *sc : saveLibPage->findChildren<QShortcut *>()) {
+      if (sc && sc->key() == QKeySequence(Qt::Key_Escape)) {
+        Q_EMIT sc->activated();
+        triggeredEsc = true;
+        break;
+      }
+    }
+    QApplication::processEvents();
+    require(triggeredEsc && window.currentScreen() == PureNativeCampaignWindow::Screen::MainMenu,
+            "Escape on SaveLibrary must return to MainMenu");
+
+    require(window.openReplayBrowser(&err), "openReplayBrowser succeeded");
+    QApplication::processEvents();
+    require(window.currentScreen() == PureNativeCampaignWindow::Screen::Replays,
+            "on Replays screen");
+    require(window.statusBar()->currentMessage().contains(QStringLiteral("Battle Replays")),
+            "ReplayBrowser must update status bar message");
+    auto *replaysPage = window.findChild<QWidget *>(QStringLiteral("replayBrowserPage"));
+    require(replaysPage != nullptr, "replayBrowserPage widget present");
+    triggeredEsc = false;
+    for (auto *sc : replaysPage->findChildren<QShortcut *>()) {
+      if (sc && sc->key() == QKeySequence(Qt::Key_Escape)) {
+        Q_EMIT sc->activated();
+        triggeredEsc = true;
+        break;
+      }
+    }
+    QApplication::processEvents();
+    require(triggeredEsc && window.currentScreen() == PureNativeCampaignWindow::Screen::MainMenu,
+            "Escape on ReplayBrowser must return to MainMenu");
+  }
+
+  // 3. Realm Map Hermes tutorial card must intercept Space (advance) & Escape (dismiss)
+  // without leaking to RealmViewerWidget underneath to enter Region 1.
+  {
+    require(window.startNewCampaign(&err), "startNewCampaign succeeded");
+    QApplication::processEvents();
+    require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
+            "on RealmViewer");
+    require(window.isRealmMapTutorialActive(), "Realm Map Hermes tutorial card active");
+    auto *card = window.realmTutorialCardWidget();
+    require(card != nullptr, "realmTutorialCardWidget present");
+    const std::uint32_t firstEvent = card->activeEventId();
+    QKeyEvent spacePress(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "));
+    QApplication::sendEvent(card, &spacePress);
+    QApplication::processEvents();
+    require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
+            "Space on Realm Map tutorial card must NOT enter Region 1 behind it");
+    require(window.isRealmMapTutorialActive() && card->activeEventId() != firstEvent,
+            "Space on Realm Map tutorial card must advance to next card");
+    QKeyEvent escPress(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QApplication::sendEvent(card, &escPress);
+    QApplication::processEvents();
+    require(!window.isRealmMapTutorialActive() &&
+                window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
+            "Escape on Realm Map tutorial card must dismiss tutorial cleanly");
+  }
+
+  // 4. Tutorial battle: HUD hint labels must fit at 1024x740, embedded battle must NOT duplicate
+  // F9 shortcut, MiniMenu must hide status-bar nav buttons while paused, Cancel keeps Tutorial
+  // window title, SaveGame saves mid-battle checkpoint too, and RestartLevel restarts Tutorial!
+  {
+    require(window.launchTutorial(&err), "launchTutorial succeeded");
+    QApplication::processEvents();
+    require(window.battleWindow() != nullptr, "tutorial battle widget created");
+    initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
+    QApplication::processEvents();
+
+    // Verify zero duplicate F9 ApplicationShortcut inside embedded battle, and F9 works on battlefield!
+    int battleF9Count = 0;
+    for (auto *sc : window.battleWindow()->findChildren<QShortcut *>()) {
+      if (sc && sc->key() == QKeySequence(Qt::Key_F9))
+        ++battleF9Count;
+    }
+    require(battleF9Count == 0,
+            "Embedded battle must NOT register a duplicate F9 shortcut");
+    auto *bf = window.battleWindow()->findChild<QWidget *>(QStringLiteral("battlefield"));
+    require(bf != nullptr, "battlefield widget present");
+    QKeyEvent battleF9On(QEvent::KeyPress, Qt::Key_F9, Qt::NoModifier);
+    QApplication::sendEvent(bf, &battleF9On);
+    QApplication::processEvents();
+    require(window.nativeOptions().fullscreen, "F9 inside embedded battle must enable fullscreen");
+    QKeyEvent battleF9Off(QEvent::KeyPress, Qt::Key_F9, Qt::NoModifier);
+    QApplication::sendEvent(bf, &battleF9Off);
+    QApplication::processEvents();
+    require(!window.nativeOptions().fullscreen, "second F9 inside embedded battle must restore windowed");
+
+    // Verify HUD controlsHint and commandHint fit inside their widgets at 1024x740 without clipping.
+    auto *controlsHint = window.battleWindow()->findChild<QLabel *>(QStringLiteral("hudControlsHint"));
+    auto *commandHint = window.battleWindow()->findChild<QLabel *>(QStringLiteral("hudCommandHint"));
+    require(controlsHint != nullptr && commandHint != nullptr, "HUD hint labels present");
+    const int controlsTextW = controlsHint->fontMetrics().horizontalAdvance(controlsHint->text());
+    require(controlsTextW <= controlsHint->width(),
+            "hudControlsHint text must fit inside 1024x740 HUD without clipping");
+    if (commandHint->isVisible() && commandHint->width() > 0) {
+      const int commandTextW = commandHint->fontMetrics().horizontalAdvance(commandHint->text());
+      require(commandTextW <= commandHint->width(),
+              "hudCommandHint text must fit inside commander bar without clipping");
+    }
+
+    // Open MiniMenu in Tutorial: status-bar Tutorial/Save Library/Replays buttons must be hidden!
+    require(window.openMiniMenu(&err), "openMiniMenu in tutorial succeeded");
+    QApplication::processEvents();
+    auto *tutBtn = window.findChild<QPushButton *>(QStringLiteral("campaignTutorialButton"));
+    auto *libBtn = window.findChild<QPushButton *>(QStringLiteral("campaignSaveLibraryButton"));
+    auto *repBtn = window.findChild<QPushButton *>(QStringLiteral("campaignReplaysButton"));
+    require(tutBtn && libBtn && repBtn, "status bar buttons exist");
+    require(!tutBtn->isVisible() && !libBtn->isVisible() && !repBtn->isVisible(),
+            "In-battle MiniMenu must hide status-bar navigation buttons so active battle cannot be nuked");
+
+    // Cancel resumes Tutorial with authentic Tutorial window title (not Quick Battle).
+    Q_EMIT window.miniMenuWidget()->actionRequested(MiniMenuWidget::Action::Cancel);
+    QApplication::processEvents();
+    require(window.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
+                window.windowTitle().contains(QStringLiteral("Tutorial")),
+            "Resuming tutorial from MiniMenu must keep Tutorial window title");
+
+    // Mid-battle SaveGame from MiniMenu must also persist a mid-battle checkpoint.
+    require(window.openMiniMenu(&err), "reopened MiniMenu for mid-battle save");
+    QApplication::processEvents();
+    Q_EMIT window.miniMenuWidget()->actionRequested(MiniMenuWidget::Action::SaveGame);
+    QApplication::processEvents();
+    require(window.currentScreen() == PureNativeCampaignWindow::Screen::SaveGame,
+            "MiniMenu SaveGame opened SaveGame screen");
+    Q_EMIT window.saveGameWidget()->saveRequested(QStringLiteral("midbattle_test"), QString{});
+    QApplication::processEvents();
+    require(window.lastSavedCheckpointPath().has_value() &&
+                std::filesystem::exists(*window.lastSavedCheckpointPath()),
+            "Mid-battle SaveGame from MiniMenu must also save a mid-battle checkpoint");
+    require(window.statusBar()->currentMessage().contains(QStringLiteral("checkpoint")),
+            "Mid-battle SaveGame status bar message must confirm checkpoint save");
+
+    // RestartLevel in Tutorial MiniMenu -> Yes must actually restart Tutorial!
+    QPointer<QWidget> oldBattle(window.battleWindow());
+    Q_EMIT window.miniMenuWidget()->actionRequested(MiniMenuWidget::Action::RestartLevel);
+    QApplication::processEvents();
+    require(window.confirmModalWidget() != nullptr && window.confirmModalWidget()->isVisible(),
+            "Tutorial RestartLevel must show confirm modal");
+    auto *yesBtn =
+        window.confirmModalWidget()->findChild<QPushButton *>(QStringLiteral("nativeModalButton0"));
+    require(yesBtn != nullptr, "confirm modal Yes button present");
+    yesBtn->click();
+    QApplication::processEvents();
+    require(window.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
+                window.tutorialActive() && window.battleWindow() != nullptr &&
+                oldBattle.isNull(),
+            "Confirming RestartLevel in Tutorial must cleanly relaunch Tutorial battle");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -3406,6 +3599,7 @@ int main(int argc, char **argv) try {
   testAuthenticRealmMapVisualsAdjacencyShipsAndIngredients(assetsRoot);
   testReplayDeltaXpMaxExperienceAndArtifactTracking(assetsRoot);
   testSp1BalanceSpellboxAndQuickBattle(assetsRoot);
+  testLiveUxWalkthroughRegressions(assetsRoot);
   std::cout << "pure-native-campaign-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

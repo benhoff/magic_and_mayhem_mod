@@ -197,6 +197,7 @@ public:
   void skipActiveCutscene();
   bool retryLastBattle(QString *error = nullptr);
   void resumeActiveBattle();
+  void toggleFullscreen();
   bool importOriginalSave(const std::filesystem::path &savPath,
                           bool allowStripActiveBattle = false,
                           QString *error = nullptr);

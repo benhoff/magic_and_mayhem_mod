@@ -10,6 +10,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
+#include <QShortcut>
 #include <QStatusBar>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -178,12 +179,24 @@ bool PureNativeCampaignWindow::openReplayBrowser(QString *error) {
     buttons->addWidget(backBtn);
 
     vbox->addLayout(buttons);
+    auto *escShortcut = new QShortcut(QKeySequence(Qt::Key_Escape), replayBrowserPage_);
+    escShortcut->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(escShortcut, &QShortcut::activated, this, [this] {
+      if (confirmModal_ && confirmModal_->isVisible())
+        return;
+      playUiSfx(UiSfx::Click);
+      returnFromAuxiliary();
+    });
     stack_->addWidget(replayBrowserPage_);
   }
 
   refreshReplayBrowserList();
   setActiveScreen(Screen::Replays, replayBrowserPage_,
                   QStringLiteral("Magic & Mayhem • Battle Replays"));
+  if (replayBrowserList_)
+    replayBrowserList_->setFocus(Qt::OtherFocusReason);
+  statusBar()->showMessage(QStringLiteral(
+      "Battle Replays — double-click or click Watch Replay to view, or press Escape to return."));
   return true;
 }
 
@@ -773,11 +786,23 @@ bool PureNativeCampaignWindow::openSaveLibrary(QString *error) {
     buttons->addWidget(backBtn);
 
     vbox->addLayout(buttons);
+    auto *escShortcut = new QShortcut(QKeySequence(Qt::Key_Escape), saveLibraryPage_);
+    escShortcut->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(escShortcut, &QShortcut::activated, this, [this] {
+      if (confirmModal_ && confirmModal_->isVisible())
+        return;
+      playUiSfx(UiSfx::Click);
+      returnFromAuxiliary();
+    });
     stack_->addWidget(saveLibraryPage_);
   }
 
   refreshSaveLibraryList();
   setActiveScreen(Screen::SaveLibrary, saveLibraryPage_,
                   QStringLiteral("Magic & Mayhem • Save Library"));
+  if (saveLibraryList_)
+    saveLibraryList_->setFocus(Qt::OtherFocusReason);
+  statusBar()->showMessage(QStringLiteral(
+      "Save Library — open, import, rename, export, or delete saves, or press Escape to return."));
   return true;
 }
