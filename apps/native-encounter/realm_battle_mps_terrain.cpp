@@ -155,317 +155,323 @@ void populateWizardStatsAndTypes(DecodedRealmBattleInputs &d, Profile &p) {
   }
 }
 
-void buildMpsSummaryAndProjectMap(DecodedRealmBattleInputs &d, Profile &p) {
-  // MPS placement summary + authentic PE32 Place of Power terrain stamping (0x4ecc80).
-  d.hasAuthoredPlayerStart = false;
-  d.authoredPlayerStart = {};
-  d.enemyWizardAnchors.clear();
-  {
-    MpsPlacementSummary summary;
-    struct WeightedAnchor {
-      cs::model::Cell pos{};
-      int chance = 0;
-    };
-    struct PowerPointCandidate {
-      cs::model::Cell ground{};
-      unsigned variant = 0;
-      int chance = 0;
-    };
-    std::vector<WeightedAnchor> friendlyAnchors;
-    std::vector<cs::model::Cell> otherWizardAnchors;
-    std::vector<PowerPointCandidate> guaranteedPoPs;
-    std::vector<PowerPointCandidate> optionalPoPs;
-    std::vector<cs::model::Cell> fallbackKind6PoPs;
+namespace {
 
-    for (const auto &item : d.mps.placements) {
-      const cs::model::Cell pos{item.position[0], item.position[1], item.position[2]};
-      const int rawKind = static_cast<int>(item.kind);
-      if (item.kind == assets::MpsKind::friendlyWizard) {
-        friendlyAnchors.push_back({pos, item.parameters[1]});
-      } else if (item.kind == assets::MpsKind::enemyWizard) {
-        d.enemyWizardAnchors.push_back(pos);
-        otherWizardAnchors.push_back(pos);
-      } else if (item.kind == assets::MpsKind::multiplayerWizard) {
-        otherWizardAnchors.push_back(pos);
-      } else if (item.kind == assets::MpsKind::creature) {
-        summary.creatures.push_back({pos, unsigned(std::max(0, item.parameters[0])),
-                                     unsigned(std::max(0, item.parameters[1])),
-                                     unsigned(std::max(0, item.parameters[2])),
-                                     item.parameters[3], item.parameters[4],
-                                     item.parameters[5]});
-      } else if (item.kind == assets::MpsKind::artifact) {
-        if (item.parameters[0] == 61) {
-          // Authentic PE32 Place of Power (artifact type 61 / 0x3d):
-          // parameters[1] = spawn chance (100 = authored/guaranteed),
-          // parameters[2] = 3x3 rune stone ring variant (0 or 1).
-          const unsigned variant = unsigned(std::clamp(item.parameters[2], 0, 1));
-          const int chance = item.parameters[1];
-          if (chance >= 100)
-            guaranteedPoPs.push_back({pos, variant, chance});
-          else if (chance > 0)
-            optionalPoPs.push_back({pos, variant, chance});
-        } else {
-          summary.artifacts.push_back(pos);
-          summary.artifactSpawns.push_back({pos, unsigned(std::max(0, item.parameters[0])),
-                                            item.parameters[1], item.parameters[2],
-                                            item.parameters[3]});
-          // Exact Chaos.exe 0x004f0015 (Map::DeployQuickBattleArtefacts G04):
-          // Record non-kind-6 objectId == 0x32 (50) markers for 4-way door-wall
-          // animation attachment probing in realm_battle_arena_setup.cpp.
-          if (item.parameters[0] == 0x32)
-            summary.doorWallMarkers.push_back(pos);
-        }
-      } else if (rawKind == 6) {
-        fallbackKind6PoPs.push_back(pos);
-      }
-    }
+using MapRng = decltype(cs::model::seedRandom(0u));
 
-    // Exact Chaos.exe 0x004f09e0..0x004f0d5a: GetWizardStartPos runs after
-    // DeployArtefacts (0x004efc80) and DeployPoP (0x004f06b0) using the live
-    // post-PoP mapRng stream; select friendly wizard start below once mapRng
-    // has advanced past DeployArtefacts & DeployPoP.
-    auto isTerrainClass16 = [&](const cs::model::Cell &c) -> bool {
-      if (c.x < 0 || unsigned(c.x) >= d.sourceMap.width ||
-          c.y < 0 || unsigned(c.y) >= d.sourceMap.height ||
-          c.z < 0 || unsigned(c.z) >= d.sourceMap.layers) {
-        return false;
-      }
-      const auto def = d.sourceMap.cell(unsigned(c.x), unsigned(c.y), unsigned(c.z)).definition;
-      if (def == 0u || def >= d.catalog.records.size())
-        return false;
-      const auto &rec = d.catalog.records[def];
-      return rec.size() >= 0x98u && rec[0x94] == 0x10u && rec[0x95] == 0u &&
-             rec[0x96] == 0u && rec[0x97] == 0u;
-    };
-    auto inSourceBounds = [&](const cs::model::Cell &c) -> bool {
-      return c.x >= 0 && unsigned(c.x) < d.sourceMap.width &&
-             c.y >= 0 && unsigned(c.y) < d.sourceMap.height &&
-             c.z >= 0 && unsigned(c.z) < d.sourceMap.layers;
-    };
+struct WeightedAnchor {
+  cs::model::Cell pos{};
+  int chance = 0;
+};
 
-    auto mapRng = cs::model::seedRandom(d.stitchedRegionSeed);
-    for (const auto &art : summary.artifactSpawns) {
-      if (!inSourceBounds(art.position))
-        continue;
-      if (isTerrainClass16(art.position))
-        break;
-      (void)cs::model::nextRandom(mapRng);
-    }
+struct PowerPointCandidate {
+  cs::model::Cell ground{};
+  unsigned variant = 0;
+  int chance = 0;
+};
 
-    // Exact Chaos.exe 0x004eff96..0x004efff3: collect in-bounds kind==6 Quick-Battle/MP
-    // random artifact spawn candidates whose tile does not have classification_94 == 0x10.
-    for (const auto &k6 : fallbackKind6PoPs) {
-      if (inSourceBounds(k6) && !isTerrainClass16(k6))
-        summary.kind6ArtifactAnchors.push_back(k6);
-    }
+struct CollectedMpsPlacements {
+  MpsPlacementSummary summary;
+  std::vector<WeightedAnchor> friendlyAnchors;
+  std::vector<cs::model::Cell> otherWizardAnchors;
+  std::vector<PowerPointCandidate> guaranteedPoPs;
+  std::vector<PowerPointCandidate> optionalPoPs;
+  std::vector<cs::model::Cell> fallbackKind6PoPs;
+};
 
-    const std::size_t popCap =
-        d.quickBattlePlacesOfPower.has_value()
-            ? std::min<std::size_t>(*d.quickBattlePlacesOfPower, 15u)
-            : (d.stitchedMaxRegionOfPower.has_value()
-                   ? std::min<std::size_t>(*d.stitchedMaxRegionOfPower, 15u)
-                   : std::min<std::size_t>(guaranteedPoPs.size() + optionalPoPs.size(), 15u));
-    struct OptionalPoPEntry {
-      int cumWeight = 0;
-      PowerPointCandidate cand;
-    };
-    std::vector<PowerPointCandidate> selectedPoPs;
-    std::vector<OptionalPoPEntry> optEntries;
-    std::set<std::tuple<int, int, int>> occupiedPoPCells;
-    const bool isQuickBattleMode = d.quickBattlePlacesOfPower.has_value();
-    int totalWeight = 0;
-    for (const auto &item : d.mps.placements) {
-      if (item.kind != assets::MpsKind::artifact || item.parameters[0] != 61)
-        continue;
-      const cs::model::Cell pos{item.position[0], item.position[1], item.position[2]};
-      if (!inSourceBounds(pos))
-        continue;
-      if (isTerrainClass16(pos))
-        break;
-      const auto cellKey = std::make_tuple(pos.x, pos.y, pos.z);
-      if (occupiedPoPCells.count(cellKey) != 0u)
-        continue;
-      const unsigned variant = unsigned(std::clamp(item.parameters[2], 0, 1));
-      const int chance = item.parameters[1];
-      // Exact Chaos.exe 0x004f07da/0x004f07df: in Quick Battle / Multiplayer (mode 1 or 2),
-      // redirect chance == 100 PoP markers into the optional weighted random pool instead
-      // of greedily placing them in pass 1.
-      if (chance == 100 && !isQuickBattleMode) {
-        if (selectedPoPs.size() < popCap) {
-          occupiedPoPCells.insert(cellKey);
-          selectedPoPs.push_back({pos, variant, chance});
-          if (selectedPoPs.size() >= popCap)
-            break;
-        }
-      } else if (chance > 0) {
-        totalWeight += chance;
-        optEntries.push_back({totalWeight, {pos, variant, chance}});
-      }
-    }
-    while (selectedPoPs.size() < popCap && totalWeight > 0 && !optEntries.empty()) {
-      const int r =
-          int((cs::model::nextRandom(mapRng) & 0x7fffffffu) % unsigned(totalWeight));
-      ++summary.popRngDraws;
-      std::size_t picked = optEntries.size();
-      int running = 0;
-      for (std::size_t i = 0; i < optEntries.size(); ++i) {
-        if (optEntries[i].cumWeight < 0)
-          continue;
-        running += optEntries[i].cand.chance;
-        if (r < running) {
-          picked = i;
-          break;
-        }
-      }
-      if (picked >= optEntries.size())
-        break;
-      optEntries[picked].cumWeight = -1;
-      totalWeight -= optEntries[picked].cand.chance;
-      const auto &pickedCand = optEntries[picked].cand;
-      const auto cellKey =
-          std::make_tuple(pickedCand.ground.x, pickedCand.ground.y, pickedCand.ground.z);
-      if (occupiedPoPCells.insert(cellKey).second)
-        selectedPoPs.push_back(pickedCand);
-    }
+bool isSourceMapInBounds(const assets::MapAsset &map, const cs::model::Cell &c) {
+  return c.x >= 0 && unsigned(c.x) < map.width &&
+         c.y >= 0 && unsigned(c.y) < map.height &&
+         c.z >= 0 && unsigned(c.z) < map.layers;
+}
 
-    // Exact Chaos.exe 0x004f09e0 Map::GetWizardStartPos (GAP-1K-08):
-    // Select friendly start anchor via pe32SelectWizardStartPos using the live
-    // post-DeployPoP mapRng stream (guaranteed chance==100 takes 0 draws;
-    // weighted optional friendly anchors consume 1 draw r % totalWeight).
-    if (!friendlyAnchors.empty()) {
-      std::vector<game::Pe32WizardStartAnchor> startAnchors;
-      startAnchors.reserve(friendlyAnchors.size());
-      for (const auto &fa : friendlyAnchors) {
-        game::Pe32WizardStartAnchor a{};
-        a.x = fa.pos.x;
-        a.y = fa.pos.y;
-        a.z = fa.pos.z;
-        a.mode = 1;
-        a.chance = fa.chance;
-        a.owner = -1;
-        a.occupied = false;
-        startAnchors.push_back(a);
-      }
-      const auto sel = game::pe32SelectWizardStartPos(
-          startAnchors, /*requestedMode=*/1, /*argOwner=*/-1,
-          /*activeWizards=*/{}, int(d.sourceMap.width), int(d.sourceMap.height),
-          [&]() { return cs::model::nextRandom(mapRng); });
-      summary.wizardStartRngDraws = sel.rngDraws;
-      if (sel.found && sel.anchorIndex < friendlyAnchors.size()) {
-        summary.wizardAnchors.push_back(friendlyAnchors[sel.anchorIndex].pos);
-        for (std::size_t i = 0; i < friendlyAnchors.size(); ++i) {
-          if (i != sel.anchorIndex)
-            summary.wizardAnchors.push_back(friendlyAnchors[i].pos);
-        }
+bool isSourceMapTerrainClass16(const assets::MapAsset &map,
+                               const assets::TerrainCatalog &catalog,
+                               const cs::model::Cell &c) {
+  if (!isSourceMapInBounds(map, c))
+    return false;
+  const auto def = map.cell(unsigned(c.x), unsigned(c.y), unsigned(c.z)).definition;
+  if (def == 0u || def >= catalog.records.size())
+    return false;
+  const auto &rec = catalog.records[def];
+  return rec.size() >= 0x98u && rec[0x94] == 0x10u && rec[0x95] == 0u &&
+         rec[0x96] == 0u && rec[0x97] == 0u;
+}
+
+CollectedMpsPlacements collectMpsPlacements(DecodedRealmBattleInputs &d) {
+  CollectedMpsPlacements out;
+  for (const auto &item : d.mps.placements) {
+    const cs::model::Cell pos{item.position[0], item.position[1], item.position[2]};
+    const int rawKind = static_cast<int>(item.kind);
+    if (item.kind == assets::MpsKind::friendlyWizard) {
+      out.friendlyAnchors.push_back({pos, item.parameters[1]});
+    } else if (item.kind == assets::MpsKind::enemyWizard) {
+      d.enemyWizardAnchors.push_back(pos);
+      out.otherWizardAnchors.push_back(pos);
+    } else if (item.kind == assets::MpsKind::multiplayerWizard) {
+      out.otherWizardAnchors.push_back(pos);
+    } else if (item.kind == assets::MpsKind::creature) {
+      out.summary.creatures.push_back({pos, unsigned(std::max(0, item.parameters[0])),
+                                       unsigned(std::max(0, item.parameters[1])),
+                                       unsigned(std::max(0, item.parameters[2])),
+                                       item.parameters[3], item.parameters[4],
+                                       item.parameters[5]});
+    } else if (item.kind == assets::MpsKind::artifact) {
+      if (item.parameters[0] == 61) {
+        // Authentic PE32 Place of Power (artifact type 61 / 0x3d):
+        // parameters[1] = spawn chance (100 = authored/guaranteed),
+        // parameters[2] = 3x3 rune stone ring variant (0 or 1).
+        const unsigned variant = unsigned(std::clamp(item.parameters[2], 0, 1));
+        const int chance = item.parameters[1];
+        if (chance >= 100)
+          out.guaranteedPoPs.push_back({pos, variant, chance});
+        else if (chance > 0)
+          out.optionalPoPs.push_back({pos, variant, chance});
       } else {
-        for (const auto &fa : friendlyAnchors)
-          summary.wizardAnchors.push_back(fa.pos);
+        out.summary.artifacts.push_back(pos);
+        out.summary.artifactSpawns.push_back({pos, unsigned(std::max(0, item.parameters[0])),
+                                              item.parameters[1], item.parameters[2],
+                                              item.parameters[3]});
+        // Exact Chaos.exe 0x004f0015 (Map::DeployQuickBattleArtefacts G04):
+        // Record non-kind-6 objectId == 0x32 (50) markers for 4-way door-wall
+        // animation attachment probing in realm_battle_arena_setup.cpp.
+        if (item.parameters[0] == 0x32)
+          out.summary.doorWallMarkers.push_back(pos);
       }
+    } else if (rawKind == 6) {
+      out.fallbackKind6PoPs.push_back(pos);
     }
-    for (const auto &oa : otherWizardAnchors)
-      summary.wizardAnchors.push_back(oa);
-    if (!summary.wizardAnchors.empty()) {
-      d.hasAuthoredPlayerStart = true;
-      d.authoredPlayerStart = summary.wizardAnchors.front();
-    }
-
-    // Stamp authentic 3x3 Place of Power rune circles (TTD center frame 285, class 16)
-    // onto sourceMap before navigation projection so both visuals and walkable elevation
-    // match Chaos.exe (0x4ecc80).
-    constexpr unsigned kPowerPointCenterFrame = 285u;
-    const bool canStampPoP =
-        d.catalog.records.size() > kPowerPointCenterFrame &&
-        d.catalog.records[kPowerPointCenterFrame][0x94] == 16 &&
-        d.catalog.records[kPowerPointCenterFrame][0x95] == 0 &&
-        d.catalog.records[kPowerPointCenterFrame][0x96] == 0 &&
-        d.catalog.records[kPowerPointCenterFrame][0x97] == 0;
-    for (const auto &pop : selectedPoPs) {
-      const auto g = pop.ground;
-      const bool inBounds =
-          g.x >= 0 && unsigned(g.x) < d.sourceMap.width &&
-          g.y >= 0 && unsigned(g.y) < d.sourceMap.height &&
-          g.z >= 0 && unsigned(g.z) + 1u < d.sourceMap.layers;
-      bool stamped = false;
-      if (canStampPoP && inBounds) {
-        try {
-          reconstruction::stampCampaignPowerPointTerrain(
-              d.sourceMap, d.catalog, g.x, g.y, unsigned(g.z),
-              pop.variant, kPowerPointCenterFrame);
-          stamped = true;
-        } catch (const std::exception &) {
-          stamped = false;
-        }
-      }
-      const int standZ =
-          stamped ? std::min(g.z + 1, int(d.sourceMap.layers) - 1) : g.z;
-      // Ensure a stamped Place of Power center has 4-layer vertical headroom
-      // for a wizard (TileHeight=4) by clearing any non-structural same-level
-      // hanging pillar/prop tiles intruding into [standZ, standZ + 3] without
-      // disturbing upper-floor roof slabs (different flags8 level bits).
-      if (stamped && standZ + 4 <= int(d.sourceMap.layers)) {
-        const auto &groundCell =
-            d.sourceMap.cell(unsigned(g.x), unsigned(g.y), unsigned(g.z));
-        const std::uint16_t baseLevel = groundCell.flags8 & 3u;
-        for (int hz = standZ; hz < standZ + 4; ++hz) {
-          const std::size_t idx =
-              (std::size_t(hz) * d.sourceMap.height + std::size_t(g.y)) *
-                  d.sourceMap.width +
-              std::size_t(g.x);
-          auto &above = d.sourceMap.cells[idx];
-          if (above.definition != 0u &&
-              (above.flags8 & 3u) == baseLevel &&
-              (above.flags10 & 0x4000u) == 0u) {
-            above.definition = 0u;
-            above.flags10 &= std::uint16_t(~0x0001u);
-          }
-        }
-      }
-      summary.powerPoints.push_back({g.x, g.y, standZ});
-    }
-
-    // Fallback for legacy single-section skirmish maps that have no artifact-61 PoPs.
-    const std::optional<unsigned> effectiveFallbackPoPCap =
-        d.quickBattlePlacesOfPower.has_value() ? d.quickBattlePlacesOfPower
-                                               : d.stitchedMaxRegionOfPower;
-    if (summary.powerPoints.empty() && !fallbackKind6PoPs.empty() &&
-        (!effectiveFallbackPoPCap.has_value() || *effectiveFallbackPoPCap > 0u)) {
-      const std::size_t cap = effectiveFallbackPoPCap.has_value()
-                                  ? std::min<std::size_t>(*effectiveFallbackPoPCap, 15u)
-                                  : fallbackKind6PoPs.size();
-      std::vector<cs::model::Cell> selected;
-      std::vector<bool> taken(fallbackKind6PoPs.size(), false);
-      const std::size_t firstIdx =
-          std::size_t(d.stitchedRegionSeed) % fallbackKind6PoPs.size();
-      selected.push_back(fallbackKind6PoPs[firstIdx]);
-      taken[firstIdx] = true;
-      while (selected.size() < cap && selected.size() < fallbackKind6PoPs.size()) {
-        std::size_t bestIdx = fallbackKind6PoPs.size();
-        int bestMinDistSq = -1;
-        for (std::size_t i = 0; i < fallbackKind6PoPs.size(); ++i) {
-          if (taken[i])
-            continue;
-          int minDistSq = std::numeric_limits<int>::max();
-          for (const auto &chosen : selected) {
-            const int dx = fallbackKind6PoPs[i].x - chosen.x;
-            const int dy = fallbackKind6PoPs[i].y - chosen.y;
-            minDistSq = std::min(minDistSq, dx * dx + dy * dy);
-          }
-          if (minDistSq > bestMinDistSq) {
-            bestMinDistSq = minDistSq;
-            bestIdx = i;
-          }
-        }
-        if (bestIdx >= fallbackKind6PoPs.size())
-          break;
-        selected.push_back(fallbackKind6PoPs[bestIdx]);
-        taken[bestIdx] = true;
-      }
-      summary.powerPoints = std::move(selected);
-    }
-    p.mps = std::move(summary);
   }
+  return out;
+}
 
-  // Project full map navigation.
+std::vector<PowerPointCandidate> selectPowerPointsFromMps(
+    const DecodedRealmBattleInputs &d,
+    const CollectedMpsPlacements &collected,
+    MapRng &mapRng,
+    MpsPlacementSummary &summary) {
+  const std::size_t popCap =
+      d.quickBattlePlacesOfPower.has_value()
+          ? std::min<std::size_t>(*d.quickBattlePlacesOfPower, 15u)
+          : (d.stitchedMaxRegionOfPower.has_value()
+                 ? std::min<std::size_t>(*d.stitchedMaxRegionOfPower, 15u)
+                 : std::min<std::size_t>(
+                       collected.guaranteedPoPs.size() + collected.optionalPoPs.size(), 15u));
+  struct OptionalPoPEntry {
+    int cumWeight = 0;
+    PowerPointCandidate cand;
+  };
+  std::vector<PowerPointCandidate> selectedPoPs;
+  std::vector<OptionalPoPEntry> optEntries;
+  std::set<std::tuple<int, int, int>> occupiedPoPCells;
+  const bool isQuickBattleMode = d.quickBattlePlacesOfPower.has_value();
+  int totalWeight = 0;
+  for (const auto &item : d.mps.placements) {
+    if (item.kind != assets::MpsKind::artifact || item.parameters[0] != 61)
+      continue;
+    const cs::model::Cell pos{item.position[0], item.position[1], item.position[2]};
+    if (!isSourceMapInBounds(d.sourceMap, pos))
+      continue;
+    if (isSourceMapTerrainClass16(d.sourceMap, d.catalog, pos))
+      break;
+    const auto cellKey = std::make_tuple(pos.x, pos.y, pos.z);
+    if (occupiedPoPCells.count(cellKey) != 0u)
+      continue;
+    const unsigned variant = unsigned(std::clamp(item.parameters[2], 0, 1));
+    const int chance = item.parameters[1];
+    // Exact Chaos.exe 0x004f07da/0x004f07df: in Quick Battle / Multiplayer (mode 1 or 2),
+    // redirect chance == 100 PoP markers into the optional weighted random pool instead
+    // of greedily placing them in pass 1.
+    if (chance == 100 && !isQuickBattleMode) {
+      if (selectedPoPs.size() < popCap) {
+        occupiedPoPCells.insert(cellKey);
+        selectedPoPs.push_back({pos, variant, chance});
+        if (selectedPoPs.size() >= popCap)
+          break;
+      }
+    } else if (chance > 0) {
+      totalWeight += chance;
+      optEntries.push_back({totalWeight, {pos, variant, chance}});
+    }
+  }
+  while (selectedPoPs.size() < popCap && totalWeight > 0 && !optEntries.empty()) {
+    const int r =
+        int((cs::model::nextRandom(mapRng) & 0x7fffffffu) % unsigned(totalWeight));
+    ++summary.popRngDraws;
+    std::size_t picked = optEntries.size();
+    int running = 0;
+    for (std::size_t i = 0; i < optEntries.size(); ++i) {
+      if (optEntries[i].cumWeight < 0)
+        continue;
+      running += optEntries[i].cand.chance;
+      if (r < running) {
+        picked = i;
+        break;
+      }
+    }
+    if (picked >= optEntries.size())
+      break;
+    optEntries[picked].cumWeight = -1;
+    totalWeight -= optEntries[picked].cand.chance;
+    const auto &pickedCand = optEntries[picked].cand;
+    const auto cellKey =
+        std::make_tuple(pickedCand.ground.x, pickedCand.ground.y, pickedCand.ground.z);
+    if (occupiedPoPCells.insert(cellKey).second)
+      selectedPoPs.push_back(pickedCand);
+  }
+  return selectedPoPs;
+}
+
+void selectWizardStartAnchorsFromMps(DecodedRealmBattleInputs &d,
+                                     const CollectedMpsPlacements &collected,
+                                     MapRng &mapRng,
+                                     MpsPlacementSummary &summary) {
+  // Exact Chaos.exe 0x004f09e0 Map::GetWizardStartPos (GAP-1K-08):
+  // Select friendly start anchor via pe32SelectWizardStartPos using the live
+  // post-DeployPoP mapRng stream (guaranteed chance==100 takes 0 draws;
+  // weighted optional friendly anchors consume 1 draw r % totalWeight).
+  if (!collected.friendlyAnchors.empty()) {
+    std::vector<game::Pe32WizardStartAnchor> startAnchors;
+    startAnchors.reserve(collected.friendlyAnchors.size());
+    for (const auto &fa : collected.friendlyAnchors) {
+      game::Pe32WizardStartAnchor a{};
+      a.x = fa.pos.x;
+      a.y = fa.pos.y;
+      a.z = fa.pos.z;
+      a.mode = 1;
+      a.chance = fa.chance;
+      a.owner = -1;
+      a.occupied = false;
+      startAnchors.push_back(a);
+    }
+    const auto sel = game::pe32SelectWizardStartPos(
+        startAnchors, /*requestedMode=*/1, /*argOwner=*/-1,
+        /*activeWizards=*/{}, int(d.sourceMap.width), int(d.sourceMap.height),
+        [&]() { return cs::model::nextRandom(mapRng); });
+    summary.wizardStartRngDraws = sel.rngDraws;
+    if (sel.found && sel.anchorIndex < collected.friendlyAnchors.size()) {
+      summary.wizardAnchors.push_back(collected.friendlyAnchors[sel.anchorIndex].pos);
+      for (std::size_t i = 0; i < collected.friendlyAnchors.size(); ++i) {
+        if (i != sel.anchorIndex)
+          summary.wizardAnchors.push_back(collected.friendlyAnchors[i].pos);
+      }
+    } else {
+      for (const auto &fa : collected.friendlyAnchors)
+        summary.wizardAnchors.push_back(fa.pos);
+    }
+  }
+  for (const auto &oa : collected.otherWizardAnchors)
+    summary.wizardAnchors.push_back(oa);
+  if (!summary.wizardAnchors.empty()) {
+    d.hasAuthoredPlayerStart = true;
+    d.authoredPlayerStart = summary.wizardAnchors.front();
+  }
+}
+
+void stampPowerPointsOntoSourceMap(DecodedRealmBattleInputs &d,
+                                   const std::vector<PowerPointCandidate> &selectedPoPs,
+                                   MpsPlacementSummary &summary) {
+  // Stamp authentic 3x3 Place of Power rune circles (TTD center frame 285, class 16)
+  // onto sourceMap before navigation projection so both visuals and walkable elevation
+  // match Chaos.exe (0x4ecc80).
+  constexpr unsigned kPowerPointCenterFrame = 285u;
+  const bool canStampPoP =
+      d.catalog.records.size() > kPowerPointCenterFrame &&
+      d.catalog.records[kPowerPointCenterFrame][0x94] == 16 &&
+      d.catalog.records[kPowerPointCenterFrame][0x95] == 0 &&
+      d.catalog.records[kPowerPointCenterFrame][0x96] == 0 &&
+      d.catalog.records[kPowerPointCenterFrame][0x97] == 0;
+  for (const auto &pop : selectedPoPs) {
+    const auto g = pop.ground;
+    const bool inBounds =
+        g.x >= 0 && unsigned(g.x) < d.sourceMap.width &&
+        g.y >= 0 && unsigned(g.y) < d.sourceMap.height &&
+        g.z >= 0 && unsigned(g.z) + 1u < d.sourceMap.layers;
+    bool stamped = false;
+    if (canStampPoP && inBounds) {
+      try {
+        reconstruction::stampCampaignPowerPointTerrain(
+            d.sourceMap, d.catalog, g.x, g.y, unsigned(g.z),
+            pop.variant, kPowerPointCenterFrame);
+        stamped = true;
+      } catch (const std::exception &) {
+        stamped = false;
+      }
+    }
+    const int standZ =
+        stamped ? std::min(g.z + 1, int(d.sourceMap.layers) - 1) : g.z;
+    // Ensure a stamped Place of Power center has 4-layer vertical headroom
+    // for a wizard (TileHeight=4) by clearing any non-structural same-level
+    // hanging pillar/prop tiles intruding into [standZ, standZ + 3] without
+    // disturbing upper-floor roof slabs (different flags8 level bits).
+    if (stamped && standZ + 4 <= int(d.sourceMap.layers)) {
+      const auto &groundCell =
+          d.sourceMap.cell(unsigned(g.x), unsigned(g.y), unsigned(g.z));
+      const std::uint16_t baseLevel = groundCell.flags8 & 3u;
+      for (int hz = standZ; hz < standZ + 4; ++hz) {
+        const std::size_t idx =
+            (std::size_t(hz) * d.sourceMap.height + std::size_t(g.y)) *
+                d.sourceMap.width +
+            std::size_t(g.x);
+        auto &above = d.sourceMap.cells[idx];
+        if (above.definition != 0u &&
+            (above.flags8 & 3u) == baseLevel &&
+            (above.flags10 & 0x4000u) == 0u) {
+          above.definition = 0u;
+          above.flags10 &= std::uint16_t(~0x0001u);
+        }
+      }
+    }
+    summary.powerPoints.push_back({g.x, g.y, standZ});
+  }
+}
+
+void selectFallbackKind6PowerPoints(const DecodedRealmBattleInputs &d,
+                                    const std::vector<cs::model::Cell> &fallbackKind6PoPs,
+                                    MpsPlacementSummary &summary) {
+  // Fallback for legacy single-section skirmish maps that have no artifact-61 PoPs.
+  const std::optional<unsigned> effectiveFallbackPoPCap =
+      d.quickBattlePlacesOfPower.has_value() ? d.quickBattlePlacesOfPower
+                                             : d.stitchedMaxRegionOfPower;
+  if (!summary.powerPoints.empty() || fallbackKind6PoPs.empty() ||
+      (effectiveFallbackPoPCap.has_value() && *effectiveFallbackPoPCap == 0u)) {
+    return;
+  }
+  const std::size_t cap = effectiveFallbackPoPCap.has_value()
+                              ? std::min<std::size_t>(*effectiveFallbackPoPCap, 15u)
+                              : fallbackKind6PoPs.size();
+  std::vector<cs::model::Cell> selected;
+  std::vector<bool> taken(fallbackKind6PoPs.size(), false);
+  const std::size_t firstIdx =
+      std::size_t(d.stitchedRegionSeed) % fallbackKind6PoPs.size();
+  selected.push_back(fallbackKind6PoPs[firstIdx]);
+  taken[firstIdx] = true;
+  while (selected.size() < cap && selected.size() < fallbackKind6PoPs.size()) {
+    std::size_t bestIdx = fallbackKind6PoPs.size();
+    int bestMinDistSq = -1;
+    for (std::size_t i = 0; i < fallbackKind6PoPs.size(); ++i) {
+      if (taken[i])
+        continue;
+      int minDistSq = std::numeric_limits<int>::max();
+      for (const auto &chosen : selected) {
+        const int dx = fallbackKind6PoPs[i].x - chosen.x;
+        const int dy = fallbackKind6PoPs[i].y - chosen.y;
+        minDistSq = std::min(minDistSq, dx * dx + dy * dy);
+      }
+      if (minDistSq > bestMinDistSq) {
+        bestMinDistSq = minDistSq;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx >= fallbackKind6PoPs.size())
+      break;
+    selected.push_back(fallbackKind6PoPs[bestIdx]);
+    taken[bestIdx] = true;
+  }
+  summary.powerPoints = std::move(selected);
+}
+
+void projectMapNavigationAndMaintenance(const DecodedRealmBattleInputs &d, Profile &p) {
   auto map = scene::projectFullMapNavigation(d.sourceMap, d.catalog, d.sealBorder);
   p.navigationSeal = std::move(map.navigationSeal);
   p.projectedObjects = map.projectedObjects;
@@ -516,6 +522,40 @@ void buildMpsSummaryAndProjectMap(DecodedRealmBattleInputs &d, Profile &p) {
     const auto &v = map.geometry.cells[i];
     c.native.cells[i] = {v.definition, 0xffff, v.flags10, v.flags8};
   }
+}
+
+} // namespace
+
+void buildMpsSummaryAndProjectMap(DecodedRealmBattleInputs &d, Profile &p) {
+  // MPS placement summary + authentic PE32 Place of Power terrain stamping (0x4ecc80).
+  d.hasAuthoredPlayerStart = false;
+  d.authoredPlayerStart = {};
+  d.enemyWizardAnchors.clear();
+
+  auto collected = collectMpsPlacements(d);
+  auto mapRng = cs::model::seedRandom(d.stitchedRegionSeed);
+  for (const auto &art : collected.summary.artifactSpawns) {
+    if (!isSourceMapInBounds(d.sourceMap, art.position))
+      continue;
+    if (isSourceMapTerrainClass16(d.sourceMap, d.catalog, art.position))
+      break;
+    (void)cs::model::nextRandom(mapRng);
+  }
+  // Exact Chaos.exe 0x004eff96..0x004efff3: collect in-bounds kind==6 Quick-Battle/MP
+  // random artifact spawn candidates whose tile does not have classification_94 == 0x10.
+  for (const auto &k6 : collected.fallbackKind6PoPs) {
+    if (isSourceMapInBounds(d.sourceMap, k6) &&
+        !isSourceMapTerrainClass16(d.sourceMap, d.catalog, k6)) {
+      collected.summary.kind6ArtifactAnchors.push_back(k6);
+    }
+  }
+  const auto selectedPoPs = selectPowerPointsFromMps(d, collected, mapRng, collected.summary);
+  selectWizardStartAnchorsFromMps(d, collected, mapRng, collected.summary);
+  stampPowerPointsOntoSourceMap(d, selectedPoPs, collected.summary);
+  selectFallbackKind6PowerPoints(d, collected.fallbackKind6PoPs, collected.summary);
+  p.mps = std::move(collected.summary);
+
+  projectMapNavigationAndMaintenance(d, p);
 }
 
 } // namespace mnm::encounter::detail
