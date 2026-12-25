@@ -4138,6 +4138,75 @@ void testHighValueLiveAiTailsParity(const std::filesystem::path &installRoot) {
       require(sawCastWhileMoving,
               "0x0057b710/0x0057c730: AI wizard must be able to cast while walking (ai.motion != 0) under originalRules");
     }
+
+    // 8. Exact PE32 owner_campaign_control_spells.cpp:223 (installCampaignControlLifetime):
+    //    Subversion (54) task lifetime is flightTime + 15 (~16 ticks for adjacent target)
+    //    rather than the 30-tick fallback, matching live Wine Mordred 17-tick Subversion pacing.
+    {
+      auto liveSubv = createLive(plainsProfile, 419u);
+      liveSubv.mutate([](cs::Continuation &c) {
+        c.native.wizards->economy.originalRules = true;
+        c.native.wizards->strategic.enabled = false;
+        auto &ctrl = c.native.wizards->controllers[1];
+        ctrl.learned.fill(false);
+        ctrl.learned[54] = true;
+        ctrl.spellbook.enabled = true;
+        ctrl.spellbook.controlLimit = 10u;
+        ctrl.nextThink = 0u;
+        c.native.wizards->admission.profiles[1].known[54] = 1u;
+        c.native.wizards->admission.resource[1] = ctrl.maximumMana * 256u;
+        c.world.creatures[2].ai.visible[1] = 30;
+      });
+      std::optional<unsigned> subvLifetime;
+      for (int t = 0; t < 15; ++t) {
+        liveSubv.step();
+        const auto &ctrl = liveSubv.continuation().native.wizards->controllers[1];
+        if (ctrl.active && ctrl.active->spell == 54u &&
+            ctrl.active->expires > ctrl.active->started) {
+          subvLifetime = ctrl.active->expires - ctrl.active->started;
+          break;
+        }
+      }
+      require(subvLifetime.has_value() && *subvLifetime >= 15u && *subvLifetime <= 24u,
+              "Subversion (54) task lifetime must follow PE32 flightTime + 15, not 30-tick fallback");
+    }
+
+    // 9. Melee-locked wizard (behavior == 8 or 9, even with engaged == 0) must NOT run
+    //    stand-search A* expansions for walk-to-stand spells that execute() immediately aborts.
+    {
+      auto liveMelee = createLive(plainsProfile, 421u);
+      liveMelee.mutate([](cs::Continuation &c) {
+        auto &ctrl = c.native.wizards->controllers[1];
+        ctrl.learned.fill(false);
+        ctrl.learned[71] = true; // Fireball (requires LOS -> triggers stand search if clearShot == false)
+        c.native.wizards->admission.resource[1] = ctrl.maximumMana * 256u;
+        c.world.creatures[2].ai.visible[1] = 30;
+      });
+      int idleCost = 0;
+      auto idleCont = liveMelee.continuation();
+      idleCont.world.creatures[1].ai.behavior = 1u;
+      idleCont.world.creatures[1].ai.engaged = 0u;
+      const auto idlePlan = selectFullWizardTacticalPlan(
+          idleCont, plainsProfile, idleCont.native.wizards->controllers[1],
+          [](unsigned, unsigned, unsigned) { return 0; },
+          [](unsigned, unsigned) { return false; }, &idleCost);
+      for (unsigned meleeBeh : {8u, 9u}) {
+        int meleeCost = 0;
+        auto meleeCont = liveMelee.continuation();
+        meleeCont.world.creatures[1].ai.behavior = meleeBeh;
+        meleeCont.world.creatures[1].ai.engaged = 0u;
+        const auto meleePlan = selectFullWizardTacticalPlan(
+            meleeCont, plainsProfile, meleeCont.native.wizards->controllers[1],
+            [](unsigned, unsigned, unsigned) { return 0; },
+            [](unsigned, unsigned) { return false; }, &meleeCost);
+        require(!meleePlan.has_value(),
+                "Melee-locked wizard (behavior 8/9) with blocked LOS must not emit walk-to-stand Fireball");
+        require(meleeCost <= idleCost,
+                "Melee-locked wizard (behavior 8/9) must skip wasteful stand-search brainCostUnits");
+      }
+      require(idlePlan.has_value() || idleCost > 1,
+              "Idle wizard with blocked LOS should still probe stand search");
+    }
   }
 }
 

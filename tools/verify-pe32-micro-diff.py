@@ -3114,8 +3114,11 @@ def evaluate_level1_parity_invariants(trace: dict, checks: dict) -> dict:
     if checks.get("expectCorneliusHazardRecoilB11") and not corn_saw_b11:
         failures.append("Cornelius never entered b11 fire/hazard recoil")
     if "expectHermesSpawns" in checks:
+        snaps_by_tick = {
+            int(s["tick"]): s for s in snaps if isinstance(s, dict) and "tick" in s
+        }
         for req_tick, req_cell in checks["expectHermesSpawns"]:
-            snap = snaps.get(int(req_tick))
+            snap = snaps_by_tick.get(int(req_tick))
             hermes_list = [
                 a for a in (snap.get("creatures", []) if snap else [])
                 if int(a.get("pe32Species", a.get("species", -1))) == 27

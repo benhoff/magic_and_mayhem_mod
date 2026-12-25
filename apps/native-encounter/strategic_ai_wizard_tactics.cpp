@@ -290,7 +290,8 @@ WizardTacticalContext::WizardTacticalContext(
 
   wizardCanStepToStand =
       !wizard.block7c && !wizard.block71c && !wizard.block723 &&
-      !wizard.blockDE3 && !wizard.ai.engaged && wizard.ai.behavior != 3u;
+      !wizard.blockDE3 && !wizard.ai.engaged && wizard.ai.behavior != 3u &&
+      wizard.ai.behavior != 8u && wizard.ai.behavior != 9u;
   wizardMotionSpeed =
       wizard.ai.type < profile.native.types.size() &&
               profile.native.types[wizard.ai.type].scalar.type_3c > 0

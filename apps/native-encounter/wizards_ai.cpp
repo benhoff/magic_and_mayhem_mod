@@ -8,6 +8,7 @@
 #include "../command-session/native_wizards.hpp"
 #include <algorithm>
 #include <climits>
+#include <cmath>
 
 namespace mnm::encounter::detail {
 
@@ -169,12 +170,37 @@ int WizardFrame::computeFullTacticalPlanLifetime(
     // owner_campaign_bombardment.cpp (~20 ticks).
     return std::max(0, p.summonWait) + 20;
   }
+  if (p.spell == 54u || p.spell == 46u) {
+    // Exact Chaos.exe owner_campaign_control_spells.cpp:223 (installCampaignControlLifetime):
+    // Subversion (54): flightTime(stand, target) + 15;
+    // Gorgon Stare (46): flightTime(stand, target) + 8 + propagation (~18).
+    unsigned flightTicks = 1u;
+    if (p.target < c.world.creatures.size()) {
+      const auto &tgt = c.world.creatures[p.target];
+      const int spanX = std::max(1, c.world.dimensions.x * 32);
+      const int spanY = std::max(1, c.world.dimensions.y * 32);
+      const int dx = r::wrapped_difference(
+          r::normalize_coordinate(p.stand.x * 32 + 16, spanX),
+          r::normalize_coordinate(tgt.finePosition.x + int(tgt.aimXY), spanX),
+          spanX);
+      const int dy = r::wrapped_difference(
+          r::normalize_coordinate(p.stand.y * 32 + 16, spanY),
+          r::normalize_coordinate(tgt.finePosition.y + int(tgt.aimXY), spanY),
+          spanY);
+      const int dz = (p.stand.z * 16) - (tgt.finePosition.z + int(tgt.aimZ));
+      const double dist = std::sqrt(double(dx * dx + dy * dy + dz * dz));
+      const unsigned speed = 22u;
+      flightTicks = unsigned(dist / double(speed));
+    }
+    const unsigned baseDelay = (p.spell == 46u) ? 18u : 15u;
+    return std::max(0, p.summonWait) + int(flightTicks + baseDelay);
+  }
   if (p.spell == 62u || p.spell == 71u || p.spell == 72u || p.spell == 73u ||
       p.spell == 87u || p.spell == 89u) {
     const int dur = p.spell < s.spells.size() ? int(s.spells[p.spell].duration) : 16;
     return std::max(18, dur / 2 + 12) + std::max(0, p.summonWait);
   }
-  // Area / hazard / control / terrain / utility spells (owner_campaign_area.cpp: wait + 30).
+  // Area / hazard / terrain / utility spells (owner_campaign_area.cpp: wait + 30).
   return std::max(0, p.summonWait) + 30;
 }
 
