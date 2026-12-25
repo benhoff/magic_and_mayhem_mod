@@ -17,29 +17,203 @@
 namespace mnm::encounter {
 using namespace mission_detail;
 
+namespace {
+
+std::string toUpperAscii(std::string s) {
+  for (char &ch : s) {
+    if (ch >= 'a' && ch <= 'z')
+      ch = char(ch - 'a' + 'A');
+  }
+  return s;
+}
+
+void findScriptedCastStandCell(cs::Continuation &cont, const Profile &profile,
+                               unsigned actorSlot, unsigned spell,
+                               cs::model::Cell aimCell, unsigned rng,
+                               cs::model::Cell &standCell, int &travelTicks) {
+  const auto &wiz = cont.world.creatures[actorSlot];
+  const auto dims = cont.world.dimensions;
+  cs::NativeCreatureGeometry geom(cont, profile.native);
+  game::Pe32AiStandSearchInput sin;
+  sin.start = {wiz.ai.position.x, wiz.ai.position.y, wiz.ai.position.z};
+  sin.mapWidth = dims.x;
+  sin.mapHeight = dims.y;
+  sin.mapDepth = dims.z;
+  sin.maxExpansions = 80;
+  sin.maxRadiusTiles = 6;
+  sin.motionSpeed =
+      wiz.ai.type < profile.native.types.size() &&
+              profile.native.types[wiz.ai.type].scalar.type_3c > 0
+          ? int(profile.native.types[wiz.ai.type].scalar.type_3c)
+          : 720;
+  sin.wrapXY = false;
+  auto standRng = cs::model::seedRandom(
+      (actorSlot * 2654435761u) ^ (spell * 40503u) ^ cont.native.tick);
+  const auto res = game::pe32AiFindSpellCastStand(
+      sin,
+      [&](game::Pe32AiGridCell cand) {
+        const cs::model::Cell cCell{cand.x, cand.y, cand.z};
+        return unsigned(cs::model::creatureDistance(cCell, aimCell, dims)) <=
+               rng * 2u;
+      },
+      [&](game::Pe32AiGridCell from,
+          std::vector<game::Pe32AiStandNeighbor> &out) {
+        constexpr int kDirs[8][3] = {
+            {0, -1, 10}, {1, 0, 10}, {0, 1, 10}, {-1, 0, 10},
+            {1, -1, 14}, {1, 1, 14}, {-1, 1, 14}, {-1, -1, 14}};
+        const cs::model::Cell fc{from.x, from.y, from.z};
+        for (const auto &d : kDirs) {
+          const int nx = from.x + d[0], ny = from.y + d[1];
+          if (nx < 1 || nx >= dims.x - 1 || ny < 1 || ny >= dims.y - 1)
+            continue;
+          for (int dz : {0, 1, -1}) {
+            const int nz = from.z + dz;
+            if (nz < 1 || nz >= dims.z - 1)
+              continue;
+            const cs::model::Cell q{nx, ny, nz};
+            unsigned cat = 0u;
+            if (geom.move(wiz, fc, q, cat)) {
+              out.push_back({{nx, ny, nz}, d[2]});
+              break;
+            }
+          }
+        }
+      },
+      [&]() { return cs::model::nextRandom(standRng); });
+  if (res.found) {
+    standCell = cs::model::Cell{res.stand.x, res.stand.y, res.stand.z};
+    travelTicks = res.travelTicks;
+  }
+}
+
+void queueScriptedStandMoveAndResume(cs::Continuation &cont,
+                                     cs::model::OwnedCreatureCommands &commands,
+                                     unsigned actorSlot,
+                                     cs::model::Cell standCell) {
+  auto &wiz = cont.world.creatures[actorSlot];
+  const bool wasMoving = wiz.ai.behavior == 2u &&
+                         !(wiz.destination == wiz.ai.position) &&
+                         !(wiz.destination == standCell);
+  const cs::model::Cell prevDest = wiz.destination;
+  const bool wasAttacking = wiz.ai.behavior == 3u && wiz.ai.target >= 0;
+  const int prevTarget = wiz.ai.target;
+  commands.move(wiz, standCell);
+  if ((wasMoving || wasAttacking) && actorSlot < cont.execution.size()) {
+    auto &exec = cont.execution[actorSlot];
+    if (exec.orders.empty()) {
+      cs::model::CreatureOrder standLeg;
+      standLeg.kind = 2u;
+      standLeg.serial = exec.nextOrderSerial++;
+      standLeg.destination = standCell;
+      standLeg.referenceDestination = standCell;
+      cs::model::CreatureOrder resume;
+      resume.kind = wasMoving ? 2u : 3u;
+      resume.serial = exec.nextOrderSerial++;
+      if (wasMoving) {
+        resume.destination = prevDest;
+        resume.referenceDestination = prevDest;
+      } else {
+        resume.target = prevTarget;
+      }
+      exec.orders.push_back(standLeg);
+      exec.orders.push_back(resume);
+      exec.orderCursor = standLeg.serial;
+      exec.queuedCount = 2u;
+      exec.queuedFlag = 0u;
+    }
+  }
+}
+
+void installScriptedAiWizardPlan(cs::Continuation &cont,
+                                 cs::NativeWizardState &ws,
+                                 cs::NativeWizardController &ctrl,
+                                 unsigned spell, unsigned targetSlot,
+                                 cs::model::Cell standCell,
+                                 cs::model::Cell aimCell, int travelTicks,
+                                 std::optional<std::int32_t> rating) {
+  if (ctrl.active) {
+    ++ws.retirements;
+    ctrl.active.reset();
+    ctrl.executionComplete = false;
+  }
+  auto &serial = !ws.mixed ? ws.nextSerial
+                           : cont.native.ownerSources
+                                 ? cont.native.ownerSources->nextSerial
+                                 : cont.native.ownerPlanner->nextSerial;
+  const int life = std::max(30, travelTicks + 40);
+  const float prio =
+      rating ? std::clamp(float(*rating) / 100.0f, 0.0f, 1.0f) : 1.0f;
+  const auto installed =
+      cs::model::installOwnerTask(serial, int(ws.tick), life, prio, false, {});
+  if (ws.mixed)
+    ++ws.nextSerial;
+  cs::NativeWizardPlan plan;
+  plan.spell = spell;
+  plan.target = targetSlot;
+  plan.stand = standCell;
+  plan.aim = aimCell;
+  plan.score = prio;
+  plan.serial = installed.serial;
+  plan.started = unsigned(installed.task.started);
+  plan.expires = unsigned(installed.task.expires);
+  plan.summonWait = 0;
+  ctrl.active = plan;
+  ctrl.executionComplete = false;
+  ctrl.nextThink = ws.tick;
+}
+
+bool issueActorMoveOrder(cs::LiveSession &session,
+                         const MissionActorBinding &actor,
+                         cs::model::Cell stand) {
+  if (actor.owner == 0) {
+    game::CreatureIntent intent;
+    intent.actor = {actor.slot, actor.generation};
+    intent.kind = game::CreatureOrderKind::move;
+    intent.position = game::Point{stand.x, stand.y, stand.z};
+    try {
+      session.command(intent);
+      return true;
+    } catch (const std::invalid_argument &) {
+      return false;
+    }
+  }
+  bool issued = false;
+  session.mutateWithCommands([&](cs::Continuation &cont,
+                                 cs::model::OwnedCreatureCommands &commands) {
+    auto &a = cont.world.creatures.at(actor.slot);
+    if (isLiving(a)) {
+      commands.move(a, stand);
+      issued = true;
+    }
+  });
+  return issued;
+}
+
+} // namespace
+
+const MissionActorBinding *CampaignMissionSession::resolveScriptedCastTarget(
+    const game::ScenarioCommandAction &cmd,
+    const MissionActorBinding *actor) const {
+  const std::string targetMode = toUpperAscii(cmd.spellTarget);
+  if (!cmd.targetCharacter.empty())
+    return findActor(cmd.targetCharacter);
+  if (!cmd.spellTarget.empty() && targetMode != "CHARACTER" &&
+      targetMode != "LOCATION" && targetMode != "SELF" &&
+      targetMode != "WIZARD") {
+    return findActor(cmd.spellTarget);
+  }
+  if (targetMode == "SELF" || targetMode == "WIZARD")
+    return actor;
+  if (!cmd.destinationCharacter.empty())
+    return findActor(cmd.destinationCharacter);
+  return nullptr;
+}
+
 void CampaignMissionSession::applyScriptedWizardCast(
     const game::ScenarioCommandAction &cmd, const MissionActorBinding *actor) {
   const auto &c = session_.continuation();
   const unsigned spell = static_cast<unsigned>(*cmd.spellToCast);
-  auto upperAscii = [](std::string s) {
-    for (char &ch : s)
-      if (ch >= 'a' && ch <= 'z')
-        ch = char(ch - 'a' + 'A');
-    return s;
-  };
-  const std::string targetMode = upperAscii(cmd.spellTarget);
-  const MissionActorBinding *resolvedTarget = nullptr;
-  if (!cmd.targetCharacter.empty()) {
-    resolvedTarget = findActor(cmd.targetCharacter);
-  } else if (!cmd.spellTarget.empty() && targetMode != "CHARACTER" &&
-             targetMode != "LOCATION" && targetMode != "SELF" &&
-             targetMode != "WIZARD") {
-    resolvedTarget = findActor(cmd.spellTarget);
-  } else if (targetMode == "SELF" || targetMode == "WIZARD") {
-    resolvedTarget = actor;
-  } else if (!cmd.destinationCharacter.empty()) {
-    resolvedTarget = findActor(cmd.destinationCharacter);
-  }
+  const MissionActorBinding *resolvedTarget = resolveScriptedCastTarget(cmd, actor);
 
   if (actor->owner == 0) {
     game::CreatureIntent intent;
@@ -131,120 +305,13 @@ void CampaignMissionSession::applyScriptedWizardCast(
             rng * 2u;
     if ((needsMove || needsGroundMove) &&
         !wiz.block7c && !wiz.block71c && !wiz.block723 && !wiz.blockDE3) {
-      cs::NativeCreatureGeometry geom(cont, profile_.native);
-      game::Pe32AiStandSearchInput sin;
-      sin.start = {wiz.ai.position.x, wiz.ai.position.y, wiz.ai.position.z};
-      sin.mapWidth = dims.x;
-      sin.mapHeight = dims.y;
-      sin.mapDepth = dims.z;
-      sin.maxExpansions = 80;
-      sin.maxRadiusTiles = 6;
-      sin.motionSpeed =
-          wiz.ai.type < profile_.native.types.size() &&
-                  profile_.native.types[wiz.ai.type].scalar.type_3c > 0
-              ? int(profile_.native.types[wiz.ai.type].scalar.type_3c)
-              : 720;
-      sin.wrapXY = false;
-      auto standRng = cs::model::seedRandom(
-          (actor->slot * 2654435761u) ^ (spell * 40503u) ^ cont.native.tick);
-      const auto res = game::pe32AiFindSpellCastStand(
-          sin,
-          [&](game::Pe32AiGridCell cand) {
-            const cs::model::Cell cCell{cand.x, cand.y, cand.z};
-            return unsigned(cs::model::creatureDistance(cCell, aimCell, dims)) <=
-                   rng * 2u;
-          },
-          [&](game::Pe32AiGridCell from,
-              std::vector<game::Pe32AiStandNeighbor> &out) {
-            constexpr int kDirs[8][3] = {
-                {0, -1, 10}, {1, 0, 10}, {0, 1, 10}, {-1, 0, 10},
-                {1, -1, 14}, {1, 1, 14}, {-1, 1, 14}, {-1, -1, 14}};
-            const cs::model::Cell fc{from.x, from.y, from.z};
-            for (const auto &d : kDirs) {
-              const int nx = from.x + d[0], ny = from.y + d[1];
-              if (nx < 1 || nx >= dims.x - 1 || ny < 1 || ny >= dims.y - 1)
-                continue;
-              for (int dz : {0, 1, -1}) {
-                const int nz = from.z + dz;
-                if (nz < 1 || nz >= dims.z - 1)
-                  continue;
-                const cs::model::Cell q{nx, ny, nz};
-                unsigned cat = 0u;
-                if (geom.move(wiz, fc, q, cat)) {
-                  out.push_back({{nx, ny, nz}, d[2]});
-                  break;
-                }
-              }
-            }
-          },
-          [&]() { return cs::model::nextRandom(standRng); });
-      if (res.found) {
-        standCell = cs::model::Cell{res.stand.x, res.stand.y, res.stand.z};
-        travelTicks = res.travelTicks;
-      }
+      findScriptedCastStandCell(cont, profile_, actor->slot, spell, aimCell,
+                                rng, standCell, travelTicks);
     }
-    if (!(standCell == wiz.ai.position)) {
-      const bool wasMoving = wiz.ai.behavior == 2u &&
-                             !(wiz.destination == wiz.ai.position) &&
-                             !(wiz.destination == standCell);
-      const cs::model::Cell prevDest = wiz.destination;
-      const bool wasAttacking = wiz.ai.behavior == 3u && wiz.ai.target >= 0;
-      const int prevTarget = wiz.ai.target;
-      commands.move(wiz, standCell);
-      if ((wasMoving || wasAttacking) && actor->slot < cont.execution.size()) {
-        auto &exec = cont.execution[actor->slot];
-        if (exec.orders.empty()) {
-          cs::model::CreatureOrder standLeg;
-          standLeg.kind = 2u;
-          standLeg.serial = exec.nextOrderSerial++;
-          standLeg.destination = standCell;
-          standLeg.referenceDestination = standCell;
-          cs::model::CreatureOrder resume;
-          resume.kind = wasMoving ? 2u : 3u;
-          resume.serial = exec.nextOrderSerial++;
-          if (wasMoving) {
-            resume.destination = prevDest;
-            resume.referenceDestination = prevDest;
-          } else {
-            resume.target = prevTarget;
-          }
-          exec.orders.push_back(standLeg);
-          exec.orders.push_back(resume);
-          exec.orderCursor = standLeg.serial;
-          exec.queuedCount = 2u;
-          exec.queuedFlag = 0u;
-        }
-      }
-    }
-    if (ctrl->active) {
-      ++ws.retirements;
-      ctrl->active.reset();
-      ctrl->executionComplete = false;
-    }
-    auto &serial = !ws.mixed ? ws.nextSerial
-                             : cont.native.ownerSources
-                                   ? cont.native.ownerSources->nextSerial
-                                   : cont.native.ownerPlanner->nextSerial;
-    const int life = std::max(30, travelTicks + 40);
-    const float prio =
-        cmd.rating ? std::clamp(float(*cmd.rating) / 100.0f, 0.0f, 1.0f) : 1.0f;
-    const auto installed = cs::model::installOwnerTask(
-        serial, int(ws.tick), life, prio, false, {});
-    if (ws.mixed)
-      ++ws.nextSerial;
-    cs::NativeWizardPlan plan;
-    plan.spell = spell;
-    plan.target = targetSlot;
-    plan.stand = standCell;
-    plan.aim = aimCell;
-    plan.score = prio;
-    plan.serial = installed.serial;
-    plan.started = unsigned(installed.task.started);
-    plan.expires = unsigned(installed.task.expires);
-    plan.summonWait = 0;
-    ctrl->active = plan;
-    ctrl->executionComplete = false;
-    ctrl->nextThink = ws.tick;
+    if (!(standCell == wiz.ai.position))
+      queueScriptedStandMoveAndResume(cont, commands, actor->slot, standCell);
+    installScriptedAiWizardPlan(cont, ws, *ctrl, spell, targetSlot, standCell,
+                                aimCell, travelTicks, cmd.rating);
     installedScriptCast = true;
   });
   if (installedScriptCast)
@@ -537,30 +604,9 @@ void CampaignMissionSession::advancePendingInteractions() {
   pendingInteractions_ = std::move(nextQueue);
 }
 
-void CampaignMissionSession::applyCommand(const game::ScenarioCommandAction &cmd) {
-  auto *actor = findActorMutable(cmd.commandCharacter);
-  if (!actor || actor->exited)
-    return;
-  const auto &c = session_.continuation();
-  if (actor->slot >= c.world.creatures.size() || !isLiving(c.world.creatures[actor->slot]))
-    return;
-
-  auto upperAscii = [](std::string s) {
-    for (char &ch : s)
-      if (ch >= 'a' && ch <= 'z')
-        ch = char(ch - 'a' + 'A');
-    return s;
-  };
-  const std::string destTypeUpper = upperAscii(cmd.destinationType);
-
-  if (cmd.spellToCast && *cmd.spellToCast > 0 && actor->isWizard) {
-    applyScriptedWizardCast(cmd, actor);
-    return;
-  }
-
-  game::CreatureIntent intent;
-  intent.actor = {actor->slot, actor->generation};
-
+bool CampaignMissionSession::applyArtefactInteractionCommand(
+    const game::ScenarioCommandAction &cmd, const MissionActorBinding *actor,
+    const std::string &destTypeUpper) {
   // Exact PE32 Kind-5 scripted artefact interactions (owner_campaign_interaction.cpp /
   // 0x004408e0..0x00442040): GiveArtefact (CelticScript4/6, GreekScript8/9,
   // MedievalScript5/13/14), DropArtefact with DestinationType/CommandArtefact
@@ -582,167 +628,166 @@ void CampaignMissionSession::applyCommand(const game::ScenarioCommandAction &cmd
       destTypeUpper == "ARTEFACT" || cmd.destinationArtefact.has_value();
   const bool isKind5Drop =
       cmd.dropArtefact && (!destTypeUpper.empty() || cmd.commandArtefact.has_value());
-  if (cmd.giveArtefact || isKind5Drop || isArtefactPickup) {
-    const auto &curActor = c.world.creatures[actor->slot];
-    const auto dims = c.world.dimensions;
-    MissionPendingInteraction pi;
-    pi.actorName = actor->name;
-    pi.remainingTicks = 300;
-    pi.arrivalRange = 10;
+  if (!cmd.giveArtefact && !isKind5Drop && !isArtefactPickup)
+    return false;
 
-    if (cmd.giveArtefact) {
-      pi.actionKind = MissionInteractionActionKind::giveArtefact;
+  const auto &c = session_.continuation();
+  const auto &curActor = c.world.creatures[actor->slot];
+  const auto dims = c.world.dimensions;
+  MissionPendingInteraction pi;
+  pi.actorName = actor->name;
+  pi.remainingTicks = 300;
+  pi.arrivalRange = 10;
+
+  if (cmd.giveArtefact) {
+    pi.actionKind = MissionInteractionActionKind::giveArtefact;
+    pi.targetActorName =
+        !cmd.destinationCharacter.empty() ? cmd.destinationCharacter : cmd.targetCharacter;
+    pi.artefactId = cmd.commandArtefact
+                        ? *cmd.commandArtefact
+                        : (!actor->artefacts.empty() ? actor->artefacts.back() : -1);
+    if (const auto *rec = findActor(pi.targetActorName);
+        rec && !rec->exited && rec->slot < c.world.creatures.size() &&
+        isLiving(c.world.creatures[rec->slot])) {
+      pi.destination = c.world.creatures[rec->slot].ai.position;
+      pi.hasDestination = true;
+    } else if (cmd.resolvedDestination) {
+      pi.destination =
+          config_.coordTransform.toArena(*cmd.resolvedDestination, dims.z);
+      pi.hasDestination = true;
+    }
+  } else if (cmd.dropArtefact) {
+    pi.actionKind = MissionInteractionActionKind::dropArtefact;
+    pi.artefactId = cmd.commandArtefact
+                        ? *cmd.commandArtefact
+                        : (!actor->artefacts.empty() ? actor->artefacts.back() : -1);
+    if (destTypeUpper == "CHARACTER" || !cmd.destinationCharacter.empty()) {
       pi.targetActorName =
           !cmd.destinationCharacter.empty() ? cmd.destinationCharacter : cmd.targetCharacter;
-      pi.artefactId = cmd.commandArtefact
-                          ? *cmd.commandArtefact
-                          : (!actor->artefacts.empty() ? actor->artefacts.back() : -1);
       if (const auto *rec = findActor(pi.targetActorName);
           rec && !rec->exited && rec->slot < c.world.creatures.size() &&
           isLiving(c.world.creatures[rec->slot])) {
         pi.destination = c.world.creatures[rec->slot].ai.position;
         pi.hasDestination = true;
-      } else if (cmd.resolvedDestination) {
-        pi.destination =
-            config_.coordTransform.toArena(*cmd.resolvedDestination, dims.z);
-        pi.hasDestination = true;
       }
-    } else if (cmd.dropArtefact) {
-      pi.actionKind = MissionInteractionActionKind::dropArtefact;
-      pi.artefactId = cmd.commandArtefact
-                          ? *cmd.commandArtefact
-                          : (!actor->artefacts.empty() ? actor->artefacts.back() : -1);
-      if (destTypeUpper == "CHARACTER" || !cmd.destinationCharacter.empty()) {
-        pi.targetActorName =
-            !cmd.destinationCharacter.empty() ? cmd.destinationCharacter : cmd.targetCharacter;
-        if (const auto *rec = findActor(pi.targetActorName);
-            rec && !rec->exited && rec->slot < c.world.creatures.size() &&
-            isLiving(c.world.creatures[rec->slot])) {
-          pi.destination = c.world.creatures[rec->slot].ai.position;
-          pi.hasDestination = true;
-        }
-      } else if (destTypeUpper == "MESSAGE" || destTypeUpper == "EFFECT_3E") {
-        // Exact Chaos.exe 0x00440b01 case 5 (CampaignInteractionGoal::message):
-        // Queries active effects for an active EffectType 0x3e (62) position.
-        if (c.native.wizards) {
-          for (const auto &ef : c.native.wizards->effects) {
-            if (!ef.active)
-              continue;
-            if (ef.projectile.type == 0x3eu ||
-                (ef.extended && ef.spell == 62u)) {
-              pi.destination =
-                  ef.extended ? ef.extended->aim
-                              : cs::model::Cell{int(ef.placement.position[0]),
-                                                int(ef.placement.position[1]),
-                                                int(ef.placement.position[2])};
-              pi.hasDestination = true;
-              break;
-            }
+    } else if (destTypeUpper == "MESSAGE" || destTypeUpper == "EFFECT_3E") {
+      // Exact Chaos.exe 0x00440b01 case 5 (CampaignInteractionGoal::message):
+      // Queries active effects for an active EffectType 0x3e (62) position.
+      if (c.native.wizards) {
+        for (const auto &ef : c.native.wizards->effects) {
+          if (!ef.active)
+            continue;
+          if (ef.projectile.type == 0x3eu ||
+              (ef.extended && ef.spell == 62u)) {
+            pi.destination =
+                ef.extended ? ef.extended->aim
+                            : cs::model::Cell{int(ef.placement.position[0]),
+                                              int(ef.placement.position[1]),
+                                              int(ef.placement.position[2])};
+            pi.hasDestination = true;
+            break;
           }
         }
-      } else if (cmd.resolvedDestination) {
-        pi.destination =
-            config_.coordTransform.toArena(*cmd.resolvedDestination, dims.z);
+      }
+    } else if (cmd.resolvedDestination) {
+      pi.destination =
+          config_.coordTransform.toArena(*cmd.resolvedDestination, dims.z);
+      pi.hasDestination = true;
+    }
+  } else {
+    pi.actionKind = MissionInteractionActionKind::pickupArtefact;
+    pi.artefactId = cmd.destinationArtefact.value_or(-1);
+    const int maxRangeOct =
+        cmd.rangeToArtefact ? (*cmd.rangeToArtefact * 2) : INT32_MAX;
+    int bestDist = INT32_MAX;
+    for (const auto &obj : c.native.worldObjects) {
+      if (!obj.active || obj.category == cs::NativeWorldObjectKind::destructible)
+        continue;
+      if (pi.artefactId >= 0 &&
+          static_cast<std::int32_t>(obj.objectType) != pi.artefactId)
+        continue;
+      const int d = cs::model::creatureDistance(curActor.ai.position, obj.position, dims);
+      if (d <= maxRangeOct && d < bestDist) {
+        bestDist = d;
+        pi.worldObjectId = obj.id;
+        pi.artefactId = static_cast<std::int32_t>(obj.objectType);
+        pi.destination = obj.position;
         pi.hasDestination = true;
       }
-    } else {
-      pi.actionKind = MissionInteractionActionKind::pickupArtefact;
-      pi.artefactId = cmd.destinationArtefact.value_or(-1);
-      const int maxRangeOct =
-          cmd.rangeToArtefact ? (*cmd.rangeToArtefact * 2) : INT32_MAX;
-      int bestDist = INT32_MAX;
-      for (const auto &obj : c.native.worldObjects) {
-        if (!obj.active || obj.category == cs::NativeWorldObjectKind::destructible)
-          continue;
-        if (pi.artefactId >= 0 &&
-            static_cast<std::int32_t>(obj.objectType) != pi.artefactId)
-          continue;
-        const int d = cs::model::creatureDistance(curActor.ai.position, obj.position, dims);
-        if (d <= maxRangeOct && d < bestDist) {
-          bestDist = d;
-          pi.worldObjectId = obj.id;
-          pi.artefactId = static_cast<std::int32_t>(obj.objectType);
-          pi.destination = obj.position;
-          pi.hasDestination = true;
-        }
-      }
-      if (!pi.hasDestination)
-        return;
     }
-
-    const int octDist =
-        pi.hasDestination
-            ? cs::model::creatureDistance(curActor.ai.position, pi.destination, dims)
-            : 0;
-    const int immediateThreshold =
-        !pi.targetActorName.empty() ? pi.arrivalRange : 4;
-    if (!pi.hasDestination || octDist < immediateThreshold) {
-      if (executeInteractionAction(pi))
-        ++stats_.commandsIssued;
-      return;
-    }
-
-    // Replace any stale pending interaction for the same actor and begin travel.
-    pendingInteractions_.erase(
-        std::remove_if(pendingInteractions_.begin(), pendingInteractions_.end(),
-                       [&](const MissionPendingInteraction &existing) {
-                         return eqIgnoreCase(existing.actorName, actor->name);
-                       }),
-        pendingInteractions_.end());
-    if (const auto stand =
-            findLegalStandNear(c, curActor, pi.destination, curActor.ai.flying != 0)) {
-      pi.destination = *stand;
-      if (actor->owner == 0) {
-        intent.kind = game::CreatureOrderKind::move;
-        intent.position = game::Point{stand->x, stand->y, stand->z};
-        try {
-          session_.command(intent);
-        } catch (const std::invalid_argument &) {
-        }
-      } else {
-        session_.mutateWithCommands([&](cs::Continuation &cont,
-                                        cs::model::OwnedCreatureCommands &commands) {
-          auto &a = cont.world.creatures.at(actor->slot);
-          if (isLiving(a))
-            commands.move(a, *stand);
-        });
-      }
-    }
-    pendingInteractions_.push_back(std::move(pi));
-    ++stats_.commandsIssued;
-    return;
+    if (!pi.hasDestination)
+      return true;
   }
 
-  if (!cmd.targetCharacter.empty()) {
-    if (const auto *tgt = findActor(cmd.targetCharacter);
-        tgt && !tgt->exited && tgt->slot < c.world.creatures.size() &&
-        isLiving(c.world.creatures[tgt->slot])) {
-      if (actor->owner == 0) {
-        intent.kind = game::CreatureOrderKind::attack;
-        intent.target = game::Handle{tgt->slot, tgt->generation};
-        try {
-          session_.command(intent);
-          ++stats_.commandsIssued;
-        } catch (const std::invalid_argument &) {
-        }
-      } else {
-        bool issued = false;
-        session_.mutateWithCommands([&](cs::Continuation &cont,
-                                        cs::model::OwnedCreatureCommands &commands) {
-          auto &a = cont.world.creatures.at(actor->slot);
-          if (isLiving(a) && tgt->slot < cont.world.creatures.size() &&
-              isLiving(cont.world.creatures[tgt->slot])) {
-            commands.target(a, static_cast<std::int32_t>(tgt->slot));
-            issued = true;
-          }
-        });
-        if (issued)
-          ++stats_.commandsIssued;
-      }
-      return;
-    }
+  const int octDist =
+      pi.hasDestination
+          ? cs::model::creatureDistance(curActor.ai.position, pi.destination, dims)
+          : 0;
+  const int immediateThreshold = !pi.targetActorName.empty() ? pi.arrivalRange : 4;
+  if (!pi.hasDestination || octDist < immediateThreshold) {
+    if (executeInteractionAction(pi))
+      ++stats_.commandsIssued;
+    return true;
   }
 
+  // Replace any stale pending interaction for the same actor and begin travel.
+  pendingInteractions_.erase(
+      std::remove_if(pendingInteractions_.begin(), pendingInteractions_.end(),
+                     [&](const MissionPendingInteraction &existing) {
+                       return eqIgnoreCase(existing.actorName, actor->name);
+                     }),
+      pendingInteractions_.end());
+  if (const auto stand =
+          findLegalStandNear(c, curActor, pi.destination, curActor.ai.flying != 0)) {
+    pi.destination = *stand;
+    (void)issueActorMoveOrder(session_, *actor, *stand);
+  }
+  pendingInteractions_.push_back(std::move(pi));
+  ++stats_.commandsIssued;
+  return true;
+}
+
+bool CampaignMissionSession::applyAttackCommand(
+    const game::ScenarioCommandAction &cmd, const MissionActorBinding *actor) {
+  if (cmd.targetCharacter.empty())
+    return false;
+  const auto &c = session_.continuation();
+  const auto *tgt = findActor(cmd.targetCharacter);
+  if (!tgt || tgt->exited || tgt->slot >= c.world.creatures.size() ||
+      !isLiving(c.world.creatures[tgt->slot])) {
+    return false;
+  }
+  if (actor->owner == 0) {
+    game::CreatureIntent intent;
+    intent.actor = {actor->slot, actor->generation};
+    intent.kind = game::CreatureOrderKind::attack;
+    intent.target = game::Handle{tgt->slot, tgt->generation};
+    try {
+      session_.command(intent);
+      ++stats_.commandsIssued;
+    } catch (const std::invalid_argument &) {
+    }
+  } else {
+    bool issued = false;
+    session_.mutateWithCommands([&](cs::Continuation &cont,
+                                    cs::model::OwnedCreatureCommands &commands) {
+      auto &a = cont.world.creatures.at(actor->slot);
+      if (isLiving(a) && tgt->slot < cont.world.creatures.size() &&
+          isLiving(cont.world.creatures[tgt->slot])) {
+        commands.target(a, static_cast<std::int32_t>(tgt->slot));
+        issued = true;
+      }
+    });
+    if (issued)
+      ++stats_.commandsIssued;
+  }
+  return true;
+}
+
+void CampaignMissionSession::applyMoveCommand(
+    const game::ScenarioCommandAction &cmd, const MissionActorBinding *actor,
+    const std::string &destTypeUpper) {
+  const auto &c = session_.continuation();
   std::optional<game::Point> destScript = cmd.resolvedDestination;
   if (!destScript && destTypeUpper == "PORTAL" && !portals_.empty()) {
     // Exact Chaos.exe DestinationType = PORTAL (5, ValidateEvent 0x005613be):
@@ -763,46 +808,45 @@ void CampaignMissionSession::applyCommand(const game::ScenarioCommandAction &cmd
     if (const auto *destActor = findActor(cmd.destinationCharacter))
       destScript = destActor->lastScriptPosition;
   }
-  if (destScript) {
-    const auto arenaGoal = config_.coordTransform.toArena(*destScript, c.world.dimensions.z);
-    // For LOCATION move commands (e.g. Celtic R4 EVENT_61 C4ALLFaun -> CV0 PoP),
-    // target the exact authored destination cell even if another friendly creature
-    // currently occupies it so the movement engine naturally displaces them.
-    std::optional<cs::model::Cell> stand;
-    if (destTypeUpper == "LOCATION" &&
-        arenaGoal.x >= 0 && arenaGoal.x < c.world.dimensions.x &&
-        arenaGoal.y >= 0 && arenaGoal.y < c.world.dimensions.y &&
-        arenaGoal.z >= 0 && arenaGoal.z < c.world.dimensions.z) {
-      stand = arenaGoal;
-    }
-    if (!stand) {
-      stand = findLegalStandNear(c, c.world.creatures[actor->slot], arenaGoal,
-                                 c.world.creatures[actor->slot].ai.flying != 0);
-    }
-    if (stand) {
-      if (actor->owner == 0) {
-        intent.kind = game::CreatureOrderKind::move;
-        intent.position = game::Point{stand->x, stand->y, stand->z};
-        try {
-          session_.command(intent);
-          ++stats_.commandsIssued;
-        } catch (const std::invalid_argument &) {
-        }
-      } else {
-        bool issued = false;
-        session_.mutateWithCommands([&](cs::Continuation &cont,
-                                        cs::model::OwnedCreatureCommands &commands) {
-          auto &a = cont.world.creatures.at(actor->slot);
-          if (isLiving(a)) {
-            commands.move(a, *stand);
-            issued = true;
-          }
-        });
-        if (issued)
-          ++stats_.commandsIssued;
-      }
-    }
+  if (!destScript)
+    return;
+  const auto arenaGoal = config_.coordTransform.toArena(*destScript, c.world.dimensions.z);
+  // For LOCATION move commands (e.g. Celtic R4 EVENT_61 C4ALLFaun -> CV0 PoP),
+  // target the exact authored destination cell even if another friendly creature
+  // currently occupies it so the movement engine naturally displaces them.
+  std::optional<cs::model::Cell> stand;
+  if (destTypeUpper == "LOCATION" &&
+      arenaGoal.x >= 0 && arenaGoal.x < c.world.dimensions.x &&
+      arenaGoal.y >= 0 && arenaGoal.y < c.world.dimensions.y &&
+      arenaGoal.z >= 0 && arenaGoal.z < c.world.dimensions.z) {
+    stand = arenaGoal;
   }
+  if (!stand) {
+    stand = findLegalStandNear(c, c.world.creatures[actor->slot], arenaGoal,
+                               c.world.creatures[actor->slot].ai.flying != 0);
+  }
+  if (stand && issueActorMoveOrder(session_, *actor, *stand))
+    ++stats_.commandsIssued;
+}
+
+void CampaignMissionSession::applyCommand(const game::ScenarioCommandAction &cmd) {
+  auto *actor = findActorMutable(cmd.commandCharacter);
+  if (!actor || actor->exited)
+    return;
+  const auto &c = session_.continuation();
+  if (actor->slot >= c.world.creatures.size() || !isLiving(c.world.creatures[actor->slot]))
+    return;
+
+  const std::string destTypeUpper = toUpperAscii(cmd.destinationType);
+  if (cmd.spellToCast && *cmd.spellToCast > 0 && actor->isWizard) {
+    applyScriptedWizardCast(cmd, actor);
+    return;
+  }
+  if (applyArtefactInteractionCommand(cmd, actor, destTypeUpper))
+    return;
+  if (applyAttackCommand(cmd, actor))
+    return;
+  applyMoveCommand(cmd, actor, destTypeUpper);
 }
 
 void CampaignMissionSession::applyDiplomacy(const game::ScenarioDiplomacyAction &dip) {

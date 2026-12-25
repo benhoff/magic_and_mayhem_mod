@@ -441,8 +441,19 @@ private:
                              std::optional<unsigned> targetActorSlot,
                              cs::model::Cell targetCell);
   void applyCommand(const game::ScenarioCommandAction &cmd);
+  const MissionActorBinding *resolveScriptedCastTarget(
+      const game::ScenarioCommandAction &cmd,
+      const MissionActorBinding *actor) const;
   void applyScriptedWizardCast(const game::ScenarioCommandAction &cmd,
                                const MissionActorBinding *actor);
+  bool applyArtefactInteractionCommand(const game::ScenarioCommandAction &cmd,
+                                       const MissionActorBinding *actor,
+                                       const std::string &destTypeUpper);
+  bool applyAttackCommand(const game::ScenarioCommandAction &cmd,
+                          const MissionActorBinding *actor);
+  void applyMoveCommand(const game::ScenarioCommandAction &cmd,
+                        const MissionActorBinding *actor,
+                        const std::string &destTypeUpper);
   void applyDiplomacy(const game::ScenarioDiplomacyAction &dip);
   void applyExperience(const game::ScenarioExperienceAction &xp);
   void applyPortal(std::uint32_t eventId, const game::ScenarioPortalAction &portal);
