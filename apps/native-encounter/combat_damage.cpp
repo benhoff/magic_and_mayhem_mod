@@ -147,6 +147,8 @@ void Combat::remove(m::AutonomousCreature &a) {
       mt.flight809 = 0u;
       if (a.animationKind == 2u || a.animationKind == 3u)
         a.animationKind = 0u;
+      clearActiveTargetedSpellEffects(c, a.ai.slot, 78u);
+      clearActiveTargetedSpellEffects(c, a.ai.slot, 84u);
       a.ai.flying = 0u;
       a.flag104 = 0u;
     }

@@ -2932,14 +2932,8 @@ void placeActorAtCell(command_session::Continuation &c,
                       command_session::model::Cell cell) {
   auto &a = c.world.creatures.at(slot);
   command_session::NativeCreatureGeometry geom(c, profile);
-  if (a.ai.active) {
-    geom.reserve(a, a.ai.position, false);
-    if (a.ai.motion && slot < c.actions.segments.size()) {
-      const auto &seg = c.actions.segments[slot];
-      if (seg.cursor < seg.count)
-        geom.reserve(a, seg.route.at(seg.cursor).position, false);
-    }
-  }
+  if (a.ai.active)
+    encounter::unreserveOwnedActorOccupancy(c, profile, a);
   a.ai.position = cell;
   a.destination = cell;
   a.ai.home = cell;

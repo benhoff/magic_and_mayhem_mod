@@ -705,12 +705,7 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
             // while preserving clean motion/marker/chosenDestination reset.
             if (!performTeleport(c, profile_, commands, *targetActorSlot, dest, false)) {
               cs::NativeCreatureGeometry geom(c, profile_.native);
-              geom.reserve(actor, actor.ai.position, false);
-              if (actor.ai.motion && *targetActorSlot < c.actions.segments.size()) {
-                const auto &seg = c.actions.segments[*targetActorSlot];
-                if (seg.cursor < seg.count)
-                  geom.reserve(actor, seg.route.at(seg.cursor).position, false);
-              }
+              unreserveOwnedActorOccupancy(c, profile_, actor);
               if (const auto stand = findLegalStandNear(c, actor, dest, actor.ai.flying != 0))
                 dest = *stand;
               actor.ai.motion = false;

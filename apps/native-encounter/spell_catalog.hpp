@@ -315,8 +315,31 @@ inline bool isPe32EffectSlotBusy(const cs::Continuation &c, unsigned slot) {
 // Release only occupancy footprints actually owned by `a` (checked via base-cell
 // occupant == a.ai.slot + 1) so unreserving a moving or already-vacated 2x2
 // creature never clobbers another actor's y == 1 cells (Chaos.exe 0x0050951b).
-void unreserveOwnedActorOccupancy(cs::Continuation &c, const Profile &profile,
-                                  const cs::model::AutonomousCreature &a);
+// Returns the first footprint cell that was actually released (segPos first,
+// else a.ai.position), or std::nullopt if `a` owned neither cell.
+std::optional<cs::model::Cell> unreserveOwnedActorOccupancy(
+    cs::Continuation &c, const cs::NativeCreatureProfile &nativeProfile,
+    const cs::model::AutonomousCreature &a);
+std::optional<cs::model::Cell> unreserveOwnedActorOccupancy(
+    cs::Continuation &c, const Profile &profile,
+    const cs::model::AutonomousCreature &a);
+
+// Deactivate any active targeted wizard spell effects (`ef.spell == spellId`)
+// attached to `targetSlot` so torn-down equip effects (e.g. ET 52 Scythian Bow
+// 78, ET 30 Ornithopter 84) do not leak EffectManager slots until expiry.
+inline void clearActiveTargetedSpellEffects(cs::Continuation &c,
+                                            unsigned targetSlot,
+                                            unsigned spellId) {
+  if (!c.native.wizards)
+    return;
+  for (auto &ef : c.native.wizards->effects) {
+    if (ef.active && ef.spell == spellId && ef.extended &&
+        ef.extended->target == targetSlot) {
+      ef.active = false;
+      ef.extended.reset();
+    }
+  }
+}
 
 // Advance all active extended effects and secondary status expirations by 1 tick.
 void advanceExtendedWizardEffects(

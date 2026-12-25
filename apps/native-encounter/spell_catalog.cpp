@@ -602,11 +602,12 @@ void tickTerrainEditEffect(cs::Continuation &c, const Profile &profile,
 
 } // namespace
 
-void unreserveOwnedActorOccupancy(cs::Continuation &c, const Profile &profile,
-                                  const cs::model::AutonomousCreature &a) {
+std::optional<cs::model::Cell> unreserveOwnedActorOccupancy(
+    cs::Continuation &c, const cs::NativeCreatureProfile &nativeProfile,
+    const cs::model::AutonomousCreature &a) {
   const auto dims = c.world.dimensions;
   if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0 || c.native.cells.empty())
-    return;
+    return std::nullopt;
   auto ownsCell = [&](m::Cell p) -> bool {
     if (p.z < 0 || p.z >= dims.z)
       return false;
@@ -619,7 +620,8 @@ void unreserveOwnedActorOccupancy(cs::Continuation &c, const Profile &profile,
     return idx < c.native.cells.size() &&
            c.native.cells[idx].occupant == std::uint16_t(a.ai.slot + 1u);
   };
-  cs::NativeCreatureGeometry geom(c, profile.native);
+  cs::NativeCreatureGeometry geom(c, nativeProfile);
+  std::optional<m::Cell> released;
   // Release mid-segment destination footprint FIRST: for a 2x2 creature moving
   // 1 tile North (dy = -1), segPos's y == 1 row overlaps a.ai.position while its
   // stale a.ai.position y == 1 row may already belong to another actor.
@@ -627,12 +629,24 @@ void unreserveOwnedActorOccupancy(cs::Continuation &c, const Profile &profile,
     const auto &seg = c.actions.segments[a.ai.slot];
     if (seg.cursor < seg.count && seg.cursor < seg.route.size()) {
       const auto segPos = seg.route[seg.cursor].position;
-      if (ownsCell(segPos))
+      if (ownsCell(segPos)) {
         geom.reserve(a, segPos, false);
+        released = segPos;
+      }
     }
   }
-  if (ownsCell(a.ai.position))
+  if (ownsCell(a.ai.position)) {
     geom.reserve(a, a.ai.position, false);
+    if (!released)
+      released = a.ai.position;
+  }
+  return released;
+}
+
+std::optional<cs::model::Cell> unreserveOwnedActorOccupancy(
+    cs::Continuation &c, const Profile &profile,
+    const cs::model::AutonomousCreature &a) {
+  return unreserveOwnedActorOccupancy(c, profile.native, a);
 }
 
 void advanceExtendedWizardEffects(

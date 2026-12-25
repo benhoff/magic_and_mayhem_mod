@@ -106,6 +106,7 @@ void applyDisenchantImpl(cs::Continuation &c, const Profile &profile,
     clearU(maint.status8d5);
     clearU(maint.status744);
     clearU(maint.status114);
+    const bool hadOrnithopter = (maint.flight809 > 0u || a.animationKind == 3u);
     clearU(maint.flight110);
     clearU(maint.flight809);
     clearU(maint.status819);
@@ -161,6 +162,8 @@ void applyDisenchantImpl(cs::Continuation &c, const Profile &profile,
       a.animationKind = 0u;
       stripped = true;
     }
+    if (hadOrnithopter)
+      clearActiveTargetedSpellEffects(c, slot, 84u);
     // Banish Illusions (creatures with finite lifespan or Chaos.exe +0x7c illusion flag).
     if ((maint.lifespan > 0 || a.block7c != 0u) && !m::isWizardKind(a.ai.kind)) {
       maint.lifespan = 0;

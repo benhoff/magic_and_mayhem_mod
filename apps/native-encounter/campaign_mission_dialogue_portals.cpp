@@ -28,7 +28,7 @@ bool isPlannerOwnedSlot(const cs::Continuation &c, unsigned slot) {
 }
 
 unsigned allocateHermesPoolSlot(cs::Continuation &c,
-                                cs::NativeCreatureGeometry &geom,
+                                const Profile &profile,
                                 const MissionActorBinding *existing) {
   const unsigned firstCreatureSlot =
       (c.native.wizards && !c.native.wizards->controllers.empty())
@@ -42,12 +42,7 @@ unsigned allocateHermesPoolSlot(cs::Continuation &c,
       !isPlannerOwnedSlot(c, existing->slot)) {
     auto &prev = c.world.creatures[existing->slot];
     if (prev.ai.active) {
-      geom.reserve(prev, prev.ai.position, false);
-      if (prev.ai.motion && existing->slot < c.actions.segments.size()) {
-        const auto &seg = c.actions.segments[existing->slot];
-        if (seg.cursor < seg.count && seg.cursor < seg.route.size())
-          geom.reserve(prev, seg.route[seg.cursor].position, false);
-      }
+      unreserveOwnedActorOccupancy(c, profile, prev);
       prev.ai.motion = false;
       prev.ai.health = 0;
       prev.ai.active = false;
@@ -654,12 +649,7 @@ std::optional<cs::model::Cell> CampaignMissionSession::initializeHermesActorAndS
   cs::NativeCreatureGeometry geom(c, profile_.native);
   auto &actor = c.world.creatures[chosenSlot];
   if (actor.ai.active) {
-    geom.reserve(actor, actor.ai.position, false);
-    if (actor.ai.motion && chosenSlot < c.actions.segments.size()) {
-      const auto &seg = c.actions.segments[chosenSlot];
-      if (seg.cursor < seg.count && seg.cursor < seg.route.size())
-        geom.reserve(actor, seg.route[seg.cursor].position, false);
-    }
+    unreserveOwnedActorOccupancy(c, profile_, actor);
     actor.ai.motion = false;
   }
 
@@ -794,7 +784,7 @@ void CampaignMissionSession::spawnHermesForDialogue(const game::ScenarioDialogue
     if (!targetArena)
       return;
     cs::NativeCreatureGeometry geom(c, profile_.native);
-    chosenSlot = allocateHermesPoolSlot(c, geom, findActor("Hermes"));
+    chosenSlot = allocateHermesPoolSlot(c, profile_, findActor("Hermes"));
     if (chosenSlot == UINT32_MAX)
       return;
     chosenGen = chosenSlot < c.generations.size() ? c.generations[chosenSlot] : 1u;

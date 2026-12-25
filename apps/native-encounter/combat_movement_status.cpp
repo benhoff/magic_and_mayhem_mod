@@ -1,4 +1,5 @@
 #include "combat_internal.hpp"
+#include "spell_catalog.hpp"
 #include "../../game/simulation/pe32_spatial_types.hpp"
 #include "../command-session/native_facing.hpp"
 #include "../command-session/native_geometry.hpp"
@@ -717,6 +718,7 @@ void Combat::forceOrnithopterLanding(m::AutonomousCreature &a) {
     a.protection8c9 = 0u;
     if (a.animationKind == 3u)
       a.animationKind = 0u;
+    clearActiveTargetedSpellEffects(c, a.ai.slot, 84u);
     if (a.mode == 3u) {
       a.mode = 0u;
       a.form = 0u;

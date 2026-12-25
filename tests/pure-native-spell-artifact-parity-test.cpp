@@ -8753,6 +8753,205 @@ void testAuditHardeningParity(const std::filesystem::path &install) {
     require(!sawBowFire && !c.native.projectiles[bowProjIdx].active,
             "Audit: padded Scythian Bow draw must abort cleanly on t+31 without phantom 1031 SFX when target is dead");
   }
+
+  // 4. Ornithopter (SPELL_84) ET 30 effect slot must be deactivated on teardown
+  //    (equip replacement by Excalibur 83 / Scythian Bow 78, Earthbind 44, and Disenchant 43)
+  //    rather than leaking in s.effects for flight809 ticks.
+  {
+    auto hasActiveSpellForTarget = [](const cs::LiveSession &live, unsigned spell,
+                                      unsigned targetSlot) -> bool {
+      const auto &c = live.continuation();
+      if (!c.native.wizards)
+        return false;
+      for (const auto &ef : c.native.wizards->effects) {
+        if (ef.active && ef.spell == spell && ef.extended &&
+            ef.extended->target == targetSlot) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    // (a) Equip replacement: Ornithopter (84) -> Excalibur (83) clears spell 84 slot.
+    {
+      auto prof = makeTestProfile(install, {1u}, {}, {83u, 84u});
+      prof.initial.native.wizards->economy.originalRules = true;
+      auto live = encounter::createLive(prof, 7121);
+      live.command(makeActorCast(live, 0, 84, 0));
+      for (int t = 0; t < 45 && live.continuation().maintenance.at(0).flight809 == 0u; ++t)
+        live.step();
+      require(live.continuation().world.creatures.at(0).animationKind == 3u &&
+                  live.continuation().maintenance.at(0).flight809 > 0u &&
+                  hasActiveSpellForTarget(live, 84u, 0u),
+              "Audit: Ornithopter (84) must occupy an active s.effects slot under originalRules");
+      live.command(makeActorCast(live, 0, 83, 0));
+      for (int t = 0; t < 45 && live.continuation().world.creatures.at(0).animationKind != 1u; ++t)
+        live.step();
+      require(live.continuation().world.creatures.at(0).animationKind == 1u &&
+                  live.continuation().maintenance.at(0).flight809 == 0u &&
+                  !hasActiveSpellForTarget(live, 84u, 0u),
+              "Audit: replacing Ornithopter (84) with Excalibur (83) must deactivate its spell 84 effect slot");
+    }
+
+    // (b) Earthbind (44) grounding an Ornithopter-equipped wizard clears spell 84 slot.
+    {
+      auto prof = makeTestProfile(install, {1u}, {}, {44u, 84u});
+      prof.initial.native.wizards->economy.originalRules = true;
+      auto live = encounter::createLive(prof, 7122);
+      live.command(makeActorCast(live, 0, 84, 0));
+      for (int t = 0; t < 45 && live.continuation().maintenance.at(0).flight809 == 0u; ++t)
+        live.step();
+      require(live.continuation().maintenance.at(0).flight809 > 0u &&
+                  hasActiveSpellForTarget(live, 84u, 0u),
+              "Audit: Ornithopter (84) must be active before Earthbind test");
+      live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+        auto fx = encounter::consequences(prof)(c);
+        fx.bindCommands(commands);
+        unsigned freeSlot = 0u;
+        const auto &effects = c.native.wizards->effects;
+        while (freeSlot < effects.size() && effects[freeSlot].active)
+          ++freeSlot;
+        mnm::reconstruction::casting::CastEffectDescriptor d{};
+        const auto p0 = c.world.creatures[0].ai.position;
+        d[3] = unsigned(p0.x * 32 + 16);
+        d[4] = unsigned(p0.y * 32 + 16);
+        d[5] = unsigned(p0.z * 16 + 8);
+        d[6] = 1u; // enemy wizard 1
+        d[7] = 0u; // target wizard 0
+        d[8] = 44u; // Earthbind
+        encounter::createExtendedSpellEffect(c, prof, commands, fx, freeSlot, 11u, d);
+      });
+      for (int t = 0; t < 15 && live.continuation().maintenance.at(0).flight110 == 0u; ++t)
+        live.step();
+      require(live.continuation().maintenance.at(0).flight110 > 0u &&
+                  live.continuation().maintenance.at(0).flight809 == 0u &&
+                  live.continuation().world.creatures.at(0).animationKind == 0u &&
+                  !hasActiveSpellForTarget(live, 84u, 0u),
+              "Audit: Earthbind (44) tearing down Ornithopter must deactivate its spell 84 effect slot");
+    }
+  }
+
+  // 5. 2x2 mid-segment North move (dy = -1): mission-level unreserve in relocateActor,
+  //    defeatActor, and exitActorThroughPortal must release segPos first and never clobber
+  //    a neighbor occupying the stale a.ai.position y == 1 row (Chaos.exe 0x0050951b).
+  {
+    const std::string trollScript =
+        "[EVENT_1]\n"
+        "Valid = True\n"
+        "EventType = DEPLOYMENT\n"
+        "NumberOfActions = 1\n"
+        "DeployedCharacter = BigTroll\n"
+        "DeploymentType = LOCATION\n"
+        "DeployedArmy = Cornelius\n"
+        "Temporary = True\n"
+        "DeploymentLocation = CF50 Hermes1\n"
+        "CreatureType = 17\n";
+    encounter::InstalledMissionLoadOptions c1Opts;
+    c1Opts.realm = "Celtic";
+    c1Opts.regionId = 1;
+    c1Opts.difficulty = 1;
+    c1Opts.seed = 29u;
+    c1Opts.regionSeed = 29u;
+    c1Opts.autoCompleteDialogue = true;
+    c1Opts.startEnemyWizardDormant = true;
+    c1Opts.stitchFullRegion = true;
+    c1Opts.scriptOverrideText = trollScript;
+    auto loadedC1 = encounter::loadInstalledCampaignMission(install, c1Opts);
+    auto mission = loadedC1.start(29u);
+    for (int t = 0; t < 3 && !mission.findActor("BigTroll"); ++t)
+      (void)mission.step();
+    const auto *trollBinding = mission.findActor("BigTroll");
+    require(trollBinding != nullptr, "Audit: BigTroll must deploy on Celtic 1");
+    const unsigned trollSlot = trollBinding->slot;
+    const auto &cDeploy = mission.continuation();
+    const auto dims = cDeploy.world.dimensions;
+    auto cellIdx = [&](int x, int y, int z) -> std::size_t {
+      const int nx = ((x % dims.x) + dims.x) % dims.x;
+      const int ny = ((y % dims.y) + dims.y) % dims.y;
+      return (std::size_t(z) * std::size_t(dims.y) + std::size_t(ny)) * std::size_t(dims.x) +
+             std::size_t(nx);
+    };
+    const auto startPos = cDeploy.world.creatures.at(trollSlot).ai.position;
+    require(cDeploy.world.creatures.at(trollSlot).width == 2u,
+            "Audit: BigTroll (species 21) must have 2x2 footprint");
+    // Order BigTroll to walk North so it enters a live mid-segment dy = -1 step.
+    game::CreatureIntent walkNorth;
+    walkNorth.actor = game::Handle{trollSlot, cDeploy.generations.at(trollSlot)};
+    walkNorth.kind = game::CreatureOrderKind::move;
+    walkNorth.position = game::Point{startPos.x, std::max(2, startPos.y - 6), startPos.z};
+    mission.command(walkNorth);
+    m::Cell basePos{};
+    m::Cell segPos{};
+    bool sawNorthMidSeg = false;
+    for (int t = 0; t < 40; ++t) {
+      (void)mission.step();
+      const auto &c = mission.continuation();
+      const auto &tr = c.world.creatures.at(trollSlot);
+      if (tr.ai.motion && trollSlot < c.actions.segments.size()) {
+        const auto &seg = c.actions.segments[trollSlot];
+        if (seg.cursor < seg.count && seg.cursor < seg.route.size()) {
+          const auto sp = seg.route[seg.cursor].position;
+          if (sp.x == tr.ai.position.x && sp.y == tr.ai.position.y - 1 &&
+              sp.z == tr.ai.position.z &&
+              c.native.cells.at(cellIdx(sp.x, sp.y, sp.z)).occupant ==
+                  std::uint16_t(trollSlot + 1u)) {
+            basePos = tr.ai.position;
+            segPos = sp;
+            sawNorthMidSeg = true;
+            break;
+          }
+        }
+      }
+    }
+    require(sawNorthMidSeg,
+            "Audit: BigTroll must enter a mid-segment North (dy = -1) move holding segPos occupancy");
+    // Place Cornelius on BigTroll's vacated stale y == 1 row: (basePos.x, basePos.y + 1, basePos.z).
+    const m::Cell neighborPos{basePos.x, basePos.y + 1, basePos.z};
+    require(mission.relocateActor("Cornelius",
+                                  game::Point{neighborPos.x, neighborPos.y, neighborPos.z}),
+            "Audit: Cornelius must relocate onto BigTroll's vacated y == 1 cell");
+    const auto corneliusPos = mission.continuation().world.creatures.at(0).ai.position;
+    require(corneliusPos == neighborPos &&
+                mission.continuation().native.cells
+                        .at(cellIdx(neighborPos.x, neighborPos.y, neighborPos.z))
+                        .occupant == 1u,
+            "Audit: Cornelius must own BigTroll's vacated stale y == 1 cell before unreserve");
+    const auto cpBytes = mission.exportCheckpointBytes();
+
+    // (a) relocateActor on mid-segment 2x2 BigTroll must preserve Cornelius on stale y == 1 row.
+    {
+      auto mReloc = loadedC1.resume(cpBytes);
+      (void)mReloc.relocateActor("BigTroll", game::Point{startPos.x + 3, startPos.y, startPos.z});
+      require(mReloc.continuation().native.cells
+                      .at(cellIdx(neighborPos.x, neighborPos.y, neighborPos.z))
+                      .occupant == 1u,
+              "Audit: relocateActor must NOT clobber neighbor occupant on stale y == 1 row");
+    }
+    // (b) defeatActor on mid-segment 2x2 BigTroll must release segPos and preserve Cornelius.
+    {
+      auto mDefeat = loadedC1.resume(cpBytes);
+      require(mDefeat.defeatActor("BigTroll"),
+              "Audit: defeatActor must succeed on mid-segment 2x2 BigTroll");
+      const auto &cellsAfter = mDefeat.continuation().native.cells;
+      require(cellsAfter.at(cellIdx(segPos.x, segPos.y, segPos.z)).occupant == 0xffffu &&
+                  cellsAfter.at(cellIdx(basePos.x, basePos.y, basePos.z)).occupant == 0xffffu,
+              "Audit: defeatActor must release BigTroll's owned mid-segment footprint");
+      require(cellsAfter.at(cellIdx(neighborPos.x, neighborPos.y, neighborPos.z)).occupant == 1u,
+              "Audit: defeatActor must NOT clobber neighbor occupant on stale y == 1 row");
+    }
+    // (c) exitActorThroughPortal on mid-segment 2x2 BigTroll must release segPos and preserve Cornelius.
+    {
+      auto mExit = loadedC1.resume(cpBytes);
+      require(mExit.exitActorThroughPortal("BigTroll"),
+              "Audit: exitActorThroughPortal must succeed on mid-segment 2x2 BigTroll");
+      const auto &cellsAfter = mExit.continuation().native.cells;
+      require(cellsAfter.at(cellIdx(segPos.x, segPos.y, segPos.z)).occupant == 0xffffu &&
+                  cellsAfter.at(cellIdx(basePos.x, basePos.y, basePos.z)).occupant == 0xffffu,
+              "Audit: exitActorThroughPortal must release BigTroll's owned mid-segment footprint");
+      require(cellsAfter.at(cellIdx(neighborPos.x, neighborPos.y, neighborPos.z)).occupant == 1u,
+              "Audit: exitActorThroughPortal must NOT clobber neighbor occupant on stale y == 1 row");
+    }
+  }
 }
 
 void testArtifactUseLiveWineSweepParity(const std::filesystem::path &install) {

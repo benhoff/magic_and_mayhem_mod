@@ -386,7 +386,7 @@ bool CampaignMissionSession::initializeDeployedActor(
   const bool reusingActiveActor = actor.ai.active;
   cs::NativeCreatureGeometry geom(c, profile_.native);
   if (actor.ai.active)
-    geom.reserve(actor, actor.ai.position, false);
+    unreserveOwnedActorOccupancy(c, profile_, actor);
 
   if (!isWiz) {
     unsigned effectiveSpecies = requestedSpecies;
@@ -562,9 +562,8 @@ bool applyDeploymentInitialHealthScaling(cs::Continuation &c, const Profile &pro
   if (scaledHp != 0u)
     return false;
 
-  cs::NativeCreatureGeometry geom(c, profile.native);
   actor.ai.active = false;
-  geom.reserve(actor, actor.ai.position, false);
+  unreserveOwnedActorOccupancy(c, profile, actor);
   if (restoreGenOnDeath && slot < c.generations.size())
     c.generations[slot] = *restoreGenOnDeath;
   resetCombatSlot(c, slot, actor.ai.maximumHealth);

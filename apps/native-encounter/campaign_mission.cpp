@@ -1,4 +1,5 @@
 #include "campaign_mission_internal.hpp"
+#include "spell_catalog.hpp"
 #include "../../game/simulation/pe32_terrain_placement_intel.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_visibility.hpp"
@@ -672,15 +673,11 @@ bool CampaignMissionSession::relocateActor(std::string_view actorName,
       return;
     const auto arenaTarget = config_.coordTransform.toArena(scriptPosition, c.world.dimensions.z);
     cs::NativeCreatureGeometry geom(c, profile_.native);
-    geom.reserve(a, a.ai.position, false);
-    if (a.ai.motion && binding->slot < c.actions.segments.size()) {
-      const auto &seg = c.actions.segments[binding->slot];
-      if (seg.cursor < seg.count)
-        geom.reserve(a, seg.route.at(seg.cursor).position, false);
-    }
+    const auto prevOccupiedCell = unreserveOwnedActorOccupancy(c, profile_, a);
     const auto stand = findLegalStandNear(c, a, arenaTarget, a.ai.flying != 0);
     if (!stand) {
-      geom.reserve(a, a.ai.position, true);
+      if (prevOccupiedCell)
+        geom.reserve(a, *prevOccupiedCell, true);
       return;
     }
     a.ai.motion = false;
@@ -729,13 +726,7 @@ bool CampaignMissionSession::defeatActor(std::string_view actorName) {
     const int deadOwner = a.ai.owner;
     if (a.block7c == 0u)
       (void)encounter::dropActorInventoryOnDeath(c, profile_, a, config_.multiplayer);
-    cs::NativeCreatureGeometry geom(c, profile_.native);
-    geom.reserve(a, a.ai.position, false);
-    if (a.ai.motion && binding->slot < c.actions.segments.size()) {
-      const auto &seg = c.actions.segments[binding->slot];
-      if (seg.cursor < seg.count && seg.cursor < seg.route.size())
-        geom.reserve(a, seg.route[seg.cursor].position, false);
-    }
+    unreserveOwnedActorOccupancy(c, profile_, a);
     a.ai.motion = false;
     a.ai.health = 0;
     a.ai.active = false;
@@ -785,13 +776,7 @@ bool CampaignMissionSession::exitActorThroughPortal(std::string_view actorName) 
       return;
     auto &a = c.world.creatures[binding->slot];
     if (a.ai.active) {
-      cs::NativeCreatureGeometry geom(c, profile_.native);
-      geom.reserve(a, a.ai.position, false);
-      if (a.ai.motion && binding->slot < c.actions.segments.size()) {
-        const auto &seg = c.actions.segments[binding->slot];
-        if (seg.cursor < seg.count && seg.cursor < seg.route.size())
-          geom.reserve(a, seg.route[seg.cursor].position, false);
-      }
+      unreserveOwnedActorOccupancy(c, profile_, a);
       a.ai.motion = false;
       a.ai.active = false;
       syncMixedSummonSource(c, binding->slot);
@@ -1204,11 +1189,8 @@ void CampaignMissionSession::capturePlayerPortalEntry() {
         if (!isLiving(wiz))
           return;
         cs::NativeCreatureGeometry geom(mut, profile_.native);
-        geom.reserve(wiz, wiz.ai.position, false);
+        unreserveOwnedActorOccupancy(mut, profile_, wiz);
         if (wiz.ai.motion && slot < mut.actions.segments.size()) {
-          const auto &seg = mut.actions.segments[slot];
-          if (seg.cursor < seg.count)
-            geom.reserve(wiz, seg.route.at(seg.cursor).position, false);
           mut.actions.segments[slot].cursor = 0u;
           mut.actions.segments[slot].count = 0u;
         }
@@ -1391,13 +1373,7 @@ void CampaignMissionSession::advancePortalEntryAnimations() {
           auto &wiz = c.world.creatures[slot];
           if (!wiz.ai.active)
             return;
-          cs::NativeCreatureGeometry geom(c, profile_.native);
-          geom.reserve(wiz, wiz.ai.position, false);
-          if (wiz.ai.motion && slot < c.actions.segments.size()) {
-            const auto &seg = c.actions.segments[slot];
-            if (seg.cursor < seg.count && seg.cursor < seg.route.size())
-              geom.reserve(wiz, seg.route[seg.cursor].position, false);
-          }
+          unreserveOwnedActorOccupancy(c, profile_, wiz);
           wiz.ai.motion = false;
           wiz.ai.active = false;
           syncMixedSummonSource(c, slot);
@@ -1469,13 +1445,7 @@ void CampaignMissionSession::advancePortalEntryAnimations() {
           auto &cr = c.world.creatures[slot];
           if (!cr.ai.active)
             return;
-          cs::NativeCreatureGeometry geom(c, profile_.native);
-          geom.reserve(cr, cr.ai.position, false);
-          if (cr.ai.motion && slot < c.actions.segments.size()) {
-            const auto &seg = c.actions.segments[slot];
-            if (seg.cursor < seg.count && seg.cursor < seg.route.size())
-              geom.reserve(cr, seg.route[seg.cursor].position, false);
-          }
+          unreserveOwnedActorOccupancy(c, profile_, cr);
           cr.ai.motion = false;
           cr.ai.active = false;
           syncMixedSummonSource(c, slot);

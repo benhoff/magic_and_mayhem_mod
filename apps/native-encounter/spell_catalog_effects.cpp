@@ -156,13 +156,7 @@ bool handleWizardEquip(TargetedApplyContext &ctx) {
     if (!ctx.target.ai.ranged)
       ctx.target.rangedDistance = 0u;
     ctx.target.animationKind = 0u;
-    for (auto &ef : ctx.s.effects) {
-      if (ef.active && ef.spell == 78u && ef.extended &&
-          ef.extended->target == ctx.target.ai.slot) {
-        ef.active = false;
-        ef.extended.reset();
-      }
-    }
+    clearActiveTargetedSpellEffects(ctx.c, ctx.target.ai.slot, 78u);
     for (auto &pr : ctx.c.native.projectiles) {
       if (pr.active && pr.spell == game::kPe32ScythianBowArrowSpellId &&
           pr.attacker == ctx.target.ai.slot &&
@@ -181,6 +175,9 @@ bool handleWizardEquip(TargetedApplyContext &ctx) {
     if (!nativeFlyer)
       ctx.target.flag104 = 0u;
     ctx.maint.flight809 = 0u;
+    if (ctx.target.animationKind == 3u)
+      ctx.target.animationKind = 0u;
+    clearActiveTargetedSpellEffects(ctx.c, ctx.target.ai.slot, 84u);
     if (ctx.target.ai.flying != 0u && ctx.s.economy.originalRules) {
       if (ctx.target.ai.type == 27u) {
         ctx.commands.reset(ctx.target);
@@ -276,10 +273,17 @@ bool handleEarthbind(TargetedApplyContext &ctx) {
     const int mr = targetMagicResist(ctx.c, ctx.profile, ctx.target);
     const unsigned ebFrames = game::pe32EarthbindDurationFrames(
         ctx.sp.duration > 0 ? ctx.sp.duration : int(ctx.desc.defaultDuration), mr);
+    const bool hadOrnithopter =
+        (ctx.target.animationKind == 3u || ctx.maint.flight809 > 0u);
     ctx.maint.flight110 = std::max(1u, ebFrames);
     ctx.target.flag104 = 0;
     ctx.maint.flight809 = 0;
     ctx.maint.status819 = 0;
+    if (hadOrnithopter) {
+      if (ctx.target.animationKind == 3u)
+        ctx.target.animationKind = 0u;
+      clearActiveTargetedSpellEffects(ctx.c, ctx.target.ai.slot, 84u);
+    }
     if (ctx.s.economy.originalRules && ctx.target.ai.flying != 0u) {
       if (ctx.target.ai.type == 27u) {
         ctx.commands.reset(ctx.target);
