@@ -1900,7 +1900,7 @@ GpuFrame GlBlitter::presentGpu(SurfaceId id){
         {std::lock_guard<std::mutex> lock(lease->mutex);lease->raster=std::move(pixels);lease->dimensions=lease->raster.size();lease->format=format;}
         return GpuFrame(std::move(lease));
     }
-    auto& p=*impl_;p.thread();p.flushCopies();auto& s=p.get(id);p.requireKnown(s,{0,0,s.width,s.height},__func__,__LINE__);Current current(p.context,p.surface);auto& g=p.gl;
+    auto& p=*impl_;p.thread();p.flushCopies();auto& s=p.get(id);p.requireKnown(s,{0,0,s.width,s.height},__func__,__LINE__);Current current(p.context,p.surface,p.batchDepth>0);auto& g=p.gl;
     auto frame=s.gpu.lock();
     if(!frame){
         frame=std::make_shared<GpuFrame::Data>();frame->owner=impl_;frame->dimensions={s.width,s.height};frame->format=s.format;

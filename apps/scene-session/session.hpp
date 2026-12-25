@@ -247,7 +247,8 @@ class SceneSession {
                          const EntityMap &, bool flatDrawsOnly = false);
   void renderDraws(const SceneFramePlan &, std::vector<render::SceneDraw> &&,
                    std::vector<PickDraw>, render::SceneBatchBudget,
-                   render::SceneStart, std::vector<render::SceneDraw> &);
+                   render::SceneStart, std::vector<render::SceneDraw> &,
+                   render::GpuFrame *presentOut = nullptr);
   void checkThread() const;
   void validatePlan(const SceneFramePlan &) const;
   const assets::VisualResource &load(const assets::ResourceId &);
@@ -293,6 +294,13 @@ public:
   void render(SceneFramePlan &&, render::SceneBatchBudget = {},
               bool capturePickDraws = true,
               render::SceneStart = render::SceneStart::background);
+  // Render by moving draw buffers out of plan (avoiding deep copies while
+  // preserving pickSnapshot/owners/serial on plan) and resolve GpuFrame inside
+  // the same GL context activation.
+  render::GpuFrame renderAndPresentGpu(
+      SceneFramePlan &, render::SceneBatchBudget = {},
+      bool capturePickDraws = true,
+      render::SceneStart = render::SceneStart::background);
   reconstruction::GroundPickingResult pickGround(const SceneFramePlan &, int x, int y) const;
   ScenePickResult pickScene(const SceneFramePlan &, int x, int y,
                             std::optional<reconstruction::TerrainViewport> boxRect = {},

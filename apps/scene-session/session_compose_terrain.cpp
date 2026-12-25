@@ -119,6 +119,8 @@ void SceneSession::ComposeContext::composeTerrainAndArtifacts() {
   if (published)
     baseAdmission.forceVisible = published->forceVisible;
   std::array<reconstruction::TerrainDraw, 3> terrainDrawBuf{};
+  std::vector<render::SceneDraw> passes;
+  passes.reserve(4);
   for (std::size_t i = 0; i < visits.size(); ++i) {
     const auto &visit = visits[i];
     if (source.mixedCellOrder)
@@ -194,7 +196,7 @@ void SceneSession::ComposeContext::composeTerrainAndArtifacts() {
                 (belowWater && (light != -127 || hClipped) && !hasBluePalette))
               throw std::invalid_argument("Unbound artifact palette");
           }
-          std::vector<render::SceneDraw> passes;
+          passes.clear();
           appendPrinterPasses(passes, item->resource, item->frame, ax, ay,
                               int(item->kind), light, belowWater ? 1u : 0u, viewport,
                               isCreatureArt, useBlueTerrain);

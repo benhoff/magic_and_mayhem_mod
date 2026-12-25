@@ -672,6 +672,7 @@ void SceneSession::ComposeContext::finalizeVisibilityAndPlan(bool flatDrawsOnly)
     }
     reconstruction::applySpriteVisibility(visibility, *session.visibilityGrid_, plan.owners);
   }
+  std::vector<render::SceneDraw> trailStamps;
   const auto expandTrail = [&](SceneFrameEntry &entry) {
     if (!entry.trail || !entry.draw.visible || !entry.rasterize)
       return;
@@ -690,7 +691,7 @@ void SceneSession::ComposeContext::finalizeVisibilityAndPlan(bool flatDrawsOnly)
       colours = tmp.colours;
     }
     const auto clip = entry.draw.viewport.value_or(viewport);
-    std::vector<render::SceneDraw> stamps;
+    trailStamps.clear();
     reconstruction::drawWorldTrail(
         {tr.x1, tr.y1, tr.x2, tr.y2, tr.frame, tr.shade, tr.palette},
         1024u, [&](const reconstruction::WorldTrailStamp &stamp) -> std::uint32_t {
@@ -699,20 +700,20 @@ void SceneSession::ComposeContext::finalizeVisibilityAndPlan(bool flatDrawsOnly)
           d.composite.mode = render::CompositeMode::additive;
           d.colours = colours;
           d.visible = true;
-          stamps.push_back(std::move(d));
+          trailStamps.push_back(std::move(d));
           return 0u;
         });
-    if (stamps.empty()) {
+    if (trailStamps.empty()) {
       entry.rasterize = false;
     } else {
-      if (stamps.size() - 1 > session.limits_.draws - drawCount)
+      if (trailStamps.size() - 1 > session.limits_.draws - drawCount)
         throw std::length_error("Scene draw budget");
-      drawCount += stamps.size() - 1;
-      entry.draw = std::move(stamps[0]);
+      drawCount += trailStamps.size() - 1;
+      entry.draw = std::move(trailStamps[0]);
       entry.continuations.clear();
-      entry.continuations.reserve(stamps.size() - 1);
-      for (std::size_t s = 1; s < stamps.size(); ++s)
-        entry.continuations.push_back(std::move(stamps[s]));
+      entry.continuations.reserve(trailStamps.size() - 1);
+      for (std::size_t s = 1; s < trailStamps.size(); ++s)
+        entry.continuations.push_back(std::move(trailStamps[s]));
     }
   };
   auto &cellPickEntries = pickSnapshot->entries;

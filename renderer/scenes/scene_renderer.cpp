@@ -115,11 +115,10 @@ void SceneRenderer::validate(const SceneDraw& draw,ValidateCache& vcache){
         if(draw.viewport){const auto r=*draw.viewport;if(r.left<0||r.top<0||r.right<=r.left||r.bottom<=r.top||r.right>viewport_.right||r.bottom>viewport_.bottom)throw std::invalid_argument("Additive clip outside canvas");}
         return;
     }
-    const assets::VisualResource* resPtr=nullptr;
-    if(vcache.lastId&&*vcache.lastId==draw.resource){resPtr=vcache.lastResource;}
-    else{
+    const assets::VisualResource* resPtr=vcache.lookup(draw.resource);
+    if(!resPtr){
         resPtr=&(limits_.cache.residentOnly?resources_.resident(draw.resource):resources_.load(draw.resource));
-        vcache.lastId=&draw.resource;vcache.lastResource=resPtr;
+        vcache.remember(draw.resource,resPtr);
     }
     const auto& resource=*resPtr;
     if(draw.frame>=resource.frameCount())throw std::out_of_range("Scene frame outside resource");
@@ -487,21 +486,32 @@ void SceneRenderer::batch(const std::function<void()>& operations){
 void SceneRenderer::preuploadPending(const std::function<PreparedSpriteFrame(const ResourceUploadRequest&)>& prepare){
     checkThread();
     if(!drawing_||cursor_!=0||!limits_.cache.preparedOnly||!cache_.hasIndexedAtlas()||!prepare)return;
-    const assets::ResourceId* lastResId=nullptr;
-    std::uint64_t lastResRev=0;
-    bool lastResIndexed=false;
+    struct ResSlot {
+        const assets::ResourceId* id=nullptr;
+        std::uint64_t rev=0;
+        bool indexed=false;
+    };
+    std::array<ResSlot,4> resCache{};
+    std::size_t resCacheNext=0;
+    auto lookupIndexed=[&](const assets::ResourceId& id,std::uint64_t& revOut,bool& indexedOut){
+        for(const auto& slot:resCache){
+            if(slot.id&&*slot.id==id){revOut=slot.rev;indexedOut=slot.indexed;return;}
+        }
+        const auto& res=resources_.resident(id);
+        const auto* spr=std::get_if<assets::Sprite>(&res.image);
+        revOut=res.revision;
+        indexedOut=(spr&&spr->storage==assets::SpriteStorage::indexed8)||std::holds_alternative<assets::PcxImage>(res.image);
+        resCache[resCacheNext]={&id,revOut,indexedOut};
+        resCacheNext=(resCacheNext+1u)&3u;
+    };
     for(const auto& draw:pending_){
         if(!draw.visible||draw.additive||draw.colourRectangle||draw.composite.mode==CompositeMode::tintOutline||
            (draw.rowEffect&&draw.rowEffect->kind==RowEffectKind::sampleDestination))continue;
         if(draw.composite.mode==CompositeMode::additive&&limits_.batchAdditiveSprites)continue;
         if(draw.composite.mode!=CompositeMode::projectedShadow){
-            if(!lastResId||!(*lastResId==draw.resource)){
-                const auto& res=resources_.resident(draw.resource);
-                const auto* spr=std::get_if<assets::Sprite>(&res.image);
-                lastResId=&draw.resource;lastResRev=res.revision;
-                lastResIndexed=(spr&&spr->storage==assets::SpriteStorage::indexed8)||std::holds_alternative<assets::PcxImage>(res.image);
-            }
-            if(lastResIndexed&&cache_.isIndexedReady(draw.resource,lastResRev,draw.frame))continue;
+            std::uint64_t rev=0;bool indexed=false;
+            lookupIndexed(draw.resource,rev,indexed);
+            if(indexed&&cache_.isIndexedReady(draw.resource,rev,draw.frame))continue;
         }
         const auto req=request(draw);
         if(!req||cache_.ready(*req))continue;
@@ -523,9 +533,13 @@ bool SceneRenderer::drawNext(const SceneBatchBudget& budget){
         const bool checkClockEveryDraw=budget.time<std::chrono::milliseconds(100);
         const bool hasAtlas=cache_.hasIndexedAtlas();
         std::size_t clockTick=0;
-        const assets::ResourceId* lastResId=nullptr;
-        std::uint64_t lastResRev=0;
-        bool lastResIndexed=false;
+        struct DrawResSlot {
+            const assets::ResourceId* id=nullptr;
+            std::uint64_t rev=0;
+            bool indexed=false;
+        };
+        std::array<DrawResSlot,4> drawResCache{};
+        std::size_t drawResNext=0;
         while(cursor_<end && (first||(!checkClockEveryDraw&&(++clockTick&63u)!=0u)||std::chrono::steady_clock::now()<deadline)){first=false;const auto& draw=pending_[cursor_];
             if(!draw.visible){++cursor_;need_.reset();supplied_=false;continue;}
             DiagnosticCall diagnostic("scene_draw",{std::uint64_t(cursor_),std::uint64_t(end),std::uint64_t(draw.frame),std::uint64_t(draw.anchorX),std::uint64_t(draw.anchorY),std::uint64_t(draw.composite.mode),canvas_});
@@ -558,13 +572,19 @@ bool SceneRenderer::drawNext(const SceneBatchBudget& budget){
             if(draw.composite.mode==CompositeMode::displace&&!hasAtlas&&drawDisplacements(end,deadline))continue;
             if(hasAtlas&&draw.visible&&!draw.additive&&!draw.colourRectangle&&!draw.rowEffect&&!draw.wholeOpaqueRunClipping&&
                draw.composite.mode!=CompositeMode::projectedShadow&&draw.composite.mode!=CompositeMode::tintOutline){
-                if(!lastResId||!(*lastResId==draw.resource)){
+                std::uint64_t resRev=0;bool resIndexed=false;bool hitSlot=false;
+                for(const auto& slot:drawResCache){
+                    if(slot.id&&*slot.id==draw.resource){resRev=slot.rev;resIndexed=slot.indexed;hitSlot=true;break;}
+                }
+                if(!hitSlot){
                     const auto& res=limits_.cache.residentOnly?resources_.resident(draw.resource):resources_.load(draw.resource);
                     const auto* spr=std::get_if<assets::Sprite>(&res.image);
-                    lastResId=&draw.resource;lastResRev=res.revision;
-                    lastResIndexed=(spr&&spr->storage==assets::SpriteStorage::indexed8)||std::holds_alternative<assets::PcxImage>(res.image);
+                    resRev=res.revision;
+                    resIndexed=(spr&&spr->storage==assets::SpriteStorage::indexed8)||std::holds_alternative<assets::PcxImage>(res.image);
+                    drawResCache[drawResNext]={&draw.resource,resRev,resIndexed};
+                    drawResNext=(drawResNext+1u)&3u;
                 }
-                if(lastResIndexed&&cache_.drawIndexedFast(draw.resource,lastResRev,draw.frame,canvas_,draw.anchorX,draw.anchorY,
+                if(resIndexed&&cache_.drawIndexedFast(draw.resource,resRev,draw.frame,canvas_,draw.anchorX,draw.anchorY,
                     draw.clip?std::make_optional(draw.viewport.value_or(viewport_)):std::nullopt,draw.colours.get(),draw.composite,draw.colours.stamp())){
                     ++cursor_;need_.reset();supplied_=false;continue;
                 }

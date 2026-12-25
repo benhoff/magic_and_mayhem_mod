@@ -210,7 +210,8 @@ void SceneSession::renderDraws(const SceneFramePlan &plan,
                                std::vector<PickDraw> pickDraws,
                                render::SceneBatchBudget budget,
                                render::SceneStart start,
-                               std::vector<render::SceneDraw> &reclaimTarget) {
+                               std::vector<render::SceneDraw> &reclaimTarget,
+                               render::GpuFrame *presentOut) {
   auto camera = state_.camera;
   // Most frames only finish/decrement scheduling state. Copy controllers and
   // generation-bound view pools only when a queued turn has actual consumers.
@@ -248,6 +249,8 @@ void SceneSession::renderDraws(const SceneFramePlan &plan,
     for (std::size_t i = 0; i < 100000; ++i) {
       if (renderer_->drawNext(budget)) {
         renderer_->reclaimPendingBuffer(reclaimTarget);
+        if (presentOut)
+          *presentOut = renderer_->presentGpu();
         completed = true;
         return;
       }
@@ -373,6 +376,63 @@ void SceneSession::render(SceneFramePlan &&plan,
   plan.owners.clear();
   if (plan.owners.capacity() > reclaimedPlanOwners_.capacity())
     reclaimedPlanOwners_.swap(plan.owners);
+}
+
+render::GpuFrame SceneSession::renderAndPresentGpu(
+    SceneFramePlan &plan,
+    render::SceneBatchBudget budget,
+    bool capturePickDraws,
+    render::SceneStart start) {
+  validatePlan(plan);
+  if (plan.flatDrawsOnly_ && capturePickDraws)
+    throw std::invalid_argument("Flat draw scene plan cannot capture pick draws");
+  if (!budget.draws || budget.draws > limits_.draws ||
+      budget.uploadBytes < 8192 || budget.time.count() <= 0)
+    throw std::invalid_argument("Scene frame batch budget");
+  render::GpuFrame presented;
+  if (plan.flatDrawsOnly_) {
+    if (!plan.postDraws.empty()) {
+      plan.draws.reserve(plan.draws.size() + plan.postDraws.size());
+      for (auto &post : plan.postDraws)
+        plan.draws.push_back(std::move(post));
+      plan.postDraws.clear();
+    }
+    renderDraws(plan, std::move(plan.draws), {}, budget, start,
+                reclaimedPlanDraws_, &presented);
+  } else {
+    std::vector<PickDraw> pickDraws;
+    if (capturePickDraws &&
+        std::any_of(plan.queue.begin(), plan.queue.end(), [](const auto &entry) {
+          return entry.actor && entry.actor->family == game::Family::creature;
+        })) {
+      for (const auto &entry : plan.queue) {
+        const auto &draw = entry.draw;
+        if (entry.rasterize && draw.visible && draw.composite.mode == render::CompositeMode::copy &&
+            !draw.rowEffect && !draw.wholeOpaqueRunClipping &&
+            !draw.additive && !draw.colourRectangle &&
+            std::holds_alternative<assets::Sprite>(
+                resources_.resident(draw.resource).image))
+          pickDraws.push_back({draw.resource, draw.frame, draw.anchorX,
+                               draw.anchorY, draw.viewport, entry.actor});
+      }
+    }
+    auto &draws = renderDrawsScratch_;
+    draws.clear();
+    draws.reserve(plan.queue.size() + plan.postDraws.size());
+    for (auto &p : plan.queue)
+      p.forEachRasterMove([&](render::SceneDraw &&draw) {
+        draws.push_back(std::move(draw));
+      });
+    for (auto &post : plan.postDraws)
+      draws.push_back(std::move(post));
+    plan.postDraws.clear();
+    renderDraws(plan, std::move(draws), std::move(pickDraws), budget, start,
+                renderDrawsScratch_, &presented);
+    plan.queue.clear();
+    if (plan.queue.capacity() > reclaimedPlanQueue_.capacity())
+      reclaimedPlanQueue_.swap(plan.queue);
+  }
+  return presented;
 }
 
 render::Image SceneSession::read() {

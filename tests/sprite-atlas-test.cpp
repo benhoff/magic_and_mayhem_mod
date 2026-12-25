@@ -144,14 +144,16 @@ int main(int argc,char** argv)try{
         SceneRenderer preScene(renderer,resources,background,sceneLimits);
         std::vector<SceneDraw> coldDraws{{indexed,0,2,0,true,true,palette},{indexed,1,10,4,true,true,palette}};
         bool singlePass=false;
+        GpuFrame batchedFrame;
         preScene.batch([&]{
             preScene.beginFrame(coldDraws);
             preScene.preuploadPending([&](const ResourceUploadRequest& req){
                 return prepareResourceUpload(resources.resident(req.id),req);
             });
             singlePass=preScene.drawNext(budget)&&!preScene.uploadNeed();
+            if(singlePass)batchedFrame=preScene.presentGpu();
         });
-        require(singlePass,"preuploadPending + batch must complete cold indexed draws in one drawNext call");
+        require(singlePass&&batchedFrame.valid()&&batchedFrame.size()==QSize(background.width,background.height),"preuploadPending + batch + presentGpu must complete in one GL batch");
         scene.beginFrame(coldDraws);
         while(!scene.drawNext(budget))if(const auto n=scene.uploadNeed())scene.supplyUpload(*n,prepareResourceUpload(resources.resident(n->request.id),n->request));
         require(preScene.read().pixels==scene.read().pixels,"preuploadPending + batch pixels differ from incremental upload");

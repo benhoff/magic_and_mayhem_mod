@@ -225,6 +225,7 @@ class EncounterScene {
   mutable std::shared_ptr<const command_session::Continuation> current_;
   render::GlBlitter gl_;
   std::unique_ptr<SceneSession> scene_;
+  std::optional<render::GpuFrame> pendingGpuFrame_;
   SceneFramePlan frame_;
   std::uint32_t tick_ = 0, preparedTick_ = 0;
   EncounterStepTiming lastStepTiming_{};
@@ -835,7 +836,14 @@ public:
   const SceneFramePlan &frame() const { return frame_; }
   const SceneSession &scene() const { return *scene_; }
   QImage present() const { return scene_->present(); }
-  render::GpuFrame presentGpu() { return scene_->presentGpu(); }
+  render::GpuFrame presentGpu() {
+    if (pendingGpuFrame_) {
+      auto frame = std::move(*pendingGpuFrame_);
+      pendingGpuFrame_.reset();
+      return frame;
+    }
+    return scene_->presentGpu();
+  }
   render::Image read() { return scene_->read(); }
   render::Driver driver() const { return gl_.driver(); }
   render::RenderStats renderStats() const { return gl_.stats(); }

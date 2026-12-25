@@ -129,8 +129,20 @@ private:
     bool drawDisplacements(std::size_t end,std::chrono::steady_clock::time_point deadline);
     bool drawAdditives(std::size_t end,std::chrono::steady_clock::time_point deadline,std::size_t& uploadBytes);
     struct ValidateCache {
-        const assets::ResourceId* lastId=nullptr;
-        const assets::VisualResource* lastResource=nullptr;
+        struct Entry {
+            const assets::ResourceId* id=nullptr;
+            const assets::VisualResource* resource=nullptr;
+        };
+        std::array<Entry,4> entries{};
+        std::size_t next=0;
+        const assets::VisualResource* lookup(const assets::ResourceId& id) const {
+            for(const auto& e:entries)if(e.id&&*e.id==id)return e.resource;
+            return nullptr;
+        }
+        void remember(const assets::ResourceId& id,const assets::VisualResource* res){
+            entries[next]={&id,res};
+            next=(next+1u)&3u;
+        }
     };
     void validate(const SceneDraw&,ValidateCache&);
     std::optional<ResourceUploadRequest> request(const SceneDraw&);

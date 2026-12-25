@@ -30,6 +30,8 @@ void SceneSession::ComposeContext::composeCreatureCells() {
     const auto &f = spr->frames[frameIdx];
     return SceneSpriteBounds{int(f.width), int(f.height), int(f.originX), int(f.originY)};
   };
+  std::vector<render::SceneDraw> passes;
+  passes.reserve(4);
   for (const auto &row : planCreatureCellDraws(source, map, catalog, visits, camera,
                                                &state.visualHistory, &verticalBars,
                                                particleRandom ? &*particleRandom : nullptr,
@@ -64,7 +66,7 @@ void SceneSession::ComposeContext::composeCreatureCells() {
                      viewport.right + 2 * padX, int(baseY)};
     }
     const bool isCreatureArt = !row.ownerIconFrame && !row.overlayResource;
-    std::vector<render::SceneDraw> passes;
+    passes.clear();
     if (const auto clipped1 = clampClip(pass1Clip)) {
       appendPrinterPasses(passes, resourceId, frame, row.x, drawY,
                           row.kind, row.shade, row.paletteIndex, *clipped1,
@@ -114,6 +116,10 @@ void SceneSession::ComposeContext::composeCreatureCells() {
 void SceneSession::ComposeContext::composeEntitiesAndEffects() {
   const reconstruction::TerrainViewProjection projection(map.width, map.height,
                                                          camera);
+  std::vector<render::SceneDraw> passes;
+  passes.reserve(4);
+  std::vector<render::SceneDraw> fxPasses;
+  fxPasses.reserve(4);
   const auto drawEntity = [&](const SceneEntitySource &entity,
                               const reconstruction::TerrainVisit *visit) {
     const int visPlayer =
@@ -295,7 +301,7 @@ void SceneSession::ComposeContext::composeEntitiesAndEffects() {
             unsigned(entity.cell.z) < camera.specialLayer && shade <= 0 &&
             (shade != -127 || effClipped);
         const bool isCreatureArt = resourceId.kind == assets::ResourceKind::creature;
-        std::vector<render::SceneDraw> passes;
+        passes.clear();
         appendPrinterPasses(passes, resourceId, frame, drawX, drawY,
                             layer.kind, shade, belowWater ? 1u : 0u, viewport,
                             isCreatureArt, useBlueTerrain);
@@ -367,7 +373,7 @@ void SceneSession::ComposeContext::composeEntitiesAndEffects() {
         draw.viewport = viewport;
         draw.composite = layer.composite;
 
-        std::vector<render::SceneDraw> fxPasses;
+        fxPasses.clear();
         if (hasCustomFx && layer.printFxStep.has_value()) {
           const auto &step = *layer.printFxStep;
           const bool blueFx = step.colorFx == assets::PrintFxColorMode::blue;
@@ -496,7 +502,7 @@ void SceneSession::ComposeContext::composeEntitiesAndEffects() {
           applyLayerPalette(draw, layer.colorLut, false, 0);
           SceneFrameEntry entry{draw, key, layer.kind, shade, entity.identity, {}};
           if (entity.projectEffectFromCell && layer.kind == 2) {
-            std::vector<render::SceneDraw> passes;
+            passes.clear();
             appendPrinterPasses(passes, resourceId, frame, drawX, drawY,
                                 2, shade, 0u, viewport, false, false);
             if (!passes.empty()) {
@@ -550,7 +556,7 @@ void SceneSession::ComposeContext::composeEntitiesAndEffects() {
     }
   };
   activeBucket.reset();
-  std::map<std::size_t, std::vector<const SceneEntitySource *>> effectsByCell;
+  std::vector<std::pair<std::size_t, const SceneEntitySource *>> effectsByCell;
   for (const auto &entity : source.entities) {
     if (source.creatureCells && entity.identity.family == game::Family::creature)
       continue;
@@ -563,7 +569,7 @@ void SceneSession::ComposeContext::composeEntitiesAndEffects() {
         continue;
       const auto &c = entity.cell;
       const auto cell = (std::size_t(c.z) * map.height + c.y) * map.width + c.x;
-      effectsByCell[cell].push_back(&entity);
+      effectsByCell.emplace_back(cell, &entity);
       continue;
     }
     const auto visit = std::find_if(visits.begin(), visits.end(), [&](const auto &candidate) {
@@ -574,17 +580,22 @@ void SceneSession::ComposeContext::composeEntitiesAndEffects() {
     if (visit != visits.end())
       drawEntity(entity, &*visit);
   }
-  for (auto &[cell, effects] : effectsByCell) {
-    (void)cell;
-    std::sort(effects.begin(), effects.end(), [](const auto *a, const auto *b) {
-      return a->effectCellOrder < b->effectCellOrder;
-    });
+  if (effectsByCell.size() > 1) {
+    std::stable_sort(effectsByCell.begin(), effectsByCell.end(),
+                     [](const auto &a, const auto &b) {
+                       if (a.first != b.first)
+                         return a.first < b.first;
+                       return a.second->effectCellOrder < b.second->effectCellOrder;
+                     });
   }
   if (source.mixedCellOrder) {
     if (!effectsByCell.empty()) {
       for (std::size_t i = 0; i < visits.size(); ++i) {
-        const auto found = effectsByCell.find(visits[i].cell);
-        if (found == effectsByCell.end())
+        const std::size_t targetCell = visits[i].cell;
+        auto it = std::lower_bound(
+            effectsByCell.begin(), effectsByCell.end(), targetCell,
+            [](const auto &entry, std::size_t cell) { return entry.first < cell; });
+        if (it == effectsByCell.end() || it->first != targetCell)
           continue;
         activeBucket = std::uint32_t(i * phaseCount + effectPhase);
         const int cellLight = lightAt(visits[i].column % map.width,
@@ -593,7 +604,8 @@ void SceneSession::ComposeContext::composeEntitiesAndEffects() {
         const int shadeFloor = source.creatureCells ? source.creatureCells->ownShadeFloor : -127;
         const bool spectator = source.creatureCells && source.creatureCells->player < 0;
         bool first = true;
-        for (const auto *entity : found->second) {
+        for (; it != effectsByCell.end() && it->first == targetCell; ++it) {
+          const auto *entity = it->second;
           if (entity->effectDraw) {
             const auto &ed = *entity->effectDraw;
             if (ed.heightClipped)

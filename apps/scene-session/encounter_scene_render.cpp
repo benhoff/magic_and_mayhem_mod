@@ -462,7 +462,7 @@ void EncounterScene::redraw(SceneFramePlan next,
     budget.draws = 4096;
     budget.time = std::chrono::milliseconds(50);
   }
-  scene_->render(next, budget);
+  pendingGpuFrame_ = scene_->renderAndPresentGpu(next, budget);
   frame_ = std::move(next);
   ++renderedFrameCount_;
   lastStepTiming_.renderMs =
