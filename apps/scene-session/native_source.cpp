@@ -840,11 +840,12 @@ void appendClassicWizardEffectEntity(const command_session::Continuation &c,
 
   SceneLayerSource visual;
   visual.channel = 3;
-  // Exact PE32 effectani.cfg: [ANI_74] Cure (EFFECTS3 seq 14) uses SpritePrinter = TRANSPARENT (2).
+  // Exact PE32 effectani.cfg: [ANI_74] Cure (EFFECTS3 seq 14) uses SpritePrinter = TRANSPARENT (2),
+  // and effects.cfg [FXA_77] (0x4d) has LightSourceAffected = TRUE.
   if (effect.spell == 41) {
-    entity.effectDraw = SceneEffectDrawState{2u, false, true, false, false};
+    entity.effectDraw = SceneEffectDrawState{2u, true, true, false, false};
     visual.kind = 2;
-    visual.lit = false;
+    visual.lit = true;
     visual.priority = 7;
   } else {
     visual.kind = 0;
@@ -1196,12 +1197,12 @@ void appendWizardDeathEntities(const command_session::Continuation &c,
     entity.fine = {fx, fy, fz};
     interpolateEntityFine(entity.fine, entity.identity, b, dimensions, /*clampZ=*/false);
 
-    entity.effectDraw = SceneEffectDrawState{2u, false};
+    entity.effectDraw = SceneEffectDrawState{2u, true};
     SceneLayerSource visual;
     visual.channel = 3;
     visual.kind = 2; // PE32 PRT_TRANSPARENT (0x57e8e0 4-pass alpha-banded sprite)
     visual.priority = 7;
-    visual.lit = false;
+    visual.lit = true; // [FXA_22] WIZARD_DIE LightSourceAffected = TRUE
     visual.animation.resource = dv.resource;
     visual.animation.sequence = dv.sequence;
     visual.animation.continuation = dv.continuation;

@@ -166,19 +166,24 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
           } else {
             continue;
           }
-          int radiusTiles = 6;
+          int radiusTiles = 0;
           if (!effectTypeCatalog_.effects.empty()) {
-            const std::uint32_t fxaType =
-                e.placement.type != 0u
-                    ? e.placement.type
-                    : ((e.extended &&
-                        e.extended->kind == command_session::NativeExtendedEffectKind::lightning)
-                           ? 21u
-                           : 0u);
+            std::uint32_t fxaType = e.placement.type;
+            if (fxaType == 0u && e.extended) {
+              if (e.extended->kind == command_session::NativeExtendedEffectKind::lightning)
+                fxaType = 21u; // [FXA_21] LightSourceDiameter = 10
+              else if (e.spell == 71u || e.spell == 62u || e.spell == 89u)
+                fxaType = 3u;  // [FXA_3] LightSourceDiameter = 4
+              else if (e.spell == 58u)
+                fxaType = 24u; // [FXA_24] LightSourceDiameter = 5
+            }
             const auto meta =
                 render::resolveEffectRenderMetadata(fxaType, effectTypeCatalog_, 16);
-            if (meta.lightRadiusPixels > 0)
-              radiusTiles = std::clamp(meta.lightRadiusPixels / 12, 2, 14);
+            if (meta.lightRadiusPixels <= 0)
+              continue;
+            radiusTiles = std::clamp(meta.lightRadiusPixels / 12, 2, 14);
+          } else {
+            radiusTiles = 6;
           }
           const int radiusIdx = std::clamp((radiusTiles - 1) * 2 + 1,
                                            render::kPe32MinKernelIndex,
@@ -604,20 +609,11 @@ void EncounterScene::redraw(SceneFramePlan next,
                                      ? render::Rgb8{116, 156, 255}
                                      : (fw.colorIndex == 1u ? render::Rgb8{120, 245, 148}
                                                             : render::Rgb8{255, 132, 104});
-        deathLights.push_back({sx, sy, 42, rgb, 128u});
+        deathLights.push_back({sx, sy, 24, rgb, 28u});
       }
-      for (const auto &eff : transientEffects_) {
-        if (!eff.emitLight || !lightCellVisible(eff.cell.x, eff.cell.y))
-          continue;
-        const auto [sx, sy] = proj.project(eff.fine.x, eff.fine.y, std::max(0, eff.fine.z - 16));
-        const float lifeFrac =
-            std::clamp(1.0f - float(eff.ageTicks) / float(std::max(1u, eff.maxTicks)), 0.0f, 1.0f);
-        const float baseR = eff.effectType == 45u ? 92.0f : (eff.effectType == 13u ? 68.0f : 56.0f);
-        const int radius = std::clamp(int(std::lround(baseR * (0.45f + 0.55f * lifeFrac))), 20, 116);
-        const std::uint8_t intensity =
-            static_cast<std::uint8_t>(std::clamp(int(std::lround(165.0f * lifeFrac)), 16, 190));
-        deathLights.push_back({sx, sy - 6, radius, eff.lightColor, intensity});
-      }
+      // Transient effects (summons, explosions, Bury, pickups) illuminate through
+      // the 3D pe32LightFow_ tile lightmap when effects.cfg LightSourceDiameter > 0,
+      // never via 2D additive spotlight discs over sprites.
       if (!deathLights.empty()) {
         auto lightDraws = render::emitDynamicPointLightDraws(deathLights, vp, 192u);
         next.postDraws.insert(next.postDraws.end(),

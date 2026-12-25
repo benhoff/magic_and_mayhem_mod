@@ -150,11 +150,27 @@ def test_sweep_scene_catalog_and_filter() -> None:
     assert summoned == set(range(1, 24)), f"missing creature species in sweep: {set(range(1, 24)) - summoned}"
 
 
+def test_spell_vfx_suite_catalog() -> None:
+    specs = vdiff.all_scene_specs("spell-vfx")
+    assert len(specs) == 4, f"expected 4 spell-vfx scenes, got {len(specs)}"
+    realms = {s.realm for s in specs}
+    assert realms == {"Celtic", "Greek", "Medieval"}, f"missing realms: {realms}"
+    names = {s.name for s in specs}
+    assert "vfx_medieval9_camelot_cutaways" in names
+    assert "vfx_greek2_meteor_tornado_bury" in names
+    for s in specs:
+        assert not s.sav_mode
+        assert "capture " in s.command_script
+    all_specs = vdiff.all_scene_specs("all")
+    assert len(all_specs) == len(vdiff.SCENE_SPECS) + len(vdiff.MIDBATTLE_SAV_SCENE_SPECS) + len(specs)
+
+
 def main() -> int:
     test_identical_frames_with_hud_difference()
     test_localized_hotspot_detection_and_triptych()
     test_midbattle_sav_catalog_and_semantic_checks()
     test_sweep_scene_catalog_and_filter()
+    test_spell_vfx_suite_catalog()
     print("test-pe32-visual-diff: PASS")
     return 0
 

@@ -1620,7 +1620,17 @@ static void dispatch_scheduled_commands(uint32_t tick) {
         *(volatile uint32_t *)(uintptr_t)0x0068997du = 0u;
       }
       if ((int32_t)cmd->a3 >= 0) {
-        *(volatile uint32_t *)(uintptr_t)0x00689961u = (cmd->a3 & 3u);
+        const uint32_t target_view = cmd->a3 & 3u;
+        /* Exact Chaos.exe 0x4fd620..0x4fd688 camera rotation state:
+           update scene+0x31, scene+0x23d (sprite depth-sort view), scene+0x35/+0x99,
+           actor rot view (0x6e9850), and effect rot view (0x5fed78) immediately so
+           rotated views render with authentic painter's depth order on the very next frame. */
+        *(volatile uint32_t *)(uintptr_t)0x00689961u = target_view;
+        *(volatile uint32_t *)(uintptr_t)0x00689b6du = target_view;
+        *(volatile uint32_t *)(uintptr_t)0x00689965u = 0u;
+        *(volatile uint32_t *)(uintptr_t)0x006899c9u = 3u;
+        *(volatile uint32_t *)(uintptr_t)0x006e9850u = target_view;
+        *(volatile uint32_t *)(uintptr_t)0x005fed78u = target_view;
       }
       if ((int32_t)cmd->a4 >= 0) {
         *(volatile uint32_t *)(uintptr_t)0x00689991u = cmd->a4;

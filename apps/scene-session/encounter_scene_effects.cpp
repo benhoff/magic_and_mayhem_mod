@@ -428,7 +428,7 @@ void EncounterScene::spawnSummonBurstEffect(
       std::clamp(creature.ai.position.z, 0, std::max(0, dims.z - 1))};
   eff.ageTicks = 0u;
   eff.maxTicks = 28u;
-  eff.emitLight = true;
+  eff.emitLight = false; // Exact Chaos.exe [FXA_41] LightSourceDiameter = 0
   const std::uint32_t align =
       creature.ai.type < kindClasses.size() ? kindClasses[creature.ai.type] : 1u;
   eff.lightColor = align == 0u   ? render::Rgb8{120, 210, 255}
@@ -546,7 +546,7 @@ void EncounterScene::spawnExplosionEffect(
       std::clamp(cell.z, 0, std::max(0, dims.z - 1))};
   eff.ageTicks = 0u;
   eff.maxTicks = largeExplosion ? 26u : 20u;
-  eff.emitLight = true;
+  eff.emitLight = !largeExplosion; // [FXA_13] LightSourceDiameter=6, [FXA_45] LightSourceDiameter=0
   eff.lightColor = largeExplosion ? render::Rgb8{255, 190, 92} : render::Rgb8{255, 152, 64};
   if (aniOrdinal < effectAniRecipes_.size() && !effectAniRecipes_[aniOrdinal].records.empty()) {
     eff.controller.emplace(effectAniRecipes_[aniOrdinal].records);

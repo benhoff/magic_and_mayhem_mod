@@ -188,12 +188,12 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
       };
       switch (ex.kind) {
       case command_session::NativeExtendedEffectKind::persistentZone: {
-        // Gooey Blob (33), Tangle Vine (35), Fire (58), Pestilence (65), Sloth (68),
-        // Tornado (75), Terror (76), Magic Mist (77), and Judgement (81) render via
-        // authentic sprites/3D pillars in EncounterScene (no flat procedural ring).
-        if (e.spell == 33u || e.spell == 35u || e.spell == 58u || e.spell == 65u ||
-            e.spell == 68u || e.spell == 75u || e.spell == 76u || e.spell == 77u ||
-            e.spell == 81u) {
+        // Gooey Blob (33), Tangle Vine (35), Fire (58), Super Fireball (62, 89),
+        // Pestilence (65), Sloth (68), Tornado (75), Terror (76), Magic Mist (77),
+        // and Judgement (81) render via authentic sprites/3D pillars in EncounterScene.
+        if (e.spell == 33u || e.spell == 35u || e.spell == 58u || e.spell == 62u ||
+            e.spell == 65u || e.spell == 68u || e.spell == 75u || e.spell == 76u ||
+            e.spell == 77u || e.spell == 81u || e.spell == 89u) {
           break;
         }
         if (!allowEffectCell(ex.aim.x, ex.aim.y))
@@ -267,6 +267,10 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
         break;
       }
       case command_session::NativeExtendedEffectKind::areaProjectile: {
+        // Authentic Fireball (71), Super Fireball (62, 89), and Magic Sphere (73)
+        // render via their effectani.cfg sprites (ANI_0 / ANI_59) in native_source.cpp.
+        if (e.spell == 71u || e.spell == 62u || e.spell == 89u || e.spell == 73u)
+          break;
         const int cellX = e.placement.active ? (static_cast<int>(e.placement.units[0]) >> 5) : ex.aim.x;
         const int cellY = e.placement.active ? (static_cast<int>(e.placement.units[1]) >> 5) : ex.aim.y;
         if (!allowEffectCell(cellX, cellY))
@@ -565,6 +569,10 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
         const std::uint32_t fxaId = e.placement.type;
         switch (ex.kind) {
         case command_session::NativeExtendedEffectKind::areaProjectile: {
+          // Chaos.exe illuminates projectiles via the 3D tile lightmap (pe32LightFow_);
+          // keep only a subtle 2D warm accent for fire projectiles to avoid neon blobs.
+          if (e.spell != 71u && e.spell != 62u && e.spell != 89u)
+            break;
           const int cellX = e.placement.active ? (static_cast<int>(e.placement.units[0]) >> 5) : ex.aim.x;
           const int cellY = e.placement.active ? (static_cast<int>(e.placement.units[1]) >> 5) : ex.aim.y;
           if (!allowEffectCell(cellX, cellY))
@@ -574,18 +582,13 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
                                                   static_cast<int>(e.placement.units[1]),
                                                   static_cast<int>(e.placement.units[2]))
                                     : projectCell(ex.aim);
-          const bool arcane = e.spell == 73u || e.spell == 83u || e.spell == 86u;
-          const render::Rgb8 col = arcane ? render::Rgb8{92, 192, 255}
-                                          : render::Rgb8{255, 136, 48};
-          pushLight(hx, hy, resolveRadius(fxaId, 56), col, 88u);
+          pushLight(hx, hy, std::min(resolveRadius(fxaId, 28), 32),
+                    render::Rgb8{255, 136, 48}, 18u);
           break;
         }
         case command_session::NativeExtendedEffectKind::lightning: {
-          if (!allowEffectCell(ex.aim.x, ex.aim.y))
-            break;
-          const auto [ax, ay] = projectCell(ex.aim);
-          const std::uint32_t boltFxa = fxaId ? fxaId : 21u; // [FXA_21] LightSourceDiameter = 10
-          pushLight(ax, ay - 10, resolveRadius(boltFxa, 68), render::Rgb8{120, 212, 255}, 102u);
+          // Chaos.exe [FXA_21] Lightning illuminates terrain through the 3D lightmap,
+          // not a 2D additive cyan spotlight disc on the ground.
           break;
         }
         case command_session::NativeExtendedEffectKind::bombardment: {
@@ -614,15 +617,17 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
               if (!allowEffectCell(tc.x, tc.y))
                 continue;
               const auto [cx, cy] = projectCell(tc);
-              pushLight(cx, cy, resolveRadius(fxaId, 36), rim, 28u);
+              pushLight(cx, cy, std::min(resolveRadius(fxaId, 28), 32), rim, 18u);
             }
             break;
           }
+          if (e.spell != 58u)
+            break;
           if (!allowEffectCell(ex.aim.x, ex.aim.y))
             break;
           const auto [cx, cy] = projectCell(ex.aim);
           const auto [rim, _fill] = hazardColors(e.spell);
-          pushLight(cx, cy, resolveRadius(fxaId, 64), rim, 68u);
+          pushLight(cx, cy, std::min(resolveRadius(fxaId, 28), 32), rim, 18u);
           break;
         }
         case command_session::NativeExtendedEffectKind::totem: {

@@ -623,13 +623,132 @@ MIDBATTLE_SAV_SCENE_SPECS: tuple[VisualSceneSpec, ...] = (
     ),
 )
 
+# Active-Spell VFX & Multi-View Roof Cutaway Visual Diff Suite across Celtic, Greek, and Medieval.
+# Captures in-flight projectiles, 3D lightning bolts, persistent hazards (Fire, Gooey Blob, Tangle Vine,
+# Tornado, Meteor Shower, Magic Mist, Totems), buff PrintFX, summon swirls, and all 4 rotated roof cutaways.
+SPELL_VFX_SCENE_SPECS: tuple[VisualSceneSpec, ...] = (
+    VisualSceneSpec(
+        name="vfx_celtic1_fireball_lightning_summons",
+        title="Celtic 1 — Active VFX (Fireball/Sphere/Summons, Lightning/Storm/Cure, Fire/Blob/Vine)",
+        realm="Celtic",
+        region_id=1,
+        difficulty=1,
+        seed=18,
+        stop_tick=58,
+        command_script="\n".join([
+            "reseed 1 18",
+            "cast 8 1 0 -1 -1 -1 -1 -1 2 0",
+            "cast 10 11 0 -1 -1 -1 -1 -1 -2 0",
+            "cast 14 71 0 -1 -1 -1 -1 -1 4 0",
+            "cast 16 73 0 -1 -1 -1 -1 -1 0 4",
+            "capture 20 1",
+            "cast 26 72 0 -1 -1 -1 -1 -1 3 2",
+            "cast 28 88 0 -1 -1 -1 -1 -1 2 2",
+            "cast 30 41 0 0 -1 -1 -1 -1 -1 -1",
+            "capture 33 2",
+            "cast 38 58 0 -1 -1 -1 -1 -1 2 1",
+            "cast 40 33 0 -1 -1 -1 -1 -1 -1 2",
+            "cast 42 35 0 -1 -1 -1 -1 -1 1 -2",
+            "capture 52 3",
+        ]) + "\n",
+        tag_labels={
+            1: "t20_summons_fireball_sphere",
+            2: "t33_lightning_storm_cure",
+            3: "t52_fire_blob_tanglevine",
+        },
+    ),
+    VisualSceneSpec(
+        name="vfx_greek2_meteor_tornado_bury",
+        title="Greek 2 — Active VFX (Meteor/SuperFireball, Tornado/Bury, Judgement/Haste/IronSkin)",
+        realm="Greek",
+        region_id=2,
+        difficulty=0,
+        seed=18,
+        stop_tick=56,
+        command_script="\n".join([
+            "reseed 1 18",
+            "cast 8 34 0 -1 -1 -1 -1 -1 2 0",
+            "cast 12 89 0 -1 -1 -1 -1 -1 4 1",
+            "capture 20 1",
+            "cast 24 75 0 -1 -1 -1 -1 -1 -2 1",
+            "cast 28 38 0 -1 -1 -1 -1 -1 1 2",
+            "capture 36 2",
+            "cast 40 81 0 -1 -1 -1 -1 -1 2 -1",
+            "cast 42 82 0 0 -1 -1 -1 -1 -1 -1",
+            "cast 44 74 0 0 -1 -1 -1 -1 -1 -1",
+            "capture 50 3",
+        ]) + "\n",
+        tag_labels={
+            1: "t20_meteor34_superfireball89",
+            2: "t36_tornado75_bury38",
+            3: "t50_judgement81_haste82_iron74",
+        },
+    ),
+    VisualSceneSpec(
+        name="vfx_medieval6_totems_mist_buffs",
+        title="Medieval 6 — Active VFX (3 Totems + Magic Mist + Chain Lightning + Pestilence)",
+        realm="Medieval",
+        region_id=6,
+        difficulty=0,
+        seed=18,
+        stop_tick=48,
+        command_script="\n".join([
+            "reseed 1 18",
+            "cast 8 69 0 -1 -1 -1 -1 -1 2 0",
+            "cast 10 70 0 -1 -1 -1 -1 -1 0 2",
+            "cast 12 91 0 -1 -1 -1 -1 -1 -2 0",
+            "cast 14 77 0 -1 -1 -1 -1 -1 1 1",
+            "capture 24 1",
+            "cast 28 65 0 -1 -1 -1 -1 -1 2 2",
+            "cast 30 42 0 0 -1 -1 -1 -1 -1 -1",
+            "cast 34 87 0 -1 -1 -1 -1 -1 3 0",
+            "capture 42 2",
+        ]) + "\n",
+        tag_labels={
+            1: "t24_totems69_70_91_mist77",
+            2: "t42_pestilence65_bloodlust42_chain87",
+        },
+    ),
+    VisualSceneSpec(
+        name="vfx_medieval9_camelot_cutaways",
+        title="Medieval 9 — Camelot Multi-View Roof Cutaway Sweep (Views 0..3 @ cut=8 vs cut=16)",
+        realm="Medieval",
+        region_id=9,
+        difficulty=1,
+        seed=309,
+        stop_tick=48,
+        command_script="\n".join([
+            "reseed 1 309",
+            "cam 6 16 9 6 0 16",
+            "capture 10 1",
+            "cam 14 16 9 6 0 8",
+            "capture 18 2",
+            "cam 22 16 9 6 1 8",
+            "capture 26 3",
+            "cam 30 16 9 6 2 8",
+            "capture 34 4",
+            "cam 38 16 9 6 3 8",
+            "capture 42 5",
+        ]) + "\n",
+        tag_labels={
+            1: "t10_camelot_v0_cut16",
+            2: "t18_camelot_v0_cut8",
+            3: "t26_camelot_v1_cut8",
+            4: "t34_camelot_v2_cut8",
+            5: "t42_camelot_v3_cut8",
+        },
+    ),
+)
+
 
 def all_scene_specs(suite: str = "all") -> tuple[VisualSceneSpec, ...]:
     if suite == "fresh":
         return SCENE_SPECS
     if suite == "midbattle-sav":
         return MIDBATTLE_SAV_SCENE_SPECS
-    return SCENE_SPECS + MIDBATTLE_SAV_SCENE_SPECS
+    if suite == "spell-vfx":
+        return SPELL_VFX_SCENE_SPECS
+    return SCENE_SPECS + MIDBATTLE_SAV_SCENE_SPECS + SPELL_VFX_SCENE_SPECS
 
 
 def find_native_capture_binary(explicit: Path | None = None) -> Path:
@@ -638,6 +757,7 @@ def find_native_capture_binary(explicit: Path | None = None) -> Path:
             return explicit.resolve()
         raise FileNotFoundError(f"Specified --native-bin not found: {explicit}")
     candidates = [
+        REPO / "working/build/vfx-vdiff/native-visual-parity-capture",
         REPO / "working/build/sav-vdiff/native-visual-parity-capture",
         REPO / "working/build/qt-shell/native-visual-parity-capture",
         oracle_v4.find_main_repo() / "working/build/qt-shell/native-visual-parity-capture",
@@ -1035,7 +1155,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("run", "diff"))
     parser.add_argument("--out-dir", type=Path, required=True, help="Output directory for Wine/Native PNGs & triptychs")
-    parser.add_argument("--suite", choices=("fresh", "midbattle-sav", "all"), default="fresh", help="Scene suite to run")
+    parser.add_argument("--suite", choices=("fresh", "midbattle-sav", "spell-vfx", "all"), default="fresh", help="Scene suite to run")
     parser.add_argument("--scene", action="append", default=[], help="Restrict to specific scene name(s)")
     parser.add_argument("--native-bin", type=Path, default=None, help="Explicit path to native-visual-parity-capture")
     parser.add_argument("--force-wine", action="store_true", help="Re-capture Wine frames even if cached")
