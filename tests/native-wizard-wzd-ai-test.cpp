@@ -4635,6 +4635,169 @@ void testSpellAndProjectileGapPe32Parity(const std::filesystem::path &installRoo
   }
 }
 
+void testMidBattleSavedWorldRestoreParity(const std::filesystem::path &installRoot) {
+  InstalledMissionLoadOptions opts;
+  opts.realm = "Celtic";
+  opts.regionId = 1;
+  opts.difficulty = 1;
+  opts.seed = 17u;
+  opts.poolCapacity = 32u;
+  auto loaded = loadInstalledCampaignMission(installRoot, opts);
+  auto sess = loaded.start(17u);
+  const auto dims = sess.continuation().world.dimensions;
+  const auto p0 = sess.continuation().world.creatures[0].ai.position;
+
+  SavedCampaignProgress camp{};
+  camp.difficulty = 1u;
+  SavedWorld sw{};
+  sw.counter = 42u;
+  sw.hasCreatureScheduler = true;
+  sw.schedulerCursor = 1u;
+  sw.schedulerPhase20 = 2u;
+  sw.schedulerVisPhase = 6u;
+  sw.schedulerPhase90 = 42u;
+  sw.mapWidth = static_cast<std::uint32_t>(dims.x);
+  sw.mapHeight = static_cast<std::uint32_t>(dims.y);
+  sw.mapDepth = static_cast<std::uint32_t>(dims.z);
+  sw.mapCells.resize(sess.continuation().native.cells.size());
+  for (std::size_t idx = 0; idx < sw.mapCells.size(); ++idx) {
+    sw.mapCells[idx].tileKind = sess.continuation().native.cells[idx].kind;
+    sw.mapCells[idx].links = sess.continuation().native.cells[idx].links;
+    sw.mapCells[idx].flags = sess.continuation().native.cells[idx].flags;
+  }
+  const int craterX = std::clamp(p0.x + 3, 0, dims.x - 1);
+  const int craterY = std::clamp(p0.y, 0, dims.y - 1);
+  const int craterZ = std::clamp(p0.z, 0, dims.z - 1);
+  const std::size_t craterIdx =
+      (static_cast<std::size_t>(craterZ) * static_cast<std::size_t>(dims.y) +
+       static_cast<std::size_t>(craterY)) *
+          static_cast<std::size_t>(dims.x) +
+      static_cast<std::size_t>(craterX);
+  sw.mapCells[craterIdx].tileKind = 0u;
+  sw.mapCells[craterIdx].links = 0x0080u;
+  sw.mapCells[craterIdx].flags = 0x0001u;
+
+  SavedWorldStateSlot st0{};
+  st0.slot = 0u; st0.isHuman = true; st0.hasDiplomacy = true; st0.name = "Cornelius";
+  st0.friendly[0] = 1u; st0.friendly[2] = 0u;
+  SavedWorldStateSlot st2{};
+  st2.slot = 2u; st2.isHuman = false; st2.hasDiplomacy = true; st2.name = "Wandering";
+  st2.friendly[2] = 1u; st2.friendly[0] = 0u;
+  sw.stateSlots = {st0, st2};
+
+  // Wizard (PE32 ID 0) mid-stride p0 -> p0 + (1,0,0)
+  SavedWorldCreature wiz{};
+  wiz.creatureId = 0u; wiz.speciesId = 0u; wiz.owner = 0;
+  wiz.tileX = p0.x; wiz.tileY = p0.y; wiz.tileZ = p0.z;
+  wiz.worldX = p0.x * 32 + 7; wiz.worldY = p0.y * 32 - 3; wiz.worldZ = p0.z * 16 + 1;
+  wiz.health = 180; wiz.maxHealth = 200; wiz.manaFp8 = 10240; wiz.maxMana = 50;
+  wiz.behavior = 2u; wiz.action = 2u; wiz.motion618 = 1u; wiz.routePresentB8b = 1u;
+  wiz.hasVisible = true; wiz.visible = {30, 0, 16, 0, 0, 0, 0, 0};
+  wiz.hasRouteSnapshot = true;
+  wiz.routeSnapshot[0] = static_cast<std::uint32_t>(std::clamp(p0.x + 1, 0, dims.x - 1));
+  wiz.routeSnapshot[1] = static_cast<std::uint32_t>(p0.y);
+  wiz.routeSnapshot[2] = static_cast<std::uint32_t>(p0.z);
+  wiz.routeSnapshot[3] = 0u; wiz.routeSnapshot[4] = 1u;
+  wiz.routeSnapshot[5] = wiz.routeSnapshot[0];
+  wiz.routeSnapshot[6] = wiz.routeSnapshot[1];
+  wiz.routeSnapshot[7] = wiz.routeSnapshot[2];
+  wiz.routeSnapshot[117] = 40u; wiz.routeSnapshot[126] = 185u;
+  wiz.routeSnapshot[127] = 234u; wiz.routeSnapshot[128] = 90u;
+
+  // Ally (PE32 ID 2) right behind wizard moving INTO p0 (tests two-pass occupancy transfer)
+  // plus active FSM, range68c, cooldown66c, rangedLatch670, absorptionTimer, suspensionDdf, fallStartZA4, visible.
+  SavedWorldCreature ally{};
+  ally.creatureId = 2u; ally.speciesId = 10u; ally.owner = 0;
+  ally.tileX = std::clamp(p0.x - 1, 0, dims.x - 1); ally.tileY = p0.y; ally.tileZ = p0.z;
+  ally.worldX = ally.tileX * 32 + 5; ally.worldY = ally.tileY * 32; ally.worldZ = ally.tileZ * 16 + 1;
+  ally.health = 60; ally.behavior = 11u; ally.action = 2u; ally.substate684 = 5u;
+  ally.routePhase688 = 1u; ally.range68c = 14; ally.cooldown66c = 7u; ally.rangedLatch670 = 1u;
+  ally.suspension9c = 12; ally.suspensionDdf = -3; ally.fallStartZA4 = 6u;
+  ally.motion618 = 1u; ally.routePresentB8b = 1u;
+  ally.hasVisible = true; ally.visible = {30, 0, 24, 0, 0, 0, 0, 0};
+  ally.hasRouteSnapshot = true;
+  ally.routeSnapshot[0] = static_cast<std::uint32_t>(p0.x);
+  ally.routeSnapshot[1] = static_cast<std::uint32_t>(p0.y);
+  ally.routeSnapshot[2] = static_cast<std::uint32_t>(p0.z);
+  ally.routeSnapshot[3] = 0u; ally.routeSnapshot[4] = 1u;
+  ally.routeSnapshot[5] = static_cast<std::uint32_t>(p0.x);
+  ally.routeSnapshot[6] = static_cast<std::uint32_t>(p0.y);
+  ally.routeSnapshot[7] = static_cast<std::uint32_t>(p0.z);
+  ally.routeSnapshot[126] = 185u; ally.routeSnapshot[127] = 234u;
+
+  // Dead corpse (PE32 ID 4)
+  SavedWorldCreature corpse{};
+  corpse.creatureId = 4u; corpse.speciesId = 1u; corpse.owner = 2;
+  corpse.tileX = std::clamp(p0.x + 2, 0, dims.x - 1); corpse.tileY = p0.y; corpse.tileZ = p0.z;
+  corpse.worldX = corpse.tileX * 32; corpse.worldY = corpse.tileY * 32; corpse.worldZ = corpse.tileZ * 16 + 1;
+  corpse.health = 0; corpse.corpseState = {180u, 1u, 0u};
+  corpse.behavior = 5u; corpse.action = 3u;
+  sw.creatures = {wiz, ally, corpse};
+
+  // Active Gooey Blob (ET 26)
+  SavedWorldEffect gooey{};
+  gooey.effectId = 9u; gooey.effectType = 26u; gooey.spellId = 33; gooey.owner = 0;
+  gooey.tileX = craterX; gooey.tileY = craterY; gooey.tileZ = craterZ;
+  gooey.fineX = craterX * 32 + 16; gooey.fineY = craterY * 32 + 16; gooey.fineZ = craterZ * 16 + 8;
+  gooey.sourceCreatureId = 0; gooey.remainingTicks = 120; gooey.aux1d6 = 9;
+  sw.effects.push_back(gooey);
+
+  const auto rep = sess.applyOriginalSavedWorld(sw, camp);
+  sess.setSimulationTick(42u);
+  const auto &mc = sess.continuation();
+  require(rep.restoredWizards == 1u && rep.restoredCreatures == 1u &&
+              rep.restoredDeadCorpses == 1u && rep.restoredActiveEffects == 1u,
+          "SavRestoreParity: expected wizard, creature, dead corpse, and Gooey Blob restored");
+  require(mc.native.tick == 42u && mc.scheduler.phase20 == 2 &&
+              mc.scheduler.phase90 == 42 &&
+              mc.native.ownerVisibility->scan.phase == 6u,
+          "SavRestoreParity: expected exact tick and CreatureManager scheduler phases restored");
+  require(mc.world.creatures[0].finePosition.x == wiz.worldX &&
+              mc.world.creatures[0].finePosition.y == wiz.worldY &&
+              mc.world.creatures[0].ai.motion,
+          "SavRestoreParity: expected exact sub-tile finePosition and active motion preserved");
+  require((mc.native.cells[craterIdx].flags & 0x20u) != 0u &&
+              mc.native.cells[craterIdx].links == 0x0080u,
+          "SavRestoreParity: expected crater links and Gooey Blob 0x20 flag restored");
+
+  unsigned allySlot = UINT32_MAX;
+  unsigned corpseSlot = UINT32_MAX;
+  for (unsigned s = 1u; s < mc.world.creatures.size(); ++s) {
+    if (mc.world.creatures[s].ai.active && mc.world.creatures[s].ai.type == 10u)
+      allySlot = s;
+    if (mc.world.creatures[s].ai.active && mc.world.creatures[s].ai.health == 0u)
+      corpseSlot = s;
+  }
+  require(allySlot != UINT32_MAX && corpseSlot != UINT32_MAX,
+          "SavRestoreParity: expected restored ally and corpse slots");
+  const auto &ra = mc.world.creatures[allySlot];
+  require(mc.native.pe32PhaseSlots[allySlot] == 2u &&
+              mc.native.pe32PhaseSlots[corpseSlot] == 4u &&
+              ra.substate == 5u && ra.routePhase == 1u && ra.range == 14 &&
+              ra.cooldown == 7u &&
+              mc.execution[allySlot].rangedLatch == 1u &&
+              mc.execution[allySlot].absorptionTimer == 12u &&
+              mc.maintenance[allySlot].suspension == -3 &&
+              mc.movement[allySlot].landingKind == 6u &&
+              ra.ai.visible[0] == 30 && ra.ai.visible[2] == 24,
+          "SavRestoreParity: expected phase slots, FSM timers, range, fallStartZA4, and visibility preserved");
+  require(mc.world.creatures[corpseSlot].ai.corpseA == 180u &&
+              mc.world.creatures[corpseSlot].ai.corpseB == 1u,
+          "SavRestoreParity: expected dead corpse timers restored");
+  bool foundGooeyZone = false;
+  for (const auto &ef : mc.native.wizards->effects) {
+    if (ef.active && ef.spell == 33u && ef.extended &&
+        ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+        ef.extended->remainingTicks == 120u && ef.extended->pulseCounter == 9u &&
+        ef.extended->appliedCount == 1u) {
+      foundGooeyZone = true;
+    }
+  }
+  require(foundGooeyZone, "SavRestoreParity: expected active Gooey Blob persistentZone restored");
+  for (int k = 0; k < 5; ++k)
+    sess.step();
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -4666,6 +4829,7 @@ int main(int argc, char **argv) try {
   testHighValueLiveAiTailsParity(installRoot);
   testAiDuelFuzzPe32Parity(installRoot);
   testSpellAndProjectileGapPe32Parity(installRoot);
+  testMidBattleSavedWorldRestoreParity(installRoot);
   std::cout << "native-wizard-wzd-ai-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

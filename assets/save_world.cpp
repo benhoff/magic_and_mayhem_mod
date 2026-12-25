@@ -60,6 +60,7 @@ public:
                 for(std::uint32_t i=0;i<cells;++i) {
                     const std::size_t off=cellsOff+std::size_t(i)*12u;
                     result.mapCells[i].tileKind=static_cast<std::uint16_t>(c.b[off] | (std::uint16_t(c.b[off+1])<<8));
+                    result.mapCells[i].links=static_cast<std::uint16_t>(c.b[off+8] | (std::uint16_t(c.b[off+9])<<8));
                     result.mapCells[i].flags=static_cast<std::uint16_t>(c.b[off+10] | (std::uint16_t(c.b[off+11])<<8));
                 }
             }
@@ -82,6 +83,7 @@ public:
             skip(0xfc+0x38);
             const auto attached=word();
             if(attached) {skip(4);animation();}
+            const auto tail9aOff=c.p;
             skip(0x9a);
             SavedWorldEffect eff{};
             eff.effectId=eid;
@@ -95,7 +97,13 @@ public:
             eff.fineX=persistence_detail::signedWord(c.b,fcOff+0);
             eff.fineY=persistence_detail::signedWord(c.b,fcOff+4);
             eff.fineZ=persistence_detail::signedWord(c.b,fcOff+8);
+            eff.sourceCreatureId=persistence_detail::signedWord(c.b,fcOff+0x18);
+            eff.targetCreatureId=persistence_detail::signedWord(c.b,fcOff+0x1c);
             eff.spellId=persistence_detail::signedWord(c.b,fcOff+0x20);
+            eff.owner=persistence_detail::signedWord(c.b,fcOff+0x24);
+            eff.aux1a2=persistence_detail::signedWord(c.b,tail9aOff+0x0e);
+            eff.remainingTicks=persistence_detail::signedWord(c.b,tail9aOff+0x3e);
+            eff.aux1d6=persistence_detail::signedWord(c.b,tail9aOff+0x42);
             result.effects.push_back(eff);
         });
     }
@@ -160,7 +168,14 @@ void Reader::parse() {
             skip(4);
         });
         block("creatures",[&]{skip(8);array("creature-header-records",24);const auto n=count();for(std::uint32_t i=0;i<n;++i) creature();
-            skip(28*4);array("creature-list",4);skip(16*4);});
+            skip(28*4);array("creature-list",4);
+            const auto schedOff=c.p;
+            skip(16*4);
+            result.hasCreatureScheduler=true;
+            result.schedulerCursor=persistence_detail::word(c.b,schedOff+48u);
+            result.schedulerPhase20=persistence_detail::word(c.b,schedOff+52u);
+            result.schedulerVisPhase=persistence_detail::word(c.b,schedOff+56u);
+            result.schedulerPhase90=persistence_detail::word(c.b,schedOff+60u);});
         skip(12);
         block("missiles",[&]{const auto n=count();skip(4);for(std::uint32_t i=0;i<n;++i) missile();skip(12);for(unsigned i=0;i<4;++i) array("missile-list",4);});
         block("effects",[&]{const auto n=count();for(std::uint32_t i=0;i<n;++i) effect();skip(8);});
@@ -225,6 +240,7 @@ void Reader::creature() {
             corpseState[1]=word();
             corpseState[2]=word();
         }
+        const auto s48Off=c.p;
         skip(48);
         const auto secondaryAnim=animation();
         const auto s28Off=c.p;
@@ -241,6 +257,7 @@ void Reader::creature() {
             modeEffectRef=word();
             modeAnim=animation();
         }
+        const auto s25Off=c.p;
         skip(25);if(word()) (void)animation();if(word()) (void)animation();if(word()) (void)animation();
         const auto s56Off=c.p;
         skip(56);
@@ -267,6 +284,7 @@ void Reader::creature() {
         }
         std::int32_t activeCommandIndex=0;
         if(cmdCount) activeCommandIndex=static_cast<std::int32_t>(word());
+        const auto s737Off=c.p;
         skip(737);
         block("creature-word-lists",[&]{skip(8);auto n=count(30);skip(std::uint64_t(n)*4);n=count(30);skip(std::uint64_t(n)*4);skip(4);});
         skip(4);
@@ -276,6 +294,7 @@ void Reader::creature() {
             for(auto& w : ext) w=word();
             tailExtension=ext;
         }
+        const auto tail129Off=c.p;
         skip(129);
 
         SavedWorldCreature rec;
@@ -289,6 +308,9 @@ void Reader::creature() {
         rec.worldX=persistence_detail::signedWord(c.b,preOff+12);
         rec.worldY=persistence_detail::signedWord(c.b,preOff+16);
         rec.worldZ=persistence_detail::signedWord(c.b,preOff+20);
+        rec.hasVisible=true;
+        for(std::size_t oi=0;oi<8u;++oi)
+            rec.visible[oi]=persistence_detail::signedWord(c.b,preOff+28u+oi*4u);
         rec.facing=facing;
         rec.health=health;
         rec.corpseState=corpseState;
@@ -299,16 +321,94 @@ void Reader::creature() {
         rec.owner=persistence_detail::signedWord(c.b,s28Off+20);
         const auto linked=persistence_detail::signedWord(c.b,preOff+15*4);
         rec.summonerId=linked?persistence_detail::signedWord(c.b,preOff+16*4):-1;
-        // Exact Chaos.exe Creature::Save (0x00524df0) status timer offsets:
+        // Exact Chaos.exe Creature::Save (0x00524df0) verified offsets:
+        rec.block7c=persistence_detail::word(c.b,preOff+96u);
+        rec.powerDeadline80=persistence_detail::word(c.b,preOff+100u);
+        rec.magicResist84=persistence_detail::word(c.b,preOff+104u);
+        rec.invisibility8c=persistence_detail::word(c.b,preOff+112u);
         rec.mitigation90=persistence_detail::word(c.b,preOff+116u);
-        rec.status744=persistence_detail::word(c.b,b469Off+381u);
-        rec.status748=persistence_detail::word(c.b,b469Off+385u);
-        rec.status74c=persistence_detail::word(c.b,b469Off+389u);
-        rec.status778=persistence_detail::word(c.b,b469Off+433u);
-        rec.status77c=persistence_detail::word(c.b,b469Off+437u);
-        rec.status780=persistence_detail::word(c.b,b469Off+441u);
-        rec.status78c=persistence_detail::word(c.b,b469Off+453u);
-        rec.status790=persistence_detail::word(c.b,b469Off+457u);
+        rec.bloodLust94=persistence_detail::word(c.b,preOff+120u);
+        rec.lifespan98=persistence_detail::signedWord(c.b,preOff+124u);
+        rec.suspension9c=persistence_detail::signedWord(c.b,preOff+128u);
+        rec.modeA0=persistence_detail::word(c.b,preOff+132u);
+        rec.fallStartZA4=persistence_detail::word(c.b,preOff+136u);
+        rec.onPoPFc=persistence_detail::word(c.b,s48Off+4u);
+        rec.flag104=persistence_detail::word(c.b,s48Off+12u);
+        rec.flying108=persistence_detail::word(c.b,s48Off+16u);
+        rec.mode10c=persistence_detail::word(c.b,s48Off+20u);
+        rec.earthbind110=persistence_detail::word(c.b,s48Off+24u);
+        rec.pestilence114=persistence_detail::word(c.b,s48Off+28u);
+        rec.upkeepDeadline118=persistence_detail::word(c.b,s48Off+32u);
+        rec.rangedDeadline160=persistence_detail::word(c.b,s28Off+0u);
+        rec.rangedLatch164=persistence_detail::word(c.b,s28Off+4u);
+        rec.previousMove16c=persistence_detail::word(c.b,s28Off+12u);
+        rec.previousMoveVariant170=persistence_detail::word(c.b,s28Off+16u);
+        rec.behavior=persistence_detail::word(c.b,b469Off+128u);
+        rec.prevBehavior=persistence_detail::word(c.b,b469Off+132u);
+        rec.action=persistence_detail::word(c.b,b469Off+136u);
+        rec.direction608=persistence_detail::word(c.b,b469Off+140u);
+        rec.animFacing60c=persistence_detail::word(c.b,b469Off+144u);
+        rec.motion618=persistence_detail::word(c.b,b469Off+156u);
+        rec.targetCreatureId=persistence_detail::signedWord(c.b,b469Off+208u);
+        rec.timer660=persistence_detail::word(c.b,b469Off+228u);
+        rec.engaged664=persistence_detail::word(c.b,b469Off+232u);
+        rec.incoming668=persistence_detail::word(c.b,b469Off+236u);
+        rec.cooldown66c=persistence_detail::word(c.b,b469Off+240u);
+        rec.rangedLatch670=persistence_detail::word(c.b,b469Off+244u);
+        rec.targetMovingAttacker680=persistence_detail::word(c.b,b469Off+252u);
+        rec.substate684=persistence_detail::word(c.b,b469Off+256u);
+        rec.routePhase688=persistence_detail::word(c.b,b469Off+260u);
+        rec.range68c=persistence_detail::signedWord(c.b,b469Off+264u);
+        rec.routeMode698=persistence_detail::word(c.b,b469Off+272u);
+        rec.marker6a0=persistence_detail::word(c.b,b469Off+280u);
+        rec.targetMovingAttacker6a4=persistence_detail::word(c.b,b469Off+284u);
+        rec.alternateTarget6a8=persistence_detail::signedWord(c.b,b469Off+288u);
+        rec.block71c=c.b[b469Off+344u];
+        rec.block71d=c.b[b469Off+345u];
+        rec.block722=c.b[b469Off+350u];
+        rec.block723=c.b[b469Off+351u];
+        rec.status744=persistence_detail::word(c.b,b469Off+384u);
+        rec.status748=persistence_detail::word(c.b,b469Off+388u);
+        rec.status74c=persistence_detail::word(c.b,b469Off+392u);
+        rec.status778=persistence_detail::word(c.b,b469Off+436u);
+        rec.status77c=persistence_detail::word(c.b,b469Off+440u);
+        rec.status780=persistence_detail::word(c.b,b469Off+444u);
+        rec.status784=persistence_detail::word(c.b,b469Off+448u);
+        rec.status78c=persistence_detail::word(c.b,b469Off+456u);
+        rec.status790=persistence_detail::word(c.b,b469Off+460u);
+        rec.levitate798=persistence_detail::word(c.b,b469Off+465u);
+        rec.flight809=persistence_detail::word(c.b,s25Off+1u);
+        rec.recent80d=persistence_detail::word(c.b,s25Off+5u);
+        rec.flag815=persistence_detail::word(c.b,s25Off+9u);
+        rec.status819=persistence_detail::word(c.b,s25Off+13u);
+        rec.status821=persistence_detail::word(c.b,s25Off+21u);
+        rec.status8c5=persistence_detail::word(c.b,s56Off+4u);
+        rec.protection8c9=persistence_detail::word(c.b,s56Off+8u);
+        rec.stone8cd=persistence_detail::signedWord(c.b,s56Off+12u);
+        rec.status8d1=persistence_detail::word(c.b,s56Off+16u);
+        rec.poison8d5=persistence_detail::word(c.b,s56Off+20u);
+        rec.poisonTick8d9=persistence_detail::word(c.b,s56Off+24u);
+        rec.poisonSource8dd=persistence_detail::word(c.b,s56Off+32u);
+        rec.dirty932=persistence_detail::word(c.b,s737Off+45u);
+        rec.hasRouteSnapshot=true;
+        for(std::size_t wi=0;wi<131u;++wi)
+            rec.routeSnapshot[wi]=persistence_detail::word(c.b,s737Off+89u+wi*4u);
+        rec.motionActiveB77=persistence_detail::word(c.b,s737Off+613u);
+        rec.motionResidualX=persistence_detail::signedWord(c.b,s737Off+617u);
+        rec.motionResidualY=persistence_detail::signedWord(c.b,s737Off+621u);
+        rec.motionInitialResidualX=persistence_detail::signedWord(c.b,s737Off+625u);
+        rec.motionInitialResidualY=persistence_detail::signedWord(c.b,s737Off+629u);
+        rec.routePresentB8b=persistence_detail::word(c.b,s737Off+633u);
+        rec.sampleCursorB8f=persistence_detail::signedWord(c.b,s737Off+637u);
+        rec.initialSampleCursorB93=persistence_detail::signedWord(c.b,s737Off+641u);
+        rec.homeX=persistence_detail::signedWord(c.b,s737Off+689u);
+        rec.homeY=persistence_detail::signedWord(c.b,s737Off+693u);
+        rec.homeZ=persistence_detail::signedWord(c.b,s737Off+697u);
+        rec.hasHome=true;
+        rec.suspensionDdf=persistence_detail::signedWord(c.b,tail129Off+12u);
+        rec.blockDE3=persistence_detail::word(c.b,tail129Off+16u);
+        rec.block963=persistence_detail::word(c.b,tail129Off+124u);
+        rec.block962=c.b[tail129Off+128u];
         rec.primaryAnim=primaryAnim;
         rec.secondaryAnim=secondaryAnim;
         for(std::uint32_t slotIdx=0u;slotIdx<42u;++slotIdx) {
@@ -440,11 +540,22 @@ bool encodeSavedWorldCreature(
     putI32(pre, 12u, creature.worldX);
     putI32(pre, 16u, creature.worldY);
     putI32(pre, 20u, creature.worldZ);
+    for (std::size_t oi = 0u; oi < 8u; ++oi)
+        putI32(pre, 28u + oi * 4u, creature.visible[oi]);
     if (creature.summonerId >= 0) {
         putI32(pre, 15u * 4u, 1);
         putI32(pre, 16u * 4u, creature.summonerId);
     }
+    putI32(pre, 96u, static_cast<std::int32_t>(creature.block7c));
+    putI32(pre, 100u, static_cast<std::int32_t>(creature.powerDeadline80));
+    putI32(pre, 104u, static_cast<std::int32_t>(creature.magicResist84));
+    putI32(pre, 112u, static_cast<std::int32_t>(creature.invisibility8c));
     putI32(pre, 116u, static_cast<std::int32_t>(creature.mitigation90));
+    putI32(pre, 120u, static_cast<std::int32_t>(creature.bloodLust94));
+    putI32(pre, 124u, creature.lifespan98);
+    putI32(pre, 128u, creature.suspension9c);
+    putI32(pre, 132u, static_cast<std::int32_t>(creature.modeA0));
+    putI32(pre, 136u, static_cast<std::int32_t>(creature.fallStartZA4));
     if (!writeChecked(pre.data(), pre.size()))
         return false;
 
@@ -477,13 +588,27 @@ bool encodeSavedWorldCreature(
                 return false;
         }
     }
-    if (!writeZeros(48u))
+    std::vector<std::uint8_t> s48(48u, 0u);
+    putI32(s48, 4u, static_cast<std::int32_t>(creature.onPoPFc));
+    putI32(s48, 12u, static_cast<std::int32_t>(creature.flag104));
+    putI32(s48, 16u, static_cast<std::int32_t>(creature.flying108));
+    putI32(s48, 20u, static_cast<std::int32_t>(creature.mode10c));
+    putI32(s48, 24u, static_cast<std::int32_t>(creature.earthbind110));
+    putI32(s48, 28u, static_cast<std::int32_t>(creature.pestilence114));
+    putI32(s48, 32u, static_cast<std::int32_t>(creature.upkeepDeadline118));
+    if (!writeChecked(s48.data(), s48.size()))
         return false;
     if (!writeAnim(creature.secondaryAnim))
         return false;
-    // 28-byte s28 block (aiControlled at +0, owner at +20).
+    // 28-byte s28 block (rangedDeadline160/aiControlled at +0, owner at +20).
     std::vector<std::uint8_t> s28(28u, 0u);
-    putI32(s28, 0u, creature.aiControlled ? 1 : 0);
+    const std::uint32_t s28Word0 = creature.rangedDeadline160 != 0u
+                                       ? creature.rangedDeadline160
+                                       : (creature.aiControlled ? 1u : 0u);
+    putI32(s28, 0u, static_cast<std::int32_t>(s28Word0));
+    putI32(s28, 4u, static_cast<std::int32_t>(creature.rangedLatch164));
+    putI32(s28, 12u, static_cast<std::int32_t>(creature.previousMove16c));
+    putI32(s28, 16u, static_cast<std::int32_t>(creature.previousMoveVariant170));
     putI32(s28, 20u, creature.owner);
     if (!writeChecked(s28.data(), s28.size()))
         return false;
@@ -502,16 +627,42 @@ bool encodeSavedWorldCreature(
     }
     if (!writeChecked(invBuf.data(), invBuf.size()))
         return false;
-    // 469 bytes (including status timers at +381..+460) + u8(0) + modeKind (+0x7cd) + 4 bytes.
+    // 469 bytes (exact Creature::Save 0x005257cd..0x0052634d offsets) + u8(0) + modeKind (+0x7cd) + 4 bytes.
     std::vector<std::uint8_t> b469(469u + 1u, 0u);
-    putI32(b469, 381u, static_cast<std::int32_t>(creature.status744));
-    putI32(b469, 385u, static_cast<std::int32_t>(creature.status748));
-    putI32(b469, 389u, static_cast<std::int32_t>(creature.status74c));
-    putI32(b469, 433u, static_cast<std::int32_t>(creature.status778));
-    putI32(b469, 437u, static_cast<std::int32_t>(creature.status77c));
-    putI32(b469, 441u, static_cast<std::int32_t>(creature.status780));
-    putI32(b469, 453u, static_cast<std::int32_t>(creature.status78c));
-    putI32(b469, 457u, static_cast<std::int32_t>(creature.status790));
+    putI32(b469, 128u, static_cast<std::int32_t>(creature.behavior));
+    putI32(b469, 132u, static_cast<std::int32_t>(creature.prevBehavior));
+    putI32(b469, 136u, static_cast<std::int32_t>(creature.action));
+    putI32(b469, 140u, static_cast<std::int32_t>(creature.direction608));
+    putI32(b469, 144u, static_cast<std::int32_t>(creature.animFacing60c));
+    putI32(b469, 156u, static_cast<std::int32_t>(creature.motion618));
+    putI32(b469, 208u, creature.targetCreatureId);
+    putI32(b469, 228u, static_cast<std::int32_t>(creature.timer660));
+    putI32(b469, 232u, static_cast<std::int32_t>(creature.engaged664));
+    putI32(b469, 236u, static_cast<std::int32_t>(creature.incoming668));
+    putI32(b469, 240u, static_cast<std::int32_t>(creature.cooldown66c));
+    putI32(b469, 244u, static_cast<std::int32_t>(creature.rangedLatch670));
+    putI32(b469, 252u, static_cast<std::int32_t>(creature.targetMovingAttacker680));
+    putI32(b469, 256u, static_cast<std::int32_t>(creature.substate684));
+    putI32(b469, 260u, static_cast<std::int32_t>(creature.routePhase688));
+    putI32(b469, 264u, creature.range68c);
+    putI32(b469, 272u, static_cast<std::int32_t>(creature.routeMode698));
+    putI32(b469, 280u, static_cast<std::int32_t>(creature.marker6a0));
+    putI32(b469, 284u, static_cast<std::int32_t>(creature.targetMovingAttacker6a4));
+    putI32(b469, 288u, creature.alternateTarget6a8);
+    b469[344u] = creature.block71c;
+    b469[345u] = creature.block71d;
+    b469[350u] = creature.block722;
+    b469[351u] = creature.block723;
+    putI32(b469, 384u, static_cast<std::int32_t>(creature.status744));
+    putI32(b469, 388u, static_cast<std::int32_t>(creature.status748));
+    putI32(b469, 392u, static_cast<std::int32_t>(creature.status74c));
+    putI32(b469, 436u, static_cast<std::int32_t>(creature.status778));
+    putI32(b469, 440u, static_cast<std::int32_t>(creature.status77c));
+    putI32(b469, 444u, static_cast<std::int32_t>(creature.status780));
+    putI32(b469, 448u, static_cast<std::int32_t>(creature.status784));
+    putI32(b469, 456u, static_cast<std::int32_t>(creature.status78c));
+    putI32(b469, 460u, static_cast<std::int32_t>(creature.status790));
+    putI32(b469, 465u, static_cast<std::int32_t>(creature.levitate798));
     if (!writeChecked(b469.data(), b469.size()))
         return false;
     if (!writeU32(creature.modeKind))
@@ -525,12 +676,25 @@ bool encodeSavedWorldCreature(
         if (!writeAnim(creature.modeAnim))
             return false;
     }
-    // 25 bytes + 3 optional animation flags (0).
-    if (!writeZeros(25u + 12u))
+    // 25 bytes (s25: flight809, status819, status821) + 3 optional animation flags (0).
+    std::vector<std::uint8_t> s25(25u + 12u, 0u);
+    putI32(s25, 1u, static_cast<std::int32_t>(creature.flight809));
+    putI32(s25, 5u, static_cast<std::int32_t>(creature.recent80d));
+    putI32(s25, 9u, static_cast<std::int32_t>(creature.flag815));
+    putI32(s25, 13u, static_cast<std::int32_t>(creature.status819));
+    putI32(s25, 21u, static_cast<std::int32_t>(creature.status821));
+    if (!writeChecked(s25.data(), s25.size()))
         return false;
-    // 56-byte s56 block (maxHealth at +0).
+    // 56-byte s56 block (maxHealth at +0, status8c5 at +4, protection8c9 at +8, stone8cd at +12, poison at +20/+24/+32).
     std::vector<std::uint8_t> s56(56u, 0u);
     putI32(s56, 0u, creature.maxHealth);
+    putI32(s56, 4u, static_cast<std::int32_t>(creature.status8c5));
+    putI32(s56, 8u, static_cast<std::int32_t>(creature.protection8c9));
+    putI32(s56, 12u, creature.stone8cd);
+    putI32(s56, 16u, static_cast<std::int32_t>(creature.status8d1));
+    putI32(s56, 20u, static_cast<std::int32_t>(creature.poison8d5));
+    putI32(s56, 24u, static_cast<std::int32_t>(creature.poisonTick8d9));
+    putI32(s56, 32u, static_cast<std::int32_t>(creature.poisonSource8dd));
     if (!writeChecked(s56.data(), s56.size()))
         return false;
     // Exact Chaos.exe 0x0052696f (G06): command count + N*36-byte Command::Save (0x0052c9d0) + active cursor.
@@ -553,8 +717,27 @@ bool encodeSavedWorldCreature(
         if (!writeU32(static_cast<std::uint32_t>(creature.activeCommandIndex)))
             return false;
     }
-    // 737 bytes + word-lists(8 + 0 + 0 + 4) + 4 bytes.
-    if (!writeZeros(737u + 8u + 4u + 4u + 4u + 4u))
+    // 737 bytes (including RouteSnapshot at +89, motionActiveB77 at +613, routePresentB8b at +633) + word-lists + 4 bytes.
+    std::vector<std::uint8_t> s737(737u + 8u + 4u + 4u + 4u + 4u, 0u);
+    putI32(s737, 45u, static_cast<std::int32_t>(creature.dirty932));
+    if (creature.hasRouteSnapshot) {
+        for (std::size_t wi = 0; wi < 131u; ++wi)
+            putI32(s737, 89u + wi * 4u, static_cast<std::int32_t>(creature.routeSnapshot[wi]));
+    }
+    putI32(s737, 613u, static_cast<std::int32_t>(creature.motionActiveB77));
+    putI32(s737, 617u, creature.motionResidualX);
+    putI32(s737, 621u, creature.motionResidualY);
+    putI32(s737, 625u, creature.motionInitialResidualX);
+    putI32(s737, 629u, creature.motionInitialResidualY);
+    putI32(s737, 633u, static_cast<std::int32_t>(creature.routePresentB8b));
+    putI32(s737, 637u, creature.sampleCursorB8f);
+    putI32(s737, 641u, creature.initialSampleCursorB93);
+    if (creature.hasHome) {
+        putI32(s737, 689u, creature.homeX);
+        putI32(s737, 693u, creature.homeY);
+        putI32(s737, 697u, creature.homeZ);
+    }
+    if (!writeChecked(s737.data(), s737.size()))
         return false;
     // Exact Chaos.exe 0x005270ab (G07): optional 204-byte tail extension (50 DWORDs + 1 trailing DWORD).
     if (creature.tailExtension) {
@@ -568,7 +751,12 @@ bool encodeSavedWorldCreature(
         if (!writeU32(0u))
             return false;
     }
-    if (!writeZeros(129u))
+    std::vector<std::uint8_t> tail129(129u, 0u);
+    putI32(tail129, 12u, creature.suspensionDdf);
+    putI32(tail129, 16u, static_cast<std::int32_t>(creature.blockDE3));
+    putI32(tail129, 124u, static_cast<std::int32_t>(creature.block963));
+    tail129[128u] = creature.block962;
+    if (!writeChecked(tail129.data(), tail129.size()))
         return false;
     return true;
 }

@@ -2368,7 +2368,9 @@ def diff_micro_traces(
     wine_trace: dict,
     native_trace: dict,
     *,
+    min_tick: int | None = None,
     max_ticks: int | None = None,
+    delta_min_tick: int | None = None,
     compare_prng: bool = True,
     compare_fine: bool = False,
     compare_status_timers: bool = True,
@@ -2382,8 +2384,19 @@ def diff_micro_traces(
     w_snaps = {int(s["tick"]): s for s in (wine_trace.get("simSnapshots") or [])}
     n_snaps = {int(s["tick"]): s for s in (native_trace.get("simSnapshots") or [])}
     common_ticks = sorted(set(w_snaps) & set(n_snaps))
+    if min_tick is not None:
+        common_ticks = [t for t in common_ticks if t >= min_tick]
     if max_ticks is not None:
         common_ticks = [t for t in common_ticks if t <= max_ticks]
+
+    # For mid-battle .sav load-and-continue diffs (min_tick > 1), tick == min_tick is the
+    # immediate post-load snapshot (before any post-save tick has stepped), whereas per-tick
+    # PRNG draws, spell sounds, and terrain/world-object deltas begin on min_tick + 1.
+    eff_delta_min = (
+        delta_min_tick
+        if delta_min_tick is not None
+        else ((min_tick + 1) if (min_tick is not None and min_tick > 1) else 0)
+    )
 
     # Filter out Chaos.exe's cosmetic/visual particle R250 instance (0x006574c8)
     # and private OwnerBrain fuzzy-AI R250 instance (0x006a29d8) when comparing
@@ -2392,14 +2405,20 @@ def diff_micro_traces(
         d for d in (wine_trace.get("prngDraws") or [])
         if str(d.get("instance", "")).lower() not in ("0x006574c8", "0x006a29d8")
         and str(d.get("stream", "main")) != "wizard"
+        and int(d.get("tick", 0)) >= eff_delta_min
+        and (max_ticks is None or int(d.get("tick", 0)) <= max_ticks)
     ]
     w_prng_by_tick: dict[int, list[dict]] = {}
     for d in w_sim_prng_draws:
         w_prng_by_tick.setdefault(int(d["tick"]), []).append(d)
+    n_sim_prng_draws = [
+        d for d in (native_trace.get("prngDraws") or [])
+        if str(d.get("stream", "main")) != "wizard"
+        and int(d.get("tick", 0)) >= eff_delta_min
+        and (max_ticks is None or int(d.get("tick", 0)) <= max_ticks)
+    ]
     n_prng_by_tick: dict[int, list[dict]] = {}
-    for d in native_trace.get("prngDraws") or []:
-        if str(d.get("stream", "main")) == "wizard":
-            continue
+    for d in n_sim_prng_draws:
         n_prng_by_tick.setdefault(int(d["tick"]), []).append(d)
 
     w_spell_sounds_by_tick: dict[int, list[int]] = {}
@@ -2514,7 +2533,7 @@ def diff_micro_traces(
 
     for tick in common_ticks:
         # 1. Exact PRNG draw stream comparison at tick
-        if compare_prng:
+        if compare_prng and tick >= eff_delta_min:
             wd = w_prng_by_tick.get(tick, [])
             nd = n_prng_by_tick.get(tick, [])
             if len(wd) != len(nd):
@@ -2658,7 +2677,7 @@ def diff_micro_traces(
                                 first_status_timer_div = div
 
         # 3. Optional per-tick cast spell-sound trigger comparison
-        if compare_spell_sounds:
+        if compare_spell_sounds and tick >= eff_delta_min:
             w_ss = sorted(w_spell_sounds_by_tick.get(tick, []))
             n_ss = sorted(n_spell_sounds_by_tick.get(tick, []))
             if w_ss != n_ss:
@@ -2690,7 +2709,7 @@ def diff_micro_traces(
                     first_sound_div = div
 
         # 4. Optional per-tick active spell-effect presence comparison
-        if compare_effects:
+        if compare_effects and tick >= eff_delta_min:
             w_ef = sorted(w_effects_by_tick.get(tick, set()))
             n_ef = sorted(n_effects_by_tick.get(tick, set()))
             if w_ef != n_ef:
@@ -2706,7 +2725,7 @@ def diff_micro_traces(
                     first_effect_div = div
 
         # 5. Optional per-tick terrain cell (kind/door/hazard flags) & WorldObject/artifact delta comparison
-        if compare_world_deltas:
+        if compare_world_deltas and tick >= eff_delta_min:
             w_td = w_terrain_by_tick.get(tick, {})
             n_td = n_terrain_by_tick.get(tick, {})
             for cell in sorted(set(w_td) | set(n_td)):
@@ -2757,7 +2776,7 @@ def diff_micro_traces(
         "lastTick": common_ticks[-1] if common_ticks else None,
         "winePrngDrawsTotal": len(w_sim_prng_draws),
         "wineCosmeticPrngDrawsSkipped": len(wine_trace.get("prngDraws") or []) - len(w_sim_prng_draws),
-        "nativePrngDrawsTotal": len(native_trace.get("prngDraws") or []),
+        "nativePrngDrawsTotal": len(n_sim_prng_draws),
         "wineCommandsInjected": wine_trace.get("commandsInjected") or [],
         "nativeCommandsInjected": native_trace.get("commandsInjected") or [],
         "exactMatch": len(all_divergences) == 0 and len(common_ticks) > 0,

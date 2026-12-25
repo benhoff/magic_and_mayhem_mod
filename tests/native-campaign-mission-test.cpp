@@ -5309,6 +5309,170 @@ void testPe32CfgGuardRegressionsB(const std::filesystem::path &installRoot) {
                 "repeating EVENT_1 should fire once after postPause expires; one-shot EVENT_2 must stay completed");
       }
 
+      // Regression: mid-battle SavedWorld restore preserves finePosition, airborne flyers,
+      // dead corpses, live FSM/timers (substate, routePhase, cooldown, rangedLatch, absorptionTimer,
+      // fallStartZA4, visible[0..7]), PE32 phase slots & scheduler cadence, two-pass moving-actor
+      // occupancy transfers, terrain edits (kind/links/flags), and active Gooey Blob (ET 26) zones.
+      {
+        auto loadedMid = mnm::encounter::loadInstalledCampaignMission(installRoot, gapOpts);
+        auto midSess = loadedMid.start(17u);
+        const auto dims = midSess.continuation().world.dimensions;
+        const auto p0 = midSess.continuation().world.creatures[0].ai.position;
+
+        mnm::assets::SavedCampaignProgress midCamp{};
+        midCamp.difficulty = 1u;
+        mnm::assets::SavedWorld midWorld{};
+        midWorld.counter = 42u;
+        midWorld.hasCreatureScheduler = true;
+        midWorld.schedulerCursor = 1u;
+        midWorld.schedulerPhase20 = 2u;
+        midWorld.schedulerVisPhase = 6u;
+        midWorld.schedulerPhase90 = 42u;
+        midWorld.mapWidth = static_cast<std::uint32_t>(dims.x);
+        midWorld.mapHeight = static_cast<std::uint32_t>(dims.y);
+        midWorld.mapDepth = static_cast<std::uint32_t>(dims.z);
+        midWorld.mapCells.resize(midSess.continuation().native.cells.size());
+        for (std::size_t idx = 0; idx < midWorld.mapCells.size(); ++idx) {
+          midWorld.mapCells[idx].tileKind = midSess.continuation().native.cells[idx].kind;
+          midWorld.mapCells[idx].links = midSess.continuation().native.cells[idx].links;
+          midWorld.mapCells[idx].flags = midSess.continuation().native.cells[idx].flags;
+        }
+        // Carve a crater tile edit at an adjacent cell if in bounds.
+        const int craterX = std::clamp(p0.x + 3, 0, dims.x - 1);
+        const int craterY = std::clamp(p0.y, 0, dims.y - 1);
+        const int craterZ = std::clamp(p0.z, 0, dims.z - 1);
+        const std::size_t craterIdx =
+            (static_cast<std::size_t>(craterZ) * static_cast<std::size_t>(dims.y) +
+             static_cast<std::size_t>(craterY)) *
+                static_cast<std::size_t>(dims.x) +
+            static_cast<std::size_t>(craterX);
+        midWorld.mapCells[craterIdx].tileKind = 0u;
+        midWorld.mapCells[craterIdx].links = 0x0080u;
+        midWorld.mapCells[craterIdx].flags = 0x0001u;
+
+        mnm::assets::SavedWorldStateSlot st0{};
+        st0.slot = 0u; st0.isHuman = true; st0.hasDiplomacy = true; st0.name = "Cornelius";
+        st0.friendly[0] = 1u; st0.friendly[2] = 0u;
+        mnm::assets::SavedWorldStateSlot st2{};
+        st2.slot = 2u; st2.isHuman = false; st2.hasDiplomacy = true; st2.name = "Wandering";
+        st2.friendly[2] = 1u; st2.friendly[0] = 0u;
+        midWorld.stateSlots = {st0, st2};
+
+        // Player wizard (PE32 ID 0) moving mid-stride from p0 -> p0 + (1,0,0)
+        mnm::assets::SavedWorldCreature wiz{};
+        wiz.creatureId = 0u; wiz.speciesId = 0u; wiz.owner = 0;
+        wiz.tileX = p0.x; wiz.tileY = p0.y; wiz.tileZ = p0.z;
+        wiz.worldX = p0.x * 32 + 7; wiz.worldY = p0.y * 32 - 3; wiz.worldZ = p0.z * 16 + 1;
+        wiz.health = 180; wiz.maxHealth = 200; wiz.manaFp8 = 10240; wiz.maxMana = 50;
+        wiz.behavior = 2u; wiz.action = 2u; wiz.motion618 = 1u; wiz.routePresentB8b = 1u;
+        wiz.hasVisible = true; wiz.visible = {30, 0, 16, 0, 0, 0, 0, 0};
+        wiz.hasRouteSnapshot = true;
+        wiz.routeSnapshot[0] = static_cast<std::uint32_t>(std::clamp(p0.x + 1, 0, dims.x - 1));
+        wiz.routeSnapshot[1] = static_cast<std::uint32_t>(p0.y);
+        wiz.routeSnapshot[2] = static_cast<std::uint32_t>(p0.z);
+        wiz.routeSnapshot[3] = 0u; wiz.routeSnapshot[4] = 1u;
+        wiz.routeSnapshot[5] = wiz.routeSnapshot[0];
+        wiz.routeSnapshot[6] = wiz.routeSnapshot[1];
+        wiz.routeSnapshot[7] = wiz.routeSnapshot[2];
+        wiz.routeSnapshot[117] = 40u; wiz.routeSnapshot[126] = 185u;
+        wiz.routeSnapshot[127] = 234u; wiz.routeSnapshot[128] = 90u;
+
+        // Allied creature (PE32 ID 2) right behind wiz moving INTO p0 (tests two-pass occupancy transfer!)
+        // plus active stun/cooldown/rangedLatch/fallStartZA4/substate/routePhase/visible fields.
+        mnm::assets::SavedWorldCreature ally{};
+        ally.creatureId = 2u; ally.speciesId = 10u; ally.owner = 0;
+        ally.tileX = std::clamp(p0.x - 1, 0, dims.x - 1); ally.tileY = p0.y; ally.tileZ = p0.z;
+        ally.worldX = ally.tileX * 32 + 5; ally.worldY = ally.tileY * 32; ally.worldZ = ally.tileZ * 16 + 1;
+        ally.health = 60; ally.behavior = 11u; ally.action = 2u; ally.substate684 = 5u;
+        ally.routePhase688 = 1u; ally.cooldown66c = 7u; ally.rangedLatch670 = 1u;
+        ally.suspension9c = 12; ally.suspensionDdf = -3; ally.fallStartZA4 = 6u;
+        ally.motion618 = 1u; ally.routePresentB8b = 1u;
+        ally.hasVisible = true; ally.visible = {30, 0, 24, 0, 0, 0, 0, 0};
+        ally.hasRouteSnapshot = true;
+        ally.routeSnapshot[0] = static_cast<std::uint32_t>(p0.x);
+        ally.routeSnapshot[1] = static_cast<std::uint32_t>(p0.y);
+        ally.routeSnapshot[2] = static_cast<std::uint32_t>(p0.z);
+        ally.routeSnapshot[3] = 0u; ally.routeSnapshot[4] = 1u;
+        ally.routeSnapshot[5] = static_cast<std::uint32_t>(p0.x);
+        ally.routeSnapshot[6] = static_cast<std::uint32_t>(p0.y);
+        ally.routeSnapshot[7] = static_cast<std::uint32_t>(p0.z);
+        ally.routeSnapshot[126] = 185u; ally.routeSnapshot[127] = 234u;
+
+        // Dead corpse (PE32 ID 4) at (p0.x + 2, p0.y, p0.z)
+        mnm::assets::SavedWorldCreature corpse{};
+        corpse.creatureId = 4u; corpse.speciesId = 1u; corpse.owner = 2;
+        corpse.tileX = std::clamp(p0.x + 2, 0, dims.x - 1); corpse.tileY = p0.y; corpse.tileZ = p0.z;
+        corpse.worldX = corpse.tileX * 32; corpse.worldY = corpse.tileY * 32; corpse.worldZ = corpse.tileZ * 16 + 1;
+        corpse.health = 0; corpse.corpseState = {180u, 1u, 0u};
+        corpse.behavior = 5u; corpse.action = 3u;
+
+        midWorld.creatures = {wiz, ally, corpse};
+
+        // Active Gooey Blob (ET 26) at (craterX, craterY, craterZ)
+        mnm::assets::SavedWorldEffect gooey{};
+        gooey.effectId = 9u; gooey.effectType = 26u; gooey.spellId = 33; gooey.owner = 0;
+        gooey.tileX = craterX; gooey.tileY = craterY; gooey.tileZ = craterZ;
+        gooey.fineX = craterX * 32 + 16; gooey.fineY = craterY * 32 + 16; gooey.fineZ = craterZ * 16 + 8;
+        gooey.sourceCreatureId = 0; gooey.remainingTicks = 120; gooey.aux1d6 = 9;
+        midWorld.effects.push_back(gooey);
+
+        const auto midRep = midSess.applyOriginalSavedWorld(midWorld, midCamp);
+        midSess.setSimulationTick(42u);
+        const auto &mc = midSess.continuation();
+        require(midRep.restoredWizards == 1u && midRep.restoredCreatures == 1u &&
+                    midRep.restoredDeadCorpses == 1u && midRep.restoredActiveEffects == 1u,
+                "expected wizard, creature, dead corpse, and active Gooey Blob restored");
+        require(mc.native.tick == 42u && mc.scheduler.phase20 == 2 &&
+                    mc.scheduler.phase90 == 42 &&
+                    mc.native.ownerVisibility->scan.phase == 6u,
+                "expected exact tick and CreatureManager scheduler phases restored");
+        require(mc.world.creatures[0].finePosition.x == wiz.worldX &&
+                    mc.world.creatures[0].finePosition.y == wiz.worldY &&
+                    mc.world.creatures[0].ai.motion,
+                "expected exact sub-tile finePosition and active motion preserved on wizard");
+        require((mc.native.cells[craterIdx].flags & 0x20u) != 0u &&
+                    mc.native.cells[craterIdx].links == 0x0080u,
+                "expected crater cell links and Gooey Blob 0x20 flag restored");
+
+        unsigned allySlot = UINT32_MAX;
+        unsigned corpseSlot = UINT32_MAX;
+        for (unsigned s = 1u; s < mc.world.creatures.size(); ++s) {
+          if (mc.world.creatures[s].ai.active && mc.world.creatures[s].ai.type == 10u)
+            allySlot = s;
+          if (mc.world.creatures[s].ai.active && mc.world.creatures[s].ai.health == 0u)
+            corpseSlot = s;
+        }
+        require(allySlot != UINT32_MAX && corpseSlot != UINT32_MAX,
+                "expected restored ally and corpse slots");
+        const auto &ra = mc.world.creatures[allySlot];
+        require(mc.native.pe32PhaseSlots[allySlot] == 2u &&
+                    mc.native.pe32PhaseSlots[corpseSlot] == 4u &&
+                    ra.substate == 5u && ra.routePhase == 1u && ra.cooldown == 7u &&
+                    mc.execution[allySlot].rangedLatch == 1u &&
+                    mc.execution[allySlot].absorptionTimer == 12u &&
+                    mc.maintenance[allySlot].suspension == -3 &&
+                    mc.movement[allySlot].landingKind == 6u &&
+                    ra.ai.visible[0] == 30 && ra.ai.visible[2] == 24,
+                "expected PE32 phase slots, FSM timers, fallStartZA4, and observer visibility preserved");
+        require(mc.world.creatures[corpseSlot].ai.corpseA == 180u &&
+                    mc.world.creatures[corpseSlot].ai.corpseB == 1u,
+                "expected dead corpse timers restored");
+        // Verify restored Gooey Blob action object & extended persistent zone.
+        bool foundGooeyZone = false;
+        for (const auto &ef : mc.native.wizards->effects) {
+          if (ef.active && ef.spell == 33u && ef.extended &&
+              ef.extended->kind == mnm::command_session::NativeExtendedEffectKind::persistentZone &&
+              ef.extended->remainingTicks == 120u && ef.extended->pulseCounter == 9u &&
+              ef.extended->appliedCount == 1u) {
+            foundGooeyZone = true;
+          }
+        }
+        require(foundGooeyZone, "expected active Gooey Blob persistentZone restored with exact timers");
+        // Stepping forward after mid-battle restore must not throw or violate invariants.
+        for (int k = 0; k < 5; ++k)
+          midSess.step();
+      }
+
       // Regression: validateNativeOwnerSources must allow expandedPool + mixedSourceSplits
       // continuations that yield across a tick boundary mid-stage-4 (split-after-merge with
       // splitFirst == false), while still rejecting that state when !expandedPool or

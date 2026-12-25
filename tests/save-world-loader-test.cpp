@@ -263,18 +263,103 @@ int main(int argc, char** argv) try {
         orig.worldX = 384; orig.worldY = 1088; orig.worldZ = 65;
         orig.facing = 144; orig.health = 180; orig.maxHealth = 200;
         orig.manaFp8 = 10240; orig.maxMana = 50; orig.owner = 0;
-        orig.aiControlled = false; orig.summonerId = -1;
+        orig.aiControlled = true; orig.summonerId = -1;
         orig.primaryAnim = {3u, 11u, 22u, 5u};
         orig.secondaryAnim = {7u, 33u, 44u, 2u};
+        orig.hasVisible = true;
+        orig.visible = {30, 0, 18, 0, 12, 0, 0, 5};
+        orig.block7c = 1u;
+        orig.powerDeadline80 = 15u;
+        orig.magicResist84 = 65u;
+        orig.invisibility8c = 140u;
         orig.mitigation90 = 240u;
+        orig.bloodLust94 = 320u;
+        orig.lifespan98 = 500;
+        orig.suspension9c = 17;
+        orig.modeA0 = 1u;
+        orig.fallStartZA4 = 6u;
+        orig.onPoPFc = 1u;
+        orig.flag104 = 1u;
+        orig.flying108 = 1u;
+        orig.mode10c = 2u;
+        orig.earthbind110 = 75u;
+        orig.pestilence114 = 1u;
+        orig.upkeepDeadline118 = 90u;
+        orig.rangedDeadline160 = 55u;
+        orig.rangedLatch164 = 1u;
+        orig.previousMove16c = 1u;
+        orig.previousMoveVariant170 = 3u;
+        orig.behavior = 11u;
+        orig.prevBehavior = 2u;
+        orig.action = 2u;
+        orig.direction608 = 5u;
+        orig.animFacing60c = 3u;
+        orig.motion618 = 1u;
+        orig.targetCreatureId = 4;
+        orig.timer660 = 8u;
+        orig.engaged664 = 1u;
+        orig.incoming668 = 2u;
+        orig.cooldown66c = 7u;
+        orig.rangedLatch670 = 1u;
+        orig.targetMovingAttacker680 = 5u;
+        orig.substate684 = 5u;
+        orig.routePhase688 = 1u;
+        orig.range68c = 14;
+        orig.routeMode698 = 2u;
+        orig.marker6a0 = 1u;
+        orig.targetMovingAttacker6a4 = 3u;
+        orig.alternateTarget6a8 = 6;
+        orig.block71c = 1u;
+        orig.block71d = 2u;
+        orig.block722 = 1u;
+        orig.block723 = 1u;
         orig.status744 = 45u;
         orig.status748 = 10u;
         orig.status74c = 2u;
         orig.status778 = 120u;
         orig.status77c = 80u;
         orig.status780 = 60u;
+        orig.status784 = 1u;
         orig.status78c = 90u;
         orig.status790 = 512u;
+        orig.levitate798 = 110u;
+        orig.flight809 = 85u;
+        orig.recent80d = 4u;
+        orig.flag815 = 1u;
+        orig.status819 = 110u;
+        orig.status821 = 95u;
+        orig.status8c5 = 65u;
+        orig.protection8c9 = 1u;
+        orig.stone8cd = 40;
+        orig.status8d1 = 3u;
+        orig.poison8d5 = 25u;
+        orig.poisonTick8d9 = 12u;
+        orig.poisonSource8dd = 3u;
+        orig.dirty932 = 1u;
+        orig.hasRouteSnapshot = true;
+        orig.routeSnapshot[0] = 14u;
+        orig.routeSnapshot[1] = 36u;
+        orig.routeSnapshot[2] = 4u;
+        orig.routeSnapshot[3] = 0u;
+        orig.routeSnapshot[4] = 2u;
+        orig.routeSnapshot[117] = 64u;
+        orig.routeSnapshot[126] = 185u;
+        orig.routeSnapshot[127] = 234u;
+        orig.routeSnapshot[128] = 120u;
+        orig.motionActiveB77 = 3u;
+        orig.motionResidualX = -4;
+        orig.motionResidualY = 6;
+        orig.motionInitialResidualX = -2;
+        orig.motionInitialResidualY = 3;
+        orig.routePresentB8b = 1u;
+        orig.sampleCursorB8f = 15;
+        orig.initialSampleCursorB93 = 12;
+        orig.hasHome = true;
+        orig.homeX = 10; orig.homeY = 30; orig.homeZ = 4;
+        orig.suspensionDdf = -5;
+        orig.blockDE3 = 1u;
+        orig.block963 = 2u;
+        orig.block962 = 1u;
         orig.inventory = {
             SavedWorldInventoryItem{0u, 51u, 0u, 0u, 0u, 1u, 1u},
             SavedWorldInventoryItem{3u, 19u, 30u, 0u, 0u, 1u, 1u},
@@ -312,11 +397,59 @@ int main(int argc, char** argv) try {
               dec.manaFp8 == orig.manaFp8 && dec.maxMana == orig.maxMana &&
               dec.owner == orig.owner && dec.aiControlled == orig.aiControlled &&
               dec.primaryAnim == orig.primaryAnim && dec.secondaryAnim == orig.secondaryAnim &&
-              dec.mitigation90 == orig.mitigation90 &&
+              dec.hasVisible && dec.visible == orig.visible &&
+              dec.block7c == orig.block7c && dec.powerDeadline80 == orig.powerDeadline80 &&
+              dec.magicResist84 == orig.magicResist84 && dec.invisibility8c == orig.invisibility8c &&
+              dec.mitigation90 == orig.mitigation90 && dec.bloodLust94 == orig.bloodLust94 &&
+              dec.lifespan98 == orig.lifespan98 && dec.suspension9c == orig.suspension9c &&
+              dec.modeA0 == orig.modeA0 && dec.fallStartZA4 == orig.fallStartZA4 &&
+              dec.onPoPFc == orig.onPoPFc && dec.flag104 == orig.flag104 &&
+              dec.flying108 == orig.flying108 && dec.mode10c == orig.mode10c &&
+              dec.earthbind110 == orig.earthbind110 && dec.pestilence114 == orig.pestilence114 &&
+              dec.upkeepDeadline118 == orig.upkeepDeadline118 &&
+              dec.rangedDeadline160 == orig.rangedDeadline160 &&
+              dec.rangedLatch164 == orig.rangedLatch164 &&
+              dec.previousMove16c == orig.previousMove16c &&
+              dec.previousMoveVariant170 == orig.previousMoveVariant170 &&
+              dec.behavior == orig.behavior && dec.prevBehavior == orig.prevBehavior &&
+              dec.action == orig.action && dec.direction608 == orig.direction608 &&
+              dec.animFacing60c == orig.animFacing60c && dec.motion618 == orig.motion618 &&
+              dec.targetCreatureId == orig.targetCreatureId && dec.timer660 == orig.timer660 &&
+              dec.engaged664 == orig.engaged664 && dec.incoming668 == orig.incoming668 &&
+              dec.cooldown66c == orig.cooldown66c && dec.rangedLatch670 == orig.rangedLatch670 &&
+              dec.targetMovingAttacker680 == orig.targetMovingAttacker680 &&
+              dec.substate684 == orig.substate684 && dec.routePhase688 == orig.routePhase688 &&
+              dec.range68c == orig.range68c &&
+              dec.routeMode698 == orig.routeMode698 && dec.marker6a0 == orig.marker6a0 &&
+              dec.targetMovingAttacker6a4 == orig.targetMovingAttacker6a4 &&
+              dec.alternateTarget6a8 == orig.alternateTarget6a8 &&
+              dec.block71c == orig.block71c && dec.block71d == orig.block71d &&
+              dec.block722 == orig.block722 && dec.block723 == orig.block723 &&
               dec.status744 == orig.status744 && dec.status748 == orig.status748 &&
               dec.status74c == orig.status74c && dec.status778 == orig.status778 &&
               dec.status77c == orig.status77c && dec.status780 == orig.status780 &&
-              dec.status78c == orig.status78c && dec.status790 == orig.status790 &&
+              dec.status784 == orig.status784 && dec.status78c == orig.status78c &&
+              dec.status790 == orig.status790 && dec.levitate798 == orig.levitate798 &&
+              dec.flight809 == orig.flight809 && dec.recent80d == orig.recent80d &&
+              dec.flag815 == orig.flag815 && dec.status819 == orig.status819 &&
+              dec.status821 == orig.status821 && dec.status8c5 == orig.status8c5 &&
+              dec.protection8c9 == orig.protection8c9 && dec.stone8cd == orig.stone8cd &&
+              dec.status8d1 == orig.status8d1 && dec.poison8d5 == orig.poison8d5 &&
+              dec.poisonTick8d9 == orig.poisonTick8d9 && dec.poisonSource8dd == orig.poisonSource8dd &&
+              dec.dirty932 == orig.dirty932 && dec.hasRouteSnapshot &&
+              dec.routeSnapshot == orig.routeSnapshot &&
+              dec.motionActiveB77 == orig.motionActiveB77 &&
+              dec.motionResidualX == orig.motionResidualX &&
+              dec.motionResidualY == orig.motionResidualY &&
+              dec.motionInitialResidualX == orig.motionInitialResidualX &&
+              dec.motionInitialResidualY == orig.motionInitialResidualY &&
+              dec.routePresentB8b == orig.routePresentB8b &&
+              dec.sampleCursorB8f == orig.sampleCursorB8f &&
+              dec.initialSampleCursorB93 == orig.initialSampleCursorB93 &&
+              dec.hasHome && dec.homeX == orig.homeX && dec.homeY == orig.homeY &&
+              dec.homeZ == orig.homeZ && dec.suspensionDdf == orig.suspensionDdf &&
+              dec.blockDE3 == orig.blockDE3 && dec.block963 == orig.block963 &&
+              dec.block962 == orig.block962 &&
               dec.inventory == orig.inventory &&
               dec.modeKind == orig.modeKind && dec.modeEffectRef == orig.modeEffectRef &&
               dec.modeAnim == orig.modeAnim && dec.commands == orig.commands &&
@@ -362,15 +495,16 @@ int main(int argc, char** argv) try {
         zero(b, 0x4c - 24);
         // 4 cells (stride 12): cell 0 solid door (kind=50, flags=0x4100), cell 1 opened (kind=0, flags=0),
         // cell 2 unlocked door (kind=50, flags=0x4080), cell 3 air.
-        auto pushCell = [&](std::uint16_t kind, std::uint16_t flags) {
+        auto pushCell = [&](std::uint16_t kind, std::uint16_t links, std::uint16_t flags) {
             b.push_back(std::uint8_t(kind & 0xffu)); b.push_back(std::uint8_t(kind >> 8));
-            zero(b, 8);
+            zero(b, 6);
+            b.push_back(std::uint8_t(links & 0xffu)); b.push_back(std::uint8_t(links >> 8));
             b.push_back(std::uint8_t(flags & 0xffu)); b.push_back(std::uint8_t(flags >> 8));
         };
-        pushCell(50, 0x4100);
-        pushCell(0, 0x0000);
-        pushCell(50, 0x4080);
-        pushCell(0, 0x0000);
+        pushCell(50, 0x8005, 0x4100);
+        pushCell(0, 0x0080, 0x0000);
+        pushCell(50, 0x8005, 0x4080);
+        pushCell(0, 0x0080, 0x0000);
         word(b, 0);
         zero(b, 16); word(b, 0); // map-list-40-a
         zero(b, 16); word(b, 0); // map-list-40-b
@@ -378,7 +512,13 @@ int main(int argc, char** argv) try {
         zero(b, 20); zero(b, 16); word(b, 0); // map-list-72
         zero(b, 8); word(b, 0); word(b, 0);
         zero(b, 8*4 + 4); // eight-state-slots
-        zero(b, 8); word(b, 0); word(b, 0); zero(b, 28*4); word(b, 0); zero(b, 16*4); // creatures
+        zero(b, 8); word(b, 0); word(b, 0); zero(b, 28*4); word(b, 0);
+        // CreatureManager::Save trailing 16 DWORDs: cursor(+48), phase20(+52), visPhase(+56), phase90(+60).
+        zero(b, 12*4);
+        word(b, 3);  // cursor
+        word(b, 9);  // phase20
+        word(b, 14); // visPhase
+        word(b, 69); // phase90
         zero(b, 12);
         // missiles (EffectManager): 1 active portal effect (id=126, ET=62 at (81,79,2))
         word(b, 1); word(b, 0);
@@ -429,8 +569,12 @@ int main(int argc, char** argv) try {
         check(std::holds_alternative<SavedWorld>(res));
         const auto& w = std::get<SavedWorld>(res);
         check(w.counter == 249 && w.mapWidth == 2 && w.mapHeight == 2 && w.mapDepth == 1);
-        check(w.mapCells.size() == 4 && w.mapCells[0].tileKind == 50 && w.mapCells[0].flags == 0x4100 &&
-              w.mapCells[1].tileKind == 0 && w.mapCells[2].flags == 0x4080);
+        check(w.hasCreatureScheduler && w.schedulerCursor == 3u && w.schedulerPhase20 == 9u &&
+              w.schedulerVisPhase == 14u && w.schedulerPhase90 == 69u);
+        check(w.mapCells.size() == 4 && w.mapCells[0].tileKind == 50 &&
+              w.mapCells[0].links == 0x8005 && w.mapCells[0].flags == 0x4100 &&
+              w.mapCells[1].tileKind == 0 && w.mapCells[1].links == 0x0080 &&
+              w.mapCells[2].flags == 0x4080);
         check(w.effects.size() == 1 && w.effects[0].effectId == 126 && w.effects[0].effectType == 62 &&
               w.effects[0].tileX == 81 && w.effects[0].tileY == 79 && w.effects[0].tileZ == 2);
         check(w.worldObjects.size() == 2 &&

@@ -76,6 +76,8 @@ struct SavedWorldCreature {
     std::string animationFile; // populated for wizard species (0/24/25/26)
     std::int32_t tileX=0,tileY=0,tileZ=0; // esi+0x08..0x10 tile coordinates
     std::int32_t worldX=0,worldY=0,worldZ=0; // esi+0x14..0x1c fine world coordinates
+    std::array<std::int32_t,8> visible{}; // esi+0x24..0x43 (preOff+28): per-owner visibility timers
+    bool hasVisible=false;
     std::int32_t facing=0; // esi+0xe0 orientation/angle
     std::int32_t health=0; // esi+0xe4 current HP (0 = dead/corpse)
     std::array<std::uint32_t,3> corpseState{}; // health==0 12-byte block (+0xf0, +0xf4, +0x690)
@@ -85,15 +87,90 @@ struct SavedWorldCreature {
     std::int32_t owner=0; // esi+0x174 (s28[5]) army slot index 0..7
     bool aiControlled=false; // s28[0] != 0
     std::int32_t summonerId=-1; // pre[16] when pre[15] != 0, else -1
+    std::uint32_t block7c=0u; // esi+0x7c (preOff+96): Illusion flag
+    std::uint32_t powerDeadline80=0u; // esi+0x80 (preOff+100): MR recovery countdown
+    std::uint32_t magicResist84=0u; // esi+0x84 (preOff+104): current magic resistance
+    std::uint32_t invisibility8c=0u; // esi+0x8c (preOff+112): Invisibility timer
     std::uint32_t mitigation90=0u; // esi+0x90 (preOff+116): Iron Skin timer
-    std::uint32_t status744=0u; // esi+0x744 (b469+381): on-fire burn timer
-    std::uint32_t status748=0u; // esi+0x748 (b469+385): burn damage per tick
-    std::uint32_t status74c=0u; // esi+0x74c (b469+389): burn owner slot
-    std::uint32_t status778=0u; // esi+0x778 (b469+433): Haste timer
-    std::uint32_t status77c=0u; // esi+0x77c (b469+437): Sloth timer
-    std::uint32_t status780=0u; // esi+0x780 (b469+441): Lure/Gold-outline timer
-    std::uint32_t status78c=0u; // esi+0x78c (b469+453): Lucifer's Farewell timer
-    std::uint32_t status790=0u; // esi+0x790 (b469+457): Lucifer's Farewell next-pulse tick
+    std::uint32_t bloodLust94=0u; // esi+0x94 (preOff+120): Blood Lust timer
+    std::int32_t lifespan98=0; // esi+0x98 (preOff+124): lifespan / timer98
+    std::int32_t suspension9c=0; // esi+0x9c (preOff+128): stun absorptionTimer (action 14)
+    std::uint32_t modeA0=0u; // esi+0xa0 (preOff+132): Petrified(1)/Paralysed(2) mode
+    std::uint32_t fallStartZA4=0u; // esi+0xa4 (preOff+136): fall start Z height (landingKind)
+    std::uint32_t onPoPFc=0u; // esi+0xfc (s48Off+4): standing on Place of Power
+    std::uint32_t flag104=0u; // esi+0x104 (s48Off+12): flight/movement capability flag
+    std::uint32_t flying108=0u; // esi+0x108 (s48Off+16): airborne flying flag
+    std::uint32_t mode10c=0u; // esi+0x10c (s48Off+20): locomotion mode
+    std::uint32_t earthbind110=0u; // esi+0x110 (s48Off+24): Earthbind timer
+    std::uint32_t pestilence114=0u; // esi+0x114 (s48Off+28): Pestilence flag
+    std::uint32_t upkeepDeadline118=0u; // esi+0x118 (s48Off+32): upkeep/spawn tick
+    std::uint32_t rangedDeadline160=0u; // esi+0x160 (s28Off+0): ranged cooldown deadline tick
+    std::uint32_t rangedLatch164=0u; // esi+0x164 (s28Off+4): readiness / ranged-cast lock flag
+    std::uint32_t previousMove16c=0u; // esi+0x16c (s28Off+12): previous move flag
+    std::uint32_t previousMoveVariant170=0u; // esi+0x170 (s28Off+16): previous move variant
+    std::uint32_t behavior=0u; // esi+0x5ec (b469+128): live PE32 behavior ID
+    std::uint32_t prevBehavior=0u; // esi+0x5f0 (b469+132): previous behavior ID
+    std::uint32_t action=0u; // esi+0x5fc (b469+136): live PE32 action ID
+    std::uint32_t direction608=0u; // esi+0x608 (b469+140): 8-way facing direction (0..7)
+    std::uint32_t animFacing60c=0u; // esi+0x60c (b469+144): screen-rotated facing (0..7)
+    std::uint32_t motion618=0u; // esi+0x618 (b469+156): active mid-segment motion flag (ai.motion)
+    std::int32_t targetCreatureId=-1; // esi+0x64c (b469+208): target PE32 creature slot or -1
+    std::uint32_t timer660=0u; // esi+0x660 (b469+228): pain/melee cooldown timer
+    std::uint32_t engaged664=0u; // esi+0x664 (b469+232): melee engagement flag
+    std::uint32_t incoming668=0u; // esi+0x668 (b469+236): incoming melee attacker count
+    std::uint32_t cooldown66c=0u; // esi+0x66c (b469+240): action 15 wait/retry cooldown
+    std::uint32_t rangedLatch670=0u; // esi+0x670 (b469+244): Style-0 ranged alternation latch
+    std::uint32_t targetMovingAttacker680=0u; // esi+0x680 (b469+252): provoker/target history PE32 slot+1 (ai.history)
+    std::uint32_t substate684=0u; // esi+0x684 (b469+256): behavior 11 autonomous substate
+    std::uint32_t routePhase688=0u; // esi+0x688 (b469+260): pending route phase
+    std::int32_t range68c=0; // esi+0x68c (b469+264): autonomous home/pursuit range limit
+    std::uint32_t routeMode698=0u; // esi+0x698 (b469+272): route/command mode
+    std::uint32_t marker6a0=0u; // esi+0x6a0 (b469+280): ranged/route marker
+    std::uint32_t targetMovingAttacker6a4=0u; // esi+0x6a4 (b469+284): moving attacker PE32 slot+1
+    std::int32_t alternateTarget6a8=-1; // esi+0x6a8 (b469+288): alternate target PE32 creature ID or -1
+    std::uint8_t block71c=0u; // esi+0x71c (b469+344)
+    std::uint8_t block71d=0u; // esi+0x71d (b469+345)
+    std::uint8_t block722=0u; // esi+0x722 (b469+350): reverse-walk flag
+    std::uint8_t block723=0u; // esi+0x723 (b469+351)
+    std::uint32_t status744=0u; // esi+0x744 (b469+384): on-fire burn timer
+    std::uint32_t status748=0u; // esi+0x748 (b469+388): burn damage per tick
+    std::uint32_t status74c=0u; // esi+0x74c (b469+392): burn owner slot
+    std::uint32_t status778=0u; // esi+0x778 (b469+436): Haste timer
+    std::uint32_t status77c=0u; // esi+0x77c (b469+440): Sloth timer
+    std::uint32_t status780=0u; // esi+0x780 (b469+444): Lure/Fear timer
+    std::uint32_t status784=0u; // esi+0x784 (b469+448): Subverted flag
+    std::uint32_t status78c=0u; // esi+0x78c (b469+456): Lucifer's Farewell timer
+    std::uint32_t status790=0u; // esi+0x790 (b469+460): Lucifer's Farewell next-pulse tick
+    std::uint32_t levitate798=0u; // esi+0x798 (b469+465): Levitate timer
+    std::uint32_t flight809=0u; // esi+0x809 (s25Off+1): Ornithopter flight timer
+    std::uint32_t recent80d=0u; // esi+0x80d (s25Off+5): recent attacker PE32 slot+1
+    std::uint32_t flag815=0u; // esi+0x815 (s25Off+9): Guardian/spell-70 threat flag
+    std::uint32_t status819=0u; // esi+0x819 (s25Off+13): form/levitate aux timer
+    std::uint32_t status821=0u; // esi+0x821 (s25Off+21): Excalibur timer
+    std::uint32_t status8c5=0u; // esi+0x8c5 (s56Off+4): Scythian Bow / Amulet timer
+    std::uint32_t protection8c9=0u; // esi+0x8c9 (s56Off+8): Salamander's Skin flag
+    std::int32_t stone8cd=-1; // esi+0x8cd (s56Off+12): Stone/Petrify counter (-1 = none)
+    std::uint32_t status8d1=0u; // esi+0x8d1 (s56Off+16)
+    std::uint32_t poison8d5=0u; // esi+0x8d5 (s56Off+20): Poison stacks/timer
+    std::uint32_t poisonTick8d9=0u; // esi+0x8d9 (s56Off+24): Poison pulse counter
+    std::uint32_t poisonSource8dd=0u; // esi+0x8dd (s56Off+32): Poison owner slot
+    std::uint32_t dirty932=0u; // esi+0x932 (s737Off+45)
+    bool hasRouteSnapshot=false;
+    std::array<std::uint32_t,131> routeSnapshot{}; // esi+0x96b (s737Off+89, 524 bytes)
+    std::uint32_t motionActiveB77=0u; // esi+0xb77 (s737Off+613): active motion step flag
+    std::int32_t motionResidualX=0; // esi+0xb7b (s737Off+617)
+    std::int32_t motionResidualY=0; // esi+0xb7f (s737Off+621)
+    std::int32_t motionInitialResidualX=0; // esi+0xb83 (s737Off+625)
+    std::int32_t motionInitialResidualY=0; // esi+0xb87 (s737Off+629)
+    std::uint32_t routePresentB8b=0u; // esi+0xb8b (s737Off+633): active route marker
+    std::int32_t sampleCursorB8f=-1; // esi+0xb8f (s737Off+637): (samplePtr - type_d8)/4 or -1
+    std::int32_t initialSampleCursorB93=-1; // esi+0xb93 (s737Off+641): (initialSamplePtr - type_d8)/4 or -1
+    std::int32_t homeX=0,homeY=0,homeZ=0; // esi+0xbc3..0xbcb (s737Off+689..697): AI home/reference tile
+    bool hasHome=false;
+    std::int32_t suspensionDdf=0; // esi+0xddf (tail129Off+12): negative fire/suspension counter
+    std::uint32_t blockDE3=0u; // esi+0xde3 (tail129Off+16)
+    std::uint32_t block963=0u; // esi+0x963 (tail129Off+124)
+    std::uint8_t block962=0u; // esi+0x962 (tail129Off+128)
     SavedWorldAnimRef primaryAnim{};
     SavedWorldAnimRef secondaryAnim{};
     std::vector<SavedWorldInventoryItem> inventory; // active entries from 42*24 inventory array (+0x17c)
@@ -107,7 +184,8 @@ struct SavedWorldCreature {
 // Compact per-cell map snapshot extracted from Map::Save (0x00501a60, stride 12).
 struct SavedWorldMapCell {
     std::uint16_t tileKind=0; // +0x00 tile ID (0 = air/opened door)
-    std::uint16_t flags=0;    // +0x0a cell flags (0x4000=solid, 0x0080=unlocked door, 0x0100=locked door)
+    std::uint16_t links=0;    // +0x08 cell flags8 / navigation link bits
+    std::uint16_t flags=0;    // +0x0a cell flags10 (0x4000=solid, 0x0080=unlocked door, 0x0100=locked door)
 };
 // Semantic PE32 active effect extracted from EffectManager::Save (0x0049d990 / 0x0049aa90).
 // Portal effects carry effectType == 62 (0x3e, standard exit portal) or 65 (0x41, character-capture portal).
@@ -117,7 +195,13 @@ struct SavedWorldEffect {
     std::int32_t tileX=0,tileY=0,tileZ=0;    // +0x08..+0x10
     std::int32_t worldX=0,worldY=0,worldZ=0; // +0x14..+0x1c
     std::int32_t fineX=0,fineY=0,fineZ=0;    // +0x2c..+0x34
-    std::int32_t spellId=-1;        // +0x4c
+    std::int32_t sourceCreatureId=-1; // +0x44 (fcOff+0x18)
+    std::int32_t targetCreatureId=-1; // +0x48 (fcOff+0x1c)
+    std::int32_t spellId=-1;        // +0x4c (fcOff+0x20)
+    std::int32_t owner=-1;          // +0x50 (fcOff+0x24)
+    std::int32_t aux1a2=0;          // +0x1a2 (tail9a+0x0e)
+    std::int32_t remainingTicks=0;  // +0x1d2 (tail9a+0x3e) remaining lifetime ticks
+    std::int32_t aux1d6=0;          // +0x1d6 (tail9a+0x42)
 };
 // Semantic PE32 active world object extracted from ObjectManager::Save (0x00544ee0 / 0x00544350).
 struct SavedWorldObject {
@@ -148,6 +232,11 @@ struct SavedWorld {
     std::string mapPath;
     std::array<std::uint32_t,4> globals{};
     std::uint32_t counter=0;
+    bool hasCreatureScheduler=false;
+    std::uint32_t schedulerCursor=0;
+    std::uint32_t schedulerPhase20=0;
+    std::uint32_t schedulerVisPhase=0;
+    std::uint32_t schedulerPhase90=0;
     std::uint32_t mapWidth=0,mapHeight=0,mapDepth=0;
     std::vector<SavedWorldMapCell> mapCells;
     std::vector<WorldBlock> blocks;

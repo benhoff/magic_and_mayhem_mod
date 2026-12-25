@@ -564,6 +564,19 @@ void CampaignMissionSession::reseedSimulationRandom(std::uint32_t seed) {
   });
 }
 
+void CampaignMissionSession::setSimulationTick(unsigned tick) {
+  session_.mutate([tick](cs::Continuation &c) {
+    c.native.tick = tick;
+    if (c.native.wizards) {
+      c.native.wizards->tick = tick;
+      if (c.native.wizards->mixed && !c.native.ownerSources)
+        c.native.wizards->mixed->driver.clock = static_cast<int>(tick);
+    }
+    if (c.native.ownerSources && c.native.ownerSources->driver)
+      c.native.ownerSources->driver->clock = static_cast<int>(tick);
+  });
+}
+
 game::ScenarioInterfaceCommandResult CampaignMissionSession::dispatchInterfaceCommand(
     std::string_view commandName,
     std::optional<std::int32_t> spellId,

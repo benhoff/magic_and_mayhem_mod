@@ -1326,6 +1326,8 @@ def run_native_micro_diff(
     script_override: str | None = None,
     player_wzd: str | None = None,
     command_script: str | None = None,
+    sav_path: Path | None = None,
+    sav_base_tick: int | None = None,
 ) -> dict:
     bin_path = resolve_native_dump_binary(dump_bin)
     media = resolve_media_dir(clean_dir, "game-clean")
@@ -1357,5 +1359,9 @@ def run_native_micro_diff(
             cf = tp / "commands.txt"
             cf.write_text(command_script, encoding="ascii")
             cmd.extend(["--commands", str(cf)])
+        if sav_path is not None:
+            cmd.extend(["--sav", str(sav_path)])
+        if sav_base_tick is not None:
+            cmd.extend(["--sav-base-tick", str(sav_base_tick)])
         subprocess.run(cmd, check=True)
         return json.loads(out_json.read_text())

@@ -828,10 +828,46 @@ int runMicroDiff(const fs::path &install,
                  const std::optional<std::string> &scriptOverride,
                  const std::optional<std::string> &playerWzdOverride,
                  const fs::path &commandsPath,
+                 const fs::path &savPath,
+                 const std::optional<unsigned> &savBaseTickOpt,
                  const fs::path &outPath) {
   std::vector<ScriptCmd> cmds;
   if (!commandsPath.empty())
     cmds = loadCommandFile(commandsPath);
+
+  std::optional<assets::SavedCampaignProgress> loadedSavCampaign;
+  std::optional<assets::SavedWorld> loadedSavWorld;
+  if (!savPath.empty()) {
+    const auto rawSav = readWholeFile(savPath);
+    game::Bytes plainSav;
+    auto packedNoCd = assets::decodePackedContainer(
+        rawSav, assets::PersistenceLimits{}, assets::ContainerTransform::noCdSave);
+    if (std::holds_alternative<assets::PackedContainer>(packedNoCd)) {
+      plainSav = std::move(std::get<assets::PackedContainer>(packedNoCd).decoded);
+    } else {
+      auto packedCfg = assets::decodePackedContainer(
+          rawSav, assets::PersistenceLimits{}, assets::ContainerTransform::cfgBytes);
+      if (std::holds_alternative<assets::PackedContainer>(packedCfg)) {
+        plainSav = std::move(std::get<assets::PackedContainer>(packedCfg).decoded);
+      } else {
+        plainSav = rawSav;
+      }
+    }
+    auto savedGameRes = assets::decodeSavedGame(plainSav);
+    if (const auto *err = std::get_if<assets::PersistenceError>(&savedGameRes))
+      throw std::runtime_error("decodeSavedGame failed: " + err->detail);
+    const auto &savedGame = std::get<assets::SavedGame>(savedGameRes);
+    assets::SavedCampaignOptions campOpts;
+    campOpts.requireSpellboxConsistency = false;
+    auto campRes = assets::decodeSavedCampaign(savedGame, campOpts);
+    if (const auto *err = std::get_if<assets::PersistenceError>(&campRes))
+      throw std::runtime_error("decodeSavedCampaign failed: " + err->detail);
+    loadedSavCampaign = std::move(std::get<assets::SavedCampaignProgress>(campRes));
+    auto worldRes = assets::decodeSavedWorld(savedGame);
+    if (const auto *err = std::get_if<assets::PersistenceError>(&worldRes))
+      throw std::runtime_error("decodeSavedWorld failed: " + err->detail);
+    loadedSavWorld = std::move(std::get<assets::SavedWorld>(worldRes));
+  }
 
   enc::InstalledMissionLoadOptions opts;
   opts.realm = realm;
@@ -884,6 +920,16 @@ int runMicroDiff(const fs::path &install,
     }
   }
   auto mission = loaded.start(seed);
+
+  std::optional<enc::CampaignMissionSession::OriginalBattleImportReport> savImportReport;
+  unsigned baseTick = 0u;
+  if (loadedSavWorld && loadedSavCampaign) {
+    savImportReport = mission.applyOriginalSavedWorld(*loadedSavWorld, *loadedSavCampaign);
+    savImportReport->realm = loaded.realm;
+    savImportReport->regionId = loaded.regionId;
+    baseTick = savBaseTickOpt.value_or(loadedSavWorld->counter);
+    mission.setSimulationTick(baseTick);
+  }
 
   std::vector<PrngDrawRecord> allDraws;
   std::ostringstream ticksJson;
@@ -964,7 +1010,126 @@ int runMicroDiff(const fs::path &install,
     }
   };
 
-  for (unsigned t = 1u; t <= ticks; ++t) {
+  bool firstSimSnapshot = true;
+  auto emitSimSnapshot = [&](const cs::Continuation &snapC) {
+    const auto popCells = collectPowerPoints(snapC, mission.profile());
+    std::array<unsigned, 8> popByOwner{};
+    std::array<unsigned, 8> livingByOwner{};
+    unsigned activeCount = 0u;
+    unsigned livingCount = 0u;
+    unsigned wizardCount = 0u;
+    unsigned totalOccupiedPoP = 0u;
+    for (unsigned slot = 0u; slot < snapC.world.creatures.size(); ++slot) {
+      const auto &cr = snapC.world.creatures[slot];
+      if (!cr.ai.active)
+        continue;
+      ++activeCount;
+      if (cs::model::isWizardKind(cr.ai.kind))
+        ++wizardCount;
+      if (cr.ai.health > 0u) {
+        ++livingCount;
+        const int pe32Own = mission.pe32OwnerForNativeOwner(cr.ai.owner);
+        if (pe32Own >= 0 && pe32Own < 8)
+          ++livingByOwner[std::size_t(pe32Own)];
+        const int span = std::max(1, int(cr.width));
+        bool onPop = false;
+        for (const auto &pt : popCells) {
+          if (pt.x >= cr.ai.position.x && pt.x < cr.ai.position.x + span &&
+              pt.y >= cr.ai.position.y && pt.y < cr.ai.position.y + span &&
+              pt.z == cr.ai.position.z) {
+            onPop = true;
+            break;
+          }
+        }
+        if (onPop) {
+          ++totalOccupiedPoP;
+          if (pe32Own >= 0 && pe32Own < 8)
+            ++popByOwner[std::size_t(pe32Own)];
+        }
+      }
+    }
+    unsigned activeWorldObjCount = 0u;
+    for (const auto &wo : snapC.native.worldObjects) {
+      if (wo.active)
+        ++activeWorldObjCount;
+    }
+
+    if (!firstSimSnapshot) ticksJson << ",\n";
+    firstSimSnapshot = false;
+    ticksJson << "    {\"tick\":" << snapC.native.tick
+              << ",\"maxPoP\":" << popCells.size()
+              << ",\"totalOccupiedPoP\":" << totalOccupiedPoP
+              << ",\"livingCount\":" << livingCount
+              << ",\"activeCount\":" << activeCount
+              << ",\"wizardCount\":" << wizardCount
+              << ",\"activeWorldObjectCount\":" << activeWorldObjCount
+              << ",\"popByOwner\":[";
+    for (std::size_t k = 0; k < 8; ++k) {
+      if (k) ticksJson << ",";
+      ticksJson << popByOwner[k];
+    }
+    ticksJson << "],\"livingByOwner\":[";
+    for (std::size_t k = 0; k < 8; ++k) {
+      if (k) ticksJson << ",";
+      ticksJson << livingByOwner[k];
+    }
+    ticksJson << "],\"creatures\":[";
+    bool firstCr = true;
+    for (unsigned slot = 0u; slot < snapC.world.creatures.size(); ++slot) {
+      if (!snapC.world.creatures[slot].ai.active)
+        continue;
+      if (!firstCr) ticksJson << ",";
+      firstCr = false;
+      writeCreatureSnapshotJson(ticksJson, mission, snapC, mission.profile(), slot);
+    }
+    ticksJson << "]}";
+  };
+
+  if (savImportReport) {
+    // Emit immediate post-.sav-load snapshot at baseTick (matching Chaos.exe's tick == baseTick
+    // snapshot captured right after ORACLE_CMD_SAVE), seed terrain/worldObject delta baselines
+    // without emitting synthetic 'init' deltas, and apply any boundary `reseed <baseTick> <seed>`
+    // command so post-save tick baseTick+1 shares the exact R250 PRNG stream with Chaos.exe.
+    const auto &loadedC = mission.continuation();
+    emitSimSnapshot(loadedC);
+    {
+      const auto dims = loadedC.world.dimensions;
+      const std::size_t expectedCells =
+          (dims.x > 0 && dims.y > 0 && dims.z > 0)
+              ? std::size_t(dims.x) * std::size_t(dims.y) * std::size_t(dims.z)
+              : 0u;
+      if (expectedCells > 0u && loadedC.native.cells.size() == expectedCells) {
+        prevTerrainCells.resize(expectedCells);
+        for (std::size_t idx = 0u; idx < expectedCells; ++idx) {
+          const auto &cell = loadedC.native.cells[idx];
+          prevTerrainCells[idx] =
+              (std::uint32_t(cell.kind) & 0xffffu) |
+              ((std::uint32_t(cell.flags) & kTerrainPackMask) << 16);
+        }
+        terrainBaselineInited = true;
+      }
+      const auto &wobjs = loadedC.native.worldObjects;
+      prevWorldObjs.resize(wobjs.size());
+      for (std::size_t si = 0u; si < wobjs.size(); ++si) {
+        const auto &wo = wobjs[si];
+        prevWorldObjs[si] = {wo.active, wo.objectType, wo.position.x,
+                             wo.position.y, wo.position.z};
+      }
+      worldObjBaselineInited = true;
+    }
+    for (std::size_t ci = 0; ci < cmds.size(); ++ci) {
+      const auto &cmd = cmds[ci];
+      if (cmd.kind == "reseed" && cmd.tick == baseTick && !cmd.args.empty()) {
+        mission.reseedSimulationRandom(std::uint32_t(cmd.args[0]));
+        if (!firstCmdLog) cmdsJson << ",\n";
+        firstCmdLog = false;
+        cmdsJson << "    {\"index\":" << ci << ",\"tick\":" << baseTick
+                 << ",\"kind\":\"reseed\",\"accepted\":true}";
+      }
+    }
+  }
+
+  for (unsigned t = baseTick + 1u; t <= ticks; ++t) {
     for (int dlgGuard = 0; dlgGuard < 8 && mission.pausedForDialogue(); ++dlgGuard) {
       auto dlg = mission.pendingDialogue();
       if (!dlg)
@@ -1057,7 +1222,7 @@ int runMicroDiff(const fs::path &install,
     // commandDelayTicks to align with Chaos.exe's NetClient turn buffer).
     for (std::size_t ci = 0; ci < cmds.size(); ++ci) {
       const auto &cmd = cmds[ci];
-      if (cmd.kind == "iface_evt")
+      if (cmd.kind == "iface_evt" || cmd.kind == "save")
         continue;
       const unsigned effectiveTick =
           (cmd.kind == "reseed" || cmd.kind == "iface") ? cmd.tick : (cmd.tick + commandDelayTicks);
@@ -1586,48 +1751,6 @@ int runMicroDiff(const fs::path &install,
                    << "}";
     }
 
-    const auto popCells = collectPowerPoints(afterC, mission.profile());
-    std::array<unsigned, 8> popByOwner{};
-    std::array<unsigned, 8> livingByOwner{};
-    unsigned activeCount = 0u;
-    unsigned livingCount = 0u;
-    unsigned wizardCount = 0u;
-    unsigned totalOccupiedPoP = 0u;
-    for (unsigned slot = 0u; slot < afterC.world.creatures.size(); ++slot) {
-      const auto &cr = afterC.world.creatures[slot];
-      if (!cr.ai.active)
-        continue;
-      ++activeCount;
-      if (cs::model::isWizardKind(cr.ai.kind))
-        ++wizardCount;
-      if (cr.ai.health > 0u) {
-        ++livingCount;
-        const int pe32Own = mission.pe32OwnerForNativeOwner(cr.ai.owner);
-        if (pe32Own >= 0 && pe32Own < 8)
-          ++livingByOwner[std::size_t(pe32Own)];
-        const int span = std::max(1, int(cr.width));
-        bool onPop = false;
-        for (const auto &pt : popCells) {
-          if (pt.x >= cr.ai.position.x && pt.x < cr.ai.position.x + span &&
-              pt.y >= cr.ai.position.y && pt.y < cr.ai.position.y + span &&
-              pt.z == cr.ai.position.z) {
-            onPop = true;
-            break;
-          }
-        }
-        if (onPop) {
-          ++totalOccupiedPoP;
-          if (pe32Own >= 0 && pe32Own < 8)
-            ++popByOwner[std::size_t(pe32Own)];
-        }
-      }
-    }
-    unsigned activeWorldObjCount = 0u;
-    for (const auto &wo : afterC.native.worldObjects) {
-      if (wo.active)
-        ++activeWorldObjCount;
-    }
-
     // Track per-tick terrain cell mutations (kind + gameplay flags10 mask 0x41b4) matching
     // MnmOracle.dll ORACLE_REC_TERRAIN_DELTA.
     {
@@ -1759,34 +1882,7 @@ int runMicroDiff(const fs::path &install,
       }
     }
 
-    if (t > 1u) ticksJson << ",\n";
-    ticksJson << "    {\"tick\":" << afterC.native.tick
-              << ",\"maxPoP\":" << popCells.size()
-              << ",\"totalOccupiedPoP\":" << totalOccupiedPoP
-              << ",\"livingCount\":" << livingCount
-              << ",\"activeCount\":" << activeCount
-              << ",\"wizardCount\":" << wizardCount
-              << ",\"activeWorldObjectCount\":" << activeWorldObjCount
-              << ",\"popByOwner\":[";
-    for (std::size_t k = 0; k < 8; ++k) {
-      if (k) ticksJson << ",";
-      ticksJson << popByOwner[k];
-    }
-    ticksJson << "],\"livingByOwner\":[";
-    for (std::size_t k = 0; k < 8; ++k) {
-      if (k) ticksJson << ",";
-      ticksJson << livingByOwner[k];
-    }
-    ticksJson << "],\"creatures\":[";
-    bool firstCr = true;
-    for (unsigned slot = 0u; slot < afterC.world.creatures.size(); ++slot) {
-      if (!afterC.world.creatures[slot].ai.active)
-        continue;
-      if (!firstCr) ticksJson << ",";
-      firstCr = false;
-      writeCreatureSnapshotJson(ticksJson, mission, afterC, mission.profile(), slot);
-    }
-    ticksJson << "]}";
+    emitSimSnapshot(afterC);
     if (stopOnOutcome && mission.outcome() != enc::MissionOutcome::inProgress) {
       if (++postOutcomeTicks >= 3u)
         break;
@@ -1815,6 +1911,20 @@ int runMicroDiff(const fs::path &install,
   *os << "  \"realm\": \"" << jsonEscape(loaded.realm) << "\",\n";
   *os << "  \"regionId\": " << loaded.regionId << ",\n";
   *os << "  \"seed\": " << seed << ",\n";
+  if (savImportReport) {
+    *os << "  \"savPath\": \"" << jsonEscape(savPath.string()) << "\",\n";
+    *os << "  \"savBaseTick\": " << baseTick << ",\n";
+    *os << "  \"savImport\": {"
+        << "\"restoredWizards\":" << savImportReport->restoredWizards
+        << ",\"restoredCreatures\":" << savImportReport->restoredCreatures
+        << ",\"skippedDeadCreatures\":" << savImportReport->skippedDeadCreatures
+        << ",\"restoredWorldObjects\":" << savImportReport->restoredWorldObjects
+        << ",\"restoredPortals\":" << savImportReport->restoredPortals
+        << ",\"restoredOpenDoors\":" << savImportReport->restoredOpenDoors
+        << ",\"restoredCompletedEvents\":" << savImportReport->restoredCompletedEvents
+        << ",\"restoredCommands\":" << savImportReport->restoredCommands
+        << "},\n";
+  }
   *os << "  \"ticks\": " << mission.continuation().native.tick << ",\n";
   *os << "  \"outcome\": \"" << outcomeStr << "\",\n";
   *os << "  \"victory\": " << (mission.outcome() == enc::MissionOutcome::victory ? "true" : "false") << ",\n";
@@ -3615,6 +3725,7 @@ int main(int argc, char **argv) try {
   std::string mode;
   fs::path install;
   fs::path savPath;
+  std::optional<unsigned> savBaseTick;
   std::string realm = "Celtic";
   std::int32_t regionId = 1;
   std::int32_t difficulty = 1;
@@ -3668,6 +3779,8 @@ int main(int argc, char **argv) try {
       chaosWindup = static_cast<unsigned>(std::stoul(argv[++i]));
     } else if (arg == "--sav" && i + 1 < argc) {
       savPath = argv[++i];
+    } else if (arg == "--sav-base-tick" && i + 1 < argc) {
+      savBaseTick = static_cast<unsigned>(std::stoul(argv[++i]));
     } else if (arg == "--realm" && i + 1 < argc) {
       realm = argv[++i];
       explicitRealm = realm;
@@ -3737,7 +3850,7 @@ int main(int argc, char **argv) try {
   }
   return runMicroDiff(install, realm, regionId, difficulty, seed, ticks, commandDelayTicks,
                       stopOnOutcome, respectTutorialDialogue, scriptOverride, playerWzdOverride,
-                      commandsPath, outPath);
+                      commandsPath, savPath, savBaseTick, outPath);
 } catch (const std::exception &ex) {
   std::cerr << "native-pe32-parity-dump error: " << ex.what() << "\n";
   return 1;

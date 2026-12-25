@@ -35,6 +35,8 @@ def check_command_syntax(lines: tuple[str, ...]) -> None:
             assert len(toks) == 4
         elif op == "use_item":
             assert len(toks) == 4
+        elif op == "save":
+            assert len(toks) == 4
         elif op == "cast":
             assert len(toks) == 11
             spell = int(toks[2])
@@ -125,6 +127,24 @@ def main() -> int:
     for pname, preset in trace_mod.PLAY_TRACE_PRESETS.items():
         lines = tuple(ln.strip() for ln in preset["commands"].splitlines() if ln.strip() and not ln.strip().startswith("#"))
         check_command_syntax(lines)
+
+    # 2d. Verify sav-continue motifs and deterministic random sav-continue generator.
+    sav_motifs = mod.generate_sav_continue_motifs()
+    assert len(sav_motifs) == 6, f"expected 6 sav-continue motifs, got {len(sav_motifs)}"
+    for sm in sav_motifs:
+        assert sm.sav_save_tick is not None and 0 < sm.sav_save_tick < sm.ticks
+        assert sm.arena in mod.ARENAS
+        check_command_syntax(sm.commands)
+        assert f"save {sm.sav_save_tick} 0 0" in sm.commands
+        assert any(c.startswith(f"reseed {sm.sav_save_tick} ") for c in sm.commands)
+    for seed in range(1, 21):
+        s1 = mod.generate_random_sav_continue_case(seed, ticks=86, num_commands=6)
+        s2 = mod.generate_random_sav_continue_case(seed, ticks=86, num_commands=6)
+        assert s1 == s2, f"sav-continue generator not deterministic for seed {seed}"
+        assert s1.sav_save_tick is not None and 0 < s1.sav_save_tick < s1.ticks
+        assert s1.arena in mod.ARENAS
+        check_command_syntax(s1.commands)
+        assert f"save {s1.sav_save_tick} 0 0" in s1.commands
 
     # 3. Delta-minimizer shrinks a 6-command stream down to the 2 commands that trigger a synthetic bug.
     synthetic = mod.FuzzCase(

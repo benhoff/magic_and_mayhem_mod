@@ -271,6 +271,7 @@ public:
                          bool guard);
   bool stopPlayerGroup(const std::vector<game::Handle> &group);
   void reseedSimulationRandom(std::uint32_t seed);
+  void setSimulationTick(unsigned tick);
   // Exact Chaos.exe 0x0056c060 ScriptManager::OnInterfaceCommand(cmd, arg1, arg2):
   // auto-dismisses matching active tutorial DIALOGUE and transiently dispatches
   // idle InterfaceCommand events without leaving sticky state across future ticks.
@@ -330,12 +331,15 @@ public:
     std::uint32_t prngSeed = 17;
     std::uint32_t restoredWizards = 0;
     std::uint32_t restoredCreatures = 0;
+    std::uint32_t restoredDeadCorpses = 0;
+    std::uint32_t restoredTerrainCells = 0;
     std::uint32_t skippedDeadCreatures = 0;
     std::uint32_t skippedUnplacedCreatures = 0;
     std::uint32_t restoredFlags = 0;
     std::uint32_t restoredCompletedRegions = 0;
     std::uint32_t restoredCommands = 0;
     std::uint32_t restoredWorldObjects = 0;
+    std::uint32_t restoredActiveEffects = 0;
     std::uint32_t restoredPortals = 0;
     std::uint32_t restoredOpenDoors = 0;
     std::uint32_t restoredUnlockedDoors = 0;
@@ -510,6 +514,7 @@ private:
       unsigned firstCreatureSlot,
       const std::function<int(std::int32_t, std::string &)> &resolveNativeOwner,
       const std::map<std::int32_t, const assets::SavedScriptCharacter *> &scriptCharById,
+      std::map<std::uint32_t, unsigned> &pe32IdToSlot,
       std::vector<MissionActorBinding> &newBindings,
       OriginalBattleImportReport &report);
   void restoreSavedCreatures(
@@ -517,6 +522,7 @@ private:
       const assets::SavedWorld &savedWorld, unsigned firstCreatureSlot,
       const std::function<int(std::int32_t, std::string &)> &resolveNativeOwner,
       const std::map<std::int32_t, const assets::SavedScriptCharacter *> &scriptCharById,
+      std::map<std::uint32_t, unsigned> &pe32IdToSlot,
       std::vector<MissionActorBinding> &newBindings,
       OriginalBattleImportReport &report);
   void restoreSavedWorldObjects(cs::Continuation &c,

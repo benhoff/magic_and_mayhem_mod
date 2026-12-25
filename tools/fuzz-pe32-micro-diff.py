@@ -1160,9 +1160,14 @@ class FuzzCase:
     seed: int
     ticks: int
     commands: tuple[str, ...]
+    sav_save_tick: int | None = None
 
     def command_script(self) -> str:
-        header = f"# Fuzz case {self.name} (arena={self.arena} seed={self.seed} ticks={self.ticks})\n"
+        sav_note = f" savTick={self.sav_save_tick}" if self.sav_save_tick is not None else ""
+        header = (
+            f"# Fuzz case {self.name} (arena={self.arena} seed={self.seed} "
+            f"ticks={self.ticks}{sav_note})\n"
+        )
         return header + "\n".join(self.commands) + "\n"
 
 
@@ -1840,6 +1845,232 @@ def generate_motif_cases() -> list[FuzzCase]:
     ]
 
 
+def generate_sav_continue_motifs() -> list[FuzzCase]:
+    """Mid-battle retail Chaos.exe .sav load-and-continue parity motifs.
+
+    Each case runs Chaos.exe live through active pre-save combat/spells, invokes
+    `save <T_save> 0 0` + `reseed <T_save> <post_seed>` on tick T_save, continues
+    Chaos.exe to `ticks`, and loads the resulting retail `.sav` into Native
+    (`--micro-diff --sav`) to assert tick-by-tick parity across T_save..ticks.
+    """
+    return [
+        FuzzCase(
+            name="motif_sav_mid_march_and_buffs",
+            arena="skirmish_mixed",
+            seed=6101,
+            ticks=108,
+            sav_save_tick=56,
+            commands=(
+                "reseed 1 6101",
+                # Pre-save: apply Iron Skin (74) + Haste (82) + Blood Lust (42) + Invisibility (85),
+                # then start marching Cornelius + Redcap mid-stride before saving at tick 56 (after all 4 buffs land).
+                _fmt_cast(4, 74, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(10, 82, 0, 2, (10, 71, 4), (8, 67, 4)),
+                _fmt_cast(16, 42, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(22, 85, 0, 0, (10, 71, 4), (10, 71, 4)),
+                "move 51 0 14 71 4",
+                "move 52 1 9 69 4",
+                "save 56 0 0",
+                "reseed 56 16101",
+                # Post-save: continue mid-stride march + cast Cure (41) + attack enemy.
+                "attack 62 1 3",
+                _fmt_cast(72, 41, 0, 1, (14, 71, 4), (9, 69, 4)),
+                "move 84 0 10 71 4",
+            ),
+        ),
+        FuzzCase(
+            name="motif_sav_debuffs_status_and_corpses",
+            arena="spell_combo_lab",
+            seed=6102,
+            ticks=98,
+            sav_save_tick=42,
+            commands=(
+                "reseed 1 6102",
+                # Pre-save: Earthbind (44) flying Griffin (3) so it falls and takes fall damage,
+                # Petrify (46) Troll (2) + Poison (65), then save with active status debuffs at tick 42.
+                _fmt_cast(4, 44, 0, 3, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(14, 46, 0, 2, (10, 71, 4), (8, 67, 4)),
+                _fmt_cast(24, 65, 0, -1, (10, 71, 4), (8, 67, 4)),
+                "move 36 0 12 71 4",
+                "save 42 0 0",
+                "reseed 42 16102",
+                # Post-save: Disenchant (43) Troll (2) + attack + Fireball (71).
+                _fmt_cast(48, 43, 0, 2, (12, 71, 4), (8, 67, 4)),
+                "attack 56 1 2",
+                _fmt_cast(66, 71, 0, 2, (12, 71, 4), (8, 67, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_sav_terrain_crater_and_summons",
+            arena="skirmish_mixed",
+            seed=6104,
+            ticks=96,
+            sav_save_tick=40,
+            commands=(
+                "reseed 1 6104",
+                # Pre-save: carve terrain crater & create enemy corpse with Super Fireball (62),
+                # summon Redcap (10) at (12,71,4), then save after crater blast & summon settle at tick 40.
+                _fmt_cast(4, 62, 0, 3, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(20, 10, 0, -1, (10, 71, 4), (12, 71, 4)),
+                "move 36 0 11 70 4",
+                "save 40 0 0",
+                "reseed 40 16104",
+                # Post-save: Raise Dead (52) on the restored corpse + move + attack with summon.
+                _fmt_cast(46, 52, 0, -1, (11, 70, 4), (14, 63, 4)),
+                "attack 54 5 3",
+                _fmt_cast(68, 72, 0, 3, (11, 70, 4), (13, 63, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_sav_doors_and_navigation",
+            arena="greek8_colchis_doors",
+            seed=6105,
+            ticks=84,
+            sav_save_tick=22,
+            commands=(
+                "reseed 1 6105",
+                # Pre-save: EVT TRAP DESTRUCTION opens GP02 cell door at tick 10; move Brownie (1)
+                # mid-stride toward doorway and move Cornelius away from PalaceGuard, then save at tick 22.
+                "move 4 0 18 57 6",
+                "move 14 1 8 50 7",
+                "save 22 0 0",
+                "reseed 22 16105",
+                # Post-save: continue through opened doorway + summon Brownie (1) + attack PalaceGuard (2).
+                "move 28 1 8 48 7",
+                _fmt_cast(34, 1, 0, -1, (18, 57, 6), (19, 57, 6)),
+                "attack 54 3 2",
+            ),
+        ),
+        FuzzCase(
+            name="motif_sav_artifact_courier_and_inventory",
+            arena="celtic1_artifact_courier_clash",
+            seed=6107,
+            ticks=112,
+            sav_save_tick=60,
+            commands=(
+                "reseed 1 6107",
+                # Pre-save: send CourierRedcap (1) to pick up Fruit at (14,53,4) and teleport it
+                # into Cornelius's carried inventory (+0x17c), then save at tick 60 (outside Redcap repeats loop).
+                "move 4 1 14 53 4",
+                "move 54 0 12 71 4",
+                "save 60 0 0",
+                "reseed 60 16107",
+                # Post-save: use restored Fruit item from inventory (slot 0) + Fireball hostile Redcap (2).
+                "use_item 66 0 0",
+                _fmt_cast(74, 71, 0, 2, (12, 71, 4), (7, 67, 4)),
+                "attack 84 1 2",
+            ),
+        ),
+        FuzzCase(
+            name="motif_sav_flyer_and_castle_elevation",
+            arena="medieval1_carbonek_castle",
+            seed=6106,
+            ticks=90,
+            sav_save_tick=34,
+            commands=(
+                "reseed 1 6106",
+                # Pre-save: cast Iron Skin (74) on Hero (1) & Ornithopter (84) on Cornelius on multi-Z
+                # Carbonek castle terrace (z=6), then march mid-stride & save at tick 34.
+                _fmt_cast(4, 74, 0, 1, (49, 76, 6), (50, 76, 6)),
+                _fmt_cast(12, 84, 0, 0, (49, 76, 6), (49, 76, 6)),
+                "move 28 0 49 74 6",
+                "move 30 1 50 75 6",
+                "save 34 0 0",
+                "reseed 34 16106",
+                # Post-save: cast Lightning (72) at hostile Skeleton (2) & attack.
+                _fmt_cast(42, 72, 0, 2, (49, 74, 6), (48, 73, 6)),
+                "attack 54 1 2",
+            ),
+        ),
+    ]
+
+
+def generate_random_sav_continue_case(
+    seed: int,
+    *,
+    arena_name: str | None = None,
+    ticks: int = 86,
+    num_commands: int = 6,
+) -> FuzzCase:
+    """Deterministically generate a mid-battle save-and-continue differential fuzz case."""
+    rng = random.Random(seed * 0x517CC1B7 ^ 0x9E3779B1)
+    sav_arenas = (
+        "skirmish_mixed",
+        "spell_combo_lab",
+        "crowd_ranged_flyer",
+        "ranged_status_storm",
+        "medieval1_carbonek_castle",
+        "greek8_colchis_doors",
+        "celtic1_artifact_courier_clash",
+    )
+    chosen_arena = arena_name or rng.choice(sav_arenas)
+    arena = ARENAS[chosen_arena]
+
+    save_tick = rng.randint(22, max(24, min(34, ticks - 40)))
+    prng_seed = (seed * 1103515245 + 12345) & 0x7FFF
+    if prng_seed == 0:
+        prng_seed = 18
+    post_seed = ((seed * 214013 + 2531011) >> 4) & 0x7FFF
+    if post_seed == 0:
+        post_seed = 29
+
+    pre_count = max(2, num_commands // 2)
+    post_count = max(2, num_commands - pre_count)
+    # Keep pre-save commands <= save_tick - 4 so NetClient's 2-tick delay buffer drains cleanly
+    # before save_tick, and post-save commands >= save_tick + 2 so Phase 1 executes >= save_tick + 4.
+    pre_ticks = sorted(rng.randint(4, max(6, save_tick - 4)) for _ in range(pre_count))
+    post_ticks = sorted(rng.randint(save_tick + 2, max(save_tick + 4, ticks - 10)) for _ in range(post_count))
+
+    wiz_cell = arena.wizard_cell
+    non_wiz_allies = [s for s in arena.ally_slots if s != 0]
+
+    def _emit_action(t: int) -> str:
+        nonlocal wiz_cell
+        roll = rng.random()
+        if roll < 0.28:
+            actor = rng.choice(arena.ally_slots)
+            dest = rng.choice(arena.walkable_tiles)
+            if actor == 0:
+                wiz_cell = dest
+            return f"move {t} {actor} {dest[0]} {dest[1]} {dest[2]}"
+        if roll < 0.52 and non_wiz_allies and arena.hostile_slots:
+            return f"attack {t} {rng.choice(non_wiz_allies)} {rng.choice(arena.hostile_slots)}"
+        cat = rng.choices(["enemy", "ally", "ground", "summon"], weights=[0.38, 0.24, 0.24, 0.14], k=1)[0]
+        if cat == "enemy" and arena.hostile_slots:
+            sp = rng.choice(ENEMY_SPELLS)
+            tgt = rng.choice(arena.hostile_slots)
+            return _fmt_cast(t, sp, 0, tgt, wiz_cell, arena.slot_anchor[tgt])
+        if cat == "ally" and non_wiz_allies:
+            sp = rng.choice(ALLY_SPELLS)
+            tgt = rng.choice(non_wiz_allies)
+            return _fmt_cast(t, sp, 0, tgt, wiz_cell, arena.slot_anchor[tgt])
+        if cat == "summon":
+            sp = rng.choice(SUMMON_SPELLS)
+            return _fmt_cast(t, sp, 0, -1, wiz_cell, rng.choice(arena.summon_tiles))
+        sp = rng.choice(GROUND_SPELLS)
+        dst = rng.choice(arena.ground_tiles)
+        if sp == 55:
+            wiz_cell = dst
+        return _fmt_cast(t, sp, 0, -1, wiz_cell, dst)
+
+    cmds: list[str] = [f"reseed 1 {prng_seed}"]
+    for t in pre_ticks:
+        cmds.append(_emit_action(t))
+    cmds.append(f"save {save_tick} 0 0")
+    cmds.append(f"reseed {save_tick} {post_seed}")
+    for t in post_ticks:
+        cmds.append(_emit_action(t))
+
+    return FuzzCase(
+        name=f"sav_seed_{seed:04d}_{chosen_arena}",
+        arena=chosen_arena,
+        seed=prng_seed,
+        ticks=ticks,
+        commands=tuple(cmds),
+        sav_save_tick=save_tick,
+    )
+
+
 def parse_cmd_tick(cmd_line: str) -> int:
     toks = cmd_line.split()
     return int(toks[1]) if len(toks) >= 2 else 0
@@ -2091,35 +2322,98 @@ def run_paired_case(
     arena = ARENAS[case.arena]
     cmd_text = case.command_script()
 
-    n_trace = v4.run_native_micro_diff(
-        clean_dir=clean_dir,
-        dump_bin=dump_bin,
-        realm=arena.realm,
-        region_id=arena.region_id,
-        difficulty=1,
-        seed=case.seed,
-        ticks=case.ticks,
-        command_delay_ticks=command_delay_ticks,
-        script_override=arena.script,
-        player_wzd=arena.player_wzd,
-        command_script=cmd_text,
-    )
-    w_trace = v4.run_wine_pe32_headless(
-        name=f"fuzz_{case.name}",
-        realm=arena.realm,
-        region_id=arena.region_id,
-        difficulty=1,
-        nocd_dir=nocd_dir,
-        custom_script=arena.script,
-        player_wzd=arena.player_wzd,
-        init_dump=False,
-        prng_seed=case.seed,
-        log_prng=True,
-        command_script=cmd_text,
-        auto_dismiss_dialogue=False,
-        stop_tick=case.ticks + 2,
-        timeout_s=timeout_s,
-    )
+    sav_file: Path | None = None
+    actual_save_tick: int | None = None
+    tmp_sav_dir_obj = None
+    try:
+        if case.sav_save_tick is not None:
+            import tempfile
+
+            if out_dir is not None:
+                save_out_dir = out_dir / "saves" / case.name
+                save_out_dir.mkdir(parents=True, exist_ok=True)
+            else:
+                tmp_sav_dir_obj = tempfile.TemporaryDirectory(prefix="pe32-sav-fuzz-")
+                save_out_dir = Path(tmp_sav_dir_obj.name)
+
+            w_trace = v4.run_wine_pe32_headless(
+                name=f"fuzz_{case.name}",
+                realm=arena.realm,
+                region_id=arena.region_id,
+                difficulty=1,
+                nocd_dir=nocd_dir,
+                custom_script=arena.script,
+                player_wzd=arena.player_wzd,
+                init_dump=False,
+                prng_seed=case.seed,
+                log_prng=True,
+                command_script=cmd_text,
+                auto_dismiss_dialogue=False,
+                stop_tick=case.ticks + 2,
+                timeout_s=timeout_s,
+                save_out_dir=save_out_dir,
+            )
+            saved_files = w_trace.get("savedFiles") or []
+            if not saved_files:
+                raise RuntimeError(
+                    f"[{case.name}] Chaos.exe did not produce a .sav file at tick {case.sav_save_tick}"
+                )
+            sav_file = Path(saved_files[0])
+            actual_save_tick = case.sav_save_tick
+            for ci in w_trace.get("commandsInjected") or []:
+                if ci.get("kind") == "save" and ci.get("accepted"):
+                    actual_save_tick = int(ci["tick"])
+                    break
+
+            n_trace = v4.run_native_micro_diff(
+                clean_dir=clean_dir,
+                dump_bin=dump_bin,
+                realm=arena.realm,
+                region_id=arena.region_id,
+                difficulty=1,
+                seed=case.seed,
+                ticks=case.ticks,
+                command_delay_ticks=command_delay_ticks,
+                script_override=arena.script,
+                player_wzd=arena.player_wzd,
+                command_script=cmd_text,
+                sav_path=sav_file,
+                sav_base_tick=actual_save_tick,
+            )
+        else:
+            n_trace = v4.run_native_micro_diff(
+                clean_dir=clean_dir,
+                dump_bin=dump_bin,
+                realm=arena.realm,
+                region_id=arena.region_id,
+                difficulty=1,
+                seed=case.seed,
+                ticks=case.ticks,
+                command_delay_ticks=command_delay_ticks,
+                script_override=arena.script,
+                player_wzd=arena.player_wzd,
+                command_script=cmd_text,
+            )
+            w_trace = v4.run_wine_pe32_headless(
+                name=f"fuzz_{case.name}",
+                realm=arena.realm,
+                region_id=arena.region_id,
+                difficulty=1,
+                nocd_dir=nocd_dir,
+                custom_script=arena.script,
+                player_wzd=arena.player_wzd,
+                init_dump=False,
+                prng_seed=case.seed,
+                log_prng=True,
+                command_script=cmd_text,
+                auto_dismiss_dialogue=False,
+                stop_tick=case.ticks + 2,
+                timeout_s=timeout_s,
+            )
+    finally:
+        if tmp_sav_dir_obj is not None:
+            tmp_sav_dir_obj.cleanup()
+
     if out_dir is not None:
         out_dir.mkdir(parents=True, exist_ok=True)
         (out_dir / f"{case.name}_wine.json").write_text(json.dumps(w_trace, indent=2) + "\n")
@@ -2129,6 +2423,7 @@ def run_paired_case(
     diff = micro_mod.diff_micro_traces(
         w_trace,
         n_trace,
+        min_tick=actual_save_tick,
         max_ticks=case.ticks,
         compare_prng=True,
         compare_fine=compare_fine,
@@ -2144,6 +2439,12 @@ def run_paired_case(
     diff["seed"] = case.seed
     diff["ticks"] = case.ticks
     diff["commands"] = list(case.commands)
+    if actual_save_tick is not None:
+        diff["savBaseTick"] = actual_save_tick
+        if sav_file is not None:
+            diff["savPath"] = str(sav_file)
+        if "savImport" in n_trace:
+            diff["savImport"] = n_trace["savImport"]
     if arena.ai_duel:
         diff["mode"] = "ai_duel"
         diff["aiDuelParity"] = evaluate_ai_duel_parity(
@@ -2168,7 +2469,7 @@ def main() -> int:
         sp = sub.add_parser(mode)
         sp.add_argument(
             "--suite",
-            choices=("random", "motifs", "both", "ai-duels", "spell-gaps"),
+            choices=("random", "motifs", "both", "ai-duels", "spell-gaps", "sav-continue"),
             default="both",
         )
         sp.add_argument("--filter", default="", help="Substring filter for motif names")
@@ -2243,6 +2544,21 @@ def main() -> int:
                         args.start_seed + i,
                         arena_name=arena_name,
                         ticks=args.ticks,
+                        num_commands=args.commands,
+                    )
+                )
+    if args.suite == "sav-continue":
+        filter_terms = [t.strip() for t in args.filter.split(",") if t.strip()]
+        for mc in generate_sav_continue_motifs():
+            if not filter_terms or any(t in mc.name for t in filter_terms):
+                cases.append(mc)
+        if args.count > 0 and not filter_terms:
+            for i in range(args.count):
+                cases.append(
+                    generate_random_sav_continue_case(
+                        args.start_seed + i,
+                        arena_name=args.arena,
+                        ticks=max(args.ticks, 80),
                         num_commands=args.commands,
                     )
                 )
