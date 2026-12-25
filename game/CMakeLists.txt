@@ -196,7 +196,12 @@ target_compile_options(mnm-ai-decision-profile PRIVATE -Wall -Wextra -Werror -pe
 add_library(mnm-save-library STATIC persistence/save_library.cpp)
 target_link_libraries(mnm-save-library PUBLIC mnm-campaign mnm-battle-replay mnm-doors-gates)
 target_compile_options(mnm-save-library PRIVATE -Wall -Wextra -Werror -pedantic)
-add_library(mnm-pe32-spell-handlers STATIC simulation/pe32_spell_handlers.cpp)
+add_library(mnm-pe32-spell-handlers STATIC
+  simulation/pe32_spell_handlers.cpp
+  simulation/pe32_spell_handlers_hazards.cpp
+  simulation/pe32_spell_handlers_mechanics.cpp
+  simulation/pe32_spell_handlers_effects.cpp
+  simulation/pe32_spell_handlers_parity.cpp)
 target_include_directories(mnm-pe32-spell-handlers PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(mnm-pe32-spell-handlers PRIVATE -Wall -Wextra -Werror -pedantic)
 add_library(mnm-pe32-creature-status-fsm STATIC simulation/pe32_creature_status_fsm.cpp)
