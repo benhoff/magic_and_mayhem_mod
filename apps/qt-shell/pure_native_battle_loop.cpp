@@ -810,122 +810,114 @@ void PureNativeBattleWindow::setSpeed(double multiplier) {
   refreshReplayBar();
 }
 
-void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoint,
-                                   std::uint32_t seed) {
-  pause();
-  runtimeError_.reset();
-  statusOverlayState_.startedMs.clear();
-  statusOverlayState_.anyPulsing = false;
-  if (statusPulseTimer_)
-    statusPulseTimer_->stop();
-  showIdleCreatureFeedback({});
-  const bool rasterMode = mnm::render::GlBlitter::isolatedRecoveryEnabled();
-  const bool useSharedGl = !rasterMode && viewport_->ready() && viewport_->context() != nullptr;
-  QOpenGLContext *shareContext = useSharedGl ? viewport_->context() : nullptr;
-
-  auto buildRequest = [&]() {
-    auto req = mnm::shell::buildRealmBattleRequest(*activeScenario_, options_.summonRoster);
-    if (options_.multiplayerRegionId) {
-      req.realm = "Multiplayer";
-      req.section.clear();
-      req.regionId = *options_.multiplayerRegionId;
+encounter::RealmBattleRequest PureNativeBattleWindow::buildStartRealmBattleRequest(
+    std::uint32_t seed) const {
+  auto req = mnm::shell::buildRealmBattleRequest(*activeScenario_, options_.summonRoster);
+  if (options_.multiplayerRegionId) {
+    req.realm = "Multiplayer";
+    req.section.clear();
+    req.regionId = *options_.multiplayerRegionId;
+  }
+  if (req.regionId.has_value())
+    req.regionSeed = seed;
+  if (options_.wizards.size() >= 2u && options_.wizards.size() <= 8u) {
+    req.wizards.clear();
+    req.wizards.reserve(options_.wizards.size());
+    for (const auto &ws : options_.wizards) {
+      encounter::WizardSlotSpec spec;
+      spec.wizardPath = ws.wizardPath;
+      spec.team = ws.team;
+      spec.human = ws.human;
+      spec.useAuthenticSpellbook = ws.useAuthenticSpellbook;
+      req.wizards.push_back(std::move(spec));
     }
-    if (req.regionId.has_value())
-      req.regionSeed = seed;
-    if (options_.wizards.size() >= 2u && options_.wizards.size() <= 8u) {
-      req.wizards.clear();
-      req.wizards.reserve(options_.wizards.size());
-      for (const auto &ws : options_.wizards) {
-        encounter::WizardSlotSpec spec;
-        spec.wizardPath = ws.wizardPath;
-        spec.team = ws.team;
-        spec.human = ws.human;
-        spec.useAuthenticSpellbook = ws.useAuthenticSpellbook;
-        req.wizards.push_back(std::move(spec));
+  }
+  if (options_.spellbox.enabled) {
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.poolCapacity = std::max(req.poolCapacity, 20u);
+    req.startingMana = std::max(1u, options_.spellbox.startingMana);
+    req.defaultCastWindup = options_.spellbox.defaultCastWindup;
+    req.talismans = options_.spellbox.talismans;
+    req.grantIngredients = options_.spellbox.grantIngredients;
+    req.extraSpells = options_.spellbox.extraSpells;
+    req.playerTalismanAssignments = options_.spellbox.talismanAssignments;
+    req.playerControlLimit = options_.spellbox.controlLimit;
+    req.playerMaxHealth = options_.spellbox.maxHealth;
+  }
+  if (options_.fullSpellbookOverride)
+    req.enableFullSpellbook = *options_.fullSpellbookOverride;
+  if (options_.strategicAiOverride)
+    req.enableStrategicAI = *options_.strategicAiOverride;
+  if (options_.powerPointsOnlyOverride)
+    req.powerPointsOnly = *options_.powerPointsOnlyOverride;
+  else
+    req.powerPointsOnly = true;
+  if (options_.poolCapacityOverride)
+    req.poolCapacity = std::max(4u, *options_.poolCapacityOverride);
+  if (options_.startingManaOverride)
+    req.startingMana = std::clamp(*options_.startingManaOverride, 50u, 10000u);
+  if (options_.quickBattlePlacesOfPower)
+    req.quickBattlePlacesOfPower = std::min(*options_.quickBattlePlacesOfPower, 15u);
+  if (options_.quickBattleManaSprites)
+    req.quickBattleManaSprites = std::min(*options_.quickBattleManaSprites, 50u);
+  if (options_.quickBattleArtefacts)
+    req.quickBattleArtefacts = std::min(*options_.quickBattleArtefacts, 50u);
+  req.sp1Balance = nativeOptions_.sp1Balance;
+  const unsigned wizardCount =
+      !req.wizards.empty() ? unsigned(req.wizards.size()) : 2u;
+  if (req.initialGuards.empty() && !req.summonRoster.empty()) {
+    std::vector<unsigned> guardable;
+    guardable.reserve(req.summonRoster.size());
+    for (unsigned sp : req.summonRoster)
+      if (sp != 22u)
+        guardable.push_back(sp);
+    if (!guardable.empty()) {
+      if (wizardCount <= 2u) {
+        req.initialGuards = {{guardable.front(), 0u}, {guardable.back(), 1u}};
+      } else {
+        req.initialGuards.reserve(wizardCount);
+        for (unsigned w = 0u; w < wizardCount; ++w)
+          req.initialGuards.push_back({guardable[w % guardable.size()], w});
       }
     }
-    if (options_.spellbox.enabled) {
-      req.enableFullSpellbook = true;
-      req.enableStrategicAI = true;
-      req.poolCapacity = std::max(req.poolCapacity, 20u);
-      req.startingMana = std::max(1u, options_.spellbox.startingMana);
-      req.defaultCastWindup = options_.spellbox.defaultCastWindup;
-      req.talismans = options_.spellbox.talismans;
-      req.grantIngredients = options_.spellbox.grantIngredients;
-      req.extraSpells = options_.spellbox.extraSpells;
-      req.playerTalismanAssignments = options_.spellbox.talismanAssignments;
-      req.playerControlLimit = options_.spellbox.controlLimit;
-      req.playerMaxHealth = options_.spellbox.maxHealth;
-    }
-    if (options_.fullSpellbookOverride)
-      req.enableFullSpellbook = *options_.fullSpellbookOverride;
-    if (options_.strategicAiOverride)
-      req.enableStrategicAI = *options_.strategicAiOverride;
-    if (options_.powerPointsOnlyOverride)
-      req.powerPointsOnly = *options_.powerPointsOnlyOverride;
-    else
-      req.powerPointsOnly = true;
-    if (options_.poolCapacityOverride)
-      req.poolCapacity = std::max(4u, *options_.poolCapacityOverride);
-    if (options_.startingManaOverride)
-      req.startingMana = std::clamp(*options_.startingManaOverride, 50u, 10000u);
-    if (options_.quickBattlePlacesOfPower)
-      req.quickBattlePlacesOfPower = std::min(*options_.quickBattlePlacesOfPower, 15u);
-    if (options_.quickBattleManaSprites)
-      req.quickBattleManaSprites = std::min(*options_.quickBattleManaSprites, 50u);
-    if (options_.quickBattleArtefacts)
-      req.quickBattleArtefacts = std::min(*options_.quickBattleArtefacts, 50u);
-    req.sp1Balance = nativeOptions_.sp1Balance;
-    const unsigned wizardCount =
-        !req.wizards.empty() ? unsigned(req.wizards.size()) : 2u;
-    if (req.initialGuards.empty() && !req.summonRoster.empty()) {
-      std::vector<unsigned> guardable;
-      guardable.reserve(req.summonRoster.size());
-      for (unsigned sp : req.summonRoster)
-        if (sp != 22u)
-          guardable.push_back(sp);
-      if (!guardable.empty()) {
-        if (wizardCount <= 2u) {
-          req.initialGuards = {{guardable.front(), 0u}, {guardable.back(), 1u}};
-        } else {
-          req.initialGuards.reserve(wizardCount);
-          for (unsigned w = 0u; w < wizardCount; ++w)
-            req.initialGuards.push_back({guardable[w % guardable.size()], w});
-        }
-      }
-    }
-    const unsigned minCap = wizardCount + unsigned(req.initialGuards.size()) + 1u;
-    req.poolCapacity = std::clamp(std::max(req.poolCapacity, minCap), 4u, 32u);
-    return req;
-  };
+  }
+  const unsigned minCap = wizardCount + unsigned(req.initialGuards.size()) + 1u;
+  req.poolCapacity = std::clamp(std::max(req.poolCapacity, minCap), 4u, 32u);
+  return req;
+}
 
-  auto buildMissionOptions = [&](std::uint32_t missionSeed) {
-    encounter::InstalledMissionLoadOptions mopts;
-    mopts.realm = options_.mission.realm.empty() ? std::string("Celtic") : options_.mission.realm;
-    mopts.regionId = options_.mission.regionId;
-    mopts.difficulty = options_.mission.difficulty;
-    mopts.seed = missionSeed;
-    mopts.autoCompleteDialogue = false;
-    mopts.startEnemyWizardDormant = true;
-    mopts.poolCapacity = 32u;
-    mopts.sp1Balance = nativeOptions_.sp1Balance;
-    if (options_.spellbox.enabled) {
-      mopts.startingMana = std::max(1u, options_.spellbox.startingMana);
-      mopts.defaultCastWindup = options_.spellbox.defaultCastWindup;
-      mopts.talismans = options_.spellbox.talismans;
-      mopts.grantIngredients = options_.spellbox.grantIngredients;
-      mopts.extraSpells = options_.spellbox.extraSpells;
-      mopts.playerTalismanAssignments = options_.spellbox.talismanAssignments;
-      mopts.playerControlLimit = options_.spellbox.controlLimit;
-      mopts.playerMaxHealth = options_.spellbox.maxHealth;
-    }
-    return mopts;
-  };
+encounter::InstalledMissionLoadOptions PureNativeBattleWindow::buildStartMissionLoadOptions(
+    std::uint32_t missionSeed) const {
+  encounter::InstalledMissionLoadOptions mopts;
+  mopts.realm = options_.mission.realm.empty() ? std::string("Celtic") : options_.mission.realm;
+  mopts.regionId = options_.mission.regionId;
+  mopts.difficulty = options_.mission.difficulty;
+  mopts.seed = missionSeed;
+  mopts.autoCompleteDialogue = false;
+  mopts.startEnemyWizardDormant = true;
+  mopts.poolCapacity = 32u;
+  mopts.sp1Balance = nativeOptions_.sp1Balance;
+  if (options_.spellbox.enabled) {
+    mopts.startingMana = std::max(1u, options_.spellbox.startingMana);
+    mopts.defaultCastWindup = options_.spellbox.defaultCastWindup;
+    mopts.talismans = options_.spellbox.talismans;
+    mopts.grantIngredients = options_.spellbox.grantIngredients;
+    mopts.extraSpells = options_.spellbox.extraSpells;
+    mopts.playerTalismanAssignments = options_.spellbox.talismanAssignments;
+    mopts.playerControlLimit = options_.spellbox.controlLimit;
+    mopts.playerMaxHealth = options_.spellbox.maxHealth;
+  }
+  return mopts;
+}
 
+std::unique_ptr<EncounterScene> PureNativeBattleWindow::openOrCreateBattleScene(
+    const std::optional<std::filesystem::path> &checkpoint,
+    std::uint32_t seed, QOpenGLContext *shareContext,
+    QString &missionFallbackNote) {
   std::unique_ptr<EncounterScene> next;
-  QString missionFallbackNote;
   if (options_.mission.enabled) {
-    const auto mopts = buildMissionOptions(seed);
+    const auto mopts = buildStartMissionLoadOptions(seed);
     if (checkpoint && encounter::isMissionCheckpointFile(*checkpoint)) {
       next = EncounterScene::openMissionUnique(install_, mopts, *checkpoint, shareContext);
     } else if (!checkpoint) {
@@ -938,34 +930,35 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
       }
     }
   }
-
   if (!next) {
     game::State initialState =
         checkpoint ? game::readSnapshot(*checkpoint)
                    : (activeScenario_ && activeScenario_->isRealmBattle)
-                         ? encounter::newRealmBattle(install_, buildRequest(), seed)
+                         ? encounter::newRealmBattle(install_, buildStartRealmBattleRequest(seed), seed)
                          : encounter::newBattle(install_, mode_, seed);
     next = std::make_unique<EncounterScene>(install_, std::move(initialState), shareContext);
   }
-  const auto status = next->battle();
-  if (!status)
-    throw std::invalid_argument("Load a human versus AI battle save");
-  mode_ = encounter::battleMode(next->world().state().campaign);
-  if (!status->realmLabel.empty()) {
+  return next;
+}
+
+void PureNativeBattleWindow::syncScenarioAndWindowChrome(
+    const BattleStatus &status,
+    const std::optional<EncounterMissionStatus> &missionInfo) {
+  if (!status.realmLabel.empty()) {
     if (!activeScenario_ || !activeScenario_->isRealmBattle ||
-        (activeScenario_->realm + "/" + activeScenario_->section) != status->realmLabel) {
-      if (status->spellbookEnabled) {
+        (activeScenario_->realm + "/" + activeScenario_->section) != status.realmLabel) {
+      if (status.spellbookEnabled) {
         for (const auto &sc : scenarios_) {
           if (sc.isRealmBattle && sc.fullSpellbook &&
-              (sc.realm + "/" + sc.section) == status->realmLabel) {
+              (sc.realm + "/" + sc.section) == status.realmLabel) {
             activeScenario_ = sc;
             break;
           }
         }
       }
       if (!activeScenario_ ||
-          (activeScenario_->realm + "/" + activeScenario_->section) != status->realmLabel) {
-        if (auto matched = mnm::shell::findPureNativeScenario(scenarios_, status->realmLabel))
+          (activeScenario_->realm + "/" + activeScenario_->section) != status.realmLabel) {
+        if (auto matched = mnm::shell::findPureNativeScenario(scenarios_, status.realmLabel))
           activeScenario_ = *matched;
       }
     }
@@ -976,7 +969,6 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
     modeCombo_->setCurrentIndex(modeComboIndex(mode_));
   syncScenarioControls();
 
-  const auto missionInfo = next->missionStatus();
   // Exact Chaos.exe 0x00470b0c..0x00470b20 (World::LoadBattleLevel G05):
   // Enable countdown timer iff Quick-Battle/MP mode (not campaign) and gameTime > 0.
   const std::int32_t pe32Mode = missionInfo ? 0 : 1;
@@ -987,8 +979,8 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
       missionInfo
           ? QStringLiteral("%1 • Campaign Mission")
                 .arg(QString::fromStdString(missionInfo->regionName))
-          : !status->realmLabel.empty()
-                ? QStringLiteral("%1 • Realm battle").arg(QString::fromStdString(status->realmLabel))
+          : !status.realmLabel.empty()
+                ? QStringLiteral("%1 • Realm battle").arg(QString::fromStdString(status.realmLabel))
                 : mode_ == encounter::BattleMode::roster
                       ? QStringLiteral("Celtic Plains • Multi-species roster")
                       : mode_ == encounter::BattleMode::veterancy
@@ -997,13 +989,13 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
                                   ? QStringLiteral("Celtic Plains • Place of Power")
                                   : QStringLiteral("Celtic Plains • Wizard battle");
   setWindowTitle(QStringLiteral("Magic & Mayhem (Pure Native) — %1").arg(titleSuffix));
+}
 
-  // Release any previous GPU frame lease before destroying the previous GlBlitter.
-  viewport_->setGpuFrame({});
-  if (audio_)
-    audio_->clearLoops();
-  session_ = std::move(next);
-  gpuDirect_ = useSharedGl;
+void PureNativeBattleWindow::bindAudioAndResetSessionUi(
+    const std::optional<std::filesystem::path> &checkpoint,
+    const BattleStatus &status,
+    const std::optional<EncounterMissionStatus> &missionInfo,
+    const QString &missionFallbackNote) {
   syncAudioListener();
   syncTerrainAmbient();
   const auto vis = session_->minimapVisibility();
@@ -1013,13 +1005,13 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
       prof ? &prof->native.terrain : nullptr, prof ? prof->waterLevel : 0u);
   if (music_) {
     const std::string musicLabel =
-        !status->realmLabel.empty() ? status->realmLabel : std::string("Celtic/Plains");
+        !status.realmLabel.empty() ? status.realmLabel : std::string("Celtic/Plains");
     music_->enterBattleForLabel(musicLabel, 150);
   }
 
   seed_->setText(QString::number(session_->committed().seed));
   seed_->clearFocus();
-  members_ = {status->wizard};
+  members_ = {status.wizard};
   controlGroups_.clearAll();
   activeControlGroup_.reset();
   lastHudSnapshot_ = {};
@@ -1080,7 +1072,11 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
                     ? QStringLiteral("Battle loaded (pure native)")
                     : QStringLiteral("Pure native • Defeat the red wizard. Protect your blue wizard.");
   }
+}
 
+void PureNativeBattleWindow::startReplayAndLoopIfReady(
+    const BattleStatus &status,
+    const std::optional<EncounterMissionStatus> &missionInfo) {
   replay_.reset();
   lastAutoSavedReplayPath_.reset();
   if (!options_.smokeTest && !options_.benchmarkReport)
@@ -1099,11 +1095,43 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
       (preferencesOverlay_ && !preferencesOverlay_->isHidden());
   if (!testManualClock_ && !options_.smokeTest && !options_.benchmarkReport &&
       !isReplayMode() && !hasDialoguePause && !overlayBlocking &&
-      status->result == BattleResult::playing) {
+      status.result == BattleResult::playing) {
     startRenderLoop();
   }
   if (viewport_)
     viewport_->setFocus();
+}
+
+void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoint,
+                                   std::uint32_t seed) {
+  pause();
+  runtimeError_.reset();
+  statusOverlayState_.startedMs.clear();
+  statusOverlayState_.anyPulsing = false;
+  if (statusPulseTimer_)
+    statusPulseTimer_->stop();
+  showIdleCreatureFeedback({});
+  const bool rasterMode = mnm::render::GlBlitter::isolatedRecoveryEnabled();
+  const bool useSharedGl = !rasterMode && viewport_->ready() && viewport_->context() != nullptr;
+  QOpenGLContext *shareContext = useSharedGl ? viewport_->context() : nullptr;
+
+  QString missionFallbackNote;
+  auto next = openOrCreateBattleScene(checkpoint, seed, shareContext, missionFallbackNote);
+  const auto status = next->battle();
+  if (!status)
+    throw std::invalid_argument("Load a human versus AI battle save");
+  mode_ = encounter::battleMode(next->world().state().campaign);
+  const auto missionInfo = next->missionStatus();
+  syncScenarioAndWindowChrome(*status, missionInfo);
+
+  // Release any previous GPU frame lease before destroying the previous GlBlitter.
+  viewport_->setGpuFrame({});
+  if (audio_)
+    audio_->clearLoops();
+  session_ = std::move(next);
+  gpuDirect_ = useSharedGl;
+  bindAudioAndResetSessionUi(checkpoint, *status, missionInfo, missionFallbackNote);
+  startReplayAndLoopIfReady(*status, missionInfo);
 }
 
 void PureNativeBattleWindow::file(bool save) {

@@ -240,6 +240,24 @@ private:
   void presentFrameOnly();
   void stepSession();
   void syncScenarioControls();
+  mnm::encounter::RealmBattleRequest buildStartRealmBattleRequest(std::uint32_t seed) const;
+  mnm::encounter::InstalledMissionLoadOptions buildStartMissionLoadOptions(
+      std::uint32_t missionSeed) const;
+  std::unique_ptr<mnm::scene::EncounterScene> openOrCreateBattleScene(
+      const std::optional<std::filesystem::path> &checkpoint,
+      std::uint32_t seed, QOpenGLContext *shareContext,
+      QString &missionFallbackNote);
+  void syncScenarioAndWindowChrome(
+      const mnm::scene::BattleStatus &status,
+      const std::optional<mnm::scene::EncounterMissionStatus> &missionInfo);
+  void bindAudioAndResetSessionUi(
+      const std::optional<std::filesystem::path> &checkpoint,
+      const mnm::scene::BattleStatus &status,
+      const std::optional<mnm::scene::EncounterMissionStatus> &missionInfo,
+      const QString &missionFallbackNote);
+  void startReplayAndLoopIfReady(
+      const mnm::scene::BattleStatus &status,
+      const std::optional<mnm::scene::EncounterMissionStatus> &missionInfo);
   void start(std::optional<std::filesystem::path> checkpoint, std::uint32_t seed);
   void pause();
   void togglePlayPause();
