@@ -101,11 +101,16 @@ BattleOutcome evaluateBattleOutcome(const cs::Continuation &c, int localOwner) {
   if (!c.native.wizards || c.native.wizards->controllers.empty())
     return out;
   std::vector<int> livingOwners;
-  for (const auto &ctrl : c.native.wizards->controllers) {
+  const auto &qbRuntimes = c.native.wizards->quickBattleRuntimes;
+  for (std::size_t idx = 0u; idx < c.native.wizards->controllers.size(); ++idx) {
+    const auto &ctrl = c.native.wizards->controllers[idx];
     if (ctrl.actor >= c.world.creatures.size())
       continue;
     const auto &a = c.world.creatures[ctrl.actor];
-    if (living(a) && a.ai.owner >= 0 && a.ai.owner < 8)
+    const bool pendingRespawn =
+        idx < qbRuntimes.size() && qbRuntimes[idx].remainingLives > 0u &&
+        qbRuntimes[idx].respawnTimerTicks > 0u;
+    if ((living(a) || pendingRespawn) && a.ai.owner >= 0 && a.ai.owner < 8)
       livingOwners.push_back(a.ai.owner);
   }
   out.livingWizards = unsigned(livingOwners.size());

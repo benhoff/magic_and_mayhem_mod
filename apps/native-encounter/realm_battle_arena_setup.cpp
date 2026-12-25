@@ -354,6 +354,14 @@ void configureWizardSpellbook(const DecodedRealmBattleInputs &d, const Profile &
   if (w == 0 && d.hasPlayerLoadout) {
     applyPlayerLoadoutOverrides(d, ws, authenticSpellbook, playerHasExplicitAssignments, ctrl);
   }
+  if (d.hasQuickBattleRules) {
+    // Exact Chaos.exe 0x005924f0: apply handicap-scaled Quick Battle control limit
+    // uniformly across ALL active wizards (including slot 0 and AI slots 1..7).
+    const unsigned baseCtrl = d.quickBattleControlLimit.value_or(
+        d.playerControlLimit > 0u ? d.playerControlLimit : ctrl.spellbook.controlLimit);
+    const unsigned h = w < p.quickBattleHandicaps.size() ? p.quickBattleHandicaps[w] : 0u;
+    ctrl.spellbook.controlLimit = baseCtrl - (baseCtrl * h) / 100u;
+  }
 }
 
 void populateWizardActorsAndControllers(const DecodedRealmBattleInputs &d, const Profile &p,
@@ -434,6 +442,18 @@ void populateWizardActorsAndControllers(const DecodedRealmBattleInputs &d, const
     ws.controllers.push_back(ctrl);
     ws.admission.resource[w] = d.wizardStartMana[w] * 256u;
   }
+  if (d.hasQuickBattleRules) {
+    ws.quickBattleRuntimes.resize(wizardCount);
+    for (unsigned w = 0; w < wizardCount; ++w) {
+      auto &rt = ws.quickBattleRuntimes[w];
+      rt.remainingLives = std::clamp(p.quickBattleLives, 1u, 20u);
+      rt.respawnTimerTicks = 0u;
+      rt.kills = 0u;
+      rt.deaths = 0u;
+      rt.score = 0;
+      rt.handicapPct = w < p.quickBattleHandicaps.size() ? p.quickBattleHandicaps[w] : 0u;
+    }
+  }
 }
 
 void populateGuardsAndSummonPool(const DecodedRealmBattleInputs &d, const Profile &p,
@@ -450,7 +470,9 @@ void populateGuardsAndSummonPool(const DecodedRealmBattleInputs &d, const Profil
   }
 
   for (unsigned slot = wizardCount + guardCount; slot < d.poolCapacity; ++slot) {
-    applyLoadedSpeciesToActor(c, slot, 0, firstSp);
+    const int dormantOwner =
+        (guardCount == 0u && slot == d.aiGuardSlot) ? int(d.aiGuardOwner) : 0;
+    applyLoadedSpeciesToActor(c, slot, dormantOwner, firstSp);
     c.world.creatures[slot].ai.active = false;
     c.world.creatures[slot].ai.health = 0;
   }
@@ -593,10 +615,13 @@ void placeActorNearAnchor(cs::Continuation &c, cs::NativeCreatureGeometry &geome
 bool tryAllocateQuickBattleWizardPoPs(const DecodedRealmBattleInputs &d, const Profile &p,
                                       cs::Continuation &c, cs::NativeCreatureGeometry &geometry,
                                       bool anchorMatchedAuthoredStart) {
+  (void)anchorMatchedAuthoredStart;
   const unsigned wizardCount = unsigned(d.wizardDefs.size());
   const auto dims = c.world.dimensions;
-  if (!d.hasQuickBattleRules || anchorMatchedAuthoredStart || !p.mps ||
-      p.mps->powerPoints.size() < wizardCount) {
+  // Exact Chaos.exe 0x00470500:128 -> 0x005926f0 -> 0x004f0e70:
+  // In Quick Battle / MP, allocate a distinct random unused Place of Power for
+  // every wizard whenever popCount >= wizardCount (regardless of MPS start anchors).
+  if (!d.hasQuickBattleRules || !p.mps || p.mps->powerPoints.size() < wizardCount) {
     return false;
   }
   std::vector<game::Pe32PoPSpawnSlot> popSlots;
@@ -665,6 +690,7 @@ void placeTwoWizardBattleActors(const DecodedRealmBattleInputs &d, cs::Continuat
         placeActorNearAnchor(c, geometry, arena, slot, owner == 0 ? -2 : 2, int(rank) * 3 - 1);
       }
     }
+    return;
   } else if (arena.anchorMatchedAuthoredStart) {
     placeActorNearAnchor(c, geometry, arena, 0, 0, 0);
     if (!d.enemyWizardAnchors.empty()) {
@@ -1029,6 +1055,13 @@ void deployQuickBattleArtefacts(const DecodedRealmBattleInputs &d, Profile &p,
       d.quickBattleArtefacts.value_or(0u),
       d.quickBattleManaSprites.value_or(0u),
       [&]() { return cs::model::nextRandom(qbRng); });
+  p.initial.native.manaSpriteRespawnCells.clear();
+  p.initial.native.activeManaSpriteCount = 0u;
+  for (const auto &cell : candidates) {
+    if (p.initial.native.manaSpriteRespawnCells.size() >= 512u)
+      break;
+    p.initial.native.manaSpriteRespawnCells.push_back(cell);
+  }
   for (const auto &item : deployed.placements) {
     if (p.initial.native.worldObjects.size() >= 128u || item.candidateIndex >= candidates.size())
       break;
@@ -1050,6 +1083,8 @@ void deployQuickBattleArtefacts(const DecodedRealmBattleInputs &d, Profile &p,
         obj.magnitude = spec->initialCharges;
       else
         obj.magnitude = 1u;
+      if (item.objectId == 19u)
+        ++p.initial.native.activeManaSpriteCount;
     }
     obj.position = candidates[item.candidateIndex];
     encounter::addWorldObject(p.initial, obj);

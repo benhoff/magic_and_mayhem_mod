@@ -747,6 +747,8 @@ bool PureNativeCampaignWindow::launchQuickBattle(
 }
 
 void PureNativeCampaignWindow::showQuickBattleResult(bool victory, std::uint32_t ticksElapsed) {
+  const auto liveScores = battle_ ? inspectEmbeddedPureNativeBattleQuickBattleScores(battle_)
+                                  : std::vector<PureNativeQuickBattleWizardScore>{};
   teardownActiveBattle();
   if (!quickBattleResult_) {
     quickBattleResult_ = new QuickBattleResultWidget(stack_);
@@ -777,26 +779,47 @@ void PureNativeCampaignWindow::showQuickBattleResult(bool victory, std::uint32_t
   display.primaryAction = QuickBattleResultWidget::PrimaryAction::Continue;
   display.canQuit = true;
 
-  const auto &p0 = quickBattleConfig_.widgetSetup.players[0];
-  const auto &p1 = quickBattleConfig_.widgetSetup.players[1];
+  const unsigned activeSlots = std::clamp(quickBattleConfig_.wizardCount, 2u, 4u);
+  const bool haveRealScores = liveScores.size() >= activeSlots;
+  bool anyRecordedCombat = false;
+  for (const auto &sc : liveScores) {
+    if (sc.kills > 0u || sc.deaths > 0u || sc.score != 0) {
+      anyRecordedCombat = true;
+      break;
+    }
+  }
   const int diffBonus = std::clamp(quickBattleConfig_.difficulty, 0, 3) * 25;
-  const int speedBonus = victory ? int(std::max<std::uint32_t>(10u, 200u - std::min<std::uint32_t>(ticksElapsed / 5u, 190u))) : 0;
+  const int speedBonus =
+      victory ? int(std::max<std::uint32_t>(10u, 200u - std::min<std::uint32_t>(ticksElapsed / 5u, 190u)))
+              : 0;
 
-  display.players[0].active = true;
-  display.players[0].name = p0.name.isEmpty() ? QStringLiteral("Player") : p0.name;
-  display.players[0].portraitText = p0.portraitText.isEmpty() ? QStringLiteral("P1") : p0.portraitText;
-  display.players[0].kills = victory ? QStringLiteral("1") : QStringLiteral("0");
-  display.players[0].deaths = victory ? QStringLiteral("0") : QStringLiteral("1");
-  display.players[0].handicapBonus = QString::number(p0.handicap);
-  display.players[0].score = QString::number(victory ? (100 + diffBonus + speedBonus + p0.handicap) : p0.handicap);
-
-  display.players[1].active = true;
-  display.players[1].name = p1.name.isEmpty() ? QStringLiteral("AI Wizard") : p1.name;
-  display.players[1].portraitText = p1.portraitText.isEmpty() ? QStringLiteral("AI") : p1.portraitText;
-  display.players[1].kills = victory ? QStringLiteral("0") : QStringLiteral("1");
-  display.players[1].deaths = victory ? QStringLiteral("1") : QStringLiteral("0");
-  display.players[1].handicapBonus = QString::number(p1.handicap);
-  display.players[1].score = QString::number(victory ? p1.handicap : (100 + p1.handicap));
+  for (unsigned i = 0u; i < activeSlots; ++i) {
+    const auto &pw = quickBattleConfig_.widgetSetup.players[i];
+    auto &out = display.players[i];
+    out.active = true;
+    out.name = pw.name.isEmpty()
+                   ? (i == 0u ? QStringLiteral("Player") : QStringLiteral("AI Wizard %1").arg(i))
+                   : pw.name;
+    out.portraitText = pw.portraitText.isEmpty() ? QStringLiteral("P%1").arg(i + 1u) : pw.portraitText;
+    if (haveRealScores && anyRecordedCombat) {
+      const auto &rt = liveScores[i];
+      out.kills = QString::number(rt.kills);
+      out.deaths = QString::number(rt.deaths);
+      out.handicapBonus = QString::number(rt.handicapPct);
+      const std::int64_t totalScore =
+          static_cast<std::int64_t>(rt.score) + static_cast<std::int64_t>(rt.handicapPct);
+      out.score = QString::number(totalScore);
+    } else {
+      const unsigned hc =
+          haveRealScores ? liveScores[i].handicapPct : unsigned(std::clamp(pw.handicap, 0, 50));
+      const bool wonSlot = (i == 0u) ? victory : (!victory && i == 1u);
+      out.kills = wonSlot ? QStringLiteral("1") : QStringLiteral("0");
+      out.deaths = wonSlot ? QStringLiteral("0") : QStringLiteral("1");
+      out.handicapBonus = QString::number(hc);
+      out.score = QString::number(
+          wonSlot ? (int(hc) + (i == 0u ? (100 + diffBonus + speedBonus) : 100)) : int(hc));
+    }
+  }
 
   quickBattleResult_->setResults(display);
   if (music_) {

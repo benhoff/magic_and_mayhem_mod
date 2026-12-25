@@ -682,6 +682,202 @@ void testSevenWizardCampaignMissions(const std::filesystem::path &installRoot) {
   }
 }
 
+void testQuickBattlePe32StatHandicapLivesAndManaSpriteParity(
+    const std::filesystem::path &installRoot) {
+  // 1. 4-wizard Quick Battle with Handicap (0x00592450), zero initial guards, PoP spawning,
+  //    Mana Sprite respawn tracking, and multiplayer flag (0x68991c).
+  {
+    RealmBattleRequest req;
+    req.realm = "Multiplayer";
+    req.regionId = 1u;
+    req.regionSeed = 18u;
+    req.summonRoster = allCreatureSpecies();
+    req.poolCapacity = 24u;
+    req.startingMana = 160u;
+    req.humanPlayer = true;
+    req.powerPointsOnly = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.quickBattlePlacesOfPower = 4u;
+    req.quickBattleManaSprites = 6u;
+    req.quickBattleArtefacts = 10u;
+    req.quickBattleHealth = 400u;
+    req.quickBattleControlLimit = 20u;
+    req.quickBattleLives = 3u;
+    req.quickBattleGameTime = 15u;
+    req.quickBattleHandicaps = std::array<unsigned, 8>{12u, 0u, 5u, 50u, 0u, 0u, 0u, 0u};
+    req.quickBattleNoInitialGuards = true;
+    req.wizards = {
+        {"", 0u, true, false},
+        {"", 1u, false, false},
+        {"", 2u, false, false},
+        {"", 3u, false, false},
+    };
+
+    const Profile p = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    require(p.multiplayer, "Quick Battle must set Profile::multiplayer (0x68991c)");
+    require(p.quickBattleLives == 3u && p.quickBattleGameTime == 15u &&
+                p.maxManaSprites == 6u && p.manaSpriteRegenRate > 0u,
+            "Quick Battle rules propagated onto Profile");
+
+    // Zero fake starting guards: exactly 4 active creatures (the 4 wizards).
+    unsigned activeCount = 0u;
+    for (const auto &a : p.initial.world.creatures)
+      if (a.ai.active)
+        ++activeCount;
+    require(activeCount == 4u, "Quick Battle spawns wizards alone with zero fake starting guards");
+
+    // Exact Chaos.exe 0x00592450 handicap scaling across all 4 wizards:
+    // val - (val * handicap) / 100
+    const std::array<unsigned, 4> expHp{{352u, 400u, 380u, 200u}};
+    const std::array<unsigned, 4> expMana{{141u, 160u, 152u, 80u}};
+    const std::array<unsigned, 4> expCtrl{{18u, 20u, 19u, 10u}};
+    const auto &ws = *p.initial.native.wizards;
+    require(ws.controllers.size() == 4u && ws.quickBattleRuntimes.size() == 4u,
+            "Quick Battle runtimes initialized for all 4 wizards");
+    require(p.mps && p.mps->powerPoints.size() == 4u, "4 Places of Power deployed");
+    for (unsigned w = 0u; w < 4u; ++w) {
+      const auto &a = p.initial.world.creatures[w];
+      require(a.ai.active && a.ai.health == expHp[w] && a.ai.maximumHealth == expHp[w],
+              "Quick Battle wizard HP matches 0x00592450 handicap formula");
+      require(ws.controllers[w].maximumMana == expMana[w] &&
+                  ws.admission.resource[w] == expMana[w] * 256u,
+              "Quick Battle wizard mana matches 0x00592450 handicap formula");
+      require(ws.controllers[w].spellbook.controlLimit == expCtrl[w],
+              "Quick Battle wizard control limit matches 0x00592450 handicap formula");
+      require(ws.quickBattleRuntimes[w].remainingLives == 3u &&
+                  ws.quickBattleRuntimes[w].handicapPct == (*req.quickBattleHandicaps)[w],
+              "Quick Battle runtime tracks lives and handicap");
+      bool onPop = false;
+      for (const auto &pt : p.mps->powerPoints) {
+        if (pt == a.ai.position) {
+          onPop = true;
+          break;
+        }
+      }
+      require(onPop, "Quick Battle wizard spawned directly on a Place of Power");
+    }
+    require(p.initial.native.activeManaSpriteCount == 6u &&
+                !p.initial.native.manaSpriteRespawnCells.empty(),
+            "Quick Battle tracks activeManaSpriteCount and manaSpriteRespawnCells");
+
+    // Verify CMD1 v43 snapshot round-trip preserves quickBattleRuntimes.
+    auto live = createLive(p, 18u);
+    for (int t = 0; t < 5; ++t)
+      (void)live.step();
+    Limits lim;
+    lim.bytes = 16u * 1024u * 1024u;
+    const State decoded = decodeSnapshot(encodeSnapshot(live.exportState(), lim), lim);
+    auto resumed = cs::LiveSession::fromState(decoded, runtime(p));
+    require(resumed.continuation().native.wizards->quickBattleRuntimes.size() == 4u &&
+                resumed.continuation().native.wizards->quickBattleRuntimes[0].remainingLives == 3u &&
+                resumed.continuation().native.wizards->quickBattleRuntimes[3].handicapPct == 50u,
+            "CMD1 v43 snapshot round-trip preserves quickBattleRuntimes");
+  }
+
+  // 2. Quick Battle Lives > 1: lethal wizard kill updates kills/deaths/score, keeps battle
+  //    ongoing during 50-tick respawn timer, respawns wizard at full HP/mana, and ends
+  //    battle once remainingLives reaches 0. Also verify ManaSpriteRegenRate respawn.
+  {
+    RealmBattleRequest req;
+    req.realm = "Multiplayer";
+    req.regionId = 4u;
+    req.regionSeed = 19u;
+    req.summonRoster = {1u, 3u, 10u};
+    req.poolCapacity = 16u;
+    req.startingMana = 120u;
+    req.humanPlayer = true;
+    req.powerPointsOnly = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = false;
+    req.quickBattlePlacesOfPower = 2u;
+    req.quickBattleManaSprites = 4u;
+    req.quickBattleArtefacts = 5u;
+    req.quickBattleHealth = 300u;
+    req.quickBattleControlLimit = 15u;
+    req.quickBattleLives = 2u;
+    req.quickBattleNoInitialGuards = true;
+    req.wizards = {
+        {"", 0u, true, false},
+        {"", 1u, false, false},
+    };
+
+    const Profile p = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    auto live = createLive(p, 19u);
+    // Simulate lethal kill of Wizard 1 by Wizard 0 via combat damage service.
+    live.mutateWithCommands([&](cs::Continuation &c, cs::model::OwnedCreatureCommands &cmds) {
+      auto fx = consequences(p)(c);
+      if (fx.bindCommands)
+        fx.bindCommands(cmds);
+      fx.damage(c.world.creatures[1], 500, 0, 0u);
+    });
+    {
+      const auto &c = live.continuation();
+      const auto &qb = c.native.wizards->quickBattleRuntimes;
+      require(c.world.creatures[1].ai.health == 0u, "killed wizard 1 has 0 HP while respawning");
+      require(qb[1].deaths == 1u && qb[1].remainingLives == 1u &&
+                  qb[1].respawnTimerTicks == 50u && qb[1].score == -300,
+              "victim deaths/lives/50-tick respawn timer/score updated on death");
+      require(qb[0].kills == 1u && qb[0].score == 300,
+              "killer kills and +victimMaxHealth score updated on wizard kill");
+      const auto outcomeMid = evaluateBattleOutcome(c, 0);
+      require(outcomeMid.result == BattleResult::ongoing,
+              "battle stays ongoing while killed wizard has remaining lives & respawn timer");
+    }
+    for (int t = 0; t < 49; ++t)
+      (void)live.step();
+    require(live.continuation().world.creatures[1].ai.health == 0u &&
+                live.continuation().native.wizards->quickBattleRuntimes[1].respawnTimerTicks == 1u,
+            "wizard 1 still awaiting final tick of 50-tick respawn timer");
+    (void)live.step();
+    {
+      const auto &c = live.continuation();
+      const auto &w1 = c.world.creatures[1];
+      const unsigned w1Mana = c.native.wizards->admission.resource[1];
+      if (!w1.ai.active || w1.ai.health != 300u || w1Mana == 0u || w1Mana > 120u * 256u) {
+        throw std::runtime_error("wizard 1 respawn mismatch: active=" +
+                                 std::to_string(w1.ai.active) +
+                                 " hp=" + std::to_string(w1.ai.health) +
+                                 " manaFp8=" + std::to_string(w1Mana));
+      }
+    }
+    // Second kill exhausts final life -> Victory!
+    live.mutateWithCommands([&](cs::Continuation &c, cs::model::OwnedCreatureCommands &cmds) {
+      auto fx = consequences(p)(c);
+      if (fx.bindCommands)
+        fx.bindCommands(cmds);
+      fx.damage(c.world.creatures[1], 500, 0, 0u);
+    });
+    {
+      const auto &c = live.continuation();
+      const auto &qb = c.native.wizards->quickBattleRuntimes;
+      require(qb[1].remainingLives == 0u && qb[1].respawnTimerTicks == 0u &&
+                  qb[1].deaths == 2u && qb[0].kills == 2u && qb[0].score == 600,
+              "second kill exhausts final life and accumulates kills/deaths/score");
+      const auto outcomeEnd = evaluateBattleOutcome(c, 0);
+      require(outcomeEnd.result == BattleResult::victory && outcomeEnd.winningOwner == 0,
+              "battle ends in victory once rival exhausts all Quick Battle lives");
+    }
+
+    // Verify periodic ManaSpriteRegenRate respawn replenishes activeManaSpriteCount.
+    live.mutateWithCommands([&](cs::Continuation &c, cs::model::OwnedCreatureCommands &) {
+      for (auto &wo : c.native.worldObjects) {
+        if (wo.active && wo.objectType == 19u) {
+          wo.active = false;
+          if (c.native.activeManaSpriteCount > 0u)
+            --c.native.activeManaSpriteCount;
+          break;
+        }
+      }
+      c.native.wizards->manaSpriteRegenTicks = p.manaSpriteRegenRate - 1u;
+    });
+    const unsigned beforeRegen = live.continuation().native.activeManaSpriteCount;
+    (void)live.step();
+    require(live.continuation().native.activeManaSpriteCount == beforeRegen + 1u,
+            "ManaSpriteRegenRate periodic respawn replenished missing Mana Sprite");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -701,6 +897,7 @@ int main(int argc, char **argv) try {
   run("3way-ffa-region2", [&] { testThreeWayFfaLargeMultiplayerRegion2(installRoot); });
   run("8way-pop-outcome", [&] { testEightWizardFfaAndPoPAndOutcome(installRoot); });
   run("7wiz-campaign", [&] { testSevenWizardCampaignMissions(installRoot); });
+  run("qb-pe32-parity", [&] { testQuickBattlePe32StatHandicapLivesAndManaSpriteParity(installRoot); });
   run("refusals", [&] { testStrictRefusals(installRoot); });
   std::cout << "native-multi-wizard-test: all checks passed\n";
   return 0;

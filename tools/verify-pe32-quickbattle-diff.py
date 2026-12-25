@@ -1,0 +1,958 @@
+#!/usr/bin/env python3
+"""Live-Wine Chaos.exe vs Native Quick Battle Differential Parity Suite.
+
+Exercises multi-wizard skirmishes (2-4 wizards), Places of Power, Mana Sprites,
+Artefacts, Game Time, Lives, Health/Mana/ControlLimit + Handicap scaling,
+Multiplayer.cfg stitched maps, and SP1 (v1.1) balance against live Wine Chaos.exe
+instrumented with MnmOracle.dll v4.
+
+Usage:
+  python3 -B tools/verify-pe32-quickbattle-diff.py probe --scenario qb_4wiz_default
+  python3 -B tools/verify-pe32-quickbattle-diff.py run --scenarios all --out working/pe32-qb-diff
+"""
+from __future__ import annotations
+
+import argparse
+import configparser
+import ctypes as c
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+from typing import Any
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "tools"))
+import pe32_oracle_v4 as v4  # noqa: E402
+
+
+# ---------------------------------------------------------------------------
+# Exact Chaos.exe packed container codec (mode 0) + SP1 balance patching
+# ---------------------------------------------------------------------------
+class _R250Packer:
+    def __init__(self, seed: int) -> None:
+        self.state = [0] * 250
+        self.left = 0
+        self.right = 103
+        s = seed & 0xFFFFFFFF
+        for i in range(249, -1, -1):
+            prod = s * 0x41C64E6D
+            old = prod & 0xFFFFFFFF
+            s = (old + 0x3039) & 0xFFFFFFFF
+            high = (((prod >> 32) << 16) + 0xFFFF + (1 if s < old else 0)) & 0xFFFFFFFF
+            self.state[i] = ((s >> 16) | (high & 0xFFFF0000)) & 0xFFFFFFFF
+        bit = 0x80000000
+        keep = 0xFFFFFFFF
+        for i in range(3, 224, 7):
+            self.state[i] = (self.state[i] & keep) | bit
+            bit >>= 1
+            keep >>= 1
+
+    def next(self) -> int:
+        val = (self.state[self.left] ^ self.state[self.right]) & 0xFFFFFFFF
+        self.state[self.left] = val
+        self.left = (self.left + 1) % 250
+        self.right = (self.right + 1) % 250
+        return val
+
+
+def _packed_checksum(buf: bytes) -> int:
+    val = 0
+    for idx, off in enumerate(range(0, len(buf) - (len(buf) % 4), 4)):
+        w = struct.unpack_from("<I", buf, off)[0]
+        if idx & 1:
+            val = (val + w) & 0xFFFFFFFF
+        else:
+            val = (val ^ w) & 0xFFFFFFFF
+    return val
+
+
+def decode_packed_cfg(raw: bytes) -> bytes:
+    """Decode a Chaos.exe packed container (mode 0/1/2) into plain text bytes."""
+    if len(raw) < 20:
+        return raw
+    clear = bytearray(raw)
+    seed = struct.unpack_from("<I", clear, 0)[0]
+    rng = _R250Packer(seed)
+    p = 4
+    while p + 4 <= len(clear):
+        w = struct.unpack_from("<I", clear, p)[0] ^ rng.next()
+        struct.pack_into("<I", clear, p, w)
+        p += 4
+    while p < len(clear):
+        clear[p] ^= rng.next() & 0xFF
+        p += 1
+    size, pck_cs, dec_cs, mode = struct.unpack_from("<4I", clear, 4)
+    payload = bytes(clear[20:])
+    if _packed_checksum(payload) != pck_cs:
+        return raw
+    if mode == 0:
+        out = payload[:size]
+    elif mode == 1:
+        out_ba = bytearray()
+        i = 0
+        while len(out_ba) < size and i < len(payload):
+            ctrl = payload[i]
+            i += 1
+            if ctrl == 0:
+                continue
+            if ctrl < 128:
+                out_ba.extend(bytes([payload[i]]) * ctrl)
+                i += 1
+            else:
+                cnt = 256 - ctrl
+                out_ba.extend(payload[i : i + cnt])
+                i += cnt
+        out = bytes(out_ba)
+    elif mode == 2:
+        out_ba = bytearray()
+        ring = bytearray(4096)
+        wr = 1
+        byte_i = 0
+        bit_i = 0
+
+        def get_bits(n: int) -> int:
+            nonlocal byte_i, bit_i
+            v = 0
+            for _ in range(n):
+                v = (v << 1) | ((payload[byte_i] >> (7 - bit_i)) & 1)
+                bit_i += 1
+                if bit_i == 8:
+                    bit_i = 0
+                    byte_i += 1
+            return v
+
+        while len(out_ba) < size:
+            if get_bits(1):
+                b = get_bits(8)
+                out_ba.append(b)
+                ring[wr] = b
+                wr = (wr + 1) & 4095
+            else:
+                rd = get_bits(12)
+                if rd == 0:
+                    break
+                cnt = get_bits(4) + 2
+                for k in range(cnt):
+                    b = ring[(rd + k) & 4095]
+                    out_ba.append(b)
+                    ring[wr] = b
+                    wr = (wr + 1) & 4095
+        out = bytes(out_ba)
+    else:
+        raise ValueError(f"Unsupported packed container mode {mode}")
+    assert len(out) == size and _packed_checksum(out) == dec_cs
+    return out
+
+
+def encode_packed_cfg(plain: bytes, seed: int = 0x13572468) -> bytes:
+    """Encode plain CFG bytes into a valid Chaos.exe mode-0 packed container."""
+    cs = _packed_checksum(plain)
+    hdr = struct.pack("<5I", seed & 0xFFFFFFFF, len(plain), cs, cs, 0)
+    buf = bytearray(hdr + plain)
+    rng = _R250Packer(seed)
+    p = 4
+    while p + 4 <= len(buf):
+        w = struct.unpack_from("<I", buf, p)[0] ^ rng.next()
+        struct.pack_into("<I", buf, p, w)
+        p += 4
+    while p < len(buf):
+        buf[p] ^= rng.next() & 0xFF
+        p += 1
+    return bytes(buf)
+
+
+def _patch_ini_keys(text: str, patches: list[tuple[str, str, str]]) -> str:
+    """Apply (section_lower, key_lower, new_value) updates preserving INI structure."""
+    patch_map: dict[tuple[str, str], str] = {(s.lower(), k.lower()): v for s, k, v in patches}
+    out_lines: list[str] = []
+    cur_sec = ""
+    sec_re = re.compile(r"^\s*\[([^\]]+)\]")
+    kv_re = re.compile(r"^(\s*)([A-Za-z0-9_]+)(\s*=\s*)([^;\r\n]*)(.*)$")
+    for line in text.splitlines(keepends=True):
+        ms = sec_re.match(line)
+        if ms:
+            cur_sec = ms.group(1).strip().lower()
+            out_lines.append(line)
+            continue
+        mk = kv_re.match(line)
+        if mk and (cur_sec, mk.group(2).lower()) in patch_map:
+            new_val = patch_map[(cur_sec, mk.group(2).lower())]
+            eol = "\r\n" if line.endswith("\r\n") else ("\n" if line.endswith("\n") else "")
+            trailing = mk.group(5).rstrip("\r\n")
+            out_lines.append(f"{mk.group(1)}{mk.group(2)}{mk.group(3)}{new_val}{trailing}{eol}")
+        else:
+            out_lines.append(line)
+    return "".join(out_lines)
+
+
+# Exact UK SP1 (v1.1) deltas mirroring assets/sp1_balance.cpp
+SP1_CREATURE_PATCHES = [
+    ("creature_3", "health", "75"),
+    ("creature_3", "lordexperiencelevel", "176.5"),
+    ("creature_3", "kingexperiencelevel", "441.25"),
+    ("creature_12", "health", "120"),
+    ("creature_12", "lordexperiencelevel", "400"),
+    ("creature_12", "kingexperiencelevel", "1000"),
+    ("creature_22", "health", "170"),
+]
+
+SP1_SPELL_PATCHES = [
+    ("spell_0", "manacost", "39"),
+    ("spell_1", "manacost", "6"),
+    ("spell_2", "manacost", "40"),
+    ("spell_4", "manacost", "112"),
+    ("spell_5", "manacost", "55"),
+    ("spell_6", "manacost", "24"),
+    ("spell_8", "manacost", "30"),
+    ("spell_9", "manacost", "75"),
+    ("spell_10", "manacost", "13"),
+    ("spell_12", "manacost", "89"),
+    ("spell_13", "manacost", "34"),
+    ("spell_14", "manacost", "16"),
+    ("spell_15", "manacost", "10"),
+    ("spell_15", "ai_adjustment", "0.9"),
+    ("spell_17", "manacost", "50"),
+    ("spell_18", "manacost", "186"),
+    ("spell_19", "manacost", "14"),
+    ("spell_20", "manacost", "197"),
+    ("spell_23", "manacost", "194"),
+    ("spell_34", "duration", "220"),
+    ("spell_35", "duration", "2000"),
+    ("spell_38", "manacost", "27"),
+    ("spell_43", "manacost", "10"),
+    ("spell_50", "duration", "150"),
+    ("spell_55", "manacost", "45"),
+    ("spell_62", "manacost", "55"),
+    ("spell_65", "manacost", "25"),
+    ("spell_65", "ai_adjustment", "1.2"),
+    ("spell_69", "manacost", "45"),
+    ("spell_69", "damage", "10"),
+    ("spell_69", "ai_adjustment", "1.2"),
+    ("spell_70", "manacost", "65"),
+    ("spell_70", "damage", "20"),
+    ("spell_70", "ai_adjustment", "1.2"),
+    ("spell_71", "manacost", "7"),
+    ("spell_72", "manacost", "35"),
+    ("spell_74", "duration", "1000"),
+    ("spell_75", "manacost", "40"),
+    ("spell_77", "duration", "800"),
+    ("spell_78", "manacost", "30"),
+    ("spell_80", "manacost", "15"),
+    ("spell_82", "manacost", "20"),
+    ("spell_82", "duration", "550"),
+    ("spell_83", "manacost", "30"),
+    ("spell_84", "manacost", "25"),
+    ("spell_85", "manacost", "50"),
+    ("spell_85", "duration", "500"),
+    ("spell_91", "manacost", "50"),
+    ("spell_91", "spellstrength", "10"),
+    ("spell_91", "duration", "7"),
+    ("spell_91", "ai_adjustment", "1.2"),
+    ("spell_92", "manacost", "40"),
+    ("spell_92", "spellstrength", "10"),
+    ("spell_92", "duration", "7"),
+    ("spell_99", "range", "12"),
+    ("spell_101", "range", "12"),
+    ("spell_102", "range", "12"),
+]
+
+
+def apply_sp1_balance_to_game_dir(game_dir: Path) -> None:
+    enc_dir = game_dir / "CFG/Encrypted"
+    for fname, patches in (("creature.cfg", SP1_CREATURE_PATCHES), ("spells.cfg", SP1_SPELL_PATCHES)):
+        p = v4._find_case_insensitive(enc_dir, fname)
+        if p is None:
+            raise FileNotFoundError(f"Missing {enc_dir / fname}")
+        plain = decode_packed_cfg(p.read_bytes()).decode("latin1")
+        patched = _patch_ini_keys(plain, patches).encode("latin1")
+        p.write_bytes(encode_packed_cfg(patched))
+
+
+# ---------------------------------------------------------------------------
+# Live Wine Chaos.exe Quick Battle runner (MnmOracle.dll v4)
+# ---------------------------------------------------------------------------
+def run_wine_quick_battle(
+    *,
+    name: str,
+    region_index: int = 1,
+    wizard_count: int = 4,
+    mana: int = 120,
+    health: int = 400,
+    magic_items: int = 0,
+    selection_time: int = 200,
+    law_talisman: int = 3,
+    neutral_talisman: int = 3,
+    chaos_talisman: int = 3,
+    game_time: int = 45,
+    lives: int = 1,
+    places_of_power: int = 4,
+    mana_sprites: int = 5,
+    artefacts: int = 5,
+    control_limit: int = 20,
+    handicaps: tuple[int, int, int, int] = (0, 0, 0, 0),
+    sp1_balance: bool = False,
+    prng_seed: int = 18,
+    log_prng: bool = False,
+    command_script: str | None = None,
+    stop_tick: int = 25,
+    timeout_s: int = 75,
+) -> dict[str, Any]:
+    """Launch Chaos.exe Quick Battle under Wine + MnmOracle.dll v4 and return decoded trace."""
+    oracle_mod = v4.load_tool_module("run_oracle_mod", "tools/run-differential-oracle.py")
+    builder_mod = v4.load_tool_module("build_oracle_mod", "tools/build-differential-oracle.py")
+    prep_menu = v4.load_tool_module("prep_menu_v4", "tools/prepare-menu-observer.py")
+    prep_shadow = v4.load_tool_module("prep_shadow_v4", "tools/prepare-shadow-experiment.py")
+    observer_dec = v4.load_tool_module("obs_dec_v4", "tools/test-menu-observer.py")
+
+    nocd_path = v4.resolve_media_dir(None, "game-nocd")
+    oracle_dll = Path(builder_mod.build())
+    oracle_dll_sha = hashlib.sha256(oracle_dll.read_bytes()).hexdigest()
+    with v4._PREP_LOCK:
+        cached = v4._STAGED_SOURCE_CACHE.get(nocd_path)
+        if cached is None or not cached[0].is_dir():
+            cached = oracle_mod.ensure_staged_source_game(nocd_path)
+            v4._STAGED_SOURCE_CACHE[nocd_path] = cached
+        staged_source = cached[0]
+        experiment = prep_menu.prepare(campaign_observe=True, source_game=str(staged_source))
+
+    base_wineprefix = v4.find_main_repo() / "working/wineprefix"
+    if not base_wineprefix.is_dir():
+        base_wineprefix = None
+    game_dir = experiment / "game"
+
+    # Inject MnmOracle.dll v4
+    shutil.copy2(oracle_dll, game_dir / "MnmOracle.dll")
+    patched = prep_shadow.add_import(
+        (game_dir / "Chaos.exe").read_bytes(), "MnmOracle.dll", "OracleAnchor", b".mnmorc"
+    )
+    (game_dir / "Chaos.exe").write_bytes(patched)
+    manifest_path = experiment / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["staged_sha256"] = hashlib.sha256(patched).hexdigest()
+    manifest["oracle_dll_sha256"] = oracle_dll_sha
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
+
+    # Write exact QuickBattleSetup.cfg [DEFAULTS-SINGLE]
+    qb_cfg = (
+        "[DEFAULTS-SINGLE]\r\n"
+        f"mana={int(mana)}\r\n"
+        f"health={int(health)}\r\n"
+        f"magicItems={int(magic_items)}\r\n"
+        f"selectionTime={int(selection_time)}\r\n"
+        f"lawTalisman={int(law_talisman)}\r\n"
+        f"neutralTalisman={int(neutral_talisman)}\r\n"
+        f"chaosTalisman={int(chaos_talisman)}\r\n"
+        f"gameTime={int(game_time)}\r\n"
+        f"lives={int(lives)}\r\n"
+        f"placesOfPower={int(places_of_power)}\r\n"
+        f"manaSprites={int(mana_sprites)}\r\n"
+        f"Artefacts={int(artefacts)}\r\n"
+        f"ControlLimit={int(control_limit)}\r\n"
+        f"regionIndex={int(region_index)}\r\n"
+        "\r\n[DEFAULTS-MULTIPLAYER]\r\n"
+        f"mana={int(mana)}\r\n"
+        f"health={int(health)}\r\n"
+        f"magicItems={int(magic_items)}\r\n"
+        f"selectionTime={int(selection_time)}\r\n"
+        f"lawTalisman={int(law_talisman)}\r\n"
+        f"neutralTalisman={int(neutral_talisman)}\r\n"
+        f"chaosTalisman={int(chaos_talisman)}\r\n"
+        f"gameTime={int(game_time)}\r\n"
+        f"lives={int(lives)}\r\n"
+        f"placesOfPower={int(places_of_power)}\r\n"
+        f"manaSprites={int(mana_sprites)}\r\n"
+        f"Artefacts={int(artefacts)}\r\n"
+        f"ControlLimit={int(control_limit)}\r\n"
+        f"regionIndex={int(region_index)}\r\n"
+    )
+    (game_dir / "CFG/QuickBattleSetup.cfg").write_text(qb_cfg, encoding="latin1")
+    if sp1_balance:
+        apply_sp1_balance_to_game_dir(game_dir)
+    (game_dir / "Save").mkdir(parents=True, exist_ok=True)
+
+    tests_root = REPO / "working/tests"
+    tests_root.mkdir(parents=True, exist_ok=True)
+    run_root = Path(tempfile.mkdtemp(prefix=f"wine-qb-{name}-", dir=tests_root))
+    prefix = run_root / "wineprefix"
+    if base_wineprefix is not None:
+        subprocess.run(["cp", "-a", "--reflink=auto", str(base_wineprefix), str(prefix)], check=True)
+
+    oracle_bin = experiment / "oracle.bin"
+    events_bin = experiment / "events.bin"
+    cmd_file = experiment / "oracle_commands.txt"
+    if command_script is not None:
+        cmd_file.write_text(command_script, encoding="ascii")
+
+    server = launcher = display = None
+    try:
+        with (run_root / "display").open("w+") as dfd, (run_root / "xvfb.log").open("w") as xlog:
+            server = subprocess.Popen(
+                ["Xvfb", "-displayfd", str(dfd.fileno()), "-screen", "0", "800x600x24", "-nolisten", "tcp"],
+                pass_fds=(dfd.fileno(),),
+                stdout=xlog,
+                stderr=subprocess.STDOUT,
+            )
+            deadline = time.monotonic() + 10.0
+            while time.monotonic() < deadline:
+                dfd.seek(0)
+                disp_num = dfd.read().strip()
+                if disp_num:
+                    break
+                time.sleep(0.05)
+            else:
+                raise RuntimeError("Xvfb display timed out")
+
+        env = {k: v for k, v in os.environ.items() if not k.startswith("MNM_")}
+        env.pop("WAYLAND_DISPLAY", None)
+        env.pop("DBUS_SESSION_BUS_ADDRESS", None)
+        env.pop("SESSION_MANAGER", None)
+        env.update(
+            DISPLAY=":" + disp_num,
+            WINEDEBUG="-all",
+            LIBGL_ALWAYS_SOFTWARE="1",
+            MNM_VERIFY_ORIGINALS="0",
+            MNM_MENU_CAMPAIGN_OBSERVE="Z:" + str(experiment / "campaign.bin").replace("/", "\\"),
+            MNM_ORACLE_LOG="Z:" + str(oracle_bin).replace("/", "\\"),
+            MNM_ORACLE_INIT_DUMP="1",
+            MNM_ORACLE_INIT_DUMP_TICK="1",
+            MNM_ORACLE_PRNG_SEED=str(int(prng_seed)),
+            MNM_ORACLE_STOP_TICK=str(int(stop_tick)),
+        )
+        if log_prng:
+            env["MNM_ORACLE_LOG_PRNG"] = "1"
+        if command_script is not None:
+            env["MNM_ORACLE_CMD_SCRIPT"] = "Z:" + str(cmd_file).replace("/", "\\")
+
+        with (run_root / "launcher.log").open("w") as llog:
+            launcher = subprocess.Popen(
+                [
+                    str(REPO / "tools/run-menu-observer.py"),
+                    str(experiment),
+                    "--seconds",
+                    str(timeout_s),
+                    "--prefix",
+                    str(prefix),
+                ],
+                env=env,
+                stdout=llog,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+
+        def wait_menu(menu_id: int, wait_s: float = 45.0) -> None:
+            dl = time.monotonic() + wait_s
+            last_rows: list[dict[str, Any]] = []
+            while time.monotonic() < dl:
+                rows = (
+                    observer_dec.decode(events_bin.read_bytes())
+                    if events_bin.exists() and (events_bin.stat().st_size - 16) % 64 == 0
+                    else []
+                )
+                last_rows = rows
+                if any(
+                    r["event"] in (1, 4, 9, 10)
+                    and r["menu_id"] == menu_id
+                    and r["initialized"] == 1
+                    and not r["next_screen"]
+                    and not r["returning"]
+                    and not r["fade_active"]
+                    for r in rows[-12:]
+                ):
+                    time.sleep(0.25)
+                    return
+                if launcher.poll() is not None:
+                    raise RuntimeError(f"[{name}] launcher exited waiting for menu {menu_id}")
+                time.sleep(0.06)
+            tail = [(r["event"], r["menu_id"], r["initialized"], r["next_screen"], r["returning"], r["fade_active"], r["result"]) for r in last_rows[-12:]]
+            raise RuntimeError(f"[{name}] timed out waiting for menu {menu_id}; tail={tail}")
+
+        x11 = c.CDLL("libX11.so.6")
+        xt = c.CDLL("libXtst.so.6")
+        x11.XOpenDisplay.argtypes = [c.c_char_p]
+        x11.XOpenDisplay.restype = c.c_void_p
+        x11.XFlush.argtypes = x11.XCloseDisplay.argtypes = [c.c_void_p]
+        x11.XKeysymToKeycode.argtypes = [c.c_void_p, c.c_ulong]
+        x11.XKeysymToKeycode.restype = c.c_uint
+        xt.XTestFakeMotionEvent.argtypes = [c.c_void_p, c.c_int, c.c_int, c.c_int, c.c_ulong]
+        xt.XTestFakeButtonEvent.argtypes = [c.c_void_p, c.c_uint, c.c_int, c.c_ulong]
+        xt.XTestFakeKeyEvent.argtypes = [c.c_void_p, c.c_uint, c.c_int, c.c_ulong]
+        display = x11.XOpenDisplay(env["DISPLAY"].encode())
+        if not display:
+            raise RuntimeError("Failed to open Xvfb display")
+
+        def click_xy(px: int, py: int) -> None:
+            xt.XTestFakeMotionEvent(display, -1, px, py, 0)
+            x11.XFlush(display)
+            time.sleep(0.09)
+            xt.XTestFakeButtonEvent(display, 1, 1, 0)
+            x11.XFlush(display)
+            time.sleep(0.07)
+            xt.XTestFakeButtonEvent(display, 1, 0, 0)
+            x11.XFlush(display)
+            time.sleep(0.10)
+
+        def press_key(keysym: int) -> None:
+            kc = x11.XKeysymToKeycode(display, keysym)
+            if kc:
+                xt.XTestFakeKeyEvent(display, kc, 1, 0)
+                x11.XFlush(display)
+                time.sleep(0.05)
+                xt.XTestFakeKeyEvent(display, kc, 0, 0)
+                x11.XFlush(display)
+                time.sleep(0.05)
+
+        def rect_center(cfg: configparser.ConfigParser, sec: str) -> tuple[int, int]:
+            r = list(map(int, cfg[sec]["Rect2"].split(",")))
+            return (r[0] + r[2]) // 2, (r[1] + r[3]) // 2
+
+        # 1. MainMenu (3) -> Quick Battle (TEXTBUTTON_3)
+        wait_menu(3, 75.0)
+        cfg_main = configparser.ConfigParser(inline_comment_prefixes=(";",), interpolation=None)
+        cfg_main.read(game_dir / "Interface/MainScreen/screen (MainMenu).cfg")
+        click_xy(*rect_center(cfg_main, "TEXTBUTTON_3"))
+
+        # 2. QuickBattleMainMenu (22) -> Create Single Player Game (TEXTBUTTON_3 -> 0x658970)
+        wait_menu(22, 20.0)
+        cfg_qbm = configparser.ConfigParser(inline_comment_prefixes=(";",), interpolation=None)
+        cfg_qbm.read(game_dir / "Interface/QuickBattleMainMenu/Screen (Quick Battle Main Menu).cfg")
+        click_xy(*rect_center(cfg_qbm, "TEXTBUTTON_3"))
+
+        # Wait for Menu 22 to finish transitioning out to SinglePlayerBattle (0x658970),
+        # then let SinglePlayerBattle finish its fade-in (MenuObserver hooks menus 3/18/22).
+        dl_sp = time.monotonic() + 20.0
+        while time.monotonic() < dl_sp:
+            rows = (
+                observer_dec.decode(events_bin.read_bytes())
+                if events_bin.exists() and (events_bin.stat().st_size - 16) % 64 == 0
+                else []
+            )
+            if any(
+                r["event"] == 4 and r["menu_id"] == 22 and r["initialized"] == 0 and r["next_screen"] == 0x658970
+                for r in rows
+            ):
+                break
+            time.sleep(0.05)
+        time.sleep(1.0)
+
+        # 3. SinglePlayerBattle (0x658970): boot excess AI wizards, apply handicaps, click Start
+        cfg_sp = configparser.ConfigParser(inline_comment_prefixes=(";",), interpolation=None)
+        cfg_sp.read(game_dir / "Interface/SinglePlayerBattle/screen (Single Player Battle).cfg")
+        if wizard_count <= 3:
+            click_xy(*rect_center(cfg_sp, "STANDARDBUTTON_4"))
+        if wizard_count <= 2:
+            click_xy(*rect_center(cfg_sp, "STANDARDBUTTON_3"))
+        for p_idx, h_pct in enumerate(handicaps):
+            if h_pct <= 0 or p_idx >= wizard_count:
+                continue
+            r = list(map(int, cfg_sp[f"SLIDERBAR_{14 + p_idx}"]["Rect2"].split(",")))
+            frac = max(0.0, min(1.0, float(h_pct) / 50.0))
+            sx = int(round(r[0] + 6 + frac * max(1, (r[2] - r[0] - 12))))
+            sy = (r[1] + r[3]) // 2
+            click_xy(sx, sy)
+        click_xy(*rect_center(cfg_sp, "TEXTBUTTON_2"))
+
+        # 4. If magicItems > 0, SpellBox opens before battle; press Escape after fade-in to accept
+        if magic_items > 0:
+            time.sleep(2.5)
+            press_key(0xFF1B)  # XK_Escape
+            time.sleep(0.4)
+
+        # 5. Wait for MNMORCL1 initDump + target stop_tick
+        target_wait = max(1, stop_tick - 1) if stop_tick > 1 else 1
+        deadline = time.monotonic() + max(30.0, timeout_s)
+        decoded = None
+        scan_offset = 16
+        max_t = 0
+        have_init_hdr = False
+        while time.monotonic() < deadline:
+            if oracle_bin.exists():
+                fsize = oracle_bin.stat().st_size
+                aligned_end = 16 + ((max(0, fsize - 16)) // 32) * 32
+                if aligned_end > scan_offset:
+                    with oracle_bin.open("rb") as fh:
+                        fh.seek(scan_offset)
+                        chunk = fh.read(aligned_end - scan_offset)
+                    for off in range(0, len(chunk), 32):
+                        r_kind, r_tick, *_ = struct.unpack_from("<8I", chunk, off)
+                        if r_kind in (v4.REC_SIM_WORLD, v4.REC_SIM_WIZARD, v4.REC_SIM_CREATURE) and r_tick > max_t:
+                            max_t = r_tick
+                        elif r_kind == v4.REC_INIT_HEADER:
+                            have_init_hdr = True
+                    scan_offset = aligned_end
+                if have_init_hdr and max_t >= target_wait:
+                    time.sleep(0.25)
+                    decoded = v4.decode_oracle_v4_bin(oracle_bin.read_bytes())
+                    break
+            if launcher.poll() is not None:
+                if oracle_bin.exists() and oracle_bin.stat().st_size >= 48:
+                    decoded = v4.decode_oracle_v4_bin(oracle_bin.read_bytes())
+                break
+            time.sleep(0.08)
+        if decoded is None and oracle_bin.exists() and oracle_bin.stat().st_size >= 48:
+            decoded = v4.decode_oracle_v4_bin(oracle_bin.read_bytes())
+        if decoded is None:
+            raise RuntimeError(f"[{name}] No MNMORCL1 data produced by Chaos.exe Quick Battle")
+        decoded["oracleDllSha256"] = oracle_dll_sha
+        return decoded
+    except Exception:
+        for log_name in ("launcher.log", "xvfb.log"):
+            lp = run_root / log_name
+            if lp.exists():
+                tail = lp.read_text(errors="replace").splitlines()[-20:]
+                if tail:
+                    print(f"--- [{name}] {log_name} ---", file=sys.stderr)
+                    print("\n".join(tail), file=sys.stderr)
+        raise
+    finally:
+        if display:
+            x11.XCloseDisplay(display)
+        if launcher is not None and launcher.poll() is None:
+            os.killpg(launcher.pid, signal.SIGTERM)
+            try:
+                launcher.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                os.killpg(launcher.pid, signal.SIGKILL)
+                launcher.wait()
+        if prefix.exists():
+            subprocess.run(
+                ["wineserver", "-k"],
+                env=dict(os.environ, WINEPREFIX=str(prefix)),
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=10,
+                check=False,
+            )
+        if server is not None:
+            server.terminate()
+            try:
+                server.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait()
+        shutil.rmtree(run_root, ignore_errors=True)
+        try:
+            with v4._PREP_LOCK:
+                sys.path.insert(0, str(v4.find_main_repo() / "tools"))
+                from experiment_environment import release as release_env
+                release_env(experiment / "game")
+        except Exception:
+            pass
+        shutil.rmtree(experiment, ignore_errors=True)
+
+
+def summarize_wine_qb(trace: dict[str, Any]) -> dict[str, Any]:
+    idump = trace.get("initDump") or {}
+    hdr = idump.get("header") or {}
+    wos = idump.get("worldObjects") or []
+    crs = idump.get("creatures") or []
+    snaps = trace.get("simSnapshots") or []
+    by_obj: dict[int, int] = {}
+    for wo in wos:
+        oid = int(wo.get("objectId", -1))
+        by_obj[oid] = by_obj.get(oid, 0) + 1
+    wizards = [
+        {
+            "slot": cr.get("slot"),
+            "owner": cr.get("owner"),
+            "species": cr.get("species"),
+            "hp": cr.get("hp"),
+            "maxHealth": cr.get("maxHealth"),
+            "maxHealthOverride": cr.get("maxHealthOverride"),
+            "manaFp8": cr.get("manaFp8"),
+            "maxMana": cr.get("maxMana"),
+            "onPoP": cr.get("onPoP"),
+            "cell": cr.get("cell"),
+        }
+        for cr in crs
+        if cr.get("species") in (0, 24, 25, 26)
+    ]
+    last_snap = snaps[-1] if snaps else {}
+    return {
+        "mapDims": hdr.get("mapDims"),
+        "maxPoP": hdr.get("maxPoP"),
+        "maxManaSprites": hdr.get("maxManaSprites"),
+        "manaSpriteRegenRate": hdr.get("manaSpriteRegenRate"),
+        "activeCreaturesTick1": hdr.get("activeCreatures"),
+        "activeWorldObjectsTick1": hdr.get("activeWorldObjects"),
+        "popCount": by_obj.get(61, 0),
+        "manaSpritesCount": by_obj.get(19, 0),
+        "artefactCount": sum(v for k, v in by_obj.items() if k not in (19, 61)),
+        "artefactObjectIds": {str(k): v for k, v in sorted(by_obj.items()) if k not in (19, 61)},
+        "wizardCount": len(wizards),
+        "wizards": wizards,
+        "tickCount": len(snaps),
+        "lastTick": last_snap.get("tick"),
+        "lastTickCreatureCount": len(last_snap.get("creatures", [])),
+        "spell71ManaCost": next((s.get("manaCost") for s in (idump.get("spellDefs") or []) if s.get("spellId") == 71), None),
+        "creature3Health": next((d.get("health") for d in (idump.get("creatureDefs") or []) if d.get("species") == 3), None),
+        "worldObjectDeltas": len(trace.get("worldObjectDeltas") or []),
+    }
+
+
+SCENARIOS: dict[str, dict[str, Any]] = {
+    "qb_2wiz_celtic_forest": {
+        "region": 1, "wizards": 2, "mana": 120, "health": 400, "pops": 4,
+        "manaSprites": 5, "artefacts": 5, "controlLimit": 20, "magicItems": 0,
+        "lives": 1, "gameTime": 45, "handicaps": (0, 0, 0, 0), "sp1": False, "stopTick": 20,
+    },
+    "qb_4wiz_celtic_plains_large": {
+        "region": 5, "wizards": 4, "mana": 160, "health": 500, "pops": 6,
+        "manaSprites": 10, "artefacts": 15, "controlLimit": 25, "magicItems": 0,
+        "lives": 1, "gameTime": 30, "handicaps": (0, 0, 0, 0), "sp1": False, "stopTick": 20,
+    },
+    "qb_3wiz_greek_handicap": {
+        "region": 13, "wizards": 3, "mana": 160, "health": 400, "pops": 4,
+        "manaSprites": 6, "artefacts": 10, "controlLimit": 20, "magicItems": 0,
+        "lives": 1, "gameTime": 45, "handicaps": (25, 0, 50, 0), "sp1": False, "stopTick": 20,
+    },
+    "qb_2wiz_medieval_sp1": {
+        "region": 36, "wizards": 2, "mana": 60, "health": 300, "pops": 3,
+        "manaSprites": 6, "artefacts": 10, "controlLimit": 15, "magicItems": 15,
+        "lives": 1, "gameTime": 45, "handicaps": (0, 0, 0, 0), "sp1": True, "stopTick": 20,
+    },
+    "qb_4wiz_pop_zero": {
+        "region": 4, "wizards": 4, "mana": 100, "health": 400, "pops": 0,
+        "manaSprites": 0, "artefacts": 0, "controlLimit": 20, "magicItems": 0,
+        "lives": 1, "gameTime": 0, "handicaps": (0, 0, 0, 0), "sp1": False, "stopTick": 20,
+    },
+    "qb_3wiz_heavy_sprites_artefacts": {
+        "region": 6, "wizards": 3, "mana": 140, "health": 600, "pops": 5,
+        "manaSprites": 15, "artefacts": 20, "controlLimit": 20, "magicItems": 0,
+        "lives": 1, "gameTime": 45, "handicaps": (0, 0, 0, 0), "sp1": False, "stopTick": 20,
+    },
+    "qb_2wiz_lives3_gametime5": {
+        "region": 4, "wizards": 2, "mana": 120, "health": 100, "pops": 2,
+        "manaSprites": 4, "artefacts": 5, "controlLimit": 15, "magicItems": 0,
+        "lives": 3, "gameTime": 5, "handicaps": (0, 0, 0, 0), "sp1": False, "stopTick": 20,
+    },
+}
+
+
+def run_native_quick_battle(sc: dict[str, Any], *, dump_bin: Path | None = None,
+                            actual_handicaps: tuple[int, int, int, int] | None = None) -> dict[str, Any]:
+    bin_path = dump_bin or (REPO / "working/build/native-encounter/native-pe32-parity-dump")
+    media = v4.resolve_media_dir(None, "game-clean")
+    hc = actual_handicaps if actual_handicaps is not None else sc["handicaps"]
+    with tempfile.TemporaryDirectory(prefix="native-qb-") as tmp:
+        out_json = Path(tmp) / "native_qb.json"
+        cmd = [
+            str(bin_path),
+            "--quick-battle", str(media),
+            "--region", str(sc["region"]),
+            "--wizards", str(sc["wizards"]),
+            "--mana", str(sc["mana"]),
+            "--health", str(sc["health"]),
+            "--pops", str(sc["pops"]),
+            "--mana-sprites", str(sc["manaSprites"]),
+            "--artefacts", str(sc["artefacts"]),
+            "--control-limit", str(sc["controlLimit"]),
+            "--magic-items", str(sc["magicItems"]),
+            "--lives", str(sc["lives"]),
+            "--game-time", str(sc["gameTime"]),
+            "--handicaps", ",".join(str(x) for x in hc),
+            "--seed", "18",
+            "--ticks", str(sc["stopTick"]),
+            "--out", str(out_json),
+        ]
+        if sc["sp1"]:
+            cmd.append("--sp1")
+        subprocess.run(cmd, check=True)
+        return json.loads(out_json.read_text())
+
+
+def infer_wine_handicaps(wine_summary: dict[str, Any], sc: dict[str, Any]) -> tuple[int, int, int, int]:
+    """Infer exact integer handicap percentages clicked on Wine slider from Wine maxHealth."""
+    out = [0, 0, 0, 0]
+    base_hp = sc["health"]
+    for i, w in enumerate(wine_summary.get("wizards", [])[:4]):
+        hp = w.get("maxHealthOverride") or w.get("hp") or base_hp
+        if base_hp > 0 and hp < base_hp:
+            # Solve hp = base_hp - (base_hp * h) // 100
+            best_h = 0
+            best_err = 10**9
+            for h in range(0, 51):
+                pred = base_hp - (base_hp * h) // 100
+                err = abs(pred - hp)
+                if err < best_err:
+                    best_err = err
+                    best_h = h
+            out[i] = best_h
+    return tuple(out)  # type: ignore[return-value]
+
+
+def diff_scenario(name: str, sc: dict[str, Any], wine_trace: dict[str, Any], native_out: dict[str, Any]) -> dict[str, Any]:
+    ws = summarize_wine_qb(wine_trace)
+    nhdr = native_out["header"]
+    n_wos = native_out["worldObjects"]
+    n_mana_sprites = sum(1 for wo in n_wos if wo["objectId"] == 19)
+    n_artefacts = sum(1 for wo in n_wos if wo["objectId"] not in (19, 61))
+    n_wiz = native_out["wizards"]
+    diffs: list[str] = []
+
+    if ws["mapDims"] and ws["mapDims"] != nhdr["mapDims"]:
+        diffs.append(f"mapDims: wine={ws['mapDims']} native={nhdr['mapDims']}")
+    if ws["popCount"] != nhdr["popCount"]:
+        diffs.append(f"popCount: wine={ws['popCount']} native={nhdr['popCount']}")
+    if ws["manaSpritesCount"] != n_mana_sprites:
+        diffs.append(f"manaSpritesCount: wine={ws['manaSpritesCount']} native={n_mana_sprites}")
+    if ws["artefactCount"] != n_artefacts:
+        diffs.append(f"artefactCount: wine={ws['artefactCount']} native={n_artefacts}")
+    if ws["activeCreaturesTick1"] != nhdr["activeCreatures"]:
+        diffs.append(f"activeCreaturesTick1: wine={ws['activeCreaturesTick1']} native={nhdr['activeCreatures']}")
+    if ws["wizardCount"] != len(n_wiz):
+        diffs.append(f"wizardCount: wine={ws['wizardCount']} native={len(n_wiz)}")
+    for i in range(min(len(ws["wizards"]), len(n_wiz))):
+        ww = ws["wizards"][i]
+        nw = n_wiz[i]
+        w_hp = ww.get("maxHealthOverride") or ww.get("hp")
+        if w_hp != nw["maxHealth"]:
+            diffs.append(f"wizard[{i}].maxHealth: wine={w_hp} native={nw['maxHealth']}")
+        if ww["maxMana"] != nw["maxMana"]:
+            diffs.append(f"wizard[{i}].maxMana: wine={ww['maxMana']} native={nw['maxMana']}")
+        # Wine initDump fires at end of tick 1, so when magicItems > 0 an AI wizard
+        # (i > 0) may have already spent mana casting on tick 1. Always verify full
+        # starting mana on wizard 0 and whenever Wine wizard hasn't cast yet, plus
+        # native starting mana == maxMana * 256.
+        if nw["manaFp8"] != nw["maxMana"] * 256:
+            diffs.append(f"wizard[{i}].nativeStartManaFp8: expected={nw['maxMana'] * 256} native={nw['manaFp8']}")
+        if (i == 0 or ww["manaFp8"] == ww["maxMana"] * 256) and ww["manaFp8"] != nw["manaFp8"]:
+            diffs.append(f"wizard[{i}].manaFp8: wine={ww['manaFp8']} native={nw['manaFp8']}")
+        if ws["popCount"] >= ws["wizardCount"] and nw["onPoP"] != 1:
+            diffs.append(f"wizard[{i}].onPoP: expected=1 (popCount={ws['popCount']} >= wizards={ws['wizardCount']}) native={nw['onPoP']}")
+        expected_cl = sc["controlLimit"] - (sc["controlLimit"] * infer_wine_handicaps(ws, sc)[i]) // 100
+        if nw["controlLimit"] != expected_cl:
+            diffs.append(f"wizard[{i}].controlLimit: expected={expected_cl} native={nw['controlLimit']}")
+
+    # SP1 / SpellDef & CreatureDef parity check across ALL spells (0..102) and creatures (0..23)
+    w_idump = wine_trace.get("initDump") or {}
+    w_spells = {s["spellId"]: s for s in (w_idump.get("spellDefs") or [])}
+    for ns in native_out.get("spellDefs", []):
+        sid = ns["spellId"]
+        if sid in w_spells:
+            wsp = w_spells[sid]
+            for fld in ("manaCost", "damage", "duration", "spellStrength"):
+                if wsp.get(fld) != ns.get(fld):
+                    diffs.append(f"spell[{sid}].{fld}: wine={wsp.get(fld)} native={ns.get(fld)}")
+    w_cdefs = {d["species"]: d for d in (w_idump.get("creatureDefs") or [])}
+    for nc in native_out.get("creatureDefs", []):
+        sp = nc["species"]
+        if sp in w_cdefs and sp >= 1 and w_cdefs[sp].get("health") != nc.get("health"):
+            diffs.append(f"creatureDef[{sp}].health: wine={w_cdefs[sp].get('health')} native={nc.get('health')}")
+
+    # Check ManaSprite respawn wiring when manaSprites > 0
+    if ws["manaSpritesCount"] > 0 and nhdr.get("activeManaSpriteCount", 0) != n_mana_sprites:
+        diffs.append(f"activeManaSpriteCount_tracking: placed={n_mana_sprites} tracked={nhdr.get('activeManaSpriteCount')}")
+
+    return {
+        "scenario": name,
+        "status": "EXACT_MATCH" if not diffs else "DIVERGED",
+        "diffCount": len(diffs),
+        "diffs": diffs,
+        "wineSummary": ws,
+        "nativeHeader": nhdr,
+        "nativeWizards": n_wiz,
+    }
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("cmd", choices=["probe", "run", "diff"])
+    ap.add_argument("--scenarios", default="all")
+    ap.add_argument("--cache-dir", default=str(REPO / "working/tests/qb-wine-cache"))
+    ap.add_argument("--dump-bin", default=None)
+    ap.add_argument("--region", type=int, default=1)
+    ap.add_argument("--wizards", type=int, default=4)
+    ap.add_argument("--mana", type=int, default=120)
+    ap.add_argument("--health", type=int, default=400)
+    ap.add_argument("--pops", type=int, default=4)
+    ap.add_argument("--mana-sprites", type=int, default=5)
+    ap.add_argument("--artefacts", type=int, default=5)
+    ap.add_argument("--magic-items", type=int, default=0)
+    ap.add_argument("--game-time", type=int, default=45)
+    ap.add_argument("--lives", type=int, default=1)
+    ap.add_argument("--handicap0", type=int, default=0)
+    ap.add_argument("--sp1", action="store_true")
+    ap.add_argument("--stop-tick", type=int, default=20)
+    args = ap.parse_args()
+
+    if args.cmd == "probe":
+        trace = run_wine_quick_battle(
+            name=f"probe_r{args.region}_w{args.wizards}",
+            region_index=args.region,
+            wizard_count=args.wizards,
+            mana=args.mana,
+            health=args.health,
+            places_of_power=args.pops,
+            mana_sprites=args.mana_sprites,
+            artefacts=args.artefacts,
+            magic_items=args.magic_items,
+            game_time=args.game_time,
+            lives=args.lives,
+            handicaps=(args.handicap0, 0, 0, 0),
+            sp1_balance=args.sp1,
+            stop_tick=args.stop_tick,
+        )
+        print(json.dumps(summarize_wine_qb(trace), indent=2))
+        return 0
+
+    names = list(SCENARIOS.keys()) if args.scenarios == "all" else [s.strip() for s in args.scenarios.split(",") if s.strip()]
+    cache_dir = Path(args.cache_dir)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    dump_bin = Path(args.dump_bin) if args.dump_bin else None
+
+    results = []
+    exact = 0
+    for name in names:
+        sc = SCENARIOS[name]
+        wine_cache = cache_dir / f"{name}.wine.json"
+        if args.cmd == "run" or not wine_cache.exists():
+            print(f"=== Running LIVE Wine Chaos.exe Quick Battle: {name} ===", flush=True)
+            wine_trace = run_wine_quick_battle(
+                name=name,
+                region_index=sc["region"],
+                wizard_count=sc["wizards"],
+                mana=sc["mana"],
+                health=sc["health"],
+                places_of_power=sc["pops"],
+                mana_sprites=sc["manaSprites"],
+                artefacts=sc["artefacts"],
+                control_limit=sc["controlLimit"],
+                magic_items=sc["magicItems"],
+                lives=sc["lives"],
+                game_time=sc["gameTime"],
+                handicaps=sc["handicaps"],
+                sp1_balance=sc["sp1"],
+                stop_tick=sc["stopTick"],
+            )
+            wine_cache.write_text(json.dumps(wine_trace), encoding="utf-8")
+        else:
+            wine_trace = json.loads(wine_cache.read_text(encoding="utf-8"))
+
+        ws = summarize_wine_qb(wine_trace)
+        inferred_hc = infer_wine_handicaps(ws, sc)
+        native_out = run_native_quick_battle(sc, dump_bin=dump_bin, actual_handicaps=inferred_hc)
+        res = diff_scenario(name, sc, wine_trace, native_out)
+        results.append(res)
+        if res["status"] == "EXACT_MATCH":
+            exact += 1
+        print(f"  [{res['status']}] {name}: diffs={res['diffCount']} (inferred_handicaps={inferred_hc})", flush=True)
+        for d in res["diffs"][:12]:
+            print(f"      - {d}", flush=True)
+
+    summary = {"total": len(results), "exactMatch": exact, "diverged": len(results) - exact}
+    (cache_dir / "summary.json").write_text(json.dumps({"summary": summary, "results": results}, indent=2) + "\n")
+    print(f"\nSUMMARY: {exact}/{len(results)} EXACT_MATCH", flush=True)
+    return 0 if exact == len(results) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -27,7 +27,12 @@ QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidg
   opts.quickBattlePlacesOfPower = spec.quickBattlePlacesOfPower;
   opts.quickBattleManaSprites = spec.quickBattleManaSprites;
   opts.quickBattleArtefacts = spec.quickBattleArtefacts;
+  opts.quickBattleHealth = spec.quickBattleHealth;
+  opts.quickBattleControlLimit = spec.quickBattleControlLimit;
+  opts.quickBattleLives = spec.quickBattleLives;
   opts.quickBattleGameTime = spec.quickBattleGameTime;
+  opts.quickBattleHandicaps = spec.quickBattleHandicaps;
+  opts.quickBattleNoInitialGuards = spec.quickBattleNoInitialGuards;
   opts.exitButtonText = std::move(spec.exitButtonText);
   opts.seed = spec.seed;
   opts.enableAudio = spec.enableAudio;
@@ -220,6 +225,12 @@ PureNativeMissionOutcomeCarryover inspectEmbeddedPureNativeBattleCarryover(
     const QWidget *battleWidget) {
   const auto *w = qobject_cast<const PureNativeBattleWindow *>(battleWidget);
   return w ? w->missionOutcomeCarryover() : PureNativeMissionOutcomeCarryover{};
+}
+
+std::vector<PureNativeQuickBattleWizardScore> inspectEmbeddedPureNativeBattleQuickBattleScores(
+    const QWidget *battleWidget) {
+  const auto *w = qobject_cast<const PureNativeBattleWindow *>(battleWidget);
+  return w ? w->quickBattleWizardScores() : std::vector<PureNativeQuickBattleWizardScore>{};
 }
 
 void setEmbeddedPureNativeBattleScaling(QWidget *battleWidget, GlViewport::Scaling scaling) {

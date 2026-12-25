@@ -8,7 +8,9 @@
 // Zero Qt, zero OpenGL, zero Xvfb dependency.
 #include "../../assets/persistence.hpp"
 #include "../../assets/save_world.hpp"
+#include "../../assets/sp1_balance.hpp"
 #include "../../game/persistence/save_library.hpp"
+#include "../../game/simulation/pe32_progression_rules.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "campaign_mission.hpp"
 #include "species.hpp"
@@ -3785,6 +3787,263 @@ int runSavRoundtripStress(const fs::path &install,
   return ok ? 0 : 1;
 }
 
+int runQuickBattleDump(const fs::path &install,
+                       unsigned regionId,
+                       unsigned wizardCount,
+                       unsigned mana,
+                       unsigned health,
+                       unsigned pops,
+                       unsigned manaSprites,
+                       unsigned artefacts,
+                       unsigned controlLimit,
+                       unsigned magicItems,
+                       unsigned lives,
+                       unsigned gameTime,
+                       const std::array<unsigned, 4> &handicaps,
+                       bool sp1Balance,
+                       unsigned seed,
+                       unsigned ticks,
+                       const fs::path &outPath) {
+  enc::RealmBattleRequest req;
+  req.realm = "Multiplayer";
+  req.regionId = regionId;
+  req.regionSeed = seed;
+  req.summonRoster = enc::allCreatureSpecies();
+  req.poolCapacity = std::clamp(std::max(24u, wizardCount * 2u + 8u), 16u, 32u);
+  req.startingMana = mana;
+  req.humanPlayer = true;
+  req.powerPointsOnly = true;
+  req.enableFullSpellbook = true;
+  req.enableStrategicAI = true;
+  req.playerControlLimit = controlLimit;
+  req.playerMaxHealth = health;
+  req.quickBattlePlacesOfPower = pops;
+  req.quickBattleManaSprites = manaSprites;
+  req.quickBattleArtefacts = artefacts;
+  req.quickBattleHealth = health;
+  req.quickBattleControlLimit = controlLimit;
+  req.quickBattleLives = lives;
+  req.quickBattleGameTime = gameTime;
+  std::array<unsigned, 8> hc8{};
+  for (std::size_t i = 0; i < 4; ++i)
+    hc8[i] = handicaps[i];
+  req.quickBattleHandicaps = hc8;
+  req.quickBattleNoInitialGuards = true;
+  req.sp1Balance = sp1Balance;
+  req.talismans = {3u, 3u, 3u};
+  req.wizards.reserve(wizardCount);
+  for (unsigned w = 0; w < wizardCount; ++w) {
+    enc::WizardSlotSpec ws;
+    ws.human = (w == 0u);
+    ws.team = w;
+    ws.useAuthenticSpellbook = false;
+    req.wizards.push_back(std::move(ws));
+  }
+
+  const auto blob = enc::loadRealmBattleInputs(install, req);
+  auto profile = enc::decodeInputs(blob);
+  auto live = enc::createLive(profile, seed);
+  const auto &c0 = live.continuation();
+
+  const auto popCells = collectPowerPoints(c0, profile);
+
+  auto writeObjList = [&](std::ostream &os, const cs::Continuation &cont) {
+    os << "[";
+    bool first = true;
+    for (std::size_t idx = 0; idx < cont.native.worldObjects.size(); ++idx) {
+      const auto &wo = cont.native.worldObjects[idx];
+      if (!wo.active)
+        continue;
+      if (!first) os << ",";
+      first = false;
+      os << "{\"slot\":" << idx
+         << ",\"objectId\":" << wo.objectType
+         << ",\"cell\":[" << wo.position.x << "," << wo.position.y << "," << wo.position.z << "]"
+         << ",\"magnitude\":" << wo.magnitude << "}";
+    }
+    os << "]";
+  };
+
+  auto writeWizList = [&](std::ostream &os, const cs::Continuation &cont) {
+    os << "[";
+    bool first = true;
+    for (unsigned slot = 0; slot < cont.world.creatures.size(); ++slot) {
+      const auto &a = cont.world.creatures[slot];
+      if (!a.ai.active || !cs::model::isWizardKind(a.ai.kind))
+        continue;
+      std::uint32_t manaFp8 = 0u;
+      std::uint32_t maxMana = 0u;
+      unsigned ctrlLim = 0u;
+      if (cont.native.wizards) {
+        if (slot < cont.native.wizards->admission.resource.size())
+          manaFp8 = cont.native.wizards->admission.resource[slot];
+        for (const auto &ctrl : cont.native.wizards->controllers) {
+          if (ctrl.actor == slot) {
+            maxMana = ctrl.maximumMana;
+            ctrlLim = ctrl.spellbook.controlLimit;
+            break;
+          }
+        }
+      }
+      bool onPop = false;
+      for (const auto &pt : popCells) {
+        if (pt.x == a.ai.position.x && pt.y == a.ai.position.y && pt.z == a.ai.position.z) {
+          onPop = true;
+          break;
+        }
+      }
+      if (!first) os << ",";
+      first = false;
+      os << "{\"slot\":" << slot
+         << ",\"owner\":" << a.ai.owner
+         << ",\"hp\":" << a.ai.health
+         << ",\"maxHealth\":" << a.ai.maximumHealth
+         << ",\"manaFp8\":" << manaFp8
+         << ",\"maxMana\":" << maxMana
+         << ",\"controlLimit\":" << ctrlLim
+         << ",\"onPoP\":" << (onPop ? 1 : 0)
+         << ",\"cell\":[" << a.ai.position.x << "," << a.ai.position.y << "," << a.ai.position.z << "]}";
+    }
+    os << "]";
+  };
+
+  auto countActiveCreatures = [](const cs::Continuation &cont) -> unsigned {
+    unsigned n = 0;
+    for (const auto &a : cont.world.creatures)
+      if (a.ai.active) ++n;
+    return n;
+  };
+  auto countActiveObjects = [](const cs::Continuation &cont) -> unsigned {
+    unsigned n = 0;
+    for (const auto &wo : cont.native.worldObjects)
+      if (wo.active) ++n;
+    return n;
+  };
+
+  // Load SP1-aware spell/creature stats for init comparison
+  auto spellsCfg = loadEncryptedCfg(install, "CFG/Encrypted/spells.cfg");
+  auto creatureCfg = loadEncryptedCfg(install, "CFG/Encrypted/creature.cfg");
+  if (sp1Balance) {
+    assets::applySp1SpellBalance(spellsCfg);
+    assets::applySp1CreatureBalance(creatureCfg);
+  }
+  auto cfgInt = [](const assets::Config &cfg, const std::string &sec, const char *key, int fb) {
+    if (const auto *v = cfg.find(sec, key); v && !v->empty()) {
+      try { return std::stoi(*v); } catch (...) {}
+    }
+    return fb;
+  };
+
+  // Sample Quick Battle magic items via exact PE32 weighted sampling
+  auto mitemsCfg = loadEncryptedCfg(install, "CFG/Encrypted/mitems.cfg");
+  auto mitemEntries = game::canonicalPe32QuickBattleMitemTable();
+  for (std::size_t idx = 0; idx < mitemEntries.size(); ++idx) {
+    const std::string sec = "Item_" + std::to_string(idx);
+    const int wt = cfgInt(mitemsCfg, sec, "SelectionWeight",
+                          static_cast<int>(mitemEntries[idx].selectionWeight));
+    mitemEntries[idx].selectionWeight = std::clamp(wt, 0, 100);
+    const std::array<const char *, 3> keys = {"LawSpell", "NeutralSpell", "ChaosSpell"};
+    for (std::size_t a = 0; a < 3; ++a) {
+      const int rawSid = cfgInt(mitemsCfg, sec, keys[a], 92);
+      const std::uint32_t sid = (rawSid < 0 || rawSid >= 92) ? 92u : static_cast<std::uint32_t>(rawSid);
+      mitemEntries[idx].spellIds[a] = sid;
+      if (sid < game::kPe32MitemNoSpellSentinel) {
+        const int mc = cfgInt(spellsCfg, "SPELL_" + std::to_string(sid), "ManaCost", 0);
+        mitemEntries[idx].spellManaCosts[a] = mc > 0 ? static_cast<unsigned>(mc) : 0u;
+      } else {
+        mitemEntries[idx].spellManaCosts[a] = 0u;
+      }
+    }
+  }
+  std::uint32_t mRng = seed != 0u ? seed : 0x6d6e6d31u;
+  const auto mSampled = game::pe32SampleQuickBattleMagicItems(
+      mitemEntries, static_cast<std::int32_t>(magicItems), mana,
+      [&]() { mRng = mRng * 1664525u + 1013904223u; return mRng; });
+
+  std::ofstream fout;
+  std::ostream *os = &std::cout;
+  if (!outPath.empty()) {
+    fs::create_directories(outPath.parent_path());
+    fout.open(outPath);
+    if (!fout)
+      throw std::runtime_error("Cannot open output file: " + outPath.string());
+    os = &fout;
+  }
+
+  *os << "{\n";
+  *os << "  \"mode\": \"quick-battle\",\n";
+  *os << "  \"regionId\": " << regionId << ",\n";
+  *os << "  \"sp1Balance\": " << (sp1Balance ? "true" : "false") << ",\n";
+  *os << "  \"header\": {"
+      << "\"mapDims\":[" << c0.world.dimensions.x << "," << c0.world.dimensions.y << "," << c0.world.dimensions.z << "]"
+      << ",\"popCount\":" << popCells.size()
+      << ",\"activeCreatures\":" << countActiveCreatures(c0)
+      << ",\"activeWorldObjects\":" << countActiveObjects(c0)
+      << ",\"manaSpriteRespawnCellCount\":" << c0.native.manaSpriteRespawnCells.size()
+      << ",\"activeManaSpriteCount\":" << c0.native.activeManaSpriteCount
+      << "},\n";
+  *os << "  \"pops\": [";
+  for (std::size_t i = 0; i < popCells.size(); ++i) {
+    if (i) *os << ",";
+    *os << "[" << popCells[i].x << "," << popCells[i].y << "," << popCells[i].z << "]";
+  }
+  *os << "],\n";
+  *os << "  \"wizards\": ";
+  writeWizList(*os, c0);
+  *os << ",\n";
+  *os << "  \"worldObjects\": ";
+  writeObjList(*os, c0);
+  *os << ",\n";
+  *os << "  \"sampledIngredients\": [";
+  for (std::size_t i = 0; i < mSampled.pickedIds.size(); ++i) {
+    if (i) *os << ",";
+    *os << mSampled.pickedIds[i];
+  }
+  *os << "],\n";
+  *os << "  \"spellDefs\": [";
+  for (unsigned sid = 0; sid <= 102; ++sid) {
+    if (sid) *os << ",";
+    const std::string sec = "SPELL_" + std::to_string(sid);
+    *os << "{\"spellId\":" << sid
+        << ",\"manaCost\":" << cfgInt(spellsCfg, sec, "ManaCost", 0)
+        << ",\"damage\":" << cfgInt(spellsCfg, sec, "Damage", 0)
+        << ",\"duration\":" << cfgInt(spellsCfg, sec, "Duration", 0)
+        << ",\"spellStrength\":" << cfgInt(spellsCfg, sec, "SpellStrength", 0)
+        << ",\"range\":" << cfgInt(spellsCfg, sec, "Range", 0)
+        << "}";
+  }
+  *os << "],\n";
+  *os << "  \"creatureDefs\": [";
+  for (unsigned sp = 0; sp <= 23; ++sp) {
+    if (sp) *os << ",";
+    unsigned hp = 0u;
+    if (const auto it = profile.dynamicSpecies.find(sp); it != profile.dynamicSpecies.end()) {
+      hp = it->second.maximumHealth;
+    } else {
+      const std::string sec = "CREATURE_" + std::to_string(sp);
+      hp = unsigned(std::clamp(cfgInt(creatureCfg, sec, "Health", 0), 0, 500));
+    }
+    *os << "{\"species\":" << sp << ",\"health\":" << hp << "}";
+  }
+  *os << "],\n";
+
+  // Step ticks and record tick summaries
+  *os << "  \"simSnapshots\": [\n";
+  for (unsigned t = 1; t <= ticks; ++t) {
+    (void)live.step();
+    const auto &ct = live.continuation();
+    if (t > 1) *os << ",\n";
+    *os << "    {\"tick\":" << t
+        << ",\"activeCreatures\":" << countActiveCreatures(ct)
+        << ",\"activeWorldObjects\":" << countActiveObjects(ct)
+        << ",\"wizards\":";
+    writeWizList(*os, ct);
+    *os << "}";
+  }
+  *os << "\n  ]\n}\n";
+  return 0;
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -3796,6 +4055,18 @@ int main(int argc, char **argv) try {
   std::int32_t regionId = 1;
   std::int32_t difficulty = 1;
   unsigned seed = 18u;
+  unsigned qbWizards = 4u;
+  unsigned qbMana = 120u;
+  unsigned qbHealth = 400u;
+  unsigned qbPops = 4u;
+  unsigned qbManaSprites = 5u;
+  unsigned qbArtefacts = 5u;
+  unsigned qbControlLimit = 20u;
+  unsigned qbMagicItems = 0u;
+  unsigned qbLives = 1u;
+  unsigned qbGameTime = 45u;
+  std::array<unsigned, 4> qbHandicaps{0u, 0u, 0u, 0u};
+  bool qbSp1 = false;
   std::optional<std::string> explicitRealm;
   std::optional<std::int32_t> explicitRegionId;
   std::optional<std::int32_t> explicitDifficulty;
@@ -3831,6 +4102,36 @@ int main(int argc, char **argv) try {
     } else if (arg == "--sav-roundtrip-stress" && i + 1 < argc) {
       mode = "sav-roundtrip-stress";
       install = argv[++i];
+    } else if (arg == "--quick-battle" && i + 1 < argc) {
+      mode = "quick-battle";
+      install = argv[++i];
+    } else if (arg == "--wizards" && i + 1 < argc) {
+      qbWizards = static_cast<unsigned>(std::stoul(argv[++i]));
+    } else if (arg == "--mana" && i + 1 < argc) {
+      qbMana = static_cast<unsigned>(std::stoul(argv[++i]));
+    } else if (arg == "--health" && i + 1 < argc) {
+      qbHealth = static_cast<unsigned>(std::stoul(argv[++i]));
+    } else if (arg == "--pops" && i + 1 < argc) {
+      qbPops = static_cast<unsigned>(std::stoul(argv[++i]));
+    } else if (arg == "--mana-sprites" && i + 1 < argc) {
+      qbManaSprites = static_cast<unsigned>(std::stoul(argv[++i]));
+    } else if (arg == "--artefacts" && i + 1 < argc) {
+      qbArtefacts = static_cast<unsigned>(std::stoul(argv[++i]));
+    } else if (arg == "--control-limit" && i + 1 < argc) {
+      qbControlLimit = static_cast<unsigned>(std::stoul(argv[++i]));
+    } else if (arg == "--magic-items" && i + 1 < argc) {
+      qbMagicItems = static_cast<unsigned>(std::stoul(argv[++i]));
+    } else if (arg == "--lives" && i + 1 < argc) {
+      qbLives = static_cast<unsigned>(std::stoul(argv[++i]));
+    } else if (arg == "--game-time" && i + 1 < argc) {
+      qbGameTime = static_cast<unsigned>(std::stoul(argv[++i]));
+    } else if (arg == "--handicaps" && i + 1 < argc) {
+      std::string s = argv[++i];
+      std::replace(s.begin(), s.end(), ',', ' ');
+      std::istringstream iss(s);
+      for (std::size_t k = 0; k < 4 && (iss >> qbHandicaps[k]); ++k) {}
+    } else if (arg == "--sp1") {
+      qbSp1 = true;
     } else if (arg == "--step-a" && i + 1 < argc) {
       stepA = static_cast<unsigned>(std::stoul(argv[++i]));
     } else if (arg == "--step-b" && i + 1 < argc) {
@@ -3901,6 +4202,12 @@ int main(int argc, char **argv) try {
     scriptOverride = std::string(reinterpret_cast<const char *>(bytes.data()), bytes.size());
   }
 
+  if (mode == "quick-battle") {
+    return runQuickBattleDump(install, unsigned(std::max(1, regionId)), qbWizards, qbMana,
+                              qbHealth, qbPops, qbManaSprites, qbArtefacts, qbControlLimit,
+                              qbMagicItems, qbLives, qbGameTime, qbHandicaps, qbSp1, seed, ticks,
+                              outPath);
+  }
   if (mode == "init-dump") {
     return runInitDump(install, realm, regionId, difficulty, seed, dumpTick,
                        allRegions, scriptOverride, outPath);

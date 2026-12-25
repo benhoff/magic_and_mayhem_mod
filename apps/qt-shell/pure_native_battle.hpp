@@ -75,7 +75,12 @@ struct PureNativeBattleOptions {
   std::optional<unsigned> quickBattlePlacesOfPower;
   std::optional<unsigned> quickBattleManaSprites;
   std::optional<unsigned> quickBattleArtefacts;
+  std::optional<unsigned> quickBattleHealth;
+  std::optional<unsigned> quickBattleControlLimit;
+  std::optional<unsigned> quickBattleLives;
   std::optional<unsigned> quickBattleGameTime;
+  std::optional<std::array<unsigned, 8>> quickBattleHandicaps;
+  bool quickBattleNoInitialGuards = false;
   QString exitButtonText;
   std::optional<std::filesystem::path> replayPath;
   std::optional<std::filesystem::path> autoSaveReplayDir;
@@ -107,6 +112,7 @@ public:
   const mnm::hud::HudSnapshot &lastHudSnapshot() const { return lastHudSnapshot_; }
   const mnm::scene::EncounterHoverHint &lastHoverHint() const { return lastHoverHint_; }
   PureNativeMissionOutcomeCarryover missionOutcomeCarryover() const;
+  std::vector<PureNativeQuickBattleWizardScore> quickBattleWizardScores() const;
   unsigned spawnWorldObject(mnm::command_session::NativeWorldObject object);
   std::uint32_t spawnDoor(mnm::game::DoorInstance spec);
   void grantMissionItem(std::int32_t objectId);

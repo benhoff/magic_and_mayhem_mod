@@ -234,7 +234,7 @@ NormalizedRealmBattleSpec validateAndNormalizeRealmBattleRequest(
   spec.roster.assign(uniqueRoster.begin(), uniqueRoster.end());
 
   spec.guards = request.initialGuards;
-  if (spec.guards.empty()) {
+  if (spec.guards.empty() && !request.quickBattleNoInitialGuards) {
     if (!spec.hasMultiWizard) {
       spec.guards.push_back({spec.roster.front(), 0});
       spec.guards.push_back({spec.roster.back(), 1});
@@ -243,7 +243,7 @@ NormalizedRealmBattleSpec validateAndNormalizeRealmBattleRequest(
         spec.guards.push_back({spec.roster[w % spec.roster.size()], w});
     }
   }
-  bool hasAiGuard = false;
+  bool hasAiGuard = request.quickBattleNoInitialGuards;
   for (const auto &g : spec.guards) {
     need(uniqueRoster.count(g.type) == 1,
          "realm battle initial guard species must be in summon roster");
@@ -326,7 +326,13 @@ RealmBattleFeatureFlags computeRealmBattleFlags(const std::filesystem::path &ins
   f.hasPlayerMaxHealth = request.playerMaxHealth > 0u;
   f.hasQuickBattleRules = request.quickBattlePlacesOfPower.has_value() ||
                           request.quickBattleManaSprites.has_value() ||
-                          request.quickBattleArtefacts.has_value();
+                          request.quickBattleArtefacts.has_value() ||
+                          request.quickBattleHealth.has_value() ||
+                          request.quickBattleControlLimit.has_value() ||
+                          request.quickBattleLives.has_value() ||
+                          request.quickBattleGameTime.has_value() ||
+                          request.quickBattleHandicaps.has_value() ||
+                          request.quickBattleNoInitialGuards;
   f.hasHermesSpecies = hasCaseInsensitiveFile(install / "Creatures/Hermes.ani");
   f.hasTerrainAnimation = hasTerrainAnimation;
 
@@ -444,6 +450,12 @@ void appendRulesAndHermesSections(const std::filesystem::path &install,
     if (request.quickBattlePlacesOfPower) qbMask |= 1u;
     if (request.quickBattleManaSprites) qbMask |= 2u;
     if (request.quickBattleArtefacts) qbMask |= 4u;
+    if (request.quickBattleHealth) qbMask |= 8u;
+    if (request.quickBattleControlLimit) qbMask |= 16u;
+    if (request.quickBattleLives) qbMask |= 32u;
+    if (request.quickBattleHandicaps) qbMask |= 64u;
+    if (request.quickBattleNoInitialGuards) qbMask |= 128u;
+    if (request.quickBattleGameTime) qbMask |= 256u;
     putWord(out, qbMask);
     if (request.quickBattlePlacesOfPower)
       putWord(out, std::min(*request.quickBattlePlacesOfPower, 15u));
@@ -451,6 +463,18 @@ void appendRulesAndHermesSections(const std::filesystem::path &install,
       putWord(out, std::min(*request.quickBattleManaSprites, 50u));
     if (request.quickBattleArtefacts)
       putWord(out, std::min(*request.quickBattleArtefacts, 50u));
+    if (request.quickBattleHealth)
+      putWord(out, std::clamp(*request.quickBattleHealth, 1u, 100000u));
+    if (request.quickBattleControlLimit)
+      putWord(out, std::min(*request.quickBattleControlLimit, 40u));
+    if (request.quickBattleLives)
+      putWord(out, std::clamp(*request.quickBattleLives, 1u, 20u));
+    if (request.quickBattleHandicaps) {
+      for (unsigned h : *request.quickBattleHandicaps)
+        putWord(out, std::min(h, 50u));
+    }
+    if (request.quickBattleGameTime)
+      putWord(out, std::min(*request.quickBattleGameTime, 240u));
   }
   if (feat.hasHermesSpecies) {
     putBlob(out, readCaseInsensitive(install / "Creatures/Hermes.ani"));

@@ -616,7 +616,7 @@ void Combat::handleLethalCreatureCleanup(m::AutonomousCreature &a, int source,
   // on non-quiet, non-illusion death, drop carried inventory items (campaign
   // relics/ingredients > 96 first, then remaining items) via FindDropCell.
   if (a.block7c == 0u && !(source == a.ai.owner && sourceSlot < 0))
-    (void)dropActorInventoryOnDeath(c, *p, a, /*skipManaSpriteInMp=*/false);
+    (void)dropActorInventoryOnDeath(c, *p, a, /*skipManaSpriteInMp=*/p->multiplayer);
   bool triggerLucifer = false;
   unsigned luciferSrc = a.ai.slot;
   unsigned luciferOwner = unsigned(std::max(0, a.ai.owner));
@@ -658,6 +658,23 @@ void Combat::handleLethalCreatureCleanup(m::AutonomousCreature &a, int source,
     }
     if (deadWizardOwner >= 0)
       (void)teardownOwnerTotemEffects(c, *p, unsigned(deadWizardOwner));
+    // Exact Chaos.exe 0x0050778c..0x005078dd (Quick Battle / MP Lives + Scoring):
+    // Track wizard deaths, killer kills, +/- victimMaxHealth score, decrement
+    // remainingLives, and schedule 50-tick (0x32) respawn when lives remain.
+    auto &qb = c.native.wizards->quickBattleRuntimes;
+    if (deadWizardOwner >= 0 && unsigned(deadWizardOwner) < qb.size()) {
+      auto &victimRt = qb[unsigned(deadWizardOwner)];
+      ++victimRt.deaths;
+      victimRt.score -= static_cast<std::int32_t>(a.ai.maximumHealth);
+      if (source >= 0 && unsigned(source) < qb.size() && source != deadWizardOwner) {
+        auto &killerRt = qb[unsigned(source)];
+        ++killerRt.kills;
+        killerRt.score += static_cast<std::int32_t>(a.ai.maximumHealth);
+      }
+      if (victimRt.remainingLives > 0u)
+        --victimRt.remainingLives;
+      victimRt.respawnTimerTicks = (victimRt.remainingLives > 0u) ? 50u : 0u;
+    }
   }
   applyCreatureDeathManaEconomy(a, source, sourceSlot);
   if (triggerLucifer)
@@ -854,7 +871,7 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
           aux->actorArtifacts[a.ai.slot].clear();
         restoreGlassesSightIfNeeded(a.ai.slot);
         if (a.block7c == 0u)
-          (void)dropActorInventoryOnDeath(c, *p, a, /*skipManaSpriteInMp=*/false);
+          (void)dropActorInventoryOnDeath(c, *p, a, /*skipManaSpriteInMp=*/p->multiplayer);
         repairPeers(a.ai.slot);
         if (wasKingBeforeDeath)
           (void)promoteNextKingForSpecies(c, *p, a.ai.type, a.ai.slot);

@@ -115,11 +115,18 @@ struct RealmBattleRequest {
   // Campaign/skirmish difficulty tier (0=Initiate, 1=Apprentice, 2=Adept, 3=Wizard).
   // Serialized alongside installed objects.cfg/ai.cfg under MNMBAT01 flag bit 512.
   std::uint32_t difficulty = 1u;
-  // Optional Quick-Battle / Multiplayer placement rules (Chaos.exe 0x004eff00 / QuickBattleSetup.cfg):
-  // serialized under MNMBAT01 flag bit 2048 when any field is set.
+  // Optional Quick-Battle / Multiplayer placement & stat rules (Chaos.exe
+  // 0x004eff00 / 0x00592450 / QuickBattleSetup.cfg): serialized under MNMBAT01
+  // flag bit 2048 when any field is set.
   std::optional<unsigned> quickBattlePlacesOfPower;
   std::optional<unsigned> quickBattleManaSprites;
   std::optional<unsigned> quickBattleArtefacts;
+  std::optional<unsigned> quickBattleHealth;       // 100..800 applied to all wizards (0x6c3770)
+  std::optional<unsigned> quickBattleControlLimit; // 0..30 applied to all wizards (0x6c378c)
+  std::optional<unsigned> quickBattleLives;        // 1..20 lives per wizard (0x6c377c)
+  std::optional<unsigned> quickBattleGameTime;     // 0..240 minutes (0x6c3778)
+  std::optional<std::array<unsigned, 8>> quickBattleHandicaps; // 0..50% per wizard (0x6c3750)
+  bool quickBattleNoInitialGuards = false;         // Authentic Quick Battle: spawn wizards alone
   // Opt-in official UK SP1 (v1.100) gameplay balance overlay (spells.cfg,
   // creature.cfg, Greek31/32/51/52.wzd); serialized under MNMBAT01 flag bit 8192.
   bool sp1Balance = false;

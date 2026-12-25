@@ -61,7 +61,12 @@ struct PureNativeEmbeddedBattleSpec {
   std::optional<unsigned> quickBattlePlacesOfPower;
   std::optional<unsigned> quickBattleManaSprites;
   std::optional<unsigned> quickBattleArtefacts;
+  std::optional<unsigned> quickBattleHealth;
+  std::optional<unsigned> quickBattleControlLimit;
+  std::optional<unsigned> quickBattleLives;
   std::optional<unsigned> quickBattleGameTime;
+  std::optional<std::array<unsigned, 8>> quickBattleHandicaps;
+  bool quickBattleNoInitialGuards = false;
   QString exitButtonText;
   bool enableAudio = true;
   bool silentAudio = false;
@@ -82,6 +87,15 @@ struct PureNativeEmbeddedBattleSpec {
   std::function<void(const std::filesystem::path &path)> onCheckpointSaved;
   std::function<void(bool fullscreen)> onFullscreenToggled;
   std::function<void(bool visible)> onPerformanceHudToggled;
+};
+
+struct PureNativeQuickBattleWizardScore {
+  unsigned kills = 0u;
+  unsigned deaths = 0u;
+  unsigned remainingLives = 0u;
+  unsigned handicapPct = 0u;
+  std::int32_t score = 0;
+  bool alive = false;
 };
 
 struct PureNativeMissionOutcomeCarryover {
@@ -163,6 +177,8 @@ void triggerEmbeddedPureNativeBattleSpellForTests(QWidget *battleWidget, unsigne
 void toggleEmbeddedPureNativeBattleRoofRemovalForTests(QWidget *battleWidget);
 void rotateEmbeddedPureNativeBattleCameraForTests(QWidget *battleWidget, bool clockwise);
 PureNativeMissionOutcomeCarryover inspectEmbeddedPureNativeBattleCarryover(
+    const QWidget *battleWidget);
+std::vector<PureNativeQuickBattleWizardScore> inspectEmbeddedPureNativeBattleQuickBattleScores(
     const QWidget *battleWidget);
 void setEmbeddedPureNativeBattleScaling(QWidget *battleWidget, GlViewport::Scaling scaling);
 GlViewport::Scaling embeddedPureNativeBattleScaling(const QWidget *battleWidget);

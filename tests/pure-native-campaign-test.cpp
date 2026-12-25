@@ -607,20 +607,35 @@ void testQuickBattleModelAndSpecResolver(const std::filesystem::path &assetsRoot
   cfg.placesOfPower = 6;
   cfg.manaSprites = 8;
   cfg.artefacts = 15;
+  cfg.wizardHealth = 520;
+  cfg.lives = 4;
+  cfg.gameTime = 25;
+  cfg.handicaps = {10u, 0u, 25u, 0u};
   cfg.talismans = {4u, 2u, 5u};
   cfg.seed = 42;
   cfg.commander = true;
   mnm::shell::syncWidgetSetupFromConfig(cfg);
-  require(cfg.widgetSetup.values[int(SinglePlayerBattleWidget::Rule::PlacesOfPower)] == 6 &&
+  require(cfg.widgetSetup.values[int(SinglePlayerBattleWidget::Rule::Health)] == 520 &&
+              cfg.widgetSetup.values[int(SinglePlayerBattleWidget::Rule::Lives)] == 4 &&
+              cfg.widgetSetup.values[int(SinglePlayerBattleWidget::Rule::GameTime)] == 25 &&
+              cfg.widgetSetup.players[0].handicap == 10 &&
+              cfg.widgetSetup.players[2].handicap == 25 &&
+              cfg.widgetSetup.values[int(SinglePlayerBattleWidget::Rule::PlacesOfPower)] == 6 &&
               cfg.widgetSetup.values[int(SinglePlayerBattleWidget::Rule::ManaSprites)] == 8 &&
               cfg.widgetSetup.values[int(SinglePlayerBattleWidget::Rule::Artefacts)] == 15,
-          "syncWidgetSetupFromConfig must mirror PlacesOfPower/ManaSprites/Artefacts");
+          "syncWidgetSetupFromConfig must mirror Health/Lives/GameTime/Handicap/PlacesOfPower/ManaSprites/Artefacts");
+  cfg.wizardHealth = 400;
+  cfg.lives = 1;
+  cfg.gameTime = 0;
+  cfg.handicaps = {0u, 0u, 0u, 0u};
   cfg.placesOfPower = 0;
   cfg.manaSprites = 0;
   cfg.artefacts = 0;
   mnm::shell::syncConfigFromWidgetSetup(cfg, cfg.widgetSetup);
-  require(cfg.placesOfPower == 6u && cfg.manaSprites == 8u && cfg.artefacts == 15u,
-          "syncConfigFromWidgetSetup must preserve PlacesOfPower/ManaSprites/Artefacts");
+  require(cfg.wizardHealth == 520u && cfg.lives == 4u && cfg.gameTime == 25u &&
+              cfg.handicaps[0] == 10u && cfg.handicaps[2] == 25u &&
+              cfg.placesOfPower == 6u && cfg.manaSprites == 8u && cfg.artefacts == 15u,
+          "syncConfigFromWidgetSetup must preserve Health/Lives/GameTime/Handicap/PlacesOfPower/ManaSprites/Artefacts");
 
   PureNativeEmbeddedBattleSpec spec;
   require(mnm::shell::buildQuickBattleEmbeddedSpec(cfg, maps, assetsRoot, true, true,
@@ -630,6 +645,10 @@ void testQuickBattleModelAndSpecResolver(const std::filesystem::path &assetsRoot
               spec.startingManaOverride == 260u && spec.poolCapacityOverride == 28u &&
               spec.fullSpellbookOverride == true && spec.strategicAiOverride == true &&
               spec.powerPointsOnlyOverride == false &&
+              spec.quickBattleHealth == 520u && spec.quickBattleControlLimit == 15u &&
+              spec.quickBattleLives == 4u && spec.quickBattleGameTime == 25u &&
+              spec.quickBattleHandicaps.has_value() && (*spec.quickBattleHandicaps)[0] == 10u &&
+              (*spec.quickBattleHandicaps)[2] == 25u && spec.quickBattleNoInitialGuards &&
               spec.quickBattlePlacesOfPower == 6u && spec.quickBattleManaSprites == 8u &&
               spec.quickBattleArtefacts == 15u && spec.spellbox.enabled &&
               spec.spellbox.controlLimit == 15u && spec.spellbox.defaultCastWindup == 2u &&

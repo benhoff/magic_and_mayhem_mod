@@ -87,7 +87,12 @@ struct Profile {
   std::map<unsigned, LoadedSpecies> dynamicSpecies;
   std::array<SpellCfgEntry, 104> spellCfg{};
   bool powerPointsOnly = false;
-  bool multiplayer = false; // Exact Chaos.exe [0x68991c] multiplayer flag
+  bool multiplayer = false; // Exact Chaos.exe [0x68991c] multiplayer / Quick Battle flag
+  unsigned maxManaSprites = 0u;      // Exact Chaos.exe [0x6a2890] MaxManaSprites
+  unsigned manaSpriteRegenRate = 0u; // Exact Chaos.exe [0x6a2894] ManaSpriteRegenRate (ticks)
+  unsigned quickBattleLives = 1u;    // Exact Chaos.exe [0x6c377c] Quick Battle Lives (1..20)
+  unsigned quickBattleGameTime = 0u; // Exact Chaos.exe [0x6c3778] Quick Battle GameTime (minutes)
+  std::array<unsigned, 8> quickBattleHandicaps{}; // Exact Chaos.exe [0x6c3750] Handicap % (0..50)
   unsigned waterLevel = 0;
   unsigned windDirection = 0; // Exact Chaos.exe 0x006a291c (0=N, 1=NE, ..., 7=NW)
   std::optional<reconstruction::FixedRegionPlan> regionPlan;

@@ -479,6 +479,20 @@ struct NativeWizardState {
     unsigned source = UINT32_MAX;
   };
   std::vector<Pe32HolyWaterNode> holyWaterNodes;
+  // v43: Exact Chaos.exe Quick Battle / MP per-wizard Lives (0x6c377c),
+  // 50-tick respawn timer (0x005078dd -> World+0x102f7[w] -> 0x004724c0),
+  // kills/deaths/PE32 score (+/- wizardMaxHealth), handicap %, and
+  // periodic ManaSpriteRegenRate tick accumulator.
+  struct Pe32QuickBattleWizardRuntime {
+    unsigned remainingLives = 1u;
+    unsigned respawnTimerTicks = 0u;
+    unsigned kills = 0u;
+    unsigned deaths = 0u;
+    std::int32_t score = 0;
+    unsigned handicapPct = 0u;
+  };
+  std::vector<Pe32QuickBattleWizardRuntime> quickBattleRuntimes;
+  unsigned manaSpriteRegenTicks = 0u;
 };
 // Derive controller.learned from controller.spellbook + ingredientRecipes.
 void recomputeWizardSpellbook(NativeWizardController &controller,

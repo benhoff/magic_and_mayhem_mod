@@ -150,7 +150,8 @@ void unpackHeaderFlagsRosterAndGuards(const game::Bytes &bytes,
   }
 
   const unsigned guardCount = takeWord(bytes, at);
-  need(guardCount >= 1 && guardCount <= 16 &&
+  const unsigned minGuards = d.hasQuickBattleRules ? 0u : 1u;
+  need(guardCount >= minGuards && guardCount <= 16 &&
            d.poolCapacity >= 2 + guardCount + 1 && d.poolCapacity <= 125,
        "realm battle guard/pool capacity mismatch");
   d.guards.reserve(guardCount);
@@ -416,6 +417,10 @@ void finalizeTerrainAndStitchedRegion(DecodedRealmBattleInputs &d, Profile &p) {
         if (sr.id == regionId) {
           if (sr.maxRegionOfPower && *sr.maxRegionOfPower >= 0)
             d.stitchedMaxRegionOfPower = static_cast<unsigned>(*sr.maxRegionOfPower);
+          if (sr.maxManaSprites && *sr.maxManaSprites >= 0)
+            d.stitchedMaxManaSprites = static_cast<unsigned>(*sr.maxManaSprites);
+          if (sr.manaSpriteRegenRate && *sr.manaSpriteRegenRate >= 0)
+            d.stitchedManaSpriteRegenRate = static_cast<unsigned>(*sr.manaSpriteRegenRate);
           if (sr.windDirection)
             p.windDirection = parseWindDir(*sr.windDirection);
           break;
@@ -574,8 +579,10 @@ void unpackOptionalRulesAndHermes(const game::Bytes &bytes,
          "realm battle player max health bound");
   }
   if (d.hasQuickBattleRules) {
+    // Exact Chaos.exe: Quick Battle / Multiplayer runs with g_isMultiplayer = 1 (0x68991c).
+    p.multiplayer = true;
     const unsigned qbMask = takeWord(bytes, at);
-    need((qbMask & ~7u) == 0, "realm battle quick battle rules mask");
+    need((qbMask & ~511u) == 0, "realm battle quick battle rules mask");
     if (qbMask & 1u) {
       const unsigned v = takeWord(bytes, at);
       need(v <= 15u, "realm battle quick battle places of power bound");
@@ -590,6 +597,40 @@ void unpackOptionalRulesAndHermes(const game::Bytes &bytes,
       const unsigned v = takeWord(bytes, at);
       need(v <= 50u, "realm battle quick battle artefacts bound");
       d.quickBattleArtefacts = v;
+    }
+    if (qbMask & 8u) {
+      const unsigned v = takeWord(bytes, at);
+      need(v >= 1u && v <= 100000u, "realm battle quick battle health bound");
+      d.quickBattleHealth = v;
+    }
+    if (qbMask & 16u) {
+      const unsigned v = takeWord(bytes, at);
+      need(v <= 40u, "realm battle quick battle control limit bound");
+      d.quickBattleControlLimit = v;
+    }
+    if (qbMask & 32u) {
+      const unsigned v = takeWord(bytes, at);
+      need(v >= 1u && v <= 20u, "realm battle quick battle lives bound");
+      d.quickBattleLives = v;
+      p.quickBattleLives = v;
+    }
+    if (qbMask & 64u) {
+      std::array<unsigned, 8> hc{};
+      for (unsigned &h : hc) {
+        h = takeWord(bytes, at);
+        need(h <= 50u, "realm battle quick battle handicap bound");
+      }
+      d.quickBattleHandicaps = hc;
+      p.quickBattleHandicaps = hc;
+    }
+    if (qbMask & 128u) {
+      d.quickBattleNoInitialGuards = true;
+    }
+    if (qbMask & 256u) {
+      const unsigned v = takeWord(bytes, at);
+      need(v <= 240u, "realm battle quick battle game time bound");
+      d.quickBattleGameTime = v;
+      p.quickBattleGameTime = v;
     }
   }
   if (d.hasHermesSpecies) {
@@ -633,6 +674,15 @@ void populateSpeciesRankThresholdsAndAiGuard(DecodedRealmBattleInputs &d,
     p.pe32SpeciesRankThresholds[spId].kingXp = parseAtoi("KingExperienceLevel");
   }
 
+  // Propagate effective MaxManaSprites (0x6a2890) and ManaSpriteRegenRate (0x6a2894)
+  // onto Profile: Quick Battle slider overrides Multiplayer.cfg MaxManaSprites.
+  if (d.quickBattleManaSprites.has_value())
+    p.maxManaSprites = *d.quickBattleManaSprites;
+  else if (d.stitchedMaxManaSprites.has_value())
+    p.maxManaSprites = *d.stitchedMaxManaSprites;
+  if (d.stitchedManaSpriteRegenRate.has_value())
+    p.manaSpriteRegenRate = *d.stitchedManaSpriteRegenRate;
+
   const unsigned wizardCount = unsigned(d.wizardDefs.size());
   std::optional<unsigned> aiGuardSlot;
   unsigned aiGuardOwner = 1u;
@@ -644,6 +694,17 @@ void populateSpeciesRankThresholdsAndAiGuard(DecodedRealmBattleInputs &d,
       aiGuardOwner = owner;
       aiGuardSlot = wizardCount + i;
     }
+  }
+  if (!aiGuardSlot && d.quickBattleNoInitialGuards) {
+    unsigned firstAiOwner = 1u;
+    for (unsigned w = 0; w < wizardCount; ++w) {
+      if (!d.wizardHumans[w]) {
+        firstAiOwner = w;
+        break;
+      }
+    }
+    aiGuardOwner = firstAiOwner;
+    aiGuardSlot = wizardCount; // Dormant summon pool slot owned by firstAiOwner
   }
   need(aiGuardSlot.has_value(), "realm battle requires an AI guard");
   d.aiGuardSlot = *aiGuardSlot;

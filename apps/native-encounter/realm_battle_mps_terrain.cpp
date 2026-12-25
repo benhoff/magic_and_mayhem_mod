@@ -39,32 +39,64 @@ void populateWizardStatsAndTypes(DecodedRealmBattleInputs &d, Profile &p) {
     baseStats.magicResist = std::clamp(wd.stats.magicResistance.value_or(50), 0, 1000);
     baseStats.intelligence = std::clamp(wd.stats.intelligence.value_or(50), 0, 1000);
     baseStats.combatRating = wd.stats.combatModifier.value_or(0);
-    // Exact Chaos.exe (40209ca7) 0x005929ae..0x00592b33 6-stat difficulty scaling:
-    //   diffMod == 0 (player/fixed) -> unchanged; +100 (enemy AI) -> +table[d];
-    //   -50 (allied AI) -> inverted -50% of table[d] (stronger on Initiate, weaker on Adept/Wizard).
-    const auto scaledStats = game::applyPe32DifficultyStats(
-        baseStats, static_cast<std::uint32_t>(p.difficulty), diffMod,
-        /*gameMode=*/0, p.pe32DifficultyTable);
-    p.wizardDifficultyModifiers.push_back(diffMod);
-    p.wizardPe32ScaledStats.push_back(scaledStats);
-    p.wizardScriptedActions.push_back(assets::normalizePe32WizardLoad(wd).actions);
+    // Exact Chaos.exe (40209ca7) 0x00592450..0x00592500 (Quick Battle / MP mode 1) vs
+    // 0x005929ae..0x00592b33 (Campaign mode 0) 6-stat difficulty scaling:
+    //   - Quick Battle: ALL wizards start from g_qbHealth / g_qbMana / g_qbControlLimit
+    //     scaled down by per-wizard handicap: val - (val * handicap[w]) / 100 (NO campaign
+    //     difficulty multiplier).
+    //   - Campaign: diffMod == 0 -> unchanged; +100 -> +table[d]; -50 -> inverted -50%.
+    if (d.hasQuickBattleRules) {
+      const unsigned handicap =
+          w < p.quickBattleHandicaps.size() ? p.quickBattleHandicaps[w] : 0u;
+      const unsigned qbBaseHp =
+          d.quickBattleHealth.value_or(d.playerMaxHealth > 0u ? d.playerMaxHealth : 400u);
+      const unsigned qbBaseMana =
+          d.startingMana > 0u ? d.startingMana : unsigned(std::max(0, baseStats.mana));
+      const unsigned qbBaseCtrl =
+          d.quickBattleControlLimit.value_or(
+              d.playerControlLimit > 0u ? d.playerControlLimit
+                                        : unsigned(std::max(0, baseStats.controlLimit)));
+      const unsigned scaledHp = std::max(1u, qbBaseHp - (qbBaseHp * handicap) / 100u);
+      const unsigned scaledMana = qbBaseMana - (qbBaseMana * handicap) / 100u;
+      const unsigned scaledCtrl = qbBaseCtrl - (qbBaseCtrl * handicap) / 100u;
+      baseStats.health = int(scaledHp);
+      baseStats.mana = int(scaledMana);
+      baseStats.controlLimit = int(scaledCtrl);
+      p.wizardDifficultyModifiers.push_back(0);
+      p.wizardPe32ScaledStats.push_back(baseStats);
+      p.wizardScriptedActions.push_back(assets::normalizePe32WizardLoad(wd).actions);
+      need(scaledHp > 0 && scaledHp <= 100000 && scaledMana <= 0x7fffff,
+           "realm battle quick battle wizard stats");
+      d.wizardMaxHealth[w] = scaledHp;
+      d.wizardMaxMana[w] = scaledMana;
+      d.wizardStartMana[w] = scaledMana;
+      maxWizardHealth = std::max(maxWizardHealth, scaledHp);
+      p.maximum = std::max(p.maximum, scaledHp);
+    } else {
+      const auto scaledStats = game::applyPe32DifficultyStats(
+          baseStats, static_cast<std::uint32_t>(p.difficulty), diffMod,
+          /*gameMode=*/0, p.pe32DifficultyTable);
+      p.wizardDifficultyModifiers.push_back(diffMod);
+      p.wizardPe32ScaledStats.push_back(scaledStats);
+      p.wizardScriptedActions.push_back(assets::normalizePe32WizardLoad(wd).actions);
 
-    const unsigned mh = unsigned(std::max(1, scaledStats.health));
-    const unsigned rawMm = unsigned(std::max(0, scaledStats.mana));
-    const bool respectRawMana =
-        d.hasMultiWizard ? (w != 0) : (w == 1 && d.hasWizardProfiles);
-    const unsigned mm = respectRawMana ? rawMm : std::max(d.startingMana, rawMm);
-    // Authentic Chaos.exe (0x005929ae..0x00592b33): wizards with .wzd profiles
-    // start at their own ManaModify-scaled MaxMana without a second legacy
-    // difficulty multiplier or player-mana cap (when d.startingMana == 0, use full mm).
-    const unsigned sm = (respectRawMana || d.startingMana == 0u) ? mm : d.startingMana;
-    need(mh > 0 && mh <= 100000 && mm <= 0x7fffff,
-         "realm battle wizard stats");
-    d.wizardMaxHealth[w] = mh;
-    d.wizardMaxMana[w] = mm;
-    d.wizardStartMana[w] = sm;
-    maxWizardHealth = std::max(maxWizardHealth, mh);
-    p.maximum = std::max(p.maximum, mh);
+      const unsigned mh = unsigned(std::max(1, scaledStats.health));
+      const unsigned rawMm = unsigned(std::max(0, scaledStats.mana));
+      const bool respectRawMana =
+          d.hasMultiWizard ? (w != 0) : (w == 1 && d.hasWizardProfiles);
+      const unsigned mm = respectRawMana ? rawMm : std::max(d.startingMana, rawMm);
+      // Authentic Chaos.exe (0x005929ae..0x00592b33): wizards with .wzd profiles
+      // start at their own ManaModify-scaled MaxMana without a second legacy
+      // difficulty multiplier or player-mana cap (when d.startingMana == 0, use full mm).
+      const unsigned sm = (respectRawMana || d.startingMana == 0u) ? mm : d.startingMana;
+      need(mh > 0 && mh <= 100000 && mm <= 0x7fffff,
+           "realm battle wizard stats");
+      d.wizardMaxHealth[w] = mh;
+      d.wizardMaxMana[w] = mm;
+      d.wizardStartMana[w] = sm;
+      maxWizardHealth = std::max(maxWizardHealth, mh);
+      p.maximum = std::max(p.maximum, mh);
+    }
     const std::string name =
         wd.stats.name.empty() ? (w == 0 ? "Player" : ("Rival " + std::to_string(w)))
                               : wd.stats.name;

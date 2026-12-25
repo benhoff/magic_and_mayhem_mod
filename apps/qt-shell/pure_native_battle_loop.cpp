@@ -109,6 +109,28 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
       pause();
       stopLoop = true;
       feedback_ = QStringLiteral("Battle time limit reached");
+      // Exact Chaos.exe 0x0046a826 / 0x0046afc0: GameTime expiry ends Quick Battle
+      // and transitions to QuickBattleResult ranked by PE32 score (tie-break: alive/HP).
+      bool playerWon = true;
+      const auto scores = quickBattleWizardScores();
+      if (scores.size() >= 2u) {
+        const auto &p0 = scores[0];
+        for (std::size_t i = 1u; i < scores.size(); ++i) {
+          if (scores[i].score > p0.score ||
+              (scores[i].score == p0.score && scores[i].alive && !p0.alive)) {
+            playerWon = false;
+            break;
+          }
+        }
+      }
+      if (music_) {
+        if (playerWon)
+          music_->enterVictory(120);
+        else
+          music_->enterDefeat(120);
+      }
+      Q_EMIT battleOutcomeContinued(playerWon, std::uint32_t(session_->tick()));
+      return advanced;
     }
   }
   if (advanced && replay_.isRecording())
@@ -712,6 +734,35 @@ PureNativeMissionOutcomeCarryover PureNativeBattleWindow::missionOutcomeCarryove
   return out;
 }
 
+std::vector<PureNativeQuickBattleWizardScore> PureNativeBattleWindow::quickBattleWizardScores() const {
+  std::vector<PureNativeQuickBattleWizardScore> out;
+  if (!session_)
+    return out;
+  const auto &c = session_->committed();
+  if (!c.native.wizards)
+    return out;
+  const auto &qb = c.native.wizards->quickBattleRuntimes;
+  const auto &ctrls = c.native.wizards->controllers;
+  const std::size_t n = std::max(qb.size(), ctrls.size());
+  out.reserve(n);
+  for (std::size_t i = 0u; i < n; ++i) {
+    PureNativeQuickBattleWizardScore s;
+    if (i < qb.size()) {
+      s.kills = qb[i].kills;
+      s.deaths = qb[i].deaths;
+      s.remainingLives = qb[i].remainingLives;
+      s.handicapPct = qb[i].handicapPct;
+      s.score = qb[i].score;
+    }
+    if (i < ctrls.size() && ctrls[i].actor < c.world.creatures.size()) {
+      const auto &a = c.world.creatures[ctrls[i].actor];
+      s.alive = a.ai.active && a.ai.health > 0u;
+    }
+    out.push_back(s);
+  }
+  return out;
+}
+
 unsigned PureNativeBattleWindow::spawnWorldObject(command_session::NativeWorldObject object) {
   if (!session_)
     return 0u;
@@ -860,10 +911,21 @@ encounter::RealmBattleRequest PureNativeBattleWindow::buildStartRealmBattleReque
     req.quickBattleManaSprites = std::min(*options_.quickBattleManaSprites, 50u);
   if (options_.quickBattleArtefacts)
     req.quickBattleArtefacts = std::min(*options_.quickBattleArtefacts, 50u);
+  if (options_.quickBattleHealth)
+    req.quickBattleHealth = std::clamp(*options_.quickBattleHealth, 100u, 800u);
+  if (options_.quickBattleControlLimit)
+    req.quickBattleControlLimit = std::min(*options_.quickBattleControlLimit, 40u);
+  if (options_.quickBattleLives)
+    req.quickBattleLives = std::clamp(*options_.quickBattleLives, 1u, 20u);
+  if (options_.quickBattleGameTime)
+    req.quickBattleGameTime = std::min(*options_.quickBattleGameTime, 240u);
+  if (options_.quickBattleHandicaps)
+    req.quickBattleHandicaps = *options_.quickBattleHandicaps;
+  req.quickBattleNoInitialGuards = options_.quickBattleNoInitialGuards;
   req.sp1Balance = nativeOptions_.sp1Balance;
   const unsigned wizardCount =
       !req.wizards.empty() ? unsigned(req.wizards.size()) : 2u;
-  if (req.initialGuards.empty() && !req.summonRoster.empty()) {
+  if (req.initialGuards.empty() && !req.quickBattleNoInitialGuards && !req.summonRoster.empty()) {
     std::vector<unsigned> guardable;
     guardable.reserve(req.summonRoster.size());
     for (unsigned sp : req.summonRoster)
