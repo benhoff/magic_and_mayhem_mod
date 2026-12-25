@@ -875,7 +875,8 @@ public:
       const encounter::InstalledMissionLoadOptions &options,
       const game::Bytes &checkpointBytes,
       QOpenGLContext *shareContext = nullptr,
-      QOffscreenSurface *externalSurface = nullptr);
+      QOffscreenSurface *externalSurface = nullptr,
+      std::optional<reconstruction::TerrainViewport> viewportOverride = std::nullopt);
 
   const command_session::Continuation &committed() const;
   std::optional<BattleStatus> battle() const;

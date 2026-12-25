@@ -231,6 +231,7 @@ void Reader::creature() {
         skip(28);
         const auto invOff=c.p;
         fixed("42-creature-entries",42*24);
+        const auto b469Off=c.p;
         skip(469);if(c.u8()) (void)animation();
         const auto kind=word();
         skip(4);
@@ -298,6 +299,16 @@ void Reader::creature() {
         rec.owner=persistence_detail::signedWord(c.b,s28Off+20);
         const auto linked=persistence_detail::signedWord(c.b,preOff+15*4);
         rec.summonerId=linked?persistence_detail::signedWord(c.b,preOff+16*4):-1;
+        // Exact Chaos.exe Creature::Save (0x00524df0) status timer offsets:
+        rec.mitigation90=persistence_detail::word(c.b,preOff+116u);
+        rec.status744=persistence_detail::word(c.b,b469Off+381u);
+        rec.status748=persistence_detail::word(c.b,b469Off+385u);
+        rec.status74c=persistence_detail::word(c.b,b469Off+389u);
+        rec.status778=persistence_detail::word(c.b,b469Off+433u);
+        rec.status77c=persistence_detail::word(c.b,b469Off+437u);
+        rec.status780=persistence_detail::word(c.b,b469Off+441u);
+        rec.status78c=persistence_detail::word(c.b,b469Off+453u);
+        rec.status790=persistence_detail::word(c.b,b469Off+457u);
         rec.primaryAnim=primaryAnim;
         rec.secondaryAnim=secondaryAnim;
         for(std::uint32_t slotIdx=0u;slotIdx<42u;++slotIdx) {
@@ -433,6 +444,7 @@ bool encodeSavedWorldCreature(
         putI32(pre, 15u * 4u, 1);
         putI32(pre, 16u * 4u, creature.summonerId);
     }
+    putI32(pre, 116u, static_cast<std::int32_t>(creature.mitigation90));
     if (!writeChecked(pre.data(), pre.size()))
         return false;
 
@@ -490,8 +502,17 @@ bool encodeSavedWorldCreature(
     }
     if (!writeChecked(invBuf.data(), invBuf.size()))
         return false;
-    // 469 bytes + u8(0) + modeKind (+0x7cd) + 4 bytes.
-    if (!writeZeros(469u + 1u))
+    // 469 bytes (including status timers at +381..+460) + u8(0) + modeKind (+0x7cd) + 4 bytes.
+    std::vector<std::uint8_t> b469(469u + 1u, 0u);
+    putI32(b469, 381u, static_cast<std::int32_t>(creature.status744));
+    putI32(b469, 385u, static_cast<std::int32_t>(creature.status748));
+    putI32(b469, 389u, static_cast<std::int32_t>(creature.status74c));
+    putI32(b469, 433u, static_cast<std::int32_t>(creature.status778));
+    putI32(b469, 437u, static_cast<std::int32_t>(creature.status77c));
+    putI32(b469, 441u, static_cast<std::int32_t>(creature.status780));
+    putI32(b469, 453u, static_cast<std::int32_t>(creature.status78c));
+    putI32(b469, 457u, static_cast<std::int32_t>(creature.status790));
+    if (!writeChecked(b469.data(), b469.size()))
         return false;
     if (!writeU32(creature.modeKind))
         return false;

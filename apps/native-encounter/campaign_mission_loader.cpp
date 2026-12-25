@@ -473,6 +473,30 @@ void applySavedActorPlacementAndCommand(
   if (chosenSlot < c.native.animation.size())
     c.native.animation[chosenSlot] = {};
   commands.reset(actor);
+  // Restore active PE32 status buffs/timers (Iron Skin mitigation90, burn, Haste, Sloth,
+  // Lure/gold-outline, Lucifer's Farewell) decoded from Creature::Save (0x00524df0).
+  if (chosenSlot < c.execution.size() && sc.mitigation90 > 0u) {
+    c.execution[chosenSlot].mitigation90 = std::min(sc.mitigation90, 2000u);
+    c.execution[chosenSlot].dirtyValue = 1;
+  }
+  if (chosenSlot < c.maintenance.size()) {
+    auto &maint = c.maintenance[chosenSlot];
+    if (sc.status744 > 0u) {
+      maint.status744 = std::min(sc.status744, 2000u);
+      maint.status748 = std::min(sc.status748, 200u);
+      maint.status74c = sc.status74c < 8u ? sc.status74c : 0u;
+    }
+    if (sc.status778 > 0u)
+      maint.status778 = std::min(sc.status778, 2000u);
+    if (sc.status77c > 0u)
+      maint.status77c = std::min(sc.status77c, 2000u);
+    if (sc.status780 > 0u)
+      maint.status780 = std::min(sc.status780, 2000u);
+    if (sc.status78c > 0u) {
+      maint.status78c = std::min(sc.status78c, 2000u);
+      maint.status790 = sc.status790;
+    }
+  }
   if (!sc.commands.empty()) {
     const std::size_t cmdIdx = static_cast<std::size_t>(
         std::clamp(sc.activeCommandIndex, 0,
@@ -482,6 +506,10 @@ void applySavedActorPlacementAndCommand(
         clampSavedTileToArena(config, dims, cmd.x, cmd.y, cmd.z);
     actor.destination = cmdArena;
     actor.chosenDestination = cmdArena;
+    // Resume active mid-march move commands (PE32 command type 2 = MOVE) so moving wizards
+    // and creatures continue toward their saved destination rather than freezing at load.
+    if (cmd.type == 2 && !(cmdArena == stand))
+      commands.move(actor, cmdArena);
     ++report.restoredCommands;
   }
   const unsigned dir8 = savedFacingToDir8(sc.facing);
@@ -989,6 +1017,39 @@ void CampaignMissionSession::restoreSavedDoorStates(
   }
   if (!doorStep.terrainDeltas.empty())
     applyDoorTerrainDeltas(doorStep.terrainDeltas);
+
+  // Also restore any remaining non-door mid-battle terrain edits from Map::Save (0x00501a60),
+  // such as collapsed arena walls/ceilings (TerrainEvent = COLLAPSE/DESTRUCTION/CREATION),
+  // bridges, Wall of Stone, Bury, or blast craters.
+  const std::size_t terrainCount = profile_.native.terrain.size();
+  session_.mutate([&](cs::Continuation &c) {
+    if (c.native.cells.size() != expectedCells)
+      return;
+    bool changed = false;
+    for (std::size_t idx = 0u; idx < expectedCells; ++idx) {
+      const auto &mc = savedWorld.mapCells[idx];
+      auto &cell = c.native.cells[idx];
+      if (mc.tileKind == cell.kind)
+        continue;
+      if (mc.tileKind >= terrainCount)
+        continue;
+      cell.kind = mc.tileKind;
+      if (mc.tileKind == 0u) {
+        cell.flags &= static_cast<std::uint16_t>(~0x4000u);
+        if (cell.occupant == 0xffffu && (cell.flags & 0x2000u) == 0u)
+          cell.links |= 0x0080u;
+      } else {
+        if ((mc.flags & 0x4000u) != 0u)
+          cell.flags |= 0x4000u;
+        cell.links &= static_cast<std::uint16_t>(~0x0080u);
+      }
+      changed = true;
+    }
+    if (changed) {
+      ++c.native.cellEpoch;
+      c.native.geometryCache.reset();
+    }
+  });
 }
 
 std::set<std::uint32_t> CampaignMissionSession::restoreSavedEventsAndDiplomacy(
@@ -1122,7 +1183,9 @@ std::set<std::uint32_t> CampaignMissionSession::restoreSavedEventsAndDiplomacy(
         snap.diplomacy.matrix[idxA][idxB] =
             (slotA.friendly[peSlotB] != 0u) ? assets::ArmyRelation::friendly
                                             : assets::ArmyRelation::enemy;
-        snap.diplomacy.visionMatrix[idxA][idxB] =
+        // Exact Chaos.exe 0x004f28aa: ArmyState[sourceOwner].canView[viewerOwner] (+0x20)
+        // means viewerOwner sees through sourceOwner's eyes -> visionMatrix[viewer][viewed].
+        snap.diplomacy.visionMatrix[idxB][idxA] =
             (slotA.canView[peSlotB] != 0u) ? 1u : 0u;
         if (slotA.allianceLocked[peSlotB] != 0u) {
           lockedPairs.emplace_back(snap.diplomacy.armyNames[idxA],

@@ -266,6 +266,15 @@ int main(int argc, char** argv) try {
         orig.aiControlled = false; orig.summonerId = -1;
         orig.primaryAnim = {3u, 11u, 22u, 5u};
         orig.secondaryAnim = {7u, 33u, 44u, 2u};
+        orig.mitigation90 = 240u;
+        orig.status744 = 45u;
+        orig.status748 = 10u;
+        orig.status74c = 2u;
+        orig.status778 = 120u;
+        orig.status77c = 80u;
+        orig.status780 = 60u;
+        orig.status78c = 90u;
+        orig.status790 = 512u;
         orig.inventory = {
             SavedWorldInventoryItem{0u, 51u, 0u, 0u, 0u, 1u, 1u},
             SavedWorldInventoryItem{3u, 19u, 30u, 0u, 0u, 1u, 1u},
@@ -303,6 +312,11 @@ int main(int argc, char** argv) try {
               dec.manaFp8 == orig.manaFp8 && dec.maxMana == orig.maxMana &&
               dec.owner == orig.owner && dec.aiControlled == orig.aiControlled &&
               dec.primaryAnim == orig.primaryAnim && dec.secondaryAnim == orig.secondaryAnim &&
+              dec.mitigation90 == orig.mitigation90 &&
+              dec.status744 == orig.status744 && dec.status748 == orig.status748 &&
+              dec.status74c == orig.status74c && dec.status778 == orig.status778 &&
+              dec.status77c == orig.status77c && dec.status780 == orig.status780 &&
+              dec.status78c == orig.status78c && dec.status790 == orig.status790 &&
               dec.inventory == orig.inventory &&
               dec.modeKind == orig.modeKind && dec.modeEffectRef == orig.modeEffectRef &&
               dec.modeAnim == orig.modeAnim && dec.commands == orig.commands &&

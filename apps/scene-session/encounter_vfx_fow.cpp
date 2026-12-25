@@ -643,13 +643,13 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
             break;
           if (e.spell == 58u && !ex.trailCells.empty()) {
             const auto [rim, _fill] = hazardColors(e.spell);
-            const std::size_t lightCap = std::min<std::size_t>(ex.trailCells.size(), 8u);
+            const std::size_t lightCap = std::min<std::size_t>(ex.trailCells.size(), 3u);
             for (std::size_t ti = 0u; ti < lightCap; ++ti) {
               const auto &tc = ex.trailCells[ti];
               if (!allowEffectCell(tc.x, tc.y))
                 continue;
               const auto [cx, cy] = projectCell(tc);
-              pushLight(cx, cy, resolveRadius(fxaId, 52), rim, 64u);
+              pushLight(cx, cy, resolveRadius(fxaId, 36), rim, 28u);
             }
             break;
           }

@@ -5,6 +5,8 @@
 // parameters (viewLeft/Top/Right/Bottom, view, column, row, tileZ, offX/Y/Z,
 // cutLevel, cutMode), saving lossless PNG frames + actor/VFX metadata JSON for
 // camera-locked side-by-side comparison against live Wine Chaos.exe screenshots.
+#include "../../assets/persistence.hpp"
+#include "../../assets/save_world.hpp"
 #include "../native-encounter/campaign_mission.hpp"
 #include "../scene-session/encounter_scene.hpp"
 #include "../../reconstruction/rendering/terrain_camera.hpp"
@@ -23,6 +25,7 @@
 #include <vector>
 
 namespace fs = std::filesystem;
+namespace assets = mnm::assets;
 namespace cs = mnm::command_session;
 namespace enc = mnm::encounter;
 namespace game = mnm::game;
@@ -65,6 +68,20 @@ std::string readTextFile(const fs::path &p) {
   std::ostringstream ss;
   ss << f.rdbuf();
   return ss.str();
+}
+
+game::Bytes readWholeFile(const fs::path &p) {
+  std::ifstream f(p, std::ios::binary | std::ios::ate);
+  if (!f)
+    throw std::runtime_error("Cannot open binary file: " + p.string());
+  const auto sz = f.tellg();
+  if (sz < 0)
+    throw std::runtime_error("Cannot size binary file: " + p.string());
+  f.seekg(0, std::ios::beg);
+  game::Bytes out(static_cast<std::size_t>(sz));
+  if (sz > 0)
+    f.read(reinterpret_cast<char *>(out.data()), sz);
+  return out;
 }
 
 std::vector<ScriptCmd> loadCommandFile(const fs::path &path) {
@@ -150,14 +167,45 @@ std::optional<unsigned> resolveActiveSlotIn(const cs::Continuation &c, int logic
   return std::nullopt;
 }
 
-void writeCaptureMetadata(const fs::path &jsonPath,
-                          const CaptureSpec &sp,
-                          const scene::EncounterScene &sc,
-                          unsigned autoCutLevel,
-                          const std::string &pngPath) {
+void writeCaptureMetadata(
+    const fs::path &jsonPath,
+    const CaptureSpec &sp,
+    const scene::EncounterScene &sc,
+    unsigned autoCutLevel,
+    const std::string &pngPath,
+    const std::optional<enc::CampaignMissionSession::OriginalBattleImportReport> &savReport) {
   const auto &c = sc.committed();
   const auto &cam = sc.scene().camera();
   const auto &stats = sc.lastVfxStats();
+  const auto *mission = sc.missionSession();
+  unsigned livingCount = 0u;
+  unsigned activeWorldObjects = 0u;
+  for (const auto &cr : c.world.creatures)
+    if (cr.ai.active && cr.ai.health > 0u)
+      ++livingCount;
+  for (const auto &obj : c.native.worldObjects)
+    if (obj.active)
+      ++activeWorldObjects;
+  unsigned openPortals = 0u;
+  unsigned openDoors = 0u;
+  if (mission) {
+    for (const auto &p : mission->portals())
+      if (p.open)
+        ++openPortals;
+    for (const auto &d : mission->doors().doors())
+      if (d.state == game::DoorState::open || d.state == game::DoorState::opening)
+        ++openDoors;
+  }
+  bool playerActive = !c.world.creatures.empty() && c.world.creatures[0].ai.active;
+  unsigned playerHp = playerActive ? c.world.creatures[0].ai.health : 0u;
+  unsigned playerMaxHp = savReport ? static_cast<unsigned>(std::max(0, savReport->playerMaxHealth)) : playerHp;
+  unsigned playerManaFp8 = 0u;
+  unsigned playerMaxMana = 0u;
+  if (c.native.wizards && !c.native.wizards->controllers.empty() &&
+      !c.native.wizards->admission.resource.empty()) {
+    playerManaFp8 = c.native.wizards->admission.resource[0];
+    playerMaxMana = c.native.wizards->controllers[0].maximumMana;
+  }
   std::ofstream out(jsonPath);
   out << "{\n"
       << "  \"tag\": " << sp.tag << ",\n"
@@ -166,7 +214,32 @@ void writeCaptureMetadata(const fs::path &jsonPath,
       << "  \"viewportPng\": \"" << pngPath << "\",\n"
       << "  \"autoCutLevel\": " << autoCutLevel << ",\n"
       << "  \"appliedCutLevel\": " << cam.cutLevel << ",\n"
-      << "  \"appliedCamera\": {\n"
+      << "  \"worldState\": {\n"
+      << "    \"livingCount\": " << livingCount << ",\n"
+      << "    \"openDoors\": " << openDoors << ",\n"
+      << "    \"openPortals\": " << openPortals << ",\n"
+      << "    \"activeWorldObjects\": " << activeWorldObjects << ",\n"
+      << "    \"playerActive\": " << (playerActive ? "true" : "false") << ",\n"
+      << "    \"playerHp\": " << playerHp << ",\n"
+      << "    \"playerMaxHp\": " << playerMaxHp << ",\n"
+      << "    \"playerManaFp8\": " << playerManaFp8 << ",\n"
+      << "    \"playerMaxMana\": " << playerMaxMana << "\n"
+      << "  },\n";
+  if (savReport) {
+    out << "  \"savImport\": {\n"
+        << "    \"restoredWizards\": " << savReport->restoredWizards << ",\n"
+        << "    \"restoredCreatures\": " << savReport->restoredCreatures << ",\n"
+        << "    \"skippedUnplacedCreatures\": " << savReport->skippedUnplacedCreatures << ",\n"
+        << "    \"restoredWorldObjects\": " << savReport->restoredWorldObjects << ",\n"
+        << "    \"restoredOpenDoors\": " << savReport->restoredOpenDoors << ",\n"
+        << "    \"restoredPortals\": " << savReport->restoredPortals << ",\n"
+        << "    \"restoredDiplomacyPairs\": " << savReport->restoredDiplomacyPairs << ",\n"
+        << "    \"restoredCompletedEvents\": " << savReport->restoredCompletedEvents << ",\n"
+        << "    \"playerHealth\": " << savReport->playerHealth << ",\n"
+        << "    \"playerMaxHealth\": " << savReport->playerMaxHealth << "\n"
+        << "  },\n";
+  }
+  out << "  \"appliedCamera\": {\n"
       << "    \"viewLeft\": " << cam.f11 << ", \"viewTop\": " << cam.f15 << ",\n"
       << "    \"viewW\": " << cam.f51 << ", \"viewH\": " << cam.f55 << ",\n"
       << "    \"view\": " << cam.view << ", \"column\": " << cam.column << ", \"row\": " << cam.row << ",\n"
@@ -226,6 +299,12 @@ int main(int argc, char **argv) try {
   fs::path commandsPath;
   fs::path capturesPath;
   fs::path outDir;
+  fs::path savPath;
+  unsigned savBaseTick = 0u;
+  bool explicitRealm = false;
+  bool explicitRegion = false;
+  bool explicitDifficulty = false;
+  bool explicitSeed = false;
   std::optional<std::string> scriptOverridePath;
   std::optional<std::string> playerWzdPath;
   bool autoCutLevel = false;
@@ -241,14 +320,16 @@ int main(int argc, char **argv) try {
       return argv[++i];
     };
     if (arg == "--install") install = needVal("--install");
-    else if (arg == "--realm") realm = needVal("--realm");
-    else if (arg == "--region") regionId = std::stoi(needVal("--region"));
-    else if (arg == "--difficulty") difficulty = std::stoi(needVal("--difficulty"));
-    else if (arg == "--seed") seed = static_cast<unsigned>(std::stoul(needVal("--seed")));
+    else if (arg == "--realm") { realm = needVal("--realm"); explicitRealm = true; }
+    else if (arg == "--region") { regionId = std::stoi(needVal("--region")); explicitRegion = true; }
+    else if (arg == "--difficulty") { difficulty = std::stoi(needVal("--difficulty")); explicitDifficulty = true; }
+    else if (arg == "--seed") { seed = static_cast<unsigned>(std::stoul(needVal("--seed"))); explicitSeed = true; }
     else if (arg == "--command-delay") commandDelayTicks = static_cast<unsigned>(std::stoul(needVal("--command-delay")));
     else if (arg == "--commands") commandsPath = needVal("--commands");
     else if (arg == "--captures-file") capturesPath = needVal("--captures-file");
     else if (arg == "--out-dir") outDir = needVal("--out-dir");
+    else if (arg == "--sav") savPath = needVal("--sav");
+    else if (arg == "--sav-base-tick") savBaseTick = static_cast<unsigned>(std::stoul(needVal("--sav-base-tick")));
     else if (arg == "--script-override") scriptOverridePath = needVal("--script-override");
     else if (arg == "--player-wzd") playerWzdPath = needVal("--player-wzd");
     else if (arg == "--auto-cut-level") autoCutLevel = true;
@@ -270,7 +351,7 @@ int main(int argc, char **argv) try {
   if (!commandsPath.empty())
     cmds = loadCommandFile(commandsPath);
 
-  unsigned maxTick = 1u;
+  unsigned maxTick = savBaseTick;
   for (const auto &sp : captures)
     maxTick = std::max(maxTick, sp.renderedTick);
 
@@ -304,8 +385,65 @@ int main(int argc, char **argv) try {
       captures.front().viewBottom,
   };
 
-  auto scenePtr = scene::EncounterScene::createMissionUnique(
-      install, opts, nullptr, nullptr, vpOverride);
+  std::optional<enc::CampaignMissionSession::OriginalBattleImportReport> savImportReport;
+  std::unique_ptr<scene::EncounterScene> scenePtr;
+  if (!savPath.empty()) {
+    const auto rawSav = readWholeFile(savPath);
+    game::Bytes plainSav;
+    auto packedNoCd = assets::decodePackedContainer(
+        rawSav, assets::PersistenceLimits{}, assets::ContainerTransform::noCdSave);
+    if (std::holds_alternative<assets::PackedContainer>(packedNoCd)) {
+      plainSav = std::move(std::get<assets::PackedContainer>(packedNoCd).decoded);
+    } else {
+      auto packedCfg = assets::decodePackedContainer(
+          rawSav, assets::PersistenceLimits{}, assets::ContainerTransform::cfgBytes);
+      if (std::holds_alternative<assets::PackedContainer>(packedCfg)) {
+        plainSav = std::move(std::get<assets::PackedContainer>(packedCfg).decoded);
+      } else {
+        plainSav = rawSav;
+      }
+    }
+    auto savedGameRes = assets::decodeSavedGame(plainSav);
+    if (const auto *err = std::get_if<assets::PersistenceError>(&savedGameRes))
+      throw std::runtime_error("decodeSavedGame failed: " + err->detail);
+    const auto &savedGame = std::get<assets::SavedGame>(savedGameRes);
+
+    assets::SavedCampaignOptions campOpts;
+    campOpts.requireSpellboxConsistency = false;
+    auto campRes = assets::decodeSavedCampaign(savedGame, campOpts);
+    if (const auto *err = std::get_if<assets::PersistenceError>(&campRes))
+      throw std::runtime_error("decodeSavedCampaign failed: " + err->detail);
+    auto savedCampaign = std::get<assets::SavedCampaignProgress>(campRes);
+
+    auto worldRes = assets::decodeSavedWorld(savedGame);
+    if (const auto *err = std::get_if<assets::PersistenceError>(&worldRes))
+      throw std::runtime_error("decodeSavedWorld failed: " + err->detail);
+    const auto &savedWorld = std::get<assets::SavedWorld>(worldRes);
+
+    if (explicitRealm)
+      savedCampaign.realmName = realm;
+    if (explicitRegion)
+      savedCampaign.activeBattleRegionId = static_cast<std::uint32_t>(regionId);
+    if (explicitDifficulty)
+      savedCampaign.difficulty = static_cast<std::uint32_t>(std::clamp(difficulty, 0, 3));
+    if (explicitSeed)
+      savedCampaign.activeBattlePrngSeed = seed;
+
+    enc::CampaignMissionSession::OriginalBattleImportReport report;
+    const auto cpBytes = enc::importOriginalBattleCheckpoint(
+        install, savedCampaign, savedWorld, opts, &report);
+    opts.realm = report.realm;
+    opts.regionId = report.regionId;
+    opts.difficulty = static_cast<std::int32_t>(std::clamp(savedCampaign.difficulty, 0u, 3u));
+    opts.seed = report.prngSeed ? report.prngSeed : 17u;
+    opts.regionSeed = opts.seed;
+    savImportReport = report;
+    scenePtr = scene::EncounterScene::openMissionFromBytes(
+        install, opts, cpBytes, nullptr, nullptr, vpOverride);
+  } else {
+    scenePtr = scene::EncounterScene::createMissionUnique(
+        install, opts, nullptr, nullptr, vpOverride);
+  }
   auto &sc = *scenePtr;
   auto *mission = sc.missionSession();
   if (!mission)
@@ -355,12 +493,16 @@ int main(int argc, char **argv) try {
       const fs::path jsonPath = outDir / ("native_" + std::to_string(sp.tag) + ".json");
       if (!cropped.save(QString::fromStdString(pngPath.string())))
         throw std::runtime_error("Failed to save " + pngPath.string());
-      writeCaptureMetadata(jsonPath, sp, sc, autoCut, pngPath.string());
+      writeCaptureMetadata(jsonPath, sp, sc, autoCut, pngPath.string(), savImportReport);
       sc.setLockRoofCutLevel(false);
     }
   };
 
-  for (unsigned t = 1u; t <= maxTick; ++t) {
+  if (!savPath.empty())
+    doCaptureIfDue(savBaseTick);
+
+  const unsigned startLoopTick = savPath.empty() ? 1u : (savBaseTick + 1u);
+  for (unsigned t = startLoopTick; t <= maxTick; ++t) {
     // Capture live actor positions on original stop tick for command-delay alignment.
     for (std::size_t ci = 0; ci < cmds.size(); ++ci) {
       if (cmds[ci].kind == "stop" && cmds[ci].tick == t && !cmds[ci].args.empty()) {
@@ -560,6 +702,29 @@ int main(int argc, char **argv) try {
             }
             if (cmd.args[2] >= 0) {
               intent.target = makeHandle(cmd.args[2]);
+            } else if (cmd.args[2] == -2) {
+              // Nearest living hostile creature to caster (mirrors MnmOracle -2 shorthand).
+              int bestD2 = 0x7fffffff;
+              std::optional<unsigned> bestSlot;
+              for (unsigned s = 0u; s < c.world.creatures.size(); ++s) {
+                const auto &cr = c.world.creatures[s];
+                if (!cr.ai.active || cr.ai.health == 0u || cr.ai.owner == 0 || cr.ai.type == 27u)
+                  continue;
+                if (s >= c.generations.size() || c.generations[s] == 0u)
+                  continue;
+                const int dx = cr.ai.position.x - srcPos.x;
+                const int dy = cr.ai.position.y - srcPos.y;
+                const int d2 = dx * dx + dy * dy;
+                if (d2 < bestD2) {
+                  bestD2 = d2;
+                  bestSlot = s;
+                }
+              }
+              if (bestSlot) {
+                intent.target = game::Handle{*bestSlot, c.generations[*bestSlot]};
+                const auto &tp = c.world.creatures[*bestSlot].ai.position;
+                intent.position = {tp.x, tp.y, tp.z};
+              }
             }
             mission->command(intent);
           }
@@ -588,7 +753,7 @@ int main(int argc, char **argv) try {
     }
 
     sc.step();
-    doCaptureIfDue(sc.committed().native.tick);
+    doCaptureIfDue(savPath.empty() ? sc.committed().native.tick : t);
   }
 
   for (const auto &sp : captures) {

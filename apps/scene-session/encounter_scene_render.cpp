@@ -43,9 +43,16 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
     }
   };
 
+  // Exact Chaos.exe 0x004f287b..0x004f28b2 (LightMap::UpdateCreatureFow):
+  // another army shares FOW vision with localPlayer (0) iff BOTH friendly (+0x18)
+  // and sharedVision/canView (+0x20, ownerVisibility->sharing[sourceOwner][0]) are set.
   const auto isAlliedToLocal = [&](int owner) -> bool {
     if (owner == 0)
       return true;
+    if (owner >= 0 && owner < 8 && c.native.ownerVisibility) {
+      return c.world.relation[static_cast<std::size_t>(owner)][0] != 0 &&
+             c.native.ownerVisibility->sharing[static_cast<std::size_t>(owner)][0] != 0;
+    }
     if (encounterProfile_ && !encounterProfile_->wizardTeams.empty() &&
         owner >= 0 && std::size_t(owner) < encounterProfile_->wizardTeams.size()) {
       return encounterProfile_->wizardTeams[std::size_t(owner)] ==
@@ -303,9 +310,11 @@ void EncounterScene::redraw(SceneFramePlan next,
     envCfg.enableWeatherVfx = true;
     envCfg.waterLevel = encounterProfile_ ? encounterProfile_->waterLevel : 0u;
     envCfg.weather = activeWeather();
+    envCfg.waterStyle.shimmerHighlight = render::Rgb8{76, 102, 118};
+    envCfg.waterStyle.causticTint = render::Rgb8{36, 62, 82};
     envCfg.waterStyle.shimmerMode = render::CompositeMode::additive;
     envCfg.waterStyle.enableShoreFoam = false;
-    envCfg.waterStyle.shimmerDensity = 0.45f;
+    envCfg.waterStyle.shimmerDensity = 0.22f;
     envCfg.terrainCatalog = profile_ ? &profile_->terrain : nullptr;
   }
   const auto &cam = scene_->camera();

@@ -49,6 +49,10 @@ class VisualSceneSpec:
     tag_labels: dict[int, str]
     timeout_s: int = 120
     auto_dismiss_dialogue: bool = True
+    sav_mode: bool = False
+    min_restored_wizards: int = 1
+    min_restored_doors: int = 0
+    min_restored_portals: int = 0
 
 
 SCENE_SPECS: tuple[VisualSceneSpec, ...] = (
@@ -156,9 +160,204 @@ SCENE_SPECS: tuple[VisualSceneSpec, ...] = (
     ),
 )
 
+# End-to-End Mid-Battle .sav + Camera-Locked Visual Diff Sweep across Celtic, Greek, and Medieval.
+# Each scene plays forward in live Wine Chaos.exe (opening doors, flipping diplomacy, casting spells,
+# marching across water/bridges/castles), writes an authentic encrypted retail mid-battle .sav, and
+# captures camera-locked frames right after save and after subsequent gameplay commands. Pure Native
+# imports that exact retail .sav via importOriginalBattleCheckpoint -> EncounterScene::openMissionFromBytes
+# and renders camera-locked frames for pixel + semantic parity comparison.
+MIDBATTLE_SAV_SCENE_SPECS: tuple[VisualSceneSpec, ...] = (
+    VisualSceneSpec(
+        name="sav_celtic1_ambush_bridge",
+        title="Celtic 1 — Forest of Pain Mid-Battle .sav (Boss Active + Ambush/Bridge + View Rot)",
+        realm="Celtic",
+        region_id=1,
+        difficulty=3,
+        seed=101,
+        stop_tick=180,
+        timeout_s=180,
+        sav_mode=True,
+        min_restored_wizards=2,
+        command_script="\n".join([
+            "reseed 1 101",
+            "cast 24 71 0 -2 -1 -1 -1 -1 -1 -1",
+            "cast 38 1 0 -1 -1 -1 -1 -1 1 0",
+            "move 56 0 23 57 6",
+            "move 98 0 30 52 4",
+            "save 130 0 8",
+            "capture 144 1",
+            "cast 148 41 0 0 -1 -1 -1 -1 -1 -1",
+            "cast 156 1 0 -1 -1 -1 -1 -1 0 1",
+            "cam 166 -1 -1 -1 1 -1",
+            "capture 174 2",
+        ]) + "\n",
+        tag_labels={
+            1: "t144_post_sav_bridge_ambush",
+            2: "t174_post_sav_cast_rot90",
+        },
+    ),
+    VisualSceneSpec(
+        name="sav_celtic6_marsh_portals",
+        title="Celtic 6 — The Misty Marshes Mid-Battle .sav (Marsh/Water + 4 Portals + Fire VFX)",
+        realm="Celtic",
+        region_id=6,
+        difficulty=1,
+        seed=106,
+        stop_tick=142,
+        timeout_s=180,
+        sav_mode=True,
+        min_restored_wizards=1,
+        command_script="\n".join([
+            "reseed 1 106",
+            "cast 24 1 0 -1 -1 -1 -1 -1 1 0",
+            "move 44 0 53 67 5",
+            "cast 72 71 0 -2 -1 -1 -1 -1 -1 -1",
+            "save 92 0 8",
+            "capture 106 1",
+            "cast 112 58 0 -1 -1 -1 -1 -1 2 0",
+            "cam 126 -1 -1 -1 2 -1",
+            "capture 134 2",
+        ]) + "\n",
+        tag_labels={
+            1: "t106_post_sav_marsh_water",
+            2: "t134_post_sav_fire58_rot180",
+        },
+    ),
+    VisualSceneSpec(
+        name="sav_greek4_delphi_diplomacy",
+        title="Greek 4 — Delphi Mid-Battle .sav (Greek Village/Temple + Doors + Roof Cutaway)",
+        realm="Greek",
+        region_id=4,
+        difficulty=1,
+        seed=204,
+        stop_tick=184,
+        timeout_s=180,
+        sav_mode=True,
+        min_restored_wizards=1,
+        command_script="\n".join([
+            "reseed 1 204",
+            "move 22 0 26 52 9",
+            "move 86 0 26 52 9",
+            "save 132 0 8",
+            "capture 146 1",
+            "cast 152 74 0 0 -1 -1 -1 -1 -1 -1",
+            "cast 162 1 0 -1 -1 -1 -1 -1 0 1",
+            "cam 170 -1 -1 -1 0 8",
+            "capture 178 2",
+        ]) + "\n",
+        tag_labels={
+            1: "t146_post_sav_delphi_village",
+            2: "t178_post_sav_buff_cut8",
+        },
+    ),
+    VisualSceneSpec(
+        name="sav_greek10_attica_door_boss",
+        title="Greek 10 — Attica Mid-Battle .sav (Boss Heracles + Cell Door Collapse + Sky-Ring)",
+        realm="Greek",
+        region_id=10,
+        difficulty=1,
+        seed=210,
+        stop_tick=212,
+        timeout_s=180,
+        sav_mode=True,
+        min_restored_wizards=2,
+        min_restored_doors=1,
+        command_script="\n".join([
+            "reseed 1 210",
+            "cast 28 74 0 0 -1 -1 -1 -1 -1 -1",
+            "cast 42 1 0 -1 -1 -1 -1 -1 -1 0",
+            "move 56 0 70 19 6",
+            "cast 96 71 0 -2 -1 -1 -1 -1 -1 -1",
+            "cast 124 73 0 -2 -1 -1 -1 -1 -1 -1",
+            "save 158 0 10",
+            "capture 174 1",
+            "cast 180 41 0 0 -1 -1 -1 -1 -1 -1",
+            "cam 196 -1 -1 -1 1 -1",
+            "capture 204 2",
+        ]) + "\n",
+        tag_labels={
+            1: "t174_post_sav_door_collapsed",
+            2: "t204_post_sav_combat_rot90",
+        },
+    ),
+    VisualSceneSpec(
+        name="sav_medieval15_anglesey_doors_portal",
+        title="Medieval 15 — Anglesey Mid-Battle .sav (20 Totems + Open Doors + Open Exit Portal)",
+        realm="Medieval",
+        region_id=15,
+        difficulty=1,
+        seed=315,
+        stop_tick=218,
+        timeout_s=180,
+        sav_mode=True,
+        min_restored_wizards=1,
+        min_restored_doors=1,
+        min_restored_portals=1,
+        command_script="\n".join([
+            "reseed 1 315",
+            "move 22 0 49 55 1",
+            "cast 58 74 0 0 -1 -1 -1 -1 -1 -1",
+            "move 84 0 55 49 1",
+            "move 120 0 55 49 1",
+            "save 164 0 8",
+            "capture 178 1",
+            "cast 184 41 0 0 -1 -1 -1 -1 -1 -1",
+            "cam 200 -1 -1 -1 0 10",
+            "capture 210 2",
+        ]) + "\n",
+        tag_labels={
+            1: "t178_post_sav_doors_portal_totems",
+            2: "t210_post_sav_cut10",
+        },
+    ),
+    VisualSceneSpec(
+        name="sav_medieval9_camelot_castle",
+        title="Medieval 9 — Camelot Mid-Battle .sav (Castle Roof Cutaway + Multi-Wizard + Portals)",
+        realm="Medieval",
+        region_id=9,
+        difficulty=1,
+        seed=309,
+        stop_tick=180,
+        timeout_s=180,
+        sav_mode=True,
+        min_restored_wizards=2,
+        command_script="\n".join([
+            "reseed 1 309",
+            "cast 26 1 0 -1 -1 -1 -1 -1 1 0",
+            "cast 42 74 0 0 -1 -1 -1 -1 -1 -1",
+            "move 58 0 16 9 6",
+            "cast 92 71 0 -2 -1 -1 -1 -1 -1 -1",
+            "save 128 0 8",
+            "capture 142 1",
+            "cam 152 -1 -1 -1 0 8",
+            "capture 160 2",
+            "cam 166 -1 -1 -1 1 -1",
+            "capture 174 3",
+        ]) + "\n",
+        tag_labels={
+            1: "t142_post_sav_camelot_roof16",
+            2: "t160_post_sav_camelot_cut8",
+            3: "t174_post_sav_camelot_rot90",
+        },
+    ),
+)
 
-def find_native_capture_binary() -> Path:
+
+def all_scene_specs(suite: str = "all") -> tuple[VisualSceneSpec, ...]:
+    if suite == "fresh":
+        return SCENE_SPECS
+    if suite == "midbattle-sav":
+        return MIDBATTLE_SAV_SCENE_SPECS
+    return SCENE_SPECS + MIDBATTLE_SAV_SCENE_SPECS
+
+
+def find_native_capture_binary(explicit: Path | None = None) -> Path:
+    if explicit is not None:
+        if explicit.is_file():
+            return explicit.resolve()
+        raise FileNotFoundError(f"Specified --native-bin not found: {explicit}")
     candidates = [
+        REPO / "working/build/sav-vdiff/native-visual-parity-capture",
         REPO / "working/build/qt-shell/native-visual-parity-capture",
         oracle_v4.find_main_repo() / "working/build/qt-shell/native-visual-parity-capture",
     ]
@@ -209,12 +408,18 @@ def compute_windowed_ssim_luma(im_a: Image.Image, im_b: Image.Image, block: int 
 
 
 def _in_chaos_hud_region(x: int, y: int, w: int, h: int) -> bool:
-    """True for Chaos.exe's fixed HUD overlay corners (minimap + spellbar/portrait)."""
-    # Top-right minimap diamond + compass button
-    if x >= w - 196 and y < 176:
+    """True for Chaos.exe's fixed HUD overlay corners (minimap, alert portraits, spellbar)."""
+    # Top-left allied/enemy wizard alert portrait badges
+    if x < 62 and y < 240:
         return True
-    # Bottom-right wizard portrait, health/mana orb, and spell slots
-    if x >= w - 420 and y >= h - 168:
+    # Top-right minimap parchment diamond + compass button
+    if x >= w - 236 and y < 176:
+        return True
+    # Right-edge summoned creature/wizard alert icons below minimap
+    if x >= w - 58 and y < 296:
+        return True
+    # Bottom-right wizard portrait, health/mana orb, and full spellbar slots
+    if x >= w - 540 and y >= h - 168:
         return True
     return False
 
@@ -241,7 +446,12 @@ def analyze_frame_pair(
         im_n_world = im_n.copy()
         wdraw = ImageDraw.Draw(im_w_world)
         ndraw = ImageDraw.Draw(im_n_world)
-        for rect in [(w - 196, 0, w, 176), (w - 420, h - 168, w, h)]:
+        for rect in [
+            (0, 0, 62, 240),
+            (w - 236, 0, w, 176),
+            (w - 58, 0, w, 296),
+            (w - 540, h - 168, w, h),
+        ]:
             wdraw.rectangle(rect, fill=(0, 0, 0))
             ndraw.rectangle(rect, fill=(0, 0, 0))
 
@@ -386,16 +596,70 @@ def analyze_frame_pair(
         }
 
 
+def extract_actual_save_tick(trace: dict[str, Any], command_script: str) -> int:
+    for ci in trace.get("commandsInjected", []):
+        if ci.get("kind") == "save":
+            return int(ci["tick"])
+    for raw in command_script.splitlines():
+        parts = raw.split("#", 1)[0].split()
+        if len(parts) >= 2 and parts[0] == "save":
+            return int(parts[1])
+    return 0
+
+
+def evaluate_sav_semantic_checks(
+    spec: VisualSceneSpec,
+    native_meta: dict[str, Any],
+    wine_snap: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    issues: list[str] = []
+    sav = native_meta.get("savImport") or {}
+    ws = native_meta.get("worldState") or {}
+    if spec.sav_mode:
+        if not sav:
+            issues.append("missing savImport report")
+        else:
+            if int(sav.get("skippedUnplacedCreatures", 0)) > 0:
+                issues.append(f"skippedUnplacedCreatures={sav['skippedUnplacedCreatures']}")
+            if int(sav.get("restoredWizards", 0)) < spec.min_restored_wizards:
+                issues.append(
+                    f"restoredWizards={sav.get('restoredWizards', 0)} < {spec.min_restored_wizards}"
+                )
+            if int(sav.get("restoredOpenDoors", 0)) < spec.min_restored_doors:
+                issues.append(
+                    f"restoredOpenDoors={sav.get('restoredOpenDoors', 0)} < {spec.min_restored_doors}"
+                )
+            if int(sav.get("restoredPortals", 0)) < spec.min_restored_portals:
+                issues.append(
+                    f"restoredPortals={sav.get('restoredPortals', 0)} < {spec.min_restored_portals}"
+                )
+        if not ws.get("playerActive", False):
+            issues.append("player wizard inactive after .sav load")
+    wine_living = int(wine_snap["livingCount"]) if wine_snap and "livingCount" in wine_snap else None
+    native_living = int(ws.get("livingCount", 0)) if ws else None
+    return {
+        "ok": len(issues) == 0,
+        "issues": issues,
+        "savImport": sav,
+        "worldState": ws,
+        "wineLivingCount": wine_living,
+        "nativeLivingCount": native_living,
+    }
+
+
 def run_native_captures(
     spec: VisualSceneSpec,
     wine_captures: list[dict[str, Any]],
     scene_dir: Path,
     *,
+    native_bin: Path | None = None,
+    sav_path: Path | None = None,
+    sav_base_tick: int = 0,
     auto_cut_level: bool = False,
     disable_weather: bool = False,
     disable_fow: bool = False,
 ) -> dict[int, dict[str, Any]]:
-    bin_path = find_native_capture_binary()
+    bin_path = find_native_capture_binary(native_bin)
     install_dir = oracle_v4.resolve_media_dir(None, "game-clean")
     cmd_file = scene_dir / "commands.txt"
     cmd_file.write_text(spec.command_script, encoding="ascii")
@@ -452,6 +716,8 @@ def run_native_captures(
         "--out-dir",
         str(scene_dir),
     ]
+    if sav_path is not None:
+        cmd.extend(["--sav", str(sav_path), "--sav-base-tick", str(sav_base_tick)])
     if auto_cut_level:
         cmd.append("--auto-cut-level")
     if disable_weather:
@@ -486,27 +752,33 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("run", "diff"))
     parser.add_argument("--out-dir", type=Path, required=True, help="Output directory for Wine/Native PNGs & triptychs")
+    parser.add_argument("--suite", choices=("fresh", "midbattle-sav", "all"), default="fresh", help="Scene suite to run")
     parser.add_argument("--scene", action="append", default=[], help="Restrict to specific scene name(s)")
+    parser.add_argument("--native-bin", type=Path, default=None, help="Explicit path to native-visual-parity-capture")
     parser.add_argument("--force-wine", action="store_true", help="Re-capture Wine frames even if cached")
     parser.add_argument("--auto-cut-level", action="store_true", help="Do not lock Native cutLevel to Wine's cutLevel")
     parser.add_argument("--disable-weather", action="store_true", help="Disable Native ambient weather particles")
     parser.add_argument("--disable-fow", action="store_true", help="Disable Native FOW overlay for diagnostic isolation")
     args = parser.parse_args(argv)
 
-    selected = [s for s in SCENE_SPECS if not args.scene or s.name in args.scene]
+    pool = all_scene_specs("all" if args.scene else args.suite)
+    selected = [s for s in pool if not args.scene or s.name in args.scene]
     if not selected:
-        parser.error(f"No scenes matched {args.scene}; available: {[s.name for s in SCENE_SPECS]}")
+        parser.error(f"No scenes matched {args.scene}; available: {[s.name for s in all_scene_specs('all')]}")
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    report: dict[str, Any] = {"scenes": []}
+    report: dict[str, Any] = {"suite": args.suite, "scenes": []}
 
     for spec in selected:
         scene_dir = (args.out_dir / spec.name).resolve()
         scene_dir.mkdir(parents=True, exist_ok=True)
         wine_meta_path = scene_dir / "wine_captures.json"
+        sav_meta_path = scene_dir / "wine_sav_meta.json"
+        saves_dir = scene_dir / "saves"
+        sav_meta: dict[str, Any] = {}
 
-        if args.mode == "run" and (args.force_wine or not wine_meta_path.is_file()):
-            print(f"[wine] Capturing {spec.name} ({len(spec.tag_labels)} frames)...", flush=True)
+        if args.mode == "run" and (args.force_wine or not wine_meta_path.is_file() or (spec.sav_mode and not sav_meta_path.is_file())):
+            print(f"[wine] Capturing {spec.name} ({len(spec.tag_labels)} frames, sav_mode={spec.sav_mode})...", flush=True)
             trace = oracle_v4.run_wine_pe32_headless(
                 name=f"vis_{spec.name}",
                 realm=spec.realm,
@@ -518,21 +790,56 @@ def main(argv: list[str] | None = None) -> int:
                 auto_dismiss_dialogue=spec.auto_dismiss_dialogue,
                 command_script=spec.command_script,
                 capture_dir=scene_dir,
+                save_out_dir=saves_dir if spec.sav_mode else None,
             )
             wine_captures = trace.get("visualCaptures", [])
             if not wine_captures:
                 raise RuntimeError(f"[{spec.name}] Wine run produced 0 visual captures")
             wine_meta_path.write_text(json.dumps(wine_captures, indent=2) + "\n", encoding="utf-8")
+            if spec.sav_mode:
+                saved_files = trace.get("savedFiles", [])
+                if not saved_files:
+                    raise RuntimeError(f"[{spec.name}] Wine run produced 0 .sav files")
+                actual_save_tick = extract_actual_save_tick(trace, spec.command_script)
+                sim_snaps_by_tick: dict[str, Any] = {}
+                for snap in trace.get("simSnapshots", []):
+                    t = int(snap.get("tick", 0))
+                    if any(abs(int(c["renderedTick"]) - t) <= 2 for c in wine_captures):
+                        sim_snaps_by_tick[str(t)] = {
+                            "tick": t,
+                            "livingCount": snap.get("livingCount", 0),
+                        }
+                sav_meta = {
+                    "savPath": saved_files[0],
+                    "actualSaveTick": actual_save_tick,
+                    "savedFiles": saved_files,
+                    "simSnapshots": sim_snaps_by_tick,
+                }
+                sav_meta_path.write_text(json.dumps(sav_meta, indent=2) + "\n", encoding="utf-8")
         else:
             if not wine_meta_path.is_file():
                 raise FileNotFoundError(f"Missing cached Wine captures: {wine_meta_path}")
             wine_captures = json.loads(wine_meta_path.read_text(encoding="utf-8"))
+            if spec.sav_mode:
+                if not sav_meta_path.is_file():
+                    raise FileNotFoundError(f"Missing cached Wine .sav metadata: {sav_meta_path}")
+                sav_meta = json.loads(sav_meta_path.read_text(encoding="utf-8"))
 
-        print(f"[native] Rendering {spec.name} ({len(wine_captures)} frames)...", flush=True)
+        sav_path = Path(sav_meta["savPath"]) if spec.sav_mode else None
+        sav_base_tick = int(sav_meta.get("actualSaveTick", 0)) if spec.sav_mode else 0
+        print(
+            f"[native] Rendering {spec.name} ({len(wine_captures)} frames"
+            + (f", sav={sav_path.name}@t{sav_base_tick}" if sav_path else "")
+            + ")...",
+            flush=True,
+        )
         native_map = run_native_captures(
             spec,
             wine_captures,
             scene_dir,
+            native_bin=args.native_bin,
+            sav_path=sav_path,
+            sav_base_tick=sav_base_tick,
             auto_cut_level=args.auto_cut_level,
             disable_weather=args.disable_weather,
             disable_fow=args.disable_fow,
@@ -555,12 +862,22 @@ def main(argv: list[str] | None = None) -> int:
                 camera=cap["camera"],
                 native_meta=native_meta,
             )
+            wine_snap = None
+            if spec.sav_mode:
+                snaps = sav_meta.get("simSnapshots", {})
+                rt = int(cap["renderedTick"])
+                for dt in (0, -1, 1, -2, 2):
+                    if str(rt + dt) in snaps:
+                        wine_snap = snaps[str(rt + dt)]
+                        break
+            sem = evaluate_sav_semantic_checks(spec, native_meta, wine_snap)
             entry = {
                 "tag": tag,
                 "label": label,
                 "renderedTick": cap["renderedTick"],
                 "camera": cap["camera"],
                 "metrics": metrics,
+                "semantic": sem,
             }
             scene_results.append(entry)
             ac = metrics["autoCutComparison"]
@@ -569,17 +886,29 @@ def main(argv: list[str] | None = None) -> int:
                 if ac is not None
                 else ""
             )
+            sem_str = ""
+            if spec.sav_mode:
+                si = sem["savImport"]
+                ws = sem["worldState"]
+                sem_str = (
+                    f" | SAV[{'OK' if sem['ok'] else 'FAIL:' + ','.join(sem['issues'])} "
+                    f"wiz={si.get('restoredWizards',0)} cr={si.get('restoredCreatures',0)} "
+                    f"doors={si.get('restoredOpenDoors',0)} port={si.get('restoredPortals',0)} "
+                    f"obj={si.get('restoredWorldObjects',0)} live(W={sem['wineLivingCount']},N={ws.get('livingCount',0)})]"
+                )
             print(
                 f"  [{tag}] {label:32s} | MAE={metrics['maeRgb']:5.2f} "
                 f"SSIM={metrics['ssim']:.4f} >32px={metrics['pctDiffGt32']:5.1f}% "
                 f"Bias={metrics['colorBiasRgb']} "
                 f"Black(W={metrics['wineBlackFrac']*100:.1f}%,N={metrics['nativeBlackFrac']*100:.1f}%)"
-                f"{ac_str}",
+                f"{ac_str}{sem_str}",
                 flush=True,
             )
         report["scenes"].append({
             "name": spec.name,
             "title": spec.title,
+            "savMode": spec.sav_mode,
+            "savBaseTick": sav_base_tick if spec.sav_mode else None,
             "frames": scene_results,
         })
 

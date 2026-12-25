@@ -295,14 +295,16 @@ std::unique_ptr<EncounterScene> EncounterScene::openMissionFromBytes(
     const encounter::InstalledMissionLoadOptions &options,
     const game::Bytes &checkpointBytes,
     QOpenGLContext *shareContext,
-    QOffscreenSurface *externalSurface) {
+    QOffscreenSurface *externalSurface,
+    std::optional<reconstruction::TerrainViewport> viewportOverride) {
   auto loaded = encounter::loadInstalledCampaignMission(install, options);
   const auto cp = encounter::decodeMissionCheckpoint(checkpointBytes);
   if (!cp.simulationState.campaign.empty() && loaded.profile.bytes != cp.simulationState.campaign)
     loaded.profile = encounter::decodeInputs(cp.simulationState.campaign);
   auto mission = loaded.resume(checkpointBytes);
   return std::unique_ptr<EncounterScene>(new EncounterScene(
-      MissionTag{}, install, std::move(loaded), std::move(mission), shareContext, externalSurface));
+      MissionTag{}, install, std::move(loaded), std::move(mission),
+      shareContext, externalSurface, viewportOverride));
 }
 
 EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,

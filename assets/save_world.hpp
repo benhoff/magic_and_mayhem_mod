@@ -85,6 +85,15 @@ struct SavedWorldCreature {
     std::int32_t owner=0; // esi+0x174 (s28[5]) army slot index 0..7
     bool aiControlled=false; // s28[0] != 0
     std::int32_t summonerId=-1; // pre[16] when pre[15] != 0, else -1
+    std::uint32_t mitigation90=0u; // esi+0x90 (preOff+116): Iron Skin timer
+    std::uint32_t status744=0u; // esi+0x744 (b469+381): on-fire burn timer
+    std::uint32_t status748=0u; // esi+0x748 (b469+385): burn damage per tick
+    std::uint32_t status74c=0u; // esi+0x74c (b469+389): burn owner slot
+    std::uint32_t status778=0u; // esi+0x778 (b469+433): Haste timer
+    std::uint32_t status77c=0u; // esi+0x77c (b469+437): Sloth timer
+    std::uint32_t status780=0u; // esi+0x780 (b469+441): Lure/Gold-outline timer
+    std::uint32_t status78c=0u; // esi+0x78c (b469+453): Lucifer's Farewell timer
+    std::uint32_t status790=0u; // esi+0x790 (b469+457): Lucifer's Farewell next-pulse tick
     SavedWorldAnimRef primaryAnim{};
     SavedWorldAnimRef secondaryAnim{};
     std::vector<SavedWorldInventoryItem> inventory; // active entries from 42*24 inventory array (+0x17c)

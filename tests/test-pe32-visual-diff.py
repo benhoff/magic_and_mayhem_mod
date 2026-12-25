@@ -86,9 +86,56 @@ def test_localized_hotspot_detection_and_triptych() -> None:
         assert trip.size[0] >= 2400 and trip.size[1] >= 600, f"unexpected triptych size: {trip.size}"
 
 
+def test_midbattle_sav_catalog_and_semantic_checks() -> None:
+    specs = vdiff.all_scene_specs("midbattle-sav")
+    assert len(specs) == 6, f"expected 6 midbattle-sav scenes, got {len(specs)}"
+    realms = {s.realm for s in specs}
+    assert realms == {"Celtic", "Greek", "Medieval"}, f"missing realms: {realms}"
+    for s in specs:
+        assert s.sav_mode, f"scene {s.name} must have sav_mode=True"
+        assert "save " in s.command_script and "capture " in s.command_script
+
+    anglesey = [s for s in specs if s.name == "sav_medieval15_anglesey_doors_portal"][0]
+    save_tick = vdiff.extract_actual_save_tick(
+        {"commandsInjected": [{"kind": "save", "tick": 168}]},
+        anglesey.command_script,
+    )
+    assert save_tick == 168
+    fallback_tick = vdiff.extract_actual_save_tick({}, anglesey.command_script)
+    assert fallback_tick == 164
+
+    good_meta = {
+        "savImport": {
+            "restoredWizards": 2,
+            "restoredCreatures": 43,
+            "skippedUnplacedCreatures": 0,
+            "restoredOpenDoors": 1,
+            "restoredPortals": 1,
+            "restoredWorldObjects": 15,
+        },
+        "worldState": {"livingCount": 45, "playerActive": True},
+    }
+    res_ok = vdiff.evaluate_sav_semantic_checks(anglesey, good_meta, {"livingCount": 44})
+    assert res_ok["ok"], f"expected semantic PASS, got {res_ok}"
+
+    bad_meta = {
+        "savImport": {
+            "restoredWizards": 0,
+            "restoredCreatures": 10,
+            "skippedUnplacedCreatures": 2,
+            "restoredOpenDoors": 0,
+            "restoredPortals": 0,
+        },
+        "worldState": {"livingCount": 10, "playerActive": False},
+    }
+    res_bad = vdiff.evaluate_sav_semantic_checks(anglesey, bad_meta, {"livingCount": 44})
+    assert not res_bad["ok"] and len(res_bad["issues"]) == 5
+
+
 def main() -> int:
     test_identical_frames_with_hud_difference()
     test_localized_hotspot_detection_and_triptych()
+    test_midbattle_sav_catalog_and_semantic_checks()
     print("test-pe32-visual-diff: PASS")
     return 0
 
