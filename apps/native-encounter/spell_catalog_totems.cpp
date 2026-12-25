@@ -69,18 +69,29 @@ bool spawnTotemBoltEffect(ZoneTickContext &ctx, unsigned effectType,
                           int payloadAmount) {
   // Scan existing inactive slots ONLY (no reallocation of ctx.s.effects while
   // tickTotemEffect holds a reference to the parent totem).
+  // Exact Chaos.exe 0x0049cdb0 (EffectManager::Alloc): allocate lowest free slot 0..N-1
+  // so slots < effectSlot execute on the next tick and slots > effectSlot on the same tick.
   unsigned freeSlot = UINT32_MAX;
-  for (unsigned j = ctx.effectSlot + 1u; j < ctx.s.effects.size(); ++j) {
-    if (!ctx.s.effects[j].active) {
-      freeSlot = j;
-      break;
-    }
-  }
-  if (freeSlot == UINT32_MAX) {
-    for (unsigned j = 0u; j < ctx.effectSlot && j < ctx.s.effects.size(); ++j) {
+  if (ctx.s.economy.originalRules) {
+    for (unsigned j = 0u; j < ctx.s.effects.size(); ++j) {
       if (!ctx.s.effects[j].active) {
         freeSlot = j;
         break;
+      }
+    }
+  } else {
+    for (unsigned j = ctx.effectSlot + 1u; j < ctx.s.effects.size(); ++j) {
+      if (!ctx.s.effects[j].active) {
+        freeSlot = j;
+        break;
+      }
+    }
+    if (freeSlot == UINT32_MAX) {
+      for (unsigned j = 0u; j < ctx.effectSlot && j < ctx.s.effects.size(); ++j) {
+        if (!ctx.s.effects[j].active) {
+          freeSlot = j;
+          break;
+        }
       }
     }
   }
@@ -99,13 +110,16 @@ bool spawnTotemBoltEffect(ZoneTickContext &ctx, unsigned effectType,
   const int dx = game::pe32TorusSignedDelta(endFine[0], startFine[0], spanFx);
   const int dy = game::pe32TorusSignedDelta(endFine[1], startFine[1], spanFy);
   const double distXY = std::hypot(double(dx), double(dy));
-  // Fast totem bolt horizontal speed (~72 fine units/tick, ~2.25 tiles/tick):
-  // adjacent/close targets (<= 2.25 tiles) arrive in 1 tick while mid/long range
-  // bolts (>= 3 tiles) travel across 2..5 ticks as active ET 0x2a / 0x2e bolts.
-  constexpr double kTotemBoltSpeedFine = 72.0;
+  // Exact Chaos.exe 0x00498a9e..0x00498af9 (ET 0x2e Guardian) and 0x00498b03 (ET 0x2a
+  // Totem of Life): totem lightning bolts strike on their very first update tick (1 tick)
+  // and immediately destroy themselves (no multi-tick flight).
+  constexpr double kTotemBoltSpeedFine = 96.0;
   const unsigned flightTicks =
-      std::max(1u, unsigned(std::ceil(distXY / kTotemBoltSpeedFine)));
-  if (freeSlot == UINT32_MAX || (flightTicks == 1u && freeSlot < ctx.effectSlot))
+      ctx.s.economy.originalRules
+          ? 1u
+          : std::max(1u, unsigned(std::ceil(distXY / kTotemBoltSpeedFine)));
+  if (freeSlot == UINT32_MAX ||
+      (!ctx.s.economy.originalRules && flightTicks == 1u && freeSlot < ctx.effectSlot))
     return false;
 
   auto &bolt = ctx.s.effects[freeSlot];
@@ -176,8 +190,24 @@ void pulseTotemOfLife(ZoneTickContext &ctx) {
   const auto scanBatch =
       game::pe32ComputeGuardianScanBatch(ctx.ex.hopsRemaining, lifeData1);
   ctx.ex.hopsRemaining = scanBatch.nextCursor;
-  const std::size_t scanEnd = std::min<std::size_t>(scanBatch.endSlot, count);
-  for (std::size_t idx = scanBatch.startSlot; idx < scanEnd; ++idx) {
+  std::vector<std::size_t> packed;
+  if (ctx.s.economy.originalRules) {
+    // Compact out dormant pre-allocated wizard placeholder slots (slots 1..W-1)
+    // so rolling scan batches match Chaos.exe's densely packed CreatureManager.
+    packed.reserve(count);
+    for (std::size_t raw = 0u; raw < count; ++raw) {
+      const auto &cr = ctx.c.world.creatures[raw];
+      if (raw > 0u && !cr.ai.active && m::isWizardKind(cr.ai.kind) &&
+          cr.ai.health == 0u && cr.ai.corpseA == 0u && cr.ai.corpseB == 0u) {
+        continue;
+      }
+      packed.push_back(raw);
+    }
+  }
+  const std::size_t logicalCount = ctx.s.economy.originalRules ? packed.size() : count;
+  const std::size_t scanEnd = std::min<std::size_t>(scanBatch.endSlot, logicalCount);
+  for (std::size_t bi = scanBatch.startSlot; bi < scanEnd; ++bi) {
+    const std::size_t idx = ctx.s.economy.originalRules ? packed[bi] : bi;
     auto &a = ctx.c.world.creatures[idx];
     if (!living(a) || !isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner))
       continue;
@@ -247,11 +277,27 @@ void pulseGuardianTotem(ZoneTickContext &ctx) {
   const auto scanBatch =
       game::pe32ComputeGuardianScanBatch(ctx.ex.hopsRemaining, guardianData1);
   ctx.ex.hopsRemaining = scanBatch.nextCursor;
-  const std::size_t scanEnd =
-      std::min<std::size_t>(scanBatch.endSlot, ctx.c.world.creatures.size());
+  std::vector<std::size_t> packed;
+  if (ctx.s.economy.originalRules) {
+    // Compact out dormant pre-allocated wizard placeholder slots (slots 1..W-1)
+    // so rolling scan batches match Chaos.exe's densely packed CreatureManager.
+    packed.reserve(ctx.c.world.creatures.size());
+    for (std::size_t raw = 0u; raw < ctx.c.world.creatures.size(); ++raw) {
+      const auto &cr = ctx.c.world.creatures[raw];
+      if (raw > 0u && !cr.ai.active && m::isWizardKind(cr.ai.kind) &&
+          cr.ai.health == 0u && cr.ai.corpseA == 0u && cr.ai.corpseB == 0u) {
+        continue;
+      }
+      packed.push_back(raw);
+    }
+  }
+  const std::size_t logicalCount =
+      ctx.s.economy.originalRules ? packed.size() : ctx.c.world.creatures.size();
+  const std::size_t scanEnd = std::min<std::size_t>(scanBatch.endSlot, logicalCount);
   m::AutonomousCreature *bestTarget = nullptr;
   int bestDist = 2000; // Exact 0x00490f20 (0x7d0)
-  for (std::size_t idx = scanBatch.startSlot; idx < scanEnd; ++idx) {
+  for (std::size_t bi = scanBatch.startSlot; bi < scanEnd; ++bi) {
+    const std::size_t idx = ctx.s.economy.originalRules ? packed[bi] : bi;
     auto &a = ctx.c.world.creatures[idx];
     if (!living(a) || isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner))
       continue;
@@ -300,9 +346,20 @@ void pulseTotemOfFear(ZoneTickContext &ctx) {
           : ctx.desc.defaultData1;
   const int fearDurationTicks = std::max(1, fearData1 >> 1);
   const int rangeTiles = int(std::max(1u, ctx.ex.radius));
-  std::size_t scanStart = 0u;
-  std::size_t scanEnd = ctx.c.world.creatures.size();
+  std::vector<std::size_t> scanSlots;
   if (ctx.s.economy.originalRules) {
+    // Compact out dormant pre-allocated wizard placeholder slots (slots 1..W-1)
+    // so rolling 5-slot batches match Chaos.exe's densely packed CreatureManager.
+    std::vector<std::size_t> packed;
+    packed.reserve(ctx.c.world.creatures.size());
+    for (std::size_t raw = 0u; raw < ctx.c.world.creatures.size(); ++raw) {
+      const auto &cr = ctx.c.world.creatures[raw];
+      if (raw > 0u && !cr.ai.active && m::isWizardKind(cr.ai.kind) &&
+          cr.ai.health == 0u && cr.ai.corpseA == 0u && cr.ai.corpseB == 0u) {
+        continue;
+      }
+      packed.push_back(raw);
+    }
     const int batchPct =
         (ctx.desc.spellId < ctx.profile.spellCfg.size() &&
          ctx.profile.spellCfg[ctx.desc.spellId].loaded &&
@@ -312,10 +369,15 @@ void pulseTotemOfFear(ZoneTickContext &ctx) {
     const auto batch =
         game::pe32ComputeGuardianScanBatch(ctx.ex.hopsRemaining, batchPct);
     ctx.ex.hopsRemaining = batch.nextCursor;
-    scanStart = batch.startSlot;
-    scanEnd = std::min<std::size_t>(batch.endSlot, ctx.c.world.creatures.size());
+    const std::size_t endIdx = std::min<std::size_t>(batch.endSlot, packed.size());
+    for (std::size_t k = batch.startSlot; k < endIdx; ++k)
+      scanSlots.push_back(packed[k]);
+  } else {
+    scanSlots.resize(ctx.c.world.creatures.size());
+    for (std::size_t k = 0u; k < scanSlots.size(); ++k)
+      scanSlots[k] = k;
   }
-  for (std::size_t idx = scanStart; idx < scanEnd; ++idx) {
+  for (std::size_t idx : scanSlots) {
     auto &a = ctx.c.world.creatures[idx];
     const bool inRange = ctx.s.economy.originalRules
         ? game::pe32CheckTileRange3D(
@@ -360,9 +422,18 @@ void pulseLoreleiTotem(ZoneTickContext &ctx) {
   const unsigned loreleiRadius =
       ctx.s.economy.originalRules ? ctx.ex.radius : (ctx.ex.radius + 3u);
   const int rangeTiles = int(std::max(1u, loreleiRadius));
-  std::size_t scanStart = 0u;
-  std::size_t scanEnd = ctx.c.world.creatures.size();
+  std::vector<std::size_t> scanSlots;
   if (ctx.s.economy.originalRules) {
+    std::vector<std::size_t> packed;
+    packed.reserve(ctx.c.world.creatures.size());
+    for (std::size_t raw = 0u; raw < ctx.c.world.creatures.size(); ++raw) {
+      const auto &cr = ctx.c.world.creatures[raw];
+      if (raw > 0u && !cr.ai.active && m::isWizardKind(cr.ai.kind) &&
+          cr.ai.health == 0u && cr.ai.corpseA == 0u && cr.ai.corpseB == 0u) {
+        continue;
+      }
+      packed.push_back(raw);
+    }
     const int batchPct =
         (ctx.desc.spellId < ctx.profile.spellCfg.size() &&
          ctx.profile.spellCfg[ctx.desc.spellId].loaded &&
@@ -372,10 +443,15 @@ void pulseLoreleiTotem(ZoneTickContext &ctx) {
     const auto batch =
         game::pe32ComputeGuardianScanBatch(ctx.ex.hopsRemaining, batchPct);
     ctx.ex.hopsRemaining = batch.nextCursor;
-    scanStart = batch.startSlot;
-    scanEnd = std::min<std::size_t>(batch.endSlot, ctx.c.world.creatures.size());
+    const std::size_t endIdx = std::min<std::size_t>(batch.endSlot, packed.size());
+    for (std::size_t k = batch.startSlot; k < endIdx; ++k)
+      scanSlots.push_back(packed[k]);
+  } else {
+    scanSlots.resize(ctx.c.world.creatures.size());
+    for (std::size_t k = 0u; k < scanSlots.size(); ++k)
+      scanSlots[k] = k;
   }
-  for (std::size_t idx = scanStart; idx < scanEnd; ++idx) {
+  for (std::size_t idx : scanSlots) {
     auto &a = ctx.c.world.creatures[idx];
     const bool inRange = ctx.s.economy.originalRules
         ? game::pe32CheckTileRange3D(
@@ -474,7 +550,8 @@ void setTotemColumnBlocked(cs::Continuation &c, const Profile &profile,
     if (idx < c.native.cells.size()) {
       auto &cell = c.native.cells[idx];
       if (blocked) {
-        cell.flags |= 0x4000u;
+        // Exact Chaos.exe 0x0048fdd0: totem pillar cells write tile kind & links bit 0x200
+        // without setting cell.flags |= 0x4000 (totem tile voxel masks already block).
         cell.links = static_cast<std::uint16_t>((cell.links & 0xfffcu) | 0x0200u);
         if (spec.valid) {
           const std::uint16_t sliceTile =
@@ -578,7 +655,8 @@ void applyTotemWarmupTileWrite(cs::Continuation &c, const Profile &profile, m::C
       std::size_t(aim.x);
   if (sIdx >= c.native.cells.size())
     return;
-  c.native.cells[sIdx].flags |= 0x4000u;
+  // Exact Chaos.exe 0x0048fdd0 (Effect::TickTotemWarmup): write totem tile ID
+  // and update cell.links (+8: clear bits 0..1, set bit 0x200), NEVER cell.flags |= 0x4000.
   c.native.cells[sIdx].links =
       static_cast<std::uint16_t>((c.native.cells[sIdx].links & 0xfffcu) | 0x0200u);
   if (writtenTileId < profile.native.terrain.size())
@@ -589,20 +667,20 @@ void applyTotemWarmupTileWrite(cs::Continuation &c, const Profile &profile, m::C
 }
 
 // Exact Chaos.exe 0x0048fdd0 Effect::TickTotemWarmup (GAP-1K-11):
-// Step rising totem slices via pe32StepTotemWarmupSlice during warmup;
-// abort if a rising slice is obstructed by a creature or world object,
-// cancel overlapping Fire/Blob, and emit kPe32SoundTotemRise on slice 1.
-// Returns true if the totem was aborted and deactivated.
+// Step rising totem slices 0..pillarHeight-1 via pe32StepTotemWarmupSlice during
+// warmup (tracked by e.placement.parameters[0], leaving ex.hopsRemaining at 0 for
+// post-warmup rolling cursor scans); abort if a rising slice is obstructed by
+// a creature or world object, cancel overlapping Fire/Blob, and emit
+// kPe32SoundTotemRise on slice 1. Returns true if the totem was aborted.
 bool stepTotemWarmup(cs::Continuation &c, const Profile &profile, cs::NativeWizardState &s,
-                     const Pe32SpellDescriptor &desc, cs::NativeWizardEffect &e) {
+                     const Pe32SpellDescriptor &, cs::NativeWizardEffect &e) {
   auto &ex = *e.extended;
   if (ex.appliedCount != 0u || ex.pulseCounter == 0u || !s.economy.originalRules)
     return false;
   const auto spec = game::pe32TotemPillarSpec(e.spell);
   if (!spec.valid)
     return false;
-  const int sliceIdx =
-      int(desc.warmupTicks > ex.pulseCounter ? (desc.warmupTicks - ex.pulseCounter) : 0u);
+  const int sliceIdx = int(e.placement.parameters[0]);
   if (sliceIdx < 0 || sliceIdx >= spec.pillarHeight)
     return false;
 
@@ -649,6 +727,7 @@ bool stepTotemWarmup(cs::Continuation &c, const Profile &profile, cs::NativeWiza
     recordSimulationCue(c, cue);
   }
   applyTotemWarmupTileWrite(c, profile, ex.aim, sliceZ, res.writtenTileId);
+  ++e.placement.parameters[0];
   return false;
 }
 
@@ -678,7 +757,11 @@ void tickTotemEffect(cs::Continuation &c, const Profile &profile,
       // Lorelei (92) step rolling creature batches every tick under originalRules.
       ex.pulseCounter = s.economy.originalRules ? 0u : ex.pulseInterval;
     } else if (ex.appliedCount > beforeApplied) {
-      ex.pulseCounter = ex.pulseInterval;
+      // Exact Chaos.exe 0x00490edf / 0x004912df: pre-decrements cooldown before
+      // checking > 0, so a reload of N waits N ticks (pulseCounter = N - 1).
+      ex.pulseCounter = (s.economy.originalRules && ex.pulseInterval > 0u)
+                            ? (ex.pulseInterval - 1u)
+                            : ex.pulseInterval;
     }
   } else {
     --ex.pulseCounter;

@@ -361,7 +361,8 @@ bool handleHypnoticGaze(TargetedApplyContext &ctx) {
 }
 
 bool handleSubversion(TargetedApplyContext &ctx) {
-  if (!m::isWizardKind(ctx.target.ai.kind) && ctx.target.ai.owner != int(ctx.ex.owner)) {
+  if (!m::isWizardKind(ctx.target.ai.kind) &&
+      (ctx.s.economy.originalRules || ctx.target.ai.owner != int(ctx.ex.owner))) {
     const int mr = targetMagicResist(ctx.c, ctx.profile, ctx.target);
     const int str = ctx.meta.strength > 0 ? ctx.meta.strength : ctx.desc.defaultStrength;
     // Exact Chaos.exe 0x0048bfa1: draws from world simulation PRNG (0x006e1ac8 = c.native.random).
@@ -431,7 +432,9 @@ bool handleUnsummon(TargetedApplyContext &ctx) {
             : (((baseCost * 50u) / 100u) * 256u);
     addWizardMana(ctx.s, ctx.ex.source, refundFp8);
     ctx.maint.status8cd = -1;
-    ctx.ex.remainingTicks = 20u;
+    // Exact Chaos.exe 0x0051e820 -> ColorEffect 8 (PRINTFX_8) 9-tick fade-out:
+    // removes creature 9 ticks after Unsummon impact (remainingTicks 10 -> 1).
+    ctx.ex.remainingTicks = 10u;
   }
   return true;
 }
@@ -460,10 +463,14 @@ bool handleLucifersFarewell(TargetedApplyContext &ctx) {
 bool handleCreatureExplode(TargetedApplyContext &ctx) {
   if (living(ctx.target) && !m::isWizardKind(ctx.target.ai.kind) &&
       ctx.target.ai.owner == int(ctx.ex.owner)) {
-    const int dmg = ctx.meta.damage > 0 ? ctx.meta.damage : ctx.desc.defaultDamage;
+    // Exact Chaos.exe 0x0052018c: SPELL_90 Creature Explode has Damage=0 in spells.cfg
+    // (vanish-only, no AoE blast); only apply defaultDamage outside originalRules.
+    const int dmg = ctx.s.economy.originalRules
+                        ? std::max(0, ctx.meta.damage)
+                        : (ctx.meta.damage > 0 ? ctx.meta.damage : ctx.desc.defaultDamage);
     const int falloff = ctx.meta.strength > 0 ? ctx.meta.strength : 0;
     performCreatureExplosion(ctx.c, ctx.profile, ctx.fx, ctx.ex.source, ctx.ex.target,
-                             std::max(1, dmg), std::max(ctx.desc.defaultRadius, ctx.meta.radius),
+                             dmg, std::max(ctx.desc.defaultRadius, ctx.meta.radius),
                              falloff);
   }
   return true;

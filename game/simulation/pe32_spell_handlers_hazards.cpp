@@ -484,8 +484,21 @@ pe32SampleEffectCircleOffset(std::int32_t radius, std::uint32_t rawPrng) {
     const auto table = pe32BuildEffectCircleSpanTable(radius);
     if (table.totalSpanSum <= 0)
         return {0, 0};
-    const std::int32_t n = static_cast<std::int32_t>(
-        prngMod(rawPrng, static_cast<std::uint32_t>(table.totalSpanSum + 1)));
+    // Exact Chaos.exe 0x00483f80 + 0x00484150 + 0x0048de58/0x0048e07e -> 0x0048eb40:
+    // Each row initializes to (minX=0x7fffffff, maxX=0x80000000), so its first plot
+    // adds (minX - maxX) = -1 (mod 2^32) to [esi+4], yielding pe32Hi = totalSpanSum - nonEmptyRows
+    // (e.g. 86 - 11 = 75 for radius 5). Storm Lightning (0x0048de58) and Meteor Shower
+    // (0x0048e07e) call 0x0048eb40(hi=pe32Hi, lo=1) -> 1 + ((raw & 0x7fffffff) % (pe32Hi - 1)).
+    std::int32_t nonEmptyRows = 0;
+    for (const auto& span : table.rows) {
+        if (!span.empty())
+            ++nonEmptyRows;
+    }
+    const std::int32_t pe32Hi = table.totalSpanSum - nonEmptyRows;
+    if (pe32Hi <= 1)
+        return pe32EffectCircleGetNthCell(table, 0);
+    const std::int32_t n = 1 + static_cast<std::int32_t>(
+        prngMod(rawPrng, static_cast<std::uint32_t>(pe32Hi - 1)));
     return pe32EffectCircleGetNthCell(table, n);
 }
 

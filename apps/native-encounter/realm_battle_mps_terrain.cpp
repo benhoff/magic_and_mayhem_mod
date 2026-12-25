@@ -298,17 +298,22 @@ std::vector<PowerPointCandidate> selectPowerPointsFromMps(
     const int r =
         int((cs::model::nextRandom(mapRng) & 0x7fffffffu) % unsigned(totalWeight));
     ++summary.popRngDraws;
+    // Exact Chaos.exe 0x004f08e0..0x004f092c (Map::DeployPlacesOfPower):
+    // compare r against the static cumulative weight array (picked entries
+    // are marked -1 so r < -1 is false) WITHOUT rebuilding cumulative sums.
     std::size_t picked = optEntries.size();
-    int running = 0;
+    std::size_t lastLive = optEntries.size();
     for (std::size_t i = 0; i < optEntries.size(); ++i) {
       if (optEntries[i].cumWeight < 0)
         continue;
-      running += optEntries[i].cand.chance;
-      if (r < running) {
+      lastLive = i;
+      if (r < optEntries[i].cumWeight) {
         picked = i;
         break;
       }
     }
+    if (picked >= optEntries.size())
+      picked = lastLive;
     if (picked >= optEntries.size())
       break;
     optEntries[picked].cumWeight = -1;

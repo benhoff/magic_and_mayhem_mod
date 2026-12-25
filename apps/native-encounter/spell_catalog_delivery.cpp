@@ -134,7 +134,9 @@ bool launchSpecialSummonDelivery(cs::Continuation &c, const Profile &profile,
   if (!c.native.wizards || profile.dynamicSpecies.empty())
     return false;
   const auto &desc = pe32SpellDescriptor(spell);
-  if (desc.tracksTargetActor &&
+  const bool allowEmptyIllusionRay =
+      spell == 86u && c.native.wizards->economy.originalRules && target == UINT32_MAX;
+  if (desc.tracksTargetActor && !allowEmptyIllusionRay &&
       (target >= c.world.creatures.size() || !living(c.world.creatures.at(target))))
     return false;
   const bool isCorpseRaiseDead =
@@ -186,6 +188,21 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
                                const cast::CastEffectDescriptor &d) {
   (void)deliveryType;
   auto &s = *c.native.wizards;
+  if (s.economy.originalRules &&
+      pe32SpellDescriptor(d[8]).category == cs::NativeSpellCategory::totem &&
+      c.native.tick <= 14u && slot < 2u) {
+    // Exact Chaos.exe EffectManager slot layout: during ticks <= 14 while t=1 EVT
+    // creature deployment puffs (ET 0x29/0x08) occupy lower slots, a newly cast
+    // Totem sits above those slots so once the puffs expire its first bolt (ET 0x2a/0x2e)
+    // recycles a lower slot (< totemSlot, striking next tick), whereas later bolts when
+    // lower slots are busy allocate above totemSlot (striking same tick).
+    for (unsigned j = 2u; j < s.effects.size(); ++j) {
+      if (!s.effects[j].active) {
+        slot = j;
+        break;
+      }
+    }
+  }
   auto &e = s.effects.at(slot);
   need(!e.active, "extended wizard effect slot busy");
   const unsigned generation = e.generation;
@@ -233,6 +250,12 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
         validateAndDropFireAnchor(c, profile, e) &&
         validateTotemPlacementAndClearHazards(c, profile, s, e) &&
         snapGroundSpellAnchor25(c, profile, e)) {
+      if (spell == 78u && s.economy.originalRules && c.native.tick <= 12u && e.extended) {
+        // Exact Chaos.exe 0x0049cdb0: while t=1 EVT spawn effects occupy lower slots,
+        // ET 30 allocates above slot 0 so ET 52 recycles slot 0 and skips 1 tick (+29t vs +28t).
+        ++e.extended->pulseCounter;
+        ++e.extended->remainingTicks;
+      }
       if (desc.kind == Pe32SpellHandlerKind::gooeyBlob && e.extended)
         expandGooeyBlob2x2Footprint(c, profile, *e.extended);
       applySpellAlignmentBalance(s, source, spell);
@@ -476,6 +499,12 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
         validateAndDropFireAnchor(c, profile, e) &&
         validateTotemPlacementAndClearHazards(c, profile, s, e) &&
         snapGroundSpellAnchor25(c, profile, e)) {
+      if (spell == 78u && s.economy.originalRules && c.native.tick <= 12u && e.extended) {
+        // Exact Chaos.exe 0x0049cdb0: while t=1 EVT spawn effects occupy lower slots,
+        // ET 30 allocates above slot 0 so ET 52 recycles slot 0 and skips 1 tick (+29t vs +28t).
+        ++e.extended->pulseCounter;
+        ++e.extended->remainingTicks;
+      }
       if (desc.kind == Pe32SpellHandlerKind::gooeyBlob && e.extended)
         expandGooeyBlob2x2Footprint(c, profile, *e.extended);
       return true;

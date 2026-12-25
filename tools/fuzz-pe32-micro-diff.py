@@ -673,9 +673,9 @@ CreatureType = 10
 # Verified PE32 spell pools grouped by targeting semantics.
 SUMMON_SPELLS: tuple[int, ...] = (1, 2, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 17, 19, 21, 22)
 ENEMY_SPELLS: tuple[int, ...] = (33, 38, 43, 44, 46, 50, 54, 62, 71, 72, 73, 87, 89)
-ALLY_SPELLS: tuple[int, ...] = (41, 42, 43, 60, 74, 79, 80, 82, 85, 86)
+ALLY_SPELLS: tuple[int, ...] = (41, 42, 43, 53, 60, 74, 79, 80, 82, 85, 86, 90)
 SELF_SPELLS: tuple[int, ...] = (78, 83, 84)
-GROUND_SPELLS: tuple[int, ...] = (34, 35, 55, 58, 65, 68, 69, 70, 75, 76, 77, 81, 88, 91, 92)
+GROUND_SPELLS: tuple[int, ...] = (34, 35, 52, 55, 58, 65, 68, 69, 70, 75, 76, 77, 81, 88, 91, 92)
 
 
 @dataclass(frozen=True)
@@ -1017,6 +1017,100 @@ def generate_motif_cases() -> list[FuzzCase]:
                 "move 4 1 14 53 4",
                 _fmt_cast(8, 71, 0, 2, (10, 71, 4), (7, 67, 4)),
                 "use_item 138 0 0",
+            ),
+        ),
+        FuzzCase(
+            name="motif_tangle_vine_fire_super_fireball",
+            arena="spell_combo_lab",
+            seed=1616,
+            ticks=125,
+            commands=(
+                "reseed 1 1616",
+                "attack 4 1 2",
+                # Cast Tangle Vine (35) wall, ignite with Fire (58), then blast terrain & vines with Super Fireball (62).
+                _fmt_cast(6, 35, 0, -1, (10, 71, 4), (8, 67, 4)),
+                _fmt_cast(26, 58, 0, -1, (10, 71, 4), (8, 67, 4)),
+                _fmt_cast(52, 62, 0, 2, (10, 71, 4), (8, 67, 4)),
+                _fmt_cast(86, 41, 0, 1, (10, 71, 4), (7, 67, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_lucifer_unsummon_raise_dead_cycle",
+            arena="skirmish_mixed",
+            seed=1717,
+            ticks=130,
+            commands=(
+                "reseed 1 1717",
+                "attack 4 1 3",
+                "attack 4 2 4",
+                # Arm Lucifer's Farewell (79) on ally Redcap, Unsummon (60) ally Brownie, kill foe with Lightning (72), then Raise Dead (52) & Creature Explode (90).
+                _fmt_cast(6, 79, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(24, 60, 0, 2, (10, 71, 4), (8, 67, 4)),
+                _fmt_cast(44, 72, 0, 3, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(68, 52, 0, -1, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(94, 90, 0, 1, (10, 71, 4), (7, 67, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_totem_trio_storm_meteor_long",
+            arena="undead_necro_clash",
+            seed=1818,
+            ticks=145,
+            commands=(
+                "reseed 1 1818",
+                "attack 4 1 3",
+                "attack 4 2 4",
+                # Place Guardian (70), Totem of Fear (91), Lorelei (92), then Storm Lightning (88) + Meteor Shower (34).
+                _fmt_cast(6, 70, 0, -1, (10, 71, 4), (9, 69, 4)),
+                _fmt_cast(26, 91, 0, -1, (10, 71, 4), (11, 65, 4)),
+                _fmt_cast(46, 92, 0, -1, (10, 71, 4), (8, 67, 4)),
+                _fmt_cast(68, 88, 0, -1, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(96, 34, 0, -1, (10, 71, 4), (12, 64, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_terror_lure_mindbolt_clone_medieval",
+            arena="medieval1_carbonek_castle",
+            seed=1919,
+            ticks=120,
+            commands=(
+                "reseed 1 1919",
+                "attack 4 1 2",
+                # Multi-Z castle terrace: Terror (76) flee + Lure (50) ballistic orb + Mind Bolt (73) + Clone (53) of Hero.
+                _fmt_cast(6, 76, 0, -1, (49, 76, 6), (48, 73, 6)),
+                _fmt_cast(28, 50, 0, 2, (49, 76, 6), (48, 73, 6)),
+                _fmt_cast(50, 73, 0, 3, (49, 76, 6), (49, 73, 6)),
+                _fmt_cast(74, 53, 0, 1, (49, 76, 6), (50, 76, 6)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_greek8_palace_tornado_mist_subversion",
+            arena="greek8_colchis_doors",
+            seed=2020,
+            ticks=135,
+            commands=(
+                "reseed 1 2020",
+                # Door opens at tick 10; cast Magic Mist (77), Tornado (75) on palace stairs, Subversion (54) on Manticore, Teleport (55), and move CellRunner.
+                _fmt_cast(6, 77, 0, -1, (18, 59, 6), (18, 57, 6)),
+                "move 14 1 8 48 7",
+                _fmt_cast(28, 75, 0, -1, (18, 59, 6), (18, 56, 6)),
+                _fmt_cast(56, 54, 0, 2, (18, 59, 6), (19, 59, 6)),
+                _fmt_cast(88, 55, 0, -1, (18, 59, 6), (17, 56, 6)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_long_horizon_expiry_river_bridge",
+            arena="celtic1_river_bridge_hazards",
+            seed=2121,
+            ticks=180,
+            commands=(
+                "reseed 1 2121",
+                # 180-tick horizon: bridge collapses at tick 12 while Gorgon Stare (46) + Levitate (80) + Earthbind (44) + Fire (58) + Disenchant (43) run to expiry.
+                _fmt_cast(6, 46, 0, 3, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(28, 80, 0, 3, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(56, 44, 0, 3, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(84, 58, 0, -1, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(120, 43, 0, 3, (10, 71, 4), (11, 64, 4)),
             ),
         ),
     ]

@@ -159,10 +159,9 @@ void Combat::remove(m::AutonomousCreature &a) {
   if (aux)
     aux->subvertedOwnerBySlot.erase(a.ai.slot);
   // Native fixed-pool lifetime policy retains the identity and dead
-  // descriptor.
-  for (auto &peer : c.world.creatures)
-    if (peer.ai.active && peer.ai.target == int(a.ai.slot))
-      commands->reset(peer);
+  // descriptor. Repair peer target references using exact Chaos.exe 0x0051f8a0
+  // rules (clears target=-1 while preserving mid-cast actions 8/9).
+  repairPeers(a.ai.slot);
 
   // Exact Chaos.exe 0x00506d30 G05 (0x00506e57) & G08 (0x00507022):
   // Non-illusion wizard teardown snapshots local-player inventory, tears down
@@ -475,10 +474,12 @@ std::optional<int> Combat::resolveEffectiveDamageAmount(
     }
   }
   // Exact Chaos.exe 0x005148de..0x0051491b -> 0x00513e40 (Creature::Damage):
-  // Petrified (mode == 1) / Frozen (mode == 2) creatures take ZERO HP damage unless
-  // post-mitigation damage >= SpellDef[46/101].Damage, in which case non-wizard/non-Hermes
-  // targets shatter immediately (lethal damage = current HP).
-  if (c.native.wizards && c.native.wizards->economy.originalRules &&
+  // Petrified (mode == 1) / Frozen (mode == 2) creatures take ZERO HP damage from
+  // defendedDamage (0x00514860) unless post-mitigation damage >= SpellDef[46/101].Damage,
+  // in which case non-wizard/non-Hermes targets shatter immediately. Direct signedHealth
+  // (0x005076f0 — e.g. on-fire DOT, poison DOT, healing) bypasses 0x00514860.
+  if (entry == m::Entry::defendedDamage &&
+      c.native.wizards && c.native.wizards->economy.originalRules &&
       (a.mode == 1u || a.mode == 2u)) {
     if (m::isWizardKind(a.ai.kind) || a.ai.type == 27u)
       return std::nullopt;

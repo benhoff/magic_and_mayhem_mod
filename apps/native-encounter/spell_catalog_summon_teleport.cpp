@@ -592,6 +592,16 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
         return true;
       }
     }
+    // Exact Chaos.exe 0x0048c748..0x0048c74e: when SPELL_52 Raise Dead lands on a
+    // non-graveyard tile (flags_b0 & 4 == 0) with no valid targeted corpse/living
+    // creature and no nearby registered corpse, do not draw PRNG or spawn a random
+    // undead on bare ground.
+    if (s.economy.originalRules && !isGraveyardTile) {
+      const auto &rdMeta = spellMetaFor(s, spell);
+      const unsigned corpseRadius = std::max(8u, rdMeta.radius * 2u);
+      if (!findNearestRegisteredCorpse(c, aim, corpseRadius).has_value())
+        return false;
+    }
   }
   SpecialSummonSelection sel{true, profile.dynamicSpecies.begin()->first, false, 0};
   if (const auto selectFn = specialSummonSelectTable()[kindIdx(desc.kind)]) {

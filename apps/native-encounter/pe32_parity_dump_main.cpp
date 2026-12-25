@@ -936,6 +936,9 @@ int runMicroDiff(const fs::path &install,
   // Chaos.exe's ORACLE_CMD_STOP (opcode-5 move to current cell at submission tick).
   std::vector<std::optional<game::Point>> capturedStopCells(cmds.size());
   std::vector<bool> ifaceEvtExecuted(cmds.size(), false);
+  // Cache initial dormant campaign-wizard slot prefix once initial EVT spawns appear
+  // so later creature deaths/explosions never shift slot-index mapping.
+  std::optional<unsigned> cachedDormantPrefix;
 
   auto ifaceCmdName = [](int cmdId) -> const char * {
     switch (cmdId) {
@@ -992,24 +995,28 @@ int runMicroDiff(const fs::path &install,
         break;
     }
 
-    auto resolveActiveSlotIn = [](const cs::Continuation &c, int requestedSlot)
+    auto resolveActiveSlotIn = [&](const cs::Continuation &c, int requestedSlot)
         -> std::optional<unsigned> {
       if (requestedSlot < 0)
         return std::nullopt;
       const unsigned u = unsigned(requestedSlot);
       // Native reserves leading slots (e.g. 1..3 or 1..4 on multi-wizard regions)
       // for dormant campaign wizards/planner, whereas Chaos.exe allocates deployed
-      // creatures densely starting at slot 1. Skip all contiguous untouched dormant
-      // prefix slots starting at slot 1.
+      // creatures densely starting at slot 1.
       unsigned dormantPrefix = 0u;
       if (u > 0u) {
-        for (unsigned s = 1u; s < c.world.creatures.size(); ++s) {
-          const auto &r = c.world.creatures[s].ai;
-          if (!r.active && r.health == 0 && !r.corpseA && !r.corpseB &&
-              !r.history && !r.recent) {
-            ++dormantPrefix;
-          } else {
-            break;
+        if (cachedDormantPrefix.has_value()) {
+          dormantPrefix = *cachedDormantPrefix;
+        } else {
+          for (unsigned s = 1u; s < c.world.creatures.size(); ++s) {
+            const auto &r = c.world.creatures[s].ai;
+            if (!r.active && r.health == 0 && !r.corpseA && !r.corpseB &&
+                !r.history && !r.recent) {
+              ++dormantPrefix;
+            } else {
+              cachedDormantPrefix = dormantPrefix;
+              break;
+            }
           }
         }
       }
@@ -1017,6 +1024,11 @@ int runMicroDiff(const fs::path &install,
       if (mapped < c.world.creatures.size() && c.world.creatures[mapped].ai.active &&
           mapped < c.generations.size() && c.generations[mapped] != 0u) {
         return mapped;
+      }
+      if (cachedDormantPrefix.has_value()) {
+        // Once the initial dormant prefix is established, mapped is the exact slot
+        // identity for requestedSlot u; do not redirect a dead slot onto a different actor.
+        return std::nullopt;
       }
       if (u < c.world.creatures.size() && c.world.creatures[u].ai.active &&
           u < c.generations.size() && c.generations[u] != 0u) {
@@ -1031,17 +1043,6 @@ int runMicroDiff(const fs::path &install,
         return activeSlots[u];
       return std::nullopt;
     };
-
-    for (std::size_t ci = 0; ci < cmds.size(); ++ci) {
-      const auto &cmd = cmds[ci];
-      if (cmd.kind == "stop" && cmd.tick == t && cmd.args.size() >= 1) {
-        const auto &c = mission.continuation();
-        if (auto slot = resolveActiveSlotIn(c, cmd.args[0])) {
-          const auto &pos = c.world.creatures[*slot].ai.position;
-          capturedStopCells[ci] = game::Point{pos.x, pos.y, pos.z};
-        }
-      }
-    }
 
     // Dispatch scheduled commands for tick t (non-reseed commands shifted by
     // commandDelayTicks to align with Chaos.exe's NetClient turn buffer).
@@ -1313,6 +1314,17 @@ int runMicroDiff(const fs::path &install,
     const auto stepRep = mission.step();
 
     const auto &afterC = mission.continuation();
+    // Exact Chaos.exe oracle_observer.c parity: ORACLE_CMD_STOP runs at end-of-tick t
+    // and captures the actor's post-step cell (cx, cy, cz) for opcode-5 dispatch at t+delay.
+    for (std::size_t ci = 0; ci < cmds.size(); ++ci) {
+      const auto &cmd = cmds[ci];
+      if (cmd.kind == "stop" && cmd.tick == t && cmd.args.size() >= 1) {
+        if (auto slot = resolveActiveSlotIn(afterC, cmd.args[0])) {
+          const auto &pos = afterC.world.creatures[*slot].ai.position;
+          capturedStopCells[ci] = game::Point{pos.x, pos.y, pos.z};
+        }
+      }
+    }
     extractR250Draws(t, "main", beforeMain, afterC.native.random, allDraws);
     if (hasWiz && afterC.native.wizards)
       extractR250Draws(t, "wizard", beforeWiz, afterC.native.wizards->random, allDraws);
@@ -1545,11 +1557,21 @@ int runMicroDiff(const fs::path &install,
                 const std::uint32_t curKind = cur & 0xffffu;
                 const std::uint32_t prevFlags = prev >> 16;
                 const std::uint32_t curFlags = cur >> 16;
-                if ((prevFlags & kAnimTileFlag) != 0u &&
-                    (curFlags & kAnimTileFlag) != 0u && curKind != 0u &&
+                if (curKind != 0u &&
                     (prevFlags & kTrackedTerrainFlags) ==
                         (curFlags & kTrackedTerrainFlags)) {
-                  continue;
+                  if ((prevFlags & kAnimTileFlag) != 0u &&
+                      (curFlags & kAnimTileFlag) != 0u) {
+                    continue;
+                  }
+                  const auto &terrainDefs = mission.profile().native.terrain;
+                  if (prevKind != 0u &&
+                      prevKind < terrainDefs.size() &&
+                      curKind < terrainDefs.size() &&
+                      terrainDefs[prevKind].classification_94 == 16 &&
+                      terrainDefs[curKind].classification_94 == 16) {
+                    continue;
+                  }
                 }
                 if (!firstTerrainDelta) terrainDeltasJson << ",\n";
                 firstTerrainDelta = false;

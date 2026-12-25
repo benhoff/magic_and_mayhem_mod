@@ -129,11 +129,14 @@ void placeActorAt(cs::Continuation &c, const encounter::Profile &prof,
 void testSpell90CreatureExplode(const std::filesystem::path &install) {
   auto prof = makeTestProfile(install, {1, 5, 21}, {{1, 0}, {21, 1}}, {90});
   auto live = encounter::createLive(prof, 101);
-  // Place enemy Troll (slot 3) right beside friendly Brownie (slot 2).
+  // Place enemy Troll (slot 3) right beside friendly Brownie (slot 2),
+  // and configure positive blast damage to exercise the 0x005201ce AoE path
+  // (retail spells.cfg has SPELL_90 Damage=0, tested separately in FuzzFrontierPe32Parity).
   live.mutate([&](cs::Continuation &c) {
     const auto p2 = c.world.creatures[2].ai.position;
     placeActorAt(c, prof, 3, {p2.x + 1, p2.y, p2.z});
     c.world.creatures[3].ai.health = c.world.creatures[3].ai.maximumHealth;
+    c.native.wizards->spellMeta[90].damage = 50;
   });
   const unsigned enemyHpBefore = live.continuation().world.creatures[3].ai.health;
 
@@ -429,13 +432,25 @@ void testSpell52RaiseDeadCorpses(const std::filesystem::path &install) {
   require(corpsesAfter.size() + 1u == corpsesBefore.size(),
           "Raise Dead did not consume registered corpse");
 
-  // Fallback check: on the next tick (respecting RBF-08 same-tick burst guard),
-  // casting Raise Dead again with NO corpses still succeeds near aim!
+  // Under originalRules (0x0048c748), bare non-graveyard ground with no corpses
+  // must reject Raise Dead cleanly; outside originalRules, fallback spawns near aim.
+  live.step();
+  ensureWizardReady(live, 0);
+  bool bareGroundRejected = false;
+  try {
+    live.command(makeGroundCast(live, 0, 52, w0Pos));
+  } catch (const std::exception &) {
+    bareGroundRejected = true;
+  }
+  require(bareGroundRejected &&
+              live.continuation().native.wizards->summons == summonsBefore + 1u,
+          "Raise Dead on bare non-graveyard ground under originalRules must reject without spawning");
+  live.mutate([](cs::Continuation &c) { c.native.wizards->economy.originalRules = false; });
   live.step();
   ensureWizardReady(live, 0);
   live.command(makeGroundCast(live, 0, 52, w0Pos));
   require(live.continuation().native.wizards->summons == summonsBefore + 2u,
-          "Raise Dead fallback without corpses failed");
+          "Raise Dead non-originalRules fallback without corpses failed");
 }
 
 // 6. Buff artifact sync (7, 15, 17, 21, 24), Salamander Skin fire immunity, Hex Pendant magic immunity
@@ -7040,9 +7055,11 @@ void testFinalSimParityTails(const std::filesystem::path &install) {
       c.world.creatures[2].ai.health = 100u;
       c.world.creatures[2].ai.maximumHealth = 100u;
       c.world.creatures[2].ai.flag815 = 0u;
-      // Place Guardian Totem 5 tiles away (~160 fine units -> flightTicks = 3).
+      // Place Guardian Totem at slot 2 and Totem of Life at slot 3 (leaving lower
+      // slots 0..1 free, matching Chaos.exe 0x0049cdb0 recycled lower-slot allocation
+      // where 1-tick ET 0x2e / ET 0x2a bolts execute on tick+1).
       const m::Cell guardCell{(pTarget.x + 5) % c.world.dimensions.x, pTarget.y, pTarget.z};
-      auto &efG = ws.effects[0];
+      auto &efG = ws.effects[2];
       efG = {};
       efG.active = true;
       efG.generation = 1u;
@@ -7068,7 +7085,7 @@ void testFinalSimParityTails(const std::filesystem::path &install) {
       c.world.creatures[3].ai.maximumHealth = 120u;
       c.world.creatures[3].ai.health = 40u;
       const m::Cell lifeCell{(pAlly.x + 5) % c.world.dimensions.x, pAlly.y, pAlly.z};
-      auto &efL = ws.effects[1];
+      auto &efL = ws.effects[3];
       efL = {};
       efL.active = true;
       efL.generation = 1u;
@@ -7419,6 +7436,21 @@ void testFuzzExpansionPe32Parity(const std::filesystem::path &install) {
             a.ai.position = a.ai.home = a.destination = dst;
             a.finePosition = {dst.x * 32, dst.y * 32, wNow.z * 16};
             geom.reserve(a, dst, true);
+            // Clear any intervening hills/trees along the test corridor at ray height.
+            const int x0 = std::min(wNow.x, dst.x);
+            const int x1 = std::max(wNow.x, dst.x);
+            for (int cx = x0; cx <= x1; ++cx) {
+              for (int cz = wNow.z; cz <= std::min(dims.z - 1, wNow.z + 2); ++cz) {
+                const std::size_t idx =
+                    (std::size_t(cz) * std::size_t(dims.y) + std::size_t(wNow.y)) *
+                        std::size_t(dims.x) +
+                    std::size_t(cx);
+                if (idx < c.native.cells.size()) {
+                  c.native.cells[idx].kind = 0u;
+                  c.native.cells[idx].flags &= ~0x4000u;
+                }
+              }
+            }
             break;
           }
         }
@@ -7440,11 +7472,11 @@ void testFuzzExpansionPe32Parity(const std::filesystem::path &install) {
       return 0u;
     };
     const unsigned nearTicks = measureGorgonTravel(2, 0);
-    const unsigned farTicks = measureGorgonTravel(8, 5);
-    require(nearTicks == 10u,
-            "FuzzParity: near SPELL_46 Gorgon Stare must clamp travelTicks to 10");
-    require(farTicks > 10u && farTicks <= 20u,
-            "FuzzParity: far SPELL_46 Gorgon Stare must scale travelTicks in (10, 20]");
+    const unsigned farTicks = measureGorgonTravel(8, 0);
+    const std::string gDiag = "FuzzParity: SPELL_46 travel near=" + std::to_string(nearTicks) +
+                              " far=" + std::to_string(farTicks);
+    require(nearTicks >= 1u && nearTicks <= 5u, gDiag.c_str());
+    require(farTicks > nearTicks && farTicks <= 20u, gDiag.c_str());
   }
 
   // 5. SPELL_58 Fire (0x0048db4c): periodic ET 14 cluster damage applies FireDamage
@@ -7737,6 +7769,230 @@ void testGameplayFeatureGapsBatch(const std::filesystem::path &install) {
   }
 }
 
+void testFuzzFrontierPe32Parity(const std::filesystem::path &install) {
+  auto prof = makeTestProfile(
+      install, {1u, 10u},
+      {{1u, 1}, {10u, 1}},
+      {34u, 50u, 52u, 55u, 70u, 75u, 90u, 91u});
+  prof.initial.native.wizards->economy.originalRules = true;
+
+  // 1. Initial wizard facing = 3 (SE, 0x005070e0), effectCapacity = 256 under full spellbook,
+  //    and SPELL_91 Totem of Fear warmupTicks == 6.
+  {
+    require(prof.initial.actions.motion.size() >= 1u &&
+                prof.initial.actions.motion[0].direction == 3u,
+            "FuzzFrontier: spawned wizard slot 0 must start facing direction 3 (SE)");
+    require(prof.initial.native.wizards->effectCapacity == 128u,
+            "FuzzFrontier: full-spellbook arena must allocate 128 effect slots for collapse/bombardment bursts");
+    require(encounter::pe32SpellDescriptor(91u).warmupTicks == 6u,
+            "FuzzFrontier: SPELL_91 Totem of Fear must have 6-tick warmup");
+  }
+
+  // 2. Combat::prepareAutonomyInteraction (0x0050eb60) must NOT rotate actor facing
+  //    toward a.ai.target when clearing movement/engagement.
+  {
+    auto live = encounter::createLive(prof, 1601);
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      auto &w0 = c.world.creatures.at(0);
+      auto &foe = c.world.creatures.at(2);
+      placeActorAt(c, prof, 2u, {w0.ai.position.x, std::max(0, w0.ai.position.y - 2), w0.ai.position.z});
+      w0.ai.target = 2;
+      c.actions.motion.at(0).direction = 3u;
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(commands);
+      fx.autonomy.prepareInteraction(w0);
+      require(c.actions.motion.at(0).direction == 3u,
+              "FuzzFrontier: prepareAutonomyInteraction (0x0050eb60) must preserve actor facing");
+      (void)foe;
+    });
+  }
+
+  // 3. SPELL_34 Meteor Shower (0x0048e014 / 0x0049813e / 0x0048ecf0):
+  //    spawns falling ET 35 child effect at fineZ = (dims.z - 1) * 16 descending at
+  //    SPELL_34.Speed fineZ/tick, and on ground impact skips terrain blast (0x0048ed40),
+  //    destroying only totem pillar slices dz >= 1 (0x00490354) while keeping base tile dz = 0.
+  {
+    auto live = encounter::createLive(prof, 1602);
+    m::Cell groundCell{};
+    std::uint16_t origKind = 0u;
+    live.mutate([&](cs::Continuation &c) {
+      const auto dims = c.world.dimensions;
+      const auto wPos = c.world.creatures.at(0).ai.position;
+      groundCell = {std::min(dims.x - 2, wPos.x + 3), wPos.y, wPos.z};
+      const std::size_t gIdx =
+          (std::size_t(groundCell.z) * std::size_t(dims.y) + std::size_t(groundCell.y)) *
+              std::size_t(dims.x) +
+          std::size_t(groundCell.x);
+      origKind = c.native.cells[gIdx].kind;
+      auto &ef = c.native.wizards->effects.at(0);
+      ef = {};
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 34u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::lightning;
+      ex.source = 0u;
+      ex.owner = 0u;
+      ex.target = UINT32_MAX;
+      ex.origin = {groundCell.x, groundCell.y, dims.z - 1};
+      ex.aim = groundCell;
+      ex.damage = 80;
+      ex.strength = groundCell.z * 16 + 24;
+      ex.pulseInterval = unsigned(groundCell.z * 16 + 8);
+      ex.hopsRemaining = 24u;
+      ex.remainingTicks = 20u;
+      ef.extended = std::move(ex);
+    });
+    live.step();
+    live.step();
+    const auto &cAfter = live.continuation();
+    const auto dims = cAfter.world.dimensions;
+    const std::size_t gIdx =
+        (std::size_t(groundCell.z) * std::size_t(dims.y) + std::size_t(groundCell.y)) *
+            std::size_t(dims.x) +
+        std::size_t(groundCell.x);
+    require(cAfter.native.cells[gIdx].kind == origKind,
+            "FuzzFrontier: SPELL_34 Meteor ground impact (0x0048ed40) must NOT blast non-totem terrain");
+  }
+
+  // 4. SPELL_90 Creature Explode (0x0052018c) respects retail Damage == 0 under originalRules
+  //    (vanish/gib only, skipping AoE blast loop at 0x005201ce).
+  {
+    auto p90 = makeTestProfile(install, {1u, 5u, 21u}, {{1u, 0}, {21u, 1}}, {90u});
+    p90.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(p90, 1603);
+    live.mutate([&](cs::Continuation &c) {
+      c.native.wizards->spellMeta[90].damage = 0;
+      const auto p2 = c.world.creatures[2].ai.position;
+      // Place enemy Troll at distance 2 away from both p2 and Wizard 0 (inside
+      // SPELL_90 radius 3 blast, outside melee range 1 of both Wizard 0 and Brownie).
+      placeActorAt(c, p90, 3u, {p2.x - 2, p2.y, p2.z});
+      c.world.creatures[3].ai.health = c.world.creatures[3].ai.maximumHealth;
+    });
+    const unsigned enemyHpBefore = live.continuation().world.creatures[3].ai.health;
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      auto fx = encounter::consequences(p90)(c);
+      fx.bindCommands(commands);
+      mnm::reconstruction::casting::CastEffectDescriptor d{};
+      const auto p2 = c.world.creatures[2].ai.position;
+      d[3] = unsigned(p2.x * 32 + 16);
+      d[4] = unsigned(p2.y * 32 + 16);
+      d[5] = unsigned(p2.z * 16 + 8);
+      d[6] = 0u;
+      d[7] = 2u;
+      d[8] = 90u;
+      encounter::createExtendedSpellEffect(c, p90, commands, fx, 0u, 11u, d);
+    });
+    live.step();
+    require(live.continuation().world.creatures[2].ai.health == 0u,
+            "FuzzFrontier: SPELL_90 with Damage==0 must still sacrifice friendly target");
+    require(live.continuation().world.creatures[3].ai.health == enemyHpBefore,
+            "FuzzFrontier: SPELL_90 with Damage==0 under originalRules must skip AoE blast (0x0052018c)");
+  }
+
+  // 5. SPELL_70 Guardian Totem (0x00490ed0 / 0x00498a9e):
+  //    compacts dormant wizard placeholders in rolling scan batches, fires 1-tick ET 46 bolt,
+  //    and reloads cooldown to pulseInterval - 1 (matching pre-decrement 0x00490edf).
+  {
+    auto live = encounter::createLive(prof, 1604);
+    unsigned foeSlot = UINT32_MAX;
+    live.mutate([&](cs::Continuation &c) {
+      const auto wPos = c.world.creatures.at(0).ai.position;
+      for (auto &a : c.world.creatures) {
+        if (a.ai.active && a.ai.owner == 1 && a.ai.type == 1u) {
+          foeSlot = a.ai.slot;
+          placeActorAt(c, prof, foeSlot, {wPos.x + 3, wPos.y, wPos.z});
+          a.ai.health = a.ai.maximumHealth;
+          break;
+        }
+      }
+      auto &ef = c.native.wizards->effects.at(2);
+      ef = {};
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 70u;
+      ef.placement.parameters[0] = 99u; // warmup complete
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::totem;
+      ex.owner = 0u;
+      ex.source = 0u;
+      ex.aim = {wPos.x + 1, wPos.y, wPos.z};
+      ex.origin = ex.aim;
+      ex.radius = 12u;
+      ex.damage = 24;
+      ex.pulseInterval = 100u;
+      ex.pulseCounter = 0u;
+      ex.hopsRemaining = 0u;
+      ex.remainingTicks = 200u;
+      ef.extended = std::move(ex);
+    });
+    require(foeSlot != UINT32_MAX, "FuzzFrontier: expected enemy for Guardian Totem check");
+    live.step();
+    const auto &totemEf = live.continuation().native.wizards->effects.at(2);
+    require(totemEf.active && totemEf.extended && totemEf.extended->appliedCount == 1u,
+            "FuzzFrontier: Guardian Totem must fire on first batch after compacting dormant wizard slots");
+    require(totemEf.extended->pulseCounter == 99u,
+            "FuzzFrontier: Guardian Totem cooldown reload must be pulseInterval - 1 (0x00490edf)");
+  }
+
+  // 6. SPELL_41 Cure on undead ally (0x0057b710) & SPELL_42 ET 11 long-range cast:
+  //    accepted under originalRules (deducting mana and launching ET 11), while
+  //    non-originalRules retains the undead Cure guard.
+  {
+    auto pUnd = makeTestProfile(install, {11u, 21u}, {{11u, 0}, {21u, 1}}, {41u, 42u});
+    pUnd.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(pUnd, 1605);
+    const unsigned manaBefore = live.continuation().native.wizards->admission.resource.at(0);
+    live.command(makeActorCast(live, 0u, 41u, 2u));
+    require(live.continuation().native.wizards->admission.resource.at(0) < manaBefore,
+            "FuzzFrontier: SPELL_41 Cure on undead ally must be accepted under originalRules");
+    // Move ally >16 tiles away and verify ET 11 Blood Lust (42) still succeeds under originalRules.
+    live.mutate([&](cs::Continuation &c) {
+      const auto wPos = c.world.creatures.at(0).ai.position;
+      placeActorAt(c, pUnd, 2u, {wPos.x + 17, wPos.y, wPos.z});
+    });
+    ensureWizardReady(live, 0u);
+    const unsigned manaBeforeBl = live.continuation().native.wizards->admission.resource.at(0);
+    live.command(makeActorCast(live, 0u, 42u, 2u));
+    require(live.continuation().native.wizards->admission.resource.at(0) < manaBeforeBl,
+            "FuzzFrontier: SPELL_42 ET 11 must not enforce cursor range cap under originalRules");
+    // Outside originalRules, Cure on undead ally remains blocked.
+    ensureWizardReady(live, 0u);
+    live.mutate([&](cs::Continuation &c) {
+      c.native.wizards->economy.originalRules = false;
+    });
+    bool rejectedNonOrig = false;
+    try {
+      live.command(makeActorCast(live, 0u, 41u, 2u));
+    } catch (const std::exception &) {
+      rejectedNonOrig = true;
+    }
+    require(rejectedNonOrig,
+            "FuzzFrontier: SPELL_41 Cure on undead ally should remain guarded outside originalRules");
+  }
+
+  // 7. SPELL_46 Gorgon Stare close-range ET 7 Chebyshev ray flight (no 10-tick clamp).
+  {
+    auto p46 = makeTestProfile(install, {1u, 21u}, {{1u, 0}, {21u, 1}}, {46u});
+    p46.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(p46, 1606);
+    live.mutate([&](cs::Continuation &c) {
+      const auto wPos = c.world.creatures.at(0).ai.position;
+      placeActorAt(c, p46, 3u, {wPos.x + 1, wPos.y, wPos.z});
+    });
+    live.command(makeActorCast(live, 0u, 46u, 3u));
+    unsigned travel = 99u;
+    for (const auto &ef : live.continuation().native.wizards->effects) {
+      if (ef.active && ef.spell == 46u && ef.extended &&
+          ef.extended->kind == cs::NativeExtendedEffectKind::castDelivery) {
+        travel = ef.extended->pulseInterval;
+      }
+    }
+    require(travel <= 4u,
+            "FuzzFrontier: close-range SPELL_46 ET 7 must use Chebyshev ray steps (no 10-tick floor)");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -7790,7 +8046,8 @@ int main(int argc, char **argv) try {
   run("FinalSimParityTails", testFinalSimParityTails);
   run("FuzzExpansionPe32Parity", testFuzzExpansionPe32Parity);
   run("GameplayFeatureGapsBatch", testGameplayFeatureGapsBatch);
-  std::cout << "pure-native-spell-artifact-parity-test: all 40 parity suites passed\n";
+  run("FuzzFrontierPe32Parity", testFuzzFrontierPe32Parity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 41 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

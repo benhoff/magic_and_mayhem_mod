@@ -228,43 +228,53 @@ void Combat::checkStepTileFireAndCrush(m::AutonomousCreature &a) {
   const auto d = c.world.dimensions;
   if (d.x <= 0 || d.y <= 0 || d.z <= 0 || p->native.terrain.empty())
     return;
-  const int x = r::normalize_coordinate(a.ai.position.x, d.x);
-  const int y = r::normalize_coordinate(a.ai.position.y, d.y);
   const int z = a.ai.position.z;
   if (z < 0 || z >= d.z)
     return;
-  std::size_t idx = cellIndex(d, {x, y, z});
-  if (idx >= c.native.cells.size())
-    return;
-  std::uint16_t kind = c.native.cells[idx].kind;
-  // 0x0051ab38..0x0051ab72: if cell at (x,y,z) has classification_94 == 16,
-  // probe supporting tile at (x,y,z-1).
-  if (kind < p->native.terrain.size() &&
-      p->native.terrain[kind].classification_94 == 16u && z > 0) {
-    idx = cellIndex(d, {x, y, z - 1});
-    kind = c.native.cells[idx].kind;
-  }
-  if (kind >= p->native.terrain.size())
-    return;
-  std::int32_t morphKind = -1;
-  // TerrainValidityRecord offset +0xc8 lies at unknown_b1[0x17..0x1a] (0xc8 - 0xb1).
-  std::memcpy(&morphKind, p->native.terrain[kind].unknown_b1.data() + 0x17,
-              sizeof(morphKind));
-  if (morphKind < 0 || std::size_t(morphKind) >= p->native.terrain.size() ||
-      std::uint16_t(morphKind) == kind)
-    return;
-  // Exact 0x004eb820: update cell.kind and classification_94 == 16 / kind == 0 flags.
-  auto &cell = c.native.cells[idx];
-  if (p->native.terrain[kind].classification_94 == 16u)
-    cell.flags &= static_cast<std::uint16_t>(~0x0001u);
-  cell.kind = static_cast<std::uint16_t>(morphKind);
-  if (p->native.terrain[std::size_t(morphKind)].classification_94 == 16u)
-    cell.flags |= 0x0001u;
-  else if (morphKind == 0)
-    cell.flags &= static_cast<std::uint16_t>(~0x0003u);
-  ++c.native.cellEpoch;
+  const int w = std::max(1, int(a.width));
+  const bool wrapToroidal = p->navigationSeal.empty();
   cs::NativeCreatureGeometry geometry(c, p->native);
-  geometry.syncEditedCell(idx);
+  for (int oy = 0; oy < w; ++oy) {
+    for (int ox = 0; ox < w; ++ox) {
+      const int x = wrapToroidal ? r::normalize_coordinate(a.ai.position.x + ox, d.x)
+                                 : (a.ai.position.x + ox);
+      const int y = wrapToroidal ? r::normalize_coordinate(a.ai.position.y + oy, d.y)
+                                 : (a.ai.position.y + oy);
+      if (x < 0 || x >= d.x || y < 0 || y >= d.y)
+        continue;
+      std::size_t idx = cellIndex(d, {x, y, z});
+      if (idx >= c.native.cells.size())
+        continue;
+      std::uint16_t kind = c.native.cells[idx].kind;
+      // 0x0051ab38..0x0051ab72: if cell at (x,y,z) has classification_94 == 16,
+      // probe supporting tile at (x,y,z-1).
+      if (kind < p->native.terrain.size() &&
+          p->native.terrain[kind].classification_94 == 16u && z > 0) {
+        idx = cellIndex(d, {x, y, z - 1});
+        kind = c.native.cells[idx].kind;
+      }
+      if (kind >= p->native.terrain.size())
+        continue;
+      std::int32_t morphKind = -1;
+      // TerrainValidityRecord offset +0xc8 lies at unknown_b1[0x17..0x1a] (0xc8 - 0xb1).
+      std::memcpy(&morphKind, p->native.terrain[kind].unknown_b1.data() + 0x17,
+                  sizeof(morphKind));
+      if (morphKind < 0 || std::size_t(morphKind) >= p->native.terrain.size() ||
+          std::uint16_t(morphKind) == kind)
+        continue;
+      // Exact 0x004eb820: update cell.kind and classification_94 == 16 / kind == 0 flags.
+      auto &cell = c.native.cells[idx];
+      if (p->native.terrain[kind].classification_94 == 16u)
+        cell.flags &= static_cast<std::uint16_t>(~0x0001u);
+      cell.kind = static_cast<std::uint16_t>(morphKind);
+      if (p->native.terrain[std::size_t(morphKind)].classification_94 == 16u)
+        cell.flags |= 0x0001u;
+      else if (morphKind == 0)
+        cell.flags &= static_cast<std::uint16_t>(~0x0003u);
+      ++c.native.cellEpoch;
+      geometry.syncEditedCell(idx);
+    }
+  }
 }
 
 bool Combat::hasAdjacentHostileForRenewal(const m::AutonomousCreature &a) {

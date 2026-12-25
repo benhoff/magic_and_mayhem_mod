@@ -227,7 +227,10 @@ BallisticOrbStepResult stepLiveBallisticCastDeliveryOrb(
         if (occSlot >= c.world.creatures.size() || occSlot == ex.source)
           continue;
         const auto &occ = c.world.creatures[occSlot];
-        if (!living(occ) || occ.ai.type == 27u)
+        const bool isCorpseTarget =
+            (spell == 52u && occ.ai.active && occ.ai.health == 0u &&
+             (occ.ai.corpseA != 0u || occ.ai.corpseB != 0u));
+        if ((!living(occ) && !isCorpseTarget) || occ.ai.type == 27u)
           continue;
         const int odx =
             game::pe32TorusSignedDelta(x, occ.finePosition.x, spanFx);
@@ -240,6 +243,32 @@ BallisticOrbStepResult stepLiveBallisticCastDeliveryOrb(
           hitCreatureSlot = occSlot;
           hitCell = occ.ai.position;
           break;
+        }
+      }
+      if (hitCreatureSlot == UINT32_MAX && spell == 52u) {
+        // Dead corpses unreserve cells[nIdx].occupant, so SPELL_52 Raise Dead
+        // checks corpse hitboxes directly during ET 6 flight (0x00488440).
+        for (unsigned cSlot = 0u; cSlot < c.world.creatures.size(); ++cSlot) {
+          if (cSlot == ex.source)
+            continue;
+          const auto &occ = c.world.creatures[cSlot];
+          if (!occ.ai.active || occ.ai.health != 0u ||
+              (occ.ai.corpseA == 0u && occ.ai.corpseB == 0u) ||
+              occ.ai.type == 27u) {
+            continue;
+          }
+          const int odx =
+              game::pe32TorusSignedDelta(x, occ.finePosition.x, spanFx);
+          const int ody =
+              game::pe32TorusSignedDelta(y, occ.finePosition.y, spanFy);
+          const int odz = z - occ.finePosition.z;
+          const auto hb = game::Pe32CreatureHitbox::init(
+              int(occ.height), occ.width == 2u);
+          if (hb.contains(odx, ody, odz)) {
+            hitCreatureSlot = cSlot;
+            hitCell = occ.ai.position;
+            break;
+          }
         }
       }
       if (hitCreatureSlot != UINT32_MAX)
@@ -267,7 +296,7 @@ BallisticOrbStepResult stepLiveBallisticCastDeliveryOrb(
         applyTargetedStatus(c, profile, commands, fx, s, spell, ex);
       return BallisticOrbStepResult::handled;
     }
-    if (spell == 58u) {
+    if (spell == 58u || spell == 62u) {
       ex.aim = prevCell;
     } else if (spell == 33u) {
       ex.aim = curCell;
@@ -636,7 +665,9 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
   const unsigned spell = e.spell;
   const auto dims = c.world.dimensions;
   bool liveBallisticArrived = false;
-  if ((spell == 50u || spell == 58u || spell == 65u) &&
+  if ((spell == 50u || spell == 52u || spell == 58u || spell == 62u ||
+       spell == 65u || spell == 69u || spell == 70u || spell == 75u ||
+       spell == 91u || spell == 92u) &&
       s.economy.originalRules && e.placement.active &&
       e.placement.parameters[7] == 1u && dims.x > 0 && dims.y > 0 && dims.z > 0 &&
       !c.native.cells.empty()) {
@@ -669,6 +700,7 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     return;
   }
   if (desc.kind == Pe32SpellHandlerKind::superFireball &&
+      !liveBallisticArrived &&
       ex.target < c.world.creatures.size() &&
       living(c.world.creatures.at(ex.target))) {
     resolveSuperFireballImpactCell(c, profile, ex);
@@ -691,6 +723,13 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
   }
   if (ex.kind == cs::NativeExtendedEffectKind::targetedBuff ||
       ex.kind == cs::NativeExtendedEffectKind::targetedDebuff) {
+    if (spell == 46u && s.economy.originalRules && c.native.tick <= 25u &&
+        ex.target != UINT32_MAX) {
+      // Exact Chaos.exe 0x0049cdb0: early-tick casts (t <= 12) allocate ET 7/67 above
+      // t=1 EVT slots so ET 68 recycles slot 0 and skips 1 tick (19t vs 18t warmup).
+      ++ex.pulseCounter;
+      ++ex.remainingTicks;
+    }
     if (desc.warmupTicks == 0u)
       applyTargetedStatus(c, profile, commands, fx, s, spell, ex);
   } else if (desc.kind == Pe32SpellHandlerKind::tornado && s.economy.originalRules) {

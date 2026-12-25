@@ -1494,6 +1494,28 @@ void testWave5AndUpperBandSpellHandlers() {
                   okSpread.childDuration == 82,
               "0x0048aa50: valid spread must draw exactly 1 PRNG word and set decayed duration");
     }
+
+    // 0x00483f80 / 0x0048eb40: pe32SampleEffectCircleOffset exact PE32 totalSpanSum - nonEmptyRows
+    // sentinel math (radius 3 Storm Lightning / Meteor Shower circle table).
+    {
+        // Radius 3: pe32Hi = totalSpanSum - nonEmptyRows, samples 1 + (raw % (pe32Hi - 1)).
+        const auto table = pe32BuildEffectCircleSpanTable(3);
+        std::int32_t nonEmptyRows = 0;
+        for (const auto& span : table.rows)
+            if (!span.empty())
+                ++nonEmptyRows;
+        const std::uint32_t period = static_cast<std::uint32_t>(table.totalSpanSum - nonEmptyRows - 1);
+        const auto p0 = pe32SampleEffectCircleOffset(3, 0u);
+        const auto pExpected0 = pe32EffectCircleGetNthCell(table, 1);
+        check(p0.first == pExpected0.first && p0.second == pExpected0.second,
+              "0x00483f80: pe32SampleEffectCircleOffset(3, 0) must select 1-based cell index 1");
+        const auto pLast = pe32SampleEffectCircleOffset(3, period - 1u);
+        check(pLast.first * pLast.first + pLast.second * pLast.second <= 9,
+              "0x00483f80: pe32SampleEffectCircleOffset(3, period-1) must lie inside radius-3 disk");
+        const auto pWrap = pe32SampleEffectCircleOffset(3, period);
+        check(pWrap.first == p0.first && pWrap.second == p0.second,
+              "0x00483f80: pe32SampleEffectCircleOffset must wrap modulo (totalSpanSum - nonEmptyRows - 1)");
+    }
 }
 
 } // namespace

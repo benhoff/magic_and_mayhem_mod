@@ -778,12 +778,12 @@ void pulseTornadoZone(ZoneTickContext &ctx) {
     }
 
     // Exact 0x00492fb6..0x00492fd9: if Push cleared block723, fall back to MoveTo(vortex);
-    // otherwise call 0x00522a20(1) SetForcedMoveFlag(1).
+    // otherwise call 0x00522a20(1) SetForcedMoveFlag(1) which sets +0xde3 = 1 and +0x6ac = 1
+    // (NOT +0x164 a.ai.readiness, which controls ranged-cast visibility lock at 0x0052b755).
     if (a.block723 == 0u) {
       ctx.commands.move(a, ctx.ex.aim);
     } else {
       a.blockDE3 = 1u;
-      a.ai.readiness = 1u;
       increment(ctx.s.impacts);
     }
   }
@@ -1028,6 +1028,8 @@ void pulseJudgementZone(ZoneTickContext &ctx) {
       continue;
     }
     // Exact 0x00493b7e (G07): EffectType 0x22 sky-bolt allocation; abort remaining scan if pool full.
+    // Under originalRules, defer 0x0048d52e MR banish roll to ET 0x22's own update tick so
+    // lowest-free-slot allocation order (slot < parent -> t+1, slot > parent -> same tick) matches Chaos.exe.
     if (ctx.s.economy.originalRules) {
       cs::NativeWizardEffect *bolt = allocateSkyBoltSlot();
       if (!bolt)
@@ -1050,18 +1052,20 @@ void pulseJudgementZone(ZoneTickContext &ctx) {
       };
       cs::NativeExtendedEffect boltEx;
       boltEx.kind = cs::NativeExtendedEffectKind::terrainEdit;
-      boltEx.resolved = true;
+      boltEx.resolved = false;
       boltEx.source = ctx.ex.source;
       boltEx.target = a.ai.slot;
       boltEx.owner = (effOwner >= 0 && effOwner < 8) ? static_cast<unsigned>(effOwner) : 0u;
+      boltEx.damage = jStrength;
       boltEx.origin = {
           std::clamp(skySub.x >> 5, 0, std::max(0, dims.x - 1)),
           std::clamp(skySub.y >> 5, 0, std::max(0, dims.y - 1)),
           std::clamp(skySub.z >> 4, 0, std::max(0, dims.z - 1))};
       boltEx.aim = a.ai.position;
-      boltEx.remainingTicks = 2u;
+      boltEx.remainingTicks = 1u;
       boltEx.pulseInterval = 1u;
       bolt->extended = std::move(boltEx);
+      continue;
     }
     const auto jRes = game::pe32EvaluateJudgementTarget(
         m::nextRandom(ctx.c.native.random), jStrength, int(a.ai.type),

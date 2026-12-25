@@ -144,7 +144,7 @@ void validateWizardStorageAndSpells(const Continuation &c, const NativeWizardSta
                  s.admission.resource.size() == n &&
                  s.admission.direction.size() == n &&
                  s.admission.profiles.size() == 8 && s.effectCapacity >= 1 &&
-                 s.effectCapacity <= 32 && s.effects.size() == s.effectCapacity &&
+                 s.effectCapacity <= 128 && s.effects.size() == s.effectCapacity &&
                  s.planningAllocation >= 1 && s.planningAllocation <= 64 &&
                  s.regenerationPeriod >= 1 && s.regenerationPeriod <= 10000 &&
                  s.regenerationRate <= 1024 && s.nextSerial &&

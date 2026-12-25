@@ -217,18 +217,31 @@ struct PendingFireTile {
   bool ticksSameTick = false;
 };
 
+bool isDeferredEarlyLightningFire(const cs::NativeWizardEffect &other) {
+  if (!other.active || !other.extended || other.spell != 58u)
+    return false;
+  const auto &oex = *other.extended;
+  if (oex.kind != cs::NativeExtendedEffectKind::persistentZone)
+    return false;
+  const unsigned lowerSlots = (other.placement.parameters[0] >> 22u) & 0x3ffu;
+  if (lowerSlots == 0u)
+    return false;
+  // Either a legacy single-tile Fire effect (hopsRemaining != 64) OR a
+  // Lightning-morphed Fire cluster (hopsRemaining == 64, damage == 0, appliedCount >= 17).
+  return oex.hopsRemaining != kFireBlastWaveSentinel ||
+         (oex.damage == 0 && oex.appliedCount >= 17u && !oex.trailCells.empty());
+}
+
 std::vector<std::pair<unsigned, unsigned>> collectDeferredEarlyFires(
     const cs::NativeWizardState &s, unsigned slotIdx,
-    const cs::NativeExtendedEffect &ex) {
+    const cs::NativeWizardEffect &e) {
   std::vector<std::pair<unsigned, unsigned>> deferredEarlyFires;
-  if (!s.economy.originalRules || ex.trailCells.empty())
+  if (!s.economy.originalRules || !e.extended || e.extended->trailCells.empty() ||
+      isDeferredEarlyLightningFire(e))
     return deferredEarlyFires;
   for (unsigned j = 0u; j < slotIdx && j < s.effects.size(); ++j) {
     const auto &other = s.effects[j];
-    if (!other.active || !other.extended || other.spell != 58u)
-      continue;
-    if (other.extended->kind != cs::NativeExtendedEffectKind::persistentZone ||
-        other.extended->hopsRemaining == kFireBlastWaveSentinel)
+    if (!isDeferredEarlyLightningFire(other))
       continue;
     const unsigned lowerSlots = (other.placement.parameters[0] >> 22u) & 0x3ffu;
     if (lowerSlots > 0u)
@@ -590,9 +603,18 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
   std::vector<PendingFireTile> pendingNewTiles;
 
   // 1. Tick all currently live ground Fire tiles (born before c.native.tick),
-  //    interleaving any deferred earlier single-tile Fire effects (e.g. early-cast
+  //    interleaving any deferred earlier Fire effects (e.g. early-cast
   //    Lightning Fire at EffectManager slot 2) at their exact reused-slot rank.
-  const auto deferredEarlyFires = collectDeferredEarlyFires(s, slotIdx, ex);
+  const auto deferredEarlyFires = collectDeferredEarlyFires(s, slotIdx, e);
+  auto tickDeferredFire = [&](unsigned defSlot) {
+    auto &fe = s.effects[defSlot];
+    if (!fe.active || !fe.extended)
+      return;
+    if (fe.extended->hopsRemaining == kFireBlastWaveSentinel)
+      tickFireBlastWaveCluster(c, profile, commands, fx, s, desc, defSlot, fe);
+    else
+      tickSingleFireTileEffect(c, profile, commands, fx, s, desc, fe, true);
+  };
   std::vector<bool> deferredTicked(deferredEarlyFires.size(), false);
   std::vector<bool> keepTile(ex.trailCells.size(), true);
   std::size_t liveTileIdx = 0u;
@@ -606,8 +628,7 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
     for (std::size_t di = 0u; di < deferredEarlyFires.size(); ++di) {
       if (!deferredTicked[di] && liveTileIdx >= deferredEarlyFires[di].second) {
         deferredTicked[di] = true;
-        tickSingleFireTileEffect(c, profile, commands, fx, s, desc,
-                                 s.effects[deferredEarlyFires[di].first], true);
+        tickDeferredFire(deferredEarlyFires[di].first);
       }
     }
     ++liveTileIdx;
@@ -642,8 +663,7 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
   for (std::size_t di = 0u; di < deferredEarlyFires.size(); ++di) {
     if (!deferredTicked[di]) {
       deferredTicked[di] = true;
-      tickSingleFireTileEffect(c, profile, commands, fx, s, desc,
-                               s.effects[deferredEarlyFires[di].first], true);
+      tickDeferredFire(deferredEarlyFires[di].first);
     }
   }
 
@@ -670,24 +690,25 @@ bool tickFireTileZone(cs::Continuation &c, const Profile &profile,
                       cs::NativeWizardState &s, const Pe32SpellDescriptor &desc, unsigned slotIdx,
                       cs::NativeWizardEffect &e) {
   auto &ex = *e.extended;
-  if (ex.hopsRemaining == kFireBlastWaveSentinel) {
-    tickFireBlastWaveCluster(c, profile, commands, fx, s, desc, slotIdx, e);
-    return true;
-  }
-  // Single ground Fire tile (e.g. Lightning-morphed SPELL_58):
-  // If an active Fire BlastWave cluster in a later slot has live tiles that reused
-  // EffectManager slots below this early-cast Fire tile, defer to the cluster loop
-  // so tiles update in exact ascending Chaos.exe EffectManager slot order.
-  if (s.economy.originalRules && ((e.placement.parameters[0] >> 22u) & 0x3ffu) > 0u) {
+  // Early-cast Lightning-morphed Fire (at EffectManager slot 2): if an active Fire
+  // BlastWave cluster in a later slot has live tiles that reused EffectManager slots
+  // below this early-cast Fire tile, defer to the cluster loop so tiles update in
+  // exact ascending Chaos.exe EffectManager slot order.
+  if (s.economy.originalRules && isDeferredEarlyLightningFire(e)) {
     for (unsigned j = slotIdx + 1u; j < s.effects.size(); ++j) {
       const auto &other = s.effects[j];
       if (other.active && other.extended && other.spell == 58u &&
           other.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
           other.extended->hopsRemaining == kFireBlastWaveSentinel &&
+          !isDeferredEarlyLightningFire(other) &&
           !other.extended->trailCells.empty()) {
         return true;
       }
     }
+  }
+  if (ex.hopsRemaining == kFireBlastWaveSentinel) {
+    tickFireBlastWaveCluster(c, profile, commands, fx, s, desc, slotIdx, e);
+    return true;
   }
   tickSingleFireTileEffect(c, profile, commands, fx, s, desc, e, false);
   return !e.active || !e.extended;

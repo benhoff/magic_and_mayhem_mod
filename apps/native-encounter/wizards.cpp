@@ -392,7 +392,9 @@ unsigned WizardFrame::distance(unsigned a, unsigned b) const {
 }
 
 bool WizardFrame::inRange(unsigned actor, unsigned spell, unsigned target) const {
-  if (s.economy.originalRules && spell == 60u)
+  if (s.economy.originalRules &&
+      (spell == 41u || spell == 42u || spell == 60u || spell == 74u ||
+       spell == 79u || spell == 82u || spell == 90u))
     return true;
   const int r = s.spells.at(spell).range;
   if (r <= 0)
@@ -464,7 +466,8 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
   const bool groundTargeted = cs::spellTargetsGround(spell);
   const bool groundFallbackProjectile =
       !summoning && !groundTargeted && !intent.target.has_value() &&
-      (spell == 71u || spell == 62u || spell == 89u);
+      (spell == 71u || spell == 62u || spell == 89u ||
+       (s.economy.originalRules && spell == 86u));
   const bool effectiveGround = groundTargeted || groundFallbackProjectile;
   const bool hasExplicitSummonAim =
       summoning && (intent.position.x != 0 || intent.position.y != 0 || intent.position.z != 0);
@@ -500,11 +503,11 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
          spell == 42 ? "Blood Lust needs a living ally"
                      : hostile ? "Hostile spell needs a living enemy"
                                : "Friendly spell needs a living ally");
-    need(spell != 41 || (!profile.native.types.at(recipient.type).isUndead &&
-                         (s.economy.originalRules ||
-                          recipient.health < recipient.maximumHealth ||
-                          c.maintenance.at(target).status8d5 > 0 ||
-                          c.maintenance.at(target).status114 > 0)),
+    need(spell != 41 || (s.economy.originalRules ||
+                         (!profile.native.types.at(recipient.type).isUndead &&
+                          (recipient.health < recipient.maximumHealth ||
+                           c.maintenance.at(target).status8d5 > 0 ||
+                           c.maintenance.at(target).status114 > 0))),
          "Ally cannot be cured");
     need(spell != 42 || isCombatCreature(recipient.type), "Blood Lust targets a friendly creature");
     need(spell != 42 || (!c.maintenance.at(target).timer94 && !hasPendingBloodLust(target)),

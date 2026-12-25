@@ -277,21 +277,21 @@ std::string resolvePlayerWizardAnimPath(const std::filesystem::path &install,
   if (auto decodedPlayerWzd = assets::decodeWizard(wzdBytes);
       std::holds_alternative<assets::WizardDefinition>(decodedPlayerWzd)) {
     auto wizForAnim = std::get<assets::WizardDefinition>(decodedPlayerWzd);
-    const bool campaignHumanCornelius =
-        spec.stitchedRegion && !spec.hasMultiWizard && request.humanPlayer;
+    const bool slot0HumanPlayer =
+        spec.hasMultiWizard ? request.wizards[0].human : request.humanPlayer;
+    const bool campaignHumanCornelius = spec.stitchedRegion && slot0HumanPlayer;
     if (campaignHumanCornelius) {
-      // Exact Chaos.exe campaign mode: human player slot 0 uses Cornelius's
-      // campaign sprite (Wizard1.ani in Celtic, Wizard3 in Greek, Wizard5 in Medieval),
-      // ignoring rival WizardAnimFile and any overridden .wzd filename.
-      wizForAnim.stats.animationFile.reset();
-      wizForAnim.stats.name = "Cornelius";
+      // Exact Chaos.exe 0x00592780: campaign human player slot 0 (Cornelius) always
+      // uses CREATURE_0's default Wizard1.ani across all realms, ignoring any rival
+      // WizardAnimFile from an overridden .wzd (0x005c78c4[+0xfc] only selects voice).
+      playerAnimRel = "Creatures/wizard1.ani";
+    } else {
+      const std::string base = detail::resolveWizardAnimBaseName(
+          wizForAnim, spec.label, std::string_view{playerWzdRel});
+      const std::string candidate = "Creatures/" + base + ".ani";
+      if (hasCaseInsensitiveFile(install / candidate))
+        playerAnimRel = candidate;
     }
-    const std::string base = detail::resolveWizardAnimBaseName(
-        wizForAnim, spec.label,
-        campaignHumanCornelius ? std::string_view{} : std::string_view{playerWzdRel});
-    const std::string candidate = "Creatures/" + base + ".ani";
-    if (hasCaseInsensitiveFile(install / candidate))
-      playerAnimRel = candidate;
   }
   return playerAnimRel;
 }

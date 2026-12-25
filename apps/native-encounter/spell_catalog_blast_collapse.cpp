@@ -15,7 +15,9 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <queue>
 #include <stdexcept>
+#include <unordered_map>
 
 namespace mnm::encounter::spell_detail {
 
@@ -404,16 +406,17 @@ std::size_t applyNativeBlastWaveGridTerrainDamage(
   const auto edits = game::pe32ApplyBlastWaveToTerrain(
       wave, dims.x, dims.y, dims.z, terrainRecs, getCell, setCell,
       &effectCallbacks);
-  // Exact Chaos.exe 0x004eb040 -> 0x0046f3c0 / 0x004ec8b0: enqueue every cell
-  // cleared to air by blast damage onto the persistent CollapseManager deque so
-  // non-trap terrain destruction cascades floating collapses and drops/falls.
+  // Exact Chaos.exe 0x004eb040 -> 0x004eb333 (0x472b30) / 0x004ec8b0:
+  // enqueue EVERY blast-mutated cell onto the persistent CollapseManager deque
+  // (non-air indestructible morphs still consume a pop slot, matching 0x46f6a0),
+  // and trigger unsupported drops/falls for cells cleared to air.
   std::vector<std::pair<m::Cell, std::uint16_t>> blastCleared;
   for (const auto &ed : edits) {
-    if (ed.newKind == 0u && ed.oldKind != 0u) {
-      const m::Cell cc{ed.cell.x, ed.cell.y, ed.cell.z};
-      enqueueCellCollapse(c, cc);
+    const m::Cell cc{ed.cell.x, ed.cell.y, ed.cell.z};
+    if (ed.newKind != ed.oldKind)
+      (void)enqueueCellCollapse(c, cc);
+    if (ed.newKind == 0u && ed.oldKind != 0u)
       blastCleared.emplace_back(cc, ed.oldKind);
-    }
   }
   if (!blastCleared.empty())
     triggerUnsupportedDropsAndFalls(c, profile, commands, blastCleared);
@@ -667,106 +670,110 @@ std::size_t drainPendingTerrainCollapses(
   if (c.native.collapseDeque.empty())
     return 0u;
   const auto dims = c.world.dimensions;
-  std::vector<game::Pe32IntVec3> removedVec;
-  removedVec.reserve(c.native.collapseDeque.size());
-  for (const auto &rc : c.native.collapseDeque)
-    removedVec.push_back({rc.x, rc.y, rc.z});
-  c.native.collapseDeque.clear();
-
-  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0 || c.native.cells.empty())
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0 || c.native.cells.empty()) {
+    c.native.collapseDeque.clear();
     return 0u;
-  auto cellKindAt = [&](std::int32_t x, std::int32_t y, std::int32_t z) -> std::uint16_t {
-    const std::size_t idx =
-        (static_cast<std::size_t>(z) * static_cast<std::size_t>(dims.y) +
-         static_cast<std::size_t>(y)) *
-            static_cast<std::size_t>(dims.x) +
-        static_cast<std::size_t>(x);
+  }
+
+  // Exact Chaos.exe 0x0046f6a0..0x0046fb39 (CollapseManager::Update):
+  // - Persistent FIFO deque processed with per-tick budgets:
+  //     nodeBudget = 0x400 (1024), loop stops when nodeBudget < 0x200 (512)
+  //     maxPops    = 0x40  (64)
+  // - 6-face neighbor tables at 0x005c5d58 / 0x005c70c0:
+  //     dirs:    (-1,0,0), (+1,0,0), (0,-1,0), (0,+1,0), (0,0,-1), (0,0,+1)
+  //     linkBit: 0x2000,   0x0800,   0x0400,   0x1000,   0x0200,   0x0100
+  //     oppBit:  0x0800,   0x2000,   0x1000,   0x0400,   0x0100,   0x0200
+  //     cost:    2,        2,        2,        2,        1,        3
+  static constexpr int kDx[6] = {-1, 1, 0, 0, 0, 0};
+  static constexpr int kDy[6] = {0, 0, -1, 1, 0, 0};
+  static constexpr int kDz[6] = {0, 0, 0, 0, -1, 1};
+  static constexpr std::uint16_t kLinkBit[6] = {0x2000u, 0x0800u, 0x0400u,
+                                                0x1000u, 0x0200u, 0x0100u};
+  static constexpr std::uint16_t kOppBit[6] = {0x0800u, 0x2000u, 0x1000u,
+                                               0x0400u, 0x0100u, 0x0200u};
+  static constexpr int kStepCost[6] = {2, 2, 2, 2, 1, 3};
+  static constexpr std::uint16_t kAllLinkBits = 0x3f00u;
+
+  const auto terrainCount = profile.native.terrain.size();
+  const auto cellIdx = [&](int x, int y, int z) -> std::size_t {
+    return (static_cast<std::size_t>(z) * static_cast<std::size_t>(dims.y) +
+            static_cast<std::size_t>(y)) *
+               static_cast<std::size_t>(dims.x) +
+           static_cast<std::size_t>(x);
+  };
+  const auto cellKindAt = [&](std::int32_t x, std::int32_t y,
+                              std::int32_t z) -> std::uint16_t {
+    if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
+      return 0u;
+    const std::size_t idx = cellIdx(x, y, z);
     return idx < c.native.cells.size() ? c.native.cells[idx].kind : 0u;
   };
-  auto blockMaskAt = [&](std::uint16_t kind) -> const game::Pe32VoxelMask32 * {
-    if (kind == 0u || kind >= profile.native.terrain.size())
+  const auto blockMaskAt = [&](std::uint16_t kind) -> const game::Pe32VoxelMask32 * {
+    if (kind == 0u || kind >= terrainCount)
       return nullptr;
     return reinterpret_cast<const game::Pe32VoxelMask32 *>(
         profile.native.terrain[kind].unknown_00.data());
   };
-  auto isAnchored = [&](std::int32_t x, std::int32_t y, std::int32_t z) -> bool {
-    if (z == 0)
+
+  // Exact Chaos.exe 0x00472e30 (IsTileIndestructible): walks morphA4 chain.
+  const auto isTileIndestructible = [&](std::uint16_t kind) -> bool {
+    std::uint32_t cur = kind;
+    for (int step = 0; step < 16; ++step) {
+      if (cur == 0u || cur >= terrainCount)
+        return false;
+      const auto &td = profile.native.terrain[cur];
+      std::uint32_t blastRes = 0u;
+      std::uint32_t morphA4 = 0u;
+      std::memcpy(&blastRes, td.unknown_98.data() + 4, sizeof(blastRes));
+      std::memcpy(&morphA4, td.unknown_98.data() + 12, sizeof(morphA4));
+      if (blastRes == 0xffu)
+        return true;
+      if (morphA4 == 0u)
+        return false;
+      if (morphA4 == cur)
+        return true;
+      cur = morphA4;
+    }
+    return true;
+  };
+
+  // Exact Chaos.exe 0x0046f2f0 (CollapseManager::IsAnchoredCell).
+  const auto isAnchoredCell = [&](int x, int y, int z) -> bool {
+    if (z <= 0)
       return true;
-    const std::size_t idx =
-        (static_cast<std::size_t>(z) * static_cast<std::size_t>(dims.y) +
-         static_cast<std::size_t>(y)) *
-            static_cast<std::size_t>(dims.x) +
-        static_cast<std::size_t>(x);
+    const std::size_t idx = cellIdx(x, y, z);
     if (idx >= c.native.cells.size())
       return true;
     const auto &cell = c.native.cells[idx];
     if ((cell.flags & 0x4000u) != 0u)
       return true;
-    if (cell.kind < profile.native.terrain.size()) {
-      std::uint32_t prop9c = 0u;
-      std::memcpy(&prop9c,
-                  profile.native.terrain[cell.kind].unknown_98.data() + 4,
-                  sizeof(prop9c));
-      if (prop9c == 0xffu)
-        return true;
-    }
-    return false;
+    if (cell.kind == 0u)
+      return false;
+    return isTileIndestructible(cell.kind);
   };
-  const auto floatingCells = game::pe32FindFloatingTerrainCollapse(
-      removedVec, dims.x, dims.y, dims.z, cellKindAt, blockMaskAt, isAnchored);
-  if (floatingCells.empty())
-    return 0u;
 
   const std::uint16_t flagMask =
       static_cast<std::uint16_t>(0x4000u | game::kPe32DoorTileFlagUnlocked |
                                  game::kPe32DoorTileFlagLocked |
                                  game::kPe32MapCellFlagAnimated);
-  std::vector<cs::NativeTerrainEdit> floatingEdits;
   std::vector<std::pair<m::Cell, std::uint16_t>> collapsedTiles;
-  floatingEdits.reserve(floatingCells.size());
-  collapsedTiles.reserve(floatingCells.size());
-  for (const auto &fc : floatingCells) {
-    const m::Cell tc{fc.x, fc.y, fc.z};
-    const std::uint16_t oldKind = cellKindAt(fc.x, fc.y, fc.z);
-    if (oldKind == 0u)
-      continue;
-    floatingEdits.push_back({tc, 0u, flagMask, 0u});
-    collapsedTiles.emplace_back(tc, oldKind);
-  }
-  if (floatingEdits.empty())
-    return 0u;
-  if (c.native.regionalMaintenance && c.native.route.useRegions) {
-    // Exact Chaos.exe 0x004eb8a0 (TerrainCell::ResetToEmpty): route cleared
-    // collapse tiles through resetNativeTerrainCells (animated unlink, flag/link masks,
-    // mist/effect/object emptiness check for links bit 0x0080, and regional repair enqueue).
-    std::vector<m::Cell> resetPositions;
-    resetPositions.reserve(floatingEdits.size());
-    for (const auto &ed : floatingEdits)
-      resetPositions.push_back(ed.position);
-    cs::resetNativeTerrainCells(c, profile.native, resetPositions);
-  } else {
-    cs::NativeCreatureGeometry geom(c, profile.native);
-    for (const auto &ed : floatingEdits) {
-      const std::size_t idx =
-          (std::size_t(ed.position.z) * std::size_t(dims.y) + std::size_t(ed.position.y)) *
-              std::size_t(dims.x) +
-          std::size_t(ed.position.x);
-      if (idx < c.native.cells.size()) {
-        c.native.cells[idx].kind = 0u;
-        c.native.cells[idx].flags &= static_cast<std::uint16_t>(~ed.flagsMask);
-        ++c.native.cellEpoch;
-        geom.syncEditedCell(idx);
-      }
-    }
-  }
 
-  // Spawn EffectType 0x17 falling collapsed block effects for each collapsed tile.
-  if (c.native.wizards) {
-    auto &ws = *c.native.wizards;
-    const std::size_t maxSlots = std::max<std::size_t>(ws.effectCapacity, ws.effects.size());
-    for (const auto &[tc, oldKind] : collapsedTiles) {
+  // Exact Chaos.exe 0x0046f3c0 (CollapseManager::CollapseCell):
+  // spawn falling ET 0x17 block, reset terrain cell to empty (0x4eb8a0),
+  // trigger unsupported drops/falls (0x4ec8b0), and push cleared cell back onto deque.
+  auto collapseSingleCell = [&](const m::Cell &tc) {
+    const std::size_t idx = cellIdx(tc.x, tc.y, tc.z);
+    if (idx >= c.native.cells.size())
+      return;
+    const std::uint16_t oldKind = c.native.cells[idx].kind;
+    if (oldKind == 0u)
+      return;
+
+    if (c.native.wizards) {
+      auto &ws = *c.native.wizards;
+      const std::size_t maxSlots = std::max<std::size_t>(ws.effectCapacity, ws.effects.size());
       unsigned collapseWeight = 0u;
-      if (oldKind < profile.native.terrain.size()) {
+      if (oldKind < terrainCount) {
         const auto *raw = reinterpret_cast<const std::uint8_t *>(
             &profile.native.terrain[oldKind]);
         std::uint32_t h = 0u;
@@ -789,37 +796,173 @@ std::size_t drainPendingTerrainCollapses(
       }
       if (chosen == ws.effects.size() && ws.effects.size() < maxSlots)
         ws.effects.emplace_back();
-      if (chosen >= ws.effects.size())
-        break;
-      auto &ef = ws.effects[chosen];
-      const unsigned prevGen = ef.generation;
-      ef = {};
-      ef.generation = prevGen + 1u;
-      if (ef.generation == 0u)
-        ef.generation = 1u;
-      ef.active = true;
-      ef.spell = 38u;
-      ef.movement.candidate = reconstruction::NoCreature;
-      cs::NativeExtendedEffect ex;
-      ex.kind = cs::NativeExtendedEffectKind::terrainEdit;
-      ex.resolved = true;
-      ex.source = UINT32_MAX;
-      ex.target = UINT32_MAX;
-      ex.owner = 0u;
-      ex.origin = tc;
-      ex.aim = tc;
-      ex.radius = 0x17u;
-      ex.damage = static_cast<int>(collapseWeight);
-      ex.strength = tc.z * 16;
-      ex.appliedCount = 0u;
-      ex.pulseCounter = 0u;
-      ex.pulseInterval = 1u;
-      ex.remainingTicks = 256u;
-      ef.extended = std::move(ex);
+      if (chosen < ws.effects.size()) {
+        auto &ef = ws.effects[chosen];
+        const unsigned prevGen = ef.generation;
+        ef = {};
+        ef.generation = prevGen + 1u;
+        if (ef.generation == 0u)
+          ef.generation = 1u;
+        ef.active = true;
+        ef.spell = 38u;
+        ef.movement.candidate = reconstruction::NoCreature;
+        cs::NativeExtendedEffect ex;
+        ex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+        ex.resolved = true;
+        ex.source = UINT32_MAX;
+        ex.target = UINT32_MAX;
+        ex.owner = 0u;
+        ex.origin = tc;
+        ex.aim = tc;
+        ex.radius = 0x17u;
+        ex.damage = static_cast<int>(collapseWeight);
+        ex.strength = tc.z * 16;
+        ex.appliedCount = 0u;
+        ex.pulseCounter = 0u;
+        ex.pulseInterval = 1u;
+        ex.remainingTicks = 256u;
+        ef.extended = std::move(ex);
+      }
     }
-  }
 
-  triggerUnsupportedDropsAndFalls(c, profile, commands, collapsedTiles);
+    if (c.native.regionalMaintenance && c.native.route.useRegions) {
+      cs::resetNativeTerrainCells(c, profile.native, {tc});
+    } else {
+      cs::NativeCreatureGeometry geom(c, profile.native);
+      c.native.cells[idx].kind = 0u;
+      c.native.cells[idx].flags &= static_cast<std::uint16_t>(~flagMask);
+      ++c.native.cellEpoch;
+      geom.syncEditedCell(idx);
+    }
+
+    collapsedTiles.emplace_back(tc, oldKind);
+    triggerUnsupportedDropsAndFalls(c, profile, commands, {{tc, oldKind}});
+    (void)enqueueCellCollapse(c, tc);
+  };
+
+  int nodeBudget = 0x400; // 1024
+  int maxPops = 0x40;     // 64
+  while (!c.native.collapseDeque.empty() && maxPops > 0 && nodeBudget >= 0x200) {
+    const m::Cell p = c.native.collapseDeque.front();
+    c.native.collapseDeque.erase(c.native.collapseDeque.begin());
+    --maxPops;
+    if (p.x < 0 || p.x >= dims.x || p.y < 0 || p.y >= dims.y ||
+        p.z < 0 || p.z >= dims.z) {
+      continue;
+    }
+    auto &pCell = c.native.cells[cellIdx(p.x, p.y, p.z)];
+    if (pCell.kind == 0u) {
+      // Exact 0x0046f93e..0x0046fb25: popped air cell enqueues linked collapsible neighbors.
+      for (int d = 0; d < 6; ++d) {
+        const int nz = p.z + kDz[d];
+        if (nz < 0 || nz >= dims.z)
+          continue;
+        const int nx = wrapCoord(p.x + kDx[d], dims.x);
+        const int ny = wrapCoord(p.y + kDy[d], dims.y);
+        const auto &nbCell = c.native.cells[cellIdx(nx, ny, nz)];
+        if (nbCell.kind == 0u || isTileIndestructible(nbCell.kind))
+          continue;
+        if ((nbCell.links & kAllLinkBits) != 0u &&
+            (nbCell.links & kOppBit[d]) == 0u) {
+          continue;
+        }
+        (void)enqueueCellCollapse(c, {nx, ny, nz});
+      }
+      continue;
+    }
+
+    // Exact 0x0046f7a5..0x0046f7fe: skip bedrock or indestructible cells.
+    if (p.z <= 0 || isTileIndestructible(pCell.kind))
+      continue;
+
+    // Exact 0x0046f800..0x0046f864: validate structural face links via voxel contact.
+    bool hasContact = false;
+    for (int d = 0; d < 6; ++d) {
+      if ((pCell.links & kLinkBit[d]) == 0u)
+        continue;
+      const int nz = p.z + kDz[d];
+      int ct = 0;
+      if (nz >= 0 && nz < dims.z) {
+        const int nx = wrapCoord(p.x + kDx[d], dims.x);
+        const int ny = wrapCoord(p.y + kDy[d], dims.y);
+        const auto nbKind = cellKindAt(nx, ny, nz);
+        if (nbKind != 0u) {
+          const auto *m1 = blockMaskAt(pCell.kind);
+          const auto *m2 = blockMaskAt(nbKind);
+          if (m1 && m2)
+            ct = game::pe32CountVoxelFaceContact(*m1, *m2, kDx[d], kDy[d], kDz[d]);
+        }
+      }
+      if (ct < 1) {
+        pCell.links &= static_cast<std::uint16_t>(~kLinkBit[d]);
+      } else {
+        hasContact = true;
+      }
+    }
+    if (!hasContact) {
+      collapseSingleCell(p);
+      continue;
+    }
+
+    // Exact 0x0046f86a..0x0046f92a -> 0x0042ed60 -> 0x004ebae0:
+    // Bounded Dijkstra search along structural links (0x5c7108, cost {2,2,2,2,1,3})
+    // looking for any anchored cell (0x0046f2f0).
+    int searchBudget = 0x200; // 512
+    nodeBudget -= searchBudget;
+
+    struct QueueEntry {
+      int cost = 0;
+      std::uint32_t seq = 0u;
+      std::size_t idx = 0u;
+      int x = 0, y = 0, z = 0;
+      bool operator>(const QueueEntry &o) const {
+        return cost != o.cost ? (cost > o.cost) : (seq > o.seq);
+      }
+    };
+    std::priority_queue<QueueEntry, std::vector<QueueEntry>, std::greater<QueueEntry>> pq;
+    std::unordered_map<std::size_t, int> bestCost;
+    bestCost.reserve(64u);
+    std::uint32_t pushSeq = 0u;
+    const std::size_t startIdx = cellIdx(p.x, p.y, p.z);
+    bestCost.emplace(startIdx, 0);
+    pq.push({0, pushSeq++, startIdx, p.x, p.y, p.z});
+
+    bool anchored = false;
+    while (!pq.empty() && searchBudget > 0) {
+      const auto cur = pq.top();
+      pq.pop();
+      const auto it = bestCost.find(cur.idx);
+      if (it == bestCost.end() || cur.cost > it->second)
+        continue;
+      if (isAnchoredCell(cur.x, cur.y, cur.z)) {
+        anchored = true;
+        break;
+      }
+      --searchBudget;
+      const auto &curCell = c.native.cells[cur.idx];
+      for (int d = 0; d < 6; ++d) {
+        if ((curCell.links & kLinkBit[d]) == 0u)
+          continue;
+        const int nz = cur.z + kDz[d];
+        if (nz < 0 || nz >= dims.z)
+          continue;
+        const int nx = wrapCoord(cur.x + kDx[d], dims.x);
+        const int ny = wrapCoord(cur.y + kDy[d], dims.y);
+        const std::size_t nIdx = cellIdx(nx, ny, nz);
+        if (c.native.cells[nIdx].kind == 0u)
+          continue;
+        const int nc = cur.cost + kStepCost[d];
+        auto [nit, inserted] = bestCost.emplace(nIdx, nc);
+        if (inserted || nc < nit->second) {
+          nit->second = nc;
+          pq.push({nc, pushSeq++, nIdx, nx, ny, nz});
+        }
+      }
+    }
+    nodeBudget += searchBudget;
+    if (!anchored)
+      collapseSingleCell(p);
+  }
   return collapsedTiles.size();
 }
 

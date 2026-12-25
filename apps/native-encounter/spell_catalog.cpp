@@ -157,7 +157,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.tracksTargetActor = true;
     d.defaultDamage = 9;
     d.defaultDuration = 200u;
-    d.warmupTicks = 29u; // Exact Chaos.exe EffectType 0x1e -> 0x34 equip warmup (t=5 -> t=34)
+    d.warmupTicks = 28u; // Exact Chaos.exe EffectType 0x1e -> 0x34 equip warmup (+1t when cast <= t=12)
   }
   {
     auto &d = reg(84u, 0x0048e37du, Pe32SpellHandlerKind::ornithopter);
@@ -190,7 +190,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.defaultDuration = 5000u;
     d.defaultStrength = 50;
     d.defaultData1 = 30;
-    d.warmupTicks = 17u; // EffectType 0x43 animation before event-2 Creature::Stun (0x0050d060)
+    d.warmupTicks = 18u; // Exact Chaos.exe ET 67 (8t) + ET 68 (10t; +1t when ET 68 recycles lower slot) before 0x0050d060
   }
   {
     auto &d = reg(80u, 0x0048bcd6u, Pe32SpellHandlerKind::levitate);
@@ -370,7 +370,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.minDuration = 6u;
     d.maxDuration = 40u;
     d.pulseInterval = game::kPe32JudgementZapCooldownTicks; // Exact 0x00493b6b (3 ticks)
-    d.warmupTicks = 21u; // Exact Chaos.exe EffectType 0x45 Judgement rise before 0x0048d52e (t=31)
+    d.warmupTicks = 20u; // Exact Chaos.exe EffectType 0x45 (ET 69) 20-tick rise before ET 34 (0x0048d52e)
   }
 
   // Totems (shared PE32 handler 0x0048d85b)
@@ -394,7 +394,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.minDuration = 60u;
     d.maxDuration = 600u;
     d.pulseInterval = 100u; // Exact SPELL[70].SpellStrength cooldown between bolts (0x00490ed0)
-    d.warmupTicks = 12u;    // Exact EffectType 0x20 rise + 1-tick bolt flight (t=9 -> t=20)
+    d.warmupTicks = 8u;     // Exact 7-tick EffectType 0x20 rise + 1st ET 0x21 scan on t+8 after ballistic throw
     d.defaultStrength = 100;
     d.defaultData1 = 10;
   }
@@ -405,7 +405,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.minDuration = 60u;
     d.maxDuration = 600u;
     d.pulseInterval = 25u;
-    d.warmupTicks = 10u; // Exact EffectType 0x20 rise before 0x00490b1e fear pulse (t=9 -> t=18)
+    d.warmupTicks = 6u; // Exact 6-tick EffectType 0x20 rise -> 1st ET 0x21 scan on t+6 after ballistic throw
     d.defaultStrength = 11;
     d.defaultData1 = 5;
   }
@@ -416,7 +416,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.minDuration = 60u;
     d.maxDuration = 600u;
     d.pulseInterval = 24u; // Exact 25-tick cadence (t=19, t=44; 24 decrements + 1 pulse) via 0x00490a2c
-    d.warmupTicks = 11u;   // Exact 11-tick EffectType 0x20 totem rise (t=9 -> t=19)
+    d.warmupTicks = 8u;    // Exact 7-tick EffectType 0x20 rise + 1st ET 0x21 tick after ballistic throw
     d.defaultStrength = 11;
     d.defaultData1 = 5;
   }
@@ -472,7 +472,8 @@ void advanceExtendedTargetedBuffs(cs::Continuation &c, const Profile &profile,
     if (!e.active || !e.extended)
       continue;
     const auto &desc = pe32SpellDescriptor(e.spell);
-    if (e.extended->kind == cs::NativeExtendedEffectKind::targetedBuff) {
+    if (e.extended->kind == cs::NativeExtendedEffectKind::targetedBuff &&
+        e.spell != 55u) {
       tickTargetedExtendedEffect(c, profile, commands, fx, s, desc, e);
     } else if (e.extended->kind == cs::NativeExtendedEffectKind::castDelivery &&
                desc.category == cs::NativeSpellCategory::specialSummon) {
@@ -536,8 +537,36 @@ void tickTerrainEditEffect(cs::Continuation &c, const Profile &profile,
     return;
   }
   if (!ex.resolved) {
+    auto &s = *c.native.wizards;
     if (ex.pulseCounter > 0u) {
       --ex.pulseCounter;
+    } else if (e.spell == 81u && e.placement.type == 0x22u && s.economy.originalRules) {
+      // Exact Chaos.exe 0x00493b75 -> EffectType 0x22 (ET 34 Judgement sky bolt):
+      // executes 0x0048d52e MR banish roll on its first update tick (same tick if
+      // allocated above ET 69 parent slot, next tick if recycled below parent slot).
+      if (ex.target < c.world.creatures.size()) {
+        auto &victim = c.world.creatures[ex.target];
+        const auto &jMeta = spellMetaFor(s, 81u);
+        const int jStrength = ex.damage > 0 ? ex.damage : desc.defaultDamage;
+        if (living(victim)) {
+          const auto jRes = game::pe32EvaluateJudgementTarget(
+              m::nextRandom(c.native.random), jStrength, int(victim.ai.type),
+              targetMagicResist(c, profile, victim), jMeta.checkMR);
+          if (jRes.banished) {
+            fx.maintenance.health(victim, -int(victim.ai.health), -1, true);
+            if (!living(victim)) {
+              cs::NativeCreatureGeometry geom(c, profile.native);
+              geom.reserve(victim, victim.ai.position, false);
+              victim.ai.corpseA = 0u;
+              victim.ai.corpseB = 0u;
+              victim.ai.active = false;
+            }
+            increment(s.impacts);
+          }
+        }
+      }
+      ex.resolved = true;
+      ++ex.appliedCount;
     } else if (const auto editFn = terrainEditTable()[kindIdx(desc.kind)]) {
       editFn(c, profile, fx, slotIdx);
     } else {
@@ -578,9 +607,12 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
 
     switch (e.extended->kind) {
     case cs::NativeExtendedEffectKind::targetedBuff:
-      // Ticked after creature projectiles in advanceExtendedTargetedBuffs() so
-      // recycled lower-slot creature projectiles resolve before newly allocated
-      // ET 0x42 targeted buffs on the same tick.
+      // Teleport (55) is ET 0x17 (not ET 0x42): tick at its natural EffectManager slot
+      // order so subsequent higher-slot zones (e.g. Tornado 75) see the teleported actor
+      // on the same tick. Other targeted buffs stay deferred to advanceExtendedTargetedBuffs()
+      // so lower-slot creature projectiles resolve before newly allocated ET 0x42 buffs.
+      if (e.spell == 55u)
+        tickTargetedExtendedEffect(c, profile, commands, fx, s, desc, e);
       break;
     case cs::NativeExtendedEffectKind::targetedDebuff:
       tickTargetedExtendedEffect(c, profile, commands, fx, s, desc, e);

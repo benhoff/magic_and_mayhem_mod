@@ -288,7 +288,9 @@ void WizardFrame::orientAndAnimateWizardCast(unsigned actor, m::Cell aim) {
   const int dy = r::wrapped_difference(
       r::normalize_coordinate(aim.y, d.y), caster.ai.position.y, d.y);
   auto &exec = c.execution.at(actor);
-  if (dx != 0 || dy != 0) {
+  // Exact Chaos.exe parity: in originalRules, wizards do not rotate facing or
+  // enter action 25 on cast (leaving wizard1.ani facing intact across melee hits).
+  if (!s.economy.originalRules && (dx != 0 || dy != 0)) {
     if (const auto facing =
             cs::nativeFacingFromDelta(dx, dy, profile.native.cameraTurn, exec.block722 != 0)) {
       c.actions.motion.at(actor).direction = facing->direction;
@@ -550,9 +552,13 @@ void WizardFrame::relocateWizardForTeleport(unsigned actor, unsigned spell,
 
 void WizardFrame::applyImmediateCastAreaEffect(unsigned actor, unsigned spell,
                                                m::AutonomousCreature &victim) {
-  const int dmg = spell < s.spellMeta.size() && s.spellMeta[spell].damage > 0
-                      ? s.spellMeta[spell].damage
-                      : 50;
+  // Exact Chaos.exe 0x0052018c: SPELL_90 Creature Explode has Damage=0 in spells.cfg
+  // (vanish-only, no AoE blast); only apply default 50 outside originalRules.
+  const int dmg = s.economy.originalRules
+                      ? (spell < s.spellMeta.size() ? std::max(0, s.spellMeta[spell].damage) : 0)
+                      : (spell < s.spellMeta.size() && s.spellMeta[spell].damage > 0
+                             ? s.spellMeta[spell].damage
+                             : 50);
   const unsigned rad = spell < s.spellMeta.size() && s.spellMeta[spell].radius > 0
                            ? s.spellMeta[spell].radius
                            : 3u;

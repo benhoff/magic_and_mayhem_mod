@@ -122,6 +122,7 @@ void initializePoolAndRelations(const DecodedRealmBattleInputs &d, cs::Continuat
   const unsigned wizardCount = unsigned(d.wizardDefs.size());
   c.world.creatures.resize(d.poolCapacity);
   c.execution.resize(d.poolCapacity);
+  c.actions.motion.resize(d.poolCapacity);
   c.bindings.assign(d.poolCapacity, cs::model::CommandBehaviorBinding::idle);
   c.generations.assign(d.poolCapacity, 1);
   for (auto &rel : c.world.relation)
@@ -150,7 +151,7 @@ void initializeWizardSpellCatalog(const DecodedRealmBattleInputs &d, Profile &p,
   ws.admission.direction.resize(d.poolCapacity);
   ws.usedSummonSlots.assign(std::max<std::size_t>(8, d.poolCapacity), 0);
   if (d.enableFullSpellbook)
-    ws.effectCapacity = 32u;
+    ws.effectCapacity = 128u;
   ws.effects.resize(ws.effectCapacity);
   ws.regenerationRate = 5;
   ws.regenerationPeriod = 5;
@@ -389,6 +390,12 @@ void populateWizardActorsAndControllers(const DecodedRealmBattleInputs &d, const
     a.aimZ = int(a.height) * 8;
     a.ai.health = a.ai.maximumHealth = d.wizardMaxHealth[w];
     a.ai.bravery = wizBravery;
+    // Exact Chaos.exe Creature::Create (0x005070e0): spawned wizards default to
+    // direction = 3 (SE), matching initial idle animation seq = 64 + 8*k + 3.
+    if (w < c.actions.motion.size())
+      c.actions.motion[w].direction = 3u;
+    if (w < c.execution.size())
+      c.execution[w].animationFacing = (3u - 2u * p.native.cameraTurn) & 7u;
     // Exact Chaos.exe 0x00502f41..0x00502f67: actor+0xf8 (ai.physical) is IsUndead.
     a.ai.physical = 0u;
     a.hazardSensitive = p.native.types[0].burnDamage != 0u ? 1u : 0u;

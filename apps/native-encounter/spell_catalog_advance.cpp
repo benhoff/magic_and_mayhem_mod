@@ -169,8 +169,25 @@ void tickTargetedExtendedEffect(cs::Continuation &c, const Profile &profile,
       auto &maint = c.maintenance.at(ex.target);
       if (maint.status8cd == -1)
         maint.status8cd = 0;
-      if (living(victim))
-        fx.maintenance.health(victim, -int(victim.ai.health), int(ex.owner), true);
+      if (living(victim)) {
+        // Exact Chaos.exe 0x0051e820 -> ColorEffect 8 vanish (0x0050a44d):
+        // remove the unsummoned creature cleanly without leaving a corpse.
+        victim.ai.health = 0u;
+        victim.ai.corpseA = 0u;
+        victim.ai.corpseB = 0u;
+        victim.ai.action = 0u;
+        victim.ai.behavior = 0u;
+        if (fx.movement.remove) {
+          fx.movement.remove(victim);
+        } else {
+          cs::NativeCreatureGeometry geom(c, profile.native);
+          geom.reserve(victim, victim.ai.position, false);
+          victim.ai.active = false;
+          victim.ai.motion = false;
+        }
+        if (c.native.ownerSources)
+          cs::updateNativeWorldPlannerSources(c);
+      }
     }
     e.active = false;
     e.extended.reset();
@@ -422,6 +439,54 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
           cex.pulseCounter = 0u;
           cex.pulseInterval = 6u;
           cex.remainingTicks = 8u;
+          ce.extended = std::move(cex);
+        }
+      } else if (sky.valid && desc.kind == Pe32SpellHandlerKind::meteorShower) {
+        // Exact Chaos.exe 0x0048e014 -> EffectType 0x23 (ET 35, SPELL_34 Meteor):
+        // allocates lowest free effect slot (0..N), spawns at fineZ = (dims.z - 1) * 16,
+        // descends straight down at SPELL_34.Speed (24 fineZ/tick), and on impact calls
+        // 0x0048ecf0 (single-target creature hit OR totem pillar [0x14d..0x16e] collapse,
+        // explicitly skipping 0x004eb040 terrain blast for spell 0x22).
+        const unsigned src = ex.source;
+        const unsigned own = ex.owner;
+        const int dmg = std::max(1, ex.damage);
+        const unsigned fallSpeed =
+            (34u < s.spells.size() && s.spells[34].speed > 0)
+                ? unsigned(s.spells[34].speed)
+                : 24u;
+        unsigned childSlot = UINT32_MAX;
+        for (unsigned j = 0u; j < s.effects.size(); ++j) {
+          if (!s.effects[j].active) {
+            childSlot = j;
+            break;
+          }
+        }
+        const std::size_t cap = std::max<std::size_t>(s.effectCapacity, s.effects.size());
+        if (childSlot == UINT32_MAX && s.effects.size() < cap) {
+          childSlot = unsigned(s.effects.size());
+          s.effects.emplace_back();
+        }
+        if (childSlot != UINT32_MAX) {
+          auto &ce = s.effects[childSlot];
+          const unsigned gen = ce.generation;
+          ce = {};
+          ce.generation = gen;
+          increment(ce.generation);
+          ce.active = true;
+          ce.spell = 34u;
+          cs::NativeExtendedEffect cex;
+          cex.kind = cs::NativeExtendedEffectKind::lightning;
+          cex.source = src;
+          cex.target = sky.hitCreatureSlot >= 0 ? unsigned(sky.hitCreatureSlot) : UINT32_MAX;
+          cex.owner = own;
+          cex.origin = {strike.x, strike.y, std::max(0, dims.z - 1)};
+          cex.aim = {strike.x, strike.y, impactZ};
+          cex.radius = 0u;
+          cex.damage = dmg;
+          cex.strength = std::max(0, (dims.z - 1) * 16);
+          cex.pulseInterval = unsigned(std::max(0, sky.impactFineZ));
+          cex.hopsRemaining = fallSpeed;
+          cex.remainingTicks = 64u;
           ce.extended = std::move(cex);
         }
       } else if (sky.valid) {

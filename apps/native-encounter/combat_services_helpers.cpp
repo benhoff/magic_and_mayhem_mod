@@ -811,12 +811,14 @@ void Combat::runStrategicCreatureWork(m::AutonomousCreature &a) {
   };
   sv.admit = [dims, admitGeom](const m::AutonomousCreature &self,
                                const m::AutonomousCreature &cand) -> bool {
-    if (self.ai.ranged != 0u)
-      return true;
+    // Exact Chaos.exe 0x005235f8: calls Creature::TargetAdmitted (0x00524910)
+    // unconditionally for both melee and ranged creatures (no ranged bypass).
     return m::targetAdmitted(self, cand, dims, admitGeom);
   };
   sv.attack = [this](m::AutonomousCreature &actor, const m::AutonomousCreature &target) {
-    if (!((actor.ai.behavior == 3u || actor.ai.behavior == 9u) &&
+    // Exact Chaos.exe 0x0052364f -> 0x0050ad10 (Creature::Attack): only skips when
+    // already in behavior 3 targeting the same slot (behavior 9 -> 3 must transition).
+    if (!(actor.ai.behavior == 3u &&
           actor.ai.target == std::int32_t(target.ai.slot))) {
       (void)commands->target(actor, std::int32_t(target.ai.slot));
     }
@@ -1014,9 +1016,8 @@ void Combat::prepareAutonomyInteraction(m::AutonomousCreature &a) {
   a.ai.marker = 0u;
   a.routePhase = 0u;
   c.execution.at(a.ai.slot).displacementActive = 0u;
-  if (a.ai.target >= 0 && unsigned(a.ai.target) < c.world.creatures.size()) {
-    orientActorToward(a, c.world.creatures.at(unsigned(a.ai.target)).ai.position);
-  }
+  // Exact Chaos.exe 0x0050eb60: ClearMovementAndEngagement does NOT rotate actor
+  // facing toward a.ai.target (wizards keep their facing when entering behavior 9 / action 15).
 }
 
 void Combat::useAutonomyInventoryItem(m::AutonomousCreature &a, m::InventoryEntry &entry) {

@@ -3,6 +3,7 @@
 #include "../../game/simulation/pe32_spell_cast_rules.hpp"
 #include "../../game/simulation/pe32_spell_effects.hpp"
 #include "../../game/simulation/pe32_spell_hazards.hpp"
+#include "../../game/simulation/pe32_spell_parity.hpp"
 #include "../command-session/native_regional.hpp"
 #include "../command-session/native_regional_graph.hpp"
 #include <algorithm>
@@ -1015,7 +1016,8 @@ bool tickDirectLightningWithFireMorph(cs::Continuation &c, const Profile &profil
           const unsigned lBurn =
               std::max(1u, terrainBurnTimeC4(profile, c.native.cells[lIdx].kind));
           e.placement.parameters[0] =
-              (c.native.tick & 0x7ffu) | ((std::min(lBurn, 0x7ffu) & 0x7ffu) << 11u);
+              (c.native.tick & 0x7ffu) | ((std::min(lBurn, 0x7ffu) & 0x7ffu) << 11u) |
+              ((slotOrd & 0x3ffu) << 22u);
         }
       }
     } else if (s.economy.originalRules) {
@@ -1137,6 +1139,112 @@ bool tickBoltLightningEffect(cs::Continuation &c, const Profile &profile,
   return false;
 }
 
+bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
+                           const cs::NativeConsequences &fx,
+                           cs::NativeWizardState &s,
+                           cs::NativeWizardEffect &e) {
+  auto &ex = *e.extended;
+  if (ex.resolved)
+    return false;
+  // Exact Chaos.exe 0x0049813e -> 0x0048ecf0 (ET 35 Meteor falling child):
+  // descends straight down by SPELL_34.Speed (24 fineZ/tick) until reaching impactFineZ.
+  const int speed = int(std::max(1u, ex.hopsRemaining));
+  ex.strength -= speed;
+  if (ex.strength > int(ex.pulseInterval))
+    return false;
+  ex.resolved = true;
+  // Morph to ET 36 impact animation (8 ticks matching Chaos.exe slot hold).
+  ex.remainingTicks = 8u;
+  if (ex.target < c.world.creatures.size() &&
+      living(c.world.creatures.at(ex.target))) {
+    auto &tgt = c.world.creatures.at(ex.target);
+    if (!isTargetMagicImmune(c, ex.target, &profile) && tgt.protection8c9 == 0u &&
+        ex.damage > 0) {
+      fx.damage(tgt, ex.damage, int(ex.owner), ex.source);
+      increment(s.impacts);
+    }
+    notifySpellAttackRetaliation(c, tgt, ex.source);
+    return false;
+  }
+  // Exact Chaos.exe 0x0048ed40..0x0048ee31: spell 0x22 (Meteor) explicitly skips 0x004eb040
+  // terrain blast on ground impact, only destroying a totem pillar [0x14d..0x16e] via
+  // 0x00490260 (Totem::Destroy) which clears the entire pillar stack and deactivates the totem.
+  const auto dims = c.world.dimensions;
+  if (ex.aim.x >= 0 && ex.aim.x < dims.x && ex.aim.y >= 0 &&
+      ex.aim.y < dims.y && ex.aim.z >= 0 && ex.aim.z < dims.z) {
+    const std::size_t idx =
+        (std::size_t(ex.aim.z) * std::size_t(dims.y) + std::size_t(ex.aim.y)) *
+            std::size_t(dims.x) +
+        std::size_t(ex.aim.x);
+    if (idx < c.native.cells.size()) {
+      const std::uint16_t k = c.native.cells[idx].kind;
+      if (k >= 0x14du && k <= 0x16eu) {
+        bool destroyedTotem = false;
+        for (auto &ef : s.effects) {
+          if (!ef.active || !ef.extended)
+            continue;
+          const bool isTotemSpell =
+              ef.extended->kind == cs::NativeExtendedEffectKind::totem ||
+              ef.spell == 65u || ef.spell == 69u || ef.spell == 70u ||
+              ef.spell == 91u || ef.spell == 92u;
+          if (!isTotemSpell)
+            continue;
+          if (ef.extended->aim.x == ex.aim.x && ef.extended->aim.y == ex.aim.y) {
+            // Exact Chaos.exe 0x00490354 (Totem::Destroy): clears pillar slices
+            // dz = 1..pillarHeight-1 above the embedded base tile (dz = 0 stays intact).
+            const auto spec = game::pe32TotemPillarSpec(ef.spell);
+            const int height = spec.valid ? spec.pillarHeight : 8;
+            cs::NativeCreatureGeometry geom(c, profile.native);
+            for (int dz = 1; dz < height; ++dz) {
+              const int z = ef.extended->aim.z + dz;
+              if (z < 0 || z >= dims.z)
+                continue;
+              const std::size_t cIdx =
+                  (std::size_t(z) * std::size_t(dims.y) + std::size_t(ef.extended->aim.y)) *
+                      std::size_t(dims.x) +
+                  std::size_t(ef.extended->aim.x);
+              if (cIdx < c.native.cells.size()) {
+                auto &cell = c.native.cells[cIdx];
+                cell.flags &= std::uint16_t(~0x4000u);
+                if (!spec.valid ||
+                    (cell.kind >= spec.baseTileId &&
+                     cell.kind < static_cast<std::uint16_t>(spec.baseTileId + spec.pillarHeight))) {
+                  cell.kind = 0u;
+                }
+                ++c.native.cellEpoch;
+                geom.syncEditedCell(cIdx);
+              }
+            }
+            ef.active = false;
+            ef.extended.reset();
+            destroyedTotem = true;
+            break;
+          }
+        }
+        if (!destroyedTotem) {
+          // Fallback if pillar tiles exist without a matching active totem effect.
+          cs::NativeCreatureGeometry geom(c, profile.native);
+          for (int z = 0; z < dims.z; ++z) {
+            const std::size_t cIdx =
+                (std::size_t(z) * std::size_t(dims.y) + std::size_t(ex.aim.y)) *
+                    std::size_t(dims.x) +
+                std::size_t(ex.aim.x);
+            if (cIdx < c.native.cells.size() &&
+                c.native.cells[cIdx].kind >= 0x14du &&
+                c.native.cells[cIdx].kind <= 0x16eu) {
+              c.native.cells[cIdx].kind = 0u;
+              c.native.cells[cIdx].links &= ~0x200u;
+              ++c.native.cellEpoch;
+              geom.syncEditedCell(cIdx);
+            }
+          }
+        }
+      }
+    }
+  }
+  return false;
+}
+
 } // namespace
 
 const std::array<LightningTickFn, kHandlerKindCount> &lightningTickTable() {
@@ -1145,6 +1253,7 @@ const std::array<LightningTickFn, kHandlerKindCount> &lightningTickTable() {
     t[kindIdx(Pe32SpellHandlerKind::lightning)] = &tickDirectLightningWithFireMorph;
     t[kindIdx(Pe32SpellHandlerKind::chainLightning)] = &tickChainLightningEffect;
     t[kindIdx(Pe32SpellHandlerKind::boltLightning)] = &tickBoltLightningEffect;
+    t[kindIdx(Pe32SpellHandlerKind::meteorShower)] = &tickMeteorChildEffect;
     return t;
   }();
   return table;

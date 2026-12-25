@@ -486,9 +486,14 @@ int main(int argc, char **argv) try {
             "Lightning / Chain Lightning / Fireball did not register impacts");
 
     // Cast Special Summons: Raise Dead (52, THROWCAST 6) & Illusion (86, STRAIGHTCAST 7):
+    // Bare-ground Raise Dead (no corpse/graveyard) is rejected under originalRules
+    // (0x0048c748); exercise the non-originalRules fallback here (corpse/graveyard
+    // parity is verified in pure-native-spell-artifact-parity-test).
     ensureWizardReady(live, 0);
     const unsigned summonsBefore = live.continuation().native.wizards->summons;
+    live.mutate([](auto &c) { c.native.wizards->economy.originalRules = false; });
     live.command(makeGroundCast(live, 0, 52, live.continuation().world.creatures[0].ai.position));
+    live.mutate([](auto &c) { c.native.wizards->economy.originalRules = true; });
     const unsigned illusionTarget =
         (live.continuation().world.creatures[2].ai.active &&
          live.continuation().world.creatures[2].ai.health > 0)
@@ -1064,9 +1069,12 @@ int main(int argc, char **argv) try {
             "duplicate Excalibur equip must be rejected with full ManaCost << 8 refund");
 
     // 6d. Raise Dead (52): spawns one of {Skeleton 11, Zombie 14, Wraith 13}
+    // (Bare-ground fallback is gated to !originalRules; 0x0048c748 requires corpse/graveyard.)
     ensureWizardReady(plive, 0);
     const unsigned sumBeforeRd = plive.continuation().native.wizards->summons;
+    plive.mutate([](auto &c) { c.native.wizards->economy.originalRules = false; });
     plive.command(makeGroundCast(plive, 0, 52, plive.continuation().world.creatures[0].ai.position));
+    plive.mutate([](auto &c) { c.native.wizards->economy.originalRules = true; });
     require(plive.continuation().native.wizards->summons == sumBeforeRd + 1,
             "Raise Dead did not spawn undead creature");
     bool spawnedCanonicalUndead = false;
