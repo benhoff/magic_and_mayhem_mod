@@ -298,9 +298,12 @@ void populateWizardVitalsAndRivals(const EncounterScene &scene,
   snap.wizard.maxHealth = std::max(1u, unsigned(state.world.creatures.at(0).ai.maximumHealth));
   snap.wizard.mana = status.mana;
   snap.wizard.maxMana = std::max(1u, status.maximumMana);
-  snap.wizard.enemyWizardHealth = status.enemyHealth;
+  const auto &enemyAi = state.world.creatures.at(status.enemyWizardSlot).ai;
+  const bool hasLiveOrSpawnedEnemy =
+      !(mission && !enemyAi.active && enemyAi.health == 0 && status.enemyHealth == 0u);
+  snap.wizard.enemyWizardHealth = hasLiveOrSpawnedEnemy ? status.enemyHealth : 0u;
   snap.wizard.enemyWizardMaxHealth =
-      std::max(1u, unsigned(state.world.creatures.at(status.enemyWizardSlot).ai.maximumHealth));
+      hasLiveOrSpawnedEnemy ? std::max(1u, unsigned(enemyAi.maximumHealth)) : 0u;
 
   if (status.wizards.size() > 1u) {
     const unsigned localTeam = status.wizards[0].team;

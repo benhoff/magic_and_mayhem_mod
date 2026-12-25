@@ -2,6 +2,7 @@
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QResizeEvent>
 #include <QVBoxLayout>
 #include <algorithm>
 
@@ -10,11 +11,12 @@ namespace mnm::hud {
 GameplayHudWidget::GameplayHudWidget(QWidget *viewport, QWidget *parent)
     : QWidget(parent), viewport_(viewport) {
   setObjectName(QStringLiteral("gameplayHud"));
+  setAttribute(Qt::WA_StyledBackground, true);
   setStyleSheet(QStringLiteral("QWidget#gameplayHud { background:#0d121b; color:#efe6cf; }"));
 
   auto *root = new QVBoxLayout(this);
-  root->setContentsMargins(4, 3, 4, 3);
-  root->setSpacing(3);
+  root->setContentsMargins(3, 2, 3, 2);
+  root->setSpacing(2);
 
   // Top bar: Mission controls, speed/pause, tick summary, objectives, feedback/alerts.
   missionOverlay_ = new MissionOverlay(this);
@@ -83,7 +85,9 @@ GameplayHudWidget::GameplayHudWidget(QWidget *viewport, QWidget *parent)
       "1-9 spells • Ctrl/Alt+1-9 groups • Tab idle • Esc cancel"));
   controlsHint_->setObjectName(QStringLiteral("hudControlsHint"));
   controlsHint_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-  controlsHint_->setStyleSheet(QStringLiteral("color:#8b99ae; font-size:11px;"));
+  controlsHint_->setFixedHeight(15);
+  controlsHint_->setStyleSheet(
+      QStringLiteral("background:#0d121b; color:#8b99ae; font-size:10px; padding:0px 2px;"));
   root->addWidget(controlsHint_);
 
   // Wire sub-widget signals to unified GameplayHudWidget signals.
@@ -169,6 +173,29 @@ bool GameplayHudWidget::eventFilter(QObject *watched, QEvent *event) {
     repositionFloatingOverlays();
   }
   return QWidget::eventFilter(watched, event);
+}
+
+void GameplayHudWidget::resizeEvent(QResizeEvent *event) {
+  QWidget::resizeEvent(event);
+  updateCompactChrome();
+  repositionFloatingOverlays();
+}
+
+void GameplayHudWidget::updateCompactChrome() {
+  const bool compact = width() <= 720 || height() <= 520;
+  if (minimap_) {
+    if (compact) {
+      minimap_->setFixedSize(104, 104);
+    } else {
+      minimap_->setMinimumSize(136, 136);
+      minimap_->setMaximumSize(168, 168);
+    }
+  }
+  if (manaOrb_) {
+    const int orbSz = compact ? 76 : 96;
+    if (manaOrb_->width() != orbSz || manaOrb_->height() != orbSz)
+      manaOrb_->setFixedSize(orbSz, orbSz);
+  }
 }
 
 void GameplayHudWidget::repositionFloatingOverlays() {

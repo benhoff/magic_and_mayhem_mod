@@ -134,12 +134,12 @@ void RegionEntryWidget::arrange() {
         radios_[i]->setGeometry(map(radioRectangles_[i]));radios_[i]->setFont(font);
         const int indicator=qMax(5,qMin(qRound(14*scale),radios_[i]->height()-6));
         radios_[i]->setStyleSheet(QString(
-            "QRadioButton { color:#3e2313; background:transparent; border:1px solid transparent; border-radius:3px; spacing:%1px; }"
-            "QRadioButton:hover { background:rgba(255,245,214,100); }"
-            "QRadioButton:checked { background:rgba(255,245,214,170); border-color:#ac915a; }"
-            "QRadioButton:focus { border-color:#3e2313; }"
-            "QRadioButton::indicator { width:%2px; height:%2px; border:1px solid #ac915a; border-radius:%3px; background:#fff5d6; }"
-            "QRadioButton::indicator:checked { background:#3e2313; border-color:#3e2313; }")
+            "QRadioButton { color:#2a170b; background:transparent; border:1px solid transparent; border-radius:3px; spacing:%1px; }"
+            "QRadioButton:hover { background:rgba(255,245,214,65); }"
+            "QRadioButton:checked { background:transparent; border-color:transparent; }"
+            "QRadioButton:focus { border-color:#5a3b1c; }"
+            "QRadioButton::indicator { width:%2px; height:%2px; border:2px solid #594426; border-radius:%3px; background:#14100b; }"
+            "QRadioButton::indicator:checked { background:qradialgradient(cx:0.45,cy:0.45,radius:0.55, stop:0 #f5e6c4, stop:0.42 #c8b080, stop:0.55 #1d150e, stop:1 #0d0906); border:2px solid #8a6c3a; }")
             .arg(qMax(2,qRound(6*scale))).arg(indicator).arg((indicator+2)/2));
     }
     for (int i=0;i<3;++i) {auxiliary_[i]->setGeometry(map(auxiliaryRectangles_[i]));auxiliary_[i]->setFont(font);}

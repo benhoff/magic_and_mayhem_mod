@@ -7,9 +7,45 @@
 #include <QSignalBlocker>
 #include <QTextBrowser>
 #include <stdexcept>
+#include <vector>
 namespace {
 using Page=mnm::ui::GrimoirePageArt;
 Page pageArt(const QString& root,const QString& name){return mnm::ui::loadGrimoirePageArt(root,name);}
+// Retail Interface/Grimoire/800x600/icons.spr encodes full-opaque RGB565 frames with
+// pure black (0x0000) outer padding around the torn parchment edges and metal clasp.
+// Flood-fill from frame edges so interior black ink/shading stays intact.
+void stripBorderBlackKey(mnm::ui::MenuSpriteSheet& sheet) {
+    for (auto& frame : sheet) {
+        if (frame.image.isNull()) continue;
+        QImage& img = frame.image;
+        const int w = img.width(), h = img.height();
+        if (w <= 0 || h <= 0) continue;
+        std::vector<std::uint8_t> visited(std::size_t(w) * std::size_t(h), 0u);
+        std::vector<QPoint> stack;
+        stack.reserve(std::size_t(w + h) * 2u);
+        auto tryPush = [&](int x, int y) {
+            if (x < 0 || y < 0 || x >= w || y >= h) return;
+            const std::size_t idx = std::size_t(y) * std::size_t(w) + std::size_t(x);
+            if (visited[idx]) return;
+            const QRgb px = img.pixel(x, y);
+            if (qAlpha(px) == 0 || (qRed(px) == 0 && qGreen(px) == 0 && qBlue(px) == 0)) {
+                visited[idx] = 1u;
+                stack.emplace_back(x, y);
+            }
+        };
+        for (int x = 0; x < w; ++x) { tryPush(x, 0); tryPush(x, h - 1); }
+        for (int y = 0; y < h; ++y) { tryPush(0, y); tryPush(w - 1, y); }
+        while (!stack.empty()) {
+            const QPoint pt = stack.back();
+            stack.pop_back();
+            img.setPixel(pt, qRgba(0, 0, 0, 0));
+            tryPush(pt.x() - 1, pt.y());
+            tryPush(pt.x() + 1, pt.y());
+            tryPush(pt.x(), pt.y() - 1);
+            tryPush(pt.x(), pt.y() + 1);
+        }
+    }
+}
 QRect largest(const Page& page) {QRect result;for(const auto& area:page.areas)if(area.width()*area.height()>result.width()*result.height())result=area;return result;}
 int coordinate(const mnm::ui::Sections& cfg,const QString& section,const QString& key,int maximum) {
     bool ok=false;const int value=cfg.value(section).value(key).toInt(&ok);
@@ -96,10 +132,12 @@ bool GrimoireWidget::loadAssets(const QString& root,QString* error) {
         const auto fonts=mnm::ui::loadMenuFonts(root);
         auto book=mnm::ui::loadGrimoireBook(root);const auto spread=prepare(root,book,location_,dynamicStats_);
         const auto backdrop=mnm::ui::loadMenuImage(root,"Interface/Grimoire/800x600/Backdrop.JPG",QSize(800,600));
-        const auto icons=mnm::ui::loadMenuSprites(root,"Interface/Grimoire/800x600/icons.spr"),turns=mnm::ui::loadMenuSprites(root,"Interface/Grimoire/Generic/PageTurns.spr");
+        auto icons=mnm::ui::loadMenuSprites(root,"Interface/Grimoire/800x600/icons.spr");
+        const auto turns=mnm::ui::loadMenuSprites(root,"Interface/Grimoire/Generic/PageTurns.spr");
         if(icons.size()!=34 || turns.size()!=4)throw std::runtime_error("Unexpected Grimoire sprite catalog");
         for(const auto& frame:icons){if(frame.image.isNull())throw std::runtime_error("Empty Grimoire icon");}
         for(const auto& frame:turns){if(frame.image.isNull())throw std::runtime_error("Empty Grimoire page turn");}
+        stripBorderBlackKey(icons);
         const auto previous=positioned(book.layout,"PAGETURN_LEFT",QSize(45,35)),next=positioned(book.layout,"PAGETURN_RIGHT",QSize(45,35)),close=positioned(book.layout,"CLOSE_GRIMOIRE",QSize(27,116));
         std::array<QRect,16> rectangles;
         for(int i=0;i<16;++i){const auto prefix=QString("800x600_%1%2").arg(i%8+1).arg(i<8?"L":"R");const auto size=icons[2+(i%8)*4+(i<8?0:2)].image.size();rectangles[i]={coordinate(book.layout,"TABS",prefix+"X",800-size.width()),coordinate(book.layout,"TABS",prefix+"Y",600-size.height()),size.width(),size.height()};}
@@ -181,7 +219,19 @@ void GrimoireWidget::populate() {
     {QSignalBlocker blocker(entries_);entries_->clear();for(const auto& e:book_.chapters[location_.chapter].entries){if(liveCampaignReader_&&broaderLiveReader_&&!liveEntries_.contains({location_.chapter,e.section}))continue;if(!liveCampaignReader_&&unlockedFilter_&&!unlockedEntries_.contains({location_.chapter,e.section}))continue;auto* item=new QListWidgetItem(e.title,entries_);item->setData(Qt::UserRole,e.section);}if(entries_->count())entries_->setCurrentRow(0);}
     entries_->setVisible(location_.section==0);text_->setVisible(!location_.illustration);contents_->setEnabled(location_.section!=0);
     artwork_->setEnabled(location_.section!=0&&book_.artwork.contains(QString("%1/%2/2").arg(location_.chapter).arg(location_.section)));artwork_->setText(location_.illustration?"Read":"Artwork");
-    for(int i=0;i<16;++i){const int n=2+(i%8)*4+(i<8?0:2);const bool selected=i%8==location_.chapter;static_cast<mnm::ui::SpriteButton*>(tabs_[i])->setSprites({icons_[n+(selected?1:0)],icons_[n+1],icons_[n+1]},tabRects_[i].size());tabs_[i]->setAccessibleName(book_.chapters[i%8].title);tabs_[i]->setToolTip(mnm::ui::textLabel(book_.tooltips,QString::number(i%8+1)));}
+    for(int i=0;i<16;++i){
+        const int chapter=i%8;
+        const bool isLeft=i<8;
+        const int n=2+chapter*4+(isLeft?0:2);
+        const bool selected=chapter==location_.chapter;
+        static_cast<mnm::ui::SpriteButton*>(tabs_[i])->setSprites({icons_[n+(selected?1:0)],icons_[n+1],icons_[n+1]},tabRects_[i].size());
+        tabs_[i]->setAccessibleName(book_.chapters[chapter].title);
+        tabs_[i]->setToolTip(mnm::ui::textLabel(book_.tooltips,QString::number(chapter+1)));
+        // Authentic Chaos.exe open-book tab split: chapters before the current chapter
+        // appear on the left edge; chapters after the current chapter appear on the right edge.
+        const bool visibleOnSide=isLeft?(chapter<location_.chapter):(chapter>location_.chapter);
+        tabs_[i]->setVisible(visibleOnSide);
+    }
     const auto order=sequence();for(int i=0;i<order.size();++i)if(same(order[i],location_)){previous_->setEnabled(i>0);next_->setEnabled(i+1<order.size());break;}
     if(liveCampaignReader_&&broaderLiveReader_){for(int i=0;i<16;++i)tabs_[i]->setEnabled(liveEntries_.contains({i%8,0}));artwork_->setEnabled(false);}
     else if(liveCampaignReader_){for(int i=0;i<16;++i)tabs_[i]->setEnabled(i%8<=1);previous_->setEnabled(location_.chapter==1||location_.section>0);next_->setEnabled(location_.chapter==0);artwork_->setEnabled(false);}

@@ -107,7 +107,11 @@ Q_SIGNALS:
   void targetingCancelled();
   void focusWizardRequested();
 
+protected:
+  void resizeEvent(QResizeEvent *event) override;
+
 private:
+  void updateManaSourceElision();
   void rebuildTalismans(const std::vector<HudTalismanSlot> &talismans);
   void syncSpells(const std::vector<HudSpellSlot> &spells,
                   bool playing,
@@ -138,7 +142,10 @@ private:
   std::optional<unsigned> lastAimingSpellId_;
   qint64 lastWizardIconKey_ = -1;
   QString lastManaSourceKey_;
+  QString manaSourceFullText_;
+  QString manaSourceCompactText_;
   unsigned lastManaPulseBucket_ = ~0u;
+  bool compactSpells_ = false;
   bool playing_ = true;
 };
 

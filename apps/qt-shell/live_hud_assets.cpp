@@ -382,8 +382,11 @@ bool LiveHudAssets::load(const QString& gameRoot, QString* error) {
                     const std::uint8_t r = bmp->rgb[off + 0];
                     const std::uint8_t g = bmp->rgb[off + 1];
                     const std::uint8_t b = bmp->rgb[off + 2];
-                    // Pure-blue (0,0,255) chroma key on retail Bitmaps/Scroll.BMP.
-                    if (r == 0u && g == 0u && b == 255u) {
+                    // Retail Bitmaps/Scroll.BMP uses pure yellow (255,255,0) chroma key
+                    // around the curled parchment edges; also honor pure blue (0,0,255)
+                    // for synthetic fixtures.
+                    if ((r >= 250u && g >= 250u && b <= 5u) ||
+                        (r == 0u && g == 0u && b == 255u)) {
                         dst[x] = qRgba(0, 0, 0, 0);
                     } else {
                         dst[x] = qRgba(r, g, b, 255);

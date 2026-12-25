@@ -1,4 +1,5 @@
 #include "wizard_spell_bar.hpp"
+#include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
@@ -8,6 +9,7 @@
 #include <QPixmap>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QScrollArea>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -42,45 +44,52 @@ QString alignmentTag(SpellAlignment alignment) {
 
 QString spellButtonStyle(SpellAlignment alignment, bool aiming, bool castable,
                          bool tutorialTarget = false, bool tutorialDimmed = false,
-                         bool isItem = false) {
+                         bool isItem = false, bool compact = false) {
   const QString accent = isItem ? QStringLiteral("#d89b44") : alignmentColorHex(alignment);
+  const QString pad = compact ? QStringLiteral("padding:1px 3px; font-size:10px;")
+                              : QStringLiteral("padding:2px 4px; font-size:11px;");
   if (tutorialTarget) {
     return QStringLiteral(
-        "QPushButton { background:#352c14; color:#fff8dc; border:2px solid #ffd859; "
-        "border-radius:4px; padding:2px 4px; font-size:11px; font-weight:700; }"
-        "QPushButton:hover { background:#473b1a; border:2px solid #fff099; }");
+               "QPushButton { background:#352c14; color:#fff8dc; border:2px solid #ffd859; "
+               "border-radius:4px; %1 font-weight:700; }"
+               "QPushButton:hover { background:#473b1a; border:2px solid #fff099; }")
+        .arg(pad);
   }
   if (tutorialDimmed) {
     return QStringLiteral(
-        "QPushButton { background:#12161e; color:#555d6b; border:1px solid #262c38; "
-        "border-radius:4px; padding:2px 4px; font-size:11px; }");
+               "QPushButton { background:#12161e; color:#555d6b; border:1px solid #262c38; "
+               "border-radius:4px; %1 }")
+        .arg(pad);
   }
   if (aiming) {
     return QStringLiteral(
                "QPushButton { background:#2a3a52; color:#fff6d6; border:2px solid #ffe086; "
-               "border-radius:4px; padding:2px 4px; font-size:11px; font-weight:700; }")
-        ;
+               "border-radius:4px; %1 font-weight:700; }")
+        .arg(pad);
   }
   if (!castable) {
     return isItem
                ? QStringLiteral(
                      "QPushButton { background:#1e1914; color:#8d7f6c; border:1px solid #4a3c2a; "
-                     "border-radius:4px; padding:2px 4px; font-size:11px; }")
+                     "border-radius:4px; %1 }")
+                     .arg(pad)
                : QStringLiteral(
                      "QPushButton { background:#181e28; color:#6d7686; border:1px solid #303949; "
-                     "border-radius:4px; padding:2px 4px; font-size:11px; }");
+                     "border-radius:4px; %1 }")
+                     .arg(pad);
   }
   if (isItem) {
     return QStringLiteral(
-        "QPushButton { background:#2b2114; color:#f7ebd0; border:1px solid #d89b44; "
-        "border-radius:4px; padding:2px 4px; font-size:11px; font-weight:600; }"
-        "QPushButton:hover { background:#3d2f1a; border:1px solid #ffe086; }");
+               "QPushButton { background:#2b2114; color:#f7ebd0; border:1px solid #d89b44; "
+               "border-radius:4px; %1 font-weight:600; }"
+               "QPushButton:hover { background:#3d2f1a; border:1px solid #ffe086; }")
+        .arg(pad);
   }
   return QStringLiteral(
              "QPushButton { background:#1b2636; color:#efe6cf; border:1px solid %1; "
-             "border-radius:4px; padding:2px 4px; font-size:11px; font-weight:600; }"
+             "border-radius:4px; %2 font-weight:600; }"
              "QPushButton:hover { background:#25354c; border:1px solid #ffe086; }")
-      .arg(accent);
+      .arg(accent, pad);
 }
 
 } // namespace
@@ -348,7 +357,7 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   setAccessibleName(QStringLiteral("Wizard and spell bar"));
 
   auto *root = new QVBoxLayout(this);
-  root->setContentsMargins(4, 2, 4, 2);
+  root->setContentsMargins(3, 1, 3, 1);
   root->setSpacing(2);
 
   // Top row: Wizard HP, Mana, Control Limit, Enemy Wizard HP, and Talismans inside a
@@ -362,7 +371,7 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   vitalsScroll->setStyleSheet(QStringLiteral("QScrollArea { background:transparent; }"));
   vitalsScroll->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
   vitalsScroll->setMinimumWidth(0);
-  vitalsScroll->setFixedHeight(26);
+  vitalsScroll->setFixedHeight(22);
 
   auto *vitalsHost = new QWidget;
   vitalsHost->setStyleSheet(QStringLiteral("background:transparent;"));
@@ -455,7 +464,7 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   // never resizes the bottom HUD dock or shifts the game viewport/window.
   windupContainer_ = new QWidget;
   windupContainer_->setObjectName(QStringLiteral("hudCastWindup"));
-  windupContainer_->setFixedHeight(16);
+  windupContainer_->setFixedHeight(12);
   {
     QSizePolicy sp = windupContainer_->sizePolicy();
     sp.setRetainSizeWhenHidden(true);
@@ -483,7 +492,7 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   manaSourceLabel_ = new QLabel;
   manaSourceLabel_->setObjectName(QStringLiteral("manaSource"));
   manaSourceLabel_->setAlignment(Qt::AlignCenter);
-  manaSourceLabel_->setFixedHeight(20);
+  manaSourceLabel_->setFixedHeight(19);
   {
     QSizePolicy sp(QSizePolicy::Ignored, QSizePolicy::Fixed);
     sp.setRetainSizeWhenHidden(true);
@@ -503,8 +512,8 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   spellScroll_->setMinimumWidth(0);
   spellScroll_->setStyleSheet(QStringLiteral(
       "QScrollArea { background:transparent; }"
-      "QScrollBar:horizontal { height:6px; background:#10151f; border:none; }"
-      "QScrollBar::handle:horizontal { background:#45556e; border-radius:3px; min-width:24px; }"
+      "QScrollBar:horizontal { height:5px; background:#10151f; border:none; }"
+      "QScrollBar::handle:horizontal { background:#45556e; border-radius:2px; min-width:24px; }"
       "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width:0px; }"));
   spellContainer_ = new QWidget;
   spellContainer_->setObjectName(QStringLiteral("hudSpellRow"));
@@ -514,8 +523,36 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   spellLayout_->setSpacing(3);
   spellLayout_->addStretch();
   spellScroll_->setWidget(spellContainer_);
-  spellScroll_->setFixedHeight(34);
+  spellScroll_->setFixedHeight(28);
   root->addWidget(spellScroll_);
+}
+
+void WizardSpellBar::resizeEvent(QResizeEvent *event) {
+  QWidget::resizeEvent(event);
+  updateManaSourceElision();
+  const bool wantCompact = width() > 0 && width() < 460;
+  if (wantCompact != compactSpells_) {
+    compactSpells_ = wantCompact;
+    if (!lastSpells_.empty())
+      syncSpells(lastSpells_, playing_, lastAimingSpellId_);
+  }
+}
+
+void WizardSpellBar::updateManaSourceElision() {
+  if (!manaSourceLabel_ || manaSourceFullText_.isEmpty())
+    return;
+  const int avail = manaSourceLabel_->width() - 16;
+  QString chosen = manaSourceFullText_;
+  if (avail > 40) {
+    const QFontMetrics fm(manaSourceLabel_->font());
+    if (fm.horizontalAdvance(chosen) > avail) {
+      chosen = manaSourceCompactText_;
+      if (fm.horizontalAdvance(chosen) > avail)
+        chosen = fm.elidedText(chosen, Qt::ElideRight, avail);
+    }
+  }
+  if (manaSourceLabel_->text() != chosen)
+    manaSourceLabel_->setText(chosen);
 }
 
 void WizardSpellBar::applySnapshot(const HudWizardSnapshot &wizard,
@@ -679,7 +716,7 @@ void WizardSpellBar::applySnapshot(const HudWizardSnapshot &wizard,
                   .arg(site.period)
                   .arg(site.nextPulse);
     const QString style =
-        QStringLiteral("background:#132433; color:%1; font-weight:600; padding:4px 8px; "
+        QStringLiteral("background:#132433; color:%1; font-size:11px; font-weight:600; padding:1px 6px; "
                        "border:1px solid #355068; border-radius:3px;")
             .arg(tint.name());
     if (manaSourceLabel_->styleSheet() != style)
@@ -695,13 +732,20 @@ void WizardSpellBar::applySnapshot(const HudWizardSnapshot &wizard,
     const unsigned pulseBucket = site.nextPulse / 10u;
     if (sourceKey != lastManaSourceKey_ || pulseBucket != lastManaPulseBucket_ ||
         site.nextPulse == 0u) {
-      const QString nextText =
-          QStringLiteral("◆   Place of Power (%1, %2)     •     %3     •     %4")
+      manaSourceFullText_ =
+          QStringLiteral("◆  Place of Power (%1, %2)  •  %3  •  %4")
               .arg(site.cell.x)
               .arg(site.cell.y)
               .arg(holder, income);
-      if (manaSourceLabel_->text() != nextText)
-        manaSourceLabel_->setText(nextText);
+      manaSourceCompactText_ =
+          QStringLiteral("◆ PoP (%1,%2) • %3 • +%4/%5t")
+              .arg(site.cell.x)
+              .arg(site.cell.y)
+              .arg(holder)
+              .arg(site.rate)
+              .arg(site.period);
+      manaSourceLabel_->setToolTip(manaSourceFullText_);
+      updateManaSourceElision();
       lastManaSourceKey_ = sourceKey;
       lastManaPulseBucket_ = pulseBucket;
     }
@@ -709,7 +753,7 @@ void WizardSpellBar::applySnapshot(const HudWizardSnapshot &wizard,
       manaSourceLabel_->setVisible(true);
   } else if (wizard.manaRegenPerPulse > 0 && wizard.manaPulsePeriod > 0) {
     const QString regenStyle = QStringLiteral(
-        "background:#132433; color:#78dafa; font-weight:600; padding:3px 8px; "
+        "background:#132433; color:#78dafa; font-size:11px; font-weight:600; padding:1px 6px; "
         "border:1px solid #2b475f; border-radius:3px;");
     if (manaSourceLabel_->styleSheet() != regenStyle)
       manaSourceLabel_->setStyleSheet(regenStyle);
@@ -718,13 +762,18 @@ void WizardSpellBar::applySnapshot(const HudWizardSnapshot &wizard,
     const unsigned pulseBucket = wizard.nextManaPulse / 10u;
     if (sourceKey != lastManaSourceKey_ || pulseBucket != lastManaPulseBucket_ ||
         wizard.nextManaPulse == 0u) {
-      const QString nextText =
+      manaSourceFullText_ =
           QStringLiteral("Mana regeneration: +%1 every %2 ticks • Next in %3")
               .arg(wizard.manaRegenPerPulse)
               .arg(wizard.manaPulsePeriod)
               .arg(wizard.nextManaPulse);
-      if (manaSourceLabel_->text() != nextText)
-        manaSourceLabel_->setText(nextText);
+      manaSourceCompactText_ =
+          QStringLiteral("Mana regen +%1/%2t (next %3)")
+              .arg(wizard.manaRegenPerPulse)
+              .arg(wizard.manaPulsePeriod)
+              .arg(wizard.nextManaPulse);
+      manaSourceLabel_->setToolTip(manaSourceFullText_);
+      updateManaSourceElision();
       lastManaSourceKey_ = sourceKey;
       lastManaPulseBucket_ = pulseBucket;
     }
@@ -732,6 +781,8 @@ void WizardSpellBar::applySnapshot(const HudWizardSnapshot &wizard,
       manaSourceLabel_->setVisible(true);
   } else {
     lastManaSourceKey_.clear();
+    manaSourceFullText_.clear();
+    manaSourceCompactText_.clear();
     lastManaPulseBucket_ = ~0u;
     if (!manaSourceLabel_->isHidden())
       manaSourceLabel_->setVisible(false);
@@ -845,6 +896,7 @@ void WizardSpellBar::syncSpells(const std::vector<HudSpellSlot> &spells,
         playing && spell.unlocked && spell.ready && !onCooldown && spell.hasEnoughMana && !tutorialDimmed;
     const bool aiming = aimingSpellId && *aimingSpellId == spell.spellId;
 
+    const bool compact = compactSpells_ || (width() > 0 && width() < 460);
     if (!spell.icon.isNull()) {
       const qint64 prevKey = btn->property("mnmIconKey").toLongLong();
       const bool prevDim = btn->property("mnmIconDim").toBool();
@@ -853,10 +905,12 @@ void WizardSpellBar::syncSpells(const std::vector<HudSpellSlot> &spells,
         if (tutorialDimmed)
           img = img.convertToFormat(QImage::Format_Grayscale8).convertToFormat(QImage::Format_ARGB32);
         btn->setIcon(QIcon(QPixmap::fromImage(img)));
-        btn->setIconSize(QSize(16, 16));
         btn->setProperty("mnmIconKey", spell.icon.cacheKey());
         btn->setProperty("mnmIconDim", tutorialDimmed);
       }
+      const QSize wantIconSz = compact ? QSize(13, 13) : QSize(16, 16);
+      if (btn->iconSize() != wantIconSz)
+        btn->setIconSize(wantIconSz);
     } else if (!btn->icon().isNull()) {
       btn->setIcon(QIcon());
       btn->setProperty("mnmIconKey", 0);
@@ -864,13 +918,16 @@ void WizardSpellBar::syncSpells(const std::vector<HudSpellSlot> &spells,
     }
 
     QString label = spell.name;
+    if (compact && label.startsWith(QStringLiteral("Summon "), Qt::CaseInsensitive))
+      label = label.mid(7);
     if (!spell.hotkey.isEmpty())
       label = QStringLiteral("[%1] %2").arg(spell.hotkey, label);
     if (spell.isItem) {
       if (spell.chargeCount > 1u)
         label += QStringLiteral(" ×%1").arg(spell.chargeCount);
     } else {
-      label += QStringLiteral(" · %1").arg(spell.manaCost);
+      label += compact ? QStringLiteral("·%1").arg(spell.manaCost)
+                       : QStringLiteral(" · %1").arg(spell.manaCost);
       if (spell.chargeCount > 1u)
         label += QStringLiteral(" ×%1").arg(spell.chargeCount);
     }
@@ -907,7 +964,7 @@ void WizardSpellBar::syncSpells(const std::vector<HudSpellSlot> &spells,
 
     const QString style =
         spellButtonStyle(spell.alignment, aiming, castable, tutorialTarget, tutorialDimmed,
-                         spell.isItem);
+                         spell.isItem, compact);
     if (btn->styleSheet() != style)
       btn->setStyleSheet(style);
   }

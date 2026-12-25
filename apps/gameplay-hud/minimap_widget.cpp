@@ -37,9 +37,9 @@ MinimapWidget::MinimapWidget(QWidget *parent) : QWidget(parent) {
   setToolTip(QStringLiteral("Left-click or drag to pan camera • Right-click to order selected units"));
 }
 
-QSize MinimapWidget::sizeHint() const { return QSize(184, 184); }
+QSize MinimapWidget::sizeHint() const { return QSize(160, 160); }
 
-QSize MinimapWidget::minimumSizeHint() const { return QSize(148, 148); }
+QSize MinimapWidget::minimumSizeHint() const { return QSize(104, 104); }
 
 void MinimapWidget::applySnapshot(const HudMinimapSnapshot &minimap,
                                   const std::vector<HudUnitSnapshot> &units,

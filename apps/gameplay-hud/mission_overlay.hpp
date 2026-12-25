@@ -84,7 +84,11 @@ Q_SIGNALS:
   void saveRequested();
   void loadRequested();
 
+protected:
+  void resizeEvent(QResizeEvent *event) override;
+
 private:
+  void updateSummaryElision();
   void rebuildObjectives(const std::vector<HudObjective> &objectives,
                          std::optional<std::uint32_t> missionTimerTicks);
 
@@ -113,8 +117,11 @@ private:
   unsigned lastSummaryMana_ = 0;
   unsigned lastSummaryMaxMana_ = 0;
   unsigned lastSummaryEnemyHealth_ = 0;
+  unsigned lastSummaryEnemyMaxHealth_ = 0;
   bool lastSummaryPaused_ = false;
   BattleOutcome lastSummaryOutcome_ = BattleOutcome::playing;
+  QString fullSummaryText_;
+  QString compactSummaryText_;
 };
 
 } // namespace mnm::hud

@@ -54,11 +54,11 @@ QString buttonStyle(bool highlighted) {
   if (highlighted) {
     return QStringLiteral(
         "QPushButton { background:#2b3d57; color:#fff5d0; border:1px solid #ffe086; "
-        "border-radius:3px; padding:3px 7px; font-weight:700; }");
+        "border-radius:3px; padding:1px 6px; font-size:11px; font-weight:700; }");
   }
   return QStringLiteral(
       "QPushButton { background:#1a2433; color:#e6dec8; border:1px solid #4a5a72; "
-      "border-radius:3px; padding:3px 7px; font-weight:600; }"
+      "border-radius:3px; padding:1px 6px; font-size:11px; font-weight:600; }"
       "QPushButton:checked { background:#2a405c; color:#fff4cf; border:1px solid #ffe086; }"
       "QPushButton:hover { background:#243347; border:1px solid #96a8c2; }"
       "QPushButton:disabled { background:#151b24; color:#606a78; border:1px solid #2b3240; }");
@@ -171,15 +171,32 @@ SelectionPanel::SelectionPanel(QWidget *parent) : QWidget(parent) {
   setAccessibleName(QStringLiteral("Selection and commander panel"));
 
   auto *root = new QVBoxLayout(this);
-  root->setContentsMargins(4, 2, 4, 2);
-  root->setSpacing(2);
+  root->setContentsMargins(3, 1, 3, 1);
+  root->setSpacing(1);
 
-  // Commander orders bar
+  // Commander orders bar inside a zero-min-width horizontal scroll strip so enabling
+  // Commander mode never pushes a 640x480 or 800x600 window wider.
+  auto *commanderScroll = new QScrollArea(this);
+  commanderScroll->setObjectName(QStringLiteral("hudCommanderScroll"));
+  commanderScroll->setFrameShape(QFrame::NoFrame);
+  commanderScroll->setWidgetResizable(true);
+  commanderScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  commanderScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+  commanderScroll->setStyleSheet(QStringLiteral(
+      "QScrollArea { background:transparent; }"
+      "QScrollBar:horizontal { height:4px; background:#10151f; border:none; }"
+      "QScrollBar::handle:horizontal { background:#45556e; border-radius:2px; min-width:20px; }"
+      "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width:0px; }"));
+  commanderScroll->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+  commanderScroll->setMinimumWidth(0);
+  commanderScroll->setFixedHeight(22);
+
   commanderBar_ = new QWidget;
   commanderBar_->setObjectName(QStringLiteral("hudCommanderBar"));
+  commanderBar_->setStyleSheet(QStringLiteral("background:transparent;"));
   auto *cmdRow = new QHBoxLayout(commanderBar_);
   cmdRow->setContentsMargins(0, 0, 0, 0);
-  cmdRow->setSpacing(4);
+  cmdRow->setSpacing(3);
 
   auto makeButton = [&](const char *name, auto handler, bool checkable = false) {
     auto *btn = new QPushButton(QString::fromLatin1(name));
@@ -225,15 +242,17 @@ SelectionPanel::SelectionPanel(QWidget *parent) : QWidget(parent) {
   commandHint_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
   commandHint_->setStyleSheet(QStringLiteral("color:#9aa8bd; font-size:11px;"));
   cmdRow->addWidget(commandHint_, 1);
-  root->addWidget(commanderBar_);
+  commanderScroll->setWidget(commanderBar_);
+  commanderScroll->hide();
+  root->addWidget(commanderScroll);
 
   // Unit detail + multi-selection roster row
   auto *unitRow = new QHBoxLayout;
-  unitRow->setSpacing(6);
+  unitRow->setSpacing(5);
 
   portraitLabel_ = new QLabel;
   portraitLabel_->setObjectName(QStringLiteral("hudUnitPortrait"));
-  portraitLabel_->setFixedSize(36, 36);
+  portraitLabel_->setFixedSize(32, 32);
   portraitLabel_->setAlignment(Qt::AlignCenter);
   portraitLabel_->setStyleSheet(portraitStyle(false));
   unitRow->addWidget(portraitLabel_, 0, Qt::AlignVCenter);
@@ -310,7 +329,7 @@ SelectionPanel::SelectionPanel(QWidget *parent) : QWidget(parent) {
       "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width:0px; }"));
   subRowScroll_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
   subRowScroll_->setMinimumWidth(0);
-  subRowScroll_->setFixedHeight(28);
+  subRowScroll_->setFixedHeight(20);
 
   auto *subRowHost = new QWidget;
   subRowHost->setStyleSheet(QStringLiteral("background:transparent;"));
@@ -346,7 +365,7 @@ SelectionPanel::SelectionPanel(QWidget *parent) : QWidget(parent) {
   // never resizes the bottom HUD dock or shifts the game viewport/window.
   controlGroupsBar_ = new QWidget(this);
   controlGroupsBar_->setObjectName(QStringLiteral("hudControlGroupsBar"));
-  controlGroupsBar_->setFixedHeight(26);
+  controlGroupsBar_->setFixedHeight(19);
   controlGroupsBar_->setMinimumWidth(0);
   {
     QSizePolicy sp(QSizePolicy::Ignored, QSizePolicy::Fixed);
@@ -420,6 +439,10 @@ QPixmap SelectionPanel::renderPortrait(const HudUnitSnapshot &unit) const {
 
 void SelectionPanel::applySnapshot(const HudSnapshot &snapshot) {
   const bool playing = snapshot.outcome == BattleOutcome::playing;
+  if (auto *scroll = findChild<QScrollArea *>(QStringLiteral("hudCommanderScroll"))) {
+    scroll->setVisible(snapshot.commanderEnabled);
+    scroll->setEnabled(playing);
+  }
   commanderBar_->setVisible(snapshot.commanderEnabled);
   commanderBar_->setEnabled(playing);
 

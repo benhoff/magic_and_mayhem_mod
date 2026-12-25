@@ -346,26 +346,33 @@ void PreferencesWidget::arrange() {
     for (int i=0;i<11;++i) { labels_[i]->setGeometry(map(labelRectangles_[i])); labels_[i]->setFont(font); }
     for (int i=0;i<12;++i) { radios_[i]->setGeometry(map(radioRectangles_[i])); radios_[i]->setFont(font); }
     if (nativeOptionsVisible_) {
-        auto compactFont=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Body,scale*0.85);
-        creatureTitles_->setGeometry(map(QRect(52,466,152,22))); creatureTitles_->setFont(compactFont);
-        fullscreen_->setGeometry(map(QRect(208,466,94,22))); fullscreen_->setFont(compactFont);
-        scalingLabel_->setGeometry(map(QRect(306,466,52,22))); scalingLabel_->setFont(compactFont);
-        scaling_->setGeometry(map(QRect(360,466,86,22))); scaling_->setFont(compactFont);
-        difficultyLabel_->setGeometry(map(QRect(452,466,58,22))); difficultyLabel_->setFont(compactFont);
-        difficulty_->setGeometry(map(QRect(512,466,96,22))); difficulty_->setFont(compactFont);
-        frameRateLabel_->setGeometry(map(QRect(614,466,30,22))); frameRateLabel_->setFont(compactFont);
-        frameRate_->setGeometry(map(QRect(646,466,96,22))); frameRate_->setFont(compactFont);
-        channelLabels_[3]->setGeometry(map(QRect(70,491,86,18))); channelLabels_[3]->setFont(compactFont);
-        channelSliders_[3]->setGeometry(map(QRect(160,491,200,18)));
-        channelLabels_[1]->setGeometry(map(QRect(410,491,86,18))); channelLabels_[1]->setFont(compactFont);
-        channelSliders_[1]->setGeometry(map(QRect(500,491,200,18)));
-        channelLabels_[2]->setGeometry(map(QRect(70,511,86,18))); channelLabels_[2]->setFont(compactFont);
-        channelSliders_[2]->setGeometry(map(QRect(160,511,200,18)));
-        channelLabels_[0]->setGeometry(map(QRect(410,511,86,18))); channelLabels_[0]->setFont(compactFont);
-        channelSliders_[0]->setGeometry(map(QRect(500,511,200,18)));
-        edgeScrolling_->setGeometry(map(QRect(70,530,190,18))); edgeScrolling_->setFont(compactFont);
-        showPerformanceHud_->setGeometry(map(QRect(276,530,210,18))); showPerformanceHud_->setFont(compactFont);
-        sp1Balance_->setGeometry(map(QRect(496,530,240,18))); sp1Balance_->setFont(compactFont);
+        // Place native options cleanly in the free parchment band (y=444..528) above OK/Cancel
+        // (y=530..570), keeping Row 1 left of Dialogue Scrolling (x<494, y<=465) so zero
+        // interactive controls overlap or clip labels at 640x480..1920x1080.
+        auto compactFont=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Body,scale*0.76);
+        auto comboFont=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Body,scale*0.74);
+        creatureTitles_->setGeometry(map(QRect(50,444,178,20))); creatureTitles_->setFont(compactFont);
+        edgeScrolling_->setGeometry(map(QRect(232,444,160,20))); edgeScrolling_->setFont(compactFont);
+        fullscreen_->setGeometry(map(QRect(396,444,96,20))); fullscreen_->setFont(compactFont);
+
+        scalingLabel_->setGeometry(map(QRect(50,468,60,20))); scalingLabel_->setFont(compactFont);
+        scaling_->setGeometry(map(QRect(112,468,84,20))); scaling_->setFont(comboFont);
+        difficultyLabel_->setGeometry(map(QRect(204,468,74,20))); difficultyLabel_->setFont(compactFont);
+        difficulty_->setGeometry(map(QRect(280,468,98,20))); difficulty_->setFont(comboFont);
+        frameRateLabel_->setGeometry(map(QRect(386,468,34,20))); frameRateLabel_->setFont(compactFont);
+        frameRate_->setGeometry(map(QRect(422,468,86,20))); frameRate_->setFont(comboFont);
+        sp1Balance_->setGeometry(map(QRect(516,468,234,20))); sp1Balance_->setFont(compactFont);
+
+        channelLabels_[3]->setGeometry(map(QRect(50,491,68,16))); channelLabels_[3]->setFont(compactFont);
+        channelSliders_[3]->setGeometry(map(QRect(120,491,100,16)));
+        channelLabels_[1]->setGeometry(map(QRect(228,491,54,16))); channelLabels_[1]->setFont(compactFont);
+        channelSliders_[1]->setGeometry(map(QRect(284,491,100,16)));
+        channelLabels_[2]->setGeometry(map(QRect(392,491,78,16))); channelLabels_[2]->setFont(compactFont);
+        channelSliders_[2]->setGeometry(map(QRect(472,491,100,16)));
+        channelLabels_[0]->setGeometry(map(QRect(580,491,24,16))); channelLabels_[0]->setFont(compactFont);
+        channelSliders_[0]->setGeometry(map(QRect(606,491,144,16)));
+
+        showPerformanceHud_->setGeometry(map(QRect(288,510,232,18))); showPerformanceHud_->setFont(compactFont);
     } else {
         creatureTitles_->setGeometry(map(QRect(100,475,360,30))); creatureTitles_->setFont(font);
     }

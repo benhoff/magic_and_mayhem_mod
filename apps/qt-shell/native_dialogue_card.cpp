@@ -6,6 +6,7 @@
 #include "native_viewport_projection.hpp"
 #include <QBitmap>
 #include <QColor>
+#include <QFontMetrics>
 #include <QLinearGradient>
 #include <QMouseEvent>
 #include <QPainter>
@@ -351,15 +352,30 @@ void NativeDialogueCardWidget::applyCard(const HudDialogueCardSnapshot& card,
 
     const double sx = viewportImageRect.width() / double(frameSize.width());
     const double sy = viewportImageRect.height() / double(frameSize.height());
+    double rawW = projected.width() * sx;
+    double rawH = projected.height() * sy;
+    if (rawW > 0.0 && rawH > 0.0) {
+        // Scale uniformly if below readable floor so speechbox aspect ratio and
+        // baked-in speech tails stay aligned to the speaker.
+        const double minScale = std::max(220.0 / rawW, 120.0 / rawH);
+        if (minScale > 1.0) {
+            rawW *= minScale;
+            rawH *= minScale;
+        }
+    }
     int gx = qRound(viewportImageRect.x() + projected.x() * sx);
     int gy = qRound(viewportImageRect.y() + projected.y() * sy);
-    int gw = std::max(260, qRound(projected.width() * sx));
-    int gh = std::max(140, qRound(projected.height() * sy));
+    int gw = std::max(220, qRound(rawW));
+    int gh = std::max(120, qRound(rawH));
 
     if (parentWidget()) {
         const QRect bounds = parentWidget()->rect().adjusted(6, 6, -6, -6);
-        gw = std::min(gw, bounds.width());
-        gh = std::min(gh, bounds.height());
+        if (gw > bounds.width() || gh > bounds.height()) {
+            const double fit = std::min(double(bounds.width()) / double(std::max(1, gw)),
+                                        double(bounds.height()) / double(std::max(1, gh)));
+            gw = std::max(160, qRound(gw * fit));
+            gh = std::max(96, qRound(gh * fit));
+        }
         gx = std::clamp(gx, bounds.left(), std::max(bounds.left(), bounds.right() - gw + 1));
         gy = std::clamp(gy, bounds.top(), std::max(bounds.top(), bounds.bottom() - gh + 1));
     }
@@ -571,18 +587,34 @@ void NativeDialogueCardWidget::paintEvent(QPaintEvent*) {
         p.drawImage(portraitRect, portrait);
     }
 
-    const QColor inkHeading("#3a1b08");
-    const QColor inkBody("#1d1208");
+    // Match Chaos.exe speech scroll typography: centered dark-ink heading and centered
+    // word-wrapped body text, auto-shrunk only when needed to avoid clipping on small viewports.
+    const QColor inkHeading("#1a0d04");
+    const QColor inkBody("#120a04");
 
     if (!current_.heading.isEmpty() && headingRect.isValid()) {
-        p.setFont(mnm::ui::menuFont(this, mnm::ui::MenuFontRole::Heading, 0.92 * scale));
+        QFont hFont = mnm::ui::menuFont(this, mnm::ui::MenuFontRole::Heading, 0.96 * scale);
+        while (hFont.pixelSize() > 11 &&
+               QFontMetrics(hFont).horizontalAdvance(current_.heading) > headingRect.width()) {
+            hFont.setPixelSize(hFont.pixelSize() - 1);
+        }
+        p.setFont(hFont);
         p.setPen(inkHeading);
-        p.drawText(headingRect, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, current_.heading);
+        p.drawText(headingRect, Qt::AlignHCenter | Qt::AlignVCenter | Qt::TextSingleLine, current_.heading);
     }
 
     if (!current_.body.isEmpty() && bodyRect.isValid()) {
-        p.setFont(mnm::ui::menuFont(this, mnm::ui::MenuFontRole::Body, 0.90 * scale));
+        const int bFlags = Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap;
+        QFont bFont = mnm::ui::menuFont(this, mnm::ui::MenuFontRole::Body, 0.92 * scale);
+        while (bFont.pixelSize() > 9) {
+            const QRect b = QFontMetrics(bFont).boundingRect(
+                QRect(0, 0, bodyRect.width(), 10000), bFlags, current_.body);
+            if (b.height() <= bodyRect.height())
+                break;
+            bFont.setPixelSize(bFont.pixelSize() - 1);
+        }
+        p.setFont(bFont);
         p.setPen(inkBody);
-        p.drawText(bodyRect, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, current_.body);
+        p.drawText(bodyRect, bFlags, current_.body);
     }
 }

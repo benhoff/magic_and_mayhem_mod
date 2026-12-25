@@ -612,9 +612,17 @@ void RealmViewerWidget::updateCanvasTooltipState(){
 }
 void RealmViewerWidget::paintCanvasTooltip(QPainter& p) const {
     if(!campaign_.authenticChrome||hoveredCanvasTitle_.isEmpty()||hoverMapPos_.x()<0)return;
+    // Suppress map hover plaque while a modal dialogue overlay (e.g. Realm Map tutorial card)
+    // is shown on top of the Realm Viewer so the tooltip never peeks out underneath it.
+    if(const QWidget* top=window()){
+        if(const auto* card=top->findChild<QWidget*>(QStringLiteral("nativeDialogueCard"));
+           card && card->isVisible())
+            return;
+    }
     QFont titleFont=mnm::ui::menuFont(const_cast<RealmViewerWidget*>(this),mnm::ui::MenuFontRole::Tooltip,1.0);
     QFont bodyFont=titleFont;
-    if(bodyFont.pointSizeF()>8.5)bodyFont.setPointSizeF(bodyFont.pointSizeF()*0.88);
+    if(bodyFont.pixelSize()>9)bodyFont.setPixelSize(std::max(9,qRound(bodyFont.pixelSize()*0.88)));
+    else if(bodyFont.pointSizeF()>8.5)bodyFont.setPointSizeF(bodyFont.pointSizeF()*0.88);
     const QFontMetrics titleFm(titleFont),bodyFm(bodyFont);
     constexpr int padX=10,padY=7,lineGap=3;
     int maxW=titleFm.horizontalAdvance(hoveredCanvasTitle_);

@@ -2,6 +2,7 @@
 #include "menu_fonts.hpp"
 #include <QColor>
 #include <QFont>
+#include <QFontMetrics>
 #include <QLinearGradient>
 #include <QMouseEvent>
 #include <QPainter>
@@ -139,11 +140,15 @@ void NativeScrollViewerWidget::layoutCloseButton() {
     if (!closeButton_)
         return;
     const QRect panel = scrollPanelRect();
+    const double sy = double(panel.height()) / double(kBackdropHeight);
+    closeButton_->setFont(mnm::ui::menuFont(this, mnm::ui::MenuFontRole::Body,
+                                            std::clamp(sy * 0.85, 0.55, 1.0)));
     closeButton_->adjustSize();
-    const int bw = std::max(88, closeButton_->width());
-    const int bh = std::max(28, closeButton_->height());
+    const int bw = std::max(qRound(84.0 * std::clamp(sy, 0.65, 1.0)), closeButton_->width());
+    const int bh = std::max(qRound(26.0 * std::clamp(sy, 0.70, 1.0)), closeButton_->height());
+    const int bottomMargin = std::max(14, qRound(24.0 * sy));
     closeButton_->setGeometry(panel.center().x() - bw / 2,
-                              panel.bottom() - bh - 22,
+                              panel.bottom() - bh - bottomMargin,
                               bw, bh);
 }
 
@@ -192,27 +197,48 @@ void NativeScrollViewerWidget::paintEvent(QPaintEvent*) {
     // Text layout inside the 520x364 parchment margins.
     const double sx = double(panel.width()) / double(kBackdropWidth);
     const double sy = double(panel.height()) / double(kBackdropHeight);
-    const QRect headingRect(panel.left() + int(62.0 * sx),
-                            panel.top() + int(34.0 * sy),
-                            panel.width() - int(124.0 * sx),
-                            int(46.0 * sy));
-    const QRect bodyRect(panel.left() + int(56.0 * sx),
-                         panel.top() + int(88.0 * sy),
-                         panel.width() - int(112.0 * sx),
-                         panel.height() - int(152.0 * sy));
+    const double fontScale = std::clamp(std::min(sx, sy), 0.50, 1.0);
+    const QRect headingRect(panel.left() + qRound(76.0 * sx),
+                            panel.top() + qRound(38.0 * sy),
+                            panel.width() - qRound(152.0 * sx),
+                            qRound(44.0 * sy));
+    const int closeTop = closeButton_ ? closeButton_->geometry().top() : (panel.bottom() - qRound(52.0 * sy));
+    const int bodyTop = panel.top() + qRound(88.0 * sy);
+    const int bodyBottom = std::max(bodyTop + 24, closeTop - qRound(10.0 * sy));
+    const QRect bodyRect(panel.left() + qRound(76.0 * sx),
+                         bodyTop,
+                         panel.width() - qRound(152.0 * sx),
+                         bodyBottom - bodyTop);
 
-    QFont titleFont = mnm::ui::menuFont(this, mnm::ui::MenuFontRole::Heading, std::max(0.7, sy));
-    titleFont.setBold(true);
-    p.setFont(titleFont);
-    p.setPen(QColor(54, 29, 12));
+    auto fitFont = [](QFont f, const QRect& r, int flags, const QString& text, int minPx) {
+        if (text.isEmpty() || r.width() <= 0 || r.height() <= 0)
+            return f;
+        while (f.pixelSize() > minPx) {
+            const QRect b = QFontMetrics(f).boundingRect(QRect(0, 0, r.width(), 10000), flags, text);
+            if (b.width() <= r.width() && b.height() <= r.height())
+                break;
+            f.setPixelSize(f.pixelSize() - 1);
+        }
+        return f;
+    };
+
     if (!heading_.trimmed().isEmpty()) {
-        p.drawText(headingRect, Qt::AlignHCenter | Qt::AlignVCenter | Qt::TextWordWrap, heading_);
+        const int hFlags = Qt::AlignHCenter | Qt::AlignVCenter | Qt::TextWordWrap;
+        QFont titleFont = fitFont(mnm::ui::menuFont(this, mnm::ui::MenuFontRole::Heading, fontScale),
+                                  headingRect, hFlags, heading_, 11);
+        p.setFont(titleFont);
+        p.setPen(QColor(34, 18, 6));
+        p.drawText(headingRect, hFlags, heading_);
     }
 
-    QFont bodyFont = mnm::ui::menuFont(this, mnm::ui::MenuFontRole::Body, std::max(0.7, sy));
-    p.setFont(bodyFont);
-    p.setPen(QColor(42, 24, 12));
-    p.drawText(bodyRect, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, body_);
+    if (!body_.isEmpty()) {
+        const int bFlags = Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap;
+        QFont bodyFont = fitFont(mnm::ui::menuFont(this, mnm::ui::MenuFontRole::Body, fontScale),
+                                 bodyRect, bFlags, body_, 10);
+        p.setFont(bodyFont);
+        p.setPen(QColor(24, 14, 6));
+        p.drawText(bodyRect, bFlags, body_);
+    }
     p.restore();
 }
 

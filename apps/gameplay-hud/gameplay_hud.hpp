@@ -62,8 +62,10 @@ Q_SIGNALS:
 
 protected:
   bool eventFilter(QObject *watched, QEvent *event) override;
+  void resizeEvent(QResizeEvent *event) override;
 
 private:
+  void updateCompactChrome();
   void repositionFloatingOverlays();
 
   QWidget *viewport_ = nullptr;

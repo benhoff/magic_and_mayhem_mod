@@ -1,4 +1,5 @@
 #include "pure_native_battle_internal.hpp"
+#include "menu_fonts.hpp"
 #include <QApplication>
 #include <QComboBox>
 #include <QHBoxLayout>
@@ -341,6 +342,10 @@ void PureNativeBattleWindow::setupDialogueAndModals() {
           });
 
   scrollViewer_ = new NativeScrollViewerWidget(this);
+  try {
+    mnm::ui::installMenuFonts(scrollViewer_, mnm::ui::loadMenuFonts(installQt));
+  } catch (...) {
+  }
   connect(scrollViewer_, &NativeScrollViewerWidget::dismissed, this,
           [this](std::uint32_t) {
             const bool shouldResume = resumeAfterScroll_;

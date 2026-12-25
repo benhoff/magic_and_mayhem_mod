@@ -27,10 +27,20 @@ protected:
 };
 QImage keyedPortrait(const QImage& source) {
     auto image=source.convertToFormat(QImage::Format_ARGB32);
-    // Native presentation policy: remove JPEG's saturated blue backdrop, including codec noise.
+    // Native presentation policy: remove JPEG's saturated blue backdrop with soft
+    // anti-aliased edge feathering to eliminate blue codec ringing around the face.
     for (int y=0;y<image.height();++y) {
         auto* row=reinterpret_cast<QRgb*>(image.scanLine(y));
-        for (int x=0;x<image.width();++x) if (qRed(row[x])<40 && qGreen(row[x])<40 && qBlue(row[x])>200) row[x]=0;
+        for (int x=0;x<image.width();++x) {
+            const int r=qRed(row[x]),g=qGreen(row[x]),b=qBlue(row[x]);
+            if (b>=140 && b>r+50 && b>g+50) {
+                row[x]=0;
+            } else if (b>=110 && b>r+32 && b>g+32) {
+                const int diff=b-qMax(r,g);
+                const int alpha=qBound(0,255-(diff-32)*14,255);
+                row[x]=qRgba(r,g,qMin(b,qMax(r,g)+10),alpha);
+            }
+        }
     }
     return image;
 }

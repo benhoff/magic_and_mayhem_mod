@@ -6,11 +6,16 @@
 #include "../apps/qt-shell/pure_native_campaign.hpp"
 
 #include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QFont>
 #include <QImage>
+#include <QLabel>
 #include <QPainter>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QRect>
+#include <QSlider>
 #include <QTest>
 #include <QWidget>
 
@@ -639,8 +644,56 @@ void auditBattleRealInputs(PureNativeBattleWindow &win, const fs::path &ckptDir,
   }
 }
 
+void saveDump(const fs::path &dumpDir, const std::string &name, QWidget &w) {
+  if (dumpDir.empty())
+    return;
+  fs::create_directories(dumpDir);
+  w.grab().toImage().save(QString::fromStdString((dumpDir / (name + ".png")).string()));
+}
+
+void auditInteractiveNonOverlap(QWidget *screenWidget, const std::string &scope, UiAudit &audit) {
+  if (!screenWidget || !screenWidget->isVisible())
+    return;
+  const QRect bounds(0, 0, screenWidget->width(), screenWidget->height());
+  std::vector<std::pair<std::string, QRect>> controls;
+  for (QWidget *child : screenWidget->findChildren<QWidget *>()) {
+    if (!child || !child->isVisibleTo(screenWidget) || child == screenWidget)
+      continue;
+    const bool isInteractive =
+        qobject_cast<QPushButton *>(child) || qobject_cast<QRadioButton *>(child) ||
+        qobject_cast<QCheckBox *>(child) || qobject_cast<QComboBox *>(child) ||
+        qobject_cast<QSlider *>(child);
+    if (!isInteractive)
+      continue;
+    // Skip transparent hit overlays that intentionally overlap artwork or have zero text.
+    const QRect r = widgetRectInWindow(child, screenWidget);
+    if (r.isEmpty())
+      continue;
+    const std::string name =
+        child->objectName().isEmpty() ? child->metaObject()->className() : child->objectName().toStdString();
+    const bool inside = r.left() >= -2 && r.top() >= -2 && r.right() <= bounds.right() + 2 &&
+                        r.bottom() <= bounds.bottom() + 2;
+    audit.expect(inside, scope, "CTRL_IN_BOUNDS_" + name,
+                 name + " rect=(" + std::to_string(r.left()) + "," + std::to_string(r.top()) +
+                     "," + std::to_string(r.width()) + "x" + std::to_string(r.height()) +
+                     ") outside " + std::to_string(bounds.width()) + "x" +
+                     std::to_string(bounds.height()));
+    controls.emplace_back(name, r);
+  }
+  for (std::size_t i = 0; i < controls.size(); ++i) {
+    for (std::size_t j = i + 1; j < controls.size(); ++j) {
+      const QRect inter = controls[i].second.intersected(controls[j].second);
+      if (inter.width() > 3 && inter.height() > 3) {
+        audit.expect(false, scope, "CTRL_OVERLAP",
+                     controls[i].first + " overlaps " + controls[j].first + " by " +
+                         std::to_string(inter.width()) + "x" + std::to_string(inter.height()));
+      }
+    }
+  }
+}
+
 void auditCampaignWindowResolutions(const fs::path &installRoot, const fs::path &saveDir,
-                                    UiAudit &audit) {
+                                    const fs::path &dumpDir, UiAudit &audit) {
   PureNativeCampaignOptions opts;
   opts.assetsRoot = installRoot;
   opts.saveDir = saveDir;
@@ -655,27 +708,51 @@ void auditCampaignWindowResolutions(const fs::path &installRoot, const fs::path 
     return;
   }
 
-  const std::array<std::pair<int, int>, 3> resolutions = {{{800, 600}, {1280, 720}, {1920, 1080}}};
+  const std::array<std::pair<int, int>, 4> resolutions = {
+      {{640, 480}, {800, 600}, {1280, 720}, {1920, 1080}}};
   for (const auto &[w, h] : resolutions) {
-    const std::string scope = "CAMPAIGN_" + std::to_string(w) + "x" + std::to_string(h);
+    const std::string resTag = std::to_string(w) + "x" + std::to_string(h);
+    const std::string scope = "CAMPAIGN_" + resTag;
     camp.resize(w, h);
     camp.show();
     pumpEvents(40);
 
     bool ok = true;
     camp.showMainMenu();
-    pumpEvents(30);
+    pumpEvents(35);
     ok &= audit.expect(camp.currentScreen() == PureNativeCampaignWindow::Screen::MainMenu, scope,
                        "SCREEN_MAIN_MENU", "MainMenu did not activate");
     ok &= audit.expect(camp.mainMenuWidget() && camp.mainMenuWidget()->isVisible(), scope,
                        "MAIN_MENU_VISIBLE", "MainMenuWidget not visible");
+    auditInteractiveNonOverlap(camp.mainMenuWidget(), scope + "_MAIN_MENU", audit);
+    if (w != 1920)
+      saveDump(dumpDir, "native_main_menu_" + resTag, camp);
 
     QString stepErr;
+    ok &= audit.expect(camp.openPreferences(&stepErr), scope, "OPEN_PREFERENCES",
+                       "openPreferences failed: " + stepErr.toStdString());
+    pumpEvents(35);
+    auditInteractiveNonOverlap(camp.preferencesWidget(), scope + "_PREFERENCES", audit);
+    if (w != 1920)
+      saveDump(dumpDir, "native_preferences_" + resTag, camp);
+
+    camp.showMainMenu();
+    pumpEvents(25);
     ok &= audit.expect(camp.startNewCampaign(&stepErr), scope, "START_NEW_CAMPAIGN",
                        "startNewCampaign failed: " + stepErr.toStdString());
     pumpEvents(40);
     ok &= audit.expect(camp.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer, scope,
                        "SCREEN_REALM_VIEWER", "RealmViewer did not activate");
+    if (w != 1920) {
+      // Hover first region in RealmViewer to also inspect authentic canvas tooltip
+      if (auto *rv = camp.realmViewerWidget()) {
+        if (auto *regBtn = rv->findChild<QPushButton *>("realmViewerRegion0")) {
+          QTest::mouseMove(rv, regBtn->geometry().center());
+          pumpEvents(25);
+        }
+      }
+      saveDump(dumpDir, "native_realm_viewer_" + resTag, camp);
+    }
 
     const QString firstRegionId =
         !camp.regions()[0].empty() ? camp.regions()[0].front().id : QStringLiteral("celtic_1");
@@ -684,52 +761,90 @@ void auditCampaignWindowResolutions(const fs::path &installRoot, const fs::path 
     pumpEvents(35);
     ok &= audit.expect(camp.currentScreen() == PureNativeCampaignWindow::Screen::RegionEntry, scope,
                        "SCREEN_REGION_ENTRY", "RegionEntry did not activate");
+    auditInteractiveNonOverlap(camp.regionEntryWidget(), scope + "_REGION_ENTRY", audit);
+    if (w != 1920)
+      saveDump(dumpDir, "native_region_entry_" + resTag, camp);
+
+    if (w != 1920) {
+      if (camp.openCharacterScreen(&stepErr)) {
+        pumpEvents(35);
+        auditInteractiveNonOverlap(camp.characterScreenWidget(), scope + "_CHARACTER", audit);
+        saveDump(dumpDir, "native_character_" + resTag, camp);
+      }
+      if (camp.openSpellbox(&stepErr)) {
+        pumpEvents(35);
+        auditInteractiveNonOverlap(camp.spellboxWidget(), scope + "_SPELLBOX", audit);
+        saveDump(dumpDir, "native_spellbox_" + resTag, camp);
+      }
+      if (camp.openGrimoire(&stepErr)) {
+        pumpEvents(35);
+        saveDump(dumpDir, "native_grimoire_" + resTag, camp);
+        if (w == 800 && camp.grimoireWidget()) {
+          QString gErr;
+          // Open Celtic chapter (chapter 1) so left/right open-book tab split matches wine_grimoire.png
+          if (camp.grimoireWidget()->setLocation({1, 0, 0, 0}, &gErr)) {
+            pumpEvents(30);
+            saveDump(dumpDir, "native_grimoire_celtic_800x600", camp);
+          }
+        }
+      }
+      if (camp.openMiniMenu(&stepErr)) {
+        pumpEvents(35);
+        auditInteractiveNonOverlap(camp.miniMenuWidget(), scope + "_MINIMENU", audit);
+        saveDump(dumpDir, "native_minimenu_campaign_" + resTag, camp);
+      }
+      if (auto *br = camp.battleResultWidget()) {
+        BattleResultWidget::Results res;
+        res.title = QStringLiteral("The Forest of Pain");
+        res.rewards[0] = {QStringLiteral("Defeated Camulos"), QStringLiteral("250")};
+        res.rewards[1] = {QStringLiteral("Found Brimstone"), QStringLiteral("50")};
+        res.rewards[2] = {QStringLiteral("Found Mandrake"), QStringLiteral("50")};
+        res.rewards[3] = {QStringLiteral("Found Holly"), QStringLiteral("50")};
+        res.rewards[4] = {QStringLiteral("Found Phoenix Feather"), QStringLiteral("75")};
+        res.rewards[5] = {QStringLiteral("Kept Brownies Alive"), QStringLiteral("100")};
+        res.rewards[6] = {QStringLiteral("Speed Bonus"), QStringLiteral("125")};
+        res.totalPoints = QStringLiteral("700");
+        res.maximumPoints = QStringLiteral("700");
+        res.summary = QStringLiteral("You have conquered The Forest of Pain and claimed its secrets.");
+        br->loadAssets(QString::fromStdString(installRoot.string()),
+                       BattleResultWidget::Outcome::Victory);
+        br->setResults(res);
+        br->resize(w, h);
+        br->show();
+        pumpEvents(30);
+        saveDump(dumpDir, "native_battle_result_victory_" + resTag, *br);
+        br->hide();
+      }
+    }
 
     if (w == 1280 && h == 720) {
+      camp.openRegionEntry(firstRegionId, &stepErr);
+      pumpEvents(25);
       audit.panels.push_back({"Campaign MainMenu/Realm/Region 1280x720",
                               "RegionEntry visible", ok, camp.grab().toImage()});
     }
     if (w == 800 && h == 600) {
+      camp.openRegionEntry(firstRegionId, &stepErr);
+      pumpEvents(25);
       audit.panels.push_back({"Campaign RegionEntry 800x600", "4:3 min res", ok,
                               camp.grab().toImage()});
     }
     if (w == 1920 && h == 1080) {
+      camp.openRegionEntry(firstRegionId, &stepErr);
+      pumpEvents(25);
       audit.panels.push_back({"Campaign RegionEntry 1920x1080", "16:9 FullHD", ok,
                               camp.grab().toImage()});
     }
   }
 }
 
-} // namespace
+void dumpBattleVisualStates(const fs::path &installRoot, const fs::path &ckptDir,
+                            const fs::path &dumpDir, UiAudit &audit) {
+  if (dumpDir.empty())
+    return;
+  const std::array<std::pair<int, int>, 3> sizes = {{{640, 480}, {800, 600}, {1280, 720}}};
 
-int main(int argc, char **argv) try {
-  std::cout << std::unitbuf;
-  QApplication app(argc, argv);
-
-  if (argc < 2) {
-    std::cerr << "Usage: pure-native-ui-audit <install-root> [--ui-sheet FILE]\n";
-    return 2;
-  }
-  const fs::path installRoot(argv[1]);
-  fs::path uiSheetPath;
-  for (int i = 2; i < argc; ++i) {
-    if (std::string(argv[i]) == "--ui-sheet" && i + 1 < argc)
-      uiSheetPath = argv[++i];
-  }
-
-  const auto t0 = std::chrono::steady_clock::now();
-  UiAudit audit;
-
-  const fs::path tmpRoot =
-      fs::temp_directory_path() / ("mnm-ui-audit-" + std::to_string(std::chrono::steady_clock::now()
-                                                                        .time_since_epoch()
-                                                                        .count()));
-  const fs::path ckptDir = tmpRoot / "checkpoints";
-  const fs::path saveDir = tmpRoot / "saves";
-  fs::create_directories(ckptDir);
-  fs::create_directories(saveDir);
-
-  // 1. PureNativeBattleWindow: Layout across 800x600, 1280x720, 1920x1080 + Real Input/Cursor/Hotkey Audit
+  // 1. Celtic 1: opening speech, clean HUD + commander + spell aiming, scroll viewer, mini menu, confirm modal
   {
     PureNativeBattleOptions opts;
     opts.assetsRoot = installRoot;
@@ -746,14 +861,180 @@ int main(int argc, char **argv) try {
     win.initializeForTests();
     win.stepSimulationTicksForTests(4);
 
+    for (const auto &[w, h] : sizes) {
+      const std::string tag = std::to_string(w) + "x" + std::to_string(h);
+      win.resize(w, h);
+      win.show();
+      pumpEvents(50);
+      saveDump(dumpDir, "native_celtic1_speech1_" + tag, win);
+    }
+
+    // Dismiss speech -> clean battle HUD + Commander mode + unit selected
+    if (win.dialogueCardWidget() && win.dialogueCardWidget()->isVisible()) {
+      win.acknowledgeActiveMissionDialogue(true);
+      pumpEvents(40);
+    }
+    win.setCommander(true);
+    pumpEvents(35);
+    for (const auto &[w, h] : sizes) {
+      const std::string tag = std::to_string(w) + "x" + std::to_string(h);
+      win.resize(w, h);
+      win.show();
+      pumpEvents(50);
+      audit.expect(win.width() == w && win.height() == h, "HUD_CMD_" + tag, "COMMANDER_WINDOW_SIZE",
+                   "Commander mode pushed window from " + tag + " to " +
+                       std::to_string(win.width()) + "x" + std::to_string(win.height()));
+      saveDump(dumpDir, "native_battle_hud_cmd_" + tag, win);
+    }
+    win.setCommander(false);
+
+    // Parchment Scroll Viewer (Scroll.BMP, [Scroll1] "Sacrificial altar")
+    win.openScrollModal(1u);
+    pumpEvents(420); // wait for unroll animation
+    for (const auto &[w, h] : sizes) {
+      const std::string tag = std::to_string(w) + "x" + std::to_string(h);
+      win.resize(w, h);
+      win.show();
+      pumpEvents(50);
+      const QImage img = win.grab().toImage().convertToFormat(QImage::Format_RGB32);
+      int yellowKeyPixels = 0;
+      for (int y = 0; y < img.height(); ++y) {
+        const auto *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+        for (int x = 0; x < img.width(); ++x) {
+          if (qRed(row[x]) >= 250 && qGreen(row[x]) >= 250 && qBlue(row[x]) <= 5)
+            ++yellowKeyPixels;
+        }
+      }
+      audit.expect(yellowKeyPixels == 0, "SCROLL_" + tag, "NO_YELLOW_CHROMA_KEY",
+                   "Found " + std::to_string(yellowKeyPixels) + " unstripped yellow key pixels");
+      saveDump(dumpDir, "native_battle_scroll_" + tag, win);
+    }
+    win.closeScrollModal();
+    pumpEvents(30);
+
+    // Battle MiniMenu & Confirm Modal at 800x600
+    win.resize(800, 600);
+    win.openInBattleMenu();
+    pumpEvents(40);
+    saveDump(dumpDir, "native_battle_minimenu_800x600", win);
+    win.closeInBattleMenu();
+    pumpEvents(30);
+
+    win.requestConfirm(QStringLiteral("Quit this battle and return to the campaign map?"),
+                       QStringLiteral("Yes"), QStringLiteral("No"), [] {});
+    pumpEvents(40);
+    saveDump(dumpDir, "native_battle_confirm_800x600", win);
+  }
+
+  // 2. Celtic 9 (Tutorial Island): step until Hermes's dynamic speech card opens!
+  {
+    PureNativeBattleOptions opts;
+    opts.assetsRoot = installRoot;
+    opts.mission.enabled = true;
+    opts.mission.realm = "Celtic";
+    opts.mission.regionId = 9;
+    opts.mission.difficulty = 0;
+    opts.seed = 18u;
+    opts.enableAudio = true;
+    opts.silentAudio = true;
+    opts.checkpointDir = ckptDir;
+
+    PureNativeBattleWindow win(opts);
+    win.initializeForTests();
+    win.resize(800, 600);
+    win.show();
+    pumpEvents(40);
+    for (int step = 0; step < 80; ++step) {
+      if (win.dialogueCardWidget() && win.dialogueCardWidget()->isVisible())
+        break;
+      win.stepSimulationTicksForTests(2);
+      pumpEvents(15);
+    }
+    audit.expect(win.dialogueCardWidget() && win.dialogueCardWidget()->isVisible(),
+                 "SPEECH_CELTIC9", "HERMES_SPEECH_VISIBLE",
+                 "Hermes opening speech card did not appear on Tutorial Island");
+
+    for (const auto &[w, h] : sizes) {
+      const std::string tag = std::to_string(w) + "x" + std::to_string(h);
+      win.resize(w, h);
+      win.show();
+      pumpEvents(50);
+      saveDump(dumpDir, "native_celtic9_speech1_" + tag, win);
+    }
+    win.acknowledgeActiveMissionDialogue(false);
+    for (int step = 0; step < 40; ++step) {
+      if (win.dialogueCardWidget() && win.dialogueCardWidget()->isVisible())
+        break;
+      win.stepSimulationTicksForTests(2);
+      pumpEvents(15);
+    }
+    win.resize(800, 600);
+    pumpEvents(50);
+    saveDump(dumpDir, "native_celtic9_speech2_800x600", win);
+  }
+}
+
+} // namespace
+
+int main(int argc, char **argv) try {
+  std::cout << std::unitbuf;
+  QApplication app(argc, argv);
+
+  if (argc < 2) {
+    std::cerr << "Usage: pure-native-ui-audit <install-root> [--ui-sheet FILE] [--dump-dir DIR]\n";
+    return 2;
+  }
+  const fs::path installRoot(argv[1]);
+  fs::path uiSheetPath;
+  fs::path dumpDir;
+  for (int i = 2; i < argc; ++i) {
+    if (std::string(argv[i]) == "--ui-sheet" && i + 1 < argc)
+      uiSheetPath = argv[++i];
+    else if (std::string(argv[i]) == "--dump-dir" && i + 1 < argc)
+      dumpDir = argv[++i];
+  }
+
+  const auto t0 = std::chrono::steady_clock::now();
+  UiAudit audit;
+
+  const fs::path tmpRoot =
+      fs::temp_directory_path() / ("mnm-ui-audit-" + std::to_string(std::chrono::steady_clock::now()
+                                                                        .time_since_epoch()
+                                                                        .count()));
+  const fs::path ckptDir = tmpRoot / "checkpoints";
+  const fs::path saveDir = tmpRoot / "saves";
+  fs::create_directories(ckptDir);
+  fs::create_directories(saveDir);
+
+  // 1. PureNativeBattleWindow: Layout across 640x480, 800x600, 1280x720, 1920x1080 + Real Input/Cursor/Hotkey Audit
+  {
+    PureNativeBattleOptions opts;
+    opts.assetsRoot = installRoot;
+    opts.mission.enabled = true;
+    opts.mission.realm = "Celtic";
+    opts.mission.regionId = 1;
+    opts.mission.difficulty = 1;
+    opts.seed = 18u;
+    opts.enableAudio = true;
+    opts.silentAudio = true;
+    opts.checkpointDir = ckptDir;
+
+    PureNativeBattleWindow win(opts);
+    win.initializeForTests();
+    win.stepSimulationTicksForTests(4);
+
+    auditHudLayoutAtResolution(win, 640, 480, audit);
     auditHudLayoutAtResolution(win, 800, 600, audit);
     auditHudLayoutAtResolution(win, 1280, 720, audit);
     auditHudLayoutAtResolution(win, 1920, 1080, audit);
     auditBattleRealInputs(win, ckptDir, audit);
   }
 
-  // 2. PureNativeCampaignWindow: Multi-screen layout across 800x600, 1280x720, 1920x1080
-  auditCampaignWindowResolutions(installRoot, saveDir, audit);
+  // 2. PureNativeCampaignWindow: Multi-screen layout across 640x480, 800x600, 1280x720, 1920x1080
+  auditCampaignWindowResolutions(installRoot, saveDir, dumpDir, audit);
+
+  // 3. Detailed Battle Visual States (speech cards, scrolls, commander HUD, mini menu, confirm modal)
+  dumpBattleVisualStates(installRoot, ckptDir, dumpDir, audit);
 
   std::error_code ec;
   fs::remove_all(tmpRoot, ec);

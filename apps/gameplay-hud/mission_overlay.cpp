@@ -1,8 +1,10 @@
 #include "mission_overlay.hpp"
 #include <QButtonGroup>
+#include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QVBoxLayout>
 #include <cmath>
 
@@ -24,18 +26,18 @@ QString alertStyle(AlertSeverity severity) {
   switch (severity) {
   case AlertSeverity::victory:
     return QStringLiteral("background:#153022; color:#a4f5c4; border:1px solid #48b878; "
-                          "border-radius:3px; padding:3px 8px; font-weight:700;");
+                          "border-radius:3px; padding:1px 8px; font-weight:700;");
   case AlertSeverity::defeat:
   case AlertSeverity::critical:
     return QStringLiteral("background:#33161a; color:#ff9e94; border:1px solid #c94e5a; "
-                          "border-radius:3px; padding:3px 8px; font-weight:700;");
+                          "border-radius:3px; padding:1px 8px; font-weight:700;");
   case AlertSeverity::warning:
     return QStringLiteral("background:#332814; color:#ffdf8c; border:1px solid #c79a42; "
-                          "border-radius:3px; padding:3px 8px; font-weight:600;");
+                          "border-radius:3px; padding:1px 8px; font-weight:600;");
   case AlertSeverity::info:
   default:
     return QStringLiteral("background:#141d2b; color:#d7e1ef; border:1px solid #35455e; "
-                          "border-radius:3px; padding:3px 8px;");
+                          "border-radius:3px; padding:1px 8px;");
   }
 }
 
@@ -261,7 +263,8 @@ MissionOverlay::MissionOverlay(QWidget *parent) : QWidget(parent) {
   summaryLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
   summaryLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
   summaryLabel_->setMinimumWidth(0);
-  summaryLabel_->setAttribute(Qt::WA_OpaquePaintEvent, true);
+  // Do NOT set Qt::WA_OpaquePaintEvent on a stylesheet QLabel: Qt skips erasing
+  // its backing store on resize, leaving raw uninitialized pixels behind the text.
   summaryLabel_->setStyleSheet(
       QStringLiteral("background:#0d121b; color:#e9e2ce; font-weight:600; font-size:12px;"));
   topRow->addWidget(summaryLabel_, 1);
@@ -290,10 +293,39 @@ MissionOverlay::MissionOverlay(QWidget *parent) : QWidget(parent) {
   feedbackLabel_ = new QLabel;
   feedbackLabel_->setObjectName(QStringLiteral("feedback"));
   feedbackLabel_->setTextFormat(Qt::PlainText);
-  feedbackLabel_->setFixedHeight(20);
+  feedbackLabel_->setFixedHeight(22);
   feedbackLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
   feedbackLabel_->setStyleSheet(alertStyle(AlertSeverity::info));
   root->addWidget(feedbackLabel_);
+}
+
+void MissionOverlay::resizeEvent(QResizeEvent *event) {
+  QWidget::resizeEvent(event);
+  updateSummaryElision();
+}
+
+void MissionOverlay::updateSummaryElision() {
+  if (!summaryLabel_ || fullSummaryText_.isEmpty())
+    return;
+  const int avail = summaryLabel_->width() - 4;
+  if (avail <= 0) {
+    if (summaryLabel_->text() != fullSummaryText_)
+      summaryLabel_->setText(fullSummaryText_);
+    return;
+  }
+  const QFontMetrics fm(summaryLabel_->font());
+  QString chosen = fullSummaryText_;
+  if (fm.horizontalAdvance(chosen) > avail) {
+    chosen = compactSummaryText_;
+    if (fm.horizontalAdvance(chosen) > avail) {
+      const QString tiny = QStringLiteral("T%1").arg(lastSummaryTick_);
+      chosen = (fm.horizontalAdvance(tiny) <= avail)
+                   ? tiny
+                   : fm.elidedText(tiny, Qt::ElideRight, avail);
+    }
+  }
+  if (summaryLabel_->text() != chosen)
+    summaryLabel_->setText(chosen);
 }
 
 void MissionOverlay::applySnapshot(const HudSnapshot &snapshot) {
@@ -355,6 +387,7 @@ void MissionOverlay::applySnapshot(const HudSnapshot &snapshot) {
       lastSummaryMana_ != snapshot.wizard.mana ||
       lastSummaryMaxMana_ != snapshot.wizard.maxMana ||
       lastSummaryEnemyHealth_ != snapshot.wizard.enemyWizardHealth ||
+      lastSummaryEnemyMaxHealth_ != snapshot.wizard.enemyWizardMaxHealth ||
       lastSummaryPaused_ != snapshot.paused ||
       lastSummaryOutcome_ != snapshot.outcome;
   const bool tickDue =
@@ -362,21 +395,43 @@ void MissionOverlay::applySnapshot(const HudSnapshot &snapshot) {
       snapshot.tick < lastSummaryTick_ ||
       (snapshot.tick - lastSummaryTick_) >= 20u;
   if (vitalsChanged || tickDue) {
-    const QString summaryText =
-        QStringLiteral("Tick %1  •  Wizard %2 HP  •  Mana %3/%4  •  Enemy %5 HP")
-            .arg(snapshot.tick)
-            .arg(snapshot.wizard.health)
-            .arg(snapshot.wizard.mana)
-            .arg(snapshot.wizard.maxMana)
-            .arg(snapshot.wizard.enemyWizardHealth);
-    if (summaryLabel_->text() != summaryText)
-      summaryLabel_->setText(summaryText);
+    const bool showEnemy =
+        snapshot.wizard.enemyWizardMaxHealth > 0u || snapshot.wizard.enemyWizardHealth > 0u;
+    fullSummaryText_ =
+        showEnemy
+            ? QStringLiteral("Tick %1  •  Wizard %2 HP  •  Mana %3/%4  •  Enemy %5 HP")
+                  .arg(snapshot.tick)
+                  .arg(snapshot.wizard.health)
+                  .arg(snapshot.wizard.mana)
+                  .arg(snapshot.wizard.maxMana)
+                  .arg(snapshot.wizard.enemyWizardHealth)
+            : QStringLiteral("Tick %1  •  Wizard %2 HP  •  Mana %3/%4")
+                  .arg(snapshot.tick)
+                  .arg(snapshot.wizard.health)
+                  .arg(snapshot.wizard.mana)
+                  .arg(snapshot.wizard.maxMana);
+    compactSummaryText_ =
+        showEnemy
+            ? QStringLiteral("T%1 • HP %2 • M %3/%4 • E %5")
+                  .arg(snapshot.tick)
+                  .arg(snapshot.wizard.health)
+                  .arg(snapshot.wizard.mana)
+                  .arg(snapshot.wizard.maxMana)
+                  .arg(snapshot.wizard.enemyWizardHealth)
+            : QStringLiteral("T%1 • HP %2 • M %3/%4")
+                  .arg(snapshot.tick)
+                  .arg(snapshot.wizard.health)
+                  .arg(snapshot.wizard.mana)
+                  .arg(snapshot.wizard.maxMana);
+    summaryLabel_->setToolTip(fullSummaryText_);
+    updateSummaryElision();
     hasSummaryState_ = true;
     lastSummaryTick_ = snapshot.tick;
     lastSummaryHealth_ = snapshot.wizard.health;
     lastSummaryMana_ = snapshot.wizard.mana;
     lastSummaryMaxMana_ = snapshot.wizard.maxMana;
     lastSummaryEnemyHealth_ = snapshot.wizard.enemyWizardHealth;
+    lastSummaryEnemyMaxHealth_ = snapshot.wizard.enemyWizardMaxHealth;
     lastSummaryPaused_ = snapshot.paused;
     lastSummaryOutcome_ = snapshot.outcome;
   }

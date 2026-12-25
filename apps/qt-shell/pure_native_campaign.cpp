@@ -45,6 +45,15 @@ PureNativeCampaignWindow::PureNativeCampaignWindow(PureNativeCampaignOptions opt
   mainMenu_->setVersionText(QStringLiteral("Pure Native Campaign"));
   stack_->addWidget(mainMenu_);
 
+  statusBar()->setStyleSheet(QStringLiteral(
+      "QStatusBar { background:#14100c; color:#e6d5b2; border-top:1px solid #5c482a; font-size:11px; }"
+      "QStatusBar::item { border:none; }"
+      "QStatusBar QPushButton { background:#231b13; color:#f2e2be; border:1px solid #7d6236;"
+      " border-radius:3px; padding:2px 8px; font-size:11px; font-weight:600; }"
+      "QStatusBar QPushButton:hover { background:#352719; border-color:#c8a45c; }"
+      "QStatusBar QPushButton:checked { background:#3a2c18; color:#fff2cc; border-color:#d8b464; }"
+      "QStatusBar QPushButton:disabled { color:#7a6f5e; background:#19140f; border-color:#3a3022; }"));
+
   quickSaveButton_ = new QPushButton(QStringLiteral("Save Campaign"), this);
   quickSaveButton_->setObjectName(QStringLiteral("campaignQuickSave"));
   quickSaveButton_->setFocusPolicy(Qt::NoFocus);
