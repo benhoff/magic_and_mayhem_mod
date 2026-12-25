@@ -164,6 +164,20 @@ class Combat {
   unsigned actorIntelligence(const m::AutonomousCreature &a) const;
   bool tryRangedIllusionDispel(m::AutonomousCreature &attacker,
                                m::AutonomousCreature &target);
+  unsigned computeRangedAttackerRank(unsigned attackerSlot) const;
+  void resolveInstantBeamProjectile(cs::NativeCreatureProjectile &pr);
+  bool tickScythianBowDraw(cs::NativeCreatureProjectile &pr);
+  bool tryHitDestructibleObject(cs::NativeCreatureProjectile &pr);
+  void awardRangedVeterancyXp(unsigned attackerSlot,
+                              const m::AutonomousCreature &target,
+                              int dealtDamage);
+  void triggerRangedLrcResponse(m::AutonomousCreature &target,
+                                unsigned attackerSlot);
+  void resolveCreatureProjectileHit(unsigned slotIdx,
+                                    cs::NativeCreatureProjectile &pr);
+  void recordDragonFireImpact(unsigned slotIdx,
+                              const cs::NativeCreatureProjectile &pr,
+                              m::Cell fine, m::Cell cell);
   void count(unsigned i, unsigned n = 1);
   m::State healthState(const m::AutonomousCreature &a);
   m::Inputs buildHealthInputs(const m::AutonomousCreature &a, int source,
