@@ -937,7 +937,10 @@ void Combat::restoreCreatureForm(m::AutonomousCreature &a, unsigned mode) {
     auto &exec = c.execution.at(slot);
     maint.status821 = 0u;
     maint.status8c5 = 0u;
+    maint.flight809 = 0u;
     a.protection8c9 = 0u;
+    if (a.animationKind == 1u || a.animationKind == 2u || a.animationKind == 3u)
+      a.animationKind = 0u;
     exec.valueScale8ed =
         m::isWizardKind(a.ai.kind) ? p->wizardBaseCombatRating(slot) : 0u;
     const auto spIt = p->dynamicSpecies.find(a.ai.type);

@@ -525,6 +525,89 @@ bool CampaignMissionSession::giveInventoryItem(unsigned actorSlot, unsigned obje
   return encounter::giveInventoryItem(session_, profile_, actorSlot, objectId, notifyUi);
 }
 
+bool CampaignMissionSession::dropInventoryArtifact(unsigned actorSlot, unsigned invIndex) {
+  if (outcome_ != MissionOutcome::inProgress || pausedForDialogue())
+    return false;
+  std::optional<std::int32_t> droppedType;
+  bool dropped = false;
+  session_.mutate([&](cs::Continuation &cont) {
+    if (actorSlot >= cont.world.creatures.size())
+      return;
+    auto &ga = cont.world.creatures[actorSlot];
+    if (!ga.ai.active || !ga.ai.health || invIndex >= ga.inventory.size())
+      return;
+    auto &slot = ga.inventory[invIndex];
+    if (!slot.available || slot.count == 0u)
+      return;
+    const unsigned artId = slot.kind;
+    droppedType = static_cast<std::int32_t>(artId);
+    const auto origin = ga.ai.position;
+    const bool onPedestal = std::any_of(
+        cont.native.worldObjects.begin(), cont.native.worldObjects.end(),
+        [&](const cs::NativeWorldObject &existing) {
+          return existing.active &&
+                 existing.objectType == game::kPe32PedestalObjectType &&
+                 existing.position.x == origin.x &&
+                 existing.position.y == origin.y &&
+                 existing.position.z == origin.z;
+        });
+    std::optional<cs::model::Cell> dropPos = origin;
+    if (!onPedestal && !cont.native.cells.empty()) {
+      dropPos = encounter::findArtifactDropCell(cont, profile_, origin);
+      if (!dropPos || *dropPos == origin) {
+        // Avoid dropping directly under the actor's own feet (dxy == 0 triggers immediate
+        // passive re-pickup on the next tick in advanceWorldObjects).
+        static constexpr int kDx[8] = {1, -1, 0, 0, 1, -1, 1, -1};
+        static constexpr int kDy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
+        const auto dims = cont.world.dimensions;
+        for (int dir = 0; dir < 8; ++dir) {
+          const int nx = origin.x + kDx[dir];
+          const int ny = origin.y + kDy[dir];
+          if (nx < 0 || ny < 0 || nx >= dims.x || ny >= dims.y)
+            continue;
+          const cs::model::Cell cand{nx, ny, origin.z};
+          if (auto adj = encounter::findArtifactDropCell(cont, profile_, cand);
+              adj && !(*adj == origin)) {
+            dropPos = *adj;
+            break;
+          }
+        }
+        if (!dropPos)
+          dropPos = origin;
+      }
+    }
+    --slot.count;
+    if (slot.count == 0u) {
+      slot = {};
+      if (ga.inventoryCount > 0u)
+        --ga.inventoryCount;
+    }
+    cs::NativeWorldObject obj;
+    obj.active = true;
+    obj.objectType = artId;
+    obj.category = cs::NativeWorldObjectKind::manaArtifact;
+    obj.position = *dropPos;
+    obj.owner = -1;
+    const auto spawned = encounter::spawnWorldObjectOrTriggerPedestal(
+        cont, profile_, std::move(obj), /*checkPedestalFlag=*/onPedestal,
+        /*charges=*/1u);
+    if (spawned.spawned)
+      knownActiveWorldObjects_.insert(spawned.objectId);
+    dropped = true;
+  });
+  if (dropped && droppedType) {
+    for (auto &actor : actors_) {
+      if (actor.slot == actorSlot) {
+        const auto it = std::find(actor.artefacts.begin(), actor.artefacts.end(), *droppedType);
+        if (it != actor.artefacts.end())
+          actor.artefacts.erase(it);
+        break;
+      }
+    }
+  }
+  return dropped;
+}
+
 bool CampaignMissionSession::movePlayerGroup(std::vector<game::Handle> group, game::Point anchor,
                                              Formation formation, bool queued, bool patrol) {
   if (outcome_ != MissionOutcome::inProgress || pausedForDialogue())
@@ -977,7 +1060,12 @@ void CampaignMissionSession::syncItemsAndPortals() {
       knownActiveWorldObjects_.insert(obj.id);
     } else if (knownActiveWorldObjects_.erase(obj.id) > 0u && obj.objectType > 0u &&
                obj.category != cs::NativeWorldObjectKind::destructible) {
-      const auto keyId = static_cast<std::int32_t>(obj.objectType);
+      const bool isAuthoredChestPayload =
+          (obj.category == cs::NativeWorldObjectKind::chest &&
+           obj.magnitude >= 1000u && obj.magnitude <= 1122u);
+      const auto keyId = isAuthoredChestPayload
+                             ? static_cast<std::int32_t>(obj.magnitude - 1000u)
+                             : static_cast<std::int32_t>(obj.objectType);
       // Identify which living actor picked up this world object (preferring an actor
       // nearest obj.position whose live inventory now holds keyId).
       MissionActorBinding *picker = nullptr;
@@ -1078,176 +1166,205 @@ void CampaignMissionSession::syncItemsAndPortals() {
 }
 
 void CampaignMissionSession::capturePlayerPortalEntry() {
-  // Authentic Chaos.exe 0x004933d0..0x00493529: when the living player wizard steps
-  // onto an open exit portal pedestal, capture and freeze them upright (Stun(-1, mode=3))
-  // to run the 50-tick 4-quadrant golden PORTAL_RING + Unsummon (PRINTFX_8) sequence
-  // instead of instantaneously popping victory 1 tile away.
+  // Authentic Chaos.exe 0x004933d0..0x00493529: when a living wizard (the player
+  // wizard OR a key/commanded NPC wizard such as Lancelot/Ariadne in Medieval R8
+  // or Lucan/Cadmus in Greek R7) steps onto an open portal pedestal, capture and
+  // freeze them upright (Stun(-1, mode=3)) to run the golden PORTAL_RING +
+  // Unsummon (PRINTFX_8) exit sequence.
   if (outcome_ != MissionOutcome::inProgress || portals_.empty())
     return;
-  const auto &c = session_.continuation();
-  const auto *player = findActor(config_.playerName);
-  const bool alreadyEntering = std::any_of(
-      portals_.begin(), portals_.end(), [&](const MissionPortal &p) {
-        return p.entryStarted && eqIgnoreCase(p.exitCharacter, config_.playerName);
-      });
-  if (!player || player->exited || alreadyEntering ||
-      player->slot >= c.world.creatures.size())
-    return;
-  const auto &a = c.world.creatures[player->slot];
-  if (!isLiving(a))
-    return;
-  const auto dims = c.world.dimensions;
+  const auto dims = session_.continuation().world.dimensions;
   auto wrappedAbs = [](int u, int v, int span) {
     int delta = std::abs(u - v);
     if (span > 0)
       delta = std::min(delta, span - delta);
     return delta;
   };
-  auto cellOccupiedByOther = [&](cs::model::Cell cell) -> bool {
-    for (unsigned s = 0; s < c.world.creatures.size(); ++s) {
-      if (s == player->slot)
-        continue;
-      const auto &other = c.world.creatures[s];
-      if (!isLiving(other))
-        continue;
-      if (other.ai.position.x == cell.x && other.ai.position.y == cell.y &&
-          std::abs(other.ai.position.z - cell.z) <= 1) {
-        return true;
-      }
-    }
-    return false;
+
+  struct CaptureCandidate {
+    std::string name;
+    unsigned slot = 0u;
+    bool isPlayer = false;
+    std::size_t portalIndex = 0u;
   };
-  MissionPortal *captured = nullptr;
-  for (auto &portal : portals_) {
-    if (!portal.open || portal.entryStarted || !portal.exitCharacter.empty())
-      continue;
-    const int dxy = std::max(wrappedAbs(a.ai.position.x, portal.arenaPosition.x, dims.x),
-                             wrappedAbs(a.ai.position.y, portal.arenaPosition.y, dims.y));
-    const int dz = std::abs(a.ai.position.z - portal.arenaPosition.z);
-    const bool onCenter = (dxy == 0 && dz <= 1);
-    const auto entryStand = resolvePortalEntryStand(portal);
-    const bool centerUnstandable =
-        !entryStand.has_value() ||
-        entryStand->x != portal.arenaPosition.x ||
-        entryStand->y != portal.arenaPosition.y;
-    const bool aimedAtPortalCenter =
-        (a.destination.x == portal.arenaPosition.x && a.destination.y == portal.arenaPosition.y);
-    const bool aimedAtFallbackStand =
-        centerUnstandable &&
-        (a.destination.x == a.ai.position.x && a.destination.y == a.ai.position.y);
-    const bool stoppedBesideBlockedCenter =
-        (dxy == 1 && dz <= 2 && !a.ai.motion &&
-         ((aimedAtPortalCenter && cellOccupiedByOther(portal.arenaPosition)) ||
-          aimedAtFallbackStand));
-    if (onCenter || stoppedBesideBlockedCenter) {
-      captured = &portal;
-      break;
-    }
-    // Exact Chaos.exe 0x004933d3..0x00493524 (Effect::Update 0x3e/0x41):
-    // As soon as the player wizard reserves the portal tile while stepping into
-    // it (motion != 0 and active step target == portal.arenaPosition), Effect::Update
-    // calls Creature::Stun(-1, mode=3) which sets pending = 8 so arrival transitions
-    // directly into beh=8 / action=14 without invoking idleBehavior (0 PRNG draws).
-    if (a.ai.motion && a.ai.behavior != 8u && a.ai.pending != 8u &&
-        player->slot < c.actions.segments.size()) {
-      const auto &seg = c.actions.segments[player->slot];
-      if (seg.cursor < seg.count && seg.cursor < seg.route.size()) {
-        const auto nextPos = seg.route[seg.cursor].position;
-        if (nextPos.x == portal.arenaPosition.x &&
-            nextPos.y == portal.arenaPosition.y &&
-            std::abs(nextPos.z - portal.arenaPosition.z) <= 1) {
-          const unsigned pSlot = player->slot;
-          session_.mutate([pSlot](cs::Continuation &mut) {
-            if (pSlot < mut.world.creatures.size()) {
-              auto &wiz = mut.world.creatures[pSlot];
-              wiz.ai.pending = 8u;
-              wiz.mode = 3u;
-            }
+  std::vector<CaptureCandidate> captures;
+  {
+    const auto &c = session_.continuation();
+    auto cellOccupiedByOther = [&](unsigned selfSlot, cs::model::Cell cell) -> bool {
+      for (unsigned s = 0; s < c.world.creatures.size(); ++s) {
+        if (s == selfSlot)
+          continue;
+        const auto &other = c.world.creatures[s];
+        if (!isLiving(other))
+          continue;
+        if (other.ai.position.x == cell.x && other.ai.position.y == cell.y &&
+            std::abs(other.ai.position.z - cell.z) <= 1) {
+          return true;
+        }
+      }
+      return false;
+    };
+    std::set<std::size_t> claimedPortals;
+    for (const auto &actor : actors_) {
+      if (actor.exited || actor.slot >= c.world.creatures.size())
+        continue;
+      const bool isPlayer = eqIgnoreCase(actor.name, config_.playerName);
+      if (!isPlayer && !actor.isWizard && !actor.keyCharacter)
+        continue;
+      const bool alreadyEntering = std::any_of(
+          portals_.begin(), portals_.end(), [&](const MissionPortal &p) {
+            return p.entryStarted && eqIgnoreCase(p.exitCharacter, actor.name);
           });
+      if (alreadyEntering)
+        continue;
+      const auto &a = c.world.creatures[actor.slot];
+      if (!isLiving(a))
+        continue;
+      for (std::size_t pi = 0u; pi < portals_.size(); ++pi) {
+        if (claimedPortals.count(pi))
+          continue;
+        const auto &portal = portals_[pi];
+        if (!portal.open || portal.entryStarted || !portal.exitCharacter.empty())
+          continue;
+        const int dxy = std::max(wrappedAbs(a.ai.position.x, portal.arenaPosition.x, dims.x),
+                                 wrappedAbs(a.ai.position.y, portal.arenaPosition.y, dims.y));
+        const int dz = std::abs(a.ai.position.z - portal.arenaPosition.z);
+        const bool onCenter = (dxy == 0 && dz <= 1);
+        const auto entryStand = resolvePortalEntryStand(portal);
+        const bool centerUnstandable =
+            !entryStand.has_value() ||
+            entryStand->x != portal.arenaPosition.x ||
+            entryStand->y != portal.arenaPosition.y;
+        const bool aimedAtPortalCenter =
+            (a.destination.x == portal.arenaPosition.x &&
+             a.destination.y == portal.arenaPosition.y);
+        // Only capture non-player wizards if they are a KeyCharacter, allied, or explicitly
+        // heading for the portal center (prevents random wandering hostile AI from fleeing).
+        if (!isPlayer && !actor.keyCharacter && actor.owner != 0 && !aimedAtPortalCenter)
+          continue;
+        const bool aimedAtFallbackStand =
+            centerUnstandable &&
+            (a.destination.x == a.ai.position.x && a.destination.y == a.ai.position.y);
+        const bool stoppedBesideBlockedCenter =
+            (dxy == 1 && dz <= 2 && !a.ai.motion &&
+             ((aimedAtPortalCenter &&
+               (centerUnstandable || cellOccupiedByOther(actor.slot, portal.arenaPosition))) ||
+              aimedAtFallbackStand));
+        if (onCenter || stoppedBesideBlockedCenter) {
+          claimedPortals.insert(pi);
+          captures.push_back({actor.name, actor.slot, isPlayer, pi});
+          break;
+        }
+        // Exact Chaos.exe 0x004933d3..0x00493524 (Effect::Update 0x3e/0x41):
+        // As soon as the player wizard reserves the portal tile while stepping into
+        // it (motion != 0 and active step target == portal.arenaPosition), Effect::Update
+        // calls Creature::Stun(-1, mode=3) which sets pending = 8 so arrival transitions
+        // directly into beh=8 / action=14 without invoking idleBehavior (0 PRNG draws).
+        if (isPlayer && a.ai.motion && a.ai.behavior != 8u && a.ai.pending != 8u &&
+            actor.slot < c.actions.segments.size()) {
+          const auto &seg = c.actions.segments[actor.slot];
+          if (seg.cursor < seg.count && seg.cursor < seg.route.size()) {
+            const auto nextPos = seg.route[seg.cursor].position;
+            if (nextPos.x == portal.arenaPosition.x &&
+                nextPos.y == portal.arenaPosition.y &&
+                std::abs(nextPos.z - portal.arenaPosition.z) <= 1) {
+              const unsigned pSlot = actor.slot;
+              session_.mutate([pSlot](cs::Continuation &mut) {
+                if (pSlot < mut.world.creatures.size()) {
+                  auto &wiz = mut.world.creatures[pSlot];
+                  wiz.ai.pending = 8u;
+                  wiz.mode = 3u;
+                }
+              });
+            }
+          }
         }
       }
     }
   }
-  if (!captured)
+  if (captures.empty())
     return;
-  captured->entryStarted = true;
-  captured->entryElapsedTicks = 0;
-  captured->exitCharacter = player->name;
-  captured->exitingSlot = player->slot;
-  // Exact Chaos.exe 0x00493440 (+50 endTick) & 0x00493492 (endTick - 25 = +25):
-  // Unsummon (0x51e820), EXITED_FROM_BATTLE (0x56c3b0), and CheckCorneliusExit -> victory
-  // all execute at entryTick + 25.
-  captured->exitDelayTicks = 25;
-  const cs::model::Cell portalCell = captured->arenaPosition;
-  const unsigned slot = player->slot;
   const bool hasPedestal = 0x16eu < profile_.native.terrain.size();
-  session_.mutateWithCommands(
-      [&](cs::Continuation &mut, cs::model::OwnedCreatureCommands &commands) {
-        if (slot >= mut.world.creatures.size())
-          return;
-        auto &wiz = mut.world.creatures[slot];
-        if (!isLiving(wiz))
-          return;
-        cs::NativeCreatureGeometry geom(mut, profile_.native);
-        unreserveOwnedActorOccupancy(mut, profile_, wiz);
-        if (wiz.ai.motion && slot < mut.actions.segments.size()) {
-          mut.actions.segments[slot].cursor = 0u;
-          mut.actions.segments[slot].count = 0u;
-        }
-        wiz.ai.position = portalCell;
-        wiz.destination = portalCell;
-        wiz.chosenDestination = portalCell;
-        geom.snap(wiz, portalCell);
-        if (hasPedestal)
-          wiz.finePosition.z = portalCell.z * 16 + 8;
-        bool portalFootprintFree = true;
-        const auto d = mut.world.dimensions;
-        for (unsigned y = 0; y < wiz.width && portalFootprintFree; ++y) {
-          for (unsigned x = 0; x < wiz.width && portalFootprintFree; ++x) {
-            for (unsigned z = 0; z < wiz.height && portalCell.z + int(z) < d.z; ++z) {
-              const int qx = (portalCell.x + int(x)) % d.x;
-              const int qy = (portalCell.y + int(y)) % d.y;
-              const int qz = portalCell.z + int(z);
-              const std::size_t idx =
-                  (std::size_t(qz) * std::size_t(d.y) + std::size_t(qy)) * std::size_t(d.x) +
-                  std::size_t(qx);
-              if (idx >= mut.native.cells.size()) {
-                portalFootprintFree = false;
-                break;
-              }
-              const auto &cell = mut.native.cells[idx];
-              if ((cell.flags & 3u) != 0u && cell.occupant != 0xffffu &&
-                  cell.occupant != wiz.ai.slot + 1u) {
-                portalFootprintFree = false;
-                break;
+  for (const auto &cap : captures) {
+    auto &captured = portals_[cap.portalIndex];
+    captured.entryStarted = true;
+    captured.entryElapsedTicks = 0;
+    captured.exitCharacter = cap.name;
+    captured.exitingSlot = cap.slot;
+    // Exact Chaos.exe 0x00493440 (+50 endTick) & 0x00493492 (endTick - 25 = +25):
+    // Unsummon (0x51e820), EXITED_FROM_BATTLE (0x56c3b0), and CheckCorneliusExit -> victory
+    // all execute at entryTick + 25.
+    captured.exitDelayTicks = 25;
+    const cs::model::Cell portalCell = captured.arenaPosition;
+    const unsigned slot = cap.slot;
+    session_.mutateWithCommands(
+        [&](cs::Continuation &mut, cs::model::OwnedCreatureCommands &commands) {
+          if (slot >= mut.world.creatures.size())
+            return;
+          auto &wiz = mut.world.creatures[slot];
+          if (!isLiving(wiz))
+            return;
+          cs::NativeCreatureGeometry geom(mut, profile_.native);
+          unreserveOwnedActorOccupancy(mut, profile_, wiz);
+          if (wiz.ai.motion && slot < mut.actions.segments.size()) {
+            mut.actions.segments[slot].cursor = 0u;
+            mut.actions.segments[slot].count = 0u;
+          }
+          wiz.ai.position = portalCell;
+          wiz.destination = portalCell;
+          wiz.chosenDestination = portalCell;
+          geom.snap(wiz, portalCell);
+          if (hasPedestal)
+            wiz.finePosition.z = portalCell.z * 16 + 8;
+          bool portalFootprintFree = true;
+          const auto d = mut.world.dimensions;
+          for (unsigned y = 0; y < wiz.width && portalFootprintFree; ++y) {
+            for (unsigned x = 0; x < wiz.width && portalFootprintFree; ++x) {
+              for (unsigned z = 0; z < wiz.height && portalCell.z + int(z) < d.z; ++z) {
+                const int qx = (portalCell.x + int(x)) % d.x;
+                const int qy = (portalCell.y + int(y)) % d.y;
+                const int qz = portalCell.z + int(z);
+                const std::size_t idx =
+                    (std::size_t(qz) * std::size_t(d.y) + std::size_t(qy)) * std::size_t(d.x) +
+                    std::size_t(qx);
+                if (idx >= mut.native.cells.size()) {
+                  portalFootprintFree = false;
+                  break;
+                }
+                const auto &cell = mut.native.cells[idx];
+                if ((cell.flags & 3u) != 0u && cell.occupant != 0xffffu &&
+                    cell.occupant != wiz.ai.slot + 1u) {
+                  portalFootprintFree = false;
+                  break;
+                }
               }
             }
           }
-        }
-        if (portalFootprintFree)
-          geom.reserve(wiz, portalCell, true);
-        if (slot < mut.actions.motion.size()) {
-          const unsigned dir = mut.actions.motion[slot].direction;
-          mut.actions.motion[slot] = {};
-          mut.actions.motion[slot].direction = dir;
-        }
-        wiz.ai.motion = 0;
-        wiz.ai.marker = 0u;
-        wiz.ai.pending = 0u;
-        wiz.ai.engaged = 0u;
-        wiz.ai.readiness = 0u;
-        wiz.ai.behavior = 8; // Chaos.exe 0x0050d060 Stun(-1, mode=3)
-        wiz.mode = 3;
-        wiz.ai.action = 14u;
-        if (slot < mut.native.animation.size())
-          mut.native.animation[slot].body.bound = false;
-        if (slot < mut.execution.size())
-          mut.execution[slot].actionCallback = 0u;
-        (void)commands;
-        // Exact Chaos.exe 0x00493433: PlaySound3D(0x410 = 1040) on portal entry start.
-        recordSimulationCue(
-            mut, {0u, mut.native.tick, SimulationCueKind::actionAudio, 1040u, slot, 0u, portalCell});
-      });
+          if (portalFootprintFree)
+            geom.reserve(wiz, portalCell, true);
+          if (slot < mut.actions.motion.size()) {
+            const unsigned dir = mut.actions.motion[slot].direction;
+            mut.actions.motion[slot] = {};
+            mut.actions.motion[slot].direction = dir;
+          }
+          wiz.ai.motion = 0;
+          wiz.ai.marker = 0u;
+          wiz.ai.pending = 0u;
+          wiz.ai.engaged = 0u;
+          wiz.ai.readiness = 0u;
+          wiz.ai.behavior = 8; // Chaos.exe 0x0050d060 Stun(-1, mode=3)
+          wiz.mode = 3;
+          wiz.ai.action = 14u;
+          if (slot < mut.native.animation.size())
+            mut.native.animation[slot].body.bound = false;
+          if (slot < mut.execution.size())
+            mut.execution[slot].actionCallback = 0u;
+          (void)commands;
+          // Exact Chaos.exe 0x00493433: PlaySound3D(0x410 = 1040) on portal entry start.
+          recordSimulationCue(
+              mut, {0u, mut.native.tick, SimulationCueKind::actionAudio, 1040u, slot, 0u, portalCell});
+        });
+  }
 }
 
 void CampaignMissionSession::updateMissionOutcome() {

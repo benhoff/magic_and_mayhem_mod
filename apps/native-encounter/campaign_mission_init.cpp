@@ -862,11 +862,33 @@ void CampaignMissionSession::initializeChangedLocationSnapshots(
         break;
       const int zMin = std::clamp(box.minPoint.z, 0, baselineDims.z - 1);
       const int zMax = std::clamp(box.maxPoint.z, 0, baselineDims.z - 1);
+      std::vector<int> xs;
+      if (box.minPoint.x <= box.maxPoint.x) {
+        for (int x = box.minPoint.x; x <= box.maxPoint.x; ++x)
+          xs.push_back(x);
+      } else {
+        for (int x = box.minPoint.x; x < baselineDims.x; ++x)
+          xs.push_back(x);
+        for (int x = 0; x <= box.maxPoint.x; ++x)
+          xs.push_back(x);
+      }
+      std::vector<int> ys;
+      if (box.minPoint.y <= box.maxPoint.y) {
+        for (int y = box.minPoint.y; y <= box.maxPoint.y; ++y)
+          ys.push_back(y);
+      } else {
+        for (int y = box.minPoint.y; y < baselineDims.y; ++y)
+          ys.push_back(y);
+        for (int y = 0; y <= box.maxPoint.y; ++y)
+          ys.push_back(y);
+      }
       for (int z = zMin; z <= zMax && totalCached < game::kPe32MaxChangedLocationTiles; ++z) {
-        for (int y = box.minPoint.y;
-             y <= box.maxPoint.y && totalCached < game::kPe32MaxChangedLocationTiles; ++y) {
-          for (int x = box.minPoint.x;
-               x <= box.maxPoint.x && totalCached < game::kPe32MaxChangedLocationTiles; ++x) {
+        for (std::size_t yi = 0;
+             yi < ys.size() && totalCached < game::kPe32MaxChangedLocationTiles; ++yi) {
+          const int y = ys[yi];
+          for (std::size_t xi = 0;
+               xi < xs.size() && totalCached < game::kPe32MaxChangedLocationTiles; ++xi) {
+            const int x = xs[xi];
             int ax = 0;
             int ay = 0;
             int az = z;

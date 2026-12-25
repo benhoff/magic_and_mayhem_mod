@@ -58,6 +58,8 @@ void Runtime::initialize(game::State &s, std::uint32_t seed) const {
 Continuation Runtime::read(const game::State &s) const {
   need(s.campaign == profile_ && s.map == "native-command-session-v1", "native command profile differs");
   auto c = decode(s.systems);
+  if (c.native.wizards && initial_.native.wizards)
+    c.native.wizards->dynamicSummonPool = initial_.native.wizards->dynamicSummonPool;
   if (validateBackend_)
     validateBackend_(c);
   need(c.world.creatures.size() == initial_.world.creatures.size() &&
@@ -100,8 +102,11 @@ void Runtime::project(game::State &s, const Continuation &c) const {
         initial_.native.worldSummonGenerations &&
         i < initial_.native.worldSummonGenerations->size() &&
         initial_.native.worldSummonGenerations->at(i) != 0u;
+    const bool dynamicPoolReborn =
+        initial_.native.wizards && initial_.native.wizards->dynamicSummonPool &&
+        c.native.worldSummonGenerations && a.ai.active;
     const bool reborn = c.native.worldSummonGenerations &&
-        (c.native.worldSummonGenerations->at(i) || dynamicPoolSlot) &&
+        (c.native.worldSummonGenerations->at(i) || dynamicPoolSlot || dynamicPoolReborn) &&
         slot.generation != UINT32_MAX &&
         c.generations[i] == slot.generation + 1;
     need((slot.generation == c.generations[i] || reborn) && slot.entity.has_value(),

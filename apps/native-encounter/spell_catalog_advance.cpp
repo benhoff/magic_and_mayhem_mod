@@ -109,8 +109,12 @@ void advanceSecondaryStatusesAndAlignment(cs::Continuation &c,
     }
     const bool nativeFlyer =
         a.ai.type < profile.native.types.size() && profile.native.types[a.ai.type].canFly;
-    if (!nativeFlyer && maint.flight809 == 0 && maint.status819 == 0 && a.flag104 != 0) {
+    if (!nativeFlyer && maint.flight809 == 0 && maint.status819 == 0 &&
+        (a.flag104 != 0 || a.animationKind == 3u) &&
+        (maint.block71d == 0u || !a.ai.flying)) {
       a.flag104 = 0;
+      if (a.animationKind == 3u)
+        a.animationKind = 0u;
       exec.dirtyValue = 1;
     }
   }

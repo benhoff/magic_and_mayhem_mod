@@ -732,6 +732,14 @@ void SparseType3ProjectilePool::addSlot(
 unsigned SparseType3ProjectilePool::step(
     unsigned slot, r::EffectCreatureTransitionState &state,
     const cs::Continuation &c, const Profile &profile) {
+  // Dynamic terrain mutations (doors, script traps, Fire burn-out, BlastWave collapse)
+  // can update c.native.cells[rec.cell].kind while a projectile is in flight.
+  // Chaos.exe reads live MapCell::kind directly; refresh the cached terrain id
+  // before precondition validation so valid terrain mutations never throw.
+  if (slot < records_.size() && records_[slot].active &&
+      records_[slot].cell < c.native.cells.size()) {
+    state.movement.terrain = c.native.cells[records_[slot].cell].kind;
+  }
   const auto terrainCount = validateSparsePoolStepPreconditions(
       slot, state, c, profile, width_, height_, layers_, records_, cellHeads_,
       creatures_.size());

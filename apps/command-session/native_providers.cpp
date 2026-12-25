@@ -274,7 +274,15 @@ class NativeContext {
       geometry_.reserve(actor, q, false);
   }
   void complete(model::AutonomousCreature &a,model::OwnedCreatureCommands &commands){
-    auto slot=a.ai.slot;auto s=fx_.completion;
+    auto slot=a.ai.slot;
+    auto &seg=c_.actions.segments.at(slot);
+    if(seg.count>seg.route.size()||seg.cursor>=seg.count){
+      a.ai.motion=false;
+      geometry_.snap(a,a.ai.position);
+      commands.action(a,a.ai.behavior==1u?1u:15u);
+      return;
+    }
+    auto s=fx_.completion;
     s.stopOverlay=[this](auto &actor){channel(actor,true)={};};s.releaseOverlay=fx_.callbacks.releaseEffect;
     s.fallDamage=fx_.flight.fallDamage?fx_.flight.fallDamage:[this](auto &actor,unsigned startZ,int landZ){
       return computeFallDamage(actor,startZ,landZ);
@@ -416,7 +424,7 @@ class NativeContext {
     model::ActorDisplacementServices s;
     s.meleeReached=[this](const auto &a,const auto *b,auto p){return b&&geometry_.reach(a,*b,p);};
     s.rangedReached=[this](const auto &a,const auto *b){return b&&geometry_.reach(a,*b,a.ai.position);};
-    s.blocker=[this,&lower](auto &a){const auto &r=c_.actions.segments.at(a.ai.slot);need(r.cursor<r.count,"native displacement route endpoint absent");return model::displacementBlocker(a,r.route.at(r.cursor).position,lower);};
+    s.blocker=[this,&lower](auto &a){const auto &r=c_.actions.segments.at(a.ai.slot);if(r.cursor>=r.count||r.cursor>=r.route.size())return 0u;return model::displacementBlocker(a,r.route.at(r.cursor).position,lower);};
     s.canDisplace=[this](auto &a,unsigned slot){return model::canDisplaceCreature(a,c_.world.creatures.at(slot),c_.execution.at(slot),c_.world);};
     s.issue=[this,&lower](auto &a,unsigned slot){return model::issueFriendlyDisplacement(a,c_.world.creatures.at(slot),c_.world,c_.execution,c_.actions.segments,c_.actions.motion,c_.native.displacementOwners,lower);};
     s.obstacle=lower.obstacle;

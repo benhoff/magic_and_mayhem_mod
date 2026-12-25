@@ -246,7 +246,7 @@ void Combat::repairPeers(unsigned removed) {
     if (a.ai.incoming)
       --a.ai.incoming;
   };
-  for (auto &peer : c.world.creatures)
+  for (auto &peer : c.world.creatures) {
     if (peer.ai.active && peer.ai.slot != removed) {
       const unsigned peerSlot = peer.ai.slot;
       if (peer.ai.action == 8u && peer.ai.target == int(removed) &&
@@ -266,6 +266,7 @@ void Combat::repairPeers(unsigned removed) {
       m::repairCreatureReference(peer, c.execution.at(peerSlot), c.world,
                                  int(removed), services);
     }
+  }
 }
 
 m::StunState Combat::controlState(const m::AutonomousCreature &a) {
@@ -684,10 +685,11 @@ void Combat::processHealthEvents(m::AutonomousCreature &a, m::Entry entry,
       // pass the higher HP endpoint (pre-damage HP on nonlethal hits, post-heal
       // HP on heals) as `level` so `previous = level - quantity + 1` equals
       // `lowerHp + 1 >= 1`, and 0 on lethal hits (after cleanup zeroed health).
-      const int levelHp =
-          event.a > 0u ? int(std::max(before, a.ai.health)) : 0;
+      const unsigned upperHp = std::max(before, a.ai.health);
+      const int levelHp = event.a > 0u ? int(upperHp) : 0;
+      const int qty = int(std::min<unsigned>(event.a, upperHp));
       unsigned credited = m::contributionAccount(
-          p->taskCredit, a.ai.type, levelHp, int(event.a), float(event.b),
+          p->taskCredit, a.ai.type, levelHp, qty, float(event.b),
           float(event.b), popRatio);
       if (m::isWizardKind(a.ai.kind) && credited <= UINT32_MAX / 2u)
         credited *= 2u;

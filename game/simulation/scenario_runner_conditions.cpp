@@ -507,9 +507,19 @@ bool ScenarioRunner::findSpatialTriggerActor(const assets::ScenarioEvent& ev,
             !equalsIgnoreCase(actor.name, *c.triggerCharacter)) {
             continue;
         }
-        if (c.triggerCreatureType && actor.speciesId != *c.triggerCreatureType)
+        // Exact Chaos.exe: EVT TriggerCreatureType=0 / ExcludeCreatureType=0 match ALL
+        // wizard species {0, 24, 25, 26}, not only player species 0 (e.g. Medieval R4
+        // EVENT_87 ExcludeCreatureType=0 TrapSpell=60 Unsummon must never unsummon Ariadne!).
+        const auto matchesEvtSpecies = [&](std::int32_t expected) {
+            if (actor.speciesId == expected)
+                return true;
+            if (expected == 0 && (actor.speciesId >= 24 && actor.speciesId <= 26))
+                return true;
+            return false;
+        };
+        if (c.triggerCreatureType && !matchesEvtSpecies(*c.triggerCreatureType))
             continue;
-        if (c.excludeCreatureType && actor.speciesId == *c.excludeCreatureType)
+        if (c.excludeCreatureType && matchesEvtSpecies(*c.excludeCreatureType))
             continue;
         if (c.minWeight && actor.weight < *c.minWeight)
             continue;

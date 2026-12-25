@@ -577,7 +577,12 @@ void CampaignMissionSession::advancePendingInteractions() {
     const bool stoppedAtDest =
         pi.hasDestination && (a.ai.position == pi.destination) && (a.ai.motion == 0u);
     const int threshold =
-        !pi.targetActorName.empty() ? std::max(4, pi.arrivalRange) : 4;
+        !pi.targetActorName.empty()
+            ? std::max(4, pi.arrivalRange)
+            : ((pi.actionKind == MissionInteractionActionKind::moveOnly &&
+                pi.eventId == 0u)
+                   ? 2
+                   : 4);
     // Exact Chaos.exe 0x004418c3..0x00441a2d (TaskKind5::Update):
     //   - DestinationType=CHARACTER (moveOnly with targetActorName) checks distance < 10
     //     strictly on the 20-tick periodic cadence (simTick % 20 == 0), then calls
@@ -588,26 +593,30 @@ void CampaignMissionSession::advancePendingInteractions() {
     if (pi.actionKind == MissionInteractionActionKind::moveOnly) {
       if (!pi.targetActorName.empty()) {
         arrived = !goalValid || stoppedAtDest || (periodic && octDist < threshold);
-      } else {
+      } else if (pi.eventId != 0u) {
         arrived = !goalValid || stoppedAtDest ||
                   (periodic && a.ai.behavior == 1u && octDist < 6);
+      } else {
+        arrived = !goalValid || stoppedAtDest || (octDist < threshold);
       }
     } else {
       arrived = !goalValid || stoppedAtDest || (octDist < threshold);
     }
 
     if (arrived) {
-      session_.mutateWithCommands([&](cs::Continuation &mut,
-                                      cs::model::OwnedCreatureCommands &commands) {
-        if (actor->slot < mut.world.creatures.size()) {
-          auto &ma = mut.world.creatures[actor->slot];
-          if (isLiving(ma) && ma.ai.behavior != 8u &&
-              (ma.ai.motion != 0u ||
-               pi.actionKind == MissionInteractionActionKind::moveOnly)) {
-            commands.reset(ma);
+      if (pi.actionKind != MissionInteractionActionKind::moveOnly || pi.eventId != 0u) {
+        session_.mutateWithCommands([&](cs::Continuation &mut,
+                                        cs::model::OwnedCreatureCommands &commands) {
+          if (actor->slot < mut.world.creatures.size()) {
+            auto &ma = mut.world.creatures[actor->slot];
+            if (isLiving(ma) && ma.ai.behavior != 8u &&
+                (ma.ai.motion != 0u ||
+                 pi.actionKind == MissionInteractionActionKind::moveOnly)) {
+              commands.reset(ma);
+            }
           }
-        }
-      });
+        });
+      }
       if (pi.actionKind != MissionInteractionActionKind::moveOnly)
         (void)executeInteractionAction(pi);
       if (pi.eventId != 0u)
@@ -619,14 +628,39 @@ void CampaignMissionSession::advancePendingInteractions() {
       const bool targetMoved =
           !pi.hasDestination ||
           cs::model::creatureDistance(pi.destination, goalCell, dims) >= 10;
-      const bool stalled = (a.ai.motion == 0u);
-      if (targetMoved || stalled) {
-        const auto stand = findLegalStandNear(cont, a, goalCell, a.ai.flying != 0);
+      const bool offCourse =
+          pi.eventId == 0u &&
+          pi.actionKind == MissionInteractionActionKind::moveOnly &&
+          pi.hasDestination &&
+          !(a.destination == pi.destination);
+      const bool stalled =
+          (pi.eventId != 0u)
+              ? (a.ai.motion == 0u)
+              : (a.ai.motion == 0u && (a.ai.behavior != 2u || a.cooldown == 0u));
+      if (targetMoved || stalled || offCourse) {
+        const auto stand =
+            (pi.eventId == 0u && pi.actionKind == MissionInteractionActionKind::moveOnly &&
+             pi.hasDestination)
+                ? std::optional<cs::model::Cell>(pi.destination)
+                : findLegalStandNear(cont, a, goalCell, a.ai.flying != 0);
         if (stand) {
           pi.destination = *stand;
           pi.hasDestination = true;
           session_.mutateWithCommands([&](cs::Continuation &mut,
                                           cs::model::OwnedCreatureCommands &commands) {
+            if (mut.native.wizards &&
+                pi.actionKind == MissionInteractionActionKind::moveOnly) {
+              auto &orders = mut.native.wizards->strategic.orders;
+              for (auto &ord : orders) {
+                ord.members.erase(
+                    std::remove(ord.members.begin(), ord.members.end(), actor->slot),
+                    ord.members.end());
+              }
+              orders.erase(
+                  std::remove_if(orders.begin(), orders.end(),
+                                 [](const auto &ord) { return ord.members.empty(); }),
+                  orders.end());
+            }
             if (actor->slot < mut.world.creatures.size()) {
               auto &ma = mut.world.creatures[actor->slot];
               if (isLiving(ma) && !ma.block7c && !ma.block71c && !ma.block723)
@@ -634,6 +668,33 @@ void CampaignMissionSession::advancePendingInteractions() {
             }
           });
         }
+      }
+    }
+    // Also strip any autonomous strategic order (e.g. Kind-8 PoP capture) trying to
+    // hijack an NPC wizard/KeyCharacter while an authoritative moveOnly script task is active.
+    if (pi.actionKind == MissionInteractionActionKind::moveOnly && cont.native.wizards) {
+      bool hijacked = false;
+      for (const auto &ord : cont.native.wizards->strategic.orders) {
+        if (std::find(ord.members.begin(), ord.members.end(), actor->slot) != ord.members.end()) {
+          hijacked = true;
+          break;
+        }
+      }
+      if (hijacked) {
+        session_.mutate([&](cs::Continuation &mut) {
+          if (!mut.native.wizards)
+            return;
+          auto &orders = mut.native.wizards->strategic.orders;
+          for (auto &ord : orders) {
+            ord.members.erase(
+                std::remove(ord.members.begin(), ord.members.end(), actor->slot),
+                ord.members.end());
+          }
+          orders.erase(
+              std::remove_if(orders.begin(), orders.end(),
+                             [](const auto &ord) { return ord.members.empty(); }),
+              orders.end());
+        });
       }
     }
     nextQueue.push_back(std::move(pi));
@@ -857,15 +918,48 @@ bool CampaignMissionSession::applyMoveCommand(
   if (!destScript)
     return false;
   const auto arenaGoal = config_.coordTransform.toArena(*destScript, c.world.dimensions.z);
-  // For LOCATION move commands (e.g. Celtic R4 EVENT_61 C4ALLFaun -> CV0 PoP),
-  // target the exact authored destination cell even if another friendly creature
-  // currently occupies it so the movement engine naturally displaces them.
+  // For LOCATION move commands targeting an open portal location (e.g. Greek R7
+  // EVENT_88 COMMAND Lucan -> "GV22 Deploy Portal"), route directly to the portal's
+  // resolved arenaPosition (which may sit on an upper parapet above the raw box center).
   std::optional<cs::model::Cell> stand;
-  if (destTypeUpper == "LOCATION" &&
+  if (destTypeUpper == "LOCATION" && !cmd.destinationLocation.empty()) {
+    for (const auto &p : portals_) {
+      if (p.open && eqIgnoreCase(p.locationName, cmd.destinationLocation)) {
+        stand = p.arenaPosition;
+        break;
+      }
+    }
+  }
+  // For other LOCATION move commands (e.g. Celtic R4 EVENT_61 C4ALLFaun -> CV0 PoP),
+  // target the exact authored destination cell if it is genuinely walkable/grounded
+  // (or occupied by another standing creature), else snap via findLegalStandNear so
+  // raw box centers inside solid terrain or mid-air never freeze NPC pathfinding.
+  if (!stand && destTypeUpper == "LOCATION" &&
       arenaGoal.x >= 0 && arenaGoal.x < c.world.dimensions.x &&
       arenaGoal.y >= 0 && arenaGoal.y < c.world.dimensions.y &&
       arenaGoal.z >= 0 && arenaGoal.z < c.world.dimensions.z) {
-    stand = arenaGoal;
+    const auto &curActor = c.world.creatures[actor->slot];
+    const bool canFly = curActor.ai.flying != 0;
+    cs::NativeCreatureGeometry geom(const_cast<cs::Continuation &>(c), profile_.native);
+    const bool exactWalkable =
+        geom.legal(curActor, arenaGoal) && (canFly || geom.ground(curActor, arenaGoal));
+    bool occupiedByStandingCreature = false;
+    if (!exactWalkable) {
+      for (const auto &other : c.world.creatures) {
+        if (isLiving(other) && other.ai.position == arenaGoal) {
+          occupiedByStandingCreature = true;
+          break;
+        }
+      }
+    }
+    if (exactWalkable || occupiedByStandingCreature) {
+      stand = arenaGoal;
+    } else if (auto near = findLegalStandNear(c, curActor, arenaGoal, canFly);
+               near && std::abs(near->z - arenaGoal.z) <= 2) {
+      stand = *near;
+    } else {
+      stand = arenaGoal;
+    }
   }
   // Exact Chaos.exe 0x00440b47..0x00440bc8 + 0x004419e3 (TaskKind 5
   // DestinationType=CHARACTER): offset the target character's cell by +/-1
@@ -929,34 +1023,124 @@ bool CampaignMissionSession::applyMoveCommand(
     stand = findLegalStandNear(c, c.world.creatures[actor->slot], arenaGoal,
                                c.world.creatures[actor->slot].ai.flying != 0);
   }
-  if (!stand || !issueActorMoveOrder(session_, *actor, *stand))
+  if (!stand)
     return false;
-  ++stats_.commandsIssued;
-  if (eventId != 0u && runner_.config().deferCommandCompletion) {
-    MissionPendingInteraction pi;
-    pi.eventId = eventId;
-    pi.actorName = actor->name;
-    pi.actionKind = MissionInteractionActionKind::moveOnly;
-    if (destTypeUpper == "CHARACTER" && !cmd.destinationCharacter.empty())
-      pi.targetActorName = cmd.destinationCharacter;
-    pi.destination = *stand;
-    pi.hasDestination = true;
-    pi.arrivalRange = 10;
-    pi.remainingTicks = 600;
+  if (actor->owner == 0 || (eventId != 0u && runner_.config().deferCommandCompletion)) {
+    if (!issueActorMoveOrder(session_, *actor, *stand))
+      return false;
+    ++stats_.commandsIssued;
+    if (eventId != 0u && runner_.config().deferCommandCompletion) {
+      MissionPendingInteraction pi;
+      pi.eventId = eventId;
+      pi.actorName = actor->name;
+      pi.actionKind = MissionInteractionActionKind::moveOnly;
+      if (destTypeUpper == "CHARACTER" && !cmd.destinationCharacter.empty())
+        pi.targetActorName = cmd.destinationCharacter;
+      pi.destination = *stand;
+      pi.hasDestination = true;
+      pi.arrivalRange = 10;
+      pi.remainingTicks = 600;
+      for (const auto &existing : pendingInteractions_) {
+        if (eqIgnoreCase(existing.actorName, actor->name) && existing.eventId != 0u &&
+            existing.eventId != eventId) {
+          runner_.completeActiveCommand(existing.eventId);
+        }
+      }
+      pendingInteractions_.erase(
+          std::remove_if(pendingInteractions_.begin(), pendingInteractions_.end(),
+                         [&](const MissionPendingInteraction &existing) {
+                           return eqIgnoreCase(existing.actorName, actor->name);
+                         }),
+          pendingInteractions_.end());
+      pendingInteractions_.push_back(std::move(pi));
+      return true;
+    }
+    return false;
+  }
+  // Never allow an older repeating background COMMAND (e.g. Medieval R14 EVENT_27
+  // "stay by church") to override a newer equal-or-higher-rating persistent moveOnly
+  // task (e.g. EVENT_47 "go to altar") for the same NPC actor.
+  if (eventId != 0u) {
     for (const auto &existing : pendingInteractions_) {
-      if (eqIgnoreCase(existing.actorName, actor->name) && existing.eventId != 0u &&
-          existing.eventId != eventId) {
-        runner_.completeActiveCommand(existing.eventId);
+      if (existing.actionKind == MissionInteractionActionKind::moveOnly &&
+          eqIgnoreCase(existing.actorName, actor->name) &&
+          existing.worldObjectId > eventId &&
+          !(existing.destination == *stand)) {
+        return false;
       }
     }
-    pendingInteractions_.erase(
-        std::remove_if(pendingInteractions_.begin(), pendingInteractions_.end(),
-                       [&](const MissionPendingInteraction &existing) {
-                         return eqIgnoreCase(existing.actorName, actor->name);
-                       }),
-        pendingInteractions_.end());
-    pendingInteractions_.push_back(std::move(pi));
-    return true;
+  }
+  bool issued = false;
+  bool alreadyHeadingThere = false;
+  session_.mutateWithCommands([&](cs::Continuation &cont,
+                                  cs::model::OwnedCreatureCommands &commands) {
+    if (cont.native.wizards && cmd.rating.value_or(0) >= 80 &&
+        (destTypeUpper == "LOCATION" || destTypeUpper == "PORTAL")) {
+      auto &orders = cont.native.wizards->strategic.orders;
+      for (auto &ord : orders) {
+        ord.members.erase(
+            std::remove(ord.members.begin(), ord.members.end(), actor->slot),
+            ord.members.end());
+      }
+      orders.erase(
+          std::remove_if(orders.begin(), orders.end(),
+                         [](const auto &ord) { return ord.members.empty(); }),
+          orders.end());
+    }
+    auto &a = cont.world.creatures.at(actor->slot);
+    if (isLiving(a)) {
+      // Do not re-issue orderMove on every tick of a NumberOfActions=-1 repeating
+      // COMMAND when the NPC is already actively moving or planning toward the same
+      // destination (orderMove resets routePhase=1 & cooldown=10, paralyzing NPCs
+      // such as Ariadne in Medieval R14 EVENT_14/27/47 and KreepinSocks in R4 E130).
+      if (a.ai.behavior == 2u && (a.ai.motion != 0u || a.routePhase != 0u) &&
+          cs::model::creatureDistance(a.destination, *stand, cont.world.dimensions) <= 4) {
+        alreadyHeadingThere = true;
+      } else {
+        commands.move(a, *stand);
+        issued = true;
+      }
+    }
+  });
+  if (issued)
+    ++stats_.commandsIssued;
+  if (issued || alreadyHeadingThere) {
+    // Exact Chaos.exe persistent Rating=100 Strategy move task (e.g. Medieval R2
+    // EVENT_74 NumberOfActions=1 COMMAND Lucan -> MF04 Portal): persist high-rating
+    // LOCATION/PORTAL move orders on KeyCharacters/wizards across combat detours
+    // via MissionInteractionActionKind::moveOnly until arrival!
+    if ((actor->keyCharacter || actor->isWizard) && cmd.rating.value_or(0) >= 80 &&
+        (destTypeUpper == "LOCATION" || destTypeUpper == "PORTAL")) {
+      bool alreadyTracked = false;
+      for (auto &existing : pendingInteractions_) {
+        if (existing.actionKind == MissionInteractionActionKind::moveOnly &&
+            eqIgnoreCase(existing.actorName, actor->name) &&
+            existing.destination == *stand) {
+          existing.remainingTicks = 4000;
+          if (eventId > existing.worldObjectId)
+            existing.worldObjectId = eventId;
+          alreadyTracked = true;
+          break;
+        }
+      }
+      if (!alreadyTracked) {
+        pendingInteractions_.erase(
+            std::remove_if(pendingInteractions_.begin(), pendingInteractions_.end(),
+                           [&](const MissionPendingInteraction &existing) {
+                             return eqIgnoreCase(existing.actorName, actor->name);
+                           }),
+            pendingInteractions_.end());
+        MissionPendingInteraction moveTask;
+        moveTask.actorName = actor->name;
+        moveTask.actionKind = MissionInteractionActionKind::moveOnly;
+        moveTask.worldObjectId = eventId;
+        moveTask.destination = *stand;
+        moveTask.hasDestination = true;
+        moveTask.arrivalRange = 2;
+        moveTask.remainingTicks = 4000;
+        pendingInteractions_.push_back(std::move(moveTask));
+      }
+    }
   }
   return false;
 }

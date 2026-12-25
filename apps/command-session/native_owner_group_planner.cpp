@@ -615,9 +615,13 @@ void planGroupTask(Continuation &c, const NativeCreatureProfile &p,
       const bool hasPreviousTask =
           (proposal && (proposal->old != nullptr || proposal->rootHasPreviousTask)) ||
           (replanning && replanning->previous.has_value());
+      const bool alreadyAtSoleStrategicDest =
+          strategicCands.size() == 1u &&
+          strategicCands[0].destination == actor.ai.position;
       const bool isFirstBrain0RootScan =
           pe32Brain0MultiTick && proposal->root && isDynamicActor &&
-          s.members.size() <= 1u && !hasPreviousTask;
+          s.members.size() <= 1u && !hasPreviousTask &&
+          !alreadyAtSoleStrategicDest;
       // Exact Chaos.exe Brain 0 (0x0046b5e3 -> 0x00415c40, owner_campaign_candidates.cpp):
       // after Tick-1 unlimited bootstrap (0x0046b598, 0x7fffffff), any freshly deployed
       // or freshly summoned non-wizard AI root spends its initial steady-state Brain 0

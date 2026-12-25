@@ -247,11 +247,14 @@ void Combat::advanceWorldObjects() {
     return;
   // Advance transient dissipating WorldObjects (e.g. Chaos.exe 0x004685dc
   // Mana Sprite ANI_37 in-place 7-tick dissipation spawned on chest open).
+  auto isTransientDissipatingManaSprite = [](const cs::NativeWorldObject &obj) {
+    return obj.owner == 2 &&
+           obj.category == cs::NativeWorldObjectKind::manaArtifact &&
+           obj.objectType == 19u && obj.maximumHealth == 7u;
+  };
   for (auto &obj : c.native.worldObjects) {
-    if (!obj.active || obj.owner != 2 ||
-        obj.category == cs::NativeWorldObjectKind::chest) {
+    if (!obj.active || !isTransientDissipatingManaSprite(obj))
       continue;
-    }
     if (obj.health > 0u)
       --obj.health;
     if (obj.health == 0u)
@@ -269,7 +272,8 @@ void Combat::advanceWorldObjects() {
       const std::size_t initialWorldObjCount = c.native.worldObjects.size();
       for (std::size_t objIdx = 0u; objIdx < initialWorldObjCount; ++objIdx) {
         auto &obj = c.native.worldObjects[objIdx];
-        if (!obj.active || obj.owner == 2)
+        if (!obj.active || isTransientDissipatingManaSprite(obj) ||
+            (obj.category == cs::NativeWorldObjectKind::chest && obj.owner == 2))
           continue;
         if (obj.category == cs::NativeWorldObjectKind::destructible)
           continue;

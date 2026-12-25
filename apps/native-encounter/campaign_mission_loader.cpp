@@ -2010,7 +2010,9 @@ CampaignMissionSession::applyOriginalSavedWorld(
             ? unsigned(c.native.wizards->controllers.size())
             : 2u;
     cs::NativeCreatureGeometry geom(c, profile_.native);
-    if (!c.world.creatures.empty() && c.world.creatures[0].ai.active)
+    const bool playerWasActive =
+        !c.world.creatures.empty() && c.world.creatures[0].ai.active;
+    if (playerWasActive)
       geom.reserve(c.world.creatures[0], c.world.creatures[0].ai.position, false);
     for (unsigned s = 1u; s < c.world.creatures.size(); ++s) {
       auto &actor = c.world.creatures[s];
@@ -2059,6 +2061,13 @@ CampaignMissionSession::applyOriginalSavedWorld(
     // First pass: place living wizards (ensuring player wizard lands in slot 0).
     restoreSavedWizards(c, commands, savedWorld, savedCampaign, firstCreatureSlot,
                         resolveNativeOwner, scriptCharById, pe32IdToSlot, newBindings, report);
+    if (playerWasActive && !c.world.creatures.empty() && c.world.creatures[0].ai.active) {
+      const bool playerRestored = std::any_of(
+          pe32IdToSlot.begin(), pe32IdToSlot.end(),
+          [](const auto &kv) { return kv.second == 0u; });
+      if (!playerRestored)
+        geom.reserve(c.world.creatures[0], c.world.creatures[0].ai.position, true);
+    }
     // Second pass: place all living non-wizard creatures (species 1..23) and active corpses.
     restoreSavedCreatures(c, commands, savedWorld, firstCreatureSlot,
                           resolveNativeOwner, scriptCharById, pe32IdToSlot, newBindings, report);

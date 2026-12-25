@@ -227,8 +227,14 @@ void applyDeploymentStatusesAndDirectives(
       c.execution[chosenSlot].dirtyValue = 1;
   }
   if (dep.initialPoison && *dep.initialPoison > 0) {
-    if (chosenSlot < c.maintenance.size())
+    if (chosenSlot < c.maintenance.size()) {
       c.maintenance[chosenSlot].status8d5 = static_cast<unsigned>(*dep.initialPoison);
+      c.maintenance[chosenSlot].status8d9 = c.native.tick;
+      // Exact Chaos.exe: script-applied InitialPoison (e.g. Medieval R9/R14 Ariadne)
+      // is unattributed (owner = -1), NEVER owner 0 (Cornelius), so scripted poison
+      // ticks never trigger Army::RecordDamage friendly-fire alliance betrayal!
+      c.maintenance[chosenSlot].status8dd = UINT32_MAX;
+    }
   }
   if (dep.unsummonDuration && *dep.unsummonDuration > 0 &&
       chosenSlot < c.maintenance.size()) {
@@ -777,9 +783,11 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
         c.world.creatures[existingNamed->slot].ai.active &&
         c.world.creatures[existingNamed->slot].ai.health > 0u;
     // Exact Chaos.exe 0x00568adc: EffectManager::Alloc pool check when deploying
-    // a new character via summon effect (0x40 / 0x29). Skip spawn when the
-    // effect pool is completely exhausted and actor is not already active.
-    if (!alreadyActiveNamed && !hasFreeWizardEffectSlot(c))
+    // a new ordinary creature via summon effect (0x40 / 0x29). Never let the
+    // bounded native 32-slot effect pool silently drop a scripted wizard or
+    // KeyCharacter (e.g. NeutralOverlord / LawOverlord in Medieval R16), which
+    // would permanently softlock the campaign.
+    if (!alreadyActiveNamed && !isWiz && !dep.keyCharacter && !hasFreeWizardEffectSlot(c))
       return;
 
     // Exact Chaos.exe 0x005688e4..0x0056893d -> 0x00568be0:

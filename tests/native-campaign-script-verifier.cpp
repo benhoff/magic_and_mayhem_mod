@@ -943,6 +943,16 @@ RegionResult verifyRegion(const fs::path &installRoot,
         stagnantRounds = 0;
         continue;
       }
+      // Allow active deferred COMMAND moves (e.g. Greek R10 E4 Ariadne balcony walk with
+      // deferCommandCompletion=true) to finish walking before declaring stagnation.
+      if (std::any_of(session.pendingInteractions().begin(),
+                      session.pendingInteractions().end(),
+                      [](const MissionPendingInteraction &pi) { return pi.eventId != 0u; }) &&
+          stagnantRounds < 20) {
+        safeStep(20);
+        ++stagnantRounds;
+        continue;
+      }
       if (minNeededElapsed != UINT64_MAX && minNeededElapsed > session.runner().elapsedTicks()) {
         const auto delta = minNeededElapsed - session.runner().elapsedTicks();
         if (delta <= 40u) {

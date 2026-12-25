@@ -250,10 +250,6 @@ void CampaignMissionSession::applyTerrainTrap(
     for (const auto &box : matchedAreas) {
       const auto lo = config_.coordTransform.toArena(box.minPoint, dims.z);
       const auto hi = config_.coordTransform.toArena(box.maxPoint, dims.z);
-      const int x0 = std::max(0, std::min(lo.x, hi.x));
-      const int x1 = std::min(dims.x - 1, std::max(lo.x, hi.x));
-      const int y0 = std::max(0, std::min(lo.y, hi.y));
-      const int y1 = std::min(dims.y - 1, std::max(lo.y, hi.y));
       const int z0 = std::max(0, std::min(lo.z, hi.z));
       const int z1 = std::min(dims.z - 1, std::max(lo.z, hi.z));
       if (trapScriptSoundId > 0u) {
@@ -261,11 +257,36 @@ void CampaignMissionSession::applyTerrainTrap(
         // sound once per matching named area box at the box's (minX, minY, minZ) origin.
         recordSimulationCue(
             c, {0u, c.native.tick, SimulationCueKind::effectCue, trapScriptSoundId,
-                0u, 0u, cs::model::Cell{x0, y0, z0}});
+                0u, 0u,
+                cs::model::Cell{std::clamp(std::min(lo.x, hi.x), 0, dims.x - 1),
+                                std::clamp(std::min(lo.y, hi.y), 0, dims.y - 1), z0}});
+      }
+      // Exact Chaos.exe toroidal EVT box iteration: when lo.x > hi.x (or lo.y > hi.y),
+      // the box crosses the toroidal map seam (e.g. Medieval R9 MC00 Collpase RndTbl
+      // spanning x=98..2 across x=0), NOT the complementary interior [hi.x..lo.x].
+      std::vector<int> xs;
+      if (lo.x <= hi.x) {
+        for (int x = std::max(0, lo.x); x <= std::min(dims.x - 1, hi.x); ++x)
+          xs.push_back(x);
+      } else {
+        for (int x = std::max(0, lo.x); x < dims.x; ++x)
+          xs.push_back(x);
+        for (int x = 0; x <= std::min(dims.x - 1, hi.x); ++x)
+          xs.push_back(x);
+      }
+      std::vector<int> ys;
+      if (lo.y <= hi.y) {
+        for (int y = std::max(0, lo.y); y <= std::min(dims.y - 1, hi.y); ++y)
+          ys.push_back(y);
+      } else {
+        for (int y = std::max(0, lo.y); y < dims.y; ++y)
+          ys.push_back(y);
+        for (int y = 0; y <= std::min(dims.y - 1, hi.y); ++y)
+          ys.push_back(y);
       }
       for (int z = z0; z <= z1; ++z) {
-        for (int y = y0; y <= y1; ++y) {
-          for (int x = x0; x <= x1; ++x)
+        for (int y : ys) {
+          for (int x : xs)
             targetCells.emplace_back(cs::model::Cell{x, y, z}, box.sectionRotation);
         }
       }

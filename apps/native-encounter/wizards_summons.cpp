@@ -45,7 +45,12 @@ std::optional<m::Cell> WizardFrame::summonPoint(unsigned actor, const m::Autonom
   const auto clearSummonArc = [&](const m::Cell &cell) -> bool {
     if (!preferredAim.has_value() || c.native.cells.empty())
       return true;
-    return hasClearBallisticThrowArc(c, profile, actor, cell, probe.ai.type);
+    // Engine Bug #23: Summon spells have Spell.Speed == 0 and previously fell back to
+    // speed=16, which is physically capped below ~4.3 tiles for +6-layer uphill throws even
+    // in unobstructed air, softlocking Medieval R4 Altaripa's designed podium-to-balcony
+    // puzzle (Hermes EVENT_84). minSpeed=32 preserves RBF-07's full solid wall/roof blocking
+    // while allowing unobstructed open-atrium uphill summons within spellRange.
+    return hasClearBallisticThrowArc(c, profile, actor, cell, probe.ai.type, std::nullopt, 32);
   };
   const auto tryPe32RingPlacement = [&](m::Cell anchor, bool enforceRange) -> std::optional<m::Cell> {
     if (!s.economy.originalRules || !isRealmBattle(profile.bytes) ||

@@ -215,7 +215,8 @@ inline game::Pe32WizardEquipMode activeEquipModeFor(const cs::Continuation &c,
       maint.status8c5 > 0 && target.rangedDistance > 0 &&
       !hasActiveArtifactEffect(c, target.ai.slot, 21u))
     return game::Pe32WizardEquipMode::scythianBow;
-  if (requested == game::Pe32WizardEquipMode::ornithopter && maint.flight809 > 0)
+  if (requested == game::Pe32WizardEquipMode::ornithopter &&
+      static_cast<std::int32_t>(maint.flight809) > 0)
     return game::Pe32WizardEquipMode::ornithopter;
   return game::Pe32WizardEquipMode::none;
 }

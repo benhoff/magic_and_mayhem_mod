@@ -51,6 +51,11 @@ bool immediateNativeRoute(Continuation &c, const NativeCreatureProfile &p,
   auto bits = [](unsigned v) {
     return v <= 0x7fffffffu ? int(v) : -1 - int(~v);
   };
+  // Never clobber an active in-flight motion segment with an empty (count == 0)
+  // failed route search, which would leave a.ai.motion == true / action == 2
+  // with cursor >= count and throw inside completeMotionSegment on arrival.
+  if (a.ai.motion && words[4] == 0u)
+    return false;
   a.destination = {bits(words[0]), bits(words[1]), bits(words[2])};
   r.cursor = words[3];
   r.count = words[4];

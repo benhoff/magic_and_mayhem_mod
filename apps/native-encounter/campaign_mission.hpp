@@ -268,6 +268,7 @@ public:
   void command(const game::CreatureIntent &intent);
   bool activateInventoryArtifact(unsigned actorSlot, unsigned invIndex);
   bool giveInventoryItem(unsigned actorSlot, unsigned objectId, bool notifyUi = true);
+  bool dropInventoryArtifact(unsigned actorSlot, unsigned invIndex);
   bool movePlayerGroup(std::vector<game::Handle> group, game::Point anchor, Formation formation,
                        bool queued, bool patrol);
   bool targetPlayerGroup(const std::vector<game::Handle> &group, game::Handle target, bool queued,

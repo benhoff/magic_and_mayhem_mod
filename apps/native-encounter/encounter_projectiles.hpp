@@ -51,7 +51,8 @@ int checkPe32CastAdmissible(const cs::Continuation &, const Profile &,
 bool hasClearBallisticThrowArc(const cs::Continuation &, const Profile &,
                                unsigned source, cs::model::Cell aimCell,
                                unsigned spell,
-                               std::optional<unsigned> targetSlot = std::nullopt);
+                               std::optional<unsigned> targetSlot = std::nullopt,
+                               int minSpeed = 0);
 void initializeType3Projectile(
     const cs::Continuation &, const std::array<std::uint32_t, 63> &input,
     reconstruction::EffectPlacementRecord &placement,

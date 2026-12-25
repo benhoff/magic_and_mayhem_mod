@@ -710,7 +710,8 @@ int tracePe32StraightCastRay(
 bool hasClearBallisticThrowArc(const cs::Continuation &c, const Profile &profile,
                                unsigned source, cs::model::Cell aimCell,
                                unsigned spell,
-                               std::optional<unsigned> targetSlot) {
+                               std::optional<unsigned> targetSlot,
+                               int minSpeed) {
   if (source >= c.world.creatures.size())
     return false;
   const auto &a = c.world.creatures.at(source);
@@ -753,11 +754,12 @@ bool hasClearBallisticThrowArc(const cs::Continuation &c, const Profile &profile
   }
   if (selfCell)
     return true;
-  const int speed =
+  const int baseSpeed =
       (c.native.wizards && spell < c.native.wizards->spells.size() &&
        c.native.wizards->spells[spell].speed > 0)
           ? c.native.wizards->spells[spell].speed
           : 16;
+  const int speed = std::max(baseSpeed, minSpeed);
   const auto voxelProbe = makeProjectileVoxelProbe(c, profile);
   const auto creatureProbe = makeBallisticCreatureProbe(
       c, source, targetSlot.value_or(UINT32_MAX), targetSub);

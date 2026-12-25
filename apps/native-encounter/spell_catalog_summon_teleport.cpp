@@ -843,10 +843,11 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
               : 0;
     }
   }
-  const bool isWizardClone = m::isWizardKind(at->ai.kind);
+  const bool nonOrdinaryClone =
+      m::isWizardKind(at->ai.kind) || !cs::isOrdinaryCombatType(at->ai.type);
   if (c.native.worldSummonGenerations)
     c.native.worldSummonGenerations->at(slot) =
-        isWizardClone ? 0u : c.generations.at(slot);
+        nonOrdinaryClone ? 0u : c.generations.at(slot);
   resetCombatSlot(c, slot, spPtr ? spPtr->maximumHealth : at->ai.maximumHealth);
   if (sel.lifespanTicks > 0) {
     c.maintenance.at(slot).lifespan = sel.lifespanTicks;
@@ -858,7 +859,7 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
     at->block7c = 1u;
   }
   at->ai.active = true;
-  s.usedSummonSlots.at(slot) = isWizardClone ? 0u : 1u;
+  s.usedSummonSlots.at(slot) = nonOrdinaryClone ? 0u : 1u;
   if (!c.native.pe32PhaseSlots.empty() && slot < c.native.pe32PhaseSlots.size()) {
     unsigned cand = 0u;
     for (;;) {

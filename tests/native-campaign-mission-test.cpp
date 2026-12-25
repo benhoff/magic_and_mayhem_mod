@@ -4816,6 +4816,179 @@ void testPe32CfgGuardRegressionsA(const std::filesystem::path &installRoot) {
         require(b2Mission.stats().terrainEditsExecuted == editsBefore,
                 "0x00569c80 G05: TerrainEvent with non-matching named TrapTargetLocation must be a no-op");
       }
+
+      // Live 37-region engine bugfix regressions (Bugs #8, #14, #15, #16):
+      //  - Bug #16: toroidal seam-crossing EVT box (lo.x > hi.x) in applyTerrainTrap must
+      //    collapse only the seam tiles [dims.x-2..dims.x-1, 0..1], never the interior [2..dims.x-3].
+      //  - Bug #15: applyDeployment for Wizard=True / KeyCharacter=True must bypass the 32-slot
+      //    hasFreeEffect cap when all 32 wizard effect slots are temporarily full.
+      //  - Bug #8:  script InitialPoison must leave status8dd == UINT32_MAX (unattributed).
+      //  - Bug #14: capturePlayerPortalEntry must capture Cornelius when stopped adjacent (dxy==1)
+      //    to an open portal whose exact center cell is blocked/occupied.
+      {
+        const std::string regScriptText =
+            "[EVENT_1]\r\n"
+            "Valid = True\r\n"
+            "EventType = TRAP\r\n"
+            "TimeElapsed = 1\r\n"
+            "TrapTarget = LOCATION\r\n"
+            "TerrainEvent = DESTRUCTION\r\n"
+            "TrapTargetLocation = SeamCollapseBox\r\n"
+            "[EVENT_2]\r\n"
+            "Valid = True\r\n"
+            "EventType = DEPLOYMENT\r\n"
+            "TimeElapsed = 2\r\n"
+            "DeployedCharacter = Morgause\r\n"
+            "DeploymentType = LOCATION\r\n"
+            "DeployedArmy = Cornelius\r\n"
+            "Temporary = False\r\n"
+            "DeploymentLocation = CF54 PoP\r\n"
+            "Wizard = True\r\n"
+            "KeyCharacter = True\r\n"
+            "InitialPoison = 60\r\n"
+            "[EVENT_3]\r\n"
+            "Valid = True\r\n"
+            "EventType = PORTAL\r\n"
+            "TimeElapsed = 3\r\n"
+            "PortalPosition = LOCATION\r\n"
+            "PortalLocation = CF54 PoP\r\n";
+        mnm::encounter::InstalledMissionLoadOptions regOpts = gapOpts;
+        regOpts.stitchFullRegion = true;
+        regOpts.scriptOverrideText = regScriptText;
+        auto loadedReg = mnm::encounter::loadInstalledCampaignMission(installRoot, regOpts);
+        const auto regDims = loadedReg.profile.initial.world.dimensions;
+        mnm::game::ScenarioAreaIndex regAreas = loadedReg.areas;
+        const int seamY = std::clamp(regDims.y / 2, 2, regDims.y - 3);
+        const int seamZ = 1;
+        // Seam-crossing box: minPoint.x > maxPoint.x (wraps across x = regDims.x - 1 -> 0).
+        const auto seamLoScript = loadedReg.missionConfig.coordTransform.toScript(
+            mnm::command_session::model::Cell{regDims.x - 2, seamY, seamZ});
+        const auto seamHiScript = loadedReg.missionConfig.coordTransform.toScript(
+            mnm::command_session::model::Cell{1, seamY, seamZ});
+        regAreas.addWrappedArea("SeamCollapseBox", seamLoScript, seamHiScript, 0);
+        const auto cellIdx = [&](int x, int y, int z) -> std::size_t {
+          return static_cast<std::size_t>(z) * static_cast<std::size_t>(regDims.x * regDims.y) +
+                 static_cast<std::size_t>(y) * static_cast<std::size_t>(regDims.x) +
+                 static_cast<std::size_t>(x);
+        };
+        const auto interiorIdx = cellIdx(regDims.x / 2, seamY, seamZ);
+        const auto seamIdxA = cellIdx(regDims.x - 1, seamY, seamZ);
+        const auto seamIdxB = cellIdx(0, seamY, seamZ);
+        loadedReg.profile.initial.native.cells[interiorIdx].kind = 4u;
+        loadedReg.profile.initial.native.cells[interiorIdx].flags =
+            mnm::game::kPe32MapCellFlagAnimated;
+        loadedReg.profile.initial.native.cells[seamIdxA].kind = 4u;
+        loadedReg.profile.initial.native.cells[seamIdxA].flags =
+            mnm::game::kPe32MapCellFlagAnimated;
+        loadedReg.profile.initial.native.cells[seamIdxB].kind = 4u;
+        loadedReg.profile.initial.native.cells[seamIdxB].flags =
+            mnm::game::kPe32MapCellFlagAnimated;
+        // Saturate all 32 wizard effect slots with valid persistentZone entries to verify
+        // Bug #15 wizard/keyCharacter immunity to the 32-slot hasFreeEffect cap.
+        if (loadedReg.profile.initial.native.wizards) {
+          mnm::command_session::NativeExtendedEffect fillEx{};
+          fillEx.kind = mnm::command_session::NativeExtendedEffectKind::persistentZone;
+          fillEx.remainingTicks = 40u;
+          for (auto &ef : loadedReg.profile.initial.native.wizards->effects) {
+            ef = {};
+            ef.active = true;
+            ef.generation = 1u;
+            ef.spell = 33u;
+            ef.extended = fillEx;
+          }
+        }
+        auto regMission = mnm::encounter::CampaignMissionSession::create(
+            loadedReg.profile, regOpts.seed,
+            mnm::game::ScenarioRunner(loadedReg.script, regAreas, loadedReg.diplomacy,
+                                      loadedReg.runnerConfig),
+            loadedReg.missionConfig);
+        for (int t = 0; t < 4; ++t)
+          regMission.step();
+        require((regMission.continuation().native.cells[seamIdxA].flags &
+                 mnm::game::kPe32MapCellFlagAnimated) == 0u &&
+                    (regMission.continuation().native.cells[seamIdxB].flags &
+                     mnm::game::kPe32MapCellFlagAnimated) == 0u,
+                "Bug #16: toroidal seam-crossing DESTRUCTION trap did not clear seam tiles");
+        require((regMission.continuation().native.cells[interiorIdx].flags &
+                 mnm::game::kPe32MapCellFlagAnimated) != 0u,
+                "Bug #16: toroidal seam-crossing DESTRUCTION trap erroneously collapsed interior tiles");
+        const auto *morgause = regMission.findActor("Morgause");
+        require(morgause != nullptr,
+                "Bug #15: Wizard=True/KeyCharacter=True deployment was blocked by full 32-slot effect pool");
+        require(morgause->slot < regMission.continuation().maintenance.size() &&
+                    regMission.continuation().maintenance[morgause->slot].status8d5 > 0u &&
+                    regMission.continuation().maintenance[morgause->slot].status8dd == UINT32_MAX,
+                "Bug #8: script InitialPoison must set status8d5 > 0 with unattributed status8dd == UINT32_MAX");
+        require(!regMission.portals().empty() && regMission.portals().front().open,
+                "Bug #14 setup: portal did not open");
+        // Bug #14: portal opened on an unstandable/blocked center tile (e.g. pillar/rock)
+        // must resolve an adjacent entry stand (dxy==1) and capture Cornelius once stopped there.
+        {
+          std::uint16_t solidKind = 1u;
+          for (std::size_t k = 1u; k < loadedReg.profile.native.terrain.size(); ++k) {
+            if (loadedReg.profile.native.terrain[k].classification_94 == 16) {
+              solidKind = static_cast<std::uint16_t>(k);
+              break;
+            }
+          }
+          mnm::encounter::InstalledMissionLoadOptions bOpts = gapOpts;
+          bOpts.stitchFullRegion = true;
+          bOpts.scriptOverrideText =
+              "[EVENT_1]\r\n"
+              "Valid = True\r\n"
+              "EventType = PORTAL\r\n"
+              "TimeElapsed = 1\r\n"
+              "PortalPosition = LOCATION\r\n"
+              "PortalLocation = CF54 PoP\r\n"
+              "[EVENT_2]\r\n"
+              "Valid = True\r\n"
+              "EventType = TRAP\r\n"
+              "TimeElapsed = 2\r\n"
+              "TrapTarget = LOCATION\r\n"
+              "TerrainEvent = CREATION\r\n"
+              "CreatedTerrain = " + std::to_string(solidKind) + "\r\n"
+              "TrapTargetLocation = BlockPortalCenter\r\n";
+          auto bLoaded = mnm::encounter::loadInstalledCampaignMission(installRoot, bOpts);
+          mnm::game::ScenarioAreaIndex bAreas = bLoaded.areas;
+          const auto cf54Boxes = bLoaded.areas.findAreas("CF54 PoP");
+          require(!cf54Boxes.empty(), "Bug #14 setup: CF54 PoP missing");
+          const auto cf54Center = cf54Boxes.front().center(regDims.x, regDims.y);
+          bAreas.addArea("BlockPortalCenter",
+                         mnm::game::Point{cf54Center.x, cf54Center.y, 0},
+                         mnm::game::Point{cf54Center.x, cf54Center.y, regDims.z - 1}, 0);
+          auto bMission = mnm::encounter::CampaignMissionSession::create(
+              bLoaded.profile, bOpts.seed,
+              mnm::game::ScenarioRunner(bLoaded.script, bAreas, bLoaded.diplomacy,
+                                        bLoaded.runnerConfig),
+              bLoaded.missionConfig);
+          for (int t = 0; t < 4; ++t)
+            bMission.step();
+          require(!bMission.portals().empty() && bMission.portals().front().open,
+                  "Bug #14 setup: blocked-center portal did not open");
+          const auto bPortalPos = bMission.portals().front().arenaPosition;
+          const auto adjStand = bMission.resolvePortalEntryStand(bMission.portals().front());
+          require(adjStand.has_value() && !(*adjStand == bPortalPos),
+                  "Bug #14: blocked-center portal must resolve an adjacent entry stand");
+          // Place Cornelius 1 tile beyond adjStand and walk him onto adjStand so he genuinely
+          // arrives and stops at dxy==1 with destination==adjStand!
+          const mnm::command_session::model::Cell approach{
+              (adjStand->x + (adjStand->x - bPortalPos.x) + regDims.x) % regDims.x,
+              (adjStand->y + (adjStand->y - bPortalPos.y) + regDims.y) % regDims.y,
+              adjStand->z};
+          require(bMission.relocateActor("Cornelius",
+                                         bMission.config().coordTransform.toScript(approach)),
+                  "Bug #14 setup: failed to place Cornelius on approach cell");
+          const auto bGen = bMission.continuation().generations[0];
+          bMission.command({{0u, bGen},
+                            mnm::game::CreatureOrderKind::move,
+                            mnm::game::Point{adjStand->x, adjStand->y, adjStand->z},
+                            {}});
+          for (int t = 0; t < 90 && !bMission.playerExitedViaPortal(); ++t)
+            bMission.step();
+          require(bMission.playerExitedViaPortal(),
+                  "Bug #14: Cornelius stopped on adjacent stand beside blocked portal center was not captured");
+        }
+      }
     }
 }
 
@@ -5998,6 +6171,261 @@ void testAll37All4DifficultySweepFixes(const std::filesystem::path &installRoot)
 
     for (int t = 0; t < 40; ++t)
       sess.step(); // Must NOT throw "native occupancy reservation conflicts"
+  }
+
+  // (4) Exact Chaos.exe EVT TriggerCreatureType=0 / ExcludeCreatureType=0 matching ALL
+  //     wizard species {0, 24, 25, 26}, not only player species 0 (Engine Bug #20:
+  //     Medieval R4 EVENT_87 ExcludeCreatureType=0 TrapSpell=60 Unsummon must never
+  //     unsummon rival wizard Ariadne whose speciesId is 24).
+  {
+    ScenarioAreaIndex areas;
+    areas.addArea("TrapPad", {10, 10, 2}, {12, 12, 4});
+    for (const std::int32_t wizSpecies : {0, 24, 25, 26}) {
+      ScenarioScript script;
+      {
+        ScenarioEvent excl;
+        excl.id = 1;
+        excl.type = ScenarioEventType::trap;
+        excl.conditions.triggerLocation = "TrapPad";
+        excl.conditions.triggerTarget = "CREATURE_TYPE";
+        excl.conditions.excludeCreatureType = 0;
+        excl.trap.trapSpell = 60;
+        excl.trap.trapTargetLocation = "TrapPad";
+        script.events.push_back(excl);
+      }
+      {
+        ScenarioEvent incl;
+        incl.id = 2;
+        incl.type = ScenarioEventType::experience;
+        incl.conditions.triggerLocation = "TrapPad";
+        incl.conditions.triggerTarget = "CREATURE_TYPE";
+        incl.conditions.triggerCreatureType = 0;
+        incl.experience.experiencePoints = 10;
+        script.events.push_back(incl);
+      }
+      ScenarioRunner runner(script, areas);
+      ScenarioWorldView world;
+      ScenarioActorState wiz;
+      wiz.name = "RivalWiz";
+      wiz.army = "Ariadne";
+      wiz.speciesId = wizSpecies;
+      wiz.isWizard = true;
+      wiz.position = {11, 11, 2};
+      world.actors.push_back(wiz);
+      (void)runner.step(world);
+      require(!runner.isCompleted(1u),
+              "ExcludeCreatureType=0 must exclude rival wizard species 0/24/25/26");
+      require(runner.isCompleted(2u),
+              "TriggerCreatureType=0 must match rival wizard species 0/24/25/26");
+
+      // A non-wizard creature (species 10 Redcap) on the same pad must still trigger ExcludeCreatureType=0.
+      ScenarioActorState redcap;
+      redcap.name = "ScoutRedcap";
+      redcap.army = "Ariadne";
+      redcap.speciesId = 10;
+      redcap.isWizard = false;
+      redcap.position = {11, 11, 2};
+      world.actors.push_back(redcap);
+      (void)runner.step(world);
+      require(runner.isCompleted(1u),
+              "ExcludeCreatureType=0 must still trigger for non-wizard creature species");
+    }
+
+    // End-to-end Medieval R4 (Altaripa) verification: Ariadne deploys with rival wizard
+    // speciesId=24; walking her directly into EVENT_87 (ExcludeCreatureType=0, TrapSpell=60
+    // Unsummon) must leave her alive at full HP.
+    InstalledMissionLoadOptions m4Opts;
+    m4Opts.realm = "Medieval";
+    m4Opts.regionId = 4;
+    m4Opts.difficulty = 0;
+    m4Opts.seed = 18u;
+    m4Opts.regionSeed = 18u;
+    m4Opts.autoCompleteDialogue = true;
+    m4Opts.startEnemyWizardDormant = true;
+    m4Opts.stitchFullRegion = true;
+    m4Opts.loadCampaignWizardProfiles = true;
+    auto loadedM4 = loadInstalledCampaignMission(installRoot, m4Opts);
+    const ScenarioEvent *ev87 = nullptr;
+    for (const auto &ev : loadedM4.script.events) {
+      if (ev.id == 87u) {
+        ev87 = &ev;
+        break;
+      }
+    }
+    require(ev87 != nullptr && ev87->conditions.excludeCreatureType == 0 &&
+                ev87->trap.trapSpell == 60 && ev87->conditions.triggerLocation.has_value(),
+            "Medieval R4 EVENT_87 must be ExcludeCreatureType=0 TrapSpell=60");
+    const auto trapCenter =
+        loadedM4.areas.centerOf(*ev87->conditions.triggerLocation);
+    require(trapCenter.has_value(), "Medieval R4 EVENT_87 triggerLocation must resolve");
+
+    auto m4 = loadedM4.start(18u);
+    unsigned ariadneSlot = UINT32_MAX;
+    std::int32_t ariadneSpecies = -1;
+    for (int t = 0; t < 200 && ariadneSlot == UINT32_MAX; ++t) {
+      (void)m4.step();
+      for (const auto &act : m4.actors()) {
+        if (act.name == "Ariadne") {
+          ariadneSlot = act.slot;
+          ariadneSpecies = act.speciesId;
+          break;
+        }
+      }
+    }
+    require(ariadneSlot != UINT32_MAX && ariadneSpecies >= 24 && ariadneSpecies <= 26,
+            "Medieval R4 Ariadne must deploy with rival wizard speciesId in 24..26");
+    require(m4.relocateActor("Ariadne", *trapCenter),
+            "failed to relocate Ariadne into Medieval R4 EVENT_87 trap zone");
+    for (int t = 0; t < 30; ++t)
+      (void)m4.step();
+    const auto &ar = m4.continuation().world.creatures.at(ariadneSlot);
+    require(ar.ai.active && ar.ai.health > 0u,
+            "Medieval R4 EVENT_87 (ExcludeCreatureType=0 Unsummon) must not unsummon Ariadne");
+  }
+  // 5) Engine Bug #21: Dynamic terrain mutation (doors, script traps, Fire burn-out, BlastWave
+  //    collapse) changing c.native.cells[cell].kind underneath an active Type-3 projectile must
+  //    refresh state.movement.terrain from live MapCell::kind instead of throwing
+  //    "Effect transition terrain reference mismatch".
+  {
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 1;
+    opts.seed = 18u;
+    opts.regionSeed = 18u;
+    auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    if (loaded.profile.initial.native.wizards &&
+        !loaded.profile.initial.native.wizards->controllers.empty()) {
+      loaded.profile.initial.native.wizards->controllers[0].maximumMana =
+          std::max(loaded.profile.initial.native.wizards->controllers[0].maximumMana, 200u);
+      loaded.profile.initial.native.wizards->admission.resource[0] = 100u * 256u;
+    }
+    auto live = createLive(loaded.profile, 18u);
+    for (int t = 0; t < 4; ++t)
+      (void)live.step();
+    const auto wizPos = live.continuation().world.creatures.at(0).ai.position;
+    const auto dims = live.continuation().world.dimensions;
+    CreatureIntent cast71;
+    cast71.actor = Handle{0u, live.continuation().generations.at(0)};
+    cast71.kind = CreatureOrderKind::cast;
+    cast71.spell = 71u;
+    cast71.position = Point{(wizPos.x + 12) % dims.x, wizPos.y, wizPos.z};
+    live.command(cast71);
+    bool mutatedUnderProjectile = false;
+    for (int t = 0; t < 30; ++t) {
+      (void)live.step();
+      if (!mutatedUnderProjectile && live.continuation().native.wizards) {
+        for (const auto &ef : live.continuation().native.wizards->effects) {
+          if (ef.active && ef.placement.active &&
+              (ef.placement.type == 2u || ef.placement.type == 3u) &&
+              ef.placement.cell < live.continuation().native.cells.size()) {
+            const unsigned cellIdx = ef.placement.cell;
+            const std::uint16_t curKind = live.continuation().native.cells[cellIdx].kind;
+            const std::uint16_t altKind =
+                (curKind == 0u && loaded.profile.native.terrain.size() > 1u) ? 1u : 0u;
+            live.mutate([&](cs::Continuation &cont) {
+              cont.native.cells[cellIdx].kind = altKind;
+              ++cont.native.cellEpoch;
+            });
+            mutatedUnderProjectile = true;
+            break;
+          }
+        }
+      }
+    }
+    require(mutatedUnderProjectile,
+            "Bug #21 test expected an active Type-3 Fireball projectile to mutate terrain under");
+  }
+  // 6) Engine Bug #22: SPELL_86 (Illusion) cloning a non-ordinary creature (type=27, kind=1,
+  //    not isWizardKind and not isOrdinaryCombatType) into a dynamic summon slot must clear
+  //    worldSummonGenerations[slot] and usedSummonSlots[slot] instead of throwing
+  //    "World summon slot generation".
+  {
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 1;
+    opts.seed = 18u;
+    opts.regionSeed = 18u;
+    auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    if (loaded.profile.initial.native.wizards &&
+        !loaded.profile.initial.native.wizards->controllers.empty()) {
+      loaded.profile.initial.native.wizards->controllers[0].learned[86u] = true;
+      loaded.profile.initial.native.wizards->controllers[0].maximumMana =
+          std::max(loaded.profile.initial.native.wizards->controllers[0].maximumMana, 200u);
+    }
+    auto live = createLive(loaded.profile, 18u);
+    for (int t = 0; t < 4; ++t)
+      (void)live.step();
+    unsigned targetSlot = UINT32_MAX;
+    const auto &initCont = live.continuation();
+    for (unsigned i = 1u; i < initCont.world.creatures.size(); ++i) {
+      const auto &cr = initCont.world.creatures[i];
+      if (!cr.ai.active || cr.ai.health == 0u || cr.ai.kind != 1u)
+        continue;
+      if (initCont.native.ownerPlanner &&
+          (initCont.native.ownerPlanner->actor == i ||
+           std::find(initCont.native.ownerPlanner->members.begin(),
+                     initCont.native.ownerPlanner->members.end(),
+                     i) != initCont.native.ownerPlanner->members.end())) {
+        continue;
+      }
+      targetSlot = i;
+      break;
+    }
+    require(targetSlot != UINT32_MAX, "Bug #22 test requires a living non-planner creature");
+    const auto wizPos = live.continuation().world.creatures.at(0).ai.position;
+    live.mutate([&](cs::Continuation &cont) {
+      cs::NativeCreatureGeometry geom(cont, loaded.profile.native);
+      auto &tgt = cont.world.creatures.at(targetSlot);
+      geom.reserve(tgt, tgt.ai.position, false);
+      const auto &nt27 = loaded.profile.native.types.at(27u);
+      tgt.ai.type = 27u;
+      tgt.ai.kind = 1u;
+      tgt.width = static_cast<unsigned>(nt27.width);
+      tgt.height = static_cast<unsigned>(nt27.height);
+      tgt.movementKind = static_cast<unsigned>(nt27.movementKind);
+      const cs::model::Cell nearPos{wizPos.x + 1, wizPos.y, wizPos.z};
+      tgt.ai.position = nearPos;
+      geom.snap(tgt, nearPos);
+      geom.reserve(tgt, nearPos, true);
+      if (cont.native.worldSummonGenerations &&
+          targetSlot < cont.native.worldSummonGenerations->size()) {
+        (*cont.native.worldSummonGenerations)[targetSlot] = 0u;
+      }
+      if (cont.native.wizards && targetSlot < cont.native.wizards->usedSummonSlots.size()) {
+        cont.native.wizards->usedSummonSlots[targetSlot] = 0u;
+      }
+      if (cont.native.ownerSources)
+        cs::updateNativeWorldPlannerSources(cont);
+      if (cont.native.wizards && !cont.native.wizards->admission.resource.empty()) {
+        cont.native.wizards->admission.resource[0] = 100u * 256u;
+      }
+    });
+    CreatureIntent cast86;
+    cast86.actor = Handle{0u, live.continuation().generations.at(0)};
+    cast86.kind = CreatureOrderKind::cast;
+    cast86.spell = 86u;
+    cast86.target = Handle{targetSlot, live.continuation().generations.at(targetSlot)};
+    live.command(cast86);
+    bool foundType27Illusion = false;
+    for (int t = 0; t < 45; ++t) {
+      (void)live.step();
+      const auto &cont = live.continuation();
+      for (unsigned i = 1u; i < cont.world.creatures.size(); ++i) {
+        const auto &cr = cont.world.creatures[i];
+        if (i != targetSlot && cr.ai.active && cr.block7c != 0u && cr.ai.type == 27u) {
+          foundType27Illusion = true;
+          require(!cont.native.worldSummonGenerations ||
+                      (*cont.native.worldSummonGenerations)[i] == 0u,
+                  "Bug #22: type=27 Illusion clone must have worldSummonGenerations == 0");
+          require(!cont.native.wizards || cont.native.wizards->usedSummonSlots[i] == 0u,
+                  "Bug #22: type=27 Illusion clone must have usedSummonSlots == 0");
+        }
+      }
+    }
+    require(foundType27Illusion,
+            "Bug #22 test expected SPELL_86 to spawn a type=27 Illusion clone without throwing");
   }
 }
 

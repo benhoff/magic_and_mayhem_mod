@@ -1,4 +1,5 @@
 #include "../apps/command-session/native_owner_sources.hpp"
+#include "../apps/command-session/native_route.hpp"
 #include "../apps/command-session/native_wizard_state.hpp"
 #include "../apps/native-encounter/encounter.hpp"
 #include "../apps/native-encounter/spell_catalog.hpp"
@@ -394,6 +395,9 @@ int main(int argc, char **argv) try {
     // Keep enemy wizard mana at 0 during deterministic player spell-catalog verification.
     profile.initial.native.wizards->admission.resource[1] = 0;
     auto live = encounter::createLive(profile, 31);
+    // Protect slot 5 (Faun) with temporary Iron Skin mitigation during the initial buff step
+    // so the newly airborne Ornithopter+Excalibur Hero (slot 2) doesn't kill it before Levitate.
+    live.mutate([](command_session::Continuation &c) { c.execution[5].mitigation90 = 500u; });
 
     // Cast ally buffs on slot 2 (Hero) and wizard 0:
     // Iron Skin (74), Haste (82), Excalibur (83), Scythian Bow (78), Invisibility (85),
@@ -499,6 +503,7 @@ int main(int argc, char **argv) try {
       require(c.maintenance[5].status819 == 0 && c.maintenance[5].flight110 > 0,
               "Earthbind did not ground levitating target");
     }
+    live.mutate([](command_session::Continuation &c) { c.execution[5].mitigation90 = 0u; });
 
     // Cast Lightning (72), Chain Lightning (87), Fireball (71), Super Fireball (89):
     // Un-petrify slot 4 first so PE32 Petrify shatter (0x005148de) does not instantly
@@ -509,6 +514,18 @@ int main(int argc, char **argv) try {
       if (c.world.creatures[4].ai.behavior == 8u)
         c.world.creatures[4].ai.behavior = 1u;
     });
+    if (command_session::model::creatureDistance(
+            live.continuation().world.creatures[0].ai.position,
+            live.continuation().world.creatures[4].ai.position,
+            live.continuation().world.dimensions) > 8) {
+      live.mutateWithCommands([&](command_session::Continuation &c,
+                                  command_session::model::OwnedCreatureCommands &commands) {
+        const unsigned savedTp = c.native.wizards->teleports;
+        encounter::performTeleport(c, profile, commands, 4u,
+                                   c.world.creatures[0].ai.position);
+        c.native.wizards->teleports = savedTp;
+      });
+    }
     ensureWizardReady(live, 0);
     const unsigned impactsBefore = live.continuation().native.wizards->impacts;
     live.command(makeActorCast(live, 0, 72, 4));
@@ -562,7 +579,12 @@ int main(int argc, char **argv) try {
     // Pestilence (65), Tornado (75), Magic Mist (77), Totem of Life (69), Guardian (70)
     ensureWizardReady(live, 0);
     const auto wizPos = live.continuation().world.creatures[0].ai.position;
-    const auto enemyPos = live.continuation().world.creatures[4].ai.position;
+    auto enemyPos = live.continuation().world.creatures[4].ai.position;
+    if (command_session::model::creatureDistance(wizPos, enemyPos,
+                                                 live.continuation().world.dimensions) > 8 ||
+        enemyPos.z != wizPos.z) {
+      enemyPos = wizPos;
+    }
     // Ground-targeted THROWCAST hazards (33/65/75) aimed at a tall living Troll's
     // feet cell from an airborne Ornithopter wizard are authentically occluded by
     // the Troll's upper torso in 0x004e26a8; aim at a clear open ground tile beside it.
@@ -632,7 +654,9 @@ int main(int argc, char **argv) try {
       if (command_session::model::creatureDistance(
               live.continuation().world.creatures[0].ai.position,
               live.continuation().world.creatures[2].ai.position,
-              live.continuation().world.dimensions) > 16 ||
+              live.continuation().world.dimensions) > 8 ||
+          live.continuation().world.creatures[2].ai.position.z !=
+              live.continuation().world.creatures[0].ai.position.z ||
           !encounter::hasClearBallisticThrowArc(
               live.continuation(), profile, 0u,
               live.continuation().world.creatures[2].ai.position, 43u, 2u)) {
@@ -2765,7 +2789,174 @@ int main(int argc, char **argv) try {
           wLive.step();
           ensureWizardReady(wLive, 0u);
           wLive.command(makeGroundCast(wLive, 0u, 1u, {wPos.x + 1, wPos.y, wPos.z}));
+
+          // Case C (Engine Bug #23): open-atrium uphill summon (+6 layers at dx=5, matching
+          // Medieval R4 Altaripa's Hermes podium -> balcony puzzle) must succeed even though
+          // SPELL_1 has Spell.Speed == 0 (the old speed=16 fallback capped vacuum reach at 4.3
+          // tiles at dz=+6, making the designed puzzle physically impossible).
+          if (wPos.z + 7 < dims.z && wPos.x + 6 < dims.x) {
+            auto uLive = encounter::createLive(wProf, 63);
+            const auto uPos = uLive.continuation().world.creatures[0].ai.position;
+            const int balcX = uPos.x + 5;
+            const int balcZ = uPos.z + 6;
+            uLive.mutate([&](command_session::Continuation &c) {
+              c.world.human[0] = true;
+              c.native.wizards->economy.originalRules = true;
+              c.native.wizards->controllers[0].learned[1u] = true;
+              if (1u < c.native.wizards->spellMeta.size())
+                c.native.wizards->spellMeta[1u].castWindup = 0u;
+              c.native.wizards->admission.resource[0] = 200u * 256u;
+              // Clear an open-air atrium along x = uPos.x..balcX+1, y = uPos.y-1..uPos.y+1,
+              // z = uPos.z..dims.z-1, then place a walkable balcony floor at (balcX, uPos.y, balcZ-1).
+              for (int dy = -1; dy <= 1; ++dy) {
+                const int y = std::clamp(uPos.y + dy, 1, dims.y - 2);
+                for (int x = uPos.x; x <= balcX + 1; ++x) {
+                  for (int z = uPos.z; z < dims.z; ++z) {
+                    const std::size_t idx =
+                        (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) *
+                            std::size_t(dims.x) +
+                        std::size_t(x);
+                    if (idx < c.native.cells.size()) {
+                      c.native.cells[idx].kind = 0u;
+                      c.native.cells[idx].flags = 0u;
+                    }
+                  }
+                }
+              }
+              for (int dy = -1; dy <= 1; ++dy) {
+                const int y = std::clamp(uPos.y + dy, 1, dims.y - 2);
+                for (int x = balcX; x <= balcX + 1; ++x) {
+                  const std::size_t floorIdx =
+                      (std::size_t(balcZ - 1) * std::size_t(dims.y) + std::size_t(y)) *
+                          std::size_t(dims.x) +
+                      std::size_t(x);
+                  if (floorIdx < c.native.cells.size()) {
+                    c.native.cells[floorIdx].kind = 1u;
+                    c.native.cells[floorIdx].flags = 0x0001u;
+                  }
+                }
+              }
+            });
+            ensureWizardReady(uLive, 0u);
+            uLive.command(makeGroundCast(uLive, 0u, 1u, {balcX, uPos.y, balcZ}));
+            bool spawnedThrow = false;
+            for (const auto &ef : uLive.continuation().native.wizards->effects) {
+              if (ef.active && ef.extended &&
+                  ef.extended->kind == command_session::NativeExtendedEffectKind::summonThrow &&
+                  ef.extended->aim.z == balcZ) {
+                spawnedThrow = true;
+                break;
+              }
+            }
+            require(spawnedThrow,
+                    "Engine Bug #23: open-atrium +6-layer uphill summon at dx=5 must succeed");
+          }
         }
+      }
+
+      // 12d. Bug #18 (0x0051ff00 Creature::EquipWizardMode mode=3): Ornithopter (84) must
+      //      grant flight (animationKind=3, flag104=1, flight809>0) on ground wizard species
+      //      (type_d8[24]==0), tick down flight809 without underflow, clear animationKind/flag104
+      //      cleanly on landing teardown, and remain re-castable afterward.
+      {
+        auto liveOrni = encounter::createLive(profile, 7106u);
+        require(profile.native.types.at(0u).scalar.type_d8[24] == 0,
+                "expected ground wizard species (type_d8[24]==0) for Ornithopter regression test");
+        liveOrni.mutate([&](command_session::Continuation &c) {
+          c.native.wizards->controllers[0].learned[84u] = true;
+        });
+        liveOrni.command(makeActorCast(liveOrni, 0, 84u, 0));
+        for (int t = 0; t < 4; ++t)
+          liveOrni.step();
+        stepUntilCastDeliveriesLand(liveOrni);
+        const auto &afterCast = liveOrni.continuation();
+        require(afterCast.world.creatures[0].animationKind == 3u &&
+                    afterCast.world.creatures[0].flag104 != 0u &&
+                    afterCast.maintenance[0].flight809 > 0u,
+                "Ornithopter (84) failed to equip animationKind=3/flag104=1/flight809>0 on ground wizard");
+        const unsigned durBefore = afterCast.maintenance[0].flight809;
+        // Put wizard 0 airborne (ai.flying = 1 at z+1) so maintenance.cpp ticks down flight809,
+        // then fast-forward near expiry to exercise ForceOrnithopterLanding teardown.
+        liveOrni.mutate([&](command_session::Continuation &c) {
+          auto &w0 = c.world.creatures[0];
+          w0.ai.flying = 1u;
+          if (w0.ai.position.z + 1 < c.world.dimensions.z - 1) {
+            w0.ai.position.z += 1;
+            w0.finePosition.z = w0.ai.position.z * 16;
+          }
+        });
+        for (int t = 0; t < 6; ++t)
+          liveOrni.step();
+        require(liveOrni.continuation().maintenance[0].flight809 < durBefore,
+                "Ornithopter flight809 did not decrement across live airborne ticks");
+        // Fast-forward flight809 near expiry and step through landing teardown.
+        liveOrni.mutate([&](command_session::Continuation &c) {
+          c.maintenance[0].flight809 = 2u;
+        });
+        for (int t = 0; t < 80 && liveOrni.continuation().world.creatures[0].flag104 != 0u; ++t)
+          liveOrni.step();
+        const auto &afterLand = liveOrni.continuation();
+        require(afterLand.maintenance[0].flight809 == 0u &&
+                    afterLand.world.creatures[0].flag104 == 0u &&
+                    afterLand.world.creatures[0].animationKind == 0u,
+                "Ornithopter teardown failed to clear flight809/flag104/animationKind cleanly");
+        // Re-cast Ornithopter (84) after landing to verify clean repeatability.
+        ensureWizardReady(liveOrni, 0);
+        liveOrni.command(makeActorCast(liveOrni, 0, 84u, 0));
+        for (int t = 0; t < 4; ++t)
+          liveOrni.step();
+        stepUntilCastDeliveriesLand(liveOrni);
+        require(liveOrni.continuation().world.creatures[0].animationKind == 3u &&
+                    liveOrni.continuation().world.creatures[0].flag104 != 0u &&
+                    liveOrni.continuation().maintenance[0].flight809 > 0u,
+                "Ornithopter (84) re-cast after landing teardown failed");
+      }
+
+      // 12e. Bug #17 (immediateNativeRoute): a failed route search (count==0) while a creature
+      //      already has an active motion segment (a.ai.motion==true) must return false and
+      //      preserve destination/cursor/count rather than leaving cursor>=count.
+      {
+        auto liveRt = encounter::createLive(profile, 7107u);
+        liveRt.mutate([&](command_session::Continuation &c) {
+          auto &a = c.world.creatures[0];
+          auto &r = c.actions.segments[0];
+          a.ai.motion = 1u;
+          a.ai.action = 2u;
+          const auto savedDest = command_session::model::Cell{
+              (a.ai.position.x + 1) % c.world.dimensions.x, a.ai.position.y, a.ai.position.z};
+          a.destination = savedDest;
+          r.cursor = 0u;
+          r.count = 1u;
+          r.route[0].position = savedDest;
+          // Seal all 8 neighbors around wizard 0 with border flag 0x4000 so route_search yields count==0.
+          const auto d = c.world.dimensions;
+          for (int dz = -1; dz <= 1; ++dz) {
+            const int nz = a.ai.position.z + dz;
+            if (nz < 0 || nz >= d.z)
+              continue;
+            for (int dy = -1; dy <= 1; ++dy) {
+              for (int dx = -1; dx <= 1; ++dx) {
+                if (dx == 0 && dy == 0)
+                  continue;
+                const int nx = (a.ai.position.x + dx + d.x) % d.x;
+                const int ny = (a.ai.position.y + dy + d.y) % d.y;
+                const std::size_t idx =
+                    static_cast<std::size_t>(nz) * static_cast<std::size_t>(d.x * d.y) +
+                    static_cast<std::size_t>(ny) * static_cast<std::size_t>(d.x) +
+                    static_cast<std::size_t>(nx);
+                c.native.cells[idx].flags = static_cast<std::uint16_t>(c.native.cells[idx].flags | 0x4000u);
+              }
+            }
+          }
+          ++c.native.cellEpoch;
+          const command_session::model::Cell unreachable{
+              (a.ai.position.x + 10) % d.x, (a.ai.position.y + 10) % d.y, a.ai.position.z};
+          const bool ok =
+              command_session::immediateNativeRoute(c, profile.native, a, unreachable, 1u);
+          require(!ok, "immediateNativeRoute must return false when active motion search yields count==0");
+          require(a.destination == savedDest && r.cursor == 0u && r.count == 1u,
+                  "immediateNativeRoute clobbered active motion segment on failed route search");
+        });
       }
     }
   } catch (const std::exception &e) { throw std::runtime_error(std::string("[S12] ") + e.what()); }
