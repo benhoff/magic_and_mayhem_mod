@@ -165,12 +165,33 @@ def test_spell_vfx_suite_catalog() -> None:
     assert len(all_specs) == len(vdiff.SCENE_SPECS) + len(vdiff.MIDBATTLE_SAV_SCENE_SPECS) + len(specs)
 
 
+def test_edge_case_scene_catalog() -> None:
+    edge_scenes = [s for s in vdiff.SCENE_SPECS if s.name.startswith("edge")]
+    assert len(edge_scenes) == 5, f"expected 5 edge-case scenes, got {len(edge_scenes)}"
+    views_seen: set[int] = set()
+    cutaways_seen: set[int] = set()
+    for sc in edge_scenes:
+        assert sc.tag_labels, f"scene {sc.name} has no capture tags"
+        for line in sc.command_script.splitlines():
+            parts = line.split()
+            if len(parts) >= 7 and parts[0] == "cam":
+                v = int(parts[5])
+                c = int(parts[6])
+                if 0 <= v <= 3:
+                    views_seen.add(v)
+                if 0 <= c < 16:
+                    cutaways_seen.add(c)
+    assert views_seen == {0, 1, 2, 3}, f"edge scenes must exercise views 0..3, got {views_seen}"
+    assert {5, 7, 9}.issubset(cutaways_seen), f"expected cutaway heights 5/7/9, got {cutaways_seen}"
+
+
 def main() -> int:
     test_identical_frames_with_hud_difference()
     test_localized_hotspot_detection_and_triptych()
     test_midbattle_sav_catalog_and_semantic_checks()
     test_sweep_scene_catalog_and_filter()
     test_spell_vfx_suite_catalog()
+    test_edge_case_scene_catalog()
     print("test-pe32-visual-diff: PASS")
     return 0
 

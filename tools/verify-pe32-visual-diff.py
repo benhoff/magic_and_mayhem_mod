@@ -439,6 +439,143 @@ SCENE_SPECS: tuple[VisualSceneSpec, ...] = (
             2: "t22_tutorial_island_water_anim",
         },
     ),
+    # ------------------------------------------------------------------
+    # Focused visual/renderer edge-case suite (edge1..edge5):
+    #   - 4-view camera rotation (views 0..3) with totems, Tornado, Fire, water & roofs
+    #   - Indoor dungeon cutaways (cut=16, cut=9, cut=5 across views 0 & 1)
+    #   - Deep-water fogged underwater shading (Styx water=5, Swamp water=4)
+    #   - PRT_TRANSPARENT 4-pass sprite blending (Mana Sprites ANI_121, Fire, Mist)
+    # ------------------------------------------------------------------
+    VisualSceneSpec(
+        name="edge1_views_0123_celtic2_vfx",
+        title="Edge 1 — Celtic 2 Views 0..3 (Totem70 + Tornado75 + Fire58 + Mana Sprite)",
+        realm="Celtic",
+        region_id=2,
+        difficulty=0,
+        seed=18,
+        stop_tick=72,
+        timeout_s=150,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        command_script="\n".join([
+            "reseed 1 18",
+            "cast 8 70 0 -1 -1 -1 -1 -1 -2 -1",   # Guardian Totem (3D pillar)
+            "cast 18 58 0 -1 -1 -1 -1 -1 2 1",    # Fire (ANI_6 TRANSPARENT)
+            "cast 28 75 0 -1 -1 -1 -1 -1 2 -2",   # Tornado (36-piece 4-quadrant funnel)
+            "cam 40 -1 -1 -1 0 -1",
+            "capture 44 1",
+            "cam 48 -1 -1 -1 1 -1",
+            "capture 52 2",
+            "cam 56 -1 -1 -1 2 -1",
+            "capture 60 3",
+            "cam 64 -1 -1 -1 3 -1",
+            "capture 68 4",
+        ]) + "\n",
+        tag_labels={
+            1: "t44_view0_totem_fire_tornado",
+            2: "t52_view1_totem_fire_tornado",
+            3: "t60_view2_totem_fire_tornado",
+            4: "t68_view3_totem_fire_tornado",
+        },
+    ),
+    VisualSceneSpec(
+        name="edge2_views_0123_camelot_cut",
+        title="Edge 2 — Medieval 9 Camelot Views 0..3 (Castle Roofs/Moat Water + Cutaway=5)",
+        realm="Medieval",
+        region_id=9,
+        difficulty=0,
+        seed=18,
+        stop_tick=46,
+        timeout_s=150,
+        command_script="\n".join([
+            "reseed 1 18",
+            "cam 12 -1 -1 -1 0 5",
+            "capture 16 1",
+            "cam 20 -1 -1 -1 1 5",
+            "capture 24 2",
+            "cam 28 -1 -1 -1 2 5",
+            "capture 32 3",
+            "cam 36 -1 -1 -1 3 5",
+            "capture 40 4",
+        ]) + "\n",
+        tag_labels={
+            1: "t16_camelot_view0_cut5",
+            2: "t24_camelot_view1_cut5",
+            3: "t32_camelot_view2_cut5",
+            4: "t40_camelot_view3_cut5",
+        },
+    ),
+    VisualSceneSpec(
+        name="edge3_knossos_cutaways",
+        title="Edge 3 — Greek 12 Knossos Cutaways (cut=16/9/7 across Views 0 & 1)",
+        realm="Greek",
+        region_id=12,
+        difficulty=0,
+        seed=18,
+        stop_tick=64,
+        timeout_s=150,
+        command_script="\n".join([
+            "reseed 1 18",
+            "capture 16 1",
+            "cam 20 -1 -1 -1 0 9",
+            "capture 26 2",
+            "cam 30 -1 -1 -1 0 7",
+            "capture 36 3",
+            "cam 40 -1 -1 -1 1 9",
+            "capture 46 4",
+            "cam 50 -1 -1 -1 1 7",
+            "capture 56 5",
+        ]) + "\n",
+        tag_labels={
+            1: "t16_knossos_v0_full",
+            2: "t26_knossos_v0_cut9",
+            3: "t36_knossos_v0_cut7",
+            4: "t46_knossos_v1_cut9",
+            5: "t56_knossos_v1_cut7",
+        },
+    ),
+    VisualSceneSpec(
+        name="edge4_styx_deepwater",
+        title="Edge 4 — Greek 6 Styx Deep-Water FOW Lighting (Post-Teleport Views 0 & 2)",
+        realm="Greek",
+        region_id=6,
+        difficulty=0,
+        seed=18,
+        stop_tick=44,
+        timeout_s=150,
+        command_script="\n".join([
+            "reseed 1 18",
+            "capture 24 1",
+            "cam 30 -1 -1 -1 2 -1",
+            "capture 36 2",
+        ]) + "\n",
+        tag_labels={
+            1: "t24_styx_view0_settled",
+            2: "t36_styx_view2_settled",
+        },
+    ),
+    VisualSceneSpec(
+        name="edge5_swamp_transparent",
+        title="Edge 5 — Celtic 6 Swamp (Deep Marsh Water + Mana Sprites ANI_121 + Fire/Mist)",
+        realm="Celtic",
+        region_id=6,
+        difficulty=0,
+        seed=18,
+        stop_tick=52,
+        timeout_s=150,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        command_script="\n".join([
+            "reseed 1 18",
+            "cast 12 58 0 -1 -1 -1 -1 -1 1 1",   # Fire (ANI_6 TRANSPARENT)
+            "cast 20 77 0 -1 -1 -1 -1 -1 -1 1",  # Magic Mist (ANI_28 TRANSPARENT)
+            "capture 26 1",
+            "cam 36 -1 -1 -1 1 -1",
+            "capture 44 2",
+        ]) + "\n",
+        tag_labels={
+            1: "t26_swamp_view0_sprites_vfx",
+            2: "t44_swamp_view1_sprites_vfx",
+        },
+    ),
 )
 
 # End-to-End Mid-Battle .sav + Camera-Locked Visual Diff Sweep across Celtic, Greek, and Medieval.

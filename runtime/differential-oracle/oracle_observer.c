@@ -1620,22 +1620,49 @@ static void dispatch_scheduled_commands(uint32_t tick) {
         *(volatile uint32_t *)(uintptr_t)0x0068997du = 0u;
       }
       if ((int32_t)cmd->a3 >= 0) {
-        const uint32_t target_view = cmd->a3 & 3u;
-        /* Exact Chaos.exe 0x4fd620..0x4fd688 camera rotation state:
-           update scene+0x31, scene+0x23d (sprite depth-sort view), scene+0x35/+0x99,
-           actor rot view (0x6e9850), and effect rot view (0x5fed78) immediately so
-           rotated views render with authentic painter's depth order on the very next frame. */
-        *(volatile uint32_t *)(uintptr_t)0x00689961u = target_view;
-        *(volatile uint32_t *)(uintptr_t)0x00689b6du = target_view;
-        *(volatile uint32_t *)(uintptr_t)0x00689965u = 0u;
-        *(volatile uint32_t *)(uintptr_t)0x006899c9u = 3u;
-        *(volatile uint32_t *)(uintptr_t)0x006e9850u = target_view;
-        *(volatile uint32_t *)(uintptr_t)0x005fed78u = target_view;
+        /* Exact Chaos.exe RotateView refresh (0x004fd620..0x004fd6b7): updating
+         * TerrainView+0x31 alone leaves view-cache/orientation globals and active
+         * creature/effect facing tables stale, corrupting terrain & sprites in views 1..3. */
+        typedef void (__attribute__((thiscall)) *VoidThisFn)(void *);
+        typedef void (__attribute__((thiscall)) *U32ThisFn)(void *, uint32_t);
+        uint32_t new_view = (cmd->a3 & 3u);
+        *(volatile uint32_t *)(uintptr_t)0x00689961u = new_view;             /* TerrainView+0x31 */
+        *(volatile uint32_t *)(uintptr_t)(0x00689930u + 0x23du) = new_view;  /* TerrainView+0x23d */
+        *(volatile uint32_t *)(uintptr_t)(0x00689930u + 0x35u) = 0u;         /* TerrainView+0x35 */
+        *(volatile uint32_t *)(uintptr_t)(0x00689930u + 0x99u) = 3u;         /* TerrainView+0x99 rebuild */
+        *(volatile uint32_t *)(uintptr_t)0x006e9850u = new_view;             /* creature view */
+        {
+          VoidThisFn refresh_creature = (VoidThisFn)0x00508a10u;
+          uint32_t ccount = read_u32_safe(0x006df180u);
+          uint32_t cbase = read_u32_safe(0x006def58u);
+          if (cbase >= 0x00010000u && ccount <= 512u) {
+            for (uint32_t ci = 0u; ci < ccount; ++ci) {
+              uint32_t cp = cbase + ci * 0xe4bu;
+              if (read_u32_safe(cp + 4u) != 0u)
+                refresh_creature((void *)(uintptr_t)cp);
+            }
+          }
+        }
+        *(volatile uint32_t *)(uintptr_t)0x005fed78u = new_view;             /* effect view */
+        {
+          VoidThisFn refresh_effect = (VoidThisFn)0x004945f0u;
+          uint32_t ecount = read_u32_safe(0x006898dcu);
+          uint32_t ebase = read_u32_safe(0x00689498u);
+          if (ebase >= 0x00010000u && ecount <= 4096u) {
+            for (uint32_t ei = 0u; ei < ecount; ++ei) {
+              uint32_t ep = ebase + ei * 0x22eu;
+              if (read_u32_safe(ep + 4u) != 0u)
+                refresh_effect((void *)(uintptr_t)ep);
+            }
+          }
+        }
+        ((U32ThisFn)0x00556330u)((void *)(uintptr_t)0x00689b80u, new_view);
       }
       if ((int32_t)cmd->a4 >= 0) {
         *(volatile uint32_t *)(uintptr_t)0x00689991u = cmd->a4;
         /* mode (+0x6d = 0x0068999d): 0 = roof cut active when cut < layers, 1 = full */
         *(volatile uint32_t *)(uintptr_t)0x0068999du = (cmd->a4 < 16u) ? 0u : 1u;
+        *(volatile uint32_t *)(uintptr_t)(0x00689930u + 0x99u) = 3u;
       }
       accepted = 1u;
     } else if (cmd->kind == ORACLE_CMD_CAPTURE) {
@@ -2318,6 +2345,7 @@ static void handle_scheduled_captures(uint32_t tick) {
     bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "viewH", (int32_t)read_u32_safe(0x00689985u));
     bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "cutLevel", (int32_t)read_u32_safe(0x00689991u));
     bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "cutMode", (int32_t)read_u32_safe(0x0068999du));
+    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "layerRamp", (int32_t)read_u32_safe(0x006899a1u));
     bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "screenMode", (int32_t)read_u8_safe(0x006de6d5u));
     bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "speechActive", (int32_t)read_u8_safe(0x006c4838u + 0x21u));
 

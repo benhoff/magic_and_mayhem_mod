@@ -169,16 +169,24 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
           int radiusTiles = 0;
           if (!effectTypeCatalog_.effects.empty()) {
             std::uint32_t fxaType = e.placement.type;
-            if (fxaType == 0u && e.extended) {
+            if (e.spell == 58u) {
+              // Exact Chaos.exe 0x0048b0f0 -> ET 0x18 ([FXA_24], LightSourceDiameter = 5):
+              // each burning Fire tile illuminates terrain, whereas [FXA_14] (diameter 0)
+              // is only the spawner carrier.
+              fxaType = 24u;
+            } else if (fxaType == 0u && e.extended) {
               if (e.extended->kind == command_session::NativeExtendedEffectKind::lightning)
                 fxaType = 21u; // [FXA_21] LightSourceDiameter = 10
               else if (e.spell == 71u || e.spell == 62u || e.spell == 89u)
                 fxaType = 3u;  // [FXA_3] LightSourceDiameter = 4
-              else if (e.spell == 58u)
-                fxaType = 24u; // [FXA_24] LightSourceDiameter = 5
             }
+            if (fxaType == 0u)
+              continue;
             const auto meta =
                 render::resolveEffectRenderMetadata(fxaType, effectTypeCatalog_, 16);
+            // Exact Chaos.exe effects.cfg: honor LightSourceDiameter == 0 (83 of 89 FXA
+            // entries are non-luminous) so Totems, Tornado, Magic Mist, Gooey Blob, etc.
+            // do not inject spurious 6-tile 3D terrain lights into Pe32LightFowGrid.
             if (meta.lightRadiusPixels <= 0)
               continue;
             radiusTiles = std::clamp(meta.lightRadiusPixels / 12, 2, 14);
@@ -188,7 +196,21 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
           const int radiusIdx = std::clamp((radiusTiles - 1) * 2 + 1,
                                            render::kPe32MinKernelIndex,
                                            render::kPe32MaxKernelIndex);
-          dynLights.push_back({lx, ly, lz, radiusIdx, true, true});
+          if (e.spell == 58u && e.extended && !e.extended->trailCells.empty()) {
+            // Illuminate across the burning Fire patch (strided to cap dynamic-light cost).
+            const auto &cells = e.extended->trailCells;
+            const std::size_t stride = cells.size() > 12u ? 2u : 1u;
+            for (std::size_t ci = 0u; ci < cells.size(); ci += stride) {
+              const auto &tc = cells[ci];
+              dynLights.push_back({tc.x, tc.y, tc.z, radiusIdx, true, true});
+            }
+            if (stride > 1u && ((cells.size() - 1u) % stride) != 0u) {
+              const auto &tc = cells.back();
+              dynLights.push_back({tc.x, tc.y, tc.z, radiusIdx, true, true});
+            }
+          } else {
+            dynLights.push_back({lx, ly, lz, radiusIdx, true, true});
+          }
         }
       }
       for (const auto &pr : c.native.projectiles) {
@@ -743,7 +765,11 @@ void EncounterScene::attachPublishedLight(
       static_cast<std::size_t>(dims.x) * static_cast<std::size_t>(dims.y) * halfZ;
   auto light = std::make_shared<ScenePublishedLight>();
   light->quantum = 4;
-  light->layerRamp = hasWaterLayer ? 8 : 0;
+  // Retail Chaos.exe (0x004bfda0 TerrainView::TerrainView, 0x004f849d imul 0x71(%esi),%edi):
+  // TerrainView+0x71 (0x006899a1) is never written and remains 0 in .bss (chaos.cfg's
+  // UWLightGradient at 0x00657fe4 is parsed at 0x004e5461 but never read). Using a non-zero
+  // ramp crushes deep underwater tiles (e.g., Greek 6 Styx z=1..4) to near-black.
+  light->layerRamp = 0;
   light->forceVisible = true;
   if (!inWorldFogOfWar_ || !hasPe32Grid) {
     light->samples.assign(total, 0);

@@ -199,7 +199,7 @@ SceneSession::SceneSession(render::GlBlitter &gl, assets::AssetStore store,
     throw std::invalid_argument("Scene canvas extent");
   canvasExtent_ = {width, height};
   render::Image background{width, height,
-      std::vector<std::uint32_t>(std::size_t(width) * height, 0x2124)};
+      std::vector<std::uint32_t>(std::size_t(width) * height, manifest_.backgroundPixel)};
   limits_.rendering.draws = limits_.draws;
   limits_.rendering.cache.preparedOnly = true;
   limits_.rendering.cache.residentOnly = true;

@@ -35,6 +35,7 @@ struct SceneManifest {
   int lightPlayer = 0;
   bool creatureLights = true, objectLightsEnabled = true, visibility = true;
   bool useLighting = false, autoFocus = true;
+  std::uint32_t backgroundPixel = 0x2124u;
   // Explicit animation registry order for native command snapshots.
   std::vector<assets::ResourceId> nativeAnimations;
 };

@@ -1200,6 +1200,70 @@ void runSuite4InterpolationAndCameraRotation(const fs::path &install, Report &re
       }
     }
   }
+
+  // Regression: Cutaway entity clipping across all 4 views + pure-black cutaway void +
+  // 2-layer Magic Mist boundary stars without live-FOW chop-off (Greek 12 Knossos, floor z=6).
+  {
+    encounter::InstalledMissionLoadOptions kOpts;
+    kOpts.realm = "Greek";
+    kOpts.regionId = 12;
+    kOpts.difficulty = 0;
+    kOpts.seed = 18;
+    kOpts.autoCompleteDialogue = true;
+    kOpts.stitchFullRegion = true;
+    kOpts.loadCampaignWizardProfiles = true;
+    auto kScene = EncounterScene::createMissionUnique(install, kOpts);
+    kScene->setInWorldFogOfWar(false);
+    for (int t = 0; t < 4; ++t)
+      kScene->step();
+    const auto &st = kScene->committed();
+    const auto &p0 = st.world.creatures[0].ai.position;
+    rep.check(p0.z >= 2, "Suite4", "KnossosFloorElevation",
+              "Expected Knossos player elevation z >= 2 for cutaway test, got " +
+                  std::to_string(p0.z));
+    kScene->centerCameraOnCell({p0.x, p0.y, p0.z});
+    const auto savedCam = kScene->scene().camera();
+    kScene->setLockRoofCutLevel(true);
+    for (unsigned view = 0u; view < 4u; ++view) {
+      auto cutCam = savedCam;
+      cutCam.view = view;
+      cutCam.mode = 0u;
+      cutCam.cutLevel = static_cast<std::uint32_t>(
+          std::max(1, view == 0u ? (p0.z - 1) : p0.z));
+      kScene->setCamera(cutCam);
+      kScene->renderInterpolated(0.0);
+      const std::string cLabel = "CutawayEntityClip_view" + std::to_string(view);
+      rep.check(findCreatureEntry(kScene->frame(), 0u) == nullptr, "Suite4", cLabel,
+                "Creature on cut-away layer should be hidden when mode==0");
+    }
+    auto lowVoidCam = savedCam;
+    lowVoidCam.view = 0u;
+    lowVoidCam.mode = 0u;
+    lowVoidCam.cutLevel = 1u;
+    kScene->setCamera(lowVoidCam);
+    kScene->renderInterpolated(0.0);
+    const auto voidImg = kScene->read();
+    rep.check(std::count(voidImg.pixels.begin(), voidImg.pixels.end(), 0x2124u) == 0 &&
+                  std::count(voidImg.pixels.begin(), voidImg.pixels.end(), 0u) * 100 >=
+                      static_cast<std::ptrdiff_t>(voidImg.pixels.size()) * 95,
+              "Suite4", "RealmCutawayVoidBlack",
+              "Realm battle cutaway void must clear to pure black (0x0000), not slate 0x2124");
+    kScene->setCamera(savedCam);
+    kScene->renderInterpolated(0.0);
+    rep.check(findCreatureEntry(kScene->frame(), 0u) != nullptr, "Suite4", "CutawayRestore",
+              "Creature missing after restoring camera from cutaway");
+
+    const auto dims = st.world.dimensions;
+    render::Pe32MagicMistGrid mist(dims.x, dims.y);
+    mist.setCell(p0.x, p0.y, 24u, static_cast<std::int8_t>(std::max(0, p0.z)),
+                 static_cast<std::int8_t>(std::min(dims.z - 1, p0.z + 2)), 0u, 1u);
+    std::vector<std::uint8_t> shrouded(std::size_t(dims.x) * std::size_t(dims.y), 0u);
+    const auto mistDraws = emitEncounterMagicMistDraws(
+        mist, st, savedCam, render::Rect{0, 0, 800, 600}, shrouded, true, 64u);
+    rep.check(mistDraws.size() == 2u, "Suite4", "MagicMistTwoLayerNoFowClip",
+              "Expected 2 Magic Mist boundary star draws (zMin & zMax) even over shrouded cell, got " +
+                  std::to_string(mistDraws.size()));
+  }
 }
 
 // ============================================================================

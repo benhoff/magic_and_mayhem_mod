@@ -648,6 +648,64 @@ void EncounterScene::spawnBurySparkleCurtain(
     ++totalBuryBurstVisualsSpawned_;
 }
 
+void EncounterScene::spawnMagicMistCloudWave(
+    game::Point aimCell,
+    const command_session::model::Extent &dims) {
+  // Exact Chaos.exe Magic Mist (SPELL_77, 0x0048d679 -> 0x0049f5c0(center, 40, 5)
+  // -> ET 0x2c -> ET 0x2d): during the 18-tick warmup before MagicMist::Add (0x005340b0)
+  // populates the white 4-point star field, spawns an expanding wave of billowing golden
+  // [ANI_28] (EFFECTS5 seq 63, SpritePrinter = TRANSPARENT, LightSourceAffected = False)
+  // clouds across the BlastWave footprint.
+  constexpr std::uint32_t kMagicMistAniOrdinal = 28u;
+  if (kMagicMistAniOrdinal >= effectAniRecipes_.size() ||
+      effectAniRecipes_[kMagicMistAniOrdinal].records.empty() ||
+      dims.x <= 0 || dims.y <= 0 || dims.z <= 0) {
+    return;
+  }
+  const int spanFx = dims.x * 32;
+  const int spanFy = dims.y * 32;
+  const int maxFz = std::max(0, dims.z * 16 - 1);
+  auto wrapAxis = [](int v, int span) {
+    int rem = v % span;
+    return rem < 0 ? rem + span : rem;
+  };
+  const int cz = std::clamp(aimCell.z, 0, dims.z - 1);
+  constexpr int kRadius = 5;
+  for (int dy = -kRadius; dy <= kRadius; ++dy) {
+    for (int dx = -kRadius; dx <= kRadius; ++dx) {
+      const int distSq = dx * dx + dy * dy;
+      if (distSq > 29)
+        continue;
+      const int cx = wrapAxis(aimCell.x + dx, dims.x);
+      const int cy = wrapAxis(aimCell.y + dy, dims.y);
+      const int dist = int(std::lround(std::sqrt(double(distSq))));
+      ActiveTransientEffect eff;
+      eff.slotId = nextTransientEffectSlot_++;
+      eff.generation = 1u;
+      eff.effectType = 45u; // PE32 Effect 0x2d ([FXA_45] LightSourceAffected = False, Diameter = 0)
+      eff.aniOrdinal = kMagicMistAniOrdinal;
+      eff.fine = {
+          wrapAxis(cx * 32 + 16, spanFx),
+          wrapAxis(cy * 32 + 16, spanFy),
+          std::clamp(cz * 16 + 16, 0, maxFz)};
+      eff.cell = {cx, cy, cz};
+      eff.ageTicks = 0u;
+      eff.maxTicks = 17u;
+      eff.delayTicks = static_cast<std::uint32_t>(dist / 2);
+      eff.emitLight = false;
+      eff.lightColor = render::Rgb8{255, 210, 88};
+      eff.controller.emplace(effectAniRecipes_[kMagicMistAniOrdinal].records);
+      if (eff.delayTicks == 0u) {
+        eff.controller->start(false);
+        (void)eff.controller->tick();
+      }
+      transientEffects_.push_back(std::move(eff));
+      if (transientEffects_.size() >= 384u)
+        return;
+    }
+  }
+}
+
 void EncounterScene::spawnFloatingNumberEffect(game::Point cell,
                                                int value,
                                                const command_session::Continuation &state) {

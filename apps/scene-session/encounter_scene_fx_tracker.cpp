@@ -387,6 +387,13 @@ void EncounterScene::trackExtendedEffectAndProjectileVisuals(
         spawnBurySparkleCurtain(game::Point{ex.aim.x, ex.aim.y, ex.aim.z},
                                 ex.radius, state.world.dimensions);
         explodedNow = true;
+      } else if (!explodedNow && ef.spell == 77u &&
+                 ex.kind == command_session::NativeExtendedEffectKind::persistentZone) {
+        // Magic Mist (SPELL_77): spawn expanding billowing golden [ANI_28] cloud wave
+        // during the 18-tick warmup before 0x005340b0 populates twinkling white stars.
+        spawnMagicMistCloudWave(game::Point{ex.aim.x, ex.aim.y, ex.aim.z},
+                                state.world.dimensions);
+        explodedNow = true;
       } else if (ef.spell == 34u && prevIt != trackedExtendedEffects_.end() &&
                  ex.appliedCount > prevIt->second.appliedCount) {
         spawnExplosionEffect(fine, cell, state.world.dimensions, true);
@@ -730,7 +737,7 @@ void EncounterScene::advancePe32EnvironmentEffects(
             const std::int8_t z1 = static_cast<std::int8_t>(std::clamp(zRange.second, int(z0), maxZ));
             pe32MagicMist_->setCell(cx, cy, 16u, z0, z1, frame, delay);
           }
-        } else {
+        } else if (eff.extended->appliedCount > 0u) {
           const int rad = std::clamp<int>(static_cast<int>(eff.extended->radius), 1, 10);
           const int z0 = std::clamp<int>(eff.extended->aim.z, 0, maxZ);
           const int z1 = std::min<int>(z0 + 2, maxZ);

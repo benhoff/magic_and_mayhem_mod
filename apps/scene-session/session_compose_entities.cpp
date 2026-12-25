@@ -561,6 +561,14 @@ void SceneSession::ComposeContext::composeEntitiesAndEffects() {
     if (source.creatureCells && entity.identity.family == game::Family::creature)
       continue;
     if (!entity.projectEffectFromCell) {
+      // Exact Chaos.exe roof/layer cutaway (0x004f8458 / 0x004fbe66): when mode == 0,
+      // creatures and effects are submitted inside the per-cell Z loop (0..cutLevel in
+      // view 0, 0..cutLevel-1 in views 1..3), so entities on cut-away layers are hidden.
+      if (camera.mode == 0u &&
+          (camera.view == 0u ? entity.cell.z > int(camera.cutLevel)
+                             : entity.cell.z >= int(camera.cutLevel))) {
+        continue;
+      }
       drawEntity(entity, nullptr);
       continue;
     }

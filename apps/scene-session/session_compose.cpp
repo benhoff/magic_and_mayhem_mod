@@ -387,14 +387,30 @@ void SceneSession::ComposeContext::appendPrinterPasses(
       return;
     case 2: {
       // 0x57e8e0: 4 blended passes when 0x6de6e1 != 0, or 2 opaque copy passes when 0.
-      if (!indexed) {
-        out.push_back(std::move(base));
-        return;
-      }
       const std::size_t passes = source.effectBlendEnabled ? 4u : 2u;
-      if (sprite->frames.size() - frame < passes)
+      if (!indexed) {
+        if (!sprite || sprite->frames.size() - frame < passes) {
+          out.push_back(std::move(base));
+          return;
+        }
+        bool contiguous = true;
+        for (std::size_t pass = 0; pass + 1 < passes; ++pass) {
+          const auto &prior = sprite->frames[frame + pass];
+          const auto &part = sprite->frames[frame + pass + 1u];
+          if (std::uint64_t(prior.sourceOffset) + prior.encodedSize != part.sourceOffset) {
+            contiguous = false;
+            break;
+          }
+        }
+        if (!contiguous) {
+          out.push_back(std::move(base));
+          return;
+        }
+      } else if (sprite->frames.size() - frame < passes) {
         throw std::invalid_argument("Incomplete indexed Forest effect group");
-      applyPal(base, frame, paletteIndex, shade);
+      }
+      if (indexed)
+        applyPal(base, frame, paletteIndex, shade);
       out.push_back(base);
       static constexpr std::array<render::CompositeMode, 3> blended{
           render::CompositeMode::quarterDestination,
@@ -412,7 +428,8 @@ void SceneSession::ComposeContext::appendPrinterPasses(
         next.frame = cur;
         next.composite.mode = modes[pass];
         next.colours.reset();
-        applyPal(next, cur, paletteIndex, shade);
+        if (indexed)
+          applyPal(next, cur, paletteIndex, shade);
         out.push_back(std::move(next));
       }
       return;

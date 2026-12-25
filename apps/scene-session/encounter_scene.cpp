@@ -216,6 +216,11 @@ SceneManifest realmSceneManifest(const encounter::Profile &profile,
   // Exact Chaos.exe default detail tier (0x00689995 = 2): admits tier-2 roofs and
   // tall trees in mode == 1 instead of silently dropping (flags8 & 3) == 2 cells.
   manifest.admission.player = 2u;
+  if (encounter::isRealmBattle(profile.bytes)) {
+    // Retail Chaos.exe clears dungeon/cutaway void regions to pure black rather than
+    // the synthetic 0x2124 debug slate used by standalone fixture tests.
+    manifest.backgroundPixel = 0u;
+  }
   return manifest;
 }
 
