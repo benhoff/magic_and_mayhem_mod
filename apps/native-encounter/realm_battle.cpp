@@ -196,63 +196,267 @@ listMultiplayerRegions(const std::filesystem::path &installRoot) {
   return out;
 }
 
-game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
-                                  const RealmBattleRequest &request) {
-  const bool stitchedRegion = request.regionId.has_value();
-  const bool hasMultiWizard = !request.wizards.empty();
-  const unsigned wizardCount = hasMultiWizard ? unsigned(request.wizards.size()) : 2u;
-  if (hasMultiWizard) {
-    need(wizardCount >= 2u && wizardCount <= 8u,
+namespace {
+
+struct NormalizedRealmBattleSpec {
+  bool stitchedRegion = false;
+  bool hasMultiWizard = false;
+  unsigned wizardCount = 2u;
+  std::vector<unsigned> roster;
+  std::vector<SkirmishUnitSpec> guards;
+  std::string label;
+};
+
+NormalizedRealmBattleSpec validateAndNormalizeRealmBattleRequest(
+    const RealmBattleRequest &request) {
+  NormalizedRealmBattleSpec spec;
+  spec.stitchedRegion = request.regionId.has_value();
+  spec.hasMultiWizard = !request.wizards.empty();
+  spec.wizardCount = spec.hasMultiWizard ? unsigned(request.wizards.size()) : 2u;
+  if (spec.hasMultiWizard) {
+    need(spec.wizardCount >= 2u && spec.wizardCount <= 8u,
          "realm battle multi-wizard count must be 2..8");
-    for (const auto &spec : request.wizards)
-      need(spec.team < 8u, "realm battle wizard team out of range");
+    for (const auto &w : request.wizards)
+      need(w.team < 8u, "realm battle wizard team out of range");
   }
   need(!request.realm.empty(), "realm battle request requires realm");
-  if (!stitchedRegion)
+  if (!spec.stitchedRegion)
     need(!request.section.empty(), "realm battle request requires section");
-  std::vector<unsigned> roster =
-      request.summonRoster.empty() ? ordinaryGroundSpecies() : request.summonRoster;
+
+  spec.roster = request.summonRoster.empty() ? ordinaryGroundSpecies() : request.summonRoster;
   std::set<unsigned> uniqueRoster;
-  for (unsigned sp : roster) {
+  for (unsigned sp : spec.roster) {
     need(isSupportedSpecies(sp), "unsupported species in realm battle roster");
     uniqueRoster.insert(sp);
   }
   need(!uniqueRoster.empty() && uniqueRoster.size() <= 23,
        "realm battle summon roster count");
-  roster.assign(uniqueRoster.begin(), uniqueRoster.end());
+  spec.roster.assign(uniqueRoster.begin(), uniqueRoster.end());
 
-  std::vector<SkirmishUnitSpec> guards = request.initialGuards;
-  if (guards.empty()) {
-    if (!hasMultiWizard) {
-      guards.push_back({roster.front(), 0});
-      guards.push_back({roster.back(), 1});
+  spec.guards = request.initialGuards;
+  if (spec.guards.empty()) {
+    if (!spec.hasMultiWizard) {
+      spec.guards.push_back({spec.roster.front(), 0});
+      spec.guards.push_back({spec.roster.back(), 1});
     } else {
-      for (unsigned w = 0; w < wizardCount; ++w)
-        guards.push_back({roster[w % roster.size()], w});
+      for (unsigned w = 0; w < spec.wizardCount; ++w)
+        spec.guards.push_back({spec.roster[w % spec.roster.size()], w});
     }
   }
   bool hasAiGuard = false;
-  for (const auto &g : guards) {
+  for (const auto &g : spec.guards) {
     need(uniqueRoster.count(g.type) == 1,
          "realm battle initial guard species must be in summon roster");
-    need(g.owner < wizardCount, "realm battle guard owner out of range");
+    need(g.owner < spec.wizardCount, "realm battle guard owner out of range");
     const bool ownerHuman =
-        hasMultiWizard ? request.wizards[g.owner].human
-                       : (g.owner == 0 ? request.humanPlayer : false);
-    if (!ownerHuman && (hasMultiWizard || g.owner == 1))
+        spec.hasMultiWizard ? request.wizards[g.owner].human
+                            : (g.owner == 0 ? request.humanPlayer : false);
+    if (!ownerHuman && (spec.hasMultiWizard || g.owner == 1))
       hasAiGuard = true;
   }
   need(hasAiGuard, "realm battle requires at least one AI guard");
-  need(request.poolCapacity >= wizardCount + guards.size() + 1 &&
+  need(request.poolCapacity >= spec.wizardCount + spec.guards.size() + 1 &&
            request.poolCapacity <= 125,
        "realm battle pool capacity out of range");
   need(request.startingMana <= 10000, "realm battle starting mana bound");
 
-  const std::string label =
-      stitchedRegion
+  spec.label =
+      spec.stitchedRegion
           ? (request.realm + "/REGION" + std::to_string(*request.regionId))
           : (request.realm + "/" + request.section);
-  need(label.size() <= 256, "realm battle label too long");
+  need(spec.label.size() <= 256, "realm battle label too long");
+  return spec;
+}
+
+std::string resolvePlayerWizardAnimPath(const std::filesystem::path &install,
+                                        const game::Bytes &wzdBytes,
+                                        const RealmBattleRequest &request,
+                                        const NormalizedRealmBattleSpec &spec,
+                                        const std::string &playerWzdRel) {
+  std::string playerAnimRel = "Creatures/Greek Male.ani";
+  if (auto decodedPlayerWzd = assets::decodeWizard(wzdBytes);
+      std::holds_alternative<assets::WizardDefinition>(decodedPlayerWzd)) {
+    auto wizForAnim = std::get<assets::WizardDefinition>(decodedPlayerWzd);
+    const bool campaignHumanCornelius =
+        spec.stitchedRegion && !spec.hasMultiWizard && request.humanPlayer;
+    if (campaignHumanCornelius) {
+      // Exact Chaos.exe campaign mode: human player slot 0 uses Cornelius's
+      // campaign sprite (Wizard1.ani in Celtic, Wizard3 in Greek, Wizard5 in Medieval),
+      // ignoring rival WizardAnimFile and any overridden .wzd filename.
+      wizForAnim.stats.animationFile.reset();
+      wizForAnim.stats.name = "Cornelius";
+    }
+    const std::string base = detail::resolveWizardAnimBaseName(
+        wizForAnim, spec.label,
+        campaignHumanCornelius ? std::string_view{} : std::string_view{playerWzdRel});
+    const std::string candidate = "Creatures/" + base + ".ani";
+    if (hasCaseInsensitiveFile(install / candidate))
+      playerAnimRel = candidate;
+  }
+  return playerAnimRel;
+}
+
+struct RealmBattleFeatureFlags {
+  bool hasPlayerLoadout = false;
+  bool hasWizardProfiles = false;
+  bool hasRulesCfg = false;
+  bool hasPlayerMaxHealth = false;
+  bool hasQuickBattleRules = false;
+  bool hasHermesSpecies = false;
+  unsigned packedBits = 0u;
+};
+
+RealmBattleFeatureFlags computeRealmBattleFlags(const std::filesystem::path &install,
+                                                const RealmBattleRequest &request,
+                                                const NormalizedRealmBattleSpec &spec,
+                                                const game::Bytes &objectsCfgBytes,
+                                                const game::Bytes &aiCfgBytes) {
+  RealmBattleFeatureFlags f;
+  f.hasPlayerLoadout =
+      request.playerTalismanAssignments.has_value() || request.playerControlLimit > 0;
+  f.hasWizardProfiles = !spec.hasMultiWizard &&
+                        (!request.playerWizardPath.empty() ||
+                         !request.enemyWizardPath.empty() ||
+                         request.useAuthenticEnemySpellbook ||
+                         request.useAuthenticPlayerSpellbook);
+  f.hasRulesCfg =
+      request.difficulty != 1u || !objectsCfgBytes.empty() || !aiCfgBytes.empty();
+  f.hasPlayerMaxHealth = request.playerMaxHealth > 0u;
+  f.hasQuickBattleRules = request.quickBattlePlacesOfPower.has_value() ||
+                          request.quickBattleManaSprites.has_value() ||
+                          request.quickBattleArtefacts.has_value();
+  f.hasHermesSpecies = hasCaseInsensitiveFile(install / "Creatures/Hermes.ani");
+
+  const bool slot0Human = spec.hasMultiWizard ? request.wizards[0].human : request.humanPlayer;
+  unsigned flags = 0u;
+  if (slot0Human) flags |= 1u;
+  if (request.powerPointsOnly) flags |= 2u;
+  if (request.sealBorder) flags |= 4u;
+  if (request.enableFullSpellbook) flags |= 8u;
+  if (request.enableStrategicAI) flags |= 16u;
+  if (f.hasPlayerLoadout) flags |= 32u;
+  if (spec.stitchedRegion) flags |= 64u;
+  if (f.hasWizardProfiles) flags |= 128u;
+  if (spec.hasMultiWizard) flags |= 256u;
+  if (f.hasRulesCfg) flags |= 512u;
+  if (f.hasPlayerMaxHealth) flags |= 1024u;
+  if (f.hasQuickBattleRules) flags |= 2048u;
+  if (f.hasHermesSpecies) flags |= 4096u;
+  if (request.sp1Balance) flags |= 8192u;
+  f.packedBits = flags;
+  return f;
+}
+
+void appendSpellbookAndLoadoutSections(const std::filesystem::path &install,
+                                       const RealmBattleRequest &request,
+                                       const RealmBattleFeatureFlags &feat,
+                                       game::Bytes &out) {
+  if (request.enableFullSpellbook || request.enableStrategicAI) {
+    putBlob(out, readCaseInsensitive(install / "CFG/Encrypted/chaos.cfg"));
+    putBlob(out, readCaseInsensitive(install / "CFG/Encrypted/mitems.cfg"));
+    putWord(out, request.defaultCastWindup);
+    for (unsigned a = 0; a < 3; ++a)
+      putWord(out, request.talismans[a]);
+    putWord(out, unsigned(request.extraSpells.size()));
+    for (unsigned sp : request.extraSpells)
+      putWord(out, sp);
+    putWord(out, unsigned(request.grantIngredients.size()));
+    for (unsigned item : request.grantIngredients)
+      putWord(out, item);
+  }
+  if (feat.hasPlayerLoadout) {
+    putWord(out, request.playerControlLimit);
+    putWord(out, request.playerTalismanAssignments.has_value() ? 1u : 0u);
+    if (request.playerTalismanAssignments) {
+      for (int ing : *request.playerTalismanAssignments) {
+        need(ing >= -1 && ing < 21, "realm battle talisman assignment out of range");
+        putWord(out, unsigned(ing + 1));
+      }
+    }
+  }
+}
+
+void appendStitchedAndWizardSections(const RealmBattleRequest &request,
+                                     const NormalizedRealmBattleSpec &spec,
+                                     const RealmBattleFeatureFlags &feat,
+                                     const std::optional<LoadedRegionBundle> &stitchedBundle,
+                                     const game::Bytes &enemyWzdBytes,
+                                     const std::vector<game::Bytes> &multiWzdBlobs,
+                                     game::Bytes &out) {
+  if (spec.stitchedRegion) {
+    putWord(out, *request.regionId);
+    putWord(out, request.regionSeed);
+    putWord(out, stitchedBundle->waterLevel);
+    putBlob(out, stitchedBundle->realmCfgBytes);
+    putWord(out, unsigned(stitchedBundle->sectionMapBytes.size()));
+    for (const auto &[secId, secMap] : stitchedBundle->sectionMapBytes) {
+      putWord(out, secId);
+      putBlob(out, secMap);
+      const auto mit = stitchedBundle->sectionMpsBytes.find(secId);
+      putBlob(out, mit != stitchedBundle->sectionMpsBytes.end() ? mit->second : game::Bytes{});
+    }
+  }
+  if (feat.hasWizardProfiles) {
+    const unsigned profileFlags =
+        (request.useAuthenticEnemySpellbook ? 1u : 0u) |
+        (request.useAuthenticPlayerSpellbook ? 2u : 0u);
+    putWord(out, profileFlags);
+    putBlob(out, enemyWzdBytes);
+  }
+  if (spec.hasMultiWizard) {
+    putWord(out, spec.wizardCount);
+    for (unsigned w = 0; w < spec.wizardCount; ++w) {
+      const auto &wSpec = request.wizards[w];
+      putWord(out, wSpec.team);
+      unsigned wFlags = 0;
+      if (wSpec.human)
+        wFlags |= 1u;
+      if (wSpec.useAuthenticSpellbook)
+        wFlags |= 2u;
+      putWord(out, wFlags);
+      putBlob(out, multiWzdBlobs[w]);
+    }
+  }
+}
+
+void appendRulesAndHermesSections(const std::filesystem::path &install,
+                                  const RealmBattleRequest &request,
+                                  const RealmBattleFeatureFlags &feat,
+                                  const game::Bytes &objectsCfgBytes,
+                                  const game::Bytes &aiCfgBytes,
+                                  game::Bytes &out) {
+  if (feat.hasRulesCfg) {
+    putWord(out, std::min(request.difficulty, 3u));
+    putBlob(out, objectsCfgBytes);
+    putBlob(out, aiCfgBytes);
+  }
+  if (feat.hasPlayerMaxHealth) {
+    need(request.playerMaxHealth <= 100000u, "realm battle player max health bound");
+    putWord(out, request.playerMaxHealth);
+  }
+  if (feat.hasQuickBattleRules) {
+    unsigned qbMask = 0u;
+    if (request.quickBattlePlacesOfPower) qbMask |= 1u;
+    if (request.quickBattleManaSprites) qbMask |= 2u;
+    if (request.quickBattleArtefacts) qbMask |= 4u;
+    putWord(out, qbMask);
+    if (request.quickBattlePlacesOfPower)
+      putWord(out, std::min(*request.quickBattlePlacesOfPower, 15u));
+    if (request.quickBattleManaSprites)
+      putWord(out, std::min(*request.quickBattleManaSprites, 50u));
+    if (request.quickBattleArtefacts)
+      putWord(out, std::min(*request.quickBattleArtefacts, 50u));
+  }
+  if (feat.hasHermesSpecies) {
+    putBlob(out, readCaseInsensitive(install / "Creatures/Hermes.ani"));
+  }
+}
+
+} // namespace
+
+game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
+                                  const RealmBattleRequest &request) {
+  const auto spec = validateAndNormalizeRealmBattleRequest(request);
 
   const auto cfgBytes = readCaseInsensitive(install / "CFG/Encrypted/creature.cfg");
   const auto hthBytes = readCaseInsensitive(install / "CFG/Encrypted/HTH.cfg");
@@ -267,13 +471,10 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
       hasCaseInsensitiveFile(install / "CFG/Encrypted/ai.cfg")
           ? readCaseInsensitive(install / "CFG/Encrypted/ai.cfg")
           : game::Bytes{};
-  const bool hasWizardProfiles = !hasMultiWizard &&
-                                 (!request.playerWizardPath.empty() ||
-                                  !request.enemyWizardPath.empty() ||
-                                  request.useAuthenticEnemySpellbook ||
-                                  request.useAuthenticPlayerSpellbook);
+  const auto feat = computeRealmBattleFlags(install, request, spec, objectsCfgBytes, aiCfgBytes);
+
   const std::string playerWzdRel =
-      hasMultiWizard
+      spec.hasMultiWizard
           ? (request.wizards[0].wizardPath.empty() ? "Wizards/Greek41.wzd"
                                                    : request.wizards[0].wizardPath)
           : (request.playerWizardPath.empty() ? "Wizards/Greek41.wzd"
@@ -282,44 +483,28 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
       request.enemyWizardPath.empty() ? "Wizards/Greek41.wzd" : request.enemyWizardPath;
   const auto wzdBytes = readCaseInsensitive(install / playerWzdRel);
   const auto enemyWzdBytes =
-      hasWizardProfiles ? readCaseInsensitive(install / enemyWzdRel) : game::Bytes{};
+      feat.hasWizardProfiles ? readCaseInsensitive(install / enemyWzdRel) : game::Bytes{};
   std::vector<game::Bytes> multiWzdBlobs;
-  if (hasMultiWizard) {
-    multiWzdBlobs.reserve(wizardCount);
+  if (spec.hasMultiWizard) {
+    multiWzdBlobs.reserve(spec.wizardCount);
     multiWzdBlobs.push_back(wzdBytes);
-    for (unsigned w = 1; w < wizardCount; ++w) {
+    for (unsigned w = 1; w < spec.wizardCount; ++w) {
       const std::string rel = request.wizards[w].wizardPath.empty()
                                   ? "Wizards/Greek41.wzd"
                                   : request.wizards[w].wizardPath;
       multiWzdBlobs.push_back(readCaseInsensitive(install / rel));
     }
   }
-  std::string playerAnimRel = "Creatures/Greek Male.ani";
-  if (auto decodedPlayerWzd = assets::decodeWizard(wzdBytes);
-      std::holds_alternative<assets::WizardDefinition>(decodedPlayerWzd)) {
-    auto wizForAnim = std::get<assets::WizardDefinition>(decodedPlayerWzd);
-    const bool campaignHumanCornelius =
-        stitchedRegion && !hasMultiWizard && request.humanPlayer;
-    if (campaignHumanCornelius) {
-      // Exact Chaos.exe campaign mode: human player slot 0 uses Cornelius's
-      // campaign sprite (Wizard1.ani in Celtic, Wizard3 in Greek, Wizard5 in Medieval),
-      // ignoring rival WizardAnimFile and any overridden .wzd filename.
-      wizForAnim.stats.animationFile.reset();
-      wizForAnim.stats.name = "Cornelius";
-    }
-    const std::string base = detail::resolveWizardAnimBaseName(
-        wizForAnim, label, campaignHumanCornelius ? std::string_view{} : std::string_view{playerWzdRel});
-    const std::string candidate = "Creatures/" + base + ".ani";
-    if (hasCaseInsensitiveFile(install / candidate))
-      playerAnimRel = candidate;
-  }
+  const std::string playerAnimRel =
+      resolvePlayerWizardAnimPath(install, wzdBytes, request, spec, playerWzdRel);
   const auto wizardAniBytes = readCaseInsensitive(install / playerAnimRel);
   const auto brainDatBytes = readCaseInsensitive(install / "AI/Brain.dat");
+
   game::Bytes mapBytes;
   game::Bytes ttdBytes;
   game::Bytes mpsBytes;
   std::optional<LoadedRegionBundle> stitchedBundle;
-  if (stitchedRegion) {
+  if (spec.stitchedRegion) {
     stitchedBundle = loadInstalledRegionBundle(install, request.realm,
                                                *request.regionId, false);
     ttdBytes = stitchedBundle->ttdBytes;
@@ -335,58 +520,17 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
   need(recipes.fileCount >= 1 && recipes.fileCount <= 64,
        "realm battle effect animation count");
 
-  unsigned flags = 0;
-  const bool slot0Human = hasMultiWizard ? request.wizards[0].human : request.humanPlayer;
-  if (slot0Human)
-    flags |= 1u;
-  if (request.powerPointsOnly)
-    flags |= 2u;
-  if (request.sealBorder)
-    flags |= 4u;
-  if (request.enableFullSpellbook)
-    flags |= 8u;
-  if (request.enableStrategicAI)
-    flags |= 16u;
-  const bool hasPlayerLoadout =
-      request.playerTalismanAssignments.has_value() || request.playerControlLimit > 0;
-  if (hasPlayerLoadout)
-    flags |= 32u;
-  if (stitchedRegion)
-    flags |= 64u;
-  if (hasWizardProfiles)
-    flags |= 128u;
-  if (hasMultiWizard)
-    flags |= 256u;
-  const bool hasRulesCfg =
-      request.difficulty != 1u || !objectsCfgBytes.empty() || !aiCfgBytes.empty();
-  if (hasRulesCfg)
-    flags |= 512u;
-  const bool hasPlayerMaxHealth = request.playerMaxHealth > 0u;
-  if (hasPlayerMaxHealth)
-    flags |= 1024u;
-  const bool hasQuickBattleRules = request.quickBattlePlacesOfPower.has_value() ||
-                                   request.quickBattleManaSprites.has_value() ||
-                                   request.quickBattleArtefacts.has_value();
-  if (hasQuickBattleRules)
-    flags |= 2048u;
-  const bool hasHermesSpecies =
-      hasCaseInsensitiveFile(install / "Creatures/Hermes.ani");
-  if (hasHermesSpecies)
-    flags |= 4096u;
-  if (request.sp1Balance)
-    flags |= 8192u;
-
   game::Bytes out{'M', 'N', 'M', 'B', 'A', 'T', '0', '1'};
-  putWord(out, flags);
+  putWord(out, feat.packedBits);
   putWord(out, request.poolCapacity);
   putWord(out, request.startingMana);
-  putWord(out, unsigned(label.size()));
-  out.insert(out.end(), label.begin(), label.end());
-  putWord(out, unsigned(roster.size()));
-  for (unsigned sp : roster)
+  putWord(out, unsigned(spec.label.size()));
+  out.insert(out.end(), spec.label.begin(), spec.label.end());
+  putWord(out, unsigned(spec.roster.size()));
+  for (unsigned sp : spec.roster)
     putWord(out, sp);
-  putWord(out, unsigned(guards.size()));
-  for (const auto &g : guards) {
+  putWord(out, unsigned(spec.guards.size()));
+  for (const auto &g : spec.guards) {
     putWord(out, g.type);
     putWord(out, g.owner);
   }
@@ -405,97 +549,16 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
     putBlob(out, readCaseInsensitive(install /
                                      ("Sprites/EFFECTS" + std::to_string(i) + ".ani")));
   }
-  for (unsigned sp : roster) {
+  for (unsigned sp : spec.roster) {
     const auto meta = speciesMetadata(sp);
     need(meta.has_value(), "realm battle missing species metadata");
     putWord(out, sp);
     putBlob(out, readCaseInsensitive(install / meta->animationPath));
   }
-  if (request.enableFullSpellbook || request.enableStrategicAI) {
-    putBlob(out, readCaseInsensitive(install / "CFG/Encrypted/chaos.cfg"));
-    putBlob(out, readCaseInsensitive(install / "CFG/Encrypted/mitems.cfg"));
-    putWord(out, request.defaultCastWindup);
-    for (unsigned a = 0; a < 3; ++a)
-      putWord(out, request.talismans[a]);
-    putWord(out, unsigned(request.extraSpells.size()));
-    for (unsigned sp : request.extraSpells)
-      putWord(out, sp);
-    putWord(out, unsigned(request.grantIngredients.size()));
-    for (unsigned item : request.grantIngredients)
-      putWord(out, item);
-  }
-  if (hasPlayerLoadout) {
-    putWord(out, request.playerControlLimit);
-    putWord(out, request.playerTalismanAssignments.has_value() ? 1u : 0u);
-    if (request.playerTalismanAssignments) {
-      for (int ing : *request.playerTalismanAssignments) {
-        need(ing >= -1 && ing < 21, "realm battle talisman assignment out of range");
-        putWord(out, unsigned(ing + 1));
-      }
-    }
-  }
-  if (stitchedRegion) {
-    putWord(out, *request.regionId);
-    putWord(out, request.regionSeed);
-    putWord(out, stitchedBundle->waterLevel);
-    putBlob(out, stitchedBundle->realmCfgBytes);
-    putWord(out, unsigned(stitchedBundle->sectionMapBytes.size()));
-    for (const auto &[secId, secMap] : stitchedBundle->sectionMapBytes) {
-      putWord(out, secId);
-      putBlob(out, secMap);
-      const auto mit = stitchedBundle->sectionMpsBytes.find(secId);
-      putBlob(out, mit != stitchedBundle->sectionMpsBytes.end() ? mit->second : game::Bytes{});
-    }
-  }
-  if (hasWizardProfiles) {
-    const unsigned profileFlags =
-        (request.useAuthenticEnemySpellbook ? 1u : 0u) |
-        (request.useAuthenticPlayerSpellbook ? 2u : 0u);
-    putWord(out, profileFlags);
-    putBlob(out, enemyWzdBytes);
-  }
-  if (hasMultiWizard) {
-    putWord(out, wizardCount);
-    for (unsigned w = 0; w < wizardCount; ++w) {
-      const auto &spec = request.wizards[w];
-      putWord(out, spec.team);
-      unsigned wFlags = 0;
-      if (spec.human)
-        wFlags |= 1u;
-      if (spec.useAuthenticSpellbook)
-        wFlags |= 2u;
-      putWord(out, wFlags);
-      putBlob(out, multiWzdBlobs[w]);
-    }
-  }
-  if (hasRulesCfg) {
-    putWord(out, std::min(request.difficulty, 3u));
-    putBlob(out, objectsCfgBytes);
-    putBlob(out, aiCfgBytes);
-  }
-  if (hasPlayerMaxHealth) {
-    need(request.playerMaxHealth <= 100000u, "realm battle player max health bound");
-    putWord(out, request.playerMaxHealth);
-  }
-  if (hasQuickBattleRules) {
-    unsigned qbMask = 0u;
-    if (request.quickBattlePlacesOfPower)
-      qbMask |= 1u;
-    if (request.quickBattleManaSprites)
-      qbMask |= 2u;
-    if (request.quickBattleArtefacts)
-      qbMask |= 4u;
-    putWord(out, qbMask);
-    if (request.quickBattlePlacesOfPower)
-      putWord(out, std::min(*request.quickBattlePlacesOfPower, 15u));
-    if (request.quickBattleManaSprites)
-      putWord(out, std::min(*request.quickBattleManaSprites, 50u));
-    if (request.quickBattleArtefacts)
-      putWord(out, std::min(*request.quickBattleArtefacts, 50u));
-  }
-  if (hasHermesSpecies) {
-    putBlob(out, readCaseInsensitive(install / "Creatures/Hermes.ani"));
-  }
+  appendSpellbookAndLoadoutSections(install, request, feat, out);
+  appendStitchedAndWizardSections(request, spec, feat, stitchedBundle,
+                                  enemyWzdBytes, multiWzdBlobs, out);
+  appendRulesAndHermesSections(install, request, feat, objectsCfgBytes, aiCfgBytes, out);
   return out;
 }
 
