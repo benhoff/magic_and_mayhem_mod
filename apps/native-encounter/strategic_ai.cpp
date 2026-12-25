@@ -1424,7 +1424,7 @@ NativeBlastEstimate evaluateNativeBlastTarget(
   NativeBlastEstimate out{};
   if (initialPower <= 0 || radius == 0u)
     return out;
-  const auto wave = propagateNativeBlastWave(
+  const auto wave = strategic_detail::propagateNativeBlastWaveCached(
       c, profile, center, initialPower, std::max(0, falloffPerTile), false);
   const auto dims = c.world.dimensions;
   for (const auto &a : c.world.creatures) {

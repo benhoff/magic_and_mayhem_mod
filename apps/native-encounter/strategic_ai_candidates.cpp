@@ -196,7 +196,8 @@ struct StrategicCandidateContext {
   cs::NativeCampaignTailMetrics probeMetrics(m::Cell dest, bool dangerPenalty,
                                              int expansionCap) {
     return cs::probeNativeCampaignTailMetrics(
-        c, profile.native, owner, members, dest, dangerPenalty, expansionCap);
+        c, profile.native, owner, members, dest, dangerPenalty, expansionCap,
+        &scoreCache);
   }
 
   bool powerPointClaimedByOther(unsigned ptIdx) const {

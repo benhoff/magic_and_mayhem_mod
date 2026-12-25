@@ -15,6 +15,7 @@
 #include <cstring>
 #include <functional>
 #include <optional>
+#include <unordered_map>
 #include <vector>
 
 namespace mnm::encounter::strategic_detail {
@@ -312,6 +313,11 @@ std::vector<cs::NativeStrategicCandidate> evaluateStrategicCandidatesForMembers(
     const std::vector<unsigned> &members, bool wizardOnly,
     bool allowPassive = false);
 
+// Implemented in strategic_ai_wizard_tactics.cpp
+game::Pe32BlastWaveGrid propagateNativeBlastWaveCached(
+    const cs::Continuation &c, const Profile &profile, m::Cell center,
+    int initialPower, int falloffPerTile, bool ignoreResistance);
+
 // Shared tactical wizard spell evaluation context
 // (implemented in strategic_ai_wizard_tactics.cpp, offense in strategic_ai_wizard_offense.cpp)
 struct ResolvedStand {
@@ -340,6 +346,8 @@ struct WizardTacticalContext {
   int standSearchBudget = 160;
   int brainCostUnits = 0;
   std::optional<cs::NativeCreatureGeometry> standGeom;
+  std::unordered_map<std::uint64_t, std::vector<game::Pe32AiStandNeighbor>>
+      standNeighborCache;
   int wizardMotionSpeed = 720;
 
   std::vector<unsigned> allies;

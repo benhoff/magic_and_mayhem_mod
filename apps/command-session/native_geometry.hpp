@@ -2,15 +2,33 @@
 #include "native_providers.hpp"
 #include "../../reconstruction/pathfinding/route_line.hpp"
 #include "../../reconstruction/pathfinding/route_world.hpp"
+#include <optional>
 namespace mnm::command_session {
 class NativeCreatureGeometry {
   Continuation &state_;
   const NativeCreatureProfile &profile_;
+  const NativeProviderState::NativeOccupancyCache *cachedCachePtr_ = nullptr;
+  const void *cachedCellsData_ = nullptr;
+  std::size_t cachedCellsSize_ = 0u;
+  std::uint64_t cachedCellEpoch_ = 0u;
+  const void *cachedTerrainData_ = nullptr;
+  std::size_t cachedTerrainSize_ = 0u;
+  std::optional<reconstruction::CellValidityMapView> cachedView_;
+  std::optional<reconstruction::MovementHelpers> cachedMovement_;
+  std::optional<reconstruction::CreatureAcceptanceHelpers> cachedAcceptance_;
   reconstruction::CellValidityMapView view();
   NativeProviderState::NativeOccupancyCache &ensureCache();
+  void ensureHelpers();
+  void invalidateHelpers() noexcept;
   void syncCell(NativeProviderState::NativeOccupancyCache &cache, std::size_t idx);
 public:
   NativeCreatureGeometry(Continuation &,const NativeCreatureProfile &);
+  NativeCreatureGeometry(const NativeCreatureGeometry &other)
+      : state_(other.state_), profile_(other.profile_) {}
+  NativeCreatureGeometry(NativeCreatureGeometry &&other) noexcept
+      : state_(other.state_), profile_(other.profile_) {}
+  NativeCreatureGeometry &operator=(const NativeCreatureGeometry &) = delete;
+  NativeCreatureGeometry &operator=(NativeCreatureGeometry &&) = delete;
   reconstruction::CreatureAcceptanceState actor(unsigned) const;
   reconstruction::MovementHelpers movement();
   reconstruction::CreatureAcceptanceHelpers acceptance();

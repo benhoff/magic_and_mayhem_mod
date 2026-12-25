@@ -67,10 +67,12 @@ struct NativeCampaignTailMetrics {
   bool usedRegionalProbe = false; // True when multi-hop regional A* reached destination
   bool reachable = true;          // False when regional A* proved destination unreachable
 };
+struct NativeCampaignScoreCache;
 NativeCampaignTailMetrics probeNativeCampaignTailMetrics(
     const Continuation &, const NativeCreatureProfile &, unsigned owner,
     const std::vector<unsigned> &members, model::Cell destination,
-    bool dangerPenalty = false, int expansionCap = 250);
+    bool dangerPenalty = false, int expansionCap = 250,
+    NativeCampaignScoreCache *cache = nullptr);
 // Builds the 67-feature Brain.dat prefix for a campaign task, populating the
 // 18 spells.cfg AI_* spell-weight features (ids 35..54, 57, 58) when loaded.
 std::array<int, 67> buildNativeCampaignFeaturePrefix(

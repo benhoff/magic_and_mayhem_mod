@@ -73,6 +73,66 @@ reconstruction::CreatureAcceptanceHelpers NativeCreatureGeometry::acceptance(){
   a.object_state=[this](unsigned token){if(!token)throw std::invalid_argument("native actor token");return actor(token-1);};
   a=reconstruction::with_movement_test(a,h);reconstruction::CellHelpers c;c.dimensions=a.dimensions;return reconstruction::with_cell_test(a,reconstruction::with_occupancy_test(c,v.map));
 }
+void NativeCreatureGeometry::invalidateHelpers() noexcept{
+  cachedCachePtr_=nullptr;
+  cachedCellsData_=nullptr;
+  cachedCellsSize_=0u;
+  cachedCellEpoch_=0u;
+  cachedTerrainData_=nullptr;
+  cachedTerrainSize_=0u;
+  cachedAcceptance_.reset();
+  cachedMovement_.reset();
+  cachedView_.reset();
+}
+void NativeCreatureGeometry::ensureHelpers(){
+  auto &cache=ensureCache();
+  const void *cellsData=cache.cells.data();
+  const std::size_t cellsSize=cache.cells.size();
+  const void *terrainData=profile_.terrain.data();
+  const std::size_t terrainSize=profile_.terrain.size();
+  if(cachedAcceptance_.has_value() &&
+     cachedCachePtr_==&cache &&
+     cachedCellsData_==cellsData &&
+     cachedCellsSize_==cellsSize &&
+     cachedCellEpoch_==cache.cellEpoch &&
+     cachedTerrainData_==terrainData &&
+     cachedTerrainSize_==terrainSize){
+    return;
+  }
+  const auto d=state_.world.dimensions;
+  reconstruction::CellValidityMapView v{
+      {{d.x,d.y,d.z},cache.cells.data(),cache.cells.size(),cache.rows.data(),cache.rows.size(),cache.layers.data(),cache.layers.size(),d.x*d.y,d.z},
+      profile_.terrain.data(),profile_.terrain.size()};
+  reconstruction::MovementHelpers h;
+  h.dimensions={d.x,d.y,d.z};
+  h.boundary=[this]{return profile_.boundary;};
+  h.layer_count=[d]{return d.z;};
+  reconstruction::RecordQueryHelpers q;
+  q.dimensions=h.dimensions;
+  q.boundary=h.boundary;
+  h=reconstruction::with_clearance_tests(h,v);
+  h=reconstruction::with_record_query(h,reconstruction::with_cell_support(q,v));
+  reconstruction::ValidityHelpers valid;
+  valid.dimensions=h.dimensions;
+  h=reconstruction::with_validity_test(h,reconstruction::with_cell_validity_test(valid,v));
+  h=reconstruction::with_boundary_test(h);
+  reconstruction::CreatureAcceptanceHelpers a;
+  a.dimensions=h.dimensions;
+  a.object_state=[this](unsigned token){if(!token)throw std::invalid_argument("native actor token");return actor(token-1);};
+  a=reconstruction::with_movement_test(a,h);
+  reconstruction::CellHelpers ch;
+  ch.dimensions=a.dimensions;
+  a=reconstruction::with_cell_test(a,reconstruction::with_occupancy_test(ch,v.map));
+  cachedView_=v;
+  cachedMovement_=std::move(h);
+  cachedAcceptance_=std::move(a);
+  cachedCachePtr_=&cache;
+  cachedCellsData_=cellsData;
+  cachedCellsSize_=cellsSize;
+  cachedCellEpoch_=cache.cellEpoch;
+  cachedTerrainData_=terrainData;
+  cachedTerrainSize_=terrainSize;
+}
 std::vector<model::Cell> NativeCreatureGeometry::initialStands(unsigned slot) {
   // No reservations can change during this scan. Reuse one occupancy image
   // for the same legal() and ground() predicates across the interior.
@@ -94,11 +154,11 @@ std::vector<model::Cell> NativeCreatureGeometry::initialStands(unsigned slot) {
       }
   return result;
 }
-bool NativeCreatureGeometry::cell(const model::AutonomousCreature &a,model::Cell p){(void)index(state_,p);return reconstruction::test_creature_cell(a.ai.slot+1,coordinates(p),acceptance());}
-bool NativeCreatureGeometry::legal(const model::AutonomousCreature &a,model::Cell p){auto h=movement();const auto parameters=reconstruction::creature_movement_parameters(actor(a.ai.slot));return cell(a,p)&&h.check(reconstruction::MovementCheck::check_46b0,coordinates(p),parameters);}
-bool NativeCreatureGeometry::ground(const model::AutonomousCreature &a,model::Cell p){(void)index(state_,p);return reconstruction::test_cell_support(coordinates(p),reconstruction::creature_movement_parameters(actor(a.ai.slot)),view())!=0;}
-bool NativeCreatureGeometry::move(const model::AutonomousCreature &a,model::Cell from,model::Cell to,unsigned &category){int out=int(category);const auto ok=reconstruction::accept_creature_move(a.ai.slot+1,coordinates(from),coordinates(to),false,out,acceptance());category=unsigned(out);return ok;}
-bool NativeCreatureGeometry::terrainMove(const model::AutonomousCreature &a,model::Cell from,model::Cell to,unsigned &category){int out=int(category);const auto ok=reconstruction::test_movement(coordinates(from),coordinates(to),reconstruction::creature_movement_parameters(actor(a.ai.slot)),out,-1,movement());category=unsigned(out);return ok;}
+bool NativeCreatureGeometry::cell(const model::AutonomousCreature &a,model::Cell p){(void)index(state_,p);ensureHelpers();return reconstruction::test_creature_cell(a.ai.slot+1,coordinates(p),*cachedAcceptance_);}
+bool NativeCreatureGeometry::legal(const model::AutonomousCreature &a,model::Cell p){(void)index(state_,p);ensureHelpers();const auto parameters=reconstruction::creature_movement_parameters(actor(a.ai.slot));const auto q=coordinates(p);return reconstruction::test_creature_cell(a.ai.slot+1,q,*cachedAcceptance_)&&cachedMovement_->check(reconstruction::MovementCheck::check_46b0,q,parameters);}
+bool NativeCreatureGeometry::ground(const model::AutonomousCreature &a,model::Cell p){(void)index(state_,p);ensureHelpers();return reconstruction::test_cell_support(coordinates(p),reconstruction::creature_movement_parameters(actor(a.ai.slot)),*cachedView_)!=0;}
+bool NativeCreatureGeometry::move(const model::AutonomousCreature &a,model::Cell from,model::Cell to,unsigned &category){int out=int(category);ensureHelpers();const auto ok=reconstruction::accept_creature_move(a.ai.slot+1,coordinates(from),coordinates(to),false,out,*cachedAcceptance_);category=unsigned(out);return ok;}
+bool NativeCreatureGeometry::terrainMove(const model::AutonomousCreature &a,model::Cell from,model::Cell to,unsigned &category){int out=int(category);ensureHelpers();const auto ok=reconstruction::test_movement(coordinates(from),coordinates(to),reconstruction::creature_movement_parameters(actor(a.ai.slot)),out,-1,*cachedMovement_);category=unsigned(out);return ok;}
 int NativeCreatureGeometry::height(model::Cell p,unsigned width){
 
   if(width!=2){const auto kind=state_.native.cells.at(index(state_,p)).kind;return kind?profile_.terrain.at(kind).classification_94:0;}
@@ -107,15 +167,18 @@ int NativeCreatureGeometry::height(model::Cell p,unsigned width){
   return reconstruction::large_footprint_height(kinds,[this](auto kind){return profile_.terrain.at(kind).classification_94;});
 }
 bool NativeCreatureGeometry::line(const model::AutonomousCreature &a,model::Cell from,model::Cell to){
-  auto h=movement();auto p=reconstruction::creature_movement_parameters(actor(a.ai.slot));
-  return reconstruction::test_creature_line(coordinates(from),coordinates(to),p,{h.dimensions,[h](auto x,auto y,const auto &parameters,int &category,int original){return reconstruction::test_movement(x,y,parameters,category,original,h);}});
+  ensureHelpers();
+  const auto &h=*cachedMovement_;
+  auto p=reconstruction::creature_movement_parameters(actor(a.ai.slot));
+  return reconstruction::test_creature_line(coordinates(from),coordinates(to),p,{h.dimensions,[&h](auto x,auto y,const auto &parameters,int &category,int original){return reconstruction::test_movement(x,y,parameters,category,original,h);}});
 }
 bool NativeCreatureGeometry::bresenhamPath(const model::AutonomousCreature &a,model::Cell from,model::Cell to){
   // Exact Chaos.exe 0x0050efc0 -> 0x004f61f0 (3D toroidal Bresenham path check):
   // steps tile-space 3D Bresenham (0x004df6e0 + 0x004df500) calling 0x004f3990
   // (reconstruction::test_movement) on each step.
   const auto d=state_.world.dimensions;
-  auto h=movement();
+  ensureHelpers();
+  const auto &h=*cachedMovement_;
   auto p=reconstruction::creature_movement_parameters(actor(a.ai.slot));
   p.special_state=(a.block723!=0||a.ai.behavior==14u)?1u:0u;
   return game::pe32CheckBresenhamPath3D(
@@ -143,7 +206,7 @@ void NativeCreatureGeometry::reserve(const model::AutonomousCreature &a,model::C
       slot->cellEpoch==state_.native.cellEpoch &&
       slot->dx==d.x && slot->dy==d.y && slot->dz==d.z &&
       slot->cells.size()==state_.native.cells.size();
-  if(!keepSynced)slot.reset();
+  if(!keepSynced){slot.reset();invalidateHelpers();}
   for(unsigned y=0;y<a.width;++y)for(unsigned x=0;x<a.width;++x)for(unsigned z=0;z<a.height&&p.z+int(z)<d.z;++z){
     auto q=p;q.x=(p.x+int(x))%d.x;q.y=(p.y+int(y))%d.y;q.z+=z;
     const auto idx=index(state_,q);

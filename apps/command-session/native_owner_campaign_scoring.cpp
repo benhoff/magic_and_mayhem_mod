@@ -10,6 +10,7 @@
 #include <limits>
 #include <memory>
 #include <queue>
+#include <unordered_map>
 
 namespace mnm::command_session {
 namespace {
@@ -260,26 +261,19 @@ struct SingleMemberRegionalProbe {
   int maxPathRisk = 0;
 };
 
-SingleMemberRegionalProbe probeMemberRegionalPath(
-    const Continuation &c, const NativeCreatureProfile &p, unsigned slot,
-    model::Cell destination, bool dangerPenalty, int expansionCap) {
+SingleMemberRegionalProbe probeMemberRegionalPathResolved(
+    const Continuation &c, unsigned slot,
+    const reconstruction::CreatureMovementParameters &movement, int from,
+    int to, int speed, model::Cell destination, bool dangerPenalty,
+    int expansionCap) {
   SingleMemberRegionalProbe out;
   const auto &regions = c.native.regions;
   const std::size_t count = regions.size();
-  if (count == 0u || count > 4096u)
+  if (count == 0u || count > 4096u || from < 0 || to < 0)
     return out;
   const auto &member = c.world.creatures.at(slot);
-  const auto movement = memberRegionalMovement(c, p, slot);
-  const int from =
-      (member.region >= 0 && unsigned(member.region) < count)
-          ? member.region
-          : nearestRegionForCell(c, member.ai.position, &movement);
-  const int to = nearestRegionForCell(c, destination, &movement);
-  if (from < 0 || to < 0)
-    return out;
 
   out.usedGraph = true;
-  const int speed = campaignMemberSpeed(c, p, slot);
   const auto riskAt = [&](int node) -> int {
     if (!c.native.regionalDanger || node < 0 || unsigned(node) >= count)
       return 0;
@@ -435,6 +429,28 @@ SingleMemberRegionalProbe probeMemberRegionalPath(
     out.maxPathRisk = std::max(out.startRisk, riskAt(bestNode));
   }
   return out;
+}
+
+SingleMemberRegionalProbe probeMemberRegionalPath(
+    const Continuation &c, const NativeCreatureProfile &p, unsigned slot,
+    model::Cell destination, bool dangerPenalty, int expansionCap) {
+  const auto &regions = c.native.regions;
+  const std::size_t count = regions.size();
+  if (count == 0u || count > 4096u)
+    return {};
+  const auto &member = c.world.creatures.at(slot);
+  const auto movement = memberRegionalMovement(c, p, slot);
+  const int from =
+      (member.region >= 0 && unsigned(member.region) < count)
+          ? member.region
+          : nearestRegionForCell(c, member.ai.position, &movement);
+  const int to = nearestRegionForCell(c, destination, &movement);
+  if (from < 0 || to < 0)
+    return {};
+  const int speed = campaignMemberSpeed(c, p, slot);
+  return probeMemberRegionalPathResolved(c, slot, movement, from, to, speed,
+                                         destination, dangerPenalty,
+                                         expansionCap);
 }
 
 bool hasProtectedStrategicOrderForMembers(
@@ -851,7 +867,25 @@ model::OwnerTask6ResourceActor buildNativeTaskResourceActor(
 NativeCampaignTailMetrics probeNativeCampaignTailMetrics(
     const Continuation &c, const NativeCreatureProfile &p, unsigned owner,
     const std::vector<unsigned> &members, model::Cell destination,
-    bool dangerPenalty, int expansionCap) {
+    bool dangerPenalty, int expansionCap, NativeCampaignScoreCache *cache);
+
+} // namespace mnm::command_session
+
+namespace mnm::command_session {
+namespace {
+SingleMemberRegionalProbe probeMemberRegionalPathWithCache(
+    const Continuation &c, const NativeCreatureProfile &p, unsigned slot,
+    model::Cell destination, bool dangerPenalty, int expansionCap,
+    NativeCampaignScoreCache *cache);
+const std::vector<std::pair<unsigned, model::Cell>> *
+cachedVisibleEnemiesForOwner(const Continuation &c, unsigned owner,
+                             NativeCampaignScoreCache *cache);
+} // namespace
+
+NativeCampaignTailMetrics probeNativeCampaignTailMetrics(
+    const Continuation &c, const NativeCreatureProfile &p, unsigned owner,
+    const std::vector<unsigned> &members, model::Cell destination,
+    bool dangerPenalty, int expansionCap, NativeCampaignScoreCache *cache) {
   NativeCampaignTailMetrics out;
   if (members.empty())
     return out;
@@ -882,8 +916,8 @@ NativeCampaignTailMetrics probeNativeCampaignTailMetrics(
   bool anyExhaustedUnreachable = false;
 
   for (unsigned slot : activeMembers) {
-    const auto probe = probeMemberRegionalPath(c, p, slot, destination,
-                                               dangerPenalty, expansionCap);
+    const auto probe = probeMemberRegionalPathWithCache(
+        c, p, slot, destination, dangerPenalty, expansionCap, cache);
     if (!probe.usedGraph)
       continue;
     ++probedCount;
@@ -933,19 +967,32 @@ NativeCampaignTailMetrics probeNativeCampaignTailMetrics(
   int nearestSq = 100;
   std::vector<model::Cell> nearEnemies;
   if (owner < 8u) {
-    for (const auto &other : c.world.creatures) {
-      if (!other.ai.active || !other.ai.health || other.ai.owner < 0 ||
-          other.ai.owner >= 8 ||
-          c.world.relation[owner][unsigned(other.ai.owner)] != 0 ||
-          !other.ai.visible[owner])
-        continue;
-      const int dx = other.ai.position.x - destination.x;
-      const int dy = other.ai.position.y - destination.y;
-      const int dSq = dx * dx + dy * dy;
-      if (dSq < nearestSq)
-        nearestSq = dSq;
-      if (dSq <= 196)
-        nearEnemies.push_back(other.ai.position);
+    if (const auto *vis = cachedVisibleEnemiesForOwner(c, owner, cache)) {
+      for (const auto &[slot, pos] : *vis) {
+        (void)slot;
+        const int dx = pos.x - destination.x;
+        const int dy = pos.y - destination.y;
+        const int dSq = dx * dx + dy * dy;
+        if (dSq < nearestSq)
+          nearestSq = dSq;
+        if (dSq <= 196)
+          nearEnemies.push_back(pos);
+      }
+    } else {
+      for (const auto &other : c.world.creatures) {
+        if (!other.ai.active || !other.ai.health || other.ai.owner < 0 ||
+            other.ai.owner >= 8 ||
+            c.world.relation[owner][unsigned(other.ai.owner)] != 0 ||
+            !other.ai.visible[owner])
+          continue;
+        const int dx = other.ai.position.x - destination.x;
+        const int dy = other.ai.position.y - destination.y;
+        const int dSq = dx * dx + dy * dy;
+        if (dSq < nearestSq)
+          nearestSq = dSq;
+        if (dSq <= 196)
+          nearEnemies.push_back(other.ai.position);
+      }
     }
   }
   out.nearestObsRadius = int(std::sqrt(double(nearestSq)));
@@ -1029,6 +1076,96 @@ std::array<int, 67> buildNativeCampaignFeaturePrefix(
 struct NativeCampaignScoreCache::Impl {
   bool hasWorld = false;
   model::OwnerTask6FeatureWorld world;
+
+  bool hasVisibleEnemies = false;
+  unsigned visibleEnemiesOwner = 0u;
+  std::vector<std::pair<unsigned, model::Cell>> visibleEnemies;
+
+  struct CachedMemberRegionalInfo {
+    unsigned slot = 0u;
+    int fromRegion = -1;
+    int speed = 1;
+    reconstruction::CreatureMovementParameters movement{};
+  };
+  std::vector<CachedMemberRegionalInfo> memberRegionalInfo;
+  std::unordered_map<std::uint64_t, SingleMemberRegionalProbe> regionalProbeCache;
+
+  struct ScoreResultEntry {
+    unsigned kind = 0u;
+    unsigned owner = 0u;
+    int wzdPercent = 0;
+    std::vector<unsigned> members;
+    std::vector<unsigned> enemies;
+    std::vector<std::int32_t> tailFeatures;
+    std::optional<float> value;
+  };
+  std::unordered_map<std::uint64_t, std::vector<ScoreResultEntry>> scoreResultCache;
+
+  static std::uint64_t hashScoreKey(unsigned kind, unsigned owner,
+                                    int wzdPercent,
+                                    const std::vector<unsigned> &members,
+                                    const std::vector<unsigned> &enemies,
+                                    const std::vector<std::int32_t> &tail) noexcept {
+    std::uint64_t h = 14695981039346656037ull;
+    auto mix = [&](std::uint64_t v) noexcept {
+      h ^= v;
+      h *= 1099511628211ull;
+    };
+    mix(kind);
+    mix(owner);
+    mix(std::uint64_t(std::uint32_t(wzdPercent)));
+    mix(members.size());
+    for (unsigned m : members)
+      mix(m);
+    mix(enemies.size());
+    for (unsigned e : enemies)
+      mix(e);
+    mix(tail.size());
+    for (std::int32_t t : tail)
+      mix(std::uint64_t(std::uint32_t(t)));
+    return h;
+  }
+
+  const std::vector<std::pair<unsigned, model::Cell>> &
+  getVisibleEnemies(const Continuation &c, unsigned owner) {
+    if (!hasVisibleEnemies || visibleEnemiesOwner != owner) {
+      visibleEnemies.clear();
+      visibleEnemiesOwner = owner;
+      hasVisibleEnemies = true;
+      if (owner < 8u) {
+        for (const auto &other : c.world.creatures) {
+          if (!other.ai.active || !other.ai.health || other.ai.owner < 0 ||
+              other.ai.owner >= 8 ||
+              c.world.relation[owner][unsigned(other.ai.owner)] != 0 ||
+              !other.ai.visible[owner])
+            continue;
+          visibleEnemies.emplace_back(other.ai.slot, other.ai.position);
+        }
+      }
+    }
+    return visibleEnemies;
+  }
+
+  const CachedMemberRegionalInfo &getMemberRegionalInfo(
+      const Continuation &c, const NativeCreatureProfile &p, unsigned slot) {
+    for (const auto &info : memberRegionalInfo) {
+      if (info.slot == slot)
+        return info;
+    }
+    const auto &regions = c.native.regions;
+    const std::size_t count = regions.size();
+    const auto &member = c.world.creatures.at(slot);
+    CachedMemberRegionalInfo info;
+    info.slot = slot;
+    info.movement = memberRegionalMovement(c, p, slot);
+    info.fromRegion =
+        (member.region >= 0 && unsigned(member.region) < count)
+            ? member.region
+            : nearestRegionForCell(c, member.ai.position, &info.movement);
+    info.speed = campaignMemberSpeed(c, p, slot);
+    memberRegionalInfo.push_back(info);
+    return memberRegionalInfo.back();
+  }
 
   struct SidePrecomputed {
     std::uint32_t baseResources = 0;
@@ -1289,6 +1426,58 @@ NativeCampaignScoreCache::NativeCampaignScoreCache(
 NativeCampaignScoreCache &NativeCampaignScoreCache::operator=(
     NativeCampaignScoreCache &&) noexcept = default;
 
+namespace {
+SingleMemberRegionalProbe probeMemberRegionalPathWithCache(
+    const Continuation &c, const NativeCreatureProfile &p, unsigned slot,
+    model::Cell destination, bool dangerPenalty, int expansionCap,
+    NativeCampaignScoreCache *cache) {
+  if (!cache)
+    return probeMemberRegionalPath(c, p, slot, destination, dangerPenalty,
+                                   expansionCap);
+  const auto &regions = c.native.regions;
+  const std::size_t count = regions.size();
+  if (count == 0u || count > 4096u)
+    return {};
+  if (!cache->impl)
+    cache->impl = std::make_unique<NativeCampaignScoreCache::Impl>();
+  auto &impl = *cache->impl;
+  const auto &info = impl.getMemberRegionalInfo(c, p, slot);
+  const int from = info.fromRegion;
+  const int to = nearestRegionForCell(c, destination, &info.movement);
+  if (from < 0 || to < 0)
+    return {};
+  if (from == to) {
+    return probeMemberRegionalPathResolved(c, slot, info.movement, from, to,
+                                           info.speed, destination,
+                                           dangerPenalty, expansionCap);
+  }
+  const std::uint64_t key =
+      (std::uint64_t(slot & 0xFFFFu) << 48) |
+      (std::uint64_t(std::uint16_t(to)) << 32) |
+      (std::uint64_t(dangerPenalty ? 1u : 0u) << 31) |
+      std::uint64_t(std::uint32_t(expansionCap) & 0x7FFFFFFFu);
+  if (const auto it = impl.regionalProbeCache.find(key);
+      it != impl.regionalProbeCache.end()) {
+    return it->second;
+  }
+  const auto probe = probeMemberRegionalPathResolved(
+      c, slot, info.movement, from, to, info.speed, destination, dangerPenalty,
+      expansionCap);
+  impl.regionalProbeCache.emplace(key, probe);
+  return probe;
+}
+
+const std::vector<std::pair<unsigned, model::Cell>> *
+cachedVisibleEnemiesForOwner(const Continuation &c, unsigned owner,
+                             NativeCampaignScoreCache *cache) {
+  if (!cache)
+    return nullptr;
+  if (!cache->impl)
+    cache->impl = std::make_unique<NativeCampaignScoreCache::Impl>();
+  return &cache->impl->getVisibleEnemies(c, owner);
+}
+} // namespace
+
 std::optional<float> scoreNativeCampaignTask(
     const Continuation &c, const NativeCreatureProfile &p, unsigned kind,
     unsigned owner, const std::vector<unsigned> &members,
@@ -1320,24 +1509,49 @@ std::optional<float> scoreNativeCampaignTask(
     return std::nullopt;
   std::vector<unsigned> enemySlots = contextEnemySlots;
   if (enemySlots.empty() && owner < 8u) {
-    for (const auto &other : c.world.creatures) {
-      if (!other.ai.active || !other.ai.health || other.ai.owner < 0 ||
-          other.ai.owner >= 8 ||
-          c.world.relation[owner][unsigned(other.ai.owner)] != 0 ||
-          !other.ai.visible[owner])
-        continue;
-      if (chebyshevDistance(other.ai.position, destination) <= 14u) {
-        enemySlots.push_back(other.ai.slot);
-        if (enemySlots.size() >= 16u)
-          break;
+    if (const auto *vis = cachedVisibleEnemiesForOwner(c, owner, cache)) {
+      for (const auto &[slot, pos] : *vis) {
+        if (chebyshevDistance(pos, destination) <= 14u) {
+          enemySlots.push_back(slot);
+          if (enemySlots.size() >= 16u)
+            break;
+        }
+      }
+    } else {
+      for (const auto &other : c.world.creatures) {
+        if (!other.ai.active || !other.ai.health || other.ai.owner < 0 ||
+            other.ai.owner >= 8 ||
+            c.world.relation[owner][unsigned(other.ai.owner)] != 0 ||
+            !other.ai.visible[owner])
+          continue;
+        if (chebyshevDistance(other.ai.position, destination) <= 14u) {
+          enemySlots.push_back(other.ai.slot);
+          if (enemySlots.size() >= 16u)
+            break;
+        }
+      }
+    }
+  }
+  std::uint64_t scoreKey = 0u;
+  if (cache) {
+    if (!cache->impl)
+      cache->impl = std::make_unique<NativeCampaignScoreCache::Impl>();
+    scoreKey = NativeCampaignScoreCache::Impl::hashScoreKey(
+        kind, owner, wzdPercent, members, enemySlots, tailFeatures);
+    if (const auto sit = cache->impl->scoreResultCache.find(scoreKey);
+        sit != cache->impl->scoreResultCache.end()) {
+      for (const auto &entry : sit->second) {
+        if (entry.kind == kind && entry.owner == owner &&
+            entry.wzdPercent == wzdPercent && entry.members == members &&
+            entry.enemies == enemySlots && entry.tailFeatures == tailFeatures) {
+          return entry.value;
+        }
       }
     }
   }
   const int lifetime = campaignTaskLifetime(kind, tailFeatures);
   std::array<int, 67> prefix{};
   if (cache) {
-    if (!cache->impl)
-      cache->impl = std::make_unique<NativeCampaignScoreCache::Impl>();
     prefix = cache->impl->buildPrefix(c, p, owner, members, lifetime, enemySlots);
   } else {
     prefix = buildNativeCampaignFeaturePrefix(
@@ -1369,8 +1583,14 @@ std::optional<float> scoreNativeCampaignTask(
       }
     }
   }
-  return model::ownerTaskValue(effective, {1.0f, 0.0f, 1.0f},
-                               std::clamp(wzdPercent, 0, 10000));
+  const std::optional<float> result = model::ownerTaskValue(
+      effective, {1.0f, 0.0f, 1.0f}, std::clamp(wzdPercent, 0, 10000));
+  if (cache) {
+    cache->impl->scoreResultCache[scoreKey].push_back(
+        {kind, owner, wzdPercent, members, std::move(enemySlots), tailFeatures,
+         result});
+  }
+  return result;
 }
 
 } // namespace mnm::command_session

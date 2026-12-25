@@ -373,7 +373,7 @@ void evaluateEnemyProjectiles(WizardTacticalContext &ctx, unsigned eid) {
               : 4u;
       const std::int32_t falloff =
           std::max<std::int32_t>(1, baseDmg / std::int32_t(std::max(1u, sfRad)));
-      const auto wave = propagateNativeBlastWave(
+      const auto wave = propagateNativeBlastWaveCached(
           c, ctx.profile, e.ai.position, baseDmg, falloff, false);
       const auto dims = c.world.dimensions;
       auto waveDmgAt = [&](m::Cell pos) -> std::int32_t {
@@ -502,7 +502,7 @@ void evaluateEnemyAreaAndTerrainSpells(WizardTacticalContext &ctx, unsigned eid)
               ? s.spellMeta[34u].damage
               : 80;
       const auto wave =
-          propagateNativeBlastWave(c, ctx.profile, aoeAim, mDmg, 10, false);
+          propagateNativeBlastWaveCached(c, ctx.profile, aoeAim, mDmg, 10, false);
       affEnemies = ctx.collectBlastExposedMetrics(ctx.enemies, aoeAim, rad, wave);
       affAllies = ctx.collectBlastExposedMetrics(ctx.allies, aoeAim, rad, wave);
     } else if (aoeSpell == 88u) {

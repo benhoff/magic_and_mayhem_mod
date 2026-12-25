@@ -2,10 +2,96 @@
 #include "../../reconstruction/creature-ai/owner_campaign_summon_score.hpp"
 #include "../../reconstruction/creature-ai/regional_danger.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstring>
+#include <limits>
 
 namespace mnm::encounter::strategic_detail {
 namespace {
+
+struct CachedBlastTerrainTables {
+  const void *terrainData = nullptr;
+  std::size_t terrainSize = 0u;
+  std::uint64_t fingerprint = 0u;
+  std::uint64_t age = 0u;
+  std::vector<game::Pe32BlastTerrainAtten> atten;
+  std::vector<game::Pe32BlastTerrainRecord> rec;
+};
+
+template <class TerrainVec>
+std::uint64_t blastTerrainFingerprint(const TerrainVec &terrain) noexcept {
+  std::uint64_t h = 14695981039346656037ull;
+  auto mix = [&](std::uint64_t v) noexcept {
+    h ^= v;
+    h *= 1099511628211ull;
+  };
+  const std::size_t n = terrain.size();
+  mix(n);
+  mix(reinterpret_cast<std::uintptr_t>(terrain.data()));
+  if (n == 0u)
+    return h;
+  auto mixRecord = [&](std::size_t idx) noexcept {
+    const auto &t = terrain[idx];
+    for (std::size_t w = 0u; w < 4u; ++w) {
+      std::uint64_t word = 0u;
+      std::memcpy(&word, t.unknown_00.data() + w * 8u, sizeof(word));
+      mix(word);
+    }
+    const auto rec = game::pe32DecodeBlastTerrainRecord(&t);
+    mix(rec.blastResistance);
+    mix(rec.destroyedMorphKind);
+  };
+  if (n <= 64u) {
+    for (std::size_t i = 0u; i < n; ++i)
+      mixRecord(i);
+  } else {
+    const std::size_t stride = std::max<std::size_t>(1u, n / 64u);
+    for (std::size_t i = 0u; i < n; i += stride)
+      mixRecord(i);
+    mixRecord(n - 1u);
+  }
+  return h;
+}
+
+const CachedBlastTerrainTables &cachedBlastTerrainTables(const Profile &profile) {
+  constexpr std::size_t kSlots = 4u;
+  thread_local std::array<CachedBlastTerrainTables, kSlots> cache{};
+  thread_local std::uint64_t clock = 0u;
+
+  const auto &terrain = profile.native.terrain;
+  const void *data = terrain.data();
+  const std::size_t count = terrain.size();
+  const std::uint64_t fp = blastTerrainFingerprint(terrain);
+
+  std::size_t victim = 0u;
+  std::uint64_t oldest = std::numeric_limits<std::uint64_t>::max();
+  for (std::size_t i = 0u; i < kSlots; ++i) {
+    if (cache[i].terrainData == data && cache[i].terrainSize == count &&
+        cache[i].fingerprint == fp) {
+      cache[i].age = ++clock;
+      return cache[i];
+    }
+    if (cache[i].age < oldest) {
+      oldest = cache[i].age;
+      victim = i;
+    }
+  }
+
+  auto &slot = cache[victim];
+  slot.terrainData = data;
+  slot.terrainSize = count;
+  slot.fingerprint = fp;
+  slot.age = ++clock;
+  slot.atten.resize(count);
+  slot.rec.resize(count);
+  for (std::size_t i = 0u; i < count; ++i) {
+    slot.atten[i] =
+        game::pe32ComputeBlastTerrainAtten(terrain[i].unknown_00.data());
+    slot.rec[i] = game::pe32DecodeBlastTerrainRecord(&terrain[i]);
+  }
+  return slot;
+}
 
 std::uint32_t buildUndeadSpeciesMask(const Profile &profile) {
   std::uint32_t mask = 0u;
@@ -147,6 +233,36 @@ buildHostileEnemySpells(const cs::Continuation &c,
 }
 
 } // namespace
+
+game::Pe32BlastWaveGrid propagateNativeBlastWaveCached(
+    const cs::Continuation &c, const Profile &profile, m::Cell center,
+    int initialPower, int falloffPerTile, bool ignoreResistance) {
+  const auto dims = c.world.dimensions;
+  const auto &tables = cachedBlastTerrainTables(profile);
+  const std::size_t tCount = tables.atten.size();
+  const auto query = [&](std::int32_t wx, std::int32_t wy,
+                         std::int32_t wz) -> game::Pe32BlastCellInfo {
+    game::Pe32BlastCellInfo info;
+    if (wx < 0 || wx >= dims.x || wy < 0 || wy >= dims.y || wz < 0 || wz >= dims.z)
+      return info;
+    const std::size_t idx =
+        (std::size_t(wz) * std::size_t(dims.y) + std::size_t(wy)) * std::size_t(dims.x) +
+        std::size_t(wx);
+    if (idx >= c.native.cells.size())
+      return info;
+    const auto &cell = c.native.cells[idx];
+    info.blockedFlag0x40 = (cell.flags & 0x4000u) != 0u;
+    if (cell.kind < tCount) {
+      info.atten = tables.atten[cell.kind];
+      info.blastResistance = tables.rec[cell.kind].blastResistance;
+      info.destroyedTileId = tables.rec[cell.kind].destroyedMorphKind;
+    }
+    return info;
+  };
+  return game::pe32PropagateBlastWave(
+      {center.x, center.y, center.z}, initialPower, falloffPerTile,
+      ignoreResistance, dims.x, dims.y, dims.z, query);
+}
 
 WizardTacticalContext::WizardTacticalContext(
     const cs::Continuation &cIn, const Profile &profileIn,
@@ -421,6 +537,15 @@ ResolvedStand WizardTacticalContext::resolveSpellStand(
   };
   auto expandNeighbors = [&](game::Pe32AiGridCell from,
                              std::vector<game::Pe32AiStandNeighbor> &out) {
+    const std::uint64_t key =
+        (std::uint64_t(std::uint16_t(from.z)) << 32) |
+        (std::uint64_t(std::uint16_t(from.y)) << 16) |
+        std::uint64_t(std::uint16_t(from.x));
+    if (const auto it = standNeighborCache.find(key);
+        it != standNeighborCache.end()) {
+      out = it->second;
+      return;
+    }
     constexpr int kDirs[8][3] = {
         {0, -1, 10}, {1, 0, 10}, {0, 1, 10}, {-1, 0, 10},
         {1, -1, 14}, {1, 1, 14}, {-1, 1, 14}, {-1, -1, 14}};
@@ -442,6 +567,7 @@ ResolvedStand WizardTacticalContext::resolveSpellStand(
         }
       }
     }
+    standNeighborCache.emplace(key, out);
   };
 
   // Exact Chaos.exe 0x0042ed60 (1-2KB #43 G01/G03/G04/G05/G07):

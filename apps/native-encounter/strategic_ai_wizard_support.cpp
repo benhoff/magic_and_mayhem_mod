@@ -748,7 +748,17 @@ void evaluateWizardSacrificeSpells(WizardTacticalContext &ctx) {
         const auto &a = c.world.creatures[aid];
         if (m::isWizardKind(a.ai.kind) || a.ai.owner != ctx.owner)
           continue;
-        const auto wave = propagateNativeBlastWave(
+        bool anyEnemyInBlastRadius = false;
+        for (unsigned eid : ctx.enemies) {
+          if (withinRadius(c.world.creatures[eid].ai.position, a.ai.position,
+                           blastRad)) {
+            anyEnemyInBlastRadius = true;
+            break;
+          }
+        }
+        if (!anyEnemyInBlastRadius)
+          continue;
+        const auto wave = propagateNativeBlastWaveCached(
             c, ctx.profile, a.ai.position, baseDmg, 10, false);
         const auto colEnemies =
             ctx.collectBlastExposedMetrics(ctx.enemies, a.ai.position, blastRad, wave);

@@ -1,7 +1,9 @@
 #include "strategic_ai_internal.hpp"
 #include "../../reconstruction/creature-ai/owner_campaign_summon_score.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <limits>
 
 namespace mnm::encounter::strategic_detail {
 namespace {
@@ -198,12 +200,66 @@ void evaluateWizardSummonSpells(WizardTacticalContext &ctx) {
         return info.tileId != 0u &&
                (info.flagsB0 & game::kPe32TerrainFlagGraveyard) != 0u;
       };
-      const auto graveCache = game::pe32AiBuildGraveyardCache(
-          {dims.x, dims.y, dims.z}, isGraveyardTile);
+      std::vector<game::Pe32AiGridCell> localGraveCache;
+      const std::vector<game::Pe32AiGridCell> *graveCachePtr = nullptr;
+      if (c.native.cells.size() > 4096u) {
+        struct GraveCacheSlot {
+          const void *cellsData = nullptr;
+          std::size_t cellsSize = 0u;
+          int dx = 0, dy = 0, dz = 0;
+          std::uint64_t cellEpoch = 0u;
+          const void *terrainData = nullptr;
+          std::size_t terrainSize = 0u;
+          std::uint64_t age = 0u;
+          std::vector<game::Pe32AiGridCell> cells;
+        };
+        thread_local std::array<GraveCacheSlot, 2> graveSlots{};
+        thread_local std::uint64_t graveClock = 0u;
+        const void *cellsData = c.native.cells.data();
+        const std::size_t cellsSize = c.native.cells.size();
+        const void *terrainData = ctx.profile.native.terrain.data();
+        const std::size_t terrainSize = ctx.profile.native.terrain.size();
+        std::size_t victim = 0u;
+        std::uint64_t oldest = std::numeric_limits<std::uint64_t>::max();
+        for (std::size_t gi = 0u; gi < graveSlots.size(); ++gi) {
+          auto &gs = graveSlots[gi];
+          if (gs.cellsData == cellsData && gs.cellsSize == cellsSize &&
+              gs.dx == dims.x && gs.dy == dims.y && gs.dz == dims.z &&
+              gs.cellEpoch == c.native.cellEpoch &&
+              gs.terrainData == terrainData && gs.terrainSize == terrainSize) {
+            gs.age = ++graveClock;
+            graveCachePtr = &gs.cells;
+            break;
+          }
+          if (gs.age < oldest) {
+            oldest = gs.age;
+            victim = gi;
+          }
+        }
+        if (!graveCachePtr) {
+          auto &gs = graveSlots[victim];
+          gs.cellsData = cellsData;
+          gs.cellsSize = cellsSize;
+          gs.dx = dims.x;
+          gs.dy = dims.y;
+          gs.dz = dims.z;
+          gs.cellEpoch = c.native.cellEpoch;
+          gs.terrainData = terrainData;
+          gs.terrainSize = terrainSize;
+          gs.age = ++graveClock;
+          gs.cells = game::pe32AiBuildGraveyardCache({dims.x, dims.y, dims.z},
+                                                    isGraveyardTile);
+          graveCachePtr = &gs.cells;
+        }
+      } else {
+        localGraveCache = game::pe32AiBuildGraveyardCache(
+            {dims.x, dims.y, dims.z}, isGraveyardTile);
+        graveCachePtr = &localGraveCache;
+      }
       game::Pe32AiGridCell nearestGrave{};
       const int graveSearchRange = std::max(1, int(rdRange / 2u));
       if (game::pe32AiHasGraveyardInRange(
-              graveCache,
+              *graveCachePtr,
               {wizard.ai.position.x, wizard.ai.position.y, wizard.ai.position.z},
               graveSearchRange, {dims.x, dims.y, dims.z}, wrapToroidal,
               isGraveyardTile, &nearestGrave)) {
