@@ -6,9 +6,9 @@
 namespace mnm::reconstruction::combat {
 void validateOwnerPlannerActor(const OwnerPlannerActor &a) {
   for (int v : a.combatValue)
-    if (v < 0 || v > 1000000)
+    if (v < 0 || v > 100000000)
       throw std::invalid_argument("owner task value domain");
-  if (a.danger < 0 || a.danger > 1000000)
+  if (a.danger < 0 || a.danger > 100000000)
     throw std::invalid_argument("owner task danger domain");
   for (int v : {a.speed, a.power, a.bravery, a.defense5c5, a.factor5a9,
                 a.factor5ad, a.motionB63})
@@ -85,7 +85,7 @@ std::vector<int> hostileTaskCandidateFeatures(const OwnerPlannerActor &a,
   if (radius < 0 || radius > 1000000)
     throw std::invalid_argument("owner task uncertainty");
   for (int value : path)
-    if (value < 0 || value > 1000000)
+    if (value < 0 || value > 100000000)
       throw std::invalid_argument("owner task path feature");
   const auto prefix = hostileTaskFeatures(a, b, d);
   std::vector<int> out(prefix.begin(), prefix.end());

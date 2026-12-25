@@ -52,9 +52,10 @@ void addOwnerTaskPath(OwnerTaskPathTotals &s, int cost, int speed,
                       int auxiliary, int danger, int risk) {
   const int travel = ownerTaskTravelTime(cost, speed);
   if (cost < 0 || travel == INT_MAX || auxiliary < 0 || danger < 0 ||
-      risk < 0 || auxiliary > 1000000 || danger > 1000000 || risk > 1000000 ||
-      s.travel < 0 || s.auxiliary < 0 || s.danger < 0 || s.risk < 0 ||
-      s.auxiliary > 8000000 - auxiliary || s.danger > 8000000 - danger)
+      risk < 0 || auxiliary > 100000000 || danger > 100000000 ||
+      risk > 100000000 || s.travel < 0 || s.auxiliary < 0 || s.danger < 0 ||
+      s.risk < 0 || s.auxiliary > INT_MAX - auxiliary ||
+      s.danger > INT_MAX - danger)
     throw std::invalid_argument("owner member path accumulation domain");
   s.travel = std::max(s.travel, travel);
   s.auxiliary += auxiliary;

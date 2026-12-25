@@ -676,7 +676,7 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
         [&](game::Pe32IntVec3 a, game::Pe32IntVec3 b) {
           return geometry.line(*at, {a.x, a.y, a.z}, {b.x, b.y, b.z});
         });
-    if (placed.found)
+    if (placed.found && !placed.usedOccupiedFallback)
       point = m::Cell{placed.cell.x, placed.cell.y, placed.cell.z};
   }
   if (!point && (!s.economy.originalRules || spell == 86u))
@@ -744,8 +744,7 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
     at->block7c = 1u;
   }
   at->ai.active = true;
-  if (!isWizardClone)
-    s.usedSummonSlots.at(slot) = 1;
+  s.usedSummonSlots.at(slot) = isWizardClone ? 0u : 1u;
   if (!c.native.pe32PhaseSlots.empty() && slot < c.native.pe32PhaseSlots.size() &&
       c.native.pe32PhaseSlots[slot] == UINT32_MAX) {
     c.native.pe32PhaseSlots[slot] = c.native.nextPe32PhaseSlot++;

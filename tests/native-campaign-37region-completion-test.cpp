@@ -342,7 +342,8 @@ struct RegionRunResult {
 RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
                                      const RegionSpec &spec,
                                      std::uint32_t maxTicks,
-                                     bool verbose) {
+                                     bool verbose,
+                                     std::optional<std::int32_t> difficultyOverride = std::nullopt) {
   const auto wallStart = std::chrono::steady_clock::now();
   RegionRunResult res;
   res.spec = spec;
@@ -351,7 +352,7 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
   enc::InstalledMissionLoadOptions opts;
   opts.realm = spec.realm;
   opts.regionId = spec.regionId;
-  opts.difficulty = isTutorial ? 0 : 1;
+  opts.difficulty = difficultyOverride.value_or(isTutorial ? 0 : 1);
   opts.seed = 17u + static_cast<unsigned>(spec.regionId);
   opts.regionSeed = 17u + static_cast<unsigned>(spec.regionId);
   opts.autoCompleteDialogue = false;
@@ -1663,6 +1664,7 @@ int main(int argc, char **argv) {
   const fs::path installRoot(argv[1]);
   std::string realmFilter;
   std::optional<std::int32_t> regionFilter;
+  std::optional<std::int32_t> difficultyOverride;
   std::uint32_t maxTicks = 5000u;
   bool verbose = true;
   bool noCatch = false;
@@ -1674,6 +1676,8 @@ int main(int argc, char **argv) {
       realmFilter = argv[++i];
     else if (arg == "--region" && i + 1 < argc)
       regionFilter = std::stoi(argv[++i]);
+    else if (arg == "--difficulty" && i + 1 < argc)
+      difficultyOverride = std::clamp(std::stoi(argv[++i]), 0, 3);
     else if (arg == "--ticks" && i + 1 < argc)
       maxTicks = static_cast<std::uint32_t>(std::stoul(argv[++i]));
     else if (arg == "--quiet")
@@ -1726,7 +1730,7 @@ int main(int argc, char **argv) {
   double totalMs = 0.0;
   for (const auto &s : specs) {
     auto runOne = [&]() {
-      const auto r = runLiveCompletionBot(installRoot, s, maxTicks, verbose);
+      const auto r = runLiveCompletionBot(installRoot, s, maxTicks, verbose, difficultyOverride);
       totalMs += r.wallMs;
       if (r.victory) {
         ++passed;

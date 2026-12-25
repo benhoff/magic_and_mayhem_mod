@@ -5,6 +5,8 @@
 #include "../apps/command-session/native_owner_sources.hpp"
 #include "../game/persistence/snapshot.hpp"
 #include "../game/simulation/pe32_spell_handlers.hpp"
+#include "../reconstruction/creature-ai/owner_planner_features.hpp"
+#include "../reconstruction/creature-ai/owner_task_probe.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -5626,6 +5628,215 @@ void testCheckpointFidelityV38AndV5(const std::filesystem::path &installRoot) {
   }
 }
 
+void testAll37All4DifficultySweepFixes(const std::filesystem::path &installRoot) {
+  // (1) High-HP boss valuation & path danger domain (Greek R7 D2 12,500 HP boss:
+  //     combatValue[5] = 1,036,867 > legacy 1,000,000 ceiling).
+  {
+    mnm::reconstruction::combat::OwnerPlannerActor boss{};
+    boss.position = {10, 10, 4};
+    boss.speed = 400;
+    boss.combatValue = {187500, 187500, 187500, 187500, 75000, 1036867};
+    boss.danger = 2500000;
+    mnm::reconstruction::combat::validateOwnerPlannerActor(boss);
+    const auto feats = mnm::reconstruction::combat::hostileTaskCandidateFeatures(
+        boss, boss, {64, 64, 16}, 64, {20, 2500000, 2500000}, false);
+    require(feats.size() == 72u, "high-HP boss candidate feature vector size");
+
+    mnm::reconstruction::combat::OwnerTaskPathTotals totals{};
+    mnm::reconstruction::combat::addOwnerTaskPath(totals, 400, 300, 0, 2500000, 2500000);
+    require(totals.danger == 2500000 && totals.risk == 2500000,
+            "high-danger boss path accumulation must accept >1M regional danger");
+
+    bool negativeRejected = false;
+    try {
+      auto bad = boss;
+      bad.combatValue[5] = -1;
+      mnm::reconstruction::combat::validateOwnerPlannerActor(bad);
+    } catch (const std::invalid_argument &) {
+      negativeRejected = true;
+    }
+    require(negativeRejected, "negative combatValue must remain rejected");
+  }
+
+  // (2) Spell 86 (Illusion) cloning a Wizard into a previously-used dynamic summon pool
+  //     slot (Medieval R9/R11/R12/R14): Runtime::project must publish the reborn generation
+  //     even when worldSummonGenerations[slot] is cleared to 0 for the wizard clone,
+  //     usedSummonSlots[slot] must also clear to 0, and cold MNMMIS01 reload must pass
+  //     validateNativeWizardConfiguration and continue bit-exact.
+  {
+    mnm::encounter::InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 0;
+    opts.seed = 97u;
+    opts.stitchFullRegion = false;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.startingMana = 500u;
+    opts.extraSpells = {10u, 86u};
+    opts.scriptOverrideText =
+        "[EVENT_1]\r\nValid = True\r\nEventType = EXPERIENCE\r\nTimeElapsed = 9999\r\nExperiencePoints = 10\r\n";
+    auto loaded = mnm::encounter::loadInstalledCampaignMission(installRoot, opts);
+    auto sess = loaded.start(opts.seed);
+    sess.step();
+
+    // Step A: Summon a Brownie (spell 10) into a dynamic pool slot so usedSummonSlots[S] == 1.
+    const auto p0 = sess.continuation().world.creatures[0].ai.position;
+    {
+      mnm::game::CreatureIntent cast10;
+      cast10.actor = mnm::game::Handle{0u, sess.continuation().generations.at(0)};
+      cast10.kind = mnm::game::CreatureOrderKind::cast;
+      cast10.spell = 10u;
+      cast10.position = {p0.x, p0.y, p0.z};
+      sess.command(cast10);
+    }
+    unsigned reusedSlot = UINT32_MAX;
+    for (int t = 0; t < 40 && reusedSlot == UINT32_MAX; ++t) {
+      sess.step();
+      const auto &c = sess.continuation();
+      for (unsigned s = 2u; s < c.world.creatures.size(); ++s) {
+        if (c.world.creatures[s].ai.active && c.world.creatures[s].ai.health > 0u &&
+            c.native.wizards && c.native.wizards->usedSummonSlots.at(s) != 0u) {
+          reusedSlot = s;
+          break;
+        }
+      }
+    }
+    require(reusedSlot != UINT32_MAX, "spell 10 must populate a dynamic summon pool slot");
+    const unsigned genBeforeReuse = sess.continuation().generations.at(reusedSlot);
+
+    // Step B: Kill that summon cleanly and wait for its cast delivery effect to clear so
+    //         slot `reusedSlot` is the first available pool slot with usedSummonSlots == 1.
+    {
+      auto cp = sess.exportCheckpoint();
+      auto c = mnm::command_session::decode(cp.simulationState.systems);
+      auto &victim = c.world.creatures.at(reusedSlot);
+      mnm::command_session::NativeCreatureGeometry geom(c, sess.profile().native);
+      geom.reserve(victim, victim.ai.position, false);
+      victim.ai.active = false;
+      victim.ai.health = 0u;
+      cp.simulationState.systems = mnm::command_session::encode(c);
+      sess = loaded.resume(mnm::encounter::encodeMissionCheckpoint(cp));
+    }
+    for (int t = 0; t < 20; ++t) {
+      sess.step();
+      if (mnm::command_session::nativeWorldSummonAvailable(sess.continuation(), reusedSlot))
+        break;
+    }
+    require(mnm::command_session::nativeWorldSummonAvailable(sess.continuation(), reusedSlot),
+            "dead summon slot must become reusable");
+
+    // Step C: Cast Spell 86 (Illusion) targeting Wizard 0 -> must reuse `reusedSlot`
+    //         without throwing "native command publication identity differs".
+    {
+      const auto wizPos = sess.continuation().world.creatures[0].ai.position;
+      mnm::game::CreatureIntent cast86;
+      cast86.actor = mnm::game::Handle{0u, sess.continuation().generations.at(0)};
+      cast86.kind = mnm::game::CreatureOrderKind::cast;
+      cast86.spell = 86u;
+      cast86.target = cast86.actor;
+      cast86.position = {wizPos.x, wizPos.y, wizPos.z};
+      sess.command(cast86);
+    }
+    bool foundWizardIllusion = false;
+    for (int t = 0; t < 40 && !foundWizardIllusion; ++t) {
+      sess.step();
+      const auto &c = sess.continuation();
+      const auto &clone = c.world.creatures.at(reusedSlot);
+      if (clone.ai.active && clone.ai.kind == 0u && clone.block7c != 0u) {
+        foundWizardIllusion = true;
+        require(c.generations.at(reusedSlot) == genBeforeReuse + 1u,
+                "reused wizard-clone slot must increment generation");
+        require(c.native.worldSummonGenerations &&
+                    c.native.worldSummonGenerations->at(reusedSlot) == 0u,
+                "wizard clone must clear worldSummonGenerations[slot] to 0");
+        require(c.native.wizards && c.native.wizards->usedSummonSlots.at(reusedSlot) == 0u,
+                "wizard clone must clear usedSummonSlots[slot] to 0 for reload validation");
+      }
+    }
+    require(foundWizardIllusion, "Spell 86 Illusion must spawn a wizard clone into reused slot");
+
+    // Step D: Cold MNMMIS01 checkpoint reload must pass validateNativeWizardConfiguration
+    //         and step cleanly with matching wizard-clone state.
+    const auto cpBytes = sess.exportCheckpointBytes();
+    auto resumed = loaded.resume(cpBytes);
+    for (int t = 0; t < 5; ++t) {
+      sess.step();
+      resumed.step();
+    }
+    require(sess.continuation().world.creatures.at(reusedSlot).ai.health ==
+                resumed.continuation().world.creatures.at(reusedSlot).ai.health &&
+            sess.continuation().generations.at(reusedSlot) ==
+                resumed.continuation().generations.at(reusedSlot),
+            "wizard Illusion clone must reload and continue bit-exact across MNMMIS01");
+  }
+
+  // (3) Special summon (Spell 86 Illusion) must NOT call geometry.reserve() on an occupied
+  //     fallback cell returned by pe32FindNearestValidPlacement when all cells in r=0..5
+  //     are occupied (Medieval R14 occupancy reservation conflict).
+  {
+    mnm::encounter::InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 0;
+    opts.seed = 98u;
+    opts.stitchFullRegion = false;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.startingMana = 300u;
+    opts.extraSpells = {86u};
+    opts.scriptOverrideText =
+        "[EVENT_1]\r\nValid = True\r\nEventType = EXPERIENCE\r\nTimeElapsed = 9999\r\nExperiencePoints = 10\r\n";
+    auto loaded = mnm::encounter::loadInstalledCampaignMission(installRoot, opts);
+    auto sess = loaded.start(opts.seed);
+    sess.step();
+
+    // Cast Spell 86 (Illusion) first so its cast-delivery effect is in flight, then mark
+    // every cell in a 13x13x5 volume around Cornelius as occupied by an unrelated slot
+    // so both pe32FindNearestValidPlacement (occupied fallback) and findLegalStandNear
+    // (r<=6) find zero unoccupied cells when the delivery resolves.
+    const auto wizPos = sess.continuation().world.creatures[0].ai.position;
+    mnm::game::CreatureIntent cast86;
+    cast86.actor = mnm::game::Handle{0u, sess.continuation().generations.at(0)};
+    cast86.kind = mnm::game::CreatureOrderKind::cast;
+    cast86.spell = 86u;
+    cast86.target = cast86.actor;
+    cast86.position = {wizPos.x, wizPos.y, wizPos.z};
+    sess.command(cast86);
+
+    {
+      auto cp = sess.exportCheckpoint();
+      auto c = mnm::command_session::decode(cp.simulationState.systems);
+      const auto d = c.world.dimensions;
+      for (int dz = -2; dz <= 3; ++dz) {
+        const int z = wizPos.z + dz;
+        if (z < 0 || z >= d.z)
+          continue;
+        for (int dy = -6; dy <= 6; ++dy) {
+          for (int dx = -6; dx <= 6; ++dx) {
+            const int x = (wizPos.x + dx + d.x) % d.x;
+            const int y = (wizPos.y + dy + d.y) % d.y;
+            const std::size_t idx =
+                (std::size_t(z) * std::size_t(d.y) + std::size_t(y)) * std::size_t(d.x) +
+                std::size_t(x);
+            auto &cell = c.native.cells.at(idx);
+            if (cell.occupant == 0xffffu) {
+              cell.flags |= 1u;
+              cell.occupant = 2u; // occupied by another slot
+            }
+          }
+        }
+      }
+      ++c.native.cellEpoch;
+      cp.simulationState.systems = mnm::command_session::encode(c);
+      sess = loaded.resume(mnm::encounter::encodeMissionCheckpoint(cp));
+    }
+
+    for (int t = 0; t < 40; ++t)
+      sess.step(); // Must NOT throw "native occupancy reservation conflicts"
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -5791,6 +6002,7 @@ int main(int argc, char **argv) try {
               "Death Portal entry must emit authentic Chaos.exe SFX 1040 (0x410) and 1041 (0x411)");
     }
   }
+  testAll37All4DifficultySweepFixes(installRoot);
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

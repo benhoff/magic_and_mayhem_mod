@@ -95,8 +95,14 @@ void Runtime::project(game::State &s, const Continuation &c) const {
   need(c.world.creatures.size() == s.slots.size(), "native command publication capacity differs");
   for (unsigned i = 0; i < s.slots.size(); ++i) {
     auto &slot = s.slots[i]; const auto &a = c.world.creatures[i];
+    const bool dynamicPoolSlot =
+        initial_.native.wizards && initial_.native.wizards->dynamicSummonPool &&
+        initial_.native.worldSummonGenerations &&
+        i < initial_.native.worldSummonGenerations->size() &&
+        initial_.native.worldSummonGenerations->at(i) != 0u;
     const bool reborn = c.native.worldSummonGenerations &&
-        c.native.worldSummonGenerations->at(i) && slot.generation != UINT32_MAX &&
+        (c.native.worldSummonGenerations->at(i) || dynamicPoolSlot) &&
+        slot.generation != UINT32_MAX &&
         c.generations[i] == slot.generation + 1;
     need((slot.generation == c.generations[i] || reborn) && slot.entity.has_value(),
          "native command publication identity differs");
