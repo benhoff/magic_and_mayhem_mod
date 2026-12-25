@@ -470,7 +470,8 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
                               cs::NativeWizardState &s,
                               const Pe32SpellDescriptor &desc, unsigned slotIdx,
                               cs::NativeWizardEffect &e,
-                              std::vector<bool> *alreadyTicked = nullptr);
+                              std::vector<bool> *alreadyTicked = nullptr,
+                              const std::function<void(unsigned)> *stepProjectilesAtSlot = nullptr);
 void stepTangleVinePillar(cs::Continuation &c, const Profile &profile,
                           cs::NativeWizardState &s, unsigned slotIdx,
                           bool initialRootTick);
@@ -480,7 +481,8 @@ bool tickFireTileZone(cs::Continuation &c, const Profile &profile,
                       cs::NativeWizardState &s,
                       const Pe32SpellDescriptor &desc, unsigned slotIdx,
                       cs::NativeWizardEffect &e,
-                      std::vector<bool> *alreadyTicked = nullptr);
+                      std::vector<bool> *alreadyTicked = nullptr,
+                      const std::function<void(unsigned)> *stepProjectilesAtSlot = nullptr);
 void unlinkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cell pos,
                              bool clearFlag20 = true);
 inline unsigned allocatePe32FireClusterOrd(const cs::NativeWizardState &s,

@@ -903,7 +903,8 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
                               cs::NativeWizardState &s,
                               const Pe32SpellDescriptor &desc, unsigned slotIdx,
                               cs::NativeWizardEffect &e,
-                              std::vector<bool> *alreadyTicked) {
+                              std::vector<bool> *alreadyTicked,
+                              const std::function<void(unsigned)> *stepProjectilesAtSlot) {
   auto &ex = *e.extended;
   ZoneTickContext zctx{c, profile, commands, fx, s, desc, ex, slotIdx, e.generation};
   if (desc.kind == Pe32SpellHandlerKind::tangleVine && s.economy.originalRules) {
@@ -913,7 +914,8 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
   if (desc.kind == Pe32SpellHandlerKind::gooeyBlob) {
     tickGooeyBlobZone(c, profile, zctx, e);
   } else if (desc.kind == Pe32SpellHandlerKind::fireTile) {
-    if (tickFireTileZone(c, profile, commands, fx, s, desc, slotIdx, e, alreadyTicked))
+    if (tickFireTileZone(c, profile, commands, fx, s, desc, slotIdx, e, alreadyTicked,
+                         stepProjectilesAtSlot))
       return;
   } else if (desc.kind == Pe32SpellHandlerKind::pestilence) {
     tickPestilenceZone(c, profile, zctx, e);

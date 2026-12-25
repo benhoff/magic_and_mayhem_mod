@@ -507,11 +507,15 @@ std::shared_ptr<const cs::Runtime> runtime(const Profile &p,cs::NativeOwnerTaskV
         advanceWizardPreCreature(c,*owned,commands,effects);
       };
       fx.postCreatureWorldWork=[&c,owned,combat,effects,basePostWorldWork,wizardVerifier](auto &commands){
+        (void)basePostWorldWork;
+        // Exact Chaos.exe EffectManager slot order: advance pre-existing EAT_FOOD (ET 38)
+        // & pickup animations BEFORE short-lived spells/projectiles stepped in slot order.
+        combat->advanceActivePickups();
         auto stepProjAtSlot = [combat](unsigned effSlot) {
           combat->advanceCreatureProjectilesAtEffectSlot(effSlot);
         };
         advanceWizardPostCreatureSpells(c,*owned,commands,effects,stepProjAtSlot);
-        if(basePostWorldWork)basePostWorldWork(commands);
+        combat->advancePostCreatureSystems(/*skipActivePickups=*/true);
         advanceWizardPostCreatureSummons(c,*owned,commands,effects);
         if(wizardVerifier)wizardVerifier(c);
       };

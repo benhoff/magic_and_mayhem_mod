@@ -285,7 +285,7 @@ public:
   void advanceCreatureDrowning();
   void advanceCreatureMrRecovery();
   void advanceActiveArtifactTimers();
-  void advancePostCreatureSystems();
+  void advancePostCreatureSystems(bool skipActivePickups = false);
   void advanceWorldSystems();
   void aoeDeathBurst(m::AutonomousCreature &a, int power, DamageKind kind);
   void releaseEffectToken(unsigned token);

@@ -794,7 +794,8 @@ void activateFireTileBlastWaveDelivery(cs::Continuation &c,
     }
   }
   // Count free EffectManager slots before ET=6's slot (plus 3 slots when ET=6
-  // spawned during the t=1..12 initial arena summon-effect window in Chaos.exe).
+  // spawned during the t=1..9 initial arena ET 8 summon-effect window in Chaos.exe;
+  // those ET 8 effects expire on t=9..10 so casts at t>=10 start at slot 125).
   unsigned freeSlotsBefore = 0u;
   if (!s.effects.empty() && &e >= s.effects.data() &&
       &e < s.effects.data() + s.effects.size()) {
@@ -807,7 +808,7 @@ void activateFireTileBlastWaveDelivery(cs::Continuation &c,
   const unsigned castTick =
       c.native.tick > ex.pulseInterval ? (c.native.tick - ex.pulseInterval) : 0u;
   const unsigned delayedBlastSlots =
-      std::max(freeSlotsBefore, castTick <= 12u ? 3u : 0u);
+      std::max(freeSlotsBefore, castTick <= 9u ? 3u : 0u);
   e.placement = {};
   ex.kind = cs::NativeExtendedEffectKind::persistentZone;
   // Exact Chaos.exe 0x0048dc31..0x0048dc56: reads SPELL[58].Radius enum (0=SMALL, 1=MEDIUM, 2=LARGE;

@@ -15,6 +15,86 @@
 
 namespace mnm::encounter::combat_detail {
 
+namespace {
+
+// Exact Chaos.exe EffectManager slot interleaving inside an active SPELL_58
+// Fire BlastWave cluster: returns 1-based (ord + 1) of the lowest free slot
+// ord when a Fire cluster is active at a slot < allocSlot, or 0 if none.
+unsigned allocatePe32FireClusterOrdForSlot(const cs::Continuation &c,
+                                           unsigned allocSlot,
+                                           const cs::NativeCreatureProjectile *skipProj,
+                                           unsigned skipEffSlot = UINT32_MAX) {
+  if (!c.native.wizards || !c.native.wizards->economy.originalRules ||
+      hasActivePe32BlastCloud(*c.native.wizards)) {
+    return 0u;
+  }
+  const auto &ws = *c.native.wizards;
+  unsigned fireSlot = UINT32_MAX;
+  for (unsigned fi = 0u; fi < ws.effects.size() && fi < allocSlot; ++fi) {
+    const auto &fe = ws.effects[fi];
+    if (fe.active && fe.extended && fe.spell == 58u &&
+        fe.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+        fe.extended->hopsRemaining == 64u && fe.extended->damage > 0 &&
+        !fe.extended->trailCells.empty()) {
+      fireSlot = fi;
+      break;
+    }
+  }
+  if (fireSlot == UINT32_MAX)
+    return 0u;
+  const auto &fire = ws.effects[fireSlot];
+  const auto &fex = *fire.extended;
+  unsigned unassignedOtherActive = 0u;
+  for (unsigned oi = 0u; oi < ws.effects.size(); ++oi) {
+    if (oi == fireSlot || oi == skipEffSlot || !ws.effects[oi].active)
+      continue;
+    if (ws.effects[oi].placement.parameters[58] == 0u)
+      ++unassignedOtherActive;
+  }
+  unsigned skipFree = unassignedOtherActive;
+  for (unsigned ord = 0u; ord < 1023u; ++ord) {
+    bool used = false;
+    for (std::size_t k = 0u;
+         k < fex.trailCells.size() && k < fire.placement.parameters.size(); ++k) {
+      if (((fire.placement.parameters[k] >> 22u) & 0x3ffu) == ord) {
+        used = true;
+        break;
+      }
+    }
+    if (!used) {
+      for (unsigned oi = 0u; oi < ws.effects.size(); ++oi) {
+        const auto &ef = ws.effects[oi];
+        if (!ef.active || oi == fireSlot || oi == skipEffSlot)
+          continue;
+        if (ef.placement.parameters[58] > 0u &&
+            ef.placement.parameters[58] == ord) {
+          used = true;
+          break;
+        }
+      }
+    }
+    if (!used) {
+      for (const auto &other : c.native.projectiles) {
+        if (&other != skipProj && other.active &&
+            other.placement.parameters[kPe32ProjectileFireClusterOrdParam] == ord + 1u) {
+          used = true;
+          break;
+        }
+      }
+    }
+    if (used)
+      continue;
+    if (skipFree > 0u) {
+      --skipFree;
+      continue;
+    }
+    return ord + 1u;
+  }
+  return 0u;
+}
+
+} // namespace
+
 void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
                             std::optional<unsigned> overrideTarget) {
   const auto &nt = p->native.types.at(a.ai.type);
@@ -175,6 +255,7 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
       c, *p, spell, rangeTiles, input, slotPtr->placement,
       slotPtr->movement.movement);
   slotPtr->placement.parameters[58] = c.native.tick;
+  slotPtr->placement.parameters[kPe32ProjectileFireClusterOrdParam] = 0u;
   slotPtr->placement.parameters[kPe32ProjectileSteppedTickParam] = 0u;
   if (originalRules && c.native.wizards) {
     // Exact Chaos.exe EffectManager::Alloc: assign the lowest free slot shared
@@ -205,6 +286,8 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
       ++effSlot;
     }
     slotPtr->placement.parameters[kPe32ProjectileEffSlotParam] = effSlot + 1u;
+    slotPtr->placement.parameters[kPe32ProjectileFireClusterOrdParam] =
+        allocatePe32FireClusterOrdForSlot(c, effSlot, slotPtr);
   } else {
     slotPtr->placement.parameters[kPe32ProjectileEffSlotParam] = 0u;
   }
@@ -931,6 +1014,10 @@ void Combat::advanceCreatureProjectilesAtEffectSlot(unsigned effSlot) {
         te.active = true;
         te.spell = 50u;
         te.placement.type = 19u;
+        const unsigned trailFireOrd1 =
+            allocatePe32FireClusterOrdForSlot(c, trailSlot, nullptr, trailSlot);
+        if (trailFireOrd1 > 1u)
+          te.placement.parameters[58] = trailFireOrd1 - 1u;
         cs::NativeExtendedEffect tex;
         tex.kind = cs::NativeExtendedEffectKind::terrainEdit;
         tex.resolved = true;

@@ -828,13 +828,15 @@ void advanceExtendedWizardEffects(
           }
           if (minBirth < blastStartTick) {
             alreadyTicked[j] = true;
-            tickPersistentZoneEffect(c, profile, commands, fx, s,
-                                     pe32SpellDescriptor(fe.spell), j, fe,
-                                     &alreadyTicked);
+            tickPersistentZoneEffect(
+                c, profile, commands, fx, s, pe32SpellDescriptor(fe.spell), j, fe,
+                &alreadyTicked, stepProjectilesAtSlot ? &stepProjectilesAtSlot : nullptr);
           }
         }
       }
-      tickPersistentZoneEffect(c, profile, commands, fx, s, desc, i, e, &alreadyTicked);
+      tickPersistentZoneEffect(
+          c, profile, commands, fx, s, desc, i, e, &alreadyTicked,
+          stepProjectilesAtSlot ? &stepProjectilesAtSlot : nullptr);
       break;
     case cs::NativeExtendedEffectKind::totem:
       tickTotemEffect(c, profile, commands, fx, s, desc, i, e);

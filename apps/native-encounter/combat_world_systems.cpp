@@ -695,7 +695,7 @@ void Combat::advanceActiveArtifactTimers() {
   }
 }
 
-void Combat::advancePostCreatureSystems() {
+void Combat::advancePostCreatureSystems(bool skipActivePickups) {
   for (auto &mt : c.maintenance) {
     if (mt.status780 == 0u && mt.statusEffect == 50u)
       mt.statusEffect.reset();
@@ -705,7 +705,8 @@ void Combat::advancePostCreatureSystems() {
   advanceCreatureDrowning();
   // Advance pre-existing long-lived EAT_FOOD (0x26) / pickup animations before
   // short-lived creature projectiles (0x04/0x05), matching EffectManager slot order.
-  advanceActivePickups();
+  if (!skipActivePickups)
+    advanceActivePickups();
   advanceScythianBow();
   advanceCreatureProjectiles();
   const std::uint64_t nextIdBeforeObjects = [&]() {

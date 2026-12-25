@@ -8881,10 +8881,159 @@ void testArtifactUseLiveWineSweepParity(const std::filesystem::path &install) {
         sawSpiteFireball = true;
     }
     require(sawSpiteFireball, "0x00467610: Talisman of Spite must spawn real SPELL_71 ET 2 Fireball");
+    // Step 1 tick: SPELL_71 ET 2 must spawn an ET 19 trail slot under originalRules.
+    live.step();
+    bool sawFireballTrail19 = false;
+    for (const auto &ef : live.continuation().native.wizards->effects) {
+      if (ef.active && ef.placement.type == 19u && ef.extended && ef.extended->hopsRemaining == 19u)
+        sawFireballTrail19 = true;
+    }
+    require(sawFireballTrail19,
+            "0x00497666: SPELL_71 Fireball must allocate ET 19 trail slot under originalRules");
+    // Step until impact: Fireball slot must transition into ET 13 explosion smoke.
+    bool sawFireballSmoke13 = false;
+    for (int t = 0; t < 16 && !sawFireballSmoke13; ++t) {
+      live.step();
+      for (const auto &ef : live.continuation().native.wizards->effects) {
+        if (ef.active && ef.placement.type == 13u && ef.extended &&
+            ef.extended->hopsRemaining == 13u) {
+          sawFireballSmoke13 = true;
+          break;
+        }
+      }
+    }
+    require(sawFireballSmoke13,
+            "0x0048b191: SPELL_71 Fireball must transition to ET 13 smoke on impact under originalRules");
     require(encounter::activateInventoryArtifact(live, prof, 0u, 1u),
             "0x00466bb0: Key 51 must activate & consume charge under originalRules when effect slot free");
     require(live.continuation().world.creatures[0].inventory[1].count == 0u,
             "0x00466bb0: Key 51 charge must decrement on activation");
+  }
+
+  // 5. Thor's Hammer (10, ET 0x39) impact under originalRules must deal damage WITHOUT
+  //    forging ai.recent retaliation (0x004990c9 -> 0x0048ecf0 -> 0x00514860).
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 1}}, {});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 7111);
+    live.mutate([&](cs::Continuation &c) {
+      const auto wp = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2u, {wp.x + 2, wp.y, wp.z});
+      c.world.creatures[2].ai.visible[0] = 30u;
+      c.world.creatures[2].ai.recent = 0u;
+      c.world.creatures[2].ai.age = 0;
+      c.world.creatures[1].ai.active = false;
+      c.world.creatures[1].ai.health = 0u;
+    });
+    const unsigned hpBefore = live.continuation().world.creatures[2].ai.health;
+    require(encounter::giveInventoryItem(live, prof, 0u, 10u, false), "give Thor's Hammer 10");
+    require(encounter::activateInventoryArtifact(live, prof, 0u, 0u), "activate Thor's Hammer 10");
+    for (int t = 0; t < 12; ++t) {
+      live.step();
+      if (live.continuation().world.creatures[2].ai.health < hpBefore)
+        break;
+    }
+    const auto &victim = live.continuation().world.creatures[2];
+    require(victim.ai.health < hpBefore, "ET 0x39 Thor's Hammer must damage enemy target");
+    require(victim.ai.recent == 0u,
+            "0x004990c9: ET 0x39 Thor's Hammer must NOT forge ai.recent retaliation under originalRules");
+  }
+
+  // 6. Syrinx Pipes (27, 0x0051ec80): only clears target on chasing/engaged peers
+  //    (behavior in {3, 9, 10, 11}), leaving already-idle peers (behavior == 1) untouched.
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 0}, {10u, 0}, {10u, 1}}, {});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 7112);
+    live.mutate([&](cs::Continuation &c) {
+      const auto wp = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2u, {wp.x - 2, wp.y, wp.z}); // idle ally (behavior 1)
+      placeActorAt(c, prof, 3u, {wp.x - 3, wp.y, wp.z}); // chasing ally (behavior 3)
+      placeActorAt(c, prof, 4u, {wp.x + 2, wp.y, wp.z}); // enemy target
+      c.world.creatures[2].ai.behavior = 1u;
+      c.world.creatures[2].ai.action = 2u;
+      c.world.creatures[2].ai.target = 4;
+      c.world.creatures[3].ai.behavior = 3u;
+      c.world.creatures[3].ai.action = 2u;
+      c.world.creatures[3].ai.target = 4;
+      c.world.creatures[4].ai.visible[0] = 30u;
+      c.world.creatures[1].ai.active = false;
+      c.world.creatures[1].ai.health = 0u;
+      if (!c.execution.empty())
+        c.execution[0].power84 = 0u;
+      if (c.native.wizards && !c.native.wizards->controllers.empty())
+        c.native.wizards->controllers[0].spellbook.controlLimit = 8u;
+    });
+    require(encounter::giveInventoryItem(live, prof, 0u, 27u, false), "give Syrinx Pipes 27");
+    require(encounter::activateInventoryArtifact(live, prof, 0u, 0u), "activate Syrinx Pipes 27");
+    const auto &cAfter = live.continuation();
+    require(cAfter.world.creatures[4].ai.owner == 0, "Syrinx Pipes must charm enemy target");
+    require(cAfter.world.creatures[3].ai.behavior == 1u && cAfter.world.creatures[3].ai.action == 1u,
+            "0x0051ec80: Syrinx Pipes must reset chasing peer (behavior 3) targeting charmed creature");
+    require(cAfter.world.creatures[2].ai.behavior == 1u && cAfter.world.creatures[2].ai.action == 2u,
+            "0x0051ec80: Syrinx Pipes must NOT reset already-idle peer (behavior 1) with stale target");
+  }
+
+  // 7. SPELL_58 Fire cluster EffectManager slot interleaving: creature projectile fired
+  //    while an unassigned effect occupies ord 0 and Fire tiles occupy ord 1, 2, 4 must
+  //    record kPe32ProjectileFireClusterOrdParam == 4 (ord 3, between Fire #2 and #3).
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 0}, {10u, 1}}, {});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 7113);
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      const auto wp = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2u, {wp.x - 2, wp.y, wp.z}); // allied Redcap
+      placeActorAt(c, prof, 3u, {wp.x + 3, wp.y, wp.z}); // enemy Redcap
+      c.world.creatures[3].ai.visible[0] = 30u;
+      c.world.creatures[2].ai.visible[1] = 30u;
+      c.world.creatures[1].ai.active = false;
+      c.world.creatures[1].ai.health = 0u;
+      commands.target(c.world.creatures[2], 3);
+      // Put unassigned Lightning 72 in slot 0 (ord 0), Fire cluster in slot 1 (ords 1, 2, 4).
+      auto &s = *c.native.wizards;
+      auto &e0 = s.effects.at(0);
+      e0 = {};
+      e0.active = true;
+      e0.generation = 1u;
+      e0.spell = 72u;
+      cs::NativeExtendedEffect ex0{};
+      ex0.kind = cs::NativeExtendedEffectKind::lightning;
+      ex0.pulseCounter = 30u;
+      ex0.remainingTicks = 30u;
+      e0.extended = ex0;
+
+      auto &e1 = s.effects.at(1);
+      e1 = {};
+      e1.active = true;
+      e1.generation = 1u;
+      e1.spell = 58u;
+      cs::NativeExtendedEffect ex1{};
+      ex1.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex1.hopsRemaining = 64u;
+      ex1.damage = 80;
+      ex1.radius = 0u;
+      ex1.appliedCount = 20u;
+      ex1.remainingTicks = 200u;
+      ex1.trailCells = {{wp.x, wp.y, wp.z}, {wp.x + 1, wp.y, wp.z}, {wp.x, wp.y + 1, wp.z}};
+      e1.placement.parameters[0] = (1u << 22u) | (200u << 11u) | 1u;
+      e1.placement.parameters[1] = (2u << 22u) | (200u << 11u) | 1u;
+      e1.placement.parameters[2] = (4u << 22u) | (200u << 11u) | 1u;
+      e1.extended = ex1;
+    });
+    // Step until allied Redcap launches a projectile, and check its FireClusterOrd == 4 (ord 3).
+    unsigned foundOrd1 = 0u;
+    for (int t = 0; t < 25 && foundOrd1 == 0u; ++t) {
+      live.step();
+      for (const auto &pr : live.continuation().native.projectiles) {
+        if (pr.active && pr.placement.parameters[encounter::kPe32ProjectileFireClusterOrdParam] > 0u) {
+          foundOrd1 = pr.placement.parameters[encounter::kPe32ProjectileFireClusterOrdParam];
+          break;
+        }
+      }
+    }
+    require(foundOrd1 == 4u,
+            "EffectManager Fire cluster interleaving: projectile must allocate ord 3 (param=4) when ord 0=Lightning and ords 1,2,4=Fire");
   }
 }
 

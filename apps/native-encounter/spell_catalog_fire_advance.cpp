@@ -538,22 +538,73 @@ void trySpreadClusterFireTile(cs::Continuation &c, const Profile &profile,
   } else {
     spreadSlotOrd = ticksSameTick ? 1u : 0u;
     if (!ticksSameTick && ex.trailCells.size() > 1u) {
-      unsigned searchMin = pluggedMinOrd;
-      unsigned holeOrd = 0u;
-      for (unsigned attempt = 0u; attempt < 32u; ++attempt) {
-        const unsigned cand = allocatePe32FireClusterOrd(s, c.native.tick, searchMin);
-        if (cand == 0u)
-          break;
-        const bool takenPending = std::any_of(
-            pendingNewTiles.begin(), pendingNewTiles.end(),
-            [cand](const PendingFireTile &pt) { return pt.slotOrd == cand; });
-        if (!takenPending) {
-          holeOrd = cand;
-          break;
+      // Exact Chaos.exe 0x0048dc0f -> 0x0049f5c0: when ET 6 detonated with no
+      // free slots below it (ex.radius == 0), ET 44 allocated into ord 1+ and
+      // ET 6 freed ord 0 (slot 125). Recycle ord 0 first when nothing occupies it.
+      bool ordZeroFree = false;
+      if (s.economy.originalRules && ex.radius == 0u && pluggedMinOrd <= 2u) {
+        bool used = false;
+        for (std::size_t ei = 0u;
+             ei < ex.trailCells.size() && ei < e.placement.parameters.size(); ++ei) {
+          if (((e.placement.parameters[ei] >> 22u) & 0x3ffu) == 0u) {
+            used = true;
+            break;
+          }
         }
-        searchMin = cand + 1u;
+        if (!used) {
+          for (const auto &pt : pendingNewTiles) {
+            if (pt.slotOrd == 0u) {
+              used = true;
+              break;
+            }
+          }
+        }
+        if (!used) {
+          for (const auto &ef : s.effects) {
+            if (ef.active && &ef != &e &&
+                ef.placement.parameters[kPe32FireClusterOrdParam] == 0u) {
+              used = true;
+              break;
+            }
+          }
+        }
+        if (!used) {
+          for (const auto &pr : c.native.projectiles) {
+            if (pr.active &&
+                pr.placement.parameters[kPe32ProjectileFireClusterOrdParam] == 1u) {
+              used = true;
+              break;
+            }
+          }
+        }
+        ordZeroFree = !used;
       }
-      spreadSlotOrd = holeOrd > 0u ? holeOrd : 1u;
+      if (ordZeroFree) {
+        spreadSlotOrd = 0u;
+      } else {
+        unsigned searchMin = pluggedMinOrd;
+        unsigned holeOrd = 0u;
+        for (unsigned attempt = 0u; attempt < 32u; ++attempt) {
+          const unsigned cand = allocatePe32FireClusterOrd(s, c.native.tick, searchMin);
+          if (cand == 0u)
+            break;
+          const bool takenPending = std::any_of(
+              pendingNewTiles.begin(), pendingNewTiles.end(),
+              [cand](const PendingFireTile &pt) { return pt.slotOrd == cand; });
+          const bool takenProj = std::any_of(
+              c.native.projectiles.begin(), c.native.projectiles.end(),
+              [cand](const auto &pr) {
+                return pr.active &&
+                       pr.placement.parameters[kPe32ProjectileFireClusterOrdParam] == cand + 1u;
+              });
+          if (!takenPending && !takenProj) {
+            holeOrd = cand;
+            break;
+          }
+          searchMin = cand + 1u;
+        }
+        spreadSlotOrd = holeOrd > 0u ? holeOrd : 1u;
+      }
     }
   }
   if (!ticksSameTick && !isLightningFire && !recycledPreClusterLowSlot &&
@@ -903,7 +954,8 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
                               m::OwnedCreatureCommands &commands, const cs::NativeConsequences &fx,
                               cs::NativeWizardState &s, const Pe32SpellDescriptor &desc,
                               unsigned slotIdx, cs::NativeWizardEffect &e,
-                              std::vector<bool> *alreadyTicked = nullptr) {
+                              std::vector<bool> *alreadyTicked = nullptr,
+                              const std::function<void(unsigned)> *stepProjectilesAtSlot = nullptr) {
   // Exact Chaos.exe 0x0048dc0f -> 0x0049f5c0 -> 0x004a02e0 -> 0x00498779..0x00498892
   // + 0x00497e89..0x00497f30:
   // Multi-tile SPELL_58 Fire BlastWave cluster housed in a single effect slot
@@ -1096,6 +1148,32 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
       }
     }
     const unsigned curFireOrd = (packedMeta >> 22u) & 0x3ffu;
+    if (stepProjectilesAtSlot && *stepProjectilesAtSlot && s.economy.originalRules &&
+        !isDeferredEarlyLightningFire(e)) {
+      const unsigned limitOrd = curFireOrd > 0u ? curFireOrd : 1u;
+      for (;;) {
+        unsigned bestOrd = limitOrd;
+        unsigned bestEffSlot = UINT32_MAX;
+        for (const auto &pr : c.native.projectiles) {
+          if (!pr.active)
+            continue;
+          const unsigned pOrd1 = pr.placement.parameters[kPe32ProjectileFireClusterOrdParam];
+          const unsigned pEff1 = pr.placement.parameters[kPe32ProjectileEffSlotParam];
+          if (pOrd1 == 0u || pEff1 == 0u)
+            continue;
+          if (pr.placement.parameters[kPe32ProjectileSteppedTickParam] == c.native.tick + 1u)
+            continue;
+          const unsigned pOrd = pOrd1 - 1u;
+          if (pOrd < bestOrd) {
+            bestOrd = pOrd;
+            bestEffSlot = pEff1 - 1u;
+          }
+        }
+        if (bestEffSlot == UINT32_MAX)
+          break;
+        (*stepProjectilesAtSlot)(bestEffSlot);
+      }
+    }
     if (liveTileIdx > 0u) {
       tickInterleavedBlobsBeforeOrd(curFireOrd > 0u ? curFireOrd : 1u);
       tickSameTickPendingBeforeOrd(curFireOrd > 0u ? curFireOrd : 1u);
@@ -1187,7 +1265,8 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
 bool tickFireTileZone(cs::Continuation &c, const Profile &profile,
                       m::OwnedCreatureCommands &commands, const cs::NativeConsequences &fx,
                       cs::NativeWizardState &s, const Pe32SpellDescriptor &desc, unsigned slotIdx,
-                      cs::NativeWizardEffect &e, std::vector<bool> *alreadyTicked) {
+                      cs::NativeWizardEffect &e, std::vector<bool> *alreadyTicked,
+                      const std::function<void(unsigned)> *stepProjectilesAtSlot) {
   auto &ex = *e.extended;
   // Early-cast Lightning-morphed Fire (at EffectManager slot 2): if an active Fire
   // BlastWave cluster in a later slot has live tiles that reused EffectManager slots
@@ -1206,7 +1285,8 @@ bool tickFireTileZone(cs::Continuation &c, const Profile &profile,
     }
   }
   if (ex.hopsRemaining == kFireBlastWaveSentinel) {
-    tickFireBlastWaveCluster(c, profile, commands, fx, s, desc, slotIdx, e, alreadyTicked);
+    tickFireBlastWaveCluster(c, profile, commands, fx, s, desc, slotIdx, e, alreadyTicked,
+                             stepProjectilesAtSlot);
     return true;
   }
   tickSingleFireTileEffect(c, profile, commands, fx, s, desc, e, false);

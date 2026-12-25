@@ -395,8 +395,13 @@ Combat::ArtifactUseOutcome Combat::executeSyrinxPipesArtifact(
     if (commands && other.ai.behavior != 8u)
       commands->reset(other);
     for (auto &peer : c.world.creatures) {
-      if (peer.ai.active && peer.ai.target == int(other.ai.slot) && peer.ai.owner >= 0 &&
-          peer.ai.owner < 8 &&
+      // Exact Chaos.exe 0x0051ec80 -> repairCreatureOwnerTargets: only reset peers
+      // actively engaged with the charmed creature (behavior in {3, 9, 10, 11}),
+      // never already-idle peers with a stale ai.target.
+      const unsigned pb = peer.ai.behavior;
+      if (peer.ai.active && peer.ai.target == int(other.ai.slot) &&
+          (pb == 3u || pb == 9u || pb == 10u || pb == 11u) &&
+          peer.ai.owner >= 0 && peer.ai.owner < 8 &&
           c.world.relation.at(unsigned(peer.ai.owner)).at(unsigned(other.ai.owner)) != 0) {
         if (commands)
           commands->reset(peer);

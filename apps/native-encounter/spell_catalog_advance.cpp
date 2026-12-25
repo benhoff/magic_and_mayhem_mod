@@ -244,7 +244,10 @@ void tickAreaProjectileEffect(cs::Continuation &c, const Profile &profile,
         fx.damage(hitActorRef, ex.damage, int(ex.owner), ex.source);
         increment(s.impacts);
       }
-      notifySpellAttackRetaliation(c, hitActorRef, ex.source);
+      // Exact Chaos.exe 0x004990c9 -> 0x0048ecf0 -> 0x00514860: thrown Thor's Hammer
+      // deals spell damage via TakeSpellDamage without setting ai.recent/ai.age retaliation.
+      if (!s.economy.originalRules)
+        notifySpellAttackRetaliation(c, hitActorRef, ex.source);
     }
     if (out.destroyEffect || ex.remainingTicks <= 1u) {
       // Exact Chaos.exe 0x00499186 / 0x004992ce -> 0x004f5230 -> 0x004694e0 -> 0x00468ad0(10):
@@ -285,6 +288,11 @@ void tickAreaProjectileEffect(cs::Continuation &c, const Profile &profile,
   const bool hitActor = (result == 0);
   const bool hitTerrain = (result != 0 && result != 3);
   const bool expired = (ex.remainingTicks <= 1);
+  const unsigned projSpell = e.spell;
+  const unsigned projSource = ex.source;
+  const bool pe32FireballTrail =
+      s.economy.originalRules &&
+      (projSpell == 71u || projSpell == 62u || projSpell == 89u);
   if (hitActor || hitTerrain || expired) {
     m::Cell impactFine{int(e.placement.units[0]), int(e.placement.units[1]),
                        int(e.placement.units[2])};
@@ -319,14 +327,14 @@ void tickAreaProjectileEffect(cs::Continuation &c, const Profile &profile,
         }
       }
     }
-    if (e.spell == 71u || e.spell == 62u || e.spell == 89u) {
+    if (projSpell == 71u || projSpell == 62u || projSpell == 89u) {
       recordEffectImpact(
-          c, {0u, c.native.tick, e.spell, slotIdx, e.generation, impactFine,
-              impactCell, e.spell == 62u || e.spell == 89u});
+          c, {0u, c.native.tick, projSpell, slotIdx, e.generation, impactFine,
+              impactCell, projSpell == 62u || projSpell == 89u});
       // Exact Chaos.exe 0x0048b1eb: Fireball / Super Fireball explosion plays 0x3f5 (1013).
       recordSimulationCue(
           c, {0u, c.native.tick, SimulationCueKind::effectCue,
-              game::kPe32SoundBlastExplode, ex.source, e.spell, impactCell});
+              game::kPe32SoundBlastExplode, projSource, projSpell, impactCell});
     }
     if (desc.isSplashProjectile) {
       applyAreaDamage(c, fx, s, ex.source, ex.owner, curCell,
@@ -337,10 +345,60 @@ void tickAreaProjectileEffect(cs::Continuation &c, const Profile &profile,
     } else if (expired && !hitActor) {
       increment(s.expirations);
     }
-    e.active = false;
-    e.extended.reset();
+    if (pe32FireballTrail && (hitActor || hitTerrain)) {
+      // Exact Chaos.exe 0x0048b191 -> ET 13 (0x0d) explosion smoke lingers in
+      // the Fireball's EffectManager slot for 7 ticks (t..t+6, freeing on t+7).
+      auto &eSmoke = s.effects[slotIdx];
+      eSmoke.spell = 50u;
+      eSmoke.placement.type = 13u;
+      if (eSmoke.extended) {
+        eSmoke.extended->kind = cs::NativeExtendedEffectKind::terrainEdit;
+        eSmoke.extended->resolved = true;
+        eSmoke.extended->hopsRemaining = 13u;
+        eSmoke.extended->remainingTicks = 7u;
+      }
+    } else {
+      e.active = false;
+      e.extended.reset();
+    }
   } else {
     --ex.remainingTicks;
+  }
+  // Exact Chaos.exe 0x00497666 (ET 1/2 Fireball Update): while flying or on
+  // creature hit (result == 3 || result == 0), allocate an 8-tick ET 19 trail
+  // particle in the lowest free EffectManager slot so subsequent casts (e.g.
+  // ET 6 Fire BlastWave) inherit exact Chaos.exe slot indices and slotDelays.
+  if (pe32FireballTrail && (result == 3 || result == 0)) {
+    unsigned trailSlot = UINT32_MAX;
+    for (unsigned j = 0u; j < s.effects.size(); ++j) {
+      if (!s.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
+        trailSlot = j;
+        break;
+      }
+    }
+    if (trailSlot != UINT32_MAX) {
+      auto &te = s.effects[trailSlot];
+      const unsigned gen = te.generation;
+      te = {};
+      te.generation = gen + 1u;
+      if (te.generation == 0u)
+        te.generation = 1u;
+      te.active = true;
+      te.spell = 50u;
+      te.placement.type = 19u;
+      cs::NativeExtendedEffect tex;
+      tex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+      tex.resolved = true;
+      tex.source = projSource;
+      tex.target = UINT32_MAX;
+      tex.owner = 0u;
+      tex.origin = {0, 0, 0};
+      tex.aim = {0, 0, 0};
+      tex.pulseInterval = 1u;
+      tex.hopsRemaining = 19u;
+      tex.remainingTicks = (trailSlot < slotIdx) ? 7u : 8u;
+      te.extended = std::move(tex);
+    }
   }
 }
 

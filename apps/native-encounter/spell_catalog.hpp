@@ -280,7 +280,10 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
                              unsigned trapAttacker, int trapOwner);
 
 // Unified PE32 EffectManager virtual slot tracking stored in projectile
-// placement.parameters[55] (1-based slot + 1) and parameters[56] (last stepped tick).
+// placement.parameters[54] (1-based Fire cluster ord + 1 when interleaved inside
+// an active SPELL_58 Fire cluster), parameters[55] (1-based slot + 1), and
+// parameters[56] (last stepped tick).
+inline constexpr std::size_t kPe32ProjectileFireClusterOrdParam = 54u;
 inline constexpr std::size_t kPe32ProjectileEffSlotParam = 55u;
 inline constexpr std::size_t kPe32ProjectileSteppedTickParam = 56u;
 
