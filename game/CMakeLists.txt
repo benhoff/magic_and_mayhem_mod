@@ -159,7 +159,12 @@ add_library(mnm-pe32-doors-traps-ai STATIC
   simulation/pe32_spell_ai_tasks.cpp)
 target_include_directories(mnm-pe32-doors-traps-ai PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(mnm-pe32-doors-traps-ai PRIVATE -Wall -Wextra -Werror -pedantic)
-add_library(mnm-scenario-runner STATIC simulation/scenario_runner.cpp)
+add_library(mnm-scenario-runner STATIC
+  simulation/scenario_runner.cpp
+  simulation/scenario_runner_world.cpp
+  simulation/scenario_runner_conditions.cpp
+  simulation/scenario_runner_actions.cpp
+  simulation/scenario_runner_snapshot.cpp)
 target_link_libraries(mnm-scenario-runner PUBLIC mnm-world mnm-pe32-evt-vm mnm-pe32-doors-traps-ai)
 target_compile_options(mnm-scenario-runner PRIVATE -Wall -Wextra -Werror -pedantic)
 add_library(mnm-pe32-progression-rules STATIC simulation/pe32_progression_rules.cpp)
