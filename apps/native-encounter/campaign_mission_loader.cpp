@@ -50,25 +50,17 @@ std::string normalizePathSlashes(std::string path) {
   return path;
 }
 
-} // namespace
+struct DecodedMissionRegionInputs {
+  assets::RealmScenarioRegion region;
+  assets::RegionRecipe recipe;
+  assets::ScenarioScript script;
+  std::string scriptRel;
+  std::uint32_t wantedRegionId = 0u;
+};
 
-CampaignMissionSession LoadedCampaignMission::start(unsigned seed) const {
-  game::ScenarioRunner runner(script, areas, diplomacy, runnerConfig);
-  auto session = CampaignMissionSession::create(profile, seed, std::move(runner), missionConfig);
-  (void)session.registerScriptDoors(script, areas);
-  return session;
-}
-
-CampaignMissionSession LoadedCampaignMission::resume(const game::Bytes &checkpointBytes) const {
-  game::ScenarioRunner runner(script, areas, diplomacy, runnerConfig);
-  auto cp = decodeMissionCheckpoint(checkpointBytes);
-  cp.config.doorCatalog = missionConfig.doorCatalog;
-  return CampaignMissionSession::fromCheckpoint(profile, std::move(runner), cp);
-}
-
-LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &installRoot,
-                                                   const InstalledMissionLoadOptions &options) {
-  const std::filesystem::path realmDir = installRoot / "Realms" / options.realm;
+DecodedMissionRegionInputs decodeMissionRegionInputs(
+    const std::filesystem::path &realmDir,
+    const InstalledMissionLoadOptions &options) {
   const auto realmBytes = readFileCaseInsensitive(realmDir / (options.realm + ".cfg"));
   const auto catalogRes = assets::decodeRealmScenarioCatalog(realmBytes);
   need(std::holds_alternative<assets::RealmScenarioCatalog>(catalogRes),
@@ -113,8 +105,13 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   const auto scriptRes = assets::decodeScenarioScript(scriptBytes);
   need(std::holds_alternative<assets::ScenarioScript>(scriptRes),
        "failed to decode campaign scenario script");
-  const auto &script = std::get<assets::ScenarioScript>(scriptRes);
 
+  return {*region, *recipe, std::get<assets::ScenarioScript>(scriptRes), scriptRel, wantedRegionId};
+}
+
+RealmBattleRequest buildCampaignBattleRequest(const std::filesystem::path &installRoot,
+                                              const InstalledMissionLoadOptions &options,
+                                              std::uint32_t wantedRegionId) {
   // Build full-roster MNMBAT01 profile so any script-deployed species can spawn cleanly.
   RealmBattleRequest req;
   req.summonRoster = allCreatureSpecies();
@@ -161,109 +158,228 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   req.playerControlLimit = options.playerControlLimit;
   req.playerMaxHealth = options.playerMaxHealth;
   req.sp1Balance = options.sp1Balance;
+  return req;
+}
 
+struct LoadedMissionTerrain {
+  Profile profile;
   game::ScenarioAreaIndex areas;
+  std::string terrainSpriteDir;
   int scriptW = 0;
   int scriptH = 0;
-  Profile profile;
-  std::string terrainSpriteDir;
+};
 
-  if (options.stitchFullRegion) {
-    req.realm = options.realm;
-    req.regionId = wantedRegionId;
-    req.regionSeed = options.regionSeed;
-    const auto battleBytes = loadRealmBattleInputs(installRoot, req);
-    profile = decodeInputs(battleBytes);
-    need(profile.regionPlan.has_value(), "stitched campaign mission missing region plan");
+LoadedMissionTerrain loadStitchedMissionTerrain(const std::filesystem::path &installRoot,
+                                                const InstalledMissionLoadOptions &options,
+                                                std::uint32_t wantedRegionId,
+                                                const assets::RegionRecipe &recipe,
+                                                RealmBattleRequest &req) {
+  LoadedMissionTerrain out;
+  req.realm = options.realm;
+  req.regionId = wantedRegionId;
+  req.regionSeed = options.regionSeed;
+  const auto battleBytes = loadRealmBattleInputs(installRoot, req);
+  out.profile = decodeInputs(battleBytes);
+  need(out.profile.regionPlan.has_value(), "stitched campaign mission missing region plan");
 
-    // Index all placed section .evt/.nod files using exact solved (column, row, rotation).
-    const auto bundle = loadInstalledRegionBundle(installRoot, options.realm, wantedRegionId, true);
-    terrainSpriteDir = bundle.spriteDirRel;
-    const auto sectionAssets = decodeRegionSectionAssets(
-        bundle.sectionMapBytes, bundle.sectionMpsBytes, bundle.sectionEvtBytes,
-        bundle.sectionNodBytes);
-    areas = buildStitchedEvtAreas(*profile.regionPlan, *recipe, sectionAssets);
-    (void)applyStitchedNodNavigationGraph(profile, *profile.regionPlan, *recipe, sectionAssets);
-    scriptW = profile.initial.world.dimensions.x;
-    scriptH = profile.initial.world.dimensions.y;
-  } else {
-    // Legacy single-section fallback with proportional EVT coordinate projection.
-    std::string sectionDirName = "Forest";
-    std::string sectionPrefix = recipe->prefix.empty() ? "CFsec" : recipe->prefix;
-    const std::string mapPathNorm = normalizePathSlashes(recipe->path);
-    if (!mapPathNorm.empty()) {
-      const auto slash = mapPathNorm.rfind('/');
-      sectionDirName = slash == std::string::npos ? mapPathNorm : mapPathNorm.substr(slash + 1);
-    }
-    terrainSpriteDir = normalizePathSlashes(
-        recipe->spritePath.empty() ? ("Realms/" + options.realm + "/" + sectionDirName)
-                                   : recipe->spritePath);
-    std::string battleSection = sectionPrefix + "01";
-    const std::filesystem::path sectionDir = realmDir / sectionDirName;
-    if (!std::filesystem::exists(sectionDir / (battleSection + ".map"))) {
-      battleSection = sectionPrefix + "00";
-    }
+  // Index all placed section .evt/.nod files using exact solved (column, row, rotation).
+  const auto bundle = loadInstalledRegionBundle(installRoot, options.realm, wantedRegionId, true);
+  out.terrainSpriteDir = bundle.spriteDirRel;
+  const auto sectionAssets = decodeRegionSectionAssets(
+      bundle.sectionMapBytes, bundle.sectionMpsBytes, bundle.sectionEvtBytes,
+      bundle.sectionNodBytes);
+  out.areas = buildStitchedEvtAreas(*out.profile.regionPlan, recipe, sectionAssets);
+  (void)applyStitchedNodNavigationGraph(out.profile, *out.profile.regionPlan, recipe, sectionAssets);
+  out.scriptW = out.profile.initial.world.dimensions.x;
+  out.scriptH = out.profile.initial.world.dimensions.y;
+  return out;
+}
 
-    int maxCol = std::max(0, static_cast<int>(recipe->columns) - 1);
-    int maxRow = std::max(0, static_cast<int>(recipe->rows) - 1);
-    for (const auto &spec : recipe->specific) {
-      if (spec.column < 0 || spec.row < 0)
-        continue;
-      maxCol = std::max(maxCol, spec.column);
-      maxRow = std::max(maxRow, spec.row);
-      const std::string secStr =
-          (spec.section < 10 ? "0" : "") + std::to_string(spec.section);
-      const std::filesystem::path evtPath = sectionDir / (sectionPrefix + secStr + ".evt");
-      if (std::filesystem::exists(evtPath)) {
-        const auto evtBytes = readFileCaseInsensitive(evtPath);
-        const auto evtRes = assets::decodeEvt(evtBytes);
-        if (std::holds_alternative<assets::EvtAsset>(evtRes)) {
-          areas.addEvtAsset(std::get<assets::EvtAsset>(evtRes),
-                            {spec.column * 20, spec.row * 20, 0},
-                            spec.rotation < 0 ? 0 : spec.rotation, 20, 20);
-        }
-      }
-    }
-
-    req.realm = options.realm + "/" + sectionDirName;
-    req.section = battleSection;
-    const auto battleBytes = loadRealmBattleInputs(installRoot, req);
-    profile = decodeInputs(battleBytes);
-    scriptW = (maxCol + 1) * 20;
-    scriptH = (maxRow + 1) * 20;
+LoadedMissionTerrain loadLegacySectionMissionTerrain(const std::filesystem::path &installRoot,
+                                                     const std::filesystem::path &realmDir,
+                                                     const InstalledMissionLoadOptions &options,
+                                                     const assets::RegionRecipe &recipe,
+                                                     RealmBattleRequest &req) {
+  // Legacy single-section fallback with proportional EVT coordinate projection.
+  LoadedMissionTerrain out;
+  std::string sectionDirName = "Forest";
+  std::string sectionPrefix = recipe.prefix.empty() ? "CFsec" : recipe.prefix;
+  const std::string mapPathNorm = normalizePathSlashes(recipe.path);
+  if (!mapPathNorm.empty()) {
+    const auto slash = mapPathNorm.rfind('/');
+    sectionDirName = slash == std::string::npos ? mapPathNorm : mapPathNorm.substr(slash + 1);
+  }
+  out.terrainSpriteDir = normalizePathSlashes(
+      recipe.spritePath.empty() ? ("Realms/" + options.realm + "/" + sectionDirName)
+                                : recipe.spritePath);
+  std::string battleSection = sectionPrefix + "01";
+  const std::filesystem::path sectionDir = realmDir / sectionDirName;
+  if (!std::filesystem::exists(sectionDir / (battleSection + ".map"))) {
+    battleSection = sectionPrefix + "00";
   }
 
+  int maxCol = std::max(0, static_cast<int>(recipe.columns) - 1);
+  int maxRow = std::max(0, static_cast<int>(recipe.rows) - 1);
+  for (const auto &spec : recipe.specific) {
+    if (spec.column < 0 || spec.row < 0)
+      continue;
+    maxCol = std::max(maxCol, spec.column);
+    maxRow = std::max(maxRow, spec.row);
+    const std::string secStr =
+        (spec.section < 10 ? "0" : "") + std::to_string(spec.section);
+    const std::filesystem::path evtPath = sectionDir / (sectionPrefix + secStr + ".evt");
+    if (std::filesystem::exists(evtPath)) {
+      const auto evtBytes = readFileCaseInsensitive(evtPath);
+      const auto evtRes = assets::decodeEvt(evtBytes);
+      if (std::holds_alternative<assets::EvtAsset>(evtRes)) {
+        out.areas.addEvtAsset(std::get<assets::EvtAsset>(evtRes),
+                              {spec.column * 20, spec.row * 20, 0},
+                              spec.rotation < 0 ? 0 : spec.rotation, 20, 20);
+      }
+    }
+  }
+
+  req.realm = options.realm + "/" + sectionDirName;
+  req.section = battleSection;
+  const auto battleBytes = loadRealmBattleInputs(installRoot, req);
+  out.profile = decodeInputs(battleBytes);
+  out.scriptW = (maxCol + 1) * 20;
+  out.scriptH = (maxRow + 1) * 20;
+  return out;
+}
+
+void syncPlayerWizardAnimFile(Profile &profile) {
   // Ensure the player wizard's visual ANI name matches the ANI actually decoded
   // into profile.native.animation[0] (e.g. Greek Wizard3.ani / Medieval Wizard5.ani)
   // so SceneSession continuations never mismatch against Wizard1.ani.
-  if (!profile.native.animation.empty()) {
-    const auto &rawSprite = profile.native.animation[0].spriteName;
-    std::string sprName;
-    for (char ch : rawSprite) {
-      if (ch == '\0')
-        break;
-      sprName.push_back(ch);
+  if (profile.native.animation.empty())
+    return;
+  const auto &rawSprite = profile.native.animation[0].spriteName;
+  std::string sprName;
+  for (char ch : rawSprite) {
+    if (ch == '\0')
+      break;
+    sprName.push_back(ch);
+  }
+  const std::string sprLow = asciiLower(trim(sprName));
+  std::string simAnimBase;
+  if (sprLow == "wizard3.spr")
+    simAnimBase = "Wizard3";
+  else if (sprLow == "wizard5.spr")
+    simAnimBase = "Wizard5";
+  if (!simAnimBase.empty() && eqIgnoreCase(profile.wizardAnimFiles[0], "Wizard1")) {
+    profile.wizardAnimFiles[0] = simAnimBase;
+    if (!profile.allWizardAnimFiles.empty() &&
+        eqIgnoreCase(profile.allWizardAnimFiles[0], "Wizard1")) {
+      profile.allWizardAnimFiles[0] = simAnimBase;
     }
-    const std::string sprLow = asciiLower(trim(sprName));
-    std::string simAnimBase;
-    if (sprLow == "wizard3.spr")
-      simAnimBase = "Wizard3";
-    else if (sprLow == "wizard5.spr")
-      simAnimBase = "Wizard5";
-    if (!simAnimBase.empty() && eqIgnoreCase(profile.wizardAnimFiles[0], "Wizard1")) {
-      profile.wizardAnimFiles[0] = simAnimBase;
-      if (!profile.allWizardAnimFiles.empty() &&
-          eqIgnoreCase(profile.allWizardAnimFiles[0], "Wizard1")) {
-        profile.allWizardAnimFiles[0] = simAnimBase;
+  }
+}
+
+void loadOptionalMissionDoorCatalog(const std::filesystem::path &installRoot,
+                                    CampaignMissionConfig &missionConfig) {
+  const std::filesystem::path doorsCfgPath = installRoot / "CFG" / "doors.cfg";
+  if (!std::filesystem::exists(doorsCfgPath))
+    return;
+  try {
+    const auto doorBytes = readFileCaseInsensitive(doorsCfgPath);
+    const auto doorRes = assets::decodeDoorConfigCatalog(doorBytes);
+    if (std::holds_alternative<assets::DoorConfigCatalog>(doorRes)) {
+      missionConfig.doorCatalog =
+          game::buildDoorCatalog(std::get<assets::DoorConfigCatalog>(doorRes));
+    }
+  } catch (...) {
+    // Fall back to canonical installed door catalog.
+  }
+}
+
+void resolveMissionPlayerAndRivalArmies(const assets::RealmScenarioRegion &region,
+                                        const Profile &profile,
+                                        CampaignMissionConfig &missionConfig) {
+  if (region.armies.empty())
+    return;
+  // Prefer "Cornelius", then first non-NULL controlCode==0 army, else Army_0.
+  const assets::RealmArmy *playerArmy = nullptr;
+  for (const auto &a : region.armies) {
+    if (eqIgnoreCase(a.name, "Cornelius")) {
+      playerArmy = &a;
+      break;
+    }
+  }
+  if (!playerArmy) {
+    for (const auto &a : region.armies) {
+      if (a.controlCode == 0 && !eqIgnoreCase(a.name, "NULL")) {
+        playerArmy = &a;
+        break;
       }
     }
   }
+  if (!playerArmy)
+    playerArmy = &region.armies[0];
+  missionConfig.playerName = playerArmy->name;
+  missionConfig.playerArmy = playerArmy->name;
+
+  // Pick slot 1 rival army: prefer the decoded slot-1 WZD name when present in
+  // region.armies, else the first non-player/non-Wandering/non-NULL army.
+  std::string chosenRival;
+  if (profile.allWizardNames.size() > 1u) {
+    const auto &w1Name = profile.allWizardNames[1];
+    for (const auto &a : region.armies) {
+      if (eqIgnoreCase(a.name, w1Name)) {
+        chosenRival = a.name;
+        break;
+      }
+    }
+  }
+  if (chosenRival.empty()) {
+    for (const auto &a : region.armies) {
+      if (!eqIgnoreCase(a.name, playerArmy->name) &&
+          !eqIgnoreCase(a.name, "Wandering") &&
+          !eqIgnoreCase(a.name, "NULL")) {
+        chosenRival = a.name;
+        break;
+      }
+    }
+  }
+  if (!chosenRival.empty()) {
+    missionConfig.rivalName = chosenRival;
+    missionConfig.rivalArmy = chosenRival;
+  }
+}
+
+} // namespace
+
+CampaignMissionSession LoadedCampaignMission::start(unsigned seed) const {
+  game::ScenarioRunner runner(script, areas, diplomacy, runnerConfig);
+  auto session = CampaignMissionSession::create(profile, seed, std::move(runner), missionConfig);
+  (void)session.registerScriptDoors(script, areas);
+  return session;
+}
+
+CampaignMissionSession LoadedCampaignMission::resume(const game::Bytes &checkpointBytes) const {
+  game::ScenarioRunner runner(script, areas, diplomacy, runnerConfig);
+  auto cp = decodeMissionCheckpoint(checkpointBytes);
+  cp.config.doorCatalog = missionConfig.doorCatalog;
+  return CampaignMissionSession::fromCheckpoint(profile, std::move(runner), cp);
+}
+
+LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &installRoot,
+                                                   const InstalledMissionLoadOptions &options) {
+  const std::filesystem::path realmDir = installRoot / "Realms" / options.realm;
+  auto inputs = decodeMissionRegionInputs(realmDir, options);
+  auto req = buildCampaignBattleRequest(installRoot, options, inputs.wantedRegionId);
+  auto terrain = options.stitchFullRegion
+                     ? loadStitchedMissionTerrain(installRoot, options, inputs.wantedRegionId,
+                                                  inputs.recipe, req)
+                     : loadLegacySectionMissionTerrain(installRoot, realmDir, options,
+                                                       inputs.recipe, req);
+  syncPlayerWizardAnimFile(terrain.profile);
 
   LoadedCampaignMission loaded;
-  loaded.profile = std::move(profile);
-  loaded.script = script;
-  loaded.areas = std::move(areas);
-  loaded.diplomacy = game::ScenarioDiplomacyState::fromRegion(*region);
+  loaded.profile = std::move(terrain.profile);
+  loaded.script = std::move(inputs.script);
+  loaded.areas = std::move(terrain.areas);
+  loaded.diplomacy = game::ScenarioDiplomacyState::fromRegion(inputs.region);
   loaded.runnerConfig.difficulty = options.difficulty;
   loaded.runnerConfig.autoCompleteDialogue = options.autoCompleteDialogue;
   // Exact Chaos.exe 0x0056b690 (EventManager::IsPointInNamedRegion): stitched full
@@ -274,9 +390,11 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   loaded.realm = options.realm;
   loaded.regionId = options.regionId;
   loaded.difficulty = options.difficulty;
-  loaded.regionName = region->name.empty() ? ("Region " + std::to_string(region->id)) : region->name;
-  loaded.scriptPath = scriptRel;
-  loaded.terrainSpriteDir = std::move(terrainSpriteDir);
+  loaded.regionName = inputs.region.name.empty()
+                          ? ("Region " + std::to_string(inputs.region.id))
+                          : inputs.region.name;
+  loaded.scriptPath = std::move(inputs.scriptRel);
+  loaded.terrainSpriteDir = std::move(terrain.terrainSpriteDir);
 
   loaded.missionConfig.startEnemyWizardDormant = options.startEnemyWizardDormant;
   loaded.missionConfig.pauseSimulationOnDialogue = !options.autoCompleteDialogue;
@@ -284,84 +402,22 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   loaded.missionConfig.populateMpsWanderingCreatures = options.stitchFullRegion;
   loaded.missionConfig.mpsDeploySeed = options.regionSeed;
   loaded.missionConfig.maxWanderingCreatures =
-      region->maxWanderingCreatures.value_or(60);
-  loaded.missionConfig.artefactDeployOffsets = region->artefactDeployOffsets;
-  loaded.missionConfig.creatureDeployOffsets = region->creatureDeployOffsets;
-  for (const auto &a : region->armies) {
+      inputs.region.maxWanderingCreatures.value_or(60);
+  loaded.missionConfig.artefactDeployOffsets = inputs.region.artefactDeployOffsets;
+  loaded.missionConfig.creatureDeployOffsets = inputs.region.creatureDeployOffsets;
+  for (const auto &a : inputs.region.armies) {
     const std::string key = asciiLower(trim(a.name));
     if (!key.empty() && key != "null")
       loaded.missionConfig.pe32ArmyIndices[key] = static_cast<int>(a.index);
   }
-  {
-    const std::filesystem::path doorsCfgPath = installRoot / "CFG" / "doors.cfg";
-    if (std::filesystem::exists(doorsCfgPath)) {
-      try {
-        const auto doorBytes = readFileCaseInsensitive(doorsCfgPath);
-        const auto doorRes = assets::decodeDoorConfigCatalog(doorBytes);
-        if (std::holds_alternative<assets::DoorConfigCatalog>(doorRes)) {
-          loaded.missionConfig.doorCatalog =
-              game::buildDoorCatalog(std::get<assets::DoorConfigCatalog>(doorRes));
-        }
-      } catch (...) {
-        // Fall back to canonical installed door catalog.
-      }
-    }
-  }
-  if (!region->armies.empty()) {
-    // Prefer "Cornelius", then first non-NULL controlCode==0 army, else Army_0.
-    const assets::RealmArmy *playerArmy = nullptr;
-    for (const auto &a : region->armies) {
-      if (eqIgnoreCase(a.name, "Cornelius")) {
-        playerArmy = &a;
-        break;
-      }
-    }
-    if (!playerArmy) {
-      for (const auto &a : region->armies) {
-        if (a.controlCode == 0 && !eqIgnoreCase(a.name, "NULL")) {
-          playerArmy = &a;
-          break;
-        }
-      }
-    }
-    if (!playerArmy)
-      playerArmy = &region->armies[0];
-    loaded.missionConfig.playerName = playerArmy->name;
-    loaded.missionConfig.playerArmy = playerArmy->name;
-
-    // Pick slot 1 rival army: prefer the decoded slot-1 WZD name when present in
-    // region->armies, else the first non-player/non-Wandering/non-NULL army.
-    std::string chosenRival;
-    if (loaded.profile.allWizardNames.size() > 1u) {
-      const auto &w1Name = loaded.profile.allWizardNames[1];
-      for (const auto &a : region->armies) {
-        if (eqIgnoreCase(a.name, w1Name)) {
-          chosenRival = a.name;
-          break;
-        }
-      }
-    }
-    if (chosenRival.empty()) {
-      for (const auto &a : region->armies) {
-        if (!eqIgnoreCase(a.name, playerArmy->name) &&
-            !eqIgnoreCase(a.name, "Wandering") &&
-            !eqIgnoreCase(a.name, "NULL")) {
-          chosenRival = a.name;
-          break;
-        }
-      }
-    }
-    if (!chosenRival.empty()) {
-      loaded.missionConfig.rivalName = chosenRival;
-      loaded.missionConfig.rivalArmy = chosenRival;
-    }
-  }
+  loadOptionalMissionDoorCatalog(installRoot, loaded.missionConfig);
+  resolveMissionPlayerAndRivalArmies(inputs.region, loaded.profile, loaded.missionConfig);
   if (options.stitchFullRegion) {
     // Exact 1:1 stitched region coordinates (identity transform).
     loaded.missionConfig.coordTransform = {};
   } else {
-    loaded.missionConfig.coordTransform.scriptWidth = scriptW;
-    loaded.missionConfig.coordTransform.scriptHeight = scriptH;
+    loaded.missionConfig.coordTransform.scriptWidth = terrain.scriptW;
+    loaded.missionConfig.coordTransform.scriptHeight = terrain.scriptH;
     loaded.missionConfig.coordTransform.arenaWidth = loaded.profile.initial.world.dimensions.x;
     loaded.missionConfig.coordTransform.arenaHeight = loaded.profile.initial.world.dimensions.y;
   }
