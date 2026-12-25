@@ -224,9 +224,20 @@ void testCampaignWindowEndToEnd(const std::filesystem::path &assetsRoot) {
                                                  QStringLiteral("talisman-1-0"), &err),
             "unowned ingredient (Diamond) must not be assignable before it is collected");
   }
+  const auto *cureEntry = window.grimoireAdapter().recipeCatalog().findSpell(41u);
+  require(cureEntry != nullptr && cureEntry->spellBoxSound > 0 && cureEntry->spellBoxSound < 9999,
+          "installed spells.cfg must provide authentic Cure SpellBoxSound");
+  if (window.campaignUiAudio())
+    window.campaignUiAudio()->clearPlayedHistory();
   require(window.spellboxWidget()->assignItem(QStringLiteral("ingredient-brimstone"),
                                               QStringLiteral("talisman-0-0"), &err),
           "assigned Brimstone to Law talisman (Cure)");
+  if (window.campaignUiAudio() && window.campaignUiAudio()->running()) {
+    const auto playedIds = window.campaignUiAudio()->recentPlayedSoundIds();
+    require(std::find(playedIds.begin(), playedIds.end(), cureEntry->spellBoxSound) !=
+                playedIds.end(),
+            "assigning Brimstone to Law talisman must play Cure's authentic CFG SpellBoxSound");
+  }
   require(!window.spellboxWidget()->assignItem(QStringLiteral("ingredient-brimstone"),
                                                QStringLiteral("talisman-1-0"), &err),
           "already-slotted ingredient must not be assignable to a second talisman simultaneously");
@@ -762,12 +773,71 @@ void testQuickBattleSetupAndLaunchEndToEnd(const std::filesystem::path &assetsRo
   seedSpin->setValue(42);
   commanderCheck->setChecked(true);
 
-  // 5. Click Start -> verify live PureNativeBattleWindow receives all configured parameters!
+  // 5. Click Start in Full Spellbook mode -> opens authentic Quick Battle Portmanteau (Spell Box)!
+  auto *qbSpellboxBtn = window.findChild<QPushButton *>(QStringLiteral("quickBattleSpellbox"));
+  require(qbSpellboxBtn != nullptr && qbSpellboxBtn->isEnabled(),
+          "Quick Battle Setup must expose enabled 'Spell Box...' button in Full Spellbook mode");
   startBtn->click();
   QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::QuickBattleSpellbox &&
+              window.spellboxWidget() != nullptr && window.battleWindow() == nullptr,
+          "Start in Full Spellbook Quick Battle must open QuickBattleSpellbox before launching battle");
+  {
+    auto *okBtn = window.spellboxWidget()->findChild<QPushButton *>(QStringLiteral("spellboxOK"));
+    auto *cancelBtn =
+        window.spellboxWidget()->findChild<QPushButton *>(QStringLiteral("spellboxCancel"));
+    require(okBtn && okBtn->text() == QStringLiteral("Start battle") && cancelBtn &&
+                cancelBtn->text() == QStringLiteral("Back"),
+            "Quick Battle Portmanteau buttons must read 'Start battle' and 'Back'");
+    const auto qbInv = window.spellboxWidget()->inventory();
+    require(!qbInv.items.isEmpty() && qbInv.talismans.size() == 11,
+            "Quick Battle Portmanteau must expose sampled ingredients and Law(4)+Neutral(2)+Chaos(5)=11 talismans");
+    for (const auto &it : qbInv.items)
+      require(it.quantity == 1, "Quick Battle Portmanteau items must have quantity 1");
+
+    // Clicking Back returns to Quick Battle Setup preserving configured sliders & map.
+    cancelBtn->click();
+    QApplication::processEvents();
+    require(window.currentScreen() == PureNativeCampaignWindow::Screen::QuickBattleSetup &&
+                window.quickBattleConfig().mapId == QStringLiteral("Greek/Plains/GPsec01") &&
+                window.quickBattleConfig().startingMana == 260u &&
+                window.quickBattleConfig().seed == 42u,
+            "Clicking Back in Quick Battle Portmanteau must return to Setup preserving draft");
+  }
+
+  // Reopen Quick Battle Portmanteau via 'Spell Box...', slot sampled ingredients, and click Start battle!
+  qbSpellboxBtn->click();
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::QuickBattleSpellbox,
+          "Spell Box button must open QuickBattleSpellbox");
+  QString slottedLawSpellName;
+  QString slottedNeutralSpellName;
+  {
+    const auto qbInv = window.spellboxWidget()->inventory();
+    require(qbInv.items.size() >= 2, "expected at least 2 sampled Quick Battle ingredients");
+    if (window.campaignUiAudio())
+      window.campaignUiAudio()->clearPlayedHistory();
+    require(window.spellboxWidget()->assignItem(qbInv.items[0].id, QStringLiteral("talisman-0-0"),
+                                                &err),
+            "assigned sampled item 0 to Quick Battle Law talisman");
+    slottedLawSpellName = qbInv.items[0].spells[0].name;
+    if (window.campaignUiAudio() && window.campaignUiAudio()->running()) {
+      require(!window.campaignUiAudio()->recentPlayedSoundIds().empty(),
+              "assigning Quick Battle ingredient must play Portmanteau audio cue");
+    }
+    require(window.spellboxWidget()->assignItem(qbInv.items[1].id, QStringLiteral("talisman-1-0"),
+                                                &err),
+            "assigned sampled item 1 to Quick Battle Neutral talisman");
+    slottedNeutralSpellName = qbInv.items[1].spells[1].name;
+    window.spellboxWidget()
+        ->findChild<QPushButton *>(QStringLiteral("spellboxOK"))
+        ->click();
+    QApplication::processEvents();
+  }
   require(window.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
-              window.battleWindow() != nullptr,
-          "Start button should launch live Quick Battle");
+              window.battleWindow() != nullptr &&
+              window.quickBattleConfig().talismanAssignments.has_value(),
+          "Start battle in Quick Battle Portmanteau must launch live Quick Battle with talisman loadout");
   initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
   const auto st1 = inspectEmbeddedPureNativeBattleForTests(window.battleWindow());
   require(st1.ready, "Quick Battle EncounterScene failed to initialize");
@@ -780,6 +850,9 @@ void testQuickBattleSetupAndLaunchEndToEnd(const std::filesystem::path &assetsRo
               std::find(st1.summonSpells.begin(), st1.summonSpells.end(), 18u) !=
                   st1.summonSpells.end(),
           "Custom species roster (1,4,11,18,22) did not flow into live battle");
+  require(window.battleWindow()->findChild<QPushButton *>(slottedLawSpellName) != nullptr &&
+              window.battleWindow()->findChild<QPushButton *>(slottedNeutralSpellName) != nullptr,
+          "Quick Battle Portmanteau slotted spells must appear as castable buttons in battle HUD");
   require(st1.seed == 42u, "Quick Battle seed 42 mismatch");
   require(window.campaignMusic()->state().realm == mnm::audio::MusicRealm::greek,
           "Quick Battle on Greek map should switch music to Greek realm");

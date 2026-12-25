@@ -775,6 +775,10 @@ PersistenceResult<SpellRecipeCatalog> decodeSpellRecipeCatalog(const Config& mit
             if (const auto v = parseInt(*bal))
                 entry.balanceAmount = *v;
         }
+        if (const auto* boxSfx = spellsCfg.find(sec, "SpellBoxSound")) {
+            if (const auto v = parseInt(*boxSfx); v && *v > 0 && *v < 9999)
+                entry.spellBoxSound = *v;
+        }
         if (sp >= 1u && sp <= 23u)
             entry.summonSpeciesId = sp;
 

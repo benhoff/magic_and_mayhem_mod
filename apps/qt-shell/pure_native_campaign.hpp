@@ -80,6 +80,7 @@ public:
     MiniMenu,
     QuickBattleSetup,
     QuickBattleMapSelection,
+    QuickBattleSpellbox,
     QuickBattleResult,
     Cutscene,
     Replays,
@@ -149,6 +150,7 @@ public:
   bool launchRegionBattle(const QString &regionId, int difficulty, QString *error = nullptr);
   bool openQuickBattleSetup(QString *error = nullptr);
   bool openQuickBattleMapSelection(QString *error = nullptr);
+  bool openQuickBattleSpellbox(QString *error = nullptr);
   bool launchQuickBattle(QString *error = nullptr);
   bool launchQuickBattle(const mnm::shell::PureNativeQuickBattleConfig &config,
                          QString *error = nullptr);
@@ -217,6 +219,9 @@ private:
   RealmViewerWidget::Campaign buildRealmViewerModel() const;
   CharacterScreenWidget::Character buildCharacterModel() const;
   SpellboxWidget::Inventory buildSpellboxModel() const;
+  SpellboxWidget::Inventory buildQuickBattleSpellboxModel() const;
+  void ensureSpellboxWidget();
+  void handleSpellboxPreviewOrAssign(const SpellboxWidget::Preview &preview);
   void refreshRealmViewerModel();
   void syncQuickBattleControlsFromConfig();
   void populateQuickBattleMapList(mnm::shell::QuickBattleRealmFilter filter,
@@ -253,6 +258,7 @@ private:
   std::optional<mnm::shell::CampaignRegionRecord> activeBattleRegion_;
   int activeBattleDifficulty_ = 0;
   bool quickBattleActive_ = false;
+  bool spellboxQuickBattleMode_ = false;
   bool tutorialActive_ = false;
   bool battleWasRunningBeforeMenu_ = false;
   Screen screen_ = Screen::MainMenu;
@@ -285,6 +291,7 @@ private:
   QSpinBox *quickBattleManaSpin_ = nullptr;
   QSpinBox *quickBattleSeedSpin_ = nullptr;
   QCheckBox *quickBattleCommanderCheck_ = nullptr;
+  QPushButton *quickBattleSpellboxButton_ = nullptr;
   QWidget *quickBattleMapContainer_ = nullptr;
   QComboBox *quickBattleMapRealmCombo_ = nullptr;
   MapSelectionWidget *quickBattleMapSelection_ = nullptr;

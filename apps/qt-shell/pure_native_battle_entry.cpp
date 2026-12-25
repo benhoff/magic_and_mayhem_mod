@@ -452,6 +452,24 @@ bool PureNativeUiAudio::playBlocked() {
   return impl_ && impl_->audio && impl_->audio->play(mnm::shell::BattleAudioCue::castFail, -200);
 }
 
+bool PureNativeUiAudio::playSpellBoxCue(unsigned spellId, std::int32_t spellBoxSound) {
+  if (!impl_ || !impl_->audio)
+    return false;
+  if (spellBoxSound > 0 && spellBoxSound < 9999 &&
+      impl_->audio->playPe32SoundId(spellBoxSound, 0, 50, mnm::audio::AudioChannel::ui)) {
+    return true;
+  }
+  if (spellId >= 1u && spellId <= 23u &&
+      impl_->audio->playSpecies(spellId, mnm::audio::SpeciesSoundAction::summonAck, false, -350)) {
+    return true;
+  }
+  if (spellId > 23u && spellId <= 103u &&
+      impl_->audio->playSpell(spellId, mnm::audio::SpellSoundPhase::cast, -350)) {
+    return true;
+  }
+  return playClick();
+}
+
 bool PureNativeUiAudio::running() const {
   return impl_ && impl_->audio && impl_->audio->running();
 }

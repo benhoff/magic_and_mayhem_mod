@@ -206,6 +206,7 @@ public:
   bool playRegionSelect();
   bool playPageTurn();
   bool playBlocked();
+  bool playSpellBoxCue(unsigned spellId, std::int32_t spellBoxSound = -1);
   bool running() const;
   std::uint64_t playedCount() const;
   std::vector<std::int32_t> recentPlayedSoundIds() const;

@@ -81,6 +81,7 @@ struct PureNativeQuickBattleConfig {
   unsigned artefacts = 5;
   unsigned gameTime = 0; // 0..240 minutes (0 = unlimited, 0x00470b14 G05)
   std::array<unsigned, 3> talismans{3u, 3u, 3u}; // Law, Neutral, Chaos
+  std::optional<std::array<int, 63>> talismanAssignments;
   std::uint32_t seed = 17;
   bool commander = true;
   SinglePlayerBattleWidget::Setup widgetSetup;
@@ -148,6 +149,11 @@ void syncConfigFromWidgetSetup(PureNativeQuickBattleConfig &config,
 
 // Synchronize PureNativeQuickBattleConfig fields back into widgetSetup (clamping to widget bounds).
 void syncWidgetSetupFromConfig(PureNativeQuickBattleConfig &config);
+
+// Sample Quick Battle magic ingredients using exact PE32 0x005751b0 weighted
+// without-replacement sampling (shared by pre-battle Spellbox and embedded spec builder).
+std::vector<unsigned> sampleQuickBattleIngredients(const PureNativeQuickBattleConfig &config,
+                                                   const std::filesystem::path &assetsRoot);
 
 // Translate a PureNativeQuickBattleConfig into an executable PureNativeEmbeddedBattleSpec.
 bool buildQuickBattleEmbeddedSpec(const PureNativeQuickBattleConfig &config,

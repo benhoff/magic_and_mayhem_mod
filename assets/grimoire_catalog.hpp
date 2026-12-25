@@ -148,6 +148,7 @@ struct SpellCatalogEntry {
     std::int32_t range = 0;
     std::uint32_t alignment = 1; // 0=Law, 1=Neutral, 2=Chaos
     std::int32_t balanceAmount = 0;
+    std::int32_t spellBoxSound = -1; // CFG/Encrypted/spells.cfg SpellBoxSound (<9999)
     std::optional<std::uint32_t> summonSpeciesId;
 };
 

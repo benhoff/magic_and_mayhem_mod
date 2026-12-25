@@ -144,7 +144,10 @@ bool SpellboxWidget::assignItem(const QString& itemId,const QString& talismanId,
     const auto& item=draft_.items[i];auto& slot=draft_.talismans[t];
     if(item.spells[int(slot.alignment)].id.isEmpty())return fail(error,"No supplied spell for this alignment");
     if(slot.itemId!=itemId&&available(i)<1)return fail(error,"No unassigned copies of this item");
-    slot.itemId=itemId;selectedItem_=i;selectedTalisman_=t;++revision_;carriedItem_=-1;carriedTalisman_=-1;hoveredTalisman_=-1;carriedArt_->hide();populate();if(error)error->clear();return true;
+    slot.itemId=itemId;selectedItem_=i;selectedTalisman_=t;++revision_;carriedItem_=-1;carriedTalisman_=-1;hoveredTalisman_=-1;carriedArt_->hide();populate();if(error)error->clear();
+    const auto& assignedSpell=draft_.items[i].spells[int(slot.alignment)];
+    emit itemAssigned(Preview{draft_.ownerId,slot.id,draft_.items[i].id,assignedSpell.id,slot.alignment});
+    return true;
 }
 bool SpellboxWidget::removeItem(const QString& id,QString* error) {
     const int t=talismanIndex(id);if(t<0)return fail(error,"Unknown supplied talisman ID");
@@ -230,6 +233,10 @@ void SpellboxWidget::arrange() {
     std::array<int,3> rows{};for(int t=0;t<talismans_.size();++t){const int a=int(draft_.talismans[t].alignment);place(talismans_[t],QRect(198-a*94,7+84*rows[a]++,84,86));}
     for(int i=0;i<items_.size();++i)place(items_[i],QRect(290+(i%6)*83,93+(i/6)*102,84,86));
     QWidget* previous=nullptr;for(auto* c:talismans_){if(previous)QWidget::setTabOrder(previous,c);previous=c;}for(auto* c:items_){if(previous)QWidget::setTabOrder(previous,c);previous=c;}for(auto* b:actions_){if(previous)QWidget::setTabOrder(previous,b);previous=b;}
+}
+void SpellboxWidget::setActionLabels(const QString& okText,const QString& cancelText){
+    if(actions_[3]&&!okText.isEmpty())actions_[3]->setText(okText);
+    if(actions_[4]&&!cancelText.isEmpty())actions_[4]->setText(cancelText);
 }
 void SpellboxWidget::focusFirstControl(){if(!items_.isEmpty())items_.first()->setFocus(Qt::OtherFocusReason);else if(!talismans_.isEmpty())talismans_.first()->setFocus(Qt::OtherFocusReason);else actions_[4]->setFocus(Qt::OtherFocusReason);}
 bool SpellboxWidget::eventFilter(QObject* watched,QEvent* event) {

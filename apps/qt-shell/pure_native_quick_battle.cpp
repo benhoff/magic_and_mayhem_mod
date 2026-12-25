@@ -6,6 +6,7 @@
 #include "../../assets/asset_file.hpp"
 #include "../../assets/grimoire_catalog.hpp"
 #include "../../game/simulation/pe32_progression_rules.hpp"
+#include "pure_native_campaign_state.hpp"
 #include "pure_native_quick_battle.hpp"
 #include <QFile>
 #include <QRegularExpression>
@@ -720,6 +721,27 @@ void syncWidgetSetupFromConfig(PureNativeQuickBattleConfig &config) {
       snapToRange(int(config.artefacts), 0, 50, 5);
 }
 
+std::vector<unsigned> sampleQuickBattleIngredients(const PureNativeQuickBattleConfig &config,
+                                                   const std::filesystem::path &assetsRoot) {
+  const unsigned mana = std::clamp(config.startingMana, 50u, 1000u);
+  const bool restrictedRoster =
+      config.rosterPreset != QuickBattleRosterPreset::All23 &&
+      config.rosterPreset != QuickBattleRosterPreset::MapDefault;
+  const auto mitemTable = buildQuickBattleMitemEntries(assetsRoot, restrictedRoster);
+  std::uint32_t rngState = config.seed != 0u ? config.seed : 0x6d6e6d31u;
+  auto nextRng = [&rngState]() -> std::uint32_t {
+    rngState = rngState * 1664525u + 1013904223u;
+    return rngState;
+  };
+  const auto sampled = mnm::game::pe32SampleQuickBattleMagicItems(
+      mitemTable, static_cast<std::int32_t>(config.magicItems), mana, nextRng);
+  std::vector<unsigned> result;
+  result.reserve(sampled.pickedIds.size());
+  for (const std::uint32_t id : sampled.pickedIds)
+    result.push_back(static_cast<unsigned>(id));
+  return result;
+}
+
 bool buildQuickBattleEmbeddedSpec(const PureNativeQuickBattleConfig &config,
                                   const std::vector<QuickBattleMapEntry> &maps,
                                   const std::filesystem::path &assetsRoot,
@@ -827,24 +849,43 @@ bool buildQuickBattleEmbeddedSpec(const PureNativeQuickBattleConfig &config,
     };
     // Exact PE32 0x005751b0 weighted without-replacement sampling over mitems.cfg
     // (clamped SelectionWeight [0, 100], all 3 spells ManaCost <= startingMana).
-    // When the player selected a restricted/custom creature roster, exclude the 8
-    // summon-producing ingredients so we do not silently add extra summons beyond the roster.
-    const bool restrictedRoster =
-        config.rosterPreset != QuickBattleRosterPreset::All23 &&
-        config.rosterPreset != QuickBattleRosterPreset::MapDefault;
-    const auto mitemTable = buildQuickBattleMitemEntries(assetsRoot, restrictedRoster);
-    std::uint32_t rngState = config.seed != 0u ? config.seed : 0x6d6e6d31u;
-    auto nextRng = [&rngState]() -> std::uint32_t {
-      rngState = rngState * 1664525u + 1013904223u;
-      return rngState;
-    };
-    const auto sampled = mnm::game::pe32SampleQuickBattleMagicItems(
-        mitemTable, static_cast<std::int32_t>(config.magicItems), mana, nextRng);
-    spec.spellbox.grantIngredients.clear();
-    spec.spellbox.grantIngredients.reserve(sampled.pickedIds.size());
-    for (const std::uint32_t id : sampled.pickedIds)
-      spec.spellbox.grantIngredients.push_back(static_cast<unsigned>(id));
-    spec.spellbox.extraSpells = fullSpellbookExtraSpells();
+    spec.spellbox.grantIngredients = sampleQuickBattleIngredients(config, assetsRoot);
+    const bool hasExplicitTalismanLoadout =
+        config.talismanAssignments.has_value() &&
+        std::any_of(config.talismanAssignments->begin(), config.talismanAssignments->end(),
+                    [](int ing) { return ing >= 0 && ing < 21; });
+    if (hasExplicitTalismanLoadout) {
+      spec.spellbox.talismanAssignments = *config.talismanAssignments;
+      spec.spellbox.extraSpells.clear();
+      const bool restrictedRoster =
+          config.rosterPreset != QuickBattleRosterPreset::All23 &&
+          config.rosterPreset != QuickBattleRosterPreset::MapDefault;
+      auto addUnique = [](std::vector<unsigned> &vec, unsigned v) {
+        if (std::find(vec.begin(), vec.end(), v) == vec.end())
+          vec.push_back(v);
+      };
+      for (unsigned align = 0u; align < 3u; ++align) {
+        const unsigned maxSlots = std::min(spec.spellbox.talismans[align], 21u);
+        for (unsigned slot = 0u; slot < maxSlots; ++slot) {
+          const int ing = (*config.talismanAssignments)[align * 21u + slot];
+          if (ing < 0 || ing >= 21)
+            continue;
+          addUnique(spec.spellbox.grantIngredients, unsigned(ing));
+          if (const auto *itemSpec = findCampaignSpellboxIngredientByMitemId(unsigned(ing))) {
+            const unsigned spellId = itemSpec->spellIds[align];
+            if (spellId >= 1u && spellId <= 23u) {
+              if (!restrictedRoster)
+                addUnique(spec.summonRoster, spellId);
+              addUnique(spec.spellbox.extraSpells, spellId);
+            } else if (spellId > 23u && spellId <= 103u) {
+              addUnique(spec.spellbox.extraSpells, spellId);
+            }
+          }
+        }
+      }
+    } else {
+      spec.spellbox.extraSpells = fullSpellbookExtraSpells();
+    }
   } else {
     spec.fullSpellbookOverride = false;
     spec.strategicAiOverride = (diff >= 1);

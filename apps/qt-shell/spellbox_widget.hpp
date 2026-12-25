@@ -27,8 +27,10 @@ public:
     QRect contentRect() const;
     void focusFirstControl();
     void setEscapeAccepts(bool value){escapeAccepts_=value;}
+    void setActionLabels(const QString& okText,const QString& cancelText);
 signals:
     void loadoutAccepted(const SpellboxWidget::Request& request);
+    void itemAssigned(const SpellboxWidget::Preview& assigned);
     void spellPreviewRequested(const SpellboxWidget::Preview& request);
     void cancelled();
 protected:

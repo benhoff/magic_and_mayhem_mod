@@ -138,79 +138,220 @@ SpellboxWidget::Inventory PureNativeCampaignWindow::buildSpellboxModel() const {
   return inv;
 }
 
-bool PureNativeCampaignWindow::openSpellbox(QString *error) {
-  if (!spellbox_) {
-    spellbox_ = new SpellboxWidget(stack_);
-    stack_->addWidget(spellbox_);
-    connect(spellbox_, &SpellboxWidget::cancelled, this,
-            &PureNativeCampaignWindow::returnFromAuxiliary);
-    connect(spellbox_, &SpellboxWidget::spellPreviewRequested, this,
-            [this](const SpellboxWidget::Preview &preview) {
-              const auto *spec = mnm::shell::findCampaignSpellboxIngredient(preview.itemId);
-              if (!spec)
-                return;
-              const std::size_t align = std::size_t(std::clamp(int(preview.alignment), 0, 2));
-              unsigned spellId = spec->spellIds[align];
-              QString spellLabel = QLatin1String(spec->spellNames[align]);
-              QString detail;
-              if (grimoireAdapter_.loaded()) {
-                const auto &recipes = grimoireAdapter_.recipeCatalog();
-                if (spec->mitemId < mnm::assets::kIngredientCount) {
-                  const unsigned cfgSpell = recipes.ingredients[spec->mitemId].spells[align];
-                  if (cfgSpell > 0u)
-                    spellId = cfgSpell;
-                }
-                if (const auto *entry = recipes.findSpell(spellId)) {
-                  if (!entry->name.empty())
-                    spellLabel = QString::fromStdString(entry->name);
-                  if (entry->manaCost > 0)
-                    detail = QStringLiteral(" (%1 mana)").arg(entry->manaCost);
-                  if (!entry->summary.empty())
-                    detail += QStringLiteral(" — %1").arg(QString::fromStdString(entry->summary));
-                }
-              }
-              statusBar()->showMessage(
-                  QStringLiteral("%1 + %2 = %3%4")
-                      .arg(grimoireAdapter_.loaded() ? grimoireAdapter_.ingredientName(spec->mitemId)
-                                                     : QLatin1String(spec->name),
-                           align == 0u ? QStringLiteral("Law")
-                                       : (align == 1u ? QStringLiteral("Neutral")
-                                                      : QStringLiteral("Chaos")),
-                           spellLabel, detail));
-            });
-    connect(spellbox_, &SpellboxWidget::loadoutAccepted, this,
-            [this](const SpellboxWidget::Request &req) {
-              state_.talismanLoadout.clear();
+SpellboxWidget::Inventory PureNativeCampaignWindow::buildQuickBattleSpellboxModel() const {
+  SpellboxWidget::Inventory inv;
+  const QString p0Name = quickBattleConfig_.widgetSetup.players[0].name.trimmed();
+  inv.ownerId = p0Name.isEmpty() ? QStringLiteral("quick-battle-player") : p0Name;
+
+  const auto sampled =
+      mnm::shell::sampleQuickBattleIngredients(quickBattleConfig_, options_.assetsRoot);
+  std::set<unsigned> offeredMitemIds(sampled.begin(), sampled.end());
+
+  const bool hasAdapter = grimoireAdapter_.loaded();
+  const auto &recipes = grimoireAdapter_.recipeCatalog();
+
+  for (unsigned mitemId : offeredMitemIds) {
+    const auto *spec = mnm::shell::findCampaignSpellboxIngredientByMitemId(mitemId);
+    if (!spec)
+      continue;
+    SpellboxWidget::Item item;
+    item.id = QLatin1String(spec->id);
+    item.name = hasAdapter ? grimoireAdapter_.ingredientName(mitemId) : QLatin1String(spec->name);
+    item.artworkIndex = int(mitemId);
+    item.quantity = 1;
+    for (int a = 0; a < 3; ++a) {
+      unsigned spellId = spec->spellIds[std::size_t(a)];
+      if (hasAdapter && mitemId < mnm::assets::kIngredientCount) {
+        const unsigned cfgSpell = recipes.ingredients[mitemId].spells[std::size_t(a)];
+        if (cfgSpell >= 1u && cfgSpell <= 92u)
+          spellId = cfgSpell;
+      }
+      QString sname = QLatin1String(spec->spellNames[std::size_t(a)]);
+      if (hasAdapter && spellId > 0u) {
+        if (const auto *entry = recipes.findSpell(spellId); entry && !entry->name.empty())
+          sname = QString::fromStdString(entry->name);
+      }
+      const int spellArt = (spellId >= 1u && spellId <= 92u) ? int(spellId + 2u)
+                                                             : spec->spellArt[std::size_t(a)];
+      item.spells[std::size_t(a)] = {
+          QStringLiteral("%1-a%2").arg(item.id).arg(a),
+          sname,
+          std::clamp(spellArt, -1, 94),
+      };
+    }
+    inv.items.push_back(std::move(item));
+  }
+
+  std::set<QString> assignedItemIds;
+  for (int a = 0; a < 3; ++a) {
+    const int count = int(std::clamp(quickBattleConfig_.talismans[std::size_t(a)], 0u, 7u));
+    for (int t = 0; t < count; ++t) {
+      const QString tid = QStringLiteral("talisman-%1-%2").arg(a).arg(t);
+      QString assignedItem;
+      if (quickBattleConfig_.talismanAssignments.has_value()) {
+        const int savedMitem = (*quickBattleConfig_.talismanAssignments)[std::size_t(a * 21 + t)];
+        if (savedMitem >= 0 && savedMitem < 21 && offeredMitemIds.count(unsigned(savedMitem)) > 0u) {
+          if (const auto *spec =
+                  mnm::shell::findCampaignSpellboxIngredientByMitemId(unsigned(savedMitem))) {
+            const QString canonicalId = QLatin1String(spec->id);
+            if (assignedItemIds.insert(canonicalId).second)
+              assignedItem = canonicalId;
+          }
+        }
+      }
+      inv.talismans.push_back({tid, SpellboxWidget::Alignment(a), assignedItem});
+    }
+  }
+  return inv;
+}
+
+void PureNativeCampaignWindow::handleSpellboxPreviewOrAssign(
+    const SpellboxWidget::Preview &preview) {
+  const auto *spec = mnm::shell::findCampaignSpellboxIngredient(preview.itemId);
+  if (!spec)
+    return;
+  const std::size_t align = std::size_t(std::clamp(int(preview.alignment), 0, 2));
+  unsigned spellId = spec->spellIds[align];
+  QString spellLabel = QLatin1String(spec->spellNames[align]);
+  QString detail;
+  std::int32_t spellBoxSound = -1;
+  if (grimoireAdapter_.loaded()) {
+    const auto &recipes = grimoireAdapter_.recipeCatalog();
+    if (spec->mitemId < mnm::assets::kIngredientCount) {
+      const unsigned cfgSpell = recipes.ingredients[spec->mitemId].spells[align];
+      if (cfgSpell > 0u)
+        spellId = cfgSpell;
+    }
+    if (const auto *entry = recipes.findSpell(spellId)) {
+      if (!entry->name.empty())
+        spellLabel = QString::fromStdString(entry->name);
+      if (entry->manaCost > 0)
+        detail = QStringLiteral(" (%1 mana)").arg(entry->manaCost);
+      if (!entry->summary.empty())
+        detail += QStringLiteral(" — %1").arg(QString::fromStdString(entry->summary));
+      spellBoxSound = entry->spellBoxSound;
+    }
+  }
+  if (uiAudio_)
+    (void)uiAudio_->playSpellBoxCue(spellId, spellBoxSound);
+  statusBar()->showMessage(
+      QStringLiteral("%1 + %2 = %3%4")
+          .arg(grimoireAdapter_.loaded() ? grimoireAdapter_.ingredientName(spec->mitemId)
+                                         : QLatin1String(spec->name),
+               align == 0u ? QStringLiteral("Law")
+                           : (align == 1u ? QStringLiteral("Neutral") : QStringLiteral("Chaos")),
+               spellLabel, detail));
+}
+
+void PureNativeCampaignWindow::ensureSpellboxWidget() {
+  if (spellbox_)
+    return;
+  spellbox_ = new SpellboxWidget(stack_);
+  stack_->addWidget(spellbox_);
+  connect(spellbox_, &SpellboxWidget::cancelled, this, [this] {
+    if (spellboxQuickBattleMode_) {
+      spellboxQuickBattleMode_ = false;
+      if (quickBattleSetupContainer_) {
+        setActiveScreen(Screen::QuickBattleSetup, quickBattleSetupContainer_,
+                        QStringLiteral("Magic & Mayhem • Quick Battle Setup"));
+        if (quickBattleSetup_)
+          quickBattleSetup_->focusFirstControl();
+        updateQuickBattleStatusMessage();
+      } else {
+        showMainMenu();
+      }
+      return;
+    }
+    returnFromAuxiliary();
+  });
+  connect(spellbox_, &SpellboxWidget::spellPreviewRequested, this,
+          &PureNativeCampaignWindow::handleSpellboxPreviewOrAssign);
+  connect(spellbox_, &SpellboxWidget::itemAssigned, this,
+          &PureNativeCampaignWindow::handleSpellboxPreviewOrAssign);
+  connect(spellbox_, &SpellboxWidget::loadoutAccepted, this,
+          [this](const SpellboxWidget::Request &req) {
+            if (spellboxQuickBattleMode_) {
+              spellboxQuickBattleMode_ = false;
+              std::array<int, 63> talismanSlots{};
+              talismanSlots.fill(-1);
+              int assignedCount = 0;
+              std::array<unsigned, 3> nextSlot{0u, 0u, 0u};
               for (const auto &a : req.assignments) {
                 if (a.itemId.isEmpty())
                   continue;
-                state_.talismanLoadout.push_back(
-                    {a.talismanId, a.itemId, a.spellId, int(a.alignment)});
+                const auto *spec = mnm::shell::findCampaignSpellboxIngredient(a.itemId);
+                if (!spec || spec->mitemId >= 21u)
+                  continue;
+                const unsigned align = unsigned(std::clamp(int(a.alignment), 0, 2));
+                const unsigned maxSlots =
+                    std::min(quickBattleConfig_.talismans[align], 21u);
+                unsigned slotIdx = nextSlot[align];
+                const auto parts = a.talismanId.split(QLatin1Char('-'));
+                if (parts.size() == 3) {
+                  bool ok = false;
+                  const unsigned parsed = parts[2].toUInt(&ok);
+                  if (ok && parsed < maxSlots)
+                    slotIdx = parsed;
+                }
+                if (slotIdx < maxSlots) {
+                  talismanSlots[align * 21u + slotIdx] = int(spec->mitemId);
+                  nextSlot[align] = std::max(nextSlot[align], slotIdx + 1u);
+                  ++assignedCount;
+                }
               }
-              state_.syncProgressionFromUiState();
-              std::vector<std::uint32_t> newlyDiscovered;
-              if (state_.spellDiscoveryMode == mnm::game::SpellDiscoveryMode::pe32FreePortmanteau) {
-                const auto &recipes = grimoireAdapter_.loaded()
-                                          ? grimoireAdapter_.recipeCatalog()
-                                          : mnm::game::canonicalInstalledSpellRecipes();
-                newlyDiscovered =
-                    mnm::game::syncEquippedTalismanRecipes(state_.progression, recipes);
-              }
-              returnFromAuxiliary();
-              if (!newlyDiscovered.empty()) {
+              if (assignedCount > 0)
+                quickBattleConfig_.talismanAssignments = talismanSlots;
+              else
+                quickBattleConfig_.talismanAssignments.reset();
+
+              QString err;
+              if (!launchQuickBattle(quickBattleConfig_, &err)) {
                 statusBar()->showMessage(
-                    QStringLiteral("Saved %1 talisman assignment(s) • discovered %2 spell(s) in Grimoire.")
-                        .arg(state_.talismanLoadout.size())
-                        .arg(qulonglong(newlyDiscovered.size())));
-              } else {
-                statusBar()->showMessage(
-                    QStringLiteral("Saved %1 talisman assignment(s) to campaign state.")
-                        .arg(state_.talismanLoadout.size()));
+                    QStringLiteral("Quick Battle launch failed: %1").arg(err));
+                if (quickBattleSetupContainer_) {
+                  setActiveScreen(Screen::QuickBattleSetup, quickBattleSetupContainer_,
+                                  QStringLiteral("Magic & Mayhem • Quick Battle Setup"));
+                }
               }
-            });
-  }
+              return;
+            }
+
+            state_.talismanLoadout.clear();
+            for (const auto &a : req.assignments) {
+              if (a.itemId.isEmpty())
+                continue;
+              state_.talismanLoadout.push_back(
+                  {a.talismanId, a.itemId, a.spellId, int(a.alignment)});
+            }
+            state_.syncProgressionFromUiState();
+            std::vector<std::uint32_t> newlyDiscovered;
+            if (state_.spellDiscoveryMode == mnm::game::SpellDiscoveryMode::pe32FreePortmanteau) {
+              const auto &recipes = grimoireAdapter_.loaded()
+                                        ? grimoireAdapter_.recipeCatalog()
+                                        : mnm::game::canonicalInstalledSpellRecipes();
+              newlyDiscovered =
+                  mnm::game::syncEquippedTalismanRecipes(state_.progression, recipes);
+            }
+            returnFromAuxiliary();
+            if (!newlyDiscovered.empty()) {
+              statusBar()->showMessage(
+                  QStringLiteral("Saved %1 talisman assignment(s) • discovered %2 spell(s) in Grimoire.")
+                      .arg(state_.talismanLoadout.size())
+                      .arg(qulonglong(newlyDiscovered.size())));
+            } else {
+              statusBar()->showMessage(
+                  QStringLiteral("Saved %1 talisman assignment(s) to campaign state.")
+                      .arg(state_.talismanLoadout.size()));
+            }
+          });
+}
+
+bool PureNativeCampaignWindow::openSpellbox(QString *error) {
+  ensureSpellboxWidget();
   if (!spellbox_->loadAssets(assetsRootQt_, error))
     return false;
+  spellboxQuickBattleMode_ = false;
+  spellbox_->setActionLabels(QStringLiteral("OK"), QStringLiteral("Cancel"));
   const auto model = buildSpellboxModel();
   if (!spellbox_->setInventory(model, error))
     return false;
@@ -218,6 +359,30 @@ bool PureNativeCampaignWindow::openSpellbox(QString *error) {
   spellbox_->focusFirstControl();
   statusBar()->showMessage(
       QStringLiteral("Portmanteau — %1 owned ingredient(s), %2 talisman slot(s). Assign ingredients and press OK.")
+          .arg(model.items.size())
+          .arg(model.talismans.size()));
+  return true;
+}
+
+bool PureNativeCampaignWindow::openQuickBattleSpellbox(QString *error) {
+  if (quickBattleSetup_)
+    mnm::shell::syncConfigFromWidgetSetup(quickBattleConfig_, quickBattleSetup_->setup());
+  ensureSpellboxWidget();
+  if (!spellbox_->loadAssets(assetsRootQt_, error))
+    return false;
+  spellboxQuickBattleMode_ = true;
+  spellbox_->setActionLabels(QStringLiteral("Start battle"), QStringLiteral("Back"));
+  const auto model = buildQuickBattleSpellboxModel();
+  if (!spellbox_->setInventory(model, error)) {
+    spellboxQuickBattleMode_ = false;
+    return false;
+  }
+  setActiveScreen(Screen::QuickBattleSpellbox, spellbox_,
+                  QStringLiteral("Magic & Mayhem • Quick Battle Spell Box — %1")
+                      .arg(quickBattleConfig_.mapName));
+  spellbox_->focusFirstControl();
+  statusBar()->showMessage(
+      QStringLiteral("Quick Battle Portmanteau — %1 sampled ingredient(s), %2 talisman slot(s). Slot spells and click Start battle.")
           .arg(model.items.size())
           .arg(model.talismans.size()));
   return true;

@@ -132,6 +132,21 @@ bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
     }
     grid->addWidget(quickBattleTeamModeCombo_, 2, 3, 1, 2);
 
+    quickBattleSpellboxButton_ = new QPushButton(QStringLiteral("Spell Box…"), bar);
+    quickBattleSpellboxButton_->setObjectName(QStringLiteral("quickBattleSpellbox"));
+    quickBattleSpellboxButton_->setStyleSheet(QStringLiteral(
+        "QPushButton { background:#443220; color:#fff5d6; border:1px solid #ac915a; padding:2px 10px; font-weight:600; }"
+        "QPushButton:hover { background:#5c442c; }"
+        "QPushButton:disabled { color:#888; background:#2b2118; }"));
+    quickBattleSpellboxButton_->setToolTip(
+        QStringLiteral("Open the Portmanteau to assign sampled Quick Battle ingredients to talismans."));
+    grid->addWidget(quickBattleSpellboxButton_, 2, 5, 1, 2);
+    connect(quickBattleSpellboxButton_, &QPushButton::clicked, this, [this] {
+      QString err;
+      if (!openQuickBattleSpellbox(&err))
+        statusBar()->showMessage(QStringLiteral("Quick Battle Spell Box failed: %1").arg(err));
+    });
+
     grid->setColumnStretch(3, 1);
     grid->setColumnStretch(4, 1);
     outer->addWidget(bar);
@@ -155,6 +170,12 @@ bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
             [this](const SinglePlayerBattleWidget::Setup &setup) {
               mnm::shell::syncConfigFromWidgetSetup(quickBattleConfig_, setup);
               QString err;
+              if (quickBattleConfig_.modMode == mnm::shell::QuickBattleModMode::FullSpellbook) {
+                if (!openQuickBattleSpellbox(&err))
+                  statusBar()->showMessage(
+                      QStringLiteral("Quick Battle Spell Box failed: %1").arg(err));
+                return;
+              }
               if (!launchQuickBattle(quickBattleConfig_, &err))
                 statusBar()->showMessage(QStringLiteral("Quick Battle launch failed: %1").arg(err));
             });
@@ -434,6 +455,10 @@ void PureNativeCampaignWindow::syncQuickBattleControlsFromConfig() {
   if (quickBattleTeamModeCombo_) {
     QSignalBlocker b(quickBattleTeamModeCombo_);
     quickBattleTeamModeCombo_->setCurrentIndex(int(quickBattleConfig_.teamMode));
+  }
+  if (quickBattleSpellboxButton_) {
+    quickBattleSpellboxButton_->setEnabled(
+        quickBattleConfig_.modMode == mnm::shell::QuickBattleModMode::FullSpellbook);
   }
   if (quickBattleSetup_) {
     if (auto *manaSlider =

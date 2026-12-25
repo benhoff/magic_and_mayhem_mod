@@ -94,6 +94,13 @@ int main(int argc,char**argv){QApplication app(argc,argv);try{
     QMouseEvent talismanRelease(QEvent::MouseButtonRelease,QPointF(law->mapFromGlobal(shelfGlobal)),QPointF(shelfGlobal),Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
     QApplication::sendEvent(law,&talismanRelease);
     require(!ghost->isVisible()&&widget.draftRequest().assignments[0].itemId.isEmpty()&&widget.grab().toImage().pixelColor(sample)==shelfBefore&&ingredient->toolTip().contains("1 available"),"release returns popped ingredient to right-hand shelf");
+    int assignedSignals=0;SpellboxWidget::Preview lastAssigned{};
+    QObject::connect(&widget,&SpellboxWidget::itemAssigned,&widget,[&](const SpellboxWidget::Preview& p){++assignedSignals;lastAssigned=p;});
+    require(widget.setInventory(inv,&error)&&widget.assignItem("opaque-item","law-slot",&error),"itemAssigned signal setup");
+    require(assignedSignals==1&&lastAssigned.itemId=="opaque-item"&&lastAssigned.talismanId=="law-slot"&&lastAssigned.spellId=="law-spell"&&lastAssigned.alignment==SpellboxWidget::Alignment::Law,"itemAssigned emits typed spell preview");
+    widget.setActionLabels("Start battle","Back");
+    require(button("spellboxOK")->text()=="Start battle"&&button("spellboxCancel")->text()=="Back","setActionLabels updates OK/Cancel labels");
+    widget.setActionLabels("OK","Cancel");
     // Exercise maximum supported model and all installed frame indices with fixtures.
     auto full=inv;full.items.clear();full.talismans.clear();for(int i=0;i<30;++i){auto it=inv.items[1];it.id=QString("full-item-%1").arg(i);it.artworkIndex=i%23;it.quantity=21;for(int a=0;a<3;++a)it.spells[a].artworkIndex=(i*3+a)%95;full.items.push_back(it);}for(int a=0;a<3;++a)for(int t=0;t<7;++t)full.talismans.push_back({QString("full-slot-%1-%2").arg(a).arg(t),SpellboxWidget::Alignment(a),{}});require(widget.setInventory(full,&error)&&widget.findChildren<QPushButton*>().size()==56,"bounded maximum grid");require(widget.setInventory(inv,&error),"shrink grid");
     require(QDir().mkpath(root+"/CFG"),"strings dir");QByteArray strings("[STRINGS]\n");for(int i=0;i<100;++i)strings+=QString("STR_%1=Label %2\n").arg(i,2,10,QLatin1Char('0')).arg(i).toLatin1();write(root+"/CFG/interface screens text.cfg",strings);menu_sprite_fixture::shared(root);
