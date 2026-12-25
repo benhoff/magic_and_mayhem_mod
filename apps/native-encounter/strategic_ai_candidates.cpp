@@ -762,8 +762,10 @@ std::vector<cs::NativeStrategicCandidate> evaluateStrategicCandidatesForMembers(
   // Kind 14: Guard Wizard when commander is threatened.
   if (!ctx.wizardOnly)
     evaluateGuardWizard(ctx);
-  // Don't interrupt a squad actively engaged in melee for passive tasks.
-  if (ctx.lead.ai.engaged || ctx.lead.ai.behavior == 3)
+  // Don't interrupt a squad actively engaged in melee for passive tasks;
+  // long-range approach walking (behavior == 3, !engaged) remains replannable
+  // for higher-priority objectives like Kind 8 PoP relief (Chaos.exe sight_pop T35).
+  if (ctx.lead.ai.engaged || ctx.lead.ai.behavior == 9)
     return ctx.out;
 
   // Kind 8: Occupy Power Point.

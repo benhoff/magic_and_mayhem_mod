@@ -423,10 +423,10 @@ int WizardFrame::prepare(unsigned actor, unsigned spell, unsigned target) {
     return 1;
   auto &a = c.world.creatures.at(actor);
   // Exact Chaos.exe 0x0057b710 / 0x0057c730: wizards (both player and AI) can cast
-  // during brief melee knockback/reel (behavior == 8 && mode == 0) and while wearing
-  // self-forms (a.form != 0); petrification (mode != 0) and hard locks block cast.
-  if (a.ai.motion ||
-      (!s.economy.originalRules && (a.ai.behavior == 8 || a.form)) ||
+  // while walking (a.ai.motion != 0), during brief melee knockback/reel
+  // (behavior == 8 && mode == 0), and while wearing self-forms (a.form != 0);
+  // petrification (mode != 0) and hard locks block cast.
+  if ((!s.economy.originalRules && (a.ai.motion || a.ai.behavior == 8 || a.form)) ||
       a.mode || a.blockDE3 || a.block71c || a.block723)
     return 1;
   if (a.ai.engaged) {

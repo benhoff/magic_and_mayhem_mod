@@ -524,7 +524,13 @@ void planGroupTask(Continuation &c, const NativeCreatureProfile &p,
   }
 
   const bool mixed = c.native.wizards && c.native.wizards->mixed;
+  const bool pe32Brain0MultiTick =
+      c.native.wizards && c.native.wizards->economy.originalRules &&
+      c.native.ownerSources && c.native.ownerSources->expandedPool &&
+      proposal && proposal->strategic &&
+      proposal->strategic->evaluateCandidates;
   std::vector<NativeStrategicCandidate> strategicCands;
+  bool strategicEvaluated = false;
   std::size_t strategicCursor = 0;
   std::optional<NativeStrategicCandidate> strategicLast;
 
@@ -533,8 +539,26 @@ void planGroupTask(Continuation &c, const NativeCreatureProfile &p,
         proposal->strategic->evaluateCandidates) {
       strategicCands = proposal->strategic->evaluateCandidates(
           s.owner, nativeOwnerSourceActors(s), proposal->root);
+      strategicEvaluated = true;
       strategicCursor = 0;
       strategicLast.reset();
+      const bool hasEmergency = std::any_of(
+          strategicCands.begin(), strategicCands.end(),
+          [](const NativeStrategicCandidate &cand) { return cand.emergency; });
+      const bool isFreshSummonRoot =
+          pe32Brain0MultiTick && proposal->root && g.observations.empty() &&
+          c.native.wizards->summons > 0u &&
+          (!replanning || !replanning->previous.has_value()) &&
+          s.actor < c.native.wizards->usedSummonSlots.size() &&
+          c.native.wizards->usedSummonSlots[s.actor] != 0;
+      // Exact Chaos.exe Brain 0 (0x0046b5e3 -> 0x00415c40, owner_campaign_candidates.cpp)
+      // + ET 8 SUMMON_CREATURE materialization window: a freshly summoned creature's
+      // initial Brain 0 regional search spans ~10 ticks at AI_timelimit/2 before
+      // committing non-emergency orders (e.g. Celtic1 Skeleton T4 spawn -> T5..T14 -> T15).
+      g.probe.remaining =
+          (isFreshSummonRoot && !strategicCands.empty() && !hasEmergency)
+              ? 10
+              : 0;
       return;
     }
     if (evaluator > MixedHostile)
@@ -551,6 +575,18 @@ void planGroupTask(Continuation &c, const NativeCreatureProfile &p,
       if (!proposal || !proposal->strategic ||
           !proposal->strategic->evaluateCandidates)
         return {};
+      if (pe32Brain0MultiTick && g.probe.remaining > 0) {
+        --g.probe.remaining;
+        b = 0;
+        return {};
+      }
+      if (!strategicEvaluated) {
+        strategicCands = proposal->strategic->evaluateCandidates(
+            s.owner, nativeOwnerSourceActors(s), proposal->root);
+        strategicEvaluated = true;
+        strategicCursor = 0;
+        strategicLast.reset();
+      }
       if (strategicCursor < strategicCands.size()) {
         strategicLast = strategicCands[strategicCursor++];
         return std::clamp(strategicLast->score, -1.0f, 1.0f);

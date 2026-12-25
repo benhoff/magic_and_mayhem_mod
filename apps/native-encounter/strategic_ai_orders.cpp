@@ -504,8 +504,12 @@ bool strategicSquadPrefersSplit(const cs::Continuation &c, unsigned owner,
     return false;
   unsigned unclaimedPoPs = 0u;
   for (const auto &pt : strat.powerPoints) {
-    if (cellChebyshev(lead.ai.position, pt) < 20u &&
-        !powerPointHeldByOtherFriendly(c, owner, members, pt))
+    const bool anyNear = std::any_of(
+        members.begin(), members.end(), [&](unsigned sid) {
+          const auto &m = c.world.creatures.at(sid);
+          return living(m) && cellChebyshev(m.ai.position, pt) < 20u;
+        });
+    if (anyNear && !powerPointHeldByOtherFriendly(c, owner, members, pt))
       ++unclaimedPoPs;
   }
   if (unclaimedPoPs == 0u)

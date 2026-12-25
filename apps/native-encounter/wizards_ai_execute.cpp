@@ -173,8 +173,11 @@ bool WizardFrame::execute(cs::NativeWizardController &v) {
     summonServices.cost = [&](unsigned spell) { return costs.at(spell); };
     summonServices.useManaItem = [&](unsigned a) { useMana(a); };
     summonServices.submit = [&](const m::CampaignSummonCast &cast) {
+      const bool selfAimPlan = (p.aim == p.stand);
       const m::Cell summonDest =
-          !s.spellMeta.empty() ? p.aim : c.world.creatures[v.actor].ai.position;
+          (!s.spellMeta.empty() && !selfAimPlan)
+              ? p.aim
+              : c.world.creatures[v.actor].ai.position;
       castSpell(cast.caster, cast.spell, v.actor, summonDest);
     };
     continuing = m::executeCampaignSummonTask(task, execution, int(s.tick),

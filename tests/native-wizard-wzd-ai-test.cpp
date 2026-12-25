@@ -3977,6 +3977,167 @@ void testHighValueLiveAiTailsParity(const std::filesystem::path &installRoot) {
     require(landPos.x == expectedNwX && landPos.y == expectedNwY &&
                 (landPos.z == w1Pos.z || landPos.z == w1Pos.z - 1),
             "owner_campaign_summon.cpp:200 NW-corner self-aim throw must land on (x-1, y-1, z or z-1)");
+
+    // 6. Exact Chaos.exe Brain 0 multi-tick regional search (0x0046b5e3 -> 0x00415c40)
+    //    + ET 8 materialization window: a freshly summoned creature stays idle
+    //    (behavior == 1) on the ticks immediately after landing before committing a
+    //    strategic order (celtic1_camulos_rival_ai T4->T8 EXACT_MATCH, T15 move).
+    {
+      RealmBattleRequest stratReq = plainsReq;
+      stratReq.enableStrategicAI = true;
+      const Profile stratProfile = decodeInputs(loadRealmBattleInputs(installRoot, stratReq));
+      auto liveBrain0 = createLive(stratProfile, 417u);
+      std::vector<bool> initAct;
+      liveBrain0.mutate([&](cs::Continuation &c) {
+        prepWizardOnlySpell(c, summonSp);
+        c.native.wizards->economy.originalRules = true;
+        // Keep wizard 1 sight range narrow so ownerKnowledge stays empty (no visible hostiles).
+        if (c.native.ownerVisibility) {
+          for (auto &def : c.native.ownerVisibility->definitions)
+            def.range = 1;
+        }
+        initAct.resize(c.world.creatures.size(), false);
+        for (std::size_t si = 0u; si < c.world.creatures.size(); ++si) {
+          initAct[si] = c.world.creatures[si].ai.active;
+          c.world.creatures[si].ai.visible[1] = 0;
+        }
+        c.native.wizards->admission.profiles[1].known[summonSp] = 1u;
+        c.native.wizards->controllers[1].spellbook.enabled = true;
+        c.native.wizards->controllers[1].spellbook.controlLimit = 10u;
+        c.native.wizards->controllers[1].spellbook.occupyPowerPoint = 120;
+        c.native.wizards->controllers[1].spellbook.scout = 90;
+        c.native.wizards->controllers[1].nextThink = 0u;
+        c.native.wizards->strategic.enabled = true;
+      });
+      unsigned spawnedSlot = UINT32_MAX;
+      int spawnTick = -1;
+      for (int t = 0; t < 20; ++t) {
+        liveBrain0.mutate([](cs::Continuation &c) {
+          for (auto &cr : c.world.creatures)
+            cr.ai.visible[1] = 0;
+        });
+        liveBrain0.step();
+        const auto &cur = liveBrain0.continuation();
+        for (std::size_t si = 2u; si < cur.world.creatures.size(); ++si) {
+          const auto &cr = cur.world.creatures[si];
+          if (!initAct[si] && cr.ai.active && cr.ai.health > 0 &&
+              cr.ai.owner == 1 && cr.ai.type == summonSp) {
+            spawnedSlot = unsigned(si);
+            spawnTick = t;
+            break;
+          }
+        }
+        if (spawnedSlot != UINT32_MAX)
+          break;
+      }
+      require(spawnedSlot != UINT32_MAX && spawnTick >= 0,
+              "Brain 0 multi-tick test must summon a creature");
+      for (int dt = 1; dt <= 4; ++dt) {
+        liveBrain0.mutate([](cs::Continuation &c) {
+          for (auto &cr : c.world.creatures)
+            cr.ai.visible[1] = 0;
+        });
+        liveBrain0.step();
+        const auto &cur = liveBrain0.continuation();
+        const auto &cr = cur.world.creatures.at(spawnedSlot);
+        require(cr.ai.behavior == 1u,
+                "Freshly summoned AI creature must stay idle (behavior==1) during initial Brain 0 multi-tick window");
+      }
+      bool committedLater = false;
+      for (int dt = 5; dt <= 20; ++dt) {
+        liveBrain0.mutate([](cs::Continuation &c) {
+          for (auto &cr : c.world.creatures)
+            cr.ai.visible[1] = 0;
+        });
+        liveBrain0.step();
+        const auto &cur = liveBrain0.continuation();
+        if (cur.world.creatures.at(spawnedSlot).ai.behavior == 2u ||
+            cur.native.wizards->strategic.kind8Installs > 0u ||
+            cur.native.wizards->strategic.kind11Installs > 0u) {
+          committedLater = true;
+          break;
+        }
+      }
+      require(committedLater,
+              "Freshly summoned AI creature must commit its strategic order after Brain 0 multi-tick window finishes");
+    }
+
+    // 7. Exact Chaos.exe 0x0057b710 / 0x0057c730: under originalRules, an AI wizard
+    //    can cast while actively walking (a.ai.motion != 0), matching live Wine Greek R1
+    //    Lucan casting during b11 PoP walks instead of blocking until arrival.
+    {
+      auto liveWalkCast = createLive(plainsProfile, 417u);
+      cs::model::Cell walkDest{};
+      bool foundDest = false;
+      liveWalkCast.mutate([&](cs::Continuation &c) {
+        c.native.wizards->economy.originalRules = true;
+        c.native.wizards->controllers[1].learned.fill(false);
+        c.native.wizards->controllers[1].nextThink = 999u;
+        c.native.wizards->strategic.enabled = false;
+        cs::NativeCreatureGeometry geom(c, plainsProfile.native);
+        const auto &w1 = c.world.creatures[1];
+        const auto d = c.world.dimensions;
+        for (int dy = -4; dy <= 4 && !foundDest; ++dy) {
+          for (int dx = -4; dx <= 4 && !foundDest; ++dx) {
+            if (std::max(std::abs(dx), std::abs(dy)) < 3)
+              continue;
+            cs::model::Cell cand{(w1.ai.position.x + dx + d.x) % d.x,
+                                 (w1.ai.position.y + dy + d.y) % d.y,
+                                 w1.ai.position.z};
+            if (geom.legal(w1, cand) && geom.ground(w1, cand)) {
+              walkDest = cand;
+              foundDest = true;
+            }
+          }
+        }
+        require(foundDest, "walking-cast test requires reachable destination");
+        auto &ws = *c.native.wizards;
+        ws.strategic.enabled = true;
+        cs::NativeStrategicOrder ord;
+        ord.source = 0x8000u + 1u;
+        ord.owner = 1u;
+        ord.kind = 11u;
+        ord.serial = 0x80000011u;
+        ord.started = ws.tick;
+        ord.expires = ws.tick + 80u;
+        ord.targetIndex = 0u;
+        ord.destination = walkDest;
+        ord.members = {1u};
+        ord.score = 0.60f;
+        ws.strategic.orders.push_back(ord);
+      });
+      bool reachedMotion = false;
+      for (int t = 0; t < 15; ++t) {
+        liveWalkCast.step();
+        if (liveWalkCast.continuation().world.creatures[1].ai.motion != 0u) {
+          reachedMotion = true;
+          break;
+        }
+      }
+      require(reachedMotion, "walking-cast test wizard must enter real ai.motion != 0");
+      liveWalkCast.mutate([&](cs::Continuation &c) {
+        c.native.wizards->strategic.enabled = false;
+        prepWizardOnlySpell(c, summonSp);
+        c.native.wizards->admission.profiles[1].known[summonSp] = 1u;
+        c.native.wizards->controllers[1].spellbook.enabled = true;
+        c.native.wizards->controllers[1].spellbook.controlLimit = 10u;
+        c.native.wizards->controllers[1].nextThink = 0u;
+      });
+      bool sawCastWhileMoving = false;
+      for (int t = 0; t < 10; ++t) {
+        const auto &beforeC = liveWalkCast.continuation();
+        const bool wasMoving = beforeC.world.creatures[1].ai.motion != 0u;
+        const unsigned castsBefore = beforeC.native.wizards->casts;
+        liveWalkCast.step();
+        const auto &cur = liveWalkCast.continuation();
+        if (wasMoving && cur.native.wizards->casts > castsBefore) {
+          sawCastWhileMoving = true;
+          break;
+        }
+      }
+      require(sawCastWhileMoving,
+              "0x0057b710/0x0057c730: AI wizard must be able to cast while walking (ai.motion != 0) under originalRules");
+    }
   }
 }
 

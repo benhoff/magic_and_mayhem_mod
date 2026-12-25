@@ -145,10 +145,13 @@ void chooseOwnerMergePartner(const Continuation &c, NativeOwnerSources &s,
         (!c.native.wizards ||
          p->members.size() + current->members.size() <= mergeCap) &&
         !(strategic && strategic->blocksMergePartner &&
-          strategic->blocksMergePartner(id, p->owner, p->members)))
-      choices.push_back(
-          {id, model::ownerSourceDistance(from, points(*p), c.world.dimensions,
-                                          maxMembers)});
+          strategic->blocksMergePartner(id, p->owner, p->members))) {
+      const int distSq = model::ownerSourceDistance(
+          from, points(*p), c.world.dimensions, maxMembers);
+      if (s.expandedPool && strategic && distSq > 24 * 24)
+        continue;
+      choices.push_back({id, distSq});
+    }
   }
   auto selected = model::chooseOwnerMergeCandidate(std::move(choices), random);
   v.hasOther = selected.has_value();
@@ -1090,6 +1093,32 @@ void updateNativeOwnerBrain(Continuation &c,
   };
   const int allocation = computeOwnerBrainAllocation(c, wizard, strategic);
   (void)model::advanceOwnerBrainDriver(*s.driver, storage, allocation, lower);
+  if (pe32RoundRobinWizards && !aiWizardPlannedThisTick && wizard &&
+      s.driver && s.driver->current &&
+      !wizardSourceActor(c, *s.driver->current)) {
+    // Exact Chaos.exe 0x0046b5e3: Brain 1 (AI wizards) has its own independent
+    // AI_timelimit/2 budget, so Brain 0 retaining an ordinary creature root
+    // across multi-tick regional search must not starve ready AI wizards.
+    std::vector<unsigned> readyWizards;
+    for (const auto &ctrl : c.native.wizards->controllers) {
+      const auto &a = c.world.creatures.at(ctrl.actor);
+      if (!ctrl.active && c.native.wizards->tick >= ctrl.nextThink &&
+          a.ai.active && a.ai.health > 0 && a.ai.owner >= 0 &&
+          a.ai.owner < 8 && !c.world.human.at(unsigned(a.ai.owner))) {
+        readyWizards.push_back(ctrl.actor);
+      }
+    }
+    std::sort(readyWizards.begin(), readyWizards.end(),
+              [&](unsigned lhs, unsigned rhs) {
+                const std::uint32_t lp = wizardPhaseSlotFor(c, lhs);
+                const std::uint32_t rp = wizardPhaseSlotFor(c, rhs);
+                return (lp != rp) ? (lp < rp) : (lhs < rhs);
+              });
+    if (!readyWizards.empty()) {
+      int wizBudget = std::max(4, allocation);
+      wizard->plan(readyWizards.front(), wizBudget);
+    }
+  }
 }
 
 void enableAutomaticOwnerSources(Continuation &c) {
