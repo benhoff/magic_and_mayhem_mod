@@ -168,9 +168,59 @@ void tickSingleFireTileEffect(cs::Continuation &c, const Profile &profile,
   }
 }
 
+std::uint64_t makeFireTileKey(unsigned slotIdx, unsigned generation, const m::Cell &fc) {
+  return (std::uint64_t(slotIdx & 0xffu) << 40u) |
+         (std::uint64_t(generation & 0xffffu) << 24u) |
+         (std::uint64_t(fc.x & 0xff) << 16u) |
+         (std::uint64_t(fc.y & 0xff) << 8u) |
+         std::uint64_t(fc.z & 0xff);
+}
+
+unsigned pe32FireAnimVariantForTile(const Profile &profile, std::uint16_t tileKind) {
+  // Exact Chaos.exe 0x004952ef..0x0049534a -> 0x004e1110:
+  // compute maximum popcount across all 8-byte Z-slices of TileDef voxel mask,
+  // selecting Effects3.ani sequence offset +3 (<5), +2 (<20), +1 (<48), or +0 (>=48).
+  if (tileKind == 0u || tileKind >= profile.native.terrain.size())
+    return 0u;
+  const auto &td = profile.native.terrain[tileKind];
+  unsigned maxBits = 0u;
+  for (unsigned s = 0u; s < 4u; ++s) {
+    unsigned bits = 0u;
+    for (unsigned bi = 0u; bi < 8u && s * 8u + bi < td.unknown_00.size(); ++bi) {
+      std::uint8_t v = std::to_integer<std::uint8_t>(td.unknown_00[s * 8u + bi]);
+      while (v != 0u) {
+        v &= std::uint8_t(v - 1u);
+        ++bits;
+      }
+    }
+    maxBits = std::max(maxBits, bits);
+  }
+  if (maxBits < 5u)
+    return 3u;
+  if (maxBits < 20u)
+    return 2u;
+  if (maxBits < 48u)
+    return 1u;
+  return 0u;
+}
+
+unsigned pe32FireExpiryAge(unsigned animVar, unsigned burnC4) {
+  // Exact Chaos.exe 0x00497ec0..0x00498034 + Effects3.ani sequences 0..3:
+  // intro + 21-tick loop (seq 2 checks loop break 1 tick earlier on (5,2)) +
+  // variant outro (7, 5, 7, 6 frames) + final END tick.
+  static constexpr std::array<unsigned, 4> kOutroFrames{7u, 5u, 7u, 6u};
+  const unsigned v = animVar < 4u ? animVar : 0u;
+  const unsigned firstChk = (v == 2u) ? 27u : 28u;
+  const unsigned eff = burnC4 + 1u;
+  const unsigned chk =
+      (eff <= firstChk) ? firstChk
+                        : (firstChk + ((eff - firstChk + 20u) / 21u) * 21u);
+  return chk + kOutroFrames[v] + 1u;
+}
+
 void clearSingleClusterFireCellFlags(cs::Continuation &c, const Profile &profile,
                                      const cs::NativeExtendedEffect &ex, const m::Cell &fc,
-                                     std::size_t selfIdx) {
+                                     std::size_t selfIdx, std::uint16_t spawnKind) {
   const auto dims = c.world.dimensions;
   if (c.native.cells.empty() || dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
     return;
@@ -191,7 +241,9 @@ void clearSingleClusterFireCellFlags(cs::Continuation &c, const Profile &profile
       std::size_t(fc.x);
   if (idx >= c.native.cells.size())
     return;
-  const std::uint16_t baseKind = c.native.cells[idx].kind;
+  // Exact Chaos.exe 0x00497f44..0x00497ff4: test spawn-time TileDef (0x190) for
+  // classification_94 == 16 so tiles blasted to air still clear z+1's 0x10 flag.
+  const std::uint16_t baseKind = spawnKind != 0u ? spawnKind : c.native.cells[idx].kind;
   const bool baseIsGround16 = baseKind != 0u && baseKind < profile.native.terrain.size() &&
                               profile.native.terrain[baseKind].classification_94 == 16;
   c.native.cells[idx].flags &= ~0x10u;
@@ -203,9 +255,15 @@ void clearSingleClusterFireCellFlags(cs::Continuation &c, const Profile &profile
         (std::size_t(fc.z + 1) * std::size_t(dims.y) + std::size_t(fc.y)) * std::size_t(dims.x) +
         std::size_t(fc.x);
     if (aboveIdx < c.native.cells.size()) {
-      c.native.cells[aboveIdx].flags &= ~0x10u;
-      ++c.native.cellEpoch;
-      geom.syncEditedCell(aboveIdx);
+      const std::uint16_t aboveKind = c.native.cells[aboveIdx].kind;
+      const bool aboveIsGround16 =
+          aboveKind != 0u && aboveKind < profile.native.terrain.size() &&
+          profile.native.terrain[aboveKind].classification_94 == 16;
+      if (!aboveIsGround16) {
+        c.native.cells[aboveIdx].flags &= ~0x10u;
+        ++c.native.cellEpoch;
+        geom.syncEditedCell(aboveIdx);
+      }
     }
   }
 }
@@ -215,6 +273,7 @@ struct PendingFireTile {
   unsigned slotOrd = 0u;
   bool alreadyValidated = false;
   bool ticksSameTick = false;
+  bool sameTickDrawn = false;
 };
 
 bool isDeferredEarlyLightningFire(const cs::NativeWizardEffect &other) {
@@ -272,6 +331,8 @@ unsigned resolveClusterFireBurnTimeC4(const cs::Continuation &c,
 }
 
 void trySpreadClusterFireTile(cs::Continuation &c, const Profile &profile,
+                              cs::NativeWizardState &s,
+                              const cs::NativeWizardEffect &e,
                               const cs::NativeExtendedEffect &ex, m::Cell fc,
                               unsigned packedMeta,
                               std::vector<PendingFireTile> &pendingNewTiles) {
@@ -307,11 +368,110 @@ void trySpreadClusterFireTile(cs::Continuation &c, const Profile &profile,
   // When a spread tile spawns into an EffectManager slot > its parent
   // (e.g. single-tile Lightning-morphed Fire at slot 0 spawning slot 1),
   // Chaos.exe 0x0049cdb0 ticks the new ET 14 on the SAME tick (drawing 0x00497e93).
+  // For multi-tile Fire clusters, EffectManager::Alloc recycles the first failed
+  // BlastWave slot right after the root tile (slotOrd = 1), keeping tile 0 first.
   const unsigned parentOrd = (packedMeta >> 22u) & 0x3ffu;
-  const bool ticksSameTick = (parentOrd == 0u && ex.trailCells.size() == 1u);
-  if (ticksSameTick)
-    (void)(1u + ((m::nextRandom(c.native.random) & 0x7fffffffu) % 99u));
-  pendingNewTiles.push_back({landed, ticksSameTick ? 1u : 0u, true, ticksSameTick});
+  // For Lightning-morphed Fire (ex.damage == 0 && ex.appliedCount >= 17), tile 0
+  // starts at ord 2 (or 0 before any BlastWave frees lower slots). When a prior
+  // BlastWave/Disenchant (s.blastPoolLeases) has freed lower slots below tile 0,
+  // a spread from parentOrd >= 2 recycles ord 0 (before tile 0, no same-tick);
+  // a spread from parentOrd == 0 allocates ord 1 (> 0, < 2, ticks same-tick).
+  const bool isLightningFire = (ex.damage == 0 && ex.appliedCount >= 17u);
+  const bool hasFreedLowerBlastSlot = !s.blastPoolLeases.empty();
+  const bool recycleLowerSlot =
+      isLightningFire && hasFreedLowerBlastSlot && parentOrd != 0u;
+  bool blastWavePluggedLowSlots = false;
+  bool recycledPreClusterLowSlot = false;
+  unsigned recycledPostLeaseOrd = 0u;
+  unsigned pluggedMinOrd = 2u;
+  if (!isLightningFire && ex.trailCells.size() > 1u && s.preClusterLowSlotCredits > 0u) {
+    --s.preClusterLowSlotCredits;
+    recycledPreClusterLowSlot = true;
+  } else if (!isLightningFire && ex.trailCells.size() > 1u) {
+    // Exact Chaos.exe EffectManager::Alloc: when an active BlastWave detonated
+    // before any of its ET 45 slots begin expiring, its ET 44/45 cloud fills all
+    // lower free slots. Any Fire tile freed AFTER lease.startTick leaves a fresh
+    // hole below the blast tail that EffectManager::Alloc recycles first (lowest ord).
+    for (auto &lease : s.blastPoolLeases) {
+      if (lease.admitted < 64u || lease.startTick >= c.native.tick)
+        continue;
+      unsigned firstExpireDt = 32u;
+      for (unsigned dt = 0u; dt < lease.expireHistogram.size(); ++dt) {
+        if (lease.expireHistogram[dt] > 0u) {
+          firstExpireDt = dt;
+          break;
+        }
+      }
+      if (c.native.tick < lease.startTick + firstExpireDt) {
+        if (!lease.freedFireOrds.empty()) {
+          auto minIt = std::min_element(lease.freedFireOrds.begin(),
+                                        lease.freedFireOrds.end());
+          recycledPostLeaseOrd = *minIt;
+          lease.freedFireOrds.erase(minIt);
+          break;
+        }
+        if (lease.admitted >= 512u) {
+          if (lease.lowSlotCredits > 0u) {
+            --lease.lowSlotCredits;
+            recycledPreClusterLowSlot = true;
+          } else {
+            blastWavePluggedLowSlots = true;
+          }
+          break;
+        }
+        pluggedMinOrd = std::max(
+            pluggedMinOrd,
+            std::min(1000u, unsigned(ex.trailCells.size()) + lease.admitted));
+      }
+    }
+  }
+  bool ticksSameTick =
+      (parentOrd == 0u && (ex.trailCells.size() == 1u || isLightningFire)) ||
+      (isLightningFire && !recycleLowerSlot) ||
+      blastWavePluggedLowSlots;
+  unsigned spreadSlotOrd = 0u;
+  if (isLightningFire) {
+    if (recycleLowerSlot)
+      spreadSlotOrd = 0u;
+    else
+      spreadSlotOrd = unsigned(ex.trailCells.size() + pendingNewTiles.size()) + 2u;
+  } else if (recycledPostLeaseOrd > 0u) {
+    spreadSlotOrd = recycledPostLeaseOrd;
+  } else if (recycledPreClusterLowSlot) {
+    spreadSlotOrd = 0u;
+  } else if (blastWavePluggedLowSlots) {
+    unsigned maxOrd = 500u;
+    for (std::size_t ei = 0u; ei < ex.trailCells.size() && ei < e.placement.parameters.size(); ++ei)
+      maxOrd = std::max(maxOrd, (e.placement.parameters[ei] >> 22u) & 0x3ffu);
+    for (const auto &pt : pendingNewTiles)
+      maxOrd = std::max(maxOrd, pt.slotOrd);
+    spreadSlotOrd = std::min(1022u, maxOrd + 1u);
+  } else {
+    spreadSlotOrd = ticksSameTick ? 1u : 0u;
+    if (!ticksSameTick && ex.trailCells.size() > 1u) {
+      unsigned searchMin = pluggedMinOrd;
+      unsigned holeOrd = 0u;
+      for (unsigned attempt = 0u; attempt < 32u; ++attempt) {
+        const unsigned cand = allocatePe32FireClusterOrd(s, c.native.tick, searchMin);
+        if (cand == 0u)
+          break;
+        const bool takenPending = std::any_of(
+            pendingNewTiles.begin(), pendingNewTiles.end(),
+            [cand](const PendingFireTile &pt) { return pt.slotOrd == cand; });
+        if (!takenPending) {
+          holeOrd = cand;
+          break;
+        }
+        searchMin = cand + 1u;
+      }
+      spreadSlotOrd = holeOrd > 0u ? holeOrd : 1u;
+    }
+  }
+  if (!ticksSameTick && !isLightningFire && !recycledPreClusterLowSlot &&
+      spreadSlotOrd > parentOrd) {
+    ticksSameTick = true;
+  }
+  pendingNewTiles.push_back({landed, spreadSlotOrd, true, ticksSameTick, false});
 }
 
 void applyClusterFireBurnDamage(cs::Continuation &c, const Profile &profile,
@@ -369,8 +529,11 @@ bool advanceFallingClusterFireTile(cs::Continuation &c, const Profile &profile,
       (std::uint64_t(fc.y & 0xff) << 8u) |
       std::uint64_t(fc.z & 0xff);
   auto it = s.fallingFireTiles.find(fKey);
-  if (it == s.fallingFireTiles.end())
+  if (it == s.fallingFireTiles.end()) {
+    if (s.economy.originalRules)
+      return true;
     it = s.fallingFireTiles.emplace(fKey, std::make_pair(fc.z * 16, 0u)).first;
+  }
   int &fineZ = it->second.first;
   const unsigned steps = it->second.second++;
   int curZ = fineZ >> 4;
@@ -435,10 +598,13 @@ bool advanceFallingClusterFireTile(cs::Continuation &c, const Profile &profile,
         (std::size_t(landed.z) * std::size_t(dims.y) + std::size_t(landed.y)) *
             std::size_t(dims.x) +
         std::size_t(landed.x);
+    const std::uint16_t landedKind =
+        lIdx < c.native.cells.size() ? c.native.cells[lIdx].kind : 0u;
     const unsigned lBurn =
-        lIdx < c.native.cells.size()
-            ? std::max(1u, terrainBurnTimeC4(profile, c.native.cells[lIdx].kind))
-            : 1u;
+        landedKind != 0u ? std::max(1u, terrainBurnTimeC4(profile, landedKind)) : 1u;
+    s.fireTileSpawnKinds.erase(fKey);
+    if (landedKind != 0u)
+      s.fireTileSpawnKinds[makeFireTileKey(slotIdx, e.generation, landed)] = landedKind;
     const unsigned prevSlotOrd = (packedMeta >> 22u) & 0x3ffu;
     if (k < e.placement.parameters.size()) {
       e.placement.parameters[k] =
@@ -495,6 +661,7 @@ void advanceFireBlastWaveRingSchedule(cs::Continuation &c, const Profile &profil
 }
 
 void compactAndCommitFireClusterTiles(cs::Continuation &c, const Profile &profile,
+                                      unsigned slotIdx,
                                       cs::NativeWizardEffect &e,
                                       const std::vector<bool> &keepTile,
                                       const std::vector<PendingFireTile> &pendingNewTiles) {
@@ -507,8 +674,23 @@ void compactAndCommitFireClusterTiles(cs::Continuation &c, const Profile &profil
   // Compact expired tiles before committing newly ignited tiles.
   std::size_t writeIdx = 0u;
   for (std::size_t k = 0u; k < ex.trailCells.size(); ++k) {
-    if (!keepTile[k])
+    if (!keepTile[k]) {
+      if (c.native.wizards) {
+        c.native.wizards->fireTileSpawnKinds.erase(
+            makeFireTileKey(slotIdx, e.generation, ex.trailCells[k]));
+      }
+      if (c.native.wizards && c.native.wizards->economy.originalRules &&
+          k < e.placement.parameters.size()) {
+        const unsigned freedOrd = (e.placement.parameters[k] >> 22u) & 0x3ffu;
+        if (freedOrd > 0u) {
+          for (auto &lease : c.native.wizards->blastPoolLeases) {
+            if (lease.admitted >= 64u && c.native.tick > lease.startTick)
+              lease.freedFireOrds.push_back(freedOrd);
+          }
+        }
+      }
       continue;
+    }
     if (writeIdx != k) {
       ex.trailCells[writeIdx] = ex.trailCells[k];
       if (writeIdx < e.placement.parameters.size() && k < e.placement.parameters.size())
@@ -536,16 +718,58 @@ void compactAndCommitFireClusterTiles(cs::Continuation &c, const Profile &profil
       markFireCellHazardFlags(c, profile, landed);
     }
     unsigned landedBurnC4 = 1u;
+    std::uint16_t landedKind = 0u;
     if (landed.x >= 0 && landed.x < dims.x && landed.y >= 0 && landed.y < dims.y &&
         landed.z >= 0 && landed.z < dims.z) {
       const std::size_t lIdx =
           (std::size_t(landed.z) * std::size_t(dims.y) + std::size_t(landed.y)) *
               std::size_t(dims.x) +
           std::size_t(landed.x);
-      if (lIdx < c.native.cells.size())
-        landedBurnC4 = std::max(1u, terrainBurnTimeC4(profile, c.native.cells[lIdx].kind));
+      if (lIdx < c.native.cells.size()) {
+        landedKind = c.native.cells[lIdx].kind;
+        landedBurnC4 = std::max(1u, terrainBurnTimeC4(profile, landedKind));
+      }
     }
+    if (c.native.wizards && landedKind != 0u) {
+      c.native.wizards->fireTileSpawnKinds[makeFireTileKey(slotIdx, e.generation, landed)] =
+          landedKind;
+    }
+    if (pt.ticksSameTick && !pt.sameTickDrawn)
+      (void)(1u + ((m::nextRandom(c.native.random) & 0x7fffffffu) % 99u));
     const std::size_t newIdx = ex.trailCells.size();
+    if (slotOrd == 0u && !pt.ticksSameTick && pt.alreadyValidated) {
+      // Recycled lower EffectManager slot ahead of existing Fire tiles:
+      // only shift existing tile ordinals up when ord 0 is already occupied
+      // so we never create a phantom empty ord gap (e.g. ord 1 -> ord 2).
+      const bool isLightning = (ex.damage == 0 && ex.appliedCount >= 17u);
+      bool hasOrdZero = false;
+      for (std::size_t ei = 0u; ei < ex.trailCells.size() && ei < e.placement.parameters.size(); ++ei) {
+        if (((e.placement.parameters[ei] >> 22u) & 0x3ffu) == 0u) {
+          hasOrdZero = true;
+          break;
+        }
+      }
+      if (isLightning || hasOrdZero) {
+        const unsigned shiftBy = isLightning ? 2u : 1u;
+        for (std::size_t ei = 0u; ei < ex.trailCells.size() && ei < e.placement.parameters.size(); ++ei) {
+          const unsigned curOrd = (e.placement.parameters[ei] >> 22u) & 0x3ffu;
+          const unsigned nextOrd = std::min(curOrd + shiftBy, 0x3ffu);
+          e.placement.parameters[ei] =
+              (e.placement.parameters[ei] & 0x3fffffu) | (nextOrd << 22u);
+        }
+        if (c.native.wizards) {
+          for (auto &other : c.native.wizards->effects) {
+            if (!other.active || &other == &e)
+              continue;
+            const unsigned curOtherOrd = other.placement.parameters[kPe32FireClusterOrdParam];
+            if (curOtherOrd > 0u) {
+              other.placement.parameters[kPe32FireClusterOrdParam] =
+                  std::min(curOtherOrd + shiftBy, 0x3ffu);
+            }
+          }
+        }
+      }
+    }
     ex.trailCells.push_back(landed);
     // Pack birthTick [0..10], spawn-time burnC4 [11..21], blastSlot [22..31].
     // When a spread tile already ticked on c.native.tick (higher EffectManager slot),
@@ -589,12 +813,17 @@ void compactAndCommitFireClusterTiles(cs::Continuation &c, const Profile &profil
 void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
                               m::OwnedCreatureCommands &commands, const cs::NativeConsequences &fx,
                               cs::NativeWizardState &s, const Pe32SpellDescriptor &desc,
-                              unsigned slotIdx, cs::NativeWizardEffect &e) {
+                              unsigned slotIdx, cs::NativeWizardEffect &e,
+                              std::vector<bool> *alreadyTicked = nullptr) {
   // Exact Chaos.exe 0x0048dc0f -> 0x0049f5c0 -> 0x004a02e0 -> 0x00498779..0x00498892
   // + 0x00497e89..0x00497f30:
   // Multi-tile SPELL_58 Fire BlastWave cluster housed in a single effect slot
   // (ex.trailCells[k] = active ground Fire tile, e.placement.parameters[k] = birthTick).
   auto &ex = *e.extended;
+  if (ex.pulseCounter > 0u) {
+    --ex.pulseCounter;
+    return;
+  }
   const auto dims = c.world.dimensions;
   const bool wrapToroidal = profile.navigationSeal.empty();
   const int spreadStr = spellMetaFor(s, 58u).strength;
@@ -604,8 +833,53 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
 
   // 1. Tick all currently live ground Fire tiles (born before c.native.tick),
   //    interleaving any deferred earlier Fire effects (e.g. early-cast
-  //    Lightning Fire at EffectManager slot 2) at their exact reused-slot rank.
+  //    Lightning Fire at EffectManager slot 2) at their exact reused-slot rank,
+  //    and any pre-existing higher-slot Gooey Blobs that sit between Fire's
+  //    recycled lower-slot tile(s) and its higher-slot BlastWave tiles.
   const auto deferredEarlyFires = collectDeferredEarlyFires(s, slotIdx, e);
+  std::vector<std::pair<unsigned, unsigned>> interleavedHigherBlobs;
+  if (alreadyTicked && s.economy.originalRules && !isDeferredEarlyLightningFire(e) &&
+      ex.damage > 0 && !ex.trailCells.empty()) {
+    for (unsigned j = 0u; j < s.effects.size() && j < alreadyTicked->size(); ++j) {
+      if (j == slotIdx || (*alreadyTicked)[j])
+        continue;
+      const auto &other = s.effects[j];
+      if (!other.active || !other.extended)
+        continue;
+      const bool isGooey =
+          j > slotIdx && other.spell == 33u &&
+          other.extended->kind == cs::NativeExtendedEffectKind::persistentZone;
+      const bool isBombard =
+          other.extended->kind == cs::NativeExtendedEffectKind::bombardment &&
+          other.placement.parameters[kPe32FireClusterOrdParam] > 0u;
+      if (isGooey || isBombard) {
+        const unsigned ord = other.placement.parameters[kPe32FireClusterOrdParam];
+        interleavedHigherBlobs.emplace_back(j, ord > 0u ? ord : (ex.radius + 1u));
+      }
+    }
+    std::stable_sort(interleavedHigherBlobs.begin(), interleavedHigherBlobs.end(),
+                     [](const auto &a, const auto &b) { return a.second < b.second; });
+  }
+  std::vector<bool> higherBlobTicked(interleavedHigherBlobs.size(), false);
+  auto tickInterleavedBlobsBeforeOrd = [&](unsigned curFireOrd) {
+    for (std::size_t bi = 0u; bi < interleavedHigherBlobs.size(); ++bi) {
+      if (higherBlobTicked[bi])
+        continue;
+      if (interleavedHigherBlobs[bi].second >= curFireOrd)
+        break;
+      higherBlobTicked[bi] = true;
+      const unsigned j = interleavedHigherBlobs[bi].first;
+      if (j < alreadyTicked->size())
+        (*alreadyTicked)[j] = true;
+      if (j < s.effects.size() && s.effects[j].active && s.effects[j].extended) {
+        const auto &bDesc = pe32SpellDescriptor(s.effects[j].spell);
+        if (s.effects[j].extended->kind == cs::NativeExtendedEffectKind::bombardment)
+          tickBombardmentEffect(c, profile, fx, s, bDesc, j, s.effects[j]);
+        else
+          tickPersistentZoneEffect(c, profile, commands, fx, s, bDesc, j, s.effects[j], nullptr);
+      }
+    }
+  };
   auto tickDeferredFire = [&](unsigned defSlot) {
     auto &fe = s.effects[defSlot];
     if (!fe.active || !fe.extended)
@@ -617,6 +891,103 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
   };
   std::vector<bool> deferredTicked(deferredEarlyFires.size(), false);
   std::vector<bool> keepTile(ex.trailCells.size(), true);
+
+  // Exact Chaos.exe EffectManager slot interleaving: if a later Super Fireball /
+  // Fireball (SPELL_62/89) recycled freed Fire BlastWave slots below a live ET 14
+  // tile's blastSlot (msvcRank < freedSlotsBefore), that ET 45 blasts the tile to
+  // air and destroys its ET 14 BEFORE the Fire tile ticks on this tick.
+  auto isPreBlastedByRecycledSuperFireball = [&](m::Cell fc, unsigned fireSlotOrd,
+                                                 std::size_t tileIndex) -> bool {
+    if (!s.economy.originalRules || fireSlotOrd <= 1u || c.native.cells.empty() ||
+        fc.x < 0 || fc.x >= dims.x || fc.y < 0 || fc.y >= dims.y ||
+        fc.z < 0 || fc.z >= dims.z)
+      return false;
+    if (std::find(s.vineEntangleHeadCells.begin(), s.vineEntangleHeadCells.end(), fc) !=
+        s.vineEntangleHeadCells.end())
+      return false;
+    const std::size_t cIdx =
+        (std::size_t(fc.z) * std::size_t(dims.y) + std::size_t(fc.y)) *
+            std::size_t(dims.x) +
+        std::size_t(fc.x);
+    if (cIdx >= c.native.cells.size())
+      return false;
+    const unsigned kind = c.native.cells[cIdx].kind;
+    if (kind == 0u || kind >= profile.native.terrain.size())
+      return false;
+    const auto rec = game::pe32DecodeBlastTerrainRecord(&profile.native.terrain[kind]);
+    if (rec.destroyedMorphKind != 0u)
+      return false;
+    const unsigned freedBefore =
+        (fireSlotOrd > 1u + unsigned(tileIndex))
+            ? (fireSlotOrd - 1u - unsigned(tileIndex))
+            : 0u;
+    if (freedBefore == 0u)
+      return false;
+    for (unsigned si = slotIdx + 1u; si < s.effects.size(); ++si) {
+      const auto &sf = s.effects[si];
+      if (!sf.active || !sf.extended || (sf.spell != 62u && sf.spell != 89u))
+        continue;
+      const auto &sfex = *sf.extended;
+      if (sfex.kind != cs::NativeExtendedEffectKind::persistentZone)
+        continue;
+      const unsigned sfElapsed = sfex.appliedCount + 1u;
+      if (sfElapsed < 10u)
+        continue;
+      const int rx = game::pe32TorusSignedDelta(fc.x, sfex.aim.x, dims.x);
+      const int ry = game::pe32TorusSignedDelta(fc.y, sfex.aim.y, dims.y);
+      const int rz = fc.z - sfex.aim.z;
+      if (std::abs(rx) > game::kPe32BlastGridCenter ||
+          std::abs(ry) > game::kPe32BlastGridCenter ||
+          std::abs(rz) > game::kPe32BlastGridCenter)
+        continue;
+      const int dist = game::pe32CreatureDistance3D(
+          {0, 0, 0}, {std::abs(rx), std::abs(ry), std::abs(rz) / 2}, dims.x, dims.y);
+      if (sfElapsed != unsigned((dist / 2) + 1) + 9u)
+        continue;
+      const std::uint64_t waveKey =
+          (std::uint64_t(si) << 32u) | std::uint64_t(sf.generation);
+      const auto wit = s.cachedSuperFireballWaves.find(waveKey);
+      if (wit == s.cachedSuperFireballWaves.end() ||
+          wit->second.size() != game::kPe32BlastGridCells)
+        continue;
+      const std::size_t cellOffIdx = game::Pe32BlastWaveGrid::index(
+          rx + game::kPe32BlastGridCenter, ry + game::kPe32BlastGridCenter,
+          rz + game::kPe32BlastGridCenter);
+      const int pwr = wit->second[cellOffIdx];
+      if (pwr <= 0 || unsigned(pwr) < rec.blastResistance)
+        continue;
+      unsigned msvcRank = 0u;
+      for (const auto &off : game::pe32BlastOrderMsvcOffsets()) {
+        const std::size_t idx = game::Pe32BlastWaveGrid::index(
+            off.x + game::kPe32BlastGridCenter, off.y + game::kPe32BlastGridCenter,
+            off.z + game::kPe32BlastGridCenter);
+        if (wit->second[idx] <= 0)
+          continue;
+        if (off.x == rx && off.y == ry && off.z == rz)
+          return msvcRank < freedBefore;
+        ++msvcRank;
+      }
+    }
+    return false;
+  };
+
+  auto tickSameTickPendingBeforeOrd = [&](unsigned curFireOrd) {
+    for (;;) {
+      std::size_t bestIdx = pendingNewTiles.size();
+      unsigned bestOrd = curFireOrd;
+      for (std::size_t pi = 0u; pi < pendingNewTiles.size(); ++pi) {
+        const auto &pt = pendingNewTiles[pi];
+        if (pt.ticksSameTick && !pt.sameTickDrawn && pt.slotOrd < bestOrd) {
+          bestOrd = pt.slotOrd;
+          bestIdx = pi;
+        }
+      }
+      if (bestIdx >= pendingNewTiles.size())
+        break;
+      pendingNewTiles[bestIdx].sameTickDrawn = true;
+      (void)(1u + ((m::nextRandom(c.native.random) & 0x7fffffffu) % 99u));
+    }
+  };
   std::size_t liveTileIdx = 0u;
   for (std::size_t k = 0u; k < ex.trailCells.size(); ++k) {
     const m::Cell fc = ex.trailCells[k];
@@ -625,11 +996,20 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
     const unsigned birthTick = packedMeta & 0x7ffu;
     if (c.native.tick <= birthTick)
       continue;
+    if (isPreBlastedByRecycledSuperFireball(fc, (packedMeta >> 22u) & 0x3ffu, k)) {
+      keepTile[k] = false;
+      continue;
+    }
     for (std::size_t di = 0u; di < deferredEarlyFires.size(); ++di) {
       if (!deferredTicked[di] && liveTileIdx >= deferredEarlyFires[di].second) {
         deferredTicked[di] = true;
         tickDeferredFire(deferredEarlyFires[di].first);
       }
+    }
+    const unsigned curFireOrd = (packedMeta >> 22u) & 0x3ffu;
+    if (liveTileIdx > 0u) {
+      tickInterleavedBlobsBeforeOrd(curFireOrd > 0u ? curFireOrd : 1u);
+      tickSameTickPendingBeforeOrd(curFireOrd > 0u ? curFireOrd : 1u);
     }
     ++liveTileIdx;
     const unsigned age = c.native.tick - birthTick;
@@ -646,20 +1026,50 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
     const unsigned effectiveAge = (age > burnC4 + 1u) ? (age - 1u) : age;
     // Exact 0x00497ef1..0x00497f12 -> 0x0048a540: Fire spread every (spreadPeriod + 1) ticks.
     if (effectiveAge % (spreadPeriod + 1u) == 0u && dims.x > 0 && dims.y > 0 && dims.z > 1)
-      trySpreadClusterFireTile(c, profile, ex, fc, packedMeta, pendingNewTiles);
+      trySpreadClusterFireTile(c, profile, s, e, ex, fc, packedMeta, pendingNewTiles);
     // Exact 0x00497f17..0x00497f2c -> 0x0048db4c: periodic burn damage on cell(x, y, z+1).
     if (effectiveAge % (data1 + 1u) == 0u && fc.z + 1 < dims.z)
       applyClusterFireBurnDamage(c, profile, fx, s, ex, fc);
-    // Exact 0x00497f31..0x0049802a: after stop-loop (age > burnC4 + 1), destroy
-    // when the 12-frame Fire animation loop completes its final frame.
-    if (age > burnC4 + 1u && (effectiveAge % 12u) == 11u) {
-      clearSingleClusterFireCellFlags(c, profile, ex, fc, k);
+    // Exact 0x00497f31..0x0049802a + Effects3.ani sequences 0..3: after stop-loop
+    // (age > burnC4 + 1), destroy when the tile's fire animation loop + outro finishes.
+    const auto skIt = s.fireTileSpawnKinds.find(makeFireTileKey(slotIdx, e.generation, fc));
+    std::uint16_t spawnKind = (skIt != s.fireTileSpawnKinds.end()) ? skIt->second : 0u;
+    if (spawnKind == 0u && fc.x >= 0 && fc.x < dims.x && fc.y >= 0 && fc.y < dims.y &&
+        fc.z >= 0 && fc.z < dims.z) {
+      const std::size_t cIdx =
+          (std::size_t(fc.z) * std::size_t(dims.y) + std::size_t(fc.y)) *
+              std::size_t(dims.x) +
+          std::size_t(fc.x);
+      if (cIdx < c.native.cells.size())
+        spawnKind = c.native.cells[cIdx].kind;
+    }
+    const unsigned animVar = pe32FireAnimVariantForTile(profile, spawnKind);
+    const bool animFinished =
+        s.economy.originalRules
+            ? (age >= pe32FireExpiryAge(animVar, burnC4))
+            : (age > burnC4 + 1u && (effectiveAge % 12u) == 11u);
+    if (animFinished) {
+      clearSingleClusterFireCellFlags(c, profile, ex, fc, k, spawnKind);
+      if (s.economy.originalRules && spawnKind != 0u &&
+          spawnKind < profile.native.terrain.size() &&
+          (profile.native.terrain[spawnKind].flags_b0 & 0x20u) == 0u) {
+        // Exact Chaos.exe 0x00497ffa..0x00498018: flammable tiles without flags_b0&0x20
+        // receive MapCell::ApplyBlastDamage(0xff) on fire burn-out.
+        game::Pe32BlastWaveGrid singleCell{};
+        singleCell.center = {fc.x, fc.y, fc.z};
+        singleCell.power[game::Pe32BlastWaveGrid::index(
+            game::kPe32BlastGridCenter, game::kPe32BlastGridCenter,
+            game::kPe32BlastGridCenter)] = 0xff;
+        (void)applyNativeBlastWaveGridTerrainDamage(c, profile, singleCell, &commands);
+      }
       keepTile[k] = false;
       continue;
     }
     if (!advanceFallingClusterFireTile(c, profile, s, slotIdx, e, k, fc, packedMeta))
       keepTile[k] = false;
   }
+  tickInterleavedBlobsBeforeOrd(UINT32_MAX);
+  tickSameTickPendingBeforeOrd(UINT32_MAX);
   for (std::size_t di = 0u; di < deferredEarlyFires.size(); ++di) {
     if (!deferredTicked[di]) {
       deferredTicked[di] = true;
@@ -672,7 +1082,7 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
   ++ex.appliedCount;
 
   // 3 & 4. Compact expired tiles and commit newly ignited tiles in slot order.
-  compactAndCommitFireClusterTiles(c, profile, e, keepTile, pendingNewTiles);
+  compactAndCommitFireClusterTiles(c, profile, slotIdx, e, keepTile, pendingNewTiles);
 
   if (ex.appliedCount >= 16u && ex.trailCells.empty()) {
     increment(s.expirations);
@@ -688,7 +1098,7 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
 bool tickFireTileZone(cs::Continuation &c, const Profile &profile,
                       m::OwnedCreatureCommands &commands, const cs::NativeConsequences &fx,
                       cs::NativeWizardState &s, const Pe32SpellDescriptor &desc, unsigned slotIdx,
-                      cs::NativeWizardEffect &e) {
+                      cs::NativeWizardEffect &e, std::vector<bool> *alreadyTicked) {
   auto &ex = *e.extended;
   // Early-cast Lightning-morphed Fire (at EffectManager slot 2): if an active Fire
   // BlastWave cluster in a later slot has live tiles that reused EffectManager slots
@@ -707,7 +1117,7 @@ bool tickFireTileZone(cs::Continuation &c, const Profile &profile,
     }
   }
   if (ex.hopsRemaining == kFireBlastWaveSentinel) {
-    tickFireBlastWaveCluster(c, profile, commands, fx, s, desc, slotIdx, e);
+    tickFireBlastWaveCluster(c, profile, commands, fx, s, desc, slotIdx, e, alreadyTicked);
     return true;
   }
   tickSingleFireTileEffect(c, profile, commands, fx, s, desc, e, false);

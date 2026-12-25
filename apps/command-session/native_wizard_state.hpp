@@ -439,6 +439,31 @@ struct NativeWizardState {
   // artifacts survive cold reloads without aliasing spell buff timers.
   std::map<unsigned, std::vector<std::pair<unsigned, unsigned>>> activeArtifacts;
   std::map<unsigned, int> glassesSavedRange;
+  // Transient per-continuation cache (not persisted in CMD1): live PE32
+  // EffectManager dynamic slot leases (Chaos.exe 0x0049cdb0: 1875 dynamic slots
+  // [125..1999]) for active BlastWave ET 44/45 clouds.
+  struct Pe32BlastPoolLease {
+    unsigned startTick = 0u;
+    unsigned admitted = 0u;
+    unsigned lowSlotCredits = 0u;
+    std::array<unsigned, 32> expireHistogram{};
+    std::vector<unsigned> freedFireOrds;
+  };
+  std::vector<Pe32BlastPoolLease> blastPoolLeases;
+  // Transient per-continuation set (not persisted in CMD1): map cells where
+  // Tangle Vine spawned ET 49 (0x31) at cell.effectHead (Chaos.exe 0x0049275d),
+  // which shields later appended ET 14 Fire from MapCell::ApplyBlastDamage's
+  // effectHead == 0x0e destruction check (0x004eb41f..0x004eb43e).
+  std::vector<reconstruction::combat::Cell> vineEntangleHeadCells;
+  // Transient per-continuation map (not persisted in CMD1): spawn-time TileDef
+  // kind captured at ET 14 creation (Chaos.exe 0x004951fe / 0x004952ef / 0x00497f44),
+  // keyed by (slotIdx<<40)|(generation<<24)|(x<<16)|(y<<8)|z.
+  std::unordered_map<std::uint64_t, std::uint16_t> fireTileSpawnKinds;
+  // Transient per-continuation tracking (not persisted in CMD1): Place-of-Power
+  // ET 17 (0x11) glow allocation tick per site; when an early-occupied PoP
+  // becomes unoccupied, its freed low EffectManager slot feeds preClusterLowSlotCredits.
+  std::vector<unsigned> popEffectAllocTick;
+  unsigned preClusterLowSlotCredits = 0u;
 };
 // Derive controller.learned from controller.spellbook + ingredientRecipes.
 void recomputeWizardSpellbook(NativeWizardController &controller,

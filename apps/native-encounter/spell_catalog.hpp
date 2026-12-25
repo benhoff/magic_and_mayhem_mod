@@ -151,6 +151,13 @@ void applySpellAlignmentBalance(cs::NativeWizardState &state, unsigned actor,
 bool adjustTeleportDestination(const cs::Continuation &c, const Profile &profile,
                                unsigned actor, cs::model::Cell &destination);
 
+// Exact Chaos.exe 0x0049cdb0 (EffectManager::Alloc, 1875 dynamic slots [125..1999]):
+// live dynamic slot occupancy (including active BlastWave ET 44/45 leases) and
+// pool-full eviction (0x0049ce4e morphing ET 26 Gooey Blobs to ET 27).
+unsigned pe32DynamicEffectPoolUsed(cs::NativeWizardState &s, unsigned tick);
+void evictPe32EffectsOnPoolFull(cs::Continuation &c, const Profile &profile,
+                                cs::NativeWizardState &s);
+
 // Execute Teleport (spell 55) relocation with exact Chaos.exe 0x0051e890 Event 9
 // occupancy/route/hazard/stun/form/region cleanup and +0x718 airborne-drop
 // falling-behavior-16 fallback.

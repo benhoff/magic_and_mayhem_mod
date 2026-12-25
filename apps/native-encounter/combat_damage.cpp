@@ -450,44 +450,49 @@ std::optional<int> Combat::resolveEffectiveDamageAmount(
     }
   }
 
-  const auto defMods = unitArtifactMods(a.ai.slot);
-  // Chaos.exe 0x00514884: Amulet of Protection (+0x8c5) grants 100% damage invulnerability.
-  if (defMods.damageImmune)
-    return std::nullopt;
-  // Iron Skin (spell 74, mitigation90 > 0) reduces incoming combat/spell damage
-  // by SpellStrength% (default 66% from spells.cfg) when Stage S6 metadata is loaded.
-  const bool ironSkinActive =
-      c.execution.at(a.ai.slot).mitigation90 > 0 &&
-      c.native.wizards && !c.native.wizards->spellMeta.empty();
-  const bool defenderGiant =
-      defMods.incomingDamageDivisor >= 4 ||
-      (a.ai.slot < c.maintenance.size() && c.maintenance[a.ai.slot].status81d > 0u);
-  if (ironSkinActive || defenderGiant) {
-    const int mag = std::abs(effectiveAmount);
-    if (c.native.wizards && c.native.wizards->economy.originalRules) {
-      // Exact 0x00514892..0x005148de ApplyDamage order: Iron Skin then Gauntlet (/4).
-      const int pct = ironSkinActive
-                          ? std::clamp(c.native.wizards->spellMeta[74].strength, 0, 100)
-                          : 0;
-      const auto mitigated =
-          game::pe32ApplyDamageMitigation(mag, ironSkinActive, pct,
-                                          defenderGiant,
-                                          /*invulnerable=*/false);
-      if (mitigated.finalDamage <= 0)
-        return std::nullopt;
-      effectiveAmount =
-          effectiveAmount < 0 ? -mitigated.finalDamage : mitigated.finalDamage;
-    } else {
-      int reduced = mag;
-      if (ironSkinActive) {
-        const int pct = std::clamp(c.native.wizards->spellMeta[74].strength, 0, 95);
-        reduced = std::max(1, (reduced * (100 - pct) + 50) / 100);
+  const bool applyDefendedMitigation =
+      entry == m::Entry::defendedDamage ||
+      !(c.native.wizards && c.native.wizards->economy.originalRules);
+  if (applyDefendedMitigation) {
+    const auto defMods = unitArtifactMods(a.ai.slot);
+    // Chaos.exe 0x00514884: Amulet of Protection (+0x8c5) grants 100% damage invulnerability.
+    if (defMods.damageImmune)
+      return std::nullopt;
+    // Iron Skin (spell 74, mitigation90 > 0) reduces incoming combat/spell damage
+    // by SpellStrength% (default 66% from spells.cfg) when Stage S6 metadata is loaded.
+    const bool ironSkinActive =
+        c.execution.at(a.ai.slot).mitigation90 > 0 &&
+        c.native.wizards && !c.native.wizards->spellMeta.empty();
+    const bool defenderGiant =
+        defMods.incomingDamageDivisor >= 4 ||
+        (a.ai.slot < c.maintenance.size() && c.maintenance[a.ai.slot].status81d > 0u);
+    if (ironSkinActive || defenderGiant) {
+      const int mag = std::abs(effectiveAmount);
+      if (c.native.wizards && c.native.wizards->economy.originalRules) {
+        // Exact 0x00514892..0x005148de ApplyDamage order: Iron Skin then Gauntlet (/4).
+        const int pct = ironSkinActive
+                            ? std::clamp(c.native.wizards->spellMeta[74].strength, 0, 100)
+                            : 0;
+        const auto mitigated =
+            game::pe32ApplyDamageMitigation(mag, ironSkinActive, pct,
+                                            defenderGiant,
+                                            /*invulnerable=*/false);
+        if (mitigated.finalDamage <= 0)
+          return std::nullopt;
+        effectiveAmount =
+            effectiveAmount < 0 ? -mitigated.finalDamage : mitigated.finalDamage;
+      } else {
+        int reduced = mag;
+        if (ironSkinActive) {
+          const int pct = std::clamp(c.native.wizards->spellMeta[74].strength, 0, 95);
+          reduced = std::max(1, (reduced * (100 - pct) + 50) / 100);
+        }
+        if (defenderGiant)
+          reduced /= 4;
+        if (reduced <= 0)
+          return std::nullopt;
+        effectiveAmount = effectiveAmount < 0 ? -reduced : reduced;
       }
-      if (defenderGiant)
-        reduced /= 4;
-      if (reduced <= 0)
-        return std::nullopt;
-      effectiveAmount = effectiveAmount < 0 ? -reduced : reduced;
     }
   }
   // Exact Chaos.exe 0x005148de..0x0051491b -> 0x00513e40 (Creature::Damage):
@@ -802,8 +807,33 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
   const unsigned savedRank = st.rank;
   st.rank = 0u;
   auto r = m::apply(st, input, entry, *effectiveAmount);
+  // Exact Chaos.exe 0x00514a0f..0x00514a44: lethal damage to an Illusion (+0x7c != 0)
+  // triggers PRINTFX_8 (status8cd = -1, 9-tick vanish fade) and preserves HP until fade ends.
+  if (c.native.wizards && c.native.wizards->economy.originalRules &&
+      before > 0u && r.state.health == 0u && a.block7c != 0u &&
+      a.ai.slot < c.maintenance.size()) {
+    auto &mt = c.maintenance[a.ai.slot];
+    if (mt.status8cd >= 0)
+      mt.status8cd = -2;
+    return;
+  }
+  const int preDeathTarget = a.ai.target;
   r.state.rank = r.state.health > 0u ? savedRank : 0u;
   store(a, r.state);
+
+  if (before > 0u && a.ai.health == 0u && a.ai.engaged &&
+      (a.ai.action == 10u || a.ai.action == 20u)) {
+    // Exact Chaos.exe 0x00514abb -> 0x0051f5e0(0) -> 0x0051f70f..0x0051f76e:
+    // lethal death disengages melee peer (+0x664 -> decrement peer.incoming)
+    // using the pre-death target before store(a, r.state) clears a.ai.target = -1.
+    const int peerSlot = (a.ai.action == 10u) ? preDeathTarget : a.alternateTarget;
+    a.ai.engaged = 0u;
+    if (peerSlot >= 0 && unsigned(peerSlot) < c.world.creatures.size()) {
+      auto &peer = c.world.creatures[unsigned(peerSlot)];
+      if (peer.ai.incoming > 0u)
+        --peer.ai.incoming;
+    }
+  }
 
   // Interrupt pending cast windup if the casting wizard takes damage.
   if (a.ai.health < before && c.native.wizards) {
@@ -854,6 +884,7 @@ void Combat::typedDamage(m::AutonomousCreature &target, int amount, DamageKind k
       (target.ai.slot < c.maintenance.size() &&
        target.ai.slot < c.execution.size() &&
        c.maintenance[target.ai.slot].status821 > 0u &&
+       target.animationKind != 1u &&
        c.execution[target.ai.slot].valueScale8ed == targetBaseCombat);
   if (kind == DamageKind::gaze) {
     if (nt.isUndead || magicImmune)

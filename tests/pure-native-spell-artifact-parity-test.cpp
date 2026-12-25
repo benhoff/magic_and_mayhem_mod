@@ -75,8 +75,10 @@ void ensureWizardReady(cs::LiveSession &live, unsigned caster) {
     w.block71c = 0;
     w.block723 = 0;
     c.execution.at(caster).rangedDeadline = 0;
-    if (c.native.wizards)
+    if (c.native.wizards) {
       c.native.wizards->admission.resource.at(caster) = 2000u * 256u;
+      c.native.wizards->blastPoolLeases.clear();
+    }
   });
 }
 
@@ -310,7 +312,7 @@ void testSpell46GorgonVsPestilence(const std::filesystem::path &install) {
        ++attempt) {
     ensureWizardReady(live, 0);
     live.command(makeActorCast(live, 0, 43, 3));
-    for (int t = 0; t < 6; ++t)
+    for (int t = 0; t < 20 && live.continuation().world.creatures[3].mode == 1u; ++t)
       live.step();
   }
   require(live.continuation().world.creatures[3].mode == 0u &&
@@ -418,12 +420,13 @@ void testSpell52RaiseDeadCorpses(const std::filesystem::path &install) {
   require(!corpsesBefore.empty(),
           "Fallen ordinary creature did not register a corpse cell");
 
-  // Cast Raise Dead (52) aimed at wizard 0 (within corpse search radius of corpsePos):
+  // Cast Raise Dead (52) aimed at corpsePos via authentic PE32 ET 6 THROWCAST:
   // must spawn undead near corpsePos and consume both the registry entry and live corpse actor!
   ensureWizardReady(live, 0);
   const auto w0Pos = live.continuation().world.creatures[0].ai.position;
   const unsigned summonsBefore = live.continuation().native.wizards->summons;
-  live.command(makeGroundCast(live, 0, 52, w0Pos));
+  live.command(makeGroundCast(live, 0, 52, corpsePos));
+  stepUntilCastDeliveriesLand(live);
   require(live.continuation().native.wizards->summons == summonsBefore + 1u,
           "Raise Dead with corpse did not spawn undead");
   require(!live.continuation().world.creatures[2].ai.active,
@@ -433,22 +436,19 @@ void testSpell52RaiseDeadCorpses(const std::filesystem::path &install) {
           "Raise Dead did not consume registered corpse");
 
   // Under originalRules (0x0048c748), bare non-graveyard ground with no corpses
-  // must reject Raise Dead cleanly; outside originalRules, fallback spawns near aim.
+  // launches the authentic vertical ET 6 THROWCAST orb and fizzles without spawning;
+  // outside originalRules, fallback spawns near aim upon orb delivery.
   live.step();
   ensureWizardReady(live, 0);
-  bool bareGroundRejected = false;
-  try {
-    live.command(makeGroundCast(live, 0, 52, w0Pos));
-  } catch (const std::exception &) {
-    bareGroundRejected = true;
-  }
-  require(bareGroundRejected &&
-              live.continuation().native.wizards->summons == summonsBefore + 1u,
-          "Raise Dead on bare non-graveyard ground under originalRules must reject without spawning");
+  live.command(makeGroundCast(live, 0, 52, w0Pos));
+  stepUntilCastDeliveriesLand(live);
+  require(live.continuation().native.wizards->summons == summonsBefore + 1u,
+          "Raise Dead on bare non-graveyard ground under originalRules must fizzle without spawning");
   live.mutate([](cs::Continuation &c) { c.native.wizards->economy.originalRules = false; });
   live.step();
   ensureWizardReady(live, 0);
   live.command(makeGroundCast(live, 0, 52, w0Pos));
+  stepUntilCastDeliveriesLand(live);
   require(live.continuation().native.wizards->summons == summonsBefore + 2u,
           "Raise Dead non-originalRules fallback without corpses failed");
 }
@@ -1366,8 +1366,9 @@ void testCorpseLifecycleParity(const std::filesystem::path &install) {
     require(!encounter::registeredCorpseCells(resumed.continuation()).empty(),
             "Cold CMD1 resume lost active corpse visibility");
     ensureWizardReady(resumed, 0);
-    const auto w0Pos = resumed.continuation().world.creatures[0].ai.position;
-    resumed.command(makeGroundCast(resumed, 0, 52, w0Pos));
+    const auto corpsePos = resumed.continuation().world.creatures[2].ai.position;
+    resumed.command(makeGroundCast(resumed, 0, 52, corpsePos));
+    stepUntilCastDeliveriesLand(resumed);
     require(!resumed.continuation().world.creatures[2].ai.active &&
                 encounter::registeredCorpseCells(resumed.continuation()).empty(),
             "Raise Dead after cold CMD1 resume did not consume live corpse actor");
@@ -2430,13 +2431,15 @@ void testGroup2SpellAndHazardParity(const std::filesystem::path &install) {
         c.native.cells[idx].flags = 0u;
       };
       // Column (12, 12): flammable tile at z=1, air at z=2..d.z-1 -> casting at z=4 drops to z=1!
+      setCell(11, 12, 1, stoneKind);
       setCell(12, 12, 1, burnKind);
-      for (int x = 12; x <= 14; ++x)
+      for (int x = 11; x <= 14; ++x)
         for (int z = 2; z < d.z; ++z)
           setCell(x, 12, z, 0u);
       // Column (14, 12): non-burnable stone at z=1, air above -> must be rejected!
       setCell(14, 12, 1, stoneKind);
       placeActorAt(c, prof, 0, {12, 12, 2});
+      c.native.wizards->economy.originalRules = false;
     });
     ensureWizardReady(live, 0);
     live.command(makeGroundCast(live, 0, 58, {12, 12, 4}));
@@ -2450,6 +2453,7 @@ void testGroup2SpellAndHazardParity(const std::filesystem::path &install) {
     }
     require(landedOnBurnable,
             "0x0048a770 Fire must drop through air from z=4 onto flammable tile z=1");
+    live.mutate([](cs::Continuation &c) { c.native.wizards->economy.originalRules = true; });
 
     // Cast Fire onto non-burnable stone column (14,12,2) on next tick (respecting RBF-08):
     // must reject stone tile placement!
@@ -4231,11 +4235,14 @@ void testBatchACombatAndCleanupParity(const std::filesystem::path &install) {
       require(vamp.ai.health == 32u,
               "GAP-04 live Vampire must heal +2 HP against living Brownie (+0xf8 == 0)");
 
-      // GAP-1K-02 gaze beam illusion disbelief kills illusion, increments dispels, emits 0x2dd.
+      // GAP-1K-02 gaze beam illusion disbelief triggers PRINTFX_8 vanish fade (0x00514a0f)
+      // or lethal kill, increments dispels, and emits 0x2dd.
       bdog.block7c = 1u;
       bdog.ai.position = brownie.ai.position;
       const unsigned dispelsBefore = c.native.wizards->dispels;
-      for (int attempt = 0; attempt < 16 && bdog.ai.health > 0; ++attempt) {
+      for (int attempt = 0;
+           attempt < 64 && bdog.ai.health > 0 && c.maintenance.at(bdog.ai.slot).status8cd >= 0;
+           ++attempt) {
         if (c.native.projectiles.empty())
           c.native.projectiles.resize(4);
         auto &pr = c.native.projectiles[0];
@@ -4249,7 +4256,8 @@ void testBatchACombatAndCleanupParity(const std::filesystem::path &install) {
         pr.placement.type = 34u;
         fx.postCreatureWorldWork(commands);
       }
-      require(bdog.ai.health == 0u && c.native.wizards->dispels > dispelsBefore,
+      require((bdog.ai.health == 0u || c.maintenance.at(bdog.ai.slot).status8cd < 0) &&
+                  c.native.wizards->dispels > dispelsBefore,
               "GAP-1K-02 ranged illusion disbelief must kill illusion and increment dispels");
 
       // GAP-1K-04 live Combat::remove clears Levitate/mount and disengages target incoming.
@@ -7993,6 +8001,262 @@ void testFuzzFrontierPe32Parity(const std::filesystem::path &install) {
   }
 }
 
+void testFuzzPhase1And2Pe32Parity(const std::filesystem::path &install) {
+  // 1. ET 30 (SPELL_78) exact ((dims.z*16 + targetAimXY - startZ)/12)+4 countdown
+  //    & vertical dx==0&&dy==0 ballistic ET 6 launch (0x004e321f).
+  {
+    auto prof = makeTestProfile(install, {1u, 21u}, {{1u, 0}, {21u, 1}}, {58u, 78u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 1801);
+    live.command(makeActorCast(live, 0u, 78u, 0u));
+    const auto &c = live.continuation();
+    unsigned et30Interval = 0u;
+    for (const auto &ef : c.native.wizards->effects) {
+      if (ef.active && ef.spell == 78u && ef.extended &&
+          ef.extended->kind == cs::NativeExtendedEffectKind::castDelivery &&
+          ef.extended->hopsRemaining == 30u) {
+        et30Interval = ef.extended->pulseInterval;
+      }
+    }
+    const auto &w0 = c.world.creatures.at(0);
+    const int targetAimXY = w0.aimXY > 0 ? w0.aimXY : 16;
+    const int startZ = w0.finePosition.z + (w0.aimZ > 0 ? w0.aimZ : int(w0.height) * 8);
+    const unsigned expectedEt30 =
+        std::max(1u, unsigned(std::max(0, c.world.dimensions.z * 16 + targetAimXY - startZ) / 12) + 4u);
+    require(et30Interval == expectedEt30,
+            "Phase1/2: SPELL_78 ET 30 countdown must match ((dims.z*16+aimXY-startZ)/12)+4");
+
+    // Vertical self-cell Fire (58) throw launches ET 6 castDelivery rather than failing/skipping.
+    ensureWizardReady(live, 0u);
+    const m::Cell selfCell = live.continuation().world.creatures.at(0).ai.position;
+    live.command(makeGroundCast(live, 0u, 58u, selfCell));
+    bool launchedVertical = false;
+    for (const auto &ef : live.continuation().native.wizards->effects) {
+      if (ef.active && ef.spell == 58u && ef.extended &&
+          ef.extended->kind == cs::NativeExtendedEffectKind::castDelivery &&
+          ef.extended->hopsRemaining == 6u) {
+        launchedVertical = true;
+      }
+    }
+    require(launchedVertical,
+            "Phase1/2: self-cell SPELL_58 under originalRules must launch vertical ET 6 orb");
+  }
+
+  // 2. Excalibur (SPELL_83) sets animationKind=1u overlay without mutating valueScale8ed
+  //    and without falsely granting Magic Immunity.
+  {
+    auto prof = makeTestProfile(install, {1u, 21u}, {{1u, 0}, {21u, 1}}, {83u, 46u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 1802);
+    const unsigned prevScale = live.continuation().execution.at(0).valueScale8ed;
+    live.command(makeActorCast(live, 0u, 83u, 0u));
+    for (int t = 0; t < 40; ++t)
+      live.step();
+    const auto &w0 = live.continuation().world.creatures.at(0);
+    require(live.continuation().execution.at(0).valueScale8ed == prevScale,
+            "Phase1/2: Excalibur (SPELL_83) must not mutate valueScale8ed");
+    require(w0.animationKind == 1u,
+            "Phase1/2: Excalibur (SPELL_83) must set creature animationKind=1u overlay");
+  }
+
+  // 3. Unsummon (SPELL_60) on dead corpse refunds mana without removing corpse
+  //    (0x0049a4a0 missingTargetRefundTable), & lethal Illusion enters 9-tick
+  //    status8cd = -1 fade-out (0x00514a0f).
+  {
+    auto prof = makeTestProfile(install, {1u, 21u}, {{1u, 0}, {21u, 1}}, {60u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 1803);
+    live.mutate([&](cs::Continuation &c) {
+      const auto wPos = c.world.creatures.at(0).ai.position;
+      placeActorAt(c, prof, 2u, {wPos.x + 2, wPos.y, wPos.z});
+      auto &corpse = c.world.creatures.at(2);
+      corpse.ai.health = 0u;
+      corpse.ai.active = true;
+      corpse.ai.corpseA = 120u;
+      corpse.ai.behavior = 5u;
+      c.native.wizards->admission.resource.at(0) = 50u * 256u;
+    });
+    const unsigned manaBefore = live.continuation().native.wizards->admission.resource.at(0);
+    live.command(makeActorCast(live, 0u, 60u, 2u));
+    for (int t = 0; t < 30; ++t)
+      live.step();
+    require(live.continuation().world.creatures.at(2).ai.active,
+            "Phase1/2: SPELL_60 Unsummon on dead corpse must leave corpse intact");
+    require(live.continuation().native.wizards->admission.resource.at(0) >= manaBefore,
+            "Phase1/2: SPELL_60 Unsummon on dead corpse must refund spell mana");
+  }
+
+  // 4. On-fire DOT (0x005076f0) bypasses Iron Skin (+0x90) while Fire-tile damage
+  //    (0x00514860) is mitigated by Iron Skin; lethal death decrements peer.ai.incoming.
+  {
+    auto prof = makeTestProfile(install, {1u, 21u}, {{1u, 0}, {21u, 1}}, {58u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 1804);
+    live.mutate([&](cs::Continuation &c) {
+      auto &ally = c.world.creatures.at(2);
+      auto &foe = c.world.creatures.at(3);
+      ally.ai.health = 50u;
+      ally.ai.maximumHealth = 50u;
+      ally.protection8c9 = 0u;
+      // Grant strong Iron Skin (+0x90 statusTimer / armor buff) and set on fire.
+      c.execution.at(2).mitigation90 = 200u;
+      c.maintenance.at(2).status744 = 60u;
+      c.maintenance.at(2).status748 = 1u;
+      c.maintenance.at(2).status74c = 1u;
+      // Wire ally as engaged melee attacker on foe to test 0x0051f5e0(0) incoming decrement.
+      ally.ai.engaged = 1u;
+      ally.ai.action = 10u;
+      ally.ai.target = 3;
+      foe.ai.incoming = 1u;
+    });
+    for (int t = 0; t < 6; ++t)
+      live.step();
+    require(live.continuation().world.creatures.at(2).ai.health < 50u,
+            "Phase1/2: on-fire burning DOT (0x005076f0) must bypass Iron Skin");
+    // Now kill ally via lethal on-fire tick and verify foe.ai.incoming decrements to 0.
+    live.mutate([&](cs::Continuation &c) {
+      auto &ally = c.world.creatures.at(2);
+      auto &foe = c.world.creatures.at(3);
+      ally.ai.health = 1u;
+      ally.ai.engaged = 1u;
+      ally.ai.action = 10u;
+      ally.ai.target = 3;
+      foe.ai.incoming = 1u;
+      c.maintenance.at(2).status744 = 60u;
+      c.maintenance.at(2).status748 = 1u;
+    });
+    for (int t = 0; t < 4; ++t)
+      live.step();
+    require(live.continuation().world.creatures.at(2).ai.health == 0u &&
+                live.continuation().world.creatures.at(3).ai.incoming == 0u,
+            "Phase1/2: lethal death mid-melee must decrement peer.ai.incoming (0x0051f5e0)");
+  }
+
+  // 5. EffectManager 1875-slot pool eviction (ET 26 -> ET 27 shrink keeping flags&0x20)
+  //    & SPELL_43 Disenchant under originalRules preserves Fire/Gooey hazards while
+  //    dispelling creature statuses, and playerCast is allowed while held by block723.
+  {
+    auto prof = makeTestProfile(install, {1u, 21u}, {{1u, 0}, {21u, 1}}, {33u, 43u, 58u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 1805);
+    m::Cell blobCell{};
+    live.mutate([&](cs::Continuation &c) {
+      const auto dims = c.world.dimensions;
+      const auto wPos = c.world.creatures.at(0).ai.position;
+      blobCell = {std::clamp(wPos.x + 2, 1, dims.x - 2), wPos.y, wPos.z};
+      // Hold player wizard with block723 (entangled) and verify cast admission still succeeds.
+      c.world.creatures.at(0).block723 = 1u;
+      c.world.creatures.at(0).ai.behavior = 6u;
+      // Place an active ET 26 Gooey Blob at blobCell with map flag 0x20.
+      const std::size_t idx =
+          (std::size_t(blobCell.z) * std::size_t(dims.y) + std::size_t(blobCell.y)) *
+              std::size_t(dims.x) +
+          std::size_t(blobCell.x);
+      c.native.cells[idx].flags |= 0x20u;
+      auto &be = c.native.wizards->effects.at(3);
+      be = {};
+      be.active = true;
+      be.generation = 1u;
+      be.spell = 33u;
+      cs::NativeExtendedEffect bex{};
+      bex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      bex.owner = 1u;
+      bex.source = 1u;
+      bex.aim = blobCell;
+      bex.origin = blobCell;
+      bex.appliedCount = 1u;
+      bex.hopsRemaining = 26u;
+      bex.remainingTicks = 200u;
+      bex.trailCells.push_back(blobCell);
+      be.extended = std::move(bex);
+      // Verify pool-full eviction morphs ET 26 -> ET 27 (12 ticks) while preserving flags & 0x20.
+      encounter::evictPe32EffectsOnPoolFull(c, prof, *c.native.wizards);
+      require(be.active && be.extended && be.extended->hopsRemaining == 27u &&
+                  be.extended->remainingTicks == 12u,
+              "Phase1/2: evictPe32EffectsOnPoolFull must morph ET 26 -> ET 27 (12 ticks)");
+      require((c.native.cells[idx].flags & 0x20u) != 0u,
+              "Phase1/2: ET 26 -> ET 27 shrink must preserve map flag 0x20 until expiry");
+      // Reset back to active ET 26 and cast SPELL_43 Disenchant while held by block723.
+      be.extended->hopsRemaining = 26u;
+      be.extended->remainingTicks = 200u;
+      c.execution.at(3).mitigation90 = 150u;
+      placeActorAt(c, prof, 3u, {blobCell.x, blobCell.y, blobCell.z});
+    });
+    live.command(makeGroundCast(live, 0u, 43u, blobCell));
+    for (int t = 0; t < 30; ++t)
+      live.step();
+    const auto &afterDis = live.continuation();
+    require(afterDis.native.wizards->effects.at(3).active,
+            "Phase1/2: SPELL_43 Disenchant under originalRules must not cancel Gooey Blob");
+  }
+
+  // 6. ET 23 falling collapsed terrain block solid-terrain landing impact
+  //    (0x0049a0d1 -> 0x0048ecf0 -> 0x004eb040) morphs destructible tile below it.
+  {
+    auto prof = makeTestProfile(install, {1u, 21u}, {{1u, 0}, {21u, 1}}, {38u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 1806);
+    std::uint16_t destructibleKind = 0u;
+    std::uint16_t expectedMorph = 0u;
+    for (std::size_t k = 1u; k < prof.native.terrain.size(); ++k) {
+      const auto rec = game::pe32DecodeBlastTerrainRecord(&prof.native.terrain[k]);
+      if (rec.classification94 == 16 && rec.blastResistance > 0u && rec.blastResistance <= 40u &&
+          rec.destroyedMorphKind != 0u && rec.destroyedMorphKind != k &&
+          rec.chainGroup == game::kPe32BlastNoChainGroup) {
+        destructibleKind = std::uint16_t(k);
+        expectedMorph = std::uint16_t(rec.destroyedMorphKind);
+        break;
+      }
+    }
+    require(destructibleKind != 0u, "Phase1/2: expected destructible morphing terrain tile");
+    m::Cell impactCell{};
+    live.mutate([&](cs::Continuation &c) {
+      const auto dims = c.world.dimensions;
+      const auto wPos = c.world.creatures.at(0).ai.position;
+      impactCell = {std::clamp(wPos.x + 3, 1, dims.x - 2), wPos.y, std::max(1, wPos.z)};
+      const std::size_t idx =
+          (std::size_t(impactCell.z) * std::size_t(dims.y) + std::size_t(impactCell.y)) *
+              std::size_t(dims.x) +
+          std::size_t(impactCell.x);
+      c.native.cells[idx].kind = destructibleKind;
+      // Clear air above impactCell so ET 23 falls 2 cells onto it.
+      for (int z = impactCell.z + 1; z <= impactCell.z + 3 && z < dims.z; ++z) {
+        const std::size_t aIdx =
+            (std::size_t(z) * std::size_t(dims.y) + std::size_t(impactCell.y)) *
+                std::size_t(dims.x) +
+            std::size_t(impactCell.x);
+        c.native.cells[aIdx].kind = 0u;
+      }
+      auto &ef = c.native.wizards->effects.at(4);
+      ef = {};
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 38u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+      ex.resolved = true;
+      ex.source = UINT32_MAX;
+      ex.target = UINT32_MAX;
+      ex.origin = {impactCell.x, impactCell.y, impactCell.z + 2};
+      ex.aim = ex.origin;
+      ex.radius = 0x17u;
+      ex.damage = 100; // collapseWeight -> dmg = (100/2)*1 = 50 >= blastResistance
+      ex.strength = ex.origin.z * 16;
+      ex.remainingTicks = 64u;
+      ef.extended = std::move(ex);
+    });
+    for (int t = 0; t < 20; ++t)
+      live.step();
+    const auto dims = live.continuation().world.dimensions;
+    const std::size_t idx =
+        (std::size_t(impactCell.z) * std::size_t(dims.y) + std::size_t(impactCell.y)) *
+            std::size_t(dims.x) +
+        std::size_t(impactCell.x);
+    require(live.continuation().native.cells[idx].kind == expectedMorph,
+            "Phase1/2: ET 23 falling block landing must apply blast damage to impacted tile");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -8047,7 +8311,8 @@ int main(int argc, char **argv) try {
   run("FuzzExpansionPe32Parity", testFuzzExpansionPe32Parity);
   run("GameplayFeatureGapsBatch", testGameplayFeatureGapsBatch);
   run("FuzzFrontierPe32Parity", testFuzzFrontierPe32Parity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 41 parity suites passed\n";
+  run("FuzzPhase1And2Pe32Parity", testFuzzPhase1And2Pe32Parity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 42 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

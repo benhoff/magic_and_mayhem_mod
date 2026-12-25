@@ -30,18 +30,21 @@ using SpecialSummonSelectFn = SpecialSummonSelection (*)(
 
 SpecialSummonSelection selectIllusionSpecies(cs::Continuation &c,
                                              const Profile &profile,
-                                             cs::NativeWizardState &,
+                                             cs::NativeWizardState &s,
                                              unsigned target) {
   if (target >= c.world.creatures.size() || !living(c.world.creatures.at(target)))
     return {};
   const auto &tgt = c.world.creatures.at(target);
   const unsigned targetSpecies = tgt.ai.type;
+  // Exact Chaos.exe 0x0048cd3e (SPELL_86 Illusion): illusions have no finite
+  // lifespan timer (0x0050a198 lifespan == 0); they persist until killed or dispelled.
+  const int illusionLife =
+      s.economy.originalRules ? 0 : int(pe32SpellDescriptor(86u).defaultDuration);
   if (profile.dynamicSpecies.count(targetSpecies) != 0)
-    return {true, targetSpecies, false, int(pe32SpellDescriptor(86u).defaultDuration), false};
+    return {true, targetSpecies, false, illusionLife, false};
   if (m::isWizardKind(tgt.ai.kind))
-    return {true, targetSpecies, false, int(pe32SpellDescriptor(86u).defaultDuration), true};
-  return {true, profile.dynamicSpecies.begin()->first, false,
-          int(pe32SpellDescriptor(86u).defaultDuration), false};
+    return {true, targetSpecies, false, illusionLife, true};
+  return {true, profile.dynamicSpecies.begin()->first, false, illusionLife, false};
 }
 
 SpecialSummonSelection selectRaiseDeadSpecies(cs::Continuation &c,

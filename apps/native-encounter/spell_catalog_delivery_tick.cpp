@@ -1,5 +1,6 @@
 #include "spell_catalog_internal.hpp"
 #include "../../game/simulation/pe32_ballistic_solver.hpp"
+#include "../../game/simulation/pe32_blast_wave.hpp"
 #include "../../game/simulation/pe32_los_raycast.hpp"
 #include "../../game/simulation/pe32_spell_cast_rules.hpp"
 #include "../../game/simulation/pe32_spell_parity.hpp"
@@ -21,10 +22,9 @@ bool advanceCastDeliveryFlight(const cs::Continuation &c,
                                const cs::NativeWizardState &s,
                                const Pe32SpellDescriptor &desc,
                                cs::NativeWizardEffect &e) {
+  (void)s;
   auto &ex = *e.extended;
-  const unsigned spell = e.spell;
   const auto dims = c.world.dimensions;
-  const unsigned total = std::max(1u, ex.pulseInterval);
   const int spanFx = std::max(1, dims.x * 32);
   const int spanFy = std::max(1, dims.y * 32);
   const int maxFz = std::max(0, dims.z * 16 - 1);
@@ -46,21 +46,6 @@ bool advanceCastDeliveryFlight(const cs::Continuation &c,
                wrapCoord(tgt.finePosition.y + 16, spanFy),
                std::clamp(tgt.finePosition.z + 12, 0, maxFz)};
     ex.aim = tgt.ai.position;
-    // Exact Chaos.exe ET 30 (e.g. SPELL_85 Invisibility) tracks a moving target:
-    // if the target walked farther away during flight, extend travelTicks to ceil(dist / speed).
-    if (spell == 85u && s.economy.originalRules && ex.pulseCounter + 1u == total) {
-      const auto &sp = s.spells.at(spell);
-      const int speed = std::clamp(sp.speed > 0 ? sp.speed : 20, 10, 48);
-      const double curDist = std::hypot(
-          double(game::pe32TorusSignedDelta(endFine[0], startFine[0], spanFx)),
-          double(game::pe32TorusSignedDelta(endFine[1], startFine[1], spanFy)));
-      const unsigned dynTotal =
-          unsigned(std::clamp(int(std::ceil(curDist / double(speed))), 2, 20));
-      if (dynTotal > total) {
-        ex.pulseInterval = dynTotal;
-        ex.remainingTicks = std::max(ex.remainingTicks, dynTotal - ex.pulseCounter + 1u);
-      }
-    }
   }
   const unsigned effTotal = std::max(1u, ex.pulseInterval);
   ++ex.pulseCounter;
@@ -136,6 +121,15 @@ BallisticOrbStepResult stepLiveBallisticCastDeliveryOrb(
   const std::int32_t nx = wrapCoord(arc.nextSubPos.x, spanFx);
   const std::int32_t ny = wrapCoord(arc.nextSubPos.y, spanFy);
   const std::int32_t nz = arc.nextSubPos.z;
+  if (x == nx && y == ny && z == nz) {
+    // Exact Chaos.exe 0x0048852e -> 0x004df500 -> 0x00488b3d -> return 4:
+    // A zero-displacement tick (e.g. vertical self-throw apex) loops on the stationary
+    // point incrementing accDist += 2 until (accDist / 2) > spellSubRange + 32,
+    // destroying the ET 6 orb without activating the spell payload.
+    e.active = false;
+    e.extended.reset();
+    return BallisticOrbStepResult::handled;
+  }
   const auto &sp = s.spells.at(spell);
   const std::int32_t spellSubRange =
       static_cast<std::int32_t>(sp.range > 0 ? sp.range : 12) * 32;
@@ -146,9 +140,10 @@ BallisticOrbStepResult stepLiveBallisticCastDeliveryOrb(
   bool hitTerrain = false;
   unsigned hitCreatureSlot = UINT32_MAX;
   m::Cell curCell{x >> 5, y >> 5, z >> 4};
-  // Exact Chaos.exe 0x004886bf..0x004886e9: Effect+0x202/+0x206/+0x20a (prevCell)
-  // persists across ticks via ex.trailCells so crossing into a cell on tick N and
-  // hitting ground inside that cell on tick N+1 preserves the prior cell.
+  // Exact Chaos.exe 0x004886bf..0x004887e4:
+  // - Effect+0x202/+0x206/+0x20a (prevCell) persists across ticks via ex.trailCells.
+  // - Effect+0x1f6/+0x1fa/+0x1fe (lastBlastCell, parameters[8..10]) updates to prevCell
+  //   only when curCell leaves the 3D Chebyshev-1 neighborhood (0x004ead30) of lastBlastCell.
   m::Cell prevCell = curCell;
   for (auto it = ex.trailCells.rbegin(); it != ex.trailCells.rend(); ++it) {
     if (!(*it == curCell)) {
@@ -156,6 +151,10 @@ BallisticOrbStepResult stepLiveBallisticCastDeliveryOrb(
       break;
     }
   }
+  m::Cell lastBlastCell{
+      static_cast<int>(e.placement.parameters[8]),
+      static_cast<int>(e.placement.parameters[9]),
+      static_cast<int>(e.placement.parameters[10])};
   m::Cell hitCell = curCell;
   for (unsigned st = 0u; st < 1000u; ++st) {
     if (x == nx && y == ny && z == nz)
@@ -175,6 +174,11 @@ BallisticOrbStepResult stepLiveBallisticCastDeliveryOrb(
     if (cx != curCell.x || cy != curCell.y || cz != curCell.z) {
       prevCell = curCell;
       curCell = {cx, cy, cz};
+      const int ldx = std::abs(game::pe32TorusSignedDelta(cx, lastBlastCell.x, dims.x));
+      const int ldy = std::abs(game::pe32TorusSignedDelta(cy, lastBlastCell.y, dims.y));
+      const int ldz = std::abs(cz - lastBlastCell.z);
+      if (ldx > 1 || ldy > 1 || ldz > 1)
+        lastBlastCell = prevCell;
       if (ex.trailCells.empty() || !(ex.trailCells.back() == prevCell)) {
         if (ex.trailCells.size() >= 64u)
           ex.trailCells.erase(ex.trailCells.begin());
@@ -296,7 +300,9 @@ BallisticOrbStepResult stepLiveBallisticCastDeliveryOrb(
         applyTargetedStatus(c, profile, commands, fx, s, spell, ex);
       return BallisticOrbStepResult::handled;
     }
-    if (spell == 58u || spell == 62u) {
+    if (spell == 38u || spell == 43u || spell == 62u) {
+      ex.aim = lastBlastCell;
+    } else if (spell == 58u) {
       ex.aim = prevCell;
     } else if (spell == 33u) {
       ex.aim = curCell;
@@ -316,6 +322,9 @@ BallisticOrbStepResult stepLiveBallisticCastDeliveryOrb(
   e.placement.position = {cx, cy, cz};
   e.placement.cell = (cz * unsigned(dims.y) + cy) * unsigned(dims.x) + cx;
   e.placement.parameters[6] = static_cast<std::uint32_t>(accDist);
+  e.placement.parameters[8] = static_cast<std::uint32_t>(std::max(0, lastBlastCell.x));
+  e.placement.parameters[9] = static_cast<std::uint32_t>(std::max(0, lastBlastCell.y));
+  e.placement.parameters[10] = static_cast<std::uint32_t>(std::max(0, lastBlastCell.z));
   const m::Cell trailCell{int(cx), int(cy), int(cz)};
   if (ex.trailCells.empty() || !(ex.trailCells.back() == trailCell)) {
     if (ex.trailCells.size() >= 64u)
@@ -557,7 +566,7 @@ void activateTangleVineDelivery(cs::Continuation &c, const Profile &profile,
 
 void activateFireTileBlastWaveDelivery(const cs::Continuation &c,
                                        const Profile &profile,
-                                       const cs::NativeWizardState &s,
+                                       cs::NativeWizardState &s,
                                        cs::NativeWizardEffect &e) {
   // Exact Chaos.exe 0x0048dc0f..0x0048dc7f (SPELL_58 Fire THROWCAST arrival):
   // launches BlastWave(mode=1, power=(SPELL[58].Duration*5+15)*4, falloff=20, ignoreResistance=true)
@@ -611,6 +620,34 @@ void activateFireTileBlastWaveDelivery(const cs::Continuation &c,
   ex.remainingTicks = 600u;
   ex.resolved = false;
   ex.trailCells.clear();
+
+  // Exact Chaos.exe 0x0048dc0f -> 0x0049f5c0 -> 0x004943f0: ET 6 spawns ET 44
+  // BlastWave slots BEFORE freeing ET 6's own slot, so subsequent effects (e.g.
+  // a spreading Gooey Blob child) recycle ET 6's freed lower slot ahead of ET 44.
+  if (s.economy.originalRules) {
+    const unsigned curSlot =
+        (&e >= s.effects.data() && &e < s.effects.data() + s.effects.size())
+            ? unsigned(&e - s.effects.data())
+            : UINT32_MAX;
+    unsigned newSlot = UINT32_MAX;
+    for (unsigned j = 0u; j < s.effects.size(); ++j) {
+      if (j != curSlot && !s.effects[j].active) {
+        newSlot = j;
+        break;
+      }
+    }
+    if (curSlot != UINT32_MAX && newSlot != UINT32_MAX) {
+      auto moved = std::move(e);
+      if (newSlot > curSlot && moved.extended)
+        moved.extended->pulseCounter = 1u; // Skip double-tick on spawn tick.
+      s.effects[curSlot].active = false;
+      s.effects[curSlot].extended.reset();
+      const unsigned gen = s.effects[newSlot].generation;
+      s.effects[newSlot] = std::move(moved);
+      s.effects[newSlot].generation = gen;
+      increment(s.effects[newSlot].generation);
+    }
+  }
 }
 
 void activateGooeyBlobDelivery(cs::Continuation &c, const Profile &profile,
@@ -665,9 +702,10 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
   const unsigned spell = e.spell;
   const auto dims = c.world.dimensions;
   bool liveBallisticArrived = false;
-  if ((spell == 50u || spell == 52u || spell == 58u || spell == 62u ||
-       spell == 65u || spell == 69u || spell == 70u || spell == 75u ||
-       spell == 91u || spell == 92u) &&
+  if ((spell == 35u || spell == 38u || spell == 43u || spell == 50u ||
+       spell == 52u || spell == 58u || spell == 62u || spell == 65u ||
+       spell == 69u || spell == 70u || spell == 75u || spell == 91u ||
+       spell == 92u) &&
       s.economy.originalRules && e.placement.active &&
       e.placement.parameters[7] == 1u && dims.x > 0 && dims.y > 0 && dims.z > 0 &&
       !c.native.cells.empty()) {
@@ -676,8 +714,16 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
       return;
     liveBallisticArrived = true;
   }
-  if (!liveBallisticArrived && !advanceCastDeliveryFlight(c, s, desc, e))
+  if (!liveBallisticArrived && !advanceCastDeliveryFlight(c, s, desc, e)) {
+    // Exact Chaos.exe 0x0049cdb0: flying ET 6/7 orbs spawn ET 19 trail particles each
+    // tick; if the 1875-slot dynamic EffectManager pool is saturated, 0x0049ce4e evicts
+    // active ET 26 Gooey Blobs to ET 27.
+    if (s.economy.originalRules && (ex.hopsRemaining == 6u || ex.hopsRemaining == 7u) &&
+        pe32DynamicEffectPoolUsed(s, c.native.tick) + 1u >= 1875u) {
+      evictPe32EffectsOnPoolFull(c, profile, s);
+    }
     return;
+  }
   // Cast orb / totem bolt arrived at target/destination: activate payload!
   if (e.placement.active &&
       (e.placement.type == 0x2au || e.placement.type == 0x2eu)) {
@@ -702,7 +748,8 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
   if (desc.kind == Pe32SpellHandlerKind::superFireball &&
       !liveBallisticArrived &&
       ex.target < c.world.creatures.size() &&
-      living(c.world.creatures.at(ex.target))) {
+      (living(c.world.creatures.at(ex.target)) ||
+       (spell == 89u && c.world.creatures.at(ex.target).ai.active))) {
     resolveSuperFireballImpactCell(c, profile, ex);
   }
   if (desc.kind == Pe32SpellHandlerKind::tangleVine && s.economy.originalRules) {
@@ -713,6 +760,7 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     activateFireTileBlastWaveDelivery(c, profile, s, e);
     return;
   }
+  const bool wasEt30 = (ex.hopsRemaining == 30u);
   if (!activateExtendedSpellPayload(s, e) ||
       !validateAndDropFireAnchor(c, profile, e) ||
       !validateTotemPlacementAndClearHazards(c, profile, s, e) ||
@@ -720,6 +768,28 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     e.active = false;
     e.extended.reset();
     return;
+  }
+  if (wasEt30 && s.economy.originalRules) {
+    // Exact Chaos.exe 0x004980e8 -> 0x0048b0f0: ET 30 countdown already includes
+    // the full warmup duration; apply immediately on countdown completion.
+    ex.pulseCounter = 0u;
+    ex.remainingTicks = std::min(ex.remainingTicks, 2u);
+  }
+  if (s.economy.originalRules &&
+      (desc.kind == Pe32SpellHandlerKind::disenchant ||
+       desc.kind == Pe32SpellHandlerKind::bury)) {
+    // Exact Chaos.exe 0x0048bcab (SPELL_43 Disenchant, BlastWave power=250 falloff=25)
+    // and 0x0048d461 (SPELL_38 Bury, BlastWave power=35 falloff=3):
+    // reserve ET 44/45 dynamic EffectManager slots so pool saturation (1875 slots)
+    // matches 0x0049cdb0 CastSpell rejection and 0x0049ce4e Gooey Blob eviction.
+    const int initPower =
+        desc.kind == Pe32SpellHandlerKind::disenchant
+            ? std::max(1, ex.damage > 0 ? ex.damage : 250)
+            : std::max(1, ex.damage > 0 ? ex.damage : 35);
+    const int falloff = desc.kind == Pe32SpellHandlerKind::disenchant ? 25 : 3;
+    const unsigned et45Life = desc.kind == Pe32SpellHandlerKind::disenchant ? 10u : 10u;
+    const auto bw = propagateNativeBlastWave(c, profile, ex.aim, initPower, falloff, false);
+    registerPe32BlastPoolLease(c, profile, s, bw, et45Life);
   }
   if (ex.kind == cs::NativeExtendedEffectKind::targetedBuff ||
       ex.kind == cs::NativeExtendedEffectKind::targetedDebuff) {
@@ -730,7 +800,7 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
       ++ex.pulseCounter;
       ++ex.remainingTicks;
     }
-    if (desc.warmupTicks == 0u)
+    if (desc.warmupTicks == 0u || (wasEt30 && s.economy.originalRules))
       applyTargetedStatus(c, profile, commands, fx, s, spell, ex);
   } else if (desc.kind == Pe32SpellHandlerKind::tornado && s.economy.originalRules) {
     // Exact Chaos.exe 0x0048e945..0x0048e955: Tornado impact draws 1 SIM PRNG
@@ -774,6 +844,8 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     }
   } else if (desc.kind == Pe32SpellHandlerKind::gooeyBlob) {
     activateGooeyBlobDelivery(c, profile, commands, ex);
+  } else if (desc.kind == Pe32SpellHandlerKind::superFireball && s.economy.originalRules) {
+    prepareSuperFireballDetonation(c, profile, commands, s, slotIdx, e);
   }
 }
 

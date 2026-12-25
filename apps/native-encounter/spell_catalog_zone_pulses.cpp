@@ -161,6 +161,9 @@ void pulseFireZone(ZoneTickContext &ctx) {
         cex.trailCells.clear();
         cex.trailCells.push_back(nextCell);
         child.extended = std::move(cex);
+        if (ctx.s.economy.originalRules)
+          child.placement.parameters[kPe32FireClusterOrdParam] =
+              allocatePe32FireClusterOrd(ctx.s, ctx.c.native.tick, 2u);
         ctx.ex.trailCells.push_back(nextCell);
         markFireCellHazardFlags(ctx.c, ctx.profile, nextCell);
       }
@@ -317,9 +320,9 @@ void pulseStickyHazardZone(ZoneTickContext &ctx) {
   if (ctx.desc.kind == Pe32SpellHandlerKind::gooeyBlob && dims.z > 1) {
     // Exact Chaos.exe 0x0048aa50 (Effect::SpreadGooeyBlob, called at 0x0048d99d):
     // gates on remainingTicks >= SPELL[33].SpellStrength, scans 8 clockwise neighbors
-    // (0x005dda28) at z+1, z, z-1 for walkable terrain, and selects via R250 % count.
-    // Draws from ctx.s.random (effect stream) so c.native.random lockstep cadence is preserved.
-    const m::Cell base = ctx.ex.trailCells.back();
+    // (0x005dda28) around this blob's own cell (ctx.ex.aim) at z+1, z, z-1 for walkable
+    // terrain, and selects via R250 % count.
+    const m::Cell base = ctx.ex.aim;
     const unsigned spellStrength =
         unsigned(std::max(1, ctx.ex.strength > 0 ? ctx.ex.strength : ctx.desc.defaultStrength));
     // Exact Chaos.exe 0x0048aa91 (G01) & 0x0048abf8 (G06): gate on remainingTicks >= spellStrength
@@ -327,7 +330,9 @@ void pulseStickyHazardZone(ZoneTickContext &ctx) {
     const auto spread = game::pe32EvaluateGooeyBlobSpreadLazy(
         {base.x, base.y, base.z}, {dims.x, dims.y, dims.z}, ctx.ex.remainingTicks,
         static_cast<std::int32_t>(ctx.ex.remainingTicks), spellStrength,
-        [&]() { return m::nextRandom(ctx.s.random); },
+        [&]() {
+          return m::nextRandom(ctx.s.economy.originalRules ? ctx.c.native.random : ctx.s.random);
+        },
         probeWalkableCell, wrapToroidal);
     if (spread.spread) {
       const m::Cell nextCell{spread.targetCell.x, spread.targetCell.y, spread.targetCell.z};
@@ -349,7 +354,7 @@ void pulseStickyHazardZone(ZoneTickContext &ctx) {
       }
       // Exact Chaos.exe 0x0048ac3e (G07): abort spread after PRNG draw if effect pool is
       // full; otherwise spawn independent child EffectType 0x19 with decayed duration
-      // (parentInitialDuration - SpellStrength) and 0x004954b0 flag 0x20 dedup guard.
+      // (parentInitialDuration - SpellStrength) and immediately set map flag 0x20 (0x004954b0).
       if (insideBorder && !alreadyHasBlob && freeSlot != UINT32_MAX) {
         auto &child = ctx.s.effects[freeSlot];
         const unsigned gen = child.generation;
@@ -361,10 +366,23 @@ void pulseStickyHazardZone(ZoneTickContext &ctx) {
         cs::NativeExtendedEffect cex = ctx.ex;
         cex.aim = nextCell;
         cex.remainingTicks = unsigned(std::max<int>(1, spread.childDuration));
+        cex.appliedCount = 0u;
+        cex.pulseCounter = 13u;
         cex.trailCells.clear();
         cex.trailCells.push_back(nextCell);
         child.extended = std::move(cex);
-        ctx.ex.trailCells.push_back(nextCell);
+        if (ctx.s.economy.originalRules)
+          child.placement.parameters[kPe32FireClusterOrdParam] =
+              allocatePe32FireClusterOrd(ctx.s, ctx.c.native.tick, 2u);
+        const std::size_t nIdx =
+            (std::size_t(nextCell.z) * std::size_t(dims.y) + std::size_t(nextCell.y)) *
+                std::size_t(dims.x) +
+            std::size_t(nextCell.x);
+        if (nIdx < ctx.c.native.cells.size()) {
+          ctx.c.native.cells[nIdx].flags |= 0x20u;
+          ++ctx.c.native.cellEpoch;
+          cs::NativeCreatureGeometry(ctx.c, ctx.profile.native).syncEditedCell(nIdx);
+        }
       }
     }
     return;

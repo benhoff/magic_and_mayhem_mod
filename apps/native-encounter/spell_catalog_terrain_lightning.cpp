@@ -1,4 +1,5 @@
 #include "spell_catalog_internal.hpp"
+#include "../../game/simulation/pe32_kinematics_pushback.hpp"
 #include "../../game/simulation/pe32_spatial_types.hpp"
 #include "../../game/simulation/pe32_spell_cast_rules.hpp"
 #include "../../game/simulation/pe32_spell_effects.hpp"
@@ -36,8 +37,21 @@ void applyDisenchantImpl(cs::Continuation &c, const Profile &profile,
     if (!living(a) || !withinRadius(a.ai.position, center, effectiveRadius, c.world.dimensions))
       continue;
     if (waveRing.has_value()) {
-      const unsigned d = cellChebyshev(a.ai.position, waveCenter, c.world.dimensions);
-      const unsigned ringIdx = (d <= 1u) ? 0u : (d - 1u);
+      // Exact Chaos.exe 0x0048b9ce..0x0048b9e3 + 0x004a0455:
+      // BlastWave is a 19x19x19 grid (|dx|,|dy|,|dz| <= 9), ET 45 checks creature
+      // (x, y, z + (height >> 1)), and ET 44 -> ET 45 delay is (d3({dx,dy,dz/2}) / 2) + 1
+      // ticks followed by 13-tick ET 45 animation (d3 <= 3 -> ring 0..1).
+      const int dx = std::abs(game::pe32TorusSignedDelta(
+          a.ai.position.x, waveCenter.x, c.world.dimensions.x));
+      const int dy = std::abs(game::pe32TorusSignedDelta(
+          a.ai.position.y, waveCenter.y, c.world.dimensions.y));
+      const int midZ = a.ai.position.z + (std::max(1, int(a.height)) >> 1);
+      const int dz = std::abs(midZ - waveCenter.z);
+      if (dx > 9 || dy > 9 || dz > 9)
+        continue;
+      const int d3 = game::pe32CreatureDistance3D(
+          {0, 0, 0}, {dx, dy, dz / 2}, c.world.dimensions.x, c.world.dimensions.y);
+      const unsigned ringIdx = (d3 / 2 > 0) ? unsigned(d3 / 2 - 1) : 0u;
       if (ringIdx != *waveRing)
         continue;
       if (visitedActors &&
@@ -84,6 +98,10 @@ void applyDisenchantImpl(cs::Continuation &c, const Profile &profile,
       stripped = true;
     }
     clearU(maint.status821);
+    if (a.animationKind == 1u) {
+      a.animationKind = 0u;
+      stripped = true;
+    }
     clearU(maint.status8c5);
     clearU(maint.status8d5);
     clearU(maint.status744);
@@ -143,8 +161,8 @@ void applyDisenchantImpl(cs::Continuation &c, const Profile &profile,
       a.animationKind = 0u;
       stripped = true;
     }
-    // Banish Illusions (creatures with finite lifespan).
-    if (maint.lifespan > 0 && !m::isWizardKind(a.ai.kind)) {
+    // Banish Illusions (creatures with finite lifespan or Chaos.exe +0x7c illusion flag).
+    if ((maint.lifespan > 0 || a.block7c != 0u) && !m::isWizardKind(a.ai.kind)) {
       maint.lifespan = 0;
       fx.maintenance.health(a, -int(a.ai.health), int(owner), true);
       stripped = true;
@@ -155,7 +173,10 @@ void applyDisenchantImpl(cs::Continuation &c, const Profile &profile,
     }
   }
   // Cancel active persistent spell effects (totems, clouds, hazards, storms) in radius.
-  if (!waveRing.has_value() || *waveRing == 0u) {
+  // Exact Chaos.exe 0x0048b921..0x0048bc84: SPELL_43 Disenchant (ET 45 mode=2) only
+  // dispels creature statuses and Illusions; it never cancels Fire (ET 14), Gooey Blob
+  // (ET 25/26), or other persistent spell effects under originalRules.
+  if (!s.economy.originalRules && (!waveRing.has_value() || *waveRing == 0u)) {
     for (unsigned i = 0; i < s.effects.size(); ++i) {
       if (i == currentEffectSlot)
         continue;

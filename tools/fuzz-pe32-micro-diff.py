@@ -668,6 +668,58 @@ CreatureType = 10
         walkable_tiles=LOCAL_WALKABLE_TILES + ((14, 56, 4), (14, 55, 4), (14, 54, 4), (14, 53, 4)),
         artifact_tiles=((14, 53, 4),),
     ),
+    "celtic1_enemy_wizard_duel": ArenaSpec(
+        name="celtic1_enemy_wizard_duel",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy autonomous hostile enemy AI wizard Camulos within engagement range
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = Camulos
+DeploymentType = LOCATION
+DeployedArmy = Camulos
+Temporary = False
+DeploymentLocation = CF50 Hermes1
+Wizard = True
+
+[EVENT_2]
+COMMENT = Deploy allied Hero escort near Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = DuelAllyHero
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 5
+
+[EVENT_3]
+COMMENT = Deploy hostile Redcap escort for Camulos
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = DuelFoeRedcap
+DeploymentType = LOCATION
+DeployedArmy = Camulos
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 10
+""",
+        ally_slots=(0, 2),
+        hostile_slots=(1, 3),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (11, 64, 4),
+            2: (7, 67, 4),
+            3: (12, 64, 4),
+        },
+        wizard_cell=(10, 71, 4),
+    ),
 }
 
 # Verified PE32 spell pools grouped by targeting semantics.
@@ -715,7 +767,7 @@ def generate_random_case(
 ) -> FuzzCase:
     """Deterministically generate a multi-command interactive fuzz stream."""
     rng = random.Random(seed * 0x9E3779B1 ^ 0x517CC1B7)
-    arena_names = sorted(ARENAS.keys())
+    arena_names = sorted(k for k in ARENAS.keys() if k != "celtic1_enemy_wizard_duel")
     chosen_arena = arena_name or rng.choice(arena_names)
     arena = ARENAS[chosen_arena]
 
@@ -1111,6 +1163,80 @@ def generate_motif_cases() -> list[FuzzCase]:
                 _fmt_cast(56, 44, 0, 3, (10, 71, 4), (11, 64, 4)),
                 _fmt_cast(84, 58, 0, -1, (10, 71, 4), (11, 64, 4)),
                 _fmt_cast(120, 43, 0, 3, (10, 71, 4), (11, 64, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_lh_castle_siege_spell_marathon",
+            arena="medieval1_carbonek_castle",
+            seed=3101,
+            ticks=260,
+            commands=(
+                "reseed 1 3101",
+                # 260-tick Medieval multi-Z castle siege: Hero melee vs Skeleton & flying Griffin, Iron Skin, Brownie summon, Earthbind drop, Lightning, Fireball, Tornado, Disenchant.
+                "attack 4 1 2",
+                _fmt_cast(6, 74, 0, 1, (49, 76, 6), (50, 76, 6)),
+                _fmt_cast(28, 1, 0, -1, (49, 76, 6), (48, 75, 6)),
+                _fmt_cast(56, 44, 0, 3, (49, 76, 6), (49, 73, 6)),
+                _fmt_cast(88, 72, 0, 3, (49, 76, 6), (49, 73, 6)),
+                _fmt_cast(124, 71, 0, 2, (49, 76, 6), (48, 73, 6)),
+                _fmt_cast(160, 75, 0, -1, (49, 76, 6), (48, 73, 6)),
+                _fmt_cast(198, 43, 0, -1, (49, 76, 6), (48, 73, 6)),
+                "move 230 0 49 74 6",
+            ),
+        ),
+        FuzzCase(
+            name="motif_lh_combat_corpse_illusion_marathon",
+            arena="ranged_status_storm",
+            seed=3102,
+            ticks=280,
+            commands=(
+                "reseed 1 3102",
+                # 280-tick combat + Illusion + Scythian Bow + Excalibur + corpse decay + Raise Dead + Lucifer's Farewell + Unsummon.
+                "attack 4 1 3",
+                "attack 4 2 4",
+                _fmt_cast(6, 86, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(26, 78, 0, 0, (10, 71, 4), (10, 71, 4)),
+                _fmt_cast(52, 83, 0, 2, (10, 71, 4), (8, 67, 4)),
+                _fmt_cast(96, 72, 0, 3, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(148, 52, 0, -1, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(192, 79, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(232, 60, 0, 2, (10, 71, 4), (8, 67, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_lh_artifact_courier_buff_disenchant",
+            arena="celtic1_artifact_courier_clash",
+            seed=3103,
+            ticks=240,
+            commands=(
+                "reseed 1 3103",
+                # 240-tick artifact courier pickup -> teleport -> buff-stacking (Iron Skin, Haste, Invisibility, Scythian Bow) -> use_item -> multi-wave Disenchant.
+                "move 4 1 14 53 4",
+                _fmt_cast(8, 74, 0, 0, (10, 71, 4), (10, 71, 4)),
+                _fmt_cast(28, 82, 0, 0, (10, 71, 4), (10, 71, 4)),
+                _fmt_cast(52, 85, 0, 0, (10, 71, 4), (10, 71, 4)),
+                _fmt_cast(76, 78, 0, 0, (10, 71, 4), (10, 71, 4)),
+                _fmt_cast(108, 71, 0, 2, (10, 71, 4), (7, 67, 4)),
+                "use_item 138 0 0",
+                _fmt_cast(160, 43, 0, 0, (10, 71, 4), (10, 71, 4)),
+                _fmt_cast(196, 1, 0, -1, (10, 71, 4), (9, 70, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_lh_terrain_fire_collapse_cascade",
+            arena="celtic1_river_bridge_hazards",
+            seed=3104,
+            ticks=260,
+            commands=(
+                "reseed 1 3104",
+                # 260-tick terrain/fire/collapse cascade: bridge collapses at t=12, Tangle Vine + Fire + Super Fireball (1875-slot overflow + ET 49 shielding) + Fireball (89) + Meteor Shower (34) + Gooey Blob (33).
+                _fmt_cast(6, 35, 0, -1, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(34, 58, 0, -1, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(76, 62, 0, 3, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(124, 89, 0, 3, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(156, 34, 0, -1, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(196, 33, 0, -1, (10, 71, 4), (11, 64, 4)),
+                "move 226 1 24 57 6",
             ),
         ),
     ]

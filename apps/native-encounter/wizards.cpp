@@ -467,7 +467,7 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
   const bool groundFallbackProjectile =
       !summoning && !groundTargeted && !intent.target.has_value() &&
       (spell == 71u || spell == 62u || spell == 89u ||
-       (s.economy.originalRules && spell == 86u));
+       (s.economy.originalRules && (spell == 72u || spell == 86u)));
   const bool effectiveGround = groundTargeted || groundFallbackProjectile;
   const bool hasExplicitSummonAim =
       summoning && (intent.position.x != 0 || intent.position.y != 0 || intent.position.z != 0);
@@ -499,7 +499,10 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
     // rivals such as Esclados on Medieval 6 prior to EVENT_34.
     const bool validTarget =
         anyLivingCreature || (hostile ? (recipient.owner != 0) : isAllied);
-    need(recipient.active && recipient.health && validTarget,
+    need(recipient.active &&
+             (recipient.health ||
+              (s.economy.originalRules && (spell == 60u || spell == 89u))) &&
+             validTarget,
          spell == 42 ? "Blood Lust needs a living ally"
                      : hostile ? "Hostile spell needs a living enemy"
                                : "Friendly spell needs a living ally");
@@ -533,12 +536,13 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
   }
   // Exact Chaos.exe 0x0057b710 / 0x0057c730: a human player wizard can cast
   // while walking (a.ai.motion != 0), while wearing self-forms (Scythian Bow,
-  // Excalibur, Ornithopter; a.form != 0), or during brief melee knockback/reel
-  // (behavior == 8 && mode == 0). Petrification (mode != 0) and hard locks block cast.
+  // Excalibur, Ornithopter; a.form != 0), while held/pushed by Gooey Blob /
+  // Tornado (+0x71c/+0x723/+0xde3), or during melee knockback/reel (behavior == 8 && mode == 0).
   const bool playerCastBlocked =
-      (!s.economy.originalRules && caster.ai.behavior == 8) ||
-      caster.mode != 0 || caster.blockDE3 != 0 ||
-      caster.block71c != 0 || caster.block723 != 0;
+      caster.mode != 0 ||
+      (!s.economy.originalRules &&
+       (caster.ai.behavior == 8 || caster.blockDE3 != 0 ||
+        caster.block71c != 0 || caster.block723 != 0));
   if (hasExplicitSummonAim) {
     const unsigned spellRange =
         spell < s.spells.size() && s.spells[spell].range > 0

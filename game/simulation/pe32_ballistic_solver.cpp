@@ -171,12 +171,9 @@ Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
         const std::int32_t reqV2 = static_cast<std::int32_t>(
             static_cast<double>(tz - sz) * static_cast<double>(gravity) * 2.0);
         out.clear = !blocked && (reqV2 < speedSq);
-        if (tz > sz) {
-            const double req = std::max(0.0, static_cast<double>(tz - sz) * static_cast<double>(gravity) * 2.0);
-            out.vz = static_cast<float>(std::min(static_cast<double>(speed), std::sqrt(req) + 0.5));
-        } else {
-            out.vz = -static_cast<float>(std::min<std::int32_t>(speed, 4));
-        }
+        // Exact Chaos.exe 0x004e321f..0x004e3235: vertical throw (dx==0 && dy==0)
+        // always launches upward with vx = 0, vy = 0, vz = float(speed).
+        out.vz = static_cast<float>(speed);
         out.apexHeight = std::max(sz, tz);
         if (movingLead && out.clear)
             (void)pe32ApplyMovingCasterVelocityLead(out.vx, out.vy, out.vz, *movingLead);
@@ -449,7 +446,14 @@ Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
         out.clear = foundClear;
         out.vx = static_cast<float>((static_cast<double>(dx) * vh) / fD);
         out.vy = static_cast<float>((static_cast<double>(dy) * vh) / fD);
-        out.vz = static_cast<float>(vzSign * std::sqrt(std::max(0.0, vzSq)));
+        // Exact Chaos.exe 0x004e2c3c (fsqrt without >= 0 clamp):
+        // When initial slope is ~0 (e.g. sz=128, tz=120, h=126), float32 rounding of
+        // sp4c/sp48/sp44 leaves vzSq slightly negative (~-6e-4), so x87 fsqrt yields NaN.
+        // In 0x00489080 -> 0x0059bee0 (MSVC6 _ftol), fistp qword(NaN) returns low-32-bit 0,
+        // driving the ballistic orb straight down to z=0 on flightTick=1.
+        out.vz = (vzSq < 0.0)
+                     ? std::numeric_limits<float>::quiet_NaN()
+                     : static_cast<float>(vzSign * std::sqrt(vzSq));
         out.apexHeight = bestH;
         if (movingLead)
             pe32ApplyMovingCasterVelocityLead(out.vx, out.vy, out.vz, *movingLead);
@@ -477,17 +481,24 @@ Pe32BallisticArcStep pe32EvalBallisticArcStep(Pe32IntVec3 originSub,
                                               float gravity,
                                               float pitchScale) {
     const double t = static_cast<double>(flightTick);
-    const std::int32_t nx = static_cast<std::int32_t>(static_cast<double>(originSub.x) + static_cast<double>(vx) * t);
-    const std::int32_t ny = static_cast<std::int32_t>(static_cast<double>(originSub.y) + static_cast<double>(vy) * t);
-    const std::int32_t nz = static_cast<std::int32_t>(
-        static_cast<double>(originSub.z) + static_cast<double>(vz) * t -
-        0.5 * static_cast<double>(gravity) * t * t);
+    const double nxD = static_cast<double>(originSub.x) + static_cast<double>(vx) * t;
+    const double nyD = static_cast<double>(originSub.y) + static_cast<double>(vy) * t;
+    const double nzD = static_cast<double>(originSub.z) + static_cast<double>(vz) * t -
+                       0.5 * static_cast<double>(gravity) * t * t;
+    // Exact Chaos.exe 0x004890db -> 0x0059bee0 (MSVC6 _ftol: fistp qword -> eax = low 32 bits):
+    // _ftol(NaN) returns 0 (low 32 bits of 0x8000000000000000) without UB.
+    const std::int32_t nx = std::isfinite(nxD) ? static_cast<std::int32_t>(nxD) : 0;
+    const std::int32_t ny = std::isfinite(nyD) ? static_cast<std::int32_t>(nyD) : 0;
+    const std::int32_t nz = std::isfinite(nzD) ? static_cast<std::int32_t>(nzD) : 0;
 
     const bool outZ = (nz < 0) || (nz >= (mapDepthTiles << 4));
     const double vzT = static_cast<double>(vz) - static_cast<double>(gravity) * t;
     const double horiz = std::sqrt(static_cast<double>(vx) * vx + static_cast<double>(vy) * vy);
     const double pitch = std::atan2(vzT, horiz);
-    const std::int32_t rawIdx = 2 - static_cast<std::int32_t>(std::floor(pitch * static_cast<double>(pitchScale) + 0.5));
+    const std::int32_t rawIdx =
+        std::isfinite(pitch)
+            ? (2 - static_cast<std::int32_t>(std::floor(pitch * static_cast<double>(pitchScale) + 0.5)))
+            : 2;
     const std::int32_t pitchFrame = std::clamp<std::int32_t>(rawIdx, 0, 4);
     return {{nx, ny, nz}, pitchFrame, outZ};
 }

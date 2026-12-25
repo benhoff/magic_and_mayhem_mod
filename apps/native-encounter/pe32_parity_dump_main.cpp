@@ -869,7 +869,12 @@ int runMicroDiff(const fs::path &install,
     for (const auto &cmd : cmds) {
       if ((cmd.kind == "cast" || cmd.kind == "cast_owner") && !cmd.args.empty()) {
         const unsigned spellId = unsigned(cmd.args[0]);
-        for (auto &ctrl : loaded.profile.initial.native.wizards->controllers) {
+        const int srcSlot = cmd.args.size() >= 2 ? cmd.args[1] : 0;
+        for (std::size_t ci = 0;
+             ci < loaded.profile.initial.native.wizards->controllers.size(); ++ci) {
+          if (srcSlot == 0 && ci != 0u)
+            continue;
+          auto &ctrl = loaded.profile.initial.native.wizards->controllers[ci];
           if (spellId < ctrl.learned.size())
             ctrl.learned[spellId] = true;
         }
@@ -1240,8 +1245,25 @@ int runMicroDiff(const fs::path &install,
             intent.kind = game::CreatureOrderKind::cast;
             intent.spell = unsigned(cmd.args[0]);
             intent.position = {cmd.args[6], cmd.args[7], cmd.args[8]};
-            if (cmd.args[2] >= 0)
+            if (cmd.args[2] >= 0) {
               intent.target = makeHandle(cmd.args[2]);
+              if (intent.target && intent.spell != 52u && intent.spell != 60u &&
+                  intent.spell != 89u &&
+                  intent.target->slot < c.world.creatures.size() &&
+                  c.world.creatures[intent.target->slot].ai.health == 0u) {
+                const auto &dp = c.world.creatures[intent.target->slot].ai.position;
+                if (dp.x > 0 || dp.y > 0 || dp.z > 0)
+                  intent.position = {dp.x, dp.y, dp.z};
+                intent.target.reset();
+              } else if (!intent.target && cmd.args[2] > 0 && cachedDormantPrefix.has_value()) {
+                const unsigned deadIdx = *cachedDormantPrefix + unsigned(cmd.args[2]);
+                if (deadIdx < c.world.creatures.size()) {
+                  const auto &dp = c.world.creatures[deadIdx].ai.position;
+                  if (dp.x > 0 || dp.y > 0 || dp.z > 0)
+                    intent.position = {dp.x, dp.y, dp.z};
+                }
+              }
+            }
             mission.command(intent);
             accepted = true;
           }
@@ -2033,7 +2055,12 @@ int runSavReplay(const fs::path &install,
     for (const auto &cmd : cmds) {
       if (cmd.kind == "cast" && !cmd.args.empty()) {
         const unsigned spellId = unsigned(cmd.args[0]);
-        for (auto &ctrl : loaded.profile.initial.native.wizards->controllers) {
+        const int srcSlot = cmd.args.size() >= 2 ? cmd.args[1] : 0;
+        for (std::size_t ci = 0;
+             ci < loaded.profile.initial.native.wizards->controllers.size(); ++ci) {
+          if (srcSlot == 0 && ci != 0u)
+            continue;
+          auto &ctrl = loaded.profile.initial.native.wizards->controllers[ci];
           if (spellId < ctrl.learned.size())
             ctrl.learned[spellId] = true;
         }
@@ -2133,6 +2160,7 @@ int runSavReplay(const fs::path &install,
   unsigned ticksCompleted = 0u;
   bool softLocked = false;
   std::string stepError;
+  std::optional<unsigned> cachedDormantPrefix;
 
   for (unsigned t = 1u; t <= ticks; ++t) {
     if (mission.pausedForDialogue()) {
@@ -2146,11 +2174,36 @@ int runSavReplay(const fs::path &install,
       }
     }
 
-    auto resolveActiveSlotIn = [](const cs::Continuation &c, int requestedSlot)
+    auto resolveActiveSlotIn = [&](const cs::Continuation &c, int requestedSlot)
         -> std::optional<unsigned> {
       if (requestedSlot < 0)
         return std::nullopt;
       const unsigned u = unsigned(requestedSlot);
+      unsigned dormantPrefix = 0u;
+      if (u > 0u) {
+        if (cachedDormantPrefix.has_value()) {
+          dormantPrefix = *cachedDormantPrefix;
+        } else {
+          for (unsigned s = 1u; s < c.world.creatures.size(); ++s) {
+            const auto &r = c.world.creatures[s].ai;
+            if (!r.active && r.health == 0 && !r.corpseA && !r.corpseB &&
+                !r.history && !r.recent) {
+              ++dormantPrefix;
+            } else {
+              cachedDormantPrefix = dormantPrefix;
+              break;
+            }
+          }
+        }
+      }
+      const unsigned mapped = u + dormantPrefix;
+      if (mapped < c.world.creatures.size() && c.world.creatures[mapped].ai.active &&
+          mapped < c.generations.size() && c.generations[mapped] != 0u) {
+        return mapped;
+      }
+      if (cachedDormantPrefix.has_value()) {
+        return std::nullopt;
+      }
       if (u < c.world.creatures.size() && c.world.creatures[u].ai.active &&
           u < c.generations.size() && c.generations[u] != 0u) {
         return u;
@@ -2262,8 +2315,17 @@ int runSavReplay(const fs::path &install,
               }
             } else {
               intent.position = {cmd.args[6], cmd.args[7], cmd.args[8]};
-              if (cmd.args[2] >= 0)
+              if (cmd.args[2] >= 0) {
                 intent.target = makeHandle(cmd.args[2]);
+                if (!intent.target && cmd.args[2] > 0 && cachedDormantPrefix.has_value()) {
+                  const unsigned deadIdx = *cachedDormantPrefix + unsigned(cmd.args[2]);
+                  if (deadIdx < c.world.creatures.size()) {
+                    const auto &dp = c.world.creatures[deadIdx].ai.position;
+                    if (dp.x > 0 || dp.y > 0 || dp.z > 0)
+                      intent.position = {dp.x, dp.y, dp.z};
+                  }
+                }
+              }
             }
             mission.command(intent);
             accepted = true;

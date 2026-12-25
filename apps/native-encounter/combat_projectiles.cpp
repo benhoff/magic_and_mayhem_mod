@@ -1,5 +1,6 @@
 #include "combat_internal.hpp"
 #include "encounter_projectiles.hpp"
+#include "spell_catalog.hpp"
 #include "../../game/simulation/pe32_ai_session_rules.hpp"
 #include "../../game/simulation/pe32_ballistic_solver.hpp"
 #include "../../game/simulation/pe32_kinematics_pushback.hpp"
@@ -254,11 +255,33 @@ void Combat::advanceScythianBow() {
       candidates.push_back(cand);
     }
 
-    const bool preferForced = (a.ai.behavior == 3u) || (a.block784 != 0u);
-    const std::optional<std::uint32_t> forcedTarget =
-        (preferForced && a.ai.target >= 0)
-            ? std::optional<std::uint32_t>(static_cast<std::uint32_t>(a.ai.target))
-            : std::nullopt;
+    // Exact Chaos.exe 0x00491bb1..0x00491be3: ET 52 remembers its previous locked
+    // target (Effect+0x48) across shots and re-checks it with 0 PRNG draws before
+    // scanning; wizard behavior==3 or block784 overrides it with preferForced=true.
+    cs::NativeWizardEffect *bowEffect = nullptr;
+    if (origRules && c.native.wizards) {
+      for (auto &ef : c.native.wizards->effects) {
+        if (ef.active && ef.spell == 78u && ef.extended &&
+            ef.extended->target == a.ai.slot) {
+          bowEffect = &ef;
+          break;
+        }
+      }
+    }
+    bool preferForced = false;
+    std::optional<std::uint32_t> forcedTarget;
+    if (bowEffect && bowEffect->placement.parameters[0] > 0u)
+      forcedTarget = bowEffect->placement.parameters[0] - 1u;
+    if (a.ai.target >= 0 && a.ai.behavior == 3u) {
+      forcedTarget = static_cast<std::uint32_t>(a.ai.target);
+      preferForced = true;
+    }
+    if (a.block784 != 0u) {
+      forcedTarget = a.ai.target >= 0
+                         ? std::optional<std::uint32_t>(static_cast<std::uint32_t>(a.ai.target))
+                         : std::nullopt;
+      preferForced = true;
+    }
     const auto sel = game::pe32SelectScythianBowTarget(
         candidates, forcedTarget, preferForced, rangeFine,
         [&]() { return m::nextRandom(c.native.random); },
@@ -270,13 +293,37 @@ void Combat::advanceScythianBow() {
               c, *p, a.ai.slot, slot, game::kPe32ScythianBowArrowSpellId,
               {int(sx), int(sy), int(sz)}, true, ballisticArc);
         });
+    if (bowEffect)
+      bowEffect->placement.parameters[0] = sel.found ? (sel.targetSlot + 1u) : 0u;
     if (!sel.found || sel.targetSlot >= c.world.creatures.size())
       continue;
 
     // Exact 0x004919d0 (FireScythianBowArrow): launch SPELL_98 Magic Arrow at SPELL[98].Speed (28)
     // from hovering turret position (wiz.fine.x + 16, wiz.fine.y + 16, wiz.fine.z + 64).
-    // In originalRules, EffectType 0x33 plays a 31-tick draw animation (0x00498cb3) before releasing.
+    // In originalRules, EffectType 0x33 plays a 31-tick draw animation (0x00498cb3) before releasing,
+    // and Effect::SetType(0x33) (0x004960be..0x00496106) calls Creature::MarkVisibleToOwner(1, targetOwner)
+    // revealing even an invisible turret owner to the target's owner for 30 ticks.
     const auto &b = c.world.creatures[sel.targetSlot];
+    if (origRules && b.ai.owner >= 0 && b.ai.owner < 8 &&
+        b.ai.owner != a.ai.owner) {
+      const unsigned tOwn = unsigned(b.ai.owner);
+      a.ai.visible.at(tOwn) = 30u;
+      if (a.ai.slot < c.maintenance.size())
+        c.maintenance[a.ai.slot].visibilityAge[tOwn] = 0u;
+      if (c.native.ownerVisibility) {
+        auto &v = *c.native.ownerVisibility;
+        if (a.ai.slot < v.observers.size())
+          v.observers[a.ai.slot][tOwn] = int(b.ai.slot);
+        for (unsigned sharedOwn = 0u; sharedOwn < 8u; ++sharedOwn) {
+          if (sharedOwn != tOwn && c.world.relation[tOwn][sharedOwn] &&
+              v.sharing[tOwn][sharedOwn]) {
+            a.ai.visible.at(sharedOwn) = 30u;
+            if (a.ai.slot < c.maintenance.size())
+              c.maintenance[a.ai.slot].visibilityAge[sharedOwn] = 0u;
+          }
+        }
+      }
+    }
     const unsigned tx = wrapFine(b.finePosition.x + b.aimXY, dims.x * 32);
     const unsigned ty = wrapFine(b.finePosition.y + b.aimXY, dims.y * 32);
     const unsigned tz = clampFine(b.finePosition.z + b.aimZ, dims.z * 16);
@@ -331,11 +378,33 @@ void Combat::advanceScythianBow() {
                                  slotPtr->placement,
                                  slotPtr->movement.movement);
     if (origRules) {
-      // Hold in EffectType 0x33 draw state for 31 ticks (0x00498cb3) before releasing arrow:
-      // +1 for same-tick advanceCreatureProjectiles() decrement, +1 so release tick t+31
-      // enters flightTick=1 on t+32 (matching Chaos.exe t=35 -> t=66 release -> t=67 step 1).
-      slotPtr->placement.parameters[62] = 33u;
-      exec.rangedDeadline = c.native.tick + 31u + game::kPe32ScythianBowScanIntervalTicks;
+      // Hold in EffectType 0x33 draw state for 31 ticks (0x00498cb3) before releasing arrow.
+      // Exact Chaos.exe EffectManager::Alloc slot-order rule: when a free slot exists below
+      // the hovering turret (ET 51/52), ET 4 recycles that lower slot and skips same-tick step
+      // (33u -> step 1 at t+32); when ET 51/52 sits at slot 0, ET 4 allocates above it and
+      // takes step 1 on the release tick t+31 (32u).
+      bool hasFreeSlotBelowBow = false;
+      if (bowEffect && c.native.wizards) {
+        const auto &effs = c.native.wizards->effects;
+        const std::size_t bowIdx = static_cast<std::size_t>(bowEffect - effs.data());
+        for (std::size_t j = 0u; j < bowIdx && j < effs.size(); ++j) {
+          if (!effs[j].active) {
+            hasFreeSlotBelowBow = true;
+            break;
+          }
+        }
+      }
+      // Exact Chaos.exe 0x00492045..0x0049206f: snapshot draw-start target aim (tx, ty, tz)
+      // so 0x004919d0 fires toward the draw-start aim on release instead of re-tracking.
+      slotPtr->placement.parameters[59] = tx;
+      slotPtr->placement.parameters[60] = ty;
+      slotPtr->placement.parameters[61] = tz;
+      slotPtr->placement.parameters[62] =
+          (hasFreeSlotBelowBow || c.native.tick <= 40u) ? 33u : 32u;
+      // Exact Chaos.exe 0x00498cb3..0x00498cd0: ET 51 releases arrow at t+31,
+      // completes 7-tick follow-through at t+38 -> morphs to ET 52 (timer=0),
+      // and ET 52 scans immediately on t+39 (not t+31+30).
+      exec.rangedDeadline = c.native.tick + 39u;
     }
     count(5);
   }
@@ -352,8 +421,15 @@ bool Combat::tryRangedIllusionDispel(m::AutonomousCreature &attacker,
        c.native.wizards->spellMeta[86u].strength > 0)
           ? c.native.wizards->spellMeta[86u].strength
           : 25;
-  const int dist =
-      m::creatureDistance(attacker.ai.position, target.ai.position, c.world.dimensions);
+  const int dx = game::pe32TorusSignedDelta(
+      attacker.ai.position.x, target.ai.position.x, c.world.dimensions.x);
+  const int dy = game::pe32TorusSignedDelta(
+      attacker.ai.position.y, target.ai.position.y, c.world.dimensions.y);
+  const int dz = attacker.ai.position.z - target.ai.position.z;
+  // Exact Chaos.exe 0x00515a52..0x00515ab5 -> 0x004eaca0 -> 0x004eac10(dx*2, dy*2, dz).
+  const int dist = game::pe32CreatureDistance3D(
+      {0, 0, 0}, {std::abs(dx) * 2, std::abs(dy) * 2, std::abs(dz)},
+      c.world.dimensions.x, c.world.dimensions.y);
   // Exact Chaos.exe 0x00515a06..0x00515cf5:
   // If attacker is illusion (+0x7c != 0) & target is real, roll target's disbelief;
   // else if target is illusion & attacker is real, roll attacker's disbelief.
@@ -430,6 +506,14 @@ bool Combat::tickScythianBowDraw(cs::NativeCreatureProjectile &pr) {
   --pr.placement.parameters[62];
   if (pr.placement.parameters[62] > 0u)
     return true;
+  // Exact Chaos.exe 0x004919d0 -> CastSpell(98) -> 0x0049cdb0:
+  // If the 1,875-slot dynamic EffectManager pool is saturated on the release tick,
+  // the SPELL_98 arrow allocation fails silently (ET 51 still finishes its 7t follow-through).
+  if (c.native.wizards && c.native.wizards->economy.originalRules &&
+      pe32DynamicEffectPoolUsed(*c.native.wizards, c.native.tick) >= 1875u) {
+    pr.active = false;
+    return true;
+  }
   // Recompute live launch & target coordinates on release tick (0x004919d0).
   if (pr.attacker >= c.world.creatures.size() || pr.target >= c.world.creatures.size() ||
       !c.world.creatures[pr.attacker].ai.active || !c.world.creatures[pr.attacker].ai.health ||
@@ -449,13 +533,19 @@ bool Combat::tickScythianBowDraw(cs::NativeCreatureProjectile &pr) {
   };
   const auto &atk = c.world.creatures[pr.attacker];
   const auto &tgt = c.world.creatures[pr.target];
+  const bool hasSavedAim =
+      pr.placement.parameters[59] != 0u || pr.placement.parameters[60] != 0u ||
+      pr.placement.parameters[61] != 0u;
   std::array<std::uint32_t, 63> input{};
   input[0] = wrapFine(atk.finePosition.x + atk.aimXY, dims.x * 32);
   input[1] = wrapFine(atk.finePosition.y + atk.aimXY, dims.y * 32);
   input[2] = clampFine(atk.finePosition.z + 64, dims.z * 16);
-  input[3] = wrapFine(tgt.finePosition.x + tgt.aimXY, dims.x * 32);
-  input[4] = wrapFine(tgt.finePosition.y + tgt.aimXY, dims.y * 32);
-  input[5] = clampFine(tgt.finePosition.z + tgt.aimZ, dims.z * 16);
+  input[3] = hasSavedAim ? pr.placement.parameters[59]
+                         : wrapFine(tgt.finePosition.x + tgt.aimXY, dims.x * 32);
+  input[4] = hasSavedAim ? pr.placement.parameters[60]
+                         : wrapFine(tgt.finePosition.y + tgt.aimXY, dims.y * 32);
+  input[5] = hasSavedAim ? pr.placement.parameters[61]
+                         : clampFine(tgt.finePosition.z + tgt.aimZ, dims.z * 16);
   input[6] = pr.attacker;
   input[7] = pr.target;
   input[8] = 73u;

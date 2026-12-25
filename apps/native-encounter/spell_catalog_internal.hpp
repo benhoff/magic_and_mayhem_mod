@@ -196,6 +196,7 @@ inline bool isTargetMagicImmune(const cs::Continuation &c, unsigned slot,
           ? profile->wizardBaseCombatRating(slot)
           : 0u;
   return c.maintenance[slot].status821 > 0u &&
+         (slot >= c.world.creatures.size() || c.world.creatures[slot].animationKind != 1u) &&
          c.execution[slot].valueScale8ed == baseCombat;
 }
 
@@ -208,7 +209,7 @@ inline game::Pe32WizardEquipMode activeEquipModeFor(const cs::Continuation &c,
   const unsigned baseCombat =
       m::isWizardKind(target.ai.kind) ? profile.wizardBaseCombatRating(target.ai.slot) : 0u;
   if (requested == game::Pe32WizardEquipMode::excalibur &&
-      maint.status821 > 0 && exec.valueScale8ed > baseCombat)
+      maint.status821 > 0 && (target.animationKind == 1u || exec.valueScale8ed > baseCombat))
     return game::Pe32WizardEquipMode::excalibur;
   if (requested == game::Pe32WizardEquipMode::scythianBow &&
       maint.status8c5 > 0 && target.rangedDistance > 0 &&
@@ -396,6 +397,9 @@ void configureLightningEffect(const cs::Continuation &c,
                               const Pe32SpellDescriptor &desc,
                               const cs::NativeWizardSpell &sp,
                               cs::NativeExtendedEffect &ex);
+void resolvePe32SkyLightningColumn(const cs::Continuation &c,
+                                   const Profile &profile,
+                                   cs::NativeExtendedEffect &ex);
 void configureBombardmentEffect(const Pe32SpellDescriptor &desc,
                                 const cs::NativeWizardSpell &sp,
                                 cs::NativeExtendedEffect &ex);
@@ -463,7 +467,8 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
                               const cs::NativeConsequences &fx,
                               cs::NativeWizardState &s,
                               const Pe32SpellDescriptor &desc, unsigned slotIdx,
-                              cs::NativeWizardEffect &e);
+                              cs::NativeWizardEffect &e,
+                              std::vector<bool> *alreadyTicked = nullptr);
 void stepTangleVinePillar(cs::Continuation &c, const Profile &profile,
                           cs::NativeWizardState &s, unsigned slotIdx,
                           bool initialRootTick);
@@ -472,9 +477,131 @@ bool tickFireTileZone(cs::Continuation &c, const Profile &profile,
                       const cs::NativeConsequences &fx,
                       cs::NativeWizardState &s,
                       const Pe32SpellDescriptor &desc, unsigned slotIdx,
-                      cs::NativeWizardEffect &e);
-void unlinkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cell pos);
+                      cs::NativeWizardEffect &e,
+                      std::vector<bool> *alreadyTicked = nullptr);
+void unlinkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cell pos,
+                             bool clearFlag20 = true);
+inline unsigned allocatePe32FireClusterOrd(const cs::NativeWizardState &s,
+                                           unsigned /*tick*/ = 0u,
+                                           unsigned minOrd = 2u) {
+  constexpr std::size_t kOrdParam = 58u;
+  if (!s.economy.originalRules)
+    return 0u;
+  const cs::NativeWizardEffect *fire = nullptr;
+  for (const auto &ef : s.effects) {
+    if (ef.active && ef.extended && ef.spell == 58u &&
+        ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+        ef.extended->hopsRemaining == 64u && ef.extended->damage > 0 &&
+        !ef.extended->trailCells.empty()) {
+      fire = &ef;
+      break;
+    }
+  }
+  if (!fire)
+    return 0u;
+  const auto &fex = *fire->extended;
+  for (unsigned ord = minOrd; ord < 1023u; ++ord) {
+    bool used = false;
+    for (std::size_t k = 0u; k < fex.trailCells.size() && k < fire->placement.parameters.size(); ++k) {
+      if (((fire->placement.parameters[k] >> 22u) & 0x3ffu) == ord) {
+        used = true;
+        break;
+      }
+    }
+    if (used)
+      continue;
+    for (const auto &ef : s.effects) {
+      if (!ef.active || &ef == fire)
+        continue;
+      if (ef.placement.parameters[kOrdParam] == 0u ||
+          ef.placement.parameters[kOrdParam] != ord)
+        continue;
+      if ((ef.spell == 62u || ef.spell == 89u) && ef.extended &&
+          ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+          ef.extended->appliedCount + 1u >= 12u) {
+        continue;
+      }
+      if (ef.spell == 34u && ef.extended &&
+          ef.extended->kind == cs::NativeExtendedEffectKind::lightning &&
+          ef.extended->resolved && ef.extended->remainingTicks <= 1u) {
+        continue;
+      }
+      used = true;
+      break;
+    }
+    if (!used)
+      return ord;
+  }
+  return 0u;
+}
+
+inline unsigned countFreePe32FireClusterOrdsBelow(const cs::NativeWizardState &s,
+                                                  unsigned maxOrd) {
+  constexpr std::size_t kOrdParam = 58u;
+  if (!s.economy.originalRules || maxOrd == 0u)
+    return 0u;
+  const cs::NativeWizardEffect *fire = nullptr;
+  for (const auto &ef : s.effects) {
+    if (ef.active && ef.extended && ef.spell == 58u &&
+        ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+        ef.extended->hopsRemaining == 64u && ef.extended->damage > 0 &&
+        !ef.extended->trailCells.empty()) {
+      fire = &ef;
+      break;
+    }
+  }
+  if (!fire)
+    return 0u;
+  const auto &fex = *fire->extended;
+  unsigned freeCount = 0u;
+  for (unsigned ord = 0u; ord < maxOrd; ++ord) {
+    bool used = false;
+    for (std::size_t k = 0u; k < fex.trailCells.size() && k < fire->placement.parameters.size(); ++k) {
+      if (((fire->placement.parameters[k] >> 22u) & 0x3ffu) == ord) {
+        used = true;
+        break;
+      }
+    }
+    if (used)
+      continue;
+    for (const auto &ef : s.effects) {
+      if (!ef.active || &ef == fire)
+        continue;
+      if (ef.placement.parameters[kOrdParam] == 0u ||
+          ef.placement.parameters[kOrdParam] != ord)
+        continue;
+      if ((ef.spell == 62u || ef.spell == 89u) && ef.extended &&
+          ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+          ef.extended->appliedCount + 1u >= 12u) {
+        continue;
+      }
+      if (ef.spell == 34u && ef.extended &&
+          ef.extended->kind == cs::NativeExtendedEffectKind::lightning &&
+          ef.extended->resolved && ef.extended->remainingTicks <= 1u) {
+        continue;
+      }
+      used = true;
+      break;
+    }
+    if (!used)
+      ++freeCount;
+  }
+  return freeCount;
+}
+
+constexpr std::size_t kPe32FireClusterOrdParam = 58u;
+constexpr std::size_t kPe32CastPoolUsedParam = 57u;
+
+void registerPe32BlastPoolLease(cs::Continuation &c, const Profile &profile,
+                                cs::NativeWizardState &s,
+                                const game::Pe32BlastWaveGrid &wave,
+                                unsigned et45LifeTicks);
+void prepareSuperFireballDetonation(cs::Continuation &c, const Profile &profile,
+                                    m::OwnedCreatureCommands &commands,
+                                    cs::NativeWizardState &s, unsigned slotIdx,
+                                    cs::NativeWizardEffect &e);
 void stepFallingTerrainCollapse(cs::Continuation &c, const Profile &profile,
+                                m::OwnedCreatureCommands &commands,
                                 const cs::NativeConsequences &fx,
                                 cs::NativeWizardEffect &e);
 void stepFallingWorldObject(cs::Continuation &c, const Profile &profile,

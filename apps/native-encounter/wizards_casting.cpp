@@ -418,7 +418,9 @@ cast::CastDescriptor WizardFrame::buildImmediateCastDescriptor(
   descriptor[4] = unsigned(aim.x * 32 + 16);
   descriptor[5] = unsigned(aim.y * 32 + 16);
   const bool groundStraightProjectile =
-      !hasActorTarget && (spell == 71u || spell == 62u || spell == 89u);
+      !hasActorTarget &&
+      (spell == 71u ||
+       (!s.economy.originalRules && (spell == 62u || spell == 89u)));
   const int aimFineZ =
       groundStraightProjectile
           ? std::min<int>(aim.z * 16 + c.world.creatures.at(actor).aimZ,
@@ -650,6 +652,11 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
       buildImmediateCastDescriptor(actor, spell, target, aim, hasActorTarget);
   cast::CastAdmissionServices lower;
   lower.pool = [&]() -> std::optional<unsigned> {
+    if (s.economy.originalRules &&
+        pe32DynamicEffectPoolUsed(s, c.native.tick) >= 1875u) {
+      evictPe32EffectsOnPoolFull(c, profile, s);
+      return std::nullopt;
+    }
     for (unsigned i = 0; i < s.effects.size(); ++i)
       if (!s.effects[i].active)
         return i;
@@ -910,7 +917,8 @@ void WizardFrame::projectiles() {
                                       : 0u;
       const bool magicImmune =
           id < c.maintenance.size() && id < c.execution.size() &&
-          c.maintenance[id].status821 > 0u && c.execution[id].valueScale8ed == baseCombat;
+          c.maintenance[id].status821 > 0u && targetActor.animationKind != 1u &&
+          c.execution[id].valueScale8ed == baseCombat;
       if (s.economy.originalRules && magicImmune)
         return;
       int delivered = amount;

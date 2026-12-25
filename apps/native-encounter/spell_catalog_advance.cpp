@@ -1,4 +1,5 @@
 #include "spell_catalog_internal.hpp"
+#include "../../game/simulation/pe32_blast_wave.hpp"
 #include "../../game/simulation/pe32_los_raycast.hpp"
 #include "../../game/simulation/pe32_spell_mechanics.hpp"
 #include "../../game/simulation/pe32_spell_parity.hpp"
@@ -27,8 +28,10 @@ void advanceSecondaryStatusesAndAlignment(cs::Continuation &c,
     auto &exec = c.execution.at(slot);
     const unsigned baseCombat =
         m::isWizardKind(a.ai.kind) ? profile.wizardBaseCombatRating(slot) : 0u;
-    if (maint.status821 == 0 && exec.valueScale8ed != baseCombat) {
+    if (maint.status821 == 0 && (exec.valueScale8ed != baseCombat || a.animationKind == 1u)) {
       exec.valueScale8ed = baseCombat;
+      if (a.animationKind == 1u)
+        a.animationKind = 0u;
       exec.dirtyValue = 1;
     }
     if (maint.status8c5 == 0 && !a.ai.ranged && a.rangedDistance != 0) {
@@ -36,10 +39,10 @@ void advanceSecondaryStatusesAndAlignment(cs::Continuation &c,
       exec.dirtyValue = 1;
     }
     if (maint.status8cd != 0) {
-      if (a.ai.type == 27u) {
-        // Exact Chaos.exe 0x00567a78 + 0x0050a43c..0x0050a468 (Hermes lifetime):
-        // Hermes uses status8cd (200 -> 0 -> -1 -> PRINTFX_8 9-tick fade-out) as a
-        // despawn timer while flying freely — never petrify/freeze Hermes.
+      if (a.ai.type == 27u || (a.block7c != 0u && maint.status8cd < 0)) {
+        // Exact Chaos.exe 0x00567a78 / 0x00514a1e + 0x0050a43c..0x0050a468:
+        // Hermes despawn and lethal Illusion vanish both use PRINTFX_8
+        // (status8cd = -1 -> -10, 9-tick fade-out) before removing the creature.
         if (maint.status8cd < 0) {
           if (maint.status8cd <= -10) {
             cs::NativeCreatureGeometry geom(c, profile.native);
@@ -73,6 +76,8 @@ void advanceSecondaryStatusesAndAlignment(cs::Continuation &c,
           continue;
         if (ef.extended->kind != cs::NativeExtendedEffectKind::persistentZone ||
             !pe32SpellDescriptor(ef.spell).isStickyHazard)
+          continue;
+        if (ef.spell == 33u && ef.extended->hopsRemaining == 27u)
           continue;
         if (isAllied(c, int(ef.extended->owner), a.ai.owner) ||
             isTargetMagicImmune(c, slot, &profile))
@@ -429,6 +434,7 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
           s.effects.emplace_back();
         }
         if (childSlot != UINT32_MAX) {
+          const unsigned childOrd = allocatePe32FireClusterOrd(s, c.native.tick, 2u);
           auto &ce = s.effects[childSlot];
           const unsigned gen = ce.generation;
           ce = {};
@@ -436,6 +442,7 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
           increment(ce.generation);
           ce.active = true;
           ce.spell = 72u;
+          ce.placement.parameters[kPe32FireClusterOrdParam] = childOrd;
           cs::NativeExtendedEffect cex;
           cex.kind = cs::NativeExtendedEffectKind::lightning;
           cex.source = src;
@@ -477,6 +484,7 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
           s.effects.emplace_back();
         }
         if (childSlot != UINT32_MAX) {
+          const unsigned childOrd = allocatePe32FireClusterOrd(s, c.native.tick, 2u);
           auto &ce = s.effects[childSlot];
           const unsigned gen = ce.generation;
           ce = {};
@@ -484,6 +492,7 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
           increment(ce.generation);
           ce.active = true;
           ce.spell = 34u;
+          ce.placement.parameters[kPe32FireClusterOrdParam] = childOrd;
           cs::NativeExtendedEffect cex;
           cex.kind = cs::NativeExtendedEffectKind::lightning;
           cex.source = src;
@@ -524,6 +533,7 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
 }
 
 void stepFallingTerrainCollapse(cs::Continuation &c, const Profile &profile,
+                                m::OwnedCreatureCommands &commands,
                                 const cs::NativeConsequences &fx,
                                 cs::NativeWizardEffect &e) {
   auto &ex = *e.extended;
@@ -603,11 +613,34 @@ void stepFallingTerrainCollapse(cs::Continuation &c, const Profile &profile,
       }
     }
   }
+  if (gravityStepResult == 0u) {
+    // Exact Chaos.exe 0x0049a0d1..0x0049a100 -> 0x0048ecf0 -> 0x004eb040:
+    // landing on solid terrain deals falling-block impact blast damage
+    // (collapseWeight / 2) * ((fallSpeed >> 5) + 1) to the impacted cell.
+    const int dmg = (ex.damage / 2) * int((ex.pulseCounter >> 5) + 1u);
+    if (dmg > 0) {
+      game::Pe32BlastWaveGrid singleCell{};
+      singleCell.center = {ex.aim.x, ex.aim.y, ex.aim.z};
+      singleCell.power[game::Pe32BlastWaveGrid::index(
+          game::kPe32BlastGridCenter, game::kPe32BlastGridCenter,
+          game::kPe32BlastGridCenter)] = dmg;
+      (void)applyNativeBlastWaveGridTerrainDamage(c, profile, singleCell, &commands);
+    }
+  }
   const auto fallOut = game::pe32EvaluateFallingEffectWaterlineAndLanding(
       true, e.active, 0x17u, ex.aim.z, prevFineZ, 0, gravityStepResult);
   const bool terminated =
       fallOut.landingDispatch != game::Pe32FallingLandingDispatch::none;
   if (terminated || ex.remainingTicks <= 1u) {
+    if (c.native.wizards && c.native.wizards->economy.originalRules) {
+      const unsigned freedOrd = e.placement.parameters[kPe32FireClusterOrdParam];
+      if (freedOrd > 0u) {
+        for (auto &lease : c.native.wizards->blastPoolLeases) {
+          if (lease.admitted >= 64u && c.native.tick > lease.startTick)
+            lease.freedFireOrds.push_back(freedOrd);
+        }
+      }
+    }
     e.active = false;
     e.extended.reset();
   } else {

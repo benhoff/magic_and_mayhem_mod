@@ -58,6 +58,12 @@ game::CreatureIntent makeGroundCast(const command_session::LiveSession &live,
 void ensureWizardReady(command_session::LiveSession &live, unsigned slot) {
   for (int i = 0; i < 30; ++i) {
     const auto &a = live.continuation().world.creatures.at(slot);
+    if (live.continuation().native.wizards) {
+      live.mutate([](command_session::Continuation &c) {
+        if (c.native.wizards)
+          c.native.wizards->blastPoolLeases.clear();
+      });
+    }
     if (!a.ai.motion && !a.ai.engaged && a.ai.behavior != 8 && !a.blockDE3 &&
         !a.block71c && !a.block723)
       return;
@@ -129,6 +135,8 @@ void runGap07Slice1ALiveTests(const std::filesystem::path &install) {
 
   // 10a. Super Fireball (ET 45) blast wave drains & destroys overlapping active Gooey Blobs
   //      via pe32EvaluateExplosion45Tick (0x004989e2..0x00498a8b).
+  //      Under originalRules (Chaos.exe 0x004989e2 stale 27-neighbor endpoint), blast cell
+  //      aim checks blob at aim + (-1, -1, -1); outside originalRules it checks exact aim.
   const auto wizPos = gLive.continuation().world.creatures.at(0).ai.position;
   const auto dims = gLive.continuation().world.dimensions;
   const command_session::model::Cell testCell{
@@ -136,6 +144,7 @@ void runGap07Slice1ALiveTests(const std::filesystem::path &install) {
       std::clamp(wizPos.y + 1, 1, dims.y - 2),
       std::clamp(wizPos.z, 1, dims.z - 1)};
   gLive.mutate([&](command_session::Continuation &c) {
+    c.native.wizards->economy.originalRules = false;
     auto &efs = c.native.wizards->effects;
     for (auto &ef : efs) {
       ef.active = false;
@@ -194,6 +203,9 @@ void runGap07Slice1ALiveTests(const std::filesystem::path &install) {
     require(!efs[2].active,
             "Explosion45 blast wave did not destroy low-lifetime Gooey Blob via <=10 extra -10 drain");
   }
+  gLive.mutate([](command_session::Continuation &c) {
+    c.native.wizards->economy.originalRules = true;
+  });
 
   // 10b. Active Fire tile (ET 14) drops across waterLevel when supporting tile disappears
   //      and extinguishes immediately via pe32EvaluateFallingEffectWaterlineAndLanding (0x00499dbc).
@@ -385,8 +397,10 @@ int main(int argc, char **argv) try {
 
     // Cast ally buffs on slot 2 (Hero) and wizard 0:
     // Iron Skin (74), Haste (82), Excalibur (83), Scythian Bow (78), Invisibility (85),
-    // and Ornithopter (84) on wizard 0 (Chaos.exe 0x0051ff00 mutually-exclusive wizard equips).
-    for (unsigned buff : {74u, 82u, 83u, 78u})
+    // and Ornithopter (84) (Chaos.exe 0x0051ff00 mutually-exclusive wizard equips).
+    // Cast Excalibur (83) first and verify animationKind == 1u before Scythian Bow (78)
+    // replaces the mutually-exclusive animationKind with 2u on actor 2.
+    for (unsigned buff : {74u, 82u, 83u})
       live.command(makeActorCast(live, 0, buff, 2));
     live.command(makeActorCast(live, 0, 85, 0)); // Invisibility on wizard 0
     live.command(makeActorCast(live, 0, 84, 0)); // Ornithopter on wizard 0
@@ -397,16 +411,27 @@ int main(int argc, char **argv) try {
       const auto &c = live.continuation();
       require(c.execution[2].mitigation90 > 0, "Iron Skin mitigation90 not active");
       require(c.maintenance[2].status778 > 0, "Haste status778 not active");
-      require(c.execution[2].valueScale8ed > 0 && c.maintenance[2].status821 > 0,
+      require(c.world.creatures[2].animationKind == 1u &&
+                  c.maintenance[2].status821 > 0,
               "Excalibur boost not active");
-      require(c.world.creatures[2].rangedDistance > 0 && c.maintenance[2].status8c5 > 0,
-              "Scythian Bow rangedDistance not active");
       require(c.world.creatures[0].flag104 == 1u &&
                   c.world.creatures[0].animationKind == 3u &&
                   c.maintenance[0].flight809 > 0 &&
                   c.world.creatures[0].protection8c9 == 0u,
               "Ornithopter flag104/animationKind/flight809 not active (or spurious fire immunity set)");
       require(c.world.creatures[0].specialVision > 0, "Invisibility specialVision not active");
+    }
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0, 78, 2)); // Scythian Bow replaces Excalibur equip mode
+    for (int t = 0; t < 4; ++t)
+      live.step();
+    stepUntilCastDeliveriesLand(live);
+    {
+      const auto &c = live.continuation();
+      require(c.world.creatures[2].animationKind == 2u &&
+                  c.world.creatures[2].rangedDistance > 0 &&
+                  c.maintenance[2].status8c5 > 0,
+              "Scythian Bow rangedDistance not active");
     }
 
     // Verify Iron Skin (74) measurably reduces incoming Lightning (72) damage:
@@ -526,21 +551,41 @@ int main(int argc, char **argv) try {
     bool foundIllusion = false;
     for (unsigned slot = 6; slot < 10; ++slot) {
       if (live.continuation().world.creatures[slot].ai.active &&
-          live.continuation().maintenance[slot].lifespan > 0)
+          live.continuation().world.creatures[slot].block7c != 0u &&
+          live.continuation().maintenance[slot].lifespan == 0)
         foundIllusion = true;
     }
-    require(foundIllusion, "Illusion clone missing finite lifespan");
+    require(foundIllusion, "Illusion clone missing PE32 block7c illusion flag / infinite lifespan");
 
     // Cast Persistent AoE, Bombardment, Hazards, & Totems:
     // Meteor Shower (34), Storm Lightning (88), Fire (58), Gooey Blob (33), Tangle Vine (35),
     // Pestilence (65), Tornado (75), Magic Mist (77), Totem of Life (69), Guardian (70)
-    const auto enemyPos = live.continuation().world.creatures[4].ai.position;
+    ensureWizardReady(live, 0);
     const auto wizPos = live.continuation().world.creatures[0].ai.position;
+    const auto enemyPos = live.continuation().world.creatures[4].ai.position;
     // Ground-targeted THROWCAST hazards (33/65/75) aimed at a tall living Troll's
     // feet cell from an airborne Ornithopter wizard are authentically occluded by
-    // the Troll's upper torso in 0x004e26a8; aim at the open ground tile beside it.
-    const command_session::model::Cell hazardAim{
+    // the Troll's upper torso in 0x004e26a8; aim at a clear open ground tile beside it.
+    command_session::model::Cell hazardAim{
         std::max(1, enemyPos.x - 1), enemyPos.y, enemyPos.z};
+    if (!encounter::hasClearBallisticThrowArc(live.continuation(), profile, 0u, hazardAim, 33u)) {
+      const auto dims = live.continuation().world.dimensions;
+      for (int dx = -4; dx <= 4; ++dx) {
+        for (int dy = -4; dy <= 4; ++dy) {
+          if (std::abs(dx) + std::abs(dy) < 2)
+            continue;
+          const command_session::model::Cell cand{
+              std::clamp(wizPos.x + dx, 1, dims.x - 2),
+              std::clamp(wizPos.y + dy, 1, dims.y - 2),
+              wizPos.z};
+          if (encounter::hasClearBallisticThrowArc(live.continuation(), profile, 0u, cand, 33u)) {
+            hazardAim = cand;
+            dx = 99;
+            break;
+          }
+        }
+      }
+    }
     live.command(makeGroundCast(live, 0, 34, enemyPos));
     live.command(makeGroundCast(live, 0, 88, enemyPos));
     live.command(makeGroundCast(live, 0, 33, hazardAim));
@@ -587,7 +632,10 @@ int main(int argc, char **argv) try {
       if (command_session::model::creatureDistance(
               live.continuation().world.creatures[0].ai.position,
               live.continuation().world.creatures[2].ai.position,
-              live.continuation().world.dimensions) > 16) {
+              live.continuation().world.dimensions) > 16 ||
+          !encounter::hasClearBallisticThrowArc(
+              live.continuation(), profile, 0u,
+              live.continuation().world.creatures[2].ai.position, 43u, 2u)) {
         live.mutateWithCommands([&](command_session::Continuation &c,
                                     command_session::model::OwnedCreatureCommands &commands) {
           const unsigned savedTp = c.native.wizards->teleports;
@@ -620,11 +668,33 @@ int main(int argc, char **argv) try {
     // 0x0049f5c0 mode=2 -> 0x004a049c), Bury never raises synthetic 3x3 solid walls;
     // in non-originalRules mode, it performs the synthetic 3x3 terrain deformation.
     ensureWizardReady(live, 0);
+    auto buryPos = enemyPos;
+    if (!encounter::hasClearBallisticThrowArc(live.continuation(), profile, 0u, buryPos, 38u)) {
+      const auto wp = live.continuation().world.creatures[0].ai.position;
+      const auto dims = live.continuation().world.dimensions;
+      for (int dx = -4; dx <= 4; ++dx) {
+        for (int dy = -4; dy <= 4; ++dy) {
+          if (std::abs(dx) + std::abs(dy) < 2)
+            continue;
+          const command_session::model::Cell cand{
+              std::clamp(wp.x + dx, 1, dims.x - 2),
+              std::clamp(wp.y + dy, 1, dims.y - 2),
+              wp.z};
+          if (encounter::hasClearBallisticThrowArc(live.continuation(), profile, 0u, cand, 38u)) {
+            buryPos = cand;
+            dx = 99;
+            break;
+          }
+        }
+      }
+    }
     const unsigned terrainEditsBeforeBury = live.continuation().native.wizards->terrainEdits;
     const auto wizAfterTp = live.continuation().world.creatures[0].ai.position;
-    const command_session::model::Cell buryAim{
+    command_session::model::Cell buryAim{
         std::min(live.continuation().world.dimensions.x - 3, wizAfterTp.x + 2),
         wizAfterTp.y, wizAfterTp.z};
+    if (!encounter::hasClearBallisticThrowArc(live.continuation(), profile, 0u, buryAim, 38u))
+      buryAim = buryPos;
     live.command(makeGroundCast(live, 0, 38, buryAim));
     require(hasCastDeliveryInFlight(live, 38u, 6u),
             "Bury 38 did not launch PE32 THROWCAST (6) cast orb");
@@ -1225,7 +1295,7 @@ int main(int argc, char **argv) try {
       unsigned illusionSlot = UINT32_MAX;
       for (unsigned sIdx = 5u; sIdx < uLive.continuation().world.creatures.size(); ++sIdx) {
         if (uLive.continuation().world.creatures[sIdx].ai.active &&
-            uLive.continuation().maintenance[sIdx].lifespan > 0) {
+            uLive.continuation().world.creatures[sIdx].block7c != 0u) {
           illusionSlot = sIdx;
           break;
         }

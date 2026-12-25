@@ -63,7 +63,8 @@ void linkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cell 
 
 } // namespace
 
-void unlinkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cell pos) {
+void unlinkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cell pos,
+                             bool clearFlag20) {
   const auto d = c.world.dimensions;
   if (pos.x < 0 || pos.x >= d.x || pos.y < 0 || pos.y >= d.y ||
       pos.z < 0 || pos.z >= d.z)
@@ -97,7 +98,7 @@ void unlinkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cel
           break;
         }
       }
-      if (!anotherKind26 && idx < c.native.cells.size()) {
+      if (clearFlag20 && !anotherKind26 && idx < c.native.cells.size()) {
         c.native.cells[idx].flags &= static_cast<std::uint16_t>(~0x20u);
         ++c.native.cellEpoch;
         cs::NativeCreatureGeometry geom(c, profile.native);
@@ -110,7 +111,8 @@ void unlinkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cel
   }
   // Exact 0x004955f2 cleanup: if ET 25 (GOOEY_BLOBSTART) marked 0x20 before
   // kind-26 linking occurred, still clear 0x20 on expiration.
-  if (idx < c.native.cells.size() && (c.native.cells[idx].flags & 0x20u) != 0u) {
+  if (clearFlag20 && idx < c.native.cells.size() &&
+      (c.native.cells[idx].flags & 0x20u) != 0u) {
     c.native.cells[idx].flags &= static_cast<std::uint16_t>(~0x20u);
     ++c.native.cellEpoch;
     cs::NativeCreatureGeometry geom(c, profile.native);
@@ -118,10 +120,55 @@ void unlinkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cel
   }
 }
 
+void registerPe32BlastPoolLease(cs::Continuation &c, const Profile &profile,
+                                cs::NativeWizardState &s,
+                                const game::Pe32BlastWaveGrid &wave,
+                                unsigned et45LifeTicks) {
+  if (!s.economy.originalRules)
+    return;
+  constexpr unsigned kPe32DynamicPoolCap = 1875u;
+  const auto dims = c.world.dimensions;
+  const unsigned used = pe32DynamicEffectPoolUsed(s, c.native.tick);
+  const unsigned avail = used < kPe32DynamicPoolCap ? (kPe32DynamicPoolCap - used) : 0u;
+  cs::NativeWizardState::Pe32BlastPoolLease lease{};
+  lease.startTick = c.native.tick;
+  unsigned admitted = 0u;
+  for (int gx = 0; gx < game::kPe32BlastGridDim; ++gx) {
+    const int rx = gx - game::kPe32BlastGridCenter;
+    for (int gy = 0; gy < game::kPe32BlastGridDim; ++gy) {
+      const int ry = gy - game::kPe32BlastGridCenter;
+      for (int gz = 0; gz < game::kPe32BlastGridDim; ++gz) {
+        const std::size_t idx = game::Pe32BlastWaveGrid::index(gx, gy, gz);
+        if (wave.power[idx] <= 0)
+          continue;
+        if (admitted >= avail)
+          continue;
+        const int rz = gz - game::kPe32BlastGridCenter;
+        const int dist = game::pe32CreatureDistance3D(
+            {0, 0, 0}, {std::abs(rx), std::abs(ry), std::abs(rz) / 2},
+            dims.x, dims.y);
+        const unsigned dt = std::min<unsigned>(
+            31u, unsigned((dist / 2) + 1) + et45LifeTicks);
+        ++lease.expireHistogram[dt];
+        ++admitted;
+      }
+    }
+  }
+  if (admitted > 0u) {
+    lease.admitted = admitted;
+    lease.lowSlotCredits = (admitted >= 512u) ? 1u : 0u;
+    s.blastPoolLeases.push_back(lease);
+  }
+  (void)profile;
+}
+
 namespace {
 
-unsigned allocateChildEffectSlot(cs::NativeWizardState &s, unsigned afterIdx) {
-  for (unsigned j = afterIdx + 1u; j < s.effects.size(); ++j) {
+unsigned allocateChildEffectSlot(cs::NativeWizardState &s, unsigned /*afterIdx*/) {
+  // Exact Chaos.exe EffectManager::Alloc: allocate the lowest free slot so children
+  // recycling lower slots (< parentSlot) wait until next tick while children allocated
+  // above parentSlot (> parentSlot) tick in the same EffectManager sweep.
+  for (unsigned j = 0u; j < s.effects.size(); ++j) {
     if (!s.effects[j].active)
       return j;
   }
@@ -130,10 +177,6 @@ unsigned allocateChildEffectSlot(cs::NativeWizardState &s, unsigned afterIdx) {
     const unsigned idx = unsigned(s.effects.size());
     s.effects.emplace_back();
     return idx;
-  }
-  for (unsigned j = 0u; j < afterIdx && j < s.effects.size(); ++j) {
-    if (!s.effects[j].active)
-      return j;
   }
   return UINT32_MAX;
 }
@@ -229,6 +272,14 @@ void stepTangleVinePillar(cs::Continuation &c, const Profile &profile,
                  c.native.cells[bIdx].occupant != 0xffffu;
         }();
     if (heightStep == 1 || (heightStep >= 2 && belowOccupied)) {
+      if (s.economy.originalRules) {
+        const m::Cell et49Cell{aim.x, aim.y, z};
+        if (std::find(s.vineEntangleHeadCells.begin(),
+                      s.vineEntangleHeadCells.end(),
+                      et49Cell) == s.vineEntangleHeadCells.end()) {
+          s.vineEntangleHeadCells.push_back(et49Cell);
+        }
+      }
       if (z > 0) {
         const std::size_t bIdx =
             (std::size_t(z - 1) * std::size_t(dims.y) + std::size_t(aim.y)) *
@@ -355,8 +406,22 @@ void tickTangleVineZone(cs::Continuation &c, const Profile &profile, cs::NativeW
   }
 }
 
-void tickGooeyBlobZone(cs::Continuation &c, const Profile &profile, ZoneTickContext &zctx) {
+void tickGooeyBlobZone(cs::Continuation &c, const Profile &profile, ZoneTickContext &zctx,
+                       cs::NativeWizardEffect &e) {
   auto &ex = zctx.ex;
+  // Exact Chaos.exe ET 27 (0x1b GOOEY_BLOBSHRINK): plays 12-tick shrink animation
+  // without immobilizing, damaging, or spreading; clears map flag 0x20 on expiry.
+  if (ex.hopsRemaining == 27u)
+    return;
+  // Exact Chaos.exe 0x00497d09..0x00497d79 (ET 26 GOOEY_BLOBHIT recoil completion):
+  // 13 ticks after an ET 45 blast drains this blob without killing it, GOOEY_BLOBHIT
+  // emits anim event 2, drawing 1 simulation PRNG (% 3 idle variant, 0x00497d32)
+  // BEFORE the spread pulse check (0x00497d93).
+  if (ex.appliedCount >= 1u && e.placement.parameters[3] > 0u) {
+    --e.placement.parameters[3];
+    if (e.placement.parameters[3] == 0u)
+      (void)(m::nextRandom(c.native.random) % 3u);
+  }
   // Exact Chaos.exe GOOEY_BLOBSTART -> GOOEY_BLOBNORM (0x004956b1) -> 0x0048d941:
   // 1. During GOOEY_BLOBSTART warmup (appliedCount==0, pulseCounter>0): no stun, no PRNG.
   // 2. On warmup completion (appliedCount==0, pulseCounter==0): draw 1 PRNG (% 3 idle
@@ -408,37 +473,109 @@ void tickPestilenceZone(cs::Continuation &c, const Profile &profile, ZoneTickCon
     setTotemColumnBlocked(c, profile, ex.aim, false, e.spell);
 }
 
+} // namespace
+
+void prepareSuperFireballDetonation(cs::Continuation &c, const Profile &profile,
+                                    m::OwnedCreatureCommands &commands,
+                                    cs::NativeWizardState &s, unsigned slotIdx,
+                                    cs::NativeWizardEffect &e) {
+  auto &ex = *e.extended;
+  const std::uint64_t waveKey =
+      (std::uint64_t(slotIdx) << 32u) | std::uint64_t(e.generation);
+  // Snapshot detonation-tick blast wave before delayed ET 0x2d rings
+  // destroy terrain (matching Chaos.exe 0x0049f6e0 at detonation).
+  auto detWave = propagateNativeBlastWave(
+      c, profile, ex.aim, std::max(1, ex.damage),
+      std::max(1, ex.strength), false);
+  if (s.economy.originalRules) {
+    // Exact Chaos.exe 0x004a03c7..0x004a03d2 -> 0x004a0594:
+    // Cells admitted within the 1875-slot EffectManager pool spawn delayed ET 44/45;
+    // overflow cells past pool saturation execute MapCell::ApplyBlastDamage (0x004eb040)
+    // immediately on the detonation tick (in MSVC6 qsort blast order).
+    constexpr unsigned kPe32DynamicPoolCap = 1875u;
+    const unsigned used = pe32DynamicEffectPoolUsed(s, c.native.tick);
+    const unsigned avail = used < kPe32DynamicPoolCap ? (kPe32DynamicPoolCap - used) : 0u;
+    game::Pe32BlastWaveGrid overflowWave{};
+    overflowWave.center = detWave.center;
+    unsigned admitted = 0u;
+    bool anyOverflow = false;
+    for (const auto &off : game::pe32BlastOrderMsvcOffsets()) {
+      const int gx = off.x + game::kPe32BlastGridCenter;
+      const int gy = off.y + game::kPe32BlastGridCenter;
+      const int gz = off.z + game::kPe32BlastGridCenter;
+      const std::size_t idx = game::Pe32BlastWaveGrid::index(gx, gy, gz);
+      const int pwr = detWave.power[idx];
+      if (pwr <= 0)
+        continue;
+      if (admitted < avail) {
+        ++admitted;
+      } else {
+        overflowWave.power[idx] = pwr;
+        detWave.power[idx] = 0;
+        anyOverflow = true;
+      }
+    }
+    if (anyOverflow)
+      (void)applyNativeBlastWaveGridTerrainDamage(c, profile, overflowWave, &commands);
+    // Exact Chaos.exe 0x0049cdb0: if ET 2/6 was cast while the dynamic pool was
+    // heavily occupied (e.g. during an earlier Super Fireball cloud) and that
+    // cloud expired before detonation, newly spawned ET 44 cells recycle lower
+    // slots (< ET 2/6's slot) and do not tick on the detonation tick (+1 delay).
+    const unsigned castPoolUsed = e.placement.parameters[kPe32CastPoolUsedParam];
+    const unsigned freedBelow = castPoolUsed > used ? (castPoolUsed - used) : 0u;
+    const unsigned castFireOrd = e.placement.parameters[kPe32FireClusterOrdParam];
+    const unsigned freeOrdsBelow =
+        castFireOrd > 0u ? countFreePe32FireClusterOrdsBelow(s, castFireOrd) : 0u;
+    if (admitted > 0u && freedBelow >= admitted) {
+      ex.pulseCounter = 1u;
+      ++ex.remainingTicks;
+    } else if (admitted > 0u && freeOrdsBelow > 0u) {
+      // Exact Chaos.exe 0x004a0455 + 0x0049cdb0: the first freeOrdsBelow ET 44
+      // cells (in MSVC6 qsort blast order) recycle slots below ET 2/6's slot
+      // and therefore skip their spawn-tick decrement (+1 tick delay).
+      ex.hopsRemaining = std::min(admitted, freeOrdsBelow);
+      ++ex.remainingTicks;
+    }
+  }
+  s.cachedSuperFireballWaves[waveKey].assign(
+      detWave.power.begin(), detWave.power.end());
+  registerPe32BlastPoolLease(c, profile, s, detWave,
+                             s.economy.originalRules ? 10u : 9u);
+  m::Cell impFine{ex.aim.x * 32 + 16, ex.aim.y * 32 + 16, ex.aim.z * 16 + 16};
+  m::Cell impCell = ex.aim;
+  if (ex.target < c.world.creatures.size() && living(c.world.creatures[ex.target])) {
+    const auto &tgt = c.world.creatures[ex.target];
+    impFine = {tgt.finePosition.x + int(tgt.aimXY), tgt.finePosition.y + int(tgt.aimXY),
+               tgt.finePosition.z + tgt.aimZ};
+    impCell = tgt.ai.position;
+  }
+  recordEffectImpact(
+      c, {0u, c.native.tick, e.spell, slotIdx, e.generation, impFine, impCell, true});
+}
+
+namespace {
+
 void tickSuperFireballZone(cs::Continuation &c, const Profile &profile,
                            m::OwnedCreatureCommands &commands,
                            const cs::NativeConsequences &fx, cs::NativeWizardState &s,
-                           unsigned slotIdx, cs::NativeWizardEffect &e) {
+                           unsigned slotIdx, cs::NativeWizardEffect &e,
+                           const std::vector<bool> *alreadyTicked) {
   // Exact Chaos.exe 0x0049f6e0 -> 0x004a02e0 -> 0x00498897..0x00498a97 (EffectType 0x2c -> 0x2d):
   // Each cell at offset (rx, ry, rz) inside [-9, 9]^3 receives its delayed blast wave
   // at elapsed = (pe32CreatureDistance3D(0, {|rx|, |ry|, |rz|/2}) / 2 + 1) + 9 ticks
   // after detonation, evaluated via pe32EvaluateExplosion45Tick (mode 0: exact midpoint
   // height match, retaliation timer, and active Gooey Blob lifetime drain).
   auto &ex = *e.extended;
+  if (ex.pulseCounter > 0u) {
+    --ex.pulseCounter;
+    return;
+  }
   const unsigned elapsed = ex.appliedCount + 1u;
   const std::uint64_t waveKey =
       (std::uint64_t(slotIdx) << 32u) | std::uint64_t(e.generation);
-  if (elapsed == 1u) {
-    // Snapshot detonation-tick blast wave before delayed ET 0x2d rings
-    // destroy terrain (matching Chaos.exe 0x0049f6e0 at detonation).
-    const auto detWave = propagateNativeBlastWave(
-        c, profile, ex.aim, std::max(1, ex.damage),
-        std::max(1, ex.strength), false);
-    s.cachedSuperFireballWaves[waveKey].assign(
-        detWave.power.begin(), detWave.power.end());
-    m::Cell impFine{ex.aim.x * 32 + 16, ex.aim.y * 32 + 16, ex.aim.z * 16 + 16};
-    m::Cell impCell = ex.aim;
-    if (ex.target < c.world.creatures.size() && living(c.world.creatures[ex.target])) {
-      const auto &tgt = c.world.creatures[ex.target];
-      impFine = {tgt.finePosition.x + int(tgt.aimXY), tgt.finePosition.y + int(tgt.aimXY),
-                 tgt.finePosition.z + tgt.aimZ};
-      impCell = tgt.ai.position;
-    }
-    recordEffectImpact(
-        c, {0u, c.native.tick, e.spell, slotIdx, e.generation, impFine, impCell, true});
+  if (elapsed == 1u &&
+      s.cachedSuperFireballWaves.find(waveKey) == s.cachedSuperFireballWaves.end()) {
+    prepareSuperFireballDetonation(c, profile, commands, s, slotIdx, e);
   }
   if (elapsed >= 10u) {
     const auto dims = c.world.dimensions;
@@ -473,24 +610,24 @@ void tickSuperFireballZone(cs::Continuation &c, const Profile &profile,
       game::Pe32BlastWaveGrid ringWave{};
       ringWave.center = fullWave.center;
       bool anyRingCell = false;
-      for (int gx = 0; gx < game::kPe32BlastGridDim; ++gx) {
-        const int rx = gx - game::kPe32BlastGridCenter;
-        for (int gy = 0; gy < game::kPe32BlastGridDim; ++gy) {
-          const int ry = gy - game::kPe32BlastGridCenter;
-          for (int gz = 0; gz < game::kPe32BlastGridDim; ++gz) {
-            const std::size_t idx = game::Pe32BlastWaveGrid::index(gx, gy, gz);
-            const int pwr = fullWave.power[idx];
-            if (pwr <= 0)
-              continue;
-            const int rz = gz - game::kPe32BlastGridCenter;
-            const int dist = game::pe32CreatureDistance3D(
-                {0, 0, 0}, {std::abs(rx), std::abs(ry), std::abs(rz) / 2},
-                dims.x, dims.y);
-            if (unsigned((dist / 2) + 1) + 9u == elapsed) {
-              ringWave.power[idx] = pwr;
-              anyRingCell = true;
-            }
-          }
+      const unsigned delayedPrefix = ex.hopsRemaining;
+      unsigned blastSlot = 0u;
+      for (const auto &off : game::pe32BlastOrderMsvcOffsets()) {
+        const std::size_t idx = game::Pe32BlastWaveGrid::index(
+            off.x + game::kPe32BlastGridCenter,
+            off.y + game::kPe32BlastGridCenter,
+            off.z + game::kPe32BlastGridCenter);
+        const int pwr = fullWave.power[idx];
+        if (pwr <= 0)
+          continue;
+        ++blastSlot;
+        const int dist = game::pe32CreatureDistance3D(
+            {0, 0, 0}, {std::abs(off.x), std::abs(off.y), std::abs(off.z) / 2},
+            dims.x, dims.y);
+        const unsigned slotDelay = (blastSlot <= delayedPrefix) ? 1u : 0u;
+        if (unsigned((dist / 2) + 1) + 9u + slotDelay == elapsed) {
+          ringWave.power[idx] = pwr;
+          anyRingCell = true;
         }
       }
       if (anyRingCell) {
@@ -498,6 +635,26 @@ void tickSuperFireballZone(cs::Continuation &c, const Profile &profile,
             c, profile, ringWave, &commands);
       }
     }
+    auto blastSlotDelayForOffset = [&](int rx, int ry, int rz) -> unsigned {
+      if (ex.hopsRemaining == 0u)
+        return 0u;
+      const auto &fullWave = ensureWave();
+      unsigned blastSlot = 0u;
+      for (const auto &off : game::pe32BlastOrderMsvcOffsets()) {
+        const std::size_t idx = game::Pe32BlastWaveGrid::index(
+            off.x + game::kPe32BlastGridCenter,
+            off.y + game::kPe32BlastGridCenter,
+            off.z + game::kPe32BlastGridCenter);
+        if (fullWave.power[idx] <= 0)
+          continue;
+        ++blastSlot;
+        if (off.x == rx && off.y == ry && off.z == rz)
+          return blastSlot <= ex.hopsRemaining ? 1u : 0u;
+        if (blastSlot >= ex.hopsRemaining)
+          return 0u;
+      }
+      return 0u;
+    };
     auto tileIdAt = [&](int x, int y, int z) -> std::uint16_t {
       if (c.native.cells.empty() || x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 ||
           z >= dims.z)
@@ -522,7 +679,7 @@ void tickSuperFireballZone(cs::Continuation &c, const Profile &profile,
         continue;
       const int dist = game::pe32CreatureDistance3D(
           {0, 0, 0}, {std::abs(rx), std::abs(ry), std::abs(rz) / 2}, dims.x, dims.y);
-      if (elapsed != unsigned((dist / 2) + 1) + 9u)
+      if (elapsed != unsigned((dist / 2) + 1) + 9u + blastSlotDelayForOffset(rx, ry, rz))
         continue;
       const int pwr = ensureWave().atOffset(rx, ry, rz);
       if (pwr <= 0)
@@ -554,21 +711,44 @@ void tickSuperFireballZone(cs::Continuation &c, const Profile &profile,
 
     // Exact Chaos.exe 0x004989e2..0x00498a8b: blast cells drain overlapping active Gooey Blobs
     // (ET 0x1a / SPELL_33) via pe32EvaluateExplosion45Tick.
-    for (auto &other : s.effects) {
+    // Under originalRules, Chaos.exe's 27-neighbor loop leaves local_15c pointing at
+    // (blastCell.x - 1, blastCell.y - 1, blastCell.z - 1) (kPe32NeighborOffsets27[26]),
+    // skips cells with fire flag 0x10 (0x004989f2), and switches surviving blobs to
+    // GOOEY_BLOBHIT (0x2e0, 13-tick recoil ending with 0x00497d32 rand() % 3).
+    for (std::size_t oi = 0u; oi < s.effects.size(); ++oi) {
+      auto &other = s.effects[oi];
       if (&other == &e || !other.active || !other.extended || other.spell != 33u)
         continue;
       auto &oex = *other.extended;
-      if (oex.kind != cs::NativeExtendedEffectKind::persistentZone || oex.appliedCount == 0u)
+      if (oex.kind != cs::NativeExtendedEffectKind::persistentZone ||
+          oex.appliedCount == 0u || oex.hopsRemaining == 27u)
         continue;
-      const int rx = game::pe32TorusSignedDelta(oex.aim.x, ex.aim.x, dims.x);
-      const int ry = game::pe32TorusSignedDelta(oex.aim.y, ex.aim.y, dims.y);
-      const int rz = oex.aim.z - ex.aim.z;
+      if (s.economy.originalRules && !c.native.cells.empty() &&
+          oex.aim.x >= 0 && oex.aim.x < dims.x && oex.aim.y >= 0 && oex.aim.y < dims.y &&
+          oex.aim.z >= 0 && oex.aim.z < dims.z) {
+        const std::size_t bIdx =
+            (std::size_t(oex.aim.z) * std::size_t(dims.y) + std::size_t(oex.aim.y)) *
+                std::size_t(dims.x) +
+            std::size_t(oex.aim.x);
+        if (bIdx < c.native.cells.size() && (c.native.cells[bIdx].flags & 0x10u) != 0u)
+          continue;
+      }
+      const int bx = s.economy.originalRules
+                         ? (wrapToroidal ? wrapCoord(oex.aim.x + 1, dims.x) : (oex.aim.x + 1))
+                         : oex.aim.x;
+      const int by = s.economy.originalRules
+                         ? (wrapToroidal ? wrapCoord(oex.aim.y + 1, dims.y) : (oex.aim.y + 1))
+                         : oex.aim.y;
+      const int bz = s.economy.originalRules ? (oex.aim.z + 1) : oex.aim.z;
+      const int rx = game::pe32TorusSignedDelta(bx, ex.aim.x, dims.x);
+      const int ry = game::pe32TorusSignedDelta(by, ex.aim.y, dims.y);
+      const int rz = bz - ex.aim.z;
       if (std::abs(rx) > game::kPe32BlastGridCenter || std::abs(ry) > game::kPe32BlastGridCenter ||
           std::abs(rz) > game::kPe32BlastGridCenter)
         continue;
       const int dist = game::pe32CreatureDistance3D(
           {0, 0, 0}, {std::abs(rx), std::abs(ry), std::abs(rz) / 2}, dims.x, dims.y);
-      if (elapsed != unsigned((dist / 2) + 1) + 9u)
+      if (elapsed != unsigned((dist / 2) + 1) + 9u + blastSlotDelayForOffset(rx, ry, rz))
         continue;
       const int pwr = ensureWave().atOffset(rx, ry, rz);
       if (pwr <= 0)
@@ -587,6 +767,14 @@ void tickSuperFireballZone(cs::Continuation &c, const Profile &profile,
           other.extended.reset();
         } else {
           oex.remainingTicks = static_cast<unsigned>(exp45.blobDrain.newRemainingLifetime);
+          if (s.economy.originalRules && exp45.blobDrain.newRemainingLifetime > 10) {
+            // Exact Chaos.exe 0x00498a7e -> 0x00497d32: 13 ticks after ET 45 hits,
+            // GOOEY_BLOBHIT completes and draws 1 simulation PRNG (% 3).
+            const bool blobAlreadyTicked =
+                (oi < slotIdx) ||
+                (alreadyTicked && oi < alreadyTicked->size() && (*alreadyTicked)[oi]);
+            other.placement.parameters[3] = blobAlreadyTicked ? 13u : 14u;
+          }
         }
       }
     }
@@ -603,7 +791,8 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
                               const cs::NativeConsequences &fx,
                               cs::NativeWizardState &s,
                               const Pe32SpellDescriptor &desc, unsigned slotIdx,
-                              cs::NativeWizardEffect &e) {
+                              cs::NativeWizardEffect &e,
+                              std::vector<bool> *alreadyTicked) {
   auto &ex = *e.extended;
   ZoneTickContext zctx{c, profile, commands, fx, s, desc, ex, slotIdx, e.generation};
   if (desc.kind == Pe32SpellHandlerKind::tangleVine && s.economy.originalRules) {
@@ -611,14 +800,14 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
     return;
   }
   if (desc.kind == Pe32SpellHandlerKind::gooeyBlob) {
-    tickGooeyBlobZone(c, profile, zctx);
+    tickGooeyBlobZone(c, profile, zctx, e);
   } else if (desc.kind == Pe32SpellHandlerKind::fireTile) {
-    if (tickFireTileZone(c, profile, commands, fx, s, desc, slotIdx, e))
+    if (tickFireTileZone(c, profile, commands, fx, s, desc, slotIdx, e, alreadyTicked))
       return;
   } else if (desc.kind == Pe32SpellHandlerKind::pestilence) {
     tickPestilenceZone(c, profile, zctx, e);
   } else if (desc.kind == Pe32SpellHandlerKind::superFireball) {
-    tickSuperFireballZone(c, profile, commands, fx, s, slotIdx, e);
+    tickSuperFireballZone(c, profile, commands, fx, s, slotIdx, e, alreadyTicked);
   } else if (desc.kind == Pe32SpellHandlerKind::tornado) {
     // Exact Chaos.exe 0x0048e900: Tornado ticks every world frame (0x00492b40 spin-up
     // spawning 4 sub-vortices/tick up to 36 / ceiling, then 0x00492de0 full vortex).
@@ -659,3 +848,59 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
 }
 
 } // namespace mnm::encounter::spell_detail
+
+namespace mnm::encounter {
+
+unsigned pe32DynamicEffectPoolUsed(cs::NativeWizardState &s, unsigned tick) {
+  unsigned used = 0u;
+  for (const auto &ef : s.effects) {
+    if (!ef.active)
+      continue;
+    if ((ef.spell == 33u || ef.spell == 58u) && ef.extended && !ef.extended->trailCells.empty())
+      used += unsigned(ef.extended->trailCells.size());
+    else
+      ++used;
+  }
+  std::size_t write = 0u;
+  for (std::size_t i = 0u; i < s.blastPoolLeases.size(); ++i) {
+    const auto &lease = s.blastPoolLeases[i];
+    unsigned leaseLive = 0u;
+    for (unsigned dt = 0u; dt < lease.expireHistogram.size(); ++dt) {
+      if (lease.expireHistogram[dt] > 0u && lease.startTick + dt > tick)
+        leaseLive += lease.expireHistogram[dt];
+    }
+    if (leaseLive > 0u) {
+      used += leaseLive;
+      if (write != i)
+        s.blastPoolLeases[write] = lease;
+      ++write;
+    }
+  }
+  s.blastPoolLeases.resize(write);
+  return used;
+}
+
+void evictPe32EffectsOnPoolFull(cs::Continuation &c, const Profile &profile,
+                                cs::NativeWizardState &s) {
+  if (!s.economy.originalRules)
+    return;
+  // Exact Chaos.exe 0x0049cdf3..0x0049ce52 (EffectManager::Alloc pool-full scan):
+  // morph every active ET 26 (0x1a) Gooey Blob to ET 27 (0x1b, 12-tick shrink),
+  // unlinking kind-26 so trapped creatures leave behavior 6 next tick while
+  // keeping map flag 0x20 until ET 27 completes (0x00497e79).
+  for (auto &ef : s.effects) {
+    if (!ef.active || !ef.extended || ef.spell != 33u)
+      continue;
+    auto &ex = *ef.extended;
+    if (ex.kind != cs::NativeExtendedEffectKind::persistentZone ||
+        ex.appliedCount == 0u || ex.hopsRemaining == 27u) {
+      continue;
+    }
+    ex.hopsRemaining = 27u;
+    ex.remainingTicks = 12u;
+    for (const auto &tc : ex.trailCells)
+      spell_detail::unlinkGooeyActionObject(c, profile, tc, false);
+  }
+}
+
+} // namespace mnm::encounter

@@ -53,6 +53,7 @@ missingTargetRefundTable() {
     t[kindIdx(Pe32SpellHandlerKind::excalibur)] = &refundWizardEquipMissing;
     t[kindIdx(Pe32SpellHandlerKind::scythianBow)] = &refundWizardEquipMissing;
     t[kindIdx(Pe32SpellHandlerKind::ornithopter)] = &refundWizardEquipMissing;
+    t[kindIdx(Pe32SpellHandlerKind::unsummon)] = &refundEarthbindMissing;
     return t;
   }();
   return table;
@@ -158,9 +159,12 @@ bool handleWizardEquip(TargetedApplyContext &ctx) {
                                     ? ctx.profile.wizardBaseCombatRating(ctx.target.ai.slot)
                                     : 0u;
     const int bonus = ctx.meta.damage > 0 ? ctx.meta.damage : ctx.desc.defaultDamage;
-    ctx.exec.valueScale8ed = baseCombat + unsigned(std::max(1, bonus));
-    ctx.maint.status821 = ctx.dur;
+    // Exact Chaos.exe 0x0051ff00(1): Excalibur equips melee overlay animationKind = 1
+    // (event 2 deals SPELL[83].Damage = 15 via 0x0050e855) without mutating valueScale8ed (+0x8ed).
     ctx.target.animationKind = 1u;
+    if (!ctx.s.economy.originalRules)
+      ctx.exec.valueScale8ed = baseCombat + unsigned(std::max(1, bonus));
+    ctx.maint.status821 = ctx.dur;
     break;
   }
   case game::Pe32WizardEquipMode::scythianBow:

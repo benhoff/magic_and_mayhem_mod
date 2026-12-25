@@ -151,6 +151,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.tracksTargetActor = true;
     d.defaultDamage = 15;
     d.defaultDuration = 200u;
+    d.warmupTicks = 28u; // Exact Chaos.exe EffectType 0x1e -> 0x0048e2e7 equip warmup
   }
   {
     auto &d = reg(78u, 0x0048e3e9u, Pe32SpellHandlerKind::scythianBow);
@@ -524,12 +525,13 @@ void tickLightningEffect(cs::Continuation &c, const Profile &profile,
 }
 
 void tickTerrainEditEffect(cs::Continuation &c, const Profile &profile,
+                           m::OwnedCreatureCommands &commands,
                            const cs::NativeConsequences &fx, const Pe32SpellDescriptor &desc,
                            unsigned slotIdx) {
   auto &e = c.native.wizards->effects[slotIdx];
   auto &ex = *e.extended;
   if (ex.resolved && ex.radius == 0x17u) {
-    stepFallingTerrainCollapse(c, profile, fx, e);
+    stepFallingTerrainCollapse(c, profile, commands, fx, e);
     return;
   }
   if (ex.resolved && ex.hopsRemaining == game::kPe32EffectTypeFallingWorldObject) {
@@ -594,11 +596,50 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
   // 1. Secondary status timer expirations, Lucifer's Farewell DOT pacing, & alignment drift.
   advanceSecondaryStatusesAndAlignment(c, profile, commands, fx);
 
+  // 1b. Exact Chaos.exe ET 17 (0x11) Place-of-Power glow slot lifecycle:
+  // when an early-occupied PoP loses its occupant, its freed low EffectManager
+  // slot becomes available ahead of later spell clusters.
+  if (c.native.wizards && c.native.wizards->economy.originalRules &&
+      isRealmBattle(profile.bytes)) {
+    auto &ws = *c.native.wizards;
+    const auto sites = realmPowerSites(c, profile);
+    if (ws.popEffectAllocTick.size() < sites.size())
+      ws.popEffectAllocTick.resize(sites.size(), 0u);
+    for (std::size_t si = 0u; si < sites.size(); ++si) {
+      bool occupied = false;
+      for (const auto &a : c.world.creatures) {
+        if (!living(a))
+          continue;
+        const int span = std::max(1, int(a.width));
+        if (sites[si].position.x >= a.ai.position.x &&
+            sites[si].position.x < a.ai.position.x + span &&
+            sites[si].position.y >= a.ai.position.y &&
+            sites[si].position.y < a.ai.position.y + span &&
+            sites[si].position.z == a.ai.position.z &&
+            a.finePosition.z >= sites[si].position.z * 16) {
+          occupied = true;
+          break;
+        }
+      }
+      if (occupied) {
+        if (ws.popEffectAllocTick[si] == 0u)
+          ws.popEffectAllocTick[si] = std::max(1u, c.native.tick);
+      } else if (ws.popEffectAllocTick[si] != 0u) {
+        if (ws.popEffectAllocTick[si] <= 12u)
+          ++ws.preClusterLowSlotCredits;
+        ws.popEffectAllocTick[si] = 0u;
+      }
+    }
+  }
+
   // 2. Build shared collision pool only if any extended projectile is in flight.
   auto pool = buildAreaProjectilePool(c);
 
   // 3. Tick every active extended effect via data-driven dispatch tables.
+  std::vector<bool> alreadyTicked(c.native.wizards->effects.size(), false);
   for (unsigned i = 0; i < c.native.wizards->effects.size(); ++i) {
+    if (i < alreadyTicked.size() && alreadyTicked[i])
+      continue;
     auto &s = *c.native.wizards;
     auto &e = s.effects[i];
     if (!e.active || !e.extended)
@@ -624,16 +665,62 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
       tickAreaProjectileEffect(c, profile, fx, s, desc, i, e, *pool);
       break;
     case cs::NativeExtendedEffectKind::bombardment:
+      if (s.economy.originalRules &&
+          e.placement.parameters[kPe32FireClusterOrdParam] > 0u) {
+        bool deferToLaterFireCluster = false;
+        for (unsigned j = i + 1u; j < s.effects.size(); ++j) {
+          const auto &fe = s.effects[j];
+          if (fe.active && fe.extended && fe.spell == 58u &&
+              fe.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+              fe.extended->hopsRemaining == 64u && fe.extended->damage > 0 &&
+              !fe.extended->trailCells.empty()) {
+            deferToLaterFireCluster = true;
+            break;
+          }
+        }
+        if (deferToLaterFireCluster)
+          break;
+      }
       tickBombardmentEffect(c, profile, fx, s, desc, i, e);
       break;
     case cs::NativeExtendedEffectKind::persistentZone:
-      tickPersistentZoneEffect(c, profile, commands, fx, s, desc, i, e);
+      if (s.economy.originalRules && (e.spell == 62u || e.spell == 89u) &&
+          e.extended->appliedCount > 0u) {
+        // Exact Chaos.exe EffectManager slot order: a BlastWave (ET 44/45) spawned
+        // after an older SPELL_58 Fire cluster allocates its blast rings above those
+        // existing ET 14 slots, so older Fire tiles tick before ET 45 blasts them.
+        const unsigned blastStartTick =
+            c.native.tick > e.extended->appliedCount
+                ? (c.native.tick - e.extended->appliedCount)
+                : 0u;
+        for (unsigned j = i + 1u; j < s.effects.size(); ++j) {
+          if (j < alreadyTicked.size() && alreadyTicked[j])
+            continue;
+          auto &fe = s.effects[j];
+          if (!fe.active || !fe.extended || fe.spell != 58u ||
+              fe.extended->kind != cs::NativeExtendedEffectKind::persistentZone ||
+              fe.extended->hopsRemaining != 64u || fe.extended->trailCells.empty())
+            continue;
+          unsigned minBirth = UINT32_MAX;
+          for (std::size_t k = 0u;
+               k < fe.extended->trailCells.size() && k < fe.placement.parameters.size(); ++k) {
+            minBirth = std::min(minBirth, fe.placement.parameters[k] & 0x7ffu);
+          }
+          if (minBirth < blastStartTick) {
+            alreadyTicked[j] = true;
+            tickPersistentZoneEffect(c, profile, commands, fx, s,
+                                     pe32SpellDescriptor(fe.spell), j, fe,
+                                     &alreadyTicked);
+          }
+        }
+      }
+      tickPersistentZoneEffect(c, profile, commands, fx, s, desc, i, e, &alreadyTicked);
       break;
     case cs::NativeExtendedEffectKind::totem:
       tickTotemEffect(c, profile, commands, fx, s, desc, i, e);
       break;
     case cs::NativeExtendedEffectKind::terrainEdit:
-      tickTerrainEditEffect(c, profile, fx, desc, i);
+      tickTerrainEditEffect(c, profile, commands, fx, desc, i);
       break;
     case cs::NativeExtendedEffectKind::summonThrow:
       // Stepped by WizardFrame::advanceSummonThrows() in wizards.cpp.

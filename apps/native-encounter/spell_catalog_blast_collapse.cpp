@@ -220,7 +220,7 @@ game::Pe32BlastWaveGrid propagateNativeBlastWave(const cs::Continuation &c,
 namespace {
 void extinguishFireOnClearedCell(cs::Continuation &c, const Profile &profile,
                                  std::int32_t wx, std::int32_t wy,
-                                 std::int32_t wz) {
+                                 std::int32_t wz, bool clearFlags) {
   if (!c.native.wizards)
     return;
   const auto dims = c.world.dimensions;
@@ -263,8 +263,10 @@ void extinguishFireOnClearedCell(cs::Continuation &c, const Profile &profile,
       }
       if (removedAny) {
         fex.trailCells.resize(writeIdx);
-        clearFlagsAt(wx, wy, wz);
-        clearFlagsAt(wx, wy, wz + 1);
+        if (clearFlags) {
+          clearFlagsAt(wx, wy, wz);
+          clearFlagsAt(wx, wy, wz + 1);
+        }
       }
     } else if (fex.aim.x == wx && fex.aim.y == wy &&
                (fex.aim.z == wz || fex.aim.z == wz + 1)) {
@@ -400,7 +402,22 @@ std::size_t applyNativeBlastWaveGridTerrainDamage(
     collapseTotemsAtColumn(wx, wy, wz, /*includeBaseOnly=*/true);
     if (!becameAir)
       return;
-    extinguishFireOnClearedCell(c, profile, wx, wy, wz);
+    // Exact Chaos.exe 0x004eb41f..0x004eb43e -> 0x004943f0: MapCell::ApplyBlastDamage
+    // inspects ONLY cell.effectHead. If an earlier persistent effect (such as ET 49
+    // from Tangle Vine at 0x0049275d) occupies cell.effectHead, appended ET 14 Fire
+    // is NOT destroyed. Otherwise blasting a burning tile to air destroys attached
+    // ET 14 Fire directly WITHOUT clearing cell flag 0x10.
+    const bool originalRules =
+        c.native.wizards && c.native.wizards->economy.originalRules;
+    bool shieldedByEt49Head = false;
+    if (originalRules) {
+      const m::Cell cellPos{wx, wy, wz};
+      const auto &heads = c.native.wizards->vineEntangleHeadCells;
+      shieldedByEt49Head =
+          std::find(heads.begin(), heads.end(), cellPos) != heads.end();
+    }
+    if (!shieldedByEt49Head)
+      extinguishFireOnClearedCell(c, profile, wx, wy, wz, !originalRules);
   };
 
   const auto edits = game::pe32ApplyBlastWaveToTerrain(
@@ -631,10 +648,44 @@ void triggerUnsupportedDropsAndFalls(
   // G07 / G08 (0x004eca69..0x004ecab6): arm gravity (+0x222) on attached effects of types
   // {14 (Fire/58), 15, 25, 26 (Gooey Blob/33), 85} via pe32SetEffectGravityArmed222.
   if (c.native.wizards) {
-    for (auto &ef : c.native.wizards->effects) {
+    auto &ws = *c.native.wizards;
+    for (unsigned ei = 0u; ei < ws.effects.size(); ++ei) {
+      auto &ef = ws.effects[ei];
       if (!ef.active || !ef.extended)
         continue;
       auto &ex = *ef.extended;
+      if (ef.spell == 58u && ex.hopsRemaining == 64u && !ex.trailCells.empty()) {
+        for (std::size_t k = 0u; k < ex.trailCells.size(); ++k) {
+          const auto &fc = ex.trailCells[k];
+          const bool onTarget = std::any_of(
+              targets.begin(), targets.end(),
+              [&](const TargetLayerCell &t) { return fc == t.cell; });
+          if (!onTarget)
+            continue;
+          const std::uint64_t fKey =
+              (std::uint64_t(ei & 0xffu) << 40u) |
+              (std::uint64_t(ef.generation & 0xffffu) << 24u) |
+              (std::uint64_t(fc.x & 0xff) << 16u) |
+              (std::uint64_t(fc.y & 0xff) << 8u) |
+              std::uint64_t(fc.z & 0xff);
+          // Exact Chaos.exe slot order: if this Fire tile was allocated ABOVE an
+          // active large BlastWave (birthTick > lease.startTick), it ticks AFTER
+          // the collapsing ET 45 on c.native.tick (consuming steps=0 today).
+          unsigned initSteps = 0u;
+          if (ws.economy.originalRules && k < ef.placement.parameters.size()) {
+            const unsigned birthTick = ef.placement.parameters[k] & 0x7ffu;
+            for (const auto &lease : ws.blastPoolLeases) {
+              if (lease.admitted >= 512u && birthTick > lease.startTick &&
+                  c.native.tick >= lease.startTick) {
+                initSteps = 1u;
+                break;
+              }
+            }
+          }
+          ws.fallingFireTiles.try_emplace(fKey, fc.z * 16, initSteps);
+        }
+        continue;
+      }
       std::uint32_t pe32Type = ef.placement.type;
       if (pe32Type == 0u) {
         if (ef.spell == 58u)
@@ -797,6 +848,7 @@ std::size_t drainPendingTerrainCollapses(
       if (chosen == ws.effects.size() && ws.effects.size() < maxSlots)
         ws.effects.emplace_back();
       if (chosen < ws.effects.size()) {
+        const unsigned fireOrd = allocatePe32FireClusterOrd(ws, c.native.tick, 2u);
         auto &ef = ws.effects[chosen];
         const unsigned prevGen = ef.generation;
         ef = {};
@@ -806,6 +858,7 @@ std::size_t drainPendingTerrainCollapses(
         ef.active = true;
         ef.spell = 38u;
         ef.movement.candidate = reconstruction::NoCreature;
+        ef.placement.parameters[kPe32FireClusterOrdParam] = fireOrd;
         cs::NativeExtendedEffect ex;
         ex.kind = cs::NativeExtendedEffectKind::terrainEdit;
         ex.resolved = true;
