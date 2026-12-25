@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace mnm::game {
@@ -17,6 +18,8 @@ std::string asciiLower(std::string_view sv) {
 }
 
 double clamp01(double v) {
+    if (!std::isfinite(v))
+        return v > 0.0 ? 1.0 : 0.0;
     return std::clamp(v, 0.0, 1.0);
 }
 
@@ -174,7 +177,9 @@ std::uint32_t AiDecisionProfile::effectiveCadenceTicks(std::uint32_t baseCadence
         return 1u;
     const std::int32_t pct = std::max<std::int32_t>(25, difficulty.enemyAiCadencePct);
     const double scaled = static_cast<double>(baseCadenceTicks) * 100.0 / static_cast<double>(pct);
-    return static_cast<std::uint32_t>(std::max<long long>(1LL, std::llround(scaled)));
+    const long long rounded = std::llround(scaled);
+    return static_cast<std::uint32_t>(std::clamp<long long>(
+        rounded, 1LL, static_cast<long long>(std::numeric_limits<std::uint32_t>::max())));
 }
 
 AiDecisionProfile buildAiDecisionProfile(

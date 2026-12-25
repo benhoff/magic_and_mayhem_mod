@@ -332,4 +332,22 @@ if(BUILD_TESTING)
       mnm-pe32-world-tick)
   target_compile_options(simulation-pe32-asan-fuzz-test PRIVATE -Wall -Wextra -Werror -pedantic)
   add_test(NAME native-simulation-pe32-asan-fuzz COMMAND simulation-pe32-asan-fuzz-test)
+  add_executable(simulation-native-asan-fuzz-test ../tests/simulation-native-asan-fuzz-test.cpp)
+  target_link_libraries(simulation-native-asan-fuzz-test PRIVATE
+      mnm-world
+      mnm-combat
+      mnm-melee-exchange
+      mnm-skirmish-core
+      mnm-creature-encounter
+      mnm-creature-rules-session
+      mnm-campaign-session
+      mnm-scenario-runner
+      mnm-campaign-progression
+      mnm-grimoire-research
+      mnm-difficulty-artifacts
+      mnm-campaign-playthrough
+      mnm-doors-gates
+      mnm-ai-decision-profile)
+  target_compile_options(simulation-native-asan-fuzz-test PRIVATE -Wall -Wextra -Werror -pedantic)
+  add_test(NAME native-simulation-native-asan-fuzz COMMAND simulation-native-asan-fuzz-test)
 endif()

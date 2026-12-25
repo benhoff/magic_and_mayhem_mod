@@ -269,13 +269,14 @@ bool DoorInstance::isOrthogonallyAdjacentXY(const DoorInstance& other,
 }
 
 std::int32_t DoorInstance::distanceXY(Point p) const {
-    const std::int32_t dx =
-        p.x < minCorner.x ? (minCorner.x - p.x)
-        : (p.x > maxCorner.x ? (p.x - maxCorner.x) : 0);
-    const std::int32_t dy =
-        p.y < minCorner.y ? (minCorner.y - p.y)
-        : (p.y > maxCorner.y ? (p.y - maxCorner.y) : 0);
-    return std::max(dx, dy);
+    const std::int64_t dx =
+        p.x < minCorner.x ? (static_cast<std::int64_t>(minCorner.x) - p.x)
+        : (p.x > maxCorner.x ? (static_cast<std::int64_t>(p.x) - maxCorner.x) : 0);
+    const std::int64_t dy =
+        p.y < minCorner.y ? (static_cast<std::int64_t>(minCorner.y) - p.y)
+        : (p.y > maxCorner.y ? (static_cast<std::int64_t>(p.y) - maxCorner.y) : 0);
+    return static_cast<std::int32_t>(std::min<std::int64_t>(
+        std::max(dx, dy), std::numeric_limits<std::int32_t>::max()));
 }
 
 std::vector<Point> DoorInstance::occupiedCells() const {
@@ -559,16 +560,21 @@ bool DoorGateSystem::actorMatchesPe32Proximity(const DoorInstance& door,
         actor.position.z >= door.minCorner.z + h + 1) {
         return false;
     }
-    auto wrapCoord = [](std::int32_t v, std::int32_t span) -> std::int32_t {
-        if (span <= 0)
-            return v;
-        std::int32_t r = v % span;
-        return r < 0 ? r + span : r;
+    auto wrapCoord = [](std::int64_t v, std::int32_t span) -> std::int32_t {
+        if (span <= 0) {
+            return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+                v, std::numeric_limits<std::int32_t>::min(),
+                std::numeric_limits<std::int32_t>::max()));
+        }
+        std::int64_t r = v % static_cast<std::int64_t>(span);
+        return static_cast<std::int32_t>(r < 0 ? r + span : r);
     };
     for (const auto& [dx, dy] : offsets) {
+        const std::int64_t px = static_cast<std::int64_t>(actor.position.x) + dx;
+        const std::int64_t py = static_cast<std::int64_t>(actor.position.y) + dy;
         const Point probe{
-            mapWidth_ > 0 ? wrapCoord(actor.position.x + dx, mapWidth_) : (actor.position.x + dx),
-            mapHeight_ > 0 ? wrapCoord(actor.position.y + dy, mapHeight_) : (actor.position.y + dy),
+            wrapCoord(px, mapWidth_),
+            wrapCoord(py, mapHeight_),
             door.minCorner.z};
         if (door.containsFootprintXY(probe))
             return true;

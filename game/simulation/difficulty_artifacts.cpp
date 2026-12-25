@@ -2,6 +2,7 @@
 #include "grimoire_research.hpp"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace mnm::game {
 namespace {
@@ -93,7 +94,15 @@ const NamedArtifactMeta* findKnownMeta(std::uint32_t objectId) {
 }
 
 std::int32_t truncateToInt(double v) {
-    return static_cast<std::int32_t>(std::trunc(v));
+    if (!std::isfinite(v))
+        return v > 0.0 ? std::numeric_limits<std::int32_t>::max()
+                       : (v < 0.0 ? std::numeric_limits<std::int32_t>::min() : 0);
+    const double t = std::trunc(v);
+    if (t <= static_cast<double>(std::numeric_limits<std::int32_t>::min()))
+        return std::numeric_limits<std::int32_t>::min();
+    if (t >= static_cast<double>(std::numeric_limits<std::int32_t>::max()))
+        return std::numeric_limits<std::int32_t>::max();
+    return static_cast<std::int32_t>(t);
 }
 
 ArtifactRuleSpec buildRuleFromObjectSpec(const assets::ObjectSpec& obj) {
@@ -294,12 +303,25 @@ std::int32_t scaleByPercent(std::int32_t baseValue, std::int32_t percent) {
         return 0;
     const std::int64_t scaled =
         (static_cast<std::int64_t>(baseValue) * static_cast<std::int64_t>(percent) + 50) / 100;
-    return static_cast<std::int32_t>(std::max<std::int64_t>(0, scaled));
+    return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+        scaled, 0, std::numeric_limits<std::int32_t>::max()));
 }
 
 std::uint64_t scaleExperienceReward(std::uint64_t baseXp, CampaignDifficulty difficulty) {
     const auto mods = difficultyModifiers(difficulty);
-    return (baseXp * static_cast<std::uint64_t>(mods.playerXpMultiplierPct) + 50ull) / 100ull;
+    const std::uint64_t mult = static_cast<std::uint64_t>(std::max<std::int32_t>(0, mods.playerXpMultiplierPct));
+    if (mult == 0ull)
+        return 0ull;
+    const std::uint64_t maxBeforeAdd = (std::numeric_limits<std::uint64_t>::max() - 50ull) / mult;
+    if (baseXp > maxBeforeAdd) {
+        const std::uint64_t q = baseXp / 100ull;
+        const std::uint64_t r = baseXp % 100ull;
+        const std::uint64_t add = (r * mult + 50ull) / 100ull;
+        if (q > (std::numeric_limits<std::uint64_t>::max() - add) / mult)
+            return std::numeric_limits<std::uint64_t>::max();
+        return q * mult + add;
+    }
+    return (baseXp * mult + 50ull) / 100ull;
 }
 
 Pe32WizardStats applyPe32WizardDifficulty(const Pe32WizardStats& base,
@@ -356,7 +378,9 @@ std::int32_t clampPe32ObjectWeighting(std::int32_t raw) {
 std::int32_t pe32FoodPickupHealHp(std::uint32_t objectId, std::int32_t clampedData1) {
     if (objectId > 6u || objectId == 5u)
         return 0;
-    return std::max<std::int32_t>(0, clampedData1) << 2;
+    const std::int64_t heal = static_cast<std::int64_t>(std::max<std::int32_t>(0, clampedData1)) * 4;
+    return static_cast<std::int32_t>(std::min<std::int64_t>(
+        heal, std::numeric_limits<std::int32_t>::max()));
 }
 
 std::optional<std::uint32_t> pe32SummonStatueSpeciesId(std::uint32_t objectId) {
@@ -378,13 +402,19 @@ std::int32_t pe32SyrinxPipesCharmChancePct(std::int32_t data2Strength, std::int3
         static_cast<std::int64_t>(data2Strength) + static_cast<std::int64_t>(actorStat0x84);
     if (data2Strength <= 0 || denom <= 0)
         return 0;
-    return static_cast<std::int32_t>((static_cast<std::int64_t>(data2Strength) * 100) / denom);
+    const std::int64_t pct = (static_cast<std::int64_t>(data2Strength) * 100) / denom;
+    return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+        pct, 0, std::numeric_limits<std::int32_t>::max()));
 }
 
 std::int32_t pe32ApplyArtifactOutgoingMelee(std::int32_t baseDamage, bool gauntletActive) {
     if (baseDamage <= 0)
         return 0;
-    return gauntletActive ? (baseDamage * 4) : baseDamage;
+    if (!gauntletActive)
+        return baseDamage;
+    const std::int64_t scaled = static_cast<std::int64_t>(baseDamage) * 4;
+    return static_cast<std::int32_t>(std::min<std::int64_t>(
+        scaled, std::numeric_limits<std::int32_t>::max()));
 }
 
 std::int32_t pe32ApplyArtifactIncomingDamage(std::int32_t rawDamage,
@@ -827,29 +857,32 @@ bool pe32FindArtifactDropCell(
     bool wrapToroidal) {
     if (!probeCell || mapWidth <= 0 || mapHeight <= 0 || mapLayers <= 1)
         return false;
-    const int origX = x;
-    const int origY = y;
-    const int startZ = z + 2;
+    const std::int64_t origX = x;
+    const std::int64_t origY = y;
+    const std::int64_t startZ = static_cast<std::int64_t>(z) + 2;
+    const std::int64_t mapW = mapWidth;
+    const std::int64_t mapH = mapHeight;
+    const std::int64_t mapL = mapLayers;
     for (const auto& [dx, dy] : kPe32ArtifactDropSpiralOffsets) {
-        int cx = origX + dx;
-        int cy = origY + dy;
-        int cz = startZ;
+        std::int64_t cx = origX + dx;
+        std::int64_t cy = origY + dy;
+        std::int64_t cz = startZ;
         for (int zi = 0; zi < 5; ++zi, --cz) {
-            if (cz < 1 || cz >= mapLayers)
+            if (cz < 1 || cz >= mapL)
                 continue;
             if (wrapToroidal) {
                 if (cx < 0)
-                    cx += mapWidth;
-                if (cx >= mapWidth)
-                    cx -= mapWidth;
+                    cx += mapW;
+                if (cx >= mapW)
+                    cx -= mapW;
                 if (cy < 0)
-                    cy += mapHeight;
-                if (cy >= mapHeight)
-                    cy -= mapHeight;
+                    cy += mapH;
+                if (cy >= mapH)
+                    cy -= mapH;
             }
-            if (cx < 0 || cx >= mapWidth || cy < 0 || cy >= mapHeight)
+            if (cx < 0 || cx >= mapW || cy < 0 || cy >= mapH)
                 continue;
-            const auto probe = probeCell(cx, cy, cz);
+            const auto probe = probeCell(static_cast<int>(cx), static_cast<int>(cy), static_cast<int>(cz));
             if (probe.isVoid)
                 continue;
             if (probe.hasObject && probe.objectType != kPe32PlaceOfPowerObjectType)
@@ -864,9 +897,9 @@ bool pe32FindArtifactDropCell(
                              (probe.flagsB0 & 0x08u) != 0u);
             }
             if (standable) {
-                x = cx;
-                y = cy;
-                z = cz;
+                x = static_cast<int>(cx);
+                y = static_cast<int>(cy);
+                z = static_cast<int>(cz);
                 return true;
             }
         }
@@ -878,6 +911,10 @@ Pe32SpawnWorldObjectDecision pe32EvaluateSpawnWorldObjectOrTriggerPedestal(
     const Pe32SpawnWorldObjectRequest& req,
     bool cellHasPedestal0x32,
     const std::array<Pe32PedestalNeighborProbe, 4>& cardinalNeighbors) noexcept {
+    auto clampInt = [](std::int64_t v) noexcept -> int {
+        return static_cast<int>(std::clamp<std::int64_t>(
+            v, std::numeric_limits<int>::min(), std::numeric_limits<int>::max()));
+    };
     Pe32SpawnWorldObjectDecision out;
     if (req.checkPedestalFlag && cellHasPedestal0x32) {
         for (std::uint32_t dir = 0u; dir < 4u; ++dir) {
@@ -886,9 +923,9 @@ Pe32SpawnWorldObjectDecision pe32EvaluateSpawnWorldObjectOrTriggerPedestal(
                 continue;
             out.triggeredPedestal = true;
             out.pedestalDirection = dir;
-            out.upperCellX = req.x + kPe32DoorWallCardinalOffsets[dir].first;
-            out.upperCellY = req.y + kPe32DoorWallCardinalOffsets[dir].second;
-            out.upperCellZ = req.z + 1;
+            out.upperCellX = clampInt(static_cast<std::int64_t>(req.x) + kPe32DoorWallCardinalOffsets[dir].first);
+            out.upperCellY = clampInt(static_cast<std::int64_t>(req.y) + kPe32DoorWallCardinalOffsets[dir].second);
+            out.upperCellZ = clampInt(static_cast<std::int64_t>(req.z) + 1);
             std::uint32_t seq = dir;
             if (nb.upperTileId >= kPe32PedestalUpperTileMin &&
                 nb.upperTileId <= kPe32PedestalUpperTileMax) {

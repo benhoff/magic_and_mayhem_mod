@@ -747,11 +747,21 @@ CampaignSettlementReceipt CampaignProgression::settleMission(
     rec.bestExperience = std::max(rec.bestExperience, outcome.experienceEarned);
     rec.bestMaxExperience = std::max(rec.bestMaxExperience, rawMax);
 
-    experience_ += deltaXp;
-    totalExperienceEarned_ += deltaXp;
+    auto satAddU64 = [](std::uint64_t a, std::uint64_t b) noexcept -> std::uint64_t {
+        return (b > std::numeric_limits<std::uint64_t>::max() - a)
+                   ? std::numeric_limits<std::uint64_t>::max()
+                   : (a + b);
+    };
+    experience_ = satAddU64(experience_, deltaXp);
+    totalExperienceEarned_ = satAddU64(totalExperienceEarned_, deltaXp);
     receipt.experienceAdded = deltaXp;
-    if (receipt.firstClear)
-        alignmentBalance_ += outcome.alignmentDelta;
+    if (receipt.firstClear) {
+        alignmentBalance_ = static_cast<std::int32_t>(std::clamp<std::int64_t>(
+            static_cast<std::int64_t>(alignmentBalance_) +
+                static_cast<std::int64_t>(outcome.alignmentDelta),
+            std::numeric_limits<std::int32_t>::min(),
+            std::numeric_limits<std::int32_t>::max()));
+    }
     {
         const std::int32_t clampedMax = static_cast<std::int32_t>(
             std::min<std::uint64_t>(rawMax, static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())));
