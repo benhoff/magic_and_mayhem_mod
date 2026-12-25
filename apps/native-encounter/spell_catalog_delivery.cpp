@@ -1,4 +1,5 @@
 #include "spell_catalog_internal.hpp"
+#include "../../game/simulation/pe32_spatial_types.hpp"
 #include "../../reconstruction/animation/controller.hpp"
 #include "../command-session/native_owner_sources.hpp"
 #include <algorithm>

@@ -1,4 +1,7 @@
 #include "wizards_projectiles_internal.hpp"
+#include "../../game/simulation/pe32_ballistic_solver.hpp"
+#include "../../game/simulation/pe32_kinematics_pushback.hpp"
+#include "../../game/simulation/pe32_los_raycast.hpp"
 #include "../../reconstruction/rendering/creature_footprint.hpp"
 #include "../../reconstruction/rendering/effect_trajectory_initializer.hpp"
 #include <algorithm>

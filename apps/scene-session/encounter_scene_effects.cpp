@@ -1,5 +1,5 @@
 #include "encounter_scene.hpp"
-#include "../../game/simulation/pe32_spell_handlers.hpp"
+#include "../../game/simulation/pe32_spell_parity.hpp"
 #include "../native-encounter/encounter.hpp"
 #include "../../reconstruction/rendering/effect_animation_selection.hpp"
 #include <algorithm>

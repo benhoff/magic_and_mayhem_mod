@@ -1,4 +1,5 @@
 #include "combat_internal.hpp"
+#include "../../game/simulation/pe32_spatial_types.hpp"
 #include "../command-session/native_facing.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_sources.hpp"

@@ -1,4 +1,5 @@
-#include "pe32_los_projectile.hpp"
+#include "pe32_ballistic_solver.hpp"
+#include "pe32_los_raycast.hpp"
 #include "pe32_los_projectile_internal.hpp"
 
 #include <algorithm>

@@ -1,7 +1,8 @@
 #pragma once
 #include "strategic_ai.hpp"
 #include "spell_catalog.hpp"
-#include "../../game/simulation/pe32_los_projectile.hpp"
+#include "../../game/simulation/pe32_blast_wave.hpp"
+#include "../../game/simulation/pe32_spatial_types.hpp"
 #include "../../game/simulation/pe32_spell_ai_scoring.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_planner.hpp"

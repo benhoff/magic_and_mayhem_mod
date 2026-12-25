@@ -1,6 +1,6 @@
 #pragma once
 #include "wizards_internal.hpp"
-#include "../../game/simulation/pe32_los_projectile.hpp"
+#include "../../game/simulation/pe32_ballistic_solver.hpp"
 #include <algorithm>
 #include <array>
 #include <cstdint>

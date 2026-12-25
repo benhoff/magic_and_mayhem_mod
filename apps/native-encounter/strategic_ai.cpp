@@ -1,4 +1,5 @@
 #include "strategic_ai_internal.hpp"
+#include "../../game/simulation/pe32_spatial_types.hpp"
 #include "../../reconstruction/creature-ai/owner_task_lifecycle.hpp"
 #include "../../reconstruction/creature-ai/regional_danger.hpp"
 #include "../../reconstruction/pathfinding/route_line.hpp"

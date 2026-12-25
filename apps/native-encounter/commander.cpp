@@ -1,6 +1,6 @@
 #include "commander.hpp"
 #include "../command-session/native_geometry.hpp"
-#include "../../game/simulation/pe32_los_projectile.hpp"
+#include "../../game/simulation/pe32_terrain_placement_intel.hpp"
 #include <algorithm>
 #include <tuple>
 

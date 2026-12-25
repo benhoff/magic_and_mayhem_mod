@@ -1,4 +1,5 @@
 #include "runtime.hpp"
+#include "../../game/simulation/pe32_observation_intel.hpp"
 #include "native_owner_planner.hpp"
 #include "native_wizards.hpp"
 #include <cstring>

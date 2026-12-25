@@ -1,4 +1,8 @@
 #include "spell_catalog_internal.hpp"
+#include "../../game/simulation/pe32_blast_wave.hpp"
+#include "../../game/simulation/pe32_kinematics_pushback.hpp"
+#include "../../game/simulation/pe32_spell_mechanics.hpp"
+#include "../../game/simulation/pe32_spell_parity.hpp"
 #include "../command-session/native_owner_sources.hpp"
 #include "../../reconstruction/rendering/creature_footprint.hpp"
 #include <algorithm>

@@ -1,6 +1,5 @@
 #include "campaign_mission_internal.hpp"
-#include "../../game/simulation/pe32_los_projectile.hpp"
-#include "../../game/simulation/pe32_spell_handlers.hpp"
+#include "../../game/simulation/pe32_ballistic_solver.hpp"
 #include "../../reconstruction/rendering/effect_motion_initializer.hpp"
 #include "../../reconstruction/rendering/effect_placement.hpp"
 #include "../../reconstruction/rendering/effect_trajectory_initializer.hpp"

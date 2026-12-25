@@ -1,4 +1,5 @@
 #include "native_owner_visibility.hpp"
+#include "../../game/simulation/pe32_observation_intel.hpp"
 #include "native_wizard_state.hpp"
 #include <algorithm>
 #include <cstdlib>

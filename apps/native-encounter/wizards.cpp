@@ -1,7 +1,7 @@
 #include "wizards_internal.hpp"
 #include "spell_catalog.hpp"
 #include "strategic_ai.hpp"
-#include "../../game/simulation/pe32_los_projectile.hpp"
+#include "../../game/simulation/pe32_spatial_types.hpp"
 #include "../../reconstruction/creature-ai/wizard_spell_control.hpp"
 #include "../command-session/native_owner_sources.hpp"
 #include "../command-session/native_wizards.hpp"

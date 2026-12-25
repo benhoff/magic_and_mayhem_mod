@@ -1,4 +1,5 @@
 #include "native_regional_graph.hpp"
+#include "../../game/simulation/pe32_blast_wave.hpp"
 #include "native_owner_sources.hpp"
 #include "native_owner_visibility.hpp"
 #include "../../game/simulation/pe32_pathfinding_scheduler.hpp"

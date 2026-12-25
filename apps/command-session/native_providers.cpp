@@ -1,5 +1,5 @@
 #include "native_facing.hpp"
-#include "../../game/simulation/pe32_los_projectile.hpp"
+#include "../../game/simulation/pe32_terrain_placement_intel.hpp"
 #include "../../game/simulation/pe32_world_tick.hpp"
 #include "native_owner_visibility.hpp"
 #include "native_owner_planner.hpp"

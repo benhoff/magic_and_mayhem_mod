@@ -2,7 +2,6 @@
 #include "encounter.hpp"
 #include "spell_catalog.hpp"
 #include "wizards.hpp"
-#include "../../game/simulation/pe32_los_projectile.hpp"
 #include "../../reconstruction/combat/health.hpp"
 #include "../../reconstruction/creature-ai/owner_conversion.hpp"
 #include <algorithm>

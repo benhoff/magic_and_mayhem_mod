@@ -1,7 +1,5 @@
 #include "combat_internal.hpp"
 #include "../../game/simulation/pe32_gameplay_rules.hpp"
-#include "../../game/simulation/pe32_los_projectile.hpp"
-#include "../../game/simulation/pe32_spell_handlers.hpp"
 #include "../command-session/native_facing.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_sources.hpp"

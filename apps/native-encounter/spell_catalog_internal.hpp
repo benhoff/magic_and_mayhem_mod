@@ -1,8 +1,8 @@
 #pragma once
 #include "spell_catalog.hpp"
 #include "species.hpp"
-#include "../../game/simulation/pe32_los_projectile.hpp"
-#include "../../game/simulation/pe32_spell_handlers.hpp"
+#include "../../game/simulation/pe32_los_raycast.hpp"
+#include "../../game/simulation/pe32_spell_cast_rules.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_wizard_state.hpp"
 #include <algorithm>

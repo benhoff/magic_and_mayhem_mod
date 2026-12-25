@@ -1,4 +1,8 @@
 #include "spell_catalog_internal.hpp"
+#include "../../game/simulation/pe32_ballistic_solver.hpp"
+#include "../../game/simulation/pe32_los_raycast.hpp"
+#include "../../game/simulation/pe32_spell_cast_rules.hpp"
+#include "../../game/simulation/pe32_spell_parity.hpp"
 #include "../../reconstruction/rendering/creature_footprint.hpp"
 #include "../command-session/native_owner_sources.hpp"
 #include <algorithm>

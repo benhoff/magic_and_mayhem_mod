@@ -1,4 +1,8 @@
 #include "spell_catalog_internal.hpp"
+#include "../../game/simulation/pe32_ballistic_solver.hpp"
+#include "../../game/simulation/pe32_spell_cast_rules.hpp"
+#include "../../game/simulation/pe32_spell_hazards.hpp"
+#include "../../game/simulation/pe32_terrain_placement_intel.hpp"
 #include "../../reconstruction/animation/controller.hpp"
 #include "../../reconstruction/rendering/creature_footprint.hpp"
 #include "../../reconstruction/rendering/effect_motion_initializer.hpp"

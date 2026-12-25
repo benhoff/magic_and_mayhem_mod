@@ -1,5 +1,5 @@
 #include "native_geometry.hpp"
-#include "../../game/simulation/pe32_los_projectile.hpp"
+#include "../../game/simulation/pe32_terrain_placement_intel.hpp"
 #include "../../reconstruction/pathfinding/route_footprint_height.hpp"
 #include "../../reconstruction/pathfinding/route_world.hpp"
 #include "../../reconstruction/pathfinding/route_boundary.hpp"

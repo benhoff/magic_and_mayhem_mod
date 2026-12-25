@@ -1,7 +1,7 @@
 #include "wizards_internal.hpp"
 #include "spell_catalog.hpp"
 #include "../../game/simulation/pe32_doors_traps_ai.hpp"
-#include "../../game/simulation/pe32_los_projectile.hpp"
+#include "../../game/simulation/pe32_spatial_types.hpp"
 #include "../command-session/native_facing.hpp"
 #include "../command-session/native_wizards.hpp"
 #include <algorithm>

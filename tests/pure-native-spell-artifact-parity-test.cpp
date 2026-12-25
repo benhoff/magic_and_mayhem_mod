@@ -11,6 +11,7 @@
 #include "../reconstruction/creature-ai/owner_task6_owner.hpp"
 #include "../reconstruction/rendering/actor_ownership.hpp"
 #include "../game/persistence/snapshot.hpp"
+#include "../game/simulation/pe32_los_projectile.hpp"
 #include "../game/simulation/pe32_spell_ai_scoring.hpp"
 #include "../game/simulation/pe32_spell_handlers.hpp"
 #include <algorithm>

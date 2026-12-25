@@ -1,5 +1,5 @@
 #include "encounter_scene.hpp"
-#include "../../game/simulation/pe32_los_projectile.hpp"
+#include "../../game/simulation/pe32_ballistic_solver.hpp"
 #include "../native-encounter/encounter.hpp"
 #include "../../reconstruction/rendering/terrain_camera.hpp"
 #include <algorithm>

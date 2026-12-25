@@ -7,7 +7,7 @@
 #include "../../game/simulation/pe32_gameplay_rules.hpp"
 #include "../../game/simulation/pe32_iso_drowning_speech.hpp"
 #include "../../game/simulation/pe32_progression_rules.hpp"
-#include "../../game/simulation/pe32_spell_handlers.hpp"
+#include "../../game/simulation/pe32_spell_types.hpp"
 #include "../../reconstruction/creature-ai/regional_graph.hpp"
 #include "../../reconstruction/creature-ai/contribution_account.hpp"
 #include "../../reconstruction/rendering/terrain_region.hpp"

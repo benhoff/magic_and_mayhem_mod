@@ -1,4 +1,5 @@
 #include "strategic_ai_internal.hpp"
+#include "../../game/simulation/pe32_terrain_placement_intel.hpp"
 #include <algorithm>
 #include <cmath>
 

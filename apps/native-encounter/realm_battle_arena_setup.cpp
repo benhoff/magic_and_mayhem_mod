@@ -1,7 +1,7 @@
 #include "realm_battle_internal.hpp"
 #include "species.hpp"
 #include "spell_catalog.hpp"
-#include "../../game/simulation/pe32_los_projectile.hpp"
+#include "../../game/simulation/pe32_terrain_placement_intel.hpp"
 #include "../../reconstruction/rendering/effect_animation_selection.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_planner.hpp"

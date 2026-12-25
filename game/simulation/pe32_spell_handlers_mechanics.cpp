@@ -1,3 +1,5 @@
+#include "pe32_spell_mechanics.hpp"
+#include "pe32_spell_cast_rules.hpp"
 #include "pe32_spell_handlers_internal.hpp"
 
 namespace mnm::game {

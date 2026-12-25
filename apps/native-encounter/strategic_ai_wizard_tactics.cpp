@@ -1,4 +1,7 @@
 #include "strategic_ai_internal.hpp"
+#include "../../game/simulation/pe32_ballistic_solver.hpp"
+#include "../../game/simulation/pe32_blast_wave.hpp"
+#include "../../game/simulation/pe32_los_raycast.hpp"
 #include "../../reconstruction/creature-ai/owner_campaign_summon_score.hpp"
 #include "../../reconstruction/creature-ai/regional_danger.hpp"
 #include <algorithm>

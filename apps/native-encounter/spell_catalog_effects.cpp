@@ -1,5 +1,6 @@
 #include "spell_catalog_internal.hpp"
-#include "../../game/simulation/pe32_los_projectile.hpp"
+#include "../../game/simulation/pe32_spell_cast_rules.hpp"
+#include "../../game/simulation/pe32_spell_mechanics.hpp"
 #include "../command-session/native_owner_sources.hpp"
 #include "../../reconstruction/creature-ai/ownership_helpers.hpp"
 #include <algorithm>

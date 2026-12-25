@@ -1,4 +1,5 @@
-#include "pe32_los_projectile.hpp"
+#include "pe32_blast_wave.hpp"
+#include "pe32_kinematics_pushback.hpp"
 #include "pe32_los_projectile_internal.hpp"
 
 #include <algorithm>

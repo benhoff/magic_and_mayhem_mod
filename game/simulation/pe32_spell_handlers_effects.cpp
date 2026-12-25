@@ -1,3 +1,4 @@
+#include "pe32_spell_effects.hpp"
 #include "pe32_spell_handlers_internal.hpp"
 
 namespace mnm::game {

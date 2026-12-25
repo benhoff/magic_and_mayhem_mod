@@ -1,4 +1,6 @@
 #include "combat_internal.hpp"
+#include "../../game/simulation/pe32_kinematics_pushback.hpp"
+#include "../../game/simulation/pe32_terrain_placement_intel.hpp"
 #include "../../reconstruction/combat/autonomy_tables.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_sources.hpp"

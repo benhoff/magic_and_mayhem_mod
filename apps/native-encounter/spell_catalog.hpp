@@ -2,7 +2,6 @@
 #include "../../assets/persistence.hpp"
 #include "../../assets/wizard.hpp"
 #include "../../game/simulation/pe32_doors_traps_ai.hpp"
-#include "../../game/simulation/pe32_los_projectile.hpp"
 #include "../../reconstruction/casting/admission.hpp"
 #include "encounter.hpp"
 #include <array>
@@ -10,6 +9,10 @@
 #include <functional>
 #include <optional>
 #include <vector>
+
+namespace mnm::game {
+struct Pe32BlastWaveGrid;
+} // namespace mnm::game
 
 namespace mnm::encounter {
 

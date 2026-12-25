@@ -1,4 +1,6 @@
 #include "spell_catalog_internal.hpp"
+#include "../../game/simulation/pe32_spell_effects.hpp"
+#include "../../game/simulation/pe32_spell_hazards.hpp"
 #include "../command-session/native_owner_sources.hpp"
 #include <algorithm>
 #include <cmath>

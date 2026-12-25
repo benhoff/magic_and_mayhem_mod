@@ -23,7 +23,7 @@
 #include "../../reconstruction/creature-ai/source_lifecycle.hpp"
 #include "../../reconstruction/creature-ai/source_decision.hpp"
 #include "../../reconstruction/creature-ai/owner_brain_driver.hpp"
-#include "../../game/simulation/pe32_los_projectile.hpp"
+#include "../../game/simulation/pe32_observation_intel.hpp"
 #include "native_wizard_state.hpp"
 namespace mnm::command_session {
 struct NativeAnimationChannel {

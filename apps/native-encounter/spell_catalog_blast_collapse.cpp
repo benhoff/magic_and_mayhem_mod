@@ -1,4 +1,7 @@
 #include "spell_catalog_internal.hpp"
+#include "../../game/simulation/pe32_blast_wave.hpp"
+#include "../../game/simulation/pe32_spell_effects.hpp"
+#include "../../game/simulation/pe32_terrain_placement_intel.hpp"
 #include "../../reconstruction/animation/controller.hpp"
 #include "../../reconstruction/combat/melee.hpp"
 #include "../../reconstruction/rendering/creature_footprint.hpp"

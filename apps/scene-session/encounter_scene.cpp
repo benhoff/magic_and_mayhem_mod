@@ -1,5 +1,4 @@
 #include "encounter_scene_internal.hpp"
-#include "../../game/simulation/pe32_los_projectile.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../native-encounter/encounter.hpp"
 #include "../native-encounter/spell_catalog.hpp"
