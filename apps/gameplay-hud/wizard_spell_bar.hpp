@@ -138,6 +138,7 @@ private:
 
   QMap<unsigned, QPushButton *> spellButtons_;
   std::vector<HudSpellSlot> lastSpells_;
+  std::vector<HudTalismanSlot> lastTalismans_;
   std::vector<QString> lastTalismanKeys_;
   std::optional<unsigned> lastAimingSpellId_;
   qint64 lastWizardIconKey_ = -1;
@@ -146,6 +147,7 @@ private:
   QString manaSourceCompactText_;
   unsigned lastManaPulseBucket_ = ~0u;
   bool compactSpells_ = false;
+  bool compactVitals_ = false;
   bool playing_ = true;
 };
 

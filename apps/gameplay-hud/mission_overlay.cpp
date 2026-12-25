@@ -309,8 +309,18 @@ void MissionOverlay::updateSummaryElision() {
     return;
   const int avail = summaryLabel_->width() - 4;
   if (avail <= 0) {
+    if (isVisible() && width() > 0 && width() < 760) {
+      if (!summaryLabel_->text().isEmpty())
+        summaryLabel_->setText(QString());
+      return;
+    }
     if (summaryLabel_->text() != fullSummaryText_)
       summaryLabel_->setText(fullSummaryText_);
+    return;
+  }
+  if (avail < 20) {
+    if (!summaryLabel_->text().isEmpty())
+      summaryLabel_->setText(QString());
     return;
   }
   const QFontMetrics fm(summaryLabel_->font());

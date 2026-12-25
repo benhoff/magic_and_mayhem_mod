@@ -914,13 +914,14 @@ void restoreSavedActorsRuntimeState(
       if (to == actor.ai.position)
         continue;
       // Only transfer occupancy when Pass 1/2 reserved the source cell rather than
-      // already reserving the moving destination cell.
+      // already reserving the moving destination cell. Note: NativeCreatureGeometry
+      // stores 1-based occupant IDs (actor.ai.slot + 1).
       const std::size_t srcIdx =
           (static_cast<std::size_t>(actor.ai.position.z) * static_cast<std::size_t>(dims.y) +
            static_cast<std::size_t>(actor.ai.position.y)) *
               static_cast<std::size_t>(dims.x) +
           static_cast<std::size_t>(actor.ai.position.x);
-      if (srcIdx >= c.native.cells.size() || c.native.cells[srcIdx].occupant != slot)
+      if (srcIdx >= c.native.cells.size() || c.native.cells[srcIdx].occupant != slot + 1u)
         continue;
       geom.reserve(actor, actor.ai.position, false);
       movingTransfers.emplace_back(slot, to);
@@ -929,23 +930,48 @@ void restoreSavedActorsRuntimeState(
       auto &actor = c.world.creatures[slot];
       const int span = std::max(1, int(actor.width));
       const int h = std::max(1, int(actor.height));
-      bool freeTo = (to.x >= 0 && to.y >= 0 && to.z >= 0 &&
-                     to.x + span <= dims.x && to.y + span <= dims.y &&
-                     to.z + h <= dims.z);
-      for (int dz = 0; freeTo && dz < h; ++dz) {
-        for (int dy = 0; freeTo && dy < span; ++dy) {
-          for (int dx = 0; freeTo && dx < span; ++dx) {
-            const std::size_t idx =
-                (static_cast<std::size_t>(to.z + dz) * static_cast<std::size_t>(dims.y) +
-                 static_cast<std::size_t>(to.y + dy)) *
-                    static_cast<std::size_t>(dims.x) +
-                static_cast<std::size_t>(to.x + dx);
-            if (idx >= c.native.cells.size() || c.native.cells[idx].occupant != 0xffffu)
-              freeTo = false;
+      auto cellFree = [&](cs::model::Cell target) -> bool {
+        if (target.x < 0 || target.y < 0 || target.z < 0 ||
+            target.x + span > dims.x || target.y + span > dims.y ||
+            target.z + h > dims.z)
+          return false;
+        for (int dz = 0; dz < h; ++dz) {
+          for (int dy = 0; dy < span; ++dy) {
+            for (int dx = 0; dx < span; ++dx) {
+              const std::size_t idx =
+                  (static_cast<std::size_t>(target.z + dz) * static_cast<std::size_t>(dims.y) +
+                   static_cast<std::size_t>(target.y + dy)) *
+                      static_cast<std::size_t>(dims.x) +
+                  static_cast<std::size_t>(target.x + dx);
+              if (idx >= c.native.cells.size() || c.native.cells[idx].occupant != 0xffffu)
+                return false;
+            }
+          }
+        }
+        return true;
+      };
+      if (cellFree(to)) {
+        geom.reserve(actor, to, true);
+      } else if (cellFree(actor.ai.position)) {
+        geom.reserve(actor, actor.ai.position, true);
+      } else {
+        bool placed = false;
+        for (int r = 1; !placed && r <= 4; ++r) {
+          for (int dy = -r; !placed && dy <= r; ++dy) {
+            for (int dx = -r; !placed && dx <= r; ++dx) {
+              if (std::abs(dx) != r && std::abs(dy) != r)
+                continue;
+              const cs::model::Cell cand{actor.ai.position.x + dx, actor.ai.position.y + dy,
+                                         actor.ai.position.z};
+              if (cellFree(cand)) {
+                actor.ai.position = cand;
+                geom.reserve(actor, cand, true);
+                placed = true;
+              }
+            }
           }
         }
       }
-      geom.reserve(actor, freeTo ? to : actor.ai.position, true);
     }
   }
 }

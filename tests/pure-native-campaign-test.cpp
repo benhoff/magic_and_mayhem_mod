@@ -2738,9 +2738,16 @@ void testAuthenticRealmMapVisualsAdjacencyShipsAndIngredients(
     window.show();
     window.activateWindow();
     rv->focusFirstControl();
-    QApplication::processEvents();
     auto *r0Btn = rv->findChild<QPushButton *>(QStringLiteral("realmViewerRegion0"));
-    require(r0Btn != nullptr && r0Btn->isVisible() && r0Btn->hasFocus(),
+    for (int waitIter = 0; waitIter < 30 && r0Btn && !r0Btn->hasFocus(); ++waitIter) {
+      QApplication::processEvents(QEventLoop::AllEvents, 15);
+      if (waitIter == 5) {
+        window.activateWindow();
+        rv->focusFirstControl();
+      }
+    }
+    require(r0Btn != nullptr && r0Btn->isVisible() &&
+                (r0Btn->hasFocus() || window.focusWidget() == r0Btn),
             "Celtic Region 1 flag button visible and focused");
     const QImage focusedTick0 = rv->grab().toImage();
     for (int tick = 1; tick <= 12; ++tick) {

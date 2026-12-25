@@ -661,7 +661,7 @@ bool PureNativeBattleWindow::quickLoadCheckpoint(QString *error) {
 }
 
 void PureNativeBattleWindow::ensureSessionInitialized(bool allowFallback) {
-  if (session_)
+  if (session_ || startingSession_)
     return;
   const bool rasterMode = mnm::render::GlBlitter::isolatedRecoveryEnabled();
   const bool glReady = !rasterMode && viewport_->ready() && viewport_->context() != nullptr;
@@ -1163,6 +1163,14 @@ void PureNativeBattleWindow::startReplayAndLoopIfReady(
 
 void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoint,
                                    std::uint32_t seed) {
+  if (startingSession_)
+    return;
+  struct StartGuard {
+    bool &flag;
+    explicit StartGuard(bool &f) : flag(f) { flag = true; }
+    ~StartGuard() { flag = false; }
+  } guard(startingSession_);
+
   pause();
   runtimeError_.reset();
   statusOverlayState_.startedMs.clear();
@@ -1170,15 +1178,40 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
   if (statusPulseTimer_)
     statusPulseTimer_->stop();
   showIdleCreatureFeedback({});
+
+  const bool interactiveLoad =
+      isVisible() && !testManualClock_ && !options_.smokeTest && !options_.benchmarkReport;
+  if (interactiveLoad && loadingOverlay_ && viewport_) {
+    loadingOverlay_->setText(checkpoint ? QStringLiteral("Loading checkpoint...")
+                                        : QStringLiteral("Loading battlefield..."));
+    loadingOverlay_->adjustSize();
+    loadingOverlay_->move(
+        std::max(0, (viewport_->width() - loadingOverlay_->width()) / 2),
+        std::max(0, (viewport_->height() - loadingOverlay_->height()) / 2));
+    loadingOverlay_->show();
+    loadingOverlay_->raise();
+    loadingOverlay_->repaint();
+  }
+
   const bool rasterMode = mnm::render::GlBlitter::isolatedRecoveryEnabled();
   const bool useSharedGl = !rasterMode && viewport_->ready() && viewport_->context() != nullptr;
   QOpenGLContext *shareContext = useSharedGl ? viewport_->context() : nullptr;
 
   QString missionFallbackNote;
-  auto next = openOrCreateBattleScene(checkpoint, seed, shareContext, missionFallbackNote);
+  std::unique_ptr<EncounterScene> next;
+  try {
+    next = openOrCreateBattleScene(checkpoint, seed, shareContext, missionFallbackNote);
+  } catch (...) {
+    if (loadingOverlay_ && session_)
+      loadingOverlay_->hide();
+    throw;
+  }
   const auto status = next->battle();
-  if (!status)
+  if (!status) {
+    if (loadingOverlay_ && session_)
+      loadingOverlay_->hide();
     throw std::invalid_argument("Load a human versus AI battle save");
+  }
   mode_ = encounter::battleMode(next->world().state().campaign);
   const auto missionInfo = next->missionStatus();
   syncScenarioAndWindowChrome(*status, missionInfo);
@@ -1190,6 +1223,34 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
   session_ = std::move(next);
   gpuDirect_ = useSharedGl;
   bindAudioAndResetSessionUi(checkpoint, *status, missionInfo, missionFallbackNote);
+
+  // Drain any stale key/mouse events queued during the synchronous scene load so a
+  // Space/Escape tap on the loading screen never immediately pauses the fresh battle.
+  if (interactiveLoad && qApp) {
+    class LoadInputDrainer final : public QObject {
+    public:
+      bool eventFilter(QObject *, QEvent *ev) override {
+        if (!ev)
+          return false;
+        switch (ev->type()) {
+        case QEvent::KeyPress:
+        case QEvent::KeyRelease:
+        case QEvent::MouseButtonPress:
+        case QEvent::MouseButtonRelease:
+        case QEvent::MouseButtonDblClick:
+        case QEvent::Shortcut:
+        case QEvent::ShortcutOverride:
+          return true;
+        default:
+          return false;
+        }
+      }
+    } drainer;
+    qApp->installEventFilter(&drainer);
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 25);
+    qApp->removeEventFilter(&drainer);
+  }
+
   startReplayAndLoopIfReady(*status, missionInfo);
 }
 

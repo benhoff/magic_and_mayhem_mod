@@ -50,10 +50,17 @@ PreferencesWidget::PreferencesWidget(QWidget* parent) : QWidget(parent) {
     }
     ok_=new QPushButton("OK",this); ok_->setObjectName("preferencesOk");
     cancel_=new QPushButton("Cancel",this); cancel_->setObjectName("preferencesCancel");
+    const char* checkStyle =
+        "QCheckBox { color: #2b170b; background: transparent; spacing: 6px; }"
+        "QCheckBox::indicator { width: 13px; height: 13px; border: 2px solid #594426; border-radius: 3px; background: #dfd0ae; }"
+        "QCheckBox::indicator:hover { border-color: #8a6c3a; background: #efe2c4; }"
+        "QCheckBox::indicator:checked { background: qradialgradient(cx:0.45, cy:0.45, radius:0.65,"
+        " stop:0 #f5e6c4, stop:0.55 #c8a258, stop:0.75 #3e2313, stop:1 #24130a); border: 2px solid #594426; }"
+        "QCheckBox::indicator:disabled { border-color: #8c7b60; background: #cbbd9f; }";
     creatureTitles_=new QCheckBox("Show creature titles",this);
     creatureTitles_->setObjectName("showCreatureTitles");
     creatureTitles_->setToolTip("Show a small creature-type label after hovering for one second.");
-    creatureTitles_->setStyleSheet("QCheckBox { color: #3e2313; background: transparent; }");
+    creatureTitles_->setStyleSheet(checkStyle);
     creatureTitles_->installEventFilter(this);
     const char* comboStyle =
         "QComboBox { color: #3e2313; background: #dfd0ae; border: 1px solid #ac915a; padding: 1px 6px; }"
@@ -61,7 +68,7 @@ PreferencesWidget::PreferencesWidget(QWidget* parent) : QWidget(parent) {
     fullscreen_=new QCheckBox("Fullscreen",this);
     fullscreen_->setObjectName("preferencesFullscreen");
     fullscreen_->setToolTip("Toggle fullscreen presentation for the pure-native campaign window.");
-    fullscreen_->setStyleSheet("QCheckBox { color: #3e2313; background: transparent; }");
+    fullscreen_->setStyleSheet(checkStyle);
     fullscreen_->installEventFilter(this);
     fullscreen_->hide();
     scalingLabel_=new QLabel("Scaling",this);
@@ -101,19 +108,19 @@ PreferencesWidget::PreferencesWidget(QWidget* parent) : QWidget(parent) {
     edgeScrolling_=new QCheckBox("Edge-scroll camera",this);
     edgeScrolling_->setObjectName("preferencesEdgeScrolling");
     edgeScrolling_->setToolTip("Scroll the battlefield camera smoothly when the cursor reaches viewport edges.");
-    edgeScrolling_->setStyleSheet("QCheckBox { color: #3e2313; background: transparent; }");
+    edgeScrolling_->setStyleSheet(checkStyle);
     edgeScrolling_->installEventFilter(this);
     edgeScrolling_->hide();
     showPerformanceHud_=new QCheckBox("FPS / Frame HUD (F3)",this);
     showPerformanceHud_->setObjectName("preferencesPerformanceHud");
     showPerformanceHud_->setToolTip("Display a lightweight live FPS, frame-time, and 20 Hz simulation tick badge in battle.");
-    showPerformanceHud_->setStyleSheet("QCheckBox { color: #3e2313; background: transparent; }");
+    showPerformanceHud_->setStyleSheet(checkStyle);
     showPerformanceHud_->installEventFilter(this);
     showPerformanceHud_->hide();
     sp1Balance_=new QCheckBox("SP1 (v1.1) Balance",this);
     sp1Balance_->setObjectName("preferencesSp1Balance");
     sp1Balance_->setToolTip("Apply official UK Service Pack 1 (v1.1) spell, creature, and Greek wizard balance tuning to new battles and Grimoire stats.");
-    sp1Balance_->setStyleSheet("QCheckBox { color: #3e2313; background: transparent; }");
+    sp1Balance_->setStyleSheet(checkStyle);
     sp1Balance_->installEventFilter(this);
     sp1Balance_->hide();
     static constexpr const char* kChannelTitles[4]={"UI","Spells","Creatures","Ambient"};
@@ -346,13 +353,12 @@ void PreferencesWidget::arrange() {
     for (int i=0;i<12;++i) { radios_[i]->setGeometry(map(radioRectangles_[i])); radios_[i]->setFont(font); }
     if (nativeOptionsVisible_) {
         // Place native options cleanly in the free parchment band (y=444..528) above OK/Cancel
-        // (y=530..570), keeping Row 1 left of Dialogue Scrolling (x<494, y<=465) so zero
-        // interactive controls overlap or clip labels at 640x480..1920x1080.
+        // (y=530..570), keeping Row 1 well left of Dialogue Scrolling (x<445 vs Slow at x=494)
+        // so zero interactive controls overlap, crowd, or clip labels at 640x480..1920x1080.
         auto compactFont=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Body,scale*0.76);
         auto comboFont=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Body,scale*0.74);
-        creatureTitles_->setGeometry(map(QRect(50,444,178,20))); creatureTitles_->setFont(compactFont);
-        edgeScrolling_->setGeometry(map(QRect(232,444,160,20))); edgeScrolling_->setFont(compactFont);
-        fullscreen_->setGeometry(map(QRect(396,444,96,20))); fullscreen_->setFont(compactFont);
+        creatureTitles_->setGeometry(map(QRect(50,444,192,20))); creatureTitles_->setFont(compactFont);
+        edgeScrolling_->setGeometry(map(QRect(256,444,180,20))); edgeScrolling_->setFont(compactFont);
 
         scalingLabel_->setGeometry(map(QRect(50,468,60,20))); scalingLabel_->setFont(compactFont);
         scaling_->setGeometry(map(QRect(112,468,84,20))); scaling_->setFont(comboFont);
@@ -371,7 +377,8 @@ void PreferencesWidget::arrange() {
         channelLabels_[0]->setGeometry(map(QRect(580,491,24,16))); channelLabels_[0]->setFont(compactFont);
         channelSliders_[0]->setGeometry(map(QRect(606,491,144,16)));
 
-        showPerformanceHud_->setGeometry(map(QRect(288,510,232,18))); showPerformanceHud_->setFont(compactFont);
+        fullscreen_->setGeometry(map(QRect(128,510,126,18))); fullscreen_->setFont(compactFont);
+        showPerformanceHud_->setGeometry(map(QRect(290,510,234,18))); showPerformanceHud_->setFont(compactFont);
     } else {
         creatureTitles_->setGeometry(map(QRect(100,475,360,30))); creatureTitles_->setFont(font);
     }

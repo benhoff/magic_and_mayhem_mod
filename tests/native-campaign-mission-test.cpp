@@ -6642,6 +6642,83 @@ void testSavedWorldTripleCheckRegressionFixes(const std::filesystem::path &insta
           "restoreSavedWorldObjects must sync objectType==61 Place of Power into strategic.powerPoints");
 
   (void)session.step();
+
+  // (f) Pass-3 moving-creature occupancy transfer must compare 1-based occupant IDs
+  //     (slot + 1u), never 0-based slot index. Regression for forest-post-load-presentation.sav
+  //     where moving creature in slot S stood on a source tile owned by slot S-1 (occupant == S).
+  {
+    auto loaded2 = loadInstalledCampaignMission(installRoot, opts);
+    auto session2 = loaded2.start(42u);
+    const auto d2 = session2.continuation().world.dimensions;
+    const auto p0 = session2.continuation().world.creatures[0].ai.position;
+    const mnm::command_session::model::Cell cSrc{std::clamp(p0.x + 2, 2, d2.x - 6), p0.y, p0.z};
+    const mnm::command_session::model::Cell cBlockedDst{cSrc.x + 1, cSrc.y, cSrc.z};
+
+    SavedWorld sw2{};
+    sw2.counter = 10u;
+    sw2.stateSlots = sw.stateSlots;
+    sw2.creatures.push_back(sw.creatures[0]);
+    {
+      SavedWorldCreature blocker{};
+      blocker.creatureId = 10u;
+      blocker.active = true;
+      blocker.speciesId = 1u;
+      blocker.owner = 2;
+      blocker.health = 50;
+      blocker.maxHealth = 50;
+      blocker.tileX = cBlockedDst.x;
+      blocker.tileY = cBlockedDst.y;
+      blocker.tileZ = cBlockedDst.z;
+      blocker.behavior = 1u;
+      blocker.action = 1u;
+      sw2.creatures.push_back(blocker);
+    }
+    {
+      SavedWorldCreature prevSlot{};
+      prevSlot.creatureId = 11u;
+      prevSlot.active = true;
+      prevSlot.speciesId = 1u;
+      prevSlot.owner = 2;
+      prevSlot.health = 50;
+      prevSlot.maxHealth = 50;
+      prevSlot.tileX = cSrc.x;
+      prevSlot.tileY = cSrc.y;
+      prevSlot.tileZ = cSrc.z;
+      prevSlot.behavior = 1u;
+      prevSlot.action = 1u;
+      sw2.creatures.push_back(prevSlot);
+    }
+    {
+      SavedWorldCreature mover{};
+      mover.creatureId = 12u;
+      mover.active = true;
+      mover.speciesId = 1u;
+      mover.owner = 2;
+      mover.health = 50;
+      mover.maxHealth = 50;
+      mover.tileX = cSrc.x;
+      mover.tileY = cSrc.y;
+      mover.tileZ = cSrc.z;
+      mover.behavior = 2u;
+      mover.action = 2u;
+      mover.motion618 = 1u;
+      mover.hasRouteSnapshot = true;
+      mover.routeSnapshot[0] = static_cast<std::uint32_t>(cBlockedDst.x);
+      mover.routeSnapshot[1] = static_cast<std::uint32_t>(cBlockedDst.y);
+      mover.routeSnapshot[2] = static_cast<std::uint32_t>(cBlockedDst.z);
+      mover.routeSnapshot[3] = 0u;
+      mover.routeSnapshot[4] = 1u;
+      mover.routeSnapshot[5] = static_cast<std::uint32_t>(cBlockedDst.x);
+      mover.routeSnapshot[6] = static_cast<std::uint32_t>(cBlockedDst.y);
+      mover.routeSnapshot[7] = static_cast<std::uint32_t>(cBlockedDst.z);
+      mover.routeSnapshot[127] = 10u;
+      sw2.creatures.push_back(mover);
+    }
+    const auto rep2 = session2.applyOriginalSavedWorld(sw2, scamp);
+    require(rep2.restoredCreatures == 3u,
+            "Pass-3 moving-creature occupancy transfer must not conflict on slot-1 occupant");
+    (void)session2.step();
+  }
 }
 
 } // namespace

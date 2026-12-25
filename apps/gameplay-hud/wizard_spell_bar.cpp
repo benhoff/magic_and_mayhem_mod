@@ -536,6 +536,17 @@ void WizardSpellBar::resizeEvent(QResizeEvent *event) {
     if (!lastSpells_.empty())
       syncSpells(lastSpells_, playing_, lastAimingSpellId_);
   }
+  const bool wantCompactVitals = width() > 0 && width() < 620;
+  if (wantCompactVitals != compactVitals_) {
+    compactVitals_ = wantCompactVitals;
+    if (healthBar_)
+      healthBar_->setFixedSize(compactVitals_ ? 24 : 32, 10);
+    if (manaBar_)
+      manaBar_->setFixedSize(compactVitals_ ? 30 : 42, 12);
+    lastTalismanKeys_.clear();
+    if (!lastTalismans_.empty())
+      rebuildTalismans(lastTalismans_);
+  }
 }
 
 void WizardSpellBar::updateManaSourceElision() {
@@ -793,12 +804,14 @@ void WizardSpellBar::applySnapshot(const HudWizardSnapshot &wizard,
 }
 
 void WizardSpellBar::rebuildTalismans(const std::vector<HudTalismanSlot> &talismans) {
+  lastTalismans_ = talismans;
   std::vector<QString> keys;
   keys.reserve(talismans.size());
   for (const auto &t : talismans) {
-    keys.push_back(QStringLiteral("%1|%2|%3|%4")
+    keys.push_back(QStringLiteral("%1|%2|%3|%4|%5")
                        .arg(t.id, t.name, t.ingredientName)
-                       .arg(int(t.alignment)));
+                       .arg(int(t.alignment))
+                       .arg(compactVitals_ ? 1 : 0));
   }
   if (keys == lastTalismanKeys_)
     return;
@@ -814,16 +827,19 @@ void WizardSpellBar::rebuildTalismans(const std::vector<HudTalismanSlot> &talism
   talismanLayout_->addStretch();
   talismanContainer_->setVisible(!talismans.empty());
   for (const auto &t : talismans) {
-    auto *badge = new QLabel(
-        t.ingredientName.isEmpty()
-            ? QStringLiteral("[%1] %2").arg(alignmentTag(t.alignment), t.name)
-            : QStringLiteral("[%1] %2").arg(alignmentTag(t.alignment), t.ingredientName));
+    const QString label = t.ingredientName.isEmpty() ? t.name : t.ingredientName;
+    const QString text = compactVitals_
+                             ? label
+                             : QStringLiteral("[%1] %2").arg(alignmentTag(t.alignment), label);
+    auto *badge = new QLabel(text);
     badge->setObjectName(QStringLiteral("talisman_%1").arg(t.id));
-    badge->setToolTip(QStringLiteral("%1 (%2)").arg(t.name, alignmentTag(t.alignment)));
+    badge->setToolTip(QStringLiteral("[%1] %2").arg(alignmentTag(t.alignment),
+                                                    t.ingredientName.isEmpty() ? t.name : t.ingredientName));
     badge->setStyleSheet(
         QStringLiteral("background:#151d2b; color:%1; border:1px solid %1; "
-                       "border-radius:3px; padding:1px 4px; font-size:10px; font-weight:600;")
-            .arg(alignmentColorHex(t.alignment)));
+                       "border-radius:3px; padding:1px %2px; font-size:10px; font-weight:600;")
+            .arg(alignmentColorHex(t.alignment))
+            .arg(compactVitals_ ? 3 : 4));
     talismanLayout_->addWidget(badge);
   }
 }

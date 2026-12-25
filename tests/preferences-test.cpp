@@ -62,6 +62,15 @@ int main(int argc,char** argv){
    require(sp1Widget.nativeOptions().sp1Balance&&nativeApplied==1&&seenNative.sp1Balance,"OK commits SP1 balance opt-in");
    PreferencesWidget::ControlPolicy locked; locked.canCancel=true; sp1Widget.setControlAvailability(locked);
    require(!sp1Check->isEnabled(),"SP1 balance disabled when OK is unavailable");
+   // Verify native checkboxes have explicit parchment indicator styling and Fullscreen does not
+   // crowd Dialogue Scrolling 'Slow' (x=500, y=440..465 in 800x600 layout).
+   sp1Widget.resize(800,600);
+   auto* fsCheck=sp1Widget.findChild<QCheckBox*>("preferencesFullscreen");
+   auto* edgeCheck=sp1Widget.findChild<QCheckBox*>("preferencesEdgeScrolling");
+   require(fsCheck && edgeCheck && fsCheck->styleSheet().contains("QCheckBox::indicator"),
+           "Preferences checkboxes must carry high-contrast indicator styling");
+   require(fsCheck->geometry().top() >= 500 && edgeCheck->geometry().right() <= 450,
+           "Fullscreen checkbox must sit on bottom row leaving wide margin left of Dialogue Slow");
   }
   require(QDir().mkpath(root+"/CFG")&&QDir().mkpath(root+"/Interface/BattleOptionsScreen/800x600"),"directories");
   QByteArray strings("[STRINGS]\n");for(int i=0;i<40;++i)strings+=QString("STR_%1=Fixture %2\n").arg(i,2,10,QLatin1Char('0')).arg(i).toLatin1();write(root+"/CFG/interface screens text.cfg",strings);

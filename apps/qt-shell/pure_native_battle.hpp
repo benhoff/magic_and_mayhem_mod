@@ -386,6 +386,7 @@ private:
   std::uint64_t frameNonce_ = 1;
   bool gpuDirect_ = false;
   bool pendingHudWidgetApply_ = false;
+  bool startingSession_ = false;
   int initAttempts_ = 0;
 
   GlViewport *viewport_ = nullptr;

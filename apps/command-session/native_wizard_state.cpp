@@ -549,11 +549,14 @@ void validateNativeWizardConfiguration(const Continuation &c, const Continuation
            x.movementKind <= 3, "dynamic non-summon pool slot bounds");
     } else {
       // Subversion (spell 54) may legally transfer creature ownership between owners,
-      // and PE32 Lord (+50%) / King (+100%) rank promotion raises creature maximumHealth.
-      const bool ownerMutable = !b.spellMeta.empty() && x.ai.kind == 1;
-      const bool maxHpPromotable = ownerMutable && y.ai.maximumHealth > 0u &&
+      // original .sav battle resume may bind a non-player wizard controller slot (i > 0)
+      // to a saved rival army owner, and PE32 Lord/King promotion or scripted InitialHealth /
+      // campaign wizard upgrades may raise maximumHealth above initial defaults.
+      const bool ownerMutable =
+          !b.spellMeta.empty() && (x.ai.kind == 1 || (x.ai.kind == 0 && i > 0u));
+      const bool maxHpPromotable = !b.spellMeta.empty() && y.ai.maximumHealth > 0u &&
                                    x.ai.maximumHealth >= y.ai.maximumHealth &&
-                                   x.ai.maximumHealth <= y.ai.maximumHealth * 2u;
+                                   x.ai.maximumHealth <= 100000u;
       need(x.ai.type==y.ai.type && x.ai.kind==y.ai.kind &&
            (ownerMutable ? (x.ai.owner >= 0 && x.ai.owner < 8) : (x.ai.owner == y.ai.owner)) &&
            (x.ai.maximumHealth==y.ai.maximumHealth || maxHpPromotable) &&
