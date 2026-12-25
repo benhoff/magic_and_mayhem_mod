@@ -7943,6 +7943,61 @@ void testFuzzFrontierPe32Parity(const std::filesystem::path &install) {
             "FuzzFrontier: Guardian Totem cooldown reload must be pulseInterval - 1 (0x00490edf)");
   }
 
+  // 5b. SPELL_70 Guardian Totem 3D pillar warmup clears cell.links & 0x0080u (empty-cell skip bit)
+  //     on stamped Terrain.ttd slices [0x159..0x15f] so terrain traversal renders the 3D pillar.
+  {
+    auto live = encounter::createLive(prof, 16041);
+    const auto wPos = live.continuation().world.creatures.at(0).ai.position;
+    const auto dims = live.continuation().world.dimensions;
+    const m::Cell aim{std::min(dims.x - 2, wPos.x + 2), wPos.y, wPos.z};
+    const int expectedSlices = std::min(7, std::max(0, dims.z - aim.z));
+    live.mutate([&](cs::Continuation &c) {
+      for (int dz = 0; dz < expectedSlices; ++dz) {
+        const std::size_t idx =
+            (std::size_t(aim.z + dz) * std::size_t(dims.y) + std::size_t(aim.y)) *
+                std::size_t(dims.x) +
+            std::size_t(aim.x);
+        c.native.cells[idx].kind = 0u;
+        c.native.cells[idx].links = 0x0080u;
+      }
+      auto &ef = c.native.wizards->effects.at(2);
+      ef = {};
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 70u;
+      ef.placement.parameters[0] = 0u; // run warmup from slice 0
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::totem;
+      ex.owner = 0u;
+      ex.source = 0u;
+      ex.aim = aim;
+      ex.origin = aim;
+      ex.radius = 12u;
+      ex.damage = 24;
+      ex.pulseInterval = 100u;
+      ex.pulseCounter = 0u;
+      ex.remainingTicks = 200u;
+      ef.extended = std::move(ex);
+    });
+    for (int t = 0; t < expectedSlices + 2; ++t)
+      live.step();
+    const auto &c = live.continuation();
+    int visibleSlices = 0;
+    for (int dz = 0; dz < expectedSlices; ++dz) {
+      const std::size_t idx =
+          (std::size_t(aim.z + dz) * std::size_t(dims.y) + std::size_t(aim.y)) *
+              std::size_t(dims.x) +
+          std::size_t(aim.x);
+      if (c.native.cells[idx].kind >= 0x159u && c.native.cells[idx].kind <= 0x15fu) {
+        require((c.native.cells[idx].links & 0x0080u) == 0u,
+                "FuzzFrontier: stamped totem pillar slice must clear cell.links 0x0080 skip bit");
+        ++visibleSlices;
+      }
+    }
+    require(visibleSlices == expectedSlices && visibleSlices > 0,
+            "FuzzFrontier: Guardian Totem must stamp visible 3D pillar slices [0x159..0x15f]");
+  }
+
   // 6. SPELL_41 Cure on undead ally (0x0057b710) & SPELL_42 ET 11 long-range cast:
   //    accepted under originalRules (deducting mana and launching ET 11), while
   //    non-originalRules retains the undead Cure guard.

@@ -53,6 +53,7 @@ class VisualSceneSpec:
     min_restored_wizards: int = 1
     min_restored_doors: int = 0
     min_restored_portals: int = 0
+    player_wzd: str | None = None
 
 
 SCENE_SPECS: tuple[VisualSceneSpec, ...] = (
@@ -156,6 +157,286 @@ SCENE_SPECS: tuple[VisualSceneSpec, ...] = (
         tag_labels={
             1: "t10_medieval_start",
             2: "t40_ironskin74_totem69_mist77",
+        },
+    ),
+    # --- Sweep 1..12: Full Spell, PrintFX, 23-Species & Multi-Biome Visual Diff Sweep ---
+    VisualSceneSpec(
+        name="sweep1_zones_hazards",
+        title="Sweep 1 — Celtic 2 Plains (GooeyBlob33/TangleVine35/Bury38/Pestilence65/Tornado75)",
+        realm="Celtic",
+        region_id=2,
+        difficulty=0,
+        seed=18,
+        stop_tick=64,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        command_script="\n".join([
+            "reseed 1 18",
+            "capture 10 1",
+            "cast 12 33 0 -1 -1 -1 -1 -1 -3 0",
+            "cast 16 35 0 -1 -1 -1 -1 -1 3 0",
+            "cast 20 38 0 -1 -1 -1 -1 -1 0 3",
+            "capture 28 2",
+            "cast 32 65 0 -1 -1 -1 -1 -1 -2 2",
+            "cast 38 75 0 -1 -1 -1 -1 -1 2 -2",
+            "capture 56 3",
+        ]) + "\n",
+        tag_labels={
+            1: "t10_plains_greenhenge_start",
+            2: "t28_gooey33_vine35_bury38",
+            3: "t56_pestilence65_tornado75",
+        },
+    ),
+    VisualSceneSpec(
+        name="sweep2_totems_and_luts",
+        title="Sweep 2 — Celtic 2 Plains (Guardian70/Fear91/Lorelei92 + Invis85/Levitate80/Bow78/Haste82)",
+        realm="Celtic",
+        region_id=2,
+        difficulty=0,
+        seed=18,
+        stop_tick=74,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        command_script="\n".join([
+            "reseed 1 18",
+            "cast 10 70 0 -1 -1 -1 -1 -1 -2 0",
+            "cast 14 91 0 -1 -1 -1 -1 -1 2 0",
+            "cast 18 92 0 -1 -1 -1 -1 -1 0 2",
+            "capture 30 1",
+            "cast_owner 32 85 0 1",
+            "cast_owner 36 80 0 1",
+            "capture 48 2",
+            "cast_owner 50 78 0 1",
+            "cast_owner 54 82 0 1",
+            "cast_owner 58 42 0 1",
+            "cast_owner 60 41 0 1",
+            "capture 68 3",
+        ]) + "\n",
+        tag_labels={
+            1: "t30_guardian70_fear91_lorelei92",
+            2: "t48_invis85_levitate80",
+            3: "t68_bow78_haste82_bloodlust42_cure41",
+        },
+    ),
+    VisualSceneSpec(
+        name="sweep3_debuffs_lightning_greek",
+        title="Sweep 3 — Greek 2 Thessaly (Illusion86/Excalibur83/Gorgon46 + Judgement81/Storm88/Lightning72/Chain87)",
+        realm="Greek",
+        region_id=2,
+        difficulty=0,
+        seed=18,
+        stop_tick=72,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        command_script="\n".join([
+            "reseed 1 18",
+            "cast_owner 10 86 0 1",
+            "cast_owner 16 83 0 1",
+            "cast 22 46 0 -2 -1 -1 -1 -1 0 0",
+            "capture 32 1",
+            "cast 34 81 0 -1 -1 -1 -1 -1 0 -3",
+            "cast 38 88 0 -1 -1 -1 -1 -1 3 1",
+            "cast 44 72 0 -2 -1 -1 -1 -1 0 0",
+            "cast 50 87 0 -2 -1 -1 -1 -1 0 0",
+            "cast 54 62 0 -1 -1 -1 -1 -1 3 -1",
+            "cast 58 71 0 -1 -1 -1 -1 -1 -3 1",
+            "capture 64 2",
+        ]) + "\n",
+        tag_labels={
+            1: "t32_illusion86_excalibur83_gorgon46",
+            2: "t64_judge81_storm88_bolt72_chain87_arcfb62",
+        },
+    ),
+    VisualSceneSpec(
+        name="sweep4_creatures_batch1",
+        title="Sweep 4 — Celtic 2 Species 2..7 (Centaur/Elf/Griffin/Hero/Phoenix/Unicorn)",
+        realm="Celtic",
+        region_id=2,
+        difficulty=0,
+        seed=18,
+        stop_tick=64,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        command_script="\n".join([
+            "reseed 1 18",
+            "cast 8 2 0 -1 -1 -1 -1 -1 -3 -2",
+            "cast 14 3 0 -1 -1 -1 -1 -1 0 -3",
+            "cast 20 4 0 -1 -1 -1 -1 -1 3 -2",
+            "capture 32 1",
+            "cast 34 5 0 -1 -1 -1 -1 -1 3 1",
+            "cast 40 6 0 -1 -1 -1 -1 -1 0 3",
+            "cast 46 7 0 -1 -1 -1 -1 -1 -3 2",
+            "capture 58 2",
+        ]) + "\n",
+        tag_labels={
+            1: "t32_centaur2_elf3_griffin4",
+            2: "t58_hero5_phoenix6_unicorn7",
+        },
+    ),
+    VisualSceneSpec(
+        name="sweep5_creatures_batch2",
+        title="Sweep 5 — Celtic 2 Species 8..13 (BlackDog/Manticore/Redcap/Skeleton/Vampire/Wraith)",
+        realm="Celtic",
+        region_id=2,
+        difficulty=0,
+        seed=18,
+        stop_tick=64,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        command_script="\n".join([
+            "reseed 1 18",
+            "cast 8 8 0 -1 -1 -1 -1 -1 -3 -2",
+            "cast 14 9 0 -1 -1 -1 -1 -1 0 -3",
+            "cast 20 10 0 -1 -1 -1 -1 -1 3 -2",
+            "capture 32 1",
+            "cast 34 11 0 -1 -1 -1 -1 -1 3 1",
+            "cast 40 12 0 -1 -1 -1 -1 -1 0 3",
+            "cast 46 13 0 -1 -1 -1 -1 -1 -3 2",
+            "capture 58 2",
+        ]) + "\n",
+        tag_labels={
+            1: "t32_dog8_manticore9_redcap10",
+            2: "t58_skel11_vamp12_wraith13",
+        },
+    ),
+    VisualSceneSpec(
+        name="sweep6_creatures_batch3",
+        title="Sweep 6 — Celtic 2 Species 14..18 (Zombie/Bat/Basilisk/Crocodile/Dragon)",
+        realm="Celtic",
+        region_id=2,
+        difficulty=0,
+        seed=18,
+        stop_tick=58,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        command_script="\n".join([
+            "reseed 1 18",
+            "cast 8 14 0 -1 -1 -1 -1 -1 -3 -2",
+            "cast 14 15 0 -1 -1 -1 -1 -1 0 -3",
+            "cast 20 16 0 -1 -1 -1 -1 -1 3 -2",
+            "capture 32 1",
+            "cast 34 17 0 -1 -1 -1 -1 -1 3 2",
+            "cast 40 18 0 -1 -1 -1 -1 -1 -2 3",
+            "capture 52 2",
+        ]) + "\n",
+        tag_labels={
+            1: "t32_zombie14_bat15_basilisk16",
+            2: "t52_croc17_dragon18",
+        },
+    ),
+    VisualSceneSpec(
+        name="sweep7_creatures_batch4_water",
+        title="Sweep 7 — Greek 8 Colchis (Water + Faun19/Law20/Troll21/Eye22/Chaos23/Brownie1)",
+        realm="Greek",
+        region_id=8,
+        difficulty=0,
+        seed=18,
+        stop_tick=64,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        command_script="\n".join([
+            "reseed 1 18",
+            "cast 8 19 0 -1 -1 -1 -1 -1 -3 -2",
+            "cast 14 20 0 -1 -1 -1 -1 -1 0 -3",
+            "cast 20 21 0 -1 -1 -1 -1 -1 3 -2",
+            "capture 32 1",
+            "cast 34 22 0 -1 -1 -1 -1 -1 3 1",
+            "cast 40 23 0 -1 -1 -1 -1 -1 0 3",
+            "cast 46 1 0 -1 -1 -1 -1 -1 -3 2",
+            "capture 58 2",
+        ]) + "\n",
+        tag_labels={
+            1: "t32_faun19_law20_troll21",
+            2: "t58_eye22_chaos23_brownie1",
+        },
+    ),
+    VisualSceneSpec(
+        name="sweep8_styx_underworld",
+        title="Sweep 8 — Greek 6 Styx (Underworld River/Water Palette + Earthbind44/Sloth68/Disenchant43)",
+        realm="Greek",
+        region_id=6,
+        difficulty=0,
+        seed=18,
+        stop_tick=44,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        command_script="\n".join([
+            "reseed 1 18",
+            "capture 10 1",
+            "cast 14 44 0 -2 -1 -1 -1 -1 0 0",
+            "cast 20 68 0 -2 -1 -1 -1 -1 0 0",
+            "cast 26 43 0 -1 -1 -1 -1 -1 2 0",
+            "capture 36 2",
+        ]) + "\n",
+        tag_labels={
+            1: "t10_styx_underworld_start",
+            2: "t36_earthbind44_sloth68_disenchant43",
+        },
+    ),
+    VisualSceneSpec(
+        name="sweep9_swamp_marshes",
+        title="Sweep 9 — Celtic 6 Misty Marshes (Swamp Water/Marsh + Animated Tiles)",
+        realm="Celtic",
+        region_id=6,
+        difficulty=0,
+        seed=18,
+        stop_tick=34,
+        command_script="\n".join([
+            "reseed 1 18",
+            "capture 10 1",
+            "capture 26 2",
+        ]) + "\n",
+        tag_labels={
+            1: "t10_swamp_marshes_start",
+            2: "t26_swamp_marshes_anim",
+        },
+    ),
+    VisualSceneSpec(
+        name="sweep10_knossos_labyrinth_cut",
+        title="Sweep 10 — Greek 12 Knossos Labyrinth (Indoor Dungeon Walls/Torches/Doors + Lit Cutaway)",
+        realm="Greek",
+        region_id=12,
+        difficulty=0,
+        seed=18,
+        stop_tick=34,
+        command_script="\n".join([
+            "reseed 1 18",
+            "capture 10 1",
+            "cam 16 -1 -1 -1 -1 5",
+            "capture 24 2",
+        ]) + "\n",
+        tag_labels={
+            1: "t10_knossos_labyrinth_full",
+            2: "t24_knossos_labyrinth_cut5",
+        },
+    ),
+    VisualSceneSpec(
+        name="sweep11_camelot_castle",
+        title="Sweep 11 — Medieval 9 Camelot (Castle Walls/Moat Water/Towers + Lit Roof Cutaway)",
+        realm="Medieval",
+        region_id=9,
+        difficulty=0,
+        seed=18,
+        stop_tick=34,
+        command_script="\n".join([
+            "reseed 1 18",
+            "capture 10 1",
+            "cam 16 -1 -1 -1 -1 5",
+            "capture 24 2",
+        ]) + "\n",
+        tag_labels={
+            1: "t10_camelot_castle_full",
+            2: "t24_camelot_castle_cut5",
+        },
+    ),
+    VisualSceneSpec(
+        name="sweep12_tutorial_island",
+        title="Sweep 12 — Celtic 9 Tutorial Island (Coastal Ocean Water=5, Beach, Bridge, Village Huts)",
+        realm="Celtic",
+        region_id=9,
+        difficulty=0,
+        seed=18,
+        stop_tick=30,
+        command_script="\n".join([
+            "reseed 1 18",
+            "capture 10 1",
+            "capture 22 2",
+        ]) + "\n",
+        tag_labels={
+            1: "t10_tutorial_island_coastal_water",
+            2: "t22_tutorial_island_water_anim",
         },
     ),
 )
@@ -724,6 +1005,8 @@ def run_native_captures(
         cmd.append("--disable-weather")
     if disable_fow:
         cmd.append("--disable-fow")
+    if spec.player_wzd:
+        cmd.extend(["--player-wzd", spec.player_wzd])
 
     env = dict(os.environ)
     env.pop("WAYLAND_DISPLAY", None)
@@ -762,7 +1045,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     pool = all_scene_specs("all" if args.scene else args.suite)
-    selected = [s for s in pool if not args.scene or s.name in args.scene]
+    selected = [
+        s for s in pool
+        if not args.scene
+        or any(
+            (tok.endswith("*") and s.name.startswith(tok[:-1])) or s.name == tok
+            for tok in args.scene
+        )
+    ]
     if not selected:
         parser.error(f"No scenes matched {args.scene}; available: {[s.name for s in all_scene_specs('all')]}")
 
@@ -784,6 +1074,7 @@ def main(argv: list[str] | None = None) -> int:
                 realm=spec.realm,
                 region_id=spec.region_id,
                 difficulty=spec.difficulty,
+                player_wzd=spec.player_wzd,
                 prng_seed=spec.seed,
                 stop_tick=spec.stop_tick,
                 timeout_s=spec.timeout_s,
@@ -793,6 +1084,11 @@ def main(argv: list[str] | None = None) -> int:
                 save_out_dir=saves_dir if spec.sav_mode else None,
             )
             wine_captures = trace.get("visualCaptures", [])
+            print(
+                f"[wine] {spec.name} done: captures={len(wine_captures)}/{len(spec.tag_labels)} "
+                f"maxTick={trace.get('maxTick')} rc={trace.get('exitCode')}",
+                flush=True,
+            )
             if not wine_captures:
                 raise RuntimeError(f"[{spec.name}] Wine run produced 0 visual captures")
             wine_meta_path.write_text(json.dumps(wine_captures, indent=2) + "\n", encoding="utf-8")

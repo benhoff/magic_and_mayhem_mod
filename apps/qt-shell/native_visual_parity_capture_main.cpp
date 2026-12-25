@@ -700,7 +700,36 @@ int main(int argc, char **argv) try {
             } else {
               intent.position = {cmd.args[6], cmd.args[7], cmd.args[8]};
             }
-            if (cmd.args[2] >= 0) {
+            if (cmd.args[2] == -2) {
+              // Exact match to oracle_observer.c tgt_slot == -2: dynamically resolve
+              // nearest living non-Hermes enemy to caster.
+              const int casterOwner = c.world.creatures[ah->slot].ai.owner;
+              int bestDist = 0x7fffffff;
+              std::optional<unsigned> bestSlot;
+              for (unsigned s = 0u; s < c.world.creatures.size(); ++s) {
+                const auto &cr = c.world.creatures[s];
+                if (!cr.ai.active || cr.ai.health == 0u || cr.ai.type == 27u)
+                  continue;
+                if (cr.ai.owner == casterOwner)
+                  continue;
+                if (s >= c.generations.size() || c.generations[s] == 0u)
+                  continue;
+                const int dx = std::abs(cr.ai.position.x - srcPos.x);
+                const int dy = std::abs(cr.ai.position.y - srcPos.y);
+                const int d = std::max(dx, dy);
+                if (d < bestDist) {
+                  bestDist = d;
+                  bestSlot = s;
+                }
+              }
+              if (bestSlot) {
+                intent.target = game::Handle{*bestSlot, c.generations[*bestSlot]};
+                const auto &tp = c.world.creatures[*bestSlot].ai.position;
+                intent.position = {tp.x, tp.y, tp.z};
+              } else {
+                intent.position = {srcPos.x + 2, srcPos.y, srcPos.z};
+              }
+            } else if (cmd.args[2] >= 0) {
               intent.target = makeHandle(cmd.args[2]);
             } else if (cmd.args[2] == -2) {
               // Nearest living hostile creature to caster (mirrors MnmOracle -2 shorthand).

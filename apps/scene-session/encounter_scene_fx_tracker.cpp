@@ -708,7 +708,7 @@ void EncounterScene::advancePe32EnvironmentEffects(
       const auto &eff = wiz.effects[ei];
       if (!eff.active || !eff.extended)
         continue;
-      if (eff.spell == 77u || eff.spell == 65u) {
+      if (eff.spell == 77u) {
         const std::uint64_t mistKey =
             (std::uint64_t(ei) << 32u) | std::uint64_t(eff.generation);
         const auto mit = wiz.magicMistColumns.find(mistKey);

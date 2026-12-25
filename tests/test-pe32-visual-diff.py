@@ -132,10 +132,29 @@ def test_midbattle_sav_catalog_and_semantic_checks() -> None:
     assert not res_bad["ok"] and len(res_bad["issues"]) == 5
 
 
+def test_sweep_scene_catalog_and_filter() -> None:
+    sweep_scenes = [s for s in vdiff.SCENE_SPECS if s.name.startswith("sweep")]
+    assert len(sweep_scenes) == 12, f"expected 12 sweep scenes, got {len(sweep_scenes)}"
+    names = [s.name for s in vdiff.SCENE_SPECS]
+    assert len(names) == len(set(names)), "duplicate visual diff scene names"
+    # Verify all 23 summonable creature species (1..23) are covered across the sweep scenes.
+    summoned = set()
+    for sc in sweep_scenes:
+        assert sc.tag_labels, f"scene {sc.name} has no capture tags"
+        for line in sc.command_script.splitlines():
+            parts = line.split()
+            if len(parts) >= 3 and parts[0] == "cast" and parts[2].isdigit():
+                sp = int(parts[2])
+                if 1 <= sp <= 23:
+                    summoned.add(sp)
+    assert summoned == set(range(1, 24)), f"missing creature species in sweep: {set(range(1, 24)) - summoned}"
+
+
 def main() -> int:
     test_identical_frames_with_hud_difference()
     test_localized_hotspot_detection_and_triptych()
     test_midbattle_sav_catalog_and_semantic_checks()
+    test_sweep_scene_catalog_and_filter()
     print("test-pe32-visual-diff: PASS")
     return 0
 

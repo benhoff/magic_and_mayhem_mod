@@ -188,10 +188,12 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
       };
       switch (ex.kind) {
       case command_session::NativeExtendedEffectKind::persistentZone: {
-        // Gooey Blob (33), Tangle Vine (35), Fire (58), Tornado (75), and Magic Mist (77)
-        // render via authentic effectani.cfg sprites in EncounterScene (no flat procedural ring).
-        if (e.spell == 33u || e.spell == 35u || e.spell == 58u || e.spell == 75u ||
-            e.spell == 77u) {
+        // Gooey Blob (33), Tangle Vine (35), Fire (58), Pestilence (65), Sloth (68),
+        // Tornado (75), Terror (76), Magic Mist (77), and Judgement (81) render via
+        // authentic sprites/3D pillars in EncounterScene (no flat procedural ring).
+        if (e.spell == 33u || e.spell == 35u || e.spell == 58u || e.spell == 65u ||
+            e.spell == 68u || e.spell == 75u || e.spell == 76u || e.spell == 77u ||
+            e.spell == 81u) {
           break;
         }
         if (!allowEffectCell(ex.aim.x, ex.aim.y))
@@ -329,10 +331,9 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
         break;
       }
       case command_session::NativeExtendedEffectKind::terrainEdit: {
-        // Bury (38) renders its authentic PE32 3D ANI_51 sparkle curtain in EncounterScene
-        // (0x004a02e0 -> Effect 0x2c/0x2d), and Tangle Seed ET 0x28 renders [ANI_31] directly,
-        // without an artificial yellow ground ring.
-        if (e.spell == 38u ||
+        // Bury (38), Disenchant (43), and Tangle Seed ET 0x28 render via authentic
+        // effectani.cfg sprites without an artificial yellow ground ring.
+        if (e.spell == 38u || e.spell == 43u ||
             (e.placement.active && e.placement.type == 0x28u))
           break;
         if (!allowEffectCell(ex.aim.x, ex.aim.y))
@@ -364,24 +365,8 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
       }
       case command_session::NativeExtendedEffectKind::targetedBuff:
       case command_session::NativeExtendedEffectKind::targetedDebuff: {
-        // Spells bound to authentic effectani.cfg sprites + PrintFX (Disenchant 43, Earthbind 44,
-        // Lure 50, Subversion 54, Sloth 68, Iron Skin 74, Lucifer's Farewell 79, Haste 82)
-        // do not emit synthetic procedural ground ellipses in Chaos.exe.
-        if (e.spell == 43u || e.spell == 44u || e.spell == 50u || e.spell == 54u ||
-            e.spell == 68u || e.spell == 74u || e.spell == 79u || e.spell == 82u) {
-          break;
-        }
-        if (!allowEffectCell(ex.aim.x, ex.aim.y))
-          break;
-        const auto [cx, cy] = projectCell(ex.aim);
-        if (!pointNearViewport(cx, cy, viewport, 96.0f))
-          break;
-        const bool isBuff = ex.kind == command_session::NativeExtendedEffectKind::targetedBuff;
-        const render::Rgb8 tint = isBuff ? render::Rgb8{124, 198, 255}
-                                         : render::Rgb8{224, 112, 255};
-        const float pulse = static_cast<float>(tick & 7u) / 7.0f;
-        frame.groundRings.push_back(
-            render::makeCastWindupRing(cx, cy, 24.0f, 12.0f, 0.5f + 0.5f * pulse, tint));
+        // Retail Chaos.exe targeted buffs/debuffs render via authentic effectani.cfg
+        // sprites and PrintFX LUTs (never synthetic procedural ground ellipses).
         break;
       }
       case command_session::NativeExtendedEffectKind::none:
@@ -390,39 +375,8 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
       }
     }
 
-    // 3. Wizard cast-windup auras (player and visible enemy wizards).
-    for (const auto &ctrl : wiz.controllers) {
-      if (!ctrl.pendingCast)
-        continue;
-      if (ctrl.actor >= state.world.creatures.size())
-        continue;
-      const auto &ai = state.world.creatures[ctrl.actor].ai;
-      if (!ai.active || ai.health <= 0)
-        continue;
-      const bool allied = ownerIsAllied(state, ai.owner);
-      if (!allied && state.native.ownerVisibility && !ai.visible[0])
-        continue;
-      if (vis.active && !(allied ? vis.isExplored(ai.position.x, ai.position.y)
-                                 : vis.isLive(ai.position.x, ai.position.y)))
-        continue;
-      const auto [cx, cy] = projectCell(ai.position);
-      if (!pointNearViewport(cx, cy, viewport, 96.0f))
-        continue;
-      const auto &pc = *ctrl.pendingCast;
-      const unsigned total = std::max(1u, pc.totalTicks);
-      const unsigned done = total > pc.remainingTicks ? (total - pc.remainingTicks) : 0u;
-      const float progress = static_cast<float>(done) / static_cast<float>(total);
-      render::Rgb8 aura{255, 224, 134};
-      if (pc.spell < wiz.spellMeta.size()) {
-        const unsigned align = wiz.spellMeta[pc.spell].alignment;
-        if (align == 0u)
-          aura = render::Rgb8{124, 206, 255}; // Law
-        else if (align == 2u)
-          aura = render::Rgb8{255, 112, 128}; // Chaos
-      }
-      frame.groundRings.push_back(
-          render::makeCastWindupRing(cx, cy, 28.0f, 14.0f, progress, aura));
-    }
+    // 3. Wizard cast-windup animations are rendered directly via the wizard's
+    //    cast sprite sequence in Chaos.exe (no synthetic procedural ground ellipse).
   }
 
   // 4. Stage S5 creature ranged projectiles (SPELL_93..100).
@@ -571,10 +525,18 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
     return projectFine(c.x * 32 + 16, c.y * 32 + 16, c.z * 16);
   };
   auto resolveRadius = [&](std::uint32_t effectId, std::int32_t fallbackRadius) -> std::int32_t {
-    if (effectCatalog && !effectCatalog->effects.empty()) {
-      const auto meta = render::resolveEffectRenderMetadata(effectId, *effectCatalog, 16);
-      if (meta.lightRadiusPixels > 0)
-        return std::clamp<std::int32_t>(meta.lightRadiusPixels, 24, 160);
+    if (effectCatalog && !effectCatalog->effects.empty() && effectId > 0u) {
+      const auto it = std::lower_bound(
+          effectCatalog->effects.begin(), effectCatalog->effects.end(), effectId,
+          [](const assets::EffectTypeSpec &a, std::uint32_t id) { return a.id < id; });
+      if (it != effectCatalog->effects.end() && it->id == effectId) {
+        // Exact Chaos.exe effects.cfg: honor LightSourceDiameter == 0 (83 of 89 FXA
+        // entries are non-luminous) instead of inventing synthetic floodlights.
+        if (it->lightSourceDiameter <= 0)
+          return 0;
+        const std::int32_t px = (it->lightSourceDiameter * 16) / 2;
+        return std::clamp<std::int32_t>(px, 24, 160);
+      }
     }
     return fallbackRadius;
   };
@@ -638,8 +600,11 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
           break;
         }
         case command_session::NativeExtendedEffectKind::persistentZone: {
-          // Chaos.exe [FXA_10] Magic Mist (77) has LightSourceDiameter = 0 (no spotlight blob).
-          if (e.spell == 77u)
+          // Non-luminous persistent zones (LightSourceDiameter = 0 in effects.cfg):
+          // Gooey Blob (33), Tangle Vine (35), Pestilence (65), Sloth (68), Tornado (75),
+          // Terror (76), Magic Mist (77), and Judgement (81) do not emit spotlight blobs.
+          if (e.spell == 33u || e.spell == 35u || e.spell == 65u || e.spell == 68u ||
+              e.spell == 75u || e.spell == 76u || e.spell == 77u || e.spell == 81u)
             break;
           if (e.spell == 58u && !ex.trailCells.empty()) {
             const auto [rim, _fill] = hazardColors(e.spell);
@@ -661,6 +626,10 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
           break;
         }
         case command_session::NativeExtendedEffectKind::totem: {
+          // Totem pillars (65/69/70/91/92) have LightSourceDiameter = 0 in Chaos.exe.
+          if (e.spell == 65u || e.spell == 69u || e.spell == 70u || e.spell == 91u ||
+              e.spell == 92u)
+            break;
           if (!allowEffectCell(ex.aim.x, ex.aim.y))
             break;
           const auto [cx, cy] = projectCell(ex.aim);
@@ -669,15 +638,23 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
         }
         case command_session::NativeExtendedEffectKind::targetedBuff:
         case command_session::NativeExtendedEffectKind::targetedDebuff: {
-          if (!allowEffectCell(ex.aim.x, ex.aim.y))
+          // Only emit a point light when effects.cfg explicitly declares LightSourceDiameter > 0.
+          if (fxaId == 0u)
+            break;
+          const std::int32_t rad = resolveRadius(fxaId, 0);
+          if (rad <= 0 || !allowEffectCell(ex.aim.x, ex.aim.y))
             break;
           const auto [cx, cy] = projectCell(ex.aim);
           const bool isBuff = ex.kind == command_session::NativeExtendedEffectKind::targetedBuff;
-          pushLight(cx, cy, resolveRadius(fxaId, 44),
+          pushLight(cx, cy, rad,
                     isBuff ? render::Rgb8{120, 200, 255} : render::Rgb8{220, 112, 255}, 64u);
           break;
         }
         case command_session::NativeExtendedEffectKind::terrainEdit: {
+          // Bury (38), Disenchant (43), and Tangle Seed ET 0x28 have LightSourceDiameter = 0.
+          if (e.spell == 38u || e.spell == 43u ||
+              (e.placement.active && e.placement.type == 0x28u))
+            break;
           if (!allowEffectCell(ex.aim.x, ex.aim.y))
             break;
           const auto [cx, cy] = projectCell(ex.aim);
@@ -704,30 +681,7 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
       }
     }
 
-    // 2. Active cast-windup wizard aura lights.
-    for (const auto &ctrl : wiz.controllers) {
-      if (!ctrl.pendingCast || ctrl.actor >= state.world.creatures.size())
-        continue;
-      const auto &ai = state.world.creatures[ctrl.actor].ai;
-      if (!ai.active || ai.health <= 0)
-        continue;
-      const bool allied = ownerIsAllied(state, ai.owner);
-      if (!allied && state.native.ownerVisibility && !ai.visible[0])
-        continue;
-      if (vis.active && !(allied ? vis.isExplored(ai.position.x, ai.position.y)
-                                 : vis.isLive(ai.position.x, ai.position.y)))
-        continue;
-      const auto [cx, cy] = projectCell(ai.position);
-      render::Rgb8 aura{255, 220, 128};
-      if (ctrl.pendingCast->spell < wiz.spellMeta.size()) {
-        const unsigned align = wiz.spellMeta[ctrl.pendingCast->spell].alignment;
-        if (align == 0u)
-          aura = render::Rgb8{118, 202, 255};
-        else if (align == 2u)
-          aura = render::Rgb8{255, 108, 126};
-      }
-      pushLight(cx, cy - 12, 46, aura, 62u);
-    }
+    // 2. Wizard cast-windup does not emit a synthetic 2D spotlight blob in Chaos.exe.
   }
 
   // 3. Observation points, portals ([FXA_62]/[FXA_65]/[FXA_78]), and Place of Power

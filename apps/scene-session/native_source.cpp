@@ -316,12 +316,6 @@ void applyCreatureStatusPrintFx(const command_session::Continuation &c,
     step.pass2 = assets::SpritePrintType::shimmer2;
     step.shadow = assets::SpritePrintType::shadow;
     main.printFxStep = step;
-  } else if (execution.valueScale8ed > 0) {
-    assets::PrintFxStep step;
-    step.pass1 = assets::SpritePrintType::normal;
-    step.pass2 = assets::SpritePrintType::outlineGold;
-    step.shadow = assets::SpritePrintType::shadow;
-    main.printFxStep = step;
   } else if (hasMaint && c.maintenance[slot].status8d5 > 0) {
     assets::PrintFxStep step;
     step.pass1 = assets::SpritePrintType::normal;
@@ -893,6 +887,158 @@ void appendClassicWizardEffectEntity(const command_session::Continuation &c,
   result.entities.push_back(std::move(entity));
 }
 
+void appendMultiCellHazardEntities(const command_session::Continuation &c,
+                                   const NativeSceneSourceBindings &b, unsigned effectIndex,
+                                   const command_session::NativeWizardEffect &effect,
+                                   SceneSourceSnapshot &result) {
+  // Multi-cell spreading hazards: Gooey Blob (33 -> ANI_41/42/43) and
+  // Tangle Vine (35 -> ANI_63) render on every cell in ex.trailCells.
+  const auto dimensions = c.world.dimensions;
+  const auto &ex = *effect.extended;
+  const unsigned phase = resolveExtendedEffectPhase(effect);
+  auto visIt = b.extendedSpellVisuals.find(effect.spell | (phase << 16));
+  if (visIt == b.extendedSpellVisuals.end() && phase != 0u)
+    visIt = b.extendedSpellVisuals.find(effect.spell);
+  if (visIt == b.extendedSpellVisuals.end())
+    return;
+  const auto &vis = visIt->second;
+  if (vis.resource.name.empty() || vis.cycleStates.empty())
+    return;
+
+  std::vector<model::Cell> cells;
+  if (!ex.trailCells.empty())
+    cells = ex.trailCells;
+  else
+    cells.push_back(ex.aim);
+
+  const std::uint32_t gen = effect.generation ? effect.generation : 1u;
+  const int spanFx = dimensions.x * 32;
+  const int spanFy = dimensions.y * 32;
+  const int maxFz = std::max(0, dimensions.z * 16 - 1);
+  const std::uint8_t minVis = isAlliedToLocalOwner(c, ex.owner) ? 1u : 2u;
+  for (std::size_t ci = 0u; ci < cells.size(); ++ci) {
+    const auto &hc = cells[ci];
+    const int cx = std::clamp(hc.x, 0, std::max(0, dimensions.x - 1));
+    const int cy = std::clamp(hc.y, 0, std::max(0, dimensions.y - 1));
+    const int cz = std::clamp(hc.z, 0, std::max(0, dimensions.z - 1));
+    if (cellVisibilityAt(b, dimensions, cx, cy) < minVis)
+      continue;
+    const int fx = wrapFine(cx * 32 + 16, spanFx);
+    const int fy = wrapFine(cy * 32 + 16, spanFy);
+    const int fz = std::clamp(cz * 16 + vis.liftZ, 0, maxFz);
+    SceneEntitySource entity;
+    entity.identity = {
+        game::Family::missileEffect,
+        ci == 0u ? effectIndex : (20000u + effectIndex * 32u + static_cast<unsigned>(ci)), gen};
+    entity.type = effect.spell;
+    entity.owner = int(ex.owner);
+    entity.requiresLightAdmission = false;
+    entity.projectEffectFromCell = false;
+    entity.cell = {cx, cy, std::clamp(fz / 16, 0, std::max(0, dimensions.z - 1))};
+    entity.fine = {fx, fy, fz};
+    entity.effectDraw = SceneEffectDrawState{vis.printer, vis.lit};
+    SceneLayerSource visual;
+    visual.channel = 3;
+    visual.kind = int(vis.printer);
+    visual.priority = 7;
+    visual.lit = vis.lit;
+    visual.animation.resource = vis.resource;
+    visual.animation.sequence = vis.sequence;
+    visual.animation.continuation =
+        vis.cycleStates[(c.native.tick + effectIndex * 5u + ci * 3u) % vis.cycleStates.size()];
+    entity.layers.push_back(std::move(visual));
+    result.entities.push_back(std::move(entity));
+  }
+}
+
+void appendTornadoFunnelEntities(const command_session::Continuation &c,
+                                 const NativeSceneSourceBindings &b, unsigned effectIndex,
+                                 const command_session::NativeWizardEffect &effect,
+                                 SceneSourceSnapshot &result) {
+  // Exact Chaos.exe 0x00492b40 -> ET 0x14 (ANI_64, EFFECTS4 seqs 2..17, TRANSPARENT50):
+  // 9 vertically stacked spiraling cloud layers, each composed of 4 quadrant arcs
+  // placed at cell offsets 0x005dfe38 = {(-1,-1), (-1,+1), (+1,+1), (+1,-1)} with
+  // sequence table 0x005dfb38..0x005dfce8 rotated by camera view (0..3):
+  //   layers 0..2 -> tier 0 (seqs 2..5), layers 3..4 -> tier 1 (seqs 6..9),
+  //   layers 5..7 -> tier 2 (seqs 10..13), layer 8 -> tier 3 (seqs 14..17).
+  const auto dimensions = c.world.dimensions;
+  const auto &ex = *effect.extended;
+  const int cx = std::clamp(ex.aim.x, 0, std::max(0, dimensions.x - 1));
+  const int cy = std::clamp(ex.aim.y, 0, std::max(0, dimensions.y - 1));
+  const int cz = std::clamp(ex.aim.z, 0, std::max(0, dimensions.z - 1));
+  const std::uint8_t minVis = isAlliedToLocalOwner(c, ex.owner) ? 1u : 2u;
+  if (cellVisibilityAt(b, dimensions, cx, cy) < minVis)
+    return;
+
+  static constexpr std::array<unsigned, 9> kLayerTier{{0u, 0u, 0u, 1u, 1u, 2u, 2u, 2u, 3u}};
+  // Exact quadrant cell offsets matching Effects4.ani sequences 2..17:
+  //   q=0 (+1,+1) -> screen (  0,+32) cancelled by ani (  0,-32) [seqs 6,10,14]
+  //   q=1 (+1,-1) -> screen (+64,  0) cancelled by ani (-64,  0) [seqs 7,11,15]
+  //   q=2 (-1,-1) -> screen (  0,-32) cancelled by ani (  0,+32) [seqs 8,12,16]
+  //   q=3 (-1,+1) -> screen (-64,  0) cancelled by ani (+64,  0) [seqs 9,13,17]
+  // Rotating slot by +camView keeps all 4 quadrants aligned to (0,0) across views 0..3
+  // while preserving exact 4-corner back-to-front isometric Z-sorting around units inside.
+  static constexpr std::array<int, 4> kQuadDx{{1, 1, -1, -1}};
+  static constexpr std::array<int, 4> kQuadDy{{1, -1, -1, 1}};
+  const unsigned camView = result.sourceView & 3u;
+  const std::uint32_t gen = effect.generation ? effect.generation : 1u;
+  const int maxFz = std::max(0, dimensions.z * 16 - 1);
+  auto wrapCell = [](int v, int span) {
+    if (span <= 0)
+      return 0;
+    int r = v % span;
+    return r < 0 ? r + span : r;
+  };
+
+  bool emittedAny = false;
+  for (unsigned layer = 0u; layer < 9u; ++layer) {
+    const unsigned tierBase = kLayerTier[layer] * 4u;
+    // Exact 0x00492ba8..0x00492bb8: Tornado layer counter starts at 1 (cz + 1 .. cz + 9).
+    const int fz = std::clamp((cz + 1 + int(layer)) * 16, 0, maxFz);
+    const int cellZ = std::clamp(fz / 16, 0, std::max(0, dimensions.z - 1));
+    for (unsigned quad = 0u; quad < 4u; ++quad) {
+      const unsigned slot = tierBase + ((quad + camView) & 3u);
+      if (slot >= b.tornadoFunnelVisuals.size() || !b.tornadoFunnelVisuals[slot].has_value())
+        continue;
+      const auto &vis = *b.tornadoFunnelVisuals[slot];
+      if (vis.resource.name.empty() || vis.cycleStates.empty())
+        continue;
+      const int dx = kQuadDx[quad];
+      const int dy = kQuadDy[quad];
+      const int qx = wrapCell(cx + dx, dimensions.x);
+      const int qy = wrapCell(cy + dy, dimensions.y);
+      // Exact 0x00492cf8..0x00492d10 tie-break nudge: dx == +1 -> fx - 1, dy == -1 -> fy + 1.
+      const int fx = qx * 32 + 16 - (dx == 1 ? 1 : 0);
+      const int fy = qy * 32 + 16 + (dy == -1 ? 1 : 0);
+      SceneEntitySource entity;
+      entity.identity = {
+          game::Family::missileEffect,
+          30000u + effectIndex * 40u + layer * 4u + quad, gen};
+      entity.type = 75u;
+      entity.owner = int(ex.owner);
+      entity.requiresLightAdmission = false;
+      entity.projectEffectFromCell = false;
+      entity.cell = {qx, qy, cellZ};
+      entity.fine = {fx, fy, fz};
+      entity.effectDraw = SceneEffectDrawState{vis.printer, vis.lit};
+      SceneLayerSource visual;
+      visual.channel = 3;
+      visual.kind = int(vis.printer);
+      visual.priority = 7;
+      visual.lit = vis.lit;
+      visual.animation.resource = vis.resource;
+      visual.animation.sequence = vis.sequence;
+      visual.animation.continuation =
+          vis.cycleStates[(c.native.tick + layer) % vis.cycleStates.size()];
+      entity.layers.push_back(std::move(visual));
+      result.entities.push_back(std::move(entity));
+      emittedAny = true;
+    }
+  }
+  if (!emittedAny)
+    appendExtendedWizardEffectEntity(c, b, effectIndex, effect, result);
+}
+
 void appendWizardEffectEntities(const command_session::Continuation &c,
                                 const NativeSceneSourceBindings &b, SceneSourceSnapshot &result) {
   if (!c.native.wizards)
@@ -910,6 +1056,12 @@ void appendWizardEffectEntities(const command_session::Continuation &c,
       if (effect.spell == 58u &&
           effect.extended->kind == command_session::NativeExtendedEffectKind::persistentZone) {
         appendFireZoneEntities(c, b, i, effect, result);
+      } else if ((effect.spell == 33u || effect.spell == 35u) &&
+                 effect.extended->kind == command_session::NativeExtendedEffectKind::persistentZone) {
+        appendMultiCellHazardEntities(c, b, i, effect, result);
+      } else if (effect.spell == 75u &&
+                 effect.extended->kind == command_session::NativeExtendedEffectKind::persistentZone) {
+        appendTornadoFunnelEntities(c, b, i, effect, result);
       } else {
         appendExtendedWizardEffectEntity(c, b, i, effect, result);
       }

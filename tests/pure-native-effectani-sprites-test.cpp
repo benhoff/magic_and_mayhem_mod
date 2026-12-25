@@ -241,9 +241,12 @@ int main(int argc, char **argv) try {
   //    Note: Lightning (72, ET 0x15), Chain Lightning (87, ET 0x30), and Storm
   //    Lightning (88, ET 0x09) clear their sprite animation in Chaos.exe (0x00464c80)
   //    and render strictly via Pe32LightningPool (0x004e08a0) — never a ground sprite.
+  //    Likewise, all 5 totems (65 Pestilence, 69 Totem of Life, 70 Guardian,
+  //    91 Totem of Fear, 92 Lorelei) render natively via stacked 3D Terrain.ttd
+  //    pillar tiles [0x14d..0x16d] (Chaos.exe 0x0048fdd0) — never bogus ANI_24/25/26 icons.
   const std::vector<unsigned> spriteExtendedSpells = {
-      33u, 34u, 35u, 38u, 43u, 44u, 50u, 54u, 58u, 62u, 68u, 69u,
-      70u, 71u, 74u, 75u, 77u, 79u, 81u, 82u, 89u, 91u, 92u};
+      33u, 34u, 35u, 38u, 43u, 44u, 46u, 50u, 54u, 58u, 62u, 68u,
+      71u, 74u, 75u, 77u, 79u, 81u, 82u, 89u};
   for (unsigned sp : spriteExtendedSpells) {
     require(scene.hasAuthenticSpellEffectSprite(sp),
             "missing authentic spell effect sprite for SPELL_" + std::to_string(sp));
@@ -253,6 +256,14 @@ int main(int argc, char **argv) try {
         unsigned(command_session::NativeExtendedEffectKind::persistentZone), sp, 0u);
     require(!img.isNull() && img.width() > 0 && img.height() > 0,
             "failed to decode authentic QImage for SPELL_" + std::to_string(sp));
+  }
+  for (unsigned sp : {65u, 69u, 70u, 91u, 92u}) {
+    require(scene.hasAuthenticSpellEffectSprite(sp),
+            "missing authentic 3D terrain-pillar registration for totem SPELL_" +
+                std::to_string(sp));
+    require(!scene.hasDepthSortedSpellEffectSprite(sp),
+            "totem SPELL_" + std::to_string(sp) +
+                " must render via 3D Terrain.ttd pillars, not bogus ANI_24/25/26 sprites");
   }
   for (unsigned sp : {72u, 87u, 88u}) {
     require(scene.hasAuthenticSpellEffectSprite(sp),
@@ -264,6 +275,20 @@ int main(int argc, char **argv) try {
   require(scene.hasAuthenticBurningFlameSprite(),
           "missing authentic ANI_6 EFFECTS3 burning-creature flame sprite");
   {
+    const auto it46 = scene.bindings().extendedSpellVisuals.find(46u);
+    require(it46 != scene.bindings().extendedSpellVisuals.end() &&
+                it46->second.resource.name == "effects10" && it46->second.sequence == 0u,
+            "SPELL_46 Gorgon Stare must bind ANI_32 (EFFECTS10 seq 0)");
+    const auto it81 = scene.bindings().extendedSpellVisuals.find(81u);
+    require(it81 != scene.bindings().extendedSpellVisuals.end() &&
+                it81->second.resource.name == "effects10" && it81->second.sequence == 1u,
+            "SPELL_81 Judgement must bind ANI_58 (EFFECTS10 seq 1)");
+    for (std::size_t k = 0; k < scene.bindings().tornadoFunnelVisuals.size(); ++k) {
+      require(scene.bindings().tornadoFunnelVisuals[k].has_value() &&
+                  scene.bindings().tornadoFunnelVisuals[k]->resource.name == "effects4" &&
+                  scene.bindings().tornadoFunnelVisuals[k]->sequence == 2u + k,
+              "SPELL_75 Tornado must load all 16 EFFECTS4 funnel sequences (2..17)");
+    }
     const auto it58 = scene.bindings().extendedSpellVisuals.find(58u);
     require(it58 != scene.bindings().extendedSpellVisuals.end() && it58->second.printer == 2u,
             "SPELL_58 Fire must bind TRANSPARENT (printer=2) ANI_6 flame, not opaque ANI_59");

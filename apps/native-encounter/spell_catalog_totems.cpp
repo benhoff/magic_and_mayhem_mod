@@ -551,8 +551,9 @@ void setTotemColumnBlocked(cs::Continuation &c, const Profile &profile,
       auto &cell = c.native.cells[idx];
       if (blocked) {
         // Exact Chaos.exe 0x0048fdd0: totem pillar cells write tile kind & links bit 0x200
-        // without setting cell.flags |= 0x4000 (totem tile voxel masks already block).
-        cell.links = static_cast<std::uint16_t>((cell.links & 0xfffcu) | 0x0200u);
+        // and clear the empty-cell skip bit (0x0080) so terrain traversal renders the 3D
+        // statue slices [0x14d..0x16d] without setting cell.flags |= 0x4000.
+        cell.links = static_cast<std::uint16_t>((cell.links & 0xff7cu) | 0x0200u);
         if (spec.valid) {
           const std::uint16_t sliceTile =
               static_cast<std::uint16_t>(spec.baseTileId + static_cast<std::uint16_t>(dz));
@@ -565,6 +566,7 @@ void setTotemColumnBlocked(cs::Continuation &c, const Profile &profile,
             cell.kind >= spec.baseTileId &&
             cell.kind < static_cast<std::uint16_t>(spec.baseTileId + spec.pillarHeight)) {
           cell.kind = 0u;
+          cell.links |= 0x0080u;
         }
       }
       ++c.native.cellEpoch;
@@ -656,9 +658,10 @@ void applyTotemWarmupTileWrite(cs::Continuation &c, const Profile &profile, m::C
   if (sIdx >= c.native.cells.size())
     return;
   // Exact Chaos.exe 0x0048fdd0 (Effect::TickTotemWarmup): write totem tile ID
-  // and update cell.links (+8: clear bits 0..1, set bit 0x200), NEVER cell.flags |= 0x4000.
+  // and update cell.links (+8: clear bits 0..1 and empty-cell skip bit 0x0080,
+  // set bit 0x200), NEVER cell.flags |= 0x4000.
   c.native.cells[sIdx].links =
-      static_cast<std::uint16_t>((c.native.cells[sIdx].links & 0xfffcu) | 0x0200u);
+      static_cast<std::uint16_t>((c.native.cells[sIdx].links & 0xff7cu) | 0x0200u);
   if (writtenTileId < profile.native.terrain.size())
     c.native.cells[sIdx].kind = writtenTileId;
   ++c.native.cellEpoch;

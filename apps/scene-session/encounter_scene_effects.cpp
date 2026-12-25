@@ -590,7 +590,7 @@ void EncounterScene::spawnBurySparkleCurtain(
       dims.x <= 0 || dims.y <= 0 || dims.z <= 0) {
     return;
   }
-  const int r = std::clamp(int(radius), 2, 4);
+  const int r = std::clamp(int(radius), 1, 2);
   const int spanFx = dims.x * 32;
   const int spanFy = dims.y * 32;
   const int maxFz = std::max(0, dims.z * 16 - 1);
@@ -598,54 +598,50 @@ void EncounterScene::spawnBurySparkleCurtain(
     int rem = v % span;
     return rem < 0 ? rem + span : rem;
   };
-  const int maxDz = std::min(4, std::max(1, dims.z - 1 - std::max(0, aimCell.z)));
+  // Keep Bury's [ANI_51] sparkle burst to a single surface layer (dz == 0) and its
+  // natural single-play animation duration (~12 ticks) without stacking 5 additive
+  // Z-layers into an overblown white-violet blob or emitting a synthetic spotlight
+  // (effects.cfg FXA_44/45 both have LightSourceDiameter = 0).
   std::size_t spawned = 0u;
+  const int cz = std::clamp(aimCell.z, 0, dims.z - 1);
   for (int dy = -r; dy <= r; ++dy) {
     for (int dx = -r; dx <= r; ++dx) {
       const int distSq = dx * dx + dy * dy;
-      if (distSq > r * r + 2)
+      if (distSq > r * r + 1)
+        continue;
+      if (distSq >= 2 && (((dx + dy) & 1) != 0))
         continue;
       const int cx = wrapAxis(aimCell.x + dx, dims.x);
       const int cy = wrapAxis(aimCell.y + dy, dims.y);
       const int dist = int(std::lround(std::sqrt(double(distSq))));
-      // Dense core + checkerboard outer columns keeps the curtain lush and within draw budgets.
-      if (dist >= 3 && (((dx + dy) & 1) != 0))
-        continue;
-      for (int dz = 0; dz <= maxDz; ++dz) {
-        if (dz > 0 && dist >= 2 && (((dx + dy + dz) & 1) != 0))
-          continue;
-        const int cz = std::clamp(aimCell.z + dz, 0, dims.z - 1);
-        const int jitterX = ((dx * 11 + dy * 7 + dz * 13) % 9) - 4;
-        const int jitterY = ((dx * 5 - dy * 9 + dz * 7) % 9) - 4;
-        ActiveTransientEffect eff;
-        eff.slotId = nextTransientEffectSlot_++;
-        eff.generation = 1u;
-        eff.effectType = 45u; // PE32 Effect 0x2d (LARGE_EXPLOSION) after 0x2c delay
-        eff.aniOrdinal = kBuryAniOrdinal;
-        eff.fine = {
-            wrapAxis(cx * 32 + 16 + jitterX, spanFx),
-            wrapAxis(cy * 32 + 16 + jitterY, spanFy),
-            std::clamp(cz * 16 + 12, 0, maxFz)};
-        eff.cell = {cx, cy, cz};
-        eff.ageTicks = 0u;
-        eff.maxTicks = 32u;
-        eff.delayTicks = static_cast<std::uint32_t>(dist / 2 + (dz > 0 ? 1 : 0));
-        eff.emitLight = (dx == 0 && dy == 0 && dz == 0);
-        eff.lightColor = render::Rgb8{124, 154, 255};
-        eff.controller.emplace(effectAniRecipes_[kBuryAniOrdinal].records);
-        if (eff.delayTicks == 0u) {
-          eff.controller->start(false);
-          (void)eff.controller->tick();
-        }
-        transientEffects_.push_back(std::move(eff));
-        ++spawned;
-        if (spawned >= 110u || transientEffects_.size() >= 384u)
-          break;
+      const int jitterX = ((dx * 11 + dy * 7) % 9) - 4;
+      const int jitterY = ((dx * 5 - dy * 9) % 9) - 4;
+      ActiveTransientEffect eff;
+      eff.slotId = nextTransientEffectSlot_++;
+      eff.generation = 1u;
+      eff.effectType = 45u; // PE32 Effect 0x2d (LARGE_EXPLOSION) after 0x2c delay
+      eff.aniOrdinal = kBuryAniOrdinal;
+      eff.fine = {
+          wrapAxis(cx * 32 + 16 + jitterX, spanFx),
+          wrapAxis(cy * 32 + 16 + jitterY, spanFy),
+          std::clamp(cz * 16 + 12, 0, maxFz)};
+      eff.cell = {cx, cy, cz};
+      eff.ageTicks = 0u;
+      eff.maxTicks = 12u;
+      eff.delayTicks = static_cast<std::uint32_t>(dist);
+      eff.emitLight = false;
+      eff.lightColor = render::Rgb8{124, 154, 255};
+      eff.controller.emplace(effectAniRecipes_[kBuryAniOrdinal].records);
+      if (eff.delayTicks == 0u) {
+        eff.controller->start(false);
+        (void)eff.controller->tick();
       }
-      if (spawned >= 110u || transientEffects_.size() >= 384u)
+      transientEffects_.push_back(std::move(eff));
+      ++spawned;
+      if (spawned >= 16u || transientEffects_.size() >= 384u)
         break;
     }
-    if (spawned >= 110u || transientEffects_.size() >= 384u)
+    if (spawned >= 16u || transientEffects_.size() >= 384u)
       break;
   }
   if (spawned > 0u)

@@ -306,7 +306,9 @@ void EncounterScene::redraw(SceneFramePlan next,
       manifest_.viewport.right, manifest_.viewport.bottom};
   EncounterEnvironmentConfig envCfg;
   if (inWorldAmbientEnvironment_) {
-    envCfg.enableWaterVfx = encounterProfile_ && encounterProfile_->waterLevel > 0u;
+    // SceneSession already renders authentic Z-occluded Chaos.exe PRT_WATER ripples
+    // (0x4f8e94..0x4f8f88); suppress the redundant unoccluded screen-space shimmer overlay.
+    envCfg.enableWaterVfx = false;
     envCfg.enableWeatherVfx = true;
     envCfg.waterLevel = encounterProfile_ ? encounterProfile_->waterLevel : 0u;
     envCfg.weather = activeWeather();

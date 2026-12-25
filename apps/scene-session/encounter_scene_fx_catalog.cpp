@@ -204,7 +204,9 @@ void EncounterScene::bindWorldObjectAndPickupVisuals(
       vis.resource = rec.resource;
       vis.sequence = rec.sequence;
       vis.printer = rec.printer;
-      vis.lit = (rec.printer == 31u);
+      // Mana Sprite (objectType 19, FXA_19) has LightSourceAffected = TRUE in effects.cfg
+      // so it shades naturally with ambient terrain lighting instead of glowing fullbright.
+      vis.lit = (rec.printer == 31u || objSpec.id == 19u);
       vis.liftZ = 16;
       vis.cycleStates = rec.cycleStates;
       bindings_.worldObjectVisuals.emplace(objSpec.id, std::move(vis));
@@ -478,6 +480,48 @@ void EncounterScene::bindFireFlameVisuals(
         bindings_.burningFlameVisuals[1] = std::move(burnVis);
     }
   }
+
+  // 1h. Bind authentic Chaos.exe Tornado funnel (0x00492b40 -> ET 0x14 -> [ANI_64]):
+  //     EFFECTS4 sequences 2..17 (4 width tiers x 4 rotating quadrants, TRANSPARENT50).
+  constexpr std::size_t kTornadoCloudAniOrdinal = 64u;
+  if (kTornadoCloudAniOrdinal < effectCatalog.recipes.entries.size()) {
+    const auto &tCfg = effectCatalog.recipes.entries[kTornadoCloudAniOrdinal];
+    if (tCfg.assetIndex < sharedAnims.size()) {
+      const auto &tAnim = *sharedAnims[tCfg.assetIndex];
+      const assets::ResourceId tRes{assets::ResourceKind::effect,
+                                    "effects" + std::to_string(tCfg.assetIndex)};
+      if (isEffectAnimationRegistered(bindings_, tRes)) {
+        for (std::uint32_t k = 0u; k < 16u; ++k) {
+          const std::uint32_t seq = tCfg.sequence + k;
+          if (std::size_t(seq) + 1u >= tAnim.starts.size())
+            continue;
+          const auto first = tAnim.starts[seq];
+          const auto end = tAnim.starts[seq + 1u];
+          if (end <= first || end > tAnim.records.size())
+            continue;
+          std::vector<assets::AnimationRecord> recs(
+              tAnim.records.begin() + first, tAnim.records.begin() + end);
+          reconstruction::NoCdAnimationController ctrl(recs);
+          ctrl.start(false);
+          NativeSceneSourceBindings::EffectAniVisual vis;
+          vis.resource = tRes;
+          vis.sequence = seq;
+          vis.printer = tCfg.printer; // 4 = TRANSPARENT50
+          vis.lit = true;
+          vis.liftZ = 16;
+          for (unsigned step = 0u; step < 64u; ++step) {
+            const std::int32_t ev = ctrl.tick();
+            if (ctrl.state().forward.displayedRecord.has_value())
+              vis.cycleStates.push_back(ctrl.state());
+            if (ev == 1 || !ctrl.state().forward.active)
+              break;
+          }
+          if (!vis.cycleStates.empty())
+            bindings_.tornadoFunnelVisuals[k] = std::move(vis);
+        }
+      }
+    }
+  }
 }
 
 void EncounterScene::bindExtendedSpellAndDeathVisuals() {
@@ -524,6 +568,9 @@ void EncounterScene::bindExtendedSpellAndDeathVisuals() {
   bindExtendedSpell(38u, 0u, reconstruction::selectEffectAnimation(0u, 38u, noClasses, UINT32_MAX, noClasses), 16); // Bury -> ANI_51
   bindExtendedSpell(43u, 0u, reconstruction::selectEffectAnimation(0u, 43u, noClasses, UINT32_MAX, noClasses), 16); // Disenchant -> ANI_48
   bindExtendedSpell(44u, 0u, reconstruction::selectEffectAnimation(0u, 44u, noClasses, UINT32_MAX, noClasses), 16); // Earthbind -> ANI_71
+  // Exact Chaos.exe 0x0048c4a7 -> ET 67 (0x43) -> [ANI_32] (EFFECTS10 seq 0, TRANSPARENT):
+  // floating emerald Gorgon mask above petrified target.
+  bindExtendedSpell(46u, 0u, 32u, 36);
   bindExtendedSpell(50u, 0u, reconstruction::selectEffectAnimation(0u, 50u, noClasses, UINT32_MAX, noClasses), 16); // Lure -> ANI_30
   bindExtendedSpell(54u, 0u, reconstruction::selectEffectAnimation(0u, 54u, noClasses, UINT32_MAX, noClasses), 16); // Subversion -> ANI_75
   // Fire (58, EffectType 0x0e @ 0x004952be): authentic [ANI_6] (EFFECTS3 seq 0..3,
@@ -539,22 +586,24 @@ void EncounterScene::bindExtendedSpellAndDeathVisuals() {
   bindExtendedSpell(77u, 0u, reconstruction::selectEffectAnimation(0u, 77u, noClasses, UINT32_MAX, noClasses), 16); // Magic Mist -> ANI_28
   bindExtendedSpell(79u, 0u, reconstruction::selectEffectAnimation(0u, 79u, noClasses, UINT32_MAX, noClasses), 16); // Lucifer's Farewell -> ANI_70
   bindExtendedSpell(82u, 0u, reconstruction::selectEffectAnimation(0u, 82u, noClasses, UINT32_MAX, noClasses), 16); // Haste -> ANI_69
-  // Totems (ANI_24/25/26 in EFFECTS6 seq 178..180), Tornado (ANI_9/10),
-  // Judgement (ANI_72 in EFFECTS9).
-  // Lightning (72, ET 0x15 @ 0x00495415), Chain Lightning (87, ET 0x30 @ 0x00495e7a),
-  // and Storm Lightning (88, ET 0x09 @ 0x0049578f) all call 0x00464c80 in Chaos.exe
-  // to clear their sprite animation and render strictly via the 3D fractal midpoint-
-  // displacement lightning pool (0x004e08a0 / 0x00491810 / 0x004918b0).
-  bindExtendedSpell(69u, 0u, 24u, 16); // Totem of Life -> ANI_24 (Law)
-  bindExtendedSpell(70u, 0u, 25u, 16); // Guardian -> ANI_25 (Neutral)
-  bindExtendedSpell(91u, 0u, 26u, 16); // Totem of Fear -> ANI_26 (Chaos)
-  bindExtendedSpell(92u, 0u, 24u, 16); // Lorelei -> ANI_24 (Law)
-  bindExtendedSpell(75u, 1u, 9u, 16);  // Tornado spinup -> ANI_9
-  bindExtendedSpell(75u, 0u, 10u, 16); // Tornado loop -> ANI_10
+  // Exact Chaos.exe 0x0048fdd0: all 5 totems (65 Pestilence, 69 Totem of Life,
+  // 70 Guardian, 91 Totem of Fear, 92 Lorelei) render natively via stacked 3D
+  // Terrain.ttd pillar tiles [0x14d..0x16d] stamped into c.native.cells (NOT
+  // EFFECTS6 seq 178..180 ANI_24/25/26, which are key/box/hand object icons).
+  authenticSpellIds_.insert(65u);
+  authenticSpellIds_.insert(69u);
+  authenticSpellIds_.insert(70u);
+  authenticSpellIds_.insert(91u);
+  authenticSpellIds_.insert(92u);
+  // Tornado (75): 9-layer spiraling EFFECTS4 funnel (ANI_64 seqs 2..17) with ANI_9/10 fallback.
+  bindExtendedSpell(75u, 1u, 9u, 16);
+  bindExtendedSpell(75u, 0u, 10u, 16);
   authenticSpellIds_.insert(72u);      // Lightning -> 3D Pe32LightningPool
   authenticSpellIds_.insert(87u);      // Chain Lightning -> 3D Pe32LightningPool
   authenticSpellIds_.insert(88u);      // Storm Lightning -> 3D Pe32LightningPool
-  bindExtendedSpell(81u, 0u, 72u, 16); // Judgement -> ANI_72
+  // Exact Chaos.exe 0x0048d66f -> ET 69 (0x45) @ 0x496897 -> [ANI_58] (EFFECTS10 seq 1):
+  // floating glowing Judgement sky halo ring.
+  bindExtendedSpell(81u, 0u, 58u, 64);
   // Non-extended authentic spells (Cure=41, Blood Lust=42, Magic Sphere=73)
   for (unsigned nonExtSpell : {41u, 42u, 73u}) {
     const auto ord = reconstruction::selectEffectAnimation(0u, nonExtSpell, noClasses, UINT32_MAX, noClasses);
