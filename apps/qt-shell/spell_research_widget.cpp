@@ -9,10 +9,41 @@
 #include <QSignalBlocker>
 #include <QSet>
 #include <stdexcept>
+#include <vector>
 namespace {
 bool line(const QString& value,int maximum){if(value.trimmed().isEmpty()||value.size()>maximum)return false;for(auto c:value)if(c.unicode()<32||c.unicode()==127)return false;return true;}
 bool fail(QString* error,const QString& message){if(error)*error=message;return false;}
 QRect largest(const mnm::ui::GrimoirePageArt& page){QRect result;for(const auto& area:page.areas)if(area.width()*area.height()>result.width()*result.height())result=area;return result;}
+void stripBorderBlackKey(mnm::ui::MenuSpriteFrame& frame) {
+    if (frame.image.isNull()) return;
+    QImage& img = frame.image;
+    const int w = img.width(), h = img.height();
+    if (w <= 0 || h <= 0) return;
+    std::vector<std::uint8_t> visited(std::size_t(w) * std::size_t(h), 0u);
+    std::vector<QPoint> stack;
+    stack.reserve(std::size_t(w + h) * 2u);
+    auto tryPush = [&](int x, int y) {
+        if (x < 0 || y < 0 || x >= w || y >= h) return;
+        const std::size_t idx = std::size_t(y) * std::size_t(w) + std::size_t(x);
+        if (visited[idx]) return;
+        const QRgb px = img.pixel(x, y);
+        if (qAlpha(px) == 0 || (qRed(px) == 0 && qGreen(px) == 0 && qBlue(px) == 0)) {
+            visited[idx] = 1u;
+            stack.emplace_back(x, y);
+        }
+    };
+    for (int x = 0; x < w; ++x) { tryPush(x, 0); tryPush(x, h - 1); }
+    for (int y = 0; y < h; ++y) { tryPush(0, y); tryPush(w - 1, y); }
+    while (!stack.empty()) {
+        const QPoint pt = stack.back();
+        stack.pop_back();
+        img.setPixel(pt, qRgba(0, 0, 0, 0));
+        tryPush(pt.x() - 1, pt.y());
+        tryPush(pt.x() + 1, pt.y());
+        tryPush(pt.x(), pt.y() - 1);
+        tryPush(pt.x(), pt.y() + 1);
+    }
+}
 }
 SpellResearchWidget::SpellResearchWidget(QWidget* parent):QWidget(parent){
     resize(800,600);setMinimumSize(320,240);setWindowTitle("Magic & Mayhem — Spell Research preview");
@@ -21,7 +52,9 @@ SpellResearchWidget::SpellResearchWidget(QWidget* parent):QWidget(parent){
     filter_=new QLineEdit(this);filter_->setObjectName("spellResearchFilter");filter_->setPlaceholderText("Find a spell");filter_->setAccessibleName("Find a spell");filter_->setMaxLength(128);filter_->setStyleSheet("color:#3e2313;background:transparent;border:1px solid #ac915a;");
     spells_=new QListWidget(this);spells_->setObjectName("spellResearchSpells");spells_->setAccessibleName("Spells");spells_->setStyleSheet("QListWidget {color:#3e2313;background:transparent;border:0;} QListWidget::item:selected {color:#fff5d6;background:#51402a;}");
     description_=new QTextBrowser(this);description_->setObjectName("spellResearchDescription");description_->setAccessibleName("Spell description");description_->setOpenLinks(false);description_->setOpenExternalLinks(false);description_->setStyleSheet("QTextBrowser {color:#3e2313;background:transparent;border:0;}");
-    const QString scrollStyle="QScrollBar:vertical {background:rgba(62,35,19,30);width:12px;margin:0;} QScrollBar::handle:vertical {background:#8a6b40;min-height:16px;border:1px solid #ac915a;} QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {height:0;} QScrollBar::add-page:vertical,QScrollBar::sub-page:vertical {background:transparent;}";
+    const QString scrollStyle=mnm::ui::menuScrollBarStyle();
+    spells_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    description_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     spells_->setStyleSheet(spells_->styleSheet()+scrollStyle);description_->setStyleSheet(description_->styleSheet()+scrollStyle);
     research_=new QPushButton("Research",this);research_->setObjectName("spellResearchRequest");research_->setStyleSheet(mnm::ui::menuButtonStyle());close_=new mnm::ui::SpriteButton("Close",this);close_->setObjectName("spellResearchClose");close_->setAccessibleName("Close Spell Research");close_->setStyleSheet(mnm::ui::menuButtonStyle());
     for(auto* w:QVector<QWidget*>{filter_,spells_,description_,research_,close_})w->installEventFilter(this);
@@ -38,7 +71,8 @@ bool SpellResearchWidget::loadAssets(const QString& root,QString* error){try{
     const auto fonts=mnm::ui::loadMenuFonts(root);auto backdrop=mnm::ui::loadMenuImage(root,"Interface/Grimoire/800x600/Backdrop.JPG",{800,600});
     auto left=mnm::ui::loadGrimoirePageArt(root,"GenericL01.JPG"),right=mnm::ui::loadGrimoirePageArt(root,"GenericR01.JPG");const auto leftArea=largest(left),rightArea=largest(right).translated(400,0);
     if(leftArea.width()<160||rightArea.width()<160||leftArea.height()<300||rightArea.height()<300)throw std::runtime_error("Spell Research needs usable Grimoire text regions");
-    const auto icons=mnm::ui::loadMenuSprites(root,"Interface/Grimoire/800x600/icons.spr");if(icons.size()!=34)throw std::runtime_error("Unexpected Spell Research close sprite catalog");
+    auto icons=mnm::ui::loadMenuSprites(root,"Interface/Grimoire/800x600/icons.spr");if(icons.size()!=34)throw std::runtime_error("Unexpected Spell Research close sprite catalog");
+    stripBorderBlackKey(icons[0]);stripBorderBlackKey(icons[1]);
     const auto close=std::array<mnm::ui::MenuSpriteFrame,3>{icons[0],icons[1],icons[1]};for(const auto& frame:close)if(frame.image.isNull())throw std::runtime_error("Empty Spell Research close sprite");
     mnm::ui::installMenuFonts(this,fonts);backdrop_=std::move(backdrop);left_=std::move(left);right_=std::move(right);leftArea_=leftArea;rightArea_=rightArea;close_->setSprites(close,{27,116});arrange();update();if(error)error->clear();return true;
 }catch(const std::exception& e){return fail(error,QString::fromUtf8(e.what()));}}
@@ -69,7 +103,7 @@ void SpellResearchWidget::arrange(){
     const auto canvas=contentRect();const double scale=canvas.width()/800.0;auto place=[&](QWidget* w,const QRect& r,mnm::ui::MenuFontRole role){w->setGeometry(canvas.x()+qRound(r.x()*scale),canvas.y()+qRound(r.y()*scale),qRound(r.width()*scale),qRound(r.height()*scale));w->setFont(mnm::ui::menuFont(this,role,scale));};
     using Role=mnm::ui::MenuFontRole;const auto l=leftArea_,r=rightArea_;
     place(heading_,{l.x(),l.y(),l.width(),40},Role::Heading);place(filter_,{l.x(),l.y()+45,l.width(),32},Role::Body);place(spells_,{l.x(),l.y()+87,l.width(),l.height()-87},Role::Body);
-    place(title_,{r.x(),r.y(),r.width(),40},Role::Heading);auto fitted=title_->font();while(fitted.pixelSize()>qMax(6,qRound(10*scale))&&QFontMetrics(fitted).horizontalAdvance(title_->text())>title_->width())fitted.setPixelSize(fitted.pixelSize()-1);title_->setFont(fitted);place(state_,{r.x(),r.y()+45,r.width(),26},Role::Tooltip);place(description_,{r.x(),r.y()+77,r.width(),r.height()-122},Role::Body);place(research_,{r.x(),r.bottom()-38,r.width(),38},Role::Heading);place(close_,{773,238,27,116},Role::Tooltip);
+    place(title_,{r.x(),r.y(),r.width(),40},Role::Heading);auto fitted=title_->font();while(fitted.pixelSize()>qMax(6,qRound(10*scale))&&QFontMetrics(fitted).horizontalAdvance(title_->text())>title_->width())fitted.setPixelSize(fitted.pixelSize()-1);title_->setFont(fitted);place(state_,{r.x(),r.y()+45,r.width(),26},Role::Tooltip);place(description_,{r.x(),r.y()+77,r.width(),r.height()-128},Role::Body);place(research_,{r.x(),r.bottom()-38,r.width(),38},Role::Heading);place(close_,{773,238,27,116},Role::Tooltip);
     QWidget::setTabOrder(filter_,spells_);QWidget::setTabOrder(spells_,description_);QWidget::setTabOrder(description_,research_);QWidget::setTabOrder(research_,close_);
 }
 void SpellResearchWidget::focusFirstControl(){filter_->setFocus(Qt::OtherFocusReason);}

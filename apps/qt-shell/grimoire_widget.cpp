@@ -66,7 +66,7 @@ GrimoireWidget::GrimoireWidget(QWidget* parent):QWidget(parent) {
     connect(previous_,&QPushButton::clicked,this,[this]{turn(-1);});connect(next_,&QPushButton::clicked,this,[this]{turn(1);});connect(close_,&QPushButton::clicked,this,&GrimoireWidget::closed);connect(contents_,&QPushButton::clicked,this,[this]{selectChapter(liveCampaignReader_&&!broaderLiveReader_?0:location_.chapter);});
     connect(artwork_,&QPushButton::clicked,this,[this]{auto target=location_;target.illustration=!target.illustration;navigate(target);});
     title_=new QLabel(this);title_->setObjectName("grimoireTitle");title_->setTextFormat(Qt::PlainText);title_->setAlignment(Qt::AlignCenter);title_->setStyleSheet("color:#3e2313;background:transparent;");title_->setAttribute(Qt::WA_TransparentForMouseEvents);
-    entries_=new QListWidget(this);entries_->setObjectName("grimoireEntries");entries_->installEventFilter(this);entries_->setStyleSheet("QListWidget {color:#3e2313;background:transparent;border:0;} QListWidget::item:selected {color:#fff5d6;background:#51402a;}");
+    entries_=new QListWidget(this);entries_->setObjectName("grimoireEntries");entries_->installEventFilter(this);entries_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);entries_->setStyleSheet("QListWidget {color:#3e2313;background:transparent;border:0;} QListWidget::item:selected {color:#fff5d6;background:#51402a;}"+mnm::ui::menuScrollBarStyle());
     connect(entries_,&QListWidget::itemActivated,this,[this](QListWidgetItem* item){
         const int section=item->data(Qt::UserRole).toInt();
         Location target{location_.chapter,section,0,0};
@@ -80,7 +80,7 @@ GrimoireWidget::GrimoireWidget(QWidget* parent):QWidget(parent) {
             navigate(target);
         }
     });
-    text_=new QTextBrowser(this);text_->setObjectName("grimoireText");text_->installEventFilter(this);text_->setOpenExternalLinks(false);text_->setOpenLinks(false);text_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);text_->setStyleSheet("QTextBrowser {color:#3e2313;background:transparent;border:0;}");
+    text_=new QTextBrowser(this);text_->setObjectName("grimoireText");text_->installEventFilter(this);text_->setOpenExternalLinks(false);text_->setOpenLinks(false);text_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);text_->setStyleSheet("QTextBrowser {color:#3e2313;background:transparent;border:0;}"+mnm::ui::menuScrollBarStyle());
     for(int i=0;i<15;++i){QWidget::setTabOrder(tabs_[i],tabs_[i+1]);}
     QWidget::setTabOrder(tabs_[15],entries_);QWidget::setTabOrder(entries_,text_);QWidget::setTabOrder(text_,previous_);QWidget::setTabOrder(previous_,next_);QWidget::setTabOrder(next_,contents_);QWidget::setTabOrder(contents_,artwork_);QWidget::setTabOrder(artwork_,close_);
 }

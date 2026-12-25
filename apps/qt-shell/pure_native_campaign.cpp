@@ -668,6 +668,9 @@ bool PureNativeCampaignWindow::openMiniMenu(QString *error) {
   setActiveScreen(Screen::MiniMenu, miniMenu_,
                   inBattle ? QStringLiteral("Magic & Mayhem • Battle Menu")
                            : QStringLiteral("Magic & Mayhem • Campaign Options"));
+  statusBar()->showMessage(
+      inBattle ? QStringLiteral("Battle Menu — Save, Load, Restart, adjust Preferences, or Cancel to resume.")
+               : QStringLiteral("Campaign Menu — Load, Save, adjust Preferences, or Cancel to return."));
   miniMenu_->focusFirstAction();
   return true;
 }

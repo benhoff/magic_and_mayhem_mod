@@ -17,9 +17,11 @@ MapSelectionWidget::MapSelectionWidget(QWidget* parent) : QWidget(parent) {
     maps_=new QListWidget(this); maps_->setObjectName("mapSelectionList");
     maps_->installEventFilter(this);
     maps_->setSelectionMode(QAbstractItemView::SingleSelection);
+    maps_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    maps_->setTextElideMode(Qt::ElideRight);
     maps_->setStyleSheet("QListWidget { color: #3e2313; background: transparent; border: 1px solid #ac915a; }"
                         "QListWidget::item:selected { color: #fff5d6; background: #302719; }"
-                        "QListWidget::item { padding: 4px; }");
+                        "QListWidget::item { padding: 4px; }" + mnm::ui::menuScrollBarStyle());
     ok_=new QPushButton("OK",this); ok_->setObjectName("mapSelectionOk"); ok_->setEnabled(false);
     cancel_=new QPushButton("Cancel",this); cancel_->setObjectName("mapSelectionCancel");
     for (auto* button:{ok_,cancel_}) { button->setStyleSheet(mnm::ui::menuButtonStyle()); button->setCursor(Qt::PointingHandCursor); }

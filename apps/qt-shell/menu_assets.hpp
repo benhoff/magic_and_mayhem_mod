@@ -23,4 +23,6 @@ QRect rectangle(const QString& text);
 QString textLabel(const Sections& strings, const QString& textId);
 QRect menuContentRect(const QSize& size);
 QString menuButtonStyle();
+QString menuSliderStyle();
+QString menuScrollBarStyle();
 }

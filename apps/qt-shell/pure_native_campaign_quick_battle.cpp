@@ -26,20 +26,28 @@ bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
     bar->setObjectName(QStringLiteral("quickBattleSkirmishBar"));
     bar->setStyleSheet(QStringLiteral(
         "QFrame#quickBattleSkirmishBar { background:#231b13; border-bottom:1px solid #8a6f42; }"
-        "QFrame#quickBattleSkirmishBar QLabel { color:#f2e4c4; font-weight:600; }"
-        "QFrame#quickBattleSkirmishBar QCheckBox { color:#f2e4c4; font-weight:600; }"
+        "QFrame#quickBattleSkirmishBar QLabel { color:#f2e4c4; font-size:11px; font-weight:600; }"
+        "QFrame#quickBattleSkirmishBar QCheckBox { color:#f2e4c4; font-size:11px; font-weight:600; }"
         "QFrame#quickBattleSkirmishBar QComboBox, QFrame#quickBattleSkirmishBar QSpinBox,"
         "QFrame#quickBattleSkirmishBar QLineEdit {"
-        "  background:#36291c; color:#fff5d6; border:1px solid #8a6f42; padding:2px 6px; }"));
+        "  background:#36291c; color:#fff5d6; border:1px solid #8a6f42; padding:1px 4px; font-size:11px; }"));
     auto *grid = new QGridLayout(bar);
-    grid->setContentsMargins(10, 6, 10, 6);
-    grid->setHorizontalSpacing(10);
-    grid->setVerticalSpacing(4);
+    grid->setContentsMargins(6, 4, 6, 4);
+    grid->setHorizontalSpacing(6);
+    grid->setVerticalSpacing(3);
+
+    auto configureCompactCombo = [](QComboBox *combo) {
+      combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+      combo->setMinimumContentsLength(5);
+      combo->setMinimumWidth(0);
+      combo->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    };
 
     // Row 0: Realm filter, Species Roster (+ custom CSV), Difficulty.
     grid->addWidget(new QLabel(QStringLiteral("Realm"), bar), 0, 0);
     quickBattleRealmCombo_ = new QComboBox(bar);
     quickBattleRealmCombo_->setObjectName(QStringLiteral("quickBattleRealm"));
+    configureCompactCombo(quickBattleRealmCombo_);
     for (int i = 0; i <= 5; ++i) {
       const auto f = mnm::shell::QuickBattleRealmFilter(i);
       quickBattleRealmCombo_->addItem(mnm::shell::quickBattleRealmFilterName(f), i);
@@ -49,6 +57,7 @@ bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
     grid->addWidget(new QLabel(QStringLiteral("Roster"), bar), 0, 2);
     quickBattleRosterCombo_ = new QComboBox(bar);
     quickBattleRosterCombo_->setObjectName(QStringLiteral("quickBattleRoster"));
+    configureCompactCombo(quickBattleRosterCombo_);
     for (int i = 0; i <= 6; ++i) {
       const auto p = mnm::shell::QuickBattleRosterPreset(i);
       quickBattleRosterCombo_->addItem(mnm::shell::quickBattleRosterPresetName(p), i);
@@ -60,12 +69,15 @@ bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
     quickBattleCustomSpeciesEdit_->setPlaceholderText(QStringLiteral("Species IDs e.g. 1,4,11,18"));
     quickBattleCustomSpeciesEdit_->setToolTip(
         QStringLiteral("Comma-separated species IDs (1..23), 'all', or 'all23'."));
+    quickBattleCustomSpeciesEdit_->setMinimumWidth(0);
+    quickBattleCustomSpeciesEdit_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     quickBattleCustomSpeciesEdit_->setVisible(false);
     grid->addWidget(quickBattleCustomSpeciesEdit_, 0, 4);
 
     grid->addWidget(new QLabel(QStringLiteral("Difficulty"), bar), 0, 5);
     quickBattleDifficultyCombo_ = new QComboBox(bar);
     quickBattleDifficultyCombo_->setObjectName(QStringLiteral("quickBattleDifficulty"));
+    configureCompactCombo(quickBattleDifficultyCombo_);
     const mnm::assets::CfgStringTable *ifaceStrings =
         uiConfig_ ? &uiConfig_->interfaceScreensText : nullptr;
     for (int d = 0; d <= 3; ++d)
@@ -77,6 +89,7 @@ bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
     grid->addWidget(new QLabel(QStringLiteral("Mode"), bar), 1, 0);
     quickBattleModeCombo_ = new QComboBox(bar);
     quickBattleModeCombo_->setObjectName(QStringLiteral("quickBattleMode"));
+    configureCompactCombo(quickBattleModeCombo_);
     for (int m = 0; m <= 6; ++m) {
       const auto mode = mnm::shell::QuickBattleModMode(m);
       quickBattleModeCombo_->addItem(mnm::shell::quickBattleModModeName(mode), m);
@@ -85,13 +98,14 @@ bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
 
     auto *manaRow = new QHBoxLayout;
     manaRow->setContentsMargins(0, 0, 0, 0);
-    manaRow->setSpacing(6);
-    manaRow->addWidget(new QLabel(QStringLiteral("Starting Mana"), bar));
+    manaRow->setSpacing(4);
+    manaRow->addWidget(new QLabel(QStringLiteral("Mana"), bar));
     quickBattleManaSpin_ = new QSpinBox(bar);
     quickBattleManaSpin_->setObjectName(QStringLiteral("quickBattleStartingMana"));
     quickBattleManaSpin_->setRange(50, 1000);
     quickBattleManaSpin_->setSingleStep(10);
     quickBattleManaSpin_->setSuffix(QStringLiteral(" MP"));
+    quickBattleManaSpin_->setMinimumWidth(68);
     quickBattleManaSpin_->setToolTip(
         QStringLiteral("Starting mana for both wizards (synced with the Mana slider below)."));
     manaRow->addWidget(quickBattleManaSpin_);
@@ -99,15 +113,16 @@ bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
 
     auto *seedRow = new QHBoxLayout;
     seedRow->setContentsMargins(0, 0, 0, 0);
-    seedRow->setSpacing(6);
+    seedRow->setSpacing(4);
     seedRow->addWidget(new QLabel(QStringLiteral("Seed"), bar));
     quickBattleSeedSpin_ = new QSpinBox(bar);
     quickBattleSeedSpin_->setObjectName(QStringLiteral("quickBattleSeed"));
     quickBattleSeedSpin_->setRange(0, 999999);
+    quickBattleSeedSpin_->setMinimumWidth(58);
     seedRow->addWidget(quickBattleSeedSpin_);
     grid->addLayout(seedRow, 1, 4);
 
-    quickBattleCommanderCheck_ = new QCheckBox(QStringLiteral("Commander Orders"), bar);
+    quickBattleCommanderCheck_ = new QCheckBox(QStringLiteral("Commander"), bar);
     quickBattleCommanderCheck_->setObjectName(QStringLiteral("quickBattleCommander"));
     quickBattleCommanderCheck_->setToolTip(
         QStringLiteral("Enable native formation, stance, and commander directives in battle."));
@@ -118,7 +133,8 @@ bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
     quickBattleWizardsSpin_ = new QSpinBox(bar);
     quickBattleWizardsSpin_->setObjectName(QStringLiteral("quickBattleWizards"));
     quickBattleWizardsSpin_->setRange(2, 8);
-    quickBattleWizardsSpin_->setSuffix(QStringLiteral(" wizards"));
+    quickBattleWizardsSpin_->setSuffix(QStringLiteral(" wiz"));
+    quickBattleWizardsSpin_->setMinimumWidth(64);
     quickBattleWizardsSpin_->setToolTip(
         QStringLiteral("Total wizards in skirmish (2..8; slots 1-4 also shown below)."));
     grid->addWidget(quickBattleWizardsSpin_, 2, 1);
@@ -126,6 +142,7 @@ bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
     grid->addWidget(new QLabel(QStringLiteral("Teams"), bar), 2, 2);
     quickBattleTeamModeCombo_ = new QComboBox(bar);
     quickBattleTeamModeCombo_->setObjectName(QStringLiteral("quickBattleTeamMode"));
+    configureCompactCombo(quickBattleTeamModeCombo_);
     for (int tm = 0; tm <= 2; ++tm) {
       const auto mode = mnm::shell::QuickBattleTeamMode(tm);
       quickBattleTeamModeCombo_->addItem(mnm::shell::quickBattleTeamModeName(mode), tm);
@@ -135,7 +152,7 @@ bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
     quickBattleSpellboxButton_ = new QPushButton(QStringLiteral("Spell Box…"), bar);
     quickBattleSpellboxButton_->setObjectName(QStringLiteral("quickBattleSpellbox"));
     quickBattleSpellboxButton_->setStyleSheet(QStringLiteral(
-        "QPushButton { background:#443220; color:#fff5d6; border:1px solid #ac915a; padding:2px 10px; font-weight:600; }"
+        "QPushButton { background:#443220; color:#fff5d6; border:1px solid #ac915a; padding:2px 8px; font-size:11px; font-weight:600; }"
         "QPushButton:hover { background:#5c442c; }"
         "QPushButton:disabled { color:#888; background:#2b2118; }"));
     quickBattleSpellboxButton_->setToolTip(
@@ -148,8 +165,10 @@ bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
         statusBar()->showMessage(QStringLiteral("Quick Battle Spell Box failed: %1").arg(err));
     });
 
+    grid->setColumnStretch(1, 1);
     grid->setColumnStretch(3, 1);
     grid->setColumnStretch(4, 1);
+    grid->setColumnStretch(6, 1);
     outer->addWidget(bar);
 
     quickBattleSetup_ = new SinglePlayerBattleWidget(quickBattleSetupContainer_);

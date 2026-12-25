@@ -32,9 +32,11 @@ PreferencesWidget::PreferencesWidget(QWidget* parent) : QWidget(parent) {
     for (auto& group:groups_) group=new QButtonGroup(this);
     for (int i=0;i<12;++i) {
         radios_[i]=new QRadioButton(this); radios_[i]->setObjectName(QString("preferencesRadio%1").arg(i+1));
-        radios_[i]->setStyleSheet("QRadioButton { color: #3e2313; background: transparent; }"
-            "QRadioButton::indicator { width: 14px; height: 14px; border: 1px solid #ac915a; border-radius: 7px; background: transparent; }"
-            "QRadioButton::indicator:checked { background: #3e2313; }");
+        radios_[i]->setStyleSheet(
+            "QRadioButton { color: #2b170b; background: transparent; spacing: 6px; }"
+            "QRadioButton::indicator { width: 14px; height: 14px; border: 2px solid #594426; border-radius: 8px; background: #14100b; }"
+            "QRadioButton::indicator:checked { background: qradialgradient(cx:0.45, cy:0.45, radius:0.55,"
+            " stop:0 #f5e6c4, stop:0.42 #c8b080, stop:0.55 #1d150e, stop:1 #0d0906); border: 2px solid #8a6c3a; }");
         const int group=i<2?0:i<4?1:i<7?2:i<10?3:4;
         const int first=group==0?0:group==1?2:group==2?4:group==3?7:10;
         groups_[group]->addButton(radios_[i],i-first); radios_[i]->installEventFilter(this);
@@ -44,8 +46,7 @@ PreferencesWidget::PreferencesWidget(QWidget* parent) : QWidget(parent) {
         sliders_[i]->setRange(minimum_[i],maximum_[i]); sliders_[i]->setSingleStep(100); sliders_[i]->setPageStep(500);
         connect(sliders_[i],&QSlider::valueChanged,this,[this,i](int value){if(!populating_)emit audioLevelChanged(i,value);});
         sliders_[i]->setAccessibleName(i==0?"Music level":"Sound effects level"); sliders_[i]->installEventFilter(this);
-        sliders_[i]->setStyleSheet("QSlider::groove:horizontal { height: 3px; background: #ac915a; }"
-            "QSlider::handle:horizontal { width: 14px; margin: -6px 0; background: #3e2313; border: 1px solid #ac915a; }");
+        sliders_[i]->setStyleSheet(mnm::ui::menuSliderStyle());
     }
     ok_=new QPushButton("OK",this); ok_->setObjectName("preferencesOk");
     cancel_=new QPushButton("Cancel",this); cancel_->setObjectName("preferencesCancel");
@@ -120,9 +121,7 @@ PreferencesWidget::PreferencesWidget(QWidget* parent) : QWidget(parent) {
         "preferencesUiLabel","preferencesSpellsLabel","preferencesCreaturesLabel","preferencesAmbientLabel"};
     static constexpr const char* kChannelSliderNames[4]={
         "preferencesUiSlider","preferencesSpellsSlider","preferencesCreaturesSlider","preferencesAmbientSlider"};
-    const char* sliderStyle=
-        "QSlider::groove:horizontal { height: 3px; background: #ac915a; }"
-        "QSlider::handle:horizontal { width: 12px; margin: -5px 0; background: #3e2313; border: 1px solid #ac915a; }";
+    const QString sliderStyle = mnm::ui::menuSliderStyle();
     for (int i=0;i<4;++i) {
         channelLabels_[i]=new QLabel(kChannelTitles[i],this);
         channelLabels_[i]->setObjectName(kChannelLabelNames[i]);

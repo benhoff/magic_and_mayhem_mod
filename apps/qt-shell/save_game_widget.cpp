@@ -30,11 +30,13 @@ SaveGameWidget::SaveGameWidget(QWidget* parent) : QWidget(parent) {
     fileName_=new QLineEdit(this); fileName_->setObjectName("saveGameFileName"); fileName_->setMaxLength(256);
     fileName_->setAccessibleName("Save filename");
     saves_=new QListWidget(this); saves_->setObjectName("saveGameList"); saves_->setSelectionMode(QAbstractItemView::SingleSelection);
+    saves_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    saves_->setTextElideMode(Qt::ElideRight);
     saves_->setAccessibleName("Saved games");
     fileName_->setStyleSheet("QLineEdit { color: #3e2313; background: transparent; border: 1px solid #ac915a; selection-color: #fff5d6; selection-background-color: #302719; }");
     saves_->setStyleSheet("QListWidget { color: #3e2313; background: transparent; border: 1px solid #ac915a; }"
                          "QListWidget::item:selected { color: #fff5d6; background: #302719; }"
-                         "QListWidget::item { padding: 4px; }");
+                         "QListWidget::item { padding: 4px; }" + mnm::ui::menuScrollBarStyle());
     save_=new QPushButton("Save",this); save_->setObjectName("saveGameSave"); save_->setEnabled(false);
     cancel_=new QPushButton("Cancel",this); cancel_->setObjectName("saveGameCancel");
     delete_=new QPushButton("Delete",this); delete_->setObjectName("saveGameDelete"); delete_->setEnabled(false);

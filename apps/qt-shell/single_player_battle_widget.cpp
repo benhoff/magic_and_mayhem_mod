@@ -31,8 +31,7 @@ SinglePlayerBattleWidget::SinglePlayerBattleWidget(QWidget* parent):QWidget(pare
         auto* slider=sliders_[i]=new QSlider(Qt::Horizontal,this);
         slider->setObjectName(QString("singlePlayerSlider%1").arg(i+1));slider->installEventFilter(this);
         slider->setRange(minimum_[i],maximum_[i]);slider->setSingleStep(step_[i]);slider->setPageStep(step_[i]);
-        slider->setStyleSheet("QSlider::groove:horizontal { height: 3px; background: #ac915a; }"
-            "QSlider::handle:horizontal { width: 12px; margin: -6px 0; background: #3e2313; border: 1px solid #ac915a; }");
+        slider->setStyleSheet(mnm::ui::menuSliderStyle());
         connect(slider,&QSlider::valueChanged,this,[this,i](int value) {
             // Snap pointer input as well as keyboard input to the configured step.
             const int snapped=qBound(minimum_[i],minimum_[i]+((value-minimum_[i]+step_[i]/2)/step_[i])*step_[i],maximum_[i]);

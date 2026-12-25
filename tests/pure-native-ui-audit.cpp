@@ -793,27 +793,104 @@ void auditCampaignWindowResolutions(const fs::path &installRoot, const fs::path 
         auditInteractiveNonOverlap(camp.miniMenuWidget(), scope + "_MINIMENU", audit);
         saveDump(dumpDir, "native_minimenu_campaign_" + resTag, camp);
       }
-      if (auto *br = camp.battleResultWidget()) {
-        BattleResultWidget::Results res;
-        res.title = QStringLiteral("The Forest of Pain");
-        res.rewards[0] = {QStringLiteral("Defeated Camulos"), QStringLiteral("250")};
-        res.rewards[1] = {QStringLiteral("Found Brimstone"), QStringLiteral("50")};
-        res.rewards[2] = {QStringLiteral("Found Mandrake"), QStringLiteral("50")};
-        res.rewards[3] = {QStringLiteral("Found Holly"), QStringLiteral("50")};
-        res.rewards[4] = {QStringLiteral("Found Phoenix Feather"), QStringLiteral("75")};
-        res.rewards[5] = {QStringLiteral("Kept Brownies Alive"), QStringLiteral("100")};
-        res.rewards[6] = {QStringLiteral("Speed Bonus"), QStringLiteral("125")};
-        res.totalPoints = QStringLiteral("700");
-        res.maximumPoints = QStringLiteral("700");
-        res.summary = QStringLiteral("You have conquered The Forest of Pain and claimed its secrets.");
-        br->loadAssets(QString::fromStdString(installRoot.string()),
-                       BattleResultWidget::Outcome::Victory);
-        br->setResults(res);
-        br->resize(w, h);
-        br->show();
-        pumpEvents(30);
-        saveDump(dumpDir, "native_battle_result_victory_" + resTag, *br);
-        br->hide();
+      if (camp.openLoadGame(&stepErr)) {
+        pumpEvents(35);
+        auditInteractiveNonOverlap(camp.loadGameWidget(), scope + "_LOAD_GAME", audit);
+        saveDump(dumpDir, "native_load_game_" + resTag, camp);
+      }
+      if (camp.openSaveGame(&stepErr)) {
+        pumpEvents(35);
+        auditInteractiveNonOverlap(camp.saveGameWidget(), scope + "_SAVE_GAME", audit);
+        saveDump(dumpDir, "native_save_game_" + resTag, camp);
+      }
+      if (camp.openSpellResearch(&stepErr)) {
+        pumpEvents(35);
+        auditInteractiveNonOverlap(camp.spellResearchWidget(), scope + "_SPELL_RESEARCH", audit);
+        saveDump(dumpDir, "native_spell_research_" + resTag, camp);
+      }
+      if (camp.openQuickBattleSetup(&stepErr)) {
+        pumpEvents(35);
+        audit.expect(camp.width() == w && camp.height() == h, scope + "_QUICK_BATTLE_SETUP",
+                     "QUICK_BATTLE_WINDOW_SIZE",
+                     "QuickBattleSetup pushed window from " + resTag + " to " +
+                         std::to_string(camp.width()) + "x" + std::to_string(camp.height()));
+        auditInteractiveNonOverlap(camp.quickBattleSetupWidget(), scope + "_QUICK_BATTLE_SETUP",
+                                   audit);
+        saveDump(dumpDir, "native_quick_battle_setup_" + resTag, camp);
+      }
+      if (camp.openQuickBattleMapSelection(&stepErr)) {
+        pumpEvents(35);
+        audit.expect(camp.width() == w && camp.height() == h, scope + "_MAP_SELECTION",
+                     "MAP_SELECTION_WINDOW_SIZE",
+                     "MapSelection pushed window from " + resTag + " to " +
+                         std::to_string(camp.width()) + "x" + std::to_string(camp.height()));
+        auditInteractiveNonOverlap(camp.quickBattleMapSelectionWidget(), scope + "_MAP_SELECTION",
+                                   audit);
+        saveDump(dumpDir, "native_map_selection_" + resTag, camp);
+      }
+      {
+        BattleResultWidget br;
+        QString brErr;
+        if (br.loadAssets(QString::fromStdString(installRoot.string()),
+                          BattleResultWidget::Outcome::Victory, &brErr)) {
+          BattleResultWidget::Results res;
+          res.title = QStringLiteral("The Forest of Pain");
+          res.rewards[0] = {QStringLiteral("Defeated Camulos"), QStringLiteral("250")};
+          res.rewards[1] = {QStringLiteral("Found Brimstone"), QStringLiteral("50")};
+          res.rewards[2] = {QStringLiteral("Found Mandrake"), QStringLiteral("50")};
+          res.rewards[3] = {QStringLiteral("Found Holly"), QStringLiteral("50")};
+          res.rewards[4] = {QStringLiteral("Found Phoenix Feather"), QStringLiteral("75")};
+          res.rewards[5] = {QStringLiteral("Kept Brownies Alive"), QStringLiteral("100")};
+          res.rewards[6] = {QStringLiteral("Speed Bonus"), QStringLiteral("125")};
+          res.totalPoints = QStringLiteral("700");
+          res.maximumPoints = QStringLiteral("700");
+          res.summary = QStringLiteral("You have conquered The Forest of Pain and claimed its secrets.");
+          br.setResults(res);
+          br.resize(w, h);
+          br.show();
+          pumpEvents(30);
+          auditInteractiveNonOverlap(&br, scope + "_BATTLE_RESULT_VICTORY", audit);
+          saveDump(dumpDir, "native_battle_result_victory_" + resTag, br);
+        }
+        if (br.loadAssets(QString::fromStdString(installRoot.string()),
+                          BattleResultWidget::Outcome::Defeat, &brErr)) {
+          BattleResultWidget::Results res;
+          res.title = QStringLiteral("The Forest of Pain");
+          res.summary = QStringLiteral("Cornelius was defeated by Camulos in the Forest of Pain.");
+          br.setResults(res);
+          br.resize(w, h);
+          br.show();
+          pumpEvents(30);
+          auditInteractiveNonOverlap(&br, scope + "_BATTLE_RESULT_DEFEAT", audit);
+          saveDump(dumpDir, "native_battle_result_defeat_" + resTag, br);
+        }
+      }
+      {
+        QuickBattleResultWidget qbr;
+        QString qbrErr;
+        if (qbr.loadAssets(QString::fromStdString(installRoot.string()), &qbrErr)) {
+          QuickBattleResultWidget::Results res;
+          res.primaryAction = QuickBattleResultWidget::PrimaryAction::Continue;
+          res.canQuit = true;
+          res.players[0] = {true, QStringLiteral("Cornelius"), QStringLiteral("P1"),
+                            QStringLiteral("12"), QStringLiteral("1"), QStringLiteral("0"),
+                            QStringLiteral("1450")};
+          res.players[1] = {true, QStringLiteral("Camulos"), QStringLiteral("P2"),
+                            QStringLiteral("7"), QStringLiteral("3"), QStringLiteral("100"),
+                            QStringLiteral("820")};
+          res.players[2] = {true, QStringLiteral("Ariadne"), QStringLiteral("P3"),
+                            QStringLiteral("5"), QStringLiteral("4"), QStringLiteral("50"),
+                            QStringLiteral("540")};
+          res.players[3] = {true, QStringLiteral("Lucifer"), QStringLiteral("P4"),
+                            QStringLiteral("2"), QStringLiteral("6"), QStringLiteral("0"),
+                            QStringLiteral("190")};
+          qbr.setResults(res);
+          qbr.resize(w, h);
+          qbr.show();
+          pumpEvents(30);
+          auditInteractiveNonOverlap(&qbr, scope + "_QUICK_BATTLE_RESULT", audit);
+          saveDump(dumpDir, "native_quick_battle_result_" + resTag, qbr);
+        }
       }
     }
 

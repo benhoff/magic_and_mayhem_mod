@@ -22,11 +22,13 @@ LoadGameWidget::LoadGameWidget(QWidget* parent) : QWidget(parent) {
     fileName_=new QLineEdit(this); fileName_->setObjectName("loadGameFileName"); fileName_->setMaxLength(256);
     fileName_->setAccessibleName("Save filename");
     saves_=new QListWidget(this); saves_->setObjectName("loadGameList"); saves_->setSelectionMode(QAbstractItemView::SingleSelection);
+    saves_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    saves_->setTextElideMode(Qt::ElideRight);
     saves_->setAccessibleName("Saved games");
     fileName_->setStyleSheet("QLineEdit { color: #3e2313; background: transparent; border: 1px solid #ac915a; selection-color: #fff5d6; selection-background-color: #302719; }");
     saves_->setStyleSheet("QListWidget { color: #3e2313; background: transparent; border: 1px solid #ac915a; }"
                          "QListWidget::item:selected { color: #fff5d6; background: #302719; }"
-                         "QListWidget::item { padding: 4px; }");
+                         "QListWidget::item { padding: 4px; }" + mnm::ui::menuScrollBarStyle());
     load_=new QPushButton("Load",this); load_->setObjectName("loadGameLoad"); load_->setEnabled(false);
     importSav_=new QPushButton("Import Original .sav",this); importSav_->setObjectName("loadGameImportSav");
     importSav_->setToolTip("Import an original Magic & Mayhem campaign .sav file via MNMCAMP v6.");

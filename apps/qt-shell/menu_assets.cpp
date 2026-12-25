@@ -133,9 +133,50 @@ QRect menuContentRect(const QSize& size) {
     return {(size.width() - canvas.width()) / 2, (size.height() - canvas.height()) / 2, canvas.width(), canvas.height()};
 }
 QString menuButtonStyle() {
-    return "QPushButton { color: #3e2313; background: transparent; border: 1px solid transparent; }"
-           "QPushButton:hover, QPushButton:focus { color: #fff5d6; background: #302719; border-color: #ac915a; }"
-           "QPushButton:pressed { background: #51402a; }"
-           "QPushButton:disabled { color: #888888; }";
+    // Retail Chaos.exe beveled parchment button border (light top/left highlight,
+    // dark bottom/right bevel) with readable sepia disabled ink on parchment.
+    return "QPushButton { color: #1e0e04; background: transparent;"
+           " border-top: 1px solid rgba(246, 234, 200, 175);"
+           " border-left: 1px solid rgba(246, 234, 200, 175);"
+           " border-bottom: 1px solid rgba(64, 42, 18, 175);"
+           " border-right: 1px solid rgba(64, 42, 18, 175); }"
+           "QPushButton:hover, QPushButton:focus { color: #fff5d6; background: rgba(48, 39, 25, 225);"
+           " border: 1px solid #c8a45c; }"
+           "QPushButton:pressed { color: #fff5d6; background: #51402a;"
+           " border-top: 1px solid #2b1d10; border-left: 1px solid #2b1d10;"
+           " border-bottom: 1px solid #d4b472; border-right: 1px solid #d4b472; }"
+           "QPushButton:disabled { color: #4a3722;"
+           " border-top: 1px solid rgba(236, 224, 192, 120);"
+           " border-left: 1px solid rgba(236, 224, 192, 120);"
+           " border-bottom: 1px solid rgba(64, 42, 18, 120);"
+           " border-right: 1px solid rgba(64, 42, 18, 120); }";
+}
+QString menuSliderStyle() {
+    // Retail Chaos.exe dark metallic beveled slider groove and orb handle.
+    return "QSlider::groove:horizontal { height: 7px;"
+           " background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #141210, stop:0.5 #3d3934, stop:1 #1b1815);"
+           " border-top: 1px solid #0e0c0a; border-left: 1px solid #0e0c0a;"
+           " border-bottom: 1px solid #b89f6d; border-right: 1px solid #b89f6d; border-radius: 2px; }"
+           "QSlider::sub-page:horizontal { height: 7px;"
+           " background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #2b2620, stop:0.5 #6b5d47, stop:1 #2e2820);"
+           " border: 1px solid #1a1510; border-radius: 2px; }"
+           "QSlider::handle:horizontal { width: 11px; height: 11px; margin: -3px 0;"
+           " background: qradialgradient(cx:0.4, cy:0.35, radius:0.65, stop:0 #f0e6d0, stop:0.45 #8a7f6e, stop:1 #1e1a15);"
+           " border: 1px solid #181410; border-radius: 5px; }"
+           "QSlider::handle:horizontal:hover { border: 1px solid #ffe086; }"
+           "QSlider::handle:horizontal:disabled { background: #5a5247; border: 1px solid #3a342c; }";
+}
+QString menuScrollBarStyle() {
+    return "QScrollBar:vertical { background: rgba(62, 35, 19, 45); width: 12px; margin: 0; border-left: 1px solid #8a6b40; }"
+           "QScrollBar::handle:vertical { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #9d7d4b, stop:0.5 #76582f, stop:1 #523b1e);"
+           " min-height: 18px; border: 1px solid #3e2313; border-radius: 2px; }"
+           "QScrollBar::handle:vertical:hover { background: #a8854f; }"
+           "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; background: none; }"
+           "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }"
+           "QScrollBar:horizontal { background: rgba(62, 35, 19, 45); height: 12px; margin: 0; border-top: 1px solid #8a6b40; }"
+           "QScrollBar::handle:horizontal { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #9d7d4b, stop:0.5 #76582f, stop:1 #523b1e);"
+           " min-width: 18px; border: 1px solid #3e2313; border-radius: 2px; }"
+           "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0px; background: none; }"
+           "QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background: transparent; }";
 }
 }

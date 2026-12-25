@@ -644,6 +644,8 @@ bool PureNativeCampaignWindow::openSaveGame(QString *error) {
           (screen_ == Screen::RegionEntry) ? Screen::RegionEntry : Screen::RealmViewer;
   }
   setActiveScreen(Screen::SaveGame, saveGame_, QStringLiteral("Magic & Mayhem • Save Campaign"));
+  statusBar()->showMessage(
+      QStringLiteral("Save Campaign — enter a save name or select an existing slot to overwrite/delete."));
   saveGame_->focusSelection();
   return true;
 }
@@ -721,6 +723,8 @@ bool PureNativeCampaignWindow::openLoadGame(QString *error) {
       auxiliaryReturnScreen_ = Screen::MainMenu;
   }
   setActiveScreen(Screen::LoadGame, loadGame_, QStringLiteral("Magic & Mayhem • Load Campaign"));
+  statusBar()->showMessage(
+      QStringLiteral("Load Campaign — select a saved campaign or import an original .sav file."));
   loadGame_->focusSelection();
   return true;
 }
