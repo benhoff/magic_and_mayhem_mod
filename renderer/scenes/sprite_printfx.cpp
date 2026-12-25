@@ -283,6 +283,9 @@ Rgb8 transformColorLut(Rgb8 src,
         return {byte, byte, byte};
     }
     case ColorLutEffect::metal: {
+        // Exact Chaos.exe Iron Skin metallic silver-blue LUT: desaturate to luminance
+        // first before applying reducer, contrast, speckle, darkest floor, and blueTint.
+        const double luma = 0.299 * src.r + 0.587 * src.g + 0.114 * src.b;
         const double scale = std::clamp(1.0 - cfg.metal.reducer, 0.0, 1.0);
         int speckle = 0;
         if (cfg.metal.speckleValue > 1) {
@@ -290,16 +293,16 @@ Rgb8 transformColorLut(Rgb8 src,
             speckle = static_cast<int>(h % static_cast<std::uint32_t>(cfg.metal.speckleValue)) -
                       (cfg.metal.speckleValue / 2);
         }
-        const auto adjust = [&](int ch, int extra) -> std::uint8_t {
-            int v = static_cast<int>(std::lround(double(ch) * scale)) + speckle + extra;
+        const auto adjust = [&](double ch, int extra) -> std::uint8_t {
+            int v = static_cast<int>(std::lround(ch * scale)) + speckle + extra;
             if (cfg.metal.contrast != 0)
                 v = 128 + ((v - 128) * (100 + cfg.metal.contrast)) / 100;
             return clampByte(std::max(cfg.metal.darkest, v));
         };
         return {
-            adjust(src.r, 0),
-            adjust(src.g, 0),
-            adjust(src.b, cfg.metal.blueTint),
+            adjust(luma, 0),
+            adjust(luma, 0),
+            adjust(luma, cfg.metal.blueTint),
         };
     }
     case ColorLutEffect::redTint: {

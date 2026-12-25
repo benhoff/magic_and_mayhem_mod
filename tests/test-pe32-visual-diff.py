@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Unit tests for tools/verify-pe32-visual-diff.py metrics, HUD masking, and triptychs."""
+
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+import sys
+import tempfile
+
+from PIL import Image, ImageDraw
+
+REPO = Path(__file__).resolve().parents[1]
+MOD_PATH = REPO / "tools" / "verify-pe32-visual-diff.py"
+spec = importlib.util.spec_from_file_location("verify_pe32_visual_diff", MOD_PATH)
+assert spec is not None and spec.loader is not None
+vdiff = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = vdiff
+spec.loader.exec_module(vdiff)
+
+
+def make_synthetic_scene(w: int = 800, h: int = 600) -> Image.Image:
+    im = Image.new("RGB", (w, h), (32, 48, 28))
+    draw = ImageDraw.Draw(im)
+    for y in range(0, h, 32):
+        for x in range(0, w, 32):
+            col = (40 + (x * 7) % 90, 60 + (y * 5) % 80, 30 + ((x + y) * 3) % 60)
+            draw.rectangle([x, y, x + 31, y + 31], fill=col)
+    return im
+
+
+def test_identical_frames_with_hud_difference() -> None:
+    wine = make_synthetic_scene()
+    native = wine.copy()
+    # Paint bright HUD widgets inside Chaos.exe's minimap & bottom-right spellbar corners.
+    draw = ImageDraw.Draw(wine)
+    draw.rectangle([620, 10, 795, 165], fill=(255, 220, 0))
+    draw.rectangle([400, 440, 795, 595], fill=(240, 30, 200))
+
+    with tempfile.TemporaryDirectory(prefix="mnm_vdiff_hud_") as td:
+        tdp = Path(td)
+        wp, np, tp = tdp / "w.png", tdp / "n.png", tdp / "t.png"
+        wine.save(wp)
+        native.save(np)
+        res = vdiff.analyze_frame_pair(
+            wp,
+            np,
+            tp,
+            title="hud_masked",
+            camera={"tick": 10, "column": 12, "row": 34, "tileZ": 4, "view": 0, "cutLevel": 24},
+        )
+        assert res["maeRgb"] == 0.0, f"expected 0.0 MAE outside HUD mask, got {res['maeRgb']}"
+        assert res["rmseRgb"] == 0.0, f"expected 0.0 RMSE outside HUD mask, got {res['rmseRgb']}"
+        assert abs(res["ssim"] - 1.0) < 1e-6, f"expected 1.0 SSIM, got {res['ssim']}"
+        assert res["pctDiffGt32"] == 0.0
+        assert res["topHotspots"][0]["mae"] == 0.0
+        assert tp.is_file()
+
+
+def test_localized_hotspot_detection_and_triptych() -> None:
+    wine = make_synthetic_scene()
+    native = wine.copy()
+    # Inject a bright white difference block in the world center (224..288, 224..288).
+    draw = ImageDraw.Draw(native)
+    draw.rectangle([224, 224, 287, 287], fill=(255, 255, 255))
+
+    with tempfile.TemporaryDirectory(prefix="mnm_vdiff_hot_") as td:
+        tdp = Path(td)
+        wp, np, tp = tdp / "w.png", tdp / "n.png", tdp / "t.png"
+        wine.save(wp)
+        native.save(np)
+        res = vdiff.analyze_frame_pair(
+            wp,
+            np,
+            tp,
+            title="hotspot_test",
+            camera={"tick": 10, "column": 12, "row": 34, "tileZ": 4, "view": 0, "cutLevel": 24},
+        )
+        assert res["maeRgb"] > 0.5, f"expected positive MAE, got {res['maeRgb']}"
+        assert res["ssim"] < 0.999, f"expected SSIM drop, got {res['ssim']}"
+        assert res["pctDiffGt32"] > 0.5
+        top = res["topHotspots"][0]
+        assert 224 <= top["x"] < 288 and 224 <= top["y"] < 288, f"wrong hotspot box: {top}"
+        assert tp.is_file()
+        trip = Image.open(tp)
+        assert trip.size[0] >= 2400 and trip.size[1] >= 600, f"unexpected triptych size: {trip.size}"
+
+
+def main() -> int:
+    test_identical_frames_with_hud_difference()
+    test_localized_hotspot_detection_and_triptych()
+    print("test-pe32-visual-diff: PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

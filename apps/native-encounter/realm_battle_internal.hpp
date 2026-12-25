@@ -106,6 +106,7 @@ struct DecodedRealmBattleInputs {
   bool hasQuickBattleRules = false;
   bool hasHermesSpecies = false;
   bool sp1Balance = false;
+  bool hasTerrainAnimation = false;
 
   unsigned poolCapacity = 0;
   unsigned startingMana = 0;
@@ -137,6 +138,13 @@ struct DecodedRealmBattleInputs {
   assets::TerrainCatalog catalog;
   assets::MapAsset sourceMap;
   assets::MpsAsset mps;
+  std::optional<assets::Animation> terrainAni;
+  // Deferred stitched-region payload assembled after optional terrain.ani unpack.
+  unsigned stitchedRegionId = 0u;
+  unsigned stitchedWaterLevel = 0u;
+  game::Bytes stitchedRealmCfgBlob;
+  std::map<unsigned, game::Bytes> stitchedSecMaps;
+  std::map<unsigned, game::Bytes> stitchedSecMps;
 
   std::vector<assets::WizardDefinition> wizardDefs;
   std::vector<unsigned> wizardTeams;

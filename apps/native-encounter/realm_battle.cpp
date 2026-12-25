@@ -303,6 +303,7 @@ struct RealmBattleFeatureFlags {
   bool hasPlayerMaxHealth = false;
   bool hasQuickBattleRules = false;
   bool hasHermesSpecies = false;
+  bool hasTerrainAnimation = false;
   unsigned packedBits = 0u;
 };
 
@@ -310,7 +311,8 @@ RealmBattleFeatureFlags computeRealmBattleFlags(const std::filesystem::path &ins
                                                 const RealmBattleRequest &request,
                                                 const NormalizedRealmBattleSpec &spec,
                                                 const game::Bytes &objectsCfgBytes,
-                                                const game::Bytes &aiCfgBytes) {
+                                                const game::Bytes &aiCfgBytes,
+                                                bool hasTerrainAnimation) {
   RealmBattleFeatureFlags f;
   f.hasPlayerLoadout =
       request.playerTalismanAssignments.has_value() || request.playerControlLimit > 0;
@@ -326,6 +328,7 @@ RealmBattleFeatureFlags computeRealmBattleFlags(const std::filesystem::path &ins
                           request.quickBattleManaSprites.has_value() ||
                           request.quickBattleArtefacts.has_value();
   f.hasHermesSpecies = hasCaseInsensitiveFile(install / "Creatures/Hermes.ani");
+  f.hasTerrainAnimation = hasTerrainAnimation;
 
   const bool slot0Human = spec.hasMultiWizard ? request.wizards[0].human : request.humanPlayer;
   unsigned flags = 0u;
@@ -343,6 +346,7 @@ RealmBattleFeatureFlags computeRealmBattleFlags(const std::filesystem::path &ins
   if (f.hasQuickBattleRules) flags |= 2048u;
   if (f.hasHermesSpecies) flags |= 4096u;
   if (request.sp1Balance) flags |= 8192u;
+  if (f.hasTerrainAnimation) flags |= 16384u;
   f.packedBits = flags;
   return f;
 }
@@ -424,6 +428,7 @@ void appendRulesAndHermesSections(const std::filesystem::path &install,
                                   const RealmBattleFeatureFlags &feat,
                                   const game::Bytes &objectsCfgBytes,
                                   const game::Bytes &aiCfgBytes,
+                                  const game::Bytes &terrainAniBytes,
                                   game::Bytes &out) {
   if (feat.hasRulesCfg) {
     putWord(out, std::min(request.difficulty, 3u));
@@ -450,6 +455,9 @@ void appendRulesAndHermesSections(const std::filesystem::path &install,
   if (feat.hasHermesSpecies) {
     putBlob(out, readCaseInsensitive(install / "Creatures/Hermes.ani"));
   }
+  if (feat.hasTerrainAnimation) {
+    putBlob(out, terrainAniBytes);
+  }
 }
 
 } // namespace
@@ -471,7 +479,27 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
       hasCaseInsensitiveFile(install / "CFG/Encrypted/ai.cfg")
           ? readCaseInsensitive(install / "CFG/Encrypted/ai.cfg")
           : game::Bytes{};
-  const auto feat = computeRealmBattleFlags(install, request, spec, objectsCfgBytes, aiCfgBytes);
+
+  game::Bytes mapBytes;
+  game::Bytes ttdBytes;
+  game::Bytes mpsBytes;
+  game::Bytes terrainAniBytes;
+  std::optional<LoadedRegionBundle> stitchedBundle;
+  if (spec.stitchedRegion) {
+    stitchedBundle = loadInstalledRegionBundle(install, request.realm,
+                                               *request.regionId, false);
+    ttdBytes = stitchedBundle->ttdBytes;
+    terrainAniBytes = stitchedBundle->terrainAniBytes;
+  } else {
+    const auto realmDir = install / "Realms" / request.realm;
+    mapBytes = readCaseInsensitive(realmDir / (request.section + ".map"));
+    ttdBytes = readCaseInsensitive(realmDir / "Terrain.ttd");
+    mpsBytes = readCaseInsensitive(realmDir / (request.section + ".mps"));
+    if (hasCaseInsensitiveFile(realmDir / "terrain.ani"))
+      terrainAniBytes = readCaseInsensitive(realmDir / "terrain.ani");
+  }
+  const auto feat = computeRealmBattleFlags(install, request, spec, objectsCfgBytes, aiCfgBytes,
+                                            !terrainAniBytes.empty());
 
   const std::string playerWzdRel =
       spec.hasMultiWizard
@@ -499,21 +527,6 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
       resolvePlayerWizardAnimPath(install, wzdBytes, request, spec, playerWzdRel);
   const auto wizardAniBytes = readCaseInsensitive(install / playerAnimRel);
   const auto brainDatBytes = readCaseInsensitive(install / "AI/Brain.dat");
-
-  game::Bytes mapBytes;
-  game::Bytes ttdBytes;
-  game::Bytes mpsBytes;
-  std::optional<LoadedRegionBundle> stitchedBundle;
-  if (spec.stitchedRegion) {
-    stitchedBundle = loadInstalledRegionBundle(install, request.realm,
-                                               *request.regionId, false);
-    ttdBytes = stitchedBundle->ttdBytes;
-  } else {
-    const auto realmDir = install / "Realms" / request.realm;
-    mapBytes = readCaseInsensitive(realmDir / (request.section + ".map"));
-    ttdBytes = readCaseInsensitive(realmDir / "Terrain.ttd");
-    mpsBytes = readCaseInsensitive(realmDir / (request.section + ".mps"));
-  }
 
   const auto recipes =
       assets::readEffectAnimationRecipes(unpackConfig(effectAniCfgBytes));
@@ -558,7 +571,8 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
   appendSpellbookAndLoadoutSections(install, request, feat, out);
   appendStitchedAndWizardSections(request, spec, feat, stitchedBundle,
                                   enemyWzdBytes, multiWzdBlobs, out);
-  appendRulesAndHermesSections(install, request, feat, objectsCfgBytes, aiCfgBytes, out);
+  appendRulesAndHermesSections(install, request, feat, objectsCfgBytes, aiCfgBytes,
+                               terrainAniBytes, out);
   return out;
 }
 

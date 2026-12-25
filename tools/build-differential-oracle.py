@@ -19,6 +19,7 @@ IMPORTS = {
     "FlushInstructionCache": 12,
     "GetCurrentProcess": 0,
     "GetTickCount": 0,
+    "Sleep": 4,
 }
 
 

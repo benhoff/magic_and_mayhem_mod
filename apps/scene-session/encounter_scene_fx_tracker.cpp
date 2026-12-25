@@ -701,17 +701,43 @@ void EncounterScene::advancePe32EnvironmentEffects(
   if (dt == 0u)
     return;
   if (pe32MagicMist_ && state.native.wizards) {
-    for (const auto &eff : state.native.wizards->effects) {
+    const auto &wiz = *state.native.wizards;
+    const auto dims = state.world.dimensions;
+    const int maxZ = std::max(0, dims.z - 1);
+    for (std::size_t ei = 0u; ei < wiz.effects.size(); ++ei) {
+      const auto &eff = wiz.effects[ei];
       if (!eff.active || !eff.extended)
         continue;
-      if (eff.spell == 47u || eff.spell == 65u) {
-        const int rad = std::clamp<int>(static_cast<int>(eff.extended->radius), 1, 5);
-        const int z0 = std::clamp<int>(eff.extended->aim.z, 0,
-                                       std::max(0, state.world.dimensions.z - 1));
-        const int z1 = std::min<int>(z0 + 2, std::max(0, state.world.dimensions.z - 1));
-        pe32MagicMist_->stampDisk(
-            eff.extended->aim.x, eff.extended->aim.y, rad, 16u,
-            static_cast<std::int8_t>(z0), static_cast<std::int8_t>(z1));
+      if (eff.spell == 77u || eff.spell == 65u) {
+        const std::uint64_t mistKey =
+            (std::uint64_t(ei) << 32u) | std::uint64_t(eff.generation);
+        const auto mit = wiz.magicMistColumns.find(mistKey);
+        if (mit != wiz.magicMistColumns.end() && !mit->second.empty()) {
+          for (const auto &[colKey, zRange] : mit->second) {
+            const int cx = static_cast<int>(colKey & 0xffffu);
+            const int cy = static_cast<int>((colKey >> 16u) & 0xffffu);
+            if (cx < 0 || cx >= dims.x || cy < 0 || cy >= dims.y)
+              continue;
+            const auto existing = pe32MagicMist_->cellAt(cx, cy);
+            const std::uint8_t frame =
+                existing.ttl > 0u
+                    ? existing.animFrame
+                    : static_cast<std::uint8_t>((cx * 7 + cy * 13) % 6);
+            const std::uint8_t delay =
+                existing.ttl > 0u ? existing.animDelay
+                                  : static_cast<std::uint8_t>(1 + ((cx + cy) & 3));
+            const std::int8_t z0 = static_cast<std::int8_t>(std::clamp(zRange.first, 0, maxZ));
+            const std::int8_t z1 = static_cast<std::int8_t>(std::clamp(zRange.second, int(z0), maxZ));
+            pe32MagicMist_->setCell(cx, cy, 16u, z0, z1, frame, delay);
+          }
+        } else {
+          const int rad = std::clamp<int>(static_cast<int>(eff.extended->radius), 1, 10);
+          const int z0 = std::clamp<int>(eff.extended->aim.z, 0, maxZ);
+          const int z1 = std::min<int>(z0 + 2, maxZ);
+          pe32MagicMist_->stampDisk(
+              eff.extended->aim.x, eff.extended->aim.y, rad, 16u,
+              static_cast<std::int8_t>(z0), static_cast<std::int8_t>(z1));
+        }
       }
     }
   }

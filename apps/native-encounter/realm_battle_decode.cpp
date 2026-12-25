@@ -111,7 +111,7 @@ void unpackHeaderFlagsRosterAndGuards(const game::Bytes &bytes,
                                       DecodedRealmBattleInputs &d,
                                       std::string &label) {
   const unsigned flags = takeWord(bytes, at);
-  need((flags & ~16383u) == 0, "realm battle unknown flags");
+  need((flags & ~32767u) == 0, "realm battle unknown flags");
   d.humanPlayer = (flags & 1u) != 0;
   d.powerPointsOnly = (flags & 2u) != 0;
   d.sealBorder = (flags & 4u) != 0;
@@ -126,6 +126,7 @@ void unpackHeaderFlagsRosterAndGuards(const game::Bytes &bytes,
   d.hasQuickBattleRules = (flags & 2048u) != 0;
   d.hasHermesSpecies = (flags & 4096u) != 0;
   d.sp1Balance = (flags & 8192u) != 0;
+  d.hasTerrainAnimation = (flags & 16384u) != 0;
 
   d.poolCapacity = takeWord(bytes, at);
   d.startingMana = takeWord(bytes, at);
@@ -353,89 +354,134 @@ void unpackChaosSpellbookAndLoadout(const game::Bytes &bytes,
 
 void unpackStitchedRegionSection(const game::Bytes &bytes,
                                  std::size_t &at,
-                                 DecodedRealmBattleInputs &d,
-                                 Profile &p) {
+                                 DecodedRealmBattleInputs &d) {
   if (!d.stitchedRegion)
     return;
-  const unsigned regionId = takeWord(bytes, at);
-  const unsigned regionSeed = takeWord(bytes, at);
-  d.stitchedRegionSeed = regionSeed;
-  const unsigned waterLevel = takeWord(bytes, at);
-  need(waterLevel <= 32, "realm battle water level bound");
-  const auto realmCfgBlob = takeBlob(bytes, at);
+  d.stitchedRegionId = takeWord(bytes, at);
+  d.stitchedRegionSeed = takeWord(bytes, at);
+  d.stitchedWaterLevel = takeWord(bytes, at);
+  need(d.stitchedWaterLevel <= 32, "realm battle water level bound");
+  d.stitchedRealmCfgBlob = takeBlob(bytes, at);
   const unsigned secCount = takeWord(bytes, at);
   need(secCount >= 1 && secCount <= 64, "realm battle stitched section count");
-  std::map<unsigned, game::Bytes> secMaps;
-  std::map<unsigned, game::Bytes> secMps;
   for (unsigned i = 0; i < secCount; ++i) {
     const unsigned secId = takeWord(bytes, at);
-    need(secId <= 99 && !secMaps.count(secId),
+    need(secId <= 99 && !d.stitchedSecMaps.count(secId),
          "realm battle stitched section id invalid or duplicate");
-    secMaps.emplace(secId, takeBlob(bytes, at));
-    secMps.emplace(secId, takeBlob(bytes, at));
+    d.stitchedSecMaps.emplace(secId, takeBlob(bytes, at));
+    d.stitchedSecMps.emplace(secId, takeBlob(bytes, at));
   }
-  const auto recipesRes = assets::decodeRegionRecipes(realmCfgBlob);
-  need(std::holds_alternative<std::vector<assets::RegionRecipe>>(recipesRes),
-       "realm battle stitched region recipe decode");
-  const assets::RegionRecipe *matchedRecipe = nullptr;
-  for (const auto &rec : std::get<std::vector<assets::RegionRecipe>>(recipesRes)) {
-    if (rec.id == regionId) {
-      matchedRecipe = &rec;
-      break;
-    }
-  }
-  need(matchedRecipe != nullptr, "realm battle stitched region ID missing");
-  if (const auto catRes = assets::decodeRealmScenarioCatalog(realmCfgBlob);
-      std::holds_alternative<assets::RealmScenarioCatalog>(catRes)) {
-    auto parseWindDir = [](std::string_view raw) -> unsigned {
-      std::string up;
-      up.reserve(raw.size());
-      for (unsigned char ch : raw) {
-        if (!std::isspace(ch))
-          up.push_back(char(std::toupper(ch)));
-      }
-      // Exact Chaos.exe 0x0052dc9e..0x0052ddaa -> 0x006a291c mapping.
-      if (up == "NORTH") return 0u;
-      if (up == "NORTHEAST") return 1u;
-      if (up == "EAST") return 2u;
-      if (up == "SOUTHEAST") return 3u;
-      if (up == "SOUTH") return 4u;
-      if (up == "SOUTHWEST") return 5u;
-      if (up == "WEST") return 6u;
-      if (up == "NORTHWEST") return 7u;
-      return 0u;
-    };
-    for (const auto &sr : std::get<assets::RealmScenarioCatalog>(catRes).regions) {
-      if (sr.id == regionId) {
-        if (sr.maxRegionOfPower && *sr.maxRegionOfPower >= 0)
-          d.stitchedMaxRegionOfPower = static_cast<unsigned>(*sr.maxRegionOfPower);
-        if (sr.windDirection)
-          p.windDirection = parseWindDir(*sr.windDirection);
+}
+
+void finalizeTerrainAndStitchedRegion(DecodedRealmBattleInputs &d, Profile &p) {
+  const assets::Animation *terrainAniPtr =
+      d.terrainAni.has_value() ? &(*d.terrainAni) : nullptr;
+  if (d.stitchedRegion) {
+    const unsigned regionId = d.stitchedRegionId;
+    const unsigned regionSeed = d.stitchedRegionSeed;
+    const unsigned waterLevel = d.stitchedWaterLevel;
+    const auto &realmCfgBlob = d.stitchedRealmCfgBlob;
+    const auto recipesRes = assets::decodeRegionRecipes(realmCfgBlob);
+    need(std::holds_alternative<std::vector<assets::RegionRecipe>>(recipesRes),
+         "realm battle stitched region recipe decode");
+    const assets::RegionRecipe *matchedRecipe = nullptr;
+    for (const auto &rec : std::get<std::vector<assets::RegionRecipe>>(recipesRes)) {
+      if (rec.id == regionId) {
+        matchedRecipe = &rec;
         break;
       }
     }
+    need(matchedRecipe != nullptr, "realm battle stitched region ID missing");
+    if (const auto catRes = assets::decodeRealmScenarioCatalog(realmCfgBlob);
+        std::holds_alternative<assets::RealmScenarioCatalog>(catRes)) {
+      auto parseWindDir = [](std::string_view raw) -> unsigned {
+        std::string up;
+        up.reserve(raw.size());
+        for (unsigned char ch : raw) {
+          if (!std::isspace(ch))
+            up.push_back(char(std::toupper(ch)));
+        }
+        // Exact Chaos.exe 0x0052dc9e..0x0052ddaa -> 0x006a291c mapping.
+        if (up == "NORTH") return 0u;
+        if (up == "NORTHEAST") return 1u;
+        if (up == "EAST") return 2u;
+        if (up == "SOUTHEAST") return 3u;
+        if (up == "SOUTH") return 4u;
+        if (up == "SOUTHWEST") return 5u;
+        if (up == "WEST") return 6u;
+        if (up == "NORTHWEST") return 7u;
+        return 0u;
+      };
+      for (const auto &sr : std::get<assets::RealmScenarioCatalog>(catRes).regions) {
+        if (sr.id == regionId) {
+          if (sr.maxRegionOfPower && *sr.maxRegionOfPower >= 0)
+            d.stitchedMaxRegionOfPower = static_cast<unsigned>(*sr.maxRegionOfPower);
+          if (sr.windDirection)
+            p.windDirection = parseWindDir(*sr.windDirection);
+          break;
+        }
+      }
+    }
+    const auto sectionAssets = decodeRegionSectionAssets(d.stitchedSecMaps, d.stitchedSecMps);
+    auto stitched = stitchCampaignRegion(*matchedRecipe, sectionAssets, d.catalog,
+                                         regionSeed, waterLevel, 16u, terrainAniPtr);
+    d.sourceMap = std::move(stitched.map);
+    d.mps = std::move(stitched.mps);
+    p.linkedTerrainAnimations = std::move(stitched.linkedTerrainAnimations);
+    // Exact Chaos.exe 0x004f3230 (Map::SetWaterlineClamped): clamp waterline to [0, mapZ - 1].
+    const std::int32_t clampedWater = game::pe32ClampMapWaterline(
+        static_cast<std::int32_t>(stitched.waterLevel),
+        static_cast<std::int32_t>(d.sourceMap.layers));
+    p.waterLevel = static_cast<unsigned>(clampedWater);
+    p.native.environment.waterline = clampedWater;
+    p.regionPlan = std::move(stitched.plan);
+    std::string spriteDir = matchedRecipe->spritePath.empty()
+                                ? matchedRecipe->path
+                                : matchedRecipe->spritePath;
+    for (char &ch : spriteDir)
+      if (ch == '\\')
+        ch = '/';
+    while (!spriteDir.empty() && spriteDir.back() == '/')
+      spriteDir.pop_back();
+    p.terrainSpriteDir = std::move(spriteDir);
+    d.stitchedRealmCfgBlob.clear();
+    d.stitchedSecMaps.clear();
+    d.stitchedSecMps.clear();
+    return;
   }
-  const auto sectionAssets = decodeRegionSectionAssets(secMaps, secMps);
-  auto stitched = stitchCampaignRegion(*matchedRecipe, sectionAssets, d.catalog,
-                                       regionSeed, waterLevel);
-  d.sourceMap = std::move(stitched.map);
-  d.mps = std::move(stitched.mps);
-  // Exact Chaos.exe 0x004f3230 (Map::SetWaterlineClamped): clamp waterline to [0, mapZ - 1].
-  const std::int32_t clampedWater = game::pe32ClampMapWaterline(
-      static_cast<std::int32_t>(stitched.waterLevel),
-      static_cast<std::int32_t>(d.sourceMap.layers));
-  p.waterLevel = static_cast<unsigned>(clampedWater);
-  p.native.environment.waterline = clampedWater;
-  p.regionPlan = std::move(stitched.plan);
-  std::string spriteDir = matchedRecipe->spritePath.empty()
-                              ? matchedRecipe->path
-                              : matchedRecipe->spritePath;
-  for (char &ch : spriteDir)
-    if (ch == '\\')
-      ch = '/';
-  while (!spriteDir.empty() && spriteDir.back() == '/')
-    spriteDir.pop_back();
-  p.terrainSpriteDir = std::move(spriteDir);
+
+  // Single-section map: resolve flags10 & 8 animated terrain cells using terrain.ani
+  // so initial TTD frames are used for navigation/surface culling while EncounterScene
+  // advances frames per tick.
+  if (terrainAniPtr != nullptr && terrainAniPtr->starts.size() >= 2u) {
+    const std::size_t seqCount = terrainAniPtr->starts.size() - 1u;
+    for (std::size_t i = 0; i < d.sourceMap.cells.size(); ++i) {
+      auto &c = d.sourceMap.cells[i];
+      if ((c.flags10 & 8u) == 0u)
+        continue;
+      const std::uint16_t seqId = c.definition;
+      std::int32_t firstFrame = -1;
+      if (seqId < seqCount) {
+        const std::uint32_t s0 = terrainAniPtr->starts[seqId];
+        const std::uint32_t s1 = terrainAniPtr->starts[seqId + 1u];
+        for (std::uint32_t r = s0; r < s1 && r < terrainAniPtr->records.size(); ++r) {
+          if (terrainAniPtr->records[r].opcode == 0u) {
+            firstFrame = terrainAniPtr->records[r].argument;
+            break;
+          }
+          if (terrainAniPtr->records[r].opcode == 6u)
+            break;
+        }
+      }
+      if (firstFrame >= 0 && static_cast<std::size_t>(firstFrame) < d.catalog.records.size()) {
+        c.definition = static_cast<std::uint16_t>(firstFrame);
+        p.linkedTerrainAnimations.emplace_back(i, seqId);
+      } else {
+        c.definition = 0u;
+      }
+      c.flags10 &= static_cast<std::uint16_t>(~8u);
+    }
+  }
 }
 
 void unpackWizardDefinitions(const game::Bytes &bytes,
@@ -559,6 +605,12 @@ void unpackOptionalRulesAndHermes(const game::Bytes &bytes,
     p.taskCredit[27u] = loaded.credit;
     p.dynamicSpecies.emplace(27u, std::move(loaded));
   }
+  if (d.hasTerrainAnimation) {
+    auto tani = assets::decodeAnimation(takeBlob(bytes, at));
+    need(std::holds_alternative<assets::Animation>(tani),
+         "realm battle terrain ANI decode");
+    d.terrainAni = std::get<assets::Animation>(std::move(tani));
+  }
 }
 
 void populateSpeciesRankThresholdsAndAiGuard(DecodedRealmBattleInputs &d,
@@ -609,10 +661,11 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
   assets::WizardDefinition wizardDef;
   unpackCoreAssetBlobsAndAnimations(bytes, at, std::move(label), d, p, wizardDef);
   unpackChaosSpellbookAndLoadout(bytes, at, d, p);
-  unpackStitchedRegionSection(bytes, at, d, p);
+  unpackStitchedRegionSection(bytes, at, d);
   unpackWizardDefinitions(bytes, at, wizardDef, d);
   unpackOptionalRulesAndHermes(bytes, at, d, p);
   need(at == bytes.size(), "realm battle trailing data");
+  finalizeTerrainAndStitchedRegion(d, p);
   populateSpeciesRankThresholdsAndAiGuard(d, p);
   return d;
 }

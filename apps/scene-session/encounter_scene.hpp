@@ -630,6 +630,7 @@ class EncounterScene {
   std::optional<game::Point> hoveredGroundTarget_;
   bool manualRoofRemoval_ = false;
   bool autoRoofCutActive_ = false;
+  bool lockRoofCutLevel_ = false;
   std::uint64_t totalPowerSiteAmbientPulses_ = 0u;
   std::optional<game::Point> lastPowerSiteAmbientCell_;
   std::uint64_t totalPowerSiteChargeActivations_ = 0u;
@@ -663,6 +664,7 @@ class EncounterScene {
     std::size_t frameIndex = 0u;
   };
   PowerPointTerrainAnim powerPointTerrainAnim_{};
+  std::vector<PowerPointTerrainAnim> terrainAnimSequences_;
   std::optional<PowerPointChargeVisual> powerPointChargeVisual_;
   std::optional<PowerPointChargeVisual> portalVisual_;
   std::optional<PortalRingVisual> portalRingVisual_;
@@ -693,11 +695,13 @@ class EncounterScene {
     int dx = 0, dy = 0, dz = 0;
     std::size_t cellsSize = 0;
     std::uint32_t powerPointAnimFrame = 0xFFFFu;
+    std::uint32_t terrainAnimTick = 0u;
     std::uint64_t portalSignature = 0u;
     bool operator==(const CachedTerrainKey &o) const {
       return auxSessionId == o.auxSessionId && cellEpoch == o.cellEpoch &&
              dx == o.dx && dy == o.dy && dz == o.dz &&
              cellsSize == o.cellsSize && powerPointAnimFrame == o.powerPointAnimFrame &&
+             terrainAnimTick == o.terrainAnimTick &&
              portalSignature == o.portalSignature;
     }
   };
@@ -731,7 +735,8 @@ class EncounterScene {
                  encounter::LoadedCampaignMission loaded,
                  encounter::CampaignMissionSession mission,
                  QOpenGLContext *shareContext = nullptr,
-                 QOffscreenSurface *externalSurface = nullptr);
+                 QOffscreenSurface *externalSurface = nullptr,
+                 std::optional<reconstruction::TerrainViewport> viewportOverride = std::nullopt);
 
   void publish(SceneSourceSnapshot, const command_session::Continuation *stateOverride = nullptr,
                double visualTickOffset = 0.0);
@@ -857,7 +862,8 @@ public:
       const std::filesystem::path &install,
       const encounter::InstalledMissionLoadOptions &options,
       QOpenGLContext *shareContext = nullptr,
-      QOffscreenSurface *externalSurface = nullptr);
+      QOffscreenSurface *externalSurface = nullptr,
+      std::optional<reconstruction::TerrainViewport> viewportOverride = std::nullopt);
   static std::unique_ptr<EncounterScene> openMissionUnique(
       const std::filesystem::path &install,
       const encounter::InstalledMissionLoadOptions &options,
@@ -1063,6 +1069,8 @@ public:
   void setManualRoofRemoval(bool active);
   bool manualRoofRemoval() const { return manualRoofRemoval_; }
   bool isRoofCutActive() const { return manualRoofRemoval_ || autoRoofCutActive_; }
+  void setLockRoofCutLevel(bool locked) { lockRoofCutLevel_ = locked; }
+  bool lockRoofCutLevel() const { return lockRoofCutLevel_; }
   void applyDialogueFocus(const encounter::MissionDialogueRecord &dlg);
   void showOpeningHermesDialogue();
   void clearDialogueFocus(bool allowRestoreCamera = true);

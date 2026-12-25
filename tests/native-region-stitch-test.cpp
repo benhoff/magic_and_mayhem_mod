@@ -1,4 +1,5 @@
 #include "../apps/native-encounter/campaign_mission.hpp"
+#include "../apps/native-encounter/campaign_mission.hpp"
 #include "../apps/native-encounter/encounter.hpp"
 #include "../apps/native-encounter/region_stitch.hpp"
 #include "../game/persistence/snapshot.hpp"
@@ -244,6 +245,41 @@ void testGreekAndMedievalStitchedRegions(const std::filesystem::path &installRoo
   }
 }
 
+void testAnimatedTerrainAndStartDetailLevels(const std::filesystem::path &installRoot) {
+  // Celtic REGION4 (Fiddlers Green): StartLevel=1 (peeled village cottage roofs)
+  // and animated terrain tiles (campfires/braziers, flags10 & 8) resolved via terrain.ani.
+  {
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 4;
+    opts.regionSeed = 17;
+    const auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    require(loaded.startDetailLevel == 1u && loaded.numFlagLevels == 2u,
+            "Celtic REGION4 preserves StartLevel=1 and NumFlagLevels=2");
+    require(!loaded.profile.linkedTerrainAnimations.empty(),
+            "Celtic REGION4 preserves animated terrain.ani tiles (campfires/braziers)");
+    for (const auto &[idx, seqId] : loaded.profile.linkedTerrainAnimations) {
+      require(idx < loaded.profile.initial.native.cells.size(),
+              "linkedTerrainAnimations cell index in bounds");
+      const auto def = loaded.profile.initial.native.cells[idx].kind;
+      require(def < loaded.profile.native.terrain.size(),
+              "linkedTerrainAnimations initial TTD definition in bounds");
+      (void)seqId;
+    }
+  }
+
+  // Medieval REGION6 (Broceliande): StartLevel=2, NumFlagLevels=3 (roofs & tall trees visible).
+  {
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Medieval";
+    opts.regionId = 6;
+    opts.regionSeed = 17;
+    const auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    require(loaded.startDetailLevel == 2u && loaded.numFlagLevels == 3u,
+            "Medieval REGION6 preserves StartLevel=2 and NumFlagLevels=3");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -253,6 +289,7 @@ int main(int argc, char **argv) try {
   testSectionRotationAlgebra();
   testStitchedCelticRegion1AndRefusals(installRoot);
   testGreekAndMedievalStitchedRegions(installRoot);
+  testAnimatedTerrainAndStartDetailLevels(installRoot);
   std::cout << "native-region-stitch-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

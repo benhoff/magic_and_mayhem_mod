@@ -625,9 +625,10 @@ void appendFireZoneEntities(const command_session::Continuation &c,
     const int surfaceH = (tileKind < b.terrainHeights.size() && b.terrainHeights[tileKind] > 0)
                              ? int(b.terrainHeights[tileKind])
                              : 16;
-    const unsigned flam =
-        tileKind < b.terrainFlammability.size() ? unsigned(b.terrainFlammability[tileKind]) : 10u;
-    const std::size_t tier = (flam >= 48u) ? 0u : (flam >= 20u) ? 1u : (flam >= 5u) ? 2u : 3u;
+    // Exact Chaos.exe 0x004952ef..0x0049534a -> 0x004e1110: select EFFECTS3 seq 0..3
+    // from tile voxel-mask max Z-slice popcount (>=48 -> 0, >=20 -> 1, >=5 -> 2, <5 -> 3).
+    const std::size_t tier =
+        tileKind < b.terrainFireTier.size() ? std::size_t(b.terrainFireTier[tileKind]) : 0u;
 
     const NativeSceneSourceBindings::EffectAniVisual *fireVis = nullptr;
     if (b.fireFlameVisuals[tier].has_value() && !b.fireFlameVisuals[tier]->cycleStates.empty()) {
@@ -1227,6 +1228,7 @@ nativeSceneBindings(const command_session::NativeCreatureProfile &profile,
   }
   result.terrainHeights.resize(profile.terrain.size(), 0);
   result.terrainFlammability.resize(profile.terrain.size(), 0);
+  result.terrainFireTier.resize(profile.terrain.size(), 0);
   for (std::size_t k = 0; k < profile.terrain.size(); ++k) {
     const int h = profile.terrain[k].classification_94;
     if (h > 0)
@@ -1234,6 +1236,21 @@ nativeSceneBindings(const command_session::NativeCreatureProfile &profile,
     std::uint32_t flam = 0u;
     std::memcpy(&flam, profile.terrain[k].unknown_98.data() + 8, sizeof(flam));
     result.terrainFlammability[k] = std::uint16_t(std::min<std::uint32_t>(flam, 0xffffu));
+    unsigned maxBits = 0u;
+    const auto &td = profile.terrain[k];
+    for (unsigned s = 0u; s < 4u; ++s) {
+      unsigned bits = 0u;
+      for (unsigned bi = 0u; bi < 8u && s * 8u + bi < td.unknown_00.size(); ++bi) {
+        std::uint8_t v = std::to_integer<std::uint8_t>(td.unknown_00[s * 8u + bi]);
+        while (v != 0u) {
+          v &= std::uint8_t(v - 1u);
+          ++bits;
+        }
+      }
+      maxBits = std::max(maxBits, bits);
+    }
+    result.terrainFireTier[k] = static_cast<std::uint8_t>(
+        (maxBits < 5u) ? 3u : (maxBits < 20u) ? 2u : (maxBits < 48u) ? 1u : 0u);
   }
   return result;
 }

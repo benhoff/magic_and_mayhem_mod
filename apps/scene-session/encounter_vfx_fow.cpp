@@ -295,11 +295,11 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
         break;
       }
       case command_session::NativeExtendedEffectKind::bombardment: {
-        const bool storm = e.spell == 88u;
-        // Exact Chaos.exe EffectType 0x09 (SPELL_88 Storm Lightning, 0x0049578f):
-        // Storm Lightning has NO ground ellipse and NO fixed center bolt; individual
-        // strikes spawn child SPELL_72 (ET 0x15) 3D fractal bolts via Pe32LightningPool.
-        if (storm)
+        // Exact Chaos.exe: Storm Lightning (88, ET 0x09) spawns child SPELL_72 bolts
+        // via Pe32LightningPool, and Meteor Shower (34, ET 0x22) spawns child ET 0x23
+        // descending meteor sprites ([ANI_55]/[ANI_56]) — neither draws an artificial
+        // procedural ground ellipse or fixed center laser beam.
+        if (e.spell == 88u || e.spell == 34u)
           break;
         if (!allowEffectCell(ex.aim.x, ex.aim.y))
           break;
@@ -627,9 +627,9 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
           break;
         }
         case command_session::NativeExtendedEffectKind::bombardment: {
-          // Chaos.exe [FXA_9] (Storm Lightning ET 0x09) has LightSourceDiameter = 0;
-          // only individual [FXA_21] lightning bolts flash on strike.
-          if (e.spell == 88u)
+          // Chaos.exe [FXA_9] (Storm Lightning ET 0x09) and [FXA_34] (Meteor Shower)
+          // have no static center spotlight; only child bolts/meteors illuminate.
+          if (e.spell == 88u || e.spell == 34u)
             break;
           if (!allowEffectCell(ex.aim.x, ex.aim.y))
             break;
@@ -638,6 +638,9 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
           break;
         }
         case command_session::NativeExtendedEffectKind::persistentZone: {
+          // Chaos.exe [FXA_10] Magic Mist (77) has LightSourceDiameter = 0 (no spotlight blob).
+          if (e.spell == 77u)
+            break;
           if (e.spell == 58u && !ex.trailCells.empty()) {
             const auto [rim, _fill] = hazardColors(e.spell);
             const std::size_t lightCap = std::min<std::size_t>(ex.trailCells.size(), 8u);
@@ -1243,34 +1246,62 @@ std::vector<render::SceneDraw> emitEncounterMagicMistDraws(
       const int zMid = std::clamp<int>(
           (static_cast<int>(cell.zMin) + static_cast<int>(cell.zMax)) / 2, 0, dims.z - 1);
       const auto p = proj.project(x * 32 + 16, y * 32 + 16, zMid * 16 + 8);
-      const int drift = (static_cast<int>(cell.animFrame) & 3) - 1;
-      const int w = 24;
-      const int h = 14;
-      const int left = std::max(viewport.left, p[0] - w / 2 + drift);
-      const int top = std::max(viewport.top, p[1] - h / 2 - (static_cast<int>(cell.animFrame) & 1));
-      const int right = std::min(viewport.right, left + w);
-      const int bottom = std::min(viewport.bottom, top + h);
+      const std::uint32_t cellHash =
+          static_cast<std::uint32_t>(x * 73856093u) ^
+          static_cast<std::uint32_t>(y * 19349663u);
+      const int w = 11;
+      const int h = 11;
+      const int rawLeft = p[0] - w / 2;
+      const int rawTop = p[1] - h / 2;
+      const int left = std::max(viewport.left, rawLeft);
+      const int top = std::max(viewport.top, rawTop);
+      const int right = std::min(viewport.right, rawLeft + w);
+      const int bottom = std::min(viewport.bottom, rawTop + h);
       if (right <= left || bottom <= top)
         continue;
       const int rw = right - left;
       const int rh = bottom - top;
-      const std::uint8_t shade = static_cast<std::uint8_t>(168 + ((cell.animFrame & 3) * 12));
-      const std::uint16_t px = render::packRgb565(render::Rgb8{
-          static_cast<std::uint8_t>(shade - 18),
-          shade,
-          static_cast<std::uint8_t>(std::min(255, int(shade) + 22))});
+      const float ttlScale =
+          cell.ttl >= 12u ? 1.0f : (0.25f + 0.75f * (static_cast<float>(cell.ttl) / 12.0f));
       render::Image patch;
       patch.width = rw;
       patch.height = rh;
-      patch.pixels.assign(static_cast<std::size_t>(rw) * static_cast<std::size_t>(rh), px);
+      patch.pixels.assign(static_cast<std::size_t>(rw) * static_cast<std::size_t>(rh), 0u);
+      // Crisp Chaos.exe Magic Mist (0x00534380) 4-point twinkling star sparkle per column.
+      const int cx = w / 2;
+      const int cy = h / 2;
+      const unsigned phase = (cell.animFrame + cellHash) & 3u;
+      const float peak = (phase == 0u) ? 255.0f : ((phase == 1u) ? 215.0f : ((phase == 2u) ? 165.0f : 115.0f));
+      const int armLen = (phase <= 1u) ? 4 : 3;
+      for (int py = top; py < bottom; ++py) {
+        const int ady = std::abs((py - rawTop) - cy);
+        for (int px = left; px < right; ++px) {
+          const int adx = std::abs((px - rawLeft) - cx);
+          float lum = 0.0f;
+          if (adx == 0 && ady == 0)
+            lum = peak;
+          else if ((adx == 0 && ady <= armLen) || (ady == 0 && adx <= armLen))
+            lum = peak * (1.0f - 0.22f * static_cast<float>(adx + ady));
+          else if (adx == 1 && ady == 1)
+            lum = peak * 0.42f;
+          const float scaled = lum * ttlScale;
+          if (scaled < 8.0f)
+            continue;
+          const std::uint8_t r = static_cast<std::uint8_t>(std::clamp(scaled * 0.96f, 0.0f, 255.0f));
+          const std::uint8_t g = static_cast<std::uint8_t>(std::clamp(scaled * 0.99f, 0.0f, 255.0f));
+          const std::uint8_t b = static_cast<std::uint8_t>(std::clamp(scaled * 1.00f, 0.0f, 255.0f));
+          patch.pixels[static_cast<std::size_t>(py - top) * static_cast<std::size_t>(rw) +
+                       static_cast<std::size_t>(px - left)] =
+              render::packRgb565(render::Rgb8{r, g, b});
+        }
+      }
       render::SceneDraw draw;
       draw.anchorX = left;
       draw.anchorY = top;
       draw.visible = true;
       draw.clip = true;
       draw.viewport = viewport;
-      draw.composite.mode = cell.ttl > 12u ? render::CompositeMode::half
-                                           : render::CompositeMode::quarterSource;
+      draw.composite.mode = render::CompositeMode::additive;
       draw.colourRectangle = render::ColourRectangle{std::move(patch)};
       out.push_back(std::move(draw));
     }
@@ -1416,7 +1447,7 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
       if (remForMist > 0u) {
         auto mistDraws = emitEncounterMagicMistDraws(
             *pe32MagicMist, state, camera, viewport, visibilityStates, enableFogOfWar,
-            std::min<std::size_t>(remForMist, 128u));
+            std::min<std::size_t>(remForMist, 512u));
         stats.pe32MagicMistDraws = mistDraws.size();
         post.reserve(post.size() + mistDraws.size());
         for (auto &d : mistDraws)

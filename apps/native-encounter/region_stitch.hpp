@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../../assets/animation.hpp"
 #include "../../assets/evt.hpp"
 #include "../../assets/map.hpp"
 #include "../../assets/mps.hpp"
@@ -36,6 +37,7 @@ struct StitchedRegionResult {
   unsigned waterLevel = 0;
   unsigned projectedObjects = 0;
   unsigned projectedReferences = 0;
+  std::vector<std::pair<std::size_t, std::uint16_t>> linkedTerrainAnimations;
 };
 
 // Rotates a local coordinate inside a (width x height) section matching the
@@ -57,7 +59,8 @@ StitchedRegionResult stitchCampaignRegion(
     const assets::TerrainCatalog &catalog,
     std::uint32_t seed = 17,
     unsigned waterLevel = 0,
-    unsigned maxSeedRetries = 16);
+    unsigned maxSeedRetries = 16,
+    const assets::Animation *terrainAni = nullptr);
 
 // Builds a ScenarioAreaIndex from the solved FixedRegionPlan blocks and each
 // section's EVT trigger boxes in exact 1:1 stitched region coordinates
@@ -77,6 +80,7 @@ struct LoadedRegionBundle {
   std::string spriteDirRel;
   game::Bytes realmCfgBytes;
   game::Bytes ttdBytes;
+  game::Bytes terrainAniBytes;
   // Ordered by sectionId for deterministic serialization.
   std::map<unsigned, game::Bytes> sectionMapBytes;
   std::map<unsigned, game::Bytes> sectionMpsBytes;

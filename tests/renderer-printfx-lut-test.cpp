@@ -57,10 +57,21 @@ void testColorLutProcessor() {
             "stone LUT must produce greyscale >= darkest");
     require(stone1.r == stone2.r, "stone LUT must be deterministic for same seed");
 
-    // Metal: boosts blue channel by blueTint relative to neutral scaling.
+    // Metal: desaturates saturated colors to luminance before boosting blue tint
+    // (Iron Skin 74 must turn colored tunics metallic silver-blue, not stay green/red).
     const auto metal = mnm::render::transformColorLut(
         {120, 120, 120}, mnm::render::ColorLutEffect::metal, cfg, 7u);
     require(metal.b > metal.r && metal.b > metal.g, "metal LUT boosts blue tint");
+    const auto metalGreen = mnm::render::transformColorLut(
+        {40, 200, 50}, mnm::render::ColorLutEffect::metal, cfg, 7u);
+    require(metalGreen.b >= metalGreen.g && metalGreen.b >= metalGreen.r &&
+                std::abs(int(metalGreen.r) - int(metalGreen.g)) <= 8,
+            "metal LUT desaturates saturated green tunic to silver-blue");
+    const auto metalRed = mnm::render::transformColorLut(
+        {220, 40, 40}, mnm::render::ColorLutEffect::metal, cfg, 7u);
+    require(metalRed.b >= metalRed.r && metalRed.b >= metalRed.g &&
+                std::abs(int(metalRed.r) - int(metalRed.g)) <= 8,
+            "metal LUT desaturates saturated red to silver-blue");
 
     // RedTint: increases red and reduces green & blue.
     const auto red = mnm::render::transformColorLut(src, mnm::render::ColorLutEffect::redTint, cfg, 0u);

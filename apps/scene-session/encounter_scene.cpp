@@ -213,6 +213,9 @@ SceneManifest realmSceneManifest(const encounter::Profile &profile,
   manifest.autoFocus = false;
   manifest.lightPlayer = -1;
   manifest.admission.forceVisible = true;
+  // Exact Chaos.exe default detail tier (0x00689995 = 2): admits tier-2 roofs and
+  // tall trees in mode == 1 instead of silently dropping (flags8 & 3) == 2 cells.
+  manifest.admission.player = 2u;
   return manifest;
 }
 
@@ -262,11 +265,13 @@ std::unique_ptr<EncounterScene> EncounterScene::createMissionUnique(
     const std::filesystem::path &install,
     const encounter::InstalledMissionLoadOptions &options,
     QOpenGLContext *shareContext,
-    QOffscreenSurface *externalSurface) {
+    QOffscreenSurface *externalSurface,
+    std::optional<reconstruction::TerrainViewport> viewportOverride) {
   auto loaded = encounter::loadInstalledCampaignMission(install, options);
   auto mission = loaded.start(options.seed);
   return std::unique_ptr<EncounterScene>(new EncounterScene(
-      MissionTag{}, install, std::move(loaded), std::move(mission), shareContext, externalSurface));
+      MissionTag{}, install, std::move(loaded), std::move(mission),
+      shareContext, externalSurface, viewportOverride));
 }
 
 std::unique_ptr<EncounterScene> EncounterScene::openMissionUnique(
@@ -304,9 +309,13 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
                                encounter::LoadedCampaignMission loaded,
                                encounter::CampaignMissionSession mission,
                                QOpenGLContext *shareContext,
-                               QOffscreenSurface *externalSurface)
+                               QOffscreenSurface *externalSurface,
+                               std::optional<reconstruction::TerrainViewport> viewportOverride)
     : simulation_([&] {
         manifest_ = realmSceneManifest(loaded.profile, loaded.terrainSpriteDir);
+        manifest_.admission.player = std::clamp(loaded.startDetailLevel, 1u, 3u);
+        if (viewportOverride)
+          manifest_.viewport = *viewportOverride;
         bindings_ = nativeSceneBindings(loaded.profile.native, manifest_.nativeAnimations,
                                         loaded.profile.initial.native.profileStamp);
         bindings_.crocodileViewZero = false;
@@ -518,9 +527,24 @@ std::shared_ptr<const assets::MapAsset> EncounterScene::prepareSharedTerrain(
                          (static_cast<std::uint64_t>(portal.eventId) << 24));
     }
   }
+  bool hasAnimatedCells = false;
+  if (!terrainAnimSequences_.empty()) {
+    if (encounterProfile_ && !encounterProfile_->linkedTerrainAnimations.empty()) {
+      hasAnimatedCells = true;
+    } else {
+      for (const auto &src : state.native.cells) {
+        if ((src.flags & 0x0008u) != 0u && src.kind < terrainAnimSequences_.size() &&
+            !terrainAnimSequences_[src.kind].frames.empty()) {
+          hasAnimatedCells = true;
+          break;
+        }
+      }
+    }
+  }
+  const std::uint32_t animTick = hasAnimatedCells ? state.native.tick : 0u;
   const CachedTerrainKey key{state.auxSessionId, state.native.cellEpoch,
                              dims.x, dims.y, dims.z, state.native.cells.size(),
-                             ppAnimFrame, portalSignature};
+                             ppAnimFrame, animTick, portalSignature};
   if (cachedTerrainMap_ && cachedTerrainKey_ == key)
     return cachedTerrainMap_;
   auto map = std::make_shared<assets::MapAsset>();
@@ -531,10 +555,42 @@ std::shared_ptr<const assets::MapAsset> EncounterScene::prepareSharedTerrain(
   for (std::size_t i = 0; i < map->cells.size(); ++i) {
     const auto &src = state.native.cells[i];
     auto &dst = map->cells[i];
-    dst.definition = src.kind;
+    std::uint16_t def = src.kind;
+    if ((src.flags & 0x0008u) != 0u && def < terrainAnimSequences_.size()) {
+      const auto &seq = terrainAnimSequences_[def];
+      if (!seq.frames.empty()) {
+        const unsigned tpf = std::max(1u, seq.ticksPerFrame);
+        const std::size_t idx =
+            static_cast<std::size_t>(state.native.tick / tpf) % seq.frames.size();
+        const std::uint16_t frameDef = seq.frames[idx];
+        if (!profile_ || frameDef < profile_->terrain.size())
+          def = frameDef;
+      }
+    }
+    dst.definition = def;
     dst.flags8 = src.links;
     dst.flags10 = src.flags;
     dst.references = {0xffff, 0xffff, 0xffff};
+  }
+  // Advance authentic flags10 & 8 animated terrain tiles (campfires, torches,
+  // braziers, waterfalls, windmills, cauldrons) from realm terrain.ani.
+  if (!terrainAnimSequences_.empty() && encounterProfile_ &&
+      !encounterProfile_->linkedTerrainAnimations.empty()) {
+    for (const auto &[cellIdx, seqId] : encounterProfile_->linkedTerrainAnimations) {
+      if (cellIdx >= map->cells.size() || state.native.cells[cellIdx].kind == 0u)
+        continue;
+      if (seqId >= terrainAnimSequences_.size())
+        continue;
+      const auto &seq = terrainAnimSequences_[seqId];
+      if (seq.frames.empty())
+        continue;
+      const unsigned tpf = std::max(1u, seq.ticksPerFrame);
+      const std::size_t frameIdx =
+          static_cast<std::size_t>(state.native.tick / tpf) % seq.frames.size();
+      const std::uint16_t frameDef = seq.frames[frameIdx];
+      if (!profile_ || frameDef < profile_->terrain.size())
+        map->cells[cellIdx].definition = frameDef;
+    }
   }
   for (auto index : bindings_.navigationSeal)
     map->cells.at(index).flags10 &= ~0x4000u;

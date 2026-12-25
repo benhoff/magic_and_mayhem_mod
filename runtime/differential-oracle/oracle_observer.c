@@ -59,6 +59,7 @@ __declspec(dllimport) BOOL __stdcall VirtualProtect(void *addr, DWORD size, DWOR
 __declspec(dllimport) BOOL __stdcall FlushInstructionCache(HANDLE proc, const void *base, DWORD size);
 __declspec(dllimport) HANDLE __stdcall GetCurrentProcess(void);
 __declspec(dllimport) DWORD __stdcall GetTickCount(void);
+__declspec(dllimport) void __stdcall Sleep(DWORD ms);
 
 /* Assembly detour stubs */
 extern void oracle_stub_world_update(void);
@@ -147,6 +148,8 @@ enum OracleCmdKind {
   ORACLE_CMD_MOVE_OWNER = 12u,
   ORACLE_CMD_MOVE_ITEM = 13u,
   ORACLE_CMD_IFACE_EVT = 14u,
+  ORACLE_CMD_CAMERA = 15u,
+  ORACLE_CMD_CAPTURE = 16u,
 };
 
 struct OracleScriptCmd {
@@ -247,6 +250,7 @@ static uint32_t g_stop_tick_cap = 0;
 static uint32_t g_stop_tick_applied = 0;
 static struct OracleScriptCmd g_cmds[ORACLE_MAX_CMDS];
 static uint32_t g_cmd_count = 0;
+static char g_capture_dir[512];
 
 static void acquire_lock(void) {
   while (__sync_lock_test_and_set(&g_lock, 1) != 0) {
@@ -488,6 +492,18 @@ static void load_command_script(const char *path) {
       cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;   /* cmd_id 1..9 */
       cmd.a1 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;   /* arg1 (spellId or -1) */
       cmd.a2 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;   /* arg2 (creatureType or -1) */
+    } else if (token_eq(word, wlen, "cam")) {
+      cmd.kind = ORACLE_CMD_CAMERA;
+      cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
+      cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* col (-1 keep) */
+      cmd.a1 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* row (-1 keep) */
+      cmd.a2 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* tileZ (-1 keep) */
+      cmd.a3 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* view 0..3 (-1 keep) */
+      cmd.a4 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* cutLevel (-1 keep) */
+    } else if (token_eq(word, wlen, "capture")) {
+      cmd.kind = ORACLE_CMD_CAPTURE;
+      cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
+      cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* tag_id */
     } else {
       ok = 0;
     }
@@ -538,7 +554,7 @@ static void sample_camera_and_dialogue(uint32_t tick, int force) {
   uint32_t cam_col = read_u32_safe(0x00689969u);
   uint32_t cam_row = read_u32_safe(0x0068996du);
   uint32_t cam_view = (uint32_t)read_u8_safe(0x00689961u);
-  uint32_t cut_lvl = read_u32_safe(0x00689995u);
+  uint32_t cut_lvl = read_u32_safe(0x00689991u);
   uint32_t game_mode = (uint32_t)read_u8_safe(0x006de6d5u);
   uint32_t sp_active = (uint32_t)read_u8_safe(0x006c4838u + 0x21u);
   uint32_t sp_closing = (uint32_t)read_u8_safe(0x006c4838u + 0x22u);
@@ -1590,6 +1606,31 @@ static void dispatch_scheduled_commands(uint32_t tick) {
         submit_cmd((void *)0x006a2898u, pkt);
         accepted = 1u;
       }
+    } else if (cmd->kind == ORACLE_CMD_CAMERA) {
+      if ((int32_t)cmd->a0 >= 0) {
+        *(volatile uint32_t *)(uintptr_t)0x00689969u = cmd->a0;
+        *(volatile uint32_t *)(uintptr_t)0x00689975u = 0u;
+      }
+      if ((int32_t)cmd->a1 >= 0) {
+        *(volatile uint32_t *)(uintptr_t)0x0068996du = cmd->a1;
+        *(volatile uint32_t *)(uintptr_t)0x00689979u = 0u;
+      }
+      if ((int32_t)cmd->a2 >= 0) {
+        *(volatile uint32_t *)(uintptr_t)0x00689971u = cmd->a2;
+        *(volatile uint32_t *)(uintptr_t)0x0068997du = 0u;
+      }
+      if ((int32_t)cmd->a3 >= 0) {
+        *(volatile uint32_t *)(uintptr_t)0x00689961u = (cmd->a3 & 3u);
+      }
+      if ((int32_t)cmd->a4 >= 0) {
+        *(volatile uint32_t *)(uintptr_t)0x00689991u = cmd->a4;
+        /* mode (+0x6d = 0x0068999d): 0 = roof cut active when cut < layers, 1 = full */
+        *(volatile uint32_t *)(uintptr_t)0x0068999du = (cmd->a4 < 16u) ? 0u : 1u;
+      }
+      accepted = 1u;
+    } else if (cmd->kind == ORACLE_CMD_CAPTURE) {
+      /* Handled pre-dispatch in handle_scheduled_captures(); keep no-op here. */
+      accepted = 1u;
     }
 
     struct OracleRecord crec;
@@ -2179,6 +2220,120 @@ static void sample_mission_milestones(uint32_t tick) {
   }
 }
 
+static uint32_t append_cstr(char *dst, uint32_t pos, uint32_t cap, const char *s) {
+  while (*s && pos + 1u < cap)
+    dst[pos++] = *s++;
+  dst[pos] = 0;
+  return pos;
+}
+
+static uint32_t append_i32_str(char *dst, uint32_t pos, uint32_t cap, int32_t v) {
+  uint32_t u = 0u;
+  if (v < 0) {
+    if (pos + 1u < cap)
+      dst[pos++] = '-';
+    u = (uint32_t)(-(int64_t)v);
+  } else {
+    u = (uint32_t)v;
+  }
+  char rev[16];
+  uint32_t n = 0u;
+  if (u == 0u) {
+    rev[n++] = '0';
+  } else {
+    while (u > 0u && n < 12u) {
+      rev[n++] = (char)('0' + (u % 10u));
+      u /= 10u;
+    }
+  }
+  while (n > 0u && pos + 1u < cap)
+    dst[pos++] = rev[--n];
+  dst[pos] = 0;
+  return pos;
+}
+
+static uint32_t append_kv_i32(char *dst, uint32_t pos, uint32_t cap, const char *k, int32_t v) {
+  pos = append_cstr(dst, pos, cap, k);
+  pos = append_cstr(dst, pos, cap, "=");
+  pos = append_i32_str(dst, pos, cap, v);
+  pos = append_cstr(dst, pos, cap, "\n");
+  return pos;
+}
+
+static void handle_scheduled_captures(uint32_t tick) {
+  if (g_capture_dir[0] == 0 || g_cmd_count == 0u)
+    return;
+  for (uint32_t i = 0u; i < g_cmd_count; ++i) {
+    struct OracleScriptCmd *cmd = &g_cmds[i];
+    if (cmd->executed || cmd->kind != ORACLE_CMD_CAPTURE || cmd->tick != tick)
+      continue;
+    cmd->executed = 1u;
+
+    /* Flush trace log so host sees all records up to rendered tick. */
+    if (g_log_handle != INVALID_HANDLE_VALUE) {
+      acquire_lock();
+      flush_write_buf_locked();
+      FlushFileBuffers(g_log_handle);
+      release_lock();
+    }
+
+    char ready_path[640];
+    uint32_t rp = append_cstr(ready_path, 0u, (uint32_t)sizeof(ready_path), g_capture_dir);
+    rp = append_cstr(ready_path, rp, (uint32_t)sizeof(ready_path), "\\ready_");
+    rp = append_i32_str(ready_path, rp, (uint32_t)sizeof(ready_path), (int32_t)cmd->a0);
+    rp = append_cstr(ready_path, rp, (uint32_t)sizeof(ready_path), ".txt");
+
+    char ack_path[640];
+    uint32_t ap = append_cstr(ack_path, 0u, (uint32_t)sizeof(ack_path), g_capture_dir);
+    ap = append_cstr(ack_path, ap, (uint32_t)sizeof(ack_path), "\\ack_");
+    ap = append_i32_str(ack_path, ap, (uint32_t)sizeof(ack_path), (int32_t)cmd->a0);
+    ap = append_cstr(ack_path, ap, (uint32_t)sizeof(ack_path), ".txt");
+
+    char body[1024];
+    uint32_t bp = 0u;
+    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "tag", (int32_t)cmd->a0);
+    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "renderedTick", (int32_t)tick);
+    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "viewLeft", (int32_t)read_u32_safe(0x00689941u));
+    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "viewTop", (int32_t)read_u32_safe(0x00689945u));
+    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "viewRight", (int32_t)read_u32_safe(0x00689949u));
+    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "viewBottom", (int32_t)read_u32_safe(0x0068994du));
+    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "view", (int32_t)(read_u32_safe(0x00689961u) & 3u));
+    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "column", (int32_t)read_u32_safe(0x00689969u));
+    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "row", (int32_t)read_u32_safe(0x0068996du));
+    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "tileZ", (int32_t)read_u32_safe(0x00689971u));
+    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "offX", (int32_t)read_u32_safe(0x00689975u));
+    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "offY", (int32_t)read_u32_safe(0x00689979u));
+    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "offZ", (int32_t)read_u32_safe(0x0068997du));
+    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "viewW", (int32_t)read_u32_safe(0x00689981u));
+    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "viewH", (int32_t)read_u32_safe(0x00689985u));
+    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "cutLevel", (int32_t)read_u32_safe(0x00689991u));
+    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "cutMode", (int32_t)read_u32_safe(0x0068999du));
+    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "screenMode", (int32_t)read_u8_safe(0x006de6d5u));
+    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "speechActive", (int32_t)read_u8_safe(0x006c4838u + 0x21u));
+
+    HANDLE rf = CreateFileA(ready_path, GENERIC_WRITE, FILE_SHARE_READ, 0,
+                            CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    if (rf != INVALID_HANDLE_VALUE) {
+      DWORD wr = 0;
+      WriteFile(rf, body, bp, &wr, 0);
+      FlushFileBuffers(rf);
+      CloseHandle(rf);
+    }
+
+    /* Wait up to 15s for host harness to grab Xvfb screenshot and write ack_<tag>.txt. */
+    DWORD t0 = GetTickCount();
+    while ((GetTickCount() - t0) < 15000u) {
+      HANDLE af = CreateFileA(ack_path, GENERIC_READ, FILE_SHARE_READ, 0,
+                              OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+      if (af != INVALID_HANDLE_VALUE) {
+        CloseHandle(af);
+        break;
+      }
+      Sleep(15u);
+    }
+  }
+}
+
 void oracle_on_world_update(uint32_t ecx_this, uint32_t *esp_entry) {
   (void)ecx_this;
   (void)esp_entry;
@@ -2189,6 +2344,9 @@ void oracle_on_world_update(uint32_t ecx_this, uint32_t *esp_entry) {
     *(volatile uint32_t *)(uintptr_t)0x006e1f14u = g_stop_tick_cap;
     g_stop_tick_applied = 1u;
   }
+
+  /* Pause for host Xvfb screenshot capture right after tick rendered & flipped. */
+  handle_scheduled_captures(tick);
 
   /* Emit exhaustive Tick-1 struct/init dump once when target tick is reached. */
   if (g_init_dump_enabled && !g_init_dump_done && tick >= g_init_dump_target_tick) {
@@ -2535,6 +2693,12 @@ static void read_v4_env_controls(void) {
   }
   if (GetEnvironmentVariableA("MNM_ORACLE_CMD_SCRIPT", buf, (DWORD)sizeof(buf)) > 0u) {
     load_command_script(buf);
+  }
+  g_capture_dir[0] = 0;
+  DWORD cdir_n = GetEnvironmentVariableA("MNM_ORACLE_CAPTURE_DIR", g_capture_dir,
+                                         (DWORD)sizeof(g_capture_dir));
+  if (cdir_n == 0u || cdir_n >= (DWORD)sizeof(g_capture_dir)) {
+    g_capture_dir[0] = 0;
   }
 }
 

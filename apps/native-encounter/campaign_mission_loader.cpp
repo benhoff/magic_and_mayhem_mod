@@ -395,6 +395,12 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
                           : inputs.region.name;
   loaded.scriptPath = std::move(inputs.scriptRel);
   loaded.terrainSpriteDir = std::move(terrain.terrainSpriteDir);
+  // Exact Chaos.exe 0x0052dc57..0x0052dc61: per-region [REGIONN] NumFlagLevels & StartLevel.
+  const int rawNumLevels = inputs.region.numFlagLevels.value_or(3);
+  loaded.numFlagLevels = static_cast<unsigned>(std::clamp(rawNumLevels, 1, 3));
+  const int rawStartLevel = inputs.region.startLevel.value_or(2);
+  loaded.startDetailLevel = static_cast<unsigned>(
+      std::clamp(rawStartLevel, 1, static_cast<int>(loaded.numFlagLevels)));
 
   loaded.missionConfig.startEnemyWizardDormant = options.startEnemyWizardDormant;
   loaded.missionConfig.pauseSimulationOnDialogue = !options.autoCompleteDialogue;

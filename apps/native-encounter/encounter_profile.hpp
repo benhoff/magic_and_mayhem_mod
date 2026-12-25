@@ -92,6 +92,10 @@ struct Profile {
   unsigned windDirection = 0; // Exact Chaos.exe 0x006a291c (0=N, 1=NE, ..., 7=NW)
   std::optional<reconstruction::FixedRegionPlan> regionPlan;
   std::string terrainSpriteDir; // Relative asset dir for stitched regions (e.g. "Realms/Greek/Village")
+  // Animated terrain tiles (flags10 & 8 in raw .map): pairs of (flat cellIndex, terrain.ani sequenceId).
+  // Initial TTD frame is resolved into initial.native.cells so navigation/surface culling use
+  // real TTD geometry while EncounterScene advances frames each tick from terrain.ani.
+  std::vector<std::pair<std::size_t, std::uint16_t>> linkedTerrainAnimations;
   std::array<std::string, 2> wizardNames{};
   std::array<std::string, 2> wizardAnimFiles{};
   std::vector<std::string> allWizardNames;

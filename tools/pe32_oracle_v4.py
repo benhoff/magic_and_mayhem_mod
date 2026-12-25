@@ -832,6 +832,7 @@ def run_wine_pe32_headless(
     command_script: str | None = None,
     auto_dismiss_dialogue: bool = False,
     save_out_dir: Path | None = None,
+    capture_dir: Path | None = None,
     stop_tick: int = 4,
     stop_on_outcome: bool = False,
     timeout_s: int = 45,
@@ -956,6 +957,28 @@ def run_wine_pe32_headless(
             env["MNM_ORACLE_CMD_SCRIPT"] = "Z:" + str(cmd_file).replace("/", "\\")
         if stop_tick > 0:
             env["MNM_ORACLE_STOP_TICK"] = str(int(stop_tick))
+        capture_dir_resolved: Path | None = None
+        expected_capture_tags: set[int] = set()
+        captured_frames: list[dict] = []
+        if capture_dir is not None:
+            capture_dir_resolved = Path(capture_dir).resolve()
+            capture_dir_resolved.mkdir(parents=True, exist_ok=True)
+            for old in capture_dir_resolved.glob("ready_*.txt"):
+                old.unlink(missing_ok=True)
+            for old in capture_dir_resolved.glob("ack_*.txt"):
+                old.unlink(missing_ok=True)
+            env["MNM_ORACLE_CAPTURE_DIR"] = "Z:" + str(capture_dir_resolved).replace("/", "\\")
+            if command_script:
+                for raw_line in command_script.splitlines():
+                    parts = raw_line.split("#", 1)[0].strip().split()
+                    if len(parts) >= 3 and parts[0] == "capture":
+                        try:
+                            ctick = int(parts[1])
+                            ctag = int(parts[2])
+                            if stop_tick <= 0 or ctick <= stop_tick:
+                                expected_capture_tags.add(ctag)
+                        except ValueError:
+                            pass
 
         with (run_root / "launcher.log").open("w") as llog:
             launcher = subprocess.Popen(
@@ -1077,7 +1100,56 @@ def run_wine_pe32_headless(
         latest_speech_active = False
         latest_speech_closing = False
         outcome_reached = False
+        def poll_visual_captures() -> None:
+            if capture_dir_resolved is None:
+                return
+            nonlocal last_tick_advance_wall
+            for ready_file in sorted(capture_dir_resolved.glob("ready_*.txt")):
+                stem = ready_file.stem  # ready_<tag>
+                tag_str = stem[len("ready_"):]
+                ack_file = capture_dir_resolved / f"ack_{tag_str}.txt"
+                if ack_file.exists():
+                    continue
+                time.sleep(0.03)
+                meta: dict[str, int] = {}
+                for line in ready_file.read_text(encoding="ascii", errors="replace").splitlines():
+                    if "=" in line:
+                        k, v = line.split("=", 1)
+                        try:
+                            meta[k.strip()] = int(v.strip())
+                        except ValueError:
+                            pass
+                full_png = capture_dir_resolved / f"wine_{tag_str}_full.png"
+                crop_png = capture_dir_resolved / f"wine_{tag_str}.png"
+                subprocess.run(
+                    ["import", "-window", "root", "-display", env["DISPLAY"], str(full_png)],
+                    check=True,
+                )
+                from PIL import Image as _PilImage
+                with _PilImage.open(full_png) as im:
+                    im_rgb = im.convert("RGB")
+                    iw, ih = im_rgb.size
+                    vl = max(0, min(iw, int(meta.get("viewLeft", 0))))
+                    vt = max(0, min(ih, int(meta.get("viewTop", 0))))
+                    vr = max(vl + 1, min(iw, int(meta.get("viewRight", iw))))
+                    vb = max(vt + 1, min(ih, int(meta.get("viewBottom", ih))))
+                    im_rgb.crop((vl, vt, vr, vb)).save(crop_png)
+                rec_out = {
+                    "tag": int(meta.get("tag", tag_str)) if tag_str.lstrip("-").isdigit() else tag_str,
+                    "renderedTick": int(meta.get("renderedTick", 0)),
+                    "camera": meta,
+                    "fullPng": str(full_png),
+                    "viewportPng": str(crop_png),
+                }
+                (capture_dir_resolved / f"wine_{tag_str}.json").write_text(
+                    json.dumps(rec_out, indent=2) + "\n", encoding="utf-8"
+                )
+                captured_frames.append(rec_out)
+                ack_file.write_text("ok\n", encoding="ascii")
+                last_tick_advance_wall = time.monotonic()
+
         while time.monotonic() < deadline:
+            poll_visual_captures()
             if oracle_bin.exists():
                 fsize = oracle_bin.stat().st_size
                 aligned_end = 16 + ((max(0, fsize - 16)) // 32) * 32
@@ -1109,20 +1181,29 @@ def run_wine_pe32_headless(
                         click_xy(400, 230)
                         press_key(0x0020)
                         last_dismiss_wall = now
-                if have_init and (
+                all_captures_done = (
+                    not expected_capture_tags
+                    or all(
+                        (capture_dir_resolved / f"ack_{t}.txt").exists()
+                        for t in expected_capture_tags
+                    )
+                )
+                if have_init and all_captures_done and (
                     (stop_on_outcome and outcome_reached)
                     or max_t >= target_wait_tick
                     or (init_dump and stop_tick <= 3)
                 ):
                     # Give stop-tick or outcome exit a moment to flush cleanly
                     time.sleep(0.35 if outcome_reached else 0.25)
+                    poll_visual_captures()
                     decoded = decode_oracle_v4_bin(oracle_bin.read_bytes())
                     break
             if launcher.poll() is not None:
+                poll_visual_captures()
                 if oracle_bin.exists() and oracle_bin.stat().st_size >= 48:
                     decoded = decode_oracle_v4_bin(oracle_bin.read_bytes())
                 break
-            time.sleep(0.08)
+            time.sleep(0.025 if capture_dir_resolved is not None else 0.08)
         if decoded is None and oracle_bin.exists() and oracle_bin.stat().st_size >= 48:
             decoded = decode_oracle_v4_bin(oracle_bin.read_bytes())
 
@@ -1141,6 +1222,7 @@ def run_wine_pe32_headless(
                         shutil.copy2(sav, dst)
                         saved_files.append(str(dst))
         decoded["savedFiles"] = saved_files
+        decoded["visualCaptures"] = captured_frames
         decoded["realm"] = realm
         decoded["regionId"] = region_id
         decoded["oracleDllSha256"] = oracle_dll_sha

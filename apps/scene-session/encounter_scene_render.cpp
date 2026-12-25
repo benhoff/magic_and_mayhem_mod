@@ -1087,7 +1087,7 @@ void EncounterScene::publish(SceneSourceSnapshot source,
 }
 
 void EncounterScene::syncRoofCutLevel(const command_session::Continuation &state) {
-  if (!scene_)
+  if (!scene_ || lockRoofCutLevel_)
     return;
   const auto dims = state.world.dimensions;
   if (dims.x <= 0 || dims.y <= 0 || dims.z <= 2 ||

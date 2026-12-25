@@ -649,6 +649,28 @@ void EncounterScene::bindExtendedSpellAndDeathVisuals() {
       fireworkSequences_[c] = seq;
     }
   }
+  // Exact Chaos.exe 0x00520020..0x0052005b (Creature::EquipWizardMode mode 3 Ornithopter):
+  // Bind [ANI_44] (0x6898d0 + 0x160, 8-byte stride -> ordinal 44) as the special wing
+  // overlay producer for all wizard species so equipping Ornithopter renders wings
+  // instead of rejecting an unclassified animationKind == 3 producer.
+  if (44u < effectAniRecipes_.size() && effectAniRecipes_[44u].registeredInSession) {
+    const auto &wingRec = effectAniRecipes_[44u];
+    std::uint32_t catIdx = 0u;
+    auto it = std::find(bindings_.specialCatalog.begin(), bindings_.specialCatalog.end(),
+                        wingRec.resource);
+    if (it != bindings_.specialCatalog.end()) {
+      catIdx = static_cast<std::uint32_t>(it - bindings_.specialCatalog.begin());
+    } else {
+      catIdx = static_cast<std::uint32_t>(bindings_.specialCatalog.size());
+      bindings_.specialCatalog.push_back(wingRec.resource);
+    }
+    for (std::size_t spType = 0u; spType < bindings_.special.size(); ++spType) {
+      if (!bindings_.special[spType]) {
+        bindings_.special[spType] =
+            reconstruction::CreatureSpecialView{wingRec.sequence, catIdx};
+      }
+    }
+  }
 }
 
 void EncounterScene::bindPowerPointAndPortalVisuals(
@@ -764,9 +786,10 @@ void EncounterScene::loadEffectAniCatalogAndBindings(
 
 void EncounterScene::loadPowerPointTerrainAnim(
     const assets::AssetStore &store) {
-  // Load authentic realm terrain.ani sequence 16 for Place-of-Power stone animation
-  // (stamped continuously by Chaos.exe 0x4ecc80 -> 0x4f2f20).
+  // Load all realm terrain.ani sequences (campfires, torches, braziers, waterfalls,
+  // flags, and sequence 16 Place-of-Power stones stamped by Chaos.exe 0x4ecc80 -> 0x4f2f20).
   powerPointTerrainAnim_ = {};
+  terrainAnimSequences_.clear();
   if (manifest_.terrainAnimation && !manifest_.terrainAnimation->empty()) {
     try {
       auto aniFile = store.open(*manifest_.terrainAnimation);
@@ -774,18 +797,26 @@ void EncounterScene::loadPowerPointTerrainAnim(
           file && *file) {
         auto decoded = assets::loadAnimation(**file);
         if (const auto *anim = std::get_if<assets::Animation>(&decoded);
-            anim && 17u < anim->starts.size()) {
-          const std::uint32_t s0 = anim->starts[16u];
-          const std::uint32_t s1 = anim->starts[17u];
-          for (std::uint32_t r = s0; r < s1 && r < anim->records.size(); ++r) {
-            const auto &rec = anim->records[r];
-            if (rec.opcode == 1u && rec.argument >= 0) {
-              powerPointTerrainAnim_.ticksPerFrame =
-                  std::max(1u, static_cast<unsigned>(rec.argument) + 1u);
-            } else if (rec.opcode == 0u && rec.argument >= 0 && rec.argument <= 65535) {
-              powerPointTerrainAnim_.frames.push_back(
-                  static_cast<std::uint16_t>(rec.argument));
+            anim && anim->starts.size() >= 2u) {
+          const std::size_t seqCount = anim->starts.size() - 1u;
+          terrainAnimSequences_.resize(seqCount);
+          for (std::size_t seq = 0u; seq < seqCount; ++seq) {
+            const std::uint32_t s0 = anim->starts[seq];
+            const std::uint32_t s1 = anim->starts[seq + 1u];
+            auto &out = terrainAnimSequences_[seq];
+            for (std::uint32_t r = s0; r < s1 && r < anim->records.size(); ++r) {
+              const auto &rec = anim->records[r];
+              if (rec.opcode == 1u && rec.argument >= 0) {
+                out.ticksPerFrame =
+                    std::max(1u, static_cast<unsigned>(rec.argument) + 1u);
+              } else if (rec.opcode == 0u && rec.argument >= 0 && rec.argument <= 65535) {
+                out.frames.push_back(static_cast<std::uint16_t>(rec.argument));
+              }
             }
+          }
+          if (16u < terrainAnimSequences_.size() &&
+              !terrainAnimSequences_[16u].frames.empty()) {
+            powerPointTerrainAnim_ = terrainAnimSequences_[16u];
           }
         }
       }

@@ -621,6 +621,8 @@ struct LoadedCampaignMission {
   std::string regionName;
   std::string scriptPath;
   std::string terrainSpriteDir; // e.g. "Realms/Celtic/Forest"
+  unsigned numFlagLevels = 3u;
+  unsigned startDetailLevel = 2u;
 
   CampaignMissionSession start(unsigned seed) const;
   CampaignMissionSession resume(const game::Bytes &checkpointBytes) const;

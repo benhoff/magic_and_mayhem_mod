@@ -741,6 +741,14 @@ void EncounterScene::populateTransientEffectBindings(
     NativeSceneSourceBindings &activeBindings,
     const command_session::Continuation &state) const {
   activeBindings.transientEffectVisuals.clear();
+  activeBindings.linkedEffects.clear();
+  for (unsigned s = 0u; s < state.world.creatures.size(); ++s) {
+    const auto &cr = state.world.creatures[s];
+    if (!cr.ai.active || cr.animationKind != 2u || s >= state.generations.size())
+      continue;
+    activeBindings.linkedEffects[{game::Family::creature, s, state.generations[s]}] =
+        std::nullopt;
+  }
   const auto dims = state.world.dimensions;
   if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
     return;

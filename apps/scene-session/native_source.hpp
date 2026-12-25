@@ -111,6 +111,9 @@ struct NativeSceneSourceBindings {
   std::array<std::optional<BurningFlameVisual>, 2> burningFlameVisuals{};
   std::vector<std::int16_t> terrainHeights;
   std::vector<std::uint16_t> terrainFlammability;
+  // Exact Chaos.exe 0x004952ef -> 0x004e1110 fire flame tier (0..3) derived from
+  // max Z-slice voxel-mask popcount (>=48 -> 0, >=20 -> 1, >=5 -> 2, <5 -> 3).
+  std::vector<std::uint8_t> terrainFireTier;
   std::array<reconstruction::AttachmentPoint, 28> overlayPoints{};
   std::array<std::optional<unsigned>, 28> secondaryAuxiliary{};
   std::array<std::optional<reconstruction::CreatureSpecialView>, 28> special{};

@@ -1,0 +1,592 @@
+#!/usr/bin/env python3
+"""Camera-locked Visual / Screenshot Differential Oracle: live Chaos.exe vs Pure Native OpenGL.
+
+Captures exact, tick-aligned, camera-locked viewport frames from:
+  - Live Wine Chaos.exe (MnmOracle.dll v4 capture handshake + Xvfb lossless PNG)
+  - Pure Native OpenGL (EncounterScene via native-visual-parity-capture)
+
+Using the exact 15-field Chaos.exe TerrainCamera (0x00689930) read at capture time,
+then computes per-frame visual fidelity metrics (MAE, RMSE, windowed SSIM, RGB bias,
+FOW black-pixel fraction, top 32x32 error hotspots) and renders side-by-side triptychs:
+  [ Wine Chaos.exe | Pure Native OpenGL | 4x Amplified Diff Heatmap + Hotspot Boxes ]
+
+Usage:
+  python3 -B tools/verify-pe32-visual-diff.py run --out-dir working/visual-diff [--scene NAME] [--force-wine]
+  python3 -B tools/verify-pe32-visual-diff.py diff --out-dir working/visual-diff [--scene NAME] [--auto-cut-level]
+"""
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import json
+import math
+import os
+from pathlib import Path
+import subprocess
+import sys
+from typing import Any
+
+from PIL import Image, ImageChops, ImageDraw, ImageStat
+
+TOOLS_DIR = Path(__file__).resolve().parent
+REPO = TOOLS_DIR.parent
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+
+import pe32_oracle_v4 as oracle_v4
+
+
+@dataclasses.dataclass(frozen=True)
+class VisualSceneSpec:
+    name: str
+    title: str
+    realm: str
+    region_id: int
+    difficulty: int
+    seed: int
+    stop_tick: int
+    command_script: str
+    tag_labels: dict[int, str]
+    timeout_s: int = 120
+    auto_dismiss_dialogue: bool = True
+
+
+SCENE_SPECS: tuple[VisualSceneSpec, ...] = (
+    VisualSceneSpec(
+        name="celtic1_forest_views",
+        title="Celtic 1 — Forest of Pain (Views 0..3 + Fire/Summon VFX + FOW)",
+        realm="Celtic",
+        region_id=1,
+        difficulty=1,
+        seed=18,
+        stop_tick=62,
+        command_script="\n".join([
+            "reseed 1 18",
+            "capture 10 1",
+            "cam 14 -1 -1 -1 1 -1",
+            "capture 18 2",
+            "cam 22 -1 -1 -1 2 -1",
+            "capture 26 3",
+            "cam 30 -1 -1 -1 3 -1",
+            "capture 34 4",
+            "cam 38 -1 -1 -1 0 -1",
+            "cast 40 58 0 -1 -1 -1 -1 -1 2 0",
+            "cast 44 1 0 -1 -1 -1 -1 -1 0 2",
+            "capture 56 5",
+        ]) + "\n",
+        tag_labels={
+            1: "t10_view0_initial_forest_fow",
+            2: "t18_view1_rot90",
+            3: "t26_view2_rot180",
+            4: "t34_view3_rot270",
+            5: "t56_view0_fire58_brownie1",
+        },
+    ),
+    VisualSceneSpec(
+        name="celtic4_tavern_roof_and_water",
+        title="Celtic 4 — Fiddlers Green (Village/Water/ManaSprite + Tavern Roof Cutaway)",
+        realm="Celtic",
+        region_id=4,
+        difficulty=0,
+        seed=18,
+        stop_tick=46,
+        command_script="\n".join([
+            "reseed 1 18",
+            "capture 10 1",
+            # Pan to Tavern building with roof intact vs cut open
+            "cam 14 26 36 5 0 16",
+            "capture 20 2",
+            "cam 24 26 36 5 0 8",
+            "capture 30 3",
+            # Pan to Mana Sprite & village huts
+            "cam 34 53 5 7 0 16",
+            "capture 40 4",
+        ]) + "\n",
+        tag_labels={
+            1: "t10_start_village",
+            2: "t20_tavern_roof_closed_cut16",
+            3: "t30_tavern_roof_cut8",
+            4: "t40_mana_sprite_village",
+        },
+    ),
+    VisualSceneSpec(
+        name="greek2_ornithopter_vfx",
+        title="Greek 2 — Thessaly (Greek Palette + Ornithopter Flight + Lightning/Meteor)",
+        realm="Greek",
+        region_id=2,
+        difficulty=0,
+        seed=18,
+        stop_tick=52,
+        command_script="\n".join([
+            "reseed 1 18",
+            "capture 8 1",
+            "cast_owner 10 84 0 1",
+            "move 14 0 12 41 3",
+            "capture 26 2",
+            "cast 30 34 0 -1 -1 -1 -1 -1 3 0",
+            "cast 34 89 0 -1 -1 -1 -1 -1 4 1",
+            "capture 46 3",
+        ]) + "\n",
+        tag_labels={
+            1: "t08_greek_start",
+            2: "t26_ornithopter_airborne",
+            3: "t46_meteor34_superfireball89",
+        },
+    ),
+    VisualSceneSpec(
+        name="medieval6_castle_totem_mist",
+        title="Medieval 6 — Broceliande (Medieval Palette + Water/Bridge + Totem/IronSkin/Mist)",
+        realm="Medieval",
+        region_id=6,
+        difficulty=0,
+        seed=18,
+        stop_tick=48,
+        command_script="\n".join([
+            "reseed 1 18",
+            "capture 10 1",
+            "cast_owner 14 74 0 1",
+            "cast 18 69 0 -1 -1 -1 -1 -1 2 0",
+            "cast 24 77 0 -1 -1 -1 -1 -1 2 2",
+            "capture 40 2",
+        ]) + "\n",
+        tag_labels={
+            1: "t10_medieval_start",
+            2: "t40_ironskin74_totem69_mist77",
+        },
+    ),
+)
+
+
+def find_native_capture_binary() -> Path:
+    candidates = [
+        REPO / "working/build/qt-shell/native-visual-parity-capture",
+        oracle_v4.find_main_repo() / "working/build/qt-shell/native-visual-parity-capture",
+    ]
+    for p in candidates:
+        if p.is_file():
+            return p
+    raise FileNotFoundError(
+        "native-visual-parity-capture binary not found; build target "
+        "'native-visual-parity-capture' in apps/qt-shell first"
+    )
+
+
+def compute_windowed_ssim_luma(im_a: Image.Image, im_b: Image.Image, block: int = 8) -> float:
+    """Fast 8x8 non-overlapping block SSIM on 8-bit luminance [0..255]."""
+    ga = im_a.convert("L")
+    gb = im_b.convert("L")
+    w, h = ga.size
+    ba = ga.tobytes()
+    bb = gb.tobytes()
+    c1 = (0.01 * 255.0) ** 2
+    c2 = (0.03 * 255.0) ** 2
+    n_blocks = 0
+    ssim_sum = 0.0
+    n_px = block * block
+    for y0 in range(0, h - block + 1, block):
+        for x0 in range(0, w - block + 1, block):
+            sa = sb = saa = sbb = sab = 0.0
+            for dy in range(block):
+                row = (y0 + dy) * w + x0
+                for dx in range(block):
+                    va = ba[row + dx]
+                    vb = bb[row + dx]
+                    sa += va
+                    sb += vb
+                    saa += va * va
+                    sbb += vb * vb
+                    sab += va * vb
+            ma = sa / n_px
+            mb = sb / n_px
+            va_var = max(0.0, saa / n_px - ma * ma)
+            vb_var = max(0.0, sbb / n_px - mb * mb)
+            cov = sab / n_px - ma * mb
+            num = (2.0 * ma * mb + c1) * (2.0 * cov + c2)
+            den = (ma * ma + mb * mb + c1) * (va_var + vb_var + c2)
+            ssim_sum += num / den if den > 0.0 else 1.0
+            n_blocks += 1
+    return ssim_sum / n_blocks if n_blocks > 0 else 1.0
+
+
+def _in_chaos_hud_region(x: int, y: int, w: int, h: int) -> bool:
+    """True for Chaos.exe's fixed HUD overlay corners (minimap + spellbar/portrait)."""
+    # Top-right minimap diamond + compass button
+    if x >= w - 196 and y < 176:
+        return True
+    # Bottom-right wizard portrait, health/mana orb, and spell slots
+    if x >= w - 420 and y >= h - 168:
+        return True
+    return False
+
+
+def analyze_frame_pair(
+    wine_png: Path,
+    native_png: Path,
+    triptych_png: Path,
+    *,
+    title: str,
+    camera: dict[str, Any],
+    native_meta: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    with Image.open(wine_png) as im_w_raw, Image.open(native_png) as im_n_raw:
+        im_w = im_w_raw.convert("RGB")
+        im_n = im_n_raw.convert("RGB")
+        if im_w.size != im_n.size:
+            im_n = im_n.resize(im_w.size, Image.Resampling.NEAREST)
+        w, h = im_w.size
+
+        # Mask out Chaos.exe's HUD corners when computing world-only metrics & hotspots
+        # (EncounterScene::present() renders the pure world viewport without HUD).
+        im_w_world = im_w.copy()
+        im_n_world = im_n.copy()
+        wdraw = ImageDraw.Draw(im_w_world)
+        ndraw = ImageDraw.Draw(im_n_world)
+        for rect in [(w - 196, 0, w, 176), (w - 420, h - 168, w, h)]:
+            wdraw.rectangle(rect, fill=(0, 0, 0))
+            ndraw.rectangle(rect, fill=(0, 0, 0))
+
+        diff = ImageChops.difference(im_w_world, im_n_world)
+
+        wb = im_w.tobytes()
+        nb = im_n.tobytes()
+        world_px = 0
+        sum_abs = [0, 0, 0]
+        sum_sq = [0, 0, 0]
+        sum_w = [0, 0, 0]
+        sum_n = [0, 0, 0]
+        wine_black = 0
+        native_black = 0
+        diff_gt_16 = 0
+        diff_gt_32 = 0
+        diff_gt_64 = 0
+        for y in range(h):
+            row_off = y * w * 3
+            for x in range(w):
+                if _in_chaos_hud_region(x, y, w, h):
+                    continue
+                i = row_off + x * 3
+                wr, wg, wbv = wb[i], wb[i + 1], wb[i + 2]
+                nr, ng, nbv = nb[i], nb[i + 1], nb[i + 2]
+                world_px += 1
+                sum_w[0] += wr; sum_w[1] += wg; sum_w[2] += wbv
+                sum_n[0] += nr; sum_n[1] += ng; sum_n[2] += nbv
+                dr = abs(wr - nr); dg = abs(wg - ng); db = abs(wbv - nbv)
+                sum_abs[0] += dr; sum_abs[1] += dg; sum_abs[2] += db
+                sum_sq[0] += dr * dr; sum_sq[1] += dg * dg; sum_sq[2] += db * db
+                if wr <= 4 and wg <= 4 and wbv <= 4:
+                    wine_black += 1
+                if nr <= 4 and ng <= 4 and nbv <= 4:
+                    native_black += 1
+                md = max(dr, dg, db)
+                if md > 16:
+                    diff_gt_16 += 1
+                    if md > 32:
+                        diff_gt_32 += 1
+                        if md > 64:
+                            diff_gt_64 += 1
+
+        total_px = max(1, world_px)
+        mae_channels = [round(sum_abs[c] / total_px, 3) for c in range(3)]
+        mae_rgb = round(sum(sum_abs) / (3.0 * total_px), 3)
+        rmse_rgb = round(math.sqrt(sum(sum_sq) / (3.0 * total_px)), 3)
+        color_bias = [round((sum_n[c] - sum_w[c]) / total_px, 3) for c in range(3)]
+        ssim = round(compute_windowed_ssim_luma(im_w_world, im_n_world, block=8), 4)
+
+        # 32x32 hotspot grid (world pixels only)
+        tile = 32
+        hotspots: list[dict[str, Any]] = []
+        for ty in range(0, h, tile):
+            for tx in range(0, w, tile):
+                if _in_chaos_hud_region(tx + tile // 2, ty + tile // 2, w, h):
+                    continue
+                box = (tx, ty, min(w, tx + tile), min(h, ty + tile))
+                patch_mae = sum(ImageStat.Stat(diff.crop(box)).mean) / 3.0
+                hotspots.append({"x": tx, "y": ty, "w": box[2] - box[0], "h": box[3] - box[1], "mae": round(patch_mae, 2)})
+        hotspots.sort(key=lambda item: item["mae"], reverse=True)
+        top_hotspots = hotspots[:5]
+
+        # Build 4x amplified false-color diff heatmap
+        diff_l = diff.convert("L")
+        amp = diff_l.point(lambda v: min(255, v * 4))
+        amp_bytes = amp.tobytes()
+        heat_bytes = bytearray(len(amp_bytes) * 3)
+        for idx, v in enumerate(amp_bytes):
+            # Black -> Blue -> Green -> Yellow -> Red
+            if v < 64:
+                r, g, b = 0, 0, v * 4
+            elif v < 128:
+                r, g, b = 0, (v - 64) * 4, 255 - (v - 64) * 4
+            elif v < 192:
+                r, g, b = (v - 128) * 4, 255, 0
+            else:
+                r, g, b = 255, 255 - (v - 192) * 4, 0
+            o = idx * 3
+            heat_bytes[o] = r
+            heat_bytes[o + 1] = g
+            heat_bytes[o + 2] = b
+        heat_im = Image.frombytes("RGB", (w, h), bytes(heat_bytes))
+        hdraw = ImageDraw.Draw(heat_im)
+        for rank, hs in enumerate(top_hotspots[:3], start=1):
+            hdraw.rectangle(
+                [hs["x"], hs["y"], hs["x"] + hs["w"] - 1, hs["y"] + hs["h"] - 1],
+                outline=(255, 255, 255),
+                width=2,
+            )
+            hdraw.text((hs["x"] + 2, hs["y"] + 2), f"#{rank}", fill=(255, 255, 255))
+
+        # Assemble triptych: [Wine | Native | 4x Diff Heatmap] with compact header
+        hdr_h = 34
+        gap = 4
+        trip = Image.new("RGB", (w * 3 + gap * 2, h + hdr_h), (24, 24, 28))
+        trip.paste(im_w, (0, hdr_h))
+        trip.paste(im_n, (w + gap, hdr_h))
+        trip.paste(heat_im, (w * 2 + gap * 2, hdr_h))
+        draw = ImageDraw.Draw(trip)
+        cam_str = (
+            f"t={camera.get('renderedTick')} col={camera.get('column')},{camera.get('row')},"
+            f"z={camera.get('tileZ')} view={camera.get('view')} cut={camera.get('cutLevel')} "
+            f"vp={w}x{h}"
+        )
+        hdr1 = f"{title} | {cam_str}"
+        hdr2 = (
+            f"MAE={mae_rgb:.2f} RMSE={rmse_rgb:.2f} SSIM={ssim:.4f} "
+            f"Bias(RGB)={color_bias} >32px={100.0*diff_gt_32/total_px:.1f}% "
+            f"Black(W={100.0*wine_black/total_px:.1f}%,N={100.0*native_black/total_px:.1f}%)"
+        )
+        draw.text((6, 2), hdr1, fill=(240, 240, 240))
+        draw.text((6, 17), hdr2, fill=(180, 235, 255))
+        draw.text((w + gap + 6, hdr_h + 4), "PURE NATIVE (OpenGL)", fill=(255, 255, 160))
+        draw.text((6, hdr_h + 4), "WINE CHAOS.EXE", fill=(255, 255, 160))
+        draw.text((w * 2 + gap * 2 + 6, hdr_h + 4), "4x DIFF HEATMAP", fill=(255, 255, 160))
+        triptych_png.parent.mkdir(parents=True, exist_ok=True)
+        trip.save(triptych_png)
+
+        auto_cut_mismatch = None
+        if native_meta is not None and "autoCutLevel" in native_meta:
+            auto_cut_mismatch = {
+                "wineCutLevel": int(camera.get("cutLevel", 0)),
+                "nativeAutoCutLevel": int(native_meta["autoCutLevel"]),
+            }
+
+        return {
+            "size": [w, h],
+            "maeRgb": mae_rgb,
+            "maeChannels": mae_channels,
+            "rmseRgb": rmse_rgb,
+            "ssim": ssim,
+            "colorBiasRgb": color_bias,
+            "wineBlackFrac": round(wine_black / total_px, 4),
+            "nativeBlackFrac": round(native_black / total_px, 4),
+            "pctDiffGt16": round(100.0 * diff_gt_16 / total_px, 2),
+            "pctDiffGt32": round(100.0 * diff_gt_32 / total_px, 2),
+            "pctDiffGt64": round(100.0 * diff_gt_64 / total_px, 2),
+            "topHotspots": top_hotspots,
+            "autoCutComparison": auto_cut_mismatch,
+            "triptychPng": str(triptych_png),
+        }
+
+
+def run_native_captures(
+    spec: VisualSceneSpec,
+    wine_captures: list[dict[str, Any]],
+    scene_dir: Path,
+    *,
+    auto_cut_level: bool = False,
+    disable_weather: bool = False,
+    disable_fow: bool = False,
+) -> dict[int, dict[str, Any]]:
+    bin_path = find_native_capture_binary()
+    install_dir = oracle_v4.resolve_media_dir(None, "game-clean")
+    cmd_file = scene_dir / "commands.txt"
+    cmd_file.write_text(spec.command_script, encoding="ascii")
+    cap_file = scene_dir / "captures.txt"
+    lines: list[str] = []
+    for cap in wine_captures:
+        cm = cap["camera"]
+        lines.append(
+            " ".join(
+                str(int(cm.get(k, 0)))
+                for k in (
+                    "tag",
+                    "renderedTick",
+                    "viewLeft",
+                    "viewTop",
+                    "viewRight",
+                    "viewBottom",
+                    "view",
+                    "column",
+                    "row",
+                    "tileZ",
+                    "offX",
+                    "offY",
+                    "offZ",
+                    "viewW",
+                    "viewH",
+                    "cutLevel",
+                    "cutMode",
+                )
+            )
+        )
+    cap_file.write_text("\n".join(lines) + "\n", encoding="ascii")
+
+    cmd = [
+        "xvfb-run",
+        "-a",
+        "-s",
+        "-screen 0 1280x800x24",
+        str(bin_path),
+        "--install",
+        str(install_dir),
+        "--realm",
+        spec.realm,
+        "--region",
+        str(spec.region_id),
+        "--difficulty",
+        str(spec.difficulty),
+        "--seed",
+        str(spec.seed),
+        "--commands",
+        str(cmd_file),
+        "--captures-file",
+        str(cap_file),
+        "--out-dir",
+        str(scene_dir),
+    ]
+    if auto_cut_level:
+        cmd.append("--auto-cut-level")
+    if disable_weather:
+        cmd.append("--disable-weather")
+    if disable_fow:
+        cmd.append("--disable-fow")
+
+    env = dict(os.environ)
+    env.pop("WAYLAND_DISPLAY", None)
+    env.pop("DBUS_SESSION_BUS_ADDRESS", None)
+    env.update(
+        QT_QPA_PLATFORM="xcb",
+        QT_QPA_PLATFORMTHEME="generic",
+        LIBGL_ALWAYS_SOFTWARE="1",
+    )
+    res = subprocess.run(cmd, env=env, capture_output=True, text=True)
+    if res.returncode != 0:
+        raise RuntimeError(
+            f"native-visual-parity-capture failed (rc={res.returncode}):\n"
+            f"STDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+        )
+
+    out: dict[int, dict[str, Any]] = {}
+    for cap in wine_captures:
+        tag = int(cap["tag"])
+        jpath = scene_dir / f"native_{tag}.json"
+        out[tag] = json.loads(jpath.read_text(encoding="utf-8"))
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=("run", "diff"))
+    parser.add_argument("--out-dir", type=Path, required=True, help="Output directory for Wine/Native PNGs & triptychs")
+    parser.add_argument("--scene", action="append", default=[], help="Restrict to specific scene name(s)")
+    parser.add_argument("--force-wine", action="store_true", help="Re-capture Wine frames even if cached")
+    parser.add_argument("--auto-cut-level", action="store_true", help="Do not lock Native cutLevel to Wine's cutLevel")
+    parser.add_argument("--disable-weather", action="store_true", help="Disable Native ambient weather particles")
+    parser.add_argument("--disable-fow", action="store_true", help="Disable Native FOW overlay for diagnostic isolation")
+    args = parser.parse_args(argv)
+
+    selected = [s for s in SCENE_SPECS if not args.scene or s.name in args.scene]
+    if not selected:
+        parser.error(f"No scenes matched {args.scene}; available: {[s.name for s in SCENE_SPECS]}")
+
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    report: dict[str, Any] = {"scenes": []}
+
+    for spec in selected:
+        scene_dir = (args.out_dir / spec.name).resolve()
+        scene_dir.mkdir(parents=True, exist_ok=True)
+        wine_meta_path = scene_dir / "wine_captures.json"
+
+        if args.mode == "run" and (args.force_wine or not wine_meta_path.is_file()):
+            print(f"[wine] Capturing {spec.name} ({len(spec.tag_labels)} frames)...", flush=True)
+            trace = oracle_v4.run_wine_pe32_headless(
+                name=f"vis_{spec.name}",
+                realm=spec.realm,
+                region_id=spec.region_id,
+                difficulty=spec.difficulty,
+                prng_seed=spec.seed,
+                stop_tick=spec.stop_tick,
+                timeout_s=spec.timeout_s,
+                auto_dismiss_dialogue=spec.auto_dismiss_dialogue,
+                command_script=spec.command_script,
+                capture_dir=scene_dir,
+            )
+            wine_captures = trace.get("visualCaptures", [])
+            if not wine_captures:
+                raise RuntimeError(f"[{spec.name}] Wine run produced 0 visual captures")
+            wine_meta_path.write_text(json.dumps(wine_captures, indent=2) + "\n", encoding="utf-8")
+        else:
+            if not wine_meta_path.is_file():
+                raise FileNotFoundError(f"Missing cached Wine captures: {wine_meta_path}")
+            wine_captures = json.loads(wine_meta_path.read_text(encoding="utf-8"))
+
+        print(f"[native] Rendering {spec.name} ({len(wine_captures)} frames)...", flush=True)
+        native_map = run_native_captures(
+            spec,
+            wine_captures,
+            scene_dir,
+            auto_cut_level=args.auto_cut_level,
+            disable_weather=args.disable_weather,
+            disable_fow=args.disable_fow,
+        )
+
+        scene_results: list[dict[str, Any]] = []
+        print(f"\n=== {spec.title} ===", flush=True)
+        for cap in sorted(wine_captures, key=lambda c: int(c["tag"])):
+            tag = int(cap["tag"])
+            label = spec.tag_labels.get(tag, f"tag_{tag}")
+            wine_png = Path(cap["viewportPng"])
+            native_meta = native_map[tag]
+            native_png = Path(native_meta["viewportPng"])
+            triptych_png = scene_dir / f"triptych_{tag}_{label}.png"
+            metrics = analyze_frame_pair(
+                wine_png,
+                native_png,
+                triptych_png,
+                title=f"{spec.name}/{label}",
+                camera=cap["camera"],
+                native_meta=native_meta,
+            )
+            entry = {
+                "tag": tag,
+                "label": label,
+                "renderedTick": cap["renderedTick"],
+                "camera": cap["camera"],
+                "metrics": metrics,
+            }
+            scene_results.append(entry)
+            ac = metrics["autoCutComparison"]
+            ac_str = (
+                f" autoCut(W={ac['wineCutLevel']},N={ac['nativeAutoCutLevel']})"
+                if ac is not None
+                else ""
+            )
+            print(
+                f"  [{tag}] {label:32s} | MAE={metrics['maeRgb']:5.2f} "
+                f"SSIM={metrics['ssim']:.4f} >32px={metrics['pctDiffGt32']:5.1f}% "
+                f"Bias={metrics['colorBiasRgb']} "
+                f"Black(W={metrics['wineBlackFrac']*100:.1f}%,N={metrics['nativeBlackFrac']*100:.1f}%)"
+                f"{ac_str}",
+                flush=True,
+            )
+        report["scenes"].append({
+            "name": spec.name,
+            "title": spec.title,
+            "frames": scene_results,
+        })
+
+    (args.out_dir / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(f"\nReport written to {args.out_dir / 'report.json'}", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -78,6 +78,59 @@ std::string formatSectionFilename(const std::string &prefix, unsigned sectionId,
   return oss.str();
 }
 
+std::int32_t terrainAniFirstFrameSafe(const assets::Animation &anim, std::uint32_t seq) {
+  if (anim.starts.size() < 2u || seq + 1u >= anim.starts.size())
+    return -1;
+  const std::uint32_t first = anim.starts[seq];
+  const std::uint32_t end = anim.starts[seq + 1u];
+  if (first >= end || end > anim.records.size())
+    return -1;
+  for (std::uint32_t at = first; at < end; ++at) {
+    const auto &rec = anim.records[at];
+    if (rec.opcode == 0u)
+      return rec.argument;
+    if (rec.opcode == 6u)
+      return -1;
+  }
+  return -1;
+}
+
+std::uint32_t ttdWord32(const std::array<std::uint8_t, 356> &rec, unsigned at) {
+  return std::uint32_t(rec[at]) | (std::uint32_t(rec[at + 1]) << 8) |
+         (std::uint32_t(rec[at + 2]) << 16) | (std::uint32_t(rec[at + 3]) << 24);
+}
+
+// Exact Chaos.exe 0x004ef6b0 linked-terrain rotation (flags10 & 8) with safe bounds
+// clamping to terrain.ani sequence count so retail maps never throw near-end.
+bool rotateLinkedTerrainCell(assets::MapCell &cell,
+                             const assets::Animation &anim,
+                             const assets::TerrainCatalog &catalog,
+                             unsigned rotation) {
+  if ((cell.flags10 & 8u) == 0u || rotation == 0u)
+    return true;
+  if (anim.starts.size() < 2u)
+    return false;
+  const std::size_t seqCount = anim.starts.size() - 1u;
+  if (cell.definition >= seqCount)
+    return false;
+  const std::int32_t srcFrame = terrainAniFirstFrameSafe(anim, cell.definition);
+  if (srcFrame < 0 || static_cast<std::size_t>(srcFrame) >= catalog.records.size())
+    return false;
+  const std::uint32_t targetFrame =
+      ttdWord32(catalog.records[static_cast<std::size_t>(srcFrame)], 0x94u - 4u * rotation);
+  const std::size_t first = cell.definition < 3u ? 0u : static_cast<std::size_t>(cell.definition) - 3u;
+  const std::size_t last = std::min<std::size_t>(
+      static_cast<std::size_t>(cell.definition) + 3u, seqCount - 1u);
+  for (std::size_t cand = first; cand <= last; ++cand) {
+    const std::int32_t candFrame = terrainAniFirstFrameSafe(anim, static_cast<std::uint32_t>(cand));
+    if (candFrame >= 0 && static_cast<std::uint32_t>(candFrame) == targetFrame) {
+      cell.definition = static_cast<std::uint16_t>(cand);
+      break;
+    }
+  }
+  return true;
+}
+
 } // namespace
 
 std::array<std::int32_t, 2> rotateSectionXY(std::int32_t x,
@@ -107,7 +160,8 @@ StitchedRegionResult stitchCampaignRegion(
     const assets::TerrainCatalog &catalog,
     std::uint32_t seed,
     unsigned waterLevel,
-    unsigned maxSeedRetries) {
+    unsigned maxSeedRetries,
+    const assets::Animation *terrainAni) {
   need(!recipe.specific.empty() || !recipe.random.empty(),
        "region recipe has no Specific or Random sections");
   need(maxSeedRetries >= 1u && maxSeedRetries <= 64u,
@@ -149,6 +203,65 @@ StitchedRegionResult stitchCampaignRegion(
   out.projectedReferences = generated->assembly->projectedReferences;
   out.usedSeed = usedSeed;
   out.waterLevel = waterLevel;
+
+  // Restore animated terrain tiles (flags10 & 8: campfires, torches, braziers,
+  // waterfalls, windmills, cauldrons) from raw source sections using terrain.ani.
+  // assembleFixedTerrainRegion strips flags10 & 8 and rotates raw sequence indices
+  // as static TTD records; overwrite those cells here with authentic rotated
+  // terrain.ani sequence IDs + their initial TTD frames (exact Chaos.exe 0x004ef6b0).
+  if (terrainAni != nullptr && terrainAni->starts.size() >= 2u && out.projectedObjects > 0u) {
+    const unsigned blkSide = out.plan.side;
+    for (const auto &b : out.plan.blocks) {
+      if (b.source >= mapSources.size())
+        continue;
+      const auto &src = *mapSources[b.source];
+      const unsigned rot = b.rotation % 4u;
+      for (unsigned z = 0u; z < src.layers && z < out.map.layers; ++z) {
+        for (unsigned y = 0u; y < blkSide; ++y) {
+          for (unsigned x = 0u; x < blkSide; ++x) {
+            auto c = src.cells[(std::size_t(z) * src.height + (b.sourceY + y)) * src.width +
+                               (b.sourceX + x)];
+            if ((c.flags10 & 8u) == 0u)
+              continue;
+            unsigned tx = x;
+            unsigned ty = y;
+            if (rot == 1u) {
+              tx = blkSide - 1u - y;
+              ty = x;
+            } else if (rot == 2u) {
+              tx = blkSide - 1u - x;
+              ty = blkSide - 1u - y;
+            } else if (rot == 3u) {
+              tx = y;
+              ty = blkSide - 1u - x;
+            }
+            const std::size_t dstIdx =
+                (std::size_t(z) * out.map.height + (b.row * blkSide + ty)) * out.map.width +
+                (b.column * blkSide + tx);
+            if (dstIdx >= out.map.cells.size())
+              continue;
+            auto &dst = out.map.cells[dstIdx];
+            if (!rotateLinkedTerrainCell(c, *terrainAni, catalog, rot)) {
+              dst.definition = 0u;
+              dst.flags10 &= 0xfe64u;
+              dst.flags8 &= 0x80fcu;
+              continue;
+            }
+            const std::uint16_t seqId = c.definition;
+            const std::int32_t firstFrame = terrainAniFirstFrameSafe(*terrainAni, seqId);
+            if (firstFrame < 0 || static_cast<std::size_t>(firstFrame) >= catalog.records.size()) {
+              dst.definition = 0u;
+              dst.flags10 &= 0xfe64u;
+              dst.flags8 &= 0x80fcu;
+              continue;
+            }
+            dst.definition = static_cast<std::uint16_t>(firstFrame);
+            out.linkedTerrainAnimations.emplace_back(dstIdx, seqId);
+          }
+        }
+      }
+    }
+  }
 
   // Verify stitched map fits within CMD1 v33 / MapLimits cell budget (524,288 cells).
   const std::uint64_t totalCells =
@@ -406,6 +519,11 @@ LoadedRegionBundle loadInstalledRegionBundle(const std::filesystem::path &instal
     out.ttdBytes = readFileBytes(*ttdAtSection);
   } else {
     out.ttdBytes = readFileBytes(spriteDir / "Terrain.ttd");
+  }
+  if (auto aniAtSection = resolveCaseInsensitive(sectionDir / "terrain.ani")) {
+    out.terrainAniBytes = readFileBytes(*aniAtSection);
+  } else if (auto aniAtSprite = resolveCaseInsensitive(spriteDir / "terrain.ani")) {
+    out.terrainAniBytes = readFileBytes(*aniAtSprite);
   }
 
   std::set<unsigned> uniqueSections;
