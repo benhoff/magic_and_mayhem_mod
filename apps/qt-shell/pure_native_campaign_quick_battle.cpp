@@ -638,7 +638,8 @@ bool PureNativeCampaignWindow::launchQuickBattle(
   PureNativeEmbeddedBattleSpec spec;
   if (!mnm::shell::buildQuickBattleEmbeddedSpec(config, quickBattleMaps_, options_.assetsRoot,
                                                 options_.enableAudio, options_.silentAudio,
-                                                options_.scaling, &spec, error)) {
+                                                options_.scaling, &spec, error,
+                                                nativeOptions_.sp1Balance)) {
     return false;
   }
 

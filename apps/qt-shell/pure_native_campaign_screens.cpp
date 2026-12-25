@@ -143,8 +143,8 @@ SpellboxWidget::Inventory PureNativeCampaignWindow::buildQuickBattleSpellboxMode
   const QString p0Name = quickBattleConfig_.widgetSetup.players[0].name.trimmed();
   inv.ownerId = p0Name.isEmpty() ? QStringLiteral("quick-battle-player") : p0Name;
 
-  const auto sampled =
-      mnm::shell::sampleQuickBattleIngredients(quickBattleConfig_, options_.assetsRoot);
+  const auto sampled = mnm::shell::sampleQuickBattleIngredients(
+      quickBattleConfig_, options_.assetsRoot, nativeOptions_.sp1Balance);
   std::set<unsigned> offeredMitemIds(sampled.begin(), sampled.end());
 
   const bool hasAdapter = grimoireAdapter_.loaded();

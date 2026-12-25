@@ -166,8 +166,27 @@ void testInstalledGrimoireAndSpellRecipes(const std::string& installRoot) {
                 "installed mitems.cfg selectionWeight matches canonical table");
     }
     const auto* fireball = installedRecipes.findSpell(71);
-    require(fireball && fireball->manaCost > 0 && !fireball->summary.empty(),
-            "installed Fireball metadata & summary loaded");
+    require(fireball && fireball->manaCost == 6 && !fireball->summary.empty(),
+            "installed v1.000 Fireball metadata & summary loaded");
+    const auto* totemLife = installedRecipes.findSpell(69);
+    require(totemLife && totemLife->manaCost == 90,
+            "installed v1.000 Totem of Life costs 90 mana");
+
+    auto sp1RecRes = loadSpellRecipeCatalog(store, &grimoire, /*sp1Balance=*/true);
+    require(std::holds_alternative<SpellRecipeCatalog>(sp1RecRes),
+            "installed SP1 SpellRecipeCatalog loaded");
+    const auto& sp1Recipes = std::get<SpellRecipeCatalog>(sp1RecRes);
+    const auto* sp1Fireball = sp1Recipes.findSpell(71);
+    const auto* sp1TotemLife = sp1Recipes.findSpell(69);
+    const auto* sp1Dragon = sp1Recipes.findSpell(18);
+    const auto* sp1Griffin = sp1Recipes.findSpell(4);
+    const auto* sp1FireAttack = sp1Recipes.findSpell(99);
+    require(sp1Fireball && sp1Fireball->manaCost == 7 &&
+                sp1TotemLife && sp1TotemLife->manaCost == 45 &&
+                sp1Dragon && sp1Dragon->manaCost == 186 &&
+                sp1Griffin && sp1Griffin->manaCost == 112 &&
+                sp1FireAttack && sp1FireAttack->range == 12,
+            "loadSpellRecipeCatalog(sp1Balance=true) must apply SP1 spell balance");
 
     // 4. Verify GrimoireKnowledgeBook summary against real 148-section catalog across a live
     //    CampaignProgression flow (starter -> battle sightings -> Spell Research -> MNMCAMP v6).

@@ -795,19 +795,23 @@ PersistenceResult<SpellRecipeCatalog> decodeSpellRecipeCatalog(const Config& mit
 }
 
 PersistenceResult<SpellRecipeCatalog> loadSpellRecipeCatalog(const AssetStore& store,
-                                                             const GrimoireCatalog* grimoire) {
+                                                             const GrimoireCatalog* grimoire,
+                                                             bool sp1Balance) {
     auto mi = loadConfigFromStore(store, "CFG/Encrypted/mitems.cfg", true);
     if (auto* err = std::get_if<PersistenceError>(&mi))
         return *err;
     auto sp = loadConfigFromStore(store, "CFG/Encrypted/spells.cfg", true);
     if (auto* err = std::get_if<PersistenceError>(&sp))
         return *err;
+    auto& spellsCfg = std::get<Config>(sp);
+    if (sp1Balance)
+        applySp1SpellBalance(spellsCfg);
     std::optional<Config> summaries;
     if (auto sumRes = loadConfigFromStore(store, "CFG/Spell Summaries.cfg", false);
         std::holds_alternative<Config>(sumRes)) {
         summaries = std::get<Config>(std::move(sumRes));
     }
-    return decodeSpellRecipeCatalog(std::get<Config>(mi), std::get<Config>(sp),
+    return decodeSpellRecipeCatalog(std::get<Config>(mi), spellsCfg,
                                     summaries ? &*summaries : nullptr, grimoire);
 }
 

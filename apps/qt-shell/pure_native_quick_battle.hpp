@@ -153,7 +153,8 @@ void syncWidgetSetupFromConfig(PureNativeQuickBattleConfig &config);
 // Sample Quick Battle magic ingredients using exact PE32 0x005751b0 weighted
 // without-replacement sampling (shared by pre-battle Spellbox and embedded spec builder).
 std::vector<unsigned> sampleQuickBattleIngredients(const PureNativeQuickBattleConfig &config,
-                                                   const std::filesystem::path &assetsRoot);
+                                                   const std::filesystem::path &assetsRoot,
+                                                   bool sp1Balance = false);
 
 // Translate a PureNativeQuickBattleConfig into an executable PureNativeEmbeddedBattleSpec.
 bool buildQuickBattleEmbeddedSpec(const PureNativeQuickBattleConfig &config,
@@ -163,6 +164,7 @@ bool buildQuickBattleEmbeddedSpec(const PureNativeQuickBattleConfig &config,
                                   bool silentAudio,
                                   GlViewport::Scaling scaling,
                                   PureNativeEmbeddedBattleSpec *specOut,
-                                  QString *errorOut = nullptr);
+                                  QString *errorOut = nullptr,
+                                  bool sp1Balance = false);
 
 } // namespace mnm::shell

@@ -60,7 +60,7 @@ bool PureNativeGrimoireAdapter::load(const std::filesystem::path &assetsRoot, QS
   }
   statTable_ = std::move(std::get<assets::GrimoireStatTable>(statsResult));
 
-  auto recipesResult = assets::loadSpellRecipeCatalog(store, &grimoireCatalog_);
+  auto recipesResult = assets::loadSpellRecipeCatalog(store, &grimoireCatalog_, sp1Balance);
   if (auto *recipes = std::get_if<assets::SpellRecipeCatalog>(&recipesResult)) {
     recipeCatalog_ = std::move(*recipes);
   } else {

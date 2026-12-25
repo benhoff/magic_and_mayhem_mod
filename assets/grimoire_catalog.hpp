@@ -173,7 +173,8 @@ PersistenceResult<SpellRecipeCatalog> decodeSpellRecipeCatalog(
     const GrimoireCatalog* grimoire = nullptr);
 PersistenceResult<SpellRecipeCatalog> loadSpellRecipeCatalog(
     const AssetStore& store,
-    const GrimoireCatalog* grimoire = nullptr);
+    const GrimoireCatalog* grimoire = nullptr,
+    bool sp1Balance = false);
 
 // Exact Chaos.exe 0x00574c70 (QuickBattle::LoadMItemsSpellTable):
 // Loops 25 slots [Item_0..Item_24]; returns immediately if outTable is null (G02);

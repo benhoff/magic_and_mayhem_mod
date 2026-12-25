@@ -102,12 +102,13 @@ bool isFullSpellbookNonSummonIngredient(unsigned id) {
 }
 
 std::array<mnm::game::Pe32QuickBattleMitemEntry, mnm::game::kPe32QuickBattleMitemCount>
-buildQuickBattleMitemEntries(const std::filesystem::path &assetsRoot, bool restrictedRoster) {
+buildQuickBattleMitemEntries(const std::filesystem::path &assetsRoot, bool restrictedRoster,
+                             bool sp1Balance) {
   auto entries = mnm::game::canonicalPe32QuickBattleMitemTable();
   if (!assetsRoot.empty()) {
     auto storeRes = mnm::assets::AssetStore::create(assetsRoot);
     if (const auto *store = std::get_if<mnm::assets::AssetStore>(&storeRes)) {
-      auto recipesRes = mnm::assets::loadSpellRecipeCatalog(*store);
+      auto recipesRes = mnm::assets::loadSpellRecipeCatalog(*store, nullptr, sp1Balance);
       if (const auto *recipes = std::get_if<mnm::assets::SpellRecipeCatalog>(&recipesRes)) {
         for (std::size_t i = 0u; i < entries.size(); ++i) {
           const auto &rec = recipes->ingredients[i];
@@ -722,12 +723,13 @@ void syncWidgetSetupFromConfig(PureNativeQuickBattleConfig &config) {
 }
 
 std::vector<unsigned> sampleQuickBattleIngredients(const PureNativeQuickBattleConfig &config,
-                                                   const std::filesystem::path &assetsRoot) {
+                                                   const std::filesystem::path &assetsRoot,
+                                                   bool sp1Balance) {
   const unsigned mana = std::clamp(config.startingMana, 50u, 1000u);
   const bool restrictedRoster =
       config.rosterPreset != QuickBattleRosterPreset::All23 &&
       config.rosterPreset != QuickBattleRosterPreset::MapDefault;
-  const auto mitemTable = buildQuickBattleMitemEntries(assetsRoot, restrictedRoster);
+  const auto mitemTable = buildQuickBattleMitemEntries(assetsRoot, restrictedRoster, sp1Balance);
   std::uint32_t rngState = config.seed != 0u ? config.seed : 0x6d6e6d31u;
   auto nextRng = [&rngState]() -> std::uint32_t {
     rngState = rngState * 1664525u + 1013904223u;
@@ -749,7 +751,8 @@ bool buildQuickBattleEmbeddedSpec(const PureNativeQuickBattleConfig &config,
                                   bool silentAudio,
                                   GlViewport::Scaling scaling,
                                   PureNativeEmbeddedBattleSpec *specOut,
-                                  QString *errorOut) {
+                                  QString *errorOut,
+                                  bool sp1Balance) {
   if (errorOut)
     errorOut->clear();
   if (!specOut) {
@@ -849,7 +852,8 @@ bool buildQuickBattleEmbeddedSpec(const PureNativeQuickBattleConfig &config,
     };
     // Exact PE32 0x005751b0 weighted without-replacement sampling over mitems.cfg
     // (clamped SelectionWeight [0, 100], all 3 spells ManaCost <= startingMana).
-    spec.spellbox.grantIngredients = sampleQuickBattleIngredients(config, assetsRoot);
+    spec.spellbox.grantIngredients =
+        sampleQuickBattleIngredients(config, assetsRoot, sp1Balance);
     const bool hasExplicitTalismanLoadout =
         config.talismanAssignments.has_value() &&
         std::any_of(config.talismanAssignments->begin(), config.talismanAssignments->end(),

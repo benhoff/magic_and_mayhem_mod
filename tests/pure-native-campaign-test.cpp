@@ -14,6 +14,7 @@
 #include <QPushButton>
 #include <QSlider>
 #include <QSpinBox>
+#include <QStatusBar>
 #include <QTemporaryDir>
 #include <algorithm>
 #include <cstring>
@@ -3247,6 +3248,138 @@ void testReplayDeltaXpMaxExperienceAndArtifactTracking(const std::filesystem::pa
           "post-reload replay at already-achieved max score must award 0 XP and unchanged rating");
 }
 
+void testSp1BalanceSpellboxAndQuickBattle(const std::filesystem::path &assetsRoot) {
+  // 1. Direct Quick Battle ingredient sampling & spec builder check:
+  //    Hemlock (mitemId=7: Totem of Life=69, Lightning=72, Pestilence=65) has
+  //    Totem of Life at 90 mana in v1.000 (>60) vs 45 mana in SP1 (all 3 <= 60).
+  const auto maps = mnm::shell::catalogQuickBattleMaps(assetsRoot);
+  const auto names = mnm::shell::loadQuickBattleWizardNames(assetsRoot);
+  auto cfg = mnm::shell::createDefaultQuickBattleConfig(maps, names);
+  cfg.modMode = mnm::shell::QuickBattleModMode::FullSpellbook;
+  cfg.rosterPreset = mnm::shell::QuickBattleRosterPreset::All23;
+  cfg.startingMana = 60u;
+  cfg.magicItems = 21u;
+  cfg.seed = 17u;
+
+  const auto v1000Sampled =
+      mnm::shell::sampleQuickBattleIngredients(cfg, assetsRoot, /*sp1Balance=*/false);
+  const auto sp1Sampled =
+      mnm::shell::sampleQuickBattleIngredients(cfg, assetsRoot, /*sp1Balance=*/true);
+  const bool hasHemlockV1000 =
+      std::find(v1000Sampled.begin(), v1000Sampled.end(), 7u) != v1000Sampled.end();
+  const bool hasHemlockSp1 =
+      std::find(sp1Sampled.begin(), sp1Sampled.end(), 7u) != sp1Sampled.end();
+  require(!hasHemlockV1000,
+          "Hemlock (Totem of Life=90 mana in v1.000) must not be sampled at 60 MP without SP1");
+  require(hasHemlockSp1,
+          "Hemlock (Totem of Life=45, Lightning=35, Pestilence=25 in SP1) must be sampled at 60 MP with SP1");
+
+  PureNativeEmbeddedBattleSpec v1000Spec, sp1Spec;
+  QString err;
+  require(mnm::shell::buildQuickBattleEmbeddedSpec(cfg, maps, assetsRoot, false, true,
+                                                   GlViewport::Scaling::Sharp, &v1000Spec, &err,
+                                                   /*sp1Balance=*/false),
+          "buildQuickBattleEmbeddedSpec v1.000 failed");
+  require(mnm::shell::buildQuickBattleEmbeddedSpec(cfg, maps, assetsRoot, false, true,
+                                                   GlViewport::Scaling::Sharp, &sp1Spec, &err,
+                                                   /*sp1Balance=*/true),
+          "buildQuickBattleEmbeddedSpec SP1 failed");
+  require(v1000Spec.spellbox.grantIngredients == v1000Sampled &&
+              sp1Spec.spellbox.grantIngredients == sp1Sampled,
+          "Quick Battle embedded spec grantIngredients must match sampleQuickBattleIngredients for SP1 state");
+
+  // 2. End-to-end PureNativeCampaignWindow check: toggling Preferences SP1 Balance
+  //    updates Campaign Spellbox status previews, Spell Research mana costs, and
+  //    Quick Battle Portmanteau offered ingredients consistently.
+  QTemporaryDir tmp;
+  require(tmp.isValid(), "temp dir created for SP1 Spellbox/Quick Battle test");
+  PureNativeCampaignOptions opts;
+  opts.assetsRoot = assetsRoot;
+  opts.saveDir = tmp.path().toStdString();
+  opts.enableAudio = false;
+  opts.silentAudio = true;
+
+  PureNativeCampaignWindow window(opts);
+  require(window.loadAssets(&err), "SP1 test window loaded assets");
+  require(!window.nativeOptions().sp1Balance, "SP1 balance defaults off");
+
+  // Helper to toggle SP1 balance via PreferencesWidget UI.
+  auto setSp1ViaPreferences = [&](bool enabled) {
+    require(window.openPreferences(&err), "opened preferences");
+    auto *prefs = window.preferencesWidget();
+    require(prefs != nullptr, "preferences widget present");
+    auto *sp1Check = prefs->findChild<QCheckBox *>(QStringLiteral("preferencesSp1Balance"));
+    auto *okBtn = prefs->findChild<QPushButton *>(QStringLiteral("preferencesOk"));
+    require(sp1Check != nullptr && okBtn != nullptr, "SP1 checkbox or OK button missing");
+    sp1Check->setChecked(enabled);
+    okBtn->click();
+    QApplication::processEvents();
+    require(window.nativeOptions().sp1Balance == enabled, "SP1 preference did not commit");
+  };
+
+  auto previewBrimstoneFireballStatus = [&]() -> QString {
+    require(window.openSpellbox(&err), "opened campaign spellbox");
+    auto *sb = window.spellboxWidget();
+    require(sb != nullptr, "spellbox widget present");
+    SpellboxWidget::Preview preview;
+    preview.ownerId = QStringLiteral("cornelius");
+    preview.talismanId = QStringLiteral("talisman-1-0");
+    preview.itemId = QStringLiteral("ingredient-brimstone");
+    preview.spellId = QStringLiteral("ingredient-brimstone-a1");
+    preview.alignment = SpellboxWidget::Alignment::Neutral;
+    Q_EMIT sb->spellPreviewRequested(preview);
+    QApplication::processEvents();
+    return window.statusBar()->currentMessage();
+  };
+
+  auto hasHemlockInQuickBattleSpellbox = [&]() -> bool {
+    require(window.openQuickBattleSetup(&err), "opened quick battle setup");
+    auto *manaSpin = window.findChild<QSpinBox *>(QStringLiteral("quickBattleStartingMana"));
+    auto *spWidget = window.quickBattleSetupWidget();
+    require(manaSpin != nullptr && spWidget != nullptr, "quick battle controls present");
+    manaSpin->setValue(60);
+    auto setup = spWidget->setup();
+    setup.values[int(SinglePlayerBattleWidget::Rule::Mana)] = 60;
+    setup.values[int(SinglePlayerBattleWidget::Rule::MagicItems)] = 21;
+    require(spWidget->setSetup(setup), "applied 60 MP / 21 magic items quick battle setup");
+    require(window.openQuickBattleSpellbox(&err), "opened quick battle spellbox");
+    const auto inv = window.spellboxWidget()->inventory();
+    for (const auto &it : inv.items) {
+      if (it.id == QStringLiteral("ingredient-hemlock"))
+        return true;
+    }
+    return false;
+  };
+
+  // Baseline v1.000: Fireball preview shows 6 mana; Quick Battle 60 MP excludes Hemlock.
+  require(previewBrimstoneFireballStatus().contains(QStringLiteral("(6 mana)")),
+          "Campaign Spellbox preview must show v1.000 Fireball (6 mana) when SP1 is off");
+  require(!hasHemlockInQuickBattleSpellbox(),
+          "Quick Battle Portmanteau at 60 MP must exclude Hemlock when SP1 is off");
+
+  // Enable SP1 (v1.1) Balance via Preferences -> Spellbox preview shows 7 mana,
+  // Quick Battle Portmanteau at 60 MP now offers Hemlock, and Spell Research reflects SP1!
+  setSp1ViaPreferences(true);
+  require(previewBrimstoneFireballStatus().contains(QStringLiteral("(7 mana)")),
+          "Campaign Spellbox preview must show SP1 Fireball (7 mana) when SP1 is on");
+  require(hasHemlockInQuickBattleSpellbox(),
+          "Quick Battle Portmanteau at 60 MP must offer Hemlock when SP1 is on");
+  {
+    require(window.openSpellResearch(&err), "opened spell research with SP1 on");
+    const auto cat = window.spellResearchWidget()->catalog();
+    bool checkedFireball = false;
+    for (const auto &sp : cat.spells) {
+      if (sp.id == QStringLiteral("spell-71")) {
+        require(sp.description.contains(QStringLiteral("Mana Cost: 7")),
+                "Spell Research must show SP1 Fireball Mana Cost: 7");
+        checkedFireball = true;
+        break;
+      }
+    }
+    require(checkedFireball, "Fireball (spell-71) missing from Spell Research catalog");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -3272,6 +3405,7 @@ int main(int argc, char **argv) try {
   testFreshCelticRegion1LoadoutSpritesAndAmbient(assetsRoot);
   testAuthenticRealmMapVisualsAdjacencyShipsAndIngredients(assetsRoot);
   testReplayDeltaXpMaxExperienceAndArtifactTracking(assetsRoot);
+  testSp1BalanceSpellboxAndQuickBattle(assetsRoot);
   std::cout << "pure-native-campaign-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {
