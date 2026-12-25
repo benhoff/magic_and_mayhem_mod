@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
 #include <stdexcept>
 #include <string>
 
@@ -115,17 +116,19 @@ int pe32KernelRadiusForIndex(int index) {
 }
 
 std::int8_t pe32KernelVoxelValue(int dx, int dy, int dz, int radius, int lightRamp) {
-    const double dxyDouble =
-        std::hypot(static_cast<double>(dx * lightRamp), static_cast<double>(dy * lightRamp));
-    const int dxy = static_cast<int>(dxyDouble);
-    const double d3dDouble =
-        std::hypot(static_cast<double>(dxy), static_cast<double>(dz * lightRamp));
-    const int d3d = static_cast<int>(d3dDouble);
-    int att = d3d + (127 - radius * lightRamp);
-    if (att <= 0) {
+    const double ramp = static_cast<double>(lightRamp);
+    const double dxyDouble = std::hypot(static_cast<double>(dx) * ramp, static_cast<double>(dy) * ramp);
+    const double dxy = std::trunc(dxyDouble);
+    const double d3dDouble = std::hypot(dxy, static_cast<double>(dz) * ramp);
+    const double d3d = std::trunc(d3dDouble);
+    const double attDouble = d3d + (127.0 - static_cast<double>(radius) * ramp);
+    int att = 0;
+    if (!(attDouble > 0.0)) {
         att = 0;
-    } else if (att >= 127) {
+    } else if (attDouble >= 127.0) {
         att = 127;
+    } else {
+        att = static_cast<int>(attDouble);
     }
     return static_cast<std::int8_t>(-att);
 }
@@ -162,11 +165,14 @@ int pe32AmortizedBatchSize(int remaining, int subTick, int period, bool forceRef
     if (forceRefresh) {
         return remaining;
     }
-    const int denom = period - subTick;
+    const std::int64_t denom = static_cast<std::int64_t>(period) - static_cast<std::int64_t>(subTick);
     if (denom <= 0) {
         throw std::invalid_argument("Invalid subTick for amortised batch period");
     }
-    return (remaining + (period - 1)) / denom;
+    const std::int64_t numer = static_cast<std::int64_t>(remaining) + (static_cast<std::int64_t>(period) - 1LL);
+    const std::int64_t res = numer / denom;
+    return static_cast<int>(std::clamp<std::int64_t>(
+        res, std::numeric_limits<int>::min(), std::numeric_limits<int>::max()));
 }
 
 std::uint8_t pe32LightToBrightnessU8(std::int8_t lightValue) {

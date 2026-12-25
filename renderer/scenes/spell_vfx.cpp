@@ -33,6 +33,36 @@ bool emptyRect(const Rect& r) {
     return r.left >= r.right || r.top >= r.bottom;
 }
 
+int clampFloorToInt(double value, int lo, int hi) {
+    if (!std::isfinite(value))
+        return lo;
+    const double floored = std::floor(value);
+    if (floored <= static_cast<double>(lo))
+        return lo;
+    if (floored >= static_cast<double>(hi))
+        return hi;
+    return static_cast<int>(floored);
+}
+
+int clampCeilToInt(double value, int lo, int hi) {
+    if (!std::isfinite(value))
+        return hi;
+    const double ceiled = std::ceil(value);
+    if (ceiled <= static_cast<double>(lo))
+        return lo;
+    if (ceiled >= static_cast<double>(hi))
+        return hi;
+    return static_cast<int>(ceiled);
+}
+
+std::uint8_t safeRoundToU8(float value) {
+    if (!std::isfinite(value) || value <= 0.0f)
+        return 0u;
+    if (value >= 255.0f)
+        return 255u;
+    return static_cast<std::uint8_t>(std::lround(value));
+}
+
 std::uint32_t nextXorshift(std::uint32_t& state) {
     std::uint32_t x = state ? state : 0x9e3779b9u;
     x ^= x << 13;
@@ -48,27 +78,31 @@ float randSigned(std::uint32_t& state) {
 }
 
 Rgb8 lerpRgb(Rgb8 a, Rgb8 b, float t) {
-    const float u = std::clamp(t, 0.0f, 1.0f);
+    const float u = std::isfinite(t) ? std::clamp(t, 0.0f, 1.0f) : 0.0f;
     return Rgb8{
-        static_cast<std::uint8_t>(std::lround(static_cast<float>(a.r) + (static_cast<float>(b.r) - static_cast<float>(a.r)) * u)),
-        static_cast<std::uint8_t>(std::lround(static_cast<float>(a.g) + (static_cast<float>(b.g) - static_cast<float>(a.g)) * u)),
-        static_cast<std::uint8_t>(std::lround(static_cast<float>(a.b) + (static_cast<float>(b.b) - static_cast<float>(a.b)) * u)),
+        safeRoundToU8(static_cast<float>(a.r) + (static_cast<float>(b.r) - static_cast<float>(a.r)) * u),
+        safeRoundToU8(static_cast<float>(a.g) + (static_cast<float>(b.g) - static_cast<float>(a.g)) * u),
+        safeRoundToU8(static_cast<float>(a.b) + (static_cast<float>(b.b) - static_cast<float>(a.b)) * u),
     };
 }
 
 float pointToSegmentDistance(float px, float py, float ax, float ay, float bx, float by, float& outT) {
-    const float abx = bx - ax;
-    const float aby = by - ay;
-    const float lenSq = abx * abx + aby * aby;
-    if (lenSq <= 1e-6f) {
+    const double abx = static_cast<double>(bx) - static_cast<double>(ax);
+    const double aby = static_cast<double>(by) - static_cast<double>(ay);
+    const double lenSq = abx * abx + aby * aby;
+    if (!std::isfinite(lenSq) || lenSq <= 1e-6) {
         outT = 0.0f;
-        return std::hypot(px - ax, py - ay);
+        return static_cast<float>(std::hypot(static_cast<double>(px) - static_cast<double>(ax),
+                                             static_cast<double>(py) - static_cast<double>(ay)));
     }
-    const float t = std::clamp(((px - ax) * abx + (py - ay) * aby) / lenSq, 0.0f, 1.0f);
-    outT = t;
-    const float cx = ax + abx * t;
-    const float cy = ay + aby * t;
-    return std::hypot(px - cx, py - cy);
+    const double dot = (static_cast<double>(px) - static_cast<double>(ax)) * abx +
+                       (static_cast<double>(py) - static_cast<double>(ay)) * aby;
+    const double t = std::isfinite(dot) ? std::clamp(dot / lenSq, 0.0, 1.0) : 0.0;
+    outT = static_cast<float>(t);
+    const double cx = static_cast<double>(ax) + abx * t;
+    const double cy = static_cast<double>(ay) + aby * t;
+    return static_cast<float>(std::hypot(static_cast<double>(px) - cx,
+                                         static_cast<double>(py) - cy));
 }
 
 void writePixel(Image& canvas, int x, int y, Rgb8 src, std::uint8_t weight, bool additive, std::size_t& touched) {
@@ -94,20 +128,22 @@ void drawSoftDisc(Image& canvas,
                   std::size_t& touched) {
     if (!std::isfinite(cx) || !std::isfinite(cy) || !std::isfinite(radius) || radius <= 0.0f || intensity == 0)
         return;
-    const int minX = std::max(bounds.left, static_cast<int>(std::floor(cx - radius - 1.0f)));
-    const int maxX = std::min(bounds.right - 1, static_cast<int>(std::ceil(cx + radius + 1.0f)));
-    const int minY = std::max(bounds.top, static_cast<int>(std::floor(cy - radius - 1.0f)));
-    const int maxY = std::min(bounds.bottom - 1, static_cast<int>(std::ceil(cy + radius + 1.0f)));
+    const double dcx = static_cast<double>(cx);
+    const double dcy = static_cast<double>(cy);
+    const double dr = static_cast<double>(radius);
+    const int minX = clampFloorToInt(dcx - dr - 1.0, bounds.left, bounds.right);
+    const int maxX = clampCeilToInt(dcx + dr + 1.0, bounds.left - 1, bounds.right - 1);
+    const int minY = clampFloorToInt(dcy - dr - 1.0, bounds.top, bounds.bottom);
+    const int maxY = clampCeilToInt(dcy + dr + 1.0, bounds.top - 1, bounds.bottom - 1);
     for (int y = minY; y <= maxY; ++y) {
         const float dy = (static_cast<float>(y) + 0.5f) - cy;
         for (int x = minX; x <= maxX; ++x) {
             const float dx = (static_cast<float>(x) + 0.5f) - cx;
             const float d = std::hypot(dx, dy);
-            if (d >= radius)
+            if (!std::isfinite(d) || d >= radius)
                 continue;
             const float falloff = 1.0f - (d / radius);
-            const auto weight = static_cast<std::uint8_t>(
-                std::clamp<long>(std::lround(falloff * falloff * static_cast<float>(intensity)), 0L, 255L));
+            const auto weight = safeRoundToU8(falloff * falloff * static_cast<float>(intensity));
             writePixel(canvas, x, y, color, weight, additive, touched);
         }
     }
@@ -197,7 +233,7 @@ VfxGroundRing makeTotemRing(float cx, float cy, float rx, float ry, Rgb8 rim, fl
 }
 
 VfxGroundRing makeCastWindupRing(float cx, float cy, float rx, float ry, float progress, Rgb8 auraColor) {
-    const float p = std::clamp(progress, 0.0f, 1.0f);
+    const float p = std::isfinite(progress) ? std::clamp(progress, 0.0f, 1.0f) : 0.0f;
     VfxGroundRing r;
     r.centerX = cx;
     r.centerY = cy;
@@ -206,8 +242,8 @@ VfxGroundRing makeCastWindupRing(float cx, float cy, float rx, float ry, float p
     r.thickness = 2.0f + 1.5f * p;
     r.rimColor = auraColor;
     r.fillColor = auraColor;
-    r.rimAlpha = static_cast<std::uint8_t>(140 + std::lround(115.0f * p));
-    r.fillAlpha = static_cast<std::uint8_t>(24 + std::lround(56.0f * p));
+    r.rimAlpha = safeRoundToU8(140.0f + 115.0f * p);
+    r.fillAlpha = safeRoundToU8(24.0f + 56.0f * p);
     r.additive = true;
     r.style = VfxRingStyle::pulsingAura;
     r.phase = p;
@@ -230,16 +266,21 @@ std::size_t drawGroundRing(Image& canvas,
     if (emptyRect(bounds))
         return 0;
 
-    const float pad = ring.thickness + 2.0f;
-    const int minX = std::max(bounds.left, static_cast<int>(std::floor(ring.centerX - ring.radiusX - pad)));
-    const int maxX = std::min(bounds.right - 1, static_cast<int>(std::ceil(ring.centerX + ring.radiusX + pad)));
-    const int minY = std::max(bounds.top, static_cast<int>(std::floor(ring.centerY - ring.radiusY - pad)));
-    const int maxY = std::min(bounds.bottom - 1, static_cast<int>(std::ceil(ring.centerY + ring.radiusY + pad)));
+    const double pad = static_cast<double>(ring.thickness) + 2.0;
+    const int minX = clampFloorToInt(static_cast<double>(ring.centerX) - static_cast<double>(ring.radiusX) - pad,
+                                     bounds.left, bounds.right);
+    const int maxX = clampCeilToInt(static_cast<double>(ring.centerX) + static_cast<double>(ring.radiusX) + pad,
+                                    bounds.left - 1, bounds.right - 1);
+    const int minY = clampFloorToInt(static_cast<double>(ring.centerY) - static_cast<double>(ring.radiusY) - pad,
+                                     bounds.top, bounds.bottom);
+    const int maxY = clampCeilToInt(static_cast<double>(ring.centerY) + static_cast<double>(ring.radiusY) + pad,
+                                    bounds.top - 1, bounds.bottom - 1);
 
+    const float phaseFrac = static_cast<float>(std::fmod(static_cast<double>(ring.phase), 1.0));
     const float minRadius = std::min(ring.radiusX, ring.radiusY);
     const float normHalfThick = std::clamp((ring.thickness * 0.5f) / minRadius, 0.01f, 0.5f);
     const float pulse = (ring.style == VfxRingStyle::pulsingAura || ring.style == VfxRingStyle::hazardFill)
-                            ? (0.82f + 0.18f * std::sin(ring.phase * kTwoPi))
+                            ? (0.82f + 0.18f * std::sin(phaseFrac * kTwoPi))
                             : 1.0f;
 
     std::size_t touched = 0;
@@ -249,22 +290,21 @@ std::size_t drawGroundRing(Image& canvas,
         for (int x = minX; x <= maxX; ++x) {
             const float nx = ((static_cast<float>(x) + 0.5f) - ring.centerX) / ring.radiusX;
             const float rNorm = std::sqrt(nx * nx + ny2);
-            if (rNorm > 1.0f + normHalfThick * 1.5f)
+            if (!std::isfinite(rNorm) || rNorm > 1.0f + normHalfThick * 1.5f)
                 continue;
 
             // Soft interior fill.
             if (ring.fillAlpha > 0 && rNorm < 1.0f) {
                 float fillScale = 1.0f;
                 if (ring.style == VfxRingStyle::hazardFill) {
-                    const float ripple = 0.72f + 0.28f * std::sin((rNorm * 3.0f - ring.phase * 2.0f) * kTwoPi);
+                    const float ripple = 0.72f + 0.28f * std::sin((rNorm * 3.0f - phaseFrac * 2.0f) * kTwoPi);
                     fillScale = (1.0f - 0.35f * rNorm) * ripple;
                 } else if (ring.style == VfxRingStyle::pulsingAura) {
                     fillScale = (1.0f - rNorm) * pulse;
                 } else {
                     fillScale = 1.0f - 0.5f * rNorm;
                 }
-                const auto fAlpha = static_cast<std::uint8_t>(
-                    std::clamp<long>(std::lround(static_cast<float>(ring.fillAlpha) * fillScale), 0L, 255L));
+                const auto fAlpha = safeRoundToU8(static_cast<float>(ring.fillAlpha) * fillScale);
                 writePixel(canvas, x, y, ring.fillColor, fAlpha, ring.additive, touched);
             }
 
@@ -281,13 +321,12 @@ std::size_t drawGroundRing(Image& canvas,
                         float angle = std::atan2(ny, nx);
                         if (angle < 0.0f)
                             angle += kTwoPi;
-                        const float cycles = (angle / kTwoPi + ring.phase) * 12.0f;
+                        const float cycles = (angle / kTwoPi + phaseFrac) * 12.0f;
                         const float frac = cycles - std::floor(cycles);
                         if (frac > 0.58f)
                             rimCoverage = 0.0f;
                     }
-                    const auto rAlpha = static_cast<std::uint8_t>(
-                        std::clamp<long>(std::lround(static_cast<float>(ring.rimAlpha) * rimCoverage * pulse), 0L, 255L));
+                    const auto rAlpha = safeRoundToU8(static_cast<float>(ring.rimAlpha) * rimCoverage * pulse);
                     writePixel(canvas, x, y, ring.rimColor, rAlpha, ring.additive, touched);
                 }
             }
@@ -343,10 +382,17 @@ std::size_t drawLightningArc(Image& canvas,
     for (std::size_t s = 0; s + 1 < pts.size(); ++s) {
         const auto [ax, ay] = pts[s];
         const auto [bx, by] = pts[s + 1];
-        const int minX = std::max(bounds.left, static_cast<int>(std::floor(std::min(ax, bx) - glowR - 1.0f)));
-        const int maxX = std::min(bounds.right - 1, static_cast<int>(std::ceil(std::max(ax, bx) + glowR + 1.0f)));
-        const int minY = std::max(bounds.top, static_cast<int>(std::floor(std::min(ay, by) - glowR - 1.0f)));
-        const int maxY = std::min(bounds.bottom - 1, static_cast<int>(std::ceil(std::max(ay, by) + glowR + 1.0f)));
+        if (!std::isfinite(ax) || !std::isfinite(ay) || !std::isfinite(bx) || !std::isfinite(by))
+            continue;
+        const double dGlow = static_cast<double>(glowR);
+        const int minX = clampFloorToInt(std::min(static_cast<double>(ax), static_cast<double>(bx)) - dGlow - 1.0,
+                                         bounds.left, bounds.right);
+        const int maxX = clampCeilToInt(std::max(static_cast<double>(ax), static_cast<double>(bx)) + dGlow + 1.0,
+                                        bounds.left - 1, bounds.right - 1);
+        const int minY = clampFloorToInt(std::min(static_cast<double>(ay), static_cast<double>(by)) - dGlow - 1.0,
+                                         bounds.top, bounds.bottom);
+        const int maxY = clampCeilToInt(std::max(static_cast<double>(ay), static_cast<double>(by)) + dGlow + 1.0,
+                                        bounds.top - 1, bounds.bottom - 1);
 
         for (int y = minY; y <= maxY; ++y) {
             const float py = static_cast<float>(y) + 0.5f;
@@ -354,17 +400,15 @@ std::size_t drawLightningArc(Image& canvas,
                 const float px = static_cast<float>(x) + 0.5f;
                 float segT = 0.0f;
                 const float d = pointToSegmentDistance(px, py, ax, ay, bx, by, segT);
-                if (d >= glowR)
+                if (!std::isfinite(d) || d >= glowR)
                     continue;
                 if (d <= coreR) {
                     const float cFall = 1.0f - (d / (coreR + 0.5f));
-                    const auto w = static_cast<std::uint8_t>(
-                        std::clamp<long>(std::lround(255.0f * cFall * intensityScale), 0L, 255L));
+                    const auto w = safeRoundToU8(255.0f * cFall * intensityScale);
                     writePixel(canvas, x, y, beam.coreColor, w, true, touched);
                 } else {
-                    const float gFall = 1.0f - ((d - coreR) / (glowR - coreR));
-                    const auto w = static_cast<std::uint8_t>(
-                        std::clamp<long>(std::lround(190.0f * gFall * gFall * intensityScale), 0L, 255L));
+                    const float gFall = 1.0f - ((d - coreR) / std::max(1e-6f, glowR - coreR));
+                    const auto w = safeRoundToU8(190.0f * gFall * gFall * intensityScale);
                     writePixel(canvas, x, y, beam.glowColor, w, true, touched);
                 }
             }
@@ -399,10 +443,15 @@ std::size_t drawLightningSegment(Image& canvas,
     const float glowR = std::max(coreR + 0.5f, seg.glowRadius);
     const float intensityScale = static_cast<float>(seg.intensity) / 255.0f;
 
-    const int minX = std::max(bounds.left, static_cast<int>(std::floor(std::min(seg.x0, seg.x1) - glowR - 1.0f)));
-    const int maxX = std::min(bounds.right - 1, static_cast<int>(std::ceil(std::max(seg.x0, seg.x1) + glowR + 1.0f)));
-    const int minY = std::max(bounds.top, static_cast<int>(std::floor(std::min(seg.y0, seg.y1) - glowR - 1.0f)));
-    const int maxY = std::min(bounds.bottom - 1, static_cast<int>(std::ceil(std::max(seg.y0, seg.y1) + glowR + 1.0f)));
+    const double dGlow = static_cast<double>(glowR);
+    const int minX = clampFloorToInt(std::min(static_cast<double>(seg.x0), static_cast<double>(seg.x1)) - dGlow - 1.0,
+                                     bounds.left, bounds.right);
+    const int maxX = clampCeilToInt(std::max(static_cast<double>(seg.x0), static_cast<double>(seg.x1)) + dGlow + 1.0,
+                                    bounds.left - 1, bounds.right - 1);
+    const int minY = clampFloorToInt(std::min(static_cast<double>(seg.y0), static_cast<double>(seg.y1)) - dGlow - 1.0,
+                                     bounds.top, bounds.bottom);
+    const int maxY = clampCeilToInt(std::max(static_cast<double>(seg.y0), static_cast<double>(seg.y1)) + dGlow + 1.0,
+                                    bounds.top - 1, bounds.bottom - 1);
 
     std::size_t touched = 0;
     for (int y = minY; y <= maxY; ++y) {
@@ -411,17 +460,15 @@ std::size_t drawLightningSegment(Image& canvas,
             const float px = static_cast<float>(x) + 0.5f;
             float segT = 0.0f;
             const float d = pointToSegmentDistance(px, py, seg.x0, seg.y0, seg.x1, seg.y1, segT);
-            if (d >= glowR)
+            if (!std::isfinite(d) || d >= glowR)
                 continue;
             if (d <= coreR) {
                 const float cFall = 1.0f - (d / (coreR + 0.5f));
-                const auto w = static_cast<std::uint8_t>(
-                    std::clamp<long>(std::lround(255.0f * cFall * intensityScale), 0L, 255L));
+                const auto w = safeRoundToU8(255.0f * cFall * intensityScale);
                 writePixel(canvas, x, y, seg.coreColor, w, true, touched);
             } else {
-                const float gFall = 1.0f - ((d - coreR) / (glowR - coreR));
-                const auto w = static_cast<std::uint8_t>(
-                    std::clamp<long>(std::lround(190.0f * gFall * gFall * intensityScale), 0L, 255L));
+                const float gFall = 1.0f - ((d - coreR) / std::max(1e-6f, glowR - coreR));
+                const auto w = safeRoundToU8(190.0f * gFall * gFall * intensityScale);
                 writePixel(canvas, x, y, seg.glowColor, w, true, touched);
             }
         }
@@ -552,11 +599,20 @@ std::size_t drawProjectileTrail(Image& canvas,
     if (emptyRect(bounds))
         return 0;
 
-    const float maxR = std::max(trail.headRadius, std::max(0.5f, trail.tailRadius)) * 1.5f;
-    const int minX = std::max(bounds.left, static_cast<int>(std::floor(std::min(trail.tailX, trail.headX) - maxR - 1.0f)));
-    const int maxX = std::min(bounds.right - 1, static_cast<int>(std::ceil(std::max(trail.tailX, trail.headX) + maxR + 1.0f)));
-    const int minY = std::max(bounds.top, static_cast<int>(std::floor(std::min(trail.tailY, trail.headY) - maxR - 1.0f)));
-    const int maxY = std::min(bounds.bottom - 1, static_cast<int>(std::ceil(std::max(trail.tailY, trail.headY) + maxR + 1.0f)));
+    const double maxR = std::max(static_cast<double>(trail.headRadius),
+                                 std::max(0.5, static_cast<double>(trail.tailRadius))) * 1.5;
+    const int minX = clampFloorToInt(
+        std::min(static_cast<double>(trail.tailX), static_cast<double>(trail.headX)) - maxR - 1.0,
+        bounds.left, bounds.right);
+    const int maxX = clampCeilToInt(
+        std::max(static_cast<double>(trail.tailX), static_cast<double>(trail.headX)) + maxR + 1.0,
+        bounds.left - 1, bounds.right - 1);
+    const int minY = clampFloorToInt(
+        std::min(static_cast<double>(trail.tailY), static_cast<double>(trail.headY)) - maxR - 1.0,
+        bounds.top, bounds.bottom);
+    const int maxY = clampCeilToInt(
+        std::max(static_cast<double>(trail.tailY), static_cast<double>(trail.headY)) + maxR + 1.0,
+        bounds.top - 1, bounds.bottom - 1);
 
     const float intensityScale = static_cast<float>(trail.intensity) / 255.0f;
     std::size_t touched = 0;
@@ -568,14 +624,15 @@ std::size_t drawProjectileTrail(Image& canvas,
             float t = 0.0f;
             const float d = pointToSegmentDistance(px, py, trail.tailX, trail.tailY,
                                                    trail.headX, trail.headY, t);
-            const float localRadius = trail.tailRadius + (trail.headRadius - trail.tailRadius) * t;
-            if (localRadius <= 0.1f || d >= localRadius)
+            const double localRadius = static_cast<double>(trail.tailRadius) +
+                                       (static_cast<double>(trail.headRadius) - static_cast<double>(trail.tailRadius)) *
+                                           static_cast<double>(t);
+            if (!std::isfinite(d) || !std::isfinite(localRadius) || localRadius <= 0.1 || static_cast<double>(d) >= localRadius)
                 continue;
-            const float radial = 1.0f - (d / localRadius);
+            const float radial = static_cast<float>(1.0 - (static_cast<double>(d) / localRadius));
             const float longitudinal = 0.25f + 0.75f * t;
             const Rgb8 col = lerpRgb(trail.tailColor, trail.headColor, t * t);
-            const auto weight = static_cast<std::uint8_t>(
-                std::clamp<long>(std::lround(radial * radial * longitudinal * 240.0f * intensityScale), 0L, 255L));
+            const auto weight = safeRoundToU8(radial * radial * longitudinal * 240.0f * intensityScale);
             writePixel(canvas, x, y, col, weight, true, touched);
         }
     }
@@ -589,7 +646,7 @@ std::size_t drawProjectileTrail(Image& canvas,
         const float dx = trail.headX - trail.tailX;
         const float dy = trail.headY - trail.tailY;
         const float len = std::hypot(dx, dy);
-        if (len >= 4.0f) {
+        if (std::isfinite(len) && len >= 4.0f) {
             const float perpX = -dy / len;
             const float perpY = dx / len;
             std::uint32_t rng = trail.seed ? trail.seed : 31u;
@@ -652,33 +709,41 @@ std::vector<SceneDraw> emitSpellVfxDraws(const SpellVfxFrame& frame,
     int minY = viewport.bottom;
     int maxX = viewport.left;
     int maxY = viewport.top;
-    auto expand = [&](float x0, float y0, float x1, float y1) {
+    auto expand = [&](double x0, double y0, double x1, double y1) {
         if (!std::isfinite(x0) || !std::isfinite(y0) || !std::isfinite(x1) || !std::isfinite(y1))
             return;
-        minX = std::min(minX, static_cast<int>(std::floor(x0)));
-        minY = std::min(minY, static_cast<int>(std::floor(y0)));
-        maxX = std::max(maxX, static_cast<int>(std::ceil(x1)));
-        maxY = std::max(maxY, static_cast<int>(std::ceil(y1)));
+        minX = std::min(minX, clampFloorToInt(x0, viewport.left, viewport.right));
+        minY = std::min(minY, clampFloorToInt(y0, viewport.top, viewport.bottom));
+        maxX = std::max(maxX, clampCeilToInt(x1, viewport.left, viewport.right));
+        maxY = std::max(maxY, clampCeilToInt(y1, viewport.top, viewport.bottom));
     };
     for (const auto& r : frame.groundRings) {
-        const float rx = std::max(0.0f, r.radiusX) + 6.0f;
-        const float ry = std::max(0.0f, r.radiusY) + 6.0f;
-        expand(r.centerX - rx, r.centerY - ry, r.centerX + rx, r.centerY + ry);
+        const double rx = std::max(0.0, static_cast<double>(r.radiusX)) + 6.0;
+        const double ry = std::max(0.0, static_cast<double>(r.radiusY)) + 6.0;
+        expand(static_cast<double>(r.centerX) - rx, static_cast<double>(r.centerY) - ry,
+               static_cast<double>(r.centerX) + rx, static_cast<double>(r.centerY) + ry);
     }
     for (const auto& p : frame.projectiles) {
-        const float pad = std::max(0.0f, p.headRadius) + 12.0f;
-        expand(std::min(p.tailX, p.headX) - pad, std::min(p.tailY, p.headY) - pad,
-               std::max(p.tailX, p.headX) + pad, std::max(p.tailY, p.headY) + pad);
+        const double pad = std::max(0.0, static_cast<double>(p.headRadius)) + 12.0;
+        expand(std::min(static_cast<double>(p.tailX), static_cast<double>(p.headX)) - pad,
+               std::min(static_cast<double>(p.tailY), static_cast<double>(p.headY)) - pad,
+               std::max(static_cast<double>(p.tailX), static_cast<double>(p.headX)) + pad,
+               std::max(static_cast<double>(p.tailY), static_cast<double>(p.headY)) + pad);
     }
     for (const auto& b : frame.beams) {
-        const float pad = std::max(0.0f, b.jaggedness) + std::max(0.0f, b.glowRadius) + 8.0f;
-        expand(std::min(b.x0, b.x1) - pad, std::min(b.y0, b.y1) - pad,
-               std::max(b.x0, b.x1) + pad, std::max(b.y0, b.y1) + pad);
+        const double pad = std::max(0.0, static_cast<double>(b.jaggedness)) +
+                           std::max(0.0, static_cast<double>(b.glowRadius)) + 8.0;
+        expand(std::min(static_cast<double>(b.x0), static_cast<double>(b.x1)) - pad,
+               std::min(static_cast<double>(b.y0), static_cast<double>(b.y1)) - pad,
+               std::max(static_cast<double>(b.x0), static_cast<double>(b.x1)) + pad,
+               std::max(static_cast<double>(b.y0), static_cast<double>(b.y1)) + pad);
     }
     for (const auto& seg : frame.lightningSegments) {
-        const float pad = std::max(0.0f, seg.glowRadius) + 6.0f;
-        expand(std::min(seg.x0, seg.x1) - pad, std::min(seg.y0, seg.y1) - pad,
-               std::max(seg.x0, seg.x1) + pad, std::max(seg.y0, seg.y1) + pad);
+        const double pad = std::max(0.0, static_cast<double>(seg.glowRadius)) + 6.0;
+        expand(std::min(static_cast<double>(seg.x0), static_cast<double>(seg.x1)) - pad,
+               std::min(static_cast<double>(seg.y0), static_cast<double>(seg.y1)) - pad,
+               std::max(static_cast<double>(seg.x0), static_cast<double>(seg.x1)) + pad,
+               std::max(static_cast<double>(seg.y0), static_cast<double>(seg.y1)) + pad);
     }
     const Rect bbox{
         std::clamp(minX, viewport.left, viewport.right),
@@ -829,23 +894,27 @@ std::size_t applyFeatheredFogOfWar(Image& canvas,
         return static_cast<float>(grid.visibility[static_cast<std::size_t>(y) * static_cast<std::size_t>(grid.width) + static_cast<std::size_t>(x)]);
     };
 
-    const float invCellW = 1.0f / grid.cellWidth;
-    const float invCellH = 1.0f / grid.cellHeight;
+    const double invCellW = 1.0 / static_cast<double>(grid.cellWidth);
+    const double invCellH = 1.0 / static_cast<double>(grid.cellHeight);
+    if (!std::isfinite(invCellW) || !std::isfinite(invCellH))
+        return 0;
     std::size_t darkened = 0;
 
     for (int y = bounds.top; y < bounds.bottom; ++y) {
-        const float gy = ((static_cast<float>(y) + 0.5f) - grid.originY) * invCellH - 0.5f;
-        const int y0 = static_cast<int>(std::floor(gy));
-        const float fy = gy - static_cast<float>(y0);
-        const int nearestY = static_cast<int>(std::floor(((static_cast<float>(y) + 0.5f) - grid.originY) * invCellH));
+        const double rawGy = ((static_cast<double>(y) + 0.5) - static_cast<double>(grid.originY)) * invCellH;
+        const double gy = rawGy - 0.5;
+        const int y0 = clampFloorToInt(gy, -1, grid.height);
+        const float fy = std::isfinite(gy) ? static_cast<float>(std::clamp(gy - static_cast<double>(y0), 0.0, 1.0)) : 0.0f;
+        const int nearestY = clampFloorToInt(rawGy, 0, grid.height - 1);
         const auto rowOffset = static_cast<std::size_t>(y) * static_cast<std::size_t>(canvas.width);
 
         for (int x = bounds.left; x < bounds.right; ++x) {
             float vis = 0.0f;
+            const double rawGx = ((static_cast<double>(x) + 0.5) - static_cast<double>(grid.originX)) * invCellW;
             if (style.bilinearFeather) {
-                const float gx = ((static_cast<float>(x) + 0.5f) - grid.originX) * invCellW - 0.5f;
-                const int x0 = static_cast<int>(std::floor(gx));
-                const float fx = gx - static_cast<float>(x0);
+                const double gx = rawGx - 0.5;
+                const int x0 = clampFloorToInt(gx, -1, grid.width);
+                const float fx = std::isfinite(gx) ? static_cast<float>(std::clamp(gx - static_cast<double>(x0), 0.0, 1.0)) : 0.0f;
                 const float v00 = sampleCell(x0, y0);
                 const float v10 = sampleCell(x0 + 1, y0);
                 const float v01 = sampleCell(x0, y0 + 1);
@@ -854,11 +923,11 @@ std::size_t applyFeatheredFogOfWar(Image& canvas,
                 const float bot = v01 + (v11 - v01) * fx;
                 vis = top + (bot - top) * fy;
             } else {
-                const int nearestX = static_cast<int>(std::floor(((static_cast<float>(x) + 0.5f) - grid.originX) * invCellW));
+                const int nearestX = clampFloorToInt(rawGx, 0, grid.width - 1);
                 vis = sampleCell(nearestX, nearestY);
             }
 
-            const auto visByte = static_cast<std::uint8_t>(std::clamp<long>(std::lround(vis), 0L, 255L));
+            const auto visByte = safeRoundToU8(vis);
             if (visByte == 255u) {
                 // Zero-loss fast path: fully visible pixels remain bit-for-bit untouched.
                 continue;
@@ -933,11 +1002,14 @@ std::vector<SceneDraw> emitIsometricFogOfWarDraws(
 
     const bool continuous = std::any_of(visibilityStates.begin(), visibilityStates.end(),
                                         [](std::uint8_t v) { return v > 2u; });
-    auto wrapCoord = [](int v, int span) {
-        int r = v % span;
-        return r < 0 ? r + span : r;
+    auto wrapCoord = [](std::int64_t v, int span) {
+        const std::int64_t s = span;
+        std::int64_t r = v % s;
+        if (r < 0)
+            r += s;
+        return static_cast<int>(r);
     };
-    auto cellVis = [&](int cx, int cy) -> float {
+    auto cellVis = [&](std::int64_t cx, std::int64_t cy) -> float {
         const int x = wrapCoord(cx, mapWidth);
         const int y = wrapCoord(cy, mapHeight);
         const std::uint8_t raw = visibilityStates[static_cast<std::size_t>(y) * static_cast<std::size_t>(mapWidth) +
@@ -946,19 +1018,34 @@ std::vector<SceneDraw> emitIsometricFogOfWarDraws(
             return static_cast<float>(raw);
         return raw >= 2u ? 255.0f : (raw == 1u ? 128.0f : 0.0f);
     };
+    auto wrapFloat = [](double v, int span) -> double {
+        if (!std::isfinite(v) || span <= 0)
+            return 0.0;
+        const double s = static_cast<double>(span);
+        double r = std::fmod(v, s);
+        if (r < 0.0)
+            r += s;
+        if (r >= s)
+            r = 0.0;
+        return r;
+    };
 
     auto sampleScreenVis = [&](float sx, float sy) -> float {
-        const float relX = sx - transform.centerX;
-        const float relY = sy - transform.centerY;
-        const float cellX = transform.originCellX + relX * transform.dCellX_dx + relY * transform.dCellX_dy;
-        const float cellY = transform.originCellY + relX * transform.dCellY_dx + relY * transform.dCellY_dy;
+        const double relX = static_cast<double>(sx) - static_cast<double>(transform.centerX);
+        const double relY = static_cast<double>(sy) - static_cast<double>(transform.centerY);
+        const double cellX = static_cast<double>(transform.originCellX) +
+                             relX * static_cast<double>(transform.dCellX_dx) +
+                             relY * static_cast<double>(transform.dCellX_dy);
+        const double cellY = static_cast<double>(transform.originCellY) +
+                             relX * static_cast<double>(transform.dCellY_dx) +
+                             relY * static_cast<double>(transform.dCellY_dy);
         if (style.bilinearFeather) {
-            const float gx = cellX - 0.5f;
-            const float gy = cellY - 0.5f;
-            const int x0 = static_cast<int>(std::floor(gx));
-            const int y0 = static_cast<int>(std::floor(gy));
-            const float fx = gx - static_cast<float>(x0);
-            const float fy = gy - static_cast<float>(y0);
+            const double gx = wrapFloat(cellX - 0.5, mapWidth);
+            const double gy = wrapFloat(cellY - 0.5, mapHeight);
+            const std::int64_t x0 = static_cast<std::int64_t>(std::floor(gx));
+            const std::int64_t y0 = static_cast<std::int64_t>(std::floor(gy));
+            const float fx = static_cast<float>(gx - static_cast<double>(x0));
+            const float fy = static_cast<float>(gy - static_cast<double>(y0));
             const float v00 = cellVis(x0, y0);
             const float v10 = cellVis(x0 + 1, y0);
             const float v01 = cellVis(x0, y0 + 1);
@@ -967,8 +1054,8 @@ std::vector<SceneDraw> emitIsometricFogOfWarDraws(
             const float bot = v01 + (v11 - v01) * fx;
             return top + (bot - top) * fy;
         }
-        return cellVis(static_cast<int>(std::floor(cellX)),
-                       static_cast<int>(std::floor(cellY)));
+        return cellVis(static_cast<std::int64_t>(std::floor(wrapFloat(cellX, mapWidth))),
+                       static_cast<std::int64_t>(std::floor(wrapFloat(cellY, mapHeight))));
     };
 
     // Band 0 = visible (no draw), 1 = soft feather edge (quarterSource),

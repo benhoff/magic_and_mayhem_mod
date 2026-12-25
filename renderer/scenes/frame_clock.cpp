@@ -57,6 +57,8 @@ FrameClockAdvance FixedStepRenderClock::advance(double elapsedWallMs, bool pause
         (std::isfinite(elapsedWallMs) && elapsedWallMs > 0.0) ? elapsedWallMs : 0.0;
     out.clampedDeltaMs = std::min(safeElapsed, config_.maxFrameDeltaMs);
     accumulatorMs_ += out.clampedDeltaMs * config_.speedMultiplier;
+    if (!std::isfinite(accumulatorMs_))
+        accumulatorMs_ = 0.0;
 
     while (accumulatorMs_ + 1e-9 >= simStepMs_ && out.simSteps < config_.maxStepsPerFrame) {
         accumulatorMs_ = std::max(0.0, accumulatorMs_ - simStepMs_);
@@ -64,12 +66,14 @@ FrameClockAdvance FixedStepRenderClock::advance(double elapsedWallMs, bool pause
     }
     if (accumulatorMs_ >= simStepMs_) {
         // Drop excess backlog beyond maxStepsPerFrame to prevent spiral-of-death.
-        accumulatorMs_ = std::fmod(accumulatorMs_, simStepMs_);
+        const double rem = std::fmod(accumulatorMs_, simStepMs_);
+        accumulatorMs_ = std::isfinite(rem) ? rem : 0.0;
         out.catchUpClamped = true;
     }
 
     totalSimSteps_ += out.simSteps;
-    lastAlpha_ = std::clamp(accumulatorMs_ / simStepMs_, 0.0, 1.0);
+    const double ratio = accumulatorMs_ / simStepMs_;
+    lastAlpha_ = std::isfinite(ratio) ? std::clamp(ratio, 0.0, 1.0) : 0.0;
     out.interpolationAlpha = lastAlpha_;
     return out;
 }

@@ -4,6 +4,7 @@
 #include <cctype>
 #include <charconv>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <string>
 
@@ -173,29 +174,29 @@ bool pe32StepBaseParticle(Pe32SubTilePos& pos,
                           int worldSubW,
                           int worldSubH,
                           int worldSubD) {
-    int nx = pos.x + vx;
-    if (worldSubW > 0) {
-        while (nx < 0)
-            nx += worldSubW;
-        while (nx >= worldSubW)
-            nx -= worldSubW;
-    }
-    int ny = pos.y + vy;
-    if (worldSubH > 0) {
-        while (ny < 0)
-            ny += worldSubH;
-        while (ny >= worldSubH)
-            ny -= worldSubH;
-    }
-    int nz = pos.z + vz;
-    if (nz < 0)
-        nz = 0;
+    auto wrap64 = [](std::int64_t v, int span) -> int {
+        if (span > 0) {
+            const std::int64_t s = static_cast<std::int64_t>(span);
+            v %= s;
+            if (v < 0)
+                v += s;
+            return static_cast<int>(v);
+        }
+        return static_cast<int>(std::clamp<std::int64_t>(
+            v, std::numeric_limits<int>::min(), std::numeric_limits<int>::max()));
+    };
+    const int nx = wrap64(static_cast<std::int64_t>(pos.x) + static_cast<std::int64_t>(vx), worldSubW);
+    const int ny = wrap64(static_cast<std::int64_t>(pos.y) + static_cast<std::int64_t>(vy), worldSubH);
+    std::int64_t nz64 = static_cast<std::int64_t>(pos.z) + static_cast<std::int64_t>(vz);
+    if (nz64 < 0)
+        nz64 = 0;
+    const int nz = static_cast<int>(std::min<std::int64_t>(nz64, std::numeric_limits<int>::max()));
 
     pos.x = nx;
     pos.y = ny;
     pos.z = nz;
 
-    if ((nz > 2 * worldSubD && vz >= 0) || (nz == 0 && vz < 0))
+    if ((nz64 > 2LL * static_cast<std::int64_t>(worldSubD) && vz >= 0) || (nz == 0 && vz < 0))
         return false;
     return true;
 }
@@ -215,21 +216,29 @@ int pe32ClampGoreSizeRuntime(int size) {
 }
 
 float pe32TexturedGoreScale(int x, int y, int width, int height, float upper, float lower) {
-    const float maxDist =
-        std::sqrt(static_cast<float>((width - 1) * (width - 1) + (height - 1) * (height - 1)));
-    if (maxDist <= 0.0f)
+    const double dw = static_cast<double>(width) - 1.0;
+    const double dh = static_cast<double>(height) - 1.0;
+    const double maxDist = std::hypot(dw, dh);
+    if (!(maxDist > 0.0) || !std::isfinite(maxDist))
         return upper;
-    const float dist = std::sqrt(static_cast<float>(x * x + y * y));
-    return upper - (dist / maxDist) * (upper - lower);
+    const double dist = std::hypot(static_cast<double>(x), static_cast<double>(y));
+    return static_cast<float>(static_cast<double>(upper) - (dist / maxDist) * (static_cast<double>(upper) - static_cast<double>(lower)));
 }
 
 int pe32ClampPestFlyVelocity(int v, int topSpeed) {
+    if (topSpeed <= 0)
+        return 0;
     return std::clamp(v, -topSpeed, topSpeed);
 }
 
 int pe32SyrinxCharmParticleCount(int width, int height) {
-    const int count = (width * (height + 1) + 1) * 6;
-    return count > 0 ? count : 0;
+    const std::int64_t base =
+        static_cast<std::int64_t>(width) * (static_cast<std::int64_t>(height) + 1LL) + 1LL;
+    if (base <= 0)
+        return 0;
+    if (base >= std::numeric_limits<int>::max() / 6)
+        return std::numeric_limits<int>::max();
+    return static_cast<int>(base * 6LL);
 }
 
 Pe32ParticleManager::Pe32ParticleManager(int worldSubW,
@@ -520,37 +529,53 @@ std::size_t Pe32ParticleManager::countKind(Pe32ParticleKind kind) const {
 // ===========================================================================
 namespace {
 
-inline int pe32WrapSubPositive(int value, int span) noexcept {
+inline int clampToInt(std::int64_t v) noexcept {
+    constexpr std::int64_t kMin = std::numeric_limits<int>::min();
+    constexpr std::int64_t kMax = std::numeric_limits<int>::max();
+    if (v < kMin)
+        return static_cast<int>(kMin);
+    if (v > kMax)
+        return static_cast<int>(kMax);
+    return static_cast<int>(v);
+}
+
+inline int pe32WrapSubPositive(std::int64_t value, int span) noexcept {
     if (span <= 0)
         return 0;
-    int r = value % span;
+    const std::int64_t s = span;
+    std::int64_t r = value % s;
     if (r < 0)
-        r += span;
-    return r;
+        r += s;
+    return static_cast<int>(r);
 }
 
 // Exact 0x0040F7A0 / 0x0040FB00 signed toroidal sub-tile delta (to - from).
 inline int pe32WrapSubDelta(int toVal, int fromVal, int span) noexcept {
+    const std::int64_t diff = static_cast<std::int64_t>(toVal) - static_cast<std::int64_t>(fromVal);
     if (span <= 0)
-        return toVal - fromVal;
-    int d = (toVal - fromVal) % span;
+        return clampToInt(diff);
+    const std::int64_t s = span;
+    std::int64_t d = diff % s;
     if (d < 0)
-        d += span;
-    if (static_cast<unsigned>(d) > static_cast<unsigned>(span) / 2u)
-        d -= span;
-    return d;
+        d += s;
+    if (d > s / 2)
+        d -= s;
+    return static_cast<int>(d);
 }
 
 } // namespace
 
 int pe32LightningMaxSegments(int subdivisions, int branchStyle) noexcept {
-    int needed = 1;
+    constexpr std::int64_t kMaxInt = std::numeric_limits<int>::max();
+    std::int64_t needed = 1;
     for (int i = 0; i < subdivisions; ++i) {
         needed += needed;
         if (branchStyle != -1)
             ++needed;
+        if (needed >= kMaxInt)
+            return std::numeric_limits<int>::max();
     }
-    return needed;
+    return static_cast<int>(needed);
 }
 
 Pe32LightningPool::Pe32LightningPool(int worldSubW, int worldSubH)
@@ -560,9 +585,9 @@ Pe32LightningPool::Pe32LightningPool(int worldSubW, int worldSubH)
 
 bool Pe32LightningPool::spawnBolt(const Pe32LightningBoltParams& params, const PrngFn& rngNext) {
     // Exact 0x004E08A3..0x004E08EB worst-case capacity check (< 1024).
-    const int maxNeeded = pe32LightningMaxSegments(params.subdivisions, params.branchStyle);
-    if (static_cast<int>(segments_.size()) + maxNeeded >=
-        static_cast<int>(kPe32LightningPoolCapacity)) {
+    const std::int64_t maxNeeded = pe32LightningMaxSegments(params.subdivisions, params.branchStyle);
+    if (static_cast<std::int64_t>(segments_.size()) + maxNeeded >=
+        static_cast<std::int64_t>(kPe32LightningPoolCapacity)) {
         return false;
     }
 
@@ -572,8 +597,8 @@ bool Pe32LightningPool::spawnBolt(const Pe32LightningBoltParams& params, const P
 
     std::vector<Pe32LightningSegment3D> segs;
     std::vector<int> styles;
-    segs.reserve(static_cast<std::size_t>(std::max(1, maxNeeded)));
-    styles.reserve(static_cast<std::size_t>(std::max(1, maxNeeded)));
+    segs.reserve(static_cast<std::size_t>(std::max<std::int64_t>(1, maxNeeded)));
+    styles.reserve(static_cast<std::size_t>(std::max<std::int64_t>(1, maxNeeded)));
     segs.push_back(params.initial);
     styles.push_back(params.style);
 
@@ -581,8 +606,8 @@ bool Pe32LightningPool::spawnBolt(const Pe32LightningBoltParams& params, const P
     for (int iter = 0; iter < params.subdivisions; ++iter) {
         // Step 1 (0x004E0957..0x004E0B26): optional branch spawn on iter > 1 when branchStyle != -1.
         if (iter > 1 && params.branchStyle != -1 && segs.size() > 1u) {
-            const int roll = nextR() % 100;
-            if (roll >= 100 - params.branchChancePercent) {
+            const std::int64_t roll = nextR() % 100;
+            if (roll >= 100 - static_cast<std::int64_t>(params.branchChancePercent)) {
                 const int parentIdx = nextR() % static_cast<int>(segs.size() - 1u);
                 const auto parent = segs[static_cast<std::size_t>(parentIdx)];
 
@@ -598,23 +623,23 @@ bool Pe32LightningPool::spawnBolt(const Pe32LightningBoltParams& params, const P
                 branch.z0 = parent.z1;
 
                 // X endpoint (0x004E09F2..0x004E0A6A)
-                const int rx = 50 + (nextR() % 100);
+                const std::int64_t rx = 50 + (nextR() % 100);
                 const int px0 = pe32WrapSubPositive(parent.x0, worldSubW_);
                 const int px1 = pe32WrapSubPositive(parent.x1, worldSubW_);
-                const int pdx = pe32WrapSubDelta(px1, px0, worldSubW_);
-                branch.x1 = px1 + (pdx * rx) / 100;
+                const std::int64_t pdx = pe32WrapSubDelta(px1, px0, worldSubW_);
+                branch.x1 = clampToInt(static_cast<std::int64_t>(px1) + (pdx * rx) / 100);
 
                 // Y endpoint (0x004E0A6D..0x004E0AE6)
-                const int ry = 50 + (nextR() % 100);
+                const std::int64_t ry = 50 + (nextR() % 100);
                 const int py0 = pe32WrapSubPositive(parent.y0, worldSubH_);
                 const int py1 = pe32WrapSubPositive(parent.y1, worldSubH_);
-                const int pdy = pe32WrapSubDelta(py1, py0, worldSubH_);
-                branch.y1 = py1 + (pdy * ry) / 100;
+                const std::int64_t pdy = pe32WrapSubDelta(py1, py0, worldSubH_);
+                branch.y1 = clampToInt(static_cast<std::int64_t>(py1) + (pdy * ry) / 100);
 
                 // Z endpoint (0x004E0AE9..0x004E0B1F)
-                const int rz = 50 + (nextR() % 100);
-                const int pdz = parent.z1 - parent.z0;
-                branch.z1 = parent.z1 + (pdz * rz) / 100;
+                const std::int64_t rz = 50 + (nextR() % 100);
+                const std::int64_t pdz = static_cast<std::int64_t>(parent.z1) - static_cast<std::int64_t>(parent.z0);
+                branch.z1 = clampToInt(static_cast<std::int64_t>(parent.z1) + (pdz * rz) / 100);
 
                 segs[branchSlot] = branch;
             }
@@ -626,49 +651,60 @@ bool Pe32LightningPool::spawnBolt(const Pe32LightningBoltParams& params, const P
             auto& cur = segs[static_cast<std::size_t>(idx)];
             const int x0 = pe32WrapSubPositive(cur.x0, worldSubW_);
             const int x1 = pe32WrapSubPositive(cur.x1, worldSubW_);
-            const int dx = pe32WrapSubDelta(x1, x0, worldSubW_);
-            int midX = pe32WrapSubPositive(x0 + dx / 2, worldSubW_);
+            const std::int64_t dx = pe32WrapSubDelta(x1, x0, worldSubW_);
+            int midX = pe32WrapSubPositive(static_cast<std::int64_t>(x0) + dx / 2, worldSubW_);
 
             const int y0 = pe32WrapSubPositive(cur.y0, worldSubH_);
             const int y1 = pe32WrapSubPositive(cur.y1, worldSubH_);
-            const int dy = pe32WrapSubDelta(y1, y0, worldSubH_);
-            int midY = pe32WrapSubPositive(y0 + dy / 2, worldSubH_);
+            const std::int64_t dy = pe32WrapSubDelta(y1, y0, worldSubH_);
+            int midY = pe32WrapSubPositive(static_cast<std::int64_t>(y0) + dy / 2, worldSubH_);
 
-            const int z0 = cur.z0;
-            const int z1 = cur.z1;
-            const int dz = z1 - z0;
-            int midZ = z0 + dz / 2;
+            const std::int64_t z0 = cur.z0;
+            const std::int64_t z1 = cur.z1;
+            const std::int64_t dz = z1 - z0;
+            std::int64_t midZ = z0 + dz / 2;
 
-            const int ax = std::abs(dx);
-            const int ay = std::abs(dy);
-            const int az = std::abs(dz);
+            const std::int64_t ax = dx < 0 ? -dx : dx;
+            const std::int64_t ay = dy < 0 ? -dy : dy;
+            const std::int64_t az = dz < 0 ? -dz : dz;
             if (ax <= kPe32LightningMinSplitXY &&
                 ay <= kPe32LightningMinSplitXY &&
                 az <= kPe32LightningMinSplitZ) {
                 continue;
             }
 
+            const std::int64_t jitterPct = params.jitterPercent;
+            auto jitterDelta = [&](std::int64_t span) -> std::int64_t {
+                const std::int64_t mod = span + 1;
+                const std::int64_t raw = (static_cast<std::int64_t>(nextR()) % mod) - (span / 2);
+                const double scaled = (static_cast<double>(raw) * static_cast<double>(jitterPct)) / 100.0;
+                if (!std::isfinite(scaled))
+                    return 0;
+                constexpr double kMin = static_cast<double>(std::numeric_limits<int>::min());
+                constexpr double kMax = static_cast<double>(std::numeric_limits<int>::max());
+                return static_cast<std::int64_t>(std::clamp(scaled, kMin, kMax));
+            };
+
             // X jitter (0x004E0C79..0x004E0CEB)
-            const int spanX = (ay + az) / 2;
-            const int jx = ((nextR() % (spanX + 1)) - spanX / 2) * params.jitterPercent / 100;
-            midX = pe32WrapSubPositive(midX + jx, worldSubW_);
+            const std::int64_t spanX = (ay + az) / 2;
+            midX = pe32WrapSubPositive(static_cast<std::int64_t>(midX) + jitterDelta(spanX), worldSubW_);
 
             // Y jitter (0x004E0CEB..0x004E0D50)
-            const int spanY = (ax + az) / 2;
-            const int jy = ((nextR() % (spanY + 1)) - spanY / 2) * params.jitterPercent / 100;
-            midY = pe32WrapSubPositive(midY + jy, worldSubH_);
+            const std::int64_t spanY = (ax + az) / 2;
+            midY = pe32WrapSubPositive(static_cast<std::int64_t>(midY) + jitterDelta(spanY), worldSubH_);
 
             // Z jitter (0x004E0D50..0x004E0D9E)
-            const int spanZ = (ay + ax) / 2;
-            const int jz = ((nextR() % (spanZ + 1)) - spanZ / 2) * params.jitterPercent / 100;
-            midZ += jz;
+            const std::int64_t spanZ = (ay + ax) / 2;
+            midZ += jitterDelta(spanZ);
+
+            const int clampedMidZ = clampToInt(midZ);
 
             // Append second half [mid -> end] and truncate current segment to [start -> mid].
             const int segStyle = styles[static_cast<std::size_t>(idx)];
             cur.x1 = midX;
             cur.y1 = midY;
-            cur.z1 = midZ;
-            segs.push_back(Pe32LightningSegment3D{midX, midY, midZ, x1, y1, z1});
+            cur.z1 = clampedMidZ;
+            segs.push_back(Pe32LightningSegment3D{midX, midY, clampedMidZ, x1, y1, static_cast<int>(z1)});
             styles.push_back(segStyle);
         }
     }
@@ -679,7 +715,7 @@ bool Pe32LightningPool::spawnBolt(const Pe32LightningBoltParams& params, const P
             return false;
         Pe32LightningPoolSegment entry;
         entry.seg = segs[k];
-        entry.remainingTicks = params.lifetime + 1;
+        entry.remainingTicks = clampToInt(static_cast<std::int64_t>(params.lifetime) + 1);
         entry.style = styles[k];
         entry.param20 = params.param20;
         entry.param24 = params.param24;
@@ -693,7 +729,8 @@ bool Pe32LightningPool::spawnSkyStrike(Pe32SubTilePos impactSub,
                                        bool forked,
                                        const PrngFn& rngNext) {
     Pe32LightningBoltParams p;
-    p.initial = {impactSub.x, impactSub.y, impactSub.z + kPe32SkyLightningHeightOffsetSub,
+    p.initial = {impactSub.x, impactSub.y,
+                 clampToInt(static_cast<std::int64_t>(impactSub.z) + kPe32SkyLightningHeightOffsetSub),
                  impactSub.x, impactSub.y, impactSub.z};
     p.lifetime = lifetime;
     p.style = 0;
@@ -724,7 +761,7 @@ bool Pe32LightningPool::spawnEntityArc(Pe32SubTilePos fromSub,
         if (segments_.size() >= kPe32LightningPoolCapacity)
             return false;
         segments_.push_back(
-            Pe32LightningPoolSegment{seg, lifetime + 1, style, param20, param24});
+            Pe32LightningPoolSegment{seg, clampToInt(static_cast<std::int64_t>(lifetime) + 1), style, param20, param24});
         return true;
     }
     Pe32LightningBoltParams p;
@@ -776,9 +813,9 @@ std::vector<Pe32FloatingDigitSpawn> pe32BuildFloatingNumberDigits(
         return out;
 
     const Pe32SubTilePos fine{
-        cell.x * 32 + 16,
-        cell.y * 32 + 16,
-        cell.z * 16 + std::max(0, terrainHeightSub),
+        clampToInt(static_cast<std::int64_t>(cell.x) * 32 + 16),
+        clampToInt(static_cast<std::int64_t>(cell.y) * 32 + 16),
+        clampToInt(static_cast<std::int64_t>(cell.z) * 16 + static_cast<std::int64_t>(std::max(0, terrainHeightSub))),
     };
     auto makeDigit = [&](std::uint32_t aniOrdinal, std::uint32_t baseSeq, int digitVal) {
         const auto d = static_cast<std::uint32_t>(digitVal);

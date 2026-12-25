@@ -1,5 +1,6 @@
 #include "pe32_iso_projection.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdlib>
 #include <limits>
@@ -38,13 +39,19 @@ int parseAtoiLikePe32(const std::string& s) {
     return static_cast<int>(v);
 }
 
-int positiveMod(int value, int modulus) {
+int positiveMod(std::int64_t value, std::int64_t modulus) {
     if (modulus <= 0)
-        return value;
-    int r = value % modulus;
+        return static_cast<int>(std::clamp<std::int64_t>(
+            value, std::numeric_limits<int>::min(), std::numeric_limits<int>::max()));
+    std::int64_t r = value % modulus;
     if (r < 0)
         r += modulus;
-    return r;
+    return static_cast<int>(r);
+}
+
+int clampInt(std::int64_t v) {
+    return static_cast<int>(std::clamp<std::int64_t>(
+        v, std::numeric_limits<int>::min(), std::numeric_limits<int>::max()));
 }
 
 } // namespace
@@ -54,36 +61,39 @@ int pe32TruncDiv2(int value) {
 }
 
 int Pe32IsoCamera::centerX() const {
-    return viewLeft + pe32TruncDiv2(viewWidth);
+    return clampInt(static_cast<std::int64_t>(viewLeft) + pe32TruncDiv2(viewWidth));
 }
 
 int Pe32IsoCamera::centerY() const {
-    return viewTop + pe32TruncDiv2(viewHeight);
+    return clampInt(static_cast<std::int64_t>(viewTop) + pe32TruncDiv2(viewHeight));
 }
 
 int Pe32IsoCamera::camSubX() const {
-    return tileX * (1 << kPe32IsoSubTileShiftXY) + offX + kPe32IsoTileHalfSubXY;
+    return clampInt(static_cast<std::int64_t>(tileX) * (1LL << kPe32IsoSubTileShiftXY) +
+                    static_cast<std::int64_t>(offX) + kPe32IsoTileHalfSubXY);
 }
 
 int Pe32IsoCamera::camSubY() const {
-    return tileY * (1 << kPe32IsoSubTileShiftXY) + offY + kPe32IsoTileHalfSubXY;
+    return clampInt(static_cast<std::int64_t>(tileY) * (1LL << kPe32IsoSubTileShiftXY) +
+                    static_cast<std::int64_t>(offY) + kPe32IsoTileHalfSubXY);
 }
 
 int Pe32IsoCamera::camSubZ() const {
-    return tileZ * (1 << kPe32IsoSubTileShiftZ) + offZ;
+    return clampInt(static_cast<std::int64_t>(tileZ) * (1LL << kPe32IsoSubTileShiftZ) +
+                    static_cast<std::int64_t>(offZ));
 }
 
 int pe32WrapToroidalSubDelta(int delta, int mapSubSize) {
     if (mapSubSize <= 0)
         return delta;
-    const int half = mapSubSize >> 1;
+    const std::int64_t span = static_cast<std::int64_t>(mapSubSize);
+    const std::int64_t half = span >> 1;
     // Matches 0x004f8144..0x004f819c for standard in-bounds coordinates, and also
-    // normalizes multi-period deltas deterministically into [-half, +half).
-    while (delta >= half)
-        delta -= mapSubSize;
-    while (delta < -half)
-        delta += mapSubSize;
-    return delta;
+    // normalizes multi-period deltas deterministically into [-half, +half) in O(1).
+    std::int64_t d = (static_cast<std::int64_t>(delta) + half) % span;
+    if (d < 0)
+        d += span;
+    return static_cast<int>(d - half);
 }
 
 Pe32ScreenPoint pe32ProjectSubTile(const Pe32IsoCamera& cam,
@@ -92,27 +102,43 @@ Pe32ScreenPoint pe32ProjectSubTile(const Pe32IsoCamera& cam,
                                    int worldSubZ,
                                    int mapWidthTiles,
                                    int mapHeightTiles) {
-    const int cx = cam.centerX();
-    const int cy = cam.centerY();
+    const std::int64_t cx = static_cast<std::int64_t>(cam.viewLeft) + pe32TruncDiv2(cam.viewWidth);
+    const std::int64_t cy = static_cast<std::int64_t>(cam.viewTop) + pe32TruncDiv2(cam.viewHeight);
 
-    const int mapSubW = mapWidthTiles * (1 << kPe32IsoSubTileShiftXY);
-    const int mapSubH = mapHeightTiles * (1 << kPe32IsoSubTileShiftXY);
+    const std::int64_t mapSubW = static_cast<std::int64_t>(mapWidthTiles) * (1LL << kPe32IsoSubTileShiftXY);
+    const std::int64_t mapSubH = static_cast<std::int64_t>(mapHeightTiles) * (1LL << kPe32IsoSubTileShiftXY);
 
-    const int dx = pe32WrapToroidalSubDelta(cam.camSubX() - worldSubX, mapSubW);
-    const int dy = pe32WrapToroidalSubDelta(cam.camSubY() - worldSubY, mapSubH);
-    const int dz = cam.camSubZ() - worldSubZ;
-    const int cyZ = cy + dz;
+    auto wrap64 = [](std::int64_t delta, std::int64_t span) -> std::int64_t {
+        if (span <= 0)
+            return delta;
+        const std::int64_t half = span >> 1;
+        std::int64_t d = (delta + half) % span;
+        if (d < 0)
+            d += span;
+        return d - half;
+    };
+    const std::int64_t camX = static_cast<std::int64_t>(cam.tileX) * (1LL << kPe32IsoSubTileShiftXY) +
+                              static_cast<std::int64_t>(cam.offX) + kPe32IsoTileHalfSubXY;
+    const std::int64_t camY = static_cast<std::int64_t>(cam.tileY) * (1LL << kPe32IsoSubTileShiftXY) +
+                              static_cast<std::int64_t>(cam.offY) + kPe32IsoTileHalfSubXY;
+    const std::int64_t camZ = static_cast<std::int64_t>(cam.tileZ) * (1LL << kPe32IsoSubTileShiftZ) +
+                              static_cast<std::int64_t>(cam.offZ);
+
+    const std::int64_t dx = wrap64(camX - static_cast<std::int64_t>(worldSubX), mapSubW);
+    const std::int64_t dy = wrap64(camY - static_cast<std::int64_t>(worldSubY), mapSubH);
+    const std::int64_t dz = camZ - static_cast<std::int64_t>(worldSubZ);
+    const std::int64_t cyZ = cy + dz;
 
     switch (cam.rotation & 3u) {
     case 0u: // 0x004f81aa
-        return {cx + dy - dx, cyZ - pe32TruncDiv2(dx + dy)};
+        return {clampInt(cx + dy - dx), clampInt(cyZ - ((dx + dy) / 2))};
     case 1u: // 0x004f81b4
-        return {cx - dx - dy, cyZ + pe32TruncDiv2(dx - dy)};
+        return {clampInt(cx - dx - dy), clampInt(cyZ + ((dx - dy) / 2))};
     case 2u: // 0x004f81d3
-        return {cx + dx - dy, cyZ + pe32TruncDiv2(dx + dy)};
+        return {clampInt(cx + dx - dy), clampInt(cyZ + ((dx + dy) / 2))};
     case 3u: // 0x004f81f3
     default:
-        return {cx + dx + dy, cyZ - pe32TruncDiv2(dx - dy)};
+        return {clampInt(cx + dx + dy), clampInt(cyZ - ((dx - dy) / 2))};
     }
 }
 
@@ -122,35 +148,40 @@ Pe32ScreenPoint pe32ProjectTileCenter(const Pe32IsoCamera& cam,
                                       int tileZ,
                                       int mapWidthTiles,
                                       int mapHeightTiles) {
-    return pe32ProjectSubTile(cam,
-                              tileX * (1 << kPe32IsoSubTileShiftXY) + kPe32IsoTileHalfSubXY,
-                              tileY * (1 << kPe32IsoSubTileShiftXY) + kPe32IsoTileHalfSubXY,
-                              tileZ * (1 << kPe32IsoSubTileShiftZ),
-                              mapWidthTiles,
-                              mapHeightTiles);
+    return pe32ProjectSubTile(
+        cam,
+        clampInt(static_cast<std::int64_t>(tileX) * (1LL << kPe32IsoSubTileShiftXY) + kPe32IsoTileHalfSubXY),
+        clampInt(static_cast<std::int64_t>(tileY) * (1LL << kPe32IsoSubTileShiftXY) + kPe32IsoTileHalfSubXY),
+        clampInt(static_cast<std::int64_t>(tileZ) * (1LL << kPe32IsoSubTileShiftZ)),
+        mapWidthTiles,
+        mapHeightTiles);
 }
 
 Pe32SubDeltaXY pe32UnprojectScreenToSubDelta(const Pe32IsoCamera& cam,
                                              int screenX,
                                              int screenY,
                                              int worldSubZ) {
-    const int sx = screenX - cam.centerX();
-    const int sy2 = 2 * (screenY - (cam.centerY() + (cam.camSubZ() - worldSubZ)));
+    const std::int64_t cx = static_cast<std::int64_t>(cam.viewLeft) + pe32TruncDiv2(cam.viewWidth);
+    const std::int64_t cy = static_cast<std::int64_t>(cam.viewTop) + pe32TruncDiv2(cam.viewHeight);
+    const std::int64_t camZ = static_cast<std::int64_t>(cam.tileZ) * (1LL << kPe32IsoSubTileShiftZ) +
+                              static_cast<std::int64_t>(cam.offZ);
+    const std::int64_t sx = static_cast<std::int64_t>(screenX) - cx;
+    const std::int64_t sy2 = 2LL * (static_cast<std::int64_t>(screenY) - (cy + (camZ - static_cast<std::int64_t>(worldSubZ))));
 
     switch (cam.rotation & 3u) {
     case 0u:
         // sx = dy - dx, -sy2 = dx + dy
-        return {pe32TruncDiv2(-sy2 - sx), pe32TruncDiv2(-sy2 + sx)};
+        return {clampInt((-sy2 - sx) / 2), clampInt((-sy2 + sx) / 2)};
     case 1u:
         // sx = -(dx + dy), sy2 = dx - dy
-        return {pe32TruncDiv2(sy2 - sx), pe32TruncDiv2(-sx - sy2)};
+        return {clampInt((sy2 - sx) / 2), clampInt((-sx - sy2) / 2)};
     case 2u:
         // sx = dx - dy, sy2 = dx + dy
-        return {pe32TruncDiv2(sy2 + sx), pe32TruncDiv2(sy2 - sx)};
+        return {clampInt((sy2 + sx) / 2), clampInt((sy2 - sx) / 2)};
     case 3u:
     default:
         // sx = dx + dy, -sy2 = dx - dy
-        return {pe32TruncDiv2(sx - sy2), pe32TruncDiv2(sx + sy2)};
+        return {clampInt((sx - sy2) / 2), clampInt((sx + sy2) / 2)};
     }
 }
 
@@ -161,12 +192,16 @@ Pe32IsoTileXY pe32PickTileAtZ(const Pe32IsoCamera& cam,
                               int mapWidthTiles,
                               int mapHeightTiles) {
     const Pe32SubDeltaXY d = pe32UnprojectScreenToSubDelta(
-        cam, screenX, screenY, tileZ * (1 << kPe32IsoSubTileShiftZ));
-    const int worldSubX = cam.camSubX() - d.dx;
-    const int worldSubY = cam.camSubY() - d.dy;
+        cam, screenX, screenY, clampInt(static_cast<std::int64_t>(tileZ) * (1LL << kPe32IsoSubTileShiftZ)));
+    const std::int64_t camX = static_cast<std::int64_t>(cam.tileX) * (1LL << kPe32IsoSubTileShiftXY) +
+                              static_cast<std::int64_t>(cam.offX) + kPe32IsoTileHalfSubXY;
+    const std::int64_t camY = static_cast<std::int64_t>(cam.tileY) * (1LL << kPe32IsoSubTileShiftXY) +
+                              static_cast<std::int64_t>(cam.offY) + kPe32IsoTileHalfSubXY;
+    const std::int64_t worldSubX = camX - static_cast<std::int64_t>(d.dx);
+    const std::int64_t worldSubY = camY - static_cast<std::int64_t>(d.dy);
 
-    const int mapSubW = mapWidthTiles * (1 << kPe32IsoSubTileShiftXY);
-    const int mapSubH = mapHeightTiles * (1 << kPe32IsoSubTileShiftXY);
+    const std::int64_t mapSubW = static_cast<std::int64_t>(mapWidthTiles) * (1LL << kPe32IsoSubTileShiftXY);
+    const std::int64_t mapSubH = static_cast<std::int64_t>(mapHeightTiles) * (1LL << kPe32IsoSubTileShiftXY);
     const int wrappedSubX = positiveMod(worldSubX, mapSubW);
     const int wrappedSubY = positiveMod(worldSubY, mapSubH);
     return {wrappedSubX >> kPe32IsoSubTileShiftXY, wrappedSubY >> kPe32IsoSubTileShiftXY};

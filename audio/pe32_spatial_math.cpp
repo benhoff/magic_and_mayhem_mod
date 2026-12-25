@@ -24,7 +24,8 @@ std::int32_t pe32ApplyFowMufflingMb(std::int32_t volMb,
     if (fowThreshold <= -127 || fowVal <= -127)
         return kPe32SilenceCutoffMb;
     const double ratio =
-        static_cast<double>(fowVal - fowThreshold) / static_cast<double>(-127 - fowThreshold);
+        (static_cast<double>(fowVal) - static_cast<double>(fowThreshold)) /
+        (-127.0 - static_cast<double>(fowThreshold));
     const double muffled = std::clamp(
         (1.0 - ratio) * static_cast<double>(volMb + 5000) - 5000.0,
         -10000.0, 0.0);

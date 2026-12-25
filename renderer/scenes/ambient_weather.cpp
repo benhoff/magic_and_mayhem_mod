@@ -46,9 +46,11 @@ float hashUnitFloat(std::uint32_t seed, std::uint32_t idx, std::uint32_t salt) {
 }
 
 float wrapPositive(float value, float span) {
-    if (span <= 0.0f)
+    if (!std::isfinite(value) || !std::isfinite(span) || span <= 0.0f)
         return 0.0f;
     float m = std::fmod(value, span);
+    if (!std::isfinite(m))
+        return 0.0f;
     if (m < 0.0f)
         m += span;
     if (m >= span)
@@ -56,8 +58,19 @@ float wrapPositive(float value, float span) {
     return m;
 }
 
+int safeRoundToInt(double value, int lo, int hi) {
+    if (!std::isfinite(value))
+        return lo;
+    const double rounded = std::round(value);
+    if (rounded <= static_cast<double>(lo))
+        return lo;
+    if (rounded >= static_cast<double>(hi))
+        return hi;
+    return static_cast<int>(rounded);
+}
+
 Rgb8 scaleRgb(Rgb8 c, float factor) {
-    const float f = std::clamp(factor, 0.0f, 1.0f);
+    const float f = std::isfinite(factor) ? std::clamp(factor, 0.0f, 1.0f) : 0.0f;
     return {
         static_cast<std::uint8_t>(std::clamp(static_cast<int>(std::lround(c.r * f)), 0, 255)),
         static_cast<std::uint8_t>(std::clamp(static_cast<int>(std::lround(c.g * f)), 0, 255)),
@@ -66,7 +79,7 @@ Rgb8 scaleRgb(Rgb8 c, float factor) {
 }
 
 Rgb8 lerpRgb(Rgb8 a, Rgb8 b, float t) {
-    const float u = std::clamp(t, 0.0f, 1.0f);
+    const float u = std::isfinite(t) ? std::clamp(t, 0.0f, 1.0f) : 0.0f;
     return {
         static_cast<std::uint8_t>(std::clamp(static_cast<int>(std::lround(a.r + (b.r - a.r) * u)), 0, 255)),
         static_cast<std::uint8_t>(std::clamp(static_cast<int>(std::lround(a.g + (b.g - a.g) * u)), 0, 255)),
@@ -200,6 +213,8 @@ std::size_t rasterizeWeatherInternal(Image& target,
     const std::uint32_t count = std::max<std::uint32_t>(
         1u, static_cast<std::uint32_t>(std::lround(static_cast<float>(clampedCap) * intensity)));
     const float t = timeSeconds * config.speedScale;
+    if (!std::isfinite(t))
+        return 0u;
     const float fSpanW = static_cast<float>(spanW);
     const float fSpanH = static_cast<float>(spanH);
     const bool additive = (config.compositeMode == CompositeMode::additive ||
@@ -230,14 +245,19 @@ std::size_t rasterizeWeatherInternal(Image& target,
             const float y = wrapPositive(u1 * fSpanH + fallSpeed * t - cameraY * depth, fSpanH);
 
             const int streakLen = storm ? (8 + static_cast<int>(u3 * 6.0f)) : (5 + static_cast<int>(u3 * 4.0f));
-            const float slopeX = (driftSpeed / std::max(1.0f, fallSpeed));
+            const float rawSlopeX = (driftSpeed / std::max(1.0f, fallSpeed));
+            const float slopeX = std::isfinite(rawSlopeX) ? std::clamp(rawSlopeX, -16.0f, 16.0f) : 0.0f;
             const Rgb8 col = lerpRgb(config.primaryColor, config.secondaryColor, u2);
             const std::uint8_t baseAlpha = storm ? 205u : 165u;
 
             for (int s = 0; s < streakLen; ++s) {
                 const float frac = static_cast<float>(s) / static_cast<float>(std::max(1, streakLen - 1));
-                const int px = clip.left + static_cast<int>(std::lround(x - slopeX * static_cast<float>(s)));
-                const int py = clip.top + static_cast<int>(std::lround(y - static_cast<float>(s)));
+                const int px = safeRoundToInt(
+                    static_cast<double>(clip.left) + static_cast<double>(x) - static_cast<double>(slopeX) * static_cast<double>(s),
+                    clip.left - 1, clip.right);
+                const int py = safeRoundToInt(
+                    static_cast<double>(clip.top) + static_cast<double>(y) - static_cast<double>(s),
+                    clip.top - 1, clip.bottom);
                 const auto a = static_cast<std::uint8_t>(std::clamp(
                     static_cast<int>(std::lround(static_cast<float>(baseAlpha) * (1.0f - 0.55f * frac))), 32, 255));
                 modified += drawPx(px, py, col, a);
@@ -301,7 +321,8 @@ std::size_t rasterizeWeatherInternal(Image& target,
             const float curl = std::sin(t * (2.2f + u3 * 1.8f) + u0 * kTwoPi) * 10.0f;
             const float x = wrapPositive(u0 * fSpanW + config.windX * 22.0f * t + curl - cameraX * depth, fSpanW);
             const float y = wrapPositive(u1 * fSpanH - riseSpeed * t - cameraY * depth, fSpanH);
-            const float pulse = 0.55f + 0.45f * std::sin(t * 5.0f + u3 * kTwoPi);
+            const float rawPulse = 0.55f + 0.45f * std::sin(t * 5.0f + u3 * kTwoPi);
+            const float pulse = std::isfinite(rawPulse) ? std::clamp(rawPulse, 0.0f, 1.0f) : 0.55f;
             const int cx = clip.left + static_cast<int>(std::lround(x));
             const int cy = clip.top + static_cast<int>(std::lround(y));
             const Rgb8 hot = lerpRgb(config.primaryColor, config.secondaryColor, pulse);
@@ -320,7 +341,8 @@ std::size_t rasterizeWeatherInternal(Image& target,
             const float orbitY = std::cos(t * (1.1f + u3 * 0.7f) + u1 * kTwoPi) * 10.0f;
             const float x = wrapPositive(u0 * fSpanW + orbitX - cameraX * depth, fSpanW);
             const float y = wrapPositive(u1 * fSpanH + orbitY - cameraY * depth, fSpanH);
-            const float glow = 0.5f + 0.5f * std::sin(t * (2.6f + u2 * 2.0f) + u3 * kTwoPi);
+            const float rawGlow = 0.5f + 0.5f * std::sin(t * (2.6f + u2 * 2.0f) + u3 * kTwoPi);
+            const float glow = std::isfinite(rawGlow) ? std::clamp(rawGlow, 0.0f, 1.0f) : 0.0f;
             if (glow < 0.22f)
                 continue;
             const int cx = clip.left + static_cast<int>(std::lround(x));
@@ -355,6 +377,8 @@ std::size_t rasterizeWaterLayerInternal(Image& target,
     }
     const float density = std::clamp(style.shimmerDensity, 0.0f, 1.0f);
     const float phaseT = timeSeconds * style.waveSpeed;
+    if (!std::isfinite(phaseT))
+        return 0u;
 
     auto drawPx = [&](int x, int y, Rgb8 color, std::uint8_t weight, bool additive) -> std::size_t {
         if (scratchKeyedMode)
@@ -366,24 +390,33 @@ std::size_t rasterizeWaterLayerInternal(Image& target,
     for (const auto& tile : waterTiles) {
         const int hw = std::clamp(tile.halfWidth, 4, 64);
         const int hh = std::clamp(tile.halfHeight, 2, 32);
-        const int minX = std::max(clip.left, tile.screenX - hw);
-        const int maxX = std::min(clip.right - 1, tile.screenX + hw);
-        const int minY = std::max(clip.top, tile.screenY - hh);
-        const int maxY = std::min(clip.bottom - 1, tile.screenY + hh);
-        if (minX > maxX || minY > maxY)
+        const std::int64_t rawMinX = static_cast<std::int64_t>(tile.screenX) - static_cast<std::int64_t>(hw);
+        const std::int64_t rawMaxX = static_cast<std::int64_t>(tile.screenX) + static_cast<std::int64_t>(hw);
+        const std::int64_t rawMinY = static_cast<std::int64_t>(tile.screenY) - static_cast<std::int64_t>(hh);
+        const std::int64_t rawMaxY = static_cast<std::int64_t>(tile.screenY) + static_cast<std::int64_t>(hh);
+        const std::int64_t clampedMinX = std::max<std::int64_t>(clip.left, rawMinX);
+        const std::int64_t clampedMaxX = std::min<std::int64_t>(static_cast<std::int64_t>(clip.right) - 1, rawMaxX);
+        const std::int64_t clampedMinY = std::max<std::int64_t>(clip.top, rawMinY);
+        const std::int64_t clampedMaxY = std::min<std::int64_t>(static_cast<std::int64_t>(clip.bottom) - 1, rawMaxY);
+        if (clampedMinX > clampedMaxX || clampedMinY > clampedMaxY)
             continue;
+        const int minX = static_cast<int>(clampedMinX);
+        const int maxX = static_cast<int>(clampedMaxX);
+        const int minY = static_cast<int>(clampedMinY);
+        const int maxY = static_cast<int>(clampedMaxY);
 
         const float invHw = 1.0f / static_cast<float>(hw);
         const float invHh = 1.0f / static_cast<float>(hh);
         const float worldPhaseX = static_cast<float>(tile.gridX) * 1.15f;
         const float worldPhaseY = static_cast<float>(tile.gridY) * 0.85f;
-        const float shorePulse = 0.72f + 0.28f * std::sin(phaseT * 1.35f + worldPhaseX + worldPhaseY);
+        const float rawShorePulse = 0.72f + 0.28f * std::sin(phaseT * 1.35f + worldPhaseX + worldPhaseY);
+        const float shorePulse = std::isfinite(rawShorePulse) ? std::clamp(rawShorePulse, 0.0f, 1.0f) : 0.72f;
 
         for (int y = minY; y <= maxY; ++y) {
-            const float ny = static_cast<float>(y - tile.screenY) * invHh; // [-1, 1]
+            const float ny = static_cast<float>(static_cast<std::int64_t>(y) - static_cast<std::int64_t>(tile.screenY)) * invHh; // [-1, 1]
             const float absNy = std::abs(ny);
             for (int x = minX; x <= maxX; ++x) {
-                const float nx = static_cast<float>(x - tile.screenX) * invHw; // [-1, 1]
+                const float nx = static_cast<float>(static_cast<std::int64_t>(x) - static_cast<std::int64_t>(tile.screenX)) * invHw; // [-1, 1]
                 const float diamond = std::abs(nx) + absNy;
                 if (diamond > 1.0f)
                     continue;
@@ -561,12 +594,15 @@ std::vector<SceneDraw> emitAmbientWeatherDraws(const WeatherConfig& config,
                                                float timeSeconds,
                                                float cameraX,
                                                float cameraY) {
-    const int width = viewport.right - viewport.left;
-    const int height = viewport.bottom - viewport.top;
-    if (viewport.left < 0 || viewport.top < 0 || width <= 0 || height <= 0 ||
+    if (viewport.left < 0 || viewport.top < 0 ||
+        viewport.right <= viewport.left || viewport.bottom <= viewport.top ||
         config.kind == WeatherKind::none) {
         return {};
     }
+    const int width = viewport.right - viewport.left;
+    const int height = viewport.bottom - viewport.top;
+    if (static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height) > maxRendererSurfacePixels)
+        return {};
 
     CompositeMode mode = config.compositeMode;
     if (!validCompositeModeForColourRect(mode))
@@ -576,9 +612,15 @@ std::vector<SceneDraw> emitAmbientWeatherDraws(const WeatherConfig& config,
     // 192x192 screen grid: emit individual non-repeating micro-sprites directly
     // across the full viewport.
     if (config.kind == WeatherKind::fireflies || config.kind == WeatherKind::embers) {
+        if (!std::isfinite(config.intensity) || !std::isfinite(config.windX) ||
+            !std::isfinite(cameraX) || !std::isfinite(cameraY) ||
+            config.intensity <= 0.0f || config.maxParticles == 0u) {
+            return {};
+        }
         const float intensity = std::clamp(config.intensity, 0.0f, 1.0f);
+        const std::uint32_t clampedCap = std::min<std::uint32_t>(config.maxParticles, 512u);
         const std::uint32_t rawCount =
-            static_cast<std::uint32_t>(std::lround(static_cast<float>(config.maxParticles) * intensity));
+            static_cast<std::uint32_t>(std::lround(static_cast<float>(clampedCap) * intensity));
         const std::uint32_t count = std::min<std::uint32_t>(rawCount, 256u);
         const std::uint32_t limit =
             config.kind == WeatherKind::fireflies ? std::max<std::uint32_t>(6u, count / 2u) : count;
@@ -604,7 +646,8 @@ std::vector<SceneDraw> emitAmbientWeatherDraws(const WeatherConfig& config,
                 const float orbitY = std::cos(t * (1.1f + u3 * 0.7f) + u1 * kTwoPi) * 10.0f;
                 const float x = wrapPositive(u0 * fSpanW + orbitX - cameraX * depth, fSpanW);
                 const float y = wrapPositive(u1 * fSpanH + orbitY - cameraY * depth, fSpanH);
-                const float glow = 0.5f + 0.5f * std::sin(t * (2.6f + u2 * 2.0f) + u3 * kTwoPi);
+                const float rawGlow = 0.5f + 0.5f * std::sin(t * (2.6f + u2 * 2.0f) + u3 * kTwoPi);
+                const float glow = std::isfinite(rawGlow) ? std::clamp(rawGlow, 0.0f, 1.0f) : 0.0f;
                 if (glow < 0.22f)
                     continue;
                 cx = viewport.left + static_cast<int>(std::lround(x));
@@ -616,7 +659,8 @@ std::vector<SceneDraw> emitAmbientWeatherDraws(const WeatherConfig& config,
                 const float curl = std::sin(t * (2.2f + u3 * 1.8f) + u0 * kTwoPi) * 10.0f;
                 const float x = wrapPositive(u0 * fSpanW + config.windX * 22.0f * t + curl - cameraX * depth, fSpanW);
                 const float y = wrapPositive(u1 * fSpanH - riseSpeed * t - cameraY * depth, fSpanH);
-                const float pulse = 0.55f + 0.45f * std::sin(t * 5.0f + u3 * kTwoPi);
+                const float rawPulse = 0.55f + 0.45f * std::sin(t * 5.0f + u3 * kTwoPi);
+                const float pulse = std::isfinite(rawPulse) ? std::clamp(rawPulse, 0.0f, 1.0f) : 0.55f;
                 cx = viewport.left + static_cast<int>(std::lround(x));
                 cy = viewport.top + static_cast<int>(std::lround(y));
                 coreCol = lerpRgb(config.primaryColor, config.secondaryColor, pulse);
@@ -820,41 +864,59 @@ std::vector<SceneDraw> emitWaterSurfaceDraws(const std::vector<WaterTileInstance
                                              Rect viewport,
                                              float timeSeconds,
                                              const WaterSurfaceStyle& style) {
+    if (viewport.left < 0 || viewport.top < 0 ||
+        viewport.right <= viewport.left || viewport.bottom <= viewport.top || waterTiles.empty())
+        return {};
     const int width = viewport.right - viewport.left;
     const int height = viewport.bottom - viewport.top;
-    if (viewport.left < 0 || viewport.top < 0 || width <= 0 || height <= 0 || waterTiles.empty())
+    if (static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height) > maxRendererSurfacePixels)
         return {};
 
     // Compute tight bounding box of water tiles clipped to viewport to avoid
     // allocating and scanning full-viewport scratch surfaces.
-    int minX = viewport.right;
-    int minY = viewport.bottom;
-    int maxX = viewport.left;
-    int maxY = viewport.top;
+    std::int64_t minX = viewport.right;
+    std::int64_t minY = viewport.bottom;
+    std::int64_t maxX = viewport.left;
+    std::int64_t maxY = viewport.top;
     for (const auto& tile : waterTiles) {
         if (tile.halfWidth <= 0 || tile.halfHeight <= 0)
             continue;
-        minX = std::min(minX, tile.screenX - tile.halfWidth - 2);
-        minY = std::min(minY, tile.screenY - tile.halfHeight - 2);
-        maxX = std::max(maxX, tile.screenX + tile.halfWidth + 2);
-        maxY = std::max(maxY, tile.screenY + tile.halfHeight + 2);
+        const std::int64_t hw = std::clamp(tile.halfWidth, 4, 64);
+        const std::int64_t hh = std::clamp(tile.halfHeight, 2, 32);
+        minX = std::min(minX, static_cast<std::int64_t>(tile.screenX) - hw - 2);
+        minY = std::min(minY, static_cast<std::int64_t>(tile.screenY) - hh - 2);
+        maxX = std::max(maxX, static_cast<std::int64_t>(tile.screenX) + hw + 2);
+        maxY = std::max(maxY, static_cast<std::int64_t>(tile.screenY) + hh + 2);
     }
     const Rect bbox{
-        std::clamp(minX, viewport.left, viewport.right),
-        std::clamp(minY, viewport.top, viewport.bottom),
-        std::clamp(maxX, viewport.left, viewport.right),
-        std::clamp(maxY, viewport.top, viewport.bottom),
+        static_cast<int>(std::clamp<std::int64_t>(minX, viewport.left, viewport.right)),
+        static_cast<int>(std::clamp<std::int64_t>(minY, viewport.top, viewport.bottom)),
+        static_cast<int>(std::clamp<std::int64_t>(maxX, viewport.left, viewport.right)),
+        static_cast<int>(std::clamp<std::int64_t>(maxY, viewport.top, viewport.bottom)),
     };
     const int bw = bbox.right - bbox.left;
     const int bh = bbox.bottom - bbox.top;
     if (bw <= 0 || bh <= 0)
         return {};
 
-    std::vector<WaterTileInstance> localTiles = waterTiles;
-    for (auto& tile : localTiles) {
-        tile.screenX -= bbox.left;
-        tile.screenY -= bbox.top;
+    std::vector<WaterTileInstance> localTiles;
+    localTiles.reserve(waterTiles.size());
+    for (const auto& tile : waterTiles) {
+        if (tile.halfWidth <= 0 || tile.halfHeight <= 0)
+            continue;
+        const std::int64_t hw = std::clamp(tile.halfWidth, 4, 64);
+        const std::int64_t hh = std::clamp(tile.halfHeight, 2, 32);
+        const std::int64_t lx = static_cast<std::int64_t>(tile.screenX) - static_cast<std::int64_t>(bbox.left);
+        const std::int64_t ly = static_cast<std::int64_t>(tile.screenY) - static_cast<std::int64_t>(bbox.top);
+        if (lx + hw < 0 || lx - hw >= bw || ly + hh < 0 || ly - hh >= bh)
+            continue;
+        WaterTileInstance local = tile;
+        local.screenX = static_cast<int>(lx);
+        local.screenY = static_cast<int>(ly);
+        localTiles.push_back(local);
     }
+    if (localTiles.empty())
+        return {};
 
     const Rect localClip{0, 0, bw, bh};
     const CompositeMode shimmerMode =

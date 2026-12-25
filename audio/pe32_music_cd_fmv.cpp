@@ -60,9 +60,9 @@ constexpr std::array<std::array<std::uint32_t, kPe32FmvLanguageCount>, kPe32FmvF
 // ---------------------------------------------------------------------------
 
 std::int32_t pe32ClampGeneralTrack(std::int32_t value, std::int32_t maxTracksPlusOne) noexcept {
-    const std::int32_t clampedLow = (value > 0) ? value : 0;
-    const std::int32_t upper = std::max<std::int32_t>(0, maxTracksPlusOne - 1);
-    return (clampedLow >= upper) ? upper : clampedLow;
+    const std::int64_t clampedLow = (value > 0) ? std::int64_t(value) : 0LL;
+    const std::int64_t upper = std::max<std::int64_t>(0LL, std::int64_t(maxTracksPlusOne) - 1LL);
+    return static_cast<std::int32_t>((clampedLow >= upper) ? upper : clampedLow);
 }
 
 std::int32_t pe32ClampBattleTrackToken(std::int32_t value) noexcept {

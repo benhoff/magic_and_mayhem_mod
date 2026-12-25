@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(mnm_scene_renderer LANGUAGES CXX)
+project(mnm_scene_renderer LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -95,4 +95,15 @@ if(BUILD_TESTING)
     target_link_libraries(renderer-pe32-iso-projection-test PRIVATE mnm-scene-renderer)
     target_compile_options(renderer-pe32-iso-projection-test PRIVATE -Wall -Wextra -Werror -pedantic)
     add_test(NAME native-pe32-iso-projection COMMAND renderer-pe32-iso-projection-test)
+    add_executable(renderer-decoder-blender-fuzz-test
+        ../../tests/renderer-decoder-blender-fuzz-test.cpp
+        ../sprites/word_raster.c
+        ../sprites/word_clipped.c
+        ../sprite-transforms/sprite_transforms.cpp
+        ../fonts/font_pixels.cpp
+        ../minimap/minimap.cpp
+        ../minimap/overlays.cpp)
+    target_link_libraries(renderer-decoder-blender-fuzz-test PRIVATE mnm-scene-renderer)
+    target_compile_options(renderer-decoder-blender-fuzz-test PRIVATE -Wall -Wextra -Werror -pedantic)
+    add_test(NAME native-renderer-decoder-blender-fuzz COMMAND renderer-decoder-blender-fuzz-test)
 endif()
