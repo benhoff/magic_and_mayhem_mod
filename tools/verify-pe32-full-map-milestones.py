@@ -1,19 +1,28 @@
 #!/usr/bin/env python3
 """End-to-end full-map milestone differential verifier: live PE32 Chaos.exe vs Pure Native.
 
-Plays 3 representative full campaign maps all the way to Victory using identical
-deterministic NetClient / ScriptManager command scripts and compares milestones
+Plays 6 representative full campaign maps across all 3 realms all the way to Victory using
+identical deterministic NetClient / ScriptManager command scripts and compares milestones
 (not tick-by-tick RNG trajectories):
-  1. celtic1_forest_of_pain  — Celtic 1 (Difficulty 1): trap, Redcaps, Camulos boss death,
-                               Death Portal EVENT_16, +10/+40 = 50 XP, portal exit -> Victory.
-  2. celtic9_tutorial_island — Celtic 9 (Difficulty 1): TutorialCommand / InterfaceCommand
-                               progression, Mana Sprite (19) & Bottle (4) pickups, Skeleton One,
-                               Redcap One, Tutus Magus boss death, Portal EVENT_89 -> Victory.
-  3. medieval6_broceliande   — Medieval 6 (Difficulty 0): bridge destruction EVENT_73,
-                               rival wizards Esclados & Mange + ally Ariadne, Esclados
-                               boss death (EVENT_68 +50 XP) + Death Portal EVENT_67,
-                               fixed Tower Door trigger EVENT_38..42 (COLLAPSE MF57 Tower
-                               Door, Sound 1046), Portal exit (SFX 1040/1041) -> Victory.
+  1. celtic1_forest_of_pain      — Celtic 1 (Diff 1): trap, Redcaps, Camulos boss death,
+                                   Death Portal EVENT_16, +10/+40 = 50 XP, portal exit -> Victory.
+  2. celtic9_tutorial_island     — Celtic 9 (Diff 1): TutorialCommand / InterfaceCommand
+                                   progression, Mana Sprite (19) & Bottle (4) pickups, Skeleton One,
+                                   Redcap One, Tutus Magus boss death, Portal EVENT_89 -> Victory.
+  3. medieval6_broceliande       — Medieval 6 (Diff 0): bridge destruction EVENT_73,
+                                   rival wizards Esclados & Mange + ally Ariadne, Esclados
+                                   boss death (EVENT_68 +50 XP) + Death Portal EVENT_67,
+                                   Tower Door trigger EVENT_38..42 (Sound 1046), Portal exit -> Victory.
+  4. celtic2_plains_of_greenhenge — Celtic 2 (Diff 0): Storm Lightning traps, Regus Unicorn
+                                   (+10 XP), Brownie summon, Camulos death (+60 XP) & Tincal (99)
+                                   loot drop + pickup (+40 XP, ItemGained=2), Portal EVENT_28 -> Victory.
+  5. celtic4_fiddlers_green      — Celtic 4 (Diff 0): Mana Sprite (19) pickup & use_item refill,
+                                   scripted Syrinx Pipes (27) gift (+10 XP), Tavern Door collapse
+                                   EVENT_58 (Sound 1046), Yeorick death (+60 XP), Portal EVENT_35 -> Victory.
+  6. greek2_thessaly             — Greek 2 (Diff 0, fixed layout): Ornithopter (84) airborne
+                                   flight across map X-wrap, 2x Mana Sprite (19) pickups & stacked
+                                   use_item refills, Super Fireball (89) AoE + terrainDeltas, key
+                                   ally Lucan, rival wizard Aeolus death (+50 XP), Portal EVENT_37 -> Victory.
 
 Usage:
   python3 -B tools/verify-pe32-full-map-milestones.py native-only [--map NAME] [--out report.json]
@@ -58,29 +67,34 @@ class FullMapMilestoneSpec:
     expected_items: tuple[int, ...]
     required_sfx: tuple[int, ...]
     required_portal_effect_types: tuple[int, ...] = (62, 65, 78)
+    required_world_obj_spawns: tuple[int, ...] = ()
+    required_world_obj_despawns: tuple[int, ...] = ()
+    min_terrain_deltas: int = 0
+    require_player_airborne: bool = False
+    player_pe32_owner: int = 0
 
 
 CELTIC1_COMMANDS = """\
 reseed 1 18
 move 5 0 31 52 5
-move 260 0 42 30 5
-cast_owner 610 71 0 1
-cast_owner 645 71 0 1
-cast_owner 680 71 0 1
+move 260 0 44 27 4
+move_owner 680 0 1
+cast_owner 700 71 0 1
 cast_owner 715 71 0 1
-cast_owner 750 71 0 1
+cast_owner 730 71 0 1
+cast_owner 745 71 0 1
+move_owner 755 0 1
+cast_owner 770 71 0 1
 cast_owner 785 71 0 1
-cast_owner 820 71 0 1
-move_owner 845 0 1
-cast_owner 860 71 0 1
-cast_owner 895 71 0 1
-cast_owner 930 71 0 1
-cast_owner 965 71 0 1
-move_portal 865 0
-move_portal 925 0
-move_portal 985 0
-move_portal 1045 0
-move_portal 1105 0
+cast_owner 800 71 0 1
+cast_owner 815 71 0 1
+attack_owner 830 0 1
+move_portal 855 0
+move_portal 915 0
+move_portal 975 0
+move_portal 1035 0
+move_portal 1095 0
+move_portal 1155 0
 """
 
 CELTIC9_COMMANDS = """\
@@ -174,6 +188,138 @@ def _build_medieval6_commands() -> str:
     return "\n".join(lines) + "\n"
 
 
+def _build_celtic2_commands() -> str:
+    lines = [
+        "reseed 1 18",
+        # Grab Mana Sprite [55,17,3], visit CP1 PoP1 [18,16,10] (E22 Storm + E25 Camulos)
+        # and Regus [13,29,7] (E38 +10 XP), then head south to Camulos [20,55,3], summon
+        # Brownie (1), defeat Camulos (drops Tincal 99!), pick up Tincal (E40 +40 XP + ItemGained=2),
+        # and exit through Portal E28.
+        "move 5 0 55 17 3",
+        "move 45 0 18 16 10",
+        "move 260 0 18 16 10",
+        "move 430 0 13 29 7",
+        "move 580 0 20 50 3",
+        "move 760 0 20 55 3",
+        "cast 850 1 0 -1 -1 -1 -1 -1 2 0",
+        "move_owner 900 0 1",
+        "attack_owner 920 -1 1",
+    ]
+    t = 940
+    for i in range(11):
+        if i == 5:
+            lines.append(f"stop {t} 0")
+            lines.append(f"use_item {t+4} 0 0")
+            t += 10
+        if i % 3 == 0:
+            lines.append(f"move_owner {t} 0 1")
+            t += 10
+        lines.append(f"cast_owner {t} 71 0 1")
+        t += 18
+    lines.append(f"attack_owner {t} 0 1")
+    for it in range(t + 15, t + 195, 45):
+        lines.append(f"move_item {it} 0 99")
+    for pt in range(t + 205, t + 860, 60):
+        lines.append(f"move_portal {pt} 0")
+    return "\n".join(lines) + "\n"
+
+
+def _build_celtic4_commands() -> str:
+    lines = [
+        "reseed 1 18",
+        # Walk to Mana Sprite [53,5,7], close on Yeorick inside the Tavern (triggers E29 Syrinx
+        # Pipes 27 gift + E42 +10 XP), then burst kill 190-HP Yeorick indoors using Fireball (71)
+        # + use_item Mana Sprite (+30 mana; Lightning 72 is authentically blocked by the Tavern
+        # roof at z=13 per Chaos.exe 0x00494221 -> 0x0048a270), collapsing Tavern Door E58
+        # (SFX 1046) and opening Exit Portal E35 -> Victory.
+        "move 5 0 45 25 5",
+        "move 220 0 53 5 7",
+        "move_item 420 0 19",
+        "move_owner 560 0 1",
+        "move_owner 760 0 1",
+        "move_owner 960 0 1",
+        "move_owner 1100 0 1",
+        "cast_owner 1152 71 0 1",
+        "cast_owner 1154 71 0 1",
+        "cast_owner 1156 71 0 1",
+        "cast_owner 1158 71 0 1",
+        "cast_owner 1160 71 0 1",
+        "cast_owner 1162 71 0 1",
+        "cast_owner 1164 71 0 1",
+        "cast_owner 1166 71 0 1",
+        "use_item 1167 0 0",
+        "use_item 1168 0 1",
+        "cast_owner 1170 71 0 1",
+        "cast_owner 1172 71 0 1",
+        "cast_owner 1174 71 0 1",
+        "cast_owner 1176 71 0 1",
+        "cast_owner 1178 71 0 1",
+        "attack_owner 1185 0 1",
+    ]
+    for pt in range(1200, 1980, 75):
+        lines.append(f"move_portal {pt} 0")
+    return "\n".join(lines) + "\n"
+
+
+def _build_greek2_commands() -> str:
+    lines = [
+        "reseed 1 18",
+        # Greek 2 (Thessaly, Difficulty 0, prng_seed=18 -> bit-identical Wine & Native map!):
+        # Cornelius is slot 0 (PE32 owner 1) at [5,41,3]; Aeolus is PE32 owner 0 at [70,50,3].
+        # 1. Equip Ornithopter (84) (115 -> 85 mana) and dynamically collect Mana Sprite(s)
+        #    (19) -> explicit stop + use_item on #1 (85 -> 115) and bank #2 when uncontested.
+        "cast_owner 5 84 0 1",
+        "move_item 15 0 19",
+        "stop 495 0",
+        "use_item 500 0 0",
+        "use_item 506 0 0",
+        "move_item 515 0 19",
+        "move_item 860 0 19",
+        # 2. Pure dynamic move_owner tracking onto Aeolus -> sky-drop Lightning (72) (zero
+        #    self-splash, zero tree/cliff blocking) + stop/use_item + Super Fireball (89)
+        #    + Haste (82, 15 mana -> 2x move & melee speed so Cornelius runs down Aeolus!)
+        #    -> Aeolus dies -> Death Portal E37 -> Victory!
+        "move_owner 1200 0 0",
+        "move_owner 1330 0 0",
+        "move_owner 1425 0 0",
+        "cast_owner 1450 72 0 0",
+        "cast_owner 1460 72 0 0",
+        "cast_owner 1470 72 0 0",
+        "cast_owner 1480 72 0 0",
+        "cast_owner 1490 72 0 0",
+        "stop 1500 0",
+        "use_item 1504 0 0",
+        "use_item 1508 0 1",
+        "move_owner 1514 0 0",
+        "cast_owner 1528 72 0 0",
+        "cast_owner 1538 89 0 0",
+        "cast_owner 1546 82 0 1",
+        "cast_owner 1554 89 0 0",
+        "cast_owner 1560 89 0 0",
+        "cast_owner 1566 89 0 0",
+        "attack_owner 1574 0 0",
+        "attack_owner 1574 -1 0",
+        "attack_owner 1630 0 0",
+        # 3. Backup finish for Wine (Native already exits to Victory @ t=1794):
+        #    ManaSpriteRegenRate=2000 spawns a fresh Mana Sprite (19) at [58,18,6] @ t=2001,
+        #    only 14 tiles north of Cornelius [57,32,6] -> fly up (picked up @ t=2073),
+        #    consume +30 mana, return, finish Aeolus (~t=2210), and fly straight into Portal
+        #    E37 BEFORE Ornithopter fuel expires (~t=2310)!
+        "move_item 2008 0 19",
+        "stop 2085 0",
+        "use_item 2095 0 0",
+        "use_item 2100 0 1",
+        "move_owner 2108 0 0",
+        "cast_owner 2180 89 0 0",
+        "cast_owner 2186 89 0 0",
+        "cast_owner 2192 89 0 0",
+        "attack_owner 2200 0 0",
+    ]
+    for pt in range(1560, 2620, 45):
+        lines.append(f"move_portal {pt} 0")
+    return "\n".join(lines) + "\n"
+
+
 MAP_SPECS: tuple[FullMapMilestoneSpec, ...] = (
     FullMapMilestoneSpec(
         name="celtic1_forest_of_pain",
@@ -214,6 +360,7 @@ MAP_SPECS: tuple[FullMapMilestoneSpec, ...] = (
         boss_name="Tutus_Magus",
         expected_items=(4, 19),
         required_sfx=(1040, 1041),
+        required_world_obj_despawns=(4, 19),
     ),
     FullMapMilestoneSpec(
         name="medieval6_broceliande",
@@ -237,6 +384,76 @@ MAP_SPECS: tuple[FullMapMilestoneSpec, ...] = (
         boss_name="Esclados",
         expected_items=(),
         required_sfx=(1046, 1040, 1041),
+        min_terrain_deltas=10,
+    ),
+    FullMapMilestoneSpec(
+        name="celtic2_plains_of_greenhenge",
+        title="Celtic 2 — The Plains of Greenhenge (Storm Traps + Regus + Camulos Tincal Drop)",
+        realm="Celtic",
+        region_id=2,
+        difficulty=0,
+        seed=18,
+        max_ticks=2200,
+        wine_timeout_s=480,
+        respect_tutorial_dialogue=False,
+        wine_filename="celtic2_wine.json",
+        command_script=_build_celtic2_commands(),
+        required_evts=(1, 2, 3, 25, 28, 38, 39, 40),
+        expected_xp=110,
+        expected_portal_event_id=28,
+        boss_pe32_owner=1,
+        boss_name="Camulos",
+        expected_items=(19, 99),
+        required_sfx=(1040, 1041),
+        required_world_obj_spawns=(99,),
+        required_world_obj_despawns=(19, 99),
+        min_terrain_deltas=1,
+    ),
+    FullMapMilestoneSpec(
+        name="celtic4_fiddlers_green",
+        title="Celtic 4 — Fiddlers Green (Mana Sprite Refill + Syrinx Pipes + Tavern Door + Yeorick)",
+        realm="Celtic",
+        region_id=4,
+        difficulty=0,
+        seed=18,
+        max_ticks=2000,
+        wine_timeout_s=480,
+        respect_tutorial_dialogue=False,
+        wine_filename="celtic4_wine.json",
+        command_script=_build_celtic4_commands(),
+        required_evts=(2, 3, 29, 35, 42, 44),
+        expected_xp=70,
+        expected_portal_event_id=35,
+        boss_pe32_owner=1,
+        boss_name="Yeorick",
+        expected_items=(19, 27),
+        required_sfx=(1040, 1041),
+        required_world_obj_despawns=(19,),
+        min_terrain_deltas=1,
+    ),
+    FullMapMilestoneSpec(
+        name="greek2_thessaly",
+        title="Greek 2 — Thessaly (Ornithopter Flight + Mana Sprites + Aeolus + Death Portal)",
+        realm="Greek",
+        region_id=2,
+        difficulty=0,
+        seed=18,
+        max_ticks=2650,
+        wine_timeout_s=600,
+        respect_tutorial_dialogue=False,
+        wine_filename="greek2_wine.json",
+        command_script=_build_greek2_commands(),
+        required_evts=(1, 2, 3, 37, 42),
+        expected_xp=50,
+        expected_portal_event_id=37,
+        boss_pe32_owner=0,
+        boss_name="Aeolus",
+        expected_items=(19,),
+        required_sfx=(1040, 1041),
+        required_world_obj_despawns=(19,),
+        min_terrain_deltas=8,
+        require_player_airborne=True,
+        player_pe32_owner=1,
     ),
 )
 
@@ -249,19 +466,30 @@ def extract_milestones(trace: dict[str, Any], spec: FullMapMilestoneSpec, *, is_
         if int(e.get("state", 0)) == 2
     })
 
-    # Boss wizard tracking (spawned, min HP, died/exited)
+    # Boss wizard & player flight tracking
     boss_first_tick: int | None = None
     boss_last_tick: int | None = None
     boss_min_hp: int | None = None
     boss_exited = False
+    player_airborne_ticks = 0
     for snap in trace.get("simSnapshots", []):
         t = int(snap.get("tick", 0))
         if is_wine:
             wiz_list = snap.get("wizards", [])
             owner_key = "owner"
+            cr_list = snap.get("creatures", [])
         else:
             wiz_list = [c for c in snap.get("creatures", []) if c.get("isWizard")]
             owner_key = "pe32Owner"
+            cr_list = wiz_list
+        for c in cr_list:
+            if (
+                c.get("isWizard")
+                and int(c.get(owner_key, -1)) == spec.player_pe32_owner
+                and bool(c.get("airborne", False))
+            ):
+                player_airborne_ticks += 1
+                break
         for w in wiz_list:
             if int(w.get(owner_key, -1)) != spec.boss_pe32_owner:
                 continue
@@ -333,12 +561,23 @@ def extract_milestones(trace: dict[str, Any], spec: FullMapMilestoneSpec, *, is_
             int(x) for x in trace.get("observedPlayerItems", []) if int(x) >= 0
         })
 
-    # Sounds
+    # Sounds, world-object loot/pickup deltas, and terrain mutation deltas
     sound_ids = sorted({
         int(s["id"])
         for s in trace.get("sounds", [])
         if "id" in s and int(s["id"]) >= 0
     })
+    world_obj_spawns = sorted({
+        int(d["objectId"])
+        for d in trace.get("worldObjectDeltas", [])
+        if d.get("event") == "spawn" and "objectId" in d
+    })
+    world_obj_despawns = sorted({
+        int(d["objectId"])
+        for d in trace.get("worldObjectDeltas", [])
+        if d.get("event") == "despawn" and "objectId" in d
+    })
+    terrain_delta_count = len(trace.get("terrainDeltas", []))
 
     return {
         "outcome": str(trace.get("outcome", "unknown")),
@@ -360,6 +599,11 @@ def extract_milestones(trace: dict[str, Any], spec: FullMapMilestoneSpec, *, is_
         "portalExited": portal_exited,
         "portalVfxCount": portal_vfx_count,
         "observedItems": items_observed,
+        "worldObjectSpawns": world_obj_spawns,
+        "worldObjectDespawns": world_obj_despawns,
+        "terrainDeltaCount": terrain_delta_count,
+        "playerAirborneTicks": player_airborne_ticks,
+        "playerAirborne": player_airborne_ticks > 0,
         "soundIds": sound_ids,
         "soundEventCount": len(trace.get("sounds", [])),
         "effectEventCount": len(trace.get("effects", [])),
@@ -398,6 +642,28 @@ def evaluate_milestones(
         missing_sfx = sorted(set(spec.required_sfx) - set(m["soundIds"]))
         if missing_sfx:
             failures.append(f"{label}: missing required SFX IDs {missing_sfx}")
+        missing_spawns = sorted(set(spec.required_world_obj_spawns) - set(m.get("worldObjectSpawns", ())))
+        if missing_spawns:
+            failures.append(
+                f"{label}: missing required worldObject spawns {missing_spawns} "
+                f"(spawns={m.get('worldObjectSpawns', [])})"
+            )
+        missing_despawns = sorted(set(spec.required_world_obj_despawns) - set(m.get("worldObjectDespawns", ())))
+        if missing_despawns:
+            failures.append(
+                f"{label}: missing required worldObject despawns {missing_despawns} "
+                f"(despawns={m.get('worldObjectDespawns', [])})"
+            )
+        if spec.min_terrain_deltas > 0 and int(m.get("terrainDeltaCount", 0)) < spec.min_terrain_deltas:
+            failures.append(
+                f"{label}: expected >= {spec.min_terrain_deltas} terrainDeltas, "
+                f"got {m.get('terrainDeltaCount', 0)}"
+            )
+        if spec.require_player_airborne and not bool(m.get("playerAirborne", False)):
+            failures.append(
+                f"{label}: expected player airborne flight (Ornithopter), "
+                f"got playerAirborneTicks={m.get('playerAirborneTicks', 0)}"
+            )
 
     check_side("native", native_m)
 
@@ -437,6 +703,10 @@ def evaluate_milestones(
         n_req_sfx = sorted(set(native_m["soundIds"]) & set(spec.required_sfx))
         if w_req_sfx != n_req_sfx:
             failures.append(f"key SFX mismatch: wine={w_req_sfx} native={n_req_sfx}")
+        if spec.require_player_airborne and bool(native_m.get("playerAirborne")) != bool(wine_m.get("playerAirborne")):
+            failures.append(
+                f"playerAirborne mismatch: wine={wine_m.get('playerAirborne')} native={native_m.get('playerAirborne')}"
+            )
 
     return {
         "map": spec.name,
@@ -474,6 +744,15 @@ def print_summary(results: list[dict[str, Any]]) -> None:
                 f"Native(open={n['portalOpened']}@{n['portalOpenedTick']}, exit={n['portalExited']})"
             )
             print(f"  Items:    Wine={w['observedItems']} | Native={n['observedItems']}")
+            print(
+                f"  WorldObj: Wine(sp={w.get('worldObjectSpawns', [])}, dsp={w.get('worldObjectDespawns', [])}) | "
+                f"Native(sp={n.get('worldObjectSpawns', [])}, dsp={n.get('worldObjectDespawns', [])})"
+            )
+            print(
+                f"  Terrain:  Wine={w.get('terrainDeltaCount', 0)} deltas | "
+                f"Native={n.get('terrainDeltaCount', 0)} deltas | "
+                f"Airborne(W={w.get('playerAirborneTicks', 0)}t, N={n.get('playerAirborneTicks', 0)}t)"
+            )
             ed = r["evtDiff"]
             print(
                 f"  EVTs:     Wine={w['completedEvtCount']} | Native={n['completedEvtCount']} | "
@@ -492,6 +771,10 @@ def print_summary(results: list[dict[str, Any]]) -> None:
             print(f"  Boss:     {n['bossName']} dead/exit={n['bossDeadOrExited']} (minHp={n['bossMinHp']})")
             print(f"  Portal:   open={n['portalOpened']}@{n['portalOpenedTick']}, exit={n['portalExited']}")
             print(f"  Items:    {n['observedItems']}")
+            print(
+                f"  WorldObj: spawns={n.get('worldObjectSpawns', [])} despawns={n.get('worldObjectDespawns', [])} | "
+                f"Terrain={n.get('terrainDeltaCount', 0)} deltas | Airborne={n.get('playerAirborneTicks', 0)}t"
+            )
             print(f"  EVTs:     {n['completedEvtCount']} completed")
         for warn in r["warnings"]:
             print(f"  WARN: {warn}")
@@ -527,6 +810,7 @@ def main(argv: list[str] | None = None) -> int:
                     realm=spec.realm,
                     region_id=spec.region_id,
                     difficulty=spec.difficulty,
+                    prng_seed=spec.seed,
                     stop_tick=spec.max_ticks,
                     timeout_s=spec.wine_timeout_s,
                     auto_dismiss_dialogue=True,

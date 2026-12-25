@@ -391,7 +391,9 @@ const std::array<TerrainEditFn, kHandlerKindCount> &terrainEditTable();
 const std::array<BombardmentTriggerFn, kHandlerKindCount> &bombardmentTriggerTable();
 const std::array<LightningTickFn, kHandlerKindCount> &lightningTickTable();
 
-void configureLightningEffect(const Pe32SpellDescriptor &desc,
+void configureLightningEffect(const cs::Continuation &c,
+                              const Profile &profile,
+                              const Pe32SpellDescriptor &desc,
                               const cs::NativeWizardSpell &sp,
                               cs::NativeExtendedEffect &ex);
 void configureBombardmentEffect(const Pe32SpellDescriptor &desc,

@@ -392,8 +392,13 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
                                                   cr.width > 1u);
         return t;
       };
+      // Exact Chaos.exe 0x00488501: SPELL_34 (Meteor Shower, ET 35) allows
+      // creator self-collision, whereas Storm Lightning (0x0048a270) skips casterSlot.
       const int casterSlot =
-          ex.source < c.world.creatures.size() ? int(ex.source) : -1;
+          (desc.kind != Pe32SpellHandlerKind::meteorShower &&
+           ex.source < c.world.creatures.size())
+              ? int(ex.source)
+              : -1;
       const auto sky = game::pe32TraceSkyDropImpact(
           targetSub, casterSlot, dims.x, dims.y, dims.z, getSkyCell,
           isSkyVoxelSolid, lookupSkyCreature);

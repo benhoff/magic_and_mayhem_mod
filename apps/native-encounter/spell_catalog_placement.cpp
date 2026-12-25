@@ -17,13 +17,93 @@
 
 namespace mnm::encounter::spell_detail {
 
-void configureLightningEffect(const Pe32SpellDescriptor &desc,
+void configureLightningEffect(const cs::Continuation &c,
+                              const Profile &profile,
+                              const Pe32SpellDescriptor &desc,
                               const cs::NativeWizardSpell &sp,
                               cs::NativeExtendedEffect &ex) {
   ex.kind = cs::NativeExtendedEffectKind::lightning;
   if (desc.kind == Pe32SpellHandlerKind::lightning) {
-    // Chaos.exe SPELL_72 Lightning descends for 6 ticks before striking on t+6
-    // and morphing into SPELL_58 Fire (0x0048dc89..0x0048dd6a).
+    // Chaos.exe SPELL_72 Lightning (EffectType 0x15, 0x00494221 -> 0x0048a270):
+    // traces straight down from mapDepth*16 - 1 through 8x8x4 terrain voxels and
+    // 27-neighbor 3D creature hitboxes before descending for 6 ticks and striking
+    // on t+6 (0x0048dc89..0x0048dd6a). Roofs/ceilings block the bolt above indoor
+    // targets and receive the impact + fire morph instead of the sheltered target.
+    const auto dims = c.world.dimensions;
+    if (dims.x > 0 && dims.y > 0 && dims.z > 0 && !c.native.cells.empty()) {
+      game::Pe32IntVec3 targetSub{
+          wrapCoord(ex.aim.x, dims.x) * 32 + 16,
+          wrapCoord(ex.aim.y, dims.y) * 32 + 16,
+          std::clamp(ex.aim.z, 0, dims.z - 1) * 16};
+      if (ex.target < c.world.creatures.size() && living(c.world.creatures.at(ex.target))) {
+        const auto &tgt = c.world.creatures.at(ex.target);
+        const int aimXY = tgt.aimXY > 0 ? tgt.aimXY : int(tgt.width) * 16;
+        targetSub.x = wrapCoord(tgt.finePosition.x + aimXY, dims.x * 32);
+        targetSub.y = wrapCoord(tgt.finePosition.y + aimXY, dims.y * 32);
+        targetSub.z = std::clamp(tgt.finePosition.z, 0, dims.z * 16 - 1);
+      }
+      auto getSkyCell = [&](std::int32_t tx, std::int32_t ty,
+                            std::int32_t tz) -> game::Pe32SkyDropCellInfo {
+        game::Pe32SkyDropCellInfo info{};
+        const std::size_t idx =
+            (std::size_t(tz) * std::size_t(dims.y) + std::size_t(ty)) *
+                std::size_t(dims.x) +
+            std::size_t(tx);
+        if (idx < c.native.cells.size()) {
+          const auto &cell = c.native.cells[idx];
+          info.tileId = cell.kind;
+          if (cell.occupant != 0xffffu && cell.occupant > 0u)
+            info.occupant = std::uint16_t(cell.occupant - 1u);
+        }
+        return info;
+      };
+      auto isSkyVoxelSolid = [&](std::uint16_t tileId, std::int32_t vx,
+                                 std::int32_t vy, std::int32_t vz) -> bool {
+        if (tileId == 0u || tileId >= profile.native.terrain.size())
+          return false;
+        game::Pe32VoxelMask32 mask{};
+        for (std::size_t bi = 0u; bi < 32u; ++bi) {
+          mask[bi] = std::to_integer<std::uint8_t>(
+              profile.native.terrain[tileId].unknown_00[bi]);
+        }
+        return game::pe32IsTerrainVoxelSolid(mask, vx, vy, vz);
+      };
+      auto lookupSkyCreature =
+          [&](std::int32_t slot) -> std::optional<game::Pe32ProjectileTarget> {
+        if (slot < 0 || std::size_t(slot) >= c.world.creatures.size())
+          return std::nullopt;
+        const auto &cr = c.world.creatures[std::size_t(slot)];
+        if (!living(cr))
+          return std::nullopt;
+        game::Pe32ProjectileTarget t{};
+        t.creatureId = slot;
+        t.speciesId = int(cr.ai.type);
+        t.subPos = {cr.finePosition.x, cr.finePosition.y, cr.finePosition.z};
+        t.hitbox = game::Pe32CreatureHitbox::init(int(std::max(1u, cr.height)),
+                                                  cr.width > 1u);
+        return t;
+      };
+      const int casterSlot =
+          ex.source < c.world.creatures.size() ? int(ex.source) : -1;
+      const auto sky = game::pe32TraceSkyDropImpact(
+          targetSub, casterSlot, dims.x, dims.y, dims.z, getSkyCell,
+          isSkyVoxelSolid, lookupSkyCreature);
+      if (sky.valid) {
+        const m::Cell impactCell{
+            wrapCoord(targetSub.x >> 5, dims.x),
+            wrapCoord(targetSub.y >> 5, dims.y),
+            std::clamp(sky.impactFineZ >> 4, 0, dims.z - 1)};
+        if (sky.hitCreatureSlot >= 0 &&
+            std::size_t(sky.hitCreatureSlot) < c.world.creatures.size()) {
+          ex.target = unsigned(sky.hitCreatureSlot);
+          ex.aim = impactCell;
+        } else if (sky.hitTerrainVoxel) {
+          // Blocked by roof/ceiling/terrain above the target: divert strike to terrain.
+          ex.target = UINT32_MAX;
+          ex.aim = impactCell;
+        }
+      }
+    }
     ex.remainingTicks = 7u;
     ex.pulseInterval = desc.pulseInterval;
     ex.hopsRemaining = 1u;

@@ -139,11 +139,10 @@ void applyDeploymentStatusesAndDirectives(
         }
       }
     } else if (equip == game::simulation::Pe32EvtEquipment::Wings) {
-      if (actor.ai.type < profile.native.types.size() &&
-          profile.native.types[actor.ai.type].scalar.type_d8[24] != 0) {
-        actor.flag104 = 1u;
-      }
-      actor.protection8c9 = kScriptEquipDuration;
+      // Exact Chaos.exe 0x0051ff00 mode 3 (Ornithopter / WINGS): grant flight (+0x104=1),
+      // equip mode (+0x7cd=3), and flight fuel (+0x809).
+      actor.flag104 = 1u;
+      actor.animationKind = 3u;
       if (chosenSlot < c.maintenance.size()) {
         c.maintenance[chosenSlot].flight110 = 0u;
         c.maintenance[chosenSlot].flight809 = kScriptEquipDuration;

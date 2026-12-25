@@ -139,6 +139,10 @@ void applyDisenchantImpl(cs::Continuation &c, const Profile &profile,
       a.flag104 = 0;
       stripped = true;
     }
+    if (a.animationKind == 3u) {
+      a.animationKind = 0u;
+      stripped = true;
+    }
     // Banish Illusions (creatures with finite lifespan).
     if (maint.lifespan > 0 && !m::isWizardKind(a.ai.kind)) {
       maint.lifespan = 0;
@@ -1164,11 +1168,16 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
       increment(s.impacts);
     }
     notifySpellAttackRetaliation(c, tgt, ex.source);
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::actionAudio,
+            game::kPe32SoundBlastExplode, ex.source, 0u, ex.aim});
     return false;
   }
-  // Exact Chaos.exe 0x0048ed40..0x0048ee31: spell 0x22 (Meteor) explicitly skips 0x004eb040
-  // terrain blast on ground impact, only destroying a totem pillar [0x14d..0x16e] via
-  // 0x00490260 (Totem::Destroy) which clears the entire pillar stack and deactivates the totem.
+  // Exact Chaos.exe 0x0048ed40..0x0048ee31 + ET 36 (0x004958f8): spell 0x22 (Meteor)
+  // explicitly skips 0x004eb040 terrain blast on ground impact, only destroying a totem
+  // pillar [0x14d..0x16e] via 0x00490260 (Totem::Destroy), and plays ET 36 sound 0x3f5
+  // (1013) unless landing on water (TileDef+0xb0 & 1 -> ET 37 splash).
+  bool hitWater = false;
   const auto dims = c.world.dimensions;
   if (ex.aim.x >= 0 && ex.aim.x < dims.x && ex.aim.y >= 0 &&
       ex.aim.y < dims.y && ex.aim.z >= 0 && ex.aim.z < dims.z) {
@@ -1178,6 +1187,10 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
         std::size_t(ex.aim.x);
     if (idx < c.native.cells.size()) {
       const std::uint16_t k = c.native.cells[idx].kind;
+      if (k != 0u && k < profile.native.terrain.size() &&
+          (profile.native.terrain[k].flags_b0 & 1u) != 0u) {
+        hitWater = true;
+      }
       if (k >= 0x14du && k <= 0x16eu) {
         bool destroyedTotem = false;
         for (auto &ef : s.effects) {
@@ -1241,6 +1254,11 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
         }
       }
     }
+  }
+  if (!hitWater) {
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::actionAudio,
+            game::kPe32SoundBlastExplode, ex.source, 0u, ex.aim});
   }
   return false;
 }

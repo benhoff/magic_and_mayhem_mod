@@ -6001,6 +6001,203 @@ int main(int argc, char **argv) try {
       require(saw1040 && saw1041,
               "Death Portal entry must emit authentic Chaos.exe SFX 1040 (0x410) and 1041 (0x411)");
     }
+    // 4) Exact Chaos.exe ET 35/36 (0x0049813e / 0x004958f8) + ApplySpellDamage (0x0048ed40):
+    //    Meteor Shower (34) must emit explosion SFX 1013 (0x3f5) on land impact and must NOT
+    //    destroy regular terrain/hedges (e.g. Medieval 7 "M102 Check For Destroyed").
+    {
+      InstalledMissionLoadOptions m7Opts;
+      m7Opts.realm = "Medieval";
+      m7Opts.regionId = 7;
+      m7Opts.difficulty = 0;
+      m7Opts.seed = 18u;
+      m7Opts.regionSeed = 18u;
+      m7Opts.autoCompleteDialogue = true;
+      m7Opts.startEnemyWizardDormant = true;
+      m7Opts.stitchFullRegion = true;
+      auto loadedM7 = loadInstalledCampaignMission(installRoot, m7Opts);
+      if (loadedM7.profile.initial.native.wizards &&
+          !loadedM7.profile.initial.native.wizards->controllers.empty()) {
+        loadedM7.profile.initial.native.wizards->controllers[0].learned[34u] = true;
+      }
+      auto m7 = loadedM7.start(18u);
+      const auto dims = m7.continuation().world.dimensions;
+      const auto p0 = m7.continuation().world.creatures[0].ai.position;
+      // Pick a nearby destructible non-water cell (or snapshot all cells in radius 4 around aim).
+      const mnm::command_session::model::Cell aim{
+          std::clamp(p0.x + 3, 2, std::max(2, dims.x - 3)),
+          std::clamp(p0.y, 2, std::max(2, dims.y - 3)),
+          p0.z};
+      std::vector<std::pair<std::size_t, std::uint16_t>> baseline;
+      for (int z = 0; z < dims.z; ++z) {
+        for (int dy = -4; dy <= 4; ++dy) {
+          for (int dx = -4; dx <= 4; ++dx) {
+            const int x = aim.x + dx;
+            const int y = aim.y + dy;
+            if (x < 0 || x >= dims.x || y < 0 || y >= dims.y)
+              continue;
+            const std::size_t idx =
+                (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) * std::size_t(dims.x) +
+                std::size_t(x);
+            if (idx < m7.continuation().native.cells.size()) {
+              const auto kind = m7.continuation().native.cells[idx].kind;
+              if (kind != 0u && kind < m7.profile().native.terrain.size())
+                baseline.emplace_back(idx, kind);
+            }
+          }
+        }
+      }
+      (void)drainSimulationCues(m7.continuation());
+      mnm::game::CreatureIntent cast34;
+      cast34.actor = {0u, m7.continuation().generations[0]};
+      cast34.kind = mnm::game::CreatureOrderKind::cast;
+      cast34.spell = 34u;
+      cast34.position = {aim.x, aim.y, aim.z};
+      m7.command(cast34);
+      bool sawExplode1013 = false;
+      for (int t = 0; t < 80; ++t) {
+        (void)m7.step();
+        for (const auto &cue : drainSimulationCues(m7.continuation())) {
+          if (cue.kind == SimulationCueKind::actionAudio && cue.spellOrCueId == 1013u)
+            sawExplode1013 = true;
+        }
+      }
+      require(sawExplode1013,
+              "Meteor Shower (34) land impact must emit authentic Chaos.exe ET 36 SFX 1013 (0x3f5)");
+      for (const auto &[idx, oldKind] : baseline) {
+        (void)oldKind;
+        const auto &cell = m7.continuation().native.cells[idx];
+        require(cell.kind != 0u && (cell.flags & 0x10u) == 0u,
+                "Meteor Shower (34) must NOT destroy or ignite regular terrain/hedges (Chaos.exe 0x00498146)");
+      }
+    }
+    // 5) Exact Chaos.exe 0x0051ff00 (Creature::EquipWizardMode mode 3 Ornithopter):
+    //    Casting Ornithopter (84) on Cornelius on Greek 1 must unconditionally set flag104=1,
+    //    animationKind=3, flight809>0 (without spurious fire immunity protection8c9) and let
+    //    Cornelius actually fly airborne over cliffs.
+    {
+      InstalledMissionLoadOptions g1Opts;
+      g1Opts.realm = "Greek";
+      g1Opts.regionId = 1;
+      g1Opts.difficulty = 1;
+      g1Opts.seed = 18u;
+      g1Opts.regionSeed = 18u;
+      g1Opts.autoCompleteDialogue = true;
+      g1Opts.startEnemyWizardDormant = true;
+      g1Opts.stitchFullRegion = true;
+      auto loadedG1 = loadInstalledCampaignMission(installRoot, g1Opts);
+      if (loadedG1.profile.initial.native.wizards &&
+          !loadedG1.profile.initial.native.wizards->controllers.empty()) {
+        loadedG1.profile.initial.native.wizards->controllers[0].learned[84u] = true;
+      }
+      auto g1 = loadedG1.start(18u);
+      for (int t = 0; t < 4; ++t)
+        (void)g1.step();
+      CreatureIntent cast84;
+      cast84.actor = Handle{0u, g1.continuation().generations.at(0)};
+      cast84.kind = CreatureOrderKind::cast;
+      cast84.spell = 84u;
+      cast84.target = Handle{0u, g1.continuation().generations.at(0)};
+      g1.command(cast84);
+      for (int t = 0; t < 15; ++t)
+        (void)g1.step();
+      const auto &c0 = g1.continuation().world.creatures.at(0);
+      require(c0.flag104 == 1u && c0.animationKind == 3u &&
+                  g1.continuation().maintenance.at(0).flight809 > 0u &&
+                  c0.protection8c9 == 0u,
+              "Ornithopter (84) on Greek 1 wizard must set flag104=1, animationKind=3, flight809>0");
+      CreatureIntent flyOrder;
+      flyOrder.actor = Handle{0u, g1.continuation().generations.at(0)};
+      flyOrder.kind = CreatureOrderKind::move;
+      flyOrder.position = Point{15, 15, 7};
+      g1.command(flyOrder);
+      bool becameAirborne = false;
+      for (int t = 0; t < 120; ++t) {
+        (void)g1.step();
+        if (g1.continuation().world.creatures.at(0).ai.flying != 0u) {
+          becameAirborne = true;
+          break;
+        }
+      }
+      require(becameAirborne,
+              "Ornithopter (84) equipped wizard must become airborne when flying over cliffs");
+    }
+    // 6) Exact Chaos.exe 0x00494221 -> 0x0048a270 (EffectType 0x15 SPELL_72 Lightning sky-drop):
+    //    Casting Lightning (72) on an indoor target sheltered under a solid roof (Yeorick inside
+    //    the Celtic 4 Tavern at z=5 under roof z=13) must strike the roof and deal 0 damage to
+    //    the indoor target.
+    {
+      InstalledMissionLoadOptions c4Opts;
+      c4Opts.realm = "Celtic";
+      c4Opts.regionId = 4;
+      c4Opts.difficulty = 0;
+      c4Opts.seed = 18u;
+      c4Opts.regionSeed = 18u;
+      c4Opts.autoCompleteDialogue = true;
+      c4Opts.startEnemyWizardDormant = true;
+      c4Opts.stitchFullRegion = true;
+      auto loadedC4 = loadInstalledCampaignMission(installRoot, c4Opts);
+      if (loadedC4.profile.initial.native.wizards &&
+          !loadedC4.profile.initial.native.wizards->controllers.empty()) {
+        loadedC4.profile.initial.native.wizards->controllers[0].learned[72u] = true;
+      }
+      auto c4 = loadedC4.start(18u);
+      // Step until Yeorick deploys inside the Tavern (EVENT_10 at tick ~240), then relocate
+      // Cornelius outside the Tavern entrance and verify Lightning (72) is blocked by the roof.
+      unsigned yeoSlot = UINT32_MAX;
+      for (int t = 0; t < 280 && yeoSlot == UINT32_MAX; ++t) {
+        (void)c4.step();
+        for (const auto &cr : c4.continuation().world.creatures) {
+          if (cr.ai.active && cr.ai.health > 0u &&
+              mnm::command_session::model::isWizardKind(cr.ai.kind) && cr.ai.slot != 0u) {
+            yeoSlot = cr.ai.slot;
+            break;
+          }
+        }
+      }
+      require(yeoSlot != UINT32_MAX, "Celtic 4 must deploy Yeorick indoors");
+      const auto yeoPos = c4.continuation().world.creatures.at(yeoSlot).ai.position;
+      const auto dims = c4.continuation().world.dimensions;
+      const Point castStand{yeoPos.x, std::clamp(yeoPos.y + 3, 2, std::max(2, dims.y - 3)), yeoPos.z};
+      require(c4.relocateActor("Cornelius", castStand),
+              "failed to relocate Cornelius outside Celtic 4 Tavern");
+      bool hasSolidRoofAbove = false;
+      for (int z = yeoPos.z + 3; z < dims.z; ++z) {
+        const std::size_t idx =
+            (std::size_t(z) * std::size_t(dims.y) + std::size_t(yeoPos.y)) * std::size_t(dims.x) +
+            std::size_t(yeoPos.x);
+        if (idx < c4.continuation().native.cells.size() &&
+            c4.continuation().native.cells[idx].kind != 0u) {
+          hasSolidRoofAbove = true;
+          break;
+        }
+      }
+      require(hasSolidRoofAbove, "Yeorick must be sheltered under the Celtic 4 Tavern roof");
+      const unsigned yeoHpBefore = c4.continuation().world.creatures.at(yeoSlot).ai.health;
+      CreatureIntent cast72;
+      cast72.actor = Handle{0u, c4.continuation().generations.at(0)};
+      cast72.kind = CreatureOrderKind::cast;
+      cast72.spell = 72u;
+      cast72.target = Handle{yeoSlot, c4.continuation().generations.at(yeoSlot)};
+      c4.command(cast72);
+      for (int t = 0; t < 15; ++t)
+        (void)c4.step();
+      require(c4.continuation().world.creatures.at(yeoSlot).ai.health == yeoHpBefore,
+              "Direct Lightning (72) must be blocked by Tavern roof above indoor Yeorick");
+      // Verify the roof tile above Yeorick (z > yeoPos.z + 2) received the fire hazard flag 0x10.
+      bool roofStruck = false;
+      for (int z = yeoPos.z + 3; z < dims.z; ++z) {
+        const std::size_t idx =
+            (std::size_t(z) * std::size_t(dims.y) + std::size_t(yeoPos.y)) * std::size_t(dims.x) +
+            std::size_t(yeoPos.x);
+        if (idx < c4.continuation().native.cells.size() &&
+            (c4.continuation().native.cells[idx].flags & 0x10u) != 0u) {
+          roofStruck = true;
+          break;
+        }
+      }
+      require(roofStruck,
+              "Direct Lightning (72) blocked by Tavern roof must strike/ignite the roof layer above Yeorick");
+    }
   }
   testAll37All4DifficultySweepFixes(installRoot);
   std::cout << "native-campaign-mission-test: all checks passed\n";

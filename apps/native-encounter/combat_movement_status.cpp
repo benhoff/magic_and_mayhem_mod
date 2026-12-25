@@ -715,6 +715,8 @@ void Combat::forceOrnithopterLanding(m::AutonomousCreature &a) {
     a.flag104 = 0u;
     mt.flight809 = 0u;
     a.protection8c9 = 0u;
+    if (a.animationKind == 3u)
+      a.animationKind = 0u;
     if (a.mode == 3u) {
       a.mode = 0u;
       a.form = 0u;

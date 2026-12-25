@@ -280,7 +280,7 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
   }
 
   if (cat == cs::NativeSpellCategory::lightning) {
-    configureLightningEffect(desc, sp, ex);
+    configureLightningEffect(c, profile, desc, sp, ex);
     e.extended = std::move(ex);
     applySpellAlignmentBalance(s, source, spell);
     return;
@@ -515,7 +515,7 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
   }
 
   if (cat == cs::NativeSpellCategory::lightning) {
-    configureLightningEffect(desc, sp, ex);
+    configureLightningEffect(c, profile, desc, sp, ex);
     e.extended = std::move(ex);
     return true;
   }

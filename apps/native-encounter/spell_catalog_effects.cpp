@@ -127,6 +127,31 @@ bool handleWizardEquip(TargetedApplyContext &ctx) {
       addWizardMana(ctx.s, ctx.ex.source, eq.manaRefundFp8);
     return false;
   }
+  // Exact Chaos.exe 0x0051ff37..0x00520010: tearing down prior Ornithopter (mode 3)
+  // clears flight capability (+0x104=0) and fuel (+0x809=0), and drops if airborne.
+  if (reqMode != game::Pe32WizardEquipMode::ornithopter &&
+      (ctx.target.animationKind == 3u || ctx.maint.flight809 > 0u)) {
+    const bool nativeFlyer =
+        ctx.target.ai.type < ctx.profile.native.types.size() &&
+        ctx.profile.native.types[ctx.target.ai.type].canFly;
+    if (!nativeFlyer)
+      ctx.target.flag104 = 0u;
+    ctx.maint.flight809 = 0u;
+    if (ctx.target.ai.flying != 0u && ctx.s.economy.originalRules) {
+      if (ctx.target.ai.type == 27u) {
+        ctx.commands.reset(ctx.target);
+      } else {
+        ctx.c.movement.at(ctx.target.ai.slot).landingKind =
+            unsigned(std::max(0, ctx.target.ai.position.z));
+        ctx.target.ai.marker = 0u;
+        ctx.target.blockDE3 = 0u;
+        ctx.exec.block962 = 0u;
+        ctx.exec.block963 = 0u;
+        ctx.target.ai.readiness = 0u;
+        ctx.commands.transition(ctx.target, 16u);
+      }
+    }
+  }
   switch (reqMode) {
   case game::Pe32WizardEquipMode::excalibur: {
     const unsigned baseCombat = m::isWizardKind(ctx.target.ai.kind)
@@ -135,6 +160,7 @@ bool handleWizardEquip(TargetedApplyContext &ctx) {
     const int bonus = ctx.meta.damage > 0 ? ctx.meta.damage : ctx.desc.defaultDamage;
     ctx.exec.valueScale8ed = baseCombat + unsigned(std::max(1, bonus));
     ctx.maint.status821 = ctx.dur;
+    ctx.target.animationKind = 1u;
     break;
   }
   case game::Pe32WizardEquipMode::scythianBow:
@@ -146,15 +172,19 @@ bool handleWizardEquip(TargetedApplyContext &ctx) {
     ctx.maint.status8c5 = std::max(ctx.desc.defaultDuration, ctx.dur);
     ctx.exec.rangedDeadline =
         ctx.s.economy.originalRules ? (ctx.c.native.tick + 1u) : 0u;
+    ctx.target.animationKind = 2u;
     // Exact Chaos.exe ET 52 (Scythian Bow hovering turret): keep the effect slot
     // occupied for the duration of the equip so later casts follow exact slot reuse order.
     if (ctx.s.economy.originalRules)
       ctx.ex.remainingTicks = std::max(ctx.ex.remainingTicks, ctx.maint.status8c5);
     break;
   case game::Pe32WizardEquipMode::ornithopter:
-    if (ctx.profile.native.types.at(ctx.target.ai.type).scalar.type_d8[24] != 0)
-      ctx.target.flag104 = 1;
-    ctx.target.protection8c9 = ctx.dur;
+    // Exact Chaos.exe 0x00520067..0x005200d6 (Creature::EquipWizardMode mode 3):
+    // unconditionally grant flight capability (+0x104 = 1), set equip mode
+    // (+0x7cd = 3), and initialize Ornithopter flight fuel (+0x809 = SPELL[84].Duration).
+    // Does NOT grant fire immunity (+0x8c9).
+    ctx.target.flag104 = 1u;
+    ctx.target.animationKind = 3u;
     ctx.maint.flight110 = 0;
     ctx.maint.flight809 = ctx.dur;
     break;

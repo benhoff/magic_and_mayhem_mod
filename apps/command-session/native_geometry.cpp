@@ -361,15 +361,16 @@ reconstruction::NeighborHelpers NativeCreatureGeometry::neighbors(const model::A
   const auto routeCostFactor=t.routeCostFactor;
   const bool routeFlagPenalty=t.routeFlagPenalty!=0;
   reconstruction::CreatureScalarState scalarState{};
-  scalarState.type_3c=t.scalar.type_3c;
+  scalarState.type_3c=t.canFly?t.scalar.type_3c:0;
   scalarState.type_10=t.scalar.type_10;
   scalarState.type_d8=t.scalar.type_d8;
   scalarState.object_778=state_.maintenance.at(a.ai.slot).status778;
   scalarState.object_77c=state_.maintenance.at(a.ai.slot).status77c;
   scalarState.default_scalar=profile_.defaultScalar;
   scalarState.slope_global=t.scalar.slope_global;
-  // Levitated ground creatures/wizards have empty flight sample banks [24..47];
-  // fall back to their ground banks [0..23] so airborne pathfinding stays positive.
+  // Exact Chaos.exe 0x00505857..0x00505865: non-flyers (!canFly => type_3c == 0)
+  // flying via Ornithopter or Levitate use default_scalar (SPELL_84.Data1 = 400).
+  // Only fall back to copying ground banks when default_scalar is unset in a synthetic test.
   if (a.flag104 != 0 || a.ai.flying != 0 || state_.maintenance.at(a.ai.slot).status819 > 0) {
     bool hasFlightSamples = false;
     for (unsigned idx = 24u; idx < 48u; ++idx) {
@@ -378,7 +379,8 @@ reconstruction::NeighborHelpers NativeCreatureGeometry::neighbors(const model::A
         break;
       }
     }
-    if (!hasFlightSamples) {
+    if (!hasFlightSamples && scalarState.default_scalar == 0u) {
+      scalarState.type_3c = t.scalar.type_3c;
       for (unsigned idx = 0u; idx < 24u; ++idx)
         scalarState.type_d8[24u + idx] = scalarState.type_d8[idx];
     }

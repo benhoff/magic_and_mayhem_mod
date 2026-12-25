@@ -1141,16 +1141,34 @@ static int find_open_portal_cell(uint32_t *x_out, uint32_t *y_out, uint32_t *z_o
   uint32_t limit = (ehi < ecap) ? ehi : ecap;
   if (limit > 512u)
     limit = 512u;
+  int have_fallback = 0;
+  uint32_t fx = 0u, fy = 0u, fz = 0u;
   for (uint32_t s = 0u; s < limit; ++s) {
     uint32_t ep = ebase + s * 0x22eu;
     if (read_u32_safe(ep + 4u) == 0u)
       continue;
-    if (is_portal_effect_type(read_u32_safe(ep + 0x28u))) {
+    uint32_t etype = read_u32_safe(ep + 0x28u);
+    if (!is_portal_effect_type(etype))
+      continue;
+    /* Prefer ground portal body (62/65) over elevated halo/ring (78, z+3). */
+    if (etype == 62u || etype == 65u) {
       *x_out = read_u32_safe(ep + 0x08u) & 0xffu;
       *y_out = read_u32_safe(ep + 0x0cu) & 0xffu;
       *z_out = read_u32_safe(ep + 0x10u) & 0xffu;
       return 1;
     }
+    if (!have_fallback) {
+      fx = read_u32_safe(ep + 0x08u) & 0xffu;
+      fy = read_u32_safe(ep + 0x0cu) & 0xffu;
+      fz = read_u32_safe(ep + 0x10u) & 0xffu;
+      have_fallback = 1;
+    }
+  }
+  if (have_fallback) {
+    *x_out = fx;
+    *y_out = fy;
+    *z_out = fz;
+    return 1;
   }
   return 0;
 }

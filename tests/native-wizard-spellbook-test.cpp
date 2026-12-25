@@ -383,11 +383,13 @@ int main(int argc, char **argv) try {
     profile.initial.native.wizards->admission.resource[1] = 0;
     auto live = encounter::createLive(profile, 31);
 
-    // Cast all ally buffs on slot 2 (Hero) and wizard 0:
-    // Iron Skin (74), Haste (82), Excalibur (83), Scythian Bow (78), Ornithopter (84), Invisibility (85)
-    for (unsigned buff : {74u, 82u, 83u, 78u, 84u})
+    // Cast ally buffs on slot 2 (Hero) and wizard 0:
+    // Iron Skin (74), Haste (82), Excalibur (83), Scythian Bow (78), Invisibility (85),
+    // and Ornithopter (84) on wizard 0 (Chaos.exe 0x0051ff00 mutually-exclusive wizard equips).
+    for (unsigned buff : {74u, 82u, 83u, 78u})
       live.command(makeActorCast(live, 0, buff, 2));
     live.command(makeActorCast(live, 0, 85, 0)); // Invisibility on wizard 0
+    live.command(makeActorCast(live, 0, 84, 0)); // Ornithopter on wizard 0
     for (int t = 0; t < 4; ++t)
       live.step();
     stepUntilCastDeliveriesLand(live);
@@ -399,8 +401,11 @@ int main(int argc, char **argv) try {
               "Excalibur boost not active");
       require(c.world.creatures[2].rangedDistance > 0 && c.maintenance[2].status8c5 > 0,
               "Scythian Bow rangedDistance not active");
-      require(c.world.creatures[2].protection8c9 > 0 && c.maintenance[2].flight809 > 0,
-              "Ornithopter protection8c9/flight809 not active");
+      require(c.world.creatures[0].flag104 == 1u &&
+                  c.world.creatures[0].animationKind == 3u &&
+                  c.maintenance[0].flight809 > 0 &&
+                  c.world.creatures[0].protection8c9 == 0u,
+              "Ornithopter flag104/animationKind/flight809 not active (or spurious fire immunity set)");
       require(c.world.creatures[0].specialVision > 0, "Invisibility specialVision not active");
     }
 
@@ -441,6 +446,11 @@ int main(int argc, char **argv) try {
     // Cast debuffs on enemy slot 4 (Troll) and slot 5 (Faun):
     // Gorgon Stare (46: Effect 0x43 -> Creature::Stun mode=1) on slot 4,
     // Levitate (80) then Earthbind (44: Effect 0x4a -> Creature::Earthbind grounding) on slot 5.
+    // Keep slot 5 (Faun) alive while flying Ornithopter+Excalibur ally slot 2 skirmishes nearby.
+    live.mutate([](command_session::Continuation &c) {
+      if (c.world.creatures[5].ai.health > 0u)
+        c.world.creatures[5].ai.health = std::max(c.world.creatures[5].ai.health, 500u);
+    });
     ensureWizardReady(live, 0);
     live.command(makeActorCast(live, 0, 80, 5));
     for (int t = 0; t < 3; ++t)
@@ -494,14 +504,17 @@ int main(int argc, char **argv) try {
     live.mutate([](auto &c) { c.native.wizards->economy.originalRules = false; });
     live.command(makeGroundCast(live, 0, 52, live.continuation().world.creatures[0].ai.position));
     live.mutate([](auto &c) { c.native.wizards->economy.originalRules = true; });
+    auto allyInRange = [&](unsigned slot) {
+      const auto &cr = live.continuation().world.creatures[slot];
+      const int maxDist = live.continuation().native.wizards->spells.at(86).range * 2 - 2;
+      return cr.ai.active && cr.ai.health > 0 &&
+             command_session::model::creatureDistance(
+                 live.continuation().world.creatures[0].ai.position,
+                 cr.ai.position,
+                 live.continuation().world.dimensions) <= maxDist;
+    };
     const unsigned illusionTarget =
-        (live.continuation().world.creatures[2].ai.active &&
-         live.continuation().world.creatures[2].ai.health > 0)
-            ? 2u
-            : (live.continuation().world.creatures[3].ai.active &&
-               live.continuation().world.creatures[3].ai.health > 0)
-                  ? 3u
-                  : 0u;
+        allyInRange(2u) ? 2u : (allyInRange(3u) ? 3u : 0u);
     live.command(makeActorCast(live, 0, 86, illusionTarget)); // Illusion clone of living ally
     if (illusionTarget != 0u) {
       require(hasCastDeliveryInFlight(live, 86u, 7u),
@@ -523,11 +536,16 @@ int main(int argc, char **argv) try {
     // Pestilence (65), Tornado (75), Magic Mist (77), Totem of Life (69), Guardian (70)
     const auto enemyPos = live.continuation().world.creatures[4].ai.position;
     const auto wizPos = live.continuation().world.creatures[0].ai.position;
+    // Ground-targeted THROWCAST hazards (33/65/75) aimed at a tall living Troll's
+    // feet cell from an airborne Ornithopter wizard are authentically occluded by
+    // the Troll's upper torso in 0x004e26a8; aim at the open ground tile beside it.
+    const command_session::model::Cell hazardAim{
+        std::max(1, enemyPos.x - 1), enemyPos.y, enemyPos.z};
     live.command(makeGroundCast(live, 0, 34, enemyPos));
     live.command(makeGroundCast(live, 0, 88, enemyPos));
-    live.command(makeGroundCast(live, 0, 33, enemyPos));
-    live.command(makeGroundCast(live, 0, 65, enemyPos));
-    live.command(makeGroundCast(live, 0, 75, enemyPos));
+    live.command(makeGroundCast(live, 0, 33, hazardAim));
+    live.command(makeGroundCast(live, 0, 65, hazardAim));
+    live.command(makeGroundCast(live, 0, 75, hazardAim));
     live.command(makeGroundCast(live, 0, 69, wizPos));
     live.command(makeGroundCast(live, 0, 70, wizPos));
 
@@ -569,7 +587,7 @@ int main(int argc, char **argv) try {
       if (command_session::model::creatureDistance(
               live.continuation().world.creatures[0].ai.position,
               live.continuation().world.creatures[2].ai.position,
-              live.continuation().world.dimensions) > 30) {
+              live.continuation().world.dimensions) > 16) {
         live.mutateWithCommands([&](command_session::Continuation &c,
                                     command_session::model::OwnedCreatureCommands &commands) {
           const unsigned savedTp = c.native.wizards->teleports;
@@ -603,7 +621,11 @@ int main(int argc, char **argv) try {
     // in non-originalRules mode, it performs the synthetic 3x3 terrain deformation.
     ensureWizardReady(live, 0);
     const unsigned terrainEditsBeforeBury = live.continuation().native.wizards->terrainEdits;
-    live.command(makeGroundCast(live, 0, 38, enemyPos));
+    const auto wizAfterTp = live.continuation().world.creatures[0].ai.position;
+    const command_session::model::Cell buryAim{
+        std::min(live.continuation().world.dimensions.x - 3, wizAfterTp.x + 2),
+        wizAfterTp.y, wizAfterTp.z};
+    live.command(makeGroundCast(live, 0, 38, buryAim));
     require(hasCastDeliveryInFlight(live, 38u, 6u),
             "Bury 38 did not launch PE32 THROWCAST (6) cast orb");
     stepUntilCastDeliveriesLand(live);
@@ -615,7 +637,7 @@ int main(int argc, char **argv) try {
     live.mutate([](auto &c) {
       c.native.wizards->economy.originalRules = false;
     });
-    live.command(makeGroundCast(live, 0, 38, enemyPos));
+    live.command(makeGroundCast(live, 0, 38, buryAim));
     stepUntilCastDeliveriesLand(live);
     live.step();
     require(live.continuation().native.wizards->terrainEdits > terrainEditsBeforeBury &&
