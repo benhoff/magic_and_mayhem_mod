@@ -15,6 +15,10 @@
 #include <variant>
 #include <vector>
 
+namespace mnm::assets {
+struct EffectAnimationCatalog;
+}
+
 namespace mnm::encounter {
 struct Profile;
 }
@@ -619,6 +623,33 @@ class EncounterScene {
                     bool forceTickSync = true);
   void syncPreparedTickIfBehind(const command_session::Continuation &);
   void capturePreviousFinePositions(const command_session::Continuation &);
+  void loadEncryptedBundleAndChaosConfig(const assets::AssetStore &store);
+  void bindCreatureProjectileVisuals(
+      const assets::EffectAnimationCatalog &effectCatalog,
+      const std::vector<std::shared_ptr<const assets::Animation>> &sharedAnims);
+  void decodeAllEffectAniRecipes(
+      const assets::EffectAnimationCatalog &effectCatalog,
+      const std::vector<std::shared_ptr<const assets::Animation>> &sharedAnims);
+  void bindWorldObjectAndPickupVisuals(
+      const assets::EffectAnimationCatalog &effectCatalog,
+      const std::vector<std::shared_ptr<const assets::Animation>> &sharedAnims);
+  void bindFoodTeleportAndDigitRecipes(
+      const assets::EffectAnimationCatalog &effectCatalog,
+      const std::vector<std::shared_ptr<const assets::Animation>> &sharedAnims);
+  void bindLevitatePlatformVisuals(
+      const assets::AssetStore &store,
+      const assets::EffectAnimationCatalog &effectCatalog,
+      const std::vector<std::shared_ptr<const assets::Animation>> &sharedAnims);
+  void bindFireFlameVisuals(
+      const assets::EffectAnimationCatalog &effectCatalog,
+      const std::vector<std::shared_ptr<const assets::Animation>> &sharedAnims);
+  void bindExtendedSpellAndDeathVisuals();
+  void bindPowerPointAndPortalVisuals(
+      const std::vector<std::shared_ptr<const assets::Animation>> &sharedAnims);
+  void loadEffectAniCatalogAndBindings(const assets::AssetStore &store);
+  void loadPowerPointTerrainAnim(const assets::AssetStore &store);
+  void loadHermesAnimation(const assets::AssetStore &store);
+  void loadBattlefieldSpriteResources(const assets::AssetStore &store);
   void loadVisualFxCatalogs(const std::filesystem::path &install);
   void prewarmEncounterResources();
   void populateArtAtlasEffectSpecs();
