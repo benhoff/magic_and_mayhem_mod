@@ -472,7 +472,8 @@ void applySavedActorPlacementAndCommand(
     cs::model::OwnedCreatureCommands &commands,
     const CampaignMissionConfig &config, unsigned chosenSlot,
     cs::model::Cell stand, const assets::SavedWorldCreature &sc,
-    CampaignMissionSession::OriginalBattleImportReport &report) {
+    CampaignMissionSession::OriginalBattleImportReport &report,
+    std::optional<cs::model::Cell> reserveCell = std::nullopt) {
   auto &actor = c.world.creatures[chosenSlot];
   const auto dims = c.world.dimensions;
   actor.ai.active = true;
@@ -495,13 +496,17 @@ void applySavedActorPlacementAndCommand(
       (sc.worldX != 0 || sc.worldY != 0 || sc.worldZ != 0)) {
     actor.finePosition = {sc.worldX, sc.worldY, sc.worldZ};
   }
-  geom.reserve(actor, stand, true);
+  if (reserveCell.has_value())
+    geom.reserve(actor, *reserveCell, true);
+  else
+    geom.reserve(actor, stand, true);
   if (chosenSlot < c.native.animation.size())
     c.native.animation[chosenSlot] = {};
   commands.reset(actor);
   // Restore active PE32 status buffs, debuffs, combat timers, and flags decoded
-  // from Creature::Save (0x00524df0).
-  actor.specialVision = std::min(sc.invisibility8c, 2000u);
+  // from Creature::Save (0x00524df0). Scripted buffs (e.g. Greek R12 Haste=9976,
+  // Medieval R2 IronSkin=65535) exceed 2000 ticks, so cap at 65535 rather than 2000.
+  actor.specialVision = std::min(sc.invisibility8c, 65535u);
   actor.protection8c9 = sc.protection8c9;
   actor.mode = sc.modeA0;
   actor.block7c = sc.block7c;
@@ -520,7 +525,7 @@ void applySavedActorPlacementAndCommand(
     if (sc.magicResist84 > 0u)
       exec.power84 = sc.magicResist84;
     if (sc.mitigation90 > 0u) {
-      exec.mitigation90 = std::min(sc.mitigation90, 2000u);
+      exec.mitigation90 = std::min(sc.mitigation90, 65535u);
       exec.dirtyValue = 1;
     }
     exec.absorptionTimer =
@@ -537,41 +542,45 @@ void applySavedActorPlacementAndCommand(
   }
   if (chosenSlot < c.maintenance.size()) {
     auto &maint = c.maintenance[chosenSlot];
-    maint.powerDeadline = sc.powerDeadline80;
-    maint.timer94 = std::min(sc.bloodLust94, 2000u);
+    // Exact Chaos.exe Creature::Update MR recovery (0x0050a7ea) compares g_gameTick
+    // against creature+0x8e1 (s56Off+32), falling back to powerDeadline80 only for
+    // legacy synthetic fixtures that leave mrRecoveryDeadline8e1 zero.
+    maint.powerDeadline =
+        sc.mrRecoveryDeadline8e1 != 0u ? sc.mrRecoveryDeadline8e1 : sc.powerDeadline80;
+    maint.timer94 = std::min(sc.bloodLust94, 65535u);
     maint.timer660 = sc.timer660;
     maint.lifespan = sc.lifespan98;
     maint.suspension = sc.suspensionDdf;
-    maint.flight110 = std::min(sc.earthbind110, 2000u);
+    maint.flight110 = std::min(sc.earthbind110, 65535u);
     maint.status114 = sc.pestilence114;
     maint.upkeepDeadline = sc.upkeepDeadline118;
     maint.block71d = sc.block71d;
     if (sc.status744 > 0u) {
-      maint.status744 = std::min(sc.status744, 2000u);
-      maint.status748 = std::min(sc.status748, 200u);
+      maint.status744 = std::min(sc.status744, 65535u);
+      maint.status748 = std::min(sc.status748, 65535u);
       maint.status74c = sc.status74c < 8u ? sc.status74c : 0u;
     }
     if (sc.status778 > 0u)
-      maint.status778 = std::min(sc.status778, 2000u);
+      maint.status778 = std::min(sc.status778, 65535u);
     if (sc.status77c > 0u)
-      maint.status77c = std::min(sc.status77c, 2000u);
+      maint.status77c = std::min(sc.status77c, 65535u);
     if (sc.status780 > 0u)
-      maint.status780 = std::min(sc.status780, 2000u);
+      maint.status780 = std::min(sc.status780, 65535u);
     if (sc.status78c > 0u) {
-      maint.status78c = std::min(sc.status78c, 2000u);
+      maint.status78c = std::min(sc.status78c, 65535u);
       maint.status790 = sc.status790;
     }
     const std::uint32_t levTimer = sc.levitate798 > 0u ? sc.levitate798 : sc.status819;
     if (levTimer > 0u)
-      maint.status819 = std::min(levTimer, 2000u);
+      maint.status819 = std::min(levTimer, 65535u);
     if (sc.flight809 > 0u)
-      maint.flight809 = std::min(sc.flight809, 2000u);
+      maint.flight809 = std::min(sc.flight809, 65535u);
     if (sc.status821 > 0u)
-      maint.status821 = std::min(sc.status821, 2000u);
+      maint.status821 = std::min(sc.status821, 65535u);
     if (sc.status8c5 > 0u)
-      maint.status8c5 = std::min(sc.status8c5, 2000u);
+      maint.status8c5 = std::min(sc.status8c5, 65535u);
     // Exact Chaos.exe +0x8cd: -1 means not stoned, >= 0 means petrified counter.
-    maint.status8cd = (sc.stone8cd > 0) ? std::min(sc.stone8cd, 2000) : 0;
+    maint.status8cd = (sc.stone8cd > 0) ? std::min(sc.stone8cd, 65535) : 0;
     if (sc.poison8d5 > 0u) {
       maint.status8d5 = std::min(sc.poison8d5, 255u);
       maint.status8d9 = sc.poisonTick8d9;
@@ -904,6 +913,15 @@ void restoreSavedActorsRuntimeState(
       const auto to = seg.route[seg.cursor].position;
       if (to == actor.ai.position)
         continue;
+      // Only transfer occupancy when Pass 1/2 reserved the source cell rather than
+      // already reserving the moving destination cell.
+      const std::size_t srcIdx =
+          (static_cast<std::size_t>(actor.ai.position.z) * static_cast<std::size_t>(dims.y) +
+           static_cast<std::size_t>(actor.ai.position.y)) *
+              static_cast<std::size_t>(dims.x) +
+          static_cast<std::size_t>(actor.ai.position.x);
+      if (srcIdx >= c.native.cells.size() || c.native.cells[srcIdx].occupant != slot)
+        continue;
       geom.reserve(actor, actor.ai.position, false);
       movingTransfers.emplace_back(slot, to);
     }
@@ -1216,6 +1234,18 @@ void CampaignMissionSession::restoreSavedWizards(
         }
       }
       if (chosenSlot == UINT32_MAX) {
+        // Prefer any remaining unused wizard controller slot before falling back to
+        // a dynamic creature pool slot (which has no NativeWizardController entry).
+        for (const auto &ctrl : c.native.wizards->controllers) {
+          if (ctrl.actor > 0u && ctrl.actor < c.world.creatures.size() &&
+              !usedWizardSlots.count(ctrl.actor)) {
+            chosenSlot = ctrl.actor;
+            c.world.creatures[chosenSlot].ai.owner = nativeOwner;
+            break;
+          }
+        }
+      }
+      if (chosenSlot == UINT32_MAX) {
         for (unsigned s = firstCreatureSlot; s < c.world.creatures.size(); ++s) {
           if (isDynamicSavedPoolSlot(c, s, firstCreatureSlot) &&
               !c.world.creatures[s].ai.active) {
@@ -1327,10 +1357,30 @@ void CampaignMissionSession::restoreSavedWizards(
       }
       return true;
     };
+    std::optional<cs::model::Cell> savedMoveDest;
+    if (sc.motion618 != 0u && sc.hasRouteSnapshot) {
+      const std::uint32_t cursor = sc.routeSnapshot[3];
+      const std::uint32_t count = sc.routeSnapshot[4];
+      if (count <= 16u && cursor < count) {
+        auto toSigned = [](std::uint32_t v) -> int {
+          return v <= 0x7fffffffu ? static_cast<int>(v) : -1 - static_cast<int>(~v);
+        };
+        const std::size_t at = 5u + 7u * cursor;
+        const cs::model::Cell dest{
+            toSigned(sc.routeSnapshot[at]),
+            toSigned(sc.routeSnapshot[at + 1u]),
+            toSigned(sc.routeSnapshot[at + 2u]),
+        };
+        if (!(dest == targetCell) && savedFootprintUnoccupied(dest))
+          savedMoveDest = dest;
+      }
+    }
     const auto stand =
-        savedFootprintUnoccupied(targetCell)
+        savedMoveDest.has_value()
             ? std::optional<cs::model::Cell>(targetCell)
-            : findLegalStandNear(c, actor, targetCell, actor.ai.flying != 0);
+            : (savedFootprintUnoccupied(targetCell)
+                   ? std::optional<cs::model::Cell>(targetCell)
+                   : findLegalStandNear(c, actor, targetCell, actor.ai.flying != 0));
     if (!stand) {
       actor.ai.active = false;
       actor.ai.health = 0;
@@ -1338,8 +1388,13 @@ void CampaignMissionSession::restoreSavedWizards(
       continue;
     }
     applySavedActorPlacementAndCommand(c, geom, commands, config_, chosenSlot,
-                                       *stand, sc, report);
+                                       *stand, sc, report, savedMoveDest);
     pe32IdToSlot[sc.creatureId] = chosenSlot;
+    if (nativeOwner >= 0 &&
+        static_cast<std::size_t>(nativeOwner) < c.environment.ownerController.size()) {
+      c.environment.ownerController[static_cast<std::size_t>(nativeOwner)] =
+          static_cast<int>(chosenSlot);
+    }
 
     if (chosenSlot == 0u) {
       report.playerHealth = static_cast<std::int32_t>(actor.ai.health);
@@ -1364,7 +1419,7 @@ void CampaignMissionSession::restoreSavedWizards(
     b.slot = chosenSlot;
     b.generation = chosenSlot < c.generations.size() ? c.generations[chosenSlot] : 1u;
     b.owner = nativeOwner;
-    b.speciesId = 0;
+    b.speciesId = static_cast<std::int32_t>(sc.speciesId);
     b.isWizard = true;
     b.keyCharacter = (chosenSlot == 0u);
     b.lastArenaPosition = *stand;
@@ -1481,10 +1536,30 @@ void CampaignMissionSession::restoreSavedCreatures(
       }
       return true;
     };
+    std::optional<cs::model::Cell> savedMoveDest;
+    if (sc.motion618 != 0u && sc.hasRouteSnapshot) {
+      const std::uint32_t cursor = sc.routeSnapshot[3];
+      const std::uint32_t count = sc.routeSnapshot[4];
+      if (count <= 16u && cursor < count) {
+        auto toSigned = [](std::uint32_t v) -> int {
+          return v <= 0x7fffffffu ? static_cast<int>(v) : -1 - static_cast<int>(~v);
+        };
+        const std::size_t at = 5u + 7u * cursor;
+        const cs::model::Cell dest{
+            toSigned(sc.routeSnapshot[at]),
+            toSigned(sc.routeSnapshot[at + 1u]),
+            toSigned(sc.routeSnapshot[at + 2u]),
+        };
+        if (!(dest == targetCell) && savedFootprintUnoccupied(dest))
+          savedMoveDest = dest;
+      }
+    }
     const auto stand =
-        savedFootprintUnoccupied(targetCell)
+        savedMoveDest.has_value()
             ? std::optional<cs::model::Cell>(targetCell)
-            : findLegalStandNear(c, actor, targetCell, actor.ai.flying != 0);
+            : (savedFootprintUnoccupied(targetCell)
+                   ? std::optional<cs::model::Cell>(targetCell)
+                   : findLegalStandNear(c, actor, targetCell, actor.ai.flying != 0));
     if (!stand) {
       actor.ai.active = false;
       actor.ai.health = 0;
@@ -1510,14 +1585,21 @@ void CampaignMissionSession::restoreSavedCreatures(
                 : 0;
       }
     }
-    resetCombatSlot(c, chosenSlot, sp.maximumHealth);
+    // Preserve scripted InitialHealth / Lord (+50%) / King (+100%) maximumHealth
+    // overrides saved in Creature::Save (+0x8c1) instead of clamping to base species HP.
+    const unsigned restoredMaxHp = std::clamp(
+        std::max({sp.maximumHealth,
+                  sc.maxHealth > 0 ? static_cast<unsigned>(sc.maxHealth) : 0u,
+                  sc.health > 0 ? static_cast<unsigned>(sc.health) : 0u}),
+        1u, 100000u);
+    actor.ai.maximumHealth = restoredMaxHp;
+    resetCombatSlot(c, chosenSlot, restoredMaxHp);
     actor.ai.flying = (sc.flying108 != 0u) ? 1 : 0;
     if (sc.flag104 != 0u)
       actor.flag104 = sc.flag104;
-    // Dynamic summon slots preserve a.ai.maximumHealth == sp.maximumHealth.
     actor.ai.health = std::clamp(static_cast<unsigned>(sc.health), 1u, actor.ai.maximumHealth);
     applySavedActorPlacementAndCommand(c, geom, commands, config_, chosenSlot,
-                                       *stand, sc, report);
+                                       *stand, sc, report, savedMoveDest);
     pe32IdToSlot[sc.creatureId] = chosenSlot;
 
     if (plannerSummonEligible) {
@@ -1567,6 +1649,7 @@ void CampaignMissionSession::restoreSavedWorldObjects(
   c.native.worldObjects.clear();
   c.native.activeManaSpriteCount = 0u;
   knownActiveWorldObjects_.clear();
+  std::vector<cs::model::Cell> savedPowerPoints;
   for (const auto &so : savedWorld.worldObjects) {
     if (c.native.worldObjects.size() >= 128u)
       break;
@@ -1580,6 +1663,7 @@ void CampaignMissionSession::restoreSavedWorldObjects(
     if (so.objectType == 61u) {
       obj.category = cs::NativeWorldObjectKind::manaArtifact;
       obj.magnitude = 0u;
+      savedPowerPoints.push_back(pos);
     } else if (so.objectType <= 6u && so.objectType != 5u) {
       obj.category = cs::NativeWorldObjectKind::food;
       obj.magnitude = so.dataA > 0
@@ -1623,6 +1707,12 @@ void CampaignMissionSession::restoreSavedWorldObjects(
     encounter::addWorldObject(c, obj);
     knownActiveWorldObjects_.insert(obj.id);
     ++report.restoredWorldObjects;
+  }
+  if (!savedPowerPoints.empty()) {
+    if (c.native.wizards)
+      c.native.wizards->strategic.powerPoints = savedPowerPoints;
+    if (profile_.mps)
+      profile_.mps->powerPoints = savedPowerPoints;
   }
 }
 
@@ -2071,6 +2161,9 @@ CampaignMissionSession::applyOriginalSavedWorld(
       }
     }
     std::map<std::uint32_t, unsigned> pe32IdToSlot;
+    // Rebuild ownerController cleanly from restored living wizards so strategic AI,
+    // army tactical orders, and Wandering StrategicCreatureWork (0x00523470) match .sav.
+    c.environment.ownerController.fill(-1);
     // First pass: place living wizards (ensuring player wizard lands in slot 0).
     restoreSavedWizards(c, commands, savedWorld, savedCampaign, firstCreatureSlot,
                         resolveNativeOwner, scriptCharById, pe32IdToSlot, newBindings, report);
@@ -2078,8 +2171,10 @@ CampaignMissionSession::applyOriginalSavedWorld(
       const bool playerRestored = std::any_of(
           pe32IdToSlot.begin(), pe32IdToSlot.end(),
           [](const auto &kv) { return kv.second == 0u; });
-      if (!playerRestored)
+      if (!playerRestored) {
         geom.reserve(c.world.creatures[0], c.world.creatures[0].ai.position, true);
+        c.environment.ownerController[0] = 0;
+      }
     }
     // Second pass: place all living non-wizard creatures (species 1..23) and active corpses.
     restoreSavedCreatures(c, commands, savedWorld, firstCreatureSlot,

@@ -152,7 +152,8 @@ struct SavedWorldCreature {
     std::uint32_t status8d1=0u; // esi+0x8d1 (s56Off+16)
     std::uint32_t poison8d5=0u; // esi+0x8d5 (s56Off+20): Poison stacks/timer
     std::uint32_t poisonTick8d9=0u; // esi+0x8d9 (s56Off+24): Poison pulse counter
-    std::uint32_t poisonSource8dd=0u; // esi+0x8dd (s56Off+32): Poison owner slot
+    std::uint32_t mrRecoveryDeadline8e1=0u; // esi+0x8e1 (s56Off+28): MR recovery deadline tick (0x00526800, written before +0x8dd)
+    std::uint32_t poisonSource8dd=0u; // esi+0x8dd (s56Off+32): Poison owner slot (0x0052682c)
     std::uint32_t dirty932=0u; // esi+0x932 (s737Off+45)
     bool hasRouteSnapshot=false;
     std::array<std::uint32_t,131> routeSnapshot{}; // esi+0x96b (s737Off+89, 524 bytes)

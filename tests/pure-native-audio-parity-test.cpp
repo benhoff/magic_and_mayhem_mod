@@ -319,6 +319,49 @@ void testScriptTrapSoundsAndPortalCloseCue(const fs::path &assetsRoot) {
         "for scripted TRAP Sound=1045 and Sound=1046");
 }
 
+void testHeadlessOfflineAudioTraceAndPcmHealth(const fs::path &assetsRoot) {
+  mnm::shell::PureNativeBattleAudio audio;
+  check(audio.startHeadlessOffline(assetsRoot, 48000u),
+        "startHeadlessOffline must succeed on installed assets");
+  check(audio.player() != nullptr, "startHeadlessOffline must initialize SoundCatalogPlayer");
+
+  std::vector<mnm::audio::SoundCatalogPlayer::PlayTraceRecord> traced;
+  audio.player()->setPlayTraceCallback(
+      [&](const mnm::audio::SoundCatalogPlayer::PlayTraceRecord &rec) {
+        traced.push_back(rec);
+      });
+
+  // Fire concurrent distinct gameplay cues + ambient bed to verify trace capture + headroom.
+  for (std::int32_t sid : {701, 726, 418}) {
+    (void)audio.player()->playSoundId(sid, 0u, 0, 0, 0u,
+                                      mnm::audio::AudioChannel::spells);
+  }
+  (void)audio.player()->startLoopSoundId(1015, std::nullopt,
+                                         mnm::audio::AudioChannel::ambient, -1200, 0);
+  check(!traced.empty(), "setPlayTraceCallback must record actual AudioMixer plays");
+
+  std::vector<std::int16_t> pcm;
+  double peakAbs = 0.0;
+  std::size_t nonZero = 0u;
+  for (int tick = 0; tick < 8; ++tick) {
+    pcm.clear();
+    (void)audio.player()->device().mixStereo(2400u, pcm);
+    for (std::int16_t s : pcm) {
+      const double a = std::fabs(static_cast<double>(s)) / 32768.0;
+      if (a > peakAbs)
+        peakAbs = a;
+      if (s != 0)
+        ++nonZero;
+    }
+  }
+  check(nonZero > 0u, "offline PCM mix must produce audible non-zero samples");
+  check(peakAbs <= 0.99,
+        "default PureNativeBattleAudio master headroom must prevent hard clipping (> 0.99)");
+  audio.stop();
+  check(audio.activeLoopCount() == 0u,
+        "teardown stop() must leave zero lingering loop voices");
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -333,7 +376,9 @@ int main(int argc, char **argv) {
   testFireballNoDoubleExplosionAndStoneNoSpuriousImpact(assetsRoot);
   testMusicVolumeLogarithmicCurveAndUiInterfaceEnter(assetsRoot);
   testScriptTrapSoundsAndPortalCloseCue(assetsRoot);
+  testHeadlessOfflineAudioTraceAndPcmHealth(assetsRoot);
   std::cout << "pure-native-audio-parity-test PASSED (victory/defeat voices, fireball/stone SFX, "
-               "3D distance reach, music dB curve, UI 804, portal close 1042, script trap sounds)\n";
+               "3D distance reach, music dB curve, UI 804, portal close 1042, script trap sounds, "
+               "offline PCM trace/headroom)\n";
   return 0;
 }

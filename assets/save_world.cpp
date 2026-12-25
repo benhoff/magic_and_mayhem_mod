@@ -387,6 +387,8 @@ void Reader::creature() {
         rec.status8d1=persistence_detail::word(c.b,s56Off+16u);
         rec.poison8d5=persistence_detail::word(c.b,s56Off+20u);
         rec.poisonTick8d9=persistence_detail::word(c.b,s56Off+24u);
+        // Exact Chaos.exe Creature::Save (0x00526800..0x00526845): writes +0x8e1 before +0x8dd.
+        rec.mrRecoveryDeadline8e1=persistence_detail::word(c.b,s56Off+28u);
         rec.poisonSource8dd=persistence_detail::word(c.b,s56Off+32u);
         rec.dirty932=persistence_detail::word(c.b,s737Off+45u);
         rec.hasRouteSnapshot=true;
@@ -690,6 +692,7 @@ bool encodeSavedWorldCreature(
     putI32(s56, 16u, static_cast<std::int32_t>(creature.status8d1));
     putI32(s56, 20u, static_cast<std::int32_t>(creature.poison8d5));
     putI32(s56, 24u, static_cast<std::int32_t>(creature.poisonTick8d9));
+    putI32(s56, 28u, static_cast<std::int32_t>(creature.mrRecoveryDeadline8e1));
     putI32(s56, 32u, static_cast<std::int32_t>(creature.poisonSource8dd));
     if (!writeChecked(s56.data(), s56.size()))
         return false;

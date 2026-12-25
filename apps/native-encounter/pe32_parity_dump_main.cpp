@@ -168,10 +168,10 @@ int evtTypeEnumPe32(assets::ScenarioEventType t) {
 
 std::vector<cs::model::Cell> collectPowerPoints(const cs::Continuation &c,
                                                 const enc::Profile &profile) {
+  if (c.native.wizards && !c.native.wizards->strategic.powerPoints.empty())
+    return c.native.wizards->strategic.powerPoints;
   if (profile.mps && !profile.mps->powerPoints.empty())
     return profile.mps->powerPoints;
-  if (c.native.wizards)
-    return c.native.wizards->strategic.powerPoints;
   return {};
 }
 
@@ -210,8 +210,9 @@ void writeCreatureSnapshotJson(std::ostream &os,
       mr = it->second.magicResist;
   }
   const auto popCells = collectPowerPoints(c, profile);
-  bool onPop = false;
-  if (a.ai.active) {
+  bool onPop = (a.ai.active && slot < c.actions.segments.size() &&
+                c.actions.segments[slot].scorePendingFc);
+  if (a.ai.active && !onPop) {
     const int span = std::max(1, int(a.width));
     for (const auto &pt : popCells) {
       if (pt.x >= a.ai.position.x && pt.x < a.ai.position.x + span &&
@@ -992,7 +993,7 @@ int runMicroDiff(const fs::path &install,
       const auto &sl = initRunnerSnap.slots[ei];
       prevEvtState[ei] = sl.completed
                              ? 2
-                             : (sl.postPauseRemaining > 0 ? 3 : (sl.prePauseRemaining >= 0 ? 1 : 0));
+                             : ((sl.prePauseRemaining >= 0 || sl.postPauseRemaining > 0) ? 1 : 0);
       prevEvtActs[ei] = sl.actionsExecuted;
     }
   }
@@ -1041,13 +1042,16 @@ int runMicroDiff(const fs::path &install,
         if (pe32Own >= 0 && pe32Own < 8)
           ++livingByOwner[std::size_t(pe32Own)];
         const int span = std::max(1, int(cr.width));
-        bool onPop = false;
-        for (const auto &pt : popCells) {
-          if (pt.x >= cr.ai.position.x && pt.x < cr.ai.position.x + span &&
-              pt.y >= cr.ai.position.y && pt.y < cr.ai.position.y + span &&
-              pt.z == cr.ai.position.z) {
-            onPop = true;
-            break;
+        bool onPop = (slot < snapC.actions.segments.size() &&
+                      snapC.actions.segments[slot].scorePendingFc);
+        if (!onPop) {
+          for (const auto &pt : popCells) {
+            if (pt.x >= cr.ai.position.x && pt.x < cr.ai.position.x + span &&
+                pt.y >= cr.ai.position.y && pt.y < cr.ai.position.y + span &&
+                pt.z == cr.ai.position.z) {
+              onPop = true;
+              break;
+            }
           }
         }
         if (onPop) {
@@ -1183,6 +1187,16 @@ int runMicroDiff(const fs::path &install,
       if (requestedSlot < 0)
         return std::nullopt;
       const unsigned u = unsigned(requestedSlot);
+      // When restored from a retail .sav, match exact PE32 creature pool ID first
+      // via c.native.pe32PhaseSlots so multi-wizard regions align 1:1 with Wine.
+      if (!c.native.pe32PhaseSlots.empty()) {
+        for (unsigned s = 0u; s < c.world.creatures.size() && s < c.native.pe32PhaseSlots.size(); ++s) {
+          if (c.native.pe32PhaseSlots[s] == u && c.world.creatures[s].ai.active &&
+              s < c.generations.size() && c.generations[s] != 0u) {
+            return s;
+          }
+        }
+      }
       // Native reserves leading slots (e.g. 1..3 or 1..4 on multi-wizard regions)
       // for dormant campaign wizards/planner, whereas Chaos.exe allocates deployed
       // creatures densely starting at slot 1.
@@ -2386,7 +2400,7 @@ int runSavReplay(const fs::path &install,
       const auto &sl = initRunnerSnap.slots[ei];
       prevEvtState[ei] = sl.completed
                              ? 2
-                             : (sl.postPauseRemaining > 0 ? 3 : (sl.prePauseRemaining >= 0 ? 1 : 0));
+                             : ((sl.prePauseRemaining >= 0 || sl.postPauseRemaining > 0) ? 1 : 0);
       prevEvtActs[ei] = sl.actionsExecuted;
     }
   }
@@ -2430,6 +2444,16 @@ int runSavReplay(const fs::path &install,
       if (requestedSlot < 0)
         return std::nullopt;
       const unsigned u = unsigned(requestedSlot);
+      // When restored from a retail .sav, match exact PE32 creature pool ID first
+      // via c.native.pe32PhaseSlots so multi-wizard regions align 1:1 with Wine.
+      if (!c.native.pe32PhaseSlots.empty()) {
+        for (unsigned s = 0u; s < c.world.creatures.size() && s < c.native.pe32PhaseSlots.size(); ++s) {
+          if (c.native.pe32PhaseSlots[s] == u && c.world.creatures[s].ai.active &&
+              s < c.generations.size() && c.generations[s] != 0u) {
+            return s;
+          }
+        }
+      }
       unsigned dormantPrefix = 0u;
       if (u > 0u) {
         if (cachedDormantPrefix.has_value()) {

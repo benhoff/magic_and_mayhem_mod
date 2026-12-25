@@ -201,6 +201,7 @@ def load_tool_module(name: str, rel_path: str):
         path = find_main_repo() / rel_path
     spec = importlib.util.spec_from_file_location(name, path)
     mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
 
@@ -456,7 +457,7 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
                 "onPoP": 1 if ((c_val >> 24) & 1) else 0,
                 "airborne": bool((c_val >> 25) & 1),
                 "isWizard": bool((c_val >> 26) & 1),
-                "fine": [_i16(d), _i16(d >> 16), _i16(e)],
+                "fine": [_i16(d & 0xFFFF), _i16((d >> 16) & 0xFFFF), _i16(e & 0xFFFF)],
                 "targetSlot": -1 if tgt_raw == 0xFFFF else tgt_raw,
                 "statusMask": f & 0xFFFF,
                 "primaryStatusTimer": (f >> 16) & 0xFFFF,
@@ -841,6 +842,7 @@ def run_wine_pe32_headless(
     log_prng: bool = False,
     command_script: str | None = None,
     auto_dismiss_dialogue: bool = False,
+    load_sav_path: Path | None = None,
     save_out_dir: Path | None = None,
     capture_dir: Path | None = None,
     stop_tick: int = 4,
@@ -909,6 +911,13 @@ def run_wine_pe32_headless(
     if custom_script is not None:
         (game_dir / "Realms/Celtic/CelticScript1.CFG").write_text(custom_script, encoding="latin1")
     (game_dir / "Save").mkdir(parents=True, exist_ok=True)
+    if load_sav_path is not None:
+        sav_src = Path(load_sav_path).resolve()
+        if not sav_src.is_file():
+            raise FileNotFoundError(f"load_sav_path not found: {sav_src}")
+        for old_sav in (game_dir / "Save").glob("*.sav"):
+            old_sav.unlink(missing_ok=True)
+        shutil.copy2(sav_src, game_dir / "Save" / "anchor.sav")
 
     tests_root = REPO / "working/tests"
     tests_root.mkdir(parents=True, exist_ok=True)
@@ -967,6 +976,8 @@ def run_wine_pe32_headless(
             env["MNM_ORACLE_CMD_SCRIPT"] = "Z:" + str(cmd_file).replace("/", "\\")
         if stop_tick > 0:
             env["MNM_ORACLE_STOP_TICK"] = str(int(stop_tick))
+        if auto_dismiss_dialogue:
+            env["MNM_ORACLE_AUTO_DISMISS_DIALOGUE"] = "1"
         capture_dir_resolved: Path | None = None
         expected_capture_tags: set[int] = set()
         captured_frames: list[dict] = []
@@ -1069,32 +1080,65 @@ def run_wine_pe32_headless(
 
         cfg_main = configparser.ConfigParser(inline_comment_prefixes=(";",), interpolation=None)
         cfg_main.read(game_dir / "Interface/MainScreen/screen (MainMenu).cfg")
-        rect = list(map(int, cfg_main["TEXTBUTTON_1"]["Rect2"].split(",")))
-        click_xy((rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2)
-
-        deadline = time.monotonic() + 20.0
-        while time.monotonic() < deadline:
-            rows = (
-                [r for r in observer_dec.decode(events_bin.read_bytes()) if r["event"] in (9, 10) and r["menu_id"] == 18]
-                if events_bin.exists()
-                else []
+        if load_sav_path is not None:
+            # Click MainMenu -> Load Game (TEXTBUTTON_2, Text=1).
+            # menu-observer does not hook LoadGame's own tick, so wait for MainMenu's
+            # transition event (next_screen != 0) + fade settle, then select row 0 & click Load.
+            prev_row_count = (
+                len(observer_dec.decode(events_bin.read_bytes()))
+                if events_bin.exists() and (events_bin.stat().st_size - 16) % 64 == 0
+                else 0
             )
-            if any(
-                r["initialized"] == 1 and not r["fade_active"] and not r["next_screen"] and not r["returning"] and r["result"] == 4
-                for r in rows
-            ):
-                break
-            time.sleep(0.05)
+            rect_load_menu = list(map(int, cfg_main["TEXTBUTTON_2"]["Rect2"].split(",")))
+            click_xy((rect_load_menu[0] + rect_load_menu[2]) // 2,
+                     (rect_load_menu[1] + rect_load_menu[3]) // 2)
+            deadline = time.monotonic() + 5.0
+            while time.monotonic() < deadline:
+                rows = (
+                    observer_dec.decode(events_bin.read_bytes())[prev_row_count:]
+                    if events_bin.exists() and (events_bin.stat().st_size - 16) % 64 == 0
+                    else []
+                )
+                if any(r["next_screen"] != 0 or r["menu_id"] != 3 for r in rows):
+                    break
+                time.sleep(0.05)
+            # Allow Load Game screen fade-in and Save/*.sav directory scan to complete
+            time.sleep(1.5)
+            cfg_load = configparser.ConfigParser(inline_comment_prefixes=(";",), interpolation=None)
+            cfg_load.read(game_dir / "Interface/LoadGame/screen (Load Game).cfg")
+            r_list = list(map(int, cfg_load["LISTBOX_1"]["Rect2"].split(",")))
+            # Select row 0 (anchor.sav) — proven coordinates (400, 247)
+            click_xy((r_list[0] + r_list[2]) // 2, r_list[1] + 14)
+            time.sleep(0.25)
+            r_load = list(map(int, cfg_load["TEXTBUTTON_1"]["Rect2"].split(",")))
+            click_xy((r_load[0] + r_load[2]) // 2, (r_load[1] + r_load[3]) // 2)
         else:
-            raise RuntimeError(f"[{name}] Region Entry screen did not become ready")
+            rect = list(map(int, cfg_main["TEXTBUTTON_1"]["Rect2"].split(",")))
+            click_xy((rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2)
 
-        cfg_entry = configparser.ConfigParser(inline_comment_prefixes=(";",), interpolation=None)
-        cfg_entry.read(game_dir / "Interface/RegionEntry/screen (Region Entry).cfg")
-        diff_btn = f"RADIOBUTTON_{max(0, min(3, int(difficulty))) + 1}"
-        r_diff = list(map(int, cfg_entry[diff_btn]["Rect2"].split(",")))
-        click_xy((r_diff[0] + r_diff[2]) // 2, (r_diff[1] + r_diff[3]) // 2)
-        r_enter = list(map(int, cfg_entry["TEXTBUTTON_1"]["Rect2"].split(",")))
-        click_xy((r_enter[0] + r_enter[2]) // 2, (r_enter[1] + r_enter[3]) // 2)
+            deadline = time.monotonic() + 20.0
+            while time.monotonic() < deadline:
+                rows = (
+                    [r for r in observer_dec.decode(events_bin.read_bytes()) if r["event"] in (9, 10) and r["menu_id"] == 18]
+                    if events_bin.exists()
+                    else []
+                )
+                if any(
+                    r["initialized"] == 1 and not r["fade_active"] and not r["next_screen"] and not r["returning"] and r["result"] == 4
+                    for r in rows
+                ):
+                    break
+                time.sleep(0.05)
+            else:
+                raise RuntimeError(f"[{name}] Region Entry screen did not become ready")
+
+            cfg_entry = configparser.ConfigParser(inline_comment_prefixes=(";",), interpolation=None)
+            cfg_entry.read(game_dir / "Interface/RegionEntry/screen (Region Entry).cfg")
+            diff_btn = f"RADIOBUTTON_{max(0, min(3, int(difficulty))) + 1}"
+            r_diff = list(map(int, cfg_entry[diff_btn]["Rect2"].split(",")))
+            click_xy((r_diff[0] + r_diff[2]) // 2, (r_diff[1] + r_diff[3]) // 2)
+            r_enter = list(map(int, cfg_entry["TEXTBUTTON_1"]["Rect2"].split(",")))
+            click_xy((r_enter[0] + r_enter[2]) // 2, (r_enter[1] + r_enter[3]) // 2)
 
         # Wait until Chaos.exe hits stop_tick (or target init dump / tick) and finishes cleanly.
         # Scan newly appended 32-byte MNMORCL1 records incrementally (O(1) per poll) rather than
@@ -1103,6 +1147,7 @@ def run_wine_pe32_headless(
         deadline = time.monotonic() + max(30.0, timeout_s)
         decoded = None
         last_dismiss_wall = 0.0
+        dismiss_attempt = 0
         scan_offset = 16
         max_t = 0
         last_tick_advance_wall = time.monotonic()
@@ -1188,8 +1233,14 @@ def run_wine_pe32_headless(
                         max_t > 0 and (now - last_tick_advance_wall) >= 3.0
                     )
                     if need_dismiss and (now - last_dismiss_wall) >= 0.25:
-                        click_xy(400, 230)
-                        press_key(0x0020)
+                        # Cycle across Chaos.exe speech card hitboxes (center ScrollType 0,
+                        # bottom ScrollType 4/6, upper Hermes banner) + Return/Space keys.
+                        dismiss_pts = ((400, 300), (400, 440), (400, 230), (400, 500), (400, 180))
+                        px, py = dismiss_pts[dismiss_attempt % len(dismiss_pts)]
+                        dismiss_attempt += 1
+                        click_xy(px, py)
+                        press_key(0xff0d)  # Return
+                        press_key(0x0020)  # Space
                         last_dismiss_wall = now
                 all_captures_done = (
                     not expected_capture_tags

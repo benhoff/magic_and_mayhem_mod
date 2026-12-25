@@ -370,6 +370,15 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
   limits.rendering.colourCacheSlots = 256;
   limits.resources.residentResources = 256;
   limits.resources.decodedBytes = 256ULL * 1024 * 1024;
+  // EncounterScene::buildTerrainMap animates all flags10 & 8 linked terrain cells
+  // from encounterProfile_->linkedTerrainAnimations every tick. Cells restored from
+  // retail .sav files (Map::Save 0x00501a60) retain bit 8 on resolved TTD sprite
+  // frames rather than raw TERRAIN.ANI sequence IDs, so strip bit 8 before passing
+  // source.terrain to EntityMap to avoid out-of-range sequence lookups.
+  if (source.terrain) {
+    for (auto &cell : source.terrain->cells)
+      cell.flags10 &= ~std::uint16_t(8u);
+  }
   scene_ = std::make_unique<SceneSession>(
       gl_, assetStore(install), manifest, limits,
       source.terrain, SceneMapInputKind::assetSequences);
@@ -484,6 +493,15 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
   limits.rendering.colourCacheSlots = 256;
   limits.resources.residentResources = 256;
   limits.resources.decodedBytes = 256ULL * 1024 * 1024;
+  // EncounterScene::buildTerrainMap animates all flags10 & 8 linked terrain cells
+  // from encounterProfile_->linkedTerrainAnimations every tick. Cells restored from
+  // retail .sav files (Map::Save 0x00501a60) retain bit 8 on resolved TTD sprite
+  // frames rather than raw TERRAIN.ANI sequence IDs, so strip bit 8 before passing
+  // source.terrain to EntityMap to avoid out-of-range sequence lookups.
+  if (source.terrain) {
+    for (auto &cell : source.terrain->cells)
+      cell.flags10 &= ~std::uint16_t(8u);
+  }
   scene_ = std::make_unique<SceneSession>(
       gl_, assetStore(install), manifest, limits,
       source.terrain, SceneMapInputKind::assetSequences);

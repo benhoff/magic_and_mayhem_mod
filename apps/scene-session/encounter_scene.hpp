@@ -1079,6 +1079,12 @@ public:
   bool isRoofCutActive() const { return manualRoofRemoval_ || autoRoofCutActive_; }
   void setLockRoofCutLevel(bool locked) { lockRoofCutLevel_ = locked; }
   bool lockRoofCutLevel() const { return lockRoofCutLevel_; }
+  void setTerrainDetailLevel(std::uint32_t level) {
+    manifest_.admission.player = std::clamp(level, 1u, 3u);
+    if (scene_)
+      scene_->setTerrainDetailLevel(manifest_.admission.player);
+  }
+  std::uint32_t terrainDetailLevel() const { return manifest_.admission.player; }
   void applyDialogueFocus(const encounter::MissionDialogueRecord &dlg);
   void showOpeningHermesDialogue();
   void clearDialogueFocus(bool allowRestoreCamera = true);

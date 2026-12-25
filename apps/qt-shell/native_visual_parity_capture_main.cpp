@@ -7,16 +7,20 @@
 // camera-locked side-by-side comparison against live Wine Chaos.exe screenshots.
 #include "../../assets/persistence.hpp"
 #include "../../assets/save_world.hpp"
+#include "../../game/simulation/pe32_creature_status_fsm.hpp"
 #include "../native-encounter/campaign_mission.hpp"
 #include "../scene-session/encounter_scene.hpp"
 #include "../../reconstruction/rendering/terrain_camera.hpp"
+#include "pure_native_battle_audio.hpp"
 #include <QApplication>
 #include <QImage>
 #include <QPointF>
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <optional>
 #include <sstream>
@@ -58,6 +62,7 @@ struct CaptureSpec {
   int viewH = 480;
   int cutLevel = 16;
   int cutMode = 0;
+  int detailLevel = 0;
   bool captured = false;
 };
 
@@ -130,6 +135,9 @@ std::vector<CaptureSpec> loadCapturesFile(const fs::path &path) {
           sp.cutLevel >> sp.cutMode)) {
       continue;
     }
+    int det = 0;
+    if (iss >> det)
+      sp.detailLevel = det;
     out.push_back(sp);
   }
   return out;
@@ -140,19 +148,66 @@ const char *ifaceCmdName(int id) {
   case 1: return "SPELL_SELECTED";
   case 2: return "SPELL_CAST";
   case 3: return "CREATURE_SELECTED";
-  case 4: return "CREATURE_MOVED";
-  case 5: return "SPELL_SELECT_AND_CAST";
-  case 6: return "CREATURE_GROUPED";
-  case 7: return "CREATURE_ATTACK";
-  case 8: return "ROTATE_CAMERA";
-  case 9: return "SCROLL_CAMERA";
+  case 4: return "MOVEMENT_ORDER";
+  case 5: return "FLYING_ORDER";
+  case 6: return "ATTACK_ORDER";
+  case 7: return "DRAG_SELECTION";
+  case 8: return "ROOF_REMOVAL";
+  case 9: return "MAP_ROTATED";
   default: return "";
   }
 }
 
-std::optional<unsigned> resolveActiveSlotIn(const cs::Continuation &c, int logicalSlot) {
+std::optional<unsigned> resolveActiveSlotIn(const cs::Continuation &c,
+                                            int logicalSlot,
+                                            bool directSavSlots,
+                                            std::optional<unsigned> &cachedDormantPrefix) {
   if (logicalSlot < 0)
     return std::nullopt;
+  const unsigned u = static_cast<unsigned>(logicalSlot);
+  if (!c.native.pe32PhaseSlots.empty()) {
+    for (unsigned s = 0u; s < c.world.creatures.size() && s < c.native.pe32PhaseSlots.size(); ++s) {
+      if (c.native.pe32PhaseSlots[s] == u && c.world.creatures[s].ai.active &&
+          s < c.generations.size() && c.generations[s] != 0u) {
+        return s;
+      }
+    }
+  }
+  if (directSavSlots) {
+    if (u < c.world.creatures.size() && c.world.creatures[u].ai.active &&
+        u < c.generations.size() && c.generations[u] != 0u) {
+      return u;
+    }
+    return std::nullopt;
+  }
+  unsigned dormantPrefix = 0u;
+  if (u > 0u) {
+    if (cachedDormantPrefix.has_value()) {
+      dormantPrefix = *cachedDormantPrefix;
+    } else {
+      for (unsigned s = 1u; s < c.world.creatures.size(); ++s) {
+        const auto &r = c.world.creatures[s].ai;
+        if (!r.active && r.health == 0u && !r.corpseA && !r.corpseB &&
+            !r.history && !r.recent) {
+          ++dormantPrefix;
+        } else {
+          cachedDormantPrefix = dormantPrefix;
+          break;
+        }
+      }
+    }
+  }
+  const unsigned mapped = u + dormantPrefix;
+  if (mapped < c.world.creatures.size() && c.world.creatures[mapped].ai.active &&
+      mapped < c.generations.size() && c.generations[mapped] != 0u) {
+    return mapped;
+  }
+  if (cachedDormantPrefix.has_value())
+    return std::nullopt;
+  if (u < c.world.creatures.size() && c.world.creatures[u].ai.active &&
+      u < c.generations.size() && c.generations[u] != 0u) {
+    return u;
+  }
   unsigned activeSeen = 0u;
   for (unsigned s = 0u; s < c.world.creatures.size(); ++s) {
     if (!c.world.creatures[s].ai.active)
@@ -165,6 +220,16 @@ std::optional<unsigned> resolveActiveSlotIn(const cs::Continuation &c, int logic
     ++activeSeen;
   }
   return std::nullopt;
+}
+
+const char *audioChannelName(mnm::audio::AudioChannel ch) {
+  switch (ch) {
+  case mnm::audio::AudioChannel::ui: return "ui";
+  case mnm::audio::AudioChannel::spells: return "spells";
+  case mnm::audio::AudioChannel::creatures: return "creatures";
+  case mnm::audio::AudioChannel::ambient: return "ambient";
+  }
+  return "spells";
 }
 
 void writeCaptureMetadata(
@@ -300,7 +365,9 @@ int main(int argc, char **argv) try {
   fs::path capturesPath;
   fs::path outDir;
   fs::path savPath;
+  fs::path audioTracePath;
   unsigned savBaseTick = 0u;
+  std::optional<unsigned> maxTicksOpt;
   bool explicitRealm = false;
   bool explicitRegion = false;
   bool explicitDifficulty = false;
@@ -311,6 +378,7 @@ int main(int argc, char **argv) try {
   bool disableWeather = false;
   bool disableFow = false;
   bool respectTutorialDialogue = false;
+  bool strictPe32 = false;
 
   for (int i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
@@ -330,12 +398,15 @@ int main(int argc, char **argv) try {
     else if (arg == "--out-dir") outDir = needVal("--out-dir");
     else if (arg == "--sav") savPath = needVal("--sav");
     else if (arg == "--sav-base-tick") savBaseTick = static_cast<unsigned>(std::stoul(needVal("--sav-base-tick")));
+    else if (arg == "--max-ticks") maxTicksOpt = static_cast<unsigned>(std::stoul(needVal("--max-ticks")));
+    else if (arg == "--audio-trace") audioTracePath = needVal("--audio-trace");
     else if (arg == "--script-override") scriptOverridePath = needVal("--script-override");
     else if (arg == "--player-wzd") playerWzdPath = needVal("--player-wzd");
     else if (arg == "--auto-cut-level") autoCutLevel = true;
     else if (arg == "--disable-weather") disableWeather = true;
     else if (arg == "--disable-fow") disableFow = true;
     else if (arg == "--respect-tutorial-dialogue") respectTutorialDialogue = true;
+    else if (arg == "--strict-pe32") strictPe32 = true;
     else throw std::runtime_error("Unknown argument: " + arg);
   }
 
@@ -354,6 +425,8 @@ int main(int argc, char **argv) try {
   unsigned maxTick = savBaseTick;
   for (const auto &sp : captures)
     maxTick = std::max(maxTick, sp.renderedTick);
+  if (maxTicksOpt)
+    maxTick = std::max(maxTick, *maxTicksOpt);
 
   enc::InstalledMissionLoadOptions opts;
   opts.realm = realm;
@@ -448,12 +521,97 @@ int main(int argc, char **argv) try {
   auto *mission = sc.missionSession();
   if (!mission)
     throw std::runtime_error("EncounterScene did not initialize CampaignMissionSession");
+  if (strictPe32) {
+    // Enable oracle parity opt-in flags (docs/retail-bug-fixes.md) when replaying
+    // an oracle tape against retail Chaos.exe.
+    auto &prof = const_cast<enc::Profile &>(mission->profile());
+    prof.pe32StatusTick.strictPe32PestilenceQuirks = true;
+    prof.strictPe32Effigy84SlotLeak = true;
+    if (prof.pe32StatusTick.mrRecoveryDelay >
+        mnm::game::simulation::kPe32MrRecoveryDelayMax) {
+      prof.pe32StatusTick.mrRecoveryDelay =
+          mnm::game::simulation::kPe32MrRecoveryDelayMax;
+    }
+  }
   if (disableWeather)
     sc.setInWorldAmbientEnvironment(false);
   if (disableFow)
     sc.setInWorldFogOfWar(false);
 
+  // Live PureNativeBattleAudio -> SoundCatalogPlayer/Device trace + PCM health check.
+  struct AudioTraceEntry {
+    unsigned tick = 0;
+    std::int32_t soundId = 0;
+    std::int32_t concreteSoundId = 0;
+    bool is3D = false;
+    bool isLoop = false;
+    std::int32_t volume = 0;
+    std::int32_t pan = 0;
+    mnm::audio::AudioChannel channel = mnm::audio::AudioChannel::spells;
+  };
+  const bool traceAudio = !audioTracePath.empty();
+  std::unique_ptr<mnm::shell::PureNativeBattleAudio> battleAudio;
+  std::vector<AudioTraceEntry> audioEvents;
+  unsigned currentAudioTick = savBaseTick;
+  mnm::shell::BattleAudioSnapshot prevAudioSnap;
+  std::size_t lastPowerSitePulses = 0u;
+  constexpr std::uint32_t kAudioSampleRate = 48000u;
+  constexpr std::size_t kFramesPerTick = kAudioSampleRate / 20u; // 50 ms per 20 Hz game tick
+  std::vector<std::int16_t> pcmTickBuf;
+  std::uint64_t pcmTicksMixed = 0u;
+  std::uint64_t pcmTotalFrames = 0u;
+  std::uint64_t pcmNonZeroSamples = 0u;
+  std::uint64_t pcmNanCount = 0u;
+  std::uint64_t pcmClippedSamples = 0u;
+  double pcmPeakAbs = 0.0;
+  std::int32_t pcmPeakInt16 = 0;
+  std::size_t audioMaxActiveVoices = 0u;
+  std::size_t audioMaxActiveLoops = 0u;
+
+  auto syncAudioListenerFromScene = [&]() {
+    if (!battleAudio)
+      return;
+    const auto &cam = sc.scene().camera();
+    mnm::audio::SpatialListener2D listener;
+    listener.x = float(cam.column);
+    listener.y = float(cam.row);
+    listener.orientation = std::uint8_t(cam.view & 3u);
+    listener.isometric = true;
+    listener.pe32SpatialModel = true;
+    battleAudio->setListener(listener);
+  };
+
+  if (traceAudio) {
+    battleAudio = std::make_unique<mnm::shell::PureNativeBattleAudio>();
+    if (!battleAudio->startHeadlessOffline(install, kAudioSampleRate)) {
+      throw std::runtime_error("PureNativeBattleAudio::startHeadlessOffline failed: " +
+                               battleAudio->lastError().toStdString());
+    }
+    battleAudio->player()->setPlayTraceCallback(
+        [&](const mnm::audio::SoundCatalogPlayer::PlayTraceRecord &rec) {
+          audioEvents.push_back(AudioTraceEntry{
+              currentAudioTick,
+              rec.soundId,
+              rec.concreteSoundId,
+              rec.is3D,
+              rec.isLoop,
+              rec.volume,
+              rec.pan,
+              rec.channel,
+          });
+        });
+    syncAudioListenerFromScene();
+    const auto vis = sc.minimapVisibility();
+    const auto prof = sc.encounterProfile();
+    prevAudioSnap = mnm::shell::captureBattleAudioSnapshot(
+        sc.committed(), sc.battle(), &vis,
+        prof ? &prof->native.terrain : nullptr, prof ? prof->waterLevel : 0u);
+    lastPowerSitePulses = sc.totalPowerSiteAmbientPulses();
+  }
+
   std::vector<std::optional<game::Point>> capturedStopCells(cmds.size());
+  const bool directSavSlots = !savPath.empty();
+  std::optional<unsigned> cachedDormantPrefix;
 
   auto doCaptureIfDue = [&](unsigned currentTick) {
     for (auto &sp : captures) {
@@ -478,6 +636,8 @@ int main(int argc, char **argv) try {
         cam.cutLevel = static_cast<std::uint32_t>(
             std::clamp(sp.cutLevel, 1, std::max(1, dims.z)));
         cam.mode = static_cast<std::uint32_t>(std::clamp(sp.cutMode, 0, 1));
+        if (sp.detailLevel > 0)
+          sc.setTerrainDetailLevel(static_cast<std::uint32_t>(sp.detailLevel));
       }
       recon::expandTerrainCameraWindow(
           cam,
@@ -498,8 +658,14 @@ int main(int argc, char **argv) try {
     }
   };
 
-  if (!savPath.empty())
+  if (!savPath.empty()) {
+    for (const auto &cmd : cmds) {
+      if (cmd.kind == "reseed" && cmd.tick == savBaseTick && !cmd.args.empty()) {
+        mission->reseedSimulationRandom(std::uint32_t(cmd.args[0]));
+      }
+    }
     doCaptureIfDue(savBaseTick);
+  }
 
   const unsigned startLoopTick = savPath.empty() ? 1u : (savBaseTick + 1u);
   for (unsigned t = startLoopTick; t <= maxTick; ++t) {
@@ -507,7 +673,7 @@ int main(int argc, char **argv) try {
     for (std::size_t ci = 0; ci < cmds.size(); ++ci) {
       if (cmds[ci].kind == "stop" && cmds[ci].tick == t && !cmds[ci].args.empty()) {
         const auto &c = mission->continuation();
-        if (auto slot = resolveActiveSlotIn(c, cmds[ci].args[0])) {
+        if (auto slot = resolveActiveSlotIn(c, cmds[ci].args[0], directSavSlots, cachedDormantPrefix)) {
           const auto &p = c.world.creatures[*slot].ai.position;
           capturedStopCells[ci] = game::Point{p.x, p.y, p.z};
         }
@@ -524,7 +690,7 @@ int main(int argc, char **argv) try {
         continue;
       const auto &c = mission->continuation();
       auto makeHandle = [&](int slot) -> std::optional<game::Handle> {
-        auto resolved = resolveActiveSlotIn(c, slot);
+        auto resolved = resolveActiveSlotIn(c, slot, directSavSlots, cachedDormantPrefix);
         if (!resolved)
           return std::nullopt;
         return game::Handle{*resolved, c.generations[*resolved]};
@@ -782,12 +948,113 @@ int main(int argc, char **argv) try {
     }
 
     sc.step();
-    doCaptureIfDue(savPath.empty() ? sc.committed().native.tick : t);
+    const unsigned steppedTick = savPath.empty() ? sc.committed().native.tick : t;
+    if (battleAudio) {
+      currentAudioTick = steppedTick;
+      syncAudioListenerFromScene();
+      battleAudio->updateTerrainAmbient(mnm::shell::sampleTerrainAmbient(sc));
+      const auto vis = sc.minimapVisibility();
+      const auto prof = sc.encounterProfile();
+      const auto afterSnap = mnm::shell::captureBattleAudioSnapshot(
+          sc.committed(), sc.battle(), &vis,
+          prof ? &prof->native.terrain : nullptr, prof ? prof->waterLevel : 0u);
+      battleAudio->observeTransition(prevAudioSnap, afterSnap);
+      prevAudioSnap = afterSnap;
+      const auto pulses = sc.totalPowerSiteAmbientPulses();
+      if (pulses > lastPowerSitePulses) {
+        lastPowerSitePulses = pulses;
+        if (const auto cell = sc.lastPowerSiteAmbientCell()) {
+          mnm::audio::SpatialEmitter2D em;
+          em.x = float(cell->x);
+          em.y = float(cell->y);
+          em.baseAttenuation = -600;
+          battleAudio->playSoundIdAt(1029, em, mnm::audio::AudioChannel::spells, 0u);
+        }
+      }
+      battleAudio->advanceClockForTests(50u);
+      audioMaxActiveVoices =
+          std::max(audioMaxActiveVoices, battleAudio->player()->activeVoiceCount());
+      audioMaxActiveLoops =
+          std::max(audioMaxActiveLoops, battleAudio->activeLoopCount());
+      if (battleAudio->player()->mixStereo(kFramesPerTick, pcmTickBuf) == mnm::audio::Error::ok) {
+        ++pcmTicksMixed;
+        pcmTotalFrames += kFramesPerTick;
+        for (const std::int16_t s : pcmTickBuf) {
+          if (s != 0)
+            ++pcmNonZeroSamples;
+          const std::int32_t absInt = std::abs(static_cast<std::int32_t>(s));
+          if (absInt > pcmPeakInt16)
+            pcmPeakInt16 = absInt;
+          const double norm = static_cast<double>(absInt) / 32768.0;
+          if (!std::isfinite(norm)) {
+            ++pcmNanCount;
+          } else {
+            if (norm > pcmPeakAbs)
+              pcmPeakAbs = norm;
+            if (norm > 0.99)
+              ++pcmClippedSamples;
+          }
+        }
+      }
+    }
+    doCaptureIfDue(steppedTick);
   }
 
   for (const auto &sp : captures) {
     if (!sp.captured)
       throw std::runtime_error("Never reached capture tick " + std::to_string(sp.renderedTick));
+  }
+
+  if (battleAudio) {
+    const std::size_t loopsBeforeTeardown = battleAudio->activeLoopCount();
+    const std::uint64_t playedTotal = battleAudio->playedCount();
+    const std::uint64_t culledTotal = battleAudio->culledDistanceCount();
+    // Mission teardown: clear all managed & ambient loops and verify zero lingering loops.
+    battleAudio->clearLoops();
+    battleAudio->setCountdownAlarmActive(false);
+    const std::size_t lingeringLoops =
+        battleAudio->activeLoopCount() + battleAudio->audibleLoopCount() +
+        battleAudio->ambientLoopCount();
+    battleAudio->stop();
+
+    if (audioTracePath.has_parent_path())
+      fs::create_directories(audioTracePath.parent_path());
+    std::ofstream aout(audioTracePath);
+    if (!aout)
+      throw std::runtime_error("Cannot open audio trace output: " + audioTracePath.string());
+    aout << "{\n"
+         << "  \"playedCount\": " << playedTotal << ",\n"
+         << "  \"culledDistanceCount\": " << culledTotal << ",\n"
+         << "  \"pcmHealth\": {\n"
+         << "    \"sampleRate\": " << kAudioSampleRate << ",\n"
+         << "    \"ticksMixed\": " << pcmTicksMixed << ",\n"
+         << "    \"totalFramesMixed\": " << pcmTotalFrames << ",\n"
+         << "    \"nonZeroSamples\": " << pcmNonZeroSamples << ",\n"
+         << "    \"nanCount\": " << pcmNanCount << ",\n"
+         << "    \"peakAbs\": " << std::fixed << std::setprecision(6) << pcmPeakAbs << ",\n"
+         << "    \"peakInt16\": " << pcmPeakInt16 << ",\n"
+         << "    \"clippedSamples\": " << pcmClippedSamples << ",\n"
+         << "    \"clippingFlagged\": " << (pcmPeakAbs > 0.99 ? "true" : "false") << ",\n"
+         << "    \"maxActiveVoices\": " << audioMaxActiveVoices << ",\n"
+         << "    \"maxActiveLoops\": " << audioMaxActiveLoops << ",\n"
+         << "    \"activeLoopsBeforeTeardown\": " << loopsBeforeTeardown << ",\n"
+         << "    \"lingeringLoopVoicesAfterEnd\": " << lingeringLoops << "\n"
+         << "  },\n"
+         << "  \"events\": [\n";
+    for (std::size_t i = 0; i < audioEvents.size(); ++i) {
+      const auto &ev = audioEvents[i];
+      if (i)
+        aout << ",\n";
+      aout << "    {\"tick\":" << ev.tick
+           << ",\"soundId\":" << ev.soundId
+           << ",\"concreteSoundId\":" << ev.concreteSoundId
+           << ",\"is3D\":" << (ev.is3D ? "true" : "false")
+           << ",\"isLoop\":" << (ev.isLoop ? "true" : "false")
+           << ",\"volume\":" << ev.volume
+           << ",\"pan\":" << ev.pan
+           << ",\"channel\":\"" << audioChannelName(ev.channel) << "\"}";
+    }
+    aout << "\n  ]\n}\n";
   }
   return 0;
 } catch (const std::exception &ex) {

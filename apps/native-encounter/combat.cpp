@@ -613,9 +613,13 @@ std::shared_ptr<const cs::Runtime> runtime(const Profile &p,cs::NativeOwnerTaskV
             const unsigned kingMaxHp = unsigned(std::max<std::int32_t>(
                 1, game::pe32ApplyCreatureRankBooster(int(sp.maximumHealth), 2u,
                                                       owned->pe32ManaSystemRules)));
+            // Permit base species HP, Lord/King rank boosters, and scripted
+            // InitialHealth overrides (e.g. Medieval R11/R13 heroes with 337/405 HP).
             const bool validMaxHp = a.ai.maximumHealth == sp.maximumHealth ||
                                     (enabled && (a.ai.maximumHealth == lordMaxHp ||
-                                                 a.ai.maximumHealth == kingMaxHp));
+                                                 a.ai.maximumHealth == kingMaxHp ||
+                                                 (a.ai.maximumHealth >= sp.maximumHealth &&
+                                                  a.ai.maximumHealth <= 100000u)));
             need(validMaxHp &&
                      a.width == unsigned(sp.nativeType.width) &&
                      a.height == unsigned(sp.nativeType.height) &&

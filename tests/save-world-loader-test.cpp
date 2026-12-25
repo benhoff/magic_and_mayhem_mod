@@ -334,6 +334,7 @@ int main(int argc, char** argv) try {
         orig.status8d1 = 3u;
         orig.poison8d5 = 25u;
         orig.poisonTick8d9 = 12u;
+        orig.mrRecoveryDeadline8e1 = 47u;
         orig.poisonSource8dd = 3u;
         orig.dirty932 = 1u;
         orig.hasRouteSnapshot = true;
@@ -435,7 +436,9 @@ int main(int argc, char** argv) try {
               dec.status821 == orig.status821 && dec.status8c5 == orig.status8c5 &&
               dec.protection8c9 == orig.protection8c9 && dec.stone8cd == orig.stone8cd &&
               dec.status8d1 == orig.status8d1 && dec.poison8d5 == orig.poison8d5 &&
-              dec.poisonTick8d9 == orig.poisonTick8d9 && dec.poisonSource8dd == orig.poisonSource8dd &&
+              dec.poisonTick8d9 == orig.poisonTick8d9 &&
+              dec.mrRecoveryDeadline8e1 == orig.mrRecoveryDeadline8e1 &&
+              dec.poisonSource8dd == orig.poisonSource8dd &&
               dec.dirty932 == orig.dirty932 && dec.hasRouteSnapshot &&
               dec.routeSnapshot == orig.routeSnapshot &&
               dec.motionActiveB77 == orig.motionActiveB77 &&

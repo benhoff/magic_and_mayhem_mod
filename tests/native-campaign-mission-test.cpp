@@ -7,6 +7,7 @@
 #include "../game/simulation/pe32_spell_handlers.hpp"
 #include "../reconstruction/creature-ai/owner_planner_features.hpp"
 #include "../reconstruction/creature-ai/owner_task_probe.hpp"
+#include "oracle_tape_recorder.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -6443,6 +6444,206 @@ void testAll37All4DifficultySweepFixes(const std::filesystem::path &installRoot)
   }
 }
 
+void testSavedWorldTripleCheckRegressionFixes(const std::filesystem::path &installRoot) {
+  // 1. OracleTapeRecorder unit check (pe32PhaseSlots remapping + command syntax).
+  {
+    mnm::test_oracle::OracleTapeRecorder rec(true, 2u, true);
+    rec.setBaseTick(25u);
+    rec.recordReseed(25u, 12345u);
+    mnm::command_session::Continuation c;
+    c.world.creatures.resize(4);
+    c.native.pe32PhaseSlots = {0u, 29u, 30u, 31u};
+    CreatureIntent mv;
+    mv.actor = Handle{1u, 1u};
+    mv.kind = CreatureOrderKind::move;
+    mv.position = Point{10, 12, 3};
+    rec.recordIntent(32u, c, mv);
+    CreatureIntent atk;
+    atk.actor = Handle{1u, 1u};
+    atk.kind = CreatureOrderKind::attack;
+    atk.target = Handle{2u, 1u};
+    rec.recordIntent(37u, c, atk);
+    CreatureIntent cst;
+    cst.actor = Handle{0u, 1u};
+    cst.kind = CreatureOrderKind::cast;
+    cst.spell = 72u;
+    cst.position = Point{14, 15, 3};
+    rec.recordIntent(42u, c, cst);
+    rec.recordStop(44u, c, 1u);
+    rec.recordIface(45u, "MAP_ROTATED", std::nullopt, std::nullopt);
+    const std::string text = rec.render();
+    require(text.find("reseed 25 12345\n") != std::string::npos,
+            "OracleTapeRecorder must emit reseed directive");
+    require(text.find("move 30 29 10 12 3\n") != std::string::npos,
+            "OracleTapeRecorder must map native slot 1 -> pe32 slot 29");
+    require(text.find("attack 35 29 30\n") != std::string::npos,
+            "OracleTapeRecorder must map target slot 2 -> pe32 slot 30");
+    require(text.find("cast 40 72 0 -1 -1 -1 -1 14 15 3\n") != std::string::npos,
+            "OracleTapeRecorder must emit cast directive");
+    require(text.find("stop 42 29\n") != std::string::npos,
+            "OracleTapeRecorder must emit stop directive");
+    require(text.find("iface 45 9 -1 -1\n") != std::string::npos,
+            "OracleTapeRecorder must map MAP_ROTATED -> iface 9");
+  }
+
+  // 2. applyOriginalSavedWorld regressions caught by the 37-region triple-check:
+  //    (a) scripted InitialHealth (> base species HP, non-Lord/King e.g. 405) preserved & passes step()
+  //    (b) rival wizard speciesId (25) preserved and ownerController rebuilt cleanly
+  //    (c) SavedWorldObject objectType==61 syncs strategic.powerPoints
+  //    (d) moving actor reserves destination so stationary actor on its vacated source cell isn't pushed
+  //    (e) long scripted status timers (9976 / 65535) preserved without 2000-tick truncation
+  InstalledMissionLoadOptions opts;
+  opts.realm = "Celtic";
+  opts.regionId = 1;
+  opts.difficulty = 1;
+  opts.seed = 42u;
+  opts.regionSeed = 42u;
+  opts.autoCompleteDialogue = true;
+  auto loaded = loadInstalledCampaignMission(installRoot, opts);
+  auto session = loaded.start(42u);
+  const auto dims = session.continuation().world.dimensions;
+  const auto basePos = session.continuation().world.creatures[0].ai.position;
+
+  SavedCampaignProgress scamp{};
+  scamp.realmName = "Celtic";
+  scamp.activeBattleRegionId = 1u;
+  scamp.difficulty = 1u;
+
+  SavedWorld sw{};
+  sw.counter = 25u;
+  {
+    SavedWorldStateSlot s0{};
+    s0.slot = 0u;
+    s0.isHuman = true;
+    s0.name = "Cornelius";
+    sw.stateSlots.push_back(s0);
+    SavedWorldStateSlot s1{};
+    s1.slot = 1u;
+    s1.isHuman = false;
+    s1.name = "RivalArmy";
+    sw.stateSlots.push_back(s1);
+    SavedWorldStateSlot s2{};
+    s2.slot = 2u;
+    s2.isHuman = false;
+    s2.name = "Wandering";
+    sw.stateSlots.push_back(s2);
+  }
+  {
+    SavedWorldCreature pw{};
+    pw.creatureId = 0u;
+    pw.active = true;
+    pw.speciesId = 0u;
+    pw.owner = 0;
+    pw.health = 200;
+    pw.maxHealth = 200;
+    pw.manaFp8 = 12800;
+    pw.maxMana = 100;
+    pw.tileX = basePos.x;
+    pw.tileY = basePos.y;
+    pw.tileZ = basePos.z;
+    pw.behavior = 1u;
+    pw.action = 1u;
+    sw.creatures.push_back(pw);
+  }
+  const mnm::command_session::model::Cell wizSrc{std::clamp(basePos.x + 3, 2, dims.x - 5), basePos.y, basePos.z};
+  const mnm::command_session::model::Cell wizDst{wizSrc.x + 1, wizSrc.y, wizSrc.z};
+  {
+    SavedWorldCreature rw{};
+    rw.creatureId = 1u;
+    rw.active = true;
+    rw.speciesId = 25u;
+    rw.owner = 1;
+    rw.health = 250;
+    rw.maxHealth = 250;
+    rw.manaFp8 = 10240;
+    rw.maxMana = 100;
+    rw.tileX = wizSrc.x;
+    rw.tileY = wizSrc.y;
+    rw.tileZ = wizSrc.z;
+    rw.behavior = 2u;
+    rw.action = 2u;
+    rw.motion618 = 1u;
+    rw.hasRouteSnapshot = true;
+    rw.routeSnapshot[0] = static_cast<std::uint32_t>(wizDst.x);
+    rw.routeSnapshot[1] = static_cast<std::uint32_t>(wizDst.y);
+    rw.routeSnapshot[2] = static_cast<std::uint32_t>(wizDst.z);
+    rw.routeSnapshot[3] = 0u;
+    rw.routeSnapshot[4] = 1u;
+    rw.routeSnapshot[5] = static_cast<std::uint32_t>(wizDst.x);
+    rw.routeSnapshot[6] = static_cast<std::uint32_t>(wizDst.y);
+    rw.routeSnapshot[7] = static_cast<std::uint32_t>(wizDst.z);
+    rw.routeSnapshot[127] = 10u;
+    sw.creatures.push_back(rw);
+  }
+  {
+    SavedWorldCreature hero{};
+    hero.creatureId = 2u;
+    hero.active = true;
+    hero.speciesId = 1u;
+    hero.owner = 2;
+    hero.health = 405;
+    hero.maxHealth = 405;
+    hero.tileX = wizSrc.x;
+    hero.tileY = wizSrc.y;
+    hero.tileZ = wizSrc.z;
+    hero.behavior = 1u;
+    hero.action = 1u;
+    hero.status778 = 9976u;
+    hero.mitigation90 = 65535u;
+    sw.creatures.push_back(hero);
+  }
+  const mnm::command_session::model::Cell savedPop{std::clamp(basePos.x + 6, 2, dims.x - 3), basePos.y, basePos.z};
+  {
+    SavedWorldObject pop{};
+    pop.objectType = 61u;
+    pop.tileX = savedPop.x;
+    pop.tileY = savedPop.y;
+    pop.tileZ = savedPop.z;
+    sw.worldObjects.push_back(pop);
+  }
+
+  (void)session.applyOriginalSavedWorld(sw, scamp);
+  const auto &c = session.continuation();
+
+  bool foundRivalBinding = false;
+  int rivalOwner = -1;
+  unsigned heroSlot = UINT32_MAX;
+  int wanderingOwner = -1;
+  for (const auto &b : session.actors()) {
+    if (b.isWizard && b.slot != 0u) {
+      require(b.speciesId == 25, "restoreSavedWizards must preserve saved wizard speciesId (25)");
+      rivalOwner = b.owner;
+      foundRivalBinding = true;
+    } else if (!b.isWizard && b.speciesId == 1) {
+      heroSlot = b.slot;
+      wanderingOwner = b.owner;
+    }
+  }
+  require(foundRivalBinding && rivalOwner > 0, "rival wizard binding must exist");
+  require(c.environment.ownerController[static_cast<std::size_t>(rivalOwner)] >= 0,
+          "applyOriginalSavedWorld must bind ownerController for restored rival wizard");
+  require(wanderingOwner > 0 &&
+              c.environment.ownerController[static_cast<std::size_t>(wanderingOwner)] == -1,
+          "Wandering army without wizard must have ownerController == -1");
+
+  require(heroSlot < c.world.creatures.size(), "restored hero creature slot must be valid");
+  const auto &heroActor = c.world.creatures[heroSlot];
+  require(heroActor.ai.maximumHealth == 405u && heroActor.ai.health == 405u,
+          "restoreSavedCreatures must preserve scripted InitialHealth (405) without clamping");
+  require(heroActor.ai.position == wizSrc,
+          "stationary creature on moving wizard's vacated source tile must not be displaced");
+  require(c.maintenance[heroSlot].status778 == 9976u,
+          "long scripted Haste timer (9976) must not be clamped to 2000");
+  require(c.execution[heroSlot].mitigation90 == 65535u,
+          "long scripted IronSkin timer (65535) must not be clamped to 2000");
+
+  require(c.native.wizards && c.native.wizards->strategic.powerPoints.size() == 1u &&
+              c.native.wizards->strategic.powerPoints[0] == savedPop,
+          "restoreSavedWorldObjects must sync objectType==61 Place of Power into strategic.powerPoints");
+
+  (void)session.step();
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -6807,6 +7008,7 @@ int main(int argc, char **argv) try {
     }
   }
   testAll37All4DifficultySweepFixes(installRoot);
+  testSavedWorldTripleCheckRegressionFixes(installRoot);
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

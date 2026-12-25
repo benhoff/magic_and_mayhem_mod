@@ -214,6 +214,10 @@ public:
   ~PureNativeBattleAudio() override;
 
   bool start(const std::filesystem::path &assetsRoot, bool preferSilent = false);
+  // Deterministic offline headless mode (no QtOutput wall-clock timer): callers pull
+  // exact per-tick PCM via player()->mixStereo(...) and step advanceClockForTests(50).
+  bool startHeadlessOffline(const std::filesystem::path &assetsRoot,
+                            std::uint32_t outputRate = 48000u);
   void stop();
 
   bool play(BattleAudioCue cue, std::int32_t volumeAttenuation = -500);
@@ -296,8 +300,10 @@ public:
   bool muted() const { return muted_; }
   void setMasterVolume(std::int32_t attenuation);
   std::int32_t masterVolume() const { return masterVolume_; }
-  bool running() const { return output_ && output_->running(); }
-  bool silent() const { return output_ && output_->silent(); }
+  bool running() const { return (output_ && output_->running()) || (headlessOffline_ && bool(player_)); }
+  bool silent() const { return (output_ && output_->silent()) || headlessOffline_; }
+  mnm::audio::SoundCatalogPlayer *player() { return player_.get(); }
+  const mnm::audio::SoundCatalogPlayer *player() const { return player_.get(); }
   std::size_t loadedCueCount() const;
   std::size_t catalogEntryCount() const;
   std::size_t playableEntryCount() const;
@@ -338,8 +344,9 @@ private:
   std::unique_ptr<mnm::audio::QtOutput> output_;
   QElapsedTimer clock_;
   std::uint64_t testClockOffsetMs_ = 0;
+  bool headlessOffline_ = false;
   bool muted_ = false;
-  std::int32_t masterVolume_ = -200;
+  std::int32_t masterVolume_ = -600;
   std::array<std::int32_t, 4> channelVolumes_{0, 0, 0, 0};
   std::array<bool, 4> channelMuted_{false, false, false, false};
   mnm::audio::SpatialListener2D listener_{};

@@ -1778,6 +1778,16 @@ bool SoundCatalogPlayer::playSoundId(std::int32_t soundId,
                                      std::int32_t pan,
                                      std::uint64_t cooldownMs,
                                      AudioChannel channel) {
+    return playSoundIdImpl(soundId, nowMs, volumeAttenuation, pan, cooldownMs, channel, false);
+}
+
+bool SoundCatalogPlayer::playSoundIdImpl(std::int32_t soundId,
+                                         std::uint64_t nowMs,
+                                         std::int32_t volumeAttenuation,
+                                         std::int32_t pan,
+                                         std::uint64_t cooldownMs,
+                                         AudioChannel channel,
+                                         bool is3D) {
     if (channelMuted(channel))
         return false;
 
@@ -1802,8 +1812,10 @@ bool SoundCatalogPlayer::playSoundId(std::int32_t soundId,
     if (device_.duplicate(*templateBuf, voiceId) != Error::ok)
         return false;
     const std::int32_t clampedBase = std::clamp(volumeAttenuation, -10000, 0);
-    device_.setVolume(voiceId, effectiveChannelVolume(channel, clampedBase));
-    device_.setPan(voiceId, std::clamp(pan, -10000, 10000));
+    const std::int32_t effectiveVol = effectiveChannelVolume(channel, clampedBase);
+    const std::int32_t clampedPan = std::clamp(pan, -10000, 10000);
+    device_.setVolume(voiceId, effectiveVol);
+    device_.setPan(voiceId, clampedPan);
     if (device_.play(voiceId, 0) != Error::ok) {
         device_.release(voiceId);
         return false;
@@ -1812,6 +1824,10 @@ bool SoundCatalogPlayer::playSoundId(std::int32_t soundId,
     lastPlayedMs_[soundId] = nowMs;
     lastSoundId_ = *concreteId;
     ++playedCount_;
+    if (playTraceCallback_) {
+        playTraceCallback_(PlayTraceRecord{
+            soundId, *concreteId, is3D, false, effectiveVol, clampedPan, channel});
+    }
     return true;
 }
 
@@ -1917,7 +1933,7 @@ bool SoundCatalogPlayer::playSoundIdAt(std::int32_t soundId,
         ++culledDistanceCount_;
         return false;
     }
-    return playSoundId(soundId, nowMs, mix.volumeAttenuation, mix.pan, cooldownMs, channel);
+    return playSoundIdImpl(soundId, nowMs, mix.volumeAttenuation, mix.pan, cooldownMs, channel, true);
 }
 
 bool SoundCatalogPlayer::playSpeciesAt(std::uint32_t speciesId,
@@ -1965,7 +1981,10 @@ bool SoundCatalogPlayer::playPe32SoundIdAt(std::int32_t soundId,
         ++culledDistanceCount_;
         return false;
     }
-    return playPe32SoundId(soundId, nowMs, mix.volumeAttenuation, mix.pan, cooldownMs, channel);
+    const auto resolved = catalog_.resolveSoundIdWithPe32Fallback(soundId, selectionCounter_);
+    if (!resolved)
+        return false;
+    return playSoundIdImpl(*resolved, nowMs, mix.volumeAttenuation, mix.pan, cooldownMs, channel, true);
 }
 
 bool SoundCatalogPlayer::playPe32SpellCast(std::uint32_t spellId,
@@ -2033,6 +2052,18 @@ SoundCatalogPlayer::LoopHandle SoundCatalogPlayer::startLoopSoundId(
     applyLoopState(activeLoops_.back());
     lastSoundId_ = *concreteId;
     ++playedCount_;
+    if (playTraceCallback_) {
+        const auto& active = activeLoops_.back();
+        const auto vinfo = active.voiceId != 0 ? device_.voice(active.voiceId) : std::nullopt;
+        playTraceCallback_(PlayTraceRecord{
+            soundId,
+            *concreteId,
+            emitter.has_value(),
+            true,
+            vinfo ? vinfo->volume : effectiveChannelVolume(channel, active.baseVolume),
+            vinfo ? vinfo->pan : active.pan,
+            channel});
+    }
     return loop.handle;
 }
 

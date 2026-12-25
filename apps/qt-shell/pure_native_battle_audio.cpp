@@ -19,6 +19,8 @@ PureNativeBattleAudio::PureNativeBattleAudio(QObject *parent) : QObject(parent) 
 PureNativeBattleAudio::~PureNativeBattleAudio() { stop(); }
 
 std::uint64_t PureNativeBattleAudio::nowMs() const {
+  if (headlessOffline_)
+    return testClockOffsetMs_;
   return std::uint64_t(std::max<qint64>(0, clock_.elapsed())) + testClockOffsetMs_;
 }
 
@@ -154,7 +156,53 @@ bool PureNativeBattleAudio::start(const std::filesystem::path &assetsRoot,
   return true;
 }
 
+bool PureNativeBattleAudio::startHeadlessOffline(const std::filesystem::path &assetsRoot,
+                                                 std::uint32_t outputRate) {
+  stop();
+  error_.clear();
+
+  try {
+    auto catalog = mnm::audio::SoundCatalog::load(assetsRoot);
+    auto storeResult = mnm::assets::AssetStore::create(assetsRoot);
+    if (const auto *err = std::get_if<mnm::assets::Error>(&storeResult)) {
+      error_ = QString::fromStdString(err->detail);
+      return false;
+    }
+    auto store = std::get<mnm::assets::AssetStore>(std::move(storeResult));
+    player_ = std::make_unique<mnm::audio::SoundCatalogPlayer>(
+        std::move(catalog), std::move(store), outputRate, 64u * 1024u * 1024u);
+    player_->setMuted(muted_);
+    player_->setMasterVolume(masterVolume_);
+    for (std::size_t i = 0; i < 4; ++i) {
+      const auto ch = static_cast<mnm::audio::AudioChannel>(i);
+      const std::int32_t effective =
+          (channelVolumes_[i] <= kChannelSilenceFloor) ? -10000 : channelVolumes_[i];
+      player_->setChannelVolume(ch, effective);
+      player_->setChannelMuted(ch, channelMuted_[i]);
+    }
+    player_->setListener(listener_);
+  } catch (const std::exception &e) {
+    error_ = QString::fromUtf8(e.what());
+    player_.reset();
+    return false;
+  }
+
+  headlessOffline_ = true;
+  hasLastFootfall_ = false;
+  lastFootfallMs_ = 0;
+  lastSpeciesFootfallMs_.clear();
+  lastIdleBarkMs_ = nowMs();
+  hasLastFootfallTick_ = false;
+  lastFootfallTick_ = 0;
+  lastSpeciesFootfallTick_.clear();
+  hasLastIdleBarkTick_ = false;
+  lastIdleBarkTick_ = 0;
+  idleBarkCursor_ = 0;
+  return true;
+}
+
 void PureNativeBattleAudio::stop() {
+  headlessOffline_ = false;
   managedLoops_.clear();
   waterAmbientLoop_ = 0;
   natureAmbientLoop_ = 0;

@@ -111,9 +111,13 @@ target_compile_options(native-artifact-door-trap-fuzz-test PRIVATE -Wall -Wextra
 add_executable(native-campaign-script-verifier ../../tests/native-campaign-script-verifier.cpp)
 target_link_libraries(native-campaign-script-verifier PRIVATE mnm-native-encounter)
 target_compile_options(native-campaign-script-verifier PRIVATE -Wall -Wextra -Werror -pedantic)
-add_executable(native-campaign-37region-completion-test ../../tests/native-campaign-37region-completion-test.cpp)
-target_link_libraries(native-campaign-37region-completion-test PRIVATE mnm-native-encounter)
-target_compile_options(native-campaign-37region-completion-test PRIVATE -Wall -Wextra -Werror -pedantic)
+add_executable(native-campaign-37region-completion-test
+  ../../tests/native-campaign-37region-completion-test.cpp
+  ../../assets/save_loader.cpp
+  ../../assets/save_world.cpp
+  ../../assets/save_campaign.cpp)
+target_link_libraries(native-campaign-37region-completion-test PRIVATE mnm-native-encounter mnm-save-library)
+target_compile_options(native-campaign-37region-completion-test PRIVATE -Wall -Wextra -Werror -pedantic -ffunction-sections -fdata-sections)
 add_executable(native-pe32-parity-dump
   pe32_parity_dump_main.cpp
   ../../assets/save_loader.cpp

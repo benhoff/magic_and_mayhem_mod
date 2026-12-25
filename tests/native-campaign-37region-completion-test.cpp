@@ -3,7 +3,11 @@
 #include "../apps/native-encounter/encounter.hpp"
 #include "../apps/native-encounter/encounter_projectiles.hpp"
 #include "../apps/native-encounter/spell_catalog.hpp"
+#include "../assets/persistence.hpp"
+#include "../assets/save_world.hpp"
+#include "../game/simulation/pe32_creature_status_fsm.hpp"
 #include "../game/simulation/pe32_los_projectile.hpp"
+#include "oracle_tape_recorder.hpp"
 
 #include <algorithm>
 #include <array>
@@ -13,6 +17,7 @@
 #include <cstdint>
 #include <execinfo.h>
 #include <filesystem>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <map>
@@ -535,62 +540,146 @@ struct RegionRunResult {
   std::string failureReason;
 };
 
+struct BotOracleOptions {
+  fs::path loadSavPath;
+  std::optional<std::uint32_t> reseed;
+  bool strictPe32 = false;
+  fs::path dumpOracleScriptPath;
+};
+
+game::Bytes readWholeBinaryFile(const fs::path &p) {
+  std::ifstream f(p, std::ios::binary | std::ios::ate);
+  if (!f)
+    throw std::runtime_error("Cannot open binary file: " + p.string());
+  const auto sz = f.tellg();
+  if (sz < 0)
+    throw std::runtime_error("Cannot size binary file: " + p.string());
+  f.seekg(0, std::ios::beg);
+  game::Bytes out(static_cast<std::size_t>(sz));
+  if (sz > 0)
+    f.read(reinterpret_cast<char *>(out.data()), sz);
+  return out;
+}
+
 RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
                                      const RegionSpec &spec,
                                      std::uint32_t maxTicks,
                                      bool verbose,
-                                     std::optional<std::int32_t> difficultyOverride = std::nullopt) {
+                                     std::optional<std::int32_t> difficultyOverride = std::nullopt,
+                                     const BotOracleOptions &oracleOpts = {}) {
   const auto wallStart = std::chrono::steady_clock::now();
   RegionRunResult res;
   res.spec = spec;
+
+  const bool fromSav = !oracleOpts.loadSavPath.empty();
+  const bool recordTape = !oracleOpts.dumpOracleScriptPath.empty();
+  std::optional<SavedCampaignProgress> loadedSavCampaign;
+  std::optional<SavedWorld> loadedSavWorld;
+  if (fromSav) {
+    const auto rawSav = readWholeBinaryFile(oracleOpts.loadSavPath);
+    game::Bytes plainSav;
+    auto packedNoCd = decodePackedContainer(
+        rawSav, PersistenceLimits{}, ContainerTransform::noCdSave);
+    if (std::holds_alternative<PackedContainer>(packedNoCd)) {
+      plainSav = std::move(std::get<PackedContainer>(packedNoCd).decoded);
+    } else {
+      auto packedCfg = decodePackedContainer(
+          rawSav, PersistenceLimits{}, ContainerTransform::cfgBytes);
+      if (std::holds_alternative<PackedContainer>(packedCfg)) {
+        plainSav = std::move(std::get<PackedContainer>(packedCfg).decoded);
+      } else {
+        plainSav = rawSav;
+      }
+    }
+    auto savedGameRes = decodeSavedGame(plainSav);
+    if (const auto *err = std::get_if<PersistenceError>(&savedGameRes))
+      throw std::runtime_error("decodeSavedGame failed: " + err->detail);
+    const auto &savedGame = std::get<SavedGame>(savedGameRes);
+    SavedCampaignOptions campOpts;
+    campOpts.requireSpellboxConsistency = false;
+    auto campRes = decodeSavedCampaign(savedGame, campOpts);
+    if (const auto *err = std::get_if<PersistenceError>(&campRes))
+      throw std::runtime_error("decodeSavedCampaign failed: " + err->detail);
+    loadedSavCampaign = std::move(std::get<SavedCampaignProgress>(campRes));
+    auto worldRes = decodeSavedWorld(savedGame);
+    if (const auto *err = std::get_if<PersistenceError>(&worldRes))
+      throw std::runtime_error("decodeSavedWorld failed: " + err->detail);
+    loadedSavWorld = std::move(std::get<SavedWorld>(worldRes));
+  }
 
   const bool isTutorial = (spec.realm == "Celtic" && spec.regionId == 9);
   enc::InstalledMissionLoadOptions opts;
   opts.realm = spec.realm;
   opts.regionId = spec.regionId;
-  opts.difficulty = difficultyOverride.value_or(isTutorial ? 0 : 1);
-  opts.seed = 17u + static_cast<unsigned>(spec.regionId);
-  opts.regionSeed = 17u + static_cast<unsigned>(spec.regionId);
+  opts.difficulty = difficultyOverride.value_or(
+      loadedSavCampaign
+          ? static_cast<std::int32_t>(std::clamp(loadedSavCampaign->difficulty, 0u, 3u))
+          : (isTutorial ? 0 : 1));
+  const unsigned baseSeed =
+      oracleOpts.reseed.value_or(17u + static_cast<unsigned>(spec.regionId));
+  opts.seed = baseSeed;
+  opts.regionSeed = baseSeed;
   opts.autoCompleteDialogue = false;
   opts.startEnemyWizardDormant = true; // Authentic campaign entry: scripts deploy rivals on schedule
   opts.stitchFullRegion = true;
   opts.loadCampaignWizardProfiles = true;
   opts.poolCapacity = 96u;
-  if (isTutorial) {
-    opts.startingMana = 50u;
-    opts.playerMaxHealth = 200u;
-    opts.playerControlLimit = 15u;
-    opts.talismans = std::array<unsigned, 3>{1u, 1u, 1u};
-    opts.grantIngredients = {1u, 3u, 4u};
-    opts.extraSpells = {71u};
-    std::array<int, 63> slots{};
-    slots.fill(-1);
-    slots[0] = 3;  // Brownie (1)
-    slots[21] = 1; // Fireball (71)
-    slots[42] = 4; // Zombie (14)
-    opts.playerTalismanAssignments = slots;
-  } else {
-    // Prepared campaign player loadout scaled authentically by realm progression
-    // (Celtic -> Greek -> Medieval) so Cornelius has realm-appropriate MaxMana/HP
-    // and mid/late-campaign spells without modifying any sim/damage rules.
-    if (spec.realm == "Celtic") {
-      opts.startingMana = 450u;
-      opts.playerMaxHealth = 700u;
-      opts.playerControlLimit = 24u;
-    } else if (spec.realm == "Greek") {
-      opts.startingMana = 550u;
-      opts.playerMaxHealth = 900u;
-      opts.playerControlLimit = 28u;
+  if (!fromSav) {
+    if (isTutorial) {
+      opts.startingMana = 50u;
+      opts.playerMaxHealth = 200u;
+      opts.playerControlLimit = 15u;
+      opts.talismans = std::array<unsigned, 3>{1u, 1u, 1u};
+      opts.grantIngredients = {1u, 3u, 4u};
+      opts.extraSpells = {71u};
+      std::array<int, 63> slots{};
+      slots.fill(-1);
+      slots[0] = 3;  // Brownie (1)
+      slots[21] = 1; // Fireball (71)
+      slots[42] = 4; // Zombie (14)
+      opts.playerTalismanAssignments = slots;
     } else {
-      opts.startingMana = 700u;
-      opts.playerMaxHealth = 1000u;
-      opts.playerControlLimit = 32u;
+      // Prepared campaign player loadout scaled authentically by realm progression
+      // (Celtic -> Greek -> Medieval) so Cornelius has realm-appropriate MaxMana/HP
+      // and mid/late-campaign spells without modifying any sim/damage rules.
+      if (spec.realm == "Celtic") {
+        opts.startingMana = 450u;
+        opts.playerMaxHealth = 700u;
+        opts.playerControlLimit = 24u;
+      } else if (spec.realm == "Greek") {
+        opts.startingMana = 550u;
+        opts.playerMaxHealth = 900u;
+        opts.playerControlLimit = 28u;
+      } else {
+        opts.startingMana = 700u;
+        opts.playerMaxHealth = 1000u;
+        opts.playerControlLimit = 32u;
+      }
+      opts.extraSpells = {1u,  3u,  4u,  5u,  6u,  12u, 15u, 18u, 20u, 34u, 41u, 46u,
+                          55u, 69u, 71u, 72u, 73u, 74u, 80u, 81u, 82u, 84u, 85u, 87u, 88u, 89u};
     }
-    opts.extraSpells = {1u,  3u,  4u,  5u,  6u,  12u, 15u, 18u, 20u, 34u, 41u, 46u,
-                        55u, 69u, 71u, 72u, 73u, 74u, 80u, 81u, 82u, 84u, 85u, 87u, 88u, 89u};
   }
 
   auto loaded = enc::loadInstalledCampaignMission(installRoot, opts);
+  if (oracleOpts.strictPe32) {
+    // Enable oracle parity opt-in flags (docs/retail-bug-fixes.md) so intentional
+    // native retail bug fixes do not produce false parity noise against Chaos.exe.
+    loaded.profile.pe32StatusTick.strictPe32PestilenceQuirks = true;
+    loaded.profile.strictPe32Effigy84SlotLeak = true;
+    loaded.missionConfig.strictPe32PortalScatter = true;
+    loaded.missionConfig.strictPe32BossDeathPortal = true;
+    if (loaded.profile.pe32StatusTick.mrRecoveryDelay >
+        mnm::game::simulation::kPe32MrRecoveryDelayMax) {
+      loaded.profile.pe32StatusTick.mrRecoveryDelay =
+          mnm::game::simulation::kPe32MrRecoveryDelayMax;
+      for (auto &mt : loaded.profile.initial.maintenance) {
+        if (mt.powerDeadline > 0u) {
+          mt.powerDeadline = unsigned(std::max<std::int32_t>(
+              1, loaded.profile.pe32StatusTick.mrRecoveryDelay));
+        }
+      }
+    }
+  }
   res.regionName = loaded.regionName;
   res.eventsTotal = loaded.script.events.size();
 
@@ -598,6 +687,27 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
       loaded.profile, opts.seed,
       game::ScenarioRunner(loaded.script, loaded.areas, loaded.diplomacy, loaded.runnerConfig),
       loaded.missionConfig);
+
+  unsigned baseTick = 0u;
+  if (loadedSavWorld && loadedSavCampaign) {
+    (void)session.applyOriginalSavedWorld(*loadedSavWorld, *loadedSavCampaign);
+    baseTick = loadedSavWorld->counter;
+    session.setSimulationTick(baseTick);
+  }
+
+  mnm::test_oracle::OracleTapeRecorder tape(recordTape, /*commandDelayTicks=*/2u,
+                                            /*directSlotIndices=*/fromSav);
+  tape.setBaseTick(baseTick);
+  if (recordTape) {
+    tape.recordComment("Recorded by native-campaign-37region-completion-test for " +
+                       spec.realm + " R" + std::to_string(spec.regionId) +
+                       " (baseTick=" + std::to_string(baseTick) + ")");
+  }
+  if (oracleOpts.reseed) {
+    session.reseedSimulationRandom(*oracleOpts.reseed);
+    tape.recordReseed(fromSav ? baseTick : 1u, *oracleOpts.reseed);
+  }
+  unsigned currentStepTick = baseTick;
 
   auto critSets = computePortalCriticalEvents(loaded.script, opts.difficulty,
                                               loaded.missionConfig.playerName, &session.runner());
@@ -726,7 +836,9 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
       game::CreatureIntent intent{playerHandle(), game::CreatureOrderKind::cast,
                                   cell.value_or(game::Point{}), target};
       intent.spell = spell;
+      const auto contBefore = c;
       session.command(intent);
+      tape.recordIntent(currentStepTick + 1u, contBefore, intent);
       ++res.castsIssued;
       return true;
     } catch (const std::exception &ex) {
@@ -752,7 +864,9 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
       game::Handle h{slot, slot < c.generations.size() ? c.generations[slot] : 1u};
       game::CreatureIntent intent{h, game::CreatureOrderKind::move,
                                   game::Point{dest.x, dest.y, dest.z}, std::nullopt};
+      const auto contBefore = c;
       session.command(intent);
+      tape.recordIntent(currentStepTick + 1u, contBefore, intent);
       if (slot == 0u)
         ++res.movesIssued;
       return true;
@@ -773,7 +887,9 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
       game::Handle h{slot, slot < c.generations.size() ? c.generations[slot] : 1u};
       game::Handle th{targetSlot, targetSlot < c.generations.size() ? c.generations[targetSlot] : 1u};
       game::CreatureIntent intent{h, game::CreatureOrderKind::attack, {}, th};
+      const auto contBefore = c;
       session.command(intent);
+      tape.recordIntent(currentStepTick + 1u, contBefore, intent);
       return true;
     } catch (const std::exception &) {
       return false;
@@ -979,6 +1095,7 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
 
   for (std::uint32_t tick = 1u; tick <= maxTicks; ++tick) {
     res.ticks = tick;
+    currentStepTick = baseTick + tick;
 
     // 1. Handle paused dialogues (including Tutorial Island tutorialCommand gates!)
     if (session.pausedForDialogue()) {
@@ -1001,6 +1118,7 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
           if (crArg)
             session.setSelectedCreatureType(*crArg);
           (void)session.dispatchInterfaceCommand(tcmd, spArg, crArg);
+          tape.recordIface(currentStepTick, tcmd, spArg, crArg);
         }
         if (session.pausedForDialogue())
           (void)session.acknowledgeDialogueAndChain(dlg->eventId, false);
@@ -1021,17 +1139,22 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
         (void)session.dispatchInterfaceCommand(
             *ev.conditions.interfaceCommand, ev.conditions.tutorialSpell,
             ev.conditions.creatureSelected);
+        tape.recordIface(currentStepTick, *ev.conditions.interfaceCommand,
+                         ev.conditions.tutorialSpell, ev.conditions.creatureSelected);
       }
       if (ev.conditions.tutorialCommand && !ev.conditions.tutorialCommand->empty()) {
         session.recordTutorialCommand(*ev.conditions.tutorialCommand);
         (void)session.dispatchInterfaceCommand(
             *ev.conditions.tutorialCommand, ev.conditions.tutorialSpell,
             ev.conditions.tutorialSelected);
+        tape.recordIface(currentStepTick, *ev.conditions.tutorialCommand,
+                         ev.conditions.tutorialSpell, ev.conditions.tutorialSelected);
       }
     }
 
     // 2. Mid-mission cold checkpoint save/reload round-trip at tick 200!
-    if (!didCheckpoint && tick == 200u && session.outcome() == enc::MissionOutcome::inProgress) {
+    if (!fromSav && !recordTape && !didCheckpoint && tick == 200u &&
+        session.outcome() == enc::MissionOutcome::inProgress) {
       didCheckpoint = true;
       const std::string beforeDigest = missionStateDigest(session);
       const auto bytes = session.exportCheckpointBytes();
@@ -1108,7 +1231,8 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
       stagnantMoveTicks = 0u;
     lastWizPos = wizPos;
 
-    tryOpenNearbyDoors();
+    if (!recordTape)
+      tryOpenNearbyDoors();
 
     // Only issue high-level bot decisions every 4 ticks to keep pathfinding/combat crisp & fast.
     if (tick == 2u) {
@@ -1122,6 +1246,8 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
         }
       }
     }
+    if (recordTape && tick < 3u)
+      continue;
     if (tick % 4u != 1u)
       continue;
 
@@ -1161,11 +1287,15 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
         if (!item.available || item.count == 0u)
           continue;
         if (item.kind == 19u && cm + 15u <= mm) {
-          (void)session.activateInventoryArtifact(0u, idx);
+          const auto contBefore = session.continuation();
+          if (session.activateInventoryArtifact(0u, idx))
+            tape.recordUseItem(currentStepTick + 1u, contBefore, 0u, idx);
           break;
         }
         if (item.kind <= 6u && wizCopy.ai.health * 10u < wizCopy.ai.maximumHealth * 7u) {
-          (void)session.activateInventoryArtifact(0u, idx);
+          const auto contBefore = session.continuation();
+          if (session.activateInventoryArtifact(0u, idx))
+            tape.recordUseItem(currentStepTick + 1u, contBefore, 0u, idx);
           break;
         }
       }
@@ -3257,6 +3387,16 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
           goalCell = a.ai.position;
         }
       }
+    }
+
+    // Priority B2 (oracle tape mode): engage the nearest living hostile creature so short
+    // 220-tick differential tapes exercise authentic movement, summoning, and combat even
+    // on opening regions before rival wizards deploy.
+    if (recordTape && goalKind == GoalKind::none && nearestHostile != UINT32_MAX &&
+        nearestHostile < c.world.creatures.size() && isLiving(c.world.creatures[nearestHostile])) {
+      goalKind = GoalKind::killActor;
+      goalActorSlot = nearestHostile;
+      goalCell = c.world.creatures[nearestHostile].ai.position;
     }
 
     // Priority C: Open closed doors when no goal OR when walking toward our goal (OR a PoP!) is stalled!
@@ -5691,6 +5831,13 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
     }
   }
 
+  if (recordTape) {
+    tape.writeToFile(oracleOpts.dumpOracleScriptPath);
+    std::cout << "[TAPE] wrote " << tape.commandCount() << " oracle commands to "
+              << oracleOpts.dumpOracleScriptPath.string()
+              << " (baseTick=" << baseTick << ")\n";
+  }
+
   res.eventsDone = session.runner().completedEventCount();
   res.wallMs = std::chrono::duration<double, std::milli>(
                    std::chrono::steady_clock::now() - wallStart)
@@ -5770,7 +5917,9 @@ RegionRunResult runLiveCompletionBot(const fs::path &installRoot,
 int main(int argc, char **argv) {
   if (argc < 2) {
     std::cerr << "Usage: " << argv[0]
-              << " <game-install-root> [--realm Celtic|Greek|Medieval] [--region N] [--ticks N] [--verbose]\n";
+              << " <game-install-root> [--realm Celtic|Greek|Medieval] [--region N] [--ticks N]"
+                 " [--max-ticks N] [--load-sav PATH] [--reseed SEED] [--strict-pe32]"
+                 " [--dump-oracle-script PATH] [--verbose]\n";
     return 2;
   }
   const fs::path installRoot(argv[1]);
@@ -5778,6 +5927,7 @@ int main(int argc, char **argv) {
   std::optional<std::int32_t> regionFilter;
   std::optional<std::int32_t> difficultyOverride;
   std::optional<std::uint32_t> maxTicksOverride;
+  BotOracleOptions oracleOpts;
   bool verbose = true;
   bool noCatch = false;
   bool smokeOnly = false;
@@ -5790,8 +5940,16 @@ int main(int argc, char **argv) {
       regionFilter = std::stoi(argv[++i]);
     else if (arg == "--difficulty" && i + 1 < argc)
       difficultyOverride = std::clamp(std::stoi(argv[++i]), 0, 3);
-    else if (arg == "--ticks" && i + 1 < argc)
+    else if ((arg == "--ticks" || arg == "--max-ticks") && i + 1 < argc)
       maxTicksOverride = static_cast<std::uint32_t>(std::stoul(argv[++i]));
+    else if (arg == "--load-sav" && i + 1 < argc)
+      oracleOpts.loadSavPath = argv[++i];
+    else if (arg == "--reseed" && i + 1 < argc)
+      oracleOpts.reseed = static_cast<std::uint32_t>(std::stoul(argv[++i]));
+    else if (arg == "--strict-pe32")
+      oracleOpts.strictPe32 = true;
+    else if (arg == "--dump-oracle-script" && i + 1 < argc)
+      oracleOpts.dumpOracleScriptPath = argv[++i];
     else if (arg == "--quiet")
       verbose = false;
     else if (arg == "--verbose")
@@ -5851,11 +6009,13 @@ int main(int argc, char **argv) {
                           ? 26000u
                           : 18000u)));
     auto runOne = [&]() {
-      const auto r = runLiveCompletionBot(installRoot, s, regionTicks, verbose, difficultyOverride);
+      const auto r = runLiveCompletionBot(installRoot, s, regionTicks, verbose,
+                                          difficultyOverride, oracleOpts);
       totalMs += r.wallMs;
-      if (r.victory) {
+      const bool tapeModeOk = !oracleOpts.dumpOracleScriptPath.empty();
+      if (r.victory || tapeModeOk) {
         ++passed;
-        std::cout << "[VICTORY] " << std::left << std::setw(8) << s.realm << " R"
+        std::cout << (r.victory ? "[VICTORY] " : "[TAPE_OK] ") << std::left << std::setw(8) << s.realm << " R"
                   << std::setw(2) << s.regionId << " | " << std::setw(32)
                   << r.regionName.substr(0, 32)
                   << " | ticks=" << std::setw(5) << r.ticks

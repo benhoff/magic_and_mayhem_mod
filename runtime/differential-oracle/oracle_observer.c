@@ -250,6 +250,7 @@ static uint32_t g_prng_seed_seq = 0;
 static uint32_t g_prng_draw_seq = 0;
 static uint32_t g_stop_tick_cap = 0;
 static uint32_t g_stop_tick_applied = 0;
+static uint32_t g_auto_dismiss_dialogue = 0;
 static struct OracleScriptCmd g_cmds[ORACLE_MAX_CMDS];
 static uint32_t g_cmd_count = 0;
 static char g_capture_dir[512];
@@ -2389,6 +2390,7 @@ static void handle_scheduled_captures(uint32_t tick) {
     bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "viewW", (int32_t)read_u32_safe(0x00689981u));
     bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "viewH", (int32_t)read_u32_safe(0x00689985u));
     bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "cutLevel", (int32_t)read_u32_safe(0x00689991u));
+    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "detailLevel", (int32_t)read_u32_safe(0x00689995u));
     bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "cutMode", (int32_t)read_u32_safe(0x0068999du));
     bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "layerRamp", (int32_t)read_u32_safe(0x006899a1u));
     bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "screenMode", (int32_t)read_u8_safe(0x006de6d5u));
@@ -2430,6 +2432,20 @@ void oracle_on_world_update(uint32_t ecx_this, uint32_t *esp_entry) {
 
   /* Pause for host Xvfb screenshot capture right after tick rendered & flipped. */
   handle_scheduled_captures(tick);
+
+  /* Optional deterministic dialogue auto-dismissal via exact Chaos.exe SpeechBox::Advance
+   * (0x00574980, __thiscall on 0x006c4838; verified prologue 56 8b f1 57 8b 7e 6d 85 ff). */
+  if (g_auto_dismiss_dialogue) {
+    uint8_t sp_active = read_u8_safe(0x006c4838u + 0x21u);
+    uint8_t sp_closing = read_u8_safe(0x006c4838u + 0x22u);
+    uint8_t sp_card = read_u8_safe(0x006c4838u + 0x23u);
+    if (sp_active && !sp_closing && sp_card &&
+        read_u32_safe(0x00574980u) == 0x57f18b56u &&
+        read_u32_safe(0x00574984u) == 0x856d7e8bu) {
+      typedef void (__attribute__((thiscall)) *SpeechAdvanceFn)(void *);
+      ((SpeechAdvanceFn)0x00574980u)((void *)0x006c4838u);
+    }
+  }
 
   /* Emit exhaustive Tick-1 struct/init dump once when target tick is reached. */
   if (g_init_dump_enabled && !g_init_dump_done && tick >= g_init_dump_target_tick) {
@@ -2773,6 +2789,11 @@ static void read_v4_env_controls(void) {
     uint32_t v = parse_u32_str(buf, &ok);
     if (ok && v >= 1u)
       g_stop_tick_cap = v;
+  }
+  if (GetEnvironmentVariableA("MNM_ORACLE_AUTO_DISMISS_DIALOGUE", buf, (DWORD)sizeof(buf)) > 0u) {
+    uint32_t v = parse_u32_str(buf, &ok);
+    if (ok && v != 0u)
+      g_auto_dismiss_dialogue = 1u;
   }
   if (GetEnvironmentVariableA("MNM_ORACLE_CMD_SCRIPT", buf, (DWORD)sizeof(buf)) > 0u) {
     load_command_script(buf);

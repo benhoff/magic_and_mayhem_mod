@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -528,6 +529,18 @@ public:
     const Device& device() const { return device_; }
     const SoundCatalog& catalog() const { return catalog_; }
 
+    struct PlayTraceRecord {
+        std::int32_t soundId = 0;         // Requested catalog/group sound ID
+        std::int32_t concreteSoundId = 0; // Resolved concrete WAV sound ID
+        bool is3D = false;
+        bool isLoop = false;
+        std::int32_t volume = 0;          // Effective attenuation in millibels [-10000, 0]
+        std::int32_t pan = 0;             // Stereo pan [-10000, 10000]
+        AudioChannel channel = AudioChannel::spells;
+    };
+    using PlayTraceCallback = std::function<void(const PlayTraceRecord&)>;
+    void setPlayTraceCallback(PlayTraceCallback cb) { playTraceCallback_ = std::move(cb); }
+
     std::size_t cachedBufferCount() const { return bufferCache_.size(); }
     std::size_t activeVoiceCount() const;
     std::uint64_t playedCount() const { return playedCount_; }
@@ -560,6 +573,14 @@ private:
     void refreshChannelVolumes(AudioChannel channel);
     std::optional<BufferId> ensureBufferLoaded(std::int32_t concreteSoundId);
 
+    bool playSoundIdImpl(std::int32_t soundId,
+                         std::uint64_t nowMs,
+                         std::int32_t volumeAttenuation,
+                         std::int32_t pan,
+                         std::uint64_t cooldownMs,
+                         AudioChannel channel,
+                         bool is3D);
+
     SoundCatalog catalog_;
     mnm::assets::AssetStore store_;
     Device device_;
@@ -578,6 +599,7 @@ private:
     std::optional<std::int32_t> lastSoundId_;
     std::int32_t masterVolume_ = -200;
     bool muted_ = false;
+    PlayTraceCallback playTraceCallback_;
 };
 
 } // namespace mnm::audio

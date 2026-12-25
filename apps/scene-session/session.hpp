@@ -270,6 +270,14 @@ public:
       const SceneCreatureBodyPose &, game::Point mapDimensions);
   SceneFramePlan recompose();
   void setCamera(reconstruction::TerrainCamera);
+  void setTerrainDetailLevel(std::uint32_t level) {
+    checkThread();
+    manifest_.admission.player = std::clamp(level, 1u, 3u);
+  }
+  std::uint32_t terrainDetailLevel() const {
+    checkThread();
+    return manifest_.admission.player;
+  }
   // Requests are consumed after a successful render, once per frame plan.
   // Simultaneous requests retain the recovered clockwise-first priority.
   void queueCameraTurn(reconstruction::CameraTurn);
