@@ -183,9 +183,14 @@ bool evaluateOwnerSourceProposal(
     stratEval.blocksHostileKind6 = strategic->blocksHostileKind6;
     stratEval.bestCandidate = &v.bestStrategic;
   }
+  const auto *current = findSourcePlanner(s, v.source);
+  const bool rootHasPreviousTask =
+      v.currentSerial != 0u ||
+      (current && current->grouped && current->grouped->replanning &&
+       current->grouped->replanning->previous.has_value());
   NativeOwnerProposalEvaluation request{
       &budget, bias, old, rootSource, rejectOne, false,
-      strategic ? &stratEval : nullptr};
+      strategic ? &stratEval : nullptr, rootHasPreviousTask};
   updateNativeOwnerGroupPlanner(c, profile, commands, &request);
   v.scratch = std::move(*c.native.ownerPlanner);
   *c.native.ownerPlanner = std::move(base);

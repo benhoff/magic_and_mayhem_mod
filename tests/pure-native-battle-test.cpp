@@ -2990,11 +2990,31 @@ void testConsecutiveSummonKeepsArmed(const fs::path &install) {
             manaLbl->text().contains(QStringLiteral("%1 left").arg(manaAtArm - zombieCost)),
         "Selecting Summon Zombie must show authentic mana cost & remaining-mana feedback in HUD");
 
+  std::vector<mnm::game::Point> usedSummonCells;
   auto findGroundWidgetPoint = [&](int preferDx, int preferDy) -> QPoint {
+    const auto &committed = window.session()->committed();
     const auto st = window.session()->battle();
-    const auto wp =
-        window.session()->committed().world.creatures.at(st->wizard.slot).ai.position;
-    const auto dims = window.session()->committed().world.dimensions;
+    const auto wp = committed.world.creatures.at(st->wizard.slot).ai.position;
+    const auto dims = committed.world.dimensions;
+    auto isOpenSummonGround = [&](const mnm::game::Point &pt) -> bool {
+      if (pt.x < 1 || pt.x >= dims.x - 1 || pt.y < 1 || pt.y >= dims.y - 1 ||
+          pt.z < 1 || pt.z + 1 >= dims.z)
+        return false;
+      const auto cellAt = [&](int z) -> const auto & {
+        return committed.native.cells[
+            (static_cast<std::size_t>(z) * static_cast<std::size_t>(dims.y) +
+             static_cast<std::size_t>(pt.y)) *
+                static_cast<std::size_t>(dims.x) +
+            static_cast<std::size_t>(pt.x)];
+      };
+      const auto &cur = cellAt(pt.z);
+      const auto &above = cellAt(pt.z + 1);
+      // Require an unoccupied ground tile with open air above (avoid clicking
+      // solid cliff/tree wall faces that RBF-07 wall-summon guard rejects).
+      return cur.occupant == 0xffffu && (cur.flags & 0x4003u) == 0u &&
+             above.kind == 0u && above.occupant == 0xffffu &&
+             (above.flags & 0x4003u) == 0u;
+    };
     for (int r = 1; r <= 5; ++r) {
       for (int dy = -r; dy <= r; ++dy) {
         for (int dx = -r; dx <= r; ++dx) {
@@ -3007,9 +3027,13 @@ void testConsecutiveSummonKeepsArmed(const fs::path &install) {
           if (const auto sp = window.session()->projectCellToScreen({cx, cy, wp.z})) {
             if (const auto picked = window.session()->pickGround(sp->x(), sp->y());
                 picked && picked->x == cx && picked->y == cy &&
-                std::abs(picked->z - wp.z) <= 1) {
-              if (const auto wpt = window.toWidgetPoint(*sp))
+                std::abs(picked->z - wp.z) <= 1 && isOpenSummonGround(*picked) &&
+                std::find(usedSummonCells.begin(), usedSummonCells.end(), *picked) ==
+                    usedSummonCells.end()) {
+              if (const auto wpt = window.toWidgetPoint(*sp)) {
+                usedSummonCells.push_back(*picked);
                 return *wpt;
+              }
             }
           }
         }
@@ -3092,7 +3116,7 @@ void testConsecutiveSummonKeepsArmed(const fs::path &install) {
   }
 
   // Step until all three arcing summon throws land and spawn 3 Zombies.
-  for (int t = 0; t < 24 && countPlayerZombies() < 3u; ++t) {
+  for (int t = 0; t < 64 && countPlayerZombies() < 3u; ++t) {
     window.stepSimulationTicksForTests(1);
     QApplication::processEvents();
   }

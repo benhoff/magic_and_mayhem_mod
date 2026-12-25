@@ -28,6 +28,7 @@ struct NativeOwnerProposalEvaluation {
   const model::OwnerPreviousTask *old = nullptr;
   bool root = true, rejectOne = false, changed = false;
   const NativeStrategicEvaluatorServices *strategic = nullptr;
+  bool rootHasPreviousTask = false;
 };
 struct NativeOwnerTaskExecution {
   const model::OwnerGroupTask &before, &after;

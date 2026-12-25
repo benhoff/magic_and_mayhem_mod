@@ -356,6 +356,66 @@ std::optional<float> scoreHostileGroupCandidate(
       resetGroupProbeState(g);
       return {};
     }
+  } else if (c.native.wizards && c.native.wizards->strategic.enabled &&
+             !members.empty()) {
+    // Do not let a distant cross-map Kind-6 target (>= 16 tiles) preempt claiming
+    // an adjacent unclaimed Place of Power (<= 4 tiles) when OccupyPowerPoint > 0
+    // (matches Chaos.exe B_camulos_has_sight parity after Brain 0 initial scan).
+    const auto &ws = *c.native.wizards;
+    const auto &lead = c.world.creatures.at(members.front());
+    const unsigned dTarget = unsigned(std::max(
+        std::abs(lead.ai.position.x - node.position.x),
+        std::abs(lead.ai.position.y - node.position.y)));
+    if (dTarget >= 16u && !ws.strategic.powerPoints.empty()) {
+      bool allowOccupy = true;
+      for (const auto &ctrl : ws.controllers) {
+        if (ctrl.actor < c.world.creatures.size() &&
+            c.world.creatures[ctrl.actor].ai.active &&
+            c.world.creatures[ctrl.actor].ai.health > 0 &&
+            c.world.creatures[ctrl.actor].ai.owner == int(s.owner) &&
+            ctrl.spellbook.enabled) {
+          allowOccupy = ctrl.spellbook.occupyPowerPoint > 0;
+          break;
+        }
+      }
+      if (allowOccupy) {
+        for (unsigned pi = 0; pi < ws.strategic.powerPoints.size(); ++pi) {
+          const auto &pt = ws.strategic.powerPoints[pi];
+          const unsigned dPop = unsigned(std::max(
+              std::abs(lead.ai.position.x - pt.x),
+              std::abs(lead.ai.position.y - pt.y)));
+          if (dPop > 4u)
+            continue;
+          bool heldOrClaimed = false;
+          for (const auto &a : c.world.creatures) {
+            if (!a.ai.active || !a.ai.health || a.ai.owner != int(s.owner) ||
+                model::isWizardKind(a.ai.kind))
+              continue;
+            if (std::find(members.begin(), members.end(), a.ai.slot) != members.end())
+              continue;
+            if (a.ai.position.x == pt.x && a.ai.position.y == pt.y &&
+                std::abs(a.ai.position.z - pt.z) <= 1) {
+              heldOrClaimed = true;
+              break;
+            }
+          }
+          if (!heldOrClaimed) {
+            for (const auto &ord : ws.strategic.orders) {
+              if (!ord.complete && ws.tick < ord.expires &&
+                  ord.owner == s.owner && ord.kind == 8u &&
+                  ord.targetIndex == pi) {
+                heldOrClaimed = true;
+                break;
+              }
+            }
+          }
+          if (!heldOrClaimed) {
+            resetGroupProbeState(g);
+            return {};
+          }
+        }
+      }
+    }
   }
 
   g.candidate = model::OwnerGroupTask{g.groups, root, g.paths.risk};
@@ -552,10 +612,12 @@ void planGroupTask(Continuation &c, const NativeCreatureProfile &p,
           (c.native.wizards->summons > 0u &&
            s.actor < c.native.wizards->usedSummonSlots.size() &&
            c.native.wizards->usedSummonSlots[s.actor] != 0);
+      const bool hasPreviousTask =
+          (proposal && (proposal->old != nullptr || proposal->rootHasPreviousTask)) ||
+          (replanning && replanning->previous.has_value());
       const bool isFirstBrain0RootScan =
           pe32Brain0MultiTick && proposal->root && isDynamicActor &&
-          s.members.size() <= 1u &&
-          (!replanning || !replanning->previous.has_value());
+          s.members.size() <= 1u && !hasPreviousTask;
       // Exact Chaos.exe Brain 0 (0x0046b5e3 -> 0x00415c40, owner_campaign_candidates.cpp):
       // after Tick-1 unlimited bootstrap (0x0046b598, 0x7fffffff), any freshly deployed
       // or freshly summoned non-wizard AI root spends its initial steady-state Brain 0

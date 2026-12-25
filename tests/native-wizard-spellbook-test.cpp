@@ -1539,8 +1539,17 @@ int main(int argc, char **argv) try {
         if (m::creatureDistance(cProf.initial.world.creatures[userSlot].ai.position,
                                 cProf.initial.world.creatures[targetSlot].ai.position,
                                 cProf.initial.world.dimensions) <= 8) {
-          require(encounter::activateInventoryArtifact(cLive, cProf, userSlot, spiteSlot) &&
-                      cLive.continuation().world.creatures[targetSlot].ai.health < targetHpBefore,
+          require(encounter::activateInventoryArtifact(cLive, cProf, userSlot, spiteSlot),
+                  "Talisman of Spite (22) failed to activate from inventory");
+          // Exact Chaos.exe 0x00467610 launches a real SPELL_71 Fireball projectile;
+          // step until the Fireball travels and strikes the hostile target.
+          for (int t = 0; t < 20 &&
+                          cLive.continuation().world.creatures[targetSlot].ai.health >=
+                              targetHpBefore;
+               ++t) {
+            cLive.step();
+          }
+          require(cLive.continuation().world.creatures[targetSlot].ai.health < targetHpBefore,
                   "Talisman of Spite (22) did not fire Fireball at hostile within 8 tiles");
         }
         require(encounter::activateInventoryArtifact(cLive, cProf, userSlot, pipesSlot),

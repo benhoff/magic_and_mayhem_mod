@@ -773,14 +773,15 @@ void restoreSavedActorsRuntimeState(
       if (count <= 16u && cursor <= count) {
         const int span = std::max(1, int(actor.width));
         const int h = std::max(1, int(actor.height));
+        const auto cellFitsArena = [&](int x, int y, int z) -> bool {
+          return x >= 0 && y >= 0 && z >= 0 &&
+                 x + span <= dims.x && y + span <= dims.y && z + h <= dims.z;
+        };
         bool routeInBounds = true;
-        for (unsigned i = cursor; i < count; ++i) {
+        for (unsigned i = 0u; i < count; ++i) {
           const std::size_t at = 5u + 7u * i;
-          const int rx = toSigned(w[at]);
-          const int ry = toSigned(w[at + 1u]);
-          const int rz = toSigned(w[at + 2u]);
-          if (rx < 0 || ry < 0 || rz < 0 || rx + span > dims.x ||
-              ry + span > dims.y || rz + h > dims.z) {
+          if (!cellFitsArena(toSigned(w[at]), toSigned(w[at + 1u]),
+                             toSigned(w[at + 2u]))) {
             routeInBounds = false;
             break;
           }
@@ -793,8 +794,12 @@ void restoreSavedActorsRuntimeState(
           seg.count = count;
           for (unsigned i = 0u; i < 16u; ++i) {
             const std::size_t at = 5u + 7u * i;
-            seg.route[i].position = {toSigned(w[at]), toSigned(w[at + 1u]),
-                                     toSigned(w[at + 2u])};
+            if (i < count) {
+              seg.route[i].position = {toSigned(w[at]), toSigned(w[at + 1u]),
+                                       toSigned(w[at + 2u])};
+            } else {
+              seg.route[i].position = actor.ai.position;
+            }
             for (unsigned j = 0u; j < 4u; ++j)
               seg.route[i].remainder[j] = toSigned(w[at + 3u + j]);
           }
@@ -851,6 +856,14 @@ void restoreSavedActorsRuntimeState(
           actor.ai.marker = (sc.routePresentB8b != 0u && count > 0u) ? 1u : 0u;
           if (actor.ai.motion || actor.ai.marker)
             ++report.restoredCommands;
+        } else {
+          // Discard out-of-bounds route snapshots (e.g., loading a larger-map
+          // milestone save into a smaller arena envelope) so motion completion
+          // never snaps to an invalid cell.
+          seg.cursor = 0u;
+          seg.count = 0u;
+          actor.ai.motion = false;
+          actor.ai.marker = 0u;
         }
       }
     }
@@ -1344,6 +1357,9 @@ void CampaignMissionSession::restoreSavedWizards(
     b.lastScriptPosition = {sc.tileX, sc.tileY, sc.tileZ};
     restoreSavedActorInventory(c, actor, chosenSlot, nativeOwner, sc, b, report);
     newBindings.push_back(std::move(b));
+  }
+  if (!playerWizardPlaced && !c.world.creatures.empty() && c.world.creatures[0].ai.active) {
+    geom.reserve(c.world.creatures[0], c.world.creatures[0].ai.position, true);
   }
 }
 
@@ -1993,6 +2009,8 @@ CampaignMissionSession::applyOriginalSavedWorld(
             ? unsigned(c.native.wizards->controllers.size())
             : 2u;
     cs::NativeCreatureGeometry geom(c, profile_.native);
+    if (!c.world.creatures.empty() && c.world.creatures[0].ai.active)
+      geom.reserve(c.world.creatures[0], c.world.creatures[0].ai.position, false);
     for (unsigned s = 1u; s < c.world.creatures.size(); ++s) {
       auto &actor = c.world.creatures[s];
       if (actor.ai.active)
@@ -2007,7 +2025,8 @@ CampaignMissionSession::applyOriginalSavedWorld(
     }
     // Restore modified terrain cells (craters, collapsed bridges, open doors, etc.)
     // from Map::Save (0x00501a60) BEFORE placing actors so stand/route checks see the
-    // exact saved terrain geometry.
+    // exact saved terrain geometry. Strip live occupancy bits (0x0003) and clear
+    // occupant IDs because restoreSavedWizards/Creatures re-reserves all living actors.
     {
       const auto dims = c.world.dimensions;
       if (savedWorld.mapWidth == static_cast<std::uint32_t>(dims.x) &&
@@ -2016,12 +2035,16 @@ CampaignMissionSession::applyOriginalSavedWorld(
           savedWorld.mapCells.size() == c.native.cells.size()) {
         for (std::size_t idx = 0; idx < c.native.cells.size(); ++idx) {
           const auto &mc = savedWorld.mapCells[idx];
+          const std::uint16_t cleanFlags =
+              static_cast<std::uint16_t>(mc.flags & ~0x0003u);
           if (c.native.cells[idx].kind != mc.tileKind ||
               c.native.cells[idx].links != mc.links ||
-              c.native.cells[idx].flags != mc.flags) {
+              c.native.cells[idx].flags != cleanFlags ||
+              c.native.cells[idx].occupant != 0xffffu) {
             c.native.cells[idx].kind = mc.tileKind;
             c.native.cells[idx].links = mc.links;
-            c.native.cells[idx].flags = mc.flags;
+            c.native.cells[idx].flags = cleanFlags;
+            c.native.cells[idx].occupant = 0xffffu;
             ++report.restoredTerrainCells;
           }
         }

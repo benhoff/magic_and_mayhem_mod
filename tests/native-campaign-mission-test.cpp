@@ -5312,7 +5312,9 @@ void testPe32CfgGuardRegressionsB(const std::filesystem::path &installRoot) {
       // fallStartZA4, visible[0..7]), PE32 phase slots & scheduler cadence, two-pass moving-actor
       // occupancy transfers, terrain edits (kind/links/flags), and active Gooey Blob (ET 26) zones.
       {
-        auto loadedMid = mnm::encounter::loadInstalledCampaignMission(installRoot, gapOpts);
+        mnm::encounter::InstalledMissionLoadOptions midOpts = gapOpts;
+        midOpts.stitchFullRegion = true;
+        auto loadedMid = mnm::encounter::loadInstalledCampaignMission(installRoot, midOpts);
         auto midSess = loadedMid.start(17u);
         const auto dims = midSess.continuation().world.dimensions;
         const auto p0 = midSess.continuation().world.creatures[0].ai.position;
@@ -6260,7 +6262,8 @@ int main(int argc, char **argv) try {
       cast84.spell = 84u;
       cast84.target = Handle{0u, g1.continuation().generations.at(0)};
       g1.command(cast84);
-      for (int t = 0; t < 15; ++t)
+      // Wait for authentic Chaos.exe ET 30 cast delivery countdown (0x004e321f, ~27 ticks).
+      for (int t = 0; t < 40 && g1.continuation().maintenance.at(0).flight809 == 0u; ++t)
         (void)g1.step();
       const auto &c0 = g1.continuation().world.creatures.at(0);
       require(c0.flag104 == 1u && c0.animationKind == 3u &&
