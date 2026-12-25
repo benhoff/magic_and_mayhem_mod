@@ -403,6 +403,12 @@ void performCreatureExplosion(cs::Continuation &c, const Profile &profile,
     } else {
       cs::NativeCreatureGeometry geom(c, profile.native);
       geom.reserve(target, target.ai.position, false);
+      if (target.ai.motion && target.ai.slot < c.actions.segments.size()) {
+        const auto &seg = c.actions.segments[target.ai.slot];
+        if (seg.cursor < seg.count && seg.cursor < seg.route.size())
+          geom.reserve(target, seg.route[seg.cursor].position, false);
+      }
+      target.ai.motion = false;
       target.ai.active = false;
     }
   }
@@ -567,6 +573,11 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
         cs::NativeCreatureGeometry geometry(c, profile.native);
         if (!geometry.cell(corpse, corpse.ai.position)) {
           geometry.reserve(corpse, corpse.ai.position, false);
+          if (corpse.ai.motion && target < c.actions.segments.size()) {
+            const auto &seg = c.actions.segments[target];
+            if (seg.cursor < seg.count && seg.cursor < seg.route.size())
+              geometry.reserve(corpse, seg.route[seg.cursor].position, false);
+          }
           corpse.ai.active = false;
           corpse.ai.health = 0u;
           corpse.ai.motion = false;

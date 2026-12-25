@@ -1076,11 +1076,23 @@ void pulseJudgementZone(ZoneTickContext &ctx) {
       const int killOwner = ctx.s.economy.originalRules ? -1 : effOwner;
       ctx.fx.maintenance.health(a, -int(a.ai.health), killOwner, true);
       if (ctx.s.economy.originalRules && !living(a)) {
-        cs::NativeCreatureGeometry geom(ctx.c, ctx.profile.native);
-        geom.reserve(a, a.ai.position, false);
         a.ai.corpseA = 0u;
         a.ai.corpseB = 0u;
-        a.ai.active = false;
+        if (ctx.fx.death.releaseReference)
+          ctx.fx.death.releaseReference(a);
+        if (ctx.fx.death.remove) {
+          ctx.fx.death.remove(a);
+        } else {
+          cs::NativeCreatureGeometry geom(ctx.c, ctx.profile.native);
+          geom.reserve(a, a.ai.position, false);
+          if (a.ai.motion && a.ai.slot < ctx.c.actions.segments.size()) {
+            const auto &seg = ctx.c.actions.segments[a.ai.slot];
+            if (seg.cursor < seg.count && seg.cursor < seg.route.size())
+              geom.reserve(a, seg.route[seg.cursor].position, false);
+          }
+          a.ai.motion = false;
+          a.ai.active = false;
+        }
       }
       increment(ctx.s.impacts);
     }

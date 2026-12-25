@@ -8,6 +8,7 @@
 #include "../../reconstruction/creature-ai/wizard_projectile_task.hpp"
 #include "../../reconstruction/rendering/effect_creature_collision.hpp"
 #include <array>
+#include <map>
 #include <optional>
 #include <unordered_map>
 #include <vector>
@@ -429,6 +430,10 @@ struct NativeWizardState {
   // 0x0048d679 -> 0x005340b0 Magic Mist per-(x,y) column [minZ, maxZ] extents
   // keyed by (slotIdx<<32)|generation -> (y<<16)|x -> {minZ, maxZ}.
   std::unordered_map<std::uint64_t, std::unordered_map<std::uint32_t, std::pair<int, int>>> magicMistColumns;
+  // v39: Exact Chaos.exe 0x0050c0e4 / 0x005159c9 (+0x784/+0x788) Lure/Subversion
+  // attribution owner per creature slot, persisted in CMD1 v39 for cold-reload &
+  // multiplayer lockstep determinism.
+  std::map<unsigned, int> subvertedOwners;
 };
 // Derive controller.learned from controller.spellbook + ingredientRecipes.
 void recomputeWizardSpellbook(NativeWizardController &controller,

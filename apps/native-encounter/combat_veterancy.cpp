@@ -59,6 +59,8 @@ void resetCombatSlot(cs::Continuation &c, unsigned slot, unsigned maxHealth) {
   put(c.backend, base, maxHealth);
   put(c.backend, base + 4, 14u);
   put(c.backend, base + 16, 255u);
+  if (c.native.wizards)
+    c.native.wizards->subvertedOwners.erase(slot);
   if (c.backend.size() >= 8 && std::equal(c.backend.begin(), c.backend.begin() + 8, "MNMECB02"))
     resetVeterancy(c, slot);
 }

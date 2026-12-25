@@ -301,6 +301,15 @@ struct Writer {
         }
         value(v.friendlyDamage);
       }
+      if(version>=39){
+        need(v.subvertedOwners.size()<=256,"native subverted owners limit");
+        word(std::uint32_t(v.subvertedOwners.size()));
+        for(const auto &kv:v.subvertedOwners){
+          word(kv.first);
+          int own=kv.second;
+          value(own);
+        }
+      }
     }
     else if constexpr(std::is_same_v<T,NativeWizardEffect>){if(version<32)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr(std::is_same_v<T,NativeWizardPlan>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
@@ -457,6 +466,17 @@ struct Reader {
         value(v.friendlyDamage);
       }else{
         v.friendlyDamage={};
+      }
+      v.subvertedOwners.clear();
+      if(version>=39){
+        const auto soCount=word();
+        need(soCount<=256,"native subverted owners limit");
+        for(unsigned i=0;i<soCount;++i){
+          const unsigned slot=word();
+          int own=-1;
+          value(own);
+          v.subvertedOwners.emplace(slot,own);
+        }
       }
     }
     else if constexpr(std::is_same_v<T,NativeWizardEffect>){if(version<32)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
@@ -738,6 +758,9 @@ game::Bytes encode(const Continuation &input, unsigned version){
       std::any_of(input.native.wizards->controllers.begin(),
                   input.native.wizards->controllers.end(),
                   [](const auto &ctrl){return ctrl.lastCastTick.has_value();});
+  const bool hasV39State=
+      input.native.wizards && !input.native.wizards->subvertedOwners.empty();
+  if(!version && hasV39State)version=39;
   if(!version && hasV38State)version=38;
   if(!version && hasV37State)version=37;
   if(!version && hasV36State)version=36;
@@ -759,7 +782,8 @@ game::Bytes encode(const Continuation &input, unsigned version){
   if(!version && driver)version=19;
   if(!version && extended)version=18;
   if(!version)version=input.native.ownerSources || (input.native.ownerPlanner && !input.native.ownerPlanner->members.empty())?17:16;
-  validate(input);need(version>=1&&version<=38,"unsupported native command write version");
+  validate(input);need(version>=1&&version<=39,"unsupported native command write version");
+  if(version<39)need(!hasV39State,"legacy command write loses v39 subverted owner attribution");
   if(version<38)need(!hasV38State,"legacy command write loses v38 per-tick spell burst guard state");
   if(version<37)need(!hasV37State,"legacy command write loses v37 spell blast/mist/fire caches");
   if(version<36)need(!hasV36State,"legacy command write loses v36 PE32 phase slots");
@@ -811,7 +835,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
 }
 Continuation decode(const game::Bytes &bytes){
   need(bytes.size()>=8&&bytes.size()<=16*1024*1024&&game::Bytes(bytes.begin(),bytes.begin()+4)==game::Bytes{'C','M','D','1'},"unknown native command continuation");
-  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=38,"unsupported native command continuation version");Continuation c;r.version=version;
+  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=39,"unsupported native command continuation version");Continuation c;r.version=version;
   if(version==1)std::apply([&](auto &...x){(r.value(x),...);},fieldsV1(c));
   else if(version==2)std::apply([&](auto &...x){(r.value(x),...);},fieldsV2(c));
   else if(version==3)std::apply([&](auto &...x){(r.value(x),...);},fieldsV3(c));

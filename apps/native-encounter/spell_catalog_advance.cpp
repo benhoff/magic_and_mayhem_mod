@@ -44,6 +44,11 @@ void advanceSecondaryStatusesAndAlignment(cs::Continuation &c,
           if (maint.status8cd <= -10) {
             cs::NativeCreatureGeometry geom(c, profile.native);
             geom.reserve(a, a.ai.position, false);
+            if (a.ai.motion && slot < c.actions.segments.size()) {
+              const auto &seg = c.actions.segments[slot];
+              if (seg.cursor < seg.count && seg.cursor < seg.route.size())
+                geom.reserve(a, seg.route[seg.cursor].position, false);
+            }
             a.ai.motion = false;
             a.ai.health = 0;
             a.ai.active = false;

@@ -122,9 +122,9 @@ void changeBehavior(AutonomousCreature &a, CreatureExecution &e, unsigned kind,
 void resetBehavior(AutonomousCreature &a, CreatureExecution &e,
                    AutonomousWorld &w, const ExecutionServices &s) {
   if (a.mode) {
-    if (a.mode == 2)
+    if (a.mode == 2 && s.restoreColor)
       s.restoreColor(1);
-    else if (a.mode == 1)
+    else if (a.mode == 1 && s.restoreColor)
       s.restoreColor(4);
     a.mode = 0;
     e.absorptionTimer = 0;

@@ -236,6 +236,11 @@ class NativeContext {
         fx_.movement.remove(actor);
       } else {
         geometry_.reserve(actor, normalized(actor.ai.position), false);
+        if (actor.ai.motion && actor.ai.slot < c_.actions.segments.size()) {
+          const auto &seg = c_.actions.segments[actor.ai.slot];
+          if (seg.cursor < seg.count && seg.cursor < seg.route.size())
+            geometry_.reserve(actor, normalized(seg.route[seg.cursor].position), false);
+        }
         actor.ai.active = false;
         actor.ai.motion = false;
       }
@@ -658,18 +663,15 @@ public:
   }
   void action(model::AutonomousCreature &a,unsigned kind,model::OwnedCreatureCommands &commands){bind(commands);auto p=selection();const auto &t=p_->types.at(a.ai.type);const unsigned rec=t.rangedSpell?t.rangedRecovery:(t.rangedRecovery?t.rangedRecovery:p_->recovery);model::OwnedCommandActions actions(c_.world,c_.execution,commands,{{t.regularOverlayAsset,64,t.meleeOverlayAsset,32},c_.native.tick,rec,p_->maintenance.restoreMode},p);actions.transition(a,kind);}
   void tickAction(model::AutonomousCreature &a,model::OwnedCreatureCommands &commands){bind(commands);auto p=selection();p.remaining=[this](auto &actor,unsigned handler,auto &context){auto body=bodyProviders(context);unsigned overlayDamage=0u;if(c_.native.wizards){const auto &meta=c_.native.wizards->spellMeta;overlayDamage=(meta.size()>83u&&meta[83u].damage>0)?unsigned(meta[83u].damage):15u;}model::OwnedCommandActionBodies bodies(c_.world,c_.execution,c_.maintenance,c_.movement,c_.actions,context,{{overlayDamage,false},{c_.world.dimensions,unsigned(p_->environment.waterline),false}},body);bodies.tick(actor,handler);};const auto &t=p_->types.at(a.ai.type);const unsigned rec=t.rangedSpell?t.rangedRecovery:(t.rangedRecovery?t.rangedRecovery:p_->recovery);model::OwnedCommandActions actions(c_.world,c_.execution,commands,{{t.regularOverlayAsset,64,t.meleeOverlayAsset,32},c_.native.tick,rec,p_->maintenance.restoreMode},p);actions.tick(a);
-    // If tickMotionAction completed its final segment (!a.ai.motion and
-    // cursor >= count) and the post-segment behavior callback returned without
-    // starting new motion or leaving action 2 (e.g. advanceOrders consumed a
-    // queued kind==3 attack order whose target had already died, or a blocked
-    // follow/order was a no-op), transition cleanly out of action 2 so the
-    // next tick does not re-enter completeMotionSegment on an exhausted route.
+    // If tickMotionAction completed a segment (!a.ai.motion) and the post-segment
+    // behavior callback returned without starting new motion or leaving action 2
+    // (e.g. pending behavior cleared ai.marker while seg.cursor < seg.count, or
+    // advanceOrders consumed an obsolete order on an exhausted route), transition
+    // cleanly out of action 2 so the next tick NEVER re-enters tickMotionAction /
+    // completeMotionSegment on an unstarted, unreserved route segment.
     if(a.ai.active&&a.ai.health&&!a.ai.motion&&a.ai.action==2u&&
-       a.ai.slot<c_.execution.size()&&c_.execution[a.ai.slot].actionCallback==2u&&
-       a.ai.slot<c_.actions.segments.size()){
-      const auto &seg=c_.actions.segments[a.ai.slot];
-      if(seg.cursor>=seg.count)
-        commands.action(a,a.ai.behavior==1u?1u:15u);
+       a.ai.slot<c_.execution.size()&&c_.execution[a.ai.slot].actionCallback==2u){
+      commands.action(a,a.ai.behavior==1u?1u:15u);
     }
   }
   model::CommandActionBodyProviders bodyProviders(model::OwnedCreatureCommands &commands){model::CommandActionBodyProviders p;
@@ -735,7 +737,7 @@ public:
     model::CommandBehaviorProviders p;
     p.behavior=[s](unsigned){return s;};
     p.ranged=[this,s,&commands](unsigned){auto out=fx_.ranged;out.orient=[this](auto &actor,model::Cell point){fineFacing(actor,point);};out.action=[&commands](auto &actor,unsigned n){commands.action(actor,n);};out.maintainTarget=[this,s](auto &actor){model::maintainTargetBehavior(actor,c_.execution.at(actor.ai.slot),c_.world,p_->maintenance.restoreMode,s);};return out;};
-    p.movement=[this,&commands](unsigned){auto out=fx_.movement;out.beginMotion=[this,&commands](auto &actor){begin(actor,commands);};out.move=[&commands](auto &actor,model::Cell point){commands.move(actor,point);};out.relocate=[this](auto &actor,model::Cell point){geometry_.snap(actor,normalized(point));};out.releaseOccupancy=[this](auto &actor,model::Cell point){geometry_.reserve(actor,normalized(point),false);};out.adjust=[this](const auto &actor,model::Cell &point){point=normalized(point);return geometry_.legal(actor,point);};out.clearOverlay=[this](auto &actor){channel(actor,true)={};};if(!out.landingHealth)out.landingHealth=[this](auto &actor,unsigned startZ,int landZ){return computeFallDamage(actor,startZ,landZ);};if(!out.setHealth)out.setHealth=[this](auto &actor,unsigned dmg){if(dmg&&fx_.damage)fx_.damage(actor,int(dmg),-1,actor.ai.slot);};return out;};
+    p.movement=[this,&commands](unsigned){auto out=fx_.movement;out.beginMotion=[this,&commands](auto &actor){begin(actor,commands);};out.move=[&commands](auto &actor,model::Cell point){commands.move(actor,point);};out.relocate=[this](auto &actor,model::Cell point){const auto p=normalized(point);geometry_.snap(actor,p);actor.ai.motion=false;if(actor.ai.active&&actor.ai.health>0u)geometry_.reserve(actor,p,true);};out.releaseOccupancy=[this](auto &actor,model::Cell point){geometry_.reserve(actor,normalized(point),false);};out.adjust=[this](const auto &actor,model::Cell &point){point=normalized(point);return geometry_.legal(actor,point);};out.clearOverlay=[this](auto &actor){channel(actor,true)={};};if(!out.landingHealth)out.landingHealth=[this](auto &actor,unsigned startZ,int landZ){return computeFallDamage(actor,startZ,landZ);};if(!out.setHealth)out.setHealth=[this](auto &actor,unsigned dmg){if(dmg&&fx_.damage)fx_.damage(actor,int(dmg),-1,actor.ai.slot);};return out;};
     if(kind>=2&&kind<=4){model::OwnedCommandBehaviors bodies(c_.world,c_.execution,c_.maintenance,c_.movement,commands,{c_.native.tick,p_->maintenance.restoreMode},p);bodies.dispatch(a,kind);}
     else if(kind==5){auto d=fx_.death;d.action=[&commands](auto &actor,unsigned n){commands.action(actor,n);};model::DeathEnvironment env{};if(c_.native.wizards){const auto &ws=*c_.native.wizards;env.explosionBase=(ws.spellMeta.size()>79u&&ws.spellMeta[79u].damage>0)?ws.spellMeta[79u].damage:50;env.explosionScale=2;env.explosionMode=(ws.spellMeta.size()>79u&&ws.spellMeta[79u].strength>0)?unsigned(ws.spellMeta[79u].strength):8u;}else{env.explosionBase=50;env.explosionScale=2;env.explosionMode=8u;}if(p_->corpseLifetime>0u){const bool isIllusion=a.ai.slot<c_.maintenance.size()&&c_.maintenance[a.ai.slot].lifespan>0&&a.block723==0u;env.corpseLifetime=p_->corpseLifetime;env.corpseConfigured=!isIllusion&&a.ai.type<p_->types.size()&&p_->types[a.ai.type].isPhysical;}model::deathBehavior(a,c_.maintenance.at(a.ai.slot),c_.movement.at(a.ai.slot),env,d);}
     else if(kind==9)model::immediateAttackBehavior(a,c_.world,s);

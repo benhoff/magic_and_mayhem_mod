@@ -43,6 +43,11 @@ unsigned allocateHermesPoolSlot(cs::Continuation &c,
     auto &prev = c.world.creatures[existing->slot];
     if (prev.ai.active) {
       geom.reserve(prev, prev.ai.position, false);
+      if (prev.ai.motion && existing->slot < c.actions.segments.size()) {
+        const auto &seg = c.actions.segments[existing->slot];
+        if (seg.cursor < seg.count && seg.cursor < seg.route.size())
+          geom.reserve(prev, seg.route[seg.cursor].position, false);
+      }
       prev.ai.motion = false;
       prev.ai.health = 0;
       prev.ai.active = false;
@@ -559,8 +564,15 @@ std::optional<cs::model::Cell> CampaignMissionSession::initializeHermesActorAndS
     const LoadedSpecies &hermesSp, cs::model::Cell targetArena) {
   cs::NativeCreatureGeometry geom(c, profile_.native);
   auto &actor = c.world.creatures[chosenSlot];
-  if (actor.ai.active)
+  if (actor.ai.active) {
     geom.reserve(actor, actor.ai.position, false);
+    if (actor.ai.motion && chosenSlot < c.actions.segments.size()) {
+      const auto &seg = c.actions.segments[chosenSlot];
+      if (seg.cursor < seg.count && seg.cursor < seg.route.size())
+        geom.reserve(actor, seg.route[seg.cursor].position, false);
+    }
+    actor.ai.motion = false;
+  }
 
   // Populate species 27 (Hermes) owned by Cornelius (owner 0).
   // Keep c.generations[chosenSlot] unchanged because worldSummonGenerations[chosenSlot]

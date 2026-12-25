@@ -156,6 +156,8 @@ void Combat::remove(m::AutonomousCreature &a) {
       a.flag104 = 0u;
     }
   }
+  if (c.native.wizards)
+    c.native.wizards->subvertedOwners.erase(a.ai.slot);
   if (aux)
     aux->subvertedOwnerBySlot.erase(a.ai.slot);
   // Native fixed-pool lifetime policy retains the identity and dead
@@ -200,10 +202,17 @@ void Combat::remove(m::AutonomousCreature &a) {
 }
 
 int Combat::effectiveAttackerOwner(const m::AutonomousCreature &atk) const {
-  if (atk.block784 != 0u && aux) {
-    const auto it = aux->subvertedOwnerBySlot.find(atk.ai.slot);
-    if (it != aux->subvertedOwnerBySlot.end() && it->second >= 0)
-      return it->second;
+  if (atk.block784 != 0u) {
+    if (c.native.wizards) {
+      const auto it = c.native.wizards->subvertedOwners.find(atk.ai.slot);
+      if (it != c.native.wizards->subvertedOwners.end() && it->second >= 0)
+        return it->second;
+    }
+    if (aux) {
+      const auto it = aux->subvertedOwnerBySlot.find(atk.ai.slot);
+      if (it != aux->subvertedOwnerBySlot.end() && it->second >= 0)
+        return it->second;
+    }
   }
   return atk.ai.owner;
 }
@@ -238,9 +247,14 @@ void Combat::repairPeers(unsigned removed) {
       --a.ai.incoming;
   };
   for (auto &peer : c.world.creatures)
-    if (peer.ai.active && peer.ai.slot != removed)
-      m::repairCreatureReference(peer, c.execution.at(peer.ai.slot), c.world,
+    if (peer.ai.active && peer.ai.slot != removed) {
+      const unsigned peerSlot = peer.ai.slot;
+      services.restoreColor = [this, peerSlot](unsigned key) {
+        updateActorColor(peerSlot, m::MaintenanceColor::clear, key);
+      };
+      m::repairCreatureReference(peer, c.execution.at(peerSlot), c.world,
                                  int(removed), services);
+    }
 }
 
 m::StunState Combat::controlState(const m::AutonomousCreature &a) {
@@ -943,8 +957,6 @@ void Combat::hit(m::AutonomousCreature &a) {
   }
   auto &e = c.execution.at(a.ai.slot);
   const bool usePe32Rules = c.native.wizards && c.native.wizards->economy.originalRules;
-  if (!usePe32Rules)
-    need(!a.block7c && !b.block7c, "encounter no evasion domain");
   // Attacking breaks cast Invisibility (spell 85), preserving Wraith innate stealth.
   if (a.specialVision > 0 && a.ai.type != 13)
     a.specialVision = 0;
@@ -990,6 +1002,15 @@ void Combat::hit(m::AutonomousCreature &a) {
     parameters.responseModifier = response[relDir];
     parameters.attackerPhysical = a.ai.physical != 0;
     parameters.targetPhysical = b.ai.physical != 0;
+    parameters.attackerIllusion = a.block7c != 0u;
+    parameters.targetIllusion = b.block7c != 0u;
+    parameters.attackerIntelligence = int(actorIntelligence(a));
+    parameters.targetIntelligence = int(actorIntelligence(b));
+    parameters.illusionSpellStrength =
+        (c.native.wizards && c.native.wizards->spellMeta.size() > 86u &&
+         c.native.wizards->spellMeta[86u].strength > 0)
+            ? c.native.wizards->spellMeta[86u].strength
+            : 25;
   }
   parameters.targetRecoil = (b.ai.behavior == 14u);
   parameters.targetResponse = c.execution.at(b.ai.slot).routeRenewal != 0 ||

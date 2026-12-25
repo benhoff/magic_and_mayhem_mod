@@ -698,6 +698,12 @@ bool CampaignMissionSession::defeatActor(std::string_view actorName) {
       (void)encounter::dropActorInventoryOnDeath(c, profile_, a, config_.multiplayer);
     cs::NativeCreatureGeometry geom(c, profile_.native);
     geom.reserve(a, a.ai.position, false);
+    if (a.ai.motion && binding->slot < c.actions.segments.size()) {
+      const auto &seg = c.actions.segments[binding->slot];
+      if (seg.cursor < seg.count && seg.cursor < seg.route.size())
+        geom.reserve(a, seg.route[seg.cursor].position, false);
+    }
+    a.ai.motion = false;
     a.ai.health = 0;
     a.ai.active = false;
     if (binding->slot < c.execution.size())
@@ -748,6 +754,12 @@ bool CampaignMissionSession::exitActorThroughPortal(std::string_view actorName) 
     if (a.ai.active) {
       cs::NativeCreatureGeometry geom(c, profile_.native);
       geom.reserve(a, a.ai.position, false);
+      if (a.ai.motion && binding->slot < c.actions.segments.size()) {
+        const auto &seg = c.actions.segments[binding->slot];
+        if (seg.cursor < seg.count && seg.cursor < seg.route.size())
+          geom.reserve(a, seg.route[seg.cursor].position, false);
+      }
+      a.ai.motion = false;
       a.ai.active = false;
       syncMixedSummonSource(c, binding->slot);
     }
@@ -1305,6 +1317,12 @@ void CampaignMissionSession::advancePortalEntryAnimations() {
             return;
           cs::NativeCreatureGeometry geom(c, profile_.native);
           geom.reserve(wiz, wiz.ai.position, false);
+          if (wiz.ai.motion && slot < c.actions.segments.size()) {
+            const auto &seg = c.actions.segments[slot];
+            if (seg.cursor < seg.count && seg.cursor < seg.route.size())
+              geom.reserve(wiz, seg.route[seg.cursor].position, false);
+          }
+          wiz.ai.motion = false;
           wiz.ai.active = false;
           syncMixedSummonSource(c, slot);
         });
