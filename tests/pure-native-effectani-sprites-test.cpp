@@ -343,7 +343,33 @@ int main(int argc, char **argv) try {
       break;
     scene.stepSimulationOnly();
   }
-  scene.castAtCell(wizard, 38u, aimNear);
+  // Pick a clear, PE32-admissible ground tile near the wizard (aimNear may have
+  // been occupied or obstructed during the earlier showcase casts).
+  game::Point buryAim = aimNear;
+  {
+    const auto &st = scene.committed();
+    const auto wp = st.world.creatures.at(0).ai.position;
+    bool found = false;
+    for (int r = 2; r <= 5 && !found; ++r) {
+      for (int dy = -r; dy <= r && !found; ++dy) {
+        for (int dx = -r; dx <= r && !found; ++dx) {
+          if (std::max(std::abs(dx), std::abs(dy)) != r)
+            continue;
+          const int cx = std::clamp(wp.x + dx, 1, dims.x - 2);
+          const int cy = std::clamp(wp.y + dy, 1, dims.y - 2);
+          const int cz = wp.z;
+          if (encounter::checkPe32CastAdmissible(
+                  st, *scene.encounterProfile(), 0u, 38u, std::nullopt,
+                  {cx, cy, cz}) == 0) {
+            buryAim = {cx, cy, cz};
+            found = true;
+          }
+        }
+      }
+    }
+    require(found, "no PE32-admissible clear ground tile found near wizard for Bury (38)");
+  }
+  scene.castAtCell(wizard, 38u, buryAim);
   for (int t = 0; t < 36 && scene.totalBuryBurstVisualsSpawned() == buryBefore; ++t) {
     scene.stepSimulationOnly();
     scene.renderInterpolated(1.0);

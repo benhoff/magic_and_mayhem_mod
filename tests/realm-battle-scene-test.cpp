@@ -454,22 +454,69 @@ int main(int argc, char **argv) try {
                 "EncounterScene::pickGroundPe32 must invert projection across all 4 rotations");
         s6Scene.rotateCamera(true);
       }
-      // Verify SelectTolerence proximity actor picking on an off-sprite pixel near the wizard.
+      // Verify SelectTolerence proximity actor picking on an off-sprite pixel where
+      // the wizard is the closest selectable creature within SelectTolerence=45px
+      // (a summoned ally like the Griffin may stand on an adjacent tile, so pick a
+      // candidate offset around the wizard that is strictly closest to the wizard).
       const auto wizScreen = s6Scene.projectCellToScreen(probeCell);
       require(wizScreen.has_value(), "wizard screen projection available");
-      const int nearX = std::clamp(int(wizScreen->x()) + 20, s6Scene.viewport().left + 1,
-                                   s6Scene.viewport().right - 2);
-      const int nearY = std::clamp(int(wizScreen->y()), s6Scene.viewport().top + 1,
-                                   s6Scene.viewport().bottom - 2);
+      const auto &stPick = s6Scene.committed();
+      const auto isoCam = s6Scene.pe32IsoCamera();
+      const auto wizCenter = [&]() {
+        const auto fine = s6Scene.interpolatedActorFineCenter(st0->wizard);
+        const auto &w = stPick.world.creatures.at(st0->wizard.slot);
+        const int sx = fine ? fine->x : w.finePosition.x;
+        const int sy = fine ? fine->y : w.finePosition.y;
+        const int sz = fine ? fine->z : w.finePosition.z;
+        return render::pe32ProjectSubTile(isoCam, sx, sy, sz, projDims.x, projDims.y);
+      }();
+      auto isWizardClosestAt = [&](int px, int py) {
+        const std::int64_t wdx = std::int64_t(px) - wizCenter.x;
+        const std::int64_t wdy = std::int64_t(py) - wizCenter.y;
+        const std::int64_t wizDistSq = wdx * wdx + wdy * wdy;
+        for (unsigned s = 0; s < stPick.world.creatures.size(); ++s) {
+          if (s == st0->wizard.slot)
+            continue;
+          const auto &cr = stPick.world.creatures[s];
+          if (!cr.ai.active || cr.ai.health == 0)
+            continue;
+          const scene::SceneIdentity cid{game::Family::creature, s, stPick.generations.at(s)};
+          if (!s6Scene.selectable(cid) || !s6Scene.actorVisibleToLocal(stPick, s))
+            continue;
+          const auto fine = s6Scene.interpolatedActorFineCenter(cid);
+          const auto p = render::pe32ProjectSubTile(
+              isoCam, fine ? fine->x : cr.finePosition.x,
+              fine ? fine->y : cr.finePosition.y,
+              fine ? fine->z : cr.finePosition.z, projDims.x, projDims.y);
+          const std::int64_t cdx = std::int64_t(px) - p.x;
+          const std::int64_t cdy = std::int64_t(py) - p.y;
+          if (cdx * cdx + cdy * cdy <= wizDistSq)
+            return false;
+        }
+        return true;
+      };
+      int nearX = std::clamp(wizCenter.x - 20, s6Scene.viewport().left + 1,
+                             s6Scene.viewport().right - 2);
+      int nearY = std::clamp(wizCenter.y, s6Scene.viewport().top + 1,
+                             s6Scene.viewport().bottom - 2);
+      for (const auto &[ox, oy] : std::array<std::pair<int, int>, 8>{
+               {{-20, 0}, {0, -20}, {20, 0}, {0, 20},
+                {-18, -14}, {18, -14}, {-18, 14}, {18, 14}}}) {
+        const int cx = std::clamp(wizCenter.x + ox, s6Scene.viewport().left + 1,
+                                  s6Scene.viewport().right - 2);
+        const int cy = std::clamp(wizCenter.y + oy, s6Scene.viewport().top + 1,
+                                  s6Scene.viewport().bottom - 2);
+        if (!s6Scene.pickActor(cx, cy).has_value() && isWizardClosestAt(cx, cy)) {
+          nearX = cx;
+          nearY = cy;
+          break;
+        }
+      }
       const auto proxPick = s6Scene.pickActorPe32(nearX, nearY);
       require(proxPick.has_value() && proxPick->slot == st0->wizard.slot,
               "EncounterScene::pickActorPe32 must select actor within PE32 SelectTolerence=45px");
       s6Scene.setPe32SelectTolerance(0);
-      const auto zeroTolPick = s6Scene.pickActorPe32(
-          std::clamp(int(wizScreen->x()) + 35, s6Scene.viewport().left + 1,
-                     s6Scene.viewport().right - 2),
-          std::clamp(int(wizScreen->y()) + 35, s6Scene.viewport().top + 1,
-                     s6Scene.viewport().bottom - 2));
+      const auto zeroTolPick = s6Scene.pickActorPe32(nearX, nearY);
       require(!zeroTolPick.has_value(),
               "EncounterScene::pickActorPe32 must respect SelectTolerence=0 off-sprite");
       s6Scene.setPe32SelectTolerance(render::kPe32RetailSelectTolerance);
@@ -540,10 +587,36 @@ int main(int argc, char **argv) try {
       s6Scene.step();
       ++totalFrames;
     }
-    const game::Point buryCell{
+    game::Point buryCell{
         std::clamp(wizPos.x + 1, 1, std::max(1, dims.x - 2)),
         std::clamp(wizPos.y + 1, 1, std::max(1, dims.y - 2)),
         wizPos.z};
+    {
+      const auto &stBury = s6Scene.committed();
+      const auto curWiz = stBury.world.creatures.at(0).ai.position;
+      if (encounter::checkPe32CastAdmissible(
+              stBury, *s6Scene.encounterProfile(), 0u, 38u, std::nullopt,
+              {buryCell.x, buryCell.y, buryCell.z}) != 0) {
+        bool found = false;
+        for (int r = 3; r <= 5 && !found; ++r) {
+          for (int dy = -r; dy <= r && !found; ++dy) {
+            for (int dx = -r; dx <= r && !found; ++dx) {
+              if (std::max(std::abs(dx), std::abs(dy)) != r)
+                continue;
+              const int cx = std::clamp(curWiz.x + dx, 1, std::max(1, dims.x - 2));
+              const int cy = std::clamp(curWiz.y + dy, 1, std::max(1, dims.y - 2));
+              if (encounter::checkPe32CastAdmissible(
+                      stBury, *s6Scene.encounterProfile(), 0u, 38u, std::nullopt,
+                      {cx, cy, curWiz.z}) == 0) {
+                buryCell = {cx, cy, curWiz.z};
+                found = true;
+              }
+            }
+          }
+        }
+        require(found, "no PE32-admissible clear ground tile found near wizard for Bury (38)");
+      }
+    }
     auto countVisibleSolidInBuryColumns = [&]() {
       std::size_t count = 0;
       const auto &cells = s6Scene.committed().native.cells;
