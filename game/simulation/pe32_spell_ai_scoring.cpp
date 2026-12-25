@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace mnm::game {
 namespace {
@@ -89,7 +90,9 @@ std::int32_t sumManaGain(const std::vector<Pe32AiCreatureMetrics>& group,
         if (c.onPowerPoint)
             sum += perPop;
     }
-    return static_cast<std::int32_t>(sum);
+    return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+        sum, std::numeric_limits<std::int32_t>::min(),
+        std::numeric_limits<std::int32_t>::max()));
 }
 
 std::vector<Pe32AiCreatureMetrics> singleton(const Pe32AiCreatureMetrics& c) {
@@ -271,8 +274,8 @@ Pe32AiSpellEvalResult pe32AiFinalizeSpellEval(
     Pe32AiSpellEvalResult res{};
     res.admissible = admissible;
     res.instantMaxScore = instantMaxScore;
-    res.rawScore = std::clamp(rawScore, -1.0, 1.0);
-    res.totalWeight = totalWeight;
+    res.rawScore = std::isfinite(rawScore) ? std::clamp(rawScore, -1.0, 1.0) : 0.0;
+    res.totalWeight = (std::isfinite(totalWeight) && totalWeight > 0.0) ? totalWeight : 0.0;
     if (!admissible) {
         res.finalScore = -1.0;
         return res;
@@ -287,7 +290,7 @@ Pe32AiSpellEvalResult pe32AiFinalizeSpellEval(
     sc.spellManaCost = cast.spellManaCost;
     sc.castCount = cast.castCount;
     sc.spellPriorP = cast.spellPriorP;
-    sc.initialTotalWeight = totalWeight > 0.0 ? totalWeight : 1.0;
+    sc.initialTotalWeight = res.totalWeight > 0.0 ? res.totalWeight : 1.0;
     sc.initialScore = res.rawScore;
     sc.applyJitter = false;
     res.finalScore = pe32AiScoreSpellCast(sc, table);
@@ -299,13 +302,13 @@ Pe32AiSpellEvalResult pe32AiFinalizeSpellEval(
 // ===========================================================================
 Pe32AiSpellEvalResult pe32AiScoreCure(
     const Pe32AiCureInput& in, const Pe32AiSlotTable& table) noexcept {
-    const std::int32_t maxHp = std::max<std::int32_t>(1, in.maxHealth);
-    const std::int32_t missing = std::max<std::int32_t>(0, maxHp - in.target.health);
-    const std::int32_t danger = in.target.health - (in.recentDamage / 2);
+    const std::int64_t maxHp = std::max<std::int64_t>(1, in.maxHealth);
+    const std::int64_t missing = std::max<std::int64_t>(0, maxHp - static_cast<std::int64_t>(in.target.health));
+    const std::int64_t danger = static_cast<std::int64_t>(in.target.health) - (in.recentDamage / 2);
     const bool urgent = danger < (maxHp / 2);
     // Exact Chaos.exe 0x0044630d (owner_campaign_wizard.cpp:136):
     // curePriority (+50) boosts healVal below; it does NOT bypass urgent || missing >= healing.
-    if (!urgent && missing < in.healing)
+    if (!urgent && missing < static_cast<std::int64_t>(in.healing))
         return pe32AiFinalizeSpellEval(false, false, -1.0, 0.0, in.cast, table);
 
     double w = 0.0;
@@ -319,10 +322,13 @@ Pe32AiSpellEvalResult pe32AiScoreCure(
             {{12, 1.0}, {6, 1.0}, {7, 1.0}, {-64, 1.0}, {-65, 1.0}},
             w, acc, table, in.ctx);
     }
-    const std::int32_t healVal =
-        std::min(missing, std::max<std::int32_t>(0, in.healing)) +
-        std::max<std::int32_t>(0, in.recentDamage) +
+    const std::int64_t healVal64 =
+        std::min<std::int64_t>(missing, std::max<std::int64_t>(0, in.healing)) +
+        std::max<std::int64_t>(0, in.recentDamage) +
         (in.curePriority ? 50 : 0);
+    const std::int32_t healVal = static_cast<std::int32_t>(std::clamp<std::int64_t>(
+        healVal64, std::numeric_limits<std::int32_t>::min(),
+        std::numeric_limits<std::int32_t>::max()));
     pe32AiCombineFactor(kPe32AiSlotScDHealth, healVal, 1.0, w, acc, table);
     return pe32AiFinalizeSpellEval(true, false, acc, w, in.cast, table);
 }
@@ -577,14 +583,20 @@ Pe32AiSpellEvalResult pe32AiScoreGorgonStare(
 
 Pe32AiSpellEvalResult pe32AiScoreSubversion(
     const Pe32AiTargetDebuffInput& in, const Pe32AiSlotTable& table) noexcept {
-    const std::int32_t str = std::max<std::int32_t>(1, in.spellStrength);
-    const std::int32_t mr = std::max<std::int32_t>(0, in.target.magicResist);
-    const std::int32_t chance = (str * 100) / (str + mr);
-    const std::int32_t benefit =
-        (in.target.health * chance) / 100 + in.statusBonusValue;
+    const std::int64_t str = std::max<std::int64_t>(1, in.spellStrength);
+    const std::int64_t mr = std::max<std::int64_t>(0, in.target.magicResist);
+    const std::int64_t chance = (str * 100) / (str + mr);
+    const std::int64_t benefit64 =
+        (static_cast<std::int64_t>(in.target.health) * chance) / 100 +
+        static_cast<std::int64_t>(in.statusBonusValue);
+    const std::int32_t benefit = static_cast<std::int32_t>(std::clamp<std::int64_t>(
+        benefit64, std::numeric_limits<std::int32_t>::min(),
+        std::numeric_limits<std::int32_t>::max()));
 
     double w = 20.0;
-    double acc = std::clamp(in.creatureProfileScore, -1.0, 1.0);
+    double acc = std::isfinite(in.creatureProfileScore)
+        ? std::clamp(in.creatureProfileScore, -1.0, 1.0)
+        : 0.0;
     pe32AiCombineFactor(kPe32AiSlotScDHealth, benefit, 5.0, w, acc, table);
     const auto casterVec = singleton(in.caster);
     const auto targetVec = singleton(in.target);
@@ -606,10 +618,11 @@ Pe32AiSpellEvalResult pe32AiScoreSubversion(
             w, acc, table, in.ctx);
     }
     pe32AiCombineFactor(kPe32AiSlotScRangeUsed, in.distance, 1.0, w, acc, table);
-    pe32AiCombineFactor(kPe32AiSlotScChance, chance, 3.0, w, acc, table);
-    const std::int32_t manaWhole = in.cast.manaFp8 >> 8;
-    if (in.maxMana > 0 && manaWhole * 2 < in.maxMana) {
-        pe32AiCombineFactor(kPe32AiSlotScManaRemaining, manaWhole, w * 0.125, w, acc, table);
+    pe32AiCombineFactor(kPe32AiSlotScChance, static_cast<std::int32_t>(chance), 3.0, w, acc, table);
+    const std::int64_t manaWhole = static_cast<std::int64_t>(in.cast.manaFp8 >> 8);
+    if (in.maxMana > 0 && manaWhole * 2 < static_cast<std::int64_t>(in.maxMana)) {
+        pe32AiCombineFactor(kPe32AiSlotScManaRemaining,
+                            static_cast<std::int32_t>(manaWhole), w * 0.125, w, acc, table);
     }
     return pe32AiFinalizeSpellEval(true, false, acc, w, in.cast, table);
 }
@@ -646,9 +659,11 @@ Pe32AiSpellEvalResult pe32AiScoreLevitate(
     const Pe32AiTargetDebuffInput& in, const Pe32AiSlotTable& table) noexcept {
     double w = 0.0;
     double acc = 0.0;
-    const std::int32_t cappedDrop =
-        std::min(std::max<std::int32_t>(0, in.expectedDamage),
-                 std::max<std::int32_t>(0, in.target.health * 2));
+    const std::int64_t cappedDrop64 =
+        std::min<std::int64_t>(std::max<std::int64_t>(0, in.expectedDamage),
+                               std::max<std::int64_t>(0, static_cast<std::int64_t>(in.target.health) * 2));
+    const std::int32_t cappedDrop = static_cast<std::int32_t>(std::min<std::int64_t>(
+        cappedDrop64, std::numeric_limits<std::int32_t>::max()));
     pe32AiCombineFactor(kPe32AiSlotScDHealth, cappedDrop, 1.0, w, acc, table);
     const auto casterVec = singleton(in.caster);
     const auto targetVec = singleton(in.target);

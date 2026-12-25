@@ -2,9 +2,20 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace mnm::game {
 namespace {
+
+inline std::int32_t clampI32(std::int64_t v) noexcept {
+    constexpr std::int64_t kMin = std::numeric_limits<std::int32_t>::min();
+    constexpr std::int64_t kMax = std::numeric_limits<std::int32_t>::max();
+    if (v < kMin)
+        return static_cast<std::int32_t>(kMin);
+    if (v > kMax)
+        return static_cast<std::int32_t>(kMax);
+    return static_cast<std::int32_t>(v);
+}
 
 std::vector<Pe32AiCreatureMetrics> singleton(const Pe32AiCreatureMetrics& c) {
     return {c};
@@ -18,7 +29,8 @@ std::vector<Pe32AiCreatureMetrics> singleton(const Pe32AiCreatureMetrics& c) {
 Pe32AiSpellEvalResult pe32AiScoreFireball(
     const Pe32AiBoltInput& in, const Pe32AiSlotTable& table) noexcept {
     const std::int32_t dmg = std::max<std::int32_t>(1, in.baseDamage);
-    const std::int32_t hit = std::min(dmg, std::max<std::int32_t>(0, in.target.health * 2));
+    const std::int32_t hit = static_cast<std::int32_t>(
+        std::min<std::int64_t>(dmg, std::max<std::int64_t>(0, static_cast<std::int64_t>(in.target.health) * 2)));
     double w = 0.0;
     double acc = 0.0;
     pe32AiCombineFactor(kPe32AiSlotScDHealth, hit, 2.0, w, acc, table);
@@ -42,9 +54,10 @@ Pe32AiSpellEvalResult pe32AiScoreFireball(
             w, acc, table, in.ctx);
     }
     if (in.target.isWizard) {
-        const std::int32_t shotsNeeded = std::max<std::int32_t>(0, in.target.health) / dmg;
-        if ((in.cast.manaFp8 >> 8) >= shotsNeeded * in.cast.spellManaCost &&
-            in.cast.spellManaCost > 0) {
+        const std::int64_t shotsNeeded = std::max<std::int64_t>(0, in.target.health) / dmg;
+        if (in.cast.spellManaCost > 0 &&
+            static_cast<std::int64_t>(in.cast.manaFp8 >> 8) >=
+                shotsNeeded * static_cast<std::int64_t>(in.cast.spellManaCost)) {
             return pe32AiFinalizeSpellEval(true, true, 1.0, w, in.cast, table);
         }
         acc = std::clamp(acc + 0.25, -1.0, 1.0);
@@ -56,7 +69,7 @@ Pe32AiSpellEvalResult pe32AiScoreChainLightning(
     const Pe32AiBoltInput& in, const Pe32AiSlotTable& table) noexcept {
     if (in.netDamage <= 0)
         return pe32AiFinalizeSpellEval(false, false, -1.0, 0.0, in.cast, table);
-    double w = static_cast<double>(in.affordableHits + in.wizardHits);
+    double w = static_cast<double>(in.affordableHits) + static_cast<double>(in.wizardHits);
     double acc = std::min(1.0, static_cast<double>(in.affordableHits) +
                                    static_cast<double>(in.wizardHits) * 0.2);
     pe32AiCombineFactor(kPe32AiSlotScDHealth, in.netDamage, 5.0, w, acc, table);
@@ -89,11 +102,12 @@ Pe32AiSpellEvalResult pe32AiScoreChainLightning(
 
 Pe32AiSpellEvalResult pe32AiScoreLightning(
     const Pe32AiBoltInput& in, const Pe32AiSlotTable& table) noexcept {
-    std::int32_t amount = std::max<std::int32_t>(1, in.baseDamage);
+    std::int64_t amount64 = std::max<std::int64_t>(1, in.baseDamage);
     if (in.targetProtected || in.target.ironSkin) {
-        const std::int32_t keep = std::max<std::int32_t>(0, 100 - in.protectionPct);
-        amount = (amount * keep) / 100;
+        const std::int64_t keep = std::max<std::int64_t>(0, 100 - static_cast<std::int64_t>(in.protectionPct));
+        amount64 = (amount64 * keep) / 100;
     }
+    std::int32_t amount = clampI32(amount64);
     // Exact Chaos.exe 0x00445085 (owner_campaign_lightning.cpp:32-36):
     // petrified target (+0xa0 == 1) takes 0 if below shatter threshold or wizard,
     // else lethal exact health.
@@ -102,8 +116,8 @@ Pe32AiSpellEvalResult pe32AiScoreLightning(
                      ? 0
                      : std::max<std::int32_t>(0, in.target.health);
     }
-    const std::int32_t hit =
-        std::min(amount, std::max<std::int32_t>(0, in.target.health * 2));
+    const std::int32_t hit = static_cast<std::int32_t>(
+        std::min<std::int64_t>(amount, std::max<std::int64_t>(0, static_cast<std::int64_t>(in.target.health) * 2)));
     if (in.target.isWizard && hit >= in.target.health && in.target.health > 0)
         return pe32AiFinalizeSpellEval(true, true, 1.0, 1.0, in.cast, table);
 
@@ -129,10 +143,11 @@ Pe32AiSpellEvalResult pe32AiScoreLightning(
             w, acc, table, in.ctx);
     }
     if (in.target.isWizard) {
-        const std::int32_t base = std::max<std::int32_t>(1, in.baseDamage);
-        if ((std::max<std::int32_t>(0, in.target.health) / base) * in.cast.spellManaCost <=
-                (in.cast.manaFp8 >> 8) &&
-            in.cast.spellManaCost > 0) {
+        const std::int64_t base = std::max<std::int64_t>(1, in.baseDamage);
+        if (in.cast.spellManaCost > 0 &&
+            (std::max<std::int64_t>(0, in.target.health) / base) *
+                    static_cast<std::int64_t>(in.cast.spellManaCost) <=
+                static_cast<std::int64_t>(in.cast.manaFp8 >> 8)) {
             return pe32AiFinalizeSpellEval(true, true, 1.0, w, in.cast, table);
         }
         acc = std::clamp(acc + 0.25, -1.0, 1.0);
@@ -151,7 +166,7 @@ Pe32AiSpellEvalResult pe32AiScoreLightningTotemEffect(
     // Exact Chaos.exe 0x00444d2a (owner_campaign_lightning.cpp:12-26 effectScore):
     double w = 0.0;
     double acc = 0.0;
-    const std::int32_t weightedDmg = (std::max<std::int32_t>(0, baseDamage) * 3) / 2;
+    const std::int32_t weightedDmg = clampI32((std::max<std::int64_t>(0, baseDamage) * 3) / 2);
     pe32AiCombineFactor(kPe32AiSlotScDHealth, weightedDmg, 7.0, w, acc, table);
     if (isTotemOfLife) {
         pe32AiCombineGroupFactors(
@@ -271,7 +286,7 @@ Pe32AiSpellEvalResult pe32AiScoreBombardment(
         return pe32AiFinalizeSpellEval(false, false, -1.0, 0.0, in.cast, table);
     double w = 0.0;
     double acc = 0.0;
-    pe32AiCombineFactor(kPe32AiSlotScDHealth, in.netImpact + 20,
+    pe32AiCombineFactor(kPe32AiSlotScDHealth, clampI32(static_cast<std::int64_t>(in.netImpact) + 20),
                         isMeteorShower ? 3.0 : 5.0, w, acc, table);
     if (!in.affectedAllies.empty()) {
         if (isMeteorShower) {
@@ -325,7 +340,7 @@ Pe32AiSpellEvalResult pe32AiScorePestilence(
             w, acc, table, in.ctx);
     }
     const std::int32_t manaWhole = in.cast.manaFp8 >> 8;
-    if (in.maxMana > 0 && manaWhole * 2 < in.maxMana) {
+    if (in.maxMana > 0 && static_cast<std::int64_t>(manaWhole) * 2 < static_cast<std::int64_t>(in.maxMana)) {
         pe32AiCombineFactor(kPe32AiSlotScManaRemaining, manaWhole, w * 0.125, w, acc, table);
     }
     if (in.knowsCure)
@@ -464,12 +479,12 @@ Pe32AiSpellEvalResult pe32AiScoreTornado(
     std::int32_t benefit = in.netImpact;
     if (benefit == 0) {
         // Exact owner_campaign_ground_effects.cpp:52..65 tornadoImpact fallback:
-        std::int32_t sum = 0;
+        std::int64_t sum = 0;
         for (const auto& e : in.affectedEnemies)
-            sum += e.canFly ? e.health : 20;
+            sum += e.canFly ? static_cast<std::int64_t>(e.health) : 20;
         for (const auto& a : in.affectedAllies)
-            sum -= a.canFly ? (a.health * 4) / 3 : 26;
-        benefit = sum * 2;
+            sum -= a.canFly ? (static_cast<std::int64_t>(a.health) * 4) / 3 : 26;
+        benefit = clampI32(sum * 2);
     }
     if (benefit <= 0)
         return pe32AiFinalizeSpellEval(false, false, -1.0, 0.0, in.cast, table);
@@ -598,7 +613,7 @@ Pe32AiSpellEvalResult pe32AiScoreTotemEffect(
         break;
     }
     const std::int32_t manaWhole = in.cast.manaFp8 >> 8;
-    if (in.maxMana > 0 && manaWhole * 2 < in.maxMana) {
+    if (in.maxMana > 0 && static_cast<std::int64_t>(manaWhole) * 2 < static_cast<std::int64_t>(in.maxMana)) {
         pe32AiCombineFactor(kPe32AiSlotScManaRemaining, manaWhole, w * 0.1, w, acc, table);
     }
     return pe32AiFinalizeSpellEval(true, false, acc, w, in.cast, table);
@@ -610,24 +625,27 @@ Pe32AiSpellEvalResult pe32AiScoreTotemEffect(
 Pe32AiSpellEvalResult pe32AiScoreLucifersFarewell(
     const Pe32AiLucifersFarewellInput& in, const Pe32AiSlotTable& table) noexcept {
     // Exact owner_campaign_enchant.cpp blast damage forecast:
-    const std::int32_t rawBlast =
-        std::min<std::int32_t>(150, in.baseDamage + in.target.health * in.healthScale);
-    auto mitigated = [&](const Pe32AiCreatureMetrics& c) -> std::int32_t {
-        std::int32_t d = rawBlast;
+    const std::int64_t rawBlast64 =
+        std::min<std::int64_t>(150, static_cast<std::int64_t>(in.baseDamage) +
+                                        static_cast<std::int64_t>(in.target.health) *
+                                            static_cast<std::int64_t>(in.healthScale));
+    const std::int32_t rawBlast = clampI32(rawBlast64);
+    auto mitigated = [&](const Pe32AiCreatureMetrics& c) -> std::int64_t {
+        std::int64_t d = rawBlast;
         if (c.ironSkin) {
-            const std::int32_t keep = std::max<std::int32_t>(0, 100 - in.ironSkinPct);
+            const std::int64_t keep = std::max<std::int64_t>(0, 100 - static_cast<std::int64_t>(in.ironSkinPct));
             d = (d * keep) / 100;
         }
-        return std::min(d, std::max<std::int32_t>(0, c.health));
+        return std::min<std::int64_t>(d, std::max<std::int64_t>(0, c.health));
     };
-    std::int32_t net = -in.target.health;
+    std::int64_t net = -static_cast<std::int64_t>(in.target.health);
     for (const auto& e : in.collateralEnemies) {
-        const std::int32_t d = mitigated(e);
+        const std::int64_t d = mitigated(e);
         const bool doubleVal = (d >= e.health && e.health > 0) || e.isWizard;
         net += doubleVal ? d * 2 : d;
     }
     for (const auto& a : in.collateralAllies) {
-        const std::int32_t d = mitigated(a);
+        const std::int64_t d = mitigated(a);
         const bool doubleVal = (d >= a.health && a.health > 0) || a.isWizard;
         net -= doubleVal ? d * 2 : d;
     }
@@ -641,7 +659,7 @@ Pe32AiSpellEvalResult pe32AiScoreLucifersFarewell(
         {{-1, 1.0}, {59, 1.0}, {2, 1.0}, {60, 1.0}, {-6, 1.0}, {-7, 1.0},
          {64, 1.0}, {65, 1.0}, {70, 1.0}, {-12, 1.0}},
         w, acc, table, in.ctx);
-    pe32AiCombineFactor(kPe32AiSlotScDHealth, net, 1.0, w, acc, table);
+    pe32AiCombineFactor(kPe32AiSlotScDHealth, clampI32(net), 1.0, w, acc, table);
     return pe32AiFinalizeSpellEval(true, false, acc, w, in.cast, table);
 }
 
@@ -678,7 +696,7 @@ Pe32AiSpellEvalResult pe32AiScoreIllusion(
         w, acc, table, in.ctx);
     // Exact Chaos.exe 0x0045E363..0x0045E385 (owner_campaign_actor_utility.cpp:81-86):
     // subtract 0.33 (clamped at -1.0) for each hostile owner observed with SPELL_43 Disenchant.
-    for (std::int32_t i = 0; i < in.disenchantHostileCount; ++i) {
+    for (std::int32_t i = 0; i < in.disenchantHostileCount && acc > -1.0; ++i) {
         acc = std::max(-1.0, acc - 0.33);
     }
     return pe32AiFinalizeSpellEval(true, false, acc, w, in.cast, table);

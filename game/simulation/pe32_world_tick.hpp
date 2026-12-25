@@ -220,9 +220,10 @@ std::optional<Pe32WorldObjectCoord> pe32FindFirstWorldObjectOfType(
 // Clamps requestedZ to [0, mapZ - 1] (returns 0 when mapZ <= 0 or requestedZ < 0).
 constexpr std::int32_t pe32ClampMapWaterline(std::int32_t requestedZ,
                                              std::int32_t mapZ) noexcept {
+    if (mapZ <= 0 || requestedZ <= 0)
+        return 0;
     const std::int32_t maxZ = mapZ - 1;
-    const std::int32_t capped = requestedZ > maxZ ? maxZ : requestedZ;
-    return capped < 0 ? 0 : capped;
+    return requestedZ > maxZ ? maxZ : requestedZ;
 }
 
 // Exact 0x00472E30 (92 B, caller 0x0046F5D0 @ 0x0046F391/0x0046F7F1/0x0046FA07):

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <limits>
 
 namespace mnm::game::simulation {
 
@@ -19,10 +20,15 @@ Pe32ContStepOutcome pe32ContStepTransition(std::int32_t tickBudget,
                                            std::int32_t reqBudget,
                                            std::int32_t remainingAfterSearch,
                                            bool pathValid) noexcept {
-    const std::int32_t sliceBudget = std::min(tickBudget, reqBudget);
-    const std::int32_t used = sliceBudget - remainingAfterSearch;
-    const std::int32_t nextReq = reqBudget - used;
-    const std::int32_t nextTick = tickBudget - used;
+    auto clampI32 = [](std::int64_t v) noexcept -> std::int32_t {
+        return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+            v, std::numeric_limits<std::int32_t>::min(),
+            std::numeric_limits<std::int32_t>::max()));
+    };
+    const std::int64_t sliceBudget = std::min<std::int64_t>(tickBudget, reqBudget);
+    const std::int64_t used = sliceBudget - static_cast<std::int64_t>(remainingAfterSearch);
+    const std::int32_t nextReq = clampI32(static_cast<std::int64_t>(reqBudget) - used);
+    const std::int32_t nextTick = clampI32(static_cast<std::int64_t>(tickBudget) - used);
     const bool saveCont = (nextTick <= 0) && (nextReq > 0);
     const std::uint32_t rc = saveCont
                                  ? kPe32RouteResultContinue
@@ -96,15 +102,23 @@ std::int32_t pe32CorridorOctagonalDistance(std::int32_t x1,
                                            std::int32_t y2,
                                            std::int32_t mapW,
                                            std::int32_t mapH) noexcept {
-    std::int32_t dx = std::abs(x1 - x2);
-    if (mapW > 0 && dx > (mapW / 2))
-        dx = mapW - dx;
-    std::int32_t dy = std::abs(y1 - y2);
-    if (mapH > 0 && dy > (mapH / 2))
-        dy = mapH - dy;
-    if (dx > dy)
-        return (dy + dx * 2) / 2;
-    return (dx + dy * 2) / 2;
+    auto abs64 = [](std::int64_t v) noexcept { return v < 0 ? -v : v; };
+    std::int64_t dx = abs64(static_cast<std::int64_t>(x1) - static_cast<std::int64_t>(x2));
+    if (mapW > 0) {
+        dx %= static_cast<std::int64_t>(mapW);
+        if (dx > (mapW / 2))
+            dx = static_cast<std::int64_t>(mapW) - dx;
+    }
+    std::int64_t dy = abs64(static_cast<std::int64_t>(y1) - static_cast<std::int64_t>(y2));
+    if (mapH > 0) {
+        dy %= static_cast<std::int64_t>(mapH);
+        if (dy > (mapH / 2))
+            dy = static_cast<std::int64_t>(mapH) - dy;
+    }
+    const std::int64_t oct = (dx > dy) ? ((dy + dx * 2) / 2) : ((dx + dy * 2) / 2);
+    return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+        oct, std::numeric_limits<std::int32_t>::min(),
+        std::numeric_limits<std::int32_t>::max()));
 }
 
 Pe32CorridorRingQueue::Pe32CorridorRingQueue() noexcept {

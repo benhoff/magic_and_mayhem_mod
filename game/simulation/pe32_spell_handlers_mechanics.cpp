@@ -15,7 +15,7 @@ std::uint32_t pe32Direction8FromDelta(std::int32_t dx, std::int32_t dy) {
     // scaled by 4/pi (0x5c7138) + 0.5 (0x5c5a88), floored, masked to 0..7.
     constexpr double kTwoPiF32 = 6.2831854820251465;      // 0x005c713c
     constexpr double kFourOverPiF32 = 1.2732394933700562; // 0x005c7138
-    double angle = std::atan2(static_cast<double>(dx), static_cast<double>(-dy));
+    double angle = std::atan2(static_cast<double>(dx), -static_cast<double>(dy));
     if (angle < 0.0)
         angle += kTwoPiF32;
     const std::int32_t dir =
@@ -29,9 +29,9 @@ Pe32SlothConeSetup pe32ComputeSlothConeSetup(Pe32TileCoord3 casterTile,
                                              bool wrapToroidal) {
     Pe32SlothConeSetup out;
     const std::int32_t dx = wrapToroidal ? torusSignedDelta(effectTile.x, casterTile.x, mapDims.x)
-                                         : (effectTile.x - casterTile.x);
+                                         : clampI32(static_cast<std::int64_t>(effectTile.x) - casterTile.x);
     const std::int32_t dy = wrapToroidal ? torusSignedDelta(effectTile.y, casterTile.y, mapDims.y)
-                                         : (effectTile.y - casterTile.y);
+                                         : clampI32(static_cast<std::int64_t>(effectTile.y) - casterTile.y);
     out.direction = pe32Direction8FromDelta(dx, dy);
 
     // Exact 0x004931cf..0x004931eb: if effect tile != caster tile, shift cone origin
@@ -39,10 +39,10 @@ Pe32SlothConeSetup pe32ComputeSlothConeSetup(Pe32TileCoord3 casterTile,
     out.origin = effectTile;
     if (effectTile.x != casterTile.x || effectTile.y != casterTile.y) {
         const auto [bx, by] = kPe32SlothConeBackwardOffsets[out.direction];
-        out.origin.x = wrapToroidal ? wrapAxis(effectTile.x + bx, mapDims.x)
-                                    : (effectTile.x + bx);
-        out.origin.y = wrapToroidal ? wrapAxis(effectTile.y + by, mapDims.y)
-                                    : (effectTile.y + by);
+        out.origin.x = wrapToroidal ? wrapAxis64(static_cast<std::int64_t>(effectTile.x) + bx, mapDims.x)
+                                    : clampI32(static_cast<std::int64_t>(effectTile.x) + bx);
+        out.origin.y = wrapToroidal ? wrapAxis64(static_cast<std::int64_t>(effectTile.y) + by, mapDims.y)
+                                    : clampI32(static_cast<std::int64_t>(effectTile.y) + by);
     }
     const auto [fx, fy] = kPe32CompassDir8Offsets[out.direction];
     out.forwardDir = {fx, fy, 0};
@@ -66,42 +66,40 @@ Pe32SlothConeOutcome pe32EvaluateSlothConeTarget(Pe32TileCoord3 coneOrigin,
     }
 
     // Exact 0x0052a17b..0x0052a22c: fine-unit displacement (x<<5, y<<5, z<<4) with toroidal XY wrap.
-    const std::int32_t spanFx = mapDims.x * 32;
-    const std::int32_t spanFy = mapDims.y * 32;
-    const std::int32_t vx =
-        wrapToroidal && spanFx > 0
-            ? torusSignedDelta(creatureTile.x * 32, coneOrigin.x * 32, spanFx)
-            : (creatureTile.x - coneOrigin.x) * 32;
-    const std::int32_t vy =
-        wrapToroidal && spanFy > 0
-            ? torusSignedDelta(creatureTile.y * 32, coneOrigin.y * 32, spanFy)
-            : (creatureTile.y - coneOrigin.y) * 32;
-    const std::int32_t vz = (creatureTile.z - coneOrigin.z) * 16;
+    const std::int64_t vx =
+        wrapToroidal && mapDims.x > 0
+            ? static_cast<std::int64_t>(torusSignedDelta(creatureTile.x, coneOrigin.x, mapDims.x)) * 32
+            : (static_cast<std::int64_t>(creatureTile.x) - static_cast<std::int64_t>(coneOrigin.x)) * 32;
+    const std::int64_t vy =
+        wrapToroidal && mapDims.y > 0
+            ? static_cast<std::int64_t>(torusSignedDelta(creatureTile.y, coneOrigin.y, mapDims.y)) * 32
+            : (static_cast<std::int64_t>(creatureTile.y) - static_cast<std::int64_t>(coneOrigin.y)) * 32;
+    const std::int64_t vz =
+        (static_cast<std::int64_t>(creatureTile.z) - static_cast<std::int64_t>(coneOrigin.z)) * 16;
 
     // Exact 0x004e1475..0x004e148d: int(sqrt(vx^2 + vy^2 + vz^2)) < rangeFine.
-    const std::int64_t vSq = static_cast<std::int64_t>(vx) * vx +
-                             static_cast<std::int64_t>(vy) * vy +
-                             static_cast<std::int64_t>(vz) * vz;
-    const std::int32_t fineDist =
-        static_cast<std::int32_t>(std::sqrt(static_cast<double>(vSq)));
-    if (fineDist >= rangeFine)
+    const double vSqD = static_cast<double>(vx) * static_cast<double>(vx) +
+                        static_cast<double>(vy) * static_cast<double>(vy) +
+                        static_cast<double>(vz) * static_cast<double>(vz);
+    const double fineDistD = std::sqrt(vSqD);
+    if (!std::isfinite(fineDistD) || fineDistD >= static_cast<double>(rangeFine))
         return out;
 
     // Exact 0x0052a231..0x0052a2a0: direction fine vector (dx<<5, dy<<5, dz<<4),
     // dot >= 0 && (dot*dot)*4 >= |v|^2 * |d|^2 (60-degree half-angle cone).
-    const std::int64_t dfx = static_cast<std::int64_t>(coneDirTile.x) * 32;
-    const std::int64_t dfy = static_cast<std::int64_t>(coneDirTile.y) * 32;
-    const std::int64_t dfz = static_cast<std::int64_t>(coneDirTile.z) * 16;
-    const std::int64_t dSq = dfx * dfx + dfy * dfy + dfz * dfz;
-    if (dSq <= 0)
+    const double dfx = static_cast<double>(coneDirTile.x) * 32.0;
+    const double dfy = static_cast<double>(coneDirTile.y) * 32.0;
+    const double dfz = static_cast<double>(coneDirTile.z) * 16.0;
+    const double dSqD = dfx * dfx + dfy * dfy + dfz * dfz;
+    if (!std::isfinite(dSqD) || dSqD <= 0.0)
         return out;
 
-    const std::int64_t dot = static_cast<std::int64_t>(vx) * dfx +
-                             static_cast<std::int64_t>(vy) * dfy +
-                             static_cast<std::int64_t>(vz) * dfz;
-    if (dot < 0)
+    const double dotD = static_cast<double>(vx) * dfx +
+                        static_cast<double>(vy) * dfy +
+                        static_cast<double>(vz) * dfz;
+    if (!std::isfinite(dotD) || dotD < 0.0)
         return out;
-    if ((dot * dot) * 4 < vSq * dSq)
+    if ((dotD * dotD) * 4.0 < vSqD * dSqD)
         return out;
 
     // Exact 0x0052a2a2..0x0052a303: write status77c = slothDuration, clear status778 = 0, dirtyValue = 1.
@@ -197,20 +195,26 @@ Pe32TangleVineSpreadOutcome pe32SpreadTangleVineDir(Pe32TileCoord3 origin,
         return out;
 
     const auto [dx, dy] = kPe32CompassDir8Offsets[out.dir];
-    std::int32_t nx = origin.x + dx;
-    std::int32_t ny = origin.y + dy;
+    const std::int64_t nx64 = static_cast<std::int64_t>(origin.x) + dx;
+    const std::int64_t ny64 = static_cast<std::int64_t>(origin.y) + dy;
+    std::int32_t nx = 0;
+    std::int32_t ny = 0;
     if (wrapToroidal) {
-        nx = wrapAxis(nx, mapDims.x);
-        ny = wrapAxis(ny, mapDims.y);
-    } else if (nx < 0 || nx >= mapDims.x || ny < 0 || ny >= mapDims.y) {
+        nx = wrapAxis64(nx64, mapDims.x);
+        ny = wrapAxis64(ny64, mapDims.y);
+    } else if (nx64 < 0 || nx64 >= mapDims.x || ny64 < 0 || ny64 >= mapDims.y) {
         return out;
+    } else {
+        nx = static_cast<std::int32_t>(nx64);
+        ny = static_cast<std::int32_t>(ny64);
     }
 
     // Exact 0x00492940..0x004929eb: scan z+1, z, z-1 requiring 1 <= nz < mapZ.
     for (std::int32_t step = 0; step < 3; ++step) {
-        const std::int32_t nz = origin.z + 1 - step;
-        if (nz < 1 || nz >= mapDims.z)
+        const std::int64_t nz64 = static_cast<std::int64_t>(origin.z) + 1 - step;
+        if (nz64 < 1 || nz64 >= mapDims.z)
             continue;
+        const std::int32_t nz = static_cast<std::int32_t>(nz64);
         const auto here = probeCell(nx, ny, nz);
         const auto below = probeCell(nx, ny, nz - 1);
         const bool airOverWalkableFullBlock =
@@ -250,13 +254,13 @@ std::int32_t pe32ScoreScythianBowCandidate(std::int32_t tileDist,
     // Exact 0x00491eff..0x00491f76:
     //   base = max(0, (35 - tileDist) * 20 - targetHp)
     //   + (isWizard ? 100 : 0) + ((rawPrng & 0x7fffffff) % 50)
-    std::int32_t score = (35 - tileDist) * 20 - targetHp;
+    std::int64_t score = (35 - static_cast<std::int64_t>(tileDist)) * 20 - static_cast<std::int64_t>(targetHp);
     if (score < 0)
         score = 0;
     if (pe32IsWizardSpecies(targetSpeciesId))
         score += 100;
-    score += static_cast<std::int32_t>(prngMod(rawPrng, 50u));
-    return score;
+    score += static_cast<std::int64_t>(prngMod(rawPrng, 50u));
+    return clampI32(score);
 }
 
 Pe32ScythianBowTargetOutcome pe32SelectScythianBowTarget(

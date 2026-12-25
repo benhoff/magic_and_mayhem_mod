@@ -45,18 +45,23 @@ std::vector<Pe32TileCoord3> pe32Blast3DNeighborhoodCells(Pe32TileCoord3 origin,
     }
 
     for (const auto& d : kPe32Blast3DNeighborOffsets) {
-        const std::int32_t nz = origin.z + d.z;
-        if (nz < 0 || nz >= mapDims.z)
+        const std::int64_t nz64 = static_cast<std::int64_t>(origin.z) + d.z;
+        if (nz64 < 0 || nz64 >= mapDims.z)
             continue;
-        std::int32_t nx = origin.x + d.x;
-        std::int32_t ny = origin.y + d.y;
+        const std::int64_t nx64 = static_cast<std::int64_t>(origin.x) + d.x;
+        const std::int64_t ny64 = static_cast<std::int64_t>(origin.y) + d.y;
+        std::int32_t nx = 0;
+        std::int32_t ny = 0;
         if (wrapToroidal) {
-            nx = wrapAxis(nx, mapDims.x);
-            ny = wrapAxis(ny, mapDims.y);
-        } else if (nx < 0 || nx >= mapDims.x || ny < 0 || ny >= mapDims.y) {
+            nx = wrapAxis64(nx64, mapDims.x);
+            ny = wrapAxis64(ny64, mapDims.y);
+        } else if (nx64 < 0 || nx64 >= mapDims.x || ny64 < 0 || ny64 >= mapDims.y) {
             continue;
+        } else {
+            nx = static_cast<std::int32_t>(nx64);
+            ny = static_cast<std::int32_t>(ny64);
         }
-        cells.push_back({nx, ny, nz});
+        cells.push_back({nx, ny, static_cast<std::int32_t>(nz64)});
     }
     return cells;
 }
@@ -65,7 +70,8 @@ bool pe32Explosion45Mode0CreatureHeightMatches(std::int32_t creatureZ,
                                                std::uint32_t creatureDefHeight,
                                                std::int32_t effectZ) {
     // Exact 0x0049897d..0x00498992: creature.z + (CreatureDef+0xc >> 1) == effect.z.
-    return (creatureZ + static_cast<std::int32_t>(creatureDefHeight >> 1u)) == effectZ;
+    return (static_cast<std::int64_t>(creatureZ) + static_cast<std::int64_t>(creatureDefHeight >> 1u)) ==
+           static_cast<std::int64_t>(effectZ);
 }
 
 Pe32Explosion45BlobDrainOutcome pe32EvaluateExplosion45GooeyBlobDrain(
@@ -81,13 +87,14 @@ Pe32Explosion45BlobDrainOutcome pe32EvaluateExplosion45GooeyBlobDrain(
         return out;
 
     out.hitBlob = true;
-    std::int32_t rem = blobRemainingLifetime - blastDamage;
+    const std::int64_t rem =
+        static_cast<std::int64_t>(blobRemainingLifetime) - static_cast<std::int64_t>(blastDamage);
     // Exact 0x00498a54..0x00498a8b: if rem <= 10, subtract extra 10 and skip anim reset.
     if (rem <= 10) {
-        out.newRemainingLifetime = rem - 10;
+        out.newRemainingLifetime = clampI32(rem - 10);
         out.resetAnimation = false;
     } else {
-        out.newRemainingLifetime = rem;
+        out.newRemainingLifetime = clampI32(rem);
         out.resetAnimation = true;
     }
     return out;
@@ -141,7 +148,7 @@ Pe32Explosion45Outcome pe32EvaluateExplosion45Tick(
                 out.damagedCreatureSlot = occ.creatureSlot;
                 if (casterId >= 0) {
                     out.retaliationTimer = kPe32ExplosionRetaliationTimer;
-                    out.retaliationAttackerId = casterId + 1;
+                    out.retaliationAttackerId = clampI32(static_cast<std::int64_t>(casterId) + 1);
                 }
                 break;
             }
@@ -200,17 +207,19 @@ Pe32FallingLandingOutcome pe32EvaluateFallingEffectWaterlineAndLanding(
         return out;
 
     out.ranGravity = true;
-    const std::int32_t prevZ = static_cast<std::int32_t>(prevFineZ >> 4u);
+    const std::int64_t curZ64 = currentZ;
+    const std::int64_t prevZ64 = static_cast<std::int64_t>(prevFineZ >> 4u);
+    const std::int64_t wl64 = waterLevel;
     bool stillActive = true;
 
     // Exact 0x00499da0..0x00499df1: only checked when currentZ >= waterLevel - 2.
-    if (currentZ >= waterLevel - 2) {
-        if (currentZ < waterLevel && prevZ >= waterLevel &&
+    if (curZ64 >= wl64 - 2) {
+        if (curZ64 < wl64 && prevZ64 >= wl64 &&
             effectType == kPe32EffectTypeFireActive) {
             out.extinguishedFire = true;
             stillActive = false;
         }
-        if (currentZ < waterLevel - 1 && prevZ >= waterLevel - 1) {
+        if (curZ64 < wl64 - 1 && prevZ64 >= wl64 - 1) {
             out.playSplashSound = true;
             out.splashSoundId = kPe32SoundWaterSplash;
         }

@@ -93,41 +93,64 @@ std::optional<std::int32_t> findInt(const IniSections& sections,
 std::int32_t pe32WrapSignedSubTile(std::int32_t delta, std::int32_t mapSubExtent) noexcept {
     if (mapSubExtent <= 0)
         return delta;
-    const std::int32_t half = mapSubExtent >> 1;
-    if (delta >= half)
-        delta -= mapSubExtent;
-    if (delta < -half)
-        delta += mapSubExtent;
-    return delta;
+    const std::int64_t ext = static_cast<std::int64_t>(mapSubExtent);
+    const std::int64_t half = ext / 2;
+    std::int64_t d = static_cast<std::int64_t>(delta);
+    if (d >= half)
+        d -= ext;
+    if (d < -half)
+        d += ext;
+    return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+        d, std::numeric_limits<std::int32_t>::min(),
+        std::numeric_limits<std::int32_t>::max()));
 }
 
 Pe32ScreenPoint pe32ProjectSubTile(std::int32_t worldSubX,
                                    std::int32_t worldSubY,
                                    std::int32_t worldSubZ,
                                    const Pe32IsoCamera& camera) noexcept {
-    const std::int32_t cx = camera.viewLeft + pe32TruncDiv2(camera.viewWidth);
-    std::int32_t cy = camera.viewTop + pe32TruncDiv2(camera.viewHeight);
+    auto clampI32 = [](std::int64_t v) noexcept -> std::int32_t {
+        return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+            v, std::numeric_limits<std::int32_t>::min(),
+            std::numeric_limits<std::int32_t>::max()));
+    };
+    auto wrap64 = [](std::int64_t delta, std::int64_t extent) noexcept -> std::int64_t {
+        if (extent <= 0)
+            return delta;
+        const std::int64_t half = extent / 2;
+        if (delta >= half)
+            delta -= extent;
+        if (delta < -half)
+            delta += extent;
+        return delta;
+    };
 
-    const std::int32_t camSubX = (camera.camTileX * 32) + camera.camOffX + 16;
-    const std::int32_t camSubY = (camera.camTileY * 32) + camera.camOffY + 16;
-    const std::int32_t camSubZ = (camera.camTileZ * 16) + camera.camOffZ;
+    const std::int64_t cx = static_cast<std::int64_t>(camera.viewLeft) + (camera.viewWidth / 2);
+    std::int64_t cy = static_cast<std::int64_t>(camera.viewTop) + (camera.viewHeight / 2);
 
-    const std::int32_t dx = pe32WrapSignedSubTile(camSubX - worldSubX, camera.mapTilesW * 32);
-    const std::int32_t dy = pe32WrapSignedSubTile(camSubY - worldSubY, camera.mapTilesH * 32);
-    const std::int32_t dz = camSubZ - worldSubZ;
+    const std::int64_t camSubX = static_cast<std::int64_t>(camera.camTileX) * 32 +
+                                 static_cast<std::int64_t>(camera.camOffX) + 16;
+    const std::int64_t camSubY = static_cast<std::int64_t>(camera.camTileY) * 32 +
+                                 static_cast<std::int64_t>(camera.camOffY) + 16;
+    const std::int64_t camSubZ = static_cast<std::int64_t>(camera.camTileZ) * 16 +
+                                 static_cast<std::int64_t>(camera.camOffZ);
+
+    const std::int64_t dx = wrap64(camSubX - worldSubX, static_cast<std::int64_t>(camera.mapTilesW) * 32);
+    const std::int64_t dy = wrap64(camSubY - worldSubY, static_cast<std::int64_t>(camera.mapTilesH) * 32);
+    const std::int64_t dz = camSubZ - worldSubZ;
     cy += dz;
 
     switch (camera.rotation) {
     case 0u:
-        return {cx + (dy - dx), cy - pe32TruncDiv2(dx + dy)};
+        return {clampI32(cx + (dy - dx)), clampI32(cy - ((dx + dy) / 2))};
     case 1u:
-        return {cx - (dx + dy), cy + pe32TruncDiv2(dx - dy)};
+        return {clampI32(cx - (dx + dy)), clampI32(cy + ((dx - dy) / 2))};
     case 2u:
-        return {cx + (dx - dy), cy + pe32TruncDiv2(dx + dy)};
+        return {clampI32(cx + (dx - dy)), clampI32(cy + ((dx + dy) / 2))};
     case 3u:
-        return {cx + (dx + dy), cy - pe32TruncDiv2(dx - dy)};
+        return {clampI32(cx + (dx + dy)), clampI32(cy - ((dx - dy) / 2))};
     default:
-        return {cx, cy};
+        return {clampI32(cx), clampI32(cy)};
     }
 }
 
@@ -156,15 +179,16 @@ bool pe32IsCreatureDrowning(std::int32_t z,
                             std::int32_t waterLevel,
                             std::int32_t swimmingAbility,
                             bool hasSurfaceSupport) noexcept {
-    const std::int32_t topZ = z + height - 1;
+    const std::int64_t topZ = static_cast<std::int64_t>(z) + static_cast<std::int64_t>(height) - 1;
+    const std::int64_t wl = static_cast<std::int64_t>(waterLevel);
     switch (swimmingAbility) {
     case 0:
     case 1:
-        return topZ < waterLevel;
+        return topZ < wl;
     case 2:
-        if (topZ < waterLevel - 1)
+        if (topZ < wl - 1)
             return true;
-        if (topZ == waterLevel - 1)
+        if (topZ == wl - 1)
             return !hasSurfaceSupport;
         return false;
     case 3:
@@ -261,8 +285,8 @@ std::int32_t pe32EvaluateMeleePositionalModifier(std::int32_t attackerZ,
                                                  bool& hasImpetus,
                                                  std::int32_t momentum,
                                                  const Pe32CombatModifiers& modifiers) noexcept {
-    const std::int32_t dz = attackerZ - defenderZ;
-    std::int32_t bonus = 0;
+    const std::int64_t dz = static_cast<std::int64_t>(attackerZ) - static_cast<std::int64_t>(defenderZ);
+    std::int64_t bonus = 0;
     if (dz > 0)
         bonus += modifiers.relativeHeightFp;
     else if (dz < 0)
@@ -274,7 +298,9 @@ std::int32_t pe32EvaluateMeleePositionalModifier(std::int32_t attackerZ,
         hasImpetus = false;
         bonus += pe32ChargeImpetusFp256(momentum, modifiers.impetusFp);
     }
-    return bonus;
+    return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+        bonus, std::numeric_limits<std::int32_t>::min(),
+        std::numeric_limits<std::int32_t>::max()));
 }
 
 // ---------------------------------------------------------------------------
@@ -313,19 +339,22 @@ std::int32_t pe32StepSpeechBoxSpeed(std::int32_t currentSpeed,
                                     std::int32_t brakingDist,
                                     std::uint32_t tier,
                                     const Pe32SpeechBoxConfig& cfg) noexcept {
+    auto clampI32 = [](std::int64_t v) noexcept -> std::int32_t {
+        return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+            v, std::numeric_limits<std::int32_t>::min(),
+            std::numeric_limits<std::int32_t>::max()));
+    };
     const std::size_t idx = (tier < 3u) ? static_cast<std::size_t>(tier) : 2u;
     const std::int64_t rem64 = remainingDist;
     const std::int64_t absRem = (rem64 < 0) ? -rem64 : rem64;
     if (absRem < static_cast<std::int64_t>(brakingDist)) {
         const std::int64_t decel = static_cast<std::int64_t>(currentSpeed) -
                                    static_cast<std::int64_t>(cfg.accelSpeed[idx]);
-        return static_cast<std::int32_t>(
-            std::max<std::int64_t>(cfg.startSpeed[idx], decel));
+        return clampI32(std::max<std::int64_t>(cfg.startSpeed[idx], decel));
     }
     const std::int64_t accel = static_cast<std::int64_t>(currentSpeed) +
                                static_cast<std::int64_t>(cfg.accelSpeed[idx]);
-    return static_cast<std::int32_t>(
-        std::min<std::int64_t>(cfg.maxSpeed[idx], accel));
+    return clampI32(std::min<std::int64_t>(cfg.maxSpeed[idx], accel));
 }
 
 std::int32_t pe32StepSpeechBoxSpeed2D(std::int32_t currentSpeed,
@@ -335,6 +364,11 @@ std::int32_t pe32StepSpeechBoxSpeed2D(std::int32_t currentSpeed,
                                       std::int32_t curSubY,
                                       std::uint32_t tier,
                                       const Pe32SpeechBoxConfig& cfg) noexcept {
+    auto clampI32 = [](std::int64_t v) noexcept -> std::int32_t {
+        return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+            v, std::numeric_limits<std::int32_t>::min(),
+            std::numeric_limits<std::int32_t>::max()));
+    };
     // Exact 0x00574591..0x00574617: 2D Chebyshev check against 8 * currentSpeed.
     const std::size_t idx = (tier < 3u) ? static_cast<std::size_t>(tier) : 2u;
     const std::int64_t absDx = std::abs(static_cast<std::int64_t>(targetSubX) -
@@ -345,13 +379,11 @@ std::int32_t pe32StepSpeechBoxSpeed2D(std::int32_t currentSpeed,
     if (absDx < brake && absDy < brake) {
         const std::int64_t decel = static_cast<std::int64_t>(currentSpeed) -
                                    static_cast<std::int64_t>(cfg.accelSpeed[idx]);
-        return static_cast<std::int32_t>(
-            std::max<std::int64_t>(cfg.startSpeed[idx], decel));
+        return clampI32(std::max<std::int64_t>(cfg.startSpeed[idx], decel));
     }
     const std::int64_t accel = static_cast<std::int64_t>(currentSpeed) +
                                static_cast<std::int64_t>(cfg.accelSpeed[idx]);
-    return static_cast<std::int32_t>(
-        std::min<std::int64_t>(cfg.maxSpeed[idx], accel));
+    return clampI32(std::min<std::int64_t>(cfg.maxSpeed[idx], accel));
 }
 
 Pe32SpeechBoxTickResult pe32TickSpeechBoxScrollAndDismiss(
@@ -365,8 +397,8 @@ Pe32SpeechBoxTickResult pe32TickSpeechBoxScrollAndDismiss(
     if (!state.active)
         return result;
 
-    const std::int32_t mapWSub = mapWidthTiles << 5;
-    const std::int32_t mapHSub = mapHeightTiles << 5;
+    const std::int64_t mapWSub = static_cast<std::int64_t>(mapWidthTiles) * 32;
+    const std::int64_t mapHSub = static_cast<std::int64_t>(mapHeightTiles) * 32;
 
     // Exact 0x0057443b..0x00574453: increment frame counter (+0xba).
     ++state.frameCounter;
@@ -378,19 +410,26 @@ Pe32SpeechBoxTickResult pe32TickSpeechBoxScrollAndDismiss(
     if (!arrived && !state.skipScroll) {
         if (state.speed > 0) {
             std::int32_t distScratch = 0;
-            for (std::int32_t step = 0; step < state.speed; ++step) {
+            const std::int32_t maxSteps = std::min<std::int32_t>(state.speed, 65536);
+            for (std::int32_t step = 0; step < maxSteps; ++step) {
                 state.ray.step(state.curSubX, state.curSubY, state.curSubZ, distScratch);
-                if (mapWSub > 0) {
+                if (mapWSub > 0 && mapWSub <= std::numeric_limits<std::int32_t>::max()) {
+                    const auto w32 = static_cast<std::int32_t>(mapWSub);
                     if (state.curSubX < 0)
-                        state.curSubX += mapWSub;
-                    if (state.curSubX >= mapWSub)
-                        state.curSubX -= mapWSub;
+                        state.curSubX = static_cast<std::int32_t>(
+                            static_cast<std::int64_t>(state.curSubX) + w32);
+                    if (state.curSubX >= w32)
+                        state.curSubX = static_cast<std::int32_t>(
+                            static_cast<std::int64_t>(state.curSubX) - w32);
                 }
-                if (mapHSub > 0) {
+                if (mapHSub > 0 && mapHSub <= std::numeric_limits<std::int32_t>::max()) {
+                    const auto h32 = static_cast<std::int32_t>(mapHSub);
                     if (state.curSubY < 0)
-                        state.curSubY += mapHSub;
-                    if (state.curSubY >= mapHSub)
-                        state.curSubY -= mapHSub;
+                        state.curSubY = static_cast<std::int32_t>(
+                            static_cast<std::int64_t>(state.curSubY) + h32);
+                    if (state.curSubY >= h32)
+                        state.curSubY = static_cast<std::int32_t>(
+                            static_cast<std::int64_t>(state.curSubY) - h32);
                 }
                 result.cameraMoved = true;
                 ++result.cameraStepsTaken;
@@ -435,7 +474,8 @@ Pe32SpeechBoxTickResult pe32TickSpeechBoxScrollAndDismiss(
     // Exact 0x00574641..0x0057468f: 2-frame text-scroll countdown ([0x5f08f4]) when +0x6d == 0.
     if (state.scrollComplete == 0) {
         const std::int32_t prevCount = state.scrollDelayCounter;
-        --state.scrollDelayCounter;
+        if (state.scrollDelayCounter > std::numeric_limits<std::int32_t>::min())
+            --state.scrollDelayCounter;
         if (prevCount == 0) {
             result.textScrolled = true;
             if (onTextScroll)
@@ -477,33 +517,41 @@ void pe32ComputeEffectToroidalDelta(std::int32_t startSubX,
                                     std::int32_t& outDx,
                                     std::int32_t& outDy) noexcept {
     // Exact 0x00487d68..0x00487e1e / 0x00488022..0x004880c7 shortest toroidal image.
-    const std::int32_t wSub = mapWidthTiles << 5;
-    const std::int32_t hSub = mapHeightTiles << 5;
+    auto abs64 = [](std::int64_t v) noexcept { return v < 0 ? -v : v; };
+    auto clampI32 = [](std::int64_t v) noexcept -> std::int32_t {
+        return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+            v, std::numeric_limits<std::int32_t>::min(),
+            std::numeric_limits<std::int32_t>::max()));
+    };
+    const std::int64_t wSub = static_cast<std::int64_t>(mapWidthTiles) * 32;
+    const std::int64_t hSub = static_cast<std::int64_t>(mapHeightTiles) * 32;
 
-    std::int32_t adjEndX = endSubX;
+    std::int64_t adjEndX = endSubX;
     if (wSub > 0) {
-        const std::int32_t absDirect = std::abs(startSubX - endSubX);
-        const std::int32_t absPlusW = std::abs((startSubX - endSubX) + wSub);
-        const std::int32_t absMinusW = std::abs((startSubX - wSub) - endSubX);
+        const std::int64_t diffX = static_cast<std::int64_t>(startSubX) - static_cast<std::int64_t>(endSubX);
+        const std::int64_t absDirect = abs64(diffX);
+        const std::int64_t absPlusW = abs64(diffX + wSub);
+        const std::int64_t absMinusW = abs64(diffX - wSub);
         if (absDirect > absPlusW)
             adjEndX -= wSub;
         if (absDirect > absMinusW)
             adjEndX += wSub;
     }
 
-    std::int32_t adjEndY = endSubY;
+    std::int64_t adjEndY = endSubY;
     if (hSub > 0) {
-        const std::int32_t absDirect = std::abs(startSubY - endSubY);
-        const std::int32_t absPlusH = std::abs((startSubY - endSubY) + hSub);
-        const std::int32_t absMinusH = std::abs((startSubY - hSub) - endSubY);
+        const std::int64_t diffY = static_cast<std::int64_t>(startSubY) - static_cast<std::int64_t>(endSubY);
+        const std::int64_t absDirect = abs64(diffY);
+        const std::int64_t absPlusH = abs64(diffY + hSub);
+        const std::int64_t absMinusH = abs64(diffY - hSub);
         if (absDirect > absPlusH)
             adjEndY -= hSub;
         if (absDirect > absMinusH)
             adjEndY += hSub;
     }
 
-    outDx = adjEndX - startSubX;
-    outDy = adjEndY - startSubY;
+    outDx = clampI32(adjEndX - static_cast<std::int64_t>(startSubX));
+    outDy = clampI32(adjEndY - static_cast<std::int64_t>(startSubY));
 }
 
 } // namespace

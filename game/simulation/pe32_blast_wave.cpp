@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <vector>
 
 namespace mnm::game {
@@ -229,31 +230,45 @@ std::int32_t pe32BlastAttenuateAxis(std::int32_t axis,
                                     const Pe32BlastTerrainAtten& atten,
                                     std::uint32_t blastResistance,
                                     bool ignoreResistance) noexcept {
-    std::int32_t pct = 0;
+    constexpr std::int64_t kMin = std::numeric_limits<std::int32_t>::min();
+    constexpr std::int64_t kMax = std::numeric_limits<std::int32_t>::max();
+    auto clampI32 = [](std::int64_t v) noexcept -> std::int32_t {
+        if (v < kMin)
+            return static_cast<std::int32_t>(kMin);
+        if (v > kMax)
+            return static_cast<std::int32_t>(kMax);
+        return static_cast<std::int32_t>(v);
+    };
+
+    std::int64_t pct = 0;
     if (axis == 0) {
         if (atten.attenY != 0)
-            pct = atten.attenY + atten.attenX;
+            pct = static_cast<std::int64_t>(atten.attenY) + static_cast<std::int64_t>(atten.attenX);
     } else if (axis == 1) {
         if (atten.attenX != 0)
-            pct = atten.attenX + atten.attenY;
+            pct = static_cast<std::int64_t>(atten.attenX) + static_cast<std::int64_t>(atten.attenY);
     } else if (axis == 2) {
         pct = atten.attenZ;
     }
 
-    std::int32_t remaining = power;
+    const std::int64_t p64 = power;
+    std::int64_t remaining = p64;
     if (pct != 0) {
-        if (pct >= 100)
+        if (pct >= 100) {
             remaining = 0;
-        else
-            remaining = power - (power * pct) / 100;
+        } else if (pct < -100) {
+            remaining = p64 - (p64 * -100) / 100;
+        } else {
+            remaining = p64 - (p64 * pct) / 100;
+        }
     }
 
     if (!ignoreResistance && blastResistance != kPe32BlastIndestructibleResistance) {
-        const std::uint32_t absorbed = static_cast<std::uint32_t>(power - remaining);
-        if (absorbed > blastResistance)
-            remaining = power - static_cast<std::int32_t>(blastResistance);
+        const std::int64_t absorbed = p64 - remaining;
+        if (absorbed < 0 || static_cast<std::uint64_t>(absorbed) > static_cast<std::uint64_t>(blastResistance))
+            remaining = p64 - static_cast<std::int64_t>(blastResistance);
     }
-    return remaining;
+    return clampI32(remaining);
 }
 
 std::int32_t pe32BlastAttenuateDiagonalXY(std::int32_t fromLocalX,
@@ -320,12 +335,16 @@ std::int32_t pe32BlastWaveStep(Pe32IntVec3 fromLocal,
         stepCost = (stepCost == 0) ? 2 : (stepCost + 1);
 
     // Exact 0x0049F848..0x0049F86C distance falloff.
-    std::int32_t drop = (falloffPerTile * stepCost) / 4;
+    std::int64_t drop = (static_cast<std::int64_t>(falloffPerTile) * static_cast<std::int64_t>(stepCost)) / 4;
     if (drop == 0 && falloffPerTile > 0)
         drop = 1;
-    std::int32_t power = inPower - drop;
-    if (power <= 0)
+    const std::int64_t power64 = static_cast<std::int64_t>(inPower) - drop;
+    if (power64 <= 0)
         return 0;
+    std::int32_t power =
+        power64 > std::numeric_limits<std::int32_t>::max()
+            ? std::numeric_limits<std::int32_t>::max()
+            : static_cast<std::int32_t>(power64);
 
     // Exact 0x0049F872..0x0049F88B origin cell bypass.
     if (fromLocal.x == kPe32BlastGridCenter &&
@@ -437,12 +456,16 @@ Pe32BlastWaveGrid pe32PropagateBlastWave(Pe32IntVec3 blastCenter,
     grid.power[Pe32BlastWaveGrid::index(kPe32BlastGridCenter,
                                         kPe32BlastGridCenter,
                                         kPe32BlastGridCenter)] = initialPower;
-    const std::int32_t minLocalZ =
-        (blastCenter.z - kPe32BlastGridCenter < 0) ? (kPe32BlastGridCenter - blastCenter.z) : 0;
-    const std::int32_t maxLocalZ =
-        (blastCenter.z + 10 > mapDepthTiles)
-            ? (mapDepthTiles - blastCenter.z + kPe32BlastGridCenter)
+    const std::int64_t rawMinZ =
+        (static_cast<std::int64_t>(blastCenter.z) - kPe32BlastGridCenter < 0)
+            ? (static_cast<std::int64_t>(kPe32BlastGridCenter) - static_cast<std::int64_t>(blastCenter.z))
+            : 0;
+    const std::int64_t rawMaxZ =
+        (static_cast<std::int64_t>(blastCenter.z) + 10 > static_cast<std::int64_t>(mapDepthTiles))
+            ? (static_cast<std::int64_t>(mapDepthTiles) - static_cast<std::int64_t>(blastCenter.z) + kPe32BlastGridCenter)
             : kPe32BlastGridDim;
+    const std::int32_t minLocalZ = static_cast<std::int32_t>(std::clamp<std::int64_t>(rawMinZ, 0, kPe32BlastGridDim));
+    const std::int32_t maxLocalZ = static_cast<std::int32_t>(std::clamp<std::int64_t>(rawMaxZ, 0, kPe32BlastGridDim));
 
     // Exact 0x0049F743..0x0049F7CE sorted radial DDA propagation (entries [1..6858]).
     const auto& table = pe32BlastOrderTable();

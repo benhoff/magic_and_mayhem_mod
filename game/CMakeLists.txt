@@ -318,4 +318,18 @@ if(BUILD_TESTING)
   target_link_libraries(pe32-los-projectile-test PRIVATE mnm-pe32-los-projectile)
   target_compile_options(pe32-los-projectile-test PRIVATE -Wall -Wextra -Werror -pedantic)
   add_test(NAME native-pe32-los-projectile COMMAND pe32-los-projectile-test)
+  add_executable(simulation-pe32-asan-fuzz-test ../tests/simulation-pe32-asan-fuzz-test.cpp)
+  target_link_libraries(simulation-pe32-asan-fuzz-test PRIVATE
+      mnm-pe32-lockstep
+      mnm-pe32-los-projectile
+      mnm-pe32-spell-handlers
+      mnm-pe32-doors-traps-ai
+      mnm-pe32-evt-vm
+      mnm-pe32-creature-status-fsm
+      mnm-pe32-iso-drowning-speech
+      mnm-pe32-gameplay-rules
+      mnm-pe32-pathfinding-scheduler
+      mnm-pe32-world-tick)
+  target_compile_options(simulation-pe32-asan-fuzz-test PRIVATE -Wall -Wextra -Werror -pedantic)
+  add_test(NAME native-simulation-pe32-asan-fuzz COMMAND simulation-pe32-asan-fuzz-test)
 endif()

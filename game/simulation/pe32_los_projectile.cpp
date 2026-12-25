@@ -4,9 +4,51 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
 #include <vector>
 
 namespace mnm::game {
+
+namespace {
+
+inline std::int32_t clampI32(std::int64_t v) noexcept {
+    constexpr std::int64_t kMin = std::numeric_limits<std::int32_t>::min();
+    constexpr std::int64_t kMax = std::numeric_limits<std::int32_t>::max();
+    if (v < kMin)
+        return static_cast<std::int32_t>(kMin);
+    if (v > kMax)
+        return static_cast<std::int32_t>(kMax);
+    return static_cast<std::int32_t>(v);
+}
+
+inline std::int64_t absI64(std::int64_t v) noexcept {
+    return v < 0 ? -v : v;
+}
+
+inline std::int32_t safeScaledSpan(std::int32_t tiles, std::int32_t scale) noexcept {
+    if (tiles <= 0 || scale <= 0)
+        return 0;
+    const std::int64_t prod = static_cast<std::int64_t>(tiles) * static_cast<std::int64_t>(scale);
+    if (prod > std::numeric_limits<std::int32_t>::max())
+        return 0;
+    return static_cast<std::int32_t>(prod);
+}
+
+inline bool hitboxContainsDelta64(const Pe32CreatureHitbox& hb,
+                                  std::int64_t dx,
+                                  std::int64_t dy,
+                                  std::int64_t dz) noexcept {
+    if (dx < 0 || dx >= 64 || dy < 0 || dy >= 64 || dz < 0 || hb.heightTiles <= 0)
+        return false;
+    const std::int64_t maxDz = static_cast<std::int64_t>(hb.heightTiles) * 16;
+    if (dz >= maxDz)
+        return false;
+    return hb.contains(static_cast<std::int32_t>(dx),
+                       static_cast<std::int32_t>(dy),
+                       static_cast<std::int32_t>(dz));
+}
+
+} // namespace
 
 using los_detail::wrapPositive;
 
@@ -54,33 +96,45 @@ Pe32Ray3D Pe32Ray3D::init(std::int32_t x1,
                           std::int32_t mapHeightTiles,
                           std::int32_t scale,
                           std::int32_t* outDist) {
-    const std::int32_t wrapW = mapWidthTiles * scale;
-    const std::int32_t wrapH = mapHeightTiles * scale;
+    const std::int64_t wrapW =
+        (mapWidthTiles > 0 && scale > 0)
+            ? static_cast<std::int64_t>(mapWidthTiles) * static_cast<std::int64_t>(scale)
+            : 0;
+    const std::int64_t wrapH =
+        (mapHeightTiles > 0 && scale > 0)
+            ? static_cast<std::int64_t>(mapHeightTiles) * static_cast<std::int64_t>(scale)
+            : 0;
+    std::int64_t x2w = x2;
+    std::int64_t y2w = y2;
     if (wrapW > 0) {
-        const std::int32_t directX = std::abs(x1 - x2);
-        if (directX > std::abs(x1 + wrapW - x2))
-            x2 -= wrapW;
-        if (directX > std::abs(x1 - wrapW - x2))
-            x2 += wrapW;
+        const std::int64_t directX = absI64(static_cast<std::int64_t>(x1) - x2w);
+        if (directX > absI64(static_cast<std::int64_t>(x1) + wrapW - x2w))
+            x2w -= wrapW;
+        if (directX > absI64(static_cast<std::int64_t>(x1) - wrapW - x2w))
+            x2w += wrapW;
     }
     if (wrapH > 0) {
-        const std::int32_t directY = std::abs(y1 - y2);
-        if (directY > std::abs(y1 + wrapH - y2))
-            y2 -= wrapH;
-        if (directY > std::abs(y1 - wrapH - y2))
-            y2 += wrapH;
+        const std::int64_t directY = absI64(static_cast<std::int64_t>(y1) - y2w);
+        if (directY > absI64(static_cast<std::int64_t>(y1) + wrapH - y2w))
+            y2w -= wrapH;
+        if (directY > absI64(static_cast<std::int64_t>(y1) - wrapH - y2w))
+            y2w += wrapH;
     }
 
     Pe32Ray3D r;
-    const std::int32_t sx = (x2 >= x1) ? 1 : -1;
-    const std::int32_t dx = std::abs(x2 - x1);
-    const std::int32_t sy = (y2 >= y1) ? 1 : -1;
-    const std::int32_t dy = std::abs(y2 - y1);
+    const std::int64_t rawDx = x2w - static_cast<std::int64_t>(x1);
+    const std::int64_t rawDy = y2w - static_cast<std::int64_t>(y1);
+    const std::int64_t rawDz = static_cast<std::int64_t>(z2) - static_cast<std::int64_t>(z1);
+
+    const std::int32_t sx = (rawDx >= 0) ? 1 : -1;
+    const std::int64_t dx = absI64(rawDx);
+    const std::int32_t sy = (rawDy >= 0) ? 1 : -1;
+    const std::int64_t dy = absI64(rawDy);
     r.diagX = sx;
     r.diagY = sy;
 
-    std::int32_t xyMajor = 0;
-    std::int32_t xyMinor = 0;
+    std::int64_t xyMajor = 0;
+    std::int64_t xyMinor = 0;
     if (dx >= dy) {
         xyMajor = dx;
         xyMinor = dy;
@@ -92,16 +146,13 @@ Pe32Ray3D Pe32Ray3D::init(std::int32_t x1,
         r.straightX = 0;
         r.straightY = sy;
     }
-    r.xyErr = xyMajor;
-    r.xyAdd = 2 * xyMajor;
-    r.xySub = 2 * xyMinor;
 
-    const std::int32_t sz = (z2 >= z1) ? 1 : -1;
-    const std::int32_t dz = std::abs(z2 - z1);
+    const std::int32_t sz = (rawDz >= 0) ? 1 : -1;
+    const std::int64_t dz = absI64(rawDz);
     r.zDiag = sz;
 
-    std::int32_t zMajor = 0;
-    std::int32_t zMinor = 0;
+    std::int64_t zMajor = 0;
+    std::int64_t zMinor = 0;
     if (dz >= xyMajor) {
         zMajor = dz;
         zMinor = xyMajor;
@@ -113,9 +164,26 @@ Pe32Ray3D Pe32Ray3D::init(std::int32_t x1,
         r.zStraight = 0;
         r.xyOnStraight = true;
     }
-    r.zErr = zMajor;
-    r.zAdd = 2 * zMajor;
-    r.zSub = 2 * zMinor;
+
+    // Scale down uniformly if 2*major would overflow signed int32.
+    constexpr std::int64_t kMaxHalfI32 = std::numeric_limits<std::int32_t>::max() / 2;
+    std::int64_t maxDim = std::max(xyMajor, zMajor);
+    int shift = 0;
+    while (maxDim > kMaxHalfI32 && shift < 32) {
+        maxDim >>= 1;
+        ++shift;
+    }
+    xyMajor >>= shift;
+    xyMinor >>= shift;
+    zMajor >>= shift;
+    zMinor >>= shift;
+
+    r.xyErr = static_cast<std::int32_t>(xyMajor);
+    r.xyAdd = static_cast<std::int32_t>(2 * xyMajor);
+    r.xySub = static_cast<std::int32_t>(2 * xyMinor);
+    r.zErr = static_cast<std::int32_t>(zMajor);
+    r.zAdd = static_cast<std::int32_t>(2 * zMajor);
+    r.zSub = static_cast<std::int32_t>(2 * zMinor);
 
     if (outDist != nullptr)
         *outDist = 0;
@@ -126,32 +194,34 @@ void Pe32Ray3D::step(std::int32_t& x,
                      std::int32_t& y,
                      std::int32_t& z,
                      std::int32_t& dist) {
-    zErr -= zSub;
+    const std::int64_t nextZErr = static_cast<std::int64_t>(zErr) - static_cast<std::int64_t>(zSub);
     bool straightBranch = false;
-    if (zErr > 0) {
-        z += zStraight;
+    if (nextZErr > 0) {
+        zErr = clampI32(nextZErr);
+        z = clampI32(static_cast<std::int64_t>(z) + zStraight);
         straightBranch = true;
         if (zStraight != 0)
-            ++dist;
+            dist = clampI32(static_cast<std::int64_t>(dist) + 1);
     } else {
-        zErr += zAdd;
-        z += zDiag;
+        zErr = clampI32(nextZErr + static_cast<std::int64_t>(zAdd));
+        z = clampI32(static_cast<std::int64_t>(z) + zDiag);
         straightBranch = false;
         if (zDiag != 0)
-            ++dist;
+            dist = clampI32(static_cast<std::int64_t>(dist) + 1);
     }
 
     if (!straightBranch || xyOnStraight) {
-        xyErr -= xySub;
-        if (xyErr > 0) {
-            x += straightX;
-            y += straightY;
-            dist += 2;
+        const std::int64_t nextXyErr = static_cast<std::int64_t>(xyErr) - static_cast<std::int64_t>(xySub);
+        if (nextXyErr > 0) {
+            xyErr = clampI32(nextXyErr);
+            x = clampI32(static_cast<std::int64_t>(x) + straightX);
+            y = clampI32(static_cast<std::int64_t>(y) + straightY);
+            dist = clampI32(static_cast<std::int64_t>(dist) + 2);
         } else {
-            xyErr += xyAdd;
-            x += diagX;
-            y += diagY;
-            dist += 3;
+            xyErr = clampI32(nextXyErr + static_cast<std::int64_t>(xyAdd));
+            x = clampI32(static_cast<std::int64_t>(x) + diagX);
+            y = clampI32(static_cast<std::int64_t>(y) + diagY);
+            dist = clampI32(static_cast<std::int64_t>(dist) + 3);
         }
     }
 }
@@ -161,15 +231,16 @@ void Pe32Ray3D::step(std::int32_t& x,
 // ---------------------------------------------------------------------------
 
 std::int32_t pe32TorusSignedDelta(std::int32_t a, std::int32_t b, std::int32_t span) {
-    std::int32_t d = a - b;
+    std::int64_t d = static_cast<std::int64_t>(a) - static_cast<std::int64_t>(b);
     if (span <= 0)
-        return d;
-    const std::int32_t half = span / 2;
+        return clampI32(d);
+    const std::int64_t s = span;
+    const std::int64_t half = s / 2;
     if (d > half)
-        d -= span;
+        d -= s;
     if (d < -half)
-        d += span;
-    return d;
+        d += s;
+    return clampI32(d);
 }
 
 Pe32TileRangeResult pe32CheckTileRange3D(Pe32IntVec3 a,
@@ -177,15 +248,17 @@ Pe32TileRangeResult pe32CheckTileRange3D(Pe32IntVec3 a,
                                          std::int32_t rangeTiles,
                                          std::int32_t mapWidthTiles,
                                          std::int32_t mapHeightTiles) {
-    const std::int64_t dxSub = static_cast<std::int64_t>(pe32TorusSignedDelta(a.x, b.x, mapWidthTiles)) * 32;
-    const std::int64_t dySub = static_cast<std::int64_t>(pe32TorusSignedDelta(a.y, b.y, mapHeightTiles)) * 32;
-    const std::int64_t dzSub = static_cast<std::int64_t>(a.z - b.z) * 16;
-    const std::uint64_t distSqTiles =
-        static_cast<std::uint64_t>(dxSub * dxSub + dySub * dySub + dzSub * dzSub) >> 10u;
-    const std::int32_t distTiles = static_cast<std::int32_t>(
-        std::sqrt(static_cast<double>(distSqTiles)));
-    const std::int64_t rSq = static_cast<std::int64_t>(rangeTiles) * rangeTiles;
-    return {rangeTiles >= 0 && static_cast<std::int64_t>(distSqTiles) <= rSq, distTiles};
+    const double dxSub = static_cast<double>(pe32TorusSignedDelta(a.x, b.x, mapWidthTiles)) * 32.0;
+    const double dySub = static_cast<double>(pe32TorusSignedDelta(a.y, b.y, mapHeightTiles)) * 32.0;
+    const double dzSub = static_cast<double>(static_cast<std::int64_t>(a.z) - static_cast<std::int64_t>(b.z)) * 16.0;
+    const double distSqTilesD = std::floor((dxSub * dxSub + dySub * dySub + dzSub * dzSub) / 1024.0);
+    const double distD = std::sqrt(std::max(0.0, distSqTilesD));
+    const std::int32_t distTiles =
+        (std::isfinite(distD) && distD < static_cast<double>(std::numeric_limits<std::int32_t>::max()))
+            ? static_cast<std::int32_t>(distD)
+            : std::numeric_limits<std::int32_t>::max();
+    const double rSqD = static_cast<double>(rangeTiles) * static_cast<double>(rangeTiles);
+    return {rangeTiles >= 0 && distSqTilesD <= rSqD, distTiles};
 }
 
 bool pe32IsWithinSubTileRange3D(Pe32IntVec3 subA,
@@ -193,12 +266,11 @@ bool pe32IsWithinSubTileRange3D(Pe32IntVec3 subA,
                                 std::int32_t maxSubRange,
                                 std::int32_t mapWidthTiles,
                                 std::int32_t mapHeightTiles) {
-    const std::int64_t dx = pe32TorusSignedDelta(subA.x, subB.x, mapWidthTiles * 32);
-    const std::int64_t dy = pe32TorusSignedDelta(subA.y, subB.y, mapHeightTiles * 32);
-    const std::int64_t dz = static_cast<std::int64_t>(subA.z) - subB.z;
-    const std::int32_t dist = static_cast<std::int32_t>(
-        std::sqrt(static_cast<double>(dx * dx + dy * dy + dz * dz)));
-    return dist < maxSubRange;
+    const double dx = static_cast<double>(pe32TorusSignedDelta(subA.x, subB.x, safeScaledSpan(mapWidthTiles, 32)));
+    const double dy = static_cast<double>(pe32TorusSignedDelta(subA.y, subB.y, safeScaledSpan(mapHeightTiles, 32)));
+    const double dz = static_cast<double>(static_cast<std::int64_t>(subA.z) - static_cast<std::int64_t>(subB.z));
+    const double dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+    return dist < static_cast<double>(maxSubRange);
 }
 
 // ---------------------------------------------------------------------------
@@ -225,8 +297,8 @@ bool pe32TraceLineOfSightQuarterSub(Pe32IntVec3 subStart,
                                     const Pe32MistProbe& hasMist,
                                     bool ignoreMist,
                                     std::int32_t mistPenalty) {
-    const std::int32_t wSub = mapWidthTiles << 5;
-    const std::int32_t hSub = mapHeightTiles << 5;
+    const std::int32_t wSub = safeScaledSpan(mapWidthTiles, 32);
+    const std::int32_t hSub = safeScaledSpan(mapHeightTiles, 32);
     const std::int32_t sx1 = wrapPositive(subStart.x, wSub);
     const std::int32_t sy1 = wrapPositive(subStart.y, hSub);
     const std::int32_t sx2 = wrapPositive(subEnd.x, wSub);
@@ -248,9 +320,12 @@ bool pe32TraceLineOfSightQuarterSub(Pe32IntVec3 subStart,
 
     const std::int32_t wQ = wSub >> 2;
     const std::int32_t hQ = hSub >> 2;
+    const std::int32_t rayW = wSub > 0 ? mapWidthTiles : 0;
+    const std::int32_t rayH = hSub > 0 ? mapHeightTiles : 0;
+    const std::int64_t maxLoopSteps = std::min<std::int64_t>(static_cast<std::int64_t>(budget) + 4, 16384);
 
     std::int32_t dist = 0;
-    Pe32Ray3D ray = Pe32Ray3D::init(x1, y1, z1, x2, y2, z2, mapWidthTiles, mapHeightTiles, 8, &dist);
+    Pe32Ray3D ray = Pe32Ray3D::init(x1, y1, z1, x2, y2, z2, rayW, rayH, 8, &dist);
     std::int32_t x = x1;
     std::int32_t y = y1;
     std::int32_t z = z1;
@@ -258,7 +333,7 @@ bool pe32TraceLineOfSightQuarterSub(Pe32IntVec3 subStart,
     std::int32_t curTy = y >> 3;
     std::int32_t curTz = z >> 2;
 
-    for (;;) {
+    for (std::int64_t steps = 0; steps < maxLoopSteps; ++steps) {
         ray.step(x, y, z, dist);
         if (wQ > 0) {
             if (x < 0)
@@ -281,7 +356,7 @@ bool pe32TraceLineOfSightQuarterSub(Pe32IntVec3 subStart,
             curTy = ty;
             curTz = tz;
             if (!ignoreMist && hasMist && hasMist(tx, ty, tz))
-                dist += mistPenalty;
+                dist = clampI32(static_cast<std::int64_t>(dist) + std::max<std::int32_t>(0, mistPenalty));
         }
 
         if (x == x2 && y == y2 && z == z2)
@@ -291,6 +366,7 @@ bool pe32TraceLineOfSightQuarterSub(Pe32IntVec3 subStart,
         if (dist >= budget)
             return false;
     }
+    return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -319,7 +395,8 @@ Pe32CreatureHitbox Pe32CreatureHitbox::init(std::int32_t heightTiles, bool isBig
 }
 
 bool Pe32CreatureHitbox::contains(std::int32_t dx, std::int32_t dy, std::int32_t dz) const {
-    if (dx < 0 || dx >= 64 || dy < 0 || dy >= 64 || dz < 0 || dz >= (heightTiles << 4))
+    if (dx < 0 || dx >= 64 || dy < 0 || dy >= 64 || dz < 0 || heightTiles <= 0 ||
+        static_cast<std::int64_t>(dz) >= static_cast<std::int64_t>(heightTiles) * 16)
         return false;
     const std::uint16_t bit = static_cast<std::uint16_t>(0x8000u >> static_cast<std::uint32_t>(dx >> 2));
     return (rows[static_cast<std::size_t>(dy >> 2)] & bit) != 0u;
@@ -345,9 +422,9 @@ Pe32ProjectileStepResult pe32SweepLinearProjectileSegment(
     std::size_t targetCount,
     std::int32_t effectType,
     const Pe32Type35TerrainHitFn& onType35TerrainHit) {
-    const std::int32_t wSub = mapWidthTiles << 5;
-    const std::int32_t hSub = mapHeightTiles << 5;
-    const std::int32_t dSub = mapDepthTiles << 4;
+    const std::int32_t wSub = safeScaledSpan(mapWidthTiles, 32);
+    const std::int32_t hSub = safeScaledSpan(mapHeightTiles, 32);
+    const std::int32_t dSub = safeScaledSpan(mapDepthTiles, 16);
 
     std::int32_t x = wrapPositive(startSub.x, wSub);
     std::int32_t y = wrapPositive(startSub.y, hSub);
@@ -358,11 +435,13 @@ Pe32ProjectileStepResult pe32SweepLinearProjectileSegment(
 
     std::int32_t dist = initialDist;
     std::int32_t dummy = 0;
-    Pe32Ray3D ray = Pe32Ray3D::init(x, y, z, txEnd, tyEnd, tzEnd, mapWidthTiles, mapHeightTiles, 32, &dummy);
+    Pe32Ray3D ray = Pe32Ray3D::init(x, y, z, txEnd, tyEnd, tzEnd,
+                                    wSub > 0 ? mapWidthTiles : 0,
+                                    hSub > 0 ? mapHeightTiles : 0, 32, &dummy);
 
     for (std::int32_t stepIdx = 0; stepIdx < maxSteps; ++stepIdx) {
         ray.step(x, y, z, dist);
-        if (z < 0 || z >= dSub)
+        if (z < 0 || (dSub > 0 && z >= dSub) || mapDepthTiles <= 0)
             return {Pe32ProjectileOutcome::OutOfZBounds, {x, y, z}, -1, dist};
 
         if (wSub > 0) {
@@ -404,7 +483,10 @@ Pe32ProjectileStepResult pe32SweepLinearProjectileSegment(
                     continue;
                 if (cand.creatureId == casterId && spellId != 0x22)
                     continue;
-                if (cand.hitbox.contains(x - cand.subPos.x, y - cand.subPos.y, z - cand.subPos.z))
+                if (hitboxContainsDelta64(cand.hitbox,
+                                          static_cast<std::int64_t>(x) - static_cast<std::int64_t>(cand.subPos.x),
+                                          static_cast<std::int64_t>(y) - static_cast<std::int64_t>(cand.subPos.y),
+                                          static_cast<std::int64_t>(z) - static_cast<std::int64_t>(cand.subPos.z)))
                     return {Pe32ProjectileOutcome::HitCreature, {x, y, z}, cand.creatureId, dist};
             }
         }
@@ -415,7 +497,7 @@ Pe32ProjectileStepResult pe32SweepLinearProjectileSegment(
         // Exact 0x00488b2f..0x00488b53 range limit: (dist / 2) > spellRange + 32,
         // except SPELL_3 (0x03), SPELL_23 (0x17), SPELL_71 (0x47).
         if (spellId != 0x03 && spellId != 0x17 && spellId != 0x47) {
-            if ((dist / 2) > (spellSubRange + 32))
+            if (static_cast<std::int64_t>(dist / 2) > (static_cast<std::int64_t>(spellSubRange) + 32))
                 return {Pe32ProjectileOutcome::RangeExceeded, {x, y, z}, -1, dist};
         }
     }
@@ -441,8 +523,13 @@ Pe32VerticalDropResult pe32StepVerticalDrop(
     if (steps <= 0 || mapWidthTiles <= 0 || mapHeightTiles <= 0 || mapDepthTiles <= 0)
         return out;
 
-    std::int32_t curX = wrapPositive(startSub.x, mapWidthTiles << 5);
-    std::int32_t curY = wrapPositive(startSub.y, mapHeightTiles << 5);
+    const std::int32_t wSub = safeScaledSpan(mapWidthTiles, 32);
+    const std::int32_t hSub = safeScaledSpan(mapHeightTiles, 32);
+    if (wSub <= 0 || hSub <= 0)
+        return out;
+
+    std::int32_t curX = wrapPositive(startSub.x, wSub);
+    std::int32_t curY = wrapPositive(startSub.y, hSub);
     std::int32_t curZ = startSub.z;
     std::int32_t curCellZ = curZ >> 4;
     std::int32_t cachedQuarterZ = -1;
@@ -486,13 +573,15 @@ Pe32VerticalDropResult pe32StepVerticalDrop(
     gatherCandidates(cellX, cellY, curCellZ, cands);
 
     for (std::int32_t st = 0; st < steps; ++st) {
-        --curZ;
-        out.finalSubPos = {curX, curY, curZ};
-        if (curZ < 0) {
+        if (curZ <= 0) {
+            curZ = curZ == std::numeric_limits<std::int32_t>::min() ? curZ : (curZ - 1);
+            out.finalSubPos = {curX, curY, curZ};
             out.hitCreatureId = -1;
             out.returnCode = 1;
             return out;
         }
+        --curZ;
+        out.finalSubPos = {curX, curY, curZ};
         const std::int32_t newCellZ = curZ >> 4;
         if (newCellZ != curCellZ) {
             curCellZ = newCellZ;
@@ -536,9 +625,10 @@ Pe32VerticalDropResult pe32StepVerticalDrop(
             const Pe32ProjectileTarget* cand = cands[n];
             if (!cand)
                 continue;
-            if (cand->hitbox.contains(curX - cand->subPos.x,
-                                      curY - cand->subPos.y,
-                                      curZ - cand->subPos.z)) {
+            if (hitboxContainsDelta64(cand->hitbox,
+                                      static_cast<std::int64_t>(curX) - static_cast<std::int64_t>(cand->subPos.x),
+                                      static_cast<std::int64_t>(curY) - static_cast<std::int64_t>(cand->subPos.y),
+                                      static_cast<std::int64_t>(curZ) - static_cast<std::int64_t>(cand->subPos.z))) {
                 out.hitCreatureId = cand->creatureId;
                 if (std::find(out.hitCreatures.begin(), out.hitCreatures.end(),
                               cand->creatureId) == out.hitCreatures.end()) {
@@ -579,10 +669,16 @@ Pe32SkyDropResult pe32TraceSkyDropImpact(
         return out;
     }
 
+    const std::int32_t dSub = safeScaledSpan(mapDepthTiles, 16);
+    if (dSub <= 0) {
+        out.valid = false;
+        return out;
+    }
+
     // Exact 0x0048A282..0x0048A2D0: initialize startZ = mapDepth * 16, state = 3,
     // prevZLayer = -1, column tile (colX, colY) and sub-voxel (vx, vy).
     std::int32_t state = 3;
-    std::int32_t curFineZ = mapDepthTiles << 4;
+    std::int32_t curFineZ = dSub;
     std::int32_t prevZLayer = -1;
     std::int32_t cachedVz = -1;
     const std::int32_t colX = static_cast<std::int32_t>(static_cast<std::uint32_t>(targetSub.x) >> 5);
@@ -652,21 +748,13 @@ Pe32SkyDropResult pe32TraceSkyDropImpact(
                 nCell = curCell;
             } else {
                 const auto& off = kPe32NeighborOffsets27[i];
-                std::int32_t nx = anchor.x + off.x;
-                while (nx < 0)
-                    nx += mapWidthTiles;
-                while (nx >= mapWidthTiles)
-                    nx -= mapWidthTiles;
-                std::int32_t ny = anchor.y + off.y;
-                while (ny < 0)
-                    ny += mapHeightTiles;
-                while (ny >= mapHeightTiles)
-                    ny -= mapHeightTiles;
-                const std::int32_t nz = anchor.z + off.z;
+                const std::int32_t nx = wrapPositive(clampI32(static_cast<std::int64_t>(anchor.x) + off.x), mapWidthTiles);
+                const std::int32_t ny = wrapPositive(clampI32(static_cast<std::int64_t>(anchor.y) + off.y), mapHeightTiles);
+                const std::int64_t nz64 = static_cast<std::int64_t>(anchor.z) + off.z;
                 // G05 (0x0048A455 / 0x0048A461): skip out-of-range neighbor Z layers.
-                if (nz < 0 || nz >= mapDepthTiles)
+                if (nz64 < 0 || nz64 >= mapDepthTiles)
                     continue;
-                nCell = getCell(nx, ny, nz);
+                nCell = getCell(nx, ny, static_cast<std::int32_t>(nz64));
             }
 
             if (nCell.occupant == 0xffffu)
@@ -681,11 +769,11 @@ Pe32SkyDropResult pe32TraceSkyDropImpact(
             if (!targetOpt)
                 continue;
             const auto& tgt = *targetOpt;
-            const std::int32_t dx = targetSub.x - tgt.subPos.x;
-            const std::int32_t dy = targetSub.y - tgt.subPos.y;
-            const std::int32_t dz = curFineZ - tgt.subPos.z;
+            const std::int64_t dx = static_cast<std::int64_t>(targetSub.x) - static_cast<std::int64_t>(tgt.subPos.x);
+            const std::int64_t dy = static_cast<std::int64_t>(targetSub.y) - static_cast<std::int64_t>(tgt.subPos.y);
+            const std::int64_t dz = static_cast<std::int64_t>(curFineZ) - static_cast<std::int64_t>(tgt.subPos.z);
             // G07 (0x0048A4E9): 3D creature hitbox interception (0x004E1200).
-            if (tgt.hitbox.contains(dx, dy, dz)) {
+            if (hitboxContainsDelta64(tgt.hitbox, dx, dy, dz)) {
                 out.valid = true;
                 out.state = state;
                 out.impactFineZ = curFineZ;

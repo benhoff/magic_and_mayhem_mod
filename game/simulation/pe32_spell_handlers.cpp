@@ -257,7 +257,11 @@ Pe32TotemHandlerKind pe32ClassifyTotemHandler(std::uint32_t spellId) {
 Pe32WorldSubcellPoint pe32SnapTotemTileCenter(std::int32_t tileX,
                                               std::int32_t tileY,
                                               std::int32_t tileZ) {
-    return {tileX * 32 + 16, tileY * 32 + 16, tileZ * 16};
+    return {
+        clampI32(static_cast<std::int64_t>(tileX) * 32 + 16),
+        clampI32(static_cast<std::int64_t>(tileY) * 32 + 16),
+        clampI32(static_cast<std::int64_t>(tileZ) * 16),
+    };
 }
 
 Pe32WizardEquipMode pe32WizardEquipModeForSpell(std::uint32_t spellId) {

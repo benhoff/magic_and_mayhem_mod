@@ -1,6 +1,7 @@
 #include "pe32_combat_formulas.hpp"
 #include "pe32_ini_parse_internal.hpp"
 #include <algorithm>
+#include <limits>
 #include <string>
 
 namespace mnm::game {
@@ -56,14 +57,20 @@ Pe32CombatModifiers parsePe32CombatModifiersFromChaosCfg(std::string_view iniTex
 
 std::int32_t pe32ChargeImpetusFp256(std::int32_t chargeSpeed,
                                     std::int32_t impetusFp256) {
+    auto clampI32 = [](std::int64_t v) noexcept -> std::int32_t {
+        return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+            v, std::numeric_limits<std::int32_t>::min(),
+            std::numeric_limits<std::int32_t>::max()));
+    };
+    const std::int64_t imp = static_cast<std::int64_t>(impetusFp256);
     if (chargeSpeed > 1000)
-        return 4 * impetusFp256;
+        return clampI32(4 * imp);
     if (chargeSpeed > 750)
-        return 3 * impetusFp256 + pe32DivTrunc((chargeSpeed - 750) * impetusFp256, 250);
+        return clampI32(3 * imp + (static_cast<std::int64_t>(chargeSpeed - 750) * imp) / 250);
     if (chargeSpeed > 500)
-        return 2 * impetusFp256 + pe32DivTrunc((chargeSpeed - 500) * impetusFp256, 250);
+        return clampI32(2 * imp + (static_cast<std::int64_t>(chargeSpeed - 500) * imp) / 250);
     if (chargeSpeed > 200)
-        return impetusFp256 + pe32DivTrunc((chargeSpeed - 200) * impetusFp256, 300);
+        return clampI32(imp + (static_cast<std::int64_t>(chargeSpeed - 200) * imp) / 300);
     return 0;
 }
 
@@ -71,15 +78,20 @@ std::int32_t pe32ComputeMeleeDamage(const Pe32MeleeDamageInput& input,
                                     std::int32_t roll0To256,
                                     const Pe32CombatModifiers& modifiers,
                                     const Pe32ManaSystemRules& rankRules) {
-    std::int32_t dmg = (input.defenderUndead && !input.attackerUndead)
+    auto clampI32 = [](std::int64_t v) noexcept -> std::int32_t {
+        return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+            v, std::numeric_limits<std::int32_t>::min(),
+            std::numeric_limits<std::int32_t>::max()));
+    };
+    std::int64_t dmg = (input.defenderUndead && !input.attackerUndead)
                            ? pe32DivTrunc(input.baseHth, 3)
                            : input.baseHth;
     if (input.meleeBonusPct != 0)
-        dmg += pe32DivTrunc(dmg * input.meleeBonusPct, 100);
+        dmg += (dmg * static_cast<std::int64_t>(input.meleeBonusPct)) / 100;
     if (input.berserk)
-        dmg *= 2;
+        dmg = clampI32(dmg * 2);
 
-    std::int32_t mod = 0;
+    std::int64_t mod = 0;
     if (input.heightCmp > 0)
         mod += modifiers.relativeHeightFp;
     else if (input.heightCmp < 0)
@@ -90,18 +102,22 @@ std::int32_t pe32ComputeMeleeDamage(const Pe32MeleeDamageInput& input,
     if (input.targetVulnerable)
         mod += 50; // 0x32 at 0x0050c5ce
 
-    if (mod != 0)
-        dmg += pe32DivTrunc(dmg * mod, 256);
+    if (mod != 0) {
+        dmg = clampI32(dmg);
+        const std::int64_t clampedMod = clampI32(mod);
+        dmg = clampI32(dmg + (dmg * clampedMod) / 256);
+    }
     if (dmg < 0)
         dmg = 0;
 
-    std::int32_t hit = pe32DivTrunc(dmg * roll0To256, 128);
-    if (hit <= 0)
+    std::int64_t hit64 = (clampI32(dmg) * static_cast<std::int64_t>(roll0To256)) / 128;
+    if (hit64 <= 0)
         return 0;
+    std::int32_t hit = clampI32(hit64);
     if (input.attackerRank == 1u || input.attackerRank == 2u)
         hit = pe32ApplyCreatureRankBooster(hit, input.attackerRank, rankRules);
     if (input.attackerGiant)
-        hit *= 4;
+        hit = clampI32(static_cast<std::int64_t>(hit) * 4);
     return hit;
 }
 
@@ -118,7 +134,10 @@ Pe32MeleeStunResult pe32EvaluateMeleeStun(std::int32_t stunChance,
                                           std::uint32_t durationPrngWord) {
     const std::int32_t roll = static_cast<std::int32_t>((stunRollPrngWord & 0x7fffffffu) % 100u);
     Pe32MeleeStunResult res;
-    res.margin = roll - stunChance;
+    res.margin = static_cast<std::int32_t>(std::clamp<std::int64_t>(
+        static_cast<std::int64_t>(roll) - static_cast<std::int64_t>(stunChance),
+        std::numeric_limits<std::int32_t>::min(),
+        std::numeric_limits<std::int32_t>::max()));
     if (roll <= stunChance) {
         res.triggered = true;
         res.durationFrames = 20u + ((durationPrngWord & 0x7fffffffu) % 20u);
@@ -136,10 +155,12 @@ std::int32_t pe32ComputeRangedDamage(const Pe32RangedDamageInput& input,
                                   : input.baseLrc;
     if (base <= 0)
         return 0;
-    std::int32_t hit = static_cast<std::int32_t>(
-        (static_cast<std::uint64_t>(static_cast<std::uint32_t>(base)) * roll0To256) >> 7u);
-    if (hit <= 0)
+    const std::uint64_t scaled =
+        (static_cast<std::uint64_t>(static_cast<std::uint32_t>(base)) * roll0To256) >> 7u;
+    if (scaled == 0u)
         return 0;
+    std::int32_t hit = static_cast<std::int32_t>(std::min<std::uint64_t>(
+        scaled, static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())));
     if (input.attackerRank == 1u || input.attackerRank == 2u)
         hit = pe32ApplyCreatureRankBooster(hit, input.attackerRank, rankRules);
     return hit;
@@ -156,13 +177,13 @@ bool pe32EvaluateRangedIllusionDisbelief(std::uint32_t rawPrngWord,
                                          std::int32_t fineDist3D,
                                          std::int32_t observerIntelligence,
                                          std::int32_t illusionSpellStrength) {
-    const std::int32_t it = std::max<std::int32_t>(0, observerIntelligence);
-    const std::int32_t denom = it + std::max<std::int32_t>(0, illusionSpellStrength);
+    const std::int64_t it = std::max<std::int64_t>(0, observerIntelligence);
+    const std::int64_t denom = it + std::max<std::int64_t>(0, illusionSpellStrength);
     if (denom <= 0)
         return false;
-    const std::int32_t threshold = (100 * it) / denom;
-    const std::int32_t roll = static_cast<std::int32_t>((rawPrngWord & 0x7fffffffu) % 100u);
-    const std::int32_t distPenalty = std::max<std::int32_t>(0, fineDist3D) / 4;
+    const std::int64_t threshold = (100 * it) / denom;
+    const std::int64_t roll = static_cast<std::int64_t>((rawPrngWord & 0x7fffffffu) % 100u);
+    const std::int64_t distPenalty = std::max<std::int64_t>(0, fineDist3D) / 4;
     return (roll + distPenalty) < threshold;
 }
 
@@ -180,10 +201,10 @@ Pe32DamageMitigationResult pe32ApplyDamageMitigation(std::int32_t damage,
         return res;
 
     if (ironSkinActive) {
-        const std::uint32_t clampedStrength =
-            static_cast<std::uint32_t>(std::clamp<std::int32_t>(ironSkinStrength, 0, 100));
-        const std::uint32_t remaining =
-            (static_cast<std::uint32_t>(damage) * (100u - clampedStrength)) / 100u;
+        const std::uint64_t clampedStrength =
+            static_cast<std::uint64_t>(std::clamp<std::int32_t>(ironSkinStrength, 0, 100));
+        const std::uint64_t remaining =
+            (static_cast<std::uint64_t>(static_cast<std::uint32_t>(damage)) * (100u - clampedStrength)) / 100u;
         res.ironSkinAbsorbed = damage - static_cast<std::int32_t>(remaining);
         damage = static_cast<std::int32_t>(remaining);
         if (damage <= 0) {

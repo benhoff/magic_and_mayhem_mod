@@ -141,13 +141,18 @@ std::int32_t applyPe32DifficultyStat(std::int32_t baseStat,
                                      std::int32_t gameMode) {
     if (wizardDifficultyModifier == 0 || gameMode != 0)
         return baseStat;
+    auto clampI32 = [](std::int64_t v) noexcept -> std::int32_t {
+        return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+            v, std::numeric_limits<std::int32_t>::min(),
+            std::numeric_limits<std::int32_t>::max()));
+    };
     const std::int64_t effNumerator =
         static_cast<std::int64_t>(tablePct) * static_cast<std::int64_t>(wizardDifficultyModifier);
-    const std::int32_t effPct = static_cast<std::int32_t>(effNumerator / 100);
+    const std::int64_t effPct = clampI32(effNumerator / 100);
     const std::int64_t deltaNumerator =
-        static_cast<std::int64_t>(baseStat) * static_cast<std::int64_t>(effPct);
-    const std::int32_t delta = static_cast<std::int32_t>(deltaNumerator / 100);
-    return baseStat + delta;
+        static_cast<std::int64_t>(baseStat) * effPct;
+    const std::int64_t delta = deltaNumerator / 100;
+    return clampI32(static_cast<std::int64_t>(baseStat) + delta);
 }
 
 Pe32WizardStats applyPe32DifficultyStats(const Pe32WizardStats& base,
@@ -214,21 +219,26 @@ Pe32CampaignRatingSummary Pe32CampaignRating::evaluate() const {
     std::uint32_t tierIndex = 0;
     std::int32_t pct = 0;
 
-    if (ratingMax != 0 && quarter != 0) {
+    if (ratingMax > 0 && quarter > 0) {
+        const std::int64_t q64 = static_cast<std::int64_t>(quarter);
         const std::int64_t score100 = static_cast<std::int64_t>(ratingEarned) * 100ll;
+        std::int64_t pct64 = 0;
         if (ratingEarned <= quarter) {
             tierIndex = 0;
-            pct = static_cast<std::int32_t>(score100 / quarter);
-        } else if (ratingEarned <= 2 * quarter) {
+            pct64 = score100 / q64;
+        } else if (ratingEarned <= 2ll * q64) {
             tierIndex = 1;
-            pct = static_cast<std::int32_t>(score100 / (2ll * quarter));
-        } else if (ratingEarned <= 3 * quarter) {
+            pct64 = score100 / (2ll * q64);
+        } else if (ratingEarned <= 3ll * q64) {
             tierIndex = 2;
-            pct = static_cast<std::int32_t>(score100 / (3ll * quarter));
+            pct64 = score100 / (3ll * q64);
         } else {
             tierIndex = 3;
-            pct = static_cast<std::int32_t>(score100 / ratingMax);
+            pct64 = score100 / ratingMax;
         }
+        pct = static_cast<std::int32_t>(std::clamp<std::int64_t>(
+            pct64, std::numeric_limits<std::int32_t>::min(),
+            std::numeric_limits<std::int32_t>::max()));
     }
 
     summary.tierIndex = tierIndex;
@@ -260,14 +270,24 @@ std::int32_t pe32CharacterUpgradePrice(std::int32_t currentValue,
                                        bool isIncrease) {
     if (spec.increment <= 0)
         throw std::invalid_argument("pe32CharacterUpgradePrice: increment must be > 0");
-    std::int32_t index = pe32DivTrunc(currentValue, spec.increment);
+    auto truncSafeI32 = [](double v) noexcept -> std::int32_t {
+        if (!std::isfinite(v))
+            return v > 0.0 ? std::numeric_limits<std::int32_t>::max() : 0;
+        const double t = std::trunc(v);
+        if (t <= static_cast<double>(std::numeric_limits<std::int32_t>::min()))
+            return std::numeric_limits<std::int32_t>::min();
+        if (t >= static_cast<double>(std::numeric_limits<std::int32_t>::max()))
+            return std::numeric_limits<std::int32_t>::max();
+        return static_cast<std::int32_t>(t);
+    };
+    std::int64_t index = pe32DivTrunc(currentValue, spec.increment);
     if (isIncrease)
         index += 1;
     if (index <= 0)
-        return static_cast<std::int32_t>(std::trunc(spec.initial));
+        return truncSafeI32(spec.initial);
     const double base = static_cast<double>(index) * spec.linear;
     const double raw = spec.initial + std::pow(base, spec.exponential);
-    return static_cast<std::int32_t>(std::trunc(raw));
+    return truncSafeI32(raw);
 }
 
 Pe32ManaSystemRules canonicalPe32ManaSystemRules() {
@@ -342,21 +362,28 @@ std::int32_t pe32ApplyCreatureRankBooster(std::int32_t baseStat,
         return baseStat;
     const std::int64_t bonus =
         (static_cast<std::int64_t>(baseStat) * static_cast<std::int64_t>(booster)) / 100ll;
-    return baseStat + static_cast<std::int32_t>(bonus);
+    return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+        static_cast<std::int64_t>(baseStat) + bonus,
+        std::numeric_limits<std::int32_t>::min(),
+        std::numeric_limits<std::int32_t>::max()));
 }
 
 std::int32_t pe32DeathManaRefundWhole(std::int32_t castingCost,
                                       const Pe32ManaSystemRules& rules) {
     if (castingCost <= 0 || rules.manaGeneration <= 0)
         return 0;
-    return static_cast<std::int32_t>(
+    const std::int64_t refund =
         (static_cast<std::int64_t>(castingCost) * static_cast<std::int64_t>(rules.manaGeneration)) /
-        100ll);
+        100ll;
+    return static_cast<std::int32_t>(std::min<std::int64_t>(
+        refund, std::numeric_limits<std::int32_t>::max()));
 }
 
 std::int32_t pe32DeathManaRefundFp8(std::int32_t castingCost,
                                     const Pe32ManaSystemRules& rules) {
-    return pe32DeathManaRefundWhole(castingCost, rules) << 8;
+    const std::int64_t fp8 = static_cast<std::int64_t>(pe32DeathManaRefundWhole(castingCost, rules)) * 256;
+    return static_cast<std::int32_t>(std::min<std::int64_t>(
+        fp8, std::numeric_limits<std::int32_t>::max()));
 }
 
 bool pe32WizardAddKnownItem25(std::array<std::int32_t, kPe32WizardKnownItemSlots>& slots,
@@ -594,7 +621,12 @@ Pe32AutoHarvestResult pe32AutoHarvestRegionRewards(const Pe32AutoHarvestInput& i
             if (!pe32ScenarioDifficultyAllows(input.difficulty, ev.minDifficulty, ev.maxDifficulty))
                 continue;
             const std::int32_t itemGained =
-                (ev.rawItemGained == -1) ? -1 : (ev.rawItemGained - kPe32HarvestRelicThresholdId);
+                (ev.rawItemGained == -1)
+                    ? -1
+                    : static_cast<std::int32_t>(std::clamp<std::int64_t>(
+                          static_cast<std::int64_t>(ev.rawItemGained) - kPe32HarvestRelicThresholdId,
+                          std::numeric_limits<std::int32_t>::min(),
+                          std::numeric_limits<std::int32_t>::max()));
             out.xpRewards.push_back({ev.xpAmount, ev.xpMessage, itemGained});
         }
         if (ev.eventType == 3 && ev.state != 2) {

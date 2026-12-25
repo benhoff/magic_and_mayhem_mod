@@ -1,6 +1,7 @@
 #include "pe32_doors_traps.hpp"
 
 #include <algorithm>
+#include <limits>
 #include <string>
 
 namespace mnm::game {
@@ -194,17 +195,20 @@ std::vector<std::int32_t> pe32TrapPromotionXpGrants(std::int32_t speciesId,
     if (mode == Pe32TrapPromotion::Common || pe32DoorIsWizardSpecies(speciesId))
         return {};
     std::vector<std::int32_t> grants;
+    auto incClamp = [](std::int32_t v) noexcept -> std::int32_t {
+        return v == std::numeric_limits<std::int32_t>::max() ? v : (v + 1);
+    };
     std::int32_t rank = currentRank;
     if (mode == Pe32TrapPromotion::Lord) {
         if (rank == 0)
-            grants.push_back(lordThresholdXp + 1);
+            grants.push_back(incClamp(lordThresholdXp));
     } else if (mode == Pe32TrapPromotion::King) {
         if (rank == 0) {
-            grants.push_back(lordThresholdXp + 1);
+            grants.push_back(incClamp(lordThresholdXp));
             rank = 1;
         }
         if (rank == 1)
-            grants.push_back(kingThresholdXp + 1);
+            grants.push_back(incClamp(kingThresholdXp));
     }
     return grants;
 }

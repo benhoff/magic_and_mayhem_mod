@@ -288,14 +288,17 @@ Pe32EvtPoint3D pe32EvtFindLocationCenter(Pe32EvtPoint3D first,
                                          std::int32_t mapWidth,
                                          std::int32_t mapHeight) noexcept {
     auto axisMidpoint = [](std::int32_t a, std::int32_t b, std::int32_t extent) noexcept -> std::int32_t {
+        const std::int64_t a64 = static_cast<std::int64_t>(a);
+        const std::int64_t b64 = static_cast<std::int64_t>(b);
         if (a <= b || extent <= 0) {
-            return (a + b) / 2;
+            return static_cast<std::int32_t>((a64 + b64) / 2);
         }
-        std::int32_t mid = (a + b + extent) / 2;
-        while (mid >= extent) {
-            mid -= extent;
+        const std::int64_t ext64 = static_cast<std::int64_t>(extent);
+        std::int64_t mid = (a64 + b64 + ext64) / 2;
+        if (mid >= ext64) {
+            mid %= ext64;
         }
-        return mid;
+        return static_cast<std::int32_t>(mid);
     };
     return Pe32EvtPoint3D{
         axisMidpoint(first.x, second.x, mapWidth),

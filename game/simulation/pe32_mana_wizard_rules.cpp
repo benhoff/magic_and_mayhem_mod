@@ -23,9 +23,11 @@ std::uint32_t pe32AddManaFp8(std::int32_t currentFp8,
 }
 
 std::int32_t pe32SmoothManaRegenStepFp8(const Pe32ManaSystemRules& rules) {
-    const std::int32_t delay = std::max<std::int32_t>(1, rules.manaRecoveryDelay);
-    const std::int32_t recovery = std::max<std::int32_t>(0, rules.manaRecovery);
-    return pe32DivTrunc(recovery << 8, delay);
+    const std::int64_t delay = std::max<std::int64_t>(1, rules.manaRecoveryDelay);
+    const std::int64_t recovery = std::max<std::int64_t>(0, rules.manaRecovery);
+    const std::int64_t step = (recovery * 256) / delay;
+    return static_cast<std::int32_t>(std::min<std::int64_t>(
+        step, std::numeric_limits<std::int32_t>::max()));
 }
 
 std::uint32_t pe32PowerPointPulseFp8(const Pe32ManaSystemRules& rules) {
@@ -141,26 +143,34 @@ std::int32_t pe32EstimateManaAffordFrames(std::int32_t deficitFp8,
                                          const Pe32ManaSystemRules& rules) {
     if (deficitFp8 <= 0)
         return 0;
-    const std::int64_t pulse = static_cast<std::int64_t>(pe32PowerPointPulseFp8(rules));
-    const std::int64_t rateFp8 = static_cast<std::int64_t>(occupiedPowerPoints) * pulse;
-    if (rateFp8 <= 0)
+    const std::uint64_t pulse = static_cast<std::uint64_t>(pe32PowerPointPulseFp8(rules));
+    if (occupiedPowerPoints == 0u || pulse == 0u)
         return std::numeric_limits<std::int32_t>::max();
-    const std::int64_t periods = (static_cast<std::int64_t>(deficitFp8) + rateFp8 - 1) / rateFp8;
-    const std::int64_t frames = periods * std::max<std::int32_t>(1, rules.manaRecoveryDelay);
-    if (frames > std::numeric_limits<std::int32_t>::max())
+    const std::uint64_t deficitU = static_cast<std::uint64_t>(deficitFp8);
+    std::uint64_t periods = 1u;
+    if (static_cast<std::uint64_t>(occupiedPowerPoints) < deficitU && pulse < deficitU) {
+        const std::uint64_t rateFp8 = static_cast<std::uint64_t>(occupiedPowerPoints) * pulse;
+        periods = (deficitU + rateFp8 - 1u) / rateFp8;
+    }
+    const std::uint64_t delay = static_cast<std::uint64_t>(std::max<std::int32_t>(1, rules.manaRecoveryDelay));
+    const std::uint64_t maxI32 = static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max());
+    if (periods > maxI32 / delay)
         return std::numeric_limits<std::int32_t>::max();
-    return static_cast<std::int32_t>(frames);
+    return static_cast<std::int32_t>(periods * delay);
 }
 
 std::int32_t pe32UpdateWorldBalance(std::int32_t currentBalance,
                                     std::uint32_t spellAlignment,
                                     std::int32_t balanceAmount) {
-    const std::int32_t clamped = std::clamp<std::int32_t>(balanceAmount, 0, 100);
+    const std::int64_t clamped = std::clamp<std::int32_t>(balanceAmount, 0, 100);
+    std::int64_t next = currentBalance;
     if (spellAlignment == 0u)
-        return currentBalance - clamped;
-    if (spellAlignment == 2u)
-        return currentBalance + clamped;
-    return currentBalance;
+        next -= clamped;
+    else if (spellAlignment == 2u)
+        next += clamped;
+    return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+        next, std::numeric_limits<std::int32_t>::min(),
+        std::numeric_limits<std::int32_t>::max()));
 }
 
 Pe32PersonalityDefaults canonicalPe32PersonalityDefaults() {
@@ -341,12 +351,13 @@ std::vector<Pe32WizardManaSnapshotCredit> pe32UpdateWizardPerceivedManaSnapshots
             const std::int32_t clampedAfter =
                 static_cast<std::int32_t>(std::clamp<std::int64_t>(rawAfter, 0, cap));
             perceivedManaFp8[owner] = clampedAfter;
-            const std::int32_t deltaFp8 = clampedAfter - before;
+            const std::int64_t deltaFp8 =
+                static_cast<std::int64_t>(clampedAfter) - static_cast<std::int64_t>(before);
             credits.push_back(Pe32WizardManaSnapshotCredit{
                 speciesId,
                 static_cast<std::uint32_t>(owner),
                 clampedAfter / 256,
-                deltaFp8 / 256,
+                static_cast<std::int32_t>(deltaFp8 / 256),
             });
         }
     }

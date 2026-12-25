@@ -268,26 +268,27 @@ double pe32AiScoreManaReserve(const Pe32AiManaReserveInput& in) noexcept {
     const std::int64_t totalMana =
         static_cast<std::int64_t>(std::max<std::int32_t>(0, in.manaFp8) >> 8) +
         static_cast<std::int64_t>(std::max<std::int32_t>(0, in.manaSpritesReserve));
-    const std::int32_t reservePct = static_cast<std::int32_t>(
-        (totalMana * 100) / std::max<std::int32_t>(1, in.maximumMana));
-    const std::int32_t capped = std::min<std::int32_t>(reservePct, 100);
-    const std::int32_t deficit = 100 - capped;
-    const std::int32_t production =
-        std::max<std::int32_t>(0, in.activeProducers) *
-        std::max<std::int32_t>(0, in.producerRate) * 5;
+    const std::int64_t reservePct =
+        (totalMana * 100) / static_cast<std::int64_t>(std::max<std::int32_t>(1, in.maximumMana));
+    const std::int64_t capped = std::min<std::int64_t>(reservePct, 100);
+    const std::int64_t deficit = 100 - capped;
+    const double production =
+        static_cast<double>(std::max<std::int32_t>(0, in.activeProducers)) *
+        static_cast<double>(std::max<std::int32_t>(0, in.producerRate)) * 5.0;
     double value =
-        (static_cast<double>(deficit) + static_cast<double>(production * 3)) * 0.005 - 0.1;
+        (static_cast<double>(deficit) + production * 3.0) * 0.005 - 0.1;
     if (in.pressured) {
         value -= 0.7;
     } else if (in.summonLimit > 0) {
-        const std::int32_t threshold =
-            (std::max<std::int32_t>(0, in.summonCount) * 40) / in.summonLimit + 10;
+        const std::int64_t threshold =
+            (static_cast<std::int64_t>(std::max<std::int32_t>(0, in.summonCount)) * 40) /
+                static_cast<std::int64_t>(in.summonLimit) + 10;
         if (reservePct > threshold)
             value -= 0.2;
     }
     const double ratio =
         static_cast<double>(std::max<std::int32_t>(0, in.dangerTotal)) /
-        static_cast<double>(std::max<std::int32_t>(0, in.deductionTotal) + 1);
+        (static_cast<double>(std::max<std::int32_t>(0, in.deductionTotal)) + 1.0);
     for (const double th : {0.5, 1.0, 2.0}) {
         if (ratio > th)
             value -= 0.1;
@@ -309,21 +310,23 @@ constexpr std::array<Pe32AiGridCell, 27> kPe32TotemNeighborOffsets27{{
     {-1, 0, 1},   {-1, -1, 1},
 }};
 
-std::int32_t wrapCoordAi(std::int32_t v, std::int32_t span) noexcept {
+std::int32_t wrapCoordAi(std::int64_t v, std::int32_t span) noexcept {
     if (span <= 0)
         return 0;
-    std::int32_t r = v % span;
-    return r < 0 ? r + span : r;
+    const std::int64_t s = span;
+    std::int64_t r = v % s;
+    return static_cast<std::int32_t>(r < 0 ? r + s : r);
 }
 
-std::int32_t torusSignedDeltaAi(std::int32_t from, std::int32_t to,
+std::int64_t torusSignedDeltaAi(std::int32_t from, std::int32_t to,
                                 std::int32_t span, bool wrapToroidal) noexcept {
-    std::int32_t d = to - from;
+    std::int64_t d = static_cast<std::int64_t>(to) - static_cast<std::int64_t>(from);
     if (wrapToroidal && span > 0) {
-        if (d > span / 2)
-            d -= span;
-        else if (d < -(span / 2))
-            d += span;
+        const std::int64_t s = span;
+        if (d > s / 2)
+            d -= s;
+        else if (d < -(s / 2))
+            d += s;
     }
     return d;
 }
@@ -356,11 +359,12 @@ Pe32AiTotemCellResult pe32AiFindTotemHazardCell(
         return out;
 
     // Step 1 (0x00412fc0..0x00413067): step target 1 tile toward caster with toroidal sign.
-    const std::int32_t dx = torusSignedDeltaAi(targetCell.x, casterCell.x, mapDims.x, wrapToroidal);
-    const std::int32_t dy = torusSignedDeltaAi(targetCell.y, casterCell.y, mapDims.y, wrapToroidal);
-    auto stepCoord = [&](std::int32_t base, std::int32_t delta, std::int32_t span) -> std::int32_t {
-        std::int32_t stepped = base + (delta > 0 ? 1 : (delta < 0 ? -1 : 0));
-        return wrapToroidal ? wrapCoordAi(stepped, span) : std::clamp<std::int32_t>(stepped, 0, span - 1);
+    const std::int64_t dx = torusSignedDeltaAi(targetCell.x, casterCell.x, mapDims.x, wrapToroidal);
+    const std::int64_t dy = torusSignedDeltaAi(targetCell.y, casterCell.y, mapDims.y, wrapToroidal);
+    auto stepCoord = [&](std::int32_t base, std::int64_t delta, std::int32_t span) -> std::int32_t {
+        const std::int64_t stepped = static_cast<std::int64_t>(base) + (delta > 0 ? 1 : (delta < 0 ? -1 : 0));
+        return wrapToroidal ? wrapCoordAi(stepped, span)
+                            : static_cast<std::int32_t>(std::clamp<std::int64_t>(stepped, 0, static_cast<std::int64_t>(span) - 1));
     };
     const Pe32AiGridCell anchor{
         stepCoord(targetCell.x, dx, mapDims.x),
@@ -373,25 +377,26 @@ Pe32AiTotemCellResult pe32AiFindTotemHazardCell(
 
     // Step 3 (0x00413094..0x004132a2): probe i=0..26 using 0x005E1780 offsets.
     for (std::size_t idx = 0; idx < kPe32TotemNeighborOffsets27.size(); ++idx) {
-        std::int32_t cx = anchor.x;
-        std::int32_t cy = anchor.y;
-        std::int32_t cz = anchor.z;
+        std::int64_t cx64 = anchor.x;
+        std::int64_t cy64 = anchor.y;
+        std::int64_t cz64 = anchor.z;
         if (idx > 0u) {
             const auto off = kPe32TotemNeighborOffsets27[idx];
-            cx += off.x;
-            cy += off.y;
-            cz += off.z;
+            cx64 += off.x;
+            cy64 += off.y;
+            cz64 += off.z;
             if (wrapToroidal) {
-                cx = wrapCoordAi(cx, mapDims.x);
-                cy = wrapCoordAi(cy, mapDims.y);
-            } else if (cx < 0 || cx >= mapDims.x || cy < 0 || cy >= mapDims.y) {
+                cx64 = wrapCoordAi(cx64, mapDims.x);
+                cy64 = wrapCoordAi(cy64, mapDims.y);
+            } else if (cx64 < 0 || cx64 >= mapDims.x || cy64 < 0 || cy64 >= mapDims.y) {
                 continue;
             }
         }
-        if (cz <= 0 || cz >= mapDims.z)
+        if (cz64 <= 0 || cz64 >= mapDims.z)
             continue;
-
-        std::int32_t placeZ = cz;
+        const std::int32_t cx = static_cast<std::int32_t>(cx64);
+        const std::int32_t cy = static_cast<std::int32_t>(cy64);
+        std::int32_t placeZ = static_cast<std::int32_t>(cz64);
         auto cell = probeCell(cx, cy, placeZ);
         if ((cell.flagsB0 & kPe32AiTotemPlaceableFlag) == 0u)
             continue;
@@ -454,14 +459,11 @@ bool pe32AiWithinTileDistance3D(Pe32AiGridCell a,
                                 bool wrapToroidal) noexcept {
     if (rangeTiles < 0)
         return false;
-    const std::int64_t dx =
-        static_cast<std::int64_t>(torusSignedDeltaAi(a.x, b.x, mapWidth, wrapToroidal)) * 32;
-    const std::int64_t dy =
-        static_cast<std::int64_t>(torusSignedDeltaAi(a.y, b.y, mapHeight, wrapToroidal)) * 32;
-    const std::int64_t dz = static_cast<std::int64_t>(b.z - a.z) * 16;
-    const std::uint64_t distSqTiles = static_cast<std::uint64_t>(dx * dx + dy * dy + dz * dz) >> 10;
-    const std::uint64_t maxSq =
-        static_cast<std::uint64_t>(rangeTiles) * static_cast<std::uint64_t>(rangeTiles);
+    const double dx = static_cast<double>(torusSignedDeltaAi(a.x, b.x, mapWidth, wrapToroidal)) * 32.0;
+    const double dy = static_cast<double>(torusSignedDeltaAi(a.y, b.y, mapHeight, wrapToroidal)) * 32.0;
+    const double dz = static_cast<double>(static_cast<std::int64_t>(b.z) - static_cast<std::int64_t>(a.z)) * 16.0;
+    const double distSqTiles = std::floor((dx * dx + dy * dy + dz * dz) / 1024.0);
+    const double maxSq = static_cast<double>(rangeTiles) * static_cast<double>(rangeTiles);
     return distSqTiles <= maxSq;
 }
 

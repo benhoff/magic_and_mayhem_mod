@@ -2,6 +2,7 @@
 #include "pe32_ini_parse_internal.hpp"
 #include "pe32_progression_rules.hpp"
 #include <algorithm>
+#include <limits>
 #include <string>
 
 namespace mnm::game {
@@ -25,10 +26,16 @@ Pe32OwnerTaskTrainingFeedback pe32ComputeOwnerTaskTrainingBucket(
     if (!sourceHasTrainingFlag || trainingModelId < 0)
         return out;
 
+    const std::int64_t wizDen = static_cast<std::int64_t>(wizardDenom) + 1;
     const double wizardRatio =
-        wizardFound ? (static_cast<double>(wizardNum) / static_cast<double>(wizardDenom + 1)) : 0.0;
-    const double ownRatio =
-        static_cast<double>(ownProgress + 1) / static_cast<double>(ownTotal + 1);
+        (wizardFound && wizDen != 0)
+            ? (static_cast<double>(wizardNum) / static_cast<double>(wizDen))
+            : 0.0;
+    const std::int64_t ownDen = static_cast<std::int64_t>(ownTotal) + 1;
+    const double ownRatio = ownDen != 0
+        ? (static_cast<double>(static_cast<std::int64_t>(ownProgress) + 1) /
+           static_cast<double>(ownDen))
+        : 0.0;
     const float ratio = static_cast<float>(
         (ownRatio * (static_cast<double>(baseWeight) + 0.001)) / (wizardRatio + 0.001));
 
@@ -122,10 +129,13 @@ std::int32_t pe32AiTauntCandidateScore(std::int32_t distance,
                                        std::uint32_t rawPrngWord) {
     // Exact 0x00516a10..0x00516a69: requires distance <= 2 * tauntVal (allowing tauntVal == 0 at dist 0),
     // then scores candidate as 4 * tauntVal + ((prng() & 0x7fffffff) % 50) against bestScore = -1.
-    if (tauntVal < 0 || distance > 2 * tauntVal)
+    if (tauntVal < 0 || static_cast<std::int64_t>(distance) > 2 * static_cast<std::int64_t>(tauntVal))
         return -1;
-    const std::int32_t roll = static_cast<std::int32_t>((rawPrngWord & 0x7fffffffu) % 50u);
-    return (4 * tauntVal) + roll;
+    const std::int64_t roll = static_cast<std::int64_t>((rawPrngWord & 0x7fffffffu) % 50u);
+    const std::int64_t score = (4 * static_cast<std::int64_t>(tauntVal)) + roll;
+    return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+        score, std::numeric_limits<std::int32_t>::min(),
+        std::numeric_limits<std::int32_t>::max()));
 }
 
 bool pe32AiShouldTaunt(std::int32_t distance,
@@ -141,9 +151,24 @@ std::int32_t pe32AiAssistDistanceThreshold(std::int32_t assistVal,
                                            bool berserk) {
     if (maxHp <= 0)
         return 0;
-    const std::int32_t fh = berserk ? 10 : fearHateVal;
-    const std::int32_t combined = (2 * assistVal) + pe32DivTrunc(fh, 2);
-    return pe32DivTrunc(combined * currentHp, maxHp);
+    const std::int64_t fh = berserk ? 10 : static_cast<std::int64_t>(fearHateVal);
+    const std::int64_t combined = (2 * static_cast<std::int64_t>(assistVal)) + (fh / 2);
+    const std::int64_t absCombined = combined < 0 ? -combined : combined;
+    if (absCombined <= std::numeric_limits<std::int32_t>::max()) {
+        const std::int64_t scaled =
+            (combined * static_cast<std::int64_t>(currentHp)) / static_cast<std::int64_t>(maxHp);
+        return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+            scaled, std::numeric_limits<std::int32_t>::min(),
+            std::numeric_limits<std::int32_t>::max()));
+    }
+    const double scaledD =
+        (static_cast<double>(combined) * static_cast<double>(currentHp)) /
+        static_cast<double>(maxHp);
+    if (scaledD <= static_cast<double>(std::numeric_limits<std::int32_t>::min()))
+        return std::numeric_limits<std::int32_t>::min();
+    if (scaledD >= static_cast<double>(std::numeric_limits<std::int32_t>::max()))
+        return std::numeric_limits<std::int32_t>::max();
+    return static_cast<std::int32_t>(scaledD);
 }
 
 Pe32LrcResponseMode pe32AiLrcResponseMode(std::int32_t responseVal,

@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
 #include <vector>
 
 namespace mnm::game {
@@ -18,6 +19,30 @@ using los_detail::wrapPositive;
 // ---------------------------------------------------------------------------
 
 namespace {
+
+inline std::int64_t absI64(std::int64_t v) noexcept {
+    return v < 0 ? -v : v;
+}
+
+inline std::int32_t ftolSafeI32(double v) noexcept {
+    if (!std::isfinite(v))
+        return 0;
+    constexpr double kMin = static_cast<double>(std::numeric_limits<std::int32_t>::min());
+    constexpr double kMax = static_cast<double>(std::numeric_limits<std::int32_t>::max());
+    if (v < kMin || v > kMax)
+        return 0;
+    return static_cast<std::int32_t>(v);
+}
+
+inline std::int32_t wrapI64Positive(std::int64_t v, std::int32_t span) noexcept {
+    if (span <= 0)
+        return 0;
+    const std::int64_t s = span;
+    std::int64_t r = v % s;
+    if (r < 0)
+        r += s;
+    return static_cast<std::int32_t>(r);
+}
 
 std::int32_t parabolaMidHeight4e35a0(std::int32_t z0,
                                      std::int32_t d,
@@ -82,23 +107,27 @@ bool pe32ApplyMovingCasterVelocityLead(float& vx,
         return false;
     // Exact 0x004e2d2a / 0x004e3318 -> 0x004eaca0(dx, dy, dz) -> 0x004eac10(2*dx, 2*dy, dz):
     // doubles XY deltas before octagonal 3D metric (2*max + mid + min).
-    const std::int32_t dx = std::abs(pe32TorusSignedDelta(
+    const std::int64_t dx = absI64(pe32TorusSignedDelta(
         lead.nextWaypoint.x, lead.casterTile.x, lead.mapWidthTiles));
-    const std::int32_t dy = std::abs(pe32TorusSignedDelta(
+    const std::int64_t dy = absI64(pe32TorusSignedDelta(
         lead.nextWaypoint.y, lead.casterTile.y, lead.mapHeightTiles));
-    const std::int32_t dz = std::abs(lead.nextWaypoint.z - lead.casterTile.z);
-    std::array<std::int32_t, 3> sorted{{dx * 2, dy * 2, dz}};
+    const std::int64_t dz = absI64(static_cast<std::int64_t>(lead.nextWaypoint.z) -
+                                   static_cast<std::int64_t>(lead.casterTile.z));
+    std::array<std::int64_t, 3> sorted{{dx * 2, dy * 2, dz}};
     std::sort(sorted.begin(), sorted.end());
-    const std::int32_t dist = 2 * sorted[2] + sorted[1] + sorted[0];
+    const std::int64_t dist = 2 * sorted[2] + sorted[1] + sorted[0];
     if (dist <= 0)
         return false;
     // Exact 0x004e32a8 / 0x004e331d..0x004e3338:
     // scale = float(motionSpeed << 2) / float((dist * 9) << 3) = (motionSpeed * 4) / (dist * 72).
-    const float scale =
-        static_cast<float>(lead.motionSpeed * 4) / static_cast<float>(dist * 72);
-    vx += scale * static_cast<float>(lead.nextWaypoint.x - lead.casterTile.x);
-    vy += scale * static_cast<float>(lead.nextWaypoint.y - lead.casterTile.y);
-    vz += scale * static_cast<float>(lead.nextWaypoint.z - lead.casterTile.z);
+    const float scale = static_cast<float>(
+        (static_cast<double>(lead.motionSpeed) * 4.0) / (static_cast<double>(dist) * 72.0));
+    vx += scale * static_cast<float>(static_cast<std::int64_t>(lead.nextWaypoint.x) -
+                                     static_cast<std::int64_t>(lead.casterTile.x));
+    vy += scale * static_cast<float>(static_cast<std::int64_t>(lead.nextWaypoint.y) -
+                                     static_cast<std::int64_t>(lead.casterTile.y));
+    vz += scale * static_cast<float>(static_cast<std::int64_t>(lead.nextWaypoint.z) -
+                                     static_cast<std::int64_t>(lead.casterTile.z));
     return true;
 }
 
@@ -116,7 +145,12 @@ Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
     const Pe32BallisticCreatureProbe& isCreatureBlocking) {
     Pe32BallisticLaunchSolution out{};
     if (speed <= 0 || mapWidthTiles <= 0 || mapHeightTiles <= 0 || mapDepthTiles <= 0 ||
-        gravity <= 0.0f) {
+        !std::isfinite(gravity) || gravity <= 0.0f) {
+        return out;
+    }
+    if (static_cast<std::int64_t>(mapWidthTiles) * 32 > std::numeric_limits<std::int32_t>::max() ||
+        static_cast<std::int64_t>(mapHeightTiles) * 32 > std::numeric_limits<std::int32_t>::max() ||
+        static_cast<std::int64_t>(mapDepthTiles) * 16 > std::numeric_limits<std::int32_t>::max()) {
         return out;
     }
 
@@ -132,7 +166,7 @@ Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
 
     const std::int32_t dx = pe32TorusSignedDelta(tx, sx, fineW);
     const std::int32_t dy = pe32TorusSignedDelta(ty, sy, fineH);
-    const std::int32_t speedSq = speed * speed;
+    const std::int64_t speedSq = static_cast<std::int64_t>(speed) * static_cast<std::int64_t>(speed);
 
     // Exact 0x004e2e70 vertical-only throw when start and target share XY:
     // check both terrain 8x8x4 voxels and intervening creature hitboxes (G03/G04/G05).
@@ -168,9 +202,9 @@ Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
                 }
             }
         }
-        const std::int32_t reqV2 = static_cast<std::int32_t>(
-            static_cast<double>(tz - sz) * static_cast<double>(gravity) * 2.0);
-        out.clear = !blocked && (reqV2 < speedSq);
+        const double reqV2D =
+            static_cast<double>(tz - sz) * static_cast<double>(gravity) * 2.0;
+        out.clear = !blocked && std::isfinite(reqV2D) && (std::trunc(reqV2D) < static_cast<double>(speedSq));
         // Exact Chaos.exe 0x004e321f..0x004e3235: vertical throw (dx==0 && dy==0)
         // always launches upward with vx = 0, vy = 0, vz = float(speed).
         out.vz = static_cast<float>(speed);
@@ -404,23 +438,24 @@ Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
         (static_cast<double>(fTzSp) / static_cast<double>(sp54)));
 
     std::int32_t bestH = -1;
-    std::int32_t bestBlockedVsq = -1;
+    std::int64_t bestBlockedVsq = -1;
     bool foundClear = false;
 
     for (std::int32_t h = 0; h < maxZPx; ++h) {
         const double dh = static_cast<double>(h);
         const double curv = static_cast<double>(sp50) * dh + static_cast<double>(sp64);
-        if (curv <= 0.0)
+        if (!std::isfinite(curv) || curv <= 0.0)
             continue;
         const double num =
             (static_cast<double>(sp4c) * dh + static_cast<double>(sp48)) * dh +
             static_cast<double>(sp44);
         const double vSqF = num / curv;
         if (speedSq <= 0 || !std::isfinite(vSqF) || vSqF <= -1.0 ||
-            vSqF >= static_cast<double>(speedSq)) {
+            vSqF >= static_cast<double>(speedSq) ||
+            vSqF >= static_cast<double>(std::numeric_limits<std::int64_t>::max())) {
             continue;
         }
-        const std::int32_t vSq = static_cast<std::int32_t>(vSqF);
+        const std::int64_t vSq = static_cast<std::int64_t>(vSqF);
         if (vSq >= 0 && vSq < speedSq) {
             if (arcBlocked[static_cast<std::size_t>(h)] == 0u) {
                 bestH = h;
@@ -487,19 +522,21 @@ Pe32BallisticArcStep pe32EvalBallisticArcStep(Pe32IntVec3 originSub,
                        0.5 * static_cast<double>(gravity) * t * t;
     // Exact Chaos.exe 0x004890db -> 0x0059bee0 (MSVC6 _ftol: fistp qword -> eax = low 32 bits):
     // _ftol(NaN) returns 0 (low 32 bits of 0x8000000000000000) without UB.
-    const std::int32_t nx = std::isfinite(nxD) ? static_cast<std::int32_t>(nxD) : 0;
-    const std::int32_t ny = std::isfinite(nyD) ? static_cast<std::int32_t>(nyD) : 0;
-    const std::int32_t nz = std::isfinite(nzD) ? static_cast<std::int32_t>(nzD) : 0;
+    const std::int32_t nx = ftolSafeI32(nxD);
+    const std::int32_t ny = ftolSafeI32(nyD);
+    const std::int32_t nz = ftolSafeI32(nzD);
 
-    const bool outZ = (nz < 0) || (nz >= (mapDepthTiles << 4));
+    const std::int64_t maxZSub = mapDepthTiles > 0 ? static_cast<std::int64_t>(mapDepthTiles) * 16 : 0;
+    const bool outZ = (nz < 0) || (static_cast<std::int64_t>(nz) >= maxZSub);
     const double vzT = static_cast<double>(vz) - static_cast<double>(gravity) * t;
     const double horiz = std::sqrt(static_cast<double>(vx) * vx + static_cast<double>(vy) * vy);
     const double pitch = std::atan2(vzT, horiz);
-    const std::int32_t rawIdx =
-        std::isfinite(pitch)
-            ? (2 - static_cast<std::int32_t>(std::floor(pitch * static_cast<double>(pitchScale) + 0.5)))
-            : 2;
-    const std::int32_t pitchFrame = std::clamp<std::int32_t>(rawIdx, 0, 4);
+    const double scaledPitch = pitch * static_cast<double>(pitchScale) + 0.5;
+    std::int32_t pitchFrame = 2;
+    if (std::isfinite(scaledPitch)) {
+        const double idxD = 2.0 - std::floor(scaledPitch);
+        pitchFrame = static_cast<std::int32_t>(std::clamp(idxD, 0.0, 4.0));
+    }
     return {{nx, ny, nz}, pitchFrame, outZ};
 }
 
@@ -516,22 +553,36 @@ bool pe32CanCreatureFireAtPoint(
         input.mapDepthTiles <= 0 || input.rangeFine <= 0) {
         return false;
     }
+    if (static_cast<std::int64_t>(input.mapWidthTiles) * 32 > std::numeric_limits<std::int32_t>::max() ||
+        static_cast<std::int64_t>(input.mapHeightTiles) * 32 > std::numeric_limits<std::int32_t>::max() ||
+        static_cast<std::int64_t>(input.mapDepthTiles) * 16 > std::numeric_limits<std::int32_t>::max()) {
+        return false;
+    }
     const std::int32_t spanX = input.mapWidthTiles * 32;
     const std::int32_t spanY = input.mapHeightTiles * 32;
     const std::int32_t spanZ = input.mapDepthTiles * 16;
+    const std::int64_t muzzleZ64 = static_cast<std::int64_t>(input.shooterFinePos.z) +
+                                   static_cast<std::int64_t>(input.shooterAimZ) +
+                                   static_cast<std::int64_t>(input.muzzleOffset.z);
+    if (muzzleZ64 < 0 || muzzleZ64 >= spanZ || input.targetFinePos.z < 0 || input.targetFinePos.z >= spanZ) {
+        return false;
+    }
     const Pe32IntVec3 muzzle{
-        pe32BlastWrapCoord(input.shooterFinePos.x + input.shooterAimXY + input.muzzleOffset.x, spanX),
-        pe32BlastWrapCoord(input.shooterFinePos.y + input.shooterAimXY + input.muzzleOffset.y, spanY),
-        input.shooterFinePos.z + input.shooterAimZ + input.muzzleOffset.z,
+        wrapI64Positive(static_cast<std::int64_t>(input.shooterFinePos.x) +
+                            static_cast<std::int64_t>(input.shooterAimXY) +
+                            static_cast<std::int64_t>(input.muzzleOffset.x),
+                        spanX),
+        wrapI64Positive(static_cast<std::int64_t>(input.shooterFinePos.y) +
+                            static_cast<std::int64_t>(input.shooterAimXY) +
+                            static_cast<std::int64_t>(input.muzzleOffset.y),
+                        spanY),
+        static_cast<std::int32_t>(muzzleZ64),
     };
     const Pe32IntVec3 target{
         pe32BlastWrapCoord(input.targetFinePos.x, spanX),
         pe32BlastWrapCoord(input.targetFinePos.y, spanY),
         input.targetFinePos.z,
     };
-    if (muzzle.z < 0 || muzzle.z >= spanZ || target.z < 0 || target.z >= spanZ) {
-        return false;
-    }
 
     // Exact 0x00515372..0x005153ba: spells 0x5d..0x60 (93..96) take ballistic path.
     if (input.rangedSpellId >= 93u && input.rangedSpellId <= 96u) {
@@ -603,31 +654,33 @@ Pe32BallisticThrowSolution pe32SolveBallisticThrowVelocity(
     // when 0 <= casterSlot < 125 (0x7d) and casterAction ([esi+0x5fc]) == 2.
     if (caster.casterSlot >= 0 && caster.casterSlot < 125 &&
         caster.casterAction == 2u && caster.moveSpeed > 0u) {
-        auto wrapDelta = [](std::int32_t to, std::int32_t from, std::int32_t span) -> std::int32_t {
-            std::int32_t d = to - from;
+        auto wrapDelta = [](std::int32_t to, std::int32_t from, std::int32_t span) -> std::int64_t {
+            std::int64_t d = static_cast<std::int64_t>(to) - static_cast<std::int64_t>(from);
             if (span > 0) {
-                const std::int32_t half = span / 2;
+                const std::int64_t s = span;
+                const std::int64_t half = s / 2;
                 if (d > half)
-                    d -= span;
+                    d -= s;
                 else if (d < -half)
-                    d += span;
+                    d += s;
             }
             return d;
         };
-        const std::int32_t dx = wrapDelta(caster.waypointCell.x, caster.casterCell.x, caster.mapWidthTiles);
-        const std::int32_t dy = wrapDelta(caster.waypointCell.y, caster.casterCell.y, caster.mapHeightTiles);
-        const std::int32_t dz = caster.waypointCell.z - caster.casterCell.z;
+        const std::int64_t dx = wrapDelta(caster.waypointCell.x, caster.casterCell.x, caster.mapWidthTiles);
+        const std::int64_t dy = wrapDelta(caster.waypointCell.y, caster.casterCell.y, caster.mapHeightTiles);
+        const std::int64_t dz = static_cast<std::int64_t>(caster.waypointCell.z) -
+                                static_cast<std::int64_t>(caster.casterCell.z);
         // Exact 0x004eaca0 octagonal/3D tile distance metric:
-        const std::int32_t ax = std::abs(dx);
-        const std::int32_t ay = std::abs(dy);
-        const std::int32_t az = std::abs(dz);
-        const std::int32_t xyDist = std::max(ax, ay) + std::min(ax, ay) / 2;
-        const std::int32_t dist = std::max(xyDist, az) + std::min(xyDist, az) / 2;
+        const std::int64_t ax = absI64(dx);
+        const std::int64_t ay = absI64(dy);
+        const std::int64_t az = absI64(dz);
+        const std::int64_t xyDist = std::max(ax, ay) + std::min(ax, ay) / 2;
+        const std::int64_t dist = std::max(xyDist, az) + std::min(xyDist, az) / 2;
         if (dist > 0) {
             // Exact 0x004e2cac..0x004e2d53: scale = (moveSpeed * 4.0) / (dist * 72.0).
             const float scale =
-                static_cast<float>(static_cast<double>(caster.moveSpeed * 4u) /
-                                   static_cast<double>(dist * 72));
+                static_cast<float>((static_cast<double>(caster.moveSpeed) * 4.0) /
+                                   (static_cast<double>(dist) * 72.0));
             out.vx += static_cast<float>(dx) * scale;
             out.vy += static_cast<float>(dy) * scale;
             out.vz += static_cast<float>(dz) * scale;

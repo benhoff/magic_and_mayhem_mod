@@ -4,11 +4,36 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
 #include <queue>
 #include <unordered_set>
 #include <vector>
 
 namespace mnm::game {
+
+namespace {
+
+inline std::int32_t clampI32(std::int64_t v) noexcept {
+    constexpr std::int64_t kMin = std::numeric_limits<std::int32_t>::min();
+    constexpr std::int64_t kMax = std::numeric_limits<std::int32_t>::max();
+    if (v < kMin)
+        return static_cast<std::int32_t>(kMin);
+    if (v > kMax)
+        return static_cast<std::int32_t>(kMax);
+    return static_cast<std::int32_t>(v);
+}
+
+inline std::int32_t wrapI64(std::int64_t v, std::int32_t span) noexcept {
+    if (span <= 0)
+        return 0;
+    const std::int64_t s = span;
+    std::int64_t r = v % s;
+    if (r < 0)
+        r += s;
+    return static_cast<std::int32_t>(r);
+}
+
+} // namespace
 
 using los_detail::pe32BlastWrapCoord;
 using los_detail::wrapPositive;
@@ -30,7 +55,7 @@ Pe32GroupSpreadResult pe32SpreadGroupDestination(
     Pe32GroupSpreadResult res{};
     res.destination = anchor;
     std::int32_t idx = resetSpiral ? 0 : cursor;
-    if (mapWidthTiles <= 0 || mapHeightTiles <= 0 || mapDepthTiles <= 0) {
+    if (mapWidthTiles <= 0 || mapHeightTiles <= 0 || mapDepthTiles <= 0 || idx < 0) {
         res.nextCursor = idx;
         return res;
     }
@@ -44,8 +69,8 @@ Pe32GroupSpreadResult pe32SpreadGroupDestination(
         }
         if (idx > 0) {
             const auto [dx, dy] = kPe32GroupSpreadSpiral16[static_cast<std::size_t>(idx - 1)];
-            const std::int32_t cx = pe32BlastWrapCoord(anchor.x + dx, mapWidthTiles);
-            const std::int32_t cy = pe32BlastWrapCoord(anchor.y + dy, mapHeightTiles);
+            const std::int32_t cx = wrapI64(static_cast<std::int64_t>(anchor.x) + dx, mapWidthTiles);
+            const std::int32_t cy = wrapI64(static_cast<std::int64_t>(anchor.y) + dy, mapHeightTiles);
             std::int32_t cz = anchor.z;
             const auto checkCandidate = [&](Pe32IntVec3 cand) -> bool {
                 return (!isLegal || isLegal(cand)) &&
@@ -66,9 +91,9 @@ Pe32GroupSpreadResult pe32SpreadGroupDestination(
                         res.found = true;
                     }
                 }
-            } else if (cz + 1 < mapDepthTiles) {
+            } else if (static_cast<std::int64_t>(cz) + 1 < static_cast<std::int64_t>(mapDepthTiles)) {
                 // Exact 0x00517CBA..0x00517D5E: z not legal -> try z+1 (< mapDepth).
-                const Pe32IntVec3 upper{cx, cy, cz + 1};
+                const Pe32IntVec3 upper{cx, cy, static_cast<std::int32_t>(static_cast<std::int64_t>(cz) + 1)};
                 if (checkCandidate(upper)) {
                     res.destination = upper;
                     res.found = true;
@@ -219,9 +244,11 @@ Pe32FallShatterOutcome pe32EvaluateFallShatter(
     // halved via signed division toward zero when terrain+0xf0 == 1 (softGround).
     std::int32_t chance = 0;
     if (input.landZ > input.waterline) {
-        chance = (input.startZ - input.landZ) * 10;
+        std::int64_t chance64 =
+            (static_cast<std::int64_t>(input.startZ) - static_cast<std::int64_t>(input.landZ)) * 10;
         if (input.softGround)
-            chance /= 2;
+            chance64 /= 2;
+        chance = clampI32(chance64);
     }
     out.chancePct = chance;
 
@@ -521,16 +548,17 @@ Pe32GooeyBlobStrikeOutcome pe32EvaluateGooeyBlobStrike(
         static_cast<std::int32_t>((raw & 0x7fffffffu) %
                                   static_cast<std::uint32_t>(hthAgainstGooeyBlob));
     out.struck = true;
-    out.damage = roll + hthAgainstGooeyBlob;
-    const std::int32_t after = blobHp - out.damage;
+    const std::int64_t dmg64 = static_cast<std::int64_t>(roll) + static_cast<std::int64_t>(hthAgainstGooeyBlob);
+    out.damage = clampI32(dmg64);
+    const std::int64_t after64 = static_cast<std::int64_t>(blobHp) - static_cast<std::int64_t>(out.damage);
     // Exact 0x0050ED57..0x0050ED75: if after < 11 (<= 10), subtract extra 10 and
     // latch actor+0x688 = 1 (destroyed); else invoke 0x0049A560 hit animation.
-    if (after < 11) {
-        out.newHp = after - 10;
+    if (after64 < 11) {
+        out.newHp = clampI32(after64 - 10);
         out.destroyed = true;
         out.playHitAnimation = false;
     } else {
-        out.newHp = after;
+        out.newHp = clampI32(after64);
         out.destroyed = false;
         out.playHitAnimation = true;
     }
@@ -582,11 +610,7 @@ bool pe32CheckBresenhamPath3D(Pe32IntVec3 from,
     if (mapWidthTiles <= 0 || mapHeightTiles <= 0 || !testStep)
         return false;
     auto wrapCoord = [](std::int32_t v, std::int32_t span) -> std::int32_t {
-        while (v < 0)
-            v += span;
-        while (v >= span)
-            v -= span;
-        return v;
+        return wrapPositive(v, span);
     };
 
     Pe32IntVec3 cur{wrapCoord(from.x, mapWidthTiles),
@@ -661,13 +685,7 @@ Pe32PoPAllocationResult pe32AllocateRandomUnusedPoP(
     }
 
     auto wrapCoord = [](std::int32_t v, std::int32_t span) -> std::int32_t {
-        if (span <= 0)
-            return v;
-        while (v < 0)
-            v += span;
-        while (v >= span)
-            v -= span;
-        return v;
+        return wrapPositive(v, span);
     };
 
     auto& chosen = slots[idx];
@@ -676,7 +694,7 @@ Pe32PoPAllocationResult pe32AllocateRandomUnusedPoP(
     out.slotIndex = idx;
     out.x = wrapCoord(chosen.x, mapWidthTiles);
     out.y = wrapCoord(chosen.y, mapHeightTiles);
-    out.z = chosen.z + (popBlockClassIs16 ? 1 : 0);
+    out.z = clampI32(static_cast<std::int64_t>(chosen.z) + (popBlockClassIs16 ? 1 : 0));
     return out;
 }
 
@@ -789,32 +807,39 @@ Pe32NearestPlacementResult pe32FindNearestValidPlacement(
                 default: continue;
                 }
 
-                std::int32_t nx = in.anchor.x + ox;
-                std::int32_t ny = in.anchor.y + oy;
+                const std::int64_t nx64 = static_cast<std::int64_t>(in.anchor.x) + ox;
+                const std::int64_t ny64 = static_cast<std::int64_t>(in.anchor.y) + oy;
+                std::int32_t nx = 0;
+                std::int32_t ny = 0;
                 if (in.wrapToroidal) {
-                    nx = wrapPositive(nx, in.mapWidthTiles);
-                    ny = wrapPositive(ny, in.mapHeightTiles);
-                } else if (nx < 0 || nx >= in.mapWidthTiles ||
-                           ny < 0 || ny >= in.mapHeightTiles) {
+                    nx = wrapI64(nx64, in.mapWidthTiles);
+                    ny = wrapI64(ny64, in.mapHeightTiles);
+                } else if (nx64 < 0 || nx64 >= in.mapWidthTiles ||
+                           ny64 < 0 || ny64 >= in.mapHeightTiles) {
                     continue;
+                } else {
+                    nx = static_cast<std::int32_t>(nx64);
+                    ny = static_cast<std::int32_t>(ny64);
                 }
 
                 // G03 (0x004f5503): vertical probe dz = 0..3 (z + dz < depth, then z - dz >= 0).
                 bool foundZ = false;
                 std::int32_t candZ = in.anchor.z;
                 for (std::int32_t dz = 0; dz <= 3; ++dz) {
-                    const std::int32_t upZ = in.anchor.z + dz;
-                    if (upZ >= 0 && upZ < in.mapDepthTiles &&
-                        isLegalCell({nx, ny, upZ}) && !isBlockedCell({nx, ny, upZ})) {
-                        candZ = upZ;
+                    const std::int64_t upZ64 = static_cast<std::int64_t>(in.anchor.z) + dz;
+                    if (upZ64 >= 0 && upZ64 < in.mapDepthTiles &&
+                        isLegalCell({nx, ny, static_cast<std::int32_t>(upZ64)}) &&
+                        !isBlockedCell({nx, ny, static_cast<std::int32_t>(upZ64)})) {
+                        candZ = static_cast<std::int32_t>(upZ64);
                         foundZ = true;
                         break;
                     }
                     if (dz > 0) {
-                        const std::int32_t dnZ = in.anchor.z - dz;
-                        if (dnZ >= 0 && dnZ < in.mapDepthTiles &&
-                            isLegalCell({nx, ny, dnZ}) && !isBlockedCell({nx, ny, dnZ})) {
-                            candZ = dnZ;
+                        const std::int64_t dnZ64 = static_cast<std::int64_t>(in.anchor.z) - dz;
+                        if (dnZ64 >= 0 && dnZ64 < in.mapDepthTiles &&
+                            isLegalCell({nx, ny, static_cast<std::int32_t>(dnZ64)}) &&
+                            !isBlockedCell({nx, ny, static_cast<std::int32_t>(dnZ64)})) {
+                            candZ = static_cast<std::int32_t>(dnZ64);
                             foundZ = true;
                             break;
                         }

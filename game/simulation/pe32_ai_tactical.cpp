@@ -16,9 +16,13 @@ namespace {
 
 std::int32_t pe32DistSq3(std::int32_t ax, std::int32_t ay, std::int32_t az,
                          std::int32_t bx, std::int32_t by, std::int32_t bz) noexcept {
-    const std::int64_t dx = static_cast<std::int64_t>(ax) - bx;
-    const std::int64_t dy = static_cast<std::int64_t>(ay) - by;
-    const std::int64_t dz = static_cast<std::int64_t>(az) - bz;
+    constexpr std::int64_t kMaxAxis = 46341; // 46341^2 > INT32_MAX
+    auto abs64 = [](std::int64_t v) noexcept { return v < 0 ? -v : v; };
+    const std::int64_t dx = abs64(static_cast<std::int64_t>(ax) - bx);
+    const std::int64_t dy = abs64(static_cast<std::int64_t>(ay) - by);
+    const std::int64_t dz = abs64(static_cast<std::int64_t>(az) - bz);
+    if (dx >= kMaxAxis || dy >= kMaxAxis || dz >= kMaxAxis)
+        return std::numeric_limits<std::int32_t>::max();
     const std::int64_t d2 = dx * dx + dy * dy + dz * dz;
     if (d2 > std::numeric_limits<std::int32_t>::max())
         return std::numeric_limits<std::int32_t>::max();
@@ -92,17 +96,22 @@ Pe32AiKind7Result pe32AiExecuteKind7CautiousAttack(const Pe32AiKind7Input& input
     }
 
     // 0x00433F2D..0x00433FBC: exact integer-sqrt formation cohesion & standoff bands.
+    auto clampI32 = [](std::int64_t v) noexcept -> std::int32_t {
+        return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+            v, std::numeric_limits<std::int32_t>::min(),
+            std::numeric_limits<std::int32_t>::max()));
+    };
     const std::int32_t minAll = pe32FloorSqrt(minAllSq);
     const std::int32_t maxNonWiz = pe32FloorSqrt(maxNonWizSq);
     if (maxNonWiz - minAll > memberCountPlus1) {
-        const std::int32_t sum = maxNonWiz + minAll;
-        out.cohesionMidSq = (sum * sum) / 4;
+        const std::int64_t sum = static_cast<std::int64_t>(maxNonWiz) + static_cast<std::int64_t>(minAll);
+        out.cohesionMidSq = clampI32((sum * sum) / 4);
     } else {
         out.cohesionMidSq = 0;
     }
     if (maxNonWizSq > 0) {
-        const std::int32_t wStand = maxNonWiz + 3;
-        out.wizardStandOffSq = wStand * wStand;
+        const std::int64_t wStand = static_cast<std::int64_t>(maxNonWiz) + 3;
+        out.wizardStandOffSq = clampI32(wStand * wStand);
     } else {
         out.wizardStandOffSq = 0;
     }
@@ -110,8 +119,8 @@ Pe32AiKind7Result pe32AiExecuteKind7CautiousAttack(const Pe32AiKind7Input& input
         const std::int32_t minMelee = pe32FloorSqrt(minMeleeSq);
         const std::int32_t maxMelee = pe32FloorSqrt(maxMeleeSq);
         if (maxMelee - minMelee > memberCountPlus1) {
-            const std::int32_t sum = maxMelee + minMelee;
-            out.meleeHoldSq = (sum * sum) / 4;
+            const std::int64_t sum = static_cast<std::int64_t>(maxMelee) + static_cast<std::int64_t>(minMelee);
+            out.meleeHoldSq = clampI32((sum * sum) / 4);
         } else {
             out.meleeHoldSq = 0;
         }
@@ -214,14 +223,17 @@ Pe32AiChokepointResult pe32AiFindChokepointAlongPath(
         static_cast<std::int64_t>(std::max<std::int32_t>(0, minDistFromAnchor));
     std::int32_t bestWidth = std::max<std::int32_t>(2, maxSearchWidth);
 
-    auto sgn = [](std::int32_t v) noexcept -> std::int32_t {
+    auto sgn = [](std::int64_t v) noexcept -> std::int32_t {
         return (v > 0) ? 1 : ((v < 0) ? -1 : 0);
     };
-    auto wrapCoord = [](std::int32_t v, std::int32_t span) noexcept -> std::int32_t {
-        if (span <= 0)
-            return v;
-        std::int32_t m = v % span;
-        return m < 0 ? (m + span) : m;
+    auto wrapCoord = [](std::int64_t v, std::int32_t span) noexcept -> std::int32_t {
+        if (span <= 0) {
+            return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+                v, std::numeric_limits<std::int32_t>::min(),
+                std::numeric_limits<std::int32_t>::max()));
+        }
+        std::int64_t m = v % static_cast<std::int64_t>(span);
+        return static_cast<std::int32_t>(m < 0 ? (m + span) : m);
     };
 
     for (std::size_t i = 0; i + 1u < path.size(); ++i) {
@@ -231,8 +243,8 @@ Pe32AiChokepointResult pe32AiFindChokepointAlongPath(
         if (dSq < minDistSq)
             break;
 
-        const std::int32_t dx = sgn(nxt.x - cur.x);
-        const std::int32_t dy = sgn(nxt.y - cur.y);
+        const std::int32_t dx = sgn(static_cast<std::int64_t>(nxt.x) - cur.x);
+        const std::int32_t dy = sgn(static_cast<std::int64_t>(nxt.y) - cur.y);
         if (dx == 0 && dy == 0)
             continue;
 
@@ -245,14 +257,21 @@ Pe32AiChokepointResult pe32AiFindChokepointAlongPath(
             std::int32_t cy = cur.y;
             std::int32_t cz = cur.z;
             while (width < bestWidth) {
-                const std::int32_t tx = wrapCoord(cx + rx, mapWidthTiles);
-                const std::int32_t ty = wrapCoord(cy + ry, mapHeightTiles);
+                const std::int32_t tx =
+                    wrapCoord(static_cast<std::int64_t>(cx) + rx, mapWidthTiles);
+                const std::int32_t ty =
+                    wrapCoord(static_cast<std::int64_t>(cy) + ry, mapHeightTiles);
                 bool stepped = false;
                 for (std::int32_t dz : {1, 0, -1}) {
-                    if (stepPassable(cx, cy, cz, tx, ty, cz + dz)) {
+                    const std::int64_t nz64 = static_cast<std::int64_t>(cz) + dz;
+                    if (nz64 < std::numeric_limits<std::int32_t>::min() ||
+                        nz64 > std::numeric_limits<std::int32_t>::max())
+                        continue;
+                    const std::int32_t nz = static_cast<std::int32_t>(nz64);
+                    if (stepPassable(cx, cy, cz, tx, ty, nz)) {
                         cx = tx;
                         cy = ty;
-                        cz += dz;
+                        cz = nz;
                         ++width;
                         stepped = true;
                         break;
@@ -297,14 +316,20 @@ std::vector<Pe32AiUnitCluster> pe32AiClusterOwnerUnits(
     auto clusterDistSq = [&](const Pe32AiGridCell& a, const Pe32AiGridCell& b) -> std::int32_t {
         if (mapWidthTiles > 0 || mapHeightTiles > 0) {
             // Exact Chaos.exe 0x0040a6b0: toroidal XY + (dz^2 / 4).
-            std::int32_t dx = std::abs(a.x - b.x);
-            std::int32_t dy = std::abs(a.y - b.y);
+            auto abs64 = [](std::int64_t v) noexcept { return v < 0 ? -v : v; };
+            std::int64_t dx = abs64(static_cast<std::int64_t>(a.x) - static_cast<std::int64_t>(b.x));
+            std::int64_t dy = abs64(static_cast<std::int64_t>(a.y) - static_cast<std::int64_t>(b.y));
             if (mapWidthTiles > 0 && dx > mapWidthTiles / 2)
-                dx = mapWidthTiles - dx;
+                dx = static_cast<std::int64_t>(mapWidthTiles) - dx;
             if (mapHeightTiles > 0 && dy > mapHeightTiles / 2)
-                dy = mapHeightTiles - dy;
-            const std::int32_t dz = a.z - b.z;
-            return dx * dx + dy * dy + (dz * dz) / 4;
+                dy = static_cast<std::int64_t>(mapHeightTiles) - dy;
+            const std::int64_t dz = static_cast<std::int64_t>(a.z) - static_cast<std::int64_t>(b.z);
+            const double d2 = static_cast<double>(dx) * static_cast<double>(dx) +
+                              static_cast<double>(dy) * static_cast<double>(dy) +
+                              std::floor((static_cast<double>(dz) * static_cast<double>(dz)) / 4.0);
+            if (!std::isfinite(d2) || d2 >= static_cast<double>(std::numeric_limits<std::int32_t>::max()))
+                return std::numeric_limits<std::int32_t>::max();
+            return static_cast<std::int32_t>(d2);
         }
         return pe32DistSq3(a.x, a.y, a.z, b.x, b.y, b.z);
     };
@@ -319,10 +344,15 @@ std::vector<Pe32AiUnitCluster> pe32AiClusterOwnerUnits(
             for (std::size_t j = i + 1u; j < clusters.size(); ++j) {
                 if (clusters[i].canFly != clusters[j].canFly)
                     continue;
-                const std::int32_t dSq =
+                const std::int64_t dSq =
                     clusterDistSq(clusters[i].centroid, clusters[j].centroid);
+                const std::int64_t metric64 =
+                    dSq + (static_cast<std::int64_t>(clusters[i].spread) +
+                           static_cast<std::int64_t>(clusters[j].spread)) / 2;
                 const std::int32_t metric =
-                    dSq + (clusters[i].spread + clusters[j].spread) / 2;
+                    metric64 > std::numeric_limits<std::int32_t>::max()
+                        ? std::numeric_limits<std::int32_t>::max()
+                        : static_cast<std::int32_t>(metric64);
                 if (metric >= bestMetric)
                     continue;
                 std::int32_t midReg = -1;
@@ -348,11 +378,14 @@ std::vector<Pe32AiUnitCluster> pe32AiClusterOwnerUnits(
 
         auto& a = clusters[bestI];
         const auto& b = clusters[bestJ];
-        a.centroid.x = (a.centroid.x + b.centroid.x) / 2;
-        a.centroid.y = (a.centroid.y + b.centroid.y) / 2;
-        a.centroid.z = (a.centroid.z + b.centroid.z) / 2;
+        a.centroid.x = static_cast<std::int32_t>((static_cast<std::int64_t>(a.centroid.x) + b.centroid.x) / 2);
+        a.centroid.y = static_cast<std::int32_t>((static_cast<std::int64_t>(a.centroid.y) + b.centroid.y) / 2);
+        a.centroid.z = static_cast<std::int32_t>((static_cast<std::int64_t>(a.centroid.z) + b.centroid.z) / 2);
         a.spread = bestMetric;
-        a.totalWeight += b.totalWeight;
+        a.totalWeight = static_cast<std::int32_t>(std::clamp<std::int64_t>(
+            static_cast<std::int64_t>(a.totalWeight) + static_cast<std::int64_t>(b.totalWeight),
+            std::numeric_limits<std::int32_t>::min(),
+            std::numeric_limits<std::int32_t>::max()));
         a.region = bestMidRegion;
         a.members.insert(a.members.end(), b.members.begin(), b.members.end());
         clusters.erase(clusters.begin() + static_cast<std::ptrdiff_t>(bestJ));
@@ -366,7 +399,7 @@ std::int32_t pe32AiCompassDirection8(std::int32_t dx, std::int32_t dy) noexcept 
         return 0;
     constexpr double kTwoPi = 6.28318530717958647692;
     constexpr double kFourOverPi = 8.0 / kTwoPi;
-    double angle = std::atan2(static_cast<double>(dx), static_cast<double>(-dy));
+    double angle = std::atan2(static_cast<double>(dx), -static_cast<double>(dy));
     if (angle < 0.0)
         angle += kTwoPi;
     const std::int32_t dir =
@@ -387,21 +420,27 @@ std::vector<std::uint32_t> pe32AiCollectSlothConeTargets(
 
     const auto torusDelta = [](std::int32_t to, std::int32_t from,
                                std::int32_t span) noexcept -> std::int32_t {
-        std::int32_t d = to - from;
+        std::int64_t d = static_cast<std::int64_t>(to) - static_cast<std::int64_t>(from);
         if (span > 0) {
-            d %= span;
-            if (d > span / 2)
-                d -= span;
-            else if (d < -(span / 2))
-                d += span;
+            const std::int64_t s = span;
+            d %= s;
+            if (d > s / 2)
+                d -= s;
+            else if (d < -(s / 2))
+                d += s;
         }
-        return d;
+        return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+            d, std::numeric_limits<std::int32_t>::min(),
+            std::numeric_limits<std::int32_t>::max()));
     };
-    const auto wrapCoord = [](std::int32_t v, std::int32_t span) noexcept -> std::int32_t {
-        if (span <= 0)
-            return v;
-        std::int32_t r = v % span;
-        return r < 0 ? r + span : r;
+    const auto wrapCoord = [](std::int64_t v, std::int32_t span) noexcept -> std::int32_t {
+        if (span <= 0) {
+            return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+                v, std::numeric_limits<std::int32_t>::min(),
+                std::numeric_limits<std::int32_t>::max()));
+        }
+        std::int64_t r = v % static_cast<std::int64_t>(span);
+        return static_cast<std::int32_t>(r < 0 ? r + span : r);
     };
 
     // 0x0041263F..0x004126E6: toroidal direction from caster to aim; shift cone apex
@@ -413,46 +452,48 @@ std::vector<std::uint32_t> pe32AiCollectSlothConeTargets(
     std::int32_t apexY = wrapCoord(aimPos.y, mapHeightTiles);
     const std::int32_t apexZ = aimPos.z;
     if (dx != 0 || dy != 0) {
-        apexX = wrapCoord(apexX + kPe32DirBack5D85D0[static_cast<std::size_t>(dir)].first,
+        apexX = wrapCoord(static_cast<std::int64_t>(apexX) +
+                              kPe32DirBack5D85D0[static_cast<std::size_t>(dir)].first,
                           mapWidthTiles);
-        apexY = wrapCoord(apexY + kPe32DirBack5D85D0[static_cast<std::size_t>(dir)].second,
+        apexY = wrapCoord(static_cast<std::int64_t>(apexY) +
+                              kPe32DirBack5D85D0[static_cast<std::size_t>(dir)].second,
                           mapHeightTiles);
     }
 
-    const std::int64_t radiusSq =
-        static_cast<std::int64_t>(radiusTiles) * static_cast<std::int64_t>(radiusTiles);
-    const std::int64_t fwdX =
-        static_cast<std::int64_t>(kPe32DirFwd5D8610[static_cast<std::size_t>(dir)].first) * 32;
-    const std::int64_t fwdY =
-        static_cast<std::int64_t>(kPe32DirFwd5D8610[static_cast<std::size_t>(dir)].second) * 32;
-    const std::int64_t fwdLenSq = fwdX * fwdX + fwdY * fwdY;
+    const double radiusSqD =
+        static_cast<double>(radiusTiles) * static_cast<double>(radiusTiles);
+    const double fwdX =
+        static_cast<double>(kPe32DirFwd5D8610[static_cast<std::size_t>(dir)].first) * 32.0;
+    const double fwdY =
+        static_cast<double>(kPe32DirFwd5D8610[static_cast<std::size_t>(dir)].second) * 32.0;
+    const double fwdLenSq = fwdX * fwdX + fwdY * fwdY;
 
     // 0x0041272F..0x004128B8: radius check, !alreadySlowed, !atApex, and +-60 deg 3D cone test
     // using toroidal 0x0040f7a0/0x0040fb00 XY deltas when map dimensions are supplied.
     for (const auto& c : candidates) {
         if (c.alreadySlowed)
             continue;
-        const std::int32_t cdx = torusDelta(c.x, apexX, mapWidthTiles);
-        const std::int32_t cdy = torusDelta(c.y, apexY, mapHeightTiles);
-        const std::int32_t cdz = c.z - apexZ;
+        const std::int64_t cdx = torusDelta(c.x, apexX, mapWidthTiles);
+        const std::int64_t cdy = torusDelta(c.y, apexY, mapHeightTiles);
+        const std::int64_t cdz = static_cast<std::int64_t>(c.z) - static_cast<std::int64_t>(apexZ);
         if (cdx == 0 && cdy == 0 && cdz == 0)
             continue;
-        const std::int64_t dSqTiles =
-            static_cast<std::int64_t>(cdx) * cdx +
-            static_cast<std::int64_t>(cdy) * cdy +
-            static_cast<std::int64_t>(cdz) * cdz;
-        if (dSqTiles > radiusSq)
+        const double dSqTiles =
+            static_cast<double>(cdx) * static_cast<double>(cdx) +
+            static_cast<double>(cdy) * static_cast<double>(cdy) +
+            static_cast<double>(cdz) * static_cast<double>(cdz);
+        if (dSqTiles > radiusSqD)
             continue;
 
-        const std::int64_t fx = static_cast<std::int64_t>(cdx) * 32;
-        const std::int64_t fy = static_cast<std::int64_t>(cdy) * 32;
-        const std::int64_t fz = static_cast<std::int64_t>(cdz) * 16;
-        const std::int64_t dot = fx * fwdX + fy * fwdY;
-        if (dot < 0)
+        const double fx = static_cast<double>(cdx) * 32.0;
+        const double fy = static_cast<double>(cdy) * 32.0;
+        const double fz = static_cast<double>(cdz) * 16.0;
+        const double dot = fx * fwdX + fy * fwdY;
+        if (dot < 0.0)
             continue;
-        const std::int64_t vecLenSq = fx * fx + fy * fy + fz * fz;
+        const double vecLenSq = fx * fx + fy * fy + fz * fz;
         // Exact 0x004128AD: (dot^2 << 2) >= vecLenSq * fwdLenSq  <=>  cos(theta) >= 0.5 (+-60 deg)
-        if (4 * dot * dot >= vecLenSq * fwdLenSq)
+        if (4.0 * dot * dot >= vecLenSq * fwdLenSq)
             hits.push_back(c.slot);
     }
     return hits;

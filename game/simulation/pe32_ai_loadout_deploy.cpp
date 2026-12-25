@@ -219,49 +219,49 @@ std::int32_t pe32ScoreAiWizardLoadout(
     }
 
     // Exact 0x0057A29D..0x0057A2C6: R250 jitter [0..49] + castable ratio * 100.
-    std::int32_t score = 0;
+    std::int64_t score = 0;
     if (rngNext) {
         const std::int32_t raw = static_cast<std::int32_t>(rngNext() & 0x7fffffffu);
         score = raw % 50;
     }
-    score += (castableCount * 100) / spellCount;
+    score += (static_cast<std::int64_t>(castableCount) * 100) / spellCount;
 
     // Exact 0x0057A2C6..0x0057A31B: mana cost spread bonuses.
     if (summonMinCost != kInfCost)
-        score += static_cast<std::int32_t>(summonMaxCost - summonMinCost) / 2;
+        score += static_cast<std::int64_t>(summonMaxCost - summonMinCost) / 2;
     if (powerupMinCost != kInfCost)
-        score += static_cast<std::int32_t>(powerupMaxCost - powerupMinCost);
+        score += static_cast<std::int64_t>(powerupMaxCost - powerupMinCost);
     if (attackMinCost != kInfCost)
-        score += static_cast<std::int32_t>(attackMaxCost - attackMinCost);
+        score += static_cast<std::int64_t>(attackMaxCost - attackMinCost);
     if (otherMinCost != kInfCost)
-        score += static_cast<std::int32_t>(otherMaxCost - otherMinCost);
+        score += static_cast<std::int64_t>(otherMaxCost - otherMinCost);
 
     // Exact 0x0057A31D..0x0057A3A0: category balance vs summonCount.
-    const std::int32_t halfSpells = spellCount / 2;
-    const std::int32_t halfSpellsSq = halfSpells * halfSpells;
+    const std::int64_t halfSpells = spellCount / 2;
+    const std::int64_t halfSpellsSq = halfSpells * halfSpells;
     if (powerupCount + summonCount > 1 && halfSpellsSq > 0)
-        score += (powerupCount * summonCount * 100) / halfSpellsSq;
+        score += (static_cast<std::int64_t>(powerupCount) * summonCount * 100) / halfSpellsSq;
     if (attackSpellCount + summonCount > 1 && halfSpellsSq > 0)
-        score += (attackSpellCount * summonCount * 100) / halfSpellsSq;
+        score += (static_cast<std::int64_t>(attackSpellCount) * summonCount * 100) / halfSpellsSq;
     if (otherSpellCount + summonCount > 1 && halfSpellsSq > 0)
-        score += (otherSpellCount * summonCount * 100) / halfSpellsSq;
+        score += (static_cast<std::int64_t>(otherSpellCount) * summonCount * 100) / halfSpellsSq;
 
     // Exact 0x0057A3A2..0x0057A449: flying & ranged summon balance.
     if (summonCount > 1) {
-        const std::int32_t halfSummons = summonCount / 2;
-        const std::int32_t halfSummonsSq = halfSummons * halfSummons;
+        const std::int64_t halfSummons = summonCount / 2;
+        const std::int64_t halfSummonsSq = halfSummons * halfSummons;
         if (itemFlagAntiAir) {
-            score += ((summonCount - flyingCount) * flyingCount * 100) / halfSummonsSq;
+            score += (static_cast<std::int64_t>(summonCount - flyingCount) * flyingCount * 100) / halfSummonsSq;
         } else {
-            score += (flyingCount * 100) / summonCount;
+            score += (static_cast<std::int64_t>(flyingCount) * 100) / summonCount;
         }
 
         if (itemFlagIron && !itemFlagHemlock) {
-            score += ((summonCount - rangedCount) * 100) / summonCount;
+            score += (static_cast<std::int64_t>(summonCount - rangedCount) * 100) / summonCount;
         } else if (!itemFlagIron && itemFlagHemlock) {
-            score += (rangedCount * 100) / summonCount;
+            score += (static_cast<std::int64_t>(rangedCount) * 100) / summonCount;
         } else {
-            score += ((summonCount - rangedCount) * rangedCount * 100) / halfSummonsSq;
+            score += (static_cast<std::int64_t>(summonCount - rangedCount) * rangedCount * 100) / halfSummonsSq;
         }
     }
 
@@ -287,7 +287,9 @@ std::int32_t pe32ScoreAiWizardLoadout(
     if (itemFlagBuryTarget && hasBury)
         score += 15;
 
-    return score;
+    return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+        score, std::numeric_limits<std::int32_t>::min(),
+        std::numeric_limits<std::int32_t>::max()));
 }
 
 Pe32AiLoadoutTrialResult pe32RunAiWizardLoadoutTrial(
@@ -402,12 +404,15 @@ Pe32WizardStartSelection pe32SelectWizardStartPos(
     const std::int32_t halfW = mapWidthTiles / 2;
     const std::int32_t halfH = mapHeightTiles / 2;
 
-    auto torusAbsDelta = [](std::int32_t a, std::int32_t b, std::int32_t span) -> std::int32_t {
-        std::int32_t d = a - b;
+    auto torusAbsDelta = [](std::int32_t a, std::int32_t b, std::int32_t span) -> std::int64_t {
+        std::int64_t d = static_cast<std::int64_t>(a) - static_cast<std::int64_t>(b);
         if (d < 0)
             d = -d;
-        if (span > 0 && d > span / 2)
-            d = span - d;
+        if (span > 0) {
+            d %= static_cast<std::int64_t>(span);
+            if (d > span / 2)
+                d = static_cast<std::int64_t>(span) - d;
+        }
         return d;
     };
 
@@ -415,10 +420,10 @@ Pe32WizardStartSelection pe32SelectWizardStartPos(
         const bool relaxed = (pass == 1);
         struct Candidate {
             std::size_t index = 0u;
-            std::int32_t cumWeight = 0;
+            std::int64_t cumWeight = 0;
         };
         std::vector<Candidate> candidates;
-        std::int32_t totalWeight = 0;
+        std::int64_t totalWeight = 0;
 
         for (std::size_t i = 0; i < anchors.size(); ++i) {
             const auto& a = anchors[i];
@@ -441,8 +446,8 @@ Pe32WizardStartSelection pe32SelectWizardStartPos(
                 halfW > 0 && halfH > 0) {
                 bool tooClose = false;
                 for (const auto& w : activeWizards) {
-                    const std::int32_t dx = torusAbsDelta(a.x, w.x, mapWidthTiles);
-                    const std::int32_t dy = torusAbsDelta(a.y, w.y, mapHeightTiles);
+                    const std::int64_t dx = torusAbsDelta(a.x, w.x, mapWidthTiles);
+                    const std::int64_t dy = torusAbsDelta(a.y, w.y, mapHeightTiles);
                     if (dx < halfW && dy < halfH) {
                         tooClose = true;
                         break;
@@ -475,8 +480,9 @@ Pe32WizardStartSelection pe32SelectWizardStartPos(
         if (totalWeight > 0) {
             const std::uint32_t raw = rngNext ? rngNext() : 0u;
             out.rngDraws = 1u;
-            const std::int32_t r = static_cast<std::int32_t>(
-                (raw & 0x7fffffffu) % static_cast<std::uint32_t>(totalWeight));
+            const std::int64_t r = static_cast<std::int64_t>(
+                static_cast<std::uint64_t>(raw & 0x7fffffffu) %
+                static_cast<std::uint64_t>(totalWeight));
             for (const auto& c : candidates) {
                 if (r < c.cumWeight) {
                     chosenIdx = c.index;

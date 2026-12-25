@@ -8,16 +8,35 @@
 namespace mnm::game {
 namespace {
 
-std::int32_t torusSignedDeltaAi(std::int32_t from, std::int32_t to,
+std::int64_t torusSignedDeltaAi(std::int32_t from, std::int32_t to,
                                 std::int32_t span, bool wrapToroidal) noexcept {
-    std::int32_t d = to - from;
+    std::int64_t d = static_cast<std::int64_t>(to) - static_cast<std::int64_t>(from);
     if (wrapToroidal && span > 0) {
-        if (d > span / 2)
-            d -= span;
-        else if (d < -(span / 2))
-            d += span;
+        const std::int64_t s = static_cast<std::int64_t>(span);
+        d %= s;
+        if (d > s / 2)
+            d -= s;
+        else if (d < -(s / 2))
+            d += s;
     }
     return d;
+}
+
+std::int32_t clampI32Task(std::int64_t v) noexcept {
+    return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+        v, std::numeric_limits<std::int32_t>::min(),
+        std::numeric_limits<std::int32_t>::max()));
+}
+
+std::int64_t abs64Task(std::int64_t v) noexcept {
+    return v < 0 ? -v : v;
+}
+
+std::int32_t wrapAxisTask(std::int64_t v, std::int32_t span) noexcept {
+    if (span <= 0)
+        return clampI32Task(v);
+    std::int64_t r = v % static_cast<std::int64_t>(span);
+    return static_cast<std::int32_t>(r < 0 ? r + span : r);
 }
 
 } // namespace
@@ -29,7 +48,7 @@ bool pe32AiSpyingEyeAdmits(std::int32_t usedCap,
     // Exact owner_campaign_scout_raise.cpp:114-131 (prepareCampaignSpyingEyeTask):
     // requires at least 5 free capacity slots, <= 4 existing eyes, >= 3 other units,
     // and at least a 3:1 ratio of other owned units per existing Spying Eye.
-    if (limitCap <= usedCap + 4)
+    if (static_cast<std::int64_t>(limitCap) <= static_cast<std::int64_t>(usedCap) + 4)
         return false;
     if (existingEyes < 0 || existingEyes > 4 || otherOwnedUnits < 3)
         return false;
@@ -48,7 +67,7 @@ Pe32AiSpellEvalResult pe32AiScoreSpyingEye(
         base -= static_cast<double>(clampedRestricted) * 0.08;
     }
     const double heightTerm =
-        in.aimZ < 20 ? static_cast<double>(20 - in.aimZ) * 0.02 : 0.0;
+        in.aimZ < 20 ? static_cast<double>(20ll - static_cast<std::int64_t>(in.aimZ)) * 0.02 : 0.0;
     double acc = std::clamp(base + (in.elevated ? 0.3 : -0.15) - heightTerm, -1.0, 1.0);
     double w = 4.0;
     pe32AiCombineGroupFactors(
@@ -63,14 +82,15 @@ Pe32AiSpellEvalResult pe32AiScoreGroupHaste(
     // Exact owner_campaign_group_haste.cpp:25-60 (scoreGroup):
     if (in.unhurriedCount <= 0 || (in.includesCaster && in.unhurriedCount == 1))
         return pe32AiFinalizeSpellEval(false, false, -1.0, 0.0, in.cast, table);
-    const std::int32_t denom = in.unhurriedCount * 4;
-    const std::int32_t measurement =
-        (in.totalTravelMetric - std::max<std::int32_t>(0, in.maxRange)) / denom;
-    if (measurement <= 0)
+    const std::int64_t denom = static_cast<std::int64_t>(in.unhurriedCount) * 4;
+    const std::int64_t measurement64 =
+        (static_cast<std::int64_t>(in.totalTravelMetric) - std::max<std::int64_t>(0, in.maxRange)) / denom;
+    if (measurement64 <= 0)
         return pe32AiFinalizeSpellEval(false, false, -1.0, 0.0, in.cast, table);
-    const std::int32_t hurried = std::max<std::int32_t>(0, in.alreadyHurried);
+    const std::int32_t measurement = clampI32Task(measurement64);
+    const std::int64_t hurried = std::max<std::int64_t>(0, in.alreadyHurried);
     double acc = static_cast<double>(hurried) /
-                     static_cast<double>(hurried + in.unhurriedCount) -
+                     static_cast<double>(hurried + static_cast<std::int64_t>(in.unhurriedCount)) -
                  0.5;
     double w = 2.0;
     pe32AiCombineFactor(kPe32AiSlotScRangeUsed, measurement, 4.0, w, acc, table);
@@ -114,22 +134,23 @@ bool pe32AiHasGraveyardInRange(
     Pe32AiGridCell* outNearest) {
     if (rangeTiles < 0 || !isGraveyardTile)
         return false;
-    const std::int32_t maxOct = rangeTiles * 2;
+    const std::int64_t maxOct = static_cast<std::int64_t>(rangeTiles) * 2;
     bool found = false;
-    std::int32_t bestOct = std::numeric_limits<std::int32_t>::max();
+    std::int64_t bestOct = std::numeric_limits<std::int64_t>::max();
     Pe32AiGridCell bestCell{};
     const std::size_t limit = std::min(cache.size(), kPe32GraveyardCacheCapacity);
     for (std::size_t i = 0; i < limit; ++i) {
         const auto& cell = cache[i];
-        const std::int32_t dx =
-            std::abs(torusSignedDeltaAi(origin.x, cell.x, mapDims.x, wrapToroidal));
-        const std::int32_t dy =
-            std::abs(torusSignedDeltaAi(origin.y, cell.y, mapDims.y, wrapToroidal));
-        const std::int32_t dz = std::abs(origin.z - cell.z);
-        const std::int32_t dMax = std::max(dx, dy);
-        const std::int32_t dMin = std::min(dx, dy);
+        const std::int64_t dx =
+            abs64Task(torusSignedDeltaAi(origin.x, cell.x, mapDims.x, wrapToroidal));
+        const std::int64_t dy =
+            abs64Task(torusSignedDeltaAi(origin.y, cell.y, mapDims.y, wrapToroidal));
+        const std::int64_t dz =
+            abs64Task(static_cast<std::int64_t>(origin.z) - static_cast<std::int64_t>(cell.z));
+        const std::int64_t dMax = std::max(dx, dy);
+        const std::int64_t dMin = std::min(dx, dy);
         // Exact 0x004F4B30 3D octile distance (2*max + min + dz).
-        const std::int32_t oct = dMax * 2 + dMin + dz;
+        const std::int64_t oct = dMax * 2 + dMin + dz;
         if (oct > maxOct)
             continue;
         if (!isGraveyardTile(cell.x, cell.y, cell.z))
@@ -205,18 +226,19 @@ std::int32_t pe32AiTaskEvaluationDeadline(
     std::uint32_t taskKind,
     std::int32_t baseTick,
     std::int32_t groupMemberCount) noexcept {
-    const std::int32_t n = std::max<std::int32_t>(0, groupMemberCount);
+    const std::int64_t b = baseTick;
+    const std::int64_t n = std::max<std::int64_t>(0, groupMemberCount);
     switch (taskKind) {
-    case 6u:  return baseTick + 20 + 2 * n; // 0x40f00a: 0x14 + 2*N
-    case 7u:  return baseTick + 20 + 2 * n; // 0x40f040: 0x14 + 2*N
-    case 8u:  return baseTick + 40 + 2 * n; // 0x40f076: 0x28 + 2*N
-    case 9u:  return baseTick + 15;         // 0x40f0ac: 0x0f
-    case 10u: return baseTick + 10;         // 0x40f0b9: 0x0a
-    case 11u: return baseTick + 5 + 2 * n;  // 0x40f0c6: 0x05 + 2*N
-    case 12u: return baseTick + 15 + 2 * n; // 0x40f0fc: 0x0f + 2*N
-    case 13u: return baseTick + 5;          // 0x40f132: 0x05
-    case 14u: return baseTick + 10 + 2 * n; // 0x40f13f: 0x0a + 2*N
-    default:  return baseTick + 30;         // 0x40f175: 0x1e
+    case 6u:  return clampI32Task(b + 20 + 2 * n); // 0x40f00a: 0x14 + 2*N
+    case 7u:  return clampI32Task(b + 20 + 2 * n); // 0x40f040: 0x14 + 2*N
+    case 8u:  return clampI32Task(b + 40 + 2 * n); // 0x40f076: 0x28 + 2*N
+    case 9u:  return clampI32Task(b + 15);         // 0x40f0ac: 0x0f
+    case 10u: return clampI32Task(b + 10);         // 0x40f0b9: 0x0a
+    case 11u: return clampI32Task(b + 5 + 2 * n);  // 0x40f0c6: 0x05 + 2*N
+    case 12u: return clampI32Task(b + 15 + 2 * n); // 0x40f0fc: 0x0f + 2*N
+    case 13u: return clampI32Task(b + 5);          // 0x40f132: 0x05
+    case 14u: return clampI32Task(b + 10 + 2 * n); // 0x40f13f: 0x0a + 2*N
+    default:  return clampI32Task(b + 30);         // 0x40f175: 0x1e
     }
 }
 
@@ -231,7 +253,7 @@ bool pe32AiWizardIsCriticalLowHealthAndDanger(
         return false;
     if (health > maxHealth / 2)
         return false;
-    const double denom = static_cast<double>(std::max<std::int32_t>(0, dangerDenominator) + 1);
+    const double denom = static_cast<double>(std::max<std::int64_t>(0, dangerDenominator) + 1);
     return (static_cast<double>(dangerNumerator) / denom) > 0.5;
 }
 
@@ -273,7 +295,8 @@ bool pe32AiRoamCellSupported(
                                     wrapToroidal)) {
         return false;
     }
-    const std::int32_t innerRadius = std::min(ownerRange, maxRadius) - 1;
+    const std::int32_t innerRadius = clampI32Task(
+        static_cast<std::int64_t>(std::min(ownerRange, maxRadius)) - 1);
     if (pe32AiWithinTileDistance3D(candidate, avoidOrigin, innerRadius, mapDims.x, mapDims.y,
                                    wrapToroidal)) {
         return false;
@@ -290,8 +313,9 @@ bool pe32AiRoamCellSupported(
     if (roamMode == 2u)
         return candidate.z >= waterLevel;
     // mode 3: unsigned compare (cand.z >= waterLevel - height && cand.z < waterLevel)
-    const std::int32_t minSwimZ = waterLevel - std::max<std::int32_t>(0, creatureHeight);
-    return candidate.z >= minSwimZ && candidate.z < waterLevel;
+    const std::int64_t minSwimZ =
+        static_cast<std::int64_t>(waterLevel) - std::max<std::int64_t>(0, creatureHeight);
+    return static_cast<std::int64_t>(candidate.z) >= minSwimZ && candidate.z < waterLevel;
 }
 
 std::int32_t pe32AiTeleportDestinationDanger(
@@ -317,19 +341,10 @@ bool pe32AiPlaceOfPowerOccupiedByAlly(
         static_cast<std::size_t>(popIdx) >= powerPoints.size() || !isAlliedFn) {
         return false;
     }
-    auto wrapAxis = [](std::int32_t v, std::int32_t span) noexcept -> std::int32_t {
-        if (span <= 0)
-            return v;
-        while (v < 0)
-            v += span;
-        while (v >= span)
-            v -= span;
-        return v;
-    };
     Pe32AiGridCell popPos = powerPoints[static_cast<std::size_t>(popIdx)];
     if (wrapToroidal) {
-        popPos.x = wrapAxis(popPos.x, mapDims.x);
-        popPos.y = wrapAxis(popPos.y, mapDims.y);
+        popPos.x = wrapAxisTask(popPos.x, mapDims.x);
+        popPos.y = wrapAxisTask(popPos.y, mapDims.y);
     }
     for (const auto& cr : creatures) {
         if (!cr.alive || !cr.stationedOnPlaceOfPower)
@@ -355,46 +370,39 @@ bool pe32AiStepOneCellTowardTarget(
     bool wrapToroidal) {
     if (!probeCell || mapDims.x <= 0 || mapDims.y <= 0 || mapDims.z <= 1)
         return false;
-    auto wrapAxis = [](std::int32_t v, std::int32_t span) noexcept -> std::int32_t {
-        if (span <= 0)
-            return v;
-        while (v < 0)
-            v += span;
-        while (v >= span)
-            v -= span;
-        return v;
-    };
     // Exact 0x00417363..0x004173af: dx = target.x - pos.x, dy = target.y - pos.y;
     // negate if |d| > span / 2 (shortest toroidal step).
-    std::int32_t dx = target.x - pos.x;
-    std::int32_t dy = target.y - pos.y;
+    std::int64_t dx = static_cast<std::int64_t>(target.x) - static_cast<std::int64_t>(pos.x);
+    std::int64_t dy = static_cast<std::int64_t>(target.y) - static_cast<std::int64_t>(pos.y);
     if (wrapToroidal) {
-        if (std::abs(dx) > mapDims.x / 2)
+        if (abs64Task(dx) > mapDims.x / 2)
             dx = -dx;
-        if (std::abs(dy) > mapDims.y / 2)
+        if (abs64Task(dy) > mapDims.y / 2)
             dy = -dy;
     }
     // Exact 0x004173b1..0x004173e6: step pos.x and pos.y by +/-1 with toroidal wrap.
     if (dx > 0) {
-        pos.x = wrapToroidal ? wrapAxis(pos.x + 1, mapDims.x)
-                             : std::clamp(pos.x + 1, 0, mapDims.x - 1);
+        pos.x = wrapToroidal ? wrapAxisTask(static_cast<std::int64_t>(pos.x) + 1, mapDims.x)
+                             : clampI32Task(std::clamp<std::int64_t>(static_cast<std::int64_t>(pos.x) + 1, 0, mapDims.x - 1));
     } else if (dx < 0) {
-        pos.x = wrapToroidal ? wrapAxis(pos.x - 1, mapDims.x)
-                             : std::clamp(pos.x - 1, 0, mapDims.x - 1);
+        pos.x = wrapToroidal ? wrapAxisTask(static_cast<std::int64_t>(pos.x) - 1, mapDims.x)
+                             : clampI32Task(std::clamp<std::int64_t>(static_cast<std::int64_t>(pos.x) - 1, 0, mapDims.x - 1));
     }
     if (dy > 0) {
-        pos.y = wrapToroidal ? wrapAxis(pos.y + 1, mapDims.y)
-                             : std::clamp(pos.y + 1, 0, mapDims.y - 1);
+        pos.y = wrapToroidal ? wrapAxisTask(static_cast<std::int64_t>(pos.y) + 1, mapDims.y)
+                             : clampI32Task(std::clamp<std::int64_t>(static_cast<std::int64_t>(pos.y) + 1, 0, mapDims.y - 1));
     } else if (dy < 0) {
-        pos.y = wrapToroidal ? wrapAxis(pos.y - 1, mapDims.y)
-                             : std::clamp(pos.y - 1, 0, mapDims.y - 1);
+        pos.y = wrapToroidal ? wrapAxisTask(static_cast<std::int64_t>(pos.y) - 1, mapDims.y)
+                             : clampI32Task(std::clamp<std::int64_t>(static_cast<std::int64_t>(pos.y) - 1, 0, mapDims.y - 1));
     }
     // Exact 0x004173ea..0x0041748e: scan z-1, z, z+1 for non-void, non-full-block,
     // unoccupied air cell (1 <= curZ < mapDims.z).
-    pos.z -= 1;
+    std::int64_t z64 = static_cast<std::int64_t>(pos.z) - 1;
+    pos.z = clampI32Task(z64);
     for (int i = 0; i < 3; ++i) {
-        const std::int32_t curZ = pos.z;
-        if (curZ > 0 && curZ < mapDims.z) {
+        if (z64 > 0 && z64 < mapDims.z) {
+            const auto curZ = static_cast<std::int32_t>(z64);
+            pos.z = curZ;
             const auto cell = probeCell(pos.x, pos.y, curZ);
             if (!cell.isVoid && cell.classification94 != 0x10 && cell.unoccupied &&
                 cell.terrainId == 0u) {
@@ -403,7 +411,8 @@ bool pe32AiStepOneCellTowardTarget(
             if (curZ >= mapDims.z - 1)
                 return false;
         }
-        pos.z = curZ + 1;
+        ++z64;
+        pos.z = clampI32Task(z64);
     }
     return false;
 }

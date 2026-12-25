@@ -3,8 +3,39 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
 
 namespace mnm::game {
+
+namespace {
+
+inline std::int32_t clampI32(std::int64_t v) noexcept {
+    constexpr std::int64_t kMin = std::numeric_limits<std::int32_t>::min();
+    constexpr std::int64_t kMax = std::numeric_limits<std::int32_t>::max();
+    if (v < kMin)
+        return static_cast<std::int32_t>(kMin);
+    if (v > kMax)
+        return static_cast<std::int32_t>(kMax);
+    return static_cast<std::int32_t>(v);
+}
+
+inline std::int64_t absI64(std::int64_t v) noexcept {
+    return v < 0 ? -v : v;
+}
+
+inline std::int32_t safeTruncI32(double v) noexcept {
+    if (!std::isfinite(v))
+        return 0;
+    constexpr double kMin = static_cast<double>(std::numeric_limits<std::int32_t>::min());
+    constexpr double kMax = static_cast<double>(std::numeric_limits<std::int32_t>::max());
+    if (v <= kMin)
+        return std::numeric_limits<std::int32_t>::min();
+    if (v >= kMax)
+        return std::numeric_limits<std::int32_t>::max();
+    return static_cast<std::int32_t>(v);
+}
+
+} // namespace
 
 // ---------------------------------------------------------------------------
 // 6. AoE Splash Blast Radius & Toroidal Knockback (0x0048e6a0..0x0048e860)
@@ -23,8 +54,9 @@ Pe32SplashKnockbackResult pe32EvaluateSplashKnockback(Pe32IntVec3 blastTile,
 
     const std::int32_t dx = pe32TorusSignedDelta(targetTile.x, blastTile.x, mapWidthTiles);
     const std::int32_t dy = pe32TorusSignedDelta(targetTile.y, blastTile.y, mapHeightTiles);
-    const std::int32_t kx = (dx < 0) ? -pushTiles : ((dx > 0) ? pushTiles : 0);
-    const std::int32_t ky = (dy < 0) ? -pushTiles : ((dy > 0) ? pushTiles : 0);
+    const std::int32_t negPush = clampI32(-static_cast<std::int64_t>(pushTiles));
+    const std::int32_t kx = (dx < 0) ? negPush : ((dx > 0) ? pushTiles : 0);
+    const std::int32_t ky = (dy < 0) ? negPush : ((dy > 0) ? pushTiles : 0);
     return {true, range.distTiles, kx, ky};
 }
 
@@ -44,16 +76,16 @@ std::int32_t pe32CreatureDistance3D(Pe32IntVec3 a,
                                     Pe32IntVec3 b,
                                     std::int32_t mapWidthTiles,
                                     std::int32_t mapHeightTiles) {
-    std::int32_t dx = std::abs(a.x - b.x);
-    std::int32_t dy = std::abs(a.y - b.y);
-    std::int32_t dz = std::abs(a.z - b.z);
+    std::int64_t dx = absI64(static_cast<std::int64_t>(a.x) - static_cast<std::int64_t>(b.x));
+    std::int64_t dy = absI64(static_cast<std::int64_t>(a.y) - static_cast<std::int64_t>(b.y));
+    const std::int64_t dz = absI64(static_cast<std::int64_t>(a.z) - static_cast<std::int64_t>(b.z));
     if (mapWidthTiles > 0 && dx > mapWidthTiles / 2)
-        dx = mapWidthTiles - dx;
+        dx = static_cast<std::int64_t>(mapWidthTiles) - dx;
     if (mapHeightTiles > 0 && dy > mapHeightTiles / 2)
-        dy = mapHeightTiles - dy;
-    std::array<std::int32_t, 3> sorted{{dx, dy, dz}};
+        dy = static_cast<std::int64_t>(mapHeightTiles) - dy;
+    std::array<std::int64_t, 3> sorted{{dx, dy, dz}};
     std::sort(sorted.begin(), sorted.end());
-    return 2 * sorted[2] + sorted[1] + sorted[0];
+    return clampI32(2 * sorted[2] + sorted[1] + sorted[0]);
 }
 
 std::uint32_t pe32DirectionFromDelta(std::int32_t dx, std::int32_t dy) {
@@ -71,15 +103,16 @@ std::uint32_t pe32DirectionFromDelta(std::int32_t dx, std::int32_t dy) {
 std::int32_t pe32RangedKiteStepScore(std::int32_t candMinEnemyDist,
                                      std::int32_t curMinEnemyDist,
                                      Pe32IntVec3 offset) {
-    const std::int32_t scaled = (candMinEnemyDist - curMinEnemyDist) * 10;
+    const std::int64_t scaled =
+        (static_cast<std::int64_t>(candMinEnemyDist) - static_cast<std::int64_t>(curMinEnemyDist)) * 10;
     const int axes = (offset.x != 0 ? 1 : 0) + (offset.y != 0 ? 1 : 0) + (offset.z != 0 ? 1 : 0);
     if (axes == 1)
-        return scaled / 2;
+        return clampI32(scaled / 2);
     if (axes == 2)
-        return scaled / 3;
+        return clampI32(scaled / 3);
     if (axes == 3)
-        return scaled / 4;
-    return scaled;
+        return clampI32(scaled / 4);
+    return clampI32(scaled);
 }
 
 Pe32RangedKiteResult pe32SelectRangedKiteStep(const Pe32RangedKiteInput& input,
@@ -99,16 +132,17 @@ Pe32RangedKiteResult pe32SelectRangedKiteStep(const Pe32RangedKiteInput& input,
             v -= span;
         return v;
     };
-    auto wrapSubCoord = [](std::int32_t v, std::int32_t span) -> std::int32_t {
+    auto wrapSubCoord = [](std::int64_t v, std::int32_t span) -> std::int32_t {
         if (span <= 0)
-            return v;
-        std::int32_t m = v % span;
-        return m < 0 ? m + span : m;
+            return clampI32(v);
+        const std::int64_t s = span;
+        std::int64_t m = v % s;
+        return static_cast<std::int32_t>(m < 0 ? m + s : m);
     };
 
     const std::int32_t spanXSub = input.mapWidthTiles * 32;
     const std::int32_t spanYSub = input.mapHeightTiles * 32;
-    const std::int32_t fireRangeSub = input.fireRangeTiles << 5;
+    const std::int32_t fireRangeSub = clampI32(static_cast<std::int64_t>(input.fireRangeTiles) * 32);
     const bool ballisticBranch = (input.rangedSpellId >= 93u && input.rangedSpellId <= 96u);
 
     std::int32_t curMinDist = 0;
@@ -165,9 +199,9 @@ Pe32RangedKiteResult pe32SelectRangedKiteStep(const Pe32RangedKiteInput& input,
         const std::uint32_t dir = pe32DirectionFromDelta(dxToTarget, dyToTarget);
         const Pe32IntVec3 muzzleOff = input.muzzleOffsets[dir & 7u];
         const Pe32IntVec3 muzzleSub{
-            wrapSubCoord((cand.x << 5) + input.selfAimXY + muzzleOff.x, spanXSub),
-            wrapSubCoord((cand.y << 5) + input.selfAimXY + muzzleOff.y, spanYSub),
-            (cand.z << 4) + input.selfAimZ + muzzleOff.z};
+            wrapSubCoord(static_cast<std::int64_t>(cand.x) * 32 + input.selfAimXY + muzzleOff.x, spanXSub),
+            wrapSubCoord(static_cast<std::int64_t>(cand.y) * 32 + input.selfAimXY + muzzleOff.y, spanYSub),
+            clampI32(static_cast<std::int64_t>(cand.z) * 16 + input.selfAimZ + muzzleOff.z)};
 
         if (ballisticBranch) {
             // Exact 0x0050bb2b..0x0050bb6b: 0x004e1400 strict '<' sub-tile range check first.
@@ -221,11 +255,12 @@ Pe32ConePushbackInput pe32MakeTornadoPushbackInput(Pe32IntVec3 vortexTile,
                                                    std::int32_t mapHeightTiles,
                                                    std::int32_t mapDepthTiles,
                                                    std::int32_t minLayerZ) {
-    auto wrapTile = [](std::int32_t v, std::int32_t span) -> std::int32_t {
+    auto wrapTile = [](std::int64_t v, std::int32_t span) -> std::int32_t {
         if (span <= 0)
-            return v;
-        std::int32_t m = v % span;
-        return m < 0 ? m + span : m;
+            return clampI32(v);
+        const std::int64_t s = span;
+        std::int64_t m = v % s;
+        return static_cast<std::int32_t>(m < 0 ? m + s : m);
     };
     // Exact 0x00492f09..0x00492f73: delta is (vortex - victim) so kPe32TornadoSrcOffsets8
     // places the push origin behind the victim and kPe32TornadoPushDirs8 pulls INWARD
@@ -237,8 +272,8 @@ Pe32ConePushbackInput pe32MakeTornadoPushbackInput(Pe32IntVec3 vortexTile,
     const Pe32IntVec3 pushDir = kPe32TornadoPushDirs8[dir & 7u];
 
     Pe32ConePushbackInput out{};
-    out.srcTile = {wrapTile(victimTile.x + srcOff.x, mapWidthTiles),
-                   wrapTile(victimTile.y + srcOff.y, mapHeightTiles),
+    out.srcTile = {wrapTile(static_cast<std::int64_t>(victimTile.x) + srcOff.x, mapWidthTiles),
+                   wrapTile(static_cast<std::int64_t>(victimTile.y) + srcOff.y, mapHeightTiles),
                    victimTile.z};
     out.dirTiles = pushDir;
     out.maxRangeTiles = 3; // 0x00492f89 (push 3 -> Creature::Push arg8 -> 0x004f6390 maxRange)
@@ -399,52 +434,61 @@ Pe32RicochetReflectionResult pe32ReflectVelocityOnVoxels(Pe32IntVec3 hitSub,
     out.vx = vx;
     out.vy = vy;
     out.vz = vz;
-    if (mapWidthTiles <= 0 || mapHeightTiles <= 0 || mapDepthTiles <= 0 || !isSubSolid)
+    if (mapWidthTiles <= 0 || mapHeightTiles <= 0 || mapDepthTiles <= 0 || !isSubSolid ||
+        !std::isfinite(restitution) || !std::isfinite(vx) || !std::isfinite(vy) || !std::isfinite(vz)) {
         return out;
+    }
 
     const std::int32_t mapWSub = mapWidthTiles * 32;
     const std::int32_t mapHSub = mapHeightTiles * 32;
     const std::int32_t mapDSub = mapDepthTiles * 16;
 
-    const std::int32_t absVx = std::abs(static_cast<std::int32_t>(vx));
-    const std::int32_t absVy = std::abs(static_cast<std::int32_t>(vy));
-    const std::int32_t absVz = std::abs(static_cast<std::int32_t>(vz));
-    const std::int32_t maxComp = std::max({absVx, absVy, absVz});
-    if (maxComp == 0)
+    const double absVxD = std::abs(std::trunc(static_cast<double>(vx)));
+    const double absVyD = std::abs(std::trunc(static_cast<double>(vy)));
+    const double absVzD = std::abs(std::trunc(static_cast<double>(vz)));
+    const double maxCompD = std::max({absVxD, absVyD, absVzD});
+    if (maxCompD < 1.0)
         return out;
 
-    auto wrapSub = [](std::int32_t v, std::int32_t span) -> std::int32_t {
-        std::int32_t m = v % span;
-        return m < 0 ? m + span : m;
+    auto wrapSub = [](std::int64_t v, std::int32_t span) -> std::int32_t {
+        const std::int64_t s = span;
+        std::int64_t m = v % s;
+        return static_cast<std::int32_t>(m < 0 ? m + s : m);
     };
 
-    const float denom = static_cast<float>(maxComp);
-    const float stepX = (vx * 4.0f) / denom; // _DAT_005c5bd4 = 4.0f
-    const float stepY = (vy * 4.0f) / denom;
-    const float stepZ = (vz * 4.0f) / denom;
+    const double stepX = (static_cast<double>(vx) * 4.0) / maxCompD; // _DAT_005c5bd4 = 4.0f
+    const double stepY = (static_cast<double>(vy) * 4.0) / maxCompD;
+    const double stepZ = (static_cast<double>(vz) * 4.0) / maxCompD;
+    if (!std::isfinite(stepX) || !std::isfinite(stepY) || !std::isfinite(stepZ))
+        return out;
+    const std::int32_t maxWalkSteps = std::max({mapWSub, mapHSub, mapDSub}) + 16;
 
     // Phase 1: walk backwards (k = 0, -1, -2, ...) until finding a non-solid voxel.
     std::int32_t k = 0;
     std::int32_t curX = 0;
     std::int32_t curY = 0;
     std::int32_t curZ = 0;
-    while (true) {
-        const float fk = static_cast<float>(k);
-        if (std::abs(static_cast<std::int32_t>(fk * stepY)) > mapHSub)
+    for (std::int32_t iter = 0; iter < maxWalkSteps; ++iter) {
+        const double fk = static_cast<double>(k);
+        if (std::abs(std::trunc(fk * stepY)) > static_cast<double>(mapHSub))
             return out;
-        curZ = hitSub.z + static_cast<std::int32_t>(std::floor(static_cast<double>(fk * stepZ) + 0.5));
-        if (curZ < 0 || curZ >= mapDSub)
+        const std::int64_t z64 = static_cast<std::int64_t>(hitSub.z) +
+                                 static_cast<std::int64_t>(std::floor(fk * stepZ + 0.5));
+        if (z64 < 0 || z64 >= mapDSub)
             return out;
+        curZ = static_cast<std::int32_t>(z64);
         curX = wrapSub(
-            hitSub.x + static_cast<std::int32_t>(std::floor(static_cast<double>(fk * stepX) + 0.5)),
+            static_cast<std::int64_t>(hitSub.x) + static_cast<std::int64_t>(std::floor(fk * stepX + 0.5)),
             mapWSub);
         curY = wrapSub(
-            hitSub.y + static_cast<std::int32_t>(std::floor(static_cast<double>(fk * stepY) + 0.5)),
+            static_cast<std::int64_t>(hitSub.y) + static_cast<std::int64_t>(std::floor(fk * stepY + 0.5)),
             mapHSub);
         if (!isSubSolid(curX, curY, curZ))
             break;
         --k;
-        if (std::abs(static_cast<std::int32_t>(static_cast<float>(k) * stepX)) > mapWSub)
+        if (std::abs(std::trunc(static_cast<double>(k) * stepX)) > static_cast<double>(mapWSub))
+            return out;
+        if (iter + 1 == maxWalkSteps)
             return out;
     }
 
@@ -452,29 +496,31 @@ Pe32RicochetReflectionResult pe32ReflectVelocityOnVoxels(Pe32IntVec3 hitSub,
     std::int32_t openX = curX;
     std::int32_t openY = curY;
     std::int32_t openZ = curZ;
-    while (true) {
+    for (std::int32_t iter = 0; iter < maxWalkSteps; ++iter) {
         if (isSubSolid(curX, curY, curZ))
             break;
         ++k;
-        const float fk = static_cast<float>(k);
-        if (std::abs(static_cast<std::int32_t>(fk * stepX)) > mapWSub)
+        const double fk = static_cast<double>(k);
+        if (std::abs(std::trunc(fk * stepX)) > static_cast<double>(mapWSub))
             return out;
-        if (std::abs(static_cast<std::int32_t>(fk * stepY)) > mapHSub)
+        if (std::abs(std::trunc(fk * stepY)) > static_cast<double>(mapHSub))
             return out;
-        const std::int32_t nextZ =
-            hitSub.z + static_cast<std::int32_t>(std::floor(static_cast<double>(fk * stepZ) + 0.5));
-        if (nextZ < 0 || nextZ >= mapDSub)
+        const std::int64_t nextZ64 = static_cast<std::int64_t>(hitSub.z) +
+                                     static_cast<std::int64_t>(std::floor(fk * stepZ + 0.5));
+        if (nextZ64 < 0 || nextZ64 >= mapDSub)
             return out;
         openX = curX;
         openY = curY;
         openZ = curZ;
         curX = wrapSub(
-            hitSub.x + static_cast<std::int32_t>(std::floor(static_cast<double>(fk * stepX) + 0.5)),
+            static_cast<std::int64_t>(hitSub.x) + static_cast<std::int64_t>(std::floor(fk * stepX + 0.5)),
             mapWSub);
         curY = wrapSub(
-            hitSub.y + static_cast<std::int32_t>(std::floor(static_cast<double>(fk * stepY) + 0.5)),
+            static_cast<std::int64_t>(hitSub.y) + static_cast<std::int64_t>(std::floor(fk * stepY + 0.5)),
             mapHSub);
-        curZ = nextZ;
+        curZ = static_cast<std::int32_t>(nextZ64);
+        if (iter + 1 == maxWalkSteps)
+            return out;
     }
 
     // Align impact voxel (solid) and previous open voxel (open) to 4-unit voxel grid.
@@ -635,17 +681,21 @@ Pe32RicochetTrajectoryResult pe32ComputeRicochetTrajectory(Pe32IntVec3 prevOpenS
         t = static_cast<float>(mapDSub - 1 - prevOpenSub.z) / refl.vz;
     }
 
-    auto wrapSub = [](std::int32_t v, std::int32_t span) -> std::int32_t {
-        std::int32_t m = v % span;
-        return m < 0 ? m + span : m;
+    auto wrapSub = [](std::int64_t v, std::int32_t span) -> std::int32_t {
+        const std::int64_t s = span;
+        std::int64_t m = v % s;
+        return static_cast<std::int32_t>(m < 0 ? m + s : m);
     };
 
+    const double dxD = static_cast<double>(t) * static_cast<double>(refl.vx);
+    const double dyD = static_cast<double>(t) * static_cast<double>(refl.vy);
+    const double nzD = static_cast<double>(startZf) + static_cast<double>(t) * static_cast<double>(refl.vz);
     const std::int32_t nextX =
-        wrapSub(prevOpenSub.x + static_cast<std::int32_t>(t * refl.vx), mapWSub);
+        wrapSub(static_cast<std::int64_t>(prevOpenSub.x) + static_cast<std::int64_t>(safeTruncI32(dxD)), mapWSub);
     const std::int32_t nextY =
-        wrapSub(prevOpenSub.y + static_cast<std::int32_t>(t * refl.vy), mapHSub);
+        wrapSub(static_cast<std::int64_t>(prevOpenSub.y) + static_cast<std::int64_t>(safeTruncI32(dyD)), mapHSub);
     const std::int32_t nextZ =
-        std::clamp(static_cast<std::int32_t>(startZf + t * refl.vz), 0, mapDSub - 1);
+        std::clamp(safeTruncI32(nzD), 0, mapDSub - 1);
 
     out.reflected = true;
     out.nextStartSub = prevOpenSub;

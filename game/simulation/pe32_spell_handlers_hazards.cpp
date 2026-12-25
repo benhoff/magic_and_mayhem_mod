@@ -17,11 +17,13 @@ Pe32FireSpreadOutcome pe32EvaluateFireSpreadImpl(
     if (!probeCell || !nextDirPrng || !nextRollPrng ||
         mapDims.x <= 0 || mapDims.y <= 0 || mapDims.z <= 0)
         return out;
-    if (origin.x < 0 || origin.x >= mapDims.x || origin.y < 0 || origin.y >= mapDims.y)
+    if (origin.x < 0 || origin.x >= mapDims.x || origin.y < 0 || origin.y >= mapDims.y ||
+        origin.z < 0 || origin.z >= mapDims.z)
         return out;
-    const std::int32_t baseNextZ = origin.z + 1;
-    if (baseNextZ < 0 || baseNextZ >= mapDims.z || origin.z < 0 || origin.z >= mapDims.z)
+    const std::int64_t baseNextZ64 = static_cast<std::int64_t>(origin.z) + 1;
+    if (baseNextZ64 < 0 || baseNextZ64 >= mapDims.z)
         return out;
+    const std::int32_t baseNextZ = static_cast<std::int32_t>(baseNextZ64);
 
     // Exact 0x0048a59f: indexes [edx*4 + 0x6cb8c6] == zLayer[origin.z + 1] to test upward
     // fire spread into (origin.x, origin.y, origin.z + 1).
@@ -98,10 +100,10 @@ Pe32GooeyBlobWrapOutcome pe32EvaluateGooeyBlob2x2Wrap(Pe32TileCoord3 creatureRoo
         mapDims.x <= 0 || mapDims.y <= 0 || mapDims.z <= 0) {
         return out;
     }
-    auto mapCoord = [&](std::int32_t v, std::int32_t span) -> std::int32_t {
+    auto mapCoord = [&](std::int64_t v, std::int32_t span) -> std::int32_t {
         if (wrapToroidal)
-            return wrapAxis(v, span);
-        return std::clamp<std::int32_t>(v, 0, span - 1);
+            return wrapAxis64(v, span);
+        return static_cast<std::int32_t>(std::clamp<std::int64_t>(v, 0, static_cast<std::int64_t>(span) - 1));
     };
     // Exact 0x0048adbf (G02) & 0x0048addb (G03): when creature is mid-move (+0x618 != 0),
     // relocate parent blob to the active route destination step (route[+0x977]).
@@ -113,11 +115,11 @@ Pe32GooeyBlobWrapOutcome pe32EvaluateGooeyBlob2x2Wrap(Pe32TileCoord3 creatureRoo
                            std::clamp<std::int32_t>(anchor.z, 0, mapDims.z - 1)};
     for (std::size_t i = 0; i < kPe32GooeyBlob2x2SiblingOffsets.size(); ++i) {
         const auto [dx, dy] = kPe32GooeyBlob2x2SiblingOffsets[i];
-        out.coveredCells[i + 1u] = {mapCoord(anchor.x + dx, mapDims.x),
-                                    mapCoord(anchor.y + dy, mapDims.y),
+        out.coveredCells[i + 1u] = {mapCoord(static_cast<std::int64_t>(anchor.x) + dx, mapDims.x),
+                                    mapCoord(static_cast<std::int64_t>(anchor.y) + dy, mapDims.y),
                                     out.coveredCells[0].z};
     }
-    out.childStrength = currentStrength - spellStrength;
+    out.childStrength = clampI32(static_cast<std::int64_t>(currentStrength) - static_cast<std::int64_t>(spellStrength));
     return out;
 }
 
@@ -141,21 +143,27 @@ Pe32GooeyBlobSpreadOutcome pe32EvaluateGooeyBlobSpreadLazy(
     std::uint32_t count = 0u;
 
     for (const auto& [dx, dy] : kPe32GooeyBlobSpreadOffsets) {
-        std::int32_t nx = origin.x + dx;
-        std::int32_t ny = origin.y + dy;
+        const std::int64_t nx64 = static_cast<std::int64_t>(origin.x) + dx;
+        const std::int64_t ny64 = static_cast<std::int64_t>(origin.y) + dy;
+        std::int32_t nx = 0;
+        std::int32_t ny = 0;
         if (wrapToroidal) {
-            nx = wrapAxis(nx, mapDims.x);
-            ny = wrapAxis(ny, mapDims.y);
-        } else if (nx < 0 || nx >= mapDims.x || ny < 0 || ny >= mapDims.y) {
+            nx = wrapAxis64(nx64, mapDims.x);
+            ny = wrapAxis64(ny64, mapDims.y);
+        } else if (nx64 < 0 || nx64 >= mapDims.x || ny64 < 0 || ny64 >= mapDims.y) {
             continue;
+        } else {
+            nx = static_cast<std::int32_t>(nx64);
+            ny = static_cast<std::int32_t>(ny64);
         }
 
         // Exact 0x0048ab0d..0x0048aba7: scan z = origin.z + 1, origin.z, origin.z - 1
         // requiring 1 <= z < mapZ; stop at first matching layer for this (nx, ny).
         for (std::int32_t step = 0; step < 3; ++step) {
-            const std::int32_t nz = origin.z + 1 - step;
-            if (nz < 1 || nz >= mapDims.z)
+            const std::int64_t nz64 = static_cast<std::int64_t>(origin.z) + 1 - step;
+            if (nz64 < 1 || nz64 >= mapDims.z)
                 continue;
+            const std::int32_t nz = static_cast<std::int32_t>(nz64);
             const auto here = probeCell(nx, ny, nz);
             const auto below = probeCell(nx, ny, nz - 1);
             const bool airOverWalkableFullBlock =
@@ -180,7 +188,7 @@ Pe32GooeyBlobSpreadOutcome pe32EvaluateGooeyBlobSpreadLazy(
     // Exact 0x0048abfe..0x0048ac17 & 0x0048acec: draw PRNG ONLY when count > 0.
     out.chosenIndex = prngMod(nextPrng(), count);
     out.targetCell = candidates[out.chosenIndex];
-    out.childDuration = parentInitialDuration - static_cast<std::int32_t>(spellStrength);
+    out.childDuration = clampI32(static_cast<std::int64_t>(parentInitialDuration) - static_cast<std::int64_t>(spellStrength));
     out.spread = true;
     return out;
 }
@@ -315,19 +323,25 @@ Pe32GroundSnapOutcome pe32SnapToNearestValidGroundCell25(Pe32TileCoord3 origin,
 
     for (std::size_t idx = 0; idx < kPe32Spiral5x5Offsets.size(); ++idx) {
         const auto [dx, dy] = kPe32Spiral5x5Offsets[idx];
-        std::int32_t nx = origin.x + dx;
-        std::int32_t ny = origin.y + dy;
+        const std::int64_t nx64 = static_cast<std::int64_t>(origin.x) + dx;
+        const std::int64_t ny64 = static_cast<std::int64_t>(origin.y) + dy;
+        std::int32_t nx = 0;
+        std::int32_t ny = 0;
         if (wrapToroidal) {
-            nx = wrapAxis(nx, mapDims.x);
-            ny = wrapAxis(ny, mapDims.y);
-        } else if (nx < 0 || nx >= mapDims.x || ny < 0 || ny >= mapDims.y) {
+            nx = wrapAxis64(nx64, mapDims.x);
+            ny = wrapAxis64(ny64, mapDims.y);
+        } else if (nx64 < 0 || nx64 >= mapDims.x || ny64 < 0 || ny64 >= mapDims.y) {
             continue;
+        } else {
+            nx = static_cast<std::int32_t>(nx64);
+            ny = static_cast<std::int32_t>(ny64);
         }
         // Exact 0x0049355d..0x00493663: scan z+1, z, z-1 requiring 1 <= nz < mapZ.
         for (std::int32_t step = 0; step < 3; ++step) {
-            const std::int32_t nz = origin.z + 1 - step;
-            if (nz < 1 || nz >= mapDims.z)
+            const std::int64_t nz64 = static_cast<std::int64_t>(origin.z) + 1 - step;
+            if (nz64 < 1 || nz64 >= mapDims.z)
                 continue;
+            const std::int32_t nz = static_cast<std::int32_t>(nz64);
             const auto cell = probeCell(nx, ny, nz);
             if (cell.creatureOccupant != 0xffffu || cell.itemOccupant != 0xffffu)
                 continue;
@@ -364,8 +378,13 @@ Pe32WorldSubcellPoint pe32JudgementBoltOriginSubcell(std::int32_t tileX,
                                                      std::int32_t tileY,
                                                      std::int32_t tileZ,
                                                      std::int32_t mapZ) {
-    const std::int32_t skyZ = std::min<std::int32_t>((tileZ + 4) * 16, std::max<std::int32_t>(0, mapZ * 16));
-    return {tileX * 32 + 16, tileY * 32 + 16, skyZ};
+    const std::int64_t maxSky = std::max<std::int64_t>(0, static_cast<std::int64_t>(mapZ) * 16);
+    const std::int64_t skyZ64 = std::min<std::int64_t>((static_cast<std::int64_t>(tileZ) + 4) * 16, maxSky);
+    return {
+        clampI32(static_cast<std::int64_t>(tileX) * 32 + 16),
+        clampI32(static_cast<std::int64_t>(tileY) * 32 + 16),
+        clampI32(skyZ64),
+    };
 }
 
 bool pe32IsJudgementAreaTargetEligible(bool alive,

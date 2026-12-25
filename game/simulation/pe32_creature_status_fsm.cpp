@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <limits>
 
 namespace mnm::game::simulation {
 
@@ -106,11 +107,11 @@ Pe32PestilenceOutcome StepPe32PestilenceTick(
     Pe32PestilenceOutcome out{};
     out.neighborSlotCount = (traits.tileSizeXY == 2) ? 12u : 8u;
 
-    const std::uint32_t strength =
-        static_cast<std::uint32_t>(std::max<std::int32_t>(0, cfg.spell65Strength));
+    const std::uint64_t strength =
+        static_cast<std::uint64_t>(std::max<std::int32_t>(0, cfg.spell65Strength));
     auto computeChance = [&](std::int32_t resistStat) -> std::int32_t {
-        const std::uint32_t denom =
-            strength + static_cast<std::uint32_t>(std::max<std::int32_t>(0, resistStat));
+        const std::uint64_t denom =
+            strength + static_cast<std::uint64_t>(std::max<std::int32_t>(0, resistStat));
         return (denom > 0u) ? static_cast<std::int32_t>((strength * 100u) / denom) : 0;
     };
 
@@ -207,14 +208,22 @@ Pe32StatusTickEvents StepPe32CreatureStatusTick(
     // ownerTable[owner].wizardSlot (+0x0c) != -1 before granting mana, summing
     // 42 inventory Mana Sprite (type 0x13) charges, and crediting root task accounts.
     if (state.popManaActive && gameTick > state.popNextTick) {
+        auto clampI32 = [](std::int64_t v) noexcept -> std::int32_t {
+            return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+                v, std::numeric_limits<std::int32_t>::min(),
+                std::numeric_limits<std::int32_t>::max()));
+        };
         state.popNextTick = gameTick + static_cast<std::uint32_t>(std::max<std::int32_t>(0, cfg.manaGenDelay));
         if (state.ownerWizardId != -1 && state.ownerHasBoundWizard) {
-            ev.manaGrantedFp8 = cfg.manaPerPulse << 8;
-            state.ownerWizardManaFp8 += ev.manaGrantedFp8;
-            const std::int32_t spriteFp8 =
-                std::max<std::int32_t>(0, state.ownerManaSpriteChargeTotal) << 8;
-            const std::int32_t totalFp8 = state.ownerWizardManaFp8 + spriteFp8;
-            ev.popAccountManaTotal = totalFp8 / 256; // 0x0050a084: cltd; and 0xff; add; sar 8
+            const std::int64_t grantedFp8 = static_cast<std::int64_t>(cfg.manaPerPulse) * 256;
+            ev.manaGrantedFp8 = clampI32(grantedFp8);
+            state.ownerWizardManaFp8 =
+                clampI32(static_cast<std::int64_t>(state.ownerWizardManaFp8) + ev.manaGrantedFp8);
+            const std::int64_t spriteFp8 =
+                static_cast<std::int64_t>(std::max<std::int32_t>(0, state.ownerManaSpriteChargeTotal)) * 256;
+            const std::int64_t totalFp8 =
+                static_cast<std::int64_t>(state.ownerWizardManaFp8) + spriteFp8;
+            ev.popAccountManaTotal = clampI32(totalFp8 / 256); // 0x0050a084: cltd; and 0xff; add; sar 8
             ev.popTaskAccountCredited = true;
         }
     }
@@ -246,10 +255,13 @@ Pe32StatusTickEvents StepPe32CreatureStatusTick(
 
     // 7. On-Fire / Burning DOT (+0x744 / +0x748 / +0xddf, 0x0050a1d5..0x0050a27f)
     if (state.burnTicks != 0) {
-        --state.burnTicks;
-        --state.heatCounter;
+        if (state.burnTicks > std::numeric_limits<std::int32_t>::min())
+            --state.burnTicks;
+        if (state.heatCounter > std::numeric_limits<std::int32_t>::min())
+            --state.heatCounter;
         if (state.burnSubTimer != 0) {
-            --state.burnSubTimer;
+            if (state.burnSubTimer > std::numeric_limits<std::int32_t>::min())
+                --state.burnSubTimer;
         } else {
             ev.damageEvents.push_back(Pe32DamageEvent{traits.burnDamage, state.burnSourceHandle, 2u});
             if (burnLethal) {
@@ -367,7 +379,8 @@ Pe32StatusTickEvents StepPe32CreatureStatusTick(
     // 15. Ornithopter flight fuel (+0x7cd == 3, +0x108, +0x809, 0x0050a56f..0x0050a780)
     if (state.specialKind == kPe32OrnithopterSpecialKind && state.airborne) {
         ev.triggeredSounds.push_back(kPe32OrnithopterLoopSoundId);
-        --state.ornithopterFuel;
+        if (state.ornithopterFuel > std::numeric_limits<std::int32_t>::min())
+            --state.ornithopterFuel;
         if (state.ornithopterFuel <= 0) {
             state.airborne = false;
             ev.ornithopterForcedLanding = true;

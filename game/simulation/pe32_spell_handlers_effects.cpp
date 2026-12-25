@@ -14,15 +14,15 @@ std::int32_t pe32TornadoVortexOctagonalDistance(Pe32TileCoord3 vortexTile,
                                                 bool wrapToroidal) {
     // Exact 0x00492e3a..0x00492eb0: |dx|, |dy| with toroidal wrap,
     // dist = max(|dx|, |dy|) + abs(|dx| - |dy|) / 2.
-    const std::int32_t dx = std::abs(
-        wrapToroidal ? torusSignedDelta(creatureTile.x, vortexTile.x, mapDims.x)
-                     : (creatureTile.x - vortexTile.x));
-    const std::int32_t dy = std::abs(
-        wrapToroidal ? torusSignedDelta(creatureTile.y, vortexTile.y, mapDims.y)
-                     : (creatureTile.y - vortexTile.y));
-    const std::int32_t major = std::max(dx, dy);
-    const std::int32_t diff = std::abs(dx - dy);
-    return major + (diff / 2);
+    const std::int64_t dx = absI64(
+        wrapToroidal ? static_cast<std::int64_t>(torusSignedDelta(creatureTile.x, vortexTile.x, mapDims.x))
+                     : (static_cast<std::int64_t>(creatureTile.x) - static_cast<std::int64_t>(vortexTile.x)));
+    const std::int64_t dy = absI64(
+        wrapToroidal ? static_cast<std::int64_t>(torusSignedDelta(creatureTile.y, vortexTile.y, mapDims.y))
+                     : (static_cast<std::int64_t>(creatureTile.y) - static_cast<std::int64_t>(vortexTile.y)));
+    const std::int64_t major = std::max(dx, dy);
+    const std::int64_t diff = absI64(dx - dy);
+    return clampI32(major + (diff / 2));
 }
 
 Pe32TornadoAirborneOutcome pe32EvaluateEnterTornadoAirborneState(
@@ -119,9 +119,9 @@ Pe32FallingWorldObjectEffectParams pe32ConvertWorldObjectToFallingEffect3D(
         return out;
 
     const Pe32WorldSubcellPoint sub{
-        source.cell.x * 32 + 16,
-        source.cell.y * 32 + 16,
-        source.cell.z * 16,
+        clampI32(static_cast<std::int64_t>(source.cell.x) * 32 + 16),
+        clampI32(static_cast<std::int64_t>(source.cell.y) * 32 + 16),
+        clampI32(static_cast<std::int64_t>(source.cell.z) * 16),
     };
     out.spawned = true;
     out.destroySourceObject = true;
@@ -142,8 +142,8 @@ Pe32FallingWorldObjectEffectParams pe32ConvertWorldObjectToFallingEffect3D(
 
 std::int32_t pe32AdvanceVerticalSwayPhase(std::int32_t currentPhase) {
     // Exact 0x00493011..0x0049302e: phase = currentPhase + 1; if (phase > 7) phase = 0.
-    const std::int32_t next = currentPhase + 1;
-    return next > 7 ? 0 : next;
+    const std::int64_t next = static_cast<std::int64_t>(currentPhase) + 1;
+    return next > 7 ? 0 : static_cast<std::int32_t>(next);
 }
 
 std::int32_t pe32ComputeVerticalSwayDelta(std::int32_t dz, std::int32_t swayPhase) {
@@ -161,12 +161,15 @@ std::int32_t pe32StepVerticalMultiTileSway(std::int32_t currentPhase,
                                            std::vector<Pe32VerticalSwayChild>& children) {
     const std::int32_t phase = pe32AdvanceVerticalSwayPhase(currentPhase);
     for (auto& child : children) {
-        const std::int32_t dz = child.z - parentZ;
-        const std::int32_t delta = pe32ComputeVerticalSwayDelta(dz, phase);
+        const std::int64_t dz64 = static_cast<std::int64_t>(child.z) - static_cast<std::int64_t>(parentZ);
+        const std::int32_t delta =
+            (dz64 >= 0 && dz64 < static_cast<std::int64_t>(kPe32VerticalSwayAmplitudes.size()))
+                ? pe32ComputeVerticalSwayDelta(static_cast<std::int32_t>(dz64), phase)
+                : 0;
         if (swayAxis == 0)
-            child.subX += delta;
+            child.subX = clampI32(static_cast<std::int64_t>(child.subX) + delta);
         else
-            child.subY += delta;
+            child.subY = clampI32(static_cast<std::int64_t>(child.subY) + delta);
     }
     return phase;
 }

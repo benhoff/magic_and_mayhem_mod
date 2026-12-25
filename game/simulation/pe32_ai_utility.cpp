@@ -274,8 +274,20 @@ double pe32AiNormalizeFactor(std::int32_t value,
                              float center,
                              float spread,
                              bool invert) noexcept {
-    const std::int64_t c = static_cast<std::int64_t>(static_cast<std::int32_t>(center));
-    const std::int64_t s = static_cast<std::int64_t>(static_cast<std::int32_t>(spread));
+    if (!std::isfinite(center) || !std::isfinite(spread))
+        return 0.0;
+    auto truncToI64 = [](float f) noexcept -> std::int64_t {
+        constexpr double kMin = static_cast<double>(std::numeric_limits<std::int32_t>::min());
+        constexpr double kMax = static_cast<double>(std::numeric_limits<std::int32_t>::max());
+        const double d = std::trunc(static_cast<double>(f));
+        if (d <= kMin)
+            return std::numeric_limits<std::int32_t>::min();
+        if (d >= kMax)
+            return std::numeric_limits<std::int32_t>::max();
+        return static_cast<std::int64_t>(d);
+    };
+    const std::int64_t c = truncToI64(center);
+    const std::int64_t s = truncToI64(spread);
     const std::int64_t diff = static_cast<std::int64_t>(value) - c;
     const std::int64_t absDiff = diff < 0 ? -diff : diff;
     const std::int64_t denom = s + absDiff;
@@ -362,7 +374,12 @@ double pe32AiScoreSpellCast(const Pe32AiSpellCastInput& input,
     double acc = input.initialScore;
     pe32AiCombineFactor(kPe32AiSlotScManaRemaining, input.manaFp8 >> 8, w * 0.1, w, acc, table);
     pe32AiCombineFactor(-kPe32AiSlotScManaDelay, input.castRange, w, w, acc, table);
-    pe32AiCombineFactor(-kPe32AiSlotScSpellCost, input.spellManaCost * input.castCount,
+    const std::int64_t totalCost64 =
+        static_cast<std::int64_t>(input.spellManaCost) * static_cast<std::int64_t>(input.castCount);
+    const std::int32_t totalCost = static_cast<std::int32_t>(std::clamp<std::int64_t>(
+        totalCost64, std::numeric_limits<std::int32_t>::min(),
+        std::numeric_limits<std::int32_t>::max()));
+    pe32AiCombineFactor(-kPe32AiSlotScSpellCost, totalCost,
                         w * (1.0 / 6.0), w, acc, table);
     acc = pe32AiBayesPriorTransform(acc, input.spellPriorP);
     if (input.applyJitter) {
@@ -389,12 +406,14 @@ double pe32AiApplyPersonalityBias(double score, std::int32_t preferencePct) noex
 // 4. PE32 Creature/Species Profile Scorer (0x0040F1B0, 0x0044220F, 0x005244F0)
 // ===========================================================================
 std::int32_t pe32AiEffectiveSpeed(const Pe32AiCreatureMetrics& creature) noexcept {
-    std::int32_t speed = creature.maxSpeed;
+    std::int64_t speed = creature.maxSpeed;
     if (creature.hasted)
         speed += speed;
     if (creature.slowed)
         speed /= 2;
-    return speed;
+    return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+        speed, std::numeric_limits<std::int32_t>::min(),
+        std::numeric_limits<std::int32_t>::max()));
 }
 
 std::int32_t pe32AiSpecificHthVs(const Pe32AiCreatureMetrics& attacker,
@@ -402,29 +421,35 @@ std::int32_t pe32AiSpecificHthVs(const Pe32AiCreatureMetrics& attacker,
                                  bool targetIsUndead,
                                  bool targetIronSkin,
                                  const Pe32AiStrengthModifiers& mods) noexcept {
-    std::int32_t base = targetSpecies < attacker.hthRow.size()
+    auto clampI32 = [](std::int64_t v) noexcept -> std::int32_t {
+        return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+            v, std::numeric_limits<std::int32_t>::min(),
+            std::numeric_limits<std::int32_t>::max()));
+    };
+    std::int64_t base = targetSpecies < attacker.hthRow.size()
                             ? attacker.hthRow[targetSpecies]
                             : 0;
     // Exact 0x00524CE0: living attacking undead divides HTH by 3 (truncated toward zero).
     if (targetIsUndead && !attacker.isUndead)
         base /= 3;
     // Exact 0x0040E2E6..0x0040E36C: Giant %, Bloodlust x2, Lord/King %, Excalibur bonus.
-    std::int32_t val = base + (attacker.giantPct * base) / 100;
+    std::int64_t val = base + (static_cast<std::int64_t>(attacker.giantPct) * base) / 100;
     if (attacker.bloodlust)
         val += val;
+    val = clampI32(val);
     if (attacker.rank == 1)
-        val += (mods.lordBonusPct * val) / 100;
+        val += (static_cast<std::int64_t>(mods.lordBonusPct) * val) / 100;
     else if (attacker.rank == 2)
-        val += (mods.kingBonusPct * val) / 100;
+        val += (static_cast<std::int64_t>(mods.kingBonusPct) * val) / 100;
     if (attacker.hasExcalibur)
         val += mods.excaliburBonus;
+    val = clampI32(val);
     // Exact 0x0040B5FA..0x0040B61E: target IronSkin scales by (100 - ironSkinPct) / 100.
     if (targetIronSkin) {
-        const std::int32_t keep = std::max<std::int32_t>(0, 100 - mods.ironSkinPct);
-        val = static_cast<std::int32_t>(
-            (static_cast<std::int64_t>(val) * static_cast<std::int64_t>(keep)) / 100);
+        const std::int64_t keep = std::max<std::int64_t>(0, 100 - static_cast<std::int64_t>(mods.ironSkinPct));
+        val = (val * keep) / 100;
     }
-    return val;
+    return clampI32(val);
 }
 
 std::int32_t pe32AiSpecificLrcVs(const Pe32AiCreatureMetrics& attacker,
@@ -432,7 +457,12 @@ std::int32_t pe32AiSpecificLrcVs(const Pe32AiCreatureMetrics& attacker,
                                  bool targetIsUndead,
                                  bool targetIronSkin,
                                  const Pe32AiStrengthModifiers& mods) noexcept {
-    std::int32_t base = 0;
+    auto clampI32 = [](std::int64_t v) noexcept -> std::int32_t {
+        return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+            v, std::numeric_limits<std::int32_t>::min(),
+            std::numeric_limits<std::int32_t>::max()));
+    };
+    std::int64_t base = 0;
     // Exact 0x00524D80..0x00524DDF: Hell Hound (8) and Champ of Law (20) return 10.
     if (attacker.species == kPe32AiSpeciesHellHound ||
         attacker.species == kPe32AiSpeciesChampOfLaw) {
@@ -445,20 +475,20 @@ std::int32_t pe32AiSpecificLrcVs(const Pe32AiCreatureMetrics& attacker,
             base /= 3;
     }
     // Exact 0x0040E477..0x0040E4D0: Lord/King %, Scythian Bow bonus.
-    std::int32_t val = base;
+    std::int64_t val = base;
     if (attacker.rank == 1)
-        val += (mods.lordBonusPct * val) / 100;
+        val += (static_cast<std::int64_t>(mods.lordBonusPct) * val) / 100;
     else if (attacker.rank == 2)
-        val += (mods.kingBonusPct * val) / 100;
+        val += (static_cast<std::int64_t>(mods.kingBonusPct) * val) / 100;
     if (attacker.hasScythianBow)
         val += mods.scythianBowBonus;
+    val = clampI32(val);
     // Exact 0x0040B681..0x0040B6A5: target IronSkin scales by (100 - ironSkinPct) / 100.
     if (targetIronSkin) {
-        const std::int32_t keep = std::max<std::int32_t>(0, 100 - mods.ironSkinPct);
-        val = static_cast<std::int32_t>(
-            (static_cast<std::int64_t>(val) * static_cast<std::int64_t>(keep)) / 100);
+        const std::int64_t keep = std::max<std::int64_t>(0, 100 - static_cast<std::int64_t>(mods.ironSkinPct));
+        val = (val * keep) / 100;
     }
-    return val;
+    return clampI32(val);
 }
 
 std::int32_t pe32AiGeneralHthStrength(const Pe32AiCreatureMetrics& creature,
@@ -472,10 +502,12 @@ std::int32_t pe32AiGeneralHthStrength(const Pe32AiCreatureMetrics& creature,
     }
     // Exact 0x0052461B..0x0052463C: (sum / 28) * health.
     const std::int64_t avg = sum / 28;
-    std::int32_t strength = static_cast<std::int32_t>(avg * static_cast<std::int64_t>(creature.health));
+    std::int64_t strength = avg * static_cast<std::int64_t>(creature.health);
     if (applyStunHalf && creature.stunnedOrBlocked)
         strength /= 2;
-    return strength;
+    return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+        strength, std::numeric_limits<std::int32_t>::min(),
+        std::numeric_limits<std::int32_t>::max()));
 }
 
 std::int32_t pe32AiGeneralLrcStrength(const Pe32AiCreatureMetrics& creature,
@@ -489,10 +521,12 @@ std::int32_t pe32AiGeneralLrcStrength(const Pe32AiCreatureMetrics& creature,
     }
     // Exact 0x00524736..0x00524757: (sum / 28) * health.
     const std::int64_t avg = sum / 28;
-    std::int32_t strength = static_cast<std::int32_t>(avg * static_cast<std::int64_t>(creature.health));
+    std::int64_t strength = avg * static_cast<std::int64_t>(creature.health);
     if (applyStunHalf && creature.stunnedOrBlocked)
         strength /= 2;
-    return strength;
+    return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+        strength, std::numeric_limits<std::int32_t>::min(),
+        std::numeric_limits<std::int32_t>::max()));
 }
 
 namespace {
