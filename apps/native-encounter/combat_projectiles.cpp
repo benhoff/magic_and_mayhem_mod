@@ -148,7 +148,12 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
           ? unsigned(std::clamp(c.native.wizards->spells[spell].speed, 4, 64))
           : (spell == 94u ? 16u : 28u);
   unsigned rangeTiles = unsigned(game::pe32DefaultCreatureProjectileRangeTiles(spell));
-  if (a.rangedDistance > 0 && spell != 73u) {
+  if (originalRules && c.native.wizards && spell < c.native.wizards->spells.size() &&
+      c.native.wizards->spells[spell].range > 0) {
+    // Exact Chaos.exe 0x00488b19..0x00488b3d: in-flight projectile range cutoff
+    // uses SPELL[spellId].Range * 32 + 32 (not the shooter's FireRange).
+    rangeTiles = unsigned(c.native.wizards->spells[spell].range);
+  } else if (a.rangedDistance > 0 && spell != 73u) {
     rangeTiles = unsigned(a.rangedDistance);
   } else if (c.native.wizards && spell < c.native.wizards->spells.size() &&
              c.native.wizards->spells[spell].range > 0) {

@@ -300,6 +300,13 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
     input[8] = 73u; // Reuse recovered type3 projectile creature-collision kernel.
     input[9] = unsigned(std::clamp(sp.speed > 0 ? sp.speed : 24, 4, 64));
     initializeType3Projectile(c, input, e.placement, e.movement.movement);
+    if (s.economy.originalRules && spell == 71u) {
+      // Exact Chaos.exe 0x00488b19..0x00488b51: SPELL_71 Fireball is EffectType 2
+      // (not range-exempt ET 3 Magic Sphere) and expires at SPELL[71].Range*32+32.
+      e.placement.type = 2u;
+      if (sp.range > 0)
+        e.placement.parameters[20] = unsigned(sp.range) * 32u;
+    }
     e.extended = std::move(ex);
     applySpellAlignmentBalance(s, source, spell);
     return;

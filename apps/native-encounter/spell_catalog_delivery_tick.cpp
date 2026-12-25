@@ -421,11 +421,14 @@ void activateSpecialSummonDelivery(cs::Continuation &c, const Profile &profile,
 
 void resolveSuperFireballImpactCell(const cs::Continuation &c,
                                     const Profile &profile,
+                                    const cs::NativeWizardState &s,
+                                    const cs::NativeWizardEffect &e,
                                     cs::NativeExtendedEffect &ex) {
   // Exact Chaos.exe 0x0048b306 -> 0x0049f5c0 impact voxel: EffectType 2
-  // (EXPLODINGMISSILE) steps along the 3D ray from caster muzzle to target
-  // aim center and detonates at Effect+0x1f6/+0x1fa/+0x1fe (the last map
-  // cell occupied by the missile before entering the target's 3D footprint).
+  // (EXPLODINGMISSILE) steps along the fixed launch-tick 3D ray from caster
+  // muzzle to launch target aim and detonates at Effect+0x1f6/+0x1fa/+0x1fe
+  // (the last map cell occupied by the missile before entering the target's
+  // live 3D footprint).
   const auto dims = c.world.dimensions;
   const auto &tgt = c.world.creatures.at(ex.target);
   const std::int32_t wSub = dims.x * 32;
@@ -437,10 +440,30 @@ void resolveSuperFireballImpactCell(const cs::Continuation &c,
     std::int32_t rem = v % span;
     return rem < 0 ? rem + span : rem;
   };
+  const bool useFixedLaunchRay =
+      s.economy.originalRules && e.spell == 89u && e.placement.active &&
+      (e.placement.parameters[0] != e.placement.parameters[3] ||
+       e.placement.parameters[1] != e.placement.parameters[4] ||
+       e.placement.parameters[2] != e.placement.parameters[5]);
   std::int32_t sx = ex.origin.x * 32 + 16;
   std::int32_t sy = ex.origin.y * 32 + 16;
   std::int32_t sz = ex.origin.z * 16 + 32;
-  if (ex.source < c.world.creatures.size()) {
+  std::int32_t tx = wrapSub(tgt.finePosition.x + tgt.aimXY, wSub);
+  std::int32_t ty = wrapSub(tgt.finePosition.y + tgt.aimXY, hSub);
+  std::int32_t tz = std::clamp<std::int32_t>(
+      tgt.finePosition.z + tgt.aimZ, 0, std::max<std::int32_t>(0, dSub - 1));
+  if (useFixedLaunchRay) {
+    sx = wrapSub(static_cast<std::int32_t>(e.placement.parameters[0]), wSub);
+    sy = wrapSub(static_cast<std::int32_t>(e.placement.parameters[1]), hSub);
+    sz = std::clamp<std::int32_t>(
+        static_cast<std::int32_t>(e.placement.parameters[2]), 0,
+        std::max<std::int32_t>(0, dSub - 1));
+    tx = wrapSub(static_cast<std::int32_t>(e.placement.parameters[3]), wSub);
+    ty = wrapSub(static_cast<std::int32_t>(e.placement.parameters[4]), hSub);
+    tz = std::clamp<std::int32_t>(
+        static_cast<std::int32_t>(e.placement.parameters[5]), 0,
+        std::max<std::int32_t>(0, dSub - 1));
+  } else if (ex.source < c.world.creatures.size()) {
     const auto &src = c.world.creatures.at(ex.source);
     const unsigned dir = ex.source < c.actions.motion.size()
                              ? (c.actions.motion[ex.source].direction & 7u)
@@ -454,10 +477,6 @@ void resolveSuperFireballImpactCell(const cs::Continuation &c,
     sz = std::clamp<std::int32_t>(src.finePosition.z + src.aimZ + off.z, 0,
                                   std::max<std::int32_t>(0, dSub - 1));
   }
-  const std::int32_t tx = wrapSub(tgt.finePosition.x + tgt.aimXY, wSub);
-  const std::int32_t ty = wrapSub(tgt.finePosition.y + tgt.aimXY, hSub);
-  const std::int32_t tz = std::clamp<std::int32_t>(
-      tgt.finePosition.z + tgt.aimZ, 0, std::max<std::int32_t>(0, dSub - 1));
   const auto footprint =
       reconstruction::initializeCreatureFootprint(tgt.height, tgt.width == 2);
   const std::int32_t boundXY = std::min<std::int32_t>(64, int(tgt.width) * 32);
@@ -777,7 +796,7 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
       ex.target < c.world.creatures.size() &&
       (living(c.world.creatures.at(ex.target)) ||
        (spell == 89u && c.world.creatures.at(ex.target).ai.active))) {
-    resolveSuperFireballImpactCell(c, profile, ex);
+    resolveSuperFireballImpactCell(c, profile, s, e, ex);
   }
   if (desc.kind == Pe32SpellHandlerKind::tangleVine && s.economy.originalRules) {
     activateTangleVineDelivery(c, profile, s, desc, slotIdx, e);

@@ -153,48 +153,83 @@ void resolvePe32SkyLightningColumn(const cs::Continuation &c,
   const int ty = targetFy >> 5;
   const int qx = (targetFx >> 2) & 7;
   const int qy = (targetFy >> 2) & 7;
+  const bool origRules =
+      c.native.wizards && c.native.wizards->economy.originalRules;
   int cachedQz = -1;
   for (int fz = maxFz; fz >= 0; --fz) {
     const int tz = fz >> 4;
     const int qz = (fz >> 2) & 3;
+    bool stopAfterCell = false;
+    int hitZ = 0x20;
+    unsigned hitTarget = UINT32_MAX;
     if (fz == targetFz) {
-      ex.aim = {tx, ty, 2};
-      ex.target = UINT32_MAX;
-      return;
+      hitZ = 0x20;
+      hitTarget = UINT32_MAX;
+      stopAfterCell = true;
     }
+    const std::size_t idx =
+        (std::size_t(tz) * std::size_t(dims.y) + std::size_t(ty)) *
+            std::size_t(dims.x) +
+        std::size_t(tx);
     if (qz != cachedQz) {
       cachedQz = qz;
-      const std::size_t idx =
-          (std::size_t(tz) * std::size_t(dims.y) + std::size_t(ty)) *
-              std::size_t(dims.x) +
-          std::size_t(tx);
       if (idx < c.native.cells.size()) {
         const std::uint16_t tid = c.native.cells[idx].kind;
         if (tid != 0u && tid < profile.native.terrain.size()) {
           const auto *mask = reinterpret_cast<const game::Pe32VoxelMask32 *>(
               profile.native.terrain[tid].unknown_00.data());
           if (game::pe32IsTerrainVoxelSolid(*mask, qx, qy, qz)) {
-            ex.aim = {tx, ty, tz};
-            ex.target = UINT32_MAX;
-            return;
+            hitZ = fz;
+            hitTarget = UINT32_MAX;
+            stopAfterCell = true;
           }
         }
       }
     }
-    for (const auto &cr : c.world.creatures) {
-      if (!living(cr) || cr.ai.slot == ex.source)
-        continue;
-      const int dx = game::pe32TorusSignedDelta(targetFx, cr.finePosition.x, spanFx);
-      const int dy = game::pe32TorusSignedDelta(targetFy, cr.finePosition.y, spanFy);
-      const int dz = fz - cr.finePosition.z;
-      if (std::abs(dx) > 64 || std::abs(dy) > 64 || dz < -16 || dz > 64)
-        continue;
-      const auto hb = game::Pe32CreatureHitbox::init(int(cr.height), cr.width == 2u);
-      if (hb.contains(dx, dy, dz)) {
-        ex.aim = {tx, ty, tz};
-        ex.target = cr.ai.slot;
-        return;
+    if (origRules) {
+      // Exact Chaos.exe 0x0048a3ed..0x0048a512:
+      // ebx==0 checks cell(tx, ty, tz).occupant; ebx==1..26 erroneously offsets
+      // [esi+0x8/0xc/0x10] before Effect::Init (0x0049422e) populates them, so
+      // moving creatures that already released cell(tx, ty, tz) are NOT hit.
+      if (idx < c.native.cells.size()) {
+        const std::uint16_t occ = c.native.cells[idx].occupant;
+        if (occ != 0xffffu && occ > 0u) {
+          const unsigned slot = unsigned(occ - 1u);
+          if (slot != ex.source && slot < c.world.creatures.size()) {
+            const auto &cr = c.world.creatures[slot];
+            const int dx = game::pe32TorusSignedDelta(targetFx, cr.finePosition.x, spanFx);
+            const int dy = game::pe32TorusSignedDelta(targetFy, cr.finePosition.y, spanFy);
+            const int dz = fz - cr.finePosition.z;
+            const auto hb = game::Pe32CreatureHitbox::init(int(cr.height), cr.width == 2u);
+            if (hb.contains(dx, dy, dz)) {
+              ex.aim = {tx, ty, tz};
+              ex.target = cr.ai.slot;
+              return;
+            }
+          }
+        }
       }
+    } else {
+      for (const auto &cr : c.world.creatures) {
+        if (!living(cr) || cr.ai.slot == ex.source)
+          continue;
+        const int dx = game::pe32TorusSignedDelta(targetFx, cr.finePosition.x, spanFx);
+        const int dy = game::pe32TorusSignedDelta(targetFy, cr.finePosition.y, spanFy);
+        const int dz = fz - cr.finePosition.z;
+        if (std::abs(dx) > 64 || std::abs(dy) > 64 || dz < -16 || dz > 64)
+          continue;
+        const auto hb = game::Pe32CreatureHitbox::init(int(cr.height), cr.width == 2u);
+        if (hb.contains(dx, dy, dz)) {
+          ex.aim = {tx, ty, tz};
+          ex.target = cr.ai.slot;
+          return;
+        }
+      }
+    }
+    if (stopAfterCell) {
+      ex.aim = {tx, ty, hitZ >> 4};
+      ex.target = hitTarget;
+      return;
     }
   }
 }
@@ -278,8 +313,8 @@ void refineStraightCastTravelAndCollision(const cs::Continuation &c,
                                           const Profile &profile,
                                           cs::NativeWizardEffect &e,
                                           bool useOriginCell,
-                                          std::array<int, 3> startFine,
-                                          std::array<int, 3> endFine,
+                                          std::array<int, 3> &startFine,
+                                          std::array<int, 3> &endFine,
                                           int speed, double distFine,
                                           unsigned &travelTicks) {
   auto &ex = *e.extended;
@@ -308,8 +343,9 @@ void refineStraightCastTravelAndCollision(const cs::Continuation &c,
                            int(c.world.creatures.at(ex.source).height) * 8 + 8,
                        0, maxFz)
           : startFine[2];
-  if (e.spell == 89u && !useOriginCell && ex.source < c.world.creatures.size()) {
-    // Exact Chaos.exe 0x0057b915..0x0057b99e (ET 2 EXPLODINGMISSILE launch origin):
+  if ((e.spell == 86u || e.spell == 89u) && !useOriginCell &&
+      ex.source < c.world.creatures.size()) {
+    // Exact Chaos.exe 0x0057b915..0x0057b99e (ET 2/7 launch origin):
     // finePosition + aim + CreatureDef.muzzleOffsets[facing].
     const auto &src = c.world.creatures.at(ex.source);
     const unsigned dir = ex.source < c.actions.motion.size()
@@ -341,6 +377,13 @@ void refineStraightCastTravelAndCollision(const cs::Continuation &c,
     tx = wrapCoord(tgt.finePosition.x + aimXY, spanFx);
     ty = wrapCoord(tgt.finePosition.y + aimXY, spanFy);
     tz = std::clamp(tgt.finePosition.z + aimZ, 0, maxFz);
+  }
+  if (e.spell == 89u) {
+    // Preserve exact launch-tick ET 2 muzzle origin and target aim in
+    // e.placement.parameters[0..5] so arrival impact tracing follows the fixed
+    // launch ray rather than homing onto a moving target's later position.
+    startFine = {rx, ry, rz};
+    endFine = {tx, ty, tz};
   }
   const std::size_t terrainCount = profile.native.terrain.size();
   std::int32_t dummy = 0;
@@ -447,7 +490,7 @@ void refineStraightCastTravelAndCollision(const cs::Continuation &c,
       }
       ex.target = hitSlot;
       ex.aim = c.world.creatures[hitSlot].ai.position;
-      if (e.spell == 46u || e.spell == 54u) {
+      if (e.spell == 46u || e.spell == 54u || e.spell == 86u) {
         travelTicks = unsigned(std::clamp(
             int((st + unsigned(speed) - 1u) / unsigned(speed)), 1, 20));
       } else {
@@ -846,7 +889,7 @@ void adjustSpellSpecificTravelTicks(const cs::Continuation &c,
   } else if (e.spell == 75u) {
     // Exact Chaos.exe SPELL_75 Tornado THROWCAST ballistic arc arrival (+1 tick).
     travelTicks = std::min(20u, travelTicks + 1u);
-  } else if ((e.spell == 86u || (e.spell == 89u && !s.economy.originalRules)) &&
+  } else if ((e.spell == 86u || e.spell == 89u) && !s.economy.originalRules &&
              travelTicks > 2u && ex.target < c.world.creatures.size()) {
     // Exact Chaos.exe LOF_STRAIGHTCAST target-body hit timing: 1x1 hits 1 tick early,
     // 2x2 footprint (e.g. Dragon) enters the closer edge 1 additional tick earlier.
@@ -933,7 +976,8 @@ bool initCastDeliveryFlight(const cs::Continuation &c,
                                   : std::lround(distFine / double(speed))),
                           2, 20));
   if (deliveryType == 7u &&
-      (e.spell == 44u || e.spell == 46u || e.spell == 54u || e.spell == 89u) &&
+      (e.spell == 44u || e.spell == 46u || e.spell == 54u || e.spell == 86u ||
+       e.spell == 89u) &&
       s.economy.originalRules) {
     refineStraightCastTravelAndCollision(c, profile, e, useOriginCell, startFine, endFine,
                                          speed, distFine, travelTicks);

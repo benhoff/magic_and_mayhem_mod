@@ -347,21 +347,6 @@ bool areOwnersAllied(const cs::Continuation &c, int ownerA, int ownerB) {
           c.world.relation[unsigned(ownerA)][unsigned(ownerB)] != 0);
 }
 
-bool isAllowedActorTargetMask(unsigned mask) {
-  switch (mask) {
-  case 0xc2u: case 0x04u: case 0x48u: case 0x4cu: case 0x0cu:
-  case 0xceu: case 0x4eu: case 0x0eu: case 0x4du: case 0x0du:
-  case 0x4au: case 0xcau: case 0x05u: case 0x49u: case 0xcbu:
-  case 0x4bu: case 0xcfu: case 0x4fu: case 0x0fu: case 0x6cu:
-  case 0x2cu:
-  case 0x01u: case 0x41u: case 0xc1u: case 0x20u: case 0x60u:
-  case 0xe0u: case 0xecu:
-    return true;
-  default:
-    return false;
-  }
-}
-
 } // namespace
 
 bool WizardFrame::checkImmediateCastAdmissibility(unsigned actor, unsigned spell,
@@ -387,28 +372,11 @@ bool WizardFrame::checkImmediateCastAdmissibility(unsigned actor, unsigned spell
       return false;
   }
 
-  // Actor-target AllowedTargets bitmask gate (0x0057ccc6..0x0057cde6):
-  // Ground-target flags_b0 & 8 (0x20/0x2c) and LOFType 1 ray-checks live in
-  // checkPe32CastAdmissible (0x0057c730) rather than CastSpell (0x0057b710),
-  // matching Chaos.exe where throw-cast spells snap via 0x00493530 on landing.
-  const unsigned rawMask =
-      spell < s.spellMeta.size() ? (s.spellMeta[spell].allowedTargets & 0xffu) : 0u;
-  if (rawMask != 0u && spell != 52u && hasActorTarget) {
-    const auto &targetA = c.world.creatures.at(target);
-    const bool strictOwnerSpell = (spell == 79u || spell == 60u || spell == 54u);
-    const bool allied = strictOwnerSpell
-                            ? (targetA.ai.owner == casterA.ai.owner)
-                            : areOwnersAllied(c, casterA.ai.owner, targetA.ai.owner);
-    unsigned mask = rawMask;
-    if (allied) {
-      mask |= 0x40u;
-      if (targetA.ai.owner == casterA.ai.owner &&
-          m::isWizardKind(targetA.ai.kind) && targetA.block7c == 0u)
-        mask |= 0x80u;
-    }
-    if (!isAllowedActorTargetMask(mask))
-      return false;
-  }
+  // Exact Chaos.exe 0x0053919a -> 0x0057b710 (CastSpell):
+  // Target-ownership (60/79/54) and blocked-ally (+0x7c) gates apply here;
+  // AllowedTargets bitmask & flags_b0 & 8 & LOFType 1 ray-checks live in
+  // checkPe32CastAdmissible (0x0057c730), NOT in CastSpell (0x0057b710).
+  (void)hasActorTarget;
   return true;
 }
 
@@ -440,7 +408,16 @@ bool WizardFrame::checkImmediateCastPath(unsigned actor, unsigned spell,
                                          unsigned target, m::Cell aim,
                                          bool isGround, bool isSummon,
                                          bool isThrowArcSpell) const {
-  // Exact Chaos.exe 0x0057c730: Spell 60 (Unsummon) has unlimited cast range.
+  // Exact Chaos.exe 0x0053919a -> 0x0057b710 (CastSpell): human NetClient opcode 4
+  // invokes CastSpell directly without CheckCastAdmissible (0x0057c730), so it does
+  // not perform a 3D sub-tile range check for non-summon non-throw-arc spells;
+  // AI wizards still gate on CheckCastAdmissible (0x0057c730) before casting.
+  const int casterOwner = c.world.creatures.at(actor).ai.owner;
+  const bool humanCaster =
+      casterOwner >= 0 && casterOwner < int(c.world.human.size()) &&
+      c.world.human[unsigned(casterOwner)] != 0;
+  if (s.economy.originalRules && humanCaster && !isSummon && !isThrowArcSpell)
+    return true;
   if (s.economy.originalRules && spell == 60u)
     return true;
   bool rangeOk = false;

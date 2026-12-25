@@ -354,13 +354,15 @@ unsigned stepBallisticPoolProjectile(r::EffectPlacementRecord &cur,
   cur.parameters[5] = std::uint32_t(tzEnd);
 
   unsigned result = 3u;
-  std::int32_t dist = std::int32_t(cur.parameters[21]);
+  // Exact Chaos.exe 0x004891c3 -> 0x004df3a0 (Pe32Ray3D::init at 0x004df4f2):
+  // Effect::StepBallistic passes &effect->dist into Ray3D::init each tick,
+  // resetting dist to 0 per tick rather than accumulating across flight ticks.
+  std::int32_t dist = 0;
   const std::int32_t maxSubRange = std::int32_t(cur.parameters[20]);
   if (x != txEnd || y != tyEnd || z != tzEnd) {
-    std::int32_t dummy = 0;
     auto ray = game::Pe32Ray3D::init(
         x, y, z, txEnd, tyEnd, tzEnd,
-        std::int32_t(width), std::int32_t(height), 32, &dummy);
+        std::int32_t(width), std::int32_t(height), 32, &dist);
     constexpr unsigned kMaxSegmentSteps = 256u;
     for (unsigned stepIdx = 0; stepIdx < kMaxSegmentSteps; ++stepIdx) {
       next.movement.motion.previousUnits = cur.units;

@@ -245,6 +245,18 @@ aiWizardFoodCheck:
 void Combat::advanceWorldObjects() {
   if (c.native.worldObjects.empty())
     return;
+  // Advance transient dissipating WorldObjects (e.g. Chaos.exe 0x004685dc
+  // Mana Sprite ANI_37 in-place 7-tick dissipation spawned on chest open).
+  for (auto &obj : c.native.worldObjects) {
+    if (!obj.active || obj.owner != 2 ||
+        obj.category == cs::NativeWorldObjectKind::chest) {
+      continue;
+    }
+    if (obj.health > 0u)
+      --obj.health;
+    if (obj.health == 0u)
+      obj.active = false;
+  }
   for (int maxDist : {0, 1}) {
     for (auto &a : c.world.creatures) {
       if (!a.ai.active || !a.ai.health)
@@ -254,8 +266,10 @@ void Combat::advanceWorldObjects() {
       if (!mask)
         continue;
       const bool isWizard = m::isWizardKind(a.ai.kind) || a.ai.type == 0u;
-      for (auto &obj : c.native.worldObjects) {
-        if (!obj.active)
+      const std::size_t initialWorldObjCount = c.native.worldObjects.size();
+      for (std::size_t objIdx = 0u; objIdx < initialWorldObjCount; ++objIdx) {
+        auto &obj = c.native.worldObjects[objIdx];
+        if (!obj.active || obj.owner == 2)
           continue;
         if (obj.category == cs::NativeWorldObjectKind::destructible)
           continue;
@@ -283,9 +297,11 @@ void Combat::advanceWorldObjects() {
           if (!allowedFood && !allowedManaSprite && !allowedPoP)
             continue;
         }
-        // Exact Chaos.exe 0x0051a8f0..0x0051a962: passive world-object pickup checks
-        // the creature's exact cell/footprint (dxy == 0 && dz == 0). Impassable chests
-        // retain adjacent (maxDist == 1) interaction.
+        // Exact Chaos.exe 0x0051a8f0..0x0051a962 (Creature::TriggerTileWorldObject):
+        // Passive world-object pickup (including chests via 0x00468470 -> 0x004681f0)
+        // strictly checks the creature's own footprint cells (dist3 == 0).
+        const bool origRules =
+            c.native.wizards && c.native.wizards->economy.originalRules;
         const int footprintSpan = std::max(1, int(a.width));
         const int dx = obj.position.x < a.ai.position.x
                            ? (a.ai.position.x - obj.position.x)
@@ -300,7 +316,7 @@ void Combat::advanceWorldObjects() {
         const int dxy = std::max(dx, dy);
         const int dz = std::abs(a.ai.position.z - obj.position.z);
         const int dist3 = std::max(dxy, dz);
-        if (isChestObj) {
+        if (isChestObj && !origRules) {
           if (dist3 != maxDist)
             continue;
         } else {
@@ -419,6 +435,32 @@ void Combat::advanceWorldObjects() {
                   payloadSpec ? std::max(1u, payloadSpec->initialCharges) : 1u;
               (void)deliverItemToWizard(*recipient, payloadId, 0u, 0u,
                                         payloadCharges, /*spawnVisual=*/true);
+              if (origRules) {
+                // Exact Chaos.exe 0x00468428..0x00468466:
+                // Chest OBJECT_50 stays active with emptied payload (+0x6a = -1 -> owner=2).
+                // For Mana Sprite (19), 0x0046842d allocates a transient WorldObject at the
+                // creature's cell and 0x004685dc plays 7-tick ANI_37 dissipation before despawn.
+                const auto spawnPos = a.ai.position;
+                unlinkActionObject(c, obj.position,
+                                   obj.objectType ? obj.objectType : 62u);
+                obj.magnitude = 0u;
+                obj.owner = 2;
+                if (c.native.wizards)
+                  ++c.native.wizards->strategic.itemsCollected;
+                count(5);
+                if (payloadId == 19u && c.native.worldObjects.size() < 128u) {
+                  cs::NativeWorldObject dissipating{};
+                  dissipating.active = true;
+                  dissipating.category = cs::NativeWorldObjectKind::manaArtifact;
+                  dissipating.objectType = 19u;
+                  dissipating.position = spawnPos;
+                  dissipating.owner = 2;
+                  dissipating.health = 7u;
+                  dissipating.maximumHealth = 7u;
+                  addWorldObject(c, dissipating);
+                }
+                continue;
+              }
             } else if (obj.magnitude > 0u || obj.spellGrant > 0u) {
               grantOwnerMana(recipient->ai.owner, obj.magnitude, obj.spellGrant);
               if (obj.magnitude > 0u && recipient->ai.health < recipient->ai.maximumHealth)

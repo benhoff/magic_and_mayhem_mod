@@ -439,8 +439,6 @@ class NativeContext {
           s.objects.push_back({o.position,o.objectType<=6?o.objectType:0u});
         else if(o.category==NativeWorldObjectKind::manaArtifact)
           s.objects.push_back({o.position,19u});
-        else if(o.category==NativeWorldObjectKind::talisman||o.category==NativeWorldObjectKind::chest)
-          s.objects.push_back({o.position,61u});
       }
     }
     if(c_.native.wizards){

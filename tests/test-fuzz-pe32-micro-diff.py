@@ -62,11 +62,22 @@ def main() -> int:
     # 2. Motif cases cover all arenas (including multi-realm Medieval, Greek, bridge, artifact & AI duel arenas).
     assert mod.SUMMON_SPELLS == tuple(range(1, 24)), f"expected all 23 playable summons, got {mod.SUMMON_SPELLS}"
     motifs = mod.generate_motif_cases()
-    assert len(motifs) >= 36
+    assert len(motifs) >= 49
     gap_motifs = [m for m in motifs if m.name.startswith("motif_gap_")]
     assert len(gap_motifs) == 8, f"expected 8 spell/projectile gap motifs, got {len(gap_motifs)}"
+    dpa_motifs = [m for m in motifs if m.name.startswith("motif_dpa_")]
+    assert len(dpa_motifs) == 13, f"expected 13 diff-pickup-ally motifs, got {len(dpa_motifs)}"
+    dpa_diffs = {m.difficulty for m in dpa_motifs}
+    assert dpa_diffs == {0, 1, 2, 3}, f"expected difficulties {{0,1,2,3}} in dpa motifs, got {dpa_diffs}"
     seen_arenas = {m.arena for m in motifs}
     assert seen_arenas == set(mod.ARENAS.keys()), f"missing arena coverage: {seen_arenas}"
+    for req_arena in (
+        "celtic1_difficulty_gated_skirmish",
+        "celtic1_ally_ff_unlocked",
+        "medieval1_ally_ff_key_locked",
+        "medieval3_chest_pickup",
+    ):
+        assert req_arena in mod.ARENAS, f"missing diff-pickup-ally arena {req_arena}"
     ai_duel_arenas = {k for k, a in mod.ARENAS.items() if a.ai_duel}
     assert ai_duel_arenas == {
         "celtic1_enemy_wizard_duel",
@@ -77,9 +88,21 @@ def main() -> int:
     assert realms == {"Celtic", "Greek", "Medieval"}, f"expected all 3 realms, got {realms}"
     assert any(any(c.startswith("use_item ") for c in m.commands) for m in motifs), "expected use_item motif"
     for m in motifs:
+        assert 0 <= m.difficulty <= 3
         check_command_syntax(m.commands)
         script = m.command_script()
         assert "reseed 1 " in script
+
+    # 2d. Verify random case generation works across difficulty/pickup/friendly-fire arenas.
+    for diff_tier, arena_name in (
+        (0, "celtic1_difficulty_gated_skirmish"),
+        (2, "celtic1_ally_ff_unlocked"),
+        (3, "medieval1_ally_ff_key_locked"),
+        (1, "medieval3_chest_pickup"),
+    ):
+        rc = mod.generate_random_case(77 + diff_tier, arena_name=arena_name, ticks=90, num_commands=8)
+        assert rc.arena == arena_name
+        check_command_syntax(rc.commands)
 
     # 2a. Verify summarize_ai_duel_wizards detects casts, summons, movement, and spam/lockout.
     mock_trace = {

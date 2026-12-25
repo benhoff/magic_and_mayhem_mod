@@ -731,21 +731,47 @@ void executeDirectLightning(cs::Continuation &c, const Profile &profile,
                  : 1u);
   if (roll < fireThreshold)
     ex.hopsRemaining = 0u;
-  if (!isWaterTile && roll >= fireThreshold &&
-      ex.target < c.world.creatures.size()) {
-    auto &victim = c.world.creatures.at(ex.target);
-    if (victim.ai.active && !isTargetMagicImmune(c, victim.ai.slot) &&
-        victim.protection8c9 == 0u) {
-      const unsigned burnTime =
-          victim.ai.type < profile.native.types.size()
-              ? profile.native.types[victim.ai.type].burnTime
-              : 0u;
-      if (burnTime > 0u) {
-        auto &maint = c.maintenance.at(victim.ai.slot);
-        maint.status744 = std::max(maint.status744, burnTime);
-        maint.status748 =
-            unsigned(std::max<std::int32_t>(1, profile.pe32StatusTick.spell58FireData1));
-        maint.status74c = ex.owner;
+  if (!isWaterTile && roll >= fireThreshold) {
+    unsigned igniteSlot = UINT32_MAX;
+    if (s.economy.originalRules) {
+      // Exact Chaos.exe 0x0048dd5a -> 0x00494ab0 -> 0x00495236..0x004952b0:
+      // ET 21 morphs into ET 14 Fire on ground cell `to`, and ET 14 init calls
+      // Creature::SetOnFire (0x0050d9f0) strictly on the occupant of (to.x, to.y, to.z + 1)
+      // (so stationary dying creatures ignite while mid-motion creatures that already
+      // released `to` do not).
+      const int checkZ = to.z + 1;
+      if (to.x >= 0 && to.x < dims.x && to.y >= 0 && to.y < dims.y &&
+          checkZ >= 0 && checkZ < dims.z) {
+        const std::size_t occIdx =
+            (std::size_t(checkZ) * unsigned(dims.y) + unsigned(to.y)) *
+                unsigned(dims.x) +
+            unsigned(to.x);
+        if (occIdx < c.native.cells.size()) {
+          const std::uint16_t occ = c.native.cells[occIdx].occupant;
+          if (occ != 0xffffu && unsigned(occ - 1u) < c.world.creatures.size())
+            igniteSlot = unsigned(occ - 1u);
+        }
+      }
+    } else if (ex.target < c.world.creatures.size()) {
+      igniteSlot = ex.target;
+    }
+    if (igniteSlot < c.world.creatures.size()) {
+      auto &victim = c.world.creatures.at(igniteSlot);
+      if (victim.ai.active &&
+          (s.economy.originalRules || living(victim)) &&
+          !isTargetMagicImmune(c, victim.ai.slot) &&
+          victim.protection8c9 == 0u) {
+        const unsigned burnTime =
+            victim.ai.type < profile.native.types.size()
+                ? profile.native.types[victim.ai.type].burnTime
+                : 0u;
+        if (burnTime > 0u) {
+          auto &maint = c.maintenance.at(victim.ai.slot);
+          maint.status744 = std::max(maint.status744, burnTime);
+          maint.status748 =
+              unsigned(std::max<std::int32_t>(1, profile.pe32StatusTick.spell58FireData1));
+          maint.status74c = ex.owner;
+        }
       }
     }
   }

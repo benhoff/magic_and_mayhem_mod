@@ -5295,8 +5295,10 @@ void testWave1GuardGaps512bArtifactsSpawnsParity(const std::filesystem::path &in
             "GAP-512B-17 (0x0046824d): wizard must unlock chest and return without opening on same tick");
     live.step();
     const auto &afterOpen = live.continuation();
-    require(!afterOpen.native.worldObjects[0].active,
-            "GAP-512B-17 (0x00468404): unlocked chest must open on next tick");
+    require(afterOpen.native.worldObjects[0].active &&
+                afterOpen.native.worldObjects[0].owner == 2 &&
+                afterOpen.native.worldObjects[0].magnitude == 0u,
+            "GAP-512B-17 (0x00468404/0x00468463): unlocked authored chest must open and stay active with emptied payload on next tick");
     bool gotGauntlet = false;
     for (const auto &sl : afterOpen.world.creatures[0].inventory) {
       if (sl.available && sl.kind == 7u)
@@ -5533,8 +5535,10 @@ void testBatchDSpellsArtifactsTerrainParity(const std::filesystem::path &install
             "GAP-512B-17: Wizard unlock tick must unlock chest (+0x6e=-1) without opening yet");
     live.step();
     const auto &afterOpen = live.continuation();
-    require(!afterOpen.native.worldObjects[0].active,
-            "GAP-512B-17: Unlocked chest must open on subsequent tick");
+    require(afterOpen.native.worldObjects[0].active &&
+                afterOpen.native.worldObjects[0].owner == 2 &&
+                afterOpen.native.worldObjects[0].magnitude == 0u,
+            "GAP-512B-17: Unlocked authored chest must open and stay active with emptied payload on subsequent tick");
     bool receivedCloak8 = false;
     for (const auto &sl : afterOpen.world.creatures[0].inventory) {
       if (sl.available && sl.kind == 8u && sl.count > 0u)
@@ -8312,6 +8316,235 @@ void testFuzzPhase1And2Pe32Parity(const std::filesystem::path &install) {
   }
 }
 
+void testDiffPickupAllyPe32Parity(const std::filesystem::path &install) {
+  // 1. CastSpell (0x0057b710) friendly-fire admission + SPELL_71 Fireball ET 2
+  //    max-range expiration (0x00488b19..0x00488b51) under originalRules.
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 0}, {1u, 1}}, {71u, 86u, 89u, 72u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 6101);
+    unsigned allySlot = 2u;
+    int allyStartHp = 0;
+    live.mutate([&](cs::Continuation &c) {
+      const auto dims = c.world.dimensions;
+      const auto wp = c.world.creatures[0].ai.position;
+      const int floorZ = std::max(0, wp.z - 1);
+      const std::uint16_t floorKind =
+          c.native.cells[(std::size_t(floorZ) * std::size_t(dims.y) + std::size_t(wp.y)) *
+                             std::size_t(dims.x) +
+                         std::size_t(wp.x)]
+              .kind;
+      // Configure SPELL_71 range=4 (cutoff 4*32+32=160 fine units = 5 tiles), carve a flat
+      // clear corridor x=4..14 at y=wp.y, place Cornelius at x=4 and friendly Redcap at x=14.
+      c.native.wizards->spells.at(71).range = 4;
+      for (int cx = 3; cx <= 15 && cx < dims.x; ++cx) {
+        const std::size_t fIdx =
+            (std::size_t(floorZ) * std::size_t(dims.y) + std::size_t(wp.y)) *
+                std::size_t(dims.x) +
+            std::size_t(cx);
+        c.native.cells[fIdx].kind = floorKind;
+        c.native.cells[fIdx].flags |= 0x4000u;
+        for (int dz = 0; dz < 4 && wp.z + dz < dims.z; ++dz) {
+          const std::size_t idx =
+              (std::size_t(wp.z + dz) * std::size_t(dims.y) + std::size_t(wp.y)) *
+                  std::size_t(dims.x) +
+              std::size_t(cx);
+          c.native.cells[idx].kind = 0u;
+          c.native.cells[idx].flags &= ~0x4000u;
+        }
+      }
+      // Disable enemy wizard (slot 1) & enemy guard (slot 3) so only Fireball could damage allySlot.
+      cs::NativeCreatureGeometry geom(c, prof.native);
+      for (unsigned es : {1u, 3u}) {
+        geom.reserve(c.world.creatures[es], c.world.creatures[es].ai.position, false);
+        c.world.creatures[es].ai.active = false;
+        c.world.creatures[es].ai.health = 0u;
+      }
+      placeActorAt(c, prof, 0u, {4, wp.y, wp.z});
+      placeActorAt(c, prof, allySlot, {14, wp.y, wp.z});
+      allyStartHp = int(c.world.creatures[allySlot].ai.health);
+    });
+    ensureWizardReady(live, 0);
+    // Under originalRules, CastSpell accepts hostile cast on ally even beyond SPELL[71].Range,
+    // deducts mana, launches ET 2 Fireball, and ET 2 terminates at Range*32+32 before hitting.
+    const unsigned manaBefore = live.continuation().native.wizards->admission.resource[0];
+    live.command(makeActorCast(live, 0u, 71u, allySlot));
+    bool sawEt2Fireball = false;
+    for (int t = 0; t < 25; ++t) {
+      live.step();
+      for (const auto &ef : live.continuation().native.wizards->effects) {
+        if (ef.active && ef.spell == 71u && ef.placement.type == 2u &&
+            ef.placement.parameters[20] == 4u * 32u) {
+          sawEt2Fireball = true;
+        }
+      }
+    }
+    require(live.continuation().native.wizards->admission.resource[0] < manaBefore,
+            "DPA (0x0057b710): CastSpell must admit Fireball cast on ally beyond range under originalRules");
+    require(sawEt2Fireball,
+            "DPA (0x00488b19): SPELL_71 Fireball under originalRules must launch as ET 2 with Range*32 limit");
+    require(int(live.continuation().world.creatures[allySlot].ai.health) == allyStartHp,
+            "DPA (0x00488b19): SPELL_71 Fireball ET 2 must expire at max range before hitting distant target");
+  }
+
+  // 2. Chest dist3 == 0, keep-open chest OBJECT_50, and Mana Sprite (19) 7-tick ANI_37
+  //    transient WorldObject lifecycle under originalRules (0x00468428..0x00468466, 0x004685dc).
+  {
+    auto prof = makeTestProfile(install, {1u, 5u}, {{5u, 0}, {1u, 1}}, {});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 6102);
+    m::Cell chestPos{};
+    live.mutate([&](cs::Continuation &c) {
+      c.native.worldObjects.clear();
+      const auto wp = c.world.creatures[0].ai.position;
+      chestPos = {wp.x + 1, wp.y, wp.z};
+      cs::NativeWorldObject chest{};
+      chest.active = true;
+      chest.category = cs::NativeWorldObjectKind::chest;
+      chest.objectType = 50u;
+      chest.position = chestPos;
+      chest.health = 0u;
+      chest.maximumHealth = 1u;
+      chest.magnitude = 1019u; // Authored MPS payload: OBJECT_19 (Mana Sprite)
+      chest.owner = 1;         // Unlocked sentinel
+      encounter::addWorldObject(c, chest);
+    });
+    // Adjacent (dist3 == 1): chest must NOT open under originalRules (0x0051a8f0).
+    live.step();
+    require(live.continuation().native.worldObjects.size() == 1u &&
+                live.continuation().native.worldObjects[0].magnitude == 1019u,
+            "DPA (0x0051a8f0): chest must NOT open at dist3==1 under originalRules");
+    // Step onto chest cell (dist3 == 0): chest stays active (owner=2, emptied) and spawns
+    // transient Mana Sprite (19) WorldObject that despawns 7 ticks later.
+    live.mutate([&](cs::Continuation &c) {
+      chestPos = c.world.creatures[0].ai.position;
+      c.native.worldObjects[0].position = chestPos;
+    });
+    live.step(); // Open tick (t0): Mana Sprite spawned with health=7.
+    {
+      const auto &wobjs = live.continuation().native.worldObjects;
+      require(wobjs.size() == 2u && wobjs[0].active && wobjs[0].owner == 2 && wobjs[0].magnitude == 0u,
+              "DPA (0x00468463): opened chest OBJECT_50 must stay active with emptied payload under originalRules");
+      require(wobjs[1].active && wobjs[1].objectType == 19u && wobjs[1].position == chestPos,
+              "DPA (0x0046842d): Mana Sprite chest must spawn transient OBJECT_19 on open tick");
+      bool hasSprite = false;
+      for (const auto &sl : live.continuation().world.creatures[0].inventory) {
+        if (sl.available && sl.kind == 19u)
+          hasSprite = true;
+      }
+      require(hasSprite, "DPA (0x0046845e): Mana Sprite payload must enter wizard inventory on open tick");
+    }
+    for (int t = 0; t < 6; ++t) {
+      live.step();
+      require(live.continuation().native.worldObjects[1].active,
+              "DPA (0x004685dc): transient Mana Sprite ANI_37 must remain active for ticks 1..6");
+    }
+    live.step(); // 7th tick after open: ANI_37 completes -> despawns.
+    require(!live.continuation().native.worldObjects[1].active,
+            "DPA (0x004685dc): transient Mana Sprite ANI_37 must despawn exactly 7 ticks after open");
+  }
+
+  // 3. Lightning ET 21 sky-down raycast (0x0048a270): under originalRules, moving creature
+  //    that already released cell(tx, ty, tz).occupant is NOT hit when aiming at old tile.
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 0}, {1u, 1}}, {72u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 6103);
+    const unsigned targetSlot = 2u;
+    int startHp = 0;
+    live.mutate([&](cs::Continuation &c) {
+      const auto wp = c.world.creatures[0].ai.position;
+      // Place Redcap at (wp.x+4, wp.y-1, wp.z) so cell(wp.x+4, wp.y, wp.z).occupant is empty,
+      // while its finePosition still sits near the old tile boundary (mimicking 1st motion tick).
+      placeActorAt(c, prof, targetSlot, {wp.x + 4, wp.y - 1, wp.z});
+      auto &rc = c.world.creatures[targetSlot];
+      rc.finePosition = {(wp.x + 4) * 32, wp.y * 32 - 2, wp.z * 16 + 1};
+      startHp = int(rc.ai.health);
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0u, 72u, targetSlot));
+    for (int t = 0; t < 12; ++t)
+      live.step();
+    require(int(live.continuation().world.creatures[targetSlot].ai.health) == startHp,
+            "DPA (0x0048a270): ET 21 Lightning under originalRules must miss creature that already vacated (tx,ty,tz).occupant");
+  }
+
+  // 4. SPELL_86 Illusion (ET 7) exact ceil(st/speed) travel via Pe32Ray3D.
+  {
+    auto prof = makeTestProfile(install, {1u, 21u}, {{21u, 0}, {21u, 1}}, {86u, 89u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 6104);
+    live.mutate([&](cs::Continuation &c) {
+      const auto dims = c.world.dimensions;
+      const auto wp = c.world.creatures[0].ai.position;
+      const int floorZ = std::max(0, wp.z - 1);
+      const std::uint16_t floorKind =
+          c.native.cells[(std::size_t(floorZ) * std::size_t(dims.y) + std::size_t(wp.y)) *
+                             std::size_t(dims.x) +
+                         std::size_t(wp.x)]
+              .kind;
+      for (int cx = 3; cx <= 13 && cx < dims.x; ++cx) {
+        const std::size_t fIdx =
+            (std::size_t(floorZ) * std::size_t(dims.y) + std::size_t(wp.y)) *
+                std::size_t(dims.x) +
+            std::size_t(cx);
+        c.native.cells[fIdx].kind = floorKind;
+        c.native.cells[fIdx].flags |= 0x4000u;
+        for (int dz = 0; dz < 4 && wp.z + dz < dims.z; ++dz) {
+          const std::size_t idx =
+              (std::size_t(wp.z + dz) * std::size_t(dims.y) + std::size_t(wp.y)) *
+                  std::size_t(dims.x) +
+              std::size_t(cx);
+          c.native.cells[idx].kind = 0u;
+          c.native.cells[idx].flags &= ~0x4000u;
+        }
+      }
+      placeActorAt(c, prof, 0u, {4, wp.y, wp.z});
+      placeActorAt(c, prof, 2u, {12, wp.y, wp.z});
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0u, 86u, 2u));
+    bool sawIllusionCast = false;
+    for (int t = 0; t < 16; ++t) {
+      live.step();
+      for (const auto &ef : live.continuation().native.wizards->effects) {
+        if (ef.active && ef.spell == 86u && ef.extended &&
+            ef.extended->remainingTicks >= 2u) {
+          sawIllusionCast = true;
+        }
+      }
+    }
+    require(sawIllusionCast,
+            "DPA: SPELL_86 Illusion must launch ET 7 straight-cast delivery with Pe32Ray3D travel ticks");
+  }
+
+  // 5. SPELL_50 Lure (0x0048d11d) calls Army::RecordDamage(100, casterOwner) and immediately
+  //    breaks an unlocked alliance under originalRules.
+  {
+    auto prof = makeTestProfile(install, {1u, 21u}, {{21u, 0}, {21u, 1}}, {50u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    prof.wizardTeams.clear(); // Unlocked alliance
+    auto live = encounter::createLive(prof, 6105);
+    live.mutate([&](cs::Continuation &c) {
+      // Make owner 1 allied with owner 0 (unlocked), and place owner 1's Troll (slot 3) near Cornelius.
+      c.world.relation[0][1] = 1;
+      c.world.relation[1][0] = 1;
+      const auto wp = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 3u, {wp.x + 3, wp.y, wp.z});
+      c.world.creatures[1].ai.active = false;
+      c.world.creatures[1].ai.health = 0u;
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0u, 50u, 3u));
+    for (int t = 0; t < 25 && live.continuation().world.relation[0][1] != 0; ++t)
+      live.step();
+    require(live.continuation().world.relation[0][1] == 0 &&
+                live.continuation().world.relation[1][0] == 0 &&
+                live.continuation().maintenance[3].status780 > 0u,
+            "DPA (0x0048d11d): SPELL_50 Lure on unlocked ally must record 100 friendly fire and break alliance");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -8367,7 +8600,8 @@ int main(int argc, char **argv) try {
   run("GameplayFeatureGapsBatch", testGameplayFeatureGapsBatch);
   run("FuzzFrontierPe32Parity", testFuzzFrontierPe32Parity);
   run("FuzzPhase1And2Pe32Parity", testFuzzPhase1And2Pe32Parity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 42 parity suites passed\n";
+  run("DiffPickupAllyPe32Parity", testDiffPickupAllyPe32Parity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 43 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

@@ -60,6 +60,9 @@ void evaluateWizardSummonSpells(WizardTacticalContext &ctx) {
   const bool capacityAdmitted =
       ctx.ownedCombatCount < summonCap &&
       (ctx.ownedCombatCount + 2u < summonCap || dangerRatio >= 0.2 ||
+       wizard.ai.health < wizard.ai.maximumHealth ||
+       (ctx.profile.difficulty == game::CampaignDifficulty::initiate &&
+        summonCap <= 3u && nearbyEnemyThreat) ||
        (!s.economy.originalRules &&
         (nearbyEnemyThreat || (summonCap <= 2u && !ctx.enemies.empty()))));
   if (!capacityAdmitted || ctx.profile.dynamicSpecies.empty())

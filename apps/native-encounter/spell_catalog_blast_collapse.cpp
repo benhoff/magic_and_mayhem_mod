@@ -980,14 +980,17 @@ std::size_t drainPendingTerrainCollapses(
     bestCost.emplace(startIdx, 0);
     pq.push({0, pushSeq++, startIdx, p.x, p.y, p.z});
 
-    bool anchored = false;
-    while (!pq.empty() && searchBudget > 0) {
+    int bestGoalCost = isAnchoredCell(p.x, p.y, p.z) ? 0 : INT_MAX;
+    bool anchored = (bestGoalCost == 0);
+    while (!anchored && !pq.empty() && searchBudget > 0) {
       const auto cur = pq.top();
       pq.pop();
       const auto it = bestCost.find(cur.idx);
       if (it == bestCost.end() || cur.cost > it->second)
         continue;
-      if (isAnchoredCell(cur.x, cur.y, cur.z)) {
+      // Exact Chaos.exe 0x0042ee80..0x0042ee8c: stop as soon as top.cost >= bestGoalCost
+      // without expanding equal-cost unanchored nodes (preserving searchBudget).
+      if (cur.cost >= bestGoalCost) {
         anchored = true;
         break;
       }
@@ -1009,8 +1012,15 @@ std::size_t drainPendingTerrainCollapses(
         if (inserted || nc < nit->second) {
           nit->second = nc;
           pq.push({nc, pushSeq++, nIdx, nx, ny, nz});
+          // Exact Chaos.exe 0x0042f058..0x0042f083: evaluate goal predicate on push.
+          if (nc < bestGoalCost && isAnchoredCell(nx, ny, nz))
+            bestGoalCost = nc;
         }
       }
+    }
+    if (!anchored && bestGoalCost < INT_MAX &&
+        (pq.empty() || pq.top().cost >= bestGoalCost)) {
+      anchored = true;
     }
     nodeBudget += searchBudget;
     if (!anchored)

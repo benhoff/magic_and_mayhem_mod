@@ -1143,6 +1143,275 @@ CreatureType = 21
         summon_tiles=((49, 74, 6), (48, 75, 6), (50, 75, 6), (49, 73, 6)),
         ground_tiles=((48, 73, 6), (49, 73, 6), (49, 72, 6), (48, 74, 6)),
     ),
+    "celtic1_difficulty_gated_skirmish": ArenaSpec(
+        name="celtic1_difficulty_gated_skirmish",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Always deploy allied Redcap near Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = DiffAllyRedcap
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+
+[EVENT_2]
+COMMENT = Novice-only (difficulty <= 0) weak Brownie opponent
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+MaximumDifficulty = 0
+DeployedCharacter = DiffNoviceBrownie
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 1
+
+[EVENT_3]
+COMMENT = Apprentice+ (difficulty >= 1) hostile Redcap opponent
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+MinimumDifficulty = 1
+DeployedCharacter = DiffStdRedcap
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 10
+
+[EVENT_4]
+COMMENT = Adept+ (difficulty >= 2) extra hostile Skeleton
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+MinimumDifficulty = 2
+DeployedCharacter = DiffAdeptSkel
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 11
+
+[EVENT_5]
+COMMENT = Wizard-only (difficulty >= 3) extra hostile Troll
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+MinimumDifficulty = 3
+DeployedCharacter = DiffWizardTroll
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 21
+""",
+        ally_slots=(0, 1),
+        hostile_slots=(2,),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (7, 67, 4),
+            2: (11, 64, 4),
+        },
+        wizard_cell=(10, 71, 4),
+        walkable_tiles=LOCAL_WALKABLE_TILES,
+    ),
+    "medieval3_chest_pickup": ArenaSpec(
+        name="medieval3_chest_pickup",
+        realm="Medieval",
+        region_id=3,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy non-OpenChest Crocodile beside Dead-End Chest [51,36,7] (Mana Sprite 1019)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = MedChestCroc
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = M200 Cornelius by Dead-End Chest
+CreatureType = 17
+
+[EVENT_2]
+COMMENT = Deploy OpenChest Hero north of Dead-End Chest [51,36,7]
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = MedChestHeroA
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = M200 Initial Skeleton 3
+CreatureType = 5
+
+[EVENT_3]
+COMMENT = Deploy OpenChest Hero near Campaniform Bell Chest [51,52,7] (1011) and Mana Chest [50,50,7] (1019)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = MedChestHeroB
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = M200 Bell Zombie 2
+CreatureType = 5
+""",
+        ally_slots=(0, 1, 2, 3),
+        hostile_slots=(),
+        slot_anchor={
+            0: (59, 34, 7),
+            1: (51, 35, 7),
+            2: (51, 30, 7),
+            3: (55, 49, 7),
+        },
+        wizard_cell=(59, 34, 7),
+        walkable_tiles=(
+            (59, 34, 7),
+            (57, 34, 7),
+            (55, 34, 7),
+            (53, 35, 7),
+            (51, 35, 7),
+            (51, 36, 7),
+            (51, 30, 7),
+            (55, 49, 7),
+            (51, 51, 7),
+            (51, 52, 7),
+            (50, 50, 7),
+        ),
+        summon_tiles=((58, 34, 7), (59, 33, 7)),
+        ground_tiles=((57, 34, 7), (51, 35, 7), (51, 51, 7)),
+        artifact_tiles=((51, 36, 7), (51, 52, 7), (50, 50, 7)),
+    ),
+    "celtic1_ally_ff_unlocked": ArenaSpec(
+        name="celtic1_ally_ff_unlocked",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Make Camulos army friendly to Cornelius (unlocked alliance)
+Valid = True
+EventType = DIPLOMACY
+NumberOfActions = 1
+DiplomacyArmy = Camulos
+FriendlyArmy = Cornelius
+
+[EVENT_2]
+COMMENT = Make Cornelius army friendly to Camulos
+Valid = True
+EventType = DIPLOMACY
+NumberOfActions = 1
+DiplomacyArmy = Cornelius
+FriendlyArmy = Camulos
+
+[EVENT_3]
+COMMENT = Deploy allied Camulos Troll near Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = AllyCamulosTroll
+DeploymentType = LOCATION
+DeployedArmy = Camulos
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 21
+
+[EVENT_4]
+COMMENT = Deploy allied Camulos Redcap nearby
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = AllyCamulosRedcap
+DeploymentType = LOCATION
+DeployedArmy = Camulos
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 10
+
+[EVENT_5]
+COMMENT = Deploy player Redcap beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = PlayerEscortRedcap
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+""",
+        ally_slots=(0, 3),
+        hostile_slots=(1, 2),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (7, 67, 4),
+            2: (11, 64, 4),
+            3: (8, 67, 4),
+        },
+        wizard_cell=(10, 71, 4),
+        walkable_tiles=LOCAL_WALKABLE_TILES,
+    ),
+    "medieval1_ally_ff_key_locked": ArenaSpec(
+        name="medieval1_ally_ff_key_locked",
+        realm="Medieval",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy KeyCharacter allied Lucan Troll near Cornelius (locked alliance test)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = KeyLucanTroll
+DeploymentType = LOCATION
+DeployedArmy = Lucan
+Temporary = True
+KeyCharacter = True
+DeploymentLocation = M101 Deploy Lucan
+CreatureType = 21
+
+[EVENT_2]
+COMMENT = Deploy unlocked allied Ariadne Troll near Cornelius (unlocked alliance test)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = UnlockedAriadneTroll
+DeploymentType = LOCATION
+DeployedArmy = Ariadne
+Temporary = True
+DeploymentLocation = M101 Deploy Ariadne
+CreatureType = 21
+""",
+        ally_slots=(0,),
+        hostile_slots=(1, 2),
+        slot_anchor={
+            0: (49, 76, 6),
+            1: (48, 73, 6),
+            2: (51, 75, 6),
+        },
+        wizard_cell=(49, 76, 6),
+        walkable_tiles=(
+            (49, 76, 6),
+            (50, 76, 6),
+            (49, 75, 6),
+            (49, 74, 6),
+            (48, 75, 6),
+            (48, 74, 6),
+            (48, 73, 6),
+            (51, 75, 6),
+        ),
+        summon_tiles=((49, 75, 6), (50, 76, 6)),
+        ground_tiles=((48, 73, 6), (51, 75, 6)),
+    ),
 }
 
 # Verified PE32 spell pools grouped by targeting semantics (all 23 playable summons 1..23).
@@ -1161,12 +1430,13 @@ class FuzzCase:
     ticks: int
     commands: tuple[str, ...]
     sav_save_tick: int | None = None
+    difficulty: int = 1
 
     def command_script(self) -> str:
         sav_note = f" savTick={self.sav_save_tick}" if self.sav_save_tick is not None else ""
         header = (
-            f"# Fuzz case {self.name} (arena={self.arena} seed={self.seed} "
-            f"ticks={self.ticks}{sav_note})\n"
+            f"# Fuzz case {self.name} (arena={self.arena} difficulty={self.difficulty} "
+            f"seed={self.seed} ticks={self.ticks}{sav_note})\n"
         )
         return header + "\n".join(self.commands) + "\n"
 
@@ -1842,6 +2112,210 @@ def generate_motif_cases() -> list[FuzzCase]:
                 "attack 78 1 4",
             ),
         ),
+        # --- Live-Wine Difficulty (0/2/3), Artifact/Chest Pickup & Friendly-Fire Alliance-Breaking ---
+        FuzzCase(
+            name="motif_dpa_diff0_skirmish",
+            arena="celtic1_difficulty_gated_skirmish",
+            seed=6101,
+            ticks=110,
+            difficulty=0,
+            commands=(
+                "reseed 1 6101",
+                # Difficulty 0 (Novice/Initiate): MaximumDifficulty=0 Brownie deploys instead of Redcap/Skel/Troll.
+                "attack 4 1 2",
+                _fmt_cast(10, 71, 0, 2, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(42, 42, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(70, 72, 0, 2, (10, 71, 4), (11, 64, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_dpa_diff2_skirmish",
+            arena="celtic1_difficulty_gated_skirmish",
+            seed=6102,
+            ticks=110,
+            difficulty=2,
+            commands=(
+                "reseed 1 6102",
+                # Difficulty 2 (Adept/Sorcerer): Redcap (slot 2) + Skeleton (slot 3) deploy; test enemy damage & combat parity.
+                "attack 4 1 2",
+                _fmt_cast(10, 71, 0, 2, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(44, 72, 0, 3, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(74, 41, 0, 1, (10, 71, 4), (7, 67, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_dpa_diff3_skirmish",
+            arena="celtic1_difficulty_gated_skirmish",
+            seed=6103,
+            ticks=110,
+            difficulty=3,
+            commands=(
+                "reseed 1 6103",
+                # Difficulty 3 (Wizard): Redcap (slot 2) + Skeleton (slot 3) + Troll (slot 4) deploy; test heavy combat & spell damage.
+                "attack 4 1 4",
+                _fmt_cast(10, 89, 0, 4, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(46, 74, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(76, 71, 0, 2, (10, 71, 4), (11, 64, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_dpa_diff0_enemy_wizard_duel",
+            arena="celtic1_enemy_wizard_duel",
+            seed=6104,
+            ticks=160,
+            difficulty=0,
+            commands=(
+                "reseed 1 6104",
+                # Difficulty 0 autonomous enemy wizard Camulos duel (checks Novice HP/mana/AI scaling).
+                _fmt_cast(9, 89, 0, 1, (10, 71, 4), (11, 64, 4)),
+                "attack 24 2 3",
+                _fmt_cast(42, 74, 0, 2, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(86, 71, 0, 1, (10, 71, 4), (11, 64, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_dpa_diff3_enemy_wizard_duel",
+            arena="celtic1_enemy_wizard_duel",
+            seed=6105,
+            ticks=160,
+            difficulty=3,
+            commands=(
+                "reseed 1 6105",
+                # Difficulty 3 autonomous enemy wizard Camulos duel (checks Wizard HP/mana/AI scaling).
+                _fmt_cast(9, 89, 0, 1, (10, 71, 4), (11, 64, 4)),
+                "attack 24 2 3",
+                _fmt_cast(42, 74, 0, 2, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(86, 71, 0, 1, (10, 71, 4), (11, 64, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_dpa_chest_creature_and_bell_use",
+            arena="medieval3_chest_pickup",
+            seed=6106,
+            ticks=190,
+            difficulty=1,
+            commands=(
+                "reseed 1 6106",
+                # Slot 1 Crocodile (no OpenChest) steps onto Dead-End Chest [51,36,7] (cannot open), then clears east;
+                # Slot 2 Hero (OpenChest) walks onto [51,36,7] to open Mana Sprite chest [51,36,7];
+                # Slot 3 Hero (OpenChest) walks onto [51,52,7] to open Campaniform Bell chest [51,52,7];
+                # Cornelius activates delivered items with use_item.
+                "move 4 1 51 36 7",
+                "move 36 1 55 34 7",
+                "move 56 2 51 36 7",
+                "move 8 3 51 52 7",
+                "use_item 155 0 0",
+                "use_item 175 0 0",
+            ),
+        ),
+        FuzzCase(
+            name="motif_dpa_chest_wizard_direct_open",
+            arena="medieval3_chest_pickup",
+            seed=6107,
+            ticks=180,
+            difficulty=1,
+            commands=(
+                "reseed 1 6107",
+                # Cornelius walks directly from [59,34,7] onto Dead-End Chest [51,36,7] to open it himself
+                # (receives Mana Sprite 19 on tick 143), spends mana with Magic Sphere (73), then consumes
+                # the chest's Mana Sprite via use_item!
+                "move 4 1 51 30 7",
+                "move 4 0 51 36 7",
+                _fmt_cast(150, 73, 0, 1, (51, 36, 7), (51, 30, 7)),
+                "use_item 160 0 0",
+            ),
+        ),
+        FuzzCase(
+            name="motif_dpa_wounded_food_eat_vs_courier",
+            arena="celtic1_artifact_courier_clash",
+            seed=6108,
+            ticks=150,
+            difficulty=1,
+            commands=(
+                "reseed 1 6108",
+                # Wound allied courier Redcap (slot 1) with homing Magic Sphere (73) so it hits even while
+                # moving, then walk wounded Redcap onto Fruit [14,53,4] to exercise EAT_FOOD (Effect 38)
+                # 4-bite healing vs full-HP courier teleport-to-wizard!
+                _fmt_cast(4, 73, 0, 1, (10, 71, 4), (14, 56, 4)),
+                "move 28 1 14 53 4",
+                "move 95 0 11 70 4",
+            ),
+        ),
+        FuzzCase(
+            name="motif_dpa_ff_below_100_holds",
+            arena="celtic1_ally_ff_unlocked",
+            seed=6109,
+            ticks=110,
+            difficulty=1,
+            commands=(
+                "reseed 1 6109",
+                # Single Magic Sphere (~30 dmg) + single Fireball (~40 dmg) < 100 cumulative friendly-fire on
+                # allied Camulos Troll (slot 1): alliance must HOLD and Camulos units must NOT retaliate.
+                _fmt_cast(6, 73, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(38, 71, 0, 1, (10, 71, 4), (7, 67, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_dpa_ff_direct_spells_break_alliance",
+            arena="celtic1_ally_ff_unlocked",
+            seed=6110,
+            ticks=130,
+            difficulty=1,
+            commands=(
+                "reseed 1 6110",
+                # 3 direct Fireballs + Lightning cross >= 100 cumulative friendly-fire damage on allied
+                # Camulos Troll (slot 1): alliance must break on the exact tick and Camulos units retaliate.
+                _fmt_cast(6, 71, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(34, 71, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(62, 71, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(90, 72, 0, 1, (10, 71, 4), (7, 67, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_dpa_ff_aoe_fire_breaks_alliance",
+            arena="celtic1_ally_ff_unlocked",
+            seed=6111,
+            ticks=140,
+            difficulty=1,
+            commands=(
+                "reseed 1 6111",
+                # AoE Super Fireball (62) + Fire (58) + Lightning (72) friendly-fire on allied Camulos Troll.
+                _fmt_cast(6, 62, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(44, 58, 0, -1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(84, 72, 0, 1, (10, 71, 4), (7, 67, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_dpa_ff_illusion_exempt",
+            arena="celtic1_ally_ff_unlocked",
+            seed=6112,
+            ticks=120,
+            difficulty=1,
+            commands=(
+                "reseed 1 6112",
+                # Cast Illusion (86) on player Redcap (slot 3), then order Illusion (slot 4) to attack allied
+                # Camulos Troll (slot 1) and also test direct friendly-fire on an Illusion.
+                _fmt_cast(4, 86, 0, 3, (10, 71, 4), (8, 67, 4)),
+                "attack 28 4 1",
+                _fmt_cast(56, 71, 0, 4, (10, 71, 4), (8, 67, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_dpa_ff_key_locked_vs_unlocked",
+            arena="medieval1_ally_ff_key_locked",
+            seed=6113,
+            ticks=140,
+            difficulty=1,
+            commands=(
+                "reseed 1 6113",
+                # Blast KeyCharacter=True allied Lucan Troll (slot 1) past 100 damage, then blast unlocked
+                # allied Ariadne Troll (slot 2) past 100 damage to compare locked vs unlocked alliance behavior.
+                _fmt_cast(6, 89, 0, 1, (49, 76, 6), (48, 73, 6)),
+                _fmt_cast(38, 89, 0, 1, (49, 76, 6), (48, 73, 6)),
+                _fmt_cast(72, 89, 0, 2, (49, 76, 6), (51, 75, 6)),
+                _fmt_cast(104, 89, 0, 2, (49, 76, 6), (51, 75, 6)),
+            ),
+        ),
     ]
 
 
@@ -2103,6 +2577,7 @@ def minimize_fuzz_case(
         seed=case.seed,
         ticks=clamped_ticks,
         commands=tuple(reseed_cmds + action_cmds),
+        difficulty=case.difficulty,
     )
     best_diff = evaluator(best_case)
     evals += 1
@@ -2115,6 +2590,7 @@ def minimize_fuzz_case(
             seed=case.seed,
             ticks=case.ticks,
             commands=tuple(reseed_cmds + action_cmds),
+            difficulty=case.difficulty,
         )
         best_diff = evaluator(best_case)
         evals += 1
@@ -2131,6 +2607,7 @@ def minimize_fuzz_case(
             seed=case.seed,
             ticks=best_case.ticks,
             commands=tuple(reseed_cmds + trial_actions),
+            difficulty=case.difficulty,
         )
         trial_diff = evaluator(trial_case)
         evals += 1
@@ -2146,6 +2623,7 @@ def minimize_fuzz_case(
                 seed=case.seed,
                 ticks=new_ticks,
                 commands=tuple(reseed_cmds + action_cmds),
+                difficulty=case.difficulty,
             )
             best_diff = trial_diff
         idx -= 1
@@ -2243,6 +2721,11 @@ def evaluate_ai_duel_parity(
     """Evaluate strict opening exact-match + full-horizon AI duel parity invariants."""
     failures: list[str] = []
     opening_ticks = min(case.ticks, max(0, int(arena.exact_opening_ticks)))
+    if case.difficulty == 0:
+        # Difficulty 0 (Novice/Initiate) has 60% AIRandomness driven by Chaos.exe's
+        # unseeded AI PRNG (0x006a29d8) starting on tick 4; verify exact scaled
+        # init & pre-think ticks 1..3 + full-horizon AI duel invariants.
+        opening_ticks = min(opening_ticks, 3)
     opening_exact = True
     opening_first_div = None
     if opening_ticks > 0:
@@ -2340,7 +2823,7 @@ def run_paired_case(
                 name=f"fuzz_{case.name}",
                 realm=arena.realm,
                 region_id=arena.region_id,
-                difficulty=1,
+                difficulty=case.difficulty,
                 nocd_dir=nocd_dir,
                 custom_script=arena.script,
                 player_wzd=arena.player_wzd,
@@ -2370,7 +2853,7 @@ def run_paired_case(
                 dump_bin=dump_bin,
                 realm=arena.realm,
                 region_id=arena.region_id,
-                difficulty=1,
+                difficulty=case.difficulty,
                 seed=case.seed,
                 ticks=case.ticks,
                 command_delay_ticks=command_delay_ticks,
@@ -2386,7 +2869,7 @@ def run_paired_case(
                 dump_bin=dump_bin,
                 realm=arena.realm,
                 region_id=arena.region_id,
-                difficulty=1,
+                difficulty=case.difficulty,
                 seed=case.seed,
                 ticks=case.ticks,
                 command_delay_ticks=command_delay_ticks,
@@ -2398,7 +2881,7 @@ def run_paired_case(
                 name=f"fuzz_{case.name}",
                 realm=arena.realm,
                 region_id=arena.region_id,
-                difficulty=1,
+                difficulty=case.difficulty,
                 nocd_dir=nocd_dir,
                 custom_script=arena.script,
                 player_wzd=arena.player_wzd,
@@ -2413,7 +2896,6 @@ def run_paired_case(
     finally:
         if tmp_sav_dir_obj is not None:
             tmp_sav_dir_obj.cleanup()
-
     if out_dir is not None:
         out_dir.mkdir(parents=True, exist_ok=True)
         (out_dir / f"{case.name}_wine.json").write_text(json.dumps(w_trace, indent=2) + "\n")
@@ -2436,6 +2918,7 @@ def run_paired_case(
     )
     diff["case"] = case.name
     diff["arena"] = case.arena
+    diff["difficulty"] = case.difficulty
     diff["seed"] = case.seed
     diff["ticks"] = case.ticks
     diff["commands"] = list(case.commands)
@@ -2469,8 +2952,15 @@ def main() -> int:
         sp = sub.add_parser(mode)
         sp.add_argument(
             "--suite",
-            choices=("random", "motifs", "both", "ai-duels", "spell-gaps", "sav-continue"),
+            choices=("random", "motifs", "both", "ai-duels", "spell-gaps", "sav-continue", "diff-pickup-ally"),
             default="both",
+        )
+        sp.add_argument(
+            "--difficulty",
+            type=int,
+            choices=(0, 1, 2, 3),
+            default=None,
+            help="Override difficulty (0=Novice, 1=Apprentice, 2=Adept, 3=Wizard) for random/selected cases",
         )
         sp.add_argument("--filter", default="", help="Substring filter for motif names")
         sp.add_argument("--count", type=int, default=8, help="Number of random seeds (for random/both)")
@@ -2562,16 +3052,72 @@ def main() -> int:
                         num_commands=args.commands,
                     )
                 )
-    if args.suite in ("random", "both"):
-        for i in range(args.count):
-            cases.append(
-                generate_random_case(
+    if args.suite == "diff-pickup-ally":
+        filter_terms = [t.strip() for t in args.filter.split(",") if t.strip()]
+        for mc in generate_motif_cases():
+            if mc.name.startswith("motif_dpa_") and (
+                not filter_terms or any(t in mc.name for t in filter_terms)
+            ):
+                cases.append(mc)
+        if args.count > 0 and not filter_terms:
+            dpa_arenas = (
+                ("celtic1_difficulty_gated_skirmish", 0),
+                ("celtic1_difficulty_gated_skirmish", 2),
+                ("celtic1_difficulty_gated_skirmish", 3),
+                ("medieval3_chest_pickup", 1),
+                ("celtic1_ally_ff_unlocked", 1),
+                ("medieval1_ally_ff_key_locked", 1),
+            )
+            for i in range(args.count):
+                aname, adiff = dpa_arenas[i % len(dpa_arenas)]
+                rc = generate_random_case(
                     args.start_seed + i,
-                    arena_name=args.arena,
+                    arena_name=args.arena or aname,
                     ticks=args.ticks,
                     num_commands=args.commands,
                 )
+                cases.append(
+                    FuzzCase(
+                        name=f"{rc.name}_d{adiff}",
+                        arena=rc.arena,
+                        seed=rc.seed,
+                        ticks=rc.ticks,
+                        commands=rc.commands,
+                        difficulty=args.difficulty if args.difficulty is not None else adiff,
+                    )
+                )
+    if args.suite in ("random", "both"):
+        for i in range(args.count):
+            rc = generate_random_case(
+                args.start_seed + i,
+                arena_name=args.arena,
+                ticks=args.ticks,
+                num_commands=args.commands,
             )
+            if args.difficulty is not None:
+                rc = FuzzCase(
+                    name=f"{rc.name}_d{args.difficulty}",
+                    arena=rc.arena,
+                    seed=rc.seed,
+                    ticks=rc.ticks,
+                    commands=rc.commands,
+                    difficulty=args.difficulty,
+                )
+            cases.append(rc)
+
+    if args.difficulty is not None and args.suite not in ("random", "both", "diff-pickup-ally"):
+        cases = [
+            FuzzCase(
+                name=c.name,
+                arena=c.arena,
+                seed=c.seed,
+                ticks=c.ticks,
+                commands=c.commands,
+                sav_save_tick=c.sav_save_tick,
+                difficulty=args.difficulty,
+            )
+            for c in cases
+        ]
 
     args.out.mkdir(parents=True, exist_ok=True)
 
@@ -2585,7 +3131,7 @@ def main() -> int:
                 dump_bin=args.dump_bin,
                 realm=arena.realm,
                 region_id=arena.region_id,
-                difficulty=1,
+                difficulty=case.difficulty,
                 seed=case.seed,
                 ticks=case.ticks,
                 command_delay_ticks=args.command_delay_ticks,
@@ -2598,7 +3144,7 @@ def main() -> int:
                 dump_bin=args.dump_bin,
                 realm=arena.realm,
                 region_id=arena.region_id,
-                difficulty=1,
+                difficulty=case.difficulty,
                 seed=case.seed,
                 ticks=case.ticks,
                 command_delay_ticks=args.command_delay_ticks,

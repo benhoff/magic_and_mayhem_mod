@@ -425,6 +425,33 @@ bool handleLevitate(TargetedApplyContext &ctx) {
   return true;
 }
 
+void recordPe32SpellFriendlyBetrayal(cs::Continuation &c,
+                                     const Profile &profile,
+                                     cs::NativeWizardState &s,
+                                     unsigned attackerOwner, int victimOwnerRaw,
+                                     unsigned amount) {
+  // Exact Chaos.exe 0x004656c0 (Army::RecordDamage): called with 100 (0x64) by
+  // SPELL_50 Lure (0x0048d11d) and SPELL_54 Subversion (0x0048c07e).
+  if (!s.economy.originalRules || victimOwnerRaw < 0)
+    return;
+  const unsigned victimOwner = unsigned(victimOwnerRaw);
+  const bool teamLocked =
+      attackerOwner < profile.wizardTeams.size() &&
+      victimOwner < profile.wizardTeams.size() &&
+      profile.wizardTeams[attackerOwner] == profile.wizardTeams[victimOwner];
+  if (teamLocked || attackerOwner >= 8u || victimOwner >= 8u ||
+      attackerOwner == victimOwner ||
+      c.world.relation[attackerOwner][victimOwner] == 0) {
+    return;
+  }
+  auto &accum = s.friendlyDamage[attackerOwner][victimOwner];
+  accum += amount;
+  if (accum >= 100u) {
+    c.world.relation[attackerOwner][victimOwner] = 0;
+    c.world.relation[victimOwner][attackerOwner] = 0;
+  }
+}
+
 bool handleLure(TargetedApplyContext &ctx) {
   const bool validLureTarget = living(ctx.target) && !m::isWizardKind(ctx.target.ai.kind);
   const auto lure = game::pe32EvaluateLureCast(
@@ -444,6 +471,8 @@ bool handleLure(TargetedApplyContext &ctx) {
         ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue,
                 lure.soundId, ctx.ex.target, 50u, ctx.target.ai.position});
   }
+  recordPe32SpellFriendlyBetrayal(ctx.c, ctx.profile, ctx.s, ctx.ex.owner,
+                                  ctx.target.ai.owner, 100u);
   if (!ctx.s.economy.originalRules) {
     const m::Cell casterPos = ctx.c.world.creatures.at(ctx.ex.source).ai.position;
     cs::NativeCreatureGeometry geometry(ctx.c, ctx.profile.native);
@@ -477,6 +506,8 @@ bool handleSubversion(TargetedApplyContext &ctx) {
     const auto sub = game::pe32EvaluateSubversionCast(
         m::nextRandom(ctx.c.native.random), str, int(ctx.target.ai.type), mr, ctx.meta.checkMR);
     if (sub.succeeded) {
+      recordPe32SpellFriendlyBetrayal(ctx.c, ctx.profile, ctx.s, ctx.ex.owner,
+                                      ctx.target.ai.owner, 100u);
       ctx.target.ai.owner = int(ctx.ex.owner);
       ctx.commands.reset(ctx.target);
       for (auto &peer : ctx.c.world.creatures) {

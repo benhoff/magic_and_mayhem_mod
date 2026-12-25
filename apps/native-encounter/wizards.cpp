@@ -493,12 +493,13 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
         (recipient.owner == 0) ||
         (recipient.owner >= 0 && recipient.owner < 8 &&
          c.world.relation[0][unsigned(recipient.owner)] != 0);
-    // Exact Chaos.exe 0x0057baea: friendly targeted spells (e.g. Cure 41) can
-    // target allied NPC armies (relation[0][owner] != 0), while hostile spells
-    // can target any non-player army (owner != 0), including truce/friendly
-    // rivals such as Esclados on Medieval 6 prior to EVENT_34.
+    // Exact Chaos.exe 0x0057b710 (CastSpell): friendly targeted spells (e.g.
+    // Cure 41) target allied NPC armies (relation[0][owner] != 0), while under
+    // originalRules hostile spells accept any active target actor (including
+    // player-owned creatures/illusions for friendly-fire casts via opcode 4).
     const bool validTarget =
-        anyLivingCreature || (hostile ? (recipient.owner != 0) : isAllied);
+        anyLivingCreature ||
+        (hostile ? (s.economy.originalRules || recipient.owner != 0) : isAllied);
     need(recipient.active &&
              (recipient.health ||
               (s.economy.originalRules && (spell == 60u || spell == 89u))) &&
@@ -552,30 +553,14 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
          "Target out of range");
   } else if (effectiveGround) {
     const int r = s.spells.at(spell).range;
-    if (r > 0) {
-      bool inGroundRange = false;
-      if (s.economy.originalRules) {
-        if (target < c.world.creatures.size() &&
-            living(c.world.creatures.at(target))) {
-          inGroundRange = inRange(actor, spell, target);
-        } else {
-          const game::Pe32IntVec3 src{caster.finePosition.x + caster.aimXY,
-                                      caster.finePosition.y + caster.aimXY,
-                                      caster.finePosition.z + caster.aimZ};
-          const game::Pe32IntVec3 dst{aim.x * 32 + 16, aim.y * 32 + 16,
-                                      aim.z * 16 + 8};
-          inGroundRange = game::pe32IsWithinSubTileRange3D(
-              src, dst, r * 32, c.world.dimensions.x, c.world.dimensions.y);
-        }
-      } else {
-        inGroundRange =
-            unsigned(m::creatureDistance(caster.ai.position, aim,
-                                         c.world.dimensions)) <=
-            unsigned(r) * 2u;
-      }
+    if (r > 0 && !s.economy.originalRules) {
+      const bool inGroundRange =
+          unsigned(m::creatureDistance(caster.ai.position, aim,
+                                       c.world.dimensions)) <=
+          unsigned(r) * 2u;
       need(inGroundRange, "Target out of range");
     }
-  } else {
+  } else if (!s.economy.originalRules) {
     need(inRange(actor, spell, target), "Target out of range");
   }
   need(!playerCastBlocked, "Wizard busy");
