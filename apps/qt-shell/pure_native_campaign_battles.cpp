@@ -355,6 +355,7 @@ bool PureNativeCampaignWindow::openRegionEntry(const QString &regionId, QString 
     regionEntry_ = new RegionEntryWidget(stack_);
     stack_->addWidget(regionEntry_);
     connect(regionEntry_, &RegionEntryWidget::cancelled, this, [this] {
+      playUiSfx(UiSfx::Click);
       const auto current = regionEntry_->region();
       state_.regionDifficulties[current.id] = int(current.difficulty);
       QString err;
@@ -362,13 +363,17 @@ bool PureNativeCampaignWindow::openRegionEntry(const QString &regionId, QString 
     });
     connect(regionEntry_, &RegionEntryWidget::difficultyChanged, this,
             [this](RegionEntryWidget::Difficulty diff) {
+              playUiSfx(UiSfx::Click);
               state_.regionDifficulties[regionEntry_->region().id] = int(diff);
             });
     connect(regionEntry_, &RegionEntryWidget::enterRequested, this,
             [this](const RegionEntryWidget::Request &req) {
+              playUiSfx(UiSfx::RegionSelect);
               QString err;
-              if (!launchRegionBattle(req.regionId, int(req.difficulty), &err))
+              if (!launchRegionBattle(req.regionId, int(req.difficulty), &err)) {
+                playUiSfx(UiSfx::Blocked);
                 statusBar()->showMessage(QStringLiteral("Battle launch failed: %1").arg(err));
+              }
             });
     connect(regionEntry_, &RegionEntryWidget::auxiliaryRequested, this,
             [this](RegionEntryWidget::AuxiliaryAction action) {
@@ -377,17 +382,22 @@ bool PureNativeCampaignWindow::openRegionEntry(const QString &regionId, QString 
               bool ok = false;
               switch (action) {
               case RegionEntryWidget::AuxiliaryAction::Grimoire:
+                playUiSfx(UiSfx::PageTurn);
                 ok = openGrimoire(&err);
                 break;
               case RegionEntryWidget::AuxiliaryAction::Spellbox:
+                playUiSfx(UiSfx::Click);
                 ok = openSpellbox(&err);
                 break;
               case RegionEntryWidget::AuxiliaryAction::Character:
+                playUiSfx(UiSfx::Click);
                 ok = openCharacterScreen(&err);
                 break;
               }
-              if (!ok)
+              if (!ok) {
+                playUiSfx(UiSfx::Blocked);
                 statusBar()->showMessage(QStringLiteral("Screen failed: %1").arg(err));
+              }
             });
   }
 
@@ -410,9 +420,18 @@ bool PureNativeCampaignWindow::openRegionEntry(const QString &regionId, QString 
   setActiveScreen(Screen::RegionEntry, regionEntry_,
                   QStringLiteral("Magic & Mayhem • %1").arg(rec->name));
   regionEntry_->focusFirstControl();
-  statusBar()->showMessage(
-      QStringLiteral("%1 • Scenario: %2 — Pick difficulty and press Enter to start pure-native battle.")
-          .arg(rec->name, QString::fromStdString(rec->scenarioId)));
+  if (const auto progIt = state_.regionProgress.find(rec->id);
+      progIt != state_.regionProgress.end() && progIt->second.victories > 0u) {
+    statusBar()->showMessage(
+        QStringLiteral("%1 — Cleared (best %2 XP on %3). Pick difficulty or open Spell Box/Character/Grimoire, then press Enter.")
+            .arg(rec->name)
+            .arg(progIt->second.bestExperience)
+            .arg(difficultyDisplayName(progIt->second.highestDifficulty)));
+  } else {
+    statusBar()->showMessage(
+        QStringLiteral("%1 — Pick difficulty or prepare in Spell Box/Character/Grimoire, then press Enter to start battle.")
+            .arg(rec->name));
+  }
   return true;
 }
 
@@ -744,6 +763,7 @@ void PureNativeCampaignWindow::finishActiveBattle(
     battleResult_ = new BattleResultWidget(stack_);
     stack_->addWidget(battleResult_);
     connect(battleResult_, &BattleResultWidget::continueRequested, this, [this] {
+      playUiSfx(UiSfx::Click);
       const auto realmCutscene = pendingRealmCutscene_;
       pendingRealmCutscene_.reset();
       if (realmCutscene.has_value() && options_.enableCutscenes && !options_.smokeTest) {
@@ -907,10 +927,17 @@ void PureNativeCampaignWindow::finishActiveBattle(
                       : (victory ? QStringLiteral("Magic & Mayhem • Victory")
                                  : QStringLiteral("Magic & Mayhem • Defeat")));
   battleResult_->focusContinue();
-  statusBar()->showMessage(
-      QStringLiteral("Awarded +%1 XP (%2 total available). Press Continue to return to the Realm Viewer.")
-          .arg(summary.totalAwarded)
-          .arg(state_.experiencePoints));
+  if (victory) {
+    statusBar()->showMessage(
+        QStringLiteral("Awarded +%1 XP (%2 total available). Press Continue to return to the Realm Viewer.")
+            .arg(summary.totalAwarded)
+            .arg(state_.experiencePoints));
+  } else {
+    statusBar()->showMessage(
+        QStringLiteral("Defeat on %1 (%2 XP available). Press Continue to return to the Realm Viewer.")
+            .arg(region.name)
+            .arg(state_.experiencePoints));
+  }
 }
 
 bool PureNativeCampaignWindow::retryLastBattle(QString *error) {

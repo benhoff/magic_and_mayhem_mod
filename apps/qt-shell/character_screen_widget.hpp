@@ -42,6 +42,7 @@ signals:
     void characterAccepted(const CharacterScreenWidget::Request& request);
     void cancelled();
     void adjustmentRequested(CharacterScreenWidget::Attribute, bool increase);
+    void draftChanged(CharacterScreenWidget::Attribute, bool increase);
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
     void keyPressEvent(QKeyEvent*) override;

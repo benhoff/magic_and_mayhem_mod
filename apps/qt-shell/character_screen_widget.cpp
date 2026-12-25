@@ -201,6 +201,7 @@ void CharacterScreenWidget::change(int attribute,int direction) {
     const int button=attribute*2+(direction<0?1:0);if (!buttons_[button]->isEnabled()) return;
     if(live_){emit adjustmentRequested(Attribute(attribute),direction>0);return;}
     purchased_[attribute]+=direction;populate();arrange();
+    emit draftChanged(Attribute(attribute),direction>0);
 }
 void CharacterScreenWidget::accept() {
     if (!ok_->isEnabled()) return;

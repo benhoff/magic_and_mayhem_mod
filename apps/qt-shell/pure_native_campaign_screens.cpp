@@ -31,10 +31,24 @@ bool PureNativeCampaignWindow::openCharacterScreen(QString *error) {
   if (!characterScreen_) {
     characterScreen_ = new CharacterScreenWidget(stack_);
     stack_->addWidget(characterScreen_);
-    connect(characterScreen_, &CharacterScreenWidget::cancelled, this,
-            &PureNativeCampaignWindow::returnFromAuxiliary);
+    connect(characterScreen_, &CharacterScreenWidget::cancelled, this, [this] {
+      playUiSfx(UiSfx::Click);
+      returnFromAuxiliary();
+    });
+    connect(characterScreen_, &CharacterScreenWidget::draftChanged, this,
+            [this](CharacterScreenWidget::Attribute, bool) {
+              playUiSfx(UiSfx::Click);
+              const auto draft = characterScreen_->draftRequest();
+              statusBar()->showMessage(
+                  QStringLiteral("Draft upgrade — %1 XP remaining (Mana %2, Health %3, Control %4). Press OK to commit.")
+                      .arg(draft.remainingExperience)
+                      .arg(draft.values[0])
+                      .arg(draft.values[1])
+                      .arg(draft.values[2]));
+            });
     connect(characterScreen_, &CharacterScreenWidget::characterAccepted, this,
             [this](const CharacterScreenWidget::Request &req) {
+              playUiSfx(UiSfx::RegionSelect);
               state_.applyCharacterStats(req.remainingExperience, req.values);
               returnFromAuxiliary();
               statusBar()->showMessage(
@@ -249,6 +263,7 @@ void PureNativeCampaignWindow::ensureSpellboxWidget() {
   spellbox_ = new SpellboxWidget(stack_);
   stack_->addWidget(spellbox_);
   connect(spellbox_, &SpellboxWidget::cancelled, this, [this] {
+    playUiSfx(UiSfx::Click);
     if (spellboxQuickBattleMode_) {
       spellboxQuickBattleMode_ = false;
       if (quickBattleSetupContainer_) {
@@ -270,6 +285,7 @@ void PureNativeCampaignWindow::ensureSpellboxWidget() {
           &PureNativeCampaignWindow::handleSpellboxPreviewOrAssign);
   connect(spellbox_, &SpellboxWidget::loadoutAccepted, this,
           [this](const SpellboxWidget::Request &req) {
+            playUiSfx(UiSfx::RegionSelect);
             if (spellboxQuickBattleMode_) {
               spellboxQuickBattleMode_ = false;
               std::array<int, 63> talismanSlots{};
@@ -392,8 +408,12 @@ bool PureNativeCampaignWindow::openGrimoire(QString *error) {
   if (!grimoire_) {
     grimoire_ = new GrimoireWidget(stack_);
     stack_->addWidget(grimoire_);
-    connect(grimoire_, &GrimoireWidget::closed, this,
-            &PureNativeCampaignWindow::returnFromAuxiliary);
+    connect(grimoire_, &GrimoireWidget::pageChanged, this,
+            [this](const GrimoireWidget::Location &) { playUiSfx(UiSfx::PageTurn); });
+    connect(grimoire_, &GrimoireWidget::closed, this, [this] {
+      playUiSfx(UiSfx::Click);
+      returnFromAuxiliary();
+    });
   }
   if (!grimoire_->loadAssets(assetsRootQt_, error))
     return false;
@@ -415,16 +435,29 @@ bool PureNativeCampaignWindow::openSpellResearch(QString *error) {
   if (!spellResearch_) {
     spellResearch_ = new SpellResearchWidget(stack_);
     stack_->addWidget(spellResearch_);
-    connect(spellResearch_, &SpellResearchWidget::cancelled, this,
-            &PureNativeCampaignWindow::returnFromAuxiliary);
+    connect(spellResearch_, &SpellResearchWidget::cancelled, this, [this] {
+      playUiSfx(UiSfx::Click);
+      returnFromAuxiliary();
+    });
     connect(spellResearch_, &SpellResearchWidget::researchRequested, this,
             [this](const SpellResearchWidget::Request &req) {
               const auto receipt = grimoireAdapter_.performResearch(
                   state_.progression, req.spellId, state_.spellDiscoveryMode);
               if (!receipt.researched) {
+                playUiSfx(UiSfx::Blocked);
                 statusBar()->showMessage(
                     QStringLiteral("Cannot research spell — check ingredient, talisman, and XP."));
                 return;
+              }
+              if (uiAudio_) {
+                std::int32_t boxSound = -1;
+                if (grimoireAdapter_.loaded()) {
+                  if (const auto *entry =
+                          grimoireAdapter_.recipeCatalog().findSpell(receipt.spellId)) {
+                    boxSound = entry->spellBoxSound;
+                  }
+                }
+                (void)uiAudio_->playSpellBoxCue(receipt.spellId, boxSound);
               }
               state_.syncUiStateFromProgression();
               QString refreshErr;
@@ -539,9 +572,12 @@ bool PureNativeCampaignWindow::openSaveGame(QString *error) {
   if (!saveGame_) {
     saveGame_ = new SaveGameWidget(stack_);
     stack_->addWidget(saveGame_);
-    connect(saveGame_, &SaveGameWidget::cancelled, this,
-            &PureNativeCampaignWindow::returnFromAuxiliary);
+    connect(saveGame_, &SaveGameWidget::cancelled, this, [this] {
+      playUiSfx(UiSfx::Click);
+      returnFromAuxiliary();
+    });
     connect(saveGame_, &SaveGameWidget::saveSelected, this, [this](const QString &id) {
+      playUiSfx(UiSfx::Click);
       const auto saves = mnm::shell::listPureNativeCampaignSaves(options_.saveDir);
       for (const auto &entry : saves) {
         if (entry.id == id) {
@@ -618,15 +654,19 @@ bool PureNativeCampaignWindow::openLoadGame(QString *error) {
     loadGame_->setImportOriginalVisible(true);
     stack_->addWidget(loadGame_);
     connect(loadGame_, &LoadGameWidget::cancelled, this, [this] {
+      playUiSfx(UiSfx::Click);
       if (auxiliaryReturnScreen_ == Screen::MiniMenu && miniMenu_) {
         returnFromAuxiliary();
       } else {
         showMainMenu();
       }
     });
-    connect(loadGame_, &LoadGameWidget::importOriginalRequested, this,
-            &PureNativeCampaignWindow::browseAndImportOriginalSave);
+    connect(loadGame_, &LoadGameWidget::importOriginalRequested, this, [this] {
+      playUiSfx(UiSfx::Click);
+      browseAndImportOriginalSave();
+    });
     connect(loadGame_, &LoadGameWidget::saveSelected, this, [this](const QString &id) {
+      playUiSfx(UiSfx::Click);
       const auto saves = mnm::shell::listPureNativeCampaignSaves(options_.saveDir);
       for (const auto &entry : saves) {
         if (entry.id == id) {
@@ -640,9 +680,11 @@ bool PureNativeCampaignWindow::openLoadGame(QString *error) {
       QString err;
       const auto loaded = mnm::shell::loadPureNativeCampaign(options_.saveDir, id, &err);
       if (!loaded) {
+        playUiSfx(UiSfx::Blocked);
         statusBar()->showMessage(QStringLiteral("Load failed: %1").arg(err));
         return;
       }
+      playUiSfx(UiSfx::RegionSelect);
       teardownActiveBattle();
       state_ = *loaded;
       state_.pe32ManaRules = pe32ManaRules_;

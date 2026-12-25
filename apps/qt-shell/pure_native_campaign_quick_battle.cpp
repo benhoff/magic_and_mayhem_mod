@@ -142,6 +142,7 @@ bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
         QStringLiteral("Open the Portmanteau to assign sampled Quick Battle ingredients to talismans."));
     grid->addWidget(quickBattleSpellboxButton_, 2, 5, 1, 2);
     connect(quickBattleSpellboxButton_, &QPushButton::clicked, this, [this] {
+      playUiSfx(UiSfx::Click);
       QString err;
       if (!openQuickBattleSpellbox(&err))
         statusBar()->showMessage(QStringLiteral("Quick Battle Spell Box failed: %1").arg(err));
@@ -157,10 +158,12 @@ bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
 
     // Wire SinglePlayerBattleWidget semantic signals.
     connect(quickBattleSetup_, &SinglePlayerBattleWidget::cancelled, this, [this] {
+      playUiSfx(UiSfx::Click);
       mnm::shell::syncConfigFromWidgetSetup(quickBattleConfig_, quickBattleSetup_->setup());
       showMainMenu();
     });
     connect(quickBattleSetup_, &SinglePlayerBattleWidget::mapRequested, this, [this] {
+      playUiSfx(UiSfx::Click);
       mnm::shell::syncConfigFromWidgetSetup(quickBattleConfig_, quickBattleSetup_->setup());
       QString err;
       if (!openQuickBattleMapSelection(&err))
@@ -168,6 +171,7 @@ bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
     });
     connect(quickBattleSetup_, &SinglePlayerBattleWidget::startRequested, this,
             [this](const SinglePlayerBattleWidget::Setup &setup) {
+              playUiSfx(UiSfx::RegionSelect);
               mnm::shell::syncConfigFromWidgetSetup(quickBattleConfig_, setup);
               QString err;
               if (quickBattleConfig_.modMode == mnm::shell::QuickBattleModMode::FullSpellbook) {
@@ -183,6 +187,7 @@ bool PureNativeCampaignWindow::openQuickBattleSetup(QString *error) {
             [this](int slot) {
               if (slot < 0 || slot > 3)
                 return;
+              playUiSfx(UiSfx::Click);
               auto setup = quickBattleSetup_->setup();
               auto &player = setup.players[std::size_t(slot)];
               const int count = std::max(1, int(quickBattleWizardNames_.size()));
@@ -565,6 +570,7 @@ bool PureNativeCampaignWindow::openQuickBattleMapSelection(QString *error) {
             });
 
     connect(quickBattleMapSelection_, &MapSelectionWidget::cancelled, this, [this] {
+      playUiSfx(UiSfx::Click);
       syncQuickBattleControlsFromConfig();
       setActiveScreen(Screen::QuickBattleSetup, quickBattleSetupContainer_,
                       QStringLiteral("Magic & Mayhem • Pure Native Quick Battle Setup"));
@@ -577,6 +583,7 @@ bool PureNativeCampaignWindow::openQuickBattleMapSelection(QString *error) {
 
     connect(quickBattleMapSelection_, &MapSelectionWidget::mapSelected, this,
             [this](const QString &id) {
+              playUiSfx(UiSfx::RegionSelect);
               if (quickBattleMapRealmCombo_) {
                 quickBattleConfig_.realmFilter =
                     mnm::shell::QuickBattleRealmFilter(quickBattleMapRealmCombo_->currentIndex());
@@ -726,6 +733,7 @@ void PureNativeCampaignWindow::showQuickBattleResult(bool victory, std::uint32_t
     stack_->addWidget(quickBattleResult_);
     connect(quickBattleResult_, &QuickBattleResultWidget::actionRequested, this,
             [this](QuickBattleResultWidget::Action action) {
+              playUiSfx(UiSfx::Click);
               if (action == QuickBattleResultWidget::Action::Continue) {
                 QString err;
                 if (!openQuickBattleSetup(&err))

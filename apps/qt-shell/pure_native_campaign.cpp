@@ -109,6 +109,7 @@ PureNativeCampaignWindow::PureNativeCampaignWindow(PureNativeCampaignOptions opt
 
   connect(mainMenu_, &MainMenuWidget::actionRequested, this,
           [this](MainMenuWidget::Action action) {
+            playUiSfx(UiSfx::Click);
             QString err;
             switch (action) {
             case MainMenuWidget::Action::NewGame:
@@ -142,6 +143,7 @@ PureNativeCampaignWindow::PureNativeCampaignWindow(PureNativeCampaignOptions opt
           [this](std::uint32_t answer, std::uint32_t seq) {
             if (seq != confirmModalSeq_)
               return;
+            playUiSfx(UiSfx::Click);
             auto onYes = std::move(pendingConfirmYes_);
             auto onNo = std::move(pendingConfirmNo_);
             pendingConfirmYes_ = {};
@@ -475,9 +477,11 @@ void PureNativeCampaignWindow::confirmLeaveActiveBattle(const QString &prompt,
 void PureNativeCampaignWindow::performSaveCampaign(const QString &targetName) {
   QString savedId, err;
   if (!mnm::shell::savePureNativeCampaign(options_.saveDir, targetName, state_, &savedId, &err)) {
+    playUiSfx(UiSfx::Blocked);
     statusBar()->showMessage(QStringLiteral("Save failed: %1").arg(err));
     return;
   }
+  playUiSfx(UiSfx::RegionSelect);
   returnFromAuxiliary();
   statusBar()->showMessage(QStringLiteral("Saved campaign '%1' cleanly.").arg(savedId));
 }
@@ -521,20 +525,25 @@ bool PureNativeCampaignWindow::openPreferences(QString *error) {
             [this](int channel, int value) {
               if (channel == 0 && music_)
                 music_->setMasterVolumeAttenuation(value);
-              if (channel == 1 && uiAudio_)
+              if (channel == 1 && uiAudio_) {
                 uiAudio_->setMasterVolume(value);
+                playUiSfx(UiSfx::Click);
+              }
               if (battle_)
                 previewEmbeddedPureNativeBattleAudio(battle_, channel, value);
             });
     connect(preferencesWidget_, &PreferencesWidget::channelLevelChanged, this,
             [this](int channel, int value) {
-              if (channel == 0 && uiAudio_)
+              if (channel == 0 && uiAudio_) {
                 uiAudio_->setUiChannelVolume(value);
+                playUiSfx(UiSfx::Click);
+              }
               if (battle_)
                 previewEmbeddedPureNativeBattleChannelAudio(battle_, channel, value);
             });
     connect(preferencesWidget_, &PreferencesWidget::settingsApplied, this,
             [this](const PreferencesWidget::Settings &settings) {
+              playUiSfx(UiSfx::Click);
               preferences_ = settings;
               creatureTitlesVisible_ = preferencesWidget_->creatureTitlesVisible();
               nativeOptions_ = preferencesWidget_->nativeOptions();
@@ -544,6 +553,7 @@ bool PureNativeCampaignWindow::openPreferences(QString *error) {
               statusBar()->showMessage(QStringLiteral("Saved pure-native preferences."));
             });
     connect(preferencesWidget_, &PreferencesWidget::cancelled, this, [this] {
+      playUiSfx(UiSfx::Click);
       applyCurrentPreferences();
       returnFromAuxiliary();
     });
@@ -574,6 +584,7 @@ bool PureNativeCampaignWindow::openMiniMenu(QString *error) {
     stack_->addWidget(miniMenu_);
     connect(miniMenu_, &MiniMenuWidget::actionRequested, this,
             [this](MiniMenuWidget::Action act) {
+              playUiSfx(UiSfx::Click);
               QString err;
               switch (act) {
               case MiniMenuWidget::Action::Cancel:
@@ -690,8 +701,8 @@ void PureNativeCampaignWindow::returnFromAuxiliary() {
   refreshRealmViewerModel();
   if (realmViewer_) {
     if (music_)
-    music_->enterRealmMap(150);
-  setActiveScreen(Screen::RealmViewer, realmViewer_,
+      music_->enterRealmMap(150);
+    setActiveScreen(Screen::RealmViewer, realmViewer_,
                     QStringLiteral("Magic & Mayhem • Realm Viewer"));
     realmViewer_->focusFirstControl();
     return;

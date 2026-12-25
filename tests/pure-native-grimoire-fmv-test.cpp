@@ -125,13 +125,37 @@ void testSpellResearchAndPersistence(const std::filesystem::path &assetsRoot) {
       RealmViewerWidget::AuxiliaryAction::Grimoire);
   require(window.currentScreen() == PureNativeCampaignWindow::Screen::Grimoire,
           "Grimoire opened via RealmViewer auxiliary action");
+  if (window.campaignUiAudio())
+    window.campaignUiAudio()->clearPlayedHistory();
   require(window.grimoireWidget()->setLocation({2, 1, 1, 0}, &err),
           "Greek Region 1 Grimoire entry unlocked after conquering Celtic Region 8");
+  if (window.campaignUiAudio() && window.campaignUiAudio()->running()) {
+    Q_EMIT window.grimoireWidget()->pageChanged({2, 1, 1, 0});
+    require(!window.campaignUiAudio()->recentPlayedSoundIds().empty(),
+            "Grimoire pageChanged must trigger page-turn UI SFX");
+  }
   require(window.grimoireWidget()->currentText().contains(QStringLiteral("Olympus")),
           "Greek Region 1 Grimoire displays The Base of Olympus text");
   Q_EMIT window.grimoireWidget()->closed();
   require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
           "returned to Realm Viewer from Grimoire");
+
+  // Verify CharacterScreen draftChanged emits UI SFX and live XP status updates.
+  require(window.openCharacterScreen(&err), "opened Character Screen from Realm Viewer");
+  if (window.campaignUiAudio())
+    window.campaignUiAudio()->clearPlayedHistory();
+  if (auto *incMana = window.characterScreenWidget()->findChild<QPushButton *>(
+          QStringLiteral("characterButton0"));
+      incMana && incMana->isEnabled()) {
+    incMana->click();
+    if (window.campaignUiAudio() && window.campaignUiAudio()->running()) {
+      require(!window.campaignUiAudio()->recentPlayedSoundIds().empty(),
+              "CharacterScreen stat adjustment must play UI click SFX");
+    }
+  }
+  Q_EMIT window.characterScreenWidget()->cancelled();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
+          "returned to Realm Viewer from Character Screen");
 
   // Open Spell Research via RealmViewer auxiliary action.
   Q_EMIT window.realmViewerWidget()->auxiliaryRequested(
@@ -157,8 +181,14 @@ void testSpellResearchAndPersistence(const std::filesystem::path &assetsRoot) {
   require(parsedId.has_value(), "parsed target research spell ID");
 
   // Research the spell through SpellResearchWidget signal.
+  if (window.campaignUiAudio())
+    window.campaignUiAudio()->clearPlayedHistory();
   Q_EMIT window.spellResearchWidget()->researchRequested({catalogBefore.ownerId, targetSpellId});
   require(window.state().experiencePoints < xpBefore, "spell research deducted XP");
+  if (window.campaignUiAudio() && window.campaignUiAudio()->running()) {
+    require(!window.campaignUiAudio()->recentPlayedSoundIds().empty(),
+            "successful spell research must play authentic spell/SpellBoxSound cue");
+  }
 
   const auto &unlockedSpells = window.state().progression.spellbook().unlockedSpells;
   require(std::find(unlockedSpells.begin(), unlockedSpells.end(), *parsedId) !=
