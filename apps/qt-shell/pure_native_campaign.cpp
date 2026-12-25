@@ -203,6 +203,9 @@ void PureNativeCampaignWindow::playUiSfx(UiSfx cue) {
   case UiSfx::RegionSelect:
     uiAudio_->playRegionSelect();
     break;
+  case UiSfx::InterfaceEnter:
+    uiAudio_->playInterfaceEnter();
+    break;
   case UiSfx::PageTurn:
     uiAudio_->playPageTurn();
     break;

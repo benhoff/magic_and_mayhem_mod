@@ -143,6 +143,7 @@ ScenarioTrapAction ScenarioRunner::buildTrapAction(
     p.createdTerrain = ev.trap.createdTerrain;
     p.poisonCharacter = ev.trap.poisonCharacter;
     p.sound = ev.trap.sound.value_or(std::string{});
+    p.soundDelay = ev.soundDelay;
     p.centre = ev.trap.centre.value_or(false);
     p.promotion = ev.deployment.promotion.value_or(std::string{});
     p.change = ev.trap.change.value_or(false);

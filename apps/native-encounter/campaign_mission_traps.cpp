@@ -539,6 +539,22 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
       !hasSpellTrap &&
       (terrainEventKind != game::Pe32TrapTerrainEvent::None || trap.createdTerrain.has_value());
 
+  // Exact Chaos.exe 0x00569c80 ExecuteTrap (0x00569f58, 0x0056a117, 0x0056a2bf,
+  // 0x0056a86a): emit scripted Sound=<id> via PlaySound3D when SoundDelay == 0.
+  auto parseTrapSoundId = [](const game::ScenarioTrapAction &t) -> unsigned {
+    if (t.sound.empty() || t.soundDelay.value_or(0) != 0)
+      return 0u;
+    try {
+      std::size_t pos = 0;
+      const long parsed = std::stol(t.sound, &pos, 10);
+      if (pos == t.sound.size() && parsed > 0)
+        return static_cast<unsigned>(parsed);
+    } catch (...) {
+    }
+    return 0u;
+  };
+  const unsigned trapScriptSoundId = parseTrapSoundId(trap);
+
   // Route DESTRUCTION / COLLAPSE / CREATION traps targeting registered doors/gates through
   // DoorGateSystem first so state transitions, events, and 3D terrain deltas stay synced.
   // Exact Chaos.exe 0x00569cc4 / 0x0056a1c2 / 0x0056a1cd / 0x0056a6a9:
@@ -555,6 +571,23 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
     game::DoorStepResult doorStep;
     if (doors_.applyScenarioTrap(arenaTrap, &doorStep) > 0u) {
       applyDoorStepResult(doorStep);
+      if (trapScriptSoundId > 0u) {
+        session_.mutate([&](cs::Continuation &c) {
+          cs::model::Cell pos{c.world.dimensions.x / 2, c.world.dimensions.y / 2,
+                              std::min(2, std::max(1, c.world.dimensions.z - 2))};
+          if (arenaTrap.resolvedTargetLocation) {
+            pos = {arenaTrap.resolvedTargetLocation->x, arenaTrap.resolvedTargetLocation->y,
+                   arenaTrap.resolvedTargetLocation->z};
+          } else if (!doorStep.events.empty()) {
+            if (const auto *door = doors_.findDoor(doorStep.events.front().doorId)) {
+              pos = {(door->minCorner.x + door->maxCorner.x) / 2,
+                     (door->minCorner.y + door->maxCorner.y) / 2, door->minCorner.z};
+            }
+          }
+          recordSimulationCue(
+              c, {0u, c.native.tick, SimulationCueKind::effectCue, trapScriptSoundId, 0u, 0u, pos});
+        });
+      }
       return;
     }
   }
@@ -731,12 +764,22 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
                  trap.trapSpell && *trap.trapSpell > 0) {
         applyGenericSpellTrap(c, trap, targetActorSlot, targetCell);
       }
+      if (trapScriptSoundId > 0u) {
+        recordSimulationCue(
+            c, {0u, c.native.tick, SimulationCueKind::effectCue, trapScriptSoundId,
+                targetActorSlot.value_or(0u), 0u, targetCell});
+      }
       return;
     }
 
     if (isTerrainTrap) {
       // 2. Exact PE32 TerrainEvent dispatch (0x0056A1CD..0x0056A6A9).
       applyTerrainTrap(c, commands, trap, targetCell, terrainEventKind, terrainEdited);
+      if (trapScriptSoundId > 0u) {
+        recordSimulationCue(
+            c, {0u, c.native.tick, SimulationCueKind::effectCue, trapScriptSoundId, 0u, 0u,
+                targetCell});
+      }
       return;
     }
 
@@ -761,6 +804,11 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
               c, profile_, {*targetActorSlot, c.generations[*targetActorSlot]}, promo);
         }
       }
+    }
+    if (trapScriptSoundId > 0u) {
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::effectCue, trapScriptSoundId,
+              targetActorSlot.value_or(0u), 0u, targetCell});
     }
   });
   if (terrainEdited)

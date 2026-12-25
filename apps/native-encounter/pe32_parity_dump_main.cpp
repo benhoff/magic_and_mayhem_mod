@@ -1601,6 +1601,7 @@ int runMicroDiff(const fs::path &install,
                  << ",\"kind\":\"" << kindStr << "\""
                  << ",\"id\":" << idVal << "}";
     };
+    std::vector<int> emittedEffectCuesThisTick;
     for (const auto &cue : enc::drainSimulationCues(afterC)) {
       if (!firstAudioCue) audioCuesJson << ",\n";
       firstAudioCue = false;
@@ -1631,6 +1632,7 @@ int runMicroDiff(const fs::path &install,
       } else if (cue.kind == enc::SimulationCueKind::actionAudio && cue.auxArg == 0u) {
         emitSound(cue.tick, "action_audio", int(cue.spellOrCueId));
       } else if (cue.kind == enc::SimulationCueKind::effectCue) {
+        emittedEffectCuesThisTick.push_back(int(cue.spellOrCueId));
         emitSound(cue.tick, "effect_cue", int(cue.spellOrCueId));
       }
     }
@@ -1642,7 +1644,11 @@ int runMicroDiff(const fs::path &install,
         sndStr = dp->sound;
       if (!sndStr.empty()) {
         try {
-          emitSound(afterC.native.tick, "evt_sound", std::stoi(sndStr));
+          const int sid = std::stoi(sndStr);
+          if (std::find(emittedEffectCuesThisTick.begin(), emittedEffectCuesThisTick.end(), sid) ==
+              emittedEffectCuesThisTick.end()) {
+            emitSound(afterC.native.tick, "evt_sound", sid);
+          }
         } catch (...) {
         }
       }

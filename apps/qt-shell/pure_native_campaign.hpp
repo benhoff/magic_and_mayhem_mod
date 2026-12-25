@@ -211,7 +211,7 @@ protected:
   bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
-  enum class UiSfx { Click, RegionSelect, PageTurn, Blocked };
+  enum class UiSfx { Click, RegionSelect, InterfaceEnter, PageTurn, Blocked };
   void playUiSfx(UiSfx cue);
   void showRealmTutorialCardAt(int index);
   void dismissRealmTutorial(bool markSeen);

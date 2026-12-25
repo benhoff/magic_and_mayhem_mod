@@ -443,6 +443,12 @@ bool PureNativeUiAudio::playRegionSelect() {
          impl_->audio->playPe32SoundId(821, 0, 35, mnm::audio::AudioChannel::ui);
 }
 
+bool PureNativeUiAudio::playInterfaceEnter() {
+  // Exact Chaos.exe 0x0046a7af: 804 ('Interface start-enter') on battle launch.
+  return impl_ && impl_->audio &&
+         impl_->audio->playPe32SoundId(804, 0, 35, mnm::audio::AudioChannel::ui);
+}
+
 bool PureNativeUiAudio::playPageTurn() {
   return impl_ && impl_->audio &&
          impl_->audio->playPe32SoundId(808, 0, 35, mnm::audio::AudioChannel::ui);

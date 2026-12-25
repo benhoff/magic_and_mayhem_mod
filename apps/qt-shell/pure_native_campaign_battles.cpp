@@ -544,6 +544,7 @@ bool PureNativeCampaignWindow::launchTutorial(QString *error) {
   }
 
   stack_->addWidget(battle_);
+  playUiSfx(UiSfx::InterfaceEnter);
   if (music_)
     music_->enterBattleForLabel("Celtic/Tutorial", 150);
 
@@ -666,6 +667,7 @@ bool PureNativeCampaignWindow::launchRegionBattle(const QString &regionId,
   }
 
   stack_->addWidget(battle_);
+  playUiSfx(UiSfx::InterfaceEnter);
   if (music_)
     music_->enterBattleForLabel(rec->scenarioId, 150);
 

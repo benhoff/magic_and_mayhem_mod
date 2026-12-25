@@ -710,12 +710,44 @@ void PureNativeBattleWindow::syncMissionDoorEvents() {
   if (history.size() <= lastMissionDoorEventCount_)
     return;
   const bool pausedDlg = ms->pausedForDialogue();
+  // Check whether the mission script already emitted an authentic 3D door/gate/collapse
+  // Sound=<id> cue on this tick (e.g. 1046 Door open 1, 1019 Gate 1, 1030 Building fall)
+  // so we never double-play on top of the scripted sound.
+  bool scriptDoorSfxEmitted = false;
+  if (session_) {
+    const auto curTick = session_->committed().native.tick;
+    for (const auto &cue : encounter::simulationCues(session_->committed())) {
+      if (cue.tick == curTick && cue.kind == encounter::SimulationCueKind::effectCue &&
+          (cue.spellOrCueId == 1019u || cue.spellOrCueId == 1020u ||
+           cue.spellOrCueId == 1030u || cue.spellOrCueId == 1045u ||
+           cue.spellOrCueId == 1046u)) {
+        scriptDoorSfxEmitted = true;
+        break;
+      }
+    }
+  }
+  auto playDoorSpatialSfx = [&](const mnm::game::DoorInstance *doorPtr, std::int32_t soundId) {
+    if (!audio_ || scriptDoorSfxEmitted || soundId <= 0)
+      return;
+    if (doorPtr) {
+      mnm::audio::SpatialEmitter2D em;
+      em.x = 0.5f * float(doorPtr->minCorner.x + doorPtr->maxCorner.x);
+      em.y = 0.5f * float(doorPtr->minCorner.y + doorPtr->maxCorner.y);
+      em.baseAttenuation = 0;
+      if (audio_->playSoundIdAt(soundId, em, mnm::audio::AudioChannel::spells, 50u))
+        return;
+    }
+    audio_->playPe32SoundId(soundId, 0, 50u, mnm::audio::AudioChannel::spells);
+  };
+  bool playedOpenThisStep = false;
   for (std::size_t i = lastMissionDoorEventCount_; i < history.size(); ++i) {
     const auto &ev = history[i];
     const auto *door = ms->doors().findDoor(ev.doorId);
     const QString label = (door && !door->name.empty())
                               ? QString::fromStdString(door->name)
                               : QStringLiteral("Gate");
+    const std::int32_t openSoundId =
+        label.contains(QStringLiteral("gate"), Qt::CaseInsensitive) ? 1019 : 1046;
     switch (ev.kind) {
     case mnm::game::DoorEventKind::unlocked:
       if (!pausedDlg) {
@@ -723,34 +755,36 @@ void PureNativeBattleWindow::syncMissionDoorEvents() {
         feedback_ = msg.isEmpty() ? QStringLiteral("Unlocked %1").arg(label)
                                   : QStringLiteral("Unlocked %1 • %2").arg(label, msg);
       }
-      if (audio_)
-        audio_->play(mnm::shell::BattleAudioCue::itemPickup, -450);
+      if (!playedOpenThisStep) {
+        playDoorSpatialSfx(door, openSoundId);
+        playedOpenThisStep = true;
+      }
       break;
     case mnm::game::DoorEventKind::opening:
     case mnm::game::DoorEventKind::opened:
       if (!pausedDlg)
         feedback_ = QStringLiteral("Opened %1").arg(label);
-      if (audio_ && ev.kind == mnm::game::DoorEventKind::opening)
-        audio_->play(mnm::shell::BattleAudioCue::bury, -450);
+      if (ev.kind == mnm::game::DoorEventKind::opening && !playedOpenThisStep) {
+        playDoorSpatialSfx(door, openSoundId);
+        playedOpenThisStep = true;
+      }
       break;
     case mnm::game::DoorEventKind::closing:
     case mnm::game::DoorEventKind::closed:
       if (!pausedDlg)
         feedback_ = QStringLiteral("Closed %1").arg(label);
-      if (audio_ && ev.kind == mnm::game::DoorEventKind::closing)
-        audio_->play(mnm::shell::BattleAudioCue::bury, -500);
+      if (ev.kind == mnm::game::DoorEventKind::closing)
+        playDoorSpatialSfx(door, 1020);
       break;
     case mnm::game::DoorEventKind::destroyed:
       if (!pausedDlg)
         feedback_ = QStringLiteral("%1 opened").arg(label);
-      if (audio_)
-        audio_->play(mnm::shell::BattleAudioCue::bury, -400);
+      playDoorSpatialSfx(door, 1030);
       break;
     case mnm::game::DoorEventKind::sealed:
       if (!pausedDlg)
         feedback_ = QStringLiteral("%1 sealed").arg(label);
-      if (audio_)
-        audio_->play(mnm::shell::BattleAudioCue::bury, -450);
+      playDoorSpatialSfx(door, 1020);
       break;
     case mnm::game::DoorEventKind::blockedMissingKey:
       if (!pausedDlg) {

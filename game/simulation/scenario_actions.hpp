@@ -90,6 +90,7 @@ struct ScenarioTrapAction {
     std::optional<std::int32_t> createdTerrain;
     std::optional<std::int32_t> poisonCharacter;
     std::string sound;
+    std::optional<std::int32_t> soundDelay;
     bool centre = false;
     std::string triggeringCharacter;
     std::string promotion;

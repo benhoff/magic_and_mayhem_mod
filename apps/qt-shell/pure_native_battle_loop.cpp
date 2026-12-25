@@ -132,10 +132,11 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
         if (audio_) {
           switch (rew.kind) {
           case encounter::MissionRewardKind::portalOpened:
-            audio_->play(mnm::shell::BattleAudioCue::portalOpen, -400);
+            audio_->play(mnm::shell::BattleAudioCue::portalOpen, 0);
             break;
           case encounter::MissionRewardKind::portalExited:
-            audio_->play(mnm::shell::BattleAudioCue::victory, -350);
+            // Retail Chaos.exe plays spatial 1040/1041 during portal entry and transitions
+            // CD music to Track 13 (battleEndTrack) on victory; no Campaniform Bell (745).
             break;
           case encounter::MissionRewardKind::ingredient:
           case encounter::MissionRewardKind::experience:
@@ -327,10 +328,11 @@ void PureNativeBattleWindow::stepSession() {
         if (audio_) {
           switch (rew.kind) {
           case encounter::MissionRewardKind::portalOpened:
-            audio_->play(mnm::shell::BattleAudioCue::portalOpen, -400);
+            audio_->play(mnm::shell::BattleAudioCue::portalOpen, 0);
             break;
           case encounter::MissionRewardKind::portalExited:
-            audio_->play(mnm::shell::BattleAudioCue::victory, -350);
+            // Retail Chaos.exe plays spatial 1040/1041 during portal entry and transitions
+            // CD music to Track 13 (battleEndTrack) on victory; no Campaniform Bell (745).
             break;
           case encounter::MissionRewardKind::ingredient:
           case encounter::MissionRewardKind::experience:
@@ -416,21 +418,16 @@ void PureNativeBattleWindow::syncMissionPortalEvents() {
     auto &st = trackedPortalAudio_[i];
     if (p.open && !p.entryStarted && p.countdown && *p.countdown > 0)
       anyCountdownActive = true;
-    if (p.entryStarted && !st.playedEnter) {
+    // Spatial 1040 (Portal 1), 1041 (Portal 2), and 1042 (Portal 3) are emitted
+    // directly by CampaignMissionSession via SimulationCueKind::actionAudio
+    // (matching Chaos.exe 0x00493433 / 0x00493481 / 0x0049943b); track state here
+    // without double-playing 2D copies.
+    if (p.entryStarted && !st.playedEnter)
       st.playedEnter = true;
-      if (audio_)
-        audio_->play(mnm::shell::BattleAudioCue::portalEnter, -350);
-    }
-    if (p.entryStarted && p.entryElapsedTicks >= 15u && !st.playedVanish) {
+    if (p.entryStarted && p.entryElapsedTicks >= 15u && !st.playedVanish)
       st.playedVanish = true;
-      if (audio_)
-        audio_->play(mnm::shell::BattleAudioCue::portalVanish, -350);
-    }
-    if (st.open && !p.open) {
+    if (st.open && !p.open)
       st.open = false;
-      if (audio_)
-        audio_->play(mnm::shell::BattleAudioCue::portalClose, -400);
-    }
   }
   if (audio_)
     audio_->setCountdownAlarmActive(anyCountdownActive);

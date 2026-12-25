@@ -28,24 +28,74 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
   if (muted_)
     return;
 
-  // Outcome transition takes priority.
-  if (before.result == mnm::scene::BattleResult::playing &&
-      after.result != mnm::scene::BattleResult::playing) {
-    clearLoops();
-    if (after.result == mnm::scene::BattleResult::victory) {
-      play(BattleAudioCue::wizardDeath, -350);
-      play(BattleAudioCue::victory, -300);
-    } else {
-      playSystem(mnm::audio::SystemSoundCue::friendlyWizardDeath, -350);
-      play(BattleAudioCue::defeat, -300);
-    }
-    return;
-  }
-
+  // Exact Chaos.exe 0x00571310 PlaySound3D: pass 0 extra base attenuation on standard 3D
+  // cues so distance attenuation runs cleanly from 0 mB (at camera center) to -5000 mB
+  // at MaxSoundDistance (60 tiles) without prematurely truncating distant sounds.
   auto makeEmitter = [](const BattleAudioSnapshot::ActiveEventAnchor &a,
                         std::int32_t baseAtten) -> mnm::audio::SpatialEmitter2D {
     return {a.x, a.y, a.inDarkness, baseAtten, a.fowVisibility};
   };
+
+  // Outcome transition takes priority: stop loops and play ONLY the authentic death voice
+  // of whichever wizard/creature actually died on this tick (no spurious Ewiz die 1102 on
+  // portal-exit victory and no non-retail Campaniform Bell 745 or double-495 on defeat).
+  if (before.result == mnm::scene::BattleResult::playing &&
+      after.result != mnm::scene::BattleResult::playing) {
+    clearLoops();
+    const bool enemyWizDied = before.enemyWizardAlive && !after.enemyWizardAlive;
+    const bool playerWizDied = before.playerWizardAlive && !after.playerWizardAlive;
+    if (enemyWizDied) {
+      const auto deathId = mnm::audio::pe32SpeciesDeathSoundId(
+          before.enemyWizardSpecies,
+          static_cast<mnm::audio::WizardVoiceStage>(before.enemyWizardVoice));
+      bool played = false;
+      if (before.enemyWizardPos.valid) {
+        played = deathId
+                     ? playSoundIdAt(*deathId, makeEmitter(before.enemyWizardPos, 0),
+                                     mnm::audio::AudioChannel::creatures, 50u)
+                     : playSpeciesAt(0u, mnm::audio::SpeciesSoundAction::death,
+                                     makeEmitter(before.enemyWizardPos, 0), true);
+      }
+      if (!played) {
+        if (deathId)
+          playPe32SoundId(*deathId, 0, 50u, mnm::audio::AudioChannel::creatures);
+        else
+          playSystem(mnm::audio::SystemSoundCue::enemyWizardDeath, 0);
+      }
+    } else if (playerWizDied) {
+      const auto deathId = mnm::audio::pe32SpeciesDeathSoundId(
+          before.playerWizardSpecies,
+          static_cast<mnm::audio::WizardVoiceStage>(before.playerWizardVoice));
+      bool played = false;
+      if (before.playerWizardPos.valid) {
+        played = deathId
+                     ? playSoundIdAt(*deathId, makeEmitter(before.playerWizardPos, 0),
+                                     mnm::audio::AudioChannel::creatures, 50u)
+                     : playSpeciesAt(0u, mnm::audio::SpeciesSoundAction::death,
+                                     makeEmitter(before.playerWizardPos, 0), false);
+      }
+      if (!played) {
+        if (deathId)
+          playPe32SoundId(*deathId, 0, 50u, mnm::audio::AudioChannel::creatures);
+        else
+          playSystem(mnm::audio::SystemSoundCue::friendlyWizardDeath, 0);
+      }
+    } else if (after.result == mnm::scene::BattleResult::defeat && after.deaths > before.deaths) {
+      // KeyCharacter ally death defeat: play the fallen ally's authentic species death sound.
+      for (std::uint32_t sp = 1; sp < before.aliveBySpecies.size(); ++sp) {
+        if (before.aliveBySpecies[sp] > after.aliveBySpecies[sp]) {
+          const auto &pos = before.lastSpeciesPos[sp];
+          if (pos.valid)
+            playSpeciesAt(sp, mnm::audio::SpeciesSoundAction::death, makeEmitter(pos, 0), false);
+          else
+            playSpecies(sp, mnm::audio::SpeciesSoundAction::death, false, 0);
+          break;
+        }
+      }
+    }
+    return;
+  }
+
   auto hasEffectSpell = [](const BattleAudioSnapshot &snap, std::uint32_t spellId) -> bool {
     return std::any_of(snap.activeExtendedEffects.begin(), snap.activeExtendedEffects.end(),
                        [&](const auto &e) { return e.spellId == spellId; });
@@ -63,7 +113,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
         if (pos.valid) {
           handledSpatially = true;
           if (playSpeciesAt(sp, mnm::audio::SpeciesSoundAction::summonAck,
-                            makeEmitter(pos, -500), false)) {
+                            makeEmitter(pos, 0), false)) {
             playedSpeciesAck = true;
             break;
           }
@@ -114,7 +164,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
         handledExtendedHazard = true;
         if (eff.emitter.valid) {
           playSpellAt(eff.spellId, mnm::audio::SpellSoundPhase::cast,
-                      makeEmitter(eff.emitter, -550));
+                      makeEmitter(eff.emitter, 0));
         } else {
           playSpell(eff.spellId, mnm::audio::SpellSoundPhase::cast, -550);
         }
@@ -122,7 +172,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
       }
       continue;
     }
-    std::int32_t baseAtten = -450;
+    std::int32_t baseAtten = 0;
     switch (eff.kind) {
     case mnm::command_session::NativeExtendedEffectKind::castDelivery:
       // Exact Chaos.exe 0x00495e5e (ET 0x2a Totem of Life bolt -> PlaySound3D 0x2f2 = 754)
@@ -130,7 +180,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
       if (eff.placementType == 0x2au || eff.placementType == 0x2eu) {
         const std::int32_t boltSfxId = (eff.placementType == 0x2au) ? 754 : 910;
         if (eff.emitter.valid) {
-          playSoundIdAt(boltSfxId, makeEmitter(eff.emitter, -450),
+          playSoundIdAt(boltSfxId, makeEmitter(eff.emitter, 0),
                         mnm::audio::AudioChannel::spells, 80u);
         } else if (player_->playSoundId(boltSfxId, nowMs(), -450, 0, 80u,
                                         mnm::audio::AudioChannel::spells)) {
@@ -141,7 +191,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
       // Exact Chaos.exe 0x00571180 PlaySpellCastSound: THROWCAST / STRAIGHTCAST / AGENT3
       // spell launches emit the PE32 cast sound (e.g. 701 'Generic spell cast') rather
       // than the UI SpellBoxSound (731 Bury, 737 Subversion, 754 Totem, etc.).
-      baseAtten = -450;
+      baseAtten = 0;
       if (eff.spellId > 0u && mnm::audio::pe32SpellCastSoundId(eff.spellId).has_value()) {
         if (eff.emitter.valid) {
           playPe32SpellCast(eff.spellId, makeEmitter(eff.emitter, baseAtten), false, 80u);
@@ -157,40 +207,40 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
       // authentic artifact sound via SimulationCueKind::artifactAudio on use.
       if (eff.placementType == 0x0bu || eff.placementType == 0x28u)
         continue;
-      baseAtten = -450;
+      baseAtten = 0;
       break;
     case mnm::command_session::NativeExtendedEffectKind::lightning:
       handledExtendedLightning = true;
-      baseAtten = -450;
+      baseAtten = 0;
       break;
     case mnm::command_session::NativeExtendedEffectKind::bombardment:
       handledExtendedBombardment = true;
-      baseAtten = -450;
+      baseAtten = 0;
       break;
     case mnm::command_session::NativeExtendedEffectKind::persistentZone:
       handledExtendedHazard = true;
-      baseAtten = -550;
+      baseAtten = 0;
       break;
     case mnm::command_session::NativeExtendedEffectKind::totem:
       handledExtendedTotem = true;
-      baseAtten = -500;
+      baseAtten = 0;
       break;
     case mnm::command_session::NativeExtendedEffectKind::areaProjectile:
       handledExtendedProjectileSpawn = true;
-      baseAtten = -450;
+      baseAtten = 0;
       break;
     case mnm::command_session::NativeExtendedEffectKind::summonThrow:
-      baseAtten = -450;
+      baseAtten = 0;
       if (eff.emitter.valid) {
         playSoundIdAt(701, makeEmitter(eff.emitter, baseAtten), mnm::audio::AudioChannel::spells,
                       80u);
-      } else if (player_->playSoundId(701, nowMs(), baseAtten, 0, 80u,
+      } else if (player_->playSoundId(701, nowMs(), -450, 0, 80u,
                                       mnm::audio::AudioChannel::spells)) {
         recordPlayedEvent(701, eff.spellId, -1, -1);
       }
       break;
     default:
-      baseAtten = -450;
+      baseAtten = 0;
       break;
     }
     if (eff.spellId > 0u) {
@@ -207,6 +257,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
   // Direct simulation-emitted cues from admitCast / applyCureEffect / updateProjectile.
   bool handledCureCue = false;
   bool handledProjectileImpactCue = false;
+  bool handledExplosionCue = false;
   for (const auto &cue : after.simulationCues) {
     if (cue.seq <= before.simulationCueCursor)
       continue;
@@ -223,13 +274,13 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
       if (cue.spellOrCueId == kSpellCureId) {
         // Exact Chaos.exe 0x00571180 PlaySpellCastSound(41): Cure cast emits 749 ('Particle').
         if (cue.emitter.valid) {
-          playPe32SpellCast(kSpellCureId, makeEmitter(cue.emitter, -450), false, 80u);
+          playPe32SpellCast(kSpellCureId, makeEmitter(cue.emitter, 0), false, 80u);
         } else {
           playPe32SpellCast(kSpellCureId, std::nullopt, true, 80u);
         }
       } else if (cue.emitter.valid) {
         playSpellAt(cue.spellOrCueId, mnm::audio::SpellSoundPhase::cast,
-                    makeEmitter(cue.emitter, -450));
+                    makeEmitter(cue.emitter, 0));
       } else {
         playSpell(cue.spellOrCueId, mnm::audio::SpellSoundPhase::cast, -450);
       }
@@ -246,19 +297,21 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
                  !wasCastPlayed(kSpellCureId)) {
         if (cue.emitter.valid) {
           playSpellAt(kSpellCureId, mnm::audio::SpellSoundPhase::cast,
-                      makeEmitter(cue.emitter, -450));
+                      makeEmitter(cue.emitter, 0));
         } else {
           play(BattleAudioCue::cure, -450);
         }
         handledCureCue = true;
       } else if (cue.spellOrCueId > 0u && cue.spellOrCueId != 754u &&
                  cue.spellOrCueId != 910u) {
-        // Direct Stage-2 PE32 spell delivery / impact / summon / lightning 3D SFX.
+        // Direct Stage-2 PE32 spell delivery / impact / summon / lightning / script 3D SFX.
         const auto sfxId = static_cast<std::int32_t>(cue.spellOrCueId);
+        if (sfxId == 1013 || sfxId == 1014 || sfxId == 1026)
+          handledExplosionCue = true;
         if (cue.emitter.valid) {
-          playSoundIdAt(sfxId, makeEmitter(cue.emitter, -450),
+          playSoundIdAt(sfxId, makeEmitter(cue.emitter, 0),
                         mnm::audio::AudioChannel::spells, 80u);
-        } else if (player_->playSoundId(sfxId, nowMs(), -450, 0, 80u,
+        } else if (player_->playSoundId(sfxId, nowMs(), 0, 0, 80u,
                                         mnm::audio::AudioChannel::spells)) {
           recordPlayedEvent(sfxId, cue.auxArg, -1, -1);
         }
@@ -269,7 +322,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
       if (!handledCureCue && !wasCastPlayed(kSpellCureId)) {
         if (cue.emitter.valid) {
           playSpellAt(kSpellCureId, mnm::audio::SpellSoundPhase::cast,
-                      makeEmitter(cue.emitter, -450));
+                      makeEmitter(cue.emitter, 0));
         } else {
           play(BattleAudioCue::cure, -450);
         }
@@ -283,7 +336,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
             cue.spellOrCueId > 0u ? cue.spellOrCueId : kSpellMagicSphereId;
         if (cue.emitter.valid) {
           playSpellAt(spellId, mnm::audio::SpellSoundPhase::impact,
-                      makeEmitter(cue.emitter, -450));
+                      makeEmitter(cue.emitter, 0));
         } else {
           playSpell(spellId, mnm::audio::SpellSoundPhase::impact, -450);
         }
@@ -296,7 +349,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
         // Activated inventory artifact: play authentic object activation SFX.
         if (cue.emitter.valid) {
           playObjectAt(cue.spellOrCueId, mnm::audio::ObjectSoundAction::activate,
-                       makeEmitter(cue.emitter, -450), 60u);
+                       makeEmitter(cue.emitter, 0), 60u);
         } else {
           playObject(cue.spellOrCueId, mnm::audio::ObjectSoundAction::activate, -450, 60u);
         }
@@ -306,7 +359,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
       } else if (cue.spellOrCueId > 0u) {
         if (cue.emitter.valid) {
           playSoundIdAt(static_cast<std::int32_t>(cue.spellOrCueId),
-                        makeEmitter(cue.emitter, -450),
+                        makeEmitter(cue.emitter, 0),
                         mnm::audio::AudioChannel::spells, 50u);
         } else {
           playPe32SoundId(static_cast<std::int32_t>(cue.spellOrCueId), -450, 50u);
@@ -321,7 +374,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
         const auto taunts = mnm::audio::pe32SpeciesTauntSoundIds(cue.spellOrCueId);
         for (std::uint8_t i = 0u; i < taunts.count; ++i) {
           if (cue.emitter.valid) {
-            playSoundIdAt(taunts.ids[i], makeEmitter(cue.emitter, -450),
+            playSoundIdAt(taunts.ids[i], makeEmitter(cue.emitter, 0),
                           mnm::audio::AudioChannel::creatures, 40u);
           } else {
             playPe32SoundId(taunts.ids[i], -450, 40u);
@@ -331,18 +384,20 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
         // Exact Chaos.exe 0x0050e90a / 0x005170e0 melee strike vocalization.
         if (cue.emitter.valid) {
           playSpeciesAt(cue.spellOrCueId, mnm::audio::SpeciesSoundAction::meleeAttack,
-                        makeEmitter(cue.emitter, -450), false);
+                        makeEmitter(cue.emitter, 0), false);
         } else {
           playSpecies(cue.spellOrCueId, mnm::audio::SpeciesSoundAction::meleeAttack, false, -450);
         }
       } else if (cue.auxArg == 3u) {
         // Exact Chaos.exe 0x0050f71c stun/pain flinch vocalization.
         const auto wizVoice = static_cast<mnm::audio::WizardVoiceStage>(
-            cue.actorSlot == 0u ? after.playerWizardVoice : after.enemyWizardVoice);
+            cue.actorSlot == 0u
+                ? (after.playerWizardAlive ? after.playerWizardVoice : before.playerWizardVoice)
+                : (after.enemyWizardAlive ? after.enemyWizardVoice : before.enemyWizardVoice));
         if (const auto flinchId =
                 mnm::audio::pe32SpeciesFlinchSoundId(cue.spellOrCueId, wizVoice)) {
           if (cue.emitter.valid) {
-            playSoundIdAt(*flinchId, makeEmitter(cue.emitter, -450),
+            playSoundIdAt(*flinchId, makeEmitter(cue.emitter, 0),
                           mnm::audio::AudioChannel::creatures, 40u);
           } else {
             playPe32SoundId(*flinchId, -450, 40u);
@@ -352,29 +407,31 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
         // Exact Chaos.exe 0x0050f090 action 1 event 3 -> 0x005705e0 species idle sound.
         if (cue.emitter.valid) {
           playSpeciesAt(cue.spellOrCueId, mnm::audio::SpeciesSoundAction::idle,
-                        makeEmitter(cue.emitter, -550), false);
+                        makeEmitter(cue.emitter, -200), false);
         } else {
           playSpecies(cue.spellOrCueId, mnm::audio::SpeciesSoundAction::idle, false, -550);
         }
       } else if (cue.auxArg == 5u) {
         // Exact Chaos.exe 0x0050f090 action 19 event 3 -> 0x00570bd0 species remove/death sound.
         const auto wizVoice = static_cast<mnm::audio::WizardVoiceStage>(
-            cue.actorSlot == 0u ? after.playerWizardVoice : after.enemyWizardVoice);
+            cue.actorSlot == 0u
+                ? (after.playerWizardAlive ? after.playerWizardVoice : before.playerWizardVoice)
+                : (after.enemyWizardAlive ? after.enemyWizardVoice : before.enemyWizardVoice));
         if (const auto deathId =
                 mnm::audio::pe32SpeciesDeathSoundId(cue.spellOrCueId, wizVoice)) {
           if (cue.emitter.valid) {
-            playSoundIdAt(*deathId, makeEmitter(cue.emitter, -450),
+            playSoundIdAt(*deathId, makeEmitter(cue.emitter, 0),
                           mnm::audio::AudioChannel::creatures, 40u);
           } else {
             playPe32SoundId(*deathId, -450, 40u);
           }
         }
       } else if (cue.auxArg == 0u && cue.spellOrCueId > 0u) {
-        // Exact Chaos.exe 0x0050e7a0 / 0x005170e0 event-4 melee SFX (419, 279, 1, 125, 252, 198)
-        // and 0x0050f090 event-3/6 SFX (54 Redcap cap-dip, 192 Troll eat, 515 Griffin wings).
+        // Exact Chaos.exe 0x0050e7a0 / 0x005170e0 event-4 melee SFX (419, 279, 1, 125, 252, 198),
+        // 0x0050f090 event-3/6 SFX (54, 192, 515), and portal SFX (1040, 1041, 1042).
         if (cue.emitter.valid) {
           playSoundIdAt(static_cast<std::int32_t>(cue.spellOrCueId),
-                        makeEmitter(cue.emitter, -450),
+                        makeEmitter(cue.emitter, 0),
                         mnm::audio::AudioChannel::creatures, 50u);
         } else {
           playPe32SoundId(static_cast<std::int32_t>(cue.spellOrCueId), -450, 50u);
@@ -387,7 +444,9 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
       break;
     }
   }
-  // Exploding extended projectiles (Fireball 71, Super Fireball 62/89): play 1026 Explode on vanish.
+  // Exploding extended projectiles (Fireball 71, Super Fireball 62/89): play 1026 Explode on vanish
+  // only when the simulation did not already emit an authentic PE32 explosion cue (1013/1014/1026)
+  // on this tick, preventing double-explosion playback.
   for (const auto &prev : before.activeExtendedEffects) {
     const bool stillActive = std::any_of(
         after.activeExtendedEffects.begin(), after.activeExtendedEffects.end(),
@@ -402,10 +461,12 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
     if (!isExplodingProjectile)
       continue;
     handledExtendedProjectileImpact = true;
+    if (handledExplosionCue)
+      continue;
     const std::uint32_t impactSpell = (prev.spellId > 0u) ? prev.spellId : kSpellFireballId;
     if (prev.emitter.valid) {
       playSpellAt(impactSpell, mnm::audio::SpellSoundPhase::impact,
-                  makeEmitter(prev.emitter, -450));
+                  makeEmitter(prev.emitter, 0));
     } else {
       playSpell(impactSpell, mnm::audio::SpellSoundPhase::impact, -450);
     }
@@ -516,7 +577,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
         const bool preserveDrink = (prev.objectType == 4u && eatSid == 1027);
         if (eatSid.has_value() && !preserveDrink) {
           playSpeciesAt(eater->speciesId, mnm::audio::SpeciesSoundAction::eat,
-                        makeEmitter(prev.emitter, -450), eaterIsEnemyWiz);
+                        makeEmitter(prev.emitter, 0), eaterIsEnemyWiz);
           handledFoodEat = true;
         }
       }
@@ -524,7 +585,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
     if (!handledFoodEat) {
       if (prev.emitter.valid) {
         playObjectAt(prev.objectType, mnm::audio::ObjectSoundAction::activate,
-                     makeEmitter(prev.emitter, -450), 60u);
+                     makeEmitter(prev.emitter, 0), 60u);
       } else {
         playObject(prev.objectType, mnm::audio::ObjectSoundAction::activate, -450, 60u);
       }
@@ -555,7 +616,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
         const bool isEnemyWiz = (sp == 0u && proj.attackerOwner != 0);
         if (proj.emitter.valid) {
           playSpeciesAt(sp, mnm::audio::SpeciesSoundAction::rangedAttack,
-                        makeEmitter(proj.emitter, -550), isEnemyWiz);
+                        makeEmitter(proj.emitter, 0), isEnemyWiz);
         } else {
           playSpecies(sp, mnm::audio::SpeciesSoundAction::rangedAttack, isEnemyWiz, -550);
         }
@@ -574,7 +635,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
         if (spSid.has_value() && spSid != projSid && spSid != meleeSid) {
           if (proj.emitter.valid) {
             playSpeciesAt(proj.attackerSpeciesId, mnm::audio::SpeciesSoundAction::rangedAttack,
-                          makeEmitter(proj.emitter, -600), isEnemyWiz);
+                          makeEmitter(proj.emitter, 0), isEnemyWiz);
           } else {
             playSpecies(proj.attackerSpeciesId, mnm::audio::SpeciesSoundAction::rangedAttack,
                         isEnemyWiz, -600);
@@ -582,7 +643,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
         }
       }
       if (proj.emitter.valid)
-        playSpellAt(spellId, mnm::audio::SpellSoundPhase::cast, makeEmitter(proj.emitter, -600));
+        playSpellAt(spellId, mnm::audio::SpellSoundPhase::cast, makeEmitter(proj.emitter, 0));
       else
         playSpell(spellId, mnm::audio::SpellSoundPhase::cast, -600);
     }
@@ -600,12 +661,16 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
         continue;
       const std::uint32_t spellId =
           (prev.spellId >= 93u && prev.spellId <= 102u) ? prev.spellId : kSpellRangedShotId;
-      const std::int32_t impactAtten = (spellId == 99u) ? -450 : -650;
+      // Live Wine Chaos.exe parity: Stone projectile (94) plays only 418 'Generic whoosh'
+      // on throw (never 1002 'Rock hit grass', which is reserved for scripted boulder traps).
+      if (spellId == 94u)
+        continue;
+      const std::int32_t impactAtten = (spellId == 99u) ? 0 : -200;
       if (prev.emitter.valid) {
         playSpellAt(spellId, mnm::audio::SpellSoundPhase::impact,
                     makeEmitter(prev.emitter, impactAtten));
       } else if (spellId == 99u) {
-        playSpell(spellId, mnm::audio::SpellSoundPhase::impact, impactAtten);
+        playSpell(spellId, mnm::audio::SpellSoundPhase::impact, -450);
       }
     }
   }
@@ -633,11 +698,11 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
       if (before.enemyWizardPos.valid) {
         handledSpatially = true;
         if (deathId) {
-          playedSpeciesDeath = playSoundIdAt(*deathId, makeEmitter(before.enemyWizardPos, -400),
+          playedSpeciesDeath = playSoundIdAt(*deathId, makeEmitter(before.enemyWizardPos, 0),
                                              mnm::audio::AudioChannel::creatures, 50u);
         } else {
           playedSpeciesDeath = playSpeciesAt(0u, mnm::audio::SpeciesSoundAction::death,
-                                             makeEmitter(before.enemyWizardPos, -400), true);
+                                             makeEmitter(before.enemyWizardPos, 0), true);
         }
       }
       if (!playedSpeciesDeath) {
@@ -651,11 +716,11 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
       if (before.playerWizardPos.valid) {
         handledSpatially = true;
         if (deathId) {
-          playedSpeciesDeath = playSoundIdAt(*deathId, makeEmitter(before.playerWizardPos, -400),
+          playedSpeciesDeath = playSoundIdAt(*deathId, makeEmitter(before.playerWizardPos, 0),
                                              mnm::audio::AudioChannel::creatures, 50u);
         } else {
           playedSpeciesDeath = playSpeciesAt(0u, mnm::audio::SpeciesSoundAction::death,
-                                             makeEmitter(before.playerWizardPos, -400), false);
+                                             makeEmitter(before.playerWizardPos, 0), false);
         }
       }
       if (!playedSpeciesDeath) {
@@ -681,11 +746,11 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
           if (pos.valid) {
             handledSpatially = true;
             if (playSpeciesAt(sp, mnm::audio::SpeciesSoundAction::death,
-                              makeEmitter(pos, -450), false)) {
+                              makeEmitter(pos, 0), false)) {
               playedSpeciesDeath = true;
             }
             if (sp == 8u || sp == 6u) {
-              playSoundIdAt(kSoundExplodeGroupId, makeEmitter(pos, -400),
+              playSoundIdAt(kSoundExplodeGroupId, makeEmitter(pos, 0),
                             mnm::audio::AudioChannel::spells, 80u);
             }
           } else {
@@ -747,7 +812,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
             const bool atkEnemyWiz =
                 (bestAttacker->speciesId == 0u && bestAttacker->owner != 0);
             playSpeciesAt(bestAttacker->speciesId, mnm::audio::SpeciesSoundAction::meleeAttack,
-                          makeEmitter(bestAttacker->emitter, -550), atkEnemyWiz);
+                          makeEmitter(bestAttacker->emitter, 0), atkEnemyWiz);
           }
 
           const bool isWizardVictim =
@@ -762,18 +827,18 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
             const auto flinchId = mnm::audio::pe32SpeciesFlinchSoundId(
                 prev.speciesId, static_cast<mnm::audio::WizardVoiceStage>(stageRaw));
             if (flinchId) {
-              playedHit = playSoundIdAt(*flinchId, makeEmitter(*anchor, -600),
+              playedHit = playSoundIdAt(*flinchId, makeEmitter(*anchor, 0),
                                         mnm::audio::AudioChannel::creatures, 80u);
             }
           } else if (prev.speciesId > 0u) {
             playedHit = playSpeciesAt(prev.speciesId, mnm::audio::SpeciesSoundAction::flinch,
-                                      makeEmitter(*anchor, -600), false);
+                                      makeEmitter(*anchor, 0), false);
           }
           if (!playedHit) {
             const std::int32_t id =
                 player_->catalog().systemCueSoundId(mnm::audio::SystemSoundCue::genericMeleeHit);
             if (id > 0 &&
-                playSoundIdAt(id, makeEmitter(*anchor, -650),
+                playSoundIdAt(id, makeEmitter(*anchor, 0),
                               mnm::audio::AudioChannel::creatures, 80u)) {
               playedHit = true;
             }
@@ -862,7 +927,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
     }
     if (bestMover &&
         playFootfallAt(bestMover->speciesId, bestMover->surface,
-                       makeEmitter(bestMover->emitter, -750), useSimTick ? 0u : 250u)) {
+                       makeEmitter(bestMover->emitter, -350), useSimTick ? 0u : 250u)) {
       if (useSimTick) {
         hasLastFootfallTick_ = true;
         lastFootfallTick_ = simTick;
@@ -895,7 +960,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
       const auto *cand = pool[idleBarkCursor_++ % pool.size()];
       const bool isEnemyWiz = (cand->speciesId == 0u && cand->owner != 0);
       if (playSpeciesAt(cand->speciesId, mnm::audio::SpeciesSoundAction::idle,
-                        makeEmitter(cand->emitter, -900), isEnemyWiz)) {
+                        makeEmitter(cand->emitter, -500), isEnemyWiz)) {
         if (useSimTick)
           lastIdleBarkTick_ = simTick;
         else

@@ -1289,8 +1289,15 @@ void CampaignMissionSession::advancePortalEntryAnimations() {
   for (auto &portal : portals_) {
     if (portal.open && !portal.entryStarted && portal.countdown && *portal.countdown > 0) {
       --(*portal.countdown);
-      if (*portal.countdown == 0)
+      if (*portal.countdown == 0) {
         portal.open = false;
+        // Exact Chaos.exe 0x0049943b: PlaySound3D(0x412 = 1042) when portal closes.
+        const cs::model::Cell portalCell = portal.arenaPosition;
+        session_.mutate([&](cs::Continuation &c) {
+          recordSimulationCue(
+              c, {0u, c.native.tick, SimulationCueKind::actionAudio, 1042u, 0u, 0u, portalCell});
+        });
+      }
     }
     if (!portal.entryStarted)
       continue;

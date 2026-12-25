@@ -2,6 +2,7 @@
 #include <QAudioDevice>
 #include <QMediaDevices>
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <vector>
 
@@ -13,7 +14,10 @@ std::uint16_t attenuationToMusicLevel(int attenuation) {
     return 0u;
   if (attenuation >= 0)
     return 65535u;
-  return std::uint16_t((std::int64_t(attenuation + 5000) * 65535) / 5000);
+  // Logarithmic DirectSound millibel-to-linear amplitude curve (matching audio/mixer.cpp
+  // and MenuMusicController::gain) so Music and SFX sliders share identical perceptual dB steps.
+  const double linear = std::pow(10.0, double(attenuation) / 2000.0);
+  return std::uint16_t(std::clamp(std::lround(linear * 65535.0), 0L, 65535L));
 }
 
 // Deterministic silent transport advertising standard Magic & Mayhem CD tracks

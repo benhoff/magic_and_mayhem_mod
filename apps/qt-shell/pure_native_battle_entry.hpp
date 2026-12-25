@@ -204,6 +204,7 @@ public:
   void setUiChannelVolume(std::int32_t attenuation);
   bool playClick();
   bool playRegionSelect();
+  bool playInterfaceEnter();
   bool playPageTurn();
   bool playBlocked();
   bool playSpellBoxCue(unsigned spellId, std::int32_t spellBoxSound = -1);

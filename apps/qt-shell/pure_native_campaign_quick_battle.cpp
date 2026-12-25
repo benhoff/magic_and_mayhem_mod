@@ -733,6 +733,7 @@ bool PureNativeCampaignWindow::launchQuickBattle(
   }
 
   stack_->addWidget(battle_);
+  playUiSfx(UiSfx::InterfaceEnter);
   if (music_)
     music_->enterBattleForLabel(musicLabel, 150);
 
