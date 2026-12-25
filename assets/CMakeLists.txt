@@ -411,4 +411,16 @@ if(BUILD_TESTING)
     add_test(NAME bmp-native-encodings COMMAND bmp-encoding-test "${CMAKE_CURRENT_BINARY_DIR}/bmp-fixtures")
     set_tests_properties(bmp-native-encodings PROPERTIES FIXTURES_REQUIRED bmp_encodings TIMEOUT 60)
     target_compile_options(bmp-encoding-test PRIVATE -Wall -Wextra -Werror -pedantic)
+
+    add_executable(assets-binary-parser-fuzz-test ../tests/assets-binary-parser-fuzz-test.cpp)
+    target_link_libraries(assets-binary-parser-fuzz-test PRIVATE
+        mnm-animation-loader mnm-sprite-loader mnm-sft-loader mnm-cursor-loader
+        mnm-pcx-loader mnm-bmp-loader mnm-mps-loader mnm-map-loader
+        mnm-evt-loader mnm-tag-loader mnm-terrain-catalog mnm-fp-loader
+        mnm-nod-loader mnm-dat-loader mnm-text-loader mnm-wizard-loader
+        mnm-persistence-loader mnm-scenario-script-loader
+        mnm-encrypted-cfg-catalog mnm-ui-config-catalog)
+    target_compile_options(assets-binary-parser-fuzz-test PRIVATE -Wall -Wextra -Werror -pedantic)
+    add_test(NAME assets-binary-parser-fuzz COMMAND assets-binary-parser-fuzz-test "" --iters 150)
+    set_tests_properties(assets-binary-parser-fuzz PROPERTIES TIMEOUT 60)
 endif()
