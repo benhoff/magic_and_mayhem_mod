@@ -13,7 +13,7 @@
 #include "pure_native_music_host.hpp"
 #include "pure_native_scenarios.hpp"
 #include "../../game/persistence/save_library.hpp"
-#include "../../game/simulation/pe32_gameplay_rules.hpp"
+#include "../../game/simulation/pe32_ai_session_rules.hpp"
 #include "../gameplay-hud/control_groups.hpp"
 #include "../gameplay-hud/gameplay_hud.hpp"
 #include "../gameplay-hud/native_input_router.hpp"

@@ -207,6 +207,7 @@ if(BUILD_TESTING)
     add_executable(scenario-script-replay-test
         ../tests/scenario-script-replay-test.cpp
         ../game/simulation/scenario_runner.cpp
+        ../game/simulation/scenario_runner_triggers.cpp
         ../game/simulation/scenario_runner_world.cpp
         ../game/simulation/scenario_runner_conditions.cpp
         ../game/simulation/scenario_runner_actions.cpp
@@ -237,6 +238,7 @@ if(BUILD_TESTING)
         ../game/simulation/difficulty_artifacts.cpp
         ../game/simulation/grimoire_research.cpp
         ../game/simulation/scenario_runner.cpp
+        ../game/simulation/scenario_runner_triggers.cpp
         ../game/simulation/scenario_runner_world.cpp
         ../game/simulation/scenario_runner_conditions.cpp
         ../game/simulation/scenario_runner_actions.cpp

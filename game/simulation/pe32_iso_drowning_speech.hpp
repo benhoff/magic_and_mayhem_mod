@@ -1,6 +1,6 @@
 #pragma once
 
-#include "pe32_gameplay_rules.hpp"
+#include "pe32_combat_formulas.hpp"
 #include "pe32_spatial_types.hpp"
 #include <array>
 #include <cstdint>

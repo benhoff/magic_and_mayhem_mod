@@ -164,6 +164,7 @@ target_include_directories(mnm-pe32-doors-traps-ai PUBLIC "${CMAKE_CURRENT_SOURC
 target_compile_options(mnm-pe32-doors-traps-ai PRIVATE -Wall -Wextra -Werror -pedantic)
 add_library(mnm-scenario-runner STATIC
   simulation/scenario_runner.cpp
+  simulation/scenario_runner_triggers.cpp
   simulation/scenario_runner_world.cpp
   simulation/scenario_runner_conditions.cpp
   simulation/scenario_runner_actions.cpp
@@ -172,7 +173,10 @@ target_link_libraries(mnm-scenario-runner PUBLIC mnm-world mnm-pe32-evt-vm mnm-p
 target_compile_options(mnm-scenario-runner PRIVATE -Wall -Wextra -Werror -pedantic)
 add_library(mnm-pe32-progression-rules STATIC simulation/pe32_progression_rules.cpp)
 target_compile_options(mnm-pe32-progression-rules PRIVATE -Wall -Wextra -Werror -pedantic)
-add_library(mnm-pe32-gameplay-rules STATIC simulation/pe32_gameplay_rules.cpp)
+add_library(mnm-pe32-gameplay-rules STATIC
+  simulation/pe32_combat_formulas.cpp
+  simulation/pe32_mana_wizard_rules.cpp
+  simulation/pe32_ai_session_rules.cpp)
 target_link_libraries(mnm-pe32-gameplay-rules PUBLIC mnm-pe32-progression-rules)
 target_compile_options(mnm-pe32-gameplay-rules PRIVATE -Wall -Wextra -Werror -pedantic)
 add_library(mnm-campaign-progression STATIC simulation/campaign_progression.cpp)

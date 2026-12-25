@@ -7,7 +7,7 @@
 #include "../../assets/region_recipe.hpp"
 #include "../../assets/scenario_script.hpp"
 #include "../../assets/terrain_catalog.hpp"
-#include "../../game/simulation/scenario_runner.hpp"
+#include "../../game/simulation/scenario_world_types.hpp"
 #include "../../reconstruction/rendering/terrain_generated.hpp"
 #include <array>
 #include <cstdint>

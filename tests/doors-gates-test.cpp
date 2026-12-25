@@ -1,4 +1,5 @@
 #include "../game/simulation/doors_gates.hpp"
+#include "../game/simulation/scenario_runner.hpp"
 #include <iostream>
 #include <stdexcept>
 #include <string>
