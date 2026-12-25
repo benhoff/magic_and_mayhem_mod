@@ -1,4 +1,5 @@
 #include "combat_internal.hpp"
+#include "spell_catalog.hpp"
 #include "../../game/simulation/pe32_terrain_placement_intel.hpp"
 #include "../command-session/native_facing.hpp"
 #include "../command-session/native_geometry.hpp"
@@ -97,13 +98,7 @@ void Combat::remove(m::AutonomousCreature &a) {
       ((a.ai.slot < c.execution.size() && c.execution[a.ai.slot].bonusMode124 == 2u) ||
        (a.ai.health > 0u && a.ai.slot < c.generations.size() &&
         pe32CreatureRank(c, *p, {a.ai.slot, c.generations[a.ai.slot]}) == 2u));
-  cs::NativeCreatureGeometry g(c, p->native);
-  g.reserve(a, a.ai.position, false);
-  if (a.ai.motion) {
-    const auto &r = c.actions.segments.at(a.ai.slot);
-    if (r.cursor < r.count)
-      g.reserve(a, r.route.at(r.cursor).position, false);
-  }
+  unreserveOwnedActorOccupancy(c, *p, a);
   // Exact 0x0051f70f..0x0051f773: disengage target if melee/interact engaged (+0x664).
   if (a.ai.engaged && (a.ai.action == 10u || a.ai.action == 20u)) {
     const int targetSlot = a.ai.action == 10u ? a.ai.target : a.alternateTarget;

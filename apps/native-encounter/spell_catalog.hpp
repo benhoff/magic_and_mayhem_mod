@@ -309,6 +309,12 @@ inline bool isPe32EffectSlotBusy(const cs::Continuation &c, unsigned slot) {
   return false;
 }
 
+// Release only occupancy footprints actually owned by `a` (checked via base-cell
+// occupant == a.ai.slot + 1) so unreserving a moving or already-vacated 2x2
+// creature never clobbers another actor's y == 1 cells (Chaos.exe 0x0050951b).
+void unreserveOwnedActorOccupancy(cs::Continuation &c, const Profile &profile,
+                                  const cs::model::AutonomousCreature &a);
+
 // Advance all active extended effects and secondary status expirations by 1 tick.
 void advanceExtendedWizardEffects(
     cs::Continuation &c, const Profile &profile,

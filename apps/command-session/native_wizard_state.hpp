@@ -439,9 +439,9 @@ struct NativeWizardState {
   // artifacts survive cold reloads without aliasing spell buff timers.
   std::map<unsigned, std::vector<std::pair<unsigned, unsigned>>> activeArtifacts;
   std::map<unsigned, int> glassesSavedRange;
-  // Transient per-continuation cache (not persisted in CMD1): live PE32
-  // EffectManager dynamic slot leases (Chaos.exe 0x0049cdb0: 1875 dynamic slots
-  // [125..1999]) for active BlastWave ET 44/45 clouds.
+  // v42: Live PE32 EffectManager dynamic slot leases (Chaos.exe 0x0049cdb0: 1875
+  // dynamic slots [125..1999]) for active BlastWave ET 44/45 clouds, persisted in
+  // CMD1 v42 so cold reloads and multiplayer lockstep keep identical pool state.
   struct Pe32BlastPoolLease {
     unsigned startTick = 0u;
     unsigned admitted = 0u;
@@ -450,21 +450,17 @@ struct NativeWizardState {
     std::vector<unsigned> freedFireOrds;
   };
   std::vector<Pe32BlastPoolLease> blastPoolLeases;
-  // Transient per-continuation set (not persisted in CMD1): map cells where
-  // Tangle Vine spawned ET 49 (0x31) at cell.effectHead (Chaos.exe 0x0049275d),
-  // which shields later appended ET 14 Fire from MapCell::ApplyBlastDamage's
-  // effectHead == 0x0e destruction check (0x004eb41f..0x004eb43e).
+  // v42: Map cells where Tangle Vine spawned ET 49 (0x31) at cell.effectHead
+  // (Chaos.exe 0x0049275d), shielding later appended ET 14 Fire from
+  // MapCell::ApplyBlastDamage's effectHead == 0x0e destruction check.
   std::vector<reconstruction::combat::Cell> vineEntangleHeadCells;
-  // Transient per-continuation map (not persisted in CMD1): spawn-time TileDef
-  // kind captured at ET 14 creation (Chaos.exe 0x004951fe / 0x004952ef / 0x00497f44),
-  // keyed by (slotIdx<<40)|(generation<<24)|(x<<16)|(y<<8)|z.
+  // v42: Spawn-time TileDef kind captured at ET 14 creation (Chaos.exe 0x004951fe /
+  // 0x004952ef / 0x00497f44), keyed by (slotIdx<<40)|(generation<<24)|(x<<16)|(y<<8)|z.
   std::unordered_map<std::uint64_t, std::uint16_t> fireTileSpawnKinds;
-  // Transient per-continuation tracking (not persisted in CMD1): Place-of-Power
-  // ET 17 (0x11) glow allocation tick per site; when an early-occupied PoP
-  // becomes unoccupied, its freed low EffectManager slot feeds preClusterLowSlotCredits.
+  // v42: Place-of-Power ET 17 (0x11) glow allocation tick per site and freed low-slot credits.
   std::vector<unsigned> popEffectAllocTick;
   unsigned preClusterLowSlotCredits = 0u;
-  // Exact Chaos.exe 0x0051e850 (Creature::BeginTeleportFade / ColorEffect 9):
+  // v42: Exact Chaos.exe 0x0051e850 (Creature::BeginTeleportFade / ColorEffect 9):
   // 9-tick fade-out countdown before 0x0051e890(9) executes performTeleport
   // (used by Drum of Convocation 13 and Shifting Sands 9).
   struct Pe32PendingTeleport {
@@ -474,7 +470,7 @@ struct NativeWizardState {
     bool airborneDrop = false;
   };
   std::vector<Pe32PendingTeleport> pendingTeleports;
-  // Exact Chaos.exe 0x00468e48 -> 0x0048d417 -> 0x0049f5c0 (Holy Water 18
+  // v42: Exact Chaos.exe 0x00468e48 -> 0x0048d417 -> 0x0049f5c0 (Holy Water 18
   // BlastWave mode=2 ET 0x2c->0x2d): delayed per-cell Bury/Banish wave nodes.
   struct Pe32HolyWaterNode {
     unsigned fireTick = 0u;

@@ -45,13 +45,7 @@ void advanceSecondaryStatusesAndAlignment(cs::Continuation &c,
         // (status8cd = -1 -> -10, 9-tick fade-out) before removing the creature.
         if (maint.status8cd < 0) {
           if (maint.status8cd <= -10) {
-            cs::NativeCreatureGeometry geom(c, profile.native);
-            geom.reserve(a, a.ai.position, false);
-            if (a.ai.motion && slot < c.actions.segments.size()) {
-              const auto &seg = c.actions.segments[slot];
-              if (seg.cursor < seg.count && seg.cursor < seg.route.size())
-                geom.reserve(a, seg.route[seg.cursor].position, false);
-            }
+            unreserveOwnedActorOccupancy(c, profile, a);
             a.ai.motion = false;
             a.ai.health = 0;
             a.ai.active = false;
@@ -194,8 +188,7 @@ void tickTargetedExtendedEffect(cs::Continuation &c, const Profile &profile,
         if (fx.movement.remove) {
           fx.movement.remove(victim);
         } else {
-          cs::NativeCreatureGeometry geom(c, profile.native);
-          geom.reserve(victim, victim.ai.position, false);
+          unreserveOwnedActorOccupancy(c, profile, victim);
           victim.ai.active = false;
           victim.ai.motion = false;
         }

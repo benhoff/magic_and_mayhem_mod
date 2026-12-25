@@ -371,8 +371,36 @@ void Combat::bindDeathServices(const std::shared_ptr<Combat> &self,
   // [IMPL] 0x0050d695..0x0050d6f8 (deathBehavior gateFC upkeep contribution accounting via 0x00416d80).
   f.death.releaseUpkeep = [self](auto &a) { self->releaseUpkeepContribution(a); };
   f.death.releaseOccupancy = [self](auto &a, auto q) {
+    const auto d = self->c.world.dimensions;
+    if (d.x <= 0 || d.y <= 0 || d.z <= 0 || q.z < 0 || q.z >= d.z)
+      return;
+    auto normCell = [&](m::Cell p) -> m::Cell {
+      return {((p.x % d.x) + d.x) % d.x, ((p.y % d.y) + d.y) % d.y, p.z};
+    };
+    auto ownsCell = [&](m::Cell p) -> bool {
+      if (p.z < 0 || p.z >= d.z)
+        return false;
+      const auto n = normCell(p);
+      const std::size_t idx =
+          (std::size_t(n.z) * std::size_t(d.y) + std::size_t(n.y)) * std::size_t(d.x) +
+          std::size_t(n.x);
+      return idx < self->c.native.cells.size() &&
+             self->c.native.cells[idx].occupant == std::uint16_t(a.ai.slot + 1u);
+    };
+    const auto nq = normCell(q);
+    if (a.ai.motion && a.ai.slot < self->c.actions.segments.size()) {
+      const auto &seg = self->c.actions.segments[a.ai.slot];
+      if (seg.cursor < seg.count && seg.cursor < seg.route.size()) {
+        const auto nSeg = normCell(seg.route[seg.cursor].position);
+        const auto nPos = normCell(a.ai.position);
+        if (nq == nPos && !(nSeg == nPos) && ownsCell(nSeg))
+          return;
+      }
+    }
+    if (!ownsCell(nq))
+      return;
     cs::NativeCreatureGeometry g(self->c, self->p->native);
-    g.reserve(a, q, false);
+    g.reserve(a, nq, false);
   };
 }
 

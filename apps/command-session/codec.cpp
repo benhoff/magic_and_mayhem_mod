@@ -341,6 +341,53 @@ struct Writer {
           value(baseRange);
         }
       }
+      if(version>=42){
+        need(v.blastPoolLeases.size()<=256,"native blast pool lease limit");
+        word(std::uint32_t(v.blastPoolLeases.size()));
+        for(auto &lease:v.blastPoolLeases){
+          word(lease.startTick);
+          word(lease.admitted);
+          word(lease.lowSlotCredits);
+          value(lease.expireHistogram);
+          need(lease.freedFireOrds.size()<=1024,"native blast pool freed ords limit");
+          word(std::uint32_t(lease.freedFireOrds.size()));
+          for(unsigned ord:lease.freedFireOrds)word(ord);
+        }
+        need(v.vineEntangleHeadCells.size()<=1024,"native vine head cells limit");
+        word(std::uint32_t(v.vineEntangleHeadCells.size()));
+        for(auto &cell:v.vineEntangleHeadCells)value(cell);
+        std::vector<std::uint64_t> fskKeys;
+        fskKeys.reserve(v.fireTileSpawnKinds.size());
+        for(const auto &kv:v.fireTileSpawnKinds)fskKeys.push_back(kv.first);
+        std::sort(fskKeys.begin(),fskKeys.end());
+        need(fskKeys.size()<=2048,"native fire tile spawn kind limit");
+        word(std::uint32_t(fskKeys.size()));
+        for(std::uint64_t k:fskKeys){
+          word(std::uint32_t(k>>32u));
+          word(std::uint32_t(k&0xffffffffu));
+          word(std::uint32_t(v.fireTileSpawnKinds.at(k)));
+        }
+        need(v.popEffectAllocTick.size()<=256,"native PoP alloc tick limit");
+        word(std::uint32_t(v.popEffectAllocTick.size()));
+        for(unsigned tk:v.popEffectAllocTick)word(tk);
+        word(v.preClusterLowSlotCredits);
+        need(v.pendingTeleports.size()<=256,"native pending teleports limit");
+        word(std::uint32_t(v.pendingTeleports.size()));
+        for(auto &pt:v.pendingTeleports){
+          word(pt.actor);
+          word(pt.remainingTicks);
+          value(pt.destination);
+          word(pt.airborneDrop?1u:0u);
+        }
+        need(v.holyWaterNodes.size()<=4096,"native holy water nodes limit");
+        word(std::uint32_t(v.holyWaterNodes.size()));
+        for(auto &hn:v.holyWaterNodes){
+          word(hn.fireTick);
+          value(hn.cell);
+          value(hn.power);
+          word(hn.source);
+        }
+      }
     }
     else if constexpr(std::is_same_v<T,NativeWizardEffect>){if(version<32)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr(std::is_same_v<T,NativeWizardPlan>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
@@ -557,6 +604,68 @@ struct Reader {
           int baseRange=0;
           value(baseRange);
           v.glassesSavedRange.emplace(slot,baseRange);
+        }
+      }
+      v.blastPoolLeases.clear();
+      v.vineEntangleHeadCells.clear();
+      v.fireTileSpawnKinds.clear();
+      v.popEffectAllocTick.clear();
+      v.preClusterLowSlotCredits=0u;
+      v.pendingTeleports.clear();
+      v.holyWaterNodes.clear();
+      if(version>=42){
+        const auto bpCount=word();
+        need(bpCount<=256,"native blast pool lease limit");
+        v.blastPoolLeases.resize(bpCount);
+        for(auto &lease:v.blastPoolLeases){
+          lease.startTick=word();
+          lease.admitted=word();
+          lease.lowSlotCredits=word();
+          value(lease.expireHistogram);
+          const auto foCount=word();
+          need(foCount<=1024,"native blast pool freed ords limit");
+          lease.freedFireOrds.resize(foCount);
+          for(unsigned &ord:lease.freedFireOrds)ord=word();
+        }
+        const auto vhCount=word();
+        need(vhCount<=1024,"native vine head cells limit");
+        v.vineEntangleHeadCells.resize(vhCount);
+        for(auto &cell:v.vineEntangleHeadCells)value(cell);
+        const auto fskCount=word();
+        need(fskCount<=2048,"native fire tile spawn kind limit");
+        for(unsigned i=0;i<fskCount;++i){
+          const std::uint64_t hi=word();
+          const std::uint64_t lo=word();
+          const std::uint64_t key=(hi<<32u)|lo;
+          const unsigned kind=word();
+          need(kind<=0xffffu,"native fire tile spawn kind bound");
+          v.fireTileSpawnKinds.emplace(key,std::uint16_t(kind));
+        }
+        const auto popCount=word();
+        need(popCount<=256,"native PoP alloc tick limit");
+        v.popEffectAllocTick.resize(popCount);
+        for(unsigned &tk:v.popEffectAllocTick)tk=word();
+        v.preClusterLowSlotCredits=word();
+        const auto ptCount=word();
+        need(ptCount<=256,"native pending teleports limit");
+        v.pendingTeleports.resize(ptCount);
+        for(auto &pt:v.pendingTeleports){
+          pt.actor=word();
+          pt.remainingTicks=word();
+          need(pt.remainingTicks<=10000u,"native pending teleport ticks bound");
+          value(pt.destination);
+          const unsigned dropFlag=word();
+          need(dropFlag<=1u,"native pending teleport airborne flag");
+          pt.airborneDrop=(dropFlag!=0u);
+        }
+        const auto hwCount=word();
+        need(hwCount<=4096,"native holy water nodes limit");
+        v.holyWaterNodes.resize(hwCount);
+        for(auto &hn:v.holyWaterNodes){
+          hn.fireTick=word();
+          value(hn.cell);
+          value(hn.power);
+          hn.source=word();
         }
       }
     }
@@ -854,6 +963,16 @@ game::Bytes encode(const Continuation &input, unsigned version){
                     input.native.ownerVisibility->glassesVisionTicks.end(),
                     [](unsigned t){return t!=0u;})) ||
        (input.native.regionalMaintenance && input.native.regionalMaintenance->pausedCatchup));
+  const bool hasV42State=
+      input.native.wizards &&
+      (!input.native.wizards->blastPoolLeases.empty() ||
+       !input.native.wizards->vineEntangleHeadCells.empty() ||
+       !input.native.wizards->fireTileSpawnKinds.empty() ||
+       !input.native.wizards->popEffectAllocTick.empty() ||
+       input.native.wizards->preClusterLowSlotCredits!=0u ||
+       !input.native.wizards->pendingTeleports.empty() ||
+       !input.native.wizards->holyWaterNodes.empty());
+  if(!version && hasV42State)version=42;
   if(!version && hasV41State)version=41;
   if(!version && hasV40State)version=40;
   if(!version && hasV39State)version=39;
@@ -878,7 +997,8 @@ game::Bytes encode(const Continuation &input, unsigned version){
   if(!version && driver)version=19;
   if(!version && extended)version=18;
   if(!version)version=input.native.ownerSources || (input.native.ownerPlanner && !input.native.ownerPlanner->members.empty())?17:16;
-  validate(input);need(version>=1&&version<=41,"unsupported native command write version");
+  validate(input);need(version>=1&&version<=42,"unsupported native command write version");
+  if(version<42)need(!hasV42State,"legacy command write loses v42 blast lease/fire/teleport/holy water state");
   if(version<41)need(!hasV41State,"legacy command write loses v41 mana sprite/collapse/glasses/catchup state");
   if(version<40)need(!hasV40State,"legacy command write loses v40 glasses vision state");
   if(version<39)need(!hasV39State,"legacy command write loses v39 subverted owner attribution");
@@ -933,7 +1053,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
 }
 Continuation decode(const game::Bytes &bytes){
   need(bytes.size()>=8&&bytes.size()<=16*1024*1024&&game::Bytes(bytes.begin(),bytes.begin()+4)==game::Bytes{'C','M','D','1'},"unknown native command continuation");
-  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=41,"unsupported native command continuation version");Continuation c;r.version=version;
+  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=42,"unsupported native command continuation version");Continuation c;r.version=version;
   if(version==1)std::apply([&](auto &...x){(r.value(x),...);},fieldsV1(c));
   else if(version==2)std::apply([&](auto &...x){(r.value(x),...);},fieldsV2(c));
   else if(version==3)std::apply([&](auto &...x){(r.value(x),...);},fieldsV3(c));

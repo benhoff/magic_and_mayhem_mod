@@ -563,11 +563,17 @@ void tickTerrainEditEffect(cs::Continuation &c, const Profile &profile,
             }
             fx.maintenance.health(victim, -int(victim.ai.health), -1, true);
             if (!living(victim)) {
-              cs::NativeCreatureGeometry geom(c, profile.native);
-              geom.reserve(victim, victim.ai.position, false);
               victim.ai.corpseA = 0u;
               victim.ai.corpseB = 0u;
-              victim.ai.active = false;
+              if (fx.death.releaseReference)
+                fx.death.releaseReference(victim);
+              if (fx.death.remove) {
+                fx.death.remove(victim);
+              } else {
+                unreserveOwnedActorOccupancy(c, profile, victim);
+                victim.ai.motion = false;
+                victim.ai.active = false;
+              }
             }
             increment(s.impacts);
           }
@@ -595,6 +601,39 @@ void tickTerrainEditEffect(cs::Continuation &c, const Profile &profile,
 }
 
 } // namespace
+
+void unreserveOwnedActorOccupancy(cs::Continuation &c, const Profile &profile,
+                                  const cs::model::AutonomousCreature &a) {
+  const auto dims = c.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0 || c.native.cells.empty())
+    return;
+  auto ownsCell = [&](m::Cell p) -> bool {
+    if (p.z < 0 || p.z >= dims.z)
+      return false;
+    const int x = ((p.x % dims.x) + dims.x) % dims.x;
+    const int y = ((p.y % dims.y) + dims.y) % dims.y;
+    const std::size_t idx =
+        (std::size_t(p.z) * std::size_t(dims.y) + std::size_t(y)) *
+            std::size_t(dims.x) +
+        std::size_t(x);
+    return idx < c.native.cells.size() &&
+           c.native.cells[idx].occupant == std::uint16_t(a.ai.slot + 1u);
+  };
+  cs::NativeCreatureGeometry geom(c, profile.native);
+  // Release mid-segment destination footprint FIRST: for a 2x2 creature moving
+  // 1 tile North (dy = -1), segPos's y == 1 row overlaps a.ai.position while its
+  // stale a.ai.position y == 1 row may already belong to another actor.
+  if (a.ai.motion && a.ai.slot < c.actions.segments.size()) {
+    const auto &seg = c.actions.segments[a.ai.slot];
+    if (seg.cursor < seg.count && seg.cursor < seg.route.size()) {
+      const auto segPos = seg.route[seg.cursor].position;
+      if (ownsCell(segPos))
+        geom.reserve(a, segPos, false);
+    }
+  }
+  if (ownsCell(a.ai.position))
+    geom.reserve(a, a.ai.position, false);
+}
 
 void advanceExtendedWizardEffects(
     cs::Continuation &c, const Profile &profile,

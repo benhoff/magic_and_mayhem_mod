@@ -1121,13 +1121,7 @@ void pulseJudgementZone(ZoneTickContext &ctx) {
         if (ctx.fx.death.remove) {
           ctx.fx.death.remove(a);
         } else {
-          cs::NativeCreatureGeometry geom(ctx.c, ctx.profile.native);
-          geom.reserve(a, a.ai.position, false);
-          if (a.ai.motion && a.ai.slot < ctx.c.actions.segments.size()) {
-            const auto &seg = ctx.c.actions.segments[a.ai.slot];
-            if (seg.cursor < seg.count && seg.cursor < seg.route.size())
-              geom.reserve(a, seg.route[seg.cursor].position, false);
-          }
+          unreserveOwnedActorOccupancy(ctx.c, ctx.profile, a);
           a.ai.motion = false;
           a.ai.active = false;
         }

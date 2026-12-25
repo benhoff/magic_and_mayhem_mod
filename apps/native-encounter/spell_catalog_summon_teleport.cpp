@@ -118,14 +118,7 @@ bool dispatchCreatureEffectCallback(
     return false;
   case 8u: {
     // Exact Chaos.exe 0x0051e930: clear +0x8cd, force death/removal (0x51f5e0 + 0x506d30).
-    cs::NativeCreatureGeometry geometry(c, profile.native);
-    if (a.ai.active)
-      geometry.reserve(a, a.ai.position, false);
-    if (a.ai.motion && actor < c.actions.segments.size()) {
-      const auto &seg = c.actions.segments[actor];
-      if (seg.cursor < seg.count)
-        geometry.reserve(a, seg.route.at(seg.cursor).position, false);
-    }
+    unreserveOwnedActorOccupancy(c, profile, a);
     a.ai.active = false;
     a.ai.health = 0u;
     a.ai.motion = false;
@@ -227,12 +220,7 @@ bool performTeleport(cs::Continuation &c, const Profile &profile,
   bool relocated = false;
   if (stand) {
     relocated = true;
-    geometry.reserve(a, a.ai.position, false);
-    if (a.ai.motion) {
-      const auto &seg = c.actions.segments.at(actor);
-      if (seg.cursor < seg.count)
-        geometry.reserve(a, seg.route.at(seg.cursor).position, false);
-    }
+    unreserveOwnedActorOccupancy(c, profile, a);
     a.ai.position = *stand;
     a.destination = *stand;
     a.ai.home = *stand;
@@ -475,13 +463,7 @@ void performCreatureExplosion(cs::Continuation &c, const Profile &profile,
     if (fx.death.remove) {
       fx.death.remove(target);
     } else {
-      cs::NativeCreatureGeometry geom(c, profile.native);
-      geom.reserve(target, target.ai.position, false);
-      if (target.ai.motion && target.ai.slot < c.actions.segments.size()) {
-        const auto &seg = c.actions.segments[target.ai.slot];
-        if (seg.cursor < seg.count && seg.cursor < seg.route.size())
-          geom.reserve(target, seg.route[seg.cursor].position, false);
-      }
+      unreserveOwnedActorOccupancy(c, profile, target);
       target.ai.motion = false;
       target.ai.active = false;
     }
@@ -650,12 +632,7 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
           corpse.ai.health > 0u && !m::isWizardKind(corpse.ai.kind)) {
         cs::NativeCreatureGeometry geometry(c, profile.native);
         if (!geometry.cell(corpse, corpse.ai.position)) {
-          geometry.reserve(corpse, corpse.ai.position, false);
-          if (corpse.ai.motion && target < c.actions.segments.size()) {
-            const auto &seg = c.actions.segments[target];
-            if (seg.cursor < seg.count && seg.cursor < seg.route.size())
-              geometry.reserve(corpse, seg.route[seg.cursor].position, false);
-          }
+          unreserveOwnedActorOccupancy(c, profile, corpse);
           corpse.ai.active = false;
           corpse.ai.health = 0u;
           corpse.ai.motion = false;
