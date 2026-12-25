@@ -207,6 +207,10 @@ if(BUILD_TESTING)
     add_executable(scenario-script-replay-test
         ../tests/scenario-script-replay-test.cpp
         ../game/simulation/scenario_runner.cpp
+        ../game/simulation/scenario_runner_world.cpp
+        ../game/simulation/scenario_runner_conditions.cpp
+        ../game/simulation/scenario_runner_actions.cpp
+        ../game/simulation/scenario_runner_snapshot.cpp
         ../game/simulation/pe32_doors_traps_ai.cpp
         ../game/simulation/pe32_evt_vm.cpp
         ../game/simulation/campaign_progression.cpp
@@ -233,6 +237,10 @@ if(BUILD_TESTING)
         ../game/simulation/difficulty_artifacts.cpp
         ../game/simulation/grimoire_research.cpp
         ../game/simulation/scenario_runner.cpp
+        ../game/simulation/scenario_runner_world.cpp
+        ../game/simulation/scenario_runner_conditions.cpp
+        ../game/simulation/scenario_runner_actions.cpp
+        ../game/simulation/scenario_runner_snapshot.cpp
         ../game/simulation/pe32_doors_traps_ai.cpp
         ../game/simulation/pe32_evt_vm.cpp
         ../game/simulation/campaign_progression.cpp
@@ -395,6 +403,7 @@ endif()
 
 if(BUILD_TESTING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    set_property(GLOBAL PROPERTY MNM_BMP_FIXTURES_DIR "${CMAKE_CURRENT_BINARY_DIR}/bmp-fixtures")
     add_test(NAME bmp-encoding-fixtures COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/test-rendering-twentyfifth-ten.py" --fixtures-only "${CMAKE_CURRENT_BINARY_DIR}/bmp-fixtures")
     set_tests_properties(bmp-encoding-fixtures PROPERTIES FIXTURES_SETUP bmp_encodings TIMEOUT 30)
     add_executable(bmp-encoding-test ../tests/bmp-encoding-test.cpp)
