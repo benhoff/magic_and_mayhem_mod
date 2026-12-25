@@ -2380,6 +2380,7 @@ def diff_micro_traces(
     compare_effects: bool = False,
     compare_world_deltas: bool = False,
     compare_inventory: bool = False,
+    compare_evt: bool = False,
 ) -> dict:
     """Exact tick-by-tick diff pinpointing the first tick, first actor/stream, and first field divergence."""
     w_snaps = {int(s["tick"]): s for s in (wine_trace.get("simSnapshots") or [])}
@@ -2536,6 +2537,28 @@ def diff_micro_traces(
             )
             n_wobj_by_tick.setdefault(int(ev.get("tick", 0)), []).append(item)
 
+    w_evt_by_tick: dict[int, list[list[int]]] = {}
+    n_evt_by_tick: dict[int, list[list[int]]] = {}
+    if compare_evt:
+        for ev in wine_trace.get("evtTransitions") or []:
+            if "valid" in ev and not ev["valid"]:
+                continue
+            t = int(ev.get("tick", 0))
+            if t < eff_delta_min or (max_ticks is not None and t > max_ticks):
+                continue
+            w_evt_by_tick.setdefault(t, []).append(
+                [int(ev.get("index", -1)), int(ev.get("eventType", -1)), int(ev.get("state", -1))]
+            )
+        for ev in native_trace.get("evtTransitions") or []:
+            if "valid" in ev and not ev["valid"]:
+                continue
+            t = int(ev.get("tick", 0))
+            if t < eff_delta_min or (max_ticks is not None and t > max_ticks):
+                continue
+            n_evt_by_tick.setdefault(t, []).append(
+                [int(ev.get("index", -1)), int(ev.get("eventType", -1)), int(ev.get("state", -1))]
+            )
+
     actor_fields = list(EXACT_ACTOR_FIELDS) + (["fine"] if compare_fine else [])
 
     all_divergences: list[dict] = []
@@ -2546,6 +2569,7 @@ def diff_micro_traces(
     first_effect_div = None
     first_world_delta_div = None
     first_inventory_div = None
+    first_evt_div = None
 
     w_inv_events_by_tick: dict[int, list[dict]] = {}
     n_inv_events_by_tick: dict[int, list[dict]] = {}
@@ -2835,6 +2859,44 @@ def diff_micro_traces(
                 if first_inventory_div is None:
                     first_inventory_div = div
 
+        # 7. Optional per-tick EVT transition comparison (index, eventType, state)
+        if compare_evt and tick >= eff_delta_min:
+            w_et = sorted(w_evt_by_tick.get(tick, []))
+            n_et = sorted(n_evt_by_tick.get(tick, []))
+            if w_et != n_et:
+                div = {
+                    "tick": tick,
+                    "category": "evt",
+                    "field": "evtTransitions",
+                    "wine": w_et,
+                    "native": n_et,
+                }
+                all_divergences.append(div)
+                if first_evt_div is None:
+                    first_evt_div = div
+
+    # 7b. Mission-level EVT outcomes (victory/defeat/victoryTick/defeatTick/totalExperience)
+    if compare_evt and common_ticks:
+        end_tick = common_ticks[-1]
+        for mfield, w_val, n_val in (
+            ("victory", bool(wine_trace.get("victory")), bool(native_trace.get("victory"))),
+            ("defeat", bool(wine_trace.get("defeat")), bool(native_trace.get("defeat"))),
+            ("victoryTick", wine_trace.get("victoryTick"), native_trace.get("victoryTick")),
+            ("defeatTick", wine_trace.get("defeatTick"), native_trace.get("defeatTick")),
+            ("totalExperience", int(wine_trace.get("totalExperience") or 0), int(native_trace.get("totalExperience") or 0)),
+        ):
+            if w_val != n_val:
+                div = {
+                    "tick": end_tick,
+                    "category": "evt",
+                    "field": mfield,
+                    "wine": w_val,
+                    "native": n_val,
+                }
+                all_divergences.append(div)
+                if first_evt_div is None:
+                    first_evt_div = div
+
     first_div = None
     for cand in (
         first_state_div,
@@ -2844,6 +2906,7 @@ def diff_micro_traces(
         first_effect_div,
         first_world_delta_div,
         first_inventory_div,
+        first_evt_div,
     ):
         if cand is not None and (first_div is None or cand["tick"] < first_div["tick"]):
             first_div = cand
@@ -2866,6 +2929,7 @@ def diff_micro_traces(
         "firstEffectDivergence": first_effect_div,
         "firstWorldDeltaDivergence": first_world_delta_div,
         "firstInventoryDivergence": first_inventory_div,
+        "firstEvtDivergence": first_evt_div,
         "totalDivergences": len(all_divergences),
         "sampleDivergences": all_divergences[:64],
     }
@@ -3337,6 +3401,7 @@ def run_micro_suite(
     compare_effects: bool = False,
     compare_world_deltas: bool = False,
     compare_inventory: bool = False,
+    compare_evt: bool = False,
 ) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     w_dir = wine_dir or (out_dir / "wine-micro")
@@ -3398,6 +3463,8 @@ def run_micro_suite(
             compare_sounds_3d=compare_sounds_3d,
             compare_effects=compare_effects,
             compare_world_deltas=compare_world_deltas,
+            compare_inventory=compare_inventory,
+            compare_evt=compare_evt,
         )
         diff["scenario"] = name
         if sc.get("mode") == "ai_parity" and sc.get("checks"):
@@ -3524,6 +3591,18 @@ def main() -> int:
                 default=False,
                 help="Also compare per-tick terrain cell (kind/door/hazard flags) and WorldObject/artifact deltas",
             )
+            sp.add_argument(
+                "--compare-inventory",
+                action="store_true",
+                default=False,
+                help="Also compare per-tick Cornelius 42-slot inventory & charges",
+            )
+            sp.add_argument(
+                "--compare-evt",
+                action="store_true",
+                default=False,
+                help="Also compare per-tick EVT transitions and mission victory/defeat/experience outcomes",
+            )
         if name == "diff":
             sp.add_argument("--wine-dir", type=Path, required=True)
 
@@ -3595,6 +3674,8 @@ def main() -> int:
         compare_sounds_3d=getattr(args, "compare_sounds_3d", False),
         compare_effects=getattr(args, "compare_effects", False),
         compare_world_deltas=getattr(args, "compare_world_deltas", False),
+        compare_inventory=getattr(args, "compare_inventory", False),
+        compare_evt=getattr(args, "compare_evt", False),
     )
     if any(r["ticksCompared"] == 0 for r in report["scenarios"]):
         return 1

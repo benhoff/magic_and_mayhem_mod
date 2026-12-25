@@ -125,6 +125,27 @@ bool ScenarioRunner::hasPendingCommandForCharacter(std::string_view name) const 
     return false;
 }
 
+bool ScenarioRunner::hasActiveCommandEventForCharacter(std::string_view name) const {
+    const std::string low = asciiLower(trim(name));
+    if (low.empty())
+        return false;
+    for (std::size_t i = 0; i < script_.events.size(); ++i) {
+        const auto& ev = script_.events[i];
+        const auto& slot = slots_[i];
+        if (!ev.valid || ev.type != assets::ScenarioEventType::command || slot.completed)
+            continue;
+        const bool stateActive =
+            slot.activeCommand || slot.prePauseRemaining >= 0 || slot.postPauseRemaining > 0;
+        if (!stateActive)
+            continue;
+        if (ev.command.commandCharacter &&
+            asciiLower(trim(*ev.command.commandCharacter)) == low) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool ScenarioRunner::hasPendingDeathPortalFor(std::string_view actorName) const {
     const std::string low = asciiLower(trim(actorName));
     if (low.empty())
@@ -259,6 +280,22 @@ bool ScenarioRunner::hasFlag(std::int32_t flagId) const {
     return flagTable_[static_cast<std::size_t>(flagId)] != 0u;
 }
 
+bool ScenarioRunner::completeActiveCommand(std::uint32_t eventId) {
+    bool completedAny = false;
+    for (std::size_t i = 0; i < script_.events.size(); ++i) {
+        if (script_.events[i].id != eventId)
+            continue;
+        auto& slot = slots_[i];
+        if (!slot.activeCommand || slot.completed)
+            continue;
+        slot.activeCommand = false;
+        applyPe32CompleteEvent(script_.events[i], slot, true);
+        recomputeTutorialWatch();
+        completedAny = true;
+    }
+    return completedAny;
+}
+
 std::vector<ScenarioAction> ScenarioRunner::pollBrainCommandEvents(
     const ScenarioWorldView& world,
     const std::function<bool(std::string_view)>& isActorIdle) {
@@ -271,21 +308,38 @@ std::vector<ScenarioAction> ScenarioRunner::pollBrainCommandEvents(
             break;
         const auto& ev = script_.events[i];
         auto& slot = slots_[i];
-        if (slot.completed || !ev.valid || ev.type != assets::ScenarioEventType::command)
+        if (slot.completed || slot.activeCommand || !ev.valid ||
+            ev.type != assets::ScenarioEventType::command)
             continue;
         if (slot.postPauseRemaining > 0 || slot.prePauseRemaining >= 0)
             continue;
         // Exact Chaos.exe 0x00440a50 (Brain 0 TaskKind 5, triggerClass = 4):
-        // dispatch repeatable (NumberOfActions < 0) COMMAND events on-demand for idle actors
-        // before creature scheduling without advancing elapsedTicks_ or prematurely completing
-        // one-shot events gated on the 20-tick CheckEvents cadence.
-        if (ev.numberOfActions.value_or(1) >= 0)
-            continue;
+        //   1. Repeatable (NumberOfActions < 0) COMMAND events dispatch on-demand for
+        //      idle actors before creature scheduling.
+        //   2. Finite (NumberOfActions >= 0) zero-PrePause COMMAND events dispatch on
+        //      the 20-tick cadence (nextTick % 20 == 0) for idle actors before
+        //      Creature::Update so scripted moves start on the exact tick.
+        //   3. Chained PrePause > 0 COMMAND events (Complete1 != empty) arm into
+        //      PrePause immediately on the tick after their prerequisite finishes
+        //      (bypassing the 20-tick CheckEvents gate via triggerClass = 4).
         if (!ev.command.commandCharacter || ev.command.commandCharacter->empty())
+            continue;
+        const bool repeatable = (ev.numberOfActions.value_or(1) < 0);
+        const bool chainedPrePause =
+            config_.deferCommandCompletion && !repeatable &&
+            ev.prePause.value_or(0) > 0 && !ev.completeIds.empty();
+        if (chainedPrePause) {
+            const auto match = evaluateConditions(ev, world, /*bypassCommandCadence=*/true, nextTick);
+            if (!match.satisfied)
+                continue;
+            slot.prePauseRemaining = *ev.prePause;
+            continue;
+        }
+        if (!repeatable && ((nextTick % 20u) != 0u || ev.prePause.value_or(0) > 0))
             continue;
         if (!isActorIdle(*ev.command.commandCharacter))
             continue;
-        const auto match = evaluateConditions(ev, world, /*bypassCommandCadence=*/true, nextTick);
+        const auto match = evaluateConditions(ev, world, /*bypassCommandCadence=*/repeatable, nextTick);
         if (!match.satisfied)
             continue;
         auto act = fireEvent(i, ev, world, match.activeActor);
@@ -344,42 +398,24 @@ std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world)
         stepWorld.actors.push_back(std::move(spawned));
     };
 
+    // Exact Chaos.exe World::Update order (0x0046b90b CheckEvents -> 0x0046b915 EventManager::Update):
+    // Pass 1 (CheckEvents): scan IDLE (state == 0) events in script order.
+    //   - Events with PrePause > 0 (except COMMAND, 0x00566d87) enter PrePause (state = 1)
+    //     at full configured prePause so Pass 2 decrements them by 1 on this same tick.
+    //   - Zero-PrePause events fire immediately (entering PostPause if postPause > 0, or
+    //     completing immediately so later events in Pass 1 see Complete1 on this same tick).
+    std::vector<bool> firedInPass2PrePause(script_.events.size(), false);
     for (std::size_t i = 0; i < script_.events.size(); ++i) {
         if (emitted.size() >= config_.maxActionsPerTick)
             break;
         const auto& ev = script_.events[i];
         auto& slot = slots_[i];
-        if (slot.completed || !ev.valid)
+        if (slot.completed || slot.activeCommand || !ev.valid)
             continue;
-        if (pendingDialogueSlot_ && *pendingDialogueSlot_ == i)
+        if (slot.postPauseRemaining > 0 || slot.prePauseRemaining >= 0)
             continue;
-        // Serialize dialogue chains cleanly when interactive acknowledgment is active.
-        if (pendingDialogueSlot_ && ev.type == assets::ScenarioEventType::dialogue)
-            continue;
-
-        if (slot.postPauseRemaining > 0) {
-            --slot.postPauseRemaining;
-            if (slot.postPauseRemaining == 0) {
-                applyPe32CompleteEvent(ev, slot, false);
-                recomputeTutorialWatch();
-            }
-            continue;
-        }
-
-        if (slot.prePauseRemaining >= 0) {
-            if (slot.prePauseRemaining > 0) {
-                --slot.prePauseRemaining;
-                continue;
-            }
-            slot.prePauseRemaining = -1;
-            const auto match = evaluateConditions(ev, stepWorld);
-            emitted.push_back(fireEvent(i, ev, stepWorld, match.activeActor));
-            recordInlineDeployment(emitted.back());
-            if (slot.postPauseRemaining > 0) {
-                --slot.postPauseRemaining;
-                if (slot.postPauseRemaining == 0)
-                    applyPe32CompleteEvent(ev, slot, false);
-            }
+        if (pendingDialogueSlot_ && (*pendingDialogueSlot_ == i ||
+                                     ev.type == assets::ScenarioEventType::dialogue)) {
             continue;
         }
 
@@ -387,22 +423,59 @@ std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world)
         if (!match.satisfied)
             continue;
 
-        // Exact Chaos.exe 0x00566d80..0x00566da5: COMMAND (1) bypasses PrePause.
-        if (simulation::pe32EvtShouldEnterPrePause(toPe32EventType(ev.type),
-                                                   ev.prePause.value_or(0))) {
-            slot.prePauseRemaining = *ev.prePause - 1;
+        // Exact Chaos.exe 0x00566d80..0x00566da5: non-COMMAND events with PrePause > 0
+        // enter PrePause directly; COMMAND events with PrePause > 0 enter PrePause
+        // when deferred Brain TaskKind 5 scheduling is active (0x00564b78).
+        const bool enterPrePause =
+            simulation::pe32EvtShouldEnterPrePause(toPe32EventType(ev.type),
+                                                   ev.prePause.value_or(0)) ||
+            (config_.deferCommandCompletion &&
+             ev.type == assets::ScenarioEventType::command &&
+             ev.prePause.value_or(0) > 0);
+        if (enterPrePause) {
+            slot.prePauseRemaining = *ev.prePause;
             continue;
         }
 
         emitted.push_back(fireEvent(i, ev, stepWorld, match.activeActor));
         recordInlineDeployment(emitted.back());
-        // Exact Chaos.exe World::Update order (0x0046b90b CheckEvents -> 0x0046b915 Update):
-        // ScriptManager::Update runs on the same tick after CheckEvents fires an event,
-        // decrementing postPause by 1 immediately (e.g. MedievalScript14 EVENT_3: 110 -> 109).
-        if (slot.postPauseRemaining > 0) {
+    }
+
+    // Pass 2 (EventManager::Update, 0x00564b47): tick ACTIVE (state == 1) events.
+    //   - PrePause decrements by 1; when it reaches 0, ExecuteEvent fires immediately
+    //     (jumping to 0x00564c7a without also decrementing PostPause on the same tick).
+    //   - PostPause decrements by 1; when it reaches 0, FinishPostPause (0x00564d60)
+    //     completes or resets the event to Idle for next tick's Pass 1.
+    for (std::size_t i = 0; i < script_.events.size(); ++i) {
+        const auto& ev = script_.events[i];
+        auto& slot = slots_[i];
+        if (slot.completed || slot.activeCommand || !ev.valid)
+            continue;
+        if (pendingDialogueSlot_ && *pendingDialogueSlot_ == i)
+            continue;
+
+        if (slot.prePauseRemaining >= 0) {
+            if (slot.prePauseRemaining > 0)
+                --slot.prePauseRemaining;
+            if (slot.prePauseRemaining <= 0) {
+                slot.prePauseRemaining = -1;
+                if (emitted.size() < config_.maxActionsPerTick &&
+                    !(pendingDialogueSlot_ && ev.type == assets::ScenarioEventType::dialogue)) {
+                    const auto match = evaluateConditions(ev, stepWorld);
+                    emitted.push_back(fireEvent(i, ev, stepWorld, match.activeActor));
+                    recordInlineDeployment(emitted.back());
+                    firedInPass2PrePause[i] = true;
+                }
+            }
+            continue;
+        }
+
+        if (slot.postPauseRemaining > 0 && !firedInPass2PrePause[i]) {
             --slot.postPauseRemaining;
-            if (slot.postPauseRemaining == 0)
+            if (slot.postPauseRemaining == 0) {
                 applyPe32CompleteEvent(ev, slot, false);
+                recomputeTutorialWatch();
+            }
         }
     }
 

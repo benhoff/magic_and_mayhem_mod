@@ -194,6 +194,7 @@ struct ScenarioRunnerConfig {
     std::int32_t difficulty = 1; // 0 = Easy/Tutorial, 1 = Normal, 2 = Hard, 3 = Very Hard
     bool autoCompleteDialogue = true;
     bool strictAreaZ = false;
+    bool deferCommandCompletion = false;
     std::uint32_t maxActionsPerTick = 256;
 };
 
@@ -202,6 +203,7 @@ struct ScenarioEventSlotSnapshot {
     std::int32_t prePauseRemaining = -1;
     std::int32_t postPauseRemaining = 0;
     bool completed = false;
+    bool activeCommand = false;
     std::int32_t artefactTriggerCount = 0;
 };
 

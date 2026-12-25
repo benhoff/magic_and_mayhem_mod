@@ -331,6 +331,11 @@ ScenarioAction ScenarioRunner::fireEvent(std::size_t slotIndex,
     if (ev.type == assets::ScenarioEventType::dialogue && !config_.autoCompleteDialogue) {
         pendingDialogueEventId_ = ev.id;
         pendingDialogueSlot_ = slotIndex;
+    } else if (ev.type == assets::ScenarioEventType::command && config_.deferCommandCompletion) {
+        // Exact Chaos.exe 0x00564bbf..0x00564c77 & 0x00441ce3: COMMAND events remain
+        // ACTIVE (state = 1) while their Brain TaskKind 5 executes and complete via
+        // EventManager::FinishEvent (0x00564d60) when the task arrives or terminates.
+        slot.activeCommand = true;
     } else {
         applyPe32CompleteEvent(ev, slot, true);
         recomputeTutorialWatch();

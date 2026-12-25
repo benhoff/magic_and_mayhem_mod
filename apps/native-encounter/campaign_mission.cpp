@@ -1158,6 +1158,30 @@ void CampaignMissionSession::capturePlayerPortalEntry() {
       captured = &portal;
       break;
     }
+    // Exact Chaos.exe 0x004933d3..0x00493524 (Effect::Update 0x3e/0x41):
+    // As soon as the player wizard reserves the portal tile while stepping into
+    // it (motion != 0 and active step target == portal.arenaPosition), Effect::Update
+    // calls Creature::Stun(-1, mode=3) which sets pending = 8 so arrival transitions
+    // directly into beh=8 / action=14 without invoking idleBehavior (0 PRNG draws).
+    if (a.ai.motion && a.ai.behavior != 8u && a.ai.pending != 8u &&
+        player->slot < c.actions.segments.size()) {
+      const auto &seg = c.actions.segments[player->slot];
+      if (seg.cursor < seg.count && seg.cursor < seg.route.size()) {
+        const auto nextPos = seg.route[seg.cursor].position;
+        if (nextPos.x == portal.arenaPosition.x &&
+            nextPos.y == portal.arenaPosition.y &&
+            std::abs(nextPos.z - portal.arenaPosition.z) <= 1) {
+          const unsigned pSlot = player->slot;
+          session_.mutate([pSlot](cs::Continuation &mut) {
+            if (pSlot < mut.world.creatures.size()) {
+              auto &wiz = mut.world.creatures[pSlot];
+              wiz.ai.pending = 8u;
+              wiz.mode = 3u;
+            }
+          });
+        }
+      }
+    }
   }
   if (!captured)
     return;
@@ -1165,7 +1189,10 @@ void CampaignMissionSession::capturePlayerPortalEntry() {
   captured->entryElapsedTicks = 0;
   captured->exitCharacter = player->name;
   captured->exitingSlot = player->slot;
-  captured->exitDelayTicks = 50;
+  // Exact Chaos.exe 0x00493440 (+50 endTick) & 0x00493492 (endTick - 25 = +25):
+  // Unsummon (0x51e820), EXITED_FROM_BATTLE (0x56c3b0), and CheckCorneliusExit -> victory
+  // all execute at entryTick + 25.
+  captured->exitDelayTicks = 25;
   const cs::model::Cell portalCell = captured->arenaPosition;
   const unsigned slot = player->slot;
   const bool hasPedestal = 0x16eu < profile_.native.terrain.size();
@@ -1224,9 +1251,17 @@ void CampaignMissionSession::capturePlayerPortalEntry() {
         }
         wiz.ai.motion = 0;
         wiz.ai.marker = 0u;
+        wiz.ai.pending = 0u;
+        wiz.ai.engaged = 0u;
+        wiz.ai.readiness = 0u;
         wiz.ai.behavior = 8; // Chaos.exe 0x0050d060 Stun(-1, mode=3)
         wiz.mode = 3;
-        commands.reset(wiz);
+        wiz.ai.action = 14u;
+        if (slot < mut.native.animation.size())
+          mut.native.animation[slot].body.bound = false;
+        if (slot < mut.execution.size())
+          mut.execution[slot].actionCallback = 0u;
+        (void)commands;
         // Exact Chaos.exe 0x00493433: PlaySound3D(0x410 = 1040) on portal entry start.
         recordSimulationCue(
             mut, {0u, mut.native.tick, SimulationCueKind::actionAudio, 1040u, slot, 0u, portalCell});
@@ -1340,6 +1375,7 @@ void CampaignMissionSession::advancePortalEntryAnimations() {
           wiz.ai.motion = 0;
           wiz.ai.behavior = 8;
           wiz.mode = 3;
+          wiz.ai.action = 14u;
           if (portal.entryElapsedTicks == 25u && slot < c.maintenance.size()) {
             // Exact Chaos.exe 0x0049345a -> 0x0051e820 Creature::Unsummon:
             // sets status8cd = -1 and triggers PRINTFX_8 water-ripple fade-out.
@@ -1402,23 +1438,99 @@ void CampaignMissionSession::advancePortalEntryAnimations() {
         if (portal.entryElapsedTicks == 16u && slot < c.maintenance.size())
           c.maintenance[slot].status8cd = -1;
       });
+    } else if (!isPlayerPortal && portal.exitingSlot && !portal.exitCharacter.empty()) {
+      // Exact Chaos.exe 0x00493434..0x004934b0: a non-player character captured by
+      // a direct Death Portal stays frozen (beh=8, mode=3, action=14) with pre-fatal
+      // HP for 25 ticks, fires EXITED_FROM_BATTLE + Unsummon (status8cd=-1) at +25,
+      // and dematerializes after the 9-tick PRINTFX_8 fade at +35.
+      const unsigned slot = *portal.exitingSlot;
+      if (portal.entryElapsedTicks < 35u) {
+        session_.mutate([&](cs::Continuation &c) {
+          if (slot >= c.world.creatures.size())
+            return;
+          auto &cr = c.world.creatures[slot];
+          if (!cr.ai.active || cr.ai.health == 0u)
+            return;
+          cr.ai.motion = 0;
+          cr.ai.behavior = 8;
+          cr.mode = 3;
+          cr.ai.action = 14u;
+          // Exact Chaos.exe 0x0049345a (Effect::Update 0x41): portal created in
+          // Phase 24 begins its 50-tick Effect::Update sequence on the following
+          // tick, triggering Creature::Unsummon (status8cd = -1) at +26 (9 ticks
+          // before dematerialization at +35).
+          if (portal.entryElapsedTicks == 26u && slot < c.maintenance.size())
+            c.maintenance[slot].status8cd = -1;
+        });
+      } else if (portal.entryElapsedTicks == 35u) {
+        session_.mutate([&](cs::Continuation &c) {
+          if (slot >= c.world.creatures.size())
+            return;
+          auto &cr = c.world.creatures[slot];
+          if (!cr.ai.active)
+            return;
+          cs::NativeCreatureGeometry geom(c, profile_.native);
+          geom.reserve(cr, cr.ai.position, false);
+          if (cr.ai.motion && slot < c.actions.segments.size()) {
+            const auto &seg = c.actions.segments[slot];
+            if (seg.cursor < seg.count && seg.cursor < seg.route.size())
+              geom.reserve(cr, seg.route[seg.cursor].position, false);
+          }
+          cr.ai.motion = false;
+          cr.ai.active = false;
+          syncMixedSummonSource(c, slot);
+        });
+        portal.entryStarted = false;
+        portal.entryElapsedTicks = 0;
+        portal.exitCharacter.clear();
+        portal.exitingSlot.reset();
+        continue;
+      }
     }
     if (portal.exitDelayTicks && *portal.exitDelayTicks > 0) {
       --(*portal.exitDelayTicks);
       if (*portal.exitDelayTicks == 0 && !portal.exitCharacter.empty()) {
         const bool wasPlayer = eqIgnoreCase(portal.exitCharacter, config_.playerName);
-        (void)exitActorThroughPortal(portal.exitCharacter);
-        portal.exitDelayTicks.reset();
-        if (!wasPlayer) {
-          // Non-player PortalCharacter finished exiting; release the portal lock
-          // so the open portal remains enterable by the player wizard.
-          portal.entryStarted = false;
-          portal.entryElapsedTicks = 0;
-          portal.exitCharacter.clear();
-          portal.exitingSlot.reset();
+        const bool deferredPe32Fade =
+            wasPlayer ||
+            (!wasPlayer && portal.exitingSlot &&
+             (config_.strictPe32BossDeathPortal ||
+              !runner_.hasExitedEventFor(portal.exitCharacter)) &&
+             *portal.exitingSlot < session_.continuation().world.creatures.size() &&
+             isLiving(session_.continuation().world.creatures[*portal.exitingSlot]));
+        if (deferredPe32Fade) {
+          if (auto *binding = findActorMutable(portal.exitCharacter))
+            binding->exited = true;
+          if (wasPlayer) {
+            const auto gate = runner_.evaluatePlayerExitGate(buildWorldView(), config_.playerName);
+            if (!gate.canExit) {
+              outcome_ = MissionOutcome::defeat;
+              defeatReason_ = trim(gate.defeatReason);
+            } else {
+              outcome_ = MissionOutcome::victory;
+              rewardHistory_.push_back(
+                  {runner_.elapsedTicks(), MissionRewardKind::portalExited, 0,
+                   config_.playerName + " exited through the mission portal"});
+            }
+          }
+          portal.exitDelayTicks.reset();
+        } else {
+          (void)exitActorThroughPortal(portal.exitCharacter);
+          portal.exitDelayTicks.reset();
+          if (!wasPlayer) {
+            // Non-player PortalCharacter finished exiting; release the portal lock
+            // so the open portal remains enterable by the player wizard.
+            portal.entryStarted = false;
+            portal.entryElapsedTicks = 0;
+            portal.exitCharacter.clear();
+            portal.exitingSlot.reset();
+          }
         }
       }
-    } else if (!isPlayerPortal && !portal.exitDelayTicks) {
+    } else if (!isPlayerPortal && !portal.exitDelayTicks &&
+               !(portal.exitingSlot && portal.entryElapsedTicks < 35u &&
+                 *portal.exitingSlot < session_.continuation().world.creatures.size() &&
+                 isLiving(session_.continuation().world.creatures[*portal.exitingSlot]))) {
       portal.entryStarted = false;
       portal.entryElapsedTicks = 0;
       portal.exitCharacter.clear();
@@ -1471,10 +1583,44 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
     }
   }
 
+  // Record pre-tick health for every living actor so synchronous Death Portals
+  // (0x00514a9b -> 0x0056c290 -> 0x005699ba) preserve exact pre-fatal HP, and
+  // sync strategyGuard (+0x8e5) for actors with an active (state == 1) COMMAND
+  // event so StrategicCreatureWork (0x005234da) does not hijack them.
+  {
+    const auto &preStepC = session_.continuation();
+    bool anyGuardChanged = false;
+    for (auto &b : actors_) {
+      if (!b.exited && b.slot < preStepC.world.creatures.size() &&
+          isLiving(preStepC.world.creatures[b.slot])) {
+        b.prevHealth = preStepC.world.creatures[b.slot].ai.health;
+        const std::uint8_t wantGuard =
+            runner_.hasActiveCommandEventForCharacter(b.name) ? 1u : 0u;
+        if (b.slot < preStepC.execution.size() &&
+            preStepC.execution[b.slot].strategyGuard != wantGuard) {
+          anyGuardChanged = true;
+        }
+      } else {
+        b.prevHealth = 0u;
+      }
+    }
+    if (anyGuardChanged) {
+      session_.mutate([&](cs::Continuation &mut) {
+        for (const auto &b : actors_) {
+          if (b.exited || b.slot >= mut.world.creatures.size() ||
+              b.slot >= mut.execution.size() || !isLiving(mut.world.creatures[b.slot])) {
+            continue;
+          }
+          mut.execution[b.slot].strategyGuard =
+              runner_.hasActiveCommandEventForCharacter(b.name) ? 1u : 0u;
+        }
+      });
+    }
+  }
+
   // 1. Advance live native simulation (Phases 1..19 & Phase 23 post-creature/spell FOW).
   report.simulationEvents = session_.step(input);
   syncItemsAndPortals();
-  advancePendingInteractions();
 
   // 2. Phase 19 world-object doors & pre-script victory/defeat evaluation (0x0046b86d..0x0046b87f),
   //    strictly before Phase 24 EVT Script VM so same-tick state is visible to ScenarioRunner.
@@ -1499,6 +1645,10 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
                                   preCommandActions.begin(),
                                   preCommandActions.end());
   }
+  // Advance active COMMAND / artefact interactions after Phase 24 so a COMMAND
+  // completing on a 20-tick boundary (e.g. tick 80) is observed by Complete1
+  // dependent events on the following tick (tick 81), matching Chaos.exe.
+  advancePendingInteractions();
 
   // 4. Chaos.exe 0x0046bb89 -> CreatureManager::UpdateVisibility (0x0052b540):
   //    12-phase staggered visibility scan runs once per tick after creatures,

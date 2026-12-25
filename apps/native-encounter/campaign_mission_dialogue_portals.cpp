@@ -229,10 +229,23 @@ bool CampaignMissionSession::resolvePortalInitialPosition(
 void CampaignMissionSession::snapPortalToLegalStand(
     const game::ScenarioPortalAction &portal, MissionPortal &mp,
     cs::model::Cell preScatterPos, bool scatteredPortal) {
+  // Exact Chaos.exe 0x00569c0d (ScriptManager::ExecutePortal): a direct portal
+  // (RangeFromCharacter == 0) opened on a grounded character spawns ET 0x41 on
+  // the character's exact cell rather than snapping to a neighbor because the
+  // character occupies that tile.
+  const auto &cont = session_.continuation();
+  if (!scatteredPortal && !portal.portalCharacter.empty() &&
+      portal.rangeFromCharacter.value_or(0) == 0) {
+    if (const auto *a = findActor(portal.portalCharacter);
+        a && !a->exited && a->slot < cont.world.creatures.size()) {
+      const auto &actor = cont.world.creatures[a->slot];
+      if (actor.flag104 == 0u && actor.ai.flying == 0)
+        return;
+    }
+  }
   // Exact Chaos.exe 0x0049635F -> 0x004F5B00: snap portal to a legal ground
   // stand and verify reachability from the player wizard via regional A*
   // (budget 500, no danger/traffic penalties).
-  const auto &cont = session_.continuation();
   bool regionalSnapped = false;
   std::optional<cs::model::Cell> regionalFallbackPos;
   if (!cont.world.creatures.empty() && cont.world.creatures[0].ai.active &&
@@ -380,10 +393,62 @@ void CampaignMissionSession::configurePortalCaptureAndEffectType(
         targetAirborne = actorAirborne;
       }
       if (depDeadCapture) {
+        const cs::model::Cell portalCell = mp.arenaPosition;
+        const bool preservePreFatalHp = !actorAirborne && a->prevHealth > 0u;
+        const unsigned savedHp = a->prevHealth;
         session_.mutate([&](cs::Continuation &c) {
           if (a->slot < c.world.creatures.size()) {
             auto &cr = c.world.creatures[a->slot];
-            if (cr.ai.active) {
+            // Exact Chaos.exe 0x00514a9b -> 0x0056c290 -> 0x00569930..0x005699c6:
+            // When a synchronous Death Portal opens directly on a dying grounded
+            // character, OnActorDeath returns 1 BEFORE Creature::Damage zeroes
+            // health or runs Creature::Die, leaving the character active with
+            // pre-fatal health, Stun(-1, mode=3) (beh=8, action=14), status8cd=0x37.
+            if (preservePreFatalHp && cr.ai.health == 0u) {
+              cr.ai.active = true;
+              cr.ai.health = savedHp;
+              cr.ai.motion = false;
+              cr.ai.action = 14u;
+              cr.mode = 3u;
+              cr.ai.behavior = 8u;
+              cr.ai.position = portalCell;
+              cr.destination = portalCell;
+              cr.chosenDestination = portalCell;
+              cs::NativeCreatureGeometry geom(c, profile_.native);
+              geom.snap(cr, portalCell);
+              const auto d = c.world.dimensions;
+              bool cellFree = true;
+              for (unsigned y = 0; y < cr.width && cellFree; ++y) {
+                for (unsigned x = 0; x < cr.width && cellFree; ++x) {
+                  for (unsigned z = 0; z < cr.height && portalCell.z + int(z) < d.z; ++z) {
+                    const std::size_t idx =
+                        (std::size_t(portalCell.z + int(z)) * std::size_t(d.y) +
+                         std::size_t((portalCell.y + int(y)) % d.y)) *
+                            std::size_t(d.x) +
+                        std::size_t((portalCell.x + int(x)) % d.x);
+                    if (idx >= c.native.cells.size()) {
+                      cellFree = false;
+                      break;
+                    }
+                    const auto &cell = c.native.cells[idx];
+                    if ((cell.flags & 3u) != 0u && cell.occupant != 0xffffu &&
+                        cell.occupant != cr.ai.slot + 1u) {
+                      cellFree = false;
+                      break;
+                    }
+                  }
+                }
+              }
+              if (cellFree)
+                geom.reserve(cr, portalCell, true);
+              if (a->slot < c.native.animation.size())
+                c.native.animation[a->slot].body.bound = false;
+              if (a->slot < c.execution.size())
+                c.execution[a->slot].actionCallback = 0u;
+              syncMixedSummonSource(c, a->slot);
+              if (c.native.ownerSources)
+                cs::updateNativeWorldPlannerSources(c);
+            } else if (cr.ai.active) {
               cr.mode = 3u;
               cr.ai.behavior = 8u;
             }
@@ -480,6 +545,24 @@ void CampaignMissionSession::finalizeOpenedPortalEffects(
     op.permanent = true;
     op.trueSight = false;
     addObservationPoint(c, op);
+    // Exact Chaos.exe 0x0049335c (Effect::Init 0x3e/0x41): stamp the stone
+    // portal pedestal terrain tile 0x16e (366) onto the opened portal cell
+    // without invalidating unrelated creatures' cached routes across the map.
+    if (0x16eu < profile_.native.terrain.size() && !mp.forcedAirbornePortal) {
+      const auto d = c.world.dimensions;
+      if (mp.arenaPosition.x >= 0 && mp.arenaPosition.x < d.x &&
+          mp.arenaPosition.y >= 0 && mp.arenaPosition.y < d.y &&
+          mp.arenaPosition.z >= 0 && mp.arenaPosition.z < d.z) {
+        const std::size_t idx =
+            (std::size_t(mp.arenaPosition.z) * std::size_t(d.y) +
+             std::size_t(mp.arenaPosition.y)) *
+                std::size_t(d.x) +
+            std::size_t(mp.arenaPosition.x);
+        if (idx < c.native.cells.size()) {
+          c.native.cells[idx].kind = 0x16eu;
+        }
+      }
+    }
     if (mp.entryStarted) {
       // Exact Chaos.exe 0x00493433: PlaySound3D(0x410 = 1040) on Death Portal entry capture.
       recordSimulationCue(

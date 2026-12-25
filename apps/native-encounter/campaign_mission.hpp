@@ -49,6 +49,7 @@ struct MissionActorBinding {
   bool guard = false;
   bool exited = false;
   bool discovered = false;
+  unsigned prevHealth = 0u;
   std::vector<std::int32_t> artefacts;
   game::Point lastScriptPosition{};
   cs::model::Cell lastArenaPosition{};
@@ -99,6 +100,7 @@ enum class MissionInteractionActionKind : std::uint8_t {
 };
 
 struct MissionPendingInteraction {
+  std::uint32_t eventId = 0;
   std::string actorName;
   std::string targetActorName;
   MissionInteractionActionKind actionKind = MissionInteractionActionKind::moveOnly;
@@ -445,18 +447,20 @@ private:
                              const game::ScenarioTrapAction &trap,
                              std::optional<unsigned> targetActorSlot,
                              cs::model::Cell targetCell);
-  void applyCommand(const game::ScenarioCommandAction &cmd);
+  void applyCommand(std::uint32_t eventId, const game::ScenarioCommandAction &cmd);
   const MissionActorBinding *resolveScriptedCastTarget(
       const game::ScenarioCommandAction &cmd,
       const MissionActorBinding *actor) const;
   void applyScriptedWizardCast(const game::ScenarioCommandAction &cmd,
                                const MissionActorBinding *actor);
-  bool applyArtefactInteractionCommand(const game::ScenarioCommandAction &cmd,
+  bool applyArtefactInteractionCommand(std::uint32_t eventId,
+                                       const game::ScenarioCommandAction &cmd,
                                        const MissionActorBinding *actor,
                                        const std::string &destTypeUpper);
   bool applyAttackCommand(const game::ScenarioCommandAction &cmd,
                           const MissionActorBinding *actor);
-  void applyMoveCommand(const game::ScenarioCommandAction &cmd,
+  bool applyMoveCommand(std::uint32_t eventId,
+                        const game::ScenarioCommandAction &cmd,
                         const MissionActorBinding *actor,
                         const std::string &destTypeUpper);
   void applyDiplomacy(const game::ScenarioDiplomacyAction &dip);

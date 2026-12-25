@@ -451,7 +451,13 @@ void CampaignMissionSession::applyGenericSpellTrap(
   input[6] = trapAttacker;
   input[7] = trapTarget;
   input[8] = 73u; // Type-3 projectile collision kind
-  input[9] = 24u;
+  unsigned spellSpeed = 24u;
+  if (c.native.wizards && rawSpell < c.native.wizards->spells.size() &&
+      c.native.wizards->spells[rawSpell].speed > 0) {
+    spellSpeed = static_cast<unsigned>(
+        std::clamp(c.native.wizards->spells[rawSpell].speed, 4, 64));
+  }
+  input[9] = spellSpeed;
 
   bool spawnedWizardEffect = false;
   if (isWizardFireball && c.native.wizards) {
@@ -555,8 +561,12 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
   };
   const unsigned trapScriptSoundId = parseTrapSoundId(trap);
 
-  // Route DESTRUCTION / COLLAPSE / CREATION traps targeting registered doors/gates through
-  // DoorGateSystem first so state transitions, events, and 3D terrain deltas stay synced.
+  // Keep DoorGateSystem door state/events synced when a TerrainEvent targets a
+  // registered door/gate. For map-authored .evt terrain boxes (COLLAPSE/DESTRUCTION/
+  // CREATION), fall through into applyTerrainTrap so the full .evt Z bounds, ET 0x17
+  // falling blocks, unsupported drops, and CollapseManager cascading execute identically
+  // to Chaos.exe (0x0056a32a / 0x0046f3c0); only synthetic doors without map .evt boxes
+  // rely on DoorGateSystem's direct terrain deltas.
   // Exact Chaos.exe 0x00569cc4 / 0x0056a1c2 / 0x0056a1cd / 0x0056a6a9:
   //   TrapSpell != -1, TerrainEvent != 0, and Poison/Promotion are mutually exclusive
   //   if / else if / else arms (only Poison + Promotion run sequentially in the final else).
@@ -570,25 +580,33 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
     }
     game::DoorStepResult doorStep;
     if (doors_.applyScenarioTrap(arenaTrap, &doorStep) > 0u) {
-      applyDoorStepResult(doorStep);
-      if (trapScriptSoundId > 0u) {
-        session_.mutate([&](cs::Continuation &c) {
-          cs::model::Cell pos{c.world.dimensions.x / 2, c.world.dimensions.y / 2,
-                              std::min(2, std::max(1, c.world.dimensions.z - 2))};
-          if (arenaTrap.resolvedTargetLocation) {
-            pos = {arenaTrap.resolvedTargetLocation->x, arenaTrap.resolvedTargetLocation->y,
-                   arenaTrap.resolvedTargetLocation->z};
-          } else if (!doorStep.events.empty()) {
-            if (const auto *door = doors_.findDoor(doorStep.events.front().doorId)) {
-              pos = {(door->minCorner.x + door->maxCorner.x) / 2,
-                     (door->minCorner.y + door->maxCorner.y) / 2, door->minCorner.z};
+      const bool hasMapEvtAreas =
+          !trap.trapTargetLocation.empty() &&
+          !runner_.areas().findAreas(trap.trapTargetLocation).empty();
+      if (hasMapEvtAreas) {
+        doorStep.terrainDeltas.clear();
+        applyDoorStepResult(doorStep);
+      } else {
+        applyDoorStepResult(doorStep);
+        if (trapScriptSoundId > 0u) {
+          session_.mutate([&](cs::Continuation &c) {
+            cs::model::Cell pos{c.world.dimensions.x / 2, c.world.dimensions.y / 2,
+                                std::min(2, std::max(1, c.world.dimensions.z - 2))};
+            if (arenaTrap.resolvedTargetLocation) {
+              pos = {arenaTrap.resolvedTargetLocation->x, arenaTrap.resolvedTargetLocation->y,
+                     arenaTrap.resolvedTargetLocation->z};
+            } else if (!doorStep.events.empty()) {
+              if (const auto *door = doors_.findDoor(doorStep.events.front().doorId)) {
+                pos = {(door->minCorner.x + door->maxCorner.x) / 2,
+                       (door->minCorner.y + door->maxCorner.y) / 2, door->minCorner.z};
+              }
             }
-          }
-          recordSimulationCue(
-              c, {0u, c.native.tick, SimulationCueKind::effectCue, trapScriptSoundId, 0u, 0u, pos});
-        });
+            recordSimulationCue(
+                c, {0u, c.native.tick, SimulationCueKind::effectCue, trapScriptSoundId, 0u, 0u, pos});
+          });
+        }
+        return;
       }
-      return;
     }
   }
 

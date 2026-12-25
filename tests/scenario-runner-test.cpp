@@ -163,14 +163,14 @@ void testTimersRepeatingAndOrGatesAndInteractiveDialogue() {
     auto a5 = runner.step(world);
     require(!runner.isCompleted(1) && runner.actionsExecuted(1) == 2,
             "trap 2/2 defers completion during PostPause");
-    // Tick 6: Event 1 PostPause 1 -> 0 -> completes! Event 2 arms PrePause(2 -> remaining 1)
+    // Tick 6: Event 1 PostPause 1 -> 0 completes in Pass 2 (0x00564b47)
     (void)runner.step(world);
     require(runner.isCompleted(1) && runner.actionsExecuted(1) == 2, "trap completed at tick 6");
-    require(!runner.pendingDialogueEventId().has_value(), "dialogue still in pre-pause");
-    // Tick 7: Event 2 PrePause decrements 1 -> 0
+    require(!runner.pendingDialogueEventId().has_value(), "dialogue still idle until tick 7 Pass 1");
+    // Tick 7: Event 2 arms PrePause(2) in Pass 1 and decrements 2 -> 1 in Pass 2
     (void)runner.step(world);
-    require(!runner.pendingDialogueEventId().has_value(), "dialogue pre-pause tick 2");
-    // Tick 8: Event 2 fires and blocks waiting for acknowledgeDialogue(2)
+    require(!runner.pendingDialogueEventId().has_value(), "dialogue pre-pause tick 1");
+    // Tick 8: Event 2 PrePause decrements 1 -> 0 in Pass 2 and fires, blocking for ack
     auto a8 = runner.step(world);
     bool sawEv2 = false;
     for (const auto& act : a8)
@@ -350,16 +350,16 @@ void testSnapshotRoundTripAndRefusals() {
     cfg.autoCompleteDialogue = false;
 
     ScenarioRunner baseline(script, {}, ScenarioDiplomacyState::fromRegion(region), cfg);
-    // Advance until event 1 dialogue fires and pauses (PrePause=2 arms on tick 1, counts down on tick 2, fires on tick 3).
-    require(baseline.step({}).empty(), "prePause tick 1 arms");
-    require(baseline.step({}).empty(), "prePause tick 2 counts down");
+    // Advance until event 1 dialogue fires and pauses (exact Chaos.exe 0x00564b47:
+    // PrePause=2 arms in tick 1 Pass 1 and decrements 2->1 in Pass 2; tick 2 Pass 2 decrements 1->0 and fires).
+    require(baseline.step({}).empty(), "prePause tick 1 arms and decrements 2->1");
     const auto d1 = baseline.step({});
-    require(d1.size() == 1 && baseline.pendingDialogueEventId() == 1, "dialogue paused on tick 3");
+    require(d1.size() == 1 && baseline.pendingDialogueEventId() == 1, "dialogue paused on tick 2");
 
     // Export MNMSCR01 snapshot mid-dialogue, verify round-trip and cold resume parity.
     const auto bytes = baseline.exportSnapshot();
     const auto decoded = decodeScenarioRunnerSnapshot(bytes);
-    require(decoded.elapsedTicks == 3 && decoded.pendingDialogueEventId == 1, "decoded mid-dialogue state");
+    require(decoded.elapsedTicks == 2 && decoded.pendingDialogueEventId == 1, "decoded mid-dialogue state");
     require(encodeScenarioRunnerSnapshot(decoded) == bytes, "canonical MNMSCR01 re-encode matches");
 
     ScenarioRunner resumed(script, {}, ScenarioDiplomacyState::fromRegion(region), cfg);
@@ -764,22 +764,27 @@ void testPe32EvtVmQuirksAndExtendedStatuses() {
     (void)runner.step(world);
     require(!runner.isCompleted(2), "Event 2 still waiting in SoundDelay on tick 2");
 
-    // Tick 3: Event 2 SoundDelay 1 -> 0 -> completes! Event 3 fires (clears 5, sets 59)! Event 4 fires!
+    // Tick 3: Event 2 SoundDelay 1 -> 0 in Pass 2 (EventManager::Update 0x00564b47) -> completes!
+    // Chained Event 3 (Complete1=2) observes completion on Tick 4 Pass 1 (CheckEvents 0x0046b90b).
     world.usedArtefacts.insert(19);
     world.pickedUpArtefacts.insert(21);
     world.observedInterfaceCommands.insert("MAP_ROTATED");
     (void)runner.step(world);
-    require(runner.isCompleted(2), "Event 2 completed after SoundDelay=2 on tick 3");
-    require(runner.isCompleted(3) && !runner.hasFlag(5) && runner.hasFlag(59),
-            "Event 3 cleared flag 5 and set flag 59");
-    require(runner.isCompleted(4), "Event 4 passed FlagClear=5, FlagSet=59, TimeLimit=5");
-    require(!runner.isCompleted(5), "Event 5 blocked by TimeLimit=2 on tick 3");
+    require(runner.isCompleted(2), "Event 2 completed after SoundDelay=3 on tick 3");
+    require(!runner.isCompleted(3), "Event 3 waits until tick 4 Pass 1 after tick 3 Pass 2 completion");
     require(runner.isCompleted(6), "Event 6 passed NOT_ALIVE_IN_BATTLE (absent), USED, MAP_ROTATED");
     require(runner.isCompleted(7), "Event 7 passed DEPLOYED_IN_BATTLE + PICKED_UP");
 
-    // Ticks 4..19: Event 1 (COMMAND) waits for tick 20; on tick 20 it fires immediately,
+    // Tick 4: Event 3 fires (clears 5, sets 59)! Event 4 fires! Event 5 blocked by TimeLimit=2!
+    (void)runner.step(world);
+    require(runner.isCompleted(3) && !runner.hasFlag(5) && runner.hasFlag(59),
+            "Event 3 cleared flag 5 and set flag 59");
+    require(runner.isCompleted(4), "Event 4 passed FlagClear=5, FlagSet=59, TimeLimit=5");
+    require(!runner.isCompleted(5), "Event 5 blocked by TimeLimit=2 on tick 4");
+
+    // Ticks 5..19: Event 1 (COMMAND) waits for tick 20; on tick 20 it fires immediately,
     // bypassing PrePause=50 (Chaos.exe 0x00566d87)!
-    for (int t = 4; t <= 19; ++t) {
+    for (int t = 5; t <= 19; ++t) {
         (void)runner.step(world);
         require(!runner.isCompleted(1), "COMMAND still gated before tick 20");
     }
@@ -1288,6 +1293,142 @@ void testSymmetricArmyDiplomacyLoad0x466044() {
             "0x00466044 Twigkindle->Cornelius must remain E");
 }
 
+void testEvtTrapsDiplomacyDiffParityFixes() {
+    // 1. Two-pass CheckEvents -> EventManager::Update PrePause/PostPause cadence (0x0046b90b/0x0046b915):
+    //    PrePause=3 arms in Pass 1 and decrements in Pass 2 on the same tick, firing at t+2 (3 total ticks
+    //    inclusive of arming tick); PostPause=2 holds active across 2 ticks before resetting.
+    {
+        ScenarioScript script;
+        ScenarioEvent ev;
+        ev.id = 1;
+        ev.type = ScenarioEventType::flag;
+        ev.numberOfActions = 2;
+        ev.prePause = 3;
+        ev.postPause = 2;
+        ev.flag.setFlag = 45;
+        script.events.push_back(ev);
+
+        ScenarioRunner runner(script);
+        require(runner.step({}).empty() && runner.snapshot().slots.at(0).prePauseRemaining == 2,
+                "tick 1 Pass 1 arms PrePause=3 and Pass 2 decrements to 2");
+        require(runner.step({}).empty() && runner.snapshot().slots.at(0).prePauseRemaining == 1,
+                "tick 2 Pass 2 decrements PrePause to 1");
+        const auto a3 = runner.step({});
+        require(a3.size() == 1u && a3[0].eventId == 1u && runner.hasFlag(45) &&
+                    runner.snapshot().slots.at(0).postPauseRemaining == 2,
+                "tick 3 Pass 2 reaches 0 and fires immediately with full PostPause=2");
+        require(runner.step({}).empty() && runner.snapshot().slots.at(0).postPauseRemaining == 1,
+                "tick 4 Pass 2 decrements PostPause to 1");
+        require(runner.step({}).empty() && runner.snapshot().slots.at(0).postPauseRemaining == 0 &&
+                    !runner.isCompleted(1),
+                "tick 5 Pass 2 finishes PostPause and returns repeatable event to Idle");
+    }
+
+    // 2. DEPLOYMENT named character dead/exited gate (Chaos.exe 0x00566af0..0x00566b50):
+    //    A DEPLOYMENT event with DeployedCharacter cannot fire once that character is
+    //    DEAD_IN_BATTLE or EXITED_FROM_BATTLE unless DependentCharacter == DeployedCharacter
+    //    and DependentCharacterStatus == DEAD_IN_BATTLE.
+    {
+        ScenarioScript script;
+        {
+            ScenarioEvent ev;
+            ev.id = 1;
+            ev.type = ScenarioEventType::deployment;
+            ev.deployment.deployedCharacter = "WaveBrownie";
+            ev.deployment.deployedArmy = "Camulos";
+            script.events.push_back(ev);
+        }
+        {
+            ScenarioEvent ev;
+            ev.id = 2;
+            ev.type = ScenarioEventType::deployment;
+            ev.conditions.dependentCharacter = "WaveBrownie";
+            ev.conditions.dependentCharacterStatus = "DEAD_IN_BATTLE";
+            ev.deployment.deployedCharacter = "WaveBrownie";
+            ev.deployment.deployedArmy = "Camulos";
+            script.events.push_back(ev);
+        }
+
+        ScenarioRunner runner(script);
+        ScenarioWorldView world;
+        ScenarioActorState wb;
+        wb.name = "WaveBrownie";
+        wb.army = "Camulos";
+        wb.status = ScenarioCharacterStatus::deadInBattle;
+        world.actors.push_back(wb);
+
+        const auto acts = runner.step(world);
+        require(!runner.isCompleted(1),
+                "0x00566af0 must block DEPLOYMENT when DeployedCharacter is DEAD_IN_BATTLE");
+        require(acts.size() == 1u && acts[0].eventId == 2u && runner.isCompleted(2),
+                "0x00566b30 must allow explicit dead-character redeploy when DependentCharacterStatus=DEAD_IN_BATTLE");
+    }
+
+    // 3. Deferred COMMAND lifecycle (activeCommand + hasActiveCommandEventForCharacter +
+    //    snapshot v3 round-trip + chained PrePause COMMAND arming via pollBrainCommandEvents):
+    {
+        ScenarioScript script;
+        {
+            ScenarioEvent ev;
+            ev.id = 5;
+            ev.type = ScenarioEventType::command;
+            ev.timeElapsed = 20;
+            ev.command.commandCharacter = "CmdTroll";
+            ev.command.destinationType = "CHARACTER";
+            ev.command.destinationCharacter = "Cornelius";
+            script.events.push_back(ev);
+        }
+        {
+            ScenarioEvent ev;
+            ev.id = 6;
+            ev.type = ScenarioEventType::command;
+            ev.completeIds = {5};
+            ev.prePause = 30;
+            ev.command.commandCharacter = "CmdTroll";
+            ev.command.destinationType = "LOCATION";
+            ev.command.destinationLocation = "Home";
+            script.events.push_back(ev);
+        }
+
+        ScenarioRunnerConfig cfg;
+        cfg.deferCommandCompletion = true;
+        ScenarioRunner runner(script, {}, {}, cfg);
+        for (int t = 1; t <= 19; ++t)
+            (void)runner.step({});
+        require(!runner.hasActiveCommandEventForCharacter("CmdTroll"),
+                "no active COMMAND before tick 20");
+
+        const auto pre20 = runner.pollBrainCommandEvents(
+            {}, [](std::string_view) { return true; });
+        require(pre20.size() == 1u && pre20[0].eventId == 5u &&
+                    !runner.isCompleted(5) && runner.snapshot().slots.at(0).activeCommand &&
+                    runner.hasActiveCommandEventForCharacter("CmdTroll"),
+                "tick 20 pollBrainCommandEvents fires finite zero-PrePause COMMAND into activeCommand");
+
+        // Snapshot v3 round-trip preserves activeCommand state.
+        const auto snap = runner.snapshot();
+        const auto wire = encodeScenarioRunnerSnapshot(snap);
+        const auto decoded = decodeScenarioRunnerSnapshot(wire);
+        ScenarioRunner restored(script, {}, {}, cfg);
+        restored.restore(decoded);
+        require(restored.snapshot().slots.at(0).activeCommand && !restored.isCompleted(5) &&
+                    restored.hasActiveCommandEventForCharacter("CmdTroll"),
+                "ScenarioRunner snapshot v3 wire round-trip must preserve activeCommand");
+
+        (void)restored.step({}); // tick 20
+        require(restored.completeActiveCommand(5) && restored.isCompleted(5) &&
+                    !restored.hasActiveCommandEventForCharacter("CmdTroll"),
+                "completeActiveCommand must complete deferred COMMAND");
+
+        // Tick 21 (non-multiple of 20): chained PrePause COMMAND arms immediately via Brain 0 triggerClass=4.
+        const auto pre21 = restored.pollBrainCommandEvents(
+            {}, [](std::string_view) { return false; });
+        require(pre21.empty() && restored.snapshot().slots.at(1).prePauseRemaining == 30 &&
+                    restored.hasActiveCommandEventForCharacter("CmdTroll"),
+                "chained PrePause COMMAND must arm on tick 21 and activate strategyGuard");
+    }
+}
+
 } // namespace
 
 int main() try {
@@ -1303,6 +1444,7 @@ int main() try {
     testGroup2Pe32EvtVmWiring100b();
     testSlice1bEvtSwitchesAndArtefactTriggers();
     testSymmetricArmyDiplomacyLoad0x466044();
+    testEvtTrapsDiplomacyDiffParityFixes();
     std::cout << "scenario-runner-test: all checks passed\n";
     return 0;
 } catch (const std::exception& error) {

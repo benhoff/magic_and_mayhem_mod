@@ -382,6 +382,7 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   loaded.diplomacy = game::ScenarioDiplomacyState::fromRegion(inputs.region);
   loaded.runnerConfig.difficulty = options.difficulty;
   loaded.runnerConfig.autoCompleteDialogue = options.autoCompleteDialogue;
+  loaded.runnerConfig.deferCommandCompletion = true;
   // Exact Chaos.exe 0x0056b690 (EventManager::IsPointInNamedRegion): stitched full
   // regions use 1:1 3D coordinates and enforce inclusive Z bounds so elevated
   // sky-ring triggers (e.g. GreekScript10 GV62 Earthbind at z=13) never fire on

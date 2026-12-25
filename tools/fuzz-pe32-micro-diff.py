@@ -1478,6 +1478,643 @@ CreatureType = 21
         wizard_cell=(10, 71, 4),
         walkable_tiles=LOCAL_WALKABLE_TILES,
     ),
+    # --- Live-Wine EVT Scripts, Diplomacy, Traps, Doors & Portals Arenas ---
+    "celtic1_evt_diplomacy_flip": ArenaSpec(
+        name="celtic1_evt_diplomacy_flip",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied Hero near Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = DipAllyHero
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 5
+
+[EVENT_2]
+COMMENT = Deploy allied Redcap near Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = DipAllyRedcap
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+
+[EVENT_3]
+COMMENT = Deploy Camulos Troll (initially hostile to Cornelius)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = DipCamTroll
+DeploymentType = LOCATION
+DeployedArmy = Camulos
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 21
+
+[EVENT_4]
+COMMENT = Deploy Camulos Redcap (initially hostile to Cornelius)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = DipCamRedcap
+DeploymentType = LOCATION
+DeployedArmy = Camulos
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 10
+
+[EVENT_5]
+COMMENT = Mid-combat DIPLOMACY ceasefire: Camulos becomes Friendly to Cornelius at tick 28
+Valid = True
+EventType = DIPLOMACY
+NumberOfActions = 1
+TimeElapsed = 28
+DiplomacyArmy = Camulos
+FriendlyArmy = Cornelius
+
+[EVENT_6]
+COMMENT = Shared vision DIPLOMACY: Cornelius sees through Camulos eyes
+Valid = True
+EventType = DIPLOMACY
+NumberOfActions = 1
+Complete1 = 5
+PrePause = 4
+DiplomacyArmy = Cornelius
+ViewArmy = Camulos
+CanView = True
+
+[EVENT_7]
+COMMENT = Mid-mission DIPLOMACY betrayal: Camulos flips back to Hostile
+Valid = True
+EventType = DIPLOMACY
+NumberOfActions = 1
+Complete1 = 6
+PrePause = 26
+DiplomacyArmy = Camulos
+HostileArmy = Cornelius
+
+[EVENT_8]
+COMMENT = Award experience after betrayal event fires
+Valid = True
+EventType = EXPERIENCE
+NumberOfActions = 1
+Complete1 = 7
+ExperienceText = Camulos betrayed the truce
+ExperiencePoints = 25
+ExperienceType = CHARACTER
+ExperienceCharacter = Cornelius
+""",
+        ally_slots=(0, 1, 2),
+        hostile_slots=(3, 4),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (7, 67, 4),
+            2: (8, 67, 4),
+            3: (11, 64, 4),
+            4: (12, 64, 4),
+        },
+    ),
+    "celtic1_evt_chains_flags_health_waves": ArenaSpec(
+        name="celtic1_evt_chains_flags_health_waves",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy player scout Redcap
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = WaveScout
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+
+[EVENT_2]
+COMMENT = Deploy hostile GateKeeper Troll at 75% HP
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = GateKeeper
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 21
+InitialHealth = 75
+
+[EVENT_3]
+COMMENT = Set Flag 3 when GateKeeper drops to <= 60% HP
+Valid = True
+EventType = FLAG
+NumberOfActions = 1
+DependentCharacter = GateKeeper
+DependentCharacterStatus = ALIVE_IN_BATTLE
+MaximumHealth = 60
+SetFlag = 3
+
+[EVENT_4]
+COMMENT = Repeating wave DEPLOYMENT (2 waves, PrePause=6, PostPause=18) gated on Flag 3
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 2
+PrePause = 6
+PostPause = 18
+FlagSet = 3
+DeployedCharacter = WaveBrownie
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 1
+
+[EVENT_5]
+COMMENT = Clear Flag 3 when GateKeeper dies in battle
+Valid = True
+EventType = FLAG
+NumberOfActions = 1
+DependentCharacter = GateKeeper
+DependentCharacterStatus = DEAD_IN_BATTLE
+ClearFlag = 3
+
+[EVENT_6]
+COMMENT = Award experience upon clearing Flag 3
+Valid = True
+EventType = EXPERIENCE
+NumberOfActions = 1
+Complete1 = 5
+ExperienceText = Defeated GateKeeper
+ExperiencePoints = 35
+ExperienceType = CHARACTER
+ExperienceCharacter = Cornelius
+
+[EVENT_7]
+COMMENT = Location-triggered allied Brownie reinforcement at CF50 Tutorial 1
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+TriggerTarget = CREATURE_TYPE
+TriggerLocation = CF50 Tutorial 1
+TriggerArmy = Cornelius
+DeployedCharacter = TriggerAllyBrownie
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArmy = Cornelius
+Temporary = True
+CreatureType = 1
+""",
+        ally_slots=(0, 1),
+        hostile_slots=(2,),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (7, 67, 4),
+            2: (11, 64, 4),
+        },
+    ),
+    "celtic1_evt_command_and_spell_traps": ArenaSpec(
+        name="celtic1_evt_command_and_spell_traps",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy hostile Troll subject to EVT COMMAND directives
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = CmdTroll
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 21
+
+[EVENT_2]
+COMMENT = Deploy allied Hero tank targeted by Fireball & auto-Cure TRAPs
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = TrapTank
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 5
+
+[EVENT_3]
+COMMENT = Repeating Fireball spell TRAP targeting TrapTank from CF50 Fireball Source
+Valid = True
+EventType = TRAP
+NumberOfActions = 2
+TimeElapsed = 14
+PostPause = 18
+TrapTargetCharacter = TrapTank
+TrapSpell = 71
+SourceLocation = CF50 Fireball Source
+TrapTarget = CHARACTER
+
+[EVENT_4]
+COMMENT = Reactive Cure spell TRAP when TrapTank drops <= 90% HP
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+DependentCharacter = TrapTank
+DependentCharacterStatus = ALIVE_IN_BATTLE
+MaximumHealth = 90
+TrapTargetCharacter = TrapTank
+TrapSpell = 41
+TrapTarget = CHARACTER
+
+[EVENT_5]
+COMMENT = EVT COMMAND forcing CmdTroll to pursue/attack Cornelius
+Valid = True
+EventType = COMMAND
+NumberOfActions = 1
+TimeElapsed = 20
+CommandCharacter = CmdTroll
+Interrupt = False
+Threshold = 0
+Rating = 100
+DestinationType = CHARACTER
+DestinationCharacter = Cornelius
+TargetCharacter = Cornelius
+
+[EVENT_6]
+COMMENT = Chained EVT COMMAND recalling CmdTroll to CF50 Hermes1 after PrePause
+Valid = True
+EventType = COMMAND
+NumberOfActions = 1
+Complete1 = 5
+PrePause = 30
+CommandCharacter = CmdTroll
+Rating = 100
+DestinationType = LOCATION
+DestinationLocation = CF50 Hermes1
+""",
+        ally_slots=(0, 2),
+        hostile_slots=(1,),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (11, 64, 4),
+            2: (7, 67, 4),
+        },
+    ),
+    "celtic5_evt_terrain_creation_destruction_doors": ArenaSpec(
+        name="celtic5_evt_terrain_creation_destruction_doors",
+        realm="Celtic",
+        region_id=5,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Create NorthSouth pit terrain (1334)
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+TimeElapsed = 4
+TrapTargetLocation = CF01 NorthSouth Pit
+TrapTarget = LOCATION
+TerrainEvent = CREATION
+CreatedTerrain = 1334
+
+[EVENT_2]
+COMMENT = Create EastWest pit terrain (1333)
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+TimeElapsed = 4
+TrapTargetLocation = CF01 EastWest Pit
+TrapTarget = LOCATION
+TerrainEvent = CREATION
+CreatedTerrain = 1333
+
+[EVENT_3]
+COMMENT = Create pressed Floor Switch terrain (1746)
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+TimeElapsed = 12
+TrapTargetLocation = CF01 Floor Switch
+TrapTarget = LOCATION
+TerrainEvent = CREATION
+CreatedTerrain = 1746
+
+[EVENT_4]
+COMMENT = Destroy NorthSouth pit after Floor Switch pressed + PrePause
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+Complete1 = 3
+PrePause = 8
+TrapTargetLocation = CF01 NorthSouth Pit
+TrapTarget = LOCATION
+TerrainEvent = DESTRUCTION
+
+[EVENT_5]
+COMMENT = Destroy EastWest pit chained after NorthSouth pit
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+Complete1 = 4
+PrePause = 4
+TrapTargetLocation = CF01 EastWest Pit
+TrapTarget = LOCATION
+TerrainEvent = DESTRUCTION
+
+[EVENT_6]
+COMMENT = Destroy Cornelius hut door to let Cornelius exit
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+TimeElapsed = 16
+TrapTargetLocation = CF01 Cornelius's Door
+TrapTarget = LOCATION
+TerrainEvent = DESTRUCTION
+
+[EVENT_7]
+COMMENT = Award experience after hut door opens
+Valid = True
+EventType = EXPERIENCE
+NumberOfActions = 1
+Complete1 = 6
+ExperienceText = Opened hut door
+ExperiencePoints = 20
+ExperienceType = CHARACTER
+ExperienceCharacter = Cornelius
+""",
+        ally_slots=(0,),
+        hostile_slots=(),
+        slot_anchor={
+            0: (9, 9, 2),
+        },
+        wizard_cell=(9, 9, 2),
+        walkable_tiles=(
+            (9, 9, 2),
+            (9, 10, 2),
+            (9, 11, 2),
+            (9, 12, 2),
+            (10, 9, 2),
+            (8, 9, 2),
+        ),
+        summon_tiles=((9, 10, 2), (10, 9, 2)),
+        ground_tiles=((9, 10, 2), (9, 11, 2)),
+    ),
+    "greek10_evt_collapse_doors_and_portal_exit": ArenaSpec(
+        name="greek10_evt_collapse_doors_and_portal_exit",
+        realm="Greek",
+        region_id=10,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy hostile Redcap behind Cell Two Door
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = CellTwoBeast
+DeploymentType = LOCATION
+DeployedArmy = Heracles
+Temporary = True
+DeploymentLocation = GV62 Deploy Heracles
+CreatureType = 10
+
+[EVENT_2]
+COMMENT = Deploy allied Centaur behind Cell One Door
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = CellOneAlly
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = GV62 Deploy Ixion
+CreatureType = 2
+
+[EVENT_3]
+COMMENT = Collapse Cell Two Door at tick 10
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+TimeElapsed = 10
+Sound = 1030
+TrapTargetLocation = GV62 Cell Two Door
+TrapTarget = LOCATION
+TerrainEvent = COLLAPSE
+
+[EVENT_4]
+COMMENT = Collapse Cell One Door chained after Cell Two Door
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+Complete1 = 3
+PrePause = 6
+Sound = 1030
+TrapTargetLocation = GV62 Cell One Door
+TrapTarget = LOCATION
+TerrainEvent = COLLAPSE
+
+[EVENT_5]
+COMMENT = Open location PORTAL right next to Cornelius at GV62 Deploy Portal
+Valid = True
+EventType = PORTAL
+NumberOfActions = 1
+Complete1 = 4
+PrePause = 12
+PortalPosition = LOCATION
+PortalLocation = GV62 Deploy Portal
+
+[EVENT_6]
+COMMENT = Award experience when portal opens
+Valid = True
+EventType = EXPERIENCE
+NumberOfActions = 1
+Complete1 = 5
+ExperienceText = Arena portal opened
+ExperiencePoints = 50
+ExperienceType = CHARACTER
+ExperienceCharacter = Cornelius
+""",
+        ally_slots=(0,),
+        hostile_slots=(),
+        slot_anchor={
+            0: (40, 38, 6),
+        },
+        wizard_cell=(40, 38, 6),
+        walkable_tiles=(
+            (40, 38, 6),
+            (40, 37, 6),
+            (39, 38, 6),
+            (41, 38, 6),
+            (40, 36, 6),
+            (39, 37, 6),
+        ),
+        summon_tiles=((40, 37, 6), (39, 38, 6), (41, 38, 6)),
+        ground_tiles=((40, 37, 6), (39, 37, 6), (41, 37, 6)),
+    ),
+    "celtic1_evt_boss_death_portal_exit": ArenaSpec(
+        name="celtic1_evt_boss_death_portal_exit",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy wounded hostile PortalBoss near Cornelius (low HP so single Fireball kills it)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = PortalBoss
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+InitialHealth = 10
+
+[EVENT_2]
+COMMENT = Open character-anchored PORTAL on PortalBoss death
+Valid = True
+EventType = PORTAL
+NumberOfActions = 1
+DependentCharacter = PortalBoss
+DependentCharacterStatus = DEAD_IN_BATTLE
+PortalPosition = CHARACTER
+PortalCharacter = PortalBoss
+RangeFromCharacter = 0
+
+[EVENT_3]
+COMMENT = Award experience when death portal opens
+Valid = True
+EventType = EXPERIENCE
+NumberOfActions = 1
+Complete1 = 2
+ExperienceText = Defeated PortalBoss
+ExperiencePoints = 40
+ExperienceType = CHARACTER
+ExperienceCharacter = Cornelius
+""",
+        ally_slots=(0,),
+        hostile_slots=(1,),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (7, 67, 4),
+        },
+    ),
+    "medieval1_evt_drawbridge_collapse_and_gates": ArenaSpec(
+        name="medieval1_evt_drawbridge_collapse_and_gates",
+        realm="Medieval",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy Lucan allied Troll on castle courtyard
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = GateLucanTroll
+DeploymentType = LOCATION
+DeployedArmy = Lucan
+Temporary = True
+DeploymentLocation = M101 Deploy Lucan
+CreatureType = 21
+
+[EVENT_2]
+COMMENT = Deploy Cornelius allied Hero escort on castle terrace
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = GateAllyHero
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArmy = Cornelius
+Temporary = True
+CreatureType = 5
+
+[EVENT_3]
+COMMENT = Collapse castle Main Gate (outer) at tick 10
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+TimeElapsed = 10
+Sound = 1019
+TrapTargetLocation = M100 Main Gate (outer)
+TrapTarget = LOCATION
+TerrainEvent = COLLAPSE
+
+[EVENT_4]
+COMMENT = Collapse castle Main Gate (inner) chained after outer gate
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+Complete1 = 3
+PrePause = 4
+Sound = 1019
+TrapTargetLocation = G100 Main Gate (inner)
+TrapTarget = LOCATION
+TerrainEvent = COLLAPSE
+
+[EVENT_5]
+COMMENT = Collapse castle Draw Bridge chained after inner gate
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+Complete1 = 4
+PrePause = 8
+Sound = 1030
+TrapTargetLocation = M100 Draw Bridge
+TrapTarget = LOCATION
+TerrainEvent = COLLAPSE
+
+[EVENT_6]
+COMMENT = DIPLOMACY flip: Lucan becomes Hostile to Cornelius after drawbridge collapses
+Valid = True
+EventType = DIPLOMACY
+NumberOfActions = 1
+Complete1 = 5
+PrePause = 6
+DiplomacyArmy = Lucan
+HostileArmy = Cornelius
+
+[EVENT_7]
+COMMENT = Award experience after drawbridge collapses and Lucan flips hostile
+Valid = True
+EventType = EXPERIENCE
+NumberOfActions = 1
+Complete1 = 6
+ExperienceText = Castle drawbridge fallen and Lucan betrayed
+ExperiencePoints = 30
+ExperienceType = CHARACTER
+ExperienceCharacter = Cornelius
+""",
+        ally_slots=(0, 2),
+        hostile_slots=(1,),
+        slot_anchor={
+            0: (49, 76, 6),
+            1: (48, 73, 6),
+            2: (50, 76, 6),
+        },
+        wizard_cell=(49, 76, 6),
+        walkable_tiles=(
+            (49, 76, 6),
+            (50, 76, 6),
+            (49, 75, 6),
+            (49, 74, 6),
+            (48, 75, 6),
+            (48, 74, 6),
+            (50, 75, 6),
+        ),
+        summon_tiles=((49, 75, 6), (50, 75, 6), (48, 75, 6)),
+        ground_tiles=((48, 73, 6), (49, 74, 6), (50, 75, 6)),
+    ),
 }
 
 # Verified PE32 spell pools grouped by targeting semantics (all 23 playable summons 1..23).
@@ -2634,6 +3271,126 @@ def generate_motif_cases() -> list[FuzzCase]:
                 "give_item 18 0 121",
             ),
         ),
+        # --- Live-Wine EVT Scripts, Diplomacy, Traps, Doors & Portals Motifs ---
+        FuzzCase(
+            name="motif_evt_diplomacy_ceasefire_and_betrayal",
+            arena="celtic1_evt_diplomacy_flip",
+            seed=7101,
+            ticks=110,
+            commands=(
+                "reseed 1 7101",
+                # Phase 1 (ticks 1..27): Cornelius + Hero/Redcap fight hostile Camulos Troll/Redcap.
+                "attack 4 1 3",
+                "attack 4 2 4",
+                _fmt_cast(8, 71, 0, 3, (10, 71, 4), (11, 64, 4)),
+                # Tick 28: EVENT_5 DIPLOMACY ceasefire + EVENT_6 shared vision -> combat must halt!
+                "move 36 0 11 70 4",
+                # Tick ~59: EVENT_7 DIPLOMACY betrayal -> combat resumes + EVENT_8 EXPERIENCE +25.
+                _fmt_cast(72, 72, 0, 3, (11, 70, 4), (11, 64, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_evt_chained_flags_health_waves",
+            arena="celtic1_evt_chains_flags_health_waves",
+            seed=7102,
+            ticks=120,
+            commands=(
+                "reseed 1 7102",
+                # Wound GateKeeper past 60% HP to set Flag 3 -> triggers 2 repeating Brownie waves;
+                # kill GateKeeper to clear Flag 3 + award XP; march scout through CF50 Tutorial 1 trigger.
+                "attack 4 1 2",
+                _fmt_cast(6, 71, 0, 2, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(32, 89, 0, 2, (10, 71, 4), (11, 64, 4)),
+                # Chain Lightning (87) follows up on moving GateKeeper without
+                # depending on Chaos.exe ET 21 uninitialized slot-126 pool reuse.
+                _fmt_cast(62, 87, 0, 2, (10, 71, 4), (11, 64, 4)),
+                "move 74 0 12 68 4",
+            ),
+        ),
+        FuzzCase(
+            name="motif_evt_command_directives_and_spell_traps",
+            arena="celtic1_evt_command_and_spell_traps",
+            seed=7103,
+            ticks=105,
+            commands=(
+                "reseed 1 7103",
+                # Fireball spell trap (ticks 14 & 33) hits TrapTank -> reactive Cure spell trap fires;
+                # EVT COMMAND sends CmdTroll after Cornelius (tick 20), then recalls to CF50 Hermes1.
+                _fmt_cast(8, 74, 0, 2, (10, 71, 4), (7, 67, 4)),
+                "move 28 0 11 70 4",
+                _fmt_cast(60, 71, 0, 1, (11, 70, 4), (11, 64, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_evt_terrain_creation_destruction_doors",
+            arena="celtic5_evt_terrain_creation_destruction_doors",
+            seed=7104,
+            ticks=90,
+            commands=(
+                "reseed 1 7104",
+                # Pit CREATION (tick 4), Floor Switch CREATION (tick 12), hut door DESTRUCTION (tick 16),
+                # chained pit DESTRUCTION (ticks 20/24), then Cornelius walks out of the opened hut!
+                _fmt_cast(6, 74, 0, 0, (9, 9, 2), (9, 9, 2)),
+                "move 24 0 9 12 2",
+                "move 52 0 10 12 2",
+            ),
+        ),
+        FuzzCase(
+            name="motif_evt_collapse_doors_and_portal_exit",
+            arena="greek10_evt_collapse_doors_and_portal_exit",
+            seed=7105,
+            ticks=110,
+            commands=(
+                "reseed 1 7105",
+                # Cell Two Door COLLAPSE (tick 10), Cell One Door COLLAPSE (tick 16),
+                # PORTAL opens at GV62 Deploy Portal (tick 28) + XP 50; Cornelius enters portal -> Victory!
+                _fmt_cast(6, 74, 0, 0, (40, 38, 6), (40, 38, 6)),
+                "move_portal 36 0",
+            ),
+        ),
+        FuzzCase(
+            name="motif_evt_boss_death_portal_exit",
+            arena="celtic1_evt_boss_death_portal_exit",
+            seed=7106,
+            ticks=140,
+            commands=(
+                "reseed 1 7106",
+                # Cornelius kills PortalBoss with Fireball -> character-anchored death PORTAL opens + XP 40;
+                # move_portal sends Cornelius onto the portal cell -> exact mission Victory!
+                _fmt_cast(4, 71, 0, 1, (10, 71, 4), (7, 67, 4)),
+                "move_portal 28 0",
+            ),
+        ),
+        FuzzCase(
+            name="motif_evt_drawbridge_collapse_and_gates",
+            arena="medieval1_evt_drawbridge_collapse_and_gates",
+            seed=7107,
+            ticks=95,
+            commands=(
+                "reseed 1 7107",
+                # Chained castle Main Gate (outer/inner) + Draw Bridge COLLAPSE, followed by Lucan
+                # DIPLOMACY betrayal + disembodied Illuminated DIALOGUE, then combat with Lucan's Troll!
+                _fmt_cast(6, 74, 0, 2, (49, 76, 6), (50, 76, 6)),
+                "attack 38 2 1",
+                _fmt_cast(46, 72, 0, 1, (49, 76, 6), (48, 73, 6)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_evt_greek8_door_navigation_and_combat",
+            arena="greek8_colchis_doors",
+            seed=7108,
+            ticks=95,
+            commands=(
+                "reseed 1 7108",
+                # GP02 Lucan cell door opens at tick 10 via EVT TRAP DESTRUCTION; CellRunner navigates
+                # through the doorway while Cornelius battles PalaceGuard under full --compare-evt.
+                "move 4 0 18 57 6",
+                "move 14 1 8 50 7",
+                "move 36 1 8 48 7",
+                _fmt_cast(18, 71, 0, 2, (18, 57, 6), (19, 59, 6)),
+                _fmt_cast(48, 72, 0, 2, (18, 57, 6), (19, 59, 6)),
+            ),
+        ),
     ]
 
 
@@ -2919,6 +3676,83 @@ def generate_random_artifact_case(
     )
 
 
+def generate_random_evt_traps_diplomacy_case(
+    seed: int,
+    *,
+    arena_name: str | None = None,
+    ticks: int = 95,
+    num_commands: int = 6,
+) -> FuzzCase:
+    """Deterministically generate a live EVT/diplomacy/traps/doors/portals fuzz case."""
+    rng = random.Random(seed * 0x7F4A7C15 ^ 0xA24BAED5)
+    evt_arenas = (
+        "celtic1_evt_diplomacy_flip",
+        "celtic1_evt_chains_flags_health_waves",
+        "celtic1_evt_command_and_spell_traps",
+        "celtic5_evt_terrain_creation_destruction_doors",
+        "greek10_evt_collapse_doors_and_portal_exit",
+        "celtic1_evt_boss_death_portal_exit",
+        "medieval1_evt_drawbridge_collapse_and_gates",
+        "greek8_colchis_doors",
+        "celtic1_river_bridge_hazards",
+    )
+    chosen_arena = arena_name or evt_arenas[(seed - 1) % len(evt_arenas)]
+    arena = ARENAS[chosen_arena]
+    prng_seed = (seed * 1103515245 + 12345) & 0x7FFF
+    if prng_seed == 0:
+        prng_seed = 23
+
+    is_portal_arena = chosen_arena in (
+        "greek10_evt_collapse_doors_and_portal_exit",
+        "celtic1_evt_boss_death_portal_exit",
+    )
+    hi_tick = max(12, ticks - 12)
+    raw_ticks = sorted(rng.randint(4, hi_tick) for _ in range(max(2, num_commands)))
+    cmds: list[str] = [f"reseed 1 {prng_seed}"]
+    wiz_cell = arena.wizard_cell
+    non_wiz_allies = [s for s in arena.ally_slots if s != 0]
+
+    for idx_cmd, t in enumerate(raw_ticks):
+        if is_portal_arena and idx_cmd == len(raw_ticks) - 1:
+            portal_tick = max(t, 38)
+            cmds.append(f"move_portal {min(portal_tick, ticks - 10)} 0")
+            continue
+        if chosen_arena == "celtic1_evt_boss_death_portal_exit" and idx_cmd == 0:
+            cmds.append(_fmt_cast(max(4, min(t, 12)), 71, 0, 1, wiz_cell, arena.slot_anchor[1]))
+            continue
+        roll = rng.random()
+        if roll < 0.30:
+            actor = rng.choice(arena.ally_slots)
+            dest = rng.choice(arena.walkable_tiles)
+            cmds.append(f"move {t} {actor} {dest[0]} {dest[1]} {dest[2]}")
+            if actor == 0:
+                wiz_cell = dest
+        elif roll < 0.50 and non_wiz_allies and arena.hostile_slots:
+            cmds.append(f"attack {t} {rng.choice(non_wiz_allies)} {rng.choice(arena.hostile_slots)}")
+        elif arena.hostile_slots and roll < 0.78:
+            sp = rng.choice(ENEMY_SPELLS)
+            tgt = rng.choice(arena.hostile_slots)
+            cmds.append(_fmt_cast(t, sp, 0, tgt, wiz_cell, arena.slot_anchor[tgt]))
+        elif non_wiz_allies and roll < 0.90:
+            sp = rng.choice(ALLY_SPELLS)
+            tgt = rng.choice(non_wiz_allies)
+            cmds.append(_fmt_cast(t, sp, 0, tgt, wiz_cell, arena.slot_anchor[tgt]))
+        else:
+            sp = rng.choice(GROUND_SPELLS)
+            dst = rng.choice(arena.ground_tiles)
+            if sp == 55:
+                wiz_cell = dst
+            cmds.append(_fmt_cast(t, sp, 0, -1, wiz_cell, dst))
+
+    return FuzzCase(
+        name=f"evt_seed_{seed:04d}_{chosen_arena}",
+        arena=chosen_arena,
+        seed=prng_seed,
+        ticks=ticks,
+        commands=tuple(cmds),
+    )
+
+
 def parse_cmd_tick(cmd_line: str) -> int:
     toks = cmd_line.split()
     return int(toks[1]) if len(toks) >= 2 else 0
@@ -3174,6 +4008,7 @@ def run_paired_case(
     compare_effects: bool = False,
     compare_world_deltas: bool = True,
     compare_inventory: bool = False,
+    compare_evt: bool = False,
     timeout_s: int,
     out_dir: Path | None = None,
 ) -> dict:
@@ -3291,6 +4126,7 @@ def run_paired_case(
         compare_effects=compare_effects,
         compare_world_deltas=compare_world_deltas,
         compare_inventory=compare_inventory,
+        compare_evt=compare_evt,
     )
     diff["case"] = case.name
     diff["arena"] = case.arena
@@ -3337,6 +4173,7 @@ def main() -> int:
                 "sav-continue",
                 "diff-pickup-ally",
                 "artifact-use",
+                "evt-traps-diplomacy",
             ),
             default="both",
         )
@@ -3369,6 +4206,8 @@ def main() -> int:
         sp.add_argument("--no-compare-world-deltas", dest="compare_world_deltas", action="store_false")
         sp.add_argument("--compare-inventory", action="store_true", default=None)
         sp.add_argument("--no-compare-inventory", dest="compare_inventory", action="store_false")
+        sp.add_argument("--compare-evt", action="store_true", default=False)
+        sp.add_argument("--no-compare-evt", dest="compare_evt", action="store_false")
         if mode == "run":
             sp.add_argument("--minimize", action="store_true")
             sp.add_argument("--max-minimize-steps", type=int, default=16)
@@ -3490,6 +4329,23 @@ def main() -> int:
                         num_commands=args.commands,
                     )
                 )
+    if args.suite == "evt-traps-diplomacy":
+        filter_terms = [t.strip() for t in args.filter.split(",") if t.strip()]
+        for mc in generate_motif_cases():
+            if mc.name.startswith("motif_evt_") and (
+                not filter_terms or any(t in mc.name for t in filter_terms)
+            ):
+                cases.append(mc)
+        if args.count > 0 and not filter_terms:
+            for i in range(args.count):
+                cases.append(
+                    generate_random_evt_traps_diplomacy_case(
+                        args.start_seed + i,
+                        arena_name=args.arena,
+                        ticks=max(args.ticks, 95),
+                        num_commands=args.commands,
+                    )
+                )
     if args.suite in ("random", "both"):
         for i in range(args.count):
             rc = generate_random_case(
@@ -3524,6 +4380,8 @@ def main() -> int:
         ]
 
     args.out.mkdir(parents=True, exist_ok=True)
+
+    compare_evt = bool(args.compare_evt or args.suite == "evt-traps-diplomacy")
 
     if args.cmd == "native-only":
         failures = 0
@@ -3572,6 +4430,7 @@ def main() -> int:
                     if args.compare_inventory is not None
                     else (args.suite == "artifact-use")
                 ),
+                compare_evt=compare_evt,
             )
             ok = bool(sd["exactMatch"]) and sd["ticksCompared"] > 0
             print(
@@ -3609,6 +4468,7 @@ def main() -> int:
             compare_effects=args.compare_effects,
             compare_world_deltas=args.compare_world_deltas,
             compare_inventory=eff_compare_inventory,
+            compare_evt=compare_evt,
             timeout_s=args.timeout_s,
             out_dir=args.out / "traces",
         )
@@ -3664,6 +4524,7 @@ def main() -> int:
                     compare_effects=args.compare_effects,
                     compare_world_deltas=args.compare_world_deltas,
                     compare_inventory=eff_compare_inventory,
+                    compare_evt=compare_evt,
                     timeout_s=args.timeout_s,
                     out_dir=None,
                 )

@@ -12,7 +12,8 @@ namespace {
 constexpr std::array<std::uint8_t, 8> kRunnerMagic{{'M', 'N', 'M', 'S', 'C', 'R', '0', '1'}};
 constexpr std::uint32_t kRunnerVersionV1 = 1;
 constexpr std::uint32_t kRunnerVersionV2 = 2;
-constexpr std::uint32_t kRunnerVersion = 3;
+constexpr std::uint32_t kRunnerVersionV3 = 3;
+constexpr std::uint32_t kRunnerVersion = 4;
 constexpr std::size_t kMaxSnapshotBytes = 8 * 1024 * 1024;
 constexpr std::uint32_t kMaxSlots = 4096;
 constexpr std::uint32_t kMaxArmies = 64;
@@ -231,6 +232,11 @@ Bytes encodeScenarioRunnerSnapshot(const ScenarioRunnerSnapshot& s) {
         w.u8(p.soundDelay.has_value() ? 1u : 0u);
         if (p.soundDelay) w.i32(*p.soundDelay);
     }
+
+    // MNMSCR01 v4 tail: deferred COMMAND lifecycle config and per-slot activeCommand flags.
+    w.u8(s.config.deferCommandCompletion ? 1u : 0u);
+    for (const auto& sl : s.slots)
+        w.u8(sl.activeCommand ? 1u : 0u);
     return w.out;
 }
 
@@ -241,7 +247,8 @@ ScenarioRunnerSnapshot decodeScenarioRunnerSnapshot(const Bytes& bytes) {
         if (r.u8() != b) failSnap("invalid scenario runner snapshot signature");
     }
     const auto version = r.u32();
-    if (version != kRunnerVersionV1 && version != kRunnerVersionV2 && version != kRunnerVersion)
+    if (version != kRunnerVersionV1 && version != kRunnerVersionV2 &&
+        version != kRunnerVersionV3 && version != kRunnerVersion)
         failSnap("unsupported scenario runner snapshot version");
 
     ScenarioRunnerSnapshot s;
@@ -341,7 +348,7 @@ ScenarioRunnerSnapshot decodeScenarioRunnerSnapshot(const Bytes& bytes) {
     }
 
     s.diplomacy.allianceLockMatrix.assign(armyCount, std::vector<std::uint8_t>(armyCount, 0u));
-    if (version >= kRunnerVersion) {
+    if (version >= kRunnerVersionV3) {
         for (std::uint32_t i = 0; i < slotCount; ++i)
             s.slots[i].artefactTriggerCount = r.i32();
         for (std::uint32_t i = 0; i < armyCount; ++i) {
@@ -357,6 +364,11 @@ ScenarioRunnerSnapshot decodeScenarioRunnerSnapshot(const Bytes& bytes) {
             if (r.flag()) p.soundDelay = r.i32();
         }
     }
+    if (version >= kRunnerVersion) {
+        s.config.deferCommandCompletion = r.flag();
+        for (std::uint32_t i = 0; i < slotCount; ++i)
+            s.slots[i].activeCommand = r.flag();
+    }
 
     if (r.pos != bytes.size()) failSnap("unexpected trailing bytes in scenario runner snapshot");
     validateSnapshot(s);
@@ -370,7 +382,7 @@ ScenarioRunnerSnapshot ScenarioRunner::snapshot() const {
     s.slots.reserve(slots_.size());
     for (const auto& sl : slots_) {
         s.slots.push_back({sl.actionsExecuted, sl.prePauseRemaining, sl.postPauseRemaining,
-                           sl.completed, sl.artefactTriggerCount});
+                           sl.completed, sl.activeCommand, sl.artefactTriggerCount});
     }
     for (std::size_t idx = 0; idx < flagTable_.size(); ++idx) {
         if (flagTable_[idx] != 0u)
@@ -421,7 +433,7 @@ void ScenarioRunner::restore(const ScenarioRunnerSnapshot& s) {
     nextSlots.reserve(s.slots.size());
     for (const auto& sl : s.slots)
         nextSlots.push_back({sl.actionsExecuted, sl.prePauseRemaining, sl.postPauseRemaining,
-                             sl.completed, sl.artefactTriggerCount});
+                             sl.completed, sl.activeCommand, sl.artefactTriggerCount});
 
     // Commit staged state atomically.
     elapsedTicks_ = s.elapsedTicks;

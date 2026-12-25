@@ -78,6 +78,148 @@ bool advanceCastDeliveryFlight(const cs::Continuation &c,
   return true;
 }
 
+// Exact Chaos.exe 0x004886bf..0x004887e4 (EffectType 2 EXPLODINGMISSILE, SPELL_89 Meteor):
+// Step Pe32Ray3D live along the fixed launch-tick ray (parameters[0..2] -> parameters[3..5])
+// by sp.speed subcells per tick, testing solid terrain voxels and live 27-neighbor creature
+// hitboxes each tick so moving targets approaching or fleeing the beam detonate on the exact
+// tick and lastBlastCell (Effect+0x1f6/+0x1fa/+0x1fe) as retail Chaos.exe.
+bool stepLiveStraightMeteorDelivery(const cs::Continuation &c,
+                                    const Profile &profile,
+                                    const cs::NativeWizardState &s,
+                                    cs::NativeWizardEffect &e) {
+  auto &ex = *e.extended;
+  const auto dims = c.world.dimensions;
+  const int spanFx = std::max(1, dims.x * 32);
+  const int spanFy = std::max(1, dims.y * 32);
+  const int dSub = dims.z * 16;
+  const std::array<int, 3> startFine{
+      int(e.placement.parameters[0]), int(e.placement.parameters[1]),
+      int(e.placement.parameters[2])};
+  const std::array<int, 3> endFine{
+      int(e.placement.parameters[3]), int(e.placement.parameters[4]),
+      int(e.placement.parameters[5])};
+  const auto &sp = s.spells.at(e.spell);
+  const unsigned speed = unsigned(std::clamp(sp.speed > 0 ? sp.speed : 28, 10, 48));
+  const unsigned prevSteps = ex.pulseCounter * speed;
+  ++ex.pulseCounter;
+  const unsigned targetSteps = ex.pulseCounter * speed;
+
+  std::int32_t rx = startFine[0], ry = startFine[1], rz = startFine[2];
+  const std::int32_t tx = endFine[0], ty = endFine[1], tz = endFine[2];
+  std::int32_t dummy = 0;
+  auto ray = game::Pe32Ray3D::init(rx, ry, rz, tx, ty, tz, dims.x, dims.y, 32, &dummy);
+  m::Cell curCell{rx >> 5, ry >> 5, rz >> 4};
+  m::Cell prevCell = curCell;
+  m::Cell lastBlastCell = curCell;
+  const std::size_t terrainCount = profile.native.terrain.size();
+
+  bool arrived = (rx == tx && ry == ty && rz == tz);
+  for (unsigned st = 1u; st <= targetSteps && !arrived; ++st) {
+    ray.step(rx, ry, rz, dummy);
+    rx = wrapCoord(rx, spanFx);
+    ry = wrapCoord(ry, spanFy);
+    if (rz < 0 || rz >= dSub) {
+      arrived = true;
+      break;
+    }
+    const int cx = rx >> 5;
+    const int cy = ry >> 5;
+    const int cz = rz >> 4;
+    if (cx != curCell.x || cy != curCell.y || cz != curCell.z) {
+      prevCell = curCell;
+      curCell = {cx, cy, cz};
+      const int ldx = std::abs(game::pe32TorusSignedDelta(cx, lastBlastCell.x, dims.x));
+      const int ldy = std::abs(game::pe32TorusSignedDelta(cy, lastBlastCell.y, dims.y));
+      const int ldz = std::abs(cz - lastBlastCell.z);
+      if (ldx > 1 || ldy > 1 || ldz > 1)
+        lastBlastCell = prevCell;
+    }
+    if (st <= prevSteps)
+      continue;
+
+    // 1. Solid terrain voxel check on current tick's ray segment.
+    const std::size_t idx =
+        (std::size_t(cz) * std::size_t(dims.y) + std::size_t(cy)) *
+            std::size_t(dims.x) +
+        std::size_t(cx);
+    if (idx < c.native.cells.size()) {
+      const auto &cell = c.native.cells[idx];
+      bool blocked = (cell.flags & 0x4000u) != 0u;
+      if (!blocked && cell.kind != 0u && cell.kind < terrainCount) {
+        game::Pe32VoxelMask32 mask{};
+        for (std::size_t i = 0u; i < 32u; ++i)
+          mask[i] = std::to_integer<std::uint8_t>(
+              profile.native.terrain[cell.kind].unknown_00[i]);
+        blocked = game::pe32IsTerrainVoxelSolid(mask, (rx >> 2) & 7, (ry >> 2) & 7,
+                                                (rz >> 2) & 3);
+      }
+      if (blocked) {
+        ex.aim = lastBlastCell;
+        arrived = true;
+        break;
+      }
+    }
+
+    // 2. Live 27-neighbor creature hitbox collision check.
+    for (std::size_t n = 0u; n < 27u; ++n) {
+      const game::Pe32IntVec3 off =
+          (n == 0u) ? game::Pe32IntVec3{0, 0, 0} : game::kPe32NeighborOffsets27[n];
+      const int nzCell = cz + off.z;
+      if (nzCell < 0 || nzCell >= dims.z)
+        continue;
+      const int nxCell = wrapCoord(cx + off.x, dims.x);
+      const int nyCell = wrapCoord(cy + off.y, dims.y);
+      const std::size_t nIdx =
+          (std::size_t(nzCell) * std::size_t(dims.y) + std::size_t(nyCell)) *
+              std::size_t(dims.x) +
+          std::size_t(nxCell);
+      if (nIdx >= c.native.cells.size())
+        continue;
+      const std::uint16_t occVal = c.native.cells[nIdx].occupant;
+      if (occVal == 0xffffu)
+        continue;
+      const unsigned occSlot = unsigned(occVal - 1u);
+      if (occSlot >= c.world.creatures.size() || occSlot == ex.source)
+        continue;
+      const auto &occ = c.world.creatures[occSlot];
+      if (!living(occ) || occ.ai.type == 27u)
+        continue;
+      const std::int32_t hdx =
+          game::pe32TorusSignedDelta(rx, occ.finePosition.x, spanFx);
+      const std::int32_t hdy =
+          game::pe32TorusSignedDelta(ry, occ.finePosition.y, spanFy);
+      const std::int32_t hdz = rz - occ.finePosition.z;
+      const auto hb = game::Pe32CreatureHitbox::init(int(occ.height), occ.width == 2u);
+      if (hb.contains(hdx, hdy, hdz)) {
+        ex.aim = lastBlastCell;
+        arrived = true;
+        break;
+      }
+    }
+    if (arrived)
+      break;
+    if (rx == tx && ry == ty && rz == tz) {
+      ex.aim = lastBlastCell;
+      arrived = true;
+      break;
+    }
+  }
+
+  setCastDeliveryPlacement(c, e, rx, ry, rz, startFine, endFine, 0);
+  if (ex.trailCells.size() < 64 &&
+      (ex.trailCells.empty() || !(ex.trailCells.back() == curCell))) {
+    ex.trailCells.push_back(curCell);
+  }
+  if (!arrived && ex.pulseCounter < 32u) {
+    if (ex.remainingTicks > 1u)
+      --ex.remainingTicks;
+    return false;
+  }
+  if (!arrived)
+    ex.aim = lastBlastCell;
+  return true;
+}
+
 BallisticOrbStepResult stepLiveBallisticCastDeliveryOrb(
     cs::Continuation &c, const Profile &profile,
     m::OwnedCreatureCommands &commands, const cs::NativeConsequences &fx,
@@ -798,6 +940,17 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     if (stepLiveBallisticCastDeliveryOrb(c, profile, commands, fx, s, desc, e) ==
         BallisticOrbStepResult::handled)
       return;
+    liveBallisticArrived = true;
+  } else if (spell == 89u && s.economy.originalRules && e.placement.active &&
+             dims.x > 0 && dims.y > 0 && dims.z > 0 && !c.native.cells.empty() &&
+             (e.placement.parameters[0] != e.placement.parameters[3] ||
+              e.placement.parameters[1] != e.placement.parameters[4] ||
+              e.placement.parameters[2] != e.placement.parameters[5])) {
+    if (!stepLiveStraightMeteorDelivery(c, profile, s, e)) {
+      if (pe32DynamicEffectPoolUsed(s, c.native.tick) + 1u >= 1875u)
+        evictPe32EffectsOnPoolFull(c, profile, s);
+      return;
+    }
     liveBallisticArrived = true;
   }
   if (!liveBallisticArrived && !advanceCastDeliveryFlight(c, s, desc, e)) {

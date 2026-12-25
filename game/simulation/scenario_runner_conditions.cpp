@@ -542,6 +542,29 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
         return fail;
     if (!evaluateSpeakerStatusGate(ev, world))
         return fail;
+    // Exact Chaos.exe 0x00566af0..0x00566b50 (EventManager::CheckEventConditions):
+    // A DEPLOYMENT event with a named DeployedCharacter (+0x2d0) cannot fire when
+    // that roster character is DEAD_IN_BATTLE (2) or EXITED_FROM_BATTLE (4), unless
+    // DependentCharacter == DeployedCharacter && DependentCharacterStatus == DEAD_IN_BATTLE.
+    if (ev.type == assets::ScenarioEventType::deployment && ev.deployment.deployedCharacter) {
+        const std::string depName = trim(*ev.deployment.deployedCharacter);
+        if (!depName.empty() && !equalsIgnoreCase(depName, "NULL")) {
+            if (const auto* existing = world.findActor(depName)) {
+                if (existing->status == ScenarioCharacterStatus::deadInBattle ||
+                    existing->status == ScenarioCharacterStatus::exitedFromBattle) {
+                    const bool explicitDeadRedeploy =
+                        ev.conditions.dependentCharacter &&
+                        equalsIgnoreCase(*ev.conditions.dependentCharacter, depName) &&
+                        ev.conditions.dependentCharacterStatus &&
+                        simulation::pe32EvtParseDependentCharStatus(
+                            *ev.conditions.dependentCharacterStatus) ==
+                            simulation::Pe32EvtDependentCharStatus::DeadInBattle;
+                    if (!explicitDeadRedeploy)
+                        return fail;
+                }
+            }
+        }
+    }
     const ScenarioActorState* depActor = nullptr;
     if (!evaluateDependentCharacterGates(ev, world, depActor))
         return fail;

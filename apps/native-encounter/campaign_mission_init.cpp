@@ -269,6 +269,59 @@ void CampaignMissionSession::bindInitialArmiesAndPlayer() {
   });
 }
 
+namespace {
+
+void initializeActorPreTickIdleAnimation(cs::Continuation &cont, const Profile &profile,
+                                         unsigned slot, unsigned preferredVariant) {
+  if (slot >= cont.world.creatures.size() || !cont.world.creatures[slot].ai.active ||
+      profile.native.animation.empty() || slot >= cont.native.animation.size()) {
+    return;
+  }
+  auto &a = cont.world.creatures[slot];
+  if (a.ai.type >= profile.native.types.size())
+    return;
+  const unsigned asset = profile.native.types.at(a.ai.type).bodyAsset;
+  if (asset >= profile.native.animation.size())
+    return;
+  const auto &ani = profile.native.animation[asset];
+  const unsigned facing =
+      (slot < cont.execution.size() ? (cont.execution[slot].animationFacing & 7u) : 0u);
+  const unsigned startVar = preferredVariant % 6u;
+  for (unsigned step = 0u; step < 6u; ++step) {
+    const unsigned variant = (startVar + step) % 6u;
+    const unsigned baseOff = 64u + variant * 8u;
+    const unsigned seq = baseOff + facing;
+    if (seq + 1u >= ani.starts.size())
+      continue;
+    const unsigned first = ani.starts[seq];
+    const unsigned last = ani.starts[seq + 1u];
+    if (first >= last || last > ani.records.size())
+      continue;
+    std::vector<assets::AnimationRecord> recs(ani.records.begin() + first,
+                                              ani.records.begin() + last);
+    reconstruction::NoCdAnimationController probe(recs);
+    probe.start(false);
+    const auto firstTickEvent = probe.tick();
+    if (firstTickEvent != 0 && step + 1u < 6u)
+      continue;
+    reconstruction::NoCdAnimationController player(recs);
+    player.start(false);
+    cont.native.animation[slot].body = {asset, seq, true, player.state()};
+    a.ai.action = 1u;
+    if (slot < cont.execution.size()) {
+      cont.execution[slot].actionCallback = 1u;
+      cont.execution[slot].animationOffset = baseOff;
+    }
+    if (slot < cont.actions.callbacks.size()) {
+      cont.actions.callbacks[slot].sequence = seq;
+      cont.actions.callbacks[slot].animationBreak = false;
+    }
+    break;
+  }
+}
+
+} // namespace
+
 void CampaignMissionSession::initializePlayerPreTickIdleAnimation(
     unsigned preferredVariant) {
   const auto &c = session_.continuation();
@@ -282,45 +335,7 @@ void CampaignMissionSession::initializePlayerPreTickIdleAnimation(
     return;
 
   session_.mutate([&](cs::Continuation &cont) {
-    auto &a0 = cont.world.creatures[0];
-    const unsigned asset = profile_.native.types.at(a0.ai.type).bodyAsset;
-    if (asset >= profile_.native.animation.size() || cont.native.animation.empty())
-      return;
-    const auto &ani = profile_.native.animation[asset];
-    const unsigned facing =
-        (!cont.execution.empty() ? (cont.execution[0].animationFacing & 7u) : 0u);
-    const unsigned startVar = preferredVariant % 6u;
-    for (unsigned step = 0u; step < 6u; ++step) {
-      const unsigned variant = (startVar + step) % 6u;
-      const unsigned baseOff = 64u + variant * 8u;
-      const unsigned seq = baseOff + facing;
-      if (seq + 1u >= ani.starts.size())
-        continue;
-      const unsigned first = ani.starts[seq];
-      const unsigned last = ani.starts[seq + 1u];
-      if (first >= last || last > ani.records.size())
-        continue;
-      std::vector<assets::AnimationRecord> recs(ani.records.begin() + first,
-                                                ani.records.begin() + last);
-      reconstruction::NoCdAnimationController probe(recs);
-      probe.start(false);
-      const auto firstTickEvent = probe.tick();
-      if (firstTickEvent != 0 && step + 1u < 6u)
-        continue;
-      reconstruction::NoCdAnimationController player(recs);
-      player.start(false);
-      cont.native.animation[0].body = {asset, seq, true, player.state()};
-      a0.ai.action = 1u;
-      if (!cont.execution.empty()) {
-        cont.execution[0].actionCallback = 1u;
-        cont.execution[0].animationOffset = baseOff;
-      }
-      if (!cont.actions.callbacks.empty()) {
-        cont.actions.callbacks[0].sequence = seq;
-        cont.actions.callbacks[0].animationBreak = false;
-      }
-      break;
-    }
+    initializeActorPreTickIdleAnimation(cont, profile_, 0u, preferredVariant);
   });
 }
 
@@ -748,9 +763,12 @@ void CampaignMissionSession::populateMpsWanderingCreatures(cs::model::RandomStat
         cont.native.pe32PhaseSlots[chosenSlot] = cont.native.nextPe32PhaseSlot++;
       }
       // Exact Chaos.exe 0x004f058a -> 0x00506290 -> 0x00520790: each spawned
-      // wandering creature consumes 2 mainRng draws (0x00516870 + 0x0050dbe4).
+      // wandering creature consumes 2 mainRng draws (0x00516870 + 0x0050dbe4)
+      // and enters idle action 1 using variant (idleAnimWord & 0x7fffffff) % 6.
       (void)cs::model::nextRandom(mapRng);
-      (void)cs::model::nextRandom(mapRng);
+      const std::uint32_t idleAnimWord = cs::model::nextRandom(mapRng);
+      initializeActorPreTickIdleAnimation(cont, profile_, chosenSlot,
+                                          (idleAnimWord & 0x7fffffffu) % 6u);
       ++spawned;
     }
   });

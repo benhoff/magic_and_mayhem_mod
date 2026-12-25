@@ -31,6 +31,8 @@ def check_command_syntax(lines: tuple[str, ...]) -> None:
             assert len(toks) == 6
         elif op == "stop":
             assert len(toks) == 3
+        elif op == "move_portal":
+            assert len(toks) == 3
         elif op == "attack":
             assert len(toks) == 4
         elif op == "use_item":
@@ -80,6 +82,8 @@ def main() -> int:
         check_command_syntax(a1.commands)
         assert any(c.startswith("give_item ") for c in a1.commands)
         assert any(c.startswith("use_item ") for c in a1.commands)
+    evt_motifs = [m for m in motifs if m.name.startswith("motif_evt_")]
+    assert len(evt_motifs) == 8, f"expected 8 evt-traps-diplomacy motifs, got {len(evt_motifs)}"
     dpa_diffs = {m.difficulty for m in dpa_motifs}
     assert dpa_diffs == {0, 1, 2, 3}, f"expected difficulties {{0,1,2,3}} in dpa motifs, got {dpa_diffs}"
     seen_arenas = {m.arena for m in motifs}
@@ -89,6 +93,13 @@ def main() -> int:
         "celtic1_ally_ff_unlocked",
         "medieval1_ally_ff_key_locked",
         "medieval3_chest_pickup",
+        "celtic1_evt_diplomacy_flip",
+        "celtic1_evt_chains_flags_health_waves",
+        "celtic1_evt_command_and_spell_traps",
+        "celtic5_evt_terrain_creation_destruction_doors",
+        "greek10_evt_collapse_doors_and_portal_exit",
+        "celtic1_evt_boss_death_portal_exit",
+        "medieval1_evt_drawbridge_collapse_and_gates",
     ):
         assert req_arena in mod.ARENAS, f"missing diff-pickup-ally arena {req_arena}"
     ai_duel_arenas = {k for k, a in mod.ARENAS.items() if a.ai_duel}
@@ -181,6 +192,35 @@ def main() -> int:
         assert s1.arena in mod.ARENAS
         check_command_syntax(s1.commands)
         assert f"save {s1.sav_save_tick} 0 0" in s1.commands
+
+    # 2e. Verify deterministic random evt-traps-diplomacy generator & compare_evt diffing.
+    for seed in range(1, 21):
+        e1 = mod.generate_random_evt_traps_diplomacy_case(seed, ticks=95, num_commands=6)
+        e2 = mod.generate_random_evt_traps_diplomacy_case(seed, ticks=95, num_commands=6)
+        assert e1 == e2, f"evt-traps-diplomacy generator not deterministic for seed {seed}"
+        assert e1.arena in mod.ARENAS
+        check_command_syntax(e1.commands)
+
+    micro_mod = mod._load_micro_diff_module()
+    base_trace = {
+        "simSnapshots": [{"tick": 1, "maxPoP": 1, "creatures": []}, {"tick": 10, "maxPoP": 1, "creatures": []}],
+        "evtTransitions": [{"tick": 10, "index": 3, "eventType": 5, "state": 2}],
+        "victory": True,
+        "defeat": False,
+        "victoryTick": 10,
+        "defeatTick": None,
+        "totalExperience": 50,
+    }
+    assert micro_mod.diff_micro_traces(base_trace, base_trace, compare_prng=False, compare_evt=True)["exactMatch"]
+    bad_evt_trace = dict(base_trace, evtTransitions=[{"tick": 10, "index": 3, "eventType": 5, "state": 1}])
+    d_evt = micro_mod.diff_micro_traces(base_trace, bad_evt_trace, compare_prng=False, compare_evt=True)
+    assert not d_evt["exactMatch"] and d_evt["firstEvtDivergence"]["field"] == "evtTransitions"
+    bad_xp_trace = dict(base_trace, totalExperience=25)
+    d_xp = micro_mod.diff_micro_traces(base_trace, bad_xp_trace, compare_prng=False, compare_evt=True)
+    assert not d_xp["exactMatch"] and d_xp["firstEvtDivergence"]["field"] == "totalExperience"
+    bad_vic_trace = dict(base_trace, victoryTick=12)
+    d_vic = micro_mod.diff_micro_traces(base_trace, bad_vic_trace, compare_prng=False, compare_evt=True)
+    assert not d_vic["exactMatch"] and d_vic["firstEvtDivergence"]["field"] == "victoryTick"
 
     # 3. Delta-minimizer shrinks a 6-command stream down to the 2 commands that trigger a synthetic bug.
     synthetic = mod.FuzzCase(

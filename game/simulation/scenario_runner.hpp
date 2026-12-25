@@ -94,6 +94,10 @@ public:
     bool acknowledgeDialogue(std::uint32_t eventId);
     std::optional<std::uint32_t> pendingDialogueEventId() const { return pendingDialogueEventId_; }
 
+    // Exact Chaos.exe 0x00441ce3 / 0x00564c77 -> 0x00564d60: completes a deferred
+    // active COMMAND event (state == 1) when its Kind-5 Brain task arrives or terminates.
+    bool completeActiveCommand(std::uint32_t eventId);
+
     // Exact Chaos.exe 0x0056c1b0 ScriptManager::IsInterfaceCommandRestricted(cmd, arg1, arg2):
     // returns true iff an active tutorial DIALOGUE (type==2, state==1, TutorialCommand!=0)
     // blocks the requested command/argument combination via jump table 0x0056c268.
@@ -116,6 +120,10 @@ public:
     bool isScriptRosterCharacter(std::string_view name) const;
     bool isTemporaryCharacter(std::string_view name) const;
     bool hasPendingCommandForCharacter(std::string_view name) const;
+    // True when any valid uncompleted COMMAND event for `name` is currently in
+    // PE32 state == 1 (PrePause, PostPause, or activeCommand execution), matching
+    // Chaos.exe 0x00523484 / 0x005234da (strategyGuard suppression).
+    bool hasActiveCommandEventForCharacter(std::string_view name) const;
     // Exact Chaos.exe 0x0056c290..0x0056c34d ScriptManager::OnActorDeath(actor):
     // true if an uncompleted, difficulty-allowed, dependency-ready PORTAL event
     // with PortalCharacter == actorName is waiting on actorName's death so the
@@ -160,6 +168,7 @@ private:
         std::int32_t prePauseRemaining = -1; // -1 = not armed yet
         std::int32_t postPauseRemaining = 0;
         bool completed = false;
+        bool activeCommand = false;
         std::int32_t artefactTriggerCount = 0; // Exact Chaos.exe event+0x24
     };
 

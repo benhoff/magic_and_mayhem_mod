@@ -1308,8 +1308,10 @@ int runMicroDiff(const fs::path &install,
             for (const auto &portal : mission.portals()) {
               if (!portal.open)
                 continue;
-              auto stand = mission.resolvePortalEntryStand(portal);
-              const auto dst = stand ? *stand : portal.arenaPosition;
+              // Exact Chaos.exe oracle_observer.c: move_portal orders the actor
+              // directly onto portal.arenaPosition (even if a vanishing boss still
+              // occupies it when the command is issued).
+              const auto dst = portal.arenaPosition;
               game::CreatureIntent intent;
               intent.actor = *h;
               intent.kind = game::CreatureOrderKind::move;
@@ -1772,9 +1774,7 @@ int runMicroDiff(const fs::path &install,
       int curState = 0;
       if (sl.completed)
         curState = 2;
-      else if (sl.postPauseRemaining > 0)
-        curState = 3;
-      else if (sl.prePauseRemaining >= 0)
+      else if (sl.activeCommand || sl.postPauseRemaining > 0 || sl.prePauseRemaining >= 0)
         curState = 1;
       const std::uint32_t curActs = sl.actionsExecuted;
       const int prevSt = (prevEvtState[ei] < 0) ? 0 : prevEvtState[ei];
@@ -1783,7 +1783,9 @@ int runMicroDiff(const fs::path &install,
         prevEvtActs[ei] = curActs;
         if (curState == 0 && curActs == 0u)
           continue;
-      } else if (curState == prevEvtState[ei] && curActs == prevEvtActs[ei]) {
+      } else if (curState == prevEvtState[ei] &&
+                 (curState == 1 || curActs == prevEvtActs[ei])) {
+        prevEvtActs[ei] = curActs;
         continue;
       } else {
         prevEvtState[ei] = curState;
@@ -2700,14 +2702,21 @@ int runSavReplay(const fs::path &install,
       const auto &ev = scriptEvts[ei];
       if (!ev.valid) continue;
       const auto &sl = runnerSnap.slots[ei];
-      int curState = sl.completed ? 2 : (sl.postPauseRemaining > 0 ? 3 : (sl.prePauseRemaining >= 0 ? 1 : 0));
+      int curState = sl.completed
+                         ? 2
+                         : ((sl.activeCommand || sl.postPauseRemaining > 0 ||
+                             sl.prePauseRemaining >= 0)
+                                ? 1
+                                : 0);
       const std::uint32_t curActs = sl.actionsExecuted;
       const int prevSt = (prevEvtState[ei] < 0) ? 0 : prevEvtState[ei];
       if (prevEvtState[ei] < 0) {
         prevEvtState[ei] = curState;
         prevEvtActs[ei] = curActs;
         if (curState == 0 && curActs == 0u) continue;
-      } else if (curState == prevEvtState[ei] && curActs == prevEvtActs[ei]) {
+      } else if (curState == prevEvtState[ei] &&
+                 (curState == 1 || curActs == prevEvtActs[ei])) {
+        prevEvtActs[ei] = curActs;
         continue;
       } else {
         prevEvtState[ei] = curState;

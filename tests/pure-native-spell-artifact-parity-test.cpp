@@ -3,6 +3,7 @@
 #include "../apps/command-session/native_owner_visibility.hpp"
 #include "../apps/command-session/native_regional.hpp"
 #include "../apps/command-session/native_regional_graph.hpp"
+#include "../apps/native-encounter/campaign_mission.hpp"
 #include "../apps/native-encounter/commander.hpp"
 #include "../apps/native-encounter/encounter.hpp"
 #include "../apps/native-encounter/spell_catalog.hpp"
@@ -8887,6 +8888,330 @@ void testArtifactUseLiveWineSweepParity(const std::filesystem::path &install) {
   }
 }
 
+void testEvtTrapsDiplomacyPe32Parity(const std::filesystem::path &install) {
+  // (a) Greek 10: map-authored COLLAPSE door clears full Z=6..10 column,
+  //     opened portal stamps 0x16e (366) pedestal tile, and player portal entry
+  //     pre-arms Stun(beh=8/act=14), sets status8cd=-1 & victory at +25,
+  //     records portalExited reward, and dematerializes after 9-tick PRINTFX_8 fade.
+  {
+    const std::string g10Script =
+        "[EVENT_1]\n"
+        "Valid = True\n"
+        "EventType = TRAP\n"
+        "NumberOfActions = 1\n"
+        "TimeElapsed = 2\n"
+        "TrapTargetLocation = GV62 Cell Two Door\n"
+        "TrapTarget = LOCATION\n"
+        "TerrainEvent = COLLAPSE\n"
+        "\n"
+        "[EVENT_2]\n"
+        "Valid = True\n"
+        "EventType = PORTAL\n"
+        "NumberOfActions = 1\n"
+        "Complete1 = 1\n"
+        "PortalPosition = LOCATION\n"
+        "PortalLocation = GV62 Deploy Portal\n";
+    encounter::InstalledMissionLoadOptions opts;
+    opts.realm = "Greek";
+    opts.regionId = 10;
+    opts.difficulty = 1;
+    opts.seed = 7105u;
+    opts.regionSeed = 7105u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = true;
+    opts.scriptOverrideText = g10Script;
+    auto loaded = encounter::loadInstalledCampaignMission(install, opts);
+    auto mission = loaded.start(7105u);
+    for (int t = 0; t < 4; ++t)
+      (void)mission.step();
+    const auto &c4 = mission.continuation();
+    const auto dims = c4.world.dimensions;
+    auto cellKind = [&](int x, int y, int z) -> std::uint16_t {
+      const std::size_t idx =
+          (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) * std::size_t(dims.x) +
+          std::size_t(x);
+      return c4.native.cells.at(idx).kind;
+    };
+    for (int z = 6; z <= 10; ++z) {
+      require(cellKind(10, 39, z) == 0u && cellKind(10, 40, z) == 0u,
+              "map-authored COLLAPSE door must clear full Z=6..10 column");
+    }
+    require(!mission.portals().empty(), "Greek 10 EVENT_2 portal must open");
+    const auto pCell = mission.portals().front().arenaPosition;
+    require(cellKind(pCell.x, pCell.y, pCell.z) == 0x16eu,
+            "0x0049335c opened portal must stamp stone pedestal tile 0x16e (366)");
+    game::CreatureIntent walkPortal;
+    walkPortal.actor = game::Handle{0u, c4.generations.at(0)};
+    walkPortal.kind = game::CreatureOrderKind::move;
+    walkPortal.position = game::Point{pCell.x, pCell.y, pCell.z};
+    mission.command(walkPortal);
+    bool sawEntryStun = false;
+    bool sawFadeAtVictory = false;
+    bool sawVanishAfterFade = false;
+    for (int t = 0; t < 90; ++t) {
+      const auto rep = mission.step();
+      const auto &c = mission.continuation();
+      const auto &w = c.world.creatures.at(0);
+      if (w.ai.active && w.ai.behavior == 8u && w.ai.action == 14u &&
+          w.ai.position == pCell) {
+        sawEntryStun = true;
+      }
+      if (rep.outcome == encounter::MissionOutcome::victory && w.ai.active &&
+          c.maintenance.at(0).status8cd == -1) {
+        sawFadeAtVictory = true;
+      }
+      if (sawFadeAtVictory && !w.ai.active) {
+        sawVanishAfterFade = true;
+        break;
+      }
+    }
+    require(sawEntryStun && sawFadeAtVictory && sawVanishAfterFade,
+            "player portal entry must stun (beh=8/act=14), set status8cd=-1 on victory, then vanish after 9-tick PRINTFX_8 fade");
+    require(!mission.rewardHistory().empty() &&
+                mission.rewardHistory().back().kind == encounter::MissionRewardKind::portalExited,
+            "player portal exit must record MissionRewardKind::portalExited");
+  }
+
+  // (b) Celtic 1: mid-combat DIPLOMACY FriendlyArmy ceasefire resets active attackers
+  //     (0x0056abe5 + 0x0051edf0) and CanView=True shares visibility (visible[0]==30).
+  {
+    const std::string dipScript =
+        "[EVENT_1]\n"
+        "Valid = True\n"
+        "EventType = DEPLOYMENT\n"
+        "NumberOfActions = 1\n"
+        "DeployedCharacter = DipAlly\n"
+        "DeploymentType = LOCATION\n"
+        "DeployedArmy = Cornelius\n"
+        "Temporary = True\n"
+        "DeploymentLocation = CF50 Redcap1_1\n"
+        "CreatureType = 10\n"
+        "\n"
+        "[EVENT_2]\n"
+        "Valid = True\n"
+        "EventType = DEPLOYMENT\n"
+        "NumberOfActions = 1\n"
+        "DeployedCharacter = DipFoe\n"
+        "DeploymentType = LOCATION\n"
+        "DeployedArmy = Camulos\n"
+        "Temporary = True\n"
+        "DeploymentLocation = CF50 Hermes1\n"
+        "CreatureType = 10\n"
+        "\n"
+        "[EVENT_3]\n"
+        "Valid = True\n"
+        "EventType = DIPLOMACY\n"
+        "NumberOfActions = 1\n"
+        "TimeElapsed = 12\n"
+        "DiplomacyArmy = Camulos\n"
+        "FriendlyArmy = Cornelius\n"
+        "\n"
+        "[EVENT_4]\n"
+        "Valid = True\n"
+        "EventType = DIPLOMACY\n"
+        "NumberOfActions = 1\n"
+        "Complete1 = 3\n"
+        "PrePause = 2\n"
+        "DiplomacyArmy = Cornelius\n"
+        "ViewArmy = Camulos\n"
+        "CanView = True\n";
+    encounter::InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 1;
+    opts.seed = 7101u;
+    opts.regionSeed = 7101u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = true;
+    opts.scriptOverrideText = dipScript;
+    auto loaded = encounter::loadInstalledCampaignMission(install, opts);
+    auto mission = loaded.start(7101u);
+    (void)mission.step();
+    const auto *ally = mission.findActor("DipAlly");
+    const auto *foe = mission.findActor("DipFoe");
+    require(ally && foe, "diplomacy test actors must deploy");
+    game::CreatureIntent atk;
+    atk.actor = game::Handle{ally->slot, mission.continuation().generations.at(ally->slot)};
+    atk.kind = game::CreatureOrderKind::attack;
+    atk.target = game::Handle{foe->slot, mission.continuation().generations.at(foe->slot)};
+    mission.command(atk);
+    for (int t = 2; t <= 11; ++t)
+      (void)mission.step();
+    require(mission.continuation().world.creatures.at(ally->slot).ai.behavior == 3u,
+            "DipAlly must be actively pursuing DipFoe before ceasefire");
+    (void)mission.step(); // tick 12: FriendlyArmy ceasefire
+    const auto &ally12 = mission.continuation().world.creatures.at(ally->slot);
+    require(ally12.ai.behavior == 1u || ally12.ai.pending == 1u,
+            "0x0056abe5 FriendlyArmy ceasefire must reset pursuing attacker to beh=1 (or pending=1 mid-step)");
+    for (int t = 13; t <= 35; ++t)
+      (void)mission.step();
+    require(mission.continuation().world.creatures.at(ally->slot).ai.behavior == 1u,
+            "0x0056abe5 FriendlyArmy ceasefire must settle pursuing attacker in beh=1");
+    require(mission.continuation().world.creatures.at(foe->slot).ai.visible[0] == 30u,
+            "0x0056af88 CanView=True must grant Cornelius full visibility (30) of Camulos units");
+  }
+
+  // (c) Celtic 1: synchronous Death Portal preserves pre-fatal HP, stays on boss's
+  //     exact cell with pedestal 0x16e, sets status8cd=-1 at +26, and vanishes at +35.
+  {
+    const std::string dpScript =
+        "[EVENT_1]\n"
+        "Valid = True\n"
+        "EventType = DEPLOYMENT\n"
+        "NumberOfActions = 1\n"
+        "DeployedCharacter = PortalBoss\n"
+        "DeploymentType = LOCATION\n"
+        "DeployedArmy = Camulos\n"
+        "Temporary = True\n"
+        "InitialHealth = 10\n"
+        "DeploymentLocation = CF50 Redcap1_1\n"
+        "CreatureType = 10\n"
+        "\n"
+        "[EVENT_2]\n"
+        "Valid = True\n"
+        "EventType = PORTAL\n"
+        "NumberOfActions = 1\n"
+        "DependentCharacter = PortalBoss\n"
+        "DependentCharacterStatus = DEAD_IN_BATTLE\n"
+        "PortalPosition = CHARACTER\n"
+        "PortalCharacter = PortalBoss\n"
+        "RangeFromCharacter = 0\n";
+    encounter::InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 1;
+    opts.seed = 7106u;
+    opts.regionSeed = 7106u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = true;
+    opts.scriptOverrideText = dpScript;
+    auto loaded = encounter::loadInstalledCampaignMission(install, opts);
+    if (loaded.profile.initial.native.wizards &&
+        !loaded.profile.initial.native.wizards->controllers.empty()) {
+      loaded.profile.initial.native.wizards->controllers[0].learned[71u] = true;
+    }
+    auto mission = loaded.start(7106u);
+    (void)mission.step();
+    const auto *boss = mission.findActor("PortalBoss");
+    require(boss != nullptr, "PortalBoss must deploy");
+    const unsigned bossSlot = boss->slot;
+    const auto bossCell = mission.continuation().world.creatures.at(bossSlot).ai.position;
+    const unsigned bossPreHp = mission.continuation().world.creatures.at(bossSlot).ai.health;
+    require(bossPreHp > 0u, "PortalBoss starts alive with low InitialHealth=10");
+    game::CreatureIntent fb;
+    fb.actor = game::Handle{0u, mission.continuation().generations.at(0)};
+    fb.kind = game::CreatureOrderKind::cast;
+    fb.spell = 71u;
+    fb.target = game::Handle{bossSlot, mission.continuation().generations.at(bossSlot)};
+    mission.command(fb);
+    int openTick = -1;
+    for (int t = 2; t <= 20; ++t) {
+      (void)mission.step();
+      if (!mission.portals().empty()) {
+        openTick = t;
+        break;
+      }
+    }
+    require(openTick > 0, "lethal Fireball must open synchronous Death Portal");
+    const auto &cOpen = mission.continuation();
+    const auto &bOpen = cOpen.world.creatures.at(bossSlot);
+    const auto dims = cOpen.world.dimensions;
+    const std::size_t bossIdx =
+        (std::size_t(bossCell.z) * std::size_t(dims.y) + std::size_t(bossCell.y)) *
+            std::size_t(dims.x) +
+        std::size_t(bossCell.x);
+    require(bOpen.ai.active && bOpen.ai.health == bossPreHp &&
+                bOpen.ai.position == bossCell &&
+                mission.portals().front().arenaPosition == bossCell &&
+                cOpen.native.cells.at(bossIdx).kind == 0x16eu &&
+                bOpen.ai.behavior == 8u && bOpen.ai.action == 14u &&
+                cOpen.maintenance.at(bossSlot).status8cd == 0x37,
+            "0x00569934 Death Portal must keep boss on exact cell with 0x16e pedestal, pre-fatal HP, beh=8/act=14, status8cd=55");
+    for (int dt = 1; dt <= 25; ++dt)
+      (void)mission.step();
+    require(mission.continuation().maintenance.at(bossSlot).status8cd == 30,
+            "Death Portal stone timer must still be 30 at +25 ticks");
+    (void)mission.step(); // +26
+    require(mission.continuation().maintenance.at(bossSlot).status8cd == -1,
+            "0x0049345a Death Portal must trigger Unsummon (status8cd=-1) at +26 ticks");
+    for (int dt = 27; dt <= 35; ++dt)
+      (void)mission.step();
+    require(!mission.continuation().world.creatures.at(bossSlot).ai.active,
+            "Death Portal captured actor must dematerialize at +35 ticks");
+  }
+
+  // (d) Celtic 1: SPELL_71 trap uses spells[71].speed (30), COMMAND DestinationType=CHARACTER
+  //     starts moving on tick 20 with 0x00440b47 +/-1 approach offset ([11,70,4]), and
+  //     chained PrePause COMMAND sets strategyGuard so CmdTroll does not hijack into beh=3.
+  {
+    const std::string cmdScript =
+        "[EVENT_1]\n"
+        "Valid = True\n"
+        "EventType = DEPLOYMENT\n"
+        "NumberOfActions = 1\n"
+        "DeployedCharacter = CmdTroll\n"
+        "DeploymentType = LOCATION\n"
+        "DeployedArmy = Wandering\n"
+        "Temporary = True\n"
+        "DeploymentLocation = CF50 Hermes1\n"
+        "CreatureType = 21\n"
+        "\n"
+        "[EVENT_2]\n"
+        "Valid = True\n"
+        "EventType = COMMAND\n"
+        "NumberOfActions = 1\n"
+        "TimeElapsed = 20\n"
+        "CommandCharacter = CmdTroll\n"
+        "DestinationType = CHARACTER\n"
+        "DestinationCharacter = Cornelius\n"
+        "\n"
+        "[EVENT_3]\n"
+        "Valid = True\n"
+        "EventType = COMMAND\n"
+        "NumberOfActions = 1\n"
+        "Complete1 = 2\n"
+        "PrePause = 30\n"
+        "CommandCharacter = CmdTroll\n"
+        "DestinationType = LOCATION\n"
+        "DestinationLocation = CF50 Hermes1\n";
+    encounter::InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 1;
+    opts.seed = 7103u;
+    opts.regionSeed = 7103u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = true;
+    opts.scriptOverrideText = cmdScript;
+    auto loaded = encounter::loadInstalledCampaignMission(install, opts);
+    auto mission = loaded.start(7103u);
+    for (int t = 1; t <= 19; ++t)
+      (void)mission.step();
+    const auto *troll = mission.findActor("CmdTroll");
+    require(troll != nullptr, "CmdTroll must deploy");
+    const unsigned trollSlot = troll->slot;
+    (void)mission.step(); // tick 20
+    const auto &cr20 = mission.continuation().world.creatures.at(trollSlot);
+    require(cr20.ai.behavior == 2u && cr20.ai.action == 2u &&
+                cr20.destination.x == 11 && cr20.destination.y == 70,
+            "0x00440b47 COMMAND DestinationType=CHARACTER must start walking on tick 20 toward +/-1 offset [11,70,4]");
+    for (int t = 21; t <= 81; ++t)
+      (void)mission.step();
+    require(mission.runner().isCompleted(2) &&
+                mission.runner().hasActiveCommandEventForCharacter("CmdTroll"),
+            "EVENT_2 must complete at tick 80 and EVENT_3 PrePause must arm on tick 81");
+    for (int t = 82; t <= 95; ++t) {
+      (void)mission.step();
+      require(mission.continuation().world.creatures.at(trollSlot).ai.behavior != 3u,
+              "0x005234da strategyGuard must suppress autonomous beh=3 attack during EVENT_3 PrePause");
+    }
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -8945,7 +9270,8 @@ int main(int argc, char **argv) try {
   run("DiffPickupAllyPe32Parity", testDiffPickupAllyPe32Parity);
   run("AuditHardeningParity", testAuditHardeningParity);
   run("ArtifactUseLiveWineSweepParity", testArtifactUseLiveWineSweepParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 45 parity suites passed\n";
+  run("EvtTrapsDiplomacyPe32Parity", testEvtTrapsDiplomacyPe32Parity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 46 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";
