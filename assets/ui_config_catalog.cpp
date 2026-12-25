@@ -593,14 +593,14 @@ UiConfigResult<DoorConfigCatalog> decodeDoorConfigCatalog(
                                      "doors.cfg: invalid Height");
                 def.height = *v;
                 hasHeight = true;
-            } else if (entry.keyLower == "openanims") {
+            } else if (entry.keyLower == "openanims" || entry.keyLower == "openanim") {
                 const auto v = parseInt32(entry.rawValue);
                 if (!v || *v < 0)
                     return makeError(UiConfigErrorCode::malformedData, entry.lineNumber,
                                      "doors.cfg: invalid OpenAnims");
                 def.openAnim = *v;
                 hasOpen = true;
-            } else if (entry.keyLower == "closeanims") {
+            } else if (entry.keyLower == "closeanims" || entry.keyLower == "closeanim") {
                 const auto v = parseInt32(entry.rawValue);
                 if (!v || *v < 0)
                     return makeError(UiConfigErrorCode::malformedData, entry.lineNumber,
@@ -631,9 +631,11 @@ UiConfigResult<DoorConfigCatalog> decodeDoorConfigCatalog(
             }
         }
 
-        if (!hasHeight || !hasOpen || !hasClose || !hasSound || !hasObj)
+        if (!hasHeight || !hasOpen || !hasSound || !hasObj)
             return makeError(UiConfigErrorCode::malformedData, sec.lineNumber,
                              "doors.cfg: incomplete door definition");
+        if (!hasClose)
+            def.closeAnim = def.openAnim;
         out.doors.push_back(def);
     }
 

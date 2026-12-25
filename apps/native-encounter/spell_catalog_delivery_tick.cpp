@@ -949,6 +949,13 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     }
     return;
   }
+  // Exact Chaos.exe 0x0049712f -> 0x00499bcf: ET 7 straight-cast orb that exceeded
+  // max range (return 4) destroys itself cleanly without invoking 0x0048b0f0 (no refund).
+  if (e.placement.active && e.placement.parameters[7] == 2u) {
+    e.active = false;
+    e.extended.reset();
+    return;
+  }
   // Cast orb / totem bolt arrived at target/destination: activate payload!
   if (e.placement.active &&
       (e.placement.type == 0x2au || e.placement.type == 0x2eu)) {
@@ -1026,7 +1033,14 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     // Bury mode=3) sets ignoreResistance=true so solid terrain blocks wave propagation
     // instead of capping absorption by blastResistance.
     const auto bw = propagateNativeBlastWave(c, profile, ex.aim, initPower, falloff, true);
-    registerPe32BlastPoolLease(c, profile, s, bw, et45Life);
+    const unsigned admitted = registerPe32BlastPoolLease(c, profile, s, bw, et45Life);
+    // Exact Chaos.exe 0x004a03c7..0x004a049c: when the 1875-slot dynamic pool fills,
+    // Disenchant (mode 2) skips remaining cells past the admitted MSVC-order prefix.
+    e.placement.parameters[kPe32BlastLeaseAvailParam] =
+        admitted < UINT32_MAX ? (admitted + 1u) : 0u;
+    // Exact Chaos.exe 0x0048bcab / 0x0048d461: after BlastWave spawns ET 44/45
+    // children into the 1875-slot dynamic pool, the parent ET 6 orb frees its own slot.
+    e.placement.parameters[kPe32BlastLeaseParentFreedParam] = 1u;
     // Exact Chaos.exe 0x0049f68f: BlastWave detonation plays 0x3f5 (1013).
     recordSimulationCue(
         c, {0u, c.native.tick, SimulationCueKind::effectCue,

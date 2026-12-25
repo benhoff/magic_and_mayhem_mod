@@ -14,7 +14,8 @@ void idleBehavior(AutonomousCreature &a, const BehaviorExecutionServices &s) {
 void maintainTargetBehavior(AutonomousCreature &a, CreatureExecution &,
                             AutonomousWorld &w, unsigned restoreMode,
                             const BehaviorExecutionServices &s) {
-  if (a.form && !a.formCapability && a.animationKind != 3) {
+  const bool inForm = a.form || (s.formActive && s.formActive(a));
+  if (inForm && !a.formCapability && a.animationKind != 3) {
     s.restoreForm(a, restoreMode);
     if (a.ai.behavior != 2) {
       s.action(a, 15);

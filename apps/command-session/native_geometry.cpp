@@ -136,7 +136,6 @@ void NativeCreatureGeometry::ensureHelpers(){
 std::vector<model::Cell> NativeCreatureGeometry::initialStands(unsigned slot) {
   // No reservations can change during this scan. Reuse one occupancy image
   // for the same legal() and ground() predicates across the interior.
-  const auto map = view();
   const auto movementTest = movement();
   const auto cellTest = acceptance();
   const auto parameters = reconstruction::creature_movement_parameters(actor(slot));
@@ -149,14 +148,14 @@ std::vector<model::Cell> NativeCreatureGeometry::initialStands(unsigned slot) {
         const auto q = coordinates(point);
         if (reconstruction::test_creature_cell(slot + 1, q, cellTest) &&
             movementTest.check(reconstruction::MovementCheck::check_46b0, q, parameters) &&
-            reconstruction::test_cell_support(q, parameters, map))
+            movementTest.record(q, parameters) != 0u)
           result.push_back(point);
       }
   return result;
 }
 bool NativeCreatureGeometry::cell(const model::AutonomousCreature &a,model::Cell p){(void)index(state_,p);ensureHelpers();return reconstruction::test_creature_cell(a.ai.slot+1,coordinates(p),*cachedAcceptance_);}
 bool NativeCreatureGeometry::legal(const model::AutonomousCreature &a,model::Cell p){(void)index(state_,p);ensureHelpers();const auto parameters=reconstruction::creature_movement_parameters(actor(a.ai.slot));const auto q=coordinates(p);return reconstruction::test_creature_cell(a.ai.slot+1,q,*cachedAcceptance_)&&cachedMovement_->check(reconstruction::MovementCheck::check_46b0,q,parameters);}
-bool NativeCreatureGeometry::ground(const model::AutonomousCreature &a,model::Cell p){(void)index(state_,p);ensureHelpers();return reconstruction::test_cell_support(coordinates(p),reconstruction::creature_movement_parameters(actor(a.ai.slot)),*cachedView_)!=0;}
+bool NativeCreatureGeometry::ground(const model::AutonomousCreature &a,model::Cell p){(void)index(state_,p);ensureHelpers();return cachedMovement_->record(coordinates(p),reconstruction::creature_movement_parameters(actor(a.ai.slot)))!=0u;}
 bool NativeCreatureGeometry::move(const model::AutonomousCreature &a,model::Cell from,model::Cell to,unsigned &category){int out=int(category);ensureHelpers();const auto ok=reconstruction::accept_creature_move(a.ai.slot+1,coordinates(from),coordinates(to),false,out,*cachedAcceptance_);category=unsigned(out);return ok;}
 bool NativeCreatureGeometry::terrainMove(const model::AutonomousCreature &a,model::Cell from,model::Cell to,unsigned &category){int out=int(category);ensureHelpers();const auto ok=reconstruction::test_movement(coordinates(from),coordinates(to),reconstruction::creature_movement_parameters(actor(a.ai.slot)),out,-1,*cachedMovement_);category=unsigned(out);return ok;}
 int NativeCreatureGeometry::height(model::Cell p,unsigned width){
@@ -443,9 +442,14 @@ reconstruction::NeighborHelpers NativeCreatureGeometry::neighbors(const model::A
       throw std::invalid_argument("snapshot supports creature descriptor only");
     return reconstruction::NeighborRecord{routeCostFactor,routeFlagPenalty,0};
   };
-  n.object_d03=[objectToken](std::uint32_t token){
+  const std::int32_t regionPendingFlag =
+      (a.ai.slot < state_.actions.segments.size() &&
+       state_.actions.segments[a.ai.slot].regionPending)
+          ? 1
+          : 0;
+  n.object_d03=[objectToken,regionPendingFlag](std::uint32_t token){
     if(token!=objectToken)throw std::invalid_argument("unknown snapshot creature token");
-    return 0;
+    return regionPendingFlag;
   };
   n=reconstruction::with_creature_acceptance(n,acc);
   n=reconstruction::with_creature_scalar(n,[objectToken,scalarState](std::uint32_t token){

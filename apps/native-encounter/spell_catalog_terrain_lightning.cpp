@@ -1,4 +1,5 @@
 #include "spell_catalog_internal.hpp"
+#include "../../game/simulation/pe32_blast_wave.hpp"
 #include "../../game/simulation/pe32_spell_mechanics.hpp"
 #include "../../game/simulation/pe32_kinematics_pushback.hpp"
 #include "../../game/simulation/pe32_spatial_types.hpp"
@@ -6,6 +7,7 @@
 #include "../../game/simulation/pe32_spell_effects.hpp"
 #include "../../game/simulation/pe32_spell_hazards.hpp"
 #include "../../game/simulation/pe32_spell_parity.hpp"
+#include "../../reconstruction/pathfinding/route_search.hpp"
 #include "../command-session/native_regional.hpp"
 #include "../command-session/native_regional_graph.hpp"
 #include <algorithm>
@@ -21,38 +23,79 @@ void applyDisenchantImpl(cs::Continuation &c, const Profile &profile,
                          unsigned radius, unsigned currentEffectSlot,
                          std::optional<unsigned> waveRing,
                          std::vector<unsigned> *visitedActors,
-                         m::Cell origin) {
+                         m::Cell origin,
+                         int blastInitialPower = 0) {
   const auto &disMeta = spellMetaFor(s, 43u);
   const unsigned disStrength =
       disMeta.strength > 0 ? unsigned(disMeta.strength) : game::kPe32DefaultDisenchantStrength;
   const unsigned effectiveRadius =
       s.economy.originalRules ? std::max(radius, 10u) : radius;
-  // Exact Chaos.exe 0x0048b8c6 -> 0x004a07e0 expanding Disenchant wave:
-  // Wave expands from center at 1 Chebyshev shell per tick (d <= 1 on ring 0,
-  // d == 2 on ring 1, d == 3 on ring 2, d == 4 on ring 3, ...) checking ALL
-  // living creatures (including allies/wizards) via 0x0048ba9c (world PRNG 0x006e1ac8).
+  // Exact Chaos.exe 0x0048b8c6 -> 0x004a07e0 -> 0x004a0370..0x004a0458:
+  // BlastWave propagates 19x19x19 cell power (250, falloff 25), stores cell power
+  // into ET 44/45 +0x60 (read by 0x0048ba66 as MR strip strength), and schedules
+  // ET 44 -> ET 45 delay = (distance_metric(|dx|,|dy|,|dz|>>1) >> 1) + 1 ticks.
   (void)origin;
   const m::Cell waveCenter = center;
+  std::optional<game::Pe32BlastWaveGrid> disBlastWave;
+  if (s.economy.originalRules && waveRing.has_value()) {
+    const int initPower = std::max(
+        1, blastInitialPower > 0 ? blastInitialPower
+                                 : (disMeta.damage > 0 ? disMeta.damage : 250));
+    // Exact Chaos.exe 0x0048bcce (`push 0x1`): Disenchant calls BlastWave with
+    // ignoreResistance = true so destructible terrain (trees/bushes) fully occludes it.
+    disBlastWave = propagateNativeBlastWave(c, profile, waveCenter, initPower, 25, true);
+    // Exact Chaos.exe 0x004a03c7..0x004a049c: Disenchant (BlastWave mode 2) has no
+    // immediate fallback when EffectManager::Alloc (1875-slot dynamic pool) returns
+    // NULL; zero out positive cells beyond the admitted MSVC-order prefix.
+    if (currentEffectSlot < s.effects.size()) {
+      const unsigned encodedAvail =
+          s.effects[currentEffectSlot].placement.parameters[kPe32BlastLeaseAvailParam];
+      if (encodedAvail > 0u) {
+        const unsigned maxAdmitted = encodedAvail - 1u;
+        unsigned seen = 0u;
+        for (const auto &off : game::pe32BlastOrderMsvcOffsets()) {
+          const std::size_t idx = game::Pe32BlastWaveGrid::index(
+              game::kPe32BlastGridCenter + off.x,
+              game::kPe32BlastGridCenter + off.y,
+              game::kPe32BlastGridCenter + off.z);
+          if (disBlastWave->power[idx] <= 0)
+            continue;
+          if (seen >= maxAdmitted)
+            disBlastWave->power[idx] = 0;
+          ++seen;
+        }
+      }
+    }
+  }
   bool anyDispelled = false;
   for (auto &a : c.world.creatures) {
     if (!living(a) || !withinRadius(a.ai.position, center, effectiveRadius, c.world.dimensions))
       continue;
+    unsigned effectiveStrength = disStrength;
     if (waveRing.has_value()) {
-      // Exact Chaos.exe 0x0048b9ce..0x0048b9e3 + 0x004a0455:
+      // Exact Chaos.exe 0x0048b9ce..0x0048b9e3 + 0x004a0370..0x004a0458:
       // BlastWave is a 19x19x19 grid (|dx|,|dy|,|dz| <= 9), ET 45 checks creature
-      // (x, y, z + (height >> 1)), and ET 44 -> ET 45 delay is (d3({dx,dy,dz/2}) / 2) + 1
-      // ticks followed by 13-tick ET 45 animation (d3 <= 3 -> ring 0..1).
-      const int dx = std::abs(game::pe32TorusSignedDelta(
-          a.ai.position.x, waveCenter.x, c.world.dimensions.x));
-      const int dy = std::abs(game::pe32TorusSignedDelta(
-          a.ai.position.y, waveCenter.y, c.world.dimensions.y));
+      // (x, y, z + (height >> 1)), and ET 44 -> ET 45 delay is
+      // (0x004eac10(|dx|, |dy|, |dz| >> 1) >> 1) + 1 ticks + 13-tick ET 45 anim.
+      const int sdx = game::pe32TorusSignedDelta(
+          a.ai.position.x, waveCenter.x, c.world.dimensions.x);
+      const int sdy = game::pe32TorusSignedDelta(
+          a.ai.position.y, waveCenter.y, c.world.dimensions.y);
       const int midZ = a.ai.position.z + (std::max(1, int(a.height)) >> 1);
-      const int dz = std::abs(midZ - waveCenter.z);
+      const int sdz = midZ - waveCenter.z;
+      const int dx = std::abs(sdx);
+      const int dy = std::abs(sdy);
+      const int dz = std::abs(sdz);
       if (dx > 9 || dy > 9 || dz > 9)
         continue;
-      const int d3 = game::pe32CreatureDistance3D(
-          {0, 0, 0}, {dx, dy, dz / 2}, c.world.dimensions.x, c.world.dimensions.y);
-      const unsigned ringIdx = (d3 / 2 > 0) ? unsigned(d3 / 2 - 1) : 0u;
+      if (disBlastWave.has_value()) {
+        const int cellPower = disBlastWave->atOffset(sdx, sdy, sdz);
+        if (cellPower <= 0)
+          continue;
+        effectiveStrength = unsigned(cellPower);
+      }
+      const int d3 = reconstruction::distance_metric(dx, dy, dz >> 1);
+      const unsigned ringIdx = unsigned(d3 >> 1);
       if (ringIdx != *waveRing)
         continue;
       if (visitedActors &&
@@ -67,7 +110,7 @@ void applyDisenchantImpl(cs::Continuation &c, const Profile &profile,
     // draws from world simulation PRNG (0x006e1ac8 = c.native.random).
     if (s.economy.originalRules) {
       const unsigned targetMr = targetMagicResistFor(c, profile, a.ai.slot);
-      if (!game::pe32DisenchantStripsTarget(m::nextRandom(c.native.random), targetMr, disStrength))
+      if (!game::pe32DisenchantStripsTarget(m::nextRandom(c.native.random), targetMr, effectiveStrength))
         continue;
     }
     const unsigned slot = a.ai.slot;
@@ -117,14 +160,21 @@ void applyDisenchantImpl(cs::Continuation &c, const Profile &profile,
       stripped = true;
     }
     if (a.mode == 1u && exec.absorptionTimer > 0u) {
-      exec.absorptionTimer = 0u;
-      a.mode = 0u;
-      if (a.ai.behavior == 8u) {
-        a.ai.behavior = 1u;
-        a.ai.action = 1u;
-        exec.actionCallback = 1u;
-        if (slot < c.bindings.size())
-          c.bindings[slot] = m::CommandBehaviorBinding::idle;
+      if (s.economy.originalRules) {
+        // Exact Chaos.exe 0x0048bc2a..0x0048bc4f: Disenchant sets petrify timer
+        // (+0x9c) to 1 so tickStunAction breaks the stone animation cleanly on
+        // the following tick rather than snapping immediately to idle.
+        exec.absorptionTimer = 1u;
+      } else {
+        exec.absorptionTimer = 0u;
+        a.mode = 0u;
+        if (a.ai.behavior == 8u) {
+          a.ai.behavior = 1u;
+          a.ai.action = 1u;
+          exec.actionCallback = 1u;
+          if (slot < c.bindings.size())
+            c.bindings[slot] = m::CommandBehaviorBinding::idle;
+        }
       }
       stripped = true;
     }
@@ -824,7 +874,7 @@ void executeDisenchantEffect(cs::Continuation &c, const Profile &profile,
     const unsigned ring = ex.appliedCount;
     const unsigned maxRings = 10u;
     applyDisenchantImpl(c, profile, fx, s, ex.owner, ex.aim, ex.radius, effectIdx,
-                        ring, &ex.visitedActors, ex.origin);
+                        ring, &ex.visitedActors, ex.origin, ex.damage);
     ++ex.appliedCount;
     if (ex.appliedCount >= maxRings) {
       ex.resolved = true;

@@ -182,19 +182,11 @@ bool applyStitchedNodNavigationGraph(
 
     const int effW = (rot % 2u) ? secH : secW;
     const int effH = (rot % 2u) ? secW : secH;
-    // Split any toroidal seam-wrapping multi-block section into in-bounds
-    // sub-rectangles so finalizeRegionalGraph's sectionAt() covers every cell.
-    for (int subX = 0; subX < effW; ) {
-      const int x0 = (ox + subX) % d.x;
-      const int wSpan = std::min(effW - subX, d.x - x0);
-      for (int subY = 0; subY < effH; ) {
-        const int y0 = (oy + subY) % d.y;
-        const int hSpan = std::min(effH - subY, d.y - y0);
-        bounds.push_back({x0, y0, wSpan, hSpan, rot});
-        subY += hSpan;
-      }
-      subX += wSpan;
-    }
+    // Exact Chaos.exe 0x0053faf0 / 0x0053f980 / 0x0053fa30: preserve toroidal
+    // seam-wrapping multi-block sections as a single RegionalStartupSection so
+    // reconnectRegionalBoundaries (0x0053bb40) does not synthesize a fake
+    // cross-section boundary across the section's interior seam.
+    bounds.push_back({ox, oy, effW, effH, rot});
   }
   if (seed.empty() || bounds.empty())
     return false;

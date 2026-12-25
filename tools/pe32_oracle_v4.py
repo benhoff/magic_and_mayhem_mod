@@ -456,7 +456,7 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
                 "onPoP": 1 if ((c_val >> 24) & 1) else 0,
                 "airborne": bool((c_val >> 25) & 1),
                 "isWizard": bool((c_val >> 26) & 1),
-                "fine": [d & 0xFFFF, (d >> 16) & 0xFFFF, e & 0xFFFF],
+                "fine": [_i16(d), _i16(d >> 16), _i16(e)],
                 "targetSlot": -1 if tgt_raw == 0xFFFF else tgt_raw,
                 "statusMask": f & 0xFFFF,
                 "primaryStatusTimer": (f >> 16) & 0xFFFF,
@@ -616,7 +616,7 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
                 cr = init_creatures[slot]
                 cr["action"] = (a >> 24) & 0xFF
                 cr["cell"] = [b & 0xFF, (b >> 8) & 0xFF, (b >> 16) & 0xFF]
-                cr["fine"] = [c_val & 0xFFFF, (c_val >> 16) & 0xFFFF, d & 0xFFFF]
+                cr["fine"] = [_i16(c_val), _i16(c_val >> 16), _i16(d)]
                 tgt = (d >> 16) & 0xFFFF
                 cr["targetSlot"] = -1 if tgt == 0xFFFF else tgt
                 cr["maxHealthOverride"] = e

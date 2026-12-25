@@ -245,6 +245,46 @@ aiWizardFoodCheck:
 void Combat::advanceWorldObjects() {
   if (c.native.worldObjects.empty())
     return;
+  // Exact Chaos.exe 0x0051a8f0 -> 0x004684cb -> 0x0051e7d0 (SetOnPoP) and
+  // 0x00512570 (clear +0xfc on leave): sync a.ai.gateFC for all living creatures
+  // overlapping an active Place of Power (OBJECT_61), independent of artifactUseMask.
+  bool hasActivePoP = false;
+  for (const auto &obj : c.native.worldObjects) {
+    if (obj.active && obj.owner != 2 && obj.objectType == 61u) {
+      hasActivePoP = true;
+      break;
+    }
+  }
+  if (hasActivePoP) {
+    for (auto &a : c.world.creatures) {
+      if (!a.ai.active || !a.ai.health)
+        continue;
+      const int span = std::max(1, int(a.width));
+      bool onPoP = false;
+      for (const auto &obj : c.native.worldObjects) {
+        if (!obj.active || obj.owner == 2 || obj.objectType != 61u)
+          continue;
+        if (obj.position.z == a.ai.position.z &&
+            obj.position.x >= a.ai.position.x &&
+            obj.position.x < a.ai.position.x + span &&
+            obj.position.y >= a.ai.position.y &&
+            obj.position.y < a.ai.position.y + span) {
+          onPoP = true;
+          break;
+        }
+      }
+      if (!a.block7c && onPoP) {
+        if (a.ai.gateFC == 0u) {
+          a.ai.gateFC = 1u;
+          if (a.ai.slot < c.maintenance.size())
+            c.maintenance[a.ai.slot].upkeepDeadline =
+                c.native.tick + p->native.maintenance.upkeepInterval;
+        }
+      } else if (!onPoP) {
+        a.ai.gateFC = 0u;
+      }
+    }
+  }
   // Advance transient dissipating WorldObjects (e.g. Chaos.exe 0x004685dc
   // Mana Sprite ANI_37 in-place 7-tick dissipation spawned on chest open).
   auto isTransientDissipatingManaSprite = [](const cs::NativeWorldObject &obj) {

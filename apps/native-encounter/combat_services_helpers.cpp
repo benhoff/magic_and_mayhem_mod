@@ -387,7 +387,8 @@ void Combat::applyLevitateWindDrift(m::AutonomousCreature &a, unsigned spell80St
       unsigned stepCat = 0u;
       auto canMoveTo = [&](game::Pe32IntVec3 cand) -> bool {
         unsigned cat = 0u;
-        if (!geom.move(a, cur, {cand.x, cand.y, cand.z}, cat))
+        // Exact Chaos.exe 0x004f6390 -> 0x004f3990: terrain movement test (not occupancy-checked).
+        if (!geom.terrainMove(a, cur, {cand.x, cand.y, cand.z}, cat))
           return false;
         stepCat = cat;
         return true;
@@ -788,9 +789,10 @@ void Combat::runStrategicCreatureWork(m::AutonomousCreature &a) {
     auto searchCopy = c.native.regionalSearch;
     const auto query = cs::nativeRegionalQuery(geom, actor, {actor.ai.slot, actor.ai.owner, 0, 0});
     const auto lower = cs::nativeRegionalServices(c, p->native, geom, actor);
-    return m::searchNavigationRegions(c.native.regions, fromRegion, toRegion,
+    const auto res = m::searchNavigationRegions(c.native.regions, fromRegion, toRegion,
                                       query, dims, path, budget, true, searchCopy,
-                                      lower) == 1;
+                                      lower);
+    return res == 1;
   };
 
   m::StrategyServices sv;
@@ -848,8 +850,6 @@ void Combat::runStrategicCreatureWork(m::AutonomousCreature &a) {
       commands->transition(actor, 11u);
   };
   sv.insideInnerRadius = [dims](m::Cell pCell, m::Cell qCell, int radius) {
-    if (radius < 0)
-      return false;
     int dx = std::abs(pCell.x - qCell.x);
     int dy = std::abs(pCell.y - qCell.y);
     if (dims.x > 0 && dx > dims.x / 2)

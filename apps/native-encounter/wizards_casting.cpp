@@ -595,7 +595,7 @@ void WizardFrame::propagateImmediateCastObservation(unsigned actor,
 
 void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned target, m::Cell aim) {
   const auto before = s.casts;
-  if (spell == 73 && !clearShot(actor, target)) {
+  if (!s.economy.originalRules && spell == 73 && !clearShot(actor, target)) {
     increment(s.refusedCasts);
     return;
   }
@@ -959,9 +959,17 @@ void WizardFrame::projectiles() {
       const auto id = *e.projectile.cachedActor;
       c.world.creatures.at(id).ai.recent = targets[id].recentAttacker;
       c.world.creatures.at(id).ai.age = targets[id].recentTime;
-      // Native bounded delivery releases a resolved projectile; original
-      // impact visual/bounce lifetime remains a separate policy boundary.
-      e.active = false;
+      if (s.economy.originalRules) {
+        // Exact Chaos.exe 0x00488e90 -> updateProjectile: ET 3 Magic Sphere pierces
+        // struck creatures (advancing source = target so the same slot isn't re-hit)
+        // and continues flying until terrain/bounce exhaustion or remaining <= 0.
+        e.placement.parameters[6] = e.projectile.source;
+        e.projectile.cachedActor.reset();
+      } else {
+        // Native bounded delivery releases a resolved projectile; original
+        // impact visual/bounce lifetime remains a separate policy boundary.
+        e.active = false;
+      }
     }
   }
 }

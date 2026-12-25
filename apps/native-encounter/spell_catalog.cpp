@@ -90,7 +90,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.minDuration = 2u;
     d.maxDuration = 60u;
     d.pulseInterval = 1u;
-    d.warmupTicks = 15u; // Exact Chaos.exe post-THROWCAST Disenchant animation before 0x0048ba74
+    d.warmupTicks = 14u; // Exact Chaos.exe ET 44 delay=(d3>>1)+1 + ET 45 13 ticks before 0x0048ba74
   }
   {
     auto &d = reg(38u, 0x0048d198u, Pe32SpellHandlerKind::bury);

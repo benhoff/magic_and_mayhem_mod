@@ -639,7 +639,13 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
                 c, {0u, c.native.tick, SimulationCueKind::effectCue, trapScriptSoundId, 0u, 0u, pos});
           });
         }
-        return;
+        // Do NOT return early on DESTRUCTION / COLLAPSE: multi-gate authored boxes
+        // may exceed DoorGateSystem::kMaxFootprintSpan (8) and need applyTerrainTrap
+        // to clear remaining solid tiles (already-cleared door cells are no-ops).
+        if (terrainEventKind != game::Pe32TrapTerrainEvent::Destruction &&
+            terrainEventKind != game::Pe32TrapTerrainEvent::Collapse) {
+          return;
+        }
       }
     }
   }

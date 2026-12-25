@@ -92,6 +92,8 @@ def main() -> int:
         assert t1 == t2, f"terrain-water-flying generator not deterministic for seed {seed}"
         assert t1.arena in mod.ARENAS
         check_command_syntax(t1.commands)
+    nav_motifs = [m for m in motifs if m.name.startswith("motif_nav_")]
+    assert len(nav_motifs) == 12, f"expected 12 creature-nav-melee motifs, got {len(nav_motifs)}"
     dpa_diffs = {m.difficulty for m in dpa_motifs}
     assert dpa_diffs == {0, 1, 2, 3}, f"expected difficulties {{0,1,2,3}} in dpa motifs, got {dpa_diffs}"
     seen_arenas = {m.arena for m in motifs}
@@ -108,8 +110,14 @@ def main() -> int:
         "greek10_evt_collapse_doors_and_portal_exit",
         "celtic1_evt_boss_death_portal_exit",
         "medieval1_evt_drawbridge_collapse_and_gates",
+        "celtic4_water_croc_flyer_nav",
+        "medieval9_camelot_stairs_and_gates",
+        "greek6_styx_island_bridges_wraiths",
+        "celtic1_melee_surround_special_traits",
+        "celtic1_2x2_crowd_bottleneck",
+        "greek8_door_chokepoint_crowd",
     ):
-        assert req_arena in mod.ARENAS, f"missing diff-pickup-ally arena {req_arena}"
+        assert req_arena in mod.ARENAS, f"missing arena {req_arena}"
     ai_duel_arenas = {k for k, a in mod.ARENAS.items() if a.ai_duel}
     assert ai_duel_arenas == {
         "celtic1_enemy_wizard_duel",

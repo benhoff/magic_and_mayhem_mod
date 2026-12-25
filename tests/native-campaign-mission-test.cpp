@@ -758,10 +758,24 @@ void testInteractiveDoorsGatesAndCheckpoints(const std::filesystem::path &instal
   opts.autoCompleteDialogue = true;
   opts.startEnemyWizardDormant = true;
   const auto loaded = loadInstalledCampaignMission(installRoot, opts);
-  require(loaded.missionConfig.doorCatalog.specs.size() == 4u,
-          "CFG/doors.cfg must populate all 4 door specs (0..3)");
-  require(loaded.missionConfig.doorCatalog.find(0u)->soundNum == 1012,
-          "DOOR_0 soundNum must match CFG/doors.cfg (1012)");
+  require(loaded.missionConfig.doorCatalog.specs.size() == 2u,
+          "Realms/Celtic/Plains/doors.cfg must populate 2 door specs (0..1)");
+  require(loaded.missionConfig.doorCatalog.find(0u) != nullptr &&
+              loaded.missionConfig.doorCatalog.find(0u)->soundNum == 813,
+          "Celtic Plains DOOR_0 soundNum must match Realms/Celtic/Plains/doors.cfg (813)");
+  {
+    InstalledMissionLoadOptions villageOpts;
+    villageOpts.realm = "Celtic";
+    villageOpts.regionId = 4;
+    villageOpts.seed = 91u;
+    villageOpts.stitchFullRegion = false;
+    villageOpts.autoCompleteDialogue = true;
+    villageOpts.startEnemyWizardDormant = true;
+    const auto villageLoaded = loadInstalledCampaignMission(installRoot, villageOpts);
+    require(villageLoaded.missionConfig.doorCatalog.find(0u) != nullptr &&
+                villageLoaded.missionConfig.doorCatalog.find(0u)->requiredObjectNum == 51,
+            "Celtic Village DOOR_0 must require ObjectNum == 51 (tavern key) from Realms/Celtic/Village/doors.cfg");
+  }
 
   // Build synthetic mission with a script DESTRUCTION trap targeting a gate plus
   // a live key-locked door placed near Cornelius.

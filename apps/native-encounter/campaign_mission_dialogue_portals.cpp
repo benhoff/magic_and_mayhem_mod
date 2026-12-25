@@ -708,7 +708,8 @@ std::optional<cs::model::Cell> CampaignMissionSession::initializeHermesActorAndS
   actor.ai.flying = geom.ground(actor, *stand) ? 0u : 1u;
   actor.ai.home = *stand;
   actor.destination = *stand;
-  actor.chosenDestination = *stand;
+  // Exact Chaos.exe: +0x650/+0x654/+0x658 (chosenDestination) is zero-initialized on spawn.
+  actor.chosenDestination = {0, 0, 0};
   if (!c.native.regions.empty()) {
     int bestReg = -1;
     int bestDist = INT32_MAX;

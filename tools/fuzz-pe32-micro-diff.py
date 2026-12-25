@@ -128,6 +128,7 @@ class ArenaSpec:
     artifact_tiles: tuple[tuple[int, int, int], ...] = ()
     ai_duel: bool = False
     exact_opening_ticks: int = 0
+    fixed_map_seed: int | None = None
 
 
 ARENAS: dict[str, ArenaSpec] = {
@@ -2620,6 +2621,769 @@ CreatureType = 11
         summon_tiles=((94, 38, 6), (95, 37, 6), (94, 37, 6)),
         ground_tiles=((93, 38, 6), (94, 37, 6), (93, 37, 6)),
     ),
+    "celtic4_water_croc_flyer_nav": ArenaSpec(
+        name="celtic4_water_croc_flyer_nav",
+        realm="Celtic",
+        region_id=4,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied 2x2 amphibious Crocodile near village river bank
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = NavCroc
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CV5 Redcap1
+CreatureType = 17
+
+[EVENT_2]
+COMMENT = Deploy allied 2x2 ground Unicorn near village road
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = NavUnicorn
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CV5 Redcap2
+CreatureType = 7
+
+[EVENT_3]
+COMMENT = Deploy allied 2x2 flying Griffin near Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = NavGriffin
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CV5 Redcap3
+CreatureType = 4
+
+[EVENT_4]
+COMMENT = Deploy allied 1x1 Redcap near Tavern door
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = NavRedcap
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CV00 Multi Open Tavern Door
+CreatureType = 10
+
+[EVENT_5]
+COMMENT = Deploy hostile 2x2 Crocodile across river/meadow
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FoeCroc
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CV5 Redcap5
+CreatureType = 17
+
+[EVENT_6]
+COMMENT = Deploy hostile Troll on elevated Tavern PoP hill (z=7)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FoeHillTroll
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CV0 PoP
+CreatureType = 21
+
+[EVENT_7]
+COMMENT = Deploy hostile Brownie inside Tavern yard
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FoeTavernBrownie
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CV0 Tavern1
+CreatureType = 1
+""",
+        ally_slots=(0, 14, 15, 16, 17),
+        hostile_slots=(18, 19, 20),
+        slot_anchor={
+            0: (29, 49, 5),
+            14: (24, 52, 5),
+            15: (25, 44, 5),
+            16: (34, 47, 5),
+            17: (29, 10, 5),
+            18: (30, 41, 5),
+            19: (43, 11, 7),
+            20: (38, 12, 5),
+        },
+        wizard_cell=(29, 49, 5),
+        walkable_tiles=(
+            (29, 49, 5),
+            (25, 52, 5),
+            (25, 44, 5),
+            (34, 48, 5),
+            (30, 41, 5),
+            (30, 58, 5),
+            (41, 36, 5),
+            (30, 10, 5),
+            (30, 8, 5),
+            (38, 12, 5),
+            (37, 15, 5),
+            (43, 11, 7),
+        ),
+        summon_tiles=((28, 49, 5), (30, 49, 5), (29, 48, 5), (29, 50, 5)),
+        ground_tiles=((30, 41, 5), (25, 44, 5), (34, 48, 5), (38, 12, 5)),
+        fixed_map_seed=7101,
+    ),
+    "medieval9_camelot_stairs_and_gates": ArenaSpec(
+        name="medieval9_camelot_stairs_and_gates",
+        realm="Medieval",
+        region_id=9,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied 1x1 Hero at MC14 lower button platform (z=6) facing z=8 stairs
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = CamelotHero
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = MC14 On Pop Button 2
+CreatureType = 5
+
+[EVENT_2]
+COMMENT = Deploy allied 2x2 Centaur at Round Table outer courtyard (z=6)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = CamelotCentaur
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = MC00 Corny Near RndTable
+CreatureType = 2
+
+[EVENT_3]
+COMMENT = Deploy allied 1x1 flying Vampire at MC14 lower platform (z=6)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = CamelotVamp
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = MC14 On Pop Button 3
+CreatureType = 12
+
+[EVENT_4]
+COMMENT = Deploy allied 1x1 tiny flying Bat near Combat Room gate (z=6)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = CamelotBat
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = MC23 Deploy Pallamiedes
+CreatureType = 15
+
+[EVENT_5]
+COMMENT = Deploy allied 2x2 Crocodile in Prison moat (z=1)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = MoatCroc
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = MC01 Deploy Croc 1
+CreatureType = 17
+
+[EVENT_6]
+COMMENT = Deploy hostile Champion of Law on upper MC14 battlement (z=8)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = BattlementChamp
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = MC14 POP Law Champ1
+CreatureType = 20
+
+[EVENT_7]
+COMMENT = Deploy hostile Skeleton on Round Table upper dais (z=7)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = DaisSkel
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = MC00 Next to RndTable
+CreatureType = 11
+
+[EVENT_8]
+COMMENT = Deploy hostile 2x2 flying Dragon inside Combat Room behind gate (z=6)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = GateDragon
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = MC23 In Combat Room
+CreatureType = 18
+
+[EVENT_9]
+COMMENT = Deploy hostile Hero behind Prison Gates (z=1)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = PrisonGuard
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = MC01 Deploy Ariadne
+CreatureType = 5
+
+[EVENT_10]
+COMMENT = Open Combat Gates at tick 14 via TRAP DESTRUCTION
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+TimeElapsed = 14
+TrapTargetLocation = MC23 Open Combat Gates
+TrapTarget = LOCATION
+TerrainEvent = DESTRUCTION
+""",
+        ally_slots=(0, 21, 22, 23, 24, 25),
+        hostile_slots=(26, 27, 28, 29),
+        slot_anchor={
+            0: (32, 9, 6),
+            21: (13, 63, 6),
+            22: (14, 49, 6),
+            23: (13, 76, 6),
+            24: (29, 69, 6),
+            25: (5, 98, 1),
+            26: (16, 66, 8),
+            27: (95, 39, 7),
+            28: (37, 69, 6),
+            29: (2, 15, 1),
+        },
+        wizard_cell=(32, 9, 6),
+        walkable_tiles=(
+            (32, 9, 6),
+            (13, 63, 6),
+            (13, 76, 6),
+            (16, 66, 8),
+            (16, 73, 8),
+            (14, 49, 6),
+            (95, 39, 7),
+            (29, 69, 6),
+            (37, 69, 6),
+            (5, 98, 1),
+            (2, 15, 1),
+        ),
+        summon_tiles=((31, 9, 6), (32, 10, 6), (31, 10, 6)),
+        ground_tiles=((16, 66, 8), (95, 39, 7), (37, 69, 6)),
+        fixed_map_seed=7103,
+    ),
+    "greek6_styx_island_bridges_wraiths": ArenaSpec(
+        name="greek6_styx_island_bridges_wraiths",
+        realm="Greek",
+        region_id=6,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied invisible Wraith on Styx island (z=6)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = StyxWraithAlly
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = GP51 Cornelius On Island
+CreatureType = 13
+
+[EVENT_2]
+COMMENT = Deploy allied 2x2 flying Phoenix on Styx island
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = StyxPhoenix
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = GP51 Summon Wraith 1
+CreatureType = 6
+
+[EVENT_3]
+COMMENT = Deploy allied Faun near northern bridge approach
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = StyxFaun
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = GP51 Summon Wraith 3
+CreatureType = 19
+
+[EVENT_4]
+COMMENT = Deploy allied 60-dmg Basilisk near island house
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = StyxBasilisk
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = GP51 In House
+CreatureType = 16
+
+[EVENT_5]
+COMMENT = Deploy hostile invisible Wraith on southern bridge side
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = StyxWraithFoe
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = GP51 Lucan near wings
+CreatureType = 13
+
+[EVENT_6]
+COMMENT = Deploy hostile 2x2 Manticore on northern bridge
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = StyxManticore
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = GP51 Bridge1
+CreatureType = 9
+
+[EVENT_7]
+COMMENT = Deploy hostile Zombie on southern bridge
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = StyxZombie
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = GP51 Bridge2
+CreatureType = 14
+""",
+        ally_slots=(0, 19, 20, 21, 22),
+        hostile_slots=(23, 24, 25),
+        slot_anchor={
+            0: (95, 38, 6),
+            19: (9, 29, 6),
+            20: (9, 32, 6),
+            21: (10, 25, 6),
+            22: (13, 29, 7),
+            23: (7, 38, 6),
+            24: (9, 23, 6),
+            25: (8, 33, 6),
+        },
+        wizard_cell=(95, 38, 6),
+        walkable_tiles=(
+            (9, 29, 6),
+            (9, 32, 6),
+            (8, 32, 6),
+            (10, 25, 6),
+            (9, 25, 6),
+            (9, 23, 6),
+            (8, 33, 6),
+            (7, 38, 6),
+            (13, 29, 7),
+        ),
+        summon_tiles=((94, 38, 6), (95, 37, 6), (94, 37, 6)),
+        ground_tiles=((9, 23, 6), (8, 33, 6), (9, 29, 6)),
+        fixed_map_seed=7105,
+    ),
+    "celtic1_melee_surround_special_traits": ArenaSpec(
+        name="celtic1_melee_surround_special_traits",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied Vampire (life-drain flyer) near CF50
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = BrawlVampire
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 12
+InitialHealth = 70
+
+[EVENT_2]
+COMMENT = Deploy allied Troll (HP regen) next to Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = BrawlTroll
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 21
+InitialHealth = 220
+
+[EVENT_3]
+COMMENT = Deploy allied Basilisk (60-dmg melee) near CF50
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = BrawlBasilisk
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 16
+
+[EVENT_4]
+COMMENT = Deploy allied Hero (high bravery melee) near CF50
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = BrawlHero
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 5
+
+[EVENT_5]
+COMMENT = Deploy allied cowardly Brownie (bravery=3) near combat
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = BrawlCoward
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 1
+InitialHealth = 12
+
+[EVENT_6]
+COMMENT = Deploy hostile Troll tank at CF50 Hermes1
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FoeTankTroll
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 21
+
+[EVENT_7]
+COMMENT = Deploy hostile 2x2 Black Dog at CF50 Hermes1
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FoeBlackDog
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 8
+
+[EVENT_8]
+COMMENT = Deploy hostile Zombie at CF50 Hermes1
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FoeZombie
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 14
+
+[EVENT_9]
+COMMENT = Deploy hostile 2x2 Unicorn at CF50 Hermes1
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FoeUnicorn
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 7
+""",
+        ally_slots=(0, 1, 2, 3, 4, 5),
+        hostile_slots=(6, 7, 8, 9),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (7, 67, 4),
+            2: (11, 71, 4),
+            3: (8, 67, 4),
+            4: (7, 66, 4),
+            5: (8, 66, 4),
+            6: (11, 64, 4),
+            7: (12, 64, 4),
+            8: (10, 64, 4),
+            9: (11, 63, 4),
+        },
+        wizard_cell=(10, 71, 4),
+        walkable_tiles=LOCAL_WALKABLE_TILES,
+    ),
+    "celtic1_2x2_crowd_bottleneck": ArenaSpec(
+        name="celtic1_2x2_crowd_bottleneck",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied 2x2 Centaur near CF50
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = CrowdCentaur
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 2
+
+[EVENT_2]
+COMMENT = Deploy allied 2x2 Unicorn near CF50
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = CrowdUnicorn
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 7
+
+[EVENT_3]
+COMMENT = Deploy allied 2x2 Crocodile next to Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = CrowdCroc
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArmy = Cornelius
+Temporary = True
+CreatureType = 17
+
+[EVENT_4]
+COMMENT = Deploy allied 2x2 Black Dog next to Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = CrowdDog
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArmy = Cornelius
+Temporary = True
+CreatureType = 8
+
+[EVENT_5]
+COMMENT = Deploy allied 1x1 ranged Elf near CF50
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = CrowdElf
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 3
+
+[EVENT_6]
+COMMENT = Deploy hostile 2x2 Centaur at CF50 Hermes1
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FoeCentaur
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 2
+
+[EVENT_7]
+COMMENT = Deploy hostile 1x1 ranged Elf at CF50 Hermes1
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FoeElf
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 3
+
+[EVENT_8]
+COMMENT = Deploy hostile 2x2 Manticore at CF50 Hermes1
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FoeManticore
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 9
+""",
+        ally_slots=(0, 1, 2, 3, 4, 5),
+        hostile_slots=(6, 7, 8),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (7, 67, 4),
+            2: (9, 67, 4),
+            3: (11, 71, 4),
+            4: (13, 71, 4),
+            5: (7, 65, 4),
+            6: (11, 64, 4),
+            7: (10, 64, 4),
+            8: (13, 64, 4),
+        },
+        wizard_cell=(10, 71, 4),
+        walkable_tiles=LOCAL_WALKABLE_TILES,
+    ),
+    "greek8_door_chokepoint_crowd": ArenaSpec(
+        name="greek8_door_chokepoint_crowd",
+        realm="Greek",
+        region_id=8,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        fixed_map_seed=7111,
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied 1x1 Hero inside locked GP02 Lucan cell
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = DoorHero
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = GP02 Lucan deployment
+CreatureType = 5
+
+[EVENT_2]
+COMMENT = Deploy allied 1x1 Faun inside locked GP02 Lucan cell
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = DoorFaun
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = GP02 Lucan deployment
+CreatureType = 19
+
+[EVENT_3]
+COMMENT = Deploy allied 2x2 Centaur in Colchis courtyard (GP02 Manticore 2)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = DoorCentaur
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = GP02 Manticore 2
+CreatureType = 2
+
+[EVENT_4]
+COMMENT = Deploy allied 1x1 Redcap at GP02 mana sprite location
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = DoorRedcap
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = GP02 mana sprite location
+CreatureType = 10
+
+[EVENT_5]
+COMMENT = Deploy hostile 2x2 Manticore at GP02 Manticore 3
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = DoorManticore
+DeploymentType = LOCATION
+DeployedArmy = WANDERING
+Temporary = True
+DeploymentLocation = GP02 Manticore 3
+CreatureType = 9
+
+[EVENT_6]
+COMMENT = Deploy hostile Skeleton at GP02 Medea deployment
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = DoorSkel
+DeploymentType = LOCATION
+DeployedArmy = WANDERING
+Temporary = True
+DeploymentLocation = GP02 Medea deployment
+CreatureType = 11
+
+[EVENT_7]
+COMMENT = Open GP02 Lucan cell door at tick 12 via EVT TRAP DESTRUCTION
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+TimeElapsed = 12
+TrapTargetLocation = GP02 Lucan cell door
+TrapTarget = LOCATION
+TerrainEvent = DESTRUCTION
+""",
+        ally_slots=(0, 1, 2, 3, 4),
+        hostile_slots=(5, 6),
+        slot_anchor={
+            0: (18, 59, 6),
+            1: (8, 53, 7),
+            2: (8, 54, 7),
+            3: (19, 42, 5),
+            4: (8, 45, 7),
+            5: (19, 36, 5),
+            6: (29, 45, 7),
+        },
+        wizard_cell=(18, 59, 6),
+        walkable_tiles=(
+            (18, 59, 6),
+            (18, 57, 6),
+            (19, 42, 5),
+            (19, 36, 5),
+            (8, 53, 7),
+            (8, 51, 7),
+            (8, 48, 7),
+            (8, 45, 7),
+            (29, 45, 7),
+        ),
+        summon_tiles=((18, 58, 6), (17, 58, 6), (19, 58, 6)),
+        ground_tiles=((19, 42, 5), (8, 51, 7), (8, 48, 7)),
+    ),
 }
 
 # Verified PE32 spell pools grouped by targeting semantics (all 23 playable summons 1..23).
@@ -2750,7 +3514,7 @@ def generate_random_case(
     return FuzzCase(
         name=f"fuzz_s{seed}_{chosen_arena}",
         arena=chosen_arena,
-        seed=prng_seed,
+        seed=arena.fixed_map_seed if arena.fixed_map_seed is not None else prng_seed,
         ticks=ticks,
         commands=tuple(cmds),
     )
@@ -4020,6 +4784,231 @@ def generate_motif_cases() -> list[FuzzCase]:
                 _fmt_cast(6, 74, 0, 0, (40, 38, 6), (40, 38, 6)),
             ),
         ),
+        # ------------------------------------------------------------------
+        # Creature-AI, Melee & 3D Pathfinding Differential Motifs
+        # ------------------------------------------------------------------
+        FuzzCase(
+            name="motif_nav_celtic4_water_croc_vs_ground",
+            arena="celtic4_water_croc_flyer_nav",
+            seed=7101,
+            ticks=110,
+            commands=(
+                "reseed 1 7101",
+                # Order amphibious 2x2 Crocodile (14), 2x2 Unicorn (15), 2x2 flying Griffin (16),
+                # and 1x1 Redcap (17) across water/meadow toward hostile Crocodile (18) & Troll (19).
+                "move 4 14 30 41 5",
+                "move 5 15 34 48 5",
+                "attack 6 16 18",
+                "move 8 17 38 12 5",
+                "attack 22 14 18",
+                "attack 26 15 18",
+                _fmt_cast(32, 80, 0, 15, (29, 49, 5), (25, 44, 5)),  # Levitate on 2x2 Unicorn
+                _fmt_cast(54, 44, 0, 16, (29, 49, 5), (34, 47, 5)),  # Earthbind on flying Griffin
+            ),
+        ),
+        FuzzCase(
+            name="motif_nav_celtic4_tavern_door_and_hill_z7",
+            arena="celtic4_water_croc_flyer_nav",
+            seed=7101,
+            ticks=120,
+            commands=(
+                "reseed 1 7102",
+                # Route 1x1 Redcap (17) through Tavern door & up z=7 PoP hill against hostile Brownie (20)
+                # and Troll (19); fly Griffin (16) directly onto z=7 hill; march Crocodile (14) & Unicorn (15).
+                "attack 4 17 20",
+                "attack 6 16 19",
+                "move 10 14 41 36 5",
+                "move 12 15 30 10 5",
+                "attack 36 17 19",
+                "move 56 16 38 12 5",
+            ),
+        ),
+        FuzzCase(
+            name="motif_nav_camelot_stairs_z6_to_z8",
+            arena="medieval9_camelot_stairs_and_gates",
+            seed=7103,
+            ticks=120,
+            commands=(
+                "reseed 1 7103",
+                # 1x1 Hero (21) & flying Vampire (23) ascend MC14 z=6->z=8 stairs vs Champion of Law (26);
+                # 2x2 Centaur (22) climbs Round Table dais z=6->z=7 vs Skeleton (27).
+                "attack 4 21 26",
+                "attack 5 23 26",
+                "attack 6 22 27",
+                "move 30 21 16 73 8",
+                "attack 44 21 26",
+                "move 58 22 95 39 7",
+            ),
+        ),
+        FuzzCase(
+            name="motif_nav_camelot_gates_moat_flyer_dragon",
+            arena="medieval9_camelot_stairs_and_gates",
+            seed=7103,
+            ticks=120,
+            commands=(
+                "reseed 1 7104",
+                # Tiny 1x1 Bat (24) engages 2x2 flying Dragon (28) across Combat Gates (opens at t=14);
+                # Moat Crocodile (25) navigates z=1 moat toward Prison Guard (29) behind closed Prison Gates.
+                "attack 4 24 28",
+                "attack 6 25 29",
+                "move 16 24 37 69 6",
+                "attack 24 24 28",
+                "move 34 25 2 15 1",
+                "move 40 22 14 49 6",
+            ),
+        ),
+        FuzzCase(
+            name="motif_nav_styx_bridge_headon_wraiths",
+            arena="greek6_styx_island_bridges_wraiths",
+            seed=7105,
+            ticks=120,
+            commands=(
+                "reseed 1 7105",
+                # Head-on narrow bridge clashes: Faun (21) charges Manticore (24) across Bridge1;
+                # invisible Wraith (19) & 60-dmg Basilisk (22) push across Bridge2 vs Zombie (25) & Wraith (23);
+                # flying Phoenix (20) leaps directly over River Styx.
+                "attack 4 21 24",
+                "attack 5 20 23",
+                "attack 6 19 25",
+                "move 8 22 8 33 6",
+                "attack 28 22 23",
+                "attack 42 19 23",
+                "move 48 20 9 29 6",
+            ),
+        ),
+        FuzzCase(
+            name="motif_nav_styx_island_repath_flyer_ground",
+            arena="greek6_styx_island_bridges_wraiths",
+            seed=7105,
+            ticks=110,
+            commands=(
+                "reseed 1 7106",
+                # Rapid cross-island move/retarget orders across both bridges and Styx water.
+                "move 4 19 7 38 6",
+                "move 5 21 8 33 6",
+                "move 6 22 9 23 6",
+                "attack 8 20 24",
+                "stop 22 21",
+                "attack 26 21 25",
+                "attack 34 22 24",
+                "move 50 20 13 29 7",
+            ),
+        ),
+        FuzzCase(
+            name="motif_nav_melee_surround_vampire_troll_basilisk",
+            arena="celtic1_melee_surround_special_traits",
+            seed=7107,
+            ticks=120,
+            commands=(
+                "reseed 1 7107",
+                # 4-on-1 melee surround against Troll (6): Vampire (1) life-drain, Troll (2) regen,
+                # Basilisk (3) 60-dmg hit, Hero (4) high-bravery melee; then auto/retarget onto Black Dog (7).
+                "attack 4 1 6",
+                "attack 4 2 6",
+                "attack 5 3 6",
+                "attack 5 4 6",
+                _fmt_cast(14, 82, 0, 1, (10, 71, 4), (7, 67, 4)),  # Haste on Vampire
+                _fmt_cast(28, 42, 0, 4, (10, 71, 4), (7, 66, 4)),  # Bloodlust on Hero
+                "attack 52 1 7",
+                "attack 52 4 7",
+            ),
+        ),
+        FuzzCase(
+            name="motif_nav_melee_bravery_flee_and_terror",
+            arena="celtic1_melee_surround_special_traits",
+            seed=7108,
+            ticks=120,
+            commands=(
+                "reseed 1 7108",
+                # Wounded low-bravery Brownie (5, hp=12, brv=3) sent into Black Dog (7) & Zombie (8),
+                # plus Terror (76) on hostile Unicorn (9) and Totem of Fear (91) to test flee pathing & recovery.
+                "attack 4 5 7",
+                "attack 6 4 8",
+                _fmt_cast(10, 76, 0, -1, (10, 71, 4), (11, 64, 4)),  # Terror AoE
+                _fmt_cast(32, 91, 0, -1, (10, 71, 4), (10, 66, 4)),  # Totem of Fear
+                "attack 40 2 9",
+                "attack 54 1 8",
+            ),
+        ),
+        FuzzCase(
+            name="motif_nav_2x2_crossing_paths_and_retarget",
+            arena="celtic1_2x2_crowd_bottleneck",
+            seed=7109,
+            ticks=110,
+            commands=(
+                "reseed 1 7109",
+                # Four 2x2 units (Centaur 1, Unicorn 2, Crocodile 3, Black Dog 4) ordered on intersecting
+                # X-crossing paths and converging onto identical destination cells + moving targets.
+                "move 4 1 13 71 4",
+                "move 4 2 11 71 4",
+                "move 4 3 7 67 4",
+                "move 4 4 9 67 4",
+                "attack 20 1 6",
+                "attack 22 2 8",
+                "attack 24 3 6",
+                "attack 26 4 7",
+                "move 46 1 10 69 4",
+                "move 46 2 10 69 4",
+                "move 46 3 10 69 4",
+            ),
+        ),
+        FuzzCase(
+            name="motif_nav_ranged_vs_melee_engage_and_kite",
+            arena="celtic1_2x2_crowd_bottleneck",
+            seed=7110,
+            ticks=120,
+            commands=(
+                "reseed 1 7110",
+                # Ranged units (Centaur 1, Black Dog 4, Elf 5) vs hostile Centaur (6), Elf (7), Manticore (8):
+                # test autonomous ranged firing, forced close-in attack, stop/retarget, and Tangle Vine path block.
+                "attack 4 5 7",
+                "attack 5 1 6",
+                "attack 6 4 8",
+                _fmt_cast(16, 35, 0, -1, (10, 71, 4), (10, 66, 4)),  # Tangle Vine obstacle mid-path
+                "move 30 5 11 70 4",
+                "attack 42 5 8",
+                "attack 44 2 7",
+                "stop 60 1",
+                "attack 66 1 8",
+            ),
+        ),
+        FuzzCase(
+            name="motif_nav_greek8_closed_door_crowd_breach",
+            arena="greek8_door_chokepoint_crowd",
+            seed=7111,
+            ticks=120,
+            commands=(
+                "reseed 1 7111",
+                # Order 1x1 Hero (1) & Faun (2) INSIDE locked cell toward courtyard BEFORE tick-12 door breach,
+                # while outside 2x2 Centaur (3) & 1x1 Redcap (4) fight Manticore (5) & Skeleton (6) and push in.
+                "move 4 1 18 57 6",
+                "move 5 2 18 57 6",
+                "attack 6 3 5",
+                "attack 7 4 6",
+                "attack 18 1 5",
+                "attack 20 2 6",
+                "move 44 3 8 53 7",
+                "move 46 4 8 51 7",
+            ),
+        ),
+        FuzzCase(
+            name="motif_nav_flyer_earthbind_levitate_mid_chase",
+            arena="medieval1_carbonek_castle",
+            seed=7112,
+            ticks=120,
+            commands=(
+                "reseed 1 7112",
+                # Carbonek multi-Z castle: Levitate (80) ground Hero (1) mid-charge toward Skeleton (2) & Griffin (3),
+                # Earthbind (44) flying Griffin (3) mid-air, Haste (82) Hero, then Disenchant (43) mid-flight!
+                "attack 4 1 3",
+                _fmt_cast(8, 80, 0, 1, (49, 76, 6), (50, 76, 6)),   # Levitate Hero
+                _fmt_cast(22, 44, 0, 3, (49, 76, 6), (49, 73, 6)),  # Earthbind flying Griffin
+                "attack 34 1 2",
+                _fmt_cast(44, 82, 0, 1, (49, 76, 6), (49, 74, 6)),  # Haste Hero
+                _fmt_cast(64, 43, 0, 1, (49, 76, 6), (49, 74, 6)),  # Disenchant Levitate mid-flight
+                "move 74 1 49 72 6",
+            ),
+        ),
     ]
 
 
@@ -4868,6 +5857,7 @@ def main() -> int:
                 "artifact-use",
                 "evt-traps-diplomacy",
                 "terrain-water-flying",
+                "creature-nav-melee",
             ),
             default="both",
         )
@@ -5057,6 +6047,32 @@ def main() -> int:
                         num_commands=args.commands,
                     )
                 )
+    if args.suite == "creature-nav-melee":
+        filter_terms = [t.strip() for t in args.filter.split(",") if t.strip()]
+        for mc in generate_motif_cases():
+            if mc.name.startswith("motif_nav_") and (
+                not filter_terms or any(t in mc.name for t in filter_terms)
+            ):
+                cases.append(mc)
+        if args.count > 0:
+            nav_arenas = (
+                "celtic4_water_croc_flyer_nav",
+                "medieval9_camelot_stairs_and_gates",
+                "greek6_styx_island_bridges_wraiths",
+                "celtic1_melee_surround_special_traits",
+                "celtic1_2x2_crowd_bottleneck",
+                "greek8_door_chokepoint_crowd",
+            )
+            for i in range(args.count):
+                aname = args.arena or nav_arenas[i % len(nav_arenas)]
+                rc = generate_random_case(
+                    args.start_seed + i,
+                    arena_name=aname,
+                    ticks=max(args.ticks, 90),
+                    num_commands=max(args.commands, 8),
+                )
+                if not filter_terms or any(t in rc.name for t in filter_terms):
+                    cases.append(rc)
     if args.suite in ("random", "both"):
         for i in range(args.count):
             rc = generate_random_case(

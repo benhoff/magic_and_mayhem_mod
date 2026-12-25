@@ -161,6 +161,12 @@ void Combat::bindRangedAndFlightServices(const std::shared_ptr<Combat> &self,
     return self->findRangedOpponent(a);
   };
   f.behavior.restoreForm = [self](auto &a, unsigned mode) {
+    if (self->c.native.wizards && self->c.native.wizards->economy.originalRules &&
+        a.ai.slot < self->c.maintenance.size() &&
+        self->c.maintenance[a.ai.slot].status819 > 0u) {
+      self->applyLevitateWindDrift(a, mode);
+      return;
+    }
     self->restoreCreatureForm(a, mode);
   };
   f.ranged.blocked = cachedAttackerBlocked;
@@ -291,6 +297,23 @@ void Combat::bindMaintenanceServices(const std::shared_ptr<Combat> &self,
   };
   f.maintenance.upkeep = [self](auto &a) {
     if (a.ai.owner >= 0) {
+      // When originalRules is active and a is standing on an active Place of Power
+      // (OBJECT_61), wizards.cpp::step already awards exact ManaRecoveryDelay pulses
+      // and updates economy.powerPointTicks. Keep upkeep active for synthetic tests
+      // that set a.ai.gateFC directly without OBJECT_61 world objects.
+      if (self->c.native.wizards && self->c.native.wizards->economy.originalRules) {
+        const int span = std::max(1, int(a.width));
+        for (const auto &obj : self->c.native.worldObjects) {
+          if (obj.active && obj.owner != 2 && obj.objectType == 61u &&
+              obj.position.z == a.ai.position.z &&
+              obj.position.x >= a.ai.position.x &&
+              obj.position.x < a.ai.position.x + span &&
+              obj.position.y >= a.ai.position.y &&
+              obj.position.y < a.ai.position.y + span) {
+            return;
+          }
+        }
+      }
       self->grantOwnerMana(
           a.ai.owner,
           unsigned(std::max<std::int32_t>(0, self->p->pe32StatusTick.manaPerPulse)), 0u);
@@ -471,6 +494,38 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
   bindDeathServices(self, f);
   bindAutonomyServices(self, f);
   f.region = [self](const auto &a) { return self->resolveActorRegion(a); };
+  f.preDecision = [self](auto &a) {
+    // Keep a.ai.gateFC (+0xfc onPoP, Chaos.exe 0x004684cb / 0x00512570) synced
+    // before autonomousDecision runs on phase20 (including tick 1 spawn or same-tick moves).
+    bool hasActivePoP = false;
+    bool onPoP = false;
+    const int span = std::max(1, int(a.width));
+    for (const auto &obj : self->c.native.worldObjects) {
+      if (!obj.active || obj.owner == 2 || obj.objectType != 61u)
+        continue;
+      hasActivePoP = true;
+      if (obj.position.z == a.ai.position.z &&
+          obj.position.x >= a.ai.position.x &&
+          obj.position.x < a.ai.position.x + span &&
+          obj.position.y >= a.ai.position.y &&
+          obj.position.y < a.ai.position.y + span) {
+        onPoP = true;
+        break;
+      }
+    }
+    if (hasActivePoP) {
+      if (!a.block7c && onPoP) {
+        if (a.ai.gateFC == 0u) {
+          a.ai.gateFC = 1u;
+          if (a.ai.slot < self->c.maintenance.size())
+            self->c.maintenance[a.ai.slot].upkeepDeadline =
+                self->c.native.tick + self->p->native.maintenance.upkeepInterval;
+        }
+      } else if (!onPoP) {
+        a.ai.gateFC = 0u;
+      }
+    }
+  };
   f.ownerWork = [self](auto &a) { self->runStrategicCreatureWork(a); };
   return f;
 }

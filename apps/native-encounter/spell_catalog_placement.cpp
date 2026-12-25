@@ -283,8 +283,9 @@ void resolveCastDeliveryEndpoints(const cs::Continuation &c,
   }
 }
 
-void refineStraightCastTravelAndCollision(const cs::Continuation &c,
+bool refineStraightCastTravelAndCollision(const cs::Continuation &c,
                                           const Profile &profile,
+                                          const cs::NativeWizardState &s,
                                           cs::NativeWizardEffect &e,
                                           bool useOriginCell,
                                           std::array<int, 3> &startFine,
@@ -309,7 +310,7 @@ void refineStraightCastTravelAndCollision(const cs::Continuation &c,
   const int minRayTicks = 1;
   travelTicks = unsigned(std::clamp(int(std::floor(effDist / double(speed))), minRayTicks, 20));
   if (c.native.cells.empty() || dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
-    return;
+    return false;
   std::int32_t rx = startFine[0], ry = startFine[1];
   std::int32_t rz =
       (!useOriginCell && ex.source < c.world.creatures.size())
@@ -360,35 +361,22 @@ void refineStraightCastTravelAndCollision(const cs::Continuation &c,
     endFine = {tx, ty, tz};
   }
   const std::size_t terrainCount = profile.native.terrain.size();
-  std::int32_t dummy = 0;
-  auto ray = game::Pe32Ray3D::init(rx, ry, rz, tx, ty, tz, dims.x, dims.y, 32, &dummy);
+  const auto &sp = s.spells.at(e.spell);
+  const std::int32_t spellSubRange =
+      static_cast<std::int32_t>(sp.range > 0 ? sp.range : 12) * 32;
+  std::int32_t accDist = 0;
+  auto ray = game::Pe32Ray3D::init(rx, ry, rz, tx, ty, tz, dims.x, dims.y, 32, &accDist);
   m::Cell curCell{rx >> 5, ry >> 5, rz >> 4};
   m::Cell prevCell = curCell;
   m::Cell lastBlastCell = curCell;
   for (unsigned st = 1u; st <= 2048u; ++st) {
     if (rx == tx && ry == ty && rz == tz)
       break;
-    ray.step(rx, ry, rz, dummy);
+    ray.step(rx, ry, rz, accDist);
     rx = wrapCoord(rx, spanFx);
     ry = wrapCoord(ry, spanFy);
     if (rz < 0 || rz >= dims.z * 16)
       break;
-    // Exact Chaos.exe 0x00488b19..0x00488b3f (ET 2/7 max-range termination):
-    // when (accDist / 2) > (spell.range * 32 + 32), the ray expires in mid-air
-    // without hitting a target or refunding mana.
-    if ((e.spell == 44u || e.spell == 46u || e.spell == 54u || e.spell == 86u ||
-         e.spell == 89u) &&
-        c.native.wizards && e.spell < c.native.wizards->spells.size()) {
-      const int spRange = c.native.wizards->spells[e.spell].range;
-      if (spRange > 0 && (dummy / 2) > (spRange * 32 + 32)) {
-        ex.target = UINT32_MAX;
-        ex.aim = curCell;
-        ex.appliedCount = 1u; // Expired out-of-range sentinel (0x00488b3d return 4).
-        travelTicks = unsigned(std::clamp(
-            int((st + unsigned(speed) - 1u) / unsigned(speed)), 1, 32));
-        break;
-      }
-    }
     const int cx = rx >> 5;
     const int cy = ry >> 5;
     const int cz = rz >> 4;
@@ -491,7 +479,19 @@ void refineStraightCastTravelAndCollision(const cs::Continuation &c,
       }
       break;
     }
+    // Exact Chaos.exe 0x00488b19..0x00488b51 -> return 4 -> 0x0049712f -> 0x00499bcf:
+    // ET 7 straight-cast ray expires once (accDist / 2) > (spell.Range * 32 + 32)
+    // and destroys the effect WITHOUT calling 0x0048b0f0 (no mana refund).
+    if (sp.range > 0 && (accDist / 2) > (spellSubRange + 32)) {
+      travelTicks = unsigned(std::clamp(
+          int((st + unsigned(speed) - 1u) / unsigned(speed)), 1, 40));
+      ex.target = UINT32_MAX;
+      ex.aim = m::Cell{cx, cy, cz};
+      ex.appliedCount = 1u;
+      return true;
+    }
   }
+  return false;
 }
 
 bool isLiveBallisticSpell(unsigned spell) {
@@ -967,12 +967,14 @@ bool initCastDeliveryFlight(const cs::Continuation &c,
                                   ? std::ceil(distFine / double(speed))
                                   : std::lround(distFine / double(speed))),
                           2, 20));
+  bool straightCastExpiredOutOfRange = false;
   if (deliveryType == 7u &&
       (e.spell == 44u || e.spell == 46u || e.spell == 54u || e.spell == 86u ||
        e.spell == 89u) &&
       s.economy.originalRules) {
-    refineStraightCastTravelAndCollision(c, profile, e, useOriginCell, startFine, endFine,
-                                         speed, distFine, travelTicks);
+    straightCastExpiredOutOfRange = refineStraightCastTravelAndCollision(
+        c, profile, s, e, useOriginCell, startFine, endFine,
+        speed, distFine, travelTicks);
   }
   if (isBallisticThrowSpell(e.spell) && deliveryType == 6u && s.economy.originalRules &&
       !c.native.cells.empty() && dims.x > 0 && dims.y > 0 && dims.z > 0) {
@@ -996,6 +998,8 @@ bool initCastDeliveryFlight(const cs::Continuation &c,
   ex.trailCells.push_back(ex.origin);
   setCastDeliveryPlacement(c, e, startFine[0], startFine[1], startFine[2],
                            startFine, endFine, arcPeakZ);
+  if (straightCastExpiredOutOfRange)
+    e.placement.parameters[7] = 2u;
   return true;
 }
 

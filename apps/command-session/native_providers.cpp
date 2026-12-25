@@ -635,6 +635,7 @@ class NativeContext {
   }
   model::BehaviorExecutionServices behavior(model::OwnedCreatureCommands &commands){
     auto s=fx_.behavior;
+    s.formActive=[this](const auto &a){return isLevitateBlocked(a,false);};
     s.immediate=[this](auto &a){if(isLevitateBlocked(a,true))return false;return model::immediateOpponent(a,c_.world,aiGeometry(),[this]{return random();});};s.interaction=[this](auto &a){if(isLevitateBlocked(a,true))return false;return model::idleGesture(a,c_.world,aiGeometry(),p_->types.at(a.ai.type).gestureScores,[this]{return random();},[this](auto &actor,model::Cell point){fineFacing(actor,point);});};
     s.action=[&commands](auto &a,unsigned n){commands.action(a,n);};s.behavior=[&commands](auto &a,unsigned n){commands.transition(a,n);};s.reset=[&commands](auto &a){commands.reset(a);};
     s.beginMotion=[this,&commands](auto &a){begin(a,commands);};s.reach=[this](const auto &a,const auto &b,model::Cell p){return geometry_.reach(a,b,p);};

@@ -412,7 +412,7 @@ void pulseTotemOfFear(ZoneTickContext &ctx) {
       continue;
     auto &exec = ctx.c.execution.at(a.ai.slot);
     game::Pe32ForcedMoveState fm{a.blockDE3, static_cast<std::uint8_t>(exec.block962),
-                                 static_cast<std::int32_t>(exec.block963), a.ai.readiness};
+                                 static_cast<std::int32_t>(exec.block963), exec.routeRenewal};
     if (!game::pe32ApplyTimedForcedMove(fm, a.ai.type, fearDurationTicks))
       continue;
     const auto fear = game::pe32EvaluateTerrorResist(
@@ -423,7 +423,7 @@ void pulseTotemOfFear(ZoneTickContext &ctx) {
       exec.block963 = static_cast<unsigned>(std::max(0, fm.block963));
       pushFleeMove(ctx.c, ctx.profile, ctx.commands, a, ctx.ex.aim);
       a.blockDE3 = fm.blockDE3;
-      a.ai.readiness = fm.readiness6ac;
+      exec.routeRenewal = fm.readiness6ac;
       // Exact Chaos.exe 0x00490e1f (1-2KB #21 G08): record player spell-journal discovery.
       (void)recordAuraSpellJournalDiscovery(
           ctx.c, ctx.desc.spellId, a.ai.owner == ctx.c.world.localOwner,
@@ -497,12 +497,12 @@ void pulseLoreleiTotem(ZoneTickContext &ctx) {
       if (!a.block723 && !a.block71c) {
         auto &exec = ctx.c.execution.at(a.ai.slot);
         game::Pe32ForcedMoveState fm{a.blockDE3, static_cast<std::uint8_t>(exec.block962),
-                                     static_cast<std::int32_t>(exec.block963), a.ai.readiness};
+                                     static_cast<std::int32_t>(exec.block963), exec.routeRenewal};
         if (game::pe32ApplyFlaggedForcedMove(fm)) {
           exec.block962 = fm.block962;
           ctx.commands.move(a, ctx.ex.aim);
           a.blockDE3 = fm.blockDE3;
-          a.ai.readiness = fm.readiness6ac;
+          exec.routeRenewal = fm.readiness6ac;
           // Exact Chaos.exe 0x00490e1f (1-2KB #21 G08): record player spell-journal discovery.
           (void)recordAuraSpellJournalDiscovery(
               ctx.c, ctx.desc.spellId, a.ai.owner == ctx.c.world.localOwner,
@@ -516,7 +516,7 @@ void pulseLoreleiTotem(ZoneTickContext &ctx) {
     if (!a.ai.motion && !a.block723 && !a.block71c) {
       auto &exec = ctx.c.execution.at(a.ai.slot);
       game::Pe32ForcedMoveState fm{a.blockDE3, static_cast<std::uint8_t>(exec.block962),
-                                   static_cast<std::int32_t>(exec.block963), a.ai.readiness};
+                                   static_cast<std::int32_t>(exec.block963), exec.routeRenewal};
       if (!game::pe32ApplyFlaggedForcedMove(fm))
         continue;
       if (auto stand = findLegalStandNear(geometry, a, ctx.ex.aim, dims, 3,
@@ -525,7 +525,7 @@ void pulseLoreleiTotem(ZoneTickContext &ctx) {
         exec.block962 = fm.block962;
         ctx.commands.move(a, *stand);
         a.blockDE3 = fm.blockDE3;
-        a.ai.readiness = fm.readiness6ac;
+        exec.routeRenewal = fm.readiness6ac;
       }
     }
   }

@@ -228,6 +228,7 @@ void strategicCreatureWork(AutonomousCreature &, CreatureExecution &,
 struct BehaviorExecutionServices {
   std::function<bool(AutonomousCreature &)> immediate, interaction, follow,
       queue, blocked, rangedOpponent;
+  std::function<bool(const AutonomousCreature &)> formActive;
   std::function<void(AutonomousCreature &, unsigned)> action, behavior, restoreForm;
   std::function<void(AutonomousCreature &)> reset, beginMotion, ranged, maintainTarget;
   std::function<bool(const AutonomousCreature &, const AutonomousCreature &, Cell)> reach;

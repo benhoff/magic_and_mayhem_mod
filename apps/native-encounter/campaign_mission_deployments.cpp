@@ -720,12 +720,11 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     return;
   }
   game::Point scriptPos{5, 5, 2};
-  bool resolvedFromCharacter =
-      eqIgnoreCase(dep.deploymentType, "CHARACTER") ||
-      (!dep.deployNextToCharacter.empty() && dep.locationName.empty());
-  if (dep.resolvedLocation) {
-    scriptPos = *dep.resolvedLocation;
-  } else if (!dep.deployNextToCharacter.empty()) {
+  bool resolvedFromCharacter = false;
+  const bool explicitCharType = eqIgnoreCase(dep.deploymentType, "CHARACTER");
+  // Exact Chaos.exe 0x00568a64..0x00568af7: DeploymentType=CHARACTER checks
+  // DeployNextToCharacter ahead of DeploymentLocation (even if both fields are present).
+  if ((explicitCharType || !dep.resolvedLocation) && !dep.deployNextToCharacter.empty()) {
     if (const auto *other = findActor(dep.deployNextToCharacter)) {
       scriptPos = other->lastScriptPosition;
       resolvedFromCharacter = true;
@@ -736,6 +735,9 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       // referencing Dionysus before his deployment).
       return;
     }
+  }
+  if (!resolvedFromCharacter && dep.resolvedLocation) {
+    scriptPos = *dep.resolvedLocation;
   }
 
   unsigned chosenSlot = UINT32_MAX;
@@ -891,7 +893,8 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       actor.ai.flying = 1u;
     actor.ai.home = *stand;
     actor.destination = *stand;
-    actor.chosenDestination = *stand;
+    // Exact Chaos.exe: +0x650/+0x654/+0x658 (chosenDestination) is zero-initialized on spawn.
+    actor.chosenDestination = {0, 0, 0};
     assignDeployedActorRegion(c, profile_, geom, actor, *stand);
     if (chosenSlot < c.execution.size())
       c.execution[chosenSlot].roamHome = *stand;

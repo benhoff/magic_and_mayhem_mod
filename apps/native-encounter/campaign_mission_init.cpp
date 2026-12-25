@@ -694,7 +694,8 @@ void CampaignMissionSession::populateMpsWanderingCreatures(cs::model::RandomStat
       actor.ai.active = true;
       actor.ai.position = *stand;
       actor.destination = *stand;
-      actor.chosenDestination = *stand;
+      // Exact Chaos.exe: +0x650/+0x654/+0x658 (chosenDestination) is zero-initialized on spawn.
+      actor.chosenDestination = {0, 0, 0};
       actor.ai.home = *stand;
       if (!cont.native.regions.empty()) {
         // Exact Chaos.exe 0x0053d7d0 (lookupNavigationRegion): prefer a
@@ -732,7 +733,19 @@ void CampaignMissionSession::populateMpsWanderingCreatures(cs::model::RandomStat
         cont.execution[chosenSlot].fearBias = 5;
       geom.snap(actor, *stand);
       geom.reserve(actor, *stand, true);
+      // Exact Chaos.exe 0x004f058a -> 0x00506290 -> 0x00520790: MPS wandering
+      // creatures initialize facing direction 3 and run their pre-tick idle
+      // reset (0x00516870 gesture roll + 0x0050dbe4 idle animation variant when
+      // !flying) against mapRng (mainRng) rather than the tick-1 combat PRNG.
+      if (chosenSlot < cont.actions.motion.size())
+        cont.actions.motion[chosenSlot].direction = 3u;
+      cont.execution[chosenSlot].animationFacing =
+          (3u - 2u * profile_.native.cameraTurn) & 7u;
+      const auto savedCombatRng = cont.native.random;
+      cont.native.random = mapRng;
       commands.reset(actor);
+      mapRng = cont.native.random;
+      cont.native.random = savedCombatRng;
       if (cont.native.ownerVisibility &&
           chosenSlot < cont.native.ownerVisibility->definitions.size()) {
         cont.native.ownerVisibility->definitions[chosenSlot] = sp.sight;
@@ -765,13 +778,6 @@ void CampaignMissionSession::populateMpsWanderingCreatures(cs::model::RandomStat
       if (chosenSlot < cont.native.pe32PhaseSlots.size()) {
         cont.native.pe32PhaseSlots[chosenSlot] = cont.native.nextPe32PhaseSlot++;
       }
-      // Exact Chaos.exe 0x004f058a -> 0x00506290 -> 0x00520790: each spawned
-      // wandering creature consumes 2 mainRng draws (0x00516870 + 0x0050dbe4)
-      // and enters idle action 1 using variant (idleAnimWord & 0x7fffffff) % 6.
-      (void)cs::model::nextRandom(mapRng);
-      const std::uint32_t idleAnimWord = cs::model::nextRandom(mapRng);
-      initializeActorPreTickIdleAnimation(cont, profile_, chosenSlot,
-                                          (idleAnimWord & 0x7fffffffu) % 6u);
       ++spawned;
     }
   });

@@ -47,6 +47,13 @@ missingTargetRefundTable() {
   static const auto table = [] {
     std::array<MissingTargetRefundFn, kHandlerKindCount> t{};
     t[kindIdx(Pe32SpellHandlerKind::earthbind)] = &refundEarthbindMissing;
+    t[kindIdx(Pe32SpellHandlerKind::gorgonStare)] = &refundEarthbindMissing;
+    t[kindIdx(Pe32SpellHandlerKind::subversion)] = &refundEarthbindMissing;
+    t[kindIdx(Pe32SpellHandlerKind::hypnoticGaze)] = &refundEarthbindMissing;
+    t[kindIdx(Pe32SpellHandlerKind::ironSkin)] = &refundEarthbindMissing;
+    t[kindIdx(Pe32SpellHandlerKind::haste)] = &refundEarthbindMissing;
+    t[kindIdx(Pe32SpellHandlerKind::sloth)] = &refundEarthbindMissing;
+    t[kindIdx(Pe32SpellHandlerKind::invisibility)] = &refundEarthbindMissing;
     t[kindIdx(Pe32SpellHandlerKind::levitate)] = &refundLevitateMissing;
     t[kindIdx(Pe32SpellHandlerKind::lure)] = &refundLureMissing;
     t[kindIdx(Pe32SpellHandlerKind::lucifersFarewell)] = &refundLucifersMissing;

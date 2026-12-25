@@ -16,16 +16,35 @@ int wrap(int coordinate, int extent) {
     return (coordinate + extent) % extent;
 }
 
-const RegionalStartupSection& sectionAt(Cell p, const std::vector<RegionalStartupSection>& sections) {
-    for (const auto& s : sections)
-        if (p.x >= s.x && p.x < s.x + s.width && p.y >= s.y && p.y < s.y + s.height)
+int sectionEnd(int start, int span, int extent) {
+    int end = start + span;
+    if (end > extent)
+        end -= extent;
+    return end;
+}
+
+const RegionalStartupSection& sectionAt(Cell p, const std::vector<RegionalStartupSection>& sections,
+                                        Extent d) {
+    for (const auto& s : sections) {
+        const int x1 = sectionEnd(s.x, s.width, d.x);
+        const int y1 = sectionEnd(s.y, s.height, d.y);
+        const bool inX = (s.width == d.x)
+            ? true
+            : (s.x <= x1 ? (p.x >= s.x && p.x < x1) : (p.x >= s.x || p.x < x1));
+        const bool inY = (s.height == d.y)
+            ? true
+            : (s.y <= y1 ? (p.y >= s.y && p.y < y1) : (p.y >= s.y || p.y < y1));
+        if (inX && inY)
             return s;
+    }
     throw std::invalid_argument("Regional node outside the supplied section bounds");
 }
 
-bool onInnerBoundary(Cell p, const RegionalStartupSection& s) {
-    const int x = (s.rotation == 1 || s.rotation == 2) ? s.x : s.x + s.width - 1;
-    const int y = (s.rotation == 2 || s.rotation == 3) ? s.y : s.y + s.height - 1;
+bool onInnerBoundary(Cell p, const RegionalStartupSection& s, Extent d) {
+    const int x1 = sectionEnd(s.x, s.width, d.x);
+    const int y1 = sectionEnd(s.y, s.height, d.y);
+    const int x = (s.rotation == 1 || s.rotation == 2) ? s.x : x1 - 1;
+    const int y = (s.rotation == 2 || s.rotation == 3) ? s.y : y1 - 1;
     return p.x == x || p.y == y;
 }
 
@@ -80,7 +99,7 @@ void relocateRegionalNodes(std::vector<NavigationRegion>& graph,
         if (services.legal(p, wide))
             continue;
 
-        const auto rotation = sectionAt(p, sections).rotation;
+        const auto rotation = sectionAt(p, sections, bounds).rotation;
         const int x = p.x - (rotation == 1 || rotation == 2);
         const int y = p.y - (rotation == 2 || rotation == 3);
         // A successful replacement ends this node's Z/X/Y scan immediately.
@@ -118,7 +137,7 @@ void reconnectRegionalBoundaries(std::vector<NavigationRegion>& graph,
     std::vector<const RegionalStartupSection*> membership;
     membership.reserve(graph.size());
     for (const auto& node : graph)
-        membership.push_back(&sectionAt(node.position, sections));
+        membership.push_back(&sectionAt(node.position, sections, d));
 
     // 53bb40(1,1) preserves the graph and probes a subset of pairs. Use the
     // existing 53bb40 descriptor calculation on each admitted pair in ID order.
@@ -132,7 +151,7 @@ void reconnectRegionalBoundaries(std::vector<NavigationRegion>& graph,
                 continue;
             const auto& section = *membership[i];
             if (membership[i] == membership[j] &&
-                ((!onInnerBoundary(a, section) && !onInnerBoundary(b, section)) ||
+                ((!onInnerBoundary(a, section, d) && !onInnerBoundary(b, section, d)) ||
                  !regionEdgeDistance(graph, i, j) ||
                  !services.legal(a, sameSection) || !services.legal(b, sameSection)))
                 continue;
@@ -172,21 +191,21 @@ void finalizeRegionalGraph(std::vector<NavigationRegion>& graph, unsigned capaci
         throw std::invalid_argument("Invalid regional startup extent or capacity");
     for (const auto& section : sections)
         if (section.x < 0 || section.x >= d.x || section.y < 0 || section.y >= d.y ||
-            section.width <= 0 || section.width > d.x - section.x ||
-            section.height <= 0 || section.height > d.y - section.y || section.rotation > 3)
+            section.width <= 0 || section.width > d.x ||
+            section.height <= 0 || section.height > d.y || section.rotation > 3)
             throw std::invalid_argument("Invalid regional startup section");
 
     std::set<std::tuple<int, int, int>> positions;
     const auto validatePosition = [&](Cell p) {
         if (p.z < 0 || p.z >= d.z || !positions.emplace(positionKey(p)).second)
             throw std::invalid_argument("Invalid or repeated regional startup position");
-        sectionAt(p, sections);
+        sectionAt(p, sections, d);
     };
     for (const auto& node : graph) {
         if (skipOnFullCapacity) {
             if (node.position.z < 0 || node.position.z >= d.z)
                 throw std::invalid_argument("Invalid regional startup position");
-            sectionAt(node.position, sections);
+            sectionAt(node.position, sections, d);
             positions.emplace(positionKey(node.position));
         } else {
             validatePosition(node.position);
@@ -201,7 +220,7 @@ void finalizeRegionalGraph(std::vector<NavigationRegion>& graph, unsigned capaci
         if (skipOnFullCapacity) {
             if (p.z < 0 || p.z >= d.z)
                 continue;
-            sectionAt(p, sections);
+            sectionAt(p, sections, d);
             if (positions.emplace(positionKey(p)).second)
                 appendPoints.push_back(p);
         } else {

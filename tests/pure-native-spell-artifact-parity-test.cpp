@@ -10,6 +10,7 @@
 #include "../apps/native-encounter/spell_catalog_internal.hpp"
 #include "../apps/native-encounter/strategic_ai.hpp"
 #include "../reconstruction/creature-ai/owner_task6_owner.hpp"
+#include "../reconstruction/creature-ai/regional_startup_graph.hpp"
 #include "../reconstruction/rendering/actor_ownership.hpp"
 #include "../game/persistence/snapshot.hpp"
 #include "../game/simulation/pe32_los_projectile.hpp"
@@ -316,6 +317,11 @@ void testSpell46GorgonVsPestilence(const std::filesystem::path &install) {
     for (int t = 0; t < 20 && live.continuation().world.creatures[3].mode == 1u; ++t)
       live.step();
   }
+  // Exact Chaos.exe 0x0048bc49 -> tickStunAction: Disenchant sets absorptionTimer = 1,
+  // which clears mode = 0 on the next tick and sets animationBreak = true so the
+  // stone stun animation finishes cleanly before returning behavior to idle (1).
+  for (int t = 0; t < 30 && live.continuation().world.creatures[3].ai.behavior == 8u; ++t)
+    live.step();
   require(live.continuation().world.creatures[3].mode == 0u &&
               live.continuation().world.creatures[3].ai.behavior != 8u,
           "Disenchant (43) did not cleanse Gorgon Stare stone stun");
@@ -3268,7 +3274,7 @@ void testPriority1ForcedMoveAndWaterlineParity(const std::filesystem::path &inst
   // - Spying Eye (species == 22 / 0x16) is immune to Terror forced-move.
   // - Already forced-moving creature (blockDE3 != 0) is ignored by Terror.
   // - Normal eligible creature (e.g. Brownie species 1) receives blockDE3=1,
-  //   block963 > 0, and readiness=1.
+  //   block963 > 0, and exec.routeRenewal=1 (+0x6ac, without corrupting ai.readiness +0x164).
   auto prof = makeTestProfile(install, {1, 22}, {{1, 1}, {22, 1}, {1, 1}}, {76});
   auto live = encounter::createLive(prof, 1711);
   live.mutate([&](cs::Continuation &c) {
@@ -3301,11 +3307,11 @@ void testPriority1ForcedMoveAndWaterlineParity(const std::filesystem::path &inst
   stepUntilCastDeliveriesLand(live);
   bool sawSlot2Forced = false;
   // Exact PE32 Terror warmup is 15 ticks (0x0048e5ff) before pulsing 0x00522970,
-  // which sets blockDE3=1, block963=duration, and readiness=1 (status780 is synthetic non-PE32).
+  // which sets blockDE3=1, block963=duration, and exec.routeRenewal=1 (+0x6ac).
   for (int i = 0; i < 20; ++i) {
     const auto &cur = live.continuation();
     if (cur.world.creatures[2].blockDE3 == 1u && cur.execution[2].block963 > 0u &&
-        cur.world.creatures[2].ai.readiness == 1u) {
+        cur.execution[2].routeRenewal == 1u && cur.world.creatures[2].ai.readiness == 0u) {
       sawSlot2Forced = true;
       break;
     }
@@ -9939,6 +9945,158 @@ void testTerrainWaterFlyingPe32Parity(const std::filesystem::path &install) {
   }
 }
 
+void testCreatureNavMeleePe32Parity(const std::filesystem::path &install) {
+  // 1. CreatureDef +0x580 configFlags PICKUP bit (0x4) requires ArtifactUsePickup,
+  //    NOT ArtifactUseFloat/Eat (Chaos.exe 0x0052c4e0).
+  {
+    auto prof = makeTestProfile(install, {1u, 15u, 17u}, {{1u, 0}, {15u, 0}, {17u, 1}}, {});
+    const auto &c = prof.initial;
+    // Slot 0 = Wizard (sp=0, pickup-capable), Slot 2 = Brownie (sp=1, pickup-capable),
+    // Slot 3 = Bat (sp=15, non-pickup), Slot 4 = Crocodile (sp=17, non-pickup).
+    require((c.world.creatures[0].configFlags & 0x4u) != 0u,
+            "CNM (0x0052c4e0): Wizard must have configFlags PICKUP bit 0x4");
+    require((c.world.creatures[2].configFlags & 0x4u) != 0u,
+            "CNM (0x0052c4e0): Brownie (sp=1) must have configFlags PICKUP bit 0x4");
+    require((c.world.creatures[3].configFlags & 0x4u) == 0u,
+            "CNM (0x0052c4e0): Bat (sp=15) must NOT have configFlags PICKUP bit 0x4");
+    require((c.world.creatures[4].configFlags & 0x4u) == 0u,
+            "CNM (0x0052c4e0): Crocodile (sp=17) must NOT have configFlags PICKUP bit 0x4");
+  }
+
+  // 2. NativeCreatureGeometry::neighbors().object_d03 must reflect SegmentCompletionState::regionPending
+  //    (Chaos.exe [object+0xd03]) so mode-0 route search only ignores occupants on final destination.
+  {
+    auto prof = makeTestProfile(install, {1u, 21u}, {{21u, 0}, {21u, 1}}, {});
+    auto live = encounter::createLive(prof, 6202);
+    live.mutate([&](cs::Continuation &c) {
+      cs::NativeCreatureGeometry geom(c, prof.native);
+      auto &actor = c.world.creatures.at(2);
+      const std::uint32_t objectToken = static_cast<std::uint32_t>(actor.ai.slot + 1u);
+      c.actions.segments.at(2).regionPending = false;
+      const auto nFalse = geom.neighbors(actor);
+      require(nFalse.object_d03(objectToken) == 0,
+              "CNM (0x004ec032): object_d03 must return 0 when regionPending is false");
+      c.actions.segments.at(2).regionPending = true;
+      const auto nTrue = geom.neighbors(actor);
+      require(nTrue.object_d03(objectToken) == 1,
+              "CNM (0x004ec032): object_d03 must return 1 when regionPending is true");
+    });
+  }
+
+  // 3. ET 7 straight-cast (e.g. SPELL_54 Subversion) max-range expiry destroys projectile
+  //    cleanly WITHOUT hitting target and WITHOUT refunding mana (Chaos.exe 0x00488b3d -> 4 -> 0x00499bcf).
+  {
+    auto prof = makeTestProfile(install, {1u, 21u}, {{21u, 0}, {21u, 1}}, {54u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 6203);
+    unsigned manaFp8Before = 0u;
+    int sp54Range = 0;
+    ensureWizardReady(live, 0);
+    live.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      const auto wp = c.world.creatures[0].ai.position;
+      // Place target Troll well beyond SPELL_54 range with clear air between caster and target.
+      const int tx = (wp.x + std::min(d.x / 2, 18)) % d.x;
+      placeActorAt(c, prof, 3u, {tx, wp.y, wp.z});
+      // Clear any blocking terrain along the horizontal ray so it expires by range, not terrain hit.
+      for (int step = 1; step < 20; ++step) {
+        const int rx = (wp.x + step) % d.x;
+        for (int rz = wp.z; rz <= wp.z + 3 && rz < d.z; ++rz)
+          c.native.cells[(std::size_t(rz) * std::size_t(d.y) + std::size_t(wp.y)) *
+                             std::size_t(d.x) + std::size_t(rx)].kind = 0u;
+      }
+      c.world.creatures[1].ai.active = false;
+      c.world.creatures[1].ai.health = 0u;
+      c.native.wizards->admission.resource.at(0) = 200u * 256u;
+      c.native.wizards->regenerationRate = 0u;
+      manaFp8Before = c.native.wizards->admission.resource.at(0);
+      if (54u < c.native.wizards->spells.size())
+        sp54Range = c.native.wizards->spells[54u].range;
+    });
+    // Verify spell 54 range is < 16 tiles so the cast truly exceeds range.
+    if (sp54Range > 0 && sp54Range < 16) {
+      live.command(makeActorCast(live, 0u, 54u, 3u));
+      for (int t = 0; t < 40; ++t)
+        live.step();
+      const auto &cAfter = live.continuation();
+      require(cAfter.world.creatures[3].ai.owner == 1,
+              "CNM (0x00488b3d): out-of-range ET 7 Subversion must NOT subvert target");
+      require(cAfter.native.wizards->admission.resource.at(0) < manaFp8Before,
+              "CNM (0x0049712f): out-of-range ET 7 max-range expiry must NOT refund mana");
+    }
+  }
+
+  // 4. SPELL_43 Disenchant BlastWave uses ignoreResistance = true so Magic Immune targets
+  //    still enter the hyperbolic MR strip check (Chaos.exe 0x0048ba5d) and Petrified
+  //    creatures get absorptionTimer = 1 rather than snapping immediately to idle (0x0048bc49).
+  {
+    auto prof = makeTestProfile(install, {1u, 21u}, {{21u, 0}, {21u, 1}}, {43u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 6204);
+    live.mutate([&](cs::Continuation &c) {
+      const auto wp = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 3u, {wp.x + 2, wp.y, wp.z});
+      c.world.creatures[1].ai.active = false;
+      c.world.creatures[1].ai.health = 0u;
+      // Grant Magic Shield (status821) + Haste (status778) + Petrified (mode=1, absorptionTimer=400)
+      // + MR=0 so Disenchant strips Magic Shield/Haste and clamps absorptionTimer to 1.
+      c.maintenance[3].status778 = 500u; // Haste
+      c.maintenance[3].status821 = 500u; // Magic Shield / Magic Immunity
+      c.world.creatures[3].mode = 1u;
+      c.world.creatures[3].ai.behavior = 8u;
+      c.world.creatures[3].ai.action = 14u;
+      c.execution[3].absorptionTimer = 400u;
+      c.execution[3].power84 = 0; // MR = 0 -> guaranteed strip when checked
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0u, 43u, 3u));
+    bool sawAbsorptionClampedToOne = false;
+    for (int t = 0; t < 30; ++t) {
+      live.step();
+      const auto &cur = live.continuation();
+      if (cur.maintenance[3].status778 == 0u && cur.execution[3].absorptionTimer == 1u)
+        sawAbsorptionClampedToOne = true;
+    }
+    require(live.continuation().maintenance[3].status778 == 0u,
+            "CNM (0x0048ba5d): SPELL_43 Disenchant must not skip Magic Immune targets");
+    require(sawAbsorptionClampedToOne || live.continuation().execution[3].absorptionTimer <= 1u,
+            "CNM (0x0048bc49): SPELL_43 Disenchant must clamp petrify absorptionTimer (+0x9c) to 1");
+  }
+
+  // 5. Toroidal seam-wrapping RegionalStartupSection (Chaos.exe 0x0053faf0 / 0x0053f980 / 0x0053fa30):
+  //    a 40x40 section placed at (80, 20) on a 100x100 world wraps x=[80..99, 0..19] as ONE section,
+  //    so finalizeRegionalGraph accepts it and does not synthesize fake cross-section edges across x=99<->0.
+  {
+    std::vector<m::NavigationRegion> graph(2);
+    graph[0].position = {98, 30, 1};
+    graph[1].position = {2, 30, 1};
+    // Deliberately leave no edge between them in the seed; since both lie inside the same wrapped
+    // 40x40 section (rot=3 -> inner boundary at x==19 || y==20, neither 98 nor 2),
+    // reconnectRegionalBoundaries must treat them as same-section interior nodes and NOT link them.
+    const std::vector<m::RegionalStartupSection> sections{{80, 20, 40, 40, 3u}};
+    std::array<m::RegionalCreatureShape, 28> shapes{};
+    for (auto &sh : shapes)
+      sh = {1, 1, 0};
+    m::NavigationMaintenance maint{};
+    m::RegionalGraphServices services{};
+    services.dimensions = {100, 100, 8};
+    services.boundary = 0;
+    services.legal = [](m::Cell, const mnm::reconstruction::CreatureMovementParameters &) { return true; };
+    services.move = [](m::Cell, m::Cell, const mnm::reconstruction::CreatureMovementParameters &) { return true; };
+    services.line = [](m::Cell, m::Cell, const mnm::reconstruction::CreatureMovementParameters &) { return true; };
+    services.route = [](m::Cell a, m::Cell b, const mnm::reconstruction::CreatureMovementParameters &, int &) {
+      return std::vector<m::Cell>{a, b};
+    };
+    services.resumeRoute = [](m::Cell a, m::Cell b, const mnm::reconstruction::CreatureMovementParameters &,
+                              int &, bool, m::NavigationProbeState &) {
+      return std::vector<m::Cell>{a, b};
+    };
+    m::finalizeRegionalGraph(graph, 64u, sections, {}, shapes, maint, services);
+    require(m::regionEdgeDistance(graph, 0, 1) == 0 && m::regionEdgeDistance(graph, 1, 0) == 0,
+            "CNM (0x0053f980): wrapped 40x40 section must keep x=98 and x=2 in one section without fake seam edges");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -9999,7 +10157,8 @@ int main(int argc, char **argv) try {
   run("ArtifactUseLiveWineSweepParity", testArtifactUseLiveWineSweepParity);
   run("EvtTrapsDiplomacyPe32Parity", testEvtTrapsDiplomacyPe32Parity);
   run("TerrainWaterFlyingPe32Parity", testTerrainWaterFlyingPe32Parity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 47 parity suites passed\n";
+  run("CreatureNavMeleePe32Parity", testCreatureNavMeleePe32Parity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 48 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

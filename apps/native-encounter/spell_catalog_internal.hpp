@@ -596,11 +596,13 @@ inline unsigned countFreePe32FireClusterOrdsBelow(const cs::NativeWizardState &s
 
 constexpr std::size_t kPe32FireClusterOrdParam = 58u;
 constexpr std::size_t kPe32CastPoolUsedParam = 57u;
+constexpr std::size_t kPe32BlastLeaseParentFreedParam = 56u;
+constexpr std::size_t kPe32BlastLeaseAvailParam = 55u;
 
-void registerPe32BlastPoolLease(cs::Continuation &c, const Profile &profile,
-                                cs::NativeWizardState &s,
-                                const game::Pe32BlastWaveGrid &wave,
-                                unsigned et45LifeTicks);
+unsigned registerPe32BlastPoolLease(cs::Continuation &c, const Profile &profile,
+                                    cs::NativeWizardState &s,
+                                    const game::Pe32BlastWaveGrid &wave,
+                                    unsigned et45LifeTicks);
 void prepareSuperFireballDetonation(cs::Continuation &c, const Profile &profile,
                                     m::OwnedCreatureCommands &commands,
                                     const cs::NativeConsequences &fx,

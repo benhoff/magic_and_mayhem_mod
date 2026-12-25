@@ -277,20 +277,32 @@ void syncPlayerWizardAnimFile(Profile &profile) {
 }
 
 void loadOptionalMissionDoorCatalog(const std::filesystem::path &installRoot,
+                                    const std::string &terrainSpriteDir,
                                     CampaignMissionConfig &missionConfig) {
-  const std::filesystem::path doorsCfgPath = installRoot / "CFG" / "doors.cfg";
-  if (!std::filesystem::exists(doorsCfgPath))
-    return;
-  try {
-    const auto doorBytes = readFileCaseInsensitive(doorsCfgPath);
-    const auto doorRes = assets::decodeDoorConfigCatalog(doorBytes);
-    if (std::holds_alternative<assets::DoorConfigCatalog>(doorRes)) {
-      missionConfig.doorCatalog =
-          game::buildDoorCatalog(std::get<assets::DoorConfigCatalog>(doorRes));
+  // Exact Chaos.exe 0x004ee62f -> 0x00487570: doors.cfg is loaded from the
+  // region's terrain directory (e.g. Realms/Celtic/Village/doors.cfg), where
+  // key-locked doors specify ObjectNum = 51/52 (whereas CFG/doors.cfg lists
+  // ObjectNum = NONE for all doors). Fall back to CFG/doors.cfg only when no
+  // terrain-local doors.cfg exists.
+  const auto tryLoad = [&](const std::filesystem::path &doorsCfgPath) -> bool {
+    try {
+      const auto doorBytes = readFileCaseInsensitive(doorsCfgPath);
+      const auto doorRes = assets::decodeDoorConfigCatalog(doorBytes);
+      if (std::holds_alternative<assets::DoorConfigCatalog>(doorRes)) {
+        missionConfig.doorCatalog =
+            game::buildDoorCatalog(std::get<assets::DoorConfigCatalog>(doorRes));
+        return true;
+      }
+    } catch (...) {
+      // Missing or unreadable candidate; try fallback.
     }
-  } catch (...) {
-    // Fall back to canonical installed door catalog.
+    return false;
+  };
+  if (!terrainSpriteDir.empty() &&
+      tryLoad(installRoot / terrainSpriteDir / "doors.cfg")) {
+    return;
   }
+  (void)tryLoad(installRoot / "CFG" / "doors.cfg");
 }
 
 void resolveMissionPlayerAndRivalArmies(const assets::RealmScenarioRegion &region,
@@ -417,7 +429,8 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
     if (!key.empty() && key != "null")
       loaded.missionConfig.pe32ArmyIndices[key] = static_cast<int>(a.index);
   }
-  loadOptionalMissionDoorCatalog(installRoot, loaded.missionConfig);
+  loadOptionalMissionDoorCatalog(installRoot, loaded.terrainSpriteDir,
+                                 loaded.missionConfig);
   resolveMissionPlayerAndRivalArmies(inputs.region, loaded.profile, loaded.missionConfig);
   if (options.stitchFullRegion) {
     // Exact 1:1 stitched region coordinates (identity transform).

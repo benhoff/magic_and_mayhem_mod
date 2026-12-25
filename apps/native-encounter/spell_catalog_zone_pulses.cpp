@@ -853,7 +853,7 @@ void pulseTerrorZone(ZoneTickContext &ctx) {
         continue;
       auto &exec = ctx.c.execution.at(a.ai.slot);
       game::Pe32ForcedMoveState fm{a.blockDE3, static_cast<std::uint8_t>(exec.block962),
-                                   static_cast<std::int32_t>(exec.block963), a.ai.readiness};
+                                   static_cast<std::int32_t>(exec.block963), exec.routeRenewal};
       if (!game::pe32ApplyTimedForcedMove(fm, a.ai.type, terrorDurationTicks))
         continue;
       const int dx = game::pe32TorusSignedDelta(a.ai.position.x, ctx.ex.aim.x, dims.x);
@@ -872,7 +872,7 @@ void pulseTerrorZone(ZoneTickContext &ctx) {
       ctx.commands.move(a, goal);
       a.ai.target = savedTarget;
       a.blockDE3 = fm.blockDE3;
-      a.ai.readiness = fm.readiness6ac;
+      exec.routeRenewal = fm.readiness6ac;
       continue;
     }
     if (!living(a) || m::isWizardKind(a.ai.kind) ||
@@ -882,7 +882,7 @@ void pulseTerrorZone(ZoneTickContext &ctx) {
       continue;
     auto &exec = ctx.c.execution.at(a.ai.slot);
     game::Pe32ForcedMoveState fm{a.blockDE3, static_cast<std::uint8_t>(exec.block962),
-                                 static_cast<std::int32_t>(exec.block963), a.ai.readiness};
+                                 static_cast<std::int32_t>(exec.block963), exec.routeRenewal};
     if (!game::pe32ApplyTimedForcedMove(fm, a.ai.type, terrorDurationTicks))
       continue;
     const auto ter = game::pe32EvaluateTerrorResist(
@@ -893,7 +893,7 @@ void pulseTerrorZone(ZoneTickContext &ctx) {
       exec.block963 = static_cast<unsigned>(std::max(0, fm.block963));
       pushFleeMove(ctx.c, ctx.profile, ctx.commands, a, ctx.ex.aim);
       a.blockDE3 = fm.blockDE3;
-      a.ai.readiness = fm.readiness6ac;
+      exec.routeRenewal = fm.readiness6ac;
       // Exact Chaos.exe 0x00490e1f (1-2KB #21 G08): record player spell-journal discovery.
       (void)recordAuraSpellJournalDiscovery(
           ctx.c, ctx.desc.spellId, a.ai.owner == ctx.c.world.localOwner,

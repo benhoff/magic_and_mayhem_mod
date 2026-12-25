@@ -4,6 +4,7 @@
 #include "../../game/simulation/pe32_spell_mechanics.hpp"
 #include "../../game/simulation/pe32_spell_parity.hpp"
 #include "../command-session/native_owner_sources.hpp"
+#include "../command-session/native_regional_graph.hpp"
 #include "../../reconstruction/rendering/creature_footprint.hpp"
 #include <algorithm>
 #include <cmath>
@@ -124,12 +125,12 @@ void unlinkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cel
   }
 }
 
-void registerPe32BlastPoolLease(cs::Continuation &c, const Profile &profile,
-                                cs::NativeWizardState &s,
-                                const game::Pe32BlastWaveGrid &wave,
-                                unsigned et45LifeTicks) {
+unsigned registerPe32BlastPoolLease(cs::Continuation &c, const Profile &profile,
+                                    cs::NativeWizardState &s,
+                                    const game::Pe32BlastWaveGrid &wave,
+                                    unsigned et45LifeTicks) {
   if (!s.economy.originalRules)
-    return;
+    return UINT32_MAX;
   constexpr unsigned kPe32DynamicPoolCap = 1875u;
   const auto dims = c.world.dimensions;
   const unsigned used = pe32DynamicEffectPoolUsed(s, c.native.tick);
@@ -137,26 +138,24 @@ void registerPe32BlastPoolLease(cs::Continuation &c, const Profile &profile,
   cs::NativeWizardState::Pe32BlastPoolLease lease{};
   lease.startTick = c.native.tick;
   unsigned admitted = 0u;
-  for (int gx = 0; gx < game::kPe32BlastGridDim; ++gx) {
-    const int rx = gx - game::kPe32BlastGridCenter;
-    for (int gy = 0; gy < game::kPe32BlastGridDim; ++gy) {
-      const int ry = gy - game::kPe32BlastGridCenter;
-      for (int gz = 0; gz < game::kPe32BlastGridDim; ++gz) {
-        const std::size_t idx = game::Pe32BlastWaveGrid::index(gx, gy, gz);
-        if (wave.power[idx] <= 0)
-          continue;
-        if (admitted >= avail)
-          continue;
-        const int rz = gz - game::kPe32BlastGridCenter;
-        const int dist = game::pe32CreatureDistance3D(
-            {0, 0, 0}, {std::abs(rx), std::abs(ry), std::abs(rz) / 2},
-            dims.x, dims.y);
-        const unsigned dt = std::min<unsigned>(
-            31u, unsigned((dist / 2) + 1) + et45LifeTicks);
-        ++lease.expireHistogram[dt];
-        ++admitted;
-      }
-    }
+  // Exact Chaos.exe 0x004a0346..0x004a0468: iterate 0x00605908 MSVC6 qsort-ordered
+  // blast offsets so dynamic pool exhaustion drops the exact same tail cells.
+  for (const auto &off : game::pe32BlastOrderMsvcOffsets()) {
+    const int gx = game::kPe32BlastGridCenter + off.x;
+    const int gy = game::kPe32BlastGridCenter + off.y;
+    const int gz = game::kPe32BlastGridCenter + off.z;
+    const std::size_t idx = game::Pe32BlastWaveGrid::index(gx, gy, gz);
+    if (wave.power[idx] <= 0)
+      continue;
+    if (admitted >= avail)
+      break;
+    const int dist = game::pe32CreatureDistance3D(
+        {0, 0, 0}, {std::abs(off.x), std::abs(off.y), std::abs(off.z) / 2},
+        dims.x, dims.y);
+    const unsigned dt = std::min<unsigned>(
+        31u, unsigned((dist / 2) + 1) + et45LifeTicks);
+    ++lease.expireHistogram[dt];
+    ++admitted;
   }
   if (admitted > 0u) {
     lease.admitted = admitted;
@@ -164,6 +163,7 @@ void registerPe32BlastPoolLease(cs::Continuation &c, const Profile &profile,
     s.blastPoolLeases.push_back(lease);
   }
   (void)profile;
+  return admitted;
 }
 
 namespace {
@@ -265,12 +265,31 @@ void stepTangleVinePillar(cs::Continuation &c, const Profile &profile,
         vineTile = static_cast<std::uint16_t>(((r & 0x7fffffffu) % 12u) + 0x75u);
       }
       if (vineTile < profile.native.terrain.size()) {
+        // Exact Chaos.exe 0x004926d8..0x0049271e: compute before/after regional
+        // navigation signature (0x540430) and enqueue navigation graph repair (0x540140)
+        // when Tangle Vine places solid wall tiles.
+        cs::NativeCreatureGeometry geom(c, profile.native);
+        const bool repairRegions =
+            c.native.present && c.native.regionalMaintenance.has_value() &&
+            c.native.route.useRegions && !c.native.regions.empty();
+        const m::Cell q{aim.x, aim.y, z};
+        std::optional<m::NavigationChangeSignature> beforeSig;
+        if (repairRegions) {
+          auto services = cs::nativeRegionalGraphServices(c, profile.native, geom);
+          beforeSig = m::navigationChangeSignature(q, services);
+        }
         c.native.cells[idx].kind = vineTile;
         c.native.cells[idx].links =
-            static_cast<std::uint16_t>((c.native.cells[idx].links & 0xfffcu) | 0x0200u);
+            static_cast<std::uint16_t>((c.native.cells[idx].links & 0xff7cu) | 0x0200u);
         ++c.native.cellEpoch;
-        cs::NativeCreatureGeometry geom(c, profile.native);
         geom.syncEditedCell(idx);
+        if (repairRegions && beforeSig) {
+          auto services = cs::nativeRegionalGraphServices(c, profile.native, geom);
+          const auto afterSig = m::navigationChangeSignature(q, services);
+          const int mode = m::navigationChangeMode(*beforeSig, afterSig);
+          m::enqueueNavigationRepair(c.native.regions, q, mode,
+                                     dims, c.native.regionalMaintenance->state);
+        }
       }
     }
 
@@ -661,6 +680,8 @@ void prepareSuperFireballDetonation(cs::Continuation &c, const Profile &profile,
   }
   registerPe32BlastPoolLease(c, profile, s, detWave,
                              s.economy.originalRules ? 10u : 9u);
+  if (s.economy.originalRules)
+    e.placement.parameters[spell_detail::kPe32BlastLeaseParentFreedParam] = 1u;
   m::Cell impFine{ex.aim.x * 32 + 16, ex.aim.y * 32 + 16, ex.aim.z * 16 + 16};
   m::Cell impCell = ex.aim;
   if (ex.target < c.world.creatures.size() && living(c.world.creatures[ex.target])) {
@@ -986,6 +1007,8 @@ unsigned pe32DynamicEffectPoolUsed(cs::NativeWizardState &s, unsigned tick) {
       continue;
     if ((ef.spell == 33u || ef.spell == 58u) && ef.extended && !ef.extended->trailCells.empty())
       used += unsigned(ef.extended->trailCells.size());
+    else if (ef.placement.parameters[spell_detail::kPe32BlastLeaseParentFreedParam] != 0u)
+      continue;
     else
       ++used;
   }

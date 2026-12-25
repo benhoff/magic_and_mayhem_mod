@@ -499,7 +499,10 @@ void applyLoadedSpeciesToActor(cs::Continuation &c,
   // Exact Chaos.exe 0x0050652e..0x00506542 (Creature::Activate): Wraith (species 13)
   // spawns with initial invisibility +0x8c = 100 (0x64).
   actor.specialVision = sp.type == 13 ? 100u : 0u;
-  if (sp.artifactUseMask != 0)
+  // Exact Chaos.exe 0x00504447..0x00504459 & 0x0051d81b (ChooseInteraction):
+  // CreatureDef +0x580 bit 0x4 corresponds specifically to ArtifactUse=PICKUP
+  // (not EAT/COLLECT/OPENCHEST).
+  if ((sp.artifactUseMask & ArtifactUsePickup) != 0u)
     actor.configFlags |= 4u;
   else
     actor.configFlags &= ~4u;
