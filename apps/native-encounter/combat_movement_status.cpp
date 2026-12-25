@@ -25,11 +25,21 @@ void Combat::restoreGlassesSightIfNeeded(unsigned slot) {
   if (!c.native.ownerVisibility ||
       slot >= c.native.ownerVisibility->definitions.size())
     return;
-  const auto it = aux->glassesSavedSightRange.find(slot);
-  if (it == aux->glassesSavedSightRange.end())
-    return;
   bool hasGlasses = false;
-  if (slot < aux->actorArtifacts.size()) {
+  const bool alive = slot < c.world.creatures.size() &&
+                     c.world.creatures[slot].ai.active &&
+                     c.world.creatures[slot].ai.health > 0u;
+  if (alive && c.native.wizards) {
+    const auto ait = c.native.wizards->activeArtifacts.find(slot);
+    if (ait != c.native.wizards->activeArtifacts.end()) {
+      for (const auto &entry : ait->second) {
+        if (entry.first == 15u && entry.second > 0u) {
+          hasGlasses = true;
+          break;
+        }
+      }
+    }
+  } else if (alive && slot < aux->actorArtifacts.size()) {
     for (const auto &eff : aux->actorArtifacts[slot]) {
       if (eff.objectId == 15u && eff.remainingTicks > 0u) {
         hasGlasses = true;
@@ -37,6 +47,21 @@ void Combat::restoreGlassesSightIfNeeded(unsigned slot) {
       }
     }
   }
+  if (c.native.wizards) {
+    auto &gs = c.native.wizards->glassesSavedRange;
+    const auto git = gs.find(slot);
+    if (git != gs.end()) {
+      if (!hasGlasses) {
+        c.native.ownerVisibility->definitions[slot].range = git->second;
+        gs.erase(git);
+        aux->glassesSavedSightRange.erase(slot);
+      }
+      return;
+    }
+  }
+  const auto it = aux->glassesSavedSightRange.find(slot);
+  if (it == aux->glassesSavedSightRange.end())
+    return;
   if (!hasGlasses) {
     c.native.ownerVisibility->definitions[slot].range = it->second;
     aux->glassesSavedSightRange.erase(it);
@@ -48,9 +73,47 @@ void Combat::syncSlotArtifactsFromMaintenance(unsigned slot) {
   if (slot >= c.world.creatures.size() || slot >= c.maintenance.size())
     return;
   auto &effects = aux->actorArtifacts[slot];
+  const auto &a = c.world.creatures[slot];
+  const auto &mt = c.maintenance[slot];
+  if (c.native.wizards) {
+    // Authoritative persisted timed-artifact list in CMD1 v40: prune against
+    // maintenance timers (e.g. Disenchant) and mirror cleanly into aux.
+    auto &aa = c.native.wizards->activeArtifacts;
+    const auto ait = aa.find(slot);
+    effects.clear();
+    if (ait != aa.end()) {
+      auto &persisted = ait->second;
+      persisted.erase(
+          std::remove_if(persisted.begin(), persisted.end(),
+                         [&](const std::pair<unsigned, unsigned> &entry) {
+                           if (entry.second == 0u)
+                             return true;
+                           if (entry.first == 7u)
+                             return mt.status81d == 0u;
+                           if (entry.first == 8u)
+                             return a.specialVision == 0u;
+                           if (entry.first == 17u)
+                             return mt.status821 == 0u;
+                           if (entry.first == 21u)
+                             return mt.status8c5 == 0u;
+                           if (entry.first == 24u)
+                             return a.protection8c9 == 0u;
+                           if (entry.first == 26u)
+                             return mt.status778 == 0u;
+                           return false;
+                         }),
+          persisted.end());
+      if (persisted.empty()) {
+        aa.erase(ait);
+      } else {
+        for (const auto &entry : persisted)
+          effects.push_back(game::ActiveArtifactEffect{entry.first, entry.second});
+      }
+    }
+    restoreGlassesSightIfNeeded(slot);
+    return;
+  }
   if (!effects.empty()) {
-    const auto &a = c.world.creatures[slot];
-    const auto &mt = c.maintenance[slot];
     effects.erase(
         std::remove_if(effects.begin(), effects.end(),
                        [&](const game::ActiveArtifactEffect &eff) {

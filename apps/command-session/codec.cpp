@@ -310,6 +310,26 @@ struct Writer {
           value(own);
         }
       }
+      if(version>=40){
+        need(v.activeArtifacts.size()<=256,"native active artifacts slot limit");
+        word(std::uint32_t(v.activeArtifacts.size()));
+        for(const auto &kv:v.activeArtifacts){
+          word(kv.first);
+          need(kv.second.size()<=32,"native active artifacts per-slot limit");
+          word(std::uint32_t(kv.second.size()));
+          for(const auto &eff:kv.second){
+            word(eff.first);
+            word(eff.second);
+          }
+        }
+        need(v.glassesSavedRange.size()<=256,"native glasses saved range limit");
+        word(std::uint32_t(v.glassesSavedRange.size()));
+        for(const auto &kv:v.glassesSavedRange){
+          word(kv.first);
+          int baseRange=kv.second;
+          value(baseRange);
+        }
+      }
     }
     else if constexpr(std::is_same_v<T,NativeWizardEffect>){if(version<32)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr(std::is_same_v<T,NativeWizardPlan>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
@@ -476,6 +496,33 @@ struct Reader {
           int own=-1;
           value(own);
           v.subvertedOwners.emplace(slot,own);
+        }
+      }
+      v.activeArtifacts.clear();
+      v.glassesSavedRange.clear();
+      if(version>=40){
+        const auto aaCount=word();
+        need(aaCount<=256,"native active artifacts slot limit");
+        for(unsigned i=0;i<aaCount;++i){
+          const unsigned slot=word();
+          const auto eCount=word();
+          need(eCount<=32,"native active artifacts per-slot limit");
+          std::vector<std::pair<unsigned,unsigned>> list;
+          list.reserve(eCount);
+          for(unsigned j=0;j<eCount;++j){
+            const unsigned objId=word();
+            const unsigned rem=word();
+            list.emplace_back(objId,rem);
+          }
+          v.activeArtifacts.emplace(slot,std::move(list));
+        }
+        const auto gsCount=word();
+        need(gsCount<=256,"native glasses saved range limit");
+        for(unsigned i=0;i<gsCount;++i){
+          const unsigned slot=word();
+          int baseRange=0;
+          value(baseRange);
+          v.glassesSavedRange.emplace(slot,baseRange);
         }
       }
     }
@@ -760,6 +807,10 @@ game::Bytes encode(const Continuation &input, unsigned version){
                   [](const auto &ctrl){return ctrl.lastCastTick.has_value();});
   const bool hasV39State=
       input.native.wizards && !input.native.wizards->subvertedOwners.empty();
+  const bool hasV40State=
+      input.native.wizards && (!input.native.wizards->activeArtifacts.empty() ||
+                               !input.native.wizards->glassesSavedRange.empty());
+  if(!version && hasV40State)version=40;
   if(!version && hasV39State)version=39;
   if(!version && hasV38State)version=38;
   if(!version && hasV37State)version=37;
@@ -782,7 +833,8 @@ game::Bytes encode(const Continuation &input, unsigned version){
   if(!version && driver)version=19;
   if(!version && extended)version=18;
   if(!version)version=input.native.ownerSources || (input.native.ownerPlanner && !input.native.ownerPlanner->members.empty())?17:16;
-  validate(input);need(version>=1&&version<=39,"unsupported native command write version");
+  validate(input);need(version>=1&&version<=40,"unsupported native command write version");
+  if(version<40)need(!hasV40State,"legacy command write loses v40 glasses vision state");
   if(version<39)need(!hasV39State,"legacy command write loses v39 subverted owner attribution");
   if(version<38)need(!hasV38State,"legacy command write loses v38 per-tick spell burst guard state");
   if(version<37)need(!hasV37State,"legacy command write loses v37 spell blast/mist/fire caches");
@@ -835,7 +887,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
 }
 Continuation decode(const game::Bytes &bytes){
   need(bytes.size()>=8&&bytes.size()<=16*1024*1024&&game::Bytes(bytes.begin(),bytes.begin()+4)==game::Bytes{'C','M','D','1'},"unknown native command continuation");
-  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=39,"unsupported native command continuation version");Continuation c;r.version=version;
+  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=40,"unsupported native command continuation version");Continuation c;r.version=version;
   if(version==1)std::apply([&](auto &...x){(r.value(x),...);},fieldsV1(c));
   else if(version==2)std::apply([&](auto &...x){(r.value(x),...);},fieldsV2(c));
   else if(version==3)std::apply([&](auto &...x){(r.value(x),...);},fieldsV3(c));

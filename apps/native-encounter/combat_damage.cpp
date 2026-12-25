@@ -156,10 +156,13 @@ void Combat::remove(m::AutonomousCreature &a) {
       a.flag104 = 0u;
     }
   }
-  if (c.native.wizards)
+  if (c.native.wizards) {
     c.native.wizards->subvertedOwners.erase(a.ai.slot);
+    c.native.wizards->activeArtifacts.erase(a.ai.slot);
+  }
   if (aux)
     aux->subvertedOwnerBySlot.erase(a.ai.slot);
+  restoreGlassesSightIfNeeded(a.ai.slot);
   // Native fixed-pool lifetime policy retains the identity and dead
   // descriptor. Repair peer target references using exact Chaos.exe 0x0051f8a0
   // rules (clears target=-1 while preserving mid-cast actions 8/9).

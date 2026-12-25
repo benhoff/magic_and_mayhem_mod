@@ -434,6 +434,11 @@ struct NativeWizardState {
   // attribution owner per creature slot, persisted in CMD1 v39 for cold-reload &
   // multiplayer lockstep determinism.
   std::map<unsigned, int> subvertedOwners;
+  // v40: Active timed artifact effects per slot ({objectId, remainingTicks}) and
+  // Glasses of Vision base sight range per slot, persisted in CMD1 v40 so timed
+  // artifacts survive cold reloads without aliasing spell buff timers.
+  std::map<unsigned, std::vector<std::pair<unsigned, unsigned>>> activeArtifacts;
+  std::map<unsigned, int> glassesSavedRange;
 };
 // Derive controller.learned from controller.spellbook + ingredientRecipes.
 void recomputeWizardSpellbook(NativeWizardController &controller,

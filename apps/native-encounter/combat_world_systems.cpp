@@ -550,10 +550,29 @@ void Combat::advanceWorldObjects() {
 
 void Combat::advancePreCreatureSystems() {
   ensureArtifactSlots();
+  if (c.native.wizards) {
+    auto &aa = c.native.wizards->activeArtifacts;
+    for (auto it = aa.begin(); it != aa.end();) {
+      for (auto &entry : it->second) {
+        if (entry.second > 0u)
+          --entry.second;
+      }
+      it->second.erase(
+          std::remove_if(it->second.begin(), it->second.end(),
+                         [](const std::pair<unsigned, unsigned> &e) { return e.second == 0u; }),
+          it->second.end());
+      if (it->second.empty())
+        it = aa.erase(it);
+      else
+        ++it;
+    }
+  }
   for (unsigned slot = 0; slot < aux->actorArtifacts.size(); ++slot) {
-    auto &effects = aux->actorArtifacts[slot];
-    if (!effects.empty())
-      game::tickActiveArtifactEffects(effects, 1u);
+    if (!c.native.wizards) {
+      auto &effects = aux->actorArtifacts[slot];
+      if (!effects.empty())
+        game::tickActiveArtifactEffects(effects, 1u);
+    }
     syncSlotArtifactsFromMaintenance(slot);
   }
 }

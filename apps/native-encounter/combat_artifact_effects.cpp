@@ -106,13 +106,26 @@ void Combat::applyTimedArtifactBuff(m::AutonomousCreature &a,
     mt.status77c = 0u;
     break;
   case game::Pe32ObjectDispatchKind::glassesOfVision:
-    // Do NOT touch mt.status819 (used for Levitate); expand live sight radius cleanly.
+    // Do NOT touch mt.status819 (used for Levitate); expand live sight radius cleanly
+    // and persist savedBaseRange in c.native.wizards->glassesSavedRange.
     if (c.native.ownerVisibility && a.ai.slot < c.native.ownerVisibility->definitions.size() &&
         artSpec.viewRangeBonus > 0) {
       auto &def = c.native.ownerVisibility->definitions[a.ai.slot];
-      if (aux->glassesSavedSightRange.find(a.ai.slot) == aux->glassesSavedSightRange.end())
-        aux->glassesSavedSightRange[a.ai.slot] = def.range;
-      def.range = std::min(128, aux->glassesSavedSightRange[a.ai.slot] + artSpec.viewRangeBonus);
+      int baseRange = def.range;
+      if (c.native.wizards) {
+        auto &gs = c.native.wizards->glassesSavedRange;
+        auto it = gs.find(a.ai.slot);
+        if (it != gs.end())
+          baseRange = it->second;
+        else
+          gs.emplace(a.ai.slot, baseRange);
+      } else {
+        if (aux->glassesSavedSightRange.find(a.ai.slot) == aux->glassesSavedSightRange.end())
+          aux->glassesSavedSightRange[a.ai.slot] = baseRange;
+        baseRange = aux->glassesSavedSightRange[a.ai.slot];
+      }
+      aux->glassesSavedSightRange[a.ai.slot] = baseRange;
+      def.range = std::min(128, baseRange + artSpec.viewRangeBonus);
     }
     break;
   default:
@@ -460,6 +473,7 @@ Combat::ArtifactUseOutcome Combat::executeArtifactEffect(m::AutonomousCreature &
                                                          unsigned objSpellGrant,
                                                          bool fromInventory) {
   ensureArtifactSlots();
+  syncSlotArtifactsFromMaintenance(a.ai.slot);
   const auto act = game::activateArtifact(artSpec, a.ai.type == 0, aux->actorArtifacts[a.ai.slot]);
   if (act.playedErrorBuzzer) {
     count(5);
@@ -467,6 +481,19 @@ Combat::ArtifactUseOutcome Combat::executeArtifactEffect(m::AutonomousCreature &
   }
   if (!act.applied)
     return ArtifactUseOutcome::notTriggered;
+  if (act.timedEffect && c.native.wizards) {
+    auto &persisted = c.native.wizards->activeArtifacts[a.ai.slot];
+    bool updated = false;
+    for (auto &entry : persisted) {
+      if (entry.first == act.timedEffect->objectId) {
+        entry.second = std::max(entry.second, act.timedEffect->remainingTicks);
+        updated = true;
+        break;
+      }
+    }
+    if (!updated)
+      persisted.emplace_back(act.timedEffect->objectId, act.timedEffect->remainingTicks);
+  }
   switch (artSpec.dispatchKind) {
   case game::Pe32ObjectDispatchKind::food: {
     const unsigned healAmt =

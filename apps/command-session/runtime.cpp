@@ -277,6 +277,7 @@ LiveSession::LiveSession(std::shared_ptr<const Runtime> runtime, std::uint32_t s
   need(bool(runtime), "live session runtime is missing");
   runtime_ = std::move(runtime);
   state_ = std::make_unique<Continuation>(runtime_->initial_);
+  state_->auxSessionId = nextContinuationAuxSessionId();
   const auto n = state_->world.creatures.size();
   shell_ = game::World(std::uint32_t(n)).state();
   shell_.campaign = runtime_->profile_;
@@ -320,10 +321,13 @@ std::vector<game::CreatureRuleEvent> LiveSession::step(game::TickInput input) {
   return events;
 }
 void LiveSession::command(const game::CreatureIntent &intent) {
-  need(unsigned(intent.kind) <= unsigned(game::CreatureOrderKind::cast),
+  need(unsigned(intent.kind) <= unsigned(game::CreatureOrderKind::useItem),
        "unknown creature command");
-  need((intent.kind == game::CreatureOrderKind::cast) == (intent.spell != 0),
-       "spell requires a cast command");
+  if (intent.kind == game::CreatureOrderKind::cast) {
+    need(intent.spell != 0, "spell requires a cast command");
+  } else if (intent.kind != game::CreatureOrderKind::useItem) {
+    need(intent.spell == 0, "spell requires a cast command");
+  }
   if (intent.kind == game::CreatureOrderKind::attack ||
       intent.kind == game::CreatureOrderKind::follow)
     need(intent.target.has_value(), "creature command requires a target");
