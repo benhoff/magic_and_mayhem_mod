@@ -222,11 +222,12 @@ std::int32_t rawObjectSoundId(std::uint32_t objectId, ObjectSoundAction action) 
             return 1025; // Mana sprite
         return 1022;     // Pick up
     }
-    // ObjectSoundAction::activate (aligned with CFG/Encrypted/objects.cfg & difficulty_artifacts.cpp)
-    if (objectId == 3u)
-        return 1028; // Ale -> Drink
-    if (objectId <= 6u)
-        return 1027; // Apple, Bread, Cheese, Roast Meat, Berries, Banquet Feast -> Eat food
+    // ObjectSoundAction::activate (aligned with CFG/Encrypted/objects.cfg, CFG/battletooltip.cfg,
+    // and game/simulation/difficulty_artifacts.cpp: 0=Meat, 1=Bread, 2=Fruit, 3=Fish, 4=Wine, 6=Pie)
+    if (objectId == 4u)
+        return 1028; // Wine -> Drink
+    if (objectId <= 6u && objectId != 5u)
+        return 1027; // Meat, Bread, Fruit, Fish, Pie -> Eat food
     switch (objectId) {
     case 7u:  return 747;  // Gauntlet of Might
     case 8u:  return 712;  // Cloak of Invisibility
@@ -235,15 +236,23 @@ std::int32_t rawObjectSoundId(std::uint32_t objectId, ObjectSoundAction action) 
     case 11u: return 745;  // Campaniform Bell
     case 12u: return 726;  // Dragon's Teeth
     case 13u: return 746;  // Drum of Convocation
+    case 14u: return 1011; // Skull of Baaal (error buzzer)
     case 15u: return 749;  // Glasses of Vision (Particle group)
+    case 16u: return 1046; // Hand of Glory (unlock)
+    case 17u: return 714;  // Hex Pendant (magic immunity ward)
     case 18u: return 732;  // Holy Water
     case 19u: return 1025; // Mana Sprite
+    case 20u: return 1011; // Golden Wishbone (error buzzer)
     case 21u: return 714;  // Amulet of Protection
     case 22u: return 705;  // Talisman of Spite
     case 24u: return 721;  // Salamander's Skin
     case 26u: return 718;  // Seven League Boots
     case 27u: return 744;  // Syrinx Pipes
     case 50u: return 1046; // Treasure Chest open
+    case 51u: return 1046; // Door Key unlock
+    case 52u: return 1046; // Chest Key unlock
+    case 58u: return 726;  // Summon Champion of Chaos statue
+    case 60u: return 704;  // Tangle Seed (Tanglevine)
     case 120u:
     case 121u:
     case 122u:
@@ -253,7 +262,7 @@ std::int32_t rawObjectSoundId(std::uint32_t objectId, ObjectSoundAction action) 
     }
     if (objectId >= 28u && objectId <= 49u)
         return 726; // Summoning Statues
-    if (objectId >= 53u && objectId <= 61u)
+    if (objectId >= 53u && objectId <= 56u)
         return 808; // Spell Scrolls (Page turn group 830..833)
     if (objectId >= 62u && objectId <= 119u)
         return 701; // Effigies & magic items

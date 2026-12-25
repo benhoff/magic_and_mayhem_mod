@@ -501,8 +501,8 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
         const bool eaterIsEnemyWiz = (eater->speciesId == 0u && eater->owner != 0);
         const auto eatSid = player_->catalog().speciesSoundId(
             eater->speciesId, mnm::audio::SpeciesSoundAction::eat, eaterIsEnemyWiz);
-        // Preserve Ale -> Drink (1028) when eaten by creatures without a dedicated eat/drink voice.
-        const bool preserveDrink = (prev.objectType == 3u && eatSid == 1027);
+        // Preserve Wine (object 4) -> Drink (1028) when consumed by creatures without a dedicated eat/drink voice.
+        const bool preserveDrink = (prev.objectType == 4u && eatSid == 1027);
         if (eatSid.has_value() && !preserveDrink) {
           playSpeciesAt(eater->speciesId, mnm::audio::SpeciesSoundAction::eat,
                         makeEmitter(prev.emitter, -450), eaterIsEnemyWiz);

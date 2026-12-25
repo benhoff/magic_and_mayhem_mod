@@ -1,4 +1,8 @@
 #include "pure_native_battle_internal.hpp"
+#pragma push_macro("slots")
+#undef slots
+#include "../../game/simulation/difficulty_artifacts.hpp"
+#pragma pop_macro("slots")
 #include <QApplication>
 #include <QComboBox>
 #include <QFileDialog>
@@ -1229,6 +1233,79 @@ void PureNativeBattleWindow::refreshHudOnly(bool applyWidgetsNow) {
       snap.hoveredUnit->portrait = hudAssets_.creaturePortrait(snap.hoveredUnit->type, ownerIdx);
     }
     for (auto &sp : snap.wizard.spells) {
+      if (sp.isItem) {
+        if (sp.icon.isNull())
+          sp.icon = hudAssets_.icon(sp.objectId + 0x86u);
+        if (sp.description.isEmpty()) {
+          static const auto kArtifactCatalog = game::canonicalInstalledArtifactCatalog();
+          if (const auto *art = kArtifactCatalog.find(sp.objectId)) {
+            switch (art->dispatchKind) {
+            case game::Pe32ObjectDispatchKind::food:
+              sp.description = art->healthRestore > 0
+                                   ? QStringLiteral("Click to eat (+%1 HP)").arg(art->healthRestore)
+                                   : QStringLiteral("Click to eat and restore health");
+              break;
+            case game::Pe32ObjectDispatchKind::gauntletOfMight:
+              sp.description = QStringLiteral("4× melee damage and 1/4 incoming damage");
+              break;
+            case game::Pe32ObjectDispatchKind::cloakOfInvisibility:
+              sp.description = QStringLiteral("Grants temporary invisibility");
+              break;
+            case game::Pe32ObjectDispatchKind::shiftingSands:
+              sp.description = QStringLiteral("Randomly teleports nearby enemies");
+              break;
+            case game::Pe32ObjectDispatchKind::thorsHammer:
+              sp.description = QStringLiteral("Unleashes lightning against nearby foes");
+              break;
+            case game::Pe32ObjectDispatchKind::campaniformBell:
+              sp.description = QStringLiteral("Stuns nearby enemy creatures");
+              break;
+            case game::Pe32ObjectDispatchKind::dragonsTeeth:
+              sp.description = QStringLiteral("Summons an allied Skeleton");
+              break;
+            case game::Pe32ObjectDispatchKind::drumOfConvocation:
+              sp.description = QStringLiteral("Recalls all living friendly creatures to you");
+              break;
+            case game::Pe32ObjectDispatchKind::glassesOfVision:
+              sp.description = QStringLiteral("Temporarily expands wizard sight range");
+              break;
+            case game::Pe32ObjectDispatchKind::hexPendant:
+              sp.description = QStringLiteral("Grants temporary magic immunity");
+              break;
+            case game::Pe32ObjectDispatchKind::holyWater:
+              sp.description = QStringLiteral("Radiant burst cleansing nearby Undead");
+              break;
+            case game::Pe32ObjectDispatchKind::amuletOfProtection:
+              sp.description = QStringLiteral("Grants temporary damage invulnerability");
+              break;
+            case game::Pe32ObjectDispatchKind::talismanOfSpite:
+              sp.description = QStringLiteral("Launches Fireballs at nearby enemies");
+              break;
+            case game::Pe32ObjectDispatchKind::salamanderSkin:
+              sp.description = QStringLiteral("Grants temporary fire immunity");
+              break;
+            case game::Pe32ObjectDispatchKind::sevenLeagueBoots:
+              sp.description = QStringLiteral("Grants temporary movement Haste");
+              break;
+            case game::Pe32ObjectDispatchKind::syrinxPipes:
+              sp.description = QStringLiteral("Charms nearby enemy creatures");
+              break;
+            case game::Pe32ObjectDispatchKind::tangleSeed:
+              sp.description = QStringLiteral("Plants a Tangle Vine trap");
+              break;
+            case game::Pe32ObjectDispatchKind::summoningStatue:
+              sp.description = QStringLiteral("Click to summon the statue's creature");
+              break;
+            case game::Pe32ObjectDispatchKind::keyUnlock:
+              sp.description = QStringLiteral("Unlocks a nearby chest or locked gate");
+              break;
+            default:
+              break;
+            }
+          }
+        }
+        continue;
+      }
       if (sp.icon.isNull())
         sp.icon = hudAssets_.icon(sp.spellId + 2u);
       const QString summary = hudAssets_.spellSummary(sp.spellId);

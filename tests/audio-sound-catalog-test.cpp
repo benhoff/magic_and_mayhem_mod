@@ -558,16 +558,25 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
         require(aId.has_value() && cat.resolveWavePath(*aId, 0).has_value(),
                 "Missing activate WAV for object " + std::to_string(objId));
     }
-    require(cat.objectSoundId(0u, mnm::audio::ObjectSoundAction::activate) == 1027, "Apple -> Eat food 1027");
-    require(cat.objectSoundId(3u, mnm::audio::ObjectSoundAction::activate) == 1028, "Ale -> Drink 1028");
+    require(cat.objectSoundId(0u, mnm::audio::ObjectSoundAction::activate) == 1027, "Meat -> Eat food 1027");
+    require(cat.objectSoundId(3u, mnm::audio::ObjectSoundAction::activate) == 1027, "Fish -> Eat food 1027");
+    require(cat.objectSoundId(4u, mnm::audio::ObjectSoundAction::activate) == 1028, "Wine -> Drink 1028");
     require(cat.objectSoundId(7u, mnm::audio::ObjectSoundAction::activate) == 747, "Gauntlet of Might 747");
     require(cat.objectSoundId(10u, mnm::audio::ObjectSoundAction::activate) == 903, "Thor's Hammer Thunder 903");
     require(cat.objectSoundId(11u, mnm::audio::ObjectSoundAction::activate) == 745, "Campaniform Bell 745");
     require(cat.objectSoundId(13u, mnm::audio::ObjectSoundAction::activate) == 746, "Drum of Convocation 746");
+    require(cat.objectSoundId(14u, mnm::audio::ObjectSoundAction::activate) == 1011, "Skull of Baaal buzzer 1011");
+    require(cat.objectSoundId(16u, mnm::audio::ObjectSoundAction::activate) == 1046, "Hand of Glory unlock 1046");
+    require(cat.objectSoundId(17u, mnm::audio::ObjectSoundAction::activate) == 714, "Hex Pendant ward 714");
     require(cat.objectSoundId(19u, mnm::audio::ObjectSoundAction::pickup) == 1025, "Mana Sprite pickup 1025");
+    require(cat.objectSoundId(20u, mnm::audio::ObjectSoundAction::activate) == 1011, "Golden Wishbone buzzer 1011");
     require(cat.objectSoundId(27u, mnm::audio::ObjectSoundAction::activate) == 744, "Syrinx Pipes 744");
     require(cat.objectSoundId(50u, mnm::audio::ObjectSoundAction::activate) == 1046, "Treasure Chest open 1046");
+    require(cat.objectSoundId(51u, mnm::audio::ObjectSoundAction::activate) == 1046, "Door Key unlock 1046");
+    require(cat.objectSoundId(52u, mnm::audio::ObjectSoundAction::activate) == 1046, "Chest Key unlock 1046");
     require(cat.objectSoundId(53u, mnm::audio::ObjectSoundAction::activate) == 808, "Spell Scroll page turn 808");
+    require(cat.objectSoundId(58u, mnm::audio::ObjectSoundAction::activate) == 726, "Summon Champion of Chaos 726");
+    require(cat.objectSoundId(60u, mnm::audio::ObjectSoundAction::activate) == 704, "Tangle Seed Tanglevine 704");
     require(cat.objectSoundId(120u, mnm::audio::ObjectSoundAction::activate) == 745, "The Grail fanfare 745");
     require(cat.objectSoundId(121u, mnm::audio::ObjectSoundAction::activate) == 745, "Golden Fleece fanfare 745");
     require(cat.objectSoundId(122u, mnm::audio::ObjectSoundAction::activate) == 745, "Emerald Tablet fanfare 745");

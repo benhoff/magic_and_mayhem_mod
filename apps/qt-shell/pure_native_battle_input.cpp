@@ -87,7 +87,14 @@ void PureNativeBattleWindow::choose(unsigned spell) {
       }
     }
     const std::uint32_t cmdTick = session_->tick();
-    if (session_->activateInventoryArtifact(wizard, invIndex)) {
+    const auto beforeActSnap = lastAudioSnapshot_;
+    const bool activated = session_->activateInventoryArtifact(wizard, invIndex);
+    const auto vis = session_->minimapVisibility();
+    const auto prof = session_->encounterProfile();
+    lastAudioSnapshot_ = mnm::shell::captureBattleAudioSnapshot(
+        session_->committed(), session_->battle(), &vis,
+        prof ? &prof->native.terrain : nullptr, prof ? prof->waterLevel : 0u);
+    if (activated) {
       if (replay_.isRecording()) {
         mnm::shell::BattleReplayCommand cmd;
         cmd.kind = mnm::shell::BattleReplayCommandKind::activateArtifact;
@@ -96,16 +103,24 @@ void PureNativeBattleWindow::choose(unsigned spell) {
         replay_.recordCommand(cmdTick, cmd);
       }
       if (audio_) {
-        if (isFood)
-          audio_->play(mnm::shell::BattleAudioCue::spellClick, -700);
-        else
-          audio_->playObject(objectId, mnm::audio::ObjectSoundAction::activate, -450, 60u);
+        const auto playedBefore = audio_->playedCount();
+        audio_->observeTransition(beforeActSnap, lastAudioSnapshot_);
+        if (audio_->playedCount() == playedBefore) {
+          if (isFood)
+            audio_->play(mnm::shell::BattleAudioCue::spellClick, -700);
+          else
+            audio_->playObject(objectId, mnm::audio::ObjectSoundAction::activate, -450, 60u);
+        }
       }
       feedback_ = isFood ? QStringLiteral("Eating %1...").arg(itemName)
                          : QStringLiteral("Activated %1").arg(itemName);
     } else {
-      if (audio_)
-        audio_->playPe32SoundId(1011, -450, 60u);
+      if (audio_) {
+        const auto playedBefore = audio_->playedCount();
+        audio_->observeTransition(beforeActSnap, lastAudioSnapshot_);
+        if (audio_->playedCount() == playedBefore)
+          audio_->playPe32SoundId(1011, -450, 60u);
+      }
       feedback_ = QStringLiteral("Cannot activate %1 right now").arg(itemName);
     }
     refreshHudOnly();
@@ -136,19 +151,43 @@ void PureNativeBattleWindow::choose(unsigned spell) {
   recordMissionTutorialAction("SPELL_SELECTED", static_cast<std::int32_t>(spell));
   if (router_)
     router_->syncCursor();
-  if (audio_)
-    audio_->playSystem(mnm::audio::SystemSoundCue::spellClick, -500);
   if (command_session::isSummonSpell(spell)) {
     feedback_ = QStringLiteral("Summon %1 • Right-click ground to place (Left-click or Esc to cancel)")
                     .arg(QString::fromLatin1(encounter::creatureName(spell)));
   } else {
     const QString sname = QString::fromLatin1(spellName(spell));
-    if (command_session::spellTargetsGround(spell)) {
+    if (spell == 52u) {
+      feedback_ = QStringLiteral(
+          "Raise Dead • Right-click a corpse or ground to raise Undead (Left-click or Esc to cancel)");
+    } else if (spell == 55u) {
+      feedback_ = QStringLiteral(
+          "Teleport • Right-click destination ground to blink your wizard (Left-click or Esc to cancel)");
+    } else if (spell == 38u) {
+      feedback_ = QStringLiteral(
+          "Bury • Right-click ground to bury nearby foes (Left-click or Esc to cancel)");
+    } else if (spell == 43u) {
+      feedback_ = QStringLiteral(
+          "Disenchant • Right-click a unit or area to dispel magic (Left-click or Esc to cancel)");
+    } else if (spell == 60u) {
+      feedback_ = QStringLiteral(
+          "Unsummon • Right-click a summoned creature to banish (Left-click or Esc to cancel)");
+    } else if (spell == 79u || spell == 90u) {
+      feedback_ = QStringLiteral(
+                      "%1 • Right-click a friendly creature to detonate (Left-click or Esc to cancel)")
+                      .arg(sname);
+    } else if (spell == 86u) {
+      feedback_ = QStringLiteral(
+          "Illusion • Right-click a creature to conjure a phantom copy (Left-click or Esc to cancel)");
+    } else if (spell == 62u || spell == 71u || spell == 73u || spell == 89u) {
+      feedback_ = QStringLiteral(
+                      "%1 • Right-click an enemy or ground to fire (Left-click or Esc to cancel)")
+                      .arg(sname);
+    } else if (command_session::spellTargetsGround(spell)) {
       feedback_ = QStringLiteral("%1 • Right-click ground target (Left-click or Esc to cancel)")
                       .arg(sname);
-    } else if (spell == 41) {
+    } else if (spell == 41u) {
       feedback_ = QStringLiteral("Cure • Right-click an injured ally (Left-click or Esc to cancel)");
-    } else if (spell == 42) {
+    } else if (spell == 42u) {
       feedback_ =
           QStringLiteral("Blood Lust • Right-click a friendly creature (Left-click or Esc to cancel)");
     } else {
