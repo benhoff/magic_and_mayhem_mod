@@ -711,304 +711,327 @@ void updateNativeOwnerSources(Continuation &c,
   }
 }
 
-void updateNativeOwnerBrain(Continuation &c,
-                            const NativeCreatureProfile &profile,
-                            model::OwnedCreatureCommands &commands,
-                            const NativeOwnerTaskVerifier &verifier,
-                            const NativeWizardSourceServices *wizard) {
+namespace {
+
+std::uint32_t wizardPhaseSlotFor(const Continuation &c, unsigned actor) {
+  if (actor < c.native.pe32PhaseSlots.size() &&
+      c.native.pe32PhaseSlots[actor] != UINT32_MAX) {
+    return c.native.pe32PhaseSlots[actor];
+  }
+  return actor;
+}
+
+void enqueueLateDeployedWizardRoots(Continuation &c, bool pe32RoundRobinWizards) {
   auto &s = *c.native.ownerSources;
   auto &storage = s.storage;
-  const NativeStrategicSourceServices *strategic =
-      (wizard && wizard->strategic) ? &*wizard->strategic : nullptr;
-  s.lastDecisions.clear();
-  s.lastExecutions.clear();
-  maintainOwnerBrainSources(c, strategic);
-  auto wizardPhaseSlot = [&](unsigned actor) -> std::uint32_t {
-    if (actor < c.native.pe32PhaseSlots.size() &&
-        c.native.pe32PhaseSlots[actor] != UINT32_MAX) {
-      return c.native.pe32PhaseSlots[actor];
-    }
-    return actor;
-  };
-  const bool pe32RoundRobinWizards =
-      wizard && c.native.wizards && c.native.wizards->economy.originalRules &&
-      c.native.wizards->controllers.size() > 1u;
   // Exact Chaos.exe Brain 1 (WizardSpellBrain) readiness: when EVT deploys a
   // rival AI wizard on tick 1 after pendingRoots was already seeded with
   // wandering/ordinary roots, enqueue the new wizard root at pendingRoots.back()
   // in ascending pe32PhaseSlot order (lowest slot at .back() = popped first).
-  if (pe32RoundRobinWizards && !storage.pendingRoots.empty()) {
-    bool addedWizardRoot = false;
-    for (const auto &ctrl : c.native.wizards->controllers) {
-      if (ctrl.actor >= c.world.creatures.size())
+  if (!pe32RoundRobinWizards || storage.pendingRoots.empty())
+    return;
+  bool addedWizardRoot = false;
+  for (const auto &ctrl : c.native.wizards->controllers) {
+    if (ctrl.actor >= c.world.creatures.size())
+      continue;
+    const auto &a = c.world.creatures[ctrl.actor];
+    if (!a.ai.active || a.ai.health == 0 || a.ai.owner < 0 || a.ai.owner >= 8 ||
+        c.world.human.at(unsigned(a.ai.owner)))
+      continue;
+    if (const auto node = storage.sources.roots.at(ctrl.actor)[0];
+        node && !storage.sources.graph[*node].parent) {
+      if (s.driver->current && *s.driver->current == *node)
         continue;
-      const auto &a = c.world.creatures[ctrl.actor];
-      if (!a.ai.active || a.ai.health == 0 || a.ai.owner < 0 || a.ai.owner >= 8 ||
-          c.world.human.at(unsigned(a.ai.owner)))
-        continue;
-      if (const auto node = storage.sources.roots.at(ctrl.actor)[0];
-          node && !storage.sources.graph[*node].parent) {
-        if (s.driver->current && *s.driver->current == *node)
-          continue;
-        auto &pr = storage.pendingRoots;
-        if (std::find(pr.begin(), pr.end(), *node) == pr.end()) {
-          pr.push_back(*node);
-          addedWizardRoot = true;
-        }
-      }
-    }
-    if (addedWizardRoot) {
-      if (s.driver->phase && s.driver->current &&
-          !wizardSourceActor(c, *s.driver->current).has_value()) {
-        const unsigned prevCur = *s.driver->current;
-        auto &pr = storage.pendingRoots;
-        if (std::find(pr.begin(), pr.end(), prevCur) == pr.end())
-          pr.insert(pr.begin(), prevCur);
-        s.driver->phase = 0;
-        s.driver->current.reset();
-      }
       auto &pr = storage.pendingRoots;
-      auto split = pr.end();
-      while (split != pr.begin() && wizardSourceActor(c, *(split - 1)).has_value())
-        --split;
-      std::sort(split, pr.end(), [&](unsigned lhs, unsigned rhs) {
-        const unsigned la = wizardSourceActor(c, lhs).value_or(UINT32_MAX);
-        const unsigned ra = wizardSourceActor(c, rhs).value_or(UINT32_MAX);
-        const std::uint32_t lp = wizardPhaseSlot(la);
-        const std::uint32_t rp = wizardPhaseSlot(ra);
-        return (lp != rp) ? (lp > rp) : (la > ra);
-      });
+      if (std::find(pr.begin(), pr.end(), *node) == pr.end()) {
+        pr.push_back(*node);
+        addedWizardRoot = true;
+      }
     }
   }
-  bool aiWizardPlannedThisTick = false;
-  auto visit = [&](unsigned i, NativeOwnerTaskVisit &request) {
-    auto &row = s.planners.at(i);
-    auto base = std::move(*c.native.ownerPlanner);
-    *c.native.ownerPlanner = std::move(*row.planner);
-    auto &p = *c.native.ownerPlanner;
-    p.random = storage.sources.random;
-    p.nextSerial = s.nextSerial;
-    updateNativeOwnerGroupPlanner(c, profile, commands, nullptr, true,
-                                  &request);
-    storage.sources.random = p.random;
-    s.nextSerial = p.nextSerial;
-    *row.planner = std::move(p);
-    *c.native.ownerPlanner = std::move(base);
-  };
-  model::OwnerBrainDriverServices lower;
-  lower.sources = [&] {
-    if (!wizard)
-      return storage.manager.nodes;
-    std::vector<unsigned> roots;
-    for (auto node : storage.manager.nodes)
-      if (!storage.sources.graph[node].parent && !wizardSourceActor(c, node))
-        roots.push_back(node);
-    const auto &controllers = c.native.wizards->controllers;
-    if (pe32RoundRobinWizards) {
-      struct WizRoot {
-        std::uint32_t phase;
-        unsigned actor;
-        unsigned node;
-      };
-      std::vector<WizRoot> wizRoots;
-      wizRoots.reserve(controllers.size());
-      for (const auto &ctrl : controllers) {
-        if (const auto node = storage.sources.roots.at(ctrl.actor)[0];
-            node && !storage.sources.graph[*node].parent) {
-          wizRoots.push_back({wizardPhaseSlot(ctrl.actor), ctrl.actor, *node});
-        }
-      }
-      // Sort descending so lowest pe32PhaseSlot (sp 24) sits at .back() and pops first.
-      std::sort(wizRoots.begin(), wizRoots.end(),
-                [](const WizRoot &a, const WizRoot &b) {
-                  return (a.phase != b.phase) ? (a.phase > b.phase)
-                                              : (a.actor > b.actor);
-                });
-      for (const auto &wr : wizRoots)
-        roots.push_back(wr.node);
-    } else {
-      for (auto at = controllers.rbegin(); at != controllers.rend(); ++at)
-        if (const auto node = storage.sources.roots.at(at->actor)[0];
-            node && !storage.sources.graph[*node].parent)
-          roots.push_back(*node);
-    }
-    return roots;
-  };
-  lower.cleanup = [&] {
-    if (wizard)
-      wizard->cleanup();
-    if (strategic && strategic->cleanup) {
-      std::vector<unsigned> completedSerials;
-      std::vector<unsigned> urgentRoots;
-      strategic->cleanup(completedSerials, urgentRoots);
-      for (unsigned serial : completedSerials) {
-        for (auto &row : s.planners) {
-          if (row.planner && row.planner->activeSerial == serial &&
-              row.planner->grouped && row.planner->grouped->scheduler) {
-            row.planner->grouped->scheduler->executionComplete = true;
-            break;
-          }
-        }
-      }
-      // If pendingRoots is empty at cleanup time, seed the full root sweep BEFORE
-      // hoisting urgent ordinary roots; otherwise inserting an urgent root into an
-      // empty queue prevents advanceOwnerBrainDriver from calling lower.sources(),
-      // permanently starving all wizard brain1 roots and non-urgent squads!
-      if (!urgentRoots.empty() && storage.pendingRoots.empty())
-        storage.pendingRoots = lower.sources();
-      for (unsigned root : urgentRoots) {
-        if (std::find(storage.manager.nodes.begin(), storage.manager.nodes.end(),
-                      root) != storage.manager.nodes.end() &&
-            !storage.sources.graph.at(root).parent) {
-          auto &pr = storage.pendingRoots;
-          pr.erase(std::remove(pr.begin(), pr.end(), root), pr.end());
-          // Keep wizard roots at the back (highest pop priority) so urgent
-          // ordinary squads never starve wizard brain1 spell planning.
-          auto insertPos = pr.end();
-          while (insertPos != pr.begin() &&
-                 wizardSourceActor(c, *(insertPos - 1)).has_value())
-            --insertPos;
-          pr.insert(insertPos, root);
-        }
+  if (!addedWizardRoot)
+    return;
+  if (s.driver->phase && s.driver->current &&
+      !wizardSourceActor(c, *s.driver->current).has_value()) {
+    const unsigned prevCur = *s.driver->current;
+    auto &pr = storage.pendingRoots;
+    if (std::find(pr.begin(), pr.end(), prevCur) == pr.end())
+      pr.insert(pr.begin(), prevCur);
+    s.driver->phase = 0;
+    s.driver->current.reset();
+  }
+  auto &pr = storage.pendingRoots;
+  auto split = pr.end();
+  while (split != pr.begin() && wizardSourceActor(c, *(split - 1)).has_value())
+    --split;
+  std::sort(split, pr.end(), [&](unsigned lhs, unsigned rhs) {
+    const unsigned la = wizardSourceActor(c, lhs).value_or(UINT32_MAX);
+    const unsigned ra = wizardSourceActor(c, rhs).value_or(UINT32_MAX);
+    const std::uint32_t lp = wizardPhaseSlotFor(c, la);
+    const std::uint32_t rp = wizardPhaseSlotFor(c, ra);
+    return (lp != rp) ? (lp > rp) : (la > ra);
+  });
+}
+
+void visitOwnerGroupPlanner(Continuation &c, const NativeCreatureProfile &profile,
+                            model::OwnedCreatureCommands &commands, unsigned plannerIdx,
+                            NativeOwnerTaskVisit &request) {
+  auto &s = *c.native.ownerSources;
+  auto &storage = s.storage;
+  auto &row = s.planners.at(plannerIdx);
+  auto base = std::move(*c.native.ownerPlanner);
+  *c.native.ownerPlanner = std::move(*row.planner);
+  auto &p = *c.native.ownerPlanner;
+  p.random = storage.sources.random;
+  p.nextSerial = s.nextSerial;
+  updateNativeOwnerGroupPlanner(c, profile, commands, nullptr, true, &request);
+  storage.sources.random = p.random;
+  s.nextSerial = p.nextSerial;
+  *row.planner = std::move(p);
+  *c.native.ownerPlanner = std::move(base);
+}
+
+std::vector<unsigned> collectOwnerBrainRoots(const Continuation &c,
+                                             const NativeWizardSourceServices *wizard,
+                                             bool pe32RoundRobinWizards) {
+  const auto &storage = c.native.ownerSources->storage;
+  if (!wizard)
+    return storage.manager.nodes;
+  std::vector<unsigned> roots;
+  for (auto node : storage.manager.nodes)
+    if (!storage.sources.graph[node].parent && !wizardSourceActor(c, node))
+      roots.push_back(node);
+  const auto &controllers = c.native.wizards->controllers;
+  if (pe32RoundRobinWizards) {
+    struct WizRoot {
+      std::uint32_t phase;
+      unsigned actor;
+      unsigned node;
+    };
+    std::vector<WizRoot> wizRoots;
+    wizRoots.reserve(controllers.size());
+    for (const auto &ctrl : controllers) {
+      if (const auto node = storage.sources.roots.at(ctrl.actor)[0];
+          node && !storage.sources.graph[*node].parent) {
+        wizRoots.push_back({wizardPhaseSlotFor(c, ctrl.actor), ctrl.actor, *node});
       }
     }
-    for (unsigned i = 0; i < s.planners.size(); ++i)
-      if (s.planners[i].planner) {
-        const auto serial = s.planners[i].planner->activeSerial;
-        NativeOwnerTaskVisit request;
-        request.cleanup = true;
-        visit(i, request);
-        if (serial && !s.planners[i].planner->activeSerial) {
-          if (strategic && strategic->retireTask)
-            strategic->retireTask(serial);
-          ++s.retirements;
-          model::unbindOwnerSourceTask(storage, i);
-          auto &q = s.driver->execution;
-          q.erase(std::remove(q.begin(), q.end(), serial), q.end());
-          model::registerSourceRoot(c.world, storage.sources, storage.pending,
-                                    s.planners[i].source);
+    // Sort descending so lowest pe32PhaseSlot (sp 24) sits at .back() and pops first.
+    std::sort(wizRoots.begin(), wizRoots.end(),
+              [](const WizRoot &a, const WizRoot &b) {
+                return (a.phase != b.phase) ? (a.phase > b.phase)
+                                            : (a.actor > b.actor);
+              });
+    for (const auto &wr : wizRoots)
+      roots.push_back(wr.node);
+  } else {
+    for (auto at = controllers.rbegin(); at != controllers.rend(); ++at)
+      if (const auto node = storage.sources.roots.at(at->actor)[0];
+          node && !storage.sources.graph[*node].parent)
+        roots.push_back(*node);
+  }
+  return roots;
+}
+
+void runOwnerBrainCleanup(Continuation &c, const NativeCreatureProfile &profile,
+                          model::OwnedCreatureCommands &commands,
+                          const NativeWizardSourceServices *wizard,
+                          const NativeStrategicSourceServices *strategic,
+                          bool pe32RoundRobinWizards) {
+  auto &s = *c.native.ownerSources;
+  auto &storage = s.storage;
+  if (wizard)
+    wizard->cleanup();
+  if (strategic && strategic->cleanup) {
+    std::vector<unsigned> completedSerials;
+    std::vector<unsigned> urgentRoots;
+    strategic->cleanup(completedSerials, urgentRoots);
+    for (unsigned serial : completedSerials) {
+      for (auto &row : s.planners) {
+        if (row.planner && row.planner->activeSerial == serial &&
+            row.planner->grouped && row.planner->grouped->scheduler) {
+          row.planner->grouped->scheduler->executionComplete = true;
+          break;
         }
       }
-  };
-  // Owned snapshots are retained inside each evaluator. This service has no
-  // pointer-backed world to swap; mutable-world cache epochs remain explicit.
-  lower.snapshot = [](bool) {};
-  lower.hasTask = [&](unsigned root) {
-    return storage.sources.information.at(root).recipient.has_value();
-  };
-  lower.plan = [&](unsigned root, bool specialized, int &budget) {
-    if (s.defence && root == s.defence->root) {
-      if (specialized)
-        planNativeOwnerDefence(c, profile, commands, budget);
-      return;
     }
-    if (wizard)
-      if (const auto actor = wizardSourceActor(c, root)) {
-        if (pe32RoundRobinWizards) {
-          const auto &a = c.world.creatures.at(*actor);
-          const auto it = std::find_if(
-              c.native.wizards->controllers.begin(),
-              c.native.wizards->controllers.end(),
-              [&](const auto &ctrl) { return ctrl.actor == *actor; });
-          const bool readyAiWizard =
-              it != c.native.wizards->controllers.end() &&
-              !it->active && c.native.wizards->tick >= it->nextThink &&
-              a.ai.active && a.ai.health > 0 &&
-              a.ai.owner >= 0 && a.ai.owner < 8 &&
-              !c.world.human.at(unsigned(a.ai.owner));
-          if (readyAiWizard && aiWizardPlannedThisTick) {
-            budget = 0;
-            return;
-          }
-          const int beforeBudget = budget;
-          wizard->plan(*actor, budget);
-          if (readyAiWizard && budget < beforeBudget)
-            aiWizardPlannedThisTick = true;
+    // If pendingRoots is empty at cleanup time, seed the full root sweep BEFORE
+    // hoisting urgent ordinary roots; otherwise inserting an urgent root into an
+    // empty queue prevents advanceOwnerBrainDriver from calling lower.sources(),
+    // permanently starving all wizard brain1 roots and non-urgent squads!
+    if (!urgentRoots.empty() && storage.pendingRoots.empty())
+      storage.pendingRoots = collectOwnerBrainRoots(c, wizard, pe32RoundRobinWizards);
+    for (unsigned root : urgentRoots) {
+      if (std::find(storage.manager.nodes.begin(), storage.manager.nodes.end(),
+                    root) != storage.manager.nodes.end() &&
+          !storage.sources.graph.at(root).parent) {
+        auto &pr = storage.pendingRoots;
+        pr.erase(std::remove(pr.begin(), pr.end(), root), pr.end());
+        // Keep wizard roots at the back (highest pop priority) so urgent
+        // ordinary squads never starve wizard brain1 spell planning.
+        auto insertPos = pr.end();
+        while (insertPos != pr.begin() &&
+               wizardSourceActor(c, *(insertPos - 1)).has_value())
+          --insertPos;
+        pr.insert(insertPos, root);
+      }
+    }
+  }
+  for (unsigned i = 0; i < s.planners.size(); ++i)
+    if (s.planners[i].planner) {
+      const auto serial = s.planners[i].planner->activeSerial;
+      NativeOwnerTaskVisit request;
+      request.cleanup = true;
+      visitOwnerGroupPlanner(c, profile, commands, i, request);
+      if (serial && !s.planners[i].planner->activeSerial) {
+        if (strategic && strategic->retireTask)
+          strategic->retireTask(serial);
+        ++s.retirements;
+        model::unbindOwnerSourceTask(storage, i);
+        auto &q = s.driver->execution;
+        q.erase(std::remove(q.begin(), q.end(), serial), q.end());
+        model::registerSourceRoot(c.world, storage.sources, storage.pending,
+                                  s.planners[i].source);
+      }
+    }
+}
+
+void planOwnerBrainRoot(Continuation &c, const NativeCreatureProfile &profile,
+                        model::OwnedCreatureCommands &commands,
+                        const NativeWizardSourceServices *wizard,
+                        const NativeStrategicSourceServices *strategic,
+                        bool pe32RoundRobinWizards, bool &aiWizardPlannedThisTick,
+                        unsigned root, bool specialized, int &budget) {
+  auto &s = *c.native.ownerSources;
+  auto &storage = s.storage;
+  if (s.defence && root == s.defence->root) {
+    if (specialized)
+      planNativeOwnerDefence(c, profile, commands, budget);
+    return;
+  }
+  if (wizard) {
+    if (const auto actor = wizardSourceActor(c, root)) {
+      if (pe32RoundRobinWizards) {
+        const auto &a = c.world.creatures.at(*actor);
+        const auto it = std::find_if(
+            c.native.wizards->controllers.begin(),
+            c.native.wizards->controllers.end(),
+            [&](const auto &ctrl) { return ctrl.actor == *actor; });
+        const bool readyAiWizard =
+            it != c.native.wizards->controllers.end() &&
+            !it->active && c.native.wizards->tick >= it->nextThink &&
+            a.ai.active && a.ai.health > 0 &&
+            a.ai.owner >= 0 && a.ai.owner < 8 &&
+            !c.world.human.at(unsigned(a.ai.owner));
+        if (readyAiWizard && aiWizardPlannedThisTick) {
+          budget = 0;
           return;
         }
+        const int beforeBudget = budget;
         wizard->plan(*actor, budget);
+        if (readyAiWizard && budget < beforeBudget)
+          aiWizardPlannedThisTick = true;
         return;
       }
-    auto row =
-        std::find_if(s.planners.begin(), s.planners.end(), [&](const auto &r) {
-          return r.planner && r.source == root;
-        });
-    if (row == s.planners.end())
-      return; // empty/nested ordinary projections
-    if (specialized) {
-      // Whole421f70 ordinary nonwizard no-candidate branch: kind5 requires
-      // a direct unparented leaf with absent controller or flag704. Neither
-      // condition is present in non-expandedPool ordinary skirmishes.
-      if (!s.expandedPool) {
-        if (auto actor = storage.sources.graph.at(root).actor) {
-          const auto &a = c.world.creatures.at(*actor);
-          need(!model::creatureControllerAbsent(a.ai.owner,
-                                                storage.sources.controllers) &&
-                   !a.ai.flag704,
-               "ordinary registration requires unsupported kind5 candidate");
-        }
+      wizard->plan(*actor, budget);
+      return;
+    }
+  }
+  auto row =
+      std::find_if(s.planners.begin(), s.planners.end(), [&](const auto &r) {
+        return r.planner && r.source == root;
+      });
+  if (row == s.planners.end())
+    return; // empty/nested ordinary projections
+  if (specialized) {
+    // Whole421f70 ordinary nonwizard no-candidate branch: kind5 requires
+    // a direct unparented leaf with absent controller or flag704. Neither
+    // condition is present in non-expandedPool ordinary skirmishes.
+    if (!s.expandedPool) {
+      if (auto actor = storage.sources.graph.at(root).actor) {
+        const auto &a = c.world.creatures.at(*actor);
+        need(!model::creatureControllerAbsent(a.ai.owner,
+                                              storage.sources.controllers) &&
+                 !a.ai.flag704,
+             "ordinary registration requires unsupported kind5 candidate");
       }
-      return;
     }
-    automatic(c, profile, commands, root, &budget, strategic);
-  };
-  lower.tasks = [&] {
-    auto out = wizard ? wizard->tasks() : std::vector<unsigned>{};
-    if (s.defence && s.defence->active)
-      out.push_back(s.defence->active->serial);
-    for (const auto &row : s.planners)
-      if (row.planner && row.planner->activeSerial)
-        out.push_back(row.planner->activeSerial);
-    std::sort(out.begin(), out.end());
-    return out;
-  };
-  lower.execute = [&](unsigned serial, int &budget) {
-    if (s.defence && s.defence->active && s.defence->active->serial == serial) {
-      if (executeNativeOwnerDefence(c, commands, budget)) {
-        need(s.executions < std::numeric_limits<unsigned>::max(),
-             "native execution counter overflow");
-        ++s.executions;
-        s.lastExecutions.push_back(serial);
-      }
-      return;
-    }
-    auto row =
-        std::find_if(s.planners.begin(), s.planners.end(), [&](const auto &r) {
-          return r.planner && r.planner->activeSerial == serial;
-        });
-    if (row == s.planners.end()) {
-      if (wizard)
-        wizard->execute(serial, budget);
-      return;
-    }
-    auto &p = *row->planner;
-    auto &g = *p.grouped;
-    if (g.scheduler->executionComplete ||
-        int(c.native.tick) >= g.replanning->previous->expires)
-      return;
-    if (g.fallbackActive && strategic && strategic->hasTask &&
-        strategic->hasTask(serial)) {
-      const bool continuing = strategic->executeTask
-                                  ? strategic->executeTask(serial, budget)
-                                  : false;
-      g.scheduler->executionComplete = !continuing;
+    return;
+  }
+  automatic(c, profile, commands, root, &budget, strategic);
+}
+
+std::vector<unsigned> collectOwnerBrainTasks(const Continuation &c,
+                                             const NativeWizardSourceServices *wizard) {
+  const auto &s = *c.native.ownerSources;
+  auto out = wizard ? wizard->tasks() : std::vector<unsigned>{};
+  if (s.defence && s.defence->active)
+    out.push_back(s.defence->active->serial);
+  for (const auto &row : s.planners)
+    if (row.planner && row.planner->activeSerial)
+      out.push_back(row.planner->activeSerial);
+  std::sort(out.begin(), out.end());
+  return out;
+}
+
+void executeOwnerBrainSerial(Continuation &c, const NativeCreatureProfile &profile,
+                             model::OwnedCreatureCommands &commands,
+                             const NativeOwnerTaskVerifier &verifier,
+                             const NativeWizardSourceServices *wizard,
+                             const NativeStrategicSourceServices *strategic,
+                             unsigned serial, int &budget) {
+  auto &s = *c.native.ownerSources;
+  if (s.defence && s.defence->active && s.defence->active->serial == serial) {
+    if (executeNativeOwnerDefence(c, commands, budget)) {
       need(s.executions < std::numeric_limits<unsigned>::max(),
            "native execution counter overflow");
       ++s.executions;
       s.lastExecutions.push_back(serial);
-      return;
     }
-    NativeOwnerTaskVisit request;
-    request.execute = true;
-    request.budget = &budget;
-    request.verifier = &verifier;
-    visit(unsigned(row - s.planners.begin()), request);
-    row->planner->grouped->scheduler->executionComplete = !request.continuing;
+    return;
+  }
+  auto row =
+      std::find_if(s.planners.begin(), s.planners.end(), [&](const auto &r) {
+        return r.planner && r.planner->activeSerial == serial;
+      });
+  if (row == s.planners.end()) {
+    if (wizard)
+      wizard->execute(serial, budget);
+    return;
+  }
+  auto &p = *row->planner;
+  auto &g = *p.grouped;
+  if (g.scheduler->executionComplete ||
+      int(c.native.tick) >= g.replanning->previous->expires)
+    return;
+  if (g.fallbackActive && strategic && strategic->hasTask &&
+      strategic->hasTask(serial)) {
+    const bool continuing = strategic->executeTask
+                                ? strategic->executeTask(serial, budget)
+                                : false;
+    g.scheduler->executionComplete = !continuing;
     need(s.executions < std::numeric_limits<unsigned>::max(),
          "native execution counter overflow");
     ++s.executions;
     s.lastExecutions.push_back(serial);
-  };
+    return;
+  }
+  NativeOwnerTaskVisit request;
+  request.execute = true;
+  request.budget = &budget;
+  request.verifier = &verifier;
+  visitOwnerGroupPlanner(c, profile, commands, unsigned(row - s.planners.begin()), request);
+  row->planner->grouped->scheduler->executionComplete = !request.continuing;
+  need(s.executions < std::numeric_limits<unsigned>::max(),
+       "native execution counter overflow");
+  ++s.executions;
+  s.lastExecutions.push_back(serial);
+}
+
+int computeOwnerBrainAllocation(const Continuation &c,
+                                const NativeWizardSourceServices *wizard,
+                                const NativeStrategicSourceServices *strategic) {
+  const auto &s = *c.native.ownerSources;
   int allocation =
       wizard && !(s.defence && (s.defence->guarding() || s.defence->interaction))
           ? 4 + 2 * int(c.native.wizards->planningAllocation *
@@ -1021,6 +1044,51 @@ void updateNativeOwnerBrain(Continuation &c,
         ++activeRoots;
     allocation = std::min(64, std::max(allocation, 16 + 4 * activeRoots));
   }
+  return allocation;
+}
+
+} // namespace
+
+void updateNativeOwnerBrain(Continuation &c,
+                            const NativeCreatureProfile &profile,
+                            model::OwnedCreatureCommands &commands,
+                            const NativeOwnerTaskVerifier &verifier,
+                            const NativeWizardSourceServices *wizard) {
+  auto &s = *c.native.ownerSources;
+  auto &storage = s.storage;
+  const NativeStrategicSourceServices *strategic =
+      (wizard && wizard->strategic) ? &*wizard->strategic : nullptr;
+  s.lastDecisions.clear();
+  s.lastExecutions.clear();
+  maintainOwnerBrainSources(c, strategic);
+  const bool pe32RoundRobinWizards =
+      wizard && c.native.wizards && c.native.wizards->economy.originalRules &&
+      c.native.wizards->controllers.size() > 1u;
+  enqueueLateDeployedWizardRoots(c, pe32RoundRobinWizards);
+
+  bool aiWizardPlannedThisTick = false;
+  model::OwnerBrainDriverServices lower;
+  lower.sources = [&] {
+    return collectOwnerBrainRoots(c, wizard, pe32RoundRobinWizards);
+  };
+  lower.cleanup = [&] {
+    runOwnerBrainCleanup(c, profile, commands, wizard, strategic, pe32RoundRobinWizards);
+  };
+  // Owned snapshots are retained inside each evaluator. This service has no
+  // pointer-backed world to swap; mutable-world cache epochs remain explicit.
+  lower.snapshot = [](bool) {};
+  lower.hasTask = [&](unsigned root) {
+    return storage.sources.information.at(root).recipient.has_value();
+  };
+  lower.plan = [&](unsigned root, bool specialized, int &budget) {
+    planOwnerBrainRoot(c, profile, commands, wizard, strategic, pe32RoundRobinWizards,
+                       aiWizardPlannedThisTick, root, specialized, budget);
+  };
+  lower.tasks = [&] { return collectOwnerBrainTasks(c, wizard); };
+  lower.execute = [&](unsigned serial, int &budget) {
+    executeOwnerBrainSerial(c, profile, commands, verifier, wizard, strategic, serial, budget);
+  };
+  const int allocation = computeOwnerBrainAllocation(c, wizard, strategic);
   (void)model::advanceOwnerBrainDriver(*s.driver, storage, allocation, lower);
 }
 
