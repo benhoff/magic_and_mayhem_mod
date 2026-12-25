@@ -529,7 +529,8 @@ void EncounterScene::bindExtendedSpellAndDeathVisuals() {
   // Exact Chaos.exe 0x004f8960 -> 0x0049a5f0: effects are shaded by cell light iff
   // effects.cfg LightSourceAffected == TRUE (NOT by SpritePrinter == NORMAL).
   auto bindExtendedSpell = [&](unsigned spellId, unsigned phase, std::uint32_t ordinal,
-                               int liftZ = 16, bool lit = true) {
+                               int liftZ = 16, bool fallbackLit = true,
+                               std::uint32_t fxaType = 0u) {
     if (ordinal == reconstruction::NoEffectAnimation ||
         ordinal >= effectAniRecipes_.size())
       return;
@@ -542,7 +543,13 @@ void EncounterScene::bindExtendedSpellAndDeathVisuals() {
       vis.resource = rec.resource;
       vis.sequence = rec.sequence;
       vis.printer = rec.printer;
-      vis.lit = lit;
+      if (fxaType > 0u && !effectTypeCatalog_.effects.empty()) {
+        vis.lit = render::resolveEffectRenderMetadata(
+                      fxaType, effectTypeCatalog_, 16)
+                      .lightSourceAffected;
+      } else {
+        vis.lit = fallbackLit;
+      }
       vis.liftZ = liftZ;
       vis.cycleStates = rec.cycleStates;
       bindings_.extendedSpellVisuals[spellId | (phase << 16)] = std::move(vis);
@@ -552,27 +559,27 @@ void EncounterScene::bindExtendedSpellAndDeathVisuals() {
   // Core selectEffectAnimation() mappings
   // areaProjectile placement.units[2] is already at muzzle/torso height (fineZ + aimZ);
   // keep liftZ = 0 so Fireball / Super Fireball flight sprites don't float a full tile too high.
-  bindExtendedSpell(71u, 0u, reconstruction::selectEffectAnimation(2u, 71u, noClasses, UINT32_MAX, noClasses), 0, false); // Fireball -> ANI_0 ([FXA_2] LightSourceAffected=FALSE)
-  bindExtendedSpell(62u, 0u, reconstruction::selectEffectAnimation(5u, 62u, noClasses, UINT32_MAX, noClasses), 0, false); // Super Fireball -> ANI_0
+  bindExtendedSpell(71u, 0u, reconstruction::selectEffectAnimation(2u, 71u, noClasses, UINT32_MAX, noClasses), 0, false, 2u); // Fireball -> ANI_0 ([FXA_2])
+  bindExtendedSpell(62u, 0u, reconstruction::selectEffectAnimation(5u, 62u, noClasses, UINT32_MAX, noClasses), 0, false, 2u); // Super Fireball -> ANI_0 ([FXA_2])
   bindExtendedSpell(62u, 2u, reconstruction::selectEffectAnimation(0u, 62u, noClasses, UINT32_MAX, noClasses), 16, false); // Super Fireball flame -> ANI_59
-  bindExtendedSpell(89u, 0u, reconstruction::selectEffectAnimation(2u, 89u, noClasses, UINT32_MAX, noClasses), 0, false); // Super Fireball (straight) -> ANI_0
+  bindExtendedSpell(89u, 0u, reconstruction::selectEffectAnimation(2u, 89u, noClasses, UINT32_MAX, noClasses), 0, false, 2u); // Super Fireball (straight) -> ANI_0 ([FXA_2])
   bindExtendedSpell(89u, 2u, reconstruction::selectEffectAnimation(0u, 89u, noClasses, UINT32_MAX, noClasses), 16, false);
-  bindExtendedSpell(33u, 1u, 41u, 16, true); // Gooey Blob start -> ANI_41 ([FXA_25] LightSourceAffected=TRUE)
-  bindExtendedSpell(33u, 0u, 42u, 16, true); // Gooey Blob norm -> ANI_42 ([FXA_26] LightSourceAffected=TRUE)
+  bindExtendedSpell(33u, 1u, 41u, 16, true, 25u); // Gooey Blob start -> ANI_41 ([FXA_25])
+  bindExtendedSpell(33u, 0u, 42u, 16, true, 26u); // Gooey Blob norm -> ANI_42 ([FXA_26])
   bindExtendedSpell(33u, 2u, reconstruction::selectEffectAnimation(0u, 33u, noClasses, UINT32_MAX, noClasses), 16, true); // Gooey Blob die -> ANI_43
-  bindExtendedSpell(34u, 1u, reconstruction::selectEffectAnimation(35u, 34u, noClasses, UINT32_MAX, noClasses), 16, false); // Meteor falling -> ANI_55 ([FXA_35] LightSourceAffected=FALSE)
-  bindExtendedSpell(34u, 0u, reconstruction::selectEffectAnimation(36u, 34u, noClasses, UINT32_MAX, noClasses), 16, false); // Meteor exploding -> ANI_56 ([FXA_36] LightSourceAffected=FALSE)
-  bindExtendedSpell(34u, 2u, reconstruction::selectEffectAnimation(37u, 34u, noClasses, UINT32_MAX, noClasses), 16, false); // Meteor terrain hit -> ANI_57 ([FXA_37] LightSourceAffected=FALSE)
+  bindExtendedSpell(34u, 1u, reconstruction::selectEffectAnimation(35u, 34u, noClasses, UINT32_MAX, noClasses), 16, false, 35u); // Meteor falling -> ANI_55 ([FXA_35])
+  bindExtendedSpell(34u, 0u, reconstruction::selectEffectAnimation(36u, 34u, noClasses, UINT32_MAX, noClasses), 16, false, 36u); // Meteor exploding -> ANI_56 ([FXA_36])
+  bindExtendedSpell(34u, 2u, reconstruction::selectEffectAnimation(37u, 34u, noClasses, UINT32_MAX, noClasses), 16, false, 37u); // Meteor terrain hit -> ANI_57 ([FXA_37])
   bindExtendedSpell(35u, 0u, reconstruction::selectEffectAnimation(0u, 35u, noClasses, UINT32_MAX, noClasses), 16, true); // Tangle Vine -> ANI_63
   // Exact Chaos.exe 0x00467f1e -> 0x00496ea9 (ET 0x28, param 0x1f = 31):
   // Tangle Seed secondary vine burst plays effectani.cfg [ANI_31].
   bindExtendedSpell(35u, 4u, 31u, 16, true);
-  bindExtendedSpell(38u, 0u, reconstruction::selectEffectAnimation(0u, 38u, noClasses, UINT32_MAX, noClasses), 16, false); // Bury -> ANI_51 ([FXA_44] LightSourceAffected=FALSE)
+  bindExtendedSpell(38u, 0u, reconstruction::selectEffectAnimation(0u, 38u, noClasses, UINT32_MAX, noClasses), 16, false, 44u); // Bury -> ANI_51 ([FXA_44])
   bindExtendedSpell(43u, 0u, reconstruction::selectEffectAnimation(0u, 43u, noClasses, UINT32_MAX, noClasses), 16, true); // Disenchant -> ANI_48
   bindExtendedSpell(44u, 0u, reconstruction::selectEffectAnimation(0u, 44u, noClasses, UINT32_MAX, noClasses), 16, true); // Earthbind -> ANI_71
   // Exact Chaos.exe 0x0048c4a7 -> ET 67 (0x43) -> [ANI_32] (EFFECTS10 seq 0, TRANSPARENT):
   // floating emerald Gorgon mask above petrified target.
-  bindExtendedSpell(46u, 0u, 32u, 36, true);
+  bindExtendedSpell(46u, 0u, 32u, 36, true, 67u);
   bindExtendedSpell(50u, 0u, reconstruction::selectEffectAnimation(0u, 50u, noClasses, UINT32_MAX, noClasses), 16, true); // Lure -> ANI_30
   bindExtendedSpell(54u, 0u, reconstruction::selectEffectAnimation(0u, 54u, noClasses, UINT32_MAX, noClasses), 16, true); // Subversion -> ANI_75
   // Fire (58, EffectType 0x0e @ 0x004952be): authentic [ANI_6] (EFFECTS3 seq 0..3,
@@ -581,12 +588,12 @@ void EncounterScene::bindExtendedSpellAndDeathVisuals() {
     authenticSpellIds_.insert(58u);
     bindings_.extendedSpellVisuals[58u] = *bindings_.fireFlameVisuals[2];
   } else {
-    bindExtendedSpell(58u, 0u, 6u, 16, false);
+    bindExtendedSpell(58u, 0u, 6u, 16, false, 14u);
   }
   bindExtendedSpell(68u, 0u, reconstruction::selectEffectAnimation(0u, 68u, noClasses, UINT32_MAX, noClasses), 16, true); // Sloth -> ANI_87
   bindExtendedSpell(74u, 0u, reconstruction::selectEffectAnimation(0u, 74u, noClasses, UINT32_MAX, noClasses), 16, true); // Iron Skin -> ANI_34
-  bindExtendedSpell(77u, 0u, reconstruction::selectEffectAnimation(0u, 77u, noClasses, UINT32_MAX, noClasses), 16, true); // Magic Mist -> ANI_28 ([FXA_10] LightSourceAffected=TRUE)
-  bindExtendedSpell(79u, 0u, reconstruction::selectEffectAnimation(0u, 79u, noClasses, UINT32_MAX, noClasses), 16, false); // Lucifer's Farewell -> ANI_70 ([FXA_70] LightSourceAffected=FALSE)
+  bindExtendedSpell(77u, 0u, reconstruction::selectEffectAnimation(0u, 77u, noClasses, UINT32_MAX, noClasses), 16, true, 10u); // Magic Mist -> ANI_28 ([FXA_10])
+  bindExtendedSpell(79u, 0u, reconstruction::selectEffectAnimation(0u, 79u, noClasses, UINT32_MAX, noClasses), 16, false, 70u); // Lucifer's Farewell -> ANI_70 ([FXA_70])
   bindExtendedSpell(82u, 0u, reconstruction::selectEffectAnimation(0u, 82u, noClasses, UINT32_MAX, noClasses), 16, true); // Haste -> ANI_69
   // Exact Chaos.exe 0x0048fdd0: all 5 totems (65 Pestilence, 69 Totem of Life,
   // 70 Guardian, 91 Totem of Fear, 92 Lorelei) render natively via stacked 3D

@@ -165,10 +165,10 @@ int main(int argc, char** argv) try {
               pw.creatures[0].tileX == 10 && pw.creatures[0].tileY == 71 && pw.creatures[0].tileZ == 4 &&
               pw.creatures[0].facing == 144 && pw.creatures[0].health == 151 &&
               pw.creatures[0].maxHealth == 200 && pw.creatures[0].manaFp8 == 12800 &&
-              pw.creatures[0].maxMana == 50 && pw.creatures[0].owner == 0 && !pw.creatures[0].aiControlled);
+              pw.creatures[0].maxMana == 50 && pw.creatures[0].owner == 0 && pw.creatures[0].rangedDeadline160 == 0u);
         check(pw.creatures[1].creatureId == 1 && pw.creatures[1].speciesId == 10 &&
               pw.creatures[1].tileX == 7 && pw.creatures[1].tileY == 67 &&
-              pw.creatures[1].health == 33 && pw.creatures[1].owner == 2 && pw.creatures[1].aiControlled);
+              pw.creatures[1].health == 33 && pw.creatures[1].owner == 2 && pw.creatures[1].rangedDeadline160 == 1u);
         check(pw.creatures[2].creatureId == 4 && pw.creatures[2].speciesId == 11 &&
               pw.creatures[2].health == 0 && pw.creatures[2].owner == 2);
     }
@@ -263,7 +263,7 @@ int main(int argc, char** argv) try {
         orig.worldX = 384; orig.worldY = 1088; orig.worldZ = 65;
         orig.facing = 144; orig.health = 180; orig.maxHealth = 200;
         orig.manaFp8 = 10240; orig.maxMana = 50; orig.owner = 0;
-        orig.aiControlled = true; orig.summonerId = -1;
+        orig.summonerId = -1;
         orig.primaryAnim = {3u, 11u, 22u, 5u};
         orig.secondaryAnim = {7u, 33u, 44u, 2u};
         orig.hasVisible = true;
@@ -395,7 +395,7 @@ int main(int argc, char** argv) try {
               dec.tileY == orig.tileY && dec.tileZ == orig.tileZ &&
               dec.health == orig.health && dec.maxHealth == orig.maxHealth &&
               dec.manaFp8 == orig.manaFp8 && dec.maxMana == orig.maxMana &&
-              dec.owner == orig.owner && dec.aiControlled == orig.aiControlled &&
+              dec.owner == orig.owner &&
               dec.primaryAnim == orig.primaryAnim && dec.secondaryAnim == orig.secondaryAnim &&
               dec.hasVisible && dec.visible == orig.visible &&
               dec.block7c == orig.block7c && dec.powerDeadline80 == orig.powerDeadline80 &&
@@ -465,7 +465,7 @@ int main(int argc, char** argv) try {
         corpse.corpseState = {0x111u, 0x222u, 0x333u};
         corpse.modeKind = 2u;
         corpse.owner = 2;
-        corpse.aiControlled = true;
+        corpse.rangedDeadline160 = 0u;
         Bytes corpseBytes;
         check(encodeSavedWorldCreature(corpse, [&](const void* data, std::size_t n) {
             const auto* p = static_cast<const std::uint8_t*>(data);
@@ -478,6 +478,7 @@ int main(int argc, char** argv) try {
         check(decCorpse.creatureId == 19u && decCorpse.speciesId == 10u &&
               decCorpse.animationFile.empty() && decCorpse.health == 0 &&
               decCorpse.corpseState == corpse.corpseState && decCorpse.modeKind == 2u &&
+              decCorpse.rangedDeadline160 == 0u &&
               decCorpse.commands.empty() && !decCorpse.tailExtension.has_value());
     }
 

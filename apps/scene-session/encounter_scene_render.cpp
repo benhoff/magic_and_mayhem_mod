@@ -339,11 +339,6 @@ void EncounterScene::redraw(SceneFramePlan next,
     envCfg.enableWeatherVfx = true;
     envCfg.waterLevel = encounterProfile_ ? encounterProfile_->waterLevel : 0u;
     envCfg.weather = activeWeather();
-    envCfg.waterStyle.shimmerHighlight = render::Rgb8{76, 102, 118};
-    envCfg.waterStyle.causticTint = render::Rgb8{36, 62, 82};
-    envCfg.waterStyle.shimmerMode = render::CompositeMode::additive;
-    envCfg.waterStyle.enableShoreFoam = false;
-    envCfg.waterStyle.shimmerDensity = 0.22f;
     envCfg.terrainCatalog = profile_ ? &profile_->terrain : nullptr;
   }
   const auto &cam = scene_->camera();

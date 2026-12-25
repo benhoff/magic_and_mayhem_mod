@@ -593,52 +593,54 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
         }
         case command_session::NativeExtendedEffectKind::bombardment: {
           // Chaos.exe [FXA_9] (Storm Lightning ET 0x09) and [FXA_34] (Meteor Shower)
-          // have no static center spotlight; only child bolts/meteors illuminate.
-          if (e.spell == 88u || e.spell == 34u)
+          // have LightSourceDiameter = 0; only emit when effects.cfg declares a radius.
+          if (e.spell == 88u || e.spell == 34u || fxaId == 0u)
             break;
-          if (!allowEffectCell(ex.aim.x, ex.aim.y))
+          const std::int32_t rad = resolveRadius(fxaId, 0);
+          if (rad <= 0 || !allowEffectCell(ex.aim.x, ex.aim.y))
             break;
           const auto [cx, cy] = projectCell(ex.aim);
-          pushLight(cx, cy, resolveRadius(fxaId, 76), render::Rgb8{255, 110, 38}, 96u);
+          pushLight(cx, cy, std::min(rad, 32), render::Rgb8{255, 110, 38}, 18u);
           break;
         }
         case command_session::NativeExtendedEffectKind::persistentZone: {
-          // Non-luminous persistent zones (LightSourceDiameter = 0 in effects.cfg):
-          // Gooey Blob (33), Tangle Vine (35), Pestilence (65), Sloth (68), Tornado (75),
-          // Terror (76), Magic Mist (77), and Judgement (81) do not emit spotlight blobs.
-          if (e.spell == 33u || e.spell == 35u || e.spell == 65u || e.spell == 68u ||
-              e.spell == 75u || e.spell == 76u || e.spell == 77u || e.spell == 81u)
+          // Only burning Fire (SPELL_58, [FXA_24] LightSourceDiameter = 5) illuminates;
+          // all other persistent zones have LightSourceDiameter = 0 in effects.cfg.
+          if (e.spell != 58u)
             break;
-          if (e.spell == 58u && !ex.trailCells.empty()) {
-            const auto [rim, _fill] = hazardColors(e.spell);
+          const std::uint32_t fireFxa =
+              (fxaId == 0u || fxaId == 14u) ? 24u : fxaId;
+          const std::int32_t rad = std::min(resolveRadius(fireFxa, 28), 32);
+          if (rad <= 0)
+            break;
+          const auto [rim, _fill] = hazardColors(e.spell);
+          if (!ex.trailCells.empty()) {
             const std::size_t lightCap = std::min<std::size_t>(ex.trailCells.size(), 3u);
             for (std::size_t ti = 0u; ti < lightCap; ++ti) {
               const auto &tc = ex.trailCells[ti];
               if (!allowEffectCell(tc.x, tc.y))
                 continue;
               const auto [cx, cy] = projectCell(tc);
-              pushLight(cx, cy, std::min(resolveRadius(fxaId, 28), 32), rim, 18u);
+              pushLight(cx, cy, rad, rim, 18u);
             }
             break;
           }
-          if (e.spell != 58u)
-            break;
           if (!allowEffectCell(ex.aim.x, ex.aim.y))
             break;
           const auto [cx, cy] = projectCell(ex.aim);
-          const auto [rim, _fill] = hazardColors(e.spell);
-          pushLight(cx, cy, std::min(resolveRadius(fxaId, 28), 32), rim, 18u);
+          pushLight(cx, cy, rad, rim, 18u);
           break;
         }
         case command_session::NativeExtendedEffectKind::totem: {
-          // Totem pillars (65/69/70/91/92) have LightSourceDiameter = 0 in Chaos.exe.
+          // All 5 totem pillars (65/69/70/91/92) have LightSourceDiameter = 0 in Chaos.exe.
           if (e.spell == 65u || e.spell == 69u || e.spell == 70u || e.spell == 91u ||
-              e.spell == 92u)
+              e.spell == 92u || fxaId == 0u)
             break;
-          if (!allowEffectCell(ex.aim.x, ex.aim.y))
+          const std::int32_t rad = resolveRadius(fxaId, 0);
+          if (rad <= 0 || !allowEffectCell(ex.aim.x, ex.aim.y))
             break;
           const auto [cx, cy] = projectCell(ex.aim);
-          pushLight(cx, cy, resolveRadius(fxaId, 52), totemColor(e.spell), 64u);
+          pushLight(cx, cy, std::min(rad, 32), totemColor(e.spell), 18u);
           break;
         }
         case command_session::NativeExtendedEffectKind::targetedBuff:
@@ -651,27 +653,32 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
             break;
           const auto [cx, cy] = projectCell(ex.aim);
           const bool isBuff = ex.kind == command_session::NativeExtendedEffectKind::targetedBuff;
-          pushLight(cx, cy, rad,
-                    isBuff ? render::Rgb8{120, 200, 255} : render::Rgb8{220, 112, 255}, 64u);
+          pushLight(cx, cy, std::min(rad, 32),
+                    isBuff ? render::Rgb8{120, 200, 255} : render::Rgb8{220, 112, 255}, 18u);
           break;
         }
         case command_session::NativeExtendedEffectKind::terrainEdit: {
-          // Bury (38), Disenchant (43), and Tangle Seed ET 0x28 have LightSourceDiameter = 0.
+          // Only emit when effects.cfg explicitly declares LightSourceDiameter > 0
+          // (Bury 38, Disenchant 43, Tangle Seed ET 0x28 all have diameter 0).
           if (e.spell == 38u || e.spell == 43u ||
-              (e.placement.active && e.placement.type == 0x28u))
+              (e.placement.active && e.placement.type == 0x28u) || fxaId == 0u)
             break;
-          if (!allowEffectCell(ex.aim.x, ex.aim.y))
+          const std::int32_t rad = resolveRadius(fxaId, 0);
+          if (rad <= 0 || !allowEffectCell(ex.aim.x, ex.aim.y))
             break;
           const auto [cx, cy] = projectCell(ex.aim);
-          pushLight(cx, cy, resolveRadius(fxaId, 52), render::Rgb8{235, 186, 108}, 58u);
+          pushLight(cx, cy, std::min(rad, 32), render::Rgb8{235, 186, 108}, 18u);
           break;
         }
         case command_session::NativeExtendedEffectKind::none:
         default:
           break;
         }
-      } else if (e.placement.active) {
-        // Classic non-extended missile/spell effect (e.g. Magic Sphere / Cure / Blood Lust).
+      } else if (e.placement.active && e.placement.type > 0u) {
+        // Classic non-extended effect: honor effects.cfg LightSourceDiameter strictly.
+        const std::int32_t rad = resolveRadius(e.placement.type, 0);
+        if (rad <= 0)
+          continue;
         const int cellX = static_cast<int>(e.placement.units[0]) >> 5;
         const int cellY = static_cast<int>(e.placement.units[1]) >> 5;
         if (vis.active && !vis.isLive(cellX, cellY))
@@ -682,7 +689,7 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
         const render::Rgb8 col = e.spell == 42u   ? render::Rgb8{255, 92, 72}
                                  : e.spell == 41u ? render::Rgb8{140, 245, 178}
                                                   : render::Rgb8{130, 215, 255};
-        pushLight(hx, hy, resolveRadius(e.placement.type, 48), col, 72u);
+        pushLight(hx, hy, std::min(rad, 32), col, 18u);
       }
     }
 

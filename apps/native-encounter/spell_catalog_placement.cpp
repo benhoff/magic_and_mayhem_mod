@@ -128,109 +128,83 @@ void resolvePe32SkyLightningColumn(const cs::Continuation &c,
                                    const Profile &profile,
                                    cs::NativeExtendedEffect &ex) {
   // Exact Chaos.exe 0x0048a270 (Effect::Init ET 21 sky-down raycast):
-  // Steps fineZ downward from mapZ*16 - 1 at (targetFineX, targetFineY):
-  //   1. If fineZ == targetFineZ (0x48a395): stops with targetFineZ = 0x20 (z=2), targetId = -1.
-  //   2. If terrain voxel is solid (0x48a3b0): stops with targetFineZ = fineZ, targetId = -1.
-  //   3. If a living non-caster creature hitbox is hit (0x48a48d): stops with targetId = creature.
+  // Delegates to game::pe32TraceSkyDropImpact so direct Lightning shares one
+  // voxel/hitbox raymarcher with Storm Lightning (including living(cr) gating),
+  // using strictPe32CenterCellOnly under originalRules to match the 0x0048a3ed
+  // uninitialized-offset quirk on ebx==1..26.
   const auto dims = c.world.dimensions;
   if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0 || c.native.cells.empty())
     return;
   const int spanFx = dims.x * 32;
   const int spanFy = dims.y * 32;
   const int maxFz = dims.z * 16 - 1;
-  int targetFx = wrapCoord(ex.aim.x * 32 + 16, spanFx);
-  int targetFy = wrapCoord(ex.aim.y * 32 + 16, spanFy);
-  int targetFz = std::clamp(ex.aim.z * 16 + 8, 0, maxFz);
+  game::Pe32IntVec3 targetSub{
+      wrapCoord(ex.aim.x * 32 + 16, spanFx),
+      wrapCoord(ex.aim.y * 32 + 16, spanFy),
+      std::clamp(ex.aim.z * 16 + 8, 0, maxFz)};
   if (ex.target < c.world.creatures.size() && living(c.world.creatures.at(ex.target))) {
     const auto &tgt = c.world.creatures.at(ex.target);
     const int aimXY = tgt.aimXY > 0 ? tgt.aimXY : int(tgt.width) * 16;
     const int aimZ = tgt.aimZ > 0 ? tgt.aimZ : int(tgt.height) * 8;
-    targetFx = wrapCoord(tgt.finePosition.x + aimXY, spanFx);
-    targetFy = wrapCoord(tgt.finePosition.y + aimXY, spanFy);
-    targetFz = std::clamp(tgt.finePosition.z + aimZ, 0, maxFz);
+    targetSub.x = wrapCoord(tgt.finePosition.x + aimXY, spanFx);
+    targetSub.y = wrapCoord(tgt.finePosition.y + aimXY, spanFy);
+    targetSub.z = std::clamp(tgt.finePosition.z + aimZ, 0, maxFz);
   }
-  const int tx = targetFx >> 5;
-  const int ty = targetFy >> 5;
-  const int qx = (targetFx >> 2) & 7;
-  const int qy = (targetFy >> 2) & 7;
   const bool origRules =
       c.native.wizards && c.native.wizards->economy.originalRules;
-  int cachedQz = -1;
-  for (int fz = maxFz; fz >= 0; --fz) {
-    const int tz = fz >> 4;
-    const int qz = (fz >> 2) & 3;
-    bool stopAfterCell = false;
-    int hitZ = 0x20;
-    unsigned hitTarget = UINT32_MAX;
-    if (fz == targetFz) {
-      hitZ = 0x20;
-      hitTarget = UINT32_MAX;
-      stopAfterCell = true;
-    }
+  auto getSkyCell = [&](std::int32_t tx, std::int32_t ty,
+                        std::int32_t tz) -> game::Pe32SkyDropCellInfo {
+    game::Pe32SkyDropCellInfo info{};
     const std::size_t idx =
         (std::size_t(tz) * std::size_t(dims.y) + std::size_t(ty)) *
             std::size_t(dims.x) +
         std::size_t(tx);
-    if (qz != cachedQz) {
-      cachedQz = qz;
-      if (idx < c.native.cells.size()) {
-        const std::uint16_t tid = c.native.cells[idx].kind;
-        if (tid != 0u && tid < profile.native.terrain.size()) {
-          const auto *mask = reinterpret_cast<const game::Pe32VoxelMask32 *>(
-              profile.native.terrain[tid].unknown_00.data());
-          if (game::pe32IsTerrainVoxelSolid(*mask, qx, qy, qz)) {
-            hitZ = fz;
-            hitTarget = UINT32_MAX;
-            stopAfterCell = true;
-          }
-        }
-      }
+    if (idx < c.native.cells.size()) {
+      const auto &cell = c.native.cells[idx];
+      info.tileId = cell.kind;
+      if (cell.occupant != 0xffffu && cell.occupant > 0u)
+        info.occupant = std::uint16_t(cell.occupant - 1u);
     }
-    if (origRules) {
-      // Exact Chaos.exe 0x0048a3ed..0x0048a512:
-      // ebx==0 checks cell(tx, ty, tz).occupant; ebx==1..26 erroneously offsets
-      // [esi+0x8/0xc/0x10] before Effect::Init (0x0049422e) populates them, so
-      // moving creatures that already released cell(tx, ty, tz) are NOT hit.
-      if (idx < c.native.cells.size()) {
-        const std::uint16_t occ = c.native.cells[idx].occupant;
-        if (occ != 0xffffu && occ > 0u) {
-          const unsigned slot = unsigned(occ - 1u);
-          if (slot != ex.source && slot < c.world.creatures.size()) {
-            const auto &cr = c.world.creatures[slot];
-            const int dx = game::pe32TorusSignedDelta(targetFx, cr.finePosition.x, spanFx);
-            const int dy = game::pe32TorusSignedDelta(targetFy, cr.finePosition.y, spanFy);
-            const int dz = fz - cr.finePosition.z;
-            const auto hb = game::Pe32CreatureHitbox::init(int(cr.height), cr.width == 2u);
-            if (hb.contains(dx, dy, dz)) {
-              ex.aim = {tx, ty, tz};
-              ex.target = cr.ai.slot;
-              return;
-            }
-          }
-        }
-      }
-    } else {
-      for (const auto &cr : c.world.creatures) {
-        if (!living(cr) || cr.ai.slot == ex.source)
-          continue;
-        const int dx = game::pe32TorusSignedDelta(targetFx, cr.finePosition.x, spanFx);
-        const int dy = game::pe32TorusSignedDelta(targetFy, cr.finePosition.y, spanFy);
-        const int dz = fz - cr.finePosition.z;
-        if (std::abs(dx) > 64 || std::abs(dy) > 64 || dz < -16 || dz > 64)
-          continue;
-        const auto hb = game::Pe32CreatureHitbox::init(int(cr.height), cr.width == 2u);
-        if (hb.contains(dx, dy, dz)) {
-          ex.aim = {tx, ty, tz};
-          ex.target = cr.ai.slot;
-          return;
-        }
-      }
-    }
-    if (stopAfterCell) {
-      ex.aim = {tx, ty, hitZ >> 4};
-      ex.target = hitTarget;
-      return;
-    }
+    return info;
+  };
+  auto isSkyVoxelSolid = [&](std::uint16_t tileId, std::int32_t vx,
+                             std::int32_t vy, std::int32_t vz) -> bool {
+    if (tileId == 0u || tileId >= profile.native.terrain.size())
+      return false;
+    const auto *mask = reinterpret_cast<const game::Pe32VoxelMask32 *>(
+        profile.native.terrain[tileId].unknown_00.data());
+    return game::pe32IsTerrainVoxelSolid(*mask, vx, vy, vz);
+  };
+  auto lookupSkyCreature =
+      [&](std::int32_t slot) -> std::optional<game::Pe32ProjectileTarget> {
+    if (slot < 0 || std::size_t(slot) >= c.world.creatures.size())
+      return std::nullopt;
+    const auto &cr = c.world.creatures[std::size_t(slot)];
+    if (!living(cr))
+      return std::nullopt;
+    game::Pe32ProjectileTarget t{};
+    t.creatureId = slot;
+    t.speciesId = int(cr.ai.type);
+    t.subPos = {cr.finePosition.x, cr.finePosition.y, cr.finePosition.z};
+    t.hitbox = game::Pe32CreatureHitbox::init(int(cr.height), cr.width == 2u);
+    return t;
+  };
+  const int casterSlot =
+      ex.source < c.world.creatures.size() ? int(ex.source) : -1;
+  const auto sky = game::pe32TraceSkyDropImpact(
+      targetSub, casterSlot, dims.x, dims.y, dims.z, getSkyCell,
+      isSkyVoxelSolid, lookupSkyCreature, std::nullopt, origRules);
+  if (!sky.valid)
+    return;
+  const int tx = targetSub.x >> 5;
+  const int ty = targetSub.y >> 5;
+  const int impactZ = std::clamp(sky.impactFineZ >> 4, 0, dims.z - 1);
+  ex.aim = {tx, ty, impactZ};
+  if (sky.hitCreatureSlot >= 0 &&
+      std::size_t(sky.hitCreatureSlot) < c.world.creatures.size()) {
+    ex.target = unsigned(sky.hitCreatureSlot);
+  } else {
+    ex.target = UINT32_MAX;
   }
 }
 

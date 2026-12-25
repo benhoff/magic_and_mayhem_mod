@@ -545,6 +545,21 @@ const std::array<ZonePulseFn, kHandlerKindCount> &totemPulseTable() {
   return table;
 }
 
+void clearTotemPillarCell(cs::Continuation &c, const Profile &profile,
+                          std::size_t idx) {
+  if (idx >= c.native.cells.size())
+    return;
+  auto &cell = c.native.cells[idx];
+  cell.kind = 0u;
+  cell.flags &= std::uint16_t(~0x4000u);
+  cell.links &= std::uint16_t(~0x0200u);
+  if (cell.occupant == 0xffffu && (cell.flags & 0x2000u) == 0u)
+    cell.links |= 0x0080u;
+  ++c.native.cellEpoch;
+  cs::NativeCreatureGeometry geom(c, profile.native);
+  geom.syncEditedCell(idx);
+}
+
 void setTotemColumnBlocked(cs::Continuation &c, const Profile &profile,
                            m::Cell base, bool blocked, unsigned spellId) {
   const auto d = c.world.dimensions;
@@ -576,17 +591,22 @@ void setTotemColumnBlocked(cs::Continuation &c, const Profile &profile,
           if (sliceTile < profile.native.terrain.size())
             cell.kind = sliceTile;
         }
+        ++c.native.cellEpoch;
+        geom.syncEditedCell(idx);
       } else {
-        cell.flags &= std::uint16_t(~0x4000u);
-        if (spec.valid &&
-            cell.kind >= spec.baseTileId &&
-            cell.kind < static_cast<std::uint16_t>(spec.baseTileId + spec.pillarHeight)) {
-          cell.kind = 0u;
-          cell.links |= 0x0080u;
+        const bool isTotemTile =
+            !spec.valid ||
+            (cell.kind >= spec.baseTileId &&
+             cell.kind < static_cast<std::uint16_t>(spec.baseTileId + spec.pillarHeight));
+        if (isTotemTile && cell.kind != 0u) {
+          clearTotemPillarCell(c, profile, idx);
+        } else {
+          cell.flags &= std::uint16_t(~0x4000u);
+          cell.links &= std::uint16_t(~0x0200u);
+          ++c.native.cellEpoch;
+          geom.syncEditedCell(idx);
         }
       }
-      ++c.native.cellEpoch;
-      geom.syncEditedCell(idx);
     }
   }
 }

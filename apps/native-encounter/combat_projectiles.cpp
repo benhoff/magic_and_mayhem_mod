@@ -528,32 +528,27 @@ void Combat::resolveInstantBeamProjectile(cs::NativeCreatureProjectile &pr) {
 
 bool Combat::tickScythianBowDraw(cs::NativeCreatureProjectile &pr) {
   --pr.placement.parameters[62];
-  // Exact Chaos.exe 0x00491b19: FireScythianBowArrow plays 0x407 (1031) on the
-  // arrow release tick (t+31), which is 1 tick before step 1 when padded (parameters[57] == 1).
-  if (pr.placement.parameters[57] == 1u && pr.placement.parameters[62] == 1u) {
-    if (pr.attacker < c.world.creatures.size() &&
-        c.world.creatures[pr.attacker].ai.active &&
-        c.world.creatures[pr.attacker].ai.health) {
-      const auto &atk = c.world.creatures[pr.attacker];
-      const auto dims = c.world.dimensions;
-      const int bowZ = std::clamp(atk.finePosition.z + 64, 0, std::max(0, dims.z * 16 - 1)) >> 4;
-      recordSimulationCue(
-          c, {0u, c.native.tick, SimulationCueKind::effectCue,
-              game::kPe32SoundScythianBowFire, pr.attacker, 78u,
-              m::Cell{atk.ai.position.x, atk.ai.position.y, bowZ}});
-    }
+  // Recycled-low-slot release already validated & initialized on t+31 (parameters[57] == 2u);
+  // on t+32 (parameters[62] == 0u) start flight step 1 without re-checking target or re-playing SFX.
+  if (pr.placement.parameters[57] == 2u) {
+    if (pr.placement.parameters[62] > 0u)
+      return true;
+    pr.placement.parameters[57] = 0u;
+    return false;
   }
-  if (pr.placement.parameters[62] > 0u)
+  const bool paddedReleaseNow =
+      (pr.placement.parameters[57] == 1u && pr.placement.parameters[62] == 1u);
+  if (!paddedReleaseNow && pr.placement.parameters[62] > 0u)
     return true;
   // Exact Chaos.exe 0x004919d0 -> CastSpell(98) -> 0x0049cdb0:
-  // If the 1,875-slot dynamic EffectManager pool is saturated on the release tick,
-  // the SPELL_98 arrow allocation fails silently (ET 51 still finishes its 7t follow-through).
+  // On the exact t+31 release tick (for both unpadded and recycled-low-slot padded arrows),
+  // validate pool capacity and attacker/target liveness BEFORE initializing the arrow and
+  // playing 0x407 (1031) so cancelled shots never emit phantom bow-fire audio.
   if (c.native.wizards && c.native.wizards->economy.originalRules &&
       pe32DynamicEffectPoolUsed(*c.native.wizards, c.native.tick) >= 1875u) {
     pr.active = false;
     return true;
   }
-  // Recompute live launch & target coordinates on release tick (0x004919d0).
   if (pr.attacker >= c.world.creatures.size() || pr.target >= c.world.creatures.size() ||
       !c.world.creatures[pr.attacker].ai.active || !c.world.creatures[pr.attacker].ai.health ||
       !c.world.creatures[pr.target].ai.active || !c.world.creatures[pr.target].ai.health) {
@@ -590,14 +585,17 @@ bool Combat::tickScythianBowDraw(cs::NativeCreatureProjectile &pr) {
   input[8] = 73u;
   input[9] = pr.placement.parameters[9] > 0u ? pr.placement.parameters[9] : 28u;
   const unsigned rangeTiles = std::max(1u, pr.placement.parameters[20] / 32u);
-  const bool alreadyPlayedBowFire = (pr.placement.parameters[57] == 1u);
   initializeCreatureProjectile(c, *p, 98u, rangeTiles, input,
                                pr.placement, pr.movement.movement);
-  if (!alreadyPlayedBowFire) {
-    recordSimulationCue(
-        c, {0u, c.native.tick, SimulationCueKind::effectCue,
-            game::kPe32SoundScythianBowFire, pr.attacker, 78u,
-            m::Cell{int(input[0] >> 5), int(input[1] >> 5), int(input[2] >> 4)}});
+  recordSimulationCue(
+      c, {0u, c.native.tick, SimulationCueKind::effectCue,
+          game::kPe32SoundScythianBowFire, pr.attacker, 78u,
+          m::Cell{int(input[0] >> 5), int(input[1] >> 5), int(input[2] >> 4)}});
+  if (paddedReleaseNow) {
+    // Recycled lower EffectManager slot skips same-tick step 1 (takes step 1 on t+32).
+    pr.placement.parameters[57] = 2u;
+    pr.placement.parameters[62] = 1u;
+    return true;
   }
   return false;
 }

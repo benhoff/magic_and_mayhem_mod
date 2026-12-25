@@ -167,6 +167,7 @@ Pe32SkyDropResult pe32TraceSkyDropImpact(
     const Pe32SkyDropCellProbe& getCell,
     const Pe32SkyDropVoxelProbe& isVoxelSolid,
     const Pe32SkyDropCreatureLookup& getCreature,
-    std::optional<Pe32IntVec3> neighborAnchorCell = std::nullopt);
+    std::optional<Pe32IntVec3> neighborAnchorCell = std::nullopt,
+    bool strictPe32CenterCellOnly = false);
 
 } // namespace mnm::game

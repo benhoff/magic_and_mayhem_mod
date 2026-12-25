@@ -432,6 +432,8 @@ bool snapGroundSpellAnchor25(cs::Continuation &c, const Profile &profile,
 void expandGooeyBlob2x2Footprint(cs::Continuation &c, const Profile &profile,
                                  cs::NativeExtendedEffect &ex);
 
+void clearTotemPillarCell(cs::Continuation &c, const Profile &profile,
+                          std::size_t idx);
 void setTotemColumnBlocked(cs::Continuation &c, const Profile &profile,
                            m::Cell base, bool blocked, unsigned spellId = 0u);
 void tickTotemEffect(cs::Continuation &c, const Profile &profile,

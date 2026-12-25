@@ -1466,6 +1466,15 @@ void testSkyDropImpactTrace48a270() {
         expectEq(hitCr.hitCreatureSlot, 3, "0x48a270_G06_G07_skips_caster_hits_neighbor_2x2");
         expectEq(hitCr.impactFineZ, 3 * 16 + 2 * 16 - 1, "0x48a270_G07_latches_top_hitbox_fineZ");
         expectEq(hitCr.resetStartFineZ, 8 * 16 - 1, "0x48a270_G07_resets_startZ");
+
+        // 5. strictPe32CenterCellOnly reproduces 0x0048a3ed ebx==0-only occupant scan:
+        //    neighbor slot 3 at x=4 is skipped, while a center-cell occupant at x=5 still hits.
+        const auto centerOnlyMiss = pe32TraceSkyDropImpact(
+            {5 * 32 + 12, 5 * 32 + 16, 0}, /*casterSlot=*/0, 16, 16, 8, cellFn, noVoxel,
+            creatureFn, std::nullopt, /*strictPe32CenterCellOnly=*/true);
+        expectTrue(centerOnlyMiss.valid && centerOnlyMiss.hitCreatureSlot == -1 &&
+                       centerOnlyMiss.reachedTargetEndZ,
+                   "0x48a270_strict_center_only_skips_neighbor");
     }
 }
 

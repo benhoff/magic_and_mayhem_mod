@@ -317,7 +317,6 @@ void Reader::creature() {
         rec.maxHealth=persistence_detail::signedWord(c.b,s56Off+0);
         rec.manaFp8=manaFp8;
         rec.maxMana=maxMana;
-        rec.aiControlled=persistence_detail::signedWord(c.b,s28Off+0)!=0;
         rec.owner=persistence_detail::signedWord(c.b,s28Off+20);
         const auto linked=persistence_detail::signedWord(c.b,preOff+15*4);
         rec.summonerId=linked?persistence_detail::signedWord(c.b,preOff+16*4):-1;
@@ -600,12 +599,9 @@ bool encodeSavedWorldCreature(
         return false;
     if (!writeAnim(creature.secondaryAnim))
         return false;
-    // 28-byte s28 block (rangedDeadline160/aiControlled at +0, owner at +20).
+    // 28-byte s28 block (rangedDeadline160 at +0, owner at +20).
     std::vector<std::uint8_t> s28(28u, 0u);
-    const std::uint32_t s28Word0 = creature.rangedDeadline160 != 0u
-                                       ? creature.rangedDeadline160
-                                       : (creature.aiControlled ? 1u : 0u);
-    putI32(s28, 0u, static_cast<std::int32_t>(s28Word0));
+    putI32(s28, 0u, static_cast<std::int32_t>(creature.rangedDeadline160));
     putI32(s28, 4u, static_cast<std::int32_t>(creature.rangedLatch164));
     putI32(s28, 12u, static_cast<std::int32_t>(creature.previousMove16c));
     putI32(s28, 16u, static_cast<std::int32_t>(creature.previousMoveVariant170));

@@ -85,7 +85,6 @@ struct SavedWorldCreature {
     std::int32_t manaFp8=0; // esi+0xe8 current mana in 24.8 fixed-point
     std::int32_t maxMana=0; // esi+0xec integer max mana
     std::int32_t owner=0; // esi+0x174 (s28[5]) army slot index 0..7
-    bool aiControlled=false; // s28[0] != 0
     std::int32_t summonerId=-1; // pre[16] when pre[15] != 0, else -1
     std::uint32_t block7c=0u; // esi+0x7c (preOff+96): Illusion flag
     std::uint32_t powerDeadline80=0u; // esi+0x80 (preOff+100): MR recovery countdown

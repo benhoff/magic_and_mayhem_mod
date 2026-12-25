@@ -1349,7 +1349,6 @@ void testOriginalMidBattleSavCheckpointImport(const std::filesystem::path &insta
   r1.facing = 72;
   r1.health = 33; // Wounded!
   r1.owner = 2;
-  r1.aiControlled = true;
   world.creatures.push_back(r1);
 
   assets::SavedWorldCreature r2;
@@ -1361,7 +1360,6 @@ void testOriginalMidBattleSavCheckpointImport(const std::filesystem::path &insta
   r2.facing = 96;
   r2.health = 110;
   r2.owner = 2;
-  r2.aiControlled = true;
   world.creatures.push_back(r2);
 
   assets::SavedWorldCreature deadUnit;

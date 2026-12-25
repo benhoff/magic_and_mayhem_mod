@@ -637,7 +637,6 @@ Arm2Stats runArm2OriginalSavImporterFuzz(const fs::path &installRoot, std::uint6
     rc.tileZ = 4;
     rc.health = 45;
     rc.owner = 1;
-    rc.aiControlled = true;
     world.creatures.push_back(rc);
     return world;
   };

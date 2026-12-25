@@ -114,8 +114,8 @@ void EncounterScene::syncArtifactPickupVisuals(const command_session::Continuati
         ActiveTransientEffect eff;
         eff.slotId = nextTransientEffectSlot_++;
         eff.generation = 1u;
-        eff.effectType = 37u; // [ANI_37] Mana Sprite collect dissipate
-        eff.aniOrdinal = 37u;
+        eff.effectType = 19u; // [FXA_19] Mana Sprite collect dissipate (LightSourceDiameter = 0)
+        eff.aniOrdinal = 37u; // [ANI_37] Mana Sprite collect animation
         eff.cell = cell;
         eff.fine = {
             std::clamp(cell.x * 32 + 16, 0, maxFx0),
@@ -123,7 +123,7 @@ void EncounterScene::syncArtifactPickupVisuals(const command_session::Continuati
             std::clamp(cell.z * 16 + 8, 0, maxFz0)};
         eff.ageTicks = 0u;
         eff.maxTicks = 28u;
-        eff.emitLight = true;
+        eff.emitLight = false;
         eff.lightColor = render::Rgb8{140, 220, 255};
         eff.controller.emplace(effectAniRecipes_[37u].records);
         eff.controller->start(false);

@@ -1287,7 +1287,6 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
             // dz = 1..pillarHeight-1 above the embedded base tile (dz = 0 stays intact).
             const auto spec = game::pe32TotemPillarSpec(ef.spell);
             const int height = spec.valid ? spec.pillarHeight : 8;
-            cs::NativeCreatureGeometry geom(c, profile.native);
             for (int dz = 1; dz < height; ++dz) {
               const int z = ef.extended->aim.z + dz;
               if (z < 0 || z >= dims.z)
@@ -1298,14 +1297,17 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
                   std::size_t(ef.extended->aim.x);
               if (cIdx < c.native.cells.size()) {
                 auto &cell = c.native.cells[cIdx];
-                cell.flags &= std::uint16_t(~0x4000u);
                 if (!spec.valid ||
                     (cell.kind >= spec.baseTileId &&
                      cell.kind < static_cast<std::uint16_t>(spec.baseTileId + spec.pillarHeight))) {
-                  cell.kind = 0u;
+                  clearTotemPillarCell(c, profile, cIdx);
+                } else {
+                  cell.flags &= std::uint16_t(~0x4000u);
+                  cell.links &= std::uint16_t(~0x0200u);
+                  ++c.native.cellEpoch;
+                  cs::NativeCreatureGeometry geom(c, profile.native);
+                  geom.syncEditedCell(cIdx);
                 }
-                ++c.native.cellEpoch;
-                geom.syncEditedCell(cIdx);
               }
             }
             ef.active = false;
@@ -1317,7 +1319,6 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
         }
         if (!destroyedTotem) {
           // Fallback if pillar tiles exist above the base without a matching active totem effect.
-          cs::NativeCreatureGeometry geom(c, profile.native);
           for (int z = 0; z < dims.z; ++z) {
             const std::size_t cIdx =
                 (std::size_t(z) * std::size_t(dims.y) + std::size_t(ex.aim.y)) *
@@ -1330,10 +1331,7 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
                 totemBaseZ = z;
               if (z > totemBaseZ) {
                 shatteredTotem = true;
-                c.native.cells[cIdx].kind = 0u;
-                c.native.cells[cIdx].links &= ~0x200u;
-                ++c.native.cellEpoch;
-                geom.syncEditedCell(cIdx);
+                clearTotemPillarCell(c, profile, cIdx);
               }
             }
           }
@@ -1350,8 +1348,9 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
       ex.pulseInterval = unsigned(totemBaseZ * 16 + 15);
       ex.resolved = false;
       ex.remainingTicks = std::max(ex.remainingTicks, 24u);
+      return false;
     }
-    return false;
+    // Meteor struck at totemBaseZ (dz == 0): fall through to emit 1013 impact sound.
   }
   recordSimulationCue(
       c, {0u, c.native.tick, SimulationCueKind::actionAudio,

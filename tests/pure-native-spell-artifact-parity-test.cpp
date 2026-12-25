@@ -8545,6 +8545,181 @@ void testDiffPickupAllyPe32Parity(const std::filesystem::path &install) {
   }
 }
 
+void testAuditHardeningParity(const std::filesystem::path &install) {
+  // 1. Lightning ET 21 (0x0048a270): stale dead/corpse occupant in cell.occupant must NOT be targeted.
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 0}, {1u, 1}}, {72u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 6201);
+    const unsigned corpseSlot = 2u;
+    m::Cell strikeCell{};
+    live.mutate([&](cs::Continuation &c) {
+      const auto dims = c.world.dimensions;
+      const auto wp = c.world.creatures[0].ai.position;
+      strikeCell = {wp.x + 3, wp.y, wp.z};
+      placeActorAt(c, prof, corpseSlot, strikeCell);
+      auto &cr = c.world.creatures[corpseSlot];
+      cr.ai.health = 0u; // dead corpse
+      const std::size_t idx =
+          (std::size_t(strikeCell.z) * std::size_t(dims.y) + std::size_t(strikeCell.y)) *
+              std::size_t(dims.x) +
+          std::size_t(strikeCell.x);
+      c.native.cells[idx].occupant = static_cast<std::uint16_t>(corpseSlot + 1u);
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeGroundCast(live, 0u, 72u, strikeCell));
+    live.step();
+    bool lockedOnCorpse = false;
+    for (const auto &ef : live.continuation().native.wizards->effects) {
+      if (ef.active && ef.spell == 72u && ef.extended &&
+          ef.extended->target == corpseSlot) {
+        lockedOnCorpse = true;
+      }
+    }
+    require(!lockedOnCorpse,
+            "Audit: resolvePe32SkyLightningColumn must ignore non-living occupant slots");
+  }
+
+  // 2. Meteor shattering a totem clears links bit 0x0200 (and restores 0x0080) on dz >= 1,
+  //    and a direct dz == 0 meteor impact still emits both 1026 and 1013 audio cues.
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 0}, {1u, 1}}, {69u, 34u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 6202);
+    m::Cell baseCell{};
+    live.mutate([&](cs::Continuation &c) {
+      const auto dims = c.world.dimensions;
+      const auto wp = c.world.creatures[0].ai.position;
+      baseCell = {wp.x + 3, wp.y, wp.z};
+      const auto spec = game::pe32TotemPillarSpec(69u);
+      for (int dz = 0; dz < spec.pillarHeight && baseCell.z + dz < dims.z; ++dz) {
+        const std::size_t idx =
+            (std::size_t(baseCell.z + dz) * std::size_t(dims.y) + std::size_t(baseCell.y)) *
+                std::size_t(dims.x) +
+            std::size_t(baseCell.x);
+        c.native.cells[idx].kind = static_cast<std::uint16_t>(spec.baseTileId + dz);
+        c.native.cells[idx].links = static_cast<std::uint16_t>((c.native.cells[idx].links & 0xff7cu) | 0x0200u);
+        c.native.cells[idx].flags &= std::uint16_t(~0x4000u);
+      }
+      auto &s = *c.native.wizards;
+      // Place active totem effect and falling Meteor child into existing free effect slots.
+      auto allocFreeEffect = [&]() -> cs::NativeWizardEffect & {
+        for (auto &ef : s.effects) {
+          if (!ef.active)
+            return ef;
+        }
+        throw std::runtime_error("no free effect slot");
+      };
+      auto &totemEff = allocFreeEffect();
+      totemEff.active = true;
+      totemEff.spell = 69u;
+      totemEff.generation = std::max(1u, totemEff.generation + 1u);
+      cs::NativeExtendedEffect tex{};
+      tex.kind = cs::NativeExtendedEffectKind::totem;
+      tex.owner = 1u;
+      tex.source = 1u;
+      tex.aim = baseCell;
+      tex.remainingTicks = 200u;
+      tex.appliedCount = 1u;
+      totemEff.extended = tex;
+      // Falling Meteor child aimed directly at baseCell (dz == 0)
+      auto &meteorEff = allocFreeEffect();
+      meteorEff.active = true;
+      meteorEff.spell = 34u;
+      meteorEff.generation = std::max(1u, meteorEff.generation + 1u);
+      cs::NativeExtendedEffect mex{};
+      mex.kind = cs::NativeExtendedEffectKind::lightning;
+      mex.owner = 0u;
+      mex.source = 0u;
+      mex.aim = baseCell;
+      mex.target = UINT32_MAX;
+      mex.hopsRemaining = 24u;
+      mex.pulseInterval = unsigned(baseCell.z * 16 + 15);
+      mex.strength = int(mex.pulseInterval) + 12;
+      mex.remainingTicks = 20u;
+      mex.resolved = false;
+      meteorEff.extended = mex;
+    });
+    live.step();
+    const auto &c = live.continuation();
+    const auto dims = c.world.dimensions;
+    const std::size_t upperIdx =
+        (std::size_t(baseCell.z + 1) * std::size_t(dims.y) + std::size_t(baseCell.y)) *
+            std::size_t(dims.x) +
+        std::size_t(baseCell.x);
+    require(c.native.cells[upperIdx].kind == 0u &&
+                (c.native.cells[upperIdx].links & 0x0200u) == 0u &&
+                (c.native.cells[upperIdx].links & 0x0080u) != 0u,
+            "Audit: Meteor shattering totem must clear links bit 0x0200 and restore 0x0080 on dz >= 1");
+    bool saw1026 = false;
+    bool saw1013 = false;
+    for (const auto &cue : encounter::simulationCues(c)) {
+      if (cue.kind == encounter::SimulationCueKind::actionAudio && cue.spellOrCueId == 1026u)
+        saw1026 = true;
+      if (cue.kind == encounter::SimulationCueKind::actionAudio &&
+          cue.spellOrCueId == game::kPe32SoundBlastExplode)
+        saw1013 = true;
+    }
+    require(saw1026 && saw1013,
+            "Audit: Meteor hitting totem at dz == 0 must emit both 1026 (totem destroy) and 1013 (impact)");
+  }
+
+  // 3. Padded Scythian Bow draw (parameters[57] == 1u) must NOT emit phantom 1031 SFX
+  //    on t+31 if the target died before release.
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 0}, {1u, 1}}, {78u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 6203);
+    unsigned bowProjIdx = 0u;
+    live.mutate([&](cs::Continuation &c) {
+      const auto wp = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 3u, {wp.x + 4, wp.y, wp.z});
+      // Kill target before the padded draw reaches t+31 (parameters[62] == 2 -> 1).
+      c.world.creatures[3].ai.health = 0u;
+      cs::NativeCreatureProjectile *slotPtr = nullptr;
+      for (unsigned i = 0u; i < c.native.projectiles.size(); ++i) {
+        if (!c.native.projectiles[i].active) {
+          slotPtr = &c.native.projectiles[i];
+          bowProjIdx = i;
+          break;
+        }
+      }
+      if (!slotPtr) {
+        bowProjIdx = unsigned(c.native.projectiles.size());
+        c.native.projectiles.emplace_back();
+        slotPtr = &c.native.projectiles.back();
+      }
+      auto &pr = *slotPtr;
+      pr = {};
+      pr.active = true;
+      pr.generation = 1u;
+      pr.spell = game::kPe32ScythianBowArrowSpellId;
+      pr.attacker = 0u;
+      pr.target = 3u;
+      pr.owner = 0;
+      pr.damage = 20;
+      pr.remaining = 48u;
+      pr.placement.active = true;
+      pr.placement.initialized = true;
+      pr.placement.type = 4u;
+      pr.placement.parameters[57] = 1u; // padded recycled low slot
+      pr.placement.parameters[62] = 2u; // next tick decrements to 1 (t+31 release tick)
+      pr.placement.parameters[20] = 9u * 32u;
+    });
+    live.step();
+    const auto &c = live.continuation();
+    bool sawBowFire = false;
+    for (const auto &cue : encounter::simulationCues(c)) {
+      if (cue.kind == encounter::SimulationCueKind::effectCue &&
+          cue.spellOrCueId == game::kPe32SoundScythianBowFire) {
+        sawBowFire = true;
+      }
+    }
+    require(!sawBowFire && !c.native.projectiles[bowProjIdx].active,
+            "Audit: padded Scythian Bow draw must abort cleanly on t+31 without phantom 1031 SFX when target is dead");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -8601,7 +8776,8 @@ int main(int argc, char **argv) try {
   run("FuzzFrontierPe32Parity", testFuzzFrontierPe32Parity);
   run("FuzzPhase1And2Pe32Parity", testFuzzPhase1And2Pe32Parity);
   run("DiffPickupAllyPe32Parity", testDiffPickupAllyPe32Parity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 43 parity suites passed\n";
+  run("AuditHardeningParity", testAuditHardeningParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 44 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

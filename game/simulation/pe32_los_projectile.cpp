@@ -662,7 +662,8 @@ Pe32SkyDropResult pe32TraceSkyDropImpact(
     const Pe32SkyDropCellProbe& getCell,
     const Pe32SkyDropVoxelProbe& isVoxelSolid,
     const Pe32SkyDropCreatureLookup& getCreature,
-    std::optional<Pe32IntVec3> neighborAnchorCell) {
+    std::optional<Pe32IntVec3> neighborAnchorCell,
+    bool strictPe32CenterCellOnly) {
     Pe32SkyDropResult out{};
     if (mapWidthTiles <= 0 || mapHeightTiles <= 0 || mapDepthTiles <= 0 || !getCell) {
         out.valid = false;
@@ -741,8 +742,15 @@ Pe32SkyDropResult pe32TraceSkyDropImpact(
         }
 
         // 27-neighbor 3D creature hitbox scan (0x0048A3ED..0x0048A4EF).
+        // When strictPe32CenterCellOnly is set, reproduce the retail 0x0048A3ED quirk
+        // where ebx==1..26 offsets [esi+0x8/0xc/0x10] before Effect::Init populates them,
+        // leaving only ebx==0 (the column's own cell occupant) able to hit.
         const Pe32IntVec3 anchor = neighborAnchorCell.value_or(Pe32IntVec3{colX, colY, cz});
-        for (std::size_t i = 0u; i < kPe32NeighborOffsets27.size(); ++i) {
+        const std::size_t neighborLimit =
+            strictPe32CenterCellOnly ? 1u : kPe32NeighborOffsets27.size();
+        const std::int32_t spanFx = mapWidthTiles * 32;
+        const std::int32_t spanFy = mapHeightTiles * 32;
+        for (std::size_t i = 0u; i < neighborLimit; ++i) {
             Pe32SkyDropCellInfo nCell{};
             if (i == 0u) {
                 nCell = curCell;
@@ -769,8 +777,16 @@ Pe32SkyDropResult pe32TraceSkyDropImpact(
             if (!targetOpt)
                 continue;
             const auto& tgt = *targetOpt;
-            const std::int64_t dx = static_cast<std::int64_t>(targetSub.x) - static_cast<std::int64_t>(tgt.subPos.x);
-            const std::int64_t dy = static_cast<std::int64_t>(targetSub.y) - static_cast<std::int64_t>(tgt.subPos.y);
+            const std::int64_t dx =
+                spanFx > 0 ? static_cast<std::int64_t>(
+                                 pe32TorusSignedDelta(targetSub.x, tgt.subPos.x, spanFx))
+                           : (static_cast<std::int64_t>(targetSub.x) -
+                              static_cast<std::int64_t>(tgt.subPos.x));
+            const std::int64_t dy =
+                spanFy > 0 ? static_cast<std::int64_t>(
+                                 pe32TorusSignedDelta(targetSub.y, tgt.subPos.y, spanFy))
+                           : (static_cast<std::int64_t>(targetSub.y) -
+                              static_cast<std::int64_t>(tgt.subPos.y));
             const std::int64_t dz = static_cast<std::int64_t>(curFineZ) - static_cast<std::int64_t>(tgt.subPos.z);
             // G07 (0x0048A4E9): 3D creature hitbox interception (0x004E1200).
             if (hitboxContainsDelta64(tgt.hitbox, dx, dy, dz)) {
