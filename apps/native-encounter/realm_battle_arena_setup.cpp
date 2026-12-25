@@ -1,6 +1,7 @@
 #include "realm_battle_internal.hpp"
 #include "species.hpp"
 #include "spell_catalog.hpp"
+#include "../../game/simulation/pe32_ai_loadout_deploy.hpp"
 #include "../../game/simulation/pe32_terrain_placement_intel.hpp"
 #include "../../reconstruction/rendering/effect_animation_selection.hpp"
 #include "../command-session/native_geometry.hpp"

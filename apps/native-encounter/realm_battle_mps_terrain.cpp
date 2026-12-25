@@ -1,5 +1,5 @@
 #include "realm_battle_internal.hpp"
-#include "../../game/simulation/pe32_doors_traps_ai.hpp"
+#include "../../game/simulation/pe32_ai_loadout_deploy.hpp"
 #include "../../reconstruction/motion/creature_profile.hpp"
 #include "../../reconstruction/rendering/terrain_power_points.hpp"
 #include <algorithm>

@@ -1,5 +1,6 @@
 #include "strategic_ai_internal.hpp"
 #include "../../game/simulation/pe32_los_raycast.hpp"
+#include "../../game/simulation/pe32_spell_ai_offense.hpp"
 #include "../../reconstruction/creature-ai/owner_campaign_summon_score.hpp"
 #include <algorithm>
 #include <array>

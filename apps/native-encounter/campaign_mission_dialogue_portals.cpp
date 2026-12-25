@@ -1,5 +1,4 @@
 #include "campaign_mission_internal.hpp"
-#include "../../game/simulation/pe32_spell_ai_scoring.hpp"
 #include "../../game/simulation/pe32_terrain_placement_intel.hpp"
 #include "../command-session/native_facing.hpp"
 #include "../command-session/native_geometry.hpp"

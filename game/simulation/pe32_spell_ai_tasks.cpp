@@ -1,4 +1,5 @@
-#include "pe32_spell_ai_scoring.hpp"
+#include "pe32_spell_ai_tasks.hpp"
+#include "pe32_spell_ai_spatial.hpp"
 
 #include <algorithm>
 #include <cmath>

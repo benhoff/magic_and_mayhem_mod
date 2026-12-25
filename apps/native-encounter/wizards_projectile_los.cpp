@@ -1,6 +1,6 @@
 #include "wizards_projectiles_internal.hpp"
 #include "../../game/simulation/pe32_ballistic_solver.hpp"
-#include "../../game/simulation/pe32_doors_traps_ai.hpp"
+#include "../../game/simulation/pe32_ai_tactical.hpp"
 #include "../../reconstruction/rendering/creature_footprint.hpp"
 #include <algorithm>
 #include <cmath>

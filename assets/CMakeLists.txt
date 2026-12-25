@@ -211,7 +211,7 @@ if(BUILD_TESTING)
         ../game/simulation/scenario_runner_conditions.cpp
         ../game/simulation/scenario_runner_actions.cpp
         ../game/simulation/scenario_runner_snapshot.cpp
-        ../game/simulation/pe32_doors_traps_ai.cpp
+        ../game/simulation/pe32_doors_traps.cpp
         ../game/simulation/pe32_evt_vm.cpp
         ../game/simulation/campaign_progression.cpp
         ../game/simulation/pe32_progression_rules.cpp
@@ -241,7 +241,7 @@ if(BUILD_TESTING)
         ../game/simulation/scenario_runner_conditions.cpp
         ../game/simulation/scenario_runner_actions.cpp
         ../game/simulation/scenario_runner_snapshot.cpp
-        ../game/simulation/pe32_doors_traps_ai.cpp
+        ../game/simulation/pe32_doors_traps.cpp
         ../game/simulation/pe32_evt_vm.cpp
         ../game/simulation/campaign_progression.cpp
         ../game/simulation/pe32_progression_rules.cpp

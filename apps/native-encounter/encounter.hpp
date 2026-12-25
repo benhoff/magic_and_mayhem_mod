@@ -17,6 +17,9 @@
 #include <filesystem>
 #include <map>
 #include <unordered_map>
+namespace mnm::game {
+enum class Pe32TrapPromotion : std::uint8_t;
+} // namespace mnm::game
 namespace mnm::encounter {
 namespace cs = command_session;
 struct MpsCreatureSpawn {

@@ -1,6 +1,6 @@
 #pragma once
 #include "../../assets/scenario_script.hpp"
-#include "pe32_doors_traps_ai.hpp"
+#include "pe32_doors_traps.hpp"
 #include "pe32_evt_vm.hpp"
 #include "world.hpp"
 #include <array>

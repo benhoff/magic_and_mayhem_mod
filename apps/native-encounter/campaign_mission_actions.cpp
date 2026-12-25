@@ -1,5 +1,5 @@
 #include "campaign_mission_internal.hpp"
-#include "../../game/simulation/pe32_spell_ai_scoring.hpp"
+#include "../../game/simulation/pe32_spell_ai_spatial.hpp"
 #include "../command-session/native_facing.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_planner.hpp"

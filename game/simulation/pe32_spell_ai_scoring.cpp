@@ -1,4 +1,4 @@
-#include "pe32_spell_ai_scoring.hpp"
+#include "pe32_spell_ai_support.hpp"
 
 #include <algorithm>
 #include <cmath>

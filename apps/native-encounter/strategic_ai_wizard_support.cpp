@@ -1,4 +1,5 @@
 #include "strategic_ai_internal.hpp"
+#include "../../game/simulation/pe32_spell_ai_offense.hpp"
 #include "../../reconstruction/creature-ai/regional_danger.hpp"
 #include <algorithm>
 #include <cmath>

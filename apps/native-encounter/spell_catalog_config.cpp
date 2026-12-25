@@ -1,4 +1,5 @@
 #include "spell_catalog_internal.hpp"
+#include "../../game/simulation/pe32_ai_loadout_deploy.hpp"
 #include <algorithm>
 #include <charconv>
 #include <cmath>

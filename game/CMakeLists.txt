@@ -152,7 +152,10 @@ add_library(mnm-pe32-evt-vm STATIC simulation/pe32_evt_vm.cpp)
 target_include_directories(mnm-pe32-evt-vm PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(mnm-pe32-evt-vm PRIVATE -Wall -Wextra -Werror -pedantic)
 add_library(mnm-pe32-doors-traps-ai STATIC
-  simulation/pe32_doors_traps_ai.cpp
+  simulation/pe32_doors_traps.cpp
+  simulation/pe32_ai_utility.cpp
+  simulation/pe32_ai_tactical.cpp
+  simulation/pe32_ai_loadout_deploy.cpp
   simulation/pe32_spell_ai_scoring.cpp
   simulation/pe32_spell_ai_offense.cpp
   simulation/pe32_spell_ai_spatial.cpp

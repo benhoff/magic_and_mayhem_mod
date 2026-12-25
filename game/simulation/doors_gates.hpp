@@ -1,7 +1,7 @@
 #pragma once
 #include "../../assets/scenario_script.hpp"
 #include "../../assets/ui_config_catalog.hpp"
-#include "pe32_doors_traps_ai.hpp"
+#include "pe32_doors_traps.hpp"
 #include "scenario_runner.hpp"
 #include "world.hpp"
 #include <cstddef>

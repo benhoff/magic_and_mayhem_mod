@@ -2,7 +2,7 @@
 #include "../../assets/encrypted_cfg_catalog.hpp"
 #include "../../assets/multiplayer_catalog.hpp"
 #include "difficulty_artifacts.hpp"
-#include "pe32_doors_traps_ai.hpp"
+#include "pe32_ai_utility.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <map>
