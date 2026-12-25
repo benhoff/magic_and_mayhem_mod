@@ -359,7 +359,8 @@ bool WizardFrame::checkImmediateCastAdmissibility(unsigned actor, unsigned spell
   const auto &casterA = c.world.creatures.at(actor);
   if (target < c.world.creatures.size()) {
     const auto &targetA = c.world.creatures.at(target);
-    if ((spell == 60u || spell == 79u) && targetA.ai.owner != casterA.ai.owner)
+    if (((spell == 60u && targetA.ai.health > 0u) || spell == 79u) &&
+        targetA.ai.owner != casterA.ai.owner)
       return false;
     // Exact 0x0057cbf6 -> 0x0057cc34: Subversion (54) treats only strict same-owner
     // targets as allied (cannot subvert own unit, may subvert third-party allies).

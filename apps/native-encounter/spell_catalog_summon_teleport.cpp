@@ -692,16 +692,14 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
         return true;
       }
     }
-    // Exact Chaos.exe 0x0048c748..0x0048c74e: when SPELL_52 Raise Dead lands on a
-    // non-graveyard tile (flags_b0 & 4 == 0) with no valid targeted corpse/living
-    // creature and no nearby registered corpse, do not draw PRNG or spawn a random
-    // undead on bare ground.
-    if (s.economy.originalRules && !isGraveyardTile) {
-      const auto &rdMeta = spellMetaFor(s, spell);
-      const unsigned corpseRadius = std::max(8u, rdMeta.radius * 2u);
-      if (!findNearestRegisteredCorpse(c, aim, corpseRadius).has_value())
-        return false;
-    }
+    // Exact Chaos.exe 0x0048c748 -> 0x0048ca26..0x0048ca8b: when SPELL_52 Raise Dead
+    // lands on a non-graveyard tile (flags_b0 & 4 == 0) and did not directly target a
+    // resurrectable corpse (or living conversion target above), only allow an exact-tile
+    // registered corpse at `aim` (radius 0); never scan an 8-tile radius for unrelated
+    // corpses — fail immediately and refund mana via 0x0048cbe0.
+    if (s.economy.originalRules && !isGraveyardTile &&
+        !findNearestRegisteredCorpse(c, aim, 0u).has_value())
+      return false;
   }
   SpecialSummonSelection sel{true, profile.dynamicSpecies.begin()->first, false, 0};
   if (const auto selectFn = specialSummonSelectTable()[kindIdx(desc.kind)]) {
@@ -733,6 +731,9 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
     at->width = unsigned(spPtr->nativeType.width);
     at->height = unsigned(spPtr->nativeType.height);
     at->movementKind = unsigned(spPtr->nativeType.movementKind);
+    // Exact Chaos.exe 0x0048f490 -> 0x00491280 -> 0x004f5230: populate Creature+0x104
+    // (canFly) on the placement probe so airborne cells are accepted for flying species.
+    at->flag104 = spPtr->canFly ? 1u : 0u;
   } else {
     at->ai.type = origWizard->ai.type;
     at->ai.kind = origWizard->ai.kind;
@@ -740,6 +741,7 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
     at->width = origWizard->width;
     at->height = origWizard->height;
     at->movementKind = origWizard->movementKind;
+    at->flag104 = origWizard->flag104;
   }
   std::optional<m::Cell> consumedCorpseCell;
   m::Cell spawnAnchor = aim;
@@ -881,6 +883,10 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
   at->ai.position = *point;
   at->ai.home = at->destination = *point;
   c.execution.at(slot).roamHome = *point;
+  // Exact Chaos.exe 0x0048f74c -> 0x005070e0 (Creature::Init): a flying creature
+  // spawned/cloned on an unsupported mid-air cell enters airborne flight immediately.
+  if (s.economy.originalRules && at->flag104 != 0u && !geometry.ground(*at, *point))
+    at->ai.flying = 1u;
   geometry.snap(*at, *point);
   geometry.reserve(*at, *point, true);
   commands.reset(*at);
@@ -1044,6 +1050,10 @@ bool performArtifactSummon(cs::Continuation &c, const Profile &profile,
   at->ai.position = *point;
   at->ai.home = at->destination = *point;
   c.execution.at(slot).roamHome = *point;
+  // Exact Chaos.exe 0x0048f74c -> 0x005070e0 (Creature::Init): a flying creature
+  // spawned/cloned on an unsupported mid-air cell enters airborne flight immediately.
+  if (s.economy.originalRules && at->flag104 != 0u && !geometry.ground(*at, *point))
+    at->ai.flying = 1u;
   geometry.snap(*at, *point);
   geometry.reserve(*at, *point, true);
   if (s.economy.originalRules && slot < c.actions.motion.size()) {

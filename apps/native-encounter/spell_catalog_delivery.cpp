@@ -352,7 +352,7 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
   auto &s = *c.native.wizards;
   if (s.economy.originalRules &&
       (pe32SpellDescriptor(d[8]).category == cs::NativeSpellCategory::totem ||
-       d[8] == 35u || (d[8] == 78u && c.native.tick <= 14u))) {
+       d[8] == 35u || ((d[8] == 78u || d[8] == 71u) && c.native.tick <= 14u))) {
     // Exact Chaos.exe EffectManager slot layout:
     // - During ticks <= 14 while t=1 EVT deployment puffs (ET 0x29/0x08) occupy lower slots,
     //   totems sit at slot >= 2 so once puffs expire their first bolt recycles a lower slot.

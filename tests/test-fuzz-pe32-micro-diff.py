@@ -217,6 +217,19 @@ def main() -> int:
         assert e1.arena in mod.ARENAS
         check_command_syntax(e1.commands)
 
+    # 2f. Verify deterministic spells-totems-summons motifs & random generator cover all 23 summons.
+    sts_motifs = [m for m in mod.generate_motif_cases() if m.name.startswith("motif_sts_")]
+    assert len(sts_motifs) == 8, f"expected 8 motif_sts_* cases, got {len(sts_motifs)}"
+    for sm in sts_motifs:
+        assert sm.arena in mod.ARENAS
+        check_command_syntax(sm.commands)
+    for seed in range(1, 21):
+        r1 = mod.generate_random_spells_totems_summons_case(seed, ticks=100, num_commands=6)
+        r2 = mod.generate_random_spells_totems_summons_case(seed, ticks=100, num_commands=6)
+        assert r1 == r2, f"spells-totems-summons generator not deterministic for seed {seed}"
+        assert r1.arena in mod.ARENAS
+        check_command_syntax(r1.commands)
+
     micro_mod = mod._load_micro_diff_module()
     base_trace = {
         "simSnapshots": [{"tick": 1, "maxPoP": 1, "creatures": []}, {"tick": 10, "maxPoP": 1, "creatures": []}],

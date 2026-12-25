@@ -694,7 +694,7 @@ void CampaignMissionSession::populateMpsWanderingCreatures(cs::model::RandomStat
       actor.ai.active = true;
       actor.ai.position = *stand;
       actor.destination = *stand;
-      // Exact Chaos.exe: +0x650/+0x654/+0x658 (chosenDestination) is zero-initialized on spawn.
+      // Exact Chaos.exe 0x0050b177: +0x650/+0x654/+0x658 (chosenDestination) is zero-initialized on spawn.
       actor.chosenDestination = {0, 0, 0};
       actor.ai.home = *stand;
       if (!cont.native.regions.empty()) {

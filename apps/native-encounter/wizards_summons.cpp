@@ -371,6 +371,11 @@ bool WizardFrame::summon(unsigned actor, unsigned spell, m::Cell aim) {
     at->width = unsigned(sp.nativeType.width);
     at->height = unsigned(sp.nativeType.height);
     at->movementKind = unsigned(sp.nativeType.movementKind);
+    // Exact Chaos.exe 0x0048f490 -> 0x00491280 -> 0x004f5230:
+    // flying summons (canFly) populate object_104=1 on the placement probe so
+    // Map::FindFreeCellNear skips the ground descent requirement and can place
+    // flyers airborne at z+1 when the anchor ground cell is occupied/blocked.
+    at->flag104 = sp.canFly ? 1u : 0u;
     const auto point = summonPoint(actor, *at, preferred, spellRange);
     *at = savedDormant;
     if (!point)
@@ -418,6 +423,12 @@ bool WizardFrame::summon(unsigned actor, unsigned spell, m::Cell aim) {
     }
     at->ai.position = *point;
     at->ai.home = at->destination = *point;
+    if (s.economy.originalRules && at->flag104 != 0u &&
+        !geometry.ground(*at, *point)) {
+      // Exact Chaos.exe 0x0048f74c -> 0x005070e0: flyers placed without ground
+      // support (e.g. z+1 above an occupied/blocked anchor) spawn airborne.
+      at->ai.flying = 1u;
+    }
     c.execution.at(slot).roamHome = *point;
     geometry.snap(*at, *point);
     geometry.reserve(*at, *point, true);

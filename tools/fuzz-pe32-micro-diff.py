@@ -3384,6 +3384,425 @@ TerrainEvent = DESTRUCTION
         summon_tiles=((18, 58, 6), (17, 58, 6), (19, 58, 6)),
         ground_tiles=((19, 42, 5), (8, 51, 7), (8, 48, 7)),
     ),
+    # --- Live-Wine Spells, Totems, Summons & Special Species Arenas ---
+    "celtic1_summon_menagerie_law_neutral": ArenaSpec(
+        name="celtic1_summon_menagerie_law_neutral",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied Unicorn (species 7) near Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = LawUnicorn
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 7
+
+[EVENT_2]
+COMMENT = Deploy allied Faun (species 19) near Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = NeutralFaun
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 19
+
+[EVENT_3]
+COMMENT = Deploy hostile Hero (species 5) across clearing
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FoeHero
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 5
+
+[EVENT_4]
+COMMENT = Deploy hostile Centaur (species 2) across clearing
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FoeCentaur
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 2
+""",
+        ally_slots=(0, 1, 2),
+        hostile_slots=(3, 4),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (7, 67, 4),
+            2: (8, 67, 4),
+            3: (11, 64, 4),
+            4: (12, 64, 4),
+        },
+        summon_tiles=((12, 71, 4), (11, 70, 4), (9, 70, 4), (13, 71, 4), (10, 69, 4), (9, 69, 4)),
+    ),
+    "celtic1_summon_menagerie_chaos_undead": ArenaSpec(
+        name="celtic1_summon_menagerie_chaos_undead",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied Phoenix (species 6, fire death-burst)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = AllyPhoenix
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 6
+
+[EVENT_2]
+COMMENT = Deploy allied Unicorn (species 7, swift vs undead)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = AllyUnicorn
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 7
+
+[EVENT_3]
+COMMENT = Deploy allied Vampire (species 12, blood-suck & bat morph)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = AllyVampire
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 12
+
+[EVENT_4]
+COMMENT = Deploy allied Basilisk (species 16, poison bite)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = AllyBasilisk
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 16
+
+[EVENT_5]
+COMMENT = Deploy hostile Black Dog (species 8, Hypnotic Gaze 97 + explosive corpse)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FoeBlackDog
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 8
+
+[EVENT_6]
+COMMENT = Deploy hostile Manticore (species 9, Quill 96)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FoeManticore
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 9
+
+[EVENT_7]
+COMMENT = Deploy hostile Wraith (species 13, naturally invisible + specialVision=100)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FoeWraith
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 13
+
+[EVENT_8]
+COMMENT = Deploy hostile Faun (species 19)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FoeFaun
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 19
+""",
+        ally_slots=(0, 1, 2, 3, 4),
+        hostile_slots=(5, 6, 7, 8),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (7, 67, 4),
+            2: (8, 67, 4),
+            3: (7, 68, 4),
+            4: (8, 68, 4),
+            5: (11, 64, 4),
+            6: (12, 64, 4),
+            7: (11, 65, 4),
+            8: (12, 65, 4),
+        },
+        summon_tiles=((12, 71, 4), (11, 70, 4), (9, 70, 4), (13, 71, 4), (10, 69, 4), (9, 69, 4)),
+    ),
+    "celtic1_totem_stack_and_disenchant": ArenaSpec(
+        name="celtic1_totem_stack_and_disenchant",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy wounded allied Hero (50% HP) in Totem of Life range
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = WoundedHero
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 5
+InitialHealth = 50
+
+[EVENT_2]
+COMMENT = Deploy wounded allied Unicorn (60% HP) in Totem of Life range
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = WoundedUnicorn
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 7
+InitialHealth = 60
+
+[EVENT_3]
+COMMENT = Deploy hostile Troll in Guardian/Pestilence/Fear/Lorelei range
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = TotemTroll
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 21
+
+[EVENT_4]
+COMMENT = Deploy hostile Faun in totem range
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = TotemFaun
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 19
+
+[EVENT_5]
+COMMENT = Deploy hostile Vampire in totem range
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = TotemVampire
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 12
+""",
+        ally_slots=(0, 1, 2),
+        hostile_slots=(3, 4, 5),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (7, 67, 4),
+            2: (8, 67, 4),
+            3: (11, 64, 4),
+            4: (12, 64, 4),
+            5: (11, 65, 4),
+        },
+        ground_tiles=((11, 70, 4), (9, 69, 4), (10, 68, 4), (11, 66, 4), (9, 68, 4)),
+    ),
+    "celtic1_spying_eye_and_wraith_vision": ArenaSpec(
+        name="celtic1_spying_eye_and_wraith_vision",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied Spying Eye (species 22, sees invisible & Tornado-immune)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = AllyEye
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 22
+
+[EVENT_2]
+COMMENT = Deploy allied Unicorn (species 7)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = VisionUnicorn
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 7
+
+[EVENT_3]
+COMMENT = Deploy hostile Wraith (species 13, naturally invisible & specialVision=100)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = ShadowWraith
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 13
+
+[EVENT_4]
+COMMENT = Deploy hostile Spying Eye (species 22)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FoeEye
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 22
+
+[EVENT_5]
+COMMENT = Deploy hostile Faun (species 19)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = VisionFaun
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 19
+""",
+        ally_slots=(0, 1, 2),
+        hostile_slots=(3, 4, 5),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (7, 67, 4),
+            2: (8, 67, 4),
+            3: (11, 64, 4),
+            4: (12, 64, 4),
+            5: (11, 65, 4),
+        },
+    ),
+    "celtic1_necromancy_illusion_sacrifice": ArenaSpec(
+        name="celtic1_necromancy_illusion_sacrifice",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied Unicorn for buff/illusion/sacrifice interactions
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = NecroUnicorn
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 7
+
+[EVENT_2]
+COMMENT = Deploy low-HP hostile Faun (15% HP) for quick corpse creation + Raise Dead (52)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = CorpseFaun
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 19
+InitialHealth = 15
+
+[EVENT_3]
+COMMENT = Deploy low-HP hostile Black Dog (15% HP, explosive corpse!)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = CorpseBlackDog
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 8
+InitialHealth = 15
+
+[EVENT_4]
+COMMENT = Deploy full-HP hostile Vampire for Illusion (86) / Subversion (54) / Lure (50)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = TargetVampire
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 12
+
+[EVENT_5]
+COMMENT = Deploy full-HP hostile Basilisk for Unsummon (60) / Lucifer's Farewell (79)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = TargetBasilisk
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 16
+""",
+        ally_slots=(0, 1),
+        hostile_slots=(2, 3, 4, 5),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (7, 67, 4),
+            2: (11, 64, 4),
+            3: (12, 64, 4),
+            4: (11, 65, 4),
+            5: (12, 65, 4),
+        },
+    ),
 }
 
 # Verified PE32 spell pools grouped by targeting semantics (all 23 playable summons 1..23).
@@ -5009,6 +5428,154 @@ def generate_motif_cases() -> list[FuzzCase]:
                 "move 74 1 49 72 6",
             ),
         ),
+        # --- Live-Wine Uncovered Summons, Totems, Special Species & Necromancy Motifs ---
+        FuzzCase(
+            name="motif_sts_summon_law_neutral_batch",
+            arena="celtic1_summon_menagerie_law_neutral",
+            seed=9101,
+            ticks=120,
+            commands=(
+                "reseed 1 9101",
+                # Summon 5 previously un-cast Law/Neutral species: Centaur (2,39), Hero (5,61),
+                # Phoenix (6,18), Unicorn (7,32), Faun (19,15) = 165 mana, then buff & engage!
+                _fmt_cast(4, 2, 0, -1, (10, 71, 4), (12, 71, 4)),
+                _fmt_cast(20, 5, 0, -1, (10, 71, 4), (11, 70, 4)),
+                _fmt_cast(36, 6, 0, -1, (10, 71, 4), (9, 70, 4)),
+                _fmt_cast(52, 7, 0, -1, (10, 71, 4), (13, 71, 4)),
+                _fmt_cast(68, 19, 0, -1, (10, 71, 4), (10, 69, 4)),
+                "attack 26 1 3",
+                "attack 26 2 4",
+                _fmt_cast(84, 82, 0, 1, (10, 71, 4), (7, 67, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_sts_summon_beasts_troll_croc_bat",
+            arena="celtic1_summon_menagerie_law_neutral",
+            seed=9102,
+            ticks=115,
+            commands=(
+                "reseed 1 9102",
+                # Summon 4 previously un-cast beasts: Bat (15,6), Basilisk (16,11),
+                # Crocodile (17,51), Troll (21,62) = 130 mana, plus Creature Explode (90) & Iron Skin (74)!
+                _fmt_cast(4, 15, 0, -1, (10, 71, 4), (12, 71, 4)),
+                _fmt_cast(20, 16, 0, -1, (10, 71, 4), (11, 70, 4)),
+                _fmt_cast(36, 17, 0, -1, (10, 71, 4), (9, 70, 4)),
+                _fmt_cast(54, 21, 0, -1, (10, 71, 4), (13, 71, 4)),
+                "attack 24 1 3",
+                "attack 30 2 4",
+                _fmt_cast(74, 74, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(90, 90, 0, 2, (10, 71, 4), (8, 67, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_sts_summon_undead_chaos_eye",
+            arena="celtic1_summon_menagerie_chaos_undead",
+            seed=9103,
+            ticks=125,
+            commands=(
+                "reseed 1 9103",
+                # Summon all 6 remaining Chaos/Undead/Scout species: Black Dog (8,33), Manticore (9,79),
+                # Vampire (12,80), Wraith (13,38), Zombie (14,17), Spying Eye (22,9) = 256 mana!
+                _fmt_cast(4, 8, 0, -1, (10, 71, 4), (12, 71, 4)),
+                _fmt_cast(20, 9, 0, -1, (10, 71, 4), (11, 70, 4)),
+                _fmt_cast(38, 12, 0, -1, (10, 71, 4), (9, 70, 4)),
+                _fmt_cast(56, 13, 0, -1, (10, 71, 4), (13, 71, 4)),
+                _fmt_cast(72, 14, 0, -1, (10, 71, 4), (10, 69, 4)),
+                _fmt_cast(88, 22, 0, -1, (10, 71, 4), (9, 69, 4)),
+                "attack 12 2 5",
+                "attack 12 1 6",
+            ),
+        ),
+        FuzzCase(
+            name="motif_sts_totem_life_guardian_pestilence_overlap",
+            arena="celtic1_totem_stack_and_disenchant",
+            seed=9104,
+            ticks=115,
+            commands=(
+                "reseed 1 9104",
+                # Totem of Life (69,90) heals wounded Hero & Unicorn, Guardian (70,90) zaps hostiles,
+                # Pestilence (65,30) poisons area, then duplicate Pestilence (65,30) on same cell
+                # exercises 0x0048fdd0 overlap cancellation, followed by Disenchant (43) & Bury (38) demolition!
+                _fmt_cast(4, 69, 0, -1, (10, 71, 4), (11, 70, 4)),
+                _fmt_cast(20, 70, 0, -1, (10, 71, 4), (9, 69, 4)),
+                _fmt_cast(36, 65, 0, -1, (10, 71, 4), (10, 68, 4)),
+                _fmt_cast(56, 65, 0, -1, (10, 71, 4), (10, 68, 4)),
+                _fmt_cast(76, 43, 0, -1, (10, 71, 4), (10, 68, 4)),
+                _fmt_cast(92, 38, 0, -1, (10, 71, 4), (9, 69, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_sts_totem_fear_lorelei_and_judgement",
+            arena="celtic1_totem_stack_and_disenchant",
+            seed=9105,
+            ticks=115,
+            commands=(
+                "reseed 1 9105",
+                # Totem of Fear (91,70) + Lorelei (92,70) + Judgement (81,100) + Cure (41,10) + Disenchant (43,12) = 262 mana!
+                _fmt_cast(4, 91, 0, -1, (10, 71, 4), (10, 68, 4)),
+                _fmt_cast(22, 92, 0, -1, (10, 71, 4), (9, 68, 4)),
+                _fmt_cast(42, 81, 0, -1, (10, 71, 4), (11, 66, 4)),
+                _fmt_cast(66, 41, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(84, 43, 0, -1, (10, 71, 4), (10, 68, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_sts_spying_eye_wraith_invis_and_tornado",
+            arena="celtic1_spying_eye_and_wraith_vision",
+            seed=9106,
+            ticks=110,
+            commands=(
+                "reseed 1 9106",
+                # Summon Spying Eye (22), cast Tornado (75) onto Eye (verifying Spying Eye Tornado immunity),
+                # cast Invisibility (85) near Wraith (specialVision=100) & FoeEye, Earthbind (44) & Levitate (80)!
+                _fmt_cast(4, 22, 0, -1, (10, 71, 4), (11, 70, 4)),
+                _fmt_cast(18, 75, 0, -1, (10, 71, 4), (11, 70, 4)),
+                _fmt_cast(36, 85, 0, 2, (10, 71, 4), (8, 67, 4)),
+                _fmt_cast(54, 44, 0, 4, (10, 71, 4), (12, 64, 4)),
+                _fmt_cast(72, 80, 0, 2, (10, 71, 4), (8, 67, 4)),
+                "attack 12 2 5",
+            ),
+        ),
+        FuzzCase(
+            name="motif_sts_necromancy_illusion_disenchant_chain",
+            arena="celtic1_necromancy_illusion_sacrifice",
+            seed=9107,
+            ticks=115,
+            commands=(
+                "reseed 1 9107",
+                # Kill low-HP Faun (2) & explosive-corpse Black Dog (3) with Fireball/Lightning,
+                # raise fresh corpses via Raise Dead (52), clone Vampire via Illusion (86),
+                # shatter illusions with Disenchant (43), then Lucifer's Farewell (79) + Unsummon (60)!
+                _fmt_cast(4, 71, 0, 2, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(18, 72, 0, 3, (10, 71, 4), (12, 64, 4)),
+                _fmt_cast(38, 52, 0, -1, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(56, 86, 0, 4, (10, 71, 4), (11, 65, 4)),
+                _fmt_cast(74, 43, 0, 4, (10, 71, 4), (11, 65, 4)),
+                _fmt_cast(90, 79, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(102, 60, 0, 5, (10, 71, 4), (12, 65, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_sts_vampire_phoenix_basilisk_blackdog_abilities",
+            arena="celtic1_summon_menagerie_chaos_undead",
+            seed=9108,
+            ticks=120,
+            commands=(
+                "reseed 1 9108",
+                # Special creature trait clash: Phoenix (6) fire death-burst, Unicorn (7) vs Wraith (13),
+                # Vampire (12) blood-suck/bat-morph, Basilisk (16) poison bite vs Black Dog (8) gaze/explode
+                # & Manticore (9) quills, with Subversion (54), Lure (50), Sloth (68), Terror (76), Blood Lust (42)!
+                "attack 4 1 5",
+                "attack 4 2 7",
+                "attack 4 3 8",
+                "attack 4 4 6",
+                _fmt_cast(10, 42, 0, 2, (10, 71, 4), (8, 67, 4)),
+                _fmt_cast(26, 54, 0, 8, (10, 71, 4), (12, 65, 4)),
+                _fmt_cast(46, 50, 0, 6, (10, 71, 4), (12, 64, 4)),
+                _fmt_cast(66, 68, 0, -1, (10, 71, 4), (11, 65, 4)),
+                _fmt_cast(86, 76, 0, -1, (10, 71, 4), (11, 64, 4)),
+            ),
+        ),
     ]
 
 
@@ -5435,6 +6002,76 @@ def generate_random_terrain_water_flying_case(
     )
 
 
+def generate_random_spells_totems_summons_case(
+    seed: int,
+    *,
+    arena_name: str | None = None,
+    ticks: int = 100,
+    num_commands: int = 6,
+) -> FuzzCase:
+    """Deterministically generate a live uncovered-summons/totems/species/necromancy fuzz case."""
+    rng = random.Random(seed * 0x2545F491 ^ 0xA5A5A5A5)
+    sts_arenas = (
+        "celtic1_summon_menagerie_law_neutral",
+        "celtic1_summon_menagerie_chaos_undead",
+        "celtic1_totem_stack_and_disenchant",
+        "celtic1_spying_eye_and_wraith_vision",
+        "celtic1_necromancy_illusion_sacrifice",
+    )
+    chosen_arena = arena_name or sts_arenas[(seed - 1) % len(sts_arenas)]
+    arena = ARENAS[chosen_arena]
+    prng_seed = (seed * 1664525 + 1013904223) & 0x7FFF
+    if prng_seed == 0:
+        prng_seed = 53
+
+    hi_tick = max(16, ticks - 14)
+    raw_ticks = sorted(rng.randint(4, hi_tick) for _ in range(max(3, num_commands)))
+    cmds: list[str] = [f"reseed 1 {prng_seed}"]
+    wiz_cell = arena.wizard_cell
+    non_wiz_allies = [s for s in arena.ally_slots if s != 0]
+    uncovered_summons = (2, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 17, 19, 21, 22)
+    totem_and_zone_spells = (65, 68, 69, 70, 75, 76, 81, 91, 92, 52)
+    sts_target_spells = (38, 41, 42, 43, 44, 50, 54, 60, 71, 72, 74, 79, 80, 82, 85, 86, 90)
+
+    for idx_cmd, t in enumerate(raw_ticks):
+        roll = rng.random()
+        if idx_cmd == 0:
+            sp = rng.choice(uncovered_summons)
+            dst = rng.choice(arena.summon_tiles)
+            cmds.append(_fmt_cast(t, sp, 0, -1, wiz_cell, dst))
+            continue
+        if roll < 0.25:
+            sp = rng.choice(uncovered_summons)
+            dst = rng.choice(arena.summon_tiles)
+            cmds.append(_fmt_cast(t, sp, 0, -1, wiz_cell, dst))
+        elif roll < 0.52:
+            sp = rng.choice(totem_and_zone_spells)
+            dst = rng.choice(arena.ground_tiles)
+            cmds.append(_fmt_cast(t, sp, 0, -1, wiz_cell, dst))
+        elif roll < 0.78 and arena.hostile_slots:
+            sp = rng.choice(sts_target_spells)
+            if sp in (41, 42, 74, 79, 80, 82, 85, 90) and non_wiz_allies:
+                tgt = rng.choice(non_wiz_allies)
+            else:
+                tgt = rng.choice(arena.hostile_slots)
+            cmds.append(_fmt_cast(t, sp, 0, tgt, wiz_cell, arena.slot_anchor[tgt]))
+        elif non_wiz_allies and arena.hostile_slots:
+            cmds.append(f"attack {t} {rng.choice(non_wiz_allies)} {rng.choice(arena.hostile_slots)}")
+        else:
+            dest = rng.choice(arena.walkable_tiles)
+            cmds.append(f"move {t} 0 {dest[0]} {dest[1]} {dest[2]}")
+            wiz_cell = dest
+
+    return FuzzCase(
+        name=f"sts_seed_{seed:04d}_{chosen_arena}",
+        arena=chosen_arena,
+        seed=prng_seed,
+        ticks=ticks,
+        commands=tuple(cmds),
+    )
+
+
+
 def parse_cmd_tick(cmd_line: str) -> int:
     toks = cmd_line.split()
     return int(toks[1]) if len(toks) >= 2 else 0
@@ -5858,6 +6495,7 @@ def main() -> int:
                 "evt-traps-diplomacy",
                 "terrain-water-flying",
                 "creature-nav-melee",
+                "spells-totems-summons",
             ),
             default="both",
         )
@@ -6073,6 +6711,23 @@ def main() -> int:
                 )
                 if not filter_terms or any(t in rc.name for t in filter_terms):
                     cases.append(rc)
+    if args.suite == "spells-totems-summons":
+        filter_terms = [t.strip() for t in args.filter.split(",") if t.strip()]
+        for mc in generate_motif_cases():
+            if mc.name.startswith("motif_sts_") and (
+                not filter_terms or any(t in mc.name for t in filter_terms)
+            ):
+                cases.append(mc)
+        if args.count > 0 and not filter_terms:
+            for i in range(args.count):
+                cases.append(
+                    generate_random_spells_totems_summons_case(
+                        args.start_seed + i,
+                        arena_name=args.arena,
+                        ticks=max(args.ticks, 100),
+                        num_commands=args.commands,
+                    )
+                )
     if args.suite in ("random", "both"):
         for i in range(args.count):
             rc = generate_random_case(

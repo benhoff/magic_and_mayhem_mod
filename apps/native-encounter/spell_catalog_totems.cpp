@@ -245,6 +245,11 @@ void pulseTotemOfLife(ZoneTickContext &ctx) {
                                  ctx.ex.damage, a.ai.slot);
     }
     ctx.ex.target = static_cast<unsigned>((idx + 1u) % count);
+    // Exact Chaos.exe 0x0049145b..0x00491474: on heal, store (hitLogicalSlot + 1)
+    // (wrapping >= 125 -> 0) into Effect+0x60 so the next pulse resumes right after
+    // the healed ally instead of jumping by the full scan batch size.
+    ctx.ex.hopsRemaining =
+        (bi + 1u < 125u) ? static_cast<unsigned>(bi + 1u) : 0u;
     ++ctx.ex.appliedCount;
     // Exact Chaos.exe 0x00491481 (512B-1K #54 G07): record local-player spell-journal
     // discovery when Totem of Life (69) activates on a wounded ally.
@@ -361,43 +366,72 @@ void pulseTotemOfFear(ZoneTickContext &ctx) {
           ? ctx.profile.spellCfg[ctx.desc.spellId].data1
           : ctx.desc.defaultData1;
   const int fearDurationTicks = std::max(1, fearData1 >> 1);
-  const int rangeTiles = int(std::max(1u, ctx.ex.radius));
+  const int fearSpellDur =
+      (ctx.desc.spellId < ctx.s.spells.size() && ctx.s.spells[ctx.desc.spellId].duration > 0)
+          ? ctx.s.spells[ctx.desc.spellId].duration
+          : int(ctx.desc.defaultDuration);
+  // Exact Chaos.exe 0x0049094e: Effect::TickTotemAura reads SpellDef.Duration (+0x6b13c9)
+  // as the tile radius for Pestilence (65), Totem of Fear (91), and Lorelei (92).
+  const int rangeTiles =
+      ctx.s.economy.originalRules
+          ? std::max(1, fearSpellDur)
+          : int(std::max(1u, ctx.ex.radius));
   std::vector<std::size_t> scanSlots;
   if (ctx.s.economy.originalRules) {
-    // Compact out dormant pre-allocated wizard placeholder slots (slots 1..W-1)
-    // so rolling 5-slot batches match Chaos.exe's densely packed CreatureManager.
-    std::vector<std::size_t> packed;
-    packed.reserve(ctx.c.world.creatures.size());
-    for (std::size_t raw = 0u; raw < ctx.c.world.creatures.size(); ++raw) {
-      const auto &cr = ctx.c.world.creatures[raw];
-      if (raw > 0u && !cr.ai.active && m::isWizardKind(cr.ai.kind) &&
-          cr.ai.health == 0u && cr.ai.corpseA == 0u && cr.ai.corpseB == 0u) {
-        continue;
-      }
-      packed.push_back(raw);
-    }
-    const int batchPct =
-        (ctx.desc.spellId < ctx.profile.spellCfg.size() &&
-         ctx.profile.spellCfg[ctx.desc.spellId].loaded &&
-         ctx.profile.spellCfg[ctx.desc.spellId].data3 > 0)
-            ? ctx.profile.spellCfg[ctx.desc.spellId].data3
-            : 4;
+    // Exact Chaos.exe 0x004908e7 & 0x00490e78 (Effect::TickTotemAura):
+    //   endSlot    = min(125, cursor + (125 * SpellDef.Data1) / 100)
+    //   nextCursor = (cursor + SpellDef.Data1 < 125) ? (cursor + SpellDef.Data1) : 0
+    // Map through c.native.pe32PhaseSlots when populated so rolling slots match
+    // Chaos.exe's densely packed CreatureManager (excluding dormant wizards & guards).
+    const int batchPct = spellData1(ctx.profile, ctx.desc.spellId, ctx.desc.defaultData1);
     const auto batch =
         game::pe32ComputeGuardianScanBatch(ctx.ex.hopsRemaining, batchPct);
-    ctx.ex.hopsRemaining = batch.nextCursor;
-    const std::size_t endIdx = std::min<std::size_t>(batch.endSlot, packed.size());
-    for (std::size_t k = batch.startSlot; k < endIdx; ++k)
-      scanSlots.push_back(packed[k]);
+    const unsigned advance = unsigned(std::max(1, batchPct));
+    const unsigned nextCursor = batch.startSlot + advance;
+    ctx.ex.hopsRemaining =
+        nextCursor < game::kPe32GuardianScanPoolCap ? nextCursor : 0u;
+    if (!ctx.c.native.pe32PhaseSlots.empty()) {
+      std::array<std::size_t, game::kPe32GuardianScanPoolCap> pe32ToNative;
+      pe32ToNative.fill(std::size_t(-1));
+      const std::size_t n = std::min(ctx.c.world.creatures.size(),
+                                     ctx.c.native.pe32PhaseSlots.size());
+      for (std::size_t raw = 0u; raw < n; ++raw) {
+        const unsigned pSlot = ctx.c.native.pe32PhaseSlots[raw];
+        if (ctx.c.world.creatures[raw].ai.active &&
+            pSlot < game::kPe32GuardianScanPoolCap) {
+          pe32ToNative[pSlot] = raw;
+        }
+      }
+      const std::size_t endIdx =
+          std::min<std::size_t>(batch.endSlot, pe32ToNative.size());
+      for (std::size_t k = batch.startSlot; k < endIdx; ++k) {
+        if (pe32ToNative[k] != std::size_t(-1))
+          scanSlots.push_back(pe32ToNative[k]);
+      }
+    } else {
+      const std::size_t endIdx =
+          std::min<std::size_t>(batch.endSlot, ctx.c.world.creatures.size());
+      for (std::size_t k = batch.startSlot; k < endIdx; ++k)
+        scanSlots.push_back(k);
+    }
   } else {
     scanSlots.resize(ctx.c.world.creatures.size());
     for (std::size_t k = 0u; k < scanSlots.size(); ++k)
       scanSlots[k] = k;
   }
+  // Exact Chaos.exe 0x00490110..0x0049013e (Effect::TickTotemWarmup): ET 0x20
+  // increments totem cellZ on slices 0..pillarHeight-2, so ET 0x21 rests at
+  // baseZ + (pillarHeight - 1) (e.g. +5 for Totem of Fear).
+  const auto pillarSpec = game::pe32TotemPillarSpec(ctx.desc.spellId);
+  const int totemTopZ =
+      ctx.ex.aim.z + (pillarSpec.valid && pillarSpec.pillarHeight > 1
+                          ? (pillarSpec.pillarHeight - 1)
+                          : 0);
   for (std::size_t idx : scanSlots) {
     auto &a = ctx.c.world.creatures[idx];
     const bool inRange = ctx.s.economy.originalRules
         ? game::pe32CheckTileRange3D(
-              {ctx.ex.aim.x, ctx.ex.aim.y, ctx.ex.aim.z},
+              {ctx.ex.aim.x, ctx.ex.aim.y, totemTopZ},
               {a.ai.position.x, a.ai.position.y, a.ai.position.z},
               rangeTiles, dims.x, dims.y)
               .withinRange
@@ -435,43 +469,71 @@ void pulseTotemOfFear(ZoneTickContext &ctx) {
 void pulseLoreleiTotem(ZoneTickContext &ctx) {
   const auto dims = ctx.c.world.dimensions;
   cs::NativeCreatureGeometry geometry(ctx.c, ctx.profile.native);
+  const int loreleiSpellDur =
+      (ctx.desc.spellId < ctx.s.spells.size() && ctx.s.spells[ctx.desc.spellId].duration > 0)
+          ? ctx.s.spells[ctx.desc.spellId].duration
+          : int(ctx.desc.defaultDuration);
   const unsigned loreleiRadius =
-      ctx.s.economy.originalRules ? ctx.ex.radius : (ctx.ex.radius + 3u);
+      ctx.s.economy.originalRules
+          ? unsigned(std::max(1, loreleiSpellDur))
+          : (ctx.ex.radius + 3u);
   const int rangeTiles = int(std::max(1u, loreleiRadius));
   std::vector<std::size_t> scanSlots;
   if (ctx.s.economy.originalRules) {
-    std::vector<std::size_t> packed;
-    packed.reserve(ctx.c.world.creatures.size());
-    for (std::size_t raw = 0u; raw < ctx.c.world.creatures.size(); ++raw) {
-      const auto &cr = ctx.c.world.creatures[raw];
-      if (raw > 0u && !cr.ai.active && m::isWizardKind(cr.ai.kind) &&
-          cr.ai.health == 0u && cr.ai.corpseA == 0u && cr.ai.corpseB == 0u) {
-        continue;
-      }
-      packed.push_back(raw);
-    }
-    const int batchPct =
-        (ctx.desc.spellId < ctx.profile.spellCfg.size() &&
-         ctx.profile.spellCfg[ctx.desc.spellId].loaded &&
-         ctx.profile.spellCfg[ctx.desc.spellId].data3 > 0)
-            ? ctx.profile.spellCfg[ctx.desc.spellId].data3
-            : 4;
+    // Exact Chaos.exe 0x004908e7 & 0x00490e78 (Effect::TickTotemAura):
+    //   endSlot    = min(125, cursor + (125 * SpellDef.Data1) / 100)
+    //   nextCursor = (cursor + SpellDef.Data1 < 125) ? (cursor + SpellDef.Data1) : 0
+    // Map through c.native.pe32PhaseSlots when populated so rolling slots match
+    // Chaos.exe's densely packed CreatureManager (excluding dormant wizards & guards).
+    const int batchPct = spellData1(ctx.profile, ctx.desc.spellId, ctx.desc.defaultData1);
     const auto batch =
         game::pe32ComputeGuardianScanBatch(ctx.ex.hopsRemaining, batchPct);
-    ctx.ex.hopsRemaining = batch.nextCursor;
-    const std::size_t endIdx = std::min<std::size_t>(batch.endSlot, packed.size());
-    for (std::size_t k = batch.startSlot; k < endIdx; ++k)
-      scanSlots.push_back(packed[k]);
+    const unsigned advance = unsigned(std::max(1, batchPct));
+    const unsigned nextCursor = batch.startSlot + advance;
+    ctx.ex.hopsRemaining =
+        nextCursor < game::kPe32GuardianScanPoolCap ? nextCursor : 0u;
+    if (!ctx.c.native.pe32PhaseSlots.empty()) {
+      std::array<std::size_t, game::kPe32GuardianScanPoolCap> pe32ToNative;
+      pe32ToNative.fill(std::size_t(-1));
+      const std::size_t n = std::min(ctx.c.world.creatures.size(),
+                                     ctx.c.native.pe32PhaseSlots.size());
+      for (std::size_t raw = 0u; raw < n; ++raw) {
+        const unsigned pSlot = ctx.c.native.pe32PhaseSlots[raw];
+        if (ctx.c.world.creatures[raw].ai.active &&
+            pSlot < game::kPe32GuardianScanPoolCap) {
+          pe32ToNative[pSlot] = raw;
+        }
+      }
+      const std::size_t endIdx =
+          std::min<std::size_t>(batch.endSlot, pe32ToNative.size());
+      for (std::size_t k = batch.startSlot; k < endIdx; ++k) {
+        if (pe32ToNative[k] != std::size_t(-1))
+          scanSlots.push_back(pe32ToNative[k]);
+      }
+    } else {
+      const std::size_t endIdx =
+          std::min<std::size_t>(batch.endSlot, ctx.c.world.creatures.size());
+      for (std::size_t k = batch.startSlot; k < endIdx; ++k)
+        scanSlots.push_back(k);
+    }
   } else {
     scanSlots.resize(ctx.c.world.creatures.size());
     for (std::size_t k = 0u; k < scanSlots.size(); ++k)
       scanSlots[k] = k;
   }
+  // Exact Chaos.exe 0x00490110..0x0049013e (Effect::TickTotemWarmup): ET 0x20
+  // increments totem cellZ on slices 0..pillarHeight-2, so ET 0x21 rests at
+  // baseZ + (pillarHeight - 1) (+6 for Lorelei).
+  const auto pillarSpec = game::pe32TotemPillarSpec(ctx.desc.spellId);
+  const int totemTopZ =
+      ctx.ex.aim.z + (pillarSpec.valid && pillarSpec.pillarHeight > 1
+                          ? (pillarSpec.pillarHeight - 1)
+                          : 0);
   for (std::size_t idx : scanSlots) {
     auto &a = ctx.c.world.creatures[idx];
     const bool inRange = ctx.s.economy.originalRules
         ? game::pe32CheckTileRange3D(
-              {ctx.ex.aim.x, ctx.ex.aim.y, ctx.ex.aim.z},
+              {ctx.ex.aim.x, ctx.ex.aim.y, totemTopZ},
               {a.ai.position.x, a.ai.position.y, a.ai.position.z},
               rangeTiles, dims.x, dims.y)
               .withinRange

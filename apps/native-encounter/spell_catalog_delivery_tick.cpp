@@ -919,7 +919,8 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
   if ((spell == 33u || spell == 35u || spell == 38u || spell == 43u || spell == 50u ||
        spell == 52u || spell == 58u || spell == 62u || spell == 65u ||
        spell == 68u || spell == 69u || spell == 70u || spell == 75u ||
-       spell == 76u || spell == 77u || spell == 91u || spell == 92u) &&
+       spell == 76u || spell == 77u || spell == 81u || spell == 91u ||
+       spell == 92u) &&
       s.economy.originalRules && e.placement.active &&
       e.placement.parameters[7] == 1u && dims.x > 0 && dims.y > 0 && dims.z > 0 &&
       !c.native.cells.empty()) {

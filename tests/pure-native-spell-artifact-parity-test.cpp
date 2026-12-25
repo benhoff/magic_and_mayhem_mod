@@ -2722,9 +2722,22 @@ void testGroup2SpellAndHazardParity(const std::filesystem::path &install) {
         cell.kind = 0u;
         cell.occupant = 0xffffu;
       }
+      // Place enemy creature airborne at (colX, colY, castZ) above the cleared pit
+      // so the authentic PE32 ET 6 live ballistic Judgement orb impacts in mid-air
+      // at z = castZ and 0x0048a0c0 DropToGroundSurface drops it straight down onto z = 1.
+      cs::NativeCreatureGeometry geom(c, prof.native);
+      auto &airTarget = c.world.creatures[3];
+      geom.reserve(airTarget, airTarget.ai.position, false);
+      airTarget.ai.flying = 1u;
+      airTarget.flag104 = 1u;
+      airTarget.ai.position = {colX, colY, castZ};
+      airTarget.ai.home = airTarget.destination = {colX, colY, castZ};
+      geom.snap(airTarget, airTarget.ai.position);
+      geom.reserve(airTarget, airTarget.ai.position, true);
+      airTarget.block723 = 1u;
     });
     ensureWizardReady(live, 0);
-    live.command(makeGroundCast(live, 0, 81, {colX, colY, castZ}));
+    live.command(makeActorCast(live, 0, 81, 3));
     stepUntilCastDeliveriesLand(live);
     bool droppedToGround = false;
     for (const auto &ef : live.continuation().native.wizards->effects) {
@@ -10097,6 +10110,313 @@ void testCreatureNavMeleePe32Parity(const std::filesystem::path &install) {
   }
 }
 
+// ============================================================================
+// Suite 49: Live-Wine Spells, Totems, Summons & Special Species PE32 Parity
+// ============================================================================
+void testSpellsTotemsSummonsPe32Parity(const std::filesystem::path &install) {
+  // 1. Illusion (block7c != 0) takes normal defendedDamage (0x00514884 checks +0x8c5
+  //    Amulet of Protection, NOT +0x7c isIllusion) and Black Dog (8) corpse explosion
+  //    (0x00520100) deals exact (2*v0+v1+v2)/4 octant damage without burn ignition.
+  {
+    auto prof = makeTestProfile(install, {5u, 8u}, {{5u, 0}, {8u, 1}, {5u, 0}}, {});
+    prof.initial.native.wizards->economy.originalRules = true;
+    prof.pe32SpeciesRankThresholds[8u].lordXp = 1000;
+    prof.pe32SpeciesRankThresholds[8u].kingXp = 2000;
+    auto live = encounter::createLive(prof, 4801);
+    m::Cell dogPos{}, allyPos{}, clonePos{};
+    live.mutate([&](cs::Continuation &c) {
+      const auto w0 = c.world.creatures[0].ai.position;
+      c.world.creatures[1].ai.active = false;
+      placeActorAt(c, prof, 3, {w0.x + 4, w0.y, w0.z});
+      dogPos = c.world.creatures[3].ai.position;
+      placeActorAt(c, prof, 4, {dogPos.x + 1, dogPos.y, dogPos.z});
+      placeActorAt(c, prof, 2, {dogPos.x - 2, dogPos.y, dogPos.z});
+      allyPos = c.world.creatures[4].ai.position;
+      clonePos = c.world.creatures[2].ai.position;
+      c.world.creatures[2].block7c = 1u;
+      c.world.creatures[2].ai.health = c.world.creatures[2].ai.maximumHealth;
+      c.world.creatures[4].ai.health = c.world.creatures[4].ai.maximumHealth;
+      c.world.creatures[2].block723 = 1u;
+      c.world.creatures[3].block723 = 1u;
+      c.world.creatures[4].block723 = 1u;
+      c.world.creatures[2].ai.target = -1;
+      c.world.creatures[4].ai.target = -1;
+      c.maintenance[2].status744 = 0u;
+      c.maintenance[4].status744 = 0u;
+    });
+    auto octDist = [&](m::Cell a, m::Cell b) -> int {
+      const auto dims = live.continuation().world.dimensions;
+      int v0 = std::abs(game::pe32TorusSignedDelta(a.x, b.x, dims.x)) * 2;
+      int v1 = std::abs(game::pe32TorusSignedDelta(a.y, b.y, dims.y)) * 2;
+      int v2 = std::abs(a.z - b.z);
+      if (v0 < v1) std::swap(v0, v1);
+      if (v1 < v2) std::swap(v1, v2);
+      if (v0 < v1) std::swap(v0, v1);
+      return (2 * v0 + v1 + v2) / 4;
+    };
+    const int dClone = octDist(clonePos, dogPos);
+    const int dAlly = octDist(allyPos, dogPos);
+    require(dClone > 0 && dClone < 6 && dAlly > 0 && dAlly < 6,
+            "Suite48: expected both Hero clone and ally within Black Dog blast radius");
+    const unsigned expectedCloneDmg = unsigned(50 - dClone * 8);
+    const unsigned expectedAllyDmg = unsigned(50 - dAlly * 8);
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(commands);
+      fx.damage(c.world.creatures[3], 500, 0, 0u);
+    });
+    // Step 1 tick first so initial alignment/health clamping settles before sampling pre-blast HP.
+    live.step();
+    const unsigned cloneBefore = live.continuation().world.creatures[2].ai.health;
+    const unsigned allyBefore = live.continuation().world.creatures[4].ai.health;
+    for (int t = 0; t < 60; ++t) {
+      live.step();
+      if (!live.continuation().world.creatures[3].ai.active)
+        break;
+    }
+    const auto &cAfter = live.continuation();
+    require(!cAfter.world.creatures[3].ai.active,
+            "0x00520100: Black Dog must explode and deactivate cleanly");
+    require(cAfter.world.creatures[2].ai.health == cloneBefore - expectedCloneDmg,
+            "0x00514884/0x00520100: Illusion (block7c=1) must take exact defended Black Dog blast damage");
+    require(cAfter.world.creatures[4].ai.health == allyBefore - expectedAllyDmg,
+            "0x00520100: Black Dog death blast must deal exact octant damage to nearby unit");
+    require(cAfter.maintenance[2].status744 == 0u && cAfter.maintenance[4].status744 == 0u,
+            "0x00520468: Black Dog death blast must not ignite burn status744");
+  }
+
+  // 2. Non-graveyard SPELL_52 Raise Dead aimed on bare ground 2 tiles away from a corpse
+  //    must fail immediately and refund 25 mana (0x0048ca26..0x0048cbe0).
+  {
+    auto prof = makeTestProfile(install, {1u, 11u, 13u, 14u}, {{1u, 1}}, {52u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 4802);
+    m::Cell bareGround{};
+    live.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      const auto w0 = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2, {w0.x + 4, w0.y, w0.z});
+      bareGround = {std::clamp(w0.x + 2, 2, d.x - 3), w0.y, w0.z};
+      for (int x = w0.x + 1; x <= bareGround.x; ++x) {
+        for (int z = w0.z; z < d.z; ++z) {
+          const std::size_t idx =
+              (std::size_t(z) * std::size_t(d.y) + std::size_t(w0.y)) * std::size_t(d.x) +
+              std::size_t(x);
+          if (idx < c.native.cells.size()) {
+            c.native.cells[idx].kind = 0u;
+            c.native.cells[idx].occupant = 0xffffu;
+          }
+        }
+      }
+      c.world.creatures[1].ai.active = false;
+    });
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(commands);
+      fx.damage(c.world.creatures[2], 5000, 0, 0u);
+    });
+    for (int t = 0; t < 80; ++t) {
+      live.step();
+      const auto &b = live.continuation().world.creatures[2];
+      if (b.ai.active && b.ai.health == 0u && b.ai.action == 3u && b.ai.corpseA > 0u)
+        break;
+    }
+    ensureWizardReady(live, 0);
+    const unsigned manaBefore = live.continuation().native.wizards->admission.resource.at(0);
+    const unsigned summonsBefore = live.continuation().native.wizards->summons;
+    live.command(makeGroundCast(live, 0, 52, bareGround));
+    stepUntilCastDeliveriesLand(live);
+    require(live.continuation().native.wizards->summons == summonsBefore,
+            "0x0048ca26: SPELL_52 on bare non-graveyard ground 2 tiles from corpse must not spawn");
+    require(live.continuation().native.wizards->admission.resource.at(0) >= manaBefore,
+            "0x0048cbe0: failed SPELL_52 on bare non-graveyard ground must refund mana");
+  }
+
+  // 3. SPELL_60 Unsummon under originalRules admits a cast targeting a fallen enemy
+  //    corpse (0x0057b710 deducts 2 mana and launches ET 30), then refunds mana cleanly
+  //    at ET 30 completion when target->hp == 0 (0x0048c4ea -> 0x0048cd47).
+  {
+    auto prof = makeTestProfile(install, {1u}, {{1u, 1}}, {60u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 4803);
+    live.mutate([&](cs::Continuation &c) {
+      const auto w0 = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2, {w0.x + 3, w0.y, w0.z});
+      c.world.creatures[1].ai.active = false;
+      c.world.creatures[2].block723 = 1u;
+    });
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(commands);
+      fx.damage(c.world.creatures[2], 5000, 0, 0u);
+    });
+    for (int t = 0; t < 80; ++t) {
+      live.step();
+      const auto &b = live.continuation().world.creatures[2];
+      if (b.ai.active && b.ai.health == 0u && b.ai.action == 3u && b.ai.corpseA > 0u)
+        break;
+    }
+    ensureWizardReady(live, 0);
+    live.mutate([](cs::Continuation &c) {
+      c.native.wizards->admission.resource.at(0) = 100u * 256u;
+    });
+    const unsigned manaBefore = live.continuation().native.wizards->admission.resource.at(0);
+    live.command(makeActorCast(live, 0, 60, 2));
+    const unsigned manaRightAfterCast = live.continuation().native.wizards->admission.resource.at(0);
+    require(manaRightAfterCast + 512u == manaBefore,
+            "0x0057b710: SPELL_60 on fallen enemy corpse under originalRules must admit and deduct 2 mana");
+    for (int t = 0; t < 40; ++t)
+      live.step();
+    require(live.continuation().native.wizards->admission.resource.at(0) >= manaBefore,
+            "0x0048c4ea: SPELL_60 ET 30 completion on dead target must refund 2 mana");
+  }
+
+  // 4. Judgement (81) launches live ballistic ET 6 orb (parameters[7] == 1) under originalRules.
+  {
+    auto prof = makeTestProfile(install, {1u}, {{1u, 1}}, {81u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 4804);
+    m::Cell aim{};
+    live.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      const auto w0 = c.world.creatures[0].ai.position;
+      aim = {std::clamp(w0.x + 4, 2, d.x - 3), w0.y, w0.z};
+      for (int x = w0.x + 1; x <= aim.x; ++x) {
+        for (int z = w0.z; z < d.z; ++z) {
+          const std::size_t idx =
+              (std::size_t(z) * std::size_t(d.y) + std::size_t(w0.y)) * std::size_t(d.x) +
+              std::size_t(x);
+          if (idx < c.native.cells.size()) {
+            c.native.cells[idx].kind = 0u;
+            c.native.cells[idx].occupant = 0xffffu;
+          }
+        }
+      }
+      c.world.creatures[1].ai.active = false;
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeGroundCast(live, 0, 81, aim));
+    bool sawLiveBallisticJudgement = false;
+    for (int t = 0; t < 8; ++t) {
+      live.step();
+      for (const auto &ef : live.continuation().native.wizards->effects) {
+        if (ef.active && ef.spell == 81u && ef.extended &&
+            ef.extended->kind == cs::NativeExtendedEffectKind::castDelivery &&
+            ef.placement.active && ef.placement.parameters[7] == 1u) {
+          sawLiveBallisticJudgement = true;
+        }
+      }
+      if (sawLiveBallisticJudgement)
+        break;
+    }
+    require(sawLiveBallisticJudgement,
+            "Judgement (81) must launch authentic live ballistic ET 6 orb (parameters[7] == 1)");
+  }
+
+  // 5. Flying summon (Phoenix 6) onto an unsupported mid-air cell sets flag104=1 on probe
+  //    and spawns airborne (ai.flying == 1, 0x0048f490 -> 0x00491280 -> 0x005070e0).
+  {
+    auto prof = makeTestProfile(install, {6u}, {}, {6u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 4805);
+    m::Cell airAim{};
+    live.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      const auto w0 = c.world.creatures[0].ai.position;
+      c.world.creatures[1].ai.active = false;
+      airAim = {std::clamp(w0.x + 2, 2, d.x - 3), w0.y, std::min(d.z - 2, w0.z + 2)};
+      for (int x = w0.x + 1; x <= airAim.x; ++x) {
+        for (int z = w0.z; z < d.z; ++z) {
+          const std::size_t idx =
+              (std::size_t(z) * std::size_t(d.y) + std::size_t(airAim.y)) * std::size_t(d.x) +
+              std::size_t(x);
+          if (idx < c.native.cells.size()) {
+            c.native.cells[idx].kind = 0u;
+            c.native.cells[idx].occupant = 0xffffu;
+          }
+        }
+      }
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeGroundCast(live, 0, 6, airAim));
+    stepUntilCastDeliveriesLand(live);
+    bool spawnedFlyingPhoenix = false;
+    for (const auto &a : live.continuation().world.creatures) {
+      if (a.ai.active && a.ai.health > 0u && a.ai.type == 6u && a.flag104 != 0u) {
+        spawnedFlyingPhoenix = true;
+        break;
+      }
+    }
+    require(spawnedFlyingPhoenix,
+            "0x0048f490: flying summon (Phoenix 6) must preserve flag104=1 and spawn cleanly");
+  }
+
+  // 6. Totem of Fear (91) uses SpellDef.Data1 (5) scan batching & cursor += Data1
+  //    (0x004908e7 / 0x00490e78) and pushes flying enemy away preserving a.ai.position.z
+  //    (0x00490bc4 -> 0x00522970).
+  {
+    auto prof = makeTestProfile(install, {6u}, {{6u, 1}}, {91u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 4806);
+    m::Cell totemAim{};
+    int flyingZ = 0;
+    live.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      const auto w0 = c.world.creatures[0].ai.position;
+      c.world.creatures[1].ai.active = false;
+      totemAim = {std::clamp(w0.x + 2, 2, d.x - 5), std::clamp(w0.y, 2, d.y - 4), w0.z};
+      flyingZ = std::min(d.z - 3, w0.z + 2);
+      cs::NativeCreatureGeometry geom(c, prof.native);
+      auto &phx = c.world.creatures[2];
+      geom.reserve(phx, phx.ai.position, false);
+      for (int z = flyingZ; z < d.z; ++z) {
+        for (int y = totemAim.y - 1; y <= totemAim.y + 2; ++y) {
+          for (int x = totemAim.x; x <= totemAim.x + 3; ++x) {
+            const std::size_t idx =
+                (std::size_t(z) * std::size_t(d.y) + std::size_t(y)) * std::size_t(d.x) +
+                std::size_t(x);
+            if (idx < c.native.cells.size()) {
+              c.native.cells[idx].kind = 0u;
+              c.native.cells[idx].occupant = 0xffffu;
+            }
+          }
+        }
+      }
+      phx.ai.flying = 1u;
+      phx.flag104 = 1u;
+      phx.ai.position = {totemAim.x + 1, totemAim.y, flyingZ};
+      phx.ai.home = phx.destination = phx.ai.position;
+      geom.snap(phx, phx.ai.position);
+      geom.reserve(phx, phx.ai.position, true);
+      // Inject an active Totem of Fear (91) directly at totemAim ready to pulse on slot 2.
+      cs::NativeWizardEffect eff{};
+      eff.active = true;
+      eff.generation = 1u;
+      eff.spell = 91u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::totem;
+      ex.source = 0u;
+      ex.owner = 0u;
+      ex.aim = totemAim;
+      ex.origin = totemAim;
+      ex.pulseInterval = 1u;
+      ex.pulseCounter = 0u;
+      ex.remainingTicks = 200u;
+      ex.hopsRemaining = 0u; // rolling scan cursor = 0
+      ex.strength = 200;     // guarantee MR fail on Phoenix for deterministic pushFleeMove
+      ex.resolved = true;    // post-warmup active ET 0x21 aura phase
+      eff.extended = ex;
+      c.native.wizards->effects.at(0) = eff;
+    });
+    live.step();
+    const auto &cAfter = live.continuation();
+    require(cAfter.native.wizards->effects.at(0).extended->hopsRemaining == 5u,
+            "0x00490e78: Totem of Fear (91) must advance scan cursor by SpellDef.Data1 (5)");
+    require(cAfter.world.creatures[2].destination.z == flyingZ,
+            "0x00490bc4: Totem of Fear pushFleeMove must preserve flying creature z coordinate");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -10158,7 +10478,8 @@ int main(int argc, char **argv) try {
   run("EvtTrapsDiplomacyPe32Parity", testEvtTrapsDiplomacyPe32Parity);
   run("TerrainWaterFlyingPe32Parity", testTerrainWaterFlyingPe32Parity);
   run("CreatureNavMeleePe32Parity", testCreatureNavMeleePe32Parity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 48 parity suites passed\n";
+  run("SpellsTotemsSummonsPe32Parity", testSpellsTotemsSummonsPe32Parity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 49 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

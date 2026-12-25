@@ -401,7 +401,11 @@ m::Inputs Combat::buildHealthInputs(const m::AutonomousCreature &a, int source,
   input.contributionIds = {0xffffffffu, 0xffffffffu};
   input.creditAvailable = {false, false};
   input.status = 0;
-  input.blocked = a.block7c;
+  // Exact Chaos.exe 0x00514884: Creature::ApplyDamage checks +0x8c5 (Amulet of
+  // Protection damage immunity, handled in resolveEffectiveDamageAmount), NOT
+  // +0x7c (isIllusion / block7c). Illusions take normal defended damage and
+  // only fade out on lethal damage (0x00514a0f).
+  input.blocked = 0u;
   savedStatus78c =
       (a.ai.slot < c.maintenance.size()) ? c.maintenance[a.ai.slot].status78c : 0u;
   const bool armedLucifer =

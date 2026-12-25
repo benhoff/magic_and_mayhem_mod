@@ -500,10 +500,11 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
          c.world.relation[0][unsigned(recipient.owner)] != 0);
     // Exact Chaos.exe 0x0057b710 (CastSpell): friendly targeted spells (e.g.
     // Cure 41) target allied NPC armies (relation[0][owner] != 0), while under
-    // originalRules hostile spells accept any active target actor (including
-    // player-owned creatures/illusions for friendly-fire casts via opcode 4).
+    // originalRules hostile spells and Unsummon (60) accept any active target
+    // actor at cast admission (0x0048c51f validates owner at ET 30 completion).
     const bool validTarget =
         anyLivingCreature ||
+        (s.economy.originalRules && spell == 60u) ||
         (hostile ? (s.economy.originalRules || recipient.owner != 0) : isAllied);
     need(recipient.active &&
              (recipient.health ||

@@ -153,10 +153,37 @@ void pushFleeMove(cs::Continuation &c, const Profile &profile,
                   m::Cell awayFrom) {
   if (!living(a) || a.ai.motion || a.block7c || a.block723 || a.block71c)
     return;
-  cs::NativeCreatureGeometry geometry(c, profile.native);
   const auto dims = c.world.dimensions;
   const int dx = game::pe32TorusSignedDelta(a.ai.position.x, awayFrom.x, dims.x);
   const int dy = game::pe32TorusSignedDelta(a.ai.position.y, awayFrom.y, dims.y);
+  const bool originalRules =
+      c.native.wizards && c.native.wizards->economy.originalRules;
+  if (originalRules) {
+    // Exact Chaos.exe 0x00490bc4..0x00490d08 -> 0x00522970 (Creature::StartFleeMove):
+    // Step away by (SPELL[91].Duration >> 1) tiles (3) along signed dx/dy while
+    // preserving a.ai.position.z (so flying creatures flee horizontally without
+    // diving to ground) and invoke OrderMove(goal) directly.
+    const int spellDur =
+        (91u < c.native.wizards->spells.size() &&
+         c.native.wizards->spells[91u].duration > 0)
+            ? c.native.wizards->spells[91u].duration
+            : 6;
+    const int fleeDist = std::max(1, spellDur >> 1);
+    const int stepX = dx == 0 ? 0 : (dx > 0 ? 1 : -1);
+    const int stepY = dy == 0 ? 0 : (dy > 0 ? 1 : -1);
+    const m::Cell goal = profile.navigationSeal.empty()
+                             ? m::Cell{wrapCoord(a.ai.position.x + stepX * fleeDist, dims.x),
+                                       wrapCoord(a.ai.position.y + stepY * fleeDist, dims.y),
+                                       a.ai.position.z}
+                             : m::Cell{std::clamp(a.ai.position.x + stepX * fleeDist, 1,
+                                                  std::max(1, dims.x - 2)),
+                                       std::clamp(a.ai.position.y + stepY * fleeDist, 1,
+                                                  std::max(1, dims.y - 2)),
+                                       a.ai.position.z};
+    commands.move(a, goal);
+    return;
+  }
+  cs::NativeCreatureGeometry geometry(c, profile.native);
   const int stepX = dx == 0 ? 1 : (dx > 0 ? 1 : -1);
   const int stepY = dy == 0 ? 0 : (dy > 0 ? 1 : -1);
   const m::Cell goal = profile.navigationSeal.empty()

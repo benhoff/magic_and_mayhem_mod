@@ -318,8 +318,9 @@ bool refineStraightCastTravelAndCollision(const cs::Continuation &c,
                            int(c.world.creatures.at(ex.source).height) * 8 + 8,
                        0, maxFz)
           : startFine[2];
-  if ((e.spell == 86u || e.spell == 89u) && !useOriginCell &&
-      ex.source < c.world.creatures.size()) {
+  if ((e.spell == 44u || e.spell == 46u || e.spell == 54u || e.spell == 86u ||
+       e.spell == 89u) &&
+      !useOriginCell && ex.source < c.world.creatures.size()) {
     // Exact Chaos.exe 0x0057b915..0x0057b99e (ET 2/7 launch origin):
     // finePosition + aim + CreatureDef.muzzleOffsets[facing].
     const auto &src = c.world.creatures.at(ex.source);
@@ -498,8 +499,8 @@ bool isLiveBallisticSpell(unsigned spell) {
   return spell == 33u || spell == 35u || spell == 38u || spell == 43u ||
          spell == 50u || spell == 52u || spell == 58u || spell == 62u ||
          spell == 65u || spell == 68u || spell == 69u || spell == 70u ||
-         spell == 75u || spell == 76u || spell == 77u || spell == 91u ||
-         spell == 92u;
+         spell == 75u || spell == 76u || spell == 77u || spell == 81u ||
+         spell == 91u || spell == 92u;
 }
 
 void computeBallisticOriginAndAim(const cs::Continuation &c,

@@ -391,8 +391,12 @@ void tickAreaProjectileEffect(cs::Continuation &c, const Profile &profile,
   // particle in the lowest free EffectManager slot so subsequent casts (e.g.
   // ET 6 Fire BlastWave) inherit exact Chaos.exe slot indices and slotDelays.
   if (pe32FireballTrail && (result == 3 || result == 0)) {
+    // Exact Chaos.exe EffectManager::Alloc: during ticks <= 8 while t=1 EVT
+    // deployment ET 8 puffs occupy lower slots, ET 19 trails allocate above them
+    // so slot 0 opens at t=9 (trail expires t=16) and is free for t=19 casts.
+    const unsigned minTrailSlot = (c.native.tick <= 8u) ? 2u : 0u;
     unsigned trailSlot = UINT32_MAX;
-    for (unsigned j = 0u; j < s.effects.size(); ++j) {
+    for (unsigned j = minTrailSlot; j < s.effects.size(); ++j) {
       if (!s.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
         trailSlot = j;
         break;

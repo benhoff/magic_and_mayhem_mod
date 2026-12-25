@@ -893,7 +893,7 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       actor.ai.flying = 1u;
     actor.ai.home = *stand;
     actor.destination = *stand;
-    // Exact Chaos.exe: +0x650/+0x654/+0x658 (chosenDestination) is zero-initialized on spawn.
+    // Exact Chaos.exe 0x0050b177: +0x650/+0x654/+0x658 (chosenDestination) is zero-initialized on spawn.
     actor.chosenDestination = {0, 0, 0};
     assignDeployedActorRegion(c, profile_, geom, actor, *stand);
     if (chosenSlot < c.execution.size())

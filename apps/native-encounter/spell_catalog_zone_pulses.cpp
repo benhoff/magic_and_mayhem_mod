@@ -487,26 +487,60 @@ void pulsePestilenceZone(ZoneTickContext &ctx) {
           ctx.s.spells[65u].duration > 0)
              ? ctx.s.spells[65u].duration
              : int(ctx.ex.radius));
-  std::size_t scanStart = 0u;
-  std::size_t scanEnd = ctx.c.world.creatures.size();
+  std::vector<std::size_t> scanSlots;
   if (ctx.s.economy.originalRules) {
-    const int batchPct =
-        (ctx.desc.spellId < ctx.profile.spellCfg.size() &&
-         ctx.profile.spellCfg[ctx.desc.spellId].loaded &&
-         ctx.profile.spellCfg[ctx.desc.spellId].data3 > 0)
-            ? ctx.profile.spellCfg[ctx.desc.spellId].data3
-            : 8;
+    // Exact Chaos.exe 0x004908e7 & 0x00490e78 (Effect::TickTotemAura):
+    //   endSlot    = min(125, cursor + (125 * SpellDef.Data1) / 100)
+    //   nextCursor = (cursor + SpellDef.Data1 < 125) ? (cursor + SpellDef.Data1) : 0
+    const int batchPct = spellData1(ctx.profile, ctx.desc.spellId, ctx.desc.defaultData1);
     const auto batch =
         game::pe32ComputeGuardianScanBatch(ctx.ex.hopsRemaining, batchPct);
-    ctx.ex.hopsRemaining = batch.nextCursor;
-    scanStart = batch.startSlot;
-    scanEnd = std::min<std::size_t>(batch.endSlot, ctx.c.world.creatures.size());
+    const unsigned advance = unsigned(std::max(1, batchPct));
+    const unsigned nextCursor = batch.startSlot + advance;
+    ctx.ex.hopsRemaining =
+        nextCursor < game::kPe32GuardianScanPoolCap ? nextCursor : 0u;
+    if (!ctx.c.native.pe32PhaseSlots.empty()) {
+      std::array<std::size_t, game::kPe32GuardianScanPoolCap> pe32ToNative;
+      pe32ToNative.fill(std::size_t(-1));
+      const std::size_t n = std::min(ctx.c.world.creatures.size(),
+                                     ctx.c.native.pe32PhaseSlots.size());
+      for (std::size_t raw = 0u; raw < n; ++raw) {
+        const unsigned pSlot = ctx.c.native.pe32PhaseSlots[raw];
+        if (ctx.c.world.creatures[raw].ai.active &&
+            pSlot < game::kPe32GuardianScanPoolCap) {
+          pe32ToNative[pSlot] = raw;
+        }
+      }
+      const std::size_t endIdx =
+          std::min<std::size_t>(batch.endSlot, pe32ToNative.size());
+      for (std::size_t k = batch.startSlot; k < endIdx; ++k) {
+        if (pe32ToNative[k] != std::size_t(-1))
+          scanSlots.push_back(pe32ToNative[k]);
+      }
+    } else {
+      const std::size_t endIdx =
+          std::min<std::size_t>(batch.endSlot, ctx.c.world.creatures.size());
+      for (std::size_t k = batch.startSlot; k < endIdx; ++k)
+        scanSlots.push_back(k);
+    }
+  } else {
+    scanSlots.resize(ctx.c.world.creatures.size());
+    for (std::size_t k = 0u; k < scanSlots.size(); ++k)
+      scanSlots[k] = k;
   }
-  for (std::size_t idx = scanStart; idx < scanEnd; ++idx) {
+  // Exact Chaos.exe 0x00490110..0x0049013e (Effect::TickTotemWarmup): ET 0x20
+  // increments totem cellZ on slices 0..pillarHeight-2, so ET 0x21 rests at
+  // baseZ + (pillarHeight - 1) (+6 for Pestilence).
+  const auto pillarSpec = game::pe32TotemPillarSpec(ctx.desc.spellId);
+  const int totemTopZ =
+      ctx.ex.aim.z + (pillarSpec.valid && pillarSpec.pillarHeight > 1
+                          ? (pillarSpec.pillarHeight - 1)
+                          : 0);
+  for (std::size_t idx : scanSlots) {
     auto &a = ctx.c.world.creatures[idx];
     const bool inRange = ctx.s.economy.originalRules
         ? game::pe32CheckTileRange3D(
-              {ctx.ex.aim.x, ctx.ex.aim.y, ctx.ex.aim.z},
+              {ctx.ex.aim.x, ctx.ex.aim.y, totemTopZ},
               {a.ai.position.x, a.ai.position.y, a.ai.position.z},
               rangeTiles, dims.x, dims.y)
               .withinRange

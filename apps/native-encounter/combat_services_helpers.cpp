@@ -917,7 +917,7 @@ void Combat::recordActionCue(const m::AutonomousCreature &a, m::ActionCue cueKin
 void Combat::handleHellHoundDeathBlast(m::AutonomousCreature &a, int power, unsigned dropoff) {
   // Exact Chaos.exe 0x0050d601..0x0050d62e -> 0x00520100(min(150, status78c*Data1+Damage), SpellStrength):
   // Hell Hound (type == 8) death blast damages living creatures (including allies under originalRules)
-  // across radius = max(2, power / dropoff) and removes the exploded creature without a corpse.
+  // and removes the exploded creature without a corpse.
   if (c.native.wizards) {
     const auto &ws = *c.native.wizards;
     const auto origin = a.ai.position;
@@ -925,6 +925,43 @@ void Combat::handleHellHoundDeathBlast(m::AutonomousCreature &a, int power, unsi
     const unsigned slot = a.ai.slot;
     const int effPower = std::min(150, std::max(0, power));
     const unsigned effDropoff = std::max<unsigned>(1u, dropoff);
+    if (ws.economy.originalRules) {
+      // Exact Chaos.exe 0x00520100..0x00520468 (Creature::Explode):
+      //   maxRadius = effPower / effDropoff
+      //   dist      = pe32Octant3DDist(2*|dx|, 2*|dy|, |dz|) / 4  (0x004eaca0 -> 0x004eac10)
+      //   if dist < maxRadius && LOS -> TakeSpellDamage(effPower - dist * effDropoff)
+      // Note: 0x00520468 calls 0x00514860 without burn ignition.
+      const int maxRadius = effPower / int(effDropoff);
+      const auto dims = c.world.dimensions;
+      if (a.ai.type != 6u) {
+        recordSimulationCue(
+            c, {0u, c.native.tick, SimulationCueKind::effectCue,
+                1023u, slot, 0u, origin});
+      }
+      if (maxRadius > 0) {
+        for (auto &other : c.world.creatures) {
+          if (!other.ai.active || !other.ai.health || other.ai.slot == slot)
+            continue;
+          const int adx = std::abs(r::wrapped_difference(other.ai.position.x, origin.x, dims.x));
+          const int ady = std::abs(r::wrapped_difference(other.ai.position.y, origin.y, dims.y));
+          const int adz = std::abs(other.ai.position.z - origin.z);
+          int v0 = adx * 2;
+          int v1 = ady * 2;
+          int v2 = adz;
+          if (v0 < v1) std::swap(v0, v1);
+          if (v1 < v2) std::swap(v1, v2);
+          if (v0 < v1) std::swap(v0, v1);
+          const int dist = (2 * v0 + v1 + v2) / 4;
+          if (dist >= maxRadius)
+            continue;
+          const int dmg = effPower - dist * int(effDropoff);
+          if (dmg > 0)
+            health(other, m::Entry::defendedDamage, dmg, owner, int(slot), true);
+        }
+      }
+      remove(a);
+      return;
+    }
     const unsigned rad = std::max<unsigned>(2u, unsigned(effPower) / effDropoff);
     triggerSpellAreaBlast(
         c,
