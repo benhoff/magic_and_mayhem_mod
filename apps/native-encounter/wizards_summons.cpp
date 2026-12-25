@@ -1,4 +1,5 @@
 #include "wizards_internal.hpp"
+#include "spell_catalog.hpp"
 #include "species.hpp"
 #include "../../game/simulation/pe32_ballistic_solver.hpp"
 #include "../../game/simulation/pe32_los_raycast.hpp"
@@ -633,7 +634,8 @@ bool WizardFrame::launchSummonThrow(unsigned actor, unsigned spell, m::Cell aim)
   }
   unsigned slot = UINT32_MAX;
   for (unsigned i = 0; i < s.effects.size(); ++i) {
-    if (!s.effects[i].active) {
+    if (!s.effects[i].active &&
+        (!s.economy.originalRules || !isPe32EffectSlotBusy(c, i))) {
       slot = i;
       break;
     }

@@ -576,7 +576,32 @@ void activateTangleVineDelivery(cs::Continuation &c, const Profile &profile,
     e.extended.reset();
     return;
   }
-  auto &ex2 = *s.effects[slotIdx].extended;
+  unsigned rootSlot = slotIdx;
+  if (s.economy.originalRules) {
+    // Exact Chaos.exe 0x0048e49b -> EffectManager::Alloc(0x38): allocate ET 56
+    // Tangle Vine root in the lowest free EffectManager slot before freeing ET 6,
+    // so if ET 6 sat above freed slots (e.g. post-t=10 EVT expiry), the root
+    // recycles slot 0 and its heightStep=1 wings allocate above it (> rootSlot)
+    // and tick on the same tick.
+    unsigned newSlot = UINT32_MAX;
+    for (unsigned j = 0u; j < s.effects.size(); ++j) {
+      if (j != slotIdx && !s.effects[j].active) {
+        newSlot = j;
+        break;
+      }
+    }
+    if (newSlot != UINT32_MAX && newSlot != slotIdx) {
+      auto moved = std::move(s.effects[slotIdx]);
+      s.effects[slotIdx].active = false;
+      s.effects[slotIdx].extended.reset();
+      const unsigned gen = s.effects[newSlot].generation;
+      s.effects[newSlot] = std::move(moved);
+      s.effects[newSlot].generation = gen;
+      increment(s.effects[newSlot].generation);
+      rootSlot = newSlot;
+    }
+  }
+  auto &ex2 = *s.effects[rootSlot].extended;
   const int chainLen = spellData1(profile, 35u, desc.defaultData1 > 0 ? desc.defaultData1 : 5);
   ex2.hopsRemaining = unsigned(std::max(0, chainLen - 2));
   ex2.damage = 0; // Root pillar sentinel (decoded as wingDir = damage - 1 = -1)
@@ -589,7 +614,13 @@ void activateTangleVineDelivery(cs::Continuation &c, const Profile &profile,
   recordSimulationCue(
       c, {0u, c.native.tick, SimulationCueKind::effectCue,
           game::kPe32SoundTangleVine, ex2.source, 35u, ex2.aim});
-  stepTangleVinePillar(c, profile, s, slotIdx, true);
+  stepTangleVinePillar(c, profile, s, rootSlot, true);
+  if (rootSlot > slotIdx && s.effects[rootSlot].active &&
+      s.effects[rootSlot].extended) {
+    // Allocated above ET 6 in the current EffectManager sweep: consume the
+    // remainder of this tick as a 1-tick delay instead of double-stepping.
+    s.effects[rootSlot].extended->pulseCounter = 1u;
+  }
 }
 
 void activateFireTileBlastWaveDelivery(cs::Continuation &c,
@@ -843,7 +874,10 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
             : std::max(1, ex.damage > 0 ? ex.damage : 35);
     const int falloff = desc.kind == Pe32SpellHandlerKind::disenchant ? 25 : 3;
     const unsigned et45Life = desc.kind == Pe32SpellHandlerKind::disenchant ? 10u : 10u;
-    const auto bw = propagateNativeBlastWave(c, profile, ex.aim, initPower, falloff, false);
+    // Exact Chaos.exe 0x0049ff6f..0x0049ff74: BlastWave mode != 0 (Disenchant mode=2,
+    // Bury mode=3) sets ignoreResistance=true so solid terrain blocks wave propagation
+    // instead of capping absorption by blastResistance.
+    const auto bw = propagateNativeBlastWave(c, profile, ex.aim, initPower, falloff, true);
     registerPe32BlastPoolLease(c, profile, s, bw, et45Life);
     // Exact Chaos.exe 0x0049f68f: BlastWave detonation plays 0x3f5 (1013).
     recordSimulationCue(
@@ -916,6 +950,23 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     if (desc.warmupTicks == 0u) {
       if (const auto editFn = terrainEditTable()[kindIdx(desc.kind)])
         editFn(c, profile, fx, slotIdx);
+    }
+  } else if (spell == 91u && s.economy.originalRules &&
+             ex.kind == cs::NativeExtendedEffectKind::totem) {
+    // Exact Chaos.exe 0x0049cdb0: when ET 6 sits above a free lower slot (e.g.
+    // cast during t <= 14 while t=1 EVT spawn puffs occupied slots 0..1), ET 32
+    // recycles a lower slot (< ET 6) and skips its spawn-tick rise step, delaying
+    // ET 33's first Totem of Fear scan by +1 tick (t+7 vs t+6).
+    bool hasFreeLowerSlot = false;
+    for (unsigned j = 0u; j < slotIdx && j < s.effects.size(); ++j) {
+      if (!s.effects[j].active) {
+        hasFreeLowerSlot = true;
+        break;
+      }
+    }
+    if (hasFreeLowerSlot) {
+      ++ex.pulseCounter;
+      ++ex.remainingTicks;
     }
   } else if (desc.kind == Pe32SpellHandlerKind::gooeyBlob) {
     activateGooeyBlobDelivery(c, profile, commands, ex);

@@ -235,6 +235,7 @@ public:
   void fireCreatureProjectile(m::AutonomousCreature &a,
                             std::optional<unsigned> overrideTarget = std::nullopt);
   void advanceScythianBow();
+  void advanceCreatureProjectilesAtEffectSlot(unsigned effSlot);
   void advanceCreatureProjectiles();
   void grantOwnerMana(int owner, unsigned manaAmount, unsigned spellGrant);
   std::optional<unsigned> findOwnerWizardSlot(int owner) const;

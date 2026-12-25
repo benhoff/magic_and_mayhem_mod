@@ -377,9 +377,97 @@ void trySpreadClusterFireTile(cs::Continuation &c, const Profile &profile,
   // a spread from parentOrd >= 2 recycles ord 0 (before tile 0, no same-tick);
   // a spread from parentOrd == 0 allocates ord 1 (> 0, < 2, ticks same-tick).
   const bool isLightningFire = (ex.damage == 0 && ex.appliedCount >= 17u);
-  const bool hasFreedLowerBlastSlot = !s.blastPoolLeases.empty();
+  if (isLightningFire && s.economy.originalRules &&
+      &e >= s.effects.data() && &e < s.effects.data() + s.effects.size()) {
+    // Exact Chaos.exe 0x0048a628 -> EffectManager::Alloc(0x0e): spawn a
+    // Lightning-morphed Fire spread into the lowest free EffectManager slot
+    // (avoiding reallocating s.effects while iterating) so it interleaves with
+    // other effects and projectiles in exact slot order and naturally skips
+    // same-tick stepping when recycling a lower slot (< parentSlot).
+    const unsigned mySlot = unsigned(&e - s.effects.data());
+    unsigned newSlot = UINT32_MAX;
+    for (unsigned j = 0u; j < s.effects.size(); ++j) {
+      if (!s.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
+        newSlot = j;
+        break;
+      }
+    }
+    if (newSlot != UINT32_MAX) {
+      auto &ne = s.effects[newSlot];
+      const unsigned ngen = ne.generation;
+      ne = {};
+      ne.generation = ngen;
+      increment(ne.generation);
+      ne.active = true;
+      ne.spell = 58u;
+      cs::NativeExtendedEffect nex{};
+      nex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      nex.source = ex.source;
+      nex.target = UINT32_MAX;
+      nex.owner = ex.owner;
+      nex.origin = ex.origin;
+      nex.aim = landed;
+      nex.radius = 1u;
+      nex.damage = 0;
+      nex.remainingTicks = 600u;
+      nex.pulseInterval = 1u;
+      nex.pulseCounter = 0u;
+      nex.appliedCount = 17u;
+      nex.hopsRemaining = kFireBlastWaveSentinel;
+      nex.resolved = false;
+      nex.trailCells.push_back(landed);
+      ne.extended = std::move(nex);
+      unsigned landedBurnC4 = 1u;
+      std::uint16_t landedKind = 0u;
+      if (landed.x >= 0 && landed.x < dims.x && landed.y >= 0 &&
+          landed.y < dims.y && landed.z >= 0 && landed.z < dims.z) {
+        const std::size_t lIdx =
+            (std::size_t(landed.z) * std::size_t(dims.y) + std::size_t(landed.y)) *
+                std::size_t(dims.x) +
+            std::size_t(landed.x);
+        if (lIdx < c.native.cells.size()) {
+          landedKind = c.native.cells[lIdx].kind;
+          landedBurnC4 = std::max(1u, terrainBurnTimeC4(profile, landedKind));
+        }
+      }
+      if (landedKind != 0u)
+        s.fireTileSpawnKinds[makeFireTileKey(newSlot, ne.generation, landed)] = landedKind;
+      const bool ticksSameTick = newSlot > mySlot;
+      const unsigned tileBirth =
+          (ticksSameTick && c.native.tick > 0u) ? (c.native.tick - 1u) : c.native.tick;
+      ne.placement.parameters[0] =
+          (tileBirth & 0x7ffu) |
+          ((std::min(landedBurnC4, 0x7ffu) & 0x7ffu) << 11u);
+      if (landed.z + 1 < dims.z) {
+        const std::size_t aboveIdx =
+            (std::size_t(landed.z + 1) * std::size_t(dims.y) + std::size_t(landed.y)) *
+                std::size_t(dims.x) +
+            std::size_t(landed.x);
+        if (aboveIdx < c.native.cells.size() && c.native.cells[aboveIdx].occupant != 0xffffu) {
+          const unsigned occSlot = unsigned(c.native.cells[aboveIdx].occupant - 1u);
+          if (occSlot < c.world.creatures.size())
+            igniteActorFromFireTile(c, profile, c.world.creatures[occSlot], ex.owner);
+        }
+      }
+      return;
+    }
+  }
+  bool hasFreeLowerEffectSlot = false;
+  if (isLightningFire && s.economy.originalRules &&
+      &e >= s.effects.data() && &e < s.effects.data() + s.effects.size()) {
+    const unsigned mySlot = unsigned(&e - s.effects.data());
+    for (unsigned j = 0u; j < mySlot; ++j) {
+      if (!s.effects[j].active) {
+        hasFreeLowerEffectSlot = true;
+        break;
+      }
+    }
+  }
+  const bool hasFreedLowerBlastSlot =
+      !s.blastPoolLeases.empty() || hasFreeLowerEffectSlot;
   const bool recycleLowerSlot =
-      isLightningFire && hasFreedLowerBlastSlot && parentOrd != 0u;
+      isLightningFire && hasFreedLowerBlastSlot &&
+      (parentOrd != 0u || hasFreeLowerEffectSlot);
   bool blastWavePluggedLowSlots = false;
   bool recycledPreClusterLowSlot = false;
   unsigned recycledPostLeaseOrd = 0u;
@@ -426,8 +514,9 @@ void trySpreadClusterFireTile(cs::Continuation &c, const Profile &profile,
     }
   }
   bool ticksSameTick =
-      (parentOrd == 0u && (ex.trailCells.size() == 1u || isLightningFire)) ||
-      (isLightningFire && !recycleLowerSlot) ||
+      (!recycleLowerSlot &&
+       ((parentOrd == 0u && (ex.trailCells.size() == 1u || isLightningFire)) ||
+        isLightningFire)) ||
       blastWavePluggedLowSlots;
   unsigned spreadSlotOrd = 0u;
   if (isLightningFire) {

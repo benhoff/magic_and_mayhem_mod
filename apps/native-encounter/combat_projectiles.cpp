@@ -175,6 +175,39 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
                                slotPtr->placement,
                                slotPtr->movement.movement);
   slotPtr->placement.parameters[58] = c.native.tick;
+  slotPtr->placement.parameters[kPe32ProjectileSteppedTickParam] = 0u;
+  if (originalRules && c.native.wizards) {
+    // Exact Chaos.exe EffectManager::Alloc: assign the lowest free slot shared
+    // with s.effects and active projectiles so projectile impact PRNG draws
+    // interleave with wizard effects in exact EffectManager slot order.
+    // While an active BlastWave cloud occupies lower pool slots, allocate above
+    // existing post-blast effects (e.g. slot >= 16) just like Chaos.exe.
+    const bool blastCloudActive = hasActivePe32BlastCloud(*c.native.wizards);
+    const unsigned maxEff = unsigned(std::max<std::size_t>(
+        c.native.wizards->effects.size(), c.native.wizards->effectCapacity));
+    unsigned effSlot = blastCloudActive
+                           ? std::min<unsigned>(maxEff > 1u ? maxEff - 1u : 0u, 40u)
+                           : 0u;
+    while (effSlot < maxEff) {
+      bool busy = effSlot < c.native.wizards->effects.size() &&
+                  c.native.wizards->effects[effSlot].active;
+      if (!busy) {
+        for (const auto &other : c.native.projectiles) {
+          if (&other != slotPtr && other.active &&
+              other.placement.parameters[kPe32ProjectileEffSlotParam] == effSlot + 1u) {
+            busy = true;
+            break;
+          }
+        }
+      }
+      if (!busy)
+        break;
+      ++effSlot;
+    }
+    slotPtr->placement.parameters[kPe32ProjectileEffSlotParam] = effSlot + 1u;
+  } else {
+    slotPtr->placement.parameters[kPe32ProjectileEffSlotParam] = 0u;
+  }
   // Exact Chaos.exe 0x0057bdd2 -> PlaySpellCastSound(93..102, x, y, z):
   // emit creature ranged cast cue at muzzle cell on the firing tick.
   recordSimulationCue(
@@ -741,9 +774,21 @@ void Combat::resolveCreatureProjectileHit(unsigned slotIdx,
                       : 10;
   } else if (kind != DamageKind::gaze && dealtDamage > 0 && origRules) {
     // Exact Chaos.exe Creature::ResolveRangedHit (0x00515cff..0x00515dc0):
-    // roll R250 LRC variance, living-vs-undead (+0xf8) /3, and Lord/King rank boost on impact.
+    // look up attacker->speciesDef->lrc[actualTarget.species] at impact time
+    // (0x00515d1f / 0x00515d3e) so stray projectiles hitting another species use
+    // that struck creature's LRC row, then roll R250 variance, undead /3, and rank.
+    int impactBaseLrc = dealtDamage;
+    if (pr.attacker < c.world.creatures.size()) {
+      const unsigned attType = c.world.creatures[pr.attacker].ai.type;
+      if (attType < p->native.types.size() &&
+          target.ai.type < p->native.types[attType].lrc.size()) {
+        const int liveLrc = p->native.types[attType].lrc[target.ai.type];
+        if (liveLrc > 0)
+          impactBaseLrc = liveLrc;
+      }
+    }
     game::Pe32RangedDamageInput rIn;
-    rIn.baseLrc = dealtDamage;
+    rIn.baseLrc = impactBaseLrc;
     rIn.attackerUndead =
         pr.attacker < c.world.creatures.size() &&
         c.world.creatures[pr.attacker].ai.physical != 0;
@@ -789,6 +834,115 @@ void Combat::resolveCreatureProjectileHit(unsigned slotIdx,
   pr.active = false;
 }
 
+void Combat::advanceCreatureProjectilesAtEffectSlot(unsigned effSlot) {
+  const bool origRules = c.native.wizards && c.native.wizards->economy.originalRules;
+  if (!origRules)
+    return;
+  const unsigned cap = unsigned(c.native.projectiles.size());
+  bool anyMatching = false;
+  for (unsigned i = 0; i < cap; ++i) {
+    const auto &pr = c.native.projectiles[i];
+    if (pr.active &&
+        pr.placement.parameters[kPe32ProjectileEffSlotParam] == effSlot + 1u &&
+        pr.placement.parameters[kPe32ProjectileSteppedTickParam] != c.native.tick + 1u &&
+        !((pr.spell == 97u || pr.spell == 101u) && pr.placement.type == 34u) &&
+        !(pr.spell == 98u && pr.placement.parameters[62] > 0u)) {
+      anyMatching = true;
+      break;
+    }
+  }
+  if (!anyMatching)
+    return;
+  SparseType3ProjectilePool pool(c, cap);
+  for (unsigned i = 0; i < cap; ++i) {
+    auto &pr = c.native.projectiles[i];
+    if (!pr.active ||
+        pr.placement.parameters[kPe32ProjectileEffSlotParam] != effSlot + 1u ||
+        pr.placement.parameters[kPe32ProjectileSteppedTickParam] == c.native.tick + 1u ||
+        ((pr.spell == 97u || pr.spell == 101u) && pr.placement.type == 34u) ||
+        (pr.spell == 98u && pr.placement.parameters[62] > 0u)) {
+      continue;
+    }
+    const auto &saved = pr.placement;
+    if (saved.cell >= c.native.cells.size() ||
+        (c.native.cells[saved.cell].flags & 0x4000u)) {
+      pr.active = false;
+      continue;
+    }
+    pool.addSlot(i, saved, c);
+  }
+  for (unsigned i = 0; i < cap; ++i) {
+    auto &pr = c.native.projectiles[i];
+    if (!pr.active ||
+        pr.placement.parameters[kPe32ProjectileEffSlotParam] != effSlot + 1u ||
+        pr.placement.parameters[kPe32ProjectileSteppedTickParam] == c.native.tick + 1u ||
+        ((pr.spell == 97u || pr.spell == 101u) && pr.placement.type == 34u) ||
+        (pr.spell == 98u && pr.placement.parameters[62] > 0u)) {
+      continue;
+    }
+    const auto code = pool.step(i, pr.movement, c, *p);
+    pr.placement = pool.records()[i];
+    pr.placement.parameters[kPe32ProjectileSteppedTickParam] = c.native.tick + 1u;
+    if (pr.remaining)
+      --pr.remaining;
+    const bool hitObj = tryHitDestructibleObject(pr);
+    if (!hitObj) {
+      if (code == 0) {
+        resolveCreatureProjectileHit(i, pr);
+      } else if (code == 1 || code == 2 || code == 4 || pr.remaining == 0) {
+        const m::Cell impFine{int(pr.placement.units[0]), int(pr.placement.units[1]),
+                              int(pr.placement.units[2])};
+        const m::Cell impCell{int(pr.placement.position[0]), int(pr.placement.position[1]),
+                              int(pr.placement.position[2])};
+        recordDragonFireImpact(i, pr, impFine, impCell);
+        pr.active = false;
+      }
+    }
+    // Exact Chaos.exe 0x00497666..0x0049769c (ET 4/5 Update):
+    // When code != 1 and code != 2 (i.e. still flying OR creature impact right after
+    // freeing the projectile slot via 0x48b0f0), spells 93, 94, 96, 98, 102 allocate
+    // a short-lived ET 19 trail particle in the lowest free EffectManager slot.
+    if (!hitObj && (code == 3 || code == 0) &&
+        (pr.spell == 93u || pr.spell == 94u || pr.spell == 96u ||
+         pr.spell == 98u || pr.spell == 102u) &&
+        c.native.wizards && c.native.wizards->economy.originalRules) {
+      auto &ws = *c.native.wizards;
+      unsigned trailSlot = UINT32_MAX;
+      for (unsigned j = 0u; j < ws.effects.size(); ++j) {
+        if (!ws.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
+          trailSlot = j;
+          break;
+        }
+      }
+      if (trailSlot != UINT32_MAX) {
+        auto &te = ws.effects[trailSlot];
+        const unsigned gen = te.generation;
+        te = {};
+        te.generation = gen + 1u;
+        if (te.generation == 0u)
+          te.generation = 1u;
+        te.active = true;
+        te.spell = 50u;
+        te.placement.type = 19u;
+        cs::NativeExtendedEffect tex;
+        tex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+        tex.resolved = true;
+        tex.source = pr.attacker < c.world.creatures.size() ? pr.attacker : UINT32_MAX;
+        tex.target = UINT32_MAX;
+        tex.owner = 0u;
+        tex.origin = {0, 0, 0};
+        tex.aim = {0, 0, 0};
+        tex.pulseInterval = 1u;
+        tex.hopsRemaining = 19u;
+        // Exact Chaos.exe 0x0049534f -> 0x004983de (ET 19 projectile trail):
+        // ANI_76 / ANI_40 trail puff plays 8 ticks (t..t+7, freeing at t+7 when > effSlot).
+        tex.remainingTicks = (trailSlot == effSlot) ? 9u : 8u;
+        te.extended = std::move(tex);
+      }
+    }
+  }
+}
+
 void Combat::advanceCreatureProjectiles() {
   if (std::none_of(c.native.projectiles.begin(), c.native.projectiles.end(),
                    [](const auto &pr) { return pr.active; }))
@@ -800,6 +954,10 @@ void Combat::advanceCreatureProjectiles() {
     auto &pr = c.native.projectiles[i];
     if (!pr.active)
       continue;
+    if (origRules &&
+        pr.placement.parameters[kPe32ProjectileSteppedTickParam] == c.native.tick + 1u) {
+      continue;
+    }
     // Exact Chaos.exe 0x0048e5ca (EffectType 0x22): resolve Black Dog (97) / Champion of Law (101)
     // instant beam in EffectManager::Update() on the launch tick AFTER all creatures complete Creature::Update().
     if (origRules && (pr.spell == 97u || pr.spell == 101u) && pr.placement.type == 34u) {
@@ -823,10 +981,16 @@ void Combat::advanceCreatureProjectiles() {
     auto &pr = c.native.projectiles[i];
     if (!pr.active)
       continue;
+    if (origRules &&
+        pr.placement.parameters[kPe32ProjectileSteppedTickParam] == c.native.tick + 1u) {
+      continue;
+    }
     if (origRules && pr.spell == 98u && pr.placement.parameters[62] > 0u)
       continue;
     const auto code = pool.step(i, pr.movement, c, *p);
     pr.placement = pool.records()[i];
+    if (origRules)
+      pr.placement.parameters[kPe32ProjectileSteppedTickParam] = c.native.tick + 1u;
     if (pr.remaining)
       --pr.remaining;
     if (tryHitDestructibleObject(pr))

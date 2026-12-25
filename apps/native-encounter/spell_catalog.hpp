@@ -260,10 +260,42 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
                              std::optional<unsigned> targetActorSlot,
                              unsigned trapAttacker, int trapOwner);
 
+// Unified PE32 EffectManager virtual slot tracking stored in projectile
+// placement.parameters[55] (1-based slot + 1) and parameters[56] (last stepped tick).
+inline constexpr std::size_t kPe32ProjectileEffSlotParam = 55u;
+inline constexpr std::size_t kPe32ProjectileSteppedTickParam = 56u;
+
+inline bool hasActivePe32BlastCloud(const cs::NativeWizardState &s) {
+  for (const auto &ef : s.effects) {
+    if (ef.active && ef.extended &&
+        ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+        (ef.spell == 89u || ef.spell == 62u)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+inline bool isPe32EffectSlotBusy(const cs::Continuation &c, unsigned slot) {
+  if (c.native.wizards && slot < c.native.wizards->effects.size() &&
+      c.native.wizards->effects[slot].active) {
+    return true;
+  }
+  for (const auto &pr : c.native.projectiles) {
+    if (pr.active &&
+        pr.placement.parameters[kPe32ProjectileEffSlotParam] == slot + 1u) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // Advance all active extended effects and secondary status expirations by 1 tick.
-void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
-                                  cs::model::OwnedCreatureCommands &commands,
-                                  const cs::NativeConsequences &fx);
+void advanceExtendedWizardEffects(
+    cs::Continuation &c, const Profile &profile,
+    cs::model::OwnedCreatureCommands &commands,
+    const cs::NativeConsequences &fx,
+    const std::function<void(unsigned)> &stepProjectilesAtSlot = {});
 void advancePreCreatureWizardEffects(cs::Continuation &c, const Profile &profile,
                                      cs::model::OwnedCreatureCommands &commands,
                                      const cs::NativeConsequences &fx);

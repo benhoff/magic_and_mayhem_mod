@@ -15,9 +15,11 @@ void advanceWizardWorld(cs::Continuation &, const Profile &,
 void advanceWizardPreCreature(cs::Continuation &, const Profile &,
                               cs::model::OwnedCreatureCommands &,
                               const cs::NativeConsequences &);
-void advanceWizardPostCreatureSpells(cs::Continuation &, const Profile &,
-                                     cs::model::OwnedCreatureCommands &,
-                                     const cs::NativeConsequences &);
+void advanceWizardPostCreatureSpells(
+    cs::Continuation &, const Profile &,
+    cs::model::OwnedCreatureCommands &,
+    const cs::NativeConsequences &,
+    const std::function<void(unsigned)> &stepProjectilesAtSlot = {});
 void advanceWizardPostCreatureSummons(cs::Continuation &, const Profile &,
                                       cs::model::OwnedCreatureCommands &,
                                       const cs::NativeConsequences &);

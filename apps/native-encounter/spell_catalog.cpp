@@ -596,9 +596,11 @@ void tickTerrainEditEffect(cs::Continuation &c, const Profile &profile,
 
 } // namespace
 
-void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
-                                  m::OwnedCreatureCommands &commands,
-                                  const cs::NativeConsequences &fx) {
+void advanceExtendedWizardEffects(
+    cs::Continuation &c, const Profile &profile,
+    m::OwnedCreatureCommands &commands,
+    const cs::NativeConsequences &fx,
+    const std::function<void(unsigned)> &stepProjectilesAtSlot) {
   // 1. Secondary status timer expirations, Lucifer's Farewell DOT pacing, & alignment drift.
   advanceSecondaryStatusesAndAlignment(c, profile, commands, fx);
 
@@ -644,6 +646,8 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
   // 3. Tick every active extended effect via data-driven dispatch tables.
   std::vector<bool> alreadyTicked(c.native.wizards->effects.size(), false);
   for (unsigned i = 0; i < c.native.wizards->effects.size(); ++i) {
+    if (stepProjectilesAtSlot && c.native.wizards->economy.originalRules)
+      stepProjectilesAtSlot(i);
     if (i < alreadyTicked.size() && alreadyTicked[i])
       continue;
     auto &s = *c.native.wizards;

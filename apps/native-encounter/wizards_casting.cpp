@@ -639,7 +639,8 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
       return std::nullopt;
     }
     for (unsigned i = 0; i < s.effects.size(); ++i)
-      if (!s.effects[i].active)
+      if (!s.effects[i].active &&
+          (!s.economy.originalRules || !isPe32EffectSlotBusy(c, i)))
         return i;
     return std::nullopt;
   };

@@ -462,8 +462,9 @@ cs::NativeConsequenceFactory consequences(const Profile &p) {
 std::shared_ptr<const cs::Runtime> runtime(const Profile &p,cs::NativeOwnerTaskVerifier verifier, WizardVerifier wizardVerifier, bool deferOwnerVisibility) {
   auto lower=consequences(p);
   const auto owned=std::make_shared<const Profile>(p);
-  cs::NativeConsequenceFactory checked=[lower,verifier,owned,wizardVerifier,deferOwnerVisibility](auto &c){
-    auto fx=lower(c);
+  cs::NativeConsequenceFactory checked=[verifier,owned,wizardVerifier,deferOwnerVisibility](auto &c){
+    auto combat = std::make_shared<Combat>(c, owned);
+    auto fx = combat->services(combat);
     fx.verifyOwnerTask=verifier;
     auto baseWorldWork=fx.worldWork;
     auto basePostWorldWork=fx.postCreatureWorldWork;
@@ -477,8 +478,11 @@ std::shared_ptr<const cs::Runtime> runtime(const Profile &p,cs::NativeOwnerTaskV
         if(baseWorldWork)baseWorldWork(commands);
         advanceWizardPreCreature(c,*owned,commands,effects);
       };
-      fx.postCreatureWorldWork=[&c,owned,effects,basePostWorldWork,wizardVerifier](auto &commands){
-        advanceWizardPostCreatureSpells(c,*owned,commands,effects);
+      fx.postCreatureWorldWork=[&c,owned,combat,effects,basePostWorldWork,wizardVerifier](auto &commands){
+        auto stepProjAtSlot = [combat](unsigned effSlot) {
+          combat->advanceCreatureProjectilesAtEffectSlot(effSlot);
+        };
+        advanceWizardPostCreatureSpells(c,*owned,commands,effects,stepProjAtSlot);
         if(basePostWorldWork)basePostWorldWork(commands);
         advanceWizardPostCreatureSummons(c,*owned,commands,effects);
         if(wizardVerifier)wizardVerifier(c);

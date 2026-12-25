@@ -151,7 +151,8 @@ public:
               const cs::NativeConsequences &effects);
   void playerCast(const game::CreatureIntent &intent);
   void runPreCreature();
-  void runPostCreatureSpells();
+  void runPostCreatureSpells(
+      const std::function<void(unsigned)> &stepProjectilesAtSlot = {});
   void runPostCreatureSummons();
   void run();
 };

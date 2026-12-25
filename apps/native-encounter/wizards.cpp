@@ -524,7 +524,9 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
          "Ground spell aim out of bounds");
   }
   need(s.admission.resource.at(actor) >= costs.at(spell) * 256u, "Insufficient mana");
-  if (caster.ai.engaged && !caster.ai.motion) {
+  // Exact Chaos.exe 0x0053919a -> 0x0057b710 (CastSpell): human opcode-4 casts
+  // never disengage an active melee fight or reset wizard behavior from 9 to 1.
+  if (!s.economy.originalRules && caster.ai.engaged && !caster.ai.motion) {
     auto &w = c.world.creatures.at(actor);
     if (w.ai.action == 10 && w.ai.target >= 0 &&
         unsigned(w.ai.target) < c.world.creatures.size()) {
@@ -708,7 +710,8 @@ void WizardFrame::runPreCreature() {
     runMixed();
 }
 
-void WizardFrame::runPostCreatureSpells() {
+void WizardFrame::runPostCreatureSpells(
+    const std::function<void(unsigned)> &stepProjectilesAtSlot) {
   // Exact PE32 brain1 arrival cast hook: when a wizard steps onto its 0x0042ED60
   // cast stand on this tick, fire execute(v) before the next tick's route step can
   // carry the wizard away from p.stand.
@@ -757,7 +760,7 @@ void WizardFrame::runPostCreatureSpells() {
       if (hasEarlierSummonBeforeCastDelivery)
         advanceSummonThrows();
     }
-    advanceExtendedWizardEffects(c, profile, commands, fx);
+    advanceExtendedWizardEffects(c, profile, commands, fx, stepProjectilesAtSlot);
   }
 }
 
@@ -790,10 +793,12 @@ void advanceWizardPreCreature(cs::Continuation &c, const Profile &p,
   detail::WizardFrame(c, p, commands, fx).runPreCreature();
 }
 
-void advanceWizardPostCreatureSpells(cs::Continuation &c, const Profile &p,
-                                     m::OwnedCreatureCommands &commands,
-                                     const cs::NativeConsequences &fx) {
-  detail::WizardFrame(c, p, commands, fx).runPostCreatureSpells();
+void advanceWizardPostCreatureSpells(
+    cs::Continuation &c, const Profile &p,
+    m::OwnedCreatureCommands &commands,
+    const cs::NativeConsequences &fx,
+    const std::function<void(unsigned)> &stepProjectilesAtSlot) {
+  detail::WizardFrame(c, p, commands, fx).runPostCreatureSpells(stepProjectilesAtSlot);
 }
 
 void advanceWizardPostCreatureSummons(cs::Continuation &c, const Profile &p,

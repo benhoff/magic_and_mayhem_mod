@@ -429,11 +429,35 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
         const unsigned src = ex.source;
         const unsigned own = ex.owner;
         const int dmg = std::max(1, ex.damage);
+        // Exact Chaos.exe EffectManager::Alloc:
+        // - Active creature projectiles (c.native.projectiles) share EffectManager
+        //   slots, so skip activeProj lower free slots.
+        // - When an active BlastWave (s.blastPoolLeases) is currently occupying
+        //   the pool, newly spawned Storm Lightning bolts allocate above the
+        //   BlastWave cloud, leaving lower slots free after the BlastWave expires
+        //   so later bolts/fire spreads recycle slots below this bolt.
+        const bool blastCloudActive =
+            s.economy.originalRules && hasActivePe32BlastCloud(s);
+        const unsigned minChildSlot =
+            blastCloudActive
+                ? std::min<unsigned>(
+                      s.effects.size() > 8u ? unsigned(s.effects.size() - 8u) : 0u,
+                      std::max<unsigned>(slotIdx + 8u, 32u))
+                : 0u;
         unsigned childSlot = UINT32_MAX;
-        for (unsigned j = 0u; j < s.effects.size(); ++j) {
-          if (!s.effects[j].active) {
+        for (unsigned j = minChildSlot; j < s.effects.size(); ++j) {
+          if (!s.effects[j].active &&
+              (!s.economy.originalRules || !isPe32EffectSlotBusy(c, j))) {
             childSlot = j;
             break;
+          }
+        }
+        if (childSlot == UINT32_MAX) {
+          for (unsigned j = 0u; j < s.effects.size(); ++j) {
+            if (!s.effects[j].active) {
+              childSlot = j;
+              break;
+            }
           }
         }
         const std::size_t cap = std::max<std::size_t>(s.effectCapacity, s.effects.size());

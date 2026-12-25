@@ -619,6 +619,31 @@ void prepareSuperFireballDetonation(cs::Continuation &c, const Profile &profile,
   }
   s.cachedSuperFireballWaves[waveKey].assign(
       detWave.power.begin(), detWave.power.end());
+  if (s.economy.originalRules) {
+    unsigned maxRingElapsed = 0u;
+    const auto dims = c.world.dimensions;
+    for (int gx = 0; gx < game::kPe32BlastGridDim; ++gx) {
+      const int rx = gx - game::kPe32BlastGridCenter;
+      for (int gy = 0; gy < game::kPe32BlastGridDim; ++gy) {
+        const int ry = gy - game::kPe32BlastGridCenter;
+        for (int gz = 0; gz < game::kPe32BlastGridDim; ++gz) {
+          if (detWave.power[game::Pe32BlastWaveGrid::index(gx, gy, gz)] <= 0)
+            continue;
+          const int rz = gz - game::kPe32BlastGridCenter;
+          const int dist = game::pe32CreatureDistance3D(
+              {0, 0, 0}, {std::abs(rx), std::abs(ry), std::abs(rz) / 2},
+              dims.x, dims.y);
+          maxRingElapsed = std::max(
+              maxRingElapsed, unsigned((dist / 2) + 1) + 9u);
+        }
+      }
+    }
+    const unsigned extraDelay =
+        ex.pulseCounter + (ex.hopsRemaining > 0u ? 1u : 0u);
+    const unsigned neededTicks =
+        maxRingElapsed > 0u ? (maxRingElapsed + extraDelay + 1u) : 1u;
+    ex.remainingTicks = std::min(ex.remainingTicks, neededTicks);
+  }
   registerPe32BlastPoolLease(c, profile, s, detWave,
                              s.economy.originalRules ? 10u : 9u);
   m::Cell impFine{ex.aim.x * 32 + 16, ex.aim.y * 32 + 16, ex.aim.z * 16 + 16};
@@ -631,10 +656,12 @@ void prepareSuperFireballDetonation(cs::Continuation &c, const Profile &profile,
   }
   recordEffectImpact(
       c, {0u, c.native.tick, e.spell, slotIdx, e.generation, impFine, impCell, true});
-  // Exact Chaos.exe 0x0049f68f: Super Fireball / Fireball BlastWave detonation plays 0x3f5 (1013).
+  // Exact Chaos.exe 0x0049f66e..0x0049f68a: Super Fireball / Fireball BlastWave
+  // detonation plays 0x3f5 (1013) at blastCenter (ex.aim).
   recordSimulationCue(
       c, {0u, c.native.tick, SimulationCueKind::effectCue,
-          game::kPe32SoundBlastExplode, ex.source, e.spell, impCell});
+          game::kPe32SoundBlastExplode, ex.source, e.spell,
+          s.economy.originalRules ? ex.aim : impCell});
 }
 
 namespace {

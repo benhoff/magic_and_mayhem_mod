@@ -686,25 +686,10 @@ void executeDirectLightning(cs::Continuation &c, const Profile &profile,
           increment(s.impacts);
         }
       }
-    }
-    if (s.economy.originalRules) {
-      // Ground-targeted / Storm Lightning bolt (0x0048dfdd -> 0x0048dc89):
-      // strike any living non-caster creature standing at the exact impact column (0x0048a4a1).
-      for (auto &victim : c.world.creatures) {
-        if (!living(victim) || victim.ai.slot == ex.source ||
-            victim.ai.position.x != to.x ||
-            victim.ai.position.y != to.y ||
-            std::abs(victim.ai.position.z - to.z) > 1)
-          continue;
-        if (!isTargetMagicImmune(c, victim.ai.slot)) {
-          fx.damage(victim, std::max(1, ex.damage), int(ex.owner), ex.source);
-          increment(s.impacts);
-          ++ex.appliedCount;
-        }
-        const unsigned retaliateSource =
-      !ex.visitedActors.empty() ? ex.visitedActors.front() : ex.source;
-  notifySpellAttackRetaliation(c, victim, retaliateSource);
-      }
+      // Exact Chaos.exe 0x0048dc8c -> 0x0048dcf3 -> 0x0048ecf0: when targetId == -1
+      // (ground-targeted Lightning or Storm Lightning bolt whose TraceSkyDropImpact
+      // 0x0048a270 missed all creature hitboxes), 0x0048dc89 only counters ground
+      // hazards/totems and never scans creatures by coarse tile position.
     }
   }
   // Exact Chaos.exe 0x0048dd00..0x0048dd6a -> 0x0048eb5a: draw from world simulation
@@ -720,15 +705,14 @@ void executeDirectLightning(cs::Continuation &c, const Profile &profile,
     if (idx < c.native.cells.size())
       isWaterTile = (c.native.cells[idx].flags & 0x10u) != 0u;
   }
-  const unsigned roll = 1u + ((m::nextRandom(c.native.random) & 0x7fffffffu) % 100u);
+  // Exact Chaos.exe 0x0048dd00..0x0048dd5a -> 0x0048eb40(100, 0): draw from world
+  // simulation PRNG in [0..99]; on non-water tiles, if roll >= SPELL[72].Duration
+  // (0x6b13c9, +4 after Damage = 1), morph ET 21 into SPELL_58 Fire (ET 14).
+  const unsigned roll = (m::nextRandom(c.native.random) & 0x7fffffffu) % 100u;
   const unsigned fireThreshold =
-      (ex.target == UINT32_MAX && s.economy.originalRules)
-          ? unsigned(std::max(1, spellMetaFor(s, 72u).strength > 0
-                                     ? spellMetaFor(s, 72u).strength
-                                     : pe32SpellDescriptor(72u).defaultStrength))
-          : ((72u < s.spells.size() && s.spells[72u].duration > 0)
-                 ? unsigned(s.spells[72u].duration)
-                 : 1u);
+      (72u < s.spells.size() && s.spells[72u].duration > 0)
+          ? unsigned(s.spells[72u].duration)
+          : 1u;
   if (roll < fireThreshold)
     ex.hopsRemaining = 0u;
   if (!isWaterTile && roll >= fireThreshold) {

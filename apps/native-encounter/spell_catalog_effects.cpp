@@ -234,6 +234,10 @@ bool handleWizardEquip(TargetedApplyContext &ctx) {
     ctx.target.animationKind = 3u;
     ctx.maint.flight110 = 0;
     ctx.maint.flight809 = ctx.dur;
+    // Exact Chaos.exe ET 30 (Ornithopter): keep the effect slot occupied for
+    // the duration of the equip so later allocations match exact slot reuse order.
+    if (ctx.s.economy.originalRules)
+      ctx.ex.remainingTicks = std::max(ctx.ex.remainingTicks, ctx.maint.flight809);
     break;
   case game::Pe32WizardEquipMode::none:
     break;
