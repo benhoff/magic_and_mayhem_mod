@@ -13,7 +13,7 @@ namespace mnm::render {
 SceneRenderer::SceneRenderer(GlBlitter& renderer,assets::ResourceManager& resources,const Image& background,SceneLimits limits)
     :renderer_(renderer),resources_(resources),cache_(renderer,resources,limits.cache),limits_(limits),
      viewport_{0,0,background.width,background.height},thread_(std::this_thread::get_id()){
-    if(!limits.draws || limits.draws>65536||!limits.maxAdditiveSprites||limits.maxAdditiveSprites>512||!limits.maxAdditiveRectangles||limits.maxAdditiveRectangles>512)throw std::invalid_argument("Scene draw/additive budget outside limits");
+    if(!limits.draws || limits.draws>65536||!limits.maxAdditiveSprites||limits.maxAdditiveSprites>512||!limits.maxAdditiveRectangles||limits.maxAdditiveRectangles>512||(limits.colourCacheSlots!=64&&limits.colourCacheSlots!=256))throw std::invalid_argument("Scene draw/additive budget outside limits");
     const auto format=limits_.colourRgb555?PixelFormat{16,{0x7c00,0x3e0,0x1f}}:spriteFormat;
     background_=renderer_.create(background,format);
     try{canvas_=renderer_.create(background,format);}catch(...){renderer_.destroy(background_);throw;}
@@ -22,14 +22,14 @@ SceneRenderer::SceneRenderer(GlBlitter& renderer,assets::ResourceManager& resour
                              SurfaceId canvas,int width,int height,SceneLimits limits)
     :renderer_(renderer),resources_(resources),cache_(renderer,resources,limits.cache),limits_(limits),
      canvas_(canvas),ownsCanvas_(false),viewport_{0,0,width,height},thread_(std::this_thread::get_id()){
-    if(limits.colourRgb555||!limits.draws||limits.draws>65536||!limits.maxAdditiveSprites||limits.maxAdditiveSprites>512||!limits.maxAdditiveRectangles||limits.maxAdditiveRectangles>512||width<1||height<1||width>4096||height>4096)
+    if(limits.colourRgb555||!limits.draws||limits.draws>65536||!limits.maxAdditiveSprites||limits.maxAdditiveSprites>512||!limits.maxAdditiveRectangles||limits.maxAdditiveRectangles>512||(limits.colourCacheSlots!=64&&limits.colourCacheSlots!=256)||width<1||height<1||width>4096||height>4096)
         throw std::invalid_argument("Borrowed scene limits");
     const auto frame=renderer_.presentGpu(canvas);
     if(frame.size()!=QSize(width,height))throw std::invalid_argument("Borrowed scene canvas extent");
     valid_=true;
 }
 SceneRenderer::~SceneRenderer(){cache_.clear();if(additiveMask_)renderer_.destroy(additiveMask_);if(additiveSource_)renderer_.destroy(additiveSource_);if(colourMask_)renderer_.destroy(colourMask_);if(colourAtlas_)renderer_.destroy(colourAtlas_);if(ownsCanvas_)renderer_.destroy(canvas_);if(background_)renderer_.destroy(background_);}
-ColourRectangleCacheStats SceneRenderer::colourCacheStats() const {checkThread();auto s=colourStats_;s.entries=std::count_if(colourTiles_.begin(),colourTiles_.end(),[](const auto& t){return !t.image.pixels.empty();});s.pixels=colourAtlas_?2*512*512:0;return s;}
+ColourRectangleCacheStats SceneRenderer::colourCacheStats() const {checkThread();auto s=colourStats_;s.entries=std::count_if(colourTiles_.begin(),colourTiles_.end(),[](const auto& t){return !t.image.pixels.empty();});const std::uint64_t side=limits_.colourCacheSlots==256?1024ull:512ull;s.pixels=colourAtlas_?2*side*side:0;return s;}
 static std::uint64_t hashColourImage(const Image& image){
     std::uint64_t h=14695981039346656037ull;
     auto mix=[&](std::uint64_t v){h^=v;h*=1099511628211ull;};
@@ -48,6 +48,8 @@ void SceneRenderer::drawColourRectangle(const Image& image,Rect rect,int x,int y
     // Exact owned source pixels form the key (hash is only a fast prefilter); no
     // pointer identity, palette, destination screenshot or frame-generation inference enters the cache.
     const auto sameTile=[&](const ColourTile& t){return t.image.width==image.width&&t.image.height==image.height&&t.image.pixels==image.pixels;};
+    const int atlasGrid=limits_.colourCacheSlots==256?16:8;
+    const int atlasSide=atlasGrid*64;
     auto found=colourTiles_.end();
     if(lastColourTile_<colourTiles_.size()&&sameTile(colourTiles_[lastColourTile_])){
         found=colourTiles_.begin()+std::ptrdiff_t(lastColourTile_);
@@ -56,24 +58,24 @@ void SceneRenderer::drawColourRectangle(const Image& image,Rect rect,int x,int y
         found=std::find_if(colourTiles_.begin(),colourTiles_.end(),[&](const auto& t){return t.hash==hash&&sameTile(t);});
         if(found==colourTiles_.end()){
             if(!colourAtlas_){
-                auto atlas=renderer_.allocate(512,512,limits_.colourRgb555?PixelFormat{16,{0x7c00,0x3e0,0x1f}}:spriteFormat);
-                try{colourMask_=renderer_.create({512,512,std::vector<std::uint32_t>(512*512,1)},{8,{}});}
+                auto atlas=renderer_.allocate(atlasSide,atlasSide,limits_.colourRgb555?PixelFormat{16,{0x7c00,0x3e0,0x1f}}:spriteFormat);
+                try{colourMask_=renderer_.create({atlasSide,atlasSide,std::vector<std::uint32_t>(std::size_t(atlasSide)*atlasSide,1)},{8,{}});}
                 catch(...){renderer_.destroy(atlas);throw;}
                 colourAtlas_=atlas;
             }
             found=std::find_if(colourTiles_.begin(),colourTiles_.end(),[](const auto& t){return t.image.pixels.empty();});
             if(found==colourTiles_.end()){
-                if(colourTiles_.size()<64){colourTiles_.emplace_back();found=colourTiles_.end()-1;}
+                if(colourTiles_.size()<limits_.colourCacheSlots){colourTiles_.emplace_back();found=colourTiles_.end()-1;}
                 else{found=std::min_element(colourTiles_.begin(),colourTiles_.end(),[](const auto& a,const auto& b){return a.age<b.age;});++colourStats_.evictions;}
             }
             const auto slot=std::size_t(found-colourTiles_.begin());
             // update() flushes overlapping pending copies before a slot is overwritten.
             // On an upload failure its old key must not remain eligible for a cache hit.
             found->image={};found->hash=0;
-            renderer_.update(colourAtlas_,int(slot%8)*64,int(slot/8)*64,image);
+            renderer_.update(colourAtlas_,int(slot%std::size_t(atlasGrid))*64,int(slot/std::size_t(atlasGrid))*64,image);
             found->image=image;found->hash=hash;++colourStats_.uploads;
             found->age=++colourAge_;lastColourTile_=slot;
-            const int left=int(slot%8)*64,top=int(slot/8)*64;
+            const int left=int(slot%std::size_t(atlasGrid))*64,top=int(slot/std::size_t(atlasGrid))*64;
             rect={rect.left+left,rect.top+top,rect.right+left,rect.bottom+top};
             renderer_.composite(colourAtlas_,canvas_,rect,x,y,colourMask_,mode);
             return;
@@ -81,7 +83,7 @@ void SceneRenderer::drawColourRectangle(const Image& image,Rect rect,int x,int y
     }
     ++colourStats_.hits;
     found->age=++colourAge_;const auto slot=std::size_t(found-colourTiles_.begin());lastColourTile_=slot;
-    const int left=int(slot%8)*64,top=int(slot/8)*64;
+    const int left=int(slot%std::size_t(atlasGrid))*64,top=int(slot/std::size_t(atlasGrid))*64;
     rect={rect.left+left,rect.top+top,rect.right+left,rect.bottom+top};
     renderer_.composite(colourAtlas_,canvas_,rect,x,y,colourMask_,mode);
 }
@@ -477,6 +479,36 @@ bool SceneRenderer::drawSmallSprites(std::size_t end,std::chrono::steady_clock::
     flush();
     if(cursor_!=before){need_.reset();supplied_=false;return true;}
     return false;
+}
+void SceneRenderer::batch(const std::function<void()>& operations){
+    checkThread();
+    renderer_.batch(operations);
+}
+void SceneRenderer::preuploadPending(const std::function<PreparedSpriteFrame(const ResourceUploadRequest&)>& prepare){
+    checkThread();
+    if(!drawing_||cursor_!=0||!limits_.cache.preparedOnly||!cache_.hasIndexedAtlas()||!prepare)return;
+    const assets::ResourceId* lastResId=nullptr;
+    std::uint64_t lastResRev=0;
+    bool lastResIndexed=false;
+    for(const auto& draw:pending_){
+        if(!draw.visible||draw.additive||draw.colourRectangle||draw.composite.mode==CompositeMode::tintOutline||
+           (draw.rowEffect&&draw.rowEffect->kind==RowEffectKind::sampleDestination))continue;
+        if(draw.composite.mode==CompositeMode::additive&&limits_.batchAdditiveSprites)continue;
+        if(draw.composite.mode!=CompositeMode::projectedShadow){
+            if(!lastResId||!(*lastResId==draw.resource)){
+                const auto& res=resources_.resident(draw.resource);
+                const auto* spr=std::get_if<assets::Sprite>(&res.image);
+                lastResId=&draw.resource;lastResRev=res.revision;
+                lastResIndexed=(spr&&spr->storage==assets::SpriteStorage::indexed8)||std::holds_alternative<assets::PcxImage>(res.image);
+            }
+            if(lastResIndexed&&cache_.isIndexedReady(draw.resource,lastResRev,draw.frame))continue;
+        }
+        const auto req=request(draw);
+        if(!req||cache_.ready(*req))continue;
+        cache_.supply(*req,prepare(*req));
+        auto unlimited=std::numeric_limits<std::size_t>::max();
+        while(!cache_.advance(*req,unlimited)){}
+    }
 }
 bool SceneRenderer::drawNext(std::size_t budget){
     return drawNext(SceneBatchBudget{budget,std::numeric_limits<std::size_t>::max(),std::chrono::hours(1)});

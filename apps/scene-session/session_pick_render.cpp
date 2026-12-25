@@ -239,28 +239,38 @@ void SceneSession::renderDraws(const SceneFramePlan &plan,
       reconstruction::finishTerrainCameraFrame(camera, {}, {});
     }
   }
-  renderer_->beginFrame(std::move(draws), start);
-  for (std::size_t i = 0; i < 100000; ++i) {
-    if (renderer_->drawNext(budget)) {
-      renderer_->reclaimPendingBuffer(reclaimTarget);
-      if (complete) {
-        if (turn) {
-          animations_.publish(std::move(turn->animation));
-          state_.minimap = turn->minimap;
-          state_.creatures = std::move(turn->creatures);
-          state_.effects = std::move(turn->effects);
-        }
-        state_.camera = camera;
-        state_.appliedView = camera.camera.view;
-        state_.completedSerial = plan.serial;
+  bool completed = false;
+  renderer_->batch([&] {
+    renderer_->beginFrame(std::move(draws), start);
+    renderer_->preuploadPending([&](const render::ResourceUploadRequest &req) {
+      return render::prepareResourceUpload(resources_.resident(req.id), req);
+    });
+    for (std::size_t i = 0; i < 100000; ++i) {
+      if (renderer_->drawNext(budget)) {
+        renderer_->reclaimPendingBuffer(reclaimTarget);
+        completed = true;
+        return;
       }
-      displayedPickDraws_ = std::move(pickDraws);
-      return;
+      if (auto need = renderer_->uploadNeed())
+        renderer_->supplyUpload(
+            *need, render::prepareResourceUpload(
+                       resources_.resident(need->request.id), need->request));
     }
-    if (auto need = renderer_->uploadNeed())
-      renderer_->supplyUpload(
-          *need, render::prepareResourceUpload(
-                     resources_.resident(need->request.id), need->request));
+  });
+  if (completed) {
+    if (complete) {
+      if (turn) {
+        animations_.publish(std::move(turn->animation));
+        state_.minimap = turn->minimap;
+        state_.creatures = std::move(turn->creatures);
+        state_.effects = std::move(turn->effects);
+      }
+      state_.camera = camera;
+      state_.appliedView = camera.camera.view;
+      state_.completedSerial = plan.serial;
+    }
+    displayedPickDraws_ = std::move(pickDraws);
+    return;
   }
   throw std::length_error("Scene frame exceeded bounded submission iterations");
 }

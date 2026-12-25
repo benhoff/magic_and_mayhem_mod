@@ -25,6 +25,7 @@ struct SceneLimits {
     std::size_t draws=12320;
     ResourceCacheLimits cache;
     bool cacheColourRectangles=false; // bounded owned pixel atlas, independent of resource IDs
+    std::size_t colourCacheSlots=64; // 64 (512x512 atlas) or 256 (1024x1024 atlas)
     bool batchSmallColourRectangles=true; // ordered owned2x2 effects, without atlas uploads
     bool batchSmallSprites=false; // owned <=32x32 masks/palettes through ordered pixel chains
     // Explicit offline colour-only policy. Sprite/effect resources remain RGB565.
@@ -71,6 +72,12 @@ public:
     void adoptNativeCanvas(const Image&);
     // GPU-to-GPU native canvas adoption without CPU readback.
     void adoptGpuCanvas(const GpuFrame&);
+    // Keep one OpenGL context activation and batched draw queue across a full
+    // beginFrame + incremental upload/draw loop on the owning GUI thread.
+    void batch(const std::function<void()>&);
+    // Synchronous hosts with an indexed atlas can pre-upload all cold frames
+    // for the admitted frame before drawNext() queues GPU draw instances.
+    void preuploadPending(const std::function<PreparedSpriteFrame(const ResourceUploadRequest&)>&);
     bool drawNext(std::size_t budget);
     bool drawNext(const SceneBatchBudget&);
     std::optional<SceneUploadNeed> uploadNeed() const;

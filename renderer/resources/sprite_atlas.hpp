@@ -12,6 +12,7 @@ public:
     SpriteAtlas(GlBlitter&,std::uint64_t pixels,std::size_t frames);
     ~SpriteAtlas();
     bool ready(const ResourceUploadRequest&) const;
+    bool isIndexedReady(const assets::ResourceId&,std::uint64_t revision,std::size_t frame) const;
     void supply(const ResourceUploadRequest&,PreparedSpriteFrame);
     bool advance(const ResourceUploadRequest&,std::size_t&);
     void draw(const ResourceUploadRequest&,SurfaceId,int,int,std::optional<Rect>,const SpriteComposite&);
@@ -33,6 +34,7 @@ private:
     ResourceCacheStats stats_;
     std::list<Page> pages_;
     std::map<Key,Entry> entries_;
+    std::map<assets::ResourceId,std::uint64_t> activeRevisions_;
     std::map<assets::ResourceId,IndexedBank> indexedBanks_;
     const assets::ResourceId* lastBankId_=nullptr;
     IndexedBank* lastBank_=nullptr;

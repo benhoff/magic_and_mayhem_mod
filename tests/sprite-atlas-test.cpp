@@ -139,6 +139,22 @@ int main(int argc,char** argv)try{
         const auto uploads=scene.cacheStats().uploads;palette[1]=0x07e0;scene.beginFrame({{indexed,0,2,0,true,true,palette}});
         require(scene.drawNext(budget)&&!scene.uploadNeed()&&scene.cacheStats().uploads==uploads,"Changed palette requested new worker/upload");
         require(scene.read().pixels[34]==0x07e0,"Warm palette draw differs");
+
+        // Pre-upload + unified batch draws cold indexed frames in one drawNext() pass identically.
+        SceneRenderer preScene(renderer,resources,background,sceneLimits);
+        std::vector<SceneDraw> coldDraws{{indexed,0,2,0,true,true,palette},{indexed,1,10,4,true,true,palette}};
+        bool singlePass=false;
+        preScene.batch([&]{
+            preScene.beginFrame(coldDraws);
+            preScene.preuploadPending([&](const ResourceUploadRequest& req){
+                return prepareResourceUpload(resources.resident(req.id),req);
+            });
+            singlePass=preScene.drawNext(budget)&&!preScene.uploadNeed();
+        });
+        require(singlePass,"preuploadPending + batch must complete cold indexed draws in one drawNext call");
+        scene.beginFrame(coldDraws);
+        while(!scene.drawNext(budget))if(const auto n=scene.uploadNeed())scene.supplyUpload(*n,prepareResourceUpload(resources.resident(n->request.id),n->request));
+        require(preScene.read().pixels==scene.read().pixels,"preuploadPending + batch pixels differ from incremental upload");
     }
     {
         // Independent scalar oracle: scratch grows, is reused at new origins,

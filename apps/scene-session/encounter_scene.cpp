@@ -351,6 +351,7 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
   limits.rendering.draws = sceneDrawLimit_;
   limits.rendering.cache.indexedAtlas = true;
   limits.rendering.cacheColourRectangles = true;
+  limits.rendering.colourCacheSlots = 256;
   limits.resources.residentResources = 256;
   limits.resources.decodedBytes = 256ULL * 1024 * 1024;
   scene_ = std::make_unique<SceneSession>(
@@ -458,6 +459,7 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
   limits.rendering.draws = sceneDrawLimit_;
   limits.rendering.cache.indexedAtlas = bool(c.native.wizards) || bool(encounterProfile_);
   limits.rendering.cacheColourRectangles = true;
+  limits.rendering.colourCacheSlots = 256;
   limits.resources.residentResources = 256;
   limits.resources.decodedBytes = 256ULL * 1024 * 1024;
   scene_ = std::make_unique<SceneSession>(

@@ -821,13 +821,20 @@ struct GlBlitter::Impl {
         if(!uploadDependencies){flushCopies();return;}
         // Every sampler uses integer texelFetch: disjoint source rectangles
         // have no filtering halo. Pending destination writes are checked too.
-        const auto affected=[&](Surface* dst,GLuint source,GLuint mask,const auto& list){
+        const auto affected=[&](Surface* dst,GLuint source,GLuint mask,const Rect& bounds,const auto& list){
+            if(list.empty())return false;
+            const bool matchDst=(dst==&target);
+            const bool matchSrc=(target.native==source||target.native==mask);
+            if(!matchDst&&!matchSrc)return false;
+            if(matchDst&&!matchSrc&&!intersects(region,bounds))return false;
             return std::any_of(list.begin(),list.end(),[&](const auto& i){
                 const auto d=destinationRect(i.rectangle);
                 const Rect sampled{i.source[0],i.source[1],i.source[0]+i.rectangle[2],i.source[1]+i.rectangle[3]};
-                return (dst==&target&&intersects(region,d))||((target.native==source||target.native==mask)&&intersects(region,sampled));});
+                return (matchDst&&intersects(region,d))||(matchSrc&&intersects(region,sampled));});
         };
-        const bool displaceAffected=!displaces.empty()&&std::any_of(displaces.begin(),displaces.end(),[&](const DisplaceEntry& d){
+        const bool displaceAffected=!displaces.empty()&&
+            (displaceDestination==&target||target.native==displaceMask||target.native==displaceCopySource||target.native==displaceCopyMask)&&
+            std::any_of(displaces.begin(),displaces.end(),[&](const DisplaceEntry& d){
             const Rect sampled{d.cmd.source[0],d.cmd.source[1],d.cmd.source[0]+d.cmd.rectangle[2],d.cmd.source[1]+d.cmd.rectangle[3]};
             if(d.cmd.source[3]==0){
                 return (displaceDestination==&target&&intersects(region,d.writeRect))||
@@ -835,7 +842,7 @@ struct GlBlitter::Impl {
             }
             return (displaceDestination==&target&&(intersects(region,d.writeRect)||intersects(region,d.readRect)))||
                    (target.native==displaceMask&&intersects(region,sampled));});
-        if(displaceAffected||affected(copyDestination,copySource,copyMask,instances)||affected(blendDestination,blendSource,blendMaskTexture,blends))flushCopies();
+        if(displaceAffected||affected(copyDestination,copySource,copyMask,copyBounds,instances)||affected(blendDestination,blendSource,blendMaskTexture,blendBounds,blends))flushCopies();
     }
     void flushDisplacements(){
         if(displaces.empty())return;
@@ -1284,7 +1291,7 @@ void GlBlitter::batch(const std::function<void()>& operations){
     if(isolated_){if(!operations)throw std::runtime_error("Missing renderer batch operations");operations();return;}
     auto& p=*impl_;p.thread();
     if(!operations)throw std::runtime_error("Missing renderer batch operations");
-    Current current(p.context,p.surface);++p.batchDepth;
+    Current current(p.context,p.surface,p.batchDepth>0);++p.batchDepth;
     try {operations();}catch(...){--p.batchDepth;if(!p.batchDepth)p.flushCopies();throw;}
     --p.batchDepth;if(!p.batchDepth)p.flushCopies();p.check();
 }
@@ -1339,7 +1346,7 @@ SurfaceId GlBlitter::create(const Image& image,PixelFormat format){
     validateFormat(format);validateImage(image,format.bits);auto& p=*impl_;p.thread();p.flushCopies();
     if(image.width>p.maxTexture || image.height>p.maxTexture)throw std::runtime_error("Surface exceeds the OpenGL texture limit");
     if(p.surfaces.size()>=64 || image.pixels.size()>maxRendererSurfacePixels-p.counters.pixels)throw std::runtime_error("Renderer surface budget exceeded: handles="+std::to_string(p.surfaces.size())+",pixels="+std::to_string(p.counters.pixels));
-    const auto id=nextId();Current current(p.context,p.surface);Impl::Surface s;s.createdSerial=DiagnosticCall::serial();s.width=image.width;s.height=image.height;s.format=format;s.validity=KnownPixels(s.width,s.height);
+    const auto id=nextId();Current current(p.context,p.surface,p.batchDepth>0);Impl::Surface s;s.createdSerial=DiagnosticCall::serial();s.width=image.width;s.height=image.height;s.format=format;s.validity=KnownPixels(s.width,s.height);
     if(format.bits==8){s.coverage.resize(std::size_t(s.width)*s.height);p.uploadedCoverage(s,0,0,s.width,s.height,image.pixels.data());}
     auto& g=p.gl;g.glActiveTexture(GL_TEXTURE0);
     try {
@@ -1358,7 +1365,7 @@ SurfaceId GlBlitter::allocate(int width,int height,PixelFormat format){
         throw std::runtime_error("Invalid allocated surface dimensions");
     const auto count=std::size_t(width)*height;
     if(p.surfaces.size()>=64||count>maxRendererSurfacePixels-p.counters.pixels)throw std::runtime_error("Renderer surface budget exceeded: handles="+std::to_string(p.surfaces.size())+",pixels="+std::to_string(p.counters.pixels));
-    const auto id=nextId();Current current(p.context,p.surface);Impl::Surface s;
+    const auto id=nextId();Current current(p.context,p.surface,p.batchDepth>0);Impl::Surface s;
     s.createdSerial=DiagnosticCall::serial();s.width=width;s.height=height;s.format=format;s.validity=KnownPixels(width,height);s.validity.invalidate();if(format.bits==8)s.coverage.resize(std::size_t(width)*height);
     auto& g=p.gl;g.glActiveTexture(GL_TEXTURE0);
     try{
@@ -1417,14 +1424,14 @@ void GlBlitter::updateRegionRows(SurfaceId id,int x,int y,const Image& plane,int
     const auto maximum=s.format.bits==32?UINT32_MAX:((std::uint32_t{1}<<s.format.bits)-1);
     if(std::any_of(begin,end,[maximum](auto value){return value>maximum;}))throw std::runtime_error("Native upload pixel exceeds format");
     p.flushForUpload(s,{x,y+first,x+plane.width,y+first+rows});
-    Current current(p.context,p.surface);auto& g=p.gl;g.glActiveTexture(GL_TEXTURE0);g.glBindTexture(GL_TEXTURE_2D,s.native);
+    Current current(p.context,p.surface,p.batchDepth>0);auto& g=p.gl;g.glActiveTexture(GL_TEXTURE0);g.glBindTexture(GL_TEXTURE_2D,s.native);
     g.glTexSubImage2D(GL_TEXTURE_2D,0,x,y+first,plane.width,rows,GL_RED_INTEGER,GL_UNSIGNED_INT,&*begin);p.uploadBytes(std::uint64_t(plane.width)*rows*4);
     p.check();s.validity.define({x,y+first,x+plane.width,y+first+rows});p.damage(s,{x,y+first,x+plane.width,y+first+rows},false);p.uploadedCoverage(s,x,y+first,plane.width,rows,&*begin);++p.counters.uploads;
 }
 void GlBlitter::destroy(SurfaceId id){
     DiagnosticCall diagnostic(__func__,{std::uint64_t(id)});
     if(isolated_){isolated_->call(wire::message(wire::Op::destroy,id),true);rasterFrames_.erase(id);return;}
-    auto& p=*impl_;p.thread();p.flushCopies();auto& s=p.get(id);Current current(p.context,p.surface);
+    auto& p=*impl_;p.thread();p.flushCopies();auto& s=p.get(id);Current current(p.context,p.surface,p.batchDepth>0);
     p.counters.pixels-=std::size_t(s.width)*s.height;p.release(s);p.invalidateSurfaceCache();p.surfaces.erase(id);++p.revision;p.check();
 }
 void GlBlitter::update(SurfaceId id,int x,int y,const Image& patch){
@@ -1433,7 +1440,7 @@ void GlBlitter::update(SurfaceId id,int x,int y,const Image& patch){
     auto& p=*impl_;p.thread();auto& s=p.get(id);validateImage(patch,s.format.bits);
     if(x<0 || y<0 || x>s.width-patch.width || y>s.height-patch.height)throw std::runtime_error("Update rectangle is out of bounds");
     p.flushForUpload(s,{x,y,x+patch.width,y+patch.height});
-    Current current(p.context,p.surface);auto& g=p.gl;g.glActiveTexture(GL_TEXTURE0);g.glBindTexture(GL_TEXTURE_2D,s.native);
+    Current current(p.context,p.surface,p.batchDepth>0);auto& g=p.gl;g.glActiveTexture(GL_TEXTURE0);g.glBindTexture(GL_TEXTURE_2D,s.native);
     g.glTexSubImage2D(GL_TEXTURE_2D,0,x,y,patch.width,patch.height,GL_RED_INTEGER,GL_UNSIGNED_INT,patch.pixels.data());p.uploadBytes(std::uint64_t(patch.width)*patch.height*4);
     p.check();s.validity.define({x,y,x+patch.width,y+patch.height});p.damage(s,{x,y,x+patch.width,y+patch.height},false);p.uploadedCoverage(s,x,y,patch.width,patch.height,patch.pixels.data());++p.counters.uploads;
 }
@@ -1461,7 +1468,7 @@ void GlBlitter::updateCoveredWords(SurfaceId id,int x,int y,const Image& patch,c
     }
     std::vector<std::uint32_t> pixels(patch.pixels.size());
     for(std::size_t i=0;i<pixels.size();++i)if(coverage[i])pixels[i]=patch.pixels[i];
-    p.flushCopies();Current current(p.context,p.surface);p.gl.glActiveTexture(GL_TEXTURE0);
+    p.flushCopies();Current current(p.context,p.surface,p.batchDepth>0);p.gl.glActiveTexture(GL_TEXTURE0);
     p.maskedScratch(patch.width,patch.height,Impl::nativeInternalFormat(s.format.bits));
     p.gl.glBindTexture(GL_TEXTURE_2D,p.maskedColour);
     p.gl.glTexSubImage2D(GL_TEXTURE_2D,0,0,0,patch.width,patch.height,GL_RED_INTEGER,GL_UNSIGNED_INT,pixels.data());p.uploadBytes(std::uint64_t(patch.width)*patch.height*4);

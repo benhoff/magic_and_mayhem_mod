@@ -15,6 +15,18 @@ SpriteAtlas::~SpriteAtlas(){clear();}
 bool SpriteAtlas::ready(const ResourceUploadRequest& r) const{
     const auto it=entries_.find(key(r));return it!=entries_.end()&&!it->second.pending;
 }
+bool SpriteAtlas::isIndexedReady(const assets::ResourceId& id,std::uint64_t revision,std::size_t frame) const{
+    const IndexedBank* bank=nullptr;
+    if(lastBankId_&&*lastBankId_==id){bank=lastBank_;}
+    else{
+        const auto bit=indexedBanks_.find(id);
+        if(bit==indexedBanks_.end())return false;
+        bank=&bit->second;
+    }
+    if(bank->revision!=revision||frame>=bank->frames.size())return false;
+    const Entry* ep=bank->frames[frame];
+    return ep&&!ep->pending;
+}
 void SpriteAtlas::detachIndexed(const Key& k){
     if(!std::get<6>(k)||std::get<4>(k)!=-1)return;
     const assets::ResourceId id{assets::ResourceKind(std::get<0>(k)),std::get<1>(k)};
@@ -54,14 +66,21 @@ void SpriteAtlas::supply(const ResourceUploadRequest& r,PreparedSpriteFrame prep
     int minimumSide=1;while(minimumSide<std::max(p.width,p.height))minimumSide*=2;
     if(p.width&&std::uint64_t(minimumSide)*minimumSide*2>pixelLimit_)throw std::runtime_error("Atlas frame exceeds page budget");
     const auto k=key(r);if(entries_.count(k))throw std::runtime_error("Duplicate atlas completion");
-    // Stale revisions are retired before reusing their positions.
-    for(auto it=entries_.begin();it!=entries_.end();){
-        if(std::get<0>(it->first)==int(r.id.kind)&&std::get<1>(it->first)==r.id.name&&std::get<2>(it->first)!=r.revision){
-            if(it->second.page)--it->second.page->entries;
-            detachIndexed(it->first);it=entries_.erase(it);--stats_.frames;++stats_.evictions;
-        }else ++it;
+    // Stale revisions are retired before reusing their positions (O(1) skip when revision unchanged).
+    const auto revIt=activeRevisions_.find(r.id);
+    if(revIt!=activeRevisions_.end()&&revIt->second!=r.revision){
+        const Key lo{int(r.id.kind),r.id.name,0u,0u,std::numeric_limits<int>::min(),std::numeric_limits<int>::min(),false,std::nullopt};
+        for(auto it=entries_.lower_bound(lo);it!=entries_.end()&&std::get<0>(it->first)==int(r.id.kind)&&std::get<1>(it->first)==r.id.name;){
+            if(std::get<2>(it->first)!=r.revision){
+                if(it->second.page)--it->second.page->entries;
+                detachIndexed(it->first);it=entries_.erase(it);--stats_.frames;++stats_.evictions;
+            }else ++it;
+        }
+        for(auto it=pages_.begin();it!=pages_.end();){auto* page=&*it++;if(!page->entries)erasePage(page);}
+        revIt->second=r.revision;
+    }else if(revIt==activeRevisions_.end()){
+        activeRevisions_.emplace(r.id,r.revision);
     }
-    for(auto it=pages_.begin();it!=pages_.end();){auto* page=&*it++;if(!page->entries)erasePage(page);}
     while(stats_.frames>=frameLimit_)evictEntry();
     Entry entry;entry.used=++clock_;entry.originX=prepared.originX;entry.originY=prepared.originY;entry.palette=prepared.palette;
     if(p.width){
@@ -156,11 +175,13 @@ void SpriteAtlas::drawRegion(const ResourceUploadRequest& request,SurfaceId dest
 void SpriteAtlas::release(const assets::ResourceId& id){
     if(lastBankId_&&*lastBankId_==id){lastBankId_=nullptr;lastBank_=nullptr;}
     indexedBanks_.erase(id);
-    for(auto it=entries_.begin();it!=entries_.end();)if(std::get<0>(it->first)==int(id.kind)&&std::get<1>(it->first)==id.name){
+    activeRevisions_.erase(id);
+    const Key lo{int(id.kind),id.name,0u,0u,std::numeric_limits<int>::min(),std::numeric_limits<int>::min(),false,std::nullopt};
+    for(auto it=entries_.lower_bound(lo);it!=entries_.end()&&std::get<0>(it->first)==int(id.kind)&&std::get<1>(it->first)==id.name;){
         if(it->second.page)--it->second.page->entries;
         it=entries_.erase(it);--stats_.frames;++stats_.evictions;
-    }else ++it;
+    }
     for(auto it=pages_.begin();it!=pages_.end();){auto* page=&*it++;if(!page->entries)erasePage(page);}
 }
-void SpriteAtlas::clear(){lastBankId_=nullptr;lastBank_=nullptr;indexedBanks_.clear();while(!pages_.empty())erasePage(&pages_.front());stats_.evictions+=entries_.size();entries_.clear();stats_.frames=0;}
+void SpriteAtlas::clear(){lastBankId_=nullptr;lastBank_=nullptr;indexedBanks_.clear();activeRevisions_.clear();while(!pages_.empty())erasePage(&pages_.front());stats_.evictions+=entries_.size();entries_.clear();stats_.frames=0;}
 }

@@ -51,6 +51,15 @@ int main(int argc,char** argv)try{
   const auto prior=cached.read().pixels;auto bad=tile(0);bad.colourRectangle->pixels.pixels[0]=65536;rejected([&]{cached.draw({bad});});require(cached.read().pixels==prior,"Refusal changed completed frame");bad=tile(0);bad.colourRectangle->pixels={65,1,std::vector<std::uint32_t>(65)};rejected([&]{cached.draw({bad});});require(cached.read().pixels==prior,"Oversize refusal changed frame");
   const auto stats=cached.colourCacheStats();hits=stats.hits;uploads=stats.uploads;evictions=stats.evictions;require(hits>0&&stats.entries<=64&&stats.pixels==524288,"Cache statistics/bounds");
  }
+ {
+  render::SceneLimits wideLimits;wideLimits.cacheColourRectangles=true;wideLimits.colourCacheSlots=256;
+  render::SceneRenderer wide(renderer,resources,base,wideLimits);
+  std::vector<render::SceneDraw> hundred;for(unsigned n=1;n<=100;++n){auto d=tile(n);d.anchorX=int(n%40);d.anchorY=int(n%20);hundred.push_back(std::move(d));}
+  const auto oracle=expected(base,hundred);
+  wide.draw(hundred);
+  require(wide.read().pixels==oracle.pixels,"256-slot colour cache pixels differ from oracle");
+  require(wide.colourCacheStats().evictions==0&&wide.colourCacheStats().entries==100&&wide.colourCacheStats().pixels==2097152,"256-slot colour cache capacity/storage bound");
+ }
  require(renderer.stats().surfaces==0,"Native colour cache leaked surfaces");
  std::cout<<QJsonDocument(QJsonObject{{"success",true},{"independent_pixel_cases",int(checked)},{"words_per_case",128*96},{"hits",double(hits)},{"uploads",double(uploads)},{"evictions",double(evictions)},{"warm_source_uploads",0},{"refusals",2},{"remaining_surfaces",0}}).toJson(QJsonDocument::Compact).constData()<<'\n';return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

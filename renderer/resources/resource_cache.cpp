@@ -145,6 +145,10 @@ void ResourceCache::draw(const assets::ResourceId& id,std::size_t frame,SurfaceI
     }
     checkThread();drawUpload(request(id,frame,colours),destination,x,y,viewport,composite);
 }
+bool ResourceCache::isIndexedReady(const assets::ResourceId& id,std::uint64_t revision,std::size_t frame) const{
+    checkThread();
+    return atlas_&&atlas_->isIndexedReady(id,revision,frame);
+}
 bool ResourceCache::drawIndexedFast(const assets::ResourceId& id,std::uint64_t revision,std::size_t frame,
                                     SurfaceId destination,int x,int y,std::optional<Rect> viewport,
                                     const SpriteColourTable* colours,const SpriteComposite& composite,
