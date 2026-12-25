@@ -1264,6 +1264,17 @@ CampaignProgression CampaignProgression::fromCampaignState(
 
     if (state.spellbook) {
         prog.spellbook_ = *state.spellbook;
+        // Reconcile shelfIngredients so every owned ingredient not currently equipped
+        // (e.g. from an imported retail .sav created before opening the Spellbox)
+        // remains available on the Spellbox shelf instead of vanishing into limbo.
+        std::set<std::uint32_t> equippedSet;
+        for (const auto& eq : prog.spellbook_.equippedTalismans)
+            equippedSet.insert(eq.ingredient);
+        for (std::uint32_t ing : prog.spellbook_.ownedIngredients) {
+            if (ing < 21u && equippedSet.count(ing) == 0u)
+                prog.spellbook_.shelfIngredients.push_back(ing);
+        }
+        ensureUniqueSorted(prog.spellbook_.shelfIngredients);
         prog.playerLocation_ =
             state.spellbook->playerLocation > 0 ? state.spellbook->playerLocation
                                                 : prog.topology_[prog.activeRealm_].startLocation;

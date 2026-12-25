@@ -309,7 +309,7 @@ CampaignResolvedSpellboxLoadout PureNativeCampaignState::resolveBattleLoadout() 
   out.maxHealth = unsigned(std::clamp(stats[1], 1, 800));
   out.controlLimit = unsigned(std::clamp(stats[2], 1, 40));
   for (unsigned a = 0; a < 3; ++a)
-    out.talismans[a] = unsigned(std::clamp(stats[std::size_t(3 + a)], 1, 7));
+    out.talismans[a] = unsigned(std::clamp(stats[std::size_t(3 + a)], 0, 7));
 
   out.summonRoster = unlockedSummonRoster();
   if (out.summonRoster.empty())
@@ -688,22 +688,20 @@ void PureNativeCampaignState::syncUiStateFromProgression() {
   stats[2] = std::clamp(int(progression.controlLimit()), 0, 40);
   const auto &sb = progression.spellbook();
   for (std::size_t a = 0; a < 3; ++a)
-    stats[3 + a] = std::clamp(int(sb.talismanCounts[a]), 1, 7);
-  if (!sb.equippedTalismans.empty()) {
-    talismanLoadout.clear();
-    for (const auto &eq : sb.equippedTalismans) {
-      if (eq.alignment >= 3u)
-        continue;
-      const auto *spec = findCampaignSpellboxIngredientByMitemId(eq.ingredient);
-      if (!spec)
-        continue;
-      CampaignTalismanAssignment assign;
-      assign.talismanId = QStringLiteral("talisman-%1-%2").arg(eq.alignment).arg(eq.slot);
-      assign.itemId = QLatin1String(spec->id);
-      assign.spellId = QStringLiteral("%1-a%2").arg(assign.itemId).arg(eq.alignment);
-      assign.alignment = int(eq.alignment);
-      talismanLoadout.push_back(std::move(assign));
-    }
+    stats[3 + a] = std::clamp(int(sb.talismanCounts[a]), 0, 7);
+  talismanLoadout.clear();
+  for (const auto &eq : sb.equippedTalismans) {
+    if (eq.alignment >= 3u)
+      continue;
+    const auto *spec = findCampaignSpellboxIngredientByMitemId(eq.ingredient);
+    if (!spec)
+      continue;
+    CampaignTalismanAssignment assign;
+    assign.talismanId = QStringLiteral("talisman-%1-%2").arg(eq.alignment).arg(eq.slot);
+    assign.itemId = QLatin1String(spec->id);
+    assign.spellId = QStringLiteral("%1-a%2").arg(assign.itemId).arg(eq.alignment);
+    assign.alignment = int(eq.alignment);
+    talismanLoadout.push_back(std::move(assign));
   }
 }
 
