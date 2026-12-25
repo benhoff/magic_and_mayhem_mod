@@ -315,7 +315,24 @@ void Combat::bindMaintenanceServices(const std::shared_ptr<Combat> &self,
   f.maintenance.ownerEvent = [self](auto &a, unsigned owner) {
     self->handleMaintenanceOwnerEvent(a, owner);
   };
-  f.maintenance.effect = [self](auto &, std::optional<unsigned> &, unsigned) {
+  f.maintenance.effect = [self](auto &a, std::optional<unsigned> &token, unsigned soundId) {
+    if (!token.has_value() && soundId > 0u) {
+      // Exact Chaos.exe 0x0050a146 (0x2c9 = 713 Pestilence cure/expiry when status114 == 0),
+      // 0x0050a5c4 (0x2ee = 750 Ornithopter takeoff loop), and 0x0050a750 (0x2f1 = 753 fuel-out).
+      if (soundId == 0x2c9u) {
+        if (a.ai.slot < self->c.maintenance.size() &&
+            self->c.maintenance[a.ai.slot].status114 == 0u) {
+          recordSimulationCue(
+              self->c, {0u, self->c.native.tick, SimulationCueKind::effectCue,
+                        soundId, a.ai.slot, 65u, a.ai.position});
+        }
+      } else {
+        token = soundId;
+        recordSimulationCue(
+            self->c, {0u, self->c.native.tick, SimulationCueKind::effectCue,
+                      soundId, a.ai.slot, 0u, a.ai.position});
+      }
+    }
     self->count(5);
   };
   f.maintenance.releaseEffect = [self](unsigned token) {

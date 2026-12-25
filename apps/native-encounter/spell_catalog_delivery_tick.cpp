@@ -414,6 +414,11 @@ void activateSpecialSummonDelivery(cs::Continuation &c, const Profile &profile,
         static_cast<std::int32_t>(c.world.creatures.at(source).ai.type);
     const auto failOut = game::pe32EvaluateEffect64CastFailure(
         true, false, true, flag5c, casterSpecies, manaCost);
+    if (failOut.playFailSound && failOut.soundId > 0u) {
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::effectCue, failOut.soundId,
+              source, spell, aim});
+    }
     if (failOut.manaRefundFp8 > 0u)
       refundSpecialSummonMana(c, source, failOut.manaRefundFp8);
   }
@@ -587,7 +592,7 @@ void activateTangleVineDelivery(cs::Continuation &c, const Profile &profile,
   stepTangleVinePillar(c, profile, s, slotIdx, true);
 }
 
-void activateFireTileBlastWaveDelivery(const cs::Continuation &c,
+void activateFireTileBlastWaveDelivery(cs::Continuation &c,
                                        const Profile &profile,
                                        cs::NativeWizardState &s,
                                        cs::NativeWizardEffect &e) {
@@ -595,6 +600,10 @@ void activateFireTileBlastWaveDelivery(const cs::Continuation &c,
   // launches BlastWave(mode=1, power=(SPELL[58].Duration*5+15)*4, falloff=20, ignoreResistance=true)
   // from the impact cell (lifting onto z+1 if aimed into a full solid block class94==16).
   auto &ex = *e.extended;
+  // Exact Chaos.exe 0x0049f68f: Fire BlastWave detonation plays 0x3f5 (1013).
+  recordSimulationCue(
+      c, {0u, c.native.tick, SimulationCueKind::effectCue,
+          game::kPe32SoundBlastExplode, ex.source, 58u, ex.aim});
   const auto dims = c.world.dimensions;
   if (!c.native.cells.empty() && ex.aim.x >= 0 && ex.aim.x < dims.x &&
       ex.aim.y >= 0 && ex.aim.y < dims.y && ex.aim.z >= 0 &&
@@ -750,8 +759,8 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
   bool liveBallisticArrived = false;
   if ((spell == 33u || spell == 35u || spell == 38u || spell == 43u || spell == 50u ||
        spell == 52u || spell == 58u || spell == 62u || spell == 65u ||
-       spell == 69u || spell == 70u || spell == 75u || spell == 91u ||
-       spell == 92u) &&
+       spell == 69u || spell == 70u || spell == 75u ||
+       spell == 91u || spell == 92u) &&
       s.economy.originalRules && e.placement.active &&
       e.placement.parameters[7] == 1u && dims.x > 0 && dims.y > 0 && dims.z > 0 &&
       !c.native.cells.empty()) {
@@ -857,8 +866,13 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
       ++ex.pulseCounter;
       ++ex.remainingTicks;
     }
-    if (desc.warmupTicks == 0u || (wasEt30 && s.economy.originalRules))
+    if (desc.warmupTicks == 0u || (wasEt30 && s.economy.originalRules)) {
       applyTargetedStatus(c, profile, commands, fx, s, spell, ex);
+      // Exact Chaos.exe 0x0051e820: Unsummon ColorEffect 8 fade removes at t+9;
+      // tickCastDeliveryEffect returns without decrementing remainingTicks on impact tick.
+      if (spell == 60u && ex.remainingTicks > 1u)
+        --ex.remainingTicks;
+    }
   } else if (desc.kind == Pe32SpellHandlerKind::tornado && s.economy.originalRules) {
     // Exact Chaos.exe 0x0049572a: Tornado vortex spawn plays 729 at impact cell.
     recordSimulationCue(

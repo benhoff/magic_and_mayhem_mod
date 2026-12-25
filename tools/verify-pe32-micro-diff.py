@@ -2436,13 +2436,18 @@ def diff_micro_traces(
 
     w_sounds3d_by_tick: dict[int, list[int]] = {}
     n_sounds3d_by_tick: dict[int, list[int]] = {}
-    # Compare all spell, effect, lightning, totem, artifact, and creature-ranged 3D SFX IDs
-    # (excludes ambient creature vocalizations/footsteps/melee swipes < 700 except ranged cast IDs).
+    # Compare all spell, effect, lightning, totem, artifact, and creature-ranged 3D SFX IDs.
+    # For IDs < 700 (e.g. 418 shared between Manticore melee swipe 0x005705cb and Stone ranged
+    # cast 0x00571255), only include Wine triggers emitted by PlaySpellCastSound (0x00571255).
     _RANGED_CAST_3D_SOUND_IDS = {6, 35, 71, 95, 394, 415, 418}
     if compare_sounds_3d:
         for ev in wine_trace.get("sounds3d") or []:
             snd = int(ev.get("soundId", 0))
-            if snd >= 700 or snd in _RANGED_CAST_3D_SOUND_IDS:
+            caller = str(ev.get("callerVa", "")).lower()
+            if snd >= 700 or (
+                snd in _RANGED_CAST_3D_SOUND_IDS
+                and caller in ("", "0x00571255")
+            ):
                 w_sounds3d_by_tick.setdefault(int(ev.get("tick", 0)), []).append(snd)
         for ev in native_trace.get("sounds3d") or []:
             snd = int(ev.get("soundId", 0))
@@ -2456,6 +2461,10 @@ def diff_micro_traces(
     #   8=CREATESPELL (EVT deployment puff), 13=EXPLODE, 17=PLACEOFPOWER,
     #   22=WIZARD_DIE, 36=METEOR_EXPLODE, 71=FIREWORKS.
     _COSMETIC_EFFECT_TYPES = {8, 13, 17, 22, 36, 71}
+    # Match oracle_observer.c is_trajectory_effect_type() when comparing native effectPositions
+    # (stationary post-delivery totems/equips/BlastWaves/buffs have effectType=0 in native and
+    # are excluded by oracle_observer.c in Wine).
+    _TRAJECTORY_EFFECT_TYPES = {1, 2, 3, 5, 6, 7, 11, 14, 21, 30, 35, 41, 47, 77}
     # Targeted-debuff warmup effects whose post-bolt PE32 EffectType (74=Earthbind,
     # 67=Gorgon Stare) is stationary and excluded from oracle_observer.c's
     # is_trajectory_effect_type() filter, so Wine emits no effectPositions while active.
@@ -2472,7 +2481,12 @@ def diff_micro_traces(
                 w_effects_by_tick.setdefault(int(ev.get("tick", 0)), set()).add(sid)
         for ev in native_trace.get("effectPositions") or []:
             sid = int(ev.get("spellId", 0))
-            if 1 <= sid <= 92 and sid not in _NON_TRAJECTORY_WARMUP_SPELLS:
+            etype = int(ev.get("effectType", 0))
+            if (
+                1 <= sid <= 92
+                and etype in _TRAJECTORY_EFFECT_TYPES
+                and sid not in _NON_TRAJECTORY_WARMUP_SPELLS
+            ):
                 n_effects_by_tick.setdefault(int(ev.get("tick", 0)), set()).add(sid)
 
     w_terrain_by_tick: dict[int, dict[tuple[int, int, int], dict]] = {}

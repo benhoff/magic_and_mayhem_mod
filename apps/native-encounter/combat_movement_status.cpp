@@ -277,12 +277,12 @@ void Combat::checkStepTileFireAndCrush(m::AutonomousCreature &a) {
         }
         if (onFireTile) {
           auto &mt = c.maintenance.at(a.ai.slot);
-          if (mt.status744 == 0u) {
-            mt.status744 = burnTime;
-            mt.status748 =
-                unsigned(std::max<std::int32_t>(1, p->pe32StatusTick.spell58FireData1));
-            mt.status74c = ex.owner;
-          }
+          // Exact Chaos.exe 0x0051aa30 (Creature::CheckStepTileFireAndCrush):
+          // stepping onto a burning tile resets status744/748/74c even if already burning.
+          mt.status744 = burnTime;
+          mt.status748 =
+              unsigned(std::max<std::int32_t>(1, p->pe32StatusTick.spell58FireData1));
+          mt.status74c = ex.owner;
           break;
         }
       }

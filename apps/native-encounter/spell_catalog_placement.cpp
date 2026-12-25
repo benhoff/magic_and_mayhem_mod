@@ -828,7 +828,7 @@ bool initBallisticThrowCast(const cs::Continuation &c,
   };
   const bool useLiveBallistic = isLiveBallisticSpell(e.spell);
   game::Pe32BallisticCreatureProbe creatureProbe;
-  if (useLiveBallistic || e.spell == 33u) {
+  if (useLiveBallistic || e.spell == 33u || e.spell == 76u) {
     creatureProbe = [&](std::int32_t cx, std::int32_t cy, std::int32_t zCell,
                         std::int32_t cellGx, std::int32_t cellGy, bool isFine,
                         const std::function<void(std::int32_t, std::int32_t)> &blockSpan) {
@@ -873,8 +873,9 @@ bool initBallisticThrowCast(const cs::Continuation &c,
 bool isBallisticThrowSpell(unsigned spell) {
   return spell == 35u || spell == 38u || spell == 43u || spell == 52u ||
          spell == 58u || spell == 62u || spell == 65u || spell == 69u ||
-         spell == 70u || spell == 81u || spell == 91u || spell == 92u ||
-         spell == 33u || spell == 50u || spell == 75u || spell == 77u;
+         spell == 70u || spell == 76u || spell == 81u || spell == 91u ||
+         spell == 92u || spell == 33u || spell == 50u || spell == 75u ||
+         spell == 77u;
 }
 
 void adjustSpellSpecificTravelTicks(const cs::Continuation &c,
@@ -1361,65 +1362,24 @@ bool validateTotemPlacementAndClearHazards(cs::Continuation &c, const Profile &p
       addWizardMana(s, ex.source, failOut.manaRefundFp8);
     return false;
   }
-  // Exact Chaos.exe 0x0048fdd0: rising totem cancels overlapping Fire (58) and Gooey Blob (33).
-  bool cancelledHazard = false;
+  // Exact Chaos.exe 0x0048fdd0: rising totem cancels overlapping non-cluster Fire (58)
+  // and Gooey Blob (33) immediately; multi-tile Fire BlastWave clusters (hopsRemaining == 64)
+  // are cancelled on slice 0 by stepTotemWarmup (0x0048fdd0) on the next tick.
   for (auto &other : s.effects) {
     if (&other == &e || !other.active || !other.extended)
       continue;
     if (other.spell != 58u && other.spell != 33u)
       continue;
     auto &oex = *other.extended;
-    if (other.spell == 58u && oex.hopsRemaining == 64u) {
-      // Multi-tile SPELL_58 Fire BlastWave cluster: extinguish only the overlapping tile(s).
-      std::size_t writeIdx = 0u;
-      for (std::size_t k = 0u; k < oex.trailCells.size(); ++k) {
-        const auto &tc = oex.trailCells[k];
-        if (tc.x == ex.aim.x && tc.y == ex.aim.y &&
-            std::abs(tc.z - ex.aim.z) <= 1) {
-          cancelledHazard = true;
-          for (int dz = 0; dz <= 1; ++dz) {
-            const int tz = tc.z + dz;
-            if (tc.x >= 0 && tc.x < dims.x && tc.y >= 0 && tc.y < dims.y &&
-                tz >= 0 && tz < dims.z) {
-              const std::size_t idx =
-                  (std::size_t(tz) * std::size_t(dims.y) + std::size_t(tc.y)) *
-                      std::size_t(dims.x) +
-                  std::size_t(tc.x);
-              if (idx < c.native.cells.size()) {
-                c.native.cells[idx].flags &= ~0x10u;
-                ++c.native.cellEpoch;
-                cs::NativeCreatureGeometry(c, profile.native).syncEditedCell(idx);
-              }
-            }
-          }
-          continue;
-        }
-        if (writeIdx != k) {
-          oex.trailCells[writeIdx] = tc;
-          if (writeIdx < other.placement.parameters.size() &&
-              k < other.placement.parameters.size()) {
-            other.placement.parameters[writeIdx] = other.placement.parameters[k];
-          }
-        }
-        ++writeIdx;
-      }
-      oex.trailCells.resize(writeIdx);
+    if (other.spell == 58u && oex.hopsRemaining == 64u)
       continue;
-    }
     if (oex.aim.x == ex.aim.x && oex.aim.y == ex.aim.y &&
         std::abs(oex.aim.z - ex.aim.z) <= 1) {
-      cancelledHazard = true;
       if (other.spell == 58u)
         clearFireHazardFlags(c, profile, other);
       other.active = false;
       other.extended.reset();
     }
-  }
-  if (cancelledHazard && e.spell == 69u && ex.pulseCounter > 0u) {
-    // Exact Chaos.exe EffectManager slot reuse: cancelling an earlier Fire/Blob tile
-    // frees a lower slot that ET=33 recycles, so ET=42 allocates above ET=33 and heals
-    // on the same tick (7 ticks after ET=32 instead of 8).
-    --ex.pulseCounter;
   }
   return true;
 }

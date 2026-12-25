@@ -625,19 +625,20 @@ void cancelOverlappingFireAndBlobAt(cs::Continuation &c, const Profile &profile,
       for (std::size_t k = 0u; k < oex.trailCells.size(); ++k) {
         const auto &tc = oex.trailCells[k];
         if (tc.x == aim.x && tc.y == aim.y && tc.z == sliceZ) {
-          for (int dz = 0; dz <= 1; ++dz) {
-            const int tz = tc.z + dz;
-            if (tc.x >= 0 && tc.x < dims.x && tc.y >= 0 && tc.y < dims.y && tz >= 0 &&
-                tz < dims.z) {
-              const std::size_t idx =
-                  (std::size_t(tz) * std::size_t(dims.y) + std::size_t(tc.y)) *
-                      std::size_t(dims.x) +
-                  std::size_t(tc.x);
-              if (idx < c.native.cells.size()) {
-                c.native.cells[idx].flags &= ~0x10u;
-                ++c.native.cellEpoch;
-                cs::NativeCreatureGeometry(c, profile.native).syncEditedCell(idx);
-              }
+          // Exact Chaos.exe 0x0048fdd0: replacing the burning base cell with a totem
+          // slice removes the ET 14 Fire effect without clearing 0x10 on the base cell
+          // itself (only clearing any fire bit above at z+1).
+          const int tz = tc.z + 1;
+          if (tc.x >= 0 && tc.x < dims.x && tc.y >= 0 && tc.y < dims.y && tz >= 0 &&
+              tz < dims.z) {
+            const std::size_t idx =
+                (std::size_t(tz) * std::size_t(dims.y) + std::size_t(tc.y)) *
+                    std::size_t(dims.x) +
+                std::size_t(tc.x);
+            if (idx < c.native.cells.size() && (c.native.cells[idx].flags & 0x10u) != 0u) {
+              c.native.cells[idx].flags &= ~0x10u;
+              ++c.native.cellEpoch;
+              cs::NativeCreatureGeometry(c, profile.native).syncEditedCell(idx);
             }
           }
           continue;

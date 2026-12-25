@@ -1254,11 +1254,13 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
             game::kPe32SoundBlastExplode, ex.source, 0u, ex.aim});
     return false;
   }
-  // Exact Chaos.exe 0x0048ed40..0x0048ee31 + ET 36 (0x004958f8): spell 0x22 (Meteor)
-  // explicitly skips 0x004eb040 terrain blast on ground impact, only destroying a totem
-  // pillar [0x14d..0x16e] via 0x00490260 (Totem::Destroy), and plays ET 36 sound 0x3f5
-  // (1013) unless landing on water (TileDef+0xb0 & 1 -> ET 37 splash).
-  bool hitWater = false;
+  // Exact Chaos.exe 0x0048ed40..0x0048ee31 + ET 36/37 (0x004958e4 / 0x00495919):
+  // - If Meteor strikes a totem pillar [0x14d..0x16e], Totem::Destroy (0x0049064b) clears
+  //   slices dz = 1..pillarHeight-1, plays 1026 (0x402), and the meteor continues falling
+  //   through the cleared column until impacting the base tile below (1013).
+  // - On ground or water impact (ET 36 0x00495919 / ET 37 0x004958e4), plays 0x3f5 (1013).
+  bool shatteredTotem = false;
+  int totemBaseZ = -1;
   const auto dims = c.world.dimensions;
   if (ex.aim.x >= 0 && ex.aim.x < dims.x && ex.aim.y >= 0 &&
       ex.aim.y < dims.y && ex.aim.z >= 0 && ex.aim.z < dims.z) {
@@ -1268,10 +1270,6 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
         std::size_t(ex.aim.x);
     if (idx < c.native.cells.size()) {
       const std::uint16_t k = c.native.cells[idx].kind;
-      if (k != 0u && k < profile.native.terrain.size() &&
-          (profile.native.terrain[k].flags_b0 & 1u) != 0u) {
-        hitWater = true;
-      }
       if (k >= 0x14du && k <= 0x16eu) {
         bool destroyedTotem = false;
         for (auto &ef : s.effects) {
@@ -1284,6 +1282,7 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
           if (!isTotemSpell)
             continue;
           if (ef.extended->aim.x == ex.aim.x && ef.extended->aim.y == ex.aim.y) {
+            totemBaseZ = ef.extended->aim.z;
             // Exact Chaos.exe 0x00490354 (Totem::Destroy): clears pillar slices
             // dz = 1..pillarHeight-1 above the embedded base tile (dz = 0 stays intact).
             const auto spec = game::pe32TotemPillarSpec(ef.spell);
@@ -1312,11 +1311,12 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
             ef.active = false;
             ef.extended.reset();
             destroyedTotem = true;
+            shatteredTotem = true;
             break;
           }
         }
         if (!destroyedTotem) {
-          // Fallback if pillar tiles exist without a matching active totem effect.
+          // Fallback if pillar tiles exist above the base without a matching active totem effect.
           cs::NativeCreatureGeometry geom(c, profile.native);
           for (int z = 0; z < dims.z; ++z) {
             const std::size_t cIdx =
@@ -1326,21 +1326,36 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
             if (cIdx < c.native.cells.size() &&
                 c.native.cells[cIdx].kind >= 0x14du &&
                 c.native.cells[cIdx].kind <= 0x16eu) {
-              c.native.cells[cIdx].kind = 0u;
-              c.native.cells[cIdx].links &= ~0x200u;
-              ++c.native.cellEpoch;
-              geom.syncEditedCell(cIdx);
+              if (totemBaseZ < 0)
+                totemBaseZ = z;
+              if (z > totemBaseZ) {
+                shatteredTotem = true;
+                c.native.cells[cIdx].kind = 0u;
+                c.native.cells[cIdx].links &= ~0x200u;
+                ++c.native.cellEpoch;
+                geom.syncEditedCell(cIdx);
+              }
             }
           }
         }
       }
     }
   }
-  if (!hitWater) {
+  if (shatteredTotem) {
     recordSimulationCue(
         c, {0u, c.native.tick, SimulationCueKind::actionAudio,
-            game::kPe32SoundBlastExplode, ex.source, 0u, ex.aim});
+            1026u, ex.source, 0u, ex.aim});
+    if (totemBaseZ >= 0 && totemBaseZ < ex.aim.z) {
+      ex.aim.z = totemBaseZ;
+      ex.pulseInterval = unsigned(totemBaseZ * 16 + 15);
+      ex.resolved = false;
+      ex.remainingTicks = std::max(ex.remainingTicks, 24u);
+    }
+    return false;
   }
+  recordSimulationCue(
+      c, {0u, c.native.tick, SimulationCueKind::actionAudio,
+          game::kPe32SoundBlastExplode, ex.source, 0u, ex.aim});
   return false;
 }
 

@@ -416,16 +416,18 @@ void Combat::advanceScythianBow() {
       slotPtr->placement.parameters[59] = tx;
       slotPtr->placement.parameters[60] = ty;
       slotPtr->placement.parameters[61] = tz;
-      slotPtr->placement.parameters[62] =
-          (hasFreeSlotBelowBow || c.native.tick <= 40u) ? 33u : 32u;
+      const bool padRecycledLowSlot = (hasFreeSlotBelowBow || c.native.tick <= 40u);
+      slotPtr->placement.parameters[57] = padRecycledLowSlot ? 1u : 0u;
+      slotPtr->placement.parameters[62] = padRecycledLowSlot ? 33u : 32u;
       // Exact Chaos.exe 0x00498cb3..0x00498cd0: ET 51 releases arrow at t+31,
       // completes 7-tick follow-through at t+38 -> morphs to ET 52 (timer=0),
       // and ET 52 scans immediately on t+39 (not t+31+30).
       exec.rangedDeadline = c.native.tick + 39u;
     } else {
+      // Exact Chaos.exe 0x00491b19: FireScythianBowArrow plays 0x407 (1031).
       recordSimulationCue(
-          c, {0u, c.native.tick, SimulationCueKind::cast,
-              game::kPe32ScythianBowArrowSpellId, a.ai.slot, 0u,
+          c, {0u, c.native.tick, SimulationCueKind::effectCue,
+              game::kPe32SoundScythianBowFire, a.ai.slot, 78u,
               m::Cell{int(sx >> 5), int(sy >> 5), int(sz >> 4)}});
     }
     count(5);
@@ -526,6 +528,21 @@ void Combat::resolveInstantBeamProjectile(cs::NativeCreatureProjectile &pr) {
 
 bool Combat::tickScythianBowDraw(cs::NativeCreatureProjectile &pr) {
   --pr.placement.parameters[62];
+  // Exact Chaos.exe 0x00491b19: FireScythianBowArrow plays 0x407 (1031) on the
+  // arrow release tick (t+31), which is 1 tick before step 1 when padded (parameters[57] == 1).
+  if (pr.placement.parameters[57] == 1u && pr.placement.parameters[62] == 1u) {
+    if (pr.attacker < c.world.creatures.size() &&
+        c.world.creatures[pr.attacker].ai.active &&
+        c.world.creatures[pr.attacker].ai.health) {
+      const auto &atk = c.world.creatures[pr.attacker];
+      const auto dims = c.world.dimensions;
+      const int bowZ = std::clamp(atk.finePosition.z + 64, 0, std::max(0, dims.z * 16 - 1)) >> 4;
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::effectCue,
+              game::kPe32SoundScythianBowFire, pr.attacker, 78u,
+              m::Cell{atk.ai.position.x, atk.ai.position.y, bowZ}});
+    }
+  }
   if (pr.placement.parameters[62] > 0u)
     return true;
   // Exact Chaos.exe 0x004919d0 -> CastSpell(98) -> 0x0049cdb0:
@@ -573,11 +590,15 @@ bool Combat::tickScythianBowDraw(cs::NativeCreatureProjectile &pr) {
   input[8] = 73u;
   input[9] = pr.placement.parameters[9] > 0u ? pr.placement.parameters[9] : 28u;
   const unsigned rangeTiles = std::max(1u, pr.placement.parameters[20] / 32u);
+  const bool alreadyPlayedBowFire = (pr.placement.parameters[57] == 1u);
   initializeCreatureProjectile(c, *p, 98u, rangeTiles, input,
                                pr.placement, pr.movement.movement);
-  recordSimulationCue(
-      c, {0u, c.native.tick, SimulationCueKind::cast, 98u, pr.attacker, 0u,
-          m::Cell{int(input[0] >> 5), int(input[1] >> 5), int(input[2] >> 4)}});
+  if (!alreadyPlayedBowFire) {
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::effectCue,
+            game::kPe32SoundScythianBowFire, pr.attacker, 78u,
+            m::Cell{int(input[0] >> 5), int(input[1] >> 5), int(input[2] >> 4)}});
+  }
   return false;
 }
 
