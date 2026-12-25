@@ -1596,6 +1596,45 @@ void testPlacementRingCase1And5AndBallisticCreatureBlocking() {
                "0x4e1db0_occupant_on_ground_target_blocks_throw_arc");
 }
 
+void testVerticalThrowFullColumnBlock4e2ee0() {
+    // Regression for Chaos.exe 0x004e2ee0..0x004e31c9 (dx == 0 && dy == 0 vertical throw):
+    // Must scan every Z cell from (zMin >> 4) through (zMax >> 4) across all 4 voxel slices
+    // without exempting cz == (tz >> 4).
+    const Pe32IntVec3 src{49 * 32 + 16, 74 * 32 + 16, 7 * 16 + 20}; // elevated caster on z=7
+    const Pe32IntVec3 dst{49 * 32 + 16, 74 * 32 + 16, 6 * 16 + 8};  // solid ground directly below (z=6)
+    const auto solidFloor = [](std::int32_t cx, std::int32_t cy, std::int32_t cz,
+                               std::int32_t, std::int32_t, std::int32_t) -> bool {
+        return cx == 49 && cy == 74 && cz == 6;
+    };
+    const auto blockedDown = pe32SolveBallisticThrowVelocity(
+        src, dst, 20, 128, 128, 16, solidFloor, true);
+    expectTrue(!blockedDown.clear,
+               "0x4e2ee0_vertical_throw_into_solid_target_z_cell_must_block");
+
+    // Clear column returns clear=true.
+    const auto emptyCol = [](std::int32_t, std::int32_t, std::int32_t,
+                             std::int32_t, std::int32_t, std::int32_t) -> bool {
+        return false;
+    };
+    const auto clearDown = pe32SolveBallisticThrowVelocity(
+        src, dst, 20, 128, 128, 16, emptyCol, true);
+    expectTrue(clearDown.clear,
+               "0x4e2ee0_vertical_throw_in_open_column_must_succeed");
+
+    // Upward vertical throw where only top voxel slice vz==3 of target Z cell (zMax>>4) is solid
+    // must also block because all 4 voxel slices (0..3) of each Z cell are tested.
+    const Pe32IntVec3 srcLow{49 * 32 + 16, 74 * 32 + 16, 5 * 16 + 8};
+    const Pe32IntVec3 dstHigh{49 * 32 + 16, 74 * 32 + 16, 8 * 16 + 8};
+    const auto ceilingSlice = [](std::int32_t cx, std::int32_t cy, std::int32_t cz,
+                                 std::int32_t, std::int32_t, std::int32_t vz) -> bool {
+        return cx == 49 && cy == 74 && cz == 8 && vz == 3;
+    };
+    const auto blockedUp = pe32SolveBallisticThrowVelocity(
+        srcLow, dstHigh, 20, 128, 128, 16, ceilingSlice, true);
+    expectTrue(!blockedUp.clear,
+               "0x4e2ee0_vertical_throw_checks_all_4_voxel_slices_of_zmax_cell");
+}
+
 } // namespace
 
 int main() {
@@ -1626,6 +1665,7 @@ int main() {
     testSkyDropImpactTrace48a270();
     testGap15BallisticThrowApexAndCasterLead();
     testPlacementRingCase1And5AndBallisticCreatureBlocking();
+    testVerticalThrowFullColumnBlock4e2ee0();
     if (gFailures != 0) {
         std::cerr << gFailures << " failure(s)\n";
         return EXIT_FAILURE;

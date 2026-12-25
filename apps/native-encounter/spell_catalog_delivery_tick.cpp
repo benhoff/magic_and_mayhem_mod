@@ -1004,6 +1004,15 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     activateFireTileBlastWaveDelivery(c, profile, s, e);
     return;
   }
+  if ((spell == 44u || spell == 46u || spell == 54u || spell == 86u ||
+       spell == 89u) &&
+      ex.appliedCount == 1u) {
+    // Exact Chaos.exe 0x00488b3d (return 4): ET 2/7 ray expired at max range
+    // without hitting a creature or refunding mana.
+    e.active = false;
+    e.extended.reset();
+    return;
+  }
   const bool wasEt30 = (ex.hopsRemaining == 30u);
   if (!activateExtendedSpellPayload(s, e) ||
       !validateAndDropFireAnchor(c, profile, e) ||

@@ -9558,6 +9558,387 @@ void testEvtTrapsDiplomacyPe32Parity(const std::filesystem::path &install) {
   }
 }
 
+void testTerrainWaterFlyingPe32Parity(const std::filesystem::path &install) {
+  // Suite 47: Live-Wine terrain-water-flying differential parity regressions.
+
+  // (a) realm_battle_decode: p.native.boundary must equal environment.waterline on water maps
+  //     (so check_41a0 / test_boundary / A* RouteWorldSnapshot test against waterline, not 0).
+  {
+    encounter::InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 1;
+    opts.seed = 7201u;
+    opts.regionSeed = 7201u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = true;
+    auto loaded = encounter::loadInstalledCampaignMission(install, opts);
+    require(loaded.profile.native.environment.waterline > 0,
+            "Celtic 1 must decode a positive waterline");
+    require(loaded.profile.native.boundary ==
+                loaded.profile.native.environment.waterline,
+            "realm_battle_decode must propagate waterline into p.native.boundary for check_41a0");
+  }
+
+  // (b) Earthbind (44) ET 7 ray: out-of-range silent expiry ((dummy/2) > range*32+32) with no
+  //     hit and no mana refund, plus in-range ceil(st/speed) grounding.
+  {
+    auto prof = makeTestProfile(install, {1, 13, 21}, {{13, 1}}, {44});
+    auto live = encounter::createLive(prof, 7202);
+    live.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      std::uint16_t solidKind = 0u;
+      for (std::size_t k = 1u; k < prof.native.terrain.size(); ++k) {
+        if (prof.native.terrain[k].classification_94 == 16 &&
+            (prof.native.terrain[k].flags_b0 & 8u) != 0u) {
+          solidKind = std::uint16_t(k);
+          break;
+        }
+      }
+      require(solidKind != 0u, "expected solid walkable tile for Earthbind test");
+      for (int y = 8; y <= 18; ++y) {
+        for (int x = 8; x <= std::min(d.x - 2, 24); ++x) {
+          const std::size_t idx0 =
+              (std::size_t(1) * std::size_t(d.y) + std::size_t(y)) * std::size_t(d.x) +
+              std::size_t(x);
+          c.native.cells[idx0].kind = solidKind;
+          c.native.cells[idx0].flags = 0u;
+          for (int z = 2; z < d.z; ++z) {
+            const std::size_t idx =
+                (std::size_t(z) * std::size_t(d.y) + std::size_t(y)) * std::size_t(d.x) +
+                std::size_t(x);
+            c.native.cells[idx].kind = 0u;
+            c.native.cells[idx].flags = 0u;
+          }
+        }
+      }
+      // Set Earthbind range to 6 tiles (max ray dist = 6*32 + 32 = 224 sub-units = 7 tiles)
+      // so a 10-tile target stays well inside the toroidal half-span while exceeding max ray dist.
+      c.native.wizards->spells[44u].range = 6;
+      placeActorAt(c, prof, 0, {10, 12, 2});
+      placeActorAt(c, prof, 1, {20, 12, 5}); // 10 tiles (> 7 tiles max ray dist)
+      auto &griffin = c.world.creatures.at(1);
+      griffin.ai.flying = true;
+      griffin.flag104 = 1u;
+      griffin.ai.behavior = 0u;
+      griffin.ai.action = 0u;
+      c.maintenance.at(1).flight110 = 0u;
+      c.native.wizards->economy.originalRules = true;
+      // Launch ET 7 Earthbind ray directly as happens when a target flees past range during windup.
+      cs::NativeWizardEffect eb{};
+      eb.active = true;
+      eb.generation = 1u;
+      eb.spell = 44u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::castDelivery;
+      ex.source = 0u;
+      ex.owner = 0u;
+      ex.target = 1u;
+      ex.origin = {10, 12, 2};
+      ex.aim = {20, 12, 5};
+      eb.extended = ex;
+      require(mnm::encounter::spell_detail::initCastDeliveryFlight(
+                  c, prof, *c.native.wizards, eb, 7u),
+              "Earthbind ET 7 castDelivery must initialize");
+      require(eb.extended->appliedCount == 1u && eb.extended->target == UINT32_MAX,
+              "0x00488b19 Earthbind ray past (spRange*32+32) must arm silent out-of-range expiry");
+      c.native.wizards->effects.at(0) = eb;
+    });
+    const unsigned manaOnLaunch = live.continuation().native.wizards->admission.resource.at(0);
+    stepUntilCastDeliveriesLand(live, 32u);
+    const unsigned manaAfterExpiry = live.continuation().native.wizards->admission.resource.at(0);
+    const auto &gFarMaint = live.continuation().maintenance.at(1);
+    require(manaAfterExpiry <= manaOnLaunch + 256u,
+            "0x00488b19 Earthbind out-of-range ray expiry must NOT refund mana");
+    require(gFarMaint.flight110 == 0u,
+            "0x00488b19 Earthbind ray past (spRange*32+32) must expire silently without applying flight110");
+
+    // Now move Griffin within Earthbind range (4 tiles away) and cast again: must ground it.
+    live.mutate([&](cs::Continuation &c) {
+      placeActorAt(c, prof, 1, {14, 12, 5});
+      auto &g = c.world.creatures.at(1);
+      g.ai.flying = true;
+      g.flag104 = 1u;
+      g.ai.behavior = 0u;
+      g.ai.action = 0u;
+      c.maintenance.at(1).flight110 = 0u;
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0, 44, 1));
+    bool grounded = false;
+    for (int t = 0; t < 20; ++t) {
+      live.step();
+      if (live.continuation().maintenance.at(1).flight110 > 0u &&
+          live.continuation().world.creatures.at(1).flag104 == 0u) {
+        grounded = true;
+        break;
+      }
+    }
+    require(grounded, "Earthbind (44) within range must hit and apply flight110 grounding");
+  }
+
+  // (c) Levitate (80) under originalRules: applies to wizards and uses native.types[type].weight.
+  // (d) Downward vertical self-column BlastWave (38) into solid ground: no selfCell bypass,
+  //     rejects throw and refunds mana.
+  {
+    auto prof = makeTestProfile(install, {1, 21}, {{21, 1}}, {38, 80});
+    auto live = encounter::createLive(prof, 7203);
+    live.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      std::uint16_t solidKind = 0u;
+      for (std::size_t k = 1u; k < prof.native.terrain.size(); ++k) {
+        if (prof.native.terrain[k].classification_94 == 16 &&
+            (prof.native.terrain[k].flags_b0 & 8u) != 0u) {
+          solidKind = std::uint16_t(k);
+          break;
+        }
+      }
+      require(solidKind != 0u, "expected solid walkable tile for Levitate/BlastWave test");
+      for (int y = 10; y <= 14; ++y) {
+        for (int x = 10; x <= 14; ++x) {
+          const std::size_t idx1 =
+              (std::size_t(1) * std::size_t(d.y) + std::size_t(y)) * std::size_t(d.x) +
+              std::size_t(x);
+          c.native.cells[idx1].kind = solidKind;
+          c.native.cells[idx1].flags = 0u;
+          for (int z = 2; z < d.z; ++z) {
+            const std::size_t idx =
+                (std::size_t(z) * std::size_t(d.y) + std::size_t(y)) * std::size_t(d.x) +
+                std::size_t(x);
+            c.native.cells[idx].kind = 0u;
+            c.native.cells[idx].flags = 0u;
+          }
+        }
+      }
+      placeActorAt(c, prof, 0, {12, 12, 2});
+      placeActorAt(c, prof, 1, {24, 24, 2});
+      c.native.wizards->economy.originalRules = true;
+    });
+    // (d) Downward BlastWave (38) directly into solid floor cell (12, 12, 1): must fail LOS & refund.
+    ensureWizardReady(live, 0);
+    const unsigned manaBeforeBw = live.continuation().native.wizards->admission.resource.at(0);
+    bool downwardThrowBlocked = false;
+    try {
+      live.command(makeGroundCast(live, 0, 38, {12, 12, 1}));
+    } catch (const std::exception &) {
+      downwardThrowBlocked = true;
+    }
+    for (int t = 0; t < 12; ++t)
+      live.step();
+    bool sawBw = false;
+    for (const auto &ef : live.continuation().native.wizards->effects) {
+      if (ef.active && ef.spell == 38u)
+        sawBw = true;
+    }
+    require(downwardThrowBlocked && !sawBw &&
+                live.continuation().native.wizards->admission.resource.at(0) >= manaBeforeBw,
+            "0x0057be09/0x004e2ee0 downward BlastWave into solid ground below wizard must fail LOS and refund mana");
+
+    // (c) Self-cast Levitate (80) on wizard Cornelius under originalRules:
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0, 80, 0));
+    bool levitated = false;
+    for (int t = 0; t < 15; ++t) {
+      live.step();
+      if (live.continuation().maintenance.at(0).status819 > 0 &&
+          live.continuation().world.creatures.at(0).flag104 != 0u) {
+        levitated = true;
+        break;
+      }
+    }
+    require(levitated,
+            "0x0048bd56/0x00520c70 Levitate (80) under originalRules must levitate wizards");
+    const unsigned expectedWeight =
+        (prof.native.types.size() > 0u && prof.native.types[0].weight > 0u)
+            ? prof.native.types[0].weight
+            : 4u;
+    const unsigned sp80Dur =
+        (80u < live.continuation().native.wizards->spells.size() &&
+         live.continuation().native.wizards->spells[80u].duration > 0)
+            ? unsigned(live.continuation().native.wizards->spells[80u].duration)
+            : 700u;
+    const unsigned expectedMax = sp80Dur / std::max(1u, expectedWeight) + 2u;
+    require(unsigned(live.continuation().maintenance.at(0).status819) <= expectedMax,
+            "0x00520c70 Levitate duration must divide by profile.native.types[type].weight");
+  }
+
+  // (e) triggerUnsupportedDropsAndFalls (0x004ec9ef): grounded flag104!=0 flyer does NOT fall
+  //     when support collapses, while non-flying ground unit enters falling (behavior == 16).
+  {
+    auto prof = makeTestProfile(install, {1, 5, 21}, {{5, 1}}, {38});
+    auto live = encounter::createLive(prof, 7204);
+    live.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      std::uint16_t solidKind = 0u;
+      std::uint16_t bridgeKind = 0u;
+      for (std::size_t k = 1u; k < prof.native.terrain.size(); ++k) {
+        const auto &td = prof.native.terrain[k];
+        if (td.classification_94 != 16 || (td.flags_b0 & 8u) == 0u)
+          continue;
+        if (solidKind == 0u)
+          solidKind = std::uint16_t(k);
+        std::uint32_t blastRes = 0u;
+        std::uint32_t morphA4 = 0u;
+        std::memcpy(&blastRes, td.unknown_98.data() + 4, sizeof(blastRes));
+        std::memcpy(&morphA4, td.unknown_98.data() + 12, sizeof(morphA4));
+        if (bridgeKind == 0u && blastRes != 0xffu && morphA4 == 0u)
+          bridgeKind = std::uint16_t(k);
+      }
+      require(solidKind != 0u && bridgeKind != 0u,
+              "expected solid and collapsible bridge tile for collapse fall test");
+      for (int y = 10; y <= 16; ++y) {
+        for (int x = 10; x <= 18; ++x) {
+          c.native.cells[(std::size_t(1) * std::size_t(d.y) + std::size_t(y)) * std::size_t(d.x) +
+                         std::size_t(x)]
+              .kind = solidKind;
+          c.native.cells[(std::size_t(1) * std::size_t(d.y) + std::size_t(y)) * std::size_t(d.x) +
+                         std::size_t(x)]
+              .flags = 0u;
+          for (int z = 2; z < d.z; ++z) {
+            const std::size_t idx =
+                (std::size_t(z) * std::size_t(d.y) + std::size_t(y)) * std::size_t(d.x) +
+                std::size_t(x);
+            c.native.cells[idx].kind = 0u;
+            c.native.cells[idx].flags = 0u;
+          }
+        }
+      }
+      // Put a collapsible bridge layer at z=3 over air z=2, solid floor at z=1 (leaving z=4..5 open).
+      c.native.cells[(std::size_t(3) * std::size_t(d.y) + 12u) * std::size_t(d.x) + 13u].kind =
+          bridgeKind;
+      c.native.cells[(std::size_t(3) * std::size_t(d.y) + 12u) * std::size_t(d.x) + 15u].kind =
+          bridgeKind;
+      placeActorAt(c, prof, 0, {10, 12, 2});
+      placeActorAt(c, prof, 1, {13, 12, 4}); // Airborne/levitated flag104=1, ai.flying=false
+      placeActorAt(c, prof, 2, {15, 12, 4}); // Ground Hero with flag104=0
+      require(c.world.creatures.at(1).ai.position == m::Cell{13, 12, 4} &&
+                  c.world.creatures.at(2).ai.position == m::Cell{15, 12, 4},
+              "collapse fall test actors must start on bridge layer z=4");
+      c.world.creatures.at(1).ai.flying = false;
+      c.world.creatures.at(1).flag104 = 1u;
+      c.maintenance.at(1).status819 = 50u; // Active Levitate keeps flag104=1 across ticks
+      c.world.creatures.at(2).ai.flying = false;
+      c.world.creatures.at(2).flag104 = 0u;
+      // Enqueue both floating solid bridge tiles (z=3) so the real
+      // drainPendingTerrainCollapses -> triggerUnsupportedDropsAndFalls runs on live.step().
+      c.native.wizards->economy.originalRules = true;
+      c.native.collapseDeque.clear();
+      encounter::enqueueCellCollapse(c, {13, 12, 3});
+      encounter::enqueueCellCollapse(c, {15, 12, 3});
+    });
+    live.step();
+    const auto &cAfter = live.continuation();
+    require(cAfter.world.creatures.at(1).ai.behavior != 16u &&
+                cAfter.world.creatures.at(1).ai.action != 11u &&
+                cAfter.world.creatures.at(1).ai.position.z == 4,
+            "0x004ec9ef triggerUnsupportedDropsAndFalls must skip flag104 != 0 flyers");
+    require(cAfter.world.creatures.at(2).ai.behavior == 16u ||
+                cAfter.world.creatures.at(2).ai.action == 11u ||
+                cAfter.world.creatures.at(2).ai.position.z < 4,
+            "0x004ec9ef triggerUnsupportedDropsAndFalls must drop unsupported flag104 == 0 unit");
+  }
+
+  // (f) overlapsFireCell (0x0051aa72) slope exemption & Lightning (72) non-flammable tile check
+  //     (0x00495130 -> 0x0048a770) on targeted strikes under originalRules.
+  {
+    auto prof = makeTestProfile(install, {1, 21}, {{21, 1}}, {58, 72});
+    std::uint16_t slopeKind = 0u;
+    std::uint16_t flatSolidKind = 0u;
+    std::uint16_t nonFlammableKind = 0u;
+    for (std::size_t k = 1u; k < prof.native.terrain.size(); ++k) {
+      std::uint32_t bt = 0u;
+      std::memcpy(&bt, prof.native.terrain[k].unknown_b1.data() + 0x13, sizeof(bt));
+      const int cls = prof.native.terrain[k].classification_94;
+      if (slopeKind == 0u && cls != 16 && cls != 0 && (prof.native.terrain[k].flags_b0 & 8u) != 0u)
+        slopeKind = std::uint16_t(k);
+      if (flatSolidKind == 0u && cls == 16 && (prof.native.terrain[k].flags_b0 & 8u) != 0u)
+        flatSolidKind = std::uint16_t(k);
+      if (nonFlammableKind == 0u && bt == 0u && cls == 16 &&
+          (prof.native.terrain[k].flags_b0 & 8u) != 0u)
+        nonFlammableKind = std::uint16_t(k);
+    }
+    require(slopeKind != 0u && flatSolidKind != 0u && nonFlammableKind != 0u,
+            "expected slope, flat solid, and non-flammable tiles in Celtic Plains");
+    auto live = encounter::createLive(prof, 7205);
+    live.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      auto setCell = [&](int x, int y, int z, std::uint16_t kind) {
+        const std::size_t idx =
+            (std::size_t(z) * std::size_t(d.y) + std::size_t(y)) * std::size_t(d.x) +
+            std::size_t(x);
+        c.native.cells[idx].kind = kind;
+        c.native.cells[idx].flags = 0u;
+      };
+      for (int y = 10; y <= 18; ++y) {
+        for (int x = 10; x <= 18; ++x) {
+          setCell(x, y, 1, flatSolidKind);
+          for (int z = 2; z < d.z; ++z)
+            setCell(x, y, z, 0u);
+        }
+      }
+      setCell(14, 14, 1, slopeKind);
+      placeActorAt(c, prof, 0, {10, 12, 2});
+      placeActorAt(c, prof, 1, {14, 14, 2}); // z == fc.z + 1 above non-flat slope (14,14,1)
+      c.world.creatures.at(1).ai.flying = true;
+      c.world.creatures.at(1).flag104 = 1u;
+      c.maintenance.at(1).status744 = 0u;
+      c.native.wizards->economy.originalRules = true;
+      // Inject an active persistent Fire zone at the slope tile (14,14,1).
+      cs::NativeWizardEffect fireEff{};
+      fireEff.active = true;
+      fireEff.generation = 1u;
+      fireEff.spell = 58u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.source = 0u;
+      ex.owner = 0u;
+      ex.target = UINT32_MAX;
+      ex.origin = {14, 14, 1};
+      ex.aim = {14, 14, 1};
+      ex.pulseInterval = 1u;
+      ex.remainingTicks = 20u;
+      ex.trailCells.push_back({14, 14, 1});
+      fireEff.extended = ex;
+      c.native.wizards->effects.at(0) = fireEff;
+    });
+    live.step();
+    require(live.continuation().maintenance.at(1).status744 == 0u,
+            "0x0051aa72 overlapsFireCell must NOT ignite unit at fc.z+1 above non-flat burning slope");
+
+    // Now test targeted Lightning (72) onto a creature standing on a non-flammable tile (burnTime==0):
+    live.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      for (auto &ef : c.native.wizards->effects) {
+        ef.active = false;
+        ef.extended.reset();
+      }
+      const std::size_t idxFloor =
+          (std::size_t(1) * std::size_t(d.y) + 12u) * std::size_t(d.x) + 15u;
+      c.native.cells[idxFloor].kind = nonFlammableKind;
+      c.native.cells[idxFloor].flags = 0u;
+      placeActorAt(c, prof, 1, {15, 12, 2});
+      c.world.creatures.at(1).ai.flying = false;
+      c.world.creatures.at(1).flag104 = 0u;
+      c.world.creatures.at(1).ai.health = 200u;
+      c.maintenance.at(1).status744 = 0u;
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0, 72, 1));
+    for (int t = 0; t < 20; ++t)
+      live.step();
+    bool spawnedFireOnNonFlammable = false;
+    for (const auto &ef : live.continuation().native.wizards->effects) {
+      if (ef.active && ef.spell == 58u && ef.extended &&
+          ef.extended->aim.x == 15 && ef.extended->aim.y == 12) {
+        spawnedFireOnNonFlammable = true;
+      }
+    }
+    require(!spawnedFireOnNonFlammable && live.continuation().maintenance.at(1).status744 == 0u,
+            "0x00495130/0x0048a770 targeted Lightning on non-flammable tile (burnTime==0) must neither ignite nor spawn Fire");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -9617,7 +9998,8 @@ int main(int argc, char **argv) try {
   run("AuditHardeningParity", testAuditHardeningParity);
   run("ArtifactUseLiveWineSweepParity", testArtifactUseLiveWineSweepParity);
   run("EvtTrapsDiplomacyPe32Parity", testEvtTrapsDiplomacyPe32Parity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 46 parity suites passed\n";
+  run("TerrainWaterFlyingPe32Parity", testTerrainWaterFlyingPe32Parity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 47 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

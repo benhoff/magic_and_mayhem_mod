@@ -193,7 +193,10 @@ std::optional<cs::model::Cell> CampaignMissionSession::findLegalStandNear(
           return mh.check(reconstruction::MovementCheck::check_41a0, {q.x, q.y, q.z}, params);
         },
         [&](game::Pe32IntVec3 q) { return geom.ground(probe, {q.x, q.y, q.z}); },
-        [&](game::Pe32IntVec3 q) { return geom.cell(probe, {q.x, q.y, q.z}); });
+        [&](game::Pe32IntVec3 q) { return geom.cell(probe, {q.x, q.y, q.z}); },
+        [&](game::Pe32IntVec3 from, game::Pe32IntVec3 to) {
+          return geom.line(probe, {from.x, from.y, from.z}, {to.x, to.y, to.z});
+        });
     if (placed.found)
       return cs::model::Cell{placed.cell.x, placed.cell.y, placed.cell.z};
   }

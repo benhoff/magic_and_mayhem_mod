@@ -434,6 +434,7 @@ void finalizeTerrainAndStitchedRegion(DecodedRealmBattleInputs &d, Profile &p) {
         static_cast<std::int32_t>(d.sourceMap.layers));
     p.waterLevel = static_cast<unsigned>(clampedWater);
     p.native.environment.waterline = clampedWater;
+    p.native.boundary = clampedWater;
     p.regionPlan = std::move(stitched.plan);
     std::string spriteDir = matchedRecipe->spritePath.empty()
                                 ? matchedRecipe->path

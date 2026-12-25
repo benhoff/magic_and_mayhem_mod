@@ -373,6 +373,22 @@ void refineStraightCastTravelAndCollision(const cs::Continuation &c,
     ry = wrapCoord(ry, spanFy);
     if (rz < 0 || rz >= dims.z * 16)
       break;
+    // Exact Chaos.exe 0x00488b19..0x00488b3f (ET 2/7 max-range termination):
+    // when (accDist / 2) > (spell.range * 32 + 32), the ray expires in mid-air
+    // without hitting a target or refunding mana.
+    if ((e.spell == 44u || e.spell == 46u || e.spell == 54u || e.spell == 86u ||
+         e.spell == 89u) &&
+        c.native.wizards && e.spell < c.native.wizards->spells.size()) {
+      const int spRange = c.native.wizards->spells[e.spell].range;
+      if (spRange > 0 && (dummy / 2) > (spRange * 32 + 32)) {
+        ex.target = UINT32_MAX;
+        ex.aim = curCell;
+        ex.appliedCount = 1u; // Expired out-of-range sentinel (0x00488b3d return 4).
+        travelTicks = unsigned(std::clamp(
+            int((st + unsigned(speed) - 1u) / unsigned(speed)), 1, 32));
+        break;
+      }
+    }
     const int cx = rx >> 5;
     const int cy = ry >> 5;
     const int cz = rz >> 4;

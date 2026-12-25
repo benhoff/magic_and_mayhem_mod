@@ -1,4 +1,5 @@
 #include "spell_catalog_internal.hpp"
+#include "../../game/simulation/pe32_spell_mechanics.hpp"
 #include "../../game/simulation/pe32_kinematics_pushback.hpp"
 #include "../../game/simulation/pe32_spatial_types.hpp"
 #include "../../game/simulation/pe32_spell_cast_rules.hpp"
@@ -721,22 +722,52 @@ void executeDirectLightning(cs::Continuation &c, const Profile &profile,
   if (!isWaterTile && roll >= fireThreshold) {
     unsigned igniteSlot = UINT32_MAX;
     if (s.economy.originalRules) {
-      // Exact Chaos.exe 0x0048dd5a -> 0x00494ab0 -> 0x00495236..0x004952b0:
-      // ET 21 morphs into ET 14 Fire on ground cell `to`, and ET 14 init calls
-      // Creature::SetOnFire (0x0050d9f0) strictly on the occupant of (to.x, to.y, to.z + 1)
-      // (so stationary dying creatures ignite while mid-motion creatures that already
-      // released `to` do not).
-      const int checkZ = to.z + 1;
-      if (to.x >= 0 && to.x < dims.x && to.y >= 0 && to.y < dims.y &&
-          checkZ >= 0 && checkZ < dims.z) {
-        const std::size_t occIdx =
-            (std::size_t(checkZ) * unsigned(dims.y) + unsigned(to.y)) *
-                unsigned(dims.x) +
-            unsigned(to.x);
-        if (occIdx < c.native.cells.size()) {
-          const std::uint16_t occ = c.native.cells[occIdx].occupant;
-          if (occ != 0xffffu && unsigned(occ - 1u) < c.world.creatures.size())
-            igniteSlot = unsigned(occ - 1u);
+      // Exact Chaos.exe 0x0048dd5a -> 0x00494ab0 -> 0x00495130 -> 0x0048a770:
+      // ET 21 morphs into ET 14 Fire via ValidateAndDropFirePlacement first;
+      // if placement fails (e.g. non-flammable stone/PoP burnTime==0, underwater,
+      // or occluded), ET 14 destroys itself before 0x00495236 (Creature::SetOnFire).
+      auto probePlace = [&](std::int32_t px, std::int32_t py, std::int32_t pz) {
+        game::Pe32FirePlacementCellInfo info;
+        if (px < 0 || px >= dims.x || py < 0 || py >= dims.y || pz < 0 || pz >= dims.z)
+          return info;
+        const std::size_t idx =
+            (std::size_t(pz) * std::size_t(dims.y) + std::size_t(py)) * std::size_t(dims.x) +
+            std::size_t(px);
+        if (idx >= c.native.cells.size())
+          return info;
+        const auto &cell = c.native.cells[idx];
+        info.tileId = cell.kind;
+        info.cellFlags = cell.flags;
+        info.burnTime = terrainBurnTimeC4(profile, cell.kind);
+        if (cell.kind < profile.native.terrain.size())
+          info.flagsB0 = profile.native.terrain[cell.kind].flags_b0;
+        return info;
+      };
+      m::Cell dropOrigin = to;
+      if (ex.target < c.world.creatures.size()) {
+        const auto &tgt = c.world.creatures.at(ex.target);
+        const int aimXY = tgt.aimXY > 0 ? tgt.aimXY : int(tgt.width) * 16;
+        const int fx = wrapCoord(tgt.finePosition.x + aimXY, std::max(1, dims.x * 32));
+        const int fy = wrapCoord(tgt.finePosition.y + aimXY, std::max(1, dims.y * 32));
+        dropOrigin = {fx >> 5, fy >> 5, tgt.ai.position.z};
+      }
+      const auto place = game::pe32ValidateAndDropFirePlacement(
+          {dropOrigin.x, dropOrigin.y, dropOrigin.z}, {dims.x, dims.y, dims.z},
+          static_cast<std::int32_t>(profile.waterLevel), probePlace);
+      if (place.valid) {
+        const int checkZ = place.landedCell.z + 1;
+        if (place.landedCell.x >= 0 && place.landedCell.x < dims.x &&
+            place.landedCell.y >= 0 && place.landedCell.y < dims.y &&
+            checkZ >= 0 && checkZ < dims.z) {
+          const std::size_t occIdx =
+              (std::size_t(checkZ) * unsigned(dims.y) + unsigned(place.landedCell.y)) *
+                  unsigned(dims.x) +
+              unsigned(place.landedCell.x);
+          if (occIdx < c.native.cells.size()) {
+            const std::uint16_t occ = c.native.cells[occIdx].occupant;
+            if (occ != 0xffffu && unsigned(occ - 1u) < c.world.creatures.size())
+              igniteSlot = unsigned(occ - 1u);
+          }
         }
       }
     } else if (ex.target < c.world.creatures.size()) {
@@ -1044,7 +1075,7 @@ bool tickDirectLightningWithFireMorph(cs::Continuation &c, const Profile &profil
         (c.native.tick & 0x7ffu) |
         ((std::min(burnC4, 0x7ffu) & 0x7ffu) << 11u) |
         ((slotOrd & 0x3ffu) << 22u);
-    if (ex.target == UINT32_MAX && s.economy.originalRules) {
+    if (s.economy.originalRules) {
       if (!validateAndDropFireAnchor(c, profile, e)) {
         e.active = false;
         e.extended.reset();
@@ -1062,8 +1093,6 @@ bool tickDirectLightningWithFireMorph(cs::Continuation &c, const Profile &profil
               ((slotOrd & 0x3ffu) << 22u);
         }
       }
-    } else if (s.economy.originalRules) {
-      markFireCellHazardFlags(c, profile, strikeCell);
     }
     return true;
   }

@@ -148,7 +148,9 @@ void tickTargetedExtendedEffect(cs::Continuation &c, const Profile &profile,
       if (ex.target < c.world.creatures.size() && ex.target < c.maintenance.size()) {
         auto &tgt = c.world.creatures.at(ex.target);
         const auto &mt = c.maintenance.at(ex.target);
-        if (living(tgt) && !m::isWizardKind(tgt.ai.kind) && !tgt.block7c &&
+        // Exact Chaos.exe 0x0048bd56..0x0048bd8b -> 0x0050ab30 -> 0x00522880:
+        // Levitate ET 11 applies to wizards as well as creatures (no !isWizardKind guard).
+        if (living(tgt) && !tgt.block7c &&
             mt.status819 == 0u && tgt.ai.flying == 0u && tgt.flag104 == 0u &&
             tgt.block723 == 0u && mt.status114 == 0u && mt.status8cd == 0 &&
             !isTargetMagicImmune(c, ex.target)) {

@@ -209,7 +209,7 @@ void writeCreatureSnapshotJson(std::ostream &os,
   }
   const auto popCells = collectPowerPoints(c, profile);
   bool onPop = false;
-  if (a.ai.health > 0u) {
+  if (a.ai.active) {
     const int span = std::max(1, int(a.width));
     for (const auto &pt : popCells) {
       if (pt.x >= a.ai.position.x && pt.x < a.ai.position.x + span &&

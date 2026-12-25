@@ -342,8 +342,13 @@ bool handleGorgonStare(TargetedApplyContext &ctx) {
 }
 
 bool handleLevitate(TargetedApplyContext &ctx) {
+  // Exact Chaos.exe 0x0048bd56..0x0048bd8b -> 0x00520c70: under originalRules,
+  // Levitate (SPELL_80) applies to wizards as well as creatures (e.g. Celtic 6 traps).
+  const bool targetEligible =
+      living(ctx.target) &&
+      (ctx.s.economy.originalRules || !m::isWizardKind(ctx.target.ai.kind));
   const game::Pe32LevitateTargetState levState{
-      living(ctx.target) && !m::isWizardKind(ctx.target.ai.kind),
+      targetEligible,
       ctx.maint.status819 > 0 || ctx.target.ai.flying != 0 || ctx.target.flag104 != 0,
       ctx.target.block723 != 0 || ctx.maint.status114 != 0 || ctx.maint.status8cd != 0,
       ctx.maint.status819 > 0,
@@ -363,6 +368,9 @@ bool handleLevitate(TargetedApplyContext &ctx) {
     if (const auto spIt = ctx.profile.dynamicSpecies.find(ctx.target.ai.type);
         spIt != ctx.profile.dynamicSpecies.end() && spIt->second.weight > 0u) {
       weight = spIt->second.weight;
+    } else if (ctx.target.ai.type < ctx.profile.native.types.size() &&
+               ctx.profile.native.types[ctx.target.ai.type].weight > 0u) {
+      weight = ctx.profile.native.types[ctx.target.ai.type].weight;
     }
     const unsigned baseDur =
         ctx.sp.duration > 0 ? unsigned(ctx.sp.duration) : ctx.desc.defaultDuration;

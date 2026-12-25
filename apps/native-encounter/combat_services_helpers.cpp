@@ -861,8 +861,11 @@ void Combat::runStrategicCreatureWork(m::AutonomousCreature &a) {
                     (dz * 16) * (dz * 16)) >> 10;
     return d2 <= radius * radius;
   };
-  sv.legal = [&geom](const m::AutonomousCreature &actor, m::Cell cell) {
-    return geom.legal(actor, cell);
+  sv.legal = [&geom, boundary = p->native.boundary](const m::AutonomousCreature &actor,
+                                                   m::Cell cell) {
+    // Exact Chaos.exe 0x00523a78 -> 0x004f4900 (Map::IsLegalCell):
+    // tests terrain + water-depth (!check_41a0) + support without creature occupancy.
+    return cs::nativeRegionalLegal(geom, actor, cell, boundary);
   };
   sv.water = [&geom](const m::AutonomousCreature &actor, m::Cell cell) {
     // Exact Chaos.exe 0x00523a9b..0x00523b3c -> 0x00414890 -> 0x004f4330:

@@ -593,8 +593,10 @@ void triggerUnsupportedDropsAndFalls(
   if (commands != nullptr) {
     cs::NativeCreatureGeometry geom(c, profile.native);
     for (auto &a : c.world.creatures) {
-      if (!living(a) || a.ai.flying || a.ai.motion || a.ai.behavior == 16u ||
-          a.ai.type == 27u)
+      // Exact Chaos.exe 0x004ec9ef -> 0x004f4900: actors with flag104 != 0
+      // (inherent flyers canFly or active Levitate) bypass support checks and never fall.
+      if (!living(a) || a.ai.flying || a.flag104 != 0u || a.ai.motion ||
+          a.ai.behavior == 16u || a.ai.type == 27u)
         continue;
       const int span = std::max(1, int(a.width));
       bool affected = false;

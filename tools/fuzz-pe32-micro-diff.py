@@ -2115,6 +2115,511 @@ ExperienceCharacter = Cornelius
         summon_tiles=((49, 75, 6), (50, 75, 6), (48, 75, 6)),
         ground_tiles=((48, 73, 6), (49, 74, 6), (50, 75, 6)),
     ),
+    # --- Live-Wine Water, Drowning, Swimming, Flying & 3D Elevation Arenas ---
+    "celtic1_river_collapse_swim_fly": ArenaSpec(
+        name="celtic1_river_collapse_swim_fly",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied amphibious Crocodile on destructible river bridge (WaterLevel=3)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = RiverCroc
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF52 Bridge Collapse1
+CreatureType = 17
+
+[EVENT_2]
+COMMENT = Deploy hostile non-swimming Brownie on destructible river bridge
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = RiverBrownie
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF52 Bridge Collapse1
+CreatureType = 1
+
+[EVENT_3]
+COMMENT = Deploy allied flying Griffin (2x2x4) beside river bridge for takeoff & climb
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = RiverGriffin
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF52 Bridge
+CreatureType = 4
+
+[EVENT_4]
+COMMENT = Deploy hostile Redcap on elevated CF52 PoP hill (Z=6)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = HillRedcap
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF52 PoP
+CreatureType = 10
+
+[EVENT_5]
+COMMENT = Deploy allied undead Skeleton on destructible river bridge
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = RiverSkeleton
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF52 Bridge Collapse1
+CreatureType = 11
+
+[EVENT_6]
+COMMENT = Collapse bridge tiles at tick 12 dropping Crocodile, Brownie, and Skeleton into river
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+TimeElapsed = 12
+TrapTargetLocation = CF52 Bridge Collapse1
+TerrainEvent = COLLAPSE
+""",
+        ally_slots=(0, 1, 3, 5),
+        hostile_slots=(2, 4),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (30, 52, 4),
+            2: (30, 51, 4),
+            3: (31, 52, 4),
+            4: (23, 57, 6),
+            5: (29, 52, 4),
+        },
+        wizard_cell=(10, 71, 4),
+        walkable_tiles=LOCAL_WALKABLE_TILES + ((23, 57, 6), (24, 57, 6), (31, 52, 4)),
+    ),
+    "medieval1_moat_drawbridge_and_battlements": ArenaSpec(
+        name="medieval1_moat_drawbridge_and_battlements",
+        realm="Medieval",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied ranged Elf on high castle battlement (Z=17)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = HighAllyElf
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = M100 Elf 1
+CreatureType = 3
+
+[EVENT_2]
+COMMENT = Deploy hostile ranged Elf on opposite castle battlement (Z=17)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = HighFoeElf
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = M100 Elf 2
+CreatureType = 3
+
+[EVENT_3]
+COMMENT = Deploy hostile Brownie on M100 Draw Bridge over deep moat (WaterLevel=5)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = MoatBrownie
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = M100 Draw Bridge
+CreatureType = 1
+
+[EVENT_4]
+COMMENT = Deploy allied amphibious Crocodile on M100 Draw Bridge over deep moat
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = MoatCroc
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = M100 Draw Bridge
+CreatureType = 17
+
+[EVENT_5]
+COMMENT = Deploy hostile Troll in lower courtyard (Z=7, 10 tiles below battlements)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = CourtyardTroll
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = G100 Main Gate (inner)
+CreatureType = 21
+
+[EVENT_6]
+COMMENT = Collapse M100 Draw Bridge at tick 12 dropping Brownie and Crocodile into moat
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+TimeElapsed = 12
+TrapTargetLocation = M100 Draw Bridge
+TerrainEvent = COLLAPSE
+""",
+        ally_slots=(0, 1, 4),
+        hostile_slots=(2, 3, 5),
+        slot_anchor={
+            0: (49, 76, 6),
+            1: (56, 25, 17),
+            2: (62, 28, 17),
+            3: (59, 33, 7),
+            4: (59, 34, 7),
+            5: (59, 23, 7),
+        },
+        wizard_cell=(49, 76, 6),
+        walkable_tiles=(
+            (49, 76, 6),
+            (50, 76, 6),
+            (49, 75, 6),
+            (49, 74, 6),
+            (48, 75, 6),
+            (50, 75, 6),
+        ),
+        summon_tiles=((49, 75, 6), (50, 75, 6), (48, 75, 6)),
+        ground_tiles=((48, 73, 6), (49, 74, 6), (50, 75, 6)),
+    ),
+    "medieval1_airspace_earthbind_ornithopter": ArenaSpec(
+        name="medieval1_airspace_earthbind_ornithopter",
+        realm="Medieval",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied Griffin (2x2x4 flyer) next to Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = AirGriffin
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArmy = Cornelius
+Temporary = True
+CreatureType = 4
+
+[EVENT_2]
+COMMENT = Deploy allied Vampire (1x1x3 undead flyer) next to Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = AirVampire
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArmy = Cornelius
+Temporary = True
+CreatureType = 12
+
+[EVENT_3]
+COMMENT = Deploy allied Giant Bat (1x1x1 fast flyer) next to Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = AirBat
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArmy = Cornelius
+Temporary = True
+CreatureType = 15
+
+[EVENT_4]
+COMMENT = Deploy hostile Manticore (2x2x3 ranged flyer) at M101 Deploy Lucan
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = AirManticore
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = M101 Deploy Lucan
+CreatureType = 6
+
+[EVENT_5]
+COMMENT = Deploy hostile Dragon (2x2x4 fire-breath flyer) at M101 Deploy Ariadne
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = AirDragon
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = M101 Deploy Ariadne
+CreatureType = 18
+""",
+        ally_slots=(0, 1, 2, 3),
+        hostile_slots=(4, 5),
+        slot_anchor={
+            0: (49, 76, 6),
+            1: (50, 76, 6),
+            2: (49, 75, 6),
+            3: (48, 76, 6),
+            4: (48, 73, 6),
+            5: (51, 75, 6),
+        },
+        wizard_cell=(49, 76, 6),
+        walkable_tiles=(
+            (49, 76, 6),
+            (50, 76, 6),
+            (49, 75, 6),
+            (49, 74, 6),
+            (48, 75, 6),
+            (51, 75, 6),
+            (52, 72, 6),
+            (46, 72, 6),
+        ),
+        summon_tiles=((49, 75, 6), (50, 75, 6), (48, 75, 6)),
+        ground_tiles=((48, 73, 6), (49, 74, 6), (51, 75, 6)),
+    ),
+    "celtic6_marsh_water_drowning_crocs": ArenaSpec(
+        name="celtic6_marsh_water_drowning_crocs",
+        realm="Celtic",
+        region_id=6,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy hostile Crocodile in deep marsh water right next to Cornelius (Z=3)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = MarshAttackCroc
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CS01 Deploy Attack Crocodile
+CreatureType = 17
+
+[EVENT_2]
+COMMENT = Deploy hostile Brownie in deep marsh water for live drowning check
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = MarshDrownBrownie
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CS01 Deploy Attack Crocodile
+CreatureType = 1
+
+[EVENT_3]
+COMMENT = Deploy allied Crocodile at CS01 Deploy Crocodile 1
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = MarshAllyCroc
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CS01 Deploy Crocodile 1
+CreatureType = 17
+
+[EVENT_4]
+COMMENT = Deploy hostile Brownie on CS02 Collapse Walkway
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = WalkwayBrownie
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CS02 Collapse Walkway
+CreatureType = 1
+
+[EVENT_5]
+COMMENT = Destroy CS02 Collapse Walkway at tick 16 dropping Brownie into marsh water
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+TimeElapsed = 16
+TrapTargetLocation = CS02 Collapse Walkway
+TerrainEvent = DESTRUCTION
+""",
+        ally_slots=(0,),
+        hostile_slots=(),
+        slot_anchor={
+            0: (51, 67, 5),
+        },
+        wizard_cell=(51, 67, 5),
+        walkable_tiles=(
+            (51, 67, 5),
+            (52, 67, 5),
+            (51, 66, 5),
+            (52, 66, 5),
+            (50, 67, 5),
+            (53, 66, 5),
+        ),
+        summon_tiles=((52, 67, 5), (51, 66, 5), (52, 66, 5)),
+        ground_tiles=((53, 66, 5), (54, 65, 4), (55, 64, 3)),
+    ),
+    "greek11_collapsing_roof_and_bridges": ArenaSpec(
+        name="greek11_collapsing_roof_and_bridges",
+        realm="Greek",
+        region_id=11,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy hostile Redcap on GF06 Collapsing Roof
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = RoofRedcap
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = GF06 Collapsing Roof
+CreatureType = 10
+
+[EVENT_2]
+COMMENT = Deploy allied Hero on GF06 Collapsing Roof
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = RoofHero
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = GF06 Collapsing Roof
+CreatureType = 5
+
+[EVENT_3]
+COMMENT = Deploy hostile Troll on high Z=10 bridge (GF03 Bridge Deploy 1)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = HighBridgeTroll
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = GF03 Bridge Deploy 1
+CreatureType = 21
+
+[EVENT_4]
+COMMENT = Deploy allied Griffin next to Cornelius on Sparta hillside (Z=7)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = SpartaGriffin
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArmy = Cornelius
+Temporary = True
+CreatureType = 4
+
+[EVENT_5]
+COMMENT = Collapse GF06 Collapsing Roof at tick 10
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+TimeElapsed = 10
+TrapTargetLocation = GF06 Collapsing Roof
+TerrainEvent = COLLAPSE
+""",
+        ally_slots=(0,),
+        hostile_slots=(),
+        slot_anchor={
+            0: (47, 9, 7),
+        },
+        wizard_cell=(47, 9, 7),
+        walkable_tiles=(
+            (47, 9, 7),
+            (48, 9, 7),
+            (47, 10, 7),
+            (46, 9, 7),
+            (48, 10, 7),
+        ),
+        summon_tiles=((48, 9, 7), (47, 10, 7), (46, 9, 7)),
+        ground_tiles=((48, 10, 7), (46, 10, 7), (49, 9, 7)),
+    ),
+    "greek6_styx_water_and_bridges": ArenaSpec(
+        name="greek6_styx_water_and_bridges",
+        realm="Greek",
+        region_id=6,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied Crocodile on River Styx bridge (WaterLevel=5)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = StyxCroc
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = GP51 Bridge1
+CreatureType = 17
+
+[EVENT_2]
+COMMENT = Deploy hostile Wraith on River Styx island
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = StyxIslandWraith
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = GP04 Creature on island
+CreatureType = 14
+
+[EVENT_3]
+COMMENT = Deploy allied Vampire flyer next to Cornelius near Styx shoreline
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = StyxVampire
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArmy = Cornelius
+Temporary = True
+CreatureType = 12
+
+[EVENT_4]
+COMMENT = Deploy hostile Skeleton on GP51 Bridge2
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = StyxBridgeSkel
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = GP51 Bridge2
+CreatureType = 11
+""",
+        ally_slots=(0,),
+        hostile_slots=(),
+        slot_anchor={
+            0: (95, 38, 6),
+        },
+        wizard_cell=(95, 38, 6),
+        walkable_tiles=(
+            (95, 38, 6),
+            (94, 38, 6),
+            (95, 37, 6),
+            (94, 37, 6),
+            (93, 38, 6),
+        ),
+        summon_tiles=((94, 38, 6), (95, 37, 6), (94, 37, 6)),
+        ground_tiles=((93, 38, 6), (94, 37, 6), (93, 37, 6)),
+    ),
 }
 
 # Verified PE32 spell pools grouped by targeting semantics (all 23 playable summons 1..23).
@@ -3391,6 +3896,130 @@ def generate_motif_cases() -> list[FuzzCase]:
                 _fmt_cast(48, 72, 0, 2, (18, 57, 6), (19, 59, 6)),
             ),
         ),
+        # --- Live-Wine Water, Drowning, Swimming, Flying & 3D Elevation Motifs ---
+        FuzzCase(
+            name="motif_twf_celtic1_bridge_collapse_swim_and_fly",
+            arena="celtic1_river_collapse_swim_fly",
+            seed=8101,
+            ticks=110,
+            commands=(
+                "reseed 1 8101",
+                # Griffin (slot 3) flies across river & up to CF52 PoP hill (Z=6) to attack HillRedcap (slot 4);
+                # T12 collapses bridge under Crocodile (slot 1), Brownie (slot 2), Skeleton (slot 5);
+                # Crocodile swims out toward shore, Cornelius casts Ornithopter (84) & flies north!
+                "attack 4 3 4",
+                "move 20 1 26 55 4",
+                _fmt_cast(24, 84, 0, 0, (10, 71, 4), (10, 71, 4)),
+                "move 38 0 12 64 4",
+                "move 56 3 23 57 6",
+            ),
+        ),
+        FuzzCase(
+            name="motif_twf_medieval1_drawbridge_moat_and_battlements",
+            arena="medieval1_moat_drawbridge_and_battlements",
+            seed=8102,
+            ticks=110,
+            commands=(
+                "reseed 1 8102",
+                # High-ground Z=17 Elf (slot 1) attacks opposite Z=17 Elf (slot 2), then fires 10 tiles down
+                # at Z=7 CourtyardTroll (slot 5); T12 collapses M100 Draw Bridge dropping Brownie (3) & Croc (4)
+                # into deep moat (WaterLevel=5); Cornelius casts Tornado (75) & BlastWave (38) near castle ledge!
+                "attack 4 1 2",
+                "attack 28 1 5",
+                "move 22 4 59 38 5",
+                _fmt_cast(10, 75, 0, -1, (49, 76, 6), (48, 73, 6)),
+                _fmt_cast(44, 38, 0, -1, (49, 76, 6), (49, 74, 6)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_twf_medieval1_all_flyers_earthbind_ornithopter",
+            arena="medieval1_airspace_earthbind_ornithopter",
+            seed=8103,
+            ticks=115,
+            commands=(
+                "reseed 1 8103",
+                # Multi-shape 3D airspace melee & ranged: Griffin (2x2x4), Vampire (1x1x3), Bat (1x1x1)
+                # vs Manticore (2x2x3) and Dragon (2x2x4); Earthbind (44) mid-flight drop, Levitate (80), Ornithopter (84)!
+                "attack 4 1 4",
+                "attack 4 2 5",
+                "attack 4 3 4",
+                _fmt_cast(12, 44, 0, 4, (49, 76, 6), (48, 73, 6)),
+                _fmt_cast(38, 44, 0, 5, (49, 76, 6), (51, 75, 6)),
+                _fmt_cast(64, 84, 0, 0, (49, 76, 6), (49, 76, 6)),
+                "move 78 0 46 72 6",
+            ),
+        ),
+        FuzzCase(
+            name="motif_twf_celtic6_marsh_crocs_drowning_walkway",
+            arena="celtic6_marsh_water_drowning_crocs",
+            seed=8104,
+            ticks=100,
+            commands=(
+                "reseed 1 8104",
+                # Misty Marshes: deep water Crocodiles (Z=2..3), drowning Brownie in marsh water,
+                # CS02 Collapse Walkway DESTRUCTION at T16, Cornelius moves along marsh edge & casts Tornado/Fire!
+                "move 4 0 53 66 5",
+                _fmt_cast(18, 58, 0, -1, (53, 66, 5), (54, 65, 4)),
+                _fmt_cast(44, 84, 0, 0, (53, 66, 5), (53, 66, 5)),
+                "move 62 0 50 67 5",
+            ),
+        ),
+        FuzzCase(
+            name="motif_twf_greek11_collapsing_roof_elevation",
+            arena="greek11_collapsing_roof_and_bridges",
+            seed=8105,
+            ticks=100,
+            commands=(
+                "reseed 1 8105",
+                # Sparta: GF06 Collapsing Roof COLLAPSE at T10 dropping Redcap & Hero, Z=10 bridge Troll,
+                # Griffin & Cornelius flight/elevation movement on Z=7 hillside.
+                "move 4 0 48 10 7",
+                _fmt_cast(16, 84, 0, 0, (48, 10, 7), (48, 10, 7)),
+                "move 36 0 46 9 7",
+                _fmt_cast(56, 75, 0, -1, (46, 9, 7), (48, 10, 7)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_twf_greek6_styx_bridges_and_flyers",
+            arena="greek6_styx_water_and_bridges",
+            seed=8106,
+            ticks=100,
+            commands=(
+                "reseed 1 8106",
+                # River Styx (WaterLevel=5): swimming Crocodile on GP51 Bridge1, island Wraith,
+                # flying Vampire, and Cornelius Ornithopter + Fire near river shoreline.
+                "move 4 0 94 37 6",
+                _fmt_cast(14, 84, 0, 0, (94, 37, 6), (94, 37, 6)),
+                "move 32 0 93 38 6",
+                _fmt_cast(52, 58, 0, -1, (93, 38, 6), (94, 37, 6)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_twf_celtic1_earthbind_over_river_and_hill",
+            arena="celtic1_river_collapse_swim_fly",
+            seed=8107,
+            ticks=105,
+            commands=(
+                "reseed 1 8107",
+                # Order Griffin to fly across river toward Cornelius, hit with Levitate/Earthbind & Meteor on hill!
+                "move 4 3 10 68 4",
+                "move 4 5 23 57 6",
+                _fmt_cast(16, 80, 0, 0, (10, 71, 4), (10, 71, 4)),
+                _fmt_cast(44, 44, 0, 3, (10, 71, 4), (12, 68, 4)),
+                _fmt_cast(70, 89, 0, 4, (10, 71, 4), (23, 57, 6)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_twf_greek10_regional_detour_probe",
+            arena="greek10_evt_collapse_doors_and_portal_exit",
+            seed=8108,
+            ticks=60,
+            commands=(
+                "reseed 1 8108",
+                # Reproduces Greek 10 multi-level arena navigation & wandering Redcap tick-32 detour.
+                _fmt_cast(6, 74, 0, 0, (40, 38, 6), (40, 38, 6)),
+            ),
+        ),
     ]
 
 
@@ -3746,6 +4375,70 @@ def generate_random_evt_traps_diplomacy_case(
 
     return FuzzCase(
         name=f"evt_seed_{seed:04d}_{chosen_arena}",
+        arena=chosen_arena,
+        seed=prng_seed,
+        ticks=ticks,
+        commands=tuple(cmds),
+    )
+
+
+def generate_random_terrain_water_flying_case(
+    seed: int,
+    *,
+    arena_name: str | None = None,
+    ticks: int = 95,
+    num_commands: int = 6,
+) -> FuzzCase:
+    """Deterministically generate a live water/drowning/swimming/flying/elevation fuzz case."""
+    rng = random.Random(seed * 0x517CC1B7 ^ 0x9E3779B9)
+    twf_arenas = (
+        "celtic1_river_collapse_swim_fly",
+        "medieval1_moat_drawbridge_and_battlements",
+        "medieval1_airspace_earthbind_ornithopter",
+        "celtic6_marsh_water_drowning_crocs",
+        "greek11_collapsing_roof_and_bridges",
+        "greek6_styx_water_and_bridges",
+        "celtic1_river_bridge_hazards",
+    )
+    chosen_arena = arena_name or twf_arenas[(seed - 1) % len(twf_arenas)]
+    arena = ARENAS[chosen_arena]
+    prng_seed = (seed * 1664525 + 1013904223) & 0x7FFF
+    if prng_seed == 0:
+        prng_seed = 41
+
+    hi_tick = max(14, ticks - 12)
+    raw_ticks = sorted(rng.randint(4, hi_tick) for _ in range(max(2, num_commands)))
+    cmds: list[str] = [f"reseed 1 {prng_seed}"]
+    wiz_cell = arena.wizard_cell
+    non_wiz_allies = [s for s in arena.ally_slots if s != 0]
+    twf_enemy_spells = (38, 44, 71, 72, 73, 87, 89)
+    twf_ground_spells = (58, 75, 77, 81, 88)
+
+    for idx_cmd, t in enumerate(raw_ticks):
+        roll = rng.random()
+        if idx_cmd == 1 and roll < 0.45:
+            sp = rng.choice((84, 80))
+            cmds.append(_fmt_cast(t, sp, 0, 0, wiz_cell, wiz_cell))
+            continue
+        if roll < 0.35:
+            actor = rng.choice(arena.ally_slots)
+            dest = rng.choice(arena.walkable_tiles)
+            cmds.append(f"move {t} {actor} {dest[0]} {dest[1]} {dest[2]}")
+            if actor == 0:
+                wiz_cell = dest
+        elif roll < 0.58 and non_wiz_allies and arena.hostile_slots:
+            cmds.append(f"attack {t} {rng.choice(non_wiz_allies)} {rng.choice(arena.hostile_slots)}")
+        elif arena.hostile_slots and roll < 0.80:
+            sp = rng.choice(twf_enemy_spells)
+            tgt = rng.choice(arena.hostile_slots)
+            cmds.append(_fmt_cast(t, sp, 0, tgt, wiz_cell, arena.slot_anchor[tgt]))
+        else:
+            sp = rng.choice(twf_ground_spells)
+            dst = rng.choice(arena.ground_tiles)
+            cmds.append(_fmt_cast(t, sp, 0, -1, wiz_cell, dst))
+
+    return FuzzCase(
+        name=f"twf_seed_{seed:04d}_{chosen_arena}",
         arena=chosen_arena,
         seed=prng_seed,
         ticks=ticks,
@@ -4174,6 +4867,7 @@ def main() -> int:
                 "diff-pickup-ally",
                 "artifact-use",
                 "evt-traps-diplomacy",
+                "terrain-water-flying",
             ),
             default="both",
         )
@@ -4340,6 +5034,23 @@ def main() -> int:
             for i in range(args.count):
                 cases.append(
                     generate_random_evt_traps_diplomacy_case(
+                        args.start_seed + i,
+                        arena_name=args.arena,
+                        ticks=max(args.ticks, 95),
+                        num_commands=args.commands,
+                    )
+                )
+    if args.suite == "terrain-water-flying":
+        filter_terms = [t.strip() for t in args.filter.split(",") if t.strip()]
+        for mc in generate_motif_cases():
+            if mc.name.startswith("motif_twf_") and (
+                not filter_terms or any(t in mc.name for t in filter_terms)
+            ):
+                cases.append(mc)
+        if args.count > 0 and not filter_terms:
+            for i in range(args.count):
+                cases.append(
+                    generate_random_terrain_water_flying_case(
                         args.start_seed + i,
                         arena_name=args.arena,
                         ticks=max(args.ticks, 95),

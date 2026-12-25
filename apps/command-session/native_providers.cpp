@@ -513,26 +513,29 @@ class NativeContext {
     s.routeMove=[this](auto &a,model::Cell p){return immediateNativeRoute(c_,*p_,a,normalized(p),a.routeMode);};return s;
   }
   bool adjustNearestLegalCell(const model::AutonomousCreature &a, model::Cell &cand,
-                              unsigned maxDz) {
-    // Exact Chaos.exe 0x004f5230 (Map::FindFreeCellNear): concentric (r, k) ring search
-    // with local R250 seeded by cell index (z * dy + y) * dx + x:
-    //   1. Search dz = 0, +1, -1, ..., +-maxDz for first valid (0x4f46b0) & !boundary (0x4f41a0).
-    //   2. If !flag104 and !(movementKind == 2 && z < waterline), descend while
-    //      !ground (0x4f4330) && z > 0 && valid(z-1) && !boundary(z-1), then require ground.
-    //   3. Require valid && !boundary && unoccupied (0x4f47d0); if first occupied cell was
-    //      recorded as blockedAnchor (species != 22), also require line(blockedAnchor, test) (0x4f4ba0).
+                              std::optional<unsigned> overrideMovementKind = std::nullopt,
+                              bool allowRestricted = false) {
+    // Exact Chaos.exe 0x0052206a..0x00522077 -> 0x004f5230 (Map::FindFreeCellNear):
+    // concentric (r <= 5, k <= r) ring search with local R250 seeded by cell index,
+    // using overridden movementKind (type_44 = 3) and allowRestricted (unknown_10 = 1)
+    // across every validity (46b0), boundary (41a0), support (4330), occupancy (47d0),
+    // and line-connectivity (4ba0) check; dzLimit is fixed at 3 (0x004f5500).
     const auto d = c_.world.dimensions;
     if (d.x <= 0 || d.y <= 0 || d.z <= 0)
       return false;
     const int maxR = 5;
-    const int dzLimit = int(maxDz);
+    const int dzLimit = 3;
     const model::Cell origin = normalized(cand);
     const std::uint32_t seedCell = std::uint32_t(
         (std::clamp(origin.z, 0, d.z - 1) * d.y + std::clamp(origin.y, 0, d.y - 1)) * d.x +
         std::clamp(origin.x, 0, d.x - 1));
     auto localRng = model::seedRandom(seedCell);
     auto h = geometry_.movement();
-    const auto params = reconstruction::creature_movement_parameters(geometry_.actor(a.ai.slot));
+    auto acc = geometry_.acceptance();
+    auto params = reconstruction::creature_movement_parameters(geometry_.actor(a.ai.slot));
+    if (overrideMovementKind.has_value())
+      params.type_44 = int(*overrideMovementKind);
+    params.unknown_10 = allowRestricted ? 1u : 0u;
     auto validAndClear = [&](int nx, int ny, int nz) -> bool {
       if (nz < 0 || nz >= d.z)
         return false;
@@ -540,6 +543,26 @@ class NativeContext {
       const reconstruction::Coordinates q{p.x, p.y, p.z};
       return h.check(reconstruction::MovementCheck::check_46b0, q, params) &&
              !h.check(reconstruction::MovementCheck::check_41a0, q, params);
+    };
+    auto hasGround = [&](int nx, int ny, int nz) -> bool {
+      if (nz < 0 || nz >= d.z)
+        return false;
+      const model::Cell p = normalized({nx, ny, nz});
+      const reconstruction::Coordinates q{p.x, p.y, p.z};
+      return h.record(q, params) != 0u;
+    };
+    auto cellUnoccupied = [&](model::Cell test) -> bool {
+      const reconstruction::Coordinates q{test.x, test.y, test.z};
+      return acc.cell_test(q, int(a.ai.slot + 1u), params);
+    };
+    auto lineClear = [&](model::Cell from, model::Cell to) -> bool {
+      return reconstruction::test_creature_line(
+          {from.x, from.y, from.z}, {to.x, to.y, to.z}, params,
+          {h.dimensions, [&h](reconstruction::Coordinates f, reconstruction::Coordinates t,
+                              const reconstruction::CreatureMovementParameters &mp,
+                              int &category, int original) {
+             return reconstruction::test_movement(f, t, mp, category, original, h);
+           }});
     };
     bool hasBlockedAnchor = false;
     model::Cell blockedAnchor{};
@@ -583,21 +606,21 @@ class NativeContext {
             }
           }
           const bool needGround =
-              (a.flag104 == 0u) &&
-              !(a.movementKind == 2u && nz < p_->environment.waterline);
+              (params.object_104 == 0) &&
+              !(params.type_44 == 2 && nz < p_->environment.waterline);
           if (needGround) {
-            while (nz > 0 && !geometry_.ground(a, normalized({nx, ny, nz})) &&
+            while (nz > 0 && !hasGround(nx, ny, nz) &&
                    validAndClear(nx, ny, nz - 1)) {
               --nz;
             }
-            if (!geometry_.ground(a, normalized({nx, ny, nz})))
+            if (!hasGround(nx, ny, nz))
               continue;
           }
           if (!validAndClear(nx, ny, nz))
             continue;
           const model::Cell test = normalized({nx, ny, nz});
-          if (geometry_.cell(a, test)) {
-            if (!hasBlockedAnchor || geometry_.line(a, blockedAnchor, test)) {
+          if (cellUnoccupied(test)) {
+            if (!hasBlockedAnchor || lineClear(blockedAnchor, test)) {
               cand = test;
               return true;
             }
@@ -731,8 +754,8 @@ public:
       if(!s.regionAt)s.regionAt=[this](const auto &a,model::Cell p){if(!c_.native.route.useRegions||c_.native.regions.empty())return -1;return model::lookupNavigationRegion(c_.native.regions,normalized(p),nativeRegionalQuery(geometry_,a,{a.ai.slot,a.ai.owner,0,0}),c_.world.dimensions,p_->boundary,0,0,nativeRegionalServices(c_,*p_,geometry_,a));};
       if(!s.regionRoute)s.regionRoute=[this](const auto &a,int from,int to){if(!c_.native.route.useRegions||c_.native.regions.empty())return true;std::array<int,50> path{};path.fill(-1);int budget=32;auto copy=c_.native.regionalSearch;return model::searchNavigationRegions(c_.native.regions,from,to,nativeRegionalQuery(geometry_,a,{a.ai.slot,a.ai.owner,0,0}),c_.world.dimensions,path,budget,true,copy,nativeRegionalServices(c_,*p_,geometry_,a))==1;};
       if(!s.diagnostic)s.diagnostic=[](unsigned){};
-      if(!s.adjustedLanding)s.adjustedLanding=[this](const auto &a,model::Cell &cand,unsigned radius,bool){
-        return adjustNearestLegalCell(a,cand,radius);
+      if(!s.adjustedLanding)s.adjustedLanding=[this](const auto &a,model::Cell &cand,unsigned mode,bool allowRestricted){
+        return adjustNearestLegalCell(a,cand,mode,allowRestricted);
       };
       if(!s.response)s.response=[this](auto &a){return checkFallShatter(a);};
       if(!s.fallDamage)s.fallDamage=[this](auto &a,unsigned startZ,int landZ){
@@ -856,7 +879,7 @@ public:
     }
     for(auto &v:c_.native.worldAnimation)poll(v);
     model::SchedulerServices schedule;
-    schedule.route=[this,&commands](unsigned slot,auto &scheduler){c_.native.route.active=scheduler.continuation?1u:0u;c_.native.route.budget=scheduler.budget;auto &a=c_.world.creatures.at(slot);model::RouteExecutionServices s;s.request=[this](auto &actor,model::Cell point,unsigned mode,unsigned regions){return request(actor,point,mode,regions);};s.resumeDisplacement=[this,&commands,&s](auto &a){const auto result=displace(a,commands);s.displacementPending=c_.native.route.displacementContinuation!=0;return result;};s.queueFallback=[&commands](auto &actor){return commands.queue(actor);};s.reach=[this](const auto &actor,const auto &target,model::Cell point){return geometry_.reach(actor,target,point);};s.adjust=[this](const auto &actor,const auto &,model::Cell &point){point=normalized(point);if(geometry_.cell(actor,point)&&nativeRegionalLegal(geometry_,actor,point,p_->boundary))return true;return adjustNearestLegalCell(actor,point,3u);};s.legal=[this](const auto &actor,model::Cell point){point=normalized(point);return geometry_.cell(actor,point)&&nativeRegionalLegal(geometry_,actor,point,p_->boundary);};s.localReach=s.legal;s.beginMotion=[this,&commands](auto &actor){begin(actor,commands);};s.reset=[&commands](auto &actor){commands.reset(actor);};s.action=[&commands](auto &actor,unsigned n){commands.action(actor,n);};const auto yielded=model::continueCreatureRoute(a,c_.execution.at(slot),c_.world,s);scheduler.continuation=c_.native.route.active!=0;return yielded;};
+    schedule.route=[this,&commands](unsigned slot,auto &scheduler){c_.native.route.active=scheduler.continuation?1u:0u;c_.native.route.budget=scheduler.budget;auto &a=c_.world.creatures.at(slot);model::RouteExecutionServices s;s.request=[this](auto &actor,model::Cell point,unsigned mode,unsigned regions){return request(actor,point,mode,regions);};s.resumeDisplacement=[this,&commands,&s](auto &a){const auto result=displace(a,commands);s.displacementPending=c_.native.route.displacementContinuation!=0;return result;};s.queueFallback=[&commands](auto &actor){return commands.queue(actor);};s.reach=[this](const auto &actor,const auto &target,model::Cell point){return geometry_.reach(actor,target,point);};s.adjust=[this](const auto &actor,const auto &,model::Cell &point){point=normalized(point);if(geometry_.cell(actor,point)&&nativeRegionalLegal(geometry_,actor,point,p_->boundary))return true;return adjustNearestLegalCell(actor,point);};s.legal=[this](const auto &actor,model::Cell point){point=normalized(point);return geometry_.cell(actor,point)&&nativeRegionalLegal(geometry_,actor,point,p_->boundary);};s.localReach=s.legal;s.beginMotion=[this,&commands](auto &actor){begin(actor,commands);};s.reset=[&commands](auto &actor){commands.reset(actor);};s.action=[&commands](auto &actor,unsigned n){commands.action(actor,n);};const auto yielded=model::continueCreatureRoute(a,c_.execution.at(slot),c_.world,s);scheduler.continuation=c_.native.route.active!=0;return yielded;};
     schedule.preDecision=[this,&commands](unsigned slot){
       auto &a=c_.world.creatures.at(slot);
       auto &exec=c_.execution.at(slot);

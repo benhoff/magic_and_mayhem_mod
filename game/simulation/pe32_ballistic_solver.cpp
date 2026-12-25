@@ -191,14 +191,17 @@ Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
         if (!blocked && isVoxelBlocked) {
             const std::int32_t vx = (sx >> 2) & 7;
             const std::int32_t vy = (sy >> 2) & 7;
-            for (std::int32_t zi = (zMin & ~3); zi <= zMax; zi += 4) {
-                const std::int32_t cz = zi >> 4;
-                if (cz == (tz >> 4) && cx == (tx >> 5) && cy == (ty >> 5))
-                    continue;
-                if (cz >= 0 && cz < mapDepthTiles &&
-                    isVoxelBlocked(cx, cy, cz, vx, vy, (zi >> 2) & 3)) {
-                    blocked = true;
-                    break;
+            // Exact Chaos.exe 0x004e2ee0..0x004e31c9: iterate full Z cells from
+            // (zMin >> 4) through (zMax >> 4) checking all 4 voxel slices (0..3)
+            // without exempting the target Z cell.
+            const std::int32_t zCellLo = std::max<std::int32_t>(0, zMin >> 4);
+            const std::int32_t zCellHi = std::min<std::int32_t>(mapDepthTiles - 1, zMax >> 4);
+            for (std::int32_t cz = zCellLo; cz <= zCellHi && !blocked; ++cz) {
+                for (std::int32_t vz = 0; vz < 4; ++vz) {
+                    if (isVoxelBlocked(cx, cy, cz, vx, vy, vz)) {
+                        blocked = true;
+                        break;
+                    }
                 }
             }
         }

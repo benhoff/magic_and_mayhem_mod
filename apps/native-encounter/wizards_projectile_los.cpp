@@ -733,15 +733,13 @@ bool hasClearBallisticThrowArc(const cs::Continuation &c, const Profile &profile
       wrapSub(a.finePosition.x + a.aimXY + offset.x, wSub),
       wrapSub(a.finePosition.y + a.aimXY + offset.y, hSub),
       a.finePosition.z + a.aimZ + offset.z};
-  // Exact Chaos.exe 0x0057b9eb..0x0057ba26: when a target creature is specified,
-  // CastSpell overwrites dst with target.finePosition + target.aim (not the raw
-  // ground cell in the command packet).
+  // Exact Chaos.exe 0x0057b9eb..0x0057ba26 & 0x0057be09..0x0057be98: when a target
+  // creature is specified, CastSpell overwrites dst with target.finePosition +
+  // target.aim, and unconditionally calls 0x004e1db0 (no selfCell bypass).
   game::Pe32IntVec3 targetSub{
       wrapSub(aimCell.x * 32 + 16, wSub),
       wrapSub(aimCell.y * 32 + 16, hSub),
       aimCell.z * 16 + 8};
-  bool selfCell = (aimCell.x == a.ai.position.x && aimCell.y == a.ai.position.y &&
-                   std::abs(aimCell.z - a.ai.position.z) <= 1);
   if (targetSlot.has_value() && *targetSlot < c.world.creatures.size()) {
     const auto &t = c.world.creatures.at(*targetSlot);
     if (living(t)) {
@@ -749,11 +747,8 @@ bool hasClearBallisticThrowArc(const cs::Continuation &c, const Profile &profile
           wrapSub(t.finePosition.x + t.aimXY, wSub),
           wrapSub(t.finePosition.y + t.aimXY, hSub),
           t.finePosition.z + t.aimZ};
-      selfCell = (*targetSlot == source);
     }
   }
-  if (selfCell)
-    return true;
   const int baseSpeed =
       (c.native.wizards && spell < c.native.wizards->spells.size() &&
        c.native.wizards->spells[spell].speed > 0)

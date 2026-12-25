@@ -241,11 +241,30 @@ void Combat::checkStepTileFireAndCrush(m::AutonomousCreature &a) {
       const int w = std::max(1, int(a.width));
       const bool wrapToroidal = p->navigationSeal.empty();
       auto overlapsFireCell = [&](const m::Cell &fc) -> bool {
-        // Exact Chaos.exe 0x0049519a..0x004951f4 + 0x0051aa30:
-        // Fire marks (fc.x, fc.y, fc.z) and (fc.x, fc.y, fc.z + 1) above solid ground,
-        // igniting only when a creature steps directly onto a burning cell (never adjacent).
+        // Exact Chaos.exe 0x0049519a..0x004951f4 + 0x0051aa72:
+        // Fire sets hazard bit 0x10 on (fc.x, fc.y, fc.z) and (only when fc is a
+        // full solid ground block classification_94 == 16) on (fc.x, fc.y, fc.z + 1).
+        // Creature::CheckStepTileFireAndCrush tests (cell(pos).flags & 0x10) != 0,
+        // so creatures lifted above a burning slope (class94 != 16) are NOT ignited.
         if (a.ai.position.z != fc.z && a.ai.position.z != fc.z + 1)
           return false;
+        if (a.ai.position.z == fc.z + 1 && !c.native.cells.empty() &&
+            dims.x > 0 && dims.y > 0 && dims.z > 0 &&
+            fc.x >= 0 && fc.x < dims.x && fc.y >= 0 && fc.y < dims.y &&
+            fc.z >= 0 && fc.z < dims.z) {
+          const std::size_t fcIdx =
+              (std::size_t(fc.z) * std::size_t(dims.y) + std::size_t(fc.y)) *
+                  std::size_t(dims.x) +
+              std::size_t(fc.x);
+          if (fcIdx < c.native.cells.size()) {
+            const unsigned fk = c.native.cells[fcIdx].kind;
+            const bool flatGround =
+                fk != 0u && fk < p->native.terrain.size() &&
+                p->native.terrain[fk].classification_94 == 16;
+            if (!flatGround)
+              return false;
+          }
+        }
         for (int oy = 0; oy < w; ++oy) {
           for (int ox = 0; ox < w; ++ox) {
             const int fx = wrapToroidal && dims.x > 0

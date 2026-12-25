@@ -670,7 +670,10 @@ void CampaignMissionSession::populateMpsWanderingCreatures(cs::model::RandomStat
                 return mh.check(reconstruction::MovementCheck::check_41a0, {q.x, q.y, q.z}, params);
               },
               [&](game::Pe32IntVec3 q) { return geom.ground(actor, {q.x, q.y, q.z}); },
-              [&](game::Pe32IntVec3 q) { return geom.cell(actor, {q.x, q.y, q.z}); });
+              [&](game::Pe32IntVec3 q) { return geom.cell(actor, {q.x, q.y, q.z}); },
+              [&](game::Pe32IntVec3 from, game::Pe32IntVec3 to) {
+                return geom.line(actor, {from.x, from.y, from.z}, {to.x, to.y, to.z});
+              });
           if (placed.found)
             stand = cs::model::Cell{placed.cell.x, placed.cell.y, placed.cell.z};
         } else {

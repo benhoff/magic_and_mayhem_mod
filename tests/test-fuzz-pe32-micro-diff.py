@@ -84,6 +84,14 @@ def main() -> int:
         assert any(c.startswith("use_item ") for c in a1.commands)
     evt_motifs = [m for m in motifs if m.name.startswith("motif_evt_")]
     assert len(evt_motifs) == 8, f"expected 8 evt-traps-diplomacy motifs, got {len(evt_motifs)}"
+    twf_motifs = [m for m in motifs if m.name.startswith("motif_twf_")]
+    assert len(twf_motifs) == 8, f"expected 8 terrain-water-flying motifs, got {len(twf_motifs)}"
+    for seed in range(1, 12):
+        t1 = mod.generate_random_terrain_water_flying_case(seed, ticks=95)
+        t2 = mod.generate_random_terrain_water_flying_case(seed, ticks=95)
+        assert t1 == t2, f"terrain-water-flying generator not deterministic for seed {seed}"
+        assert t1.arena in mod.ARENAS
+        check_command_syntax(t1.commands)
     dpa_diffs = {m.difficulty for m in dpa_motifs}
     assert dpa_diffs == {0, 1, 2, 3}, f"expected difficulties {{0,1,2,3}} in dpa motifs, got {dpa_diffs}"
     seen_arenas = {m.arena for m in motifs}
