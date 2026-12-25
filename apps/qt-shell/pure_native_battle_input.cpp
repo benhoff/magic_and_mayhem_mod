@@ -630,6 +630,15 @@ void PureNativeBattleWindow::handleOrderClick(const QPoint &widgetPos, bool queu
         cmd.kind = mnm::shell::BattleReplayCommandKind::targetGroup;
         cmd.target = *tgt;
         cmd.guard = (directive == hud::CommanderDirective::guard);
+      } else if (doorTarget && doorTarget->state != game::DoorState::destroyed) {
+        cmd.kind = mnm::shell::BattleReplayCommandKind::interactDoor;
+        cmd.doorId = doorTarget->id;
+        cmd.formation = toEncounterFormation(formation_);
+      } else if (objectTarget && objectTarget->destructible &&
+                 objectTarget->source == scene::EncounterWorldObjectSource::worldObject) {
+        cmd.kind = mnm::shell::BattleReplayCommandKind::attackWorldObject;
+        cmd.worldObjectId = objectTarget->id;
+        cmd.formation = toEncounterFormation(formation_);
       } else {
         cmd.kind = mnm::shell::BattleReplayCommandKind::moveGroup;
         cmd.cell = std::get<game::Point>(*order);
@@ -1023,6 +1032,25 @@ void PureNativeBattleWindow::handleDirectiveClick(hud::CommanderDirective direct
     return;
   }
   const std::uint32_t cmdTick = session_->tick();
+  const auto rawPortalTarget =
+      directive == hud::CommanderDirective::none ? session_->pickPortal(scenePos->x(), scenePos->y())
+                                                 : std::nullopt;
+  const auto rawObjectTarget =
+      directive == hud::CommanderDirective::none
+          ? session_->pickWorldObject(scenePos->x(), scenePos->y())
+          : std::nullopt;
+  const bool preferObjOverPortal =
+      rawObjectTarget.has_value() &&
+      (!rawPortalTarget.has_value() ||
+       session_->prefersWorldObjectOverPortal(scenePos->x(), scenePos->y(),
+                                              *rawObjectTarget, *rawPortalTarget));
+  const auto portalTarget = preferObjOverPortal ? std::nullopt : rawPortalTarget;
+  const auto doorTarget =
+      (!portalTarget && !preferObjOverPortal && directive == hud::CommanderDirective::none)
+          ? session_->pickDoor(scenePos->x(), scenePos->y())
+          : std::nullopt;
+  const auto objectTarget =
+      (!portalTarget && !doorTarget) ? rawObjectTarget : std::nullopt;
   const auto order = session_->requestGroup(members_, scenePos->x(), scenePos->y(),
                                             toEncounterFormation(formation_),
                                             toEncounterDirective(directive), false);
@@ -1051,6 +1079,15 @@ void PureNativeBattleWindow::handleDirectiveClick(hud::CommanderDirective direct
         cmd.kind = mnm::shell::BattleReplayCommandKind::targetGroup;
         cmd.target = *tgt;
         cmd.guard = (directive == hud::CommanderDirective::guard);
+      } else if (doorTarget && doorTarget->state != game::DoorState::destroyed) {
+        cmd.kind = mnm::shell::BattleReplayCommandKind::interactDoor;
+        cmd.doorId = doorTarget->id;
+        cmd.formation = toEncounterFormation(formation_);
+      } else if (objectTarget && objectTarget->destructible &&
+                 objectTarget->source == scene::EncounterWorldObjectSource::worldObject) {
+        cmd.kind = mnm::shell::BattleReplayCommandKind::attackWorldObject;
+        cmd.worldObjectId = objectTarget->id;
+        cmd.formation = toEncounterFormation(formation_);
       } else {
         cmd.kind = mnm::shell::BattleReplayCommandKind::moveGroup;
         cmd.cell = std::get<game::Point>(*order);

@@ -142,9 +142,6 @@ std::optional<PureNativeCampaignState> stateFromJson(const QJsonObject &obj, QSt
   state.totalExperienceEarned =
       std::uint64_t(std::max<qint64>(0, obj.value(QStringLiteral("total_experience_earned")).toInteger(0)));
   state.tutorialCompleted = obj.value(QStringLiteral("tutorial_completed")).toBool(false);
-  state.realmTutorialSeen =
-      obj.value(QStringLiteral("realm_tutorial_seen"))
-          .toBool(state.completedRegionCount() > 0u);
   state.savedTimestampUtc = obj.value(QStringLiteral("saved_utc")).toString();
 
   const auto selectedArr = obj.value(QStringLiteral("selected_regions")).toArray();
@@ -198,6 +195,9 @@ std::optional<PureNativeCampaignState> stateFromJson(const QJsonObject &obj, QSt
     }
     state.regionProgress[it.key()] = std::move(rec);
   }
+  state.realmTutorialSeen =
+      obj.value(QStringLiteral("realm_tutorial_seen"))
+          .toBool(state.completedRegionCount() > 0u);
 
   const auto loadoutArr = obj.value(QStringLiteral("talisman_loadout")).toArray();
   for (const auto &entry : loadoutArr) {
@@ -550,6 +550,9 @@ std::optional<PureNativeCampaignState> loadPureNativeCampaignFromMnmc(
     state.progression.setUpgradePricingMode(mnm::game::UpgradePricingMode::pe32CharacterScreen);
     state.activeRealm = std::clamp(int(state.progression.activeRealmIndex()), 0, 2);
     state.syncUiStateFromProgression();
+    const auto &sb = state.progression.spellbook();
+    state.importedOwnedIngredients.assign(sb.ownedIngredients.begin(), sb.ownedIngredients.end());
+    state.importedUnlockedSpells.assign(sb.unlockedSpells.begin(), sb.unlockedSpells.end());
     state.campaignId = QString::fromStdString(decoded.identity.id);
     if (!decoded.player.empty())
       state.wizardName = QString::fromStdString(decoded.player);
@@ -568,6 +571,7 @@ std::optional<PureNativeCampaignState> loadPureNativeCampaignFromMnmc(
         }
       }
     }
+    state.realmTutorialSeen = (state.completedRegionCount() > 0u);
     return state;
   } catch (const std::exception &e) {
     if (errorOut)

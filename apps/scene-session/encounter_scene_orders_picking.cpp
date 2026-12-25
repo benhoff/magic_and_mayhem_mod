@@ -243,32 +243,7 @@ EncounterScene::requestGroup(const std::vector<SceneIdentity> &members, int x, i
     // otherwise move to the nearest walkable stand beside the doorway and toggle on arrival.
     if (mission_ && !preferObjOverPortal) {
       if (const auto door = pickDoor(x, y); door && door->state != game::DoorState::destroyed) {
-        if (!queued)
-          clearDestructibleTargets(members);
-        const game::Point doorCenter{(door->minCorner.x + door->maxCorner.x) / 2,
-                                     (door->minCorner.y + door->maxCorner.y) / 2,
-                                     door->minCorner.z};
-        for (const auto &id : members) {
-          if (id.slot < state.world.creatures.size()) {
-            const auto &pos = state.world.creatures[id.slot].ai.position;
-            const int dxy = door->distanceXY({pos.x, pos.y, pos.z});
-            const int dz = std::abs(pos.z - door->minCorner.z);
-            if (dxy <= 1 && dz <= 2 + std::max(0, door->tileHeight)) {
-              (void)mission_->interactDoor(door->id, id.slot);
-              publishState(mission_->continuation());
-              return doorCenter;
-            }
-          }
-        }
-        const auto &leadPos = state.world.creatures[members.front().slot].ai.position;
-        const auto stand = mission_->resolveDoorInteractionStand(*door, leadPos);
-        const game::Point goal =
-            stand ? game::Point{stand->x, stand->y, stand->z} : doorCenter;
-        if (!mission_->movePlayerGroup(std::move(group), goal, formation, queued, false))
-          return {};
-        for (const auto &id : members)
-          pendingDoorTargets_[id.slot] = door->id;
-        return goal;
+        return requestGroupInteractDoor(members, door->id, formation, queued);
       }
     }
 
@@ -276,31 +251,13 @@ EncounterScene::requestGroup(const std::vector<SceneIdentity> &members, int x, i
     // talisman, food, or destructible crate/barrel).
     if (objHit) {
       const auto &obj = objHit;
+      if (obj->destructible && obj->source == EncounterWorldObjectSource::worldObject)
+        return requestGroupAttackWorldObject(members, obj->id, formation, queued);
       const auto resolved =
           resolveInteractionStand(state, members.front().slot, obj->position, obj->destructible);
       const game::Point goal = resolved ? *resolved : obj->position;
       if (!queued)
         clearDestructibleTargets(members);
-
-      bool anyAlreadyAdjacent = false;
-      if (obj->destructible && obj->source == EncounterWorldObjectSource::worldObject) {
-        const auto d = state.world.dimensions;
-        auto wrappedAbs = [](int a, int b, int span) {
-          int delta = std::abs(a - b);
-          return span > 0 ? std::min(delta, span - delta) : delta;
-        };
-        for (const auto &id : members) {
-          if (id.slot < state.world.creatures.size()) {
-            const auto &pos = state.world.creatures[id.slot].ai.position;
-            const int dxy = std::max(wrappedAbs(pos.x, obj->position.x, d.x),
-                                     wrappedAbs(pos.y, obj->position.y, d.y));
-            const int dz = std::abs(pos.z - obj->position.z);
-            if (dxy <= 1 && dz <= 2)
-              anyAlreadyAdjacent = true;
-          }
-        }
-      }
-
       bool moved = false;
       if (mission_) {
         moved = mission_->movePlayerGroup(std::move(group), goal, formation, queued, false);
@@ -310,12 +267,8 @@ EncounterScene::requestGroup(const std::vector<SceneIdentity> &members, int x, i
         if (moved)
           current_.reset();
       }
-      if (!moved && !anyAlreadyAdjacent)
+      if (!moved)
         return {};
-      if (obj->destructible && obj->source == EncounterWorldObjectSource::worldObject) {
-        for (const auto &id : members)
-          pendingDestructibleTargets_[id.slot] = PendingDestructibleTarget{obj->id, 0u};
-      }
       return goal;
     }
   }
@@ -358,11 +311,11 @@ std::optional<game::Point> EncounterScene::resolveStandAtColumn(int column, int 
   return {};
 }
 
-std::optional<game::Point> EncounterScene::requestGroupAtCell(
-    const std::vector<SceneIdentity> &members, game::Point cell, encounter::Formation formation,
-    encounter::Directive directive, bool queued) {
-  using encounter::Directive;
-  if (members.empty() || committed().native.tick != tick_ || directive == Directive::guard)
+std::optional<game::Point> EncounterScene::requestGroupInteractDoor(
+    const std::vector<SceneIdentity> &members, std::uint32_t doorId,
+    encounter::Formation formation, bool queued) {
+  const auto &state = committed();
+  if (!mission_ || members.empty() || state.native.tick != tick_)
     return {};
   std::vector<game::Handle> group;
   for (auto id : members) {
@@ -370,8 +323,127 @@ std::optional<game::Point> EncounterScene::requestGroupAtCell(
       return {};
     group.push_back({id.slot, id.generation});
   }
-  const auto stand = resolveStandAtColumn(cell.x, cell.y);
-  const auto target = stand ? *stand : cell;
+  const auto *door = mission_->doors().findDoor(doorId);
+  if (!door || door->state == game::DoorState::destroyed)
+    return {};
+  if (!queued)
+    clearDestructibleTargets(members);
+  const game::Point doorCenter{(door->minCorner.x + door->maxCorner.x) / 2,
+                               (door->minCorner.y + door->maxCorner.y) / 2,
+                               door->minCorner.z};
+  for (const auto &id : members) {
+    if (id.slot < state.world.creatures.size()) {
+      const auto &pos = state.world.creatures[id.slot].ai.position;
+      const int dxy = door->distanceXY({pos.x, pos.y, pos.z});
+      const int dz = std::abs(pos.z - door->minCorner.z);
+      if (dxy <= 1 && dz <= 2 + std::max(0, door->tileHeight)) {
+        (void)mission_->interactDoor(door->id, id.slot);
+        publishState(mission_->continuation());
+        return doorCenter;
+      }
+    }
+  }
+  const auto &leadPos = state.world.creatures[members.front().slot].ai.position;
+  const auto stand = mission_->resolveDoorInteractionStand(*door, leadPos);
+  const game::Point goal = stand ? game::Point{stand->x, stand->y, stand->z} : doorCenter;
+  if (!mission_->movePlayerGroup(std::move(group), goal, formation, queued, false))
+    return {};
+  for (const auto &id : members)
+    pendingDoorTargets_[id.slot] = door->id;
+  return goal;
+}
+
+std::optional<game::Point> EncounterScene::requestGroupAttackWorldObject(
+    const std::vector<SceneIdentity> &members, unsigned objectId,
+    encounter::Formation formation, bool queued) {
+  const auto &state = committed();
+  if (members.empty() || state.native.tick != tick_ ||
+      objectId >= state.native.worldObjects.size()) {
+    return {};
+  }
+  const auto &obj = state.native.worldObjects[objectId];
+  if (!obj.active || obj.category != command_session::NativeWorldObjectKind::destructible)
+    return {};
+  std::vector<game::Handle> group;
+  for (auto id : members) {
+    if (!selectable(id))
+      return {};
+    group.push_back({id.slot, id.generation});
+  }
+  const game::Point objPos{obj.position.x, obj.position.y, obj.position.z};
+  const auto resolved = resolveInteractionStand(state, members.front().slot, objPos, true);
+  const game::Point goal = resolved ? *resolved : objPos;
+  if (!queued)
+    clearDestructibleTargets(members);
+
+  bool anyAlreadyAdjacent = false;
+  const auto d = state.world.dimensions;
+  auto wrappedAbs = [](int a, int b, int span) {
+    int delta = std::abs(a - b);
+    return span > 0 ? std::min(delta, span - delta) : delta;
+  };
+  for (const auto &id : members) {
+    if (id.slot < state.world.creatures.size()) {
+      const auto &pos = state.world.creatures[id.slot].ai.position;
+      const int dxy = std::max(wrappedAbs(pos.x, objPos.x, d.x),
+                               wrappedAbs(pos.y, objPos.y, d.y));
+      const int dz = std::abs(pos.z - objPos.z);
+      if (dxy <= 1 && dz <= 2)
+        anyAlreadyAdjacent = true;
+    }
+  }
+
+  bool moved = false;
+  if (mission_) {
+    moved = mission_->movePlayerGroup(std::move(group), goal, formation, queued, false);
+  } else {
+    moved = encounter::moveGroup(simulation_, *profile_, std::move(group), goal, formation,
+                                 queued, false);
+    if (moved)
+      current_.reset();
+  }
+  if (!moved && !anyAlreadyAdjacent)
+    return {};
+  for (const auto &id : members)
+    pendingDestructibleTargets_[id.slot] = PendingDestructibleTarget{objectId, 0u};
+  return goal;
+}
+
+std::optional<game::Point> EncounterScene::requestGroupAtCell(
+    const std::vector<SceneIdentity> &members, game::Point cell, encounter::Formation formation,
+    encounter::Directive directive, bool queued, bool exactCell) {
+  using encounter::Directive;
+  const auto &state = committed();
+  if (members.empty() || state.native.tick != tick_ || directive == Directive::guard)
+    return {};
+  std::vector<game::Handle> group;
+  for (auto id : members) {
+    if (!selectable(id))
+      return {};
+    group.push_back({id.slot, id.generation});
+  }
+  game::Point target = cell;
+  bool useExact = false;
+  if (exactCell) {
+    const auto d = state.world.dimensions;
+    if (cell.x >= 0 && cell.x < d.x && cell.y >= 0 && cell.y < d.y &&
+        cell.z >= 1 && cell.z < d.z) {
+      const std::size_t idx =
+          (std::size_t(cell.z) * std::size_t(d.y) + std::size_t(cell.y)) *
+              std::size_t(d.x) +
+          std::size_t(cell.x);
+      if (idx < state.native.cells.size()) {
+        const auto kind = state.native.cells[idx].kind;
+        useExact = (kind == 0u ||
+                    (profile_ && kind < profile_->terrain.size() &&
+                     profile_->terrain[kind].classification_94 != 16));
+      }
+    }
+  }
+  if (!useExact) {
+    const auto stand = resolveStandAtColumn(cell.x, cell.y);
+    target = stand ? *stand : cell;
+  }
   if (!queued)
     clearDestructibleTargets(members);
   if (mission_) {

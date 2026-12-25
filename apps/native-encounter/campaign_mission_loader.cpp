@@ -771,70 +771,87 @@ void restoreSavedActorsRuntimeState(
       auto &m = c.actions.motion[slot];
       auto &e = c.execution[slot];
       if (count <= 16u && cursor <= count) {
-        actor.destination = {toSigned(w[0]), toSigned(w[1]), toSigned(w[2])};
-        actor.chosenDestination = actor.destination;
-        seg.cursor = cursor;
-        seg.count = count;
-        for (unsigned i = 0u; i < 16u; ++i) {
+        const int span = std::max(1, int(actor.width));
+        const int h = std::max(1, int(actor.height));
+        bool routeInBounds = true;
+        for (unsigned i = cursor; i < count; ++i) {
           const std::size_t at = 5u + 7u * i;
-          seg.route[i].position = {toSigned(w[at]), toSigned(w[at + 1u]),
-                                   toSigned(w[at + 2u])};
-          for (unsigned j = 0u; j < 4u; ++j)
-            seg.route[i].remainder[j] = toSigned(w[at + 3u + j]);
-        }
-        m.progress = toSigned(w[117]);
-        m.step = toSigned(w[118]);
-        m.travelX = toSigned(w[119]);
-        m.travelY = toSigned(w[120]);
-        m.deltaX = toSigned(w[121]);
-        m.deltaY = toSigned(w[122]);
-        m.heightDelta = toSigned(w[123]);
-        m.heightStep = toSigned(w[124]);
-        m.heightOrigin = toSigned(w[125]);
-        e.moveVariant = w[126];
-        const int savedDuration = toSigned(w[127]);
-        m.duration = savedDuration > 0 ? savedDuration : 1;
-        m.accumulator = toSigned(w[128]);
-        e.routeChanged = w[129];
-        e.markerB73 = w[130];
-        m.initialResidualX = sc.motionInitialResidualX;
-        m.initialResidualY = sc.motionInitialResidualY;
-        const bool segValid = (cursor < count);
-        // Purely vertical motion only when x and y do not change across the segment;
-        // diagonal flight glides change x/y AND z simultaneously (m.vertical == false).
-        m.vertical = segValid &&
-                     seg.route[cursor].position.x == actor.ai.position.x &&
-                     seg.route[cursor].position.y == actor.ai.position.y &&
-                     seg.route[cursor].position.z != actor.ai.position.z;
-        if (actor.ai.type < nativeProfile.types.size()) {
-          const auto &td8 = nativeProfile.types[actor.ai.type].scalar.type_d8;
-          const bool airborne =
-              (actor.ai.flying != 0 || actor.flag104 != 0 ||
-               (slot < c.maintenance.size() && c.maintenance[slot].status819 > 0u));
-          const unsigned fallbackBase =
-              (airborne && td8[24] != 0u)
-                  ? ((e.animationFacing & 1u) ? 36u : 24u)
-                  : ((e.animationFacing & 1u) ? 12u : 0u);
-          for (unsigned i = 0u; i < 48u; ++i)
-            m.samples[i] = static_cast<int>(td8[i]);
-          if (sc.sampleCursorB8f >= 0 && sc.sampleCursorB8f < 48) {
-            m.sampleCursor = static_cast<unsigned>(sc.sampleCursorB8f);
-          } else {
-            m.sampleCursor = fallbackBase;
-          }
-          if (sc.initialSampleCursorB93 >= 0 && sc.initialSampleCursorB93 < 48) {
-            m.initialCursor = static_cast<unsigned>(sc.initialSampleCursorB93);
-          } else {
-            m.initialCursor = fallbackBase;
+          const int rx = toSigned(w[at]);
+          const int ry = toSigned(w[at + 1u]);
+          const int rz = toSigned(w[at + 2u]);
+          if (rx < 0 || ry < 0 || rz < 0 || rx + span > dims.x ||
+              ry + span > dims.y || rz + h > dims.z) {
+            routeInBounds = false;
+            break;
           }
         }
-        e.actionRouteCounters[0] = sc.motionActiveB77;
-        e.actionRouteCounters[1] = static_cast<std::uint32_t>(sc.motionResidualX);
-        e.actionRouteCounters[2] = static_cast<std::uint32_t>(sc.motionResidualY);
-        actor.ai.motion = (sc.motion618 != 0u && segValid);
-        actor.ai.marker = (sc.routePresentB8b != 0u && count > 0u) ? 1u : 0u;
-        if (actor.ai.motion || actor.ai.marker)
-          ++report.restoredCommands;
+        if (routeInBounds) {
+          actor.destination = clampSavedTileToArena(
+              config, dims, toSigned(w[0]), toSigned(w[1]), toSigned(w[2]));
+          actor.chosenDestination = actor.destination;
+          seg.cursor = cursor;
+          seg.count = count;
+          for (unsigned i = 0u; i < 16u; ++i) {
+            const std::size_t at = 5u + 7u * i;
+            seg.route[i].position = {toSigned(w[at]), toSigned(w[at + 1u]),
+                                     toSigned(w[at + 2u])};
+            for (unsigned j = 0u; j < 4u; ++j)
+              seg.route[i].remainder[j] = toSigned(w[at + 3u + j]);
+          }
+          m.progress = toSigned(w[117]);
+          m.step = toSigned(w[118]);
+          m.travelX = toSigned(w[119]);
+          m.travelY = toSigned(w[120]);
+          m.deltaX = toSigned(w[121]);
+          m.deltaY = toSigned(w[122]);
+          m.heightDelta = toSigned(w[123]);
+          m.heightStep = toSigned(w[124]);
+          m.heightOrigin = toSigned(w[125]);
+          e.moveVariant = w[126];
+          const int savedDuration = toSigned(w[127]);
+          m.duration = savedDuration > 0 ? savedDuration : 1;
+          m.accumulator = toSigned(w[128]);
+          e.routeChanged = w[129];
+          e.markerB73 = w[130];
+          m.initialResidualX = sc.motionInitialResidualX;
+          m.initialResidualY = sc.motionInitialResidualY;
+          const bool segValid = (cursor < count);
+          // Purely vertical motion only when x and y do not change across the segment;
+          // diagonal flight glides change x/y AND z simultaneously (m.vertical == false).
+          m.vertical = segValid &&
+                       seg.route[cursor].position.x == actor.ai.position.x &&
+                       seg.route[cursor].position.y == actor.ai.position.y &&
+                       seg.route[cursor].position.z != actor.ai.position.z;
+          if (actor.ai.type < nativeProfile.types.size()) {
+            const auto &td8 = nativeProfile.types[actor.ai.type].scalar.type_d8;
+            const bool airborne =
+                (actor.ai.flying != 0 || actor.flag104 != 0 ||
+                 (slot < c.maintenance.size() && c.maintenance[slot].status819 > 0u));
+            const unsigned fallbackBase =
+                (airborne && td8[24] != 0u)
+                    ? ((e.animationFacing & 1u) ? 36u : 24u)
+                    : ((e.animationFacing & 1u) ? 12u : 0u);
+            for (unsigned i = 0u; i < 48u; ++i)
+              m.samples[i] = static_cast<int>(td8[i]);
+            if (sc.sampleCursorB8f >= 0 && sc.sampleCursorB8f < 48) {
+              m.sampleCursor = static_cast<unsigned>(sc.sampleCursorB8f);
+            } else {
+              m.sampleCursor = fallbackBase;
+            }
+            if (sc.initialSampleCursorB93 >= 0 && sc.initialSampleCursorB93 < 48) {
+              m.initialCursor = static_cast<unsigned>(sc.initialSampleCursorB93);
+            } else {
+              m.initialCursor = fallbackBase;
+            }
+          }
+          e.actionRouteCounters[0] = sc.motionActiveB77;
+          e.actionRouteCounters[1] = static_cast<std::uint32_t>(sc.motionResidualX);
+          e.actionRouteCounters[2] = static_cast<std::uint32_t>(sc.motionResidualY);
+          actor.ai.motion = (sc.motion618 != 0u && segValid);
+          actor.ai.marker = (sc.routePresentB8b != 0u && count > 0u) ? 1u : 0u;
+          if (actor.ai.motion || actor.ai.marker)
+            ++report.restoredCommands;
+        }
       }
     }
   }
@@ -1832,15 +1849,20 @@ void CampaignMissionSession::restoreSavedOpenPortals(
     return;
   portals_.clear();
   const auto dims = session_.continuation().world.dimensions;
-  std::vector<std::uint32_t> portalEvIds(completedPortalEventIds.begin(),
-                                         completedPortalEventIds.end());
-  if (portalEvIds.empty()) {
-    for (const auto &ev : runner_.script().events) {
-      if (ev.valid && ev.type == assets::ScenarioEventType::portal)
-        portalEvIds.push_back(ev.id);
+  std::vector<const assets::ScenarioEvent *> candidateEvents;
+  for (const auto &ev : runner_.script().events) {
+    if (ev.valid && ev.type == assets::ScenarioEventType::portal &&
+        completedPortalEventIds.count(ev.id) != 0u) {
+      candidateEvents.push_back(&ev);
     }
   }
-  std::size_t portalCursor = 0u;
+  if (candidateEvents.empty()) {
+    for (const auto &ev : runner_.script().events) {
+      if (ev.valid && ev.type == assets::ScenarioEventType::portal)
+        candidateEvents.push_back(&ev);
+    }
+  }
+  std::set<std::uint32_t> usedEventIds;
   for (const auto &eff : savedWorld.effects) {
     if (eff.effectType != 62u && eff.effectType != 65u)
       continue;
@@ -1849,11 +1871,46 @@ void CampaignMissionSession::restoreSavedOpenPortals(
         std::clamp(eff.tileY, 0, std::max(0, dims.y - 1)),
         std::clamp(eff.tileZ, 0, std::max(0, dims.z - 1)),
     };
+    const bool isDeathPortal = (eff.effectType == 62u);
+    const assets::ScenarioEvent *matchedEv = nullptr;
+    int bestScore = std::numeric_limits<int>::max();
+    for (const auto *ev : candidateEvents) {
+      if (usedEventIds.count(ev->id) != 0u)
+        continue;
+      const bool evIsDeathPortal =
+          ev->portal.portalCharacter.has_value() && !ev->portal.portalCharacter->empty() &&
+          !eqIgnoreCase(*ev->portal.portalCharacter, config_.playerName) &&
+          !eqIgnoreCase(*ev->portal.portalCharacter, "NULL");
+      int score = (evIsDeathPortal == isDeathPortal) ? 0 : 10000;
+      if (ev->portal.portalLocation && !ev->portal.portalLocation->empty()) {
+        if (const auto center = runner_.areas().centerOf(*ev->portal.portalLocation)) {
+          score += std::abs(center->x - scriptPos.x) + std::abs(center->y - scriptPos.y) +
+                   std::abs(center->z - scriptPos.z);
+        }
+      }
+      if (score < bestScore) {
+        bestScore = score;
+        matchedEv = ev;
+      }
+    }
     MissionPortal mp;
-    mp.eventId = (portalCursor < portalEvIds.size()) ? portalEvIds[portalCursor++] : 0u;
     mp.scriptPosition = scriptPos;
     mp.arenaPosition = config_.coordTransform.toArena(scriptPos, dims.z);
     mp.open = true;
+    mp.openedTick = savedWorld.counter;
+    mp.effectType = eff.effectType;
+    if (matchedEv) {
+      usedEventIds.insert(matchedEv->id);
+      mp.eventId = matchedEv->id;
+      if (matchedEv->portal.portalLocation)
+        mp.locationName = *matchedEv->portal.portalLocation;
+      if (matchedEv->portal.portalCharacter &&
+          !eqIgnoreCase(*matchedEv->portal.portalCharacter, "NULL")) {
+        mp.exitCharacter = *matchedEv->portal.portalCharacter;
+      }
+      if (matchedEv->portal.portalCountdown && *matchedEv->portal.portalCountdown > 0)
+        mp.countdown = *matchedEv->portal.portalCountdown;
+    }
     portals_.push_back(std::move(mp));
     ++report.restoredPortals;
   }

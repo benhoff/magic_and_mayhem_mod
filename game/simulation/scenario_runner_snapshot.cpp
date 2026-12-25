@@ -11,7 +11,8 @@ namespace {
 
 constexpr std::array<std::uint8_t, 8> kRunnerMagic{{'M', 'N', 'M', 'S', 'C', 'R', '0', '1'}};
 constexpr std::uint32_t kRunnerVersionV1 = 1;
-constexpr std::uint32_t kRunnerVersion = 2;
+constexpr std::uint32_t kRunnerVersionV2 = 2;
+constexpr std::uint32_t kRunnerVersion = 3;
 constexpr std::size_t kMaxSnapshotBytes = 8 * 1024 * 1024;
 constexpr std::uint32_t kMaxSlots = 4096;
 constexpr std::uint32_t kMaxArmies = 64;
@@ -38,6 +39,8 @@ void validateSnapshot(const ScenarioRunnerSnapshot& s) {
         failSnap("scenario runner snapshot diplomacy dimensions mismatch");
     if (!s.diplomacy.visionMatrix.empty() && s.diplomacy.visionMatrix.size() != n)
         failSnap("scenario runner snapshot vision matrix dimensions mismatch");
+    if (!s.diplomacy.allianceLockMatrix.empty() && s.diplomacy.allianceLockMatrix.size() != n)
+        failSnap("scenario runner snapshot alliance lock matrix dimensions mismatch");
     for (std::size_t i = 0; i < n; ++i) {
         if (s.diplomacy.armyNames[i].size() > kMaxStringBytes)
             failSnap("scenario runner snapshot army name exceeds limit");
@@ -53,6 +56,14 @@ void validateSnapshot(const ScenarioRunnerSnapshot& s) {
             for (auto vis : s.diplomacy.visionMatrix[i]) {
                 if (vis > 1u)
                     failSnap("scenario runner snapshot invalid vision flag");
+            }
+        }
+        if (!s.diplomacy.allianceLockMatrix.empty()) {
+            if (s.diplomacy.allianceLockMatrix[i].size() != n)
+                failSnap("scenario runner snapshot alliance lock row size mismatch");
+            for (auto locked : s.diplomacy.allianceLockMatrix[i]) {
+                if (locked > 1u)
+                    failSnap("scenario runner snapshot invalid alliance lock flag");
             }
         }
     }
@@ -199,6 +210,27 @@ Bytes encodeScenarioRunnerSnapshot(const ScenarioRunnerSnapshot& s) {
 
     w.u32(static_cast<std::uint32_t>(s.gainedItems.size()));
     for (auto itemId : s.gainedItems) w.i32(itemId);
+
+    // MNMSCR01 v3 tail: per-event artefactTriggerCount, allianceLockMatrix, and
+    // remaining ScenarioPortalAction fields.
+    for (const auto& sl : s.slots)
+        w.i32(sl.artefactTriggerCount);
+    for (std::size_t i = 0; i < n; ++i) {
+        for (std::size_t j = 0; j < n; ++j) {
+            const std::uint8_t locked =
+                !s.diplomacy.allianceLockMatrix.empty() ? s.diplomacy.allianceLockMatrix[i][j] : 0u;
+            w.u8(locked);
+        }
+    }
+    for (const auto& p : s.openedPortals) {
+        w.str(p.dependentCharacter);
+        w.str(p.dependentCharacterStatus);
+        w.u8(p.portalArtefact.has_value() ? 1u : 0u);
+        if (p.portalArtefact) w.i32(*p.portalArtefact);
+        w.str(p.sound);
+        w.u8(p.soundDelay.has_value() ? 1u : 0u);
+        if (p.soundDelay) w.i32(*p.soundDelay);
+    }
     return w.out;
 }
 
@@ -209,7 +241,7 @@ ScenarioRunnerSnapshot decodeScenarioRunnerSnapshot(const Bytes& bytes) {
         if (r.u8() != b) failSnap("invalid scenario runner snapshot signature");
     }
     const auto version = r.u32();
-    if (version != kRunnerVersionV1 && version != kRunnerVersion)
+    if (version != kRunnerVersionV1 && version != kRunnerVersionV2 && version != kRunnerVersion)
         failSnap("unsupported scenario runner snapshot version");
 
     ScenarioRunnerSnapshot s;
@@ -261,7 +293,7 @@ ScenarioRunnerSnapshot decodeScenarioRunnerSnapshot(const Bytes& bytes) {
     s.diplomacy.visionMatrix.assign(armyCount, std::vector<std::uint8_t>(armyCount, 0u));
     for (std::uint32_t i = 0; i < armyCount; ++i)
         s.diplomacy.visionMatrix[i][i] = 1u;
-    if (version >= kRunnerVersion) {
+    if (version >= kRunnerVersionV2) {
         for (std::uint32_t i = 0; i < armyCount; ++i) {
             for (std::uint32_t j = 0; j < armyCount; ++j)
                 s.diplomacy.visionMatrix[i][j] = r.flag() ? 1u : 0u;
@@ -277,7 +309,7 @@ ScenarioRunnerSnapshot decodeScenarioRunnerSnapshot(const Bytes& bytes) {
         xp.points = r.i32();
         xp.text = r.str();
         xp.experienceType = r.str();
-        if (version >= kRunnerVersion && r.flag())
+        if (version >= kRunnerVersionV2 && r.flag())
             xp.itemGained = r.i32();
         s.awardedExperience.push_back(std::move(xp));
     }
@@ -296,16 +328,34 @@ ScenarioRunnerSnapshot decodeScenarioRunnerSnapshot(const Bytes& bytes) {
             p.resolvedLocation = Point{x, y, z};
         }
         if (r.flag()) p.countdown = r.i32();
-        if (version >= kRunnerVersion && r.flag()) p.rangeFromCharacter = r.i32();
+        if (version >= kRunnerVersionV2 && r.flag()) p.rangeFromCharacter = r.i32();
         s.openedPortals.push_back(std::move(p));
     }
 
-    if (version >= kRunnerVersion) {
+    if (version >= kRunnerVersionV2) {
         const auto itemCount = r.u32();
         if (itemCount > kMaxRecords) failSnap("scenario runner snapshot gained item count exceeds bound");
         s.gainedItems.reserve(itemCount);
         for (std::uint32_t i = 0; i < itemCount; ++i)
             s.gainedItems.push_back(r.i32());
+    }
+
+    s.diplomacy.allianceLockMatrix.assign(armyCount, std::vector<std::uint8_t>(armyCount, 0u));
+    if (version >= kRunnerVersion) {
+        for (std::uint32_t i = 0; i < slotCount; ++i)
+            s.slots[i].artefactTriggerCount = r.i32();
+        for (std::uint32_t i = 0; i < armyCount; ++i) {
+            for (std::uint32_t j = 0; j < armyCount; ++j)
+                s.diplomacy.allianceLockMatrix[i][j] = r.flag() ? 1u : 0u;
+        }
+        for (std::uint32_t i = 0; i < portalCount; ++i) {
+            auto& p = s.openedPortals[i];
+            p.dependentCharacter = r.str();
+            p.dependentCharacterStatus = r.str();
+            if (r.flag()) p.portalArtefact = r.i32();
+            p.sound = r.str();
+            if (r.flag()) p.soundDelay = r.i32();
+        }
     }
 
     if (r.pos != bytes.size()) failSnap("unexpected trailing bytes in scenario runner snapshot");
@@ -319,7 +369,8 @@ ScenarioRunnerSnapshot ScenarioRunner::snapshot() const {
     s.config = config_;
     s.slots.reserve(slots_.size());
     for (const auto& sl : slots_) {
-        s.slots.push_back({sl.actionsExecuted, sl.prePauseRemaining, sl.postPauseRemaining, sl.completed});
+        s.slots.push_back({sl.actionsExecuted, sl.prePauseRemaining, sl.postPauseRemaining,
+                           sl.completed, sl.artefactTriggerCount});
     }
     for (std::size_t idx = 0; idx < flagTable_.size(); ++idx) {
         if (flagTable_[idx] != 0u)
@@ -331,6 +382,7 @@ ScenarioRunnerSnapshot ScenarioRunner::snapshot() const {
     s.diplomacy.controlCodes = diplomacy_.controlCodes();
     s.diplomacy.matrix = diplomacy_.relationMatrix();
     s.diplomacy.visionMatrix = diplomacy_.visionMatrix();
+    s.diplomacy.allianceLockMatrix = diplomacy_.allianceLockMatrix();
     s.awardedExperience = awardedExperience_;
     s.totalExperiencePoints = totalExperiencePoints_;
     s.openedPortals = openedPortals_;
@@ -359,13 +411,17 @@ void ScenarioRunner::restore(const ScenarioRunnerSnapshot& s) {
             if (!s.diplomacy.visionMatrix.empty())
                 nextDip.setCanView(s.diplomacy.armyNames[i], s.diplomacy.armyNames[j],
                                    s.diplomacy.visionMatrix[i][j] != 0u);
+            if (!s.diplomacy.allianceLockMatrix.empty())
+                nextDip.setAllianceLocked(s.diplomacy.armyNames[i], s.diplomacy.armyNames[j],
+                                          s.diplomacy.allianceLockMatrix[i][j] != 0u, false);
         }
     }
 
     std::vector<EventSlotState> nextSlots;
     nextSlots.reserve(s.slots.size());
     for (const auto& sl : s.slots)
-        nextSlots.push_back({sl.actionsExecuted, sl.prePauseRemaining, sl.postPauseRemaining, sl.completed});
+        nextSlots.push_back({sl.actionsExecuted, sl.prePauseRemaining, sl.postPauseRemaining,
+                             sl.completed, sl.artefactTriggerCount});
 
     // Commit staged state atomically.
     elapsedTicks_ = s.elapsedTicks;

@@ -10,7 +10,7 @@ namespace {
 
 // Binary codec for MNMMIS01 CampaignMissionCheckpoint.
 constexpr std::array<std::uint8_t, 8> kMissionMagic{{'M', 'N', 'M', 'M', 'I', 'S', '0', '1'}};
-constexpr std::uint32_t kMissionVersion = 5;
+constexpr std::uint32_t kMissionVersion = 6;
 constexpr std::size_t kMaxMissionBytes = 32u * 1024u * 1024u;
 constexpr std::uint32_t kMaxString = 8192;
 constexpr std::uint32_t kMaxList = 4096;
@@ -245,6 +245,48 @@ game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &cp) {
   }
   w.u8(cp.highlightedTutorialSpell.has_value() ? 1 : 0);
   if (cp.highlightedTutorialSpell) w.i32(*cp.highlightedTutorialSpell);
+  // MNMMIS01 v6: config flags, full MissionPortal runtime/death-portal fields,
+  // and full MissionDialogueRecord tutorial/Hermes/layout fields.
+  w.u8(cp.config.multiplayer ? 1 : 0);
+  w.u8(cp.config.strictPe32PortalScatter ? 1 : 0);
+  w.u8(cp.config.strictPe32BossDeathPortal ? 1 : 0);
+  for (const auto &p : cp.portals) {
+    w.str(p.exitCharacter);
+    w.u8(p.exitDelayTicks.has_value() ? 1 : 0);
+    if (p.exitDelayTicks) w.i32(*p.exitDelayTicks);
+    w.u8(p.entryStarted ? 1 : 0);
+    w.u8(p.forcedAirbornePortal ? 1 : 0);
+    w.u32(p.entryElapsedTicks);
+    w.u8(p.exitingSlot.has_value() ? 1 : 0);
+    if (p.exitingSlot) w.u32(*p.exitingSlot);
+    w.u32(p.openedTick);
+    w.u32(p.effectType);
+  }
+  for (const auto &d : cp.dialogues) {
+    const auto &a = d.action;
+    w.u8(a.scrollType.has_value() ? 1 : 0);
+    if (a.scrollType) w.i32(*a.scrollType);
+    w.u8(a.illuminate ? 1 : 0);
+    w.u8(a.dontScrollBack ? 1 : 0);
+    w.u8(a.disembodied ? 1 : 0);
+    w.str(a.sound);
+    w.str(a.locationName);
+    w.u8(a.resolvedLocation.has_value() ? 1 : 0);
+    if (a.resolvedLocation) {
+      w.i32(a.resolvedLocation->x);
+      w.i32(a.resolvedLocation->y);
+      w.i32(a.resolvedLocation->z);
+    }
+    w.u8(a.hermesAtCharacter ? 1 : 0);
+    w.u8(a.hermesWait ? 1 : 0);
+    w.u8(a.interrupt ? 1 : 0);
+    w.str(a.speechArtefact);
+    w.str(a.tutorialCommand);
+    w.u8(a.tutorialSpell.has_value() ? 1 : 0);
+    if (a.tutorialSpell) w.i32(*a.tutorialSpell);
+    w.u8(a.tutorialSelected.has_value() ? 1 : 0);
+    if (a.tutorialSelected) w.i32(*a.tutorialSelected);
+  }
   return w.out;
 }
 
@@ -432,6 +474,41 @@ CampaignMissionCheckpoint decodeMissionCheckpoint(const game::Bytes &bytes) {
       cp.keyUsesRemaining[keyId] = usesLeft;
     }
     if (r.flag()) cp.highlightedTutorialSpell = r.i32();
+  }
+  if (version >= 6u) {
+    cp.config.multiplayer = r.flag();
+    cp.config.strictPe32PortalScatter = r.flag();
+    cp.config.strictPe32BossDeathPortal = r.flag();
+    for (auto &p : cp.portals) {
+      p.exitCharacter = r.str();
+      if (r.flag()) p.exitDelayTicks = r.i32();
+      p.entryStarted = r.flag();
+      p.forcedAirbornePortal = r.flag();
+      p.entryElapsedTicks = r.u32();
+      if (r.flag()) p.exitingSlot = r.u32();
+      p.openedTick = r.u32();
+      p.effectType = r.u32();
+    }
+    for (auto &d : cp.dialogues) {
+      auto &a = d.action;
+      if (r.flag()) a.scrollType = r.i32();
+      a.illuminate = r.flag();
+      a.dontScrollBack = r.flag();
+      a.disembodied = r.flag();
+      a.sound = r.str();
+      a.locationName = r.str();
+      if (r.flag()) {
+        const auto x = r.i32(), y = r.i32(), z = r.i32();
+        a.resolvedLocation = game::Point{x, y, z};
+      }
+      a.hermesAtCharacter = r.flag();
+      a.hermesWait = r.flag();
+      a.interrupt = r.flag();
+      a.speechArtefact = r.str();
+      a.tutorialCommand = r.str();
+      if (r.flag()) a.tutorialSpell = r.i32();
+      if (r.flag()) a.tutorialSelected = r.i32();
+    }
   }
 
   need(r.pos == bytes.size(), "unexpected trailing bytes in mission checkpoint");

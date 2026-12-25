@@ -29,6 +29,7 @@ constexpr std::uint32_t kMissionVersionV2 = 2u;
 constexpr std::uint32_t kMissionVersionV3 = 3u;
 constexpr std::uint32_t kMissionVersionV4 = 4u;
 constexpr std::uint32_t kMissionVersionV5 = 5u;
+constexpr std::uint32_t kMissionVersionV6 = 6u;
 constexpr std::uint32_t kMissionMaxString = 8192u;
 constexpr std::uint32_t kMissionMaxList = 4096u;
 constexpr std::uint32_t kLegacySavVersion = 20u;
@@ -251,7 +252,7 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
     out.formatVersion = version;
     r.need(version == kMissionVersionV1 || version == kMissionVersionV2 ||
                version == kMissionVersionV3 || version == kMissionVersionV4 ||
-               version == kMissionVersionV5,
+               version == kMissionVersionV5 || version == kMissionVersionV6,
            "unsupported MNMMIS01 mission checkpoint version");
 
     Limits worldLimits = limits.worldLimits;
@@ -388,6 +389,41 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
             (void)r.i32(); // usesLeft
         }
         if (r.flag()) (void)r.i32(); // highlightedTutorialSpell
+    }
+    if (version >= kMissionVersionV6) {
+        (void)r.flag(); // multiplayer
+        (void)r.flag(); // strictPe32PortalScatter
+        (void)r.flag(); // strictPe32BossDeathPortal
+        for (std::uint32_t i = 0; i < portalCount; ++i) {
+            (void)r.str(); // exitCharacter
+            if (r.flag()) (void)r.i32(); // exitDelayTicks
+            (void)r.flag(); // entryStarted
+            (void)r.flag(); // forcedAirbornePortal
+            (void)r.u32(); // entryElapsedTicks
+            if (r.flag()) (void)r.u32(); // exitingSlot
+            (void)r.u32(); // openedTick
+            (void)r.u32(); // effectType
+        }
+        for (std::uint32_t i = 0; i < dlgCount; ++i) {
+            if (r.flag()) (void)r.i32(); // scrollType
+            (void)r.flag(); // illuminate
+            (void)r.flag(); // dontScrollBack
+            (void)r.flag(); // disembodied
+            (void)r.str(); // sound
+            (void)r.str(); // locationName
+            if (r.flag()) {
+                (void)r.i32();
+                (void)r.i32();
+                (void)r.i32();
+            }
+            (void)r.flag(); // hermesAtCharacter
+            (void)r.flag(); // hermesWait
+            (void)r.flag(); // interrupt
+            (void)r.str(); // speechArtefact
+            (void)r.str(); // tutorialCommand
+            if (r.flag()) (void)r.i32(); // tutorialSpell
+            if (r.flag()) (void)r.i32(); // tutorialSelected
+        }
     }
     r.need(r.pos == bytes.size(), "unexpected trailing bytes in MNMMIS01 mission checkpoint");
 

@@ -239,10 +239,18 @@ void PureNativeBattleWindow::setupInputRouter() {
           [this](hud::CommanderDirective directive) {
             action([&] {
               if (directive == hud::CommanderDirective::stop) {
-                if (session_->stopGroup(members_))
+                const std::uint32_t cmdTick = session_->tick();
+                if (session_->stopGroup(members_)) {
+                  if (replay_.isRecording()) {
+                    mnm::shell::BattleReplayCommand cmd;
+                    cmd.kind = mnm::shell::BattleReplayCommandKind::stopGroup;
+                    cmd.members = members_;
+                    replay_.recordCommand(cmdTick, cmd);
+                  }
                   feedback_ = QStringLiteral("Stopped selected units");
-                else
+                } else {
                   feedback_ = QStringLiteral("Select one of your blue units first");
+                }
               } else {
                 cancel();
                 directive_ = directive;

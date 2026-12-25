@@ -174,6 +174,24 @@ game::Bytes encodeReplayCommand(const BattleReplayCommand &cmd) {
     appendIdentity(out, cmd.wizard);
     appendU32(out, cmd.spellId);
     break;
+  case BattleReplayCommandKind::interactDoor: {
+    appendU32(out, static_cast<std::uint32_t>(cmd.members.size()));
+    for (const auto &m : cmd.members)
+      appendIdentity(out, m);
+    appendU32(out, cmd.doorId);
+    appendU8(out, static_cast<std::uint8_t>(cmd.formation));
+    appendU8(out, cmd.queued ? 1u : 0u);
+    break;
+  }
+  case BattleReplayCommandKind::attackWorldObject: {
+    appendU32(out, static_cast<std::uint32_t>(cmd.members.size()));
+    for (const auto &m : cmd.members)
+      appendIdentity(out, m);
+    appendU32(out, cmd.worldObjectId);
+    appendU8(out, static_cast<std::uint8_t>(cmd.formation));
+    appendU8(out, cmd.queued ? 1u : 0u);
+    break;
+  }
   default:
     throw std::invalid_argument("Unknown replay command kind");
   }
@@ -191,7 +209,7 @@ BattleReplayCommand decodeReplayCommand(const game::Bytes &bytes) {
     throw std::invalid_argument("Unsupported replay command version");
   const std::uint8_t rawKind = r.readU8();
   if (rawKind < static_cast<std::uint8_t>(BattleReplayCommandKind::castSpell) ||
-      rawKind > static_cast<std::uint8_t>(BattleReplayCommandKind::activateArtifact)) {
+      rawKind > static_cast<std::uint8_t>(BattleReplayCommandKind::attackWorldObject)) {
     throw std::invalid_argument("Invalid replay command kind");
   }
 
@@ -285,6 +303,42 @@ BattleReplayCommand decodeReplayCommand(const game::Bytes &bytes) {
     cmd.wizard = r.readIdentity();
     cmd.spellId = r.readU32();
     break;
+  case BattleReplayCommandKind::interactDoor: {
+    const std::uint32_t count = r.readU32();
+    if (count > kMaxCommandMembers)
+      throw std::invalid_argument("interactDoor member count exceeds limit");
+    cmd.members.reserve(count);
+    for (std::uint32_t i = 0; i < count; ++i)
+      cmd.members.push_back(r.readIdentity());
+    cmd.doorId = r.readU32();
+    const std::uint8_t rawForm = r.readU8();
+    if (rawForm > static_cast<std::uint8_t>(encounter::Formation::column))
+      throw std::invalid_argument("Invalid replay formation enum");
+    cmd.formation = static_cast<encounter::Formation>(rawForm);
+    const std::uint8_t flags = r.readU8();
+    if ((flags & ~1u) != 0u)
+      throw std::invalid_argument("Unknown interactDoor flags");
+    cmd.queued = (flags & 1u) != 0u;
+    break;
+  }
+  case BattleReplayCommandKind::attackWorldObject: {
+    const std::uint32_t count = r.readU32();
+    if (count > kMaxCommandMembers)
+      throw std::invalid_argument("attackWorldObject member count exceeds limit");
+    cmd.members.reserve(count);
+    for (std::uint32_t i = 0; i < count; ++i)
+      cmd.members.push_back(r.readIdentity());
+    cmd.worldObjectId = r.readU32();
+    const std::uint8_t rawForm = r.readU8();
+    if (rawForm > static_cast<std::uint8_t>(encounter::Formation::column))
+      throw std::invalid_argument("Invalid replay formation enum");
+    cmd.formation = static_cast<encounter::Formation>(rawForm);
+    const std::uint8_t flags = r.readU8();
+    if ((flags & ~1u) != 0u)
+      throw std::invalid_argument("Unknown attackWorldObject flags");
+    cmd.queued = (flags & 1u) != 0u;
+    break;
+  }
   }
   if (r.pos != bytes.size())
     throw std::invalid_argument("Trailing bytes in replay command payload");
@@ -302,7 +356,9 @@ bool applyReplayCommand(scene::EncounterScene &scene, const BattleReplayCommand 
       return true;
     case BattleReplayCommandKind::moveGroup: {
       const auto dir = cmd.patrol ? encounter::Directive::patrol : encounter::Directive::automatic;
-      return scene.requestGroupAtCell(cmd.members, cmd.cell, cmd.formation, dir, cmd.queued)
+      return scene
+          .requestGroupAtCell(cmd.members, cmd.cell, cmd.formation, dir, cmd.queued,
+                              /*exactCell=*/true)
           .has_value();
     }
     case BattleReplayCommandKind::targetGroup:
@@ -335,6 +391,14 @@ bool applyReplayCommand(scene::EncounterScene &scene, const BattleReplayCommand 
     }
     case BattleReplayCommandKind::activateArtifact:
       return scene.activateInventoryArtifact(cmd.wizard, cmd.spellId);
+    case BattleReplayCommandKind::interactDoor:
+      return scene
+          .requestGroupInteractDoor(cmd.members, cmd.doorId, cmd.formation, cmd.queued)
+          .has_value();
+    case BattleReplayCommandKind::attackWorldObject:
+      return scene
+          .requestGroupAttackWorldObject(cmd.members, cmd.worldObjectId, cmd.formation, cmd.queued)
+          .has_value();
     }
   } catch (const std::invalid_argument &) {
     return false;

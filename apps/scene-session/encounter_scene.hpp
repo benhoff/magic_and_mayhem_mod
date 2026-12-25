@@ -933,7 +933,12 @@ public:
   std::optional<EncounterOrderTarget> requestGroup(const std::vector<SceneIdentity> &,
       int x, int y, encounter::Formation, encounter::Directive, bool queued = false);
   std::optional<game::Point> requestGroupAtCell(const std::vector<SceneIdentity> &,
-      game::Point cell, encounter::Formation, encounter::Directive, bool queued = false);
+      game::Point cell, encounter::Formation, encounter::Directive, bool queued = false,
+      bool exactCell = false);
+  std::optional<game::Point> requestGroupInteractDoor(const std::vector<SceneIdentity> &,
+      std::uint32_t doorId, encounter::Formation, bool queued = false);
+  std::optional<game::Point> requestGroupAttackWorldObject(const std::vector<SceneIdentity> &,
+      unsigned objectId, encounter::Formation, bool queued = false);
   bool requestGroupTarget(const std::vector<SceneIdentity> &, SceneIdentity target,
                           bool queued = false, bool guard = false);
   bool stopGroup(const std::vector<SceneIdentity> &);

@@ -202,6 +202,7 @@ struct ScenarioEventSlotSnapshot {
     std::int32_t prePauseRemaining = -1;
     std::int32_t postPauseRemaining = 0;
     bool completed = false;
+    std::int32_t artefactTriggerCount = 0;
 };
 
 struct ScenarioDiplomacySnapshot {
@@ -209,6 +210,7 @@ struct ScenarioDiplomacySnapshot {
     std::vector<std::int32_t> controlCodes;
     std::vector<std::vector<assets::ArmyRelation>> matrix;
     std::vector<std::vector<std::uint8_t>> visionMatrix;
+    std::vector<std::vector<std::uint8_t>> allianceLockMatrix;
 };
 
 struct ScenarioRunnerSnapshot {

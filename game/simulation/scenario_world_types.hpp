@@ -131,6 +131,9 @@ public:
     const std::vector<std::int32_t>& controlCodes() const { return controlCodes_; }
     const std::vector<std::vector<assets::ArmyRelation>>& relationMatrix() const { return matrix_; }
     const std::vector<std::vector<std::uint8_t>>& visionMatrix() const { return visionMatrix_; }
+    const std::vector<std::vector<std::uint8_t>>& allianceLockMatrix() const {
+        return allianceLockMatrix_;
+    }
     std::optional<std::size_t> armyIndex(std::string_view name) const { return indexOf(name); }
 
 private:
