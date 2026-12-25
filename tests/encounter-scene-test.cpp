@@ -1348,6 +1348,60 @@ int main(int argc, char **argv) try {
             "A recycled slot accepted a selection from its prior generation");
   }
 
+  // Verify 120 Hz interpolated subframe post-draw & quantized water-draw caching.
+  {
+    EncounterScene cacheScene(argv[1], expected);
+    cacheScene.setInWorldAmbientEnvironment(false);
+    cacheScene.stepSimulationOnly();
+    cacheScene.renderInterpolated(0.2);
+    const auto hitsAfterFirst = cacheScene.postDrawCacheHits();
+    const auto statsFirst = cacheScene.lastVfxStats();
+    const auto postCountFirst = cacheScene.frame().postDraws.size();
+    const auto pixelsFirst = cacheScene.read().pixels;
+    cacheScene.renderInterpolated(0.5);
+    cacheScene.renderInterpolated(0.8);
+    require(cacheScene.postDrawCacheHits() >= hitsAfterFirst + 2u,
+            "Interpolated subframes on a static tick failed to hit post-draw cache");
+    const auto statsCached = cacheScene.lastVfxStats();
+    require(statsCached.fowShadedTiles == statsFirst.fowShadedTiles &&
+                statsCached.vfxDraws == statsFirst.vfxDraws &&
+                statsCached.fowDraws == statsFirst.fowDraws &&
+                cacheScene.frame().postDraws.size() == postCountFirst,
+            "Cached post-draw stats or count diverged from uncached subframe");
+    // Re-rendering at the exact same alpha on an idle tick produces identical pixels.
+    cacheScene.renderInterpolated(0.2);
+    require(cacheScene.read().pixels == pixelsFirst,
+            "Cached post-draw frame pixels diverged from uncached render");
+    const auto hitsBeforePan = cacheScene.postDrawCacheHits();
+    cacheScene.pan(1, 0, true);
+    require(cacheScene.postDrawCacheHits() == hitsBeforePan,
+            "Camera pan failed to invalidate post-draw cache");
+    const auto hitsBeforeStep = cacheScene.postDrawCacheHits();
+    cacheScene.stepSimulationOnly();
+    cacheScene.renderInterpolated(0.25);
+    require(cacheScene.postDrawCacheHits() == hitsBeforeStep,
+            "Simulation tick advance failed to invalidate post-draw cache");
+
+    // Animated weather must bypass whole-postDraw caching across distinct alphas,
+    // while quantized water draws still hit cachedWaterDraws_ when water is present.
+    render::WeatherConfig rain{};
+    rain.kind = render::WeatherKind::rain;
+    rain.intensity = 0.6f;
+    cacheScene.setWeatherOverride(rain);
+    cacheScene.setInWorldAmbientEnvironment(true);
+    const auto hitsBeforeWeather = cacheScene.postDrawCacheHits();
+    const auto waterHitsBefore = cacheScene.waterDrawCacheHits();
+    cacheScene.renderInterpolated(0.25);
+    const auto waterTilesFound = cacheScene.lastVfxStats().waterTiles;
+    cacheScene.renderInterpolated(0.75);
+    require(cacheScene.postDrawCacheHits() == hitsBeforeWeather,
+            "Animated weather unexpectedly hit static post-draw cache across distinct alphas");
+    if (waterTilesFound > 0u) {
+      require(cacheScene.waterDrawCacheHits() > waterHitsBefore,
+              "Quantized water draws failed to hit water cache during animated weather");
+    }
+  }
+
   unsigned death = 0;
   while (encounter.tick() < 1024 && !death) {
     encounter.step();

@@ -154,6 +154,8 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
     const render::Pe32ParticleManager *pe32Particles = nullptr,
     const render::Pe32MagicMistGrid *pe32MagicMist = nullptr,
     const std::vector<encounter::RealmPowerSite> *powerSites = nullptr,
-    const render::Pe32LightningPool *pe32Lightning = nullptr);
+    const render::Pe32LightningPool *pe32Lightning = nullptr,
+    const std::vector<render::SceneDraw> *precomputedWaterDraws = nullptr,
+    std::size_t precomputedWaterTileCount = 0u);
 
 } // namespace mnm::scene

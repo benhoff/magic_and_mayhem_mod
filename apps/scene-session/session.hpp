@@ -294,11 +294,10 @@ public:
   void render(SceneFramePlan &&, render::SceneBatchBudget = {},
               bool capturePickDraws = true,
               render::SceneStart = render::SceneStart::background);
-  // Render by moving draw buffers out of plan (avoiding deep copies while
-  // preserving pickSnapshot/owners/serial on plan) and resolve GpuFrame inside
-  // the same GL context activation.
+  // Render plan (preserving plan.queue/postDraws/pickSnapshot for HUD overlays
+  // and tests) and resolve GpuFrame inside the same GL context activation.
   render::GpuFrame renderAndPresentGpu(
-      SceneFramePlan &, render::SceneBatchBudget = {},
+      const SceneFramePlan &, render::SceneBatchBudget = {},
       bool capturePickDraws = true,
       render::SceneStart = render::SceneStart::background);
   reconstruction::GroundPickingResult pickGround(const SceneFramePlan &, int x, int y) const;

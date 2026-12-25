@@ -227,11 +227,51 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
         auto exported = pe32LightFow_->exportFowOverlayVisibilityU8();
         if (anyCommit || exported != pe32LightVisibility_) {
           pe32LightVisibility_.swap(exported);
+          std::size_t shaded = 0u;
+          for (std::uint8_t v : pe32LightVisibility_) {
+            if (v < 255u)
+              ++shaded;
+          }
+          pe32LightShadedTiles_ = shaded;
           ++lightVisibilityRevision_;
         }
       }
     }
   }
+}
+
+std::uint64_t EncounterScene::currentStateRevision() const {
+  return mission_ ? (mission_->session().mutationRevision() ^
+                     (static_cast<std::uint64_t>(mission_->portals().size()) << 40))
+                  : static_cast<std::uint64_t>(simulation_.worldView().state().sequence);
+}
+
+const std::vector<encounter::RealmPowerSite> &EncounterScene::cachedPowerSites(
+    const command_session::Continuation &state) const {
+  if (!encounterProfile_) {
+    static const std::vector<encounter::RealmPowerSite> kEmpty;
+    return kEmpty;
+  }
+  const std::uint64_t rev = currentStateRevision();
+  const bool isCurrent = (current_.get() == &state);
+  if (isCurrent && cachedPowerSitesValid_ &&
+      cachedPowerSitesEpoch_ == epoch_ &&
+      cachedPowerSitesRevision_ == rev &&
+      cachedPowerSitesTick_ == state.native.tick) {
+    return cachedPowerSites_;
+  }
+  cachedPowerSites_ = encounter::realmPowerSites(state, *encounterProfile_);
+  cachedPowerSitesEpoch_ = epoch_;
+  cachedPowerSitesRevision_ = rev;
+  cachedPowerSitesTick_ = state.native.tick;
+  cachedPowerSitesValid_ = isCurrent;
+  return cachedPowerSites_;
+}
+
+void EncounterScene::invalidatePostDrawCaches() {
+  cachedPostDrawsValid_ = false;
+  cachedWaterValid_ = false;
+  cachedPowerSitesValid_ = false;
 }
 
 void EncounterScene::redraw(SceneFramePlan next,
@@ -253,9 +293,6 @@ void EncounterScene::redraw(SceneFramePlan next,
   }
   const std::size_t maxExtra =
       sceneDrawLimit_ > baseDraws ? (sceneDrawLimit_ - baseDraws) : 0u;
-  std::optional<std::vector<encounter::MissionPortal>> portals;
-  if (mission_)
-    portals = mission_->portals();
   const render::Rect vp{
       manifest_.viewport.left, manifest_.viewport.top,
       manifest_.viewport.right, manifest_.viewport.bottom};
@@ -271,7 +308,6 @@ void EncounterScene::redraw(SceneFramePlan next,
     envCfg.terrainCatalog = profile_ ? &profile_->terrain : nullptr;
   }
   const auto &cam = scene_->camera();
-  const std::vector<render::SceneDraw> *precomputedFow = nullptr;
   const auto dims = state.world.dimensions;
   const std::size_t mapArea =
       (dims.x > 0 && dims.y > 0) ? static_cast<std::size_t>(dims.x) * static_cast<std::size_t>(dims.y) : 0u;
@@ -285,15 +321,126 @@ void EncounterScene::redraw(SceneFramePlan next,
       mapArea > 0u && pe32LightVisibility_.size() == mapArea;
   const auto &fowGrid = usePe32Light ? pe32LightVisibility_ : currentVisibility_;
   const std::uint64_t fowRev = usePe32Light ? lightVisibilityRevision_ : visibilityRevision_;
-  static const std::vector<render::SceneDraw> kNoOverlayFow;
-  if (inWorldFogOfWar_ && dims.x > 0 && dims.y > 0 && dims.z > 0 &&
-      fowGrid.size() == mapArea) {
-    if (usePe32Light) {
-      // Native PE32 3D per-tile palette shading (source.publishedLight) handles FOW
-      // directly in SceneSession without blocky 2D screen-space quadtree rectangles.
-      precomputedFow = &kNoOverlayFow;
-    } else {
-      const FowCacheKey key{
+
+  bool subtickDynamic = false;
+  if (inWorldAmbientEnvironment_ && envCfg.enableWeatherVfx &&
+      envCfg.weather.kind != render::WeatherKind::none &&
+      envCfg.weather.intensity > 0.0f) {
+    subtickDynamic = true;
+  } else if (inWorldSpellVfx_) {
+    if ((pe32Particles_ && pe32Particles_->activeCount() > 0u) ||
+        !wizardDeathFireworks_.empty()) {
+      subtickDynamic = true;
+    } else if (state.native.wizards) {
+      for (const auto &e : state.native.wizards->effects) {
+        if (!e.active || !e.extended)
+          continue;
+        const auto kind = e.extended->kind;
+        if ((kind == command_session::NativeExtendedEffectKind::persistentZone &&
+             e.spell != 33u && e.spell != 35u && e.spell != 58u &&
+             e.spell != 75u && e.spell != 77u) ||
+            (kind == command_session::NativeExtendedEffectKind::totem &&
+             e.spell != 69u && e.spell != 70u && e.spell != 91u && e.spell != 92u) ||
+            (kind == command_session::NativeExtendedEffectKind::bombardment &&
+             e.spell != 88u)) {
+          subtickDynamic = true;
+          break;
+        }
+      }
+    }
+  }
+
+  const bool canUsePostDrawCache = (stateOverride == nullptr || stateOverride == current_.get());
+  const PostDrawCacheKey postKey{
+      epoch_,
+      currentStateRevision(),
+      state.native.tick,
+      deathFinaleTicks_,
+      state.native.cellEpoch,
+      dims.x, dims.y, dims.z,
+      cam.view, cam.span, cam.diagonal, cam.cutLevel, cam.mode,
+      cam.column, cam.row,
+      cam.f11, cam.f15, cam.f41, cam.f45, cam.f49, cam.f4d, cam.f51, cam.f55,
+      cam.wrapColumnPriority, cam.wrapRowPriority,
+      cam.specialLayer,
+      vp.left, vp.top, vp.right, vp.bottom,
+      maxExtra,
+      inWorldSpellVfx_,
+      inWorldFogOfWar_,
+      usePe32Light,
+      inWorldAmbientEnvironment_,
+      bindings_.enableStatusPrintFx,
+      fowRev,
+      visibilityRevision_,
+      envCfg.enableWaterVfx,
+      envCfg.enableWeatherVfx,
+      envCfg.waterLevel,
+      envCfg.weather.kind,
+      envCfg.weather.intensity,
+      weatherOverrideRevision_,
+      bloodSplatters_.size(),
+      transientEffects_.size(),
+      nextTransientEffectSlot_,
+      wizardDeathEffects_.size(),
+      nextWizardDeathSlot_,
+      wizardDeathFireworks_.size(),
+      pe32Particles_ ? pe32Particles_->activeCount() : 0u,
+      totalPe32ParticlesSpawned_,
+      pe32Lightning_ ? pe32Lightning_->activeCount() : 0u,
+      totalPe32LightningBoltsSpawned_,
+      pe32MagicMist_ && pe32MagicMist_->active(),
+      subtickDynamic,
+      subtickDynamic ? visualTickOffset : 0.0,
+  };
+
+  if (canUsePostDrawCache && cachedPostDrawsValid_ && cachedPostDrawsKey_ == postKey) {
+    next.postDraws = cachedPostDraws_;
+    lastVfxStats_ = cachedPostDrawStats_;
+    ++postDrawCacheHits_;
+  } else {
+    std::optional<std::vector<encounter::MissionPortal>> portals;
+    if (mission_)
+      portals = mission_->portals();
+    const std::vector<render::SceneDraw> *precomputedFow = nullptr;
+    static const std::vector<render::SceneDraw> kNoOverlayFow;
+    if (inWorldFogOfWar_ && dims.x > 0 && dims.y > 0 && dims.z > 0 &&
+        fowGrid.size() == mapArea) {
+      if (usePe32Light) {
+        // Native PE32 3D per-tile palette shading (source.publishedLight) handles FOW
+        // directly in SceneSession without blocky 2D screen-space quadtree rectangles.
+        precomputedFow = &kNoOverlayFow;
+      } else {
+        const FowCacheKey key{
+            dims.x, dims.y, dims.z,
+            cam.view, cam.span, cam.diagonal, cam.cutLevel, cam.mode,
+            cam.column, cam.row,
+            cam.f11, cam.f15, cam.f41, cam.f45, cam.f49, cam.f4d, cam.f51, cam.f55,
+            cam.wrapColumnPriority, cam.wrapRowPriority,
+            cam.specialLayer,
+            vp.left, vp.top, vp.right, vp.bottom,
+            fowRev,
+        };
+        if (!cachedFowValid_ || !(cachedFowKey_ == key)) {
+          const auto transform = buildEncounterFogTransform(dims.x, dims.y, dims.z, cam);
+          render::IsometricFogStyle style;
+          style.minTileSize = 8;
+          style.bilinearFeather = true;
+          cachedFowDraws_ = render::emitIsometricFogOfWarDraws(
+              dims.x, dims.y, fowGrid, transform, vp, style);
+          cachedFowKey_ = key;
+          cachedFowValid_ = true;
+        }
+        precomputedFow = &cachedFowDraws_;
+      }
+    }
+    const std::vector<render::SceneDraw> *precomputedWater = nullptr;
+    std::size_t precomputedWaterTiles = 0u;
+    if (canUsePostDrawCache && inWorldAmbientEnvironment_ &&
+        envCfg.enableWaterVfx && envCfg.waterLevel > 0u) {
+      const WaterCacheKey wkey{
+          epoch_,
+          state.native.cellEpoch,
+          state.native.tick / 2u,
           dims.x, dims.y, dims.z,
           cam.view, cam.span, cam.diagonal, cam.cutLevel, cam.mode,
           cam.column, cam.row,
@@ -301,160 +448,180 @@ void EncounterScene::redraw(SceneFramePlan next,
           cam.wrapColumnPriority, cam.wrapRowPriority,
           cam.specialLayer,
           vp.left, vp.top, vp.right, vp.bottom,
-          fowRev,
+          envCfg.waterLevel,
+          inWorldFogOfWar_,
+          inWorldFogOfWar_ ? fowRev : 0u,
+          envCfg.maxWaterTiles,
       };
-      if (!cachedFowValid_ || !(cachedFowKey_ == key)) {
-        const auto transform = buildEncounterFogTransform(dims.x, dims.y, dims.z, cam);
-        render::IsometricFogStyle style;
-        style.minTileSize = 8;
-        style.bilinearFeather = true;
-        cachedFowDraws_ = render::emitIsometricFogOfWarDraws(
-            dims.x, dims.y, fowGrid, transform, vp, style);
-        cachedFowKey_ = key;
-        cachedFowValid_ = true;
+      if (cachedWaterValid_ && cachedWaterKey_ == wkey) {
+        ++waterDrawCacheHits_;
+      } else {
+        static const std::vector<std::uint8_t> kNoFogVisibility;
+        const auto waterTiles = buildEncounterWaterTiles(
+            state, cam, vp, envCfg.waterLevel, envCfg.terrainCatalog,
+            inWorldFogOfWar_ ? fowGrid : kNoFogVisibility, envCfg.maxWaterTiles);
+        cachedWaterTileCount_ = waterTiles.size();
+        if (!waterTiles.empty()) {
+          auto style = envCfg.waterStyle;
+          style.shimmerMode = render::CompositeMode::additive;
+          style.foamMode = render::CompositeMode::additive;
+          const float waterTimeSeconds = static_cast<float>((state.native.tick / 2u) * 0.16);
+          cachedWaterDraws_ = render::emitWaterSurfaceDraws(
+              waterTiles, vp, waterTimeSeconds, style);
+        } else {
+          cachedWaterDraws_.clear();
+        }
+        cachedWaterKey_ = wkey;
+        cachedWaterValid_ = true;
       }
-      precomputedFow = &cachedFowDraws_;
+      precomputedWater = &cachedWaterDraws_;
+      precomputedWaterTiles = cachedWaterTileCount_;
     }
-  }
-  std::vector<encounter::RealmPowerSite> powerSites;
-  if (encounterProfile_ && inWorldSpellVfx_)
-    powerSites = encounter::realmPowerSites(state, *encounterProfile_);
-  next.postDraws = buildEncounterPostDraws(
-      state, cam, vp, inWorldSpellVfx_, inWorldFogOfWar_,
-      fowGrid, portals ? &*portals : nullptr, maxExtra, &lastVfxStats_,
-      bindings_.enableStatusPrintFx ? &effectTypeCatalog_ : nullptr,
-      inWorldAmbientEnvironment_ ? &envCfg : nullptr, visualTickOffset,
-      precomputedFow,
-      (inWorldSpellVfx_ && pe32Particles_) ? &*pe32Particles_ : nullptr,
-      (inWorldSpellVfx_ && pe32MagicMist_ && pe32MagicMist_->active()) ? &*pe32MagicMist_ : nullptr,
-      powerSites.empty() ? nullptr : &powerSites,
-      (inWorldSpellVfx_ && pe32Lightning_) ? &*pe32Lightning_ : nullptr);
-  if (inWorldSpellVfx_ && !bloodSplatters_.empty() && dims.x > 0 && dims.y > 0) {
-    static const render::Image kBloodBright{
-        2, 2,
-        std::vector<std::uint32_t>(
-            4u, static_cast<std::uint16_t>(((122u >> 3) << 11) | ((18u >> 2) << 5) | (18u >> 3)))};
-    static const render::Image kBloodDark{
-        2, 2,
-        std::vector<std::uint32_t>(
-            4u, static_cast<std::uint16_t>(((86u >> 3) << 11) | ((12u >> 2) << 5) | (12u >> 3)))};
-    const reconstruction::TerrainViewProjection proj(dims.x, dims.y, cam);
-    const bool hasVis =
-        inWorldFogOfWar_ && currentVisibility_.size() == std::size_t(dims.x) * std::size_t(dims.y);
-    for (const auto &sp : bloodSplatters_) {
-      if (sp.cell.x < 0 || sp.cell.x >= dims.x || sp.cell.y < 0 || sp.cell.y >= dims.y)
-        continue;
-      if (hasVis && currentVisibility_[std::size_t(sp.cell.y) * std::size_t(dims.x) +
-                                       std::size_t(sp.cell.x)] == 0u)
-        continue;
-      const auto [cx, cy] = proj.project(sp.fine.x, sp.fine.y, sp.fine.z);
-      if (cx < vp.left - 24 || cx >= vp.right + 24 || cy < vp.top - 24 || cy >= vp.bottom + 24)
-        continue;
-      std::uint32_t rng = sp.seed ? sp.seed : 0x51a77e1u;
-      for (int k = 0; k < 5; ++k) {
-        rng = rng * 1664525u + 1013904223u;
-        const int ox = int((rng >> 16) % 21u) - 10;
-        rng = rng * 1664525u + 1013904223u;
-        const int oy = int((rng >> 16) % 11u) - 5;
-        render::SceneDraw d;
-        d.anchorX = cx + ox;
-        d.anchorY = cy + oy;
-        d.viewport = vp;
-        d.clip = true;
-        d.visible = true;
-        d.colourRectangle = render::ColourRectangle{(k % 2 == 0) ? kBloodBright : kBloodDark};
-        next.postDraws.push_back(std::move(d));
+    const std::vector<encounter::RealmPowerSite> *powerSitesPtr = nullptr;
+    if (encounterProfile_ && inWorldSpellVfx_) {
+      const auto &sites = cachedPowerSites(state);
+      if (!sites.empty())
+        powerSitesPtr = &sites;
+    }
+    next.postDraws = buildEncounterPostDraws(
+        state, cam, vp, inWorldSpellVfx_, inWorldFogOfWar_,
+        fowGrid, portals ? &*portals : nullptr, maxExtra, &lastVfxStats_,
+        bindings_.enableStatusPrintFx ? &effectTypeCatalog_ : nullptr,
+        inWorldAmbientEnvironment_ ? &envCfg : nullptr, visualTickOffset,
+        precomputedFow,
+        (inWorldSpellVfx_ && pe32Particles_) ? &*pe32Particles_ : nullptr,
+        (inWorldSpellVfx_ && pe32MagicMist_ && pe32MagicMist_->active()) ? &*pe32MagicMist_ : nullptr,
+        powerSitesPtr,
+        (inWorldSpellVfx_ && pe32Lightning_) ? &*pe32Lightning_ : nullptr,
+        precomputedWater, precomputedWaterTiles);
+    if (inWorldSpellVfx_ && !bloodSplatters_.empty() && dims.x > 0 && dims.y > 0) {
+      static const render::Image kBloodBright{
+          2, 2,
+          std::vector<std::uint32_t>(
+              4u, static_cast<std::uint16_t>(((122u >> 3) << 11) | ((18u >> 2) << 5) | (18u >> 3)))};
+      static const render::Image kBloodDark{
+          2, 2,
+          std::vector<std::uint32_t>(
+              4u, static_cast<std::uint16_t>(((86u >> 3) << 11) | ((12u >> 2) << 5) | (12u >> 3)))};
+      const reconstruction::TerrainViewProjection proj(dims.x, dims.y, cam);
+      const bool hasVis =
+          inWorldFogOfWar_ && currentVisibility_.size() == std::size_t(dims.x) * std::size_t(dims.y);
+      for (const auto &sp : bloodSplatters_) {
+        if (sp.cell.x < 0 || sp.cell.x >= dims.x || sp.cell.y < 0 || sp.cell.y >= dims.y)
+          continue;
+        if (hasVis && currentVisibility_[std::size_t(sp.cell.y) * std::size_t(dims.x) +
+                                         std::size_t(sp.cell.x)] == 0u)
+          continue;
+        const auto [cx, cy] = proj.project(sp.fine.x, sp.fine.y, sp.fine.z);
+        if (cx < vp.left - 24 || cx >= vp.right + 24 || cy < vp.top - 24 || cy >= vp.bottom + 24)
+          continue;
+        std::uint32_t rng = sp.seed ? sp.seed : 0x51a77e1u;
+        for (int k = 0; k < 5; ++k) {
+          rng = rng * 1664525u + 1013904223u;
+          const int ox = int((rng >> 16) % 21u) - 10;
+          rng = rng * 1664525u + 1013904223u;
+          const int oy = int((rng >> 16) % 11u) - 5;
+          render::SceneDraw d;
+          d.anchorX = cx + ox;
+          d.anchorY = cy + oy;
+          d.viewport = vp;
+          d.clip = true;
+          d.visible = true;
+          d.colourRectangle = render::ColourRectangle{(k % 2 == 0) ? kBloodBright : kBloodDark};
+          next.postDraws.push_back(std::move(d));
+        }
       }
     }
-  }
-  if (inWorldSpellVfx_ &&
-      (!wizardDeathEffects_.empty() || !wizardDeathFireworks_.empty() || !transientEffects_.empty()) &&
-      dims.x > 0 && dims.y > 0) {
-    const reconstruction::TerrainViewProjection proj(dims.x, dims.y, cam);
-    const bool hasVis =
-        inWorldFogOfWar_ && currentVisibility_.size() == std::size_t(dims.x) * std::size_t(dims.y);
-    auto lightCellVisible = [&](int cx, int cy) -> bool {
-      if (!hasVis)
-        return true;
-      if (cx < 0 || cx >= dims.x || cy < 0 || cy >= dims.y)
-        return false;
-      return currentVisibility_[std::size_t(cy) * std::size_t(dims.x) + std::size_t(cx)] >= 2u;
-    };
-    std::vector<render::DynamicPointLight> deathLights;
-    deathLights.reserve(wizardDeathEffects_.size() + wizardDeathFireworks_.size() + transientEffects_.size());
-    for (const auto &eff : wizardDeathEffects_) {
-      if (!lightCellVisible(eff.cell.x, eff.cell.y))
-        continue;
-      const auto [sx, sy] = proj.project(eff.fine.x, eff.fine.y, std::max(0, eff.fine.z - 28));
-      const float lifeFrac = std::clamp(1.0f - float(eff.ageTicks) / 40.0f, 0.0f, 1.0f);
-      const float pulse = eff.ageTicks < 6u
-                              ? (0.65f + 0.35f * (float(eff.ageTicks) / 5.0f))
-                              : lifeFrac;
-      const int radius = std::clamp(int(std::lround(70.0f + 55.0f * pulse)), 24, 136);
-      const std::uint8_t intensity =
-          static_cast<std::uint8_t>(std::clamp(int(std::lround(175.0f * pulse)), 16, 210));
-      deathLights.push_back({sx, sy - 8, radius, render::Rgb8{255, 218, 132}, intensity});
-    }
-    const double alpha = std::clamp(1.0 + visualTickOffset, 0.0, 1.0);
-    const int spanFx = dims.x * 32;
-    const int spanFy = dims.y * 32;
-    auto wrapFine = [](int v, int span) {
-      if (span <= 0)
-        return 0;
-      int r = v % span;
-      return r < 0 ? r + span : r;
-    };
-    auto wrappedDelta = [](int cur, int old, int span) {
-      int d = cur - old;
-      if (span > 0) {
-        if (d > span / 2)
-          d -= span;
-        else if (d < -span / 2)
-          d += span;
+    if (inWorldSpellVfx_ &&
+        (!wizardDeathEffects_.empty() || !wizardDeathFireworks_.empty() || !transientEffects_.empty()) &&
+        dims.x > 0 && dims.y > 0) {
+      const reconstruction::TerrainViewProjection proj(dims.x, dims.y, cam);
+      const bool hasVis =
+          inWorldFogOfWar_ && currentVisibility_.size() == std::size_t(dims.x) * std::size_t(dims.y);
+      auto lightCellVisible = [&](int cx, int cy) -> bool {
+        if (!hasVis)
+          return true;
+        if (cx < 0 || cx >= dims.x || cy < 0 || cy >= dims.y)
+          return false;
+        return currentVisibility_[std::size_t(cy) * std::size_t(dims.x) + std::size_t(cx)] >= 2u;
+      };
+      std::vector<render::DynamicPointLight> deathLights;
+      deathLights.reserve(wizardDeathEffects_.size() + wizardDeathFireworks_.size() + transientEffects_.size());
+      for (const auto &eff : wizardDeathEffects_) {
+        if (!lightCellVisible(eff.cell.x, eff.cell.y))
+          continue;
+        const auto [sx, sy] = proj.project(eff.fine.x, eff.fine.y, std::max(0, eff.fine.z - 28));
+        const float lifeFrac = std::clamp(1.0f - float(eff.ageTicks) / 40.0f, 0.0f, 1.0f);
+        const float pulse = eff.ageTicks < 6u
+                                ? (0.65f + 0.35f * (float(eff.ageTicks) / 5.0f))
+                                : lifeFrac;
+        const int radius = std::clamp(int(std::lround(70.0f + 55.0f * pulse)), 24, 136);
+        const std::uint8_t intensity =
+            static_cast<std::uint8_t>(std::clamp(int(std::lround(175.0f * pulse)), 16, 210));
+        deathLights.push_back({sx, sy - 8, radius, render::Rgb8{255, 218, 132}, intensity});
       }
-      return d;
-    };
-    for (const auto &fw : wizardDeathFireworks_) {
-      if (!lightCellVisible(fw.fine.x >> 5, fw.fine.y >> 5))
-        continue;
-      const int dx = wrappedDelta(fw.fine.x, fw.prevFine.x, spanFx);
-      const int dy = wrappedDelta(fw.fine.y, fw.prevFine.y, spanFy);
-      const int ix = wrapFine(int(std::lround(double(fw.prevFine.x) + double(dx) * alpha)), spanFx);
-      const int iy = wrapFine(int(std::lround(double(fw.prevFine.y) + double(dy) * alpha)), spanFy);
-      const int iz = int(std::lround(double(fw.prevFine.z) + double(fw.fine.z - fw.prevFine.z) * alpha));
-      const auto [sx, sy] = proj.project(ix, iy, iz);
-      const render::Rgb8 rgb = fw.colorIndex == 0u
-                                   ? render::Rgb8{116, 156, 255}
-                                   : (fw.colorIndex == 1u ? render::Rgb8{120, 245, 148}
-                                                          : render::Rgb8{255, 132, 104});
-      deathLights.push_back({sx, sy, 42, rgb, 128u});
+      const double alpha = std::clamp(1.0 + visualTickOffset, 0.0, 1.0);
+      const int spanFx = dims.x * 32;
+      const int spanFy = dims.y * 32;
+      auto wrapFine = [](int v, int span) {
+        if (span <= 0)
+          return 0;
+        int r = v % span;
+        return r < 0 ? r + span : r;
+      };
+      auto wrappedDelta = [](int cur, int old, int span) {
+        int d = cur - old;
+        if (span > 0) {
+          if (d > span / 2)
+            d -= span;
+          else if (d < -span / 2)
+            d += span;
+        }
+        return d;
+      };
+      for (const auto &fw : wizardDeathFireworks_) {
+        if (!lightCellVisible(fw.fine.x >> 5, fw.fine.y >> 5))
+          continue;
+        const int dx = wrappedDelta(fw.fine.x, fw.prevFine.x, spanFx);
+        const int dy = wrappedDelta(fw.fine.y, fw.prevFine.y, spanFy);
+        const int ix = wrapFine(int(std::lround(double(fw.prevFine.x) + double(dx) * alpha)), spanFx);
+        const int iy = wrapFine(int(std::lround(double(fw.prevFine.y) + double(dy) * alpha)), spanFy);
+        const int iz = int(std::lround(double(fw.prevFine.z) + double(fw.fine.z - fw.prevFine.z) * alpha));
+        const auto [sx, sy] = proj.project(ix, iy, iz);
+        const render::Rgb8 rgb = fw.colorIndex == 0u
+                                     ? render::Rgb8{116, 156, 255}
+                                     : (fw.colorIndex == 1u ? render::Rgb8{120, 245, 148}
+                                                            : render::Rgb8{255, 132, 104});
+        deathLights.push_back({sx, sy, 42, rgb, 128u});
+      }
+      for (const auto &eff : transientEffects_) {
+        if (!eff.emitLight || !lightCellVisible(eff.cell.x, eff.cell.y))
+          continue;
+        const auto [sx, sy] = proj.project(eff.fine.x, eff.fine.y, std::max(0, eff.fine.z - 16));
+        const float lifeFrac =
+            std::clamp(1.0f - float(eff.ageTicks) / float(std::max(1u, eff.maxTicks)), 0.0f, 1.0f);
+        const float baseR = eff.effectType == 45u ? 92.0f : (eff.effectType == 13u ? 68.0f : 56.0f);
+        const int radius = std::clamp(int(std::lround(baseR * (0.45f + 0.55f * lifeFrac))), 20, 116);
+        const std::uint8_t intensity =
+            static_cast<std::uint8_t>(std::clamp(int(std::lround(165.0f * lifeFrac)), 16, 190));
+        deathLights.push_back({sx, sy - 6, radius, eff.lightColor, intensity});
+      }
+      if (!deathLights.empty()) {
+        auto lightDraws = render::emitDynamicPointLightDraws(deathLights, vp, 192u);
+        next.postDraws.insert(next.postDraws.end(),
+                              std::make_move_iterator(lightDraws.begin()),
+                              std::make_move_iterator(lightDraws.end()));
+      }
     }
-    for (const auto &eff : transientEffects_) {
-      if (!eff.emitLight || !lightCellVisible(eff.cell.x, eff.cell.y))
-        continue;
-      const auto [sx, sy] = proj.project(eff.fine.x, eff.fine.y, std::max(0, eff.fine.z - 16));
-      const float lifeFrac =
-          std::clamp(1.0f - float(eff.ageTicks) / float(std::max(1u, eff.maxTicks)), 0.0f, 1.0f);
-      const float baseR = eff.effectType == 45u ? 92.0f : (eff.effectType == 13u ? 68.0f : 56.0f);
-      const int radius = std::clamp(int(std::lround(baseR * (0.45f + 0.55f * lifeFrac))), 20, 116);
-      const std::uint8_t intensity =
-          static_cast<std::uint8_t>(std::clamp(int(std::lround(165.0f * lifeFrac)), 16, 190));
-      deathLights.push_back({sx, sy - 6, radius, eff.lightColor, intensity});
+    if (inWorldFogOfWar_ && usePe32Light) {
+      lastVfxStats_.fowShadedTiles = pe32LightShadedTiles_;
     }
-    if (!deathLights.empty()) {
-      auto lightDraws = render::emitDynamicPointLightDraws(deathLights, vp, 192u);
-      next.postDraws.insert(next.postDraws.end(),
-                            std::make_move_iterator(lightDraws.begin()),
-                            std::make_move_iterator(lightDraws.end()));
+    if (canUsePostDrawCache) {
+      cachedPostDraws_ = next.postDraws;
+      cachedPostDrawStats_ = lastVfxStats_;
+      cachedPostDrawsKey_ = postKey;
+      cachedPostDrawsValid_ = true;
     }
-  }
-  if (inWorldFogOfWar_ && usePe32Light) {
-    std::size_t shaded = 0u;
-    for (std::uint8_t v : pe32LightVisibility_) {
-      if (v < 255u)
-        ++shaded;
-    }
-    lastVfxStats_.fowShadedTiles = shaded;
   }
 
   render::SceneBatchBudget budget;
@@ -495,6 +662,7 @@ void EncounterScene::setInWorldAmbientEnvironment(bool enabled) {
 
 void EncounterScene::setWeatherOverride(std::optional<render::WeatherConfig> weather) {
   weatherOverride_ = std::move(weather);
+  ++weatherOverrideRevision_;
   if (inWorldAmbientEnvironment_)
     redraw(scene_->recompose());
 }
@@ -594,7 +762,7 @@ void EncounterScene::applyPowerPointTerrainAnimation(
       powerPointTerrainAnim_.frames.empty())
     return;
   auto &map = *source.terrain;
-  const auto sites = encounter::realmPowerSites(state, *encounterProfile_);
+  const auto &sites = cachedPowerSites(state);
   const unsigned tpf = std::max(1u, powerPointTerrainAnim_.ticksPerFrame);
   const std::size_t stepIdx =
       static_cast<std::size_t>(state.native.tick / tpf) % powerPointTerrainAnim_.frames.size();
@@ -632,7 +800,7 @@ void EncounterScene::applyPowerPointChargeEffects(
   const auto dims = state.world.dimensions;
   if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
     return;
-  const auto sites = encounter::realmPowerSites(state, *encounterProfile_);
+  const auto &sites = cachedPowerSites(state);
   const std::size_t count = std::min(sites.size(), powerSiteEffects_.size());
   const auto &vis = *powerPointChargeVisual_;
   const bool hasFow = inWorldFogOfWar_ && currentVisibility_.size() ==

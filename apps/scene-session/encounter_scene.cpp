@@ -584,10 +584,7 @@ void EncounterScene::publishState(const command_session::Continuation &state,
   }
   const double alpha = std::clamp(interpolationAlpha, 0.0, 1.0);
   lastInterpolationAlpha_ = alpha;
-  const std::uint64_t liveRev =
-      mission_ ? (mission_->session().mutationRevision() ^
-                  (static_cast<std::uint64_t>(mission_->portals().size()) << 40))
-               : static_cast<std::uint64_t>(simulation_.worldView().state().sequence);
+  const std::uint64_t liveRev = currentStateRevision();
   const bool needTickSync =
       forceTickSync ||
       state.native.tick != lastSyncedPublishTick_ ||
@@ -1277,6 +1274,7 @@ void EncounterScene::stepDeathEffectsOnly() {
   if (!hasActiveDeathEffects() && !hasActivePortalExitEffects())
     return;
   ++deathFinaleTicks_;
+  invalidatePostDrawCaches();
   const auto &state = committed();
   advanceWizardDeathEffects(state.world.dimensions, 1u);
   advanceTransientEffects(1u);
@@ -1450,6 +1448,7 @@ bool EncounterScene::restoreReplaySnapshotInPlace(const game::Bytes &snapshotByt
   pendingCamera_.reset();
   cachedTerrainMap_.reset();
   cachedPublishedLight_.reset();
+  invalidatePostDrawCaches();
   lastSyncedPublishTick_ = UINT32_MAX;
   lastBoundVisibilityRevision_ = UINT64_MAX;
   pe32LightSeeded_ = false;
@@ -1529,6 +1528,7 @@ bool EncounterScene::mutateSandboxState(
   }
   cachedTerrainMap_.reset();
   cachedPublishedLight_.reset();
+  invalidatePostDrawCaches();
   lastSyncedPublishTick_ = UINT32_MAX;
   updateMinimapVisibility(updated);
   publishState(updated);

@@ -379,7 +379,7 @@ void SceneSession::render(SceneFramePlan &&plan,
 }
 
 render::GpuFrame SceneSession::renderAndPresentGpu(
-    SceneFramePlan &plan,
+    const SceneFramePlan &plan,
     render::SceneBatchBudget budget,
     bool capturePickDraws,
     render::SceneStart start) {
@@ -390,15 +390,14 @@ render::GpuFrame SceneSession::renderAndPresentGpu(
       budget.uploadBytes < 8192 || budget.time.count() <= 0)
     throw std::invalid_argument("Scene frame batch budget");
   render::GpuFrame presented;
+  auto &draws = renderDrawsScratch_;
+  draws.clear();
   if (plan.flatDrawsOnly_) {
-    if (!plan.postDraws.empty()) {
-      plan.draws.reserve(plan.draws.size() + plan.postDraws.size());
-      for (auto &post : plan.postDraws)
-        plan.draws.push_back(std::move(post));
-      plan.postDraws.clear();
-    }
-    renderDraws(plan, std::move(plan.draws), {}, budget, start,
-                reclaimedPlanDraws_, &presented);
+    draws.reserve(plan.draws.size() + plan.postDraws.size());
+    draws.insert(draws.end(), plan.draws.begin(), plan.draws.end());
+    draws.insert(draws.end(), plan.postDraws.begin(), plan.postDraws.end());
+    renderDraws(plan, std::move(draws), {}, budget, start,
+                renderDrawsScratch_, &presented);
   } else {
     std::vector<PickDraw> pickDraws;
     if (capturePickDraws &&
@@ -416,21 +415,14 @@ render::GpuFrame SceneSession::renderAndPresentGpu(
                                draw.anchorY, draw.viewport, entry.actor});
       }
     }
-    auto &draws = renderDrawsScratch_;
-    draws.clear();
     draws.reserve(plan.queue.size() + plan.postDraws.size());
-    for (auto &p : plan.queue)
-      p.forEachRasterMove([&](render::SceneDraw &&draw) {
-        draws.push_back(std::move(draw));
+    for (const auto &p : plan.queue)
+      p.forEachRaster([&](const render::SceneDraw &draw) {
+        draws.push_back(draw);
       });
-    for (auto &post : plan.postDraws)
-      draws.push_back(std::move(post));
-    plan.postDraws.clear();
+    draws.insert(draws.end(), plan.postDraws.begin(), plan.postDraws.end());
     renderDraws(plan, std::move(draws), std::move(pickDraws), budget, start,
                 renderDrawsScratch_, &presented);
-    plan.queue.clear();
-    if (plan.queue.capacity() > reclaimedPlanQueue_.capacity())
-      reclaimedPlanQueue_.swap(plan.queue);
   }
   return presented;
 }

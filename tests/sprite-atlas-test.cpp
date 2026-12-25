@@ -248,6 +248,37 @@ int main(int argc,char** argv)try{
         require(usedDraws<=5,"Batched additiveRect + disjoint copy/blend failed to coalesce draw calls");
         renderer.destroy(mask);renderer.destroy(src);
     }
+    // Persistent/sub-data instance VBO ring must survive multi-segment wrap (>1 MiB)
+    // and interleaved copy-instance / smallColourRects vertex-layout switches cleanly.
+    {
+        Image source{3,2,{0x1111,0x2222,0x3333,0x4444,0x5555,0x6666}},maskPixels{3,2,{1,1,1,1,0,1}},oracle=background;
+        for(unsigned i=0;i<oracle.pixels.size();++i)oracle.pixels[i]=(i*257u+0x123u)&65535u;
+        auto src=renderer.create(source,spriteFormat),mask=renderer.create(maskPixels,{8,{}});
+        renderer.update(actual,0,0,oracle);
+        auto applyCopy=[&](int ox,int oy){
+            for(int sy=0;sy<2;++sy)for(int sx=0;sx<3;++sx)
+                if(maskPixels.pixels[std::size_t(sy)*3+sx])oracle.pixels[std::size_t(oy+sy)*32+ox+sx]=source.pixels[std::size_t(sy)*3+sx];
+        };
+        // 80 batches * 512 instances * 28 bytes ~= 1.15 MiB -> wraps all 4 x 256 KiB ring segments.
+        renderer.batch([&]{
+            for(unsigned round=0;round<80;++round){
+                for(unsigned i=0;i<512;++i){
+                    const int x=int((round+i)%28),y=int((round*3+i)%10);
+                    applyCopy(x,y);
+                    renderer.composite(src,actual,{0,0,3,2},x,y,mask,{});
+                }
+                if((round&7u)==0u){
+                    const int sx=int(round%30),sy=int((round/2)%10);
+                    const std::uint16_t px=std::uint16_t(0x7c00u^(round*37u));
+                    std::vector<SmallColourDraw> smalls{{{sx,sy,sx+2,sy+2},{px,px,px,px},CompositeMode::copy}};
+                    for(int y=sy;y<sy+2;++y)for(int x=sx;x<sx+2;++x)oracle.pixels[std::size_t(y)*32+x]=px;
+                    renderer.smallColourRects(actual,smalls);
+                }
+            }
+        });
+        require(renderer.read(actual).pixels==oracle.pixels,"Instance VBO ring wrap or layout switch differed from scalar oracle");
+        renderer.destroy(mask);renderer.destroy(src);
+    }
     // 4K canvases (2 * 3840x2160 = 16.59M pixels) must not shrink the atlas
     // page down to 256x256 under GlBlitter's 64M global pixel ceiling.
     {

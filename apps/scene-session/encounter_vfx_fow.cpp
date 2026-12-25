@@ -1295,7 +1295,9 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
     const render::Pe32ParticleManager *pe32Particles,
     const render::Pe32MagicMistGrid *pe32MagicMist,
     const std::vector<encounter::RealmPowerSite> *powerSites,
-    const render::Pe32LightningPool *pe32Lightning) {
+    const render::Pe32LightningPool *pe32Lightning,
+    const std::vector<render::SceneDraw> *precomputedWaterDraws,
+    std::size_t precomputedWaterTileCount) {
   EncounterVfxFowStats stats{};
   std::vector<render::SceneDraw> post;
   if (maxAdditionalDraws == 0 ||
@@ -1311,29 +1313,39 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
   // 0. Animated isometric water-tile shimmer & shoreline foam (submitted before
   //    spell VFX, dynamic lights, and Fog-of-War so effects layer cleanly over water).
   if (environment && environment->enableWaterVfx && environment->waterLevel > 0u) {
-    static const std::vector<std::uint8_t> kNoFogVisibility;
-    const auto waterTiles = buildEncounterWaterTiles(
-        state, camera, viewport, environment->waterLevel,
-        environment->terrainCatalog,
-        enableFogOfWar ? visibilityStates : kNoFogVisibility,
-        environment->maxWaterTiles);
-    stats.waterTiles = waterTiles.size();
-    if (!waterTiles.empty()) {
-      auto style = environment->waterStyle;
-      style.shimmerMode = render::CompositeMode::additive;
-      style.foamMode = render::CompositeMode::additive;
-      // Quantize shimmer phase to 10 Hz (every 2 sim ticks) so consecutive 60 Hz
-      // frames hit the SceneRenderer colourAtlas_ cache instead of uploading fresh
-      // 64x64 shimmer patches 60 times/sec.
-      const float waterTimeSeconds = static_cast<float>((state.native.tick / 2u) * 0.16);
-      auto waterDraws = render::emitWaterSurfaceDraws(
-          waterTiles, viewport, waterTimeSeconds, style);
+    if (precomputedWaterDraws != nullptr) {
+      stats.waterTiles = precomputedWaterTileCount;
       const std::size_t waterBudget = std::min<std::size_t>(maxAdditionalDraws, 192u);
-      const std::size_t take = std::min(waterDraws.size(), waterBudget);
+      const std::size_t take = std::min(precomputedWaterDraws->size(), waterBudget);
       stats.waterDraws = take;
       post.reserve(take);
       for (std::size_t i = 0; i < take; ++i)
-        post.push_back(std::move(waterDraws[i]));
+        post.push_back((*precomputedWaterDraws)[i]);
+    } else {
+      static const std::vector<std::uint8_t> kNoFogVisibility;
+      const auto waterTiles = buildEncounterWaterTiles(
+          state, camera, viewport, environment->waterLevel,
+          environment->terrainCatalog,
+          enableFogOfWar ? visibilityStates : kNoFogVisibility,
+          environment->maxWaterTiles);
+      stats.waterTiles = waterTiles.size();
+      if (!waterTiles.empty()) {
+        auto style = environment->waterStyle;
+        style.shimmerMode = render::CompositeMode::additive;
+        style.foamMode = render::CompositeMode::additive;
+        // Quantize shimmer phase to 10 Hz (every 2 sim ticks) so consecutive 60 Hz
+        // frames hit the SceneRenderer colourAtlas_ cache instead of uploading fresh
+        // 64x64 shimmer patches 60 times/sec.
+        const float waterTimeSeconds = static_cast<float>((state.native.tick / 2u) * 0.16);
+        auto waterDraws = render::emitWaterSurfaceDraws(
+            waterTiles, viewport, waterTimeSeconds, style);
+        const std::size_t waterBudget = std::min<std::size_t>(maxAdditionalDraws, 192u);
+        const std::size_t take = std::min(waterDraws.size(), waterBudget);
+        stats.waterDraws = take;
+        post.reserve(take);
+        for (std::size_t i = 0; i < take; ++i)
+          post.push_back(std::move(waterDraws[i]));
+      }
     }
   }
 

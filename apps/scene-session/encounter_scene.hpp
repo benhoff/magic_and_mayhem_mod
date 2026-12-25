@@ -260,6 +260,132 @@ class EncounterScene {
   bool cachedFowValid_ = false;
   FowCacheKey cachedFowKey_{};
   std::vector<render::SceneDraw> cachedFowDraws_;
+  struct WaterCacheKey {
+    std::uint64_t epoch = 0;
+    std::uint64_t cellEpoch = 0;
+    std::uint32_t tickHalf = 0;
+    int dimsX = 0, dimsY = 0, dimsZ = 0;
+    std::uint32_t view = 0, span = 0, diagonal = 0, cutLevel = 0, mode = 0;
+    std::int32_t column = 0, row = 0;
+    std::int32_t f11 = 0, f15 = 0, f41 = 0, f45 = 0, f49 = 0, f4d = 0, f51 = 0, f55 = 0;
+    std::int32_t wrapColumnPriority = 0, wrapRowPriority = 0;
+    std::uint32_t specialLayer = 0;
+    int vpLeft = 0, vpTop = 0, vpRight = 0, vpBottom = 0;
+    unsigned waterLevel = 0;
+    bool fogOfWar = false;
+    std::uint64_t fowRev = 0;
+    std::size_t maxWaterTiles = 0;
+    bool operator==(const WaterCacheKey &o) const {
+      return epoch == o.epoch && cellEpoch == o.cellEpoch && tickHalf == o.tickHalf &&
+             dimsX == o.dimsX && dimsY == o.dimsY && dimsZ == o.dimsZ &&
+             view == o.view && span == o.span && diagonal == o.diagonal &&
+             cutLevel == o.cutLevel && mode == o.mode &&
+             column == o.column && row == o.row &&
+             f11 == o.f11 && f15 == o.f15 && f41 == o.f41 && f45 == o.f45 &&
+             f49 == o.f49 && f4d == o.f4d && f51 == o.f51 && f55 == o.f55 &&
+             wrapColumnPriority == o.wrapColumnPriority &&
+             wrapRowPriority == o.wrapRowPriority &&
+             specialLayer == o.specialLayer &&
+             vpLeft == o.vpLeft && vpTop == o.vpTop &&
+             vpRight == o.vpRight && vpBottom == o.vpBottom &&
+             waterLevel == o.waterLevel && fogOfWar == o.fogOfWar &&
+             fowRev == o.fowRev && maxWaterTiles == o.maxWaterTiles;
+    }
+  };
+  bool cachedWaterValid_ = false;
+  WaterCacheKey cachedWaterKey_{};
+  std::vector<render::SceneDraw> cachedWaterDraws_;
+  std::size_t cachedWaterTileCount_ = 0u;
+  std::uint64_t waterDrawCacheHits_ = 0u;
+  struct PostDrawCacheKey {
+    std::uint64_t epoch = 0;
+    std::uint64_t stateRevision = 0;
+    std::uint32_t tick = 0;
+    std::uint32_t deathFinaleTicks = 0;
+    std::uint64_t cellEpoch = 0;
+    int dimsX = 0, dimsY = 0, dimsZ = 0;
+    std::uint32_t view = 0, span = 0, diagonal = 0, cutLevel = 0, mode = 0;
+    std::int32_t column = 0, row = 0;
+    std::int32_t f11 = 0, f15 = 0, f41 = 0, f45 = 0, f49 = 0, f4d = 0, f51 = 0, f55 = 0;
+    std::int32_t wrapColumnPriority = 0, wrapRowPriority = 0;
+    std::uint32_t specialLayer = 0;
+    int vpLeft = 0, vpTop = 0, vpRight = 0, vpBottom = 0;
+    std::size_t maxExtra = 0;
+    bool spellVfx = false;
+    bool fogOfWar = false;
+    bool usePe32Light = false;
+    bool ambientEnv = false;
+    bool statusPrintFx = false;
+    std::uint64_t fowRev = 0;
+    std::uint64_t minimapVisRev = 0;
+    bool enableWaterVfx = false;
+    bool enableWeatherVfx = false;
+    unsigned waterLevel = 0;
+    render::WeatherKind weatherKind = render::WeatherKind::none;
+    float weatherIntensity = 0.0f;
+    std::uint64_t weatherOverrideRev = 0;
+    std::size_t bloodSplatterCount = 0;
+    std::size_t transientEffectCount = 0;
+    std::uint32_t nextTransientSlot = 0;
+    std::size_t wizardDeathCount = 0;
+    std::uint32_t nextWizardDeathSlot = 0;
+    std::size_t fireworkCount = 0;
+    std::size_t pe32ParticleCount = 0;
+    std::uint64_t pe32ParticlesSpawned = 0;
+    std::size_t pe32LightningCount = 0;
+    std::uint64_t pe32LightningSpawned = 0;
+    bool pe32MagicMistActive = false;
+    bool subtickDynamic = false;
+    double visualTickOffset = 0.0;
+    bool operator==(const PostDrawCacheKey &o) const {
+      return epoch == o.epoch && stateRevision == o.stateRevision &&
+             tick == o.tick && deathFinaleTicks == o.deathFinaleTicks &&
+             cellEpoch == o.cellEpoch &&
+             dimsX == o.dimsX && dimsY == o.dimsY && dimsZ == o.dimsZ &&
+             view == o.view && span == o.span && diagonal == o.diagonal &&
+             cutLevel == o.cutLevel && mode == o.mode &&
+             column == o.column && row == o.row &&
+             f11 == o.f11 && f15 == o.f15 && f41 == o.f41 && f45 == o.f45 &&
+             f49 == o.f49 && f4d == o.f4d && f51 == o.f51 && f55 == o.f55 &&
+             wrapColumnPriority == o.wrapColumnPriority &&
+             wrapRowPriority == o.wrapRowPriority &&
+             specialLayer == o.specialLayer &&
+             vpLeft == o.vpLeft && vpTop == o.vpTop &&
+             vpRight == o.vpRight && vpBottom == o.vpBottom &&
+             maxExtra == o.maxExtra && spellVfx == o.spellVfx &&
+             fogOfWar == o.fogOfWar && usePe32Light == o.usePe32Light &&
+             ambientEnv == o.ambientEnv && statusPrintFx == o.statusPrintFx &&
+             fowRev == o.fowRev && minimapVisRev == o.minimapVisRev &&
+             enableWaterVfx == o.enableWaterVfx && enableWeatherVfx == o.enableWeatherVfx &&
+             waterLevel == o.waterLevel && weatherKind == o.weatherKind &&
+             weatherIntensity == o.weatherIntensity &&
+             weatherOverrideRev == o.weatherOverrideRev &&
+             bloodSplatterCount == o.bloodSplatterCount &&
+             transientEffectCount == o.transientEffectCount &&
+             nextTransientSlot == o.nextTransientSlot &&
+             wizardDeathCount == o.wizardDeathCount &&
+             nextWizardDeathSlot == o.nextWizardDeathSlot &&
+             fireworkCount == o.fireworkCount &&
+             pe32ParticleCount == o.pe32ParticleCount &&
+             pe32ParticlesSpawned == o.pe32ParticlesSpawned &&
+             pe32LightningCount == o.pe32LightningCount &&
+             pe32LightningSpawned == o.pe32LightningSpawned &&
+             pe32MagicMistActive == o.pe32MagicMistActive &&
+             subtickDynamic == o.subtickDynamic &&
+             visualTickOffset == o.visualTickOffset;
+    }
+  };
+  bool cachedPostDrawsValid_ = false;
+  PostDrawCacheKey cachedPostDrawsKey_{};
+  std::vector<render::SceneDraw> cachedPostDraws_;
+  EncounterVfxFowStats cachedPostDrawStats_{};
+  std::uint64_t postDrawCacheHits_ = 0u;
+  std::uint64_t weatherOverrideRevision_ = 0u;
+  mutable bool cachedPowerSitesValid_ = false;
+  mutable std::uint64_t cachedPowerSitesEpoch_ = 0u;
+  mutable std::uint64_t cachedPowerSitesRevision_ = 0u;
+  mutable std::uint32_t cachedPowerSitesTick_ = 0u;
+  mutable std::vector<encounter::RealmPowerSite> cachedPowerSites_;
   EncounterArtAtlas art_;
   bool inWorldSpellVfx_ = true;
   bool inWorldFogOfWar_ = true;
@@ -371,6 +497,7 @@ class EncounterScene {
   render::Pe32PowerPointTimers pe32PowerPointTimers_{};
   render::Pe32ManaSpriteSpawner pe32ManaSpriteSpawner_{};
   std::vector<std::uint8_t> pe32LightVisibility_;
+  std::size_t pe32LightShadedTiles_ = 0u;
   std::uint64_t lightVisibilityRevision_ = 0u;
   std::uint32_t lastPe32LightTick_ = 0u;
   bool pe32LightSeeded_ = false;
@@ -693,6 +820,10 @@ class EncounterScene {
   void advanceWizardParticles(const command_session::Continuation &state, std::uint32_t dt);
   void advancePe32EnvironmentEffects(const command_session::Continuation &state, std::uint32_t dt);
   void updateMinimapVisibility(const command_session::Continuation &);
+  std::uint64_t currentStateRevision() const;
+  const std::vector<encounter::RealmPowerSite> &cachedPowerSites(
+      const command_session::Continuation &state) const;
+  void invalidatePostDrawCaches();
   void redraw(SceneFramePlan, const command_session::Continuation *stateOverride = nullptr,
               double visualTickOffset = 0.0);
   std::optional<game::Point> pickedStand(int x, int y) const;
@@ -898,6 +1029,8 @@ public:
   const std::vector<std::uint8_t> &pe32LightVisibility() const { return pe32LightVisibility_; }
   double lastInterpolationAlpha() const { return lastInterpolationAlpha_; }
   std::uint64_t renderedFrameCount() const { return renderedFrameCount_; }
+  std::uint64_t postDrawCacheHits() const { return postDrawCacheHits_; }
+  std::uint64_t waterDrawCacheHits() const { return waterDrawCacheHits_; }
   std::uint64_t totalSummonBurstVisualsSpawned() const { return totalSummonBurstVisualsSpawned_; }
   std::uint64_t totalCreateSpellVisualsSpawned() const { return totalCreateSpellVisualsSpawned_; }
   std::uint64_t totalExplosionVisualsSpawned() const { return totalExplosionVisualsSpawned_; }

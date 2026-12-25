@@ -410,9 +410,23 @@ struct GlBlitter::Impl {
     CopyImage copyImage=nullptr;
     using TextureBarrier=void(QOPENGLF_APIENTRYP)();
     TextureBarrier textureBarrier=nullptr;
+    using BufferStorage=void(QOPENGLF_APIENTRYP)(GLenum,GLsizeiptr,const void*,GLbitfield);
+    BufferStorage bufferStorage=nullptr;
+    static constexpr GLbitfield kMapPersistentBit=0x0040u;
+    static constexpr GLbitfield kMapCoherentBit=0x0080u;
+    static constexpr GLsizeiptr kCopyRingSegmentBytes=256*1024;
+    static constexpr unsigned kCopyRingSegments=4;
+    const bool copyVboSubDataEnabled=qEnvironmentVariableIntValue("MNM_COPY_VBO_BASELINE")!=1;
     const bool smallSpriteSnapshotBaseline=qEnvironmentVariableIntValue("MNM_WORLD_SPRITE_SNAPSHOT_BASELINE")==1;
     std::unique_ptr<QOpenGLShaderProgram> program,presentation,compositing,copying,importing,coordinateProgram,mappedWorldProgram,smallColour,keyedChain,blending,displaceBatch;
     GLuint vao=0,fbo=0,scratch=0,copyBuffer=0,paletteBank=0,colourBuffer=0,colourOperations=0;
+    std::uint8_t* copyMapped=nullptr;
+    GLsizeiptr copyBufferCapacity=0,copyRingOffset=0;
+    unsigned copyRingSegment=0;
+    std::array<GLsync,kCopyRingSegments> copyRingSyncs{};
+    bool copyBufferBound=false;
+    enum class VertexLayout : std::uint8_t {none,copy,smallColour};
+    VertexLayout vertexLayout=VertexLayout::none;
     int scratchWidth=0,scratchHeight=0;
     GLint scratchFormat=0;
     GLuint maskedColour=0,maskedSelection=0;
@@ -563,6 +577,9 @@ struct GlBlitter::Impl {
         if(qEnvironmentVariableIntValue("MNM_NATIVE_FEEDBACK_BASELINE")!=1 &&
            (actual.majorVersion()>4||(actual.majorVersion()==4&&actual.minorVersion()>=5)||context.hasExtension(QByteArrayLiteral("GL_ARB_texture_barrier"))))
             textureBarrier=reinterpret_cast<TextureBarrier>(context.getProcAddress(QByteArrayLiteral("glTextureBarrier")));
+        if(copyVboSubDataEnabled &&
+           (actual.majorVersion()>4||(actual.majorVersion()==4&&actual.minorVersion()>=4)||context.hasExtension(QByteArrayLiteral("GL_ARB_buffer_storage"))))
+            bufferStorage=reinterpret_cast<BufferStorage>(context.getProcAddress(QByteArrayLiteral("glBufferStorage")));
         if(!gl.initializeOpenGLFunctions())throw std::runtime_error("OpenGL 3.3 functions are unavailable");
         const auto string=[this](GLenum which){const auto* value=gl.glGetString(which);return value?std::string(reinterpret_cast<const char*>(value)):std::string{};};
         info={string(GL_VENDOR),string(GL_RENDERER),string(GL_VERSION)};
@@ -949,6 +966,98 @@ struct GlBlitter::Impl {
         ++counters.copies;
     }
     void flushCopies(){flushComposites();flushCopyInstances();flushDisplacements();}
+    GLintptr uploadInstanceBuffer(const void* data,GLsizeiptr bytes){
+        if(!copyVboSubDataEnabled){
+            if(!copyBuffer)gl.glGenBuffers(1,&copyBuffer);
+            gl.glBindBuffer(GL_ARRAY_BUFFER,copyBuffer);
+            copyBufferBound=true;
+            gl.glBufferData(GL_ARRAY_BUFFER,bytes,data,GL_STREAM_DRAW);
+            return 0;
+        }
+        const GLsizeiptr alignedBytes=(bytes+15)&~GLsizeiptr(15);
+        if(bufferStorage && alignedBytes<=kCopyRingSegmentBytes){
+            if(!copyBuffer){
+                gl.glGenBuffers(1,&copyBuffer);
+                gl.glBindBuffer(GL_ARRAY_BUFFER,copyBuffer);
+                copyBufferBound=true;
+                const GLsizeiptr totalBytes=kCopyRingSegmentBytes*GLsizeiptr(kCopyRingSegments);
+                const GLbitfield flags=GL_MAP_WRITE_BIT|kMapPersistentBit|kMapCoherentBit;
+                bufferStorage(GL_ARRAY_BUFFER,totalBytes,nullptr,flags);
+                if(void* mapped=gl.glMapBufferRange(GL_ARRAY_BUFFER,0,totalBytes,flags)){
+                    copyMapped=static_cast<std::uint8_t*>(mapped);
+                    copyBufferCapacity=totalBytes;
+                    copyRingSegment=0;
+                    copyRingOffset=0;
+                }else{
+                    gl.glDeleteBuffers(1,&copyBuffer);
+                    copyBuffer=0;
+                    copyBufferBound=false;
+                    bufferStorage=nullptr;
+                }
+            }
+            if(copyMapped){
+                if(!copyBufferBound){gl.glBindBuffer(GL_ARRAY_BUFFER,copyBuffer);copyBufferBound=true;}
+                if(copyRingOffset+alignedBytes>kCopyRingSegmentBytes){
+                    if(copyRingSyncs[copyRingSegment])gl.glDeleteSync(copyRingSyncs[copyRingSegment]);
+                    copyRingSyncs[copyRingSegment]=gl.glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
+                    copyRingSegment=(copyRingSegment+1u)%kCopyRingSegments;
+                    if(GLsync sync=copyRingSyncs[copyRingSegment]){
+                        GLenum waitStatus=GL_TIMEOUT_EXPIRED;
+                        while(waitStatus==GL_TIMEOUT_EXPIRED)
+                            waitStatus=gl.glClientWaitSync(sync,GL_SYNC_FLUSH_COMMANDS_BIT,1000000000ull);
+                        gl.glDeleteSync(sync);
+                        copyRingSyncs[copyRingSegment]=nullptr;
+                        if(waitStatus==GL_WAIT_FAILED)throw GraphicsFailure("Cannot synchronize persistent instance ring buffer");
+                    }
+                    copyRingOffset=0;
+                }
+                const GLintptr offset=GLintptr(copyRingSegment)*kCopyRingSegmentBytes+copyRingOffset;
+                std::memcpy(copyMapped+offset,data,std::size_t(bytes));
+                copyRingOffset+=alignedBytes;
+                return offset;
+            }
+        }
+        if(copyMapped){
+            for(GLsync& sync:copyRingSyncs){if(sync){gl.glDeleteSync(sync);sync=nullptr;}}
+            gl.glBindBuffer(GL_ARRAY_BUFFER,copyBuffer);
+            gl.glUnmapBuffer(GL_ARRAY_BUFFER);
+            copyMapped=nullptr;
+            gl.glDeleteBuffers(1,&copyBuffer);
+            copyBuffer=0;
+            copyBufferBound=false;
+            copyBufferCapacity=0;
+            copyRingOffset=0;
+            bufferStorage=nullptr;
+        }
+        if(!copyBuffer){
+            gl.glGenBuffers(1,&copyBuffer);
+            gl.glBindBuffer(GL_ARRAY_BUFFER,copyBuffer);
+            copyBufferBound=true;
+            copyBufferCapacity=std::max(kCopyRingSegmentBytes,alignedBytes);
+            gl.glBufferData(GL_ARRAY_BUFFER,copyBufferCapacity,nullptr,GL_STREAM_DRAW);
+            copyRingOffset=0;
+        }else if(!copyBufferBound){
+            gl.glBindBuffer(GL_ARRAY_BUFFER,copyBuffer);
+            copyBufferBound=true;
+        }
+        if(alignedBytes>copyBufferCapacity){
+            copyBufferCapacity=std::max(copyBufferCapacity*2,alignedBytes);
+            gl.glBufferData(GL_ARRAY_BUFFER,copyBufferCapacity,nullptr,GL_STREAM_DRAW);
+            copyRingOffset=0;
+        }else if(copyRingOffset+alignedBytes>copyBufferCapacity){
+            gl.glBufferData(GL_ARRAY_BUFFER,copyBufferCapacity,nullptr,GL_STREAM_DRAW);
+            copyRingOffset=0;
+        }
+        const GLintptr offset=copyRingOffset;
+        if(void* mapped=gl.glMapBufferRange(GL_ARRAY_BUFFER,offset,bytes,GL_MAP_WRITE_BIT|GL_MAP_UNSYNCHRONIZED_BIT)){
+            std::memcpy(mapped,data,std::size_t(bytes));
+            gl.glUnmapBuffer(GL_ARRAY_BUFFER);
+        }else{
+            gl.glBufferSubData(GL_ARRAY_BUFFER,offset,bytes,data);
+        }
+        copyRingOffset+=alignedBytes;
+        return offset;
+    }
     void flushCopyInstances(){
         if(instances.empty())return;
         Current current(context,surface,batchDepth>0);auto& dst=*copyDestination;
@@ -969,12 +1078,16 @@ struct GlBlitter::Impl {
         gl.glUniform1i(instanceUniforms.hasMask,copyMask!=0);gl.glUniform1i(instanceUniforms.hasKey,copyKey.has_value());
         gl.glUniform1ui(instanceUniforms.sourceKey,copyKey.value_or(0));gl.glUniform1ui(instanceUniforms.keyMask,instanceKeyMask);
         gl.glUniform2i(copyCanvasSize,dst.width,dst.height);
-        if(!copyBuffer)gl.glGenBuffers(1,&copyBuffer);
-        gl.glBindBuffer(GL_ARRAY_BUFFER,copyBuffer);
-        gl.glBufferData(GL_ARRAY_BUFFER,GLsizeiptr(instances.size()*sizeof(CopyInstance)),instances.data(),GL_STREAM_DRAW);
-        gl.glEnableVertexAttribArray(0);gl.glVertexAttribIPointer(0,4,GL_INT,sizeof(CopyInstance),nullptr);gl.glVertexAttribDivisor(0,1);
-        gl.glEnableVertexAttribArray(1);gl.glVertexAttribIPointer(1,2,GL_INT,sizeof(CopyInstance),reinterpret_cast<const void*>(sizeof(std::array<GLint,4>)));gl.glVertexAttribDivisor(1,1);
-        gl.glEnableVertexAttribArray(2);gl.glVertexAttribIPointer(2,1,GL_INT,sizeof(CopyInstance),reinterpret_cast<const void*>(sizeof(std::array<GLint,4>)+sizeof(std::array<GLint,2>)));gl.glVertexAttribDivisor(2,1);
+        const GLintptr baseOffset=uploadInstanceBuffer(instances.data(),GLsizeiptr(instances.size()*sizeof(CopyInstance)));
+        if(vertexLayout!=VertexLayout::copy){
+            gl.glEnableVertexAttribArray(0);gl.glVertexAttribDivisor(0,1);
+            gl.glEnableVertexAttribArray(1);gl.glVertexAttribDivisor(1,1);
+            gl.glEnableVertexAttribArray(2);gl.glVertexAttribDivisor(2,1);
+            vertexLayout=VertexLayout::copy;
+        }
+        gl.glVertexAttribIPointer(0,4,GL_INT,sizeof(CopyInstance),reinterpret_cast<const void*>(baseOffset));
+        gl.glVertexAttribIPointer(1,2,GL_INT,sizeof(CopyInstance),reinterpret_cast<const void*>(baseOffset+GLintptr(sizeof(std::array<GLint,4>))));
+        gl.glVertexAttribIPointer(2,1,GL_INT,sizeof(CopyInstance),reinterpret_cast<const void*>(baseOffset+GLintptr(sizeof(std::array<GLint,4>)+sizeof(std::array<GLint,2>))));
         gl.glDrawArraysInstanced(GL_TRIANGLES,0,6,GLsizei(instances.size()));
         ++counters.drawCalls;counters.drawInstances+=instances.size();
         ++counters.copyBatches;counters.maxCopyBatch=std::max(counters.maxCopyBatch,std::uint64_t(instances.size()));
@@ -1104,6 +1217,8 @@ struct GlBlitter::Impl {
                 deferredFrames.clear();
                 for(auto& pair:surfaces)release(pair.second);
                 for(const auto& timing:gpuTimings)gl.glDeleteQueries(2,timing.queries.data());
+                for(GLsync& sync:copyRingSyncs){if(sync){gl.glDeleteSync(sync);sync=nullptr;}}
+                if(copyMapped&&copyBuffer){gl.glBindBuffer(GL_ARRAY_BUFFER,copyBuffer);gl.glUnmapBuffer(GL_ARRAY_BUFFER);copyMapped=nullptr;}
                 deleteTextures(1,&scratch);deleteTextures(1,&maskedColour);deleteTextures(1,&maskedSelection);deleteTextures(1,&paletteBank);gl.glDeleteBuffers(1,&copyBuffer);gl.glDeleteBuffers(1,&colourBuffer);deleteTextures(1,&colourOperations);gl.glDeleteBuffers(3,blendBuffers.data());deleteTextures(3,blendTextures.data());blending.reset();keyedChain.reset();smallColour.reset();copying.reset();importing.reset();coordinateProgram.reset();mappedWorldProgram.reset();program.reset();presentation.reset();compositing.reset();gl.glDeleteVertexArrays(1,&vao);gl.glDeleteFramebuffers(1,&fbo);}
             catch(const std::exception&){}
         }
@@ -1714,11 +1829,13 @@ void GlBlitter::smallColourRectBatch(SurfaceId destination,const std::vector<Sma
     g.glBufferData(GL_TEXTURE_BUFFER,GLsizeiptr(words.size()*sizeof(GLuint)),words.data(),GL_STREAM_DRAW);
     g.glActiveTexture(GL_TEXTURE3);g.glBindTexture(GL_TEXTURE_BUFFER,p.colourOperations);
     g.glTexBuffer(GL_TEXTURE_BUFFER,GL_R32UI,p.colourBuffer);
-    if(!p.copyBuffer)g.glGenBuffers(1,&p.copyBuffer);
-    g.glBindBuffer(GL_ARRAY_BUFFER,p.copyBuffer);
-    g.glBufferData(GL_ARRAY_BUFFER,GLsizeiptr(instances.size()*sizeof(instances[0])),instances.data(),GL_STREAM_DRAW);
-    g.glEnableVertexAttribArray(0);g.glVertexAttribIPointer(0,4,GL_INT,sizeof(instances[0]),nullptr);g.glVertexAttribDivisor(0,1);
-    g.glDisableVertexAttribArray(1);g.glDisableVertexAttribArray(2);
+    const GLintptr baseOffset=p.uploadInstanceBuffer(instances.data(),GLsizeiptr(instances.size()*sizeof(instances[0])));
+    if(p.vertexLayout!=Impl::VertexLayout::smallColour){
+        g.glEnableVertexAttribArray(0);g.glVertexAttribDivisor(0,1);
+        g.glDisableVertexAttribArray(1);g.glDisableVertexAttribArray(2);
+        p.vertexLayout=Impl::VertexLayout::smallColour;
+    }
+    g.glVertexAttribIPointer(0,4,GL_INT,sizeof(instances[0]),reinterpret_cast<const void*>(baseOffset));
     g.glDrawArraysInstanced(GL_TRIANGLES,0,6,GLsizei(instances.size()));
     ++p.counters.drawCalls;p.counters.drawInstances+=instances.size();p.counters.copies+=writes.size();p.check();
 }
