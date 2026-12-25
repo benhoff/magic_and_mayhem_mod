@@ -82,6 +82,9 @@ void unlinkActionObject(cs::Continuation &c, m::Cell pos, unsigned kind);
 void applyPe32CreatureRankPromotion(cs::Continuation &c, const Profile &p,
                                     unsigned slot, unsigned oldRank, unsigned newRank);
 void checkBackend(const cs::Continuation &c, bool enabled);
+int pe32FineDistance3D(const cs::Continuation &c, const Profile &p,
+                       const m::AutonomousCreature &a,
+                       const m::AutonomousCreature &b);
 
 struct RegisteredCorpse {
   m::Cell position;
