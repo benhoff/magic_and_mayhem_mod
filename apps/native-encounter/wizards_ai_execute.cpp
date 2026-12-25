@@ -66,6 +66,7 @@ bool WizardFrame::execute(cs::NativeWizardController &v) {
           c.execution[v.actor].queuedFlag == 0u &&
           c.execution[v.actor].orders.front().destination == p.stand;
       if (!hasQueuedStandMove &&
+          !(s.economy.originalRules && wizard.ai.action == 2u) &&
           !(wizard.ai.behavior == 2u && wizard.destination == p.stand) &&
           curDist <= rng * 2u && (!needsLos || clearShot(v.actor, p.target))) {
         p.stand = wizard.ai.position;
@@ -95,8 +96,9 @@ bool WizardFrame::execute(cs::NativeWizardController &v) {
       }
       return true;
     }
-    if (wizard.ai.action == 2u && wizard.ai.behavior == 2u &&
-        wizard.destination == p.stand)
+    if (wizard.ai.action == 2u &&
+        (s.economy.originalRules ||
+         (wizard.ai.behavior == 2u && wizard.destination == p.stand)))
       return true;
     if ((p.spell == 71u || p.spell == 73u || p.spell == 89u) &&
         actorTargeted && !clearShot(v.actor, p.target)) {

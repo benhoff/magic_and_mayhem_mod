@@ -545,20 +545,24 @@ void planGroupTask(Continuation &c, const NativeCreatureProfile &p,
       const bool hasEmergency = std::any_of(
           strategicCands.begin(), strategicCands.end(),
           [](const NativeStrategicCandidate &cand) { return cand.emergency; });
-      const bool isFreshSummonRoot =
-          pe32Brain0MultiTick && proposal->root && g.observations.empty() &&
-          c.native.wizards->summons > 0u &&
-          (!replanning || !replanning->previous.has_value()) &&
-          s.actor < c.native.wizards->usedSummonSlots.size() &&
-          c.native.wizards->usedSummonSlots[s.actor] != 0;
-      // Exact Chaos.exe Brain 0 (0x0046b5e3 -> 0x00415c40, owner_campaign_candidates.cpp)
-      // + ET 8 SUMMON_CREATURE materialization window: a freshly summoned creature's
-      // initial Brain 0 regional search spans ~10 ticks at AI_timelimit/2 before
-      // committing non-emergency orders (e.g. Celtic1 Skeleton T4 spawn -> T5..T14 -> T15).
+      const bool isDynamicActor =
+          (tick >= 2 && c.native.worldSummonGenerations &&
+           s.actor < c.native.worldSummonGenerations->size() &&
+           (*c.native.worldSummonGenerations)[s.actor] != 0u) ||
+          (c.native.wizards->summons > 0u &&
+           s.actor < c.native.wizards->usedSummonSlots.size() &&
+           c.native.wizards->usedSummonSlots[s.actor] != 0);
+      const bool isFirstBrain0RootScan =
+          pe32Brain0MultiTick && proposal->root && isDynamicActor &&
+          s.members.size() <= 1u &&
+          (!replanning || !replanning->previous.has_value());
+      // Exact Chaos.exe Brain 0 (0x0046b5e3 -> 0x00415c40, owner_campaign_candidates.cpp):
+      // after Tick-1 unlimited bootstrap (0x0046b598, 0x7fffffff), any freshly deployed
+      // or freshly summoned non-wizard AI root spends its initial steady-state Brain 0
+      // regional search across ~10 ticks at AI_timelimit/2 before committing non-emergency
+      // orders (e.g. Celtic1 Redcap T1->T12, Skeleton T4->T15/T23).
       g.probe.remaining =
-          (isFreshSummonRoot && !strategicCands.empty() && !hasEmergency)
-              ? 10
-              : 0;
+          (isFirstBrain0RootScan && !hasEmergency) ? 10 : 0;
       return;
     }
     if (evaluator > MixedHostile)

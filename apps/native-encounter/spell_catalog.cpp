@@ -851,7 +851,9 @@ bool isActorInsideHostileHazard(const cs::Continuation &c, unsigned actor,
     if (isAllied(c, owner, int(ex.owner)))
       continue;
     if (ex.kind == cs::NativeExtendedEffectKind::bombardment ||
-        ex.kind == cs::NativeExtendedEffectKind::persistentZone) {
+        (ex.kind == cs::NativeExtendedEffectKind::persistentZone &&
+         e.spell != 62u && e.spell != 89u && e.spell != 69u &&
+         e.spell != 70u && e.spell != 77u)) {
       if (withinRadius(pos, ex.aim, ex.radius, c.world.dimensions))
         return true;
     }

@@ -4210,6 +4210,184 @@ void testHighValueLiveAiTailsParity(const std::filesystem::path &installRoot) {
   }
 }
 
+void testAiDuelFuzzPe32Parity(const std::filesystem::path &installRoot) {
+  RealmBattleRequest req;
+  req.realm = "Celtic/Forest";
+  req.section = "CFsec01";
+  req.summonRoster = {10u, 11u};
+  req.poolCapacity = 12;
+  req.startingMana = 100;
+  req.humanPlayer = true;
+  req.enableFullSpellbook = true;
+  req.enableStrategicAI = true;
+  req.playerWizardPath = "Wizards/_start.wzd";
+  req.enemyWizardPath = "Wizards/Celtic11.wzd";
+  req.useAuthenticEnemySpellbook = true;
+  req.difficulty = 1u;
+  const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+
+  // 1. Transient blast waves (SPELL_62/89) and totems/mist (69/70/77) must NOT trigger
+  //    isActorInsideHostileHazard emergency Kind-13 escape, while Fire (58) must.
+  {
+    auto live = createLive(profile, 4201u);
+    live.mutate([&](cs::Continuation &c) {
+      const auto w1Pos = c.world.creatures[1].ai.position;
+      auto &ef = c.native.wizards->effects.at(0);
+      ef = {};
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 89u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.owner = 0u;
+      ex.source = 0u;
+      ex.aim = w1Pos;
+      ex.origin = w1Pos;
+      ex.radius = 2u;
+      ex.remainingTicks = 4u;
+      ef.extended = ex;
+      require(!isActorInsideHostileHazard(c, 1u, w1Pos),
+              "AiDuelParity: transient SPELL_89 blast wave must not trigger isActorInsideHostileHazard");
+      ef.spell = 69u;
+      require(!isActorInsideHostileHazard(c, 1u, w1Pos),
+              "AiDuelParity: SPELL_69 Totem of Life must not trigger isActorInsideHostileHazard");
+      ef.spell = 58u;
+      require(isActorInsideHostileHazard(c, 1u, w1Pos),
+              "AiDuelParity: persistent SPELL_58 Fire must trigger isActorInsideHostileHazard");
+    });
+  }
+
+  // 2. Exact Chaos.exe 0x00442105..0x00442140 Kind-15 summon capacity gate:
+  //    With ownedCombatCount + 2 >= ControlLimit and dangerRatio == 0.0, an enemy
+  //    within 10 tiles must NOT bypass the capacity gate under originalRules;
+  //    raising ControlLimit so ownedCombatCount + 2 < ControlLimit must admit summoning.
+  {
+    auto live = createLive(profile, 4202u);
+    live.mutate([&](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      ws.economy.originalRules = true;
+      ws.strategic.enabled = false;
+      auto &ctrl = ws.controllers.at(1);
+      ctrl.spellbook.enabled = true;
+      ctrl.learned.fill(false);
+      ctrl.learned[11u] = true;
+      ws.admission.profiles[1].known.fill(0u);
+      ws.admission.profiles[1].known[11u] = 1u;
+      ws.admission.resource[1] = 45u * 256u;
+      // Place Cornelius within 6 tiles of Camulos (nearbyEnemyThreat == true)
+      // while keeping regional dangerRatio == 0.0.
+      const auto w1Pos = c.world.creatures[1].ai.position;
+      c.world.creatures[0].ai.position = {std::max(2, w1Pos.x - 6), w1Pos.y, w1Pos.z};
+      c.world.creatures[0].ai.visible[1] = 30u;
+      unsigned allyCount = 0u;
+      for (std::size_t i = 2u; i < c.world.creatures.size(); ++i) {
+        const auto &cr = c.world.creatures[i];
+        if (cr.ai.active && cr.ai.health > 0u && cr.ai.owner == 1 && !cs::model::isWizardKind(cr.ai.kind))
+          ++allyCount;
+      }
+      require(allyCount >= 1u, "AiDuelParity: expected at least one living Camulos combat unit");
+      if (c.native.regionalDanger) {
+        c.native.regionalDanger->state.dangerTotals.fill(0);
+        c.native.regionalDanger->state.deductionTotals.fill(100);
+      }
+      ctrl.spellbook.controlLimit = allyCount + 2u;
+      auto planBlocked = selectFullWizardTacticalPlan(
+          c, profile, ctrl,
+          [](unsigned, unsigned, unsigned) { return 0; },
+          [](unsigned, unsigned) { return true; });
+      require(!planBlocked.has_value(),
+              "AiDuelParity: 0x00442105 must block Kind-15 summon at count+2 == cap when dangerRatio<0.2");
+
+      ctrl.spellbook.controlLimit = allyCount + 3u;
+      auto planAdmitted = selectFullWizardTacticalPlan(
+          c, profile, ctrl,
+          [](unsigned, unsigned, unsigned) { return 0; },
+          [](unsigned, unsigned) { return true; });
+      require(planAdmitted.has_value() && planAdmitted->spell == 11u,
+              "AiDuelParity: 0x00442105 must admit Kind-15 summon when count+2 < cap");
+    });
+  }
+
+  // 3. Exact Chaos.exe owner_campaign_bolts.cpp:254 standing-cast gate:
+  //    Under originalRules, an AI wizard actively walking (ai.action == 2)
+  //    must NOT fire non-summon SPELL_71 Fireball mid-sprint.
+  {
+    auto live = createLive(profile, 4203u);
+    live.mutate([&](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      ws.economy.originalRules = true;
+      ws.controllers[1].learned.fill(false);
+      ws.controllers[1].nextThink = 999u;
+      const auto &w1 = c.world.creatures[1];
+      const auto d = c.world.dimensions;
+      cs::NativeCreatureGeometry geom(c, profile.native);
+      cs::model::Cell walkDest = w1.ai.position;
+      bool foundDest = false;
+      for (int dy = -4; dy <= 4 && !foundDest; ++dy) {
+        for (int dx = -4; dx <= 4 && !foundDest; ++dx) {
+          if (std::max(std::abs(dx), std::abs(dy)) < 3)
+            continue;
+          cs::model::Cell cand{(w1.ai.position.x + dx + d.x) % d.x,
+                               (w1.ai.position.y + dy + d.y) % d.y,
+                               w1.ai.position.z};
+          if (geom.legal(w1, cand) && geom.ground(w1, cand)) {
+            walkDest = cand;
+            foundDest = true;
+          }
+        }
+      }
+      require(foundDest, "AiDuelParity: walking bolt test requires reachable destination");
+      ws.strategic.enabled = true;
+      cs::NativeStrategicOrder ord;
+      ord.source = 0x8000u + 1u;
+      ord.owner = 1u;
+      ord.kind = 11u;
+      ord.serial = 0x80000012u;
+      ord.started = ws.tick;
+      ord.expires = ws.tick + 80u;
+      ord.targetIndex = 0u;
+      ord.destination = walkDest;
+      ord.members = {1u};
+      ord.score = 0.60f;
+      ws.strategic.orders.push_back(ord);
+    });
+    bool reachedWalk = false;
+    for (int t = 0; t < 15; ++t) {
+      live.step();
+      if (live.continuation().world.creatures[1].ai.action == 2u) {
+        reachedWalk = true;
+        break;
+      }
+    }
+    require(reachedWalk, "AiDuelParity: walking bolt test wizard must enter ai.action == 2");
+    live.mutate([&](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      ws.strategic.enabled = false;
+      auto &ctrl = ws.controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[71u] = true;
+      ws.admission.profiles[1].known.fill(0u);
+      ws.admission.profiles[1].known[71u] = 1u;
+      ws.admission.resource[1] = 45u * 256u;
+      ctrl.nextThink = 0u;
+      const auto w1Pos = c.world.creatures[1].ai.position;
+      c.world.creatures[0].ai.position = {std::max(2, w1Pos.x - 4), w1Pos.y, w1Pos.z};
+      c.world.creatures[0].ai.visible[1] = 30u;
+    });
+    for (int t = 0; t < 6; ++t) {
+      const auto &beforeC = live.continuation();
+      const bool walking = beforeC.world.creatures[1].ai.action == 2u;
+      const unsigned castsBefore = beforeC.native.wizards->casts;
+      live.step();
+      const auto &afterC = live.continuation();
+      if (walking && afterC.world.creatures[1].ai.action == 2u) {
+        require(afterC.native.wizards->casts == castsBefore,
+                "AiDuelParity: non-summon SPELL_71 must not fire while walking (action==2) under originalRules");
+      }
+    }
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -4239,6 +4417,7 @@ int main(int argc, char **argv) try {
   testChasedRivalWizardCastsInsteadOfEndlessRetreat(installRoot);
   testPe32CfgGuard512bWave2CombatDoorsQbParity(installRoot);
   testHighValueLiveAiTailsParity(installRoot);
+  testAiDuelFuzzPe32Parity(installRoot);
   std::cout << "native-wizard-wzd-ai-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

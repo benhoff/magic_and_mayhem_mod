@@ -347,6 +347,7 @@ void refineStraightCastTravelAndCollision(const cs::Continuation &c,
   auto ray = game::Pe32Ray3D::init(rx, ry, rz, tx, ty, tz, dims.x, dims.y, 32, &dummy);
   m::Cell curCell{rx >> 5, ry >> 5, rz >> 4};
   m::Cell prevCell = curCell;
+  m::Cell lastBlastCell = curCell;
   for (unsigned st = 1u; st <= 2048u; ++st) {
     if (rx == tx && ry == ty && rz == tz)
       break;
@@ -361,6 +362,14 @@ void refineStraightCastTravelAndCollision(const cs::Continuation &c,
     if (cx != curCell.x || cy != curCell.y || cz != curCell.z) {
       prevCell = curCell;
       curCell = {cx, cy, cz};
+      // Exact Chaos.exe 0x004886bf..0x004887e4 -> 0x004ead30:
+      // Effect+0x1f6/+0x1fa/+0x1fe (lastBlastCell) updates to prevCell only
+      // when curCell leaves the 3D Chebyshev-1 neighborhood of lastBlastCell.
+      const int ldx = std::abs(game::pe32TorusSignedDelta(cx, lastBlastCell.x, dims.x));
+      const int ldy = std::abs(game::pe32TorusSignedDelta(cy, lastBlastCell.y, dims.y));
+      const int ldz = std::abs(cz - lastBlastCell.z);
+      if (ldx > 1 || ldy > 1 || ldz > 1)
+        lastBlastCell = prevCell;
     }
     const std::size_t idx =
         (std::size_t(cz) * std::size_t(dims.y) + std::size_t(cy)) *
@@ -385,7 +394,7 @@ void refineStraightCastTravelAndCollision(const cs::Continuation &c,
                           ? unsigned(std::clamp(int((st + unsigned(speed) - 1u) / unsigned(speed)), 1, 20))
                           : unsigned(std::clamp(int(std::floor(hitDist / double(speed))), 1, 20));
         ex.target = UINT32_MAX;
-        ex.aim = (e.spell == 89u) ? prevCell : m::Cell{cx, cy, cz};
+        ex.aim = (e.spell == 89u) ? lastBlastCell : m::Cell{cx, cy, cz};
         break;
       }
     }
@@ -430,7 +439,7 @@ void refineStraightCastTravelAndCollision(const cs::Continuation &c,
       if (e.spell == 89u) {
         if (intercepted) {
           ex.target = UINT32_MAX;
-          ex.aim = prevCell;
+          ex.aim = lastBlastCell;
         }
         travelTicks = unsigned(std::clamp(
             int((st + unsigned(speed) - 1u) / unsigned(speed)), 1, 20));

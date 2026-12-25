@@ -126,6 +126,8 @@ class ArenaSpec:
         (13, 71, 4),
     )
     artifact_tiles: tuple[tuple[int, int, int], ...] = ()
+    ai_duel: bool = False
+    exact_opening_ticks: int = 0
 
 
 ARENAS: dict[str, ArenaSpec] = {
@@ -719,6 +721,168 @@ CreatureType = 10
             3: (12, 64, 4),
         },
         wizard_cell=(10, 71, 4),
+        ai_duel=True,
+        exact_opening_ticks=10,
+    ),
+    "greek1_multi_wizard_duel": ArenaSpec(
+        name="greek1_multi_wizard_duel",
+        realm="Greek",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied AI wizard Lucan next to Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = Lucan
+DeploymentType = CHARACTER
+DeployedArmy = Lucan
+Temporary = True
+DeployNextToCharacter = Cornelius
+Wizard = True
+CanCastOnAllies = True
+CreatureType = 24
+
+[EVENT_2]
+COMMENT = Deploy hostile AI wizard Odysseus in temple
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = Odysseus
+DeploymentType = LOCATION
+DeployedArmy = Odysseus
+Temporary = True
+DeploymentLocation = GM00 Odysseus Deploy
+Wizard = True
+
+[EVENT_3]
+COMMENT = Rush Odysseus with player Redcap 1
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = RushRedcap1
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = GM00 Odysseus Deploy
+CreatureType = 10
+
+[EVENT_4]
+COMMENT = Rush Odysseus with player Redcap 2
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = RushRedcap2
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = GM00 Odysseus Deploy
+CreatureType = 10
+""",
+        ally_slots=(0, 3, 4),
+        hostile_slots=(1,),
+        slot_anchor={
+            0: (32, 47, 2),
+            1: (12, 10, 7),
+            2: (33, 47, 2),
+            3: (12, 11, 7),
+            4: (13, 10, 7),
+        },
+        wizard_cell=(32, 47, 2),
+        walkable_tiles=(
+            (32, 47, 2),
+            (32, 48, 2),
+            (31, 47, 2),
+            (31, 48, 2),
+            (32, 46, 2),
+            (33, 48, 2),
+        ),
+        summon_tiles=((31, 47, 2), (32, 48, 2), (31, 48, 2), (33, 48, 2)),
+        ground_tiles=((31, 47, 2), (32, 48, 2), (33, 47, 2), (32, 46, 2)),
+        ai_duel=True,
+        exact_opening_ticks=3,
+    ),
+    "medieval1_castle_wizard_duel": ArenaSpec(
+        name="medieval1_castle_wizard_duel",
+        realm="Medieval",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied AI wizard Lucan on Carbonek courtyard
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = Lucan
+DeploymentType = LOCATION
+DeployedArmy = Lucan
+Wizard = True
+CanCastOnAllies = True
+CreatureType = 24
+DeploymentLocation = M101 Deploy Lucan
+
+[EVENT_2]
+COMMENT = Deploy allied AI wizard Ariadne
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = Ariadne
+DeploymentType = LOCATION
+DeployedArmy = Ariadne
+Wizard = True
+CanCastOnAllies = True
+CreatureType = 25
+DeploymentLocation = M101 Deploy Ariadne
+
+[EVENT_3]
+COMMENT = Deploy hostile AI wizard Gurgurant wounded at 40% HP
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = Gurgurant
+DeploymentType = LOCATION
+DeployedArmy = Gurgurant
+Wizard = True
+CanCastOnAllies = True
+CreatureType = 26
+DeploymentLocation = M101 Deploy Apprentice
+InitialHealth = 40
+
+[EVENT_4]
+COMMENT = Rush Gurgurant with player Troll
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = RushTroll
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = M101 Deploy Apprentice
+CreatureType = 21
+""",
+        ally_slots=(0, 4),
+        hostile_slots=(3,),
+        slot_anchor={
+            0: (49, 76, 6),
+            1: (48, 73, 6),
+            2: (49, 73, 6),
+            3: (48, 72, 6),
+            4: (49, 72, 6),
+        },
+        wizard_cell=(49, 76, 6),
+        walkable_tiles=(
+            (49, 76, 6),
+            (50, 76, 6),
+            (49, 75, 6),
+            (49, 74, 6),
+            (48, 75, 6),
+            (48, 74, 6),
+        ),
+        summon_tiles=((49, 74, 6), (48, 75, 6), (50, 75, 6), (49, 75, 6)),
+        ground_tiles=((48, 74, 6), (49, 74, 6), (49, 75, 6), (50, 75, 6)),
+        ai_duel=True,
+        exact_opening_ticks=3,
     ),
 }
 
@@ -767,7 +931,7 @@ def generate_random_case(
 ) -> FuzzCase:
     """Deterministically generate a multi-command interactive fuzz stream."""
     rng = random.Random(seed * 0x9E3779B1 ^ 0x517CC1B7)
-    arena_names = sorted(k for k in ARENAS.keys() if k != "celtic1_enemy_wizard_duel")
+    arena_names = sorted(k for k, a in ARENAS.items() if not a.ai_duel)
     chosen_arena = arena_name or rng.choice(arena_names)
     arena = ARENAS[chosen_arena]
 
@@ -1239,6 +1403,57 @@ def generate_motif_cases() -> list[FuzzCase]:
                 "move 226 1 24 57 6",
             ),
         ),
+        FuzzCase(
+            name="motif_ai_duel_celtic_camulos_clash",
+            arena="celtic1_enemy_wizard_duel",
+            seed=4101,
+            ticks=180,
+            commands=(
+                "reseed 1 4101",
+                # 180-tick live enemy-wizard duel vs Camulos (Celtic11.wzd): Super Fireball (89)
+                # intercept on Camulos's summoned Skeleton, Hero buffs (Iron Skin + Haste),
+                # Redcap escort clash, and follow-up Fireball (71) / Lightning (72).
+                _fmt_cast(9, 89, 0, 1, (10, 71, 4), (11, 64, 4)),
+                "attack 24 2 3",
+                _fmt_cast(38, 74, 0, 2, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(62, 82, 0, 2, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(92, 71, 0, 1, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(126, 72, 0, 1, (10, 71, 4), (11, 64, 4)),
+                "move 152 0 11 70 4",
+            ),
+        ),
+        FuzzCase(
+            name="motif_ai_duel_greek_three_wizards",
+            arena="greek1_multi_wizard_duel",
+            seed=4102,
+            ticks=160,
+            commands=(
+                "reseed 1 4102",
+                # 160-tick 3-wizard Greek R1 duel (Cornelius at (7,32,2) + allied AI Lucan vs hostile AI Odysseus)
+                # with Cornelius buffs, summons, and movement while Odysseus & Lucan cast autonomously.
+                _fmt_cast(8, 74, 0, 0, (7, 32, 2), (7, 32, 2)),
+                _fmt_cast(30, 82, 0, 0, (7, 32, 2), (7, 32, 2)),
+                _fmt_cast(56, 1, 0, -1, (7, 32, 2), (7, 33, 2)),
+                "move 84 0 7 33 2",
+                _fmt_cast(112, 78, 0, 0, (7, 33, 2), (7, 33, 2)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_ai_duel_medieval_castle_wizards",
+            arena="medieval1_castle_wizard_duel",
+            seed=4103,
+            ticks=160,
+            commands=(
+                "reseed 1 4103",
+                # 160-tick 4-wizard Medieval R1 multi-Z castle duel (Cornelius + allied Lucan & Ariadne
+                # vs wounded hostile Gurgurant) with Cornelius spells & movement.
+                _fmt_cast(8, 74, 0, 0, (49, 76, 6), (49, 76, 6)),
+                _fmt_cast(32, 1, 0, -1, (49, 76, 6), (49, 75, 6)),
+                _fmt_cast(64, 58, 0, -1, (49, 76, 6), (48, 74, 6)),
+                "move 96 0 49 75 6",
+                _fmt_cast(124, 82, 0, 0, (49, 75, 6), (49, 75, 6)),
+            ),
+        ),
     ]
 
 
@@ -1324,6 +1539,154 @@ def minimize_fuzz_case(
     return best_case, best_diff, evals
 
 
+def summarize_ai_duel_wizards(trace: dict) -> dict[str, dict]:
+    """Extract per-AI-wizard (non-player slot != 0) telemetry keyed by start cell."""
+    snaps = sorted(trace.get("simSnapshots") or [], key=lambda s: int(s.get("tick", 0)))
+    ai_wiz: dict[str, dict] = {}
+    owner_to_key: dict[int, str] = {}
+    seen_slots_by_owner: dict[int, set[int]] = {}
+    prev_mana: dict[str, int] = {}
+    first_pos: dict[str, tuple[int, int, int]] = {}
+    player_owner: int | None = None
+
+    for snap in snaps:
+        t = int(snap.get("tick", 0))
+        wiz_by_owner = {
+            int(w["owner"]): w
+            for w in (snap.get("wizards") or [])
+        }
+        for cr in snap.get("creatures") or []:
+            slot = int(cr.get("slot", -1))
+            owner = int(cr.get("owner", -1))
+            if slot == 0:
+                if player_owner is None:
+                    player_owner = owner
+                continue
+            if player_owner is not None and owner == player_owner:
+                continue
+            species = int(cr.get("species", -1))
+            seen = seen_slots_by_owner.setdefault(owner, set())
+            is_new = slot not in seen
+            if is_new:
+                seen.add(slot)
+            is_wizard = species in (0, 24, 25, 26)
+            if is_wizard:
+                fine = tuple(int(v) for v in (cr.get("fine") or [0, 0, 0])[:3])
+                hp = int(cr.get("hp", 0))
+                mana_fp8 = cr.get("manaFp8")
+                if mana_fp8 is None and owner in wiz_by_owner:
+                    mana_fp8 = wiz_by_owner[owner].get("manaFp8")
+                mana_int = int(mana_fp8) // 256 if mana_fp8 is not None else None
+                key = owner_to_key.get(owner)
+                if key is None:
+                    key = f"({fine[0] // 32},{fine[1] // 32})"
+                    owner_to_key[owner] = key
+                    ai_wiz[key] = {
+                        "key": key,
+                        "owner": owner,
+                        "startTick": t,
+                        "startHp": hp,
+                        "endHp": hp,
+                        "startMana": mana_int,
+                        "endMana": mana_int,
+                        "manaDrops": [],
+                        "summons": [],
+                        "moved": False,
+                        "acted": False,
+                        "_firstBeh": int(cr.get("behavior", 0)),
+                    }
+                    first_pos[key] = fine
+                entry = ai_wiz[key]
+                entry["endHp"] = hp
+                if mana_int is not None:
+                    entry["endMana"] = mana_int
+                    if key in prev_mana and int(mana_fp8) < prev_mana[key] - 128:
+                        entry["manaDrops"].append((t, (prev_mana[key] - int(mana_fp8)) // 256))
+                        entry["acted"] = True
+                    prev_mana[key] = int(mana_fp8)
+                if fine != first_pos[key]:
+                    entry["moved"] = True
+                    entry["acted"] = True
+                if int(cr.get("behavior", 0)) != entry["_firstBeh"]:
+                    entry["acted"] = True
+            elif is_new and t > 1 and owner in owner_to_key:
+                ai_wiz[owner_to_key[owner]]["summons"].append((t, species))
+    return ai_wiz
+
+
+def evaluate_ai_duel_parity(
+    w_trace: dict,
+    n_trace: dict,
+    *,
+    micro_mod,
+    arena: ArenaSpec,
+    case: FuzzCase,
+    compare_fine: bool = True,
+    compare_status_timers: bool = True,
+    compare_world_summary: bool = True,
+    compare_world_deltas: bool = True,
+) -> dict:
+    """Evaluate strict opening exact-match + full-horizon AI duel parity invariants."""
+    failures: list[str] = []
+    opening_ticks = min(case.ticks, max(0, int(arena.exact_opening_ticks)))
+    opening_exact = True
+    opening_first_div = None
+    if opening_ticks > 0:
+        opening_diff = micro_mod.diff_micro_traces(
+            w_trace,
+            n_trace,
+            max_ticks=opening_ticks,
+            compare_prng=True,
+            compare_fine=compare_fine,
+            compare_status_timers=compare_status_timers,
+            compare_world_summary=compare_world_summary,
+            compare_world_deltas=compare_world_deltas,
+        )
+        opening_exact = bool(opening_diff.get("exactMatch")) and opening_diff.get("ticksCompared", 0) >= opening_ticks
+        opening_first_div = opening_diff.get("firstDivergence")
+        if not opening_exact:
+            failures.append(f"opening_1..{opening_ticks}_div={opening_first_div}")
+
+    w_wiz = summarize_ai_duel_wizards(w_trace)
+    n_wiz = summarize_ai_duel_wizards(n_trace)
+    if set(w_wiz.keys()) != set(n_wiz.keys()):
+        failures.append(f"ai_wizards_mismatch(W={sorted(w_wiz)}, N={sorted(n_wiz)})")
+    else:
+        for key in sorted(w_wiz):
+            ww = w_wiz[key]
+            nw = n_wiz[key]
+            if ww["startHp"] != nw["startHp"]:
+                failures.append(f"{key}_startHp(W={ww['startHp']}, N={nw['startHp']})")
+            if ww["startMana"] is not None and nw["startMana"] is not None and ww["startMana"] != nw["startMana"]:
+                failures.append(f"{key}_startMana(W={ww['startMana']}, N={nw['startMana']})")
+            if len(ww["manaDrops"]) > 0 and len(nw["manaDrops"]) == 0:
+                failures.append(f"{key}_cast_lockout(W={len(ww['manaDrops'])}, N=0)")
+            max_allowed_drops = max(4, 2 * len(ww["manaDrops"]) + 2)
+            if len(nw["manaDrops"]) > max_allowed_drops:
+                failures.append(
+                    f"{key}_cast_spam(W={len(ww['manaDrops'])}, N={len(nw['manaDrops'])}, max={max_allowed_drops})"
+                )
+            if len(ww["summons"]) > 0 and len(nw["summons"]) == 0:
+                failures.append(f"{key}_missing_summons(W={ww['summons']}, N=[])")
+            max_allowed_sums = max(2, len(ww["summons"]) + 2)
+            if len(nw["summons"]) > max_allowed_sums:
+                failures.append(
+                    f"{key}_over_summon(W={len(ww['summons'])}, N={len(nw['summons'])}, max={max_allowed_sums})"
+                )
+            if ww["acted"] and not nw["acted"]:
+                failures.append(f"{key}_frozen_wizard")
+
+    return {
+        "passed": len(failures) == 0,
+        "openingTicks": opening_ticks,
+        "openingExact": opening_exact,
+        "openingFirstDivergence": opening_first_div,
+        "wineWizards": w_wiz,
+        "nativeWizards": n_wiz,
+        "failures": failures,
+    }
+
+
 def run_paired_case(
     case: FuzzCase,
     *,
@@ -1396,6 +1759,19 @@ def run_paired_case(
     diff["seed"] = case.seed
     diff["ticks"] = case.ticks
     diff["commands"] = list(case.commands)
+    if arena.ai_duel:
+        diff["mode"] = "ai_duel"
+        diff["aiDuelParity"] = evaluate_ai_duel_parity(
+            w_trace,
+            n_trace,
+            micro_mod=micro_mod,
+            arena=arena,
+            case=case,
+            compare_fine=compare_fine,
+            compare_status_timers=compare_status_timers,
+            compare_world_summary=compare_world_summary,
+            compare_world_deltas=compare_world_deltas,
+        )
     return diff
 
 
@@ -1405,7 +1781,7 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     for mode in ("run", "native-only"):
         sp = sub.add_parser(mode)
-        sp.add_argument("--suite", choices=("random", "motifs", "both"), default="both")
+        sp.add_argument("--suite", choices=("random", "motifs", "both", "ai-duels"), default="both")
         sp.add_argument("--filter", default="", help="Substring filter for motif names")
         sp.add_argument("--count", type=int, default=8, help="Number of random seeds (for random/both)")
         sp.add_argument("--start-seed", type=int, default=1)
@@ -1439,6 +1815,24 @@ def main() -> int:
         for mc in generate_motif_cases():
             if not filter_terms or any(t in mc.name for t in filter_terms):
                 cases.append(mc)
+    if args.suite == "ai-duels":
+        filter_terms = [t.strip() for t in args.filter.split(",") if t.strip()]
+        for mc in generate_motif_cases():
+            if ARENAS[mc.arena].ai_duel and (
+                not filter_terms or any(t in mc.name for t in filter_terms)
+            ):
+                cases.append(mc)
+        if args.count > 0 and not filter_terms:
+            duel_arena = args.arena or "celtic1_enemy_wizard_duel"
+            for i in range(args.count):
+                cases.append(
+                    generate_random_case(
+                        args.start_seed + i,
+                        arena_name=duel_arena,
+                        ticks=args.ticks,
+                        num_commands=args.commands,
+                    )
+                )
     if args.suite in ("random", "both"):
         for i in range(args.count):
             cases.append(
@@ -1527,8 +1921,23 @@ def main() -> int:
         )
         rows.append(diff)
         fd = diff.get("firstDivergence")
+        is_ai_duel = diff.get("mode") == "ai_duel"
         if diff.get("ticksCompared", 0) == 0:
             status = "NO_TICKS_COMPARED"
+        elif is_ai_duel:
+            ap_res = diff["aiDuelParity"]
+            w_drops = sum(len(w["manaDrops"]) for w in ap_res["wineWizards"].values())
+            n_drops = sum(len(w["manaDrops"]) for w in ap_res["nativeWizards"].values())
+            w_sums = sum(len(w["summons"]) for w in ap_res["wineWizards"].values())
+            n_sums = sum(len(w["summons"]) for w in ap_res["nativeWizards"].values())
+            if ap_res["passed"]:
+                status = (
+                    f"AI_DUEL_PASS(open=1..{ap_res['openingTicks']} EXACT "
+                    f"casts={w_drops}/{n_drops} sums={w_sums}/{n_sums})"
+                )
+            else:
+                signatures.setdefault("ai_duel.parity", []).append(case.name)
+                status = f"AI_DUEL_FAIL({ap_res['failures']})"
         elif fd:
             sig = f"{fd['category']}.{fd['field']}"
             signatures.setdefault(sig, []).append(case.name)
@@ -1545,7 +1954,7 @@ def main() -> int:
             flush=True,
         )
 
-        if args.minimize and fd and diff.get("ticksCompared", 0) > 0:
+        if args.minimize and not is_ai_duel and fd and diff.get("ticksCompared", 0) > 0:
             def _eval(cand: FuzzCase) -> dict:
                 return run_paired_case(
                     cand,
@@ -1587,10 +1996,17 @@ def main() -> int:
                 flush=True,
             )
 
+    def _row_passed(r: dict) -> bool:
+        if r.get("mode") == "ai_duel":
+            return bool(r.get("aiDuelParity", {}).get("passed")) and r.get("ticksCompared", 0) > 0
+        return bool(r.get("exactMatch")) and r.get("ticksCompared", 0) > 0
+
     report = {
         "caseCount": len(rows),
-        "exactMatches": sum(1 for r in rows if r["exactMatch"]),
-        "divergences": sum(1 for r in rows if not r["exactMatch"]),
+        "exactMatches": sum(1 for r in rows if r.get("exactMatch")),
+        "aiDuelPasses": sum(1 for r in rows if r.get("mode") == "ai_duel" and _row_passed(r)),
+        "passed": sum(1 for r in rows if _row_passed(r)),
+        "divergences": sum(1 for r in rows if not _row_passed(r)),
         "uniqueSignatures": signatures,
         "cases": rows,
         "minimized": minimized,
@@ -1598,7 +2014,8 @@ def main() -> int:
     report_path = args.out / "fuzz_report.json"
     report_path.write_text(json.dumps(report, indent=2) + "\n")
     print(
-        f"[PE32_FUZZ] Summary: {report['exactMatches']}/{report['caseCount']} EXACT_MATCH, "
+        f"[PE32_FUZZ] Summary: {report['passed']}/{report['caseCount']} PASSED "
+        f"({report['exactMatches']} EXACT_MATCH, {report['aiDuelPasses']} AI_DUEL_PASS), "
         f"{len(signatures)} unique divergence signatures -> {report_path}",
         flush=True,
     )

@@ -57,11 +57,17 @@ def main() -> int:
         assert len(c1.commands) == 9
         check_command_syntax(c1.commands)
 
-    # 2. Motif cases cover all arenas (including multi-realm Medieval, Greek, bridge & artifact arenas).
+    # 2. Motif cases cover all arenas (including multi-realm Medieval, Greek, bridge, artifact & AI duel arenas).
     motifs = mod.generate_motif_cases()
-    assert len(motifs) >= 15
+    assert len(motifs) >= 18
     seen_arenas = {m.arena for m in motifs}
     assert seen_arenas == set(mod.ARENAS.keys()), f"missing arena coverage: {seen_arenas}"
+    ai_duel_arenas = {k for k, a in mod.ARENAS.items() if a.ai_duel}
+    assert ai_duel_arenas == {
+        "celtic1_enemy_wizard_duel",
+        "greek1_multi_wizard_duel",
+        "medieval1_castle_wizard_duel",
+    }, f"unexpected ai_duel arenas: {ai_duel_arenas}"
     realms = {mod.ARENAS[a].realm for a in mod.ARENAS}
     assert realms == {"Celtic", "Greek", "Medieval"}, f"expected all 3 realms, got {realms}"
     assert any(any(c.startswith("use_item ") for c in m.commands) for m in motifs), "expected use_item motif"
@@ -69,6 +75,32 @@ def main() -> int:
         check_command_syntax(m.commands)
         script = m.command_script()
         assert "reseed 1 " in script
+
+    # 2a. Verify summarize_ai_duel_wizards detects casts, summons, movement, and spam/lockout.
+    mock_trace = {
+        "simSnapshots": [
+            {
+                "tick": 1,
+                "creatures": [
+                    {"slot": 0, "owner": 0, "species": 0, "hp": 205, "manaFp8": 51200, "fine": [320, 2272, 65]},
+                    {"slot": 1, "owner": 1, "species": 24, "hp": 100, "manaFp8": 11520, "fine": [416, 2016, 65]},
+                ],
+            },
+            {
+                "tick": 4,
+                "creatures": [
+                    {"slot": 0, "owner": 0, "species": 0, "hp": 205, "manaFp8": 51200, "fine": [320, 2272, 65]},
+                    {"slot": 1, "owner": 1, "species": 24, "hp": 100, "manaFp8": 8704, "fine": [448, 2016, 65]},
+                    {"slot": 4, "owner": 1, "species": 11, "hp": 30, "fine": [416, 2048, 65]},
+                ],
+            },
+        ]
+    }
+    wiz_sum = mod.summarize_ai_duel_wizards(mock_trace)
+    assert list(wiz_sum.keys()) == ["(13,63)"]
+    assert wiz_sum["(13,63)"]["startHp"] == 100 and wiz_sum["(13,63)"]["startMana"] == 45
+    assert wiz_sum["(13,63)"]["manaDrops"] == [(4, 11)] and wiz_sum["(13,63)"]["summons"] == [(4, 11)]
+    assert wiz_sum["(13,63)"]["moved"] is True
 
     # 2b. Verify artifact arena generates valid use_item commands across random seeds.
     saw_use_item = False
