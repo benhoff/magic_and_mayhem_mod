@@ -104,11 +104,12 @@ cs::model::BrainInferenceModel decodeOwnerModel(const game::Bytes &datBytes,
   return std::move(found->second);
 }
 
-DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
-                                                Profile &p) {
-  need(isRealmBattle(bytes), "realm battle input version");
-  DecodedRealmBattleInputs d;
-  std::size_t at = 8;
+namespace {
+
+void unpackHeaderFlagsRosterAndGuards(const game::Bytes &bytes,
+                                      std::size_t &at,
+                                      DecodedRealmBattleInputs &d,
+                                      std::string &label) {
   const unsigned flags = takeWord(bytes, at);
   need((flags & ~16383u) == 0, "realm battle unknown flags");
   d.humanPlayer = (flags & 1u) != 0;
@@ -134,7 +135,7 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
   need(labelLen > 0 && labelLen <= 256 && at <= bytes.size() &&
            labelLen <= bytes.size() - at,
        "realm battle label extent");
-  std::string label(reinterpret_cast<const char *>(bytes.data() + at), labelLen);
+  label.assign(reinterpret_cast<const char *>(bytes.data() + at), labelLen);
   at += labelLen;
 
   const unsigned rosterCount = takeWord(bytes, at);
@@ -160,7 +161,14 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
          "realm battle guard spec invalid");
     d.guards.push_back({type, owner});
   }
+}
 
+void unpackCoreAssetBlobsAndAnimations(const game::Bytes &bytes,
+                                       std::size_t &at,
+                                       std::string &&label,
+                                       DecodedRealmBattleInputs &d,
+                                       Profile &p,
+                                       assets::WizardDefinition &wizardDef) {
   const auto cfgBytes = takeBlob(bytes, at);
   const auto hthBytes = takeBlob(bytes, at);
   const auto spellsBytes = takeBlob(bytes, at);
@@ -183,8 +191,7 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
   auto wizardResult = assets::decodeWizard(wzdBytes);
   need(std::holds_alternative<assets::WizardDefinition>(wizardResult),
        "realm battle WZD decode");
-  auto wizardDef =
-      std::get<assets::WizardDefinition>(std::move(wizardResult));
+  wizardDef = std::get<assets::WizardDefinition>(std::move(wizardResult));
   if (d.sp1Balance)
     assets::applySp1WizardBalance(wizardDef);
   auto wizardAniDecoded = assets::decodeAnimation(wizardAniBytes);
@@ -232,7 +239,7 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
     p.native.animation.push_back(std::get<assets::Animation>(std::move(ani)));
   }
 
-  for (unsigned i = 0; i < rosterCount; ++i) {
+  for (unsigned i = 0; i < d.roster.size(); ++i) {
     const unsigned spType = takeWord(bytes, at);
     need(spType == d.roster[i], "realm battle species ANI order mismatch");
     auto ani = assets::decodeAnimation(takeBlob(bytes, at));
@@ -249,6 +256,12 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
     p.maximum = std::max(p.maximum, loaded.maximumHealth);
     p.dynamicSpecies.emplace(spType, std::move(loaded));
   }
+}
+
+void unpackChaosSpellbookAndLoadout(const game::Bytes &bytes,
+                                    std::size_t &at,
+                                    DecodedRealmBattleInputs &d,
+                                    Profile &p) {
   p.native.corpseLifetime = 200u; // Retail chaos.cfg [GLOBAL_OPTIONS] CreatureDieTime default
   if (d.enableFullSpellbook || d.enableStrategicAI) {
     const auto chaosBlob = takeBlob(bytes, at);
@@ -280,24 +293,23 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
     d.chaosCfg = std::get<assets::Config>(std::move(chaosParsed));
     // Exact Chaos.exe 0x004e53c5..0x004e53f7: [GLOBAL_OPTIONS] CreatureDieTime
     // (fallback 400 in .data at 0x5e4e6c, retail chaos.cfg sets "200;", clamped >= 1).
-    {
-      int dieTime = 400;
-      if (const auto *raw = d.chaosCfg->find("GLOBAL_OPTIONS", "CreatureDieTime")) {
-        std::string_view sv(*raw);
-        const auto semi = sv.find(';');
-        if (semi != std::string_view::npos)
-          sv = sv.substr(0, semi);
-        while (!sv.empty() && (sv.front() == ' ' || sv.front() == '\t'))
-          sv.remove_prefix(1);
-        while (!sv.empty() && (sv.back() == ' ' || sv.back() == '\t'))
-          sv.remove_suffix(1);
-        int parsed = 0;
-        const auto res = std::from_chars(sv.data(), sv.data() + sv.size(), parsed);
-        if (res.ec == std::errc{})
-          dieTime = parsed;
-      }
-      p.native.corpseLifetime = unsigned(std::max(1, dieTime));
+    int dieTime = 400;
+    if (const auto *raw = d.chaosCfg->find("GLOBAL_OPTIONS", "CreatureDieTime")) {
+      std::string_view sv(*raw);
+      const auto semi = sv.find(';');
+      if (semi != std::string_view::npos)
+        sv = sv.substr(0, semi);
+      while (!sv.empty() && (sv.front() == ' ' || sv.front() == '\t'))
+        sv.remove_prefix(1);
+      while (!sv.empty() && (sv.back() == ' ' || sv.back() == '\t'))
+        sv.remove_suffix(1);
+      int parsed = 0;
+      const auto res = std::from_chars(sv.data(), sv.data() + sv.size(), parsed);
+      if (res.ec == std::errc{})
+        dieTime = parsed;
     }
+    p.native.corpseLifetime = unsigned(std::max(1, dieTime));
+
     d.mitemsCfg = unpackConfig(takeBlob(bytes, at));
     d.defaultCastWindup = takeWord(bytes, at);
     need(d.defaultCastWindup <= 1000, "realm battle cast windup bound");
@@ -337,87 +349,99 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
       d.playerTalismanAssignments = assign;
     }
   }
-  if (d.stitchedRegion) {
-    const unsigned regionId = takeWord(bytes, at);
-    const unsigned regionSeed = takeWord(bytes, at);
-    d.stitchedRegionSeed = regionSeed;
-    const unsigned waterLevel = takeWord(bytes, at);
-    need(waterLevel <= 32, "realm battle water level bound");
-    const auto realmCfgBlob = takeBlob(bytes, at);
-    const unsigned secCount = takeWord(bytes, at);
-    need(secCount >= 1 && secCount <= 64, "realm battle stitched section count");
-    std::map<unsigned, game::Bytes> secMaps;
-    std::map<unsigned, game::Bytes> secMps;
-    for (unsigned i = 0; i < secCount; ++i) {
-      const unsigned secId = takeWord(bytes, at);
-      need(secId <= 99 && !secMaps.count(secId),
-           "realm battle stitched section id invalid or duplicate");
-      secMaps.emplace(secId, takeBlob(bytes, at));
-      secMps.emplace(secId, takeBlob(bytes, at));
+}
+
+void unpackStitchedRegionSection(const game::Bytes &bytes,
+                                 std::size_t &at,
+                                 DecodedRealmBattleInputs &d,
+                                 Profile &p) {
+  if (!d.stitchedRegion)
+    return;
+  const unsigned regionId = takeWord(bytes, at);
+  const unsigned regionSeed = takeWord(bytes, at);
+  d.stitchedRegionSeed = regionSeed;
+  const unsigned waterLevel = takeWord(bytes, at);
+  need(waterLevel <= 32, "realm battle water level bound");
+  const auto realmCfgBlob = takeBlob(bytes, at);
+  const unsigned secCount = takeWord(bytes, at);
+  need(secCount >= 1 && secCount <= 64, "realm battle stitched section count");
+  std::map<unsigned, game::Bytes> secMaps;
+  std::map<unsigned, game::Bytes> secMps;
+  for (unsigned i = 0; i < secCount; ++i) {
+    const unsigned secId = takeWord(bytes, at);
+    need(secId <= 99 && !secMaps.count(secId),
+         "realm battle stitched section id invalid or duplicate");
+    secMaps.emplace(secId, takeBlob(bytes, at));
+    secMps.emplace(secId, takeBlob(bytes, at));
+  }
+  const auto recipesRes = assets::decodeRegionRecipes(realmCfgBlob);
+  need(std::holds_alternative<std::vector<assets::RegionRecipe>>(recipesRes),
+       "realm battle stitched region recipe decode");
+  const assets::RegionRecipe *matchedRecipe = nullptr;
+  for (const auto &rec : std::get<std::vector<assets::RegionRecipe>>(recipesRes)) {
+    if (rec.id == regionId) {
+      matchedRecipe = &rec;
+      break;
     }
-    const auto recipesRes = assets::decodeRegionRecipes(realmCfgBlob);
-    need(std::holds_alternative<std::vector<assets::RegionRecipe>>(recipesRes),
-         "realm battle stitched region recipe decode");
-    const assets::RegionRecipe *matchedRecipe = nullptr;
-    for (const auto &rec : std::get<std::vector<assets::RegionRecipe>>(recipesRes)) {
-      if (rec.id == regionId) {
-        matchedRecipe = &rec;
+  }
+  need(matchedRecipe != nullptr, "realm battle stitched region ID missing");
+  if (const auto catRes = assets::decodeRealmScenarioCatalog(realmCfgBlob);
+      std::holds_alternative<assets::RealmScenarioCatalog>(catRes)) {
+    auto parseWindDir = [](std::string_view raw) -> unsigned {
+      std::string up;
+      up.reserve(raw.size());
+      for (unsigned char ch : raw) {
+        if (!std::isspace(ch))
+          up.push_back(char(std::toupper(ch)));
+      }
+      // Exact Chaos.exe 0x0052dc9e..0x0052ddaa -> 0x006a291c mapping.
+      if (up == "NORTH") return 0u;
+      if (up == "NORTHEAST") return 1u;
+      if (up == "EAST") return 2u;
+      if (up == "SOUTHEAST") return 3u;
+      if (up == "SOUTH") return 4u;
+      if (up == "SOUTHWEST") return 5u;
+      if (up == "WEST") return 6u;
+      if (up == "NORTHWEST") return 7u;
+      return 0u;
+    };
+    for (const auto &sr : std::get<assets::RealmScenarioCatalog>(catRes).regions) {
+      if (sr.id == regionId) {
+        if (sr.maxRegionOfPower && *sr.maxRegionOfPower >= 0)
+          d.stitchedMaxRegionOfPower = static_cast<unsigned>(*sr.maxRegionOfPower);
+        if (sr.windDirection)
+          p.windDirection = parseWindDir(*sr.windDirection);
         break;
       }
     }
-    need(matchedRecipe != nullptr, "realm battle stitched region ID missing");
-    if (const auto catRes = assets::decodeRealmScenarioCatalog(realmCfgBlob);
-        std::holds_alternative<assets::RealmScenarioCatalog>(catRes)) {
-      auto parseWindDir = [](std::string_view raw) -> unsigned {
-        std::string up;
-        up.reserve(raw.size());
-        for (unsigned char ch : raw) {
-          if (!std::isspace(ch))
-            up.push_back(char(std::toupper(ch)));
-        }
-        // Exact Chaos.exe 0x0052dc9e..0x0052ddaa -> 0x006a291c mapping.
-        if (up == "NORTH") return 0u;
-        if (up == "NORTHEAST") return 1u;
-        if (up == "EAST") return 2u;
-        if (up == "SOUTHEAST") return 3u;
-        if (up == "SOUTH") return 4u;
-        if (up == "SOUTHWEST") return 5u;
-        if (up == "WEST") return 6u;
-        if (up == "NORTHWEST") return 7u;
-        return 0u;
-      };
-      for (const auto &sr : std::get<assets::RealmScenarioCatalog>(catRes).regions) {
-        if (sr.id == regionId) {
-          if (sr.maxRegionOfPower && *sr.maxRegionOfPower >= 0)
-            d.stitchedMaxRegionOfPower = static_cast<unsigned>(*sr.maxRegionOfPower);
-          if (sr.windDirection)
-            p.windDirection = parseWindDir(*sr.windDirection);
-          break;
-        }
-      }
-    }
-    const auto sectionAssets = decodeRegionSectionAssets(secMaps, secMps);
-    auto stitched = stitchCampaignRegion(*matchedRecipe, sectionAssets, d.catalog,
-                                         regionSeed, waterLevel);
-    d.sourceMap = std::move(stitched.map);
-    d.mps = std::move(stitched.mps);
-    // Exact Chaos.exe 0x004f3230 (Map::SetWaterlineClamped): clamp waterline to [0, mapZ - 1].
-    const std::int32_t clampedWater = game::pe32ClampMapWaterline(
-        static_cast<std::int32_t>(stitched.waterLevel),
-        static_cast<std::int32_t>(d.sourceMap.layers));
-    p.waterLevel = static_cast<unsigned>(clampedWater);
-    p.native.environment.waterline = clampedWater;
-    p.regionPlan = std::move(stitched.plan);
-    std::string spriteDir = matchedRecipe->spritePath.empty()
-                                ? matchedRecipe->path
-                                : matchedRecipe->spritePath;
-    for (char &ch : spriteDir)
-      if (ch == '\\')
-        ch = '/';
-    while (!spriteDir.empty() && spriteDir.back() == '/')
-      spriteDir.pop_back();
-    p.terrainSpriteDir = std::move(spriteDir);
   }
+  const auto sectionAssets = decodeRegionSectionAssets(secMaps, secMps);
+  auto stitched = stitchCampaignRegion(*matchedRecipe, sectionAssets, d.catalog,
+                                       regionSeed, waterLevel);
+  d.sourceMap = std::move(stitched.map);
+  d.mps = std::move(stitched.mps);
+  // Exact Chaos.exe 0x004f3230 (Map::SetWaterlineClamped): clamp waterline to [0, mapZ - 1].
+  const std::int32_t clampedWater = game::pe32ClampMapWaterline(
+      static_cast<std::int32_t>(stitched.waterLevel),
+      static_cast<std::int32_t>(d.sourceMap.layers));
+  p.waterLevel = static_cast<unsigned>(clampedWater);
+  p.native.environment.waterline = clampedWater;
+  p.regionPlan = std::move(stitched.plan);
+  std::string spriteDir = matchedRecipe->spritePath.empty()
+                              ? matchedRecipe->path
+                              : matchedRecipe->spritePath;
+  for (char &ch : spriteDir)
+    if (ch == '\\')
+      ch = '/';
+  while (!spriteDir.empty() && spriteDir.back() == '/')
+    spriteDir.pop_back();
+  p.terrainSpriteDir = std::move(spriteDir);
+}
+
+void unpackWizardDefinitions(const game::Bytes &bytes,
+                             std::size_t &at,
+                             const assets::WizardDefinition &wizardDef,
+                             DecodedRealmBattleInputs &d) {
   assets::WizardDefinition enemyWizardDef = wizardDef;
   bool useAuthenticEnemySpellbook = false;
   bool useAuthenticPlayerSpellbook = false;
@@ -438,7 +462,7 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
   if (d.hasMultiWizard) {
     const unsigned wc = takeWord(bytes, at);
     need(wc >= 2u && wc <= 8u, "realm battle multi-wizard count");
-    need(d.poolCapacity >= wc + guardCount + 1 && d.poolCapacity <= 125,
+    need(d.poolCapacity >= wc + d.guards.size() + 1 && d.poolCapacity <= 125,
          "realm battle multi-wizard pool capacity mismatch");
     d.wizardDefs.reserve(wc);
     d.wizardTeams.reserve(wc);
@@ -468,6 +492,12 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
     d.wizardHumans = {d.humanPlayer, false};
     d.wizardAuthenticSpellbook = {useAuthenticPlayerSpellbook, useAuthenticEnemySpellbook};
   }
+}
+
+void unpackOptionalRulesAndHermes(const game::Bytes &bytes,
+                                  std::size_t &at,
+                                  DecodedRealmBattleInputs &d,
+                                  Profile &p) {
   if (d.hasRulesCfg) {
     const unsigned rawDiff = takeWord(bytes, at);
     need(rawDiff <= 3u, "realm battle difficulty out of range");
@@ -529,8 +559,10 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
     p.taskCredit[27u] = loaded.credit;
     p.dynamicSpecies.emplace(27u, std::move(loaded));
   }
-  need(at == bytes.size(), "realm battle trailing data");
+}
 
+void populateSpeciesRankThresholdsAndAiGuard(DecodedRealmBattleInputs &d,
+                                             Profile &p) {
   // Populate exact PE32 creature Lord/King XP thresholds (atoi-truncated from creature.cfg).
   for (unsigned spId = 0; spId < 28u; ++spId) {
     const std::string sec = "CREATURE_" + std::to_string(spId);
@@ -551,7 +583,7 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
   const unsigned wizardCount = unsigned(d.wizardDefs.size());
   std::optional<unsigned> aiGuardSlot;
   unsigned aiGuardOwner = 1u;
-  for (unsigned i = 0; i < guardCount; ++i) {
+  for (unsigned i = 0; i < d.guards.size(); ++i) {
     const unsigned owner = d.guards[i].owner;
     need(owner < wizardCount, "realm battle guard owner exceeds wizard count");
     const bool isAiOwner = !d.wizardHumans[owner] && (d.hasMultiWizard || owner == 1u);
@@ -563,6 +595,25 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
   need(aiGuardSlot.has_value(), "realm battle requires an AI guard");
   d.aiGuardSlot = *aiGuardSlot;
   d.aiGuardOwner = aiGuardOwner;
+}
+
+} // namespace
+
+DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
+                                                Profile &p) {
+  need(isRealmBattle(bytes), "realm battle input version");
+  DecodedRealmBattleInputs d;
+  std::size_t at = 8;
+  std::string label;
+  unpackHeaderFlagsRosterAndGuards(bytes, at, d, label);
+  assets::WizardDefinition wizardDef;
+  unpackCoreAssetBlobsAndAnimations(bytes, at, std::move(label), d, p, wizardDef);
+  unpackChaosSpellbookAndLoadout(bytes, at, d, p);
+  unpackStitchedRegionSection(bytes, at, d, p);
+  unpackWizardDefinitions(bytes, at, wizardDef, d);
+  unpackOptionalRulesAndHermes(bytes, at, d, p);
+  need(at == bytes.size(), "realm battle trailing data");
+  populateSpeciesRankThresholdsAndAiGuard(d, p);
   return d;
 }
 
