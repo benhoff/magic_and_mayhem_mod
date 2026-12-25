@@ -55,11 +55,12 @@ PersistenceResult<PackedContainer> decodePackedContainer(const Bytes& bytes,cons
         result.packedChecksum=word(clear,8);result.decodedChecksum=word(clear,12);result.mode=word(clear,16);
         Bytes payload(clear.begin()+20,clear.end());
         if(checksum(payload)!=result.packedChecksum) fail(PersistenceErrorCode::checksumMismatch,8,"packed checksum mismatch");
-        auto& out=result.decoded;out.reserve(size);
+        auto& out=result.decoded;
         if(result.mode==0) {
             if(payload.size()<size) fail(PersistenceErrorCode::malformedData,20,"truncated raw payload");
             out.assign(payload.begin(),payload.begin()+size);
         } else if(result.mode==1) {
+            out.reserve(std::min<std::size_t>(size,std::min<std::size_t>(payload.size(),limits.decodedBytes/64u+1u)*64u+256u));
             Cursor c{payload,0,20};
             while(out.size()<size) {
                 auto control=c.u8();
@@ -70,6 +71,7 @@ PersistenceResult<PackedContainer> decodePackedContainer(const Bytes& bytes,cons
                 else {auto literal=c.take(count);out.insert(out.end(),literal.begin(),literal.end());}
             }
         } else if(result.mode==2) {
+            out.reserve(std::min<std::size_t>(size,std::min<std::size_t>(payload.size(),limits.decodedBytes/16u+1u)*16u+256u));
             Bits bits{payload};std::array<std::uint8_t,4096> ring{};std::size_t write=1;
             auto append=[&](std::uint8_t v) {out.push_back(v);ring[write]=v;write=(write+1)&4095;};
             while(out.size()<size) {

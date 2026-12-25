@@ -51,7 +51,11 @@ public:
             const auto cellsOff=c.p;
             fixed("cells",std::uint64_t(cells)*12);
             result.mapWidth=mw; result.mapHeight=mh; result.mapDepth=md;
-            if(cells>0u && std::uint64_t(mw)*std::uint64_t(mh)*std::uint64_t(md)==std::uint64_t(cells)) {
+            if(cells>0u && mw>0u && mh>0u && md>0u &&
+               mw<=cells && mh<=cells && md<=cells &&
+               std::uint64_t(mw)*std::uint64_t(mh)<=std::uint64_t(cells) &&
+               std::uint64_t(mw)*std::uint64_t(mh)*std::uint64_t(md)==std::uint64_t(cells)) {
+                charge(std::uint64_t(cells)*sizeof(SavedWorldMapCell));
                 result.mapCells.resize(cells);
                 for(std::uint32_t i=0;i<cells;++i) {
                     const std::size_t off=cellsOff+std::size_t(i)*12u;
@@ -240,6 +244,9 @@ void Reader::creature() {
         const auto s56Off=c.p;
         skip(56);
         const auto cmdCount=count();
+        if(std::uint64_t(cmdCount)*36u>c.b.size()-c.p)
+            fail(PersistenceErrorCode::malformedData,c.p,"Truncated creature command list");
+        charge(std::uint64_t(cmdCount)*sizeof(SavedWorldCreatureCommand));
         std::vector<SavedWorldCreatureCommand> commands;
         commands.reserve(cmdCount);
         for(std::uint32_t i=0;i<cmdCount;++i) {

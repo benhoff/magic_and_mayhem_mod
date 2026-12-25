@@ -425,4 +425,29 @@ if(BUILD_TESTING)
     target_compile_options(assets-binary-parser-fuzz-test PRIVATE -Wall -Wextra -Werror -pedantic)
     add_test(NAME assets-binary-parser-fuzz COMMAND assets-binary-parser-fuzz-test "" --iters 150)
     set_tests_properties(assets-binary-parser-fuzz PROPERTIES TIMEOUT 60)
+
+    add_executable(assets-sav-corpus-fuzz-test
+        ../tests/assets-sav-corpus-fuzz-test.cpp
+        ../game/persistence/battle_replay.cpp
+        ../game/persistence/campaign.cpp
+        ../game/persistence/campaign_import.cpp
+        ../game/persistence/snapshot.cpp
+        ../game/persistence/store_posix.cpp
+        ../game/simulation/world.cpp
+        ../game/simulation/tick_clock.cpp
+        ../game/simulation/movement.cpp
+        ../game/simulation/occupancy.cpp)
+    target_include_directories(assets-sav-corpus-fuzz-test PRIVATE ../game)
+    target_link_libraries(assets-sav-corpus-fuzz-test PRIVATE
+        mnm-animation-loader mnm-sprite-loader mnm-sft-loader mnm-cursor-loader
+        mnm-pcx-loader mnm-bmp-loader mnm-jpeg-loader mnm-mps-loader mnm-map-loader
+        mnm-evt-loader mnm-tag-loader mnm-terrain-catalog mnm-fp-loader
+        mnm-nod-loader mnm-dat-loader mnm-text-loader mnm-wizard-loader
+        mnm-persistence-loader mnm-scenario-script-loader mnm-region-recipe-loader
+        mnm-effect-animation-catalog mnm-effect-lighting-loader mnm-profile-loader
+        mnm-grimoire-catalog mnm-multiplayer-catalog
+        mnm-encrypted-cfg-catalog mnm-ui-config-catalog Qt6::Gui)
+    target_compile_options(assets-sav-corpus-fuzz-test PRIVATE -Wall -Wextra -Werror -pedantic)
+    add_test(NAME assets-sav-corpus-fuzz COMMAND assets-sav-corpus-fuzz-test "" --no-corpus --iters 60)
+    set_tests_properties(assets-sav-corpus-fuzz PROPERTIES TIMEOUT 90)
 endif()
