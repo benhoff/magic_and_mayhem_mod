@@ -1212,6 +1212,48 @@ void Combat::hit(m::AutonomousCreature &a) {
       stun(b, unsigned(event.value), 0);
     else if (event.kind == m::MeleeEffect::attackSound)
       count(5);
+    else if (event.kind == m::MeleeEffect::effectAdmission) {
+      // Exact Chaos.exe 0x0050c840..0x0050c91f: melee special-hit (charge>200,
+      // bloodLust, quarterFlag, or targetResponse) spawns EffectType 0x3b
+      // (ET 59 blood/impact spark, seq 12, 8 ticks) in the lowest free EffectManager slot.
+      if (c.native.wizards && c.native.wizards->economy.originalRules) {
+        auto &ws = *c.native.wizards;
+        unsigned efSlot = UINT32_MAX;
+        for (unsigned j = 0u; j < ws.effects.size(); ++j) {
+          if (!ws.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
+            efSlot = j;
+            break;
+          }
+        }
+        const std::size_t cap = std::max<std::size_t>(ws.effectCapacity, ws.effects.size());
+        if (efSlot == UINT32_MAX && ws.effects.size() < cap) {
+          efSlot = unsigned(ws.effects.size());
+          ws.effects.emplace_back();
+        }
+        if (efSlot != UINT32_MAX) {
+          auto &ef = ws.effects[efSlot];
+          const unsigned gen = ef.generation;
+          ef = {};
+          ef.generation = gen ? gen + 1u : 1u;
+          ef.active = true;
+          ef.spell = 38u;
+          ef.placement.type = 0x3bu;
+          ef.movement.candidate = reconstruction::NoCreature;
+          cs::NativeExtendedEffect ex;
+          ex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+          ex.resolved = true;
+          ex.source = a.ai.slot;
+          ex.target = UINT32_MAX;
+          ex.owner = unsigned(std::max(0, a.ai.owner));
+          ex.origin = b.ai.position;
+          ex.aim = b.ai.position;
+          ex.pulseInterval = 1u;
+          ex.hopsRemaining = 0x3bu; // ET 59 melee impact spark sentinel
+          ex.remainingTicks = 8u;
+          ef.extended = std::move(ex);
+        }
+      }
+    }
   };
   dispatch.tryStun = [&](int) { return knockback(b, a); };
   m::resolveMelee(

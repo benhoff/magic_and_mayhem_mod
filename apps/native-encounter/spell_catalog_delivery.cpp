@@ -389,6 +389,17 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
         break;
       }
     }
+  } else if (s.economy.originalRules && isPe32EffectSlotBusy(c, slot)) {
+    // Exact Chaos.exe EffectManager::Alloc: active creature projectiles
+    // (c.native.projectiles) share the same EffectManager slot table, so skip
+    // any slot currently held by a live projectile (e.g. Haste 82 cast while a
+    // ranged creature projectile occupies slot 1 allocates slot 2 above it).
+    for (unsigned j = 0u; j < s.effects.size(); ++j) {
+      if (!s.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
+        slot = j;
+        break;
+      }
+    }
   }
   auto &e = s.effects.at(slot);
   need(!e.active, "extended wizard effect slot busy");

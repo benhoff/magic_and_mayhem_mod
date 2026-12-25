@@ -705,9 +705,11 @@ void appendExtendedWizardEffectEntity(const command_session::Continuation &c,
   // and render via the 3D fractal lightning pool / radial wave + particles instead.
   if (ex.kind == command_session::NativeExtendedEffectKind::terrainEdit &&
       effect.spell == 38u && ex.resolved &&
-      (ex.radius == 0x17u || ex.hopsRemaining == 0x3du)) {
-    // Falling collapsed terrain blocks (ET 0x17) and falling world objects (ET 0x3d)
-    // reuse spell=38 terrainEdit records and should not display Bury ANI_51 sparkles.
+      (ex.radius == 0x17u || ex.hopsRemaining == 8u ||
+       ex.hopsRemaining == 0x3bu || ex.hopsRemaining == 0x3du)) {
+    // Falling collapsed terrain blocks (ET 0x17), summon puffs (ET 8), melee
+    // hit sparks (ET 0x3b), and falling world objects (ET 0x3d) reuse spell=38
+    // terrainEdit records and should not display Bury ANI_51 sparkles.
     return;
   }
   if (effect.placement.active &&

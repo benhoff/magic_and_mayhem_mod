@@ -3217,36 +3217,34 @@ void testGroup1SpellsAndWorldEffectsParity(const std::filesystem::path &install)
     }
     require(walkableFullKind != 0u, "expected walkable full tile for Terror StepUpOneZCell");
     auto live = encounter::createLive(prof, 1704);
-    int colX = 0, colY = 0, castZ = 3;
+    int colX = 0, colY = 0;
     live.mutate([&](cs::Continuation &c) {
       const auto d = c.world.dimensions;
       const auto w0 = c.world.creatures[0].ai.position;
       colX = std::clamp(w0.x + 2, 2, d.x - 3);
       colY = std::clamp(w0.y, 2, d.y - 3);
-      castZ = std::min(d.z - 2, std::max(3, w0.z));
-      c.native.cells[(std::size_t(0) * std::size_t(d.y) + std::size_t(colY)) * std::size_t(d.x) +
-                     std::size_t(colX)]
-          .kind = walkableFullKind;
-      for (int z = 1; z < d.z; ++z) {
-        auto &cell = c.native.cells[(std::size_t(z) * std::size_t(d.y) + std::size_t(colY)) *
-                                        std::size_t(d.x) +
-                                    std::size_t(colX)];
-        cell.kind = 0u;
-        cell.occupant = 0xffffu;
-        cell.flags &= static_cast<std::uint16_t>(~0x4000u);
-        cell.links |= 0x80u;
-      }
       const int midX = std::clamp(w0.x + 1, 1, d.x - 2);
-      for (int z = w0.z; z < d.z; ++z) {
-        auto &cell = c.native.cells[(std::size_t(z) * std::size_t(d.y) + std::size_t(colY)) *
-                                        std::size_t(d.x) +
-                                    std::size_t(midX)];
-        cell.kind = 0u;
-        cell.occupant = 0xffffu;
+      for (int x : {w0.x, midX, colX}) {
+        c.native.cells[(std::size_t(0) * std::size_t(d.y) + std::size_t(colY)) * std::size_t(d.x) +
+                       std::size_t(x)]
+            .kind = walkableFullKind;
+        for (int z = 1; z < d.z; ++z) {
+          auto &cell = c.native.cells[(std::size_t(z) * std::size_t(d.y) + std::size_t(colY)) *
+                                          std::size_t(d.x) +
+                                      std::size_t(x)];
+          cell.kind = 0u;
+          cell.occupant = 0xffffu;
+          cell.flags &= static_cast<std::uint16_t>(~0x4000u);
+          if (x == colX)
+            cell.links |= 0x80u;
+        }
       }
+      placeActorAt(c, prof, 0, {w0.x, colY, 1});
     });
     ensureWizardReady(live, 0);
-    live.command(makeGroundCast(live, 0, 76, {colX, colY, castZ}));
+    // Cast onto the walkable floor (z=0) so live ballistic ET 6 Terror impacts
+    // colX, snaps to z=1 via SnapToNearestValidGroundCell25, and steps up to z=2.
+    live.command(makeGroundCast(live, 0, 76, {colX, colY, 0}));
     stepUntilCastDeliveriesLand(live);
     bool steppedUpToZ2 = false;
     for (const auto &ef : live.continuation().native.wizards->effects) {

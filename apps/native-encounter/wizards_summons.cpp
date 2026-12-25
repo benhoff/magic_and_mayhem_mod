@@ -391,9 +391,25 @@ bool WizardFrame::summon(unsigned actor, unsigned spell, m::Cell aim) {
     resetCombatSlot(c, slot, sp.maximumHealth);
     at->ai.active = true;
     s.usedSummonSlots.at(slot) = 1;
-    if (!c.native.pe32PhaseSlots.empty() && slot < c.native.pe32PhaseSlots.size() &&
-        c.native.pe32PhaseSlots[slot] == UINT32_MAX) {
-      c.native.pe32PhaseSlots[slot] = c.native.nextPe32PhaseSlot++;
+    if (!c.native.pe32PhaseSlots.empty() && slot < c.native.pe32PhaseSlots.size()) {
+      // Exact Chaos.exe CreatureManager::Alloc: reuse lowest PE32 slot not held
+      // by any currently active creature (living or active corpse).
+      unsigned cand = 0u;
+      for (;;) {
+        bool inUse = false;
+        for (unsigned i = 0u; i < c.world.creatures.size() && i < c.native.pe32PhaseSlots.size(); ++i) {
+          if (i != slot && c.world.creatures[i].ai.active && c.native.pe32PhaseSlots[i] == cand) {
+            inUse = true;
+            break;
+          }
+        }
+        if (!inUse)
+          break;
+        ++cand;
+      }
+      c.native.pe32PhaseSlots[slot] = cand;
+      if (cand + 1u > c.native.nextPe32PhaseSlot)
+        c.native.nextPe32PhaseSlot = cand + 1u;
     }
     at->ai.position = *point;
     at->ai.home = at->destination = *point;
@@ -447,9 +463,23 @@ bool WizardFrame::summon(unsigned actor, unsigned spell, m::Cell aim) {
   at->ai.active = true;
   s.usedSummonSlots.at(at->ai.slot) = 1;
   if (!c.native.pe32PhaseSlots.empty() &&
-      at->ai.slot < c.native.pe32PhaseSlots.size() &&
-      c.native.pe32PhaseSlots[at->ai.slot] == UINT32_MAX) {
-    c.native.pe32PhaseSlots[at->ai.slot] = c.native.nextPe32PhaseSlot++;
+      at->ai.slot < c.native.pe32PhaseSlots.size()) {
+    unsigned cand = 0u;
+    for (;;) {
+      bool inUse = false;
+      for (unsigned i = 0u; i < c.world.creatures.size() && i < c.native.pe32PhaseSlots.size(); ++i) {
+        if (i != at->ai.slot && c.world.creatures[i].ai.active && c.native.pe32PhaseSlots[i] == cand) {
+          inUse = true;
+          break;
+        }
+      }
+      if (!inUse)
+        break;
+      ++cand;
+    }
+    c.native.pe32PhaseSlots[at->ai.slot] = cand;
+    if (cand + 1u > c.native.nextPe32PhaseSlot)
+      c.native.nextPe32PhaseSlot = cand + 1u;
   }
   at->ai.position = *point;
   at->ai.home = at->destination = *point;
@@ -981,13 +1011,32 @@ void WizardFrame::advanceSummonThrows() {
         const unsigned source = ex.source;
         const unsigned spell = e.spell;
         const unsigned refundMana = unsigned(std::max(0, ex.damage)) * 256u;
-        e.active = false;
-        e.extended.reset();
+        bool materialized = false;
         if (source < c.world.creatures.size() && living(c.world.creatures.at(source))) {
-          if (summon(source, spell, hitCell))
+          if (summon(source, spell, hitCell)) {
             summonedAny = true;
-          else if (refundMana > 0u)
+            materialized = true;
+          } else if (refundMana > 0u) {
             mana(source, refundMana);
+          }
+        }
+        if (materialized) {
+          // Morph ET 6 in-place to ET 8 summon puff (active spawnTick..spawnTick+7 = 8 ticks,
+          // freed on spawnTick+8, matching Chaos.exe EffectManager slot hold) using a
+          // resolved terrainEdit carrier so summonThrow stays strictly in-flight.
+          e.spell = 38u;
+          e.placement.active = false;
+          e.placement.type = 8u;
+          ex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+          ex.resolved = true;
+          ex.radius = 0u;
+          ex.pulseInterval = 1u;
+          ex.hopsRemaining = 8u;
+          ex.remainingTicks = 8u;
+          ex.appliedCount = c.native.tick + 1u;
+        } else {
+          e.active = false;
+          e.extended.reset();
         }
         continue;
       }

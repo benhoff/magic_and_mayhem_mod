@@ -882,6 +882,48 @@ void Combat::updateActorColor(unsigned slot, m::MaintenanceColor op, unsigned ke
   case m::MaintenanceColor::tick:
     // Retain persistent status tints (bits 0..16), clear transient flash bits (>16).
     mask &= 0x1ffffu;
+    // Exact Chaos.exe 0x0050a5d0 -> ColorEffect::Tick(Event 9 -> 0x0051e890):
+    // Teleport ColorEffect 9 ticks per-creature immediately after s.action(a), so the
+    // teleported actor finishes its own action tick first, then teleports and disengages
+    // melee attackers (0x005178c0) before higher-slot creatures run their action tick.
+    if (c.native.wizards && c.native.wizards->economy.originalRules && commands) {
+      auto &s = *c.native.wizards;
+      for (auto &ef : s.effects) {
+        if (!ef.active || ef.spell != 55u || !ef.extended ||
+            ef.extended->kind != cs::NativeExtendedEffectKind::targetedBuff ||
+            ef.extended->source != slot || ef.extended->appliedCount == 0u)
+          continue;
+        auto &ex = *ef.extended;
+        if (!ex.resolved) {
+          if (ex.pulseCounter > 0u) {
+            --ex.pulseCounter;
+          } else {
+            if (!performTeleport(c, *p, *commands, ex.source, ex.aim)) {
+              if (ex.damage > 0 && ex.source < s.admission.resource.size()) {
+                for (const auto &ctrl : s.controllers) {
+                  if (ctrl.actor == ex.source) {
+                    auto &val = s.admission.resource[ex.source];
+                    val = game::pe32AddManaFp8(
+                        static_cast<std::int32_t>(val),
+                        static_cast<std::int32_t>(unsigned(ex.damage) * 256u),
+                        ctrl.maximumMana);
+                    break;
+                  }
+                }
+              }
+            }
+            ex.resolved = true;
+            ++ex.appliedCount;
+          }
+        }
+        if (ex.remainingTicks <= 1u) {
+          ef.active = false;
+          ef.extended.reset();
+        } else {
+          --ex.remainingTicks;
+        }
+      }
+    }
     break;
   }
 }

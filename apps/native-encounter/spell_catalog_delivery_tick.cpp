@@ -350,9 +350,11 @@ BallisticOrbStepResult stepLiveBallisticCastDeliveryOrb(
           break;
         }
       }
+      // Exact Chaos.exe 0x0048842f / 0x004889fc: SPELL_68 (0x44, Sloth) skips
+      // creature hitbox interception during ET 6 ballistic flight.
       // Exact Chaos.exe 0x00488a02..0x00488a4c: check all 27 neighbor cells
       // (kPe32NeighborOffsets27[0..26]) so moving creatures straddling cells are hit.
-      for (std::size_t n = 0u; n < 27u && hitCreatureSlot == UINT32_MAX; ++n) {
+      for (std::size_t n = 0u; spell != 68u && n < 27u && hitCreatureSlot == UINT32_MAX; ++n) {
         const game::Pe32IntVec3 off =
             (n == 0u) ? game::Pe32IntVec3{0, 0, 0} : game::kPe32NeighborOffsets27[n];
         const int nzCell = cz + off.z;
@@ -442,10 +444,12 @@ BallisticOrbStepResult stepLiveBallisticCastDeliveryOrb(
         applyTargetedStatus(c, profile, commands, fx, s, spell, ex);
       return BallisticOrbStepResult::handled;
     }
-    if (spell == 38u || spell == 43u || spell == 62u) {
+    // Exact Chaos.exe BlastWave 0x0049f5c0 callers (0x48b375 SuperFireball 62,
+    // 0x48d486 Bury 38, 0x48d74f MagicMist 77, 0x48dc71 Fire 58, plus Disenchant 43):
+    // all pass Effect+0x1f6/+0x1fa/+0x1fe (lastBlastCell).
+    if (spell == 38u || spell == 43u || spell == 58u || spell == 62u ||
+        spell == 77u) {
       ex.aim = lastBlastCell;
-    } else if (spell == 58u) {
-      ex.aim = prevCell;
     } else if (spell == 33u) {
       ex.aim = curCell;
     } else {
@@ -933,8 +937,8 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
   bool liveBallisticArrived = false;
   if ((spell == 33u || spell == 35u || spell == 38u || spell == 43u || spell == 50u ||
        spell == 52u || spell == 58u || spell == 62u || spell == 65u ||
-       spell == 69u || spell == 70u || spell == 75u ||
-       spell == 91u || spell == 92u) &&
+       spell == 68u || spell == 69u || spell == 70u || spell == 75u ||
+       spell == 76u || spell == 77u || spell == 91u || spell == 92u) &&
       s.economy.originalRules && e.placement.active &&
       e.placement.parameters[7] == 1u && dims.x > 0 && dims.y > 0 && dims.z > 0 &&
       !c.native.cells.empty()) {

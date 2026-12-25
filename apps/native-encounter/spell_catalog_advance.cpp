@@ -163,6 +163,22 @@ void tickTargetedExtendedEffect(cs::Continuation &c, const Profile &profile,
     }
     return;
   }
+  if (s.economy.originalRules && desc.kind == Pe32SpellHandlerKind::teleport) {
+    // Exact Chaos.exe 0x0050a3af -> 0x0051e890(Event 9): Teleport ColorEffect 9
+    // starts post-creature on the cast tick, then counts down and executes
+    // performTeleport + DisengageMelee (0x005178c0) PRE-CREATURE so melee
+    // attackers re-evaluate on the teleport tick.
+    if (!ex.resolved && ex.appliedCount == 0u) {
+      ex.appliedCount = 1u;
+      if (ex.pulseCounter > 0u)
+        --ex.pulseCounter;
+      else
+        applyTargetedStatus(c, profile, commands, fx, s, e.spell, ex);
+      if (ex.remainingTicks > 1u)
+        --ex.remainingTicks;
+    }
+    return;
+  }
   if (!ex.resolved) {
     if (ex.pulseCounter > 0u) {
       --ex.pulseCounter;
@@ -440,8 +456,15 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
       // Exact Chaos.exe 0x0048a270 (Effect::TraceSkyDropImpact, GAP-512B-36):
       // step fineZ downward from mapDepth*16 probing 8x8x4 terrain voxels (0x4e10e0)
       // and 27-neighbor 3D creature hitboxes (0x4e1200) while excluding caster self-slot.
+      // Exact Chaos.exe 0x00488501 / 0x0048a270:
+      // - SPELL_34 (Meteor Shower, ET 35) falls via 0x004883f0 until hitting a solid
+      //   terrain voxel or creature (allowing self-hit, never stopping in mid-air at aim.z).
+      // - Storm Lightning (0x0048a270) skips casterSlot and latches at aim.z.
       const game::Pe32IntVec3 targetSub{
-          strike.x * 32 + 16, strike.y * 32 + 16, std::max(0, ex.aim.z) * 16};
+          strike.x * 32 + 16, strike.y * 32 + 16,
+          desc.kind == Pe32SpellHandlerKind::meteorShower
+              ? -1
+              : std::max(0, ex.aim.z) * 16};
       auto getSkyCell = [&](std::int32_t tx, std::int32_t ty,
                             std::int32_t tz) -> game::Pe32SkyDropCellInfo {
         game::Pe32SkyDropCellInfo info{};
@@ -756,7 +779,15 @@ void stepFallingTerrainCollapse(cs::Continuation &c, const Profile &profile,
     }
   }
   const auto fallOut = game::pe32EvaluateFallingEffectWaterlineAndLanding(
-      true, e.active, 0x17u, ex.aim.z, prevFineZ, 0, gravityStepResult);
+      true, e.active, 0x17u, ex.aim.z, prevFineZ,
+      static_cast<std::int32_t>(profile.waterLevel), gravityStepResult);
+  if (fallOut.playSplashSound && fallOut.splashSoundId > 0u) {
+    // Exact Chaos.exe 0x00499dd3..0x00499df1: falling block crossing waterline - 1
+    // plays 3D splash sound 0x417 (1047) with dedupe=1 at (cellX, cellY, newCellZ).
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::effectCue,
+            fallOut.splashSoundId, 0u, 0u, ex.aim});
+  }
   const bool terminated =
       fallOut.landingDispatch != game::Pe32FallingLandingDispatch::none;
   if (terminated || ex.remainingTicks <= 1u) {

@@ -442,6 +442,7 @@ private:
                         const game::ScenarioTrapAction &trap,
                         cs::model::Cell targetCell,
                         game::Pe32TrapTerrainEvent terrainEventKind,
+                        unsigned trapScriptSoundId,
                         bool &terrainEdited);
   void applyGenericSpellTrap(cs::Continuation &c,
                              const game::ScenarioTrapAction &trap,

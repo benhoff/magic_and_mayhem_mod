@@ -464,7 +464,7 @@ void refineStraightCastTravelAndCollision(const cs::Continuation &c,
       }
       ex.target = hitSlot;
       ex.aim = c.world.creatures[hitSlot].ai.position;
-      if (e.spell == 46u || e.spell == 54u || e.spell == 86u) {
+      if (e.spell == 44u || e.spell == 46u || e.spell == 54u || e.spell == 86u) {
         travelTicks = unsigned(std::clamp(
             int((st + unsigned(speed) - 1u) / unsigned(speed)), 1, 20));
       } else {
@@ -481,8 +481,9 @@ void refineStraightCastTravelAndCollision(const cs::Continuation &c,
 bool isLiveBallisticSpell(unsigned spell) {
   return spell == 33u || spell == 35u || spell == 38u || spell == 43u ||
          spell == 50u || spell == 52u || spell == 58u || spell == 62u ||
-         spell == 65u || spell == 69u || spell == 70u || spell == 75u ||
-         spell == 91u || spell == 92u;
+         spell == 65u || spell == 68u || spell == 69u || spell == 70u ||
+         spell == 75u || spell == 76u || spell == 77u || spell == 91u ||
+         spell == 92u;
 }
 
 void computeBallisticOriginAndAim(const cs::Continuation &c,
@@ -846,10 +847,10 @@ bool initBallisticThrowCast(const cs::Continuation &c,
 
 bool isBallisticThrowSpell(unsigned spell) {
   return spell == 35u || spell == 38u || spell == 43u || spell == 52u ||
-         spell == 58u || spell == 62u || spell == 65u || spell == 69u ||
-         spell == 70u || spell == 76u || spell == 81u || spell == 91u ||
-         spell == 92u || spell == 33u || spell == 50u || spell == 75u ||
-         spell == 77u;
+         spell == 58u || spell == 62u || spell == 65u || spell == 68u ||
+         spell == 69u || spell == 70u || spell == 76u || spell == 81u ||
+         spell == 91u || spell == 92u || spell == 33u || spell == 50u ||
+         spell == 75u || spell == 77u;
 }
 
 void adjustSpellSpecificTravelTicks(const cs::Continuation &c,

@@ -317,6 +317,37 @@ bool performTeleport(cs::Continuation &c, const Profile &profile,
       }
     }
 
+    // Exact Chaos.exe 0x0051ea39 -> 0x005178c0 (Creature::DisengageMelee):
+    // disengage teleported actor's own melee lock AND every active creature engaged
+    // with or targeting it in melee/interact (actions 10, 20, 8), transitioning them
+    // to action 15 (0x0050db60) so attackers re-evaluate on the teleport tick.
+    if (a.ai.engaged && (a.ai.action == 10u || a.ai.action == 20u)) {
+      const int peerSlot = (a.ai.action == 10u) ? a.ai.target : a.alternateTarget;
+      a.ai.engaged = 0u;
+      if (peerSlot >= 0 && unsigned(peerSlot) < c.world.creatures.size()) {
+        auto &peer = c.world.creatures[unsigned(peerSlot)];
+        if (peer.ai.incoming > 0u)
+          --peer.ai.incoming;
+      }
+    }
+    for (auto &other : c.world.creatures) {
+      if (!other.ai.active)
+        continue;
+      if (other.ai.engaged &&
+          ((other.ai.action == 10u && other.ai.target == int(actor)) ||
+           (other.ai.action == 20u && other.alternateTarget == int(actor)))) {
+        other.ai.engaged = 0u;
+        if (a.ai.incoming > 0u)
+          --a.ai.incoming;
+        commands.action(other, 15u);
+      }
+      if (other.ai.action == 8u && other.ai.target == int(actor)) {
+        commands.action(other, 15u);
+      }
+    }
+    if (a.ai.action == 10u || a.ai.action == 20u)
+      commands.action(a, 15u);
+
     a.ai.motion = false;
     if (actor < c.actions.segments.size()) {
       c.actions.segments[actor].cursor = 0u;
@@ -828,9 +859,23 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
   }
   at->ai.active = true;
   s.usedSummonSlots.at(slot) = isWizardClone ? 0u : 1u;
-  if (!c.native.pe32PhaseSlots.empty() && slot < c.native.pe32PhaseSlots.size() &&
-      c.native.pe32PhaseSlots[slot] == UINT32_MAX) {
-    c.native.pe32PhaseSlots[slot] = c.native.nextPe32PhaseSlot++;
+  if (!c.native.pe32PhaseSlots.empty() && slot < c.native.pe32PhaseSlots.size()) {
+    unsigned cand = 0u;
+    for (;;) {
+      bool inUse = false;
+      for (unsigned i = 0u; i < c.world.creatures.size() && i < c.native.pe32PhaseSlots.size(); ++i) {
+        if (i != slot && c.world.creatures[i].ai.active && c.native.pe32PhaseSlots[i] == cand) {
+          inUse = true;
+          break;
+        }
+      }
+      if (!inUse)
+        break;
+      ++cand;
+    }
+    c.native.pe32PhaseSlots[slot] = cand;
+    if (cand + 1u > c.native.nextPe32PhaseSlot)
+      c.native.nextPe32PhaseSlot = cand + 1u;
   }
   at->ai.position = *point;
   at->ai.home = at->destination = *point;
@@ -977,9 +1022,23 @@ bool performArtifactSummon(cs::Continuation &c, const Profile &profile,
   resetCombatSlot(c, slot, sp.maximumHealth);
   at->ai.active = true;
   s.usedSummonSlots.at(slot) = 1;
-  if (!c.native.pe32PhaseSlots.empty() && slot < c.native.pe32PhaseSlots.size() &&
-      c.native.pe32PhaseSlots[slot] == UINT32_MAX) {
-    c.native.pe32PhaseSlots[slot] = c.native.nextPe32PhaseSlot++;
+  if (!c.native.pe32PhaseSlots.empty() && slot < c.native.pe32PhaseSlots.size()) {
+    unsigned cand = 0u;
+    for (;;) {
+      bool inUse = false;
+      for (unsigned i = 0u; i < c.world.creatures.size() && i < c.native.pe32PhaseSlots.size(); ++i) {
+        if (i != slot && c.world.creatures[i].ai.active && c.native.pe32PhaseSlots[i] == cand) {
+          inUse = true;
+          break;
+        }
+      }
+      if (!inUse)
+        break;
+      ++cand;
+    }
+    c.native.pe32PhaseSlots[slot] = cand;
+    if (cand + 1u > c.native.nextPe32PhaseSlot)
+      c.native.nextPe32PhaseSlot = cand + 1u;
   }
   at->ai.position = *point;
   at->ai.home = at->destination = *point;

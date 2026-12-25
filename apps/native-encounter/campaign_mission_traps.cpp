@@ -232,7 +232,8 @@ void adjustTrapLaunchClearance(const cs::Continuation &c, const Profile &profile
 void CampaignMissionSession::applyTerrainTrap(
     cs::Continuation &c, cs::model::OwnedCreatureCommands &commands,
     const game::ScenarioTrapAction &trap, cs::model::Cell targetCell,
-    game::Pe32TrapTerrainEvent terrainEventKind, bool &terrainEdited) {
+    game::Pe32TrapTerrainEvent terrainEventKind, unsigned trapScriptSoundId,
+    bool &terrainEdited) {
   const auto dims = c.world.dimensions;
   // Exact PE32 0x0056A32A terrain dispatch:
   //   DESTRUCTION (1): clear tile + clear door bits (0xFE7F) + 0x004ec8b0 drop check
@@ -255,6 +256,13 @@ void CampaignMissionSession::applyTerrainTrap(
       const int y1 = std::min(dims.y - 1, std::max(lo.y, hi.y));
       const int z0 = std::max(0, std::min(lo.z, hi.z));
       const int z1 = std::min(dims.z - 1, std::max(lo.z, hi.z));
+      if (trapScriptSoundId > 0u) {
+        // Exact Chaos.exe 0x0056a295..0x0056a2c4: play the configured EVT terrain
+        // sound once per matching named area box at the box's (minX, minY, minZ) origin.
+        recordSimulationCue(
+            c, {0u, c.native.tick, SimulationCueKind::effectCue, trapScriptSoundId,
+                0u, 0u, cs::model::Cell{x0, y0, z0}});
+      }
       for (int z = z0; z <= z1; ++z) {
         for (int y = y0; y <= y1; ++y) {
           for (int x = x0; x <= x1; ++x)
@@ -267,6 +275,11 @@ void CampaignMissionSession::applyTerrainTrap(
     // is named but matches no area boxes on the generated map, TerrainEvent is a no-op.
     return;
   } else {
+    if (trapScriptSoundId > 0u) {
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::effectCue, trapScriptSoundId,
+              0u, 0u, targetCell});
+    }
     for (int dy = -1; dy <= 1; ++dy) {
       for (int dx = -1; dx <= 1; ++dx) {
         const int x = targetCell.x + dx;
@@ -787,12 +800,8 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
 
     if (isTerrainTrap) {
       // 2. Exact PE32 TerrainEvent dispatch (0x0056A1CD..0x0056A6A9).
-      applyTerrainTrap(c, commands, trap, targetCell, terrainEventKind, terrainEdited);
-      if (trapScriptSoundId > 0u) {
-        recordSimulationCue(
-            c, {0u, c.native.tick, SimulationCueKind::effectCue, trapScriptSoundId, 0u, 0u,
-                targetCell});
-      }
+      applyTerrainTrap(c, commands, trap, targetCell, terrainEventKind,
+                       trapScriptSoundId, terrainEdited);
       return;
     }
 

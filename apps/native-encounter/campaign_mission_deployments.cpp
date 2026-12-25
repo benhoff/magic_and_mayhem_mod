@@ -886,8 +886,24 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       c.execution[chosenSlot].roamHome = *stand;
     geom.snap(actor, *stand);
     geom.reserve(actor, *stand, true);
-    if (chosenSlot < c.native.pe32PhaseSlots.size())
-      c.native.pe32PhaseSlots[chosenSlot] = c.native.nextPe32PhaseSlot++;
+    if (chosenSlot < c.native.pe32PhaseSlots.size()) {
+      unsigned cand = 0u;
+      for (;;) {
+        bool inUse = false;
+        for (unsigned i = 0u; i < c.world.creatures.size() && i < c.native.pe32PhaseSlots.size(); ++i) {
+          if (i != chosenSlot && c.world.creatures[i].ai.active && c.native.pe32PhaseSlots[i] == cand) {
+            inUse = true;
+            break;
+          }
+        }
+        if (!inUse)
+          break;
+        ++cand;
+      }
+      c.native.pe32PhaseSlots[chosenSlot] = cand;
+      if (cand + 1u > c.native.nextPe32PhaseSlot)
+        c.native.nextPe32PhaseSlot = cand + 1u;
+    }
     assignDeploymentInitialFacing(c, profile_, chosenSlot, owner, isWiz, *stand);
     commands.reset(actor);
     // Exact Chaos.exe 0x00568f0d..0x00568f1d: EVT DEPLOYMENT +0x388 GorgonStare

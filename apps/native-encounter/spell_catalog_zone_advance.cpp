@@ -168,18 +168,29 @@ void registerPe32BlastPoolLease(cs::Continuation &c, const Profile &profile,
 
 namespace {
 
-unsigned allocateChildEffectSlot(cs::NativeWizardState &s, unsigned /*afterIdx*/) {
+unsigned allocateChildEffectSlot(cs::NativeWizardState &s, unsigned /*afterIdx*/,
+                                 unsigned skipFreeSlots = 0u) {
   // Exact Chaos.exe EffectManager::Alloc: allocate the lowest free slot so children
   // recycling lower slots (< parentSlot) wait until next tick while children allocated
   // above parentSlot (> parentSlot) tick in the same EffectManager sweep.
+  unsigned skipped = 0u;
   for (unsigned j = 0u; j < s.effects.size(); ++j) {
-    if (!s.effects[j].active)
+    if (!s.effects[j].active) {
+      if (skipped < skipFreeSlots) {
+        ++skipped;
+        continue;
+      }
       return j;
+    }
   }
   const std::size_t cap = std::max<std::size_t>(s.effectCapacity, s.effects.size());
-  if (s.effects.size() < cap) {
+  while (s.effects.size() < cap) {
     const unsigned idx = unsigned(s.effects.size());
     s.effects.emplace_back();
+    if (skipped < skipFreeSlots) {
+      ++skipped;
+      continue;
+    }
     return idx;
   }
   return UINT32_MAX;
@@ -334,7 +345,11 @@ void stepTangleVinePillar(cs::Continuation &c, const Profile &profile,
           (nextCell.x < 1 || nextCell.x >= dims.x - 1 ||
            nextCell.y < 1 || nextCell.y >= dims.y - 1))
         return;
-      const unsigned childSlot = allocateChildEffectSlot(s, slotIdx);
+      // Exact Chaos.exe 0x0049275d..0x00492800: heightStep == 1 allocates the ET 49
+      // (0x31) vine-entangle head in the lowest free EffectManager slot BEFORE spawning
+      // wing children, consuming 1 lower free slot (e.g. slot 0 freed by ET 6).
+      const unsigned skipEt49Slot = (s.economy.originalRules && heightStep == 1) ? 1u : 0u;
+      const unsigned childSlot = allocateChildEffectSlot(s, slotIdx, skipEt49Slot);
       if (childSlot == UINT32_MAX)
         return;
       auto &ce = s.effects[childSlot];

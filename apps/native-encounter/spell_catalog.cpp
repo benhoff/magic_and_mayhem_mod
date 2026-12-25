@@ -331,7 +331,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.minDuration = 20u;
     d.maxDuration = 600u;
     d.pulseInterval = 12u;
-    d.warmupTicks = 23u; // Exact Chaos.exe EffectType 0x4b/0x54 animation before 0x0051fb30 (t+23)
+    d.warmupTicks = 22u; // Exact Chaos.exe EffectType 0x54/0x4b -> 0x51 -> 0x4f (t+22)
     d.defaultStrength = 300;
   }
   {
@@ -349,7 +349,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.minDuration = 2u;
     d.maxDuration = 40u;
     d.pulseInterval = 1u;
-    d.warmupTicks = 15u; // Exact Chaos.exe EffectType 0x42 Terror animation before 0x0048e6c4 (t+15 -> tick 25)
+    d.warmupTicks = 14u; // Exact Chaos.exe EffectType 0x12 Terror animation before 0x0049961f (t+14)
     d.defaultStrength = 25;
     d.defaultData1 = 10;
   }
@@ -530,6 +530,19 @@ void tickTerrainEditEffect(cs::Continuation &c, const Profile &profile,
                            unsigned slotIdx) {
   auto &e = c.native.wizards->effects[slotIdx];
   auto &ex = *e.extended;
+  if (ex.resolved && (ex.hopsRemaining == 8u || ex.hopsRemaining == 0x3bu)) {
+    // Exact Chaos.exe EffectType 8 (summon puff) / 0x3b (ET 59 melee hit spark):
+    // hold EffectManager slot for the animation lifetime.
+    if (ex.hopsRemaining == 8u && ex.appliedCount == c.native.tick + 1u)
+      return;
+    if (ex.remainingTicks <= 1u) {
+      e.active = false;
+      e.extended.reset();
+    } else {
+      --ex.remainingTicks;
+    }
+    return;
+  }
   if (ex.resolved && ex.radius == 0x17u) {
     stepFallingTerrainCollapse(c, profile, commands, fx, e);
     return;
