@@ -199,10 +199,10 @@ class NativeContext {
     std::int32_t petrifyThreshold = game::kPe32PetrifyShatterThreshold;
     std::int32_t freezeThreshold = game::kPe32FreezeShatterThreshold;
     if (c_.native.wizards && c_.native.wizards->spellMeta.size() > 101u) {
-      if (c_.native.wizards->spellMeta[46u].damage > 0)
-        petrifyThreshold = c_.native.wizards->spellMeta[46u].damage;
-      if (c_.native.wizards->spellMeta[101u].damage > 0)
-        freezeThreshold = c_.native.wizards->spellMeta[101u].damage;
+      if (c_.native.wizards->spellMeta[46u].data1 > 0)
+        petrifyThreshold = c_.native.wizards->spellMeta[46u].data1;
+      if (c_.native.wizards->spellMeta[101u].data1 > 0)
+        freezeThreshold = c_.native.wizards->spellMeta[101u].data1;
     }
     const auto outcome = game::pe32EvaluateFallShatter(
         {int(actor.ai.type), int(actor.mode), startZ, landZ,

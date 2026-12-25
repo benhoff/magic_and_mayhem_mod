@@ -46,8 +46,8 @@ Pe32GroupSpreadResult pe32SpreadGroupDestination(
 // PE32 Petrified / Frozen Fall-Shatter Check (0x00513AF0, 0x00513E40)
 // ===========================================================================
 
-inline constexpr std::int32_t kPe32PetrifyShatterThreshold = 80; // SpellDef[46].Damage (0x006B9577)
-inline constexpr std::int32_t kPe32FreezeShatterThreshold = 20;  // SpellDef[101].Damage (0x006C305E)
+inline constexpr std::int32_t kPe32PetrifyShatterThreshold = 30; // SpellDef[46].Data1 (0x006B9577)
+inline constexpr std::int32_t kPe32FreezeShatterThreshold = 60;  // SpellDef[101].Data1 (0x006C305E)
 
 struct Pe32FallShatterInput {
     std::int32_t species = 0;       // CreatureDef+0x00 (rejects 0, 24, 25, 26; 0x513e40 rejects 27)

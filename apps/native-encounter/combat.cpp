@@ -135,14 +135,35 @@ void Combat::bindActionCallbacks(const std::shared_ptr<Combat> &self,
 
 void Combat::bindRangedAndFlightServices(const std::shared_ptr<Combat> &self,
                                          cs::NativeConsequences &f) {
-  f.behavior.blocked = [](auto &a) { return a.ai.incoming != 0; };
+  // Exact Chaos.exe 0x00517750 (Creature::HasValidCachedAttacker): checks +0x6a4
+  // (targetMovingAttacker), NOT +0x664 (ai.incoming). Clears +0x6a4/+0x6a8 when stale.
+  auto cachedAttackerBlocked = [self](m::AutonomousCreature &a) -> bool {
+    if (a.targetMovingAttacker == 0u)
+      return false;
+    const unsigned idx = a.targetMovingAttacker - 1u;
+    if (idx < self->c.world.creatures.size()) {
+      const auto &b = self->c.world.creatures[idx];
+      if (b.ai.active && b.ai.health && b.ai.slot != a.ai.slot &&
+          a.ai.owner >= 0 && a.ai.owner < 8 && b.ai.owner >= 0 && b.ai.owner < 8 &&
+          !self->c.world.relation[unsigned(a.ai.owner)][unsigned(b.ai.owner)] &&
+          b.ai.action != 14u && !b.ai.motion) {
+        cs::NativeCreatureGeometry g(self->c, self->p->native);
+        if (g.reach(a, b, a.ai.position))
+          return true;
+      }
+    }
+    a.targetMovingAttacker = 0u;
+    a.alternateTarget = -1;
+    return false;
+  };
+  f.behavior.blocked = cachedAttackerBlocked;
   f.behavior.rangedOpponent = [self](auto &a) {
     return self->findRangedOpponent(a);
   };
   f.behavior.restoreForm = [self](auto &a, unsigned mode) {
     self->restoreCreatureForm(a, mode);
   };
-  f.ranged.blocked = [](auto &a) { return a.ai.incoming != 0; };
+  f.ranged.blocked = cachedAttackerBlocked;
   f.ranged.inRange = [self](auto &a, const auto &target, unsigned range) {
     return self->rangedInRange(a, target, range);
   };

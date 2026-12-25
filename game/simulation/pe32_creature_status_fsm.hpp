@@ -103,6 +103,7 @@ struct Pe32StatusTickConfig {
     std::int32_t spell65Damage = 10;    // SPELL_65 Damage = 10
     std::int32_t spell79Duration = 1;   // SPELL_79 Duration = 1
     std::int32_t spell80Strength = 60;  // SPELL_80 SpellStrength = 60
+    bool strictPe32PestilenceQuirks = false; // RBF-01 oracle opt-in (docs/retail-bug-fixes.md)
 };
 
 struct Pe32CreatureSpeciesTraits {

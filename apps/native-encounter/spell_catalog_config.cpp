@@ -124,6 +124,7 @@ void loadSpellCatalogMetadata(const assets::Config &spellsCfg,
     //   BalanceAmount in [0, 100] (0x57adbd..0x57adfc).
     meta.damage = std::clamp(cfgInt(spellsCfg, sec, "Damage", 0), 0, 255);
     meta.strength = std::clamp(cfgInt(spellsCfg, sec, "SpellStrength", 0), 0, 500);
+    meta.data1 = std::max(0, cfgInt(spellsCfg, sec, "Data1", 0));
     if (spellsCfg.find(sec, "AllowedTargets") != nullptr) {
       meta.allowedTargets = pe32DecodeAllowedTargetsMask(
           cfgInt(spellsCfg, sec, "AllowedTargets", 0));

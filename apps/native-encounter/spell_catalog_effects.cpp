@@ -128,6 +128,38 @@ bool handleWizardEquip(TargetedApplyContext &ctx) {
       addWizardMana(ctx.s, ctx.ex.source, eq.manaRefundFp8);
     return false;
   }
+  // Exact Chaos.exe 0x0051ff00..0x00520010 (Creature::EquipWizardMode):
+  // Wizard equipment modes 1 (Excalibur), 2 (Scythian Bow), and 3 (Ornithopter)
+  // are mutually exclusive. Tearing down a prior mode clears its active state
+  // and destroys its hovering effect (e.g. ET 51/52 Scythian Bow & draw-delayed
+  // SPELL_98 arrow) before equipping the new mode.
+  if (reqMode != game::Pe32WizardEquipMode::excalibur &&
+      ctx.target.animationKind == 1u) {
+    ctx.maint.status821 = 0u;
+    ctx.target.animationKind = 0u;
+  }
+  if (reqMode != game::Pe32WizardEquipMode::scythianBow &&
+      ctx.target.animationKind == 2u) {
+    if (!hasActiveArtifactEffect(ctx.c, ctx.target.ai.slot, 21u))
+      ctx.maint.status8c5 = 0u;
+    if (!ctx.target.ai.ranged)
+      ctx.target.rangedDistance = 0u;
+    ctx.target.animationKind = 0u;
+    for (auto &ef : ctx.s.effects) {
+      if (ef.active && ef.spell == 78u && ef.extended &&
+          ef.extended->target == ctx.target.ai.slot) {
+        ef.active = false;
+        ef.extended.reset();
+      }
+    }
+    for (auto &pr : ctx.c.native.projectiles) {
+      if (pr.active && pr.spell == game::kPe32ScythianBowArrowSpellId &&
+          pr.attacker == ctx.target.ai.slot &&
+          pr.placement.parameters[62] > 0u) {
+        pr.active = false;
+      }
+    }
+  }
   // Exact Chaos.exe 0x0051ff37..0x00520010: tearing down prior Ornithopter (mode 3)
   // clears flight capability (+0x104=0) and fuel (+0x809=0), and drops if airborne.
   if (reqMode != game::Pe32WizardEquipMode::ornithopter &&

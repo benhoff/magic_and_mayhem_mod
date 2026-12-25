@@ -23,7 +23,7 @@ struct Pe32AiBoltInput {
     std::int32_t protectionPct = 50;  // IronSkin mitigation %
     bool targetProtected = false;
     bool targetPetrified = false;     // Exact 0x00445085 (+0xa0 == 1) shatter/zero gate
-    std::int32_t petrifiedThreshold = 80; // SpellDef[46].Damage (0x006B9577)
+    std::int32_t petrifiedThreshold = 30; // SpellDef[46].Data1 (0x006B9577)
     std::vector<Pe32AiCreatureMetrics> contextAllies;
     std::vector<Pe32AiCreatureMetrics> contextEnemies;
     Pe32AiGroupEvalContext ctx{};

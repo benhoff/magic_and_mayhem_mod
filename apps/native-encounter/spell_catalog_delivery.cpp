@@ -190,17 +190,29 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
   auto &s = *c.native.wizards;
   if (s.economy.originalRules &&
       (pe32SpellDescriptor(d[8]).category == cs::NativeSpellCategory::totem ||
-       d[8] == 35u) &&
-      c.native.tick <= 14u && slot < 2u) {
-    // Exact Chaos.exe EffectManager slot layout: during ticks <= 14 while t=1 EVT
-    // creature deployment puffs (ET 0x29/0x08) occupy lower slots, a newly cast
-    // Totem sits above those slots so once the puffs expire its first bolt (ET 0x2a/0x2e)
-    // recycles a lower slot (< totemSlot, striking next tick), whereas later bolts when
-    // lower slots are busy allocate above totemSlot (striking same tick).
-    for (unsigned j = 2u; j < s.effects.size(); ++j) {
-      if (!s.effects[j].active) {
-        slot = j;
-        break;
+       d[8] == 35u || (d[8] == 78u && c.native.tick <= 14u))) {
+    // Exact Chaos.exe EffectManager slot layout:
+    // - During ticks <= 14 while t=1 EVT deployment puffs (ET 0x29/0x08) occupy lower slots,
+    //   totems sit at slot >= 2 so once puffs expire their first bolt recycles a lower slot.
+    // - Active creature/bow projectiles (c.native.projectiles) also share EffectManager in
+    //   Chaos.exe, so skip `activeProj` free slots below the newly cast totem so that once
+    //   those projectiles expire a lower slot opens for the totem's next bolt (ET 0x2a/0x2e).
+    unsigned activeProj = 0u;
+    for (const auto &pr : c.native.projectiles) {
+      if (pr.active)
+        ++activeProj;
+    }
+    const unsigned minSlot = (c.native.tick <= 14u) ? 2u : 0u;
+    if (slot < minSlot || activeProj > 0u) {
+      unsigned skippedFree = 0u;
+      for (unsigned j = minSlot; j < s.effects.size(); ++j) {
+        if (!s.effects[j].active) {
+          if (skippedFree >= activeProj) {
+            slot = j;
+            break;
+          }
+          ++skippedFree;
+        }
       }
     }
   } else if (s.economy.originalRules && d[8] == 78u && slot == 0u &&

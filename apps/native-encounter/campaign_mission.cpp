@@ -171,13 +171,28 @@ std::optional<cs::model::Cell> CampaignMissionSession::findLegalStandNear(
     pin.mapHeightTiles = dims.y;
     pin.mapDepthTiles = dims.z;
     pin.wrapToroidal = profile_.navigationSeal.empty();
+    auto mh = geom.movement();
+    const reconstruction::CreatureAcceptanceState probeState{
+        int(probe.ai.slot + 1u),
+        int(probe.ai.type),
+        int(probe.flag104),
+        int(probe.ai.behavior),
+        std::uint8_t(probe.block723),
+        int(probe.width),
+        int(probe.height),
+        int(probe.movementKind)};
+    const auto params = reconstruction::creature_movement_parameters(probeState);
     const auto placed = game::pe32FindNearestValidPlacement(
         pin,
         [&]() { return cs::model::nextRandom(localRng); },
-        [&](game::Pe32IntVec3 q) { return geom.legal(probe, {q.x, q.y, q.z}); },
-        [&](game::Pe32IntVec3 q) { return !geom.legal(probe, {q.x, q.y, q.z}); },
+        [&](game::Pe32IntVec3 q) {
+          return mh.check(reconstruction::MovementCheck::check_46b0, {q.x, q.y, q.z}, params);
+        },
+        [&](game::Pe32IntVec3 q) {
+          return mh.check(reconstruction::MovementCheck::check_41a0, {q.x, q.y, q.z}, params);
+        },
         [&](game::Pe32IntVec3 q) { return geom.ground(probe, {q.x, q.y, q.z}); },
-        [&](game::Pe32IntVec3 q) { return geom.legal(probe, {q.x, q.y, q.z}); });
+        [&](game::Pe32IntVec3 q) { return geom.cell(probe, {q.x, q.y, q.z}); });
     if (placed.found)
       return cs::model::Cell{placed.cell.x, placed.cell.y, placed.cell.z};
   }

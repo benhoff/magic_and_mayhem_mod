@@ -884,10 +884,269 @@ CreatureType = 21
         ai_duel=True,
         exact_opening_ticks=3,
     ),
+    "ranged_ballistic_gallery": ArenaSpec(
+        name="ranged_ballistic_gallery",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied Elf (SPELL_93 Arrow, direct throw)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = GalElf
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 3
+
+[EVENT_2]
+COMMENT = Deploy allied Centaur (SPELL_95 Spear, direct throw)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = GalCentaur
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 2
+
+[EVENT_3]
+COMMENT = Deploy allied Brownie (SPELL_94 Stone, indirect throw)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = GalBrownie
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 1
+
+[EVENT_4]
+COMMENT = Deploy allied Manticore (SPELL_96 Quill, flying indirect throw)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = GalManticore
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 9
+
+[EVENT_5]
+COMMENT = Deploy hostile Black Dog (SPELL_97 Hypnotic Gaze)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = GalFoeDog
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 8
+
+[EVENT_6]
+COMMENT = Deploy hostile Redcap (SPELL_94 Stone)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = GalFoeRedcap
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 10
+
+[EVENT_7]
+COMMENT = Deploy hostile Troll (durable ranged target)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = GalFoeTroll
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 21
+""",
+        ally_slots=(0, 1, 2, 3, 4),
+        hostile_slots=(5, 6, 7),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (7, 67, 4),
+            2: (8, 67, 4),
+            3: (9, 67, 4),
+            4: (7, 68, 4),
+            5: (11, 64, 4),
+            6: (12, 64, 4),
+            7: (11, 65, 4),
+        },
+    ),
+    "champions_and_dragon_clash": ArenaSpec(
+        name="champions_and_dragon_clash",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied Champion of Law (SPELL_101 Paralysis Ray)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = ClashChampLaw
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 20
+
+[EVENT_2]
+COMMENT = Deploy allied Griffin (flying melee)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = ClashGriffin
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 4
+
+[EVENT_3]
+COMMENT = Deploy hostile Champion of Chaos (SPELL_102 Pestilence Bolt)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = ClashChampChaos
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 23
+
+[EVENT_4]
+COMMENT = Deploy hostile Dragon (SPELL_99 Fire Attack, flying)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = ClashDragon
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 18
+""",
+        ally_slots=(0, 1, 2),
+        hostile_slots=(3, 4),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (7, 67, 4),
+            2: (8, 67, 4),
+            3: (11, 64, 4),
+            4: (12, 64, 4),
+        },
+    ),
+    "medieval1_castle_ballistic_crossfire": ArenaSpec(
+        name="medieval1_castle_ballistic_crossfire",
+        realm="Medieval",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied Elf on Carbonek terrace (z=6)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = MedCrossElf
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArmy = Cornelius
+Temporary = True
+CreatureType = 3
+
+[EVENT_2]
+COMMENT = Deploy allied Centaur on Carbonek terrace (z=6)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = MedCrossCentaur
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArmy = Cornelius
+Temporary = True
+CreatureType = 2
+
+[EVENT_3]
+COMMENT = Deploy hostile Redcap at M101 Deploy Lucan (z=6)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = MedCrossRedcap
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = M101 Deploy Lucan
+CreatureType = 10
+
+[EVENT_4]
+COMMENT = Deploy hostile Manticore at M101 Deploy Lucan (flying quill)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = MedCrossManticore
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = M101 Deploy Lucan
+CreatureType = 9
+
+[EVENT_5]
+COMMENT = Deploy hostile Troll at M101 Deploy Lucan (z=6)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = MedCrossTroll
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = M101 Deploy Lucan
+CreatureType = 21
+""",
+        ally_slots=(0, 1, 2),
+        hostile_slots=(3, 4, 5),
+        slot_anchor={
+            0: (49, 76, 6),
+            1: (50, 76, 6),
+            2: (48, 76, 6),
+            3: (48, 73, 6),
+            4: (49, 73, 6),
+            5: (48, 72, 6),
+        },
+        wizard_cell=(49, 76, 6),
+        walkable_tiles=(
+            (49, 76, 6),
+            (50, 76, 6),
+            (49, 75, 6),
+            (49, 74, 6),
+            (49, 73, 6),
+            (49, 72, 6),
+            (48, 75, 6),
+            (48, 74, 6),
+            (48, 73, 6),
+            (50, 75, 6),
+        ),
+        summon_tiles=((49, 74, 6), (48, 75, 6), (50, 75, 6), (49, 73, 6)),
+        ground_tiles=((48, 73, 6), (49, 73, 6), (49, 72, 6), (48, 74, 6)),
+    ),
 }
 
-# Verified PE32 spell pools grouped by targeting semantics.
-SUMMON_SPELLS: tuple[int, ...] = (1, 2, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 17, 19, 21, 22)
+# Verified PE32 spell pools grouped by targeting semantics (all 23 playable summons 1..23).
+SUMMON_SPELLS: tuple[int, ...] = tuple(range(1, 24))
 ENEMY_SPELLS: tuple[int, ...] = (33, 38, 43, 44, 46, 50, 54, 62, 71, 72, 73, 87, 89)
 ALLY_SPELLS: tuple[int, ...] = (41, 42, 43, 53, 60, 74, 79, 80, 82, 85, 86, 90)
 SELF_SPELLS: tuple[int, ...] = (78, 83, 84)
@@ -1454,6 +1713,130 @@ def generate_motif_cases() -> list[FuzzCase]:
                 _fmt_cast(124, 82, 0, 0, (49, 75, 6), (49, 75, 6)),
             ),
         ),
+        FuzzCase(
+            name="motif_gap_ranged_ballistic_gallery",
+            arena="ranged_ballistic_gallery",
+            seed=5101,
+            ticks=105,
+            commands=(
+                "reseed 1 5101",
+                # Ranged projectile gallery: Elf (93 Arrow), Centaur (95 Spear), Brownie (94 Stone),
+                # Manticore (96 Quill, flying + moving), vs Black Dog (97 Hypnotic Gaze), Redcap (94), Troll.
+                "attack 4 1 7",
+                "attack 4 2 7",
+                "attack 4 3 5",
+                "attack 4 4 6",
+                "move 26 4 10 68 4",
+                "attack 40 4 7",
+                _fmt_cast(52, 41, 0, 1, (10, 71, 4), (7, 67, 4)),
+                "attack 70 1 5",
+            ),
+        ),
+        FuzzCase(
+            name="motif_gap_champions_and_dragon_ranged",
+            arena="champions_and_dragon_clash",
+            seed=5102,
+            ticks=115,
+            commands=(
+                "reseed 1 5102",
+                # Heavy ranged & champion clash: Champ of Law (101 Paralysis Ray) vs Dragon (99 Fire Attack),
+                # Griffin (4) vs Champ of Chaos (102 Pestilence Bolt), plus Cure (41) & Disenchant (43).
+                "attack 4 1 4",
+                "attack 4 2 3",
+                _fmt_cast(32, 41, 0, 2, (10, 71, 4), (8, 67, 4)),
+                _fmt_cast(62, 43, 0, 1, (10, 71, 4), (7, 67, 4)),
+                "attack 80 1 3",
+            ),
+        ),
+        FuzzCase(
+            name="motif_gap_summon_elf_redcap_skel_griffin",
+            arena="skirmish_mixed",
+            seed=5103,
+            ticks=115,
+            commands=(
+                "reseed 1 5103",
+                # Directly cast the 4 affordable uncovered summons: Elf (3), Redcap (10), Skeleton (11), Griffin (4),
+                # then order freshly summoned Elf (slot 5) & Redcap (slot 6) to fire ranged attacks at hostiles.
+                _fmt_cast(4, 3, 0, -1, (10, 71, 4), (11, 70, 4)),
+                _fmt_cast(22, 10, 0, -1, (10, 71, 4), (9, 70, 4)),
+                _fmt_cast(40, 11, 0, -1, (10, 71, 4), (12, 71, 4)),
+                _fmt_cast(58, 4, 0, -1, (10, 71, 4), (13, 71, 4)),
+                "attack 78 5 3",
+                "attack 82 6 4",
+            ),
+        ),
+        FuzzCase(
+            name="motif_gap_summon_dragon_fire_attack",
+            arena="spell_combo_lab",
+            seed=5104,
+            ticks=110,
+            commands=(
+                "reseed 1 5104",
+                # Directly cast Dragon (18, 175 mana) and engage hostile Troll (2) & Griffin (3) with Fire Attack (99).
+                _fmt_cast(4, 18, 0, -1, (10, 71, 4), (11, 70, 4)),
+                "attack 30 4 2",
+                "attack 68 4 3",
+            ),
+        ),
+        FuzzCase(
+            name="motif_gap_summon_champ_law_paralysis",
+            arena="spell_combo_lab",
+            seed=5105,
+            ticks=110,
+            commands=(
+                "reseed 1 5105",
+                # Directly cast Champion of Law (20, 175 mana) and attack hostile Troll (2) & Griffin (3) with Paralysis Ray (101).
+                _fmt_cast(4, 20, 0, -1, (10, 71, 4), (11, 70, 4)),
+                "attack 30 4 2",
+                "attack 68 4 3",
+            ),
+        ),
+        FuzzCase(
+            name="motif_gap_summon_champ_chaos_pestilence",
+            arena="spell_combo_lab",
+            seed=5106,
+            ticks=110,
+            commands=(
+                "reseed 1 5106",
+                # Directly cast Champion of Chaos (23, 175 mana) and attack hostile Troll (2) & Griffin (3) with Pestilence Bolt (102).
+                _fmt_cast(4, 23, 0, -1, (10, 71, 4), (11, 70, 4)),
+                "attack 30 4 2",
+                "attack 68 4 3",
+            ),
+        ),
+        FuzzCase(
+            name="motif_gap_scythian_bow_excalibur_guardian",
+            arena="spell_combo_lab",
+            seed=5107,
+            ticks=140,
+            commands=(
+                "reseed 1 5107",
+                # Equip Scythian Bow (78) and fire Magic Arrow (98) at hostile Troll (2),
+                # drop Guardian Totem (70) to fire Bolt Lightning (100), then equip Excalibur (83) and melee.
+                _fmt_cast(4, 78, 0, 0, (10, 71, 4), (10, 71, 4)),
+                "attack 36 0 2",
+                _fmt_cast(66, 70, 0, -1, (10, 71, 4), (9, 69, 4)),
+                _fmt_cast(94, 83, 0, 0, (10, 71, 4), (10, 71, 4)),
+                "attack 124 0 2",
+            ),
+        ),
+        FuzzCase(
+            name="motif_gap_castle_elevation_ballistic",
+            arena="medieval1_castle_ballistic_crossfire",
+            seed=5108,
+            ticks=115,
+            commands=(
+                "reseed 1 5108",
+                # Multi-Z Carbonek castle terrace ranged crossfire: Elf (93), Centaur (95), Redcap (94),
+                # Manticore (96), plus Ornithopter (84) flight and Earthbind (44) on flying Manticore.
+                "attack 4 1 5",
+                "attack 4 2 3",
+                _fmt_cast(12, 44, 0, 4, (49, 76, 6), (49, 73, 6)),
+                _fmt_cast(38, 84, 0, 0, (49, 76, 6), (49, 76, 6)),
+                "move 66 0 49 74 6",
+                "attack 78 1 4",
+            ),
+        ),
     ]
 
 
@@ -1781,7 +2164,11 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     for mode in ("run", "native-only"):
         sp = sub.add_parser(mode)
-        sp.add_argument("--suite", choices=("random", "motifs", "both", "ai-duels"), default="both")
+        sp.add_argument(
+            "--suite",
+            choices=("random", "motifs", "both", "ai-duels", "spell-gaps"),
+            default="both",
+        )
         sp.add_argument("--filter", default="", help="Substring filter for motif names")
         sp.add_argument("--count", type=int, default=8, help="Number of random seeds (for random/both)")
         sp.add_argument("--start-seed", type=int, default=1)
@@ -1829,6 +2216,29 @@ def main() -> int:
                     generate_random_case(
                         args.start_seed + i,
                         arena_name=duel_arena,
+                        ticks=args.ticks,
+                        num_commands=args.commands,
+                    )
+                )
+    if args.suite == "spell-gaps":
+        filter_terms = [t.strip() for t in args.filter.split(",") if t.strip()]
+        for mc in generate_motif_cases():
+            if mc.name.startswith("motif_gap_") and (
+                not filter_terms or any(t in mc.name for t in filter_terms)
+            ):
+                cases.append(mc)
+        if args.count > 0 and not filter_terms:
+            gap_arenas = (
+                "ranged_ballistic_gallery",
+                "champions_and_dragon_clash",
+                "medieval1_castle_ballistic_crossfire",
+            )
+            for i in range(args.count):
+                arena_name = args.arena or gap_arenas[i % len(gap_arenas)]
+                cases.append(
+                    generate_random_case(
+                        args.start_seed + i,
+                        arena_name=arena_name,
                         ticks=args.ticks,
                         num_commands=args.commands,
                     )

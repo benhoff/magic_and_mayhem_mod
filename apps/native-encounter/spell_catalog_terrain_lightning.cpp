@@ -1078,12 +1078,33 @@ bool tickChainLightningEffect(cs::Continuation &c, const Profile &profile,
   // loop visits it on the same tick and increments pulseCounter to 1), whereas
   // a recycled lower slot < curSlot starts next tick (6 wall-clock ticks).
   if (s.economy.originalRules && c.native.tick > 12u) {
+    // Also account for active creature/weapon projectiles (c.native.projectiles) which
+    // occupy lower EffectManager slots (or ET 19 trail puff slots above slot 0) in
+    // Chaos.exe: projectiles born after the previous hop/cast claim freed slot 0, while
+    // flying projectiles when curSlot == 0 hold slot 1 with their ET 19 trail puffs.
+    const unsigned prevHopTick =
+        e.placement.parameters[59] > 0u
+            ? e.placement.parameters[59]
+            : (c.native.tick > 6u ? c.native.tick - 6u : 0u);
+    unsigned activeProj = 0u;
+    for (const auto &pr : c.native.projectiles) {
+      if (pr.active &&
+          (curSlot == 0u || pr.placement.parameters[58] > prevHopTick)) {
+        ++activeProj;
+      }
+    }
+    e.placement.parameters[59] = c.native.tick;
+    unsigned skipFree = activeProj;
     // Also detect any lower-slot summonThrow finishing on this same tick (which in
     // Chaos.exe EffectManager::Update runs before curSlot and frees its slot first).
     unsigned nextSlot = UINT32_MAX;
     bool willRecycleSummonSlot = false;
     for (unsigned j = 0u; j < s.effects.size(); ++j) {
       if (!s.effects[j].active) {
+        if (skipFree > 0u) {
+          --skipFree;
+          continue;
+        }
         nextSlot = j;
         break;
       }
@@ -1091,15 +1112,24 @@ bool tickChainLightningEffect(cs::Continuation &c, const Profile &profile,
           s.effects[j].extended->kind == cs::NativeExtendedEffectKind::summonThrow &&
           s.effects[j].extended->pulseCounter + 1u >=
               std::max(1u, s.effects[j].extended->pulseInterval)) {
+        if (skipFree > 0u) {
+          --skipFree;
+          continue;
+        }
         nextSlot = j;
         willRecycleSummonSlot = true;
         break;
       }
     }
     const std::size_t cap = std::max<std::size_t>(s.effectCapacity, s.effects.size());
-    if (nextSlot == UINT32_MAX && s.effects.size() < cap) {
-      nextSlot = unsigned(s.effects.size());
+    while (nextSlot == UINT32_MAX && s.effects.size() < cap) {
+      const unsigned idx = unsigned(s.effects.size());
       s.effects.emplace_back();
+      if (skipFree > 0u) {
+        --skipFree;
+        continue;
+      }
+      nextSlot = idx;
     }
     if (willRecycleSummonSlot) {
       // Cannot overwrite the finishing summonThrow yet (advanceSummonThrows runs

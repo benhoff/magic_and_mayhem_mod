@@ -850,8 +850,10 @@ int runMicroDiff(const fs::path &install,
     opts.playerWizardPathOverride = *playerWzdOverride;
 
   auto loaded = enc::loadInstalledCampaignMission(install, opts);
-  // Oracle differential parity opt-in (docs/retail-bug-fixes.md RBF-02):
-  // reproduce Chaos.exe 0x004e7ccd MRDelay [0, 25] clamp against retail Chaos.exe.
+  // Oracle differential parity opt-in (docs/retail-bug-fixes.md RBF-01 & RBF-02):
+  // reproduce retail Chaos.exe Pestilence contagion/cure-tick quirks (0x00507d69 /
+  // 0x00507e85) and MRDelay [0, 25] clamp (0x004e7ccd) against retail Chaos.exe.
+  loaded.profile.pe32StatusTick.strictPe32PestilenceQuirks = true;
   if (loaded.profile.pe32StatusTick.mrRecoveryDelay >
       mnm::game::simulation::kPe32MrRecoveryDelayMax) {
     loaded.profile.pe32StatusTick.mrRecoveryDelay =

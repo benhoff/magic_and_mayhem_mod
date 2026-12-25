@@ -7,6 +7,7 @@
 #include "../assets/wizard.hpp"
 #include "../game/persistence/snapshot.hpp"
 #include "../game/simulation/pe32_spell_ai_scoring.hpp"
+#include "../game/simulation/pe32_terrain_placement_intel.hpp"
 #include "../reconstruction/combat/autonomy.hpp"
 #include "../reconstruction/creature-ai/owner_task6_feature_inputs.hpp"
 #include <algorithm>
@@ -3174,14 +3175,14 @@ void testPe32Gap1k16AndTacticalAiDriftParity(const std::filesystem::path &instal
       g::Pe32AiBoltInput bi{};
       bi.caster = wiz;
       bi.target = enemy;
-      bi.baseDamage = 40; // below kPe32PetrifyShatterThreshold (80)
+      bi.baseDamage = 20; // below kPe32PetrifyShatterThreshold (30, SpellDef[46].Data1)
       bi.targetPetrified = true;
-      bi.petrifiedThreshold = 80;
+      bi.petrifiedThreshold = g::kPe32PetrifyShatterThreshold;
       bi.contextEnemies = {enemy};
       bi.ctx = gctx;
       bi.cast = cast;
       const auto subThresh = g::pe32AiScoreLightning(bi, table);
-      bi.baseDamage = 80; // >= 80 shatters for exact health (160)
+      bi.baseDamage = 30; // >= 30 shatters for exact health (160)
       const auto shatter = g::pe32AiScoreLightning(bi, table);
       require(shatter.finalScore > subThresh.finalScore,
               "0x00445085: Lightning against petrified target must shatter at >= threshold vs 0 below");
@@ -4388,6 +4389,252 @@ void testAiDuelFuzzPe32Parity(const std::filesystem::path &installRoot) {
   }
 }
 
+void testSpellAndProjectileGapPe32Parity(const std::filesystem::path &installRoot) {
+  namespace g = mnm::game;
+  // 1. SpellDef[46/101].Data1 shatter thresholds (0x006B9577=30, 0x006C305E=60) +
+  //    RBF-01 strictPe32PestilenceQuirks default=false in native gameplay.
+  {
+    require(g::kPe32PetrifyShatterThreshold == 30 && g::kPe32FreezeShatterThreshold == 60,
+            "SpellGapParity: kPe32PetrifyShatterThreshold/Freeze must match SpellDef.Data1 (30/60)");
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {5u, 9u, 21u};
+    req.poolCapacity = 12;
+    req.startingMana = 100;
+    req.humanPlayer = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = false;
+    req.playerWizardPath = "Wizards/_startMEDIEVAL.wzd";
+    req.enemyWizardPath = "Wizards/Celtic11.wzd";
+    req.difficulty = 1u;
+    const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    require(!profile.pe32StatusTick.strictPe32PestilenceQuirks,
+            "SpellGapParity: RBF-01 strictPe32PestilenceQuirks must default false in native gameplay");
+    auto live = createLive(profile, 5201u);
+    const auto &ws0 = *live.continuation().native.wizards;
+    require(ws0.spellMeta.size() > 101u &&
+                ws0.spellMeta[46u].data1 == 30 &&
+                ws0.spellMeta[101u].data1 == 60,
+            "SpellGapParity: spells.cfg must populate spellMeta[46].data1=30 and [101].data1=60");
+  }
+
+  // 2. RBF-01 Pestilence contagion: native default uses neighbor immuneSystem (2 -> 88%),
+  //    while strictPe32PestilenceQuirks=true reproduces 0x00507e85 carrier intelligence (50 -> 23%).
+  {
+    g::simulation::Pe32StatusTickConfig cfg{};
+    g::simulation::Pe32CreatureSpeciesTraits carrier{};
+    carrier.tileSizeXY = 2;
+    carrier.immuneSystem = 2;
+    carrier.intelligence = 50;
+    const std::vector<g::simulation::Pe32PestilenceNeighbor> neighbors{
+        {false, 62, 2},
+    };
+    g::simulation::Pe32CreatureStatusState stNative{};
+    stNative.alive = true;
+    stNative.pestilenceActive = true;
+    stNative.pestilenceNextTick = 50u;
+    const auto outNative = g::simulation::StepPe32PestilenceTick(
+        stNative, carrier, cfg, 98u, 59, neighbors, false);
+    require(outNative.newlyInfectedIndices.size() == 1u,
+            "SpellGapParity: RBF-01 native default must infect low-immuneSystem neighbor on roll 62 < 88");
+
+    g::simulation::Pe32CreatureStatusState stStrict{};
+    stStrict.alive = true;
+    stStrict.pestilenceActive = true;
+    stStrict.pestilenceNextTick = 50u;
+    const auto outStrict = g::simulation::StepPe32PestilenceTick(
+        stStrict, carrier, cfg, 98u, 59, neighbors, true);
+    require(outStrict.newlyInfectedIndices.empty(),
+            "SpellGapParity: RBF-01 strictPe32PestilenceQuirks=true must use carrier intelligence (62 >= 23)");
+  }
+
+  // 3. Chaos.exe 0x00517750 (Creature::HasValidCachedAttacker) & 0x004f5230 terrain-only
+  //    deployment placement: Dragon deployed atop Champ of Chaos shifts horizontally (+1 X)
+  //    at z=7 instead of climbing vertically to z=8, and Manticore fires ranged action 8.
+  {
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1u;
+    opts.difficulty = 1u;
+    opts.stitchFullRegion = true;
+    opts.loadCampaignWizardProfiles = true;
+    opts.playerWizardPathOverride = "Wizards/_startMEDIEVAL.wzd";
+    opts.scriptOverrideText =
+        "[EVENT_1]\r\nValid = True\r\nEventType = DEPLOYMENT\r\nNumberOfActions = 1\r\n"
+        "DeployedCharacter = GapChampChaos\r\nDeploymentType = LOCATION\r\n"
+        "DeployedArmy = Wandering\r\nTemporary = True\r\n"
+        "DeploymentLocation = CF50 Hermes1\r\nCreatureType = 23\r\n\r\n"
+        "[EVENT_2]\r\nValid = True\r\nEventType = DEPLOYMENT\r\nNumberOfActions = 1\r\n"
+        "DeployedCharacter = GapDragon\r\nDeploymentType = LOCATION\r\n"
+        "DeployedArmy = Wandering\r\nTemporary = True\r\n"
+        "DeploymentLocation = CF50 Hermes1\r\nCreatureType = 18\r\n";
+    auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    auto mission = loaded.start(5102u);
+    mission.step();
+    bool sawDragonAt14_63_7 = false;
+    for (const auto &cr : mission.continuation().world.creatures) {
+      if (cr.ai.active && cr.ai.type == 18u) {
+        require(cr.ai.position.x == 14 && cr.ai.position.y == 63 && cr.ai.position.z == 7,
+                "SpellGapParity: 0x004f5230 must place flying Dragon at (14,63,7), not climb to z=8");
+        sawDragonAt14_63_7 = true;
+        break;
+      }
+    }
+    require(sawDragonAt14_63_7, "SpellGapParity: Dragon must deploy");
+  }
+
+  // 4. Chaos.exe 0x00513e40 Petrify shatter destruction (no corpse, no death mana
+  //    refund) & 0x0051ff00 Excalibur replacing Scythian Bow (cancels draw-delayed arrow).
+  {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {5u, 9u};
+    req.initialGuards = {{9u, 1u}};
+    req.poolCapacity = 12;
+    req.startingMana = 150;
+    req.humanPlayer = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = false;
+    req.playerWizardPath = "Wizards/_startMEDIEVAL.wzd";
+    req.enemyWizardPath = "Wizards/Celtic11.wzd";
+    req.difficulty = 1u;
+    const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    auto live = createLive(profile, 5204u);
+
+    // 4a. Petrified Manticore taking < 30 defendedDamage takes 0 HP; taking >= 30
+    //     shatters via 0x00513e40 without leaving a corpse or paying death mana.
+    unsigned manticoreSlot = UINT32_MAX;
+    unsigned wizManaBefore = 0u;
+    live.mutate([&](cs::Continuation &c) {
+      for (auto &cr : c.world.creatures) {
+        if (cr.ai.active && cr.ai.type == 9u && cr.ai.owner == 1) {
+          manticoreSlot = cr.ai.slot;
+          cr.mode = 1u; // Petrified (SpellDef[46].Data1 = 30)
+          break;
+        }
+      }
+      require(manticoreSlot != UINT32_MAX, "SpellGapParity: expected enemy Manticore");
+      auto &ws = *c.native.wizards;
+      ws.admission.resource[0] = 50u * 256u;
+      wizManaBefore = ws.admission.resource[0];
+      // Direct lightning hit of 20 (< 30 threshold): must deal 0 HP to Petrified Manticore.
+      auto &weakBolt = ws.effects.at(0);
+      weakBolt = {};
+      weakBolt.active = true;
+      weakBolt.generation = 1u;
+      weakBolt.spell = 100u;
+      weakBolt.extended = cs::NativeExtendedEffect{};
+      weakBolt.extended->kind = cs::NativeExtendedEffectKind::lightning;
+      weakBolt.extended->source = 0u;
+      weakBolt.extended->target = manticoreSlot;
+      weakBolt.extended->owner = 0u;
+      weakBolt.extended->damage = 20;
+      weakBolt.extended->remainingTicks = 2u;
+    });
+    live.step();
+    {
+      const auto &m = live.continuation().world.creatures[manticoreSlot];
+      require(m.ai.active && m.ai.health == m.ai.maximumHealth,
+              "SpellGapParity: Petrified creature below threshold (20 < 30) must take 0 damage");
+    }
+    live.mutate([&](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      ws.admission.resource[0] = wizManaBefore;
+      // Direct lightning hit of 70 (>= 30 threshold): must shatter via 0x00513e40.
+      auto &shatterBolt = ws.effects.at(0);
+      shatterBolt = {};
+      shatterBolt.active = true;
+      shatterBolt.generation = 2u;
+      shatterBolt.spell = 100u;
+      shatterBolt.extended = cs::NativeExtendedEffect{};
+      shatterBolt.extended->kind = cs::NativeExtendedEffectKind::lightning;
+      shatterBolt.extended->source = 0u;
+      shatterBolt.extended->target = manticoreSlot;
+      shatterBolt.extended->owner = 0u;
+      shatterBolt.extended->damage = 70;
+      shatterBolt.extended->remainingTicks = 2u;
+    });
+    live.step();
+    const auto &afterShatter = live.continuation();
+    const auto &shattered = afterShatter.world.creatures[manticoreSlot];
+    require(!shattered.ai.active && shattered.ai.health == 0u &&
+                shattered.ai.corpseA == 0u && shattered.ai.corpseB == 0u,
+            "SpellGapParity: 0x00513e40 shatter must remove creature without leaving a corpse");
+    require(afterShatter.native.wizards->admission.resource[0] == wizManaBefore,
+            "SpellGapParity: 0x00513e40 shatter must not pay death mana economy refund");
+
+    // 4b. Equipping Excalibur (SPELL_83) while Scythian Bow (SPELL_78) is active
+    //     tears down Scythian Bow and cancels pending draw-delayed SPELL_98 arrows.
+    live.mutate([&](cs::Continuation &c) {
+      auto &wiz = c.world.creatures[0];
+      wiz.animationKind = 2u;
+      wiz.rangedDistance = 9u;
+      c.maintenance[0].status8c5 = 180u;
+      auto &ws = *c.native.wizards;
+      for (auto &ef : ws.effects) {
+        ef.active = false;
+        ef.extended.reset();
+      }
+      auto &bowFx = ws.effects.at(0);
+      bowFx = {};
+      bowFx.active = true;
+      bowFx.generation = 1u;
+      bowFx.spell = 78u;
+      bowFx.extended = cs::NativeExtendedEffect{};
+      bowFx.extended->kind = cs::NativeExtendedEffectKind::targetedBuff;
+      bowFx.extended->source = 0u;
+      bowFx.extended->target = 0u;
+      bowFx.extended->owner = 0u;
+      bowFx.extended->remainingTicks = 180u;
+      cs::NativeCreatureProjectile delayedArrow{};
+      delayedArrow.active = true;
+      delayedArrow.generation = 1u;
+      delayedArrow.spell = 98u;
+      delayedArrow.attacker = 0u;
+      delayedArrow.target = UINT32_MAX;
+      delayedArrow.owner = 0;
+      delayedArrow.damage = 9;
+      delayedArrow.damageKind = 2u;
+      delayedArrow.remaining = 48u;
+      delayedArrow.placement.active = true;
+      delayedArrow.placement.initialized = true;
+      delayedArrow.placement.type = 4u;
+      delayedArrow.placement.parameters[62] = 25u;
+      delayedArrow.movement.candidate = UINT32_MAX;
+      c.native.projectiles.push_back(delayedArrow);
+      // Enqueue an Excalibur effect ready to apply on next step.
+      auto &excFx = ws.effects.at(1);
+      excFx = {};
+      excFx.active = true;
+      excFx.generation = 1u;
+      excFx.spell = 83u;
+      excFx.extended = cs::NativeExtendedEffect{};
+      excFx.extended->kind = cs::NativeExtendedEffectKind::targetedBuff;
+      excFx.extended->source = 0u;
+      excFx.extended->target = 0u;
+      excFx.extended->owner = 0u;
+      excFx.extended->pulseCounter = 0u;
+      excFx.extended->remainingTicks = 2u;
+    });
+    live.step();
+    const auto &afterEquip = live.continuation();
+    require(afterEquip.world.creatures[0].animationKind == 1u &&
+                afterEquip.maintenance[0].status8c5 == 0u &&
+                afterEquip.world.creatures[0].rangedDistance == 0u,
+            "SpellGapParity: Excalibur (SPELL_83) must tear down prior Scythian Bow equip state");
+    for (const auto &ef : afterEquip.native.wizards->effects) {
+      require(!(ef.active && ef.spell == 78u),
+              "SpellGapParity: Excalibur must deactivate prior SPELL_78 Scythian Bow effect");
+    }
+    for (const auto &pr : afterEquip.native.projectiles) {
+      require(!(pr.active && pr.spell == 98u && pr.attacker == 0u),
+              "SpellGapParity: Excalibur must cancel pending draw-delayed SPELL_98 arrow");
+    }
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -4418,6 +4665,7 @@ int main(int argc, char **argv) try {
   testPe32CfgGuard512bWave2CombatDoorsQbParity(installRoot);
   testHighValueLiveAiTailsParity(installRoot);
   testAiDuelFuzzPe32Parity(installRoot);
+  testSpellAndProjectileGapPe32Parity(installRoot);
   std::cout << "native-wizard-wzd-ai-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

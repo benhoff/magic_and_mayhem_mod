@@ -263,13 +263,19 @@ void CampaignMissionSession::snapPortalToLegalStand(
               pin.mapHeightTiles = d.y;
               pin.mapDepthTiles = d.z;
               pin.wrapToroidal = profile_.navigationSeal.empty();
+              auto mh = geom.movement();
+              const auto params = reconstruction::creature_movement_parameters(geom.actor(wiz.ai.slot));
               const auto placed = game::pe32FindNearestValidPlacement(
                   pin,
                   [&]() { return cs::model::nextRandom(localRng); },
-                  [&](game::Pe32IntVec3 q) { return geom.legal(wiz, {q.x, q.y, q.z}); },
-                  [&](game::Pe32IntVec3 q) { return !geom.legal(wiz, {q.x, q.y, q.z}); },
+                  [&](game::Pe32IntVec3 q) {
+                    return mh.check(reconstruction::MovementCheck::check_46b0, {q.x, q.y, q.z}, params);
+                  },
+                  [&](game::Pe32IntVec3 q) {
+                    return mh.check(reconstruction::MovementCheck::check_41a0, {q.x, q.y, q.z}, params);
+                  },
                   [&](game::Pe32IntVec3 q) { return geom.ground(wiz, {q.x, q.y, q.z}); },
-                  [&](game::Pe32IntVec3 q) { return geom.legal(wiz, {q.x, q.y, q.z}); });
+                  [&](game::Pe32IntVec3 q) { return geom.cell(wiz, {q.x, q.y, q.z}); });
               if (placed.found)
                 return cs::model::Cell{placed.cell.x, placed.cell.y, placed.cell.z};
               return std::nullopt;

@@ -24,15 +24,15 @@ unsigned resolveCreatureProjectileRangeTiles(const cs::Continuation &c,
                                              const m::AutonomousCreature &shooter,
                                              unsigned spell) {
   // Exact Chaos.exe 0x0051678c..0x00516794 -> 0x00515620 -> 0x004e1db0:
-  // Creature ranged LOS uses CreatureDef.FireRange (shooter.rangedDistance, e.g. Brownie = 8)
-  // rather than capping to SpellDef[94].Range (6).
+  // Creature ranged LOS uses CreatureDef.FireRange (shooter.rangedDistance, e.g.
+  // Brownie = 8, Elf = 9) directly rather than max(SpellDef.Range, FireRange).
+  if (shooter.rangedDistance > 0 && spell != 73u) {
+    return unsigned(shooter.rangedDistance);
+  }
   unsigned rangeTiles = unsigned(game::pe32DefaultCreatureProjectileRangeTiles(spell));
   if (c.native.wizards && spell < c.native.wizards->spells.size() &&
       c.native.wizards->spells[spell].range > 0) {
     rangeTiles = unsigned(c.native.wizards->spells[spell].range);
-  }
-  if (shooter.rangedDistance > 0) {
-    rangeTiles = std::max(rangeTiles, unsigned(shooter.rangedDistance));
   }
   return rangeTiles;
 }

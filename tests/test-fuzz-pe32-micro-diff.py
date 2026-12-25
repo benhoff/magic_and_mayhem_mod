@@ -58,8 +58,11 @@ def main() -> int:
         check_command_syntax(c1.commands)
 
     # 2. Motif cases cover all arenas (including multi-realm Medieval, Greek, bridge, artifact & AI duel arenas).
+    assert mod.SUMMON_SPELLS == tuple(range(1, 24)), f"expected all 23 playable summons, got {mod.SUMMON_SPELLS}"
     motifs = mod.generate_motif_cases()
-    assert len(motifs) >= 18
+    assert len(motifs) >= 36
+    gap_motifs = [m for m in motifs if m.name.startswith("motif_gap_")]
+    assert len(gap_motifs) == 8, f"expected 8 spell/projectile gap motifs, got {len(gap_motifs)}"
     seen_arenas = {m.arena for m in motifs}
     assert seen_arenas == set(mod.ARENAS.keys()), f"missing arena coverage: {seen_arenas}"
     ai_duel_arenas = {k for k, a in mod.ARENAS.items() if a.ai_duel}

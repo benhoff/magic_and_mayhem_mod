@@ -87,11 +87,17 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
     }
     // Exact 0x00515d05..0x00515dc0: defer the R250 LRC damage roll & ground-vs-flying /3
     // to projectile impact in advanceCreatureProjectiles() so PRNG draw ticks match Chaos.exe.
-  } else if (a.ai.action == 9) {
+  } else if (a.ai.action == 9 ||
+             (originalRules && a.ai.action == 8 &&
+              (c.execution.at(a.ai.slot).castAim.x != 0 ||
+               c.execution.at(a.ai.slot).castAim.y != 0 ||
+               c.execution.at(a.ai.slot).castAim.z != 0))) {
     const auto &aim = c.execution.at(a.ai.slot).castAim;
-    tx = clampFine(aim.x, dims.x * 32);
-    ty = clampFine(aim.y, dims.y * 32);
+    tx = wrapFine(aim.x, dims.x * 32);
+    ty = wrapFine(aim.y, dims.y * 32);
     tz = clampFine(aim.z, dims.z * 16);
+    if (a.ai.action == 8)
+      c.execution.at(a.ai.slot).castAim = {};
     if (spell == 99u) {
       damage = 20;
       kind = DamageKind::fire;
@@ -141,12 +147,11 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
           ? unsigned(std::clamp(c.native.wizards->spells[spell].speed, 4, 64))
           : (spell == 94u ? 16u : 28u);
   unsigned rangeTiles = unsigned(game::pe32DefaultCreatureProjectileRangeTiles(spell));
-  if (c.native.wizards && spell < c.native.wizards->spells.size() &&
-      c.native.wizards->spells[spell].range > 0) {
+  if (a.rangedDistance > 0 && spell != 73u) {
+    rangeTiles = unsigned(a.rangedDistance);
+  } else if (c.native.wizards && spell < c.native.wizards->spells.size() &&
+             c.native.wizards->spells[spell].range > 0) {
     rangeTiles = unsigned(c.native.wizards->spells[spell].range);
-  }
-  if (a.rangedDistance > 0) {
-    rangeTiles = std::max(rangeTiles, unsigned(a.rangedDistance));
   }
 
   std::array<std::uint32_t, 63> input{};
@@ -163,6 +168,7 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
   initializeCreatureProjectile(c, *p, spell, rangeTiles, input,
                                slotPtr->placement,
                                slotPtr->movement.movement);
+  slotPtr->placement.parameters[58] = c.native.tick;
   count(5);
 }
 

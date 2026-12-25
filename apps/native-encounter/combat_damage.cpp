@@ -252,6 +252,17 @@ void Combat::repairPeers(unsigned removed) {
   for (auto &peer : c.world.creatures)
     if (peer.ai.active && peer.ai.slot != removed) {
       const unsigned peerSlot = peer.ai.slot;
+      if (peer.ai.action == 8u && peer.ai.target == int(removed) &&
+          removed < c.world.creatures.size()) {
+        // Exact Chaos.exe 0x00516100: a ranged attacker mid-throw (action 8) whose
+        // target dies/shatters before projectile release still fires toward the
+        // target's last aim coordinates.
+        const auto &rem = c.world.creatures[removed];
+        c.execution.at(peerSlot).castAim = {
+            rem.finePosition.x + rem.aimXY,
+            rem.finePosition.y + rem.aimXY,
+            rem.finePosition.z + rem.aimZ};
+      }
       services.restoreColor = [this, peerSlot](unsigned key) {
         updateActorColor(peerSlot, m::MaintenanceColor::clear, key);
       };
@@ -494,33 +505,6 @@ std::optional<int> Combat::resolveEffectiveDamageAmount(
         effectiveAmount = effectiveAmount < 0 ? -reduced : reduced;
       }
     }
-  }
-  // Exact Chaos.exe 0x005148de..0x0051491b -> 0x00513e40 (Creature::Damage):
-  // Petrified (mode == 1) / Frozen (mode == 2) creatures take ZERO HP damage from
-  // defendedDamage (0x00514860) unless post-mitigation damage >= SpellDef[46/101].Damage,
-  // in which case non-wizard/non-Hermes targets shatter immediately. Direct signedHealth
-  // (0x005076f0 — e.g. on-fire DOT, poison DOT, healing) bypasses 0x00514860.
-  if (entry == m::Entry::defendedDamage &&
-      c.native.wizards && c.native.wizards->economy.originalRules &&
-      (a.mode == 1u || a.mode == 2u)) {
-    if (m::isWizardKind(a.ai.kind) || a.ai.type == 27u)
-      return std::nullopt;
-    const int mag = std::abs(effectiveAmount);
-    const int petrifyThr =
-        (c.native.wizards->spellMeta.size() > 46u &&
-         c.native.wizards->spellMeta[46u].damage > 0)
-            ? c.native.wizards->spellMeta[46u].damage
-            : game::kPe32PetrifyShatterThreshold;
-    const int freezeThr =
-        (c.native.wizards->spellMeta.size() > 101u &&
-         c.native.wizards->spellMeta[101u].damage > 0)
-            ? c.native.wizards->spellMeta[101u].damage
-            : game::kPe32FreezeShatterThreshold;
-    const int threshold = (a.mode == 2u) ? freezeThr : petrifyThr;
-    if (mag < threshold)
-      return std::nullopt;
-    const int lethal = int(a.ai.health);
-    effectiveAmount = effectiveAmount < 0 ? -lethal : lethal;
   }
   return effectiveAmount;
 }
@@ -800,6 +784,90 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
       ((a.ai.slot < c.execution.size() && c.execution[a.ai.slot].bonusMode124 == 2u) ||
        (a.ai.slot < c.generations.size() &&
         pe32CreatureRank(c, *p, {a.ai.slot, c.generations[a.ai.slot]}) == 2u));
+
+  // Exact Chaos.exe 0x005148de..0x0051491b -> 0x00513e40 (Creature::Shatter):
+  // Petrified (mode == 1, SpellDef[46].Data1 = 30 at 0x006B9577) / Frozen-Paralysed
+  // (mode == 2, SpellDef[101].Data1 = 60 at 0x006C305E) creatures shatter immediately
+  // if non-wizard/non-Hermes and post-mitigation damage >= threshold. Below threshold:
+  // mode == 1 takes ZERO HP damage, whereas mode == 2 takes normal defendedDamage.
+  // On shatter, 0x00513e40 calls FUN_0051f5e0(0) + FUN_00506d30() (Creature::Release)
+  // destroying the creature cleanly WITHOUT leaving a corpse or calling 0x005076f0
+  // (so no death mana economy refund is paid).
+  if (entry == m::Entry::defendedDamage &&
+      c.native.wizards && c.native.wizards->economy.originalRules &&
+      (a.mode == 1u || a.mode == 2u)) {
+    if (m::isWizardKind(a.ai.kind) || a.ai.type == 27u) {
+      if (a.mode == 1u)
+        return;
+    } else {
+      const int mag = std::abs(*effectiveAmount);
+      const int petrifyThr =
+          (c.native.wizards->spellMeta.size() > 46u &&
+           c.native.wizards->spellMeta[46u].data1 > 0)
+              ? c.native.wizards->spellMeta[46u].data1
+              : game::kPe32PetrifyShatterThreshold;
+      const int freezeThr =
+          (c.native.wizards->spellMeta.size() > 101u &&
+           c.native.wizards->spellMeta[101u].data1 > 0)
+              ? c.native.wizards->spellMeta[101u].data1
+              : game::kPe32FreezeShatterThreshold;
+      const int threshold = (a.mode == 2u) ? freezeThr : petrifyThr;
+      if (mag < threshold) {
+        if (a.mode == 1u)
+          return;
+      } else {
+        const int preDeathTarget = a.ai.target;
+        if (a.ai.engaged && (a.ai.action == 10u || a.ai.action == 20u)) {
+          const int peerSlot = (a.ai.action == 10u) ? preDeathTarget : a.alternateTarget;
+          a.ai.engaged = 0u;
+          if (peerSlot >= 0 && unsigned(peerSlot) < c.world.creatures.size()) {
+            auto &peer = c.world.creatures[unsigned(peerSlot)];
+            if (peer.ai.incoming > 0u)
+              --peer.ai.incoming;
+          }
+        }
+        a.ai.health = 0u;
+        a.ai.corpseA = 0u;
+        a.ai.corpseB = 0u;
+        a.ai.action = 0u;
+        a.ai.behavior = 0u;
+        a.mode = 0u;
+        a.ai.target = -1;
+        if (a.ai.slot < c.execution.size()) {
+          auto &ex = c.execution[a.ai.slot];
+          ex.actionCallback = 0u;
+          ex.absorptionTimer = 0u;
+          ex.bonusMode124 = 0u;
+        }
+        if (a.ai.slot < c.maintenance.size()) {
+          auto &mt = c.maintenance[a.ai.slot];
+          mt.animation889 = 0u;
+          mt.animation8bd = 0u;
+        }
+        for (auto &ef : c.native.wizards->effects) {
+          if (ef.active && ef.spell == 50u && ef.extended &&
+              ef.extended->target == a.ai.slot) {
+            ef.active = false;
+            ef.extended.reset();
+          }
+        }
+        if (a.ai.slot < aux->actorArtifacts.size())
+          aux->actorArtifacts[a.ai.slot].clear();
+        restoreGlassesSightIfNeeded(a.ai.slot);
+        if (a.block7c == 0u)
+          (void)dropActorInventoryOnDeath(c, *p, a, /*skipManaSpriteInMp=*/false);
+        repairPeers(a.ai.slot);
+        if (wasKingBeforeDeath)
+          (void)promoteNextKingForSpecies(c, *p, a.ai.type, a.ai.slot);
+        recordSimulationCue(
+            c, {0u, c.native.tick, SimulationCueKind::actionAudio,
+                0x400u, a.ai.slot, 0u, a.ai.position});
+        remove(a);
+        count(1, before);
+        return;
+      }
+    }
+  }
   // Pass rank=0 into ordinary health::apply because a.ai.maximumHealth already
   // carries any Lord/King boost and Combat::health owns exact 0x0052ae60 ranked
   // lethal cleanup (clearing +0x124 and promoting the highest-XP survivor King).

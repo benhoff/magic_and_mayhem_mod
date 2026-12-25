@@ -598,6 +598,7 @@ void registerPe32BlastPoolLease(cs::Continuation &c, const Profile &profile,
                                 unsigned et45LifeTicks);
 void prepareSuperFireballDetonation(cs::Continuation &c, const Profile &profile,
                                     m::OwnedCreatureCommands &commands,
+                                    const cs::NativeConsequences &fx,
                                     cs::NativeWizardState &s, unsigned slotIdx,
                                     cs::NativeWizardEffect &e);
 void stepFallingTerrainCollapse(cs::Continuation &c, const Profile &profile,

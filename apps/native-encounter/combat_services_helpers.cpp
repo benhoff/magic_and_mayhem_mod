@@ -462,11 +462,13 @@ void Combat::expireCreatureStatus(m::AutonomousCreature &a) {
     const int cureRoll =
         st.alive ? int((m::nextRandom(c.native.random) & 0x7fffffffu) % 100u) : 0;
 
+    const bool strictPest = p->pe32StatusTick.strictPe32PestilenceQuirks;
     const std::uint32_t pestStrength =
         static_cast<std::uint32_t>(std::max<std::int32_t>(0, p->pe32StatusTick.spell65Strength));
     auto neighborSpreadChance = [&](int neighborImmune) -> int {
+      const std::int32_t resist = strictPest ? traits.intelligence : neighborImmune;
       const std::uint32_t denom =
-          pestStrength + static_cast<std::uint32_t>(std::max<std::int32_t>(0, neighborImmune));
+          pestStrength + static_cast<std::uint32_t>(std::max<std::int32_t>(0, resist));
       return (denom > 0u) ? int((pestStrength * 100u) / denom) : 0;
     };
 
@@ -543,7 +545,8 @@ void Combat::expireCreatureStatus(m::AutonomousCreature &a) {
     }
 
     const auto pest = game::simulation::StepPe32PestilenceTick(
-        st, traits, p->pe32StatusTick, c.native.tick, cureRoll, neighbors);
+        st, traits, p->pe32StatusTick, c.native.tick, cureRoll, neighbors,
+        strictPest);
     mt.status114 = st.pestilenceActive ? 2u : 0u;
     mt.status118 = pest.nextTick;
     if (pest.damageDealt > 0 && a.ai.active && a.ai.health)

@@ -161,7 +161,7 @@ struct NativeWizardSpell {
 };
 // Extended per-spell metadata from CFG/Encrypted/spells.cfg (CMD1 v32+).
 struct NativeSpellMetadata {
-  int damage = 0, strength = 0;
+  int damage = 0, strength = 0, data1 = 0;
   unsigned radius = 3; // 3=SMALL, 5=MEDIUM, 7=LARGE (chaos.cfg EffectRadius)
   unsigned allowedTargets = 0;
   unsigned alignment = 1; // 0=LAW, 1=NEUTRAL, 2=CHAOS

@@ -807,13 +807,13 @@ void testFallShatter513af0() {
     expectEq(draws, 0, "shatter_mode0_no_rng");
 
     // Hard ground drop of 5 layers (startZ=7, landZ=2, waterline=0) => chance=50.
-    // Roll=1 (< 50) shatters petrified creature (mode=1) with arg=80.
+    // Roll=1 (< 50) shatters petrified creature (mode=1) with arg=30 (SpellDef[46].Data1).
     const auto petrHard = pe32EvaluateFallShatter({17, 1, 7, 2, 0, false}, rng);
     expectTrue(petrHard.eligible && petrHard.rngConsumed && petrHard.triggered && petrHard.shattered,
                "shatter_petrified_hard_triggers");
     expectEq(petrHard.chancePct, 50, "shatter_hard_chance_50");
     expectEq(petrHard.roll, 1, "shatter_roll_1");
-    expectEq(petrHard.shatterDamageArg, kPe32PetrifyShatterThreshold, "shatter_petrify_arg_80");
+    expectEq(petrHard.shatterDamageArg, kPe32PetrifyShatterThreshold, "shatter_petrify_arg_30");
 
     // Soft ground (terrain+0xf0 == 1) halves chance (50 -> 25). Roll=25 is NOT < 25.
     auto rng24 = []() -> std::uint32_t { return 24u; }; // roll = 25
@@ -822,11 +822,11 @@ void testFallShatter513af0() {
     expectEq(softMiss.roll, 25, "shatter_roll_25");
     expectTrue(!softMiss.triggered && !softMiss.shattered, "shatter_strict_less_than_25");
 
-    // Roll=24 (< 25) triggers frozen shatter (mode=2) with arg=20.
+    // Roll=24 (< 25) triggers frozen shatter (mode=2) with arg=60 (SpellDef[101].Data1).
     auto rng23 = []() -> std::uint32_t { return 23u; }; // roll = 24
     const auto softHit = pe32EvaluateFallShatter({17, 2, 7, 2, 0, true}, rng23);
     expectTrue(softHit.triggered && softHit.shattered, "shatter_frozen_soft_hits");
-    expectEq(softHit.shatterDamageArg, kPe32FreezeShatterThreshold, "shatter_freeze_arg_20");
+    expectEq(softHit.shatterDamageArg, kPe32FreezeShatterThreshold, "shatter_freeze_arg_60");
 
     // Landing at or below waterline yields chance=0, still consumes RNG, never shatters.
     draws = 0;

@@ -477,6 +477,7 @@ void tickPestilenceZone(cs::Continuation &c, const Profile &profile, ZoneTickCon
 
 void prepareSuperFireballDetonation(cs::Continuation &c, const Profile &profile,
                                     m::OwnedCreatureCommands &commands,
+                                    const cs::NativeConsequences &fx,
                                     cs::NativeWizardState &s, unsigned slotIdx,
                                     cs::NativeWizardEffect &e) {
   auto &ex = *e.extended;
@@ -515,8 +516,81 @@ void prepareSuperFireballDetonation(cs::Continuation &c, const Profile &profile,
         anyOverflow = true;
       }
     }
-    if (anyOverflow)
+    if (anyOverflow) {
       (void)applyNativeBlastWaveGridTerrainDamage(c, profile, overflowWave, &commands);
+      // Exact Chaos.exe 0x004a05a6..0x004a0669 (BlastWave pool-full fallback):
+      // In addition to MapCell::ApplyBlastDamage, overflow cells immediately damage
+      // creatures whose midpoint Z matches the cell via TakeDamage(pwr, -1, 0) and
+      // drain overlapping active ET 0x1a Gooey Blobs.
+      const auto dims = c.world.dimensions;
+      for (auto &a : c.world.creatures) {
+        if (!living(a))
+          continue;
+        const int rx = game::pe32TorusSignedDelta(a.ai.position.x, ex.aim.x, dims.x);
+        const int ry = game::pe32TorusSignedDelta(a.ai.position.y, ex.aim.y, dims.y);
+        const int hitZ = a.ai.position.z + int(a.height >> 1);
+        const int rz = hitZ - ex.aim.z;
+        if (std::abs(rx) > game::kPe32BlastGridCenter ||
+            std::abs(ry) > game::kPe32BlastGridCenter ||
+            std::abs(rz) > game::kPe32BlastGridCenter ||
+            hitZ < 0 || hitZ >= dims.z)
+          continue;
+        if (!c.native.cells.empty()) {
+          const std::size_t cIdx =
+              (std::size_t(hitZ) * std::size_t(dims.y) + std::size_t(a.ai.position.y)) *
+                  std::size_t(dims.x) +
+              std::size_t(a.ai.position.x);
+          if (cIdx < c.native.cells.size() &&
+              c.native.cells[cIdx].occupant != std::uint16_t(a.ai.slot + 1u))
+            continue;
+        }
+        const int pwr = overflowWave.atOffset(rx, ry, rz);
+        if (pwr > 0) {
+          fx.damage(a, pwr, -1, UINT32_MAX);
+          increment(s.impacts);
+        }
+      }
+      for (std::size_t oi = 0u; oi < s.effects.size(); ++oi) {
+        auto &other = s.effects[oi];
+        if (&other == &e || !other.active || !other.extended || other.spell != 33u)
+          continue;
+        auto &oex = *other.extended;
+        if (oex.kind != cs::NativeExtendedEffectKind::persistentZone ||
+            oex.appliedCount == 0u || oex.hopsRemaining == 27u)
+          continue;
+        if (!c.native.cells.empty() &&
+            oex.aim.x >= 0 && oex.aim.x < dims.x && oex.aim.y >= 0 &&
+            oex.aim.y < dims.y && oex.aim.z >= 0 && oex.aim.z < dims.z) {
+          const std::size_t bIdx =
+              (std::size_t(oex.aim.z) * std::size_t(dims.y) + std::size_t(oex.aim.y)) *
+                  std::size_t(dims.x) +
+              std::size_t(oex.aim.x);
+          if (bIdx < c.native.cells.size() && (c.native.cells[bIdx].flags & 0x10u) != 0u)
+            continue;
+        }
+        const int rx = game::pe32TorusSignedDelta(oex.aim.x, ex.aim.x, dims.x);
+        const int ry = game::pe32TorusSignedDelta(oex.aim.y, ex.aim.y, dims.y);
+        const int rz = oex.aim.z - ex.aim.z;
+        if (std::abs(rx) > game::kPe32BlastGridCenter ||
+            std::abs(ry) > game::kPe32BlastGridCenter ||
+            std::abs(rz) > game::kPe32BlastGridCenter)
+          continue;
+        const int pwr = overflowWave.atOffset(rx, ry, rz);
+        if (pwr <= 0)
+          continue;
+        const int rem = int(oex.remainingTicks) - pwr;
+        if (rem <= 10) {
+          for (const auto &tc : oex.trailCells)
+            unlinkGooeyActionObject(c, profile, tc);
+          increment(s.expirations);
+          other.active = false;
+          other.extended.reset();
+        } else {
+          oex.remainingTicks = unsigned(rem);
+          other.placement.parameters[3] = (oi < slotIdx) ? 13u : 14u;
+        }
+      }
+    }
     // Exact Chaos.exe 0x0049cdb0: if ET 2/6 was cast while the dynamic pool was
     // heavily occupied (e.g. during an earlier Super Fireball cloud) and that
     // cloud expired before detonation, newly spawned ET 44 cells recycle lower
@@ -575,7 +649,7 @@ void tickSuperFireballZone(cs::Continuation &c, const Profile &profile,
       (std::uint64_t(slotIdx) << 32u) | std::uint64_t(e.generation);
   if (elapsed == 1u &&
       s.cachedSuperFireballWaves.find(waveKey) == s.cachedSuperFireballWaves.end()) {
-    prepareSuperFireballDetonation(c, profile, commands, s, slotIdx, e);
+    prepareSuperFireballDetonation(c, profile, commands, fx, s, slotIdx, e);
   }
   if (elapsed >= 10u) {
     const auto dims = c.world.dimensions;

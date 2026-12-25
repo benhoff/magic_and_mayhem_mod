@@ -847,13 +847,19 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       pin.mapHeightTiles = d.y;
       pin.mapDepthTiles = d.z;
       pin.wrapToroidal = profile_.navigationSeal.empty();
+      auto mh = geom.movement();
+      const auto params = reconstruction::creature_movement_parameters(geom.actor(chosenSlot));
       const auto placed = game::pe32FindNearestValidPlacement(
           pin,
           [&]() { return cs::model::nextRandom(localRng); },
-          [&](game::Pe32IntVec3 q) { return geom.legal(actor, {q.x, q.y, q.z}); },
-          [&](game::Pe32IntVec3 q) { return !geom.legal(actor, {q.x, q.y, q.z}); },
+          [&](game::Pe32IntVec3 q) {
+            return mh.check(reconstruction::MovementCheck::check_46b0, {q.x, q.y, q.z}, params);
+          },
+          [&](game::Pe32IntVec3 q) {
+            return mh.check(reconstruction::MovementCheck::check_41a0, {q.x, q.y, q.z}, params);
+          },
           [&](game::Pe32IntVec3 q) { return geom.ground(actor, {q.x, q.y, q.z}); },
-          [&](game::Pe32IntVec3 q) { return geom.legal(actor, {q.x, q.y, q.z}); });
+          [&](game::Pe32IntVec3 q) { return geom.cell(actor, {q.x, q.y, q.z}); });
       if (placed.found)
         stand = cs::model::Cell{placed.cell.x, placed.cell.y, placed.cell.z};
     }

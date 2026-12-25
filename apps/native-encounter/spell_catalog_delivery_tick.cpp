@@ -676,9 +676,32 @@ void activateGooeyBlobDelivery(cs::Continuation &c, const Profile &profile,
       }
     }
   }
-  // Chaos.exe 0x0048d9a7 / 0x004954f2 -> 0x0050cf30: THROWCAST impact enters
-  // entangled behavior 6 (including wizards) without locking block723 yet so
-  // GOOEY_BLOBSTART warmup runs before GOOEY_BLOBNORM entangles.
+  // Chaos.exe 0x004954ce..0x00495503 (InitEffect 0x19 GOOEY_BLOBSTART -> 0x0050cf30):
+  // Inspect MapCell(ex.aim).occupant directly; if occupied, enter entangled behavior 6
+  // (including wizards) without locking block723 yet so GOOEY_BLOBSTART warmup runs
+  // before GOOEY_BLOBNORM entangles. Moving creatures that already cleared the tile's
+  // occupant slot are NOT entangled.
+  if (c.native.wizards && c.native.wizards->economy.originalRules &&
+      !c.native.cells.empty() && dims.x > 0 && dims.y > 0 && dims.z > 0 &&
+      ex.aim.x >= 0 && ex.aim.x < dims.x && ex.aim.y >= 0 &&
+      ex.aim.y < dims.y && ex.aim.z >= 0 && ex.aim.z < dims.z) {
+    const std::size_t aimIdx =
+        (std::size_t(ex.aim.z) * std::size_t(dims.y) + std::size_t(ex.aim.y)) *
+            std::size_t(dims.x) +
+        std::size_t(ex.aim.x);
+    if (aimIdx < c.native.cells.size() &&
+        c.native.cells[aimIdx].occupant != 0xffffu) {
+      const unsigned occSlot = unsigned(c.native.cells[aimIdx].occupant - 1u);
+      if (occSlot < c.world.creatures.size()) {
+        auto &a = c.world.creatures[occSlot];
+        if (living(a) && !isAllied(c, int(ex.owner), a.ai.owner) &&
+            !isTargetMagicImmune(c, a.ai.slot, &profile)) {
+          (void)enterEntangledBehavior6(c, profile, commands, a);
+        }
+      }
+    }
+    return;
+  }
   for (auto &a : c.world.creatures) {
     if (!living(a) || isAllied(c, int(ex.owner), a.ai.owner) ||
         isTargetMagicImmune(c, a.ai.slot, &profile))
@@ -702,7 +725,7 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
   const unsigned spell = e.spell;
   const auto dims = c.world.dimensions;
   bool liveBallisticArrived = false;
-  if ((spell == 35u || spell == 38u || spell == 43u || spell == 50u ||
+  if ((spell == 33u || spell == 35u || spell == 38u || spell == 43u || spell == 50u ||
        spell == 52u || spell == 58u || spell == 62u || spell == 65u ||
        spell == 69u || spell == 70u || spell == 75u || spell == 91u ||
        spell == 92u) &&
@@ -845,7 +868,7 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
   } else if (desc.kind == Pe32SpellHandlerKind::gooeyBlob) {
     activateGooeyBlobDelivery(c, profile, commands, ex);
   } else if (desc.kind == Pe32SpellHandlerKind::superFireball && s.economy.originalRules) {
-    prepareSuperFireballDetonation(c, profile, commands, s, slotIdx, e);
+    prepareSuperFireballDetonation(c, profile, commands, fx, s, slotIdx, e);
   }
 }
 
