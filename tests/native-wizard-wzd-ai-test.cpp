@@ -3902,6 +3902,82 @@ void testHighValueLiveAiTailsParity(const std::filesystem::path &installRoot) {
     require(brainCost >= 2,
             "Totem of Life (69) + Mana Reserve (59) must accrue >= 2 Brain 1 planning units");
   }
+
+  // 5. Exact Chaos.exe owner_campaign_summon.cpp:200 (0x004426d0 -> 0x0057b915):
+  //    when an AI wizard casts a self-aim summon under originalRules with no visible
+  //    enemies on open terrain, ET 6 throws toward caster.finePosition (NW tile corner
+  //    x*32, y*32, z*16) and lands on the NW neighbor (x-1, y-1, z or z-1) within 2-3 ticks.
+  {
+    RealmBattleRequest plainsReq;
+    plainsReq.realm = "Celtic/Plains";
+    plainsReq.section = "CPsec01";
+    plainsReq.summonRoster = {1u};
+    plainsReq.poolCapacity = 8;
+    plainsReq.startingMana = 200;
+    plainsReq.humanPlayer = true;
+    plainsReq.enableFullSpellbook = true;
+    plainsReq.enableStrategicAI = false;
+    plainsReq.difficulty = 3u;
+    const Profile plainsProfile = decodeInputs(loadRealmBattleInputs(installRoot, plainsReq));
+    const unsigned summonSp = 1u; // Brownie
+    auto liveSummon = createLive(plainsProfile, 417u);
+    cs::model::Cell w1Pos{};
+    cs::model::Extent dims{};
+    std::vector<bool> initiallyActive;
+    liveSummon.mutate([&](cs::Continuation &c) {
+      prepWizardOnlySpell(c, summonSp);
+      c.native.wizards->economy.originalRules = true;
+      dims = c.world.dimensions;
+      w1Pos = c.world.creatures[1].ai.position;
+      initiallyActive.resize(c.world.creatures.size(), false);
+      for (std::size_t si = 0u; si < c.world.creatures.size(); ++si) {
+        initiallyActive[si] = c.world.creatures[si].ai.active;
+        c.world.creatures[si].ai.visible[1] = 0;
+      }
+      c.native.wizards->admission.profiles[1].known[summonSp] = 1u;
+      c.native.wizards->controllers[1].spellbook.enabled = true;
+      c.native.wizards->controllers[1].spellbook.controlLimit = 10u;
+      c.native.wizards->controllers[1].nextThink = 0u;
+      c.native.wizards->strategic.enabled = false;
+    });
+    const auto wrapCoord = [](int v, int span) {
+      int r = v % span;
+      return r < 0 ? r + span : r;
+    };
+    const int expectedNwX = wrapCoord(w1Pos.x - 1, dims.x);
+    const int expectedNwY = wrapCoord(w1Pos.y - 1, dims.y);
+    int castTick = -1;
+    int landTick = -1;
+    cs::model::Cell landPos{};
+    for (int t = 0; t < 20; ++t) {
+      liveSummon.mutate([](cs::Continuation &c) {
+        for (auto &cr : c.world.creatures)
+          cr.ai.visible[1] = 0;
+      });
+      liveSummon.step();
+      const auto &cur = liveSummon.continuation();
+      if (castTick < 0 && cur.native.wizards->casts > 0u)
+        castTick = t;
+      for (std::size_t si = 2u; si < cur.world.creatures.size(); ++si) {
+        const auto &cr = cur.world.creatures[si];
+        if (!initiallyActive[si] && cr.ai.active && cr.ai.health > 0 &&
+            cr.ai.owner == 1 && cr.ai.type == summonSp) {
+          landTick = t;
+          landPos = cr.ai.position;
+          break;
+        }
+      }
+      if (landTick >= 0)
+        break;
+    }
+    require(castTick >= 0 && landTick >= 0,
+            "AI self-aim summon must cast and land under originalRules");
+    require(landTick - castTick <= 3,
+            "owner_campaign_summon.cpp:200 NW-corner self-aim throw must land within 2-3 ticks");
+    require(landPos.x == expectedNwX && landPos.y == expectedNwY &&
+                (landPos.z == w1Pos.z || landPos.z == w1Pos.z - 1),
+            "owner_campaign_summon.cpp:200 NW-corner self-aim throw must land on (x-1, y-1, z or z-1)");
+  }
 }
 
 } // namespace

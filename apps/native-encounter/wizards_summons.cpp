@@ -678,10 +678,23 @@ bool WizardFrame::launchSummonThrow(unsigned actor, unsigned spell, m::Cell aim)
         wrap(caster.finePosition.x + aimXY + off.x, spanFx),
         wrap(caster.finePosition.y + aimXY + off.y, spanFy),
         std::clamp(caster.finePosition.z + aimZ + off.z, 0, maxFz)};
-    const game::Pe32IntVec3 bAim{
-        wrap(dest->x * 32 + 16, spanFx),
-        wrap(dest->y * 32 + 16, spanFy),
-        std::clamp(dest->z * 16 + 8, 0, maxFz)};
+    // Exact Chaos.exe owner_campaign_summon.cpp:200 (0x004426d0 -> 0x0057b915):
+    // when an AI wizard casts a self-aim summon (no enemy placement target), it
+    // submits caster.finePosition (the NW corner x*32, y*32, z*16 of its tile)
+    // rather than a pre-selected neighbor tile center.
+    const bool aiSelfAim = !hasExplicitAim && caster.ai.owner >= 0 &&
+                           caster.ai.owner < 8 &&
+                           !c.world.human.at(unsigned(caster.ai.owner));
+    const game::Pe32IntVec3 bAim =
+        aiSelfAim
+            ? game::Pe32IntVec3{
+                  wrap(caster.finePosition.x, spanFx),
+                  wrap(caster.finePosition.y, spanFy),
+                  std::clamp(caster.finePosition.z, 0, maxFz)}
+            : game::Pe32IntVec3{
+                  wrap(dest->x * 32 + 16, spanFx),
+                  wrap(dest->y * 32 + 16, spanFy),
+                  std::clamp(dest->z * 16 + 8, 0, maxFz)};
     const int speed = std::clamp(
         (spell < s.spells.size() && s.spells[spell].speed > 0) ? s.spells[spell].speed : 16,
         8, 48);
