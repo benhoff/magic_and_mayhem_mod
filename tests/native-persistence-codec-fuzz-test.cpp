@@ -379,6 +379,50 @@ Arm1Stats runArm1CodecMutationFuzz(const fs::path &installRoot, std::uint64_t se
         return !re.empty();
       },
       true);
+  // Deterministic regression for signed-overflow bounds-check bypass in DoorGateSystem:
+  // maxCorner - minCorner = 5 - (-2147483644) overflows int32 (wraps negative < kMaxFootprintSpan).
+  {
+    auto writeLe32 = [](game::Bytes &buf, std::size_t off, std::int32_t v) {
+      const auto u = static_cast<std::uint32_t>(v);
+      buf[off + 0] = static_cast<std::uint8_t>(u & 0xffu);
+      buf[off + 1] = static_cast<std::uint8_t>((u >> 8) & 0xffu);
+      buf[off + 2] = static_cast<std::uint8_t>((u >> 16) & 0xffu);
+      buf[off + 3] = static_cast<std::uint8_t>((u >> 24) & 0xffu);
+    };
+    game::DoorGateSystem tmpSys;
+    game::DoorInstance baseDoor;
+    baseDoor.name = "D";
+    baseDoor.locationName = "L";
+    baseDoor.minCorner = {1, 2, 3};
+    baseDoor.maxCorner = {1, 5, 3};
+    baseDoor.tileHeight = 1;
+    (void)tmpSys.addDoor(baseDoor);
+    game::Bytes crafted = game::encodeDoorSystemState(tmpSys);
+    // Header: 8 magic + 4 version + 8 tick + 4 nextDoorId + 4 count = 28;
+    // Door 0: 4 id + 4 doorTypeId + (4+1) name + (4+1) loc = 18 -> minCorner at offset 46.
+    // minCorner.y is at 46 + 4 = 50; maxCorner.y is at 46 + 16 = 62 (already 5).
+    writeLe32(crafted, 50u, -2147483644);
+    bool rejectedOverflow = false;
+    try {
+      (void)game::decodeDoorSystemState(crafted);
+    } catch (const std::invalid_argument &) {
+      rejectedOverflow = true;
+    }
+    require(rejectedOverflow,
+            "MNMDR01 decoder must reject signed-overflow door footprint span without UB");
+
+    game::DoorGateSystem addSys;
+    game::DoorInstance hugeDoor = baseDoor;
+    hugeDoor.minCorner = {0, -2147483644, 3};
+    hugeDoor.maxCorner = {0, 5, 3};
+    bool rejectedAdd = false;
+    try {
+      (void)addSys.addDoor(hugeDoor);
+    } catch (const std::invalid_argument &) {
+      rejectedAdd = true;
+    }
+    require(rejectedAdd, "DoorGateSystem::addDoor must reject signed-overflow footprint span");
+  }
 
   // 7. ScenarioRunnerSnapshot
   fuzzCodec(

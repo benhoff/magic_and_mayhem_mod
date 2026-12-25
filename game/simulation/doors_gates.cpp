@@ -366,8 +366,17 @@ std::uint32_t DoorGateSystem::addDoor(DoorInstance spec) {
     const Point maxPt{std::max(spec.minCorner.x, spec.maxCorner.x),
                       std::max(spec.minCorner.y, spec.maxCorner.y),
                       minPt.z};
-    need(maxPt.x - minPt.x < kMaxFootprintSpan && maxPt.y - minPt.y < kMaxFootprintSpan,
+    need(static_cast<std::int64_t>(maxPt.x) - static_cast<std::int64_t>(minPt.x) <
+                 kMaxFootprintSpan &&
+             static_cast<std::int64_t>(maxPt.y) - static_cast<std::int64_t>(minPt.y) <
+                 kMaxFootprintSpan,
          "door footprint exceeds maximum span");
+    need(maxPt.x < std::numeric_limits<std::int32_t>::max() &&
+             maxPt.y < std::numeric_limits<std::int32_t>::max() &&
+             minPt.z > std::numeric_limits<std::int32_t>::min() &&
+             static_cast<std::int64_t>(minPt.z) + kMaxTileHeight + 1 <=
+                 std::numeric_limits<std::int32_t>::max(),
+         "door coordinates out of range");
     spec.minCorner = minPt;
     spec.maxCorner = maxPt;
 
@@ -906,9 +915,13 @@ std::size_t DoorGateSystem::registerDoorsFromScript(const assets::ScenarioScript
                               std::max(box.minPoint.y, box.maxPoint.y),
                               std::max(box.minPoint.z, box.maxPoint.z)};
             // Clamp oversized trigger boxes safely so footprint span invariant holds.
-            if (inst.maxCorner.x - inst.minCorner.x >= kMaxFootprintSpan)
+            if (static_cast<std::int64_t>(inst.maxCorner.x) -
+                    static_cast<std::int64_t>(inst.minCorner.x) >=
+                kMaxFootprintSpan)
                 inst.maxCorner.x = inst.minCorner.x + kMaxFootprintSpan - 1;
-            if (inst.maxCorner.y - inst.minCorner.y >= kMaxFootprintSpan)
+            if (static_cast<std::int64_t>(inst.maxCorner.y) -
+                    static_cast<std::int64_t>(inst.minCorner.y) >=
+                kMaxFootprintSpan)
                 inst.maxCorner.y = inst.minCorner.y + kMaxFootprintSpan - 1;
             inst.closedTileKind = ev.trap.createdTerrain.value_or(0);
             inst.openTileKind = 0;
@@ -1029,9 +1042,19 @@ DoorGateSystem decodeDoorSystemState(const Bytes& bytes, DoorCatalog catalog) {
         need(d.minCorner.x <= d.maxCorner.x && d.minCorner.y <= d.maxCorner.y &&
                  d.minCorner.z == d.maxCorner.z,
              "invalid door footprint in checkpoint");
-        need(d.maxCorner.x - d.minCorner.x < DoorGateSystem::kMaxFootprintSpan &&
-                 d.maxCorner.y - d.minCorner.y < DoorGateSystem::kMaxFootprintSpan,
+        need(static_cast<std::int64_t>(d.maxCorner.x) -
+                     static_cast<std::int64_t>(d.minCorner.x) <
+                 DoorGateSystem::kMaxFootprintSpan &&
+             static_cast<std::int64_t>(d.maxCorner.y) -
+                     static_cast<std::int64_t>(d.minCorner.y) <
+                 DoorGateSystem::kMaxFootprintSpan,
              "door footprint span exceeds limit");
+        need(d.maxCorner.x < std::numeric_limits<std::int32_t>::max() &&
+                 d.maxCorner.y < std::numeric_limits<std::int32_t>::max() &&
+                 d.minCorner.z > std::numeric_limits<std::int32_t>::min() &&
+                 static_cast<std::int64_t>(d.minCorner.z) + DoorGateSystem::kMaxTileHeight + 1 <=
+                     std::numeric_limits<std::int32_t>::max(),
+             "door coordinates out of range in checkpoint");
         d.tileHeight = r.i32();
         need(d.tileHeight >= 1 && d.tileHeight <= DoorGateSystem::kMaxTileHeight,
              "door tileHeight out of range in checkpoint");
