@@ -276,7 +276,7 @@ inline unsigned activeTaskKindForActor(const cs::Continuation &c,
   return 0u;
 }
 
-// Implemented in strategic_ai.cpp
+// Implemented in strategic_ai_geometry.cpp
 std::optional<m::Cell> findStandNear(cs::NativeCreatureGeometry &geometry,
                                      const m::AutonomousCreature &probe,
                                      m::Cell target, m::Extent dims,
@@ -308,6 +308,28 @@ std::optional<m::Cell> stepOneCellTowardCreature(const cs::Continuation &c,
 game::AiWizardArmySnapshot buildAiArmySnapshot(
     const cs::Continuation &c, int owner,
     const cs::NativeWizardController *wizCtrl);
+
+// Implemented in strategic_ai_orders.cpp
+void collectMapItems(cs::Continuation &c, const cs::NativeConsequences &fx);
+bool isStrategicOrderInvalidOrDone(const cs::Continuation &c,
+                                   const Profile &profile,
+                                   const cs::NativeWizardState &ws,
+                                   cs::NativeStrategicOrder &ord);
+bool executeStrategicOrderTick(cs::Continuation &c, const Profile &profile,
+                               m::OwnedCreatureCommands &commands,
+                               cs::NativeStrategicOrder &ord);
+void installStrategicOrderRecord(cs::Continuation &c, const Profile &profile,
+                                 m::OwnedCreatureCommands &commands,
+                                 unsigned source, unsigned owner,
+                                 const std::vector<unsigned> &members,
+                                 unsigned serial,
+                                 const cs::NativeStrategicCandidate &cand);
+bool strategicSquadPrefersSplit(const cs::Continuation &c, unsigned owner,
+                                const std::vector<unsigned> &members);
+void cleanupStrategicOrdersAndUrgentRoots(
+    cs::Continuation &c, const Profile &profile,
+    std::vector<unsigned> &completedSerials,
+    std::vector<unsigned> &urgentRoots);
 
 // Implemented in strategic_ai_candidates.cpp
 std::vector<cs::NativeStrategicCandidate> evaluateStrategicCandidatesForMembers(
