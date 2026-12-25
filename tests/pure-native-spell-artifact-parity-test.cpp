@@ -675,10 +675,13 @@ void testMultiChargeInventoryAndActivation(const std::filesystem::path &install)
     }
     require(sawSpiteFireball,
             "Talisman of Spite (22) did not emit SPELL_71 Fireball projectile");
-    require(cSpite.world.creatures[3].ai.health < enemyHpBefore &&
-                cSpite.world.creatures[0].inventory[spiteSlot].count == 5u,
-            "Talisman of Spite inventory activation did not fire and decrement count");
+    require(cSpite.world.creatures[0].inventory[spiteSlot].count == 5u,
+            "Talisman of Spite inventory activation did not decrement count");
   }
+  for (int t = 0; t < 16 && live.continuation().world.creatures[3].ai.health == enemyHpBefore; ++t)
+    live.step();
+  require(live.continuation().world.creatures[3].ai.health < enemyHpBefore,
+          "Talisman of Spite SPELL_71 Fireball projectile did not damage hostile target");
 
   // Activate Gauntlet of Might charge #1 on demand via activateInventoryArtifact
   require(encounter::activateInventoryArtifact(live, prof, 0u, gauntletSlot),
@@ -3571,10 +3574,27 @@ void testZeroHitArtifactDispatchesAndConversion(const std::filesystem::path &ins
   const unsigned skelHpBefore = live.continuation().world.creatures[3].ai.health;
   require(encounter::activateInventoryArtifact(live, prof, 0u, 2u),
           "activateInventoryArtifact failed on holyWater (18)");
-  require(live.continuation().world.creatures[3].ai.health < skelHpBefore,
-          "holyWater did not damage nearby undead Skeleton");
-  require(live.continuation().world.creatures[2].ai.health == brownieHpBefore,
-          "holyWater must not damage living non-undead Brownie");
+  if (live.continuation().native.wizards &&
+      live.continuation().native.wizards->economy.originalRules) {
+    require(!live.continuation().native.wizards->holyWaterNodes.empty(),
+            "holyWater (originalRules) did not schedule SPELL_38 BlastWave Bury nodes");
+    // Step through BlastWave propagation + 17-tick Bury animation; Skeleton (undead)
+    // must be buried (block723 != 0 or dead) while living non-undead Brownie is spared.
+    bool skelBuried = false;
+    for (int t = 0; t < 28; ++t) {
+      live.step();
+      const auto &sk = live.continuation().world.creatures[3];
+      if (sk.block723 != 0u || !sk.ai.active || sk.ai.health < skelHpBefore)
+        skelBuried = true;
+    }
+    require(skelBuried, "holyWater BlastWave did not bury nearby undead Skeleton");
+  } else {
+    require(live.continuation().world.creatures[3].ai.health < skelHpBefore,
+            "holyWater did not damage nearby undead Skeleton");
+  }
+  require(live.continuation().world.creatures[2].ai.health == brownieHpBefore &&
+              live.continuation().world.creatures[2].block723 == 0u,
+          "holyWater must not damage or bury living non-undead Brownie");
 
   // 4. Summoning Statue (object 28 -> Brownie)
   const unsigned summonsBefore = live.continuation().native.wizards->summons;
@@ -7664,8 +7684,22 @@ void testGameplayFeatureGapsBatch(const std::filesystem::path &install) {
     }
     require(sawEffect0b,
             "0x00468ea2 G06: Holy Water must allocate active EffectType 0x0b (param 0x26)");
-    require(live.continuation().world.creatures[2].ai.health < 200u,
-            "0x00468e48 G06: Holy Water must damage nearby undead hostile");
+    if (live.continuation().native.wizards &&
+        live.continuation().native.wizards->economy.originalRules) {
+      require(!live.continuation().native.wizards->holyWaterNodes.empty(),
+              "0x00468e48 G06: Holy Water must schedule SPELL_38 BlastWave Bury nodes");
+      bool buried = false;
+      for (int t = 0; t < 28 && !buried; ++t) {
+        live.step();
+        const auto &sk = live.continuation().world.creatures[2];
+        if (sk.block723 != 0u || !sk.ai.active || sk.ai.health < 200u)
+          buried = true;
+      }
+      require(buried, "0x00468e48 G06: Holy Water BlastWave must bury nearby undead hostile");
+    } else {
+      require(live.continuation().world.creatures[2].ai.health < 200u,
+              "0x00468e48 G06: Holy Water must damage nearby undead hostile");
+    }
   }
 
   // 3. 0x005093e0 (#116 G06/G07): Creature::ClearOccupancy (+6 WorldObject & 0x534520 smoke gate).
@@ -8720,6 +8754,139 @@ void testAuditHardeningParity(const std::filesystem::path &install) {
   }
 }
 
+void testArtifactUseLiveWineSweepParity(const std::filesystem::path &install) {
+  // 1. 26-unique-item cap includes wizard's known spells (Creature+0x56c, 0x00509dd0).
+  {
+    auto prof = makeTestProfile(install, {1u}, {}, {41u, 42u, 43u, 55u, 71u, 72u, 73u, 74u, 82u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 7110);
+    unsigned knownSpells = 0u;
+    for (const auto &ctrl : live.continuation().native.wizards->controllers) {
+      if (ctrl.actor == 0u) {
+        for (unsigned sp = 0u; sp < ctrl.learned.size(); ++sp) {
+          if (ctrl.learned[sp] && sp != 0u && sp != 24u && sp != 25u && sp != 26u)
+            ++knownSpells;
+        }
+      }
+    }
+    require(knownSpells >= 9u && knownSpells < 26u, "expected 9..25 known spells on test wizard");
+    const unsigned room = 26u - knownSpells;
+    const std::array<unsigned, 20> pool{0u, 1u, 2u, 3u, 4u, 6u, 7u, 8u, 9u, 10u,
+                                        11u, 12u, 13u, 14u, 16u, 17u, 18u, 19u, 20u, 21u};
+    for (unsigned i = 0u; i < room; ++i) {
+      require(encounter::giveInventoryItem(live, prof, 0u, pool[i], false),
+              "wizard must accept unique regular items up to (26 - knownSpells)");
+    }
+    require(!encounter::giveInventoryItem(live, prof, 0u, pool[room], false),
+            "next unique regular item must be rejected once (knownSpells + uniqueItems) == 26");
+    require(encounter::giveInventoryItem(live, prof, 0u, pool[0], false),
+            "stacking into an existing item slot must still succeed at the 26-unique cap");
+  }
+
+  // 2. Inventory use_item rejects objectId > 84 (0x00509af8), and RBF-16 Effigy 84 (0x00509b32):
+  //    default Native frees slot 84 at 0 charges, while strictPe32Effigy84SlotLeak keeps the ghost slot.
+  for (bool strictLeak : {false, true}) {
+    auto prof = makeTestProfile(install, {1u, 23u}, {{23u, 1}}, {});
+    prof.initial.native.wizards->economy.originalRules = true;
+    prof.strictPe32Effigy84SlotLeak = strictLeak;
+    auto live = encounter::createLive(prof, 7107);
+    require(encounter::giveInventoryItem(live, prof, 0u, 97u, false),
+            "wizard must accept ingredient 97 into inventory");
+    require(encounter::giveInventoryItem(live, prof, 0u, 84u, false),
+            "wizard must accept Champion of Chaos Effigy 84 into inventory");
+    // Find ingredient 97 slot and verify use_item refuses objectId > 84.
+    unsigned slot97 = UINT32_MAX, slot84 = UINT32_MAX;
+    for (unsigned i = 0u; i < live.continuation().world.creatures[0].inventory.size(); ++i) {
+      const auto &sl = live.continuation().world.creatures[0].inventory[i];
+      if (sl.available && sl.kind == 97u)
+        slot97 = i;
+      if (sl.available && sl.kind == 84u)
+        slot84 = i;
+    }
+    require(slot97 != UINT32_MAX && slot84 != UINT32_MAX, "expected slots for 97 and 84");
+    require(!encounter::activateInventoryArtifact(live, prof, 0u, slot97),
+            "0x00509af8: use_item must reject objectId > 84 (ingredient 97)");
+    // Exhaust all charges on Effigy 84.
+    const unsigned charges = live.continuation().world.creatures[0].inventory[slot84].count;
+    require(charges > 0u, "Effigy 84 must start with positive charges");
+    for (unsigned k = 0u; k < charges; ++k) {
+      require(encounter::activateInventoryArtifact(live, prof, 0u, slot84),
+              "Effigy 84 activation must succeed while charges > 0");
+    }
+    const auto &after84 = live.continuation().world.creatures[0].inventory[slot84];
+    if (strictLeak) {
+      require(after84.available != 0u && after84.kind == 84u && after84.count == 0u,
+              "strictPe32Effigy84SlotLeak must preserve retail 0-charge ghost slot 84");
+    } else {
+      require(after84.available == 0u && after84.count == 0u,
+              "RBF-16 default native fix must clear Effigy 84 slot when charges reach 0");
+    }
+  }
+
+  // 3. Campaniform Bell (11, 0x00467226): stuns Undead (physical != 0), spares living non-undead;
+  //    Tangle Seed (60, 0x00467f0a): spawns with 100-tick germination fuse;
+  //    Holy Water (18, 0x00468e48): spawns SPELL_38 BlastWave nodes + 1875 pool lease.
+  {
+    auto prof = makeTestProfile(install, {1u, 10u, 11u}, {{10u, 1}, {11u, 1}}, {});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 7105);
+    live.mutate([&](cs::Continuation &c) {
+      const auto wp = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2u, {wp.x + 2, wp.y, wp.z}); // Living Redcap (physical == 0)
+      placeActorAt(c, prof, 3u, {wp.x + 3, wp.y, wp.z}); // Undead Skeleton (physical != 0)
+      c.world.creatures[1].ai.active = false;
+      c.world.creatures[1].ai.health = 0u;
+    });
+    require(encounter::giveInventoryItem(live, prof, 0u, 11u, false), "give Bell 11");
+    require(encounter::giveInventoryItem(live, prof, 0u, 60u, false), "give Tangle Seed 60");
+    require(encounter::giveInventoryItem(live, prof, 0u, 18u, false), "give Holy Water 18");
+    require(encounter::activateInventoryArtifact(live, prof, 0u, 0u), "activate Bell 11");
+    require(live.continuation().world.creatures[2].ai.behavior != 8u,
+            "0x00467226: Campaniform Bell must NOT stun living non-undead Redcap");
+    require(live.continuation().world.creatures[3].ai.behavior == 8u,
+            "0x00467226: Campaniform Bell must stun Undead Skeleton");
+    require(encounter::activateInventoryArtifact(live, prof, 0u, 1u), "activate Tangle Seed 60");
+    bool sawSeedFuse = false;
+    for (const auto &ef : live.continuation().native.wizards->effects) {
+      if (ef.active && ef.spell == 35u && ef.extended && ef.extended->pulseCounter == 100u)
+        sawSeedFuse = true;
+    }
+    require(sawSeedFuse, "0x00467f0a: Tangle Seed 60 must spawn with 100-tick germination fuse");
+    require(encounter::activateInventoryArtifact(live, prof, 0u, 2u), "activate Holy Water 18");
+    require(!live.continuation().native.wizards->holyWaterNodes.empty() &&
+                !live.continuation().native.wizards->blastPoolLeases.empty(),
+            "0x00468e48: Holy Water 18 must populate holyWaterNodes and BlastWave pool lease");
+  }
+
+  // 4. Talisman of Spite (22, 0x00467610) launches real SPELL_71 ET 2 Fireballs under originalRules;
+  //    Keys (51/52/16, 0x00466bb0) consume 1 charge under originalRules when a free effect slot exists.
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 1}}, {});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 7104);
+    live.mutate([&](cs::Continuation &c) {
+      const auto wp = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2u, {wp.x + 4, wp.y, wp.z});
+      c.world.creatures[2].ai.visible[0] = 30u;
+      c.world.creatures[1].ai.active = false;
+      c.world.creatures[1].ai.health = 0u;
+    });
+    require(encounter::giveInventoryItem(live, prof, 0u, 22u, false), "give Spite 22");
+    require(encounter::giveInventoryItem(live, prof, 0u, 51u, false), "give Door Key 51");
+    require(encounter::activateInventoryArtifact(live, prof, 0u, 0u), "activate Spite 22");
+    bool sawSpiteFireball = false;
+    for (const auto &ef : live.continuation().native.wizards->effects) {
+      if (ef.active && ef.spell == 71u && ef.placement.type == 2u)
+        sawSpiteFireball = true;
+    }
+    require(sawSpiteFireball, "0x00467610: Talisman of Spite must spawn real SPELL_71 ET 2 Fireball");
+    require(encounter::activateInventoryArtifact(live, prof, 0u, 1u),
+            "0x00466bb0: Key 51 must activate & consume charge under originalRules when effect slot free");
+    require(live.continuation().world.creatures[0].inventory[1].count == 0u,
+            "0x00466bb0: Key 51 charge must decrement on activation");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -8777,7 +8944,8 @@ int main(int argc, char **argv) try {
   run("FuzzPhase1And2Pe32Parity", testFuzzPhase1And2Pe32Parity);
   run("DiffPickupAllyPe32Parity", testDiffPickupAllyPe32Parity);
   run("AuditHardeningParity", testAuditHardeningParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 44 parity suites passed\n";
+  run("ArtifactUseLiveWineSweepParity", testArtifactUseLiveWineSweepParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 45 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

@@ -464,6 +464,25 @@ struct NativeWizardState {
   // becomes unoccupied, its freed low EffectManager slot feeds preClusterLowSlotCredits.
   std::vector<unsigned> popEffectAllocTick;
   unsigned preClusterLowSlotCredits = 0u;
+  // Exact Chaos.exe 0x0051e850 (Creature::BeginTeleportFade / ColorEffect 9):
+  // 9-tick fade-out countdown before 0x0051e890(9) executes performTeleport
+  // (used by Drum of Convocation 13 and Shifting Sands 9).
+  struct Pe32PendingTeleport {
+    unsigned actor = 0u;
+    unsigned remainingTicks = 0u;
+    reconstruction::combat::Cell destination{};
+    bool airborneDrop = false;
+  };
+  std::vector<Pe32PendingTeleport> pendingTeleports;
+  // Exact Chaos.exe 0x00468e48 -> 0x0048d417 -> 0x0049f5c0 (Holy Water 18
+  // BlastWave mode=2 ET 0x2c->0x2d): delayed per-cell Bury/Banish wave nodes.
+  struct Pe32HolyWaterNode {
+    unsigned fireTick = 0u;
+    reconstruction::combat::Cell cell{};
+    int power = 0;
+    unsigned source = UINT32_MAX;
+  };
+  std::vector<Pe32HolyWaterNode> holyWaterNodes;
 };
 // Derive controller.learned from controller.spellbook + ingredientRecipes.
 void recomputeWizardSpellbook(NativeWizardController &controller,

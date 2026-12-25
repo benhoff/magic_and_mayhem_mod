@@ -151,37 +151,9 @@ Combat::ArtifactUseOutcome Combat::executeThorsHammerArtifact(
   auto hasClearLosTo = [&](const m::AutonomousCreature &other) -> bool {
     if (c.native.cells.empty() || dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
       return true;
-    const game::Pe32IntVec3 endSub{other.finePosition.x + other.aimXY,
-                                   other.finePosition.y + other.aimXY,
-                                   other.finePosition.z + other.aimZ};
-    const auto terrainCount = p->native.terrain.size();
-    auto probeVoxelBlocked = [&](std::int32_t tx, std::int32_t ty, std::int32_t tz,
-                                 std::int32_t vx, std::int32_t vy, std::int32_t vz) -> bool {
-      if (tz < 0 || tz >= dims.z)
-        return true;
-      std::int32_t wx = tx % dims.x;
-      if (wx < 0)
-        wx += dims.x;
-      std::int32_t wy = ty % dims.y;
-      if (wy < 0)
-        wy += dims.y;
-      const std::size_t idx =
-          (std::size_t(tz) * std::size_t(dims.y) + std::size_t(wy)) * std::size_t(dims.x) +
-          std::size_t(wx);
-      if (idx >= c.native.cells.size())
-        return true;
-      const auto &cell = c.native.cells[idx];
-      if ((cell.flags & 0x4000u) != 0u)
-        return true;
-      if (cell.kind == 0u || (cell.flags & 0x80u) != 0u || cell.kind >= terrainCount)
-        return false;
-      const auto *mask = reinterpret_cast<const game::Pe32VoxelMask32 *>(
-          p->native.terrain[cell.kind].unknown_00.data());
-      return game::pe32IsTerrainVoxelSolid(*mask, vx, vy, vz);
-    };
-    auto probeMist = [&](std::int32_t, std::int32_t, std::int32_t) -> bool { return false; };
-    return game::pe32TraceLineOfSightQuarterSub(startSub, endSub, maxSubRange, dims.x, dims.y,
-                                                probeVoxelBlocked, probeMist, a.ai.type == 22u);
+    // Exact Chaos.exe 0x0046701b -> 0x00515620 -> 0x005158e2 -> 0x004e1740:
+    // muzzle-offset 3D direct-ray shot checking both terrain voxels and creature hitboxes.
+    return pe32HasClearDirectRayShot(c, *p, a, other, unsigned(maxSubRange));
   };
 
   m::AutonomousCreature *nearest = nullptr;
@@ -212,6 +184,11 @@ Combat::ArtifactUseOutcome Combat::executeThorsHammerArtifact(
 
   if (c.native.wizards) {
     auto &ws = *c.native.wizards;
+    if (ws.economy.originalRules && pe32DynamicEffectPoolUsed(ws, c.native.tick) >= 1875u) {
+      if (fromInventory)
+        count(5);
+      return ArtifactUseOutcome::notTriggered;
+    }
     const std::size_t cap = std::max<std::size_t>(ws.effectCapacity, ws.effects.size());
     std::size_t chosen = ws.effects.size();
     for (std::size_t slot = 0u; slot < ws.effects.size(); ++slot) {
@@ -284,28 +261,60 @@ Combat::ArtifactUseOutcome Combat::executeThorsHammerArtifact(
 
 Combat::ArtifactUseOutcome Combat::executeTalismanOfSpiteArtifact(
     m::AutonomousCreature &a, const game::ArtifactActivationResult &act) {
-  // Chaos.exe 0x00467610: cast SPELL_71 Fireball at up to 8 hostiles within Data1 (8) tiles.
+  // Exact Chaos.exe 0x00467610 (Artifact::UseTalismanOfSpite):
+  // Scan living hostiles within Data1 (8) tiles (0x004e1380) passing visibility +
+  // clear 3D LOS at (Data1 << 5) subcells (0x00515620), buffering up to 8 targets
+  // and launching a real SPELL_71 Fireball (ET 2) projectile at each via 0x0057b710.
   const unsigned maxTargets = act.maxProjectileTargets > 0u ? act.maxProjectileTargets : 8u;
+  const int rangeTiles = act.areaRadius > 0 ? act.areaRadius : 8;
+  const auto dims = c.world.dimensions;
+  const std::int32_t maxSubRange = static_cast<std::int32_t>(rangeTiles) << 5;
+  auto hasClearLosTo = [&](const m::AutonomousCreature &other) -> bool {
+    if (c.native.cells.empty() || dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+      return true;
+    // Exact Chaos.exe 0x00467713 -> 0x00515620 -> 0x005158e2 -> 0x004e1740:
+    // muzzle-offset 3D direct-ray shot checking both terrain voxels and creature hitboxes.
+    return pe32HasClearDirectRayShot(c, *p, a, other, unsigned(maxSubRange));
+  };
+
+  std::vector<unsigned> targets;
+  targets.reserve(maxTargets);
+  for (const auto &other : c.world.creatures) {
+    if (targets.size() >= maxTargets)
+      break;
+    if (!other.ai.active || !other.ai.health || other.ai.slot == a.ai.slot)
+      continue;
+    if (a.ai.owner < 0 || a.ai.owner >= 8 || other.ai.owner < 0 || other.ai.owner >= 8)
+      continue;
+    if (c.world.relation.at(unsigned(a.ai.owner)).at(unsigned(other.ai.owner)) != 0)
+      continue;
+    if (!other.ai.visible.at(unsigned(a.ai.owner)))
+      continue;
+    const auto rCheck = game::pe32CheckTileRange3D(
+        {a.ai.position.x, a.ai.position.y, a.ai.position.z},
+        {other.ai.position.x, other.ai.position.y, other.ai.position.z}, rangeTiles, dims.x,
+        dims.y);
+    if (!rCheck.withinRange || !hasClearLosTo(other))
+      continue;
+    targets.push_back(other.ai.slot);
+  }
+  if (targets.empty())
+    return ArtifactUseOutcome::notTriggered;
+  if (c.native.wizards && c.native.wizards->economy.originalRules) {
+    for (unsigned tSlot : targets)
+      (void)spawnTalismanFireballProjectile(c, *p, a.ai.slot, tSlot);
+    return ArtifactUseOutcome::triggered;
+  }
   const int fbDmg = (c.native.wizards && c.native.wizards->spellMeta.size() > 71u &&
                      c.native.wizards->spellMeta[71].damage > 0)
                         ? c.native.wizards->spellMeta[71].damage
                         : 20;
-  unsigned hits = 0;
-  for (auto &other : c.world.creatures) {
-    if (hits >= maxTargets)
-      break;
-    if (!other.ai.active || !other.ai.health || other.ai.slot == a.ai.slot)
-      continue;
-    if (c.world.relation.at(unsigned(a.ai.owner)).at(unsigned(other.ai.owner)) != 0)
-      continue;
-    if (m::creatureDistance(a.ai.position, other.ai.position, c.world.dimensions) <=
-        act.areaRadius) {
-      spawnTalismanFireballVisual(a, other);
-      typedDamage(other, fbDmg, DamageKind::fire, a.ai.owner, int(a.ai.slot), true);
-      ++hits;
-    }
+  for (unsigned tSlot : targets) {
+    auto &other = c.world.creatures.at(tSlot);
+    spawnTalismanFireballVisual(a, other);
+    typedDamage(other, fbDmg, DamageKind::fire, a.ai.owner, int(a.ai.slot), true);
   }
-  return hits > 0u ? ArtifactUseOutcome::triggered : ArtifactUseOutcome::notTriggered;
+  return ArtifactUseOutcome::triggered;
 }
 
 Combat::ArtifactUseOutcome Combat::executeSyrinxPipesArtifact(
@@ -343,6 +352,9 @@ Combat::ArtifactUseOutcome Combat::executeSyrinxPipesArtifact(
                                ? int(c.execution[a.ai.slot].power84)
                                : int(p->native.types.at(a.ai.type).magicResist);
   const int threshold = game::pe32SyrinxPipesCharmChancePct(strength, casterStat84);
+  const auto dims = c.world.dimensions;
+  const int rangeTiles = act.areaRadius > 0 ? act.areaRadius : 5;
+  const bool origRules = c.native.wizards && c.native.wizards->economy.originalRules;
   for (auto &other : c.world.creatures) {
     if (!other.ai.active || !other.ai.health || other.ai.slot == a.ai.slot)
       continue;
@@ -352,11 +364,24 @@ Combat::ArtifactUseOutcome Combat::executeSyrinxPipesArtifact(
     if (other.ai.owner < 0 || other.ai.owner >= 8 ||
         c.world.relation.at(unsigned(a.ai.owner)).at(unsigned(other.ai.owner)) != 0)
       continue;
-    if (m::creatureDistance(a.ai.position, other.ai.position, c.world.dimensions) > act.areaRadius)
+    const bool inRange =
+        origRules
+            ? game::pe32CheckTileRange3D(
+                  {a.ai.position.x, a.ai.position.y, a.ai.position.z},
+                  {other.ai.position.x, other.ai.position.y, other.ai.position.z},
+                  rangeTiles, dims.x, dims.y)
+                  .withinRange
+            : (m::creatureDistance(a.ai.position, other.ai.position, dims) <= rangeTiles);
+    if (!inRange)
       continue;
-    const unsigned roll = c.native.wizards
-                              ? ((m::nextRandom(c.native.wizards->random) & 0x7fffffffu) % 100u)
-                              : ((c.native.tick * 37u + other.ai.slot * 17u) % 100u);
+    // Exact Chaos.exe 0x00467966..0x004679b7: draw from main R250 (0x006e1ac8) and
+    // compare against caster (%edi+0x84) magicResist.
+    const unsigned roll =
+        origRules
+            ? ((m::nextRandom(c.native.random) & 0x7fffffffu) % 100u)
+            : (c.native.wizards
+                   ? ((m::nextRandom(c.native.wizards->random) & 0x7fffffffu) % 100u)
+                   : ((c.native.tick * 37u + other.ai.slot * 17u) % 100u));
     if (int(roll) > threshold)
       continue;
     // Exact 0x004679c9: refuse charm when activeCreatures >= maxCreatures.
@@ -366,7 +391,8 @@ Combat::ArtifactUseOutcome Combat::executeSyrinxPipesArtifact(
     ++activeCreatures;
     if (other.ai.slot < c.execution.size())
       c.execution[other.ai.slot].dirtyValue = 1u;
-    if (commands)
+    // Exact Chaos.exe 0x004679ec -> 0x005074f0: preserve stunned behavior (8) on charm.
+    if (commands && other.ai.behavior != 8u)
       commands->reset(other);
     for (auto &peer : c.world.creatures) {
       if (peer.ai.active && peer.ai.target == int(other.ai.slot) && peer.ai.owner >= 0 &&
@@ -407,11 +433,39 @@ Combat::ArtifactUseOutcome Combat::executeSyrinxPipesArtifact(
 
 Combat::ArtifactUseOutcome Combat::executeShiftingSandsArtifact(
     m::AutonomousCreature &a, const game::ArtifactActivationResult &act) {
-  // Chaos.exe 0x00466d70: random teleport within +/-Data1 (20) tiles clamped to map.
+  // Exact Chaos.exe 0x00466d70: draw 3 main-PRNG (0x006e1ac8) coordinates:
+  //   X in [max(0, cx - r), min(dims.x, cx + r)),
+  //   Y in [max(0, cy - r), min(dims.y, cy + r)),
+  //   Z in [0, dims.z),
+  // resolve stand via 0x004f5230, then schedule 9-tick fade teleport (0x0051e850).
   if (!commands)
     return ArtifactUseOutcome::notTriggered;
   const int radius = act.areaRadius > 0 ? act.areaRadius : 20;
   const auto dims = c.world.dimensions;
+  if (c.native.wizards && c.native.wizards->economy.originalRules) {
+    const int minX = std::max(0, a.ai.position.x - radius);
+    const int maxX = std::min(dims.x, a.ai.position.x + radius);
+    const int tx = (minX == maxX)
+                       ? minX
+                       : (minX + int((m::nextRandom(c.native.random) & 0x7fffffffu) %
+                                     unsigned(maxX - minX)));
+    const int minY = std::max(0, a.ai.position.y - radius);
+    const int maxY = std::min(dims.y, a.ai.position.y + radius);
+    const int ty = (minY == maxY)
+                       ? minY
+                       : (minY + int((m::nextRandom(c.native.random) & 0x7fffffffu) %
+                                     unsigned(maxY - minY)));
+    const int tz = (dims.z <= 0)
+                       ? 0
+                       : int((m::nextRandom(c.native.random) & 0x7fffffffu) % unsigned(dims.z));
+    auto resolved = resolvePe32NearestStand(c, *p, a.ai.slot, m::Cell{tx, ty, tz}, false);
+    if (!resolved)
+      return ArtifactUseOutcome::notTriggered;
+    // Phase-1 activation runs before tick t's advanceExtendedWizardEffects decrement,
+    // so 10u yields exact 9-tick fade landing on tick (t + 9) matching Chaos.exe 0x0051e850.
+    scheduleDelayedTeleport(c, a.ai.slot, *resolved, 10u, false);
+    return ArtifactUseOutcome::triggered;
+  }
   const int minX = std::max(1, a.ai.position.x - radius);
   const int maxX = std::min(std::max(1, dims.x - 2), a.ai.position.x + radius);
   const int minY = std::max(1, a.ai.position.y - radius);
@@ -463,6 +517,15 @@ Combat::ArtifactUseOutcome Combat::executeKeyUnlockArtifact(m::AutonomousCreatur
     if (c.native.wizards)
       ++c.native.wizards->strategic.itemsCollected;
     return ArtifactUseOutcome::triggered;
+  }
+  // Exact Chaos.exe 0x00468d5d -> 0x00466bb0: activating Door Key (51), Chest Key (52),
+  // or Hand of Glory (16) spawns Unlock effect 0x1c/0x1d and consumes 1 charge whenever
+  // a free effect slot exists, even with no adjacent locked chest/door.
+  if (c.native.wizards && c.native.wizards->economy.originalRules) {
+    for (const auto &ef : c.native.wizards->effects) {
+      if (!ef.active)
+        return ArtifactUseOutcome::triggered;
+    }
   }
   return ArtifactUseOutcome::errorBuzzer;
 }
@@ -521,23 +584,30 @@ Combat::ArtifactUseOutcome Combat::executeArtifactEffect(m::AutonomousCreature &
   case game::Pe32ObjectDispatchKind::thorsHammer:
     return executeThorsHammerArtifact(a, artSpec, act, fromInventory);
   case game::Pe32ObjectDispatchKind::campaniformBell: {
-    // Chaos.exe 0x004671c0: stun living creatures within Data1 (20) tiles for Data2 (200) ticks.
+    // Exact Chaos.exe 0x004671c0..0x00467291: stun living UNDEAD creatures
+    // (Creature+0xf8 != 0 / ai.physical != 0) within Data1 (20) tiles for Data2 (200) ticks.
     const unsigned stunTicks = act.stunDurationTicks > 0u ? act.stunDurationTicks : 200u;
+    const auto dims = c.world.dimensions;
+    const int rangeTiles = act.areaRadius > 0 ? act.areaRadius : 20;
     for (auto &other : c.world.creatures) {
       if (!other.ai.active || !other.ai.health || other.ai.slot == a.ai.slot)
         continue;
-      if (m::isWizardKind(other.ai.kind))
+      if (other.ai.physical == 0)
         continue;
-      if (m::creatureDistance(a.ai.position, other.ai.position, c.world.dimensions) <=
-          act.areaRadius) {
+      const auto rCheck = game::pe32CheckTileRange3D(
+          {a.ai.position.x, a.ai.position.y, a.ai.position.z},
+          {other.ai.position.x, other.ai.position.y, other.ai.position.z}, rangeTiles, dims.x,
+          dims.y);
+      if (rCheck.withinRange) {
         stun(other, stunTicks, 0);
       }
     }
     return ArtifactUseOutcome::triggered;
   }
   case game::Pe32ObjectDispatchKind::holyWater: {
-    // Exact Chaos.exe 0x00468ea2..0x00468ec5 (1-2KB #66 G06): allocate EffectType 0x0b
-    // (param 0x26) at caster tile alongside radius-6 living undead hostile damage.
+    // Exact Chaos.exe 0x00468ea2..0x00468ef8 -> 0x0048d417 -> 0x0049f5c0:
+    // Allocate Effect 0x0b (parameters[0]=0x26 SPELL_38) and under PE32 rules
+    // launch the expanding BlastWave (mode=2) that buries undead/summoned creatures.
     if (c.native.wizards) {
       for (auto &ef : c.native.wizards->effects) {
         if (ef.active)
@@ -568,6 +638,11 @@ Combat::ArtifactUseOutcome Combat::executeArtifactEffect(m::AutonomousCreature &
         burst.remainingTicks = 6u;
         ef.extended = std::move(burst);
         break;
+      }
+      if (c.native.wizards->economy.originalRules) {
+        if (spawnHolyWaterBlastWave(c, *p, a.ai.slot))
+          return ArtifactUseOutcome::triggered;
+        return ArtifactUseOutcome::errorBuzzer;
       }
     }
     const int radius = act.areaRadius > 0 ? act.areaRadius : 6;
@@ -612,14 +687,19 @@ Combat::ArtifactUseOutcome Combat::executeArtifactEffect(m::AutonomousCreature &
     return ArtifactUseOutcome::triggered;
   }
   case game::Pe32ObjectDispatchKind::drumOfConvocation: {
-    // Chaos.exe 0x00468c4d: recall all living friendly non-wizard creatures.
+    // Exact Chaos.exe 0x00467410..0x0046749b: recall all living friendly non-wizard
+    // creatures via Creature::BeginTeleportFade (0x0051e850, 9-tick fade teleport).
     if (commands) {
+      const bool useFade = c.native.wizards && c.native.wizards->economy.originalRules;
       for (auto &other : c.world.creatures) {
         if (!other.ai.active || !other.ai.health || other.ai.slot == a.ai.slot)
           continue;
         if (other.ai.owner != a.ai.owner || m::isWizardKind(other.ai.kind))
           continue;
-        performTeleport(c, *p, *commands, other.ai.slot, a.ai.position);
+        if (useFade)
+          scheduleDelayedTeleport(c, other.ai.slot, a.ai.position, 10u, false);
+        else
+          performTeleport(c, *p, *commands, other.ai.slot, a.ai.position);
       }
     }
     return ArtifactUseOutcome::triggered;
@@ -666,6 +746,10 @@ bool Combat::activateInventorySlot(unsigned actorSlot, unsigned invIndex) {
   auto &slot = a.inventory[invIndex];
   if (!slot.available || slot.count == 0u)
     return false;
+  // Exact Chaos.exe 0x00509af8 (Creature::UseInventorySlot): objectId > 84 (0x54)
+  // (ingredients 97..117 & campaign relics) cannot be activated via use_item.
+  if (slot.kind > 84u)
+    return false;
   const game::ArtifactRuleSpec *artSpec =
       slot.kind <= 122u ? p->artifactCatalog.find(slot.kind) : nullptr;
   if (!artSpec)
@@ -674,7 +758,10 @@ bool Combat::activateInventorySlot(unsigned actorSlot, unsigned invIndex) {
   auto hasFreeEffectSlot = [&]() -> bool {
     if (!c.native.wizards)
       return true;
-    for (const auto &ef : c.native.wizards->effects) {
+    auto &ws = *c.native.wizards;
+    if (ws.economy.originalRules && pe32DynamicEffectPoolUsed(ws, c.native.tick) >= 1875u)
+      return false;
+    for (const auto &ef : ws.effects) {
       if (!ef.active)
         return true;
     }
@@ -741,11 +828,17 @@ bool Combat::activateInventorySlot(unsigned actorSlot, unsigned invIndex) {
   const unsigned usedObjectId = artSpec->objectId;
   --slot.count;
   if (slot.count == 0u) {
-    slot.available = 0u;
-    slot.kind = 0u;
-    slot.magnitude = 0u;
-    if (a.inventoryCount > 0u)
-      --a.inventoryCount;
+    // RBF-16 (Chaos.exe 0x00509b32): retail `cmp objectId, 0x54; jae` skips
+    // clearing slot 84 (Champion of Chaos Effigy) at 0 charges; native fixes
+    // the leak by default unless strictPe32Effigy84SlotLeak is enabled.
+    const bool keepGhostSlot = p->strictPe32Effigy84SlotLeak && usedObjectId >= 84u;
+    if (!keepGhostSlot) {
+      slot.available = 0u;
+      slot.kind = 0u;
+      slot.magnitude = 0u;
+      if (a.inventoryCount > 0u)
+        --a.inventoryCount;
+    }
   }
   SimulationAudioCue cue;
   cue.tick = c.native.tick;

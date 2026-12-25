@@ -2379,6 +2379,7 @@ def diff_micro_traces(
     compare_sounds_3d: bool = False,
     compare_effects: bool = False,
     compare_world_deltas: bool = False,
+    compare_inventory: bool = False,
 ) -> dict:
     """Exact tick-by-tick diff pinpointing the first tick, first actor/stream, and first field divergence."""
     w_snaps = {int(s["tick"]): s for s in (wine_trace.get("simSnapshots") or [])}
@@ -2544,6 +2545,38 @@ def diff_micro_traces(
     first_sound_div = None
     first_effect_div = None
     first_world_delta_div = None
+    first_inventory_div = None
+
+    w_inv_events_by_tick: dict[int, list[dict]] = {}
+    n_inv_events_by_tick: dict[int, list[dict]] = {}
+    w_inv_state: dict[int, list[int]] = {}
+    n_inv_state: dict[int, list[int]] = {}
+    if compare_inventory:
+        for ev in wine_trace.get("playerItems") or []:
+            if ev.get("source") in ("inventory", "inventory_clear"):
+                w_inv_events_by_tick.setdefault(int(ev.get("tick", 0)), []).append(ev)
+        for ev in native_trace.get("playerItems") or []:
+            if ev.get("source") in ("inventory", "inventory_clear"):
+                n_inv_events_by_tick.setdefault(int(ev.get("tick", 0)), []).append(ev)
+        w_gives = [c for c in (wine_trace.get("commandsInjected") or []) if c.get("kind") == "give_item"]
+        n_gives = [c for c in (native_trace.get("commandsInjected") or []) if c.get("kind") == "give_item"]
+        for idx in range(max(len(w_gives), len(n_gives))):
+            wg = w_gives[idx] if idx < len(w_gives) else None
+            ng = n_gives[idx] if idx < len(n_gives) else None
+            w_acc = bool(wg.get("accepted")) if wg is not None else None
+            n_acc = bool(ng.get("accepted")) if ng is not None else None
+            if w_acc != n_acc:
+                t_cmd = int((wg or ng or {}).get("tick", 0))
+                div = {
+                    "tick": t_cmd,
+                    "category": "inventory",
+                    "field": f"give_item[{idx}].accepted",
+                    "wine": w_acc,
+                    "native": n_acc,
+                }
+                all_divergences.append(div)
+                if first_inventory_div is None:
+                    first_inventory_div = div
 
     for tick in common_ticks:
         # 1. Exact PRNG draw stream comparison at tick
@@ -2772,6 +2805,36 @@ def diff_micro_traces(
                 if first_world_delta_div is None:
                     first_world_delta_div = div
 
+        # 6. Optional per-tick Cornelius 42-slot inventory & charge comparison
+        if compare_inventory:
+            for ev in w_inv_events_by_tick.get(tick, []):
+                slot_idx = int(ev.get("slotOrIndex", -1))
+                if slot_idx < 0:
+                    continue
+                if ev.get("source") == "inventory_clear":
+                    w_inv_state.pop(slot_idx, None)
+                else:
+                    w_inv_state[slot_idx] = [int(ev.get("itemId", -1)), int(ev.get("charges", 0))]
+            for ev in n_inv_events_by_tick.get(tick, []):
+                slot_idx = int(ev.get("slotOrIndex", -1))
+                if slot_idx < 0:
+                    continue
+                if ev.get("source") == "inventory_clear":
+                    n_inv_state.pop(slot_idx, None)
+                else:
+                    n_inv_state[slot_idx] = [int(ev.get("itemId", -1)), int(ev.get("charges", 0))]
+            if tick >= eff_delta_min and w_inv_state != n_inv_state:
+                div = {
+                    "tick": tick,
+                    "category": "inventory",
+                    "field": "playerInventory",
+                    "wine": {str(k): v for k, v in sorted(w_inv_state.items())},
+                    "native": {str(k): v for k, v in sorted(n_inv_state.items())},
+                }
+                all_divergences.append(div)
+                if first_inventory_div is None:
+                    first_inventory_div = div
+
     first_div = None
     for cand in (
         first_state_div,
@@ -2780,6 +2843,7 @@ def diff_micro_traces(
         first_sound_div,
         first_effect_div,
         first_world_delta_div,
+        first_inventory_div,
     ):
         if cand is not None and (first_div is None or cand["tick"] < first_div["tick"]):
             first_div = cand
@@ -2801,6 +2865,7 @@ def diff_micro_traces(
         "firstSoundDivergence": first_sound_div,
         "firstEffectDivergence": first_effect_div,
         "firstWorldDeltaDivergence": first_world_delta_div,
+        "firstInventoryDivergence": first_inventory_div,
         "totalDivergences": len(all_divergences),
         "sampleDivergences": all_divergences[:64],
     }
@@ -3271,6 +3336,7 @@ def run_micro_suite(
     compare_sounds_3d: bool = False,
     compare_effects: bool = False,
     compare_world_deltas: bool = False,
+    compare_inventory: bool = False,
 ) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     w_dir = wine_dir or (out_dir / "wine-micro")

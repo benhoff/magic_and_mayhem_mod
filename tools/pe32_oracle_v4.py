@@ -106,6 +106,9 @@ CMD_KIND_NAMES = {
     12: "move_owner",
     13: "move_item",
     14: "iface_evt",
+    15: "cam",
+    16: "capture",
+    17: "give_item",
 }
 
 ALL_CAMPAIGN_REGIONS: tuple[tuple[str, int], ...] = (
@@ -366,12 +369,19 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
                 "lastExpItemGained": _i32(f),
             })
         elif kind == REC_PLAYER_ITEM:
+            src_name = (
+                "exp_item_gained"
+                if a == 1
+                else ("inventory_clear" if a == 3 else "inventory")
+            )
             player_items.append({
                 "tick": tick,
-                "source": "exp_item_gained" if a == 1 else "inventory",
+                "source": src_name,
                 "itemId": _i32(b),
                 "chargesOrPoints": _i32(c_val),
                 "slotOrIndex": d,
+                "invCount": e,
+                "charges": f,
             })
         elif kind == REC_CAMERA_DIALOGUE:
             camera_dialogue.append({

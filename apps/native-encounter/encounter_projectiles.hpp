@@ -56,7 +56,7 @@ void initializeType3Projectile(
     const cs::Continuation &, const std::array<std::uint32_t, 63> &input,
     reconstruction::EffectPlacementRecord &placement,
     reconstruction::EffectTransitionState &movement);
-void initializeCreatureProjectile(
+bool initializeCreatureProjectile(
     const cs::Continuation &, const Profile &, unsigned spell,
     unsigned rangeTiles, const std::array<std::uint32_t, 63> &input,
     reconstruction::EffectPlacementRecord &placement,

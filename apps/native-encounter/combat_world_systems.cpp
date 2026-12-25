@@ -703,10 +703,39 @@ void Combat::advancePostCreatureSystems() {
   advanceActiveArtifactTimers();
   advanceCreatureMrRecovery();
   advanceCreatureDrowning();
+  // Advance pre-existing long-lived EAT_FOOD (0x26) / pickup animations before
+  // short-lived creature projectiles (0x04/0x05), matching EffectManager slot order.
+  advanceActivePickups();
   advanceScythianBow();
   advanceCreatureProjectiles();
+  const std::uint64_t nextIdBeforeObjects = [&]() {
+    if (!aux)
+      return std::uint64_t(0u);
+    std::lock_guard<std::mutex> lock(auxRegistryMutex());
+    return aux->nextPickupId;
+  }();
   advanceWorldObjects();
-  advanceActivePickups();
+  if (aux) {
+    std::vector<ActiveArtifactPickup> snapshot;
+    std::uint64_t nextId = 1u;
+    bool touched = false;
+    {
+      std::lock_guard<std::mutex> lock(auxRegistryMutex());
+      for (auto &pk : aux->activePickups) {
+        if (pk.id >= nextIdBeforeObjects && pk.phaseTick == 0u) {
+          pk.phaseTick = 1u;
+          pk.totalTick = 1u;
+          touched = true;
+        }
+      }
+      if (touched) {
+        snapshot = aux->activePickups;
+        nextId = aux->nextPickupId;
+      }
+    }
+    if (touched)
+      savePickupsToBackend(c, snapshot, nextId);
+  }
 }
 
 void Combat::advanceWorldSystems() {

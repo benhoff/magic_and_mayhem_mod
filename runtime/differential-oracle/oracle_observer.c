@@ -150,6 +150,7 @@ enum OracleCmdKind {
   ORACLE_CMD_IFACE_EVT = 14u,
   ORACLE_CMD_CAMERA = 15u,
   ORACLE_CMD_CAPTURE = 16u,
+  ORACLE_CMD_GIVE_ITEM = 17u,
 };
 
 struct OracleScriptCmd {
@@ -210,6 +211,7 @@ static uint32_t g_last_inv_count = 0xffffffffu;
 static uint32_t g_last_portal_count = 0xffffffffu;
 static uint32_t g_last_inv_obj[42];
 static uint32_t g_last_inv_chg[42];
+static uint32_t g_last_inv_charges[42];
 
 /* Per-tick terrain (kind + gameplay flags10) & WorldObject delta tracker */
 #define ORACLE_TRACKED_TERRAIN_FLAGS 0x41b4u
@@ -504,6 +506,11 @@ static void load_command_script(const char *path) {
       cmd.kind = ORACLE_CMD_CAPTURE;
       cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
       cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* tag_id */
+    } else if (token_eq(word, wlen, "give_item")) {
+      cmd.kind = ORACLE_CMD_GIVE_ITEM;
+      cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
+      cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* actor_slot */
+      cmd.a1 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* object_id */
     } else {
       ok = 0;
     }
@@ -1668,6 +1675,28 @@ static void dispatch_scheduled_commands(uint32_t tick) {
     } else if (cmd->kind == ORACLE_CMD_CAPTURE) {
       /* Handled pre-dispatch in handle_scheduled_captures(); keep no-op here. */
       accepted = 1u;
+    } else if (cmd->kind == ORACLE_CMD_GIVE_ITEM) {
+      /* Exact Creature::AddInventoryItem(objectId, Data1..Data4, notifyUi=1) at 0x005097b0 */
+      uint32_t cbase = read_u32_safe(0x006def58u);
+      uint32_t ccap = read_u32_safe(0x006def5cu);
+      uint32_t obj_specs_base = read_u32_safe(0x006b1250u);
+      uint32_t obj_specs_cnt = read_u32_safe(0x006b1254u);
+      if (cbase >= 0x00010000u && cmd->a0 < ccap &&
+          obj_specs_base >= 0x00010000u && cmd->a1 < obj_specs_cnt) {
+        uint32_t cp = cbase + cmd->a0 * 0xe4bu;
+        if (read_u32_safe(cp + 0x04u) != 0u) {
+          uint32_t ob = obj_specs_base + cmd->a1 * 0x20u;
+          int32_t d1 = (int32_t)read_u32_safe(ob + 0x00u);
+          int32_t d2 = (int32_t)read_u32_safe(ob + 0x04u);
+          int32_t d3 = (int32_t)read_u32_safe(ob + 0x08u);
+          int32_t d4 = (int32_t)read_u32_safe(ob + 0x0cu);
+          typedef int (__attribute__((thiscall)) *AddInvFn)(
+              void *, uint32_t, int32_t, int32_t, int32_t, int32_t, uint32_t);
+          AddInvFn add_inv = (AddInvFn)0x005097b0u;
+          int rc = add_inv((void *)(uintptr_t)cp, cmd->a1, d1, d2, d3, d4, 1u);
+          accepted = (rc != 0) ? 1u : 0u;
+        }
+      }
     }
 
     struct OracleRecord crec;
@@ -2137,6 +2166,7 @@ static void sample_mission_milestones(uint32_t tick) {
     for (uint32_t k = 0u; k < 42u; ++k) {
       g_last_inv_obj[k] = 0xffffffffu;
       g_last_inv_chg[k] = 0u;
+      g_last_inv_charges[k] = 0u;
     }
     g_milestone_inited = 1u;
   }
@@ -2196,21 +2226,36 @@ static void sample_mission_milestones(uint32_t tick) {
     for (uint32_t k = 0u; k < 42u; ++k) {
       uint32_t sp = cbase + 0x17cu + k * 0x18u;
       uint32_t oid = read_u32_safe(sp + 0x00u);
-      uint32_t chg = read_u32_safe(sp + 0x14u);
-      if (chg != 0u && (oid != g_last_inv_obj[k] || chg != g_last_inv_chg[k])) {
+      uint32_t charges = read_u32_safe(sp + 0x10u);
+      uint32_t avail = read_u32_safe(sp + 0x14u);
+      if (avail != 0u &&
+          (oid != g_last_inv_obj[k] || avail != g_last_inv_chg[k] ||
+           charges != g_last_inv_charges[k])) {
         struct OracleRecord irec;
         irec.kind = ORACLE_REC_PLAYER_ITEM;
         irec.tick = tick;
         irec.a = 2u; /* sourceKind=2: Cornelius inventory slot */
         irec.b = oid;
-        irec.c = chg;
+        irec.c = avail;
+        irec.d = k;
+        irec.e = inv_cnt;
+        irec.f = charges;
+        write_record(&irec);
+      } else if (avail == 0u && g_last_inv_chg[k] != 0u) {
+        struct OracleRecord irec;
+        irec.kind = ORACLE_REC_PLAYER_ITEM;
+        irec.tick = tick;
+        irec.a = 3u; /* sourceKind=3: Cornelius inventory slot cleared */
+        irec.b = 0xffffffffu;
+        irec.c = 0u;
         irec.d = k;
         irec.e = inv_cnt;
         irec.f = 0u;
         write_record(&irec);
       }
-      g_last_inv_obj[k] = (chg != 0u) ? oid : 0xffffffffu;
-      g_last_inv_chg[k] = chg;
+      g_last_inv_obj[k] = (avail != 0u) ? oid : 0xffffffffu;
+      g_last_inv_chg[k] = avail;
+      g_last_inv_charges[k] = (avail != 0u) ? charges : 0u;
     }
   }
 

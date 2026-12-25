@@ -601,7 +601,7 @@ bool bounceType3Projectile(const cs::Continuation &c, const Profile &profile,
   return reflectedUpdated && signedEffectBits(effect.projectile.remaining) > 0;
 }
 
-void initializeCreatureProjectile(
+bool initializeCreatureProjectile(
     const cs::Continuation &c, const Profile &profile, unsigned spell,
     unsigned rangeTiles, const std::array<std::uint32_t, 63> &input,
     r::EffectPlacementRecord &placement, r::EffectTransitionState &movement) {
@@ -661,7 +661,9 @@ void initializeCreatureProjectile(
     const auto initStep = game::pe32EvalBallisticArcStep(
         origin, sol.vx, sol.vy, sol.vz, 0, dims.z);
     placement.parameters[11] = std::uint32_t(initStep.pitchFrame);
+    return sol.clear;
   }
+  return true;
 }
 
 SparseType3ProjectilePool::SparseType3ProjectilePool(const cs::Continuation &c,

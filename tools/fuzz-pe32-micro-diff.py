@@ -1412,6 +1412,72 @@ CreatureType = 21
         summon_tiles=((49, 75, 6), (50, 76, 6)),
         ground_tiles=((48, 73, 6), (51, 75, 6)),
     ),
+    "celtic1_artifact_lab": ArenaSpec(
+        name="celtic1_artifact_lab",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied Redcap near Cornelius for Drum/Bell/Effigy parity
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = ArtLabAllyRedcap
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+
+[EVENT_2]
+COMMENT = Deploy hostile Redcap at CF50 Hermes1
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = ArtLabHostileRedcap
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 10
+
+[EVENT_3]
+COMMENT = Deploy hostile undead Skeleton at CF50 Hermes1 for Holy Water & Effigy parity
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = ArtLabHostileSkel
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 11
+
+[EVENT_4]
+COMMENT = Deploy hostile Troll at CF50 Hermes1 for Gauntlet/Amulet/Hammer/Spite parity
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = ArtLabHostileTroll
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 21
+""",
+        ally_slots=(0, 1),
+        hostile_slots=(2, 3, 4),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (7, 67, 4),
+            2: (11, 64, 4),
+            3: (12, 64, 4),
+            4: (10, 64, 4),
+        },
+        wizard_cell=(10, 71, 4),
+        walkable_tiles=LOCAL_WALKABLE_TILES,
+    ),
 }
 
 # Verified PE32 spell pools grouped by targeting semantics (all 23 playable summons 1..23).
@@ -2316,6 +2382,258 @@ def generate_motif_cases() -> list[FuzzCase]:
                 _fmt_cast(104, 89, 0, 2, (49, 76, 6), (51, 75, 6)),
             ),
         ),
+        # --- Live-Wine Active Artifact & Inventory Edge-Case Sweep (use_item / give_item) ---
+        FuzzCase(
+            name="motif_art_gauntlet_amulet_combat",
+            arena="celtic1_artifact_lab",
+            seed=7101,
+            ticks=125,
+            difficulty=1,
+            commands=(
+                "reseed 1 7101",
+                # Gauntlet of Might (7, 3 charges: 4x melee, /4 incoming) + Amulet of Protection (21, 3 charges: invulnerable).
+                "give_item 2 0 7",
+                "give_item 2 0 21",
+                "use_item 4 0 0",
+                "attack 6 0 4",
+                "use_item 52 0 1",
+                "attack 56 0 4",
+                "use_item 92 0 0",
+            ),
+        ),
+        FuzzCase(
+            name="motif_art_cloak_boots_glasses",
+            arena="celtic1_artifact_lab",
+            seed=7102,
+            ticks=110,
+            difficulty=1,
+            commands=(
+                "reseed 1 7102",
+                # Cloak of Invisibility (8), Seven League Boots (26, haste), Glasses of Vision (15).
+                "give_item 2 0 8",
+                "give_item 2 0 26",
+                "give_item 2 0 15",
+                "use_item 4 0 0",
+                "use_item 12 0 1",
+                "move 18 0 10 65 4",
+                "use_item 26 0 2",
+                "move 48 0 8 69 4",
+            ),
+        ),
+        FuzzCase(
+            name="motif_art_hex_salamander_immunities",
+            arena="celtic1_artifact_lab",
+            seed=7103,
+            ticks=125,
+            difficulty=1,
+            commands=(
+                "reseed 1 7103",
+                # Salamander Skin (24, fire immunity) + Hex Pendant (17, magic immunity) against self-Fire (58),
+                # self-Lightning (72), and hostile combat.
+                "give_item 2 0 24",
+                "give_item 2 0 17",
+                "use_item 4 0 0",
+                _fmt_cast(10, 58, 0, -1, (10, 71, 4), (10, 70, 4)),
+                "move 16 0 10 70 4",
+                "use_item 38 0 1",
+                _fmt_cast(46, 72, 0, 0, (10, 70, 4), (10, 70, 4)),
+                "move 66 0 10 66 4",
+            ),
+        ),
+        FuzzCase(
+            name="motif_art_thors_hammer_and_spite",
+            arena="celtic1_artifact_lab",
+            seed=7104,
+            ticks=120,
+            difficulty=1,
+            commands=(
+                "reseed 1 7104",
+                # Thor's Hammer (10, 1 charge -> Effect 0x39) + Talisman of Spite (22, 6 charges -> Fireballs <= 8 tiles).
+                "give_item 2 0 10",
+                "give_item 2 0 22",
+                "move 4 0 10 68 4",
+                "use_item 22 0 0",
+                "use_item 38 0 1",
+                "use_item 74 0 1",
+            ),
+        ),
+        FuzzCase(
+            name="motif_art_bell_drum_pipes",
+            arena="celtic1_artifact_lab",
+            seed=7105,
+            ticks=125,
+            difficulty=1,
+            commands=(
+                "reseed 1 7105",
+                # Campaniform Bell (11, 200t AoE stun), Drum of Convocation (13, recall friendlies), Syrinx Pipes (27, charm).
+                "give_item 2 0 11",
+                "give_item 2 0 13",
+                "give_item 2 0 27",
+                "move 4 1 6 72 4",
+                "move 4 0 10 66 4",
+                "use_item 30 0 0",
+                "use_item 48 0 1",
+                "use_item 68 0 2",
+                "use_item 92 0 2",
+            ),
+        ),
+        FuzzCase(
+            name="motif_art_teeth_statues_summon",
+            arena="celtic1_artifact_lab",
+            seed=7106,
+            ticks=125,
+            difficulty=1,
+            commands=(
+                "reseed 1 7106",
+                # Dragon's Teeth (12 -> Skeleton 11), Brownie Statue (28 -> 1), Redcap Statue (37 -> 10), Chaos Champ Statue (58 -> 23).
+                "give_item 2 0 12",
+                "give_item 2 0 28",
+                "give_item 2 0 37",
+                "give_item 2 0 58",
+                "use_item 5 0 0",
+                "use_item 24 0 1",
+                "use_item 44 0 2",
+                "use_item 64 0 3",
+                "use_item 84 0 0",
+            ),
+        ),
+        FuzzCase(
+            name="motif_art_creature_effigies",
+            arena="celtic1_artifact_lab",
+            seed=7107,
+            ticks=115,
+            difficulty=1,
+            commands=(
+                "reseed 1 7107",
+                # Redcap Effigy (71, 35.66->35), Skeleton Effigy (72, 9), Troll Effigy (82, 139),
+                # and Champion of Chaos Statue (58) + Champion of Chaos Effigy (84, 3 charges -> tests 0x54 slot clear).
+                "give_item 2 0 71",
+                "give_item 2 0 72",
+                "give_item 2 0 82",
+                "give_item 2 0 58",
+                "give_item 2 0 84",
+                "use_item 5 0 0",
+                "use_item 16 0 1",
+                "use_item 28 0 2",
+                "use_item 40 0 3",
+                "use_item 66 0 4",
+                "use_item 76 0 4",
+                "use_item 86 0 4",
+            ),
+        ),
+        FuzzCase(
+            name="motif_art_sands_seed_holywater_buzzers",
+            arena="celtic1_artifact_lab",
+            seed=7108,
+            ticks=120,
+            difficulty=1,
+            commands=(
+                "reseed 1 7108",
+                # Shifting Sands (9), Tangle Seed (60), Holy Water (18), Skull of Baaal (14), Golden Wishbone (20).
+                "give_item 2 0 14",
+                "give_item 2 0 20",
+                "give_item 2 0 18",
+                "give_item 2 0 60",
+                "give_item 2 0 9",
+                "use_item 5 0 0",
+                "use_item 12 0 1",
+                "move 14 0 11 66 4",
+                "use_item 44 0 2",
+                "use_item 58 0 3",
+                "use_item 74 0 4",
+            ),
+        ),
+        FuzzCase(
+            name="motif_art_food_mana_scroll_keys",
+            arena="celtic1_artifact_lab",
+            seed=7109,
+            ticks=115,
+            difficulty=1,
+            commands=(
+                "reseed 1 7109",
+                # Food (0 Meat, 6 Pie), Mana Sprite (19), Door Key (51), Chest Key (52), Hand of Glory (16).
+                # Note: Scroll (53) opens a blocking UI modal in Chaos.exe and is verified separately by unit tests.
+                "give_item 2 0 0",
+                "give_item 2 0 6",
+                "give_item 2 0 19",
+                "give_item 2 0 51",
+                "give_item 2 0 52",
+                "give_item 2 0 16",
+                _fmt_cast(4, 71, 0, 2, (10, 71, 4), (11, 64, 4)),
+                "move 6 0 10 66 4",
+                "use_item 42 0 2",
+                "use_item 52 0 0",
+                "use_item 62 0 1",
+                "use_item 74 0 3",
+                "use_item 84 0 4",
+                "use_item 94 0 5",
+            ),
+        ),
+        FuzzCase(
+            name="motif_art_inventory_caps_and_ingredients",
+            arena="celtic1_artifact_lab",
+            seed=7110,
+            ticks=40,
+            difficulty=1,
+            commands=(
+                "reseed 1 7110",
+                # _startMEDIEVAL.wzd has 9 known spells (Creature+0x56c == 9), so 17 unique regular items
+                # fill the 26-unique-item cap (9 + 17 = 26, slots 0..16, with Mana Sprite 19 in slot 16):
+                "give_item 2 0 0",
+                "give_item 2 0 1",
+                "give_item 2 0 2",
+                "give_item 2 0 3",
+                "give_item 2 0 4",
+                "give_item 2 0 6",
+                "give_item 2 0 7",
+                "give_item 2 0 8",
+                "give_item 2 0 9",
+                "give_item 2 0 10",
+                "give_item 3 0 11",
+                "give_item 3 0 12",
+                "give_item 3 0 13",
+                "give_item 3 0 14",
+                "give_item 3 0 15",
+                "give_item 3 0 16",
+                "give_item 3 0 19",
+                # 18th unique regular item (17, 18, 29) MUST be rejected by 26-unique cap (9 + 17 = 26):
+                "give_item 4 0 17",
+                "give_item 4 0 29",
+                # Duplicate existing item (7) MUST be accepted into distinct slot 17 (invCount=18):
+                "give_item 5 0 7",
+                # 24 ingredients/relics (>= 97) bypass 26-unique cap and fill slots 18..41 (invCount=42):
+                "give_item 6 0 97",
+                "give_item 6 0 98",
+                "give_item 6 0 99",
+                "give_item 6 0 100",
+                "give_item 6 0 101",
+                "give_item 6 0 102",
+                "give_item 6 0 103",
+                "give_item 6 0 104",
+                "give_item 7 0 105",
+                "give_item 7 0 106",
+                "give_item 7 0 107",
+                "give_item 7 0 108",
+                "give_item 7 0 109",
+                "give_item 7 0 110",
+                "give_item 7 0 111",
+                "give_item 7 0 112",
+                "give_item 8 0 113",
+                "give_item 8 0 114",
+                "give_item 8 0 115",
+                "give_item 8 0 116",
+                "give_item 8 0 117",
+                "give_item 8 0 118",
+                "give_item 8 0 119",
+                "give_item 8 0 120",
+                # 43rd item (ingredient 121 AND duplicate 7) MUST be rejected by 42-slot hard cap:
+                "give_item 9 0 121",
+                "give_item 9 0 7",
+                # Consume 1-charge Mana Sprite in slot 16 -> frees slot 16 (invCount=41), then 121 fits:
+                "use_item 12 0 16",
+                "give_item 18 0 121",
+            ),
+        ),
     ]
 
 
@@ -2542,6 +2860,62 @@ def generate_random_sav_continue_case(
         ticks=ticks,
         commands=tuple(cmds),
         sav_save_tick=save_tick,
+    )
+
+
+def generate_random_artifact_case(
+    seed: int,
+    *,
+    arena_name: str | None = None,
+    ticks: int = 100,
+    num_commands: int = 8,
+) -> FuzzCase:
+    """Generate a reproducible randomized active-artifact give_item/use_item + combat case."""
+    rng = random.Random(seed ^ 0x5A17A47F)
+    chosen_arena = arena_name or rng.choice(
+        ("celtic1_artifact_lab", "skirmish_mixed")
+    )
+    arena = ARENAS[chosen_arena]
+    prng_seed = 7200 + (seed * 131) % 60000
+    artifact_pool = (
+        0, 2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 26, 27,
+        28, 37, 42, 51, 52, 58, 60, 71, 72, 82, 84, 97, 105,
+    )
+    cmds: list[str] = [f"reseed 1 {prng_seed}"]
+    num_items = rng.randint(3, 5)
+    given = [rng.choice(artifact_pool) for _ in range(num_items)]
+    for oid in given:
+        cmds.append(f"give_item 2 0 {oid}")
+
+    cur_tick = 5
+    for idx in range(num_commands):
+        cur_tick += rng.randint(4, 11)
+        if cur_tick > ticks - 10:
+            break
+        roll = rng.random()
+        if roll < 0.55:
+            inv_slot = rng.randrange(num_items)
+            cmds.append(f"use_item {cur_tick} 0 {inv_slot}")
+        elif roll < 0.78:
+            actor = rng.choice(arena.ally_slots)
+            x, y, z = rng.choice(arena.walkable_tiles)
+            cmds.append(f"move {cur_tick} {actor} {x} {y} {z}")
+        elif roll < 0.90 and arena.hostile_slots:
+            actor = rng.choice(arena.ally_slots)
+            tgt = rng.choice(arena.hostile_slots)
+            cmds.append(f"attack {cur_tick} {actor} {tgt}")
+        else:
+            tgt = rng.choice(arena.hostile_slots) if arena.hostile_slots else -1
+            spell = rng.choice((71, 72, 73, 58))
+            tx, ty, tz = arena.slot_anchor.get(tgt, arena.wizard_cell)
+            cmds.append(_fmt_cast(cur_tick, spell, 0, tgt, arena.wizard_cell, (tx, ty, tz)))
+
+    return FuzzCase(
+        name=f"art_seed{seed:03d}_{chosen_arena}",
+        arena=chosen_arena,
+        seed=prng_seed,
+        ticks=ticks,
+        commands=tuple(cmds),
     )
 
 
@@ -2799,6 +3173,7 @@ def run_paired_case(
     compare_sounds_3d: bool = False,
     compare_effects: bool = False,
     compare_world_deltas: bool = True,
+    compare_inventory: bool = False,
     timeout_s: int,
     out_dir: Path | None = None,
 ) -> dict:
@@ -2915,6 +3290,7 @@ def run_paired_case(
         compare_sounds_3d=compare_sounds_3d,
         compare_effects=compare_effects,
         compare_world_deltas=compare_world_deltas,
+        compare_inventory=compare_inventory,
     )
     diff["case"] = case.name
     diff["arena"] = case.arena
@@ -2952,7 +3328,16 @@ def main() -> int:
         sp = sub.add_parser(mode)
         sp.add_argument(
             "--suite",
-            choices=("random", "motifs", "both", "ai-duels", "spell-gaps", "sav-continue", "diff-pickup-ally"),
+            choices=(
+                "random",
+                "motifs",
+                "both",
+                "ai-duels",
+                "spell-gaps",
+                "sav-continue",
+                "diff-pickup-ally",
+                "artifact-use",
+            ),
             default="both",
         )
         sp.add_argument(
@@ -2982,6 +3367,8 @@ def main() -> int:
         sp.add_argument("--compare-effects", action="store_true", default=False)
         sp.add_argument("--compare-world-deltas", action="store_true", default=True)
         sp.add_argument("--no-compare-world-deltas", dest="compare_world_deltas", action="store_false")
+        sp.add_argument("--compare-inventory", action="store_true", default=None)
+        sp.add_argument("--no-compare-inventory", dest="compare_inventory", action="store_false")
         if mode == "run":
             sp.add_argument("--minimize", action="store_true")
             sp.add_argument("--max-minimize-steps", type=int, default=16)
@@ -3086,6 +3473,23 @@ def main() -> int:
                         difficulty=args.difficulty if args.difficulty is not None else adiff,
                     )
                 )
+    if args.suite == "artifact-use":
+        filter_terms = [t.strip() for t in args.filter.split(",") if t.strip()]
+        for mc in generate_motif_cases():
+            if mc.name.startswith("motif_art_") and (
+                not filter_terms or any(t in mc.name for t in filter_terms)
+            ):
+                cases.append(mc)
+        if args.count > 0 and not filter_terms:
+            for i in range(args.count):
+                cases.append(
+                    generate_random_artifact_case(
+                        args.start_seed + i,
+                        arena_name=args.arena,
+                        ticks=max(args.ticks, 95),
+                        num_commands=args.commands,
+                    )
+                )
     if args.suite in ("random", "both"):
         for i in range(args.count):
             rc = generate_random_case(
@@ -3163,6 +3567,11 @@ def main() -> int:
                 compare_sounds_3d=args.compare_sounds_3d,
                 compare_effects=args.compare_effects,
                 compare_world_deltas=args.compare_world_deltas,
+                compare_inventory=(
+                    args.compare_inventory
+                    if args.compare_inventory is not None
+                    else (args.suite == "artifact-use")
+                ),
             )
             ok = bool(sd["exactMatch"]) and sd["ticksCompared"] > 0
             print(
@@ -3177,6 +3586,12 @@ def main() -> int:
     rows = []
     minimized = []
     signatures: dict[str, list[str]] = {}
+
+    eff_compare_inventory = (
+        args.compare_inventory
+        if args.compare_inventory is not None
+        else (args.suite == "artifact-use")
+    )
 
     for case in cases:
         diff = run_paired_case(
@@ -3193,6 +3608,7 @@ def main() -> int:
             compare_sounds_3d=args.compare_sounds_3d,
             compare_effects=args.compare_effects,
             compare_world_deltas=args.compare_world_deltas,
+            compare_inventory=eff_compare_inventory,
             timeout_s=args.timeout_s,
             out_dir=args.out / "traces",
         )
@@ -3247,6 +3663,7 @@ def main() -> int:
                     compare_sounds_3d=args.compare_sounds_3d,
                     compare_effects=args.compare_effects,
                     compare_world_deltas=args.compare_world_deltas,
+                    compare_inventory=eff_compare_inventory,
                     timeout_s=args.timeout_s,
                     out_dir=None,
                 )

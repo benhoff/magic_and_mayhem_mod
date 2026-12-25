@@ -112,6 +112,10 @@ struct Profile {
   game::Pe32RecoveryTimersConfig pe32RecoveryTimers = game::canonicalPe32RecoveryTimersConfig();
   game::Pe32SpeechBoxConfig pe32SpeechBox = game::canonicalPe32SpeechBoxConfig();
   game::simulation::Pe32StatusTickConfig pe32StatusTick{};
+  // RBF-16 (Chaos.exe 0x00509b32): retail `cmp 0x54; jae` off-by-one leaves
+  // Champion of Chaos Effigy (84) occupied at 0 charges instead of clearing.
+  // Native fixes the leak by default; oracle parity opts in via this flag.
+  bool strictPe32Effigy84SlotLeak = false;
   std::array<game::Pe32SpeciesRankThresholds, 28> pe32SpeciesRankThresholds{};
   std::vector<game::Pe32WizardStats> wizardPe32ScaledStats;
   std::vector<std::int32_t> wizardDifficultyModifiers;

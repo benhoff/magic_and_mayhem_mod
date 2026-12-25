@@ -519,6 +519,11 @@ bool CampaignMissionSession::activateInventoryArtifact(unsigned actorSlot, unsig
   return ok;
 }
 
+bool CampaignMissionSession::giveInventoryItem(unsigned actorSlot, unsigned objectId,
+                                               bool notifyUi) {
+  return encounter::giveInventoryItem(session_, profile_, actorSlot, objectId, notifyUi);
+}
+
 bool CampaignMissionSession::movePlayerGroup(std::vector<game::Handle> group, game::Point anchor,
                                              Formation formation, bool queued, bool patrol) {
   if (outcome_ != MissionOutcome::inProgress || pausedForDialogue())

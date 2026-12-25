@@ -890,6 +890,7 @@ int runMicroDiff(const fs::path &install,
   // reproduce retail Chaos.exe Pestilence contagion/cure-tick quirks (0x00507d69 /
   // 0x00507e85) and MRDelay [0, 25] clamp (0x004e7ccd) against retail Chaos.exe.
   loaded.profile.pe32StatusTick.strictPe32PestilenceQuirks = true;
+  loaded.profile.strictPe32Effigy84SlotLeak = true;
   if (loaded.profile.pe32StatusTick.mrRecoveryDelay >
       mnm::game::simulation::kPe32MrRecoveryDelayMax) {
     loaded.profile.pe32StatusTick.mrRecoveryDelay =
@@ -941,6 +942,7 @@ int runMicroDiff(const fs::path &install,
   std::ostringstream audioCuesJson;
   std::ostringstream terrainDeltasJson;
   std::ostringstream worldObjectDeltasJson;
+  std::ostringstream playerItemsJson;
   std::ostringstream soundsJson;
   std::ostringstream effectsJson;
   bool firstCmdLog = true;
@@ -951,10 +953,15 @@ int runMicroDiff(const fs::path &install,
   bool firstAudioCue = true;
   bool firstTerrainDelta = true;
   bool firstWorldObjDelta = true;
+  bool firstPlayerItem = true;
   bool firstSoundLog = true;
   bool firstEffectLog = true;
   std::set<std::pair<unsigned, unsigned>> seenEffects;
   std::set<std::int32_t> observedPlayerItems;
+  std::array<std::int32_t, 42> prevInvObj{};
+  std::array<std::uint8_t, 42> prevInvAvail{};
+  std::array<std::uint32_t, 42> prevInvCharges{};
+  prevInvObj.fill(-1);
   std::optional<unsigned> victoryTick;
   std::optional<unsigned> defeatTick;
   unsigned postOutcomeTicks = 0u;
@@ -1225,7 +1232,9 @@ int runMicroDiff(const fs::path &install,
       if (cmd.kind == "iface_evt" || cmd.kind == "save")
         continue;
       const unsigned effectiveTick =
-          (cmd.kind == "reseed" || cmd.kind == "iface") ? cmd.tick : (cmd.tick + commandDelayTicks);
+          (cmd.kind == "reseed" || cmd.kind == "iface" || cmd.kind == "give_item")
+              ? cmd.tick
+              : (cmd.tick + commandDelayTicks);
       if (effectiveTick != t)
         continue;
       bool accepted = false;
@@ -1456,12 +1465,18 @@ int runMicroDiff(const fs::path &install,
             accepted = mission.activateInventoryArtifact(
                 ah->slot, unsigned(std::max(0, cmd.args[1])));
           }
+        } else if (cmd.kind == "give_item" && cmd.args.size() >= 2) {
+          // give_item <tick> <actor_slot> <object_id>
+          if (auto ah = makeHandle(cmd.args[0])) {
+            accepted = mission.giveInventoryItem(
+                ah->slot, unsigned(std::max(0, cmd.args[1])), /*notifyUi=*/true);
+          }
         }
       } catch (const std::exception &ex) {
         accepted = false;
         errMsg = ex.what();
       }
-      if (cmd.kind != "reseed" && cmd.kind != "iface") {
+      if (cmd.kind != "reseed" && cmd.kind != "iface" && cmd.kind != "give_item") {
         // Exact Chaos.exe World::Tick Phase 1 (ProcessNetworkCommands) runs before
         // g_gameTick increments from t-1 to t, so synchronous command PRNG draws
         // and PlaySpellCastSound triggers stamp at tick t-1.
@@ -1705,11 +1720,41 @@ int runMicroDiff(const fs::path &install,
       effectsJson << "    {\"tick\":" << afterC.native.tick
                   << ",\"effectType\":62,\"spellId\":0,\"portalEventId\":" << pid << "}";
     }
-    // Track player inventory items ever observed on Cornelius (slot 0).
+    // Track player inventory items & per-slot deltas on Cornelius (slot 0).
     if (!afterC.world.creatures.empty()) {
-      for (const auto &inv : afterC.world.creatures[0].inventory) {
-        if (inv.available && inv.count > 0u)
-          observedPlayerItems.insert(static_cast<std::int32_t>(inv.kind));
+      const auto &corn = afterC.world.creatures[0];
+      const unsigned invCnt = corn.inventoryCount;
+      for (std::size_t k = 0u; k < corn.inventory.size() && k < 42u; ++k) {
+        const auto &inv = corn.inventory[k];
+        const std::uint8_t avail = inv.available ? 1u : 0u;
+        const std::int32_t oid = avail ? static_cast<std::int32_t>(inv.kind) : -1;
+        const std::uint32_t chg = avail ? inv.count : 0u;
+        if (avail && chg > 0u)
+          observedPlayerItems.insert(oid);
+        if (avail && (oid != prevInvObj[k] || avail != prevInvAvail[k] || chg != prevInvCharges[k])) {
+          if (!firstPlayerItem) playerItemsJson << ",\n";
+          firstPlayerItem = false;
+          playerItemsJson << "    {\"tick\":" << afterC.native.tick
+                          << ",\"source\":\"inventory\""
+                          << ",\"itemId\":" << oid
+                          << ",\"chargesOrPoints\":1"
+                          << ",\"slotOrIndex\":" << k
+                          << ",\"invCount\":" << invCnt
+                          << ",\"charges\":" << chg << "}";
+        } else if (!avail && prevInvAvail[k]) {
+          if (!firstPlayerItem) playerItemsJson << ",\n";
+          firstPlayerItem = false;
+          playerItemsJson << "    {\"tick\":" << afterC.native.tick
+                          << ",\"source\":\"inventory_clear\""
+                          << ",\"itemId\":-1"
+                          << ",\"chargesOrPoints\":0"
+                          << ",\"slotOrIndex\":" << k
+                          << ",\"invCount\":" << invCnt
+                          << ",\"charges\":0}";
+        }
+        prevInvObj[k] = oid;
+        prevInvAvail[k] = avail;
+        prevInvCharges[k] = chg;
       }
     }
     if (!victoryTick && mission.outcome() == enc::MissionOutcome::victory)
@@ -1952,6 +1997,7 @@ int runMicroDiff(const fs::path &install,
   *os << "  \"audioCues\": [\n" << audioCuesJson.str() << "\n  ],\n";
   *os << "  \"terrainDeltas\": [\n" << terrainDeltasJson.str() << "\n  ],\n";
   *os << "  \"worldObjectDeltas\": [\n" << worldObjectDeltasJson.str() << "\n  ],\n";
+  *os << "  \"playerItems\": [\n" << playerItemsJson.str() << "\n  ],\n";
   *os << "  \"dialogues\": [\n";
   for (std::size_t i = 0; i < mission.dialogueHistory().size(); ++i) {
     const auto &d = mission.dialogueHistory()[i];
@@ -2535,6 +2581,11 @@ int runSavReplay(const fs::path &install,
           if (auto ah = makeHandle(cmd.args[0])) {
             accepted = mission.activateInventoryArtifact(
                 ah->slot, unsigned(std::max(0, cmd.args[1])));
+          }
+        } else if (cmd.kind == "give_item" && cmd.args.size() >= 2) {
+          if (auto ah = makeHandle(cmd.args[0])) {
+            accepted = mission.giveInventoryItem(
+                ah->slot, unsigned(std::max(0, cmd.args[1])), /*notifyUi=*/true);
           }
         } else if (cmd.kind == "move_area" && !cmd.textArg.empty()) {
           const auto boxes = loaded.areas.findAreas(cmd.textArg);

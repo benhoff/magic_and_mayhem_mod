@@ -35,6 +35,8 @@ def check_command_syntax(lines: tuple[str, ...]) -> None:
             assert len(toks) == 4
         elif op == "use_item":
             assert len(toks) == 4
+        elif op == "give_item":
+            assert len(toks) == 4
         elif op == "save":
             assert len(toks) == 4
         elif op == "cast":
@@ -67,6 +69,17 @@ def main() -> int:
     assert len(gap_motifs) == 8, f"expected 8 spell/projectile gap motifs, got {len(gap_motifs)}"
     dpa_motifs = [m for m in motifs if m.name.startswith("motif_dpa_")]
     assert len(dpa_motifs) == 13, f"expected 13 diff-pickup-ally motifs, got {len(dpa_motifs)}"
+    art_motifs = [m for m in motifs if m.name.startswith("motif_art_")]
+    assert len(art_motifs) == 10, f"expected 10 artifact-use motifs, got {len(art_motifs)}"
+    assert "celtic1_artifact_lab" in mod.ARENAS, "missing celtic1_artifact_lab arena"
+    for seed in range(1, 16):
+        a1 = mod.generate_random_artifact_case(seed, ticks=95)
+        a2 = mod.generate_random_artifact_case(seed, ticks=95)
+        assert a1 == a2, f"artifact generator not deterministic for seed {seed}"
+        assert a1.arena in mod.ARENAS
+        check_command_syntax(a1.commands)
+        assert any(c.startswith("give_item ") for c in a1.commands)
+        assert any(c.startswith("use_item ") for c in a1.commands)
     dpa_diffs = {m.difficulty for m in dpa_motifs}
     assert dpa_diffs == {0, 1, 2, 3}, f"expected difficulties {{0,1,2,3}} in dpa motifs, got {dpa_diffs}"
     seen_arenas = {m.arena for m in motifs}
@@ -213,6 +226,38 @@ def main() -> int:
         "cast 14 43 0 3 10 71 4 11 64 4",
     ), f"unexpected minimized commands: {min_case.commands}"
     assert evals <= 10
+
+    # 4. Verify compare_inventory in verify-pe32-micro-diff.py flags slot/charge mismatches.
+    verify_spec = importlib.util.spec_from_file_location(
+        "verify_pe32_micro_diff", REPO / "tools" / "verify-pe32-micro-diff.py"
+    )
+    assert verify_spec and verify_spec.loader
+    verify_mod = importlib.util.module_from_spec(verify_spec)
+    sys.modules[verify_spec.name] = verify_mod
+    verify_spec.loader.exec_module(verify_mod)
+    base_snap = [{"tick": 1, "creatures": []}, {"tick": 2, "creatures": []}]
+    w_inv = {
+        "simSnapshots": base_snap,
+        "prngDraws": [],
+        "commandsInjected": [{"index": 0, "tick": 2, "kind": "give_item", "accepted": True}],
+        "playerItems": [{"tick": 2, "source": "inventory", "slotOrIndex": 0, "itemId": 7, "charges": 3}],
+    }
+    n_inv_ok = {
+        "simSnapshots": base_snap,
+        "prngDraws": [],
+        "commandsInjected": [{"index": 0, "tick": 2, "kind": "give_item", "accepted": True}],
+        "playerItems": [{"tick": 2, "source": "inventory", "slotOrIndex": 0, "itemId": 7, "charges": 3}],
+    }
+    n_inv_bad = {
+        "simSnapshots": base_snap,
+        "prngDraws": [],
+        "commandsInjected": [{"index": 0, "tick": 2, "kind": "give_item", "accepted": True}],
+        "playerItems": [{"tick": 2, "source": "inventory", "slotOrIndex": 0, "itemId": 7, "charges": 2}],
+    }
+    d_ok = verify_mod.diff_micro_traces(w_inv, n_inv_ok, compare_inventory=True)
+    assert d_ok["exactMatch"], f"expected identical inventory match, got {d_ok['firstDivergence']}"
+    d_bad = verify_mod.diff_micro_traces(w_inv, n_inv_bad, compare_inventory=True)
+    assert not d_bad["exactMatch"] and d_bad["firstInventoryDivergence"] is not None
 
     print("test-fuzz-pe32-micro-diff: all checks passed")
     return 0

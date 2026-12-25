@@ -445,8 +445,27 @@ bool Combat::addToInventory(m::AutonomousCreature &a, unsigned kind,
     if (slot.available && slot.count > 0u && slot.kind == kind)
       duplicateKind = true;
   }
+  // Exact Chaos.exe 0x00509e24 (Creature::CountUniqueItemsAndSpells 0x00509dd0):
+  // adds wizard's known spells count (Creature+0x56c, capped at 30, excluding
+  // sentinel spell IDs {0, 24, 25, 26}) to unique inventory item count.
+  std::uint32_t baseSpellCount = 0u;
+  if (c.native.wizards) {
+    for (const auto &ctrl : c.native.wizards->controllers) {
+      if (ctrl.actor == a.ai.slot) {
+        for (unsigned sp = 1u; sp < ctrl.learned.size(); ++sp) {
+          if (sp == 24u || sp == 25u || sp == 26u)
+            continue;
+          if (ctrl.learned[sp])
+            ++baseSpellCount;
+        }
+        if (baseSpellCount > 30u)
+          baseSpellCount = 30u;
+        break;
+      }
+    }
+  }
   const std::uint32_t uniqueCount =
-      game::pe32WizardCountUniqueActiveSpellsPlusBase(invSlots, 0u);
+      game::pe32WizardCountUniqueActiveSpellsPlusBase(invSlots, baseSpellCount);
   const bool capBlocked =
       (uniqueCount >= game::kPe32WizardMaxUniqueSpellCount) &&
       (kind < 97u) && !duplicateKind;

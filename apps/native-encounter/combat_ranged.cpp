@@ -57,6 +57,8 @@ bool pe32WithinFineRange(const cs::Continuation &c, const Profile &p,
   return pe32FineDistance3D(c, p, a, b) < int(rangeFine);
 }
 
+} // namespace
+
 bool pe32HasClearDirectRayShot(const cs::Continuation &c, const Profile &p,
                                const m::AutonomousCreature &a,
                                const m::AutonomousCreature &b,
@@ -163,8 +165,6 @@ bool pe32HasClearDirectRayShot(const cs::Continuation &c, const Profile &p,
   }
   return false;
 }
-
-} // namespace
 
 unsigned Combat::effectiveRangedSpell(const m::AutonomousCreature &a) const {
   const auto &nt = p->native.types.at(a.ai.type);

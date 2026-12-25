@@ -6,6 +6,7 @@
 #include "../../reconstruction/animation/controller.hpp"
 #include "../../reconstruction/rendering/creature_footprint.hpp"
 #include "../../reconstruction/rendering/effect_motion_initializer.hpp"
+#include "../command-session/native_facing.hpp"
 #include "../command-session/native_owner_sources.hpp"
 #include "../command-session/native_regional.hpp"
 #include "../command-session/native_regional_graph.hpp"
@@ -138,6 +139,71 @@ bool dispatchCreatureEffectCallback(
   }
 }
 
+std::optional<cs::model::Cell> resolvePe32NearestStand(
+    cs::Continuation &c, const Profile &profile, unsigned actorSlot,
+    cs::model::Cell anchor, bool allowOccupiedFallback) {
+  if (actorSlot >= c.world.creatures.size())
+    return std::nullopt;
+  const auto &a = c.world.creatures.at(actorSlot);
+  const auto d = c.world.dimensions;
+  if (d.x <= 0 || d.y <= 0 || d.z <= 0)
+    return std::nullopt;
+  cs::NativeCreatureGeometry geometry(c, profile.native);
+  const std::uint32_t seedCell = std::uint32_t(
+      (std::clamp(anchor.z, 0, std::max(0, d.z - 1)) * d.y +
+       std::clamp(anchor.y, 0, std::max(0, d.y - 1))) *
+          d.x +
+      std::clamp(anchor.x, 0, std::max(0, d.x - 1)));
+  // Exact Chaos.exe 0x004f52c3: seeds local R250 (0x006e8968) with cellIndex.
+  auto localRng = m::seedRandom(seedCell);
+  game::Pe32NearestPlacementInput pin{};
+  pin.anchor = {anchor.x, anchor.y, anchor.z};
+  pin.speciesId = int(a.ai.type);
+  pin.canFly = a.ai.flying != 0u || a.flag104 != 0u;
+  pin.movementKind = int(a.movementKind);
+  pin.waterLevel = int(profile.waterLevel);
+  pin.mapWidthTiles = d.x;
+  pin.mapHeightTiles = d.y;
+  pin.mapDepthTiles = d.z;
+  pin.wrapToroidal = profile.navigationSeal.empty();
+  auto mh = geometry.movement();
+  const auto params = r::creature_movement_parameters(geometry.actor(actorSlot));
+  const auto placed = game::pe32FindNearestValidPlacement(
+      pin,
+      [&]() { return m::nextRandom(localRng); },
+      [&](game::Pe32IntVec3 q) {
+        return mh.check(r::MovementCheck::check_46b0, {q.x, q.y, q.z}, params);
+      },
+      [&](game::Pe32IntVec3 q) {
+        return mh.check(r::MovementCheck::check_41a0, {q.x, q.y, q.z}, params);
+      },
+      [&](game::Pe32IntVec3 q) { return geometry.ground(a, {q.x, q.y, q.z}); },
+      [&](game::Pe32IntVec3 q) { return geometry.cell(a, {q.x, q.y, q.z}); },
+      [&](game::Pe32IntVec3 pa, game::Pe32IntVec3 pb) {
+        return geometry.line(a, {pa.x, pa.y, pa.z}, {pb.x, pb.y, pb.z});
+      });
+  if (placed.found && (allowOccupiedFallback || !placed.usedOccupiedFallback))
+    return m::Cell{placed.cell.x, placed.cell.y, placed.cell.z};
+  return std::nullopt;
+}
+
+void scheduleDelayedTeleport(cs::Continuation &c, unsigned actorSlot,
+                             cs::model::Cell destination,
+                             unsigned delayTicks, bool airborneDrop) {
+  if (!c.native.wizards || actorSlot >= c.world.creatures.size())
+    return;
+  auto &list = c.native.wizards->pendingTeleports;
+  for (auto &pt : list) {
+    if (pt.actor == actorSlot) {
+      pt.remainingTicks = delayTicks;
+      pt.destination = destination;
+      pt.airborneDrop = airborneDrop;
+      return;
+    }
+  }
+  list.push_back({actorSlot, delayTicks, destination, airborneDrop});
+}
+
 bool performTeleport(cs::Continuation &c, const Profile &profile,
                      m::OwnedCreatureCommands &commands, unsigned actor,
                      m::Cell destination, bool airborneDrop) {
@@ -151,8 +217,13 @@ bool performTeleport(cs::Continuation &c, const Profile &profile,
   unsigned savedFlag104 = a.flag104;
   if (airborneDrop)
     a.flag104 = 1u;
-  auto stand = findLegalStandNear(geometry, a, destination, c.world.dimensions, 6,
-                                  profile.navigationSeal.empty());
+  std::optional<m::Cell> stand;
+  if (c.native.wizards && c.native.wizards->economy.originalRules)
+    stand = resolvePe32NearestStand(c, profile, actor, destination, false);
+  if (!stand) {
+    stand = findLegalStandNear(geometry, a, destination, c.world.dimensions, 6,
+                               profile.navigationSeal.empty());
+  }
   bool relocated = false;
   if (stand) {
     relocated = true;
@@ -898,8 +969,14 @@ bool performArtifactSummon(cs::Continuation &c, const Profile &profile,
   at->height = unsigned(sp.nativeType.height);
   at->movementKind = unsigned(sp.nativeType.movementKind);
   cs::NativeCreatureGeometry geometry(c, profile.native);
-  const auto point = findLegalStandNear(geometry, *at, aim, c.world.dimensions, 6,
-                                        profile.navigationSeal.empty());
+  std::optional<m::Cell> point;
+  if (s.economy.originalRules) {
+    point = resolvePe32NearestStand(c, profile, slot, aim, false);
+  }
+  if (!point) {
+    point = findLegalStandNear(geometry, *at, aim, c.world.dimensions, 6,
+                               profile.navigationSeal.empty());
+  }
   *at = savedDormant;
   if (!point)
     return false;
@@ -932,6 +1009,27 @@ bool performArtifactSummon(cs::Continuation &c, const Profile &profile,
   c.execution.at(slot).roamHome = *point;
   geometry.snap(*at, *point);
   geometry.reserve(*at, *point, true);
+  if (s.economy.originalRules && slot < c.actions.motion.size()) {
+    // Exact Chaos.exe 0x00506ac9..0x00506af2 (Creature::Init):
+    // Face newly summoned creature toward its owner's wizard (default 3 SE).
+    unsigned initDir = 3u;
+    const auto dims = c.world.dimensions;
+    for (const auto &w : c.world.creatures) {
+      if (w.ai.active && w.ai.health && w.ai.owner == owner &&
+          m::isWizardKind(w.ai.kind)) {
+        const int dx = game::pe32TorusSignedDelta(w.ai.position.x, point->x, dims.x);
+        const int dy = game::pe32TorusSignedDelta(w.ai.position.y, point->y, dims.y);
+        if (const auto f = cs::nativeFacingFromDelta(
+                dx, dy, profile.native.cameraTurn, false)) {
+          initDir = f->direction;
+        }
+        break;
+      }
+    }
+    c.actions.motion[slot].direction = initDir;
+    c.execution.at(slot).animationFacing =
+        (initDir - 2u * profile.native.cameraTurn) & 7u;
+  }
   commands.reset(*at);
   increment(s.summons);
   return true;

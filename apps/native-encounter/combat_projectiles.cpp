@@ -171,9 +171,9 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
   input[7] = targetSlot;
   input[8] = 73; // Type-3 projectile collision kind in transitionEffectCreatureCatalog.
   input[9] = speed;
-  initializeCreatureProjectile(c, *p, spell, rangeTiles, input,
-                               slotPtr->placement,
-                               slotPtr->movement.movement);
+  const bool launched = initializeCreatureProjectile(
+      c, *p, spell, rangeTiles, input, slotPtr->placement,
+      slotPtr->movement.movement);
   slotPtr->placement.parameters[58] = c.native.tick;
   slotPtr->placement.parameters[kPe32ProjectileSteppedTickParam] = 0u;
   if (originalRules && c.native.wizards) {
@@ -213,6 +213,13 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
   recordSimulationCue(
       c, {0u, c.native.tick, SimulationCueKind::cast, spell, a.ai.slot, 0u,
           m::Cell{int(sx >> 5), int(sy >> 5), int(sz >> 4)}});
+  // Exact Chaos.exe 0x0057bf90..0x0057bf97 (ET 4/5 ballistic launch):
+  // if 0x004e1db0 finds no unobstructed arc, cast sound already played but
+  // Effect::SetType is skipped rather than spawning an obstructed projectile.
+  if (originalRules && !launched) {
+    slotPtr->active = false;
+    return;
+  }
   count(5);
 }
 

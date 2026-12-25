@@ -562,4 +562,35 @@ bool activateInventoryArtifact(cs::LiveSession &session, const Profile &p,
       });
   return activated;
 }
+bool giveInventoryItem(cs::Continuation &c, const Profile &p,
+                       unsigned actorSlot, unsigned objectId, bool notifyUi) {
+  if (actorSlot >= c.world.creatures.size() || !c.world.creatures[actorSlot].ai.active)
+    return false;
+  auto owned = std::make_shared<const Profile>(p);
+  Combat combat(c, std::move(owned));
+  const game::ArtifactRuleSpec *artSpec =
+      objectId <= 122u ? p.artifactCatalog.find(objectId) : nullptr;
+  const unsigned effCharges =
+      artSpec ? std::max(1u, artSpec->initialCharges) : 1u;
+  unsigned effMag = 1u;
+  if (artSpec) {
+    if (artSpec->dispatchKind == game::Pe32ObjectDispatchKind::food)
+      effMag = artSpec->healthRestore > 0 ? unsigned(artSpec->healthRestore) : 40u;
+    else if (artSpec->dispatchKind == game::Pe32ObjectDispatchKind::manaSprite)
+      effMag = artSpec->manaRestore > 0 ? unsigned(artSpec->manaRestore) : 30u;
+    else
+      effMag = artSpec->data1 > 0 ? unsigned(artSpec->data1) : 1u;
+  }
+  return combat.addToInventory(c.world.creatures[actorSlot], objectId, effMag,
+                               effCharges, notifyUi);
+}
+bool giveInventoryItem(cs::LiveSession &session, const Profile &p,
+                       unsigned actorSlot, unsigned objectId, bool notifyUi) {
+  bool added = false;
+  session.mutateWithCommands(
+      [&](cs::Continuation &c, cs::model::OwnedCreatureCommands &) {
+        added = giveInventoryItem(c, p, actorSlot, objectId, notifyUi);
+      });
+  return added;
+}
 } // namespace mnm::encounter

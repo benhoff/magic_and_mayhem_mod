@@ -85,6 +85,12 @@ bool activateInventoryArtifact(cs::Continuation &, const Profile &,
                                unsigned actorSlot, unsigned invIndex);
 bool activateInventoryArtifact(cs::LiveSession &, const Profile &,
                                unsigned actorSlot, unsigned invIndex);
+bool giveInventoryItem(cs::Continuation &, const Profile &,
+                       unsigned actorSlot, unsigned objectId,
+                       bool notifyUi = true);
+bool giveInventoryItem(cs::LiveSession &, const Profile &,
+                       unsigned actorSlot, unsigned objectId,
+                       bool notifyUi = true);
 void addObservationPoint(cs::Continuation &, const cs::NativeObservationPoint &point);
 bool cellObservedByOwner(const cs::Continuation &, const Profile &, int owner,
                          cs::model::Cell cell);

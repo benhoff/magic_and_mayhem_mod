@@ -604,6 +604,77 @@ void advanceExtendedWizardEffects(
   // 1. Secondary status timer expirations, Lucifer's Farewell DOT pacing, & alignment drift.
   advanceSecondaryStatusesAndAlignment(c, profile, commands, fx);
 
+  // 1a. Exact Chaos.exe 0x0051e850 / 0x0051e890(9) delayed fade-teleports
+  // (Drum of Convocation 13 & Shifting Sands 9) and Holy Water 18 ET 0x2c->0x2d
+  // BlastWave mode=2 Bury/Banish nodes (0x0048d198..0x0048d412).
+  if (c.native.wizards) {
+    auto &ws = *c.native.wizards;
+    if (!ws.pendingTeleports.empty()) {
+      std::vector<cs::NativeWizardState::Pe32PendingTeleport> remaining;
+      remaining.reserve(ws.pendingTeleports.size());
+      for (auto pt : ws.pendingTeleports) {
+        if (pt.remainingTicks > 1u) {
+          --pt.remainingTicks;
+          remaining.push_back(pt);
+        } else {
+          if (pt.actor < c.world.creatures.size() && living(c.world.creatures.at(pt.actor))) {
+            (void)performTeleport(c, profile, commands, pt.actor, pt.destination,
+                                  pt.airborneDrop);
+          }
+        }
+      }
+      ws.pendingTeleports = std::move(remaining);
+    }
+    if (!ws.holyWaterNodes.empty()) {
+      std::vector<cs::NativeWizardState::Pe32HolyWaterNode> keep;
+      keep.reserve(ws.holyWaterNodes.size());
+      const unsigned nowTick = c.native.tick;
+      const auto &buryMeta = spellMetaFor(ws, 38u);
+      for (const auto &node : ws.holyWaterNodes) {
+        if (node.fireTick > nowTick) {
+          keep.push_back(node);
+          continue;
+        }
+        // Exact Chaos.exe 0x0048d313..0x0048d412: match living non-wizard creature
+        // with IsUndead (+0xf8) || summoned (+0x98) whose mid-height cell
+        // (x, y, z + (height >> 1)) equals node.cell.
+        for (auto &a : c.world.creatures) {
+          if (!living(a) || m::isWizardKind(a.ai.kind) || a.ai.type == 27u)
+            continue;
+          const bool summoned = a.ai.slot < c.maintenance.size() &&
+                                c.maintenance.at(a.ai.slot).random98 != 0u;
+          if (a.ai.physical == 0 && !summoned)
+            continue;
+          if (a.ai.position.x != node.cell.x || a.ai.position.y != node.cell.y ||
+              a.ai.position.z + int(a.height >> 1) != node.cell.z) {
+            continue;
+          }
+          bool buried = true;
+          if (buryMeta.checkMR) {
+            const int mr = targetMagicResist(c, profile, a);
+            const unsigned roll = (m::nextRandom(c.native.random) & 0x7fffffffu) % 100u;
+            const int denom = node.power + mr;
+            const unsigned pct = (node.power > 0 && denom > 0)
+                                     ? unsigned((node.power * 100) / denom)
+                                     : 0u;
+            buried = (roll < pct);
+          }
+          if (buried) {
+            auto &maint = c.maintenance.at(a.ai.slot);
+            maint.marker750 = 0u;
+            maint.lifespan = int(a.height + 3u) * 10;
+            a.block723 = 1u;
+            recordSimulationCue(c, {0u, nowTick, SimulationCueKind::effectCue,
+                                    731u, a.ai.slot, 38u, node.cell});
+            increment(ws.impacts);
+          }
+          break;
+        }
+      }
+      ws.holyWaterNodes = std::move(keep);
+    }
+  }
+
   // 1b. Exact Chaos.exe ET 17 (0x11) Place-of-Power glow slot lifecycle:
   // when an early-occupied PoP loses its occupant, its freed low EffectManager
   // slot becomes available ahead of later spell clusters.

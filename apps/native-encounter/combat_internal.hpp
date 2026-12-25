@@ -86,6 +86,10 @@ void checkBackend(const cs::Continuation &c, bool enabled);
 int pe32FineDistance3D(const cs::Continuation &c, const Profile &p,
                        const m::AutonomousCreature &a,
                        const m::AutonomousCreature &b);
+bool pe32HasClearDirectRayShot(const cs::Continuation &c, const Profile &p,
+                               const m::AutonomousCreature &a,
+                               const m::AutonomousCreature &b,
+                               unsigned rangeFine);
 
 struct RegisteredCorpse {
   m::Cell position;

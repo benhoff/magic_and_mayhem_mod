@@ -244,6 +244,25 @@ bool performArtifactSummon(cs::Continuation &c, const Profile &profile,
 bool spawnTangleSeedTrap(cs::Continuation &c, const Profile &profile,
                          unsigned actor, unsigned durationTicks);
 
+// Spawn a real SPELL_71 Fireball ET 2 projectile from Talisman of Spite (22, 0x00467610).
+bool spawnTalismanFireballProjectile(cs::Continuation &c, const Profile &profile,
+                                     unsigned casterSlot, unsigned targetSlot);
+
+// Spawn a Holy Water (18, 0x00468e48 -> 0x0048d417) expanding Banish/Bury BlastWave (mode=2).
+bool spawnHolyWaterBlastWave(cs::Continuation &c, const Profile &profile,
+                             unsigned casterSlot);
+
+// Schedule a Creature::BeginTeleportFade (0x0051e850, 9-tick color effect 9) teleport.
+void scheduleDelayedTeleport(cs::Continuation &c, unsigned actorSlot,
+                             cs::model::Cell destination,
+                             unsigned delayTicks = 9u,
+                             bool airborneDrop = false);
+
+// Exact Chaos.exe 0x004f5230 (Map::FindLegalStandNear, cell-seeded local R250).
+std::optional<cs::model::Cell> resolvePe32NearestStand(
+    cs::Continuation &c, const Profile &profile, unsigned actorSlot,
+    cs::model::Cell anchor, bool allowOccupiedFallback = false);
+
 // Create an extended spell effect record in slot from cast::admitCast secondary.
 void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
                                cs::model::OwnedCreatureCommands &commands,

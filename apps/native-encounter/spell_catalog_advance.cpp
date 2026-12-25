@@ -254,6 +254,33 @@ void tickAreaProjectileEffect(cs::Continuation &c, const Profile &profile,
       notifySpellAttackRetaliation(c, hitActorRef, ex.source);
     }
     if (out.destroyEffect || ex.remainingTicks <= 1u) {
+      // Exact Chaos.exe 0x00499186 / 0x004992ce -> 0x004f5230 -> 0x004694e0 -> 0x00468ad0(10):
+      // Thrown Thor's Hammer resolves nearest unoccupied stand via 0x004f5230 before dropping
+      // back onto the ground as WorldObject 10 on impact.
+      if (out.spawnDroppedArtifact) {
+        const m::Cell dropOrigin =
+            (hitValid && hitId < c.world.creatures.size())
+                ? c.world.creatures.at(hitId).ai.position
+                : curCell;
+        m::Cell dropCell = dropOrigin;
+        if (s.economy.originalRules) {
+          // Pass ex.source (not hitId) so 0x004f5230 sees hitId's cell as occupied
+          // and steps off onto the nearest free adjacent cell (e.g. [13,63,4] -> [13,64,4]).
+          if (auto stand = resolvePe32NearestStand(c, profile, ex.source, dropOrigin, false))
+            dropCell = *stand;
+        }
+        if (auto resolved = findArtifactDropCell(c, profile, dropCell))
+          dropCell = *resolved;
+        cs::NativeWorldObject dropped{};
+        dropped.active = true;
+        dropped.category = cs::NativeWorldObjectKind::manaArtifact;
+        dropped.objectType = ex.strength > 0 ? unsigned(ex.strength) : 10u;
+        dropped.position = dropCell;
+        dropped.magnitude = ex.damage > 0 ? unsigned(ex.damage) : 29u;
+        dropped.spellGrant = 1u;
+        (void)spawnWorldObjectOrTriggerPedestal(c, profile, std::move(dropped),
+                                                /*checkPedestalFlag=*/false, 1u);
+      }
       e.active = false;
       e.extended.reset();
     } else {

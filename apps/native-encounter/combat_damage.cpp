@@ -1059,8 +1059,9 @@ void Combat::hit(m::AutonomousCreature &a) {
   }
   auto &e = c.execution.at(a.ai.slot);
   const bool usePe32Rules = c.native.wizards && c.native.wizards->economy.originalRules;
-  // Attacking breaks cast Invisibility (spell 85), preserving Wraith innate stealth.
-  if (a.specialVision > 0 && a.ai.type != 13)
+  // Chaos.exe 0x0050c000..0x0050c700 never clears +0x8c (invisibility) on melee hit;
+  // preserve that exact behavior under PE32 rules while keeping non-PE32 fallback.
+  if (!usePe32Rules && a.specialVision > 0 && a.ai.type != 13)
     a.specialVision = 0;
   const auto &targetNt = p->native.types.at(b.ai.type);
   const int effectiveOwner = effectiveAttackerOwner(a);

@@ -1,4 +1,5 @@
 #include "spell_catalog_internal.hpp"
+#include "../../game/simulation/pe32_blast_wave.hpp"
 #include "../../game/simulation/pe32_spatial_types.hpp"
 #include "../../reconstruction/animation/controller.hpp"
 #include "../command-session/native_owner_sources.hpp"
@@ -86,9 +87,19 @@ bool spawnTangleSeedTrap(cs::Continuation &c, const Profile &profile,
   ex.strength = std::max(1, meta35.strength > 0 ? meta35.strength : desc35.defaultStrength);
   ex.hopsRemaining = unsigned(std::max(0, chainLen));
   ex.appliedCount = 0u;
-  ex.remainingTicks = durationTicks > 0u ? durationTicks : 100u;
-  ex.pulseInterval = s.economy.originalRules ? 1u : 5u;
-  ex.pulseCounter = 0u;
+  const unsigned fuseTicks = durationTicks > 0u ? durationTicks : 100u;
+  if (s.economy.originalRules) {
+    // Exact Chaos.exe 0x00467f0a / 0x00498f30 (EffectType 0x38 Tangle Seed):
+    // Data1 (100) is the germination fuse countdown (+0x1d2) before sprouting
+    // SPELL_35 Tangle Vine (zero vine growth / zero PRNG draws during fuse).
+    ex.pulseInterval = 1u;
+    ex.pulseCounter = fuseTicks;
+    ex.remainingTicks = fuseTicks + 40u;
+  } else {
+    ex.remainingTicks = fuseTicks;
+    ex.pulseInterval = 5u;
+    ex.pulseCounter = 0u;
+  }
   ex.trailCells = {behind};
   freeIt->extended = std::move(ex);
 
@@ -122,6 +133,157 @@ bool spawnTangleSeedTrap(cs::Continuation &c, const Profile &profile,
     burst.remainingTicks = 8u;
     burst.pulseInterval = 1u;
     fxIt->extended = std::move(burst);
+  }
+  return true;
+}
+
+bool spawnTalismanFireballProjectile(cs::Continuation &c, const Profile &profile,
+                                     unsigned casterSlot, unsigned targetSlot) {
+  if (!c.native.wizards || casterSlot >= c.world.creatures.size() ||
+      targetSlot >= c.world.creatures.size()) {
+    return false;
+  }
+  const auto &caster = c.world.creatures.at(casterSlot);
+  const auto &target = c.world.creatures.at(targetSlot);
+  if (!living(caster) || !living(target))
+    return false;
+  auto &s = *c.native.wizards;
+  const std::size_t cap = std::max<std::size_t>(s.effectCapacity, s.effects.size());
+  std::size_t chosen = s.effects.size();
+  for (std::size_t i = 0u; i < s.effects.size(); ++i) {
+    if (!s.effects[i].active) {
+      chosen = i;
+      break;
+    }
+  }
+  if (chosen == s.effects.size() && s.effects.size() < cap)
+    s.effects.emplace_back();
+  if (chosen >= s.effects.size())
+    return false;
+
+  const auto dims = c.world.dimensions;
+  auto wrapFine = [](int v, int span) -> unsigned {
+    if (span <= 0)
+      return 0u;
+    int r = v % span;
+    return static_cast<unsigned>(r < 0 ? r + span : r);
+  };
+  const int spanX = std::max(1, dims.x * 32);
+  const int spanY = std::max(1, dims.y * 32);
+  const int maxZ = std::max(1, dims.z * 16 - 1);
+  std::array<std::uint32_t, 63> input{};
+  input[0] = wrapFine(caster.finePosition.x + caster.aimXY, spanX);
+  input[1] = wrapFine(caster.finePosition.y + caster.aimXY, spanY);
+  input[2] = static_cast<std::uint32_t>(std::clamp(caster.finePosition.z + caster.aimZ, 0, maxZ));
+  input[3] = wrapFine(target.finePosition.x + target.aimXY, spanX);
+  input[4] = wrapFine(target.finePosition.y + target.aimXY, spanY);
+  input[5] = static_cast<std::uint32_t>(std::clamp(target.finePosition.z + target.aimZ, 0, maxZ));
+  input[6] = casterSlot;
+  input[7] = targetSlot;
+
+  const auto &sp = s.spells.size() > 71u ? s.spells.at(71u) : cs::NativeWizardSpell{};
+  const auto &meta = spellMetaFor(s, 71u);
+  const auto &desc = pe32SpellDescriptor(71u);
+
+  auto &e = s.effects[chosen];
+  const unsigned prevGen = e.generation;
+  e = {};
+  e.generation = prevGen + 1u;
+  if (e.generation == 0u)
+    e.generation = 1u;
+  e.active = true;
+  e.spell = 71u; // Exact Chaos.exe 0x0046775a: SPELL_71 Fireball
+  e.movement.candidate = reconstruction::NoCreature;
+
+  cs::NativeExtendedEffect ex;
+  ex.kind = cs::NativeExtendedEffectKind::areaProjectile;
+  ex.source = casterSlot;
+  ex.target = targetSlot;
+  ex.owner = unsigned(std::max(0, caster.ai.owner));
+  ex.origin = caster.ai.position;
+  ex.aim = target.ai.position;
+  ex.radius = std::max(1u, meta.radius > 0 ? meta.radius : desc.defaultRadius);
+  ex.damage = meta.damage > 0 ? meta.damage : (sp.magnitude > 0 ? sp.magnitude : 20);
+  ex.strength = meta.strength > 0 ? meta.strength : ex.damage;
+  ex.remainingTicks = unsigned(std::max(12, sp.duration > 0 ? sp.duration : 60));
+  ex.pulseInterval = 1u;
+  input[8] = 73u;
+  input[9] = unsigned(std::clamp(sp.speed > 0 ? sp.speed : 24, 4, 64));
+  initializeType3Projectile(c, input, e.placement, e.movement.movement);
+  if (s.economy.originalRules) {
+    e.placement.type = 2u; // Exact ET 2 Fireball
+    if (sp.range > 0)
+      e.placement.parameters[20] = unsigned(sp.range) * 32u;
+  }
+  e.extended = std::move(ex);
+  (void)profile;
+  return true;
+}
+
+bool spawnHolyWaterBlastWave(cs::Continuation &c, const Profile &profile,
+                             unsigned casterSlot) {
+  if (!c.native.wizards || casterSlot >= c.world.creatures.size())
+    return false;
+  const auto &caster = c.world.creatures.at(casterSlot);
+  if (!living(caster))
+    return false;
+  auto &s = *c.native.wizards;
+  const auto dims = c.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+    return false;
+  // Exact Chaos.exe 0x00468ea4..0x00468ef8 -> 0x0048d461 -> 0x0049f5c0:
+  // Effect 0x0b at (cx, cy, cz+1) launches SPELL_38 Bury BlastWave(mode=2, delay=1,
+  // power=SPELL[38].Damage (35), falloff=SPELL[38].Duration (3)) -> plays 0x3f5 (1013)
+  // and schedules ET 0x2c -> 0x2d Bury/Banish nodes at (approxDist/2 + 1) + 17 ticks.
+  const m::Cell center{caster.ai.position.x, caster.ai.position.y,
+                       std::clamp(caster.ai.position.z + 1, 0, std::max(0, dims.z - 1))};
+  const int power = (38u < s.spellMeta.size() && s.spellMeta[38].damage > 0)
+                        ? s.spellMeta[38].damage
+                        : 35;
+  const int falloff = (38u < s.spells.size() && s.spells[38].duration > 0)
+                          ? s.spells[38].duration
+                          : 3;
+  const auto wave = propagateNativeBlastWave(c, profile, center, power, falloff, true);
+  // Reserve ET 0x2c/0x2d dynamic EffectManager slots in the 1875-slot PE32 pool
+  // so subsequent EffectManager::Alloc calls (e.g. Thor's Hammer 10) honor pool saturation.
+  registerPe32BlastPoolLease(c, profile, s, wave, 17u);
+  recordSimulationCue(c, {0u, c.native.tick, SimulationCueKind::effectCue,
+                          1013u, casterSlot, 38u, center});
+  const bool wrap = profile.navigationSeal.empty();
+  const int baseTick = int(c.native.tick);
+  for (int dz = -9; dz <= 9; ++dz) {
+    const int wz = center.z + dz;
+    if (wz < 0 || wz >= dims.z)
+      continue;
+    for (int dy = -9; dy <= 9; ++dy) {
+      int wy = center.y + dy;
+      if (wrap) {
+        wy = wrapCoord(wy, dims.y);
+      } else if (wy < 0 || wy >= dims.y) {
+        continue;
+      }
+      for (int dx = -9; dx <= 9; ++dx) {
+        int wx = center.x + dx;
+        if (wrap) {
+          wx = wrapCoord(wx, dims.x);
+        } else if (wx < 0 || wx >= dims.x) {
+          continue;
+        }
+        const int p = wave.power[game::Pe32BlastWaveGrid::index(dx + 9, dy + 9, dz + 9)];
+        if (p <= 0)
+          continue;
+        // Exact 0x004a0411..0x004a0458: approxDist3D(|dx|, |dy|, |dz|/2) / 2 + 1
+        // plus 17-tick ET 0x2d animation before 0x0048d198 executes.
+        const int adx = std::abs(dx);
+        const int ady = std::abs(dy);
+        const int adz = std::abs(dz) >> 1;
+        const int dist = int(std::hypot(std::hypot(double(adx), double(ady)), double(adz)));
+        // Phase-1 c.native.tick is (execTick - 1), so execTick = baseTick + 1, plus
+        // (dist >> 1) + 1 BlastWave propagation + 17-tick ET 0x2d animation.
+        const unsigned fireTick = unsigned(baseTick + (dist >> 1) + 1 + 18);
+        s.holyWaterNodes.push_back({fireTick, m::Cell{wx, wy, wz}, p, casterSlot});
+      }
+    }
   }
   return true;
 }
