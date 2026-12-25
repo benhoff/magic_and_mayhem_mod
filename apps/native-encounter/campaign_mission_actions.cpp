@@ -628,10 +628,15 @@ void CampaignMissionSession::advancePendingInteractions() {
       const bool targetMoved =
           !pi.hasDestination ||
           cs::model::creatureDistance(pi.destination, goalCell, dims) >= 10;
+      // Exact Chaos.exe 0x00441dbc..0x00441e60 (TaskKind5::Update non-idle branch):
+      // on the 20-tick periodic cadence, if creature->destination (+0x96b..+0x973)
+      // diverged from task->dest (e.g. autonomous AI redirected the actor before
+      // arrival), re-issue MoveTo unless the actor is stunned or actively casting.
+      const bool canReissueMove =
+          a.ai.behavior != 8u && a.ai.action != 8u && a.ai.action != 9u;
       const bool offCourse =
-          pi.eventId == 0u &&
           pi.actionKind == MissionInteractionActionKind::moveOnly &&
-          pi.hasDestination &&
+          pi.hasDestination && canReissueMove &&
           !(a.destination == pi.destination);
       const bool stalled =
           (pi.eventId != 0u)

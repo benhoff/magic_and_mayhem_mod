@@ -452,22 +452,8 @@ void trySpreadClusterFireTile(cs::Continuation &c, const Profile &profile,
       return;
     }
   }
-  bool hasFreeLowerEffectSlot = false;
-  if (isLightningFire && s.economy.originalRules &&
-      &e >= s.effects.data() && &e < s.effects.data() + s.effects.size()) {
-    const unsigned mySlot = unsigned(&e - s.effects.data());
-    for (unsigned j = 0u; j < mySlot; ++j) {
-      if (!s.effects[j].active) {
-        hasFreeLowerEffectSlot = true;
-        break;
-      }
-    }
-  }
-  const bool hasFreedLowerBlastSlot =
-      !s.blastPoolLeases.empty() || hasFreeLowerEffectSlot;
   const bool recycleLowerSlot =
-      isLightningFire && hasFreedLowerBlastSlot &&
-      (parentOrd != 0u || hasFreeLowerEffectSlot);
+      isLightningFire && !s.blastPoolLeases.empty() && parentOrd != 0u;
   bool blastWavePluggedLowSlots = false;
   bool recycledPreClusterLowSlot = false;
   unsigned recycledPostLeaseOrd = 0u;
