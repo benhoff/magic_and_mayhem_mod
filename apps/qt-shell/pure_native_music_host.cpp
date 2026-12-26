@@ -3,6 +3,7 @@
 #include <QMediaDevices>
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <stdexcept>
 #include <vector>
 
@@ -60,19 +61,37 @@ private:
   std::uint16_t volume_ = 65535;
 };
 
+bool isValidMusicCatalogDir(const std::filesystem::path &dir) {
+  if (dir.empty())
+    return false;
+  std::error_code ec;
+  const auto dirSt = std::filesystem::symlink_status(dir, ec);
+  if (ec || std::filesystem::is_symlink(dirSt) || !std::filesystem::is_directory(dirSt))
+    return false;
+  const auto manifest = dir / "manifest.json";
+  const auto manSt = std::filesystem::symlink_status(manifest, ec);
+  return !ec && !std::filesystem::is_symlink(manSt) && std::filesystem::is_regular_file(manSt);
+}
+
 std::filesystem::path findPreparedMusicCatalog(const std::filesystem::path &assetsRoot,
                                                const std::filesystem::path &explicitDir) {
-  std::error_code ec;
-  if (!explicitDir.empty() && std::filesystem::is_regular_file(explicitDir / "manifest.json", ec))
+  if (isValidMusicCatalogDir(explicitDir))
     return explicitDir;
 
-  // Check standard repo-relative catalog locations beside assetsRoot (e.g. working/game-nocd ->
+  // Honor MNM_MUSIC_CATALOG exported by ./run-native.sh --music-dir and packaged bundles.
+  if (const char *envDir = std::getenv("MNM_MUSIC_CATALOG"); envDir && envDir[0] != '\0') {
+    const std::filesystem::path envPath(envDir);
+    if (isValidMusicCatalogDir(envPath))
+      return envPath;
+  }
+
+  // Check standard repo-relative catalog locations beside assetsRoot (e.g. working/game-clean ->
   // working/assets/native-cd-audio-20261012).
   const auto candidate1 = assetsRoot.parent_path() / "assets" / "native-cd-audio-20261012";
-  if (std::filesystem::is_regular_file(candidate1 / "manifest.json", ec))
+  if (isValidMusicCatalogDir(candidate1))
     return candidate1;
   const auto candidate2 = std::filesystem::path("working/assets/native-cd-audio-20261012");
-  if (std::filesystem::is_regular_file(candidate2 / "manifest.json", ec))
+  if (isValidMusicCatalogDir(candidate2))
     return candidate2;
   return {};
 }
@@ -114,6 +133,7 @@ bool PureNativeMusicHost::start(const std::filesystem::path &assetsRoot,
     if (svc->initialize(catalogPath)) {
       transport = mnm::audio::makeMusicServiceTransport(*svc);
       service_ = std::move(svc);
+      catalogPath_ = catalogPath;
       hasPreparedTracks_ = true;
       audible_ = audible;
     }
@@ -147,6 +167,7 @@ void PureNativeMusicHost::stop() {
   }
   audible_ = false;
   hasPreparedTracks_ = false;
+  catalogPath_.clear();
 }
 
 bool PureNativeMusicHost::enterMainMenu(std::uint32_t fadeMs) {

@@ -398,7 +398,7 @@ def import_save_file(sav_path, output_dir, slot_name=None, strip_active_battle=F
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('sav', type=Path, help='Path to original No-CD .sav (or decrypted .vas) campaign save')
-    parser.add_argument('--output-dir', type=Path, default=ROOT / 'working/native-player/campaign-saves',
+    parser.add_argument('--output-dir', type=Path, default=ROOT / 'working/pure-native-saves',
                         help='Destination directory for pure-native campaign JSON saves')
     parser.add_argument('--slot', default=None, help='Output save slot name (defaults to input filename stem)')
     parser.add_argument('--strip-active-battle', action='store_true',

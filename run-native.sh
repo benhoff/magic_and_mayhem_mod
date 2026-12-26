@@ -13,7 +13,7 @@ STORAGE_POLICY="${MNM_WORKING_STORAGE_POLICY:-}"
 if [[ -z "$STORAGE_POLICY" && -f "$LOCAL_STORAGE_POLICY" ]]; then
     STORAGE_POLICY="$LOCAL_STORAGE_POLICY"
 fi
-if [[ -n "$STORAGE_POLICY" && "$STORAGE_POLICY" != "off" ]]; then
+if [[ -n "$STORAGE_POLICY" && "$STORAGE_POLICY" != "off" && -f "$REPO_DIR/tools/working-retention.py" ]]; then
     export MNM_WORKING_STORAGE_POLICY="$STORAGE_POLICY"
     exec python3 -B "$REPO_DIR/tools/working-retention.py" \
         --policy "$MNM_WORKING_STORAGE_POLICY" \

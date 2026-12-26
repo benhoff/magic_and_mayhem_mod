@@ -906,8 +906,8 @@ void subArm4AllyDeathsAndDinasEmrysEndings(const fs::path &install, std::uint64_
     const auto cpBytes = m9Sess.exportCheckpointBytes();
     const auto meta = game::inspectSaveBytes(cpBytes);
     require(meta.valid && meta.format == game::SaveFormatKind::missionCheckpoint &&
-                meta.formatVersion == 10u,
-            "MNMMIS01 v10 checkpoint must validate cleanly in save_library: " + meta.errorDetail);
+                meta.formatVersion >= 10u,
+            "MNMMIS01 checkpoint must validate cleanly in save_library: " + meta.errorDetail);
     auto m9Resumed = m9Loaded.resume(cpBytes);
     require(m9Resumed.config().deadCampaignCharacters.count("galahad") == 1u &&
                 m9Resumed.config().initialCampaignFlags == std::set<std::int32_t>{1, 2, 3},

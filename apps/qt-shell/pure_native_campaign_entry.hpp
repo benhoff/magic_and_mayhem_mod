@@ -12,4 +12,6 @@ int runPureNativeCampaign(QApplication &app,
                           bool fullscreen,
                           GlViewport::Scaling scaling,
                           bool smokeTest,
-                          bool startTutorial = false);
+                          bool startTutorial = false,
+                          bool fullscreenExplicit = false,
+                          bool scalingExplicit = false);

@@ -40,6 +40,7 @@ public:
   bool active() const { return bool(controller_); }
   bool audible() const { return audible_; }
   bool hasPreparedTracks() const { return hasPreparedTracks_; }
+  const std::filesystem::path &catalogPath() const { return catalogPath_; }
   mnm::audio::RealmMusicState state() const;
   QString statusSummary() const;
   QString lastError() const { return error_; }
@@ -58,6 +59,7 @@ private:
   bool ducked_ = false;
   std::uint16_t duckPermille_ = 400;
   int masterVolumeAttenuation_ = -1500;
+  std::filesystem::path catalogPath_;
   QString error_;
 };
 

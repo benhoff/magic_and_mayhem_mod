@@ -78,7 +78,7 @@ void printUsage() {
         "  --native-battle MODE            Launch a pure-native battle (spellbook|realm|standard|power|veterancy|roster)\n"
         "  --native-replay FILE            Play back a saved MNMREP01 battle replay (.mnr)\n\n"
         "Options:\n"
-        "  --battle-assets DIR             Installed game assets root (default: <repo>/working/game-nocd)\n"
+        "  --battle-assets DIR             Installed game assets root (default: <repo>/working/game-clean or working/game-nocd)\n"
         "  --assets DIR                    Alias for --battle-assets\n"
         "  --campaign-saves DIR            Directory for pure-native campaign JSON saves (default: <repo>/working/pure-native-saves)\n"
         "  --save-dir DIR                  Alias for --campaign-saves\n"
@@ -99,6 +99,17 @@ void printUsage() {
         "  -h, --help                      Show this help and exit\n\n"
         "Legacy Wine/hybrid modes (e.g. --multiplayer, --live-menus, --resident-world) require mnm-qt-shell.\n",
         stdout);
+}
+
+QString resolveDefaultAssetsRoot(const QString &repoDir) {
+    const QDir base(repoDir);
+    const QString clean = base.filePath(QStringLiteral("working/game-clean"));
+    const QString nocd = base.filePath(QStringLiteral("working/game-nocd"));
+    if (QFile::exists(QDir(clean).filePath(QStringLiteral("Realms/Celtic/Plains/Terrain.spr"))))
+        return clean;
+    if (QFile::exists(QDir(nocd).filePath(QStringLiteral("Realms/Celtic/Plains/Terrain.spr"))))
+        return nocd;
+    return clean;
 }
 
 bool isLegacyHybridFlag(const QString &arg) {
@@ -136,7 +147,7 @@ int main(int argc, char **argv) {
             std::fprintf(
                 stderr,
                 "mnm-native is strictly Wine-free and does not support legacy/hybrid option '%s'.\n"
-                "Use mnm-qt-shell (or ./run-native.sh without pure-native flags) for legacy Wine/multiplayer modes.\n",
+                "Use mnm-qt-shell (or ./run-native.sh --wine-hosted) for legacy Wine/multiplayer modes.\n",
                 qPrintable(arg));
             return 2;
         }
@@ -239,12 +250,14 @@ int main(int argc, char **argv) {
     }
 
     const bool fullscreen = parser.isSet(QStringLiteral("fullscreen"));
+    const bool fullscreenExplicit = fullscreen;
+    const bool scalingExplicit = parser.isSet(QStringLiteral("scaling"));
     const bool smokeTest = parser.isSet(QStringLiteral("smoke-test"));
     const bool enableAudio = !parser.isSet(QStringLiteral("no-battle-audio"));
     const QString repoDir = parser.value(QStringLiteral("repo"));
     const QString assets = parser.isSet(QStringLiteral("battle-assets"))
         ? parser.value(QStringLiteral("battle-assets"))
-        : QDir(repoDir).filePath(QStringLiteral("working/game-nocd"));
+        : resolveDefaultAssetsRoot(repoDir);
 
     const bool wantsBattle =
         parser.isSet(QStringLiteral("native-battle")) || parser.isSet(QStringLiteral("battle-realm"));
@@ -319,7 +332,7 @@ int main(int argc, char **argv) {
             ? parser.value(QStringLiteral("campaign-saves"))
             : QDir(repoDir).filePath(QStringLiteral("working/pure-native-saves"));
         return runPureNativeCampaign(app, assets, saves, enableAudio, fullscreen, scaling, smokeTest,
-                                     wantsTutorial);
+                                     wantsTutorial, fullscreenExplicit, scalingExplicit);
     }
 
     return 0;

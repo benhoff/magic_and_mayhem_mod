@@ -35,6 +35,7 @@ constexpr std::uint32_t kMissionVersionV8 = 8u;
 constexpr std::uint32_t kMissionVersionV9 = 9u;
 constexpr std::uint32_t kMissionVersionV10 = 10u;
 constexpr std::uint32_t kMissionVersionV11 = 11u;
+constexpr std::uint32_t kMissionVersionV12 = 12u;
 constexpr std::uint32_t kMissionMaxString = 8192u;
 constexpr std::uint32_t kMissionMaxList = 4096u;
 constexpr std::uint32_t kLegacySavVersion = 20u;
@@ -255,7 +256,7 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
         r.need(r.u8() == b, "invalid MNMMIS01 mission checkpoint signature");
     const auto version = r.u32();
     out.formatVersion = version;
-    r.need(version >= kMissionVersionV1 && version <= kMissionVersionV11,
+    r.need(version >= kMissionVersionV1 && version <= kMissionVersionV12,
            "unsupported MNMMIS01 mission checkpoint version");
 
     Limits worldLimits = limits.worldLimits;
@@ -468,6 +469,17 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
             (void)r.i32(); // maxPoint.y
             (void)r.i32(); // maxPoint.z
             (void)r.i32(); // sectionRotation
+        }
+    }
+    if (version >= kMissionVersionV12) {
+        (void)r.flag(); // hasOwnerMarkerColors
+        for (int i = 0; i < 8; ++i)
+            (void)r.u32(); // ownerMarkerColors
+        const auto armyColorCount = r.u32();
+        r.need(armyColorCount <= 64u, "MNMMIS01 pe32ArmyMarkerColors count exceeds limit");
+        for (std::uint32_t i = 0; i < armyColorCount; ++i) {
+            (void)r.str(); // army
+            (void)r.u32(); // color
         }
     }
     r.need(r.pos == bytes.size(), "unexpected trailing bytes in MNMMIS01 mission checkpoint");

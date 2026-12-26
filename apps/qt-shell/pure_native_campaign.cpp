@@ -358,10 +358,10 @@ void PureNativeCampaignWindow::loadSavedPreferences() {
   if (obj.contains(QStringLiteral("borderPicture")))
     loaded.borderPicture = obj.value(QStringLiteral("borderPicture")).toBool(true);
   creatureTitlesVisible_ = obj.value(QStringLiteral("creatureTitles")).toBool(true);
-  if (obj.contains(QStringLiteral("scaling")))
+  if (!options_.scalingExplicit && obj.contains(QStringLiteral("scaling")))
     nativeOptions_.scaling = PreferencesWidget::Scaling(
         std::clamp(obj.value(QStringLiteral("scaling")).toInt(int(nativeOptions_.scaling)), 0, 2));
-  if (obj.contains(QStringLiteral("fullscreen")))
+  if (!options_.fullscreenExplicit && obj.contains(QStringLiteral("fullscreen")))
     nativeOptions_.fullscreen = obj.value(QStringLiteral("fullscreen")).toBool(nativeOptions_.fullscreen);
   if (obj.contains(QStringLiteral("difficulty")))
     nativeOptions_.difficulty =
@@ -826,7 +826,9 @@ int runPureNativeCampaign(QApplication &app,
                           bool fullscreen,
                           GlViewport::Scaling scaling,
                           bool smokeTest,
-                          bool startTutorial) {
+                          bool startTutorial,
+                          bool fullscreenExplicit,
+                          bool scalingExplicit) {
   PureNativeCampaignOptions opts;
   opts.assetsRoot = assetsRoot.toStdString();
   opts.saveDir = saveDir.isEmpty() ? std::filesystem::path("working/pure-native-saves")
@@ -834,7 +836,9 @@ int runPureNativeCampaign(QApplication &app,
   opts.enableAudio = enableAudio;
   opts.silentAudio = smokeTest;
   opts.fullscreen = fullscreen;
+  opts.fullscreenExplicit = fullscreenExplicit;
   opts.scaling = scaling;
+  opts.scalingExplicit = scalingExplicit;
   opts.smokeTest = smokeTest;
   opts.enableCutscenes = !smokeTest && !startTutorial;
   opts.startTutorial = startTutorial;
@@ -846,7 +850,7 @@ int runPureNativeCampaign(QApplication &app,
       std::fprintf(stderr, "Pure-native campaign asset error: %s\n", qPrintable(err));
       return 2;
     }
-    if (fullscreen)
+    if (window.options().fullscreen)
       window.showFullScreen();
     else
       window.show();

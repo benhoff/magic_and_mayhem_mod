@@ -14,12 +14,49 @@ cache_value() {
     [[ -f "$BUILD_DIR/CMakeCache.txt" ]] || return 0
     sed -n "s/^${name}:[^=]*=//p" "$BUILD_DIR/CMakeCache.txt"
 }
+cached_home=$(cache_value CMAKE_HOME_DIRECTORY)
+cached_app=$(cache_value MNM_APP)
+cached_type=$(cache_value CMAKE_BUILD_TYPE)
+cached_tests=$(cache_value BUILD_TESTING)
+cached_gen=$(cache_value CMAKE_GENERATOR)
+home_ok=0
+if [[ "$cached_home" == "$REPO_DIR/apps/qt-shell" ]] ||
+   [[ "$cached_home" == "$REPO_DIR" && "$cached_app" == "qt-shell" ]]; then
+    home_ok=1
+fi
+tests_ok=0
+if [[ "$cached_tests" == "$BUILD_TESTS" ]] ||
+   [[ "$BUILD_TESTS" == "OFF" && "$cached_tests" == "ON" ]]; then
+    tests_ok=1
+fi
+buildfile_ok=0
+if [[ -f "$BUILD_DIR/Makefile" || -f "$BUILD_DIR/build.ninja" ]]; then
+    buildfile_ok=1
+fi
 if [[ ${MNM_QT_RECONFIGURE:-0} == 1 ||
-      $(cache_value CMAKE_HOME_DIRECTORY) != "$REPO_DIR/apps/qt-shell" ||
-      $(cache_value CMAKE_BUILD_TYPE) != "$BUILD_TYPE" ||
-      $(cache_value BUILD_TESTING) != "$BUILD_TESTS" ||
-      ! -f "$BUILD_DIR/Makefile" && ! -f "$BUILD_DIR/build.ninja" ]]; then
-    cmake -S "$REPO_DIR/apps/qt-shell" -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE="$BUILD_TYPE" -DBUILD_TESTING="$BUILD_TESTS"
+      $home_ok == 0 ||
+      "$cached_type" != "$BUILD_TYPE" ||
+      $tests_ok == 0 ||
+      $buildfile_ok == 0 ]]; then
+    cmake_args=(-B "$BUILD_DIR" -DCMAKE_BUILD_TYPE="$BUILD_TYPE" -DBUILD_TESTING="$BUILD_TESTS")
+    if [[ -f "$BUILD_DIR/CMakeCache.txt" && $home_ok == 1 ]]; then
+        cmake_source="$cached_home"
+        if [[ "$cached_home" == "$REPO_DIR" ]]; then
+            cmake_args+=(-DMNM_APP=qt-shell)
+        fi
+        if [[ -n "$cached_gen" ]]; then
+            cmake_args+=(-G "$cached_gen")
+        fi
+    else
+        if [[ -f "$BUILD_DIR/CMakeCache.txt" && $home_ok == 0 ]]; then
+            rm -rf "$BUILD_DIR/CMakeCache.txt" "$BUILD_DIR/CMakeFiles"
+        fi
+        cmake_source="$REPO_DIR/apps/qt-shell"
+        if [[ -z "${CMAKE_GENERATOR:-}" ]] && command -v ninja >/dev/null 2>&1; then
+            cmake_args+=(-G Ninja)
+        fi
+    fi
+    cmake -S "$cmake_source" "${cmake_args[@]}"
 fi
 # Route standalone pure-native modes directly to the Wine-free mnm-native binary,
 # keeping legacy/hybrid/multiplayer modes on mnm-qt-shell.

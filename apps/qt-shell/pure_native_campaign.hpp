@@ -57,7 +57,9 @@ struct PureNativeCampaignOptions {
   bool enableAudio = true;
   bool silentAudio = false;
   bool fullscreen = false;
+  bool fullscreenExplicit = false;
   GlViewport::Scaling scaling = GlViewport::Scaling::Sharp;
+  bool scalingExplicit = false;
   bool smokeTest = false;
   bool enableCutscenes = false;
   bool startTutorial = false;

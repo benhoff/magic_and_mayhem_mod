@@ -12,6 +12,20 @@ import subprocess
 import sys
 import tempfile
 
+_REAL_SUBPROCESS_RUN = subprocess.run
+
+
+def _exec_or_run(cmd, env):
+    """Replace the launcher process with the native child so SIGTERM/SIGINT reach mnm-native directly.
+
+    Falls back to subprocess.run when mocked in unit tests.
+    """
+    if subprocess.run is _REAL_SUBPROCESS_RUN:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os.execvpe(cmd[0], cmd, env)
+    return subprocess.run(cmd, env=env).returncode
+
 from directplay_dx6_launch import admit_prefix, check_prefix, install_prefix, prefix_identity, stage
 from live_terrain_handoff import (DIRECT as DIRECT_TERRAIN, MODE as TERRAIN_HANDOFF_MODE,
                                   REDCAP_BODY, plan_options)
@@ -25,6 +39,7 @@ from terrain_light_session import selection as lighting_selection
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MUSIC_CATALOG = Path('working/assets/native-cd-audio-20261012')
+DEFAULT_CAMPAIGN_SAVES = Path('working/pure-native-saves')
 PLAYER_SETUP_MARKER = Path('working/manifests/player-setup.json')
 DEFAULT_SCENE_MANIFEST = Path('apps/scene-session/profiles/forest-quick-battle.json')
 SCENE_SESSION_MODE = 'MNM_SCENE_SESSION'
@@ -184,8 +199,11 @@ def run_doctor(root, environment, music_dir=None):
         'WAYLAND_DISPLAY': bool(environment.get('WAYLAND_DISPLAY')),
         'QT_QPA_PLATFORM': environment.get('QT_QPA_PLATFORM', ''),
     }
-    saves_dir = root / 'working/native-player/campaign-saves'
-    save_count = len(list(saves_dir.glob('*.json'))) if saves_dir.is_dir() else 0
+    saves_dir = root / DEFAULT_CAMPAIGN_SAVES
+    save_count = (
+        sum(1 for p in saves_dir.glob('*.json') if p.name != 'preferences.json' and not p.is_symlink())
+        if saves_dir.is_dir() else 0
+    )
 
     remediation = []
     if not assets_ok:
@@ -435,7 +453,7 @@ def main(argv=None, root=ROOT):
                 raise ValueError('--import-sav cannot be combined with Wine or single-battle options')
             importer = _load_save_importer(root)
             save_dest = (args.campaign_saves.resolve() if args.campaign_saves is not None
-                         else (root / 'working/native-player/campaign-saves'))
+                         else (root / DEFAULT_CAMPAIGN_SAVES))
             out_path, payload = importer.import_save_file(
                 args.import_sav,
                 save_dest,
@@ -525,7 +543,7 @@ def main(argv=None, root=ROOT):
             print('Magic & Mayhem pure-native shell (mnm-native, zero Wine: '
                   'Campaign, Quick Battle, Multiplayer, Grimoire, Replay Viewer).\n'
                   'Assets: ' + str(source_game), flush=True)
-            return subprocess.run(campaign_cmd, env=campaign_env).returncode
+            return _exec_or_run(campaign_cmd, campaign_env)
         if args.campaign_saves is not None:
             raise ValueError('--campaign-saves requires the pure-native campaign shell or --import-sav')
         if args.native_replay is not None:
@@ -545,7 +563,7 @@ def main(argv=None, root=ROOT):
                 replay_env['MNM_MUSIC_CATALOG'] = str(validated_music_dir)
             print('Pure-native battle replay (mnm-native, zero Wine).\n'
                   'Replay: ' + str(args.native_replay.resolve()), flush=True)
-            return subprocess.run(replay_cmd, env=replay_env).returncode
+            return _exec_or_run(replay_cmd, replay_env)
         if has_single_battle_flags:
             mode = args.native_battle or ('realm' if args.battle_realm is not None else 'roster')
             if args.battle_seed is not None and (args.battle_seed < 0 or args.battle_seed > 0xFFFFFFFF):
@@ -576,7 +594,7 @@ def main(argv=None, root=ROOT):
             print('Pure-native battle mode: ' + mode + realm_note +
                   ' (zero Wine, zero intro video, direct EncounterScene -> SceneSession -> GlViewport).\n'
                   'Assets: ' + str(source_game), flush=True)
-            return subprocess.run(battle_cmd, env=battle_env).returncode
+            return _exec_or_run(battle_cmd, battle_env)
         if validated_music_dir is not None and not any(
             arg == '--music-assets' or arg.startswith('--music-assets=') for arg in extra
         ):

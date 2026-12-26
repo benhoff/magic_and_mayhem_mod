@@ -738,17 +738,49 @@ class PlayerLaunch(unittest.TestCase):
                          [str(ROOT / 'tools/run-game.sh'), 'check'])
 
     def test_public_entrypoint_guards_launch_but_help_requires_no_storage(self):
-        with patch.dict(os.environ, {'MNM_WORKING_STORAGE_POLICY': str(ROOT/'tools/working-retention.json')}):
-            command = self.capture_shell('run-native.sh', '--', '--skip-movies')
-        self.assertEqual(command[:10], ['python3', '-B', str(ROOT / 'tools/working-retention.py'),
-                                       '--policy', str(ROOT/'tools/working-retention.json'),
-                                       'run', '--reserve-gib', '4', '--', 'python3'])
-        with patch.dict(os.environ, {'MNM_WORKING_STORAGE_POLICY': '/owned/alternate-policy.json'}):
-            alternate = self.capture_shell('run-native.sh', '--', '--skip-movies')
-        self.assertEqual(alternate[3:5], ['--policy', '/owned/alternate-policy.json'])
-        self.assertEqual(command[-2:], ['--', '--skip-movies'])
-        self.assertEqual(self.capture_shell('run-native.sh', '--help'),
-                         ['python3', '-B', str(ROOT / 'tools/run-native-game.py'), '--help'])
+        with tempfile.TemporaryDirectory(prefix='native-player-guard-') as name:
+            root = Path(name)
+            (root / 'tools').mkdir()
+            (root / 'working').mkdir()
+            script = root / 'run-native.sh'
+            script.write_bytes((ROOT / 'run-native.sh').read_bytes())
+
+            def capture_in_root(env_extra, *arguments):
+                env = dict(os.environ)
+                env.pop('MNM_WORKING_STORAGE_POLICY', None)
+                env.update(env_extra)
+                result = subprocess.run(
+                    ['bash', '-c',
+                     'exec(){ printf "%s\\0" "$@"; exit 0; }; script=$1; shift; source "$script" "$@"',
+                     'launcher-control', str(script), *arguments],
+                    env=env, capture_output=True, check=True,
+                )
+                return result.stdout.decode().rstrip('\0').split('\0')
+
+            # When tools/working-retention.py is absent (retired), launch runs run-native-game.py directly.
+            direct = capture_in_root(
+                {'MNM_WORKING_STORAGE_POLICY': str(root / 'tools/working-retention.json')},
+                '--', '--skip-movies',
+            )
+            self.assertEqual(direct, ['python3', '-B', str(root / 'tools/run-native-game.py'), '--', '--skip-movies'])
+
+            # When tools/working-retention.py is present, storage policy guards launch but --help skips it.
+            (root / 'tools/working-retention.py').write_text('# fixture\n')
+            command = capture_in_root(
+                {'MNM_WORKING_STORAGE_POLICY': str(root / 'tools/working-retention.json')},
+                '--', '--skip-movies',
+            )
+            self.assertEqual(command[:10], ['python3', '-B', str(root / 'tools/working-retention.py'),
+                                           '--policy', str(root / 'tools/working-retention.json'),
+                                           'run', '--reserve-gib', '4', '--', 'python3'])
+            alternate = capture_in_root(
+                {'MNM_WORKING_STORAGE_POLICY': '/owned/alternate-policy.json'},
+                '--', '--skip-movies',
+            )
+            self.assertEqual(alternate[3:5], ['--policy', '/owned/alternate-policy.json'])
+            self.assertEqual(command[-2:], ['--', '--skip-movies'])
+            self.assertEqual(capture_in_root({'MNM_WORKING_STORAGE_POLICY': str(root / 'tools/working-retention.json')}, '--help'),
+                             ['python3', '-B', str(root / 'tools/run-native-game.py'), '--help'])
 
     def test_storage_policy_defaults_are_checkout_local_and_keep_explicit_override(self):
         with tempfile.TemporaryDirectory(prefix='native-player-settings-') as name:
@@ -767,6 +799,13 @@ class PlayerLaunch(unittest.TestCase):
             self.assertEqual(argv, ['python3', '-B', str(root/'tools/run-native-game.py'), '--', '--skip-movies'])
             self.assertEqual(inherited, 'off')
             (root/'working/storage-policy-local.json').write_text('{}')
+            # Without tools/working-retention.py (retired), run-native.sh must not crash!
+            argv, inherited = capture(environment)
+            self.assertEqual(argv, ['python3', '-B', str(root/'tools/run-native-game.py'), '--', '--skip-movies'])
+            self.assertEqual(inherited, 'off')
+            # When tools/working-retention.py is present, storage policy wrapping stays active.
+            (root/'tools').mkdir(exist_ok=True)
+            (root/'tools/working-retention.py').write_text('# fixture\n')
             argv, inherited = capture(environment)
             self.assertEqual(argv[:5], ['python3', '-B', str(root/'tools/working-retention.py'),
                                         '--policy', str(root/'working/storage-policy-local.json')])
@@ -1593,6 +1632,141 @@ class PureNativeDefaultCutover(unittest.TestCase):
             self.assertEqual(doc['default_mode'], 'pure-native')
             self.assertFalse(doc['wine_required'])
             self.assertEqual(doc['assets_root'], str((repo / 'working/game-clean').resolve()))
+
+    def test_doctor_uses_pure_native_saves_and_excludes_preferences_json(self):
+        with tempfile.TemporaryDirectory(prefix='pure-native-doctor-saves-') as tmp:
+            repo = Path(tmp)
+            self._create_pure_native_assets(repo / 'working/game-clean')
+            saves = repo / 'working/pure-native-saves'
+            saves.mkdir(parents=True)
+            (saves / 'preferences.json').write_text('{"schema": 1, "fullscreen": false}\n')
+            (saves / 'slot1.json').write_text('{"wizard_name": "Cornelius"}\n')
+            (saves / 'slot2.json').write_text('{"wizard_name": "Merlin"}\n')
+            out = io.StringIO()
+            with patch.dict(os.environ, {}, clear=True), \
+                 patch.object(player.shutil, 'which', side_effect=lambda name: '/usr/bin/' + name if name in ('cmake', 'clang++', 'python3') else None), \
+                 contextlib.redirect_stdout(out):
+                rc = player.main(['--doctor', '--json'], root=repo)
+            self.assertEqual(rc, 0)
+            doc = json.loads(out.getvalue())
+            self.assertEqual(doc['campaign_saves']['path'], str(saves))
+            self.assertEqual(doc['campaign_saves']['slots'], 2)
+
+    def test_import_sav_defaults_to_pure_native_saves(self):
+        with tempfile.TemporaryDirectory(prefix='pure-native-import-default-') as tmp:
+            repo = Path(tmp)
+            sav = repo / 'sample.sav'
+            sav.write_bytes(b'fixture')
+            fake_importer = MagicMock()
+            expected_dest = repo / 'working/pure-native-saves'
+            fake_importer.import_save_file.return_value = (
+                expected_dest / 'sample.json',
+                {
+                    'wizard_name': 'Cornelius',
+                    'active_realm': 0,
+                    'experience_points': 120,
+                    'imported_from': {'realm': 'Celtic', 'controlled_regions': 2, 'total_regions': 37},
+                },
+            )
+            with patch.dict(os.environ, {}, clear=True), \
+                 patch.object(player, '_load_save_importer', return_value=fake_importer), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                rc = player.main(['--import-sav', str(sav)], root=repo)
+            self.assertEqual(rc, 0)
+            fake_importer.import_save_file.assert_called_once_with(
+                sav, expected_dest, slot_name=None, strip_active_battle=False
+            )
+
+    def test_run_qt_shell_preserves_existing_ninja_and_preset_builds(self):
+        with tempfile.TemporaryDirectory(prefix='qt-shell-cache-compat-') as tmp:
+            repo = Path(tmp)
+            (repo / 'tools').mkdir()
+            (repo / 'apps/qt-shell').mkdir(parents=True)
+            build_dir = repo / 'working/build/qt-shell'
+            build_dir.mkdir(parents=True)
+            script = repo / 'tools/run-qt-shell.sh'
+            script.write_text((ROOT / 'tools/run-qt-shell.sh').read_text())
+            script.chmod(0o755)
+            fake_bin = repo / 'fake-bin'
+            fake_bin.mkdir()
+            cmake_log = repo / 'cmake.log'
+            (fake_bin / 'cmake').write_text(
+                f'#!/usr/bin/env bash\necho "$@" >> "{cmake_log}"\n'
+            )
+            (fake_bin / 'cmake').chmod(0o755)
+            (build_dir / 'mnm-native').write_text('#!/usr/bin/env bash\necho "LAUNCHED:$*"\n')
+            (build_dir / 'mnm-native').chmod(0o755)
+            (build_dir / 'build.ninja').write_text('# ninja\n')
+
+            # Case 1: Ninja + BUILD_TESTING=ON configured at apps/qt-shell (should NOT reconfigure!).
+            (build_dir / 'CMakeCache.txt').write_text(
+                f'CMAKE_HOME_DIRECTORY:INTERNAL={repo}/apps/qt-shell\n'
+                'CMAKE_BUILD_TYPE:STRING=RelWithDebInfo\n'
+                'BUILD_TESTING:BOOL=ON\n'
+                'CMAKE_GENERATOR:INTERNAL=Ninja\n'
+            )
+            env = dict(os.environ, PATH=f'{fake_bin}:{os.environ.get("PATH", "")}')
+            res = subprocess.run([str(script), '--native-campaign'], env=env, capture_output=True, text=True, check=True)
+            self.assertIn('LAUNCHED:--repo', res.stdout)
+            calls = cmake_log.read_text().splitlines()
+            self.assertEqual(len(calls), 1)
+            self.assertTrue(calls[0].startswith('--build '))
+            self.assertIn('--target mnm-native', calls[0])
+
+            # Case 2: Root CMakePresets.json qt-shell preset (CMAKE_HOME_DIRECTORY=repo, MNM_APP=qt-shell).
+            cmake_log.unlink()
+            (build_dir / 'CMakeCache.txt').write_text(
+                f'CMAKE_HOME_DIRECTORY:INTERNAL={repo}\n'
+                'MNM_APP:STRING=qt-shell\n'
+                'CMAKE_BUILD_TYPE:STRING=RelWithDebInfo\n'
+                'BUILD_TESTING:BOOL=ON\n'
+                'CMAKE_GENERATOR:INTERNAL=Ninja\n'
+            )
+            res2 = subprocess.run([str(script), '--native-campaign'], env=env, capture_output=True, text=True, check=True)
+            self.assertIn('LAUNCHED:--repo', res2.stdout)
+            calls2 = cmake_log.read_text().splitlines()
+            self.assertEqual(len(calls2), 1)
+            self.assertTrue(calls2[0].startswith('--build '))
+
+            # Case 3: Foreign/moved checkout cache resets CMakeCache.txt before reconfiguring cleanly.
+            cmake_log.unlink()
+            (build_dir / 'CMakeCache.txt').write_text(
+                'CMAKE_HOME_DIRECTORY:INTERNAL=/stale/other/checkout/apps/qt-shell\n'
+                'CMAKE_BUILD_TYPE:STRING=RelWithDebInfo\n'
+                'BUILD_TESTING:BOOL=OFF\n'
+            )
+            subprocess.run([str(script), '--native-campaign'], env=env, capture_output=True, text=True, check=True)
+            calls3 = cmake_log.read_text().splitlines()
+            self.assertEqual(len(calls3), 2)
+            self.assertTrue(calls3[0].startswith(f'-S {repo}/apps/qt-shell'))
+            self.assertFalse((build_dir / 'CMakeCache.txt').exists())
+            self.assertTrue(calls3[1].startswith('--build '))
+
+    def test_pure_native_uses_execvpe_when_subprocess_unmocked(self):
+        with tempfile.TemporaryDirectory(prefix='pure-native-exec-') as tmp:
+            root = Path(tmp)
+            clean = root / 'working/game-clean'
+            self._create_pure_native_assets(clean)
+            exec_calls = []
+
+            def fake_execvpe(file, args, env):
+                exec_calls.append((file, args, env))
+                raise SystemExit(0)
+
+            with patch.dict(os.environ, {}, clear=True), \
+                 patch.object(player.shutil, 'which', side_effect=lambda name: '/usr/bin/cmake' if name == 'cmake' else None), \
+                 patch.object(player.os, 'execvpe', side_effect=fake_execvpe), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(SystemExit) as cm:
+                    player.main([], root=root)
+            self.assertEqual(cm.exception.code, 0)
+            self.assertEqual(len(exec_calls), 1)
+            self.assertEqual(exec_calls[0][0], str(root / 'tools/run-qt-shell.sh'))
+            self.assertEqual(exec_calls[0][1], [
+                str(root / 'tools/run-qt-shell.sh'),
+                '--native-campaign',
+                '--battle-assets', str(clean.resolve()),
+            ])
 
 
 original_prepare = player.prepare_prefix

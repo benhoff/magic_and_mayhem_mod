@@ -3795,6 +3795,105 @@ void testContinuousRealmTransitionLoadoutContinuity(const std::filesystem::path 
           "Returning from Campaign Complete must open Medieval Realm Viewer with completion banner");
 }
 
+void testMusicCatalogEnvAndCliOverridePrecedence(const std::filesystem::path &assetsRoot) {
+  QTemporaryDir tmp;
+  require(tmp.isValid(), "temp dir for music/preferences test");
+  const std::filesystem::path root = tmp.path().toStdString();
+  const std::filesystem::path saveDir = root / "saves";
+  std::filesystem::create_directories(saveDir);
+
+  // 1. Saved preferences.json with fullscreen=true, scaling=Integer, sp1Balance=true
+  {
+    std::ofstream out(saveDir / "preferences.json");
+    out << R"({"schema":1,"fullscreen":true,"scaling":2,"sp1Balance":true,"difficulty":2,"musicLevel":-900})";
+  }
+
+  // Without explicit CLI overrides, saved fullscreen=true and scaling=Integer must restore.
+  {
+    PureNativeCampaignOptions opts;
+    opts.assetsRoot = assetsRoot;
+    opts.saveDir = saveDir;
+    opts.enableAudio = false;
+    opts.smokeTest = true;
+    opts.fullscreen = false;
+    opts.fullscreenExplicit = false;
+    opts.scaling = GlViewport::Scaling::Sharp;
+    opts.scalingExplicit = false;
+    PureNativeCampaignWindow win(opts);
+    QString err;
+    require(win.loadAssets(&err), "loadAssets for saved fullscreen/scaling restore failed");
+    require(win.options().fullscreen, "saved fullscreen=true must restore into window.options().fullscreen");
+    require(win.options().scaling == GlViewport::Scaling::Integer,
+            "saved scaling=Integer must restore into window.options().scaling");
+    require(win.nativeOptions().sp1Balance && win.nativeOptions().difficulty == 2 &&
+                win.preferences().musicLevel == -900,
+            "other saved preferences must restore alongside fullscreen/scaling");
+  }
+
+  // With explicit CLI overrides, CLI scaling/fullscreen take precedence without losing other prefs.
+  {
+    PureNativeCampaignOptions opts;
+    opts.assetsRoot = assetsRoot;
+    opts.saveDir = saveDir;
+    opts.enableAudio = false;
+    opts.smokeTest = true;
+    opts.fullscreen = true;
+    opts.fullscreenExplicit = true;
+    opts.scaling = GlViewport::Scaling::Smooth;
+    opts.scalingExplicit = true;
+    PureNativeCampaignWindow win(opts);
+    QString err;
+    require(win.loadAssets(&err), "loadAssets with explicit CLI overrides failed");
+    require(win.options().fullscreen && win.options().scaling == GlViewport::Scaling::Smooth,
+            "explicit CLI fullscreen/scaling overrides must take precedence over preferences.json");
+    require(win.nativeOptions().sp1Balance && win.nativeOptions().difficulty == 2,
+            "non-overridden preferences must still load when CLI overrides are active");
+  }
+
+  // 2. PureNativeMusicHost honors MNM_MUSIC_CATALOG and rejects symlinked catalog/manifest.
+  const auto existingCatalog = assetsRoot.parent_path() / "assets" / "native-cd-audio-20261012";
+  if (std::filesystem::is_regular_file(existingCatalog / "manifest.json")) {
+    // Use an isolated minimal assets root (no sibling assets/native-cd-audio-20261012)
+    // so PureNativeMusicHost can ONLY resolve existingCatalog via MNM_MUSIC_CATALOG.
+    const std::filesystem::path isolatedAssets = root / "isolated-assets";
+    std::filesystem::create_directories(isolatedAssets / "CFG");
+    if (std::filesystem::is_regular_file(assetsRoot / "CFG" / "music.cfg")) {
+      std::filesystem::copy_file(assetsRoot / "CFG" / "music.cfg",
+                                 isolatedAssets / "CFG" / "music.cfg",
+                                 std::filesystem::copy_options::overwrite_existing);
+    }
+    const char *prevEnv = std::getenv("MNM_MUSIC_CATALOG");
+    const std::string savedEnv = prevEnv ? std::string(prevEnv) : std::string();
+    const bool hadPrev = prevEnv != nullptr;
+    ::setenv("MNM_MUSIC_CATALOG", existingCatalog.c_str(), 1);
+    {
+      mnm::shell::PureNativeMusicHost host;
+      require(host.start(isolatedAssets, {}, /*preferSilent=*/true),
+              "music host start with MNM_MUSIC_CATALOG");
+      require(host.hasPreparedTracks(), "music host must load tracks from MNM_MUSIC_CATALOG");
+      require(host.catalogPath() == existingCatalog,
+              "music host must resolve MNM_MUSIC_CATALOG");
+      host.stop();
+    }
+    // Symlinked MNM_MUSIC_CATALOG must be ignored (never follows symlink).
+    const std::filesystem::path symlinkCatalog = root / "symlink-music";
+    std::filesystem::create_directory_symlink(existingCatalog, symlinkCatalog);
+    ::setenv("MNM_MUSIC_CATALOG", symlinkCatalog.c_str(), 1);
+    {
+      mnm::shell::PureNativeMusicHost host;
+      require(host.start(isolatedAssets, {}, /*preferSilent=*/true),
+              "music host start with symlinked env");
+      require(host.catalogPath() != symlinkCatalog,
+              "music host must ignore symlinked MNM_MUSIC_CATALOG");
+      host.stop();
+    }
+    if (hadPrev)
+      ::setenv("MNM_MUSIC_CATALOG", savedEnv.c_str(), 1);
+    else
+      ::unsetenv("MNM_MUSIC_CATALOG");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -3823,6 +3922,7 @@ int main(int argc, char **argv) try {
   testSp1BalanceSpellboxAndQuickBattle(assetsRoot);
   testLiveUxWalkthroughRegressions(assetsRoot);
   testContinuousRealmTransitionLoadoutContinuity(assetsRoot);
+  testMusicCatalogEnvAndCliOverridePrecedence(assetsRoot);
   std::cout << "pure-native-campaign-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {
