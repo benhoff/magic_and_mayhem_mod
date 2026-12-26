@@ -1,10 +1,12 @@
 #include "../apps/native-encounter/campaign_mission.hpp"
+#include "../apps/native-encounter/spell_catalog.hpp"
 #include "../apps/qt-shell/pure_native_campaign_state.hpp"
 #include "../assets/encrypted_cfg_catalog.hpp"
 #include "../assets/evt.hpp"
 #include "../assets/grimoire_catalog.hpp"
 #include "../assets/region_recipe.hpp"
 #include "../assets/scenario_script.hpp"
+#include "../game/persistence/save_library.hpp"
 #include "../game/simulation/campaign_playthrough.hpp"
 #include "../game/simulation/campaign_progression.hpp"
 #include "../game/simulation/grimoire_research.hpp"
@@ -1019,6 +1021,577 @@ void arm5RetailSavImportAndContinue(const fs::path &install,
             << " imported=" << importedCount << " ms=" << ms << "\n";
 }
 
+// ===========================================================================
+// ARM 6: Continuous 1 -> 37 Full-Campaign Progression & Economy Integration Soak
+// Carries ONE continuous PureNativeCampaignState (XP, stats, spellbook, talismans,
+// ingredients, artifacts, Grimoire, rating, completedRegions) across Tutorial
+// (Celtic R9) + ALL 36 playable regions (Celtic 1..8 -> Greek 1..12 -> Medieval 1..16),
+// launching real stitched CampaignMissionSession battles with exact loadout handoff,
+// mid-battle MNMMIS01 v7 cold save/reload, defeat->retry, upgrades/equipping/research,
+// cross-realm replay checks, and cold JSON + MNMCAMP disk persistence.
+// ===========================================================================
+void arm6Continuous1To37LiveCampaignSoak(const fs::path &install,
+                                         std::uint64_t seed,
+                                         unsigned battleTicks,
+                                         bool sp1Balance) {
+  const auto t0 = std::chrono::steady_clock::now();
+  SplitMix64 rng(seed ^ (sp1Balance ? 0x66aa66aaull : 0x66006600ull));
+
+  const auto regions = shell::discoverCampaignRegions(install);
+  const auto manaRules = shell::loadPe32ManaSystemRulesFromAssets(install);
+  auto st = shell::createNewPureNativeCampaign(regions, manaRules);
+  const std::array<int, 3> counts{8, 12, 16};
+  const auto recipes = game::canonicalInstalledSpellRecipes();
+
+  const fs::path tmpDir = fs::temp_directory_path() /
+                          ("mnm_camp_soak37_" + std::to_string(seed) +
+                           (sp1Balance ? "_sp1" : "_v10"));
+  fs::remove_all(tmpDir);
+  fs::create_directories(tmpDir);
+  struct Cleanup {
+    fs::path p;
+    ~Cleanup() {
+      std::error_code ec;
+      fs::remove_all(p, ec);
+    }
+  } guard{tmpDir};
+
+  assertCampaignInvariants(st, "Arm6/init");
+  require(st.stats[0] == 50 && st.stats[1] == 200 && st.stats[2] == 15 &&
+              st.stats[3] == 1 && st.stats[4] == 1 && st.stats[5] == 1,
+          "Arm6/init: fresh campaign stats must match _start.wzd (50/200/15/1-1-1)");
+  auto prevGrim = snapshotGrimoire(st);
+
+  unsigned totalMissions = 0u;
+  unsigned totalBattleTicks = 0u;
+  unsigned midBattleReloads = 0u;
+  unsigned campaignReloads = 0u;
+  unsigned upgradesBought = 0u;
+  unsigned spellsResearched = 0u;
+  unsigned defeatsRetried = 0u;
+  unsigned crossRealmReplays = 0u;
+  unsigned peakActiveCreatures = 0u;
+
+  auto stepMissionWithMidReload = [&](const enc::LoadedCampaignMission &loaded,
+                                      unsigned missionSeed,
+                                      unsigned ticksToRun,
+                                      const std::string &ctx,
+                                      shell::CampaignMissionLoot &lootOut,
+                                      bool checkCompletedRegions,
+                                      const std::set<std::int32_t> &expectedCompleted,
+                                      const shell::CampaignResolvedSpellboxLoadout *expectedLoadout) {
+    auto control = loaded.start(missionSeed);
+    auto shadow = loaded.start(missionSeed);
+    const auto &c0 = control.continuation();
+    require(!c0.world.creatures.empty() && c0.world.creatures[0].ai.active,
+            ctx + ": Cornelius slot 0 not active at battle start");
+
+    if (expectedLoadout) {
+      require(c0.world.creatures[0].ai.maximumHealth == expectedLoadout->maxHealth,
+              ctx + ": in-battle Cornelius maxHealth=" +
+                  std::to_string(c0.world.creatures[0].ai.maximumHealth) +
+                  " != campaign loadout maxHealth=" + std::to_string(expectedLoadout->maxHealth));
+      require(c0.native.wizards.has_value() && !c0.native.wizards->controllers.empty(),
+              ctx + ": missing wizard state at battle start");
+      const auto &ws0 = *c0.native.wizards;
+      const auto &ctrl0 = ws0.controllers[0];
+      const unsigned inBattleMaxMana = ctrl0.maximumMana;
+      const unsigned inBattleStartMana =
+          ws0.admission.resource.empty() ? 0u : (ws0.admission.resource[0] >> 8);
+      require(inBattleMaxMana == expectedLoadout->startingMana,
+              ctx + ": in-battle Cornelius maxMana=" + std::to_string(inBattleMaxMana) +
+                  " != campaign loadout startingMana=" +
+                  std::to_string(expectedLoadout->startingMana));
+      require(inBattleStartMana == expectedLoadout->startingMana,
+              ctx + ": in-battle Cornelius startMana=" + std::to_string(inBattleStartMana) +
+                  " != campaign loadout startingMana=" +
+                  std::to_string(expectedLoadout->startingMana));
+      require(ctrl0.spellbook.controlLimit == expectedLoadout->controlLimit,
+              ctx + ": in-battle controlLimit=" + std::to_string(ctrl0.spellbook.controlLimit) +
+                  " != campaign loadout controlLimit=" +
+                  std::to_string(expectedLoadout->controlLimit));
+      for (unsigned a = 0u; a < 3u; ++a) {
+        require(ctrl0.spellbook.talismanCounts[a] == expectedLoadout->talismans[a],
+                ctx + ": in-battle talismanCounts[" + std::to_string(a) + "]=" +
+                    std::to_string(ctrl0.spellbook.talismanCounts[a]) + " != campaign loadout " +
+                    std::to_string(expectedLoadout->talismans[a]));
+      }
+      // Verify NO phantom ingredients leaked from _startGREEK.wzd / _startMEDIEVAL.wzd!
+      std::set<unsigned> allowedIng(expectedLoadout->grantIngredients.begin(),
+                                    expectedLoadout->grantIngredients.end());
+      for (unsigned id = 0u; id < 21u; ++id) {
+        if (ctrl0.spellbook.ingredients[id] > 0u) {
+          require(allowedIng.count(id) == 1u,
+                  ctx + ": phantom ingredient mitem=" + std::to_string(id) +
+                      " leaked into battle spellbook (not owned in campaign!)");
+        }
+      }
+      // Verify every explicitly slotted talisman assignment arrived intact and learned its spell.
+      for (unsigned a = 0u; a < 3u; ++a) {
+        for (unsigned sl = 0u; sl < expectedLoadout->talismans[a] && sl < 21u; ++sl) {
+          const int wantIng = expectedLoadout->talismanAssignments[a * 21u + sl];
+          if (wantIng >= 0 && wantIng < 21) {
+            require(ctrl0.spellbook.assignments[a * 21u + sl] == wantIng,
+                    ctx + ": talisman slot (" + std::to_string(a) + "," + std::to_string(sl) +
+                        ") got ing=" + std::to_string(ctrl0.spellbook.assignments[a * 21u + sl]) +
+                        " want=" + std::to_string(wantIng));
+            if (unsigned(wantIng) < ws0.ingredientRecipes.size()) {
+              const unsigned sp = ws0.ingredientRecipes[unsigned(wantIng)].spell[a];
+              if (sp > 0u && sp < 104u && mnm::command_session::isWizardSpell(sp)) {
+                require(ctrl0.learned[sp],
+                        ctx + ": slotted talisman spell " + std::to_string(sp) + " not learned");
+              }
+            }
+          }
+        }
+      }
+    }
+
+    if (checkCompletedRegions) {
+      const auto view = control.buildWorldView();
+      require(view.completedRegions == expectedCompleted,
+              ctx + ": ScenarioWorldView::completedRegions mismatch (got " +
+                  std::to_string(view.completedRegions.size()) + ", want " +
+                  std::to_string(expectedCompleted.size()) + ")");
+    }
+
+    const unsigned reloadTick = std::max(4u, ticksToRun / 2u);
+    for (unsigned t = 1u; t <= ticksToRun; ++t) {
+      // Issue an authentic cast or movement order on Cornelius periodically.
+      if (t == 3u || t == 12u) {
+        const auto &cc = control.continuation();
+        if (!cc.world.creatures.empty() && cc.world.creatures[0].ai.active &&
+            cc.world.creatures[0].ai.health > 0u && cc.native.wizards &&
+            !cc.native.wizards->controllers.empty()) {
+          const auto &ws = *cc.native.wizards;
+          const auto &ctrl = ws.controllers[0];
+          const unsigned manaWhole =
+              ws.admission.resource.empty() ? 0u : (ws.admission.resource[0] >> 8);
+          for (unsigned sp = 1u; sp <= 23u && sp < ws.admission.spells.size(); ++sp) {
+            const bool known = (sp < ctrl.learned.size() && ctrl.learned[sp]) ||
+                               (sp < ctrl.spellbook.innateSpells.size() &&
+                                ctrl.spellbook.innateSpells[sp]);
+            if (known && ws.admission.spells[sp].cost > 0u &&
+                ws.admission.spells[sp].cost <= manaWhole && !ctrl.pendingCast) {
+              game::CreatureIntent cast;
+              cast.actor = game::Handle{0u, cc.generations.at(0)};
+              cast.kind = game::CreatureOrderKind::cast;
+              cast.spell = sp;
+              const auto &p = cc.world.creatures[0].ai.position;
+              cast.position = {std::clamp(p.x + 1, 1, std::max(1, cc.world.dimensions.x - 2)),
+                               p.y, p.z};
+              bool okC = false, okS = false;
+              try {
+                control.command(cast);
+                okC = true;
+              } catch (...) {
+              }
+              try {
+                shadow.command(cast);
+                okS = true;
+              } catch (...) {
+              }
+              require(okC == okS, ctx + " tick " + std::to_string(t) + ": cast acceptance diverged");
+              break;
+            }
+          }
+        }
+      }
+
+      const auto repC = control.step();
+      const auto repS = shadow.step();
+      require(repC.simulationTick == repS.simulationTick &&
+                  repC.pausedForDialogue == repS.pausedForDialogue &&
+                  repC.pendingDialogueEventId == repS.pendingDialogueEventId &&
+                  repC.outcome == repS.outcome,
+              ctx + " tick " + std::to_string(t) + ": step report diverged");
+      ++totalBattleTicks;
+
+      if (repC.pausedForDialogue && repC.pendingDialogueEventId.has_value()) {
+        (void)control.acknowledgeDialogueAndChain(*repC.pendingDialogueEventId, false);
+        (void)shadow.acknowledgeDialogueAndChain(*repC.pendingDialogueEventId, false);
+      }
+
+      unsigned activeNow = 0u;
+      for (const auto &cr : control.continuation().world.creatures) {
+        if (cr.ai.active)
+          ++activeNow;
+      }
+      peakActiveCreatures = std::max(peakActiveCreatures, activeNow);
+
+      if (t == reloadTick && t < ticksToRun) {
+        const auto ctrlBytes = control.exportCheckpointBytes();
+        const auto shadBytes = shadow.exportCheckpointBytes();
+        require(ctrlBytes == shadBytes,
+                ctx + " tick " + std::to_string(t) + ": pre-reload MNMMIS01 bytes diverged");
+        const auto meta = game::inspectSaveBytes(shadBytes, "mid.mnm");
+        require(meta.valid && meta.format == game::SaveFormatKind::missionCheckpoint &&
+                    meta.formatVersion == 7u,
+                ctx + ": save_library rejected mid-battle MNMMIS01 v7: " + meta.errorDetail);
+        shadow = loaded.resume(shadBytes);
+        require(shadow.exportCheckpointBytes() == shadBytes,
+                ctx + " tick " + std::to_string(t) + ": MNMMIS01 v7 resume not byte-idempotent");
+        ++midBattleReloads;
+      }
+
+      if (repC.outcome != enc::MissionOutcome::inProgress)
+        break;
+    }
+
+    require(control.exportCheckpointBytes() == shadow.exportCheckpointBytes(),
+            ctx + ": final MNMMIS01 v7 bytes diverged after mid-battle reload");
+
+    lootOut = {};
+    lootOut.exitedViaPortal = true;
+    lootOut.scriptedExperience =
+        std::uint32_t(std::max<std::int64_t>(0, control.totalExperience()));
+    lootOut.maxScriptedExperience = std::uint32_t(
+        std::max<std::int64_t>(lootOut.scriptedExperience, control.maxRegionExperience()));
+    for (auto ing : control.awardedIngredients())
+      lootOut.awardedIngredients.push_back(ing);
+    for (auto item : control.gainedItems())
+      lootOut.gainedItems.push_back(item);
+  };
+
+  // -------------------------------------------------------------------------
+  // Phase 0: Tutorial (Celtic Region 9) -> marks tutorialCompleted + persists!
+  // -------------------------------------------------------------------------
+  {
+    enc::InstalledMissionLoadOptions tutOpts;
+    tutOpts.realm = "Celtic";
+    tutOpts.regionId = 9;
+    tutOpts.difficulty = 0;
+    tutOpts.seed = 909u;
+    tutOpts.regionSeed = 909u;
+    tutOpts.autoCompleteDialogue = false;
+    tutOpts.startEnemyWizardDormant = true;
+    tutOpts.stitchFullRegion = true;
+    tutOpts.loadCampaignWizardProfiles = true;
+    tutOpts.poolCapacity = 96u;
+    tutOpts.sp1Balance = sp1Balance;
+    tutOpts.startingMana = 50u;
+    tutOpts.playerMaxHealth = 200u;
+    tutOpts.playerControlLimit = 15u;
+    tutOpts.defaultCastWindup = 3u;
+    tutOpts.talismans = std::array<unsigned, 3>{1u, 1u, 1u};
+    tutOpts.grantIngredients = {1u, 3u, 4u};
+    tutOpts.extraSpells = {71u};
+    std::array<int, 63> tutSlots{};
+    tutSlots.fill(-1);
+    tutSlots[0] = 3;
+    tutSlots[21] = 1;
+    tutSlots[42] = 4;
+    tutOpts.playerTalismanAssignments = tutSlots;
+
+    auto tutLoaded = enc::loadInstalledCampaignMission(install, tutOpts);
+    shell::CampaignMissionLoot tutLoot;
+    stepMissionWithMidReload(tutLoaded, 909u, std::min(battleTicks, 24u), "Arm6/Tutorial_CelticR9",
+                             tutLoot, false, {}, nullptr);
+    st.tutorialCompleted = true;
+    verifyJsonAndMnmcRoundTrip(tmpDir, QStringLiteral("after-tutorial"), st, regions,
+                               "Arm6/Tutorial_CelticR9");
+    QString err;
+    auto reloaded = shell::loadPureNativeCampaign(tmpDir, QStringLiteral("after-tutorial"), &err);
+    require(reloaded.has_value() && reloaded->tutorialCompleted,
+            "Arm6/Tutorial: tutorialCompleted did not survive JSON reload");
+    st = std::move(*reloaded);
+    ++campaignReloads;
+    ++totalMissions;
+  }
+
+  // -------------------------------------------------------------------------
+  // Phase 1..3: Continuous Celtic (1..8) -> Greek (1..12) -> Medieval (1..16)
+  // -------------------------------------------------------------------------
+  unsigned regionsCleared = 0u;
+  for (int realm = 0; realm < 3; ++realm) {
+    require(st.isRealmUnlocked(realm),
+            "Arm6: realm " + std::to_string(realm) + " should be unlocked");
+    if (realm == 0) {
+      require(!st.isRealmUnlocked(1) && !st.isRealmUnlocked(2),
+              "Arm6: Greek/Medieval must start locked");
+    } else if (realm == 1) {
+      require(!st.isRealmUnlocked(2), "Arm6: Medieval must stay locked until Greek R12");
+    }
+    if (st.progression.activeRealmIndex() != std::uint32_t(realm)) {
+      require(st.progression.switchRealm(std::uint32_t(realm)),
+              "Arm6: switchRealm failed for realm " + std::to_string(realm));
+    }
+    st.activeRealm = realm;
+
+    const int nPlayable = counts[std::size_t(realm)];
+    std::set<int> remaining;
+    for (int r = 1; r <= nPlayable; ++r)
+      remaining.insert(r);
+
+    while (!remaining.empty()) {
+      std::vector<int> candidates;
+      for (int r : remaining) {
+        const bool uiUnlocked = st.isRegionUnlocked(realm, r);
+        const bool progUnlocked =
+            st.progression.canEnterRegion(std::uint32_t(realm), std::uint32_t(r));
+        require(uiUnlocked == progUnlocked,
+                "Arm6: UI/Progression unlock mismatch at realm=" + std::to_string(realm) +
+                    " region=" + std::to_string(r));
+        if (uiUnlocked)
+          candidates.push_back(r);
+      }
+      require(!candidates.empty(),
+              "Arm6: SOFT-LOCK! No unlocked regions remaining in realm " + std::to_string(realm));
+
+      int chosen = candidates.front();
+      if (candidates.size() > 1u) {
+        std::vector<int> nonBoss;
+        for (int c : candidates) {
+          if (c != nPlayable)
+            nonBoss.push_back(c);
+        }
+        if (!nonBoss.empty())
+          chosen = nonBoss[rng.range(unsigned(nonBoss.size()))];
+      }
+
+      const QString regId = regionIdFor(realm, chosen);
+      const std::string ctx = "Arm6/" + regId.toStdString();
+      const int diff = int((regionsCleared + (sp1Balance ? 1u : 0u)) % 4u);
+      const unsigned missionSeed =
+          unsigned((seed + unsigned(realm * 101 + chosen * 17)) & 0xffffu);
+
+      // Build exact campaign -> battle loadout options!
+      const auto loadout = st.resolveBattleLoadout();
+      const auto expectedCompleted = st.progression.completedGlobalRegions();
+      enc::InstalledMissionLoadOptions mopts;
+      mopts.realm = realmNameFor(realm);
+      mopts.regionId = chosen;
+      mopts.difficulty = diff;
+      mopts.seed = missionSeed;
+      mopts.regionSeed = missionSeed;
+      mopts.autoCompleteDialogue = false;
+      mopts.startEnemyWizardDormant = true;
+      mopts.stitchFullRegion = true;
+      mopts.loadCampaignWizardProfiles = true;
+      mopts.poolCapacity = 96u;
+      mopts.sp1Balance = sp1Balance;
+      mopts.startingMana = loadout.startingMana;
+      mopts.playerMaxHealth = loadout.maxHealth;
+      mopts.playerControlLimit = loadout.controlLimit;
+      mopts.defaultCastWindup = 3u;
+      mopts.talismans = loadout.talismans;
+      mopts.grantIngredients = loadout.grantIngredients;
+      mopts.extraSpells = loadout.extraSpells;
+      mopts.playerTalismanAssignments = loadout.talismanAssignments;
+      mopts.completedRegions = expectedCompleted;
+
+      auto loaded = enc::loadInstalledCampaignMission(install, mopts);
+      const QString regName = QString::fromStdString(loaded.regionName);
+
+      // Defeat -> Retry transition once per realm (Celtic R2, Greek R3, Medieval R4).
+      if ((realm == 0 && chosen == 2) || (realm == 1 && chosen == 3) ||
+          (realm == 2 && chosen == 4)) {
+        const int xpBefore = st.experiencePoints;
+        const auto defSum =
+            st.recordBattleOutcome(regId, regName, realm, chosen, diff, false, 65u, counts);
+        require(!defSum.victory && defSum.totalAwarded == 0u &&
+                    st.experiencePoints == xpBefore && !st.isRegionCompleted(regId),
+                ctx + ": defeat mutated XP or completed region");
+        assertCampaignInvariants(st, ctx + "/afterDefeat", &prevGrim);
+        verifyJsonAndMnmcRoundTrip(tmpDir, QStringLiteral("defeat-%1-%2").arg(realm).arg(chosen),
+                                   st, regions, ctx + "/defeatRT");
+        QString err;
+        auto reloadedDef = shell::loadPureNativeCampaign(
+            tmpDir, QStringLiteral("defeat-%1-%2").arg(realm).arg(chosen), &err);
+        require(reloadedDef.has_value() && !reloadedDef->isRegionCompleted(regId),
+                ctx + ": defeat reload failed");
+        st = std::move(*reloadedDef);
+        ++campaignReloads;
+        ++defeatsRetried;
+      }
+
+      // Launch real stitched CampaignMissionSession and verify loadout + mid-battle reload!
+      shell::CampaignMissionLoot loot;
+      stepMissionWithMidReload(loaded, missionSeed, battleTicks, ctx, loot, true, expectedCompleted,
+                               &loadout);
+
+      // Supplement with discovered region script ingredients/artifacts if short soak didn't
+      // walk the entire map to every chest, so economy progression exercises all 21 ingredients!
+      for (const auto &rec : regions[std::size_t(realm)]) {
+        if (!rec.isShipNode && rec.regionNumber == chosen) {
+          if (loot.maxScriptedExperience == 0u && rec.scriptMaxExperienceKnown)
+            loot.maxScriptedExperience = rec.scriptMaxExperience;
+          for (auto ing : rec.scriptIngredients) {
+            if (std::find(loot.awardedIngredients.begin(), loot.awardedIngredients.end(), ing) ==
+                loot.awardedIngredients.end()) {
+              loot.awardedIngredients.push_back(ing);
+            }
+          }
+          for (auto art : rec.scriptArtifacts) {
+            if (std::find(loot.gainedItems.begin(), loot.gainedItems.end(), std::int32_t(art)) ==
+                loot.gainedItems.end()) {
+              loot.gainedItems.push_back(std::int32_t(art));
+            }
+          }
+          break;
+        }
+      }
+
+      const int xpBeforeWin = st.experiencePoints;
+      const auto winSum = st.recordBattleOutcome(regId, regName, realm, chosen, diff, true,
+                                                 battleTicks, counts, loot);
+      require(winSum.victory && winSum.firstClear && winSum.totalAwarded > 0u,
+              ctx + ": first clear failed to award XP");
+      require(st.experiencePoints == xpBeforeWin + int(winSum.totalAwarded),
+              ctx + ": XP balance mismatch after victory");
+      require(st.isRegionCompleted(regId) &&
+                  st.progression.isRegionCompleted(std::uint32_t(realm), std::uint32_t(chosen)),
+              ctx + ": region not marked completed after victory");
+      assertCampaignInvariants(st, ctx + "/afterVictory", &prevGrim);
+      prevGrim = snapshotGrimoire(st);
+
+      // Between-battle economy: buy Character Screen upgrades (Mana, Health, Control, Talismans).
+      st.progression.setUpgradePricingMode(game::UpgradePricingMode::pe32CharacterScreen);
+      const std::array<game::WizardAttribute, 6> attrs{
+          game::WizardAttribute::maxMana,        game::WizardAttribute::maxHealth,
+          game::WizardAttribute::controlLimit,   game::WizardAttribute::talismanLaw,
+          game::WizardAttribute::talismanNeutral, game::WizardAttribute::talismanChaos,
+      };
+      for (unsigned k = 0u; k < 2u; ++k) {
+        const auto attr = attrs[(regionsCleared * 2u + k) % attrs.size()];
+        if (st.progression.canUpgradeAttribute(attr)) {
+          const auto cost = st.progression.attributeUpgradeCost(attr);
+          const auto xpPre = st.progression.experience();
+          require(cost.has_value() && st.progression.upgradeAttribute(attr),
+                  ctx + ": upgradeAttribute failed");
+          require(st.progression.experience() == xpPre - *cost,
+                  ctx + ": upgradeAttribute XP cost mismatch");
+          st.syncUiStateFromProgression();
+          assertCampaignInvariants(st, ctx + "/afterUpgrade", &prevGrim);
+          ++upgradesBought;
+        }
+      }
+
+      // Equip shelf ingredients into available talisman slots so Cornelius's Spellbox grows!
+      {
+        bool equippedAny = false;
+        for (std::uint32_t a = 0u; a < 3u; ++a) {
+          for (std::uint32_t sl = 0u; sl < st.progression.spellbook().talismanCounts[a]; ++sl) {
+            if (st.progression.spellbook().shelfIngredients.empty())
+              break;
+            // Check if slot (a, sl) is free.
+            bool occupied = false;
+            for (const auto &eq : st.progression.spellbook().equippedTalismans) {
+              if (eq.alignment == a && eq.slot == sl) {
+                occupied = true;
+                break;
+              }
+            }
+            if (!occupied) {
+              const std::uint32_t ing = st.progression.spellbook().shelfIngredients.front();
+              if (st.progression.equipIngredient(a, sl, ing)) {
+                (void)game::syncEquippedTalismanRecipes(st.progression, recipes);
+                equippedAny = true;
+              }
+            }
+          }
+        }
+        if (equippedAny) {
+          st.syncUiStateFromProgression();
+          assertCampaignInvariants(st, ctx + "/afterEquip", &prevGrim);
+        }
+      }
+
+      // Research newly eligible spells.
+      const auto rmode = (regionsCleared % 2u == 0u)
+                             ? game::SpellDiscoveryMode::nativeXpResearch
+                             : game::SpellDiscoveryMode::pe32FreePortmanteau;
+      for (const auto &cand : game::listSpellResearchCandidates(st.progression, recipes, rmode)) {
+        if (cand.canResearch) {
+          const auto rcpt = game::researchSpell(st.progression, cand.spellId, recipes, rmode);
+          require(rcpt.researched, ctx + ": researchSpell failed");
+          st.syncUiStateFromProgression();
+          assertCampaignInvariants(st, ctx + "/afterResearch", &prevGrim);
+          prevGrim = snapshotGrimoire(st);
+          ++spellsResearched;
+          break;
+        }
+      }
+
+      // Cross-realm backtrack replay check once in Greek (replay Celtic R1) & Medieval (replay Greek R1).
+      if ((realm == 1 && regionsCleared == 8u) || (realm == 2 && regionsCleared == 20u)) {
+        const int prevRealm = realm - 1;
+        const QString prevRegId = regionIdFor(prevRealm, 1);
+        const int xpPre = st.experiencePoints;
+        const auto backRep = st.recordBattleOutcome(
+            prevRegId, QStringLiteral("Backtrack R1"), prevRealm, 1, 3, true, 90u, counts, loot);
+        require(backRep.victory && !backRep.firstClear,
+                ctx + ": cross-realm replay should not mark firstClear");
+        require(st.experiencePoints == xpPre + int(backRep.totalAwarded),
+                ctx + ": cross-realm replay XP mismatch");
+        require(st.isRealmUnlocked(realm),
+                ctx + ": cross-realm replay broke current realm unlock");
+        assertCampaignInvariants(st, ctx + "/afterCrossRealmReplay", &prevGrim);
+        prevGrim = snapshotGrimoire(st);
+        ++crossRealmReplays;
+      }
+
+      // Cold save & reload JSON + MNMCAMP every 3 regions and on every realm boss!
+      if (regionsCleared % 3u == 0u || chosen == nPlayable) {
+        const QString slotName = QStringLiteral("soak-r%1-%2").arg(realm).arg(chosen);
+        verifyJsonAndMnmcRoundTrip(tmpDir, slotName, st, regions, ctx + "/coldSave");
+        const auto scan = shell::scanUnifiedSaveLibrary(tmpDir);
+        require(scan.invalidCount == 0u && !scan.items.empty(),
+                ctx + ": scanUnifiedSaveLibrary reported invalid saves");
+        QString err;
+        auto reloaded = shell::loadPureNativeCampaign(tmpDir, slotName, &err);
+        require(reloaded.has_value(), ctx + ": cold reload failed: " + err.toStdString());
+        st = std::move(*reloaded);
+        assertCampaignInvariants(st, ctx + "/afterColdReload", &prevGrim);
+        ++campaignReloads;
+      }
+
+      remaining.erase(chosen);
+      ++regionsCleared;
+      ++totalMissions;
+    }
+  }
+
+  require(regionsCleared == 36u && totalMissions == 37u,
+          "Arm6: expected Tutorial + all 36 playable regions (37 total)");
+  require(st.tutorialCompleted, "Arm6: tutorialCompleted lost across 37-region campaign");
+  require(st.isCampaignCompleted(), "Arm6: campaign not marked completed after Medieval R16");
+  require(st.isRealmUnlocked(0) && st.isRealmUnlocked(1) && st.isRealmUnlocked(2),
+          "Arm6: not all 3 realms unlocked at finale");
+  require(st.stats[0] > 50 && st.stats[1] > 200 && st.stats[2] > 15,
+          "Arm6: expected Cornelius Mana/Health/Control to grow over 37-region campaign");
+  require(st.stats[3] + st.stats[4] + st.stats[5] > 3,
+          "Arm6: expected Cornelius talisman count to grow over 37-region campaign");
+  require(st.progression.spellbook().ownedIngredients.size() >= 15u,
+          "Arm6: expected >= 15 collected ingredients across 37 regions");
+  require(st.progression.spellbook().grimoire.size() >= 60u,
+          "Arm6: expected rich Grimoire progression across 37 regions");
+
+  verifyJsonAndMnmcRoundTrip(tmpDir, QStringLiteral("finale-complete"), st, regions, "Arm6/finale");
+
+  const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                      std::chrono::steady_clock::now() - t0)
+                      .count();
+  std::cout << "[PASS] Arm6_Continuous_1To37_LiveCampaignSoak"
+            << (sp1Balance ? "_SP1" : "_v10")
+            << " seed=" << seed << " missions=" << totalMissions
+            << " ticks=" << totalBattleTicks << " midReloads=" << midBattleReloads
+            << " campReloads=" << campaignReloads << " upgrades=" << upgradesBought
+            << " researched=" << spellsResearched << " defeatsRetried=" << defeatsRetried
+            << " crossReplays=" << crossRealmReplays
+            << " peakCreatures=" << peakActiveCreatures
+            << " finalStats=" << st.stats[0] << "/" << st.stats[1] << "/" << st.stats[2]
+            << "/" << st.stats[3] << "-" << st.stats[4] << "-" << st.stats[5]
+            << " ownedIng=" << st.progression.spellbook().ownedIngredients.size()
+            << " equipped=" << st.talismanLoadout.size()
+            << " spells=" << st.progression.spellbook().unlockedSpells.size()
+            << " artifacts=" << st.progression.spellbook().otherInventory.size()
+            << " grimoire=" << st.progression.spellbook().grimoire.size()
+            << " xp=" << st.experiencePoints
+            << " rating=" << st.wizardRating().toStdString()
+            << " ms=" << ms << "\n";
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1028,12 +1601,14 @@ int main(int argc, char **argv) try {
 
   if (argc < 2) {
     std::cerr << "Usage: native-campaign-progression-economy-fuzz-test INSTALL_ROOT "
-                 "[--seed N] [--arm 1..5] [--sav PATH]\n";
+                 "[--seed N] [--arm 1..6] [--ticks N] [--sp1] [--sav PATH]\n";
     return 2;
   }
   const fs::path install(argv[1]);
   std::uint64_t seed = 20261225ull;
   unsigned onlyArm = 0u;
+  unsigned battleTicks = 28u;
+  bool sp1Balance = false;
   std::vector<fs::path> savPaths;
   for (int i = 2; i < argc; ++i) {
     const std::string arg(argv[i]);
@@ -1041,6 +1616,10 @@ int main(int argc, char **argv) try {
       seed = std::stoull(argv[++i]);
     else if (arg == "--arm" && i + 1 < argc)
       onlyArm = static_cast<unsigned>(std::stoul(argv[++i]));
+    else if (arg == "--ticks" && i + 1 < argc)
+      battleTicks = static_cast<unsigned>(std::stoul(argv[++i]));
+    else if (arg == "--sp1")
+      sp1Balance = true;
     else if (arg == "--sav" && i + 1 < argc)
       savPaths.emplace_back(argv[++i]);
   }
@@ -1056,6 +1635,8 @@ int main(int argc, char **argv) try {
     arm4RandomizedChaosStateMachine(install, seed);
   if ((onlyArm == 0u || onlyArm == 5u) && !savPaths.empty())
     arm5RetailSavImportAndContinue(install, savPaths, seed);
+  if (onlyArm == 0u || onlyArm == 6u)
+    arm6Continuous1To37LiveCampaignSoak(install, seed, battleTicks, sp1Balance);
 
   const auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                            std::chrono::steady_clock::now() - tStart)

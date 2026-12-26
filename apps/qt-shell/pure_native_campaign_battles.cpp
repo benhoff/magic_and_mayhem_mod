@@ -597,6 +597,7 @@ bool PureNativeCampaignWindow::launchRegionBattle(const QString &regionId,
     spec.mission.realm = kMissionRealmNames[std::size_t(rec->realmIndex)];
     spec.mission.regionId = rec->regionNumber;
     spec.mission.difficulty = activeBattleDifficulty_;
+    spec.mission.completedRegions = state_.progression.completedGlobalRegions();
   }
   spec.seed = deterministicRegionSeed(*rec, activeBattleDifficulty_);
   spec.enableAudio = options_.enableAudio;

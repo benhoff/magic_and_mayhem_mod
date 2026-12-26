@@ -156,6 +156,19 @@ EmbeddedPureNativeBattleSummary inspectEmbeddedPureNativeBattleForTests(const QW
         ++out.openPortals;
     }
     const auto &cont = ms->continuation();
+    out.creaturePoolSize = cont.world.creatures.size();
+    if (!cont.world.creatures.empty())
+      out.playerMaxHealth = cont.world.creatures[0].ai.maximumHealth;
+    if (cont.native.wizards && !cont.native.wizards->controllers.empty()) {
+      const auto &ctrl0 = cont.native.wizards->controllers[0];
+      out.playerControlLimit = ctrl0.spellbook.controlLimit;
+      out.playerTalismans = ctrl0.spellbook.talismanCounts;
+      for (unsigned id = 0u; id < 21u; ++id) {
+        if (ctrl0.spellbook.ingredients[id] > 0u)
+          out.playerOwnedIngredients.push_back(id);
+      }
+    }
+    out.completedRegions = ms->buildWorldView().completedRegions;
     for (const auto &obj : cont.native.worldObjects) {
       if (obj.active)
         ++out.activeWorldObjects;

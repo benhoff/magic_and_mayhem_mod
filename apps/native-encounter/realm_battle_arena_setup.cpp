@@ -370,10 +370,12 @@ void configureWizardSpellbook(const DecodedRealmBattleInputs &d, const Profile &
     const std::optional<std::array<unsigned, 3>> playerTalismans =
         (w == 0 && d.hasPlayerLoadout) ? std::optional<std::array<unsigned, 3>>(d.talismans)
                                        : std::nullopt;
+    const bool includeWzdItems =
+        !(w == 0 && d.hasPlayerLoadout && (!d.grantIngredients.empty() || playerHasExplicitAssignments));
     initializeWizardSpellbook(ctrl, wd, ws.ingredientRecipes, playerInnate, playerGrants,
                               playerTalismans,
                               /*includeWzdStartSpells=*/!(w == 0 && playerHasExplicitAssignments),
-                              aiOptPtr);
+                              aiOptPtr, includeWzdItems);
     filterRosterSummonSpells(d, ctrl);
   } else {
     std::vector<unsigned> innate = d.roster;

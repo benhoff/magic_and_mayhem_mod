@@ -84,7 +84,12 @@ void populateWizardStatsAndTypes(DecodedRealmBattleInputs &d, Profile &p) {
       const unsigned rawMm = unsigned(std::max(0, scaledStats.mana));
       const bool respectRawMana =
           d.hasMultiWizard ? (w != 0) : (w == 1 && d.hasWizardProfiles);
-      const unsigned mm = respectRawMana ? rawMm : std::max(d.startingMana, rawMm);
+      // When an explicit continuous-campaign player loadout sets startingMana,
+      // treat it as Cornelius's authoritative MaxMana so entering Greek/Medieval
+      // does not silently inflate MaxMana from _startGREEK/_startMEDIEVAL.wzd.
+      const unsigned mm = (w == 0 && d.hasPlayerLoadout && d.startingMana > 0u)
+                              ? d.startingMana
+                              : (respectRawMana ? rawMm : std::max(d.startingMana, rawMm));
       // Authentic Chaos.exe (0x005929ae..0x00592b33): wizards with .wzd profiles
       // start at their own ManaModify-scaled MaxMana without a second legacy
       // difficulty multiplier or player-mana cap (when d.startingMana == 0, use full mm).

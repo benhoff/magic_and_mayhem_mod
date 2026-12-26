@@ -10,6 +10,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -22,6 +23,7 @@ struct PureNativeMissionSpec {
   std::string realm;
   std::int32_t regionId = 1;
   std::int32_t difficulty = 1;
+  std::set<std::int32_t> completedRegions{};
 };
 
 struct PureNativeSpellboxLoadout {
@@ -126,6 +128,12 @@ struct EmbeddedPureNativeBattleSummary {
   std::size_t completedEvents = 0;
   std::size_t totalInventoryItems = 0;
   std::uint64_t scenarioTick = 0;
+  std::size_t creaturePoolSize = 0;
+  unsigned playerMaxHealth = 0;
+  unsigned playerControlLimit = 0;
+  std::array<unsigned, 3> playerTalismans{0u, 0u, 0u};
+  std::vector<unsigned> playerOwnedIngredients;
+  std::set<std::int32_t> completedRegions;
 };
 
 struct EmbeddedPureNativeTutorialSnapshot {

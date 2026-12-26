@@ -955,8 +955,9 @@ encounter::InstalledMissionLoadOptions PureNativeBattleWindow::buildStartMission
   mopts.seed = missionSeed;
   mopts.autoCompleteDialogue = false;
   mopts.startEnemyWizardDormant = true;
-  mopts.poolCapacity = 32u;
+  mopts.poolCapacity = 96u;
   mopts.sp1Balance = nativeOptions_.sp1Balance;
+  mopts.completedRegions = options_.mission.completedRegions;
   if (options_.spellbox.enabled) {
     mopts.startingMana = std::max(1u, options_.spellbox.startingMana);
     mopts.defaultCastWindup = options_.spellbox.defaultCastWindup;

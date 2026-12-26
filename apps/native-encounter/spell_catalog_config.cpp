@@ -273,7 +273,8 @@ void initializeWizardSpellbook(
     const std::vector<unsigned> &grantIngredients,
     const std::optional<std::array<unsigned, 3>> &overrideTalismans,
     bool includeWzdStartSpells,
-    const Pe32AiLoadoutOptimizeOptions *aiLoadoutOpt) {
+    const Pe32AiLoadoutOptimizeOptions *aiLoadoutOpt,
+    bool includeWzdStartMagicItems) {
   auto &sb = controller.spellbook;
   sb = cs::NativeWizardSpellbook{};
   sb.enabled = true;
@@ -313,9 +314,11 @@ void initializeWizardSpellbook(
         sb.innateSpells[sp] = true;
   }
 
-  for (const auto &[id, present] : wzd.startMagicItems)
-    if (present && id < 21)
-      sb.ingredients[id] = std::min(99u, sb.ingredients[id] + 1u);
+  if (includeWzdStartMagicItems) {
+    for (const auto &[id, present] : wzd.startMagicItems)
+      if (present && id < 21)
+        sb.ingredients[id] = std::min(99u, sb.ingredients[id] + 1u);
+  }
   for (unsigned id : grantIngredients)
     if (id < 21)
       sb.ingredients[id] = std::min(99u, sb.ingredients[id] + 1u);

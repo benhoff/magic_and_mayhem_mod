@@ -418,6 +418,7 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   loaded.missionConfig.startEnemyWizardDormant = options.startEnemyWizardDormant;
   loaded.missionConfig.pauseSimulationOnDialogue = !options.autoCompleteDialogue;
   loaded.missionConfig.populateMpsWorldObjects = options.stitchFullRegion;
+  loaded.missionConfig.completedRegions = options.completedRegions;
   loaded.missionConfig.populateMpsWanderingCreatures = options.stitchFullRegion;
   loaded.missionConfig.mpsDeploySeed = options.regionSeed;
   loaded.missionConfig.maxWanderingCreatures =

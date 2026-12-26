@@ -620,6 +620,8 @@ struct InstalledMissionLoadOptions {
   std::optional<std::string> playerWizardPathOverride{};
   // Opt-in official UK SP1 (v1.100) gameplay balance overlay (spells/creature/Greek WZDs).
   bool sp1Balance = false;
+  // Conquered global campaign regions (1..36) forwarded into ScenarioWorldView::completedRegions.
+  std::set<std::int32_t> completedRegions{};
 };
 
 struct LoadedCampaignMission {

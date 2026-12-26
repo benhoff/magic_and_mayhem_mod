@@ -3605,6 +3605,84 @@ void testLiveUxWalkthroughRegressions(const std::filesystem::path &assetsRoot) {
   }
 }
 
+void testContinuousRealmTransitionLoadoutContinuity(const std::filesystem::path &assetsRoot) {
+  QTemporaryDir tmp;
+  require(tmp.isValid(), "realm transition continuity temp dir");
+  PureNativeCampaignOptions opts;
+  opts.assetsRoot = assetsRoot;
+  opts.saveDir = std::filesystem::path(tmp.path().toStdString());
+  opts.enableAudio = false;
+  opts.silentAudio = true;
+  opts.enableCutscenes = false;
+
+  const auto regions = mnm::shell::discoverCampaignRegions(assetsRoot);
+  auto seeded = mnm::shell::createNewPureNativeCampaign(regions);
+  // Conquer all 8 Celtic regions to unlock Greek, with custom upgraded campaign stats
+  // (80 mana < _startGREEK.wzd 115, 280 HP, 18 control, 2/2/2 talismans) and ONLY
+  // 3 owned ingredients {1, 3, 4} so any _startGREEK.wzd phantom ingredient leak is caught!
+  for (int rNum = 1; rNum <= 8; ++rNum) {
+    const auto &rec = regions[0][std::size_t(rNum - 1)];
+    mnm::shell::CampaignMissionLoot loot;
+    loot.exitedViaPortal = true;
+    loot.awardedIngredients = {1u, 3u, 4u}; // Keep owned set strictly to starter 3 ingredients
+    (void)seeded.recordBattleOutcome(rec.id, rec.name, 0, rNum, 1, true, 80u, {8, 12, 16}, loot);
+  }
+  seeded.applyCharacterStats(seeded.experiencePoints, {80, 280, 18, 2, 2, 2});
+  seeded.talismanLoadout.clear();
+  seeded.talismanLoadout.push_back(
+      {QStringLiteral("talisman-0-0"), QStringLiteral("ingredient-mandrake"),
+       QStringLiteral("ingredient-mandrake-a0"), 0});
+  seeded.talismanLoadout.push_back(
+      {QStringLiteral("talisman-1-0"), QStringLiteral("ingredient-brimstone"),
+       QStringLiteral("ingredient-brimstone-a1"), 1});
+  seeded.talismanLoadout.push_back(
+      {QStringLiteral("talisman-2-0"), QStringLiteral("ingredient-holly"),
+       QStringLiteral("ingredient-holly-a2"), 2});
+  seeded.syncProgressionFromUiState();
+
+  QString savedId, err;
+  require(mnm::shell::savePureNativeCampaign(opts.saveDir, QStringLiteral("greek_handoff"), seeded,
+                                             &savedId, &err),
+          "save greek_handoff campaign failed");
+
+  PureNativeCampaignWindow window(opts);
+  require(window.loadAssets(&err), "loadAssets failed for realm transition continuity");
+  require(window.openLoadGame(&err), "openLoadGame failed for greek_handoff");
+  Q_EMIT window.loadGameWidget()->loadRequested(savedId);
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
+          "loadRequested greek_handoff must enter Realm Viewer");
+  require(window.state().isRealmUnlocked(1) && window.state().isRegionUnlocked(1, 1),
+          "Greek Realm & Region 1 must be unlocked after clearing Celtic 1..8");
+  require(window.launchRegionBattle(QStringLiteral("greek-region-1"), 1, &err),
+          "launchRegionBattle greek-region-1 failed");
+  require(window.battleWindow() != nullptr, "Greek Region 1 battle window missing");
+  initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
+  require(isEmbeddedPureNativeBattleReady(window.battleWindow()),
+          "Greek Region 1 battle failed to initialize");
+
+  const auto summary = inspectEmbeddedPureNativeBattleForTests(window.battleWindow());
+  require(summary.ready && summary.isMission,
+          "Greek Region 1 live mission summary missing");
+  require(summary.creaturePoolSize >= 96u,
+          "Live campaign mission must use poolCapacity >= 96 (not 32)");
+  require(summary.playerMaxHealth == 280u,
+          "Greek Region 1 Cornelius maxHealth must match campaign stats (280)");
+  require(summary.maxMana == 80u,
+          "Greek Region 1 Cornelius maxMana must match campaign stats (80, not _startGREEK 115)");
+  require(summary.mana == 80u,
+          "Greek Region 1 Cornelius startMana must match campaign stats (80)");
+  require(summary.playerControlLimit == 18u,
+          "Greek Region 1 Cornelius controlLimit must match campaign stats (18)");
+  require(summary.playerTalismans == std::array<unsigned, 3>({2u, 2u, 2u}),
+          "Greek Region 1 talismanCounts must match campaign stats (2/2/2)");
+  require(summary.playerOwnedIngredients == std::vector<unsigned>({1u, 3u, 4u}),
+          "Greek Region 1 must NOT leak phantom _startGREEK.wzd ingredients");
+  require(summary.completedRegions.size() == 8u && summary.completedRegions.count(1) == 1u &&
+              summary.completedRegions.count(8) == 1u,
+          "Greek Region 1 ScenarioWorldView must receive completedRegions {1..8} from campaign");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -3632,6 +3710,7 @@ int main(int argc, char **argv) try {
   testReplayDeltaXpMaxExperienceAndArtifactTracking(assetsRoot);
   testSp1BalanceSpellboxAndQuickBattle(assetsRoot);
   testLiveUxWalkthroughRegressions(assetsRoot);
+  testContinuousRealmTransitionLoadoutContinuity(assetsRoot);
   std::cout << "pure-native-campaign-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

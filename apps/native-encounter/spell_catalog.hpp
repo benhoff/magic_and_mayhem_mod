@@ -141,7 +141,8 @@ void initializeWizardSpellbook(
     const std::vector<unsigned> &grantIngredients = {},
     const std::optional<std::array<unsigned, 3>> &overrideTalismans = std::nullopt,
     bool includeWzdStartSpells = false,
-    const Pe32AiLoadoutOptimizeOptions *aiLoadoutOpt = nullptr);
+    const Pe32AiLoadoutOptimizeOptions *aiLoadoutOpt = nullptr,
+    bool includeWzdStartMagicItems = true);
 
 // Update a wizard's alignment balance on cast and drift toward neutral per tick.
 void applySpellAlignmentBalance(cs::NativeWizardState &state, unsigned actor,
