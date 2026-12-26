@@ -1157,21 +1157,16 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     }
   } else if (spell == 91u && s.economy.originalRules &&
              ex.kind == cs::NativeExtendedEffectKind::totem) {
-    // Exact Chaos.exe 0x0049cdb0: when ET 6 sits above a free lower slot (e.g.
-    // cast during t <= 14 while t=1 EVT spawn puffs occupied slots 0..1), ET 32
-    // recycles a lower slot (< ET 6) and skips its spawn-tick rise step, delaying
-    // ET 33's first Totem of Fear scan by +1 tick (t+7 vs t+6).
-    bool hasFreeLowerSlot = false;
-    for (unsigned j = 0u; j < slotIdx && j < s.effects.size(); ++j) {
-      if (!s.effects[j].active) {
-        hasFreeLowerSlot = true;
-        break;
-      }
-    }
-    if (hasFreeLowerSlot) {
-      ++ex.pulseCounter;
-      ++ex.remainingTicks;
-    }
+    // Exact Chaos.exe 0x0049cdb0: ET 6 -> ET 32 (6-tick rise) -> ET 33 (active
+    // Totem of Fear) incurs a +1 tick EffectManager slot-recycle delay in BOTH
+    // slot regimes:
+    //   - If ET 6 sits above a free lower slot, ET 32 recycles < ET 6 and skips
+    //     its spawn-tick step (+1 -> ET 33 spawns at t+7 and pulses on t+7).
+    //   - If ET 6 has no free lower slot, ET 32 allocates > ET 6 (spawning ET 33
+    //     at t+6), and ET 33 recycles ET 6's freed lower slot < ET 32, skipping
+    //     its spawn-tick pulse (+1 -> first pulse at t+7).
+    ++ex.pulseCounter;
+    ++ex.remainingTicks;
   } else if (desc.kind == Pe32SpellHandlerKind::gooeyBlob) {
     activateGooeyBlobDelivery(c, profile, commands, ex);
   } else if (desc.kind == Pe32SpellHandlerKind::superFireball && s.economy.originalRules) {

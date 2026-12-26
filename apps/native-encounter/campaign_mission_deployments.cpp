@@ -970,6 +970,50 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
         }
       }
     }
+    // Exact Chaos.exe EVT mid-battle DEPLOYMENT spawns an ET 8 spawn-puff effect
+    // in the lowest free EffectManager slot for 9 ticks (active spawnTick..spawnTick+8),
+    // matching wizards_summons.cpp so subsequent mid-battle spells (e.g. Chain Lightning
+    // ET 48) observe exact EffectManager slot occupancy and lower-slot recycle timing.
+    if (c.native.tick > 1u && c.native.wizards &&
+        c.native.wizards->economy.originalRules) {
+      auto &s = *c.native.wizards;
+      unsigned puffSlot = UINT32_MAX;
+      for (unsigned j = 0u; j < s.effects.size(); ++j) {
+        if (!s.effects[j].active) {
+          puffSlot = j;
+          break;
+        }
+      }
+      const std::size_t cap = std::max<std::size_t>(s.effectCapacity, s.effects.size());
+      if (puffSlot == UINT32_MAX && s.effects.size() < cap) {
+        puffSlot = unsigned(s.effects.size());
+        s.effects.emplace_back();
+      }
+      if (puffSlot != UINT32_MAX) {
+        auto &pe = s.effects[puffSlot];
+        const unsigned pgen = pe.generation;
+        pe = {};
+        pe.generation = pgen;
+        ++pe.generation;
+        pe.active = true;
+        pe.spell = 38u;
+        pe.placement.active = false;
+        pe.placement.type = 8u;
+        cs::NativeExtendedEffect pex{};
+        pex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+        pex.resolved = true;
+        pex.source = chosenSlot;
+        pex.owner = unsigned(std::max(0, owner));
+        pex.origin = *stand;
+        pex.aim = *stand;
+        pex.radius = 0u;
+        pex.pulseInterval = 1u;
+        pex.hopsRemaining = 8u;
+        pex.remainingTicks = 9u;
+        pex.appliedCount = c.native.tick + 1u;
+        pe.extended = std::move(pex);
+      }
+    }
   });
 
   if (chosenSlot == UINT32_MAX)

@@ -536,8 +536,15 @@ bool bounceType3Projectile(const cs::Continuation &c, const Profile &profile,
       std::int32_t(effect.placement.parameters[4]),
       std::int32_t(effect.placement.parameters[5])};
 
+  const std::int32_t wSub = std::int32_t(w * 32u);
+  const std::int32_t hSub = std::int32_t(h * 32u);
   auto isSubSolid = [&](std::int32_t subX, std::int32_t subY,
                         std::int32_t subZ) -> bool {
+    // Exact Chaos.exe 0x004f6940 (Map::IsSubVoxelSolidForBounce):
+    // 1) (cell.flags & 0x30) == 0x20 -> solid.
+    // 2) Creature footprints in (tx, ty, tz) and (tx, ty, tz-1) for tz >= 1 via
+    //    (cell.flags & 0x3) && cell.occupant != 0xffff && footprint.occupied(dx, dy, dz).
+    // 3) cell.kind != 0 && !(cell.flags & 0x80) && terrainSubcellOccupied(...).
     const std::int32_t tz = subZ >> 4;
     if (tz < 0 || tz >= dims.z)
       return true;
@@ -551,8 +558,33 @@ bool bounceType3Projectile(const cs::Continuation &c, const Profile &profile,
         (std::size_t(tz) * std::size_t(h) + std::size_t(ty)) * std::size_t(w) +
         std::size_t(tx);
     const auto &cell = c.native.cells[idx];
-    if ((cell.flags & 0x30u) == 0x20u || (cell.flags & 0x4000u) != 0u)
+    if ((cell.flags & 0x30u) == 0x20u)
       return true;
+    const std::int32_t maxDown = (tz >= 1) ? 1 : 0;
+    for (std::int32_t dzStep = 0; dzStep <= maxDown; ++dzStep) {
+      const std::size_t cidx =
+          (std::size_t(tz - dzStep) * std::size_t(h) + std::size_t(ty)) *
+              std::size_t(w) +
+          std::size_t(tx);
+      const auto &ccell = c.native.cells[cidx];
+      if ((ccell.flags & 0x03u) != 0u && ccell.occupant != 0xffffu) {
+        const unsigned occSlot = unsigned(ccell.occupant - 1u);
+        if (occSlot < c.world.creatures.size()) {
+          const auto &occ = c.world.creatures[occSlot];
+          if (occ.ai.active) {
+            const std::int32_t dx =
+                game::pe32TorusSignedDelta(subX, occ.finePosition.x, wSub);
+            const std::int32_t dy =
+                game::pe32TorusSignedDelta(subY, occ.finePosition.y, hSub);
+            const std::int32_t dz = subZ - occ.finePosition.z;
+            const auto fp =
+                r::initializeCreatureFootprint(occ.height, occ.width == 2u);
+            if (fp.occupied(dx, dy, dz))
+              return true;
+          }
+        }
+      }
+    }
     if (cell.kind == 0u || (cell.flags & 0x80u) != 0u || cell.kind >= terrainCount)
       return false;
     return terrainSubcellOccupied(
@@ -570,12 +602,18 @@ bool bounceType3Projectile(const cs::Continuation &c, const Profile &profile,
   // retains the reflected ray even on bounce exhaustion; 0x4000 cell flag only
   // skips cell-list relink (0x0048eec1) rather than aborting reflection, and
   // creator slot (+0x44 / nextParams[6]) is preserved.
+  // Also preserve +0x1de/+0x1e2/+0x1e6 (parameters[22..25]) which 0x0048ee40
+  // never overwrites on bounce (only written at spawn 0x0048a9b9).
   bool reflectedUpdated = false;
   if (ricochet.reflected && ricochet.nextTargetSub != ricochet.nextStartSub) {
     const unsigned startTx = unsigned(ricochet.nextStartSub.x) >> 5;
     const unsigned startTy = unsigned(ricochet.nextStartSub.y) >> 5;
     const unsigned startTz = unsigned(ricochet.nextStartSub.z) >> 4;
     if (startTx < w && startTy < h && startTz < l) {
+      const std::uint32_t savedOriginX = effect.placement.parameters[22];
+      const std::uint32_t savedOriginY = effect.placement.parameters[23];
+      const std::uint32_t savedOriginZ = effect.placement.parameters[24];
+      const std::uint32_t savedOriginFlag = effect.placement.parameters[25];
       auto nextParams = effect.placement.parameters;
       nextParams[0] = unsigned(ricochet.nextStartSub.x);
       nextParams[1] = unsigned(ricochet.nextStartSub.y);
@@ -588,6 +626,12 @@ bool bounceType3Projectile(const cs::Continuation &c, const Profile &profile,
       const unsigned savedNext = effect.placement.next;
       initializeType3Projectile(c, nextParams, effect.placement,
                                 effect.movement.movement);
+      if (savedOriginFlag == 1u) {
+        effect.placement.parameters[22] = savedOriginX;
+        effect.placement.parameters[23] = savedOriginY;
+        effect.placement.parameters[24] = savedOriginZ;
+        effect.placement.parameters[25] = savedOriginFlag;
+      }
       if (!releaseOnExpire)
         effect.placement.next = savedNext;
       effect.movement.candidate = r::NoCreature;

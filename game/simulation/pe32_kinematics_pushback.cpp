@@ -667,8 +667,12 @@ Pe32RicochetTrajectoryResult pe32ComputeRicochetTrajectory(Pe32IntVec3 prevOpenS
     const float inVy = static_cast<float>(pe32TorusSignedDelta(segmentTargetSub.y, segmentOriginSub.y, mapHSub));
     const float inVz = static_cast<float>(segmentTargetSub.z - segmentOriginSub.z);
 
+    // Exact Chaos.exe 0x0048ee5d..0x0048f003: Effect::Bounce copies previousUnits
+    // (+0x1ea/+0x1ee/+0x1f2) into units (+0x14/+0x18/+0x1c) BEFORE calling 0x004f6ae0,
+    // so 0x004f6ae0 starts its backward/forward 4-subcell ray walk from prevOpenSub.
+    (void)hitSub;
     const auto refl = pe32ReflectVelocityOnVoxels(
-        hitSub, restitution, inVx, inVy, inVz, mapWidthTiles, mapHeightTiles, mapDepthTiles, isSubSolid, minSubZ);
+        prevOpenSub, restitution, inVx, inVy, inVz, mapWidthTiles, mapHeightTiles, mapDepthTiles, isSubSolid, minSubZ);
     if (!refl.reflected)
         return out;
 

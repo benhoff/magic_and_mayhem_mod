@@ -38,7 +38,10 @@ void Combat::advanceActivePickups() {
         // per-foodId bite ticks from NoCdAnimationPlayer (delay=5 => 12 ticks between
         // event-2 bites; advanceWorldObjects runs before advanceActivePickups so both
         // world pickup and inventory use_item tick phaseTick=1 on their spawn tick).
+        // Fruit (objectType == 2) has a 5th event-2 crunch cue at phaseTick 65
+        // (total 4 healing bites across 17, 29, 41, 53 plus 0-heal crunch at 65).
         std::array<unsigned, 4> biteTicks{{20u, 32u, 44u, 56u}};
+        unsigned extraCrunchTick = 0u;
         unsigned endTick = 62u;
         switch (pk.objectType) {
         case 1u:
@@ -49,6 +52,7 @@ void Combat::advanceActivePickups() {
           break;
         case 2u:
           biteTicks = {{17u, 29u, 41u, 53u}};
+          extraCrunchTick = 65u;
           endTick = 71u;
           break;
         case 3u:
@@ -81,6 +85,15 @@ void Combat::advanceActivePickups() {
           cue.position = eater.ai.position;
           recordSimulationCue(c, cue);
           ++pk.bitesApplied;
+        } else if (extraCrunchTick > 0u && pk.phaseTick == extraCrunchTick) {
+          SimulationAudioCue cue;
+          cue.tick = c.native.tick;
+          cue.kind = SimulationCueKind::artifactAudio;
+          cue.spellOrCueId = (pk.objectType == 4u) ? 1028u : 1027u;
+          cue.actorSlot = eater.ai.slot;
+          cue.auxArg = 0u;
+          cue.position = eater.ai.position;
+          recordSimulationCue(c, cue);
         }
         if (pk.phaseTick < endTick)
           remaining.push_back(pk);
