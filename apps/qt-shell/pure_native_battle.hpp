@@ -36,6 +36,7 @@
 #include <vector>
 
 class QComboBox;
+class QFrame;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -176,6 +177,8 @@ public:
   void cycleIdleCreature();
   bool isRoofRemovalActive() const { return roofRemovalActive_; }
   void toggleRoofRemoval();
+  void setControlsOverlayVisible(bool visible);
+  bool isControlsOverlayVisible() const;
   void rotateCamera(bool clockwise);
   void initializeForTests();
   void stepSimulationTicksForTests(int ticks);
@@ -250,6 +253,7 @@ private:
   };
 
   void setupViewportAndOverlays(QVBoxLayout *layout);
+  void setupControlsOverlay();
   void setupReplayBar(QVBoxLayout *layout);
   void setupDialogueAndModals();
   void setupMissionToolbarAndAudio();
@@ -299,6 +303,8 @@ private:
   void recordPresentedFrame(double frameMs);
   void refreshPerformanceHud();
   void layoutPerformanceHud();
+  void layoutControlsOverlay();
+  void refreshControlsOverlayMode();
   void refreshIdleCreaturesOverlay();
   void layoutIdleCreaturesOverlay();
   void showIdleCreatureFeedback(const QString &text);
@@ -454,6 +460,9 @@ private:
   QShortcut *fullscreenShortcut_ = nullptr;
   bool roofRemovalActive_ = false;
   QLabel *perfOverlay_ = nullptr;
+  QFrame *controlsOverlay_ = nullptr;
+  QLabel *controlsModeSubtitle_ = nullptr;
+  QPushButton *controlsCloseButton_ = nullptr;
   mnm::game::Pe32BattleTimeLimitState battleTimeLimit_{};
   QLabel *loadingOverlay_ = nullptr;
   std::uint64_t lastPowerSiteAmbientPulses_ = 0u;

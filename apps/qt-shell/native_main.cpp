@@ -76,7 +76,8 @@ void printUsage() {
         "  --native-campaign               Launch the pure-native campaign shell (default)\n"
         "  --native-tutorial               Launch the pure-native Celtic Region 9 Tutorial with Hermes\n"
         "  --native-battle MODE            Launch a pure-native battle (spellbook|realm|standard|power|veterancy|roster)\n"
-        "  --native-replay FILE            Play back a saved MNMREP01 battle replay (.mnr)\n\n"
+        "  --replay FILE                   Play back a saved MNMREP01 battle replay (.mnr) (alias: --native-replay)\n"
+        "  FILE.mnr                        Positional shortcut to open a saved .mnr replay directly\n\n"
         "Options:\n"
         "  --battle-assets DIR             Installed game assets root (default: <repo>/working/game-clean or working/game-nocd)\n"
         "  --assets DIR                    Alias for --battle-assets\n"
@@ -185,7 +186,7 @@ int main(int argc, char **argv) {
     parser.addOption({"native-battle",
                       "Launch a pure-native playable battle (spellbook|realm|standard|power|veterancy|roster).",
                       "mode"});
-    parser.addOption({"native-replay",
+    parser.addOption({{"native-replay", "replay"},
                       "Play back a saved MNMREP01 battle replay (.mnr).",
                       "file"});
     parser.addOption({{"battle-assets", "assets"},
@@ -259,16 +260,32 @@ int main(int argc, char **argv) {
         ? parser.value(QStringLiteral("battle-assets"))
         : resolveDefaultAssetsRoot(repoDir);
 
+    QString replayPathArg;
+    if (parser.isSet(QStringLiteral("native-replay"))) {
+        replayPathArg = parser.value(QStringLiteral("native-replay"));
+    }
+    const QStringList positional = parser.positionalArguments();
+    if (!positional.isEmpty()) {
+        if (positional.size() == 1 && replayPathArg.isEmpty() &&
+            positional.first().endsWith(QStringLiteral(".mnr"), Qt::CaseInsensitive)) {
+            replayPathArg = positional.first();
+        } else {
+            std::fprintf(stderr, "Unexpected positional argument: %s\n",
+                         qPrintable(positional.first()));
+            return 2;
+        }
+    }
+
     const bool wantsBattle =
         parser.isSet(QStringLiteral("native-battle")) || parser.isSet(QStringLiteral("battle-realm"));
-    const bool wantsReplay = parser.isSet(QStringLiteral("native-replay"));
+    const bool wantsReplay = !replayPathArg.isEmpty();
     const bool wantsTutorial = parser.isSet(QStringLiteral("native-tutorial"));
     const bool wantsCampaign =
         parser.isSet(QStringLiteral("native-campaign")) || wantsTutorial || (!wantsBattle && !wantsReplay);
 
     if (int(parser.isSet(QStringLiteral("native-campaign"))) + int(wantsTutorial) +
             int(wantsBattle) + int(wantsReplay) > 1) {
-        std::fputs("Specify at most one mode: --native-campaign, --native-tutorial, --native-battle/--battle-realm, or --native-replay.\n",
+        std::fputs("Specify at most one mode: --native-campaign, --native-tutorial, --native-battle/--battle-realm, or --replay/--native-replay.\n",
                    stderr);
         return 2;
     }
@@ -279,11 +296,11 @@ int main(int argc, char **argv) {
             parser.isSet(QStringLiteral("battle-commander")) ||
             parser.isSet(QStringLiteral("native-battle-report")) ||
             parser.isSet(QStringLiteral("native-battle-ticks"))) {
-            std::fputs("--native-replay cannot be combined with campaign-saves or battle-only options.\n", stderr);
+            std::fputs("--replay/--native-replay cannot be combined with campaign-saves or battle-only options.\n", stderr);
             return 2;
         }
         return runPureNativeReplay(
-            app, parser.value(QStringLiteral("native-replay")), assets, fullscreen, scaling, smokeTest,
+            app, replayPathArg, assets, fullscreen, scaling, smokeTest,
             enableAudio);
     }
 

@@ -113,16 +113,20 @@ def main() -> int:
             require(r_missing.returncode == 2,
                     f"missing assets should exit 2 cleanly, got rc={r_missing.returncode} err={r_missing.stderr!r}")
 
-            # 4. Corrupt --native-replay fails closed cleanly (no crash/abort).
+            # 4. Corrupt --native-replay, --replay alias, and positional .mnr fail closed cleanly (no crash/abort).
             bad_rep = tmp / "corrupt.mnr"
             bad_rep.write_bytes(b"MNMREP01\x01\x00\x00\x00corrupt")
-            r_rep = run_cli(
+            for rep_argv in (
                 [str(binary), "--native-replay", str(bad_rep), "--assets", str(assets),
                  "--silent-audio", "--smoke-test"],
-                env,
-            )
-            require(r_rep.returncode > 0,
-                    f"corrupt replay must fail cleanly (non-negative exit), got rc={r_rep.returncode} err={r_rep.stderr!r}")
+                [str(binary), "--replay", str(bad_rep), "--assets", str(assets),
+                 "--silent-audio", "--smoke-test"],
+                [str(binary), str(bad_rep), "--assets", str(assets),
+                 "--silent-audio", "--smoke-test"],
+            ):
+                r_rep = run_cli(rep_argv, env)
+                require(r_rep.returncode > 0,
+                        f"corrupt replay ({rep_argv[1]}) must fail cleanly (non-negative exit), got rc={r_rep.returncode} err={r_rep.stderr!r}")
 
             # 5. Cold-start --smoke-test with spaces + Unicode in --save-dir & dirty/corrupt files!
             dirty_saves = tmp / "Dirty Saves (1998) — Café"

@@ -1443,6 +1443,17 @@ class PureNativeDoctorAndSaveImport(unittest.TestCase):
             self.assertEqual(cmd[cmd.index('--native-replay') + 1], str(replay.resolve()))
             self.assertIn('--no-battle-audio', cmd)
 
+            # --replay acts as a direct alias for --native-replay.
+            with patch.dict(os.environ, {}, clear=True), \
+                 patch.object(player.shutil, 'which', return_value='/usr/bin/cmake'), \
+                 patch.object(player.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run_alias, \
+                 contextlib.redirect_stdout(io.StringIO()):
+                rc_alias = player.main(['--replay', str(replay), '--no-battle-audio'], root=root)
+            self.assertEqual(rc_alias, 0)
+            cmd_alias = run_alias.call_args.args[0]
+            self.assertIn('--native-replay', cmd_alias)
+            self.assertEqual(cmd_alias[cmd_alias.index('--native-replay') + 1], str(replay.resolve()))
+
             # Doctor detects prebuilt mnm-native independently of mnm-qt-shell.
             out = io.StringIO()
             with patch.dict(os.environ, {}, clear=True), \

@@ -34,6 +34,13 @@ void PureNativeBattleWindow::resizeEvent(QResizeEvent *event) {
 }
 
 void PureNativeBattleWindow::keyPressEvent(QKeyEvent *event) {
+  if (controlsOverlay_ && controlsOverlay_->isVisible() && !event->isAutoRepeat() &&
+      event->modifiers() == Qt::NoModifier &&
+      (event->key() == Qt::Key_F1 || event->key() == Qt::Key_Escape)) {
+    event->accept();
+    setControlsOverlayVisible(false);
+    return;
+  }
   if (scrollViewer_ && scrollViewer_->modalActive() &&
       (event->key() == Qt::Key_Space || event->key() == Qt::Key_Return ||
        event->key() == Qt::Key_Enter || event->key() == Qt::Key_Escape)) {
@@ -141,6 +148,10 @@ void PureNativeBattleWindow::keyPressEvent(QKeyEvent *event) {
         }
       }
       switch (event->key()) {
+      case Qt::Key_F1:
+        event->accept();
+        setControlsOverlayVisible(!isControlsOverlayVisible());
+        return;
       case Qt::Key_F3:
         event->accept();
         setPerformanceHudVisible(!performanceHudVisible_);
@@ -184,6 +195,7 @@ bool PureNativeBattleWindow::eventFilter(QObject *watched, QEvent *event) {
   if (watched == viewport_ && event->type() == QEvent::Resize) {
     syncNativeDialogueOverlay();
     layoutPerformanceHud();
+    layoutControlsOverlay();
     layoutIdleCreaturesOverlay();
     if (loadingOverlay_ && loadingOverlay_->isVisible()) {
       loadingOverlay_->adjustSize();
@@ -194,6 +206,26 @@ bool PureNativeBattleWindow::eventFilter(QObject *watched, QEvent *event) {
   }
   if (watched == viewport_ && event->type() == QEvent::KeyPress) {
     auto *keyEvent = static_cast<QKeyEvent *>(event);
+    if (controlsOverlay_ && controlsOverlay_->isVisible() && !keyEvent->isAutoRepeat() &&
+        keyEvent->modifiers() == Qt::NoModifier &&
+        (keyEvent->key() == Qt::Key_F1 || keyEvent->key() == Qt::Key_Escape)) {
+      keyEvent->accept();
+      setControlsOverlayVisible(false);
+      return true;
+    }
+    if (!keyEvent->isAutoRepeat() && keyEvent->modifiers() == Qt::NoModifier &&
+        keyEvent->key() == Qt::Key_F1) {
+      const bool modalBlocking =
+          (confirmModal_ && confirmModal_->modalActive()) ||
+          (scrollViewer_ && scrollViewer_->modalActive()) ||
+          (miniMenu_ && !miniMenu_->isHidden()) ||
+          (preferencesOverlay_ && !preferencesOverlay_->isHidden());
+      if (!modalBlocking) {
+        keyEvent->accept();
+        setControlsOverlayVisible(!isControlsOverlayVisible());
+        return true;
+      }
+    }
     if (scrollViewer_ && scrollViewer_->modalActive() &&
         (keyEvent->key() == Qt::Key_Space || keyEvent->key() == Qt::Key_Return ||
          keyEvent->key() == Qt::Key_Enter || keyEvent->key() == Qt::Key_Escape)) {
@@ -233,7 +265,8 @@ void PureNativeBattleWindow::syncRouterSuspension() {
       (confirmModal_ && confirmModal_->modalActive()) ||
       (scrollViewer_ && scrollViewer_->modalActive()) ||
       (miniMenu_ && !miniMenu_->isHidden()) ||
-      (preferencesOverlay_ && !preferencesOverlay_->isHidden());
+      (preferencesOverlay_ && !preferencesOverlay_->isHidden()) ||
+      (controlsOverlay_ && controlsOverlay_->isVisible());
   router_->setSuspended(blocked);
   refreshIdleCreaturesOverlay();
 }
@@ -409,6 +442,51 @@ void PureNativeBattleWindow::layoutPerformanceHud() {
   layoutIdleCreaturesOverlay();
 }
 
+void PureNativeBattleWindow::refreshControlsOverlayMode() {
+  if (!controlsModeSubtitle_)
+    return;
+  if (isReplayMode()) {
+    controlsModeSubtitle_->setText(
+        QStringLiteral("Replay Observer Mode • Space play/pause • F reveal map • V perspective • F1/Esc close"));
+  } else {
+    controlsModeSubtitle_->setText(
+        QStringLiteral("Live Battle Mode • Press F1 or Esc to close"));
+  }
+}
+
+void PureNativeBattleWindow::layoutControlsOverlay() {
+  if (!controlsOverlay_ || !viewport_)
+    return;
+  const QSize hint = controlsOverlay_->sizeHint();
+  const int maxW = std::max(300, viewport_->width() - 24);
+  const int maxH = std::max(200, viewport_->height() - 24);
+  const int w = std::min(hint.width(), maxW);
+  const int h = std::min(hint.height(), maxH);
+  controlsOverlay_->resize(w, h);
+  controlsOverlay_->move(std::max(0, (viewport_->width() - w) / 2),
+                         std::max(0, (viewport_->height() - h) / 2));
+}
+
+void PureNativeBattleWindow::setControlsOverlayVisible(bool visible) {
+  if (!controlsOverlay_)
+    return;
+  if (visible) {
+    refreshControlsOverlayMode();
+    layoutControlsOverlay();
+    controlsOverlay_->show();
+    controlsOverlay_->raise();
+  } else {
+    controlsOverlay_->hide();
+    if (viewport_)
+      viewport_->setFocus(Qt::OtherFocusReason);
+  }
+  syncRouterSuspension();
+}
+
+bool PureNativeBattleWindow::isControlsOverlayVisible() const {
+  return controlsOverlay_ && controlsOverlay_->isVisible();
+}
+
 void PureNativeBattleWindow::showIdleCreatureFeedback(const QString &text) {
   if (!idleCreatureFeedback_)
     return;
@@ -432,7 +510,8 @@ void PureNativeBattleWindow::refreshIdleCreaturesOverlay() {
       (preferencesOverlay_ && preferencesOverlay_->isVisible()) ||
       (confirmModal_ && confirmModal_->isVisible()) ||
       (scrollViewer_ && scrollViewer_->isVisible()) ||
-      (dialogueCard_ && dialogueCard_->isVisible());
+      (dialogueCard_ && dialogueCard_->isVisible()) ||
+      (controlsOverlay_ && controlsOverlay_->isVisible());
   const bool active =
       session_ && !isReplayMode() && !modalOpen &&
       lastHudSnapshot_.outcome == hud::BattleOutcome::playing;

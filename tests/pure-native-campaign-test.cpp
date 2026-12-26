@@ -1932,6 +1932,27 @@ void testCampaignReplayBrowserAndWatchFlow(const std::filesystem::path &assetsRo
             "Replay Observer settings must persist across keyframe seek");
     require(!verifyLbl->text().contains(QStringLiteral("Desync")),
             "Observing AI wizard with Reveal Map must never cause replay hash desync");
+
+    // Verify F1 Hotkeys & Controls overlay opens in Replay Observer Mode and closes via Escape.
+    auto *controlsOverlay =
+        window.battleWindow()->findChild<QWidget *>(QStringLiteral("battleControlsOverlay"));
+    auto *controlsSubtitle =
+        window.battleWindow()->findChild<QLabel *>(QStringLiteral("battleControlsModeSubtitle"));
+    require(controlsOverlay != nullptr && controlsSubtitle != nullptr &&
+                controlsOverlay->isHidden(),
+            "F1 controls overlay must exist and start hidden");
+    QKeyEvent f1Press(QEvent::KeyPress, Qt::Key_F1, Qt::NoModifier);
+    QApplication::sendEvent(window.battleWindow(), &f1Press);
+    QApplication::processEvents();
+    require(!controlsOverlay->isHidden() &&
+                controlsSubtitle->text().contains(QStringLiteral("Replay Observer Mode")),
+            "F1 must open Controls & Hotkeys overlay with Replay Observer Mode subtitle");
+    QKeyEvent escPress(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QApplication::sendEvent(window.battleWindow(), &escPress);
+    QApplication::processEvents();
+    require(controlsOverlay->isHidden() &&
+                window.currentScreen() == PureNativeCampaignWindow::Screen::Battle,
+            "Escape must close F1 controls overlay without leaving battle/replay");
   }
 
   auto *retBtn = window.battleWindow()->findChild<QPushButton *>(QStringLiteral("returnToRealm"));

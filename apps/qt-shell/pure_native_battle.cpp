@@ -3,6 +3,8 @@
 #include "../lockstep-net/lockstep_transport.hpp"
 #include <QApplication>
 #include <QComboBox>
+#include <QFrame>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -206,8 +208,143 @@ void PureNativeBattleWindow::setupViewportAndOverlays(QVBoxLayout *layout) {
   loadingOverlay_->adjustSize();
   loadingOverlay_->show();
 
+  setupControlsOverlay();
+
   hud_ = new hud::GameplayHudWidget(viewport_, this);
   layout->addWidget(hud_, 1);
+}
+
+void PureNativeBattleWindow::setupControlsOverlay() {
+  controlsOverlay_ = new QFrame(viewport_);
+  controlsOverlay_->setObjectName(QStringLiteral("battleControlsOverlay"));
+  controlsOverlay_->setFrameShape(QFrame::StyledPanel);
+  controlsOverlay_->setStyleSheet(QStringLiteral(
+      "QFrame#battleControlsOverlay {"
+      "  background: rgba(20, 16, 11, 236);"
+      "  border: 2px solid #c4a466;"
+      "  border-radius: 6px;"
+      "}"
+      "QFrame#battleControlsOverlay QLabel#battleControlsTitle {"
+      "  color: #f6e6bc; font-size: 15px; font-weight: 700;"
+      "}"
+      "QFrame#battleControlsOverlay QLabel#battleControlsModeSubtitle {"
+      "  color: #cbb68a; font-size: 11px; font-weight: 600;"
+      "}"
+      "QFrame#battleControlsOverlay QLabel[class=\"sectionHeader\"] {"
+      "  color: #ffd86b; font-size: 12px; font-weight: 700; padding-top: 2px;"
+      "}"
+      "QFrame#battleControlsOverlay QLabel[class=\"keyBadge\"] {"
+      "  color: #fff6dc; background: #2c2318; border: 1px solid #7d6640;"
+      "  border-radius: 3px; padding: 1px 5px; font-family: monospace; font-size: 11px; font-weight: 700;"
+      "}"
+      "QFrame#battleControlsOverlay QLabel[class=\"keyDesc\"] {"
+      "  color: #e6dbc2; font-size: 11px;"
+      "}"
+      "QFrame#battleControlsOverlay QPushButton#battleControlsClose {"
+      "  background: #33271a; color: #fff5d6; border: 1px solid #ad915c;"
+      "  border-radius: 3px; padding: 4px 12px; font-size: 11px; font-weight: 700;"
+      "}"
+      "QFrame#battleControlsOverlay QPushButton#battleControlsClose:hover {"
+      "  background: #523e28; border-color: #ffd86b;"
+      "}"));
+
+  auto *outer = new QVBoxLayout(controlsOverlay_);
+  outer->setContentsMargins(14, 12, 14, 12);
+  outer->setSpacing(8);
+
+  auto *headerRow = new QHBoxLayout;
+  headerRow->setSpacing(8);
+  auto *titleCol = new QVBoxLayout;
+  titleCol->setSpacing(1);
+  auto *titleLbl = new QLabel(QStringLiteral("Controls & Hotkeys"), controlsOverlay_);
+  titleLbl->setObjectName(QStringLiteral("battleControlsTitle"));
+  controlsModeSubtitle_ = new QLabel(
+      QStringLiteral("Live Battle Mode • Press F1 or Esc to close"), controlsOverlay_);
+  controlsModeSubtitle_->setObjectName(QStringLiteral("battleControlsModeSubtitle"));
+  titleCol->addWidget(titleLbl);
+  titleCol->addWidget(controlsModeSubtitle_);
+  headerRow->addLayout(titleCol, 1);
+
+  controlsCloseButton_ = new QPushButton(QStringLiteral("Close (F1)"), controlsOverlay_);
+  controlsCloseButton_->setObjectName(QStringLiteral("battleControlsClose"));
+  controlsCloseButton_->setFocusPolicy(Qt::NoFocus);
+  controlsCloseButton_->setCursor(Qt::PointingHandCursor);
+  connect(controlsCloseButton_, &QPushButton::clicked, this,
+          [this] { setControlsOverlayVisible(false); });
+  headerRow->addWidget(controlsCloseButton_, 0, Qt::AlignTop);
+  outer->addLayout(headerRow);
+
+  auto *cols = new QHBoxLayout;
+  cols->setSpacing(18);
+
+  auto addSection = [&](QGridLayout *grid, int &row, const QString &heading,
+                        const std::vector<std::pair<QString, QString>> &items) {
+    auto *hdr = new QLabel(heading, controlsOverlay_);
+    hdr->setProperty("class", QStringLiteral("sectionHeader"));
+    grid->addWidget(hdr, row++, 0, 1, 2);
+    for (const auto &[keyText, descText] : items) {
+      auto *k = new QLabel(keyText, controlsOverlay_);
+      k->setProperty("class", QStringLiteral("keyBadge"));
+      k->setAlignment(Qt::AlignCenter);
+      auto *d = new QLabel(descText, controlsOverlay_);
+      d->setProperty("class", QStringLiteral("keyDesc"));
+      grid->addWidget(k, row, 0, Qt::AlignLeft | Qt::AlignVCenter);
+      grid->addWidget(d, row, 1, Qt::AlignLeft | Qt::AlignVCenter);
+      ++row;
+    }
+  };
+
+  auto *leftGrid = new QGridLayout;
+  leftGrid->setHorizontalSpacing(8);
+  leftGrid->setVerticalSpacing(4);
+  int lrow = 0;
+  addSection(leftGrid, lrow, QStringLiteral("Battle & Units"), {
+      {QStringLiteral("L-Click / Drag"), QStringLiteral("Select unit / box-select army")},
+      {QStringLiteral("Double-Click"), QStringLiteral("Select nearby units of same species")},
+      {QStringLiteral("R-Click"), QStringLiteral("Move, attack, or cast armed spell")},
+      {QStringLiteral("Shift + R-Click"), QStringLiteral("Queue waypoint or attack order")},
+      {QStringLiteral("1 – 9"), QStringLiteral("Cast spell or summon slot")},
+      {QStringLiteral("Ctrl / Alt + 1–9"), QStringLiteral("Assign / recall control group")},
+      {QStringLiteral("S / G / P"), QStringLiteral("Stop / Guard / Patrol selected units")},
+      {QStringLiteral("F2 / Tab"), QStringLiteral("Cycle next idle creature")},
+  });
+  addSection(leftGrid, lrow, QStringLiteral("Camera & View"), {
+      {QStringLiteral("WASD / Arrows"), QStringLiteral("Pan battlefield camera")},
+      {QStringLiteral("Q / E"), QStringLiteral("Rotate camera 90°")},
+      {QStringLiteral("Home"), QStringLiteral("Center on wizard")},
+      {QStringLiteral("R"), QStringLiteral("Toggle roof removal")},
+  });
+  leftGrid->setColumnStretch(1, 1);
+  leftGrid->setRowStretch(lrow, 1);
+
+  auto *rightGrid = new QGridLayout;
+  rightGrid->setHorizontalSpacing(8);
+  rightGrid->setVerticalSpacing(4);
+  int rrow = 0;
+  addSection(rightGrid, rrow, QStringLiteral("Session & System"), {
+      {QStringLiteral("F1"), QStringLiteral("Toggle this Controls & Hotkeys overlay")},
+      {QStringLiteral("F3"), QStringLiteral("Toggle Performance HUD (FPS / ms)")},
+      {QStringLiteral("F5 / F8"), QStringLiteral("Quick-Save / Quick-Load checkpoint")},
+      {QStringLiteral("F9"), QStringLiteral("Toggle Fullscreen")},
+      {QStringLiteral("F12"), QStringLiteral("Skip active dialogue sequence")},
+      {QStringLiteral("Esc"), QStringLiteral("Cancel aim / open Pause Menu")},
+  });
+  addSection(rightGrid, rrow, QStringLiteral("Replay Observer Mode"), {
+      {QStringLiteral("Space"), QStringLiteral("Play / Pause replay playback")},
+      {QStringLiteral(".  /  ,"), QStringLiteral("Step +1 tick / Jump back 1s")},
+      {QStringLiteral("[  /  ]"), QStringLiteral("Playback speed (0.5x – 4x)")},
+      {QStringLiteral("F"), QStringLiteral("Toggle Reveal-All Fog of War")},
+      {QStringLiteral("V"), QStringLiteral("Cycle wizard perspective (All / P1..PN)")},
+      {QStringLiteral("C"), QStringLiteral("Toggle Follow Wizard camera")},
+      {QStringLiteral("Shift + Home"), QStringLiteral("Restart replay from tick 0")},
+  });
+  rightGrid->setColumnStretch(1, 1);
+  rightGrid->setRowStretch(rrow, 1);
+
+  cols->addLayout(leftGrid, 1);
+  cols->addLayout(rightGrid, 1);
+  outer->addLayout(cols);
+  controlsOverlay_->hide();
 }
 
 void PureNativeBattleWindow::setupReplayBar(QVBoxLayout *layout) {

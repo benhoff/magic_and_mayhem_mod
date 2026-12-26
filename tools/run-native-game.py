@@ -367,7 +367,7 @@ def main(argv=None, root=ROOT):
                         action='store_true',
                         help='Launch the pure-native campaign shell in mnm-native without Wine '
                              '(this is the default when no other mode flag is given)')
-    parser.add_argument('--native-replay', type=Path, default=None,
+    parser.add_argument('--native-replay', '--replay', dest='native_replay', type=Path, default=None,
                         help='Play back a saved MNMREP01 battle replay (.mnr) directly in mnm-native without Wine')
     parser.add_argument('--campaign-saves', type=Path, default=None,
                         help='Directory for pure-native campaign JSON saves (with default campaign launch or --import-sav)')
