@@ -1772,13 +1772,18 @@ int runMicroDiff(const fs::path &install,
             ez = fx.extended->aim.z;
           }
         }
-        const unsigned reportedEffectType =
-            fx.placement.type != 0u
-                ? fx.placement.type
-                : ((!fx.extended && (fx.spell == 41u || fx.spell == 42u) &&
-                    fx.cure.type != 0u)
-                       ? fx.cure.type
-                       : 0u);
+        unsigned reportedEffectType = fx.placement.type;
+        if (reportedEffectType == 0u) {
+          if (!fx.extended && fx.spell == 41u && fx.cure.type != 0u) {
+            reportedEffectType = fx.cure.type; // ET 77 (0x4d) Cure swirl
+          } else if (!fx.extended && fx.spell == 42u && fx.cure.type != 0u) {
+            reportedEffectType = 76u; // ET 76 (0x4c) Blood Lust swirl
+          } else if (fx.extended && fx.spell == 58u &&
+                     fx.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+                     (fx.extended->hopsRemaining != 64u || !fx.extended->trailCells.empty())) {
+            reportedEffectType = 14u; // ET 14 (0x0e) active SPELL_58 ground Fire tile(s)
+          }
+        }
         if (!firstEffectPos) effectPosJson << ",\n";
         firstEffectPos = false;
         effectPosJson << "    {\"tick\":" << afterC.native.tick

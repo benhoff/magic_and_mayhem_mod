@@ -11530,6 +11530,70 @@ void testAiDuelsParityFixes(const std::filesystem::path &install) {
   }
 }
 
+// 55. All-channel audio/effect parity sweep regressions (SPELL_89 straight range cutoff).
+void testAudioEffectSuitesParityFixes(const std::filesystem::path &install) {
+  auto prof = makeTestProfile(install, {1u}, {}, {89u});
+  prof.initial.native.wizards->economy.originalRules = true;
+  auto live = encounter::createLive(prof, 8901);
+  unsigned enemyHpBefore = 0u;
+  live.mutate([&](cs::Continuation &c) {
+    const auto dims = c.world.dimensions;
+    const auto p0 = c.world.creatures[0].ai.position;
+    // Clear an 8-tile open horizontal corridor East of wizard 0 and place wizard 1 at +7 tiles.
+    for (int dx = 0; dx <= 8; ++dx) {
+      const int tx = (p0.x + dx) % dims.x;
+      for (int dz = 0; dz < 3 && p0.z + dz < dims.z; ++dz) {
+        const std::size_t idx =
+            (std::size_t(p0.z + dz) * std::size_t(dims.y) + std::size_t(p0.y)) *
+                std::size_t(dims.x) +
+            std::size_t(tx);
+        c.native.cells[idx].kind = 0u;
+        c.native.cells[idx].flags &= ~0x4000u;
+      }
+    }
+    const m::Cell farEnemy{(p0.x + 7) % dims.x, p0.y, p0.z};
+    cs::NativeCreatureGeometry geom(c, prof.native);
+    auto &w1 = c.world.creatures[1];
+    geom.reserve(w1, w1.ai.position, false);
+    w1.ai.position = farEnemy;
+    w1.ai.home = w1.destination = farEnemy;
+    c.execution.at(1u).roamHome = farEnemy;
+    geom.snap(w1, farEnemy);
+    geom.reserve(w1, farEnemy, true);
+    w1.ai.visible[0] = 30;
+    enemyHpBefore = w1.ai.health;
+    // Shorten SPELL_89 range to 3 tiles (maxRangeFine = 3*32 + 32 = 128) so the
+    // straight-ray delivery must expire mid-flight at 0x00488b3f before hitting +7 tiles.
+    c.native.wizards->spells.at(89u).range = 3;
+    c.native.wizards->economy.manaRefundedFixed = 0u;
+  });
+  ensureWizardReady(live, 0);
+  live.command(makeActorCast(live, 0, 89, 1));
+  bool saw89Active = false;
+  int activeTicks = 0;
+  for (int t = 0; t < 15; ++t) {
+    live.step();
+    bool has89 = false;
+    for (const auto &fx : live.continuation().native.wizards->effects) {
+      if (fx.active && fx.spell == 89u)
+        has89 = true;
+    }
+    if (has89) {
+      saw89Active = true;
+      ++activeTicks;
+    } else if (saw89Active) {
+      break;
+    }
+  }
+  const auto &after = live.continuation();
+  require(saw89Active && activeTicks <= 6,
+          "0x00488b3f: SPELL_89 straight delivery must expire at accDist/2 > range*32+32 before reaching target");
+  require(after.world.creatures[1].ai.health == enemyHpBefore,
+          "0x00488b3f: out-of-range expired SPELL_89 must not detonate on target");
+  require(after.native.wizards->economy.manaRefundedFixed == 0u,
+          "0x00488b3f: out-of-range expired SPELL_89 must not refund mana");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -11597,7 +11661,8 @@ int main(int argc, char **argv) try {
   run("FuzzFrontier627To642Parity", testFuzzFrontier627To642Parity);
   run("SavContinueFuzzParity", testSavContinueFuzzParity);
   run("AiDuelsParityFixes", testAiDuelsParityFixes);
-  std::cout << "pure-native-spell-artifact-parity-test: all 54 parity suites passed\n";
+  run("AudioEffectSuitesParityFixes", testAudioEffectSuitesParityFixes);
+  std::cout << "pure-native-spell-artifact-parity-test: all 55 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

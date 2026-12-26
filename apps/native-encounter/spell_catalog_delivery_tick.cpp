@@ -106,24 +106,19 @@ bool stepLiveStraightMeteorDelivery(const cs::Continuation &c,
 
   std::int32_t rx = startFine[0], ry = startFine[1], rz = startFine[2];
   const std::int32_t tx = endFine[0], ty = endFine[1], tz = endFine[2];
-  std::int32_t dummy = 0;
-  auto ray = game::Pe32Ray3D::init(rx, ry, rz, tx, ty, tz, dims.x, dims.y, 32, &dummy);
+  std::int32_t accDist = 0;
+  auto ray = game::Pe32Ray3D::init(rx, ry, rz, tx, ty, tz, dims.x, dims.y, 32, &accDist);
   m::Cell curCell{rx >> 5, ry >> 5, rz >> 4};
   m::Cell prevCell = curCell;
   m::Cell lastBlastCell = curCell;
   const std::size_t terrainCount = profile.native.terrain.size();
 
   const bool isIllusionRay = (e.spell == 86u);
-  const unsigned maxRangeFine =
-      (sp.range > 0 ? unsigned(sp.range) : 12u) * 32u + 32u;
+  const std::int32_t maxRangeFine =
+      static_cast<std::int32_t>(sp.range > 0 ? sp.range : 12) * 32 + 32;
   bool arrived = !isIllusionRay && (rx == tx && ry == ty && rz == tz);
   for (unsigned st = 1u; st <= targetSteps && !arrived; ++st) {
-    if (isIllusionRay && st > maxRangeFine) {
-      ex.appliedCount = 1u; // Expired out of range -> no refund (0x00488b3d return 4)
-      arrived = true;
-      break;
-    }
-    ray.step(rx, ry, rz, dummy);
+    ray.step(rx, ry, rz, accDist);
     rx = wrapCoord(rx, spanFx);
     ry = wrapCoord(ry, spanFy);
     if (rz < 0 || rz >= dSub) {
@@ -218,6 +213,13 @@ bool stepLiveStraightMeteorDelivery(const cs::Continuation &c,
     }
     if (arrived)
       break;
+    // Exact Chaos.exe 0x00488b19..0x00488b51 (return 4): ET 2/7 straight-cast ray
+    // expires once (accDist / 2) > (spell.Range * 32 + 32) without hitting or refunding.
+    if (sp.range > 0 && (accDist / 2) > maxRangeFine) {
+      ex.appliedCount = 1u;
+      arrived = true;
+      break;
+    }
     if (!isIllusionRay && rx == tx && ry == ty && rz == tz) {
       ex.aim = lastBlastCell;
       arrived = true;
