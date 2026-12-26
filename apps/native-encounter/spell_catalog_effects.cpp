@@ -772,7 +772,8 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
       }
       if (s.economy.originalRules &&
           (desc.kind == Pe32SpellHandlerKind::levitate ||
-           desc.kind == Pe32SpellHandlerKind::invisibility)) {
+           desc.kind == Pe32SpellHandlerKind::invisibility ||
+           desc.kind == Pe32SpellHandlerKind::unsummon)) {
         const m::Cell failCell =
             targetInBounds ? c.world.creatures.at(ex.target).ai.position : ex.aim;
         recordSimulationCue(

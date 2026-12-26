@@ -142,7 +142,7 @@ void Combat::advanceActivePickups() {
         const auto &carrier = c.world.creatures[pk.carrierSlot];
         if (!carrier.ai.active || carrier.ai.health == 0u)
           continue;
-        if (pk.phaseTick >= 6u) {
+        if (pk.phaseTick >= 7u) {
           auto wizSlot = findOwnerWizardSlot(pk.owner);
           if (!wizSlot || *wizSlot >= c.world.creatures.size())
             continue;
@@ -160,7 +160,7 @@ void Combat::advanceActivePickups() {
         const auto &wiz = c.world.creatures[pk.wizardSlot];
         if (!wiz.ai.active || wiz.ai.health == 0u)
           continue;
-        if (pk.phaseTick >= 6u) {
+        if (pk.phaseTick >= 7u) {
           pk.phase = ArtifactPickupPhase::descendingOnWizard;
           pk.phaseTick = 0u;
         }
@@ -174,7 +174,7 @@ void Combat::advanceActivePickups() {
         auto &wiz = c.world.creatures[pk.wizardSlot];
         if (!wiz.ai.active || wiz.ai.health == 0u)
           continue;
-        if (pk.phaseTick >= 15u) {
+        if (pk.phaseTick >= 16u) {
           const bool delivered = deliverItemToWizard(
               wiz, pk.objectType, pk.magnitude, pk.spellGrant, pk.charges,
               /*spawnVisual=*/false);

@@ -11971,6 +11971,147 @@ void testAudioEffectSuitesPart2ParityFixes(const std::filesystem::path &install)
   }
 }
 
+// 58. Core motifs all-channel parity sweep regressions:
+//     - Courier objectTeleport (ET 39 -> ET 55 ANI_10 7+7t -> descend 16t = +30t after 1022 cue)
+//     - SPELL_60 Unsummon dead/missing target emits kPe32SoundSpellFail (1011) + mana refund
+//     - Fire BlastWave lower-ordinal ceiling tracking after ord=0 shift prevents phantom 3rd low slot
+void testCoreMotifsAllChannelParityFixes(const std::filesystem::path &install) {
+  // (a) Courier ArtifactPickupKind::objectTeleport delivers to wizard exactly +30t after 1022 cue
+  //     (7t teleportOut + 7t teleportIn = 14t ET 55 ANI_10 + 16t descendingOnWizard).
+  {
+    auto prof = makeTestProfile(install, {1u}, {{1u, 0}, {1u, 1}}, {});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 9701);
+    live.mutate([&](cs::Continuation &c) {
+      for (std::size_t i = 1u; i < c.world.creatures.size(); ++i) {
+        if (i != 2u)
+          c.world.creatures[i].ai.active = false;
+      }
+      c.world.creatures[0].inventoryCount = 0u;
+      for (auto &it : c.world.creatures[0].inventory)
+        it = {};
+      c.native.worldObjects.clear();
+      cs::NativeWorldObject amulet;
+      amulet.active = true;
+      amulet.id = 1;
+      amulet.objectType = 2u; // Amulet of Speed (courier objectTeleport)
+      amulet.category = cs::NativeWorldObjectKind::manaArtifact;
+      amulet.position = c.world.creatures[2].ai.position;
+      c.native.worldObjects.push_back(amulet);
+    });
+    int teleportCueTick = -1;
+    int deliverTick = -1;
+    for (int t = 0; t < 80; ++t) {
+      live.step();
+      const auto &c = live.continuation();
+      for (const auto &cue : encounter::simulationCues(c)) {
+        if (cue.kind == encounter::SimulationCueKind::artifactAudio &&
+            cue.spellOrCueId == 1022u && teleportCueTick < 0) {
+          teleportCueTick = int(c.native.tick);
+        }
+      }
+      if (deliverTick < 0 && c.world.creatures[0].inventoryCount > 0u) {
+        deliverTick = int(c.native.tick);
+        break;
+      }
+    }
+    require(teleportCueTick > 0 && deliverTick > teleportCueTick,
+            "Courier objectTeleport must emit 1022 cue and deliver artifact to wizard");
+    require(deliverTick - teleportCueTick == 30,
+            ("Courier objectTeleport (ET 55 ANI_10 7+7 + 16t descend) must deliver at +30t after 1022, got +" +
+             std::to_string(deliverTick - teleportCueTick))
+                .c_str());
+  }
+
+  // (b) SPELL_60 Unsummon (0x0048c4b1 -> 0x0048cbb0): friendly target dying before delivery lands
+  //     must emit 3D spell-fail cue 1011 (0x3f3) and refund mana.
+  {
+    auto prof = makeTestProfile(install, {1u}, {{1u, 0}, {1u, 1}}, {60u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 9702);
+    live.mutate([&](cs::Continuation &c) {
+      const auto p0 = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2u, {p0.x + 3, p0.y, p0.z});
+      c.world.creatures[2].ai.owner = 0;
+      c.world.creatures[2].ai.health = c.world.creatures[2].ai.maximumHealth;
+      c.native.wizards->admission.resource[0] = 500u * 256u;
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0, 60u, 2u));
+    live.step();
+    live.step();
+    // Kill friendly target while Unsummon delivery projectile is in flight.
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[2].ai.health = 0u;
+      c.world.creatures[2].ai.active = false;
+    });
+    bool sawFail1011 = false;
+    for (int t = 0; t < 40; ++t) {
+      live.step();
+      for (const auto &cue : encounter::simulationCues(live.continuation())) {
+        if (cue.spellOrCueId == 1011u)
+          sawFail1011 = true;
+      }
+      if (sawFail1011)
+        break;
+    }
+    require(sawFail1011,
+            "0x0048c4b1 -> 0x0048cbb0: SPELL_60 Unsummon on dead target must emit kPe32SoundSpellFail (1011)");
+  }
+
+  // (c) Fire BlastWave cluster lower-ordinal ceiling tracking:
+  //     When lowerSlotCapacity == 2 and ord=0 & ord=1 are both occupied (lowerOrdCeiling == 2),
+  //     a new spread tile must NOT shift ord=0 again into a phantom 3rd low slot.
+  {
+    auto prof = makeTestProfile(install, {1u}, {}, {58u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 9703);
+    live.mutate([&](cs::Continuation &c) {
+      auto &s = *c.native.wizards;
+      s.effects.resize(std::max<std::size_t>(s.effects.size(), 4u));
+      // Place a Fire BlastWave cluster at slot 1 (slotCap = 2 -> lowerSlotCapacity = 2)
+      // with lowerOrdCeiling = 2 (ex.pulseInterval = 2u) and ord 0 & ord 1 already occupied.
+      auto &fe = s.effects[1];
+      fe = {};
+      fe.active = true;
+      fe.generation = 1u;
+      fe.spell = 58u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.source = 0u;
+      ex.owner = 0u;
+      ex.radius = 1u;          // ex.radius + 1 == 2 == lowerSlotCapacity
+      ex.damage = 80;
+      ex.strength = 20;
+      ex.hopsRemaining = 64u;  // Fire BlastWave cluster sentinel
+      ex.appliedCount = 17u;   // BlastWave finished
+      ex.pulseInterval = 2u;   // lowerOrdCeiling == 2 after prior ord=0 shift
+      ex.pulseCounter = 0u;
+      ex.remainingTicks = 200u;
+      const auto p0 = c.world.creatures[0].ai.position;
+      const int gz = std::max(0, p0.z - 1);
+      ex.trailCells = {
+          m::Cell{p0.x + 2, p0.y, gz},
+          m::Cell{p0.x + 3, p0.y, gz},
+          m::Cell{p0.x + 4, p0.y, gz},
+      };
+      // Pack birthTick=0, burnC4=500, ords = 0, 1, 2
+      fe.placement.parameters[0] = (0u & 0x7ffu) | (500u << 11u) | (0u << 22u);
+      fe.placement.parameters[1] = (0u & 0x7ffu) | (500u << 11u) | (1u << 22u);
+      fe.placement.parameters[2] = (0u & 0x7ffu) | (500u << 11u) | (2u << 22u);
+      fe.extended = std::move(ex);
+    });
+    for (int t = 0; t < 60; ++t)
+      live.step();
+    const auto &fe = live.continuation().native.wizards->effects.at(1);
+    require(fe.active && fe.extended.has_value(), "Fire cluster must stay active");
+    require(fe.extended->pulseInterval == 2u,
+            ("Fire cluster with 2 occupied lower slots (ord 0 & 1) must not phantom-shift lowerOrdCeiling beyond 2, got " +
+             std::to_string(fe.extended->pulseInterval))
+                .c_str());
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -12041,7 +12182,8 @@ int main(int argc, char **argv) try {
   run("AudioEffectSuitesParityFixes", testAudioEffectSuitesParityFixes);
   run("FuzzFrontier643To660Parity", testFuzzFrontier643To660Parity);
   run("AudioEffectSuitesPart2ParityFixes", testAudioEffectSuitesPart2ParityFixes);
-  std::cout << "pure-native-spell-artifact-parity-test: all 57 parity suites passed\n";
+  run("CoreMotifsAllChannelParityFixes", testCoreMotifsAllChannelParityFixes);
+  std::cout << "pure-native-spell-artifact-parity-test: all 58 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

@@ -293,12 +293,19 @@ bool isDeferredEarlyLightningFire(const cs::NativeWizardEffect &other) {
 
 std::vector<std::pair<unsigned, unsigned>> collectDeferredEarlyFires(
     const cs::NativeWizardState &s, unsigned slotIdx,
-    const cs::NativeWizardEffect &e) {
+    const cs::NativeWizardEffect &e,
+    const std::vector<bool> *alreadyTicked = nullptr) {
   std::vector<std::pair<unsigned, unsigned>> deferredEarlyFires;
   if (!s.economy.originalRules || !e.extended || e.extended->trailCells.empty() ||
       isDeferredEarlyLightningFire(e))
     return deferredEarlyFires;
-  for (unsigned j = 0u; j < slotIdx && j < s.effects.size(); ++j) {
+  for (unsigned j = 0u; j < s.effects.size(); ++j) {
+    if (j == slotIdx)
+      continue;
+    if (j > slotIdx && !alreadyTicked)
+      continue;
+    if (alreadyTicked && j < alreadyTicked->size() && (*alreadyTicked)[j])
+      continue;
     const auto &other = s.effects[j];
     if (!isDeferredEarlyLightningFire(other))
       continue;
@@ -529,7 +536,9 @@ void trySpreadClusterFireTile(cs::Continuation &c, const Profile &profile,
       // ET 6 freed ord 0 (slot 125). When ex.radius > 0 and the Fire BlastWave
       // finishes (ex.appliedCount >= 16), those ex.radius + 1 lower slots below
       // ord 1 are also free again for EffectManager::Alloc to recycle first.
+      const unsigned lowerOrdCeiling = std::max(1u, ex.pulseInterval);
       bool ordZeroFree = false;
+      unsigned freeLowerOrd = 0u;
       const unsigned slotCap =
           (ex.appliedCount >= 16u && &e >= s.effects.data() &&
            &e < s.effects.data() + s.effects.size())
@@ -542,29 +551,58 @@ void trySpreadClusterFireTile(cs::Continuation &c, const Profile &profile,
         unsigned usedLower = 0u;
         for (std::size_t ei = 0u;
              ei < ex.trailCells.size() && ei < e.placement.parameters.size(); ++ei) {
-          if (((e.placement.parameters[ei] >> 22u) & 0x3ffu) == 0u)
+          if (((e.placement.parameters[ei] >> 22u) & 0x3ffu) < lowerOrdCeiling)
             ++usedLower;
         }
         for (const auto &pt : pendingNewTiles) {
-          if (pt.slotOrd == 0u)
+          if (pt.slotOrd < lowerOrdCeiling)
             ++usedLower;
         }
         for (const auto &ef : s.effects) {
           if (ef.active && &ef != &e &&
-              ef.placement.parameters[kPe32FireClusterOrdParam] == 0u) {
+              ef.placement.parameters[kPe32FireClusterOrdParam] < lowerOrdCeiling) {
             ++usedLower;
           }
         }
         for (const auto &pr : c.native.projectiles) {
           if (pr.active &&
-              pr.placement.parameters[kPe32ProjectileFireClusterOrdParam] == 1u) {
+              pr.placement.parameters[kPe32ProjectileFireClusterOrdParam] > 0u &&
+              pr.placement.parameters[kPe32ProjectileFireClusterOrdParam] <= lowerOrdCeiling) {
             ++usedLower;
           }
         }
+        for (unsigned popAlloc : s.popEffectAllocTick) {
+          if (popAlloc != 0u)
+            ++usedLower;
+        }
         ordZeroFree = usedLower < lowerSlotCapacity;
+        if (ordZeroFree && lowerOrdCeiling > 1u) {
+          for (unsigned lo = 0u; lo < lowerOrdCeiling; ++lo) {
+            bool taken = false;
+            for (std::size_t ei = 0u;
+                 ei < ex.trailCells.size() && ei < e.placement.parameters.size(); ++ei) {
+              if (((e.placement.parameters[ei] >> 22u) & 0x3ffu) == lo) {
+                taken = true;
+                break;
+              }
+            }
+            if (!taken) {
+              for (const auto &pt : pendingNewTiles) {
+                if (pt.slotOrd == lo) {
+                  taken = true;
+                  break;
+                }
+              }
+            }
+            if (!taken) {
+              freeLowerOrd = lo;
+              break;
+            }
+          }
+        }
       }
       if (ordZeroFree) {
-        spreadSlotOrd = 0u;
+        spreadSlotOrd = freeLowerOrd;
       } else {
         unsigned searchMin = pluggedMinOrd;
         unsigned holeOrd = 0u;
@@ -875,6 +913,7 @@ void compactAndCommitFireClusterTiles(cs::Continuation &c, const Profile &profil
       }
       if (isLightning || hasOrdZero) {
         const unsigned shiftBy = isLightning ? 2u : 1u;
+        ex.pulseInterval = std::min(std::max(1u, ex.pulseInterval) + shiftBy, 0x3ffu);
         for (std::size_t ei = 0u; ei < ex.trailCells.size() && ei < e.placement.parameters.size(); ++ei) {
           const unsigned curOrd = (e.placement.parameters[ei] >> 22u) & 0x3ffu;
           const unsigned nextOrd = std::min(curOrd + shiftBy, 0x3ffu);
@@ -961,7 +1000,8 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
   //    Lightning Fire at EffectManager slot 2) at their exact reused-slot rank,
   //    and any pre-existing higher-slot Gooey Blobs that sit between Fire's
   //    recycled lower-slot tile(s) and its higher-slot BlastWave tiles.
-  const auto deferredEarlyFires = collectDeferredEarlyFires(s, slotIdx, e);
+  const auto deferredEarlyFires =
+      collectDeferredEarlyFires(s, slotIdx, e, alreadyTicked);
   std::vector<std::pair<unsigned, unsigned>> interleavedHigherBlobs;
   if (alreadyTicked && s.economy.originalRules && !isDeferredEarlyLightningFire(e) &&
       ex.damage > 0 && !ex.trailCells.empty()) {
@@ -1011,6 +1051,8 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
     }
   };
   auto tickDeferredFire = [&](unsigned defSlot) {
+    if (alreadyTicked && defSlot < alreadyTicked->size())
+      (*alreadyTicked)[defSlot] = true;
     auto &fe = s.effects[defSlot];
     if (!fe.active || !fe.extended)
       return;
