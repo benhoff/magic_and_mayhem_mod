@@ -588,9 +588,11 @@ private:
     };
 
     static std::size_t channelIndex(AudioChannel channel);
+    std::size_t maxAudibleLoops() const;
     std::int32_t effectiveChannelVolume(AudioChannel channel, std::int32_t baseVolume) const;
     bool makeRoomForVoice(bool allowEvictingLoop);
     void applyLoopState(ActiveLoop& loop);
+    void wakeSuspendedLoops();
     void refreshChannelVolumes(AudioChannel channel);
     std::optional<BufferId> ensureBufferLoaded(std::int32_t concreteSoundId);
 
@@ -600,7 +602,8 @@ private:
                          std::int32_t pan,
                          std::uint64_t cooldownMs,
                          AudioChannel channel,
-                         bool is3D);
+                         bool is3D,
+                         bool pe32Fallback = false);
 
     SoundCatalog catalog_;
     mnm::assets::AssetStore store_;

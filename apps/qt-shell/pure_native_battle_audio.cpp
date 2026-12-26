@@ -3,6 +3,7 @@
 #include "../../assets/asset_file.hpp"
 #include <QMediaDevices>
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 
 namespace mnm::shell {
@@ -442,7 +443,25 @@ void PureNativeBattleAudio::syncLoops(
       ++it;
     }
   }
-  for (const auto &[composite, e] : active) {
+  // Prioritize emitters closest to listener_ so under heavy hazard/totem storms
+  // nearby on-screen loops always acquire audible loop slots before distant ones.
+  std::vector<std::pair<std::uint64_t, BattleAudioSnapshot::ActiveLoopEmitter>> ordered;
+  ordered.reserve(active.size());
+  for (const auto &kv : active)
+    ordered.push_back(kv);
+  auto emitterDistSq = [&](const BattleAudioSnapshot::ActiveLoopEmitter &e) -> float {
+    const float dx = e.x - listener_.x;
+    const float dy = e.y - listener_.y;
+    const float d2 = dx * dx + dy * dy;
+    return std::isfinite(d2) ? d2 : 1e30f;
+  };
+  std::sort(ordered.begin(), ordered.end(),
+            [&](const auto &a, const auto &b) {
+              const float da = emitterDistSq(a.second);
+              const float db = emitterDistSq(b.second);
+              return da != db ? (da < db) : (a.first < b.first);
+            });
+  for (const auto &[composite, e] : ordered) {
     mnm::audio::SpatialEmitter2D em;
     em.x = e.x;
     em.y = e.y;

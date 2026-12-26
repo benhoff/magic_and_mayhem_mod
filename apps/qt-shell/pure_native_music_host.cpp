@@ -161,9 +161,13 @@ bool PureNativeMusicHost::enterBattleForLabel(std::string_view realmOrSection,
                                               std::uint32_t fadeMs) {
   if (!controller_)
     return false;
-  if (const auto colon = realmOrSection.find(':'); colon != std::string_view::npos)
-    realmOrSection = realmOrSection.substr(colon + 1);
-  return controller_->enterBattleForLabel(realmOrSection, effectiveFadeMs(fadeMs));
+  const std::uint32_t fade = effectiveFadeMs(fadeMs);
+  if (const auto colon = realmOrSection.find(':'); colon != std::string_view::npos) {
+    if (controller_->enterBattleForLabel(realmOrSection.substr(colon + 1), fade))
+      return true;
+    return controller_->enterBattleForLabel(realmOrSection.substr(0, colon), fade);
+  }
+  return controller_->enterBattleForLabel(realmOrSection, fade);
 }
 
 bool PureNativeMusicHost::enterVictory(std::uint32_t fadeMs) {

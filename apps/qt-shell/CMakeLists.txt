@@ -191,6 +191,20 @@ if(BUILD_TESTING)
         add_test(NAME native-mp-allmaps-lockstep-soak COMMAND native-mp-allmaps-lockstep-soak-test "${CMAKE_CURRENT_SOURCE_DIR}/../../working/game-clean" --seed 20261226)
         set_tests_properties(native-mp-allmaps-lockstep-soak PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 240)
     endif()
+    add_executable(native-audio-asset-voicestorm-audit-test
+        ../../tests/native-audio-asset-voicestorm-audit-test.cpp)
+    target_include_directories(native-audio-asset-voicestorm-audit-test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../audio")
+    target_compile_definitions(native-audio-asset-voicestorm-audit-test PRIVATE QT_NO_KEYWORDS)
+    target_link_libraries(native-audio-asset-voicestorm-audit-test PRIVATE
+        mnm-pure-native-battle mnm-battle-viewer mnm-renderer mnm-audio-sound-catalog
+        mnm-audio-music mnm-audio-loader mnm-native-encounter Qt6::Core Qt6::Multimedia)
+    target_compile_options(native-audio-asset-voicestorm-audit-test PRIVATE -Wall -Wextra -Werror -pedantic)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../working/game-clean")
+        add_test(NAME native-audio-asset-voicestorm-audit COMMAND native-audio-asset-voicestorm-audit-test "${CMAKE_CURRENT_SOURCE_DIR}/../../working/game-clean" --seed 20261226)
+        set_tests_properties(native-audio-asset-voicestorm-audit PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;DBUS_SESSION_BUS_ADDRESS=" TIMEOUT 180)
+    endif()
     add_executable(native-quickbattle-replay-lockstep-fuzz-test
         ../../tests/native-quickbattle-replay-lockstep-fuzz-test.cpp
         ../../game/simulation/pe32_lockstep.cpp)

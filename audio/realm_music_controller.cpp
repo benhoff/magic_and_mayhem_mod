@@ -454,6 +454,11 @@ bool RealmMusicController::commitTransition(MusicContext targetContext,
         return false;
 
     const std::uint32_t firstTrack = playlist.front();
+    const bool prevFadingOut = state_.fadingOut;
+    const bool prevFadingIn = state_.fadingIn;
+    const std::uint32_t prevFadeDurationMs = fadeDurationMs_;
+    const std::uint32_t prevFadeElapsedMs = fadeElapsedMs_;
+
     state_.fadingOut = false;
     if (fadeInMs > 0 && !state_.muted) {
         state_.fadingIn = true;
@@ -466,8 +471,14 @@ bool RealmMusicController::commitTransition(MusicContext targetContext,
     }
     applyEffectiveVolume();
 
-    if (!transport_->playTrack(firstTrack, loop))
+    if (!transport_->playTrack(firstTrack, loop)) {
+        state_.fadingOut = prevFadingOut;
+        state_.fadingIn = prevFadingIn;
+        fadeDurationMs_ = prevFadeDurationMs;
+        fadeElapsedMs_ = prevFadeElapsedMs;
+        applyEffectiveVolume();
         return false;
+    }
 
     if (state_.currentTrack != 0)
         state_.lastTrack = state_.currentTrack;

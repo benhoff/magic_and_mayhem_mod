@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
 
 namespace mnm::audio {
 
@@ -37,12 +38,15 @@ std::int32_t pe32IsometricScreenDx(std::int32_t dx,
                                    std::uint8_t cameraRotation) {
     const std::int64_t x = dx;
     const std::int64_t y = dy;
+    std::int64_t raw = 0;
     switch (cameraRotation & 3u) {
-    case 0u: return static_cast<std::int32_t>((x - y) / 2);
-    case 1u: return static_cast<std::int32_t>((x + y) / 2);
-    case 2u: return static_cast<std::int32_t>(-((x - y) / 2));
-    default: return static_cast<std::int32_t>(-((x + y) / 2));
+    case 0u: raw = (x - y) / 2; break;
+    case 1u: raw = (x + y) / 2; break;
+    case 2u: raw = -((x - y) / 2); break;
+    default: raw = -((x + y) / 2); break;
     }
+    return static_cast<std::int32_t>(std::clamp<std::int64_t>(
+        raw, std::numeric_limits<std::int32_t>::min(), std::numeric_limits<std::int32_t>::max()));
 }
 
 std::int32_t pe32StereoPanMb(std::int32_t screenDx, std::int32_t panRange) {

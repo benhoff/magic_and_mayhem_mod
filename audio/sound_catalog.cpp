@@ -1388,7 +1388,7 @@ SoundCatalogPlayer::SoundCatalogPlayer(SoundCatalog catalog,
                                        std::uint32_t memoryBudgetBytes)
     : catalog_(std::move(catalog)),
       store_(std::move(store)),
-      device_(memoryBudgetBytes, 512, outputRate) {
+      device_(memoryBudgetBytes, 1024, outputRate) {
     if (device_.createPrimary(0x81u, primary_) != Error::ok)
         throw std::runtime_error("Cannot initialize native audio primary buffer");
     device_.setPrimaryVolume(masterVolume_);
@@ -1454,8 +1454,13 @@ SpatialMixResult computePe32SpatialMix(const SoundTuning& tuning,
                                        const SpatialListener2D& listener,
                                        const SpatialEmitter2D& emitter) {
     SpatialMixResult out;
+    constexpr float kMaxReasonableCoord = 1e7f;
     if (!std::isfinite(listener.x) || !std::isfinite(listener.y) ||
-        !std::isfinite(emitter.x) || !std::isfinite(emitter.y)) {
+        !std::isfinite(emitter.x) || !std::isfinite(emitter.y) ||
+        std::abs(listener.x) > kMaxReasonableCoord ||
+        std::abs(listener.y) > kMaxReasonableCoord ||
+        std::abs(emitter.x) > kMaxReasonableCoord ||
+        std::abs(emitter.y) > kMaxReasonableCoord) {
         return out;
     }
     if (tuning.maxSoundDistance == 0) {
@@ -1535,8 +1540,13 @@ SpatialMixResult computeSpatialMix(const SoundTuning& tuning,
     if (listener.pe32SpatialModel)
         return computePe32SpatialMix(tuning, listener, emitter);
     SpatialMixResult out;
+    constexpr float kMaxReasonableCoord = 1e7f;
     if (!std::isfinite(listener.x) || !std::isfinite(listener.y) ||
-        !std::isfinite(emitter.x) || !std::isfinite(emitter.y)) {
+        !std::isfinite(emitter.x) || !std::isfinite(emitter.y) ||
+        std::abs(listener.x) > kMaxReasonableCoord ||
+        std::abs(listener.y) > kMaxReasonableCoord ||
+        std::abs(emitter.x) > kMaxReasonableCoord ||
+        std::abs(emitter.y) > kMaxReasonableCoord) {
         return out;
     }
     if (tuning.maxSoundDistance == 0) {
@@ -1654,6 +1664,7 @@ bool SoundCatalogPlayer::channelMuted(AudioChannel channel) const {
 }
 
 void SoundCatalogPlayer::refreshChannelVolumes(AudioChannel channel) {
+    bool freedLoopSlot = false;
     for (const auto& v : activeVoices_) {
         if (v.channel == channel) {
             device_.setVolume(v.id, effectiveChannelVolume(channel, v.baseVolume));
@@ -1661,9 +1672,25 @@ void SoundCatalogPlayer::refreshChannelVolumes(AudioChannel channel) {
     }
     for (auto& loop : activeLoops_) {
         if (loop.channel == channel) {
+            const bool hadVoice = (loop.voiceId != 0);
             applyLoopState(loop);
+            if (hadVoice && loop.voiceId == 0)
+                freedLoopSlot = true;
         }
     }
+    if (freedLoopSlot)
+        wakeSuspendedLoops();
+}
+
+std::size_t SoundCatalogPlayer::maxAudibleLoops() const {
+    const std::size_t voiceCap =
+        std::max<std::size_t>(1, catalog_.tuning().maxSimultaneousSounds);
+    if (voiceCap <= 1)
+        return 1;
+    // Always reserve headroom for one-shot gameplay SFX so heavy fire/blob/ambient
+    // loop storms can never permanently silence spell casts, hits, deaths, or UI clicks.
+    const std::size_t reservedOneShots = std::min<std::size_t>(4, std::max<std::size_t>(1, voiceCap / 3));
+    return std::max<std::size_t>(1, voiceCap - reservedOneShots);
 }
 
 std::size_t SoundCatalogPlayer::audibleLoopCount() const {
@@ -1736,7 +1763,7 @@ void SoundCatalogPlayer::applyLoopState(ActiveLoop& loop) {
     }
 
     if (loop.voiceId == 0) {
-        if (!makeRoomForVoice(false)) {
+        if (audibleLoopCount() >= maxAudibleLoops() || !makeRoomForVoice(false)) {
             loop.audible = false;
             return;
         }
@@ -1761,12 +1788,53 @@ void SoundCatalogPlayer::applyLoopState(ActiveLoop& loop) {
     }
 }
 
+void SoundCatalogPlayer::wakeSuspendedLoops() {
+    if (audibleLoopCount() >= maxAudibleLoops())
+        return;
+    // Prioritize non-positional ambient beds and nearest spatial emitters when
+    // waking loops that were previously suspended by loop-slot saturation.
+    std::vector<std::pair<float, std::size_t>> candidates;
+    candidates.reserve(activeLoops_.size());
+    for (std::size_t i = 0; i < activeLoops_.size(); ++i) {
+        const auto& loop = activeLoops_[i];
+        if (loop.voiceId != 0 || channelMuted(loop.channel))
+            continue;
+        float dist = 0.0f;
+        if (loop.emitter.has_value()) {
+            const auto mix = computeSpatialMix(catalog_.tuning(), listener_, *loop.emitter);
+            if (!mix.audible)
+                continue;
+            dist = mix.distance;
+        } else if (effectiveChannelVolume(loop.channel, loop.baseVolume) <= -10000) {
+            continue;
+        }
+        candidates.emplace_back(dist, i);
+    }
+    std::sort(candidates.begin(), candidates.end(),
+              [](const auto& a, const auto& b) {
+                  return a.first != b.first ? (a.first < b.first) : (a.second < b.second);
+              });
+    for (const auto& [dist, idx] : candidates) {
+        (void)dist;
+        if (audibleLoopCount() >= maxAudibleLoops())
+            break;
+        applyLoopState(activeLoops_[idx]);
+    }
+}
+
 void SoundCatalogPlayer::setListener(const SpatialListener2D& listener) {
     listener_ = listener;
+    bool freedLoopSlot = false;
     for (auto& loop : activeLoops_) {
-        if (loop.emitter.has_value())
+        if (loop.emitter.has_value()) {
+            const bool hadVoice = (loop.voiceId != 0);
             applyLoopState(loop);
+            if (hadVoice && loop.voiceId == 0)
+                freedLoopSlot = true;
+        }
     }
+    if (freedLoopSlot)
+        wakeSuspendedLoops();
 }
 
 void SoundCatalogPlayer::reapCompleted() {
@@ -1823,7 +1891,8 @@ bool SoundCatalogPlayer::playSoundIdImpl(std::int32_t soundId,
                                          std::int32_t pan,
                                          std::uint64_t cooldownMs,
                                          AudioChannel channel,
-                                         bool is3D) {
+                                         bool is3D,
+                                         bool pe32Fallback) {
     if (channelMuted(channel))
         return false;
 
@@ -1833,7 +1902,9 @@ bool SoundCatalogPlayer::playSoundIdImpl(std::int32_t soundId,
         return false;
     }
 
-    const auto concreteId = catalog_.resolveSoundId(soundId, selectionCounter_++);
+    const auto concreteId = pe32Fallback
+                                ? catalog_.resolveSoundIdWithPe32Fallback(soundId, selectionCounter_++)
+                                : catalog_.resolveSoundId(soundId, selectionCounter_++);
     if (!concreteId)
         return false;
 
@@ -1841,7 +1912,7 @@ bool SoundCatalogPlayer::playSoundIdImpl(std::int32_t soundId,
     if (!templateBuf)
         return false;
 
-    if (!makeRoomForVoice(false))
+    if (!makeRoomForVoice(false) && !makeRoomForVoice(true))
         return false;
 
     BufferId voiceId = 0;
@@ -2001,10 +2072,8 @@ bool SoundCatalogPlayer::playPe32SoundId(std::int32_t soundId,
                                          std::int32_t pan,
                                          std::uint64_t cooldownMs,
                                          AudioChannel channel) {
-    const auto resolved = catalog_.resolveSoundIdWithPe32Fallback(soundId, selectionCounter_);
-    if (!resolved)
-        return false;
-    return playSoundId(*resolved, nowMs, volumeAttenuation, pan, cooldownMs, channel);
+    return playSoundIdImpl(soundId, nowMs, volumeAttenuation, pan, cooldownMs, channel,
+                           /*is3D=*/false, /*pe32Fallback=*/true);
 }
 
 bool SoundCatalogPlayer::playPe32SoundIdAt(std::int32_t soundId,
@@ -2017,10 +2086,8 @@ bool SoundCatalogPlayer::playPe32SoundIdAt(std::int32_t soundId,
         ++culledDistanceCount_;
         return false;
     }
-    const auto resolved = catalog_.resolveSoundIdWithPe32Fallback(soundId, selectionCounter_);
-    if (!resolved)
-        return false;
-    return playSoundIdImpl(*resolved, nowMs, mix.volumeAttenuation, mix.pan, cooldownMs, channel, true);
+    return playSoundIdImpl(soundId, nowMs, mix.volumeAttenuation, mix.pan, cooldownMs, channel,
+                           /*is3D=*/true, /*pe32Fallback=*/true);
 }
 
 bool SoundCatalogPlayer::playPe32SpellCast(std::uint32_t spellId,
@@ -2116,8 +2183,11 @@ SoundCatalogPlayer::LoopHandle SoundCatalogPlayer::startSpellLoop(
 bool SoundCatalogPlayer::updateLoop(LoopHandle handle, const SpatialEmitter2D& emitter) {
     for (auto& loop : activeLoops_) {
         if (loop.handle == handle) {
+            const bool hadVoice = (loop.voiceId != 0);
             loop.emitter = emitter;
             applyLoopState(loop);
+            if (hadVoice && loop.voiceId == 0)
+                wakeSuspendedLoops();
             return true;
         }
     }
@@ -2129,11 +2199,14 @@ bool SoundCatalogPlayer::setLoopVolume(LoopHandle handle,
                                        std::int32_t pan) {
     for (auto& loop : activeLoops_) {
         if (loop.handle == handle) {
+            const bool hadVoice = (loop.voiceId != 0);
             loop.baseVolume = std::clamp(volumeAttenuation, -10000, 0);
             loop.pan = std::clamp(pan, -10000, 10000);
             if (loop.emitter.has_value())
                 loop.emitter->baseAttenuation = loop.baseVolume;
             applyLoopState(loop);
+            if (hadVoice && loop.voiceId == 0)
+                wakeSuspendedLoops();
             return true;
         }
     }
@@ -2143,12 +2216,15 @@ bool SoundCatalogPlayer::setLoopVolume(LoopHandle handle,
 bool SoundCatalogPlayer::stopLoop(LoopHandle handle) {
     for (auto it = activeLoops_.begin(); it != activeLoops_.end(); ++it) {
         if (it->handle == handle) {
+            const bool freedVoice = (it->voiceId != 0);
             if (it->voiceId != 0) {
                 device_.stop(it->voiceId);
                 device_.release(it->voiceId);
                 it->voiceId = 0;
             }
             activeLoops_.erase(it);
+            if (freedVoice)
+                wakeSuspendedLoops();
             return true;
         }
     }
