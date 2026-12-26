@@ -729,6 +729,11 @@ void EncounterScene::bindExtendedSpellAndDeathVisuals() {
       }
     }
   }
+  // Exact Chaos.exe 0x005227ff..0x00522820 (Creature::Shock / block855):
+  // Lightning/Chain/Storm/Bolt Lightning shock sets execution.block855 = 1 and binds
+  // auxiliary[MaintenanceAnimation::response] (index 3) to the secondary response ANI.
+  bindings_.secondaryAuxiliary.fill(
+      static_cast<unsigned>(reconstruction::combat::MaintenanceAnimation::response));
 }
 
 void EncounterScene::bindPowerPointAndPortalVisuals(

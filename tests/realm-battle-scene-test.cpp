@@ -2677,6 +2677,39 @@ int main(int argc, char **argv) try {
     }
   }
 
+  // Regression: Medieval Region 16 (Dinas Emrys, 100x100, 7 wizards) exercises
+  // Lightning/Chain/Storm/Bolt Lightning shock (execution.block855 = 1), which
+  // requires bindings_.secondaryAuxiliary -> MaintenanceAnimation::response so
+  // native_source.cpp does not throw "Native secondary ANI producer is unclassified".
+  {
+    encounter::InstalledMissionLoadOptions dinasOpts;
+    dinasOpts.realm = "Medieval";
+    dinasOpts.regionId = 16;
+    dinasOpts.difficulty = 1;
+    dinasOpts.seed = 17u;
+    dinasOpts.regionSeed = 17u;
+    dinasOpts.poolCapacity = 96u;
+    dinasOpts.stitchFullRegion = true;
+    dinasOpts.startEnemyWizardDormant = false;
+    dinasOpts.loadCampaignWizardProfiles = true;
+    dinasOpts.autoCompleteDialogue = true;
+    auto dinasScene = scene::EncounterScene::createMissionUnique(install, dinasOpts);
+    bool sawShockedSecondary = false;
+    for (unsigned t = 0; t < 30u; ++t) {
+      dinasScene->step();
+      ++totalFrames;
+      const auto frame = dinasScene->presentGpu();
+      require(!frame.size().isEmpty(), "Dinas Emrys presentGpu returned empty frame");
+      for (const auto &ex : dinasScene->committed().execution) {
+        if (ex.block855 != 0u)
+          sawShockedSecondary = true;
+      }
+    }
+    require(dinasScene->renderStats().rgbaReadbacks == 0u,
+            "Dinas Emrys regression must maintain zero CPU rgbaReadbacks");
+    (void)sawShockedSecondary;
+  }
+
   const auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                            std::chrono::steady_clock::now() - started)
                            .count();

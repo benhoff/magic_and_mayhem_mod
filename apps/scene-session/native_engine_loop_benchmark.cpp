@@ -21,6 +21,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <unistd.h>
 #include <vector>
 
 namespace {
@@ -43,14 +44,20 @@ struct ArmSpec {
   bool inWorldSpellVfx = true;
   bool inWorldFogOfWar = true;
   bool scriptShowcaseSpells = false;
+  std::optional<unsigned> stitchedRegionId{};
+  bool isCampaignMission = false;
 };
 
 encounter::RealmBattleRequest buildRequest(const ArmSpec &spec) {
   encounter::RealmBattleRequest req;
   req.realm = spec.realm;
   req.section = spec.section;
+  if (spec.stitchedRegionId) {
+    req.regionId = *spec.stitchedRegionId;
+    req.regionSeed = spec.seed;
+  }
   req.summonRoster = {1u, 2u, 4u, 5u, 7u, 11u, 16u, 19u, 21u};
-  req.poolCapacity = 24u;
+  req.poolCapacity = spec.wizardCount > 4u ? 48u : 24u;
   req.startingMana = 600u;
   req.humanPlayer = true;
   req.enableFullSpellbook = true;
@@ -62,13 +69,30 @@ encounter::RealmBattleRequest buildRequest(const ArmSpec &spec) {
   req.extraSpells = {33u, 34u, 38u, 43u, 46u, 52u, 54u, 55u, 58u, 65u, 69u,
                      70u, 71u, 72u, 74u, 78u, 80u, 82u, 83u, 84u, 85u, 86u, 87u};
   if (spec.wizardCount > 2u) {
+    static constexpr std::array<const char *, 8> kWzdPaths = {
+        "Wizards/_start.wzd",      "Wizards/Celtic11.wzd",
+        "Wizards/Greek11.wzd",     "Wizards/Medieval11.wzd",
+        "Wizards/Celtic81.wzd",    "Wizards/Celtic82.wzd",
+        "Wizards/Celtic83.wzd",    "Wizards/Medieval165.wzd",
+    };
     req.wizards.clear();
     for (unsigned i = 0; i < spec.wizardCount; ++i) {
       const unsigned team = spec.team2v2 ? (i % 2u) : i;
-      req.wizards.push_back({"", team, i == 0u, false});
+      const std::string wzd =
+          spec.stitchedRegionId ? std::string(kWzdPaths[i % kWzdPaths.size()]) : std::string{};
+      req.wizards.push_back({wzd, team, i == 0u, spec.stitchedRegionId.has_value()});
     }
   }
   return req;
+}
+
+double readProcessRssMiB() {
+  std::ifstream in("/proc/self/statm");
+  std::uint64_t sizePages = 0, rssPages = 0;
+  if (!(in >> sizePages >> rssPages))
+    return 0.0;
+  const long pageSize = ::sysconf(_SC_PAGESIZE);
+  return (double(rssPages) * double(pageSize > 0 ? pageSize : 4096)) / (1024.0 * 1024.0);
 }
 
 void triggerDeterministicShowcaseSpell(scene::EncounterScene &scene, unsigned stepIndex) {
@@ -105,10 +129,13 @@ void triggerDeterministicShowcaseSpell(scene::EncounterScene &scene, unsigned st
       scene.castAtCell(status->wizard, 58u, clampCell(2, 0)); // Fire hazard + FXA light
       break;
     case 20u:
-      scene.castAtCell(status->wizard, 69u, clampCell(0, 2)); // Totem of Life + FXA light
+      scene.castAtCell(status->wizard, 69u, clampCell(0, 2)); // Totem of Life
       break;
-    case 26u:
-      scene.castAtCell(status->wizard, 52u, clampCell(3, 1)); // Fireball + FXA light
+    case 24u:
+      scene.castAtCell(status->wizard, 71u, clampCell(3, 1)); // Fireball (71) + FXA dynamic light
+      break;
+    case 28u:
+      scene.castAtCell(status->wizard, 72u, clampCell(2, 1)); // Lightning (72) + PE32 fractal bolts
       break;
     case 32u:
       scene.cast(status->wizard, 2u); // Additional Summon (PrintFX::summon)
@@ -202,6 +229,13 @@ public:
   int swapInterval() const { return swapInterval_; }
   int actualSwapInterval() const { return context_.format().swapInterval(); }
 
+  void resizeWindow(int width, int height) {
+    width_ = width;
+    height_ = height;
+    window_.resize(width_, height_);
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+  }
+
   void blitFrame(const render::GpuFrame &gpuFrame) {
     require(gpuFrame.valid(), "VisibleSwapchainPresenter received invalid GpuFrame");
     require(context_.makeCurrent(&window_),
@@ -260,15 +294,34 @@ render::EngineLoopArmSummary runArm(const std::filesystem::path &install,
                                     double simHz,
                                     double renderHz,
                                     bool visibleWindow,
-                                    int swapInterval) {
+                                    int swapInterval,
+                                    bool stressResize = false) {
   std::unique_ptr<VisibleSwapchainPresenter> presenter;
   if (visibleWindow)
     presenter = std::make_unique<VisibleSwapchainPresenter>(1280, 720, swapInterval);
 
-  auto req = buildRequest(spec);
-  auto state = encounter::newRealmBattle(install, req, spec.seed);
-  scene::EncounterScene scene(install, std::move(state),
-                              presenter ? &presenter->context() : nullptr);
+  std::unique_ptr<scene::EncounterScene> scenePtr;
+  if (spec.isCampaignMission) {
+    encounter::InstalledMissionLoadOptions mopts;
+    mopts.realm = spec.realm;
+    mopts.regionId = int(spec.stitchedRegionId.value_or(1u));
+    mopts.difficulty = 1;
+    mopts.seed = spec.seed;
+    mopts.regionSeed = spec.seed;
+    mopts.poolCapacity = 96u;
+    mopts.stitchFullRegion = true;
+    mopts.startEnemyWizardDormant = false;
+    mopts.loadCampaignWizardProfiles = true;
+    mopts.autoCompleteDialogue = true;
+    scenePtr = scene::EncounterScene::createMissionUnique(
+        install, mopts, presenter ? &presenter->context() : nullptr);
+  } else {
+    auto req = buildRequest(spec);
+    auto state = encounter::newRealmBattle(install, req, spec.seed);
+    scenePtr = std::make_unique<scene::EncounterScene>(
+        install, std::move(state), presenter ? &presenter->context() : nullptr);
+  }
+  scene::EncounterScene &scene = *scenePtr;
   scene.setInWorldSpellVfx(spec.inWorldSpellVfx);
   scene.setInWorldFogOfWar(spec.inWorldFogOfWar);
   scene.setInWorldAmbientEnvironment(spec.inWorldSpellVfx);
@@ -285,8 +338,15 @@ render::EngineLoopArmSummary runArm(const std::filesystem::path &install,
   std::vector<render::EngineLoopFrameSample> samples;
   samples.reserve(std::size_t(measuredTicks) * std::size_t(subframesPerTick));
 
+  static constexpr std::array<std::pair<int, int>, 6> kResizeSizes = {{
+      {800, 600}, {1280, 720}, {1440, 1000}, {640, 480}, {1024, 768}, {1280, 720},
+  }};
   const unsigned totalSteps = warmupTicks + measuredTicks;
   for (unsigned step = 0u; step < totalSteps; ++step) {
+    if (stressResize && presenter && (step % 6u == 3u)) {
+      const auto &[rw, rh] = kResizeSizes[(step / 6u) % kResizeSizes.size()];
+      presenter->resizeWindow(rw, rh);
+    }
     if (spec.scriptShowcaseSpells)
       triggerDeterministicShowcaseSpell(scene, step);
 
@@ -336,7 +396,8 @@ render::EngineLoopArmSummary runArm(const std::filesystem::path &install,
       sample.prepareMs = timing.prepareMs;
       sample.renderMs = timing.renderMs;
       sample.presentGpuMs = presentGpuMs;
-      sample.vfxDraws = vfx.vfxDraws;
+      sample.vfxDraws = vfx.vfxDraws + vfx.pe32ParticleDraws + vfx.pe32LightningDraws +
+                        vfx.pe32MagicMistDraws;
       sample.dynamicLights = vfx.dynamicLights;
       sample.dynamicLightDraws = vfx.dynamicLightDraws;
       sample.fowDraws = vfx.fowDraws;
@@ -405,7 +466,8 @@ render::EngineLoopArmSummary runArm(const std::filesystem::path &install,
       sample.prepareMs = timing.prepareMs;
       sample.renderMs = timing.renderMs;
       sample.presentGpuMs = presentGpuMs;
-      sample.vfxDraws = vfx.vfxDraws;
+      sample.vfxDraws = vfx.vfxDraws + vfx.pe32ParticleDraws + vfx.pe32LightningDraws +
+                        vfx.pe32MagicMistDraws;
       sample.dynamicLights = vfx.dynamicLights;
       sample.dynamicLightDraws = vfx.dynamicLightDraws;
       sample.fowDraws = vfx.fowDraws;
@@ -504,6 +566,8 @@ int main(int argc, char **argv) try {
   bool emitJson = false;
   std::string jsonPath;
   bool requireZeroReadbacks = true;
+  bool stressResize = false;
+  unsigned lifecycleCycles = 0u;
 
   for (int i = 2; i < argc; ++i) {
     const std::string arg(argv[i]);
@@ -538,6 +602,10 @@ int main(int argc, char **argv) try {
         jsonPath = argv[++i];
     } else if (arg == "--allow-readbacks") {
       requireZeroReadbacks = false;
+    } else if (arg == "--stress-resize") {
+      stressResize = true;
+    } else if (arg == "--stress-lifecycle-cycles" && i + 1 < argc) {
+      lifecycleCycles = static_cast<unsigned>(std::stoul(argv[++i]));
     } else {
       throw std::invalid_argument("unknown argument: " + arg);
     }
@@ -545,21 +613,57 @@ int main(int argc, char **argv) try {
 
   const std::vector<ArmSpec> allSpecs = {
       {"celtic_forest_vfx_off", "CFsec01_2w_seed19", "Celtic/Forest", "CFsec01",
-       19u, 2u, false, false, false, true},
+       19u, 2u, false, false, false, true, std::nullopt, false},
       {"celtic_forest_full_vfx", "CFsec01_2w_seed19", "Celtic/Forest", "CFsec01",
-       19u, 2u, false, true, true, true},
+       19u, 2u, false, true, true, true, std::nullopt, false},
       {"greek_plains_2v2_full", "GPsec01_4w_seed29", "Greek/Plains", "GPsec01",
-       29u, 4u, true, true, true, false},
+       29u, 4u, true, true, true, false, std::nullopt, false},
       {"medieval_camelot_4ffa_full", "MCsec00_4w_seed41", "Medieval/Camelot", "MCsec00",
-       41u, 4u, false, true, true, false},
+       41u, 4u, false, true, true, false, std::nullopt, false},
+      {"multiplayer_r2_100x100_8ffa_full", "MP_R2_100x100_8w_seed29", "Multiplayer", "REGION2",
+       29u, 8u, false, true, true, false, 2u, false},
+      {"campaign_dinas_emrys_100x100_7w_full", "Medieval_R16_100x100_7w_seed17", "Medieval", "REGION16",
+       17u, 7u, false, true, true, false, 16u, true},
   };
+
+  if (lifecycleCycles > 0u) {
+    const ArmSpec &soakSpec = allSpecs[1]; // celtic_forest_full_vfx
+    const double rssBefore = readProcessRssMiB();
+    double rssAfterFirst = 0.0;
+    double rssFinal = 0.0;
+    for (unsigned cyc = 0u; cyc < lifecycleCycles; ++cyc) {
+      auto s = runArm(install, soakSpec, std::min(ticks, 12u), 2u, paceHz, simHz, renderHz,
+                      visibleWindow, swapInterval, stressResize);
+      if (requireZeroReadbacks) {
+        require(s.totalRgbaReadbacks == 0u,
+                "Lifecycle soak triggered unexpected CPU rgbaReadbacks");
+      }
+      const double rssNow = readProcessRssMiB();
+      if (cyc == 0u)
+        rssAfterFirst = rssNow;
+      rssFinal = rssNow;
+      std::cout << "[lifecycle] cycle=" << (cyc + 1u) << "/" << lifecycleCycles
+                << " ttp_med=" << s.timeToPacerMs.medianMs << "ms"
+                << " ttp_p95=" << s.timeToPacerMs.p95Ms << "ms"
+                << " rss=" << rssNow << "MiB\n";
+    }
+    const double growthAfterWarm = rssFinal - rssAfterFirst;
+    std::cout << "[lifecycle_summary] cycles=" << lifecycleCycles
+              << " rss_before=" << rssBefore << "MiB"
+              << " rss_after_1=" << rssAfterFirst << "MiB"
+              << " rss_final=" << rssFinal << "MiB"
+              << " growth_after_warm=" << growthAfterWarm << "MiB\n";
+    require(growthAfterWarm < 128.0,
+            "EncounterScene GL lifecycle soak leaked excessive RSS after warmup");
+    return 0;
+  }
 
   std::vector<render::EngineLoopArmSummary> summaries;
   for (const auto &spec : allSpecs) {
     if (!armFilter.empty() && spec.armId != armFilter)
       continue;
-    auto summary =
-        runArm(install, spec, ticks, warmup, paceHz, simHz, renderHz, visibleWindow, swapInterval);
+    auto summary = runArm(install, spec, ticks, warmup, paceHz, simHz, renderHz, visibleWindow,
+                          swapInterval, stressResize);
     if (requireZeroReadbacks) {
       require(summary.totalRgbaReadbacks == 0u,
               "GPU-direct benchmark arm triggered unexpected CPU rgbaReadbacks");
@@ -578,11 +682,18 @@ int main(int argc, char **argv) try {
       celticFull = &s;
   }
   if (celticOff && celticFull) {
-    require(celticFull->maxVfxDraws > 0u && celticFull->maxDynamicLights > 0u &&
-                (celticFull->maxFowDraws > 0u || celticFull->maxFowShadedTiles > 0u) &&
-                celticFull->maxColorLutActors > 0u &&
-                celticFull->maxPrintFxActors > 0u,
-            "celtic_forest_full_vfx arm did not exercise Spell VFX, FXA lights, FoW, Colour-LUTs, and PrintFX");
+    if (!(celticFull->maxVfxDraws > 0u && celticFull->maxDynamicLights > 0u &&
+          (celticFull->maxFowDraws > 0u || celticFull->maxFowShadedTiles > 0u) &&
+          celticFull->maxColorLutActors > 0u && celticFull->maxPrintFxActors > 0u)) {
+      throw std::runtime_error(
+          "celtic_forest_full_vfx arm did not exercise all VFX subsystems: vfx=" +
+          std::to_string(celticFull->maxVfxDraws) +
+          " lights=" + std::to_string(celticFull->maxDynamicLights) +
+          " fow=" + std::to_string(celticFull->maxFowDraws) +
+          " fowShaded=" + std::to_string(celticFull->maxFowShadedTiles) +
+          " lut=" + std::to_string(celticFull->maxColorLutActors) +
+          " pfx=" + std::to_string(celticFull->maxPrintFxActors));
+    }
     comparisons.push_back(render::compareEngineLoopArms(*celticOff, *celticFull));
   }
 
