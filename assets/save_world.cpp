@@ -259,6 +259,14 @@ void Reader::parse() {
             const auto schedOff=c.p;
             skip(16*4);
             result.hasCreatureScheduler=true;
+            result.schedulerRouteBudget=persistence_detail::signedWord(c.b,schedOff+12u);
+            result.schedulerRouteDestX=persistence_detail::signedWord(c.b,schedOff+16u);
+            result.schedulerRouteDestY=persistence_detail::signedWord(c.b,schedOff+20u);
+            result.schedulerRouteDestZ=persistence_detail::signedWord(c.b,schedOff+24u);
+            result.schedulerRouteMode=persistence_detail::word(c.b,schedOff+28u);
+            result.schedulerRouteOriginX=persistence_detail::signedWord(c.b,schedOff+36u);
+            result.schedulerRouteOriginY=persistence_detail::signedWord(c.b,schedOff+40u);
+            result.schedulerRouteOriginZ=persistence_detail::signedWord(c.b,schedOff+44u);
             result.schedulerCursor=persistence_detail::word(c.b,schedOff+48u);
             result.schedulerPhase20=persistence_detail::word(c.b,schedOff+52u);
             result.schedulerVisPhase=persistence_detail::word(c.b,schedOff+56u);

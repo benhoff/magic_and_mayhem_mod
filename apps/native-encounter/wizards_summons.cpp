@@ -823,7 +823,7 @@ bool WizardFrame::launchSummonThrow(unsigned actor, unsigned spell, m::Cell aim)
             : game::Pe32IntVec3{
                   wrap(dest->x * 32 + 16, spanFx),
                   wrap(dest->y * 32 + 16, spanFy),
-                  std::clamp(dest->z * 16, 0, maxFz)};
+                  std::clamp(dest->z * 16 + 8, 0, maxFz)};
     const int speed = std::clamp(
         (spell < s.spells.size() && s.spells[spell].speed > 0) ? s.spells[spell].speed : 16,
         8, 48);

@@ -368,7 +368,10 @@ void pulseStickyHazardZone(ZoneTickContext &ctx) {
         cex.aim = nextCell;
         cex.remainingTicks = unsigned(std::max<int>(1, spread.childDuration));
         cex.appliedCount = 0u;
-        cex.pulseCounter = 13u;
+        // Exact Chaos.exe ET 25 (14-tick warmup): when child lands in a slot
+        // above ctx.effectSlot, the outer effects loop ticks freeSlot on this same
+        // spawn tick, so start at 14u instead of 13u to bloom at spawnTick + 14.
+        cex.pulseCounter = (freeSlot > ctx.effectSlot) ? 14u : 13u;
         cex.trailCells.clear();
         cex.trailCells.push_back(nextCell);
         child.extended = std::move(cex);

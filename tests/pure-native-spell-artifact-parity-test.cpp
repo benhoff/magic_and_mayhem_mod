@@ -12341,6 +12341,308 @@ void testAllDifficultyOriginalRulesAiParity(const std::filesystem::path &install
           "originalRules=true must not apply synthetic aiAggressionOffset (+10/+20) to PE32 WZD personality bias");
 }
 
+// 61. All-difficulty sav-continue & statue-pickup live-Wine sweep parity fixes:
+//     (a) SPELL_54 Subversion on a Petrified (behavior=8) creature preserves behavior=8 (0x005074f0).
+//     (b) SPELL_33 Gooey Blob child ET 25 spawned into freeSlot > parentSlot blooms at spawnTick+14.
+//     (c) SPELL_72 Lightning fire-ignition roll 0x0048eb40(1, 100) uses [1..100] so rnd%100==0 still ignites.
+//     (d) applyOriginalSavedWorld restores Lure statusEffect=50, ET 30 Invisibility (85),
+//         ET 5 Super Fireball (62), ET 31 Storm (88) + pre-strike ET 21 Lightning (72),
+//         EffectManager slot offset above active projectiles, and mid-search route requestBudget.
+void testSavContinueAllDifficultyParity(const std::filesystem::path &install) {
+  // (a) Subversion (54) on Petrified (behavior == 8) enemy preserves behavior == 8.
+  {
+    auto prof = makeTestProfile(install, {10u}, {{10u, 1}}, {54u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 9811);
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &cmds) {
+      const auto p0 = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2u, {p0.x + 2, p0.y, p0.z});
+      auto &tgt = c.world.creatures[2];
+      tgt.ai.owner = 1;
+      c.execution[2].power84 = 0u; // 100% subversion success
+      c.maintenance[2].status8cd = 100;
+      cmds.bindOriginal(tgt, 8u);
+      tgt.ai.behavior = 8u;
+      tgt.ai.action = 14u;
+      auto &s = *c.native.wizards;
+      s.admission.resource.at(0) = 200u * 256u;
+      s.controllers.at(0).learned[54u] = true;
+      s.effects.resize(std::max<std::size_t>(s.effects.size(), 4u));
+      auto &e = s.effects[0];
+      e = {};
+      e.active = true;
+      e.generation = 1u;
+      e.spell = 54u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::targetedDebuff;
+      ex.source = 0u;
+      ex.target = 2u;
+      ex.owner = 0u;
+      ex.origin = p0;
+      ex.aim = tgt.ai.position;
+      ex.pulseCounter = 0u;
+      ex.remainingTicks = 2u;
+      e.extended = ex;
+    });
+    live.step();
+    const auto &tgt = live.continuation().world.creatures[2];
+    require(tgt.ai.owner == 0, "Subversion must transfer enemy creature ownership to caster");
+    require(tgt.ai.behavior == 8u,
+            "0x0051ec80->0x005074f0: Subversion on Petrified (behavior=8) creature must preserve behavior=8");
+  }
+
+  // (b) Gooey Blob child ET 25 spawned into freeSlot > parentSlot blooms after 14 ticks (not 13).
+  {
+    auto prof = makeTestProfile(install, {10u}, {{10u, 1}}, {33u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 9812);
+    live.mutate([&](cs::Continuation &c) {
+      auto &s = *c.native.wizards;
+      for (auto &ef : s.effects) {
+        ef.active = false;
+        ef.extended.reset();
+      }
+      const auto p0 = c.world.creatures[0].ai.position;
+      const m::Cell parentCell{p0.x + 2, p0.y, p0.z};
+      auto &pe = s.effects[0];
+      pe.active = true;
+      pe.generation = 1u;
+      pe.spell = 33u;
+      pe.placement.type = 26u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.source = 0u;
+      ex.target = UINT32_MAX;
+      ex.owner = 0u;
+      ex.origin = parentCell;
+      ex.aim = parentCell;
+      ex.strength = 40;
+      ex.appliedCount = 1u;
+      ex.hopsRemaining = game::kPe32GooeyBlob2x2SiblingCount;
+      ex.pulseInterval = 18u;
+      ex.pulseCounter = 0u; // spread immediately on tick 1
+      ex.remainingTicks = 200u;
+      ex.trailCells.push_back(parentCell);
+      pe.extended = ex;
+    });
+    live.step(); // tick 1: slot 0 spreads child into slot 1 (> 0) and slot 1 ticks once on tick 1
+    const auto &c1 = live.continuation();
+    require(c1.native.wizards->effects[1].active &&
+                c1.native.wizards->effects[1].extended.has_value() &&
+                c1.native.wizards->effects[1].extended->appliedCount == 0u,
+            "Gooey Blob parent in slot 0 must spawn child ET 25 in slot 1");
+    require(c1.native.wizards->effects[1].extended->pulseCounter == 13u,
+            "Gooey Blob child spawned into slot > parentSlot must have pulseCounter==13 after spawn tick (14-tick warmup)");
+  }
+
+  // (c) Lightning (72) 0x0048eb40(1, 100) roll [1..100]: even when nextRandom%100==0, morphs to Fire (58).
+  {
+    auto prof = makeTestProfile(install, {10u}, {{10u, 1}}, {72u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 9813);
+    live.mutate([&](cs::Continuation &c) {
+      // Force nextRandom(c.native.random) to return a multiple of 100 (0x640 = 1600 -> % 100 == 0).
+      c.native.random.words.fill(0u);
+      c.native.random.left = 0u;
+      c.native.random.right = 103u;
+      c.native.random.words[0] = 1600u;
+      c.native.random.words[103] = 0u;
+      auto &s = *c.native.wizards;
+      for (auto &ef : s.effects) {
+        ef.active = false;
+        ef.extended.reset();
+      }
+      const auto p0 = c.world.creatures[0].ai.position;
+      const m::Cell strike{p0.x + 2, p0.y, p0.z};
+      // Ensure strike cell is dry & burnable so Fire morph can succeed.
+      const auto dims = c.world.dimensions;
+      const std::size_t idx =
+          (std::size_t(strike.z) * std::size_t(dims.y) + std::size_t(strike.y)) *
+              std::size_t(dims.x) +
+          std::size_t(strike.x);
+      if (idx < c.native.cells.size())
+        c.native.cells[idx].flags &= static_cast<std::uint16_t>(~0x10u);
+      auto &le = s.effects[0];
+      le.active = true;
+      le.generation = 1u;
+      le.spell = 72u;
+      le.placement.type = 21u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::lightning;
+      ex.source = 0u;
+      ex.target = UINT32_MAX;
+      ex.owner = 0u;
+      ex.origin = {strike.x, strike.y, std::max(0, dims.z - 1)};
+      ex.aim = strike;
+      ex.damage = 40;
+      ex.hopsRemaining = 1u;
+      ex.pulseCounter = 0u;
+      ex.pulseInterval = 1u;
+      ex.remainingTicks = 3u;
+      le.extended = ex;
+    });
+    live.step();
+    const auto &le = live.continuation().native.wizards->effects[0];
+    require(le.active && le.spell == 58u && le.placement.type == 14u,
+            "0x0048eb40(1,100): Lightning fire-ignition roll with rnd%100==0 must yield 1 >= Duration(1) and morph to Fire (58)");
+  }
+
+  // (d) applyOriginalSavedWorld restores Lure statusEffect=50, ET 30 (85), ET 5 (62),
+  //     ET 31 (88) + pre-strike ET 21 (72), and mid-search schedulerRouteBudget.
+  {
+    encounter::InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 2;
+    auto loaded = encounter::loadInstalledCampaignMission(install, opts);
+    auto sess = loaded.start(9814u);
+    const auto basePos = sess.continuation().world.creatures[0].ai.position;
+    mnm::assets::SavedCampaignProgress scamp{};
+    scamp.realmName = "Celtic";
+    scamp.activeBattleRegionId = 1u;
+    scamp.difficulty = 2u;
+    mnm::assets::SavedWorld sw{};
+    sw.counter = 34u;
+    mnm::assets::SavedWorldStateSlot s0{};
+    s0.slot = 0u;
+    s0.isHuman = true;
+    s0.name = "Cornelius";
+    sw.stateSlots.push_back(s0);
+    sw.hasCreatureScheduler = true;
+    sw.schedulerCursor = 1u;
+    sw.schedulerPhase20 = 8u;
+    sw.schedulerVisPhase = 4u;
+    sw.schedulerPhase90 = 28u;
+    sw.schedulerRouteBudget = 157;
+    sw.schedulerRouteMode = 0u;
+    sw.schedulerRouteOriginX = basePos.x + 1;
+    sw.schedulerRouteOriginY = basePos.y;
+    sw.schedulerRouteOriginZ = basePos.z;
+    sw.schedulerRouteDestX = basePos.x + 3;
+    sw.schedulerRouteDestY = basePos.y;
+    sw.schedulerRouteDestZ = basePos.z;
+    mnm::assets::SavedWorldCreature wiz{};
+    wiz.active = true;
+    wiz.creatureId = 0u;
+    wiz.speciesId = 0u;
+    wiz.owner = 0;
+    wiz.health = 200;
+    wiz.maxHealth = 205;
+    wiz.tileX = basePos.x;
+    wiz.tileY = basePos.y;
+    wiz.tileZ = basePos.z;
+    sw.creatures.push_back(wiz);
+    mnm::assets::SavedWorldCreature lured{};
+    lured.active = true;
+    lured.creatureId = 1u;
+    lured.speciesId = 10u;
+    lured.owner = 0;
+    lured.health = 110;
+    lured.maxHealth = 110;
+    lured.tileX = basePos.x + 1;
+    lured.tileY = basePos.y;
+    lured.tileZ = basePos.z;
+    lured.status780 = 120u;
+    lured.behavior = 3u;
+    lured.action = 15u;
+    lured.routePhase688 = 2u;
+    sw.creatures.push_back(lured);
+    // ET 30 Invisibility (85)
+    mnm::assets::SavedWorldEffect et30{};
+    et30.effectId = 125u;
+    et30.effectType = 30u;
+    et30.spellId = 85;
+    et30.owner = 28;
+    et30.sourceCreatureId = 0;
+    et30.targetCreatureId = 1;
+    et30.tileX = basePos.x + 1;
+    et30.tileY = basePos.y;
+    et30.tileZ = basePos.z;
+    et30.remainingTicks = 25;
+    sw.effects.push_back(et30);
+    // ET 5 Super Fireball (62)
+    mnm::assets::SavedWorldEffect et5{};
+    et5.effectId = 126u;
+    et5.effectType = 5u;
+    et5.spellId = 62;
+    et5.owner = 28;
+    et5.sourceCreatureId = 0;
+    et5.targetCreatureId = 1;
+    et5.tileX = basePos.x + 1;
+    et5.tileY = basePos.y;
+    et5.tileZ = basePos.z;
+    et5.fineX = (basePos.x + 1) * 32 + 16;
+    et5.fineY = basePos.y * 32 + 16;
+    et5.fineZ = basePos.z * 16 + 16;
+    et5.frame78 = 5;
+    sw.effects.push_back(et5);
+    // ET 21 Pre-strike Storm Lightning bolt (72)
+    mnm::assets::SavedWorldEffect et21{};
+    et21.effectId = 127u;
+    et21.effectType = 21u;
+    et21.spellId = 72;
+    et21.owner = -1;
+    et21.sourceCreatureId = 0;
+    et21.targetCreatureId = -1;
+    et21.tileX = basePos.x + 2;
+    et21.tileY = basePos.y;
+    et21.tileZ = basePos.z;
+    et21.remainingTicks = 1;
+    et21.aux1da = 2;
+    sw.effects.push_back(et21);
+    // ET 31 Storm Lightning bombardment cloud (88)
+    mnm::assets::SavedWorldEffect et31{};
+    et31.effectId = 128u;
+    et31.effectType = 31u;
+    et31.spellId = 88;
+    et31.owner = 28;
+    et31.sourceCreatureId = 0;
+    et31.targetCreatureId = -1;
+    et31.tileX = basePos.x + 2;
+    et31.tileY = basePos.y;
+    et31.tileZ = basePos.z;
+    et31.remainingTicks = 549;
+    sw.effects.push_back(et31);
+
+    (void)sess.applyOriginalSavedWorld(sw, scamp);
+    const auto &cAfter = sess.continuation();
+    unsigned luredSlot = UINT32_MAX;
+    for (unsigned i = 1u; i < cAfter.world.creatures.size(); ++i) {
+      if (cAfter.world.creatures[i].ai.active && cAfter.world.creatures[i].ai.type == 10u) {
+        luredSlot = i;
+        break;
+      }
+    }
+    require(luredSlot != UINT32_MAX, "restored lured creature must be active");
+    require(cAfter.maintenance[luredSlot].status780 == 120u &&
+                cAfter.maintenance[luredSlot].statusEffect == 50u,
+            "applyOriginalSavedWorld must set maint.statusEffect = 50u alongside status780 > 0");
+    require(cAfter.scheduler.cursor == static_cast<std::int32_t>(luredSlot) &&
+                cAfter.scheduler.continuation && cAfter.native.route.active == 1u &&
+                cAfter.native.route.requestBudget == 157,
+            "applyOriginalSavedWorld must map schedulerCursor via pe32IdToSlot and restore mid-search requestBudget");
+    bool saw85 = false, saw62 = false, saw72 = false, saw88 = false;
+    for (const auto &ef : cAfter.native.wizards->effects) {
+      if (!ef.active || !ef.extended)
+        continue;
+      if (ef.spell == 85u && ef.extended->kind == cs::NativeExtendedEffectKind::castDelivery &&
+          ef.extended->pulseInterval == 26u)
+        saw85 = true;
+      if (ef.spell == 62u && ef.extended->kind == cs::NativeExtendedEffectKind::castDelivery &&
+          ef.placement.type == 5u && ef.extended->pulseCounter == 5u)
+        saw62 = true;
+      if (ef.spell == 72u && ef.extended->kind == cs::NativeExtendedEffectKind::lightning &&
+          !ef.extended->resolved && ef.extended->pulseInterval == 5u)
+        saw72 = true;
+      if (ef.spell == 88u && ef.extended->kind == cs::NativeExtendedEffectKind::bombardment &&
+          ef.extended->remainingTicks == 550u)
+        saw88 = true;
+    }
+    require(saw85 && saw62 && saw72 && saw88,
+            "applyOriginalSavedWorld must restore ET 30 (85), ET 5 (62), pre-strike ET 21 (72), and ET 31 (88)");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -12414,7 +12716,8 @@ int main(int argc, char **argv) try {
   run("CoreMotifsAllChannelParityFixes", testCoreMotifsAllChannelParityFixes);
   run("SummoningStatueGroundPickupParity", testSummoningStatueGroundPickupParity);
   run("AllDifficultyOriginalRulesAiParity", testAllDifficultyOriginalRulesAiParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 60 parity suites passed\n";
+  run("SavContinueAllDifficultyParity", testSavContinueAllDifficultyParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 61 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

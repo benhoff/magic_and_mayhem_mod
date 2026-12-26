@@ -929,10 +929,10 @@ void executeDirectLightning(cs::Continuation &c, const Profile &profile,
     if (idx < c.native.cells.size())
       isWaterTile = (c.native.cells[idx].flags & 0x10u) != 0u;
   }
-  // Exact Chaos.exe 0x0048dd00..0x0048dd5a -> 0x0048eb40(100, 0): draw from world
-  // simulation PRNG in [0..99]; on non-water tiles, if roll >= SPELL[72].Duration
+  // Exact Chaos.exe 0x0048dd00..0x0048dd5a -> 0x0048eb40(1, 100): draw from world
+  // simulation PRNG in [1..100]; on non-water tiles, if roll >= SPELL[72].Duration
   // (0x6b13c9, +4 after Damage = 1), morph ET 21 into SPELL_58 Fire (ET 14).
-  const unsigned roll = (m::nextRandom(c.native.random) & 0x7fffffffu) % 100u;
+  const unsigned roll = ((m::nextRandom(c.native.random) & 0x7fffffffu) % 100u) + 1u;
   const unsigned fireThreshold =
       (72u < s.spells.size() && s.spells[72u].duration > 0)
           ? unsigned(s.spells[72u].duration)

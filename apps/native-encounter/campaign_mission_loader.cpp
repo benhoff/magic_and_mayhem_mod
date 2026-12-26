@@ -583,8 +583,10 @@ void applySavedActorPlacementAndCommand(
       maint.status778 = std::min(sc.status778, 65535u);
     if (sc.status77c > 0u)
       maint.status77c = std::min(sc.status77c, 65535u);
-    if (sc.status780 > 0u)
+    if (sc.status780 > 0u) {
       maint.status780 = std::min(sc.status780, 65535u);
+      maint.statusEffect = 50u;
+    }
     if (sc.status78c > 0u) {
       maint.status78c = std::min(sc.status78c, 65535u);
       maint.status790 = sc.status790;
@@ -1122,9 +1124,20 @@ void restoreSavedActiveEffects(
   };
 
   auto allocEffectSlot = [&]() -> cs::NativeWizardEffect * {
-    for (auto &ef : wiz.effects) {
-      if (!ef.active)
-        return &ef;
+    unsigned activeProjCount = 0u;
+    for (const auto &pr : c.native.projectiles) {
+      if (pr.active)
+        ++activeProjCount;
+    }
+    const unsigned minSlot = activeProjCount;
+    while (wiz.effects.size() < minSlot && wiz.effects.size() < 64u) {
+      wiz.effects.emplace_back();
+      if (wiz.effectCapacity < wiz.effects.size())
+        wiz.effectCapacity = static_cast<unsigned>(wiz.effects.size());
+    }
+    for (unsigned si = minSlot; si < wiz.effects.size(); ++si) {
+      if (!wiz.effects[si].active)
+        return &wiz.effects[si];
     }
     if (wiz.effects.size() < 64u) {
       wiz.effects.emplace_back();
@@ -1555,9 +1568,11 @@ void restoreSavedActiveEffects(
       extKind = cs::NativeExtendedEffectKind::targetedBuff;
     } else if (et == 72u && spellId == 82u) {
       extKind = cs::NativeExtendedEffectKind::targetedBuff;
-    } else if (et == 30u && (spellId == 60u || spellId == 82u || spellId == 83u || spellId == 84u)) {
+    } else if (et == 30u && spellId > 0u && spellId < wiz.spells.size()) {
       extKind = cs::NativeExtendedEffectKind::castDelivery;
-    } else if (et == 6u && isLiveBallisticEt6Spell(spellId)) {
+    } else if (et == 31u && (spellId == 88u || spellId == 34u)) {
+      extKind = cs::NativeExtendedEffectKind::bombardment;
+    } else if ((et == 6u || et == 5u) && isLiveBallisticEt6Spell(spellId)) {
       extKind = cs::NativeExtendedEffectKind::castDelivery;
     } else if (et == 21u) {
       // Exact Chaos.exe ET 0x15 (FXA_21 Lightning, LightSourceDiameter = 10):
@@ -1597,7 +1612,7 @@ void restoreSavedActiveEffects(
       }
     }
 
-    if (et != 6u && et != 67u && et != 68u && et != 72u &&
+    if (et != 5u && et != 6u && et != 67u && et != 68u && et != 72u &&
         !seenEffects.insert({et, spellId, cell.x, cell.y, cell.z}).second)
       continue;
 
@@ -1605,9 +1620,6 @@ void restoreSavedActiveEffects(
     if (!slotPtr)
       break;
     std::string dummyArmy;
-    int nativeOwner = 0;
-    if (se.owner >= 0 && se.owner < 8)
-      nativeOwner = resolveNativeOwner(se.owner, dummyArmy);
     unsigned srcSlot = 0u;
     if (se.sourceCreatureId >= 0) {
       if (const auto it = pe32IdToSlot.find(static_cast<std::uint32_t>(se.sourceCreatureId));
@@ -1615,6 +1627,10 @@ void restoreSavedActiveEffects(
         srcSlot = it->second;
       }
     }
+    int nativeOwner =
+        (srcSlot < c.world.creatures.size()) ? c.world.creatures[srcSlot].ai.owner : 0;
+    if (se.owner >= 0 && se.owner < 8)
+      nativeOwner = resolveNativeOwner(se.owner, dummyArmy);
 
     cs::NativeWizardEffect ef{};
     ef.active = true;
@@ -1693,8 +1709,10 @@ void restoreSavedActiveEffects(
       ex.pulseCounter = (f < 33u) ? (33u - f) : 0u;
       ex.remainingTicks = ex.pulseCounter + 2u;
     } else if (et == 21u) {
-      // Keep [FXA_21] diameter-10 dynamic light active for the remaining saved
-      // ticks without re-triggering strike damage or double-spawning bolts.
+      // Exact Chaos.exe 0x004970e0 case 0x15 (ET 21 LIGHTNING):
+      // +0x1d2 (remainingTicks) counts down to 0, reloads to 1 (DAT_006bde91), and
+      // decrements +0x1da (aux1da) on each flash; once aux1da == 0, fires 0x0048b0f0
+      // (strike + 0x0048eb5a fire ignition + ET 14 Fire morph) on the next tick.
       ef.placement.active = true;
       if (se.worldX > 0 || se.worldY > 0 || se.worldZ > 0) {
         ef.placement.units = {
@@ -1707,12 +1725,38 @@ void restoreSavedActiveEffects(
             static_cast<unsigned>(std::max(0, cell.y) * 32 + 16),
             static_cast<unsigned>(std::max(0, cell.z) * 16 + 16)};
       }
-      ex.resolved = true;
-      ex.remainingTicks = (se.remainingTicks > 0 && se.remainingTicks <= 60)
-                              ? static_cast<unsigned>(se.remainingTicks)
-                              : 3u;
-      ex.pulseInterval = 6u;
-      ex.pulseCounter = 6u;
+      ex.origin = {cell.x, cell.y, std::max(0, dims.z - 1)};
+      ex.aim = cell;
+      if (se.aux1da > 0 || (se.aux1da == 0 && se.remainingTicks <= 1)) {
+        const unsigned ticksToStrike =
+            (se.aux1da > 0)
+                ? (static_cast<unsigned>(std::max(0, se.remainingTicks)) +
+                   2u * static_cast<unsigned>(se.aux1da))
+                : 1u;
+        ex.resolved = false;
+        ex.hopsRemaining = (ex.target == UINT32_MAX) ? 1u : 0u;
+        ex.pulseCounter = 0u;
+        ex.pulseInterval = ticksToStrike;
+        ex.remainingTicks = ticksToStrike + 2u;
+      } else {
+        ex.resolved = true;
+        ex.remainingTicks =
+            (se.remainingTicks > 0 && se.remainingTicks <= 60)
+                ? static_cast<unsigned>(se.remainingTicks)
+                : 3u;
+        ex.pulseInterval = 6u;
+        ex.pulseCounter = 6u;
+      }
+    } else if (et == 31u) {
+      // Exact Chaos.exe 0x004970e0 case 0x1f (ET 31 Storm Lightning 88 / Meteor Shower 34):
+      // calls 0x0048b0f0 every tick, then decrements +0x1d2 (remainingTicks) and destroys
+      // when old remainingTicks < 1 (so remainingTicks == 0 still ticks once).
+      ex.remainingTicks =
+          (se.remainingTicks >= 0 && se.remainingTicks <= 1000000)
+              ? (static_cast<unsigned>(se.remainingTicks) + 1u)
+              : defaultRem;
+      ex.pulseInterval = (sm && sm->data1 > 0) ? static_cast<unsigned>(sm->data1) : 1u;
+      ex.pulseCounter = 0u;
     } else if (et == 22u) {
       ef.placement.active = true;
       if (se.worldX > 0 || se.worldY > 0 || se.worldZ > 0) {
@@ -1780,8 +1824,8 @@ void restoreSavedActiveEffects(
       ex.pulseCounter = (se.aux1d6 > 0 && se.aux1d6 <= static_cast<std::int32_t>(ex.pulseInterval))
                             ? static_cast<unsigned>(se.aux1d6)
                             : ex.pulseInterval;
-    } else if (et == 6u) {
-      // Exact Chaos.exe ET 6 in-flight ballistic orb (0x00489080 -> 0x004883f0):
+    } else if (et == 6u || et == 5u) {
+      // Exact Chaos.exe ET 5/6 in-flight ballistic orb (0x00489080 -> 0x004883f0):
       // restore live origin (+0x60..+0x68), velocity floats (+0x6c..+0x74), frame (+0x78),
       // current subcell (+0x2c..+0x34), accDist (+0x1ce), lastBlastCell (+0x1f6..+0x1fe),
       // and prevCell (+0x202..+0x20a).
@@ -1810,7 +1854,7 @@ void restoreSavedActiveEffects(
       ex.aim = curCell;
       ef.placement.active = true;
       ef.placement.initialized = true;
-      ef.placement.type = 6u;
+      ef.placement.type = et;
       ef.placement.units = {uFx, uFy, uFz};
       ef.placement.position = {cx, cy, cz};
       ef.placement.cell =
@@ -3265,8 +3309,32 @@ CampaignMissionSession::applyOriginalSavedWorld(
         c.native.ownerVisibility->scan.phase = savedWorld.schedulerVisPhase % 30u;
       }
       if (!c.world.creatures.empty()) {
+        const auto curIt = pe32IdToSlot.find(savedWorld.schedulerCursor);
         c.scheduler.cursor = static_cast<std::int32_t>(
-            savedWorld.schedulerCursor % c.world.creatures.size());
+            (curIt != pe32IdToSlot.end() && curIt->second < c.world.creatures.size())
+                ? curIt->second
+                : (savedWorld.schedulerCursor % c.world.creatures.size()));
+        const auto &curActor = c.world.creatures[static_cast<std::size_t>(c.scheduler.cursor)];
+        if (curActor.ai.active && curActor.ai.health > 0 && curActor.routePhase == 2u &&
+            savedWorld.schedulerRouteBudget > 0 && savedWorld.schedulerRouteBudget < 210 &&
+            savedWorld.schedulerRouteMode <= 1u) {
+          const auto dims = c.world.dimensions;
+          const auto schedOrigin = clampSavedTileToArena(
+              config_, dims, savedWorld.schedulerRouteOriginX,
+              savedWorld.schedulerRouteOriginY, savedWorld.schedulerRouteOriginZ);
+          const auto schedDest = clampSavedTileToArena(
+              config_, dims, savedWorld.schedulerRouteDestX,
+              savedWorld.schedulerRouteDestY, savedWorld.schedulerRouteDestZ);
+          if (curActor.ai.position == schedOrigin) {
+            c.native.route.active = 1u;
+            c.scheduler.continuation = true;
+            c.native.route.mode = savedWorld.schedulerRouteMode;
+            c.native.route.requestBudget = savedWorld.schedulerRouteBudget;
+            c.native.route.destination = schedDest;
+            c.native.route.origin = schedOrigin;
+            c.native.route.scratchDirty = true;
+          }
+        }
       }
     } else if (savedWorld.counter > 0u) {
       c.scheduler.phase20 = static_cast<std::int32_t>(savedWorld.counter % 20u);

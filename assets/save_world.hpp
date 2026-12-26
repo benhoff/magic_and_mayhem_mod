@@ -317,6 +317,10 @@ struct SavedWorld {
     std::array<std::uint32_t,4> globals{};
     std::uint32_t counter=0;
     bool hasCreatureScheduler=false;
+    std::int32_t schedulerRouteBudget=0;
+    std::int32_t schedulerRouteDestX=0, schedulerRouteDestY=0, schedulerRouteDestZ=0;
+    std::uint32_t schedulerRouteMode=0;
+    std::int32_t schedulerRouteOriginX=0, schedulerRouteOriginY=0, schedulerRouteOriginZ=0;
     std::uint32_t schedulerCursor=0;
     std::uint32_t schedulerPhase20=0;
     std::uint32_t schedulerVisPhase=0;

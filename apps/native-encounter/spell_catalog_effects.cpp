@@ -564,12 +564,19 @@ bool handleSubversion(TargetedApplyContext &ctx) {
                                       ctx.target.ai.owner, 100u);
       // Exact Chaos.exe 0x0051ec88 (Creature::ChangeOwner): early-return when
       // newOwner == current owner (no behavior reset, peer reset, or visibility wipe).
+      // Preserve stunned/petrified behavior (8) on owner change (0x005074f0), and
+      // only reset peers actively engaged with the charmed creature (behaviors 3/9/10/11).
       if (!ctx.s.economy.originalRules || ctx.target.ai.owner != int(ctx.ex.owner)) {
         ctx.target.ai.owner = int(ctx.ex.owner);
-        ctx.commands.reset(ctx.target);
+        if (!ctx.s.economy.originalRules || ctx.target.ai.behavior != 8u)
+          ctx.commands.reset(ctx.target);
         for (auto &peer : ctx.c.world.creatures) {
+          const unsigned pb = peer.ai.behavior;
+          const bool activeEngaged =
+              !ctx.s.economy.originalRules ||
+              (pb == 3u || pb == 9u || pb == 10u || pb == 11u);
           if (peer.ai.active && peer.ai.target == int(ctx.ex.target) &&
-              isAllied(ctx.c, peer.ai.owner, ctx.target.ai.owner))
+              activeEngaged && isAllied(ctx.c, peer.ai.owner, ctx.target.ai.owner))
             ctx.commands.reset(peer);
         }
         if (ctx.c.native.ownerVisibility) {
