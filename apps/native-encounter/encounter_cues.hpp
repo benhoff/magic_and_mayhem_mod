@@ -96,4 +96,6 @@ std::vector<SimulationAudioCue> simulationCues(const cs::Continuation &);
 std::vector<SimulationAudioCue> drainSimulationCues(const cs::Continuation &);
 std::uint32_t actorColorMask(const cs::Continuation &, unsigned slot);
 void pushActorColorBit(const cs::Continuation &, unsigned slot, unsigned key);
+void recordCreaturePickupAnchor(const cs::Continuation &, unsigned slot,
+                                cs::model::Cell pos, bool triggerIfObjectPresent);
 } // namespace mnm::encounter

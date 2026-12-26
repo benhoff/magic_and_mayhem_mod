@@ -126,6 +126,13 @@ struct Profile {
   // King beats heirs with <= XP and leaves the species King-less until later XP gain.
   // Native fixes succession by default; oracle parity opts in via this flag.
   bool strictPe32KingDeathSuccession = false;
+  // RBF-20 (Chaos.exe 0x00467fe0 -> 0x0049612c, Sprites/Effects6.ani): retail
+  // Data1 floating-pickup sequences for Weighting=0 items 47 (Dragon Statue),
+  // 58 (Champion of Chaos Statue), and Effigies 81/83/84 are 1-2 record stubs
+  // missing opcode-5 event-2, so creature-courier Effect 39 drops them without
+  // firing 0x00496165 (sound 1022 / Effect 55 / wizard delivery). Native fixes
+  // courier delivery by default; oracle parity opts in via this flag.
+  bool strictPe32EmptyCourierPickupAni = false;
   std::array<game::Pe32SpeciesRankThresholds, 28> pe32SpeciesRankThresholds{};
   std::vector<game::Pe32WizardStats> wizardPe32ScaledStats;
   std::vector<std::int32_t> wizardDifficultyModifiers;

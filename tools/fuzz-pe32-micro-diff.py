@@ -1480,6 +1480,416 @@ CreatureType = 21
         wizard_cell=(10, 71, 4),
         walkable_tiles=LOCAL_WALKABLE_TILES,
     ),
+    # --- Live-Wine All-23 Summoning Statue Ground-Pickup & Activation Arenas ---
+    "celtic1_statue_ground_batch1": ArenaSpec(
+        name="celtic1_statue_ground_batch1",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Drop Brownie Summoning Statue (28 -> species 1) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 28
+
+[EVENT_2]
+COMMENT = Drop Elf Summoning Statue (29 -> species 2) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 29
+
+[EVENT_3]
+COMMENT = Drop Dwarf Summoning Statue (30 -> species 3) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 30
+
+[EVENT_4]
+COMMENT = Drop Centaur Summoning Statue (31 -> species 4) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 31
+""",
+        ally_slots=(0,),
+        hostile_slots=(),
+        slot_anchor={0: (10, 71, 4)},
+        wizard_cell=(10, 71, 4),
+        walkable_tiles=LOCAL_WALKABLE_TILES,
+    ),
+    "celtic1_statue_ground_batch2": ArenaSpec(
+        name="celtic1_statue_ground_batch2",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Drop Hero Summoning Statue (32 -> species 5) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 32
+
+[EVENT_2]
+COMMENT = Drop Unicorn Summoning Statue (33 -> species 6) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 33
+
+[EVENT_3]
+COMMENT = Drop Pegasus Summoning Statue (34 -> species 7 flyer) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 34
+
+[EVENT_4]
+COMMENT = Drop Black Dog Summoning Statue (35 -> species 8) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 35
+""",
+        ally_slots=(0,),
+        hostile_slots=(),
+        slot_anchor={0: (10, 71, 4)},
+        wizard_cell=(10, 71, 4),
+        walkable_tiles=LOCAL_WALKABLE_TILES,
+    ),
+    "celtic1_statue_ground_batch3": ArenaSpec(
+        name="celtic1_statue_ground_batch3",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Drop Goblin Summoning Statue (36 -> species 9) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 36
+
+[EVENT_2]
+COMMENT = Drop Redcap Summoning Statue (37 -> species 10) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 37
+
+[EVENT_3]
+COMMENT = Drop Skeleton Summoning Statue (38 -> species 11) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 38
+
+[EVENT_4]
+COMMENT = Drop Zombie Summoning Statue (39 -> species 12) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 39
+""",
+        ally_slots=(0,),
+        hostile_slots=(),
+        slot_anchor={0: (10, 71, 4)},
+        wizard_cell=(10, 71, 4),
+        walkable_tiles=LOCAL_WALKABLE_TILES,
+    ),
+    "celtic1_statue_ground_batch4": ArenaSpec(
+        name="celtic1_statue_ground_batch4",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Drop Wraith Summoning Statue (40 -> species 13 flyer) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 40
+
+[EVENT_2]
+COMMENT = Drop Giant Spider Summoning Statue (41 -> species 14) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 41
+
+[EVENT_3]
+COMMENT = Drop Vampire Bat Summoning Statue (42 -> species 15 flyer) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 42
+
+[EVENT_4]
+COMMENT = Drop Giant Wasp Summoning Statue (43 -> species 16 flyer) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 43
+""",
+        ally_slots=(0,),
+        hostile_slots=(),
+        slot_anchor={0: (10, 71, 4)},
+        wizard_cell=(10, 71, 4),
+        walkable_tiles=LOCAL_WALKABLE_TILES,
+    ),
+    "celtic1_statue_ground_batch5": ArenaSpec(
+        name="celtic1_statue_ground_batch5",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Drop Crocodile Summoning Statue (44 -> species 17) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 44
+
+[EVENT_2]
+COMMENT = Drop Vampire Summoning Statue (45 -> species 18 flyer) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 45
+
+[EVENT_3]
+COMMENT = Drop Basilisk Summoning Statue (46 -> species 19) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 46
+
+[EVENT_4]
+COMMENT = Drop Dragon's Teeth (12 -> 6 charges Skeleton 11) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 12
+""",
+        ally_slots=(0,),
+        hostile_slots=(),
+        slot_anchor={0: (10, 71, 4)},
+        wizard_cell=(10, 71, 4),
+        walkable_tiles=LOCAL_WALKABLE_TILES,
+    ),
+    "celtic1_statue_ground_batch6_2x2": ArenaSpec(
+        name="celtic1_statue_ground_batch6_2x2",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Drop Dragon Summoning Statue (47 -> species 20 2x2 flyer) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 47
+
+[EVENT_2]
+COMMENT = Drop Troll Summoning Statue (48 -> species 21 2x2) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 48
+
+[EVENT_3]
+COMMENT = Drop Champion of Law Summoning Statue (49 -> species 22 2x2) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 49
+
+[EVENT_4]
+COMMENT = Drop Champion of Chaos Summoning Statue (58 -> species 23 2x2) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 58
+""",
+        ally_slots=(0,),
+        hostile_slots=(),
+        slot_anchor={0: (10, 71, 4)},
+        wizard_cell=(10, 71, 4),
+        walkable_tiles=LOCAL_WALKABLE_TILES,
+    ),
+    "celtic1_statue_courier_and_refusal": ArenaSpec(
+        name="celtic1_statue_courier_and_refusal",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy pickup-capable allied Redcap courier at CF50 Redcap1_1
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = StatueCourier
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+
+[EVENT_2]
+COMMENT = Deploy non-pickup allied Vampire Bat at CF50 Redcap1_1 to verify pickup refusal
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = NonPickupBat
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 15
+
+[EVENT_3]
+COMMENT = Drop Dwarf Summoning Statue (30) near CF50 Redcap1_1 for Bat refusal then Courier pickup
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = LOCATION
+DeploymentLocation = CF50 Redcap1_1
+DeployedArtefact = 30
+
+[EVENT_4]
+COMMENT = Drop Pegasus Summoning Statue (34) near CF50 Redcap1_1 for Courier Effect 39 pickup
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = LOCATION
+DeploymentLocation = CF50 Redcap1_1
+DeployedArtefact = 34
+
+[EVENT_5]
+COMMENT = Drop Dragon Summoning Statue (47) near CF50 Redcap1_1 for Courier Effect 39 pickup
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = LOCATION
+DeploymentLocation = CF50 Redcap1_1
+DeployedArtefact = 47
+
+[EVENT_6]
+COMMENT = Drop Champion of Chaos Summoning Statue (58) near CF50 Redcap1_1 for Courier pickup
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = LOCATION
+DeploymentLocation = CF50 Redcap1_1
+DeployedArtefact = 58
+""",
+        ally_slots=(0, 1, 2),
+        hostile_slots=(),
+        slot_anchor={0: (10, 71, 4), 1: (7, 67, 4), 2: (8, 67, 4)},
+        wizard_cell=(10, 71, 4),
+        walkable_tiles=LOCAL_WALKABLE_TILES,
+    ),
+    "celtic1_statue_duplicate_and_reuse": ArenaSpec(
+        name="celtic1_statue_duplicate_and_reuse",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Drop first Hero Summoning Statue (32) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 32
+
+[EVENT_2]
+COMMENT = Drop second Hero Summoning Statue (32) beside Cornelius at TimeElapsed = 30
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+TimeElapsed = 30
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 32
+
+[EVENT_3]
+COMMENT = Drop Skeleton Summoning Statue (38) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 38
+
+[EVENT_4]
+COMMENT = Drop Dragon's Teeth (12) beside Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeploymentType = CHARACTER
+DeployNextToCharacter = Cornelius
+DeployedArtefact = 12
+""",
+        ally_slots=(0,),
+        hostile_slots=(),
+        slot_anchor={0: (10, 71, 4)},
+        wizard_cell=(10, 71, 4),
+        walkable_tiles=LOCAL_WALKABLE_TILES,
+    ),
     # --- Live-Wine EVT Scripts, Diplomacy, Traps, Doors & Portals Arenas ---
     "celtic1_evt_diplomacy_flip": ArenaSpec(
         name="celtic1_evt_diplomacy_flip",
@@ -6009,6 +6419,174 @@ def generate_motif_cases() -> list[FuzzCase]:
                 "give_item 18 0 121",
             ),
         ),
+        # --- Live-Wine All-23 Summoning Statue Ground-Pickup & Activation Motifs ---
+        FuzzCase(
+            name="motif_statue_wiz_batch1",
+            arena="celtic1_statue_ground_batch1",
+            seed=7601,
+            ticks=145,
+            difficulty=1,
+            commands=(
+                "reseed 1 7601",
+                # Wizard physically walks over and picks up Statues 28 (Brownie), 29 (Elf),
+                # 30 (Dwarf), 31 (Centaur) from ground (Switch 1 + Effect 88 + 0x322), then summons all 4.
+                "move_item 4 0 28",
+                "move_item 22 0 29",
+                "move_item 40 0 30",
+                "move_item 58 0 31",
+                "use_item 76 0 0",
+                "use_item 92 0 1",
+                "use_item 108 0 2",
+                "use_item 124 0 3",
+            ),
+        ),
+        FuzzCase(
+            name="motif_statue_wiz_batch2",
+            arena="celtic1_statue_ground_batch2",
+            seed=7602,
+            ticks=145,
+            difficulty=1,
+            commands=(
+                "reseed 1 7602",
+                # Wizard physically picks up Statues 32 (Hero), 33 (Unicorn), 34 (Pegasus flyer),
+                # 35 (Black Dog) from ground, then activates all 4 from inventory.
+                "move_item 4 0 32",
+                "move_item 22 0 33",
+                "move_item 40 0 34",
+                "move_item 58 0 35",
+                "use_item 76 0 0",
+                "use_item 92 0 1",
+                "use_item 108 0 2",
+                "use_item 124 0 3",
+            ),
+        ),
+        FuzzCase(
+            name="motif_statue_wiz_batch3",
+            arena="celtic1_statue_ground_batch3",
+            seed=7603,
+            ticks=145,
+            difficulty=1,
+            commands=(
+                "reseed 1 7603",
+                # Wizard physically picks up Statues 36 (Goblin), 37 (Redcap), 38 (Skeleton),
+                # 39 (Zombie) from ground, then activates all 4 from inventory.
+                "move_item 4 0 36",
+                "move_item 22 0 37",
+                "move_item 40 0 38",
+                "move_item 58 0 39",
+                "use_item 76 0 0",
+                "use_item 92 0 1",
+                "use_item 108 0 2",
+                "use_item 124 0 3",
+            ),
+        ),
+        FuzzCase(
+            name="motif_statue_wiz_batch4",
+            arena="celtic1_statue_ground_batch4",
+            seed=7604,
+            ticks=145,
+            difficulty=1,
+            commands=(
+                "reseed 1 7604",
+                # Wizard physically picks up Statues 40 (Wraith flyer/invis), 41 (Giant Spider),
+                # 42 (Vampire Bat flyer), 43 (Giant Wasp flyer) from ground, then activates all 4.
+                "move_item 4 0 40",
+                "move_item 22 0 41",
+                "move_item 40 0 42",
+                "move_item 58 0 43",
+                "use_item 76 0 0",
+                "use_item 92 0 1",
+                "use_item 108 0 2",
+                "use_item 124 0 3",
+            ),
+        ),
+        FuzzCase(
+            name="motif_statue_wiz_batch5",
+            arena="celtic1_statue_ground_batch5",
+            seed=7605,
+            ticks=160,
+            difficulty=1,
+            commands=(
+                "reseed 1 7605",
+                # Wizard physically picks up Statues 44 (Crocodile), 45 (Vampire flyer),
+                # 46 (Basilisk), and Dragon's Teeth (12 -> 6 charges Skeleton 11), then summons 5 creatures.
+                "move_item 4 0 44",
+                "move_item 22 0 45",
+                "move_item 40 0 46",
+                "move_item 58 0 12",
+                "use_item 76 0 0",
+                "use_item 92 0 1",
+                "use_item 108 0 2",
+                "use_item 124 0 3",
+                "use_item 140 0 3",
+            ),
+        ),
+        FuzzCase(
+            name="motif_statue_wiz_batch6_2x2",
+            arena="celtic1_statue_ground_batch6_2x2",
+            seed=7606,
+            ticks=165,
+            difficulty=1,
+            commands=(
+                "reseed 1 7606",
+                # Wizard physically picks up all four 2x2 Summoning Statues:
+                # 47 (Dragon 2x2 flyer), 48 (Troll 2x2), 49 (Champion of Law 2x2), 58 (Champion of Chaos 2x2),
+                # then activates all 4 so 2x2 footprints settle cleanly.
+                "move_item 4 0 47",
+                "move_item 22 0 48",
+                "move_item 40 0 49",
+                "move_item 58 0 58",
+                "use_item 76 0 0",
+                "use_item 98 0 1",
+                "use_item 120 0 2",
+                "use_item 142 0 3",
+            ),
+        ),
+        FuzzCase(
+            name="motif_statue_courier_and_refusal",
+            arena="celtic1_statue_courier_and_refusal",
+            seed=7607,
+            ticks=210,
+            difficulty=1,
+            commands=(
+                "reseed 1 7607",
+                # 1. Non-pickup Vampire Bat (slot 2) walks over Statue 30 first -> MUST NOT pick it up.
+                "move_item 4 2 30",
+                # 2. Pickup-capable allied Redcap courier (slot 1) walks over Statues 30, 34, 47, 58
+                #    triggering Effect 39 (risingOnCarrier -> teleportOut 1022 -> teleportIn -> descendingOnWizard).
+                "move_item 24 1 30",
+                "move_item 54 1 34",
+                "move_item 84 1 47",
+                "move_item 114 1 58",
+                # 3. Cornelius activates all 4 courier-delivered statues from inventory.
+                "use_item 144 0 0",
+                "use_item 160 0 1",
+                "use_item 176 0 2",
+                "use_item 192 0 3",
+            ),
+        ),
+        FuzzCase(
+            name="motif_statue_duplicate_and_reuse",
+            arena="celtic1_statue_duplicate_and_reuse",
+            seed=7608,
+            ticks=165,
+            difficulty=1,
+            commands=(
+                "reseed 1 7608",
+                # Pick up first Hero Statue (32 -> slot 0), Skeleton Statue (38 -> slot 1),
+                # Dragon's Teeth (12 -> slot 2, 6 charges), then pick up second Hero Statue (32 -> distinct slot 3),
+                # use slot 0 (frees slot 0), use slot 3 (second Hero), use slot 1 (Skeleton), use slot 2 twice.
+                "move_item 4 0 32",
+                "move_item 20 0 38",
+                "move_item 36 0 12",
+                "move_item 52 0 32",
+                "use_item 72 0 0",
+                "use_item 88 0 3",
+                "use_item 104 0 1",
+                "use_item 120 0 2",
+                "use_item 136 0 2",
+            ),
+        ),
         # --- Live-Wine EVT Scripts, Diplomacy, Traps, Doors & Portals Motifs ---
         FuzzCase(
             name="motif_evt_diplomacy_ceasefire_and_betrayal",
@@ -7988,6 +8566,7 @@ def main() -> int:
                 "sav-continue",
                 "diff-pickup-ally",
                 "artifact-use",
+                "statue-pickup",
                 "evt-traps-diplomacy",
                 "terrain-water-flying",
                 "creature-nav-melee",
@@ -8149,6 +8728,13 @@ def main() -> int:
                         num_commands=args.commands,
                     )
                 )
+    if args.suite == "statue-pickup":
+        filter_terms = [t.strip() for t in args.filter.split(",") if t.strip()]
+        for mc in generate_motif_cases():
+            if mc.name.startswith("motif_statue_") and (
+                not filter_terms or any(t in mc.name for t in filter_terms)
+            ):
+                cases.append(mc)
     if args.suite == "evt-traps-diplomacy":
         filter_terms = [t.strip() for t in args.filter.split(",") if t.strip()]
         for mc in generate_motif_cases():
@@ -8344,7 +8930,7 @@ def main() -> int:
                 compare_inventory=(
                     args.compare_inventory
                     if args.compare_inventory is not None
-                    else (args.suite == "artifact-use")
+                    else (args.suite in ("artifact-use", "statue-pickup"))
                 ),
                 compare_evt=compare_evt,
             )
@@ -8365,7 +8951,7 @@ def main() -> int:
     eff_compare_inventory = (
         args.compare_inventory
         if args.compare_inventory is not None
-        else (args.suite == "artifact-use")
+        else (args.suite in ("artifact-use", "statue-pickup"))
     )
 
     for case in cases:

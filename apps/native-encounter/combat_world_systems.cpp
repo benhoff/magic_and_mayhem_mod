@@ -120,6 +120,15 @@ void Combat::advanceActivePickups() {
         const auto &carrier = c.world.creatures[pk.carrierSlot];
         if (!carrier.ai.active || carrier.ai.health == 0u)
           continue;
+        // RBF-20 (docs/retail-bug-fixes.md): retail Effects6.ani Data1 sequences for
+        // Weighting=0 items 47, 58, 81, 83, 84 lack opcode-5 event-2, so Chaos.exe
+        // Effect 39 terminates without emitting sound 1022 or delivering to wizard.
+        if (p->strictPe32EmptyCourierPickupAni &&
+            (pk.objectType == 47u || pk.objectType == 58u ||
+             pk.objectType == 81u || pk.objectType == 83u ||
+             pk.objectType == 84u)) {
+          continue;
+        }
         if (pk.phaseTick >= 27u) {
           pk.phase = ArtifactPickupPhase::teleportOut;
           pk.phaseTick = 0u;
@@ -256,6 +265,34 @@ aiWizardFoodCheck:
 }
 
 void Combat::advanceWorldObjects() {
+  const bool origRulesLoop =
+      c.native.wizards && c.native.wizards->economy.originalRules;
+  std::vector<bool> slotEligibleForPickup(c.world.creatures.size(), true);
+  if (origRulesLoop && aux) {
+    std::lock_guard<std::mutex> lock(auxRegistryMutex());
+    if (aux->tilePickupAnchors.size() < c.world.creatures.size())
+      aux->tilePickupAnchors.resize(c.world.creatures.size());
+    for (std::size_t si = 0u; si < c.world.creatures.size(); ++si) {
+      const auto &a = c.world.creatures[si];
+      auto &anchor = aux->tilePickupAnchors[si];
+      if (!a.ai.active || !a.ai.health) {
+        anchor = {};
+        slotEligibleForPickup[si] = false;
+        continue;
+      }
+      bool trigger = anchor.pendingTrigger;
+      if (!anchor.initialized) {
+        anchor.initialized = true;
+        anchor.cell = a.ai.position;
+        trigger = true;
+      } else if (!(anchor.cell == a.ai.position)) {
+        anchor.cell = a.ai.position;
+        trigger = true;
+      }
+      anchor.pendingTrigger = false;
+      slotEligibleForPickup[si] = trigger;
+    }
+  }
   if (c.native.worldObjects.empty())
     return;
   // Exact Chaos.exe 0x0051a8f0 -> 0x004684cb -> 0x0051e7d0 (SetOnPoP) and
@@ -316,6 +353,9 @@ void Combat::advanceWorldObjects() {
   for (int maxDist : {0, 1}) {
     for (auto &a : c.world.creatures) {
       if (!a.ai.active || !a.ai.health)
+        continue;
+      if (origRulesLoop && a.ai.slot < slotEligibleForPickup.size() &&
+          !slotEligibleForPickup[a.ai.slot])
         continue;
       const auto &nt = p->native.types.at(a.ai.type);
       const unsigned mask = nt.artifactUseMask;
@@ -406,6 +446,12 @@ void Combat::advanceWorldObjects() {
                 obj.health = 0u;
                 obj.maximumHealth = 1u;
                 obj.owner = 1;
+                if (origRulesLoop && aux) {
+                  std::lock_guard<std::mutex> lock(auxRegistryMutex());
+                  if (a.ai.slot >= aux->tilePickupAnchors.size())
+                    aux->tilePickupAnchors.resize(a.ai.slot + 1u);
+                  aux->tilePickupAnchors[a.ai.slot].pendingTrigger = true;
+                }
                 count(5);
                 continue;
               }

@@ -1030,6 +1030,28 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
         pe.extended = std::move(pex);
       }
     }
+    // Exact Chaos.exe 0x00506505 -> 0x0051a8f0: record initial tile-entry pickup anchor
+    // at deploy time so a world object dropped AFTER this deployment (e.g. a later EVT
+    // DeployedArtefact onto the same cell) does NOT trigger passive standing pickup on
+    // tick t+1 until the creature steps/lands/teleports onto the tile.
+    {
+      const auto &depActor = c.world.creatures.at(chosenSlot);
+      const int depSpan = std::max(1, int(depActor.width));
+      bool hasExistingWorldObj = false;
+      for (const auto &wo : c.native.worldObjects) {
+        if (!wo.active || wo.objectType == 61u ||
+            wo.category == cs::NativeWorldObjectKind::destructible ||
+            (wo.category == cs::NativeWorldObjectKind::chest && wo.owner == 2))
+          continue;
+        if (wo.position.z == stand->z &&
+            wo.position.x >= stand->x && wo.position.x < stand->x + depSpan &&
+            wo.position.y >= stand->y && wo.position.y < stand->y + depSpan) {
+          hasExistingWorldObj = true;
+          break;
+        }
+      }
+      recordCreaturePickupAnchor(c, chosenSlot, *stand, hasExistingWorldObj);
+    }
   });
 
   if (chosenSlot == UINT32_MAX)

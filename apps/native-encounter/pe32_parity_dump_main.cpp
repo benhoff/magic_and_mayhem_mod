@@ -897,6 +897,7 @@ int runMicroDiff(const fs::path &install,
   loaded.profile.pe32StatusTick.strictPe32PestilenceQuirks = true;
   loaded.profile.strictPe32Effigy84SlotLeak = true;
   loaded.profile.strictPe32KingDeathSuccession = true;
+  loaded.profile.strictPe32EmptyCourierPickupAni = true;
   if (loaded.profile.pe32StatusTick.mrRecoveryDelay >
       mnm::game::simulation::kPe32MrRecoveryDelayMax) {
     loaded.profile.pe32StatusTick.mrRecoveryDelay =

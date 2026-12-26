@@ -120,6 +120,15 @@ struct EncounterSessionAux {
   game::Pe32SpellJournalState spellJournal;
   // Exact 0x00506e73 (512B-1K #19 G05): local-player wizard inventory snapshot taken on release.
   std::vector<cs::model::InventoryEntry> lastPlayerWizardInventory;
+  // Exact 0x0051a8f0 -> 0x00468470 (Creature::TriggerTileWorldObject):
+  // under originalRules, world-object pickup triggers on tile entry / spawn / landing / teleport,
+  // never passively every tick while standing still after an object drops underfoot.
+  struct TilePickupAnchor {
+    bool initialized = false;
+    bool pendingTrigger = false;
+    m::Cell cell{};
+  };
+  std::vector<TilePickupAnchor> tilePickupAnchors;
 };
 
 std::mutex &auxRegistryMutex();

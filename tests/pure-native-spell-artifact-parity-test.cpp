@@ -782,13 +782,21 @@ void testLockedChestsKeysAndScrolls(const std::filesystem::path &install) {
     scroll.objectType = 55u; // Scroll #3 (55 - 52 = 3)
     scroll.position = w0;
     encounter::addWorldObject(c, scroll);
+    // Simulate tile-entry trigger (0x0051a8f0) for the stationary test wizard.
+    encounter::recordCreaturePickupAnchor(c, 0u, w0, true);
   });
   live.step(); // picks up Chest Key & Scroll #3
+  live.mutate([&](cs::Continuation &c) {
+    encounter::recordCreaturePickupAnchor(c, 0u, c.world.creatures[0].ai.position, true);
+  });
   live.step(); // Exact Chaos.exe 0x0046824d two-step unlock: spends Chest Key, chest remains closed until next tick
   require(live.continuation().native.worldObjects[0].active &&
               live.continuation().native.worldObjects[0].owner == 1 &&
               live.continuation().native.worldObjects[0].health == 0u,
           "Locked chest (50) must unlock on tick 1 without opening on the same tick (0x0046824d)");
+  live.mutate([&](cs::Continuation &c) {
+    encounter::recordCreaturePickupAnchor(c, 0u, c.world.creatures[0].ai.position, true);
+  });
   live.step(); // opens unlocked Chest 50
   const auto &after = live.continuation();
   require(!after.native.worldObjects[0].active,
@@ -1497,6 +1505,7 @@ void testArtifactPickupFloatEatTeleport(const std::filesystem::path &install) {
     meat.category = cs::NativeWorldObjectKind::food;
     meat.position = hero.ai.position;
     c.native.worldObjects.push_back(meat);
+    encounter::recordCreaturePickupAnchor(c, 2u, hero.ai.position, true);
   });
   live.step();
   {
@@ -1529,6 +1538,7 @@ void testArtifactPickupFloatEatTeleport(const std::filesystem::path &install) {
     wine.category = cs::NativeWorldObjectKind::food;
     wine.position = hero.ai.position;
     c.native.worldObjects.push_back(wine);
+    encounter::recordCreaturePickupAnchor(c, 2u, hero.ai.position, true);
   });
   for (int t = 0; t < 60; ++t)
     live.step();
@@ -3583,6 +3593,7 @@ void testZeroHitArtifactDispatchesAndConversion(const std::filesystem::path &ins
       ms.position = wPos;
       ms.magnitude = 30u;
       encounter::addWorldObject(c, ms);
+      encounter::recordCreaturePickupAnchor(c, 0u, wPos, true);
     });
     const auto cuesBefore = encounter::simulationCues(live.continuation()).size();
     live.step();
@@ -5419,6 +5430,7 @@ void testWave1GuardGaps512bArtifactsSpawnsParity(const std::filesystem::path &in
       relicObj.objectType = 120u;
       relicObj.position = wp;
       encounter::addWorldObject(c, relicObj);
+      encounter::recordCreaturePickupAnchor(c, 0u, wp, true);
     });
     live.step();
     const auto &afterCap = live.continuation();
@@ -5653,6 +5665,7 @@ void testBatchDSpellsArtifactsTerrainParity(const std::filesystem::path &install
       dup.category = cs::NativeWorldObjectKind::manaArtifact;
       dup.position = wiz.ai.position;
       encounter::addWorldObject(c, dup);
+      encounter::recordCreaturePickupAnchor(c, 0u, wiz.ai.position, true);
     });
     live.step();
     const auto &afterCap = live.continuation();
@@ -8504,6 +8517,7 @@ void testDiffPickupAllyPe32Parity(const std::filesystem::path &install) {
     live.mutate([&](cs::Continuation &c) {
       chestPos = c.world.creatures[0].ai.position;
       c.native.worldObjects[0].position = chestPos;
+      encounter::recordCreaturePickupAnchor(c, 0u, chestPos, true);
     });
     live.step(); // Open tick (t0): Mana Sprite spawned with health=7.
     {
@@ -12112,6 +12126,172 @@ void testCoreMotifsAllChannelParityFixes(const std::filesystem::path &install) {
   }
 }
 
+// 59. All-23 Summoning Statue ground-pickup & activation parity:
+//     - All 23 Summoning Statues (28..49 -> species 1..22, 58 -> species 23) picked up
+//       from the ground and activated from wizard inventory summon their exact species.
+//     - Exact Chaos.exe 0x0051a8f0 tile-entry pickup under originalRules: dropping a
+//       statue onto an already-occupied tile after tick 1 does NOT passively trigger
+//       pickup while standing still, and triggers on tile entry.
+//     - RBF-20: creature-courier Effect 39 pickup of Weighting=0 stub-ANI statues
+//       (47 Dragon, 58 Champion of Chaos) delivers cleanly in native default
+//       (strictPe32EmptyCourierPickupAni=false), while strictPe32EmptyCourierPickupAni=true
+//       reproduces retail Effects6.ani stub drop (no 1022 cue, no wizard delivery).
+void testSummoningStatueGroundPickupParity(const std::filesystem::path &install) {
+  // (a) Wizard direct ground pickup + activation across all 23 Summoning Statues (28..49, 58).
+  {
+    std::vector<unsigned> allStatues;
+    for (unsigned oid = 28u; oid <= 49u; ++oid)
+      allStatues.push_back(oid);
+    allStatues.push_back(58u);
+    for (unsigned oid : allStatues) {
+      const auto expectedSpecies = game::pe32SummonStatueSpeciesId(oid);
+      require(expectedSpecies.has_value(), "expected valid species mapping for summoning statue");
+      auto prof = makeTestProfile(install, {*expectedSpecies}, {}, {});
+      prof.initial.native.wizards->economy.originalRules = true;
+      auto live = encounter::createLive(prof, 9800 + int(oid));
+      live.mutate([&](cs::Continuation &c) {
+        c.world.creatures[0].inventoryCount = 0u;
+        for (auto &it : c.world.creatures[0].inventory)
+          it = {};
+        c.native.worldObjects.clear();
+        cs::NativeWorldObject statue;
+        statue.active = true;
+        statue.id = int(oid);
+        statue.objectType = oid;
+        statue.category = cs::NativeWorldObjectKind::manaArtifact;
+        statue.position = c.world.creatures[0].ai.position;
+        c.native.worldObjects.push_back(statue);
+      });
+      // Tick 1: initial spawn-tile pickup puts statue into inventory slot 0 (1 charge).
+      live.step();
+      {
+        const auto &wiz = live.continuation().world.creatures[0];
+        require(wiz.inventoryCount == 1u && wiz.inventory[0].available &&
+                    wiz.inventory[0].kind == oid && wiz.inventory[0].count == 1u,
+                ("Wizard ground pickup failed to store Summoning Statue " + std::to_string(oid)).c_str());
+      }
+      // Activate slot 0 from inventory -> summons exact species and clears slot 0.
+      bool activated = false;
+      live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &cmds) {
+        activated = encounter::activateInventoryArtifact(c, prof, cmds, 0u, 0u);
+      });
+      require(activated, ("activateInventoryArtifact failed for Summoning Statue " + std::to_string(oid)).c_str());
+      bool foundSpecies = false;
+      for (std::size_t i = 1u; i < live.continuation().world.creatures.size(); ++i) {
+        const auto &cr = live.continuation().world.creatures[i];
+        if (cr.ai.active && cr.ai.health > 0u && cr.ai.type == *expectedSpecies) {
+          foundSpecies = true;
+          break;
+        }
+      }
+      require(foundSpecies,
+              ("Summoning Statue " + std::to_string(oid) + " did not summon species " +
+               std::to_string(*expectedSpecies))
+                  .c_str());
+      require(live.continuation().world.creatures[0].inventoryCount == 0u,
+              ("Summoning Statue " + std::to_string(oid) + " did not consume its 1 charge").c_str());
+    }
+  }
+
+  // (b) Exact Chaos.exe 0x0051a8f0 tile-entry gate under originalRules:
+  //     Dropping Statue 30 underfoot AFTER tick 1 must NOT trigger passive standing pickup
+  //     on tick 2..5; moving out and stepping back onto the tile triggers pickup.
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 0}, {1u, 1}}, {});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 9850);
+    live.mutate([&](cs::Continuation &c) {
+      for (std::size_t i = 1u; i < c.world.creatures.size(); ++i) {
+        if (i != 2u)
+          c.world.creatures[i].ai.active = false;
+      }
+      c.native.worldObjects.clear();
+      c.world.creatures[0].inventoryCount = 0u;
+      for (auto &it : c.world.creatures[0].inventory)
+        it = {};
+    });
+    // Tick 1 anchors all active creatures' initial cells.
+    live.step();
+    const auto courierPos = live.continuation().world.creatures[2].ai.position;
+    // Drop Statue 30 directly under the standing courier AFTER tick 1.
+    live.mutate([&](cs::Continuation &c) {
+      cs::NativeWorldObject st;
+      st.active = true;
+      st.id = 30;
+      st.objectType = 30u;
+      st.category = cs::NativeWorldObjectKind::manaArtifact;
+      st.position = courierPos;
+      c.native.worldObjects.push_back(st);
+    });
+    for (int t = 0; t < 5; ++t)
+      live.step();
+    require(!live.continuation().native.worldObjects.empty() &&
+                live.continuation().native.worldObjects[0].active,
+            "0x0051a8f0: standing creature must NOT passively pick up an object dropped underfoot");
+    // Now step off and step back onto courierPos -> triggers pickup.
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[2].ai.position = {courierPos.x + 1, courierPos.y, courierPos.z};
+    });
+    live.step();
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[2].ai.position = courierPos;
+    });
+    live.step();
+    require(!live.continuation().native.worldObjects[0].active,
+            "0x0051a8f0: stepping back onto tile must trigger creature-courier pickup");
+  }
+
+  // (c) RBF-20: Creature-courier Effect 39 pickup of OBJECT_58 (Champion of Chaos Statue):
+  //     Native default (strictPe32EmptyCourierPickupAni=false) emits 1022 and delivers to wizard;
+  //     strictPe32EmptyCourierPickupAni=true reproduces retail Effects6.ani stub drop.
+  for (bool strictPe32 : {false, true}) {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 0}, {1u, 1}}, {});
+    prof.initial.native.wizards->economy.originalRules = true;
+    prof.strictPe32EmptyCourierPickupAni = strictPe32;
+    auto live = encounter::createLive(prof, strictPe32 ? 9861 : 9860);
+    live.mutate([&](cs::Continuation &c) {
+      for (std::size_t i = 1u; i < c.world.creatures.size(); ++i) {
+        if (i != 2u)
+          c.world.creatures[i].ai.active = false;
+      }
+      c.world.creatures[0].inventoryCount = 0u;
+      for (auto &it : c.world.creatures[0].inventory)
+        it = {};
+      c.native.worldObjects.clear();
+      cs::NativeWorldObject statue58;
+      statue58.active = true;
+      statue58.id = 58;
+      statue58.objectType = 58u;
+      statue58.category = cs::NativeWorldObjectKind::manaArtifact;
+      statue58.position = c.world.creatures[2].ai.position;
+      c.native.worldObjects.push_back(statue58);
+    });
+    bool saw1022 = false;
+    bool delivered58 = false;
+    for (int t = 0; t < 70; ++t) {
+      live.step();
+      const auto &c = live.continuation();
+      for (const auto &cue : encounter::simulationCues(c)) {
+        if (cue.kind == encounter::SimulationCueKind::artifactAudio &&
+            cue.spellOrCueId == 1022u) {
+          saw1022 = true;
+        }
+      }
+      if (c.world.creatures[0].inventoryCount > 0u &&
+          c.world.creatures[0].inventory[0].kind == 58u) {
+        delivered58 = true;
+      }
+    }
+    if (!strictPe32) {
+      require(saw1022 && delivered58,
+              "RBF-20 native default: courier pickup of Statue 58 must emit 1022 and deliver to wizard");
+    } else {
+      require(!saw1022 && !delivered58,
+              "RBF-20 strictPe32EmptyCourierPickupAni: retail stub ANI_159 must drop without 1022 or delivery");
+    }
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -12183,7 +12363,8 @@ int main(int argc, char **argv) try {
   run("FuzzFrontier643To660Parity", testFuzzFrontier643To660Parity);
   run("AudioEffectSuitesPart2ParityFixes", testAudioEffectSuitesPart2ParityFixes);
   run("CoreMotifsAllChannelParityFixes", testCoreMotifsAllChannelParityFixes);
-  std::cout << "pure-native-spell-artifact-parity-test: all 58 parity suites passed\n";
+  run("SummoningStatueGroundPickupParity", testSummoningStatueGroundPickupParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 59 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

@@ -609,4 +609,17 @@ void pushActorColorBit(const cs::Continuation &c, unsigned slot, unsigned key) {
     state->actorColorMasks.resize(slot + 1u, 0u);
   state->actorColorMasks[slot] |= (1u << (key & 31u));
 }
+void recordCreaturePickupAnchor(const cs::Continuation &c, unsigned slot,
+                                cs::model::Cell pos, bool triggerIfObjectPresent) {
+  auto state = getOrCreateAux(&c);
+  if (!state)
+    return;
+  std::lock_guard<std::mutex> lock(auxRegistryMutex());
+  if (slot >= state->tilePickupAnchors.size())
+    state->tilePickupAnchors.resize(slot + 1u);
+  auto &anchor = state->tilePickupAnchors[slot];
+  anchor.initialized = true;
+  anchor.cell = pos;
+  anchor.pendingTrigger = triggerIfObjectPresent;
+}
 } // namespace mnm::encounter

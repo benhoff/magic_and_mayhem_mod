@@ -33,6 +33,8 @@ def check_command_syntax(lines: tuple[str, ...]) -> None:
             assert len(toks) == 3
         elif op == "move_portal":
             assert len(toks) == 3
+        elif op == "move_item":
+            assert len(toks) == 4
         elif op == "attack":
             assert len(toks) == 4
         elif op == "use_item":
@@ -246,6 +248,26 @@ def main() -> int:
         assert b1 == b2, f"boss-progression-xp generator not deterministic for seed {seed}"
         assert b1.arena in mod.ARENAS
         check_command_syntax(b1.commands)
+
+    # 2h. Verify statue-pickup motifs cover all 23 Summoning Statues (28..49, 58) + Dragon's Teeth (12)
+    #     via ground DeployedArtefact + move_item pickup + use_item activation.
+    statue_motifs = [m for m in mod.generate_motif_cases() if m.name.startswith("motif_statue_")]
+    assert len(statue_motifs) == 8, f"expected 8 motif_statue_* cases, got {len(statue_motifs)}"
+    covered_ground_statues: set[int] = set()
+    for sm in statue_motifs:
+        assert sm.arena in mod.ARENAS
+        check_command_syntax(sm.commands)
+        assert any(c.startswith("move_item ") for c in sm.commands), f"{sm.name} missing move_item"
+        assert any(c.startswith("use_item ") for c in sm.commands), f"{sm.name} missing use_item"
+        arena_script = mod.ARENAS[sm.arena].script
+        for line in arena_script.splitlines():
+            if line.strip().startswith("DeployedArtefact"):
+                oid = int(line.split("=", 1)[1].strip())
+                covered_ground_statues.add(oid)
+    expected_all_statues = set(range(28, 50)) | {58, 12}
+    assert expected_all_statues.issubset(covered_ground_statues), (
+        f"missing ground statues: {sorted(expected_all_statues - covered_ground_statues)}"
+    )
 
     micro_mod = mod._load_micro_diff_module()
     base_trace = {

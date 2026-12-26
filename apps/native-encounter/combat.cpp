@@ -215,9 +215,16 @@ void Combat::bindMovementAndSegmentServices(const std::shared_ptr<Combat> &self,
   f.segment.hazard = [self](const auto &a, auto q) {
     return self->isCellHazardous(a, q);
   };
-  // [ALT-PHASE] 0x0051a8f0 -> 0x00468470 (Creature::TriggerTileWorldObject): world-object pickup/activation
-  // runs every tick in advancePostCreatureSystems() -> advanceWorldObjects() (Phase 14..19).
-  f.completion.environment = noop;
+  // [IMPL] 0x0051a8f0 -> 0x00468470 (Creature::TriggerTileWorldObject): latch tile-entry
+  // pickup trigger for advanceWorldObjects() on segment completion (0x005125d1).
+  f.completion.environment = [self](auto &a) {
+    if (self->aux) {
+      std::lock_guard<std::mutex> lock(auxRegistryMutex());
+      if (a.ai.slot >= self->aux->tilePickupAnchors.size())
+        self->aux->tilePickupAnchors.resize(a.ai.slot + 1u);
+      self->aux->tilePickupAnchors[a.ai.slot].pendingTrigger = true;
+    }
+  };
   // [ALT-PHASE] 0x0050f850 -> 0x004f35d0 (Creature::CheckAdjacentDoorsAndKeys): adjacent door/gate auto-open
   // and Door Key (51) / Hand of Glory (16) unlock runs in CampaignMissionSession::step() -> DoorGateSystem.
   f.completion.animation = noop;
@@ -255,8 +262,15 @@ void Combat::bindMovementAndSegmentServices(const std::shared_ptr<Combat> &self,
     }
     self->checkStepTileFireAndCrush(a);
   };
-  // [ALT-PHASE] 0x0051a8f0 (0x005103d1 -> 0x00468470): post-landing world-object pickup handled by advanceWorldObjects().
-  f.movement.settle = noop;
+  // [IMPL] 0x0051a8f0 (0x005103d1 -> 0x00468470): latch post-landing tile-entry pickup trigger.
+  f.movement.settle = [self](auto &a) {
+    if (self->aux) {
+      std::lock_guard<std::mutex> lock(auxRegistryMutex());
+      if (a.ai.slot >= self->aux->tilePickupAnchors.size())
+        self->aux->tilePickupAnchors.resize(a.ai.slot + 1u);
+      self->aux->tilePickupAnchors[a.ai.slot].pendingTrigger = true;
+    }
+  };
   // [ALT-PHASE] 0x0050f850 (0x005103d8 -> 0x004f35d0): post-landing adjacent door/key unlock handled by DoorGateSystem.
   f.movement.refresh = noop;
   f.movement.remove = [self](auto &a) { self->remove(a); };
