@@ -744,6 +744,7 @@ def run_live_walkthrough_mode(
     run_part3 = args.part in ("all", "3")
     run_part4 = args.part in ("all", "4")
     run_part5 = args.part in ("all", "5")
+    run_part6 = args.part in ("all", "6")
 
     # ==================================================================
     # PART 1: Campaign UI, Live Battle Controls & Tutorial Island
@@ -2651,6 +2652,407 @@ def run_live_walkthrough_mode(
             report["p5TutorialExit"] = stop_proc(tut_proc, "mnm-native-p5-tutorial")
             tut_lf.close()
 
+    # ==================================================================
+    # PART 6: Multi-Realm Campaign (Celtic -> Classical/Greek -> Medieval),
+    # Real FMV Cutscenes (Intro0/Intro1/Celtic/Greek/Medieval), Portrait Aging,
+    # Cross-Realm Carryover, Greek/Medieval Live Battles & Campaign Complete
+    # ==================================================================
+    if run_part6:
+        def fmv_mean_luma(png_path: Path) -> float:
+            im = Image.open(png_path).convert("L")
+            w, h = im.size
+            crop = im.crop((int(w * 0.12), int(h * 0.12), int(w * 0.88), int(h * 0.80)))
+            vals = list(crop.getdata())
+            return round(sum(vals) / max(1, len(vals)), 3)
+
+        def make_multirealm_save(complete_all: bool) -> dict[str, Any]:
+            reg_prog: dict[str, Any] = {}
+            reg_diffs: dict[str, int] = {}
+            for i in range(1, 9):
+                rid = f"celtic-region-{i}"
+                reg_diffs[rid] = 1
+                reg_prog[rid] = {
+                    "best_experience": 180,
+                    "max_experience": 220,
+                    "highest_difficulty": 1,
+                    "victories": 1,
+                    "attempts": 1,
+                    "best_rating_max": 220,
+                    "best_rating_earned": 180,
+                }
+            for i in range(1, 13):
+                rid = f"greek-region-{i}"
+                reg_diffs[rid] = 2
+                reg_prog[rid] = {
+                    "best_experience": 240,
+                    "max_experience": 280,
+                    "highest_difficulty": 2,
+                    "victories": 1,
+                    "attempts": 1,
+                    "best_rating_max": 280,
+                    "best_rating_earned": 240,
+                }
+            med_limit = 17 if complete_all else 16
+            for i in range(1, med_limit):
+                rid = f"medieval-region-{i}"
+                reg_diffs[rid] = 2
+                reg_prog[rid] = {
+                    "best_experience": 260,
+                    "max_experience": 300,
+                    "highest_difficulty": 2,
+                    "victories": 1,
+                    "attempts": 1,
+                    "best_rating_max": 300,
+                    "best_rating_earned": 260,
+                }
+            return {
+                "schema": 1,
+                "campaign_id": "part6-complete" if complete_all else "part6-multirealm",
+                "wizard_name": "Cornelius",
+                "active_realm": 2 if complete_all else 0,
+                "default_difficulty": 2,
+                "selected_regions": [
+                    "celtic-region-8" if complete_all else "celtic-ship-9",
+                    "greek-region-1",
+                    "medieval-region-16",
+                ],
+                "player_locations": [8, 1, 16 if complete_all else 15],
+                "experience_points": 2450 if complete_all else 1850,
+                "total_experience_earned": 6400 if complete_all else 5600,
+                "stats": [140, 420, 26, 4, 4, 4],
+                "region_difficulties": reg_diffs,
+                "region_progress": reg_prog,
+                "talisman_loadout": [
+                    {"talisman_id": "talisman-0-0", "item_id": "ingredient-mandrake", "spell_id": "ingredient-mandrake-a0", "alignment": 0},
+                    {"talisman_id": "talisman-0-1", "item_id": "ingredient-laurel", "spell_id": "ingredient-laurel-a0", "alignment": 0},
+                    {"talisman_id": "talisman-1-0", "item_id": "ingredient-brimstone", "spell_id": "ingredient-brimstone-a1", "alignment": 1},
+                    {"talisman_id": "talisman-1-1", "item_id": "ingredient-clover", "spell_id": "ingredient-clover-a1", "alignment": 1},
+                    {"talisman_id": "talisman-2-0", "item_id": "ingredient-holly", "spell_id": "ingredient-holly-a2", "alignment": 2},
+                    {"talisman_id": "talisman-2-1", "item_id": "ingredient-sardonyx", "spell_id": "ingredient-sardonyx-a2", "alignment": 2},
+                ],
+                "tutorial_completed": True,
+                "realm_tutorial_seen": True,
+                "imported_ingredients": [0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 14, 19],
+                "spell_discovery_mode": "native_xp",
+            }
+
+        # --------------------------------------------------------------
+        # PART 6A: Live FMV Cutscenes (Intro0.avi -> Intro1.avi ->
+        # Main Menu -> New Game -> Celtic.avi -> Celtic Realm Viewer)
+        # --------------------------------------------------------------
+        p6_fmv_dir = out_dir / "part6_fmv_saves"
+        if p6_fmv_dir.exists():
+            shutil.rmtree(p6_fmv_dir)
+        p6_fmv_dir.mkdir(parents=True, exist_ok=True)
+        p6_fmv_log = out_dir / "mnm_native_p6_cutscenes.log"
+        audited_logs.append(p6_fmv_log)
+        p6_fmv_proc, p6_fmv_lf = launch_mnm(["--native-campaign"], p6_fmv_log, p6_fmv_dir)
+        try:
+            wid, rect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=25.0)
+            t_intro = wait_for_title(display, wid, "Introduction", timeout_s=10.0)
+            time.sleep(2.2)
+            p6_intro0 = record("p6_01_intro0_fmv", "p6_01_intro0_fmv", rect)
+            luma_intro0 = fmv_mean_luma(p6_intro0)
+
+            # Skip Intro0 -> Intro1
+            x11.click(*win_pt(rect, 0.5, 0.5))
+            time.sleep(2.0)
+            p6_intro1 = record("p6_02_intro1_fmv", "p6_02_intro1_fmv", rect)
+            luma_intro1 = fmv_mean_luma(p6_intro1)
+            intro_diff = image_mae(p6_intro0, p6_intro1)
+            check(
+                "p6_intro_fmvs_rendered",
+                "Introduction" in t_intro and (luma_intro0 > 2.0 or luma_intro1 > 2.0) and intro_diff > 1.0,
+                f"title={t_intro!r} luma0={luma_intro0} luma1={luma_intro1} diffMAE={intro_diff}",
+            )
+
+            # Skip Intro1 -> Main Menu
+            x11.key("Escape")
+            wait_for_title(display, wid, "Pure Native Campaign", timeout_s=10.0)
+            time.sleep(0.45)
+
+            # Click New Game -> Celtic.avi cutscene -> skip to Celtic Realm Viewer
+            x11.click(*menu_pt(rect, 400, 330))
+            t_celtic_fmv = wait_for_title(display, wid, "The Celtic Realm", timeout_s=10.0)
+            time.sleep(2.2)
+            p6_celtic_fmv = record("p6_03_celtic_fmv", "p6_03_celtic_fmv", rect)
+            luma_celtic = fmv_mean_luma(p6_celtic_fmv)
+            x11.key("space")
+            t_celtic_rv = wait_for_title(display, wid, "Realm Viewer — Celtic", timeout_s=12.0)
+            check(
+                "p6_celtic_realm_fmv_rendered",
+                "The Celtic Realm" in t_celtic_fmv and luma_celtic > 2.0 and "Realm Viewer — Celtic" in t_celtic_rv,
+                f"fmvTitle={t_celtic_fmv!r} luma={luma_celtic} rvTitle={t_celtic_rv!r}",
+            )
+        finally:
+            report["p6CutscenesExit"] = stop_proc(p6_fmv_proc, "mnm-native-p6-cutscenes")
+            p6_fmv_lf.close()
+
+        # --------------------------------------------------------------
+        # PART 6B: Multi-Realm Journey (Celtic -> Greek.avi -> Greek
+        # Realm + Adult Portrait + Greek Battle -> Medieval.avi ->
+        # Medieval Realm + Elder Portrait + Dinas Emrys Final Battle)
+        # --------------------------------------------------------------
+        p6_mr_dir = out_dir / "part6_multirealm_saves"
+        if p6_mr_dir.exists():
+            shutil.rmtree(p6_mr_dir)
+        p6_mr_dir.mkdir(parents=True, exist_ok=True)
+        (p6_mr_dir / "multirealm_hero.json").write_text(
+            json.dumps(make_multirealm_save(False), indent=2) + "\n", encoding="utf-8"
+        )
+
+        p6_mr_log = out_dir / "mnm_native_p6_multirealm.log"
+        audited_logs.append(p6_mr_log)
+        p6_mr_proc, p6_mr_lf = launch_mnm(["--native-campaign"], p6_mr_log, p6_mr_dir)
+        try:
+            wid, rect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=25.0)
+            skip_intro_fmvs(rect)
+            wait_for_title(display, wid, "Pure Native Campaign", timeout_s=10.0)
+            time.sleep(0.4)
+
+            # Load multirealm_hero.json -> Realm Viewer — Celtic
+            x11.click(*menu_pt(rect, 400, 380))
+            wait_for_title(display, wid, "Load Campaign", timeout_s=8.0)
+            time.sleep(0.4)
+            x11.click(*menu_pt(rect, 145, 555))
+            t_rv_celtic = wait_for_title(display, wid, "Realm Viewer — Celtic", timeout_s=10.0)
+            time.sleep(0.6)
+            p6_celtic_rv = record("p6_04_celtic_realm", "p6_04_celtic_realm", rect)
+
+            # Character Screen in Celtic -> Young Cornelius (WizardFace0)
+            x11.click(*win_pt(rect, 0.825, 0.045))
+            wait_for_title(display, wid, "Character Screen", timeout_s=8.0)
+            time.sleep(0.5)
+            p6_char_young = record("p6_05_char_celtic_young", "p6_05_char_celtic_young", rect)
+            x11.key("Escape")
+            wait_for_title(display, wid, "Realm Viewer — Celtic", timeout_s=8.0)
+            time.sleep(0.4)
+
+            # Sail Celtic Exit Ship (celtic-ship-9 is pre-selected -> Return triggers shipTravelRequested -> Greek.avi!)
+            x11.key("Return")
+            t_greek_fmv = wait_for_title(display, wid, "The Greek Realm", timeout_s=15.0)
+            time.sleep(2.2)
+            p6_greek_fmv = record("p6_06_greek_fmv", "p6_06_greek_fmv", rect)
+            luma_greek = fmv_mean_luma(p6_greek_fmv)
+            x11.key("space")
+            t_rv_greek = wait_for_title(display, wid, "Realm Viewer — Greek", timeout_s=12.0)
+            time.sleep(0.6)
+            p6_greek_rv = record("p6_07_greek_realm", "p6_07_greek_realm", rect)
+            check(
+                "p6_celtic_to_greek_ship_and_fmv",
+                "Realm Viewer — Celtic" in t_rv_celtic
+                and "The Greek Realm" in t_greek_fmv
+                and luma_greek > 2.0
+                and "Realm Viewer — Greek" in t_rv_greek
+                and image_mae(p6_celtic_rv, p6_greek_rv) > 10.0,
+                f"fmvTitle={t_greek_fmv!r} luma={luma_greek} rvTitle={t_rv_greek!r} mapMAE={image_mae(p6_celtic_rv, p6_greek_rv)}",
+            )
+
+            # Character Screen in Greek -> Adult Cornelius (WizardFace1)
+            CHAR_PORTRAIT_BOX = (0.04, 0.06, 0.48, 0.56)
+            x11.click(*win_pt(rect, 0.825, 0.045))
+            wait_for_title(display, wid, "Character Screen", timeout_s=8.0)
+            time.sleep(0.5)
+            p6_char_adult = record("p6_08_char_greek_adult", "p6_08_char_greek_adult", rect)
+            young_vs_adult_mae = region_mae(p6_char_young, p6_char_adult, CHAR_PORTRAIT_BOX)
+            x11.key("Escape")
+            wait_for_title(display, wid, "Realm Viewer — Greek", timeout_s=8.0)
+            time.sleep(0.4)
+
+            # Verify cross-realm Grimoire & Spellbox (Portmanteau) carryover
+            x11.click(*win_pt(rect, 0.875, 0.045))
+            t_grim = wait_for_title(display, wid, "Grimoire", timeout_s=8.0)
+            time.sleep(0.45)
+            record("p6_09_grimoire_multirealm", "p6_09_grimoire_multirealm", rect)
+            x11.key("Escape")
+            wait_for_title(display, wid, "Realm Viewer — Greek", timeout_s=8.0)
+            time.sleep(0.35)
+
+            x11.click(*win_pt(rect, 0.935, 0.045))
+            t_sb = wait_for_title(display, wid, "Spell Box", timeout_s=8.0)
+            time.sleep(0.45)
+            record("p6_10_spellbox_multirealm", "p6_10_spellbox_multirealm", rect)
+            x11.key("Escape")
+            wait_for_title(display, wid, "Realm Viewer — Greek", timeout_s=8.0)
+            time.sleep(0.4)
+            check(
+                "p6_greek_adult_portrait_and_carryover",
+                young_vs_adult_mae > 3.0 and "Grimoire" in t_grim and "Spell Box" in t_sb,
+                f"youngVsAdultMAE={young_vs_adult_mae} grim={t_grim!r} sb={t_sb!r}",
+            )
+
+            # Launch live Greek Region 1 (The Base Of Olumpus) on Apple M1 OpenGL!
+            x11.key("Return")
+            t_gr_entry = wait_for_title(display, wid, ("Olumpus", "Olympus"), timeout_s=10.0)
+            time.sleep(0.45)
+            record("p6_11_greek_region_entry", "p6_11_greek_region_entry", rect)
+            x11.click(*menu_pt(rect, 187, 535))  # Play
+            t_gr_battle = wait_for_title(display, wid, ("(Adept)", "(Apprentice)", "(Wizard)", "(Initiate)"), timeout_s=15.0)
+            _, rect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=10.0)
+            wait_for_battle_loaded(rect, "p6_greek_battle", timeout_s=20.0)
+            time.sleep(0.6)
+            x11.key("F12")
+            time.sleep(0.4)
+            x11.key("space")
+            time.sleep(0.7)
+            p6_gr_gl = record("p6_12_greek_battle_gl", "p6_12_greek_battle_gl", rect)
+            x11.key("q")
+            time.sleep(0.6)
+            p6_gr_rot = record("p6_13_greek_battle_action", "p6_13_greek_battle_action", rect)
+            gr_rot_mae = image_mae(p6_gr_gl, p6_gr_rot)
+            check(
+                "p6_greek_live_battle_gl",
+                ("Olumpus" in t_gr_entry or "Olympus" in t_gr_entry)
+                and "(" in t_gr_battle
+                and gr_rot_mae > 2.0,
+                f"entry={t_gr_entry!r} title={t_gr_battle!r} rotMAE={gr_rot_mae}",
+            )
+
+            # Return to Greek Realm Viewer via top-bar 'Return to Realm' -> Confirm 'Yes'
+            gx0, gy0, _, _ = rect
+            x11.click(gx0 + 235, gy0 + 14)
+            time.sleep(0.45)
+            x11.click(*modal_btn_pt(rect, 0))
+            wait_for_title(display, wid, "Realm Viewer — Greek", timeout_s=10.0)
+            time.sleep(0.6)
+
+            # Sail Greek Exit Ship (greek-ship-14 at 800x600 flagPos0=(737,205) -> click (737,180)) -> Medieval.avi!
+            x11.click(*menu_pt(rect, 737, 180))
+            t_med_fmv = wait_for_title(display, wid, "The Medieval Realm", timeout_s=18.0)
+            time.sleep(2.2)
+            p6_med_fmv = record("p6_14_medieval_fmv", "p6_14_medieval_fmv", rect)
+            luma_med = fmv_mean_luma(p6_med_fmv)
+            x11.key("space")
+            t_rv_med = wait_for_title(display, wid, "Realm Viewer — Medieval", timeout_s=12.0)
+            time.sleep(0.6)
+            p6_med_rv = record("p6_15_medieval_realm", "p6_15_medieval_realm", rect)
+            check(
+                "p6_greek_to_medieval_ship_and_fmv",
+                "The Medieval Realm" in t_med_fmv
+                and luma_med > 2.0
+                and "Realm Viewer — Medieval" in t_rv_med
+                and image_mae(p6_greek_rv, p6_med_rv) > 10.0,
+                f"fmvTitle={t_med_fmv!r} luma={luma_med} rvTitle={t_rv_med!r} mapMAE={image_mae(p6_greek_rv, p6_med_rv)}",
+            )
+
+            # Character Screen in Medieval -> Elder Cornelius (WizardFace2)
+            x11.click(*win_pt(rect, 0.825, 0.045))
+            wait_for_title(display, wid, "Character Screen", timeout_s=8.0)
+            time.sleep(0.5)
+            p6_char_elder = record("p6_16_char_medieval_elder", "p6_16_char_medieval_elder", rect)
+            adult_vs_elder_mae = region_mae(p6_char_adult, p6_char_elder, CHAR_PORTRAIT_BOX)
+            x11.key("Escape")
+            wait_for_title(display, wid, "Realm Viewer — Medieval", timeout_s=8.0)
+            time.sleep(0.4)
+
+            # Open Spell Research in Medieval
+            x11.click(*menu_pt(rect, 527, 20))
+            t_med_sr = wait_for_title(display, wid, "Spell Research", timeout_s=8.0)
+            time.sleep(0.45)
+            record("p6_17_spell_research_medieval", "p6_17_spell_research_medieval", rect)
+            x11.key("Escape")
+            wait_for_title(display, wid, "Realm Viewer — Medieval", timeout_s=8.0)
+            time.sleep(0.4)
+            check(
+                "p6_medieval_elder_portrait_and_research",
+                adult_vs_elder_mae > 3.0 and "Spell Research" in t_med_sr,
+                f"adultVsElderMAE={adult_vs_elder_mae} srTitle={t_med_sr!r}",
+            )
+
+            # Launch Medieval Region 16 (Dinas Emrys — Final 4v3 Showdown!) on Apple M1 OpenGL!
+            x11.key("Return")
+            t_dinas_entry = wait_for_title(display, wid, "Dinas Emrys", timeout_s=12.0)
+            time.sleep(0.45)
+            record("p6_18_medieval_dinas_entry", "p6_18_medieval_dinas_entry", rect)
+            x11.click(*menu_pt(rect, 187, 535))  # Play
+            t_dinas_battle = wait_for_title(display, wid, ("(Adept)", "(Apprentice)", "(Wizard)", "(Initiate)"), timeout_s=20.0)
+            _, rect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=10.0)
+            wait_for_battle_loaded(rect, "p6_dinas_battle", timeout_s=25.0)
+            time.sleep(0.6)
+            x11.key("F12")
+            time.sleep(0.4)
+            x11.key("space")
+            time.sleep(0.8)
+            p6_dinas_gl = record("p6_19_medieval_dinas_gl", "p6_19_medieval_dinas_gl", rect)
+            x11.key("q")
+            time.sleep(0.6)
+            p6_dinas_rot = record("p6_20_medieval_dinas_action", "p6_20_medieval_dinas_action", rect)
+            dinas_rot_mae = image_mae(p6_dinas_gl, p6_dinas_rot)
+            # Compare in-battle Mana Orb portrait between Greek (Adult) and Medieval (Elder)!
+            MANA_ORB_BOX = (0.88, 0.72, 0.99, 0.92)
+            battle_orb_age_mae = region_mae(p6_gr_gl, p6_dinas_gl, MANA_ORB_BOX)
+            check(
+                "p6_medieval_dinas_emrys_live_battle_gl",
+                "Dinas Emrys" in t_dinas_entry
+                and "Dinas Emrys" in t_dinas_battle
+                and "(" in t_dinas_battle
+                and dinas_rot_mae > 2.0
+                and battle_orb_age_mae > 1.5,
+                f"entry={t_dinas_entry!r} title={t_dinas_battle!r} rotMAE={dinas_rot_mae} orbAgeMAE={battle_orb_age_mae}",
+            )
+
+            # Return cleanly to Medieval Realm Viewer
+            dx0, dy0, _, _ = rect
+            x11.click(dx0 + 235, dy0 + 14)
+            time.sleep(0.45)
+            x11.click(*modal_btn_pt(rect, 0))
+            wait_for_title(display, wid, "Realm Viewer — Medieval", timeout_s=10.0)
+            time.sleep(0.4)
+        finally:
+            report["p6MultiRealmExit"] = stop_proc(p6_mr_proc, "mnm-native-p6-multirealm")
+            p6_mr_lf.close()
+
+        # --------------------------------------------------------------
+        # PART 6C: Campaign Complete (36/36 conquered) Save & Instant
+        # Post-Campaign Multi-Realm Switching (Medieval -> Greek -> Celtic)
+        # --------------------------------------------------------------
+        p6_cc_dir = out_dir / "part6_complete_saves"
+        if p6_cc_dir.exists():
+            shutil.rmtree(p6_cc_dir)
+        p6_cc_dir.mkdir(parents=True, exist_ok=True)
+        (p6_cc_dir / "campaign_complete.json").write_text(
+            json.dumps(make_multirealm_save(True), indent=2) + "\n", encoding="utf-8"
+        )
+        p6_cc_log = out_dir / "mnm_native_p6_complete.log"
+        audited_logs.append(p6_cc_log)
+        p6_cc_proc, p6_cc_lf = launch_mnm(["--native-campaign"], p6_cc_log, p6_cc_dir)
+        try:
+            wid, rect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=25.0)
+            skip_intro_fmvs(rect)
+            wait_for_title(display, wid, "Pure Native Campaign", timeout_s=10.0)
+            time.sleep(0.4)
+
+            x11.click(*menu_pt(rect, 400, 380))
+            wait_for_title(display, wid, "Load Campaign", timeout_s=8.0)
+            time.sleep(0.4)
+            x11.click(*menu_pt(rect, 145, 555))
+            t_cc_med = wait_for_title(display, wid, "Realm Viewer — Medieval", timeout_s=10.0)
+            time.sleep(0.55)
+            p6_cc_med = record("p6_21_campaign_complete_medieval", "p6_21_campaign_complete_medieval", rect)
+
+            # PageUp -> Greek, PageUp -> Celtic
+            x11.key("Prior")
+            t_cc_gr = wait_for_title(display, wid, "Realm Viewer — Greek", timeout_s=8.0)
+            time.sleep(0.5)
+            p6_cc_gr = record("p6_22_campaign_complete_greek", "p6_22_campaign_complete_greek", rect)
+
+            x11.key("Prior")
+            t_cc_cel = wait_for_title(display, wid, "Realm Viewer — Celtic", timeout_s=8.0)
+            time.sleep(0.5)
+            p6_cc_cel = record("p6_23_campaign_complete_celtic", "p6_23_campaign_complete_celtic", rect)
+            check(
+                "p6_campaign_complete_all_realms_navigation",
+                "Realm Viewer — Medieval" in t_cc_med
+                and "Realm Viewer — Greek" in t_cc_gr
+                and "Realm Viewer — Celtic" in t_cc_cel
+                and image_mae(p6_cc_med, p6_cc_gr) > 10.0
+                and image_mae(p6_cc_gr, p6_cc_cel) > 10.0,
+                f"titles={[t_cc_med, t_cc_gr, t_cc_cel]}",
+            )
+        finally:
+            report["p6CompleteExit"] = stop_proc(p6_cc_proc, "mnm-native-p6-complete")
+            p6_cc_lf.close()
+
     audit_logs(audited_logs)
     return 1 if report["errors"] else 0
 
@@ -2661,7 +3063,7 @@ def run_live_walkthrough_mode(
 def main() -> int:
     ap = argparse.ArgumentParser(description="Live mnm-native GUI walkthrough on real Apple M1 OpenGL")
     ap.add_argument("--mode", choices=("ui-audit", "live-walkthrough"), required=True)
-    ap.add_argument("--part", choices=("all", "1", "2", "3", "4", "5"), default="all")
+    ap.add_argument("--part", choices=("all", "1", "2", "3", "4", "5", "6"), default="all")
     ap.add_argument("--build-dir", required=True)
     ap.add_argument("--assets", required=True)
     ap.add_argument("--out", required=True)

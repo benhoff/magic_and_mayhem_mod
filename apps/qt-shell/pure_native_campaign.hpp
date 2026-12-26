@@ -238,6 +238,7 @@ private:
   void ensureSpellboxWidget();
   void handleSpellboxPreviewOrAssign(const SpellboxWidget::Preview &preview);
   void refreshRealmViewerModel();
+  void updateRealmViewerTitleAndStatus();
   void syncQuickBattleControlsFromConfig();
   void populateQuickBattleMapList(mnm::shell::QuickBattleRealmFilter filter,
                                   QString *error = nullptr);

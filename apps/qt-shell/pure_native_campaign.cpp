@@ -812,6 +812,7 @@ void PureNativeCampaignWindow::returnFromAuxiliary() {
       music_->enterRealmMap(150);
     setActiveScreen(Screen::RealmViewer, realmViewer_,
                     QStringLiteral("Magic & Mayhem • Realm Viewer"));
+    updateRealmViewerTitleAndStatus();
     realmViewer_->focusFirstControl();
     return;
   }

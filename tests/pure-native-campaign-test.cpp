@@ -3760,6 +3760,39 @@ void testContinuousRealmTransitionLoadoutContinuity(const std::filesystem::path 
   require(summary.completedRegions.size() == 8u && summary.completedRegions.count(1) == 1u &&
               summary.completedRegions.count(8) == 1u,
           "Greek Region 1 ScenarioWorldView must receive completedRegions {1..8} from campaign");
+
+  // Verify Realm Viewer title updates on realm switch and Medieval Region 16 Campaign Complete flow.
+  require(window.openRealmViewer(&err), "openRealmViewer after Greek battle failed");
+  require(window.windowTitle().contains(QStringLiteral("Greek")),
+          "Realm Viewer title must reflect active Greek realm");
+  window.realmViewerWidget()->selectRealm(RealmViewerWidget::Realm::Celtic);
+  QApplication::processEvents();
+  require(window.windowTitle().contains(QStringLiteral("Celtic")),
+          "Realm Viewer title must update to Celtic on realmChanged");
+
+  // Complete Greek 12 and Medieval 16 to verify Campaign Complete screen and post-campaign Realm Viewer.
+  require(window.launchRegionBattle(QStringLiteral("greek-region-12"), 1, &err),
+          "launchRegionBattle greek-region-12 failed");
+  window.finishActiveBattle(true, 120u);
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::BattleResult &&
+              window.state().isRealmUnlocked(2),
+          "Clearing Greek Region 12 must unlock Medieval Realm");
+  require(window.launchRegionBattle(QStringLiteral("medieval-region-16"), 1, &err),
+          "launchRegionBattle medieval-region-16 failed");
+  initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
+  require(isEmbeddedPureNativeBattleReady(window.battleWindow()),
+          "Medieval Region 16 (Dinas Emrys) failed to initialize");
+  window.finishActiveBattle(true, 200u);
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::BattleResult &&
+              window.windowTitle() == QStringLiteral("Magic & Mayhem • Campaign Complete") &&
+              window.state().isCampaignCompleted(),
+          "Completing Medieval Region 16 must show Campaign Complete result screen");
+  window.battleResultWidget()->findChild<QPushButton *>(QStringLiteral("battleResultContinue"))->click();
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer &&
+              window.windowTitle().contains(QStringLiteral("Medieval")) &&
+              window.statusBar()->currentMessage().contains(QStringLiteral("Campaign Complete")),
+          "Returning from Campaign Complete must open Medieval Realm Viewer with completion banner");
 }
 
 } // namespace

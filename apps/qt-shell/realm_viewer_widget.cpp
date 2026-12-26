@@ -163,7 +163,7 @@ bool RealmViewerWidget::selectRegion(const QString& id,QString* error) {
 }
 bool RealmViewerWidget::selectRealm(Realm realm,QString* error) {
     const int r=int(realm);if(r<0||r>2||!campaign_.realmAvailable[r])return failure(error,"Unavailable supplied realm");
-    const bool changed=realm!=campaign_.realm;cancelTravel();campaign_.realm=realm;hoveredRegion_.clear();setToolTip({});unsetCursor();populate();if(error)error->clear();if(changed)emit realmChanged(realm);return true;
+    const bool changed=realm!=campaign_.realm;cancelTravel();campaign_.realm=realm;hoveredRegion_.clear();setToolTip({});unsetCursor();populate();if(changed&&isVisible())focusFirstControl();if(error)error->clear();if(changed)emit realmChanged(realm);return true;
 }
 void RealmViewerWidget::activateRegionNow(const Region& region){
     if(!region.available)return;

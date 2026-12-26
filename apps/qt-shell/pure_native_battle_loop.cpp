@@ -1578,7 +1578,17 @@ void PureNativeBattleWindow::refreshHudOnly(bool applyWidgetsNow) {
         localIdx < options_.wizardPortraitIndices.size() &&
         options_.wizardPortraitIndices[localIdx] >= 0;
     if (!hasExplicitQbPortrait || snap.wizard.portrait.isNull()) {
-      const QImage wizPortrait = hudAssets_.wizardPortrait(0u);
+      std::uint32_t realmAge = 0u;
+      std::string realmTag = options_.mission.enabled ? options_.mission.realm : std::string{};
+      if (realmTag.empty()) {
+        if (const auto st = session_->battle())
+          realmTag = st->realmLabel;
+      }
+      if (realmTag.rfind("Greek", 0) == 0 || realmTag.rfind("Classical", 0) == 0)
+        realmAge = 1u;
+      else if (realmTag.rfind("Medieval", 0) == 0)
+        realmAge = 2u;
+      const QImage wizPortrait = hudAssets_.wizardPortrait(realmAge);
       if (!wizPortrait.isNull())
         snap.wizard.portrait = wizPortrait;
     }

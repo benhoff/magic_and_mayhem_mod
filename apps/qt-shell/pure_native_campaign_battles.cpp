@@ -156,6 +156,28 @@ void PureNativeCampaignWindow::refreshRealmViewerModel() {
   realmViewer_->setCampaign(buildRealmViewerModel(), &err);
 }
 
+void PureNativeCampaignWindow::updateRealmViewerTitleAndStatus() {
+  static const std::array<const char *, 3> kRealmNames{"Celtic", "Greek", "Medieval"};
+  const int realmIdx = std::clamp(state_.activeRealm, 0, 2);
+  const QString realmName = QLatin1String(kRealmNames[std::size_t(realmIdx)]);
+  setWindowTitle(QStringLiteral("Magic & Mayhem • Realm Viewer — %1").arg(realmName));
+  if (state_.isCampaignCompleted()) {
+    statusBar()->showMessage(
+        QStringLiteral("Campaign Complete — All realms conquered! • %1 (%2) • %3 XP • %4/%5 regions cleared (%6 Realm)")
+            .arg(state_.wizardName, state_.wizardRating())
+            .arg(state_.experiencePoints)
+            .arg(qulonglong(state_.completedRegionCount()))
+            .arg(qulonglong(mnm::game::kTotalCampaignRegions))
+            .arg(realmName));
+  } else {
+    statusBar()->showMessage(
+        QStringLiteral("%1 Realm • %2 (%3) • %4 XP • %5 regions cleared — Select a region flag to enter battle.")
+            .arg(realmName, state_.wizardName, state_.wizardRating())
+            .arg(state_.experiencePoints)
+            .arg(qulonglong(state_.completedRegionCount())));
+  }
+}
+
 bool PureNativeCampaignWindow::openRealmViewer(QString *error) {
   teardownActiveBattle();
   if (!realmViewer_) {
@@ -172,6 +194,7 @@ bool PureNativeCampaignWindow::openRealmViewer(QString *error) {
             [this](RealmViewerWidget::Realm realm) {
               playUiSfx(UiSfx::PageTurn);
               state_.activeRealm = int(realm);
+              updateRealmViewerTitleAndStatus();
             });
     connect(realmViewer_, &RealmViewerWidget::selectionChanged, this, [this](const QString &id) {
       playUiSfx(UiSfx::RegionSelect);
@@ -276,17 +299,13 @@ bool PureNativeCampaignWindow::openRealmViewer(QString *error) {
   auxiliaryReturnScreen_ = Screen::RealmViewer;
   setActiveScreen(Screen::RealmViewer, realmViewer_,
                   QStringLiteral("Magic & Mayhem • Realm Viewer"));
+  updateRealmViewerTitleAndStatus();
   realmViewer_->focusFirstControl();
   if (!state_.realmTutorialSeen && !realmTutorialDialogs_.isEmpty() && !options_.smokeTest) {
     startRealmMapTutorial();
   } else {
     dismissRealmTutorial(false);
   }
-  statusBar()->showMessage(
-      QStringLiteral("%1 (%2) • %3 XP • %4 regions cleared — Select a region flag to enter battle.")
-          .arg(state_.wizardName, state_.wizardRating())
-          .arg(state_.experiencePoints)
-          .arg(qulonglong(state_.completedRegionCount())));
   return true;
 }
 
@@ -570,6 +589,7 @@ bool PureNativeCampaignWindow::launchRegionBattle(const QString &regionId,
 
   teardownActiveBattle();
   activeBattleRegion_ = *rec;
+  state_.activeRealm = std::clamp(rec->realmIndex, 0, 2);
   activeBattleDifficulty_ = std::clamp(difficulty, 0, 3);
   quickBattleActive_ = false;
   state_.regionDifficulties[rec->id] = activeBattleDifficulty_;
