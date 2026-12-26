@@ -335,6 +335,45 @@ void testChaosCfgParserAndSection5Schedulers() {
     check(capped.timerFired && !capped.spawned, "MaxManaSprites cap prevents excess spawn");
 }
 
+void testPersistentShroudGridRestore() {
+    using namespace mnm::render;
+    Pe32LightConfig cfg;
+    cfg.ambientLight = -60;
+    cfg.lightRamp = 14;
+    Pe32LightFowGrid grid(16, 16, 6, cfg);
+    const std::size_t expectedSize = 16u * 16u * static_cast<std::size_t>(grid.halfDepth());
+    check(grid.shroudGrid().size() == expectedSize, "shroudGrid size matches w*h*halfDepth");
+
+    // Seed a persistent explored patch at (12, 12, zHalf=1) representing Map+0x7dc from .sav.
+    std::vector<std::int8_t> saved(expectedSize, kPe32LightDarkest);
+    const std::size_t exploredIdx = (1u * 16u + 12u) * 16u + 12u;
+    saved[exploredIdx] = -60;
+    grid.loadShroudGrid(saved);
+    check(grid.shroudGrid()[exploredIdx] == -60 &&
+              grid.displayAt(12, 12, 2) == -60 &&
+              grid.displayAt(2, 2, 2) == kPe32LightDarkest,
+          "loadShroudGrid restores persistent 3D explored shroud into shroud and display buffers");
+
+    // Wrong-sized buffer must be ignored safely without corrupting restored shroud.
+    grid.loadShroudGrid(std::vector<std::int8_t>(4u, 0));
+    check(grid.shroudGrid()[exploredIdx] == -60, "mismatched loadShroudGrid size is ignored");
+
+    // Stepping with a unit far away at (2, 2, 2) must preserve explored shroud at (12, 12, 2)
+    // while also illuminating and exploring around (2, 2, 2).
+    Pe32VisionRelations rel;
+    rel.localPlayer = 0;
+    std::vector<Pe32FowUnitProbe> units = {{2, 2, 2, 0, true, true, 15}};
+    for (int t = 0; t < kPe32FowAmortizedTicks; ++t) {
+        (void)grid.stepTick(units, rel, {});
+    }
+    check(grid.shroudGrid()[exploredIdx] == -60 &&
+              grid.displayAt(12, 12, 2) == -60,
+          "restored explored shroud persists across FOW ticks far from living units");
+    check(grid.displayAt(2, 2, 2) > -60 &&
+              grid.shroudGrid()[(1u * 16u + 2u) * 16u + 2u] == -60,
+          "living unit illuminates and explores new cells on top of restored shroud");
+}
+
 } // namespace
 
 int main() {
@@ -344,6 +383,7 @@ int main() {
     testDynamicLighting2TickCompositorAndIsoBridge();
     testMagicMist2TickHalfGridDecay();
     testChaosCfgParserAndSection5Schedulers();
+    testPersistentShroudGridRestore();
     std::cout << "renderer-pe32-light-fow-mist-test: PASS\n";
     return 0;
 }

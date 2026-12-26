@@ -613,6 +613,21 @@ void applySavedActorPlacementAndCommand(
     c.actions.motion[chosenSlot].direction = dir8;
   if (c.native.wizards && chosenSlot < c.native.wizards->admission.direction.size())
     c.native.wizards->admission.direction[chosenSlot] = dir8;
+  if (sc.regionDe7 >= 0 &&
+      static_cast<std::size_t>(sc.regionDe7) < c.native.regions.size()) {
+    actor.region = sc.regionDe7;
+  } else if (!c.native.regions.empty()) {
+    int bestReg = -1;
+    int bestDist = INT32_MAX;
+    for (std::size_t ri = 0u; ri < c.native.regions.size(); ++ri) {
+      const int d = cs::model::creatureDistance(stand, c.native.regions[ri].position, dims);
+      if (d < bestDist) {
+        bestDist = d;
+        bestReg = static_cast<int>(ri);
+      }
+    }
+    actor.region = bestReg;
+  }
 }
 
 void restoreSavedActorsRuntimeState(
@@ -1836,6 +1851,15 @@ void CampaignMissionSession::restoreSavedDoorStates(
       c.native.geometryCache.reset();
     }
   });
+
+  // Restore exact PE32 Map+0x7dc persistent 3D explored FOW shroud grid
+  // (saved in Map::Save 0x00501a60 as map-byte-state of size ((depth+1)/2)*w*h).
+  const std::size_t expectedShroud =
+      static_cast<std::size_t>(dims.x) * static_cast<std::size_t>(dims.y) *
+      static_cast<std::size_t>((dims.z + 1) / 2);
+  if (savedWorld.mapShroudGrid.size() == expectedShroud) {
+    savedFowShroudGrid_ = savedWorld.mapShroudGrid;
+  }
 }
 
 std::set<std::uint32_t> CampaignMissionSession::restoreSavedEventsAndDiplomacy(
@@ -2184,6 +2208,87 @@ CampaignMissionSession::applyOriginalSavedWorld(
         if (report.restoredTerrainCells > 0u) {
           ++c.native.cellEpoch;
           c.native.geometryCache.reset();
+        }
+      }
+    }
+    // Restore exact RegionManager navigation graph (0x006eaf08, 660 B/node) from .sav
+    // so random-stitched battle maps match Chaos.exe regional pathfinding and
+    // HermesAtCharacter neighbor-region placement (0x005672da..0x005673f4).
+    if (!savedWorld.navigationRegions.empty() && savedWorld.navigationRegions.size() <= 4096u) {
+      const auto dims = c.world.dimensions;
+      const std::size_t nReg = savedWorld.navigationRegions.size();
+      std::vector<cs::model::NavigationRegion> restoredRegions(nReg);
+      bool allCoordsValid = (dims.x > 0 && dims.y > 0 && dims.z > 0);
+      for (std::size_t ri = 0u; ri < nReg && allCoordsValid; ++ri) {
+        const auto &sr = savedWorld.navigationRegions[ri];
+        if (sr.x < 0 || sr.x >= dims.x || sr.y < 0 || sr.y >= dims.y ||
+            sr.z < 0 || sr.z >= dims.z) {
+          allCoordsValid = false;
+          break;
+        }
+        auto &nr = restoredRegions[ri];
+        nr.position = {sr.x, sr.y, sr.z};
+        nr.parameter = sr.parameter;
+        nr.traffic = sr.traffic;
+        for (std::size_t ci = 0u; ci < 18u; ++ci) {
+          const auto &sc = sr.connections[ci];
+          if (sc.cost > 0 && sc.destination >= 0 &&
+              static_cast<std::size_t>(sc.destination) < nReg) {
+            nr.connections[ci].cost = sc.cost;
+            nr.connections[ci].destination = sc.destination;
+            nr.connections[ci].clearance = sc.clearance;
+          } else {
+            nr.connections[ci] = {0, -1, {}};
+          }
+        }
+      }
+      if (allCoordsValid) {
+        c.native.regions = std::move(restoredRegions);
+        c.native.route.useRegions = true;
+        c.native.regionalSearch = {};
+        for (auto &seg : c.actions.segments) {
+          seg.regionPending = false;
+          seg.regionCursor = 0u;
+          seg.regionPath.fill(-1);
+        }
+        for (auto &cr : c.world.creatures)
+          cr.region = -1;
+        if (c.native.regionalMaintenance) {
+          auto &m = c.native.regionalMaintenance->state;
+          m.active = -1;
+          m.other = 0;
+          m.stage = 0;
+          m.height = 0;
+          m.remaining = 0;
+          m.opening = false;
+          m.closing = false;
+          m.read = 0u;
+          m.write = 0u;
+          for (auto &qe : m.queue)
+            qe = {-1, -1, -1};
+          m.working = {0, -1, {}};
+          m.previous = {0, -1, {}};
+          m.probe = {};
+        }
+        if (c.native.regionalDanger) {
+          auto &rd = *c.native.regionalDanger;
+          rd.state = {};
+          rd.state.pendingDanger.resize(nReg);
+          rd.state.pendingDeduction.resize(nReg);
+          rd.state.pendingBase.resize(nReg);
+          rd.state.actorSupport.resize(rd.inputs.actors.size());
+          for (auto &a : rd.inputs.actors)
+            a.region = -1;
+          for (auto &memVec : rd.inputs.memories) {
+            for (auto &mem : memVec)
+              mem.actor.region = -1;
+          }
+          if (c.native.ownerKnowledge) {
+            for (auto &recVec : c.native.ownerKnowledge->records) {
+              for (auto &rec : recVec)
+                rec.memory.actor.region = -1;
+            }
+          }
         }
       }
     }

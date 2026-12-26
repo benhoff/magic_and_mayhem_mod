@@ -16,6 +16,7 @@ import ctypes as c
 import hashlib
 import importlib.util
 import json
+import mmap
 import os
 from pathlib import Path
 import shutil
@@ -26,6 +27,7 @@ import sys
 import tempfile
 import threading
 import time
+from typing import Any
 
 REPO = Path(__file__).resolve().parents[1]
 MAIN_REPO = Path("/home/hoff/swdev/magic_and_mayhem_mod")
@@ -845,6 +847,10 @@ def run_wine_pe32_headless(
     load_sav_path: Path | None = None,
     save_out_dir: Path | None = None,
     capture_dir: Path | None = None,
+    capture_every_tick: int = 0,
+    capture_start_tick: int = 1,
+    on_stream_frame: Any = None,
+    decode_trace: bool = True,
     stop_tick: int = 4,
     stop_on_outcome: bool = False,
     timeout_s: int = 45,
@@ -933,10 +939,21 @@ def run_wine_pe32_headless(
         cmd_file.write_text(command_script, encoding="ascii")
 
     server = launcher = display = None
+    fb_dir: Path | None = None
+    fb_file = None
+    fb_mmap = None
+    fb_w = 800
+    fb_h = 600
+    fb_data_off = 0
     try:
+        if on_stream_frame is not None:
+            fb_dir = Path(tempfile.mkdtemp(prefix="mnm-xvfb-", dir="/tmp"))
         with (run_root / "display").open("w+") as dfd, (run_root / "xvfb.log").open("w") as xlog:
+            xvfb_cmd = ["Xvfb", "-displayfd", str(dfd.fileno()), "-screen", "0", "800x600x24", "-nolisten", "tcp"]
+            if fb_dir is not None:
+                xvfb_cmd.extend(["-fbdir", str(fb_dir)])
             server = subprocess.Popen(
-                ["Xvfb", "-displayfd", str(dfd.fileno()), "-screen", "0", "800x600x24", "-nolisten", "tcp"],
+                xvfb_cmd,
                 pass_fds=(dfd.fileno(),),
                 stdout=xlog,
                 stderr=subprocess.STDOUT,
@@ -952,6 +969,26 @@ def run_wine_pe32_headless(
                 time.sleep(0.05)
             else:
                 raise RuntimeError("Timed out waiting for Xvfb display")
+
+        if fb_dir is not None:
+            fb_path = fb_dir / "Xvfb_screen0"
+            fb_deadline = time.monotonic() + 10.0
+            while time.monotonic() < fb_deadline:
+                if fb_path.is_file() and fb_path.stat().st_size >= 100 + 800 * 600 * 4:
+                    break
+                time.sleep(0.02)
+            else:
+                raise RuntimeError(f"Timed out waiting for Xvfb -fbdir file: {fb_path}")
+            fb_file = fb_path.open("rb")
+            fb_mmap = mmap.mmap(fb_file.fileno(), 0, access=mmap.ACCESS_READ)
+            xwd_fields = struct.unpack(">25I", fb_mmap[:100])
+            fb_w = int(xwd_fields[4])
+            fb_h = int(xwd_fields[5])
+            fb_data_off = int(xwd_fields[0]) + int(xwd_fields[19]) * 12
+            if fb_data_off + fb_w * fb_h * 4 > len(fb_mmap):
+                raise RuntimeError(
+                    f"Unexpected XWD layout in {fb_path}: off={fb_data_off} {fb_w}x{fb_h} len={len(fb_mmap)}"
+                )
 
         env = {k: v for k, v in os.environ.items() if not k.startswith("MNM_")}
         env.pop("WAYLAND_DISPLAY", None)
@@ -989,7 +1026,10 @@ def run_wine_pe32_headless(
             for old in capture_dir_resolved.glob("ack_*.txt"):
                 old.unlink(missing_ok=True)
             env["MNM_ORACLE_CAPTURE_DIR"] = "Z:" + str(capture_dir_resolved).replace("/", "\\")
-            if command_script:
+            if capture_every_tick > 0:
+                env["MNM_ORACLE_CAPTURE_EVERY_TICK"] = str(int(capture_every_tick))
+                env["MNM_ORACLE_CAPTURE_START_TICK"] = str(int(capture_start_tick))
+            if command_script and capture_every_tick <= 0:
                 for raw_line in command_script.splitlines():
                     parts = raw_line.split("#", 1)[0].strip().split()
                     if len(parts) >= 3 and parts[0] == "capture":
@@ -1155,10 +1195,65 @@ def run_wine_pe32_headless(
         latest_speech_active = False
         latest_speech_closing = False
         outcome_reached = False
+        stream_frame_count = 0
+        prev_stream_tag: str | None = None
+        seen_stream_tags: set[str] = set()
+        reanchor_sav_dir = Path(save_out_dir).resolve() if save_out_dir is not None else capture_dir_resolved
+        if reanchor_sav_dir is not None:
+            reanchor_sav_dir.mkdir(parents=True, exist_ok=True)
         def poll_visual_captures() -> None:
             if capture_dir_resolved is None:
                 return
-            nonlocal last_tick_advance_wall
+            nonlocal last_tick_advance_wall, max_t, stream_frame_count, prev_stream_tag
+            if on_stream_frame is not None and fb_mmap is not None:
+                for ready_file in sorted(capture_dir_resolved.glob("ready_*.txt")):
+                    stem = ready_file.stem
+                    tag_str = stem[len("ready_"):]
+                    if tag_str in seen_stream_tags:
+                        continue
+                    ack_file = capture_dir_resolved / f"ack_{tag_str}.txt"
+                    if ack_file.exists():
+                        seen_stream_tags.add(tag_str)
+                        continue
+                    meta: dict[str, int] = {}
+                    raw_txt = ""
+                    read_deadline = time.monotonic() + 2.0
+                    while time.monotonic() < read_deadline:
+                        raw_txt = ready_file.read_text(encoding="ascii", errors="replace")
+                        if "end=1\n" in raw_txt or "end=1\r\n" in raw_txt:
+                            break
+                        time.sleep(0.001)
+                    if "end=1" not in raw_txt:
+                        continue
+                    for line in raw_txt.splitlines():
+                        if "=" in line:
+                            k, v = line.split("=", 1)
+                            try:
+                                meta[k.strip()] = int(v.strip())
+                            except ValueError:
+                                pass
+                    reanchor_sav: Path | None = None
+                    if "savedSlot" in meta and reanchor_sav_dir is not None:
+                        slot_id = int(meta["savedSlot"])
+                        src_sav = game_dir / "Save" / f"ms_{slot_id}.sav"
+                        if src_sav.is_file():
+                            dst_sav = reanchor_sav_dir / f"reanchor_ms_{slot_id}_t{meta.get('savedTick', 0)}.sav"
+                            shutil.copy2(src_sav, dst_sav)
+                            reanchor_sav = dst_sav
+                    bgrx = bytes(fb_mmap[fb_data_off : fb_data_off + fb_w * fb_h * 4])
+                    on_stream_frame(meta, bgrx, fb_w, fb_h, reanchor_sav)
+                    ack_file.write_text("ok\n", encoding="ascii")
+                    seen_stream_tags.add(tag_str)
+                    if prev_stream_tag is not None:
+                        (capture_dir_resolved / f"ready_{prev_stream_tag}.txt").unlink(missing_ok=True)
+                        (capture_dir_resolved / f"ack_{prev_stream_tag}.txt").unlink(missing_ok=True)
+                    prev_stream_tag = tag_str
+                    stream_frame_count += 1
+                    rt = int(meta.get("renderedTick", 0))
+                    if rt > max_t:
+                        max_t = rt
+                    last_tick_advance_wall = time.monotonic()
+                return
             for ready_file in sorted(capture_dir_resolved.glob("ready_*.txt")):
                 stem = ready_file.stem  # ready_<tag>
                 tag_str = stem[len("ready_"):]
@@ -1249,27 +1344,66 @@ def run_wine_pe32_headless(
                         for t in expected_capture_tags
                     )
                 )
+                stream_stalled = (
+                    on_stream_frame is not None
+                    and stream_frame_count > 0
+                    and (time.monotonic() - last_tick_advance_wall) >= 45.0
+                )
+                allow_outcome_stop = stop_on_outcome and outcome_reached and (
+                    on_stream_frame is None or stream_frame_count >= 5
+                )
                 if have_init and all_captures_done and (
-                    (stop_on_outcome and outcome_reached)
+                    allow_outcome_stop
+                    or stream_stalled
                     or max_t >= target_wait_tick
                     or (init_dump and stop_tick <= 3)
                 ):
+                    exit_reason = (
+                        "outcome" if allow_outcome_stop else
+                        "stream_stalled" if stream_stalled else
+                        "target_tick" if max_t >= target_wait_tick else
+                        "init_dump"
+                    )
                     # Give stop-tick or outcome exit a moment to flush cleanly
                     time.sleep(0.35 if outcome_reached else 0.25)
                     poll_visual_captures()
-                    decoded = decode_oracle_v4_bin(oracle_bin.read_bytes())
+                    if decode_trace:
+                        decoded = decode_oracle_v4_bin(oracle_bin.read_bytes())
+                    else:
+                        decoded = {
+                            "maxTick": max_t,
+                            "streamFrameCount": stream_frame_count,
+                            "exitReason": exit_reason,
+                            "outcomeReached": outcome_reached,
+                        }
                     break
             if launcher.poll() is not None:
                 poll_visual_captures()
-                if oracle_bin.exists() and oracle_bin.stat().st_size >= 48:
-                    decoded = decode_oracle_v4_bin(oracle_bin.read_bytes())
+                if decode_trace:
+                    if oracle_bin.exists() and oracle_bin.stat().st_size >= 48:
+                        decoded = decode_oracle_v4_bin(oracle_bin.read_bytes())
+                else:
+                    decoded = {
+                        "maxTick": max_t,
+                        "streamFrameCount": stream_frame_count,
+                        "exitReason": f"launcher_exited(rc={launcher.returncode})",
+                        "outcomeReached": outcome_reached,
+                    }
                 break
-            time.sleep(0.025 if capture_dir_resolved is not None else 0.08)
-        if decoded is None and oracle_bin.exists() and oracle_bin.stat().st_size >= 48:
-            decoded = decode_oracle_v4_bin(oracle_bin.read_bytes())
+            if on_stream_frame is not None:
+                time.sleep(0.002)
+            else:
+                time.sleep(0.025 if capture_dir_resolved is not None else 0.08)
+        if decoded is None:
+            if decode_trace and oracle_bin.exists() and oracle_bin.stat().st_size >= 48:
+                decoded = decode_oracle_v4_bin(oracle_bin.read_bytes())
+            elif not decode_trace and stream_frame_count > 0:
+                decoded = {"maxTick": max_t, "streamFrameCount": stream_frame_count}
 
         if decoded is None:
             raise RuntimeError(f"[{name}] No MNMORCL1 data produced by Chaos.exe")
+
+        decoded["streamFrameCount"] = stream_frame_count
 
         saved_files: list[str] = []
         if save_out_dir is not None:
@@ -1299,6 +1433,18 @@ def run_wine_pe32_headless(
                     print("\n".join(lines), file=sys.stderr)
         raise
     finally:
+        if fb_mmap is not None:
+            try:
+                fb_mmap.close()
+            except Exception:
+                pass
+        if fb_file is not None:
+            try:
+                fb_file.close()
+            except Exception:
+                pass
+        if fb_dir is not None:
+            shutil.rmtree(fb_dir, ignore_errors=True)
         if display:
             x11.XCloseDisplay(display)
         if launcher is not None and launcher.poll() is None:

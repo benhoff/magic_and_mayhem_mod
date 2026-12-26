@@ -622,7 +622,67 @@ void CampaignMissionSession::applyPortal(std::uint32_t eventId,
 }
 
 std::optional<cs::model::Cell> CampaignMissionSession::resolveHermesTargetArena(
-    const game::ScenarioDialogueAction &dlg, const cs::Continuation &c) const {
+    const game::ScenarioDialogueAction &dlg, cs::Continuation &c) const {
+  // Exact Chaos.exe 0x0056729c..0x005673f4 (HermesAtCharacter == true):
+  // Spawn Hermes at the speaking character's first traversable neighbor navigation
+  // region (x, y, z), falling back to the speaking character's own cell.
+  if (dlg.hermesAtCharacter) {
+    const cs::model::AutonomousCreature *speakerActor = nullptr;
+    if (!dlg.speakingCharacter.empty()) {
+      if (const MissionActorBinding *b = findActor(dlg.speakingCharacter)) {
+        if (!b->exited && b->slot < c.world.creatures.size() &&
+            isLiving(c.world.creatures[b->slot])) {
+          speakerActor = &c.world.creatures[b->slot];
+        }
+      }
+    }
+    if (!speakerActor && !c.world.creatures.empty() && isLiving(c.world.creatures[0]))
+      speakerActor = &c.world.creatures[0];
+    if (speakerActor) {
+      game::simulation::Pe32EvtHermesCaps caps;
+      caps.width = static_cast<std::int32_t>(speakerActor->width);
+      caps.height = static_cast<std::int32_t>(speakerActor->height);
+      caps.canFly = speakerActor->flag104 != 0u;
+      caps.moveCategory = static_cast<std::int32_t>(speakerActor->movementKind);
+      std::vector<game::simulation::Pe32EvtHermesRegionLink> links;
+      if (!c.native.regions.empty()) {
+        int curRegion = speakerActor->region;
+        if (curRegion < 0 ||
+            static_cast<std::size_t>(curRegion) >= c.native.regions.size()) {
+          cs::NativeCreatureGeometry geom(c, profile_.native);
+          const auto services = cs::nativeRegionalServices(c, profile_.native, geom, *speakerActor);
+          const auto query = cs::nativeRegionalQuery(geom, *speakerActor, cs::model::ActorRegionQuery{});
+          curRegion = cs::model::lookupNavigationRegion(
+              c.native.regions, speakerActor->ai.position, query, c.world.dimensions,
+              profile_.native.boundary, 0, 0, services);
+        }
+        if (curRegion >= 0 &&
+            static_cast<std::size_t>(curRegion) < c.native.regions.size()) {
+          const auto &node = c.native.regions[static_cast<std::size_t>(curRegion)];
+          links.reserve(node.connections.size());
+          for (const auto &conn : node.connections) {
+            game::simulation::Pe32EvtHermesRegionLink link;
+            link.cost = conn.cost;
+            link.targetRegionId = conn.destination;
+            link.clearance = conn.clearance;
+            if (conn.destination >= 0 &&
+                static_cast<std::size_t>(conn.destination) < c.native.regions.size()) {
+              const auto &dst = c.native.regions[static_cast<std::size_t>(conn.destination)];
+              link.targetX = dst.position.x;
+              link.targetY = dst.position.y;
+              link.targetZ = dst.position.z;
+              link.targetParameter = dst.parameter;
+            }
+            links.push_back(link);
+          }
+        }
+      }
+      const auto out = game::simulation::pe32EvtResolveHermesAtCharacterTarget(
+          speakerActor->ai.position.x, speakerActor->ai.position.y,
+          speakerActor->ai.position.z, caps, links);
+      return cs::model::Cell{out.targetX, out.targetY, out.targetZ};
+    }
+  }
   // 0x0056748b..0x00567620: SpeechLocation -> SpeechArtefact active world object -> player fallback.
   if (!dlg.locationName.empty() && dlg.resolvedLocation)
     return config_.coordTransform.toArena(*dlg.resolvedLocation, c.world.dimensions.z);
@@ -902,13 +962,17 @@ void CampaignMissionSession::applyDialogue(const game::ScenarioAction &action,
 
   game::ScenarioDialogueAction recordedDlg = dlg;
 
-  // Exact Chaos.exe 0x0056748b..0x00567a80: when Hermes speaks (and is not
+  // Exact Chaos.exe 0x00566fd1 / 0x00567166 / 0x0056721f..0x00567a80:
+  // When SpeakingCharacter == "Hermes" OR HermesAtCharacter == true (and not
   // Disembodied), spawn the flying Hermes owl world-actor (species 27, owner 0,
-  // status8cd = 200 lifetime) above the dialogue target before illumination.
+  // status8cd = 200 lifetime) at the dialogue target before illumination.
   const std::string &dialogueSpeaker =
       !recordedDlg.speakingCharacter.empty() ? recordedDlg.speakingCharacter
                                              : recordedDlg.speakerName;
-  if (eqIgnoreCase(dialogueSpeaker, "Hermes") && !recordedDlg.disembodied) {
+  const bool isHermesSpawnDialogue =
+      (eqIgnoreCase(dialogueSpeaker, "Hermes") || recordedDlg.hermesAtCharacter) &&
+      !recordedDlg.disembodied;
+  if (isHermesSpawnDialogue) {
     spawnHermesForDialogue(recordedDlg);
   }
 
@@ -916,13 +980,19 @@ void CampaignMissionSession::applyDialogue(const game::ScenarioAction &action,
   //   - Roster path (speaker in script roster): when no explicit SpeechLocation
   //     is set, resolve live coordinates if alive, else cached death/exit
   //     coordinates (lastScriptPosition, 0x0056717a / 0x0056717f).
+  //     For HermesAtCharacter (0x00567464 / 0x00567a82), focus and illuminate the
+  //     spawned Hermes actor rather than the reference character.
   //   - Non-roster path (not in roster and not Hermes): default empty portrait
   //     to "Redcap portrait" (0x00567ac6) and focus SpeechArtefact world position
   //     if SpeechLocation is unset.
   const MissionActorBinding *rosterSpeaker =
-      !recordedDlg.speakingCharacter.empty()
-          ? findActor(recordedDlg.speakingCharacter)
-          : nullptr;
+      isHermesSpawnDialogue
+          ? findActor("Hermes")
+          : (!recordedDlg.speakingCharacter.empty()
+                 ? findActor(recordedDlg.speakingCharacter)
+                 : nullptr);
+  if (!rosterSpeaker && !recordedDlg.speakingCharacter.empty())
+    rosterSpeaker = findActor(recordedDlg.speakingCharacter);
   const auto &postHermesCont = session_.continuation();
   if (rosterSpeaker != nullptr) {
     if (!recordedDlg.resolvedLocation) {

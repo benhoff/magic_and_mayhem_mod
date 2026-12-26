@@ -168,7 +168,7 @@ struct OracleScriptCmd {
   uint32_t executed;
 };
 
-#define ORACLE_MAX_CMDS 256u
+#define ORACLE_MAX_CMDS 4096u
 
 struct OracleRecord {
   uint32_t kind;
@@ -254,6 +254,12 @@ static uint32_t g_auto_dismiss_dialogue = 0;
 static struct OracleScriptCmd g_cmds[ORACLE_MAX_CMDS];
 static uint32_t g_cmd_count = 0;
 static char g_capture_dir[512];
+static uint32_t g_capture_every_tick = 0u;
+static uint32_t g_capture_start_tick = 1u;
+static uint32_t g_capture_seq = 0u;
+static uint32_t g_last_capture_tick = 0xffffffffu;
+static int32_t g_pending_saved_slot = -1;
+static uint32_t g_pending_saved_tick = 0u;
 
 static void acquire_lock(void) {
   while (__sync_lock_test_and_set(&g_lock, 1) != 0) {
@@ -377,7 +383,7 @@ static int token_eq(const char *s, uint32_t len, const char *lit) {
   return i == len && lit[i] == 0;
 }
 
-static char g_cmd_script_buf[16384];
+static char g_cmd_script_buf[262144];
 
 static void load_command_script(const char *path) {
   HANDLE f = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, 0,
@@ -1462,6 +1468,10 @@ static void dispatch_scheduled_commands(uint32_t tick) {
         WriteNamedSaveFn write_save = (WriteNamedSaveFn)0x004ea5a0u;
         int rc = write_save(stem, 1);
         accepted = (rc == 1) ? 1u : 0u;
+        if (accepted) {
+          g_pending_saved_slot = (int32_t)cmd->a0;
+          g_pending_saved_tick = tick;
+        }
       }
     } else if (cmd->kind == ORACLE_CMD_IFACE || cmd->kind == ORACLE_CMD_IFACE_EVT) {
       /* Exact ScriptManager::OnInterfaceCommand(cmd, arg1, arg2) at 0x0056c060 */
@@ -2343,79 +2353,102 @@ static uint32_t append_kv_i32(char *dst, uint32_t pos, uint32_t cap, const char 
   return pos;
 }
 
+static void emit_capture_handshake(uint32_t tick, uint32_t tag, uint32_t fast_mode) {
+  /* Flush trace log so host sees all records up to rendered tick. */
+  if (g_log_handle != INVALID_HANDLE_VALUE &&
+      (!fast_mode || (tag & 63u) == 0u || g_pending_saved_slot >= 0)) {
+    acquire_lock();
+    flush_write_buf_locked();
+    FlushFileBuffers(g_log_handle);
+    release_lock();
+  }
+
+  char ready_path[640];
+  uint32_t rp = append_cstr(ready_path, 0u, (uint32_t)sizeof(ready_path), g_capture_dir);
+  rp = append_cstr(ready_path, rp, (uint32_t)sizeof(ready_path), "\\ready_");
+  rp = append_i32_str(ready_path, rp, (uint32_t)sizeof(ready_path), (int32_t)tag);
+  rp = append_cstr(ready_path, rp, (uint32_t)sizeof(ready_path), ".txt");
+
+  char ack_path[640];
+  uint32_t ap = append_cstr(ack_path, 0u, (uint32_t)sizeof(ack_path), g_capture_dir);
+  ap = append_cstr(ack_path, ap, (uint32_t)sizeof(ack_path), "\\ack_");
+  ap = append_i32_str(ack_path, ap, (uint32_t)sizeof(ack_path), (int32_t)tag);
+  ap = append_cstr(ack_path, ap, (uint32_t)sizeof(ack_path), ".txt");
+
+  char body[1024];
+  uint32_t bp = 0u;
+  bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "tag", (int32_t)tag);
+  bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "renderedTick", (int32_t)tick);
+  bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "viewLeft", (int32_t)read_u32_safe(0x00689941u));
+  bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "viewTop", (int32_t)read_u32_safe(0x00689945u));
+  bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "viewRight", (int32_t)read_u32_safe(0x00689949u));
+  bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "viewBottom", (int32_t)read_u32_safe(0x0068994du));
+  bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "view", (int32_t)(read_u32_safe(0x00689961u) & 3u));
+  bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "column", (int32_t)read_u32_safe(0x00689969u));
+  bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "row", (int32_t)read_u32_safe(0x0068996du));
+  bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "tileZ", (int32_t)read_u32_safe(0x00689971u));
+  bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "offX", (int32_t)read_u32_safe(0x00689975u));
+  bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "offY", (int32_t)read_u32_safe(0x00689979u));
+  bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "offZ", (int32_t)read_u32_safe(0x0068997du));
+  bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "viewW", (int32_t)read_u32_safe(0x00689981u));
+  bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "viewH", (int32_t)read_u32_safe(0x00689985u));
+  bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "cutLevel", (int32_t)read_u32_safe(0x00689991u));
+  bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "detailLevel", (int32_t)read_u32_safe(0x00689995u));
+  bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "cutMode", (int32_t)read_u32_safe(0x0068999du));
+  bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "layerRamp", (int32_t)read_u32_safe(0x006899a1u));
+  bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "screenMode", (int32_t)read_u8_safe(0x006de6d5u));
+  bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "speechActive", (int32_t)read_u8_safe(0x006c4838u + 0x21u));
+  if (g_pending_saved_slot >= 0) {
+    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "savedSlot", g_pending_saved_slot);
+    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "savedTick", (int32_t)g_pending_saved_tick);
+    g_pending_saved_slot = -1;
+  }
+  bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "end", 1);
+
+  HANDLE rf = CreateFileA(ready_path, GENERIC_WRITE, FILE_SHARE_READ, 0,
+                          CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+  if (rf != INVALID_HANDLE_VALUE) {
+    DWORD wr = 0;
+    WriteFile(rf, body, bp, &wr, 0);
+    if (!fast_mode)
+      FlushFileBuffers(rf);
+    CloseHandle(rf);
+  }
+
+  /* Wait up to 15s for host harness to grab Xvfb screenshot and write ack_<tag>.txt. */
+  DWORD t0 = GetTickCount();
+  DWORD poll_ms = fast_mode ? 1u : 15u;
+  while ((GetTickCount() - t0) < 15000u) {
+    HANDLE af = CreateFileA(ack_path, GENERIC_READ, FILE_SHARE_READ, 0,
+                            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+    if (af != INVALID_HANDLE_VALUE) {
+      CloseHandle(af);
+      break;
+    }
+    Sleep(poll_ms);
+  }
+}
+
 static void handle_scheduled_captures(uint32_t tick) {
-  if (g_capture_dir[0] == 0 || g_cmd_count == 0u)
+  if (g_capture_dir[0] == 0)
+    return;
+  if (g_capture_every_tick > 0u) {
+    if (tick >= g_capture_start_tick && tick != g_last_capture_tick &&
+        ((tick - g_capture_start_tick) % g_capture_every_tick) == 0u) {
+      g_last_capture_tick = tick;
+      ++g_capture_seq;
+      emit_capture_handshake(tick, g_capture_seq, 1u);
+    }
+    return;
+  }
+  if (g_cmd_count == 0u)
     return;
   for (uint32_t i = 0u; i < g_cmd_count; ++i) {
     struct OracleScriptCmd *cmd = &g_cmds[i];
     if (cmd->executed || cmd->kind != ORACLE_CMD_CAPTURE || cmd->tick != tick)
       continue;
     cmd->executed = 1u;
-
-    /* Flush trace log so host sees all records up to rendered tick. */
-    if (g_log_handle != INVALID_HANDLE_VALUE) {
-      acquire_lock();
-      flush_write_buf_locked();
-      FlushFileBuffers(g_log_handle);
-      release_lock();
-    }
-
-    char ready_path[640];
-    uint32_t rp = append_cstr(ready_path, 0u, (uint32_t)sizeof(ready_path), g_capture_dir);
-    rp = append_cstr(ready_path, rp, (uint32_t)sizeof(ready_path), "\\ready_");
-    rp = append_i32_str(ready_path, rp, (uint32_t)sizeof(ready_path), (int32_t)cmd->a0);
-    rp = append_cstr(ready_path, rp, (uint32_t)sizeof(ready_path), ".txt");
-
-    char ack_path[640];
-    uint32_t ap = append_cstr(ack_path, 0u, (uint32_t)sizeof(ack_path), g_capture_dir);
-    ap = append_cstr(ack_path, ap, (uint32_t)sizeof(ack_path), "\\ack_");
-    ap = append_i32_str(ack_path, ap, (uint32_t)sizeof(ack_path), (int32_t)cmd->a0);
-    ap = append_cstr(ack_path, ap, (uint32_t)sizeof(ack_path), ".txt");
-
-    char body[1024];
-    uint32_t bp = 0u;
-    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "tag", (int32_t)cmd->a0);
-    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "renderedTick", (int32_t)tick);
-    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "viewLeft", (int32_t)read_u32_safe(0x00689941u));
-    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "viewTop", (int32_t)read_u32_safe(0x00689945u));
-    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "viewRight", (int32_t)read_u32_safe(0x00689949u));
-    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "viewBottom", (int32_t)read_u32_safe(0x0068994du));
-    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "view", (int32_t)(read_u32_safe(0x00689961u) & 3u));
-    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "column", (int32_t)read_u32_safe(0x00689969u));
-    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "row", (int32_t)read_u32_safe(0x0068996du));
-    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "tileZ", (int32_t)read_u32_safe(0x00689971u));
-    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "offX", (int32_t)read_u32_safe(0x00689975u));
-    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "offY", (int32_t)read_u32_safe(0x00689979u));
-    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "offZ", (int32_t)read_u32_safe(0x0068997du));
-    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "viewW", (int32_t)read_u32_safe(0x00689981u));
-    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "viewH", (int32_t)read_u32_safe(0x00689985u));
-    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "cutLevel", (int32_t)read_u32_safe(0x00689991u));
-    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "detailLevel", (int32_t)read_u32_safe(0x00689995u));
-    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "cutMode", (int32_t)read_u32_safe(0x0068999du));
-    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "layerRamp", (int32_t)read_u32_safe(0x006899a1u));
-    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "screenMode", (int32_t)read_u8_safe(0x006de6d5u));
-    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "speechActive", (int32_t)read_u8_safe(0x006c4838u + 0x21u));
-
-    HANDLE rf = CreateFileA(ready_path, GENERIC_WRITE, FILE_SHARE_READ, 0,
-                            CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
-    if (rf != INVALID_HANDLE_VALUE) {
-      DWORD wr = 0;
-      WriteFile(rf, body, bp, &wr, 0);
-      FlushFileBuffers(rf);
-      CloseHandle(rf);
-    }
-
-    /* Wait up to 15s for host harness to grab Xvfb screenshot and write ack_<tag>.txt. */
-    DWORD t0 = GetTickCount();
-    while ((GetTickCount() - t0) < 15000u) {
-      HANDLE af = CreateFileA(ack_path, GENERIC_READ, FILE_SHARE_READ, 0,
-                              OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
-      if (af != INVALID_HANDLE_VALUE) {
-        CloseHandle(af);
-        break;
-      }
-      Sleep(15u);
-    }
+    emit_capture_handshake(tick, cmd->a0, 0u);
   }
 }
 
@@ -2803,6 +2836,16 @@ static void read_v4_env_controls(void) {
                                          (DWORD)sizeof(g_capture_dir));
   if (cdir_n == 0u || cdir_n >= (DWORD)sizeof(g_capture_dir)) {
     g_capture_dir[0] = 0;
+  }
+  if (GetEnvironmentVariableA("MNM_ORACLE_CAPTURE_EVERY_TICK", buf, (DWORD)sizeof(buf)) > 0u) {
+    uint32_t v = parse_u32_str(buf, &ok);
+    if (ok && v >= 1u)
+      g_capture_every_tick = v;
+  }
+  if (GetEnvironmentVariableA("MNM_ORACLE_CAPTURE_START_TICK", buf, (DWORD)sizeof(buf)) > 0u) {
+    uint32_t v = parse_u32_str(buf, &ok);
+    if (ok)
+      g_capture_start_tick = v;
   }
 }
 

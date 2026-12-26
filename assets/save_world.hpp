@@ -169,6 +169,7 @@ struct SavedWorldCreature {
     bool hasHome=false;
     std::int32_t suspensionDdf=0; // esi+0xddf (tail129Off+12): negative fire/suspension counter
     std::uint32_t blockDE3=0u; // esi+0xde3 (tail129Off+16)
+    std::int32_t regionDe7=-1; // esi+0xde7 (tail129Off+20): navigation region index (-1 = none)
     std::uint32_t block963=0u; // esi+0x963 (tail129Off+124)
     std::uint8_t block962=0u; // esi+0x962 (tail129Off+128)
     SavedWorldAnimRef primaryAnim{};
@@ -227,6 +228,19 @@ struct SavedWorldEvent {
     std::int32_t prePause=0;        // +0x010 live prePauseRemaining (+0x014 is config prePause)
     std::int32_t postPause=0;       // +0x018 live postPauseRemaining (+0x01c is config postPause)
 };
+// Semantic PE32 navigation region node extracted from RegionManager::Save (0x006eaf08, stride 0x294 = 660 B).
+struct SavedWorldNavigationConnection {
+    std::int32_t cost=0;                    // +0x00 (nonzero = active)
+    std::int32_t destination=-1;            // +0x04 target region index
+    std::array<std::int8_t,20> clearance{}; // +0x08..+0x1b ground/flying/moveCategory clearance table
+};
+struct SavedWorldNavigationRegion {
+    std::int32_t state=0;                   // +0x000
+    std::int32_t x=0,y=0,z=0;               // +0x004..+0x00c
+    std::array<SavedWorldNavigationConnection,18> connections{}; // +0x010 (18 * 28 B = 504 B)
+    std::uint32_t parameter=0;              // +0x20c
+    std::uint32_t traffic=0;                // +0x210
+};
 struct SavedWorld {
     Bytes raw;
     std::string mapPath;
@@ -239,6 +253,8 @@ struct SavedWorld {
     std::uint32_t schedulerPhase90=0;
     std::uint32_t mapWidth=0,mapHeight=0,mapDepth=0;
     std::vector<SavedWorldMapCell> mapCells;
+    std::vector<std::int8_t> mapShroudGrid; // Map+0x7dc persistent 3D explored FOW shroud (size ((depth+1)/2)*w*h)
+    std::vector<SavedWorldNavigationRegion> navigationRegions; // RegionManager::Save (0x006eaf08, 660 B each)
     std::vector<WorldBlock> blocks;
     std::vector<SavedWorldStateSlot> stateSlots;
     std::vector<SavedWorldCreature> creatures;

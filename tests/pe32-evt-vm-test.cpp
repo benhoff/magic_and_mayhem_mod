@@ -218,6 +218,19 @@ void testHermesDeparture() {
                 viaFly.destinationX == 33 && viaFly.destinationY == 44 && viaFly.destinationZ == 5,
             "Hermes departs to first traversable active neighbor region at z = mapZ - 1");
 
+    // 0x005672da..0x005673f4: HermesAtCharacter selects first traversable neighbor region
+    // (including targetParameter == 0!) and adopts all three coordinates (targetX, targetY, targetZ).
+    links[1].targetZ = 7;
+    const auto atChar = pe32EvtResolveHermesAtCharacterTarget(12, 9, 6, hermesCaps, links);
+    require(atChar.usedNeighborRegion && atChar.chosenRegionId == 2 &&
+                atChar.targetX == 20 && atChar.targetY == 25 && atChar.targetZ == 7,
+            "HermesAtCharacter adopts first traversable neighbor (x,y,z) even when targetParameter == 0");
+    const auto atCharFallback = pe32EvtResolveHermesAtCharacterTarget(12, 9, 6, hermesCaps, {});
+    require(!atCharFallback.usedNeighborRegion &&
+                atCharFallback.targetX == 12 && atCharFallback.targetY == 9 &&
+                atCharFallback.targetZ == 6,
+            "HermesAtCharacter falls back to speaker cell when no neighbor link passes");
+
     // moveCategory == 1 checks both upper (clearance[12+w] >= h) and lower (clearance[14+w] <= h) bounds
     Pe32EvtHermesCaps cat1Caps{1, 2, false, 1};
     std::vector<Pe32EvtHermesRegionLink> cat1Links(2);

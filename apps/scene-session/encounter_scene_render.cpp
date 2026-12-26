@@ -88,8 +88,36 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
         pe32LightFow_->height() != d.y || pe32LightFow_->depth() != d.z) {
       pe32LightFow_.emplace(d.x, d.y, d.z, pe32LightConfig_);
       pe32LightSeeded_ = false;
+      pe32SavedShroudApplied_ = false;
     }
     const bool needInitial = !pe32LightSeeded_;
+    if (!pe32SavedShroudApplied_ && mission_ && !mission_->savedFowShroudGrid().empty()) {
+      const auto &shroud = mission_->savedFowShroudGrid();
+      const std::size_t halfDepth = static_cast<std::size_t>(pe32LightFow_->halfDepth());
+      if (shroud.size() == area * halfDepth) {
+        pe32LightFow_->loadShroudGrid(shroud);
+        pe32SavedShroudApplied_ = true;
+        // Also seed 2D minimap exploredVisibility_ from any explored half-Z layer.
+        bool minimapSeeded = false;
+        for (std::size_t flat = 0u; flat < area; ++flat) {
+          for (std::size_t zh = 0u; zh < halfDepth; ++zh) {
+            if (shroud[zh * area + flat] > render::kPe32LightDarkest) {
+              if (exploredVisibility_[flat] == 0u) {
+                exploredVisibility_[flat] = 1u;
+                minimapSeeded = true;
+              }
+              if (currentVisibility_.size() == area && currentVisibility_[flat] == 0u) {
+                currentVisibility_[flat] = 1u;
+                minimapSeeded = true;
+              }
+              break;
+            }
+          }
+        }
+        if (minimapSeeded)
+          ++visibilityRevision_;
+      }
+    }
     bool forceTeleportRefresh = false;
     std::optional<game::Point> curPlayerCell;
     if (!c.world.creatures.empty() && c.world.creatures[0].ai.active &&

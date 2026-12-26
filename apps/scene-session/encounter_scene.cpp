@@ -855,7 +855,10 @@ EncounterScene::acknowledgeMissionDialogueAndChain(std::uint32_t eventId,
 game::CommitResult EncounterScene::saveMissionCheckpoint(const std::filesystem::path &path) const {
   if (!mission_)
     throw std::invalid_argument("EncounterScene is not running a scripted campaign mission");
-  return encounter::writeMissionCheckpointFile(path, mission_->exportCheckpointBytes());
+  auto cp = mission_->exportCheckpoint();
+  if (pe32LightFow_ && pe32LightSeeded_)
+    cp.mapShroudGrid = pe32LightFow_->shroudGrid();
+  return encounter::writeMissionCheckpointFile(path, encounter::encodeMissionCheckpoint(cp));
 }
 
 namespace {
@@ -1494,8 +1497,12 @@ void EncounterScene::setCamera(const reconstruction::TerrainCamera &camera) {
 }
 
 game::Bytes EncounterScene::encodeReplaySnapshot() const {
-  if (mission_)
-    return mission_->exportCheckpointBytes();
+  if (mission_) {
+    auto cp = mission_->exportCheckpoint();
+    if (pe32LightFow_ && pe32LightSeeded_)
+      cp.mapShroudGrid = pe32LightFow_->shroudGrid();
+    return encounter::encodeMissionCheckpoint(cp);
+  }
   return game::encodeSnapshot(world().state());
 }
 
@@ -1543,7 +1550,10 @@ bool EncounterScene::restoreReplaySnapshotInPlace(const game::Bytes &snapshotByt
   invalidatePostDrawCaches();
   lastSyncedPublishTick_ = UINT32_MAX;
   lastBoundVisibilityRevision_ = UINT64_MAX;
+  exploredVisibility_.clear();
+  currentVisibility_.clear();
   pe32LightSeeded_ = false;
+  pe32SavedShroudApplied_ = false;
   lastPlayerLightCell_.reset();
   const auto &c = committed();
   tick_ = c.native.tick;

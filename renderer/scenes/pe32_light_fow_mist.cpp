@@ -272,6 +272,27 @@ void Pe32LightFowGrid::resetAll(std::int8_t fillValue) {
     forceRefresh_ = true;
 }
 
+void Pe32LightFowGrid::loadShroudGrid(const std::vector<std::int8_t>& shroud) {
+    if (shroud.size() != shroudGrid_.size()) {
+        return;
+    }
+    shroudGrid_ = shroud;
+    fowScratch_ = shroud;
+    fowSnapshot_ = shroud;
+    displayGrid_ = shroud;
+    lightScratch_ = shroud;
+    fowSubTick_ = 0;
+    fowRemaining_ = 0;
+    fowCursor_ = 0;
+    lightSubTick_ = 0;
+    lightRemaining_ = 0;
+    lightCursor_ = 0;
+    lightPassActive_ = false;
+    anyDynamicLight_ = false;
+    fowDirectToDisplay_ = true;
+    forceRefresh_ = true;
+}
+
 int Pe32LightFowGrid::wrapCoord(int coord, int limit) const {
     int rem = coord % limit;
     if (rem < 0) {

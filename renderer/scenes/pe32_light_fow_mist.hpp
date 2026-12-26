@@ -145,6 +145,7 @@ public:
 
     void reconfigure(const Pe32LightConfig& config);
     void resetAll(std::int8_t fillValue = kPe32LightDarkest);
+    void loadShroudGrid(const std::vector<std::int8_t>& shroud);
     void requestForceRefresh() { forceRefresh_ = true; } // 0x004f2dd0
 
     int width() const { return width_; }
@@ -171,6 +172,7 @@ public:
     std::int8_t shroudAt(int x, int y, int z) const;
     std::int8_t fowSnapshotAt(int x, int y, int z) const;
     const std::vector<std::int8_t>& displayGrid() const { return displayGrid_; }
+    const std::vector<std::int8_t>& shroudGrid() const { return shroudGrid_; }
 
     // Exports one Z layer as continuous [0, 255] brightness values for native HUD/FOW draws.
     std::vector<std::uint8_t> exportLayerVisibilityU8(int z) const;

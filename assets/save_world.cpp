@@ -65,7 +65,18 @@ public:
                 }
             }
             skip(4);stateList("map-list-40-a",40);stateList("map-list-40-b",40);
-            fixed("map-arrays",(75+120+120+28+123)*4);array("map-byte-state",1);
+            fixed("map-arrays",(75+120+120+28+123)*4);
+            block("map-byte-state",[&]{
+                const auto n=count();
+                const auto off=c.p;
+                skip(n);
+                if(n>0u) {
+                    charge(n);
+                    result.mapShroudGrid.resize(n);
+                    for(std::uint32_t i=0;i<n;++i)
+                        result.mapShroudGrid[i]=static_cast<std::int8_t>(c.b[off+i]);
+                }
+            });
             const auto n=count();for(std::uint32_t i=0;i<n;++i) block("map-animation",[&]{skip(4);animation();});
             skip(20);stateList("map-list-72",72);
         });
@@ -180,7 +191,34 @@ void Reader::parse() {
         block("missiles",[&]{const auto n=count();skip(4);for(std::uint32_t i=0;i<n;++i) missile();skip(12);for(unsigned i=0;i<4;++i) array("missile-list",4);});
         block("effects",[&]{const auto n=count();for(std::uint32_t i=0;i<n;++i) effect();skip(8);});
         fixed("104-path-slots",104*256);
-        block("optional-records-660",[&]{if(word()) {const auto n=count();skip(std::uint64_t(n)*660);skip(0x6878);}});
+        block("optional-records-660",[&]{if(word()) {
+            const auto n=count();
+            const auto baseOff=c.p;
+            skip(std::uint64_t(n)*660);
+            skip(0x6878);
+            if(n>0u && n<=4096u) {
+                charge(std::uint64_t(n)*sizeof(SavedWorldNavigationRegion));
+                result.navigationRegions.resize(n);
+                for(std::uint32_t i=0u;i<n;++i) {
+                    const std::size_t roff=baseOff+std::size_t(i)*660u;
+                    auto& reg=result.navigationRegions[i];
+                    reg.state=persistence_detail::signedWord(c.b,roff+0x000u);
+                    reg.x=persistence_detail::signedWord(c.b,roff+0x004u);
+                    reg.y=persistence_detail::signedWord(c.b,roff+0x008u);
+                    reg.z=persistence_detail::signedWord(c.b,roff+0x00cu);
+                    for(std::size_t j=0u;j<18u;++j) {
+                        const std::size_t coff=roff+0x010u+j*0x1cu;
+                        auto& conn=reg.connections[j];
+                        conn.cost=persistence_detail::signedWord(c.b,coff+0x00u);
+                        conn.destination=persistence_detail::signedWord(c.b,coff+0x04u);
+                        for(std::size_t k=0u;k<20u;++k)
+                            conn.clearance[k]=static_cast<std::int8_t>(c.b[coff+0x08u+k]);
+                    }
+                    reg.parameter=persistence_detail::word(c.b,roff+0x20cu);
+                    reg.traffic=persistence_detail::word(c.b,roff+0x210u);
+                }
+            }
+        }});
         block("optional-records-6",[&]{if(word()) {const auto n=count();skip(std::uint64_t(n)*6);skip(16);}});
         block("100-conditional-slots",[&]{for(unsigned i=0;i<100;++i) block("conditional-slot",[&]{if(word()) skip(12);});});
         block("records-1148",[&]{
@@ -408,6 +446,7 @@ void Reader::creature() {
         rec.hasHome=true;
         rec.suspensionDdf=persistence_detail::signedWord(c.b,tail129Off+12u);
         rec.blockDE3=persistence_detail::word(c.b,tail129Off+16u);
+        rec.regionDe7=persistence_detail::signedWord(c.b,tail129Off+20u);
         rec.block963=persistence_detail::word(c.b,tail129Off+124u);
         rec.block962=c.b[tail129Off+128u];
         rec.primaryAnim=primaryAnim;
@@ -753,6 +792,7 @@ bool encodeSavedWorldCreature(
     std::vector<std::uint8_t> tail129(129u, 0u);
     putI32(tail129, 12u, creature.suspensionDdf);
     putI32(tail129, 16u, static_cast<std::int32_t>(creature.blockDE3));
+    putI32(tail129, 20u, creature.regionDe7);
     putI32(tail129, 124u, static_cast<std::int32_t>(creature.block963));
     tail129[128u] = creature.block962;
     if (!writeChecked(tail129.data(), tail129.size()))

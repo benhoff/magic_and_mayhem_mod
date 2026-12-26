@@ -189,6 +189,7 @@ struct Pe32EvtHermesRegionLink {
     std::array<std::int8_t, 20> clearance{};        // conn+0x08..+0x1b
     std::int32_t targetX = 0;                       // targetNode+0x04
     std::int32_t targetY = 0;                       // targetNode+0x08
+    std::int32_t targetZ = 0;                       // targetNode+0x0c
     std::uint32_t targetParameter = 0;              // targetNode+0x20c (nonzero = active)
 };
 
@@ -207,6 +208,27 @@ struct Pe32EvtHermesDepartureOutcome {
     std::int32_t destinationY = 0;
     std::int32_t destinationZ = 0;
 };
+
+// 0x005672da..0x005673f4 (script.cpp): HermesAtCharacter (+0x36c) spawn target selection.
+// Starts at the speaking character's (speakerX, speakerY, speakerZ) and scans up to 18 (0x12)
+// outgoing links of the speaker's current regional nav node using the speaker's movement
+// capability clearances (ground +0x08, flying +0x0b, moveCategory 1/2/3 at +0x14/+0x0e/+0x11).
+// Unlike departure (0x00568555), does NOT require targetNode+0x20c (parameter) != 0, and
+// adopts all three coordinates (targetX, targetY, targetZ) of the first admitted neighbor.
+struct Pe32EvtHermesAtCharacterOutcome {
+    bool usedNeighborRegion = false;
+    std::int32_t chosenRegionId = -1;
+    std::int32_t targetX = 0;
+    std::int32_t targetY = 0;
+    std::int32_t targetZ = 0;
+};
+
+Pe32EvtHermesAtCharacterOutcome pe32EvtResolveHermesAtCharacterTarget(
+    std::int32_t speakerX,
+    std::int32_t speakerY,
+    std::int32_t speakerZ,
+    const Pe32EvtHermesCaps& speakerCaps,
+    const std::vector<Pe32EvtHermesRegionLink>& regionLinks) noexcept;
 
 Pe32EvtHermesDepartureOutcome pe32EvtEvaluateHermesDeparture(
     std::string_view speakerCharacterName,

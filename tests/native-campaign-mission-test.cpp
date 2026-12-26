@@ -4602,6 +4602,77 @@ void testPe32CfgGuardRegressionsA(const std::filesystem::path &installRoot) {
                 "Hermes Disembodied / HermesWait / timed despawn / respawn lifecycle incomplete");
       }
 
+      // (c) HermesAtCharacter=True with SpeakingCharacter=Cornelius (Chaos.exe 0x00566fd1 /
+      //     0x0056729c..0x005673f4, e.g. Camelot MedievalScript9 EVENT_9..21): must spawn Hermes
+      //     (species 27, owner 0) perched on HermesWait=True and departing on HermesWait=False,
+      //     and MNMMIS01 v8 checkpoints must round-trip savedFowShroudGrid().
+      {
+        const std::string hermesAtCharScript =
+            "[EVENT_1]\r\n"
+            "Valid = True\r\n"
+            "EventType = DIALOGUE\r\n"
+            "TimeElapsed = 2\r\n"
+            "SpeakingCharacter = Cornelius\r\n"
+            "HermesAtCharacter = True\r\n"
+            "HermesWait = True\r\n"
+            "Illuminate = True\r\n"
+            "SpeakerName = Hermes\r\n"
+            "Speech = Mordred has tricked you, Cornelius.\r\n"
+            "[EVENT_2]\r\n"
+            "Valid = True\r\n"
+            "EventType = DIALOGUE\r\n"
+            "TimeElapsed = 8\r\n"
+            "SpeakingCharacter = Cornelius\r\n"
+            "HermesAtCharacter = True\r\n"
+            "HermesWait = False\r\n"
+            "SpeakerName = Hermes\r\n"
+            "Speech = Departing now.\r\n";
+        mnm::encounter::InstalledMissionLoadOptions hcOpts = gapOpts;
+        hcOpts.scriptOverrideText = hermesAtCharScript;
+        auto loadedHc = mnm::encounter::loadInstalledCampaignMission(installRoot, hcOpts);
+        auto hcMission = mnm::encounter::CampaignMissionSession::create(
+            loadedHc.profile, hcOpts.seed,
+            mnm::game::ScenarioRunner(loadedHc.script, loadedHc.areas, loadedHc.diplomacy,
+                                      loadedHc.runnerConfig),
+            loadedHc.missionConfig);
+        bool sawPerched = false;
+        bool sawDeparting = false;
+        for (unsigned t = 1; t <= 12; ++t) {
+          hcMission.step();
+          if (const auto pd = hcMission.pendingDialogue()) {
+            const auto *hb = hcMission.findActor("Hermes");
+            require(hb != nullptr && hb->speciesId == 27 && hb->owner == 0,
+                    "HermesAtCharacter=True must spawn Hermes even when SpeakingCharacter=Cornelius");
+            const auto &ha = hcMission.continuation().world.creatures.at(hb->slot);
+            if (pd->eventId == 1u) {
+              require(ha.ai.active && ha.ai.behavior == 1u,
+                      "HermesAtCharacter + HermesWait=True must keep Hermes perched (beh=1)");
+              sawPerched = true;
+            } else if (pd->eventId == 2u) {
+              require(ha.ai.active && ha.ai.behavior == 2u,
+                      "HermesAtCharacter + HermesWait=False must issue Hermes departure Move (beh=2)");
+              sawDeparting = true;
+            }
+            require(hcMission.acknowledgeDialogue(pd->eventId),
+                    "acknowledge HermesAtCharacter dialogue");
+          }
+        }
+        require(sawPerched && sawDeparting,
+                "HermesAtCharacter perched + departing lifecycle incomplete");
+
+        // Verify MNMMIS01 v8 checkpoint preserves savedFowShroudGrid().
+        const std::vector<std::int8_t> shroudPattern = {-128, -60, -30, 0, -60, -128};
+        hcMission.setSavedFowShroudGrid(shroudPattern);
+        const auto cpBytes = hcMission.exportCheckpointBytes();
+        auto resumedHc = mnm::encounter::CampaignMissionSession::fromCheckpointBytes(
+            loadedHc.profile,
+            mnm::game::ScenarioRunner(loadedHc.script, loadedHc.areas, loadedHc.diplomacy,
+                                      loadedHc.runnerConfig),
+            cpBytes);
+        require(resumedHc.savedFowShroudGrid() == shroudPattern,
+                "MNMMIS01 v8 checkpoint must round-trip savedFowShroudGrid()");
+      }
+
       // Death inventory drop (0x005137d0) + PortalPosition=CHARACTER nudging:
       // Killing a wizard carrying Artefact1=99 (Tincal) whose death immediately spawns a
       // portal on their tile must drop Tincal onto an adjacent free cell (not buried under

@@ -502,6 +502,7 @@ class EncounterScene {
   std::uint64_t lightVisibilityRevision_ = 0u;
   std::uint32_t lastPe32LightTick_ = 0u;
   bool pe32LightSeeded_ = false;
+  bool pe32SavedShroudApplied_ = false;
   std::optional<game::Point> lastPlayerLightCell_;
   struct TrackedActorVisual {
     bool active = false;

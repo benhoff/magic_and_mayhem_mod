@@ -195,11 +195,18 @@ int main(int argc, char** argv) try {
         for (const auto& cr : w.creatures) totalInvItems += cr.inventory.size();
         check(foundHuman && w.creatures[0].speciesId == 0 &&
               w.creatures[0].health > 0 && w.creatures[0].maxHealth >= w.creatures[0].health);
+        if (w.mapWidth > 0u && w.mapHeight > 0u && w.mapDepth > 0u) {
+            const std::size_t expectedShroud =
+                std::size_t(w.mapWidth) * std::size_t(w.mapHeight) * std::size_t((w.mapDepth + 1u) / 2u);
+            check(w.mapShroudGrid.size() == expectedShroud);
+        }
         std::cout << "Verified real SavedWorld: " << argv[i] << " map=" << w.mapPath
                   << " slots=" << w.stateSlots.size() << " creatures=" << w.creatures.size()
                   << " invItems=" << totalInvItems
                   << " objs=" << w.worldObjects.size() << " effects=" << w.effects.size()
                   << " events=" << w.events.size() << " cells=" << w.mapCells.size()
+                  << " shroud=" << w.mapShroudGrid.size()
+                  << " navRegions=" << w.navigationRegions.size()
                   << " playerHP=" << w.creatures[0].health << "/" << w.creatures[0].maxHealth
                   << " manaFp8=" << w.creatures[0].manaFp8 << "\n";
     }
@@ -359,6 +366,7 @@ int main(int argc, char** argv) try {
         orig.homeX = 10; orig.homeY = 30; orig.homeZ = 4;
         orig.suspensionDdf = -5;
         orig.blockDE3 = 1u;
+        orig.regionDe7 = 47;
         orig.block963 = 2u;
         orig.block962 = 1u;
         orig.inventory = {
@@ -451,7 +459,8 @@ int main(int argc, char** argv) try {
               dec.initialSampleCursorB93 == orig.initialSampleCursorB93 &&
               dec.hasHome && dec.homeX == orig.homeX && dec.homeY == orig.homeY &&
               dec.homeZ == orig.homeZ && dec.suspensionDdf == orig.suspensionDdf &&
-              dec.blockDE3 == orig.blockDE3 && dec.block963 == orig.block963 &&
+              dec.blockDE3 == orig.blockDE3 && dec.regionDe7 == orig.regionDe7 &&
+              dec.block963 == orig.block963 &&
               dec.block962 == orig.block962 &&
               dec.inventory == orig.inventory &&
               dec.modeKind == orig.modeKind && dec.modeEffectRef == orig.modeEffectRef &&

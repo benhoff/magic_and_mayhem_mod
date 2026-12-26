@@ -75,6 +75,7 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
   ++lightVisibilityRevision_;
   lastPe32LightTick_ = state.native.tick;
   pe32LightSeeded_ = false;
+  pe32SavedShroudApplied_ = false;
   lastPlayerLightCell_.reset();
   wizardDeathEffects_.clear();
   wizardDeathFireworks_.clear();

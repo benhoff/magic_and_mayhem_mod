@@ -217,6 +217,65 @@ Pe32EvtCompletionTransition pe32EvtCompleteEventTransition(std::int32_t remainin
     return Pe32EvtCompletionTransition{Pe32EvtState::Completed, 0, false};
 }
 
+namespace {
+
+bool pe32HermesLinkAdmitted(const Pe32EvtHermesRegionLink& link,
+                            const Pe32EvtHermesCaps& caps) noexcept {
+    if (link.cost == 0)
+        return false;
+    const std::int32_t w = caps.width;
+    if (w < 0 || w > 2)
+        return false;
+    auto capPass = [&](std::size_t base) noexcept -> bool {
+        return link.clearance[base] != 0 &&
+               static_cast<std::int32_t>(link.clearance[base + static_cast<std::size_t>(w)]) >=
+                   caps.height;
+    };
+    // Exact 0x0056733b..0x005673a9 & 0x005684b9..0x0056852b:
+    // ground (+0x08), flying (+0x0b), moveCategory 1/2/3.
+    if (capPass(0u) || (caps.canFly && capPass(3u)))
+        return true;
+    if (caps.moveCategory == 3)
+        return capPass(9u);
+    if (caps.moveCategory == 2)
+        return capPass(6u);
+    if (caps.moveCategory == 1) {
+        return capPass(12u) &&
+               static_cast<std::int32_t>(link.clearance[14u + static_cast<std::size_t>(w)]) <=
+                   caps.height;
+    }
+    return false;
+}
+
+} // namespace
+
+Pe32EvtHermesAtCharacterOutcome pe32EvtResolveHermesAtCharacterTarget(
+    std::int32_t speakerX,
+    std::int32_t speakerY,
+    std::int32_t speakerZ,
+    const Pe32EvtHermesCaps& speakerCaps,
+    const std::vector<Pe32EvtHermesRegionLink>& regionLinks) noexcept {
+    Pe32EvtHermesAtCharacterOutcome out{};
+    out.targetX = speakerX;
+    out.targetY = speakerY;
+    out.targetZ = speakerZ;
+
+    const std::size_t limit =
+        regionLinks.size() < kPe32HermesMaxRegionLinks ? regionLinks.size() : kPe32HermesMaxRegionLinks;
+    for (std::size_t i = 0; i < limit; ++i) {
+        const auto& link = regionLinks[i];
+        if (!pe32HermesLinkAdmitted(link, speakerCaps))
+            continue;
+        out.usedNeighborRegion = true;
+        out.chosenRegionId = link.targetRegionId;
+        out.targetX = link.targetX;
+        out.targetY = link.targetY;
+        out.targetZ = link.targetZ;
+        break;
+    }
+    return out;
+}
+
 Pe32EvtHermesDepartureOutcome pe32EvtEvaluateHermesDeparture(
     std::string_view speakerCharacterName,
     bool hermesWait,
@@ -236,38 +295,11 @@ Pe32EvtHermesDepartureOutcome pe32EvtEvaluateHermesDeparture(
     out.destinationY = hermesY;
     out.destinationZ = mapZ - 1;
 
-    const std::int32_t w = caps.width;
-    if (w < 0 || w > 2)
-        return out;
-
     const std::size_t limit =
         regionLinks.size() < kPe32HermesMaxRegionLinks ? regionLinks.size() : kPe32HermesMaxRegionLinks;
     for (std::size_t i = 0; i < limit; ++i) {
         const auto& link = regionLinks[i];
-        if (link.cost == 0)
-            continue;
-
-        auto capPass = [&](std::size_t base) noexcept -> bool {
-            return link.clearance[base] != 0 &&
-                   static_cast<std::int32_t>(link.clearance[base + static_cast<std::size_t>(w)]) >=
-                       caps.height;
-        };
-
-        // Exact 0x005684b9..0x0056852b: ground (+0x08), flying (+0x0b), moveCategory 1/2/3.
-        bool admitted = capPass(0u) || (caps.canFly && capPass(3u));
-        if (!admitted) {
-            if (caps.moveCategory == 3) {
-                admitted = capPass(9u);
-            } else if (caps.moveCategory == 2) {
-                admitted = capPass(6u);
-            } else if (caps.moveCategory == 1) {
-                admitted =
-                    capPass(12u) &&
-                    static_cast<std::int32_t>(link.clearance[14u + static_cast<std::size_t>(w)]) <=
-                        caps.height;
-            }
-        }
-        if (!admitted)
+        if (!pe32HermesLinkAdmitted(link, caps))
             continue;
 
         // Exact 0x00568555..0x00568578: target region node+0x20c (parameter) != 0.

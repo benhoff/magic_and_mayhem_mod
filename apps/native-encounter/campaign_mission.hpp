@@ -213,6 +213,8 @@ struct CampaignMissionCheckpoint {
   std::optional<std::int32_t> selectedTutorialSpell;
   std::optional<std::int32_t> highlightedTutorialSpell;
   std::optional<std::int32_t> selectedCreatureType;
+  // Exact PE32 Map+0x7dc persistent 3D explored FOW shroud grid (size ((depth+1)/2)*w*h).
+  std::vector<std::int8_t> mapShroudGrid;
 };
 
 game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &checkpoint);
@@ -322,6 +324,11 @@ public:
   bool isActorScriptControlled(std::string_view actorName) const;
   const game::DoorGateSystem &doors() const { return doors_; }
   const std::vector<game::DoorEvent> &doorEventHistory() const { return doorEventHistory_; }
+
+  const std::vector<std::int8_t> &savedFowShroudGrid() const { return savedFowShroudGrid_; }
+  void setSavedFowShroudGrid(std::vector<std::int8_t> shroud) {
+    savedFowShroudGrid_ = std::move(shroud);
+  }
 
   // Cold checkpoint export.
   CampaignMissionCheckpoint exportCheckpoint() const;
@@ -485,7 +492,7 @@ private:
   void applyPortal(std::uint32_t eventId, const game::ScenarioPortalAction &portal);
   void applyDialogue(const game::ScenarioAction &action, const game::ScenarioDialogueAction &dlg);
   std::optional<cs::model::Cell> resolveHermesTargetArena(
-      const game::ScenarioDialogueAction &dlg, const cs::Continuation &c) const;
+      const game::ScenarioDialogueAction &dlg, cs::Continuation &c) const;
   std::optional<cs::model::Cell> initializeHermesActorAndStand(
       cs::Continuation &c, unsigned chosenSlot,
       const LoadedSpecies &hermesSp, cs::model::Cell targetArena);
@@ -584,6 +591,7 @@ private:
   std::optional<std::int32_t> selectedTutorialSpell_;
   std::optional<std::int32_t> highlightedTutorialSpell_;
   std::optional<std::int32_t> selectedCreatureType_;
+  std::vector<std::int8_t> savedFowShroudGrid_;
 };
 
 // Loads a real installed campaign mission (e.g., realm="Celtic", regionId=1 for

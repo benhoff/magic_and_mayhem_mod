@@ -13,11 +13,19 @@
 #include "../../reconstruction/rendering/terrain_camera.hpp"
 #include "pure_native_battle_audio.hpp"
 #include <QApplication>
+#include <QColor>
+#include <QFont>
 #include <QImage>
+#include <QPainter>
+#include <QPen>
 #include <QPointF>
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -350,115 +358,438 @@ void writeCaptureMetadata(
   out << "\n  ]\n}\n";
 }
 
-} // namespace
+struct StreamFrameHeader {
+  char magic[8] = {};
+  std::uint32_t tag = 0;
+  std::uint32_t renderedTick = 0;
+  std::int32_t viewLeft = 0;
+  std::int32_t viewTop = 0;
+  std::int32_t viewRight = 800;
+  std::int32_t viewBottom = 600;
+  std::int32_t view = 0;
+  std::int32_t column = 0;
+  std::int32_t row = 0;
+  std::int32_t tileZ = 0;
+  std::int32_t offX = 0;
+  std::int32_t offY = 0;
+  std::int32_t offZ = 0;
+  std::int32_t viewW = 800;
+  std::int32_t viewH = 600;
+  std::int32_t cutLevel = 16;
+  std::int32_t cutMode = 0;
+  std::int32_t detailLevel = 0;
+  std::int32_t speechActive = 0;
+  std::int32_t fullWidth = 800;
+  std::int32_t fullHeight = 600;
+  std::uint32_t pixelFormat = 0; // 0 = BGRX32 (Xvfb XWD), 1 = RGB24
+  std::uint32_t reanchorTick = 0;
+  std::uint32_t reanchorSavLen = 0;
+  std::uint32_t pixelBytesLen = 0;
+};
+static_assert(sizeof(StreamFrameHeader) == 108, "StreamFrameHeader wire size");
 
-int main(int argc, char **argv) try {
-  QApplication app(argc, argv);
+struct StreamPacket {
+  StreamFrameHeader hdr;
+  std::string reanchorSavPath;
+  std::vector<std::uint8_t> pixels;
+};
 
-  fs::path install = "working/game-clean";
-  std::string realm = "Celtic";
-  int regionId = 1;
-  int difficulty = 1;
-  unsigned seed = 18u;
-  unsigned commandDelayTicks = 2u;
-  fs::path commandsPath;
-  fs::path capturesPath;
-  fs::path outDir;
-  fs::path savPath;
-  fs::path audioTracePath;
-  unsigned savBaseTick = 0u;
-  std::optional<unsigned> maxTicksOpt;
-  bool explicitRealm = false;
-  bool explicitRegion = false;
-  bool explicitDifficulty = false;
-  bool explicitSeed = false;
-  std::optional<std::string> scriptOverridePath;
-  std::optional<std::string> playerWzdPath;
-  bool autoCutLevel = false;
-  bool disableWeather = false;
-  bool disableFow = false;
-  bool respectTutorialDialogue = false;
-  bool strictPe32 = false;
-
-  for (int i = 1; i < argc; ++i) {
-    const std::string arg = argv[i];
-    auto needVal = [&](const char *flag) -> std::string {
-      if (i + 1 >= argc)
-        throw std::runtime_error(std::string("Missing value for ") + flag);
-      return argv[++i];
-    };
-    if (arg == "--install") install = needVal("--install");
-    else if (arg == "--realm") { realm = needVal("--realm"); explicitRealm = true; }
-    else if (arg == "--region") { regionId = std::stoi(needVal("--region")); explicitRegion = true; }
-    else if (arg == "--difficulty") { difficulty = std::stoi(needVal("--difficulty")); explicitDifficulty = true; }
-    else if (arg == "--seed") { seed = static_cast<unsigned>(std::stoul(needVal("--seed"))); explicitSeed = true; }
-    else if (arg == "--command-delay") commandDelayTicks = static_cast<unsigned>(std::stoul(needVal("--command-delay")));
-    else if (arg == "--commands") commandsPath = needVal("--commands");
-    else if (arg == "--captures-file") capturesPath = needVal("--captures-file");
-    else if (arg == "--out-dir") outDir = needVal("--out-dir");
-    else if (arg == "--sav") savPath = needVal("--sav");
-    else if (arg == "--sav-base-tick") savBaseTick = static_cast<unsigned>(std::stoul(needVal("--sav-base-tick")));
-    else if (arg == "--max-ticks") maxTicksOpt = static_cast<unsigned>(std::stoul(needVal("--max-ticks")));
-    else if (arg == "--audio-trace") audioTracePath = needVal("--audio-trace");
-    else if (arg == "--script-override") scriptOverridePath = needVal("--script-override");
-    else if (arg == "--player-wzd") playerWzdPath = needVal("--player-wzd");
-    else if (arg == "--auto-cut-level") autoCutLevel = true;
-    else if (arg == "--disable-weather") disableWeather = true;
-    else if (arg == "--disable-fow") disableFow = true;
-    else if (arg == "--respect-tutorial-dialogue") respectTutorialDialogue = true;
-    else if (arg == "--strict-pe32") strictPe32 = true;
-    else throw std::runtime_error("Unknown argument: " + arg);
+bool readExactBytes(std::FILE *fp, void *dst, std::size_t n) {
+  std::uint8_t *out = static_cast<std::uint8_t *>(dst);
+  std::size_t got = 0u;
+  while (got < n) {
+    const std::size_t r = std::fread(out + got, 1u, n - got, fp);
+    if (r == 0u)
+      return false;
+    got += r;
   }
+  return true;
+}
 
-  if (capturesPath.empty() || outDir.empty())
-    throw std::runtime_error("Both --captures-file and --out-dir are required");
+bool readStreamPacket(std::FILE *fp, StreamPacket &pkt) {
+  std::uint8_t rawHdr[sizeof(StreamFrameHeader)];
+  const std::size_t first = std::fread(rawHdr, 1u, 1u, fp);
+  if (first == 0u)
+    return false; // clean EOF
+  if (!readExactBytes(fp, rawHdr + 1u, sizeof(rawHdr) - 1u))
+    throw std::runtime_error("Truncated StreamFrameHeader in stream-diff input");
+  std::memcpy(&pkt.hdr, rawHdr, sizeof(StreamFrameHeader));
+  if (std::memcmp(pkt.hdr.magic, "MNMFRM01", 8u) != 0)
+    throw std::runtime_error("Invalid StreamFrameHeader magic (expected MNMFRM01)");
+  if (pkt.hdr.reanchorSavLen > 65536u || pkt.hdr.pixelBytesLen > 64u * 1024u * 1024u)
+    throw std::runtime_error("Unreasonable StreamPacket payload length");
+  pkt.reanchorSavPath.resize(pkt.hdr.reanchorSavLen);
+  if (pkt.hdr.reanchorSavLen > 0u &&
+      !readExactBytes(fp, pkt.reanchorSavPath.data(), pkt.hdr.reanchorSavLen)) {
+    throw std::runtime_error("Truncated reanchorSavPath in stream-diff input");
+  }
+  pkt.pixels.resize(pkt.hdr.pixelBytesLen);
+  if (pkt.hdr.pixelBytesLen > 0u &&
+      !readExactBytes(fp, pkt.pixels.data(), pkt.hdr.pixelBytesLen)) {
+    throw std::runtime_error("Truncated pixel payload in stream-diff input");
+  }
+  return true;
+}
 
-  fs::create_directories(outDir);
-  auto captures = loadCapturesFile(capturesPath);
-  if (captures.empty())
-    throw std::runtime_error("No capture entries found in " + capturesPath.string());
+inline bool inChaosHudRegion(int x, int y, int w, int h) {
+  if (x < 62 && y < 240)
+    return true;
+  if (x >= w - 236 && y < 176)
+    return true;
+  if (x >= w - 58 && y < 296)
+    return true;
+  if (x >= w - 540 && y >= h - 168)
+    return true;
+  return false;
+}
 
-  std::vector<ScriptCmd> cmds;
-  if (!commandsPath.empty())
-    cmds = loadCommandFile(commandsPath);
+struct HotspotBox {
+  int x = 0;
+  int y = 0;
+  int w = 0;
+  int h = 0;
+  double mae = 0.0;
+};
 
-  unsigned maxTick = savBaseTick;
-  for (const auto &sp : captures)
-    maxTick = std::max(maxTick, sp.renderedTick);
-  if (maxTicksOpt)
-    maxTick = std::max(maxTick, *maxTicksOpt);
+struct FrameDiffMetrics {
+  int w = 0;
+  int h = 0;
+  double maeRgb = 0.0;
+  std::array<double, 3> maeChannels = {0.0, 0.0, 0.0};
+  double rmseRgb = 0.0;
+  double ssim = 1.0;
+  std::array<double, 3> colorBiasRgb = {0.0, 0.0, 0.0};
+  double wineBlackFrac = 0.0;
+  double nativeBlackFrac = 0.0;
+  double pctDiffGt16 = 0.0;
+  double pctDiffGt32 = 0.0;
+  double pctDiffGt64 = 0.0;
+  double wineStepMae = -1.0;
+  double nativeStepMae = -1.0;
+  bool flickerSpike = false;
+  bool speechCameraScroll = false;
+  std::vector<HotspotBox> topHotspots;
+};
 
-  enc::InstalledMissionLoadOptions opts;
-  opts.realm = realm;
-  opts.regionId = regionId;
-  opts.difficulty = difficulty;
-  opts.seed = seed;
-  opts.regionSeed = seed;
-  opts.autoCompleteDialogue = !respectTutorialDialogue;
-  opts.startEnemyWizardDormant = true;
-  opts.stitchFullRegion = true;
-  opts.loadCampaignWizardProfiles = true;
-  opts.poolCapacity = 96u;
-  if (scriptOverridePath)
-    opts.scriptOverrideText = readTextFile(*scriptOverridePath);
-  if (playerWzdPath)
-    opts.playerWizardPathOverride = *playerWzdPath;
-  for (const auto &cmd : cmds) {
-    if ((cmd.kind == "cast" || cmd.kind == "cast_owner") && !cmd.args.empty()) {
-      const unsigned spId = static_cast<unsigned>(cmd.args[0]);
-      if (std::find(opts.extraSpells.begin(), opts.extraSpells.end(), spId) == opts.extraSpells.end())
-        opts.extraSpells.push_back(spId);
+double computeStepMaeWorld(const std::vector<std::uint8_t> &a,
+                           const std::vector<std::uint8_t> &b,
+                           int w, int h) {
+  if (a.size() != b.size() || a.size() < static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 3u)
+    return -1.0;
+  std::uint64_t totalAbs = 0u;
+  std::uint64_t px = 0u;
+  for (int y = 0; y < h; ++y) {
+    const std::size_t rowOff = static_cast<std::size_t>(y) * static_cast<std::size_t>(w) * 3u;
+    for (int x = 0; x < w; ++x) {
+      if (inChaosHudRegion(x, y, w, h))
+        continue;
+      const std::size_t i = rowOff + static_cast<std::size_t>(x) * 3u;
+      totalAbs += static_cast<std::uint64_t>(std::abs(int(a[i]) - int(b[i]))) +
+                  static_cast<std::uint64_t>(std::abs(int(a[i + 1u]) - int(b[i + 1u]))) +
+                  static_cast<std::uint64_t>(std::abs(int(a[i + 2u]) - int(b[i + 2u])));
+      ++px;
+    }
+  }
+  return static_cast<double>(totalAbs) / (3.0 * static_cast<double>(std::max<std::uint64_t>(1u, px)));
+}
+
+FrameDiffMetrics computeFrameDiffMetrics(const std::vector<std::uint8_t> &wineRgb,
+                                         const std::vector<std::uint8_t> &nativeRgb,
+                                         int w, int h) {
+  FrameDiffMetrics m;
+  m.w = w;
+  m.h = h;
+
+  const std::size_t nPx = static_cast<std::size_t>(w) * static_cast<std::size_t>(h);
+  std::vector<std::uint8_t> lumaW(nPx, 0u);
+  std::vector<std::uint8_t> lumaN(nPx, 0u);
+
+  const int tilesX = (w + 31) / 32;
+  const int tilesY = (h + 31) / 32;
+  std::vector<std::uint64_t> tileAbs(static_cast<std::size_t>(tilesX * tilesY), 0u);
+  std::vector<std::uint32_t> tilePx(static_cast<std::size_t>(tilesX * tilesY), 0u);
+
+  std::uint64_t worldPx = 0u;
+  std::array<std::uint64_t, 3> sumAbs = {0u, 0u, 0u};
+  std::array<std::uint64_t, 3> sumSq = {0u, 0u, 0u};
+  std::array<std::int64_t, 3> sumW = {0, 0, 0};
+  std::array<std::int64_t, 3> sumN = {0, 0, 0};
+  std::uint64_t wineBlack = 0u;
+  std::uint64_t nativeBlack = 0u;
+  std::uint64_t diffGt16 = 0u;
+  std::uint64_t diffGt32 = 0u;
+  std::uint64_t diffGt64 = 0u;
+
+  for (int y = 0; y < h; ++y) {
+    const std::size_t rowPx = static_cast<std::size_t>(y) * static_cast<std::size_t>(w);
+    const std::size_t rowOff = rowPx * 3u;
+    const int ty = y / 32;
+    for (int x = 0; x < w; ++x) {
+      if (inChaosHudRegion(x, y, w, h))
+        continue;
+      const std::size_t idx = rowPx + static_cast<std::size_t>(x);
+      const std::size_t i = rowOff + static_cast<std::size_t>(x) * 3u;
+      const int wr = wineRgb[i];
+      const int wg = wineRgb[i + 1u];
+      const int wb = wineRgb[i + 2u];
+      const int nr = nativeRgb[i];
+      const int ng = nativeRgb[i + 1u];
+      const int nb = nativeRgb[i + 2u];
+
+      lumaW[idx] = static_cast<std::uint8_t>((wr * 299 + wg * 587 + wb * 114 + 500) / 1000);
+      lumaN[idx] = static_cast<std::uint8_t>((nr * 299 + ng * 587 + nb * 114 + 500) / 1000);
+
+      ++worldPx;
+      sumW[0] += wr; sumW[1] += wg; sumW[2] += wb;
+      sumN[0] += nr; sumN[1] += ng; sumN[2] += nb;
+      const int dr = std::abs(wr - nr);
+      const int dg = std::abs(wg - ng);
+      const int db = std::abs(wb - nb);
+      sumAbs[0] += static_cast<std::uint64_t>(dr);
+      sumAbs[1] += static_cast<std::uint64_t>(dg);
+      sumAbs[2] += static_cast<std::uint64_t>(db);
+      sumSq[0] += static_cast<std::uint64_t>(dr * dr);
+      sumSq[1] += static_cast<std::uint64_t>(dg * dg);
+      sumSq[2] += static_cast<std::uint64_t>(db * db);
+
+      if (wr <= 4 && wg <= 4 && wb <= 4)
+        ++wineBlack;
+      if (nr <= 4 && ng <= 4 && nb <= 4)
+        ++nativeBlack;
+      const int md = std::max({dr, dg, db});
+      if (md > 16) {
+        ++diffGt16;
+        if (md > 32) {
+          ++diffGt32;
+          if (md > 64)
+            ++diffGt64;
+        }
+      }
+      const std::size_t ti = static_cast<std::size_t>(ty * tilesX + (x / 32));
+      tileAbs[ti] += static_cast<std::uint64_t>(dr + dg + db);
+      ++tilePx[ti];
     }
   }
 
-  const recon::TerrainViewport vpOverride{
-      captures.front().viewLeft,
-      captures.front().viewTop,
-      captures.front().viewRight,
-      captures.front().viewBottom,
-  };
+  const double denom = static_cast<double>(std::max<std::uint64_t>(1u, worldPx));
+  for (int c = 0; c < 3; ++c) {
+    m.maeChannels[c] = static_cast<double>(sumAbs[c]) / denom;
+    m.colorBiasRgb[c] = static_cast<double>(sumN[c] - sumW[c]) / denom;
+  }
+  m.maeRgb = static_cast<double>(sumAbs[0] + sumAbs[1] + sumAbs[2]) / (3.0 * denom);
+  m.rmseRgb = std::sqrt(static_cast<double>(sumSq[0] + sumSq[1] + sumSq[2]) / (3.0 * denom));
+  m.wineBlackFrac = static_cast<double>(wineBlack) / denom;
+  m.nativeBlackFrac = static_cast<double>(nativeBlack) / denom;
+  m.pctDiffGt16 = 100.0 * static_cast<double>(diffGt16) / denom;
+  m.pctDiffGt32 = 100.0 * static_cast<double>(diffGt32) / denom;
+  m.pctDiffGt64 = 100.0 * static_cast<double>(diffGt64) / denom;
 
-  std::optional<enc::CampaignMissionSession::OriginalBattleImportReport> savImportReport;
+  // Fast 8x8 non-overlapping windowed luma SSIM (matches verify-pe32-visual-diff.py).
+  constexpr int kBlock = 8;
+  constexpr double kC1 = (0.01 * 255.0) * (0.01 * 255.0);
+  constexpr double kC2 = (0.03 * 255.0) * (0.03 * 255.0);
+  constexpr double kBlockPx = 64.0;
+  int nBlocks = 0;
+  double ssimSum = 0.0;
+  for (int y0 = 0; y0 + kBlock <= h; y0 += kBlock) {
+    for (int x0 = 0; x0 + kBlock <= w; x0 += kBlock) {
+      double sa = 0.0, sb = 0.0, saa = 0.0, sbb = 0.0, sab = 0.0;
+      for (int dy = 0; dy < kBlock; ++dy) {
+        const std::size_t row = static_cast<std::size_t>(y0 + dy) * static_cast<std::size_t>(w) +
+                                static_cast<std::size_t>(x0);
+        for (int dx = 0; dx < kBlock; ++dx) {
+          const double va = static_cast<double>(lumaW[row + static_cast<std::size_t>(dx)]);
+          const double vb = static_cast<double>(lumaN[row + static_cast<std::size_t>(dx)]);
+          sa += va;
+          sb += vb;
+          saa += va * va;
+          sbb += vb * vb;
+          sab += va * vb;
+        }
+      }
+      const double ma = sa / kBlockPx;
+      const double mb = sb / kBlockPx;
+      const double vaVar = std::max(0.0, saa / kBlockPx - ma * ma);
+      const double vbVar = std::max(0.0, sbb / kBlockPx - mb * mb);
+      const double cov = sab / kBlockPx - ma * mb;
+      const double num = (2.0 * ma * mb + kC1) * (2.0 * cov + kC2);
+      const double den = (ma * ma + mb * mb + kC1) * (vaVar + vbVar + kC2);
+      ssimSum += (den > 0.0) ? (num / den) : 1.0;
+      ++nBlocks;
+    }
+  }
+  m.ssim = (nBlocks > 0) ? (ssimSum / static_cast<double>(nBlocks)) : 1.0;
+
+  std::vector<HotspotBox> hotspots;
+  hotspots.reserve(static_cast<std::size_t>(tilesX * tilesY));
+  for (int ty = 0; ty < tilesY; ++ty) {
+    for (int tx = 0; tx < tilesX; ++tx) {
+      const int x = tx * 32;
+      const int y = ty * 32;
+      const int bw = std::min(32, w - x);
+      const int bh = std::min(32, h - y);
+      if (inChaosHudRegion(x + 16, y + 16, w, h))
+        continue;
+      const std::size_t ti = static_cast<std::size_t>(ty * tilesX + tx);
+      if (tilePx[ti] == 0u)
+        continue;
+      const double patchMae = static_cast<double>(tileAbs[ti]) /
+                              (3.0 * static_cast<double>(tilePx[ti]));
+      hotspots.push_back(HotspotBox{x, y, bw, bh, patchMae});
+    }
+  }
+  std::sort(hotspots.begin(), hotspots.end(),
+            [](const HotspotBox &a, const HotspotBox &b) { return a.mae > b.mae; });
+  if (hotspots.size() > 3u)
+    hotspots.resize(3u);
+  m.topHotspots = std::move(hotspots);
+  return m;
+}
+
+void saveStreamTriptychPng(const fs::path &outPath,
+                           const std::string &title,
+                           const StreamFrameHeader &hdr,
+                           const FrameDiffMetrics &m,
+                           const std::vector<std::uint8_t> &wineRgb,
+                           const std::vector<std::uint8_t> &nativeRgb) {
+  const int w = m.w;
+  const int h = m.h;
+  constexpr int kHdrH = 36;
+  constexpr int kGap = 4;
+  QImage trip(w * 3 + kGap * 2, h + kHdrH, QImage::Format_RGB888);
+  trip.fill(QColor(24, 24, 28));
+
+  QImage imW(wineRgb.data(), w, h, w * 3, QImage::Format_RGB888);
+  QImage imN(nativeRgb.data(), w, h, w * 3, QImage::Format_RGB888);
+
+  QImage heat(w, h, QImage::Format_RGB888);
+  for (int y = 0; y < h; ++y) {
+    std::uint8_t *dst = heat.scanLine(y);
+    const std::size_t rowOff = static_cast<std::size_t>(y) * static_cast<std::size_t>(w) * 3u;
+    for (int x = 0; x < w; ++x) {
+      std::uint8_t r = 0, g = 0, b = 0;
+      if (!inChaosHudRegion(x, y, w, h)) {
+        const std::size_t i = rowOff + static_cast<std::size_t>(x) * 3u;
+        const int dr = std::abs(int(wineRgb[i]) - int(nativeRgb[i]));
+        const int dg = std::abs(int(wineRgb[i + 1u]) - int(nativeRgb[i + 1u]));
+        const int db = std::abs(int(wineRgb[i + 2u]) - int(nativeRgb[i + 2u]));
+        const int lum = (dr * 299 + dg * 587 + db * 114 + 500) / 1000;
+        const int v = std::min(255, lum * 4);
+        if (v < 64) {
+          r = 0; g = 0; b = static_cast<std::uint8_t>(v * 4);
+        } else if (v < 128) {
+          r = 0; g = static_cast<std::uint8_t>((v - 64) * 4); b = static_cast<std::uint8_t>(255 - (v - 64) * 4);
+        } else if (v < 192) {
+          r = static_cast<std::uint8_t>((v - 128) * 4); g = 255; b = 0;
+        } else {
+          r = 255; g = static_cast<std::uint8_t>(255 - (v - 192) * 4); b = 0;
+        }
+      }
+      dst[x * 3] = r;
+      dst[x * 3 + 1] = g;
+      dst[x * 3 + 2] = b;
+    }
+  }
+
+  QPainter painter(&trip);
+  painter.drawImage(0, kHdrH, imW);
+  painter.drawImage(w + kGap, kHdrH, imN);
+  painter.drawImage(w * 2 + kGap * 2, kHdrH, heat);
+
+  painter.setPen(QPen(QColor(255, 255, 255), 2));
+  for (std::size_t i = 0; i < m.topHotspots.size(); ++i) {
+    const auto &hs = m.topHotspots[i];
+    const int ox = w * 2 + kGap * 2 + hs.x;
+    const int oy = kHdrH + hs.y;
+    painter.drawRect(ox, oy, hs.w - 1, hs.h - 1);
+    painter.drawText(ox + 3, oy + 12, QString("#%1").arg(i + 1));
+  }
+
+  QFont font("monospace", 9);
+  painter.setFont(font);
+  std::ostringstream h1, h2;
+  h1 << title << " | t=" << hdr.renderedTick << " col=" << hdr.column << "," << hdr.row
+     << ",z=" << hdr.tileZ << " view=" << hdr.view << " cut=" << hdr.cutLevel
+     << " det=" << hdr.detailLevel << " vp=" << w << "x" << h;
+  h2 << std::fixed << std::setprecision(2)
+     << "MAE=" << m.maeRgb << " RMSE=" << m.rmseRgb
+     << " SSIM=" << std::setprecision(4) << m.ssim
+     << std::setprecision(2)
+     << " Bias=(" << m.colorBiasRgb[0] << "," << m.colorBiasRgb[1] << "," << m.colorBiasRgb[2] << ")"
+     << " >32px=" << std::setprecision(1) << m.pctDiffGt32 << "%"
+     << " Black(W=" << (m.wineBlackFrac * 100.0) << "%,N=" << (m.nativeBlackFrac * 100.0) << "%)";
+  painter.setPen(QColor(240, 240, 240));
+  painter.drawText(6, 14, QString::fromStdString(h1.str()));
+  painter.setPen(QColor(180, 235, 255));
+  painter.drawText(6, 30, QString::fromStdString(h2.str()));
+  painter.setPen(QColor(255, 255, 160));
+  painter.drawText(6, kHdrH + 14, "WINE CHAOS.EXE");
+  painter.drawText(w + kGap + 6, kHdrH + 14, "PURE NATIVE (Apple M1 OpenGL)");
+  painter.drawText(w * 2 + kGap * 2 + 6, kHdrH + 14, "4x DIFF HEATMAP");
+  painter.end();
+
+  if (outPath.has_parent_path())
+    fs::create_directories(outPath.parent_path());
+  if (!trip.save(QString::fromStdString(outPath.string())))
+    throw std::runtime_error("Failed to save triptych " + outPath.string());
+}
+
+void extractWineViewportRgb(const StreamPacket &pkt,
+                            std::vector<std::uint8_t> &outRgb,
+                            int &outW, int &outH) {
+  const int fw = std::max(1, pkt.hdr.fullWidth);
+  const int fh = std::max(1, pkt.hdr.fullHeight);
+  const int vl = std::clamp(pkt.hdr.viewLeft, 0, fw - 1);
+  const int vt = std::clamp(pkt.hdr.viewTop, 0, fh - 1);
+  const int vr = std::clamp(pkt.hdr.viewRight, vl + 1, fw);
+  const int vb = std::clamp(pkt.hdr.viewBottom, vt + 1, fh);
+  outW = vr - vl;
+  outH = vb - vt;
+  outRgb.resize(static_cast<std::size_t>(outW) * static_cast<std::size_t>(outH) * 3u);
+
+  if (pkt.hdr.pixelFormat == 0u) {
+    // BGRX32 full framebuffer (Xvfb XWD depth=24, bpp=32, r=0xff0000, g=0xff00, b=0xff)
+    const std::size_t need = static_cast<std::size_t>(fw) * static_cast<std::size_t>(fh) * 4u;
+    if (pkt.pixels.size() < need)
+      throw std::runtime_error("BGRX32 pixel payload smaller than fullWidth*fullHeight*4");
+    for (int y = 0; y < outH; ++y) {
+      const std::uint8_t *srcRow = pkt.pixels.data() +
+                                   (static_cast<std::size_t>(vt + y) * static_cast<std::size_t>(fw) +
+                                    static_cast<std::size_t>(vl)) * 4u;
+      std::uint8_t *dstRow = outRgb.data() +
+                             static_cast<std::size_t>(y) * static_cast<std::size_t>(outW) * 3u;
+      for (int x = 0; x < outW; ++x) {
+        dstRow[x * 3] = srcRow[x * 4 + 2];     // R
+        dstRow[x * 3 + 1] = srcRow[x * 4 + 1]; // G
+        dstRow[x * 3 + 2] = srcRow[x * 4 + 0]; // B
+      }
+    }
+  } else {
+    // RGB24 already cropped to outW x outH
+    const std::size_t need = static_cast<std::size_t>(outW) * static_cast<std::size_t>(outH) * 3u;
+    if (pkt.pixels.size() < need)
+      throw std::runtime_error("RGB24 pixel payload smaller than viewW*viewH*3");
+    std::memcpy(outRgb.data(), pkt.pixels.data(), need);
+  }
+}
+
+std::unique_ptr<scene::EncounterScene> openSceneForConfig(
+    const fs::path &install,
+    const fs::path &savPath,
+    const std::string &realm,
+    int regionId,
+    int difficulty,
+    unsigned seed,
+    bool explicitRealm,
+    bool explicitRegion,
+    bool explicitDifficulty,
+    bool explicitSeed,
+    enc::InstalledMissionLoadOptions opts,
+    const recon::TerrainViewport &vpOverride,
+    bool strictPe32,
+    bool disableWeather,
+    bool disableFow,
+    std::optional<enc::CampaignMissionSession::OriginalBattleImportReport> &savImportReport) {
   std::unique_ptr<scene::EncounterScene> scenePtr;
   if (!savPath.empty()) {
     const auto rawSav = readWholeFile(savPath);
@@ -517,13 +848,10 @@ int main(int argc, char **argv) try {
     scenePtr = scene::EncounterScene::createMissionUnique(
         install, opts, nullptr, nullptr, vpOverride);
   }
-  auto &sc = *scenePtr;
-  auto *mission = sc.missionSession();
+  auto *mission = scenePtr->missionSession();
   if (!mission)
     throw std::runtime_error("EncounterScene did not initialize CampaignMissionSession");
   if (strictPe32) {
-    // Enable oracle parity opt-in flags (docs/retail-bug-fixes.md) when replaying
-    // an oracle tape against retail Chaos.exe.
     auto &prof = const_cast<enc::Profile &>(mission->profile());
     prof.pe32StatusTick.strictPe32PestilenceQuirks = true;
     prof.strictPe32Effigy84SlotLeak = true;
@@ -534,9 +862,689 @@ int main(int argc, char **argv) try {
     }
   }
   if (disableWeather)
-    sc.setInWorldAmbientEnvironment(false);
+    scenePtr->setInWorldAmbientEnvironment(false);
   if (disableFow)
-    sc.setInWorldFogOfWar(false);
+    scenePtr->setInWorldFogOfWar(false);
+  return scenePtr;
+}
+
+void executeCommandsForTick(
+    unsigned t,
+    const std::vector<ScriptCmd> &cmds,
+    unsigned commandDelayTicks,
+    bool directSavSlots,
+    std::optional<unsigned> &cachedDormantPrefix,
+    std::vector<std::optional<game::Point>> &capturedStopCells,
+    enc::CampaignMissionSession *mission) {
+  for (std::size_t ci = 0; ci < cmds.size(); ++ci) {
+    if (cmds[ci].kind == "stop" && cmds[ci].tick == t && !cmds[ci].args.empty()) {
+      const auto &c = mission->continuation();
+      if (auto slot = resolveActiveSlotIn(c, cmds[ci].args[0], directSavSlots, cachedDormantPrefix)) {
+        const auto &p = c.world.creatures[*slot].ai.position;
+        capturedStopCells[ci] = game::Point{p.x, p.y, p.z};
+      }
+    }
+  }
+
+  for (std::size_t ci = 0; ci < cmds.size(); ++ci) {
+    const auto &cmd = cmds[ci];
+    if (cmd.kind == "cam" || cmd.kind == "capture" || cmd.kind == "save" || cmd.kind == "iface_evt")
+      continue;
+    const unsigned effectiveTick =
+        (cmd.kind == "reseed" || cmd.kind == "iface") ? cmd.tick : (cmd.tick + commandDelayTicks);
+    if (effectiveTick != t)
+      continue;
+    const auto &c = mission->continuation();
+    auto makeHandle = [&](int slot) -> std::optional<game::Handle> {
+      auto resolved = resolveActiveSlotIn(c, slot, directSavSlots, cachedDormantPrefix);
+      if (!resolved)
+        return std::nullopt;
+      return game::Handle{*resolved, c.generations[*resolved]};
+    };
+    auto findLivingOwnerHandle = [&](int targetPe32Owner) -> std::optional<game::Handle> {
+      std::optional<unsigned> fallback;
+      int bestDist2 = 0x7fffffff;
+      int refX = 0, refY = 0;
+      if (!c.world.creatures.empty() && c.world.creatures[0].ai.active) {
+        refX = c.world.creatures[0].ai.position.x;
+        refY = c.world.creatures[0].ai.position.y;
+      }
+      for (unsigned s = 0u; s < c.world.creatures.size(); ++s) {
+        const auto &cr = c.world.creatures[s];
+        if (!cr.ai.active || cr.ai.health == 0u || cr.ai.type == 27u)
+          continue;
+        if (mission->pe32OwnerForNativeOwner(cr.ai.owner) != targetPe32Owner)
+          continue;
+        if (s >= c.generations.size() || c.generations[s] == 0u)
+          continue;
+        if (cs::model::isWizardKind(cr.ai.kind))
+          return game::Handle{s, c.generations[s]};
+        const int dx = cr.ai.position.x - refX;
+        const int dy = cr.ai.position.y - refY;
+        const int d2 = dx * dx + dy * dy;
+        if (!fallback || d2 < bestDist2) {
+          bestDist2 = d2;
+          fallback = s;
+        }
+      }
+      if (fallback)
+        return game::Handle{*fallback, c.generations[*fallback]};
+      return std::nullopt;
+    };
+
+    try {
+      if (cmd.kind == "reseed" && cmd.args.size() >= 1) {
+        mission->reseedSimulationRandom(std::uint32_t(cmd.args[0]));
+      } else if (cmd.kind == "iface" && cmd.args.size() >= 3) {
+        const char *cname = ifaceCmdName(cmd.args[0]);
+        if (cname && *cname) {
+          std::optional<std::int32_t> spArg;
+          std::optional<std::int32_t> crArg;
+          if (cmd.args[1] >= 0) spArg = cmd.args[1];
+          if (cmd.args[2] >= 0) crArg = cmd.args[2];
+          mission->dispatchInterfaceCommand(cname, spArg, crArg);
+        }
+      } else if (cmd.kind == "move" && cmd.args.size() >= 4) {
+        if (auto h = makeHandle(cmd.args[0])) {
+          game::CreatureIntent intent;
+          intent.actor = *h;
+          intent.kind = game::CreatureOrderKind::move;
+          intent.position = {cmd.args[1], cmd.args[2], cmd.args[3]};
+          mission->command(intent);
+        }
+      } else if (cmd.kind == "move_portal" && cmd.args.size() >= 1) {
+        if (auto h = makeHandle(cmd.args[0])) {
+          for (const auto &portal : mission->portals()) {
+            if (!portal.open)
+              continue;
+            auto stand = mission->resolvePortalEntryStand(portal);
+            const auto dst = stand ? *stand : portal.arenaPosition;
+            game::CreatureIntent intent;
+            intent.actor = *h;
+            intent.kind = game::CreatureOrderKind::move;
+            intent.position = {dst.x, dst.y, dst.z};
+            mission->command(intent);
+            break;
+          }
+        }
+      } else if (cmd.kind == "move_owner" && cmd.args.size() >= 2) {
+        auto ah = makeHandle(cmd.args[0]);
+        auto th = findLivingOwnerHandle(cmd.args[1]);
+        if (ah && th) {
+          const auto &ap = c.world.creatures[ah->slot].ai.position;
+          auto tp = c.world.creatures[th->slot].ai.position;
+          const int dx = tp.x - ap.x;
+          const int dy = tp.y - ap.y;
+          const int adx = dx < 0 ? -dx : dx;
+          const int ady = dy < 0 ? -dy : dy;
+          if (dx * dx + dy * dy > 36) {
+            if (adx <= 40 && ady <= 40) {
+              const int cheb = adx > ady ? adx : ady;
+              if (cheb > 5) {
+                const int nx = tp.x - (dx * 5) / cheb;
+                const int ny = tp.y - (dy * 5) / cheb;
+                if (nx >= 0 && ny >= 0) {
+                  tp.x = nx;
+                  tp.y = ny;
+                }
+              }
+            }
+            game::CreatureIntent intent;
+            intent.actor = *ah;
+            intent.kind = game::CreatureOrderKind::move;
+            intent.position = {tp.x, tp.y, tp.z};
+            mission->command(intent);
+          }
+        }
+      } else if (cmd.kind == "move_item" && cmd.args.size() >= 2) {
+        if (auto ah = makeHandle(cmd.args[0])) {
+          for (const auto &obj : c.native.worldObjects) {
+            if (!obj.active || int(obj.objectType) != cmd.args[1])
+              continue;
+            game::CreatureIntent intent;
+            intent.actor = *ah;
+            intent.kind = game::CreatureOrderKind::move;
+            intent.position = {obj.position.x, obj.position.y, obj.position.z};
+            mission->command(intent);
+            break;
+          }
+        }
+      } else if (cmd.kind == "stop" && cmd.args.size() >= 1) {
+        if (auto h = makeHandle(cmd.args[0])) {
+          if (capturedStopCells[ci]) {
+            game::CreatureIntent intent;
+            intent.actor = *h;
+            intent.kind = game::CreatureOrderKind::move;
+            intent.position = *capturedStopCells[ci];
+            mission->command(intent);
+          } else {
+            (void)mission->stopPlayerGroup({*h});
+          }
+        }
+      } else if (cmd.kind == "attack" && cmd.args.size() >= 2) {
+        auto ah = makeHandle(cmd.args[0]);
+        auto th = makeHandle(cmd.args[1]);
+        if (ah && th) {
+          game::CreatureIntent intent;
+          intent.actor = *ah;
+          intent.kind = game::CreatureOrderKind::attack;
+          intent.target = *th;
+          mission->command(intent);
+        }
+      } else if (cmd.kind == "attack_owner" && cmd.args.size() >= 2) {
+        auto th = findLivingOwnerHandle(cmd.args[1]);
+        if (th) {
+          if (cmd.args[0] < 0) {
+            for (unsigned s = 1u; s < c.world.creatures.size(); ++s) {
+              const auto &cr = c.world.creatures[s];
+              if (!cr.ai.active || cr.ai.health == 0u || cr.ai.owner != 0)
+                continue;
+              if (cs::model::isWizardKind(cr.ai.kind) || cr.ai.type == 27u)
+                continue;
+              if (s >= c.generations.size() || c.generations[s] == 0u)
+                continue;
+              game::CreatureIntent intent;
+              intent.actor = game::Handle{s, c.generations[s]};
+              intent.kind = game::CreatureOrderKind::attack;
+              intent.target = *th;
+              mission->command(intent);
+            }
+          } else if (auto ah = makeHandle(cmd.args[0])) {
+            game::CreatureIntent intent;
+            intent.actor = *ah;
+            intent.kind = game::CreatureOrderKind::attack;
+            intent.target = *th;
+            mission->command(intent);
+          }
+        }
+      } else if (cmd.kind == "cast" && cmd.args.size() >= 9) {
+        if (auto ah = makeHandle(cmd.args[1])) {
+          game::CreatureIntent intent;
+          intent.actor = *ah;
+          intent.kind = game::CreatureOrderKind::cast;
+          intent.spell = static_cast<unsigned>(cmd.args[0]);
+          const auto &srcPos = c.world.creatures[ah->slot].ai.position;
+          if (cmd.args[6] < 0) {
+            intent.position = {
+                std::max(1, srcPos.x + cmd.args[7]),
+                std::max(1, srcPos.y + cmd.args[8]),
+                srcPos.z};
+          } else {
+            intent.position = {cmd.args[6], cmd.args[7], cmd.args[8]};
+          }
+          if (cmd.args[2] == -2) {
+            const int casterOwner = c.world.creatures[ah->slot].ai.owner;
+            int bestDist = 0x7fffffff;
+            std::optional<unsigned> bestSlot;
+            for (unsigned s = 0u; s < c.world.creatures.size(); ++s) {
+              const auto &cr = c.world.creatures[s];
+              if (!cr.ai.active || cr.ai.health == 0u || cr.ai.type == 27u)
+                continue;
+              if (cr.ai.owner == casterOwner)
+                continue;
+              if (s >= c.generations.size() || c.generations[s] == 0u)
+                continue;
+              const int dx = std::abs(cr.ai.position.x - srcPos.x);
+              const int dy = std::abs(cr.ai.position.y - srcPos.y);
+              const int d = std::max(dx, dy);
+              if (d < bestDist) {
+                bestDist = d;
+                bestSlot = s;
+              }
+            }
+            if (bestSlot) {
+              intent.target = game::Handle{*bestSlot, c.generations[*bestSlot]};
+              const auto &tp = c.world.creatures[*bestSlot].ai.position;
+              intent.position = {tp.x, tp.y, tp.z};
+            } else {
+              intent.position = {srcPos.x + 2, srcPos.y, srcPos.z};
+            }
+          } else if (cmd.args[2] >= 0) {
+            intent.target = makeHandle(cmd.args[2]);
+          }
+          mission->command(intent);
+        }
+      } else if (cmd.kind == "cast_owner" && cmd.args.size() >= 3) {
+        auto ah = makeHandle(cmd.args[1]);
+        auto th = findLivingOwnerHandle(cmd.args[2]);
+        if (ah && th) {
+          const auto &tp = c.world.creatures[th->slot].ai.position;
+          game::CreatureIntent intent;
+          intent.actor = *ah;
+          intent.kind = game::CreatureOrderKind::cast;
+          intent.spell = static_cast<unsigned>(cmd.args[0]);
+          intent.target = *th;
+          intent.position = {tp.x, tp.y, tp.z};
+          mission->command(intent);
+        }
+      } else if (cmd.kind == "use_item" && cmd.args.size() >= 2) {
+        if (auto ah = makeHandle(cmd.args[0])) {
+          (void)mission->activateInventoryArtifact(
+              ah->slot, static_cast<unsigned>(std::max(0, cmd.args[1])));
+        }
+      }
+    } catch (const std::exception &) {
+      // Refused cast/order mirrors Chaos.exe refusal without aborting capture.
+    }
+  }
+}
+
+} // namespace
+
+int main(int argc, char **argv) try {
+  QApplication app(argc, argv);
+
+  fs::path install = "working/game-clean";
+  std::string realm = "Celtic";
+  int regionId = 1;
+  int difficulty = 1;
+  unsigned seed = 18u;
+  unsigned commandDelayTicks = 2u;
+  fs::path commandsPath;
+  fs::path capturesPath;
+  fs::path streamDiffPath;
+  fs::path outDir;
+  fs::path savPath;
+  fs::path audioTracePath;
+  unsigned savBaseTick = 0u;
+  unsigned sampleEvery = 500u;
+  unsigned maxOutlierTriptychs = 30u;
+  std::string streamTitle = "stream";
+  std::optional<unsigned> maxTicksOpt;
+  bool explicitRealm = false;
+  bool explicitRegion = false;
+  bool explicitDifficulty = false;
+  bool explicitSeed = false;
+  std::optional<std::string> scriptOverridePath;
+  std::optional<std::string> playerWzdPath;
+  bool autoCutLevel = false;
+  bool disableWeather = false;
+  bool disableFow = false;
+  bool respectTutorialDialogue = false;
+  bool strictPe32 = false;
+
+  for (int i = 1; i < argc; ++i) {
+    const std::string arg = argv[i];
+    auto needVal = [&](const char *flag) -> std::string {
+      if (i + 1 >= argc)
+        throw std::runtime_error(std::string("Missing value for ") + flag);
+      return argv[++i];
+    };
+    if (arg == "--install") install = needVal("--install");
+    else if (arg == "--realm") { realm = needVal("--realm"); explicitRealm = true; }
+    else if (arg == "--region") { regionId = std::stoi(needVal("--region")); explicitRegion = true; }
+    else if (arg == "--difficulty") { difficulty = std::stoi(needVal("--difficulty")); explicitDifficulty = true; }
+    else if (arg == "--seed") { seed = static_cast<unsigned>(std::stoul(needVal("--seed"))); explicitSeed = true; }
+    else if (arg == "--command-delay") commandDelayTicks = static_cast<unsigned>(std::stoul(needVal("--command-delay")));
+    else if (arg == "--commands") commandsPath = needVal("--commands");
+    else if (arg == "--captures-file") capturesPath = needVal("--captures-file");
+    else if (arg == "--stream-diff") streamDiffPath = needVal("--stream-diff");
+    else if (arg == "--sample-every") sampleEvery = static_cast<unsigned>(std::stoul(needVal("--sample-every")));
+    else if (arg == "--max-outlier-triptychs") maxOutlierTriptychs = static_cast<unsigned>(std::stoul(needVal("--max-outlier-triptychs")));
+    else if (arg == "--stream-title") streamTitle = needVal("--stream-title");
+    else if (arg == "--out-dir") outDir = needVal("--out-dir");
+    else if (arg == "--sav") savPath = needVal("--sav");
+    else if (arg == "--sav-base-tick") savBaseTick = static_cast<unsigned>(std::stoul(needVal("--sav-base-tick")));
+    else if (arg == "--max-ticks") maxTicksOpt = static_cast<unsigned>(std::stoul(needVal("--max-ticks")));
+    else if (arg == "--audio-trace") audioTracePath = needVal("--audio-trace");
+    else if (arg == "--script-override") scriptOverridePath = needVal("--script-override");
+    else if (arg == "--player-wzd") playerWzdPath = needVal("--player-wzd");
+    else if (arg == "--auto-cut-level") autoCutLevel = true;
+    else if (arg == "--disable-weather") disableWeather = true;
+    else if (arg == "--disable-fow") disableFow = true;
+    else if (arg == "--respect-tutorial-dialogue") respectTutorialDialogue = true;
+    else if (arg == "--strict-pe32") strictPe32 = true;
+    else throw std::runtime_error("Unknown argument: " + arg);
+  }
+
+  if (outDir.empty() || (capturesPath.empty() && streamDiffPath.empty()))
+    throw std::runtime_error("Both --out-dir and either --captures-file or --stream-diff are required");
+
+  fs::create_directories(outDir);
+
+  std::vector<ScriptCmd> cmds;
+  if (!commandsPath.empty())
+    cmds = loadCommandFile(commandsPath);
+
+  enc::InstalledMissionLoadOptions opts;
+  opts.realm = realm;
+  opts.regionId = regionId;
+  opts.difficulty = difficulty;
+  opts.seed = seed;
+  opts.regionSeed = seed;
+  opts.autoCompleteDialogue = !respectTutorialDialogue;
+  opts.startEnemyWizardDormant = true;
+  opts.stitchFullRegion = true;
+  opts.loadCampaignWizardProfiles = true;
+  opts.poolCapacity = 96u;
+  if (scriptOverridePath)
+    opts.scriptOverrideText = readTextFile(*scriptOverridePath);
+  if (playerWzdPath)
+    opts.playerWizardPathOverride = *playerWzdPath;
+  for (const auto &cmd : cmds) {
+    if ((cmd.kind == "cast" || cmd.kind == "cast_owner") && !cmd.args.empty()) {
+      const unsigned spId = static_cast<unsigned>(cmd.args[0]);
+      if (std::find(opts.extraSpells.begin(), opts.extraSpells.end(), spId) == opts.extraSpells.end())
+        opts.extraSpells.push_back(spId);
+    }
+  }
+
+  if (!streamDiffPath.empty()) {
+    std::FILE *streamFp = (streamDiffPath == "-") ? stdin : std::fopen(streamDiffPath.string().c_str(), "rb");
+    if (!streamFp)
+      throw std::runtime_error("Cannot open --stream-diff input: " + streamDiffPath.string());
+
+    StreamPacket pkt;
+    if (!readStreamPacket(streamFp, pkt)) {
+      if (streamFp != stdin)
+        std::fclose(streamFp);
+      throw std::runtime_error("Stream-diff input contained 0 frames");
+    }
+
+    const recon::TerrainViewport vpOverride{
+        pkt.hdr.viewLeft,
+        pkt.hdr.viewTop,
+        pkt.hdr.viewRight,
+        pkt.hdr.viewBottom,
+    };
+
+    std::optional<enc::CampaignMissionSession::OriginalBattleImportReport> savImportReport;
+    auto scenePtr = openSceneForConfig(
+        install, savPath, realm, regionId, difficulty, seed,
+        explicitRealm, explicitRegion, explicitDifficulty, explicitSeed,
+        opts, vpOverride, strictPe32, disableWeather, disableFow, savImportReport);
+    auto *mission = scenePtr->missionSession();
+
+    if (!savPath.empty()) {
+      for (const auto &cmd : cmds) {
+        if (cmd.kind == "reseed" && cmd.tick == savBaseTick && !cmd.args.empty()) {
+          mission->reseedSimulationRandom(std::uint32_t(cmd.args[0]));
+        }
+      }
+    }
+
+    std::vector<std::optional<game::Point>> capturedStopCells(cmds.size());
+    bool directSavSlots = !savPath.empty();
+    std::optional<unsigned> cachedDormantPrefix;
+    unsigned currentTick = savPath.empty() ? 0u : savBaseTick;
+
+    std::ofstream metricsOut(outDir / "metrics.jsonl");
+    if (!metricsOut)
+      throw std::runtime_error("Cannot open metrics.jsonl in " + outDir.string());
+
+    std::vector<std::uint8_t> wineRgb;
+    std::vector<std::uint8_t> nativeRgb;
+    std::vector<std::uint8_t> prevWineRgb;
+    std::vector<std::uint8_t> prevNativeRgb;
+    StreamFrameHeader prevHdr{};
+    bool hasPrev = false;
+
+    std::uint64_t frameCount = 0u;
+    std::uint64_t reanchorCount = 0u;
+    std::uint64_t speechCount = 0u;
+    std::uint64_t outlierCount = 0u;
+    std::uint64_t flickerCount = 0u;
+    std::uint64_t outlierTriptychsSaved = 0u;
+    std::uint64_t sampleTriptychsSaved = 0u;
+    double sumMae = 0.0;
+    double maxMae = 0.0;
+    unsigned maxMaeTick = 0u;
+    double minSsim = 1.0;
+    double totalRenderMs = 0.0;
+    double totalDiffMs = 0.0;
+    const auto streamT0 = std::chrono::steady_clock::now();
+
+    bool havePkt = true;
+    while (havePkt) {
+      bool didReanchor = false;
+      if (!pkt.reanchorSavPath.empty()) {
+        // Hot-reload Native EncounterScene from live Wine retail .sav checkpoint
+        // without overriding the live saved PRNG seed!
+        scenePtr.reset();
+        savImportReport.reset();
+        scenePtr = openSceneForConfig(
+            install, fs::path(pkt.reanchorSavPath), realm, regionId, difficulty, seed,
+            explicitRealm, explicitRegion, explicitDifficulty, /*explicitSeed=*/false,
+            opts, vpOverride, strictPe32, disableWeather, disableFow, savImportReport);
+        mission = scenePtr->missionSession();
+        directSavSlots = true;
+        cachedDormantPrefix.reset();
+        currentTick = pkt.hdr.reanchorTick;
+        hasPrev = false;
+        didReanchor = true;
+        ++reanchorCount;
+      }
+
+      while (currentTick < pkt.hdr.renderedTick) {
+        const unsigned nextT = currentTick + 1u;
+        executeCommandsForTick(
+            nextT, cmds, commandDelayTicks, directSavSlots,
+            cachedDormantPrefix, capturedStopCells, mission);
+        scenePtr->step();
+        currentTick = nextT;
+      }
+
+      const auto tRender0 = std::chrono::steady_clock::now();
+      auto &sc = *scenePtr;
+      const auto dims = sc.committed().world.dimensions;
+      recon::TerrainCamera cam = sc.scene().camera();
+      cam.f11 = pkt.hdr.viewLeft;
+      cam.f15 = pkt.hdr.viewTop;
+      cam.f51 = pkt.hdr.viewW;
+      cam.f55 = pkt.hdr.viewH;
+      cam.view = static_cast<std::uint32_t>(pkt.hdr.view & 3);
+      cam.column = pkt.hdr.column;
+      cam.row = pkt.hdr.row;
+      cam.f41 = pkt.hdr.tileZ;
+      cam.f45 = pkt.hdr.offX;
+      cam.f49 = pkt.hdr.offY;
+      cam.f4d = pkt.hdr.offZ;
+      if (!autoCutLevel) {
+        cam.cutLevel = static_cast<std::uint32_t>(
+            std::clamp(pkt.hdr.cutLevel, 1, std::max(1, dims.z)));
+        cam.mode = static_cast<std::uint32_t>(std::clamp(pkt.hdr.cutMode, 0, 1));
+        if (pkt.hdr.detailLevel > 0)
+          sc.setTerrainDetailLevel(static_cast<std::uint32_t>(pkt.hdr.detailLevel));
+      }
+      recon::expandTerrainCameraWindow(
+          cam,
+          static_cast<std::uint32_t>(dims.x),
+          static_cast<std::uint32_t>(dims.y),
+          static_cast<std::uint32_t>(dims.z),
+          vpOverride);
+      sc.setLockRoofCutLevel(!autoCutLevel);
+      sc.setCamera(cam);
+      const QImage full = sc.present();
+      sc.setLockRoofCutLevel(false);
+      const auto tRender1 = std::chrono::steady_clock::now();
+
+      const auto tDiff0 = std::chrono::steady_clock::now();
+      int vw = 0, vh = 0;
+      extractWineViewportRgb(pkt, wineRgb, vw, vh);
+      QImage cropped = full.copy(pkt.hdr.viewLeft, pkt.hdr.viewTop, vw, vh)
+                           .convertToFormat(QImage::Format_RGB888);
+      if (cropped.width() != vw || cropped.height() != vh)
+        cropped = cropped.scaled(vw, vh, Qt::IgnoreAspectRatio, Qt::FastTransformation);
+      nativeRgb.resize(static_cast<std::size_t>(vw) * static_cast<std::size_t>(vh) * 3u);
+      for (int y = 0; y < vh; ++y) {
+        std::memcpy(nativeRgb.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(vw) * 3u,
+                    cropped.constScanLine(y),
+                    static_cast<std::size_t>(vw) * 3u);
+      }
+
+      FrameDiffMetrics m = computeFrameDiffMetrics(wineRgb, nativeRgb, vw, vh);
+      if (hasPrev && prevWineRgb.size() == wineRgb.size() && prevNativeRgb.size() == nativeRgb.size()) {
+        m.wineStepMae = computeStepMaeWorld(prevWineRgb, wineRgb, vw, vh);
+        m.nativeStepMae = computeStepMaeWorld(prevNativeRgb, nativeRgb, vw, vh);
+        if (m.nativeStepMae > std::max(12.0, m.wineStepMae * 2.5 + 6.0)) {
+          const bool camMoved =
+              (prevHdr.column != pkt.hdr.column || prevHdr.row != pkt.hdr.row ||
+               prevHdr.offX != pkt.hdr.offX || prevHdr.offY != pkt.hdr.offY ||
+               prevHdr.view != pkt.hdr.view);
+          const bool speechPan = (prevHdr.speechActive != 0 || pkt.hdr.speechActive != 0) && camMoved;
+          if (speechPan) {
+            m.speechCameraScroll = true;
+          } else {
+            m.flickerSpike = true;
+            ++flickerCount;
+          }
+        }
+      }
+      const auto tDiff1 = std::chrono::steady_clock::now();
+
+      const double renderMs = std::chrono::duration<double, std::milli>(tRender1 - tRender0).count();
+      const double diffMs = std::chrono::duration<double, std::milli>(tDiff1 - tDiff0).count();
+      totalRenderMs += renderMs;
+      totalDiffMs += diffMs;
+      ++frameCount;
+      sumMae += m.maeRgb;
+      if (m.maeRgb > maxMae) {
+        maxMae = m.maeRgb;
+        maxMaeTick = pkt.hdr.renderedTick;
+      }
+      if (m.ssim < minSsim)
+        minSsim = m.ssim;
+
+      const double maxAbsBias = std::max({std::abs(m.colorBiasRgb[0]),
+                                          std::abs(m.colorBiasRgb[1]),
+                                          std::abs(m.colorBiasRgb[2])});
+      const double blackDelta = std::abs(m.nativeBlackFrac - m.wineBlackFrac);
+      const bool isSpeech = (pkt.hdr.speechActive != 0);
+      if (isSpeech)
+        ++speechCount;
+      const bool isOutlier =
+          !isSpeech && ((m.maeRgb > 22.0) || (maxAbsBias > 14.0) || (blackDelta > 0.15) || m.flickerSpike);
+      if (isOutlier)
+        ++outlierCount;
+
+      std::string savedTrip;
+      const bool isSample =
+          (frameCount == 1u) || didReanchor ||
+          (sampleEvery > 0u && (frameCount % sampleEvery) == 0u);
+      if (isSample) {
+        const fs::path tp = outDir / "triptychs" /
+                            ("sample_t" + std::to_string(pkt.hdr.renderedTick) +
+                             "_f" + std::to_string(frameCount) + ".png");
+        saveStreamTriptychPng(tp, streamTitle + (didReanchor ? " [REANCHOR]" : " [SAMPLE]"),
+                              pkt.hdr, m, wineRgb, nativeRgb);
+        savedTrip = tp.string();
+        ++sampleTriptychsSaved;
+      } else if (isOutlier && outlierTriptychsSaved < maxOutlierTriptychs) {
+        const fs::path tp = outDir / "triptychs" /
+                            ("outlier_t" + std::to_string(pkt.hdr.renderedTick) +
+                             "_f" + std::to_string(frameCount) + ".png");
+        saveStreamTriptychPng(tp, streamTitle + " [OUTLIER]",
+                              pkt.hdr, m, wineRgb, nativeRgb);
+        savedTrip = tp.string();
+        ++outlierTriptychsSaved;
+      }
+
+      metricsOut << std::fixed << std::setprecision(4)
+                 << "{\"frame\":" << frameCount
+                 << ",\"tag\":" << pkt.hdr.tag
+                 << ",\"tick\":" << pkt.hdr.renderedTick
+                 << ",\"reanchored\":" << (didReanchor ? "true" : "false")
+                 << ",\"mae\":" << std::setprecision(3) << m.maeRgb
+                 << ",\"rmse\":" << m.rmseRgb
+                 << ",\"ssim\":" << std::setprecision(4) << m.ssim
+                 << ",\"bias\":[" << std::setprecision(3) << m.colorBiasRgb[0] << ","
+                 << m.colorBiasRgb[1] << "," << m.colorBiasRgb[2] << "]"
+                 << ",\"wineBlack\":" << std::setprecision(4) << m.wineBlackFrac
+                 << ",\"nativeBlack\":" << m.nativeBlackFrac
+                 << ",\"gt32Pct\":" << std::setprecision(2) << m.pctDiffGt32
+                 << ",\"wineStepMae\":" << std::setprecision(3) << m.wineStepMae
+                 << ",\"nativeStepMae\":" << m.nativeStepMae
+                 << ",\"flicker\":" << (m.flickerSpike ? "true" : "false")
+                 << ",\"speechActive\":" << (isSpeech ? "true" : "false")
+                 << ",\"outlier\":" << (isOutlier ? "true" : "false")
+                 << ",\"renderMs\":" << std::setprecision(2) << renderMs
+                 << ",\"diffMs\":" << diffMs;
+      if (!savedTrip.empty())
+        metricsOut << ",\"triptych\":\"" << savedTrip << "\"";
+      metricsOut << "}\n";
+      if ((frameCount & 31u) == 0u || didReanchor || isOutlier)
+        metricsOut.flush();
+
+      if (frameCount == 1u || didReanchor || (frameCount % 250u) == 0u) {
+        const double elapsedS = std::chrono::duration<double>(
+                                    std::chrono::steady_clock::now() - streamT0)
+                                    .count();
+        std::cout << std::fixed << std::setprecision(2)
+                  << "[stream] frame=" << frameCount
+                  << " tick=" << pkt.hdr.renderedTick
+                  << (didReanchor ? " [REANCHOR]" : "")
+                  << " mae=" << m.maeRgb
+                  << " ssim=" << std::setprecision(4) << m.ssim
+                  << std::setprecision(2)
+                  << " renderMs=" << renderMs
+                  << " diffMs=" << diffMs
+                  << " outliers=" << outlierCount
+                  << " flickers=" << flickerCount
+                  << " wall=" << elapsedS << "s\n"
+                  << std::flush;
+      }
+
+      prevWineRgb.swap(wineRgb);
+      prevNativeRgb.swap(nativeRgb);
+      prevHdr = pkt.hdr;
+      hasPrev = true;
+
+      havePkt = readStreamPacket(streamFp, pkt);
+    }
+
+    metricsOut.flush();
+    if (streamFp != stdin)
+      std::fclose(streamFp);
+
+    const double totalWallS = std::chrono::duration<double>(
+                                  std::chrono::steady_clock::now() - streamT0)
+                                  .count();
+    std::ofstream sumOut(outDir / "stream_summary.json");
+    sumOut << std::fixed << std::setprecision(4)
+           << "{\n"
+           << "  \"title\": \"" << streamTitle << "\",\n"
+           << "  \"frameCount\": " << frameCount << ",\n"
+           << "  \"reanchorCount\": " << reanchorCount << ",\n"
+           << "  \"speechCount\": " << speechCount << ",\n"
+           << "  \"outlierCount\": " << outlierCount << ",\n"
+           << "  \"flickerCount\": " << flickerCount << ",\n"
+           << "  \"sampleTriptychsSaved\": " << sampleTriptychsSaved << ",\n"
+           << "  \"outlierTriptychsSaved\": " << outlierTriptychsSaved << ",\n"
+           << "  \"meanMaeRgb\": " << (frameCount ? (sumMae / double(frameCount)) : 0.0) << ",\n"
+           << "  \"maxMaeRgb\": " << maxMae << ",\n"
+           << "  \"maxMaeTick\": " << maxMaeTick << ",\n"
+           << "  \"minSsim\": " << minSsim << ",\n"
+           << "  \"meanRenderMs\": " << (frameCount ? (totalRenderMs / double(frameCount)) : 0.0) << ",\n"
+           << "  \"meanDiffMs\": " << (frameCount ? (totalDiffMs / double(frameCount)) : 0.0) << ",\n"
+           << "  \"wallSeconds\": " << totalWallS << "\n"
+           << "}\n";
+    return 0;
+  }
+
+  auto captures = loadCapturesFile(capturesPath);
+  if (captures.empty())
+    throw std::runtime_error("No capture entries found in " + capturesPath.string());
+
+  unsigned maxTick = savBaseTick;
+  for (const auto &sp : captures)
+    maxTick = std::max(maxTick, sp.renderedTick);
+  if (maxTicksOpt)
+    maxTick = std::max(maxTick, *maxTicksOpt);
+
+  const recon::TerrainViewport vpOverride{
+      captures.front().viewLeft,
+      captures.front().viewTop,
+      captures.front().viewRight,
+      captures.front().viewBottom,
+  };
+
+  std::optional<enc::CampaignMissionSession::OriginalBattleImportReport> savImportReport;
+  auto scenePtr = openSceneForConfig(
+      install, savPath, realm, regionId, difficulty, seed,
+      explicitRealm, explicitRegion, explicitDifficulty, explicitSeed,
+      opts, vpOverride, strictPe32, disableWeather, disableFow, savImportReport);
+  auto &sc = *scenePtr;
+  auto *mission = sc.missionSession();
 
   // Live PureNativeBattleAudio -> SoundCatalogPlayer/Device trace + PCM health check.
   struct AudioTraceEntry {
