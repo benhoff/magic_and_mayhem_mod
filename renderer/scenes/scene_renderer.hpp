@@ -149,19 +149,23 @@ private:
         struct Entry {
             const assets::ResourceId* id=nullptr;
             const assets::VisualResource* resource=nullptr;
+            std::uint64_t revision=0;
+            bool indexed=false;
         };
         std::array<Entry,4> entries{};
         std::size_t next=0;
-        const assets::VisualResource* lookup(const assets::ResourceId& id) const {
-            for(const auto& e:entries)if(e.id&&*e.id==id)return e.resource;
+        const Entry* lookup(const assets::ResourceId& id) const {
+            for(const auto& e:entries)if(e.id&&*e.id==id)return &e;
             return nullptr;
         }
-        void remember(const assets::ResourceId& id,const assets::VisualResource* res){
-            entries[next]={&id,res};
+        const Entry& remember(const assets::ResourceId& id,const assets::VisualResource* res,std::uint64_t rev,bool idx){
+            auto& slot=entries[next];
+            slot={&id,res,rev,idx};
             next=(next+1u)&3u;
+            return slot;
         }
     };
-    void validate(const SceneDraw&,ValidateCache&);
+    void validate(const SceneDraw&,ValidateCache&,bool* allIndexedReady=nullptr);
     std::optional<ResourceUploadRequest> request(const SceneDraw&);
 };
 }

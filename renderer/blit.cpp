@@ -1750,6 +1750,24 @@ void GlBlitter::copy(SurfaceId source,SurfaceId destination,Rect r,int x,int y,s
     dst.validity.define({x,y,x+r.right-r.left,y+r.bottom-r.top});
 }
 void GlBlitter::composite(SurfaceId source,SurfaceId destination,Rect r,int x,int y,SurfaceId mask,const SpriteComposite& c,const std::array<std::uint16_t,256>* palette,std::uint64_t paletteStamp){
+    if(!isolated_ && impl_->batchDepth>0 && c.mode==CompositeMode::copy && palette!=nullptr){
+        auto& p=*impl_;auto& src=p.get(source);auto& dst=p.get(destination);auto& coverage=p.get(mask);
+        const bool rgb565=dst.format.bits==16&&dst.format.masks==std::array<std::uint32_t,3>{0xf800,0x7e0,0x1f};
+        if(source==destination||mask==destination||!rgb565||src.format.bits!=dst.format.bits||src.format.masks!=dst.format.masks||coverage.format.bits!=8||coverage.width!=src.width||coverage.height!=src.height){
+            DiagnosticCall diagnostic(__func__,{std::uint64_t(source),std::uint64_t(destination),std::uint64_t(r.left),std::uint64_t(r.top),std::uint64_t(r.right),std::uint64_t(r.bottom),std::uint64_t(x),std::uint64_t(y),std::uint64_t(mask),std::uint64_t(int(c.mode)),std::uint64_t(c.rowPeriod),std::uint64_t(c.retainOutsideDisplacement),1u});
+            throw std::invalid_argument("Composition requires matching packed colour storage and coverage; RGB555 admits only unpaletted colour blends");
+        }
+        if(r.left<0||r.top<0||r.right<=r.left||r.bottom<=r.top||r.right>src.width||r.bottom>src.height||x<0||y<0||x>dst.width-(r.right-r.left)||y>dst.height-(r.bottom-r.top)){
+            DiagnosticCall diagnostic(__func__,{std::uint64_t(source),std::uint64_t(destination),std::uint64_t(r.left),std::uint64_t(r.top),std::uint64_t(r.right),std::uint64_t(r.bottom),std::uint64_t(x),std::uint64_t(y),std::uint64_t(mask),std::uint64_t(int(c.mode)),std::uint64_t(c.rowPeriod),std::uint64_t(c.retainOutsideDisplacement),1u});
+            throw std::invalid_argument("Composition rectangle outside storage");
+        }
+        if(!src.validity.known(r)||!coverage.validity.known(r)||!dst.validity.known({0,0,dst.width,dst.height})){
+            DiagnosticCall diagnostic(__func__,{std::uint64_t(source),std::uint64_t(destination),std::uint64_t(r.left),std::uint64_t(r.top),std::uint64_t(r.right),std::uint64_t(r.bottom),std::uint64_t(x),std::uint64_t(y),std::uint64_t(mask),std::uint64_t(int(c.mode)),std::uint64_t(c.rowPeriod),std::uint64_t(c.retainOutsideDisplacement),1u});
+            p.requireKnown(src,r,__func__,__LINE__);p.requireKnown(coverage,r,__func__,__LINE__);p.requireKnown(dst,{0,0,dst.width,dst.height},__func__,__LINE__);
+        }
+        p.copyTexture(src.native,coverage.native,dst,r,x,y,std::nullopt,UINT32_MAX,palette,paletteStamp);
+        return;
+    }
     DiagnosticCall diagnostic(__func__,{std::uint64_t(source),std::uint64_t(destination),std::uint64_t(r.left),std::uint64_t(r.top),std::uint64_t(r.right),std::uint64_t(r.bottom),std::uint64_t(x),std::uint64_t(y),std::uint64_t(mask),std::uint64_t(int(c.mode)),std::uint64_t(c.rowPeriod),std::uint64_t(c.retainOutsideDisplacement),std::uint64_t(bool(palette))});
     if(c.mode==CompositeMode::displace)diagnostic.append(c.rowOffsets);
     if(isolated_){isolated_->call(wire::message(wire::Op::composite,source,destination,r,x,y,mask,c,palette?std::optional<std::array<std::uint16_t,256>>(*palette):std::nullopt),true);return;}

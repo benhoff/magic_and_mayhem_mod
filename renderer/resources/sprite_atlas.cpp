@@ -15,15 +15,20 @@ SpriteAtlas::~SpriteAtlas(){clear();}
 bool SpriteAtlas::ready(const ResourceUploadRequest& r) const{
     const auto it=entries_.find(key(r));return it!=entries_.end()&&!it->second.pending;
 }
-bool SpriteAtlas::isIndexedReady(const assets::ResourceId& id,std::uint64_t revision,std::size_t frame) const{
-    const IndexedBank* bank=nullptr;
-    if(lastBankId_&&*lastBankId_==id){bank=lastBank_;}
-    else{
-        const auto bit=indexedBanks_.find(id);
-        if(bit==indexedBanks_.end())return false;
-        bank=&bit->second;
+SpriteAtlas::IndexedBank* SpriteAtlas::findIndexedBank(const assets::ResourceId& id) const{
+    for(const auto& slot:bankCache_){
+        if(slot.id&&*slot.id==id)return slot.bank;
     }
-    if(bank->revision!=revision||frame>=bank->frames.size())return false;
+    const auto bit=indexedBanks_.find(id);
+    if(bit==indexedBanks_.end())return nullptr;
+    auto* bank=const_cast<IndexedBank*>(&bit->second);
+    bankCache_[bankCacheNext_]={&bit->first,bank};
+    bankCacheNext_=(bankCacheNext_+1u)&3u;
+    return bank;
+}
+bool SpriteAtlas::isIndexedReady(const assets::ResourceId& id,std::uint64_t revision,std::size_t frame) const{
+    const IndexedBank* bank=findIndexedBank(id);
+    if(!bank||bank->revision!=revision||frame>=bank->frames.size())return false;
     const Entry* ep=bank->frames[frame];
     return ep&&!ep->pending;
 }
@@ -145,14 +150,8 @@ void SpriteAtlas::drawEntry(Entry& e,SurfaceId destination,int anchorX,int ancho
     renderer_.composite(e.page->pixels,destination,source,int(left),int(top),e.page->mask,composite,palette,effectiveStamp);
 }
 bool SpriteAtlas::drawIndexedIfReady(const assets::ResourceId& id,std::uint64_t revision,std::size_t frame,SurfaceId destination,int anchorX,int anchorY,std::optional<Rect> viewport,const SpriteColourTable* colours,const SpriteComposite& composite,std::uint64_t paletteStamp){
-    IndexedBank* bank=nullptr;
-    if(lastBankId_&&*lastBankId_==id){bank=lastBank_;}
-    else{
-        const auto bit=indexedBanks_.find(id);
-        if(bit==indexedBanks_.end())return false;
-        lastBankId_=&bit->first;lastBank_=&bit->second;bank=lastBank_;
-    }
-    if(bank->revision!=revision||frame>=bank->frames.size())return false;
+    IndexedBank* bank=findIndexedBank(id);
+    if(!bank||bank->revision!=revision||frame>=bank->frames.size())return false;
     Entry* ep=bank->frames[frame];
     if(!ep||ep->pending)return false;
     drawEntry(*ep,destination,anchorX,anchorY,viewport,colours,composite,paletteStamp);
@@ -173,7 +172,7 @@ void SpriteAtlas::drawRegion(const ResourceUploadRequest& request,SurfaceId dest
     renderer_.composite(entry.page->pixels,destination,source,x,y,entry.page->mask,composite,palette);
 }
 void SpriteAtlas::release(const assets::ResourceId& id){
-    if(lastBankId_&&*lastBankId_==id){lastBankId_=nullptr;lastBank_=nullptr;}
+    invalidateBankCache();
     indexedBanks_.erase(id);
     activeRevisions_.erase(id);
     const Key lo{int(id.kind),id.name,0u,0u,std::numeric_limits<int>::min(),std::numeric_limits<int>::min(),false,std::nullopt};
@@ -183,5 +182,5 @@ void SpriteAtlas::release(const assets::ResourceId& id){
     }
     for(auto it=pages_.begin();it!=pages_.end();){auto* page=&*it++;if(!page->entries)erasePage(page);}
 }
-void SpriteAtlas::clear(){lastBankId_=nullptr;lastBank_=nullptr;indexedBanks_.clear();activeRevisions_.clear();while(!pages_.empty())erasePage(&pages_.front());stats_.evictions+=entries_.size();entries_.clear();stats_.frames=0;}
+void SpriteAtlas::clear(){invalidateBankCache();indexedBanks_.clear();activeRevisions_.clear();while(!pages_.empty())erasePage(&pages_.front());stats_.evictions+=entries_.size();entries_.clear();stats_.frames=0;}
 }

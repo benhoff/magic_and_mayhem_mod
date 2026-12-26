@@ -36,8 +36,11 @@ private:
     std::map<Key,Entry> entries_;
     std::map<assets::ResourceId,std::uint64_t> activeRevisions_;
     std::map<assets::ResourceId,IndexedBank> indexedBanks_;
-    const assets::ResourceId* lastBankId_=nullptr;
-    IndexedBank* lastBank_=nullptr;
+    struct BankSlot {const assets::ResourceId* id=nullptr;IndexedBank* bank=nullptr;};
+    mutable std::array<BankSlot,4> bankCache_{};
+    mutable std::size_t bankCacheNext_=0;
+    IndexedBank* findIndexedBank(const assets::ResourceId&) const;
+    void invalidateBankCache() const {bankCache_={};bankCacheNext_=0;}
     static Key key(const ResourceUploadRequest&);
     void detachIndexed(const Key&);
     void drawEntry(Entry&,SurfaceId,int,int,std::optional<Rect>,const SpriteColourTable*,const SpriteComposite&,
