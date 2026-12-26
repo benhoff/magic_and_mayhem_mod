@@ -97,7 +97,8 @@ void Combat::remove(m::AutonomousCreature &a) {
   const bool wasKing =
       a.ai.active && isCombatCreature(a.ai.type) &&
       ((a.ai.slot < c.execution.size() && c.execution[a.ai.slot].bonusMode124 == 2u) ||
-       (a.ai.health > 0u && a.ai.slot < c.generations.size() &&
+       (!p->strictPe32KingDeathSuccession && a.ai.health > 0u &&
+        a.ai.slot < c.generations.size() &&
         pe32CreatureRank(c, *p, {a.ai.slot, c.generations[a.ai.slot]}) == 2u));
   unreserveOwnedActorOccupancy(c, *p, a);
   // Exact 0x0051f70f..0x0051f773: disengage target if melee/interact engaged (+0x664).
@@ -438,7 +439,10 @@ std::optional<int> Combat::resolveEffectiveDamageAmount(
     const auto &srcActor = c.world.creatures[unsigned(sourceSlot)];
     if (isCombatCreature(srcActor.ai.type)) {
       const game::Handle srcHandle{srcActor.ai.slot, c.generations.at(srcActor.ai.slot)};
-      unsigned rank = pe32CreatureRank(c, *p, srcHandle);
+      unsigned rank =
+          (p->strictPe32KingDeathSuccession && unsigned(sourceSlot) < c.execution.size())
+              ? c.execution[unsigned(sourceSlot)].bonusMode124
+              : pe32CreatureRank(c, *p, srcHandle);
       if (rank == 0u &&
           (srcActor.ai.type >= p->pe32SpeciesRankThresholds.size() ||
            p->pe32SpeciesRankThresholds[srcActor.ai.type].lordXp == 0)) {
@@ -803,7 +807,7 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
   const bool wasKingBeforeDeath =
       before > 0u && a.ai.active && isCombatCreature(a.ai.type) &&
       ((a.ai.slot < c.execution.size() && c.execution[a.ai.slot].bonusMode124 == 2u) ||
-       (a.ai.slot < c.generations.size() &&
+       (!p->strictPe32KingDeathSuccession && a.ai.slot < c.generations.size() &&
         pe32CreatureRank(c, *p, {a.ai.slot, c.generations[a.ai.slot]}) == 2u));
 
   // Exact Chaos.exe 0x005148de..0x0051491b -> 0x00513e40 (Creature::Shatter):
@@ -1102,8 +1106,11 @@ void Combat::hit(m::AutonomousCreature &a) {
   parameters.chargeScalar = int(e.previousMoveVariant);
   e.previousMove = 0;
   parameters.power = int(e.valueScale8ed);
-  if (a.ai.type == 20 && targetNt.isUndead)
-    parameters.power += 50; // Champion of Law holy smite bonus vs Undead.
+  // Exact Chaos.exe 0x0050c47d..0x0050c4ab: only Creature+0x8ed (valueScale8ed)
+  // feeds the percentage melee power modifier; Champion of Law's anti-Undead
+  // damage is already authored directly in creature.cfg HTH[20][undead].
+  if (!usePe32Rules && a.ai.type == 20 && targetNt.isUndead)
+    parameters.power += 50; // Non-PE32 fallback holy smite bonus vs Undead.
   parameters.height = a.ai.position.z - b.ai.position.z;
   const unsigned relDir = unsigned(m::relativeDirection(
       a.ai.position, b.ai.position, c.actions.motion.at(b.ai.slot).direction,
@@ -1250,7 +1257,10 @@ void Combat::hit(m::AutonomousCreature &a) {
       // 515ef6 passes the requested amount, even on overkill. Spell damage
       // and AI task valuation never enter this melee callback.
       const game::Handle atkHandle{a.ai.slot, c.generations.at(a.ai.slot)};
-      const unsigned oldRank = pe32CreatureRank(c, *p, atkHandle);
+      const unsigned oldRank =
+          (p->strictPe32KingDeathSuccession && a.ai.slot < c.execution.size())
+              ? c.execution[a.ai.slot].bonusMode124
+              : pe32CreatureRank(c, *p, atkHandle);
       const auto at = xpOffset(c, a.ai.slot) + 4;
       const auto xp = get(c.backend, at);
       need(unsigned(event.value) <= UINT32_MAX - xp, "encounter experience overflow");

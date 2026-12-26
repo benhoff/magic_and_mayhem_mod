@@ -835,7 +835,9 @@ void Combat::advanceCreatureMrRecovery() {
     if (!m::isWizardKind(a.ai.kind) && isCombatCreature(a.ai.type) &&
         isVeterancyBattle(p->bytes) && c.backend.size() > xpOffset(c, 0)) {
       const unsigned rank =
-          pe32CreatureRank(c, *p, {a.ai.slot, c.generations.at(a.ai.slot)});
+          (p->strictPe32KingDeathSuccession && a.ai.slot < c.execution.size())
+              ? c.execution[a.ai.slot].bonusMode124
+              : pe32CreatureRank(c, *p, {a.ai.slot, c.generations.at(a.ai.slot)});
       if (rank > 0u) {
         maxMr = unsigned(std::max<std::int32_t>(
             0, game::pe32ApplyCreatureRankBooster(int(maxMr), rank, p->pe32ManaSystemRules)));

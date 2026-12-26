@@ -169,10 +169,13 @@ std::optional<unsigned> promoteNextKingForSpecies(cs::Continuation &c, const Pro
   std::int32_t bestXp = 0;
   std::optional<unsigned> chosenSlot;
   for (unsigned i = 0; i < c.world.creatures.size(); ++i) {
-    if (i == excludedSlot)
+    const bool isDyingKing = (i == excludedSlot);
+    if (isDyingKing && !p.strictPe32KingDeathSuccession)
       continue;
     const auto &other = c.world.creatures[i];
-    if (!other.ai.active || !other.ai.health || other.ai.type != species)
+    if (!isDyingKing && (!other.ai.active || !other.ai.health))
+      continue;
+    if (other.ai.type != species)
       continue;
     const auto otherXp = static_cast<std::int32_t>(
         std::min<unsigned>(get(c.backend, xpOffset(c, i) + 4), 0x7fffffffu));
@@ -181,7 +184,7 @@ std::optional<unsigned> promoteNextKingForSpecies(cs::Continuation &c, const Pro
       chosenSlot = i;
     }
   }
-  if (!chosenSlot || bestXp <= th.kingXp)
+  if (!chosenSlot || *chosenSlot == excludedSlot || bestXp <= th.kingXp)
     return std::nullopt;
   const unsigned oldRank =
       (*chosenSlot < c.execution.size() && c.execution[*chosenSlot].bonusMode124 < 2u)

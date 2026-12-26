@@ -260,7 +260,7 @@ void CampaignMissionSession::snapPortalToLegalStand(
                    std::clamp(candidate.y, 0, std::max(0, d.y - 1))) *
                       d.x +
                   std::clamp(candidate.x, 0, std::max(0, d.x - 1)));
-              auto localRng = cs::model::seedRandom(0x499602d2u ^ seedCell);
+              auto localRng = cs::model::seedRandom(seedCell);
               game::Pe32NearestPlacementInput pin{};
               pin.anchor = {candidate.x, candidate.y, candidate.z};
               pin.speciesId = int(wiz.ai.type);
@@ -741,23 +741,69 @@ std::optional<cs::model::Cell> CampaignMissionSession::initializeHermesActorAndS
     c.actions.motion[chosenSlot] = {};
 
   // Find nearest legal flying cell (0x00567782 -> 0x004f5230).
-  // Check one layer above target first if ground cell is occupied by an object/unit,
-  // otherwise exact target cell or nearest airborne cell.
-  cs::model::Cell probeTarget = targetArena;
-  if (probeTarget.z + 1 < c.world.dimensions.z - 1) {
-    bool targetOccupied = false;
-    for (const auto &obj : c.native.worldObjects) {
-      if (obj.active && obj.position == probeTarget) {
-        targetOccupied = true;
-        break;
-      }
-    }
-    if (!targetOccupied && !geom.legal(actor, probeTarget))
-      targetOccupied = true;
-    if (targetOccupied)
-      ++probeTarget.z;
+  std::optional<cs::model::Cell> stand;
+  if (c.native.wizards && c.native.wizards->economy.originalRules &&
+      c.world.dimensions.x > 0 && c.world.dimensions.y > 0 && c.world.dimensions.z > 0) {
+    const auto d = c.world.dimensions;
+    auto wrapCoord = [](int v, int span) {
+      int m = v % span;
+      return m < 0 ? m + span : m;
+    };
+    const cs::model::Cell anchor{
+        wrapCoord(targetArena.x, d.x),
+        wrapCoord(targetArena.y, d.y),
+        std::clamp(targetArena.z, 0, d.z - 1)};
+    const std::uint32_t seedCell =
+        std::uint32_t((anchor.z * d.y + anchor.y) * d.x + anchor.x);
+    auto localRng = cs::model::seedRandom(seedCell);
+    game::Pe32NearestPlacementInput pin{};
+    pin.anchor = {anchor.x, anchor.y, anchor.z};
+    pin.speciesId = int(actor.ai.type);
+    pin.canFly = true;
+    pin.movementKind = int(actor.movementKind);
+    pin.waterLevel = int(profile_.waterLevel);
+    pin.mapWidthTiles = d.x;
+    pin.mapHeightTiles = d.y;
+    pin.mapDepthTiles = d.z;
+    pin.wrapToroidal = profile_.navigationSeal.empty();
+    auto mh = geom.movement();
+    const auto params = reconstruction::creature_movement_parameters(geom.actor(chosenSlot));
+    const auto placed = game::pe32FindNearestValidPlacement(
+        pin,
+        [&]() { return cs::model::nextRandom(localRng); },
+        [&](game::Pe32IntVec3 q) {
+          return mh.check(reconstruction::MovementCheck::check_46b0, {q.x, q.y, q.z}, params);
+        },
+        [&](game::Pe32IntVec3 q) {
+          return mh.check(reconstruction::MovementCheck::check_41a0, {q.x, q.y, q.z}, params);
+        },
+        [&](game::Pe32IntVec3 q) { return geom.ground(actor, {q.x, q.y, q.z}); },
+        [&](game::Pe32IntVec3 q) { return geom.cell(actor, {q.x, q.y, q.z}); },
+        [&](game::Pe32IntVec3 from, game::Pe32IntVec3 to) {
+          return geom.line(actor, {from.x, from.y, from.z}, {to.x, to.y, to.z});
+        });
+    if (placed.found)
+      stand = cs::model::Cell{placed.cell.x, placed.cell.y, placed.cell.z};
   }
-  const auto stand = findLegalStandNear(c, actor, probeTarget, /*allowAir=*/true);
+  if (!stand) {
+    // Fallback: check one layer above target first if ground cell is occupied by an object/unit,
+    // otherwise exact target cell or nearest airborne cell.
+    cs::model::Cell probeTarget = targetArena;
+    if (probeTarget.z + 1 < c.world.dimensions.z - 1) {
+      bool targetOccupied = false;
+      for (const auto &obj : c.native.worldObjects) {
+        if (obj.active && obj.position == probeTarget) {
+          targetOccupied = true;
+          break;
+        }
+      }
+      if (!targetOccupied && !geom.legal(actor, probeTarget))
+        targetOccupied = true;
+      if (targetOccupied)
+        ++probeTarget.z;
+    }
+    stand = findLegalStandNear(c, actor, probeTarget, /*allowAir=*/true);
+  }
   if (!stand) {
     actor.ai.active = false;
     actor.ai.health = 0;
@@ -793,6 +839,26 @@ std::optional<cs::model::Cell> CampaignMissionSession::initializeHermesActorAndS
     c.execution[chosenSlot].roamHome = *stand;
   geom.snap(actor, *stand);
   geom.reserve(actor, *stand, true);
+  if (chosenSlot < c.native.pe32PhaseSlots.size()) {
+    unsigned cand = 0u;
+    for (;;) {
+      bool inUse = false;
+      for (unsigned i = 0u; i < c.world.creatures.size() && i < c.native.pe32PhaseSlots.size();
+           ++i) {
+        if (i != chosenSlot && c.world.creatures[i].ai.active &&
+            c.native.pe32PhaseSlots[i] == cand) {
+          inUse = true;
+          break;
+        }
+      }
+      if (!inUse)
+        break;
+      ++cand;
+    }
+    c.native.pe32PhaseSlots[chosenSlot] = cand;
+    if (cand + 1u > c.native.nextPe32PhaseSlot)
+      c.native.nextPe32PhaseSlot = cand + 1u;
+  }
 
   // Exact Chaos.exe 0x0056781b: initial facing 5 (SW, toward camera).
   if (chosenSlot < c.actions.motion.size())

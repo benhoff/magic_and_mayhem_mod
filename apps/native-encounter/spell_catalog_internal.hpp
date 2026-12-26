@@ -185,7 +185,10 @@ inline unsigned targetMagicResistFor(const cs::Continuation &c, const Profile &p
   unsigned baseMr =
       a.ai.type < profile.native.types.size() ? profile.native.types[a.ai.type].magicResist : 0u;
   if (isCombatCreature(a.ai.type)) {
-    const unsigned rank = pe32CreatureRank(c, profile, {slot, c.generations.at(slot)});
+    const unsigned rank =
+        (profile.strictPe32KingDeathSuccession && slot < c.execution.size())
+            ? c.execution[slot].bonusMode124
+            : pe32CreatureRank(c, profile, {slot, c.generations.at(slot)});
     if (rank > 0u) {
       baseMr = unsigned(std::max<std::int32_t>(
           0, game::pe32ApplyCreatureRankBooster(int(baseMr), rank, profile.pe32ManaSystemRules)));
@@ -239,6 +242,44 @@ inline bool isTargetMagicImmune(const cs::Continuation &c, unsigned slot,
   return c.maintenance[slot].status821 > 0u &&
          (slot >= c.world.creatures.size() || c.world.creatures[slot].animationKind != 1u) &&
          c.execution[slot].valueScale8ed == baseCombat;
+}
+
+inline void triggerPe32ElectricShock(cs::Continuation &c, const Profile &profile,
+                                     unsigned targetSlot, unsigned spellId) {
+  if (targetSlot >= c.world.creatures.size())
+    return;
+  const auto &tgt = c.world.creatures[targetSlot];
+  if (!living(tgt) || isTargetMagicImmune(c, targetSlot, &profile))
+    return;
+  // Exact Chaos.exe 0x005227e0 (Creature::Shock): plays 743 (0x2e7 Shocker),
+  // sets block855 = 1, and starts the creature's secondary shock overlay ANI
+  // (+0x825 = auxiliary[MaintenanceAnimation::response]) on bodyAsset sequence
+  // (animationFacing & 7) + 8. Maintenance clears block855 on completion.
+  recordSimulationCue(
+      c, {0u, c.native.tick, SimulationCueKind::effectCue, 743u,
+          targetSlot, spellId, tgt.ai.position});
+  if (c.native.wizards && c.native.wizards->economy.originalRules &&
+      targetSlot < c.execution.size() && targetSlot < c.native.animation.size() &&
+      tgt.ai.type < profile.native.types.size()) {
+    const unsigned asset = profile.native.types[tgt.ai.type].bodyAsset;
+    const unsigned seq = (c.execution[targetSlot].animationFacing & 7u) + 8u;
+    if (asset < profile.native.animation.size()) {
+      const auto &ani = profile.native.animation[asset];
+      if (seq + 1u < ani.starts.size() &&
+          ani.starts[seq] < ani.starts[seq + 1u] &&
+          ani.starts[seq + 1u] <= ani.records.size()) {
+        std::vector<assets::AnimationRecord> recs(
+            ani.records.begin() + ani.starts[seq],
+            ani.records.begin() + ani.starts[seq + 1u]);
+        r::NoCdAnimationController player(std::move(recs));
+        player.start(false);
+        c.native.animation[targetSlot]
+            .auxiliary[unsigned(m::MaintenanceAnimation::response)] = {
+            asset, seq, true, player.state()};
+        c.execution[targetSlot].block855 = 1u;
+      }
+    }
+  }
 }
 
 inline game::Pe32WizardEquipMode activeEquipModeFor(const cs::Continuation &c,

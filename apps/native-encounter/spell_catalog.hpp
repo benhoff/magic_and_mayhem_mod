@@ -303,7 +303,8 @@ inline bool hasActivePe32BlastCloud(const cs::NativeWizardState &s) {
   for (const auto &ef : s.effects) {
     if (ef.active && ef.extended &&
         ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
-        (ef.spell == 89u || ef.spell == 62u)) {
+        (ef.spell == 89u || ef.spell == 62u) &&
+        ef.extended->appliedCount <= 8u) {
       return true;
     }
   }

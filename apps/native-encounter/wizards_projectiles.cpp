@@ -94,7 +94,9 @@ game::Pe32BallisticCreatureProbe makeBallisticCreatureProbe(
         ordinal >= c.world.creatures.size())
       return;
     const auto &actor = c.world.creatures[ordinal];
-    if (!living(actor) || actor.ai.type == 27u)
+    // Exact Chaos.exe 0x004e2678: 0x004e1db0 checks cell.occupant without requiring
+    // health > 0, so falling airborne corpses (beh 16) still deflect throw arcs.
+    if (!actor.ai.active || actor.ai.type == 27u)
       return;
     const std::int32_t wSub = dims.x * 32;
     const std::int32_t hSub = dims.y * 32;

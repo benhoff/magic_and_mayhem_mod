@@ -375,10 +375,10 @@ BallisticOrbStepResult stepLiveBallisticCastDeliveryOrb(
         if (occSlot >= c.world.creatures.size() || occSlot == ex.source)
           continue;
         const auto &occ = c.world.creatures[occSlot];
-        const bool isCorpseTarget =
-            (spell == 52u && occ.ai.active && occ.ai.health == 0u &&
-             (occ.ai.corpseA != 0u || occ.ai.corpseB != 0u));
-        if ((!living(occ) && !isCorpseTarget) || occ.ai.type == 27u)
+        // Exact Chaos.exe 0x00488a08..0x00488a1b: any creature still occupying a
+        // map cell (including falling corpses with health == 0 before unreservation)
+        // intercepts ET 6 ballistic orbs; only species 27 (Hermes) is skipped.
+        if (!occ.ai.active || occ.ai.type == 27u)
           continue;
         const int odx =
             game::pe32TorusSignedDelta(x, occ.finePosition.x, spanFx);
@@ -1043,40 +1043,113 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
        desc.kind == Pe32SpellHandlerKind::magicMist)) {
     // Exact Chaos.exe 0x0048bcab (SPELL_43 Disenchant, BlastWave power=250 falloff=25),
     // 0x0048d461 (SPELL_38 Bury, BlastWave power=35 falloff=3), and
-    // 0x0048d679 (SPELL_77 Magic Mist, BlastWave power=40 falloff=5, ET 45 life=18t):
+    // 0x0048d679 (SPELL_77 Magic Mist, BlastWave power=40 falloff=5, ET 45 life=17):
     // reserve ET 44/45 dynamic EffectManager slots so pool saturation (1875 slots)
-    // matches 0x0049cdb0 CastSpell rejection, 0x0049ce4e Gooey Blob eviction, and
-    // 0x004a03c7 Fireball BlastWave pool-overflow immediate terrain destruction.
+    // matches 0x0049cdb0 CastSpell rejection, BlastWave tail truncation, and 0x0049ce4e.
     const int initPower =
         desc.kind == Pe32SpellHandlerKind::disenchant
             ? std::max(1, ex.damage > 0 ? ex.damage : 250)
-            : (desc.kind == Pe32SpellHandlerKind::magicMist
-                   ? std::max(1, ex.damage > 0 ? ex.damage : 40)
-                   : std::max(1, ex.damage > 0 ? ex.damage : 35));
-    const int falloff =
-        desc.kind == Pe32SpellHandlerKind::disenchant
-            ? 25
-            : (desc.kind == Pe32SpellHandlerKind::magicMist ? 5 : 3);
+            : (desc.kind == Pe32SpellHandlerKind::bury
+                   ? std::max(1, ex.damage > 0 ? ex.damage : 35)
+                   : std::max(1, ex.damage > 0 ? ex.damage : 40));
+    const int falloff = desc.kind == Pe32SpellHandlerKind::disenchant
+                            ? 25
+                            : (desc.kind == Pe32SpellHandlerKind::bury ? 3 : 5);
     const unsigned et45Life =
-        desc.kind == Pe32SpellHandlerKind::disenchant
-            ? 10u
-            : (desc.kind == Pe32SpellHandlerKind::magicMist ? 18u : 13u);
-    // Exact Chaos.exe 0x0049ff6f..0x0049ff74: BlastWave mode != 0 (Magic Mist mode=1,
-    // Disenchant mode=2, Bury mode=3) sets ignoreResistance=true so solid terrain
-    // blocks wave propagation instead of capping absorption by blastResistance.
+        desc.kind == Pe32SpellHandlerKind::magicMist
+            ? 17u
+            : (desc.kind == Pe32SpellHandlerKind::bury ? 16u : 10u);
+    // Exact Chaos.exe 0x0049ff6f..0x0049ff74: BlastWave mode != 0 (Disenchant mode=2,
+    // Bury mode=3, Magic Mist mode=4) sets ignoreResistance=true so solid terrain blocks
+    // wave propagation instead of capping absorption by blastResistance.
     const auto bw = propagateNativeBlastWave(c, profile, ex.aim, initPower, falloff, true);
     const unsigned admitted = registerPe32BlastPoolLease(c, profile, s, bw, et45Life);
     // Exact Chaos.exe 0x004a03c7..0x004a049c: when the 1875-slot dynamic pool fills,
-    // Disenchant (mode 2) skips remaining cells past the admitted MSVC-order prefix.
+    // Disenchant (mode 2) and Magic Mist (mode 4) skip remaining cells past the
+    // admitted MSVC-order prefix.
     e.placement.parameters[kPe32BlastLeaseAvailParam] =
         admitted < UINT32_MAX ? (admitted + 1u) : 0u;
     // Exact Chaos.exe 0x0048bcab / 0x0048d461 / 0x0048d679: after BlastWave spawns
     // ET 44/45 children into the 1875-slot dynamic pool, the parent ET 6 orb frees its slot.
     e.placement.parameters[kPe32BlastLeaseParentFreedParam] = 1u;
+    // Exact Chaos.exe 0x0048d461 -> ET 44 -> ET 45 (17 ticks) -> 0x0048d198 / 0x0048d39b:
+    // schedule delayed Bury/Banish arrival nodes for admitted BlastWave cells so Undead /
+    // Summoned creatures are tested at exact ET 45 arrival using cell blast power.
+    if (desc.kind == Pe32SpellHandlerKind::bury) {
+      const bool wrap = profile.navigationSeal.empty();
+      const int baseTick = int(c.native.tick);
+      unsigned scheduled = 0u;
+      for (const auto &off : game::pe32BlastOrderMsvcOffsets()) {
+        const int p = bw.atOffset(off.x, off.y, off.z);
+        if (p <= 0)
+          continue;
+        if (scheduled >= admitted)
+          break;
+        ++scheduled;
+        const int wz = ex.aim.z + off.z;
+        if (wz < 0 || wz >= dims.z)
+          continue;
+        const int wy = wrap ? wrapCoord(ex.aim.y + off.y, dims.y) : (ex.aim.y + off.y);
+        if (wy < 0 || wy >= dims.y)
+          continue;
+        const int wx = wrap ? wrapCoord(ex.aim.x + off.x, dims.x) : (ex.aim.x + off.x);
+        if (wx < 0 || wx >= dims.x)
+          continue;
+        const int adx = std::abs(off.x);
+        const int ady = std::abs(off.y);
+        const int adz = std::abs(off.z) >> 1;
+        const int dist = int(std::hypot(std::hypot(double(adx), double(ady)), double(adz)));
+        const unsigned fireTick = unsigned(baseTick + (dist >> 1) + 1 + 17);
+        s.holyWaterNodes.push_back({fireTick, m::Cell{wx, wy, wz}, p, ex.source});
+      }
+      // Exact Chaos.exe 0x0048d461 / 0x0049f68f: BlastWave detonation plays 1013
+      // and immediately frees the ET 6 EffectManager slot because all delayed
+      // Bury impacts live in s.holyWaterNodes and pool accounting in s.blastPoolLeases.
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::effectCue,
+              game::kPe32SoundBlastExplode, ex.source, spell, ex.aim});
+      e.active = false;
+      e.extended.reset();
+      return;
+    }
     // Exact Chaos.exe 0x0049f68f: BlastWave detonation plays 0x3f5 (1013).
     recordSimulationCue(
         c, {0u, c.native.tick, SimulationCueKind::effectCue,
             game::kPe32SoundBlastExplode, ex.source, spell, ex.aim});
+    // Exact Chaos.exe 0x0048d679: Magic Mist stores its mist columns in the global
+    // MagicMistManager (0x6a49c0) and frees its ET 6 EffectManager slot immediately
+    // on detonation. Relocate our internal ring-tracker to a high slot (>= 24) so
+    // subsequent allocations reuse the freed low slot in exact PE32 order.
+    if (desc.kind == Pe32SpellHandlerKind::magicMist && slotIdx < 24u) {
+      const unsigned minHi = std::min<unsigned>(
+          s.effects.size() > 4u ? unsigned(s.effects.size() - 4u) : 0u, 24u);
+      unsigned hiSlot = UINT32_MAX;
+      for (unsigned j = minHi; j < s.effects.size(); ++j) {
+        if (j != slotIdx && !s.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
+          hiSlot = j;
+          break;
+        }
+      }
+      if (hiSlot != UINT32_MAX && hiSlot != slotIdx) {
+        auto movedEx = std::move(s.effects[slotIdx].extended);
+        const unsigned movedSpell = s.effects[slotIdx].spell;
+        const auto movedPlacement = s.effects[slotIdx].placement;
+        s.effects[slotIdx].active = false;
+        s.effects[slotIdx].extended.reset();
+        auto &ne = s.effects[hiSlot];
+        const unsigned ngen = ne.generation;
+        ne = {};
+        ne.generation = ngen;
+        increment(ne.generation);
+        ne.active = true;
+        ne.spell = movedSpell;
+        ne.placement = movedPlacement;
+        ne.extended = std::move(movedEx);
+        if (hiSlot > slotIdx && ne.extended)
+          ++ne.extended->pulseCounter;
+        return;
+      }
+    }
   } else if (desc.kind == Pe32SpellHandlerKind::magicMist ||
              desc.kind == Pe32SpellHandlerKind::disenchant ||
              desc.kind == Pe32SpellHandlerKind::bury) {

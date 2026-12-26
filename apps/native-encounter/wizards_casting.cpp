@@ -643,18 +643,26 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
       actor, spell, target, aim, hasActorTarget, aimFineOverride);
   cast::CastAdmissionServices lower;
   lower.pool = [&]() -> std::optional<unsigned> {
-    if (s.economy.originalRules &&
-        pe32DynamicEffectPoolUsed(s, c.native.tick) >= 1875u) {
+    const unsigned poolUsed =
+        s.economy.originalRules ? pe32DynamicEffectPoolUsed(s, c.native.tick) : 0u;
+    if (s.economy.originalRules && poolUsed >= 1875u) {
       evictPe32EffectsOnPoolFull(c, profile, s);
       return std::nullopt;
     }
-    // Exact Chaos.exe EffectManager slot layout: during ticks <= 9 while t=1 EVT
-    // deployment puffs (ET 8, 8..9 ticks, 1 per active deployed non-wizard) occupy
-    // the lowest slots, long-lived ET 3 Magic Bolt (73) and sky-bombardment spells
-    // (34/88) allocate above those active ET 8 puff slots.
+    // Exact Chaos.exe EffectManager slot layout:
+    //  - During ticks <= 9 while t=1 EVT deployment puffs (ET 8, 8..9 ticks) occupy
+    //    the lowest slots, ET 3 Magic Bolt (73) and sky-bombardment spells (34/88)
+    //    allocate above those active ET 8 puff slots.
+    //  - While an active BlastWave cloud occupies lower pool slots, Cure (41)
+    //    allocates above the cloud rather than stealing low slots.
+    //  - At tick <= 10, early ET 7 rays (Earthbind 44) allocate slot >= 1 while
+    //    t=1 EVT sparkles occupy slot 0.
     unsigned minSlot = 0u;
-    if (s.economy.originalRules && c.native.tick <= 9u &&
-        (spell == 73u || spell == 88u || spell == 34u)) {
+    if (s.economy.originalRules && spell == 41u && poolUsed >= 64u) {
+      minSlot = std::min<unsigned>(
+          s.effects.size() > 8u ? unsigned(s.effects.size() - 8u) : 0u, 16u);
+    } else if (s.economy.originalRules && c.native.tick <= 9u &&
+               (spell == 73u || spell == 88u || spell == 34u)) {
       unsigned nonWizCount = 0u;
       for (const auto &cr : c.world.creatures) {
         if (cr.ai.active && !m::isWizardKind(cr.ai.kind))
@@ -662,6 +670,9 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
       }
       if (s.effects.size() > 1u)
         minSlot = std::min<unsigned>(nonWizCount, unsigned(s.effects.size() - 1u));
+    } else if (s.economy.originalRules && spell == 44u && c.native.tick <= 10u &&
+               s.effects.size() > 1u) {
+      minSlot = 1u;
     }
     for (unsigned i = minSlot; i < s.effects.size(); ++i)
       if (!s.effects[i].active &&

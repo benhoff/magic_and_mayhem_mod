@@ -838,14 +838,15 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     std::optional<cs::model::Cell> stand;
     if (isWiz && c.native.wizards && c.native.wizards->economy.originalRules) {
       // Exact Chaos.exe 0x005928dd / 0x004f5230 (1-2KB #01/#07 G02 Wizard::Spawn):
-      // probe PE32 8-octant concentric placement (r = 0..5) first.
+      // probe PE32 8-octant concentric placement (r = 0..5) seeded by exact cell index
+      // (0x004f5291..0x004f52c3 overwrites the static 0x499602d2 init seed on every call).
       const auto d = c.world.dimensions;
       const std::uint32_t seedCell = std::uint32_t(
           (std::clamp(arenaTarget.z, 0, std::max(0, d.z - 1)) * d.y +
            std::clamp(arenaTarget.y, 0, std::max(0, d.y - 1))) *
               d.x +
           std::clamp(arenaTarget.x, 0, std::max(0, d.x - 1)));
-      auto localRng = cs::model::seedRandom(0x499602d2u ^ seedCell);
+      auto localRng = cs::model::seedRandom(seedCell);
       game::Pe32NearestPlacementInput pin{};
       pin.anchor = {arenaTarget.x, arenaTarget.y, arenaTarget.z};
       pin.speciesId = int(actor.ai.type);

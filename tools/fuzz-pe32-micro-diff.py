@@ -129,6 +129,7 @@ class ArenaSpec:
     ai_duel: bool = False
     exact_opening_ticks: int = 0
     fixed_map_seed: int | None = None
+    auto_dismiss_dialogue: bool = False
 
 
 ARENAS: dict[str, ArenaSpec] = {
@@ -4277,6 +4278,581 @@ ExperienceCharacter = Cornelius
         ai_duel=True,
         exact_opening_ticks=4,
     ),
+    # --- Live-Wine Late-Game Progression, XP/Ranks, Alignment & Multi-Wizard Boss Arenas ---
+    "celtic1_xp_rank_king_succession": ArenaSpec(
+        name="celtic1_xp_rank_king_succession",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy RedcapKing (species 10, wounded to 25% HP for easy kill after King promotion)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = RedcapKing
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+InitialHealth = 25
+
+[EVENT_2]
+COMMENT = Deploy RedcapHeirA (will exceed King XP while RedcapKing lives)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = RedcapHeirA
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+
+[EVENT_3]
+COMMENT = Deploy RedcapHeirB (will stay Lord with lower XP than HeirA)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = RedcapHeirB
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+
+[EVENT_4]
+COMMENT = Deploy wounded hostile Brownie 1 for organic combat XP
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = XpFodder1
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 1
+InitialHealth = 30
+
+[EVENT_5]
+COMMENT = Deploy wounded hostile Brownie 2 for organic combat XP
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = XpFodder2
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 1
+InitialHealth = 30
+
+[EVENT_6]
+COMMENT = Deploy wounded hostile Dragon (10% HP) for massive XP & death mana refund
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = WoundedBossDragon
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 18
+InitialHealth = 10
+
+[EVENT_7]
+COMMENT = TRAP promote RedcapKing to KING at tick 6
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+TimeElapsed = 6
+TrapTarget = CHARACTER
+TrapTargetCharacter = RedcapKing
+Promotion = KING
+
+[EVENT_8]
+COMMENT = TRAP promote RedcapHeirA to KING at tick 10 (unique-King guard caps to Lord with XP > kingXp)
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+TimeElapsed = 10
+TrapTarget = CHARACTER
+TrapTargetCharacter = RedcapHeirA
+Promotion = KING
+
+[EVENT_9]
+COMMENT = TRAP promote RedcapHeirB to LORD at tick 12
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+TimeElapsed = 12
+TrapTarget = CHARACTER
+TrapTargetCharacter = RedcapHeirB
+Promotion = LORD
+""",
+        ally_slots=(0, 1, 2, 3),
+        hostile_slots=(4, 5, 6),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (7, 67, 4),
+            2: (8, 67, 4),
+            3: (7, 68, 4),
+            4: (11, 64, 4),
+            5: (12, 64, 4),
+            6: (11, 65, 4),
+        },
+        ground_tiles=((11, 64, 4), (11, 65, 4), (8, 67, 4), (9, 69, 4), (10, 68, 4)),
+    ),
+    "celtic1_xp_combat_and_mana_refund": ArenaSpec(
+        name="celtic1_xp_combat_and_mana_refund",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied Brownie (low LordXP=108, KingXP=270 for organic melee rank-up)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = XpBrownie
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 1
+
+[EVENT_2]
+COMMENT = Deploy allied Elf (ranged archer for LRC XP & rank damage scaling)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = XpElf
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 3
+
+[EVENT_3]
+COMMENT = Deploy allied Champion of Law (high-HP tank)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = AllyChampLaw
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 20
+
+[EVENT_4]
+COMMENT = Deploy wounded hostile Zombie (30% HP)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = RefundZombie
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 14
+InitialHealth = 30
+
+[EVENT_5]
+COMMENT = Deploy wounded hostile Centaur (20% HP, cost 39 -> mana refund)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = RefundCentaur
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 2
+InitialHealth = 20
+
+[EVENT_6]
+COMMENT = Deploy wounded hostile Dragon (12% HP, cost 175 -> big mana refund)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = RefundDragon
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 18
+InitialHealth = 12
+""",
+        ally_slots=(0, 1, 2, 3),
+        hostile_slots=(4, 5, 6),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (7, 67, 4),
+            2: (8, 67, 4),
+            3: (7, 68, 4),
+            4: (11, 64, 4),
+            5: (12, 64, 4),
+            6: (11, 65, 4),
+        },
+        ground_tiles=((11, 64, 4), (12, 64, 4), (11, 65, 4), (9, 69, 4), (10, 68, 4)),
+    ),
+    "celtic1_alignment_law_chaos_storm": ArenaSpec(
+        name="celtic1_alignment_law_chaos_storm",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy wounded allied Hero (60% HP) for Law Cure/Totem of Life
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = LawHero
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 5
+InitialHealth = 60
+
+[EVENT_2]
+COMMENT = Deploy allied Unicorn
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = LawUnicorn
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 7
+
+[EVENT_3]
+COMMENT = Deploy hostile Troll
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = StormTroll
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 21
+
+[EVENT_4]
+COMMENT = Deploy hostile Vampire
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = StormVampire
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 12
+
+[EVENT_5]
+COMMENT = Deploy hostile Griffin (flyer for Earthbind 44 & Storm/Chain Lightning)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = StormGriffin
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 4
+
+[EVENT_6]
+COMMENT = Deploy hostile Manticore
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = StormManticore
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 9
+""",
+        ally_slots=(0, 1, 2),
+        hostile_slots=(3, 4, 5, 6),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (7, 67, 4),
+            2: (8, 67, 4),
+            3: (11, 64, 4),
+            4: (12, 64, 4),
+            5: (11, 65, 4),
+            6: (12, 65, 4),
+        },
+        ground_tiles=((11, 64, 4), (12, 64, 4), (11, 65, 4), (9, 68, 4), (10, 68, 4)),
+    ),
+    "celtic1_hermes_and_high_tier_spells": ArenaSpec(
+        name="celtic1_hermes_and_high_tier_spells",
+        realm="Celtic",
+        region_id=1,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied Champion of Law
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = HermesChamp
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 20
+
+[EVENT_2]
+COMMENT = Deploy hostile Dragon
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = BossDragon
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 18
+
+[EVENT_3]
+COMMENT = Deploy hostile Champion of Chaos
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = BossChampChaos
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 23
+
+[EVENT_4]
+COMMENT = Deploy hostile Griffin
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = BossGriffin
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
+CreatureType = 4
+
+[EVENT_5]
+COMMENT = Spawn Hermes (species 27) via authentic non-modal DIALOGUE
+Valid = True
+EventType = DIALOGUE
+TimeElapsed = 2
+SpeakingCharacter = Hermes
+SpeechLocation = CF50 Hermes1
+ScrollType = 4
+Portrait = Hermes
+Illuminate = True
+HermesWait = True
+SpeakerName = Hermes
+Speech = Beware the high-tier spells!
+""",
+        ally_slots=(0, 1),
+        hostile_slots=(2, 3, 4),
+        slot_anchor={
+            0: (10, 71, 4),
+            1: (7, 67, 4),
+            2: (13, 63, 7),
+            3: (12, 63, 4),
+            4: (13, 61, 7),
+        },
+        ground_tiles=((12, 63, 4), (11, 64, 4), (13, 63, 4), (9, 68, 4), (10, 68, 4)),
+        auto_dismiss_dialogue=True,
+    ),
+    "greek12_labyrinth_boss_trio": ArenaSpec(
+        name="greek12_labyrinth_boss_trio",
+        realm="Greek",
+        region_id=8,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied Hero next to Cornelius in Greek R8 Colchis (fixed GP03)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = GreekAllyHero
+DeploymentType = CHARACTER
+DeployedArmy = Cornelius
+Temporary = True
+DeployNextToCharacter = Cornelius
+CreatureType = 5
+
+[EVENT_2]
+COMMENT = Deploy hostile Aeetes (Greek81.wzd) near Cornelius in fixed GP03
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = Aeetes
+DeploymentType = CHARACTER
+DeployedArmy = Aeetes
+Temporary = True
+DeployNextToCharacter = Cornelius
+Wizard = True
+
+[EVENT_3]
+COMMENT = Deploy hostile Medea (Greek82.wzd) near Aeetes in fixed GP03
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = Medea
+DeploymentType = CHARACTER
+DeployedArmy = Medea
+Temporary = True
+DeployNextToCharacter = Aeetes
+Wizard = True
+
+[EVENT_4]
+COMMENT = Deploy hostile Champion of Chaos guarding Aeetes
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = GreekBossChamp
+DeploymentType = CHARACTER
+DeployedArmy = Aeetes
+Temporary = True
+DeployNextToCharacter = Aeetes
+CreatureType = 23
+
+[EVENT_5]
+COMMENT = Deploy hostile Griffin guarding Medea
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = GreekBossGriffin
+DeploymentType = CHARACTER
+DeployedArmy = Medea
+Temporary = True
+DeployNextToCharacter = Medea
+CreatureType = 4
+""",
+        ally_slots=(0, 1),
+        hostile_slots=(2, 3, 4, 5),
+        slot_anchor={
+            0: (18, 59, 6),
+            1: (19, 59, 6),
+            2: (20, 59, 6),
+            3: (21, 59, 6),
+            4: (21, 60, 6),
+            5: (22, 59, 6),
+        },
+        wizard_cell=(18, 59, 6),
+        walkable_tiles=(
+            (18, 59, 6),
+            (17, 59, 6),
+            (18, 58, 6),
+            (17, 58, 6),
+            (19, 58, 6),
+            (17, 60, 6),
+        ),
+        summon_tiles=((17, 59, 6), (18, 58, 6), (17, 58, 6), (19, 58, 6)),
+        ground_tiles=((20, 59, 6), (21, 59, 6), (21, 60, 6), (22, 59, 6), (20, 60, 6)),
+        ai_duel=True,
+        exact_opening_ticks=2,
+    ),
+    "medieval16_overlord_finale_clash": ArenaSpec(
+        name="medieval16_overlord_finale_clash",
+        realm="Medieval",
+        region_id=16,
+        player_wzd="Wizards/_startMEDIEVAL.wzd",
+        script="""\
+[EVENT_1]
+COMMENT = Deploy allied Champion of Law next to Cornelius in Medieval R16
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FinaleChampLaw
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = MM06 Ariadne
+CreatureType = 20
+
+[EVENT_2]
+COMMENT = Deploy hostile ChaosOverlord (Medieval161.wzd, Undead boss) at Twigkindle
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = ChaosOverlord
+DeploymentType = LOCATION
+DeployedArmy = ChaosOverlord
+Temporary = True
+DeploymentLocation = MM06 Twigkindle
+Wizard = True
+Undead = True
+InitialMana = 0
+
+[EVENT_3]
+COMMENT = Deploy hostile LawOverlord (Medieval163.wzd) at Gargantua
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = LawOverlord
+DeploymentType = LOCATION
+DeployedArmy = LawOverlord
+Temporary = True
+DeploymentLocation = MM06 Gargantua
+Wizard = True
+InitialMana = 0
+
+[EVENT_4]
+COMMENT = Deploy hostile Dragon serving ChaosOverlord
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = OverlordDragon
+DeploymentType = LOCATION
+DeployedArmy = ChaosOverlord
+Temporary = True
+DeploymentLocation = MM06 Twigkindle
+CreatureType = 18
+
+[EVENT_5]
+COMMENT = Deploy hostile Vampire serving ChaosOverlord
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = OverlordVampire
+DeploymentType = LOCATION
+DeployedArmy = ChaosOverlord
+Temporary = True
+DeploymentLocation = MM06 Twigkindle
+CreatureType = 12
+""",
+        ally_slots=(0, 1),
+        hostile_slots=(2, 3, 4, 5),
+        slot_anchor={
+            0: (87, 22, 7),
+            1: (89, 24, 7),
+            2: (85, 28, 7),
+            3: (78, 24, 7),
+            4: (86, 28, 7),
+            5: (85, 27, 7),
+        },
+        wizard_cell=(87, 22, 7),
+        walkable_tiles=(
+            (87, 22, 7),
+            (86, 22, 7),
+            (87, 23, 7),
+            (86, 23, 7),
+            (88, 22, 7),
+            (88, 23, 7),
+        ),
+        summon_tiles=((86, 22, 7), (87, 23, 7), (86, 23, 7), (88, 23, 7)),
+        ground_tiles=((85, 28, 7), (86, 28, 7), (85, 27, 7), (78, 24, 7), (86, 25, 7)),
+        ai_duel=True,
+        exact_opening_ticks=2,
+    ),
 }
 
 # Verified PE32 spell pools grouped by targeting semantics (all 23 playable summons 1..23).
@@ -6183,6 +6759,187 @@ def generate_motif_cases() -> list[FuzzCase]:
                 _fmt_cast(68, 34, 0, -1, (87, 22, 7), (85, 28, 7)),
             ),
         ),
+        # --- Live-Wine Late-Game Progression, XP/Ranks, Alignment & Multi-Wizard Boss Motifs ---
+        FuzzCase(
+            name="motif_bp_king_death_next_king_promotion",
+            arena="celtic1_xp_rank_king_succession",
+            seed=9301,
+            ticks=115,
+            commands=(
+                "reseed 1 9301",
+                # Wait for TRAP promotions (t=6 RedcapKing->KING, t=10 RedcapHeirA->Lord with XP>kingXp,
+                # t=12 RedcapHeirB->LORD), send HeirA to gain extra melee XP, then kill RedcapKing (slot 1)
+                # with Lightning (72) + Fireball (71) to trigger 0x0052ae60 next-King promotion on HeirA!
+                "attack 14 2 4",
+                "attack 14 3 5",
+                _fmt_cast(24, 72, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(38, 71, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(54, 89, 0, 6, (10, 71, 4), (11, 65, 4)),
+                "attack 62 2 6",
+            ),
+        ),
+        FuzzCase(
+            name="motif_bp_organic_xp_and_mana_refunds",
+            arena="celtic1_xp_combat_and_mana_refund",
+            seed=9302,
+            ticks=115,
+            commands=(
+                "reseed 1 9302",
+                # Spend mana first so Cornelius has headroom for creature-death mana refunds,
+                # kill wounded Dragon (cost 175) & Centaur (cost 39) & Zombie via Brownie/Elf/spells,
+                # summon Troll (21, cost 62), then self-Unsummon (60) vs Lucifer's Farewell (79)!
+                _fmt_cast(4, 21, 0, -1, (10, 71, 4), (12, 71, 4)),
+                "attack 8 1 4",
+                "attack 8 2 5",
+                "attack 8 3 6",
+                _fmt_cast(22, 72, 0, 6, (10, 71, 4), (11, 65, 4)),
+                _fmt_cast(40, 71, 0, 5, (10, 71, 4), (12, 64, 4)),
+                _fmt_cast(62, 60, 0, 7, (10, 71, 4), (12, 71, 4)),
+                _fmt_cast(80, 79, 0, 1, (10, 71, 4), (7, 67, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_bp_law_alignment_chain_and_judgement",
+            arena="celtic1_alignment_law_chaos_storm",
+            seed=9303,
+            ticks=115,
+            commands=(
+                "reseed 1 9303",
+                # Heavy Law alignment shift chain: Cure (41), Unicorn (7), Totem of Life (69),
+                # Hero (5), Judgement (81) while Unicorn/Hero engage Troll/Vampire!
+                _fmt_cast(4, 41, 0, 1, (10, 71, 4), (7, 67, 4)),
+                _fmt_cast(18, 7, 0, -1, (10, 71, 4), (12, 71, 4)),
+                _fmt_cast(36, 69, 0, -1, (10, 71, 4), (11, 70, 4)),
+                _fmt_cast(54, 5, 0, -1, (10, 71, 4), (9, 70, 4)),
+                _fmt_cast(74, 81, 0, -1, (10, 71, 4), (11, 64, 4)),
+                "attack 12 1 3",
+                "attack 12 2 4",
+            ),
+        ),
+        FuzzCase(
+            name="motif_bp_chaos_alignment_meteor_storm_chain",
+            arena="celtic1_alignment_law_chaos_storm",
+            seed=9304,
+            ticks=120,
+            commands=(
+                "reseed 1 9304",
+                # Heavy Chaos alignment & high-tier AoE barrage: Super Fireball straight (89),
+                # Super Fireball lobbed (62), Meteor Shower (34), Storm Lightning (88), Chain Lightning (87)!
+                _fmt_cast(4, 89, 0, 3, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(22, 62, 0, 4, (10, 71, 4), (12, 64, 4)),
+                _fmt_cast(40, 34, 0, -1, (10, 71, 4), (11, 65, 4)),
+                _fmt_cast(64, 88, 0, -1, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(88, 87, 0, 5, (10, 71, 4), (11, 65, 4)),
+                "attack 10 1 3",
+            ),
+        ),
+        FuzzCase(
+            name="motif_bp_bury_tangle_earthbind_mist_control",
+            arena="celtic1_alignment_law_chaos_storm",
+            seed=9305,
+            ticks=115,
+            commands=(
+                "reseed 1 9305",
+                # High-tier control combo: Earthbind (44) flying Griffin (5), Tangle Vine (35) on hostiles,
+                # Bury (38) terrain pit, Magic Mist (77) cloud, then Super Fireball (62) into pit!
+                _fmt_cast(4, 44, 0, 5, (10, 71, 4), (11, 65, 4)),
+                _fmt_cast(20, 35, 0, -1, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(38, 38, 0, -1, (10, 71, 4), (12, 64, 4)),
+                _fmt_cast(58, 77, 0, -1, (10, 71, 4), (10, 68, 4)),
+                _fmt_cast(78, 62, 0, 3, (10, 71, 4), (11, 64, 4)),
+                "attack 12 2 6",
+            ),
+        ),
+        FuzzCase(
+            name="motif_bp_hermes_and_endgame_barrage",
+            arena="celtic1_hermes_and_high_tier_spells",
+            seed=9306,
+            ticks=115,
+            commands=(
+                "reseed 1 9306",
+                # Authentic non-modal DIALOGUE Hermes (species 27, spawns tick 2) present on the
+                # battlefield while Champion of Law engages and Cornelius unleashes Earthbind (44)
+                # on Griffin, Chain Lightning (87) on Dragon, Meteor Shower (34), Tangle Vine (35),
+                # and Bury (38) on Champion of Chaos!
+                "attack 6 1 3",
+                _fmt_cast(8, 44, 0, 4, (10, 71, 4), (13, 61, 7)),
+                _fmt_cast(24, 87, 0, 2, (10, 71, 4), (13, 63, 7)),
+                _fmt_cast(46, 34, 0, -1, (10, 71, 4), (12, 63, 4)),
+                _fmt_cast(70, 35, 0, -1, (10, 71, 4), (11, 64, 4)),
+                _fmt_cast(88, 38, 0, 3, (10, 71, 4), (12, 63, 4)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_bp_greek12_boss_trio_barrage",
+            arena="greek12_labyrinth_boss_trio",
+            seed=9311,
+            ticks=110,
+            difficulty=2,
+            commands=(
+                "reseed 1 9311",
+                # Greek R8 Colchis multi-wizard boss clash (Aeetes + Medea + Champion + Griffin):
+                # Chain Lightning (87) on Aeetes, Earthbind (44) on Griffin, Meteor Shower (34),
+                # Magic Mist (77), and Super Fireball (89)!
+                "attack 4 1 4",
+                _fmt_cast(6, 87, 0, 2, (18, 59, 6), (20, 59, 6)),
+                _fmt_cast(24, 44, 0, 5, (18, 59, 6), (22, 59, 6)),
+                _fmt_cast(42, 34, 0, -1, (18, 59, 6), (21, 59, 6)),
+                _fmt_cast(66, 77, 0, -1, (18, 59, 6), (20, 59, 6)),
+                _fmt_cast(84, 89, 0, 2, (18, 59, 6), (20, 59, 6)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_bp_greek12_boss_storm_vine_bury",
+            arena="greek12_labyrinth_boss_trio",
+            seed=9308,
+            ticks=110,
+            difficulty=2,
+            commands=(
+                "reseed 1 9308",
+                # Greek R8 Colchis Storm Lightning (88), Tangle Vine (35), Bury (38),
+                # Super Fireball lobbed (62) against Champion of Chaos, and Cure (41) on Hero!
+                "attack 4 1 2",
+                _fmt_cast(6, 88, 0, -1, (18, 59, 6), (21, 59, 6)),
+                _fmt_cast(28, 35, 0, -1, (18, 59, 6), (21, 60, 6)),
+                _fmt_cast(48, 38, 0, -1, (18, 59, 6), (20, 59, 6)),
+                _fmt_cast(68, 62, 0, 4, (18, 59, 6), (21, 60, 6)),
+                _fmt_cast(88, 41, 0, 1, (18, 59, 6), (19, 59, 6)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_bp_medieval16_overlords_chaos_law",
+            arena="medieval16_overlord_finale_clash",
+            seed=9309,
+            ticks=110,
+            commands=(
+                "reseed 1 9309",
+                # Medieval R16 Final Boss clash (Undead ChaosOverlord + LawOverlord + Dragon + Vampire):
+                # Meteor Shower (34), Storm Lightning (88), Chain Lightning (87), Super Fireball (89)!
+                "attack 4 1 4",
+                _fmt_cast(6, 34, 0, -1, (87, 22, 7), (85, 28, 7)),
+                _fmt_cast(30, 88, 0, -1, (87, 22, 7), (85, 28, 7)),
+                _fmt_cast(54, 87, 0, 2, (87, 22, 7), (85, 28, 7)),
+                _fmt_cast(78, 89, 0, 3, (87, 22, 7), (78, 24, 7)),
+            ),
+        ),
+        FuzzCase(
+            name="motif_bp_medieval16_overlords_control_mist",
+            arena="medieval16_overlord_finale_clash",
+            seed=9310,
+            ticks=110,
+            commands=(
+                "reseed 1 9310",
+                # Medieval R16 Final Boss control & Law alignment finale:
+                # Magic Mist (77), Tangle Vine (35) on Dragon, Bury (38), Earthbind (44) on Dragon,
+                # and Judgement (81) against Undead ChaosOverlord!
+                "attack 4 1 5",
+                _fmt_cast(6, 44, 0, 4, (87, 22, 7), (86, 28, 7)),
+                _fmt_cast(22, 35, 0, -1, (87, 22, 7), (86, 28, 7)),
+                _fmt_cast(40, 77, 0, -1, (87, 22, 7), (86, 25, 7)),
+                _fmt_cast(58, 38, 0, -1, (87, 22, 7), (85, 27, 7)),
+                _fmt_cast(76, 81, 0, -1, (87, 22, 7), (85, 28, 7)),
+            ),
+        ),
     ]
 
 
@@ -6744,6 +7501,72 @@ def generate_random_boss_progression_xp_case(
 
 
 
+
+def generate_random_boss_progression_case(
+    seed: int,
+    *,
+    arena_name: str | None = None,
+    ticks: int = 110,
+    num_commands: int = 6,
+) -> FuzzCase:
+    """Deterministically generate a live progression/XP/rank/alignment/boss fuzz case."""
+    rng = random.Random(seed * 0x51F15E5D ^ 0x3C6EF372)
+    bp_arenas = (
+        "celtic1_xp_rank_king_succession",
+        "celtic1_xp_combat_and_mana_refund",
+        "celtic1_alignment_law_chaos_storm",
+        "celtic1_hermes_and_high_tier_spells",
+        "greek12_labyrinth_boss_trio",
+        "medieval16_overlord_finale_clash",
+    )
+    chosen_arena = arena_name or bp_arenas[(seed - 1) % len(bp_arenas)]
+    arena = ARENAS[chosen_arena]
+    prng_seed = (seed * 1664525 + 1013904223) & 0x7FFF
+    if prng_seed == 0:
+        prng_seed = 79
+
+    hi_tick = max(18, ticks - 16)
+    raw_ticks = sorted(rng.randint(6, hi_tick) for _ in range(max(4, num_commands)))
+    cmds: list[str] = [f"reseed 1 {prng_seed}"]
+    wiz_cell = arena.wizard_cell
+    non_wiz_allies = [s for s in arena.ally_slots if s != 0]
+    high_tier_ground = (34, 35, 38, 69, 77, 81, 88)
+    high_tier_target = (38, 41, 44, 60, 62, 71, 72, 79, 87, 89)
+    law_chaos_summons = (5, 7, 12, 18, 20, 21, 23)
+
+    for idx_cmd, t in enumerate(raw_ticks):
+        roll = rng.random()
+        if idx_cmd == 0 and non_wiz_allies and arena.hostile_slots:
+            cmds.append(f"attack {t} {rng.choice(non_wiz_allies)} {rng.choice(arena.hostile_slots)}")
+        elif roll < 0.38:
+            sp = rng.choice(high_tier_ground)
+            dst = rng.choice(arena.ground_tiles)
+            cmds.append(_fmt_cast(t, sp, 0, -1, wiz_cell, dst))
+        elif roll < 0.74 and arena.hostile_slots:
+            sp = rng.choice(high_tier_target)
+            if sp in (41, 60, 79) and non_wiz_allies:
+                tgt = rng.choice(non_wiz_allies)
+            else:
+                tgt = rng.choice(arena.hostile_slots)
+            cmds.append(_fmt_cast(t, sp, 0, tgt, wiz_cell, arena.slot_anchor[tgt]))
+        elif roll < 0.90:
+            sp = rng.choice(law_chaos_summons)
+            dst = rng.choice(arena.summon_tiles)
+            cmds.append(_fmt_cast(t, sp, 0, -1, wiz_cell, dst))
+        else:
+            dest = rng.choice(arena.walkable_tiles)
+            cmds.append(f"move {t} 0 {dest[0]} {dest[1]} {dest[2]}")
+            wiz_cell = dest
+
+    return FuzzCase(
+        name=f"bp_seed_{seed:04d}_{chosen_arena}",
+        arena=chosen_arena,
+        seed=prng_seed,
+        ticks=ticks,
+        commands=tuple(cmds),
+    )
+
+
 def parse_cmd_tick(cmd_line: str) -> int:
     toks = cmd_line.split()
     return int(toks[1]) if len(toks) >= 2 else 0
@@ -7032,7 +7855,7 @@ def run_paired_case(
                 prng_seed=case.seed,
                 log_prng=True,
                 command_script=cmd_text,
-                auto_dismiss_dialogue=False,
+                auto_dismiss_dialogue=arena.auto_dismiss_dialogue,
                 stop_tick=case.ticks + 2,
                 timeout_s=timeout_s,
                 save_out_dir=save_out_dir,
@@ -7090,7 +7913,7 @@ def run_paired_case(
                 prng_seed=case.seed,
                 log_prng=True,
                 command_script=cmd_text,
-                auto_dismiss_dialogue=False,
+                auto_dismiss_dialogue=arena.auto_dismiss_dialogue,
                 stop_tick=case.ticks + 2,
                 timeout_s=timeout_s,
             )
@@ -7169,6 +7992,7 @@ def main() -> int:
                 "creature-nav-melee",
                 "spells-totems-summons",
                 "boss-progression-xp",
+                "boss-progression",
             ),
             default="both",
         )
@@ -7415,6 +8239,23 @@ def main() -> int:
                         args.start_seed + i,
                         arena_name=args.arena,
                         ticks=max(args.ticks, 105),
+                        num_commands=args.commands,
+                    )
+                )
+    if args.suite == "boss-progression":
+        filter_terms = [t.strip() for t in args.filter.split(",") if t.strip()]
+        for mc in generate_motif_cases():
+            if mc.name.startswith("motif_bp_") and (
+                not filter_terms or any(t in mc.name for t in filter_terms)
+            ):
+                cases.append(mc)
+        if args.count > 0 and not filter_terms:
+            for i in range(args.count):
+                cases.append(
+                    generate_random_boss_progression_case(
+                        args.start_seed + i,
+                        arena_name=args.arena,
+                        ticks=max(args.ticks, 110),
                         num_commands=args.commands,
                     )
                 )

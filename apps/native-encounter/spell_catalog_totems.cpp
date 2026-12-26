@@ -156,12 +156,7 @@ bool spawnTotemBoltEffect(ZoneTickContext &ctx, unsigned effectType,
     recordSimulationCue(
         ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue, 910u,
                 ctx.ex.source, spellId, m::Cell{ctx.ex.aim.x, ctx.ex.aim.y, muzzleZ}});
-    if (!isTargetMagicImmune(ctx.c, target.ai.slot, &ctx.profile)) {
-      applyPe32CreatureShock(ctx.c, ctx.profile, target.ai.slot);
-      recordSimulationCue(
-          ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue, 743u,
-                  target.ai.slot, spellId, target.ai.position});
-    }
+    triggerPe32ElectricShock(ctx.c, ctx.profile, target.ai.slot, spellId);
   }
   return true;
 }
@@ -605,6 +600,17 @@ const std::array<ZonePulseFn, kHandlerKindCount> &totemPulseTable() {
   return table;
 }
 
+namespace {
+
+m::Cell cellFromIdx(const m::Extent &d, std::size_t idx) {
+  const std::size_t plane = std::size_t(d.x) * std::size_t(d.y);
+  const int z = int(idx / plane);
+  const std::size_t rem = idx % plane;
+  return {int(rem % std::size_t(d.x)), int(rem / std::size_t(d.x)), z};
+}
+
+} // namespace
+
 void clearTotemPillarCell(cs::Continuation &c, const Profile &profile,
                           std::size_t idx) {
   if (idx >= c.native.cells.size())
@@ -613,14 +619,7 @@ void clearTotemPillarCell(cs::Continuation &c, const Profile &profile,
   const bool trackRegional =
       c.native.present && c.native.regionalMaintenance && c.native.route.useRegions &&
       d.x > 0 && d.y > 0 && d.z > 0;
-  m::Cell pos{};
-  if (trackRegional) {
-    const std::size_t plane = std::size_t(d.x) * std::size_t(d.y);
-    pos.z = int(idx / plane);
-    const std::size_t rem = idx % plane;
-    pos.y = int(rem / std::size_t(d.x));
-    pos.x = int(rem % std::size_t(d.x));
-  }
+  const m::Cell pos = trackRegional ? cellFromIdx(d, idx) : m::Cell{};
   cs::NativeCreatureGeometry geom(c, profile.native);
   m::NavigationChangeSignature before{};
   if (trackRegional) {

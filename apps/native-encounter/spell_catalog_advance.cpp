@@ -544,6 +544,16 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
     --ex.pulseCounter;
   }
   if (triggerStrike) {
+    // Exact Chaos.exe 0x0048e05f (Meteor Shower) / 0x0048de57 (Storm Lightning):
+    // allocate the EffectManager slot (0x49cdb0) BEFORE drawing the random strike-circle
+    // offset (0x48e0a2 / 0x48de7c). When the 1875-slot dynamic pool is full, abort without
+    // consuming the circle-offset PRNG draw.
+    if (s.economy.originalRules &&
+        (desc.kind == Pe32SpellHandlerKind::meteorShower ||
+         desc.kind == Pe32SpellHandlerKind::stormLightning) &&
+        pe32DynamicEffectPoolUsed(s, c.native.tick) >= 1875u) {
+      return;
+    }
     // Exact Chaos.exe 0x00484150 + 0x004840c0 (0x0048dec7 Storm Lightning,
     // 0x0048e0ed Meteor Shower): sample strike offset inside midpoint-circle span table
     // using world simulation PRNG (0x006e1ac8 = c.native.random).
@@ -703,16 +713,8 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
           recordSimulationCue(
               c, {0u, c.native.tick, SimulationCueKind::effectCue, 903u,
                   src, 72u, m::Cell{strike.x, strike.y, impactZ}});
-          if (sky.hitCreatureSlot >= 0 &&
-              std::size_t(sky.hitCreatureSlot) < c.world.creatures.size() &&
-              living(c.world.creatures[std::size_t(sky.hitCreatureSlot)]) &&
-              !isTargetMagicImmune(c, unsigned(sky.hitCreatureSlot))) {
-            applyPe32CreatureShock(c, profile, unsigned(sky.hitCreatureSlot));
-            recordSimulationCue(
-                c, {0u, c.native.tick, SimulationCueKind::effectCue, 743u,
-                    unsigned(sky.hitCreatureSlot), 72u,
-                    c.world.creatures[std::size_t(sky.hitCreatureSlot)].ai.position});
-          }
+          if (sky.hitCreatureSlot >= 0)
+            triggerPe32ElectricShock(c, profile, unsigned(sky.hitCreatureSlot), 72u);
         }
       } else if (sky.valid && desc.kind == Pe32SpellHandlerKind::meteorShower) {
         // Exact Chaos.exe 0x0048e014 -> EffectType 0x23 (ET 35, SPELL_34 Meteor):

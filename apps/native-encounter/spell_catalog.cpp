@@ -704,54 +704,6 @@ void advanceExtendedWizardEffects(
       }
       ws.pendingTeleports = std::move(remaining);
     }
-    if (!ws.holyWaterNodes.empty()) {
-      std::vector<cs::NativeWizardState::Pe32HolyWaterNode> keep;
-      keep.reserve(ws.holyWaterNodes.size());
-      const unsigned nowTick = c.native.tick;
-      const auto &buryMeta = spellMetaFor(ws, 38u);
-      for (const auto &node : ws.holyWaterNodes) {
-        if (node.fireTick > nowTick) {
-          keep.push_back(node);
-          continue;
-        }
-        // Exact Chaos.exe 0x0048d313..0x0048d412: match living non-wizard creature
-        // with IsUndead (+0xf8) || summoned (+0x98) whose mid-height cell
-        // (x, y, z + (height >> 1)) equals node.cell.
-        for (auto &a : c.world.creatures) {
-          if (!living(a) || m::isWizardKind(a.ai.kind) || a.ai.type == 27u)
-            continue;
-          const bool summoned = a.ai.slot < c.maintenance.size() &&
-                                c.maintenance.at(a.ai.slot).random98 != 0u;
-          if (a.ai.physical == 0 && !summoned)
-            continue;
-          if (a.ai.position.x != node.cell.x || a.ai.position.y != node.cell.y ||
-              a.ai.position.z + int(a.height >> 1) != node.cell.z) {
-            continue;
-          }
-          bool buried = true;
-          if (buryMeta.checkMR) {
-            const int mr = targetMagicResist(c, profile, a);
-            const unsigned roll = (m::nextRandom(c.native.random) & 0x7fffffffu) % 100u;
-            const int denom = node.power + mr;
-            const unsigned pct = (node.power > 0 && denom > 0)
-                                     ? unsigned((node.power * 100) / denom)
-                                     : 0u;
-            buried = (roll < pct);
-          }
-          if (buried) {
-            auto &maint = c.maintenance.at(a.ai.slot);
-            maint.marker750 = 0u;
-            maint.lifespan = int(a.height + 3u) * 10;
-            a.block723 = 1u;
-            recordSimulationCue(c, {0u, nowTick, SimulationCueKind::effectCue,
-                                    731u, a.ai.slot, 38u, node.cell});
-            increment(ws.impacts);
-          }
-          break;
-        }
-      }
-      ws.holyWaterNodes = std::move(keep);
-    }
   }
 
   // 1b. Exact Chaos.exe ET 17 (0x11) Place-of-Power glow slot lifecycle & +0xfc gateFC:
@@ -914,6 +866,55 @@ void advanceExtendedWizardEffects(
       e.extended.reset();
       break;
     }
+  }
+  // Exact Chaos.exe 0x0048d313..0x0048d412: process delayed Bury / Holy Water ET 45
+  // arrival nodes AFTER earlier EffectManager slots (e.g. Meteor Shower) so PRNG
+  // draws interleave in authentic PE32 effect-slot order.
+  if (c.native.wizards && !c.native.wizards->holyWaterNodes.empty()) {
+    auto &ws = *c.native.wizards;
+    std::vector<cs::NativeWizardState::Pe32HolyWaterNode> keep;
+    keep.reserve(ws.holyWaterNodes.size());
+    const unsigned nowTick = c.native.tick;
+    const auto &buryMeta = spellMetaFor(ws, 38u);
+    for (const auto &node : ws.holyWaterNodes) {
+      if (node.fireTick > nowTick) {
+        keep.push_back(node);
+        continue;
+      }
+      for (auto &a : c.world.creatures) {
+        if (!living(a) || m::isWizardKind(a.ai.kind) || a.ai.type == 27u)
+          continue;
+        const bool summoned = a.ai.slot < c.maintenance.size() &&
+                              c.maintenance.at(a.ai.slot).random98 != 0u;
+        if (a.ai.physical == 0 && !summoned)
+          continue;
+        if (a.ai.position.x != node.cell.x || a.ai.position.y != node.cell.y ||
+            a.ai.position.z + int(a.height >> 1) != node.cell.z) {
+          continue;
+        }
+        bool buried = true;
+        if (buryMeta.checkMR) {
+          const int mr = targetMagicResist(c, profile, a);
+          const unsigned roll = (m::nextRandom(c.native.random) & 0x7fffffffu) % 100u;
+          const int denom = node.power + mr;
+          const unsigned pct = (node.power > 0 && denom > 0)
+                                   ? unsigned((node.power * 100) / denom)
+                                   : 0u;
+          buried = (roll < pct);
+        }
+        if (buried) {
+          auto &maint = c.maintenance.at(a.ai.slot);
+          maint.marker750 = 0u;
+          maint.lifespan = int(a.height + 3u) * 10;
+          a.block723 = 1u;
+          recordSimulationCue(c, {0u, nowTick, SimulationCueKind::effectCue,
+                                  731u, a.ai.slot, 38u, node.cell});
+          increment(ws.impacts);
+        }
+        break;
+      }
+    }
+    ws.holyWaterNodes = std::move(keep);
   }
   // Exact Chaos.exe 0x0046f800: drain any pending CollapseManager deque cells across ticks.
   if (!c.native.collapseDeque.empty())

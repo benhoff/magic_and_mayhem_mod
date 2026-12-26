@@ -62,8 +62,35 @@ void WizardFrame::competeWithStrategicDefense(
       break;
     }
   }
+  bool manaStarved = false;
+  if (wizard.ai.owner >= 0 &&
+      unsigned(wizard.ai.owner) < s.admission.resource.size()) {
+    const unsigned res = s.admission.resource.at(unsigned(wizard.ai.owner));
+    if (res == 0u) {
+      manaStarved = true;
+    } else if (v.spellbook.enabled) {
+      unsigned minCostFp8 = UINT32_MAX;
+      for (unsigned sp = 0u; sp < v.spellbook.innateSpells.size() &&
+                             sp < s.admission.spells.size();
+           ++sp) {
+        if (!v.spellbook.innateSpells[sp])
+          continue;
+        const unsigned cost = s.admission.spells[sp].cost;
+        if (cost > 0u)
+          minCostFp8 = std::min(minCostFp8, cost * 256u);
+      }
+      if (minCostFp8 != UINT32_MAX && res < minCostFp8)
+        manaStarved = true;
+    }
+  }
+  // Allow mana-starved AI wizards (cannot afford any known spell) to evaluate
+  // passive strategic movement (OccupyPowerPoint / CollectMana / Scout) after
+  // the 2-tick opening startup cadence so out-of-mana bosses with creatures
+  // never freeze in place while preserving exact opening ticks 1..2.
+  const bool allowManaStarvedPassive = manaStarved && s.tick > 2u;
   const auto bestDefense = evaluateBestWizardStrategicDefense(
-      c, profile, v.actor, !chosen.has_value() && !hasOwnedSquad);
+      c, profile, v.actor,
+      !chosen.has_value() && (!hasOwnedSquad || allowManaStarvedPassive));
   unsigned activeDefKind = 0u;
   float activeDefScore = -1.0f;
   const bool hasActiveDef = hasActiveWizardStrategicDefense(

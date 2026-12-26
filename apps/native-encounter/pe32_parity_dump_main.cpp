@@ -895,6 +895,7 @@ int runMicroDiff(const fs::path &install,
   // 0x00507e85) and MRDelay [0, 25] clamp (0x004e7ccd) against retail Chaos.exe.
   loaded.profile.pe32StatusTick.strictPe32PestilenceQuirks = true;
   loaded.profile.strictPe32Effigy84SlotLeak = true;
+  loaded.profile.strictPe32KingDeathSuccession = true;
   if (loaded.profile.pe32StatusTick.mrRecoveryDelay >
       mnm::game::simulation::kPe32MrRecoveryDelayMax) {
     loaded.profile.pe32StatusTick.mrRecoveryDelay =

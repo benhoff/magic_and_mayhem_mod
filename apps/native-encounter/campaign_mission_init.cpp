@@ -648,7 +648,7 @@ void CampaignMissionSession::populateMpsWanderingCreatures(cs::model::RandomStat
                std::clamp(wrappedPos.y, 0, std::max(0, d.y - 1))) *
                   d.x +
               std::clamp(wrappedPos.x, 0, std::max(0, d.x - 1)));
-          auto localRng = cs::model::seedRandom(0x499602d2u ^ seedCell);
+          auto localRng = cs::model::seedRandom(seedCell);
           game::Pe32NearestPlacementInput pin{};
           pin.anchor = {wrappedPos.x, wrappedPos.y, wrappedPos.z};
           pin.speciesId = int(actor.ai.type);

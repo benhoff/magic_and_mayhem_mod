@@ -607,7 +607,10 @@ unsigned Combat::computeRangedAttackerRank(unsigned attackerSlot) const {
   if (!isCombatCreature(atk.ai.type))
     return 0u;
   const game::Handle h{atk.ai.slot, c.generations.at(atk.ai.slot)};
-  unsigned rank = pe32CreatureRank(c, *p, h);
+  unsigned rank =
+      (p->strictPe32KingDeathSuccession && attackerSlot < c.execution.size())
+          ? c.execution[attackerSlot].bonusMode124
+          : pe32CreatureRank(c, *p, h);
   if (rank == 0u &&
       (atk.ai.type >= p->pe32SpeciesRankThresholds.size() ||
        p->pe32SpeciesRankThresholds[atk.ai.type].lordXp == 0)) {
@@ -787,7 +790,10 @@ void Combat::awardRangedVeterancyXp(unsigned attackerSlot,
     return;
   }
   const game::Handle atkHandle{atk.ai.slot, c.generations.at(atk.ai.slot)};
-  const unsigned oldRank = pe32CreatureRank(c, *p, atkHandle);
+  const unsigned oldRank =
+      (p->strictPe32KingDeathSuccession && atk.ai.slot < c.execution.size())
+          ? c.execution[atk.ai.slot].bonusMode124
+          : pe32CreatureRank(c, *p, atkHandle);
   const auto at = xpOffset(c, atk.ai.slot) + 4;
   const auto xp = get(c.backend, at);
   if (unsigned(dealtDamage) <= UINT32_MAX - xp)
@@ -1065,7 +1071,8 @@ void Combat::advanceCreatureProjectilesAtEffectSlot(unsigned effSlot) {
     if (!hitObj && (code == 3 || code == 0) &&
         (pr.spell == 93u || pr.spell == 94u || pr.spell == 96u ||
          pr.spell == 98u || pr.spell == 99u || pr.spell == 102u) &&
-        c.native.wizards && c.native.wizards->economy.originalRules) {
+        c.native.wizards && c.native.wizards->economy.originalRules &&
+        pe32DynamicEffectPoolUsed(*c.native.wizards, c.native.tick) < 1875u) {
       auto &ws = *c.native.wizards;
       unsigned trailSlot = UINT32_MAX;
       for (unsigned j = 0u; j < ws.effects.size(); ++j) {

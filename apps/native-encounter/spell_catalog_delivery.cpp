@@ -250,8 +250,9 @@ bool spawnHolyWaterBlastWave(cs::Continuation &c, const Profile &profile,
                           : 3;
   const auto wave = propagateNativeBlastWave(c, profile, center, power, falloff, true);
   // Reserve ET 0x2c/0x2d dynamic EffectManager slots in the 1875-slot PE32 pool
-  // so subsequent EffectManager::Alloc calls (e.g. Thor's Hammer 10) honor pool saturation.
-  registerPe32BlastPoolLease(c, profile, s, wave, 17u);
+  // so subsequent EffectManager::Alloc calls (e.g. Thor's Hammer 10, Meteor 34) honor
+  // pool saturation. Ring-0 ET 44 (1 tick) + ET 45 (16 ticks) frees at t+17.
+  registerPe32BlastPoolLease(c, profile, s, wave, 16u);
   if (!s.economy.originalRules) {
     recordSimulationCue(c, {0u, c.native.tick, SimulationCueKind::effectCue,
                             1013u, casterSlot, 38u, center});
@@ -502,14 +503,7 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
       recordSimulationCue(
           c, {0u, c.native.tick, SimulationCueKind::effectCue, 903u,
               source, spell, thunderPos});
-      if (ex.target < c.world.creatures.size() &&
-          living(c.world.creatures.at(ex.target)) &&
-          !isTargetMagicImmune(c, ex.target)) {
-        applyPe32CreatureShock(c, profile, ex.target);
-        recordSimulationCue(
-            c, {0u, c.native.tick, SimulationCueKind::effectCue, 743u,
-                ex.target, spell, c.world.creatures.at(ex.target).ai.position});
-      }
+      triggerPe32ElectricShock(c, profile, ex.target, spell);
     }
     e.extended = std::move(ex);
     applySpellAlignmentBalance(s, source, spell);
@@ -525,9 +519,8 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
          desc.kind == Pe32SpellHandlerKind::meteorShower) &&
         s.economy.originalRules && c.native.tick <= 12u && slot == 0u) {
       // Exact Chaos.exe 0x0048dde1: during ticks <= 12 while t=1 EVT spawn effects
-      // occupy lower slots, Storm Lightning spawns its persistent cloud (EffectType 0x16)
-      // in the next free pool slot above slot so it ticks once on its spawn tick;
-      // after t=12 it reuses slot 0 directly.
+      // occupy lower slots, bombardment casts allocate their persistent cloud
+      // in the next free pool slot above slot and free slot 0.
       unsigned cloudSlot = UINT32_MAX;
       for (unsigned j = slot + 1u; j < s.effects.size(); ++j) {
         if (!s.effects[j].active) {
@@ -541,6 +534,8 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
         s.effects.emplace_back();
       }
       if (cloudSlot != UINT32_MAX) {
+        const unsigned savedFireClusterOrd =
+            s.effects.at(slot).placement.parameters[kPe32FireClusterOrdParam];
         auto &orig = s.effects.at(slot);
         orig.active = false;
         orig.extended.reset();
@@ -551,6 +546,7 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
         increment(ce.generation);
         ce.active = true;
         ce.spell = spell;
+        ce.placement.parameters[kPe32FireClusterOrdParam] = savedFireClusterOrd;
         ce.extended = std::move(ex);
         applySpellAlignmentBalance(s, source, spell);
         return;
@@ -763,14 +759,7 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
       recordSimulationCue(
           c, {0u, c.native.tick, SimulationCueKind::effectCue, 903u,
               effSource, spell, thunderPos});
-      if (ex.target < c.world.creatures.size() &&
-          living(c.world.creatures.at(ex.target)) &&
-          !isTargetMagicImmune(c, ex.target)) {
-        applyPe32CreatureShock(c, profile, ex.target);
-        recordSimulationCue(
-            c, {0u, c.native.tick, SimulationCueKind::effectCue, 743u,
-                ex.target, spell, c.world.creatures.at(ex.target).ai.position});
-      }
+      triggerPe32ElectricShock(c, profile, ex.target, spell);
     }
     e.extended = std::move(ex);
     return true;

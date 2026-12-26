@@ -615,7 +615,10 @@ void probeBallisticCreatureSpan(
   if (ex.target < c.world.creatures.size() && ordinal == ex.target)
     return;
   const auto &actor = c.world.creatures[ordinal];
-  if (!living(actor) || actor.ai.type == 27u)
+  // Exact Chaos.exe 0x004e2678: 0x004e1db0 does NOT filter on health > 0, so
+  // falling airborne corpses (behavior 16, hp == 0) that still occupy cell.occupant
+  // deflect parabolic throw arcs identically to living creatures.
+  if (!actor.ai.active || actor.ai.type == 27u)
     return;
   const std::int32_t cAimX = wrapCoord(actor.finePosition.x + actor.aimXY, spanFx);
   const std::int32_t cAimY = wrapCoord(actor.finePosition.y + actor.aimXY, spanFy);

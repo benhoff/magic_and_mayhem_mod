@@ -1,4 +1,5 @@
 #include "strategic_ai_internal.hpp"
+#include "encounter_projectiles.hpp"
 #include "../../game/simulation/pe32_los_raycast.hpp"
 #include "../../game/simulation/pe32_spell_ai_offense.hpp"
 #include "../../reconstruction/creature-ai/owner_campaign_summon_score.hpp"
@@ -144,23 +145,35 @@ void evaluateWizardSummonSpells(WizardTacticalContext &ctx) {
       // midpoint) toward the wizard along unoccupied air cells to place the summon
       // between the threat and wizard within summon range.
       m::Cell summonAim = wizard.ai.position;
+      const auto dims = c.world.dimensions;
+      auto isStandableAir = [&](m::Cell q) -> bool {
+        if (q.x < 0 || q.x >= dims.x || q.y < 0 || q.y >= dims.y ||
+            q.z < 1 || q.z >= dims.z)
+          return false;
+        const std::size_t curIdx =
+            (std::size_t(q.z) * std::size_t(dims.y) + std::size_t(q.y)) *
+                std::size_t(dims.x) +
+            std::size_t(q.x);
+        const std::size_t belowIdx =
+            (std::size_t(q.z - 1) * std::size_t(dims.y) + std::size_t(q.y)) *
+                std::size_t(dims.x) +
+            std::size_t(q.x);
+        if (curIdx >= c.native.cells.size() || belowIdx >= c.native.cells.size())
+          return false;
+        const auto &curCell = c.native.cells[curIdx];
+        if (curCell.kind != 0u || (curCell.flags & 0x4000u) != 0u ||
+            curCell.occupant != 0xffffu)
+          return false;
+        const auto bk = c.native.cells[belowIdx].kind;
+        return bk != 0u && bk < ctx.profile.native.terrain.size() &&
+               ctx.profile.native.terrain[bk].classification_94 == 0x10 &&
+               (ctx.profile.native.terrain[bk].flags_b0 & 0x08u) != 0u;
+      };
+      auto canThrowSummonTo = [&](m::Cell q) -> bool {
+        return !s.economy.originalRules ||
+               hasClearBallisticThrowArc(c, ctx.profile, v.actor, q, bestSp);
+      };
       if (!ctx.enemies.empty()) {
-        const auto dims = c.world.dimensions;
-        auto isStandableAir = [&](m::Cell q) -> bool {
-          if (q.x < 0 || q.x >= dims.x || q.y < 0 || q.y >= dims.y ||
-              q.z < 1 || q.z >= dims.z)
-            return false;
-          const std::size_t belowIdx =
-              (std::size_t(q.z - 1) * std::size_t(dims.y) + std::size_t(q.y)) *
-                  std::size_t(dims.x) +
-              std::size_t(q.x);
-          if (belowIdx >= c.native.cells.size())
-            return false;
-          const auto bk = c.native.cells[belowIdx].kind;
-          return bk != 0u && bk < ctx.profile.native.terrain.size() &&
-                 ctx.profile.native.terrain[bk].classification_94 == 0x10 &&
-                 (ctx.profile.native.terrain[bk].flags_b0 & 0x08u) != 0u;
-        };
         auto trySteppedAim = [&](m::Cell start) -> std::optional<m::Cell> {
           m::Cell cur = start;
           for (int step = 0; step < 6; ++step) {
@@ -171,7 +184,8 @@ void evaluateWizardSummonSpells(WizardTacticalContext &ctx) {
             cur = *next;
             if (cur == wizard.ai.position)
               break;
-            if (ctx.inRangeCell(bestSp, cur) && isStandableAir(cur))
+            if (ctx.inRangeCell(bestSp, cur) && isStandableAir(cur) &&
+                canThrowSummonTo(cur))
               return cur;
           }
           return std::nullopt;
@@ -184,6 +198,38 @@ void evaluateWizardSummonSpells(WizardTacticalContext &ctx) {
                             (ctx.closestEnemyPos.z + wizard.ai.position.z) / 2};
           if (const auto fromMid = trySteppedAim(mid))
             summonAim = *fromMid;
+        }
+      }
+      // Exact Chaos.exe Kind 15 fallback (0x004426d0): if direct enemy-to-wizard
+      // stepping is blocked by an adjacent ally (leaving summonAim == wizard.position,
+      // which fails 0x004e1db0 self-throw validation), pick the nearest unoccupied
+      // standable cell within 1..2 tiles that has a clear ballistic throw arc.
+      if (summonAim == wizard.ai.position && s.economy.originalRules) {
+        int bestDistSq = std::numeric_limits<int>::max();
+        const m::Cell biasTarget =
+            ctx.enemies.empty() ? wizard.ai.position : ctx.closestEnemyPos;
+        for (int r = 1; r <= 2 && summonAim == wizard.ai.position; ++r) {
+          for (int dy = -r; dy <= r; ++dy) {
+            for (int dx = -r; dx <= r; ++dx) {
+              if (std::max(std::abs(dx), std::abs(dy)) != r)
+                continue;
+              for (int dz : {0, 1, -1}) {
+                const m::Cell q{wizard.ai.position.x + dx,
+                                wizard.ai.position.y + dy,
+                                wizard.ai.position.z + dz};
+                if (!ctx.inRangeCell(bestSp, q) || !isStandableAir(q) ||
+                    !canThrowSummonTo(q))
+                  continue;
+                const int ddx = q.x - biasTarget.x;
+                const int ddy = q.y - biasTarget.y;
+                const int dSq = ddx * ddx + ddy * ddy;
+                if (dSq < bestDistSq) {
+                  bestDistSq = dSq;
+                  summonAim = q;
+                }
+              }
+            }
+          }
         }
       }
       ctx.consider(bestSp, v.actor, summonAim, bestSpScore, bestSpWait);

@@ -12,6 +12,7 @@
 #include "../reconstruction/creature-ai/owner_task6_owner.hpp"
 #include "../reconstruction/creature-ai/regional_startup_graph.hpp"
 #include "../reconstruction/rendering/actor_ownership.hpp"
+#include "../reconstruction/rendering/creature_footprint.hpp"
 #include "../game/persistence/snapshot.hpp"
 #include "../game/simulation/pe32_los_projectile.hpp"
 #include "../game/simulation/pe32_spell_ai_scoring.hpp"
@@ -10671,6 +10672,401 @@ void testBossProgressionXpPe32Parity(const std::filesystem::path &install) {
   }
 }
 
+// 51. Live-Wine --suite boss-progression PE32 parity regressions.
+void testBossProgressionPe32Parity(const std::filesystem::path &install) {
+  // 1. RBF-17 King-death succession (0x0052ae60 / 0x0051f773):
+  //    Default native (strictPe32KingDeathSuccession = false) promotes the living
+  //    heir immediately when the current King dies; strictPe32KingDeathSuccession = true
+  //    preserves retail Chaos.exe dying-King precedence where a higher-XP dying King
+  //    prevents lower-XP heirs from being promoted on that death.
+  for (bool strictPe32 : {false, true}) {
+    auto prof = makeTestProfile(install, {10u, 1u}, {{10u, 0}, {10u, 0}, {1u, 1}}, {});
+    prof.initial.native.wizards->economy.originalRules = true;
+    prof.strictPe32KingDeathSuccession = strictPe32;
+    auto live = encounter::createLive(prof, strictPe32 ? 5002 : 5001);
+    unsigned baseHeirMaxHp = 0u;
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      c.world.creatures[1].ai.active = false;
+      const auto w0 = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2u, {w0.x + 2, w0.y, w0.z});
+      placeActorAt(c, prof, 3u, {w0.x + 3, w0.y, w0.z});
+      placeActorAt(c, prof, 4u, {w0.x + 4, w0.y, w0.z});
+      // Promote slot 2 to King (xp > kingXp), then promote slot 3 (also xp > kingXp,
+      // capped at Lord while slot 2 is King), then award slot 2 extra combat XP so
+      // dying King has strictly higher XP than the heir.
+      require(encounter::grantPe32TrapPromotion(
+                  c, prof, {2u, c.generations[2]}, game::Pe32TrapPromotion::King),
+              "RBF-17 setup: slot 2 King promotion");
+      require(encounter::grantPe32TrapPromotion(
+                  c, prof, {3u, c.generations[3]}, game::Pe32TrapPromotion::King),
+              "RBF-17 setup: slot 3 heir XP promotion");
+      baseHeirMaxHp = c.world.creatures[3].ai.maximumHealth;
+      require(c.execution[2].bonusMode124 == 2u && c.execution[3].bonusMode124 == 1u,
+              "RBF-17 setup: expected slot 2 King and slot 3 Lord heir");
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(commands);
+      fx.damage(c.world.creatures[4], 5000, 0, 2u);
+      fx.damage(c.world.creatures[2], 5000, 1, 1u);
+    });
+    const auto &cAfter = live.continuation();
+    if (!strictPe32) {
+      require(cAfter.execution[3].bonusMode124 == 2u &&
+                  cAfter.world.creatures[3].ai.maximumHealth > baseHeirMaxHp,
+              "RBF-17 default native: living heir must be promoted to King immediately on King death");
+    } else {
+      require(cAfter.execution[3].bonusMode124 == 1u,
+              "RBF-17 strictPe32KingDeathSuccession: lower-XP heir must not beat higher-XP dying King");
+    }
+  }
+
+  // 2. Tangle Vine (35) must NOT corrupt cell occupant's block723 or drain phantom -15 HP
+  //    on vine head spawn (BP-02a, Chaos.exe 0x0049275d..0x004927f3).
+  {
+    auto prof = makeTestProfile(install, {5u}, {{5u, 1}}, {35u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 5003);
+    m::Cell enemyPos{};
+    unsigned hpBefore = 0u;
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[1].ai.active = false;
+      const auto w0 = c.world.creatures[0].ai.position;
+      enemyPos = {w0.x + 2, w0.y, w0.z};
+      placeActorAt(c, prof, 2u, enemyPos);
+      hpBefore = c.world.creatures[2].ai.health;
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeGroundCast(live, 0, 35, enemyPos));
+    for (int t = 0; t < 35; ++t)
+      live.step();
+    const auto &cAfter = live.continuation();
+    require(cAfter.world.creatures[2].block723 == 0u,
+            "BP-02a (0x0049275d): Tangle Vine must not set phantom block723 on occupant");
+    require(cAfter.world.creatures[2].ai.health == hpBefore,
+            "BP-02a: Tangle Vine must not drain phantom -15 HP via corrupted block723");
+  }
+
+  // 3. Electric Shock (BP-03d, Chaos.exe 0x005227e0 Creature::Shock):
+  //    Chain Lightning (87) must emit SFX 743 and arm block855 on struck creatures.
+  {
+    auto prof = makeTestProfile(install, {5u}, {{5u, 1}}, {87u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 5004);
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[1].ai.active = false;
+      const auto w0 = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2u, {w0.x + 3, w0.y, w0.z});
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0, 87, 2));
+    bool sawBlock855 = false;
+    bool sawShockSfx = false;
+    for (int t = 0; t < 25; ++t) {
+      live.step();
+      const auto &c = live.continuation();
+      if (c.execution[2].block855 != 0u)
+        sawBlock855 = true;
+      for (const auto &cue : encounter::simulationCues(c)) {
+        if (cue.kind == encounter::SimulationCueKind::effectCue && cue.spellOrCueId == 743u)
+          sawShockSfx = true;
+      }
+      if (sawBlock855 && sawShockSfx)
+        break;
+    }
+    require(sawBlock855 && sawShockSfx,
+            "BP-03d (0x005227e0): Chain Lightning (87) must emit SFX 743 and arm execution.block855");
+  }
+
+  // 4. Totem warmup tile write notifies regional navigation repair (BP-04, 0x0048ff9e..0x00490110).
+  {
+    auto prof = makeTestProfile(install, {1u}, {}, {69u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 5005);
+    m::Cell totemAim{};
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[1].ai.active = false;
+      const auto d = c.world.dimensions;
+      const auto w0 = c.world.creatures[0].ai.position;
+      totemAim = {std::clamp(w0.x + 2, 2, d.x - 4), std::clamp(w0.y, 2, d.y - 4), w0.z};
+      // Clear air column above totemAim so rising pillar slices transition air -> solid.
+      for (int dz = 0; dz < 6 && totemAim.z + dz < d.z; ++dz) {
+        const std::size_t idx =
+            (std::size_t(totemAim.z + dz) * std::size_t(d.y) + std::size_t(totemAim.y)) *
+                std::size_t(d.x) +
+            std::size_t(totemAim.x);
+        c.native.cells[idx].kind = 0u;
+        c.native.cells[idx].occupant = 0xffffu;
+        c.native.cells[idx].flags &= std::uint16_t(~0x4000u);
+        c.native.cells[idx].links |= 0x0080u;
+      }
+      if (!c.native.regionalMaintenance) {
+        c.native.regionalMaintenance.emplace();
+        c.native.regionalMaintenance->state.queue.fill({-1, 0, 0});
+      }
+      c.native.route.useRegions = true;
+      if (c.native.regions.empty()) {
+        m::NavigationRegion r0;
+        r0.position = {totemAim.x - 1, totemAim.y, totemAim.z};
+        r0.connections.fill({-1, 0, {}});
+        r0.connections[0] = {1, 20, {0, 0, 0, 0}};
+        m::NavigationRegion r1;
+        r1.position = {totemAim.x + 1, totemAim.y, totemAim.z};
+        r1.connections.fill({-1, 0, {}});
+        r1.connections[0] = {0, 20, {0, 0, 0, 0}};
+        c.native.regions = {r0, r1};
+      }
+      c.native.regionalMaintenance->state.read = 0u;
+      c.native.regionalMaintenance->state.write = 0u;
+      // Inject a warming-up Totem of Life (69) ready to rise on the next tick.
+      cs::NativeWizardEffect eff{};
+      eff.active = true;
+      eff.generation = 1u;
+      eff.spell = 69u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::totem;
+      ex.source = 0u;
+      ex.owner = 0u;
+      ex.aim = totemAim;
+      ex.origin = totemAim;
+      ex.appliedCount = 0u;
+      ex.pulseCounter = 1u;
+      ex.pulseInterval = 1u;
+      ex.remainingTicks = 200u;
+      eff.extended = ex;
+      c.native.wizards->effects.at(0) = eff;
+    });
+    bool sawRepair = false;
+    for (int t = 0; t < 15 && !sawRepair; ++t) {
+      live.step();
+      const auto &c = live.continuation();
+      if (c.native.regionalMaintenance &&
+          (c.native.regionalMaintenance->state.write != 0u ||
+           m::navigationMaintenancePending(c.native.regionalMaintenance->state))) {
+        sawRepair = true;
+      }
+    }
+    require(sawRepair,
+            "BP-04 (0x0048ff9e): rising totem pillar tile writes must enqueue regional navigation repair");
+  }
+
+  // 5. Falling-corpse ballistic orb interception (BP-08a, 0x00488a08):
+  //    Active dead corpse (ai.active && ai.health == 0) in flight path must intercept ET 6 orb.
+  {
+    auto prof = makeTestProfile(install, {21u}, {{21u, 1}}, {58u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 5006);
+    m::Cell corpsePos{};
+    m::Cell farAim{};
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[1].ai.active = false;
+      const auto d = c.world.dimensions;
+      auto cellIdx = [&](int x, int y, int z) {
+        return (std::size_t(z) * std::size_t(d.y) + std::size_t(y)) * std::size_t(d.x) +
+               std::size_t(x);
+      };
+      // Build a flat clear corridor along y=11..13, x=11..19 at z=2 (solid floor at z=1).
+      std::uint16_t solidKind = 1u;
+      for (std::uint16_t k = 1u; k < prof.native.terrain.size(); ++k) {
+        if (prof.native.terrain[k].classification_94 == 0x10 &&
+            (prof.native.terrain[k].flags_b0 & 0x08u) != 0u) {
+          solidKind = k;
+          break;
+        }
+      }
+      for (int y = 11; y <= 14 && y < d.y; ++y) {
+        for (int x = 11; x <= 19 && x < d.x; ++x) {
+          c.native.cells[cellIdx(x, y, 1)].kind = solidKind;
+          c.native.cells[cellIdx(x, y, 1)].flags = 0u;
+          for (int z = 2; z < d.z; ++z) {
+            c.native.cells[cellIdx(x, y, z)].kind = 0u;
+            c.native.cells[cellIdx(x, y, z)].flags = 0u;
+          }
+        }
+      }
+      placeActorAt(c, prof, 0u, {12, 12, 2});
+      corpsePos = {14, 12, 2};
+      farAim = {18, 12, 2};
+      // Park Troll off-axis during cast admission so 0x004e1db0 admits the throw.
+      placeActorAt(c, prof, 2u, {14, 14, 2});
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeGroundCast(live, 0, 58, farAim));
+    bool orbLaunched = false;
+    if (live.continuation().native.wizards) {
+      for (const auto &ef : live.continuation().native.wizards->effects) {
+        if (ef.active && ef.spell == 58u)
+          orbLaunched = true;
+      }
+    }
+    // Move the Troll directly into the orb's flight path as an active falling corpse
+    // (ai.active && hp == 0, still occupying its cell before unreservation).
+    live.mutate([&](cs::Continuation &c) {
+      placeActorAt(c, prof, 2u, corpsePos);
+      corpsePos = c.world.creatures[2].ai.position;
+      c.world.creatures[2].ai.health = 0u;
+      c.world.creatures[2].ai.action = 3u;
+    });
+    bool detonatedNearCorpse = false;
+    for (int t = 0; t < 25 && !detonatedNearCorpse; ++t) {
+      live.step();
+      for (const auto &cue : encounter::simulationCues(live.continuation())) {
+        if (cue.kind == encounter::SimulationCueKind::effectCue &&
+            cue.spellOrCueId == game::kPe32SoundBlastExplode &&
+            cue.position.x <= corpsePos.x + 1 &&
+            std::abs(cue.position.y - corpsePos.y) <= 1) {
+          detonatedNearCorpse = true;
+          break;
+        }
+      }
+    }
+    require(orbLaunched && detonatedNearCorpse,
+            "BP-08a (0x00488a08): ballistic ET 6 orb must intercept active falling corpse along flight path");
+  }
+
+  // 6. Thrown-orb Bury (38) delayed holyWaterNodes execution (BP-08c, 0x0048d39b):
+  //    Under originalRules, thrown-orb Bury schedules admitted BlastWave cells into
+  //    ws.holyWaterNodes and sinks an Undead creature with zero direct HP damage.
+  {
+    auto prof = makeTestProfile(install, {13u}, {{13u, 1}}, {38u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 5007);
+    m::Cell blastCenter{};
+    unsigned hpBefore = 0u;
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[1].ai.active = false;
+      const auto d = c.world.dimensions;
+      auto cellIdx = [&](int x, int y, int z) {
+        return (std::size_t(z) * std::size_t(d.y) + std::size_t(y)) * std::size_t(d.x) +
+               std::size_t(x);
+      };
+      std::uint16_t solidKind = 1u;
+      for (std::uint16_t k = 1u; k < prof.native.terrain.size(); ++k) {
+        if (prof.native.terrain[k].classification_94 == 0x10 &&
+            (prof.native.terrain[k].flags_b0 & 0x08u) != 0u) {
+          solidKind = k;
+          break;
+        }
+      }
+      for (int y = 11; y <= 14 && y < d.y; ++y) {
+        for (int x = 11; x <= 16 && x < d.x; ++x) {
+          c.native.cells[cellIdx(x, y, 1)].kind = solidKind;
+          c.native.cells[cellIdx(x, y, 1)].flags = 0u;
+          for (int z = 2; z < d.z; ++z) {
+            c.native.cells[cellIdx(x, y, z)].kind = 0u;
+            c.native.cells[cellIdx(x, y, z)].flags = 0u;
+          }
+        }
+      }
+      placeActorAt(c, prof, 0u, {12, 12, 2});
+      blastCenter = {14, 12, 2};
+      // Place Skeleton 1 tile beside blastCenter (clear throw arc to blastCenter, well inside
+      // radius-11 Bury BlastWave) and keep it stationary during the 17-tick ET 45 delay.
+      placeActorAt(c, prof, 2u, {14, 13, 2});
+      c.world.creatures[2].ai.owner = 0;
+      c.world.creatures[2].ai.physical = 1u;
+      if (c.native.wizards && 38u < c.native.wizards->spellMeta.size())
+        c.native.wizards->spellMeta[38u].checkMR = false;
+      hpBefore = c.world.creatures[2].ai.health;
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeGroundCast(live, 0, 38, blastCenter));
+    bool sawHolyWaterNode = false;
+    bool sawBuried = false;
+    for (int t = 0; t < 45; ++t) {
+      live.step();
+      const auto &c = live.continuation();
+      if (c.native.wizards && !c.native.wizards->holyWaterNodes.empty())
+        sawHolyWaterNode = true;
+      if (c.maintenance[2].lifespan > 0 && c.maintenance[2].marker750 == 0u) {
+        sawBuried = true;
+        break;
+      }
+    }
+    require(sawHolyWaterNode,
+            "BP-08c (0x0048d39b): thrown-orb Bury (38) must schedule holyWaterNodes");
+    require(sawBuried,
+            "BP-08c (0x0048d39b): delayed Bury holyWaterNodes must bury Undead target");
+    require(live.continuation().world.creatures[2].ai.health == hpBefore,
+            "BP-08c (0x00515f30): Creature::Bury must deal zero direct HP damage");
+  }
+
+  // 7. BP-09 exact seedCell placement (0x004f5291..0x004f52c3):
+  //    resolvePe32NearestStand must seed 0x004f5230 directly with cell index
+  //    (never 0x499602d2 ^ cellIdx), matching Chaos.exe octant selection.
+  {
+    auto prof = makeTestProfile(install, {5u}, {{5u, 1}}, {});
+    auto live = encounter::createLive(prof, 5008);
+    auto c = live.continuation();
+    const auto d = c.world.dimensions;
+    const auto anchor = c.world.creatures[0].ai.position;
+    // Find a flat open anchor where raw seedCell and 0x499602d2^seedCell pick distinct tiles.
+    m::Cell chosenAnchor = anchor;
+    game::Pe32IntVec3 expectedExact{};
+    game::Pe32IntVec3 expectedXored{};
+    bool foundDistinguishingAnchor = false;
+    namespace r = mnm::reconstruction;
+    cs::NativeCreatureGeometry geometry(c, prof.native);
+    auto mh = geometry.movement();
+    const auto &a = c.world.creatures[2];
+    const auto params = r::creature_movement_parameters(geometry.actor(2u));
+    auto isLegal = [&](game::Pe32IntVec3 q) {
+      return mh.check(r::MovementCheck::check_46b0, {q.x, q.y, q.z}, params);
+    };
+    auto isBlocked = [&](game::Pe32IntVec3 q) {
+      return mh.check(r::MovementCheck::check_41a0, {q.x, q.y, q.z}, params);
+    };
+    auto hasGround = [&](game::Pe32IntVec3 q) { return geometry.ground(a, {q.x, q.y, q.z}); };
+    auto isFree = [&](game::Pe32IntVec3 q) { return geometry.cell(a, {q.x, q.y, q.z}); };
+    auto lineOk = [&](game::Pe32IntVec3 pa, game::Pe32IntVec3 pb) {
+      return geometry.line(a, {pa.x, pa.y, pa.z}, {pb.x, pb.y, pb.z});
+    };
+    for (int dy = -3; dy <= 3 && !foundDistinguishingAnchor; ++dy) {
+      for (int dx = -3; dx <= 3 && !foundDistinguishingAnchor; ++dx) {
+        const m::Cell cand{std::clamp(anchor.x + dx, 2, d.x - 3),
+                           std::clamp(anchor.y + dy, 2, d.y - 3), anchor.z};
+        const std::uint32_t seedCell =
+            std::uint32_t((cand.z * d.y + cand.y) * d.x + cand.x);
+        auto rngExact = m::seedRandom(seedCell);
+        auto rngXored = m::seedRandom(0x499602d2u ^ seedCell);
+        game::Pe32NearestPlacementInput pin{};
+        pin.anchor = {cand.x, cand.y, cand.z};
+        pin.speciesId = int(a.ai.type);
+        pin.canFly = a.ai.flying != 0u || a.flag104 != 0u;
+        pin.movementKind = int(a.movementKind);
+        pin.waterLevel = int(prof.waterLevel);
+        pin.mapWidthTiles = d.x;
+        pin.mapHeightTiles = d.y;
+        pin.mapDepthTiles = d.z;
+        pin.wrapToroidal = prof.navigationSeal.empty();
+        const auto exactRes = game::pe32FindNearestValidPlacement(
+            pin, [&]() { return m::nextRandom(rngExact); },
+            isLegal, isBlocked, hasGround, isFree, lineOk);
+        const auto xoredRes = game::pe32FindNearestValidPlacement(
+            pin, [&]() { return m::nextRandom(rngXored); },
+            isLegal, isBlocked, hasGround, isFree, lineOk);
+        if (exactRes.found && xoredRes.found && !(exactRes.cell == xoredRes.cell)) {
+          chosenAnchor = cand;
+          expectedExact = exactRes.cell;
+          expectedXored = xoredRes.cell;
+          foundDistinguishingAnchor = true;
+        }
+      }
+    }
+    require(foundDistinguishingAnchor,
+            "BP-09 setup: must find anchor distinguishing seedCell from 0x499602d2^seedCell");
+    const auto liveStand =
+        encounter::resolvePe32NearestStand(c, prof, 2u, chosenAnchor, true);
+    require(liveStand.has_value() &&
+                liveStand->x == expectedExact.x &&
+                liveStand->y == expectedExact.y &&
+                liveStand->z == expectedExact.z,
+            "BP-09 (0x004f52c3): resolvePe32NearestStand must match raw seedCell placement");
+    require(!(liveStand->x == expectedXored.x &&
+              liveStand->y == expectedXored.y &&
+              liveStand->z == expectedXored.z),
+            "BP-09 negative control: resolvePe32NearestStand must not XOR 0x499602d2");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -10734,7 +11130,8 @@ int main(int argc, char **argv) try {
   run("CreatureNavMeleePe32Parity", testCreatureNavMeleePe32Parity);
   run("SpellsTotemsSummonsPe32Parity", testSpellsTotemsSummonsPe32Parity);
   run("BossProgressionXpPe32Parity", testBossProgressionXpPe32Parity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 50 parity suites passed\n";
+  run("BossProgressionPe32Parity", testBossProgressionPe32Parity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 51 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

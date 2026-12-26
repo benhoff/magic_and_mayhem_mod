@@ -121,6 +121,11 @@ struct Profile {
   // Champion of Chaos Effigy (84) occupied at 0 charges instead of clearing.
   // Native fixes the leak by default; oracle parity opts in via this flag.
   bool strictPe32Effigy84SlotLeak = false;
+  // RBF-17 (Chaos.exe 0x0051f773..0x0051f794 -> 0x0052ae60): retail Creature::Die
+  // calls PromoteNextKingOnKingDeath BEFORE zeroing this->health = 0, so the dying
+  // King beats heirs with <= XP and leaves the species King-less until later XP gain.
+  // Native fixes succession by default; oracle parity opts in via this flag.
+  bool strictPe32KingDeathSuccession = false;
   std::array<game::Pe32SpeciesRankThresholds, 28> pe32SpeciesRankThresholds{};
   std::vector<game::Pe32WizardStats> wizardPe32ScaledStats;
   std::vector<std::int32_t> wizardDifficultyModifiers;

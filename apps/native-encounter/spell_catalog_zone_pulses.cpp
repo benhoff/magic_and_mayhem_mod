@@ -946,10 +946,11 @@ void pulseMagicMistZone(ZoneTickContext &ctx) {
   // Exact Chaos.exe 0x0048d679 -> 0x0049f5c0(center, SPELL[77].Damage=40, falloff=5,
   // ignoreResistance=true) -> 0x005340b0 (MagicMist::Add):
   // Magic Mist emits tile mist fog across the 3D BlastWave grid storing per-(x,y)
-  // column [minZ, maxZ] extents without dealing creature HP damage.
+  // column [minZ, maxZ] extents progressively by (dist / 2) ring tick without
+  // dealing creature HP damage.
   if (ctx.s.economy.originalRules) {
-    if (ctx.ex.appliedCount == 0u) {
-      ctx.ex.appliedCount = 1u;
+    const int targetRing = int(ctx.ex.appliedCount);
+    if (targetRing <= 9) {
       const int initPwr = ctx.ex.damage > 0 ? ctx.ex.damage : ctx.desc.defaultDamage;
       // Exact Chaos.exe 0x0048d728: push $0x5 (falloffPerTile = 5, NOT SpellStrength).
       constexpr int kMagicMistFalloff = 5;
@@ -960,48 +961,62 @@ void pulseMagicMistZone(ZoneTickContext &ctx) {
       const std::uint64_t mistKey =
           (std::uint64_t(ctx.effectSlot) << 32u) | std::uint64_t(ctx.generation);
       auto &cols = ctx.s.magicMistColumns[mistKey];
-      cols.clear();
+      if (targetRing == 0)
+        cols.clear();
       unsigned maxRad = std::max(1u, ctx.ex.radius);
-      for (int oz = -9; oz <= 9; ++oz) {
-        const int wz = ctx.ex.aim.z + oz;
+      // Exact Chaos.exe 0x004a03c7..0x004a049c: Magic Mist ET 44/45 children are
+      // allocated in MSVC6 qsort blast order up to the admitted 1875-slot pool prefix.
+      const unsigned leaseParam =
+          ctx.effectSlot < ctx.s.effects.size()
+              ? ctx.s.effects[ctx.effectSlot]
+                    .placement.parameters[spell_detail::kPe32BlastLeaseAvailParam]
+              : 0u;
+      const unsigned admittedCap = (leaseParam > 0u) ? (leaseParam - 1u) : UINT32_MAX;
+      unsigned seenPositive = 0u;
+      for (const auto &off : game::pe32BlastOrderMsvcOffsets()) {
+        if (wave.atOffset(off.x, off.y, off.z) <= 0)
+          continue;
+        if (seenPositive >= admittedCap)
+          break;
+        ++seenPositive;
+        const int wz = ctx.ex.aim.z + off.z;
         if (wz < 0 || wz >= dims.z)
           continue;
-        for (int oy = -9; oy <= 9; ++oy) {
-          const int wy = wrapToroidal
-                             ? ((ctx.ex.aim.y + oy) % dims.y + dims.y) % dims.y
-                             : (ctx.ex.aim.y + oy);
-          if (wy < 0 || wy >= dims.y)
-            continue;
-          for (int ox = -9; ox <= 9; ++ox) {
-            if (wave.atOffset(ox, oy, oz) <= 0)
-              continue;
-            const int wx = wrapToroidal
-                               ? ((ctx.ex.aim.x + ox) % dims.x + dims.x) % dims.x
-                               : (ctx.ex.aim.x + ox);
-            if (wx < 0 || wx >= dims.x)
-              continue;
-            const std::size_t idx =
-                (std::size_t(wz) * std::size_t(dims.y) + std::size_t(wy)) *
-                    std::size_t(dims.x) +
-                std::size_t(wx);
-            // Exact Chaos.exe 0x0048d6aa: skip cells with flags & 0x4000 (border/impassable).
-            if (idx < ctx.c.native.cells.size() &&
-                (ctx.c.native.cells[idx].flags & 0x4000u) != 0u)
-              continue;
-            const std::uint32_t colKey =
-                (std::uint32_t(wy & 0xffff) << 16u) | std::uint32_t(wx & 0xffff);
-            auto it = cols.find(colKey);
-            if (it == cols.end())
-              cols.emplace(colKey, std::make_pair(wz, wz));
-            else {
-              it->second.first = std::min(it->second.first, wz);
-              it->second.second = std::max(it->second.second, wz);
-            }
-            const unsigned r = unsigned(std::ceil(std::hypot(double(ox), double(oy))));
-            if (r > maxRad)
-              maxRad = r;
-          }
+        const int wy = wrapToroidal
+                           ? ((ctx.ex.aim.y + off.y) % dims.y + dims.y) % dims.y
+                           : (ctx.ex.aim.y + off.y);
+        if (wy < 0 || wy >= dims.y)
+          continue;
+        const int dist = game::pe32CreatureDistance3D(
+            {0, 0, 0}, {std::abs(off.x), std::abs(off.y), std::abs(off.z) / 2},
+            dims.x, dims.y);
+        if ((dist / 2) != targetRing)
+          continue;
+        const int wx = wrapToroidal
+                           ? ((ctx.ex.aim.x + off.x) % dims.x + dims.x) % dims.x
+                           : (ctx.ex.aim.x + off.x);
+        if (wx < 0 || wx >= dims.x)
+          continue;
+        const std::size_t idx =
+            (std::size_t(wz) * std::size_t(dims.y) + std::size_t(wy)) *
+                std::size_t(dims.x) +
+            std::size_t(wx);
+        // Exact Chaos.exe 0x0048d6aa: skip cells with flags & 0x4000 (border/impassable).
+        if (idx < ctx.c.native.cells.size() &&
+            (ctx.c.native.cells[idx].flags & 0x4000u) != 0u)
+          continue;
+        const std::uint32_t colKey =
+            (std::uint32_t(wy & 0xffff) << 16u) | std::uint32_t(wx & 0xffff);
+        auto it = cols.find(colKey);
+        if (it == cols.end())
+          cols.emplace(colKey, std::make_pair(wz, wz));
+        else {
+          it->second.first = std::min(it->second.first, wz);
+          it->second.second = std::max(it->second.second, wz);
         }
+        const unsigned r = unsigned(std::ceil(std::hypot(double(off.x), double(off.y))));
+        if (r > maxRad)
+          maxRad = r;
       }
       ctx.ex.radius = std::min(maxRad, 9u);
     }

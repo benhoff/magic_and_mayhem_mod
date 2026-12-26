@@ -315,20 +315,6 @@ void stepTangleVinePillar(cs::Continuation &c, const Profile &profile,
           s.vineEntangleHeadCells.push_back(et49Cell);
         }
       }
-      if (z > 0) {
-        const std::size_t bIdx =
-            (std::size_t(z - 1) * std::size_t(dims.y) + std::size_t(aim.y)) *
-                std::size_t(dims.x) +
-            std::size_t(aim.x);
-        if (bIdx < c.native.cells.size()) {
-          const unsigned occ = c.native.cells[bIdx].occupant;
-          if (occ < c.world.creatures.size() && living(c.world.creatures[occ]) &&
-              !isAllied(c, int(owner), c.world.creatures[occ].ai.owner) &&
-              !isTargetMagicImmune(c, occ, &profile)) {
-            c.world.creatures[occ].block723 = 1u;
-          }
-        }
-      }
     }
   }
 
@@ -531,6 +517,9 @@ void prepareSuperFireballDetonation(cs::Continuation &c, const Profile &profile,
       std::max(1, ex.strength), false);
   if (s.economy.originalRules) {
     // Exact Chaos.exe 0x004a03c7..0x004a03d2 -> 0x004a0594:
+    // Mark parent ET 6 slot freed BEFORE counting pool occupancy so BlastWave
+    // admits the exact remaining slots (e.g. 1870 + 5 = 1875) without off-by-one.
+    e.placement.parameters[spell_detail::kPe32BlastLeaseParentFreedParam] = 1u;
     // Cells admitted within the 1875-slot EffectManager pool spawn delayed ET 44/45;
     // overflow cells past pool saturation execute MapCell::ApplyBlastDamage (0x004eb040)
     // immediately on the detonation tick (in MSVC6 qsort blast order).
@@ -968,6 +957,20 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
     if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
       pulseFn(zctx);
     ++ex.appliedCount;
+  } else if (desc.kind == Pe32SpellHandlerKind::magicMist && s.economy.originalRules) {
+    // Exact Chaos.exe 0x0048d679 -> ET 44 -> ET 45 (17 ticks) -> 0x005340b0:
+    // BlastWave rings enter MagicMist::Add progressively by (dist / 2) ticks after
+    // the initial 18-tick warmup so outer cells become visible to CheckMagicMist
+    // on their exact ET 45 arrival tick rather than all at once.
+    if (ex.pulseCounter > 0u) {
+      --ex.pulseCounter;
+    } else {
+      if (ex.appliedCount <= 9u) {
+        if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
+          pulseFn(zctx);
+      }
+      ++ex.appliedCount;
+    }
   } else if (ex.pulseCounter == 0) {
     if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
       pulseFn(zctx);

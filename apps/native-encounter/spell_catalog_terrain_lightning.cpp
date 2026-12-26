@@ -489,6 +489,12 @@ std::vector<m::Cell> applyBuryTerrainEdit(cs::Continuation &c,
   (void)source;
   (void)damage;
   auto &ws = *c.native.wizards;
+  if (ws.economy.originalRules) {
+    // Exact Chaos.exe 0x0048d461 -> ET 44/45 -> 0x0048d313..0x0048d412:
+    // delayed BlastWave arrival nodes (ws.holyWaterNodes) perform the per-cell
+    // Undead/Summoned MR check and Creature::Bury using live cell blast power.
+    return editedCells;
+  }
   const auto &buryMeta = spellMetaFor(ws, 38u);
   const int buryStrength = buryMeta.strength;
   for (auto &a : c.world.creatures) {
@@ -643,14 +649,7 @@ void executeChainLightning(cs::Continuation &c, const Profile &profile,
   recordSimulationCue(
       c, {0u, c.native.tick, SimulationCueKind::effectCue, 903u,
           current, 87u, victim.ai.position});
-  if (nextTarget < c.world.creatures.size() &&
-      living(c.world.creatures.at(nextTarget)) &&
-      !isTargetMagicImmune(c, nextTarget)) {
-    applyPe32CreatureShock(c, profile, nextTarget);
-    recordSimulationCue(
-        c, {0u, c.native.tick, SimulationCueKind::effectCue, 743u,
-            nextTarget, 87u, c.world.creatures.at(nextTarget).ai.position});
-  }
+  triggerPe32ElectricShock(c, profile, nextTarget, 87u);
   if (s.economy.originalRules) {
     // Exact Chaos.exe 0x0048f3ec -> 0x00493f20 (0x004940ce):
     // Bounced ET 48 sets source (+0x44) to the previous struck creature and
@@ -1316,12 +1315,96 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
   auto &ex = *e.extended;
   if (ex.resolved)
     return false;
-  // Exact Chaos.exe 0x0049813e -> 0x0048ecf0 (ET 35 Meteor falling child):
-  // descends straight down by SPELL_34.Speed (24 fineZ/tick) until reaching impactFineZ.
+  // Exact Chaos.exe 0x0049813e -> 0x004883f0 -> 0x0048ecf0 (ET 35 Meteor falling child):
+  // descends straight down by SPELL_34.Speed (24 fineZ/tick), checking live terrain voxels
+  // and 27-neighbor creature hitboxes each substep so creatures walking under a falling
+  // meteor are struck live (and targets that moved away are not).
   const int speed = int(std::max(1u, ex.hopsRemaining));
-  ex.strength -= speed;
-  if (ex.strength > int(ex.pulseInterval))
-    return false;
+  const int prevFineZ = ex.strength;
+  const int tickEndFineZ = prevFineZ - speed;
+  ex.strength = tickEndFineZ;
+  const auto dims = c.world.dimensions;
+  unsigned liveHitCreature = UINT32_MAX;
+  bool liveHitTerrain = false;
+  int liveHitCellZ = ex.aim.z;
+  if (s.economy.originalRules && !c.native.cells.empty() && dims.x > 0 && dims.y > 0 &&
+      dims.z > 0) {
+    const int fxPos = ex.aim.x * 32 + 16;
+    const int fyPos = ex.aim.y * 32 + 16;
+    const int spanFx = dims.x * 32;
+    const int spanFy = dims.y * 32;
+    const std::size_t terrainCount = profile.native.terrain.size();
+    const int stopFineZ = std::max(0, ex.strength);
+    for (int fz = prevFineZ - 1; fz >= stopFineZ && !liveHitTerrain &&
+                                 liveHitCreature == UINT32_MAX;
+         --fz) {
+      const int cz = fz >> 4;
+      if (cz < 0 || cz >= dims.z)
+        continue;
+      const std::size_t cIdx =
+          (std::size_t(cz) * std::size_t(dims.y) + std::size_t(ex.aim.y)) *
+              std::size_t(dims.x) +
+          std::size_t(ex.aim.x);
+      if (cIdx < c.native.cells.size()) {
+        const std::uint16_t k = c.native.cells[cIdx].kind;
+        if (k != 0u && k < terrainCount) {
+          game::Pe32VoxelMask32 mask{};
+          for (std::size_t bi = 0u; bi < 32u; ++bi)
+            mask[bi] = std::to_integer<std::uint8_t>(
+                profile.native.terrain[k].unknown_00[bi]);
+          if (game::pe32IsTerrainVoxelSolid(mask, (fxPos >> 2) & 7, (fyPos >> 2) & 7,
+                                            (fz >> 2) & 3)) {
+            liveHitTerrain = true;
+            liveHitCellZ = cz;
+            ex.strength = fz;
+            break;
+          }
+        }
+      }
+      for (std::size_t n = 0u; n < 27u && liveHitCreature == UINT32_MAX; ++n) {
+        const game::Pe32IntVec3 off =
+            (n == 0u) ? game::Pe32IntVec3{0, 0, 0} : game::kPe32NeighborOffsets27[n];
+        const int nzCell = cz + off.z;
+        if (nzCell < 0 || nzCell >= dims.z)
+          continue;
+        const int nxCell = wrapCoord(ex.aim.x + off.x, dims.x);
+        const int nyCell = wrapCoord(ex.aim.y + off.y, dims.y);
+        const std::size_t nIdx =
+            (std::size_t(nzCell) * std::size_t(dims.y) + std::size_t(nyCell)) *
+                std::size_t(dims.x) +
+            std::size_t(nxCell);
+        if (nIdx >= c.native.cells.size())
+          continue;
+        const std::uint16_t occVal = c.native.cells[nIdx].occupant;
+        if (occVal == 0xffffu || occVal == 0u)
+          continue;
+        const unsigned occSlot = unsigned(occVal - 1u);
+        if (occSlot >= c.world.creatures.size())
+          continue;
+        const auto &occ = c.world.creatures[occSlot];
+        if (!occ.ai.active || occ.ai.type == 27u)
+          continue;
+        const int odx = game::pe32TorusSignedDelta(fxPos, occ.finePosition.x, spanFx);
+        const int ody = game::pe32TorusSignedDelta(fyPos, occ.finePosition.y, spanFy);
+        const int odz = fz - occ.finePosition.z;
+        const auto hb =
+            game::Pe32CreatureHitbox::init(int(std::max(1u, occ.height)), occ.width > 1u);
+        if (hb.contains(odx, ody, odz)) {
+          liveHitCreature = occSlot;
+          liveHitCellZ = cz;
+          ex.strength = fz;
+          break;
+        }
+      }
+    }
+    if (!liveHitTerrain && liveHitCreature == UINT32_MAX && ex.strength > 0)
+      return false;
+    ex.aim.z = std::clamp(liveHitCellZ, 0, std::max(0, dims.z - 1));
+  } else {
+    if (ex.strength > int(ex.pulseInterval))
+      return false;
+    liveHitCreature = ex.target;
+  }
   ex.resolved = true;
   // Exact Chaos.exe 0x00498146..0x0049819d (ET 35 meteor impact):
   // - Hit creature or non-water terrain ((terrain[kind].flags_b0 & 1) == 0):
@@ -1329,7 +1412,8 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
   // - Hit water terrain ((terrain[kind].flags_b0 & 1) != 0):
   //   morph to ET 37 (0x25, 15-tick water splash).
   bool isWaterTile = false;
-  if (!(ex.target < c.world.creatures.size() && living(c.world.creatures.at(ex.target)))) {
+  if (!(liveHitCreature < c.world.creatures.size() &&
+        living(c.world.creatures.at(liveHitCreature)))) {
     const auto d = c.world.dimensions;
     if (d.x > 0 && d.y > 0 && d.z > 0 && !c.native.cells.empty()) {
       const int wx = wrapCoord(ex.aim.x, d.x);
@@ -1347,10 +1431,10 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
     }
   }
   ex.remainingTicks = isWaterTile ? 15u : 8u;
-  if (ex.target < c.world.creatures.size() &&
-      living(c.world.creatures.at(ex.target))) {
-    auto &tgt = c.world.creatures.at(ex.target);
-    if (!isTargetMagicImmune(c, ex.target, &profile) && tgt.protection8c9 == 0u &&
+  if (liveHitCreature < c.world.creatures.size() &&
+      living(c.world.creatures.at(liveHitCreature))) {
+    auto &tgt = c.world.creatures.at(liveHitCreature);
+    if (!isTargetMagicImmune(c, liveHitCreature, &profile) && tgt.protection8c9 == 0u &&
         ex.damage > 0) {
       fx.damage(tgt, ex.damage, int(ex.owner), ex.source);
       increment(s.impacts);
@@ -1369,7 +1453,6 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
   bool shatteredTotem = false;
   int totemBaseZ = -1;
   bool useEt37Splash = false;
-  const auto dims = c.world.dimensions;
   if (ex.aim.x >= 0 && ex.aim.x < dims.x && ex.aim.y >= 0 &&
       ex.aim.y < dims.y && ex.aim.z >= 0 && ex.aim.z < dims.z) {
     const std::size_t idx =
@@ -1458,9 +1541,16 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
     if (totemBaseZ >= 0 && totemBaseZ < ex.aim.z) {
       ex.aim.z = totemBaseZ;
       ex.pulseInterval = unsigned(totemBaseZ * 16 + 15);
-      ex.resolved = false;
-      ex.remainingTicks = std::max(ex.remainingTicks, 24u);
-      return false;
+      // If this tick's full descent already reaches totemBaseZ (<= totemBaseZ*16 + 15),
+      // impact the base tile on the same tick (emitting 1013); otherwise stay airborne
+      // and continue falling through the cleared pillar on the next tick.
+      if (tickEndFineZ > int(ex.pulseInterval)) {
+        ex.strength = tickEndFineZ;
+        ex.resolved = false;
+        ex.remainingTicks = std::max(ex.remainingTicks, 24u);
+        return false;
+      }
+      ex.strength = int(ex.pulseInterval);
     }
     // Meteor struck at totemBaseZ (dz == 0): fall through to emit 1013 impact sound.
   }
