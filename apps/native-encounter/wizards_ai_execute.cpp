@@ -498,6 +498,7 @@ void WizardFrame::executeMixedWizard(unsigned serial, int &budget) {
 }
 
 void WizardFrame::runMixed() {
+  brain1UnitsLeft = 7;
   if (c.native.ownerSources) {
     cs::NativeWizardSourceServices wizard{
         [&] { cleanupMixedWizards(); },

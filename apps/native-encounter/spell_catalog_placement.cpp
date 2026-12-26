@@ -1,5 +1,6 @@
 #include "spell_catalog_internal.hpp"
 #include "../../game/simulation/pe32_ballistic_solver.hpp"
+#include "../../game/simulation/pe32_blast_wave.hpp"
 #include "../../game/simulation/pe32_los_raycast.hpp"
 #include "../../game/simulation/pe32_spell_mechanics.hpp"
 #include "../../game/simulation/pe32_spell_parity.hpp"
@@ -1061,8 +1062,15 @@ bool activateExtendedSpellPayload(const cs::NativeWizardState &s,
     const int rawDur = sp.duration > 0 ? sp.duration : int(desc.defaultDuration);
     ex.remainingTicks = unsigned(std::clamp(
         rawDur * int(desc.durationScale), int(desc.minDuration), int(desc.maxDuration)));
-    if (desc.warmupTicks > 0u)
-      ex.remainingTicks = std::max(ex.remainingTicks, desc.warmupTicks + 2u);
+    if (desc.warmupTicks > 0u) {
+      // Exact Chaos.exe 0x00493b75: ET 69 Judgement frees on its final warmup tick
+      // immediately after spawning ET 34 sky bolts (t + 20), before Phase 24 EVT runs.
+      const unsigned minWarmupLife =
+          (s.economy.originalRules && desc.kind == Pe32SpellHandlerKind::judgement)
+              ? desc.warmupTicks
+              : (desc.warmupTicks + 2u);
+      ex.remainingTicks = std::max(ex.remainingTicks, minWarmupLife);
+    }
     ex.pulseInterval = desc.pulseInterval;
     // Delivery tick is tick 0 of the warmup animation, so decrementing
     // warmupTicks - 1 times fires the first active pulse at t + warmupTicks.
@@ -1255,6 +1263,114 @@ bool validateAndDropFireAnchor(cs::Continuation &c, const Profile &profile,
   markFireCellHazardFlags(c, profile, ex.aim);
   return true;
 }
+
+} // namespace mnm::encounter::spell_detail
+
+namespace mnm::encounter {
+
+void resolvePe32DragonFireTerrainImpact(cs::Continuation &c, const Profile &profile,
+                                        cs::NativeWizardState &s, unsigned source,
+                                        unsigned owner, cs::model::Cell impactCell,
+                                        int damage, unsigned preferredEffSlot) {
+  const auto dims = c.world.dimensions;
+  const bool inBounds = impactCell.x >= 0 && impactCell.x < dims.x &&
+                        impactCell.y >= 0 && impactCell.y < dims.y &&
+                        impactCell.z >= 0 && impactCell.z < dims.z;
+  if (inBounds) {
+    game::Pe32BlastWaveGrid singleCell{};
+    singleCell.center = {impactCell.x, impactCell.y, impactCell.z};
+    singleCell.power[game::Pe32BlastWaveGrid::index(
+        game::kPe32BlastGridCenter, game::kPe32BlastGridCenter,
+        game::kPe32BlastGridCenter)] = std::max(1, damage);
+    (void)applyNativeBlastWaveGridTerrainDamage(c, profile, singleCell);
+  }
+  const unsigned roll =
+      (cs::model::nextRandom(c.native.random) & 0x7fffffffu) % 99u + 1u;
+  if (!inBounds)
+    return;
+  const std::size_t idx =
+      (std::size_t(impactCell.z) * std::size_t(dims.y) + std::size_t(impactCell.y)) *
+          std::size_t(dims.x) +
+      std::size_t(impactCell.x);
+  if (idx >= c.native.cells.size())
+    return;
+  const auto &cell = c.native.cells[idx];
+  if (cell.kind == 0u || (cell.flags & 0x10u) != 0u)
+    return;
+  const unsigned threshold =
+      (99u < s.spells.size() && s.spells[99u].duration > 0)
+          ? unsigned(s.spells[99u].duration)
+          : 0u;
+  if (roll < threshold)
+    return;
+
+  unsigned chosenSlot = UINT32_MAX;
+  if (preferredEffSlot < s.effects.size() && !s.effects[preferredEffSlot].active &&
+      !isPe32EffectSlotBusy(c, preferredEffSlot)) {
+    chosenSlot = preferredEffSlot;
+  } else {
+    for (unsigned j = 0u; j < s.effects.size(); ++j) {
+      if (!s.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
+        chosenSlot = j;
+        break;
+      }
+    }
+  }
+  const std::size_t cap = std::max<std::size_t>(s.effectCapacity, s.effects.size());
+  if (chosenSlot == UINT32_MAX && s.effects.size() < cap) {
+    chosenSlot = unsigned(s.effects.size());
+    s.effects.emplace_back();
+  }
+  if (chosenSlot == UINT32_MAX)
+    return;
+
+  auto &fe = s.effects[chosenSlot];
+  const unsigned gen = fe.generation;
+  fe = {};
+  fe.generation = gen + 1u;
+  if (fe.generation == 0u)
+    fe.generation = 1u;
+  fe.active = true;
+  fe.spell = 58u;
+  cs::NativeExtendedEffect fex{};
+  fex.kind = cs::NativeExtendedEffectKind::persistentZone;
+  fex.source = source;
+  fex.target = UINT32_MAX;
+  fex.owner = owner;
+  fex.origin = impactCell;
+  fex.aim = impactCell;
+  fex.radius = 1u;
+  fex.damage = 0;
+  fex.remainingTicks = 600u;
+  fex.pulseInterval = 1u;
+  fex.pulseCounter = 0u;
+  fex.appliedCount = 17u;
+  fex.hopsRemaining = 64u;
+  fex.resolved = false;
+  fex.trailCells.push_back(impactCell);
+  fe.extended = std::move(fex);
+  if (!spell_detail::validateAndDropFireAnchor(c, profile, fe)) {
+    fe.active = false;
+    fe.extended.reset();
+    return;
+  }
+  const auto &lc = fe.extended->trailCells[0];
+  const std::size_t lIdx =
+      (std::size_t(lc.z) * std::size_t(dims.y) + std::size_t(lc.y)) *
+          std::size_t(dims.x) +
+      std::size_t(lc.x);
+  const unsigned lBurn =
+      lIdx < c.native.cells.size()
+          ? std::max(1u, spell_detail::terrainBurnTimeC4(profile, c.native.cells[lIdx].kind))
+          : 1u;
+  fe.placement.parameters[0] =
+      (c.native.tick & 0x7ffu) | ((std::min(lBurn, 0x7ffu) & 0x7ffu) << 11u) |
+      ((std::min(chosenSlot, 0x3ffu) & 0x3ffu) << 22u);
+}
+
+} // namespace mnm::encounter
+
+namespace mnm::encounter::spell_detail {
 
 bool validateTotemPlacementAndClearHazards(cs::Continuation &c, const Profile &profile,
                                            cs::NativeWizardState &s,

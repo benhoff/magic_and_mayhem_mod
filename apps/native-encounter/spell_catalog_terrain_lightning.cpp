@@ -511,13 +511,17 @@ void executeChainLightning(cs::Continuation &c, const Profile &profile,
   }
   ex.visitedActors.push_back(current);
   ex.trailCells.push_back(victim.ai.position);
+  // Exact Chaos.exe 0x0048ddae / 0x0048f3cd..0x0048f3ec: Chain Lightning hops
+  // overwrite Effect.source with the previous victim for LOS chaining, but
+  // TakeDamage (0x00514860) never applies the previous victim's Lord/King rank
+  // booster to the original wizard's Chain Lightning damage.
+  const unsigned retaliateSource =
+      !ex.visitedActors.empty() ? ex.visitedActors.front() : ex.source;
   if (!isTargetMagicImmune(c, victim.ai.slot)) {
-    fx.damage(victim, std::max(1, ex.damage), int(ex.owner), ex.source);
+    fx.damage(victim, std::max(1, ex.damage), int(ex.owner), retaliateSource);
     increment(s.impacts);
     ++ex.appliedCount;
   }
-  const unsigned retaliateSource =
-      !ex.visitedActors.empty() ? ex.visitedActors.front() : ex.source;
   notifySpellAttackRetaliation(c, victim, retaliateSource);
 
   if (ex.hopsRemaining <= 1u || ex.visitedActors.size() >= 20u) {
@@ -535,12 +539,20 @@ void executeChainLightning(cs::Continuation &c, const Profile &profile,
   }
   const std::int32_t maxSubRange = static_cast<std::int32_t>(std::max(1, viewRange)) << 5;
   const bool ignoreMist = (victim.ai.type == game::kPe32SpeciesSpyingEye);
-  const std::int32_t vicHalfW = static_cast<std::int32_t>(std::max(1u, victim.width)) * 16;
-  const std::int32_t vicHalfH = static_cast<std::int32_t>(std::max(1u, victim.height)) * 8;
+  // Exact Chaos.exe 0x00515270 (Creature::CanSeeCreature):
+  // start at victim.finePosition + (aimXY, aimXY, aimZ) + muzzleOffsets[dir],
+  // end at cand.finePosition + (aimXY, aimXY, aimZ).
+  const unsigned vDir = victim.ai.slot < c.actions.motion.size()
+                            ? (c.actions.motion[victim.ai.slot].direction & 7u)
+                            : 0u;
+  const m::Cell vMuzzle =
+      victim.ai.type < profile.native.types.size()
+          ? profile.native.types[victim.ai.type].muzzleOffsets.at(vDir)
+          : m::Cell{0, 0, 0};
   const game::Pe32IntVec3 losStart{
-      victim.finePosition.x + vicHalfW,
-      victim.finePosition.y + vicHalfW,
-      victim.finePosition.z + vicHalfH};
+      victim.finePosition.x + victim.aimXY + vMuzzle.x,
+      victim.finePosition.y + victim.aimXY + vMuzzle.y,
+      victim.finePosition.z + victim.aimZ + vMuzzle.z};
 
   struct ChainCandidate {
     unsigned slot = UINT32_MAX;
@@ -555,12 +567,10 @@ void executeChainLightning(cs::Continuation &c, const Profile &profile,
     const int dy = game::pe32TorusSignedDelta(cand.ai.position.y, fromPos.y, dims.y);
     if (std::abs(dx) > viewRange || std::abs(dy) > viewRange)
       continue;
-    const std::int32_t cHalfW = static_cast<std::int32_t>(std::max(1u, cand.width)) * 16;
-    const std::int32_t cHalfH = static_cast<std::int32_t>(std::max(1u, cand.height)) * 8;
     const game::Pe32IntVec3 losEnd{
-        cand.finePosition.x + cHalfW,
-        cand.finePosition.y + cHalfW,
-        cand.finePosition.z + cHalfH};
+        cand.finePosition.x + cand.aimXY,
+        cand.finePosition.y + cand.aimXY,
+        cand.finePosition.z + cand.aimZ};
     if (!hasQuarterSubLos3D(c, profile, s, losStart, losEnd, maxSubRange, ignoreMist))
       continue;
     const int dz = std::abs(cand.ai.position.z - fromPos.z);
@@ -607,6 +617,7 @@ void executeChainLightning(cs::Continuation &c, const Profile &profile,
   if (nextTarget < c.world.creatures.size() &&
       living(c.world.creatures.at(nextTarget)) &&
       !isTargetMagicImmune(c, nextTarget)) {
+    applyPe32CreatureShock(c, profile, nextTarget);
     recordSimulationCue(
         c, {0u, c.native.tick, SimulationCueKind::effectCue, 743u,
             nextTarget, 87u, c.world.creatures.at(nextTarget).ai.position});
@@ -1059,10 +1070,13 @@ bool tickDirectLightningWithFireMorph(cs::Continuation &c, const Profile &profil
     return false;
   const auto dims = c.world.dimensions;
   m::Cell strikeCell = ex.aim;
-  if (ex.target < c.world.creatures.size() && living(c.world.creatures.at(ex.target))) {
+  if (ex.hopsRemaining == 0u &&
+      ex.target < c.world.creatures.size() && living(c.world.creatures.at(ex.target))) {
     const auto &tgt = c.world.creatures.at(ex.target);
-    // Exact Chaos.exe 0x0048dd5a -> 0x00495135: ET 21 Lightning tracks the target's aim center
-    // (finePosition + aimXY), so a 2x2 creature at (13,63) spawns ET 14 Fire at (14,64).
+    // Exact Chaos.exe 0x0048dd5a -> 0x00495135: direct-cast ET 21 Lightning
+    // (ex.hopsRemaining == 0) tracks the target's aim center (finePosition + aimXY),
+    // whereas Storm Lightning child bolts (0x0048dfdd, hopsRemaining == 1) keep
+    // their sky-drop column (strike.x, strike.y).
     const int aimXY = tgt.aimXY > 0 ? tgt.aimXY : int(tgt.width) * 16;
     const int fx = wrapCoord(tgt.finePosition.x + aimXY, std::max(1, dims.x * 32));
     const int fy = wrapCoord(tgt.finePosition.y + aimXY, std::max(1, dims.y * 32));
@@ -1174,33 +1188,15 @@ bool tickChainLightningEffect(cs::Continuation &c, const Profile &profile,
   // loop visits it on the same tick and increments pulseCounter to 1), whereas
   // a recycled lower slot < curSlot starts next tick (6 wall-clock ticks).
   if (s.economy.originalRules && c.native.tick > 12u) {
-    // Also account for active creature/weapon projectiles (c.native.projectiles) which
-    // occupy lower EffectManager slots (or ET 19 trail puff slots above slot 0) in
-    // Chaos.exe: projectiles born after the previous hop/cast claim freed slot 0, while
-    // flying projectiles when curSlot == 0 hold slot 1 with their ET 19 trail puffs.
-    const unsigned prevHopTick =
-        e.placement.parameters[59] > 0u
-            ? e.placement.parameters[59]
-            : (c.native.tick > 6u ? c.native.tick - 6u : 0u);
-    unsigned activeProj = 0u;
-    for (const auto &pr : c.native.projectiles) {
-      if (pr.active &&
-          (curSlot == 0u || pr.placement.parameters[58] > prevHopTick)) {
-        ++activeProj;
-      }
-    }
-    e.placement.parameters[59] = c.native.tick;
-    unsigned skipFree = activeProj;
     // Also detect any lower-slot summonThrow finishing on this same tick (which in
-    // Chaos.exe EffectManager::Update runs before curSlot and frees its slot first).
+    // Chaos.exe EffectManager::Update runs before curSlot and frees its slot first),
+    // while respecting active creature/weapon projectiles occupying EffectManager
+    // slots via isPe32EffectSlotBusy(c, j).
+    e.placement.parameters[59] = c.native.tick;
     unsigned nextSlot = UINT32_MAX;
     bool willRecycleSummonSlot = false;
     for (unsigned j = 0u; j < s.effects.size(); ++j) {
-      if (!s.effects[j].active) {
-        if (skipFree > 0u) {
-          --skipFree;
-          continue;
-        }
+      if (!s.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
         nextSlot = j;
         break;
       }
@@ -1208,10 +1204,6 @@ bool tickChainLightningEffect(cs::Continuation &c, const Profile &profile,
           s.effects[j].extended->kind == cs::NativeExtendedEffectKind::summonThrow &&
           s.effects[j].extended->pulseCounter + 1u >=
               std::max(1u, s.effects[j].extended->pulseInterval)) {
-        if (skipFree > 0u) {
-          --skipFree;
-          continue;
-        }
         nextSlot = j;
         willRecycleSummonSlot = true;
         break;
@@ -1221,10 +1213,8 @@ bool tickChainLightningEffect(cs::Continuation &c, const Profile &profile,
     while (nextSlot == UINT32_MAX && s.effects.size() < cap) {
       const unsigned idx = unsigned(s.effects.size());
       s.effects.emplace_back();
-      if (skipFree > 0u) {
-        --skipFree;
+      if (isPe32EffectSlotBusy(c, idx))
         continue;
-      }
       nextSlot = idx;
     }
     if (willRecycleSummonSlot) {
@@ -1304,7 +1294,11 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
   if (ex.strength > int(ex.pulseInterval))
     return false;
   ex.resolved = true;
-  // Morph to ET 36 impact animation (8 ticks matching Chaos.exe slot hold).
+  // Exact Chaos.exe 0x0048fa01..0x0048fa4f:
+  // - Creature impact (0x48fa4b) morphs to ET 36 (8-tick ground explosion).
+  // - Terrain impact (0x48fa01) checks terrainDef->flags_b0 & 0x1:
+  //   if set -> ET 37 (0x48fa10, short splash freeing slot on impact tick),
+  //   else   -> ET 36 (0x48fa1e, 8-tick explosion).
   ex.remainingTicks = 8u;
   if (ex.target < c.world.creatures.size() &&
       living(c.world.creatures.at(ex.target))) {
@@ -1320,13 +1314,14 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
             game::kPe32SoundBlastExplode, ex.source, 0u, ex.aim});
     return false;
   }
-  // Exact Chaos.exe 0x0048ed40..0x0048ee31 + ET 36/37 (0x004958e4 / 0x00495919):
+  // Exact Chaos.exe 0x0048ed40..0x0048ee31 + ET 36/37 (0x0048fa01..0x0048fa27):
   // - If Meteor strikes a totem pillar [0x14d..0x16e], Totem::Destroy (0x0049064b) clears
   //   slices dz = 1..pillarHeight-1, plays 1026 (0x402), and the meteor continues falling
   //   through the cleared column until impacting the base tile below (1013).
-  // - On ground or water impact (ET 36 0x00495919 / ET 37 0x004958e4), plays 0x3f5 (1013).
+  // - On ground or water impact (ET 36 / ET 37), plays 0x3f5 (1013).
   bool shatteredTotem = false;
   int totemBaseZ = -1;
+  bool useEt37Splash = false;
   const auto dims = c.world.dimensions;
   if (ex.aim.x >= 0 && ex.aim.x < dims.x && ex.aim.y >= 0 &&
       ex.aim.y < dims.y && ex.aim.z >= 0 && ex.aim.z < dims.z) {
@@ -1336,6 +1331,10 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
         std::size_t(ex.aim.x);
     if (idx < c.native.cells.size()) {
       const std::uint16_t k = c.native.cells[idx].kind;
+      if (s.economy.originalRules && k < profile.native.terrain.size() &&
+          (profile.native.terrain[k].flags_b0 & 0x01u) != 0u) {
+        useEt37Splash = true;
+      }
       if (k >= 0x14du && k <= 0x16eu) {
         bool destroyedTotem = false;
         for (auto &ef : s.effects) {
@@ -1418,6 +1417,8 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
     }
     // Meteor struck at totemBaseZ (dz == 0): fall through to emit 1013 impact sound.
   }
+  if (useEt37Splash)
+    ex.remainingTicks = 1u;
   recordSimulationCue(
       c, {0u, c.native.tick, SimulationCueKind::actionAudio,
           game::kPe32SoundBlastExplode, ex.source, 0u, ex.aim});

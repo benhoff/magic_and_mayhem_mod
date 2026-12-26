@@ -42,6 +42,7 @@ class WizardFrame {
   cs::NativeWizardState &s;
   cs::NativeCreatureGeometry geometry;
   std::vector<unsigned> costs;
+  int brain1UnitsLeft = 7;
 
   std::vector<assets::AnimationRecord> sequence(unsigned asset,
                                                 unsigned index) const;

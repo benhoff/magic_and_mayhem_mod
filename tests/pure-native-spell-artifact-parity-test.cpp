@@ -10417,6 +10417,260 @@ void testSpellsTotemsSummonsPe32Parity(const std::filesystem::path &install) {
   }
 }
 
+// 50. Live-Wine --suite boss-progression-xp PE32 parity regressions.
+void testBossProgressionXpPe32Parity(const std::filesystem::path &install) {
+  // 1. Chain Lightning (87) hop 2 passes caster (visitedActors.front()), not hop-1 King victim,
+  //    to fx.damage so hops never inherit a victim's King/Lord rank booster, and Magic Mist 3D
+  //    columns (appliedCount > 0) block hasQuarterSubLos3D / Chain Lightning arcing.
+  {
+    auto prof = makeTestProfile(install, {1u}, {{1u, 1}, {1u, 1}}, {77u, 87u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    prof.dynamicSpecies.at(1u).sight.range = 8;
+    auto live = encounter::createLive(prof, 5001);
+    live.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      const auto w0 = c.world.creatures[0].ai.position;
+      c.world.creatures[1].ai.active = false;
+      const int bx = std::clamp(w0.x + 2, 2, d.x - 8);
+      const int by = std::clamp(w0.y, 2, d.y - 3);
+      placeActorAt(c, prof, 2, {bx, by, w0.z});       // victim 1 (1x1, promoted to King)
+      placeActorAt(c, prof, 3, {bx + 4, by, w0.z});   // victim 2 (1x1, Normal rank)
+      const auto p2 = c.world.creatures[2].ai.position;
+      const auto p3 = c.world.creatures[3].ai.position;
+      c.world.creatures[2].ai.visible[0] = 30u;
+      c.world.creatures[3].ai.visible[0] = 30u;
+      c.world.creatures[2].block723 = 1u;
+      c.world.creatures[3].block723 = 1u;
+      c.world.creatures[2].ai.maximumHealth = 200u;
+      c.world.creatures[2].ai.health = 200u;
+      c.world.creatures[3].ai.maximumHealth = 200u;
+      c.world.creatures[3].ai.health = 200u;
+      // Promote slot 2 to King so any erroneous use of slot 2 as damage source would boost hop-2 damage.
+      encounter::grantPe32TrapPromotion(
+          c, prof, game::Handle{2u, c.generations[2]}, game::Pe32TrapPromotion::King);
+      // Place an active Magic Mist (SPELL_77) persistentZone effect + 3D columns
+      // covering all intermediate columns between victim 1 (p2) and victim 2 (p3).
+      auto &mistEf = c.native.wizards->effects.at(1);
+      mistEf = {};
+      mistEf.active = true;
+      mistEf.generation = 1u;
+      mistEf.spell = 77u;
+      cs::NativeExtendedEffect mex{};
+      mex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      mex.owner = 0u;
+      mex.source = 0u;
+      mex.target = UINT32_MAX;
+      mex.origin = p2;
+      mex.aim = p2;
+      mex.appliedCount = 1u;
+      mex.pulseInterval = 12u;
+      mex.pulseCounter = 12u;
+      mex.remainingTicks = 200u;
+      mistEf.extended = mex;
+      const std::uint64_t mistKey = (1ull << 32u) | 1ull;
+      const int minX = std::min(p2.x, p3.x);
+      const int maxX = std::max(p2.x, p3.x);
+      const int minY = std::min(p2.y, p3.y);
+      const int maxY = std::max(p2.y, p3.y);
+      for (int my = minY; my <= maxY; ++my) {
+        for (int mx = minX; mx <= maxX; ++mx) {
+          if (mx == p2.x && my == p2.y)
+            continue;
+          const std::uint32_t colKey =
+              (static_cast<std::uint32_t>(my) << 16u) | static_cast<std::uint32_t>(mx);
+          c.native.wizards->magicMistColumns[mistKey][colKey] = {0, d.z - 1};
+        }
+      }
+
+      auto &ef = c.native.wizards->effects.at(0);
+      ef = {};
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 87u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::lightning;
+      ex.owner = 0u;
+      ex.source = 0u;
+      ex.target = 2u;
+      ex.origin = w0;
+      ex.aim = c.world.creatures[2].ai.position;
+      ex.damage = 30;
+      ex.strength = 10;
+      ex.hopsRemaining = 3u;
+      ex.pulseInterval = 1u;
+      ex.pulseCounter = 0u;
+      ex.remainingTicks = 20u;
+      ef.extended = ex;
+    });
+    live.step();
+    const auto &cMist = live.continuation();
+    bool arcedPastMist = false;
+    for (const auto &ef : cMist.native.wizards->effects) {
+      if (ef.active && ef.spell == 87u && ef.extended &&
+          !ef.extended->resolved && ef.extended->target == 3u)
+        arcedPastMist = true;
+    }
+    require(!arcedPastMist,
+            "0x00515270: active 3D Magic Mist column must block Chain Lightning hop LOS");
+
+    // Clear the mist and re-trigger Chain Lightning from slot 0 -> King slot 2 -> slot 3:
+    // verify hop 2 connects AND deals non-King-boosted damage (<= 30).
+    const unsigned hp3Before = cMist.world.creatures[3].ai.health;
+    live.mutate([&](cs::Continuation &c) {
+      c.native.wizards->magicMistColumns.clear();
+      c.world.creatures[2].ai.health = c.world.creatures[2].ai.maximumHealth;
+      c.world.creatures[3].ai.health = hp3Before;
+      for (auto &ef : c.native.wizards->effects)
+        ef.active = false;
+      auto &ef = c.native.wizards->effects.at(0);
+      ef = {};
+      ef.active = true;
+      ef.generation = 2u;
+      ef.spell = 87u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::lightning;
+      ex.owner = 0u;
+      ex.source = 0u;
+      ex.target = 2u;
+      ex.origin = c.world.creatures[0].ai.position;
+      ex.aim = c.world.creatures[2].ai.position;
+      ex.damage = 30;
+      ex.strength = 10;
+      ex.hopsRemaining = 3u;
+      ex.pulseInterval = 1u;
+      ex.pulseCounter = 0u;
+      ex.remainingTicks = 20u;
+      ef.extended = ex;
+    });
+    for (int t = 0; t < 10; ++t)
+      live.step();
+    const unsigned hp3After = live.continuation().world.creatures[3].ai.health;
+    require(hp3After < hp3Before && (hp3Before - hp3After) <= 30u,
+            "Chain Lightning hop 2 must hit victim 2 without inheriting victim 1's King rank booster");
+  }
+
+  // 2. Earthbind ET 74 (SPELL_44) holds its EffectManager slot while target is alive
+  //    and maint.flight110 > 0u (0x0048b8a3 + 0x00499a8c..0x00499ac6), freeing once
+  //    flight110 reaches 0.
+  {
+    auto prof = makeTestProfile(install, {6u}, {{6u, 1}}, {44u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 5002);
+    live.mutate([&](cs::Continuation &c) {
+      const auto w0 = c.world.creatures[0].ai.position;
+      c.world.creatures[1].ai.active = false;
+      placeActorAt(c, prof, 2, {w0.x + 2, w0.y, w0.z});
+      c.world.creatures[2].ai.visible[0] = 30u;
+      c.world.creatures[2].block723 = 1u;
+      auto &ef = c.native.wizards->effects.at(0);
+      ef = {};
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 44u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::targetedBuff;
+      ex.owner = 0u;
+      ex.source = 0u;
+      ex.target = 2u;
+      ex.origin = w0;
+      ex.aim = c.world.creatures[2].ai.position;
+      ex.pulseInterval = 1u;
+      ex.pulseCounter = 0u;
+      ex.remainingTicks = 2u;
+      ef.extended = ex;
+    });
+    live.step();
+    live.step();
+    live.step();
+    const auto &ebHeld = live.continuation().native.wizards->effects.at(0);
+    require(ebHeld.active && ebHeld.extended && ebHeld.extended->resolved &&
+                ebHeld.extended->hopsRemaining == 0x4au &&
+                live.continuation().maintenance[2].flight110 > 0u,
+            "0x00499a8c: ET 74 Earthbind must keep holding its EffectManager slot while flight110 > 0");
+    live.mutate([&](cs::Continuation &c) {
+      c.maintenance[2].flight110 = 0u;
+    });
+    live.step();
+    require(!live.continuation().native.wizards->effects.at(0).active,
+            "0x00499aaa: ET 74 Earthbind must free its EffectManager slot once flight110 == 0");
+  }
+
+  // 3. Direct Lightning (72) applies Creature::Shock (0x005227ff..0x00522820) on cast:
+  //    sets exec.block855 = 1u and starts response aux animation on bodyAsset seq (facing+8).
+  {
+    auto prof = makeTestProfile(install, {18u}, {{18u, 1}}, {72u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 5003);
+    live.mutate([&](cs::Continuation &c) {
+      const auto w0 = c.world.creatures[0].ai.position;
+      c.world.creatures[1].ai.active = false;
+      placeActorAt(c, prof, 2, {w0.x + 2, w0.y, w0.z});
+      c.world.creatures[2].ai.visible[0] = 30u;
+      c.world.creatures[2].block723 = 1u;
+      c.world.creatures[2].ai.health = c.world.creatures[2].ai.maximumHealth;
+      c.execution[2].block855 = 0u;
+    });
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(commands);
+      mnm::reconstruction::casting::CastEffectDescriptor d{};
+      const auto p2 = c.world.creatures[2].ai.position;
+      d[3] = unsigned(p2.x * 32 + 16);
+      d[4] = unsigned(p2.y * 32 + 16);
+      d[5] = unsigned(p2.z * 16 + 8);
+      d[6] = 0u; // wizard 0
+      d[7] = 2u; // target Minotaur
+      d[8] = 72u;
+      encounter::createExtendedSpellEffect(c, prof, commands, fx, 0u, 11u, d);
+    });
+    const auto &cShock = live.continuation();
+    const auto &aux = cShock.native.animation[2].auxiliary.at(
+        unsigned(m::MaintenanceAnimation::response));
+    const unsigned bodyAsset =
+        prof.native.types[cShock.world.creatures[2].ai.type].bodyAsset;
+    require(cShock.execution[2].block855 == 1u && aux.bound &&
+                aux.asset == bodyAsset &&
+                aux.sequence == ((cShock.execution[2].animationFacing & 7u) + 8u),
+            "0x005227ff: Direct Lightning (72) must apply Creature::Shock (block855=1 + response anim facing+8)");
+  }
+
+  // 4. AI self-aim summon (0x004426d0 -> 0x0057b915): hasClearBallisticThrowArc uses
+  //    caster.finePosition (NW corner) rather than tile center so AI self-aim summons succeed.
+  {
+    auto prof = makeTestProfile(install, {7u}, {}, {7u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 5004);
+    const auto &c = live.continuation();
+    require(!c.world.human.at(1u), "expected owner 1 to be AI-controlled");
+    require(encounter::hasClearBallisticThrowArc(
+                c, prof, 1u, c.world.creatures[1].ai.position, 7u),
+            "0x004426d0 -> 0x0057b915: AI self-aim summon must pass ballistic throw-arc check via NW corner");
+  }
+
+  // 5. pe32DynamicEffectPoolContiguousPrefix ignores Pe32BlastPoolLeases that have already
+  //    started freeing low slots from the front (tick >= startTick + firstExpireDt).
+  {
+    auto prof = makeTestProfile(install, {1u}, {}, {38u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 5005);
+    live.mutate([&](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      ws.blastPoolLeases.clear();
+      cs::NativeWizardState::Pe32BlastPoolLease lease{};
+      lease.startTick = 10u;
+      lease.admitted = 250u;
+      lease.expireHistogram[10] = 50u;
+      lease.expireHistogram[20] = 200u;
+      ws.blastPoolLeases.push_back(lease);
+    });
+    const auto &ws = *live.continuation().native.wizards;
+    require(encounter::pe32DynamicEffectPoolContiguousPrefix(ws, 15u) >= 250u,
+            "Contiguous prefix must include Pe32BlastPoolLease before first ring expires");
+    require(encounter::pe32DynamicEffectPoolContiguousPrefix(ws, 25u) < 200u,
+            "Contiguous prefix must exclude Pe32BlastPoolLease once front slots start freeing");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -10479,7 +10733,8 @@ int main(int argc, char **argv) try {
   run("TerrainWaterFlyingPe32Parity", testTerrainWaterFlyingPe32Parity);
   run("CreatureNavMeleePe32Parity", testCreatureNavMeleePe32Parity);
   run("SpellsTotemsSummonsPe32Parity", testSpellsTotemsSummonsPe32Parity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 49 parity suites passed\n";
+  run("BossProgressionXpPe32Parity", testBossProgressionXpPe32Parity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 50 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

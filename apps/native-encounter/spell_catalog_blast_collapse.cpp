@@ -867,16 +867,22 @@ std::size_t drainPendingTerrainCollapses(
           }
         }
       }
+      const bool poolHasRoom =
+          !ws.economy.originalRules ||
+          pe32DynamicEffectPoolUsed(ws, c.native.tick) < 1875u;
       std::size_t chosen = ws.effects.size();
-      for (std::size_t slot = 0u; slot < ws.effects.size(); ++slot) {
-        if (!ws.effects[slot].active) {
-          chosen = slot;
-          break;
+      if (poolHasRoom) {
+        for (std::size_t slot = 0u; slot < ws.effects.size(); ++slot) {
+          if (!ws.effects[slot].active &&
+              (!ws.economy.originalRules || !isPe32EffectSlotBusy(c, unsigned(slot)))) {
+            chosen = slot;
+            break;
+          }
         }
+        if (chosen == ws.effects.size() && ws.effects.size() < maxSlots)
+          ws.effects.emplace_back();
       }
-      if (chosen == ws.effects.size() && ws.effects.size() < maxSlots)
-        ws.effects.emplace_back();
-      if (chosen < ws.effects.size()) {
+      if (poolHasRoom && chosen < ws.effects.size()) {
         const unsigned fireOrd = allocatePe32FireClusterOrd(ws, c.native.tick, 2u);
         auto &ef = ws.effects[chosen];
         const unsigned prevGen = ef.generation;

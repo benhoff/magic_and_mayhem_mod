@@ -123,6 +123,7 @@ def main() -> int:
         "celtic1_enemy_wizard_duel",
         "greek1_multi_wizard_duel",
         "medieval1_castle_wizard_duel",
+        "medieval16_overlord_multi_wizard_boss_duel",
     }, f"unexpected ai_duel arenas: {ai_duel_arenas}"
     realms = {mod.ARENAS[a].realm for a in mod.ARENAS}
     assert realms == {"Celtic", "Greek", "Medieval"}, f"expected all 3 realms, got {realms}"
@@ -229,6 +230,19 @@ def main() -> int:
         assert r1 == r2, f"spells-totems-summons generator not deterministic for seed {seed}"
         assert r1.arena in mod.ARENAS
         check_command_syntax(r1.commands)
+
+    # 2g. Verify deterministic boss-progression-xp motifs & random generator.
+    bpx_motifs = [m for m in mod.generate_motif_cases() if m.name.startswith("motif_bpx_")]
+    assert len(bpx_motifs) == 7, f"expected 7 motif_bpx_* cases, got {len(bpx_motifs)}"
+    for bm in bpx_motifs:
+        assert bm.arena in mod.ARENAS
+        check_command_syntax(bm.commands)
+    for seed in range(1, 21):
+        b1 = mod.generate_random_boss_progression_xp_case(seed, ticks=105, num_commands=6)
+        b2 = mod.generate_random_boss_progression_xp_case(seed, ticks=105, num_commands=6)
+        assert b1 == b2, f"boss-progression-xp generator not deterministic for seed {seed}"
+        assert b1.arena in mod.ARENAS
+        check_command_syntax(b1.commands)
 
     micro_mod = mod._load_micro_diff_module()
     base_trace = {

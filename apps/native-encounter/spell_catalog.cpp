@@ -530,10 +530,14 @@ void tickTerrainEditEffect(cs::Continuation &c, const Profile &profile,
                            unsigned slotIdx) {
   auto &e = c.native.wizards->effects[slotIdx];
   auto &ex = *e.extended;
-  if (ex.resolved && (ex.hopsRemaining == 8u || ex.hopsRemaining == 0x3bu)) {
-    // Exact Chaos.exe EffectType 8 (summon puff) / 0x3b (ET 59 melee hit spark):
+  if (ex.resolved &&
+      (ex.hopsRemaining == 8u || ex.hopsRemaining == 0x22u ||
+       ex.hopsRemaining == 0x3bu || ex.hopsRemaining == 0x52u)) {
+    // Exact Chaos.exe EffectType 8 (summon puff) / 0x22 (ET 34 gaze beam) /
+    // 0x3b (ET 59 melee hit spark) / 0x52 (ET 82 floating XP digit):
     // hold EffectManager slot for the animation lifetime.
-    if (ex.hopsRemaining == 8u && ex.appliedCount == c.native.tick + 1u)
+    if ((ex.hopsRemaining == 8u || ex.hopsRemaining == 0x52u) &&
+        ex.appliedCount == c.native.tick + 1u)
       return;
     if (ex.remainingTicks <= 1u) {
       e.active = false;
@@ -792,8 +796,11 @@ void advanceExtendedWizardEffects(
   // 3. Tick every active extended effect via data-driven dispatch tables.
   std::vector<bool> alreadyTicked(c.native.wizards->effects.size(), false);
   for (unsigned i = 0; i < c.native.wizards->effects.size(); ++i) {
+    const bool wasActiveBeforeProj = c.native.wizards->effects[i].active;
     if (stepProjectilesAtSlot && c.native.wizards->economy.originalRules)
       stepProjectilesAtSlot(i);
+    if (!wasActiveBeforeProj && c.native.wizards->effects[i].active)
+      continue;
     if (i < alreadyTicked.size() && alreadyTicked[i])
       continue;
     auto &s = *c.native.wizards;

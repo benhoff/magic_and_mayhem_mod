@@ -126,6 +126,18 @@ class NativeContext {
           start(ov, ov.asset, nextSeq, 0u);
       }
     }
+    if (e.block855 != 0u) {
+      auto &resp = c_.native.animation.at(a.ai.slot)
+                       .auxiliary.at(unsigned(model::MaintenanceAnimation::response));
+      if (resp.bound && resp.asset < p_->animation.size()) {
+        const unsigned nextSeq = (e.animationFacing & 7u) + 8u;
+        const auto &ani = p_->animation[resp.asset];
+        if (nextSeq != resp.sequence && nextSeq + 1u < ani.starts.size() &&
+            ani.starts[nextSeq] < ani.starts[nextSeq + 1u]) {
+          resp.sequence = nextSeq;
+        }
+      }
+    }
   }
   void fineFacing(model::AutonomousCreature &a,model::Cell point){
     if(!c_.native.ownerVisibility){facing(a,{int(unsigned(point.x)>>5),int(unsigned(point.y)>>5),a.ai.position.z});return;}

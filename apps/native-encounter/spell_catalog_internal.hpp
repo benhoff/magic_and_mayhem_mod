@@ -43,6 +43,46 @@ inline bool living(const m::AutonomousCreature &a) {
   return a.ai.active && a.ai.health != 0;
 }
 
+// Exact Chaos.exe 0x005227ff..0x00522820 (Creature::Shock):
+// sets Creature+0x855 (block855 = 1, suppressing melee strikes while shocked) and
+// starts the secondary response animation (+0x825) on bodyAsset at animationFacing + 8.
+inline void applyPe32CreatureShock(cs::Continuation &c, const Profile &profile,
+                                   unsigned targetSlot) {
+  if (!c.native.wizards || !c.native.wizards->economy.originalRules ||
+      targetSlot >= c.world.creatures.size() ||
+      targetSlot >= c.execution.size() ||
+      targetSlot >= c.native.animation.size()) {
+    return;
+  }
+  const auto &target = c.world.creatures[targetSlot];
+  if (!living(target) || target.ai.type >= profile.native.types.size())
+    return;
+  auto &exec = c.execution[targetSlot];
+  exec.block855 = 1u;
+  const unsigned asset = profile.native.types[target.ai.type].bodyAsset;
+  const unsigned seq = (exec.animationFacing & 7u) + 8u;
+  if (asset < profile.native.animation.size()) {
+    const auto &ani = profile.native.animation[asset];
+    if (seq + 1u < ani.starts.size()) {
+      const unsigned first = ani.starts[seq];
+      const unsigned last = ani.starts[seq + 1u];
+      if (first < last && last <= ani.records.size()) {
+        const std::vector<typename std::decay_t<decltype(ani.records)>::value_type>
+            span(ani.records.begin() + first, ani.records.begin() + last);
+        r::NoCdAnimationController player(span);
+        auto &ch = c.native.animation[targetSlot].auxiliary.at(
+            unsigned(m::MaintenanceAnimation::response));
+        r::AnimationControllerState prior;
+        prior.reverseCursor = ch.state.reverseCursor;
+        prior.reverseLength = ch.state.reverseLength;
+        player.restore(prior);
+        player.start(false);
+        ch = {asset, seq, true, player.state()};
+      }
+    }
+  }
+}
+
 inline int spellData1(const Profile &profile, unsigned spell, int fallback) {
   if (spell < profile.spellCfg.size() && profile.spellCfg[spell].loaded)
     return profile.spellCfg[spell].data1;
@@ -343,14 +383,39 @@ inline bool hasQuarterSubLos3D(const cs::Continuation &c, const Profile &profile
   };
   auto hasMist = [&](std::int32_t tx, std::int32_t ty, std::int32_t tz) -> bool {
     const m::Cell q{wrapCoord(tx, dims.x), wrapCoord(ty, dims.y), tz};
-    for (const auto &ef : s.effects) {
+    for (std::size_t si = 0u; si < s.effects.size(); ++si) {
+      const auto &ef = s.effects[si];
       if (!ef.active || !ef.extended || ef.spell != 77u)
         continue;
       const auto &mex = *ef.extended;
-      if (mex.kind != cs::NativeExtendedEffectKind::persistentZone)
+      if (mex.kind != cs::NativeExtendedEffectKind::persistentZone ||
+          mex.appliedCount == 0u) {
         continue;
-      if (withinRadius(q, mex.aim, std::max(1u, mex.radius), dims))
+      }
+      const std::uint64_t mistKey =
+          (std::uint64_t(si) << 32u) | std::uint64_t(ef.generation);
+      const auto mit = s.magicMistColumns.find(mistKey);
+      if (mit != s.magicMistColumns.end()) {
+        const std::uint32_t colKey =
+            (std::uint32_t(q.y & 0xffff) << 16u) | std::uint32_t(q.x & 0xffff);
+        const auto cit = mit->second.find(colKey);
+        if (cit != mit->second.end() && q.z >= cit->second.first &&
+            q.z <= cit->second.second) {
+          return true;
+        }
+        continue;
+      }
+      if (mex.trailCells.size() > 1u) {
+        for (const auto &tc : mex.trailCells) {
+          if (tc.x == q.x && tc.y == q.y &&
+              (tc.z == q.z || (q.z >= tc.z && q.z <= tc.z + 1))) {
+            return true;
+          }
+        }
+      } else if (withinRadius(q, mex.aim, std::max(1u, mex.radius), dims) &&
+                 q.z >= mex.aim.z && q.z <= mex.aim.z + 2) {
         return true;
+      }
     }
     return false;
   };

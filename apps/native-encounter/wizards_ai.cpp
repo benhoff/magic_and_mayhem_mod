@@ -270,16 +270,28 @@ void WizardFrame::selectFullTacticalWizardPlan(cs::NativeWizardController &v,
       s.tick > 1u && s.economy.originalRules && c.native.ownerSources.has_value() &&
       s.controllers.size() > 1u && selWizard.ai.owner >= 0 &&
       selWizard.ai.owner < 8 && !c.world.human.at(unsigned(selWizard.ai.owner));
-  if (pe32Brain1Budget && brainCostUnits > 7) {
+  if (pe32Brain1Budget) {
+    // Exact Chaos.exe 0x00415c40: Brain 1 shares a 7-unit planning budget per tick
+    // across ready AI wizards (from Tick 2 onward; Tick 1 has unlimited bootstrap
+    // budget 0x7fffffff at 0x0046b598). A cheap wizard (e.g. Ariadne, 3 units)
+    // completes on the same tick and leaves its unused units for the next queued
+    // wizard to begin scanning, while exceeding the remaining units retains the
+    // wizard for the following tick.
     const int maxRetainTicks =
         std::max(1, int(std::min<std::size_t>(c.world.creatures.size(), 8u)));
-    const int requiredTicks =
-        std::clamp((brainCostUnits + 6) / 7, 1, maxRetainTicks);
-    if (int(v.cursor) + 1 < requiredTicks) {
+    const int unitsNeeded = std::max(1, brainCostUnits);
+    const int unitsPaid = int(v.cursor) * 7 + brain1UnitsLeft;
+    if (unitsPaid < unitsNeeded && int(v.cursor) + 1 < maxRetainTicks) {
       ++v.cursor;
+      brain1UnitsLeft = 0;
       budget = 0;
       return;
     }
+    const int remainingForThisWizard =
+        std::max(1, unitsNeeded - int(v.cursor) * 7);
+    brain1UnitsLeft = std::max(0, brain1UnitsLeft - remainingForThisWizard);
+    if (brain1UnitsLeft == 0)
+      budget = 0;
   }
   --budget;
   increment(s.decisions);

@@ -1031,6 +1031,40 @@ unsigned pe32DynamicEffectPoolUsed(cs::NativeWizardState &s, unsigned tick) {
   return used;
 }
 
+unsigned pe32DynamicEffectPoolContiguousPrefix(const cs::NativeWizardState &s,
+                                               unsigned tick) {
+  unsigned used = 0u;
+  for (const auto &ef : s.effects) {
+    if (!ef.active)
+      continue;
+    if ((ef.spell == 33u || ef.spell == 58u) && ef.extended &&
+        !ef.extended->trailCells.empty()) {
+      used += unsigned(ef.extended->trailCells.size());
+    } else if (ef.placement.parameters[spell_detail::kPe32BlastLeaseParentFreedParam] != 0u) {
+      continue;
+    } else {
+      ++used;
+    }
+  }
+  for (const auto &lease : s.blastPoolLeases) {
+    bool anyExpired = false;
+    unsigned leaseLive = 0u;
+    for (unsigned dt = 0u; dt < lease.expireHistogram.size(); ++dt) {
+      if (lease.expireHistogram[dt] == 0u)
+        continue;
+      if (lease.startTick + dt <= tick)
+        anyExpired = true;
+      else
+        leaseLive += lease.expireHistogram[dt];
+    }
+    // Once a BlastWave lease begins freeing its lowest-slot ring from the front,
+    // new casts recycle those freed low slots rather than allocating above the tail.
+    if (!anyExpired)
+      used += leaseLive;
+  }
+  return used;
+}
+
 void evictPe32EffectsOnPoolFull(cs::Continuation &c, const Profile &profile,
                                 cs::NativeWizardState &s) {
   if (!s.economy.originalRules)

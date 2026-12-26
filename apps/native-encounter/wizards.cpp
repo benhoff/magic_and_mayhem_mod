@@ -546,12 +546,12 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
   // Exact Chaos.exe 0x0057b710 / 0x0057c730: a human player wizard can cast
   // while walking (a.ai.motion != 0), while wearing self-forms (Scythian Bow,
   // Excalibur, Ornithopter; a.form != 0), while held/pushed by Gooey Blob /
-  // Tornado (+0x71c/+0x723/+0xde3), or during melee knockback/reel (behavior == 8 && mode == 0).
+  // Tornado (+0x71c/+0x723/+0xde3), or during melee knockback/reel/stun
+  // (0x0057b710 never checks [caster+0xa0] mode or behavior == 8).
   const bool playerCastBlocked =
-      caster.mode != 0 ||
-      (!s.economy.originalRules &&
-       (caster.ai.behavior == 8 || caster.blockDE3 != 0 ||
-        caster.block71c != 0 || caster.block723 != 0));
+      !s.economy.originalRules &&
+      (caster.mode != 0 || caster.ai.behavior == 8 || caster.blockDE3 != 0 ||
+       caster.block71c != 0 || caster.block723 != 0);
   if (hasExplicitSummonAim) {
     const unsigned spellRange =
         spell < s.spells.size() && s.spells[spell].range > 0

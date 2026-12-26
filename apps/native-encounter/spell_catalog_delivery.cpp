@@ -453,7 +453,7 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
         e.placement.parameters[kPe32FireClusterOrdParam] =
             allocatePe32FireClusterOrd(s, c.native.tick, minOrd);
         e.placement.parameters[kPe32CastPoolUsedParam] =
-            pe32DynamicEffectPoolUsed(s, c.native.tick);
+            pe32DynamicEffectPoolContiguousPrefix(s, c.native.tick);
       }
       applySpellAlignmentBalance(s, source, spell);
       return;
@@ -505,6 +505,7 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
       if (ex.target < c.world.creatures.size() &&
           living(c.world.creatures.at(ex.target)) &&
           !isTargetMagicImmune(c, ex.target)) {
+        applyPe32CreatureShock(c, profile, ex.target);
         recordSimulationCue(
             c, {0u, c.native.tick, SimulationCueKind::effectCue, 743u,
                 ex.target, spell, c.world.creatures.at(ex.target).ai.position});
@@ -732,7 +733,7 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
         e.placement.parameters[kPe32FireClusterOrdParam] =
             allocatePe32FireClusterOrd(s, c.native.tick, minOrd);
         e.placement.parameters[kPe32CastPoolUsedParam] =
-            pe32DynamicEffectPoolUsed(s, c.native.tick);
+            pe32DynamicEffectPoolContiguousPrefix(s, c.native.tick);
       }
       return true;
     }
@@ -765,6 +766,7 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
       if (ex.target < c.world.creatures.size() &&
           living(c.world.creatures.at(ex.target)) &&
           !isTargetMagicImmune(c, ex.target)) {
+        applyPe32CreatureShock(c, profile, ex.target);
         recordSimulationCue(
             c, {0u, c.native.tick, SimulationCueKind::effectCue, 743u,
                 ex.target, spell, c.world.creatures.at(ex.target).ai.position});

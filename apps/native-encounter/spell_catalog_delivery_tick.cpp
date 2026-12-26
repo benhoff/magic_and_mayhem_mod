@@ -1019,28 +1019,39 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
   }
   if (s.economy.originalRules &&
       (desc.kind == Pe32SpellHandlerKind::disenchant ||
-       desc.kind == Pe32SpellHandlerKind::bury)) {
-    // Exact Chaos.exe 0x0048bcab (SPELL_43 Disenchant, BlastWave power=250 falloff=25)
-    // and 0x0048d461 (SPELL_38 Bury, BlastWave power=35 falloff=3):
+       desc.kind == Pe32SpellHandlerKind::bury ||
+       desc.kind == Pe32SpellHandlerKind::magicMist)) {
+    // Exact Chaos.exe 0x0048bcab (SPELL_43 Disenchant, BlastWave power=250 falloff=25),
+    // 0x0048d461 (SPELL_38 Bury, BlastWave power=35 falloff=3), and
+    // 0x0048d679 (SPELL_77 Magic Mist, BlastWave power=40 falloff=5, ET 45 life=18t):
     // reserve ET 44/45 dynamic EffectManager slots so pool saturation (1875 slots)
-    // matches 0x0049cdb0 CastSpell rejection and 0x0049ce4e Gooey Blob eviction.
+    // matches 0x0049cdb0 CastSpell rejection, 0x0049ce4e Gooey Blob eviction, and
+    // 0x004a03c7 Fireball BlastWave pool-overflow immediate terrain destruction.
     const int initPower =
         desc.kind == Pe32SpellHandlerKind::disenchant
             ? std::max(1, ex.damage > 0 ? ex.damage : 250)
-            : std::max(1, ex.damage > 0 ? ex.damage : 35);
-    const int falloff = desc.kind == Pe32SpellHandlerKind::disenchant ? 25 : 3;
-    const unsigned et45Life = desc.kind == Pe32SpellHandlerKind::disenchant ? 10u : 10u;
-    // Exact Chaos.exe 0x0049ff6f..0x0049ff74: BlastWave mode != 0 (Disenchant mode=2,
-    // Bury mode=3) sets ignoreResistance=true so solid terrain blocks wave propagation
-    // instead of capping absorption by blastResistance.
+            : (desc.kind == Pe32SpellHandlerKind::magicMist
+                   ? std::max(1, ex.damage > 0 ? ex.damage : 40)
+                   : std::max(1, ex.damage > 0 ? ex.damage : 35));
+    const int falloff =
+        desc.kind == Pe32SpellHandlerKind::disenchant
+            ? 25
+            : (desc.kind == Pe32SpellHandlerKind::magicMist ? 5 : 3);
+    const unsigned et45Life =
+        desc.kind == Pe32SpellHandlerKind::disenchant
+            ? 10u
+            : (desc.kind == Pe32SpellHandlerKind::magicMist ? 18u : 13u);
+    // Exact Chaos.exe 0x0049ff6f..0x0049ff74: BlastWave mode != 0 (Magic Mist mode=1,
+    // Disenchant mode=2, Bury mode=3) sets ignoreResistance=true so solid terrain
+    // blocks wave propagation instead of capping absorption by blastResistance.
     const auto bw = propagateNativeBlastWave(c, profile, ex.aim, initPower, falloff, true);
     const unsigned admitted = registerPe32BlastPoolLease(c, profile, s, bw, et45Life);
     // Exact Chaos.exe 0x004a03c7..0x004a049c: when the 1875-slot dynamic pool fills,
     // Disenchant (mode 2) skips remaining cells past the admitted MSVC-order prefix.
     e.placement.parameters[kPe32BlastLeaseAvailParam] =
         admitted < UINT32_MAX ? (admitted + 1u) : 0u;
-    // Exact Chaos.exe 0x0048bcab / 0x0048d461: after BlastWave spawns ET 44/45
-    // children into the 1875-slot dynamic pool, the parent ET 6 orb frees its own slot.
+    // Exact Chaos.exe 0x0048bcab / 0x0048d461 / 0x0048d679: after BlastWave spawns
+    // ET 44/45 children into the 1875-slot dynamic pool, the parent ET 6 orb frees its slot.
     e.placement.parameters[kPe32BlastLeaseParentFreedParam] = 1u;
     // Exact Chaos.exe 0x0049f68f: BlastWave detonation plays 0x3f5 (1013).
     recordSimulationCue(

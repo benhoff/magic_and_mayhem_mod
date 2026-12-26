@@ -845,9 +845,25 @@ void Combat::runStrategicCreatureWork(m::AutonomousCreature &a) {
     commands->action(actor, act);
   };
   sv.substate = [this](m::AutonomousCreature &actor, unsigned sub) {
+    // Exact Chaos.exe 0x00523715 -> 0x0051c3a0 (SetAutonomousSubstate):
+    // clears readiness/marker, sets substate/countdown, and UNCONDITIONALLY calls
+    // SetBehaviour(11) (0x0050aa30) even when already in behavior 11 (e.g. sub 1 -> 2).
+    if (actor.ai.type == 27u) {
+      commands->reset(actor);
+      return;
+    }
+    if (actor.ai.type == 22u || actor.ai.pending == 8u || actor.ai.behavior == 15u ||
+        actor.ai.behavior == 6u || actor.ai.behavior == 8u || actor.ai.behavior == 16u ||
+        actor.mode || actor.block784 || actor.blockDE3 ||
+        (actor.form && !actor.formCapability && actor.animationKind != 3u) ||
+        actor.block71c || actor.block723) {
+      return;
+    }
+    actor.ai.readiness = 0u;
+    actor.ai.marker = 0u;
     actor.substate = sub;
-    if (actor.ai.behavior != 11u)
-      commands->transition(actor, 11u);
+    actor.ai.countdown = sub;
+    commands->transition(actor, 11u);
   };
   sv.insideInnerRadius = [dims](m::Cell pCell, m::Cell qCell, int radius) {
     int dx = std::abs(pCell.x - qCell.x);

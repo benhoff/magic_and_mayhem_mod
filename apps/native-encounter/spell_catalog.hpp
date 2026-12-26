@@ -156,8 +156,19 @@ bool adjustTeleportDestination(const cs::Continuation &c, const Profile &profile
 // live dynamic slot occupancy (including active BlastWave ET 44/45 leases) and
 // pool-full eviction (0x0049ce4e morphing ET 26 Gooey Blobs to ET 27).
 unsigned pe32DynamicEffectPoolUsed(cs::NativeWizardState &s, unsigned tick);
+unsigned pe32DynamicEffectPoolContiguousPrefix(const cs::NativeWizardState &s,
+                                               unsigned tick);
 void evictPe32EffectsOnPoolFull(cs::Continuation &c, const Profile &profile,
                                 cs::NativeWizardState &s);
+
+// Exact Chaos.exe 0x0048b21c..0x0048b29b -> 0x0048dd54..0x0048dd6a:
+// Dragon Fire Attack (SPELL_99, ET 2) solid-terrain impact runs 0x0048ecf0 -> 0x004eb040
+// single-cell terrain blast, draws 1 SIM PRNG roll in [1..99], and on non-air non-water
+// cells with roll >= SPELL[99].Duration morphs into ET 14 Fire (SPELL_58).
+void resolvePe32DragonFireTerrainImpact(cs::Continuation &c, const Profile &profile,
+                                        cs::NativeWizardState &s, unsigned source,
+                                        unsigned owner, cs::model::Cell impactCell,
+                                        int damage, unsigned preferredEffSlot);
 
 // Execute Teleport (spell 55) relocation with exact Chaos.exe 0x0051e890 Event 9
 // occupancy/route/hazard/stun/form/region cleanup and +0x718 airborne-drop

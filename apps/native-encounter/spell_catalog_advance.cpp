@@ -192,6 +192,21 @@ void tickTargetedExtendedEffect(cs::Continuation &c, const Profile &profile,
       applyTargetedStatus(c, profile, commands, fx, s, e.spell, ex);
     }
   }
+  if (s.economy.originalRules && desc.kind == Pe32SpellHandlerKind::earthbind &&
+      ex.resolved && ex.hopsRemaining == 0x4au) {
+    // Exact Chaos.exe 0x00499a8c..0x00499ac6: ET 74 (Earthbind) keeps holding
+    // its EffectManager slot while target is alive and target->flight110 > 0.
+    const bool stillBound =
+        ex.target < c.world.creatures.size() &&
+        ex.target < c.maintenance.size() &&
+        living(c.world.creatures.at(ex.target)) &&
+        c.maintenance.at(ex.target).flight110 > 0u;
+    if (stillBound)
+      return;
+    e.active = false;
+    e.extended.reset();
+    return;
+  }
   if (ex.remainingTicks <= 1) {
     if (desc.kind == Pe32SpellHandlerKind::unsummon && ex.resolved &&
         ex.appliedCount > 0u && ex.target < c.world.creatures.size()) {
@@ -468,15 +483,14 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
       // Exact Chaos.exe 0x0048a270 (Effect::TraceSkyDropImpact, GAP-512B-36):
       // step fineZ downward from mapDepth*16 probing 8x8x4 terrain voxels (0x4e10e0)
       // and 27-neighbor 3D creature hitboxes (0x4e1200) while excluding caster self-slot.
-      // Exact Chaos.exe 0x00488501 / 0x0048a270:
+      // Exact Chaos.exe 0x00488501 / 0x0048a270 / 0x0048dfc5..0x0048dfe7:
       // - SPELL_34 (Meteor Shower, ET 35) falls via 0x004883f0 until hitting a solid
       //   terrain voxel or creature (allowing self-hit, never stopping in mid-air at aim.z).
-      // - Storm Lightning (0x0048a270) skips casterSlot and latches at aim.z.
+      // - Storm Lightning (0x0048dfc5 -> 0x0048a270) skips casterSlot and passes
+      //   targetSub.z = 0x10 (16), never aim.z * 16.
       const game::Pe32IntVec3 targetSub{
           strike.x * 32 + 16, strike.y * 32 + 16,
-          desc.kind == Pe32SpellHandlerKind::meteorShower
-              ? -1
-              : std::max(0, ex.aim.z) * 16};
+          desc.kind == Pe32SpellHandlerKind::meteorShower ? -1 : 16};
       auto getSkyCell = [&](std::int32_t tx, std::int32_t ty,
                             std::int32_t tz) -> game::Pe32SkyDropCellInfo {
         game::Pe32SkyDropCellInfo info{};

@@ -1366,6 +1366,57 @@ void CampaignMissionSession::applyExperience(const game::ScenarioExperienceActio
         {runner_.elapsedTicks(), MissionRewardKind::experience, xp.points,
          (xp.points > 0 ? "+" : "") + std::to_string(xp.points) + " XP"});
   }
+  // Exact Chaos.exe 0x0049d7b0..0x0049d860 (SpawnFloatingXpDigits):
+  // Positive XP awards in [1, 999] spawn 1/2/3 EffectType 0x52 (ET 82)
+  // floating digit effects (spellId 85..87) that hold EffectManager slots
+  // for 24 ticks (matching Effect::Update slot recycling in subsequent casts).
+  if (xp.points > 0 && xp.points < 1000) {
+    const unsigned digits =
+        xp.points < 10 ? 1u : (xp.points < 100 ? 2u : 3u);
+    session_.mutate([&](cs::Continuation &mut) {
+      if (!mut.native.wizards || !mut.native.wizards->economy.originalRules)
+        return;
+      auto &ws = *mut.native.wizards;
+      for (unsigned d = 0u; d < digits; ++d) {
+        if (pe32DynamicEffectPoolUsed(ws, mut.native.tick) >= 1875u)
+          break;
+        unsigned slot = ws.effects.size();
+        for (unsigned j = 0u; j < ws.effects.size(); ++j) {
+          if (!ws.effects[j].active && !isPe32EffectSlotBusy(mut, j)) {
+            slot = j;
+            break;
+          }
+        }
+        if (slot == ws.effects.size()) {
+          if (ws.effects.size() >= ws.effectCapacity)
+            break;
+          ws.effects.emplace_back();
+        }
+        auto &ef = ws.effects[slot];
+        const unsigned gen = ef.generation;
+        ef = cs::NativeWizardEffect{};
+        ef.generation = gen ? gen + 1u : 1u;
+        ef.active = true;
+        ef.spell = 85u + d;
+        ef.placement.type = 0x52u;
+        ef.movement.candidate = reconstruction::NoCreature;
+        cs::NativeExtendedEffect ex{};
+        ex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+        ex.resolved = true;
+        ex.source = UINT32_MAX;
+        ex.target = UINT32_MAX;
+        ex.owner = 0u;
+        if (!mut.world.creatures.empty()) {
+          ex.origin = mut.world.creatures[0].ai.position;
+          ex.aim = mut.world.creatures[0].ai.position;
+        }
+        ex.pulseInterval = 1u;
+        ex.hopsRemaining = 0x52u;
+        ex.remainingTicks = 23u;
+        ef.extended = std::move(ex);
+      }
+    });
+  }
   // Exact Chaos.exe 0x0056b3c8 (ExecuteExperience ItemGained +0x3d0):
   // Shipped CelticScript2 EVENT_40 (ItemGained=2 Tincal) and CelticScript4 EVENT_43
   // (ItemGained=9 Clover) store direct ingredient indices 0..20, while 0x0056b3d3

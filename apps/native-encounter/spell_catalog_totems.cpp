@@ -155,6 +155,7 @@ bool spawnTotemBoltEffect(ZoneTickContext &ctx, unsigned effectType,
         ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue, 910u,
                 ctx.ex.source, spellId, m::Cell{ctx.ex.aim.x, ctx.ex.aim.y, muzzleZ}});
     if (!isTargetMagicImmune(ctx.c, target.ai.slot, &ctx.profile)) {
+      applyPe32CreatureShock(ctx.c, ctx.profile, target.ai.slot);
       recordSimulationCue(
           ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue, 743u,
                   target.ai.slot, spellId, target.ai.position});

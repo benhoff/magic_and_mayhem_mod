@@ -737,10 +737,25 @@ bool hasClearBallisticThrowArc(const cs::Continuation &c, const Profile &profile
   // Exact Chaos.exe 0x0057b9eb..0x0057ba26 & 0x0057be09..0x0057be98: when a target
   // creature is specified, CastSpell overwrites dst with target.finePosition +
   // target.aim, and unconditionally calls 0x004e1db0 (no selfCell bypass).
-  game::Pe32IntVec3 targetSub{
-      wrapSub(aimFineOverride ? aimFineOverride->x : (aimCell.x * 32 + 16), wSub),
-      wrapSub(aimFineOverride ? aimFineOverride->y : (aimCell.y * 32 + 16), hSub),
-      aimFineOverride ? aimFineOverride->z : (aimCell.z * 16 + 8)};
+  // When an AI wizard casts a self-aim summon (0x004426d0 -> 0x0057b915,
+  // owner_campaign_summon.cpp:200), it submits caster.finePosition (NW corner
+  // x*32, y*32, z*16) rather than tile center so the orb arcs onto its adjacent cell.
+  const bool aiSelfAimSummon =
+      !aimFineOverride.has_value() && cs::isSummonSpell(spell) &&
+      !targetSlot.has_value() && aimCell == a.ai.position && a.ai.owner >= 0 &&
+      a.ai.owner < int(c.world.human.size()) && !c.world.human[unsigned(a.ai.owner)];
+  game::Pe32IntVec3 targetSub =
+      aimFineOverride
+          ? game::Pe32IntVec3{wrapSub(aimFineOverride->x, wSub),
+                              wrapSub(aimFineOverride->y, hSub),
+                              aimFineOverride->z}
+          : (aiSelfAimSummon
+                 ? game::Pe32IntVec3{wrapSub(a.finePosition.x, wSub),
+                                     wrapSub(a.finePosition.y, hSub),
+                                     a.finePosition.z}
+                 : game::Pe32IntVec3{wrapSub(aimCell.x * 32 + 16, wSub),
+                                     wrapSub(aimCell.y * 32 + 16, hSub),
+                                     aimCell.z * 16 + 8});
   if (targetSlot.has_value() && *targetSlot < c.world.creatures.size()) {
     const auto &t = c.world.creatures.at(*targetSlot);
     if (living(t)) {

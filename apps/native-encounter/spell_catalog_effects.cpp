@@ -280,9 +280,16 @@ bool handleEarthbind(TargetedApplyContext &ctx) {
     const int mr = targetMagicResist(ctx.c, ctx.profile, ctx.target);
     const unsigned ebFrames = game::pe32EarthbindDurationFrames(
         ctx.sp.duration > 0 ? ctx.sp.duration : int(ctx.desc.defaultDuration), mr);
+    const bool prevEarthbound = (ctx.maint.flight110 > 0u);
     const bool hadOrnithopter =
         (ctx.target.animationKind == 3u || ctx.maint.flight809 > 0u);
     ctx.maint.flight110 = std::max(1u, ebFrames);
+    if (ctx.s.economy.originalRules && !prevEarthbound) {
+      // Exact Chaos.exe 0x0048b858..0x0048b8a3: if target was not already
+      // earthbound, ET 74 sets +0x1da = 1 and holds its EffectManager slot
+      // until target->flight110 == 0 or target dies (0x00499a8c..0x00499ac6).
+      ctx.ex.hopsRemaining = 0x4au;
+    }
     ctx.target.flag104 = 0;
     ctx.maint.flight809 = 0;
     ctx.maint.status819 = 0;

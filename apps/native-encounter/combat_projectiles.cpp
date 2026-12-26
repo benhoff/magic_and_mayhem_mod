@@ -197,6 +197,14 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
       std::size_t(sx >> 5);
   if (c.native.cells.at(startIdx).flags & 0x4000u)
     return;
+  // Exact Chaos.exe 0x0057b710 -> EffectManager::Alloc (1875 dynamic slots):
+  // when Blast Wave / dense effects saturate the dynamic pool, creature ranged
+  // casts fail before playing cast audio or spawning the projectile.
+  if (originalRules && c.native.wizards &&
+      pe32DynamicEffectPoolUsed(*c.native.wizards, c.native.tick) >= 1875u) {
+    evictPe32EffectsOnPoolFull(c, *p, *c.native.wizards);
+    return;
+  }
   cs::NativeCreatureProjectile *slotPtr = nullptr;
   for (auto &pr : c.native.projectiles) {
     if (!pr.active) {
@@ -994,6 +1002,16 @@ void Combat::advanceCreatureProjectilesAtEffectSlot(unsigned effSlot) {
                               int(pr.placement.position[2])};
         recordDragonFireImpact(i, pr, impFine, impCell);
         pr.active = false;
+        if (code == 1 && origRules && pr.spell == 99u && c.native.wizards) {
+          const int dmg99 =
+              (c.native.wizards->spellMeta.size() > 99u &&
+               c.native.wizards->spellMeta[99u].damage > 0)
+                  ? c.native.wizards->spellMeta[99u].damage
+                  : 20;
+          resolvePe32DragonFireTerrainImpact(
+              c, *p, *c.native.wizards, pr.attacker,
+              unsigned(std::max(0, pr.owner)), impCell, dmg99, effSlot);
+        }
       }
     }
     // Exact Chaos.exe 0x00497666..0x0049769c (ET 4/5 Update):
@@ -1002,7 +1020,7 @@ void Combat::advanceCreatureProjectilesAtEffectSlot(unsigned effSlot) {
     // a short-lived ET 19 trail particle in the lowest free EffectManager slot.
     if (!hitObj && (code == 3 || code == 0) &&
         (pr.spell == 93u || pr.spell == 94u || pr.spell == 96u ||
-         pr.spell == 98u || pr.spell == 102u) &&
+         pr.spell == 98u || pr.spell == 99u || pr.spell == 102u) &&
         c.native.wizards && c.native.wizards->economy.originalRules) {
       auto &ws = *c.native.wizards;
       unsigned trailSlot = UINT32_MAX;
@@ -1037,8 +1055,10 @@ void Combat::advanceCreatureProjectilesAtEffectSlot(unsigned effSlot) {
         tex.pulseInterval = 1u;
         tex.hopsRemaining = 19u;
         // Exact Chaos.exe 0x0049534f -> 0x004983de (ET 19 projectile trail):
-        // ANI_76 / ANI_40 trail puff plays 8 ticks (t..t+7, freeing at t+7 when > effSlot).
-        tex.remainingTicks = (trailSlot == effSlot) ? 9u : 8u;
+        // ANI_76 / ANI_40 trail puff plays 7 ticks after spawn when spawned into the
+        // projectile's own freed slot (trailSlot == effSlot skips tick t and frees on
+        // t+7 with 7u; slots > effSlot tick once on t and free on t+7 with 8u).
+        tex.remainingTicks = (trailSlot == effSlot) ? 7u : 8u;
         te.extended = std::move(tex);
       }
     }
