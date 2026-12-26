@@ -645,7 +645,7 @@ Combat::ArtifactUseOutcome Combat::executeArtifactEffect(m::AutonomousCreature &
         if (ef.generation == 0u)
           ef.generation = 1u;
         ef.active = true;
-        ef.spell = 18u;
+        ef.spell = 38u;
         ef.placement.active = true;
         ef.placement.initialized = true;
         ef.placement.type = 0x0bu;
@@ -666,7 +666,7 @@ Combat::ArtifactUseOutcome Combat::executeArtifactEffect(m::AutonomousCreature &
         // Under originalRules, Effect 0x0b runs its first tick in Phase 2 (t+1)
         // and emits BlastWave sound 1013 (0x0049f68f) there.
         burst.resolved = !c.native.wizards->economy.originalRules;
-        burst.remainingTicks = 6u;
+        burst.remainingTicks = c.native.wizards->economy.originalRules ? 1u : 6u;
         ef.extended = std::move(burst);
         break;
       }

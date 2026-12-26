@@ -287,9 +287,46 @@ void Combat::bindMaintenanceServices(const std::shared_ptr<Combat> &self,
   f.maintenance.repairStatus = [self](auto &a) { self->pulseLureAura(a); };
   // [IMPL] 0x0051ef60 (Creature::ForceOrnithopterLanding): forces landing when Ornithopter flight809 expires airborne.
   f.maintenance.repairFlight = [self](auto &a) { self->forceOrnithopterLanding(a); };
-  // [OMITTED] 0x0049d070 (EffectManager::SpawnLifespanExpireVfx): pure vanish VFX when lifespan <= 30;
-  // marker750 latch is already managed by maintainCreature.
-  f.maintenance.activate = noop;
+  // [IMPL] 0x0049d070 (EffectManager::SpawnLifespanExpireVfx): when lifespan <= 30
+  // and marker750 == 0, spawns EffectType 0x2f (47, spell 0x26 = 38 Bury sink) and
+  // plays PlaySound3D(0x2db = 731) via 0x0049504c.
+  f.maintenance.activate = [self](auto &a) {
+    if (!self->c.native.wizards || !self->c.native.wizards->economy.originalRules)
+      return;
+    recordSimulationCue(
+        self->c, {0u, self->c.native.tick, SimulationCueKind::effectCue,
+                  731u, a.ai.slot, 38u, a.ai.position});
+    auto &ws = *self->c.native.wizards;
+    for (auto &ef : ws.effects) {
+      if (ef.active)
+        continue;
+      const unsigned prevGen = ef.generation;
+      ef = {};
+      ef.generation = prevGen + 1u;
+      if (ef.generation == 0u)
+        ef.generation = 1u;
+      ef.active = true;
+      ef.spell = 38u;
+      ef.placement.active = true;
+      ef.placement.initialized = true;
+      ef.placement.type = 47u; // Exact ET 0x2f BURY
+      ef.placement.position = {unsigned(a.ai.position.x), unsigned(a.ai.position.y),
+                               unsigned(a.ai.position.z)};
+      ef.placement.units = {unsigned(a.ai.position.x * 32 + 16),
+                            unsigned(a.ai.position.y * 32 + 16),
+                            unsigned(a.ai.position.z * 16)};
+      cs::NativeExtendedEffect ex;
+      ex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+      ex.owner = unsigned(std::max(0, a.ai.owner));
+      ex.source = a.ai.slot;
+      ex.origin = a.ai.position;
+      ex.aim = a.ai.position;
+      ex.resolved = true;
+      ex.remainingTicks = 24u;
+      ef.extended = std::move(ex);
+      break;
+    }
+  };
   // [OMITTED] 0x00485b10 (DebugLog::WriteRandomSeedTrace): developer debug trace guarded by 0x6e1f30.
   f.maintenance.diagnostic = noop;
   f.maintenance.color = [self](auto &a, auto op, unsigned key) {

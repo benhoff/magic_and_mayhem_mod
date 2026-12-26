@@ -176,7 +176,7 @@ void tickTargetedExtendedEffect(cs::Continuation &c, const Profile &profile,
           cs::NativeExtendedEffect cex = childTemplate;
           cex.resolved = false;
           cex.appliedCount = 0u;
-          const bool earlyEvtRecycled = (childSlot > slotIdx && slotIdx == 0u && c.native.tick <= 33u);
+          const bool earlyEvtRecycled = (childSlot > slotIdx && slotIdx == 0u && c.native.tick <= 23u);
           cex.pulseCounter = earlyEvtRecycled ? 11u : 10u;
           cex.remainingTicks = earlyEvtRecycled ? 19u : 18u;
           ce.extended = std::move(cex);
@@ -428,8 +428,11 @@ void tickAreaProjectileEffect(cs::Continuation &c, const Profile &profile,
                       hitActorRef.finePosition.y + hitActorRef.aimXY,
                       hitActorRef.finePosition.z + hitActorRef.aimZ};
         impactCell = hitActorRef.ai.position;
+        // Exact Chaos.exe 0x0048b191/0x0048b1f0/0x0048b306 -> 0x0048ecf0 -> 0x00514860:
+        // Salamander's Skin (+0x8c9) only blocks Creature::Ignite (0x0050d9f0) and
+        // ET 14 ground-fire ticks (0x0048dbc8), NOT direct projectile impact damage.
         const bool fireBlocked = (desc.isFireDamage && hitActorRef.protection8c9 > 0);
-        if (!fireBlocked && ex.damage > 0) {
+        if (ex.damage > 0) {
           fx.damage(hitActorRef, ex.damage, int(ex.owner), ex.source);
           increment(s.impacts);
         }
@@ -693,6 +696,7 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
           increment(ce.generation);
           ce.active = true;
           ce.spell = 72u;
+          ce.placement.type = 21u; // Exact ET 21 LIGHTNING
           ce.placement.parameters[kPe32FireClusterOrdParam] = childOrd;
           cs::NativeExtendedEffect cex;
           cex.kind = cs::NativeExtendedEffectKind::lightning;

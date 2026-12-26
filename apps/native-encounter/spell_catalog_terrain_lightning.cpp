@@ -1148,6 +1148,7 @@ bool tickDirectLightningWithFireMorph(cs::Continuation &c, const Profile &profil
     ex.trailCells.clear();
     ex.trailCells.push_back(strikeCell);
     e.placement = {};
+    e.placement.type = 14u; // Exact ET 14 FIRE
     unsigned burnC4 = 1u;
     if (strikeCell.x >= 0 && strikeCell.x < dims.x &&
         strikeCell.y >= 0 && strikeCell.y < dims.y &&

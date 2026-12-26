@@ -555,6 +555,24 @@ void tickTerrainEditEffect(cs::Continuation &c, const Profile &profile,
     stepFallingWorldObject(c, profile, e);
     return;
   }
+  if (ex.resolved && e.placement.type == 22u && ex.hopsRemaining == 22u) {
+    // Exact Chaos.exe ET 22 WIZARD_DIE -> ET 71 FIREWORKS main PRNG draws
+    // (0x00493cd7, 0x00493d1d, 0x004969f3) at t+6, t+11, t+16, t+22, t+28.
+    const unsigned age =
+        (c.native.tick >= ex.appliedCount) ? (c.native.tick - ex.appliedCount) : 0u;
+    if (age == 6u || age == 11u || age == 16u || age == 22u || age == 28u) {
+      (void)m::nextRandom(c.native.random);
+      (void)m::nextRandom(c.native.random);
+      (void)m::nextRandom(c.native.random);
+    }
+    if (ex.remainingTicks <= 1u) {
+      e.active = false;
+      e.extended.reset();
+    } else {
+      --ex.remainingTicks;
+    }
+    return;
+  }
   if (!ex.resolved) {
     auto &s = *c.native.wizards;
     if (ex.pulseCounter > 0u) {
@@ -598,7 +616,7 @@ void tickTerrainEditEffect(cs::Continuation &c, const Profile &profile,
       }
       ex.resolved = true;
       ++ex.appliedCount;
-    } else if (e.spell == 18u && e.placement.type == 0x0bu &&
+    } else if ((e.spell == 38u || e.spell == 18u) && e.placement.type == 0x0bu &&
                e.placement.parameters[0] == 0x26u && s.economy.originalRules) {
       // Exact Chaos.exe 0x00468ea2 -> Effect 0x0b first tick (Phase 2) -> 0x0049f68f:
       // Holy Water BlastWave detonation plays PlaySound3D(0x3f5 = 1013).

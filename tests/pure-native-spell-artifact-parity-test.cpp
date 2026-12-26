@@ -578,19 +578,28 @@ void testArtifactBuffSyncAndImmunities(const std::filesystem::path &install) {
             "Hex Pendant (17) did not sync into status821");
   }
 
-  // Test Salamander Skin (24) fire immunity on Troll 3 against Fire (58) + Super Fireball (62) + Fireball (71)
+  // Test Salamander Skin (24) exact PE32 behavior (0x004938c0 + 0x0050d9f0):
+  // - Blocks ET 14 Ground Fire (58) hazard damage and Creature::Ignite burn (status744 == 0).
+  // - Does NOT block direct projectile impact damage from Fireball (71) / Super Fireball (62),
+  //   while still blocking burn ignition on those impacts.
   const unsigned troll3HpBefore = live.continuation().world.creatures[3].ai.health;
   ensureWizardReady(live, 0);
   live.command(makeActorCast(live, 0, 58, 3));
+  for (int t = 0; t < 12; ++t)
+    live.step();
+  require(live.continuation().world.creatures[3].ai.health == troll3HpBefore &&
+              live.continuation().maintenance[3].status744 == 0u,
+          "Salamander Skin (24) did not block ground Fire (58) hazard damage & ignition");
   ensureWizardReady(live, 0);
   live.command(makeActorCast(live, 0, 71, 3));
   ensureWizardReady(live, 0);
   live.command(makeActorCast(live, 0, 62, 3));
   for (int t = 0; t < 12; ++t)
     live.step();
-  require(live.continuation().world.creatures[3].ai.health == troll3HpBefore &&
+  require(live.continuation().world.creatures[3].ai.health < troll3HpBefore &&
+              live.continuation().maintenance[3].status744 == 0u &&
               live.continuation().maintenance[3].status78c == 0u,
-          "Salamander Skin (24) did not grant fire & burn immunity against spells 58/71/62");
+          "Salamander Skin (24) should allow direct Fireball/Super Fireball impact damage while blocking burn ignition");
 
   // Test Hex Pendant (17) magic immunity on Troll 4 against Lightning (72) & Gorgon Stare (46)
   const unsigned troll4HpBefore = live.continuation().world.creatures[4].ai.health;

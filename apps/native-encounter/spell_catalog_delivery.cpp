@@ -287,8 +287,8 @@ bool spawnHolyWaterBlastWave(cs::Continuation &c, const Profile &profile,
         const int adz = std::abs(dz) >> 1;
         const int dist = int(std::hypot(std::hypot(double(adx), double(ady)), double(adz)));
         // Phase-1 c.native.tick is (execTick - 1), so execTick = baseTick + 1, plus
-        // (dist >> 1) + 1 BlastWave propagation + 17-tick ET 0x2d animation.
-        const unsigned fireTick = unsigned(baseTick + (dist >> 1) + 1 + 18);
+        // (dist >> 1) + 1 BlastWave propagation + 16-tick ET 0x2d animation (total +17).
+        const unsigned fireTick = unsigned(baseTick + (dist >> 1) + 1 + 17);
         s.holyWaterNodes.push_back({fireTick, m::Cell{wx, wy, wz}, p, casterSlot});
       }
     }
@@ -495,6 +495,8 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
 
   if (cat == cs::NativeSpellCategory::lightning) {
     configureLightningEffect(c, profile, desc, sp, ex);
+    if (spell == 72u)
+      e.placement.type = 21u; // Exact ET 21 LIGHTNING
     // Exact Chaos.exe 0x00495441 (Lightning 72) / 0x00495ea6 (Chain Lightning 87):
     // bolt initialization immediately plays 903 (Thunder) and, when striking a living
     // non-magic-immune target, Creature::Shock (0x0052280e) plays 743 (Shocker).
@@ -754,6 +756,8 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
 
   if (cat == cs::NativeSpellCategory::lightning) {
     configureLightningEffect(c, profile, desc, sp, ex);
+    if (spell == 72u)
+      e.placement.type = 21u; // Exact ET 21 LIGHTNING
     if (spell == 72u || spell == 87u) {
       const m::Cell thunderPos = (spell == 87u) ? ex.origin : ex.aim;
       recordSimulationCue(

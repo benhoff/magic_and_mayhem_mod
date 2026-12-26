@@ -586,12 +586,14 @@ void Combat::triggerLucifersFarewellExplosion(m::AutonomousCreature &a,
           : 8;
   const int dmg =
       std::min<int>(150, int(savedStatus78c) * scalePerCharge + baseDmg);
+  if (ws.economy.originalRules) {
+    handleHellHoundDeathBlast(a, dmg, unsigned(std::max(1, dropoff)));
+    return;
+  }
   const unsigned rad =
-      ws.economy.originalRules
-          ? std::max<unsigned>(2u, unsigned(dmg / std::max(1, dropoff)))
-          : ((ws.spellMeta.size() > 79u && ws.spellMeta[79].radius > 0)
-                 ? std::max(3u, ws.spellMeta[79].radius)
-                 : 3u);
+      (ws.spellMeta.size() > 79u && ws.spellMeta[79].radius > 0)
+          ? std::max(3u, ws.spellMeta[79].radius)
+          : 3u;
   triggerSpellAreaBlast(
       c,
       [this](m::AutonomousCreature &victim, int d, int own, unsigned src) {
@@ -664,6 +666,38 @@ void Combat::handleLethalCreatureCleanup(m::AutonomousCreature &a, int source,
           other.ai.owner == deadWizardOwner) {
         health(other, m::Entry::signedHealth, -100000, -1, -1, false);
       }
+    }
+    // Exact Chaos.exe 0x0051f5e0 -> 0x0049d640 (ET 22 WIZARD_DIE) BEFORE 0x0049e170
+    // totem teardown so WIZARD_DIE takes a free effect slot and never reuses a freed
+    // totem slot on the same tick. Spawns 5 ET 71 firework bursts at t+6, t+11, t+16,
+    // t+22, t+28, each drawing 3 main PRNG words (0x00493cd7, 0x00493d1d, 0x004969f3).
+    for (auto &ef : c.native.wizards->effects) {
+      if (ef.active)
+        continue;
+      const unsigned prevGen = ef.generation;
+      ef = {};
+      ef.generation = prevGen + 1u;
+      if (ef.generation == 0u)
+        ef.generation = 1u;
+      ef.active = true;
+      ef.spell = 99u;
+      ef.placement.active = true;
+      ef.placement.initialized = true;
+      ef.placement.type = 22u; // Exact ET 22 WIZARD_DIE
+      ef.placement.position = {unsigned(deathPos.x), unsigned(deathPos.y),
+                               unsigned(deathPos.z)};
+      cs::NativeExtendedEffect wdie;
+      wdie.kind = cs::NativeExtendedEffectKind::terrainEdit;
+      wdie.owner = unsigned(std::max(0, deadWizardOwner));
+      wdie.source = a.ai.slot;
+      wdie.origin = deathPos;
+      wdie.aim = deathPos;
+      wdie.resolved = true;
+      wdie.hopsRemaining = 22u;
+      wdie.appliedCount = c.native.tick;
+      wdie.remainingTicks = 29u;
+      ef.extended = std::move(wdie);
+      break;
     }
     if (deadWizardOwner >= 0)
       (void)teardownOwnerTotemEffects(c, *p, unsigned(deadWizardOwner));
@@ -1025,7 +1059,7 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
     const bool judgementUnsummon =
         (entry == m::Entry::signedHealth && source < 0 && sourceSlot < 0 &&
          amount == -int(before));
-    if (a.block7c == 0u && a.ai.type != 11u && !judgementUnsummon) {
+    if (a.block7c == 0u && a.ai.type != 11u && !judgementUnsummon && savedStatus78c == 0u) {
       recordSimulationCue(
           c, {0u, c.native.tick, SimulationCueKind::actionAudio,
               unsigned(a.ai.type), a.ai.slot, 5u, a.ai.position});
@@ -1082,13 +1116,18 @@ void Combat::typedDamage(m::AutonomousCreature &target, int amount, DamageKind k
   if (amount <= 0)
     return;
   if (kind == DamageKind::fire) {
-    if ((nt.burnTime == 0 && nt.burnDamage == 0) || defMods.fireImmune ||
-        target.protection8c9 > 0u)
-      return; // Phoenix, Wraith, and Salamander's Skin (+0x8c9) are fire-immune.
+    const bool origRules = c.native.wizards && c.native.wizards->economy.originalRules;
+    if (nt.burnTime == 0 && nt.burnDamage == 0)
+      return; // Phoenix and Wraith are fire-immune.
+    if (!origRules && (defMods.fireImmune || target.protection8c9 > 0u))
+      return;
     count(0);
     health(target, m::Entry::defendedDamage, amount, sourceOwner, sourceSlot,
            notify, rankAlreadyApplied);
-    if (igniteOnFire && target.ai.active && target.ai.health && nt.burnTime > 0) {
+    // Exact Chaos.exe 0x0048b1f0 + 0x0050d9f0: Salamander's Skin (+0x8c9) prevents
+    // Creature::Ignite burn status without blocking direct Fire Attack impact damage.
+    if (igniteOnFire && target.ai.active && target.ai.health && nt.burnTime > 0 &&
+        !defMods.fireImmune && target.protection8c9 == 0u) {
       // Exact PE32 on-fire timer (+0x744/+0x748/+0x74c), which counts down to 0
       // in maintenance (never status78c, which is Lucifer's Farewell).
       auto &mt = c.maintenance.at(target.ai.slot);

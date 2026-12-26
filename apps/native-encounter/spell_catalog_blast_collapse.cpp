@@ -103,11 +103,9 @@ void applyAreaDamageWithCallback(
       }
     }
     if (effDamage > 0) {
-      if (!(applyBurn && a.protection8c9 > 0)) {
-        applyDmg(a, effDamage, int(owner), source);
-        increment(s.impacts);
-        notifySpellAttackRetaliation(c, a, source);
-      }
+      applyDmg(a, effDamage, int(owner), source);
+      increment(s.impacts);
+      notifySpellAttackRetaliation(c, a, source);
     }
     if (!living(a))
       continue;

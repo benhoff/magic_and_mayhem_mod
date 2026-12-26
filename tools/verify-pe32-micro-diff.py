@@ -2312,6 +2312,306 @@ LEVEL2_PARITY_SCENARIOS: dict[str, dict] = {
     },
 }
 
+# Live-Wine Inventory Artifacts, Mounts & Status Edge-Case Suite
+# Selectable via --scenarios artifacts-status (or by individual scenario name).
+ARTIFACT_STATUS_SCENARIOS: dict[str, dict] = {
+    "celtic1_art_amulet_of_protection": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 55,
+        "customScript": (
+            "[EVENT_1]\nCOMMENT = Deploy hostile Dragon at CF50 Redcap1_1 to fire on Cornelius under Amulet of Protection (Object 21)\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = FoeDragon\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Wandering\nTemporary = True\n"
+            "DeploymentLocation = CF50 Redcap1_1\nCreatureType = 18\n"
+        ),
+        "commands": (
+            "# Give Amulet of Protection (21) -> use_item -> hostile Dragon auto-attacks Cornelius (100% damage blocked)\n"
+            "reseed 1 18\n"
+            "give_item 2 0 21\n"
+            "use_item 4 0 0\n"
+        ),
+    },
+    "celtic1_art_salamander_skin": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 65,
+        "customScript": (
+            "[EVENT_1]\nCOMMENT = Deploy hostile Dragon (SP.099 Fire Attack) at CF50 Redcap1_1\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = FoeDragon\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Wandering\nTemporary = True\n"
+            "DeploymentLocation = CF50 Redcap1_1\nCreatureType = 18\n\n"
+            "[EVENT_2]\nCOMMENT = Deploy hostile Redcap (physical stone) at CF50 Hermes1\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = FoeRedcap\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Wandering\nTemporary = True\n"
+            "DeploymentLocation = CF50 Hermes1\nCreatureType = 10\n"
+        ),
+        "commands": (
+            "# Give Salamander Skin (24) -> use_item -> Dragon Fire Attack blocked (0 fire dmg, no burn) while Redcap stone lands\n"
+            "reseed 1 18\n"
+            "give_item 2 0 24\n"
+            "use_item 4 0 0\n"
+        ),
+    },
+    "celtic1_art_glasses_of_vision": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 50,
+        "customScript": (
+            "[EVENT_1]\nCOMMENT = Deploy distant hostile Redcap at CF51 Tutorial 5 to test Glasses of Vision (Object 15) sight expansion\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = FarRedcap\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Wandering\nTemporary = True\n"
+            "DeploymentLocation = CF51 Tutorial 5\nCreatureType = 10\n"
+        ),
+        "commands": (
+            "# Give Glasses of Vision (15) -> use_item -> verify +0x819 timer, sight radius, and expiration past 20 ticks\n"
+            "reseed 1 18\n"
+            "give_item 2 0 15\n"
+            "use_item 4 0 0\n"
+            "move 10 0 12 64 4\n"
+        ),
+    },
+    "celtic1_art_hex_pendant": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 60,
+        "customScript": (
+            "[EVENT_1]\nCOMMENT = Deploy hostile Champion of Law (SP.101 Paralysis Ray) at CF50 Redcap1_1\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = FoeChampLaw\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Wandering\nTemporary = True\n"
+            "DeploymentLocation = CF50 Redcap1_1\nCreatureType = 20\n\n"
+            "[EVENT_2]\nCOMMENT = Deploy hostile Redcap (physical) at CF50 Hermes1\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = FoeRedcap\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Wandering\nTemporary = True\n"
+            "DeploymentLocation = CF50 Hermes1\nCreatureType = 10\n"
+        ),
+        "commands": (
+            "# Give Hex Pendant (17) -> use_item -> +0x821 magic immunity vs hostile Champion of Law SP.101 + Redcap\n"
+            "reseed 1 18\n"
+            "give_item 2 0 17\n"
+            "use_item 4 0 0\n"
+        ),
+    },
+    "celtic1_art_talisman_and_hammer": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 65,
+        "customScript": (
+            "[EVENT_1]\nCOMMENT = Deploy hostile Redcap #1 at CF50 Redcap1_1\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = FoeRedcap1\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Wandering\nTemporary = True\n"
+            "DeploymentLocation = CF50 Redcap1_1\nCreatureType = 10\n\n"
+            "[EVENT_2]\nCOMMENT = Deploy hostile Troll at CF50 Hermes1\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = FoeTroll\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Wandering\nTemporary = True\n"
+            "DeploymentLocation = CF50 Hermes1\nCreatureType = 21\n"
+        ),
+        "commands": (
+            "# Give Talisman of Spite (22) + Thor's Hammer (10) -> fire both from inventory at visible hostiles\n"
+            "reseed 1 18\n"
+            "give_item 2 0 22\n"
+            "give_item 2 0 10\n"
+            "use_item 4 0 0\n"
+            "use_item 18 0 1\n"
+        ),
+    },
+    "celtic1_art_gauntlet_boots_cloak": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 65,
+        "customScript": (
+            "[EVENT_1]\nCOMMENT = Deploy hostile Troll at CF50 Redcap1_1 for Gauntlet + Boots + Cloak melee test\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = FoeTroll\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Wandering\nTemporary = True\n"
+            "DeploymentLocation = CF50 Redcap1_1\nCreatureType = 21\n"
+        ),
+        "commands": (
+            "# Give Gauntlet of Might (7), Seven League Boots (26), Cloak of Invisibility (8) -> activate all -> melee attack Troll\n"
+            "reseed 1 18\n"
+            "give_item 2 0 7\n"
+            "give_item 2 0 26\n"
+            "give_item 2 0 8\n"
+            "use_item 4 0 0\n"
+            "use_item 6 0 1\n"
+            "use_item 8 0 2\n"
+            "attack 12 0 1\n"
+        ),
+    },
+    "celtic1_art_bell_and_holy_water": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 60,
+        "customScript": (
+            "[EVENT_1]\nCOMMENT = Deploy hostile Skeleton (undead) at CF50 Redcap1_1\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = FoeSkel\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Wandering\nTemporary = True\n"
+            "DeploymentLocation = CF50 Redcap1_1\nCreatureType = 11\n\n"
+            "[EVENT_2]\nCOMMENT = Deploy hostile Redcap (living) at CF50 Hermes1\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = FoeRedcap\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Wandering\nTemporary = True\n"
+            "DeploymentLocation = CF50 Hermes1\nCreatureType = 10\n"
+        ),
+        "commands": (
+            "# Give Campaniform Bell (11) + Holy Water (18) -> Bell stuns undead Skeleton only -> Holy Water BlastWave buries undead\n"
+            "reseed 1 18\n"
+            "give_item 2 0 11\n"
+            "give_item 2 0 18\n"
+            "use_item 4 0 0\n"
+            "use_item 14 0 1\n"
+        ),
+    },
+    "celtic1_mount_ornithopter_flight": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 135,
+        "playerWzd": "Wizards/_startMEDIEVAL.wzd",
+        "customScript": SCRIPT_CAST_SUMMON,
+        "commands": (
+            "# Teleport Cornelius to CF52 Bridge (31,52,4) -> equip Ornithopter (84) -> fly airborne across river/ridge to CF52 PoP (23,57,6)\n"
+            "reseed 1 18\n"
+            "cast 4 55 0 -1 10 71 4 31 52 4\n"
+            "cast 24 84 0 0 31 52 4 31 52 4\n"
+            "move 60 0 23 57 6\n"
+        ),
+    },
+    "celtic1_mount_ornithopter_forced_landing": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 145,
+        "playerWzd": "Wizards/_startMEDIEVAL.wzd",
+        "customScript": SCRIPT_CAST_SUMMON,
+        "commands": (
+            "# Teleport to CF52 Bridge -> Ornithopter (84) -> fly airborne over river/ridge -> cast Excalibur (83) mid-air to force Ornithopter teardown & landing\n"
+            "reseed 1 18\n"
+            "cast 4 55 0 -1 10 71 4 31 52 4\n"
+            "cast 24 84 0 0 31 52 4 31 52 4\n"
+            "move 60 0 23 57 6\n"
+            "cast 85 83 0 0 28 53 5 28 53 5\n"
+        ),
+    },
+    "celtic1_mount_ornithopter_disenchant_drop": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 145,
+        "playerWzd": "Wizards/_startMEDIEVAL.wzd",
+        "customScript": SCRIPT_CAST_SUMMON,
+        "commands": (
+            "# Teleport to CF52 Bridge -> Ornithopter (84) -> fly airborne over river/ridge -> cast Disenchant (43) mid-air to force landing\n"
+            "reseed 1 18\n"
+            "cast 4 55 0 -1 10 71 4 31 52 4\n"
+            "cast 24 84 0 0 31 52 4 31 52 4\n"
+            "move 60 0 23 57 6\n"
+            "cast 85 43 0 0 28 53 5 28 53 5\n"
+        ),
+    },
+    "celtic1_status_resurrect_decay_phase12": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 175,
+        "customScript": SCRIPT_SPELL_RAISE_DEAD,
+        "commands": (
+            "# Skeleton kills 1-HP FoeRedcap -> Skeleton steps aside -> wait for corpse decay -> Raise Dead (52) Phase 1 -> 12-tick Phase 2 revival -> move revived undead\n"
+            "reseed 1 18\n"
+            "attack 4 1 2\n"
+            "move 26 1 10 69 4\n"
+            "cast 95 52 0 2 10 71 4 8 67 4\n"
+            "move 140 2 10 67 4\n"
+        ),
+    },
+    "celtic1_status_lucifer_blast_chain": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 135,
+        "playerWzd": "Wizards/_startMEDIEVAL.wzd",
+        "customScript": (
+            "[EVENT_1]\nCOMMENT = Deploy friendly Redcap A for primary Lucifer's Farewell detonation\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = BombRedcapA\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Cornelius\nTemporary = True\n"
+            "DeploymentLocation = CF50 Redcap1_1\nCreatureType = 10\nInitialHealth = 55\n\n"
+            "[EVENT_2]\nCOMMENT = Deploy friendly Redcap B adjacent to Redcap A for secondary Lucifer's Farewell chain blast\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = BombRedcapB\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Cornelius\nTemporary = True\n"
+            "DeploymentLocation = CF50 Redcap1_1\nCreatureType = 10\nInitialHealth = 45\n\n"
+            "[EVENT_3]\nCOMMENT = Deploy hostile Troll adjacent to both bombs to absorb chain blast and burn\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = BlastTroll\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Wandering\nTemporary = True\n"
+            "DeploymentLocation = CF50 Redcap1_1\nCreatureType = 21\n"
+        ),
+        "commands": (
+            "# Arm Lucifer's Farewell (79) on BombRedcapA and BombRedcapB -> primary explosion kills armed BombRedcapB -> double chain blast\n"
+            "reseed 1 18\n"
+            "cast 4 79 0 1 10 71 4 7 67 4\n"
+            "cast 24 79 0 2 10 71 4 8 67 4\n"
+        ),
+    },
+    "celtic1_status_petrify_fall_shatter": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 95,
+        "playerWzd": "Wizards/_startMEDIEVAL.wzd",
+        "customScript": (
+            "[EVENT_1]\nCOMMENT = Deploy hostile Griffin at CF50 Redcap1_1 to climb airborne before Gorgon Stare (46)\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = AirGriffin\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Wandering\nTemporary = True\n"
+            "DeploymentLocation = CF50 Redcap1_1\nCreatureType = 4\n"
+        ),
+        "commands": (
+            "# Hostile Griffin climbs airborne -> Cornelius casts Gorgon Stare (46) mid-air -> gravity fall + CheckFallShatter (0x00513af0)\n"
+            "reseed 1 18\n"
+            "cast_owner 14 46 0 2\n"
+        ),
+    },
+    "celtic1_status_petrify_damage_shatter": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 105,
+        "playerWzd": "Wizards/_startMEDIEVAL.wzd",
+        "customScript": SCRIPT_CAST_FIREBALL,
+        "commands": (
+            "# Gorgon Stare (46) petrifies hostile Redcap -> Fireball (71, <30 dmg) deals 0 -> Lightning (72, >=30 dmg) shatters (0x00513e40)\n"
+            "reseed 1 18\n"
+            "cast 4 46 0 1 10 71 4 7 67 4\n"
+            "cast 34 71 0 1 10 71 4 7 67 4\n"
+            "cast 64 72 0 1 10 71 4 7 67 4\n"
+        ),
+    },
+    "celtic1_status_freeze_fall_shatter": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 90,
+        "customScript": (
+            "[EVENT_1]\nCOMMENT = Deploy ally Champion of Law (SP.101 Paralysis Ray, mode=2 freeze) at CF50 Redcap1_1\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = AllyChampLaw\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Cornelius\nTemporary = True\n"
+            "DeploymentLocation = CF50 Redcap1_1\nCreatureType = 20\n\n"
+            "[EVENT_2]\nCOMMENT = Deploy hostile Griffin at CF50 Hermes1 to fly airborne before freeze drop\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = AirGriffin\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Wandering\nTemporary = True\n"
+            "DeploymentLocation = CF50 Hermes1\nCreatureType = 4\n"
+        ),
+        "commands": (
+            "# Hostile Griffin takes off airborne -> Champion of Law hits it with SP.101 Paralysis Ray (mode=2) -> gravity drop + CheckFallShatter\n"
+            "reseed 1 18\n"
+            "attack 12 1 2\n"
+        ),
+    },
+}
+
 EXACT_ACTOR_FIELDS = (
     "hp",
     "manaFp8",
@@ -3360,6 +3660,8 @@ def select_micro_scenarios(raw: str | None) -> list[tuple[str, dict]]:
         return list(LEVEL1_PARITY_SCENARIOS.items())
     if raw.strip().lower() == "level2":
         return list(LEVEL2_PARITY_SCENARIOS.items())
+    if raw.strip().lower() == "artifacts-status":
+        return list(ARTIFACT_STATUS_SCENARIOS.items())
     if raw.strip().lower() == "all-with-ai":
         return list(MICRO_SCENARIOS.items()) + list(AI_PARITY_SCENARIOS.items())
     if raw.strip().lower() == "all-with-level1":
@@ -3373,6 +3675,7 @@ def select_micro_scenarios(raw: str | None) -> list[tuple[str, dict]]:
         **AI_PARITY_SCENARIOS,
         **LEVEL1_PARITY_SCENARIOS,
         **LEVEL2_PARITY_SCENARIOS,
+        **ARTIFACT_STATUS_SCENARIOS,
     }
     out = []
     for tok in raw.split(","):

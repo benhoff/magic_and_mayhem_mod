@@ -1,4 +1,5 @@
 #include "../apps/command-session/native_geometry.hpp"
+#include "../apps/command-session/native_owner_sources.hpp"
 #include "../apps/native-encounter/encounter.hpp"
 #include "../apps/native-encounter/region_stitch.hpp"
 #include "../apps/native-encounter/species.hpp"
@@ -988,6 +989,572 @@ void arm4Pe32LockstepEightPeerChaosFuzz(std::uint64_t seed) {
             << " ms=" << elapsedMs << "\n";
 }
 
+// ===========================================================================
+// ARM 5: Quick Battle Respawn Save/Reload & Real-Sim Multi-Peer Lockstep Fuzz
+// ===========================================================================
+void arm5QuickBattleRespawnSaveReloadAndLockstepFuzz(const fs::path &install, std::uint64_t seed) {
+  const auto t0 = std::chrono::steady_clock::now();
+  SplitMix64 rng(seed ^ 0x50505050ull);
+  const auto spells = allPlayableSpells();
+
+  auto buildQbRequest = [&](unsigned regionId, unsigned numWizards, bool teamMode,
+                            unsigned lives, bool sp1, unsigned regionSeed) {
+    enc::RealmBattleRequest req;
+    req.realm = "Multiplayer";
+    req.regionId = regionId;
+    req.regionSeed = regionSeed;
+    req.summonRoster = enc::allCreatureSpecies();
+    req.extraSpells = spells;
+    req.poolCapacity = 48u;
+    req.startingMana = 300u;
+    req.difficulty = 0u;
+    req.humanPlayer = false;
+    req.powerPointsOnly = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.talismans = {3u, 3u, 3u};
+    req.quickBattlePlacesOfPower = 2u;
+    req.quickBattleManaSprites = 4u;
+    req.quickBattleArtefacts = 4u;
+    req.quickBattleHealth = 200u;
+    req.quickBattleControlLimit = 15u;
+    req.quickBattleLives = lives;
+    req.quickBattleMagicItems = 15u;
+    req.quickBattleNoInitialGuards = true;
+    req.sp1Balance = sp1;
+    req.wizards.clear();
+    for (unsigned w = 0u; w < numWizards; ++w) {
+      enc::WizardSlotSpec ws;
+      ws.team = teamMode ? (w / (numWizards / 2u)) : w;
+      ws.human = false;
+      ws.useAuthenticSpellbook = false;
+      req.wizards.push_back(ws);
+    }
+    return req;
+  };
+
+  auto applyWizardDamage = [](cs::LiveSession &live, const enc::Profile &prof,
+                              unsigned victimSlot, int amount, int killerOwner) {
+    live.mutateWithCommands([&](cs::Continuation &c, cs::model::OwnedCreatureCommands &cmds) {
+      if (victimSlot >= c.world.creatures.size())
+        return;
+      auto &victim = c.world.creatures[victimSlot];
+      if (!victim.ai.active || victim.ai.health == 0u)
+        return;
+      auto fx = enc::consequences(prof)(c);
+      if (fx.bindCommands)
+        fx.bindCommands(cmds);
+      fx.damage(victim, amount, killerOwner, killerOwner >= 0 ? unsigned(killerOwner) : 0u);
+      cs::updateNativeWorldPlannerSources(c);
+    });
+  };
+
+  auto restoreLiveFromSnapshot = [](const game::Bytes &snapBytes, const enc::Profile &prof) {
+    game::State st = game::decodeSnapshot(snapBytes);
+    return cs::LiveSession::fromState(st, enc::runtime(prof));
+  };
+
+  auto verifyColdReloadLockstep = [&](cs::LiveSession &live, const enc::Profile &prof,
+                                      unsigned lockstepTicks, const std::string &ctx) {
+    const auto encBefore = cs::encode(live.continuation());
+    const auto snapBytes = game::encodeSnapshot(live.exportState());
+    auto clone = restoreLiveFromSnapshot(snapBytes, prof);
+    require(cs::encode(clone.continuation()) == encBefore,
+            ctx + ": immediate post-decode continuation mismatch");
+    for (unsigned k = 0u; k < lockstepTicks; ++k) {
+      (void)live.step();
+      (void)clone.step();
+      assertStrictGridInvariants(live.continuation(), ctx + "/live_k" + std::to_string(k));
+      assertStrictGridInvariants(clone.continuation(), ctx + "/clone_k" + std::to_string(k));
+    }
+    require(cs::encode(live.continuation()) == cs::encode(clone.continuation()),
+            ctx + ": cold-reload diverged after " + std::to_string(lockstepTicks) + " ticks");
+  };
+
+  auto countCatchupSprites = [](const cs::model::AutonomousCreature &w) {
+    unsigned total = 0u;
+    for (const auto &it : w.inventory) {
+      if (it.available != 0u && it.kind == 19u)
+        total += (it.count > 0u ? it.count : 1u);
+    }
+    return total;
+  };
+
+  // -------------------------------------------------------------------------
+  // 5A. Quick Battle Mid-Death / Staggered Mid-Respawn / Respawn-1 / Post-Respawn
+  //     Cold Snapshot Save/Reload Parity (FFA + 2v2 Teams, v1.0 & SP1)
+  // -------------------------------------------------------------------------
+  unsigned reloadCheckpointsVerified = 0u;
+  unsigned totalRespawnsVerified = 0u;
+  struct ArenaCase {
+    std::string label;
+    unsigned regionId;
+    bool teamMode;
+    bool sp1;
+  };
+  const std::vector<ArenaCase> arenaCases{
+      {"QB_MP4_4wFFA_v10", 4u, false, false},
+      {"QB_MP22_4w2v2_SP1", 22u, true, true},
+  };
+  for (std::size_t ai = 0u; ai < arenaCases.size(); ++ai) {
+    const auto &ac = arenaCases[ai];
+    const auto req = buildQbRequest(ac.regionId, 4u, ac.teamMode, 3u, ac.sp1,
+                                    unsigned((seed + ai * 29u) & 0xffffu));
+    const auto prof = enc::decodeInputs(enc::loadRealmBattleInputs(install, req));
+    auto live = enc::createLive(prof, unsigned((seed + ai * 53u) & 0xffffu));
+    const std::string ctx = "Arm5A/" + ac.label;
+
+    for (unsigned t = 0u; t < 12u; ++t) {
+      (void)live.step();
+      assertStrictGridInvariants(live.continuation(), ctx + "/open");
+    }
+
+    // Checkpoint 1: Exact death tick (Wizard 1 killed by Wizard 0 -> respawnTimerTicks == 50).
+    applyWizardDamage(live, prof, 1u, 9999, 0);
+    {
+      const auto &c = live.continuation();
+      const auto &qb = c.native.wizards->quickBattleRuntimes;
+      require(c.world.creatures[1].ai.health == 0u && qb[1].deaths == 1u &&
+                  qb[1].remainingLives == 2u && qb[1].respawnTimerTicks == 50u &&
+                  qb[0].kills == 1u,
+              ctx + ": Wizard 1 death/lives/respawn state mismatch");
+      require(countCatchupSprites(c.world.creatures[1]) >= 1u,
+              ctx + ": Wizard 1 missing catch-up Mana Sprites queued on death");
+    }
+    // Cold reload at exact death tick, step 25 ticks to mid-respawn (timer == 25).
+    verifyColdReloadLockstep(live, prof, 25u, ctx + "/ck1_death_to_mid");
+    ++reloadCheckpointsVerified;
+
+    // Checkpoint 2: Staggered dual-wizard mid-respawn! Kill Wizard 2 while Wizard 1 is at 25t.
+    require(live.continuation().native.wizards->quickBattleRuntimes[1].respawnTimerTicks == 25u,
+            ctx + ": expected Wizard 1 respawnTimerTicks == 25 at mid-countdown");
+    applyWizardDamage(live, prof, 2u, 9999, 3);
+    require(live.continuation().native.wizards->quickBattleRuntimes[2].respawnTimerTicks == 50u &&
+                live.continuation().native.wizards->quickBattleRuntimes[2].remainingLives == 2u,
+            ctx + ": staggered Wizard 2 death did not schedule 50-tick respawn");
+    // Cold reload while BOTH Wizard 1 (25t) and Wizard 2 (50t) are dead/respawning,
+    // stepping 24 ticks right up to respawn-1 for Wizard 1!
+    verifyColdReloadLockstep(live, prof, 24u, ctx + "/ck2_dual_mid_respawn");
+    ++reloadCheckpointsVerified;
+
+    // Checkpoint 3: Exact respawn-1 boundary (Wizard 1 timer == 1) -> step 27 ticks across BOTH
+    // Wizard 1 respawn (t+1) AND Wizard 2 respawn (t+26) + Mana Sprite periodic regen!
+    require(live.continuation().native.wizards->quickBattleRuntimes[1].respawnTimerTicks == 1u &&
+                live.continuation().native.wizards->quickBattleRuntimes[2].respawnTimerTicks == 26u,
+            ctx + ": expected staggered respawn timers (1, 26) before ck3");
+    verifyColdReloadLockstep(live, prof, 27u, ctx + "/ck3_across_both_respawns");
+    ++reloadCheckpointsVerified;
+
+    {
+      const auto &c = live.continuation();
+      const auto &w1 = c.world.creatures[1];
+      const auto &w2 = c.world.creatures[2];
+      require(w1.ai.active && w1.ai.health > 0u && w2.ai.active && w2.ai.health > 0u,
+              ctx + ": Wizard 1 and Wizard 2 must both be alive after respawn");
+      require(c.native.wizards->quickBattleRuntimes[1].respawnTimerTicks == 0u &&
+                  c.native.wizards->quickBattleRuntimes[2].respawnTimerTicks == 0u,
+              ctx + ": respawn timers must clear after respawn");
+      totalRespawnsVerified += 2u;
+    }
+
+    // Checkpoint 4: Partial non-lethal damage score (+/-50) + post-respawn cold reload.
+    const std::int32_t score0Before = live.continuation().native.wizards->quickBattleRuntimes[0].score;
+    const unsigned w1HpBefore = live.continuation().world.creatures[1].ai.health;
+    if (w1HpBefore > 60u) {
+      applyWizardDamage(live, prof, 1u, 50, 0);
+      require(live.continuation().native.wizards->quickBattleRuntimes[0].score > score0Before,
+              ctx + ": post-respawn partial damage did not update Quick Battle score");
+    }
+    verifyColdReloadLockstep(live, prof, 15u, ctx + "/ck4_post_respawn");
+    ++reloadCheckpointsVerified;
+  }
+
+  // -------------------------------------------------------------------------
+  // 5B. Live EncounterScene MNMREP01 Recording & Scrubbing Across Death + 50-Tick Respawn
+  // -------------------------------------------------------------------------
+  unsigned replayScrubsAcrossRespawn = 0u;
+  {
+    auto req = buildQbRequest(4u, 3u, false, 2u, false, unsigned((seed + 77u) & 0xffffu));
+    req.humanPlayer = true;
+    req.wizards[0].human = true;
+    auto initState = enc::newRealmBattle(install, req, unsigned((seed + 77u) & 0xffffu));
+    scene::EncounterScene liveScene(install, std::move(initState));
+    // Place Wizard 1 within Lightning (72) range with 10 HP so a recorded castSpell kills it
+    // cleanly inside the replay stream and drives a full 50-tick Quick Battle respawn!
+    liveScene.mutateSandboxState([](cs::Continuation &c) {
+      if (c.world.creatures.size() >= 2u) {
+        c.world.creatures[1].ai.health = 10u;
+      }
+      if (c.native.wizards && !c.native.wizards->controllers.empty() &&
+          !c.native.wizards->admission.resource.empty()) {
+        c.native.wizards->controllers[0].maximumMana = 2000u;
+        c.native.wizards->admission.resource[0] = 2000u * 256u;
+      }
+    });
+
+    shell::BattleReplayController rec;
+    rec.setKeyframeIntervalTicks(12u);
+    rec.beginRecording(liveScene, "MP4/quickbattle-respawn", "quickbattle-3wiz-respawn",
+                       unsigned((seed + 77u) & 0xffffu), 3u, {{"fuzzer", "arm5b"}});
+
+    std::map<std::uint32_t, std::uint64_t> gtHashes;
+    gtHashes[liveScene.tick()] = shell::captureReplaySnapshotAndHash(liveScene).second;
+    std::uint32_t deathTick = 0u;
+    std::uint32_t respawnTick = 0u;
+
+    for (unsigned t = 0u; t < 150u && (respawnTick == 0u || liveScene.tick() < respawnTick + 12u);
+         ++t) {
+      const auto &cNow = liveScene.committed();
+      if (t == 2u || (deathTick == 0u && t > 2u && t < 35u && (t % 5u == 0u))) {
+        const auto status = liveScene.battle();
+        if (status && cNow.world.creatures.size() > 1u && cNow.world.creatures[1].ai.health > 0u) {
+          shell::BattleReplayCommand cmd;
+          cmd.kind = shell::BattleReplayCommandKind::castSpell;
+          cmd.wizard = status->wizard;
+          cmd.spellId = 72u; // Lightning
+          cmd.target = scene::SceneIdentity{game::Family::creature, 1u, cNow.generations[1]};
+          if (shell::applyReplayCommand(liveScene, cmd))
+            rec.recordCommand(liveScene.tick(), cmd, 0u);
+        }
+      }
+      liveScene.step();
+      rec.onRecordedTickAdvanced(liveScene);
+      const auto tk = liveScene.tick();
+      gtHashes[tk] = shell::captureReplaySnapshotAndHash(liveScene).second;
+      const auto &cAfter = liveScene.committed();
+      if (cAfter.native.wizards && cAfter.native.wizards->quickBattleRuntimes.size() > 1u) {
+        const auto &rt1 = cAfter.native.wizards->quickBattleRuntimes[1];
+        if (deathTick == 0u && rt1.deaths >= 1u && rt1.respawnTimerTicks > 0u)
+          deathTick = tk;
+        if (deathTick != 0u && respawnTick == 0u && rt1.respawnTimerTicks == 0u &&
+            cAfter.world.creatures[1].ai.health > 0u) {
+          respawnTick = tk;
+        }
+      }
+    }
+    const auto endTick = liveScene.tick();
+    require(deathTick > 0u && respawnTick > deathTick,
+            "Arm5B: expected recorded Quick Battle wizard death (" + std::to_string(deathTick) +
+                ") and respawn (" + std::to_string(respawnTick) + ") inside replay");
+    ++totalRespawnsVerified;
+
+    const fs::path tmpRep =
+        fs::temp_directory_path() / ("mnm_qb_respawn_arm5_" + std::to_string(seed) + ".mnmrep");
+    const auto saved = rec.saveRecordingTo(tmpRep, liveScene, game::ReplayOutcome::inProgress, true);
+    require(saved.durable, "Arm5B: saveRecordingTo failed");
+
+    shell::BattleReplayController pb;
+    pb.loadPlaybackFile(tmpRep);
+    fs::remove(tmpRep);
+    auto restoreFn = [&](const game::Bytes &snapBytes) -> std::unique_ptr<scene::EncounterScene> {
+      return std::make_unique<scene::EncounterScene>(install, game::decodeSnapshot(snapBytes));
+    };
+
+    const std::uint32_t midRespawn = (deathTick + respawnTick) / 2u;
+    const std::vector<std::uint32_t> scrubTicks{
+        endTick, deathTick, respawnTick, 0u, midRespawn, respawnTick - 1u, respawnTick,
+        std::min(endTick, respawnTick + 10u), deathTick, endTick,
+    };
+    std::unique_ptr<scene::EncounterScene> pbScene;
+    for (std::uint32_t target : scrubTicks) {
+      auto rep = pb.seekToTick(target, pbScene.get(), restoreFn);
+      if (rep)
+        pbScene = std::move(rep);
+      require(pbScene && pbScene->tick() == target && !pb.lastDesync().has_value(),
+              "Arm5B: replay scrub failed or desynced at tick " + std::to_string(target));
+      const auto h = shell::captureReplaySnapshotAndHash(*pbScene).second;
+      require(gtHashes.at(target) == h,
+              "Arm5B: scrubbed replay hash diverged across respawn at tick " +
+                  std::to_string(target));
+      ++replayScrubsAcrossRespawn;
+    }
+    require(pb.finalHashVerified(), "Arm5B: finalHashVerified false after respawn scrub");
+  }
+
+  // -------------------------------------------------------------------------
+  // 5C. Real-Simulation Multi-Peer Lockstep Fuzzing (4-Peer FFA & 6-Peer 3v3)
+  //     Every peer runs a full Quick Battle LiveSession coupled to Pe32LockstepHost/Client
+  //     with real PRNG validation words, packet drops/resends, duplicates, mid-match
+  //     peer disconnect, wizard deaths, 50-tick respawns, and exact bit-for-bit equality!
+  // -------------------------------------------------------------------------
+  unsigned lockstepPeersVerified = 0u;
+  unsigned lockstepFramesTotal = 0u;
+  unsigned lockstepResendsTotal = 0u;
+  struct LockstepCase {
+    std::string label;
+    unsigned regionId;
+    unsigned peers;
+    bool teamMode;
+    bool sp1;
+  };
+  const std::vector<LockstepCase> lockstepCases{
+      {"4Peer_MP4_FFA_Respawn", 4u, 4u, false, false},
+      {"6Peer_MP31_3v3_SP1_Respawn", 31u, 6u, true, true},
+  };
+
+  for (std::size_t li = 0u; li < lockstepCases.size(); ++li) {
+    const auto &lc = lockstepCases[li];
+    const std::string ctx = "Arm5C/" + lc.label;
+    const unsigned matchSeed = unsigned((seed + 300u + li * 41u) & 0xffffu);
+    const auto req = buildQbRequest(lc.regionId, lc.peers, lc.teamMode, 3u, lc.sp1, matchSeed);
+    const auto prof = enc::decodeInputs(enc::loadRealmBattleInputs(install, req));
+
+    game::Pe32LockstepHost host;
+    game::Pe32NetworkConfig netCfg;
+    netCfg.messageDelayFramesLan = 2;
+    netCfg.messageResendDelayMs = 250;
+    netCfg.validationMessages = true;
+
+    std::vector<game::Pe32LockstepClient> clients;
+    std::vector<cs::LiveSession> sims;
+    clients.reserve(lc.peers);
+    sims.reserve(lc.peers);
+
+    for (unsigned pIdx = 0u; pIdx < lc.peers; ++pIdx) {
+      const std::uint8_t slot = static_cast<std::uint8_t>(pIdx + 1u);
+      require(host.registerPeer(slot, "PeerWiz" + std::to_string(slot)),
+              ctx + ": registerPeer failed");
+      clients.emplace_back(slot, game::Pe32LockstepTransport::IpxLan, netCfg);
+      clients.back().primeInitialLookahead();
+      sims.push_back(enc::createLive(prof, matchSeed));
+    }
+
+    // Lobby ready handshake -> start session.
+    for (unsigned pIdx = 0u; pIdx < lc.peers; ++pIdx) {
+      game::Pe32LockstepPacket ready;
+      ready.opcode = static_cast<std::uint8_t>(game::Pe32LockstepOpcode::HostLobbyReady);
+      ready.senderSlot = static_cast<std::uint8_t>(pIdx + 1u);
+      std::vector<game::Pe32LockstepPacket> out;
+      require(host.ingestClientPacket(ready, out), ctx + ": HostLobbyReady ignored");
+      for (const auto &pkt : out) {
+        for (auto &cl : clients)
+          (void)cl.ingestHostPacket(pkt);
+      }
+    }
+    require(host.sessionStarted(), ctx + ": lockstep host session failed to start");
+
+    auto computeSimPrngWord = [](const cs::LiveSession &sim) -> std::uint32_t {
+      const auto &c = sim.continuation();
+      const std::uint32_t mainWord =
+          c.native.random.words[c.native.random.left % 250u] ^ (c.native.random.left << 16);
+      const std::uint32_t wizWord =
+          c.native.wizards
+              ? (c.native.wizards->random.words[c.native.wizards->random.left % 250u] ^
+                 (c.native.wizards->random.left << 16))
+              : 0u;
+      return game::pe32PrngValidationWord(mainWord, wizWord);
+    };
+
+    std::set<std::uint8_t> activePeers;
+    for (unsigned pIdx = 0u; pIdx < lc.peers; ++pIdx)
+      activePeers.insert(static_cast<std::uint8_t>(pIdx + 1u));
+
+    bool sawDeath = false;
+    bool sawRespawn = false;
+    constexpr std::uint32_t kLockstepSimFrames = 90u;
+
+    for (std::uint32_t frame = 0u; frame < kLockstepSimFrames; ++frame) {
+      // Mid-match disconnect of last peer at frame 55 (during active respawn cycle!).
+      if (frame == 55u && activePeers.size() > 2u) {
+        const std::uint8_t dropSlot = *activePeers.rbegin();
+        game::Pe32LockstepPacket dc;
+        dc.opcode = static_cast<std::uint8_t>(game::Pe32LockstepOpcode::HostClientDisconnect);
+        dc.senderSlot = dropSlot;
+        dc.targetFrame = frame + std::uint32_t(netCfg.messageDelayFramesLan);
+        std::vector<game::Pe32LockstepPacket> dcOut;
+        (void)host.ingestClientPacket(dc, dcOut);
+        for (const auto &pkt : dcOut) {
+          for (std::uint8_t ps : activePeers)
+            (void)clients[ps - 1u].ingestHostPacket(pkt);
+        }
+        activePeers.erase(dropSlot);
+      }
+
+      std::vector<game::Pe32LockstepPacket> broadcasts;
+      for (std::uint8_t ps : activePeers) {
+        auto &cl = clients[ps - 1u];
+        const std::uint32_t prngWord = computeSimPrngWord(sims[ps - 1u]);
+        cl.recordLocalPrngWord(frame, prngWord);
+
+        // Queue deterministic gameplay commands through the lockstep wire protocol:
+        // - opcode 11 (custom deterministic lethal QB damage): triggers wizard deaths at frames 10 & 34
+        // - opcode 5 (move): nudges living wizards to walk across terrain
+        // - opcode 4 (cast): fires Lightning / Summon spells
+        if (ps == 1u && (frame == 10u || frame == 34u)) {
+          const int victimSlot = (frame == 10u) ? 1 : 2;
+          const int killerOwner = (frame == 10u) ? 0 : 3;
+          (void)cl.queueLocalEvent({11u, ps, 9999u, victimSlot, killerOwner, 0});
+        } else if (rng.range(4u) == 0u) {
+          const unsigned wizSlot = unsigned(ps - 1u);
+          const auto &c = sims[ps - 1u].continuation();
+          if (wizSlot < c.world.creatures.size() && c.world.creatures[wizSlot].ai.active &&
+              c.world.creatures[wizSlot].ai.health > 0u) {
+            const auto pos = c.world.creatures[wizSlot].ai.position;
+            const int dx = int(rng.range(5u)) - 2;
+            const int dy = int(rng.range(5u)) - 2;
+            (void)cl.queueLocalEvent(
+                {5u, ps, wizSlot, std::clamp(pos.x + dx, 1, std::max(1, c.world.dimensions.x - 2)),
+                 std::clamp(pos.y + dy, 1, std::max(1, c.world.dimensions.y - 2)), pos.z});
+          }
+        }
+        if (ps == 1u && frame == 20u) {
+          (void)cl.queueLocalEvent(
+              {static_cast<std::uint8_t>(game::Pe32LockstepOpcode::LockstepPause), ps, 0u, 0, 0,
+               0});
+        }
+        if (ps == 1u && frame == 22u) {
+          (void)cl.queueLocalEvent(
+              {static_cast<std::uint8_t>(game::Pe32LockstepOpcode::LockstepResume), ps, 0u, 0, 0,
+               0});
+        }
+
+        const auto pkt = cl.buildClientFramePacket(frame, prngWord);
+        std::vector<std::uint8_t> wire;
+        std::string err;
+        require(game::encodeLockstepPacket(pkt, wire, &err),
+                ctx + ": encodeLockstepPacket failed: " + err);
+        game::Pe32LockstepPacket decoded;
+        require(game::decodeLockstepPacket(wire, decoded, &err) && decoded == pkt,
+                ctx + ": decodeLockstepPacket round-trip mismatch: " + err);
+
+        std::vector<game::Pe32LockstepPacket> out;
+        (void)host.ingestClientPacket(decoded, out);
+        for (auto &b : out)
+          broadcasts.push_back(std::move(b));
+      }
+
+      // Deliver host broadcasts with simulated packet drops + duplicate delivery!
+      for (const auto &b : broadcasts) {
+        for (std::uint8_t ps : activePeers) {
+          // Drop packet for peer 2 around death/respawn frames (14, 48, 66) -> force resend!
+          if (ps == 2u && (frame == 14u || frame == 48u || frame == 66u) &&
+              b.opcode == static_cast<std::uint8_t>(game::Pe32LockstepOpcode::LockstepFrame)) {
+            continue;
+          }
+          (void)clients[ps - 1u].ingestHostPacket(b);
+          if (rng.range(5u) == 0u)
+            (void)clients[ps - 1u].ingestHostPacket(b);
+        }
+      }
+
+      // Execute lockstep frame on EVERY active peer's real Quick Battle simulation!
+      game::Bytes referenceState;
+      for (std::uint8_t ps : activePeers) {
+        auto &cl = clients[ps - 1u];
+        auto &sim = sims[ps - 1u];
+        if (!cl.canAdvanceFrame(frame)) {
+          const auto reqPkt = cl.pollResendRequest(frame, 300u);
+          require(reqPkt.has_value(), ctx + ": stalled peer failed to emit resend request");
+          std::vector<game::Pe32LockstepPacket> reply;
+          require(host.ingestClientPacket(*reqPkt, reply) && !reply.empty(),
+                  ctx + ": host failed resend for frame " + std::to_string(frame));
+          for (const auto &rp : reply)
+            (void)cl.ingestHostPacket(rp);
+          ++lockstepResendsTotal;
+        }
+        require(cl.canAdvanceFrame(frame),
+                ctx + ": peer " + std::to_string(ps) + " stalled at frame " + std::to_string(frame));
+
+        const auto rep = cl.executeFrame(frame, [&](const game::Pe32LockstepEvent &ev) {
+          if (ev.opcode == 11u) {
+            applyWizardDamage(sim, prof, unsigned(ev.arg1), int(ev.arg0), ev.arg2);
+          } else if (ev.opcode == 5u) {
+            const auto &c = sim.continuation();
+            const unsigned slot = ev.arg0;
+            if (slot < c.world.creatures.size() && slot < c.generations.size() &&
+                c.world.creatures[slot].ai.active && c.world.creatures[slot].ai.health > 0u) {
+              game::CreatureIntent intent;
+              intent.actor = {slot, c.generations[slot]};
+              intent.kind = game::CreatureOrderKind::move;
+              intent.position = {ev.arg1, ev.arg2, ev.arg3};
+              (void)sim.command(intent);
+            }
+          }
+        });
+        require(rep.status == game::Pe32FrameExecuteStatus::Executed,
+                ctx + ": executeFrame failed on peer " + std::to_string(ps) + " frame " +
+                    std::to_string(frame) + ": " + rep.diagnostic);
+
+        (void)sim.step();
+        const auto &cAfter = sim.continuation();
+        assertStrictGridInvariants(cAfter, ctx + "/p" + std::to_string(ps) + "_f" +
+                                               std::to_string(frame));
+
+        if (cAfter.native.wizards && cAfter.native.wizards->quickBattleRuntimes.size() > 1u) {
+          const auto &rt1 = cAfter.native.wizards->quickBattleRuntimes[1];
+          if (rt1.deaths >= 1u && rt1.respawnTimerTicks > 0u)
+            sawDeath = true;
+          if (sawDeath && rt1.respawnTimerTicks == 0u && cAfter.world.creatures[1].ai.active &&
+              cAfter.world.creatures[1].ai.health > 0u) {
+            sawRespawn = true;
+          }
+        }
+
+        const auto encoded = cs::encode(cAfter);
+        if (referenceState.empty()) {
+          referenceState = encoded;
+        } else {
+          require(encoded == referenceState,
+                  ctx + ": REAL-SIM BIT-FOR-BIT DESYNC on peer " + std::to_string(ps) +
+                      " at frame " + std::to_string(frame));
+        }
+      }
+      ++lockstepFramesTotal;
+    }
+
+    require(sawDeath && sawRespawn,
+            ctx + ": expected >= 1 wizard death AND full 50-tick respawn across lockstep peers");
+    ++totalRespawnsVerified;
+    lockstepPeersVerified += lc.peers;
+  }
+
+  require(lockstepResendsTotal >= 4u,
+          "Arm5C: expected >= 4 drop/resend recoveries across real-sim lockstep runs");
+
+  // Negative control: 1-bit PRNG perturbation mid-respawn triggers immediate PrngDesync!
+  {
+    const auto req = buildQbRequest(4u, 2u, false, 3u, false, unsigned(seed & 0xffffu));
+    const auto prof = enc::decodeInputs(enc::loadRealmBattleInputs(install, req));
+    auto simA = enc::createLive(prof, unsigned(seed & 0xffffu));
+    auto simB = enc::createLive(prof, unsigned(seed & 0xffffu));
+    (void)simA.step();
+    (void)simB.step();
+    simB.mutate([](cs::Continuation &c) { c.native.random.words[c.native.random.left % 250u] ^= 1u; });
+    const auto wordA = game::pe32PrngValidationWord(
+        simA.continuation().native.random.words[simA.continuation().native.random.left % 250u], 0u);
+    const auto wordB = game::pe32PrngValidationWord(
+        simB.continuation().native.random.words[simB.continuation().native.random.left % 250u], 0u);
+    require(wordA != wordB, "Arm5C neg-ctrl: perturbed PRNG produced identical validation word");
+    game::Pe32NetworkConfig netCfg;
+    netCfg.messageDelayFramesLan = 2;
+    netCfg.validationMessages = true;
+    game::Pe32LockstepClient cl(1u, game::Pe32LockstepTransport::IpxLan, netCfg);
+    cl.primeInitialLookahead();
+    cl.recordLocalPrngWord(0u, wordA);
+    game::Pe32LockstepPacket pkt;
+    pkt.opcode = static_cast<std::uint8_t>(game::Pe32LockstepOpcode::LockstepFrame);
+    pkt.senderSlot = 0u;
+    pkt.targetFrame = 2u;
+    pkt.events.push_back(
+        {static_cast<std::uint8_t>(game::Pe32LockstepOpcode::PrngValidation), 2u, wordB, 0, 0, 0});
+    (void)cl.ingestHostPacket(pkt);
+    const auto rep = cl.executeFrame(2u);
+    require(rep.status == game::Pe32FrameExecuteStatus::PrngDesync && cl.desynced(),
+            "Arm5C neg-ctrl: 1-bit PRNG perturbation was not caught as PrngDesync");
+  }
+
+  const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                             std::chrono::steady_clock::now() - t0)
+                             .count();
+  std::cout << "[PASS] Arm5_QuickBattle_RespawnSaveReload_And_MultiPeerLockstep seed=" << seed
+            << " coldReloads=" << reloadCheckpointsVerified
+            << " replayScrubs=" << replayScrubsAcrossRespawn
+            << " respawns=" << totalRespawnsVerified
+            << " lockstepPeers=" << lockstepPeersVerified
+            << " lockstepFrames=" << lockstepFramesTotal
+            << " resends=" << lockstepResendsTotal << " ms=" << elapsedMs << "\n";
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -997,7 +1564,7 @@ int main(int argc, char **argv) try {
 
   if (argc < 2) {
     std::cerr << "Usage: native-quickbattle-replay-lockstep-fuzz-test INSTALL_ROOT "
-                 "[--seed N] [--arm 1..4]\n";
+                 "[--seed N] [--arm 1..5]\n";
     return 2;
   }
   const fs::path install(argv[1]);
@@ -1023,6 +1590,8 @@ int main(int argc, char **argv) try {
     arm3ReplayCommandAndDesyncFuzz(seed);
   if (onlyArm == 0u || onlyArm == 4u)
     arm4Pe32LockstepEightPeerChaosFuzz(seed);
+  if (onlyArm == 0u || onlyArm == 5u)
+    arm5QuickBattleRespawnSaveReloadAndLockstepFuzz(install, seed);
 
   const auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                            std::chrono::steady_clock::now() - tStart)
