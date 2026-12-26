@@ -152,38 +152,35 @@ move_portal 3100 0
 def _build_medieval6_commands() -> str:
     lines = [
         "reseed 1 18",
-        "move_owner 10 0 2",
-        "move_owner 140 0 2",
-        "move_owner 270 0 2",
-        "cast_owner 350 74 0 1",
+        # Wait in the north clearing until Esclados reaches [51, 8, 7] (~t=1000) and stops
+        # moving, then cast IronSkin (74) + 3x Lightning (72, zero tree blocking under
+        # authentic PE32 0x0048a3ed strictPe32CenterCellOnly) + 21x Super Fireball (89)
+        # with Cure (41) sustain and melee cleanup -> Esclados dies by ~t=1258, then walk
+        # directly west to MF57 Door Trigger [11, 8, 7] (E38..42, SFX 1046) and enter
+        # Esclados's Death Portal (E67, SFX 1040/1041).
+        "cast_owner 995 74 0 1",
+        "cast_owner 1005 72 0 2",
+        "cast_owner 1015 72 0 2",
+        "cast_owner 1025 72 0 2",
     ]
-    t = 370
-    # IronSkin (74) + Cure (41) + 22x Lightning (72, zero splash self-damage!) with 5-tile
-    # standoff move_owner kills Esclados by ~t=493 (Wine) / ~t=529 (Native) while keeping
-    # Cornelius ~190+ HP, then walks cleanly to MF57 Door Trigger [11, 8, 7] (E38..42, SFX 1046)
-    # with generous headroom before entering Esclados's Death Portal (E67, SFX 1040/1041).
-    for i in range(22):
-        if i == 14:
+    t = 1035
+    for i in range(21):
+        if i in (8, 16):
             lines.append(f"cast_owner {t} 41 0 1")
-            t += 14
-        if i % 8 == 0:
-            lines.append(f"move_owner {t} 0 2")
             t += 10
-        lines.append(f"cast_owner {t} 72 0 2")
-        t += 12
+        lines.append(f"cast_owner {t} 89 0 2")
+        t += 8
     lines.extend([
-        f"move {t+16} 0 11 24 7",
-        f"move {t+200} 0 11 8 7",
-        f"move {t+460} 0 11 8 7",
-        f"move {t+720} 0 11 8 7",
-        f"move {t+960} 0 11 8 7",
-        f"cast_owner {t+1100} 41 0 1",
-        f"move_portal {t+1130} 0",
-        f"move_portal {t+1290} 0",
-        f"move_portal {t+1450} 0",
-        f"move_portal {t+1610} 0",
-        f"move_portal {t+1770} 0",
-        f"move_portal {t+1930} 0",
+        f"attack_owner {t} 0 2",
+        f"cast_owner {t+35} 41 0 1",
+        f"move {t+48} 0 11 8 7",
+        f"move {t+280} 0 11 8 7",
+        f"move {t+520} 0 11 8 7",
+        f"move_portal {t+660} 0",
+        f"move_portal {t+800} 0",
+        f"move_portal {t+940} 0",
+        f"move_portal {t+1080} 0",
+        f"move_portal {t+1220} 0",
     ])
     return "\n".join(lines) + "\n"
 
@@ -266,45 +263,36 @@ def _build_greek2_commands() -> str:
         "reseed 1 18",
         # Greek 2 (Thessaly, Difficulty 0, prng_seed=18 -> bit-identical Wine & Native map!):
         # Cornelius is slot 0 (PE32 owner 1) at [5,41,3]; Aeolus is PE32 owner 0 at [70,50,3].
-        # 1. Equip Ornithopter (84) (115 -> 85 mana) and dynamically collect Mana Sprite(s)
-        #    (19) -> explicit stop + use_item on #1 (85 -> 115) and bank #2 when uncontested.
+        # 1. Equip Ornithopter (84) (115 -> 85 mana) and collect all three Mana Sprites (19)
+        #    under authentic PE32 Ornithopter default_scalar flight speed (picked up @ t=486,
+        #    t=1204, t=1534) -> consume #1 (@ t=500, 85 -> 115) and bank #2 & #3 (+60 mana).
         "cast_owner 5 84 0 1",
         "move_item 15 0 19",
         "stop 495 0",
         "use_item 500 0 0",
         "use_item 506 0 0",
         "move_item 515 0 19",
-        "move_item 860 0 19",
-        # 2. Pure dynamic move_owner tracking onto Aeolus -> sky-drop Lightning (72) (zero
-        #    self-splash, zero tree/cliff blocking) + stop/use_item + Super Fireball (89)
-        #    + Haste (82, 15 mana -> 2x move & melee speed so Cornelius runs down Aeolus!)
-        #    -> Aeolus dies -> Death Portal E37 -> Victory!
-        "move_owner 1200 0 0",
-        "move_owner 1330 0 0",
-        "move_owner 1425 0 0",
-        "cast_owner 1450 72 0 0",
-        "cast_owner 1460 72 0 0",
-        "cast_owner 1470 72 0 0",
-        "cast_owner 1480 72 0 0",
-        "cast_owner 1490 72 0 0",
-        "stop 1500 0",
-        "use_item 1504 0 0",
-        "use_item 1508 0 1",
-        "move_owner 1514 0 0",
-        "cast_owner 1528 72 0 0",
-        "cast_owner 1538 89 0 0",
-        "cast_owner 1546 82 0 1",
-        "cast_owner 1554 89 0 0",
-        "cast_owner 1560 89 0 0",
-        "cast_owner 1566 89 0 0",
-        "attack_owner 1574 0 0",
-        "attack_owner 1574 -1 0",
-        "attack_owner 1630 0 0",
-        # 3. Backup finish for Wine (Native already exits to Victory @ t=1794):
-        #    ManaSpriteRegenRate=2000 spawns a fresh Mana Sprite (19) at [58,18,6] @ t=2001,
-        #    only 14 tiles north of Cornelius [57,32,6] -> fly up (picked up @ t=2073),
-        #    consume +30 mana, return, finish Aeolus (~t=2210), and fly straight into Portal
-        #    E37 BEFORE Ornithopter fuel expires (~t=2310)!
+        "move_item 1215 0 19",
+        # 2. Approach Aeolus from Sprite #3 [77,61,7] -> 3x Lightning (72), stop + consume
+        #    both banked Mana Sprites (+60 mana), 1x Lightning (72) + 5x Super Fireball (89)
+        #    + melee cleanup -> Aeolus dies -> Death Portal E37 -> Victory!
+        "move_owner 1540 0 0",
+        "cast_owner 1565 72 0 0",
+        "cast_owner 1575 72 0 0",
+        "cast_owner 1585 72 0 0",
+        "stop 1595 0",
+        "use_item 1600 0 0",
+        "use_item 1612 0 0",
+        "use_item 1624 0 1",
+        "cast_owner 1638 72 0 0",
+        "cast_owner 1648 89 0 0",
+        "cast_owner 1656 89 0 0",
+        "cast_owner 1664 89 0 0",
+        "cast_owner 1672 89 0 0",
+        "cast_owner 1680 89 0 0",
+        "attack_owner 1690 0 0",
+        "attack_owner 1740 0 0",
+        # 3. Backup finish if Aeolus survives with low HP (ManaSpriteRegenRate=2000).
         "move_item 2008 0 19",
         "stop 2085 0",
         "use_item 2095 0 0",
@@ -315,7 +303,7 @@ def _build_greek2_commands() -> str:
         "cast_owner 2192 89 0 0",
         "attack_owner 2200 0 0",
     ]
-    for pt in range(1560, 2620, 45):
+    for pt in range(1700, 2620, 45):
         lines.append(f"move_portal {pt} 0")
     return "\n".join(lines) + "\n"
 

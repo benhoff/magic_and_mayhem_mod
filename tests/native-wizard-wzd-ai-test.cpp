@@ -442,10 +442,24 @@ void testPersonalityWeightDifferentiation(const std::filesystem::path &installRo
   require(popArm.kind8Installs >= 1 && popArm.kind9Installs == 0,
           "OccupyPoP=120 CollectMana=0 chooses Kind 8 PoP over mana shard");
 
-  // Mana-hoarder (occupy=30, collectMana=180) -> chooses Kind 9 Mana Shard over PoP.
+  // Mana-hoarder (occupy=30, collectMana=180) -> guard (slot 3) chooses Kind 9 Mana Shard over PoP.
+  // (On tick 3+, the zero-mana AI wizard in slot 1 may separately claim the leftover PoP via
+  // allowManaStarvedPassive once guard slot 3 has already claimed the sole Mana Shard.)
   const auto manaArm = runStrategicArm(30, 180, 0, 0, 100, false, false);
-  require(manaArm.kind9Installs >= 1 && manaArm.kind8Installs == 0,
-          "CollectMana=180 OccupyPoP=30 chooses Kind 9 mana shard over PoP");
+  const bool guardChoseKind9 = std::any_of(
+      manaArm.orders.begin(), manaArm.orders.end(), [](const auto &ord) {
+        return ord.kind == 9u &&
+               std::find(ord.members.begin(), ord.members.end(), 3u) !=
+                   ord.members.end();
+      });
+  const bool guardChoseKind8 = std::any_of(
+      manaArm.orders.begin(), manaArm.orders.end(), [](const auto &ord) {
+        return ord.kind == 8u &&
+               std::find(ord.members.begin(), ord.members.end(), 3u) !=
+                   ord.members.end();
+      });
+  require(manaArm.kind9Installs >= 1 && guardChoseKind9 && !guardChoseKind8,
+          "CollectMana=180 OccupyPoP=30 chooses Kind 9 mana shard over PoP for guard");
 
   // Verify all 7 Brain.dat models (Kinds 6, 8, 9, 11, 12, 13, 14) are decoded and score cleanly.
   for (unsigned kind : {6u, 8u, 9u, 11u, 12u, 13u, 14u}) {

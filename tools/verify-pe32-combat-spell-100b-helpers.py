@@ -490,15 +490,16 @@ def resolve_chaos_exe(media: Path | None) -> Path | None:
         else:
             candidates.append(media / "Chaos.exe")
             candidates.append(media / "chaos.exe")
-    repo_root = Path(__file__).resolve().parent.parent
-    candidates.extend(
-        [
-            repo_root / "working" / "game-nocd" / "Chaos.exe",
-            repo_root / "working" / "game-install" / "Chaos.exe",
-            repo_root.parent.parent / "game-nocd" / "Chaos.exe",
-            repo_root.parent.parent / "game-install" / "Chaos.exe",
-        ]
-    )
+    else:
+        repo_root = Path(__file__).resolve().parent.parent
+        candidates.extend(
+            [
+                repo_root / "working" / "game-nocd" / "Chaos.exe",
+                repo_root / "working" / "game-install" / "Chaos.exe",
+                repo_root.parent.parent / "game-nocd" / "Chaos.exe",
+                repo_root.parent.parent / "game-install" / "Chaos.exe",
+            ]
+        )
     for c in candidates:
         if c.is_file():
             return c

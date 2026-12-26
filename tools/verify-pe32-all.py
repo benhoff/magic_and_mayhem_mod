@@ -39,8 +39,15 @@ BASELINE_VERIFIERS: tuple[str, ...] = (
 # PE32 anchor verifiers (invoked separately with their own subcommands).
 EXCLUDED_VERIFIERS: frozenset[str] = frozenset({
     "verify-pe32-all.py",
+    "verify-pe32-full-map-milestones.py",
     "verify-pe32-init-parity.py",
     "verify-pe32-micro-diff.py",
+    "verify-pe32-milestone-sav.py",
+    "verify-pe32-quickbattle-diff.py",
+    "verify-pe32-stream-visual-37.py",
+    "verify-pe32-stream-visual-4000.py",
+    "verify-pe32-triple-check-37.py",
+    "verify-pe32-visual-diff.py",
 })
 
 

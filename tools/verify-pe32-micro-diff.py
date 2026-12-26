@@ -2110,7 +2110,7 @@ LEVEL1_PARITY_SCENARIOS: dict[str, dict] = {
         "autoDismissDialogue": True,
         "logPrng": False,
         "timeoutS": 115,
-        "commandsWine": (
+        "commands": (
             "reseed 1 18\n"
             "cast 5 1 0 -1 10 71 4 11 68 4\n"
             "move 40 0 18 60 4\n"
@@ -2120,17 +2120,6 @@ LEVEL1_PARITY_SCENARIOS: dict[str, dict] = {
             "cast 310 71 0 3 21 57 4 23 57 6\n"
             "cast 345 71 0 3 21 57 4 23 57 6\n"
             "cast 380 71 0 3 21 57 4 23 57 6\n"
-        ),
-        "commandsNative": (
-            "reseed 1 18\n"
-            "cast 5 1 0 -1 10 71 4 11 68 4\n"
-            "move 40 0 18 60 4\n"
-            "move 45 8 20 58 4\n"
-            "move 180 0 21 57 4\n"
-            "attack 220 8 6\n"
-            "cast 310 71 0 6 21 57 4 23 57 6\n"
-            "cast 345 71 0 6 21 57 4 23 57 6\n"
-            "cast 380 71 0 6 21 57 4 23 57 6\n"
         ),
         "mode": "level1_parity",
         "checks": {
@@ -2163,24 +2152,13 @@ LEVEL1_PARITY_SCENARIOS: dict[str, dict] = {
         "autoDismissDialogue": True,
         "logPrng": False,
         "timeoutS": 115,
-        "commandsWine": (
+        "commands": (
             "reseed 1 18\n"
             "cast 5 1 0 -1 10 71 4 11 68 4\n"
             "move 40 0 11 62 4\n"
             "move 45 9 11 62 4\n"
             "attack 120 9 4\n"
             "cast 160 71 0 4 11 62 4 10 60 4\n"
-            "move 190 0 21 57 4\n"
-            "move 340 0 31 52 4\n"
-            "move 530 0 42 30 5\n"
-        ),
-        "commandsNative": (
-            "reseed 1 18\n"
-            "cast 5 1 0 -1 10 71 4 11 68 4\n"
-            "move 40 0 11 62 4\n"
-            "move 45 11 11 62 4\n"
-            "attack 120 11 7\n"
-            "cast 160 71 0 7 11 62 4 10 60 4\n"
             "move 190 0 21 57 4\n"
             "move 340 0 31 52 4\n"
             "move 530 0 42 30 5\n"
@@ -2219,7 +2197,7 @@ LEVEL1_PARITY_SCENARIOS: dict[str, dict] = {
         "autoDismissDialogue": True,
         "logPrng": False,
         "timeoutS": 115,
-        "commandsWine": (
+        "commands": (
             "reseed 1 18\n"
             "move 5 0 31 52 4\n"
             "move 260 0 42 30 5\n"
@@ -2229,17 +2207,6 @@ LEVEL1_PARITY_SCENARIOS: dict[str, dict] = {
             "move 755 0 43 25 4\n"
             "cast 795 71 0 3 43 25 4 44 21 4\n"
             "cast 830 71 0 3 43 25 4 44 21 4\n"
-        ),
-        "commandsNative": (
-            "reseed 1 18\n"
-            "move 5 0 31 52 4\n"
-            "move 260 0 42 30 5\n"
-            "cast 665 71 0 1 42 30 5 43 27 5\n"
-            "cast 700 71 0 1 42 30 5 43 27 5\n"
-            "cast 735 71 0 1 42 30 5 43 27 5\n"
-            "move 755 0 43 25 4\n"
-            "cast 795 71 0 1 43 25 4 44 21 4\n"
-            "cast 830 71 0 1 43 25 4 44 21 4\n"
         ),
         "mode": "level1_parity",
         "checks": {

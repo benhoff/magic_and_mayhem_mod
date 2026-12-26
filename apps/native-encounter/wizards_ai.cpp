@@ -63,9 +63,8 @@ void WizardFrame::competeWithStrategicDefense(
     }
   }
   bool manaStarved = false;
-  if (wizard.ai.owner >= 0 &&
-      unsigned(wizard.ai.owner) < s.admission.resource.size()) {
-    const unsigned res = s.admission.resource.at(unsigned(wizard.ai.owner));
+  if (v.actor < s.admission.resource.size()) {
+    const unsigned res = s.admission.resource.at(v.actor);
     if (res == 0u) {
       manaStarved = true;
     } else if (v.spellbook.enabled) {

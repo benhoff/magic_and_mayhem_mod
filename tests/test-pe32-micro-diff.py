@@ -404,7 +404,7 @@ def test_native_ai_parity_scenarios(micro_mod):
 def test_native_celtic1_level1_unmodified_parity(micro_mod):
     """Verify unmodified CelticScript1.CFG Level 1 parity invariants (D2) and native determinism."""
     sc = micro_mod.LEVEL1_PARITY_SCENARIOS["celtic1_full_unmod_d2"]
-    n_cmds = sc["commandsNative"]
+    n_cmds = sc.get("commandsNative", sc["commands"])
     t1 = v4.run_native_micro_diff(
         realm=sc["realm"], region_id=sc["regionId"], difficulty=sc["difficulty"],
         seed=sc["seed"], ticks=sc["ticks"], command_delay_ticks=2,
