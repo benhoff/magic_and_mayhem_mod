@@ -144,9 +144,14 @@ std::optional<PureNativeCampaignState> stateFromJson(const QJsonObject &obj, QSt
 
   PureNativeCampaignState state;
   state.campaignId = obj.value(QStringLiteral("campaign_id"))
-                         .toString(QStringLiteral("pure-native-campaign"));
+                         .toString(QStringLiteral("pure-native-campaign"))
+                         .left(128);
+  if (state.campaignId.isEmpty())
+    state.campaignId = QStringLiteral("pure-native-campaign");
   state.wizardName =
-      obj.value(QStringLiteral("wizard_name")).toString(QStringLiteral("Cornelius"));
+      obj.value(QStringLiteral("wizard_name")).toString(QStringLiteral("Cornelius")).trimmed().left(128);
+  if (state.wizardName.isEmpty())
+    state.wizardName = QStringLiteral("Cornelius");
   state.activeRealm = std::clamp(obj.value(QStringLiteral("active_realm")).toInt(0), 0, 2);
   state.defaultDifficulty =
       std::clamp(obj.value(QStringLiteral("default_difficulty")).toInt(0), 0, 3);
@@ -167,8 +172,13 @@ std::optional<PureNativeCampaignState> stateFromJson(const QJsonObject &obj, QSt
 
   const auto statsArr = obj.value(QStringLiteral("stats")).toArray();
   if (statsArr.size() == 6) {
-    for (int i = 0; i < 6; ++i)
-      state.stats[std::size_t(i)] = statsArr[i].toInt(state.stats[std::size_t(i)]);
+    constexpr std::array<int, 6> kStatMin{1, 1, 1, 0, 0, 0};
+    constexpr std::array<int, 6> kStatMax{1000, 10000, 40, 21, 21, 21};
+    for (int i = 0; i < 6; ++i) {
+      const int raw = statsArr[i].toInt(state.stats[std::size_t(i)]);
+      state.stats[std::size_t(i)] =
+          std::clamp(raw, kStatMin[std::size_t(i)], kStatMax[std::size_t(i)]);
+    }
   }
 
   const auto diffsObj = obj.value(QStringLiteral("region_difficulties")).toObject();
@@ -347,7 +357,14 @@ bool savePureNativeCampaign(const std::filesystem::path &saveDir,
   mnm::game::Bytes jsonBytes(payload.size());
   if (!payload.isEmpty())
     std::memcpy(jsonBytes.data(), payload.constData(), static_cast<std::size_t>(payload.size()));
-  const auto writeRes = mnm::game::atomicWriteSaveBytes(filePath, jsonBytes, true);
+  mnm::game::CommitResult writeRes;
+  try {
+    writeRes = mnm::game::atomicWriteSaveBytes(filePath, jsonBytes, true);
+  } catch (const std::exception &e) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Failed to commit save file: %1").arg(QString::fromUtf8(e.what()));
+    return false;
+  }
   if (!writeRes.durable) {
     if (errorOut)
       *errorOut = QStringLiteral("Failed to commit save file: %1")
@@ -374,6 +391,55 @@ bool savePureNativeCampaign(const std::filesystem::path &saveDir,
   return true;
 }
 
+std::optional<PureNativeCampaignState> loadPureNativeCampaignFile(
+    const std::filesystem::path &filePath,
+    QString *errorOut) {
+  std::error_code ec;
+  const auto st = std::filesystem::symlink_status(filePath, ec);
+  if (ec || !std::filesystem::exists(st)) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Save file does not exist");
+    return std::nullopt;
+  }
+  if (std::filesystem::is_symlink(st)) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Refusing to read symlinked save file");
+    return std::nullopt;
+  }
+  if (!std::filesystem::is_regular_file(st)) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Save path is not a regular file");
+    return std::nullopt;
+  }
+  constexpr std::uintmax_t kMaxCampaignJsonBytes = 2u * 1024u * 1024u;
+  const auto sz = std::filesystem::file_size(filePath, ec);
+  if (ec || sz == 0u || sz > kMaxCampaignJsonBytes) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Save JSON file is empty or exceeds size limit");
+    return std::nullopt;
+  }
+  QFile in(QString::fromStdString(filePath.string()));
+  if (!in.open(QIODevice::ReadOnly)) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Cannot open save file: %1").arg(in.errorString());
+    return std::nullopt;
+  }
+  const QByteArray payload = in.read(static_cast<qint64>(kMaxCampaignJsonBytes) + 1);
+  if (payload.size() > static_cast<qint64>(kMaxCampaignJsonBytes)) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Save JSON file grew beyond size limit");
+    return std::nullopt;
+  }
+  QJsonParseError parseErr{};
+  const auto doc = QJsonDocument::fromJson(payload, &parseErr);
+  if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Corrupt campaign save JSON: %1").arg(parseErr.errorString());
+    return std::nullopt;
+  }
+  return stateFromJson(doc.object(), errorOut);
+}
+
 std::optional<PureNativeCampaignState> loadPureNativeCampaign(
     const std::filesystem::path &saveDir,
     const QString &saveId,
@@ -384,38 +450,27 @@ std::optional<PureNativeCampaignState> loadPureNativeCampaign(
       *errorOut = QStringLiteral("Invalid save identifier");
     return std::nullopt;
   }
-  const auto filePath = saveDir / (id.toStdString() + ".json");
-  QFile in(QString::fromStdString(filePath.string()));
-  if (!in.open(QIODevice::ReadOnly)) {
-    if (errorOut)
-      *errorOut = QStringLiteral("Cannot open save file: %1").arg(in.errorString());
-    return std::nullopt;
-  }
-  QJsonParseError parseErr{};
-  const auto doc = QJsonDocument::fromJson(in.read(2 * 1024 * 1024), &parseErr);
-  if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
-    if (errorOut)
-      *errorOut = QStringLiteral("Corrupt campaign save JSON: %1").arg(parseErr.errorString());
-    return std::nullopt;
-  }
-  return stateFromJson(doc.object(), errorOut);
+  return loadPureNativeCampaignFile(saveDir / (id.toStdString() + ".json"), errorOut);
 }
 
 std::vector<CampaignSaveEntry> listPureNativeCampaignSaves(const std::filesystem::path &saveDir) {
   std::vector<CampaignSaveEntry> entries;
   std::error_code ec;
-  if (!std::filesystem::is_directory(saveDir, ec))
+  const auto dirSt = std::filesystem::symlink_status(saveDir, ec);
+  if (ec || std::filesystem::is_symlink(dirSt) || !std::filesystem::is_directory(dirSt))
     return entries;
 
   for (const auto &item : std::filesystem::directory_iterator(saveDir, ec)) {
-    if (!item.is_regular_file())
+    std::error_code itemEc;
+    const auto st = item.symlink_status(itemEc);
+    if (itemEc || std::filesystem::is_symlink(st) || !std::filesystem::is_regular_file(st))
       continue;
-    if (item.path().extension() != ".json")
+    if (toLowerAscii(item.path().extension().string()) != ".json")
       continue;
     if (item.path().filename() == "preferences.json")
       continue;
     const QString id = QString::fromStdString(item.path().stem().string());
-    const auto loaded = loadPureNativeCampaign(saveDir, id);
+    const auto loaded = loadPureNativeCampaignFile(item.path());
     if (!loaded)
       continue;
     CampaignSaveEntry entry;
@@ -446,14 +501,24 @@ bool deletePureNativeCampaignSave(const std::filesystem::path &saveDir,
       *errorOut = QStringLiteral("Invalid save identifier");
     return false;
   }
-  const auto delRes = mnm::game::deleteSaveEntry(saveDir, id.toStdString() + ".json");
+  mnm::game::CommitResult delRes;
+  try {
+    delRes = mnm::game::deleteSaveEntry(saveDir, id.toStdString() + ".json");
+  } catch (const std::exception &e) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Failed to remove save file: %1").arg(QString::fromUtf8(e.what()));
+    return false;
+  }
   if (!delRes.durable) {
     if (errorOut)
       *errorOut = QStringLiteral("Failed to remove save file: %1")
                       .arg(QString::fromStdString(delRes.detail));
     return false;
   }
-  (void)mnm::game::deleteSaveEntry(saveDir, id.toStdString() + ".mnmc");
+  try {
+    (void)mnm::game::deleteSaveEntry(saveDir, id.toStdString() + ".mnmc");
+  } catch (const std::exception &) {
+  }
   return true;
 }
 
@@ -474,8 +539,15 @@ bool renamePureNativeCampaignSave(const std::filesystem::path &saveDir,
       *newIdOut = newId;
     return true;
   }
-  const auto renJson = mnm::game::renameSaveEntry(
-      saveDir, oldId.toStdString() + ".json", newId.toStdString() + ".json", false);
+  mnm::game::CommitResult renJson;
+  try {
+    renJson = mnm::game::renameSaveEntry(
+        saveDir, oldId.toStdString() + ".json", newId.toStdString() + ".json", false);
+  } catch (const std::exception &e) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Failed to rename save: %1").arg(QString::fromUtf8(e.what()));
+    return false;
+  }
   if (!renJson.durable) {
     if (errorOut)
       *errorOut = QStringLiteral("Failed to rename save: %1")
@@ -484,8 +556,11 @@ bool renamePureNativeCampaignSave(const std::filesystem::path &saveDir,
   }
   std::error_code ec;
   if (std::filesystem::is_regular_file(saveDir / (oldId.toStdString() + ".mnmc"), ec)) {
-    (void)mnm::game::renameSaveEntry(
-        saveDir, oldId.toStdString() + ".mnmc", newId.toStdString() + ".mnmc", true);
+    try {
+      (void)mnm::game::renameSaveEntry(
+          saveDir, oldId.toStdString() + ".mnmc", newId.toStdString() + ".mnmc", true);
+    } catch (const std::exception &) {
+    }
   }
   if (newIdOut)
     *newIdOut = newId;
@@ -509,7 +584,14 @@ bool exportPureNativeCampaignSave(const std::filesystem::path &saveDir,
   std::error_code ec;
   const std::filesystem::path sourcePath =
       (extLow == ".mnmc" && std::filesystem::is_regular_file(mnmcPath, ec)) ? mnmcPath : jsonPath;
-  const auto res = mnm::game::exportSaveEntry(sourcePath, destPath, overwrite);
+  mnm::game::CommitResult res;
+  try {
+    res = mnm::game::exportSaveEntry(sourcePath, destPath, overwrite);
+  } catch (const std::exception &e) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Failed to export save: %1").arg(QString::fromUtf8(e.what()));
+    return false;
+  }
   if (!res.durable) {
     if (errorOut)
       *errorOut = QStringLiteral("Failed to export save: %1")
@@ -538,10 +620,13 @@ bool autosavePureNativeCampaign(const std::filesystem::path &saveDir,
   for (std::size_t i = slots; i > 1u; --i) {
     const std::string srcStem = "autosave-" + std::to_string(i - 1u);
     const std::string dstStem = "autosave-" + std::to_string(i);
-    if (std::filesystem::is_regular_file(autosaveDir / (srcStem + ".json"), ec))
-      (void)mnm::game::renameSaveEntry(autosaveDir, srcStem + ".json", dstStem + ".json", true);
-    if (std::filesystem::is_regular_file(autosaveDir / (srcStem + ".mnmc"), ec))
-      (void)mnm::game::renameSaveEntry(autosaveDir, srcStem + ".mnmc", dstStem + ".mnmc", true);
+    try {
+      if (std::filesystem::is_regular_file(autosaveDir / (srcStem + ".json"), ec))
+        (void)mnm::game::renameSaveEntry(autosaveDir, srcStem + ".json", dstStem + ".json", true);
+      if (std::filesystem::is_regular_file(autosaveDir / (srcStem + ".mnmc"), ec))
+        (void)mnm::game::renameSaveEntry(autosaveDir, srcStem + ".mnmc", dstStem + ".mnmc", true);
+    } catch (const std::exception &) {
+    }
   }
   return savePureNativeCampaign(autosaveDir, QStringLiteral("autosave-1"), state, savedIdOut,
                                 errorOut);
@@ -614,7 +699,15 @@ bool savePureNativeCampaignWithMnmcamp(const std::filesystem::path &saveDir,
 
   if (!encodedMnmcamp.empty()) {
     const auto mnmcPath = saveDir / (savedId.toStdString() + ".mnmc");
-    const auto mnmcRes = mnm::game::atomicWriteSaveBytes(mnmcPath, encodedMnmcamp, true);
+    mnm::game::CommitResult mnmcRes;
+    try {
+      mnmcRes = mnm::game::atomicWriteSaveBytes(mnmcPath, encodedMnmcamp, true);
+    } catch (const std::exception &e) {
+      if (errorOut)
+        *errorOut = QStringLiteral("Failed to commit MNMCAMP v6 file: %1")
+                        .arg(QString::fromUtf8(e.what()));
+      return false;
+    }
     if (!mnmcRes.durable) {
       if (errorOut)
         *errorOut = QStringLiteral("Failed to commit MNMCAMP v6 file: %1")
@@ -632,16 +725,35 @@ std::optional<PureNativeCampaignPreferences> loadPureNativeCampaignPreferences(
     QString *errorOut) {
   const auto filePath = saveDir / "preferences.json";
   std::error_code ec;
-  if (!std::filesystem::is_regular_file(filePath, ec))
+  const auto st = std::filesystem::symlink_status(filePath, ec);
+  if (ec || !std::filesystem::exists(st))
     return std::nullopt;
+  if (std::filesystem::is_symlink(st) || !std::filesystem::is_regular_file(st)) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Refusing non-regular or symlinked preferences file");
+    return std::nullopt;
+  }
+  constexpr std::uintmax_t kMaxPrefsBytes = 256u * 1024u;
+  const auto sz = std::filesystem::file_size(filePath, ec);
+  if (ec || sz == 0u || sz > kMaxPrefsBytes) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Preferences file is empty or exceeds size limit");
+    return std::nullopt;
+  }
   QFile in(QString::fromStdString(filePath.string()));
   if (!in.open(QIODevice::ReadOnly)) {
     if (errorOut)
       *errorOut = QStringLiteral("Cannot open preferences file: %1").arg(in.errorString());
     return std::nullopt;
   }
+  const QByteArray payload = in.read(static_cast<qint64>(kMaxPrefsBytes) + 1);
+  if (payload.size() > static_cast<qint64>(kMaxPrefsBytes)) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Preferences file exceeds size limit");
+    return std::nullopt;
+  }
   QJsonParseError parseErr{};
-  const auto doc = QJsonDocument::fromJson(in.read(256 * 1024), &parseErr);
+  const auto doc = QJsonDocument::fromJson(payload, &parseErr);
   if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
     if (errorOut)
       *errorOut = QStringLiteral("Corrupt preferences JSON: %1").arg(parseErr.errorString());
@@ -681,6 +793,12 @@ bool savePureNativeCampaignPreferences(const std::filesystem::path &saveDir,
     return false;
   }
   const auto filePath = saveDir / "preferences.json";
+  const auto existingSt = std::filesystem::symlink_status(filePath, ec);
+  if (!ec && std::filesystem::is_symlink(existingSt)) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Refusing to write through symlinked preferences file");
+    return false;
+  }
   QSaveFile out(QString::fromStdString(filePath.string()));
   if (!out.open(QIODevice::WriteOnly)) {
     if (errorOut)

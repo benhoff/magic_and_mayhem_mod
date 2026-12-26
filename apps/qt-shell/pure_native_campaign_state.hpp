@@ -225,6 +225,10 @@ std::optional<PureNativeCampaignState> loadPureNativeCampaign(
     const QString &saveId,
     QString *errorOut = nullptr);
 
+std::optional<PureNativeCampaignState> loadPureNativeCampaignFile(
+    const std::filesystem::path &filePath,
+    QString *errorOut = nullptr);
+
 std::vector<CampaignSaveEntry> listPureNativeCampaignSaves(const std::filesystem::path &saveDir);
 
 struct PureNativeCampaignPreferences {

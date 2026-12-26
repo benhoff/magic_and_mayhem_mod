@@ -82,7 +82,7 @@ UnifiedSaveLibraryReport scanUnifiedSaveLibrary(const std::filesystem::path &sav
       if (extLow == ".json" && !isCheckpointDir && !isReplayDir) {
         const std::string stem = e.path.stem().string();
         QString jsonErr;
-        const auto loaded = loadPureNativeCampaign(dir, QString::fromStdString(stem), &jsonErr);
+        const auto loaded = loadPureNativeCampaignFile(e.path, &jsonErr);
         UnifiedSaveLibraryItem item;
         item.directory = dir;
         item.filename = e.filename;
@@ -239,8 +239,19 @@ OriginalSaveImportResult importOriginalCampaignSaveFile(
     bool allowStripActiveBattle) {
   OriginalSaveImportResult out;
   std::error_code ec;
-  if (!std::filesystem::is_regular_file(savPath, ec)) {
+  const auto savSt = std::filesystem::symlink_status(savPath, ec);
+  if (ec || !std::filesystem::exists(savSt)) {
     out.error = QStringLiteral("Original save file does not exist: %1")
+                    .arg(QString::fromStdString(savPath.string()));
+    return out;
+  }
+  if (std::filesystem::is_symlink(savSt)) {
+    out.error = QStringLiteral("Refusing to import symlinked original save file: %1")
+                    .arg(QString::fromStdString(savPath.string()));
+    return out;
+  }
+  if (!std::filesystem::is_regular_file(savSt)) {
+    out.error = QStringLiteral("Original save path is not a regular file: %1")
                     .arg(QString::fromStdString(savPath.string()));
     return out;
   }

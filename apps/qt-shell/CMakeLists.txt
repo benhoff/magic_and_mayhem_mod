@@ -205,6 +205,25 @@ if(BUILD_TESTING)
         add_test(NAME native-audio-asset-voicestorm-audit COMMAND native-audio-asset-voicestorm-audit-test "${CMAKE_CURRENT_SOURCE_DIR}/../../working/game-clean" --seed 20261226)
         set_tests_properties(native-audio-asset-voicestorm-audit PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;DBUS_SESSION_BUS_ADDRESS=" TIMEOUT 180)
     endif()
+    add_executable(native-save-resilience-coldstart-audit-test
+        ../../tests/native-save-resilience-coldstart-audit-test.cpp
+        gl_viewport.cpp)
+    target_include_directories(native-save-resilience-coldstart-audit-test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(native-save-resilience-coldstart-audit-test PRIVATE
+        mnm-pure-native-campaign mnm-pure-native-battle mnm-campaign mnm-save-library
+        mnm-battle-replay mnm-renderer Qt6::Widgets Qt6::OpenGLWidgets Qt6::OpenGL Qt6::Multimedia)
+    add_dependencies(native-save-resilience-coldstart-audit-test mnm-render-service mnm-native)
+    target_compile_options(native-save-resilience-coldstart-audit-test PRIVATE -Wall -Wextra -Werror -pedantic)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../working/game-clean")
+        add_test(NAME native-save-resilience-coldstart-audit COMMAND native-save-resilience-coldstart-audit-test "${CMAKE_CURRENT_SOURCE_DIR}/../../working/game-clean" --seed 20261226)
+        set_tests_properties(native-save-resilience-coldstart-audit PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;DBUS_SESSION_BUS_ADDRESS=" TIMEOUT 180)
+        find_package(Python3 QUIET COMPONENTS Interpreter)
+        if(Python3_EXECUTABLE)
+            add_test(NAME mnm-native-coldstart-signals COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/test-mnm-native-coldstart-signals.py" --binary $<TARGET_FILE:mnm-native> --assets "${CMAKE_CURRENT_SOURCE_DIR}/../../working/game-clean" --repo "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+            set_tests_properties(mnm-native-coldstart-signals PROPERTIES TIMEOUT 120)
+        endif()
+    endif()
     add_executable(native-quickbattle-replay-lockstep-fuzz-test
         ../../tests/native-quickbattle-replay-lockstep-fuzz-test.cpp
         ../../game/simulation/pe32_lockstep.cpp)

@@ -316,10 +316,23 @@ bool PureNativeCampaignWindow::loadAssets(QString *error) {
 
 void PureNativeCampaignWindow::loadSavedPreferences() {
   const auto path = options_.saveDir / "preferences.json";
+  std::error_code ec;
+  const auto st = std::filesystem::symlink_status(path, ec);
+  if (ec || !std::filesystem::exists(st) || std::filesystem::is_symlink(st) ||
+      !std::filesystem::is_regular_file(st)) {
+    return;
+  }
+  constexpr std::uintmax_t kMaxPrefsBytes = 256u * 1024u;
+  const auto sz = std::filesystem::file_size(path, ec);
+  if (ec || sz == 0u || sz > kMaxPrefsBytes)
+    return;
   QFile file(QString::fromStdString(path.string()));
   if (!file.open(QIODevice::ReadOnly))
     return;
-  const auto doc = QJsonDocument::fromJson(file.readAll());
+  const QByteArray payload = file.read(static_cast<qint64>(kMaxPrefsBytes) + 1);
+  if (payload.size() > static_cast<qint64>(kMaxPrefsBytes))
+    return;
+  const auto doc = QJsonDocument::fromJson(payload);
   if (!doc.isObject())
     return;
   const auto obj = doc.object();
@@ -411,6 +424,9 @@ void PureNativeCampaignWindow::savePreferences() const {
   obj[QStringLiteral("showPerformanceHud")] = nativeOptions_.showPerformanceHud;
   obj[QStringLiteral("sp1Balance")] = nativeOptions_.sp1Balance;
   const auto path = options_.saveDir / "preferences.json";
+  const auto existingSt = std::filesystem::symlink_status(path, ec);
+  if (!ec && std::filesystem::is_symlink(existingSt))
+    return;
   QSaveFile out(QString::fromStdString(path.string()));
   if (out.open(QIODevice::WriteOnly)) {
     out.write(QJsonDocument(obj).toJson(QJsonDocument::Indented));

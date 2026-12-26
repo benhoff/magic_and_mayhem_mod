@@ -6,12 +6,66 @@
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFile>
+#include <QSocketNotifier>
 #include <QString>
 #include <QStringList>
 #include <QSurfaceFormat>
+#include <atomic>
+#include <csignal>
 #include <cstdio>
+#include <sys/socket.h>
+#include <unistd.h>
 
 namespace {
+
+int gShutdownSignalFds[2] = {-1, -1};
+std::atomic<bool> gShutdownRequested{false};
+
+void handleShutdownSignal(int) {
+    gShutdownRequested.store(true, std::memory_order_relaxed);
+    const char byte = 1;
+    if (gShutdownSignalFds[0] >= 0) {
+        const ssize_t ignored = ::write(gShutdownSignalFds[0], &byte, 1);
+        (void)ignored;
+    }
+}
+
+void installEarlySignalHandlers() {
+    if (::socketpair(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0, gShutdownSignalFds) != 0)
+        return;
+    struct sigaction sa {};
+    sa.sa_handler = handleShutdownSignal;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = SA_RESTART;
+    ::sigaction(SIGINT, &sa, nullptr);
+    ::sigaction(SIGTERM, &sa, nullptr);
+}
+
+void attachGracefulShutdownNotifier(QCoreApplication &app) {
+    if (gShutdownSignalFds[1] < 0)
+        return;
+    auto *notifier = new QSocketNotifier(gShutdownSignalFds[1], QSocketNotifier::Read, &app);
+    QObject::connect(notifier, &QSocketNotifier::activated, &app, [notifier, &app] {
+        notifier->setEnabled(false);
+        char buf[16];
+        while (::read(gShutdownSignalFds[1], buf, sizeof(buf)) > 0) {
+        }
+        app.quit();
+    });
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [notifier] {
+        notifier->setEnabled(false);
+        std::signal(SIGINT, SIG_DFL);
+        std::signal(SIGTERM, SIG_DFL);
+        if (gShutdownSignalFds[0] >= 0) {
+            ::close(gShutdownSignalFds[0]);
+            gShutdownSignalFds[0] = -1;
+        }
+        if (gShutdownSignalFds[1] >= 0) {
+            ::close(gShutdownSignalFds[1]);
+            gShutdownSignalFds[1] = -1;
+        }
+    });
+}
 
 void printUsage() {
     std::fputs(
@@ -96,6 +150,8 @@ int main(int argc, char **argv) {
         }
     }
 
+    installEarlySignalHandlers();
+
     QSurfaceFormat format;
     format.setVersion(3, 3);
     format.setProfile(QSurfaceFormat::CoreProfile);
@@ -103,6 +159,9 @@ int main(int argc, char **argv) {
 
     QApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("mnm-native"));
+    attachGracefulShutdownNotifier(app);
+    if (gShutdownRequested.load(std::memory_order_relaxed))
+        return 0;
 
     QCommandLineParser parser;
     parser.setApplicationDescription(

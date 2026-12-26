@@ -3,6 +3,7 @@
 #include "../native-encounter/campaign_mission.hpp"
 #pragma pop_macro("slots")
 #include "pure_native_campaign.hpp"
+#include "pure_native_campaign_state_internal.hpp"
 #include <QComboBox>
 #include <QFileDialog>
 #include <QHBoxLayout>
@@ -158,8 +159,14 @@ bool PureNativeCampaignWindow::openReplayBrowser(QString *error) {
       const QString fname = QString::fromStdString(path.filename().string());
       requestConfirm(QStringLiteral("Delete replay '%1'?").arg(fname),
                      QStringLiteral("Yes"), QStringLiteral("No"), [this, path, fname] {
-                       const auto res = mnm::game::deleteSaveEntry(path.parent_path(),
-                                                                   path.filename().string());
+                       mnm::game::CommitResult res;
+                       try {
+                         res = mnm::game::deleteSaveEntry(path.parent_path(),
+                                                          path.filename().string());
+                       } catch (const std::exception &e) {
+                         res.durable = false;
+                         res.detail = e.what();
+                       }
                        refreshReplayBrowserList();
                        statusBar()->showMessage(
                            res.durable ? QStringLiteral("Deleted replay '%1'.").arg(fname)
@@ -204,6 +211,18 @@ bool PureNativeCampaignWindow::openReplayBrowser(QString *error) {
 }
 
 bool PureNativeCampaignWindow::watchReplay(const std::filesystem::path &path, QString *error) {
+  if (error)
+    error->clear();
+  const auto meta = mnm::game::inspectSaveFile(path);
+  if (!meta.valid || meta.format != mnm::game::SaveFormatKind::battleReplay) {
+    if (error) {
+      *error = QStringLiteral("Invalid replay file: %1")
+                   .arg(QString::fromStdString(
+                       meta.errorDetail.empty() ? std::string("unsupported replay format")
+                                                : meta.errorDetail));
+    }
+    return false;
+  }
   teardownActiveBattle();
   replayViewerActive_ = true;
 
@@ -502,7 +521,7 @@ void PureNativeCampaignWindow::openSelectedSaveLibraryItem() {
       item.category == mnm::shell::SaveLibraryCategory::Autosaves) {
     std::optional<mnm::shell::PureNativeCampaignState> loaded;
     if (item.isJsonCampaign)
-      loaded = mnm::shell::loadPureNativeCampaign(item.directory, item.campaignSaveId, &err);
+      loaded = mnm::shell::loadPureNativeCampaignFile(item.path, &err);
     else
       loaded = mnm::shell::loadPureNativeCampaignFromMnmc(item.path, regions_, &err);
     if (!loaded) {
@@ -549,7 +568,12 @@ bool PureNativeCampaignWindow::renameSaveLibraryItem(std::size_t itemIndex,
     return false;
   }
   const auto item = saveLibraryReport_.items[itemIndex];
-  if (item.isJsonCampaign) {
+  const bool exactSanitizedJson =
+      item.isJsonCampaign &&
+      !item.campaignSaveId.isEmpty() &&
+      mnm::shell::campaign_detail::sanitizeSaveId(item.campaignSaveId) == item.campaignSaveId &&
+      item.filename == (item.campaignSaveId.toStdString() + ".json");
+  if (exactSanitizedJson) {
     QString newId;
     if (!mnm::shell::renamePureNativeCampaignSave(item.directory, item.campaignSaveId, newName,
                                                   &newId, error)) {
@@ -564,7 +588,14 @@ bool PureNativeCampaignWindow::renameSaveLibraryItem(std::size_t itemIndex,
       *error = QStringLiteral("Invalid target filename");
     return false;
   }
-  const auto res = mnm::game::renameSaveEntry(item.directory, item.filename, target, false);
+  mnm::game::CommitResult res;
+  try {
+    res = mnm::game::renameSaveEntry(item.directory, item.filename, target, false);
+  } catch (const std::exception &e) {
+    if (error)
+      *error = QString::fromUtf8(e.what());
+    return false;
+  }
   if (!res.durable) {
     if (error)
       *error = QString::fromStdString(res.detail);
@@ -586,11 +617,23 @@ bool PureNativeCampaignWindow::exportSaveLibraryItem(std::size_t itemIndex,
     return false;
   }
   const auto &item = saveLibraryReport_.items[itemIndex];
-  if (item.isJsonCampaign) {
+  const bool exactSanitizedJson =
+      item.isJsonCampaign &&
+      !item.campaignSaveId.isEmpty() &&
+      mnm::shell::campaign_detail::sanitizeSaveId(item.campaignSaveId) == item.campaignSaveId &&
+      item.filename == (item.campaignSaveId.toStdString() + ".json");
+  if (exactSanitizedJson) {
     return mnm::shell::exportPureNativeCampaignSave(item.directory, item.campaignSaveId, destPath,
                                                     overwrite, error);
   }
-  const auto res = mnm::game::exportSaveEntry(item.path, destPath, overwrite);
+  mnm::game::CommitResult res;
+  try {
+    res = mnm::game::exportSaveEntry(item.path, destPath, overwrite);
+  } catch (const std::exception &e) {
+    if (error)
+      *error = QString::fromUtf8(e.what());
+    return false;
+  }
   if (!res.durable) {
     if (error)
       *error = QString::fromStdString(res.detail);
@@ -608,13 +651,25 @@ bool PureNativeCampaignWindow::deleteSaveLibraryItem(std::size_t itemIndex, QStr
     return false;
   }
   const auto item = saveLibraryReport_.items[itemIndex];
-  if (item.isJsonCampaign) {
+  const bool exactSanitizedJson =
+      item.isJsonCampaign &&
+      !item.campaignSaveId.isEmpty() &&
+      mnm::shell::campaign_detail::sanitizeSaveId(item.campaignSaveId) == item.campaignSaveId &&
+      item.filename == (item.campaignSaveId.toStdString() + ".json");
+  if (exactSanitizedJson) {
     if (!mnm::shell::deletePureNativeCampaignSave(item.directory, item.campaignSaveId, error))
       return false;
     refreshSaveLibraryList();
     return true;
   }
-  const auto res = mnm::game::deleteSaveEntry(item.directory, item.filename);
+  mnm::game::CommitResult res;
+  try {
+    res = mnm::game::deleteSaveEntry(item.directory, item.filename);
+  } catch (const std::exception &e) {
+    if (error)
+      *error = QString::fromUtf8(e.what());
+    return false;
+  }
   if (!res.durable) {
     if (error)
       *error = QString::fromStdString(res.detail);
