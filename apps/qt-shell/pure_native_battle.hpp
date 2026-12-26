@@ -425,11 +425,6 @@ private:
   std::optional<std::filesystem::path> lastAutoSavedReplayPath_;
   std::optional<std::filesystem::path> lastQuickSavePath_;
   QShortcut *fullscreenShortcut_ = nullptr;
-  QShortcut *quickSaveShortcut_ = nullptr;
-  QShortcut *quickLoadShortcut_ = nullptr;
-  QShortcut *performanceHudShortcut_ = nullptr;
-  QShortcut *centerWizardShortcut_ = nullptr;
-  QShortcut *roofRemovalShortcut_ = nullptr;
   bool roofRemovalActive_ = false;
   QLabel *perfOverlay_ = nullptr;
   mnm::game::Pe32BattleTimeLimitState battleTimeLimit_{};

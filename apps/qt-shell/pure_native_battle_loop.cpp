@@ -597,6 +597,7 @@ bool PureNativeBattleWindow::quickSaveCheckpoint(QString *error) {
   if (!res.durable) {
     const QString msg = QStringLiteral("Quick-save failed: %1")
                             .arg(QString::fromStdString(res.detail));
+    std::fprintf(stderr, "Pure-native quick-save failed: %s\n", res.detail.c_str());
     feedback_ = msg;
     if (error)
       *error = msg;
@@ -607,6 +608,8 @@ bool PureNativeBattleWindow::quickSaveCheckpoint(QString *error) {
   if (!verified.valid) {
     const QString msg = QStringLiteral("Quick-save verification failed: %1")
                             .arg(QString::fromStdString(verified.errorDetail));
+    std::fprintf(stderr, "Pure-native quick-save verification failed: %s\n",
+                 verified.errorDetail.c_str());
     feedback_ = msg;
     if (error)
       *error = msg;
@@ -674,6 +677,7 @@ bool PureNativeBattleWindow::quickLoadCheckpoint(QString *error) {
     return true;
   } catch (const std::exception &e) {
     const QString msg = QStringLiteral("Quick-load failed: %1").arg(QString::fromUtf8(e.what()));
+    std::fprintf(stderr, "Pure-native quick-load failed: %s\n", e.what());
     feedback_ = msg;
     if (error)
       *error = msg;
@@ -1150,12 +1154,14 @@ void PureNativeBattleWindow::bindAudioAndResetSessionUi(
   }
   syncDialogueMusicDucking();
   if (missionInfo) {
+    QString cleanRegion = QString::fromStdString(missionInfo->regionName).trimmed();
+    while (cleanRegion.endsWith(QLatin1Char('.')))
+      cleanRegion.chop(1);
     feedback_ = checkpoint
                     ? QStringLiteral("Mission checkpoint resumed (%1, tick %2)")
-                          .arg(QString::fromStdString(missionInfo->regionName))
+                          .arg(cleanRegion)
                           .arg(session_->tick())
-                    : QStringLiteral("%1 • Scripted campaign mission active")
-                          .arg(QString::fromStdString(missionInfo->regionName));
+                    : QStringLiteral("%1 • Scripted campaign mission active").arg(cleanRegion);
   } else if (!missionFallbackNote.isEmpty()) {
     feedback_ = missionFallbackNote;
   } else if (checkpoint) {
@@ -1586,8 +1592,10 @@ void PureNativeBattleWindow::display(bool refreshAudio) {
       feedback_ = QStringLiteral("Mission Complete • Exited through the portal");
     } else if (const auto m = session_->missionStatus();
                m && status.result == BattleResult::victory) {
-      feedback_ =
-          QStringLiteral("Mission Complete • %1").arg(QString::fromStdString(m->regionName));
+      QString cleanRegion = QString::fromStdString(m->regionName).trimmed();
+      while (cleanRegion.endsWith(QLatin1Char('.')))
+        cleanRegion.chop(1);
+      feedback_ = QStringLiteral("Mission Complete • %1").arg(cleanRegion);
     } else if (status.result == BattleResult::victory) {
       feedback_ = QStringLiteral("Victory • The enemy wizard has fallen");
     } else {

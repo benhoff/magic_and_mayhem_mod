@@ -1,7 +1,9 @@
 #include "pure_native_battle.hpp"
 #include <QApplication>
+#include <QComboBox>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QShowEvent>
 #include <QTimer>
@@ -57,6 +59,48 @@ void PureNativeBattleWindow::keyPressEvent(QKeyEvent *event) {
       event->accept();
       (void)acknowledgeActiveMissionDialogue(false);
       return;
+    }
+  }
+  const bool modalBlocking =
+      (confirmModal_ && confirmModal_->modalActive()) ||
+      (scrollViewer_ && scrollViewer_->modalActive()) ||
+      (miniMenu_ && !miniMenu_->isHidden()) ||
+      (preferencesOverlay_ && !preferencesOverlay_->isHidden());
+  if (!event->isAutoRepeat() && event->modifiers() == Qt::NoModifier && !modalBlocking &&
+      isVisible()) {
+    QWidget *fw = QApplication::focusWidget();
+    const bool textInputFocused =
+        fw != nullptr && (qobject_cast<QLineEdit *>(fw) != nullptr ||
+                          qobject_cast<QComboBox *>(fw) != nullptr);
+    switch (event->key()) {
+    case Qt::Key_F3:
+      event->accept();
+      setPerformanceHudVisible(!performanceHudVisible_);
+      return;
+    case Qt::Key_Home:
+      if (!textInputFocused) {
+        event->accept();
+        focusPlayerWizard();
+        return;
+      }
+      break;
+    case Qt::Key_F5:
+      event->accept();
+      (void)quickSaveCheckpoint();
+      return;
+    case Qt::Key_F8:
+      event->accept();
+      (void)quickLoadCheckpoint();
+      return;
+    case Qt::Key_R:
+      if (!textInputFocused) {
+        event->accept();
+        toggleRoofRemoval();
+        return;
+      }
+      break;
+    default:
+      break;
     }
   }
   QWidget::keyPressEvent(event);

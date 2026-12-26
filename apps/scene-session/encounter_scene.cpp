@@ -345,6 +345,7 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
       loadedMission_->realm, loadedMission_->regionId);
   loadVisualFxCatalogs(install);
   seedPrintFxTracker(c);
+  populateTransientEffectBindings(bindings_, c);
   auto source = nativeSceneSnapshot(c, bindings_, epoch_, ++revision_);
   const auto &d = source.dimensions;
   reconstruction::bindTerrainCamera(manifest.camera, d.x, d.y, d.z);
@@ -468,6 +469,7 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
   }
   loadVisualFxCatalogs(install);
   seedPrintFxTracker(c);
+  populateTransientEffectBindings(bindings_, c);
   auto source = nativeSceneSnapshot(c, bindings_, epoch_, ++revision_);
   const auto &d = source.dimensions;
   reconstruction::bindTerrainCamera(manifest.camera, d.x, d.y, d.z);

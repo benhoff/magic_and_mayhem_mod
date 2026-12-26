@@ -562,30 +562,9 @@ void PureNativeBattleWindow::setupShortcuts() {
       setFullscreen(!isFullscreenActive());
     });
   }
-
-  performanceHudShortcut_ = new QShortcut(QKeySequence(Qt::Key_F3), this);
-  performanceHudShortcut_->setContext(Qt::WidgetWithChildrenShortcut);
-  connect(performanceHudShortcut_, &QShortcut::activated, this, [this] {
-    setPerformanceHudVisible(!performanceHudVisible_);
-  });
-
-  centerWizardShortcut_ = new QShortcut(QKeySequence(Qt::Key_Home), this);
-  centerWizardShortcut_->setContext(Qt::WidgetWithChildrenShortcut);
-  connect(centerWizardShortcut_, &QShortcut::activated, this, [this] {
-    focusPlayerWizard();
-  });
-
-  quickSaveShortcut_ = new QShortcut(QKeySequence(Qt::Key_F5), this);
-  quickSaveShortcut_->setContext(Qt::WidgetWithChildrenShortcut);
-  connect(quickSaveShortcut_, &QShortcut::activated, this, [this] { (void)quickSaveCheckpoint(); });
-
-  quickLoadShortcut_ = new QShortcut(QKeySequence(Qt::Key_F8), this);
-  quickLoadShortcut_->setContext(Qt::WidgetWithChildrenShortcut);
-  connect(quickLoadShortcut_, &QShortcut::activated, this, [this] { (void)quickLoadCheckpoint(); });
-
-  roofRemovalShortcut_ = new QShortcut(QKeySequence(Qt::Key_R), this);
-  roofRemovalShortcut_->setContext(Qt::WidgetWithChildrenShortcut);
-  connect(roofRemovalShortcut_, &QShortcut::activated, this, [this] { toggleRoofRemoval(); });
+  // F3, Home, F5, F8, and R are handled via keyPressEvent() rather than QShortcut so they
+  // still work reliably on Wayland/Xwayland right after screen transitions or dialogue
+  // dismissal even before the viewport has been explicitly clicked.
 }
 
 void PureNativeBattleWindow::setupFrameTimers() {

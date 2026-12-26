@@ -114,6 +114,29 @@ class X11Controller:
         self.xtst.XTestFakeButtonEvent(self.dpy, button, 0, 0)
         self.x11.XSync(self.dpy, 0)
 
+    def click_with_mod(
+        self, mod_keysym: str, x: int, y: int, button: int = 1, hold_s: float = 0.05
+    ) -> None:
+        mks = self.x11.XStringToKeysym(mod_keysym.encode("ascii"))
+        if not mks:
+            raise RuntimeError(f"Unknown X11 modifier keysym: {mod_keysym!r}")
+        mkc = self.x11.XKeysymToKeycode(self.dpy, mks)
+        if not mkc:
+            raise RuntimeError(f"No keycode for modifier keysym: {mod_keysym!r}")
+        self.move(x, y)
+        time.sleep(0.04)
+        self.xtst.XTestFakeKeyEvent(self.dpy, mkc, 1, 0)
+        self.x11.XSync(self.dpy, 0)
+        time.sleep(0.03)
+        self.xtst.XTestFakeButtonEvent(self.dpy, button, 1, 0)
+        self.x11.XSync(self.dpy, 0)
+        time.sleep(hold_s)
+        self.xtst.XTestFakeButtonEvent(self.dpy, button, 0, 0)
+        self.x11.XSync(self.dpy, 0)
+        time.sleep(0.03)
+        self.xtst.XTestFakeKeyEvent(self.dpy, mkc, 0, 0)
+        self.x11.XSync(self.dpy, 0)
+
     def drag(self, x0: int, y0: int, x1: int, y1: int, button: int = 1, steps: int = 12) -> None:
         self.move(x0, y0)
         time.sleep(0.04)
@@ -228,6 +251,24 @@ def image_mae(a_path: Path, b_path: Path) -> float:
         if ra.size != rb.size:
             rb = rb.resize(ra.size, Image.Resampling.NEAREST)
         diff = ImageChops.difference(ra, rb)
+        return round(sum(ImageStat.Stat(diff).mean) / 3.0, 3)
+
+
+def region_mae(a_path: Path, b_path: Path, rel_box: tuple[float, float, float, float]) -> float:
+    """Compute RGB MAE inside a normalized (rx0, ry0, rx1, ry1) sub-rectangle."""
+    with Image.open(a_path) as ia, Image.open(b_path) as ib:
+        ra = ia.convert("RGB")
+        rb = ib.convert("RGB")
+        if ra.size != rb.size:
+            rb = rb.resize(ra.size, Image.Resampling.NEAREST)
+        w, h = ra.size
+        box = (
+            max(0, min(w - 1, int(round(w * rel_box[0])))),
+            max(0, min(h - 1, int(round(h * rel_box[1])))),
+            max(1, min(w, int(round(w * rel_box[2])))),
+            max(1, min(h, int(round(h * rel_box[3])))),
+        )
+        diff = ImageChops.difference(ra.crop(box), rb.crop(box))
         return round(sum(ImageStat.Stat(diff).mean) / 3.0, 3)
 
 
@@ -636,6 +677,7 @@ def run_live_walkthrough_mode(
     run_part1 = args.part in ("all", "1")
     run_part2 = args.part in ("all", "2")
     run_part3 = args.part in ("all", "3")
+    run_part4 = args.part in ("all", "4")
 
     # ==================================================================
     # PART 1: Campaign UI, Live Battle Controls & Tutorial Island
@@ -1775,6 +1817,399 @@ def run_live_walkthrough_mode(
             report["p3ProgressionExit"] = stop_proc(p3_proc3, "mnm-native-p3-progression")
             p3_lf3.close()
 
+    # ==================================================================
+    # PART 4: Real In-Battle Combat, Spell Casting, Commander Controls,
+    # Control Groups, Idle Cycling, Camera/Roof & F5/F8 Quick-Save Loop
+    # ==================================================================
+    if run_part4:
+        import struct
+
+        p4_save_dir = out_dir / "part4_battle_saves"
+        if p4_save_dir.exists():
+            shutil.rmtree(p4_save_dir)
+        p4_save_dir.mkdir(parents=True, exist_ok=True)
+
+        # Normalized HUD regions inside the 1024x740 battle window:
+        MANA_ORB_BOX = (0.89, 0.78, 0.995, 0.96)
+        FEEDBACK_BOX = (0.01, 0.06, 0.99, 0.10)
+        COMMANDER_BOX = (0.16, 0.72, 0.88, 0.77)
+        SELECTION_BOX = (0.16, 0.76, 0.88, 0.85)
+        VITALS_BOX = (0.16, 0.84, 0.88, 0.97)
+        VIEWPORT_BOX = (0.02, 0.11, 0.98, 0.71)
+
+        # --------------------------------------------------------------
+        # PART 4A: Uninterrupted Live Quick Battle on Celtic Forest
+        # (Armed spell mana-orb preview, Escape cancel, Summoning,
+        # Hover tooltip, Box-drag multi-selection, Shift+Right-Click
+        # queued order lines, Commander Wedge/Defensive/Stop, Ctrl+1 /
+        # Alt+1 control groups, Tab/F2 idle cycling, WASD/Q/E/Minimap/
+        # Home/R roof removal, and F5/F8 .mnw quick-save round-trip)
+        # --------------------------------------------------------------
+        p4_qb_log = out_dir / "mnm_native_p4_combat.log"
+        audited_logs.append(p4_qb_log)
+        p4_proc, p4_lf = launch_mnm(["--native-campaign"], p4_qb_log, p4_save_dir)
+        try:
+            wid, rect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=25.0)
+            skip_intro_fmvs(rect)
+            wait_for_title(display, wid, "Pure Native Campaign", timeout_s=10.0)
+
+            # Main Menu -> Quick Battle Setup -> Start (opens Portmanteau on Celtic Forest)
+            x11.click(*menu_pt(rect, 400, 430))
+            wait_for_title(display, wid, "Quick Battle Setup", timeout_s=10.0)
+            time.sleep(0.5)
+            # Open Map Selection -> Filter Celtic -> pick row 0 (Celtic Forest — Corned Woods) -> OK
+            x11.click(*sb_menu_pt(rect, 430, 117, top_bar_h=102))
+            wait_for_title(display, wid, "Map Selection", timeout_s=8.0)
+            time.sleep(0.4)
+            qx0, qy0, qx1, qy1 = rect
+            x11.click(qx0 + 160, qy0 + 18)
+            time.sleep(0.2)
+            x11.key("Down")
+            time.sleep(0.1)
+            x11.key("Return")
+            time.sleep(0.3)
+            x11.click(*sb_menu_pt(rect, 145, 555, top_bar_h=34))
+            wait_for_title(display, wid, "Quick Battle Setup", timeout_s=8.0)
+            time.sleep(0.35)
+            # Click Start -> Portmanteau -> Start battle immediately (default full spellbook!)
+            x11.click(*sb_menu_pt(rect, 687, 507, top_bar_h=102))
+            wait_for_title(display, wid, "Quick Battle Spell Box", timeout_s=10.0)
+            time.sleep(0.4)
+            x11.click(*menu_pt(rect, 636, 76))
+            wait_for_title(display, wid, "Quick Battle —", timeout_s=15.0)
+            _, rect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=10.0)
+            wait_for_battle_loaded(rect, "p4_qb_forest", timeout_s=15.0)
+            time.sleep(0.6)
+
+            p4_start = record("p4_01_battle_start", "p4_01_battle_start", rect)
+
+            # 4.1 Armed spell 3-zone Mana Orb preview ([1] Summon Brownie · 7) + Escape cancel!
+            x11.key("1")
+            time.sleep(0.35)
+            p4_armed = record("p4_02_spell_armed_preview", "p4_02_spell_armed_preview", rect)
+            orb_arm_mae = region_mae(p4_start, p4_armed, MANA_ORB_BOX)
+            vitals_arm_mae = region_mae(p4_start, p4_armed, VITALS_BOX)
+            check(
+                "p4_armed_spell_mana_orb_preview",
+                orb_arm_mae > 1.2 and vitals_arm_mae > 0.3,
+                f"orbMAE={orb_arm_mae} vitalsMAE={vitals_arm_mae}",
+            )
+
+            # Pressing Escape while a spell is armed must cancel aiming without opening MiniMenu
+            x11.key("Escape")
+            time.sleep(0.35)
+            p4_canceled = record("p4_03_spell_canceled", "p4_03_spell_canceled", rect)
+            orb_cancel_mae = region_mae(p4_armed, p4_canceled, MANA_ORB_BOX)
+            vp_cancel_mae = region_mae(p4_start, p4_canceled, VIEWPORT_BOX)
+            check(
+                "p4_escape_cancels_armed_spell_cleanly",
+                orb_cancel_mae > 1.2 and vp_cancel_mae < 25.0,
+                f"orbCancelMAE={orb_cancel_mae} vpMAE={vp_cancel_mae}",
+            )
+
+            # 4.2 Summon 3 allied creatures along the open dirt path beside wizard
+            # (hotkey + right-click ground). Capture channeling windup on cast 1!
+            x11.key("1")
+            time.sleep(0.2)
+            x11.click(*win_pt(rect, 0.45, 0.47), button=3)
+            time.sleep(0.12)
+            record("p4_04_summon_cast_windup", "p4_04_summon_cast_windup", rect)
+            time.sleep(1.1)
+
+            x11.key("3")
+            time.sleep(0.2)
+            x11.click(*win_pt(rect, 0.48, 0.52), button=3)
+            time.sleep(1.3)
+
+            x11.key("1")
+            time.sleep(0.2)
+            x11.click(*win_pt(rect, 0.43, 0.49), button=3)
+            time.sleep(1.3)
+
+            # Left-click empty corner to disarm any sticky armed spell before box-dragging
+            x11.click(*win_pt(rect, 0.16, 0.22), button=1)
+            time.sleep(0.25)
+            p4_summoned = record("p4_05_creatures_summoned", "p4_05_creatures_summoned", rect)
+            summon_orb_mae = region_mae(p4_canceled, p4_summoned, MANA_ORB_BOX)
+            summon_vp_mae = region_mae(p4_canceled, p4_summoned, VIEWPORT_BOX)
+            check(
+                "p4_summon_creatures_spent_mana_and_spawned",
+                summon_orb_mae > 1.0 and summon_vp_mae > 1.0,
+                f"orbMAE={summon_orb_mae} vpMAE={summon_vp_mae}",
+            )
+
+            # 4.3 Hover tooltip over summoned allies / wizard
+            x11.move(*win_pt(rect, 0.46, 0.47))
+            time.sleep(0.4)
+            record("p4_06_hover_tooltip", "p4_06_hover_tooltip", rect)
+
+            # 4.4 Box-drag multi-selection across wizard + summoned creatures
+            dx0, dy0 = win_pt(rect, 0.28, 0.22)
+            dx1, dy1 = win_pt(rect, 0.70, 0.65)
+            x11.drag(dx0, dy0, dx1, dy1, button=1, steps=12)
+            time.sleep(0.35)
+            p4_boxsel = record("p4_07_box_drag_multi_select", "p4_07_box_drag_multi_select", rect)
+            boxsel_mae = region_mae(p4_summoned, p4_boxsel, SELECTION_BOX)
+            check(
+                "p4_box_drag_multi_selection",
+                boxsel_mae > 0.8,
+                f"selectionPanelMAE={boxsel_mae}",
+            )
+
+            # 4.5 Right-click move order + Shift+Right-click queued waypoint along open dirt clearing!
+            x11.click(*win_pt(rect, 0.46, 0.40), button=3)
+            time.sleep(0.10)
+            x11.click_with_mod("Shift_L", *win_pt(rect, 0.39, 0.45), button=3)
+            time.sleep(0.12)
+            p4_orders = record("p4_08_shift_queued_order_lines", "p4_08_shift_queued_order_lines", rect)
+            orders_vp_mae = region_mae(p4_boxsel, p4_orders, VIEWPORT_BOX)
+            orders_fb_mae = region_mae(p4_boxsel, p4_orders, FEEDBACK_BOX)
+            check(
+                "p4_shift_queued_move_order_lines",
+                orders_vp_mae > 0.35 and orders_fb_mae > 0.2,
+                f"vpMAE={orders_vp_mae} fbMAE={orders_fb_mae}",
+            )
+
+            # 4.6 Commander controls: click Wedge formation + Defensive stance + H (Stop directive)
+            x0, y0, x1, y1 = rect
+            cmd_y = y0 + 551
+            x11.click(x0 + 352, cmd_y)  # Wedge
+            time.sleep(0.25)
+            x11.click(x0 + 525, cmd_y)  # Defensive
+            time.sleep(0.25)
+            p4_cmd = record("p4_09_commander_wedge_defensive", "p4_09_commander_wedge_defensive", rect)
+            cmd_mae = region_mae(p4_boxsel, p4_cmd, COMMANDER_BOX)
+            check(
+                "p4_commander_formation_and_stance",
+                cmd_mae > 0.4,
+                f"commanderBarMAE={cmd_mae}",
+            )
+            x11.key("h")  # Stop directive -> makes all summoned creatures idle for Tab/F2 cycling!
+            time.sleep(0.35)
+            p4_stop = record("p4_10_commander_stop", "p4_10_commander_stop", rect)
+
+            # 4.7 Control Group assign (Ctrl+1) -> clear selection -> recall (Alt+1) + Idle cycling (Tab / F2)
+            x11.key_combo("Control_L", "1")
+            time.sleep(0.35)
+            p4_grp_set = record("p4_11_ctrl1_group_assigned", "p4_11_ctrl1_group_assigned", rect)
+            grp_set_mae = region_mae(p4_stop, p4_grp_set, SELECTION_BOX)
+            grp_fb_mae = region_mae(p4_stop, p4_grp_set, FEEDBACK_BOX)
+            check(
+                "p4_control_group_ctrl1_assigned",
+                grp_set_mae > 0.2 or grp_fb_mae > 0.2,
+                f"selMAE={grp_set_mae} fbMAE={grp_fb_mae}",
+            )
+
+            # Click empty map area to clear selection, then recall group 1 via Alt+1
+            x11.click(*win_pt(rect, 0.14, 0.22), button=1)
+            time.sleep(0.25)
+            p4_cleared = record("p4_12_selection_cleared", "p4_12_selection_cleared", rect)
+            x11.key_combo("Alt_L", "1")
+            time.sleep(0.35)
+            p4_grp_rec = record("p4_13_alt1_group_recalled", "p4_13_alt1_group_recalled", rect)
+            grp_rec_mae = region_mae(p4_cleared, p4_grp_rec, SELECTION_BOX)
+            check(
+                "p4_control_group_alt1_recalled",
+                grp_rec_mae > 0.5,
+                f"selRecallMAE={grp_rec_mae}",
+            )
+
+            # Cycle idle friendly creatures with Tab and F2
+            x11.key("Tab")
+            time.sleep(0.35)
+            p4_tab = record("p4_14_idle_cycle_tab", "p4_14_idle_cycle_tab", rect)
+            x11.key("F2")
+            time.sleep(0.35)
+            p4_f2 = record("p4_15_idle_cycle_f2", "p4_15_idle_cycle_f2", rect)
+            idle_mae = max(
+                region_mae(p4_grp_rec, p4_tab, SELECTION_BOX),
+                region_mae(p4_tab, p4_f2, SELECTION_BOX),
+                region_mae(p4_grp_rec, p4_f2, VIEWPORT_BOX),
+            )
+            check(
+                "p4_idle_creature_cycling_tab_f2",
+                idle_mae > 0.4,
+                f"maxIdleMAE={idle_mae}",
+            )
+
+            # 4.8 Camera controls: WASD pan, Q/E rotate, Minimap click-drag pan, Home recenter, R roof removal
+            for _ in range(3):
+                x11.key("d")
+                time.sleep(0.1)
+            for _ in range(2):
+                x11.key("s")
+                time.sleep(0.1)
+            time.sleep(0.3)
+            p4_wasd = record("p4_16_camera_wasd_pan", "p4_16_camera_wasd_pan", rect)
+            wasd_mae = region_mae(p4_f2, p4_wasd, VIEWPORT_BOX)
+            check("p4_camera_wasd_pan", wasd_mae > 1.5, f"vpMAE={wasd_mae}")
+
+            x11.key("q")
+            time.sleep(0.45)
+            p4_rot = record("p4_17_camera_rotate_q", "p4_17_camera_rotate_q", rect)
+            rot_mae = region_mae(p4_wasd, p4_rot, VIEWPORT_BOX)
+            check("p4_camera_rotate_q", rot_mae > 1.5, f"vpMAE={rot_mae}")
+            x11.key("e")
+            time.sleep(0.35)
+
+            # Minimap click-drag pan inside bottom-left minimap box
+            x11.drag(x0 + 50, y0 + 610, x0 + 115, y0 + 590, button=1, steps=8)
+            time.sleep(0.4)
+            p4_mmpan = record("p4_18_minimap_drag_pan", "p4_18_minimap_drag_pan", rect)
+            mm_mae = region_mae(p4_rot, p4_mmpan, VIEWPORT_BOX)
+            check("p4_minimap_drag_pan", mm_mae > 1.5, f"vpMAE={mm_mae}")
+
+            x11.key("Home")
+            time.sleep(0.4)
+            p4_home = record("p4_19_camera_home_recenter", "p4_19_camera_home_recenter", rect)
+
+            # Toggle roof/canopy removal (R) and verify both viewport & feedback strip update, then restore
+            x11.key("r")
+            time.sleep(0.35)
+            p4_roof = record("p4_20_roof_removal_on", "p4_20_roof_removal_on", rect)
+            roof_fb_mae = region_mae(p4_home, p4_roof, FEEDBACK_BOX)
+            roof_vp_mae = region_mae(p4_home, p4_roof, VIEWPORT_BOX)
+            check(
+                "p4_roof_removal_toggle",
+                roof_fb_mae > 0.2 and roof_vp_mae > 0.3,
+                f"fbMAE={roof_fb_mae} vpMAE={roof_vp_mae}",
+            )
+            x11.key("r")
+            time.sleep(0.3)
+
+            # 4.9 Mid-battle F5 Quick Save (.mnw) -> diverge -> F8 Quick Load round-trip!
+            x11.key("F5")
+            time.sleep(0.75)
+            p4_f5 = record("p4_21_after_f5_quicksave", "p4_21_after_f5_quicksave", rect)
+            qs_mnw = p4_save_dir / "checkpoints" / "quicksave.mnw"
+            qs_mnw_ok = qs_mnw.is_file() and qs_mnw.stat().st_size > 1024
+            check(
+                "p4_f5_quicksave_persisted_mnw",
+                qs_mnw_ok,
+                f"exists={qs_mnw.is_file()} bytes={qs_mnw.stat().st_size if qs_mnw.is_file() else 0}",
+            )
+
+            # Diverge camera & state before F8 reload
+            x11.key("q")
+            time.sleep(0.3)
+            x11.click(*win_pt(rect, 0.35, 0.42), button=3)
+            time.sleep(0.8)
+            p4_div = record("p4_22_diverged_before_f8", "p4_22_diverged_before_f8", rect)
+
+            x11.key("F8")
+            time.sleep(0.8)
+            wait_for_battle_loaded(rect, "p4_f8_reload", timeout_s=12.0)
+            wait_until_screen_changes(rect, p4_div, "p4_f8_done", min_mae=1.0, timeout_s=8.0)
+            time.sleep(0.5)
+            p4_f8 = record("p4_23_after_f8_quickload", "p4_23_after_f8_quickload", rect)
+            f8_mae = region_mae(p4_div, p4_f8, VIEWPORT_BOX)
+            check(
+                "p4_f8_quickload_restored_mnw",
+                f8_mae > 1.5,
+                f"vpMAE_vs_diverged={f8_mae}",
+            )
+
+            # 4.10 Open Pause MiniMenu cleanly via Escape
+            x11.key("Escape")
+            time.sleep(0.6)
+            p4_mini = record("p4_24_pause_minimenu", "p4_24_pause_minimenu", rect)
+            check(
+                "p4_escape_opens_pause_minimenu",
+                image_mae(p4_f8, p4_mini) > 2.0,
+                f"MAE={image_mae(p4_f8, p4_mini)}",
+            )
+        finally:
+            report["p4CombatExit"] = stop_proc(p4_proc, "mnm-native-p4-combat")
+            p4_lf.close()
+
+        # --------------------------------------------------------------
+        # PART 4B: Campaign Mission MNMMIS01 v11 F5 Quick-Save -> F8
+        # Quick-Load Round-Trip Verification (regression check for
+        # save_library.cpp MNMMIS01 v11 inspection!)
+        # --------------------------------------------------------------
+        p4_mis_saves = out_dir / "part4_mission_saves"
+        if p4_mis_saves.exists():
+            shutil.rmtree(p4_mis_saves)
+        p4_mis_saves.mkdir(parents=True, exist_ok=True)
+        p4_mis_log = out_dir / "mnm_native_p4_mission_quicksave.log"
+        audited_logs.append(p4_mis_log)
+        p4m_proc, p4m_lf = launch_mnm(["--native-campaign"], p4_mis_log, p4_mis_saves)
+        try:
+            mwid, mrect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=25.0)
+            skip_intro_fmvs(mrect)
+            wait_for_title(display, mwid, "Pure Native Campaign", timeout_s=10.0)
+            x11.click(*menu_pt(mrect, 400, 330))  # New Game
+            time.sleep(0.8)
+            x11.key("space")
+            wait_for_title(display, mwid, "Realm Viewer", timeout_s=12.0)
+            time.sleep(0.45)
+            x11.key("Escape")
+            time.sleep(0.4)
+            x11.click(*win_pt(mrect, 0.635, 0.925))  # Enter -> Region Entry
+            wait_for_title(display, mwid, "Forest of Pain", timeout_s=8.0)
+            time.sleep(0.4)
+            x11.click(*menu_pt(mrect, 187, 535))  # Enter Region -> Celtic R1
+            wait_for_title(
+                display, mwid, ("(Initiate)", "(Apprentice)", "(Adept)", "(Wizard)"), timeout_s=15.0
+            )
+            _, mrect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=10.0)
+            time.sleep(0.5)  # allow 'Loading battlefield...' to paint before polling
+            wait_for_battle_loaded(mrect, "p4b_celtic_r1", timeout_s=15.0)
+            time.sleep(0.5)
+
+            # Dismiss Tick-0 opening Hermes dialogue so battle input router is active (LIVE 1x)
+            x11.key("space")
+            time.sleep(0.45)
+
+            # F5 Quick Save -> writes MNMMIS01 v11 quicksave.mis and verifies via inspectSaveFile
+            x11.key("F5")
+            time.sleep(0.6)
+            p4m_f5 = record("p4_25_mission_after_f5", "p4_25_mission_after_f5", mrect)
+            qs_mis = p4_mis_saves / "checkpoints" / "quicksave.mis"
+            mis_ok = False
+            mis_ver = 0
+            mis_bytes = 0
+            if qs_mis.is_file():
+                hdr = qs_mis.read_bytes()[:12]
+                mis_bytes = qs_mis.stat().st_size
+                if len(hdr) == 12 and hdr[:8] == b"MNMMIS01":
+                    mis_ver = struct.unpack("<I", hdr[8:12])[0]
+                    mis_ok = mis_ver >= 11 and mis_bytes > 1024
+            check(
+                "p4_mission_f5_quicksave_mnmmis01_v11",
+                mis_ok,
+                f"exists={qs_mis.is_file()} version={mis_ver} bytes={mis_bytes}",
+            )
+
+            # Rotate camera (q) so orientation diverges before Tick 70, then F8 reloads quicksave.mis
+            x11.key("q")
+            time.sleep(0.35)
+            p4m_div = record("p4_26_mission_diverged_before_f8", "p4_26_mission_diverged_before_f8", mrect)
+            x11.key("F8")
+            # Wait through 'Loading checkpoint...' until viewport restores to the un-rotated F5 state
+            f8_probe = shots_dir / "_probe_p4b_f8_restored.png"
+            f8_deadline = time.monotonic() + 15.0
+            while time.monotonic() < f8_deadline:
+                time.sleep(0.35)
+                capture_root_png(display, f8_probe, crop=mrect)
+                if (
+                    region_mae(p4m_div, f8_probe, VIEWPORT_BOX) > 5.0
+                    and region_mae(p4m_f5, f8_probe, VIEWPORT_BOX) < 6.5
+                ):
+                    break
+            f8_probe.unlink(missing_ok=True)
+            p4m_f8 = record("p4_27_mission_after_f8_quickload", "p4_27_mission_after_f8_quickload", mrect)
+            m_f8_mae = region_mae(p4m_div, p4m_f8, VIEWPORT_BOX)
+            m_f8_vs_f5 = region_mae(p4m_f5, p4m_f8, VIEWPORT_BOX)
+            check(
+                "p4_mission_f8_quickload_restored_v11",
+                mis_ok and m_f8_mae > 5.0 and m_f8_vs_f5 < 6.5,
+                f"vpMAE_vs_diverged={m_f8_mae} vpMAE_vs_f5={m_f8_vs_f5}",
+            )
+        finally:
+            report["p4MissionQuickSaveExit"] = stop_proc(p4m_proc, "mnm-native-p4-mission-qs")
+            p4m_lf.close()
+
     audit_logs(audited_logs)
     return 1 if report["errors"] else 0
 
@@ -1785,7 +2220,7 @@ def run_live_walkthrough_mode(
 def main() -> int:
     ap = argparse.ArgumentParser(description="Live mnm-native GUI walkthrough on real Apple M1 OpenGL")
     ap.add_argument("--mode", choices=("ui-audit", "live-walkthrough"), required=True)
-    ap.add_argument("--part", choices=("all", "1", "2", "3"), default="all")
+    ap.add_argument("--part", choices=("all", "1", "2", "3", "4"), default="all")
     ap.add_argument("--build-dir", required=True)
     ap.add_argument("--assets", required=True)
     ap.add_argument("--out", required=True)

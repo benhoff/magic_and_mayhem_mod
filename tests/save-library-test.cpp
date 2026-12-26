@@ -238,6 +238,23 @@ Bytes buildSyntheticMissionCheckpoint(std::uint32_t version = 1u,
         // mapShroudGrid (3D fog-of-war shroud blob)
         pushBlob(Bytes{0x01u, 0x02u, 0x03u, 0x04u});
     }
+    if (version >= 9u) {
+        pushU32(42u); // savedWorldCounter
+    }
+    if (version >= 10u) {
+        pushU32(1u);
+        pushStr("Camulos"); // deadCampaignCharacters
+        pushU32(1u);
+        pushI32(7); // initialCampaignFlags
+        pushU8(0u); // actor[0].temporary
+    }
+    if (version >= 11u) {
+        pushU32(1u); // eventAreas count
+        pushStr("PORTAL_ZONE");
+        pushI32(10); pushI32(20); pushI32(0); // minPoint
+        pushI32(14); pushI32(24); pushI32(3); // maxPoint
+        pushI32(1); // sectionRotation
+    }
     return out;
 }
 
@@ -503,6 +520,19 @@ void testAllFormatInspection() {
     const auto truncV8Meta = inspectSaveBytes(truncV8, "trunc_v8.mnm");
     check(!truncV8Meta.valid && truncV8Meta.format == SaveFormatKind::missionCheckpoint,
           "truncated missionCheckpoint v8 must fail closed");
+
+    // 4b5. MissionCheckpoint v11 (MNMMIS01 v11 with savedWorldCounter, cross-mission state & eventAreas)
+    const auto misV11Bytes = buildSyntheticMissionCheckpoint(11u, encodeDoorSystemState(v2Doors));
+    const auto misV11Meta = inspectSaveBytes(misV11Bytes, "mission_v11.mis");
+    check(misV11Meta.valid && misV11Meta.format == SaveFormatKind::missionCheckpoint &&
+              misV11Meta.formatVersion == 11u && misV11Meta.doorCount == 2u &&
+              misV11Meta.actorCount == 1u && misV11Meta.tick == 321u,
+          "missionCheckpoint v11 valid and reports doorCount/actorCount");
+    auto truncV11 = misV11Bytes;
+    truncV11.pop_back();
+    const auto truncV11Meta = inspectSaveBytes(truncV11, "trunc_v11.mis");
+    check(!truncV11Meta.valid && truncV11Meta.format == SaveFormatKind::missionCheckpoint,
+          "truncated missionCheckpoint v11 must fail closed");
 
     // 4c. MNMBAT01 header label extraction (scenarioId, realm, region) for snapshots & checkpoints
     auto buildRealmBattleBlob = [](std::string_view label) {
