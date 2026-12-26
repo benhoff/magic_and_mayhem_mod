@@ -4355,7 +4355,8 @@ void testPe32CfgGuardRegressionsA(const std::filesystem::path &installRoot) {
         }
         require(!spuriousObsPoint,
                 "0x005670b1 Illuminate=True must NOT inject a persistent 30-tick observation point");
-        // Verify MNMMIS01 v11 checkpoint preserves custom saved EventAreas (including toroidal wrap).
+        // Verify MNMMIS01 v14 checkpoint preserves custom saved EventAreas (including toroidal wrap)
+        // and saved in-flight Bury ET 44/45 [ANI_51] blast-wave sparkles.
         auto cp = gapMission.exportCheckpoint();
         mnm::game::ScenarioAreaBox wrappedBox;
         wrappedBox.name = "MM00 Hermes Start Talk";
@@ -4363,6 +4364,12 @@ void testPe32CfgGuardRegressionsA(const std::filesystem::path &installRoot) {
         wrappedBox.maxPoint = {2, 48, 18};
         wrappedBox.sectionRotation = 2;
         cp.eventAreas = {wrappedBox};
+        mnm::encounter::CampaignMissionCheckpoint::SavedBlastSparkle savedSparkle;
+        savedSparkle.cell = {81, 58, 7};
+        savedSparkle.fine = {2608, 1872, 124};
+        savedSparkle.delayTicks = 3u;
+        savedSparkle.startFrame = 2u;
+        cp.savedBlastSparkles = {savedSparkle};
         const auto rtBytes = mnm::encounter::encodeMissionCheckpoint(cp);
         const auto rtCp = mnm::encounter::decodeMissionCheckpoint(rtBytes);
         require(rtCp.eventAreas.size() == 1u &&
@@ -4370,7 +4377,14 @@ void testPe32CfgGuardRegressionsA(const std::filesystem::path &installRoot) {
                     rtCp.eventAreas[0].minPoint.x == 98 &&
                     rtCp.eventAreas[0].maxPoint.x == 2 &&
                     rtCp.eventAreas[0].sectionRotation == 2,
-                "MNMMIS01 v11 checkpoint must round-trip wrapped EventAreas cleanly");
+                "MNMMIS01 v14 checkpoint must round-trip wrapped EventAreas cleanly");
+        require(rtCp.savedBlastSparkles.size() == 1u &&
+                    rtCp.savedBlastSparkles[0].cell.x == 81 &&
+                    rtCp.savedBlastSparkles[0].cell.y == 58 &&
+                    rtCp.savedBlastSparkles[0].fine.z == 124 &&
+                    rtCp.savedBlastSparkles[0].delayTicks == 3u &&
+                    rtCp.savedBlastSparkles[0].startFrame == 2u,
+                "MNMMIS01 v14 checkpoint must round-trip savedBlastSparkles cleanly");
       }
       const auto *grounded = gapMission.findActor("GroundedScout");
       require(grounded != nullptr, "GroundedScout must deploy");
@@ -6860,9 +6874,52 @@ void testSavedWorldTripleCheckRegressionFixes(const std::filesystem::path &insta
       mover.routeSnapshot[127] = 10u;
       sw2.creatures.push_back(mover);
     }
+    // Verify ET 44 (rem=0 -> delayTicks=1) and ET 45 (frameIndex=5 -> delayTicks=0, startFrame=5)
+    // Bury (SPELL_38) blast-wave sparkle cells restore at tile center (+16, +16, +0).
+    {
+      mnm::assets::SavedWorldEffect et44{};
+      et44.effectId = 701u;
+      et44.effectType = 44u;
+      et44.spellId = 38;
+      et44.tileX = 12;
+      et44.tileY = 14;
+      et44.tileZ = 3;
+      et44.fineX = 12 * 32;
+      et44.fineY = 14 * 32;
+      et44.fineZ = 3 * 16;
+      et44.remainingTicks = 0;
+      sw2.effects.push_back(et44);
+
+      mnm::assets::SavedWorldEffect et45{};
+      et45.effectId = 702u;
+      et45.effectType = 45u;
+      et45.spellId = 38;
+      et45.tileX = 13;
+      et45.tileY = 15;
+      et45.tileZ = 3;
+      et45.fineX = 13 * 32;
+      et45.fineY = 15 * 32;
+      et45.fineZ = 3 * 16;
+      et45.remainingTicks = -1;
+      et45.anim.animId = 8u;
+      et45.anim.frameIndex = 5u;
+      sw2.effects.push_back(et45);
+    }
     const auto rep2 = session2.applyOriginalSavedWorld(sw2, scamp);
     require(rep2.restoredCreatures == 3u,
             "Pass-3 moving-creature occupancy transfer must not conflict on slot-1 occupant");
+    require(session2.savedBlastSparkles().size() == 2u &&
+                session2.savedBlastSparkles()[0].delayTicks == 1u &&
+                session2.savedBlastSparkles()[0].startFrame == 0u &&
+                session2.savedBlastSparkles()[0].fine.x == 12 * 32 + 16 &&
+                session2.savedBlastSparkles()[0].fine.y == 14 * 32 + 16 &&
+                session2.savedBlastSparkles()[0].fine.z == 3 * 16 &&
+                session2.savedBlastSparkles()[1].delayTicks == 0u &&
+                session2.savedBlastSparkles()[1].startFrame == 5u &&
+                session2.savedBlastSparkles()[1].fine.x == 13 * 32 + 16 &&
+                session2.savedBlastSparkles()[1].fine.y == 15 * 32 + 16 &&
+                session2.savedBlastSparkles()[1].fine.z == 3 * 16,
+            "applyOriginalSavedWorld must restore ET 44/45 Bury sparkles with rem+1 delay and tile-center fine coords");
     (void)session2.step();
   }
 }

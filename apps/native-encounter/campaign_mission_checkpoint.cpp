@@ -10,7 +10,7 @@ namespace {
 
 // Binary codec for MNMMIS01 CampaignMissionCheckpoint.
 constexpr std::array<std::uint8_t, 8> kMissionMagic{{'M', 'N', 'M', 'M', 'I', 'S', '0', '1'}};
-constexpr std::uint32_t kMissionVersion = 14;
+constexpr std::uint32_t kMissionVersion = 15;
 constexpr std::size_t kMaxMissionBytes = 32u * 1024u * 1024u;
 constexpr std::uint32_t kMaxString = 8192;
 constexpr std::uint32_t kMaxList = 4096;
@@ -371,6 +371,19 @@ game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &cp) {
     w.u32(pfx.stepTick);
     w.u32(pfx.colorLutPalette);
   }
+  // MNMMIS01 v15: persist saved in-flight Bury ET 44/45 [ANI_51] sparkle cells.
+  need(cp.savedBlastSparkles.size() <= kMaxList, "mission savedBlastSparkles exceed limit");
+  w.u32(static_cast<std::uint32_t>(cp.savedBlastSparkles.size()));
+  for (const auto &sp : cp.savedBlastSparkles) {
+    w.i32(sp.cell.x);
+    w.i32(sp.cell.y);
+    w.i32(sp.cell.z);
+    w.i32(sp.fine.x);
+    w.i32(sp.fine.y);
+    w.i32(sp.fine.z);
+    w.u32(sp.delayTicks);
+    w.u32(sp.startFrame);
+  }
   return w.out;
 }
 
@@ -682,6 +695,23 @@ CampaignMissionCheckpoint decodeMissionCheckpoint(const game::Bytes &bytes) {
       cp.savedCreaturePrintFx[slot] = pfx;
     }
   }
+  if (version >= 15u) {
+    const auto spCount = r.u32();
+    need(spCount <= kMaxList, "mission savedBlastSparkles count exceeds limit");
+    cp.savedBlastSparkles.reserve(spCount);
+    for (std::uint32_t i = 0u; i < spCount; ++i) {
+      CampaignMissionCheckpoint::SavedBlastSparkle sp;
+      sp.cell.x = r.i32();
+      sp.cell.y = r.i32();
+      sp.cell.z = r.i32();
+      sp.fine.x = r.i32();
+      sp.fine.y = r.i32();
+      sp.fine.z = r.i32();
+      sp.delayTicks = r.u32();
+      sp.startFrame = r.u32();
+      cp.savedBlastSparkles.push_back(sp);
+    }
+  }
 
   need(r.pos == bytes.size(), "unexpected trailing bytes in mission checkpoint");
   return cp;
@@ -721,6 +751,7 @@ CampaignMissionCheckpoint CampaignMissionSession::exportCheckpoint() const {
   cp.savedCreaturePrintFx = savedCreaturePrintFx_;
   if (hasCustomEventAreas_)
     cp.eventAreas = runner_.areas().allAreas();
+  cp.savedBlastSparkles = savedBlastSparkles_;
   return cp;
 }
 

@@ -227,6 +227,13 @@ struct CampaignMissionCheckpoint {
   std::vector<std::int8_t> mapShroudGrid;
   // Saved Chaos.exe 0x6c4830 world tick counter (for PRT_WATER / FOW phase sync).
   std::uint32_t savedWorldCounter = 0u;
+  // Saved in-flight PE32 ET 44/45 Bury (38) / Disenchant (43) [ANI_51] blast-wave sparkle cells.
+  struct SavedBlastSparkle {
+    game::Point cell{};
+    game::Point fine{};
+    std::uint32_t delayTicks = 0u;
+    std::uint32_t startFrame = 0u;
+  };
   // Exact PE32 Map+0x66b2 (map-list-72) live world-space EventAreas when restored from .sav.
   std::vector<game::ScenarioAreaBox> eventAreas;
   // Exact Chaos.exe DAT_00643a80[owner]+0x150 faction marker pin colors (markers.spr 26+color).
@@ -251,6 +258,7 @@ struct CampaignMissionCheckpoint {
     std::uint32_t colorLutPalette = 0u;
   };
   std::map<unsigned, SavedCreaturePrintFx> savedCreaturePrintFx;
+  std::vector<SavedBlastSparkle> savedBlastSparkles;
 };
 
 game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &checkpoint);
@@ -363,6 +371,9 @@ public:
 
   const std::vector<std::int8_t> &savedFowShroudGrid() const { return savedFowShroudGrid_; }
   const std::vector<cs::model::Cell> &illuminationStamps() const { return illuminationStamps_; }
+  const std::vector<CampaignMissionCheckpoint::SavedBlastSparkle> &savedBlastSparkles() const {
+    return savedBlastSparkles_;
+  }
   void setSavedFowShroudGrid(std::vector<std::int8_t> shroud) {
     savedFowShroudGrid_ = std::move(shroud);
   }
@@ -658,6 +669,7 @@ private:
   std::vector<CampaignMissionCheckpoint::SavedLightningSegment> savedLightningSegments_;
   bool hasCustomEventAreas_ = false;
   std::vector<cs::model::Cell> illuminationStamps_;
+  std::vector<CampaignMissionCheckpoint::SavedBlastSparkle> savedBlastSparkles_;
 };
 
 // Loads a real installed campaign mission (e.g., realm="Celtic", regionId=1 for

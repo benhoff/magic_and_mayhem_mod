@@ -279,10 +279,67 @@ int main() try {
             "Levitate warmup must emit windup platform frame");
   }
 
+  // Regression: multi-thousand-cell Bury/Disenchant transient waves with monotonic
+  // high-watermark slotId (> 65535) alongside wizard death effects and multi-cell
+  // zones must keep every Family::missileEffect slot strictly inside 0..65535 with
+  // unique SceneIdentity::token() values (fixes Greek_R2 t>2541 crash).
+  {
+    effects.clear();
+    binding.wizardDeathVisuals.clear();
+    binding.transientEffectVisuals.clear();
+
+    reconstruction::AnimationControllerState animState{};
+    animState.forward.active = true;
+    animState.forward.pc = 1;
+    animState.forward.displayedRecord = 0;
+
+    for (unsigned i = 0; i < 4u; ++i) {
+      scene::NativeSceneSourceBindings::WizardDeathSpriteVisual dv;
+      dv.slotId = 50000u + i;
+      dv.generation = 1u;
+      dv.effectType = 22u;
+      dv.fine = {160 + int(i) * 32, 160, 16};
+      dv.resource = body.animation.resource;
+      dv.sequence = 0u;
+      dv.continuation = animState;
+      binding.wizardDeathVisuals.push_back(dv);
+    }
+
+    for (unsigned i = 0; i < 2500u; ++i) {
+      scene::NativeSceneSourceBindings::TransientEffectSpriteVisual tv;
+      tv.slotId = 120000u + i; // Exceeds 16-bit slot range after many waves
+      tv.generation = 1u;
+      tv.effectType = 45u;
+      tv.fine = {int(i % 32u) * 32 + 16, int((i / 32u) % 32u) * 32 + 16, 16};
+      tv.resource = body.animation.resource;
+      tv.sequence = 0u;
+      tv.printer = 2u;
+      tv.lit = false;
+      tv.continuation = animState;
+      binding.transientEffectVisuals.push_back(tv);
+    }
+
+    const auto snap = scene::nativeSceneSnapshot(native, binding, 2, 3);
+    std::set<std::uint64_t> tokens;
+    std::size_t missileCount = 0u;
+    for (const auto &ent : snap.entities) {
+      require(ent.identity.slot <= 65535u && ent.identity.generation > 0u,
+              "Every scene entity identity must fit within 16-bit slot and non-zero generation");
+      require(tokens.insert(ent.identity.token()).second,
+              "Every scene entity identity token must be unique");
+      if (ent.identity.family == game::Family::missileEffect)
+        ++missileCount;
+    }
+    require(missileCount == 2504u,
+            "All 4 wizard-death and 2500 high-watermark transient effects must emit without collision");
+    binding.wizardDeathVisuals.clear();
+    binding.transientEffectVisuals.clear();
+  }
+
   std::cout
       << "{\"success\":true,\"world_and_native_projection\":true,\"clock_and_"
          "identity_controls\":true,\"classified_producer_roles\":true,"
-         "\"levitate_platform_artwork\":true}\n";
+         "\"levitate_platform_artwork\":true,\"transient_slot_disjointness\":true}\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << e.what() << '\n';

@@ -1060,7 +1060,9 @@ void restoreSavedActiveEffects(
     const assets::SavedWorld &savedWorld,
     const std::map<std::uint32_t, unsigned> &pe32IdToSlot,
     const std::function<int(std::int32_t, std::string &)> &resolveNativeOwner,
+    std::vector<CampaignMissionCheckpoint::SavedBlastSparkle> &savedBlastSparkles,
     CampaignMissionSession::OriginalBattleImportReport &report) {
+  savedBlastSparkles.clear();
   if (!c.native.wizards ||
       (savedWorld.effects.empty() && savedWorld.magicMistColumns.empty()))
     return;
@@ -1172,26 +1174,53 @@ void restoreSavedActiveEffects(
       }
       continue;
     }
-    // Collect in-flight Disenchant (43) ET 44/45 wave cells in exact saved slot order
-    // into wiz.disenchantNodes (mirrors holyWaterNodes for Bury/Holy Water).
-    if ((et == 44u || et == 45u) && spellId == 43u) {
-      unsigned fireTick = savTick + 1u;
-      if (et == 45u) {
-        const unsigned f = se.anim.frameIndex;
-        if (f >= 13u)
-          continue; // Already fired on or before savTick.
-        fireTick = savTick + (13u - f);
-      } else {
-        const unsigned rem = se.remainingTicks >= 0 ? static_cast<unsigned>(se.remainingTicks) : 0u;
-        fireTick = savTick + rem + 13u;
+    // Collect in-flight Bury (38) ET 44/45 [ANI_51] blast-wave sparkle cells for
+    // visual restoration in EncounterScene, and restore Disenchant (43) nodes in
+    // exact saved slot order into wiz.disenchantNodes (which EncounterScene seeds
+    // with [ANI_48]).
+    if ((et == 44u || et == 45u) && (spellId == 38u || spellId == 43u)) {
+      const auto bCell = clampSavedTileToArena(config, dims, se.tileX, se.tileY, se.tileZ);
+      if (spellId == 38u && savedBlastSparkles.size() < 2500u &&
+          (et == 44u || se.anim.frameIndex < 24u)) {
+        CampaignMissionCheckpoint::SavedBlastSparkle sp;
+        sp.cell = {bCell.x, bCell.y, bCell.z};
+        // Exact Chaos.exe Effect::Render: ET 44/45 stores tile-corner fine coords
+        // (tileX*32, tileY*32, tileZ*16) and renders centered in the tile (+16, +16, +0).
+        const int baseFx = (se.fineX != 0) ? se.fineX : (bCell.x * 32);
+        const int baseFy = (se.fineY != 0) ? se.fineY : (bCell.y * 32);
+        const int baseFz = (se.fineZ != 0) ? se.fineZ : (bCell.z * 16);
+        sp.fine = {
+            static_cast<int>(wrapSub(baseFx + 16, spanFx)),
+            static_cast<int>(wrapSub(baseFy + 16, spanFy)),
+            std::clamp(baseFz, 0, maxFz)};
+        // Exact Chaos.exe 0x004970e0 case 0x2c: decrements remainingTicks and transitions
+        // to ET 45 (Anim::Start) when old remainingTicks < 1, so rem=0 starts on savTick+1
+        // (delayTicks = rem + 1).
+        sp.delayTicks =
+            (et == 44u)
+                ? static_cast<std::uint32_t>(std::clamp(se.remainingTicks + 1, 1, 65))
+                : 0u;
+        sp.startFrame = (et == 45u) ? se.anim.frameIndex : 0u;
+        savedBlastSparkles.push_back(sp);
       }
-      std::string dummyArmy;
-      const unsigned dOwner =
-          (se.owner >= 0 && se.owner < 8)
-              ? static_cast<unsigned>(std::clamp(resolveNativeOwner(se.owner, dummyArmy), 0, 7))
-              : 0u;
-      const auto dCell = clampSavedTileToArena(config, dims, se.tileX, se.tileY, se.tileZ);
-      wiz.disenchantNodes.push_back({fireTick, dCell, se.aux60, dOwner});
+      if (spellId == 43u) {
+        unsigned fireTick = savTick + 1u;
+        if (et == 45u) {
+          const unsigned f = se.anim.frameIndex;
+          if (f >= 13u)
+            continue; // Already fired on or before savTick.
+          fireTick = savTick + (13u - f);
+        } else {
+          const unsigned rem = se.remainingTicks >= 0 ? static_cast<unsigned>(se.remainingTicks) : 0u;
+          fireTick = savTick + rem + 13u;
+        }
+        std::string dummyArmy;
+        const unsigned dOwner =
+            (se.owner >= 0 && se.owner < 8)
+                ? static_cast<unsigned>(std::clamp(resolveNativeOwner(se.owner, dummyArmy), 0, 7))
+                : 0u;
+        wiz.disenchantNodes.push_back({fireTick, bCell, se.aux60, dOwner});
+      }
       continue;
     }
     // Restore in-flight creature ballistic projectile (ET 5, SPELL 93..102) directly into
@@ -3203,7 +3232,8 @@ CampaignMissionSession::applyOriginalSavedWorld(
     restoreSavedActorsRuntimeState(c, commands, profile_.native, config_, savedWorld,
                                    pe32IdToSlot, resolveNativeOwner, report);
     // Fourth pass: restore active persistent spell zones and totems (Gooey Blob, Fire, Totems).
-    restoreSavedActiveEffects(c, profile_, config_, savedWorld, pe32IdToSlot, resolveNativeOwner, report);
+    restoreSavedActiveEffects(c, profile_, config_, savedWorld, pe32IdToSlot, resolveNativeOwner,
+                              savedBlastSparkles_, report);
     // Align periodic creature scheduler cadence with CreatureManager::Save (0x0052c079..0x0052c111)
     // or fallback to saved World::counter when scheduler metadata is absent.
     if (savedWorld.hasCreatureScheduler) {

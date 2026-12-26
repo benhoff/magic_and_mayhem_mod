@@ -170,8 +170,17 @@ void evaluateWizardSummonSpells(WizardTacticalContext &ctx) {
                (ctx.profile.native.terrain[bk].flags_b0 & 0x08u) != 0u;
       };
       auto canThrowSummonTo = [&](m::Cell q) -> bool {
-        return !s.economy.originalRules ||
-               hasClearBallisticThrowArc(c, ctx.profile, v.actor, q, bestSp);
+        if (!s.economy.originalRules)
+          return true;
+        // Exact Chaos.exe THROWCAST (0x004883f0): 3D parabolic path length accDist/2
+        // must stay <= spellRange*32 + 32 before touching ground, so stepping to the
+        // exact extreme edge tile (Chebyshev == Range) on high-arc throws expires
+        // mid-air 1 tick short of landing (e.g. Medieval_R3 Ariadne Unicorn at dx=7).
+        const unsigned maxArcTiles =
+            ctx.spellRangeOf(bestSp) >= 3u ? (ctx.spellRangeOf(bestSp) - 1u) : ctx.spellRangeOf(bestSp);
+        if (cellChebyshev(wizard.ai.position, q) > maxArcTiles)
+          return false;
+        return hasClearBallisticThrowArc(c, ctx.profile, v.actor, q, bestSp);
       };
       if (!ctx.enemies.empty()) {
         auto trySteppedAim = [&](m::Cell start) -> std::optional<m::Cell> {

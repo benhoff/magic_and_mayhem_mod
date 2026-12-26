@@ -145,6 +145,7 @@ CampaignMissionSession CampaignMissionSession::fromCheckpoint(
   session.hasOwnerMarkerColors_ = cp.hasOwnerMarkerColors;
   session.savedLightningSegments_ = cp.savedLightningSegments;
   session.savedCreaturePrintFx_ = cp.savedCreaturePrintFx;
+  session.savedBlastSparkles_ = cp.savedBlastSparkles;
   if (!session.hasOwnerMarkerColors_ && !session.config_.pe32ArmyMarkerColors.empty()) {
     for (const auto &[armyKey, natOwner] : session.armyOwners_) {
       if (natOwner < 0 || natOwner >= 8)

@@ -99,6 +99,54 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
   deathFinaleTicks_ = 0u;
   transientEffects_.clear();
   nextTransientEffectSlot_ = 1u;
+  if (mission_ && !mission_->savedBlastSparkles().empty()) {
+    constexpr std::uint32_t kBuryAniOrdinal = 51u;
+    if (kBuryAniOrdinal < effectAniRecipes_.size() &&
+        !effectAniRecipes_[kBuryAniOrdinal].records.empty()) {
+      const auto dims = state.world.dimensions;
+      const int maxFx = std::max(0, dims.x * 32 - 1);
+      const int maxFy = std::max(0, dims.y * 32 - 1);
+      const int maxFz = std::max(0, dims.z * 16 - 1);
+      for (const auto &sp : mission_->savedBlastSparkles()) {
+        if (transientEffects_.size() >= 2500u)
+          break;
+        ActiveTransientEffect eff;
+        eff.slotId = nextTransientEffectSlot_++;
+        eff.generation = 1u;
+        eff.effectType = 45u; // PE32 Effect 0x2d ([FXA_45]: LightSourceDiameter = 0)
+        eff.aniOrdinal = kBuryAniOrdinal;
+        eff.cell = {std::clamp(sp.cell.x, 0, std::max(0, dims.x - 1)),
+                    std::clamp(sp.cell.y, 0, std::max(0, dims.y - 1)),
+                    std::clamp(sp.cell.z, 0, std::max(0, dims.z - 1))};
+        eff.fine = {std::clamp(sp.fine.x, 0, maxFx),
+                    std::clamp(sp.fine.y, 0, maxFy),
+                    std::clamp(sp.fine.z, 0, maxFz)};
+        eff.ageTicks = 0u;
+        eff.maxTicks = 32u;
+        eff.delayTicks = sp.delayTicks;
+        eff.emitLight = false;
+        eff.lightColor = render::Rgb8{124, 154, 255};
+        eff.controller.emplace(effectAniRecipes_[kBuryAniOrdinal].records);
+        if (eff.delayTicks == 0u) {
+          eff.controller->start(false);
+          bool ended = false;
+          // Exact Chaos.exe Anim::Load (0x00465370): frameIndex is pc directly;
+          // start(false) already displays record 0 at pc=0.
+          const unsigned steps = std::min<unsigned>(sp.startFrame, 30u);
+          for (unsigned k = 0u; k < steps; ++k) {
+            if (eff.controller->tick() == 1 || !eff.controller->state().forward.active) {
+              ended = true;
+              break;
+            }
+          }
+          if (ended || !eff.controller->state().forward.displayedRecord.has_value())
+            continue;
+          eff.ageTicks = sp.startFrame;
+        }
+        transientEffects_.push_back(std::move(eff));
+      }
+    }
+  }
   activePickupVisuals_.clear();
   nextPickupVisualSlot_ = 30000u;
   trackedExtendedEffects_.clear();
@@ -246,7 +294,7 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
         eff.fine = {
             wrapAxis(cx * 32 + 16, spanFx),
             wrapAxis(cy * 32 + 16, spanFy),
-            std::clamp(cz * 16 + 12, 0, maxFz)};
+            std::clamp(cz * 16, 0, maxFz)};
         eff.cell = {cx, cy, cz};
         eff.maxTicks = 32u;
         eff.emitLight = false;
@@ -263,7 +311,7 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
           eff.ageTicks = frameIdx;
           eff.controller->start(false);
           bool finished = false;
-          for (std::uint32_t f = 0u; f <= frameIdx; ++f) {
+          for (std::uint32_t f = 0u; f < frameIdx; ++f) {
             const std::int32_t ev = eff.controller->tick();
             if (ev == 1 || !eff.controller->state().forward.active) {
               finished = true;
@@ -760,7 +808,7 @@ void EncounterScene::spawnBurySparkleCurtain(
     eff.fine = {
         wrapAxis(cx * 32 + 16, spanFx),
         wrapAxis(cy * 32 + 16, spanFy),
-        std::clamp(cz * 16 + 12, 0, maxFz)};
+        std::clamp(cz * 16, 0, maxFz)};
     eff.cell = {cx, cy, cz};
     eff.ageTicks = 0u;
     eff.maxTicks = 32u; // Let animation controller play to its natural terminal frame
@@ -1040,8 +1088,9 @@ void EncounterScene::advanceTransientEffects(std::uint32_t dt) {
       if (it->delayTicks > 0u) {
         --it->delayTicks;
         if (it->delayTicks == 0u && it->controller) {
+          // Exact Chaos.exe 0x00464cb0 (Anim::Start): leaves pc=0 with record 0
+          // displayed on the activation tick; Anim::Tick advances on tick+1.
           it->controller->start(false);
-          (void)it->controller->tick();
         }
         ++it;
         continue;
@@ -1076,15 +1125,26 @@ void EncounterScene::populateTransientEffectBindings(
   const auto dims = state.world.dimensions;
   if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
     return;
+  const bool hasPe32Light =
+      inWorldFogOfWar_ && pe32LightConfig_.fowAndLightsEnabled && pe32LightSeeded_ &&
+      pe32LightFow_.has_value() && pe32LightFow_->width() == dims.x &&
+      pe32LightFow_->height() == dims.y && pe32LightFow_->depth() == dims.z;
   const bool hasVis =
       inWorldFogOfWar_ &&
       currentVisibility_.size() == std::size_t(dims.x) * std::size_t(dims.y);
-  auto cellExplored = [&](int cx, int cy) -> bool {
-    if (!hasVis)
+  auto cellVisibleInFow = [&](int cx, int cy, int cz) -> bool {
+    if (!inWorldFogOfWar_)
       return true;
     if (cx < 0 || cx >= dims.x || cy < 0 || cy >= dims.y)
       return false;
-    return currentVisibility_[std::size_t(cy) * std::size_t(dims.x) + std::size_t(cx)] > 0u;
+    // Exact Chaos.exe Effect visibility check (0x00494f28 / 0x005e18e8):
+    // effects draw only on live-visible cells where LightMap > AmbientLight (-50),
+    // not in explored-but-shrouded fog of war.
+    if (hasPe32Light)
+      return pe32LightFow_->displayAt(cx, cy, cz) > pe32LightConfig_.ambientLight;
+    if (hasVis)
+      return currentVisibility_[std::size_t(cy) * std::size_t(dims.x) + std::size_t(cx)] >= 2u;
+    return true;
   };
 
   // 1. One-shot event bursts (SUMMON_CREATURE ANI_14..19, EXPLODE ANI_6, LARGE_EXPLOSION ANI_56,
@@ -1107,7 +1167,7 @@ void EncounterScene::populateTransientEffectBindings(
     if (!recPtr || !recPtr->registeredInSession || !eff.controller ||
         !eff.controller->state().forward.displayedRecord.has_value())
       continue;
-    if (!cellExplored(eff.cell.x, eff.cell.y))
+    if (!cellVisibleInFow(eff.cell.x, eff.cell.y, eff.cell.z))
       continue;
     const auto &rec = *recPtr;
     NativeSceneSourceBindings::TransientEffectSpriteVisual vis;

@@ -82,16 +82,24 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
     const auto slotKey =
         (std::uint64_t(static_cast<std::uint32_t>(entity.identity.family)) << 32) |
         entity.identity.slot;
-    if (!active.insert(tok).second ||
-        !slots.insert(slotKey).second ||
-        !entity.width ||
+    const bool dupTok = !active.insert(tok).second;
+    const bool dupSlot = !slots.insert(slotKey).second;
+    if (dupTok || dupSlot || !entity.width ||
         entity.width > 128 || entity.cell.x < 0 || entity.cell.y < 0 ||
         entity.cell.z < 0 || unsigned(entity.cell.x) >= base.width ||
         unsigned(entity.cell.y) >= base.height ||
         unsigned(entity.cell.z) >= base.layers ||
         (entity.layers.empty() && !entity.creatureDraw && !entity.effectDraw) ||
         entity.layers.size() > 16)
-      throw std::invalid_argument("Scene entity identity/cell/layer bounds");
+      throw std::invalid_argument(
+          "Scene entity identity/cell/layer bounds (fam=" +
+          std::to_string(static_cast<std::uint32_t>(entity.identity.family)) +
+          " slot=" + std::to_string(entity.identity.slot) +
+          " dupTok=" + std::to_string(dupTok ? 1 : 0) +
+          " dupSlot=" + std::to_string(dupSlot ? 1 : 0) +
+          " cell=" + std::to_string(entity.cell.x) + "," +
+          std::to_string(entity.cell.y) + "," + std::to_string(entity.cell.z) +
+          " layers=" + std::to_string(entity.layers.size()) + ")");
     std::uint32_t channelMask = 0;
     for (const auto &layer : entity.layers) {
       if (layer.channel > 15 || (channelMask & (1u << layer.channel)))

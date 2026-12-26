@@ -979,6 +979,9 @@ void appendClassicWizardEffectEntity(const command_session::Continuation &c,
     entity.type = effect.cure.type;
     entity.fine = {q.x, q.y, q.z};
     entity.cell = {q.x / 32, q.y / 32, q.z / 16};
+  } else if (entity.cell.x < 0 || entity.cell.x >= dimensions.x || entity.cell.y < 0 ||
+             entity.cell.y >= dimensions.y || entity.cell.z < 0 || entity.cell.z >= dimensions.z) {
+    return;
   }
 
   SceneLayerSource visual;

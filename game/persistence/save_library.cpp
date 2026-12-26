@@ -37,6 +37,8 @@ constexpr std::uint32_t kMissionVersionV10 = 10u;
 constexpr std::uint32_t kMissionVersionV11 = 11u;
 constexpr std::uint32_t kMissionVersionV12 = 12u;
 constexpr std::uint32_t kMissionVersionV13 = 13u;
+constexpr std::uint32_t kMissionVersionV14 = 14u;
+constexpr std::uint32_t kMissionVersionV15 = 15u;
 constexpr std::uint32_t kMissionMaxString = 8192u;
 constexpr std::uint32_t kMissionMaxList = 4096u;
 constexpr std::uint32_t kLegacySavVersion = 20u;
@@ -257,7 +259,7 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
         r.need(r.u8() == b, "invalid MNMMIS01 mission checkpoint signature");
     const auto version = r.u32();
     out.formatVersion = version;
-    r.need(version >= kMissionVersionV1 && version <= kMissionVersionV13,
+    r.need(version >= kMissionVersionV1 && version <= kMissionVersionV15,
            "unsupported MNMMIS01 mission checkpoint version");
 
     Limits worldLimits = limits.worldLimits;
@@ -497,6 +499,31 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
             (void)r.i32(); // style
             (void)r.i32(); // param20
             (void)r.i32(); // param24
+        }
+    }
+    if (version >= kMissionVersionV14) {
+        const auto pfxCount = r.u32();
+        r.need(pfxCount <= kMissionMaxList, "MNMMIS01 savedCreaturePrintFx count exceeds limit");
+        for (std::uint32_t i = 0; i < pfxCount; ++i) {
+            (void)r.u32(); // slot
+            (void)r.u32(); // programId
+            (void)r.u32(); // stepIndex
+            (void)r.u32(); // stepTick
+            (void)r.u32(); // colorLutPalette
+        }
+    }
+    if (version >= kMissionVersionV15) {
+        const auto spCount = r.u32();
+        r.need(spCount <= kMissionMaxList, "MNMMIS01 savedBlastSparkles count exceeds limit");
+        for (std::uint32_t i = 0; i < spCount; ++i) {
+            (void)r.i32(); // cell.x
+            (void)r.i32(); // cell.y
+            (void)r.i32(); // cell.z
+            (void)r.i32(); // fine.x
+            (void)r.i32(); // fine.y
+            (void)r.i32(); // fine.z
+            (void)r.u32(); // delayTicks
+            (void)r.u32(); // startFrame
         }
     }
     r.need(r.pos == bytes.size(), "unexpected trailing bytes in MNMMIS01 mission checkpoint");
