@@ -263,15 +263,18 @@ void WizardFrame::selectFullTacticalWizardPlan(cs::NativeWizardController &v,
   // brain retains the wizard on pendingRoots for 1 + brainCostUnits / 7 ticks before
   // installing the winning task.
   const auto &selWizard = c.world.creatures.at(v.actor);
+  // Exact Chaos.exe 0x0046b598: Tick 1 runs with unlimited bootstrap budget (0x7fffffff),
+  // so pre-spawned Quick Battle AI wizards plan & cast immediately on Tick 1; steady-state
+  // multi-tick Brain 1 retention applies from Tick 2 onward.
   const bool pe32Brain1Budget =
-      s.economy.originalRules && c.native.ownerSources.has_value() &&
+      s.tick > 1u && s.economy.originalRules && c.native.ownerSources.has_value() &&
       s.controllers.size() > 1u && selWizard.ai.owner >= 0 &&
       selWizard.ai.owner < 8 && !c.world.human.at(unsigned(selWizard.ai.owner));
-  if (pe32Brain1Budget && brainCostUnits >= 7) {
+  if (pe32Brain1Budget && brainCostUnits > 7) {
     const int maxRetainTicks =
         std::max(1, int(std::min<std::size_t>(c.world.creatures.size(), 8u)));
     const int requiredTicks =
-        std::clamp(1 + brainCostUnits / 7, 1, maxRetainTicks);
+        std::clamp((brainCostUnits + 6) / 7, 1, maxRetainTicks);
     if (int(v.cursor) + 1 < requiredTicks) {
       ++v.cursor;
       budget = 0;

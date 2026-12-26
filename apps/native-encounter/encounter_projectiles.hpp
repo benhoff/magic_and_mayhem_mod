@@ -52,7 +52,8 @@ bool hasClearBallisticThrowArc(const cs::Continuation &, const Profile &,
                                unsigned source, cs::model::Cell aimCell,
                                unsigned spell,
                                std::optional<unsigned> targetSlot = std::nullopt,
-                               int minSpeed = 0);
+                               int minSpeed = 0,
+                               std::optional<cs::model::Cell> aimFineOverride = std::nullopt);
 void initializeType3Projectile(
     const cs::Continuation &, const std::array<std::uint32_t, 63> &input,
     reconstruction::EffectPlacementRecord &placement,

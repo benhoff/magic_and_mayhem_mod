@@ -383,32 +383,38 @@ bool WizardFrame::checkImmediateCastAdmissibility(unsigned actor, unsigned spell
 
 cast::CastDescriptor WizardFrame::buildImmediateCastDescriptor(
     unsigned actor, unsigned spell, unsigned target, m::Cell aim,
-    bool hasActorTarget) const {
+    bool hasActorTarget, std::optional<m::Cell> aimFineOverride) const {
   cast::CastDescriptor descriptor{};
   descriptor[0] = spell;
   descriptor[7] = actor;
   descriptor[8] = hasActorTarget ? target : UINT32_MAX;
-  descriptor[4] = unsigned(aim.x * 32 + 16);
-  descriptor[5] = unsigned(aim.y * 32 + 16);
-  const bool groundStraightProjectile =
-      !hasActorTarget &&
-      (spell == 71u ||
-       (!s.economy.originalRules && (spell == 62u || spell == 89u)));
-  const int aimFineZ =
-      groundStraightProjectile
-          ? std::min<int>(aim.z * 16 + c.world.creatures.at(actor).aimZ,
-                          std::max(0, c.world.dimensions.z * 16 - 1))
-          : (aim.z * 16 + 8);
-  descriptor[6] = unsigned(std::max(0, aimFineZ));
+  if (aimFineOverride) {
+    descriptor[4] = unsigned(std::max(0, aimFineOverride->x));
+    descriptor[5] = unsigned(std::max(0, aimFineOverride->y));
+    descriptor[6] = unsigned(std::max(0, aimFineOverride->z));
+  } else {
+    descriptor[4] = unsigned(aim.x * 32 + 16);
+    descriptor[5] = unsigned(aim.y * 32 + 16);
+    const bool groundStraightProjectile =
+        !hasActorTarget &&
+        (spell == 71u ||
+         (!s.economy.originalRules && (spell == 62u || spell == 89u)));
+    const int aimFineZ =
+        groundStraightProjectile
+            ? std::min<int>(aim.z * 16 + c.world.creatures.at(actor).aimZ,
+                            std::max(0, c.world.dimensions.z * 16 - 1))
+            : (aim.z * 16 + 8);
+    descriptor[6] = unsigned(std::max(0, aimFineZ));
+  }
   descriptor[9] = 1;
   descriptor[10] = UINT32_MAX;
   return descriptor;
 }
 
-bool WizardFrame::checkImmediateCastPath(unsigned actor, unsigned spell,
-                                         unsigned target, m::Cell aim,
-                                         bool isGround, bool isSummon,
-                                         bool isThrowArcSpell) const {
+bool WizardFrame::checkImmediateCastPath(
+    unsigned actor, unsigned spell, unsigned target, m::Cell aim,
+    bool isGround, bool isSummon, bool isThrowArcSpell,
+    std::optional<m::Cell> aimFineOverride) const {
   // Exact Chaos.exe 0x0053919a -> 0x0057b710 (CastSpell): human NetClient opcode 4
   // invokes CastSpell directly without CheckCastAdmissible (0x0057c730), so it does
   // not perform a 3D sub-tile range check for non-summon non-throw-arc spells;
@@ -467,7 +473,8 @@ bool WizardFrame::checkImmediateCastPath(unsigned actor, unsigned spell,
           c, profile, actor, aim, spell,
           (!isSummon && target < c.world.creatures.size())
               ? std::optional<unsigned>(target)
-              : std::nullopt)) {
+              : std::nullopt,
+          0, aimFineOverride)) {
     return false;
   }
   return true;
@@ -594,7 +601,9 @@ void WizardFrame::propagateImmediateCastObservation(unsigned actor,
   }
 }
 
-void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned target, m::Cell aim) {
+void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned target,
+                                     m::Cell aim,
+                                     std::optional<m::Cell> aimFineOverride) {
   const auto before = s.casts;
   if (!s.economy.originalRules && spell == 73 && !clearShot(actor, target)) {
     increment(s.refusedCasts);
@@ -630,8 +639,8 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
     s.admission.spells[spell].travelKind = 2;
   }
   s.admission.direction.at(actor) = c.actions.motion.at(actor).direction;
-  const auto descriptor =
-      buildImmediateCastDescriptor(actor, spell, target, aim, hasActorTarget);
+  const auto descriptor = buildImmediateCastDescriptor(
+      actor, spell, target, aim, hasActorTarget, aimFineOverride);
   cast::CastAdmissionServices lower;
   lower.pool = [&]() -> std::optional<unsigned> {
     if (s.economy.originalRules &&
@@ -683,7 +692,7 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
   };
   lower.path = [&](auto, auto, auto &) {
     return checkImmediateCastPath(actor, spell, target, aim, isGround, isSummon,
-                                  isThrowArcSpell);
+                                  isThrowArcSpell, aimFineOverride);
   };
   lower.secondary = [&](unsigned slot, unsigned type, const auto &effect) {
     deliverImmediateCastSecondary(actor, spell, target, aim, isSummon,
@@ -714,7 +723,8 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
   }
 }
 
-void WizardFrame::castSpell(unsigned actor, unsigned spell, unsigned target, m::Cell aim) {
+void WizardFrame::castSpell(unsigned actor, unsigned spell, unsigned target,
+                            m::Cell aim, std::optional<m::Cell> aimFineOverride) {
   // Support interruptible cast windup when spellMeta[spell].castWindup > 0.
   if (spell < s.spellMeta.size() && s.spellMeta[spell].castWindup > 0) {
     auto &ctrl = controller(actor);
@@ -752,7 +762,7 @@ void WizardFrame::castSpell(unsigned actor, unsigned spell, unsigned target, m::
     ctrl.pendingCast = pc;
     return;
   }
-  castSpellImmediate(actor, spell, target, aim);
+  castSpellImmediate(actor, spell, target, aim, aimFineOverride);
 }
 
 bool WizardFrame::hasPendingBloodLust(unsigned target) const {
@@ -919,6 +929,9 @@ void WizardFrame::projectiles() {
     };
     lower.bounce = [&](auto &, bool releaseOnExpire) {
       increment(s.bounces);
+      // Sync creator slot (+0x44) after updateProjectile resets source = -1 on wall ricochet
+      // so bounceType3Projectile preserves UINT32_MAX per Chaos.exe 0x004973f7 -> 0x0048ee40.
+      e.placement.parameters[6] = e.projectile.source;
       if (!bounceType3Projectile(c, profile, e, releaseOnExpire) && releaseOnExpire)
         e.active = false;
     };

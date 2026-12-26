@@ -125,6 +125,7 @@ struct DecodedRealmBattleInputs {
   std::optional<unsigned> quickBattleControlLimit;
   std::optional<unsigned> quickBattleLives;
   std::optional<unsigned> quickBattleGameTime;
+  std::optional<unsigned> quickBattleMagicItems;
   std::optional<std::array<unsigned, 8>> quickBattleHandicaps;
   bool quickBattleNoInitialGuards = false;
   std::optional<std::array<int, 63>> playerTalismanAssignments;

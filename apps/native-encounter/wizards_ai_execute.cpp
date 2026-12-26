@@ -38,9 +38,21 @@ bool WizardFrame::execute(cs::NativeWizardController &v) {
   };
 
   // Exact PE32 brain1 move-to-stand execution (0x0042ed60 -> moveToStand -> atStand -> cast -> restoreOrder):
-  // Summon spells cast at the wizard's current position (owner_campaign_summon.cpp)
-  // and never lock onto a fixed stand tile.
-  if (!s.spellMeta.empty() && !p.issued && !cs::isSummonSpell(p.spell)) {
+  // - Summon spells (1..23, owner_campaign_summon.cpp) and direct-target WizardTargetTask
+  //   heals/buffs (41 Cure, 42 Blood Lust, 74 Iron Skin, 78 Scythian Bow, 79 Sacrifice,
+  //   82 Haste, 83 Excalibur, 84 Ornithopter, 85 Invisibility — owner_campaign_wizard.cpp /
+  //   owner_campaign_enchant.cpp) do NOT require standing still (action != 2) when the target
+  //   is already in range; only bolts/spheres/ground-aim spells enforce action != 2 at stand.
+  const bool directTargetBuffSpell =
+      p.spell == 41u || p.spell == 42u || p.spell == 74u || p.spell == 78u ||
+      p.spell == 79u || p.spell == 82u || p.spell == 83u || p.spell == 84u ||
+      p.spell == 85u;
+  const bool inRangeDirectBuff =
+      directTargetBuffSpell && p.target < c.world.creatures.size() &&
+      living(c.world.creatures[p.target]) &&
+      (p.target == v.actor || inRange(v.actor, p.spell, p.target));
+  if (!s.spellMeta.empty() && !p.issued && !cs::isSummonSpell(p.spell) &&
+      !inRangeDirectBuff) {
     const bool isGround = cs::spellTargetsGround(p.spell);
     const bool actorTargeted = !isGround && p.target < c.world.creatures.size();
     if (actorTargeted && !living(c.world.creatures[p.target])) {
@@ -175,12 +187,21 @@ bool WizardFrame::execute(cs::NativeWizardController &v) {
     summonServices.cost = [&](unsigned spell) { return costs.at(spell); };
     summonServices.useManaItem = [&](unsigned a) { useMana(a); };
     summonServices.submit = [&](const m::CampaignSummonCast &cast) {
+      const auto &casterRef = c.world.creatures[v.actor];
       const bool selfAimPlan = (p.aim == p.stand);
       const m::Cell summonDest =
           (!s.spellMeta.empty() && !selfAimPlan)
               ? p.aim
-              : c.world.creatures[v.actor].ai.position;
-      castSpell(cast.caster, cast.spell, v.actor, summonDest);
+              : casterRef.ai.position;
+      // Exact Chaos.exe 0x00442764..0x00442e65 (TaskKind15::ExecuteSummon):
+      // self-centered AI summon passes caster.finePosition (x*32, y*32, fineZ)
+      // to CastSpell, not tile center (x*32+16, y*32+16, z*16+8) — which avoids
+      // collapsing dx==dy==0 into the vertical floor-voxel check on partial-height tiles.
+      const std::optional<m::Cell> fineAim =
+          (summonDest == casterRef.ai.position)
+              ? std::optional<m::Cell>(casterRef.finePosition)
+              : std::nullopt;
+      castSpell(cast.caster, cast.spell, v.actor, summonDest, fineAim);
     };
     continuing = m::executeCampaignSummonTask(task, execution, int(s.tick),
                                               summonServices);

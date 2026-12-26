@@ -541,6 +541,9 @@ bool nativeWorldSummonAvailable(const Continuation &c, unsigned slot) {
   const auto &a = c.world.creatures.at(slot).ai;
   if (!isOrdinaryCombatType(a.type) || a.active || a.health)
     return false;
+  if (c.native.mixedSummonSources && !c.native.mixedGroupBase &&
+      c.native.ownerPlanner && slot == c.native.ownerPlanner->actor)
+    return false;
   const auto &wizard = *c.native.wizards;
   if (!c.native.worldSummonGenerations)
     return !wizard.usedSummonSlots.at(slot);

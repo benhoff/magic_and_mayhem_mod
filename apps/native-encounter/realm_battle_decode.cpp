@@ -582,7 +582,7 @@ void unpackOptionalRulesAndHermes(const game::Bytes &bytes,
     // Exact Chaos.exe: Quick Battle / Multiplayer runs with g_isMultiplayer = 1 (0x68991c).
     p.multiplayer = true;
     const unsigned qbMask = takeWord(bytes, at);
-    need((qbMask & ~511u) == 0, "realm battle quick battle rules mask");
+    need((qbMask & ~1023u) == 0, "realm battle quick battle rules mask");
     if (qbMask & 1u) {
       const unsigned v = takeWord(bytes, at);
       need(v <= 15u, "realm battle quick battle places of power bound");
@@ -631,6 +631,11 @@ void unpackOptionalRulesAndHermes(const game::Bytes &bytes,
       need(v <= 240u, "realm battle quick battle game time bound");
       d.quickBattleGameTime = v;
       p.quickBattleGameTime = v;
+    }
+    if (qbMask & 512u) {
+      const unsigned v = takeWord(bytes, at);
+      need(v <= 21u, "realm battle quick battle magic items bound");
+      d.quickBattleMagicItems = v;
     }
   }
   if (d.hasHermesSpecies) {

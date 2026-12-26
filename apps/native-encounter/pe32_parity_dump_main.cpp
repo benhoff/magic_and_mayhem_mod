@@ -3848,6 +3848,7 @@ int runQuickBattleDump(const fs::path &install,
   req.quickBattleControlLimit = controlLimit;
   req.quickBattleLives = lives;
   req.quickBattleGameTime = gameTime;
+  req.quickBattleMagicItems = magicItems;
   std::array<unsigned, 8> hc8{};
   for (std::size_t i = 0; i < 4; ++i)
     hc8[i] = handicaps[i];
@@ -4051,17 +4052,75 @@ int runQuickBattleDump(const fs::path &install,
   }
   *os << "],\n";
 
+  auto writeCreatureList = [&](std::ostream &os, const cs::Continuation &cont) {
+    os << "[";
+    bool first = true;
+    for (unsigned slot = 0; slot < cont.world.creatures.size(); ++slot) {
+      const auto &a = cont.world.creatures[slot];
+      if (!a.ai.active || a.ai.health == 0u)
+        continue;
+      const bool isWiz = cs::model::isWizardKind(a.ai.kind);
+      std::uint32_t manaFp8 = 0u;
+      if (isWiz && cont.native.wizards &&
+          slot < cont.native.wizards->admission.resource.size()) {
+        manaFp8 = cont.native.wizards->admission.resource[slot];
+      }
+      bool onPop = false;
+      for (const auto &pt : popCells) {
+        if (pt.x == a.ai.position.x && pt.y == a.ai.position.y &&
+            std::abs(pt.z - a.ai.position.z) <= 1) {
+          onPop = true;
+          break;
+        }
+      }
+      if (!first) os << ",";
+      first = false;
+      os << "{\"slot\":" << slot
+         << ",\"owner\":" << a.ai.owner
+         << ",\"species\":" << a.ai.type
+         << ",\"isWizard\":" << (isWiz ? "true" : "false")
+         << ",\"hp\":" << a.ai.health
+         << ",\"manaFp8\":" << manaFp8
+         << ",\"onPoP\":" << (onPop ? 1 : 0)
+         << ",\"behavior\":" << a.ai.behavior
+         << ",\"action\":" << a.ai.action
+         << ",\"cell\":[" << a.ai.position.x << "," << a.ai.position.y << "," << a.ai.position.z << "]}";
+    }
+    os << "]";
+  };
+
   // Step ticks and record tick summaries
   *os << "  \"simSnapshots\": [\n";
   for (unsigned t = 1; t <= ticks; ++t) {
     (void)live.step();
     const auto &ct = live.continuation();
+    std::array<unsigned, 8> popByOwner{};
+    unsigned totalOccPop = 0u;
+    for (const auto &pt : popCells) {
+      for (const auto &a : ct.world.creatures) {
+        if (a.ai.active && a.ai.health > 0u && a.ai.owner >= 0 && a.ai.owner < 8 &&
+            a.ai.position.x == pt.x && a.ai.position.y == pt.y &&
+            std::abs(a.ai.position.z - pt.z) <= 1) {
+          ++popByOwner[unsigned(a.ai.owner)];
+          ++totalOccPop;
+          break;
+        }
+      }
+    }
     if (t > 1) *os << ",\n";
     *os << "    {\"tick\":" << t
         << ",\"activeCreatures\":" << countActiveCreatures(ct)
         << ",\"activeWorldObjects\":" << countActiveObjects(ct)
-        << ",\"wizards\":";
+        << ",\"totalOccupiedPoP\":" << totalOccPop
+        << ",\"popByOwner\":[";
+    for (unsigned o = 0u; o < 8u; ++o) {
+      if (o) *os << ",";
+      *os << popByOwner[o];
+    }
+    *os << "],\"wizards\":";
     writeWizList(*os, ct);
+    *os << ",\"creatures\":";
+    writeCreatureList(*os, ct);
     *os << "}";
   }
   *os << "\n  ]\n}\n";

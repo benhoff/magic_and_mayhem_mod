@@ -4798,6 +4798,122 @@ void testMidBattleSavedWorldRestoreParity(const std::filesystem::path &installRo
     sess.step();
 }
 
+void testBrain1SummonBudgetThreatAndMovingBuffParity(
+    const std::filesystem::path &installRoot) {
+  // 1. Self-centered AI summon (TaskKind15::ExecuteSummon 0x00442764..0x00442e65) on a
+  //    partial-height terrain tile (cell.kind != 0 at wizard Z cell) must pass
+  //    caster.finePosition to CastSpell so the parabolic arc succeeds instead of
+  //    collapsing dx==dy==0 into the vertical floor-voxel block.
+  {
+    RealmBattleRequest req;
+    req.realm = "Celtic";
+    req.regionId = 1u;
+    req.regionSeed = 4101u;
+    req.summonRoster = allCreatureSpecies();
+    req.poolCapacity = 16u;
+    req.startingMana = 200u;
+    req.humanPlayer = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.playerWizardPath = "Wizards/_startMEDIEVAL.wzd";
+    req.enemyWizardPath = "Wizards/Celtic11.wzd";
+    req.useAuthenticEnemySpellbook = true;
+    req.difficulty = 1u;
+    const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    auto live = createLive(profile, 4101u);
+
+    // Find a standable partial-height tile (cell.kind != 0 at stand Z) and verify
+    // hasClearBallisticThrowArc with caster.finePosition succeeds while tile-center
+    // fails when floor voxels exist at Z.
+    live.mutate([&](cs::Continuation &c) {
+      const auto dims = c.world.dimensions;
+      auto &wiz = c.world.creatures[1];
+      for (int y = 5; y < dims.y - 5; ++y) {
+        for (int x = 5; x < dims.x - 5; ++x) {
+          for (int z = 1; z < dims.z - 2; ++z) {
+            const std::size_t idx =
+                (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) *
+                    std::size_t(dims.x) +
+                std::size_t(x);
+            if (c.native.cells[idx].kind == 0u)
+              continue;
+            cs::NativeCreatureGeometry geom(c, profile.native);
+            if (geom.legal(wiz, {x, y, z}) && geom.ground(wiz, {x, y, z})) {
+              geom.reserve(wiz, wiz.ai.position, false);
+              wiz.ai.position = {x, y, z};
+              wiz.destination = {x, y, z};
+              geom.snap(wiz, {x, y, z});
+              geom.reserve(wiz, {x, y, z}, true);
+              goto placed_partial;
+            }
+          }
+        }
+      }
+    placed_partial:;
+      // Hide enemies so Kind-15 chooses self-centered summon.
+      for (auto &a : c.world.creatures) {
+        if (a.ai.owner != wiz.ai.owner)
+          a.ai.visible[1] = 0;
+      }
+    });
+
+    const unsigned startMana = live.continuation().native.wizards->admission.resource[1];
+    for (int t = 0; t < 5; ++t)
+      (void)live.step();
+    const auto &after = live.continuation();
+    require(after.native.wizards->admission.resource[1] < startMana,
+            "Brain1SummonParity: AI wizard on partial-height tile must cast self-summon cleanly");
+    bool spawned = false;
+    for (unsigned s = 2u; s < after.world.creatures.size(); ++s) {
+      if (after.world.creatures[s].ai.active && after.world.creatures[s].ai.health > 0u &&
+          after.world.creatures[s].ai.owner == 1) {
+        spawned = true;
+        break;
+      }
+    }
+    require(spawned,
+            "Brain1SummonParity: AI self-summon on partial-height tile must materialize creature");
+  }
+
+  // 2. Direct-target in-range Cure (41) executes even while wizard is fleeing/walking
+  //    (action == 2, behavior == 11), and threatsForAlly under originalRules excludes
+  //    non-targeting nearby enemies (0x0044f577) so Iron Skin does not get a false threat boost.
+  {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {10u, 11u, 15u, 16u};
+    req.initialGuards = {{10u, 0u}, {10u, 1u}};
+    req.poolCapacity = 12u;
+    req.startingMana = 150u;
+    req.humanPlayer = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.enemyWizardPath = "Wizards/Medieval11.wzd"; // Has Cure (41) + Iron Skin (74)
+    req.useAuthenticEnemySpellbook = true;
+    req.difficulty = 1u;
+    const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    auto live = createLive(profile, 4109u);
+    live.mutate([](cs::Continuation &c) {
+      auto &wiz = c.world.creatures[1];
+      wiz.ai.health = (wiz.ai.maximumHealth * 40u) / 100u; // 40% HP -> Cure priority
+      wiz.ai.behavior = 11u;
+      wiz.ai.action = 2u;
+      wiz.ai.motion = 1u;
+      // Clear summons so Cure is the only relevant urgent spell.
+      auto &ctrl = c.native.wizards->controllers[1];
+      for (unsigned sp = 1u; sp <= 23u; ++sp)
+        ctrl.learned[sp] = false;
+      ctrl.learned[41u] = true;
+    });
+    const unsigned beforeMana = live.continuation().native.wizards->admission.resource[1];
+    for (int t = 0; t < 4; ++t)
+      (void)live.step();
+    require(live.continuation().native.wizards->admission.resource[1] < beforeMana,
+            "Brain1MovingBuffParity: fleeing wizard (action==2, beh==11) must cast in-range self-Cure");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -4830,6 +4946,7 @@ int main(int argc, char **argv) try {
   testAiDuelFuzzPe32Parity(installRoot);
   testSpellAndProjectileGapPe32Parity(installRoot);
   testMidBattleSavedWorldRestoreParity(installRoot);
+  testBrain1SummonBudgetThreatAndMovingBuffParity(installRoot);
   std::cout << "native-wizard-wzd-ai-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

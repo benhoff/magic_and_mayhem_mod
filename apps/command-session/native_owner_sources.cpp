@@ -931,7 +931,10 @@ void planOwnerBrainRoot(Continuation &c, const NativeCreatureProfile &profile,
             a.ai.active && a.ai.health > 0 &&
             a.ai.owner >= 0 && a.ai.owner < 8 &&
             !c.world.human.at(unsigned(a.ai.owner));
-        if (readyAiWizard && aiWizardPlannedThisTick) {
+        // Exact Chaos.exe 0x0046b598: Tick 1 runs with unlimited bootstrap budget (0x7fffffff),
+        // allowing all pre-spawned Quick Battle AI wizards to plan on Tick 1.
+        if (readyAiWizard && aiWizardPlannedThisTick &&
+            c.native.wizards->tick > 1u) {
           budget = 0;
           return;
         }

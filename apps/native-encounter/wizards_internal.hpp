@@ -87,12 +87,14 @@ class WizardFrame {
   void orientAndAnimateWizardCast(unsigned actor, m::Cell aim);
   bool checkImmediateCastAdmissibility(unsigned actor, unsigned spell,
                                        unsigned target, bool hasActorTarget) const;
-  cast::CastDescriptor buildImmediateCastDescriptor(unsigned actor, unsigned spell,
-                                                    unsigned target, m::Cell aim,
-                                                    bool hasActorTarget) const;
-  bool checkImmediateCastPath(unsigned actor, unsigned spell, unsigned target,
-                              m::Cell aim, bool isGround, bool isSummon,
-                              bool isThrowArcSpell) const;
+  cast::CastDescriptor buildImmediateCastDescriptor(
+      unsigned actor, unsigned spell, unsigned target, m::Cell aim,
+      bool hasActorTarget,
+      std::optional<m::Cell> aimFineOverride = std::nullopt) const;
+  bool checkImmediateCastPath(
+      unsigned actor, unsigned spell, unsigned target, m::Cell aim,
+      bool isGround, bool isSummon, bool isThrowArcSpell,
+      std::optional<m::Cell> aimFineOverride = std::nullopt) const;
   void deliverImmediateCastSecondary(unsigned actor, unsigned spell, unsigned target,
                                      m::Cell aim, bool isSummon, bool isSpecialSummon,
                                      unsigned slot, unsigned type,
@@ -103,8 +105,11 @@ class WizardFrame {
                                     m::AutonomousCreature &victim);
   void propagateImmediateCastObservation(unsigned actor, unsigned spell,
                                          unsigned target, m::Cell aim);
-  void castSpellImmediate(unsigned actor, unsigned spell, unsigned target, m::Cell aim);
-  void castSpell(unsigned actor, unsigned spell, unsigned target, m::Cell aim);
+  void castSpellImmediate(unsigned actor, unsigned spell, unsigned target,
+                          m::Cell aim,
+                          std::optional<m::Cell> aimFineOverride = std::nullopt);
+  void castSpell(unsigned actor, unsigned spell, unsigned target, m::Cell aim,
+                 std::optional<m::Cell> aimFineOverride = std::nullopt);
 
   int measureSpellAnimationFrames(unsigned asset, unsigned seq,
                                   const char *label) const;

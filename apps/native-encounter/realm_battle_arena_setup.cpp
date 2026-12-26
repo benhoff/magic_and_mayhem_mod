@@ -317,7 +317,52 @@ void configureWizardSpellbook(const DecodedRealmBattleInputs &d, const Profile &
   const auto aiOpt = buildAiLoadoutOptions(d, aiLoadoutCatalog, w);
   const Pe32AiLoadoutOptimizeOptions *aiOptPtr = aiOpt ? &*aiOpt : nullptr;
 
-  if (authenticSpellbook) {
+  if (d.hasQuickBattleRules && d.quickBattleMagicItems.has_value()) {
+    // Exact Chaos.exe Quick Battle (0x005751b0 + 0x00579d30):
+    // Wizards start ONLY with spells granted by their Quick Battle magic items
+    // (0 items -> 0 spells until artefacts/ingredients are collected on map).
+    std::vector<unsigned> qbIngredients;
+    if (*d.quickBattleMagicItems > 0u) {
+      auto mitemEntries = game::canonicalPe32QuickBattleMitemTable();
+      for (std::size_t idx = 0u; idx < mitemEntries.size(); ++idx) {
+        const std::string sec = "Item_" + std::to_string(idx);
+        if (d.mitemsCfg) {
+          const int wt = configInt(*d.mitemsCfg, sec, "SelectionWeight",
+                                   static_cast<int>(mitemEntries[idx].selectionWeight));
+          mitemEntries[idx].selectionWeight = std::clamp(wt, 0, 100);
+          const std::array<const char *, 3> keys = {"LawSpell", "NeutralSpell", "ChaosSpell"};
+          for (std::size_t a = 0u; a < 3u; ++a) {
+            const int rawSid = configInt(*d.mitemsCfg, sec, keys[a], 92);
+            const std::uint32_t sid =
+                (rawSid < 0 || rawSid >= 92) ? 92u : static_cast<std::uint32_t>(rawSid);
+            mitemEntries[idx].spellIds[a] = sid;
+          }
+        }
+        for (std::size_t a = 0u; a < 3u; ++a) {
+          const std::uint32_t sid = mitemEntries[idx].spellIds[a];
+          if (sid < game::kPe32MitemNoSpellSentinel && sid < ws.admission.spells.size())
+            mitemEntries[idx].spellManaCosts[a] = ws.admission.spells[sid].cost;
+          else
+            mitemEntries[idx].spellManaCosts[a] = 0u;
+        }
+      }
+      auto rng = cs::model::seedRandom(
+          (d.stitchedRegionSeed != 0u ? d.stitchedRegionSeed : 0x6d6e6d31u) ^
+          (w * 0x9e3779b9u));
+      const auto sampled = game::pe32SampleQuickBattleMagicItems(
+          mitemEntries, static_cast<std::int32_t>(*d.quickBattleMagicItems),
+          d.wizardMaxMana[w],
+          [&]() { return cs::model::nextRandom(rng); });
+      qbIngredients.reserve(sampled.pickedIds.size());
+      for (const std::uint32_t id : sampled.pickedIds)
+        qbIngredients.push_back(static_cast<unsigned>(id));
+    }
+    const std::vector<unsigned> &grantForWiz =
+        (w == 0u && !d.grantIngredients.empty()) ? d.grantIngredients : qbIngredients;
+    initializeWizardSpellbook(ctrl, wd, ws.ingredientRecipes, {}, grantForWiz,
+                              d.talismans, /*includeWzdStartSpells=*/false, aiOptPtr);
+    filterRosterSummonSpells(d, ctrl);
+  } else if (authenticSpellbook) {
     const std::vector<unsigned> playerInnate =
         (w == 0) ? d.extraSpells : std::vector<unsigned>{};
     const std::vector<unsigned> playerGrants =
@@ -914,19 +959,21 @@ void configureStrategicAiMapState(const DecodedRealmBattleInputs &d, Profile &p,
         }
       }
     }
-    unsigned idx = 0;
-    for (const auto &art : p.mps->artifacts) {
-      if (art.x >= 0 && art.x < dims.x && art.y >= 0 && art.y < dims.y &&
-          art.z >= 0 && art.z < dims.z && strat.items.size() < 128) {
-        cs::NativeMapItem item;
-        item.position = art;
-        item.active = true;
-        item.kind = (idx % 2 == 0) ? cs::NativeMapItemKind::manaShard
-                                   : cs::NativeMapItemKind::ingredient;
-        item.itemId = idx % 21u;
-        item.magnitude = 30u;
-        strat.items.push_back(item);
-        ++idx;
+    if (!d.hasQuickBattleRules) {
+      unsigned idx = 0;
+      for (const auto &art : p.mps->artifacts) {
+        if (art.x >= 0 && art.x < dims.x && art.y >= 0 && art.y < dims.y &&
+            art.z >= 0 && art.z < dims.z && strat.items.size() < 128) {
+          cs::NativeMapItem item;
+          item.position = art;
+          item.active = true;
+          item.kind = (idx % 2 == 0) ? cs::NativeMapItemKind::manaShard
+                                     : cs::NativeMapItemKind::ingredient;
+          item.itemId = idx % 21u;
+          item.magnitude = 30u;
+          strat.items.push_back(item);
+          ++idx;
+        }
       }
     }
   }

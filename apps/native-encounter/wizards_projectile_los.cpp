@@ -711,7 +711,8 @@ bool hasClearBallisticThrowArc(const cs::Continuation &c, const Profile &profile
                                unsigned source, cs::model::Cell aimCell,
                                unsigned spell,
                                std::optional<unsigned> targetSlot,
-                               int minSpeed) {
+                               int minSpeed,
+                               std::optional<cs::model::Cell> aimFineOverride) {
   if (source >= c.world.creatures.size())
     return false;
   const auto &a = c.world.creatures.at(source);
@@ -737,9 +738,9 @@ bool hasClearBallisticThrowArc(const cs::Continuation &c, const Profile &profile
   // creature is specified, CastSpell overwrites dst with target.finePosition +
   // target.aim, and unconditionally calls 0x004e1db0 (no selfCell bypass).
   game::Pe32IntVec3 targetSub{
-      wrapSub(aimCell.x * 32 + 16, wSub),
-      wrapSub(aimCell.y * 32 + 16, hSub),
-      aimCell.z * 16 + 8};
+      wrapSub(aimFineOverride ? aimFineOverride->x : (aimCell.x * 32 + 16), wSub),
+      wrapSub(aimFineOverride ? aimFineOverride->y : (aimCell.y * 32 + 16), hSub),
+      aimFineOverride ? aimFineOverride->z : (aimCell.z * 16 + 8)};
   if (targetSlot.has_value() && *targetSlot < c.world.creatures.size()) {
     const auto &t = c.world.creatures.at(*targetSlot);
     if (living(t)) {

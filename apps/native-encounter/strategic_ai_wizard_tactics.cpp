@@ -823,7 +823,10 @@ WizardTacticalContext::threatsForAlly(unsigned aid, unsigned radius) {
   for (unsigned eid : enemies) {
     const auto &e = c.world.creatures[eid];
     const bool targetingA = (e.ai.target == int(aid));
-    if (targetingA || withinRadius(e.ai.position, a.ai.position, radius))
+    // Exact Chaos.exe 0x0044f577 / 0x00446300 / 0x004511a0 (ObsFilter +0x35 targetingCreature):
+    // threat groups contain only visible hostiles actively targeting `aid`.
+    if (targetingA ||
+        (!s.economy.originalRules && withinRadius(e.ai.position, a.ai.position, radius)))
       out.push_back(metricsOf(eid));
   }
   return out;

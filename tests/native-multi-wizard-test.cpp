@@ -878,6 +878,116 @@ void testQuickBattlePe32StatHandicapLivesAndManaSpriteParity(
   }
 }
 
+void testQuickBattleMagicItemsAndTick1BootstrapParity(
+    const std::filesystem::path &installRoot) {
+  // 1. quickBattleMagicItems == 0 -> AI wizards start with 0 learned spells,
+  //    no phantom strat.items mana shards, and 0 casts/summons over 35 ticks.
+  {
+    RealmBattleRequest req;
+    req.realm = "Multiplayer";
+    req.regionId = 1u;
+    req.regionSeed = 18u;
+    req.summonRoster = allCreatureSpecies();
+    req.poolCapacity = 24u;
+    req.startingMana = 120u;
+    req.humanPlayer = true;
+    req.powerPointsOnly = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.talismans = {3u, 3u, 3u};
+    req.quickBattlePlacesOfPower = 4u;
+    req.quickBattleManaSprites = 5u;
+    req.quickBattleArtefacts = 5u;
+    req.quickBattleHealth = 400u;
+    req.quickBattleControlLimit = 20u;
+    req.quickBattleLives = 1u;
+    req.quickBattleMagicItems = 0u;
+    req.quickBattleNoInitialGuards = true;
+    req.wizards = {{"", 0u, true, false}, {"", 1u, false, false}};
+
+    const Profile p = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    const auto &ws0 = *p.initial.native.wizards;
+    require(ws0.strategic.items.empty(),
+            "Quick Battle must not populate synthetic phantom strat.items");
+    unsigned aiLearned = 0u;
+    for (unsigned sp = 0u; sp < ws0.controllers[1].learned.size(); ++sp)
+      if (ws0.controllers[1].learned[sp])
+        ++aiLearned;
+    require(aiLearned == 0u,
+            "Quick Battle magicItems==0 must leave AI wizard with 0 learned spells");
+
+    auto live = createLive(p, 18u);
+    for (int t = 0; t < 35; ++t)
+      (void)live.step();
+    const auto &c = live.continuation();
+    require(c.native.wizards->admission.resource[1] == 120u * 256u &&
+                c.native.wizards->casts == 0u,
+            "Quick Battle magicItems==0 AI wizard must not cast or summon");
+  }
+
+  // 2. 4-wizard Quick Battle with quickBattleMagicItems == 15 -> each AI wizard
+  //    receives its own sampled & optimized talisman spellbook and casts on Tick 1
+  //    (0x0046b598 unlimited bootstrap), materializing opening summons by Tick 3.
+  {
+    RealmBattleRequest req;
+    req.realm = "Multiplayer";
+    req.regionId = 5u;
+    req.regionSeed = 18u;
+    req.summonRoster = allCreatureSpecies();
+    req.poolCapacity = 24u;
+    req.startingMana = 160u;
+    req.humanPlayer = true;
+    req.powerPointsOnly = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.talismans = {3u, 3u, 3u};
+    req.quickBattlePlacesOfPower = 6u;
+    req.quickBattleManaSprites = 10u;
+    req.quickBattleArtefacts = 15u;
+    req.quickBattleHealth = 500u;
+    req.quickBattleControlLimit = 25u;
+    req.quickBattleLives = 1u;
+    req.quickBattleMagicItems = 15u;
+    req.quickBattleNoInitialGuards = true;
+    req.wizards = {
+        {"", 0u, true, false},
+        {"", 1u, false, false},
+        {"", 2u, false, false},
+        {"", 3u, false, false},
+    };
+
+    const Profile p = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    const auto &ws0 = *p.initial.native.wizards;
+    require(ws0.strategic.items.empty(),
+            "4-wizard Quick Battle must not populate synthetic phantom strat.items");
+    for (unsigned w = 1u; w < 4u; ++w) {
+      unsigned cnt = 0u;
+      for (unsigned sp = 0u; sp < ws0.controllers[w].learned.size(); ++sp)
+        if (ws0.controllers[w].learned[sp])
+          ++cnt;
+      require(cnt >= 1u && cnt <= 9u,
+              "Quick Battle magicItems==15 with 3/3/3 talismans must learn 1..9 spells");
+    }
+
+    auto live = createLive(p, 18u);
+    (void)live.step(); // Tick 1 bootstrap
+    const auto &c1 = live.continuation();
+    for (unsigned w = 1u; w < 4u; ++w) {
+      require(c1.native.wizards->admission.resource[w] < 160u * 256u,
+              "4-wizard Quick Battle AI wizards must cast on Tick 1 bootstrap");
+    }
+    for (int t = 2; t <= 4; ++t)
+      (void)live.step();
+    const auto &c4 = live.continuation();
+    unsigned activeCreatures = 0u;
+    for (const auto &a : c4.world.creatures)
+      if (a.ai.active && a.ai.health > 0u)
+        ++activeCreatures;
+    require(activeCreatures >= 7u,
+            "4-wizard Quick Battle Tick-1 AI casts must materialize opening summons by Tick 4");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -898,6 +1008,7 @@ int main(int argc, char **argv) try {
   run("8way-pop-outcome", [&] { testEightWizardFfaAndPoPAndOutcome(installRoot); });
   run("7wiz-campaign", [&] { testSevenWizardCampaignMissions(installRoot); });
   run("qb-pe32-parity", [&] { testQuickBattlePe32StatHandicapLivesAndManaSpriteParity(installRoot); });
+  run("qb-magic-items-tick1", [&] { testQuickBattleMagicItemsAndTick1BootstrapParity(installRoot); });
   run("refusals", [&] { testStrictRefusals(installRoot); });
   std::cout << "native-multi-wizard-test: all checks passed\n";
   return 0;

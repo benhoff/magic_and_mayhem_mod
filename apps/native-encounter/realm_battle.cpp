@@ -331,6 +331,7 @@ RealmBattleFeatureFlags computeRealmBattleFlags(const std::filesystem::path &ins
                           request.quickBattleControlLimit.has_value() ||
                           request.quickBattleLives.has_value() ||
                           request.quickBattleGameTime.has_value() ||
+                          request.quickBattleMagicItems.has_value() ||
                           request.quickBattleHandicaps.has_value() ||
                           request.quickBattleNoInitialGuards;
   f.hasHermesSpecies = hasCaseInsensitiveFile(install / "Creatures/Hermes.ani");
@@ -456,6 +457,7 @@ void appendRulesAndHermesSections(const std::filesystem::path &install,
     if (request.quickBattleHandicaps) qbMask |= 64u;
     if (request.quickBattleNoInitialGuards) qbMask |= 128u;
     if (request.quickBattleGameTime) qbMask |= 256u;
+    if (request.quickBattleMagicItems) qbMask |= 512u;
     putWord(out, qbMask);
     if (request.quickBattlePlacesOfPower)
       putWord(out, std::min(*request.quickBattlePlacesOfPower, 15u));
@@ -475,6 +477,8 @@ void appendRulesAndHermesSections(const std::filesystem::path &install,
     }
     if (request.quickBattleGameTime)
       putWord(out, std::min(*request.quickBattleGameTime, 240u));
+    if (request.quickBattleMagicItems)
+      putWord(out, std::min(*request.quickBattleMagicItems, 21u));
   }
   if (feat.hasHermesSpecies) {
     putBlob(out, readCaseInsensitive(install / "Creatures/Hermes.ani"));

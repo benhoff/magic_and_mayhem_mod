@@ -125,6 +125,7 @@ struct RealmBattleRequest {
   std::optional<unsigned> quickBattleControlLimit; // 0..30 applied to all wizards (0x6c378c)
   std::optional<unsigned> quickBattleLives;        // 1..20 lives per wizard (0x6c377c)
   std::optional<unsigned> quickBattleGameTime;     // 0..240 minutes (0x6c3778)
+  std::optional<unsigned> quickBattleMagicItems;   // 0..21 starting magic items (0x5751b0)
   std::optional<std::array<unsigned, 8>> quickBattleHandicaps; // 0..50% per wizard (0x6c3750)
   bool quickBattleNoInitialGuards = false;         // Authentic Quick Battle: spawn wizards alone
   // Opt-in official UK SP1 (v1.100) gameplay balance overlay (spells.cfg,
