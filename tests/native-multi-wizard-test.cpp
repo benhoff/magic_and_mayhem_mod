@@ -973,6 +973,154 @@ void testQuickBattlePe32StatHandicapLivesAndManaSpriteParity(
               "second mid-match kill at T85 accumulates +800/-800 and schedules next respawn");
     }
   }
+
+  // 5. Quick Battle edge mechanics: GameTime expiry (win & tie + CMD1 v44 roundtrip),
+  //    self-kill & environment-kill scoring with escalating catch-up Mana Sprites,
+  //    and drop-artefact / skip-Mana-Sprite on Quick Battle death (0x005137d0).
+  {
+    RealmBattleRequest req;
+    req.realm = "Multiplayer";
+    req.regionId = 4u;
+    req.regionSeed = 18u;
+    req.summonRoster = allCreatureSpecies();
+    req.poolCapacity = 64u;
+    req.startingMana = 120u;
+    req.difficulty = 0u;
+    req.humanPlayer = true;
+    req.powerPointsOnly = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = false;
+    req.talismans = {3u, 3u, 3u};
+    req.quickBattlePlacesOfPower = 2u;
+    req.quickBattleManaSprites = 4u;
+    req.quickBattleArtefacts = 4u;
+    req.quickBattleHealth = 200u;
+    req.quickBattleControlLimit = 15u;
+    req.quickBattleLives = 3u;
+    req.quickBattleGameTime = 5u;
+    req.quickBattleMagicItems = 0u;
+    req.quickBattleNoInitialGuards = true;
+    req.wizards = {{"", 0u, true, false}, {"", 1u, false, false}};
+
+    const Profile p = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    // 5a. GameTime expiry win (+50 partial hit -> victory on expiry, all remainingLives zeroed) + v44 roundtrip
+    {
+      auto live = createLive(p, 18u);
+      require(live.continuation().native.wizards->quickBattleRemainingTicks == 5u * 60u * 15u &&
+                  !live.continuation().native.wizards->quickBattleTimeExpired,
+              "GameTime=5 initializes 4500 ticks (5 min * 60s * 15Hz)");
+      live.mutateWithCommands([&](cs::Continuation &c, cs::model::OwnedCreatureCommands &cmds) {
+        auto fx = consequences(p)(c);
+        if (fx.bindCommands) fx.bindCommands(cmds);
+        fx.damage(c.world.creatures[1], 50, 0, 0u);
+        c.native.wizards->quickBattleRemainingTicks = 1u;
+      });
+      (void)live.step();
+      const auto &c = live.continuation();
+      const auto &ws = *c.native.wizards;
+      require(ws.quickBattleTimeExpired && ws.quickBattleRemainingTicks == 0u,
+              "0x0046ba24: GameTime expiry sets quickBattleTimeExpired");
+      require(ws.quickBattleRuntimes[0].remainingLives == 0u &&
+                  ws.quickBattleRuntimes[1].remainingLives == 0u &&
+                  ws.quickBattleRuntimes[0].score == 50 &&
+                  ws.quickBattleRuntimes[1].score == -50,
+              "0x0046bb5f: GameTime expiry zeroes all remainingLives and preserves scores");
+      const auto out = evaluateBattleOutcome(c, 0);
+      require(out.result == BattleResult::victory && out.winningOwner == 0,
+              "GameTime expiry awards victory to highest-scoring owner");
+      const auto rtBytes = cs::encode(c);
+      const auto rtDecoded = cs::decode(rtBytes);
+      require(rtDecoded.native.wizards &&
+                  rtDecoded.native.wizards->quickBattleTimeExpired &&
+                  rtDecoded.native.wizards->quickBattleRemainingTicks == 0u &&
+                  rtDecoded.native.wizards->quickBattleRuntimes[0].score == 50,
+              "CMD1 v44 roundtrip preserves Quick Battle timer expiry state");
+    }
+    // 5b. GameTime expiry tie (0 == 0 -> draw)
+    {
+      auto live = createLive(p, 18u);
+      live.mutateWithCommands([&](cs::Continuation &c, cs::model::OwnedCreatureCommands &) {
+        c.native.wizards->quickBattleRemainingTicks = 1u;
+      });
+      (void)live.step();
+      const auto out = evaluateBattleOutcome(live.continuation(), 0);
+      require(out.result == BattleResult::draw && out.winningOwner == -1,
+              "GameTime expiry with tied top scores resolves to draw");
+    }
+    // 5c. Self-kill (killer=1), env-kill (killer=-1), escalating catch-up sprites (2 -> 3),
+    //     and drop carried artefact (15) while skipping Mana Sprite (19) on death (0x005137d0)
+    {
+      auto live = createLive(p, 18u);
+      auto countActiveWo = [](const cs::Continuation &c) -> unsigned {
+        unsigned n = 0u;
+        for (const auto &wo : c.native.worldObjects)
+          if (wo.active) ++n;
+        return n;
+      };
+      const unsigned baseWo = countActiveWo(live.continuation());
+      const unsigned baseMs = live.continuation().native.activeManaSpriteCount;
+      // Give Wizard 1 both a Mana Sprite (19) and Glasses of Vision (15), then self-kill (killer=1).
+      live.mutateWithCommands([&](cs::Continuation &c, cs::model::OwnedCreatureCommands &cmds) {
+        auto &w1 = c.world.creatures[1];
+        w1.inventory[0] = {19u, 30u, 1u, 1u};
+        w1.inventory[1] = {15u, 1u, 1u, 1u};
+        w1.inventoryCount = 2u;
+        auto fx = consequences(p)(c);
+        if (fx.bindCommands) fx.bindCommands(cmds);
+        fx.damage(w1, 9999, 1, 1u);
+        cs::updateNativeWorldPlannerSources(c);
+      });
+      {
+        const auto &c = live.continuation();
+        const auto &qb = c.native.wizards->quickBattleRuntimes;
+        require(qb[0].kills == 0u && qb[0].score == 0 &&
+                    qb[1].kills == 0u && qb[1].deaths == 1u && qb[1].score == -400 &&
+                    qb[1].remainingLives == 2u && qb[1].respawnTimerTicks == 50u,
+                "0x005077d3: self-kill penalizes victim -400 without crediting any killer");
+        bool foundDroppedGlasses = false;
+        for (const auto &wo : c.native.worldObjects)
+          if (wo.active && wo.objectType == 15u)
+            foundDroppedGlasses = true;
+        require(foundDroppedGlasses && countActiveWo(c) == baseWo + 1u &&
+                    c.native.activeManaSpriteCount == baseMs,
+                "0x0051381b: Quick Battle death drops carried artefact (15) and skips Mana Sprite (19)");
+      }
+      for (int t = 0; t < 50; ++t)
+        (void)live.step();
+      {
+        const auto &w1 = live.continuation().world.creatures[1];
+        unsigned sprites = 0u;
+        for (const auto &it : w1.inventory)
+          if (it.available != 0u && it.kind == 19u)
+            sprites += (it.count > 0u ? it.count : 1u);
+        require(w1.ai.active && w1.ai.health == 200u && sprites == 2u,
+                "first respawn after self-kill grants 2 catch-up Mana Sprites");
+      }
+      // Second kill by environment (killer=-1) -> no killer credit, 3 catch-up Mana Sprites on respawn.
+      live.mutateWithCommands([&](cs::Continuation &c, cs::model::OwnedCreatureCommands &cmds) {
+        auto fx = consequences(p)(c);
+        if (fx.bindCommands) fx.bindCommands(cmds);
+        fx.damage(c.world.creatures[1], 9999, -1, UINT32_MAX);
+        cs::updateNativeWorldPlannerSources(c);
+      });
+      for (int t = 0; t < 50; ++t)
+        (void)live.step();
+      {
+        const auto &c = live.continuation();
+        const auto &qb = c.native.wizards->quickBattleRuntimes;
+        const auto &w1 = c.world.creatures[1];
+        unsigned sprites = 0u;
+        for (const auto &it : w1.inventory)
+          if (it.available != 0u && it.kind == 19u)
+            sprites += (it.count > 0u ? it.count : 1u);
+        require(qb[0].kills == 0u && qb[0].score == 0 &&
+                    qb[1].deaths == 2u && qb[1].score == -800 &&
+                    qb[1].remainingLives == 1u && w1.ai.active && w1.ai.health == 200u &&
+                    sprites == 3u,
+                "0x005077ce: environment kill gives 0 killer credit and escalates respawn sprites to 3");
+      }
+    }
+  }
 }
 
 void testQuickBattleMagicItemsAndTick1BootstrapParity(

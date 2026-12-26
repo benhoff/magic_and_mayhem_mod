@@ -114,6 +114,8 @@ CMD_KIND_NAMES = {
     17: "give_item",
     18: "damage_owner",
     19: "move_nearest_item",
+    20: "qb_expire_timer",
+    21: "give_item_owner",
 }
 
 ALL_CAMPAIGN_REGIONS: tuple[tuple[str, int], ...] = (

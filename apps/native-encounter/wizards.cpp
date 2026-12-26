@@ -114,6 +114,37 @@ BattleOutcome evaluateBattleOutcome(const cs::Continuation &c, int localOwner) {
       livingOwners.push_back(a.ai.owner);
   }
   out.livingWizards = unsigned(livingOwners.size());
+  // Exact Chaos.exe 0x0046ba24..0x0046bb79: Quick Battle GameTime expiry ends the
+  // match immediately and resolves winner by highest score (draw on top-score tie).
+  if (c.native.wizards->quickBattleTimeExpired && !qbRuntimes.empty()) {
+    std::int32_t bestScore = std::numeric_limits<std::int32_t>::min();
+    int bestOwner = -1;
+    bool tied = false;
+    for (std::size_t idx = 0u;
+         idx < qbRuntimes.size() && idx < c.native.wizards->controllers.size(); ++idx) {
+      const std::int32_t sc = qbRuntimes[idx].score;
+      const int own = int(idx);
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestOwner = own;
+        tied = false;
+      } else if (sc == bestScore) {
+        tied = true;
+      }
+    }
+    const bool checkLocal = (localOwner >= 0 && localOwner < 8);
+    if (tied || bestOwner < 0) {
+      out.result = BattleResult::draw;
+      out.winningOwner = -1;
+    } else {
+      out.winningOwner = bestOwner;
+      const bool localWon =
+          !checkLocal ||
+          (c.world.relation[unsigned(localOwner)][unsigned(bestOwner)] != 0);
+      out.result = localWon ? BattleResult::victory : BattleResult::defeat;
+    }
+    return out;
+  }
   if (livingOwners.empty()) {
     out.result = BattleResult::draw;
     return out;

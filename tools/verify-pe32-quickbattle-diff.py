@@ -823,6 +823,34 @@ SCENARIOS: dict[str, dict[str, Any]] = {
         "manaSpriteRegenRate": 20,
         "commandScript": "move_nearest_item 2 0 19\n",
     },
+    # Quick Battle edge-mechanics live-Wine suite (GameTime expiry/tie, self/env kill, drop-artefact/skip-sprite)
+    "qb_edge_gametime_expiry_win": {
+        "region": 4, "wizards": 2, "mana": 120, "health": 200, "pops": 2,
+        "manaSprites": 4, "artefacts": 4, "controlLimit": 15, "magicItems": 0,
+        "lives": 3, "gameTime": 5, "handicaps": (0, 0, 0, 0), "sp1": False, "stopTick": 55,
+        "expectedOutcome": "victory", "expectedWinner": 0,
+        "commandScript": "damage_owner 15 1 0 50\nqb_expire_timer 30\n",
+    },
+    "qb_edge_gametime_expiry_tie": {
+        "region": 4, "wizards": 2, "mana": 120, "health": 200, "pops": 2,
+        "manaSprites": 4, "artefacts": 4, "controlLimit": 15, "magicItems": 0,
+        "lives": 2, "gameTime": 5, "handicaps": (0, 0, 0, 0), "sp1": False, "stopTick": 45,
+        "expectedOutcome": "draw", "expectedWinner": -1,
+        "commandScript": "qb_expire_timer 20\n",
+    },
+    "qb_edge_self_and_env_kill": {
+        "region": 4, "wizards": 2, "mana": 120, "health": 200, "pops": 2,
+        "manaSprites": 4, "artefacts": 4, "controlLimit": 15, "magicItems": 0,
+        "lives": 3, "gameTime": 45, "handicaps": (0, 0, 0, 0), "sp1": False, "stopTick": 145,
+        "commandScript": "damage_owner 15 1 1 9999\ndamage_owner 85 1 -1 9999\n",
+    },
+    "qb_edge_drop_artefact_skip_sprite": {
+        "region": 4, "wizards": 2, "mana": 120, "health": 200, "pops": 2,
+        "manaSprites": 4, "artefacts": 4, "controlLimit": 15, "magicItems": 0,
+        "lives": 2, "gameTime": 45, "handicaps": (0, 0, 0, 0), "sp1": False, "stopTick": 85,
+        "expectArtefactDropTick": 20, "expectDroppedObjId": 15,
+        "commandScript": "give_item_owner 10 1 19\ngive_item_owner 12 1 15\ndamage_owner 20 1 0 9999\n",
+    },
 }
 
 SCENARIO_SUITES: dict[str, list[str]] = {
@@ -854,6 +882,12 @@ SCENARIO_SUITES: dict[str, list[str]] = {
         "qb_scripted_final_life_elimination",
         "qb_scripted_last_enemy_victory",
         "qb_scripted_mana_sprite_regen",
+    ],
+    "qb-edge": [
+        "qb_edge_gametime_expiry_win",
+        "qb_edge_gametime_expiry_tie",
+        "qb_edge_self_and_env_kill",
+        "qb_edge_drop_artefact_skip_sprite",
     ],
 }
 
@@ -1368,6 +1402,45 @@ def diff_scenario(name: str, sc: dict[str, Any], wine_trace: dict[str, Any], nat
                 diffs.append("scripted.spriteRegens: wine=0 (expected >=1 regen)")
             if n_sc["spriteRegens"] == 0:
                 diffs.append("scripted.spriteRegens: native=0 (expected >=1 regen)")
+        if sc.get("expectedOutcome"):
+            n_out = native_out.get("battleOutcome") or {}
+            if n_out.get("result") != sc["expectedOutcome"]:
+                diffs.append(
+                    f"scripted.nativeOutcome: expected={sc['expectedOutcome']} got={n_out.get('result')}"
+                )
+            if "expectedWinner" in sc and n_out.get("winningOwner") != sc["expectedWinner"]:
+                diffs.append(
+                    f"scripted.nativeWinner: expected={sc['expectedWinner']} got={n_out.get('winningOwner')}"
+                )
+        if sc.get("expectArtefactDropTick"):
+            dt = int(sc["expectArtefactDropTick"])
+            exp_oid = int(sc.get("expectDroppedObjId", 15))
+            # Wine: verify worldObjectDeltas shows a spawned object of exp_oid near death tick
+            # and NO extra Mana Sprite (19) spawned on death.
+            w_wods = wine_trace.get("worldObjectDeltas") or []
+            w_dropped_art = [
+                d for d in w_wods
+                if dt <= int(d.get("tick", 0)) <= dt + 3 and int(d.get("objectId", 0)) == exp_oid and d.get("event") == "spawn"
+            ]
+            w_dropped_sprite = [
+                d for d in w_wods
+                if dt <= int(d.get("tick", 0)) <= dt + 3 and int(d.get("objectId", 0)) == 19 and d.get("event") == "spawn"
+            ]
+            # Native: verify activeWorldObjects increased by +1 across death tick while
+            # activeManaSpriteCount stayed unchanged (artefact dropped, Mana Sprite skipped).
+            n_before = next((s for s in n_snaps if int(s.get("tick", 0)) == dt - 1), None)
+            n_after = next((s for s in n_snaps if int(s.get("tick", 0)) == dt + 1), None)
+            if not w_dropped_art:
+                diffs.append(f"scripted.wineDropArtefact: no objectId={exp_oid} spawned near T{dt}")
+            if w_dropped_sprite:
+                diffs.append(f"scripted.wineSkipSpriteOnDeath: unexpected Mana Sprite dropped near T{dt}")
+            if n_before and n_after:
+                n_wo_delta = int(n_after.get("activeWorldObjects", 0)) - int(n_before.get("activeWorldObjects", 0))
+                n_ms_delta = int(n_after.get("activeManaSpriteCount", 0)) - int(n_before.get("activeManaSpriteCount", 0))
+                if n_wo_delta < 1:
+                    diffs.append(f"scripted.nativeDropArtefact: activeWorldObjects delta={n_wo_delta} (expected >=1)")
+                if n_ms_delta != 0:
+                    diffs.append(f"scripted.nativeSkipSpriteOnDeath: activeManaSpriteCount delta={n_ms_delta} (expected 0)")
 
     return {
         "scenario": name,
@@ -1386,7 +1459,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["probe", "run", "diff"])
     ap.add_argument("--scenarios", default="all")
-    ap.add_argument("--suite", choices=["all", "setup", "ai120", "longrun", "scripted"], default=None)
+    ap.add_argument("--suite", choices=["all", "setup", "ai120", "longrun", "scripted", "qb-edge"], default=None)
     ap.add_argument("--cache-dir", default=str(REPO / "working/tests/qb-wine-cache"))
     ap.add_argument("--dump-bin", default=None)
     ap.add_argument("--region", type=int, default=1)

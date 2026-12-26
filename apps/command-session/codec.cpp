@@ -401,6 +401,10 @@ struct Writer {
         }
         word(v.manaSpriteRegenTicks);
       }
+      if(version>=44){
+        word(v.quickBattleRemainingTicks);
+        word(v.quickBattleTimeExpired?1u:0u);
+      }
     }
     else if constexpr(std::is_same_v<T,NativeWizardEffect>){if(version<32)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
     else if constexpr(std::is_same_v<T,NativeWizardPlan>){if(version<21)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
@@ -700,6 +704,13 @@ struct Reader {
         }
         v.manaSpriteRegenTicks=word();
         need(v.manaSpriteRegenTicks<=1000000u,"native mana sprite regen ticks bound");
+      }
+      v.quickBattleRemainingTicks=0u;
+      v.quickBattleTimeExpired=false;
+      if(version>=44){
+        v.quickBattleRemainingTicks=word();
+        need(v.quickBattleRemainingTicks<=10000000u,"native quick battle remaining ticks bound");
+        v.quickBattleTimeExpired=(word()!=0u);
       }
     }
     else if constexpr(std::is_same_v<T,NativeWizardEffect>){if(version<32)std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));else std::apply([&](auto &...x){(value(x),...);},fields(v));}
@@ -1009,6 +1020,11 @@ game::Bytes encode(const Continuation &input, unsigned version){
       input.native.wizards &&
       (!input.native.wizards->quickBattleRuntimes.empty() ||
        input.native.wizards->manaSpriteRegenTicks!=0u);
+  const bool hasV44State=
+      input.native.wizards &&
+      (input.native.wizards->quickBattleRemainingTicks!=0u ||
+       input.native.wizards->quickBattleTimeExpired);
+  if(!version && hasV44State)version=44;
   if(!version && hasV43State)version=43;
   if(!version && hasV42State)version=42;
   if(!version && hasV41State)version=41;
@@ -1035,7 +1051,8 @@ game::Bytes encode(const Continuation &input, unsigned version){
   if(!version && driver)version=19;
   if(!version && extended)version=18;
   if(!version)version=input.native.ownerSources || (input.native.ownerPlanner && !input.native.ownerPlanner->members.empty())?17:16;
-  validate(input);need(version>=1&&version<=43,"unsupported native command write version");
+  validate(input);need(version>=1&&version<=44,"unsupported native command write version");
+  if(version<44)need(!hasV44State,"legacy command write loses v44 quick battle game timer state");
   if(version<43)need(!hasV43State,"legacy command write loses v43 quick battle lives/score/mana sprite regen state");
   if(version<42)need(!hasV42State,"legacy command write loses v42 blast lease/fire/teleport/holy water state");
   if(version<41)need(!hasV41State,"legacy command write loses v41 mana sprite/collapse/glasses/catchup state");
@@ -1092,7 +1109,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
 }
 Continuation decode(const game::Bytes &bytes){
   need(bytes.size()>=8&&bytes.size()<=16*1024*1024&&game::Bytes(bytes.begin(),bytes.begin()+4)==game::Bytes{'C','M','D','1'},"unknown native command continuation");
-  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=43,"unsupported native command continuation version");Continuation c;r.version=version;
+  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=44,"unsupported native command continuation version");Continuation c;r.version=version;
   if(version==1)std::apply([&](auto &...x){(r.value(x),...);},fieldsV1(c));
   else if(version==2)std::apply([&](auto &...x){(r.value(x),...);},fieldsV2(c));
   else if(version==3)std::apply([&](auto &...x){(r.value(x),...);},fieldsV3(c));

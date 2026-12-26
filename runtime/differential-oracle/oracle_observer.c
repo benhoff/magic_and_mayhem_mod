@@ -154,6 +154,8 @@ enum OracleCmdKind {
   ORACLE_CMD_GIVE_ITEM = 17u,
   ORACLE_CMD_DAMAGE_OWNER = 18u,
   ORACLE_CMD_MOVE_NEAREST_ITEM = 19u,
+  ORACLE_CMD_QB_EXPIRE_TIMER = 20u,
+  ORACLE_CMD_GIVE_ITEM_OWNER = 21u,
 };
 
 struct OracleScriptCmd {
@@ -541,6 +543,14 @@ static void load_command_script(const char *path) {
       cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* victim_owner */
       cmd.a1 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* killer_owner (-1 none) */
       cmd.a2 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* positive damage amount */
+    } else if (token_eq(word, wlen, "qb_expire_timer")) {
+      cmd.kind = ORACLE_CMD_QB_EXPIRE_TIMER;
+      cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
+    } else if (token_eq(word, wlen, "give_item_owner")) {
+      cmd.kind = ORACLE_CMD_GIVE_ITEM_OWNER;
+      cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
+      cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* owner */
+      cmd.a1 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* object_id */
     } else {
       ok = 0;
     }
@@ -1820,6 +1830,55 @@ static void dispatch_scheduled_commands(uint32_t tick) {
             int32_t delta = -(int32_t)(cmd->a2 > 0u ? cmd->a2 : 100000u);
             mod_hp((void *)(uintptr_t)cp, delta, (int32_t)cmd->a1, 0, 1);
             accepted = 1u;
+            break;
+          }
+        }
+      }
+    } else if (cmd->kind == ORACLE_CMD_QB_EXPIRE_TIMER) {
+      /* Exact Chaos.exe 0x0046ba24..0x0046bb79: force g_qbGameTimeSeconds (0x005fc864)
+       * to 0 while World+0x10317 (0x006dbe8f, hasGameTime) is 1 so World::Update executes
+       * the authentic GameTime expiry path on this tick. */
+      *(volatile uint32_t *)(uintptr_t)0x006dbe8fu = 1u;
+      *(volatile uint32_t *)(uintptr_t)0x005fc864u = 0u;
+      accepted = 1u;
+    } else if (cmd->kind == ORACLE_CMD_GIVE_ITEM_OWNER) {
+      /* Exact Creature::AddInventoryItem(objectId, Data1..Data4, notifyUi=1) at 0x005097b0
+       * applied to the living non-illusion wizard of owner (cmd->a0). */
+      uint32_t cbase = read_u32_safe(0x006def58u);
+      uint32_t ccap = read_u32_safe(0x006def5cu);
+      uint32_t chi = read_u32_safe(0x006df180u);
+      uint32_t limit = (chi < ccap) ? chi : ccap;
+      if (limit > 256u)
+        limit = 256u;
+      uint32_t obj_specs_base = read_u32_safe(0x006b1250u);
+      uint32_t obj_specs_cnt = read_u32_safe(0x006b1254u);
+      if (cbase >= 0x00010000u && limit > 0u &&
+          obj_specs_base >= 0x00010000u && cmd->a1 < obj_specs_cnt) {
+        for (uint32_t s = 0u; s < limit; ++s) {
+          uint32_t cp = cbase + s * 0xe4bu;
+          if (read_u32_safe(cp + 0x04u) == 0u)
+            continue;
+          if ((int32_t)read_u32_safe(cp + 0xe4u) <= 0)
+            continue;
+          if (read_u32_safe(cp + 0x7cu) != 0u)
+            continue;
+          if (read_u32_safe(cp + 0x174u) != cmd->a0)
+            continue;
+          uint32_t spec_ptr = read_u32_safe(cp + 0xacu);
+          uint32_t sp = (spec_ptr >= 0x00010000u)
+                            ? (read_u32_safe(spec_ptr) & 0xffu)
+                            : (read_u32_safe(cp + 0xa8u) & 0xffu);
+          if (sp == 0u || sp == 24u || sp == 25u || sp == 26u) {
+            uint32_t ob = obj_specs_base + cmd->a1 * 0x20u;
+            int32_t d1 = (int32_t)read_u32_safe(ob + 0x00u);
+            int32_t d2 = (int32_t)read_u32_safe(ob + 0x04u);
+            int32_t d3 = (int32_t)read_u32_safe(ob + 0x08u);
+            int32_t d4 = (int32_t)read_u32_safe(ob + 0x0cu);
+            typedef int (__attribute__((thiscall)) *AddInvFn)(
+                void *, uint32_t, int32_t, int32_t, int32_t, int32_t, uint32_t);
+            AddInvFn add_inv = (AddInvFn)0x005097b0u;
+            int rc = add_inv((void *)(uintptr_t)cp, cmd->a1, d1, d2, d3, d4, 1u);
+            accepted = (rc != 0) ? 1u : 0u;
             break;
           }
         }

@@ -4254,10 +4254,50 @@ int runQuickBattleDump(const fs::path &install,
   // Step ticks and record tick summaries
   *os << "  \"simSnapshots\": [\n";
   for (unsigned t = 1; t <= ticks; ++t) {
-    // Dispatch movement commands before stepping tick t.
+    // Dispatch pre-step commands (movement, give_item_owner, qb_expire_timer).
     for (const auto &cmd : cmds) {
-      if (cmd.tick != t ||
-          (cmd.kind != "move_item" && cmd.kind != "move_nearest_item") ||
+      if (cmd.tick != t)
+        continue;
+      if (cmd.kind == "qb_expire_timer") {
+        live.mutateWithCommands([&](cs::Continuation &c, cs::model::OwnedCreatureCommands &) {
+          if (c.native.wizards && !c.native.wizards->quickBattleTimeExpired)
+            c.native.wizards->quickBattleRemainingTicks = 1u;
+        });
+        continue;
+      }
+      if (cmd.kind == "give_item_owner" && cmd.args.size() >= 2u) {
+        const int targetOwner = cmd.args[0];
+        const unsigned objId = unsigned(std::max(0, cmd.args[1]));
+        live.mutateWithCommands([&](cs::Continuation &c, cs::model::OwnedCreatureCommands &) {
+          if (!c.native.wizards || targetOwner < 0 ||
+              unsigned(targetOwner) >= c.native.wizards->controllers.size())
+            return;
+          const unsigned wSlot = c.native.wizards->controllers[unsigned(targetOwner)].actor;
+          if (wSlot >= c.world.creatures.size())
+            return;
+          auto &wiz = c.world.creatures[wSlot];
+          if (!wiz.ai.active || wiz.ai.health == 0u)
+            return;
+          const auto *spec = objId <= 122u ? profile.artifactCatalog.find(objId) : nullptr;
+          unsigned mag = 1u;
+          if (spec) {
+            if (spec->manaRestore > 0) mag = unsigned(spec->manaRestore);
+            else if (spec->durationTicks > 0) mag = unsigned(spec->durationTicks);
+          }
+          for (auto &slot : wiz.inventory) {
+            if (!slot.available) {
+              slot.kind = objId;
+              slot.magnitude = mag;
+              slot.count = 1u;
+              slot.available = 1u;
+              ++wiz.inventoryCount;
+              break;
+            }
+          }
+        });
+        continue;
+      }
+      if ((cmd.kind != "move_item" && cmd.kind != "move_nearest_item") ||
           cmd.args.size() < 2u)
         continue;
       const unsigned actorSlot = unsigned(std::max(0, cmd.args[0]));
@@ -4352,6 +4392,14 @@ int runQuickBattleDump(const fs::path &install,
     *os << "}";
   }
   *os << "\n  ],\n";
+  const auto endOutcome = enc::evaluateBattleOutcome(live.continuation(), 0);
+  const char *outcomeStr = "ongoing";
+  if (endOutcome.result == enc::BattleResult::victory) outcomeStr = "victory";
+  else if (endOutcome.result == enc::BattleResult::defeat) outcomeStr = "defeat";
+  else if (endOutcome.result == enc::BattleResult::draw) outcomeStr = "draw";
+  *os << "  \"battleOutcome\": {\"result\":\"" << outcomeStr
+      << "\",\"winningOwner\":" << endOutcome.winningOwner
+      << ",\"livingWizards\":" << endOutcome.livingWizards << "},\n";
   *os << "  \"qbPlayerStates\": [\n" << qbStatesJson.str() << "\n  ]\n}\n";
   return 0;
 }

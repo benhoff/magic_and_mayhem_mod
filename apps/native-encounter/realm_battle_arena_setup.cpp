@@ -506,6 +506,9 @@ void populateWizardActorsAndControllers(const DecodedRealmBattleInputs &d, const
       rt.score = 0;
       rt.handicapPct = w < p.quickBattleHandicaps.size() ? p.quickBattleHandicaps[w] : 0u;
     }
+    ws.quickBattleTimeExpired = false;
+    ws.quickBattleRemainingTicks =
+        p.quickBattleGameTime > 0u ? (p.quickBattleGameTime * 60u * 15u) : 0u;
   }
 }
 

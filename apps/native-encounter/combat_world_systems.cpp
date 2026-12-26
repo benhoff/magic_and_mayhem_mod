@@ -710,6 +710,20 @@ void Combat::advanceWorldObjects() {
 void Combat::advancePreCreatureSystems() {
   ensureArtifactSlots();
   if (c.native.wizards) {
+    // Exact Chaos.exe 0x0046ba24..0x0046bb79: Quick Battle GameTime expiry ends
+    // the match and zeroes PlayerInfo[0..3].remainingLives for all players.
+    auto &wsQb = *c.native.wizards;
+    if (!wsQb.quickBattleRuntimes.empty() && !wsQb.quickBattleTimeExpired &&
+        wsQb.quickBattleRemainingTicks > 0u) {
+      --wsQb.quickBattleRemainingTicks;
+      if (wsQb.quickBattleRemainingTicks == 0u) {
+        wsQb.quickBattleTimeExpired = true;
+        for (auto &rt : wsQb.quickBattleRuntimes) {
+          rt.remainingLives = 0u;
+          rt.respawnTimerTicks = 0u;
+        }
+      }
+    }
     // Exact Chaos.exe 0x004724c0: advance Quick Battle 50-tick wizard respawn timers.
     auto &qb = c.native.wizards->quickBattleRuntimes;
     for (unsigned w = 0u; w < qb.size() && w < c.native.wizards->controllers.size(); ++w) {

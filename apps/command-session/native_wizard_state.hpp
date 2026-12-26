@@ -493,6 +493,10 @@ struct NativeWizardState {
   };
   std::vector<Pe32QuickBattleWizardRuntime> quickBattleRuntimes;
   unsigned manaSpriteRegenTicks = 0u;
+  // Exact Chaos.exe 0x0046a87f..0x0046bb79 Quick Battle GameTime countdown
+  // (15 ticks/sec from GameTime minutes * 60s) and timer-expiry latch.
+  unsigned quickBattleRemainingTicks = 0u;
+  bool quickBattleTimeExpired = false;
 };
 // Derive controller.learned from controller.spellbook + ingredientRecipes.
 void recomputeWizardSpellbook(NativeWizardController &controller,
