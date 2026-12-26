@@ -169,6 +169,10 @@ public:
 
     // Direct stamps (matching 0x004f2140 and 0x004f1c60).
     void stampFowAt(int cx, int cy, int cz, int radiusIndex = kPe32FowRadiusIndex);
+    // Exact Chaos.exe 0x005670b1..0x005670d4 & 0x00567c7f..0x00567ca2 dialogue
+    // Illuminate=True one-shot reveal: stamps FOW + explored shroud and updates
+    // displayGrid immediately without introducing a persistent observation point.
+    void stampImmediateFowReveal(int cx, int cy, int cz, int radiusIndex = kPe32FowRadiusIndex);
     void stampDynamicLightAt(int cx, int cy, int cz, int radiusIndex);
 
     // Cell queries (toroidal X/Y wrap, half-Z shift z >> 1 clamped to [0, halfDepth-1]).

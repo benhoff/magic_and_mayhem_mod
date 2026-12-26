@@ -588,6 +588,16 @@ void applySavedActorPlacementAndCommand(
       maint.flight809 = std::min(sc.flight809, 65535u);
     if (sc.status821 > 0u)
       maint.status821 = std::min(sc.status821, 65535u);
+    // Exact Chaos.exe 0x005263bb / 0x00528af3: restore equipped wizard/creature overlay mode
+    // (1 = Excalibur floating sword, 3 = Ornithopter wings). Excalibur persists until
+    // dispelled/replaced in PE32 even when +0x821 is 0, so keep status821 nonzero.
+    if (sc.modeKind == 1u) {
+      actor.animationKind = 1u;
+      if (maint.status821 == 0u)
+        maint.status821 = 65535u;
+    } else if (sc.modeKind == 3u) {
+      actor.animationKind = 3u;
+    }
     if (sc.status8c5 > 0u)
       maint.status8c5 = std::min(sc.status8c5, 65535u);
     // Exact Chaos.exe +0x8cd: -1 means not stoned, >= 0 means petrified counter.
@@ -2417,6 +2427,31 @@ CampaignMissionSession::applyOriginalSavedWorld(
 
   if (!newBindings.empty())
     actors_ = std::move(newBindings);
+
+  // Restore exact Map+0x66b2 live world-space EventAreas (map-list-72, 0x0049f3f0)
+  // so SpeechLocation, DeploymentLocation, PortalLocation, and trigger areas match
+  // the actual saved random section placement/rotation in the .sav file.
+  if (!savedWorld.mapEventAreas.empty()) {
+    const auto dims = session_.continuation().world.dimensions;
+    const auto &prevAreas = runner_.areas();
+    game::ScenarioAreaIndex restoredAreas;
+    restoredAreas.setMapDimensions(
+        dims.x > 0 ? dims.x : prevAreas.mapWidth(),
+        dims.y > 0 ? dims.y : prevAreas.mapHeight());
+    for (const auto &ea : savedWorld.mapEventAreas) {
+      if (ea.name.empty())
+        continue;
+      int rot = 0;
+      const auto existing = prevAreas.findAreas(ea.name);
+      if (existing.size() == 1u)
+        rot = existing.front().sectionRotation;
+      restoredAreas.addWrappedArea(ea.name, {ea.x1, ea.y1, ea.z1}, {ea.x2, ea.y2, ea.z2}, rot);
+    }
+    if (restoredAreas.areaCount() > 0u) {
+      runner_.replaceAreas(std::move(restoredAreas));
+      hasCustomEventAreas_ = true;
+    }
+  }
 
   // 5. Restore door open/closed/unlocked states from Map::Save (0x00501a60) cells.
   restoreSavedDoorStates(savedWorld, report);

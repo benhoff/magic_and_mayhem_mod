@@ -440,8 +440,8 @@ inline bool inChaosHudRegion(int x, int y, int w, int h) {
     return true;
   if (x >= w - 540 && y >= h - 168)
     return true;
-  // Retail bottom spell-bar braid & orb slots extend leftward to x ~ 36 (y >= h - 56).
-  if (x >= 36 && y >= h - 56)
+  // Retail bottom spell-bar braid & orb slots span y >= h - 56 across the bottom strip.
+  if (y >= h - 56)
     return true;
   return false;
 }
@@ -862,6 +862,12 @@ std::unique_ptr<scene::EncounterScene> openSceneForConfig(
         mnm::game::simulation::kPe32MrRecoveryDelayMax) {
       prof.pe32StatusTick.mrRecoveryDelay =
           mnm::game::simulation::kPe32MrRecoveryDelayMax;
+    }
+    // RBF-18: retail Chaos.exe cold-booting a .sav rebuilds the underwater
+    // palette from .data defaults 0x005e15d8..e8 ({-0.3, 0.1, 0.7}) without
+    // reloading <Realm>.cfg's {-0.1, 0.1, 0.6}.
+    if (!savPath.empty() && prof.waterLevel > 0u) {
+      scenePtr->setTerrainTintOverride(std::array<double, 3>{-0.3, 0.1, 0.7});
     }
   }
   if (disableWeather)
@@ -1425,7 +1431,9 @@ int main(int argc, char **argv) try {
                                           std::abs(m.colorBiasRgb[1]),
                                           std::abs(m.colorBiasRgb[2])});
       const double blackDelta = std::abs(m.nativeBlackFrac - m.wineBlackFrac);
-      const bool isSpeech = (pkt.hdr.speechActive != 0);
+      const bool isSpeech =
+          (pkt.hdr.speechActive != 0) ||
+          (hasPrev && prevHdr.speechActive != 0);
       if (isSpeech)
         ++speechCount;
       const bool isOutlier =

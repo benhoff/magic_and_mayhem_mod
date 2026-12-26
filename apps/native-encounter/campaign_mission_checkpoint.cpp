@@ -10,7 +10,7 @@ namespace {
 
 // Binary codec for MNMMIS01 CampaignMissionCheckpoint.
 constexpr std::array<std::uint8_t, 8> kMissionMagic{{'M', 'N', 'M', 'M', 'I', 'S', '0', '1'}};
-constexpr std::uint32_t kMissionVersion = 10;
+constexpr std::uint32_t kMissionVersion = 11;
 constexpr std::size_t kMaxMissionBytes = 32u * 1024u * 1024u;
 constexpr std::uint32_t kMaxString = 8192;
 constexpr std::uint32_t kMaxList = 4096;
@@ -317,6 +317,19 @@ game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &cp) {
     w.i32(f);
   for (const auto &a : cp.actors)
     w.u8(a.temporary ? 1 : 0);
+  // MNMMIS01 v11: persist exact PE32 Map+0x66b2 (map-list-72) EventAreas when restored from .sav.
+  need(cp.eventAreas.size() <= kMaxList, "mission eventAreas exceed limit");
+  w.u32(static_cast<std::uint32_t>(cp.eventAreas.size()));
+  for (const auto &ea : cp.eventAreas) {
+    w.str(ea.name);
+    w.i32(ea.minPoint.x);
+    w.i32(ea.minPoint.y);
+    w.i32(ea.minPoint.z);
+    w.i32(ea.maxPoint.x);
+    w.i32(ea.maxPoint.y);
+    w.i32(ea.maxPoint.z);
+    w.i32(ea.sectionRotation);
+  }
   return w.out;
 }
 
@@ -567,6 +580,23 @@ CampaignMissionCheckpoint decodeMissionCheckpoint(const game::Bytes &bytes) {
     for (auto &a : cp.actors)
       a.temporary = r.flag();
   }
+  if (version >= 11u) {
+    const auto eaCount = r.u32();
+    need(eaCount <= kMaxList, "mission eventAreas count exceeds limit");
+    cp.eventAreas.reserve(eaCount);
+    for (std::uint32_t i = 0u; i < eaCount; ++i) {
+      game::ScenarioAreaBox box;
+      box.name = r.str();
+      box.minPoint.x = r.i32();
+      box.minPoint.y = r.i32();
+      box.minPoint.z = r.i32();
+      box.maxPoint.x = r.i32();
+      box.maxPoint.y = r.i32();
+      box.maxPoint.z = r.i32();
+      box.sectionRotation = r.i32();
+      cp.eventAreas.push_back(std::move(box));
+    }
+  }
 
   need(r.pos == bytes.size(), "unexpected trailing bytes in mission checkpoint");
   return cp;
@@ -600,6 +630,8 @@ CampaignMissionCheckpoint CampaignMissionSession::exportCheckpoint() const {
   cp.selectedCreatureType = selectedCreatureType_;
   cp.mapShroudGrid = savedFowShroudGrid_;
   cp.savedWorldCounter = savedWorldCounter_;
+  if (hasCustomEventAreas_)
+    cp.eventAreas = runner_.areas().allAreas();
   return cp;
 }
 

@@ -109,6 +109,9 @@ struct NativeSceneSourceBindings {
   // [ANI_6] (EFFECTS3, TRANSPARENT) seq 0..3 indexed by tile flammability tier.
   std::array<std::optional<EffectAniVisual>, 4> fireFlameVisuals{};
   std::array<std::optional<BurningFlameVisual>, 2> burningFlameVisuals{};
+  // Exact Chaos.exe 0x0052008a..0x005200d2 (Creature::EquipWizardMode mode 1 Excalibur):
+  // [ANI_36] (EFFECTS2 seq 40..47, NORMAL) indexed by animationFacing (0..7).
+  std::array<std::optional<EffectAniVisual>, 8> excaliburOverlayVisuals{};
   // Exact Chaos.exe 0x00492b40 -> ET 0x14 (ANI_64, EFFECTS4 seqs 2..17, TRANSPARENT50):
   // 4 width tiers x 4 quadrant sequences stacked vertically across 9 funnel layers.
   std::array<std::optional<EffectAniVisual>, 16> tornadoFunnelVisuals{};

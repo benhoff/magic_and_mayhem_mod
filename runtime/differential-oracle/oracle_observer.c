@@ -2621,7 +2621,15 @@ static void emit_capture_handshake(uint32_t tick, uint32_t tag, uint32_t fast_mo
   bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "cutMode", (int32_t)read_u32_safe(0x0068999du));
   bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "layerRamp", (int32_t)read_u32_safe(0x006899a1u));
   bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "screenMode", (int32_t)read_u8_safe(0x006de6d5u));
-  bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "speechActive", (int32_t)read_u8_safe(0x006c4838u + 0x21u));
+  {
+    const int32_t sp_any =
+        (read_u8_safe(0x006c4838u + 0x21u) != 0u ||
+         read_u8_safe(0x006c4838u + 0x22u) != 0u ||
+         read_u8_safe(0x006c4838u + 0x23u) != 0u)
+            ? 1
+            : 0;
+    bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "speechActive", sp_any);
+  }
   if (g_pending_saved_slot >= 0) {
     bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "savedSlot", g_pending_saved_slot);
     bp = append_kv_i32(body, bp, (uint32_t)sizeof(body), "savedTick", (int32_t)g_pending_saved_tick);

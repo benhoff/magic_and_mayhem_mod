@@ -381,6 +381,22 @@ void testPersistentShroudGridRestore() {
     const auto repA = grid.stepTick(units, rel, {});
     check(repA.fowCommitted && grid.fowSubTick() == 0,
           "setFowSubTick(N-1) commits on the very next tick");
+
+    // Dialogue Illuminate=True one-shot reveal (0x005670b1..0x005670d4):
+    // immediately illuminates displayGrid + explores shroudGrid at (10, 4, 2) on the
+    // same tick without adding a persistent observation point, then drops back to
+    // explored ambient shroud (-60) on the next 8-tick FOW cycle when unguarded.
+    check(grid.displayAt(10, 4, 2) == kPe32LightDarkest &&
+              grid.shroudAt(10, 4, 2) == kPe32LightDarkest,
+          "far dialogue target starts unexplored before stampImmediateFowReveal");
+    grid.stampImmediateFowReveal(10, 4, 2, 15);
+    check(grid.displayAt(10, 4, 2) > -60 && grid.shroudAt(10, 4, 2) == -60,
+          "stampImmediateFowReveal immediately lights displayGrid and explores shroudGrid");
+    for (int t = 0; t < 2 * kPe32FowAmortizedTicks; ++t) {
+        (void)grid.stepTick(units, rel, {});
+    }
+    check(grid.displayAt(10, 4, 2) == -60 && grid.shroudAt(10, 4, 2) == -60,
+          "unguarded Illuminate=True area drops cleanly to explored shroud on next FOW cycle");
 }
 
 } // namespace

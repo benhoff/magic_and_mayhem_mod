@@ -78,7 +78,29 @@ public:
                 }
             });
             const auto n=count();for(std::uint32_t i=0;i<n;++i) block("map-animation",[&]{skip(4);animation();});
-            skip(20);stateList("map-list-72",72);
+            skip(20);
+            block("map-list-72",[&]{
+                skip(16);
+                const auto areaCount=count();
+                const auto areaBase=c.p;
+                skip(std::uint64_t(areaCount)*72u);
+                if(areaCount>0u) {
+                    charge(std::uint64_t(areaCount)*sizeof(SavedWorldEventArea));
+                    result.mapEventAreas.reserve(areaCount);
+                    for(std::uint32_t i=0;i<areaCount;++i) {
+                        const std::size_t off=areaBase+std::size_t(i)*72u;
+                        SavedWorldEventArea ea{};
+                        ea.x1=persistence_detail::signedWord(c.b,off+0u);
+                        ea.y1=persistence_detail::signedWord(c.b,off+4u);
+                        ea.z1=persistence_detail::signedWord(c.b,off+8u);
+                        ea.x2=persistence_detail::signedWord(c.b,off+12u);
+                        ea.y2=persistence_detail::signedWord(c.b,off+16u);
+                        ea.z2=persistence_detail::signedWord(c.b,off+20u);
+                        ea.name=fixedString(c.b,off+24u,48u);
+                        result.mapEventAreas.push_back(std::move(ea));
+                    }
+                }
+            });
         });
     }
     std::uint32_t lastCreatureId=0u;

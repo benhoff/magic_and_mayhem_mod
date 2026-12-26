@@ -522,6 +522,49 @@ void EncounterScene::bindFireFlameVisuals(
       }
     }
   }
+
+  // 1i. Exact Chaos.exe 0x0052008a..0x005200d2 (Creature::EquipWizardMode mode 1 Excalibur):
+  //     Bind [ANI_36] (0x6898d0 + 0x240, 16-byte stride 0x10 -> ordinal 36, EFFECTS2 seq 40..47,
+  //     NORMAL) so creatures and wizards enchanted with Excalibur (animationKind == 1
+  //     or status821 > 0) render the floating Excalibur sword above their head.
+  constexpr std::size_t kExcaliburOverlayAniOrdinal = 36u;
+  if (kExcaliburOverlayAniOrdinal < effectCatalog.recipes.entries.size()) {
+    const auto &exCfg = effectCatalog.recipes.entries[kExcaliburOverlayAniOrdinal];
+    if (exCfg.assetIndex < sharedAnims.size()) {
+      const auto &exAnim = *sharedAnims[exCfg.assetIndex];
+      const assets::ResourceId exRes{assets::ResourceKind::effect,
+                                     "effects" + std::to_string(exCfg.assetIndex)};
+      if (isEffectAnimationRegistered(bindings_, exRes)) {
+        for (std::uint32_t facing = 0u; facing < 8u; ++facing) {
+          const std::uint32_t seq = exCfg.sequence + facing;
+          if (std::size_t(seq) + 1u >= exAnim.starts.size())
+            continue;
+          const auto first = exAnim.starts[seq];
+          const auto end = exAnim.starts[seq + 1u];
+          if (end <= first || end > exAnim.records.size())
+            continue;
+          std::vector<assets::AnimationRecord> recs(
+              exAnim.records.begin() + first, exAnim.records.begin() + end);
+          reconstruction::NoCdAnimationController ctrl(recs);
+          ctrl.start(false);
+          NativeSceneSourceBindings::EffectAniVisual exVis;
+          exVis.resource = exRes;
+          exVis.sequence = seq;
+          exVis.printer = exCfg.printer;
+          exVis.lit = true;
+          for (unsigned step = 0u; step < 64u; ++step) {
+            const std::int32_t ev = ctrl.tick();
+            if (ctrl.state().forward.displayedRecord.has_value())
+              exVis.cycleStates.push_back(ctrl.state());
+            if (ev == 1 || !ctrl.state().forward.active)
+              break;
+          }
+          if (!exVis.cycleStates.empty())
+            bindings_.excaliburOverlayVisuals[facing] = std::move(exVis);
+        }
+      }
+    }
+  }
 }
 
 void EncounterScene::bindExtendedSpellAndDeathVisuals() {
@@ -1153,6 +1196,8 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
   bindings_.worldObjectVisuals.clear();
   bindings_.extendedSpellVisuals.clear();
   bindings_.levitatePlatformVisuals = {};
+  bindings_.burningFlameVisuals = {};
+  bindings_.excaliburOverlayVisuals = {};
   pe32VfxConfig_ = render::Pe32VfxConfig::retailDefaults();
   pe32LightConfig_ = render::Pe32LightConfig::retailDefaults();
   pe32SelectTolerance_ = render::kPe32RetailSelectTolerance;

@@ -50,6 +50,7 @@ public:
     bool contains(std::string_view name, const Point& p, bool strictZ = false) const;
     std::optional<Point> centerOf(std::string_view name) const;
     std::vector<ScenarioAreaBox> findAreas(std::string_view name) const;
+    const std::vector<ScenarioAreaBox>& allAreas() const { return areas_; }
     std::size_t areaCount() const { return areas_.size(); }
 
 private:

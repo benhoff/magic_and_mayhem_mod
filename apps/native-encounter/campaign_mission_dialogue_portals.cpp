@@ -1111,12 +1111,13 @@ void CampaignMissionSession::applyDialogue(const game::ScenarioAction &action,
 
   // Exact Chaos.exe 0x00567065..0x005670d4 & 0x00567c6a..0x00567ca2:
   // Illuminate = True reveals an unseen speaking character (visible[0] = 30)
-  // and adds a player observation point so fog-of-war illuminates the speaker
-  // or speech location.
+  // and executes a one-shot Map::StampFowCircle(x, y, z, 0x21) + immediate
+  // display commit (no persistent 30-tick observation point, so unguarded
+  // speakers naturally drop to explored shroud on the next 8-tick FOW cycle).
   if (recordedDlg.illuminate) {
     const MissionActorBinding *speaker = rosterSpeaker;
+    std::optional<cs::model::Cell> revealCell;
     session_.mutate([&](cs::Continuation &c) {
-      std::optional<cs::model::Cell> revealCell;
       if (speaker && !speaker->exited && speaker->slot < c.world.creatures.size()) {
         auto &spActor = c.world.creatures[speaker->slot];
         if (isLiving(spActor)) {
@@ -1129,17 +1130,9 @@ void CampaignMissionSession::applyDialogue(const game::ScenarioAction &action,
         revealCell = config_.coordTransform.toArena(
             *recordedDlg.resolvedLocation, c.world.dimensions.z);
       }
-      if (revealCell) {
-        cs::NativeObservationPoint op;
-        op.position = *revealCell;
-        op.owner = 0;
-        op.range = 6;
-        op.remaining = 30u;
-        op.permanent = false;
-        op.trueSight = false;
-        addObservationPoint(c, op);
-      }
     });
+    if (revealCell)
+      illuminationStamps_.push_back(*revealCell);
   }
 
   // Exact Chaos.exe 0x00567cfe..0x00567dcb: tutorial CREATURE_SELECTED focus

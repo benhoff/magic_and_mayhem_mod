@@ -526,7 +526,22 @@ int main(int argc, char** argv) try {
         zero(b, 16); word(b, 0); // map-list-40-a
         zero(b, 16); word(b, 0); // map-list-40-b
         zero(b, (75+120+120+28+123)*4); word(b, 0); word(b, 0);
-        zero(b, 20); zero(b, 16); word(b, 0); // map-list-72
+        zero(b, 20); zero(b, 16); word(b, 2); // map-list-72: 2 live EventAreas (72 B each)
+        auto pushEventArea = [&](std::int32_t x1, std::int32_t y1, std::int32_t z1,
+                                 std::int32_t x2, std::int32_t y2, std::int32_t z2,
+                                 const char* name) {
+            word(b, static_cast<std::uint32_t>(x1));
+            word(b, static_cast<std::uint32_t>(y1));
+            word(b, static_cast<std::uint32_t>(z1));
+            word(b, static_cast<std::uint32_t>(x2));
+            word(b, static_cast<std::uint32_t>(y2));
+            word(b, static_cast<std::uint32_t>(z2));
+            const std::size_t nlen = std::char_traits<char>::length(name);
+            for (std::size_t k = 0; k < 48u; ++k)
+                b.push_back(k < nlen ? static_cast<std::uint8_t>(name[k]) : 0u);
+        };
+        pushEventArea(44, 48, 18, 44, 48, 18, "MM00 Hermes Start Talk");
+        pushEventArea(98, 97, 2, 3, 4, 5, "Wrapped Seam Box");
         zero(b, 8); word(b, 0); word(b, 0);
         zero(b, 8*4 + 4); // eight-state-slots
         zero(b, 8); word(b, 0); word(b, 0); zero(b, 28*4); word(b, 0);
@@ -592,6 +607,13 @@ int main(int argc, char** argv) try {
               w.mapCells[0].links == 0x8005 && w.mapCells[0].flags == 0x4100 &&
               w.mapCells[1].tileKind == 0 && w.mapCells[1].links == 0x0080 &&
               w.mapCells[2].flags == 0x4080);
+        check(w.mapEventAreas.size() == 2 &&
+              w.mapEventAreas[0].name == "MM00 Hermes Start Talk" &&
+              w.mapEventAreas[0].x1 == 44 && w.mapEventAreas[0].y1 == 48 && w.mapEventAreas[0].z1 == 18 &&
+              w.mapEventAreas[0].x2 == 44 && w.mapEventAreas[0].y2 == 48 && w.mapEventAreas[0].z2 == 18 &&
+              w.mapEventAreas[1].name == "Wrapped Seam Box" &&
+              w.mapEventAreas[1].x1 == 98 && w.mapEventAreas[1].x2 == 3 &&
+              w.mapEventAreas[1].y1 == 97 && w.mapEventAreas[1].y2 == 4);
         check(w.effects.size() == 1 && w.effects[0].effectId == 126 && w.effects[0].effectType == 62 &&
               w.effects[0].tileX == 81 && w.effects[0].tileY == 79 && w.effects[0].tileZ == 2);
         check(w.worldObjects.size() == 2 &&

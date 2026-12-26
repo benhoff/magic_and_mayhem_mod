@@ -149,6 +149,7 @@ public:
 
     const ScenarioDiplomacyState& diplomacy() const { return diplomacy_; }
     const ScenarioAreaIndex& areas() const { return areas_; }
+    void replaceAreas(ScenarioAreaIndex areas) { areas_ = std::move(areas); }
     const std::vector<ScenarioExperienceAction>& awardedExperience() const {
         return awardedExperience_;
     }

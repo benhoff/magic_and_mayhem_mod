@@ -4337,14 +4337,40 @@ void testPe32CfgGuardRegressionsA(const std::filesystem::path &installRoot) {
                 "0x00568e51/0x00568f0d deployment Levitation and GorgonStare must apply");
         require(sa.ai.visible[0] >= 29,
                 "0x00567094 Illuminate=True dialogue must reveal unseen speaker (visible[0]>=29)");
-        bool foundRevealOp = false;
-        for (const auto &op : c.native.observationPoints) {
-          if (op.owner == 0 && op.position == sa.ai.position) {
-            foundRevealOp = true;
+        bool foundRevealStamp = false;
+        for (const auto &sc : gapMission.illuminationStamps()) {
+          if (sc == sa.ai.position) {
+            foundRevealStamp = true;
             break;
           }
         }
-        require(foundRevealOp, "0x005670b1 Illuminate=True must add player observation point");
+        require(foundRevealStamp,
+                "0x005670b1 Illuminate=True must record one-shot FOW illumination stamp");
+        bool spuriousObsPoint = false;
+        for (const auto &op : c.native.observationPoints) {
+          if (op.owner == 0 && op.position == sa.ai.position) {
+            spuriousObsPoint = true;
+            break;
+          }
+        }
+        require(!spuriousObsPoint,
+                "0x005670b1 Illuminate=True must NOT inject a persistent 30-tick observation point");
+        // Verify MNMMIS01 v11 checkpoint preserves custom saved EventAreas (including toroidal wrap).
+        auto cp = gapMission.exportCheckpoint();
+        mnm::game::ScenarioAreaBox wrappedBox;
+        wrappedBox.name = "MM00 Hermes Start Talk";
+        wrappedBox.minPoint = {98, 48, 18};
+        wrappedBox.maxPoint = {2, 48, 18};
+        wrappedBox.sectionRotation = 2;
+        cp.eventAreas = {wrappedBox};
+        const auto rtBytes = mnm::encounter::encodeMissionCheckpoint(cp);
+        const auto rtCp = mnm::encounter::decodeMissionCheckpoint(rtBytes);
+        require(rtCp.eventAreas.size() == 1u &&
+                    rtCp.eventAreas[0].name == "MM00 Hermes Start Talk" &&
+                    rtCp.eventAreas[0].minPoint.x == 98 &&
+                    rtCp.eventAreas[0].maxPoint.x == 2 &&
+                    rtCp.eventAreas[0].sectionRotation == 2,
+                "MNMMIS01 v11 checkpoint must round-trip wrapped EventAreas cleanly");
       }
       const auto *grounded = gapMission.findActor("GroundedScout");
       require(grounded != nullptr, "GroundedScout must deploy");

@@ -243,6 +243,14 @@ struct SavedWorldNavigationRegion {
     std::uint32_t parameter=0;              // +0x20c
     std::uint32_t traffic=0;                // +0x210
 };
+// Semantic PE32 named map event area extracted from Map::Save (0x00501dd5 -> 0x0049f3f0, map-list-72, 72 B each):
+//   +0x00..+0x17: world-space endpoints (x1, y1, z1, x2, y2, z2), preserving toroidal wrap (x1 > x2 / y1 > y2)
+//   +0x18..+0x47: NUL-terminated 48-byte area name (exact 0x0056ba90 layout).
+struct SavedWorldEventArea {
+    std::int32_t x1=0,y1=0,z1=0;
+    std::int32_t x2=0,y2=0,z2=0;
+    std::string name;
+};
 struct SavedWorld {
     Bytes raw;
     std::string mapPath;
@@ -256,6 +264,7 @@ struct SavedWorld {
     std::uint32_t mapWidth=0,mapHeight=0,mapDepth=0;
     std::vector<SavedWorldMapCell> mapCells;
     std::vector<std::int8_t> mapShroudGrid; // Map+0x7dc persistent 3D explored FOW shroud (size ((depth+1)/2)*w*h)
+    std::vector<SavedWorldEventArea> mapEventAreas; // Map+0x66b2 (0x0049f3f0, map-list-72, 72 B each)
     std::vector<SavedWorldNavigationRegion> navigationRegions; // RegionManager::Save (0x006eaf08, 660 B each)
     std::vector<WorldBlock> blocks;
     std::vector<SavedWorldStateSlot> stateSlots;

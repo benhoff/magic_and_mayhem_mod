@@ -377,6 +377,64 @@ void Pe32LightFowGrid::stampFowAt(int cx, int cy, int cz, int radiusIndex) {
     }
 }
 
+void Pe32LightFowGrid::stampImmediateFowReveal(int cx, int cy, int cz, int radiusIndex) {
+    if (!config_.fowAndLightsEnabled || !config_.fowEnabled) {
+        return;
+    }
+    if (radiusIndex < kPe32MinKernelIndex || radiusIndex > kPe32MaxKernelIndex) {
+        return;
+    }
+    const int radius = kernels_.radiusForIndex(radiusIndex);
+    const int x0 = wrapCoord(cx, width_);
+    const int y0 = wrapCoord(cy, height_);
+    const int z0 = clampHalfZ(cz);
+    const std::int8_t ambient = config_.ambientLight;
+
+    auto applyAt = [&](std::size_t off, std::int8_t kval) {
+        pe32ApplyFowSample(fowScratch_[off], shroudGrid_[off], kval, ambient);
+        if (kval > displayGrid_[off]) {
+            displayGrid_[off] = kval;
+        }
+        if (kval > fowSnapshot_[off]) {
+            fowSnapshot_[off] = kval;
+        }
+    };
+
+    for (int dz = 0; dz < radius; ++dz) {
+        const int zCandidates[2] = {z0 + dz, z0 - dz};
+        const int zCount = (dz == 0) ? 1 : 2;
+        for (int zi = 0; zi < zCount; ++zi) {
+            const int z = zCandidates[zi];
+            if (z < 0 || z >= halfDepth_) {
+                continue;
+            }
+            for (int dy = 0; dy < radius; ++dy) {
+                const int yPos = wrapCoord(y0 + dy, height_);
+                const int yNeg = wrapCoord(y0 - dy, height_);
+                const int yCandidates[2] = {yPos, yNeg};
+                const int yCount = (dy == 0 || yNeg == yPos) ? 1 : 2;
+                for (int yi = 0; yi < yCount; ++yi) {
+                    const int y = yCandidates[yi];
+                    for (int dx = 0; dx < radius; ++dx) {
+                        const std::int8_t kval = kernels_.sampleByRadius(radius, dx, dy, dz);
+                        if (kval <= kPe32LightDarkest) {
+                            continue;
+                        }
+                        const int xPos = wrapCoord(x0 + dx, width_);
+                        applyAt(indexAt(xPos, y, z), kval);
+                        if (dx != 0) {
+                            const int xNeg = wrapCoord(x0 - dx, width_);
+                            if (xNeg != xPos) {
+                                applyAt(indexAt(xNeg, y, z), kval);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 void Pe32LightFowGrid::stampDynamicLightAt(int cx, int cy, int cz, int radiusIndex) {
     if (radiusIndex < kPe32MinKernelIndex || radiusIndex > kPe32MaxKernelIndex) {
         return;

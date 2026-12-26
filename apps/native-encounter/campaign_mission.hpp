@@ -223,6 +223,8 @@ struct CampaignMissionCheckpoint {
   std::vector<std::int8_t> mapShroudGrid;
   // Saved Chaos.exe 0x6c4830 world tick counter (for PRT_WATER / FOW phase sync).
   std::uint32_t savedWorldCounter = 0u;
+  // Exact PE32 Map+0x66b2 (map-list-72) live world-space EventAreas when restored from .sav.
+  std::vector<game::ScenarioAreaBox> eventAreas;
 };
 
 game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &checkpoint);
@@ -334,6 +336,7 @@ public:
   const std::vector<game::DoorEvent> &doorEventHistory() const { return doorEventHistory_; }
 
   const std::vector<std::int8_t> &savedFowShroudGrid() const { return savedFowShroudGrid_; }
+  const std::vector<cs::model::Cell> &illuminationStamps() const { return illuminationStamps_; }
   void setSavedFowShroudGrid(std::vector<std::int8_t> shroud) {
     savedFowShroudGrid_ = std::move(shroud);
   }
@@ -613,6 +616,8 @@ private:
   std::optional<std::int32_t> selectedCreatureType_;
   std::vector<std::int8_t> savedFowShroudGrid_;
   std::uint32_t savedWorldCounter_ = 0u;
+  bool hasCustomEventAreas_ = false;
+  std::vector<cs::model::Cell> illuminationStamps_;
 };
 
 // Loads a real installed campaign mission (e.g., realm="Celtic", regionId=1 for

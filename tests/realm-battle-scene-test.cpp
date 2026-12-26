@@ -2718,6 +2718,8 @@ int main(int argc, char **argv) try {
     }
     const auto dinasPick = dinasScene->pickActor(560, 320);
     (void)dinasPick;
+    require(dinasScene->hasExcaliburOverlayVisuals(),
+            "Installed EncounterScene must bind [ANI_36] Excalibur floating sword overlay visuals");
     require(dinasScene->scene().cacheStats().evictions == 0u,
             "Dinas Emrys 100x100 regression must not evict SpriteAtlas pages");
     require(dinasScene->renderStats().rgbaReadbacks == 0u,

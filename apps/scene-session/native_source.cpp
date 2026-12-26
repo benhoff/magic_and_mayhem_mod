@@ -424,6 +424,43 @@ void appendBurningFlameLayer(const command_session::Continuation &c,
   entity.layers.push_back(std::move(flame));
 }
 
+void appendExcaliburOverlayLayer(const command_session::Continuation &c,
+                                 const NativeSceneSourceBindings &b, unsigned slot,
+                                 SceneEntitySource &entity) {
+  // Exact Chaos.exe 0x0052008a..0x005200d2 (Creature::EquipWizardMode mode 1 Excalibur):
+  // Living creatures or wizards with Excalibur active (animationKind == 1 or status821 > 0)
+  // render the floating [ANI_36] sword (EFFECTS2 seq 40 + animFacing, NORMAL)
+  // at AttachmentPoint::first (priority 7).
+  const auto &a = c.world.creatures[slot];
+  if (a.ai.health <= 0)
+    return;
+  const bool hasExcalibur =
+      (a.animationKind == 1u) ||
+      (slot < c.maintenance.size() && c.maintenance[slot].status821 > 0u);
+  if (!hasExcalibur)
+    return;
+  const unsigned facing =
+      (slot < c.execution.size() ? c.execution[slot].animationFacing : 0u) & 7u;
+  const auto &exOpt = b.excaliburOverlayVisuals[facing].has_value()
+                          ? b.excaliburOverlayVisuals[facing]
+                          : b.excaliburOverlayVisuals[0];
+  if (!exOpt.has_value() || exOpt->resource.name.empty() || exOpt->cycleStates.empty())
+    return;
+  const auto &exVis = *exOpt;
+  SceneLayerSource sword;
+  sword.channel = 7u;
+  sword.priority = 7;
+  sword.attachment = b.overlayPoints.at(a.ai.type);
+  sword.kind = static_cast<int>(exVis.printer);
+  sword.lit = exVis.lit;
+  sword.livingOnly = true;
+  sword.animation.resource = exVis.resource;
+  sword.animation.sequence = exVis.sequence;
+  sword.animation.continuation =
+      exVis.cycleStates[(c.native.tick + slot) % exVis.cycleStates.size()];
+  entity.layers.push_back(std::move(sword));
+}
+
 void appendCreatureEntities(const command_session::Continuation &c,
                             const NativeSceneSourceBindings &b, SceneSourceSnapshot &result) {
   const auto count = c.world.creatures.size();
@@ -536,6 +573,8 @@ void appendCreatureEntities(const command_session::Continuation &c,
       overlay.priority = 7;
       overlay.livingOnly = a.animationKind == 1;
       entity.layers.push_back(std::move(overlay));
+    } else {
+      appendExcaliburOverlayLayer(c, b, i, entity);
     }
 
     SceneCreatureView view;

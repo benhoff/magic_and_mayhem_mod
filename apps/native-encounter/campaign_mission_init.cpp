@@ -141,6 +141,19 @@ CampaignMissionSession CampaignMissionSession::fromCheckpoint(
   session.selectedCreatureType_ = cp.selectedCreatureType;
   session.savedFowShroudGrid_ = cp.mapShroudGrid;
   session.savedWorldCounter_ = cp.savedWorldCounter;
+  if (!cp.eventAreas.empty()) {
+    const auto &curDimsForAreas = session.session_.continuation().world.dimensions;
+    game::ScenarioAreaIndex restoredAreas;
+    const int mapW = session.runner_.areas().mapWidth() > 0 ? session.runner_.areas().mapWidth()
+                                                            : curDimsForAreas.x;
+    const int mapH = session.runner_.areas().mapHeight() > 0 ? session.runner_.areas().mapHeight()
+                                                             : curDimsForAreas.y;
+    restoredAreas.setMapDimensions(mapW, mapH);
+    for (const auto &box : cp.eventAreas)
+      restoredAreas.addWrappedArea(box.name, box.minPoint, box.maxPoint, box.sectionRotation);
+    session.runner_.replaceAreas(std::move(restoredAreas));
+    session.hasCustomEventAreas_ = true;
+  }
   if (!cp.doorsSnapshot.empty())
     session.doors_ = game::decodeDoorSystemState(cp.doorsSnapshot, session.config_.doorCatalog);
   for (const auto &obj : session.session_.continuation().native.worldObjects) {

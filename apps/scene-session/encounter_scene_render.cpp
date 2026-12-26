@@ -76,6 +76,15 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
   if (dialogueFocus_.active && dialogueFocus_.illuminate) {
     revealDisk(dialogueFocus_.speakerCell.x, dialogueFocus_.speakerCell.y, 7);
   }
+  std::vector<command_session::model::Cell> newIlluminationStamps;
+  if (mission_ && consumedIlluminationStamps_ < mission_->illuminationStamps().size()) {
+    const auto &allStamps = mission_->illuminationStamps();
+    newIlluminationStamps.assign(allStamps.begin() + std::ptrdiff_t(consumedIlluminationStamps_),
+                                 allStamps.end());
+    consumedIlluminationStamps_ = allStamps.size();
+    for (const auto &sc : newIlluminationStamps)
+      revealDisk(sc.x, sc.y, 17);
+  }
   if (scratchVisibility_ != currentVisibility_) {
     currentVisibility_.swap(scratchVisibility_);
     ++visibilityRevision_;
@@ -173,7 +182,7 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
         c.native.tick > lastPe32LightTick_
             ? std::min<std::uint32_t>(c.native.tick - lastPe32LightTick_, 8u)
             : 0u;
-    if (needInitial || forceTeleportRefresh || lightDt > 0u) {
+    if (needInitial || forceTeleportRefresh || lightDt > 0u || !newIlluminationStamps.empty()) {
       lastPe32LightTick_ = c.native.tick;
       pe32LightSeeded_ = true;
       lastPlayerLightCell_ = curPlayerCell;
@@ -325,6 +334,11 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
         pe32LightFow_->setFowSubTick(static_cast<int>(
             (mission_->savedWorldCounter() + c.native.tick) %
             static_cast<std::uint32_t>(render::kPe32FowAmortizedTicks)));
+      }
+      for (const auto &sc : newIlluminationStamps) {
+        pe32LightFow_->stampImmediateFowReveal(
+            sc.x, sc.y, sc.z, render::kPe32FowRadiusIndex);
+        anyCommit = true;
       }
       if (anyCommit || pe32LightVisibility_.size() != area) {
         auto exported = pe32LightFow_->exportFowOverlayVisibilityU8();
@@ -801,6 +815,8 @@ void EncounterScene::capturePreviousFinePositions(const command_session::Continu
 void EncounterScene::attachPublishedLight(
     SceneSourceSnapshot &source,
     const command_session::Continuation &state) const {
+  if (terrainTintOverride_)
+    source.terrainTint = terrainTintOverride_;
   const auto dims = state.world.dimensions;
   if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
     return;

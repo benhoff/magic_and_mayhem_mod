@@ -510,6 +510,8 @@ class EncounterScene {
   bool pe32SavedShroudApplied_ = false;
   std::uint64_t lastPe32ObsPointSig_ = 0u;
   bool lastPe32HermesActive_ = false;
+  std::size_t consumedIlluminationStamps_ = 0u;
+  std::optional<std::array<double, 3>> terrainTintOverride_;
   std::optional<game::Point> lastPlayerLightCell_;
   struct TrackedActorVisual {
     bool active = false;
@@ -1060,6 +1062,18 @@ public:
     return pe32ManaSpriteSpawner_;
   }
   const std::vector<std::uint8_t> &pe32LightVisibility() const { return pe32LightVisibility_; }
+  // Opt-in RBF-18 parity override for Chaos.exe's .sav cold-load stale underwater RGB tint
+  // ({-0.3, 0.1, 0.7} from .data 0x005e15d8..e8 instead of <Realm>.cfg {-0.1, 0.1, 0.6}).
+  void setTerrainTintOverride(std::optional<std::array<double, 3>> tint) {
+    terrainTintOverride_ = tint;
+  }
+  const std::optional<std::array<double, 3>> &terrainTintOverride() const {
+    return terrainTintOverride_;
+  }
+  bool hasExcaliburOverlayVisuals() const {
+    return bindings_.excaliburOverlayVisuals[0].has_value() &&
+           !bindings_.excaliburOverlayVisuals[0]->cycleStates.empty();
+  }
   double lastInterpolationAlpha() const { return lastInterpolationAlpha_; }
   std::uint64_t renderedFrameCount() const { return renderedFrameCount_; }
   std::uint64_t postDrawCacheHits() const { return postDrawCacheHits_; }

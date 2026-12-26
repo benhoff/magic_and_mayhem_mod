@@ -76,6 +76,7 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
   lastPe32LightTick_ = state.native.tick;
   pe32LightSeeded_ = false;
   pe32SavedShroudApplied_ = false;
+  consumedIlluminationStamps_ = 0u;
   lastPe32ObsPointSig_ = 0u;
   lastPe32HermesActive_ = false;
   lastPlayerLightCell_.reset();
