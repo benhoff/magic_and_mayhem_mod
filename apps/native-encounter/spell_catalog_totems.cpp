@@ -3,6 +3,8 @@
 #include "../../game/simulation/pe32_spell_cast_rules.hpp"
 #include "../../game/simulation/pe32_spell_parity.hpp"
 #include "../command-session/native_owner_sources.hpp"
+#include "../command-session/native_regional_graph.hpp"
+#include "../../reconstruction/creature-ai/regional_maintenance.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -360,19 +362,14 @@ void pulseTotemOfFear(ZoneTickContext &ctx) {
   const auto dims = ctx.c.world.dimensions;
   const auto &fMeta = spellMetaFor(ctx.s, ctx.desc.spellId);
   const int fStr = fMeta.strength > 0 ? fMeta.strength : ctx.desc.defaultStrength;
-  const int fearData1 =
-      (ctx.desc.spellId < ctx.profile.spellCfg.size() &&
-       ctx.profile.spellCfg[ctx.desc.spellId].loaded &&
-       ctx.profile.spellCfg[ctx.desc.spellId].data1 > 0)
-          ? ctx.profile.spellCfg[ctx.desc.spellId].data1
-          : ctx.desc.defaultData1;
-  const int fearDurationTicks = std::max(1, fearData1 >> 1);
+  // Exact Chaos.exe 0x0049094e + 0x00490cfc: Totem of Fear reads SpellDef.Duration
+  // (+0x6b13c9) both as its aura tile radius and as (Duration >> 1) forced-move step
+  // count passed to Creature::TimedForcedMove (0x00522970).
   const int fearSpellDur =
       (ctx.desc.spellId < ctx.s.spells.size() && ctx.s.spells[ctx.desc.spellId].duration > 0)
           ? ctx.s.spells[ctx.desc.spellId].duration
           : int(ctx.desc.defaultDuration);
-  // Exact Chaos.exe 0x0049094e: Effect::TickTotemAura reads SpellDef.Duration (+0x6b13c9)
-  // as the tile radius for Pestilence (65), Totem of Fear (91), and Lorelei (92).
+  const int fearDurationTicks = std::max(1, fearSpellDur >> 1);
   const int rangeTiles =
       ctx.s.economy.originalRules
           ? std::max(1, fearSpellDur)
@@ -612,6 +609,24 @@ void clearTotemPillarCell(cs::Continuation &c, const Profile &profile,
                           std::size_t idx) {
   if (idx >= c.native.cells.size())
     return;
+  const auto d = c.world.dimensions;
+  const bool trackRegional =
+      c.native.present && c.native.regionalMaintenance && c.native.route.useRegions &&
+      d.x > 0 && d.y > 0 && d.z > 0;
+  m::Cell pos{};
+  if (trackRegional) {
+    const std::size_t plane = std::size_t(d.x) * std::size_t(d.y);
+    pos.z = int(idx / plane);
+    const std::size_t rem = idx % plane;
+    pos.y = int(rem / std::size_t(d.x));
+    pos.x = int(rem % std::size_t(d.x));
+  }
+  cs::NativeCreatureGeometry geom(c, profile.native);
+  m::NavigationChangeSignature before{};
+  if (trackRegional) {
+    auto services = cs::nativeRegionalGraphServices(c, profile.native, geom);
+    before = m::navigationChangeSignature(pos, services);
+  }
   auto &cell = c.native.cells[idx];
   cell.kind = 0u;
   cell.flags &= std::uint16_t(~0x4000u);
@@ -619,8 +634,14 @@ void clearTotemPillarCell(cs::Continuation &c, const Profile &profile,
   if (cell.occupant == 0xffffu && (cell.flags & 0x2000u) == 0u)
     cell.links |= 0x0080u;
   ++c.native.cellEpoch;
-  cs::NativeCreatureGeometry geom(c, profile.native);
   geom.syncEditedCell(idx);
+  if (trackRegional) {
+    auto services = cs::nativeRegionalGraphServices(c, profile.native, geom);
+    const auto after = m::navigationChangeSignature(pos, services);
+    m::enqueueNavigationRepair(c.native.regions, pos,
+                               m::navigationChangeMode(before, after), d,
+                               c.native.regionalMaintenance->state);
+  }
 }
 
 void setTotemColumnBlocked(cs::Continuation &c, const Profile &profile,
@@ -632,6 +653,9 @@ void setTotemColumnBlocked(cs::Continuation &c, const Profile &profile,
   // 7 for {65 Pestilence, 70 Guardian, 92 Lorelei}; fallback 8 if spellId == 0.
   const auto spec = game::pe32TotemPillarSpec(spellId);
   const int height = spec.valid ? spec.pillarHeight : 8;
+  const bool trackRegional =
+      c.native.present && c.native.regionalMaintenance && c.native.route.useRegions &&
+      d.x > 0 && d.y > 0 && d.z > 0;
   cs::NativeCreatureGeometry geom(c, profile.native);
   for (int dz = 0; dz < height; ++dz) {
     const int z = base.z + dz;
@@ -644,6 +668,12 @@ void setTotemColumnBlocked(cs::Continuation &c, const Profile &profile,
     if (idx < c.native.cells.size()) {
       auto &cell = c.native.cells[idx];
       if (blocked) {
+        const m::Cell pos{base.x, base.y, z};
+        m::NavigationChangeSignature before{};
+        if (trackRegional) {
+          auto services = cs::nativeRegionalGraphServices(c, profile.native, geom);
+          before = m::navigationChangeSignature(pos, services);
+        }
         // Exact Chaos.exe 0x0048fdd0: totem pillar cells write tile kind & links bit 0x200
         // and clear the empty-cell skip bit (0x0080) so terrain traversal renders the 3D
         // statue slices [0x14d..0x16d] without setting cell.flags |= 0x4000.
@@ -656,6 +686,13 @@ void setTotemColumnBlocked(cs::Continuation &c, const Profile &profile,
         }
         ++c.native.cellEpoch;
         geom.syncEditedCell(idx);
+        if (trackRegional) {
+          auto services = cs::nativeRegionalGraphServices(c, profile.native, geom);
+          const auto after = m::navigationChangeSignature(pos, services);
+          m::enqueueNavigationRepair(c.native.regions, pos,
+                                     m::navigationChangeMode(before, after), d,
+                                     c.native.regionalMaintenance->state);
+        }
       } else {
         const bool isTotemTile =
             !spec.valid ||
@@ -757,6 +794,15 @@ void applyTotemWarmupTileWrite(cs::Continuation &c, const Profile &profile, m::C
       std::size_t(aim.x);
   if (sIdx >= c.native.cells.size())
     return;
+  const bool trackRegional =
+      c.native.present && c.native.regionalMaintenance && c.native.route.useRegions;
+  const m::Cell pos{aim.x, aim.y, sliceZ};
+  cs::NativeCreatureGeometry geom(c, profile.native);
+  m::NavigationChangeSignature before{};
+  if (trackRegional) {
+    auto services = cs::nativeRegionalGraphServices(c, profile.native, geom);
+    before = m::navigationChangeSignature(pos, services);
+  }
   // Exact Chaos.exe 0x0048fdd0 (Effect::TickTotemWarmup): write totem tile ID
   // and update cell.links (+8: clear bits 0..1 and empty-cell skip bit 0x0080,
   // set bit 0x200), NEVER cell.flags |= 0x4000.
@@ -765,8 +811,15 @@ void applyTotemWarmupTileWrite(cs::Continuation &c, const Profile &profile, m::C
   if (writtenTileId < profile.native.terrain.size())
     c.native.cells[sIdx].kind = writtenTileId;
   ++c.native.cellEpoch;
-  cs::NativeCreatureGeometry geom(c, profile.native);
   geom.syncEditedCell(sIdx);
+  // Exact Chaos.exe 0x0049005a..0x0049010b: classify cell edit and enqueue regional repair.
+  if (trackRegional) {
+    auto services = cs::nativeRegionalGraphServices(c, profile.native, geom);
+    const auto after = m::navigationChangeSignature(pos, services);
+    m::enqueueNavigationRepair(c.native.regions, pos,
+                               m::navigationChangeMode(before, after), dims,
+                               c.native.regionalMaintenance->state);
+  }
 }
 
 } // namespace

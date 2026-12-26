@@ -401,10 +401,11 @@ void setAutonomousSubstate(AutonomousCreature &a, AutonomousWorld &w,
     s.reset(a);
     return;
   }
+  const bool inForm = a.form || (s.formActive && s.formActive(a));
   if (a.ai.type == 22 || a.ai.pending == 8 || a.ai.behavior == 15 ||
       a.ai.behavior == 6 || a.ai.behavior == 8 || a.ai.behavior == 16 ||
       a.mode || a.block784 || a.blockDE3 ||
-      (a.form && !a.formCapability && a.animationKind != 3) || a.block71c ||
+      (inForm && !a.formCapability && a.animationKind != 3) || a.block71c ||
       a.block723)
     return;
   a.ai.readiness = 0;

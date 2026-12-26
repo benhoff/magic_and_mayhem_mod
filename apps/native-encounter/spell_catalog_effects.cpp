@@ -361,6 +361,25 @@ bool handleLevitate(TargetedApplyContext &ctx) {
   const bool targetEligible =
       living(ctx.target) &&
       (ctx.s.economy.originalRules || !m::isWizardKind(ctx.target.ai.kind));
+  if (ctx.s.economy.originalRules && targetEligible &&
+      ctx.maint.status819 > 0u && ctx.maint.flight110 == 0u &&
+      ctx.target.block723 == 0u && ctx.maint.status114 == 0u &&
+      ctx.maint.status8cd == 0) {
+    // Exact Chaos.exe 0x0048bd8b -> 0x00522883..0x0052290a + 0x0048bda2:
+    // Re-casting Levitate (SPELL_80) on an already-levitating target (+0x798 != 0)
+    // skips the 13-tick platform warmup, overwrites status819 = SPELL[80].Duration /
+    // Creature+0x84 (magicResist), and plays 716 (0x2cc) immediately.
+    const unsigned baseDur =
+        ctx.sp.duration > 0 ? unsigned(ctx.sp.duration) : ctx.desc.defaultDuration;
+    const unsigned mr =
+        unsigned(std::max(1, targetMagicResist(ctx.c, ctx.profile, ctx.target)));
+    ctx.maint.status819 = baseDur / mr;
+    ctx.exec.dirtyValue = 1;
+    recordSimulationCue(
+        ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue, 716u,
+                ctx.ex.target, 80u, ctx.target.ai.position});
+    return true;
+  }
   const game::Pe32LevitateTargetState levState{
       targetEligible,
       ctx.maint.status819 > 0 || ctx.target.ai.flying != 0 || ctx.target.flag104 != 0,
@@ -369,8 +388,22 @@ bool handleLevitate(TargetedApplyContext &ctx) {
   };
   const auto lev = game::pe32EvaluateLevitateCast(levState, ctx.manaCost, ctx.wizCaster);
   if (!lev.applied) {
-    if (lev.manaRefundFp8 > 0)
-      addWizardMana(ctx.s, ctx.ex.source, lev.manaRefundFp8);
+    // Exact Chaos.exe 0x0048bd56 vs 0x0050a3af:
+    // - If Levitate fails on ET 11 arrival (appliedCount == 0, e.g. target dead/flying/
+    //   stoned), refund mana and emit kPe32SoundSpellFail (1011).
+    // - If target died AFTER arming the 13-tick platform warmup (appliedCount > 0),
+    //   0x0050a3af aborts silently with no mana refund.
+    const bool postWarmupAbort = ctx.s.economy.originalRules && ctx.ex.appliedCount > 0u;
+    if (!postWarmupAbort) {
+      if (lev.manaRefundFp8 > 0)
+        addWizardMana(ctx.s, ctx.ex.source, lev.manaRefundFp8);
+      if (ctx.s.economy.originalRules) {
+        recordSimulationCue(
+            ctx.c, {0u, ctx.c.native.tick, SimulationCueKind::effectCue,
+                    game::kPe32SoundSpellFail, ctx.ex.target, 80u,
+                    ctx.target.ai.position});
+      }
+    }
     return false;
   }
   if (ctx.s.economy.originalRules) {
@@ -728,10 +761,29 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
   const bool targetInBounds = ex.target < c.world.creatures.size();
   const bool targetAlive = targetInBounds && living(c.world.creatures.at(ex.target));
   if (!targetAlive) {
-    if (const auto refundFn = missingTargetRefundTable()[kindIdx(desc.kind)]) {
-      const unsigned refundFp8 = refundFn(c, spell, manaCost, wizCaster);
-      if (refundFp8 > 0u)
-        addWizardMana(s, ex.source, refundFp8);
+    // Exact Chaos.exe 0x0050a3af vs 0x0048bd56 / 0x0048b697 -> 0x0048cbb0:
+    // - If a Levitate target dies AFTER arming the 13-tick platform warmup
+    //   (ex.appliedCount > 0), 0x0050a3af aborts silently with no mana refund.
+    // - If Levitate (ET 11) or Invisibility (ET 30) arrives at a dead/missing
+    //   target (0x0048cbb0), refund mana and emit kPe32SoundSpellFail (1011).
+    const bool postWarmupLevitateAbort =
+        s.economy.originalRules && desc.kind == Pe32SpellHandlerKind::levitate &&
+        ex.appliedCount > 0u;
+    if (!postWarmupLevitateAbort) {
+      if (const auto refundFn = missingTargetRefundTable()[kindIdx(desc.kind)]) {
+        const unsigned refundFp8 = refundFn(c, spell, manaCost, wizCaster);
+        if (refundFp8 > 0u)
+          addWizardMana(s, ex.source, refundFp8);
+      }
+      if (s.economy.originalRules &&
+          (desc.kind == Pe32SpellHandlerKind::levitate ||
+           desc.kind == Pe32SpellHandlerKind::invisibility)) {
+        const m::Cell failCell =
+            targetInBounds ? c.world.creatures.at(ex.target).ai.position : ex.aim;
+        recordSimulationCue(
+            c, {0u, c.native.tick, SimulationCueKind::effectCue,
+                game::kPe32SoundSpellFail, ex.source, spell, failCell});
+      }
     }
     ex.resolved = true;
     return;

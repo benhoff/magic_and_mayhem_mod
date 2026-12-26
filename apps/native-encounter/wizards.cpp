@@ -472,7 +472,10 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
   const bool groundFallbackProjectile =
       !summoning && !groundTargeted && !intent.target.has_value() &&
       (spell == 71u || spell == 62u || spell == 89u ||
-       (s.economy.originalRules && (spell == 72u || spell == 86u)));
+       (s.economy.originalRules &&
+        (spell == 44u || spell == 46u || spell == 50u || spell == 54u ||
+         spell == 60u || spell == 72u || spell == 73u || spell == 80u ||
+         spell == 85u || spell == 86u || spell == 87u)));
   const bool effectiveGround = groundTargeted || groundFallbackProjectile;
   const bool hasExplicitSummonAim =
       summoning && (intent.position.x != 0 || intent.position.y != 0 || intent.position.z != 0);
@@ -506,10 +509,13 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
         anyLivingCreature ||
         (s.economy.originalRules && spell == 60u) ||
         (hostile ? (s.economy.originalRules || recipient.owner != 0) : isAllied);
-    need(recipient.active &&
-             (recipient.health ||
-              (s.economy.originalRules && (spell == 60u || spell == 89u))) &&
-             validTarget,
+    const bool allowDeadOrDestroyedTarget =
+        s.economy.originalRules &&
+        (spell == 60u || spell == 80u || spell == 85u ||
+         (spell == 89u && recipient.active));
+    need((recipient.active || allowDeadOrDestroyedTarget) &&
+             (recipient.health || allowDeadOrDestroyedTarget) &&
+             (validTarget || (!recipient.active && allowDeadOrDestroyedTarget)),
          spell == 42 ? "Blood Lust needs a living ally"
                      : hostile ? "Hostile spell needs a living enemy"
                                : "Friendly spell needs a living ally");
@@ -520,7 +526,8 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
                            c.maintenance.at(target).status114 > 0))),
          "Ally cannot be cured");
     need(spell != 42 || isCombatCreature(recipient.type), "Blood Lust targets a friendly creature");
-    need(spell != 42 || (!c.maintenance.at(target).timer94 && !hasPendingBloodLust(target)),
+    need(spell != 42 || s.economy.originalRules ||
+             (!c.maintenance.at(target).timer94 && !hasPendingBloodLust(target)),
          "Ally already has Blood Lust");
   }
   if (effectiveGround || hasExplicitSummonAim) {
@@ -552,7 +559,7 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
       !s.economy.originalRules &&
       (caster.mode != 0 || caster.ai.behavior == 8 || caster.blockDE3 != 0 ||
        caster.block71c != 0 || caster.block723 != 0);
-  if (hasExplicitSummonAim) {
+  if (hasExplicitSummonAim && !s.economy.originalRules) {
     const unsigned spellRange =
         spell < s.spells.size() && s.spells[spell].range > 0
             ? unsigned(s.spells[spell].range)
@@ -752,15 +759,35 @@ void WizardFrame::runPostCreatureSpells(
     if (s.economy.originalRules) {
       bool hasEarlierSummonBeforeCastDelivery = false;
       bool seenSummon = false;
+      unsigned maxSummonAge = 0u;
       for (const auto &ef : s.effects) {
         if (!ef.active || !ef.extended)
           continue;
-        if (ef.extended->kind == cs::NativeExtendedEffectKind::summonThrow)
+        if (ef.extended->kind == cs::NativeExtendedEffectKind::summonThrow) {
           seenSummon = true;
-        else if (seenSummon &&
-                 ef.extended->kind == cs::NativeExtendedEffectKind::castDelivery) {
+          maxSummonAge = std::max(maxSummonAge, ef.extended->pulseCounter);
+        } else if (seenSummon &&
+                   (ef.extended->kind == cs::NativeExtendedEffectKind::castDelivery ||
+                    ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone)) {
           hasEarlierSummonBeforeCastDelivery = true;
           break;
+        }
+      }
+      // Exact Chaos.exe EffectManager slot order: a Fire BlastWave cluster's ET 14
+      // tiles allocate after any summonThrow (ET 6) that was already in flight when
+      // Fire detonated, even if the synthetic single-slot Fire carrier reused a lower
+      // slot in Native.
+      if (!hasEarlierSummonBeforeCastDelivery && seenSummon) {
+        for (const auto &ef : s.effects) {
+          if (!ef.active || !ef.extended)
+            continue;
+          if (ef.spell == 58u &&
+              ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone &&
+              ef.extended->hopsRemaining == 64u &&
+              maxSummonAge > ef.extended->appliedCount) {
+            hasEarlierSummonBeforeCastDelivery = true;
+            break;
+          }
         }
       }
       if (hasEarlierSummonBeforeCastDelivery)

@@ -131,6 +131,9 @@ struct AutonomousServices {
   std::function<void(Cell)> orient;
   std::function<void(std::uint32_t)> refreshInventory;
   std::function<std::uint32_t()> random;
+  // Optional Levitate (+0x798) form-active predicate for callers that track
+  // Levitate outside `a.form` (exact 0x0051c41d guard).
+  std::function<bool(const AutonomousCreature &)> formActive;
 };
 void setAutonomousSubstate(AutonomousCreature &, AutonomousWorld &,
                            std::uint32_t, const AutonomousServices &);

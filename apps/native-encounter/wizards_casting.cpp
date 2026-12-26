@@ -648,7 +648,26 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
       evictPe32EffectsOnPoolFull(c, profile, s);
       return std::nullopt;
     }
-    for (unsigned i = 0; i < s.effects.size(); ++i)
+    // Exact Chaos.exe EffectManager slot layout: during ticks <= 9 while t=1 EVT
+    // deployment puffs (ET 8, 8..9 ticks, 1 per active deployed non-wizard) occupy
+    // the lowest slots, long-lived ET 3 Magic Bolt (73) and sky-bombardment spells
+    // (34/88) allocate above those active ET 8 puff slots.
+    unsigned minSlot = 0u;
+    if (s.economy.originalRules && c.native.tick <= 9u &&
+        (spell == 73u || spell == 88u || spell == 34u)) {
+      unsigned nonWizCount = 0u;
+      for (const auto &cr : c.world.creatures) {
+        if (cr.ai.active && !m::isWizardKind(cr.ai.kind))
+          ++nonWizCount;
+      }
+      if (s.effects.size() > 1u)
+        minSlot = std::min<unsigned>(nonWizCount, unsigned(s.effects.size() - 1u));
+    }
+    for (unsigned i = minSlot; i < s.effects.size(); ++i)
+      if (!s.effects[i].active &&
+          (!s.economy.originalRules || !isPe32EffectSlotBusy(c, i)))
+        return i;
+    for (unsigned i = 0; i < minSlot && i < s.effects.size(); ++i)
       if (!s.effects[i].active &&
           (!s.economy.originalRules || !isPe32EffectSlotBusy(c, i)))
         return i;

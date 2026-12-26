@@ -346,7 +346,8 @@ void pulseStickyHazardZone(ZoneTickContext &ctx) {
       for (unsigned si = 0u; si < ctx.s.effects.size(); ++si) {
         const auto &ef = ctx.s.effects[si];
         if (!ef.active) {
-          if (freeSlot == UINT32_MAX)
+          if (freeSlot == UINT32_MAX &&
+              (!ctx.s.economy.originalRules || !isPe32EffectSlotBusy(ctx.c, si)))
             freeSlot = si;
         } else if (ef.spell == 33u && ef.extended && ef.extended->aim == nextCell) {
           alreadyHasBlob = true;

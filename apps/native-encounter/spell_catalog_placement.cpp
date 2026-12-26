@@ -413,7 +413,7 @@ bool refineStraightCastTravelAndCollision(const cs::Continuation &c,
         const double hitDist = std::hypot(
             double(game::pe32TorusSignedDelta(rx, startFine[0], spanFx)),
             double(game::pe32TorusSignedDelta(ry, startFine[1], spanFy)));
-        travelTicks = (e.spell == 46u || e.spell == 89u)
+        travelTicks = (e.spell == 46u || e.spell == 54u || e.spell == 89u)
                           ? unsigned(std::clamp(int((st + unsigned(speed) - 1u) / unsigned(speed)), 1, 20))
                           : unsigned(std::clamp(int(std::floor(hitDist / double(speed))), 1, 20));
         ex.target = UINT32_MAX;

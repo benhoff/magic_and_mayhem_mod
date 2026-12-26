@@ -296,6 +296,9 @@ void Combat::bindMaintenanceServices(const std::shared_ptr<Combat> &self,
     self->updateActorColor(a.ai.slot, op, key);
   };
   f.maintenance.upkeep = [self](auto &a) {
+    if (self->c.native.wizards && self->c.native.wizards->economy.originalRules &&
+        self->c.native.tick > 1u)
+      return; // Original-rules PoP mana regen on live ticks (> 1) is handled in wizards.cpp (0x00509fb0).
     if (a.ai.owner >= 0) {
       // When originalRules is active and a is standing on an active Place of Power
       // (OBJECT_61), wizards.cpp::step already awards exact ManaRecoveryDelay pulses
@@ -469,6 +472,10 @@ void Combat::bindAutonomyServices(const std::shared_ptr<Combat> &self,
   };
   f.autonomy.changeHealth = [self](auto &a, int n) {
     self->health(a, m::Entry::signedHealth, n);
+  };
+  f.autonomy.formActive = [self](const auto &a) {
+    return a.ai.slot < self->c.maintenance.size() &&
+           self->c.maintenance[a.ai.slot].status819 > 0u;
   };
 }
 

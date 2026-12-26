@@ -68,10 +68,18 @@ void applyDisenchantImpl(cs::Continuation &c, const Profile &profile,
     }
   }
   bool anyDispelled = false;
+  struct OrderedDisenchantTarget {
+    std::size_t bfsOrder;
+    unsigned slot;
+    unsigned effectiveStrength;
+  };
+  std::vector<OrderedDisenchantTarget> orderedTargets;
+  orderedTargets.reserve(c.world.creatures.size());
   for (auto &a : c.world.creatures) {
     if (!living(a) || !withinRadius(a.ai.position, center, effectiveRadius, c.world.dimensions))
       continue;
     unsigned effectiveStrength = disStrength;
+    std::size_t bfsOrder = a.ai.slot;
     if (waveRing.has_value()) {
       // Exact Chaos.exe 0x0048b9ce..0x0048b9e3 + 0x004a0370..0x004a0458:
       // BlastWave is a 19x19x19 grid (|dx|,|dy|,|dz| <= 9), ET 45 checks creature
@@ -105,12 +113,33 @@ void applyDisenchantImpl(cs::Continuation &c, const Profile &profile,
       }
       if (visitedActors)
         visitedActors->push_back(a.ai.slot);
+      // Exact Chaos.exe 0x004a0455: ET 45 cells execute in MSVC6 qsort BlastWave
+      // allocation order (pe32BlastOrderMsvcOffsets), so creatures in earlier BFS
+      // shells consume 0x0048ba9c PRNG draws first.
+      const auto &offs = game::pe32BlastOrderMsvcOffsets();
+      bfsOrder = offs.size();
+      for (std::size_t oi = 0u; oi < offs.size(); ++oi) {
+        if (offs[oi].x == sdx && offs[oi].y == sdy && offs[oi].z == sdz) {
+          bfsOrder = oi;
+          break;
+        }
+      }
     }
+    orderedTargets.push_back({bfsOrder, a.ai.slot, effectiveStrength});
+  }
+  if (waveRing.has_value() && orderedTargets.size() > 1u) {
+    std::stable_sort(orderedTargets.begin(), orderedTargets.end(),
+                     [](const auto &lhs, const auto &rhs) {
+                       return lhs.bfsOrder < rhs.bfsOrder;
+                     });
+  }
+  for (const auto &ot : orderedTargets) {
+    auto &a = c.world.creatures.at(ot.slot);
     // Exact 0x0048ba74..0x0048bb67 hyperbolic MR check on all creatures in wave (DoMRCheck = TRUE):
     // draws from world simulation PRNG (0x006e1ac8 = c.native.random).
     if (s.economy.originalRules) {
       const unsigned targetMr = targetMagicResistFor(c, profile, a.ai.slot);
-      if (!game::pe32DisenchantStripsTarget(m::nextRandom(c.native.random), targetMr, effectiveStrength))
+      if (!game::pe32DisenchantStripsTarget(m::nextRandom(c.native.random), targetMr, ot.effectiveStrength))
         continue;
     }
     const unsigned slot = a.ai.slot;
@@ -1294,12 +1323,30 @@ bool tickMeteorChildEffect(cs::Continuation &c, const Profile &profile,
   if (ex.strength > int(ex.pulseInterval))
     return false;
   ex.resolved = true;
-  // Exact Chaos.exe 0x0048fa01..0x0048fa4f:
-  // - Creature impact (0x48fa4b) morphs to ET 36 (8-tick ground explosion).
-  // - Terrain impact (0x48fa01) checks terrainDef->flags_b0 & 0x1:
-  //   if set -> ET 37 (0x48fa10, short splash freeing slot on impact tick),
-  //   else   -> ET 36 (0x48fa1e, 8-tick explosion).
-  ex.remainingTicks = 8u;
+  // Exact Chaos.exe 0x00498146..0x0049819d (ET 35 meteor impact):
+  // - Hit creature or non-water terrain ((terrain[kind].flags_b0 & 1) == 0):
+  //   morph to ET 36 (0x24, 8-tick explosion).
+  // - Hit water terrain ((terrain[kind].flags_b0 & 1) != 0):
+  //   morph to ET 37 (0x25, 15-tick water splash).
+  bool isWaterTile = false;
+  if (!(ex.target < c.world.creatures.size() && living(c.world.creatures.at(ex.target)))) {
+    const auto d = c.world.dimensions;
+    if (d.x > 0 && d.y > 0 && d.z > 0 && !c.native.cells.empty()) {
+      const int wx = wrapCoord(ex.aim.x, d.x);
+      const int wy = wrapCoord(ex.aim.y, d.y);
+      const int wz = std::clamp(ex.aim.z, 0, d.z - 1);
+      const std::size_t idx =
+          (std::size_t(wz) * std::size_t(d.y) + std::size_t(wy)) * std::size_t(d.x) +
+          std::size_t(wx);
+      if (idx < c.native.cells.size()) {
+        const unsigned k = c.native.cells[idx].kind;
+        if (k < profile.native.terrain.size() &&
+            (profile.native.terrain[k].flags_b0 & 1u) != 0u)
+          isWaterTile = true;
+      }
+    }
+  }
+  ex.remainingTicks = isWaterTile ? 15u : 8u;
   if (ex.target < c.world.creatures.size() &&
       living(c.world.creatures.at(ex.target))) {
     auto &tgt = c.world.creatures.at(ex.target);

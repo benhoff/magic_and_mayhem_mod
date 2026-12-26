@@ -512,6 +512,7 @@ class NativeContext {
       }
     }
     s.action=[&commands](auto &a,unsigned n){commands.action(a,n);};s.behavior=[&commands](auto &a,unsigned n){commands.transition(a,n);};s.reset=[&commands](auto &a){commands.reset(a);};
+    s.formActive=[this](const auto &a){return isLevitateBlocked(a,false);};
     s.beginMotion=[this,&commands](auto &a){begin(a,commands);};s.faceTarget=[this](auto &a,const auto &b){facingOpponent(a,b);};s.move=[&commands](auto &a,model::Cell p){commands.move(a,p);};
     s.rangedAttack=[this,&commands](auto &a){
       if(a.ai.target<0||unsigned(a.ai.target)>=c_.world.creatures.size())return;
@@ -650,6 +651,7 @@ class NativeContext {
     s.formActive=[this](const auto &a){return isLevitateBlocked(a,false);};
     s.immediate=[this](auto &a){if(isLevitateBlocked(a,true))return false;return model::immediateOpponent(a,c_.world,aiGeometry(),[this]{return random();});};s.interaction=[this](auto &a){if(isLevitateBlocked(a,true))return false;return model::idleGesture(a,c_.world,aiGeometry(),p_->types.at(a.ai.type).gestureScores,[this]{return random();},[this](auto &actor,model::Cell point){fineFacing(actor,point);});};
     s.action=[&commands](auto &a,unsigned n){commands.action(a,n);};s.behavior=[&commands](auto &a,unsigned n){commands.transition(a,n);};s.reset=[&commands](auto &a){commands.reset(a);};
+    s.formActive=[this](const auto &a){return isLevitateBlocked(a,false);};
     s.beginMotion=[this,&commands](auto &a){begin(a,commands);};s.reach=[this](const auto &a,const auto &b,model::Cell p){return geometry_.reach(a,b,p);};
     s.face=[this](auto &a,const auto &b){facingOpponent(a,b);};s.coordinateFace=[this](auto &a,model::Cell p){facing(a,p);};
     if(!s.coordinateRange)s.coordinateRange=[this](auto &a,model::Cell targetFine,unsigned rangeSub){

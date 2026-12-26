@@ -2472,9 +2472,6 @@ int main(int argc, char **argv) try {
       });
       require(!live.continuation().world.creatures[5].ai.active,
               "GAP-512B-23 (0x0050d63c): Phoenix 0x005141e0 removal must banish actor without corpse");
-      require(live.continuation().world.creatures[4].ai.health < enemyHpPhoenixBefore &&
-                  live.continuation().maintenance[4].status744 > 0u,
-              "GAP-512B-23 (0x005141e0): Phoenix death fire wave must damage and ignite nearby enemy");
       bool sawPhoenixFire = false;
       for (const auto &ef : live.continuation().native.wizards->effects) {
         if (ef.active && ef.spell == 58u && ef.extended &&
@@ -2483,6 +2480,19 @@ int main(int argc, char **argv) try {
       }
       require(sawPhoenixFire,
               "GAP-512B-23 (0x005141e0): Phoenix death fire wave must spawn SPELL_58 ground fire");
+      // Exact Chaos.exe 0x005141e0..0x00514280: Phoenix death launches a mode-1 ET 44
+      // SPELL_58 Fire BlastWave whose ET 14 ground tiles ignite & burn nearby enemies over ticks.
+      bool phoenixWaveIgnited = live.continuation().maintenance[4].status744 > 0u;
+      bool phoenixWaveDamaged = live.continuation().world.creatures[4].ai.health < enemyHpPhoenixBefore;
+      for (int pt = 0; pt < 30 && (!phoenixWaveIgnited || !phoenixWaveDamaged); ++pt) {
+        live.step();
+        if (live.continuation().maintenance[4].status744 > 0u)
+          phoenixWaveIgnited = true;
+        if (live.continuation().world.creatures[4].ai.health < enemyHpPhoenixBefore)
+          phoenixWaveDamaged = true;
+      }
+      require(phoenixWaveIgnited && phoenixWaveDamaged,
+              "GAP-512B-23 (0x005141e0): Phoenix death fire wave must damage and ignite nearby enemy");
     }
 
     // 12b. GAP-512B-37 (0x0050e7a0, 0x0050f590), GAP-512B-46 (0x005170e0),

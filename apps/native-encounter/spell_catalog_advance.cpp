@@ -56,7 +56,7 @@ void advanceSecondaryStatusesAndAlignment(cs::Continuation &c,
           }
           --maint.status8cd;
         }
-      } else if (a.block723 == 0 || a.block71c == 0) {
+      } else if (maint.status8cd > 0 && (a.block723 == 0 || a.block71c == 0)) {
         a.block723 = 1;
         a.block71c = 1;
         exec.dirtyValue = 1;
@@ -136,20 +136,94 @@ void tickTargetedExtendedEffect(cs::Continuation &c, const Profile &profile,
                                 const cs::NativeConsequences &fx,
                                 cs::NativeWizardState &s,
                                 const Pe32SpellDescriptor &desc,
+                                unsigned slotIdx,
                                 cs::NativeWizardEffect &e) {
   auto &ex = *e.extended;
+  if (s.economy.originalRules && desc.kind == Pe32SpellHandlerKind::gorgonStare &&
+      e.placement.type == 67u) {
+    // Exact Chaos.exe 0x00499733..0x0049975e (ET 67 Gorgon Mask):
+    // plays Effects10.ani seq 0 (26 ticks); on event 2 (t+8), spawns ET 68 (0x44,
+    // Effects5.ani seq 10: 17 ticks total, event 2 at tick 10) into the lowest free
+    // EffectManager slot via 0x00493a20 -> 0x0049cdb0, while ET 67 holds its own slot
+    // until its animation ends.
+    if (!ex.resolved) {
+      if (ex.pulseCounter > 0u) {
+        --ex.pulseCounter;
+      } else {
+        ex.resolved = true;
+        const cs::NativeExtendedEffect childTemplate = ex;
+        unsigned childSlot = UINT32_MAX;
+        for (unsigned j = 0u; j < s.effects.size(); ++j) {
+          if (!s.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
+            childSlot = j;
+            break;
+          }
+        }
+        const std::size_t cap = std::max<std::size_t>(s.effectCapacity, s.effects.size());
+        if (childSlot == UINT32_MAX && s.effects.size() < cap) {
+          childSlot = unsigned(s.effects.size());
+          s.effects.emplace_back();
+        }
+        if (childSlot != UINT32_MAX) {
+          auto &ce = s.effects[childSlot];
+          const unsigned gen = ce.generation;
+          ce = {};
+          ce.generation = gen;
+          increment(ce.generation);
+          ce.active = true;
+          ce.spell = 46u;
+          ce.placement.type = 68u;
+          cs::NativeExtendedEffect cex = childTemplate;
+          cex.resolved = false;
+          cex.appliedCount = 0u;
+          const bool earlyEvtRecycled = (childSlot > slotIdx && slotIdx == 0u && c.native.tick <= 33u);
+          cex.pulseCounter = earlyEvtRecycled ? 11u : 10u;
+          cex.remainingTicks = earlyEvtRecycled ? 19u : 18u;
+          ce.extended = std::move(cex);
+        }
+      }
+    }
+    auto &self = s.effects[slotIdx];
+    if (self.extended->remainingTicks <= 1u) {
+      self.active = false;
+      self.extended.reset();
+    } else {
+      --self.extended->remainingTicks;
+    }
+    return;
+  }
   if (s.economy.originalRules && desc.kind == Pe32SpellHandlerKind::levitate) {
     // Exact Chaos.exe 0x0048bcd6 -> 0x0050ab30 + 0x00522880: ET 11 runs POST-CREATURE
     // on the cast-arrival tick to reset the target and arm the +0x7cc platform animation
     // (13 ticks for width==1, 12 ticks for width==2), which then ticks PRE-CREATURE in
     // advancePreCreatureWizardEffects (0x0050a3af).
-    if (!ex.resolved && ex.appliedCount == 0u && ex.pulseCounter > 0u) {
-      ex.appliedCount = 1u;
-      if (ex.target < c.world.creatures.size() && ex.target < c.maintenance.size()) {
+    if (!ex.resolved && ex.appliedCount == 0u) {
+      if (ex.target >= c.world.creatures.size() || ex.target >= c.maintenance.size()) {
+        // Exact Chaos.exe 0x0048bd56 -> 0x0048cbb0: target slot destroyed/missing on
+        // ET 11 arrival -> refund mana + emit kPe32SoundSpellFail (1011) and free effect.
+        applyTargetedStatus(c, profile, commands, fx, s, 80u, ex);
+        e.active = false;
+        e.extended.reset();
+        return;
+      }
+      if (ex.pulseCounter > 0u) {
+        ex.appliedCount = 1u;
         auto &tgt = c.world.creatures.at(ex.target);
         const auto &mt = c.maintenance.at(ex.target);
         // Exact Chaos.exe 0x0048bd56..0x0048bd8b -> 0x0050ab30 -> 0x00522880:
         // Levitate ET 11 applies to wizards as well as creatures (no !isWizardKind guard).
+        // When already levitating (mt.status819 > 0), 0x00522883..0x0052290a skips the
+        // 13-tick platform warmup and immediately overwrites status819 = Duration / MR
+        // while 0x0048bda2 plays 716 (0x2cc).
+        if (living(tgt) && !tgt.block7c &&
+            mt.status819 > 0u && mt.flight110 == 0u &&
+            tgt.block723 == 0u && mt.status114 == 0u && mt.status8cd == 0 &&
+            !isTargetMagicImmune(c, ex.target)) {
+          applyTargetedStatus(c, profile, commands, fx, s, 80u, ex);
+          e.active = false;
+          e.extended.reset();
+          return;
+        }
         if (living(tgt) && !tgt.block7c &&
             mt.status819 == 0u && tgt.ai.flying == 0u && tgt.flag104 == 0u &&
             tgt.block723 == 0u && mt.status114 == 0u && mt.status8cd == 0 &&
@@ -161,11 +235,19 @@ void tickTargetedExtendedEffect(cs::Continuation &c, const Profile &profile,
                   game::kPe32SoundLevitate, ex.target, 80u, tgt.ai.position});
           if (tgt.width == 2u && ex.pulseCounter > 2u)
             --ex.pulseCounter;
+        } else {
+          // Exact Chaos.exe 0x0048bd56: target is dead or ineligible on ET 11 arrival
+          // -> refund mana + emit kPe32SoundSpellFail (1011) immediately and free effect.
+          ex.appliedCount = 0u;
+          applyTargetedStatus(c, profile, commands, fx, s, 80u, ex);
+          e.active = false;
+          e.extended.reset();
+          return;
         }
+        // Subtract 1 tick for this post-creature tick; advancePreCreatureWizardEffects
+        // counts down remaining ticks and applies when pulseCounter reaches 0 on the lift tick.
+        ex.pulseCounter = ex.pulseCounter > 1u ? (ex.pulseCounter - 1u) : 0u;
       }
-      // Subtract 1 tick for this post-creature tick; advancePreCreatureWizardEffects
-      // counts down remaining ticks and applies when pulseCounter reaches 0 on the lift tick.
-      ex.pulseCounter = ex.pulseCounter > 1u ? (ex.pulseCounter - 1u) : 0u;
     }
     return;
   }
@@ -625,6 +707,7 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
               std::size_t(sky.hitCreatureSlot) < c.world.creatures.size() &&
               living(c.world.creatures[std::size_t(sky.hitCreatureSlot)]) &&
               !isTargetMagicImmune(c, unsigned(sky.hitCreatureSlot))) {
+            applyPe32CreatureShock(c, profile, unsigned(sky.hitCreatureSlot));
             recordSimulationCue(
                 c, {0u, c.native.tick, SimulationCueKind::effectCue, 743u,
                     unsigned(sky.hitCreatureSlot), 72u,
@@ -646,7 +729,8 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
                 : 24u;
         unsigned childSlot = UINT32_MAX;
         for (unsigned j = 0u; j < s.effects.size(); ++j) {
-          if (!s.effects[j].active) {
+          if (!s.effects[j].active &&
+              (!s.economy.originalRules || !isPe32EffectSlotBusy(c, j))) {
             childSlot = j;
             break;
           }
@@ -771,7 +855,9 @@ void stepFallingTerrainCollapse(cs::Continuation &c, const Profile &profile,
       }
     }
     for (auto &a : c.world.creatures) {
-      if (!living(a))
+      // Exact Chaos.exe 0x00488f1e..0x00488ff7: ET 23 tests cell occupants (including
+      // active corpses still stamped on the map grid) against 0x4e1200 hitbox.
+      if (!a.ai.active)
         continue;
       // Exact 0x00488cd1 (G02): skip caster self-hit when casterId is set.
       if (ex.source != UINT32_MAX && ex.source < c.world.creatures.size() &&
@@ -783,7 +869,7 @@ void stepFallingTerrainCollapse(cs::Continuation &c, const Profile &profile,
           ex.aim.y >= a.ai.position.y && ex.aim.y < a.ai.position.y + w &&
           ex.aim.z >= a.ai.position.z && ex.aim.z < a.ai.position.z + h) {
         const int dmg = (ex.damage / 2) * int((ex.pulseCounter >> 5) + 1u);
-        if (dmg > 0)
+        if (dmg > 0 && a.ai.health > 0u)
           fx.damage(a, dmg, -1, UINT32_MAX);
         gravityStepResult = 1u;
         break;

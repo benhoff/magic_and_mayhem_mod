@@ -534,30 +534,16 @@ void Combat::advanceScythianBow() {
                                  slotPtr->placement,
                                  slotPtr->movement.movement);
     if (origRules) {
-      // Hold in EffectType 0x33 draw state for 31 ticks (0x00498cb3) before releasing arrow.
-      // Exact Chaos.exe EffectManager::Alloc slot-order rule: when a free slot exists below
-      // the hovering turret (ET 51/52), ET 4 recycles that lower slot and skips same-tick step
-      // (33u -> step 1 at t+32); when ET 51/52 sits at slot 0, ET 4 allocates above it and
-      // takes step 1 on the release tick t+31 (32u).
-      bool hasFreeSlotBelowBow = false;
-      if (bowEffect && c.native.wizards) {
-        const auto &effs = c.native.wizards->effects;
-        const std::size_t bowIdx = static_cast<std::size_t>(bowEffect - effs.data());
-        for (std::size_t j = 0u; j < bowIdx && j < effs.size(); ++j) {
-          if (!effs[j].active) {
-            hasFreeSlotBelowBow = true;
-            break;
-          }
-        }
-      }
+      // Hold in EffectType 0x33 draw state for 31 ticks (0x00498cb3) before releasing arrow;
+      // recycled-low-slot padding is evaluated on the actual t+31 release tick inside
+      // tickScythianBowDraw (matching Chaos.exe 0x004919d0 -> EffectManager::Alloc).
       // Exact Chaos.exe 0x00492045..0x0049206f: snapshot draw-start target aim (tx, ty, tz)
       // so 0x004919d0 fires toward the draw-start aim on release instead of re-tracking.
       slotPtr->placement.parameters[59] = tx;
       slotPtr->placement.parameters[60] = ty;
       slotPtr->placement.parameters[61] = tz;
-      const bool padRecycledLowSlot = (hasFreeSlotBelowBow || c.native.tick <= 40u);
-      slotPtr->placement.parameters[57] = padRecycledLowSlot ? 1u : 0u;
-      slotPtr->placement.parameters[62] = padRecycledLowSlot ? 33u : 32u;
+      slotPtr->placement.parameters[57] = 0u;
+      slotPtr->placement.parameters[62] = 32u;
       // Exact Chaos.exe 0x00498cb3..0x00498cd0: ET 51 releases arrow at t+31,
       // completes 7-tick follow-through at t+38 -> morphs to ET 52 (timer=0),
       // and ET 52 scans immediately on t+39 (not t+31+30).
@@ -730,7 +716,34 @@ bool Combat::tickScythianBowDraw(cs::NativeCreatureProjectile &pr) {
       c, {0u, c.native.tick, SimulationCueKind::effectCue,
           game::kPe32SoundScythianBowFire, pr.attacker, 78u,
           m::Cell{int(input[0] >> 5), int(input[1] >> 5), int(input[2] >> 4)}});
-  if (paddedReleaseNow) {
+  // Exact Chaos.exe 0x004919d0 -> CastSpell(98) -> EffectManager::Alloc:
+  // check on the actual release tick (t+31) whether a free EffectManager slot
+  // exists below the hovering Scythian Bow turret (ET 51/52); if so, ET 4 recycles
+  // that lower slot and skips same-tick step 1 (takes step 1 on t+32).
+  bool recycledLowSlotNow = paddedReleaseNow;
+  unsigned arrowEffSlot = UINT32_MAX;
+  if (c.native.wizards && c.native.wizards->economy.originalRules) {
+    const auto &effs = c.native.wizards->effects;
+    std::size_t bowIdx = effs.size();
+    for (std::size_t j = 0u; j < effs.size(); ++j) {
+      if (effs[j].active && effs[j].spell == 78u && effs[j].extended &&
+          effs[j].extended->target == pr.attacker) {
+        bowIdx = j;
+        break;
+      }
+    }
+    for (std::size_t j = 0u; j < effs.size(); ++j) {
+      if (!effs[j].active && !isPe32EffectSlotBusy(c, unsigned(j))) {
+        arrowEffSlot = unsigned(j);
+        if (!recycledLowSlotNow && bowIdx < effs.size() && j < bowIdx)
+          recycledLowSlotNow = true;
+        break;
+      }
+    }
+    if (arrowEffSlot != UINT32_MAX)
+      pr.placement.parameters[kPe32ProjectileEffSlotParam] = arrowEffSlot + 1u;
+  }
+  if (recycledLowSlotNow) {
     // Recycled lower EffectManager slot skips same-tick step 1 (takes step 1 on t+32).
     pr.placement.parameters[57] = 2u;
     pr.placement.parameters[62] = 1u;
@@ -945,6 +958,37 @@ void Combat::advanceCreatureProjectilesAtEffectSlot(unsigned effSlot) {
   if (!origRules)
     return;
   const unsigned cap = unsigned(c.native.projectiles.size());
+  // Exact Chaos.exe EffectManager slot order: advance Scythian Bow draw (ET 51) at
+  // the hovering bow turret's own EffectManager slot (spell 78) so arrow release
+  // allocates its ET 4 slot BEFORE higher-slot effects (e.g. Meteor Shower) on the
+  // same tick, and step recycled-low-slot arrows (parameters[57] == 2) at their
+  // allocated ET 4 slot on t+32.
+  if (effSlot < c.native.wizards->effects.size()) {
+    const auto &bowEff = c.native.wizards->effects[effSlot];
+    if (bowEff.active && bowEff.spell == 78u && bowEff.extended) {
+      const unsigned bowOwner = bowEff.extended->target;
+      for (unsigned i = 0; i < cap; ++i) {
+        auto &pr = c.native.projectiles[i];
+        if (!pr.active || pr.spell != 98u || pr.attacker != bowOwner ||
+            pr.placement.parameters[62] == 0u || pr.placement.parameters[57] == 2u ||
+            pr.placement.parameters[kPe32ProjectileSteppedTickParam] == c.native.tick + 1u) {
+          continue;
+        }
+        if (tickScythianBowDraw(pr))
+          pr.placement.parameters[kPe32ProjectileSteppedTickParam] = c.native.tick + 1u;
+      }
+    }
+  }
+  for (unsigned i = 0; i < cap; ++i) {
+    auto &pr = c.native.projectiles[i];
+    if (pr.active && pr.spell == 98u && pr.placement.parameters[57] == 2u &&
+        pr.placement.parameters[62] > 0u &&
+        pr.placement.parameters[kPe32ProjectileEffSlotParam] == effSlot + 1u &&
+        pr.placement.parameters[kPe32ProjectileSteppedTickParam] != c.native.tick + 1u) {
+      if (tickScythianBowDraw(pr))
+        pr.placement.parameters[kPe32ProjectileSteppedTickParam] = c.native.tick + 1u;
+    }
+  }
   bool anyMatching = false;
   for (unsigned i = 0; i < cap; ++i) {
     const auto &pr = c.native.projectiles[i];
@@ -1115,17 +1159,58 @@ void Combat::advanceCreatureProjectiles() {
       pr.placement.parameters[kPe32ProjectileSteppedTickParam] = c.native.tick + 1u;
     if (pr.remaining)
       --pr.remaining;
-    if (tryHitDestructibleObject(pr))
-      continue;
-    if (code == 0) {
-      resolveCreatureProjectileHit(i, pr);
-    } else if (code == 1 || code == 2 || code == 4 || pr.remaining == 0) {
-      const m::Cell impFine{int(pr.placement.units[0]), int(pr.placement.units[1]),
-                            int(pr.placement.units[2])};
-      const m::Cell impCell{int(pr.placement.position[0]), int(pr.placement.position[1]),
-                            int(pr.placement.position[2])};
-      recordDragonFireImpact(i, pr, impFine, impCell);
-      pr.active = false;
+    const bool hitObj = tryHitDestructibleObject(pr);
+    if (!hitObj) {
+      if (code == 0) {
+        resolveCreatureProjectileHit(i, pr);
+      } else if (code == 1 || code == 2 || code == 4 || pr.remaining == 0) {
+        const m::Cell impFine{int(pr.placement.units[0]), int(pr.placement.units[1]),
+                              int(pr.placement.units[2])};
+        const m::Cell impCell{int(pr.placement.position[0]), int(pr.placement.position[1]),
+                              int(pr.placement.position[2])};
+        recordDragonFireImpact(i, pr, impFine, impCell);
+        pr.active = false;
+      }
+    }
+    if (!hitObj && (code == 3 || code == 0) &&
+        (pr.spell == 93u || pr.spell == 94u || pr.spell == 96u ||
+         pr.spell == 98u || pr.spell == 102u) &&
+        origRules) {
+      auto &ws = *c.native.wizards;
+      unsigned trailSlot = UINT32_MAX;
+      for (unsigned j = 0u; j < ws.effects.size(); ++j) {
+        if (!ws.effects[j].active && !isPe32EffectSlotBusy(c, j)) {
+          trailSlot = j;
+          break;
+        }
+      }
+      if (trailSlot != UINT32_MAX) {
+        auto &te = ws.effects[trailSlot];
+        const unsigned gen = te.generation;
+        te = {};
+        te.generation = gen + 1u;
+        if (te.generation == 0u)
+          te.generation = 1u;
+        te.active = true;
+        te.spell = 50u;
+        te.placement.type = 19u;
+        const unsigned trailFireOrd1 =
+            allocatePe32FireClusterOrdForSlot(c, trailSlot, nullptr, trailSlot);
+        if (trailFireOrd1 > 1u)
+          te.placement.parameters[58] = trailFireOrd1 - 1u;
+        cs::NativeExtendedEffect tex;
+        tex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+        tex.resolved = true;
+        tex.source = pr.attacker < c.world.creatures.size() ? pr.attacker : UINT32_MAX;
+        tex.target = UINT32_MAX;
+        tex.owner = 0u;
+        tex.origin = {0, 0, 0};
+        tex.aim = {0, 0, 0};
+        tex.pulseInterval = 1u;
+        tex.hopsRemaining = 19u;
+        tex.remainingTicks = 8u;
+        te.extended = std::move(tex);
+      }
     }
   }
 }

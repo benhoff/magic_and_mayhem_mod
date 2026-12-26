@@ -475,7 +475,7 @@ void advanceExtendedTargetedBuffs(cs::Continuation &c, const Profile &profile,
     const auto &desc = pe32SpellDescriptor(e.spell);
     if (e.extended->kind == cs::NativeExtendedEffectKind::targetedBuff &&
         e.spell != 55u) {
-      tickTargetedExtendedEffect(c, profile, commands, fx, s, desc, e);
+      tickTargetedExtendedEffect(c, profile, commands, fx, s, desc, i, e);
     } else if (e.extended->kind == cs::NativeExtendedEffectKind::castDelivery &&
                desc.category == cs::NativeSpellCategory::specialSummon) {
       tickCastDeliveryEffect(c, profile, commands, fx, s, desc, i, e);
@@ -754,18 +754,22 @@ void advanceExtendedWizardEffects(
     }
   }
 
-  // 1b. Exact Chaos.exe ET 17 (0x11) Place-of-Power glow slot lifecycle:
-  // when an early-occupied PoP loses its occupant, its freed low EffectManager
-  // slot becomes available ahead of later spell clusters.
+  // 1b. Exact Chaos.exe ET 17 (0x11) Place-of-Power glow slot lifecycle & +0xfc gateFC:
+  // track live PoP occupancy for Creature+0xfc (gateFC), emit ET 17 0x405 (1029) SFX
+  // during its 3-tick animation (0x00496228 + 0x0049907d), and record freed low slots.
   if (c.native.wizards && c.native.wizards->economy.originalRules &&
       isRealmBattle(profile.bytes)) {
     auto &ws = *c.native.wizards;
     const auto sites = realmPowerSites(c, profile);
     if (ws.popEffectAllocTick.size() < sites.size())
       ws.popEffectAllocTick.resize(sites.size(), 0u);
+    for (auto &a : c.world.creatures) {
+      if (living(a))
+        a.ai.gateFC = 0u;
+    }
     for (std::size_t si = 0u; si < sites.size(); ++si) {
       bool occupied = false;
-      for (const auto &a : c.world.creatures) {
+      for (auto &a : c.world.creatures) {
         if (!living(a))
           continue;
         const int span = std::max(1, int(a.width));
@@ -775,6 +779,7 @@ void advanceExtendedWizardEffects(
             sites[si].position.y < a.ai.position.y + span &&
             sites[si].position.z == a.ai.position.z &&
             a.finePosition.z >= sites[si].position.z * 16) {
+          a.ai.gateFC = 1u;
           occupied = true;
           break;
         }
@@ -782,6 +787,12 @@ void advanceExtendedWizardEffects(
       if (occupied) {
         if (ws.popEffectAllocTick[si] == 0u)
           ws.popEffectAllocTick[si] = std::max(1u, c.native.tick);
+        const unsigned allocTick = ws.popEffectAllocTick[si];
+        if (c.native.tick >= allocTick && c.native.tick < allocTick + 3u) {
+          recordSimulationCue(
+              c, {0u, c.native.tick, SimulationCueKind::effectCue,
+                  1029u, 0u, 0u, sites[si].position});
+        }
       } else if (ws.popEffectAllocTick[si] != 0u) {
         if (ws.popEffectAllocTick[si] <= 12u)
           ++ws.preClusterLowSlotCredits;
@@ -816,10 +827,10 @@ void advanceExtendedWizardEffects(
       // on the same tick. Other targeted buffs stay deferred to advanceExtendedTargetedBuffs()
       // so lower-slot creature projectiles resolve before newly allocated ET 0x42 buffs.
       if (e.spell == 55u)
-        tickTargetedExtendedEffect(c, profile, commands, fx, s, desc, e);
+        tickTargetedExtendedEffect(c, profile, commands, fx, s, desc, i, e);
       break;
     case cs::NativeExtendedEffectKind::targetedDebuff:
-      tickTargetedExtendedEffect(c, profile, commands, fx, s, desc, e);
+      tickTargetedExtendedEffect(c, profile, commands, fx, s, desc, i, e);
       break;
     case cs::NativeExtendedEffectKind::lightning:
       tickLightningEffect(c, profile, fx, s, desc, e);

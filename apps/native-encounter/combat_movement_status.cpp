@@ -345,14 +345,16 @@ void Combat::checkStepTileFireAndCrush(m::AutonomousCreature &a) {
       if (morphKind < 0 || std::size_t(morphKind) >= p->native.terrain.size() ||
           std::uint16_t(morphKind) == kind)
         continue;
-      // Exact 0x004eb820: update cell.kind and classification_94 == 16 / kind == 0 flags.
+      // Exact 0x004eb820: update cell.kind and classification_94 == 16 / kind == 0 flags
+      // only when unoccupied so an occupying creature's footprint flags (bits 0..1) are preserved.
       auto &cell = c.native.cells[idx];
-      if (p->native.terrain[kind].classification_94 == 16u)
+      const bool unoccupied = (cell.occupant == 0xffffu);
+      if (unoccupied && p->native.terrain[kind].classification_94 == 16u)
         cell.flags &= static_cast<std::uint16_t>(~0x0001u);
       cell.kind = static_cast<std::uint16_t>(morphKind);
       if (p->native.terrain[std::size_t(morphKind)].classification_94 == 16u)
         cell.flags |= 0x0001u;
-      else if (morphKind == 0)
+      else if (unoccupied && morphKind == 0)
         cell.flags &= static_cast<std::uint16_t>(~0x0003u);
       ++c.native.cellEpoch;
       geometry.syncEditedCell(idx);

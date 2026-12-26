@@ -523,7 +523,7 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
           allocatePe32FireClusterOrd(s, c.native.tick, 2u);
     if ((desc.kind == Pe32SpellHandlerKind::stormLightning ||
          desc.kind == Pe32SpellHandlerKind::meteorShower) &&
-        s.economy.originalRules && c.native.tick <= 12u) {
+        s.economy.originalRules && c.native.tick <= 12u && slot == 0u) {
       // Exact Chaos.exe 0x0048dde1: during ticks <= 12 while t=1 EVT spawn effects
       // occupy lower slots, Storm Lightning spawns its persistent cloud (EffectType 0x16)
       // in the next free pool slot above slot so it ticks once on its spawn tick;

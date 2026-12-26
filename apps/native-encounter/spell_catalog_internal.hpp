@@ -3,6 +3,7 @@
 #include "species.hpp"
 #include "../../game/simulation/pe32_los_raycast.hpp"
 #include "../../game/simulation/pe32_spell_cast_rules.hpp"
+#include "../../reconstruction/animation/controller.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_wizard_state.hpp"
 #include <algorithm>
@@ -518,6 +519,7 @@ void tickTargetedExtendedEffect(cs::Continuation &c, const Profile &profile,
                                 const cs::NativeConsequences &fx,
                                 cs::NativeWizardState &s,
                                 const Pe32SpellDescriptor &desc,
+                                unsigned slotIdx,
                                 cs::NativeWizardEffect &e);
 void tickAreaProjectileEffect(cs::Continuation &c, const Profile &profile,
                               const cs::NativeConsequences &fx,

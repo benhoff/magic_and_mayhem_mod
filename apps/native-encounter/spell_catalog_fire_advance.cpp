@@ -1137,11 +1137,17 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
     if (stepProjectilesAtSlot && *stepProjectilesAtSlot && s.economy.originalRules &&
         !isDeferredEarlyLightningFire(e)) {
       const unsigned limitOrd = curFireOrd > 0u ? curFireOrd : 1u;
-      for (;;) {
+      std::vector<unsigned> triedSlots;
+      for (std::size_t guard = 0u; guard < c.native.projectiles.size(); ++guard) {
         unsigned bestOrd = limitOrd;
         unsigned bestEffSlot = UINT32_MAX;
         for (const auto &pr : c.native.projectiles) {
           if (!pr.active)
+            continue;
+          if ((pr.spell == 97u || pr.spell == 101u) && pr.placement.type == 34u)
+            continue;
+          if (pr.spell == 98u && pr.placement.parameters[62] > 0u &&
+              pr.placement.parameters[57] != 2u)
             continue;
           const unsigned pOrd1 = pr.placement.parameters[kPe32ProjectileFireClusterOrdParam];
           const unsigned pEff1 = pr.placement.parameters[kPe32ProjectileEffSlotParam];
@@ -1149,14 +1155,18 @@ void tickFireBlastWaveCluster(cs::Continuation &c, const Profile &profile,
             continue;
           if (pr.placement.parameters[kPe32ProjectileSteppedTickParam] == c.native.tick + 1u)
             continue;
+          const unsigned pSlot = pEff1 - 1u;
+          if (std::find(triedSlots.begin(), triedSlots.end(), pSlot) != triedSlots.end())
+            continue;
           const unsigned pOrd = pOrd1 - 1u;
           if (pOrd < bestOrd) {
             bestOrd = pOrd;
-            bestEffSlot = pEff1 - 1u;
+            bestEffSlot = pSlot;
           }
         }
         if (bestEffSlot == UINT32_MAX)
           break;
+        triedSlots.push_back(bestEffSlot);
         (*stepProjectilesAtSlot)(bestEffSlot);
       }
     }

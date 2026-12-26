@@ -941,6 +941,35 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       deployedDead = true;
       return;
     }
+    // Exact Chaos.exe 0x00496219 / 0x00499040..0x0049907d: when an EVT deployment
+    // spawns a living creature onto a Place of Power during a live tick (after
+    // Phase 15 advanceExtendedWizardEffects), Creature+0xfc (gateFC) becomes 1
+    // and ET 17 emits its 1st 0x405 (1029) SFX on that same tick (t, t+1, t+2).
+    if (c.native.wizards && c.native.wizards->economy.originalRules &&
+        isRealmBattle(profile_.bytes) && isLiving(actor)) {
+      auto &ws = *c.native.wizards;
+      const auto sites = realmPowerSites(c, profile_);
+      if (ws.popEffectAllocTick.size() < sites.size())
+        ws.popEffectAllocTick.resize(sites.size(), 0u);
+      const int span = std::max(1, int(actor.width));
+      for (std::size_t si = 0u; si < sites.size(); ++si) {
+        if (sites[si].position.x >= actor.ai.position.x &&
+            sites[si].position.x < actor.ai.position.x + span &&
+            sites[si].position.y >= actor.ai.position.y &&
+            sites[si].position.y < actor.ai.position.y + span &&
+            sites[si].position.z == actor.ai.position.z &&
+            actor.finePosition.z >= sites[si].position.z * 16) {
+          actor.ai.gateFC = 1u;
+          if (c.native.tick >= 1u && ws.popEffectAllocTick[si] == 0u) {
+            ws.popEffectAllocTick[si] = c.native.tick;
+            recordSimulationCue(
+                c, {0u, c.native.tick, SimulationCueKind::effectCue,
+                    1029u, 0u, 0u, sites[si].position});
+          }
+          break;
+        }
+      }
+    }
   });
 
   if (chosenSlot == UINT32_MAX)

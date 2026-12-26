@@ -846,17 +846,22 @@ void Combat::runStrategicCreatureWork(m::AutonomousCreature &a) {
   };
   sv.substate = [this](m::AutonomousCreature &actor, unsigned sub) {
     // Exact Chaos.exe 0x00523715 -> 0x0051c3a0 (SetAutonomousSubstate):
-    // clears readiness/marker, sets substate/countdown, and UNCONDITIONALLY calls
+    // honor all 0x0051c3a0 guards including Levitate (+0x798 = status819), clear
+    // readiness/marker, set substate/countdown, and unconditionally call
     // SetBehaviour(11) (0x0050aa30) even when already in behavior 11 (e.g. sub 1 -> 2).
     if (actor.ai.type == 27u) {
       commands->reset(actor);
       return;
     }
-    if (actor.ai.type == 22u || actor.ai.pending == 8u || actor.ai.behavior == 15u ||
-        actor.ai.behavior == 6u || actor.ai.behavior == 8u || actor.ai.behavior == 16u ||
-        actor.mode || actor.block784 || actor.blockDE3 ||
-        (actor.form && !actor.formCapability && actor.animationKind != 3u) ||
-        actor.block71c || actor.block723) {
+    const bool levitating = actor.ai.slot < c.maintenance.size() &&
+                            c.maintenance[actor.ai.slot].status819 > 0u;
+    const bool inForm = (actor.form != 0u) || levitating;
+    if (actor.ai.type == 22u || actor.ai.pending == 8u ||
+        actor.ai.behavior == 15u || actor.ai.behavior == 6u ||
+        actor.ai.behavior == 8u || actor.ai.behavior == 16u ||
+        actor.mode != 0u || actor.block784 != 0u || actor.blockDE3 != 0u ||
+        (inForm && !actor.formCapability && actor.animationKind != 3u) ||
+        actor.block71c != 0u || actor.block723 != 0u) {
       return;
     }
     actor.ai.readiness = 0u;
@@ -1011,6 +1016,45 @@ void Combat::handlePhoenixDeathFireWave(m::AutonomousCreature &a) {
     constexpr unsigned waveDropoff = 20u;
     const unsigned rad = std::max<unsigned>(2u, unsigned(wavePower) / waveDropoff);
     const m::Cell center{origin.x, origin.y, std::min(dims.z - 1, origin.z + 1)};
+    if (ws.economy.originalRules) {
+      // Exact Chaos.exe 0x005141e0..0x00514280: Phoenix death launches a mode-1
+      // SPELL_58 Fire BlastWave (ET 44 -> ET 14 terrain ignition only, no direct
+      // instant blast damage loop) and plays 0x3f5 (1013) via 0x0049f68f.
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::effectCue,
+              1013u, slot, 58u, center});
+      auto freeIt = std::find_if(ws.effects.begin(), ws.effects.end(),
+                                 [](const auto &ef) { return !ef.active; });
+      if (freeIt != ws.effects.end()) {
+        const unsigned prevGen = freeIt->generation;
+        *freeIt = {};
+        freeIt->generation = prevGen + 1u;
+        if (freeIt->generation == 0u)
+          freeIt->generation = 1u;
+        freeIt->active = true;
+        freeIt->spell = 58u;
+        freeIt->movement.candidate = reconstruction::NoCreature;
+        const int fireRadEnum = spell58Rad >= 3u ? int((spell58Rad - 3u) / 2u) : 0;
+        cs::NativeExtendedEffect ex{};
+        ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+        ex.source = UINT32_MAX;
+        ex.target = UINT32_MAX;
+        ex.owner = unsigned(std::max(0, owner));
+        ex.origin = center;
+        ex.aim = center;
+        ex.damage = (fireRadEnum * 5 + 15) * 4;
+        ex.strength = 20;
+        ex.radius = 0u;
+        ex.hopsRemaining = 64u;
+        ex.appliedCount = 0u;
+        ex.pulseInterval = 1u;
+        ex.pulseCounter = 1u;
+        ex.remainingTicks = 600u;
+        ex.resolved = false;
+        freeIt->extended = std::move(ex);
+      }
+      return;
+    }
     for (auto &other : c.world.creatures) {
       if (!other.ai.active || !other.ai.health || other.ai.slot == slot)
         continue;

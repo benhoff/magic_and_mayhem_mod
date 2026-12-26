@@ -974,6 +974,16 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     }
     return;
   }
+  if ((spell == 44u || spell == 46u || spell == 54u || spell == 86u ||
+       spell == 89u) &&
+      ex.appliedCount == 1u) {
+    // Exact Chaos.exe 0x00488b3d (return 4): ET 2/7 ray expired at max range
+    // without hitting a creature or refunding mana (must run before specialSummon
+    // delivery so out-of-range Illusion 86 does not refund mana).
+    e.active = false;
+    e.extended.reset();
+    return;
+  }
   if (desc.category == cs::NativeSpellCategory::specialSummon) {
     activateSpecialSummonDelivery(c, profile, commands, s, spell, e);
     return;
@@ -993,11 +1003,21 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     activateFireTileBlastWaveDelivery(c, profile, s, e);
     return;
   }
-  if ((spell == 44u || spell == 46u || spell == 54u || spell == 86u ||
-       spell == 89u) &&
-      ex.appliedCount == 1u) {
-    // Exact Chaos.exe 0x00488b3d (return 4): ET 2/7 ray expired at max range
-    // without hitting a creature or refunding mana.
+  if (spell == 54u && s.economy.originalRules && ex.target == UINT32_MAX) {
+    // Exact Chaos.exe 0x0048be83..0x0048be88 -> 0x0048cbb0..0x0048d18e:
+    // SPELL_54 (Subversion) ET 7 hitting solid terrain (no creature target) plays
+    // 0x3f3 (1011) at impact cell and refunds ManaCost << 8 to a wizard caster.
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::effectCue,
+            game::kPe32SoundSpellFail, ex.source, 54u, ex.aim});
+    if (ex.source < c.world.creatures.size() &&
+        m::isWizardKind(c.world.creatures[ex.source].ai.kind) &&
+        c.world.creatures[ex.source].block7c == 0u &&
+        54u < s.admission.spells.size() && ex.source < s.admission.resource.size()) {
+      const unsigned refundFp8 = unsigned(s.admission.spells[54u].cost) * 256u;
+      addWizardMana(s, ex.source, refundFp8);
+      s.economy.manaRefundedFixed += refundFp8;
+    }
     e.active = false;
     e.extended.reset();
     return;
@@ -1067,15 +1087,25 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
   }
   if (ex.kind == cs::NativeExtendedEffectKind::targetedBuff ||
       ex.kind == cs::NativeExtendedEffectKind::targetedDebuff) {
-    if (spell == 46u && s.economy.originalRules && c.native.tick <= 25u &&
-        ex.target != UINT32_MAX) {
-      // Exact Chaos.exe 0x0049cdb0: early-tick casts (t <= 12) allocate ET 7/67 above
-      // t=1 EVT slots so ET 68 recycles slot 0 and skips 1 tick (19t vs 18t warmup).
-      ++ex.pulseCounter;
-      ++ex.remainingTicks;
+    if (spell == 46u && s.economy.originalRules && ex.target != UINT32_MAX) {
+      // Exact Chaos.exe 0x0048c49a -> ET 67 (0x43, Effects10.ani seq 0: 26 ticks total,
+      // event 2 at tick 8 calls 0x00493a20 to allocate ET 68 into the lowest free slot).
+      e.placement.type = 67u;
+      ex.pulseCounter = 7u;
+      ex.remainingTicks = 26u;
     }
-    if (desc.warmupTicks == 0u || (wasEt30 && s.economy.originalRules)) {
+    const bool immediateLevitateRecast =
+        spell == 80u && s.economy.originalRules &&
+        ex.target < c.maintenance.size() &&
+        c.maintenance[ex.target].status819 > 0u;
+    if (desc.warmupTicks == 0u || (wasEt30 && s.economy.originalRules) ||
+        immediateLevitateRecast) {
       applyTargetedStatus(c, profile, commands, fx, s, spell, ex);
+      if (immediateLevitateRecast) {
+        e.active = false;
+        e.extended.reset();
+        return;
+      }
       // Exact Chaos.exe 0x0051e820: Unsummon ColorEffect 8 fade removes at t+9;
       // tickCastDeliveryEffect returns without decrementing remainingTicks on impact tick.
       if (spell == 60u && ex.remainingTicks > 1u)
