@@ -230,7 +230,7 @@ bool WizardFrame::isEnemyAiOwner(int owner) const {
 }
 
 unsigned WizardFrame::aiThinkDelay(int owner) const {
-  if (!isEnemyAiOwner(owner))
+  if (s.economy.originalRules || !isEnemyAiOwner(owner))
     return 1u;
   const int cadence = profile.aiDecisionProfile.difficulty.enemyAiCadencePct;
   return cadence > 0 && cadence < 90 ? 2u : 1u;

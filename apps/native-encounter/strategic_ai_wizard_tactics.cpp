@@ -364,11 +364,13 @@ WizardTacticalContext::WizardTacticalContext(
   groupCtx.manaGainPerPop = 33;
   groupCtx.mods = strengthMods;
 
-  // Exact PE32 personality preference weights (0x0040EE3C) from WZD AI weights +
-  // CampaignDifficulty aggression offset.
+  // Exact PE32 personality preference weights (0x0040EE3C) from WZD AI weights;
+  // synthetic CampaignDifficulty aggression offset only applies outside originalRules.
   const bool enemyAi = !isAllied(c, 0, owner);
   const int aggOffset =
-      enemyAi ? profile.aiDecisionProfile.difficulty.aiAggressionOffset : 0;
+      (!s.economy.originalRules && enemyAi)
+          ? profile.aiDecisionProfile.difficulty.aiAggressionOffset
+          : 0;
   const int wAgg = std::max(
       0, (v.spellbook.enabled ? std::max(0, v.spellbook.aggressiveAttack) : 100) +
              aggOffset);

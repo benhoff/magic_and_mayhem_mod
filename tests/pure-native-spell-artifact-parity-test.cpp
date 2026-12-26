@@ -12292,6 +12292,55 @@ void testSummoningStatueGroundPickupParity(const std::filesystem::path &install)
   }
 }
 
+// 60. All-difficulty PE32 AI parity (Novice 0 / Adept 2 / Wizard 3):
+//     - Under originalRules=true, synthetic aiAggressionOffset (+10 Adept / +20 Wizard)
+//       must NOT inflate offensive spell bias (Fireball 71) over summons (0x0040EE3C).
+//     - Under originalRules=true, enemy AI wizard on Adept (2) / Wizard (3) with equal
+//       stats selects the exact same opening spell & score as Apprentice (1).
+void testAllDifficultyOriginalRulesAiParity(const std::filesystem::path &install) {
+  auto runEnemyWizardOpening = [&](game::CampaignDifficulty diff) -> std::pair<unsigned, float> {
+    auto prof = makeTestProfile(install, {10u, 16u}, {{10u, 0}, {10u, 1}}, {71u});
+    prof.difficulty = diff;
+    prof.aiDecisionProfile.difficulty = game::difficultyModifiers(diff);
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 9801);
+    live.mutate([&](cs::Continuation &c) {
+      auto &s = *c.native.wizards;
+      // Place enemy wizard (slot 1, owner 1) next to a player Redcap (slot 2)
+      // with both Summon Basilisk (16) and Fireball (71) learned.
+      const auto p1 = c.world.creatures[1].ai.position;
+      placeActorAt(c, prof, 2u, {p1.x + 1, p1.y, p1.z});
+      c.world.creatures[3].ai.active = false;
+      c.world.creatures[2].ai.visible[1] = 30;
+      auto &ctrl1 = s.controllers.at(1);
+      ctrl1.maximumMana = 150u;
+      s.admission.resource.at(ctrl1.actor) = 150u * 256u;
+      ctrl1.learned.fill(false);
+      ctrl1.learned[16u] = true;
+      ctrl1.learned[71u] = true;
+      ctrl1.spellbook.enabled = true;
+      ctrl1.spellbook.controlLimit = 10u;
+      ctrl1.spellbook.aggressiveAttack = 100;
+    });
+    for (int t = 0; t < 15; ++t) {
+      live.step();
+      const auto &ctrl1 = live.continuation().native.wizards->controllers.at(1);
+      if (ctrl1.active.has_value())
+        return {ctrl1.active->spell, ctrl1.active->score};
+    }
+    return {0u, -2.0f};
+  };
+
+  const auto [spApp, scApp] = runEnemyWizardOpening(game::CampaignDifficulty::apprentice);
+  const auto [spAdp, scAdp] = runEnemyWizardOpening(game::CampaignDifficulty::adept);
+  const auto [spWiz, scWiz] = runEnemyWizardOpening(game::CampaignDifficulty::wizard);
+  require(spApp != 0u && spAdp != 0u && spWiz != 0u,
+          "Enemy AI wizard must choose an opening spell across Apprentice/Adept/Wizard");
+  require(spApp == spAdp && spApp == spWiz &&
+              std::abs(scApp - scAdp) < 1e-5f && std::abs(scApp - scWiz) < 1e-5f,
+          "originalRules=true must not apply synthetic aiAggressionOffset (+10/+20) to PE32 WZD personality bias");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -12364,7 +12413,8 @@ int main(int argc, char **argv) try {
   run("AudioEffectSuitesPart2ParityFixes", testAudioEffectSuitesPart2ParityFixes);
   run("CoreMotifsAllChannelParityFixes", testCoreMotifsAllChannelParityFixes);
   run("SummoningStatueGroundPickupParity", testSummoningStatueGroundPickupParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 59 parity suites passed\n";
+  run("AllDifficultyOriginalRulesAiParity", testAllDifficultyOriginalRulesAiParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 60 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";
