@@ -542,7 +542,9 @@ void populateGuardsAndSummonPool(const DecodedRealmBattleInputs &d, const Profil
 
   for (unsigned slot = wizardCount + guardCount; slot < d.poolCapacity; ++slot) {
     const int dormantOwner =
-        (guardCount == 0u && slot == d.aiGuardSlot) ? int(d.aiGuardOwner) : 0;
+        (guardCount == 0u && slot == d.aiGuardSlot && d.aiGuardOwner < 8u)
+            ? int(d.aiGuardOwner)
+            : 0;
     applyLoadedSpeciesToActor(c, slot, dormantOwner, firstSp);
     c.world.creatures[slot].ai.active = false;
     c.world.creatures[slot].ai.health = 0;

@@ -5,10 +5,15 @@
 #include "../../reconstruction/pathfinding/route_boundary.hpp"
 #include "../../reconstruction/pathfinding/route_cell_support.hpp"
 #include "../../reconstruction/pathfinding/route_clearance.hpp"
+#include <atomic>
 #include <cstring>
 #include <stdexcept>
 namespace mnm::command_session {
 namespace {
+std::uint64_t nextOccupancyCacheInstanceId() noexcept {
+  static std::atomic<std::uint64_t> counter{1u};
+  return counter.fetch_add(1u, std::memory_order_relaxed);
+}
 reconstruction::Coordinates coordinates(model::Cell p){return {p.x,p.y,p.z};}
 std::size_t index(const Continuation &s,model::Cell p){auto d=s.world.dimensions;if(p.x<0||p.x>=d.x||p.y<0||p.y>=d.y||p.z<0||p.z>=d.z)throw std::invalid_argument("native geometry coordinates");return (std::size_t(p.z)*d.y+p.y)*d.x+p.x;}
 template<class T>void put(void *p,unsigned at,T value){std::memcpy(static_cast<unsigned char*>(p)+at,&value,sizeof(value));}
@@ -30,8 +35,12 @@ NativeProviderState::NativeOccupancyCache &NativeCreatureGeometry::ensureCache()
      slot->dx==d.x && slot->dy==d.y && slot->dz==d.z &&
      slot->cells.size()==state_.native.cells.size())
     return *slot;
-  if(!slot || slot.use_count()>1)
+  if(!slot || slot.use_count()>1){
     slot=std::make_shared<NativeProviderState::NativeOccupancyCache>();
+    slot->instanceId=nextOccupancyCacheInstanceId();
+  }else if(slot->instanceId==0u){
+    slot->instanceId=nextOccupancyCacheInstanceId();
+  }
   auto &cache=*slot;
   if(cache.dx!=d.x || cache.dy!=d.y || cache.dz!=d.z){
     cache.rows.resize(d.y);
@@ -72,7 +81,10 @@ reconstruction::CreatureAcceptanceHelpers NativeCreatureGeometry::acceptance(){
 }
 void NativeCreatureGeometry::invalidateHelpers() noexcept{
   cachedCachePtr_=nullptr;
+  cachedCacheId_=0u;
   cachedCellsData_=nullptr;
+  cachedRowsData_=nullptr;
+  cachedLayersData_=nullptr;
   cachedCellsSize_=0u;
   cachedCellEpoch_=0u;
   cachedTerrainData_=nullptr;
@@ -84,12 +96,17 @@ void NativeCreatureGeometry::invalidateHelpers() noexcept{
 void NativeCreatureGeometry::ensureHelpers(){
   auto &cache=ensureCache();
   const void *cellsData=cache.cells.data();
+  const void *rowsData=cache.rows.data();
+  const void *layersData=cache.layers.data();
   const std::size_t cellsSize=cache.cells.size();
   const void *terrainData=profile_.terrain.data();
   const std::size_t terrainSize=profile_.terrain.size();
   if(cachedAcceptance_.has_value() &&
      cachedCachePtr_==&cache &&
+     cachedCacheId_==cache.instanceId &&
      cachedCellsData_==cellsData &&
+     cachedRowsData_==rowsData &&
+     cachedLayersData_==layersData &&
      cachedCellsSize_==cellsSize &&
      cachedCellEpoch_==cache.cellEpoch &&
      cachedTerrainData_==terrainData &&
@@ -125,7 +142,10 @@ void NativeCreatureGeometry::ensureHelpers(){
   cachedMovement_=std::move(h);
   cachedAcceptance_=std::move(a);
   cachedCachePtr_=&cache;
+  cachedCacheId_=cache.instanceId;
   cachedCellsData_=cellsData;
+  cachedRowsData_=rowsData;
+  cachedLayersData_=layersData;
   cachedCellsSize_=cellsSize;
   cachedCellEpoch_=cache.cellEpoch;
   cachedTerrainData_=terrainData;

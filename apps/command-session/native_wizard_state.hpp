@@ -426,8 +426,9 @@ struct NativeWizardState {
   // (slotIdx<<40)|(gen<<24)|(x<<16)|(y<<8)|initZ when supporting terrain
   // collapses to air (Chaos.exe 0x004ec8b0 -> 0x00488bd0 -> 0x0049a16b).
   std::unordered_map<std::uint64_t, std::pair<int, unsigned>> fallingFireTiles;
-  // Transient per-continuation cache (not persisted in CMD1): exact accumulated
-  // Brain 1 planning units paid per owner across partial/retained ticks (0x00415c40).
+  // v46: Exact accumulated Brain 1 planning units paid per owner across
+  // partial/retained ticks (0x00415c40), persisted in CMD1 v46 for cold-reload
+  // and multi-wizard lockstep determinism.
   std::array<int, 8> brain1UnitsPaid{};
   // Transient per-continuation cache (not persisted in CMD1): exact Chaos.exe
   // 0x0048d679 -> 0x005340b0 Magic Mist per-(x,y) column [minZ, maxZ] extents

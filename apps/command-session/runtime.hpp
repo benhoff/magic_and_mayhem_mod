@@ -76,6 +76,8 @@ struct LiveContinuation final : game::LiveRuleState {
     if (!typed)
       return false;
     auto dstCache = std::move(continuation.native.geometryCache);
+    if (dstCache)
+      dstCache->valid = false;
     auto srcCache = std::move(typed->continuation.native.geometryCache);
     continuation = typed->continuation;
     typed->continuation.native.geometryCache = std::move(srcCache);

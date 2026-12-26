@@ -36,6 +36,7 @@ constexpr std::uint32_t kMissionVersionV9 = 9u;
 constexpr std::uint32_t kMissionVersionV10 = 10u;
 constexpr std::uint32_t kMissionVersionV11 = 11u;
 constexpr std::uint32_t kMissionVersionV12 = 12u;
+constexpr std::uint32_t kMissionVersionV13 = 13u;
 constexpr std::uint32_t kMissionMaxString = 8192u;
 constexpr std::uint32_t kMissionMaxList = 4096u;
 constexpr std::uint32_t kLegacySavVersion = 20u;
@@ -256,7 +257,7 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
         r.need(r.u8() == b, "invalid MNMMIS01 mission checkpoint signature");
     const auto version = r.u32();
     out.formatVersion = version;
-    r.need(version >= kMissionVersionV1 && version <= kMissionVersionV12,
+    r.need(version >= kMissionVersionV1 && version <= kMissionVersionV13,
            "unsupported MNMMIS01 mission checkpoint version");
 
     Limits worldLimits = limits.worldLimits;
@@ -480,6 +481,22 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
         for (std::uint32_t i = 0; i < armyColorCount; ++i) {
             (void)r.str(); // army
             (void)r.u32(); // color
+        }
+    }
+    if (version >= kMissionVersionV13) {
+        const auto lsCount = r.u32();
+        r.need(lsCount <= 1024u, "MNMMIS01 savedLightningSegments count exceeds limit");
+        for (std::uint32_t i = 0; i < lsCount; ++i) {
+            (void)r.i32(); // x0
+            (void)r.i32(); // y0
+            (void)r.i32(); // z0
+            (void)r.i32(); // x1
+            (void)r.i32(); // y1
+            (void)r.i32(); // z1
+            (void)r.i32(); // remainingTicks
+            (void)r.i32(); // style
+            (void)r.i32(); // param20
+            (void)r.i32(); // param24
         }
     }
     r.need(r.pos == bytes.size(), "unexpected trailing bytes in MNMMIS01 mission checkpoint");

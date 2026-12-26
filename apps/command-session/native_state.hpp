@@ -261,6 +261,7 @@ struct NativeProviderState {
     int dy = 0;
     int dz = 0;
     std::uint64_t cellEpoch = 0;
+    std::uint64_t instanceId = 0;
     bool valid = false;
     bool terrainValid = false;
   };

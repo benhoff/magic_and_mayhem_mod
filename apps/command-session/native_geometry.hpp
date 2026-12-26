@@ -8,7 +8,10 @@ class NativeCreatureGeometry {
   Continuation &state_;
   const NativeCreatureProfile &profile_;
   const NativeProviderState::NativeOccupancyCache *cachedCachePtr_ = nullptr;
+  std::uint64_t cachedCacheId_ = 0u;
   const void *cachedCellsData_ = nullptr;
+  const void *cachedRowsData_ = nullptr;
+  const void *cachedLayersData_ = nullptr;
   std::size_t cachedCellsSize_ = 0u;
   std::uint64_t cachedCellEpoch_ = 0u;
   const void *cachedTerrainData_ = nullptr;
