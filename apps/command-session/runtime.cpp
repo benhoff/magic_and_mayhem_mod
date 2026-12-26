@@ -185,19 +185,24 @@ void Runtime::commandContinuation(Continuation &c, const Hooks &h,
   }
   auto commands = context(c, h);
   auto &a = c.world.creatures.at(intent.actor.slot);
-  if (c.native.wizards && c.world.human[0]) {
-    need(a.ai.owner == 0 && a.ai.active && a.ai.health, "battle actor is not under player control");
+  bool anyHuman = false;
+  for (bool hFlag : c.world.human)
+    anyHuman = anyHuman || hFlag;
+  if (c.native.wizards && anyHuman) {
+    const bool ownerIsHuman =
+        a.ai.owner >= 0 && a.ai.owner < 8 && c.world.human[static_cast<std::size_t>(a.ai.owner)];
+    need(ownerIsHuman && a.ai.active && a.ai.health, "battle actor is not under player control");
     if (intent.kind == game::CreatureOrderKind::follow && intent.target) {
       const auto &ward = c.world.creatures.at(intent.target->slot).ai;
       need(isOrdinaryCombatType(a.ai.type) && intent.actor.slot != intent.target->slot &&
-           ward.owner == 0 && ward.active && ward.health, "guard requires a living ally");
+           ward.owner == a.ai.owner && ward.active && ward.health, "guard requires a living ally");
     }
     if (!intent.queued && (intent.kind == game::CreatureOrderKind::move ||
                            intent.kind == game::CreatureOrderKind::attack))
       c.execution.at(intent.actor.slot).follow = -1;
     if (intent.kind == game::CreatureOrderKind::attack && intent.target) {
       const auto &victim = c.world.creatures.at(intent.target->slot).ai;
-      need(victim.owner != 0 && victim.active && victim.health, "battle attack requires a living enemy");
+      need(victim.owner != a.ai.owner && victim.active && victim.health, "battle attack requires a living enemy");
     }
   }
   const model::Cell p{intent.position.x, intent.position.y, intent.position.z};

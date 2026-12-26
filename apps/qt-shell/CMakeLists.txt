@@ -3,7 +3,7 @@ project(mnm_qt_shell LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets OpenGLWidgets OpenGL Multimedia)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets OpenGLWidgets OpenGL Multimedia Network)
 find_package(Qt6 6.8 REQUIRED COMPONENTS Sql)
 find_package(Qt6 6.8 QUIET COMPONENTS Test)
 find_package(Threads REQUIRED)
@@ -173,6 +173,23 @@ if(BUILD_TESTING)
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../working/game-clean")
         add_test(NAME native-campaign-diff-sp1-grimoire-soak COMMAND native-campaign-diff-sp1-grimoire-soak-test "${CMAKE_CURRENT_SOURCE_DIR}/../../working/game-clean" --seed 20261226)
         set_tests_properties(native-campaign-diff-sp1-grimoire-soak PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 180)
+    endif()
+    add_executable(native-mp-allmaps-lockstep-soak-test
+        ../../tests/native-mp-allmaps-lockstep-soak-test.cpp
+        ../lockstep-net/lockstep_transport.cpp
+        ../lockstep-net/lockstep_transport.hpp
+        ../../game/simulation/pe32_lockstep.cpp)
+    target_include_directories(native-mp-allmaps-lockstep-soak-test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../lockstep-net"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../game")
+    target_compile_definitions(native-mp-allmaps-lockstep-soak-test PRIVATE QT_NO_KEYWORDS)
+    target_link_libraries(native-mp-allmaps-lockstep-soak-test PRIVATE
+        mnm-native-encounter mnm-scenario-script-loader Qt6::Core Qt6::Network)
+    target_compile_options(native-mp-allmaps-lockstep-soak-test PRIVATE -Wall -Wextra -Werror -pedantic)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../working/game-clean")
+        add_test(NAME native-mp-allmaps-lockstep-soak COMMAND native-mp-allmaps-lockstep-soak-test "${CMAKE_CURRENT_SOURCE_DIR}/../../working/game-clean" --seed 20261226)
+        set_tests_properties(native-mp-allmaps-lockstep-soak PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 240)
     endif()
     add_executable(native-quickbattle-replay-lockstep-fuzz-test
         ../../tests/native-quickbattle-replay-lockstep-fuzz-test.cpp

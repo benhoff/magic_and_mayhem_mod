@@ -610,6 +610,49 @@ std::optional<Pe32LockstepPacket> Pe32LockstepHost::cachedAuthoritativeFrame(
     return it->second;
 }
 
+void Pe32LockstepHost::flushCompletedPendingFrames(
+    std::vector<Pe32LockstepPacket>& outBroadcasts) {
+    if (peers_.empty()) {
+        pendingByFrame_.clear();
+        return;
+    }
+    for (auto it = pendingByFrame_.begin(); it != pendingByFrame_.end();) {
+        const std::uint32_t frame = it->first;
+        if (authoritativeHistory_.find(frame) != authoritativeHistory_.end()) {
+            it = pendingByFrame_.erase(it);
+            continue;
+        }
+        auto& slotMap = it->second;
+        bool complete = true;
+        for (const auto& peerKv : peers_) {
+            if (slotMap.find(peerKv.first) == slotMap.end()) {
+                complete = false;
+                break;
+            }
+        }
+        if (!complete) {
+            ++it;
+            continue;
+        }
+        Pe32LockstepPacket auth;
+        auth.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::LockstepFrame);
+        auth.senderSlot = 0;
+        auth.targetFrame = frame;
+        auth.sequence = nextSequence_++;
+        // Deterministic merge ordered strictly by ascending surviving peerSlot.
+        for (const auto& peerKv : peers_) {
+            const auto& evs = slotMap[peerKv.first];
+            for (auto ev : evs) {
+                ev.peerSlot = peerKv.first;
+                auth.events.push_back(ev);
+            }
+        }
+        authoritativeHistory_[frame] = auth;
+        outBroadcasts.push_back(std::move(auth));
+        it = pendingByFrame_.erase(it);
+    }
+}
+
 bool Pe32LockstepHost::ingestClientPacket(
     const Pe32LockstepPacket& packet,
     std::vector<Pe32LockstepPacket>& outBroadcasts) {
@@ -689,6 +732,9 @@ bool Pe32LockstepHost::ingestClientPacket(
             dropEv.arg0 = packet.senderSlot;
             dc.events.push_back(dropEv);
             outBroadcasts.push_back(std::move(dc));
+            // Flush any already-queued frames that are now complete for all surviving peers
+            // so mid-battle disconnects never deadlock surviving peers on in-flight turns.
+            flushCompletedPendingFrames(outBroadcasts);
             return true;
         }
         case Pe32LockstepOpcode::HostResendRequest: {
@@ -711,31 +757,7 @@ bool Pe32LockstepHost::ingestClientPacket(
             if (slotMap.find(packet.senderSlot) == slotMap.end()) {
                 slotMap.emplace(packet.senderSlot, packet.events);
             }
-            bool complete = !peers_.empty();
-            for (const auto& peerKv : peers_) {
-                if (slotMap.find(peerKv.first) == slotMap.end()) {
-                    complete = false;
-                    break;
-                }
-            }
-            if (complete) {
-                Pe32LockstepPacket auth;
-                auth.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::LockstepFrame);
-                auth.senderSlot = 0;
-                auth.targetFrame = packet.targetFrame;
-                auth.sequence = nextSequence_++;
-                // Deterministic merge ordered strictly by ascending peerSlot.
-                for (const auto& peerKv : peers_) {
-                    const auto& evs = slotMap[peerKv.first];
-                    for (auto ev : evs) {
-                        ev.peerSlot = peerKv.first;
-                        auth.events.push_back(ev);
-                    }
-                }
-                authoritativeHistory_[packet.targetFrame] = auth;
-                pendingByFrame_.erase(packet.targetFrame);
-                outBroadcasts.push_back(std::move(auth));
-            }
+            flushCompletedPendingFrames(outBroadcasts);
             return true;
         }
         default:

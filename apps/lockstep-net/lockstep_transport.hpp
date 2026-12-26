@@ -58,6 +58,8 @@ struct LockstepHostFaultConfig {
     // triggered by opcode 19 are never dropped so recovery is verifiable).
     std::optional<std::uint32_t> dropFrame;
     std::uint8_t dropPeerSlot = 0;
+    // Optional multi-drop schedule of (targetFrame, peerSlot) pairs, each dropped once.
+    std::vector<std::pair<std::uint32_t, std::uint8_t>> dropSchedule;
 };
 
 // Cross-platform Qt6::Network authoritative lockstep host wrapping Pe32LockstepHost.
@@ -90,6 +92,7 @@ public:
 
 Q_SIGNALS:
     void peerEndpointBound(quint8 peerSlot);
+    void peerDisconnected(quint8 peerSlot);
     void sessionStarted();
     void authoritativeFrameBroadcast(quint32 targetFrame);
     void resendReplySent(quint8 peerSlot, quint32 targetFrame);
@@ -120,6 +123,7 @@ private:
     mnm::game::Pe32LockstepHost host_;
     LockstepHostFaultConfig faults_;
     bool faultAlreadyDropped_ = false;
+    std::set<std::pair<std::uint32_t, std::uint8_t>> droppedScheduledKeys_;
     LockstepTransportStats stats_;
 
     std::unique_ptr<QUdpSocket> udpSocket_;

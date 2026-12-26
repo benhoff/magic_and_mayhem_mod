@@ -930,13 +930,15 @@ void configureNavigationVisibilityAndPlanner(DecodedRealmBattleInputs &d, Profil
     }
   }
 
-  cs::prepareNativeOwnerPlanner(c, std::move(d.brainModel), d.aiGuardOwner, d.aiGuardSlot, 17);
-  c.native.wizards->mixed.emplace();
-  c.native.mixedSummonSources.emplace();
-  const auto slotCapacity = std::max<std::size_t>(8, c.world.creatures.size());
-  auto &generations = c.native.worldSummonGenerations.emplace(slotCapacity, 0u);
-  for (unsigned slot = wizardCount + guardCount; slot < d.poolCapacity; ++slot)
-    generations.at(slot) = c.generations.at(slot);
+  if (d.aiGuardOwner < 8u && !c.world.human[d.aiGuardOwner]) {
+    cs::prepareNativeOwnerPlanner(c, std::move(d.brainModel), d.aiGuardOwner, d.aiGuardSlot, 17);
+    c.native.wizards->mixed.emplace();
+    c.native.mixedSummonSources.emplace();
+    const auto slotCapacity = std::max<std::size_t>(8, c.world.creatures.size());
+    auto &generations = c.native.worldSummonGenerations.emplace(slotCapacity, 0u);
+    for (unsigned slot = wizardCount + guardCount; slot < d.poolCapacity; ++slot)
+      generations.at(slot) = c.generations.at(slot);
+  }
 }
 
 void configureStrategicAiMapState(const DecodedRealmBattleInputs &d, Profile &p,
@@ -945,7 +947,8 @@ void configureStrategicAiMapState(const DecodedRealmBattleInputs &d, Profile &p,
     return;
   auto &c = p.initial;
   const auto dims = c.world.dimensions;
-  cs::prepareNativeMixedAutomaticSources(c, true, true);
+  if (c.native.ownerPlanner)
+    cs::prepareNativeMixedAutomaticSources(c, true, true);
   auto &strat = c.native.wizards->strategic;
   strat.enabled = true;
   if (p.mps) {

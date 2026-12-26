@@ -273,6 +273,8 @@ public:
     std::optional<Pe32LockstepPacket> cachedAuthoritativeFrame(std::uint32_t frame) const;
 
 private:
+    void flushCompletedPendingFrames(std::vector<Pe32LockstepPacket>& outBroadcasts);
+
     struct PeerState {
         std::string name;
         bool ready = false;

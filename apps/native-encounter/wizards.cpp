@@ -494,7 +494,10 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
   const auto actor = intent.actor.slot;
   const auto &caster = c.world.creatures.at(actor);
   const auto spell = intent.spell;
-  need(c.world.human[0] && caster.ai.owner == 0 && caster.ai.type == 0 &&
+  const int casterOwner = caster.ai.owner;
+  const bool casterIsHuman =
+      casterOwner >= 0 && casterOwner < 8 && c.world.human[unsigned(casterOwner)];
+  need(casterIsHuman && caster.ai.type == 0 &&
            living(caster) && cs::isWizardSpell(spell) &&
            controller(actor).learned[spell],
        "Select your living wizard first");
@@ -529,17 +532,17 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
     const bool anyLivingCreature =
         (spell == 86u || spell == 80u) && !m::isWizardKind(recipient.kind);
     const bool isAllied =
-        (recipient.owner == 0) ||
+        (recipient.owner == casterOwner) ||
         (recipient.owner >= 0 && recipient.owner < 8 &&
-         c.world.relation[0][unsigned(recipient.owner)] != 0);
+         c.world.relation[unsigned(casterOwner)][unsigned(recipient.owner)] != 0);
     // Exact Chaos.exe 0x0057b710 (CastSpell): friendly targeted spells (e.g.
-    // Cure 41) target allied NPC armies (relation[0][owner] != 0), while under
+    // Cure 41) target allied NPC armies (relation[casterOwner][owner] != 0), while under
     // originalRules hostile spells and Unsummon (60) accept any active target
     // actor at cast admission (0x0048c51f validates owner at ET 30 completion).
     const bool validTarget =
         anyLivingCreature ||
         (s.economy.originalRules && spell == 60u) ||
-        (hostile ? (s.economy.originalRules || recipient.owner != 0) : isAllied);
+        (hostile ? (s.economy.originalRules || recipient.owner != casterOwner) : isAllied);
     const bool allowDeadOrDestroyedTarget =
         s.economy.originalRules &&
         (spell == 60u || spell == 80u || spell == 85u || spell == 87u ||

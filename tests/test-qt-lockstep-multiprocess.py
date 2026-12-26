@@ -1,14 +1,23 @@
 #!/usr/bin/env python3
-"""True multi-process loopback lockstep match test over cross-platform Qt6::Network.
+"""True multi-process loopback lockstep match & chaos test over Qt6::Network.
 
-Spawns 3 separate OS processes (1 host + 2 peers using mnm-lockstep-peer) over
-real loopback UDP and TCP sockets and verifies:
+Spawns real separate OS processes (1 host + 2..4 peers using mnm-lockstep-peer)
+over real loopback UDP and TCP sockets and verifies:
   1. UDP 2-peer 40-frame match -> byte-identical World snapshot SHA-256 + chat sync.
   2. UDP packet drop (frame 15 dropped for peer 2) -> automatic opcode 19 resend
      recovery -> byte-identical World snapshot SHA-256.
   3. TCP 2-peer 40-frame match -> byte-identical World snapshot SHA-256.
-  4. Negative control (1-bit PRNG corruption on frame 12) -> desync detected with
-     exact PE32 diagnostic across separate OS processes.
+  4. Negative control (1-bit PRNG corruption on frame 12, UDP) -> desync detected.
+  5. TCP 4-peer 45-frame match (5 OS processes) -> byte-identical SHA-256 across all 4.
+  6. TCP 4-peer mid-battle ABRUPT CRASH chaos (Peer 3 hard-closes TCP socket at frame 14
+     without sending disconnect) -> Host synthesizes PlayerDrop(3) & flushes in-flight
+     pending frames -> Peers 1, 2, 4 finish all 45 frames with identical SHA-256 & zero deadlock.
+  7. TCP 3-peer clean mid-battle disconnect chaos (Peer 2 disconnects at frame 16 while
+     turns are in flight) -> Peers 1, 3 finish all 40 frames with identical SHA-256.
+  8. TCP 4-peer PRNG desync negative control (Peer 4 flips 1 bit at frame 18) ->
+     exact PE32 diagnostic across all 4 processes.
+  9. UDP 4-peer multi-drop chaos (frame 15->Peer 2 and frame 22->Peer 4 dropped) ->
+     automatic opcode 19 resend recovery -> identical SHA-256 across all 4 peers.
 """
 
 from __future__ import annotations
@@ -31,10 +40,19 @@ def _run_scenario(
     peer_bin: Path,
     *,
     mode: str,
+    peer_count: int = 2,
     frames: int = 40,
     drop_frame: int = -1,
-    corrupt_prng_frame: int = -1,
-) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    drop_peer: int = 2,
+    drop_spec: str = "",
+    corrupt_by_slot: dict[int, int] | None = None,
+    disconnect_by_slot: dict[int, int] | None = None,
+    crash_by_slot: dict[int, int] | None = None,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    corrupt_by_slot = corrupt_by_slot or {}
+    disconnect_by_slot = disconnect_by_slot or {}
+    crash_by_slot = crash_by_slot or {}
+
     host_cmd = [
         str(peer_bin),
         "--role",
@@ -46,11 +64,13 @@ def _run_scenario(
         "--port",
         "0",
         "--peers",
-        "2",
+        str(peer_count),
         "--drop-frame",
         str(drop_frame),
         "--drop-peer",
-        "2",
+        str(drop_peer),
+        "--drop-spec",
+        drop_spec,
         "--timeout-ms",
         "15000",
     ]
@@ -66,54 +86,58 @@ def _run_scenario(
     port = int(ready_line.split("=", 1)[1])
     assert port > 0
 
-    def _spawn_peer(slot: int, corrupt_frame: int) -> subprocess.Popen[str]:
-        return subprocess.Popen(
-            [
-                str(peer_bin),
-                "--role",
-                "peer",
-                "--mode",
-                mode,
-                "--host",
-                "127.0.0.1",
-                "--port",
-                str(port),
-                "--slot",
-                str(slot),
-                "--frames",
-                str(frames),
-                "--resend-ms",
-                "100",
-                "--corrupt-prng-frame",
-                str(corrupt_frame),
-                "--timeout-ms",
-                "15000",
-            ],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
+    peer_procs: list[subprocess.Popen[str]] = []
+    for slot in range(1, peer_count + 1):
+        peer_procs.append(
+            subprocess.Popen(
+                [
+                    str(peer_bin),
+                    "--role",
+                    "peer",
+                    "--mode",
+                    mode,
+                    "--host",
+                    "127.0.0.1",
+                    "--port",
+                    str(port),
+                    "--peers",
+                    str(peer_count),
+                    "--slot",
+                    str(slot),
+                    "--frames",
+                    str(frames),
+                    "--resend-ms",
+                    "100",
+                    "--corrupt-prng-frame",
+                    str(corrupt_by_slot.get(slot, -1)),
+                    "--disconnect-frame",
+                    str(disconnect_by_slot.get(slot, -1)),
+                    "--crash-frame",
+                    str(crash_by_slot.get(slot, -1)),
+                    "--timeout-ms",
+                    "15000",
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
         )
 
-    p1 = _spawn_peer(1, -1)
-    p2 = _spawn_peer(2, corrupt_prng_frame)
+    peer_reports: list[dict[str, Any]] = []
     try:
-        out1, err1 = p1.communicate(timeout=20)
-        out2, err2 = p2.communicate(timeout=20)
+        for idx, proc in enumerate(peer_procs, start=1):
+            out, err = proc.communicate(timeout=20)
+            assert proc.returncode == 0, f"peer{idx} rc={proc.returncode} out={out!r} err={err!r}"
+            peer_reports.append(_parse_report(out, f"peer{idx}"))
         out_h, err_h = host_proc.communicate(timeout=20)
+        assert host_proc.returncode == 0, f"host rc={host_proc.returncode} out={out_h!r} err={err_h!r}"
+        host_report = _parse_report(out_h, "host")
     except Exception:
-        for proc in (p1, p2, host_proc):
+        for proc in [*peer_procs, host_proc]:
             proc.kill()
         raise
 
-    assert p1.returncode == 0, f"peer1 rc={p1.returncode} out={out1!r} err={err1!r}"
-    assert p2.returncode == 0, f"peer2 rc={p2.returncode} out={out2!r} err={err2!r}"
-    assert host_proc.returncode == 0, f"host rc={host_proc.returncode} out={out_h!r} err={err_h!r}"
-
-    return (
-        _parse_report(out_h, "host"),
-        _parse_report(out1, "peer1"),
-        _parse_report(out2, "peer2"),
-    )
+    return host_report, peer_reports
 
 
 def main() -> int:
@@ -124,7 +148,7 @@ def main() -> int:
     assert peer_bin.is_file(), f"Missing mnm-lockstep-peer binary: {peer_bin}"
 
     # 1. Clean 2-peer UDP match across 3 OS processes
-    h_udp, p1_udp, p2_udp = _run_scenario(peer_bin, mode="udp", frames=40)
+    h_udp, [p1_udp, p2_udp] = _run_scenario(peer_bin, mode="udp", peer_count=2, frames=40)
     assert h_udp["session_started"] is True
     assert p1_udp["executed_frames"] == 40 and p2_udp["executed_frames"] == 40
     assert p1_udp["snapshot_sha256"] == p2_udp["snapshot_sha256"]
@@ -133,7 +157,9 @@ def main() -> int:
     assert not p1_udp["desynced"] and not p2_udp["desynced"]
 
     # 2. UDP packet drop (frame 15) + opcode 19 resend recovery across 3 OS processes
-    h_drop, p1_drop, p2_drop = _run_scenario(peer_bin, mode="udp", frames=40, drop_frame=15)
+    h_drop, [p1_drop, p2_drop] = _run_scenario(
+        peer_bin, mode="udp", peer_count=2, frames=40, drop_frame=15, drop_peer=2
+    )
     assert h_drop["dropped_injected"] == 1
     assert h_drop["resend_replies"] >= 1 and p2_drop["resend_requests"] >= 1
     assert p1_drop["executed_frames"] == 40 and p2_drop["executed_frames"] == 40
@@ -141,24 +167,84 @@ def main() -> int:
     assert p1_drop["snapshot_sha256"] == p1_udp["snapshot_sha256"]
 
     # 3. Clean 2-peer TCP match across 3 OS processes
-    h_tcp, p1_tcp, p2_tcp = _run_scenario(peer_bin, mode="tcp", frames=40)
+    h_tcp, [p1_tcp, p2_tcp] = _run_scenario(peer_bin, mode="tcp", peer_count=2, frames=40)
     assert h_tcp["session_started"] is True
     assert p1_tcp["executed_frames"] == 40 and p2_tcp["executed_frames"] == 40
     assert p1_tcp["snapshot_sha256"] == p2_tcp["snapshot_sha256"]
     assert p1_tcp["snapshot_sha256"] == p1_udp["snapshot_sha256"]
 
-    # 4. Negative control: 1-bit PRNG corruption on frame 12 -> desync detected
-    _, p1_bad, p2_bad = _run_scenario(peer_bin, mode="udp", frames=40, corrupt_prng_frame=12)
+    # 4. Negative control: 1-bit PRNG corruption on frame 12 (UDP) -> desync detected
+    _, [p1_bad, p2_bad] = _run_scenario(
+        peer_bin, mode="udp", peer_count=2, frames=40, corrupt_by_slot={2: 12}
+    )
     assert p1_bad["desynced"] and p2_bad["desynced"]
     assert p1_bad["diagnostic"] == "message validation: random numbers out of synch"
     assert p2_bad["diagnostic"] == "message validation: random numbers out of synch"
 
+    # 5. Clean 4-peer TCP match across 5 OS processes
+    h_tcp4, p_tcp4 = _run_scenario(peer_bin, mode="tcp", peer_count=4, frames=45)
+    assert h_tcp4["session_started"] is True
+    shas_4 = {p["snapshot_sha256"] for p in p_tcp4}
+    assert len(shas_4) == 1, f"4-peer TCP SHA mismatch: {shas_4}"
+    for p in p_tcp4:
+        assert p["executed_frames"] == 45
+        assert p["spells_cast"] == 3  # Peer1 f10, Peer3 f12, Peer4 f20
+        assert p["chat_log"] == ["[Peer1]: gl hf"]
+        assert not p["desynced"]
+
+    # 6. 4-peer TCP ABRUPT CRASH chaos: Peer 3 kills socket at frame 14 without disconnect
+    h_crash, p_crash = _run_scenario(
+        peer_bin, mode="tcp", peer_count=4, frames=45, crash_by_slot={3: 14}
+    )
+    assert 3 in h_crash["disconnected_slots"]
+    assert p_crash[2]["executed_frames"] == 14  # Peer 3 crashed at frame 14
+    survivors_crash = [p_crash[0], p_crash[1], p_crash[3]]
+    surv_shas = {p["snapshot_sha256"] for p in survivors_crash}
+    assert len(surv_shas) == 1, f"4-peer crash survivors diverged: {surv_shas}"
+    for p in survivors_crash:
+        assert p["executed_frames"] == 45, f"survivor deadlocked: {p}"
+        assert 3 in p["dropped_peers"], f"survivor missed PlayerDrop(3): {p}"
+        assert not p["desynced"]
+
+    # 7. 3-peer TCP clean mid-battle disconnect chaos (Peer 2 disconnects at frame 16)
+    h_dc3, p_dc3 = _run_scenario(
+        peer_bin, mode="tcp", peer_count=3, frames=40, disconnect_by_slot={2: 16}
+    )
+    assert 2 in h_dc3["disconnected_slots"]
+    assert p_dc3[1]["executed_frames"] == 16
+    assert p_dc3[0]["executed_frames"] == 40 and p_dc3[2]["executed_frames"] == 40
+    assert p_dc3[0]["snapshot_sha256"] == p_dc3[2]["snapshot_sha256"]
+    assert 2 in p_dc3[0]["dropped_peers"] and 2 in p_dc3[2]["dropped_peers"]
+
+    # 8. 4-peer TCP PRNG desync negative control (Peer 4 flips 1 bit at frame 18)
+    _, p_bad4 = _run_scenario(
+        peer_bin, mode="tcp", peer_count=4, frames=45, corrupt_by_slot={4: 18}
+    )
+    for p in p_bad4:
+        assert p["desynced"], f"4-peer TCP desync missed by slot {p['slot']}"
+        assert p["diagnostic"] == "message validation: random numbers out of synch"
+
+    # 9. 4-peer UDP multi-drop chaos (frame 15->Peer 2 and frame 22->Peer 4 dropped)
+    h_udp4, p_udp4 = _run_scenario(
+        peer_bin,
+        mode="udp",
+        peer_count=4,
+        frames=45,
+        drop_spec="15:2,22:4",
+    )
+    assert h_udp4["dropped_injected"] == 2
+    assert h_udp4["resend_replies"] >= 2
+    assert p_udp4[1]["resend_requests"] >= 1 and p_udp4[3]["resend_requests"] >= 1
+    assert {p["snapshot_sha256"] for p in p_udp4} == shas_4
+
     print(
         "qt-lockstep-multiprocess PASS: "
-        f"udp_sha={p1_udp['snapshot_sha256'][:12]} "
-        f"drop_resends={p2_drop['resend_requests']}/{h_drop['resend_replies']} "
-        f"tcp_sha={p1_tcp['snapshot_sha256'][:12]} "
-        "desync_negative_control=PASS"
+        f"udp2={p1_udp['snapshot_sha256'][:10]} "
+        f"tcp4={next(iter(shas_4))[:10]} "
+        f"crash4_survivors={next(iter(surv_shas))[:10]} "
+        f"dc3_survivors={p_dc3[0]['snapshot_sha256'][:10]} "
+        f"udp4_multidrop_resends={h_udp4['resend_replies']} "
+        "desync_controls=PASS"
     )
     return 0
 

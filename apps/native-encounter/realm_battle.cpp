@@ -243,7 +243,12 @@ NormalizedRealmBattleSpec validateAndNormalizeRealmBattleRequest(
         spec.guards.push_back({spec.roster[w % spec.roster.size()], w});
     }
   }
-  bool hasAiGuard = request.quickBattleNoInitialGuards;
+  const bool hasAnyAiWizard =
+      spec.hasMultiWizard
+          ? std::any_of(request.wizards.begin(), request.wizards.end(),
+                        [](const auto &w) { return !w.human; })
+          : true;
+  bool hasAiGuard = request.quickBattleNoInitialGuards || !hasAnyAiWizard;
   for (const auto &g : spec.guards) {
     need(uniqueRoster.count(g.type) == 1,
          "realm battle initial guard species must be in summon roster");

@@ -34,6 +34,7 @@ constexpr std::uint32_t kMissionVersionV7 = 7u;
 constexpr std::uint32_t kMissionVersionV8 = 8u;
 constexpr std::uint32_t kMissionVersionV9 = 9u;
 constexpr std::uint32_t kMissionVersionV10 = 10u;
+constexpr std::uint32_t kMissionVersionV11 = 11u;
 constexpr std::uint32_t kMissionMaxString = 8192u;
 constexpr std::uint32_t kMissionMaxList = 4096u;
 constexpr std::uint32_t kLegacySavVersion = 20u;
@@ -254,11 +255,7 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
         r.need(r.u8() == b, "invalid MNMMIS01 mission checkpoint signature");
     const auto version = r.u32();
     out.formatVersion = version;
-    r.need(version == kMissionVersionV1 || version == kMissionVersionV2 ||
-               version == kMissionVersionV3 || version == kMissionVersionV4 ||
-               version == kMissionVersionV5 || version == kMissionVersionV6 ||
-               version == kMissionVersionV7 || version == kMissionVersionV8 ||
-               version == kMissionVersionV9 || version == kMissionVersionV10,
+    r.need(version >= kMissionVersionV1 && version <= kMissionVersionV11,
            "unsupported MNMMIS01 mission checkpoint version");
 
     Limits worldLimits = limits.worldLimits;
@@ -458,6 +455,20 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
             (void)r.i32();
         for (std::uint32_t i = 0; i < actorCount; ++i)
             (void)r.flag(); // actor.temporary
+    }
+    if (version >= kMissionVersionV11) {
+        const auto eventAreaCount = r.u32();
+        r.need(eventAreaCount <= kMissionMaxList, "MNMMIS01 eventAreas count exceeds limit");
+        for (std::uint32_t i = 0; i < eventAreaCount; ++i) {
+            (void)r.str(); // name
+            (void)r.i32(); // minPoint.x
+            (void)r.i32(); // minPoint.y
+            (void)r.i32(); // minPoint.z
+            (void)r.i32(); // maxPoint.x
+            (void)r.i32(); // maxPoint.y
+            (void)r.i32(); // maxPoint.z
+            (void)r.i32(); // sectionRotation
+        }
     }
     r.need(r.pos == bytes.size(), "unexpected trailing bytes in MNMMIS01 mission checkpoint");
 

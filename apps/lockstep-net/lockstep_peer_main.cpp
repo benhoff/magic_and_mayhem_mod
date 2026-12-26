@@ -13,12 +13,17 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QStringList>
 #include <QTimer>
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <iostream>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace {
 
@@ -36,57 +41,41 @@ std::uint32_t fnv1aBytes(const Bytes& bytes) {
 
 struct DeterministicPeerWorld {
     World world;
-    Handle wizard1;
-    Handle wizard2;
-    Handle creature1;
-    Handle creature2;
+    std::array<Handle, kPe32LockstepMaxPeers + 1> wizards{};
+    std::array<Handle, kPe32LockstepMaxPeers + 1> creatures{};
+    int peerCount = 2;
     std::uint32_t rngA = 0x13579bdfu;
     std::uint32_t rngB = 0x2468ace0u;
     std::uint32_t spellsCast = 0;
 
-    DeterministicPeerWorld() : world(64) {
+    explicit DeterministicPeerWorld(int peers) : world(128), peerCount(std::clamp(peers, 2, 8)) {
         State init = world.state();
         init.map = "lockstep/arena";
         init.navigation = NavigationBinding{{32, 32, 4}, 0x51a7beefULL};
         world.restore(init);
 
-        Entity w1;
-        w1.family = Family::creature;
-        w1.type = 1;
-        w1.owner = 1;
-        w1.x = 4;
-        w1.y = 4;
-        wizard1 = world.spawn(w1);
+        for (int s = 1; s <= peerCount; ++s) {
+            const int baseX = 4 + ((s - 1) % 4) * 6;
+            const int baseY = 4 + ((s - 1) / 4) * 14;
+            Entity w;
+            w.family = Family::creature;
+            w.type = 1;
+            w.owner = static_cast<std::uint32_t>(s);
+            w.x = baseX;
+            w.y = baseY;
+            wizards[static_cast<std::size_t>(s)] = world.spawn(w);
 
-        Entity w2;
-        w2.family = Family::creature;
-        w2.type = 1;
-        w2.owner = 2;
-        w2.x = 20;
-        w2.y = 20;
-        wizard2 = world.spawn(w2);
-
-        Entity c1;
-        c1.family = Family::creature;
-        c1.type = 10;
-        c1.owner = 1;
-        c1.x = 6;
-        c1.y = 5;
-        c1.motion = CreatureMotion{};
-        c1.motion->origin = {c1.x, c1.y, 0};
-        c1.motion->destination = {c1.x, c1.y, 0};
-        creature1 = world.spawn(c1);
-
-        Entity c2;
-        c2.family = Family::creature;
-        c2.type = 11;
-        c2.owner = 2;
-        c2.x = 18;
-        c2.y = 19;
-        c2.motion = CreatureMotion{};
-        c2.motion->origin = {c2.x, c2.y, 0};
-        c2.motion->destination = {c2.x, c2.y, 0};
-        creature2 = world.spawn(c2);
+            Entity c;
+            c.family = Family::creature;
+            c.type = static_cast<std::uint32_t>(9 + s);
+            c.owner = static_cast<std::uint32_t>(s);
+            c.x = baseX + 2;
+            c.y = baseY + 1;
+            c.motion = CreatureMotion{};
+            c.motion->origin = {c.x, c.y, 0};
+            c.motion->destination = {c.x, c.y, 0};
+            creatures[static_cast<std::size_t>(s)] = world.spawn(c);
+        }
     }
 
     std::uint32_t samplePrngWord() const {
@@ -102,8 +91,9 @@ struct DeterministicPeerWorld {
 
     void applyEvent(const Pe32LockstepEvent& ev) {
         const auto op = static_cast<Pe32LockstepOpcode>(ev.opcode);
-        if (op == Pe32LockstepOpcode::BattleOrderMove) {
-            const Handle h = (ev.peerSlot == 1u) ? creature1 : creature2;
+        if (op == Pe32LockstepOpcode::BattleOrderMove &&
+            ev.peerSlot >= 1u && ev.peerSlot <= static_cast<std::uint8_t>(peerCount)) {
+            const Handle h = creatures[ev.peerSlot];
             Command cmd;
             cmd.operation = Operation::move;
             cmd.subject = h;
@@ -111,7 +101,8 @@ struct DeterministicPeerWorld {
             world.enqueue(std::move(cmd));
         } else if (op == Pe32LockstepOpcode::SpellCast) {
             ++spellsCast;
-            rngA ^= (ev.arg0 * 2654435761u) ^ static_cast<std::uint32_t>(ev.arg1);
+            rngA ^= (ev.arg0 * 2654435761u) ^ static_cast<std::uint32_t>(ev.arg1) ^
+                    (static_cast<std::uint32_t>(ev.peerSlot) << 16u);
         }
     }
 
@@ -125,6 +116,28 @@ struct DeterministicPeerWorld {
     }
 };
 
+std::vector<std::pair<std::uint32_t, std::uint8_t>> parseDropSpec(const QString& spec) {
+    std::vector<std::pair<std::uint32_t, std::uint8_t>> out;
+    if (spec.trimmed().isEmpty()) {
+        return out;
+    }
+    const QStringList entries = spec.split(',', Qt::SkipEmptyParts);
+    for (const QString& entry : entries) {
+        const QStringList parts = entry.trimmed().split(':');
+        if (parts.size() != 2) {
+            continue;
+        }
+        bool okF = false;
+        bool okP = false;
+        const auto f = parts[0].toUInt(&okF);
+        const auto p = parts[1].toUInt(&okP);
+        if (okF && okP && p >= 1u && p <= kPe32LockstepMaxPeers) {
+            out.emplace_back(static_cast<std::uint32_t>(f), static_cast<std::uint8_t>(p));
+        }
+    }
+    return out;
+}
+
 int runHost(QCoreApplication& app,
             LockstepNetMode mode,
             const QHostAddress& bindAddr,
@@ -132,15 +145,17 @@ int runHost(QCoreApplication& app,
             int peerCount,
             std::optional<std::uint32_t> dropFrame,
             std::uint8_t dropPeer,
+            const std::vector<std::pair<std::uint32_t, std::uint8_t>>& dropSchedule,
             int timeoutMs) {
     QtLockstepHostServer server(mode);
     for (int s = 1; s <= peerCount; ++s) {
         server.expectPeerSlot(static_cast<std::uint8_t>(s), "Peer" + std::to_string(s));
     }
-    if (dropFrame.has_value()) {
+    if (dropFrame.has_value() || !dropSchedule.empty()) {
         LockstepHostFaultConfig faults;
         faults.dropFrame = dropFrame;
         faults.dropPeerSlot = dropPeer;
+        faults.dropSchedule = dropSchedule;
         server.setFaultConfig(faults);
     }
 
@@ -155,8 +170,13 @@ int runHost(QCoreApplication& app,
 
     QTimer watchTimer;
     bool sawStart = false;
+    std::vector<int> disconnectedSlots;
     QObject::connect(&server, &QtLockstepHostServer::sessionStarted, &app,
                      [&sawStart]() { sawStart = true; });
+    QObject::connect(&server, &QtLockstepHostServer::peerDisconnected, &app,
+                     [&disconnectedSlots](quint8 slot) {
+                         disconnectedSlots.push_back(static_cast<int>(slot));
+                     });
     QObject::connect(&watchTimer, &QTimer::timeout, &app, [&]() {
         if (sawStart && server.host().activePeerCount() == 0) {
             app.quit();
@@ -170,6 +190,10 @@ int runHost(QCoreApplication& app,
     timeoutTimer.start(timeoutMs);
 
     const int rc = app.exec();
+    QJsonArray dcArr;
+    for (int s : disconnectedSlots) {
+        dcArr.append(s);
+    }
     QJsonObject report;
     report["role"] = "host";
     report["mode"] = (mode == LockstepNetMode::Udp) ? "udp" : "tcp";
@@ -180,6 +204,7 @@ int runHost(QCoreApplication& app,
     report["tx_packets"] = static_cast<qint64>(server.stats().txPackets);
     report["dropped_injected"] = static_cast<qint64>(server.stats().droppedInjectedPackets);
     report["rejected_packets"] = static_cast<qint64>(server.stats().rejectedPackets);
+    report["disconnected_slots"] = dcArr;
     std::cout << "REPORT "
               << QString::fromUtf8(QJsonDocument(report).toJson(QJsonDocument::Compact)).toStdString()
               << std::endl;
@@ -190,10 +215,13 @@ int runPeer(QCoreApplication& app,
             LockstepNetMode mode,
             const QHostAddress& hostAddr,
             std::uint16_t port,
+            int peerCount,
             std::uint8_t slot,
             std::uint32_t totalFrames,
             std::int32_t resendDelayMs,
             std::optional<std::uint32_t> corruptPrngFrame,
+            std::optional<std::uint32_t> disconnectFrame,
+            std::optional<std::uint32_t> crashFrame,
             int timeoutMs) {
     Pe32NetworkConfig cfg;
     cfg.messageResendDelayMs = resendDelayMs;
@@ -201,21 +229,27 @@ int runPeer(QCoreApplication& app,
         (mode == LockstepNetMode::Tcp) ? Pe32LockstepTransport::TcpIp : Pe32LockstepTransport::IpxLan;
 
     QtLockstepPeerClient peer(slot, mode, pe32Tx, cfg);
-    DeterministicPeerWorld sim;
+    DeterministicPeerWorld sim(peerCount);
 
     std::uint32_t currentFrame = 0;
     std::uint32_t executedFrames = 0;
     bool finished = false;
     bool sentSetup = false;
 
-    auto finishPeer = [&](int exitCode) {
+    auto finishPeer = [&](int exitCode, bool sendGracefulDisconnect) {
         if (finished) {
             return;
         }
         finished = true;
         peer.stopStallResendWatcher();
-        peer.sendDisconnect(currentFrame);
-        QTimer::singleShot(30, &app, [&app, exitCode]() { app.exit(exitCode); });
+        if (sendGracefulDisconnect) {
+            peer.sendDisconnect(currentFrame);
+            QTimer::singleShot(30, &app, [&app, exitCode]() { app.exit(exitCode); });
+        } else {
+            // Abrupt socket teardown WITHOUT sending HostClientDisconnect.
+            peer.disconnectFromHost();
+            QTimer::singleShot(10, &app, [&app, exitCode]() { app.exit(exitCode); });
+        }
     };
 
     auto tryPumpFrames = [&]() {
@@ -223,27 +257,27 @@ int runPeer(QCoreApplication& app,
             return;
         }
         while (currentFrame < totalFrames) {
+            if (crashFrame.has_value() && currentFrame == *crashFrame) {
+                finishPeer(0, /*sendGracefulDisconnect=*/false);
+                return;
+            }
+            if (disconnectFrame.has_value() && currentFrame == *disconnectFrame) {
+                finishPeer(0, /*sendGracefulDisconnect=*/true);
+                return;
+            }
             if (!peer.canAdvanceFrame(currentFrame)) {
                 peer.startStallResendWatcher(currentFrame, 15u);
                 return;
             }
             peer.stopStallResendWatcher();
 
-            // Deterministic local inputs per slot.
-            if (slot == 1u && currentFrame == 4u) {
+            // Deterministic local inputs per slot (valid for 2..8 peers).
+            if (currentFrame == static_cast<std::uint32_t>(3u + slot)) {
                 Pe32LockstepEvent mv;
                 mv.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::BattleOrderMove);
-                mv.peerSlot = 1u;
-                mv.arg1 = 10;
-                mv.arg2 = 8;
-                mv.arg3 = 0;
-                peer.queueLocalEvent(mv);
-            } else if (slot == 2u && currentFrame == 6u) {
-                Pe32LockstepEvent mv;
-                mv.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::BattleOrderMove);
-                mv.peerSlot = 2u;
-                mv.arg1 = 14;
-                mv.arg2 = 16;
+                mv.peerSlot = slot;
+                mv.arg1 = 6 + static_cast<std::int32_t>(slot) * 3;
+                mv.arg2 = 8 + static_cast<std::int32_t>(slot) * 2;
                 mv.arg3 = 0;
                 peer.queueLocalEvent(mv);
             } else if (slot == 1u && currentFrame == 10u) {
@@ -252,6 +286,20 @@ int runPeer(QCoreApplication& app,
                 sp.peerSlot = 1u;
                 sp.arg0 = 41u;
                 sp.arg1 = 12;
+                peer.queueLocalEvent(sp);
+            } else if (slot == 3u && currentFrame == 12u) {
+                Pe32LockstepEvent sp;
+                sp.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::SpellCast);
+                sp.peerSlot = 3u;
+                sp.arg0 = 71u;
+                sp.arg1 = 15;
+                peer.queueLocalEvent(sp);
+            } else if (slot == 4u && currentFrame == 20u) {
+                Pe32LockstepEvent sp;
+                sp.opcode = static_cast<std::uint8_t>(Pe32LockstepOpcode::SpellCast);
+                sp.peerSlot = 4u;
+                sp.arg0 = 72u;
+                sp.arg1 = 18;
                 peer.queueLocalEvent(sp);
             }
 
@@ -264,11 +312,11 @@ int runPeer(QCoreApplication& app,
             const Pe32FrameExecuteReport rep = peer.executeFrame(
                 currentFrame, [&](const Pe32LockstepEvent& ev) { sim.applyEvent(ev); });
             if (rep.status == Pe32FrameExecuteStatus::PrngDesync) {
-                finishPeer(0);
+                finishPeer(0, /*sendGracefulDisconnect=*/true);
                 return;
             }
             if (rep.status != Pe32FrameExecuteStatus::Executed) {
-                finishPeer(3);
+                finishPeer(3, /*sendGracefulDisconnect=*/true);
                 return;
             }
             if (!peer.client().paused()) {
@@ -278,7 +326,7 @@ int runPeer(QCoreApplication& app,
             ++executedFrames;
             ++currentFrame;
         }
-        finishPeer(0);
+        finishPeer(0, /*sendGracefulDisconnect=*/true);
     };
 
     QObject::connect(&peer, &QtLockstepPeerClient::connected, &app, [&]() {
@@ -308,7 +356,8 @@ int runPeer(QCoreApplication& app,
 
     QTimer timeoutTimer;
     timeoutTimer.setSingleShot(true);
-    QObject::connect(&timeoutTimer, &QTimer::timeout, &app, [&]() { finishPeer(124); });
+    QObject::connect(&timeoutTimer, &QTimer::timeout, &app,
+                     [&]() { finishPeer(124, /*sendGracefulDisconnect=*/true); });
     timeoutTimer.start(timeoutMs);
 
     const int rc = app.exec();
@@ -316,6 +365,10 @@ int runPeer(QCoreApplication& app,
     QJsonArray chatArr;
     for (const auto& line : peer.client().chatLog()) {
         chatArr.append(QString::fromStdString(line));
+    }
+    QJsonArray droppedArr;
+    for (std::uint8_t ds : peer.client().droppedPeers()) {
+        droppedArr.append(static_cast<int>(ds));
     }
     QJsonObject report;
     report["role"] = "peer";
@@ -328,6 +381,7 @@ int runPeer(QCoreApplication& app,
     report["desynced"] = peer.client().desynced();
     report["diagnostic"] = QString::fromStdString(peer.client().lastDiagnostic());
     report["chat_log"] = chatArr;
+    report["dropped_peers"] = droppedArr;
     report["rx_packets"] = static_cast<qint64>(peer.stats().rxPackets);
     report["tx_packets"] = static_cast<qint64>(peer.stats().txPackets);
     std::cout << "REPORT "
@@ -347,13 +401,16 @@ int main(int argc, char** argv) {
     parser.addOption({"mode", "udp or tcp", "mode", "udp"});
     parser.addOption({"host", "IP address", "host", "127.0.0.1"});
     parser.addOption({"port", "port (0 for ephemeral host)", "port", "0"});
-    parser.addOption({"peers", "expected peer count (host)", "peers", "2"});
+    parser.addOption({"peers", "expected peer count (2..8)", "peers", "2"});
     parser.addOption({"slot", "peer slot 1..8 (peer)", "slot", "1"});
     parser.addOption({"frames", "frames to execute (peer)", "frames", "40"});
     parser.addOption({"resend-ms", "resend delay ms", "ms", "500"});
     parser.addOption({"drop-frame", "inject drop of authoritative frame N (host)", "frame", "-1"});
     parser.addOption({"drop-peer", "peer slot to drop frame for (host)", "slot", "2"});
+    parser.addOption({"drop-spec", "comma-separated frame:peer drops (host)", "spec", ""});
     parser.addOption({"corrupt-prng-frame", "corrupt PRNG word on frame N (peer)", "frame", "-1"});
+    parser.addOption({"disconnect-frame", "cleanly disconnect at frame N (peer)", "frame", "-1"});
+    parser.addOption({"crash-frame", "abruptly close socket at frame N (peer)", "frame", "-1"});
     parser.addOption({"timeout-ms", "overall timeout ms", "ms", "15000"});
     parser.process(app);
 
@@ -362,24 +419,34 @@ int main(int argc, char** argv) {
     const LockstepNetMode mode = (modeStr == "tcp") ? LockstepNetMode::Tcp : LockstepNetMode::Udp;
     const QHostAddress addr(parser.value("host"));
     const auto port = static_cast<std::uint16_t>(parser.value("port").toUInt());
+    const int peers = parser.value("peers").toInt();
     const int timeoutMs = parser.value("timeout-ms").toInt();
 
     if (role == "host") {
-        const int peers = parser.value("peers").toInt();
         const int dropFrameVal = parser.value("drop-frame").toInt();
         const auto dropPeer = static_cast<std::uint8_t>(parser.value("drop-peer").toUInt());
         const std::optional<std::uint32_t> dropFrame =
             (dropFrameVal >= 0) ? std::optional<std::uint32_t>(static_cast<std::uint32_t>(dropFrameVal))
                                 : std::nullopt;
-        return runHost(app, mode, addr, port, peers, dropFrame, dropPeer, timeoutMs);
+        const auto dropSchedule = parseDropSpec(parser.value("drop-spec"));
+        return runHost(app, mode, addr, port, peers, dropFrame, dropPeer, dropSchedule, timeoutMs);
     }
 
     const auto slot = static_cast<std::uint8_t>(parser.value("slot").toUInt());
     const auto frames = static_cast<std::uint32_t>(parser.value("frames").toUInt());
     const auto resendMs = static_cast<std::int32_t>(parser.value("resend-ms").toInt());
     const int corruptVal = parser.value("corrupt-prng-frame").toInt();
+    const int disconnectVal = parser.value("disconnect-frame").toInt();
+    const int crashVal = parser.value("crash-frame").toInt();
     const std::optional<std::uint32_t> corruptFrame =
         (corruptVal >= 0) ? std::optional<std::uint32_t>(static_cast<std::uint32_t>(corruptVal))
                           : std::nullopt;
-    return runPeer(app, mode, addr, port, slot, frames, resendMs, corruptFrame, timeoutMs);
+    const std::optional<std::uint32_t> disconnectFrame =
+        (disconnectVal >= 0) ? std::optional<std::uint32_t>(static_cast<std::uint32_t>(disconnectVal))
+                             : std::nullopt;
+    const std::optional<std::uint32_t> crashFrame =
+        (crashVal >= 0) ? std::optional<std::uint32_t>(static_cast<std::uint32_t>(crashVal))
+                        : std::nullopt;
+    return runPeer(app, mode, addr, port, peers, slot, frames, resendMs, corruptFrame,
+                   disconnectFrame, crashFrame, timeoutMs);
 }

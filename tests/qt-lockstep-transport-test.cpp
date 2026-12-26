@@ -9,6 +9,7 @@
 #include <QTimer>
 #include <QUdpSocket>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
@@ -313,6 +314,105 @@ void testMalformedUdpRejection() {
             "host rejected malformed UDP datagram cleanly");
 }
 
+void testThreePeerTcpCrashAndMalformedPeerKickRecovery() {
+    QtLockstepHostServer host(LockstepNetMode::Tcp);
+    require(host.expectPeerSlot(1u, "HostWiz"), "register p1");
+    require(host.expectPeerSlot(2u, "AllyWiz"), "register p2");
+    require(host.expectPeerSlot(3u, "CrashWiz"), "register p3");
+    std::string err;
+    require(host.startListening(QHostAddress::LocalHost, 0, &err), "tcp host listen: " + err);
+
+    Pe32NetworkConfig cfg;
+    cfg.messageResendDelayMs = 100;
+    QtLockstepPeerClient p1(1u, LockstepNetMode::Tcp, Pe32LockstepTransport::TcpIp, cfg);
+    QtLockstepPeerClient p2(2u, LockstepNetMode::Tcp, Pe32LockstepTransport::TcpIp, cfg);
+    QtLockstepPeerClient p3(3u, LockstepNetMode::Tcp, Pe32LockstepTransport::TcpIp, cfg);
+    require(p1.connectToHost(QHostAddress::LocalHost, host.listenPort()), "p1 connect");
+    require(p2.connectToHost(QHostAddress::LocalHost, host.listenPort()), "p2 connect");
+    require(p3.connectToHost(QHostAddress::LocalHost, host.listenPort()), "p3 connect");
+    require(waitUntil([&]() { return p1.isConnected() && p2.isConnected() && p3.isConnected(); }),
+            "all 3 TCP peers connected");
+
+    std::vector<std::uint8_t> disconnectedSlots;
+    QObject::connect(&host, &QtLockstepHostServer::peerDisconnected,
+                     [&](quint8 s) { disconnectedSlots.push_back(static_cast<std::uint8_t>(s)); });
+
+    p1.primeInitialLookahead();
+    p2.primeInitialLookahead();
+    p3.primeInitialLookahead();
+    require(p1.sendSessionSetup("HostWiz") && p2.sendSessionSetup("AllyWiz") &&
+                p3.sendSessionSetup("CrashWiz"),
+            "3-peer setup");
+    require(p1.sendLobbyReady() && p2.sendLobbyReady() && p3.sendLobbyReady(), "3-peer ready");
+    require(waitUntil([&]() {
+                return host.host().sessionStarted() && p1.client().sessionStarted() &&
+                       p2.client().sessionStarted() && p3.client().sessionStarted();
+            }),
+            "3-peer TCP session started");
+
+    // Also open a 4th rogue TCP socket that sends an oversized >1024 B length header and gets kicked.
+    QTcpSocket rogue;
+    rogue.connectToHost(QHostAddress::LocalHost, host.listenPort());
+    require(waitUntil([&]() { return rogue.state() == QAbstractSocket::ConnectedState; }),
+            "rogue TCP connected");
+    QByteArray badFrame;
+    badFrame.append(static_cast<char>(0x04));
+    badFrame.append(static_cast<char>(0x01)); // 1025 > 1024 B cap
+    rogue.write(badFrame);
+    rogue.flush();
+    require(waitUntil([&]() { return host.stats().rejectedPackets == 1u; }),
+            "host rejected oversized TCP frame from rogue");
+
+    TestPeerSim sim1, sim2, sim3;
+    std::uint32_t f1 = 0u, f2 = 0u, f3 = 0u;
+    const std::uint32_t kTotalFrames = 30u;
+    bool p3Crashed = false;
+
+    while (f1 < kTotalFrames || f2 < kTotalFrames) {
+        if (f1 < kTotalFrames && p1.canAdvanceFrame(f1)) {
+            require(p1.sendFramePacket(f1, sim1.samplePrng()), "p1 send");
+            const auto r1 = p1.executeFrame(f1, [&](const Pe32LockstepEvent& ev) { sim1.applyEvent(ev); });
+            require(r1.status == Pe32FrameExecuteStatus::Executed, "p1 exec");
+            (void)sim1.world.step();
+            sim1.advanceRng();
+            ++f1;
+        }
+        if (f2 < kTotalFrames && p2.canAdvanceFrame(f2)) {
+            require(p2.sendFramePacket(f2, sim2.samplePrng()), "p2 send");
+            const auto r2 = p2.executeFrame(f2, [&](const Pe32LockstepEvent& ev) { sim2.applyEvent(ev); });
+            require(r2.status == Pe32FrameExecuteStatus::Executed, "p2 exec");
+            (void)sim2.world.step();
+            sim2.advanceRng();
+            ++f2;
+        }
+        if (!p3Crashed && f3 < kTotalFrames && p3.canAdvanceFrame(f3)) {
+            if (f3 == 10u) {
+                // Abrupt socket teardown without sending HostClientDisconnect!
+                p3.disconnectFromHost();
+                p3Crashed = true;
+            } else {
+                require(p3.sendFramePacket(f3, sim3.samplePrng()), "p3 send");
+                const auto r3 = p3.executeFrame(f3, [&](const Pe32LockstepEvent& ev) { sim3.applyEvent(ev); });
+                require(r3.status == Pe32FrameExecuteStatus::Executed, "p3 exec");
+                (void)sim3.world.step();
+                sim3.advanceRng();
+                ++f3;
+            }
+        }
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    }
+
+    require(f1 == kTotalFrames && f2 == kTotalFrames, "surviving peers finished without deadlock");
+    require(encodeSnapshot(sim1.world.state()) == encodeSnapshot(sim2.world.state()),
+            "surviving TCP peers produced byte-identical snapshots after Peer 3 crash");
+    require(p1.client().droppedPeers().count(3u) == 1u &&
+                p2.client().droppedPeers().count(3u) == 1u,
+            "surviving peers recorded PlayerDrop(3)");
+    require(std::find(disconnectedSlots.begin(), disconnectedSlots.end(), 3u) !=
+                disconnectedSlots.end(),
+            "host emitted peerDisconnected(3) on abrupt TCP crash");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -323,6 +423,7 @@ int main(int argc, char** argv) {
     runTwoPeerMatch(LockstepNetMode::Tcp, /*dropFrame15=*/false, /*corruptPrng=*/false);
     runTwoPeerMatch(LockstepNetMode::Udp, /*dropFrame15=*/false, /*corruptPrng=*/true);
     testMalformedUdpRejection();
+    testThreePeerTcpCrashAndMalformedPeerKickRecovery();
     std::cout << "qt-lockstep-transport-test: all checks passed\n";
     return 0;
 }
