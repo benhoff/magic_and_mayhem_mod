@@ -986,6 +986,116 @@ void testQuickBattleMagicItemsAndTick1BootstrapParity(
     require(activeCreatures >= 7u,
             "4-wizard Quick Battle Tick-1 AI casts must materialize opening summons by Tick 4");
   }
+
+  // 3. Shared match magic-item pool (0x004ae6a8 -> 0x005751b0) + long-run invariants:
+  //    a) All wizards in a Quick Battle share the same sampled match ingredient pool
+  //       even under asymmetric handicaps, while each AI wizard independently optimizes
+  //       its 9 talisman spells against its own handicap-scaled maxMana.
+  //    b) Zero-PoP Quick Battle produces 0 powerPointTicks while allowing casting/summoning.
+  //    c) 4-wizard 160-tick skirmish preserves mana/HP/controlLimit/manaSprite bounds.
+  {
+    RealmBattleRequest req;
+    req.realm = "Multiplayer";
+    req.regionId = 13u;
+    req.regionSeed = 18u;
+    req.summonRoster = allCreatureSpecies();
+    req.poolCapacity = 64u;
+    req.startingMana = 160u;
+    req.difficulty = 0u;
+    req.humanPlayer = true;
+    req.powerPointsOnly = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.talismans = {3u, 3u, 3u};
+    req.quickBattlePlacesOfPower = 4u;
+    req.quickBattleManaSprites = 6u;
+    req.quickBattleArtefacts = 10u;
+    req.quickBattleHealth = 400u;
+    req.quickBattleControlLimit = 20u;
+    req.quickBattleLives = 2u;
+    req.quickBattleMagicItems = 15u;
+    req.quickBattleHandicaps = std::array<unsigned, 8>{25u, 0u, 50u, 0u, 0u, 0u, 0u, 0u};
+    req.quickBattleNoInitialGuards = true;
+    req.wizards = {
+        {"", 0u, true, false},
+        {"", 1u, false, false},
+        {"", 2u, false, false},
+    };
+
+    const Profile p = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    const auto &ws0 = *p.initial.native.wizards;
+    require(ws0.controllers.size() == 3u, "3-wizard handicap Quick Battle has 3 controllers");
+    // Exact 0x004ae6a8..0x004ae6b7: all wizards receive the same match ingredient pool.
+    require(ws0.controllers[0].spellbook.ingredients ==
+                ws0.controllers[1].spellbook.ingredients &&
+                ws0.controllers[1].spellbook.ingredients ==
+                    ws0.controllers[2].spellbook.ingredients,
+            "0x004ae6b7: Quick Battle wizards must share the sampled match ingredient pool");
+    // Wizard 2 (50% handicap, maxMana=80, controlLimit=10) obeys bounds over 160 ticks.
+    auto live = createLive(p, 18u);
+    for (int t = 1; t <= 160; ++t) {
+      (void)live.step();
+      const auto &ct = live.continuation();
+      require(ct.native.activeManaSpriteCount <= 6u,
+              "Quick Battle activeManaSpriteCount must never exceed quickBattleManaSprites");
+      for (unsigned w = 0u; w < 3u; ++w) {
+        const auto &wa = ct.world.creatures[w];
+        const auto &ctrl = ct.native.wizards->controllers[w];
+        require(wa.ai.health <= wa.ai.maximumHealth,
+                "Quick Battle wizard HP must stay within [0, maxHealth]");
+        require(ct.native.wizards->admission.resource[w] <= ctrl.maximumMana * 256u,
+                "Quick Battle wizard mana must stay within [0, handicapMaxMana * 256]");
+        unsigned owned = 0u;
+        for (const auto &cr : ct.world.creatures) {
+          if (cr.ai.active && cr.ai.health > 0u &&
+              !mnm::command_session::model::isWizardKind(cr.ai.kind) &&
+              cr.ai.owner == int(w)) {
+            ++owned;
+          }
+        }
+        require(owned <= ctrl.spellbook.controlLimit,
+                "Quick Battle AI wizard owned creatures must respect handicap controlLimit");
+      }
+    }
+  }
+  {
+    RealmBattleRequest req;
+    req.realm = "Multiplayer";
+    req.regionId = 4u;
+    req.regionSeed = 18u;
+    req.summonRoster = allCreatureSpecies();
+    req.poolCapacity = 64u;
+    req.startingMana = 120u;
+    req.difficulty = 0u;
+    req.humanPlayer = true;
+    req.powerPointsOnly = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.talismans = {3u, 3u, 3u};
+    req.quickBattlePlacesOfPower = 0u;
+    req.quickBattleManaSprites = 10u;
+    req.quickBattleArtefacts = 10u;
+    req.quickBattleHealth = 300u;
+    req.quickBattleControlLimit = 15u;
+    req.quickBattleLives = 1u;
+    req.quickBattleMagicItems = 15u;
+    req.quickBattleNoInitialGuards = true;
+    req.wizards = {
+        {"", 0u, true, false},
+        {"", 1u, false, false},
+        {"", 2u, false, false},
+    };
+
+    const Profile p = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    auto live = createLive(p, 18u);
+    for (int t = 1; t <= 100; ++t)
+      (void)live.step();
+    const auto &ct = live.continuation();
+    require(ct.native.wizards->economy.powerPointTicks == 0u,
+            "Zero-PoP Quick Battle must never credit PoP mana regen ticks");
+    require(ct.native.wizards->casts >= 2u,
+            "Zero-PoP Quick Battle AI wizards with magicItems=15 must still cast spells");
+  }
 }
 
 } // namespace

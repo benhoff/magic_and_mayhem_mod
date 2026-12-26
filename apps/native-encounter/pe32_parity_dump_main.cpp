@@ -3886,8 +3886,11 @@ int runQuickBattleDump(const fs::path &install,
   req.regionId = regionId;
   req.regionSeed = seed;
   req.summonRoster = enc::allCreatureSpecies();
-  req.poolCapacity = std::clamp(std::max(24u, wizardCount * 2u + 8u), 16u, 32u);
+  req.poolCapacity = std::clamp(
+      std::max<unsigned>(64u, wizardCount * std::max<unsigned>(8u, controlLimit) + wizardCount),
+      32u, 120u);
   req.startingMana = mana;
+  req.difficulty = 0u; // Exact Chaos.exe SinglePlayer Quick Battle default difficulty (0 = Initiate).
   req.humanPlayer = true;
   req.powerPointsOnly = true;
   req.enableFullSpellbook = true;
@@ -3942,12 +3945,25 @@ int runQuickBattleDump(const fs::path &install,
     os << "]";
   };
 
+  auto isRealControllerWizard = [](const cs::Continuation &cont, unsigned slot) -> bool {
+    const auto &a = cont.world.creatures[slot];
+    if (!cs::model::isWizardKind(a.ai.kind) || a.block7c != 0u)
+      return false;
+    if (!cont.native.wizards)
+      return true;
+    for (const auto &ctrl : cont.native.wizards->controllers) {
+      if (ctrl.actor == slot)
+        return true;
+    }
+    return false;
+  };
+
   auto writeWizList = [&](std::ostream &os, const cs::Continuation &cont) {
     os << "[";
     bool first = true;
     for (unsigned slot = 0; slot < cont.world.creatures.size(); ++slot) {
       const auto &a = cont.world.creatures[slot];
-      if (!a.ai.active || !cs::model::isWizardKind(a.ai.kind))
+      if (!a.ai.active || !isRealControllerWizard(cont, slot))
         continue;
       std::uint32_t manaFp8 = 0u;
       std::uint32_t maxMana = 0u;
@@ -4112,7 +4128,7 @@ int runQuickBattleDump(const fs::path &install,
       const auto &a = cont.world.creatures[slot];
       if (!a.ai.active || a.ai.health == 0u)
         continue;
-      const bool isWiz = cs::model::isWizardKind(a.ai.kind);
+      const bool isWiz = isRealControllerWizard(cont, slot);
       std::uint32_t manaFp8 = 0u;
       if (isWiz && cont.native.wizards &&
           slot < cont.native.wizards->admission.resource.size()) {
@@ -4164,6 +4180,7 @@ int runQuickBattleDump(const fs::path &install,
     *os << "    {\"tick\":" << t
         << ",\"activeCreatures\":" << countActiveCreatures(ct)
         << ",\"activeWorldObjects\":" << countActiveObjects(ct)
+        << ",\"activeManaSpriteCount\":" << ct.native.activeManaSpriteCount
         << ",\"totalOccupiedPoP\":" << totalOccPop
         << ",\"popByOwner\":[";
     for (unsigned o = 0u; o < 8u; ++o) {

@@ -346,12 +346,18 @@ void configureWizardSpellbook(const DecodedRealmBattleInputs &d, const Profile &
             mitemEntries[idx].spellManaCosts[a] = 0u;
         }
       }
+      // Exact Chaos.exe 0x004ae6a8..0x004ae6b7 -> 0x005751b0: Quick Battle samples
+      // one shared match pool of `quickBattleMagicItems` ingredients using the
+      // match's base mana limit (0x6c375c), and then each AI wizard independently
+      // optimizes its 9 talisman slots via 0x00579D30 against its own handicap-
+      // scaled maxMana.
       auto rng = cs::model::seedRandom(
-          (d.stitchedRegionSeed != 0u ? d.stitchedRegionSeed : 0x6d6e6d31u) ^
-          (w * 0x9e3779b9u));
+          d.stitchedRegionSeed != 0u ? d.stitchedRegionSeed : 0x6d6e6d31u);
+      const unsigned matchManaLimit =
+          d.startingMana > 0u ? d.startingMana : d.wizardMaxMana[w];
       const auto sampled = game::pe32SampleQuickBattleMagicItems(
           mitemEntries, static_cast<std::int32_t>(*d.quickBattleMagicItems),
-          d.wizardMaxMana[w],
+          matchManaLimit,
           [&]() { return cs::model::nextRandom(rng); });
       qbIngredients.reserve(sampled.pickedIds.size());
       for (const std::uint32_t id : sampled.pickedIds)

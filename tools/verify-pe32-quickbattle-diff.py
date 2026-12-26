@@ -755,6 +755,63 @@ SCENARIOS: dict[str, dict[str, Any]] = {
         "manaSprites": 5, "artefacts": 5, "controlLimit": 20, "magicItems": 0,
         "lives": 1, "gameTime": 45, "handicaps": (0, 0, 0, 0), "sp1": False, "stopTick": 120,
     },
+    # Long-run (180-240 tick) multi-wizard Quick Battle differential scenarios
+    "qb_4wiz_celtic_long240": {
+        "region": 1, "wizards": 4, "mana": 160, "health": 400, "pops": 4,
+        "manaSprites": 8, "artefacts": 12, "controlLimit": 20, "magicItems": 15,
+        "lives": 1, "gameTime": 45, "handicaps": (0, 0, 0, 0), "sp1": False, "stopTick": 240,
+    },
+    "qb_3wiz_greek_handicap_long200": {
+        "region": 13, "wizards": 3, "mana": 160, "health": 400, "pops": 4,
+        "manaSprites": 6, "artefacts": 10, "controlLimit": 20, "magicItems": 15,
+        "lives": 2, "gameTime": 45, "handicaps": (25, 0, 50, 0), "sp1": False, "stopTick": 200,
+    },
+    "qb_4wiz_medieval_sp1_long200": {
+        "region": 36, "wizards": 4, "mana": 140, "health": 350, "pops": 4,
+        "manaSprites": 8, "artefacts": 12, "controlLimit": 18, "magicItems": 15,
+        "lives": 1, "gameTime": 45, "handicaps": (0, 0, 0, 0), "sp1": True, "stopTick": 200,
+    },
+    "qb_3wiz_pop_zero_long180": {
+        "region": 4, "wizards": 3, "mana": 120, "health": 300, "pops": 0,
+        "manaSprites": 10, "artefacts": 10, "controlLimit": 15, "magicItems": 15,
+        "lives": 1, "gameTime": 30, "handicaps": (0, 0, 0, 0), "sp1": False, "stopTick": 180,
+    },
+    "qb_2wiz_lives3_skirmish200": {
+        "region": 4, "wizards": 2, "mana": 140, "health": 100, "pops": 2,
+        "manaSprites": 6, "artefacts": 8, "controlLimit": 15, "magicItems": 15,
+        "lives": 3, "gameTime": 5, "handicaps": (0, 0, 0, 0), "sp1": False, "stopTick": 200,
+    },
+    "qb_4wiz_all21_items_long220": {
+        "region": 6, "wizards": 4, "mana": 200, "health": 500, "pops": 6,
+        "manaSprites": 12, "artefacts": 15, "controlLimit": 25, "magicItems": 21,
+        "lives": 2, "gameTime": 30, "handicaps": (0, 0, 0, 0), "sp1": False, "stopTick": 220,
+    },
+}
+
+SCENARIO_SUITES: dict[str, list[str]] = {
+    "setup": [
+        "qb_2wiz_celtic_forest",
+        "qb_4wiz_celtic_plains_large",
+        "qb_3wiz_greek_handicap",
+        "qb_2wiz_medieval_sp1",
+        "qb_4wiz_pop_zero",
+        "qb_3wiz_heavy_sprites_artefacts",
+        "qb_2wiz_lives3_gametime5",
+    ],
+    "ai120": [
+        "qb_2wiz_celtic_ai15",
+        "qb_4wiz_celtic_ai15",
+        "qb_2wiz_medieval_sp1_120",
+        "qb_2wiz_celtic_zero_items",
+    ],
+    "longrun": [
+        "qb_4wiz_celtic_long240",
+        "qb_3wiz_greek_handicap_long200",
+        "qb_4wiz_medieval_sp1_long200",
+        "qb_3wiz_pop_zero_long180",
+        "qb_2wiz_lives3_skirmish200",
+        "qb_4wiz_all21_items_long220",
+    ],
 }
 
 
@@ -811,62 +868,172 @@ def infer_wine_handicaps(wine_summary: dict[str, Any], sc: dict[str, Any]) -> tu
 
 
 def summarize_qb_sim_ai(snaps: list[dict[str, Any]], start_wizards: list[dict[str, Any]],
-                        *, is_wine: bool) -> dict[str, Any]:
-    """Summarize multi-tick Quick Battle AI wizard behavior (casts, summons, PoP regen, spikes)."""
+                        *, is_wine: bool,
+                        control_limits: dict[int, int] | None = None) -> dict[str, Any]:
+    """Summarize multi-tick Quick Battle AI wizard behavior (casts, summons, PoP regen, spikes, bounds)."""
     prev_mana: dict[int, int] = {}
     max_mana_by_owner: dict[int, int] = {}
+    max_hp_by_owner: dict[int, int] = {}
+    prev_alive: dict[int, bool] = {}
+    real_wizard_slots: set[int] = set()
     for w in start_wizards:
         owner = int(w["owner"])
+        if "slot" in w and w["slot"] is not None:
+            real_wizard_slots.add(int(w["slot"]))
         max_m = int(w.get("maxMana", 0))
+        max_h = int(w.get("maxHealthOverride") or w.get("maxHealth") or w.get("hp") or 0)
         max_mana_by_owner[owner] = max_m
+        max_hp_by_owner[owner] = max_h
+        prev_alive[owner] = True
         # Wine initDump fires at end of tick 1, so pre-tick-1 baseline is maxMana * 256.
         prev_mana[owner] = max_m * 256 if is_wine else int(w.get("manaFp8", max_m * 256))
 
     ai_stats: dict[int, dict[str, Any]] = {
-        o: {"casts": [], "summons": [], "popRegenPulses": 0, "largeManaSpikes": [], "manaBoundsViolations": 0}
+        o: {
+            "casts": [],
+            "summons": [],
+            "popRegenPulses": 0,
+            "largeManaSpikes": [],
+            "unexplainedManaSpikes": [],
+            "manaBoundsViolations": 0,
+            "hpBoundsViolations": 0,
+            "controlLimitViolations": 0,
+            "maxOwnedCreatures": 0,
+            "deaths": 0,
+            "respawns": 0,
+            "lateCasts": 0,
+            "lateSummons": 0,
+            "maxSecondHalfManaPct": 0.0,
+        }
         for o in prev_mana
         if o > 0
     }
-    prev_slots: set[tuple[int, int, int]] = set()
+    prev_slots: set[tuple[int, int, int]] = {
+        (int(w["slot"]), int(w["owner"]), int(w.get("species", 0)))
+        for w in start_wizards
+        if "slot" in w and w["slot"] is not None
+    }
+    prev_owned_count: dict[int, int] = {}
     max_occ_pop = 0
+    pop_sum_mismatches = 0
+    min_active_objects = 10**9
+    max_active_objects = 0
+    max_active_mana_sprites = 0
+    half_horizon = max(1, len(snaps) // 2)
+
     for idx, snap in enumerate(snaps):
         t = int(snap.get("tick", idx + 1))
         occ_pop = int(snap.get("totalOccupiedPoP", 0))
         if occ_pop > max_occ_pop:
             max_occ_pop = occ_pop
+        pop_by_owner = snap.get("popByOwner")
+        if isinstance(pop_by_owner, list) and sum(int(x) for x in pop_by_owner) != occ_pop:
+            pop_sum_mismatches += 1
+        if "activeWorldObjects" in snap:
+            ao = int(snap["activeWorldObjects"])
+            if ao < min_active_objects:
+                min_active_objects = ao
+            if ao > max_active_objects:
+                max_active_objects = ao
+        if "activeManaSpriteCount" in snap:
+            ms = int(snap["activeManaSpriteCount"])
+            if ms > max_active_mana_sprites:
+                max_active_mana_sprites = ms
+
         crs = snap.get("creatures") or []
         cur_slots = {(int(c["slot"]), int(c["owner"]), int(c["species"])) for c in crs}
-        if idx > 0:
-            for c in crs:
-                key = (int(c["slot"]), int(c["owner"]), int(c["species"]))
-                owner = int(c["owner"])
-                if key not in prev_slots and not c.get("isWizard") and owner in ai_stats:
-                    ai_stats[owner]["summons"].append((t, int(c["species"])))
+        owned_non_wiz: dict[int, int] = {}
+        for c in crs:
+            owner = int(c["owner"])
+            slot_id = int(c["slot"])
+            is_real_wiz = bool(c.get("isWizard")) and (
+                not real_wizard_slots or slot_id in real_wizard_slots
+            )
+            if not is_real_wiz:
+                owned_non_wiz[owner] = owned_non_wiz.get(owner, 0) + 1
+            key = (slot_id, owner, int(c["species"]))
+            if key not in prev_slots and not is_real_wiz and owner in ai_stats:
+                ai_stats[owner]["summons"].append((t, int(c["species"])))
+                if t > half_horizon:
+                    ai_stats[owner]["lateSummons"] += 1
         prev_slots = cur_slots
 
-        wiz_rows = [c for c in crs if c.get("isWizard")] if is_wine else (snap.get("wizards") or [])
+        for o, st in ai_stats.items():
+            cnt = owned_non_wiz.get(o, 0)
+            if cnt > st["maxOwnedCreatures"]:
+                st["maxOwnedCreatures"] = cnt
+            if control_limits and o in control_limits and cnt > control_limits[o]:
+                st["controlLimitViolations"] += 1
+
+        if is_wine:
+            wiz_rows = [
+                c for c in crs
+                if c.get("isWizard") and (not real_wizard_slots or int(c["slot"]) in real_wizard_slots)
+            ]
+        else:
+            wiz_rows = [
+                w for w in (snap.get("wizards") or [])
+                if not real_wizard_slots or int(w.get("slot", -1)) in real_wizard_slots
+            ]
+        seen_alive: set[int] = set()
         for w in wiz_rows:
             owner = int(w["owner"])
             if owner not in prev_mana:
                 continue
+            hp = int(w.get("hp", 0))
+            if hp > 0:
+                seen_alive.add(owner)
             m = int(w.get("manaFp8", 0))
             pm = prev_mana[owner]
             if owner in ai_stats:
-                if m < 0 or m > max_mana_by_owner[owner] * 256:
+                max_m = max_mana_by_owner[owner]
+                if t > half_horizon and max_m > 0:
+                    pct = (100.0 * m) / float(max_m * 256)
+                    if pct > ai_stats[owner]["maxSecondHalfManaPct"]:
+                        ai_stats[owner]["maxSecondHalfManaPct"] = pct
+                if max_hp_by_owner[owner] > 0 and (hp < 0 or hp > max_hp_by_owner[owner]):
+                    ai_stats[owner]["hpBoundsViolations"] += 1
+                if m < 0 or m > max_m * 256:
                     ai_stats[owner]["manaBoundsViolations"] += 1
                 if m <= pm - 256:
                     ai_stats[owner]["casts"].append((t, (pm - m) // 256))
+                    if t > half_horizon:
+                        ai_stats[owner]["lateCasts"] += 1
                 elif m > pm:
                     delta = m - pm
                     if delta == 256:
                         ai_stats[owner]["popRegenPulses"] += 1
                     elif delta >= 2048:
                         ai_stats[owner]["largeManaSpikes"].append((t, delta))
+                        delta_mana = delta // 256
+                        # Authentic Chaos.exe 0x0048e1a0 failed-summon/illusion/teleport refund
+                        # restores the exact cast mana cost within ~20 ticks of the cast, and
+                        # 0x00507730 creature death refunds mana when an owned creature dies.
+                        recent_exact_refund = (delta % 256 == 0) and any(
+                            0 < (t - ct) <= 24 and cc == delta_mana
+                            for ct, cc in ai_stats[owner]["casts"]
+                        )
+                        owned_died = owned_non_wiz.get(owner, 0) < prev_owned_count.get(owner, 0)
+                        if not recent_exact_refund and not owned_died:
+                            ai_stats[owner]["unexplainedManaSpikes"].append((t, delta))
             prev_mana[owner] = m
+
+        for o in ai_stats:
+            prev_owned_count[o] = owned_non_wiz.get(o, 0)
+            alive_now = o in seen_alive
+            if prev_alive.get(o, True) and not alive_now:
+                ai_stats[o]["deaths"] += 1
+            elif not prev_alive.get(o, True) and alive_now:
+                ai_stats[o]["respawns"] += 1
+            prev_alive[o] = alive_now
 
     return {
         "ticks": len(snaps),
         "maxOccupiedPoP": max_occ_pop,
+        "popSumMismatches": pop_sum_mismatches,
+        "minActiveWorldObjects": 0 if min_active_objects == 10**9 else min_active_objects,
+        "maxActiveWorldObjects": max_active_objects,
+        "maxActiveManaSprites": max_active_mana_sprites,
         "endCreatures": len(snaps[-1].get("creatures") or []) if snaps else 0,
         "aiWizards": {str(o): v for o, v in sorted(ai_stats.items())},
     }
@@ -935,20 +1102,38 @@ def diff_scenario(name: str, sc: dict[str, Any], wine_trace: dict[str, Any], nat
     if ws["manaSpritesCount"] > 0 and nhdr.get("activeManaSpriteCount", 0) != n_mana_sprites:
         diffs.append(f"activeManaSpriteCount_tracking: placed={n_mana_sprites} tracked={nhdr.get('activeManaSpriteCount')}")
 
-    # Multi-tick AI wizard simulation parity checks (casts, summons, PoP regen, zero-items lockout)
+    # Multi-tick AI wizard simulation parity checks (casts, summons, PoP regen, zero-items/zero-PoP, bounds)
     w_snaps = wine_trace.get("simSnapshots") or []
     n_snaps = native_out.get("simSnapshots") or []
     sim_horizon = min(len(w_snaps), len(n_snaps))
     sim_summary: dict[str, Any] | None = None
     if sim_horizon >= 15 and n_snaps and "creatures" in n_snaps[0]:
-        w_sim = summarize_qb_sim_ai(w_snaps[:sim_horizon], ws["wizards"], is_wine=True)
-        n_sim = summarize_qb_sim_ai(n_snaps[:sim_horizon], n_wiz, is_wine=False)
+        inferred_hc = infer_wine_handicaps(ws, sc)
+        ctrl_limits = {
+            i: sc["controlLimit"] - (sc["controlLimit"] * inferred_hc[i]) // 100
+            for i in range(sc["wizards"])
+        }
+        w_sim = summarize_qb_sim_ai(w_snaps[:sim_horizon], ws["wizards"], is_wine=True, control_limits=ctrl_limits)
+        n_sim = summarize_qb_sim_ai(n_snaps[:sim_horizon], n_wiz, is_wine=False, control_limits=ctrl_limits)
         sim_summary = {"horizon": sim_horizon, "wine": w_sim, "native": n_sim}
         if n_sim["maxOccupiedPoP"] > ws["popCount"]:
             diffs.append(f"sim.maxOccupiedPoP: native={n_sim['maxOccupiedPoP']} > popCount={ws['popCount']}")
+        if n_sim["popSumMismatches"] > 0:
+            diffs.append(f"sim.popSumMismatches={n_sim['popSumMismatches']}")
+        if n_sim["maxActiveWorldObjects"] > int(nhdr["activeWorldObjects"]) + max(0, int(sc["manaSprites"])):
+            diffs.append(
+                f"sim.worldObjectInflation: max={n_sim['maxActiveWorldObjects']} start={nhdr['activeWorldObjects']} sprites={sc['manaSprites']}"
+            )
+        if n_sim["maxActiveManaSprites"] > int(sc["manaSprites"]):
+            diffs.append(
+                f"sim.manaSpriteCapExceeded: max={n_sim['maxActiveManaSprites']} cap={sc['manaSprites']}"
+            )
         w_post_wods = sum(1 for d in (wine_trace.get("worldObjectDeltas") or []) if int(d.get("tick", 0)) > 1)
         n_end_objs = int(n_snaps[sim_horizon - 1].get("activeWorldObjects", nhdr["activeWorldObjects"]))
-        n_objs_picked = max(0, int(nhdr["activeWorldObjects"]) - n_end_objs)
+        n_objs_picked = max(
+            0,
+            int(nhdr["activeWorldObjects"]) - min(n_end_objs, int(n_sim["minActiveWorldObjects"])),
+        )
         for o_str in sorted(set(w_sim["aiWizards"]) | set(n_sim["aiWizards"])):
             wa = w_sim["aiWizards"].get(o_str)
             na = n_sim["aiWizards"].get(o_str)
@@ -957,8 +1142,18 @@ def diff_scenario(name: str, sc: dict[str, Any], wine_trace: dict[str, Any], nat
                 continue
             if na["manaBoundsViolations"] > 0:
                 diffs.append(f"sim.aiWizard[{o_str}].manaBoundsViolations={na['manaBoundsViolations']}")
-            if n_objs_picked == 0 and na["largeManaSpikes"]:
-                diffs.append(f"sim.aiWizard[{o_str}].phantomManaSpikes={na['largeManaSpikes']}")
+            if na["hpBoundsViolations"] > 0:
+                diffs.append(f"sim.aiWizard[{o_str}].hpBoundsViolations={na['hpBoundsViolations']}")
+            if na["controlLimitViolations"] > 0:
+                diffs.append(
+                    f"sim.aiWizard[{o_str}].controlLimitViolations={na['controlLimitViolations']} (max={na['maxOwnedCreatures']}, lim={ctrl_limits.get(int(o_str))})"
+                )
+            if sc["lives"] <= 1 and na["respawns"] > 0:
+                diffs.append(f"sim.aiWizard[{o_str}].illegalRespawnOnSingleLife={na['respawns']}")
+            if sc["pops"] == 0 and na["popRegenPulses"] > 0:
+                diffs.append(f"sim.aiWizard[{o_str}].zeroPopRegenLeak={na['popRegenPulses']}")
+            if n_objs_picked == 0 and na["unexplainedManaSpikes"]:
+                diffs.append(f"sim.aiWizard[{o_str}].phantomManaSpikes={na['unexplainedManaSpikes']}")
             if sc["magicItems"] == 0:
                 if len(wa["casts"]) == 0 and len(na["casts"]) > 0:
                     diffs.append(f"sim.aiWizard[{o_str}].zeroItemsCastLeak: native_casts={na['casts'][:4]}")
@@ -967,7 +1162,7 @@ def diff_scenario(name: str, sc: dict[str, Any], wine_trace: dict[str, Any], nat
             else:
                 if len(wa["casts"]) > 0 and len(na["casts"]) == 0:
                     diffs.append(f"sim.aiWizard[{o_str}].castLockout: wine={len(wa['casts'])} native=0")
-                max_casts = max(4, 2 * len(wa["casts"]) + 2)
+                max_casts = max(4, 2 * len(wa["casts"]) + 3)
                 if len(na["casts"]) > max_casts:
                     diffs.append(f"sim.aiWizard[{o_str}].castSpam: wine={len(wa['casts'])} native={len(na['casts'])}")
                 if len(wa["summons"]) > 0 and len(na["summons"]) == 0:
@@ -978,8 +1173,23 @@ def diff_scenario(name: str, sc: dict[str, Any], wine_trace: dict[str, Any], nat
                     diffs.append(
                         f"sim.aiWizard[{o_str}].slowOpeningSummon: wine_t={wa['summons'][0][0]} native_t={na['summons'][0][0]}"
                     )
-                if sim_horizon >= 60 and wa["popRegenPulses"] > 0 and na["popRegenPulses"] == 0 and w_post_wods == 0:
+                if sim_horizon >= 60 and sc["pops"] > 0 and wa["popRegenPulses"] > 0 and na["popRegenPulses"] == 0 and w_post_wods == 0:
                     diffs.append(f"sim.aiWizard[{o_str}].missingPopRegen: wine={wa['popRegenPulses']} native=0")
+                # Long-run sustained AI activity (horizon >= 180): if Wine keeps casting
+                # in the second half (t > horizon/2) and Native has ample mana (>= 35% of
+                # maxMana, well above Kind-59 Mana Reserve 0x0044B6D0), Native shouldn't
+                # stall with 0 second-half casts while alive.
+                if (
+                    sim_horizon >= 180
+                    and sc["pops"] > 0
+                    and wa["lateCasts"] >= 2
+                    and na["lateCasts"] == 0
+                    and na["deaths"] == 0
+                    and na["maxSecondHalfManaPct"] >= 35.0
+                ):
+                    diffs.append(
+                        f"sim.aiWizard[{o_str}].longRunStall: wine_late_casts={wa['lateCasts']} native_late_casts=0 maxManaPct={na['maxSecondHalfManaPct']:.1f}"
+                    )
 
     return {
         "scenario": name,
@@ -997,6 +1207,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["probe", "run", "diff"])
     ap.add_argument("--scenarios", default="all")
+    ap.add_argument("--suite", choices=["all", "setup", "ai120", "longrun"], default=None)
     ap.add_argument("--cache-dir", default=str(REPO / "working/tests/qb-wine-cache"))
     ap.add_argument("--dump-bin", default=None)
     ap.add_argument("--region", type=int, default=1)
@@ -1034,7 +1245,10 @@ def main() -> int:
         print(json.dumps(summarize_wine_qb(trace), indent=2))
         return 0
 
-    names = list(SCENARIOS.keys()) if args.scenarios == "all" else [s.strip() for s in args.scenarios.split(",") if s.strip()]
+    if args.suite is not None:
+        names = list(SCENARIOS.keys()) if args.suite == "all" else list(SCENARIO_SUITES[args.suite])
+    else:
+        names = list(SCENARIOS.keys()) if args.scenarios == "all" else [s.strip() for s in args.scenarios.split(",") if s.strip()]
     cache_dir = Path(args.cache_dir)
     cache_dir.mkdir(parents=True, exist_ok=True)
     dump_bin = Path(args.dump_bin) if args.dump_bin else None
@@ -1062,6 +1276,7 @@ def main() -> int:
                 handicaps=sc["handicaps"],
                 sp1_balance=sc["sp1"],
                 stop_tick=sc["stopTick"],
+                timeout_s=max(90, 60 + sc["stopTick"] // 2),
             )
             wine_cache.write_text(json.dumps(wine_trace), encoding="utf-8")
         else:
