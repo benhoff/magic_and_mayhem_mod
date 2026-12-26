@@ -24,7 +24,30 @@ inline bool ownerIsAlliedToLocal(int owner, const std::optional<BattleStatus> &s
   return false;
 }
 
-inline QColor ownerFactionColor(int owner, bool alliedToLocal) {
+inline QColor quickBattlePaletteColor(int colourIndex) {
+  // Matches quickBattleColourNames() / MultiPBattle Screen buttons 800-600.spr indices 0..7:
+  // 0=Green, 1=Red, 2=Blue, 3=Purple, 4=Teal, 5=Orange, 6=Gold, 7=Silver.
+  static constexpr const char *kQuickBattleColours[8] = {
+      "#5ee08a", // Green
+      "#ff675a", // Red
+      "#4fcaff", // Blue
+      "#c678ff", // Purple
+      "#42d9c8", // Teal
+      "#ff944d", // Orange
+      "#ffd166", // Gold
+      "#d0d8e4", // Silver
+  };
+  return QColor(QString::fromLatin1(kQuickBattleColours[unsigned(colourIndex) % 8u]));
+}
+
+inline QColor ownerFactionColor(int owner, bool alliedToLocal,
+                                const std::vector<int> *wizardColourIndices = nullptr) {
+  if (wizardColourIndices && owner >= 0 &&
+      std::size_t(owner) < wizardColourIndices->size()) {
+    const int cidx = (*wizardColourIndices)[std::size_t(owner)];
+    if (cidx >= 0 && cidx < 8)
+      return quickBattlePaletteColor(cidx);
+  }
   if (owner <= 0)
     return QColor(QStringLiteral("#4fcaff")); // Player Cyan-Blue
   if (alliedToLocal)

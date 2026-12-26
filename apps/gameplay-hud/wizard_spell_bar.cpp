@@ -589,7 +589,20 @@ void WizardSpellBar::applySnapshot(const HudWizardSnapshot &wizard,
   const int maxHp = std::max(1u, wizard.maxHealth);
   healthBar_->setRange(0, maxHp);
   healthBar_->setValue(int(std::min(wizard.health, wizard.maxHealth)));
-  healthValue_->setText(QStringLiteral("%1/%2 HP").arg(wizard.health).arg(wizard.maxHealth));
+  if (wizard.remainingLives && wizard.maxLives && *wizard.maxLives > 1u) {
+    healthValue_->setText(QStringLiteral("%1/%2 HP (×%3)")
+                              .arg(wizard.health)
+                              .arg(wizard.maxHealth)
+                              .arg(*wizard.remainingLives));
+    healthValue_->setToolTip(QStringLiteral("Wizard HP: %1 / %2 • Remaining lives: %3 / %4")
+                                 .arg(wizard.health)
+                                 .arg(wizard.maxHealth)
+                                 .arg(*wizard.remainingLives)
+                                 .arg(*wizard.maxLives));
+  } else {
+    healthValue_->setText(QStringLiteral("%1/%2 HP").arg(wizard.health).arg(wizard.maxHealth));
+    healthValue_->setToolTip(QStringLiteral("Wizard HP: %1 / %2").arg(wizard.health).arg(wizard.maxHealth));
+  }
 
   unsigned armedCost = 0u;
   if (aimingSpellId) {
@@ -699,8 +712,21 @@ void WizardSpellBar::applySnapshot(const HudWizardSnapshot &wizard,
       if (shortTag.startsWith(QStringLiteral("The "), Qt::CaseInsensitive) && shortTag.size() > 4)
         shortTag = shortTag.mid(4);
       if (!r.alive || r.health == 0) {
-        fullParts.push_back(QStringLiteral("%1: Fallen").arg(tag));
-        compactParts.push_back(QStringLiteral("%1 Fallen").arg(shortTag));
+        if (r.remainingLives && *r.remainingLives > 0u) {
+          fullParts.push_back(QStringLiteral("%1: Respawning (×%2)").arg(tag).arg(*r.remainingLives));
+          compactParts.push_back(QStringLiteral("%1 ×%2").arg(shortTag).arg(*r.remainingLives));
+        } else {
+          fullParts.push_back(QStringLiteral("%1: Fallen").arg(tag));
+          compactParts.push_back(QStringLiteral("%1 Fallen").arg(shortTag));
+        }
+      } else if (r.remainingLives && *r.remainingLives > 1u) {
+        fullParts.push_back(QStringLiteral("%1: %2/%3 (×%4)")
+                                .arg(tag)
+                                .arg(r.health)
+                                .arg(r.maxHealth)
+                                .arg(*r.remainingLives));
+        compactParts.push_back(
+            QStringLiteral("%1 %2 ×%3").arg(shortTag).arg(r.health).arg(*r.remainingLives));
       } else {
         fullParts.push_back(QStringLiteral("%1: %2/%3").arg(tag).arg(r.health).arg(r.maxHealth));
         compactParts.push_back(QStringLiteral("%1 %2").arg(shortTag).arg(r.health));

@@ -1050,6 +1050,10 @@ std::vector<BattleWizardSummary> buildWizardSummaries(
     }
     if (idx < w.admission.resource.size())
       ws.mana = w.admission.resource[idx] / 256u;
+    if (idx < w.quickBattleRuntimes.size())
+      ws.remainingLives = w.quickBattleRuntimes[idx].remainingLives;
+    else if (profile && profile->quickBattleLives > 0u)
+      ws.remainingLives = ws.alive ? profile->quickBattleLives : 0u;
     if (profile && idx < profile->allWizardNames.size() &&
         !profile->allWizardNames[idx].empty()) {
       ws.name = profile->allWizardNames[idx];
@@ -1164,6 +1168,8 @@ std::optional<BattleStatus> EncounterScene::battle() const {
   status.livingWizards = outcome.livingWizards;
   status.survivingFactions = outcome.survivingFactions;
   status.winningOwner = outcome.winningOwner;
+  status.quickBattleLives =
+      encounterProfile_ ? std::clamp(encounterProfile_->quickBattleLives, 1u, 20u) : 1u;
   status.wizards = buildWizardSummaries(c, w, encounterProfile_);
   status.interruptions = w.interruptions;
   status.terrainEdits = w.terrainEdits;

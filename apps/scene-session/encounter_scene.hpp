@@ -47,6 +47,7 @@ struct BattleWizardSummary {
   unsigned health = 0;
   unsigned maxHealth = 1;
   unsigned mana = 0;
+  unsigned remainingLives = 0;
   std::string name;
 };
 struct BattleSummonSpell {
@@ -105,6 +106,7 @@ struct BattleStatus {
   unsigned livingWizards = 0;
   unsigned survivingFactions = 0;
   int winningOwner = -1;
+  unsigned quickBattleLives = 1u;
 };
 struct EncounterStepTiming {
   double simulationMs = 0.0;
@@ -169,6 +171,7 @@ struct EncounterArtAtlas {
   std::vector<QImage> spellIcons;
   std::vector<QImage> creaturePortraits;
   QImage wizardPortrait;
+  std::vector<QImage> quickBattlePortraits;
   struct ManaOrbSlice {
     QImage image;
     int originX = 0;
@@ -199,6 +202,7 @@ struct EncounterArtAtlas {
   QImage spellIcon(unsigned spellId) const;
   QImage artifactIcon(unsigned objectId) const;
   QImage unitPortrait(unsigned type) const;
+  QImage quickBattleWizardPortrait(int portraitIndex) const;
   QImage mapItemSprite(unsigned kind, unsigned itemId, unsigned tick) const;
   QImage markerFrame(unsigned index) const;
   QImage manaOrbIcon(unsigned mana, unsigned maxMana, unsigned cost = 0) const;

@@ -1151,10 +1151,51 @@ void PureNativeBattleWindow::bindAudioAndResetSessionUi(
                           .arg(QString::fromStdString(missionInfo->regionName));
   } else if (!missionFallbackNote.isEmpty()) {
     feedback_ = missionFallbackNote;
+  } else if (checkpoint) {
+    feedback_ = QStringLiteral("Battle loaded (pure native)");
+  } else if (status.wizards.size() > 2u || options_.quickBattleNoInitialGuards) {
+    const QString localName =
+        (!status.wizards.empty() && !status.wizards[0].name.empty())
+            ? QString::fromStdString(status.wizards[0].name)
+            : QStringLiteral("Your wizard");
+    QString msg;
+    if (status.wizards.size() > 2u) {
+      unsigned hostiles = 0u;
+      unsigned allies = 0u;
+      const unsigned localTeam = status.wizards[0].team;
+      for (std::size_t i = 1u; i < status.wizards.size(); ++i) {
+        if (status.wizards[i].team == localTeam)
+          ++allies;
+        else
+          ++hostiles;
+      }
+      if (allies > 0u) {
+        msg = QStringLiteral("Quick Battle • %1 & %2 %3 — Defeat %4 rival %5")
+                  .arg(localName)
+                  .arg(allies)
+                  .arg(allies == 1u ? QStringLiteral("ally") : QStringLiteral("allies"))
+                  .arg(hostiles)
+                  .arg(hostiles == 1u ? QStringLiteral("wizard") : QStringLiteral("wizards"));
+      } else {
+        msg = QStringLiteral("Quick Battle • %1 — Defeat %2 rival %3")
+                  .arg(localName)
+                  .arg(hostiles)
+                  .arg(hostiles == 1u ? QStringLiteral("wizard") : QStringLiteral("wizards"));
+      }
+    } else {
+      const QString rivalName =
+          (status.wizards.size() >= 2u && !status.wizards[1].name.empty())
+              ? QString::fromStdString(status.wizards[1].name)
+              : QStringLiteral("Enemy wizard");
+      msg = QStringLiteral("Quick Battle • %1 vs %2").arg(localName, rivalName);
+    }
+    if (options_.quickBattleLives && *options_.quickBattleLives > 1u)
+      msg += QStringLiteral(" • %1 lives").arg(*options_.quickBattleLives);
+    if (options_.quickBattleGameTime && *options_.quickBattleGameTime > 0u)
+      msg += QStringLiteral(" • %1m limit").arg(*options_.quickBattleGameTime);
+    feedback_ = std::move(msg);
   } else {
-    feedback_ = checkpoint
-                    ? QStringLiteral("Battle loaded (pure native)")
-                    : QStringLiteral("Pure native • Defeat the red wizard. Protect your blue wizard.");
+    feedback_ = QStringLiteral("Pure native • Defeat the red wizard. Protect your blue wizard.");
   }
 }
 
@@ -1366,9 +1407,15 @@ void PureNativeBattleWindow::refreshHudOnly(bool applyWidgetsNow) {
   state.hoveredUnit = hovered_;
   state.hoverScreenPos = hoverPos_;
   state.feedbackMessage = feedback_;
+  state.wizardPortraitIndices = options_.wizardPortraitIndices;
+  state.wizardColourIndices = options_.wizardColourIndices;
   if (!(nativeDialogue_ && nativeDialogue_->active))
     state.dialogue = dialogue_;
   auto snap = buildEncounterHudSnapshot(*session_, state);
+  if (battleTimeLimit_.enabled && !snap.missionTimerTicks.has_value()) {
+    snap.missionTimerTicks = battleTimeLimit_.remainingTicks;
+    snap.missionTimerLabel = QStringLiteral("Time Left");
+  }
   controlGroups_.prune(snap);
   snap.controlGroupCounts = controlGroups_.groupCounts(&snap);
   unsigned localIdle = 0;
@@ -1379,9 +1426,13 @@ void PureNativeBattleWindow::refreshHudOnly(bool applyWidgetsNow) {
   snap.idleCreatureCount = localIdle;
   snap.activeControlGroup = resolveActiveControlGroup(snap);
   if (hudAssets_.loaded()) {
-    const QImage wizPortrait = hudAssets_.wizardPortrait(0u);
-    if (!wizPortrait.isNull())
-      snap.wizard.portrait = wizPortrait;
+    const bool hasExplicitQbPortrait =
+        !options_.wizardPortraitIndices.empty() && options_.wizardPortraitIndices[0] >= 0;
+    if (!hasExplicitQbPortrait || snap.wizard.portrait.isNull()) {
+      const QImage wizPortrait = hudAssets_.wizardPortrait(0u);
+      if (!wizPortrait.isNull())
+        snap.wizard.portrait = wizPortrait;
+    }
     if (snap.wizard.name.isEmpty()) {
       const QString wizTitle = hudAssets_.tooltipName(5u);
       if (!wizTitle.isEmpty())

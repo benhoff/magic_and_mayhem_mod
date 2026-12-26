@@ -29,6 +29,8 @@ struct EncounterHudViewState {
   QPoint hoverScreenPos;
   QString feedbackMessage;
   std::optional<hud::HudDialogueCard> dialogue;
+  std::vector<int> wizardPortraitIndices;
+  std::vector<int> wizardColourIndices;
 };
 
 // Conversions between SceneIdentity and semantic hud::UnitId.
@@ -153,6 +155,7 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
                             encounter::BattleMode mode,
                             const QRectF &targetRect = {},
                             bool showCreatureTitles = false,
-                            NativeStatusOverlayState *statusState = nullptr);
+                            NativeStatusOverlayState *statusState = nullptr,
+                            const std::vector<int> *wizardColourIndices = nullptr);
 
 } // namespace mnm::scene

@@ -406,9 +406,9 @@ void testWizardSpellBar() {
   multiSnap.wizard.spellbookEnabled = true;
   multiSnap.wizard.controlLimit = 20;
   multiSnap.wizard.rivals = {
-      {1u, QStringLiteral("The Overlord"), Faction::enemy, true, 100u, 100u},
-      {2u, QStringLiteral("The Archmage"), Faction::enemy, true, 100u, 100u},
-      {3u, QStringLiteral("The Druid"), Faction::enemy, true, 100u, 100u},
+      {1u, QStringLiteral("The Overlord"), Faction::enemy, true, 100u, 100u, std::nullopt},
+      {2u, QStringLiteral("The Archmage"), Faction::enemy, true, 100u, 100u, std::nullopt},
+      {3u, QStringLiteral("The Druid"), Faction::enemy, true, 100u, 100u, std::nullopt},
   };
   multiSnap.wizard.talismans = {
       {QStringLiteral("law"), QStringLiteral("Talisman of Law"),
@@ -574,6 +574,54 @@ void testMissionDialogueAndOutcome() {
   QSignalSpy contSpy(&outcome, &OutcomeBannerWidget::continueRequested);
   QTest::mouseClick(outcome.findChild<QPushButton *>("hudOutcomeContinue"), Qt::LeftButton);
   check(contSpy.count() == 1, "outcome continue handoff signal missing");
+
+  // Multi-rival Quick Battle summary + countdown timer label + objective elision at 640px.
+  MissionOverlay qbMission;
+  qbMission.setFixedWidth(640);
+  qbMission.show();
+  auto qbSnap = makeSampleSnapshot();
+  qbSnap.wizard.remainingLives = 3u;
+  qbSnap.wizard.maxLives = 3u;
+  qbSnap.wizard.rivals = {
+      {1u, QStringLiteral("The Overlord"), Faction::enemy, true, 100u, 100u, 3u},
+      {2u, QStringLiteral("The Archmage"), Faction::enemy, true, 100u, 100u, 3u},
+      {3u, QStringLiteral("The Druid"), Faction::enemy, false, 0u, 100u, 0u},
+  };
+  qbSnap.missionTimerTicks = 18000u; // 15:00 at 20 Hz
+  qbSnap.missionTimerLabel = QStringLiteral("Time Left");
+  qbSnap.objectives = {
+      {QStringLiteral("survive"), QStringLiteral("Protect Cornelius"), false, false, true,
+       std::nullopt},
+      {QStringLiteral("explore"),
+       QStringLiteral("Explore The Forest of Pain and complete mission events"), false, false, true,
+       std::nullopt},
+      {QStringLiteral("xp"), QStringLiteral("Scripted Mission XP: 0"), false, false, false,
+       std::nullopt},
+      {QStringLiteral("ing"),
+       QStringLiteral(
+           "Acquired Ingredients: Brimstone, Mandrake, Holly, Dragon Scale, Phoenix Feather"),
+       true, false, false, std::nullopt},
+  };
+  qbMission.applySnapshot(qbSnap);
+  QApplication::processEvents();
+  check(qbMission.summaryLabel()->toolTip().contains(QStringLiteral("Rivals 2/3")) &&
+            qbMission.summaryLabel()->toolTip().contains(QStringLiteral("Lives 3")) &&
+            !qbMission.summaryLabel()->toolTip().contains(QStringLiteral("Enemy ")),
+        "multi-rival Quick Battle summary must show Rivals X/Y and Lives instead of single Enemy");
+  auto *qbTimer = qbMission.findChild<QLabel *>("hudMissionTimer");
+  check(qbTimer && qbTimer->text() == QStringLiteral("Time Left: 15:00"),
+        "Quick Battle countdown timer label mismatch");
+  auto *objCard = qbMission.objectivesCard();
+  for (const char *id : {"objective_survive", "objective_explore", "objective_xp",
+                         "objective_ing"}) {
+    auto *lbl = qbMission.findChild<QLabel *>(QString::fromLatin1(id));
+    check(lbl != nullptr && lbl->isVisible(), "objective label missing");
+    check(lbl->geometry().right() <= objCard->width(),
+          "objective label must not clip outside objectives card width at 640px");
+  }
+  auto *ingLbl = qbMission.findChild<QLabel *>("objective_ing");
+  check(ingLbl && ingLbl->toolTip().contains(QStringLiteral("Phoenix Feather")),
+        "elided objective label must preserve full text in tooltip");
 }
 
 void testNativeCursorAndInputRouter() {

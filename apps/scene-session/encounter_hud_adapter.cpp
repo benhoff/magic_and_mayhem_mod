@@ -25,12 +25,19 @@ QString describeOrder(const EncounterOrderTarget &order) {
   return QStringLiteral("Move (%1, %2)").arg(p.x).arg(p.y);
 }
 
+QString cleanRegionTitle(const std::string &raw) {
+  QString out = QString::fromStdString(raw).trimmed();
+  while (out.endsWith(QLatin1Char('.')))
+    out.chop(1);
+  return out.trimmed();
+}
+
 QString formatMissionTitle(const std::optional<BattleStatus> &status,
                            const std::optional<EncounterMissionStatus> &mission,
                            encounter::BattleMode mode) {
   if (mission) {
     return QStringLiteral("%1 • Campaign Mission")
-        .arg(QString::fromStdString(mission->regionName));
+        .arg(cleanRegionTitle(mission->regionName));
   }
   if (status && !status->realmLabel.empty()) {
     return QStringLiteral("%1 • Realm battle").arg(QString::fromStdString(status->realmLabel));
@@ -243,7 +250,13 @@ FriendlyControlCounts populateUnitsAndSelection(const EncounterScene &scene,
     u.id = toHudUnitId(sid);
     u.type = ai.type;
     u.name = detail::speciesName(ai.type);
-    u.portrait = art.unitPortrait(ai.type);
+    if (ai.type == 0 && ai.owner >= 0 &&
+        std::size_t(ai.owner) < view.wizardPortraitIndices.size() &&
+        view.wizardPortraitIndices[std::size_t(ai.owner)] >= 0) {
+      u.portrait = art.quickBattleWizardPortrait(view.wizardPortraitIndices[std::size_t(ai.owner)]);
+    } else {
+      u.portrait = art.unitPortrait(ai.type);
+    }
     u.faction = allied ? hud::Faction::friendly : hud::Faction::enemy;
     if (ai.type == 0) {
       QString wizName;
@@ -307,6 +320,7 @@ FriendlyControlCounts populateUnitsAndSelection(const EncounterScene &scene,
 }
 
 void populateWizardVitalsAndRivals(const EncounterScene &scene,
+                                   const EncounterHudViewState &view,
                                    const command_session::Continuation &state,
                                    const BattleStatus &status,
                                    const std::optional<EncounterMissionStatus> &mission,
@@ -317,9 +331,16 @@ void populateWizardVitalsAndRivals(const EncounterScene &scene,
       (!status.wizards.empty() && !status.wizards[0].name.empty())
           ? QString::fromStdString(status.wizards[0].name)
           : QStringLiteral("Wizard");
-  snap.wizard.portrait = scene.artAtlas().unitPortrait(0);
+  if (!view.wizardPortraitIndices.empty() && view.wizardPortraitIndices[0] >= 0)
+    snap.wizard.portrait = scene.artAtlas().quickBattleWizardPortrait(view.wizardPortraitIndices[0]);
+  else
+    snap.wizard.portrait = scene.artAtlas().unitPortrait(0);
   snap.wizard.health = status.health;
   snap.wizard.maxHealth = std::max(1u, unsigned(state.world.creatures.at(0).ai.maximumHealth));
+  if (!mission && status.quickBattleLives > 1u && !status.wizards.empty()) {
+    snap.wizard.remainingLives = status.wizards[0].remainingLives;
+    snap.wizard.maxLives = status.quickBattleLives;
+  }
   snap.wizard.mana = status.mana;
   snap.wizard.maxMana = std::max(1u, status.maximumMana);
   const auto &enemyAi = state.world.creatures.at(status.enemyWizardSlot).ai;
@@ -348,6 +369,8 @@ void populateWizardVitalsAndRivals(const EncounterScene &scene,
       rival.alive = w.alive && ai.active && w.health > 0u;
       rival.health = rival.alive ? w.health : 0u;
       rival.maxHealth = std::max(1u, w.maxHealth);
+      if (!mission && status.quickBattleLives > 1u)
+        rival.remainingLives = w.remainingLives;
       snap.wizard.rivals.push_back(std::move(rival));
     }
   }
@@ -750,7 +773,7 @@ void populateMissionObjectivesAndOutcome(const EncounterMissionStatus &mission,
                     .arg(QString::fromStdString(mission.rivalName));
   } else {
     goal.text = QStringLiteral("Explore %1 and complete mission events")
-                    .arg(QString::fromStdString(mission.regionName));
+                    .arg(cleanRegionTitle(mission.regionName));
   }
   snap.objectives.push_back(std::move(goal));
 
@@ -777,7 +800,7 @@ void populateMissionObjectivesAndOutcome(const EncounterMissionStatus &mission,
   if (mission.outcome == encounter::MissionOutcome::victory) {
     snap.outcome = hud::BattleOutcome::victory;
     snap.outcomeTitle =
-        QStringLiteral("Mission Complete — %1").arg(QString::fromStdString(mission.regionName));
+        QStringLiteral("Mission Complete — %1").arg(cleanRegionTitle(mission.regionName));
     if (mission.exitedViaPortal) {
       snap.outcomeDetail =
           mission.awardedIngredients.empty()
@@ -796,7 +819,7 @@ void populateMissionObjectivesAndOutcome(const EncounterMissionStatus &mission,
   } else if (mission.outcome == encounter::MissionOutcome::defeat) {
     snap.outcome = hud::BattleOutcome::defeat;
     snap.outcomeTitle =
-        QStringLiteral("Mission Failed — %1").arg(QString::fromStdString(mission.regionName));
+        QStringLiteral("Mission Failed — %1").arg(cleanRegionTitle(mission.regionName));
     snap.outcomeDetail = QStringLiteral("%1 fell during the mission.").arg(heroName);
   }
 }
@@ -853,10 +876,28 @@ void populateObjectivesAndOutcome(const EncounterScene &scene, const BattleStatu
                                                          : hud::BattleOutcome::playing;
   if (snap.outcome == hud::BattleOutcome::victory) {
     snap.outcomeTitle = QStringLiteral("VICTORY");
-    snap.outcomeDetail = QStringLiteral("The enemy wizard has fallen on tick %1.").arg(scene.tick());
+    if (status.wizards.size() > 2u) {
+      snap.outcomeDetail =
+          QStringLiteral("All rival wizards have fallen on tick %1.").arg(scene.tick());
+    } else if (status.wizards.size() == 2u && !status.wizards[1].name.empty() &&
+               status.wizards[1].name != "Wizard 2") {
+      snap.outcomeDetail = QStringLiteral("%1 has fallen on tick %2.")
+                               .arg(QString::fromStdString(status.wizards[1].name))
+                               .arg(scene.tick());
+    } else {
+      snap.outcomeDetail =
+          QStringLiteral("The enemy wizard has fallen on tick %1.").arg(scene.tick());
+    }
   } else if (snap.outcome == hud::BattleOutcome::defeat) {
     snap.outcomeTitle = QStringLiteral("DEFEAT");
-    snap.outcomeDetail = QStringLiteral("Your wizard has fallen on tick %1.").arg(scene.tick());
+    if (!status.wizards.empty() && !status.wizards[0].name.empty() &&
+        status.wizards[0].name != "Player Wizard" && status.wizards[0].name != "Wizard") {
+      snap.outcomeDetail = QStringLiteral("%1 has fallen on tick %2.")
+                               .arg(QString::fromStdString(status.wizards[0].name))
+                               .arg(scene.tick());
+    } else {
+      snap.outcomeDetail = QStringLiteral("Your wizard has fallen on tick %1.").arg(scene.tick());
+    }
   }
 
   if (mission)
@@ -893,7 +934,7 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
 
   if (status) {
     const auto &art = scene.artAtlas();
-    populateWizardVitalsAndRivals(scene, state, *status, mission, controlCounts, snap);
+    populateWizardVitalsAndRivals(scene, view, state, *status, mission, controlCounts, snap);
     populateWizardTalismans(*status, snap);
     populateWizardSpells(art, *status, snap);
     populateCarriedArtifacts(art, state, *status, snap);

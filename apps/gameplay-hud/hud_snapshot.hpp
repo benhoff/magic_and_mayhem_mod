@@ -178,6 +178,7 @@ struct HudRivalWizard {
   bool alive = true;
   unsigned health = 0;
   unsigned maxHealth = 1;
+  std::optional<unsigned> remainingLives;
 };
 
 struct HudPendingCast {
@@ -201,6 +202,8 @@ struct HudWizardSnapshot {
   unsigned nextManaPulse = 0;
   unsigned controlledCreatures = 0;
   unsigned controlLimit = 0;
+  std::optional<unsigned> remainingLives;
+  std::optional<unsigned> maxLives;
   unsigned enemyWizardHealth = 0;
   unsigned enemyWizardMaxHealth = 0;
   bool spellbookEnabled = false;
@@ -273,6 +276,7 @@ struct HudSnapshot {
   std::optional<HudDialogueCard> dialogue;
   std::vector<HudObjective> objectives;
   std::optional<std::uint32_t> missionTimerTicks;
+  QString missionTimerLabel;
   std::optional<HudAlert> activeAlert;
   bool commanderEnabled = true;
   Formation activeFormation = Formation::line;

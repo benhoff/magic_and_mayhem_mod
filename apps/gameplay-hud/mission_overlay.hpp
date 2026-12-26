@@ -89,8 +89,10 @@ protected:
 
 private:
   void updateSummaryElision();
+  void updateObjectiveElision();
   void rebuildObjectives(const std::vector<HudObjective> &objectives,
-                         std::optional<std::uint32_t> missionTimerTicks);
+                         std::optional<std::uint32_t> missionTimerTicks,
+                         const QString &missionTimerLabel);
 
   QHBoxLayout *leadingLayout_ = nullptr;
   QPushButton *restartButton_ = nullptr;
@@ -110,6 +112,8 @@ private:
   QHBoxLayout *objectivesLayout_ = nullptr;
   QLabel *timerLabel_ = nullptr;
   std::vector<QString> lastObjectiveKeys_;
+  std::vector<QLabel *> objectiveLabels_;
+  std::vector<QString> objectiveFullTexts_;
 
   bool hasSummaryState_ = false;
   std::uint32_t lastSummaryTick_ = 0;
@@ -118,6 +122,10 @@ private:
   unsigned lastSummaryMaxMana_ = 0;
   unsigned lastSummaryEnemyHealth_ = 0;
   unsigned lastSummaryEnemyMaxHealth_ = 0;
+  unsigned lastSummaryLivingRivals_ = 0;
+  unsigned lastSummaryTotalRivals_ = 0;
+  unsigned lastSummaryLives_ = 0;
+  unsigned lastSummaryMaxLives_ = 0;
   bool lastSummaryPaused_ = false;
   BattleOutcome lastSummaryOutcome_ = BattleOutcome::playing;
   QString fullSummaryText_;

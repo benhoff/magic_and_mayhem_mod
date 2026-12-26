@@ -173,6 +173,18 @@ EncounterArtAtlas loadEncounterArtAtlas(const std::filesystem::path &install) {
     return atlas;
   atlas.spellIcons = loadSpriteImages(*store, "Sprites/SplIcons.spr", 300);
   atlas.creaturePortraits = loadSpriteImages(*store, "Sprites/spotIcons.spr", 32);
+  {
+    const auto qbButtons = loadSpriteImages(
+        *store, "Interface/MultiplayerBattleSetup/MultiPBattle Screen buttons 800-600.spr", 64);
+    if (qbButtons.size() >= 61u) {
+      atlas.quickBattlePortraits.reserve(12u);
+      for (std::size_t i = 0u; i < 12u; ++i) {
+        const std::size_t frameIdx = 27u + i * 3u;
+        atlas.quickBattlePortraits.push_back(
+            frameIdx < qbButtons.size() ? qbButtons[frameIdx] : QImage{});
+      }
+    }
+  }
   if (auto opened = store->open("Interface/CharacterScreen/800x600/WizardFace0.JPG");
       auto *f = std::get_if<std::unique_ptr<assets::AssetFile>>(&opened)) {
     if (auto bytes = assets::readWhole(**f, 2 * 1024 * 1024);
@@ -299,6 +311,14 @@ QImage EncounterArtAtlas::unitPortrait(unsigned type) const {
   if (type < creaturePortraits.size() && !creaturePortraits[type].isNull())
     return creaturePortraits[type];
   return {};
+}
+
+QImage EncounterArtAtlas::quickBattleWizardPortrait(int portraitIndex) const {
+  if (portraitIndex >= 0 && std::size_t(portraitIndex) < quickBattlePortraits.size() &&
+      !quickBattlePortraits[std::size_t(portraitIndex)].isNull()) {
+    return quickBattlePortraits[std::size_t(portraitIndex)];
+  }
+  return wizardPortrait;
 }
 
 QImage EncounterArtAtlas::mapItemSprite(unsigned kind, unsigned itemId, unsigned tick) const {

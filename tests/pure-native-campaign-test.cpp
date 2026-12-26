@@ -1808,6 +1808,15 @@ void testQuickBattleMultiWizardAndMultiplayerCatalog(const std::filesystem::path
           "Quick Battle HUD rival readout must display configured rival wizard names");
   require(falseExcalibur == nullptr,
           "Quick Battle wizard must not show false Excalibur status pill at tick 0");
+  auto *feedbackLbl = window.battleWindow()->findChild<QLabel *>(QStringLiteral("feedback"));
+  auto *summaryLbl = window.battleWindow()->findChild<QLabel *>(QStringLiteral("summary"));
+  require(feedbackLbl && feedbackLbl->text().contains(QStringLiteral("Quick Battle")) &&
+              feedbackLbl->text().contains(QStringLiteral("The Initiate")) &&
+              !feedbackLbl->text().contains(QStringLiteral("Defeat the red wizard")),
+          "Quick Battle opening banner must show Quick Battle rival summary instead of legacy 1v1 text");
+  require(summaryLbl && summaryLbl->toolTip().contains(QStringLiteral("Rivals 2/2")) &&
+              !summaryLbl->toolTip().contains(QStringLiteral("Enemy ")),
+          "4-wizard 2v2 Quick Battle top-bar summary must show Rivals 2/2 instead of single Enemy HP");
 }
 
 void testCampaignReplayBrowserAndWatchFlow(const std::filesystem::path &assetsRoot) {

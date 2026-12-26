@@ -22,6 +22,16 @@ QString formatTicksAsClock(std::uint32_t ticks) {
       .arg(ticks);
 }
 
+QString formatTicksAsShortClock(std::uint32_t ticks) {
+  // 20 Hz simulation cadence (50 ms/tick), rounded up to whole seconds for countdown readability.
+  const std::uint32_t totalSeconds = (ticks + 19u) / 20u;
+  const std::uint32_t mins = totalSeconds / 60u;
+  const std::uint32_t secs = totalSeconds % 60u;
+  return QStringLiteral("%1:%2")
+      .arg(mins, 2, 10, QLatin1Char('0'))
+      .arg(secs, 2, 10, QLatin1Char('0'));
+}
+
 QString alertStyle(AlertSeverity severity) {
   switch (severity) {
   case AlertSeverity::victory:
@@ -302,6 +312,7 @@ MissionOverlay::MissionOverlay(QWidget *parent) : QWidget(parent) {
 void MissionOverlay::resizeEvent(QResizeEvent *event) {
   QWidget::resizeEvent(event);
   updateSummaryElision();
+  updateObjectiveElision();
 }
 
 void MissionOverlay::updateSummaryElision() {
@@ -391,6 +402,18 @@ void MissionOverlay::applySnapshot(const HudSnapshot &snapshot) {
   // backing store expands its upload bounding rect across the full window.
   // Always refresh immediately when vitals/pause/outcome change or when paused,
   // and refresh the live tick counter at ~1 Hz (every 20 ticks).
+  unsigned livingRivals = 0u;
+  unsigned totalRivals = 0u;
+  for (const auto &r : snapshot.wizard.rivals) {
+    if (r.faction == Faction::enemy) {
+      ++totalRivals;
+      if (r.alive && r.health > 0u)
+        ++livingRivals;
+    }
+  }
+  const unsigned livesVal = snapshot.wizard.remainingLives.value_or(0u);
+  const unsigned maxLivesVal = snapshot.wizard.maxLives.value_or(0u);
+
   const bool vitalsChanged =
       !hasSummaryState_ ||
       lastSummaryHealth_ != snapshot.wizard.health ||
@@ -398,6 +421,10 @@ void MissionOverlay::applySnapshot(const HudSnapshot &snapshot) {
       lastSummaryMaxMana_ != snapshot.wizard.maxMana ||
       lastSummaryEnemyHealth_ != snapshot.wizard.enemyWizardHealth ||
       lastSummaryEnemyMaxHealth_ != snapshot.wizard.enemyWizardMaxHealth ||
+      lastSummaryLivingRivals_ != livingRivals ||
+      lastSummaryTotalRivals_ != totalRivals ||
+      lastSummaryLives_ != livesVal ||
+      lastSummaryMaxLives_ != maxLivesVal ||
       lastSummaryPaused_ != snapshot.paused ||
       lastSummaryOutcome_ != snapshot.outcome;
   const bool tickDue =
@@ -407,32 +434,30 @@ void MissionOverlay::applySnapshot(const HudSnapshot &snapshot) {
   if (vitalsChanged || tickDue) {
     const bool showEnemy =
         snapshot.wizard.enemyWizardMaxHealth > 0u || snapshot.wizard.enemyWizardHealth > 0u;
-    fullSummaryText_ =
-        showEnemy
-            ? QStringLiteral("Tick %1  •  Wizard %2 HP  •  Mana %3/%4  •  Enemy %5 HP")
-                  .arg(snapshot.tick)
-                  .arg(snapshot.wizard.health)
-                  .arg(snapshot.wizard.mana)
-                  .arg(snapshot.wizard.maxMana)
-                  .arg(snapshot.wizard.enemyWizardHealth)
-            : QStringLiteral("Tick %1  •  Wizard %2 HP  •  Mana %3/%4")
-                  .arg(snapshot.tick)
-                  .arg(snapshot.wizard.health)
-                  .arg(snapshot.wizard.mana)
-                  .arg(snapshot.wizard.maxMana);
-    compactSummaryText_ =
-        showEnemy
-            ? QStringLiteral("T%1 • HP %2 • M %3/%4 • E %5")
-                  .arg(snapshot.tick)
-                  .arg(snapshot.wizard.health)
-                  .arg(snapshot.wizard.mana)
-                  .arg(snapshot.wizard.maxMana)
-                  .arg(snapshot.wizard.enemyWizardHealth)
-            : QStringLiteral("T%1 • HP %2 • M %3/%4")
-                  .arg(snapshot.tick)
-                  .arg(snapshot.wizard.health)
-                  .arg(snapshot.wizard.mana)
-                  .arg(snapshot.wizard.maxMana);
+    const bool showLives = maxLivesVal > 1u;
+    QString full = QStringLiteral("Tick %1  •  Wizard %2 HP  •  Mana %3/%4")
+                       .arg(snapshot.tick)
+                       .arg(snapshot.wizard.health)
+                       .arg(snapshot.wizard.mana)
+                       .arg(snapshot.wizard.maxMana);
+    QString compact = QStringLiteral("T%1 • HP %2 • M %3/%4")
+                          .arg(snapshot.tick)
+                          .arg(snapshot.wizard.health)
+                          .arg(snapshot.wizard.mana)
+                          .arg(snapshot.wizard.maxMana);
+    if (showLives) {
+      full += QStringLiteral("  •  Lives %1").arg(livesVal);
+      compact += QStringLiteral(" • L%1").arg(livesVal);
+    }
+    if (totalRivals > 1u) {
+      full += QStringLiteral("  •  Rivals %1/%2").arg(livingRivals).arg(totalRivals);
+      compact += QStringLiteral(" • R %1/%2").arg(livingRivals).arg(totalRivals);
+    } else if (showEnemy) {
+      full += QStringLiteral("  •  Enemy %1 HP").arg(snapshot.wizard.enemyWizardHealth);
+      compact += QStringLiteral(" • E %1").arg(snapshot.wizard.enemyWizardHealth);
+    }
+    fullSummaryText_ = std::move(full);
+    compactSummaryText_ = std::move(compact);
     summaryLabel_->setToolTip(fullSummaryText_);
     updateSummaryElision();
     hasSummaryState_ = true;
@@ -442,11 +467,15 @@ void MissionOverlay::applySnapshot(const HudSnapshot &snapshot) {
     lastSummaryMaxMana_ = snapshot.wizard.maxMana;
     lastSummaryEnemyHealth_ = snapshot.wizard.enemyWizardHealth;
     lastSummaryEnemyMaxHealth_ = snapshot.wizard.enemyWizardMaxHealth;
+    lastSummaryLivingRivals_ = livingRivals;
+    lastSummaryTotalRivals_ = totalRivals;
+    lastSummaryLives_ = livesVal;
+    lastSummaryMaxLives_ = maxLivesVal;
     lastSummaryPaused_ = snapshot.paused;
     lastSummaryOutcome_ = snapshot.outcome;
   }
 
-  rebuildObjectives(snapshot.objectives, snapshot.missionTimerTicks);
+  rebuildObjectives(snapshot.objectives, snapshot.missionTimerTicks, snapshot.missionTimerLabel);
 
   if (snapshot.activeAlert && !snapshot.activeAlert->text.isEmpty()) {
     const QString fStyle = alertStyle(snapshot.activeAlert->severity);
@@ -466,17 +495,106 @@ void MissionOverlay::applySnapshot(const HudSnapshot &snapshot) {
   }
 }
 
+void MissionOverlay::updateObjectiveElision() {
+  if (objectiveLabels_.empty() || objectiveLabels_.size() != objectiveFullTexts_.size())
+    return;
+  const int cardW = objectivesCard_ ? objectivesCard_->width() : 0;
+  if (cardW <= 80) {
+    for (std::size_t i = 0; i < objectiveLabels_.size(); ++i) {
+      if (objectiveLabels_[i]->text() != objectiveFullTexts_[i])
+        objectiveLabels_[i]->setText(objectiveFullTexts_[i]);
+    }
+    return;
+  }
+  const int n = int(objectiveLabels_.size());
+  const int timerUsed =
+      (timerLabel_ && !timerLabel_->isHidden()) ? (timerLabel_->sizeHint().width() + 10) : 0;
+  const int availW = std::max(40, cardW - 14 - timerUsed - std::max(0, n - 1) * 10);
+
+  std::vector<int> naturalW(std::size_t(n), 0);
+  int totalNatural = 0;
+  for (int i = 0; i < n; ++i) {
+    QFont f = objectiveLabels_[std::size_t(i)]->font();
+    f.setPixelSize(11);
+    const QFontMetrics fm(f);
+    naturalW[std::size_t(i)] = fm.horizontalAdvance(objectiveFullTexts_[std::size_t(i)]) + 6;
+    totalNatural += naturalW[std::size_t(i)];
+  }
+  if (totalNatural <= availW) {
+    for (int i = 0; i < n; ++i) {
+      if (objectiveLabels_[std::size_t(i)]->text() != objectiveFullTexts_[std::size_t(i)])
+        objectiveLabels_[std::size_t(i)]->setText(objectiveFullTexts_[std::size_t(i)]);
+    }
+    return;
+  }
+
+  // Water-filling width budget: keep short objectives intact and elide only the
+  // longest overflowing objectives cleanly with a trailing ellipsis.
+  std::vector<int> budgets(std::size_t(n), 0);
+  std::vector<bool> fixed(std::size_t(n), false);
+  int remainingW = availW;
+  int remainingCount = n;
+  for (int pass = 0; pass < n && remainingCount > 0; ++pass) {
+    const int fair = std::max(24, remainingW / remainingCount);
+    bool lockedAny = false;
+    for (int i = 0; i < n; ++i) {
+      if (!fixed[std::size_t(i)] && naturalW[std::size_t(i)] <= fair) {
+        budgets[std::size_t(i)] = naturalW[std::size_t(i)];
+        fixed[std::size_t(i)] = true;
+        remainingW -= naturalW[std::size_t(i)];
+        --remainingCount;
+        lockedAny = true;
+      }
+    }
+    if (!lockedAny)
+      break;
+  }
+  if (remainingCount > 0) {
+    const int share = std::max(24, remainingW / remainingCount);
+    for (int i = 0; i < n; ++i) {
+      if (!fixed[std::size_t(i)])
+        budgets[std::size_t(i)] = share;
+    }
+  }
+
+  for (int i = 0; i < n; ++i) {
+    auto *lbl = objectiveLabels_[std::size_t(i)];
+    const QString &full = objectiveFullTexts_[std::size_t(i)];
+    QFont f = lbl->font();
+    f.setPixelSize(11);
+    const QFontMetrics fm(f);
+    const QString shown =
+        budgets[std::size_t(i)] >= naturalW[std::size_t(i)]
+            ? full
+            : fm.elidedText(full, Qt::ElideRight, std::max(18, budgets[std::size_t(i)] - 4));
+    if (lbl->text() != shown)
+      lbl->setText(shown);
+  }
+}
+
 void MissionOverlay::rebuildObjectives(const std::vector<HudObjective> &objectives,
-                                       std::optional<std::uint32_t> missionTimerTicks) {
+                                       std::optional<std::uint32_t> missionTimerTicks,
+                                       const QString &missionTimerLabel) {
   const bool visible = !objectives.empty() || missionTimerTicks.has_value();
   objectivesCard_->setVisible(visible);
   if (!visible)
     return;
 
   if (missionTimerTicks) {
-    timerLabel_->setText(QStringLiteral("Mission Timer: %1").arg(formatTicksAsClock(*missionTimerTicks)));
-    timerLabel_->show();
-  } else {
+    const QString text =
+        missionTimerLabel.isEmpty()
+            ? QStringLiteral("Mission Timer: %1").arg(formatTicksAsClock(*missionTimerTicks))
+            : QStringLiteral("%1: %2")
+                  .arg(missionTimerLabel, formatTicksAsShortClock(*missionTimerTicks));
+    if (timerLabel_->text() != text)
+      timerLabel_->setText(text);
+    timerLabel_->setToolTip(
+        QStringLiteral("%1: %2")
+            .arg(missionTimerLabel.isEmpty() ? QStringLiteral("Mission Timer") : missionTimerLabel,
+                 formatTicksAsClock(*missionTimerTicks)));
+    if (timerLabel_->isHidden())
+      timerLabel_->show();
+  } else if (!timerLabel_->isHidden()) {
     timerLabel_->hide();
   }
 
@@ -489,15 +607,22 @@ void MissionOverlay::rebuildObjectives(const std::vector<HudObjective> &objectiv
                        .arg(obj.failed ? 1 : 0)
                        .arg(obj.remainingTicks.value_or(0)));
   }
-  if (keys == lastObjectiveKeys_)
+  if (keys == lastObjectiveKeys_) {
+    updateObjectiveElision();
     return;
+  }
   lastObjectiveKeys_ = std::move(keys);
+  objectiveLabels_.clear();
+  objectiveFullTexts_.clear();
 
   // Remove old objective rows (index 0 is timerLabel_).
   while (objectivesLayout_->count() > 1) {
     auto *item = objectivesLayout_->takeAt(1);
-    if (auto *w = item->widget())
+    if (auto *w = item->widget()) {
+      w->hide();
+      w->setParent(nullptr);
       w->deleteLater();
+    }
     delete item;
   }
 
@@ -511,6 +636,8 @@ void MissionOverlay::rebuildObjectives(const std::vector<HudObjective> &objectiv
     auto *row = new QLabel(line);
     row->setObjectName(QStringLiteral("objective_%1").arg(obj.id));
     row->setToolTip(line);
+    row->setMinimumWidth(0);
+    row->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
     const QString color = obj.completed ? QStringLiteral("#7ce8a6")
                           : obj.failed  ? QStringLiteral("#ff8a82")
                           : obj.primary ? QStringLiteral("#f2e6c8")
@@ -518,8 +645,11 @@ void MissionOverlay::rebuildObjectives(const std::vector<HudObjective> &objectiv
     row->setStyleSheet(QStringLiteral("color:%1; font-size:11px; font-weight:%2;")
                            .arg(color, obj.primary ? QStringLiteral("600") : QStringLiteral("400")));
     objectivesLayout_->addWidget(row);
+    objectiveLabels_.push_back(row);
+    objectiveFullTexts_.push_back(std::move(line));
   }
   objectivesLayout_->addStretch();
+  updateObjectiveElision();
 }
 
 } // namespace mnm::hud

@@ -17,6 +17,8 @@ QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidg
   opts.multiplayerRegionId = spec.multiplayerRegionId;
   opts.wizards = std::move(spec.wizards);
   opts.wizardDisplayNames = std::move(spec.wizardDisplayNames);
+  opts.wizardPortraitIndices = std::move(spec.wizardPortraitIndices);
+  opts.wizardColourIndices = std::move(spec.wizardColourIndices);
   opts.summonRoster = std::move(spec.summonRoster);
   opts.spellbox = std::move(spec.spellbox);
   opts.mission = std::move(spec.mission);

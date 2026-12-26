@@ -52,6 +52,8 @@ struct PureNativeBattleOptions {
   std::optional<unsigned> multiplayerRegionId;
   std::vector<PureNativeWizardSlot> wizards;
   std::vector<std::string> wizardDisplayNames;
+  std::vector<int> wizardPortraitIndices;
+  std::vector<int> wizardColourIndices;
   std::vector<unsigned> summonRoster;
   bool commander = false;
   bool enableAudio = true;

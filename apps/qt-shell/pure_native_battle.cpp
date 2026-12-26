@@ -123,7 +123,9 @@ void PureNativeBattleWindow::setupViewportAndOverlays(QVBoxLayout *layout) {
         statusOverlayState_.cursorScenePos = QPointF(*scenePt);
     }
     paintEncounterOverlays(painter, *session_, members_, mode_, viewport_->imageRect(),
-                           creatureTitlesVisible_, &statusOverlayState_);
+                           creatureTitlesVisible_, &statusOverlayState_,
+                           options_.wizardColourIndices.empty() ? nullptr
+                                                                : &options_.wizardColourIndices);
     if (statusOverlayState_.anyPulsing) {
       if (statusPulseTimer_ && !statusPulseTimer_->isActive())
         statusPulseTimer_->start();

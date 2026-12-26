@@ -844,13 +844,26 @@ bool buildQuickBattleEmbeddedSpec(const PureNativeQuickBattleConfig &config,
   const auto fallbackNames = loadQuickBattleWizardNames(assetsRoot);
   spec.wizardDisplayNames.clear();
   spec.wizardDisplayNames.reserve(wizCount);
+  spec.wizardPortraitIndices.clear();
+  spec.wizardPortraitIndices.reserve(wizCount);
+  spec.wizardColourIndices.clear();
+  spec.wizardColourIndices.reserve(wizCount);
   std::set<std::string> usedNames;
+  std::set<int> usedPortraits;
+  std::set<int> usedColours;
   for (unsigned i = 0u; i < wizCount; ++i) {
     std::string chosen;
+    int portraitIdx = -1;
+    int colourIdx = -1;
     if (i < 4u) {
-      const QString trimmed = config.widgetSetup.players[i].name.trimmed();
+      const auto &pw = config.widgetSetup.players[i];
+      const QString trimmed = pw.name.trimmed();
       if (!trimmed.isEmpty())
         chosen = trimmed.toStdString();
+      if (pw.portraitIndex >= 0 && pw.portraitIndex < 12)
+        portraitIdx = pw.portraitIndex;
+      if (pw.colourIndex >= 0 && pw.colourIndex < 8)
+        colourIdx = pw.colourIndex;
     }
     if (chosen.empty() && !fallbackNames.isEmpty()) {
       for (int step = 0; step < fallbackNames.size(); ++step) {
@@ -864,9 +877,35 @@ bool buildQuickBattleEmbeddedSpec(const PureNativeQuickBattleConfig &config,
       if (chosen.empty())
         chosen = fallbackNames[int(i) % fallbackNames.size()].trimmed().toStdString();
     }
+    if (portraitIdx < 0) {
+      for (int step = 0; step < 12; ++step) {
+        const int cand = (int(i) + step) % 12;
+        if (usedPortraits.count(cand) == 0u) {
+          portraitIdx = cand;
+          break;
+        }
+      }
+      if (portraitIdx < 0)
+        portraitIdx = int(i % 12u);
+    }
+    if (colourIdx < 0) {
+      for (int step = 0; step < 8; ++step) {
+        const int cand = (int(i) + 2 + step) % 8;
+        if (usedColours.count(cand) == 0u) {
+          colourIdx = cand;
+          break;
+        }
+      }
+      if (colourIdx < 0)
+        colourIdx = int((i + 2u) % 8u);
+    }
     if (!chosen.empty())
       usedNames.insert(chosen);
+    usedPortraits.insert(portraitIdx);
+    usedColours.insert(colourIdx);
     spec.wizardDisplayNames.push_back(std::move(chosen));
+    spec.wizardPortraitIndices.push_back(portraitIdx);
+    spec.wizardColourIndices.push_back(colourIdx);
   }
 
   if (wizCount > 2u || config.teamMode != QuickBattleTeamMode::FreeForAll) {

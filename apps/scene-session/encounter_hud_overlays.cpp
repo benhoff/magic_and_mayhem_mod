@@ -16,7 +16,8 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
                             encounter::BattleMode mode,
                             const QRectF &targetRect,
                             bool showCreatureTitles,
-                            NativeStatusOverlayState *statusState) {
+                            NativeStatusOverlayState *statusState,
+                            const std::vector<int> *wizardColourIndices) {
   const auto status = scene.battle();
   if (!status)
     return;
@@ -101,8 +102,8 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
       painter.restore();
     }
 
-    const QColor barColor =
-        detail::ownerFactionColor(a.owner, detail::ownerIsAlliedToLocal(a.owner, status));
+    const QColor barColor = detail::ownerFactionColor(
+        a.owner, detail::ownerIsAlliedToLocal(a.owner, status), wizardColourIndices);
     if (a.type == 0 && status->wizards.size() > 2u) {
       painter.save();
       painter.setRenderHint(QPainter::Antialiasing);
