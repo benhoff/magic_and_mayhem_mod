@@ -74,6 +74,7 @@ REC_TERRAIN_DELTA = 26
 REC_WORLD_OBJ_DELTA = 27
 REC_MISSION_MILESTONE = 28
 REC_PLAYER_ITEM = 29
+REC_QB_PLAYER_STATE = 30
 
 WORLD_OBJ_EVENT_NAMES = {
     0: "init",
@@ -111,6 +112,8 @@ CMD_KIND_NAMES = {
     15: "cam",
     16: "capture",
     17: "give_item",
+    18: "damage_owner",
+    19: "move_nearest_item",
 }
 
 ALL_CAMPAIGN_REGIONS: tuple[tuple[str, int], ...] = (
@@ -229,6 +232,7 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
     evt_transitions = []
     mission_milestones = []
     player_items = []
+    qb_player_states = []
     prng_seeds = []
     prng_draws = []
     commands_injected = []
@@ -689,6 +693,22 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
             if ev_name == "move":
                 entry["prevCell"] = [d & 0xFF, (d >> 8) & 0xFF, (d >> 16) & 0xFF]
             world_object_deltas.append(entry)
+        elif kind == REC_QB_PLAYER_STATE:
+            score_signed = b - 0x100000000 if (b & 0x80000000) else b
+            qb_player_states.append({
+                "tick": tick,
+                "owner": a & 0xFF,
+                "remainingLives": (a >> 8) & 0xFF,
+                "invManaSprites": (a >> 16) & 0xFF,
+                "alive": bool((a >> 24) & 1),
+                "qbEnded": bool((a >> 25) & 1),
+                "score": score_signed,
+                "kills": c_val & 0xFFFF,
+                "deaths": (c_val >> 16) & 0xFFFF,
+                "respawnTick": None if d == 0xFFFFFFFF else d,
+                "wizHp": e,
+                "activeManaSprites": f,
+            })
 
     # Attach matrices to creatureDefs
     for sp, entry in creature_defs.items():
@@ -748,6 +768,7 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
         "evtTransitions": evt_transitions,
         "missionMilestones": mission_milestones,
         "playerItems": player_items,
+        "qbPlayerStates": qb_player_states,
         "outcome": outcome,
         "victory": victory,
         "defeat": defeat,

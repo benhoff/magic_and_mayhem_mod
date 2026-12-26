@@ -303,6 +303,7 @@ def run_wine_quick_battle(
     prng_seed: int = 18,
     log_prng: bool = False,
     command_script: str | None = None,
+    mana_sprite_regen_rate: int | None = None,
     stop_tick: int = 25,
     timeout_s: int = 75,
 ) -> dict[str, Any]:
@@ -431,6 +432,8 @@ def run_wine_quick_battle(
             env["MNM_ORACLE_LOG_PRNG"] = "1"
         if command_script is not None:
             env["MNM_ORACLE_CMD_SCRIPT"] = "Z:" + str(cmd_file).replace("/", "\\")
+        if mana_sprite_regen_rate is not None and mana_sprite_regen_rate > 0:
+            env["MNM_ORACLE_MANASPRITE_REGEN_RATE"] = str(int(mana_sprite_regen_rate))
 
         with (run_root / "launcher.log").open("w") as llog:
             launcher = subprocess.Popen(
@@ -560,10 +563,13 @@ def run_wine_quick_battle(
             click_xy(sx, sy)
         click_xy(*rect_center(cfg_sp, "TEXTBUTTON_2"))
 
-        # 4. If magicItems > 0, SpellBox opens before battle; press Escape after fade-in to accept
+        # 4. If magicItems > 0, SpellBox opens before battle; press Escape after fade-in
+        #    and retry periodically until MNMORCL1 initDump appears (handles slow software GL).
+        last_esc = 0.0
         if magic_items > 0:
             time.sleep(2.5)
             press_key(0xFF1B)  # XK_Escape
+            last_esc = time.monotonic()
             time.sleep(0.4)
 
         # 5. Wait for MNMORCL1 initDump + target stop_tick
@@ -573,7 +579,12 @@ def run_wine_quick_battle(
         scan_offset = 16
         max_t = 0
         have_init_hdr = False
+        esc_retries = 0
         while time.monotonic() < deadline:
+            if magic_items > 0 and not have_init_hdr and esc_retries < 8 and (time.monotonic() - last_esc) >= 2.5:
+                press_key(0xFF1B)  # XK_Escape
+                last_esc = time.monotonic()
+                esc_retries += 1
             if oracle_bin.exists():
                 fsize = oracle_bin.stat().st_size
                 aligned_end = 16 + ((max(0, fsize - 16)) // 32) * 32
@@ -599,8 +610,8 @@ def run_wine_quick_battle(
             time.sleep(0.08)
         if decoded is None and oracle_bin.exists() and oracle_bin.stat().st_size >= 48:
             decoded = v4.decode_oracle_v4_bin(oracle_bin.read_bytes())
-        if decoded is None:
-            raise RuntimeError(f"[{name}] No MNMORCL1 data produced by Chaos.exe Quick Battle")
+        if decoded is None or not have_init_hdr:
+            raise RuntimeError(f"[{name}] No MNMORCL1 initDump produced by Chaos.exe Quick Battle (max_t={max_t})")
         decoded["oracleDllSha256"] = oracle_dll_sha
         return decoded
     except Exception:
@@ -786,6 +797,32 @@ SCENARIOS: dict[str, dict[str, Any]] = {
         "manaSprites": 12, "artefacts": 15, "controlLimit": 25, "magicItems": 21,
         "lives": 2, "gameTime": 30, "handicaps": (0, 0, 0, 0), "sp1": False, "stopTick": 220,
     },
+    # Scripted Quick Battle death, 50-tick respawn, scoring, catch-up Mana Sprites & sprite regen
+    "qb_scripted_kill_respawn_3lives": {
+        "region": 4, "wizards": 2, "mana": 120, "health": 200, "pops": 2,
+        "manaSprites": 4, "artefacts": 4, "controlLimit": 15, "magicItems": 15,
+        "lives": 3, "gameTime": 45, "handicaps": (0, 0, 0, 0), "sp1": False, "stopTick": 120,
+        "commandScript": "damage_owner 20 1 0 9999\ndamage_owner 85 1 0 9999\n",
+    },
+    "qb_scripted_final_life_elimination": {
+        "region": 4, "wizards": 3, "mana": 120, "health": 200, "pops": 4,
+        "manaSprites": 4, "artefacts": 4, "controlLimit": 15, "magicItems": 15,
+        "lives": 2, "gameTime": 45, "handicaps": (0, 0, 0, 0), "sp1": False, "stopTick": 130,
+        "commandScript": "damage_owner 15 2 1 9999\ndamage_owner 80 2 0 9999\n",
+    },
+    "qb_scripted_last_enemy_victory": {
+        "region": 4, "wizards": 2, "mana": 120, "health": 200, "pops": 2,
+        "manaSprites": 4, "artefacts": 4, "controlLimit": 15, "magicItems": 15,
+        "lives": 1, "gameTime": 45, "handicaps": (0, 0, 0, 0), "sp1": False, "stopTick": 45,
+        "commandScript": "damage_owner 15 1 0 9999\n",
+    },
+    "qb_scripted_mana_sprite_regen": {
+        "region": 4, "wizards": 2, "mana": 120, "health": 400, "pops": 2,
+        "manaSprites": 12, "artefacts": 4, "controlLimit": 15, "magicItems": 0,
+        "lives": 1, "gameTime": 45, "handicaps": (0, 0, 0, 0), "sp1": False, "stopTick": 240,
+        "manaSpriteRegenRate": 20,
+        "commandScript": "move_nearest_item 2 0 19\n",
+    },
 }
 
 SCENARIO_SUITES: dict[str, list[str]] = {
@@ -811,6 +848,12 @@ SCENARIO_SUITES: dict[str, list[str]] = {
         "qb_3wiz_pop_zero_long180",
         "qb_2wiz_lives3_skirmish200",
         "qb_4wiz_all21_items_long220",
+    ],
+    "scripted": [
+        "qb_scripted_kill_respawn_3lives",
+        "qb_scripted_final_life_elimination",
+        "qb_scripted_last_enemy_victory",
+        "qb_scripted_mana_sprite_regen",
     ],
 }
 
@@ -843,6 +886,12 @@ def run_native_quick_battle(sc: dict[str, Any], *, dump_bin: Path | None = None,
         ]
         if sc["sp1"]:
             cmd.append("--sp1")
+        if sc.get("manaSpriteRegenRate"):
+            cmd.extend(["--mana-sprite-regen-rate", str(sc["manaSpriteRegenRate"])])
+        if sc.get("commandScript"):
+            cmd_path = Path(tmp) / "qb_commands.txt"
+            cmd_path.write_text(sc["commandScript"], encoding="ascii")
+            cmd.extend(["--commands", str(cmd_path)])
         subprocess.run(cmd, check=True)
         return json.loads(out_json.read_text())
 
@@ -1014,7 +1063,8 @@ def summarize_qb_sim_ai(snaps: list[dict[str, Any]], start_wizards: list[dict[st
                             for ct, cc in ai_stats[owner]["casts"]
                         )
                         owned_died = owned_non_wiz.get(owner, 0) < prev_owned_count.get(owner, 0)
-                        if not recent_exact_refund and not owned_died:
+                        just_respawned = not prev_alive.get(owner, True)
+                        if not recent_exact_refund and not owned_died and not just_respawned:
                             ai_stats[owner]["unexplainedManaSpikes"].append((t, delta))
             prev_mana[owner] = m
 
@@ -1173,7 +1223,7 @@ def diff_scenario(name: str, sc: dict[str, Any], wine_trace: dict[str, Any], nat
                     diffs.append(
                         f"sim.aiWizard[{o_str}].slowOpeningSummon: wine_t={wa['summons'][0][0]} native_t={na['summons'][0][0]}"
                     )
-                if sim_horizon >= 60 and sc["pops"] > 0 and wa["popRegenPulses"] > 0 and na["popRegenPulses"] == 0 and w_post_wods == 0:
+                if sim_horizon >= 60 and sc["pops"] > 0 and wa["popRegenPulses"] > 0 and na["popRegenPulses"] == 0 and w_post_wods == 0 and na["deaths"] == 0:
                     diffs.append(f"sim.aiWizard[{o_str}].missingPopRegen: wine={wa['popRegenPulses']} native=0")
                 # Long-run sustained AI activity (horizon >= 180): if Wine keeps casting
                 # in the second half (t > horizon/2) and Native has ample mana (>= 35% of
@@ -1191,6 +1241,134 @@ def diff_scenario(name: str, sc: dict[str, Any], wine_trace: dict[str, Any], nat
                         f"sim.aiWizard[{o_str}].longRunStall: wine_late_casts={wa['lateCasts']} native_late_casts=0 maxManaPct={na['maxSecondHalfManaPct']:.1f}"
                     )
 
+    # Scripted Quick Battle death, 50-tick respawn, scoring, catch-up Mana Sprites,
+    # game-over flag, and ManaSpriteRegenRate parity checks.
+    scripted_summary: dict[str, Any] | None = None
+    if sc.get("commandScript") or sc.get("manaSpriteRegenRate"):
+        w_qbs = wine_trace.get("qbPlayerStates") or []
+        n_qbs = native_out.get("qbPlayerStates") or []
+
+        def summarize_qb_states(rows: list[dict[str, Any]], snaps: list[dict[str, Any]]) -> dict[str, Any]:
+            by_owner: dict[int, list[dict[str, Any]]] = {}
+            for r in rows:
+                by_owner.setdefault(int(r["owner"]), []).append(r)
+            out_owners: dict[str, Any] = {}
+            any_ended = any(bool(r.get("qbEnded")) for r in rows)
+            first_ended_tick = next((int(r["tick"]) for r in rows if r.get("qbEnded")), None)
+            sprite_counts = [int(r.get("activeManaSprites", 0)) for r in rows]
+            for o in range(sc["wizards"]):
+                orows = by_owner.get(o, [])
+                last = orows[-1] if orows else {}
+                death_ticks: list[int] = []
+                respawn_events: list[dict[str, Any]] = []
+                prev_alive = True
+                for r in orows:
+                    cur_alive = bool(r.get("alive", True))
+                    if prev_alive and not cur_alive:
+                        death_ticks.append(int(r["tick"]))
+                    elif not prev_alive and cur_alive:
+                        respawn_events.append({
+                            "tick": int(r["tick"]),
+                            "hp": int(r.get("wizHp", 0)),
+                            "invManaSprites": int(r.get("invManaSprites", 0)),
+                            "remainingLives": int(r.get("remainingLives", 0)),
+                        })
+                    prev_alive = cur_alive
+                # Verify owned non-wizard creatures are wiped on every wizard death tick
+                survivors_after_death: list[tuple[int, int]] = []
+                for dt in death_ticks:
+                    snap_dt = next((s for s in snaps if int(s.get("tick", 0)) == dt), None)
+                    if snap_dt is not None:
+                        surv = sum(
+                            1 for c in (snap_dt.get("creatures") or [])
+                            if int(c.get("owner", -1)) == o and not c.get("isWizard")
+                        )
+                        if surv > 0:
+                            survivors_after_death.append((dt, surv))
+                out_owners[str(o)] = {
+                    "kills": int(last.get("kills", 0)),
+                    "deaths": int(last.get("deaths", 0)),
+                    "score": int(last.get("score", 0)),
+                    "remainingLives": int(last.get("remainingLives", sc["lives"])),
+                    "deathTicks": death_ticks,
+                    "respawns": respawn_events,
+                    "survivorsAfterDeath": survivors_after_death,
+                }
+            # Detect Mana Sprite drop & subsequent regeneration
+            sprite_drops = 0
+            sprite_regens = 0
+            last_ms = None
+            for r in rows:
+                if int(r["owner"]) != 0:
+                    continue
+                ms = int(r.get("activeManaSprites", 0))
+                if last_ms is not None:
+                    if ms < last_ms:
+                        sprite_drops += 1
+                    elif ms > last_ms:
+                        sprite_regens += 1
+                last_ms = ms
+            return {
+                "qbEnded": any_ended,
+                "firstEndedTick": first_ended_tick,
+                "minActiveManaSprites": min(sprite_counts) if sprite_counts else 0,
+                "maxActiveManaSprites": max(sprite_counts) if sprite_counts else 0,
+                "spriteDrops": sprite_drops,
+                "spriteRegens": sprite_regens,
+                "owners": out_owners,
+            }
+
+        w_sc = summarize_qb_states(w_qbs, w_snaps)
+        n_sc = summarize_qb_states(n_qbs, n_snaps)
+        scripted_summary = {"wine": w_sc, "native": n_sc}
+
+        if w_sc["qbEnded"] != n_sc["qbEnded"]:
+            diffs.append(
+                f"scripted.qbEnded: wine={w_sc['qbEnded']} (t={w_sc['firstEndedTick']}) native={n_sc['qbEnded']} (t={n_sc['firstEndedTick']})"
+            )
+        for o in range(sc["wizards"]):
+            o_str = str(o)
+            wo = w_sc["owners"][o_str]
+            no = n_sc["owners"][o_str]
+            for fld in ("kills", "deaths", "score", "remainingLives"):
+                if wo[fld] != no[fld]:
+                    diffs.append(f"scripted.owner[{o_str}].{fld}: wine={wo[fld]} native={no[fld]}")
+            if len(wo["deathTicks"]) != len(no["deathTicks"]):
+                diffs.append(f"scripted.owner[{o_str}].deathTicks: wine={wo['deathTicks']} native={no['deathTicks']}")
+            if len(wo["respawns"]) != len(no["respawns"]):
+                diffs.append(f"scripted.owner[{o_str}].respawns: wine={wo['respawns']} native={no['respawns']}")
+            else:
+                for idx_r, (wr, nr) in enumerate(zip(wo["respawns"], no["respawns"])):
+                    # Compare respawn delay relative to corresponding death tick
+                    if idx_r < len(wo["deathTicks"]) and idx_r < len(no["deathTicks"]):
+                        w_delay = wr["tick"] - wo["deathTicks"][idx_r]
+                        n_delay = nr["tick"] - no["deathTicks"][idx_r]
+                        if abs(w_delay - n_delay) > 1:
+                            diffs.append(
+                                f"scripted.owner[{o_str}].respawn[{idx_r}].delay: wine={w_delay} (t={wr['tick']}) native={n_delay} (t={nr['tick']})"
+                            )
+                    if wr["hp"] != nr["hp"]:
+                        diffs.append(
+                            f"scripted.owner[{o_str}].respawn[{idx_r}].hp: wine={wr['hp']} native={nr['hp']}"
+                        )
+                    if wr["invManaSprites"] != nr["invManaSprites"]:
+                        diffs.append(
+                            f"scripted.owner[{o_str}].respawn[{idx_r}].invManaSprites: wine={wr['invManaSprites']} native={nr['invManaSprites']}"
+                        )
+            if no["survivorsAfterDeath"]:
+                diffs.append(
+                    f"scripted.owner[{o_str}].survivorsAfterDeath={no['survivorsAfterDeath']}"
+                )
+        if sc.get("manaSpriteRegenRate"):
+            if w_sc["spriteDrops"] == 0:
+                diffs.append("scripted.spriteDrops: wine=0 (expected >=1 pickup)")
+            if n_sc["spriteDrops"] == 0:
+                diffs.append("scripted.spriteDrops: native=0 (expected >=1 pickup)")
+            if w_sc["spriteRegens"] == 0:
+                diffs.append("scripted.spriteRegens: wine=0 (expected >=1 regen)")
+            if n_sc["spriteRegens"] == 0:
+                diffs.append("scripted.spriteRegens: native=0 (expected >=1 regen)")
+
     return {
         "scenario": name,
         "status": "EXACT_MATCH" if not diffs else "DIVERGED",
@@ -1198,6 +1376,7 @@ def diff_scenario(name: str, sc: dict[str, Any], wine_trace: dict[str, Any], nat
         "diffs": diffs,
         "wineSummary": ws,
         "simParity": sim_summary,
+        "scriptedParity": scripted_summary,
         "nativeHeader": nhdr,
         "nativeWizards": n_wiz,
     }
@@ -1207,7 +1386,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["probe", "run", "diff"])
     ap.add_argument("--scenarios", default="all")
-    ap.add_argument("--suite", choices=["all", "setup", "ai120", "longrun"], default=None)
+    ap.add_argument("--suite", choices=["all", "setup", "ai120", "longrun", "scripted"], default=None)
     ap.add_argument("--cache-dir", default=str(REPO / "working/tests/qb-wine-cache"))
     ap.add_argument("--dump-bin", default=None)
     ap.add_argument("--region", type=int, default=1)
@@ -1275,6 +1454,8 @@ def main() -> int:
                 game_time=sc["gameTime"],
                 handicaps=sc["handicaps"],
                 sp1_balance=sc["sp1"],
+                command_script=sc.get("commandScript"),
+                mana_sprite_regen_rate=sc.get("manaSpriteRegenRate"),
                 stop_tick=sc["stopTick"],
                 timeout_s=max(90, 60 + sc["stopTick"] // 2),
             )

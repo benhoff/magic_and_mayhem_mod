@@ -1,3 +1,4 @@
+#include "../apps/command-session/native_owner_sources.hpp"
 #include "../apps/native-encounter/campaign_mission.hpp"
 #include "../apps/native-encounter/encounter.hpp"
 #include "../game/persistence/snapshot.hpp"
@@ -815,11 +816,12 @@ void testQuickBattlePe32StatHandicapLivesAndManaSpriteParity(
       const auto &c = live.continuation();
       const auto &qb = c.native.wizards->quickBattleRuntimes;
       require(c.world.creatures[1].ai.health == 0u, "killed wizard 1 has 0 HP while respawning");
+      // Exact Chaos.exe 0x00507a60 (damage score +/-300) + 0x0050778c (kill bonus +/-300) = +/-600.
       require(qb[1].deaths == 1u && qb[1].remainingLives == 1u &&
-                  qb[1].respawnTimerTicks == 50u && qb[1].score == -300,
+                  qb[1].respawnTimerTicks == 50u && qb[1].score == -600,
               "victim deaths/lives/50-tick respawn timer/score updated on death");
-      require(qb[0].kills == 1u && qb[0].score == 300,
-              "killer kills and +victimMaxHealth score updated on wizard kill");
+      require(qb[0].kills == 1u && qb[0].score == 600,
+              "killer kills and damage+kill bonus score updated on wizard kill");
       const auto outcomeMid = evaluateBattleOutcome(c, 0);
       require(outcomeMid.result == BattleResult::ongoing,
               "battle stays ongoing while killed wizard has remaining lives & respawn timer");
@@ -840,8 +842,27 @@ void testQuickBattlePe32StatHandicapLivesAndManaSpriteParity(
                                  " hp=" + std::to_string(w1.ai.health) +
                                  " manaFp8=" + std::to_string(w1Mana));
       }
+      // Exact Chaos.exe 0x00507880..0x005078d7 + 0x004f3930: respawn grants
+      // (initialLives - remBeforeDec) + otherHeldPoPs + 1 = 0 + 1 + 1 = 2 catch-up Mana Sprites.
+      unsigned spriteSlots = 0u;
+      for (const auto &it : w1.inventory)
+        if (it.available != 0u && it.kind == 19u)
+          spriteSlots += (it.count > 0u ? it.count : 1u);
+      require(spriteSlots == 2u,
+              "0x00507880: respawned wizard must receive exact catch-up Mana Sprites (2)");
     }
-    // Second kill exhausts final life -> Victory!
+    // Partial non-lethal 50-HP hit updates Quick Battle damage score (+/-50) without kill bonus.
+    live.mutateWithCommands([&](cs::Continuation &c, cs::model::OwnedCreatureCommands &cmds) {
+      auto fx = consequences(p)(c);
+      if (fx.bindCommands)
+        fx.bindCommands(cmds);
+      fx.damage(c.world.creatures[1], 50, 0, 0u);
+    });
+    require(live.continuation().native.wizards->quickBattleRuntimes[0].score == 650 &&
+                live.continuation().native.wizards->quickBattleRuntimes[1].score == -650 &&
+                live.continuation().native.wizards->quickBattleRuntimes[0].kills == 1u,
+            "0x00507a60: non-lethal wizard hit must update Quick Battle damage score (+/-50)");
+    // Second kill exhausts final life (remaining 250 HP damage + 300 kill bonus = +550 -> 1200) -> Victory!
     live.mutateWithCommands([&](cs::Continuation &c, cs::model::OwnedCreatureCommands &cmds) {
       auto fx = consequences(p)(c);
       if (fx.bindCommands)
@@ -851,15 +872,17 @@ void testQuickBattlePe32StatHandicapLivesAndManaSpriteParity(
     {
       const auto &c = live.continuation();
       const auto &qb = c.native.wizards->quickBattleRuntimes;
-      require(qb[1].remainingLives == 0u && qb[1].respawnTimerTicks == 0u &&
-                  qb[1].deaths == 2u && qb[0].kills == 2u && qb[0].score == 600,
-              "second kill exhausts final life and accumulates kills/deaths/score");
+      require(qb[0].remainingLives == 0u && qb[1].remainingLives == 0u &&
+                  qb[1].respawnTimerTicks == 0u &&
+                  qb[1].deaths == 2u && qb[0].kills == 2u && qb[0].score == 1200 &&
+                  qb[1].score == -1200,
+              "0x0046f000: final kill zeroes all remainingLives and accumulates kills/deaths/score");
       const auto outcomeEnd = evaluateBattleOutcome(c, 0);
       require(outcomeEnd.result == BattleResult::victory && outcomeEnd.winningOwner == 0,
               "battle ends in victory once rival exhausts all Quick Battle lives");
     }
 
-    // Verify periodic ManaSpriteRegenRate respawn replenishes activeManaSpriteCount.
+    // Verify periodic ManaSpriteRegenRate respawn (0x0046b8b9 -> 0x004f7540) replenishes activeManaSpriteCount.
     live.mutateWithCommands([&](cs::Continuation &c, cs::model::OwnedCreatureCommands &) {
       for (auto &wo : c.native.worldObjects) {
         if (wo.active && wo.objectType == 19u) {
@@ -869,12 +892,86 @@ void testQuickBattlePe32StatHandicapLivesAndManaSpriteParity(
           break;
         }
       }
-      c.native.wizards->manaSpriteRegenTicks = p.manaSpriteRegenRate - 1u;
+      c.native.wizards->manaSpriteRegenTicks = p.manaSpriteRegenRate;
     });
     const unsigned beforeRegen = live.continuation().native.activeManaSpriteCount;
-    (void)live.step();
+    for (int t = 0; t < 16 && live.continuation().native.activeManaSpriteCount == beforeRegen; ++t)
+      (void)live.step();
     require(live.continuation().native.activeManaSpriteCount == beforeRegen + 1u,
             "ManaSpriteRegenRate periodic respawn replenished missing Mana Sprite");
+  }
+
+  // 4. Mid-match AI wizard death (T20) -> 50-tick respawn (T70) -> second kill (T85)
+  //    with strategic AI active (regression for stale CommandBehaviorBinding::death
+  //    deleting respawned wizard on respawn tick and task-serial conservation).
+  {
+    RealmBattleRequest req;
+    req.realm = "Multiplayer";
+    req.regionId = 4u;
+    req.regionSeed = 18u;
+    req.summonRoster = allCreatureSpecies();
+    req.poolCapacity = 64u;
+    req.startingMana = 120u;
+    req.difficulty = 0u;
+    req.humanPlayer = true;
+    req.powerPointsOnly = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.talismans = {3u, 3u, 3u};
+    req.quickBattlePlacesOfPower = 2u;
+    req.quickBattleManaSprites = 4u;
+    req.quickBattleArtefacts = 4u;
+    req.quickBattleHealth = 200u;
+    req.quickBattleControlLimit = 15u;
+    req.quickBattleLives = 3u;
+    req.quickBattleMagicItems = 15u;
+    req.quickBattleNoInitialGuards = true;
+    req.wizards = {{"", 0u, true, false}, {"", 1u, false, false}};
+
+    const Profile p = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    auto live = createLive(p, 18u);
+    auto killW1 = [&]() {
+      live.mutateWithCommands([&](cs::Continuation &c, cs::model::OwnedCreatureCommands &cmds) {
+        auto fx = consequences(p)(c);
+        if (fx.bindCommands)
+          fx.bindCommands(cmds);
+        fx.damage(c.world.creatures[1], 9999, 0, 0u);
+        cs::updateNativeWorldPlannerSources(c);
+      });
+    };
+    for (int t = 1; t <= 20; ++t)
+      (void)live.step();
+    killW1();
+    require(live.continuation().native.wizards->quickBattleRuntimes[1].remainingLives == 2u &&
+                live.continuation().native.wizards->quickBattleRuntimes[1].respawnTimerTicks == 50u &&
+                live.continuation().native.wizards->quickBattleRuntimes[0].score == 400,
+            "mid-match T20 kill schedules 50-tick respawn and awards +400 score");
+    for (int t = 21; t <= 70; ++t)
+      (void)live.step();
+    {
+      const auto &c = live.continuation();
+      const auto &w1 = c.world.creatures[1];
+      require(w1.ai.active && w1.ai.health == 200u,
+              "mid-match AI wizard must remain alive with full 200 HP after T70 respawn");
+      require(evaluateBattleOutcome(c, 0).result == BattleResult::ongoing,
+              "match stays ongoing after T70 respawn with 2 lives remaining");
+      unsigned sprites = 0u;
+      for (const auto &it : w1.inventory)
+        if (it.available != 0u && it.kind == 19u)
+          sprites += (it.count > 0u ? it.count : 1u);
+      require(sprites == 2u,
+              "T70 respawned wizard receives exact 2 catch-up Mana Sprites");
+    }
+    for (int t = 71; t <= 85; ++t)
+      (void)live.step();
+    killW1();
+    {
+      const auto &qb = live.continuation().native.wizards->quickBattleRuntimes;
+      require(qb[0].kills == 2u && qb[0].score == 800 &&
+                  qb[1].deaths == 2u && qb[1].score == -800 &&
+                  qb[1].remainingLives == 1u && qb[1].respawnTimerTicks == 50u,
+              "second mid-match kill at T85 accumulates +800/-800 and schedules next respawn");
+    }
   }
 }
 

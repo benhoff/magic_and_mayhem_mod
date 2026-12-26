@@ -112,6 +112,7 @@ enum OracleRecordKind {
   ORACLE_REC_WORLD_OBJ_DELTA = 27u,
   ORACLE_REC_MISSION_MILESTONE = 28u,
   ORACLE_REC_PLAYER_ITEM = 29u,
+  ORACLE_REC_QB_PLAYER_STATE = 30u,
 };
 
 /* Shared simulation status bitmask (matches native tools & Python decoders) */
@@ -151,6 +152,8 @@ enum OracleCmdKind {
   ORACLE_CMD_CAMERA = 15u,
   ORACLE_CMD_CAPTURE = 16u,
   ORACLE_CMD_GIVE_ITEM = 17u,
+  ORACLE_CMD_DAMAGE_OWNER = 18u,
+  ORACLE_CMD_MOVE_NEAREST_ITEM = 19u,
 };
 
 struct OracleScriptCmd {
@@ -250,7 +253,16 @@ static uint32_t g_prng_seed_seq = 0;
 static uint32_t g_prng_draw_seq = 0;
 static uint32_t g_stop_tick_cap = 0;
 static uint32_t g_stop_tick_applied = 0;
+static uint32_t g_mana_sprite_regen_override = 0;
+static uint32_t g_mana_sprite_regen_applied = 0;
 static uint32_t g_auto_dismiss_dialogue = 0;
+static uint32_t g_qb_prev_valid[4] = {0, 0, 0, 0};
+static uint32_t g_qb_prev_a[4] = {0, 0, 0, 0};
+static uint32_t g_qb_prev_b[4] = {0, 0, 0, 0};
+static uint32_t g_qb_prev_c[4] = {0, 0, 0, 0};
+static uint32_t g_qb_prev_d[4] = {0, 0, 0, 0};
+static uint32_t g_qb_prev_e[4] = {0, 0, 0, 0};
+static uint32_t g_qb_prev_f[4] = {0, 0, 0, 0};
 static struct OracleScriptCmd g_cmds[ORACLE_MAX_CMDS];
 static uint32_t g_cmd_count = 0;
 static char g_capture_dir[512];
@@ -495,6 +507,11 @@ static void load_command_script(const char *path) {
       cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
       cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* actor_slot */
       cmd.a1 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* object_id */
+    } else if (token_eq(word, wlen, "move_nearest_item")) {
+      cmd.kind = ORACLE_CMD_MOVE_NEAREST_ITEM;
+      cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
+      cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* actor_slot */
+      cmd.a1 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* object_id */
     } else if (token_eq(word, wlen, "iface_evt")) {
       cmd.kind = ORACLE_CMD_IFACE_EVT;
       cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* 1-based event_id */
@@ -518,6 +535,12 @@ static void load_command_script(const char *path) {
       cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
       cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* actor_slot */
       cmd.a1 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* object_id */
+    } else if (token_eq(word, wlen, "damage_owner")) {
+      cmd.kind = ORACLE_CMD_DAMAGE_OWNER;
+      cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
+      cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* victim_owner */
+      cmd.a1 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* killer_owner (-1 none) */
+      cmd.a2 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* positive damage amount */
     } else {
       ok = 0;
     }
@@ -1225,6 +1248,62 @@ static int find_world_object_cell(uint32_t target_obj_id,
   return 0;
 }
 
+static int find_nearest_world_object_cell(uint32_t actor_slot,
+                                          uint32_t target_obj_id,
+                                          uint32_t *x_out,
+                                          uint32_t *y_out,
+                                          uint32_t *z_out) {
+  uint32_t cbase = read_u32_safe(0x006def58u);
+  uint32_t ccap = read_u32_safe(0x006def5cu);
+  if (cbase < 0x00010000u || actor_slot >= ccap || actor_slot >= 256u)
+    return find_world_object_cell(target_obj_id, x_out, y_out, z_out);
+  uint32_t cp = cbase + actor_slot * 0xe4bu;
+  if (read_u32_safe(cp + 0x04u) == 0u)
+    return find_world_object_cell(target_obj_id, x_out, y_out, z_out);
+  int32_t ax = (int32_t)(read_u32_safe(cp + 0x08u) & 0xffu);
+  int32_t ay = (int32_t)(read_u32_safe(cp + 0x0cu) & 0xffu);
+  int32_t mw = (int32_t)read_u32_safe(0x006c5494u);
+  int32_t mh = (int32_t)read_u32_safe(0x006c5498u);
+  if (mw <= 0 || mw > 512) mw = 80;
+  if (mh <= 0 || mh > 512) mh = 80;
+
+  uint32_t wbase = read_u32_safe(0x006b1248u);
+  uint32_t wcap = read_u32_safe(0x006b124cu);
+  if (wbase < 0x00010000u || wcap == 0u || wcap > 4096u)
+    return 0;
+  int32_t best_dist = 0x7fffffff;
+  uint32_t bx = 0u, by = 0u, bz = 0u;
+  int found = 0;
+  for (uint32_t s = 0u; s < wcap; ++s) {
+    uint32_t wp = wbase + s * 0x7eu;
+    if (read_u32_safe(wp + 0x04u) == 0u)
+      continue;
+    if ((read_u32_safe(wp + 0x2au) & 0xffffu) != target_obj_id)
+      continue;
+    int32_t ox = (int32_t)(read_u32_safe(wp + 0x08u) & 0xffu);
+    int32_t oy = (int32_t)(read_u32_safe(wp + 0x0cu) & 0xffu);
+    uint32_t oz = read_u32_safe(wp + 0x10u) & 0xffu;
+    int32_t dx = ox - ax; if (dx < 0) dx = -dx;
+    if (mw - dx < dx) dx = mw - dx;
+    int32_t dy = oy - ay; if (dy < 0) dy = -dy;
+    if (mh - dy < dy) dy = mh - dy;
+    int32_t dist = dx + dy;
+    if (!found || dist < best_dist) {
+      found = 1;
+      best_dist = dist;
+      bx = (uint32_t)ox;
+      by = (uint32_t)oy;
+      bz = oz;
+    }
+  }
+  if (!found)
+    return 0;
+  *x_out = bx;
+  *y_out = by;
+  *z_out = bz;
+  return 1;
+}
+
 static void dispatch_scheduled_commands(uint32_t tick) {
   if (g_cmd_count == 0u)
     return;
@@ -1609,10 +1688,12 @@ static void dispatch_scheduled_commands(uint32_t tick) {
           accepted = 1u;
         }
       }
-    } else if (cmd->kind == ORACLE_CMD_MOVE_ITEM) {
+    } else if (cmd->kind == ORACLE_CMD_MOVE_ITEM || cmd->kind == ORACLE_CMD_MOVE_NEAREST_ITEM) {
       uint32_t ox = 0u, oy = 0u, oz = 0u;
-      if (find_world_object_cell(cmd->a1, &ox, &oy, &oz) &&
-          netclient_can_submit(21u)) {
+      int ok_obj = (cmd->kind == ORACLE_CMD_MOVE_NEAREST_ITEM)
+                       ? find_nearest_world_object_cell(cmd->a0, cmd->a1, &ox, &oy, &oz)
+                       : find_world_object_cell(cmd->a1, &ox, &oy, &oz);
+      if (ok_obj && netclient_can_submit(21u)) {
         uint8_t pkt[21];
         for (uint32_t k = 0u; k < sizeof(pkt); ++k) pkt[k] = 0u;
         put_u32_le(pkt + 4u, 5u);
@@ -1706,6 +1787,41 @@ static void dispatch_scheduled_commands(uint32_t tick) {
           AddInvFn add_inv = (AddInvFn)0x005097b0u;
           int rc = add_inv((void *)(uintptr_t)cp, cmd->a1, d1, d2, d3, d4, 1u);
           accepted = (rc != 0) ? 1u : 0u;
+        }
+      }
+    } else if (cmd->kind == ORACLE_CMD_DAMAGE_OWNER) {
+      /* Exact Creature::ModifyHealth(this, -amount, killerOwner, 0, 1) at 0x005076f0
+       * applied to the living non-illusion wizard belonging to victim_owner (cmd->a0). */
+      uint32_t cbase = read_u32_safe(0x006def58u);
+      uint32_t ccap = read_u32_safe(0x006def5cu);
+      uint32_t chi = read_u32_safe(0x006df180u);
+      uint32_t limit = (chi < ccap) ? chi : ccap;
+      if (limit > 256u)
+        limit = 256u;
+      if (cbase >= 0x00010000u && limit > 0u) {
+        for (uint32_t s = 0u; s < limit; ++s) {
+          uint32_t cp = cbase + s * 0xe4bu;
+          if (read_u32_safe(cp + 0x04u) == 0u)
+            continue;
+          if ((int32_t)read_u32_safe(cp + 0xe4u) <= 0)
+            continue;
+          if (read_u32_safe(cp + 0x7cu) != 0u)
+            continue; /* skip wizard illusions */
+          if (read_u32_safe(cp + 0x174u) != cmd->a0)
+            continue;
+          uint32_t spec_ptr = read_u32_safe(cp + 0xacu);
+          uint32_t sp = (spec_ptr >= 0x00010000u)
+                            ? (read_u32_safe(spec_ptr) & 0xffu)
+                            : (read_u32_safe(cp + 0xa8u) & 0xffu);
+          if (sp == 0u || sp == 24u || sp == 25u || sp == 26u) {
+            typedef void (__attribute__((thiscall)) *ModifyHealthFn)(
+                void *, int32_t, int32_t, int32_t, int32_t);
+            ModifyHealthFn mod_hp = (ModifyHealthFn)0x005076f0u;
+            int32_t delta = -(int32_t)(cmd->a2 > 0u ? cmd->a2 : 100000u);
+            mod_hp((void *)(uintptr_t)cp, delta, (int32_t)cmd->a1, 0, 1);
+            accepted = 1u;
+            break;
+          }
         }
       }
     }
@@ -2452,6 +2568,93 @@ static void handle_scheduled_captures(uint32_t tick) {
   }
 }
 
+static void sample_qb_player_states(uint32_t tick) {
+  uint32_t gmode = read_u32_safe(0x00689920u);
+  if (gmode != 1u && gmode != 2u)
+    return;
+  uint32_t qb_ended = (uint32_t)read_u8_safe(0x006dbc1fu);
+  uint32_t cbase = read_u32_safe(0x006def58u);
+  uint32_t ccap = read_u32_safe(0x006def5cu);
+  uint32_t chi = read_u32_safe(0x006df180u);
+  uint32_t limit = (chi < ccap) ? chi : ccap;
+  if (limit > 256u)
+    limit = 256u;
+
+  for (uint32_t o = 0u; o < 4u; ++o) {
+    uint32_t pi = 0x00658f10u + o * 0x133u;
+    uint32_t kills = read_u32_safe(pi + 0x22u);
+    uint32_t score = read_u32_safe(pi + 0x26u);
+    uint32_t deaths = read_u32_safe(pi + 0x2au);
+    uint32_t rem_lives = read_u32_safe(pi + 0x2eu);
+    uint32_t respawn_tick = read_u32_safe(0x006dbe6fu + o * 4u);
+
+    uint32_t alive = 0u;
+    uint32_t inv_sprites = 0u;
+    uint32_t wiz_hp = 0u;
+    if (cbase >= 0x00010000u && limit > 0u) {
+      for (uint32_t s = 0u; s < limit; ++s) {
+        uint32_t cp = cbase + s * 0xe4bu;
+        if (read_u32_safe(cp + 0x04u) == 0u)
+          continue;
+        if (read_u32_safe(cp + 0x7cu) != 0u)
+          continue;
+        if (read_u32_safe(cp + 0x174u) != o)
+          continue;
+        uint32_t spec_ptr = read_u32_safe(cp + 0xacu);
+        uint32_t sp = (spec_ptr >= 0x00010000u)
+                          ? (read_u32_safe(spec_ptr) & 0xffu)
+                          : (read_u32_safe(cp + 0xa8u) & 0xffu);
+        if (sp == 0u || sp == 24u || sp == 25u || sp == 26u) {
+          uint32_t hp = read_u32_safe(cp + 0xe4u);
+          if ((int32_t)hp > 0) {
+            alive = 1u;
+            wiz_hp = hp;
+            for (uint32_t k = 0u; k < 42u; ++k) {
+              uint32_t ip = cp + 0x17cu + k * 0x18u;
+              if (read_u32_safe(ip + 0x14u) != 0u && read_u32_safe(ip + 0x00u) == 19u) {
+                uint32_t chg = read_u32_safe(ip + 0x10u);
+                inv_sprites += (chg > 0u ? chg : 1u);
+              }
+            }
+          }
+          break;
+        }
+      }
+    }
+
+    uint32_t a = (o & 0xffu) | ((rem_lives & 0xffu) << 8) |
+                 ((inv_sprites & 0xffu) << 16) | ((alive & 1u) << 24) |
+                 ((qb_ended & 1u) << 25);
+    uint32_t b = score;
+    uint32_t c = (kills & 0xffffu) | ((deaths & 0xffffu) << 16);
+    uint32_t d = respawn_tick;
+    uint32_t e = wiz_hp;
+    uint32_t f = read_u32_safe(0x006c5c88u); /* g_map + 0x7f8 activeManaSprites */
+
+    if (!g_qb_prev_valid[o] || a != g_qb_prev_a[o] || b != g_qb_prev_b[o] ||
+        c != g_qb_prev_c[o] || d != g_qb_prev_d[o] || e != g_qb_prev_e[o] ||
+        f != g_qb_prev_f[o]) {
+      g_qb_prev_valid[o] = 1u;
+      g_qb_prev_a[o] = a;
+      g_qb_prev_b[o] = b;
+      g_qb_prev_c[o] = c;
+      g_qb_prev_d[o] = d;
+      g_qb_prev_e[o] = e;
+      g_qb_prev_f[o] = f;
+      struct OracleRecord qrec;
+      qrec.kind = ORACLE_REC_QB_PLAYER_STATE;
+      qrec.tick = tick;
+      qrec.a = a;
+      qrec.b = b;
+      qrec.c = c;
+      qrec.d = d;
+      qrec.e = e;
+      qrec.f = f;
+      write_record(&qrec);
+    }
+  }
+}
+
 void oracle_on_world_update(uint32_t ecx_this, uint32_t *esp_entry) {
   (void)ecx_this;
   (void)esp_entry;
@@ -2461,6 +2664,11 @@ void oracle_on_world_update(uint32_t ecx_this, uint32_t *esp_entry) {
   if (g_stop_tick_cap > 0u && !g_stop_tick_applied && tick >= 1u) {
     *(volatile uint32_t *)(uintptr_t)0x006e1f14u = g_stop_tick_cap;
     g_stop_tick_applied = 1u;
+  }
+  if (g_mana_sprite_regen_override > 0u && !g_mana_sprite_regen_applied && tick >= 1u) {
+    *(volatile uint32_t *)(uintptr_t)0x00657cdcu = g_mana_sprite_regen_override;
+    *(volatile uint32_t *)(uintptr_t)0x006db962u = tick + g_mana_sprite_regen_override;
+    g_mana_sprite_regen_applied = 1u;
   }
 
   /* Pause for host Xvfb screenshot capture right after tick rendered & flipped. */
@@ -2500,6 +2708,8 @@ void oracle_on_world_update(uint32_t ecx_this, uint32_t *esp_entry) {
   sample_evt_transitions(tick);
   /* Track mission victory/defeat, XP awards, player inventory/items, and active portals. */
   sample_mission_milestones(tick);
+  /* Track Quick Battle per-owner kills, deaths, score, lives, respawnTick, and Mana Sprites. */
+  sample_qb_player_states(tick);
 
   /* Log tick 1..120 every tick, then every 5th tick to stay compact on long runs */
   if (g_world_ticks_seen > 120u && (g_world_ticks_seen % 5u) != 0u)
@@ -2822,6 +3032,11 @@ static void read_v4_env_controls(void) {
     uint32_t v = parse_u32_str(buf, &ok);
     if (ok && v >= 1u)
       g_stop_tick_cap = v;
+  }
+  if (GetEnvironmentVariableA("MNM_ORACLE_MANASPRITE_REGEN_RATE", buf, (DWORD)sizeof(buf)) > 0u) {
+    uint32_t v = parse_u32_str(buf, &ok);
+    if (ok && v >= 1u)
+      g_mana_sprite_regen_override = v;
   }
   if (GetEnvironmentVariableA("MNM_ORACLE_AUTO_DISMISS_DIALOGUE", buf, (DWORD)sizeof(buf)) > 0u) {
     uint32_t v = parse_u32_str(buf, &ok);

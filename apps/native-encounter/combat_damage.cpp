@@ -668,8 +668,10 @@ void Combat::handleLethalCreatureCleanup(m::AutonomousCreature &a, int source,
     if (deadWizardOwner >= 0)
       (void)teardownOwnerTotemEffects(c, *p, unsigned(deadWizardOwner));
     // Exact Chaos.exe 0x0050778c..0x005078dd (Quick Battle / MP Lives + Scoring):
-    // Track wizard deaths, killer kills, +/- victimMaxHealth score, decrement
-    // remainingLives, and schedule 50-tick (0x32) respawn when lives remain.
+    // Track wizard deaths, killer kills, +/- victimMaxHealth kill bonus (on top of
+    // per-hit damage score at 0x00507a60), grant catch-up Mana Sprites on respawn
+    // (0x0050785f..0x005078d9 + 0x004f3930), decrement remainingLives, and schedule
+    // 50-tick (0x32) respawn when lives remain.
     auto &qb = c.native.wizards->quickBattleRuntimes;
     if (deadWizardOwner >= 0 && unsigned(deadWizardOwner) < qb.size()) {
       auto &victimRt = qb[unsigned(deadWizardOwner)];
@@ -680,9 +682,75 @@ void Combat::handleLethalCreatureCleanup(m::AutonomousCreature &a, int source,
         ++killerRt.kills;
         killerRt.score += static_cast<std::int32_t>(a.ai.maximumHealth);
       }
+      if (victimRt.remainingLives > 1u) {
+        // Exact 0x004f3930: count Places of Power currently held by OTHER active owners.
+        unsigned otherHeldPoPs = 0u;
+        if (p->mps && !p->mps->powerPoints.empty()) {
+          for (const auto &pt : p->mps->powerPoints) {
+            bool heldByOther = false;
+            for (const auto &cr : c.world.creatures) {
+              if (cr.ai.active && cr.ai.health > 0u &&
+                  cr.ai.owner >= 0 && cr.ai.owner != deadWizardOwner &&
+                  cr.ai.position == pt) {
+                heldByOther = true;
+                break;
+              }
+            }
+            if (heldByOther)
+              ++otherHeldPoPs;
+          }
+        }
+        // Exact 0x00507880..0x005078d7: clear wizard inventory (+0x53a = 0) and grant
+        // (initialLives - remainingLivesBeforeDec) + otherHeldPoPs + 1 Mana Sprites (0x13).
+        const unsigned initialLives = std::clamp(p->quickBattleLives, 1u, 20u);
+        const unsigned priorDeaths =
+            initialLives >= victimRt.remainingLives
+                ? (initialLives - victimRt.remainingLives)
+                : 0u;
+        const unsigned catchupSprites =
+            std::min<unsigned>(unsigned(a.inventory.size()), priorDeaths + otherHeldPoPs + 1u);
+        a.inventory.fill({});
+        const auto *spriteSpec = p->artifactCatalog.find(19u);
+        const unsigned spriteMag =
+            (spriteSpec && spriteSpec->manaRestore > 0)
+                ? unsigned(spriteSpec->manaRestore)
+                : 30u;
+        for (unsigned si = 0u; si < catchupSprites; ++si) {
+          auto &item = a.inventory[si];
+          item.kind = 19u;
+          item.magnitude = spriteMag;
+          item.count = 1u;
+          item.available = 1u;
+        }
+      }
       if (victimRt.remainingLives > 0u)
         --victimRt.remainingLives;
-      victimRt.respawnTimerTicks = (victimRt.remainingLives > 0u) ? 50u : 0u;
+      // Exact Chaos.exe 0x00507a2a..0x00507a53 -> 0x0046f000..0x0046f015:
+      // count Quick Battle players still holding >= 1 remaining life; when <= 1
+      // remain, World::EndMultiplayerGame zeroes remainingLives for all players
+      // and cancels any pending respawns.
+      unsigned ownersWithLives = 0u;
+      for (const auto &rt : qb) {
+        if (rt.remainingLives > 0u)
+          ++ownersWithLives;
+      }
+      if (ownersWithLives <= 1u) {
+        for (auto &rt : qb) {
+          rt.remainingLives = 0u;
+          rt.respawnTimerTicks = 0u;
+        }
+      } else {
+        victimRt.respawnTimerTicks = (victimRt.remainingLives > 0u) ? 50u : 0u;
+      }
+      if (unsigned(deadWizardOwner) < c.native.wizards->controllers.size()) {
+        auto &vCtrl = c.native.wizards->controllers[unsigned(deadWizardOwner)];
+        if (vCtrl.active) {
+          ++c.native.wizards->retirements;
+          vCtrl.active.reset();
+        }
+        vCtrl.pendingCast.reset();
+        vCtrl.executionComplete = false;
+      }
     }
   }
   applyCreatureDeathManaEconomy(a, source, sourceSlot);
@@ -928,9 +996,20 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
     }
   }
 
-  // Interrupt pending cast windup if the casting wizard takes damage.
+  // Interrupt pending cast windup if the casting wizard takes damage, and apply
+  // exact Chaos.exe 0x00507a60..0x00507ad4 Quick Battle per-hit wizard damage score.
   if (a.ai.health < before && c.native.wizards) {
     auto &ws = *c.native.wizards;
+    if (m::isWizardKind(a.ai.kind) && a.block7c == 0u &&
+        !ws.quickBattleRuntimes.empty() && a.ai.owner >= 0 &&
+        unsigned(a.ai.owner) < ws.quickBattleRuntimes.size()) {
+      const std::int32_t actualDmg = static_cast<std::int32_t>(before - a.ai.health);
+      ws.quickBattleRuntimes[unsigned(a.ai.owner)].score -= actualDmg;
+      if (source >= 0 && unsigned(source) < ws.quickBattleRuntimes.size() &&
+          source != a.ai.owner) {
+        ws.quickBattleRuntimes[unsigned(source)].score += actualDmg;
+      }
+    }
     for (auto &ctrl : ws.controllers) {
       if (ctrl.actor == a.ai.slot && ctrl.pendingCast) {
         ctrl.pendingCast.reset();

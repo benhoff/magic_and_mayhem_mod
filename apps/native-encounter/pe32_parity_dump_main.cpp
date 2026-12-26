@@ -12,6 +12,7 @@
 #include "../../game/persistence/save_library.hpp"
 #include "../../game/simulation/pe32_progression_rules.hpp"
 #include "../command-session/native_geometry.hpp"
+#include "../command-session/native_owner_sources.hpp"
 #include "../../game/simulation/pe32_sound_tables.hpp"
 #include "campaign_mission.hpp"
 #include "species.hpp"
@@ -3885,6 +3886,8 @@ int runQuickBattleDump(const fs::path &install,
                        unsigned gameTime,
                        const std::array<unsigned, 4> &handicaps,
                        bool sp1Balance,
+                       std::optional<unsigned> manaSpriteRegenRateOverride,
+                       const fs::path &commandsPath,
                        unsigned seed,
                        unsigned ticks,
                        const fs::path &outPath) {
@@ -3930,7 +3933,12 @@ int runQuickBattleDump(const fs::path &install,
 
   const auto blob = enc::loadRealmBattleInputs(install, req);
   auto profile = enc::decodeInputs(blob);
+  if (manaSpriteRegenRateOverride && *manaSpriteRegenRateOverride > 0u)
+    profile.manaSpriteRegenRate = *manaSpriteRegenRateOverride;
   auto live = enc::createLive(profile, seed);
+  std::vector<ScriptCmd> cmds;
+  if (!commandsPath.empty())
+    cmds = loadCommandFile(commandsPath);
   const auto &c0 = live.continuation();
 
   const auto popCells = collectPowerPoints(c0, profile);
@@ -4165,11 +4173,154 @@ int runQuickBattleDump(const fs::path &install,
     os << "]";
   };
 
+  struct QbPlayerSnapshot {
+    bool valid = false;
+    unsigned remainingLives = 0u;
+    unsigned invManaSprites = 0u;
+    bool alive = false;
+    bool qbEnded = false;
+    std::int32_t score = 0;
+    unsigned kills = 0u;
+    unsigned deaths = 0u;
+    unsigned respawnTimerTicks = 0u;
+    unsigned wizHp = 0u;
+    unsigned activeManaSprites = 0u;
+  };
+  std::array<QbPlayerSnapshot, 4> prevQb{};
+  std::ostringstream qbStatesJson;
+  bool firstQbState = true;
+
+  auto recordQbPlayerStates = [&](unsigned tick, const cs::Continuation &ct) {
+    if (!ct.native.wizards)
+      return;
+    const auto &ws = *ct.native.wizards;
+    const auto out = enc::evaluateBattleOutcome(ct, 0);
+    const bool qbEnded = (out.result != enc::BattleResult::ongoing);
+    for (unsigned o = 0u; o < wizardCount && o < 4u; ++o) {
+      QbPlayerSnapshot cur{};
+      cur.valid = true;
+      cur.qbEnded = qbEnded;
+      cur.activeManaSprites = ct.native.activeManaSpriteCount;
+      if (o < ws.quickBattleRuntimes.size()) {
+        const auto &rt = ws.quickBattleRuntimes[o];
+        cur.remainingLives = rt.remainingLives;
+        cur.score = rt.score;
+        cur.kills = rt.kills;
+        cur.deaths = rt.deaths;
+        cur.respawnTimerTicks = rt.respawnTimerTicks;
+      }
+      if (o < ws.controllers.size()) {
+        const unsigned wSlot = ws.controllers[o].actor;
+        if (wSlot < ct.world.creatures.size()) {
+          const auto &wa = ct.world.creatures[wSlot];
+          if (wa.ai.active && wa.ai.health > 0u) {
+            cur.alive = true;
+            cur.wizHp = wa.ai.health;
+            for (const auto &item : wa.inventory) {
+              if (item.available != 0u && item.kind == 19u)
+                cur.invManaSprites += (item.count > 0u ? item.count : 1u);
+            }
+          }
+        }
+      }
+      const auto &p = prevQb[o];
+      if (!p.valid || p.remainingLives != cur.remainingLives ||
+          p.invManaSprites != cur.invManaSprites || p.alive != cur.alive ||
+          p.qbEnded != cur.qbEnded || p.score != cur.score ||
+          p.kills != cur.kills || p.deaths != cur.deaths ||
+          p.respawnTimerTicks != cur.respawnTimerTicks ||
+          p.wizHp != cur.wizHp || p.activeManaSprites != cur.activeManaSprites) {
+        prevQb[o] = cur;
+        if (!firstQbState)
+          qbStatesJson << ",\n";
+        firstQbState = false;
+        qbStatesJson << "    {\"tick\":" << tick
+                     << ",\"owner\":" << o
+                     << ",\"remainingLives\":" << cur.remainingLives
+                     << ",\"invManaSprites\":" << cur.invManaSprites
+                     << ",\"alive\":" << (cur.alive ? "true" : "false")
+                     << ",\"qbEnded\":" << (cur.qbEnded ? "true" : "false")
+                     << ",\"score\":" << cur.score
+                     << ",\"kills\":" << cur.kills
+                     << ",\"deaths\":" << cur.deaths
+                     << ",\"respawnTimerTicks\":" << cur.respawnTimerTicks
+                     << ",\"wizHp\":" << cur.wizHp
+                     << ",\"activeManaSprites\":" << cur.activeManaSprites
+                     << "}";
+      }
+    }
+  };
+
   // Step ticks and record tick summaries
   *os << "  \"simSnapshots\": [\n";
   for (unsigned t = 1; t <= ticks; ++t) {
+    // Dispatch movement commands before stepping tick t.
+    for (const auto &cmd : cmds) {
+      if (cmd.tick != t ||
+          (cmd.kind != "move_item" && cmd.kind != "move_nearest_item") ||
+          cmd.args.size() < 2u)
+        continue;
+      const unsigned actorSlot = unsigned(std::max(0, cmd.args[0]));
+      const unsigned objId = unsigned(std::max(0, cmd.args[1]));
+      live.mutateWithCommands([&](cs::Continuation &c, cs::model::OwnedCreatureCommands &commands) {
+        if (actorSlot >= c.world.creatures.size())
+          return;
+        auto &actor = c.world.creatures[actorSlot];
+        if (!actor.ai.active || actor.ai.health == 0u)
+          return;
+        const int mw = std::max(1, c.world.dimensions.x);
+        const int mh = std::max(1, c.world.dimensions.y);
+        int bestDist = INT32_MAX;
+        std::optional<cs::model::Cell> bestCell;
+        for (const auto &wo : c.native.worldObjects) {
+          if (!wo.active || wo.objectType != objId)
+            continue;
+          int dx = std::abs(wo.position.x - actor.ai.position.x);
+          dx = std::min(dx, mw - dx);
+          int dy = std::abs(wo.position.y - actor.ai.position.y);
+          dy = std::min(dy, mh - dy);
+          const int d = dx + dy;
+          if (d < bestDist) {
+            bestDist = d;
+            bestCell = wo.position;
+          }
+        }
+        if (bestCell)
+          commands.move(actor, *bestCell);
+      });
+    }
     (void)live.step();
+    // Dispatch damage_owner after tick t's pre-systems so 50-tick respawn timer
+    // starts counting on tick t+1 and respawns on exact tick t+50 (matching 0x00507822).
+    for (const auto &cmd : cmds) {
+      if (cmd.tick != t || cmd.kind != "damage_owner" || cmd.args.size() < 3u)
+        continue;
+      const int victimOwner = cmd.args[0];
+      const int killerOwner = cmd.args[1];
+      const int amount = std::max(1, cmd.args[2]);
+      live.mutateWithCommands([&](cs::Continuation &c, cs::model::OwnedCreatureCommands &commands) {
+        if (!c.native.wizards || victimOwner < 0 ||
+            unsigned(victimOwner) >= c.native.wizards->controllers.size())
+          return;
+        const unsigned vSlot = c.native.wizards->controllers[unsigned(victimOwner)].actor;
+        if (vSlot >= c.world.creatures.size())
+          return;
+        auto &victim = c.world.creatures[vSlot];
+        if (!victim.ai.active || victim.ai.health == 0u)
+          return;
+        unsigned killerSlot = UINT32_MAX;
+        if (killerOwner >= 0 &&
+            unsigned(killerOwner) < c.native.wizards->controllers.size()) {
+          killerSlot = c.native.wizards->controllers[unsigned(killerOwner)].actor;
+        }
+        auto fx = enc::consequences(profile)(c);
+        fx.bindCommands(commands);
+        fx.damage(victim, amount, killerOwner, killerSlot);
+        cs::updateNativeWorldPlannerSources(c);
+      });
+    }
     const auto &ct = live.continuation();
+    recordQbPlayerStates(t, ct);
     std::array<unsigned, 8> popByOwner{};
     unsigned totalOccPop = 0u;
     for (const auto &pt : popCells) {
@@ -4200,7 +4351,8 @@ int runQuickBattleDump(const fs::path &install,
     writeCreatureList(*os, ct);
     *os << "}";
   }
-  *os << "\n  ]\n}\n";
+  *os << "\n  ],\n";
+  *os << "  \"qbPlayerStates\": [\n" << qbStatesJson.str() << "\n  ]\n}\n";
   return 0;
 }
 
@@ -4227,6 +4379,7 @@ int main(int argc, char **argv) try {
   unsigned qbGameTime = 45u;
   std::array<unsigned, 4> qbHandicaps{0u, 0u, 0u, 0u};
   bool qbSp1 = false;
+  std::optional<unsigned> qbManaSpriteRegenRate;
   std::optional<std::string> explicitRealm;
   std::optional<std::int32_t> explicitRegionId;
   std::optional<std::int32_t> explicitDifficulty;
@@ -4292,6 +4445,8 @@ int main(int argc, char **argv) try {
       for (std::size_t k = 0; k < 4 && (iss >> qbHandicaps[k]); ++k) {}
     } else if (arg == "--sp1") {
       qbSp1 = true;
+    } else if (arg == "--mana-sprite-regen-rate" && i + 1 < argc) {
+      qbManaSpriteRegenRate = static_cast<unsigned>(std::stoul(argv[++i]));
     } else if (arg == "--step-a" && i + 1 < argc) {
       stepA = static_cast<unsigned>(std::stoul(argv[++i]));
     } else if (arg == "--step-b" && i + 1 < argc) {
@@ -4365,8 +4520,8 @@ int main(int argc, char **argv) try {
   if (mode == "quick-battle") {
     return runQuickBattleDump(install, unsigned(std::max(1, regionId)), qbWizards, qbMana,
                               qbHealth, qbPops, qbManaSprites, qbArtefacts, qbControlLimit,
-                              qbMagicItems, qbLives, qbGameTime, qbHandicaps, qbSp1, seed, ticks,
-                              outPath);
+                              qbMagicItems, qbLives, qbGameTime, qbHandicaps, qbSp1,
+                              qbManaSpriteRegenRate, commandsPath, seed, ticks, outPath);
   }
   if (mode == "init-dump") {
     return runInitDump(install, realm, regionId, difficulty, seed, dumpTick,

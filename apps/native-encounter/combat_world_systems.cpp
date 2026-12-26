@@ -647,43 +647,62 @@ void Combat::advanceWorldObjects() {
       }
     }
   }
-  // Exact Chaos.exe 0x0046afc0 / ManaSpriteRegenRate (0x6a2894):
-  // Periodically regenerate a Mana Sprite (objectId=19) at a free respawn cell
-  // whenever activeManaSpriteCount < maxManaSprites.
+  // Exact Chaos.exe 0x0046b8b9..0x0046b8ea -> 0x004f7540 (Map::TryRegenManaSprite):
+  // Periodically regenerate a Mana Sprite (objectId=19) at a random respawn cell
+  // using world PRNG (0x6e1ac8 = c.native.random) once ticks > manaSpriteRegenRate.
   if (p->multiplayer && c.native.wizards && p->manaSpriteRegenRate > 0u &&
       p->maxManaSprites > 0u && !c.native.manaSpriteRespawnCells.empty()) {
     ++c.native.wizards->manaSpriteRegenTicks;
-    if (c.native.wizards->manaSpriteRegenTicks >= p->manaSpriteRegenRate) {
-      c.native.wizards->manaSpriteRegenTicks = 0u;
-      if (c.native.activeManaSpriteCount < p->maxManaSprites &&
-          c.native.worldObjects.size() < 128u) {
+    if (c.native.wizards->manaSpriteRegenTicks > p->manaSpriteRegenRate) {
+      bool shouldResetTimer = false;
+      if (c.native.activeManaSpriteCount >= p->maxManaSprites) {
+        // Exact 0x004f7553 -> 0x004f7659: at cap returns TRUE and resets timer.
+        shouldResetTimer = true;
+      } else if (c.native.worldObjects.size() < 128u) {
         const std::size_t nCells = c.native.manaSpriteRespawnCells.size();
-        const std::size_t startIdx =
-            std::size_t(m::nextRandom(c.native.wizards->random) & 0x7fffffffu) % nCells;
-        for (std::size_t probe = 0u; probe < nCells; ++probe) {
-          const auto &cand =
-              c.native.manaSpriteRespawnCells[(startIdx + probe) % nCells];
-          bool occupied = false;
-          for (const auto &wo : c.native.worldObjects) {
-            if (wo.active && wo.position == cand) {
-              occupied = true;
-              break;
+        const std::size_t idx =
+            std::size_t(m::nextRandom(c.native.random) & 0x7fffffffu) % nCells;
+        const auto &cand = c.native.manaSpriteRespawnCells[idx];
+        bool blocked = false;
+        for (const auto &wo : c.native.worldObjects) {
+          if (wo.active && wo.position == cand) {
+            blocked = true;
+            break;
+          }
+        }
+        if (!blocked && !c.native.cells.empty()) {
+          const auto dims = c.world.dimensions;
+          if (cand.x >= 0 && cand.x < dims.x && cand.y >= 0 && cand.y < dims.y &&
+              cand.z >= 0 && cand.z < dims.z) {
+            const std::size_t cIdx =
+                (std::size_t(cand.z) * std::size_t(dims.y) + std::size_t(cand.y)) *
+                    std::size_t(dims.x) +
+                std::size_t(cand.x);
+            if (cIdx < c.native.cells.size()) {
+              const unsigned k = c.native.cells[cIdx].kind;
+              if (k != 0u && k < p->native.terrain.size() &&
+                  p->native.terrain[k].classification_94 == 0x10) {
+                blocked = true;
+              }
             }
           }
-          if (occupied)
-            continue;
+        }
+        if (!blocked) {
           const auto *spec = p->artifactCatalog.find(19u);
           cs::NativeWorldObject sprite;
           sprite.active = true;
           sprite.objectType = 19u;
           sprite.category = cs::NativeWorldObjectKind::manaArtifact;
           sprite.position = cand;
-          sprite.magnitude = spec && spec->manaRestore > 0 ? unsigned(spec->manaRestore) : 30u;
+          sprite.magnitude =
+              spec && spec->manaRestore > 0 ? unsigned(spec->manaRestore) : 30u;
           (void)addWorldObject(c, std::move(sprite));
           ++c.native.activeManaSpriteCount;
-          break;
+          shouldResetTimer = true;
         }
       }
+      if (shouldResetTimer)
+        c.native.wizards->manaSpriteRegenTicks = 0u;
     }
   }
 }
@@ -700,7 +719,7 @@ void Combat::advancePreCreatureSystems() {
       --rt.respawnTimerTicks;
       if (rt.respawnTimerTicks > 0u)
         continue;
-      const auto &ctrl = c.native.wizards->controllers[w];
+      auto &ctrl = c.native.wizards->controllers[w];
       if (ctrl.actor >= c.world.creatures.size())
         continue;
       auto &wiz = c.world.creatures[ctrl.actor];
@@ -733,32 +752,60 @@ void Combat::advancePreCreatureSystems() {
       resetCombatSlot(c, ctrl.actor, wiz.ai.maximumHealth);
       wiz.ai.active = true;
       wiz.ai.health = wiz.ai.maximumHealth;
+      wiz.ai.corpseA = 0u;
+      wiz.ai.corpseB = 0u;
       wiz.ai.action = 0u;
-      wiz.ai.behavior = 0u;
+      wiz.ai.behavior = 1u;
+      wiz.ai.pending = 0u;
       wiz.ai.motion = 0u;
       wiz.ai.flying = 0u;
       wiz.ai.incoming = 0u;
       wiz.ai.target = -1;
       wiz.ai.engaged = 0u;
+      wiz.mode = 0u;
+      wiz.form = 0u;
+      wiz.block71c = 0u;
+      wiz.block723 = 0u;
+      wiz.block784 = 0u;
+      wiz.blockDE3 = 0u;
       wiz.ai.position = respawnPos;
       wiz.destination = respawnPos;
       geom.snap(wiz, respawnPos);
       geom.reserve(wiz, respawnPos, true);
+      if (ctrl.actor < c.bindings.size())
+        c.bindings[ctrl.actor] = m::CommandBehaviorBinding::idle;
+      if (ctrl.actor < c.native.animation.size())
+        c.native.animation[ctrl.actor] = {};
+      if (ctrl.actor < c.actions.callbacks.size())
+        c.actions.callbacks[ctrl.actor] = {};
+      if (ctrl.actor < c.actions.motion.size())
+        c.actions.motion[ctrl.actor] = {};
+      if (ctrl.actor < c.actions.segments.size())
+        c.actions.segments[ctrl.actor] = {};
       if (ctrl.actor < c.native.wizards->admission.resource.size())
         c.native.wizards->admission.resource[ctrl.actor] = ctrl.maximumMana * 256u;
+      if (ctrl.active) {
+        ++c.native.wizards->retirements;
+        ctrl.active.reset();
+      }
+      ctrl.pendingCast.reset();
+      ctrl.executionComplete = false;
       if (ctrl.actor < c.execution.size()) {
         auto &ex = c.execution[ctrl.actor];
+        ex.orders.clear();
+        ex.orderCursor = 0u;
         ex.actionCallback = 15u;
         ex.commandMode = 0u;
+        ex.absorptionTimer = 0u;
       }
       if (ctrl.actor < c.maintenance.size()) {
         auto &mt = c.maintenance[ctrl.actor];
-        mt.status78c = 0u;
-        mt.status790 = 0u;
-        mt.status780 = 0u;
-        mt.status778 = 0u;
-        mt.status77c = 0u;
+        mt = {};
       }
+      if (commands)
+        commands->reset(wiz);
+      // Re-admit respawned wizard into ownerSources mixed World roster.
+      cs::updateNativeWorldPlannerSources(c);
     }
     auto &aa = c.native.wizards->activeArtifacts;
     for (auto it = aa.begin(); it != aa.end();) {
