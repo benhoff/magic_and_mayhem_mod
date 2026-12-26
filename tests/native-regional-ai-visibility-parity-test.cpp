@@ -277,7 +277,9 @@ void testRegionalDangerAndStartupGraphFinalization(const std::filesystem::path &
 // 3. GAP-512B-22 (0x00522ad0 PeriodicTerrain cloud query) + GAP-512B-44 (0x005244f0 live Valuation).
 void testPeriodicTerrainAndLiveValuation(const std::filesystem::path &install) {
   auto prof = makeProfile(install, {1, 5}, {{1, 0}, {5, 1}}, {77});
-  // Ensure low periodicResistance on Brownie (1) for deterministic cloud trigger.
+  // Ensure low intelligence & periodicResistance on Brownie (1) for deterministic cloud trigger
+  // (exact 0x00522d4c divides by CreatureDef.Intelligence +0x14, falling back to periodicResistance).
+  prof.native.types[1].intelligence = 0u;
   prof.native.types[1].periodicResistance = 0u;
   cs::prepareNativeContinuation(prof.initial, prof.native);
   auto live = encounter::createLive(prof, 4103);
@@ -329,6 +331,7 @@ void testPeriodicTerrainAndLiveValuation(const std::filesystem::path &install) {
     ex.aim = bPos;
     ex.origin = bPos;
     ex.radius = 4u;
+    ex.appliedCount = 1u;
     ex.remainingTicks = 200u;
     ex.pulseInterval = 200u;
     ex.pulseCounter = 200u;
@@ -414,6 +417,7 @@ void testVisibilityMistGlassesAndPopClaim(const std::filesystem::path &install) 
     ex.aim = mistCell;
     ex.origin = mistCell;
     ex.radius = 2u;
+    ex.appliedCount = 1u;
     ex.remainingTicks = 200u;
     mist.extended = ex;
     efs[0] = mist;
@@ -560,6 +564,7 @@ void testOwnerBrainDriverRetirementAndTerrainResetParity(const std::filesystem::
       ex.aim = target;
       ex.origin = target;
       ex.radius = 2u;
+      ex.appliedCount = 1u;
       ex.remainingTicks = 20u;
       ex.pulseInterval = 1u;
       ef.extended = ex;

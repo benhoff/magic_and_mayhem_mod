@@ -31,6 +31,7 @@ constexpr std::uint32_t kMissionVersionV4 = 4u;
 constexpr std::uint32_t kMissionVersionV5 = 5u;
 constexpr std::uint32_t kMissionVersionV6 = 6u;
 constexpr std::uint32_t kMissionVersionV7 = 7u;
+constexpr std::uint32_t kMissionVersionV8 = 8u;
 constexpr std::uint32_t kMissionMaxString = 8192u;
 constexpr std::uint32_t kMissionMaxList = 4096u;
 constexpr std::uint32_t kLegacySavVersion = 20u;
@@ -254,7 +255,7 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
     r.need(version == kMissionVersionV1 || version == kMissionVersionV2 ||
                version == kMissionVersionV3 || version == kMissionVersionV4 ||
                version == kMissionVersionV5 || version == kMissionVersionV6 ||
-               version == kMissionVersionV7,
+               version == kMissionVersionV7 || version == kMissionVersionV8,
            "unsupported MNMMIS01 mission checkpoint version");
 
     Limits worldLimits = limits.worldLimits;
@@ -433,6 +434,12 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
             (void)r.u32(); // pendingInteraction.eventId
         for (std::uint32_t i = 0; i < actorCount; ++i)
             (void)r.u32(); // actor.prevHealth
+    }
+    if (version >= kMissionVersionV8) {
+        // Exact PE32 Map+0x7dc 3D explored FOW shroud grid blob.
+        const auto shroudLen = r.u32();
+        r.need(shroudLen <= bytes.size() - r.pos, "truncated MNMMIS01 shroud grid blob");
+        r.pos += shroudLen;
     }
     r.need(r.pos == bytes.size(), "unexpected trailing bytes in MNMMIS01 mission checkpoint");
 

@@ -234,6 +234,10 @@ Bytes buildSyntheticMissionCheckpoint(std::uint32_t version = 1u,
         // 0 pendingInteractions, 1 actor (prevHealth)
         pushU32(100u);
     }
+    if (version >= 8u) {
+        // mapShroudGrid (3D fog-of-war shroud blob)
+        pushBlob(Bytes{0x01u, 0x02u, 0x03u, 0x04u});
+    }
     return out;
 }
 
@@ -486,6 +490,19 @@ void testAllFormatInspection() {
     const auto truncV7Meta = inspectSaveBytes(truncV7, "trunc_v7.mnm");
     check(!truncV7Meta.valid && truncV7Meta.format == SaveFormatKind::missionCheckpoint,
           "truncated missionCheckpoint v7 must fail closed");
+
+    // 4b4. MissionCheckpoint v8 (MNMMIS01 v8 with mapShroudGrid 3D FOW blob)
+    const auto misV8Bytes = buildSyntheticMissionCheckpoint(8u, encodeDoorSystemState(v2Doors));
+    const auto misV8Meta = inspectSaveBytes(misV8Bytes, "mission_v8.mnm");
+    check(misV8Meta.valid && misV8Meta.format == SaveFormatKind::missionCheckpoint &&
+              misV8Meta.formatVersion == 8u && misV8Meta.doorCount == 2u &&
+              misV8Meta.actorCount == 1u && misV8Meta.tick == 321u,
+          "missionCheckpoint v8 valid and reports doorCount/actorCount");
+    auto truncV8 = misV8Bytes;
+    truncV8.pop_back();
+    const auto truncV8Meta = inspectSaveBytes(truncV8, "trunc_v8.mnm");
+    check(!truncV8Meta.valid && truncV8Meta.format == SaveFormatKind::missionCheckpoint,
+          "truncated missionCheckpoint v8 must fail closed");
 
     // 4c. MNMBAT01 header label extraction (scenarioId, realm, region) for snapshots & checkpoints
     auto buildRealmBattleBlob = [](std::string_view label) {
