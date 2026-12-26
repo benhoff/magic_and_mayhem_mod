@@ -13,6 +13,7 @@
 #include <QListWidget>
 #include <QMouseEvent>
 #include <QPushButton>
+#include <QRubberBand>
 #include <QShortcut>
 #include <QSlider>
 #include <QSpinBox>
@@ -3977,15 +3978,158 @@ void testMusicCatalogEnvAndCliOverridePrecedence(const std::filesystem::path &as
   }
 }
 
+void testUnhappyPathCampaignTransitionsAndCutscenes(const std::filesystem::path &assetsRoot) {
+  QTemporaryDir tmp;
+  require(tmp.isValid(), "temp dir for campaign unhappy-path test");
+
+  PureNativeCampaignOptions opts;
+  opts.assetsRoot = assetsRoot;
+  opts.saveDir = tmp.path().toStdString();
+  opts.enableAudio = true;
+  opts.silentAudio = true;
+  opts.smokeTest = false;
+  opts.enableCutscenes = false;
+
+  PureNativeCampaignWindow window(opts);
+  QString err;
+  require(window.loadAssets(&err), "campaign window loadAssets for unhappy-path test");
+  window.resize(1024, 720);
+  window.show();
+  QApplication::processEvents();
+
+  // 1. Cutscene failure rollback & skip music/focus handoff.
+  require(window.campaignMusic() != nullptr && !window.campaignMusic()->muted(),
+          "campaign music starts unmuted");
+  {
+    bool badCbFired = false;
+    const bool startedMissing = window.playCutsceneSequence(
+        {QStringLiteral("FMV/DoesNotExist_999.avi")}, QStringLiteral("Missing"),
+        [&] { badCbFired = true; });
+    require(!startedMissing && !badCbFired,
+            "missing cutscene must return false without invoking completion callback");
+    require(!window.campaignMusic()->muted(),
+            "failed cutscene launch must roll back music mute state");
+    require(window.currentScreen() == PureNativeCampaignWindow::Screen::MainMenu,
+            "failed cutscene launch must not switch screen to Cutscene");
+
+    bool skipCbFired = false;
+    const bool startedIntro = window.playIntroCutscene([&] {
+      skipCbFired = true;
+      window.showMainMenu();
+    });
+    if (startedIntro) {
+      QApplication::processEvents();
+      if (!skipCbFired) {
+        require(window.currentScreen() == PureNativeCampaignWindow::Screen::Cutscene,
+                "active intro cutscene must switch to Cutscene screen");
+        require(window.campaignMusic()->muted(),
+                "active cutscene must temporarily mute campaign music");
+        auto *fmv = window.findChild<QWidget *>(QStringLiteral("pureNativeFmvWidget"));
+        require(fmv != nullptr, "pureNativeFmvWidget missing during cutscene");
+        QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+        QApplication::sendEvent(fmv, &esc);
+        QApplication::processEvents();
+      }
+      require(skipCbFired, "Esc on intro cutscene must fire completion callback");
+      require(!window.campaignMusic()->muted(),
+              "skipping cutscene must restore unmuted campaign music");
+      require(window.currentScreen() == PureNativeCampaignWindow::Screen::MainMenu,
+              "skipping intro cutscene must return cleanly to MainMenu");
+    }
+  }
+
+  // 2. Embedded Tutorial focus-loss mid-drag + Abandon via MiniMenu -> Realm Viewer.
+  require(window.startNewCampaign(&err), "startNewCampaign");
+  require(window.launchTutorial(&err), "launchTutorial");
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
+              window.tutorialActive() && window.battleWindow() != nullptr,
+          "tutorial battle mounted");
+  initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
+  QApplication::processEvents();
+
+  // Verify embedded battle viewport cancels active QRubberBand on FocusOut (Alt-Tab in QStackedWidget).
+  {
+    auto *vp = window.battleWindow()->findChild<GlViewport *>();
+    require(vp != nullptr, "embedded battle GlViewport missing");
+    auto *rb = vp->findChild<QRubberBand *>();
+    require(rb != nullptr, "embedded battle QRubberBand missing");
+    const QPoint p0(100, 100);
+    const QPoint p1(240, 210);
+    QMouseEvent press(QEvent::MouseButtonPress, QPointF(p0), QPointF(vp->mapToGlobal(p0)),
+                      Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QMouseEvent move(QEvent::MouseMove, QPointF(p1), QPointF(vp->mapToGlobal(p1)),
+                     Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(vp, &press);
+    QApplication::sendEvent(vp, &move);
+    QApplication::processEvents();
+    require(rb->isVisible(), "embedded battle box-drag must show QRubberBand");
+
+    QFocusEvent focusOut(QEvent::FocusOut, Qt::ActiveWindowFocusReason);
+    QApplication::sendEvent(vp, &focusOut);
+    QApplication::processEvents();
+    require(!rb->isVisible(), "FocusOut in campaign-embedded battle must hide QRubberBand");
+  }
+
+  // Abandon Tutorial via MiniMenu -> QuitBattle -> Confirm Yes -> Realm Viewer teardown check.
+  require(window.openMiniMenu(&err), "openMiniMenu during embedded tutorial");
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::MiniMenu,
+          "screen switched to MiniMenu");
+  Q_EMIT window.miniMenuWidget()->actionRequested(MiniMenuWidget::Action::QuitBattle);
+  QApplication::processEvents();
+  require(window.confirmModalWidget() != nullptr && window.confirmModalWidget()->modalActive(),
+          "QuitBattle must present NativeConfirmModal");
+  auto *yesBtn =
+      window.confirmModalWidget()->findChild<QPushButton *>(QStringLiteral("nativeModalButton0"));
+  require(yesBtn != nullptr, "confirm modal Yes button missing");
+  yesBtn->click();
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
+          "confirming Abandon Battle must return to RealmViewer");
+  require(window.battleWindow() == nullptr && !window.tutorialActive(),
+          "Abandoning tutorial must tear down battleWindow and clear tutorialActive");
+  require(window.campaignMusic()->state().context == mnm::audio::MusicContext::realmMap &&
+              !window.campaignMusic()->muted(),
+          "Returning to RealmViewer after abandon must restore unmuted realmMap music");
+
+  // 3. Defeat -> BattleResult -> Retry last campaign battle cleanly.
+  require(window.launchRegionBattle(QStringLiteral("celtic-region-1"), 1, &err),
+          "launchRegionBattle Celtic R1");
+  initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
+  QApplication::processEvents();
+
+  window.finishActiveBattle(false, 42u);
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::BattleResult,
+          "defeat must transition to BattleResult screen");
+  require(window.battleWindow() == nullptr, "defeat must tear down finished battleWindow");
+  require(window.campaignMusic()->state().context == mnm::audio::MusicContext::defeat,
+          "defeat must switch music context to defeat");
+
+  require(window.retryLastBattle(&err), "retryLastBattle after defeat must succeed");
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
+              window.battleWindow() != nullptr,
+          "retryLastBattle must remount fresh Battle screen");
+  initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
+  require(isEmbeddedPureNativeBattleReady(window.battleWindow()),
+          "retried battle session must initialize cleanly");
+  require(window.campaignMusic()->state().context == mnm::audio::MusicContext::battle,
+          "retrying battle must restore battle music context");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
   QApplication app(argc, argv);
   if (argc < 2) {
-    std::cerr << "Usage: pure-native-campaign-test ASSETS_ROOT\n";
+    std::cerr << "Usage: pure-native-campaign-test ASSETS_ROOT [--ux-unhappy-only]\n";
     return 2;
   }
   const std::filesystem::path assetsRoot(argv[1]);
+  if (argc >= 3 && std::string_view(argv[2]) == "--ux-unhappy-only") {
+    testUnhappyPathCampaignTransitionsAndCutscenes(assetsRoot);
+    std::cout << "pure-native-campaign-test (--ux-unhappy-only): all unhappy-path checks passed\n";
+    return 0;
+  }
   testStateProgressionAndPersistence(assetsRoot);
   testCampaignWindowEndToEnd(assetsRoot);
   testQuickBattleModelAndSpecResolver(assetsRoot);
@@ -4006,6 +4150,7 @@ int main(int argc, char **argv) try {
   testLiveUxWalkthroughRegressions(assetsRoot);
   testContinuousRealmTransitionLoadoutContinuity(assetsRoot);
   testMusicCatalogEnvAndCliOverridePrecedence(assetsRoot);
+  testUnhappyPathCampaignTransitionsAndCutscenes(assetsRoot);
   std::cout << "pure-native-campaign-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

@@ -6,6 +6,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
+#include <QRubberBand>
 #include <QTemporaryDir>
 #include <algorithm>
 #include <array>
@@ -4591,9 +4592,325 @@ void testScrollViewerModalAndVisibilityHudAlerts(const fs::path &install) {
         "closeScrollModal must dismiss the modal scroll viewer");
 }
 
+void testUnhappyPathModalStackingFocusAndTutorial(const fs::path &install) {
+  // 1. Celtic R9 Tutorial end-to-end UX:
+  //    - Non-tutorial EVENT_1 suspends input router (no world-click leakage)
+  //    - Right-clicking the dialogue card advances EVENT_1 -> EVENT_2 (SPELL_SELECTED 14)
+  //    - Tutorial prompt EVENT_2 keeps router unsuspended so player can cast/select
+  //    - Selecting & casting Zombie (14) walks EVENT_2 -> EVENT_3 -> EVENT_4
+  //    - Space / viewport click advances non-tutorial EVENT_4 without leaking orders
+  {
+    PureNativeBattleOptions opts;
+    opts.assetsRoot = install;
+    opts.realmScenario = "Celtic/Forest/CFsec01";
+    opts.mission.enabled = true;
+    opts.mission.realm = "Celtic";
+    opts.mission.regionId = 9;
+    opts.mission.difficulty = 0;
+    opts.powerPointsOnlyOverride = true;
+    opts.summonRoster = {1u, 14u};
+    opts.spellbox.enabled = true;
+    opts.spellbox.startingMana = 50u;
+    opts.spellbox.maxHealth = 200u;
+    opts.spellbox.controlLimit = 15u;
+    opts.spellbox.defaultCastWindup = 3u;
+    opts.spellbox.talismans = {1u, 1u, 1u};
+    opts.spellbox.grantIngredients = {1u, 3u, 4u};
+    opts.spellbox.extraSpells = {71u};
+    std::array<int, 63> tutorialSlots{};
+    tutorialSlots.fill(-1);
+    tutorialSlots[0] = 3;
+    tutorialSlots[21] = 1;
+    tutorialSlots[42] = 4;
+    opts.spellbox.talismanAssignments = tutorialSlots;
+    opts.seed = 909u;
+    opts.commander = true;
+    opts.enableAudio = false;
+    opts.smokeTest = false;
+
+    PureNativeBattleWindow win(opts);
+    win.resize(1280, 800);
+    win.show();
+    win.initializeForTests();
+    QApplication::processEvents();
+
+    auto *session = win.session();
+    check(session != nullptr && session->isCampaignMission(),
+          "Celtic R9 tutorial must initialize as a campaign mission");
+
+    for (int i = 0; i < 40; ++i) {
+      const auto m = session->missionStatus();
+      if (m && m->pausedForDialogue && m->pendingDialogue)
+        break;
+      win.stepSimulationTicksForTests(1);
+    }
+    QApplication::processEvents();
+
+    auto *card = win.dialogueCardWidget();
+    check(card != nullptr && !card->isHidden() && card->activeEventId() == 1u,
+          "Celtic R9 tutorial must display EVENT_1 Hermes greeting");
+    check(win.inputRouter().isSuspended(),
+          "Non-tutorial mission dialogue EVENT_1 must suspend NativeInputRouter");
+
+    // Modal stacking: F1 Controls over active dialogue must block F4/F3/R/Space/Enter/F12
+    // from leaking to the dialogue or opening Grimoire underneath.
+    {
+      QKeyEvent f1Open(QEvent::KeyPress, Qt::Key_F1, Qt::NoModifier);
+      QApplication::sendEvent(&win.viewport(), &f1Open);
+      QApplication::processEvents();
+      check(win.isControlsOverlayVisible(), "F1 must open Controls overlay");
+
+      QKeyEvent f4Leak(QEvent::KeyPress, Qt::Key_F4, Qt::NoModifier);
+      QApplication::sendEvent(&win.viewport(), &f4Leak);
+      QKeyEvent f3Leak(QEvent::KeyPress, Qt::Key_F3, Qt::NoModifier);
+      QApplication::sendEvent(&win.viewport(), &f3Leak);
+      QKeyEvent rLeak(QEvent::KeyPress, Qt::Key_R, Qt::NoModifier);
+      QApplication::sendEvent(&win.viewport(), &rLeak);
+      QKeyEvent enterLeak(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+      QApplication::sendEvent(&win.viewport(), &enterLeak);
+      QKeyEvent f12Leak(QEvent::KeyPress, Qt::Key_F12, Qt::NoModifier);
+      QApplication::sendEvent(&win.viewport(), &f12Leak);
+      QApplication::processEvents();
+
+      check(!win.isGrimoireOverlayVisible(), "F4 must not stack Grimoire over F1 Controls overlay");
+      check(!win.isPerformanceHudVisible(), "F3 must not fire behind F1 Controls overlay");
+      check(!win.isRoofRemovalActive(), "R must not toggle roofs behind F1 Controls overlay");
+      check(card->activeEventId() == 1u && !card->isHidden(),
+            "Enter/F12 must not dismiss dialogue underneath F1 Controls overlay");
+
+      // Scaling switch & resize while overlays are open must keep overlays valid & visible.
+      win.setViewportScaling(GlViewport::Scaling::Smooth);
+      win.setViewportScaling(GlViewport::Scaling::Integer);
+      win.resize(1024, 700);
+      QApplication::processEvents();
+      check(win.isControlsOverlayVisible() && !card->isHidden(),
+            "Scaling switch and resize must preserve active overlays cleanly");
+      win.setViewportScaling(GlViewport::Scaling::Sharp);
+      win.resize(1280, 800);
+      QApplication::processEvents();
+
+      // Opening confirm modal while F1 is open must hide F1 rather than stacking.
+      win.requestConfirm(QStringLiteral("Stacking check?"), QStringLiteral("Yes"),
+                         QStringLiteral("No"), {});
+      QApplication::processEvents();
+      check(!win.isControlsOverlayVisible(),
+            "requestConfirm must hide F1 Controls overlay instead of stacking");
+      check(win.confirmModalWidget() != nullptr && win.confirmModalWidget()->modalActive(),
+            "confirmModal must be active");
+      QKeyEvent escConfirm(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+      QApplication::sendEvent(win.confirmModalWidget(), &escConfirm);
+      QApplication::processEvents();
+      check(!win.confirmModalWidget()->modalActive(), "Esc must dismiss confirmModal");
+      check(card->activeEventId() == 1u && !card->isHidden(),
+            "Dismissing confirmModal must preserve underlying EVENT_1 dialogue");
+    }
+
+    // F4 Grimoire over active dialogue must block Space/Enter/F12 and never auto-resume behind dialogue.
+    {
+      QKeyEvent f4Open(QEvent::KeyPress, Qt::Key_F4, Qt::NoModifier);
+      QApplication::sendEvent(&win.viewport(), &f4Open);
+      QApplication::processEvents();
+      check(win.isGrimoireOverlayVisible(), "F4 must open Grimoire overlay");
+
+      QKeyEvent spaceLeak(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier);
+      QApplication::sendEvent(&win.viewport(), &spaceLeak);
+      QKeyEvent f12Leak(QEvent::KeyPress, Qt::Key_F12, Qt::NoModifier);
+      QApplication::sendEvent(&win.viewport(), &f12Leak);
+      QApplication::processEvents();
+      check(card->activeEventId() == 1u && !card->isHidden(),
+            "Space/F12 must not dismiss dialogue underneath Grimoire");
+
+      QKeyEvent f4Close(QEvent::KeyPress, Qt::Key_F4, Qt::NoModifier);
+      QApplication::sendEvent(&win.viewport(), &f4Close);
+      QApplication::processEvents();
+      check(!win.isGrimoireOverlayVisible(), "F4 must close Grimoire overlay");
+      check(!win.isBattleRunning(),
+            "Closing Grimoire while EVENT_1 dialogue is paused must NOT auto-resume battle");
+      check(win.inputRouter().isSuspended(),
+            "Input router must remain suspended while non-tutorial EVENT_1 is still active");
+    }
+
+    // Right-clicking the dialogue card advances EVENT_1 ("Click any mouse button to clear a speech scroll")
+    // straight into EVENT_2 (TutorialCommand = SPELL_SELECTED, TutorialSpell = 14).
+    {
+      const QPoint clickPos = card->rect().center();
+      QMouseEvent rClick(QEvent::MouseButtonPress, QPointF(clickPos),
+                         QPointF(card->mapToGlobal(clickPos)),
+                         Qt::RightButton, Qt::RightButton, Qt::NoModifier);
+      QApplication::sendEvent(card, &rClick);
+      QApplication::processEvents();
+    }
+    check(!card->isHidden() && card->activeEventId() == 2u,
+          "Right-clicking EVENT_1 speech scroll must advance to tutorial EVENT_2 (SPELL_SELECTED 14)");
+    check(!win.inputRouter().isSuspended(),
+          "Active tutorial prompt EVENT_2 must keep NativeInputRouter unsuspended for player actions");
+
+    // Authentic player tutorial flow:
+    // On EVENT_2 ("select your zombie spell by clicking on the zombie icon with the LEFT mouse button"),
+    // click the Zombie spell button (14) -> satisfies SPELL_SELECTED 14 and arms Zombie.
+    auto *zombieBtn = win.hud().wizardSpellBar()->spellButton(14u);
+    check(zombieBtn != nullptr && zombieBtn->isVisible(),
+          "Tutorial HUD must expose visible Zombie spell button (14)");
+    zombieBtn->click();
+    QApplication::processEvents();
+
+    // Advance past EVENT_3's 5-tick PrePause -> EVENT_3 ("Now cast the zombie spell by clicking
+    // with the RIGHT mouse") appears with Zombie still armed.
+    for (int i = 0; i < 20; ++i) {
+      const auto m = session->missionStatus();
+      if (m && m->pausedForDialogue && m->pendingDialogue &&
+          m->pendingDialogue->eventId == 3u) {
+        break;
+      }
+      win.stepSimulationTicksForTests(1);
+    }
+    QApplication::processEvents();
+    check(card->activeEventId() == 3u && !win.inputRouter().isSuspended(),
+          "Tutorial EVENT_3 (SPELL_CAST 14) must appear and keep input router active");
+
+    // Right-click a valid ground cell near Cornelius to cast the armed Zombie spell ->
+    // satisfies SPELL_CAST 14 and immediately advances to non-tutorial EVENT_4.
+    {
+      const auto wp = session->committed().world.creatures.at(0).ai.position;
+      const auto dims = session->committed().world.dimensions;
+      bool rightClickedCast = false;
+      for (int r = 1; r <= 4 && !rightClickedCast; ++r) {
+        for (int dy = -r; dy <= r && !rightClickedCast; ++dy) {
+          for (int dx = -r; dx <= r && !rightClickedCast; ++dx) {
+            if (std::max(std::abs(dx), std::abs(dy)) != r)
+              continue;
+            const int cx = ((wp.x + dx) % dims.x + dims.x) % dims.x;
+            const int cy = ((wp.y + dy) % dims.y + dims.y) % dims.y;
+            if (const auto sp = session->projectCellToScreen({cx, cy, wp.z})) {
+              if (const auto wpt = win.toWidgetPoint(*sp)) {
+                QMouseEvent castClick(QEvent::MouseButtonPress, QPointF(*wpt),
+                                      QPointF(win.viewport().mapToGlobal(*wpt)),
+                                      Qt::RightButton, Qt::RightButton, Qt::NoModifier);
+                QApplication::sendEvent(&win.viewport(), &castClick);
+                QApplication::processEvents();
+                const auto m = session->missionStatus();
+                if (!m || !m->pausedForDialogue || !m->pendingDialogue ||
+                    m->pendingDialogue->eventId != 3u) {
+                  rightClickedCast = true;
+                }
+              }
+            }
+          }
+        }
+      }
+      check(rightClickedCast, "Right-clicking ground on EVENT_3 must cast Zombie and advance tutorial");
+    }
+    for (int i = 0; i < 20; ++i) {
+      const auto m = session->missionStatus();
+      if (m && m->pausedForDialogue && m->pendingDialogue &&
+          m->pendingDialogue->eventId == 4u) {
+        break;
+      }
+      win.stepSimulationTicksForTests(1);
+    }
+    QApplication::processEvents();
+    check(card->activeEventId() == 4u && win.inputRouter().isSuspended(),
+          "Non-tutorial EVENT_4 (mana explanation) must suspend input router");
+
+    // Pressing Space on viewport advances non-tutorial EVENT_4 cleanly.
+    {
+      QKeyEvent spaceAck(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier);
+      QApplication::sendEvent(&win.viewport(), &spaceAck);
+      QApplication::processEvents();
+    }
+    check(card->activeEventId() != 4u,
+          "Pressing Space must advance non-tutorial mission dialogue EVENT_4");
+
+    // Standalone F9 fullscreen toggle via direct key event (no QShortcut).
+    const bool fsBefore = win.isFullscreenActive();
+    QKeyEvent f9Press(QEvent::KeyPress, Qt::Key_F9, Qt::NoModifier);
+    QApplication::sendEvent(&win.viewport(), &f9Press);
+    QApplication::processEvents();
+    check(win.isFullscreenActive() != fsBefore,
+          "Direct F9 key event on viewport must toggle standalone fullscreen");
+    QKeyEvent f9Restore(QEvent::KeyPress, Qt::Key_F9, Qt::NoModifier);
+    QApplication::sendEvent(&win.viewport(), &f9Restore);
+    QApplication::processEvents();
+    check(win.isFullscreenActive() == fsBefore, "Second F9 key event must restore fullscreen state");
+  }
+
+  // 2. Focus-loss mid-box-drag & mid-middle-pan cleanup (standalone & embedded-equivalent).
+  {
+    PureNativeBattleOptions opts;
+    opts.assetsRoot = install;
+    opts.mode = encounter::BattleMode::roster;
+    opts.seed = 17;
+    opts.commander = true;
+    opts.enableAudio = false;
+    opts.smokeTest = true;
+
+    PureNativeBattleWindow win(opts);
+    win.resize(960, 640);
+    win.show();
+    win.initializeForTests();
+    QApplication::processEvents();
+    check(!win.inputRouter().isSuspended(), "Router must be active in fresh skirmish");
+
+    auto *rb = win.viewport().findChild<QRubberBand *>();
+    check(rb != nullptr, "NativeInputRouter must own a QRubberBand on viewport");
+
+    int boxSelectEmits = 0;
+    QObject::connect(&win.inputRouter(), &hud::NativeInputRouter::boxSelectionRequested,
+                     [&](const std::vector<hud::UnitId> &) { ++boxSelectEmits; });
+
+    const QPoint p0(120, 120);
+    const QPoint p1(280, 240);
+    QMouseEvent press(QEvent::MouseButtonPress, QPointF(p0), QPointF(win.viewport().mapToGlobal(p0)),
+                      Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QMouseEvent move(QEvent::MouseMove, QPointF(p1), QPointF(win.viewport().mapToGlobal(p1)),
+                     Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&win.viewport(), &press);
+    QApplication::sendEvent(&win.viewport(), &move);
+    QApplication::processEvents();
+    check(rb->isVisible(), "Dragging past startDragDistance must show selection QRubberBand");
+
+    // Simulate focus loss (e.g. Alt-Tab in campaign-embedded mode where WindowDeactivate
+    // never reaches child widgets).
+    QFocusEvent focusOut(QEvent::FocusOut, Qt::ActiveWindowFocusReason);
+    QApplication::sendEvent(&win.viewport(), &focusOut);
+    QApplication::processEvents();
+    check(!rb->isVisible(), "FocusOut mid-drag must cancel and hide QRubberBand immediately");
+
+    // Releasing left button after FocusOut must NOT fire a stale boxSelectionRequested.
+    QMouseEvent release(QEvent::MouseButtonRelease, QPointF(p1),
+                        QPointF(win.viewport().mapToGlobal(p1)),
+                        Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(&win.viewport(), &release);
+    QApplication::processEvents();
+    check(boxSelectEmits == 0,
+          "FocusOut mid-drag must prevent stale boxSelectionRequested on subsequent release");
+
+    // Verify middle-mouse pan is also cancelled on FocusOut.
+    int panEmits = 0;
+    QObject::connect(&win.inputRouter(), &hud::NativeInputRouter::cameraPanRequested,
+                     [&](int, int) { ++panEmits; });
+    QMouseEvent midPress(QEvent::MouseButtonPress, QPointF(p0),
+                         QPointF(win.viewport().mapToGlobal(p0)),
+                         Qt::MiddleButton, Qt::MiddleButton, Qt::NoModifier);
+    QApplication::sendEvent(&win.viewport(), &midPress);
+    QFocusEvent focusOut2(QEvent::FocusOut, Qt::ActiveWindowFocusReason);
+    QApplication::sendEvent(&win.viewport(), &focusOut2);
+    QMouseEvent midMove(QEvent::MouseMove, QPointF(p1), QPointF(win.viewport().mapToGlobal(p1)),
+                        Qt::NoButton, Qt::MiddleButton, Qt::NoModifier);
+    QApplication::sendEvent(&win.viewport(), &midMove);
+    QApplication::processEvents();
+    check(panEmits == 0, "FocusOut mid-middle-pan must cancel active camera pan");
+  }
+}
+
 int main(int argc, char **argv) try {
   QApplication app(argc, argv);
   testModeParsing();
+  if (argc == 3 && std::string_view(argv[2]) == "--ux-tutorial-only") {
+    testUnhappyPathModalStackingFocusAndTutorial(fs::path(argv[1]));
+    std::cout << "pure-native-battle-test (--ux-tutorial-only): all UX & tutorial checks passed\n";
+    return 0;
+  }
   if (argc == 3 && std::string_view(argv[2]) == "--audio-only") {
     testScenarioCatalogAndNativeAudio(fs::path(argv[1]));
     testAudioParityPerSpellObjectAndCreatureActions(fs::path(argv[1]));
@@ -4659,6 +4976,7 @@ int main(int argc, char **argv) try {
     testLevel1SpeechBoxPlacementAndSkipSequence(fs::path(argv[1]));
     testCeltic1CamulosWalkContinuityAndFireballFixes(fs::path(argv[1]));
     testScrollViewerModalAndVisibilityHudAlerts(fs::path(argv[1]));
+    testUnhappyPathModalStackingFocusAndTutorial(fs::path(argv[1]));
   } else if (argc > 2) {
     std::cerr << "Usage: pure-native-battle-test [INSTALLED_GAME_ROOT [--audio-only]]\n";
     return 2;

@@ -1884,4 +1884,8 @@ void PureNativeBattleWindow::setViewportScaling(GlViewport::Scaling scaling) {
   options_.scaling = scaling;
   if (viewport_)
     viewport_->setScaling(scaling);
+  syncNativeDialogueOverlay();
+  layoutPerformanceHud();
+  layoutIdleCreaturesOverlay();
+  layoutControlsOverlay();
 }

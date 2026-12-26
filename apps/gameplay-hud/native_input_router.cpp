@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QEvent>
+#include <QGuiApplication>
 #include <QImage>
 #include <QKeyEvent>
 #include <QLineEdit>
@@ -274,6 +275,20 @@ NativeInputRouter::NativeInputRouter(QWidget *viewport, QWidget *keyScope, QObje
   if (keyScope_ && keyScope_ != viewport_) {
     keyScope_->installEventFilter(this);
   }
+  if (auto *guiApp = qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
+    connect(guiApp, &QGuiApplication::applicationStateChanged, this,
+            [this](Qt::ApplicationState state) {
+              if (state != Qt::ApplicationActive) {
+                pointerInside_ = false;
+                resetTransientState();
+                if (hoveredUnit_.has_value()) {
+                  hoveredUnit_.reset();
+                  Q_EMIT hoverChanged(std::nullopt, lastHoverPos_);
+                }
+                applyCursor(CursorKind::normal);
+              }
+            });
+  }
 }
 
 NativeInputRouter::~NativeInputRouter() {
@@ -485,7 +500,9 @@ bool NativeInputRouter::eventFilter(QObject *watched, QEvent *event) {
     return QObject::eventFilter(watched, event);
 
   if (event->type() == QEvent::WindowDeactivate) {
+    pointerInside_ = false;
     resetTransientState();
+    applyCursor(CursorKind::normal);
     return false;
   }
 
@@ -501,6 +518,18 @@ bool NativeInputRouter::eventFilter(QObject *watched, QEvent *event) {
 
 bool NativeInputRouter::handleViewportEvent(QEvent *event) {
   switch (event->type()) {
+  case QEvent::FocusOut:
+  case QEvent::Hide: {
+    if (event->type() == QEvent::Hide)
+      pointerInside_ = false;
+    resetTransientState();
+    if (event->type() == QEvent::Hide && hoveredUnit_.has_value()) {
+      hoveredUnit_.reset();
+      Q_EMIT hoverChanged(std::nullopt, lastHoverPos_);
+    }
+    applyCursor(CursorKind::normal);
+    return false;
+  }
   case QEvent::Leave: {
     pointerInside_ = false;
     stopEdgeScroll();

@@ -6,6 +6,7 @@
 #include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QShowEvent>
@@ -39,25 +40,46 @@ void PureNativeBattleWindow::resizeEvent(QResizeEvent *event) {
 }
 
 void PureNativeBattleWindow::keyPressEvent(QKeyEvent *event) {
-  if (grimoireOverlay_ && grimoireOverlay_->isVisible() && !event->isAutoRepeat() &&
-      event->modifiers() == Qt::NoModifier &&
-      (event->key() == Qt::Key_F4 || event->key() == Qt::Key_Escape)) {
+  if (!options_.campaignEmbedded && !event->isAutoRepeat() &&
+      event->modifiers() == Qt::NoModifier && event->key() == Qt::Key_F9) {
     event->accept();
-    setGrimoireOverlayVisible(false);
+    setFullscreen(!isFullscreenActive());
     return;
   }
-  if (controlsOverlay_ && controlsOverlay_->isVisible() && !event->isAutoRepeat() &&
-      event->modifiers() == Qt::NoModifier &&
-      (event->key() == Qt::Key_F1 || event->key() == Qt::Key_Escape)) {
-    event->accept();
-    setControlsOverlayVisible(false);
+  if ((confirmModal_ && confirmModal_->modalActive()) ||
+      (preferencesOverlay_ && !preferencesOverlay_->isHidden()) ||
+      (miniMenu_ && !miniMenu_->isHidden())) {
+    QWidget::keyPressEvent(event);
     return;
   }
-  if (scrollViewer_ && scrollViewer_->modalActive() &&
-      (event->key() == Qt::Key_Space || event->key() == Qt::Key_Return ||
-       event->key() == Qt::Key_Enter || event->key() == Qt::Key_Escape)) {
+  if (grimoireOverlay_ && grimoireOverlay_->isVisible()) {
+    if (!event->isAutoRepeat() && event->modifiers() == Qt::NoModifier &&
+        (event->key() == Qt::Key_F4 || event->key() == Qt::Key_Escape)) {
+      event->accept();
+      setGrimoireOverlayVisible(false);
+      return;
+    }
+    QWidget::keyPressEvent(event);
+    return;
+  }
+  if (controlsOverlay_ && controlsOverlay_->isVisible()) {
+    if (!event->isAutoRepeat() && event->modifiers() == Qt::NoModifier &&
+        (event->key() == Qt::Key_F1 || event->key() == Qt::Key_Escape)) {
+      event->accept();
+      setControlsOverlayVisible(false);
+      return;
+    }
     event->accept();
-    closeScrollModal();
+    return;
+  }
+  if (scrollViewer_ && scrollViewer_->modalActive()) {
+    if (event->key() == Qt::Key_Space || event->key() == Qt::Key_Return ||
+        event->key() == Qt::Key_Enter || event->key() == Qt::Key_Escape) {
+      event->accept();
+      closeScrollModal();
+      return;
+    }
+    QWidget::keyPressEvent(event);
     return;
   }
   if (nativeDialogue_ && nativeDialogue_->active &&
@@ -74,7 +96,8 @@ void PureNativeBattleWindow::keyPressEvent(QKeyEvent *event) {
       (void)acknowledgeActiveMissionDialogue(true);
       return;
     }
-    if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
+    if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter ||
+        (event->key() == Qt::Key_Space && !hasActiveTutorialPrompt())) {
       event->accept();
       (void)acknowledgeActiveMissionDialogue(false);
       return;
@@ -85,7 +108,8 @@ void PureNativeBattleWindow::keyPressEvent(QKeyEvent *event) {
       (scrollViewer_ && scrollViewer_->modalActive()) ||
       (miniMenu_ && !miniMenu_->isHidden()) ||
       (preferencesOverlay_ && !preferencesOverlay_->isHidden()) ||
-      (grimoireOverlay_ && grimoireOverlay_->isVisible());
+      (grimoireOverlay_ && grimoireOverlay_->isVisible()) ||
+      (controlsOverlay_ && controlsOverlay_->isVisible());
   if (!event->isAutoRepeat() && !modalBlocking && isVisible()) {
     QWidget *fw = QApplication::focusWidget();
     const bool textInputFocused =
@@ -238,20 +262,59 @@ bool PureNativeBattleWindow::eventFilter(QObject *watched, QEvent *event) {
       return true;
     }
   }
+  if (watched == viewport_ && event->type() == QEvent::MouseButtonPress) {
+    const auto *mouseEvent = static_cast<QMouseEvent *>(event);
+    const bool higherModalOpen =
+        (confirmModal_ && confirmModal_->modalActive()) ||
+        (preferencesOverlay_ && !preferencesOverlay_->isHidden()) ||
+        (miniMenu_ && !miniMenu_->isHidden()) ||
+        (grimoireOverlay_ && grimoireOverlay_->isVisible()) ||
+        (controlsOverlay_ && controlsOverlay_->isVisible()) ||
+        (scrollViewer_ && scrollViewer_->modalActive());
+    if (!higherModalOpen &&
+        (mouseEvent->button() == Qt::LeftButton || mouseEvent->button() == Qt::RightButton)) {
+      if (nativeDialogue_ && nativeDialogue_->active && !hasActiveTutorialPrompt()) {
+        event->accept();
+        clearDialogueCard();
+        return true;
+      }
+      if (activeMissionNativeDialogue().has_value() && !hasActiveTutorialPrompt()) {
+        event->accept();
+        (void)acknowledgeActiveMissionDialogue(false);
+        return true;
+      }
+    }
+  }
   if (watched == viewport_ && event->type() == QEvent::KeyPress) {
     auto *keyEvent = static_cast<QKeyEvent *>(event);
-    if (grimoireOverlay_ && grimoireOverlay_->isVisible() && !keyEvent->isAutoRepeat() &&
-        keyEvent->modifiers() == Qt::NoModifier &&
-        (keyEvent->key() == Qt::Key_F4 || keyEvent->key() == Qt::Key_Escape)) {
+    if (!options_.campaignEmbedded && !keyEvent->isAutoRepeat() &&
+        keyEvent->modifiers() == Qt::NoModifier && keyEvent->key() == Qt::Key_F9) {
       keyEvent->accept();
-      setGrimoireOverlayVisible(false);
+      setFullscreen(!isFullscreenActive());
       return true;
     }
-    if (controlsOverlay_ && controlsOverlay_->isVisible() && !keyEvent->isAutoRepeat() &&
-        keyEvent->modifiers() == Qt::NoModifier &&
-        (keyEvent->key() == Qt::Key_F1 || keyEvent->key() == Qt::Key_Escape)) {
+    if ((confirmModal_ && confirmModal_->modalActive()) ||
+        (preferencesOverlay_ && !preferencesOverlay_->isHidden()) ||
+        (miniMenu_ && !miniMenu_->isHidden())) {
+      return QWidget::eventFilter(watched, event);
+    }
+    if (grimoireOverlay_ && grimoireOverlay_->isVisible()) {
+      if (!keyEvent->isAutoRepeat() && keyEvent->modifiers() == Qt::NoModifier &&
+          (keyEvent->key() == Qt::Key_F4 || keyEvent->key() == Qt::Key_Escape)) {
+        keyEvent->accept();
+        setGrimoireOverlayVisible(false);
+        return true;
+      }
+      return true;
+    }
+    if (controlsOverlay_ && controlsOverlay_->isVisible()) {
+      if (!keyEvent->isAutoRepeat() && keyEvent->modifiers() == Qt::NoModifier &&
+          (keyEvent->key() == Qt::Key_F1 || keyEvent->key() == Qt::Key_Escape)) {
+        keyEvent->accept();
+        setControlsOverlayVisible(false);
+        return true;
+      }
       keyEvent->accept();
-      setControlsOverlayVisible(false);
       return true;
     }
     if (!keyEvent->isAutoRepeat() && keyEvent->modifiers() == Qt::ControlModifier &&
@@ -267,7 +330,8 @@ bool PureNativeBattleWindow::eventFilter(QObject *watched, QEvent *event) {
           (scrollViewer_ && scrollViewer_->modalActive()) ||
           (miniMenu_ && !miniMenu_->isHidden()) ||
           (preferencesOverlay_ && !preferencesOverlay_->isHidden()) ||
-          (grimoireOverlay_ && grimoireOverlay_->isVisible());
+          (grimoireOverlay_ && grimoireOverlay_->isVisible()) ||
+          (controlsOverlay_ && controlsOverlay_->isVisible());
       if (!modalBlocking) {
         keyEvent->accept();
         if (keyEvent->key() == Qt::Key_F1)
@@ -277,11 +341,13 @@ bool PureNativeBattleWindow::eventFilter(QObject *watched, QEvent *event) {
         return true;
       }
     }
-    if (scrollViewer_ && scrollViewer_->modalActive() &&
-        (keyEvent->key() == Qt::Key_Space || keyEvent->key() == Qt::Key_Return ||
-         keyEvent->key() == Qt::Key_Enter || keyEvent->key() == Qt::Key_Escape)) {
-      keyEvent->accept();
-      closeScrollModal();
+    if (scrollViewer_ && scrollViewer_->modalActive()) {
+      if (keyEvent->key() == Qt::Key_Space || keyEvent->key() == Qt::Key_Return ||
+          keyEvent->key() == Qt::Key_Enter || keyEvent->key() == Qt::Key_Escape) {
+        keyEvent->accept();
+        closeScrollModal();
+        return true;
+      }
       return true;
     }
     if (nativeDialogue_ && nativeDialogue_->active &&
@@ -298,7 +364,8 @@ bool PureNativeBattleWindow::eventFilter(QObject *watched, QEvent *event) {
         (void)acknowledgeActiveMissionDialogue(true);
         return true;
       }
-      if (keyEvent->key() == Qt::Key_Return || keyEvent->key() == Qt::Key_Enter) {
+      if (keyEvent->key() == Qt::Key_Return || keyEvent->key() == Qt::Key_Enter ||
+          (keyEvent->key() == Qt::Key_Space && !hasActiveTutorialPrompt())) {
         keyEvent->accept();
         (void)acknowledgeActiveMissionDialogue(false);
         return true;
@@ -311,8 +378,12 @@ bool PureNativeBattleWindow::eventFilter(QObject *watched, QEvent *event) {
 void PureNativeBattleWindow::syncRouterSuspension() {
   if (!router_)
     return;
+  const bool tutorialPrompt = hasActiveTutorialPrompt();
+  const bool missionDialogueBlocking =
+      activeMissionNativeDialogue().has_value() && !tutorialPrompt;
   const bool blocked =
-      ((nativeDialogue_ && nativeDialogue_->active) && !hasActiveTutorialPrompt()) ||
+      ((nativeDialogue_ && nativeDialogue_->active) && !tutorialPrompt) ||
+      missionDialogueBlocking ||
       (confirmModal_ && confirmModal_->modalActive()) ||
       (scrollViewer_ && scrollViewer_->modalActive()) ||
       (miniMenu_ && !miniMenu_->isHidden()) ||
@@ -1038,7 +1109,10 @@ bool PureNativeBattleWindow::canAutoResumeBattle() const {
 }
 
 void PureNativeBattleWindow::openInBattleMenu() {
+  if (controlsOverlay_ && controlsOverlay_->isVisible())
+    controlsOverlay_->hide();
   if (options_.campaignEmbedded) {
+    syncRouterSuspension();
     Q_EMIT menuRequested();
     return;
   }
@@ -1253,17 +1327,10 @@ void PureNativeBattleWindow::clearDialogueCard() {
     session_->clearDialogueFocus(true);
     syncDialogueAnimTimer();
   }
-  const bool overlayBlocking =
-      (confirmModal_ && confirmModal_->modalActive()) ||
-      (scrollViewer_ && scrollViewer_->modalActive()) ||
-      (miniMenu_ && !miniMenu_->isHidden()) ||
-      (preferencesOverlay_ && !preferencesOverlay_->isHidden());
-  if (shouldResume && session_ && !isReplayMode() && !options_.smokeTest &&
-      !options_.benchmarkReport && !missionPaused && !overlayBlocking &&
-      session_->battle() && session_->battle()->result == BattleResult::playing) {
+  if (shouldResume && !isReplayMode() && canAutoResumeBattle()) {
     startRenderLoop();
   }
-  if (viewport_)
+  if (viewport_ && (!router_ || !router_->isSuspended()))
     viewport_->setFocus();
   refreshHudOnly();
 }
@@ -1453,6 +1520,7 @@ void PureNativeBattleWindow::syncNativeDialogueOverlay() {
   }
   if (!card || !card->active) {
     dialogueCard_->clearCard();
+    syncRouterSuspension();
     return;
   }
   QRectF imgRect = viewport_->imageRect();
@@ -1462,12 +1530,15 @@ void PureNativeBattleWindow::syncNativeDialogueOverlay() {
   if (!frameSz.isValid() || frameSz.isEmpty())
     frameSz = QSize(800, 600);
   dialogueCard_->applyCard(*card, imgRect, frameSz);
+  syncRouterSuspension();
 }
 
 void PureNativeBattleWindow::requestConfirm(const QString &prompt, const QString &yesLabel,
                                             const QString &noLabel, std::function<void()> onYes) {
   if (!confirmModal_)
     return;
+  if (controlsOverlay_ && controlsOverlay_->isVisible())
+    controlsOverlay_->hide();
   if (!confirmModal_->modalActive())
     resumeAfterConfirm_ = resumeAfterConfirm_ || isBattleRunning();
   pause();
@@ -1488,6 +1559,8 @@ void PureNativeBattleWindow::requestConfirm(const QString &prompt, const QString
 void PureNativeBattleWindow::openScrollModal(unsigned scrollId) {
   if (!scrollViewer_)
     return;
+  if (controlsOverlay_ && controlsOverlay_->isVisible())
+    controlsOverlay_->hide();
   // Exact Chaos.exe 0x004db080 (ScrollViewer::OpenScroll):
   // Resolve scroll text from Text/scrolls.txt (G03..G07), play sound 0x32d (813),
   // lazily allocate 520x364 backdrop surface (G01) + animation (G02), and pause
@@ -1696,14 +1769,18 @@ void PureNativeBattleWindow::recordMissionTutorialAction(
     dialogue_.reset();
     feedback_ = QStringLiteral("Dialogue acknowledged");
     syncDialogueMusicDucking();
+    syncRouterSuspension();
     if (resumeAfterDialogue_ && mAfter && !mAfter->pausedForDialogue &&
         mAfter->outcome == encounter::MissionOutcome::inProgress && !testManualClock_) {
       resumeAfterDialogue_ = false;
-      startRenderLoop();
+      if (canAutoResumeBattle())
+        startRenderLoop();
     }
     bool stopLoop = false;
     (void)advanceOneSimulationTick(stopLoop);
     display();
+    if (viewport_ && (!router_ || !router_->isSuspended()))
+      viewport_->setFocus();
   }
 }
 
@@ -1735,12 +1812,16 @@ bool PureNativeBattleWindow::acknowledgeActiveMissionDialogue(bool skipDialogueC
     feedback_ = skipDialogueChain ? QStringLiteral("Dialogue sequence skipped")
                                   : QStringLiteral("Dialogue acknowledged");
     syncDialogueMusicDucking();
+    syncRouterSuspension();
     if (resumeAfterDialogue_ && mAfter && !mAfter->pausedForDialogue &&
         mAfter->outcome == encounter::MissionOutcome::inProgress && !testManualClock_) {
       resumeAfterDialogue_ = false;
-      startRenderLoop();
+      if (canAutoResumeBattle())
+        startRenderLoop();
     }
     display();
+    if (viewport_ && (!router_ || !router_->isSuspended()))
+      viewport_->setFocus();
   }
   return chain.has_value();
 }

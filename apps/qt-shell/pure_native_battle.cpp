@@ -11,7 +11,6 @@
 #include <QPushButton>
 #include <QRegularExpressionValidator>
 #include <QScrollArea>
-#include <QShortcut>
 #include <QSlider>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -858,16 +857,9 @@ void PureNativeBattleWindow::setupMissionToolbarAndAudio() {
 }
 
 void PureNativeBattleWindow::setupShortcuts() {
-  if (!options_.campaignEmbedded) {
-    fullscreenShortcut_ = new QShortcut(QKeySequence(Qt::Key_F9), this);
-    fullscreenShortcut_->setContext(Qt::ApplicationShortcut);
-    connect(fullscreenShortcut_, &QShortcut::activated, this, [this] {
-      setFullscreen(!isFullscreenActive());
-    });
-  }
-  // F3, Home, F5, F8, and R are handled via keyPressEvent() rather than QShortcut so they
-  // still work reliably on Wayland/Xwayland right after screen transitions or dialogue
-  // dismissal even before the viewport has been explicitly clicked.
+  // F3, F5, F8, F9, Home, and R are handled directly via keyPressEvent()/eventFilter()
+  // rather than QShortcut so they still work reliably on Wayland/Xwayland right after
+  // screen transitions or dialogue dismissal even before the viewport has been clicked.
 }
 
 void PureNativeBattleWindow::setupFrameTimers() {

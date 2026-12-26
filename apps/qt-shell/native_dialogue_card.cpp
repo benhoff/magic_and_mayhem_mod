@@ -509,7 +509,7 @@ void NativeDialogueCardWidget::resizeEvent(QResizeEvent* event) {
 }
 
 void NativeDialogueCardWidget::mousePressEvent(QMouseEvent* event) {
-    if (event->button() == Qt::LeftButton && active_) {
+    if ((event->button() == Qt::LeftButton || event->button() == Qt::RightButton) && active_) {
         event->accept();
         Q_EMIT advanceRequested(current_.eventId);
         return;

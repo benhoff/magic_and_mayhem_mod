@@ -42,7 +42,6 @@ class QFrame;
 class QLabel;
 class QLineEdit;
 class QPushButton;
-class QShortcut;
 class QSlider;
 class QTimer;
 class QVBoxLayout;
@@ -490,7 +489,6 @@ private:
   mnm::shell::BattleReplayController replay_;
   std::optional<std::filesystem::path> lastAutoSavedReplayPath_;
   std::optional<std::filesystem::path> lastQuickSavePath_;
-  QShortcut *fullscreenShortcut_ = nullptr;
   bool roofRemovalActive_ = false;
   QLabel *perfOverlay_ = nullptr;
   QFrame *controlsOverlay_ = nullptr;

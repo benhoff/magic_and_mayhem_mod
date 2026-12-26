@@ -499,10 +499,11 @@ void PureNativeCampaignWindow::setSpellDiscoveryMode(mnm::game::SpellDiscoveryMo
 }
 
 void PureNativeCampaignWindow::stopActiveCutscene() {
+  const bool wasActive = (fmvWidget_ && fmvWidget_->isPlaying()) || screen_ == Screen::Cutscene;
   pendingCutsceneFinished_ = {};
   if (fmvWidget_ && fmvWidget_->isPlaying())
     fmvWidget_->stop();
-  if (music_ && screen_ == Screen::Cutscene)
+  if (music_ && wasActive)
     music_->setMuted(musicWasMutedBeforeCutscene_);
 }
 
@@ -523,17 +524,24 @@ bool PureNativeCampaignWindow::playCutsceneSequence(const QStringList &relativeP
     });
   }
 
+  const bool prevMuted = music_ ? music_->muted() : false;
+  musicWasMutedBeforeCutscene_ = prevMuted;
+  if (music_)
+    music_->setMuted(true);
+  pendingCutsceneFinished_ = std::move(onFinished);
+
   const bool audible = options_.enableAudio && !options_.silentAudio && !options_.smokeTest;
   const float volume = std::clamp(1.0f + float(preferences_.musicLevel) / 5000.0f, 0.0f, 1.0f);
   if (!fmvWidget_->startSequence(options_.assetsRoot, relativePaths, audible, volume)) {
-    return false;
+    if (pendingCutsceneFinished_) {
+      pendingCutsceneFinished_ = {};
+      if (music_)
+        music_->setMuted(prevMuted);
+      return false;
+    }
+    return true;
   }
 
-  pendingCutsceneFinished_ = std::move(onFinished);
-  if (music_) {
-    musicWasMutedBeforeCutscene_ = music_->muted();
-    music_->setMuted(true);
-  }
   setActiveScreen(Screen::Cutscene, fmvWidget_, title);
   fmvWidget_->setFocus(Qt::OtherFocusReason);
   return true;
