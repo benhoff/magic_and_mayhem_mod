@@ -175,7 +175,8 @@ public:
             const auto headOff=c.p;
             skip(7*4+2);
             const auto type=word();
-            if(type!=0x32 && type!=0x3d) animation();
+            SavedWorldAnimRef objAnim{};
+            if(type!=0x32 && type!=0x3d) objAnim=animation();
             const auto tailOff=c.p;
             skip(0x1c);
             SavedWorldObject obj{};
@@ -194,6 +195,7 @@ public:
             obj.dataC=persistence_detail::signedWord(c.b,tailOff+16);
             obj.charges=persistence_detail::signedWord(c.b,tailOff+20);
             obj.dataE=persistence_detail::signedWord(c.b,tailOff+24);
+            obj.anim=objAnim;
             result.worldObjects.push_back(obj);
         });
     }
@@ -204,7 +206,31 @@ void Reader::parse() {
         result.mapPath=fixedString(c.b,c.p,256);charge(result.mapPath.size());fixed("map-path",256);
         for(auto& v:result.globals) v=word();
         array("resource-registry",264);result.counter=word();map();fixed("map-secondary-state",8);
-        array("queued-cell-references",4);array("records-40",40);
+        array("queued-cell-references",4);
+        block("records-40",[&]{
+            const auto n=count();
+            const auto baseOff=c.p;
+            skip(std::uint64_t(n)*40u);
+            if(n>0u && n<=1024u) {
+                charge(std::uint64_t(n)*sizeof(SavedWorldLightningSegment));
+                result.lightningSegments.reserve(n);
+                for(std::uint32_t i=0u;i<n;++i) {
+                    const std::size_t off=baseOff+std::size_t(i)*40u;
+                    SavedWorldLightningSegment seg{};
+                    seg.x0=persistence_detail::signedWord(c.b,off+0x00u);
+                    seg.y0=persistence_detail::signedWord(c.b,off+0x04u);
+                    seg.z0=persistence_detail::signedWord(c.b,off+0x08u);
+                    seg.x1=persistence_detail::signedWord(c.b,off+0x0cu);
+                    seg.y1=persistence_detail::signedWord(c.b,off+0x10u);
+                    seg.z1=persistence_detail::signedWord(c.b,off+0x14u);
+                    seg.remainingTicks=persistence_detail::signedWord(c.b,off+0x18u);
+                    seg.style=persistence_detail::signedWord(c.b,off+0x1cu);
+                    seg.param20=persistence_detail::signedWord(c.b,off+0x20u);
+                    seg.param24=persistence_detail::signedWord(c.b,off+0x24u);
+                    result.lightningSegments.push_back(seg);
+                }
+            }
+        });
         block("eight-state-slots",[&]{
             for(unsigned i=0;i<8;++i) {
                 block("state-slot",[&]{

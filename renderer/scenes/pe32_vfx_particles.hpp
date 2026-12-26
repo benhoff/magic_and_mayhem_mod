@@ -262,6 +262,9 @@ public:
                         int jitterPercent,
                         const PrngFn& rngNext);
 
+    // Exact 0x004E1050 .sav Load segment restoration (records-40, <= 1024 entries).
+    bool restoreSegment(const Pe32LightningPoolSegment& segment);
+
     // Exact 0x004E0F00 per-tick countdown and O(1) swap-and-pop removal.
     std::size_t stepTick();
 

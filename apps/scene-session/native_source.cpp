@@ -1492,7 +1492,8 @@ void appendWorldObjectEntities(const command_session::Continuation &c,
     visual.animation.resource = vis.resource;
     visual.animation.sequence = vis.sequence;
     visual.animation.continuation =
-        vis.cycleStates[(c.native.tick + obj.id * 3u) % vis.cycleStates.size()];
+        vis.cycleStates[(c.native.tick + b.savedWorldCounter + obj.id * 3u) %
+                        vis.cycleStates.size()];
     entity.layers.push_back(std::move(visual));
     result.entities.push_back(std::move(entity));
   }

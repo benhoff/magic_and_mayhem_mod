@@ -241,6 +241,17 @@ struct SavedWorldObject {
     std::int32_t dataC=0;           // +0x72
     std::int32_t charges=0;         // +0x76
     std::int32_t dataE=0;           // +0x7a
+    SavedWorldAnimRef anim{};       // Object animation ref (when objectType != 0x32 && != 0x3d)
+};
+// Semantic PE32 3D fractal lightning pool segment extracted from LightningPool::Save
+// (Chaos.exe 0x004e0fd0 / 0x004e1050, records-40: count <= 0x400 followed by 40-byte entries).
+struct SavedWorldLightningSegment {
+    std::int32_t x0=0,y0=0,z0=0;    // +0x00..+0x08 sub-tile start
+    std::int32_t x1=0,y1=0,z1=0;    // +0x0c..+0x14 sub-tile end
+    std::int32_t remainingTicks=0;  // +0x18 (lifetime + 1)
+    std::int32_t style=0;           // +0x1c color/style index
+    std::int32_t param20=0;         // +0x20
+    std::int32_t param24=0;         // +0x24
 };
 // Semantic PE32 per-region EVT event state extracted from EventManager::Save (0x0056cbe0, stride 0x47c).
 struct SavedWorldEvent {
@@ -324,6 +335,7 @@ struct SavedWorld {
     std::vector<SavedWorldEffect> effects;
     std::vector<SavedWorldObject> worldObjects;
     std::vector<SavedWorldEvent> events;
+    std::vector<SavedWorldLightningSegment> lightningSegments; // 0x004e0fd0 records-40 (<= 1024 entries)
 };
 struct WorldLimits {
     std::uint64_t inputBytes=64*1024*1024,decodedBytes=96*1024*1024;

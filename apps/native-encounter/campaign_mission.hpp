@@ -232,6 +232,16 @@ struct CampaignMissionCheckpoint {
   // Exact Chaos.exe DAT_00643a80[owner]+0x150 faction marker pin colors (markers.spr 26+color).
   std::array<std::uint32_t, 8> ownerMarkerColors{{1u, 2u, 3u, 4u, 5u, 6u, 7u, 0u}};
   bool hasOwnerMarkerColors = false;
+  // Exact Chaos.exe 0x004e0fd0 (records-40) 3D fractal lightning pool segments restored from .sav.
+  struct SavedLightningSegment {
+    std::int32_t x0 = 0, y0 = 0, z0 = 0;
+    std::int32_t x1 = 0, y1 = 0, z1 = 0;
+    std::int32_t remainingTicks = 0;
+    std::int32_t style = 0;
+    std::int32_t param20 = 0;
+    std::int32_t param24 = 0;
+  };
+  std::vector<SavedLightningSegment> savedLightningSegments;
 };
 
 game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &checkpoint);
@@ -360,6 +370,10 @@ public:
   }
   const std::array<std::uint32_t, 8> &ownerMarkerColors() const { return ownerMarkerColors_; }
   bool hasOwnerMarkerColors() const { return hasOwnerMarkerColors_; }
+  const std::vector<CampaignMissionCheckpoint::SavedLightningSegment> &
+  savedLightningSegments() const {
+    return savedLightningSegments_;
+  }
 
   // Cold checkpoint export.
   CampaignMissionCheckpoint exportCheckpoint() const;
@@ -637,6 +651,7 @@ private:
   std::map<unsigned, SavedCreaturePrintFx> savedCreaturePrintFx_;
   std::array<std::uint32_t, 8> ownerMarkerColors_{{1u, 2u, 3u, 4u, 5u, 6u, 7u, 0u}};
   bool hasOwnerMarkerColors_ = false;
+  std::vector<CampaignMissionCheckpoint::SavedLightningSegment> savedLightningSegments_;
   bool hasCustomEventAreas_ = false;
   std::vector<cs::model::Cell> illuminationStamps_;
 };

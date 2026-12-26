@@ -171,6 +171,7 @@ struct NativeSceneSourceBindings {
   std::uint32_t ownerMarkerFrameCount = 0u;
   int ownerMarkerMinShade = -68;
   std::array<std::uint32_t, 8> ownerMarkerColors{{1u, 2u, 3u, 4u, 5u, 6u, 7u, 0u}};
+  std::uint32_t savedWorldCounter = 0u;
   std::set<unsigned> selectedCreatureSlots;
   // Exact Chaos.exe 0x00492b40 -> ET 0x14 (ANI_64, EFFECTS4 seqs 2..17, TRANSPARENT50):
   // 4 width tiers x 4 quadrant sequences stacked vertically across 9 funnel layers.

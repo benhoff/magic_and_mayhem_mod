@@ -7614,6 +7614,129 @@ int main(int argc, char **argv) try {
             "Resumed Celtic R6 mission must preserve authentic Army_N marker pin colors");
   }
 
+  // Verify Greek R1/R5 .sav re-anchor fixes:
+  //   1. Exited/dead player wizard (absent from savedWorld.creatures) deactivates slot 0
+  //      instead of resurrecting Cornelius at spawn (Greek_R1 t=5526 [REANCHOR]).
+  //   2. Active ET 21 Lightning ([FXA_21]) + 0x004e0fd0 (records-40) Pe32LightningPool
+  //      segments restore and round-trip through MNMMIS01 v13 (Greek_R5 t=531 [REANCHOR]).
+  //   3. Open portals restored from .sav register a permanent owner-0 ObservationPoint (range 6).
+  {
+    InstalledMissionLoadOptions grOpts;
+    grOpts.realm = "Greek";
+    grOpts.regionId = 5;
+    grOpts.stitchFullRegion = true;
+    grOpts.regionSeed = 17u;
+    auto loadedGr = loadInstalledCampaignMission(installRoot, grOpts);
+    auto sessGr = loadedGr.start(17u);
+    const auto basePos = sessGr.continuation().world.creatures[0].ai.position;
+
+    SavedCampaignProgress scamp{};
+    scamp.realmName = "Greek";
+    scamp.activeBattleRegionId = 5u;
+    scamp.difficulty = 1u;
+    scamp.activeBattlePrngSeed = 17u;
+
+    SavedWorld sw{};
+    sw.counter = 531u;
+    SavedWorldStateSlot s0{};
+    s0.slot = 0u;
+    s0.isHuman = true;
+    s0.name = "Cornelius";
+    sw.stateSlots.push_back(s0);
+    SavedWorldStateSlot s1{};
+    s1.slot = 1u;
+    s1.isHuman = false;
+    s1.name = "Wandering";
+    sw.stateSlots.push_back(s1);
+    // Only a non-player creature is alive in savedWorld.creatures -> player exited/dead!
+    SavedWorldCreature foe{};
+    foe.creatureId = 7u;
+    foe.active = true;
+    foe.speciesId = 1u;
+    foe.owner = 1;
+    foe.health = 60;
+    foe.maxHealth = 60;
+    foe.tileX = basePos.x;
+    foe.tileY = basePos.y;
+    foe.tileZ = basePos.z;
+    sw.creatures.push_back(foe);
+    // Active ET 21 Lightning effect + saved 0x004e0fd0 lightning pool segment.
+    SavedWorldEffect bolt{};
+    bolt.effectId = 12u;
+    bolt.effectType = 21u;
+    bolt.spellId = 72;
+    bolt.owner = 0;
+    bolt.tileX = basePos.x;
+    bolt.tileY = basePos.y;
+    bolt.tileZ = basePos.z;
+    bolt.worldX = basePos.x * 32 + 16;
+    bolt.worldY = basePos.y * 32 + 16;
+    bolt.worldZ = basePos.z * 16 + 16;
+    bolt.remainingTicks = 3;
+    sw.effects.push_back(bolt);
+    // Open exit portal effect (ET 62).
+    SavedWorldEffect portalEff{};
+    portalEff.effectId = 13u;
+    portalEff.effectType = 62u;
+    portalEff.tileX = basePos.x;
+    portalEff.tileY = basePos.y;
+    portalEff.tileZ = basePos.z;
+    sw.effects.push_back(portalEff);
+    SavedWorldLightningSegment lseg{};
+    lseg.x0 = basePos.x * 32 + 16;
+    lseg.y0 = basePos.y * 32 + 16;
+    lseg.z0 = basePos.z * 16 + 216;
+    lseg.x1 = basePos.x * 32 + 16;
+    lseg.y1 = basePos.y * 32 + 16;
+    lseg.z1 = basePos.z * 16 + 16;
+    lseg.remainingTicks = 3;
+    lseg.style = 0;
+    sw.lightningSegments.push_back(lseg);
+
+    const auto rep = sessGr.applyOriginalSavedWorld(sw, scamp);
+    const auto &cAfter = sessGr.continuation();
+    require(!cAfter.world.creatures[0].ai.active && cAfter.world.creatures[0].ai.health == 0u,
+            "Absent/exited player wizard in non-empty savedWorld must deactivate slot 0");
+    require(cAfter.environment.ownerController[0] == -1,
+            "Absent/exited player wizard must leave ownerController[0] == -1");
+    require(rep.restoredPortals == 1u, "Open portal ET 62 must be restored");
+    bool hasPortalObs = false;
+    for (const auto &op : cAfter.native.observationPoints) {
+      if (op.permanent && op.owner == 0 && op.range == 6) {
+        hasPortalObs = true;
+        break;
+      }
+    }
+    require(hasPortalObs,
+            "restoreSavedOpenPortals must add a permanent owner-0 ObservationPoint (range 6)");
+    bool hasEt21 = false;
+    require(cAfter.native.wizards.has_value(), "Greek R5 must have wizard state");
+    for (const auto &ef : cAfter.native.wizards->effects) {
+      if (ef.active && ef.placement.active && ef.placement.type == 21u &&
+          ef.extended && ef.extended->kind == mnm::command_session::NativeExtendedEffectKind::lightning &&
+          ef.extended->resolved && ef.extended->remainingTicks == 3u) {
+        hasEt21 = true;
+        break;
+      }
+    }
+    require(hasEt21,
+            "restoreSavedActiveEffects must restore active ET 21 Lightning for [FXA_21] dynamic light");
+    require(sessGr.savedLightningSegments().size() == 1u &&
+                sessGr.savedLightningSegments()[0].remainingTicks == 3 &&
+                sessGr.savedLightningSegments()[0].z0 == lseg.z0,
+            "applyOriginalSavedWorld must retain saved 0x004e0fd0 lightning segments");
+    const auto cpBytes = sessGr.exportCheckpointBytes();
+    const auto dec = decodeMissionCheckpoint(cpBytes);
+    require(dec.savedLightningSegments.size() == 1u &&
+                dec.savedLightningSegments[0].x0 == lseg.x0 &&
+                dec.savedLightningSegments[0].remainingTicks == 3,
+            "MNMMIS01 v13 must persist savedLightningSegments verbatim");
+    auto resumedGr = loadedGr.resume(cpBytes);
+    require(resumedGr.savedLightningSegments().size() == 1u &&
+                !resumedGr.continuation().world.creatures[0].ai.active,
+            "Resumed mission must preserve savedLightningSegments and inactive slot 0");
+  }
+
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

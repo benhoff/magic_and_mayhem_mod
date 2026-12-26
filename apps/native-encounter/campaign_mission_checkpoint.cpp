@@ -10,7 +10,7 @@ namespace {
 
 // Binary codec for MNMMIS01 CampaignMissionCheckpoint.
 constexpr std::array<std::uint8_t, 8> kMissionMagic{{'M', 'N', 'M', 'M', 'I', 'S', '0', '1'}};
-constexpr std::uint32_t kMissionVersion = 12;
+constexpr std::uint32_t kMissionVersion = 13;
 constexpr std::size_t kMaxMissionBytes = 32u * 1024u * 1024u;
 constexpr std::uint32_t kMaxString = 8192;
 constexpr std::uint32_t kMaxList = 4096;
@@ -342,6 +342,23 @@ game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &cp) {
     w.str(army);
     w.u32(color);
   }
+  // MNMMIS01 v13: persist exact Chaos.exe 0x004e0fd0 (records-40) 3D fractal
+  // lightning pool segments across save/resume and .sav visual re-anchors.
+  need(cp.savedLightningSegments.size() <= 1024u,
+       "mission savedLightningSegments exceed limit");
+  w.u32(static_cast<std::uint32_t>(cp.savedLightningSegments.size()));
+  for (const auto &seg : cp.savedLightningSegments) {
+    w.i32(seg.x0);
+    w.i32(seg.y0);
+    w.i32(seg.z0);
+    w.i32(seg.x1);
+    w.i32(seg.y1);
+    w.i32(seg.z1);
+    w.i32(seg.remainingTicks);
+    w.i32(seg.style);
+    w.i32(seg.param20);
+    w.i32(seg.param24);
+  }
   return w.out;
 }
 
@@ -621,6 +638,25 @@ CampaignMissionCheckpoint decodeMissionCheckpoint(const game::Bytes &bytes) {
       cp.config.pe32ArmyMarkerColors[std::move(army)] = color;
     }
   }
+  if (version >= 13u) {
+    const auto lsCount = r.u32();
+    need(lsCount <= 1024u, "mission savedLightningSegments count exceeds limit");
+    cp.savedLightningSegments.reserve(lsCount);
+    for (std::uint32_t i = 0u; i < lsCount; ++i) {
+      CampaignMissionCheckpoint::SavedLightningSegment seg;
+      seg.x0 = r.i32();
+      seg.y0 = r.i32();
+      seg.z0 = r.i32();
+      seg.x1 = r.i32();
+      seg.y1 = r.i32();
+      seg.z1 = r.i32();
+      seg.remainingTicks = r.i32();
+      seg.style = r.i32();
+      seg.param20 = r.i32();
+      seg.param24 = r.i32();
+      cp.savedLightningSegments.push_back(seg);
+    }
+  }
 
   need(r.pos == bytes.size(), "unexpected trailing bytes in mission checkpoint");
   return cp;
@@ -656,6 +692,7 @@ CampaignMissionCheckpoint CampaignMissionSession::exportCheckpoint() const {
   cp.savedWorldCounter = savedWorldCounter_;
   cp.ownerMarkerColors = ownerMarkerColors_;
   cp.hasOwnerMarkerColors = hasOwnerMarkerColors_;
+  cp.savedLightningSegments = savedLightningSegments_;
   if (hasCustomEventAreas_)
     cp.eventAreas = runner_.areas().allAreas();
   return cp;

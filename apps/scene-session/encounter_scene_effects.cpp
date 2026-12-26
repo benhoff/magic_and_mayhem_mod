@@ -28,6 +28,17 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
     pe32Lightning_.emplace(
         dims.x << render::kPe32SubTileShiftXY,
         dims.y << render::kPe32SubTileShiftXY);
+    if (mission_) {
+      for (const auto &seg : mission_->savedLightningSegments()) {
+        render::Pe32LightningPoolSegment ps;
+        ps.seg = {seg.x0, seg.y0, seg.z0, seg.x1, seg.y1, seg.z1};
+        ps.remainingTicks = seg.remainingTicks;
+        ps.style = seg.style;
+        ps.param20 = seg.param20;
+        ps.param24 = seg.param24;
+        (void)pe32Lightning_->restoreSegment(ps);
+      }
+    }
     pe32LightFow_.emplace(dims.x, dims.y, dims.z, pe32LightConfig_);
     pe32MagicMist_.emplace(dims.x, dims.y);
   } else {
@@ -107,6 +118,7 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
   totalFloatingNumberDigitsSpawned_ = 0u;
   if (mission_ && mission_->hasOwnerMarkerColors())
     bindings_.ownerMarkerColors = mission_->ownerMarkerColors();
+  bindings_.savedWorldCounter = mission_ ? mission_->savedWorldCounter() : 0u;
   const int localOwner =
       (state.world.localOwner >= 0 && state.world.localOwner < 8) ? state.world.localOwner : 0;
   for (unsigned i = 0; i < state.world.creatures.size(); ++i) {

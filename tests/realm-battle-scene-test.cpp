@@ -3257,6 +3257,27 @@ int main(int argc, char **argv) try {
       require(swResumed->boundOwnerMarkerColors()[static_cast<std::size_t>(dagdaOwner)] == 1u &&
                   swResumed->boundOwnerMarkerColors()[static_cast<std::size_t>(wanderingOwner)] == 3u,
               "EncounterScene::openMissionFromBytes must bind authentic Celtic R6 ownerMarkerColors");
+
+      // Verify MNMMIS01 v13 savedLightningSegments hydrate directly into EncounterScene's
+      // Pe32LightningPool without double-spawning and count down cleanly on step().
+      cp.savedLightningSegments.clear();
+      encounter::CampaignMissionCheckpoint::SavedLightningSegment ls;
+      ls.x0 = 160; ls.y0 = 160; ls.z0 = 232;
+      ls.x1 = 160; ls.y1 = 160; ls.z1 = 32;
+      ls.remainingTicks = 2;
+      ls.style = 0;
+      cp.savedLightningSegments.push_back(ls);
+      const auto lsBytes = encounter::encodeMissionCheckpoint(cp);
+      auto lsScene = scene::EncounterScene::openMissionFromBytes(install, swOpts, lsBytes);
+      require(lsScene != nullptr && lsScene->pe32Lightning() != nullptr &&
+                  lsScene->pe32Lightning()->activeCount() == 1u,
+              "EncounterScene::openMissionFromBytes must restore saved 0x004e0fd0 lightning segments into pe32Lightning_");
+      lsScene->step();
+      require(lsScene->pe32Lightning()->activeCount() == 1u,
+              "Restored lightning segment (remainingTicks=2) must survive 1 tick");
+      lsScene->step();
+      require(lsScene->pe32Lightning()->activeCount() == 0u,
+              "Restored lightning segment (remainingTicks=2) must expire after 2 ticks");
     }
   }
 

@@ -1508,6 +1508,14 @@ void restoreSavedActiveEffects(
       extKind = cs::NativeExtendedEffectKind::castDelivery;
     } else if (et == 6u && isLiveBallisticEt6Spell(spellId)) {
       extKind = cs::NativeExtendedEffectKind::castDelivery;
+    } else if (et == 21u) {
+      // Exact Chaos.exe ET 0x15 (FXA_21 Lightning, LightSourceDiameter = 10):
+      // restore active lightning bolt effect so [FXA_21]'s diameter-10 dynamic
+      // terrain light stays synchronized with restored 0x004e0fd0 (records-40)
+      // 3D lightning segments across .sav loads / visual re-anchors.
+      if (spellId != 72u && spellId != 87u && spellId != 88u && spellId != 100u)
+        spellId = 72u;
+      extKind = cs::NativeExtendedEffectKind::lightning;
     } else if ((spellId == 35u || spellId == 75u || spellId == 76u || spellId == 77u) &&
                et != 6u && et != 7u && et != 30u && et != 8u && et != 13u &&
                et != 17u && et != 44u && et != 45u) {
@@ -1626,6 +1634,27 @@ void restoreSavedActiveEffects(
       ex.resolved = false;
       ex.pulseCounter = (f < 33u) ? (33u - f) : 0u;
       ex.remainingTicks = ex.pulseCounter + 2u;
+    } else if (et == 21u) {
+      // Keep [FXA_21] diameter-10 dynamic light active for the remaining saved
+      // ticks without re-triggering strike damage or double-spawning bolts.
+      ef.placement.active = true;
+      if (se.worldX > 0 || se.worldY > 0 || se.worldZ > 0) {
+        ef.placement.units = {
+            static_cast<unsigned>(std::max(0, se.worldX)),
+            static_cast<unsigned>(std::max(0, se.worldY)),
+            static_cast<unsigned>(std::max(0, se.worldZ))};
+      } else {
+        ef.placement.units = {
+            static_cast<unsigned>(std::max(0, cell.x) * 32 + 16),
+            static_cast<unsigned>(std::max(0, cell.y) * 32 + 16),
+            static_cast<unsigned>(std::max(0, cell.z) * 16 + 16)};
+      }
+      ex.resolved = true;
+      ex.remainingTicks = (se.remainingTicks > 0 && se.remainingTicks <= 60)
+                              ? static_cast<unsigned>(se.remainingTicks)
+                              : 3u;
+      ex.pulseInterval = 6u;
+      ex.pulseCounter = 6u;
     } else if (et == 14u) {
       // Exact Chaos.exe ET 14 (SPELL_58 Fire active ground tile, 0x00497e89..0x00497f31):
       // restore as a cluster Fire tile (hopsRemaining = 64, appliedCount = 17, damage = 0)
@@ -2169,7 +2198,14 @@ void CampaignMissionSession::restoreSavedWizards(
     newBindings.push_back(std::move(b));
   }
   if (!playerWizardPlaced && !c.world.creatures.empty() && c.world.creatures[0].ai.active) {
-    geom.reserve(c.world.creatures[0], c.world.creatures[0].ai.position, true);
+    if (!savedWorld.creatures.empty()) {
+      // Player wizard is dead or already exited through a victory portal in the .sav:
+      // deactivate slot 0 rather than resurrecting him at the mission spawn tile.
+      c.world.creatures[0].ai.active = false;
+      c.world.creatures[0].ai.health = 0;
+    } else {
+      geom.reserve(c.world.creatures[0], c.world.creatures[0].ai.position, true);
+    }
   }
 }
 
@@ -2789,8 +2825,32 @@ void CampaignMissionSession::restoreSavedOpenPortals(
     portals_.push_back(std::move(mp));
     ++report.restoredPortals;
   }
-  if (!portals_.empty())
+  if (!portals_.empty()) {
+    // Match live portal opening (campaign_mission_dialogue_portals.cpp:539-545):
+    // each open portal maintains a permanent owner-0 observation point (range 6)
+    // so its surrounding cells remain illuminated across .sav loads / re-anchors.
+    session_.mutate([&](cs::Continuation &c) {
+      for (const auto &mp : portals_) {
+        if (!mp.open)
+          continue;
+        const bool alreadyPresent = std::any_of(
+            c.native.observationPoints.begin(), c.native.observationPoints.end(),
+            [&](const cs::NativeObservationPoint &op) {
+              return op.permanent && op.owner == 0 && op.position == mp.arenaPosition;
+            });
+        if (alreadyPresent)
+          continue;
+        cs::NativeObservationPoint op;
+        op.position = mp.arenaPosition;
+        op.owner = 0;
+        op.range = 6;
+        op.permanent = true;
+        op.trueSight = false;
+        addObservationPoint(c, op);
+      }
+    });
     relocateCollectibleItemsOffOpenPortals();
+  }
 }
 
 CampaignMissionSession::OriginalBattleImportReport
@@ -2829,6 +2889,24 @@ CampaignMissionSession::applyOriginalSavedWorld(
   ownerMarkerColors_ = {{1u, 2u, 3u, 4u, 5u, 6u, 7u, 0u}};
   hasOwnerMarkerColors_ = false;
   savedCreaturePrintFx_.clear();
+  savedLightningSegments_.clear();
+  savedLightningSegments_.reserve(savedWorld.lightningSegments.size());
+  for (const auto &seg : savedWorld.lightningSegments) {
+    if (seg.remainingTicks <= 0)
+      continue;
+    CampaignMissionCheckpoint::SavedLightningSegment s;
+    s.x0 = seg.x0;
+    s.y0 = seg.y0;
+    s.z0 = seg.z0;
+    s.x1 = seg.x1;
+    s.y1 = seg.y1;
+    s.z1 = seg.z1;
+    s.remainingTicks = seg.remainingTicks;
+    s.style = seg.style;
+    s.param20 = seg.param20;
+    s.param24 = seg.param24;
+    savedLightningSegments_.push_back(s);
+  }
   for (const auto &slot : savedWorld.stateSlots) {
     const std::int32_t peOwner = static_cast<std::int32_t>(slot.slot);
     const bool isPlayerSlot =
@@ -3054,7 +3132,7 @@ CampaignMissionSession::applyOriginalSavedWorld(
       const bool playerRestored = std::any_of(
           pe32IdToSlot.begin(), pe32IdToSlot.end(),
           [](const auto &kv) { return kv.second == 0u; });
-      if (!playerRestored) {
+      if (!playerRestored && savedWorld.creatures.empty()) {
         geom.reserve(c.world.creatures[0], c.world.creatures[0].ai.position, true);
         c.environment.ownerController[0] = 0;
       }

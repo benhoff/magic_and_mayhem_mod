@@ -777,6 +777,13 @@ bool Pe32LightningPool::spawnEntityArc(Pe32SubTilePos fromSub,
     return spawnBolt(p, rngNext);
 }
 
+bool Pe32LightningPool::restoreSegment(const Pe32LightningPoolSegment& segment) {
+    if (segments_.size() >= kPe32LightningPoolCapacity || segment.remainingTicks <= 0)
+        return false;
+    segments_.push_back(segment);
+    return true;
+}
+
 std::size_t Pe32LightningPool::stepTick() {
     // Exact 0x004E0F00..0x004E0F4D forward scan with swap-with-last removal.
     std::size_t removed = 0u;
