@@ -1,15 +1,21 @@
 #include "owner_brain_driver.hpp"
 #include <algorithm>
+#include <array>
 #include <climits>
-#include <set>
 #include <stdexcept>
 namespace mnm::reconstruction::combat {
 void validateOwnerBrainDriver(const OwnerBrainDriver &s) {
   if (s.clock < 0 || s.phase > 4 || bool(s.phase) != s.current.has_value() ||
-      s.execution.size() > 128 ||
-      std::set<unsigned>(s.execution.begin(), s.execution.end()).size() !=
-          s.execution.size())
+      s.execution.size() > 128)
     throw std::invalid_argument("owner brain driver continuation");
+  if (s.execution.size() > 1u) {
+    std::array<unsigned, 128> sorted{};
+    std::copy(s.execution.begin(), s.execution.end(), sorted.begin());
+    const auto end = sorted.begin() + std::ptrdiff_t(s.execution.size());
+    std::sort(sorted.begin(), end);
+    if (std::adjacent_find(sorted.begin(), end) != end)
+      throw std::invalid_argument("owner brain driver continuation");
+  }
 }
 int ownerWorldBrainAllocation(int total) {
   if (total < 0 || total > 1000000)

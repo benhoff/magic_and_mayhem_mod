@@ -1,9 +1,18 @@
 #include "owner_task_probe.hpp"
 #include <algorithm>
+#include <array>
 #include <climits>
-#include <set>
+#include <cstdint>
 #include <stdexcept>
 namespace mnm::reconstruction::combat {
+namespace {
+struct ProbeIndexScratch {
+  std::array<std::uint32_t, 4096> recStamp{};
+  std::array<int, 4096> pred{};
+  std::array<std::uint32_t, 4096> seenStamp{};
+  std::uint32_t gen = 0;
+};
+} // namespace
 OwnerTaskProbeResult
 advanceOwnerTaskProbe(OwnerTaskProbe &s, std::vector<NavigationRegion> &g,
                       int from, int to, const RegionalQuery &q, Extent d,
@@ -23,19 +32,43 @@ advanceOwnerTaskProbe(OwnerTaskProbe &s, std::vector<NavigationRegion> &g,
   const bool reached = searchNavigationRegions(
       g, from, to, q, d, ignored, expansions, false, s.search, services);
   s.path.clear();
-  std::set<int> seen;
+  s.path.reserve(std::min<std::size_t>(s.search.records.size(), 64u));
+  thread_local ProbeIndexScratch scratch;
+  if (++scratch.gen == 0u) {
+    scratch.recStamp.fill(0u);
+    scratch.seenStamp.fill(0u);
+    scratch.gen = 1u;
+  }
+  const std::uint32_t gen = scratch.gen;
+  for (const auto &r : s.search.records) {
+    if (r.node >= 0 && r.node < 4096 &&
+        scratch.recStamp[std::size_t(r.node)] != gen) {
+      scratch.recStamp[std::size_t(r.node)] = gen;
+      scratch.pred[std::size_t(r.node)] = r.predecessor;
+    }
+  }
   for (int node = s.search.best;;) {
-    if (!seen.insert(node).second)
+    if (node >= 0 && node < 4096) {
+      if (scratch.seenStamp[std::size_t(node)] == gen)
+        throw std::invalid_argument("owner probe predecessor cycle");
+      scratch.seenStamp[std::size_t(node)] = gen;
+    } else if (std::find(s.path.begin(), s.path.end(), node) != s.path.end()) {
       throw std::invalid_argument("owner probe predecessor cycle");
+    }
     s.path.push_back(node);
     if (node == from)
       break;
-    const auto at =
-        std::find_if(s.search.records.begin(), s.search.records.end(),
-                     [&](const auto &r) { return r.node == node; });
-    if (at == s.search.records.end())
-      throw std::invalid_argument("owner probe missing predecessor");
-    node = at->predecessor;
+    if (node >= 0 && node < 4096 &&
+        scratch.recStamp[std::size_t(node)] == gen) {
+      node = scratch.pred[std::size_t(node)];
+    } else {
+      const auto at =
+          std::find_if(s.search.records.begin(), s.search.records.end(),
+                       [&](const auto &r) { return r.node == node; });
+      if (at == s.search.records.end())
+        throw std::invalid_argument("owner probe missing predecessor");
+      node = at->predecessor;
+    }
   }
   const int refund =
       expansions > 0

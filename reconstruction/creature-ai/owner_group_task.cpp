@@ -1,8 +1,9 @@
 #include "owner_group_task.hpp"
 #include <algorithm>
+#include <array>
 #include <climits>
 #include <cmath>
-#include <set>
+#include <cstdint>
 #include <stdexcept>
 namespace mnm::reconstruction::combat {
 namespace {
@@ -37,12 +38,13 @@ OwnerSourceGroupResult executeOwnerSourceGroupTask(
       task.root >= task.groups.nodes.size() || percent < 0 || percent > 10000 ||
       budget < INT_MIN + 8)
     throw std::invalid_argument("owner source group task domain");
-  std::set<unsigned> seen;
+  std::array<std::uint8_t, 125> seen{};
   for (unsigned i = 0; i < members.size(); ++i) {
     auto id = members[i];
-    if (id >= size || !seen.insert(id).second || raw[i] < 0 ||
+    if (id >= size || seen[id] != 0u || raw[i] < 0 ||
         raw[i] > 100000 || net[i] < -100000 || net[i] > raw[i])
       throw std::invalid_argument("owner source group member domain");
+    seen[id] = 1u;
     const auto &a = world.creatures[id].ai;
     if (!a.active || !a.health || a.owner != int(owner))
       throw std::invalid_argument("owner source group inactive member");
@@ -71,20 +73,27 @@ OwnerSourceGroupResult executeOwnerSourceGroupTask(
     return out;
   auto &root = task.groups.nodes[task.root];
   auto &nodes = task.groups.nodes;
-  std::vector<unsigned> leaves, stack{task.root};
-  while (!stack.empty()) {
-    auto id = stack.back();
-    stack.pop_back();
+  std::array<unsigned, 251> leaves;
+  std::array<unsigned, 251> stack;
+  std::size_t leafCount = 0;
+  std::size_t stackTop = 0;
+  stack[stackTop++] = task.root;
+  while (stackTop > 0) {
+    const auto id = stack[--stackTop];
     if (nodes[id].memoryKey >= 0)
-      leaves.push_back(id);
-    else
-      stack.insert(stack.end(), nodes[id].children.rbegin(),
-                   nodes[id].children.rend());
+      leaves[leafCount++] = id;
+    else {
+      for (auto it = nodes[id].children.rbegin();
+           it != nodes[id].children.rend(); ++it)
+        stack[stackTop++] = *it;
+    }
   }
   bool usable = false;
   int count = 0;
-  std::vector<unsigned> targets;
-  for (auto id : leaves) {
+  std::array<unsigned, 251> targets;
+  std::size_t targetCount = 0;
+  for (std::size_t li = 0; li < leafCount; ++li) {
+    const auto id = leaves[li];
     auto &leaf = nodes[id];
     leaf.activity = 3;
     const auto &rows = knowledge.records[owner];
@@ -109,7 +118,7 @@ OwnerSourceGroupResult executeOwnerSourceGroupTask(
       continue;
     }
     usable = true;
-    targets.push_back(unsigned(r->memory.actor.slot));
+    targets[targetCount++] = unsigned(r->memory.actor.slot);
     ++count;
     root.position = {
         norm(root.position.x + (b.ai.position.x - root.position.x) / count,
@@ -170,7 +179,7 @@ OwnerSourceGroupResult executeOwnerSourceGroupTask(
                       : 0;
   }
   out.continuing = true;
-  std::vector<unsigned> assigned(size);
+  std::array<unsigned, 125> assigned{};
   for (unsigned i = 0; i < members.size(); ++i) {
     const auto &a = world.creatures[members[i]].ai;
     auto &order = out.orders[i];
@@ -187,7 +196,8 @@ OwnerSourceGroupResult executeOwnerSourceGroupTask(
     const bool memberRanged =
         actorRanged && members[i] < actorRanged->size() && (*actorRanged)[members[i]];
     int best = INT_MIN;
-    for (auto id : targets) {
+    for (std::size_t ti = 0; ti < targetCount; ++ti) {
+      const auto id = targets[ti];
       const auto &b = world.creatures[id];
       std::int64_t score64 =
           std::int32_t(((unsigned(threat[id]) - assigned[id]) * 1000u) /

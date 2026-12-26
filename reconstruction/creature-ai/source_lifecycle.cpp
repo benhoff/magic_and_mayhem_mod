@@ -1,14 +1,45 @@
 #include "source_lifecycle.hpp"
 #include <algorithm>
+#include <array>
+#include <cstdint>
 #include <limits>
-#include <set>
 #include <stdexcept>
 namespace mnm::reconstruction::combat {
 namespace {
 constexpr unsigned retired = UINT32_MAX;
+struct Bitset4096 {
+  std::array<std::uint64_t, 64> words{};
+  bool test(unsigned id) const noexcept {
+    return (words[id >> 6] & (std::uint64_t(1u) << (id & 63u))) != 0u;
+  }
+  bool insert(unsigned id) noexcept {
+    const std::uint64_t mask = std::uint64_t(1u) << (id & 63u);
+    auto &w = words[id >> 6];
+    const bool fresh = (w & mask) == 0u;
+    w |= mask;
+    return fresh;
+  }
+};
 void need(bool value, const char *reason) {
   if (!value)
     throw std::invalid_argument(reason);
+}
+void validateSourceSubtree(const SourceGraph &g, unsigned root) {
+  Bitset4096 seen;
+  std::array<unsigned, 4096> stack;
+  std::size_t top = 0;
+  stack[top++] = root;
+  while (top > 0) {
+    const unsigned id = stack[--top];
+    need(id < g.size() && seen.insert(id), "source member graph");
+    const auto &n = g[id];
+    if (!n.actor) {
+      for (auto it = n.children.rbegin(); it != n.children.rend(); ++it) {
+        need(top < stack.size(), "source member graph");
+        stack[top++] = *it;
+      }
+    }
+  }
 }
 template <class C> void removeFrom(C &items, unsigned id) {
   items.erase(std::remove(items.begin(), items.end(), id), items.end());
@@ -70,12 +101,36 @@ void clearSourceChildren(SourceGraph &g, unsigned parent) {
 std::vector<unsigned> ownerSourceMembers(const SourceGraph &g, unsigned root,
                                          int mode) {
   std::vector<unsigned> out;
-  std::set<unsigned> seen;
+  if (g.size() <= 4096u) {
+    Bitset4096 seen;
+    std::array<unsigned, 4096> stack;
+    std::size_t top = 0;
+    stack[top++] = root;
+    while (top > 0) {
+      const unsigned id = stack[--top];
+      need(id < g.size() && seen.insert(id), "source member graph");
+      const auto &n = g[id];
+      if (n.actor) {
+        const auto activity =
+            n.activity <= INT32_MAX ? int(n.activity) : -1 - int(~n.activity);
+        if (activity >= mode)
+          out.push_back(*n.actor);
+      } else {
+        for (auto it = n.children.rbegin(); it != n.children.rend(); ++it) {
+          need(top < stack.size(), "source member graph");
+          stack[top++] = *it;
+        }
+      }
+    }
+    return out;
+  }
+  std::vector<std::uint8_t> seen(g.size(), 0u);
   std::vector<unsigned> stack{root};
   while (!stack.empty()) {
     const unsigned id = stack.back();
     stack.pop_back();
-    need(id < g.size() && seen.insert(id).second, "source member graph");
+    need(id < g.size() && !seen[id], "source member graph");
+    seen[id] = 1u;
     const auto &n = g[id];
     if (n.actor) {
       const auto activity =
@@ -93,49 +148,74 @@ void validateOwnerSourceStorage(const OwnerSourceStorage &s, unsigned actors) {
            v.graph.size() <= 4096 && v.roots.size() == actors &&
            v.actorFlag8e5.size() == actors,
        "source storage shape");
-  std::set<unsigned> live(s.manager.nodes.begin(), s.manager.nodes.end());
-  need(live.size() == s.manager.nodes.size(), "duplicate source storage node");
-  std::set<unsigned> leaves, tasks;
+  Bitset4096 live;
   for (auto id : s.manager.nodes) {
     need(id < v.graph.size(), "source storage node identity");
+    need(live.insert(id), "duplicate source storage node");
+  }
+  Bitset4096 leaves;
+  std::vector<std::uint8_t> largeLeaves;
+  if (actors > 4096u)
+    largeLeaves.assign(actors, 0u);
+  Bitset4096 tasks;
+  std::vector<std::uint8_t> largeTasks;
+  if (v.recipientRoot.size() > 4096u)
+    largeTasks.assign(v.recipientRoot.size(), 0u);
+  for (auto id : s.manager.nodes) {
     const auto &n = v.graph[id];
     need(v.information[id].kind == s.manager.kind && n.roundRobin < 8,
          "source storage node metadata");
-    if (n.actor)
-      need(*n.actor < actors && leaves.insert(*n.actor).second &&
-               n.children.empty(),
+    if (n.actor) {
+      need(*n.actor < actors && n.children.empty(),
            "source storage actor identity");
+      const bool freshLeaf =
+          actors <= 4096u ? leaves.insert(*n.actor)
+                          : (largeLeaves[*n.actor] == 0u
+                                 ? (largeLeaves[*n.actor] = 1u, true)
+                                 : false);
+      need(freshLeaf, "source storage actor identity");
+    }
     if (n.parent) {
-      need(live.count(*n.parent) && !v.graph[*n.parent].actor,
+      need(*n.parent < 4096u && live.test(*n.parent) &&
+               !v.graph[*n.parent].actor,
            "source storage parent");
       const auto &children = v.graph[*n.parent].children;
       need(std::count(children.begin(), children.end(), id) == 1,
            "source storage parent linkage");
     }
     for (auto child : n.children)
-      need(live.count(child) && v.graph.at(child).parent == id,
+      need(child < 4096u && live.test(child) && v.graph.at(child).parent == id,
            "source storage child linkage");
     for (unsigned i = 0; i < 8; ++i)
       need(n.free[i] <= 1 &&
                (n.actor || n.free[i] || n.position[i] <= n.children.size()),
            "source storage cursor");
-    (void)ownerSourceMembers(v.graph, id, 0);
+    validateSourceSubtree(v.graph, id);
     if (auto task = v.information[id].recipient) {
-      need(*task < v.recipientRoot.size() && v.recipientRoot[*task] == id &&
-               tasks.insert(*task).second,
+      need(*task < v.recipientRoot.size() && v.recipientRoot[*task] == id,
            "source storage task linkage");
+      const bool freshTask =
+          v.recipientRoot.size() <= 4096u
+              ? tasks.insert(*task)
+              : (largeTasks[*task] == 0u ? (largeTasks[*task] = 1u, true)
+                                         : false);
+      need(freshTask, "source storage task linkage");
     }
   }
   for (unsigned i = 0; i < actors; ++i)
     if (auto root = v.roots[i][s.manager.kind])
-      need(live.count(*root) && v.graph[*root].actor == i,
+      need(*root < 4096u && live.test(*root) && v.graph[*root].actor == i,
            "source storage actor root");
-  for (unsigned i = 0; i < v.recipientRoot.size(); ++i)
-    need(v.recipientRoot[i] == retired || tasks.count(i), "orphan source task");
+  for (unsigned i = 0; i < v.recipientRoot.size(); ++i) {
+    const bool knownTask = v.recipientRoot.size() <= 4096u ? tasks.test(i)
+                                                           : largeTasks[i] != 0u;
+    need(v.recipientRoot[i] == retired || knownTask, "orphan source task");
+  }
   auto queue = [&](const auto &q) {
-    std::set<unsigned> seen;
+    Bitset4096 seen;
     for (auto id : q)
-      need(live.count(id) && seen.insert(id).second, "source queue identity");
+      need(id < 4096u && live.test(id) && seen.insert(id),
+           "source queue identity");
   };
   queue(s.pending.general);
   queue(s.pending.wizard);
@@ -195,13 +275,21 @@ OwnerSourceTopologyChange splitOwnerSource(OwnerSourceStorage &s,
   need(!s.sources.graph.at(root).actor && !s.sources.graph[root].parent &&
            !moved.empty() && moved.size() < all.size(),
        "source split domain");
-  std::set<unsigned> seen;
+  Bitset4096 seen;
+  std::vector<std::uint8_t> largeSeen;
+  if (s.sources.graph.size() > 4096u)
+    largeSeen.assign(s.sources.graph.size(), 0u);
   for (auto leaf : moved) {
     need(leaf < s.sources.graph.size() && s.sources.graph[leaf].actor &&
              std::find(all.begin(), all.end(), *s.sources.graph[leaf].actor) !=
-                 all.end() &&
-             seen.insert(leaf).second,
+                 all.end(),
          "source split leaf");
+    const bool fresh = s.sources.graph.size() <= 4096u
+                           ? seen.insert(leaf)
+                           : (largeSeen[leaf] == 0u
+                                  ? (largeSeen[leaf] = 1u, true)
+                                  : false);
+    need(fresh, "source split leaf");
   }
   OwnerSourceTopologyChange out;
   retireTask(s, root, out.retiredTasks);

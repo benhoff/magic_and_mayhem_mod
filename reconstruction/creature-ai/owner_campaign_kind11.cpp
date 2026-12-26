@@ -69,21 +69,26 @@ void inspectRoute(CampaignKind11Task &task, CampaignTaskId actor, int start, int
   };
   if (task.resetRoute) {
     task.resetRoute = false;
-    route = {};
+    route.open.clear();
+    route.records.clear();
+    route.initialized = false;
     route.records[NodeId(start)].priority = 0;
     route.open.emplace(0, NodeId(start));
     route.best_node = NodeId(start);
     route.best_heuristic = heuristic(route.best_node);
   }
+  std::int32_t goalPriority = route.open.empty()
+      ? std::numeric_limits<std::int32_t>::max()
+      : route.records[goal].priority;
   while (!route.open.empty()) {
-    const auto top = route.open.begin();
-    const auto [priority, region] = *top;
-    if (priority >= route.records[goal].priority || units <= 0)
+    const auto [priority, region] = route.open.top();
+    if (priority >= goalPriority || units <= 0)
       break;
-    const auto edges = s.expand(actor, int(region), route.records[region].movement);
+    const MovementPayload priorMovement = route.records[region].movement;
+    const auto edges = s.expand(actor, int(region), priorMovement);
     if (--units <= 0)
       return;
-    route.open.erase(top);
+    route.open.pop();
     const auto prior = heuristic(region);
     for (const auto &edge : edges) {
       const auto h = heuristic(edge.node);
@@ -93,6 +98,8 @@ void inspectRoute(CampaignKind11Task &task, CampaignTaskId actor, int start, int
       if (cost >= record.priority)
         continue;
       record = {cost, region, edge.movement};
+      if (edge.node == goal)
+        goalPriority = cost;
       route.open.emplace(cost, edge.node);
       if (h < route.best_heuristic) {
         route.best_node = edge.node;

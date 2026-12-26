@@ -1,7 +1,8 @@
 #include "owner_memory_groups.hpp"
 #include <algorithm>
+#include <array>
 #include <climits>
-#include <set>
+#include <cstdint>
 #include <stdexcept>
 namespace mnm::reconstruction::combat {
 namespace {
@@ -31,13 +32,17 @@ void validateOwnerMemoryGroups(const OwnerMemoryGroups &s, Extent d) {
   need(s.nodes.size() <= 251 && s.nodes[0].parent == -1 &&
            s.nodes[0].memoryKey == -1,
        "owner groups root");
-  std::vector<unsigned> seen(s.nodes.size());
-  std::vector<unsigned> stack{0};
-  std::set<int> keys;
-  while (!stack.empty()) {
-    auto id = stack.back();
-    stack.pop_back();
-    need(id < s.nodes.size() && !seen[id]++, "owner groups topology");
+  const std::size_t nodeCount = s.nodes.size();
+  std::array<std::uint8_t, 251> seen{};
+  std::array<unsigned, 251> stack;
+  std::array<int, 251> keys;
+  std::size_t top = 0;
+  std::size_t keyCount = 0;
+  stack[top++] = 0u;
+  while (top > 0) {
+    const auto id = stack[--top];
+    need(id < nodeCount && seen[id] == 0u, "owner groups topology");
+    seen[id] = 1u;
     const auto &n = s.nodes[id];
     need(n.memoryKey >= -1 && n.activity <= 3 && n.children.size() <= 125,
          "owner groups activity/children");
@@ -48,19 +53,27 @@ void validateOwnerMemoryGroups(const OwnerMemoryGroups &s, Extent d) {
                n.uncertaintySquared >= 0 && n.uncertaintySquared <= 1024000000,
            "owner groups node");
     }
-    if (n.memoryKey >= 0)
-      need(n.children.empty() && keys.insert(n.memoryKey).second,
-           "owner groups leaf key");
-    else
+    if (n.memoryKey >= 0) {
+      need(n.children.empty(), "owner groups leaf key");
+      keys[keyCount++] = n.memoryKey;
+    } else
       need(id == 0 || !n.children.empty(), "owner groups empty group");
     for (auto child : n.children) {
-      need(child < s.nodes.size() && s.nodes[child].parent == int(id),
+      need(child < nodeCount && s.nodes[child].parent == int(id) &&
+               top < stack.size(),
            "owner groups parent");
-      stack.push_back(child);
+      stack[top++] = child;
     }
   }
-  need(std::all_of(seen.begin(), seen.end(), [](auto v) { return v == 1; }),
-       "owner groups unreachable node");
+  if (keyCount > 1u) {
+    std::sort(keys.begin(), keys.begin() + std::ptrdiff_t(keyCount));
+    need(std::adjacent_find(keys.begin(),
+                            keys.begin() + std::ptrdiff_t(keyCount)) ==
+             keys.begin() + std::ptrdiff_t(keyCount),
+         "owner groups leaf key");
+  }
+  for (std::size_t i = 0; i < nodeCount; ++i)
+    need(seen[i] == 1u, "owner groups unreachable node");
 }
 void buildOwnerMemoryGroups(
     OwnerMemoryGroups &out, const OwnerKnowledge &knowledge, unsigned owner,
@@ -74,7 +87,9 @@ void buildOwnerMemoryGroups(
     return;
   need(knowledge.records[owner].size() <= 125, "owner groups record bound");
   OwnerMemoryGroups s;
+  s.nodes.reserve(knowledge.records[owner].size() * 2u + 1u);
   s.nodes.emplace_back();
+  s.nodes[0].children.reserve(knowledge.records[owner].size());
   for (const auto &r : knowledge.records[owner]) {
     const auto &a = r.memory.actor;
     need(a.owner >= 0 && a.owner < 8, "owner groups memory owner");
@@ -144,6 +159,27 @@ void buildOwnerMemoryGroups(
 }
 std::vector<int> ownerGroupKeys(const OwnerMemoryGroups &s, unsigned root) {
   std::vector<int> result;
+  result.reserve(std::min<std::size_t>(s.nodes.size(), 125u));
+  if (s.nodes.size() <= 251u) {
+    std::array<unsigned, 251> stack;
+    std::size_t top = 0;
+    stack[top++] = root;
+    unsigned visits = 0;
+    while (top > 0) {
+      need(++visits <= s.nodes.size(), "owner group key traversal");
+      const auto id = stack[--top];
+      const auto &n = s.nodes.at(id);
+      if (n.memoryKey >= 0)
+        result.push_back(n.memoryKey);
+      else {
+        for (auto it = n.children.rbegin(); it != n.children.rend(); ++it) {
+          need(top < stack.size(), "owner group key traversal");
+          stack[top++] = *it;
+        }
+      }
+    }
+    return result;
+  }
   std::vector<unsigned> stack{root};
   unsigned visits = 0;
   while (!stack.empty()) {

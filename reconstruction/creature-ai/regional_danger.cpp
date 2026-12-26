@@ -1,7 +1,7 @@
 #include "regional_danger.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
-#include <set>
 #include <stdexcept>
 namespace mnm::reconstruction::combat {
 namespace {
@@ -59,14 +59,32 @@ const RegionalDangerActor *actor(const RegionalDangerInputs &in, int slot) {
                          [&](auto &a) { return a.slot == slot; });
   return it == in.actors.end() ? nullptr : &*it;
 }
-std::vector<int> vicinity(const std::vector<NavigationRegion> &g, int start,
-                          const CreatureMovementParameters &p, unsigned depth) {
-  std::vector<int> out;
-  out.reserve(32);
-  std::vector<int> front;
-  front.reserve(16);
-  std::vector<int> next;
-  next.reserve(32);
+struct VicinityNodes {
+  static constexpr std::size_t kStackCap = 256;
+  std::array<int, kStackCap> stack;
+  std::vector<int> heap;
+  std::size_t count = 0;
+  void push_back(int v) {
+    if (heap.empty()) {
+      if (count < kStackCap) {
+        stack[count++] = v;
+        return;
+      }
+      heap.reserve(kStackCap * 2);
+      heap.insert(heap.end(), stack.begin(), stack.end());
+    }
+    heap.push_back(v);
+    ++count;
+  }
+  const int *data() const { return heap.empty() ? stack.data() : heap.data(); }
+  std::size_t size() const { return count; }
+  const int *begin() const { return data(); }
+  const int *end() const { return data() + count; }
+  int operator[](std::size_t i) const { return data()[i]; }
+};
+VicinityNodes vicinity(const std::vector<NavigationRegion> &g, int start,
+                       const CreatureMovementParameters &p, unsigned depth) {
+  VicinityNodes out;
   std::array<std::uint8_t, 512> stackVisited{};
   std::vector<std::uint8_t> heapVisited;
   std::uint8_t *visited = stackVisited.data();
@@ -77,23 +95,23 @@ std::vector<int> vicinity(const std::vector<NavigationRegion> &g, int start,
   if (start >= 0 && unsigned(start) < g.size()) {
     visited[unsigned(start)] = 1u;
     out.push_back(start);
-    front.push_back(start);
   }
-  for (unsigned n = 0; n < depth; ++n) {
-    next.clear();
-    for (int id : front)
+  std::size_t layerBegin = 0;
+  std::size_t layerEnd = out.size();
+  for (unsigned n = 0; n < depth && layerBegin < layerEnd; ++n) {
+    for (std::size_t i = layerBegin; i < layerEnd; ++i) {
+      const int id = out[i];
       for (auto &e : g.at(unsigned(id)).connections)
         if (regionConnectionAdmitted(e, p)) {
           const int dst = e.destination;
           if (dst >= 0 && unsigned(dst) < g.size() && !visited[unsigned(dst)]) {
             visited[unsigned(dst)] = 1u;
             out.push_back(dst);
-            next.push_back(dst);
           }
         }
-    front.swap(next);
-    if (front.empty())
-      break;
+    }
+    layerBegin = layerEnd;
+    layerEnd = out.size();
   }
   return out;
 }
@@ -284,7 +302,8 @@ bool regionalDangerCenter(const std::vector<NavigationRegion> &g, int start,
                           int end, const CreatureMovementParameters &p,
                           Extent d, int &center) {
   center = -1;
-  std::vector<int> path{start};
+  VicinityNodes path;
+  path.push_back(start);
   while (start != end) {
     unsigned best = square(g.at(unsigned(start)).position,
                            g.at(unsigned(end)).position, d, false);

@@ -69,31 +69,35 @@ std::vector<Cell> approach(CampaignEntanglingEvaluator &task, Cell from, Campaig
   auto &route = task.route;
   if (task.resetSearch) {
     task.resetSearch = false;
-    route = {};
+    route.open.clear();
+    route.records.clear();
+    route.initialized = false;
     route.open.emplace(0, start);
     route.records[start].priority = 0;
     route.best_node = start;
     route.best_heuristic = heuristic(start);
   }
   bool budgetExit = false;
+  std::int32_t endPriority = route.open.empty()
+      ? std::numeric_limits<std::int32_t>::max()
+      : route.records[end].priority;
   while (!route.open.empty()) {
-    const auto first = route.open.begin();
-    const auto priority = first->first;
-    const auto node = first->second;
-    if (priority >= route.records[end].priority)
+    const auto [priority, node] = route.open.top();
+    if (priority >= endPriority)
       break;
     if (units <= 0) {
       budgetExit = true;
       break;
     }
-    const auto neighbors = s.expand(task.nearest, node, route.records[node].movement);
+    const MovementPayload priorMovement = route.records[node].movement;
+    const auto neighbors = s.expand(task.nearest, node, priorMovement);
     --units;
     // The expansion that uses the last unit leaves its queue entry pending.
     if (units <= 0) {
       budgetExit = true;
       break;
     }
-    route.open.erase(first);
+    route.open.pop();
     const auto currentHeuristic = heuristic(node);
     for (const auto &neighbor : neighbors) {
       const auto h = heuristic(neighbor.node);
@@ -102,6 +106,8 @@ std::vector<Cell> approach(CampaignEntanglingEvaluator &task, Cell from, Campaig
       auto &record = route.records[neighbor.node];
       if (cost < record.priority) {
         record = {cost, node, neighbor.movement};
+        if (neighbor.node == end)
+          endPriority = cost;
         route.open.emplace(cost, neighbor.node);
         if (h < route.best_heuristic) {
           route.best_node = neighbor.node;

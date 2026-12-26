@@ -88,7 +88,9 @@ std::vector<int> hostileTaskCandidateFeatures(const OwnerPlannerActor &a,
     if (value < 0 || value > 100000000)
       throw std::invalid_argument("owner task path feature");
   const auto prefix = hostileTaskFeatures(a, b, d);
-  std::vector<int> out(prefix.begin(), prefix.end());
+  std::vector<int> out;
+  out.reserve(prefix.size() + path.size() + 2u);
+  out.assign(prefix.begin(), prefix.end());
   out.push_back(int(std::sqrt(static_cast<long double>(radius))));
   out.insert(out.end(), path.begin(), path.end());
   out.push_back(assigned);

@@ -2,7 +2,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <set>
 #include <stdexcept>
 namespace mnm::reconstruction::combat {
 void validateOwnerSourceDecision(const OwnerSourceDecision &s) {
@@ -21,31 +20,45 @@ ownerSourceSplitMembers(const OwnerSourceDecisionInputs &i,
     throw std::invalid_argument("source decision partition domain");
   // 423590 inserts speed->traversal-index into a unique-key tree. Equal
   // speeds retain the first inserted actor, rather than another rank entry.
-  std::vector<unsigned> order;
-  std::set<int> keys;
-  for (unsigned j = 0; j < i.members.size(); ++j)
-    if (keys.insert(i.speeds[j]).second)
-      order.push_back(j);
-  std::stable_sort(order.begin(), order.end(), [&](unsigned a, unsigned b) {
+  std::array<unsigned, 125> order{};
+  std::array<int, 125> keys{};
+  std::size_t count = 0;
+  for (unsigned j = 0; j < i.members.size(); ++j) {
+    const int spd = i.speeds[j];
+    if (std::find(keys.begin(), keys.begin() + std::ptrdiff_t(count), spd) ==
+        keys.begin() + std::ptrdiff_t(count)) {
+      keys[count] = spd;
+      order[count] = j;
+      ++count;
+    }
+  }
+  const auto orderEnd = order.begin() + std::ptrdiff_t(count);
+  std::stable_sort(order.begin(), orderEnd, [&](unsigned a, unsigned b) {
     return i.speeds[a] > i.speeds[b];
   });
-  order.resize((order.size() + 1) / 2);
-  std::sort(order.begin(), order.end());
+  const std::size_t half = (count + 1u) / 2u;
+  std::sort(order.begin(), order.begin() + std::ptrdiff_t(half));
   std::vector<unsigned> out;
-  for (auto j : order)
-    out.push_back(i.members[j]);
+  out.reserve(half);
+  for (std::size_t k = 0; k < half; ++k)
+    out.push_back(i.members[order[k]]);
   return out;
 }
 void validateOwnerSourceDecisionInputs(const OwnerSourceDecisionInputs &i,
                                        unsigned maxMembers) {
   const unsigned cap = std::clamp(maxMembers, 3u, 125u);
-  std::set<unsigned> unique(i.members.begin(), i.members.end());
-  unique.insert(i.otherMembers.begin(), i.otherMembers.end());
-  if (i.members.empty() || i.members.size() + i.otherMembers.size() > cap ||
-      i.members.size() != i.speeds.size() ||
-      unique.size() != i.members.size() + i.otherMembers.size() ||
+  const std::size_t total = i.members.size() + i.otherMembers.size();
+  if (i.members.empty() || total > cap || i.members.size() != i.speeds.size() ||
       (i.otherTask && i.otherMembers.empty()))
     throw std::invalid_argument("source decision input domain");
+  if (total > 1u) {
+    std::array<unsigned, 125> unique{};
+    auto pos = std::copy(i.members.begin(), i.members.end(), unique.begin());
+    pos = std::copy(i.otherMembers.begin(), i.otherMembers.end(), pos);
+    std::sort(unique.begin(), pos);
+    if (std::adjacent_find(unique.begin(), pos) != pos)
+      throw std::invalid_argument("source decision input domain");
+  }
   if (i.otherTask)
     validateOwnerPreviousTask(*i.otherTask);
 }

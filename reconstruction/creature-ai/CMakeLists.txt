@@ -152,3 +152,13 @@ add_executable(owner-campaign-final-test ../../tests/owner-campaign-final-test.c
 target_link_libraries(owner-campaign-final-test PRIVATE mnm-original-creature-ai)
 target_compile_options(owner-campaign-final-test PRIVATE -Wall -Wextra -Werror -pedantic)
 add_test(NAME owner-campaign-final COMMAND owner-campaign-final-test)
+
+add_executable(creature-ai-edge-coverage-test ../../tests/creature-ai-edge-coverage-test.cpp
+    regional_graph.cpp regional_maintenance.cpp
+    owner_brain_driver.cpp owner_group_task.cpp
+    source_decision.cpp source_lifecycle.cpp source_graph.cpp source_pending.cpp source_owned.cpp source_controller.cpp
+    ../pathfinding/route_line.cpp)
+target_link_libraries(creature-ai-edge-coverage-test PRIVATE mnm-original-creature-ai)
+target_include_directories(creature-ai-edge-coverage-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(creature-ai-edge-coverage-test PRIVATE -Wall -Wextra -Werror -pedantic -UNDEBUG)
+add_test(NAME creature-ai-edge-coverage COMMAND creature-ai-edge-coverage-test)
