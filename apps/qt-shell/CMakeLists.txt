@@ -73,11 +73,13 @@ add_library(mnm-pure-native-battle STATIC
     pure_native_battle_audio.hpp
     pure_native_battle_replay.cpp
     pure_native_battle_replay.hpp
+    pure_native_grimoire_adapter.cpp
+    pure_native_grimoire_adapter.hpp
     pure_native_music_host.cpp
     pure_native_music_host.hpp)
 set_target_properties(mnm-pure-native-battle PROPERTIES AUTOMOC ON)
 target_include_directories(mnm-pure-native-battle PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(mnm-pure-native-battle PUBLIC mnm-main-menu mnm-battle-replay mnm-save-library mnm-qt-lockstep-transport Qt6::Widgets Qt6::OpenGLWidgets Qt6::OpenGL Qt6::Multimedia Qt6::Network mnm-audio-music PRIVATE mnm-battle-viewer mnm-renderer mnm-audio-output mnm-audio-loader mnm-audio-sound-catalog mnm-multiplayer-catalog)
+target_link_libraries(mnm-pure-native-battle PUBLIC mnm-main-menu mnm-battle-replay mnm-save-library mnm-qt-lockstep-transport mnm-difficulty-artifacts mnm-grimoire-research mnm-grimoire-catalog Qt6::Widgets Qt6::OpenGLWidgets Qt6::OpenGL Qt6::Multimedia Qt6::Network mnm-audio-music PRIVATE mnm-battle-viewer mnm-renderer mnm-audio-output mnm-audio-loader mnm-audio-sound-catalog mnm-multiplayer-catalog)
 target_compile_options(mnm-pure-native-battle PRIVATE -Wall -Wextra -Werror -pedantic)
 add_library(mnm-native-playback STATIC native_playback.cpp playback_audio_devices.cpp)
 target_include_directories(mnm-native-playback PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -97,8 +99,6 @@ add_library(mnm-pure-native-campaign STATIC
     pure_native_campaign_state.hpp
     pure_native_quick_battle.cpp
     pure_native_quick_battle.hpp
-    pure_native_grimoire_adapter.cpp
-    pure_native_grimoire_adapter.hpp
     pure_native_fmv_widget.cpp
     pure_native_fmv_widget.hpp)
 set_source_files_properties(

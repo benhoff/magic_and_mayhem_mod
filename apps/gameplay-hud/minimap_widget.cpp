@@ -2,6 +2,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QTimer>
 #include <algorithm>
 #include <cmath>
 
@@ -34,7 +35,17 @@ MinimapWidget::MinimapWidget(QWidget *parent) : QWidget(parent) {
   setFocusPolicy(Qt::NoFocus);
   setMouseTracking(true);
   setMinimumSize(116, 116);
-  setToolTip(QStringLiteral("Left-click or drag to pan camera • Right-click to order selected units"));
+  setToolTip(QStringLiteral(
+      "Left-click or drag to pan camera • Right-click to order selected units (Shift queues)"));
+  pingClock_.start();
+  pingTimer_ = new QTimer(this);
+  pingTimer_->setInterval(40);
+  connect(pingTimer_, &QTimer::timeout, this, [this] {
+    pruneExpiredPings();
+    if (pings_.empty())
+      pingTimer_->stop();
+    update();
+  });
 }
 
 QSize MinimapWidget::sizeHint() const { return QSize(160, 160); }
@@ -168,6 +179,15 @@ std::optional<CellCoord> MinimapWidget::widgetToCell(const QPointF &pos) const {
   const QRect area = mapRect();
   if (area.width() <= 0 || area.height() <= 0 || !area.contains(pos.toPoint()))
     return std::nullopt;
+  return widgetToCellClamped(pos);
+}
+
+std::optional<CellCoord> MinimapWidget::widgetToCellClamped(const QPointF &pos) const {
+  if (minimap_.mapWidth <= 0 || minimap_.mapHeight <= 0)
+    return std::nullopt;
+  const QRect area = mapRect();
+  if (area.width() <= 0 || area.height() <= 0)
+    return std::nullopt;
   const double ux = std::clamp((pos.x() - area.left()) / double(area.width()), 0.0, 0.999999);
   const double uy = std::clamp((pos.y() - area.top()) / double(area.height()), 0.0, 0.999999);
   const QPointF mapNorm = unorientNormalized(ux, uy);
@@ -176,6 +196,52 @@ std::optional<CellCoord> MinimapWidget::widgetToCell(const QPointF &pos) const {
   const int cy = std::clamp(int(std::floor(mapNorm.y() * minimap_.mapHeight)), 0,
                             minimap_.mapHeight - 1);
   return CellCoord{cx, cy, minimap_.cameraCenter.z};
+}
+
+void MinimapWidget::addPing(const CellCoord &cell, MinimapPingKind kind, std::uint32_t durationMs) {
+  if (durationMs == 0u)
+    return;
+  if (!pingClock_.isValid())
+    pingClock_.start();
+  pruneExpiredPings();
+  const std::uint64_t nowMs = static_cast<std::uint64_t>(std::max<qint64>(0, pingClock_.elapsed()));
+  // Coalesce nearly-identical pings at the same location/kind within 250ms.
+  for (auto &existing : pings_) {
+    if (existing.kind == kind && std::abs(existing.cell.x - cell.x) <= 2 &&
+        std::abs(existing.cell.y - cell.y) <= 2 && nowMs - existing.createdMs < 250u) {
+      existing.createdMs = nowMs;
+      existing.durationMs = std::max(existing.durationMs, durationMs);
+      update();
+      return;
+    }
+  }
+  constexpr std::size_t kMaxPings = 12u;
+  if (pings_.size() >= kMaxPings)
+    pings_.erase(pings_.begin());
+  pings_.push_back(HudMinimapPing{cell, kind, nowMs, durationMs});
+  if (pingTimer_ && !pingTimer_->isActive())
+    pingTimer_->start();
+  update();
+}
+
+void MinimapWidget::clearPings() {
+  if (pings_.empty())
+    return;
+  pings_.clear();
+  if (pingTimer_ && pingTimer_->isActive())
+    pingTimer_->stop();
+  update();
+}
+
+void MinimapWidget::pruneExpiredPings() {
+  if (pings_.empty() || !pingClock_.isValid())
+    return;
+  const std::uint64_t nowMs = static_cast<std::uint64_t>(std::max<qint64>(0, pingClock_.elapsed()));
+  pings_.erase(std::remove_if(pings_.begin(), pings_.end(),
+                              [nowMs](const HudMinimapPing &ping) {
+                                return nowMs >= ping.createdMs + std::uint64_t(ping.durationMs);
+                              }),
+               pings_.end());
 }
 
 std::optional<QPointF> MinimapWidget::cellToWidget(const CellCoord &cell) const {
@@ -399,6 +465,62 @@ void MinimapWidget::paintEvent(QPaintEvent *) {
     painter.drawRect(QRectF(center->x() - 14.0, center->y() - 10.0, 28.0, 20.0));
   }
 
+  // Animated minimap alert & order pings (clipped to minimap area).
+  if (!pings_.empty() && pingClock_.isValid()) {
+    const std::uint64_t nowMs =
+        static_cast<std::uint64_t>(std::max<qint64>(0, pingClock_.elapsed()));
+    painter.save();
+    painter.setClipRect(area);
+    for (const auto &ping : pings_) {
+      if (nowMs < ping.createdMs || nowMs >= ping.createdMs + std::uint64_t(ping.durationMs))
+        continue;
+      const auto pt = cellToWidget(ping.cell);
+      if (!pt)
+        continue;
+      const double progress =
+          double(nowMs - ping.createdMs) / double(std::max<std::uint32_t>(1u, ping.durationMs));
+      const QColor baseColor =
+          ping.kind == MinimapPingKind::attackAlert       ? QColor(255, 76, 68)
+          : ping.kind == MinimapPingKind::placeOfPowerAlert ? QColor(255, 214, 88)
+          : ping.kind == MinimapPingKind::order             ? QColor(92, 224, 255)
+                                                            : QColor(240, 226, 182);
+      const int waves = (ping.kind == MinimapPingKind::attackAlert ||
+                         ping.kind == MinimapPingKind::placeOfPowerAlert)
+                            ? 2
+                            : 1;
+      for (int w = 0; w < waves; ++w) {
+        const double phase = std::fmod(progress * double(waves) + double(w) * 0.5, 1.0);
+        const double fade = (1.0 - progress) * (1.0 - phase * 0.75);
+        const int alpha = std::clamp(int(std::lround(fade * 235.0)), 0, 255);
+        if (alpha <= 0)
+          continue;
+        const double maxRadius =
+            (ping.kind == MinimapPingKind::order) ? 14.0 : 20.0;
+        const double radius = 3.0 + phase * maxRadius;
+        QColor ringColor = baseColor;
+        ringColor.setAlpha(alpha);
+        painter.setPen(QPen(ringColor, ping.kind == MinimapPingKind::attackAlert ? 2.0 : 1.6));
+        painter.setBrush(Qt::NoBrush);
+        if (ping.kind == MinimapPingKind::placeOfPowerAlert) {
+          const QPolygonF diamond{{pt->x(), pt->y() - radius},
+                                  {pt->x() + radius, pt->y()},
+                                  {pt->x(), pt->y() + radius},
+                                  {pt->x() - radius, pt->y()}};
+          painter.drawPolygon(diamond);
+        } else {
+          painter.drawEllipse(*pt, radius, radius);
+        }
+      }
+      // Center beacon dot while active.
+      QColor dotColor = baseColor;
+      dotColor.setAlpha(std::clamp(int(std::lround((1.0 - progress) * 240.0)), 0, 255));
+      painter.setPen(Qt::NoPen);
+      painter.setBrush(dotColor);
+      painter.drawEllipse(*pt, 2.5, 2.5);
+    }
+    painter.restore();
+  }
+
   // Compass orientation tag in top-right corner of minimap.
   static constexpr const char *kCompass[] = {"N", "E", "S", "W"};
   painter.setPen(QColor(225, 200, 140, 210));
@@ -434,7 +556,7 @@ void MinimapWidget::mousePressEvent(QMouseEvent *event) {
 
 void MinimapWidget::mouseMoveEvent(QMouseEvent *event) {
   if (draggingCamera_ && (event->buttons() & Qt::LeftButton)) {
-    if (const auto cell = widgetToCell(event->position())) {
+    if (const auto cell = widgetToCellClamped(event->position())) {
       if (!lastDragCell_ || *lastDragCell_ != *cell) {
         lastDragCell_ = *cell;
         Q_EMIT cameraMoveRequested(*cell);
@@ -443,6 +565,11 @@ void MinimapWidget::mouseMoveEvent(QMouseEvent *event) {
     event->accept();
     return;
   }
+  const bool overMap = mapRect().contains(event->position().toPoint());
+  if (overMap && cursor().shape() != Qt::PointingHandCursor)
+    setCursor(Qt::PointingHandCursor);
+  else if (!overMap && cursor().shape() != Qt::ArrowCursor)
+    unsetCursor();
   QWidget::mouseMoveEvent(event);
 }
 

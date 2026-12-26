@@ -81,7 +81,7 @@ GameplayHudWidget::GameplayHudWidget(QWidget *viewport, QWidget *parent)
 
   controlsHint_ = new QLabel(QStringLiteral(
       "Blue allies • Red foes   |   L-click/drag select • R-click order/cast (Shift queue) • "
-      "WASD/Arrows pan • Q/E rotate • 1-9 spells • Ctrl/Alt+1-9 groups • Tab idle • F1 controls • Esc cancel"));
+      "WASD/Arrows pan • Q/E rotate • 1-9 spells • Ctrl/Alt+1-9 groups • Tab idle • F1 controls • F4 grimoire • Esc cancel"));
   controlsHint_->setObjectName(QStringLiteral("hudControlsHint"));
   controlsHint_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
   controlsHint_->setFixedHeight(15);
@@ -90,7 +90,7 @@ GameplayHudWidget::GameplayHudWidget(QWidget *viewport, QWidget *parent)
   controlsHint_->setToolTip(QStringLiteral(
       "Blue allies • Red enemies • Left-click select/cancel spell • Box-drag multi-select • "
       "Right-click move/attack/cast (Shift queues) • Arrows/WASD/Mid-drag pan • Q/E or ,/. rotate • "
-      "1-9 spells • Ctrl/Alt+1-9 groups • Tab/F2 idle • F5/F8 quick save/load • F9 fullscreen • Esc menu/cancel"));
+      "1-9 spells • Ctrl/Alt+1-9 groups • Tab/F2 idle • F1 controls • F4 grimoire • F5/F8 quick save/load • F9 fullscreen • Esc menu/cancel"));
   root->addWidget(controlsHint_);
 
   // Wire sub-widget signals to unified GameplayHudWidget signals.

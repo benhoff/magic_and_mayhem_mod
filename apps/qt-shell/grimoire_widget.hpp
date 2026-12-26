@@ -23,7 +23,7 @@ public:
     QString currentText() const;
     QRect contentRect() const;
     void focusFirstControl();
-signals:
+Q_SIGNALS:
     void closed();
     void locationRequested(const GrimoireWidget::Location&);
     void pageChanged(const GrimoireWidget::Location&);

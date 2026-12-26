@@ -847,9 +847,9 @@ void WizardSpellBar::applySnapshot(const HudWizardSnapshot &wizard,
       statusStack_->setCurrentWidget(statusEmptyPage_);
   }
 
+  syncSpells(wizard.spells, playing_, aimingSpellId, wizard.tutorialHighlightSpellId);
   lastTalismans_ = wizard.talismans;
   updateRivalsAndTalismansLayout();
-  syncSpells(wizard.spells, playing_, aimingSpellId, wizard.tutorialHighlightSpellId);
 }
 
 void WizardSpellBar::updateRivalsAndTalismansLayout() {
@@ -953,11 +953,21 @@ void WizardSpellBar::rebuildTalismans(const std::vector<HudTalismanSlot> &talism
   std::vector<QString> keys;
   keys.reserve(talismans.size());
   for (const auto &t : talismans) {
-    keys.push_back(QStringLiteral("%1|%2|%3|%4|%5|%6")
+    QStringList spellKeyParts;
+    for (unsigned sid : t.spellIds) {
+      for (const auto &sp : lastSpells_) {
+        if (!sp.isItem && sp.spellId == sid) {
+          spellKeyParts.push_back(QStringLiteral("%1:%2").arg(sp.name).arg(sp.manaCost));
+          break;
+        }
+      }
+    }
+    keys.push_back(QStringLiteral("%1|%2|%3|%4|%5|%6|%7")
                        .arg(t.id, t.name, t.ingredientName)
                        .arg(int(t.alignment))
                        .arg(int(talismanMode_))
-                       .arg(talismanMaxChipTextWidth_));
+                       .arg(talismanMaxChipTextWidth_)
+                       .arg(spellKeyParts.join(QLatin1Char(','))));
   }
   if (keys == lastTalismanKeys_)
     return;
@@ -992,7 +1002,22 @@ void WizardSpellBar::rebuildTalismans(const std::vector<HudTalismanSlot> &talism
     }
     auto *badge = new QLabel(text);
     badge->setObjectName(QStringLiteral("talisman_%1").arg(t.id));
-    badge->setToolTip(QStringLiteral("[%1] %2").arg(alignmentTag(t.alignment), label));
+    QString talTip = QStringLiteral("[%1] %2").arg(alignmentTag(t.alignment), label);
+    if (!t.name.isEmpty() && t.name.compare(label, Qt::CaseInsensitive) != 0)
+      talTip += QStringLiteral(" • %1").arg(t.name);
+    QStringList grantedSpells;
+    for (unsigned sid : t.spellIds) {
+      for (const auto &sp : lastSpells_) {
+        if (!sp.isItem && sp.spellId == sid) {
+          grantedSpells.push_back(
+              QStringLiteral("• %1 (%2 mana)").arg(sp.name).arg(sp.manaCost));
+          break;
+        }
+      }
+    }
+    if (!grantedSpells.isEmpty())
+      talTip += QStringLiteral("\nSpells:\n") + grantedSpells.join(QLatin1Char('\n'));
+    badge->setToolTip(talTip);
     badge->setStyleSheet(
         QStringLiteral("background:#151d2b; color:%1; border:1px solid %1; "
                        "border-radius:3px; padding:1px %2px; font-size:10px; font-weight:600;")
@@ -1114,23 +1139,43 @@ void WizardSpellBar::syncSpells(const std::vector<HudSpellSlot> &spells,
       btn->setEnabled(wantEnabled);
 
     QString tip = spell.name;
+    if (!spell.hotkey.isEmpty())
+      tip += QStringLiteral(" [%1]").arg(spell.hotkey);
+    if (!spell.isItem)
+      tip += QStringLiteral(" • %1").arg(alignmentTag(spell.alignment));
     if (!spell.talismanName.isEmpty())
       tip += QStringLiteral(" (%1)").arg(spell.talismanName);
     if (spell.isItem) {
       tip += spell.chargeCount > 1u
-                 ? QStringLiteral("\nItem (×%1)").arg(spell.chargeCount)
-                 : QStringLiteral("\nItem");
+                 ? QStringLiteral("\nArtifact / Item (×%1)").arg(spell.chargeCount)
+                 : QStringLiteral("\nArtifact / Item");
     } else {
-      tip += QStringLiteral("\nCost: %1 mana").arg(spell.manaCost);
+      QString statsLine = QStringLiteral("\nCost: %1 mana").arg(spell.manaCost);
+      if (spell.castTicks > 0u) {
+        statsLine += QStringLiteral(" • Cast: %1s")
+                         .arg(double(spell.castTicks) / 20.0, 0, 'f', 1);
+      }
       if (spell.chargeCount > 1u)
-        tip += QStringLiteral(" • Charges: %1").arg(spell.chargeCount);
+        statsLine += QStringLiteral(" • Charges: %1").arg(spell.chargeCount);
+      tip += statsLine;
+      if (!spell.targetPrompt.isEmpty()) {
+        tip += QStringLiteral("\nTarget: %1").arg(spell.targetPrompt);
+      } else if (!spell.requiresTarget) {
+        tip += QStringLiteral("\nTarget: Instant / Self");
+      } else {
+        tip += spell.targetsGround ? QStringLiteral("\nTarget: Ground cell")
+                                   : QStringLiteral("\nTarget: Unit");
+      }
     }
-    if (onCooldown)
-      tip += QStringLiteral("\nCooldown: %1 ticks remaining").arg(spell.cooldownTicks);
-    else if (!spell.hasEnoughMana)
+    if (onCooldown) {
+      tip += QStringLiteral("\nCooldown: %1 ticks (%2s) remaining")
+                 .arg(spell.cooldownTicks)
+                 .arg(double(spell.cooldownTicks) / 20.0, 0, 'f', 1);
+    } else if (!spell.hasEnoughMana) {
       tip += QStringLiteral("\nInsufficient mana");
-    else if (!spell.ready)
+    } else if (!spell.ready) {
       tip += QStringLiteral("\nNot ready");
+    }
     if (!spell.description.isEmpty())
       tip += QStringLiteral("\n") + spell.description;
     if (btn->toolTip() != tip)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gl_viewport.hpp"
+#include "grimoire_widget.hpp"
 #include "live_hud_assets.hpp"
 #include "mini_menu_widget.hpp"
 #include "native_confirm_modal.hpp"
@@ -10,6 +11,7 @@
 #include "pure_native_battle_audio.hpp"
 #include "pure_native_battle_entry.hpp"
 #include "pure_native_battle_replay.hpp"
+#include "pure_native_grimoire_adapter.hpp"
 #include "pure_native_music_host.hpp"
 #include "pure_native_scenarios.hpp"
 #include "../../game/persistence/save_library.hpp"
@@ -179,6 +181,9 @@ public:
   void toggleRoofRemoval();
   void setControlsOverlayVisible(bool visible);
   bool isControlsOverlayVisible() const;
+  void setGrimoireOverlayVisible(bool visible);
+  bool isGrimoireOverlayVisible() const;
+  GrimoireWidget *grimoireOverlay() const { return grimoireOverlay_; }
   void rotateCamera(bool clockwise);
   void initializeForTests();
   void stepSimulationTicksForTests(int ticks);
@@ -305,6 +310,9 @@ private:
   void layoutPerformanceHud();
   void layoutControlsOverlay();
   void refreshControlsOverlayMode();
+  std::optional<GrimoireWidget::Location> resolveContextGrimoireLocation() const;
+  void updateMinimapAlertPings(const mnm::hud::HudSnapshot &snap);
+  void resetMinimapAlertTracking();
   void refreshIdleCreaturesOverlay();
   void layoutIdleCreaturesOverlay();
   void showIdleCreatureFeedback(const QString &text);
@@ -390,6 +398,10 @@ private:
   NativeScrollViewerWidget *scrollViewer_ = nullptr;
   MiniMenuWidget *miniMenu_ = nullptr;
   PreferencesWidget *preferencesOverlay_ = nullptr;
+  GrimoireWidget *grimoireOverlay_ = nullptr;
+  mnm::shell::PureNativeGrimoireAdapter grimoireAdapter_;
+  bool grimoireAdapterLoaded_ = false;
+  bool resumeAfterGrimoire_ = false;
   PreferencesWidget::Settings preferences_;
   PreferencesWidget::NativeOptions nativeOptions_;
   bool creatureTitlesVisible_ = true;
@@ -428,6 +440,7 @@ private:
   QElapsedTimer statusClock_;
   mnm::scene::NativeStatusOverlayState statusOverlayState_;
   QPushButton *idleCreaturesButton_ = nullptr;
+  QPushButton *grimoireButton_ = nullptr;
   QLabel *idleCreatureFeedback_ = nullptr;
   QLineEdit *seed_ = nullptr;
   QComboBox *modeCombo_ = nullptr;
@@ -463,6 +476,11 @@ private:
   QFrame *controlsOverlay_ = nullptr;
   QLabel *controlsModeSubtitle_ = nullptr;
   QPushButton *controlsCloseButton_ = nullptr;
+  std::optional<unsigned> prevWizardHealthForPing_;
+  std::vector<mnm::hud::Faction> prevPopOwnersForPing_;
+  std::vector<bool> prevPopContestedForPing_;
+  QElapsedTimer wizardPingCooldown_;
+  QElapsedTimer popPingCooldown_;
   mnm::game::Pe32BattleTimeLimitState battleTimeLimit_{};
   QLabel *loadingOverlay_ = nullptr;
   std::uint64_t lastPowerSiteAmbientPulses_ = 0u;

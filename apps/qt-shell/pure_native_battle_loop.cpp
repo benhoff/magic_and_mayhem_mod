@@ -1235,6 +1235,11 @@ void PureNativeBattleWindow::bindAudioAndResetSessionUi(
   }
   if (scrollViewer_)
     scrollViewer_->clearScroll();
+  if (grimoireOverlay_)
+    grimoireOverlay_->hide();
+  if (controlsOverlay_)
+    controlsOverlay_->hide();
+  resetMinimapAlertTracking();
   lastCollectedScrollCount_ = session_
                                   ? encounter::collectedScrollEvents(session_->committed()).size()
                                   : 0u;
@@ -1243,6 +1248,7 @@ void PureNativeBattleWindow::bindAudioAndResetSessionUi(
   resumeAfterDialogue_ = false;
   resumeAfterMenu_ = false;
   resumeAfterConfirm_ = false;
+  resumeAfterGrimoire_ = false;
   resumeAfterScroll_ = false;
   awaitingDeathFinale_ = false;
   cancel();
@@ -1562,6 +1568,8 @@ void PureNativeBattleWindow::refreshHudOnly(bool applyWidgetsNow) {
   }
   controlGroups_.prune(snap);
   snap.controlGroupCounts = controlGroups_.groupCounts(&snap);
+  snap.controlGroupHealthPct = controlGroups_.groupHealthPercents(snap);
+  snap.controlGroupSummaries = controlGroups_.groupSummaries(snap);
   unsigned localIdle = 0;
   for (const auto &uid : hud::ControlGroupManager::idleFriendlyCreatures(snap)) {
     if (friendlyCreature(fromHudUnitId(uid)))
@@ -1691,11 +1699,22 @@ void PureNativeBattleWindow::refreshHudOnly(bool applyWidgetsNow) {
       }
       if (sp.icon.isNull())
         sp.icon = hudAssets_.icon(sp.spellId + 2u);
+      if (sp.castTicks == 0u) {
+        if (const auto st = session_->battle()) {
+          for (const auto &entry : st->learnedSpells) {
+            if (entry.spellId == sp.spellId) {
+              sp.castTicks = entry.castWindup;
+              break;
+            }
+          }
+        }
+      }
       const QString summary = hudAssets_.spellSummary(sp.spellId);
       if (!summary.isEmpty())
         sp.description = summary;
     }
   }
+  updateMinimapAlertPings(snap);
   if (awaitingDeathFinale_) {
     snap.outcome = hud::BattleOutcome::playing;
     snap.outcomeDetail.clear();

@@ -1,4 +1,5 @@
 #include "pure_native_battle.hpp"
+#include "../../game/simulation/grimoire_research.hpp"
 #include <QApplication>
 #include <QComboBox>
 #include <QKeyEvent>
@@ -29,11 +30,20 @@ void PureNativeBattleWindow::resizeEvent(QResizeEvent *event) {
     miniMenu_->setGeometry(rect());
   if (preferencesOverlay_)
     preferencesOverlay_->setGeometry(rect());
+  if (grimoireOverlay_)
+    grimoireOverlay_->setGeometry(rect());
   if (scrollViewer_ && scrollViewer_->modalActive())
     scrollViewer_->setGeometry(rect());
 }
 
 void PureNativeBattleWindow::keyPressEvent(QKeyEvent *event) {
+  if (grimoireOverlay_ && grimoireOverlay_->isVisible() && !event->isAutoRepeat() &&
+      event->modifiers() == Qt::NoModifier &&
+      (event->key() == Qt::Key_F4 || event->key() == Qt::Key_Escape)) {
+    event->accept();
+    setGrimoireOverlayVisible(false);
+    return;
+  }
   if (controlsOverlay_ && controlsOverlay_->isVisible() && !event->isAutoRepeat() &&
       event->modifiers() == Qt::NoModifier &&
       (event->key() == Qt::Key_F1 || event->key() == Qt::Key_Escape)) {
@@ -72,7 +82,8 @@ void PureNativeBattleWindow::keyPressEvent(QKeyEvent *event) {
       (confirmModal_ && confirmModal_->modalActive()) ||
       (scrollViewer_ && scrollViewer_->modalActive()) ||
       (miniMenu_ && !miniMenu_->isHidden()) ||
-      (preferencesOverlay_ && !preferencesOverlay_->isHidden());
+      (preferencesOverlay_ && !preferencesOverlay_->isHidden()) ||
+      (grimoireOverlay_ && grimoireOverlay_->isVisible());
   if (!event->isAutoRepeat() && !modalBlocking && isVisible()) {
     QWidget *fw = QApplication::focusWidget();
     const bool textInputFocused =
@@ -156,6 +167,10 @@ void PureNativeBattleWindow::keyPressEvent(QKeyEvent *event) {
         event->accept();
         setPerformanceHudVisible(!performanceHudVisible_);
         return;
+      case Qt::Key_F4:
+        event->accept();
+        setGrimoireOverlayVisible(!isGrimoireOverlayVisible());
+        return;
       case Qt::Key_Home:
         if (!textInputFocused) {
           event->accept();
@@ -204,8 +219,24 @@ bool PureNativeBattleWindow::eventFilter(QObject *watched, QEvent *event) {
           std::max(0, (viewport_->height() - loadingOverlay_->height()) / 2));
     }
   }
+  if (watched == grimoireOverlay_ && event->type() == QEvent::KeyPress) {
+    auto *keyEvent = static_cast<QKeyEvent *>(event);
+    if (!keyEvent->isAutoRepeat() && keyEvent->modifiers() == Qt::NoModifier &&
+        keyEvent->key() == Qt::Key_F4) {
+      keyEvent->accept();
+      setGrimoireOverlayVisible(false);
+      return true;
+    }
+  }
   if (watched == viewport_ && event->type() == QEvent::KeyPress) {
     auto *keyEvent = static_cast<QKeyEvent *>(event);
+    if (grimoireOverlay_ && grimoireOverlay_->isVisible() && !keyEvent->isAutoRepeat() &&
+        keyEvent->modifiers() == Qt::NoModifier &&
+        (keyEvent->key() == Qt::Key_F4 || keyEvent->key() == Qt::Key_Escape)) {
+      keyEvent->accept();
+      setGrimoireOverlayVisible(false);
+      return true;
+    }
     if (controlsOverlay_ && controlsOverlay_->isVisible() && !keyEvent->isAutoRepeat() &&
         keyEvent->modifiers() == Qt::NoModifier &&
         (keyEvent->key() == Qt::Key_F1 || keyEvent->key() == Qt::Key_Escape)) {
@@ -214,15 +245,19 @@ bool PureNativeBattleWindow::eventFilter(QObject *watched, QEvent *event) {
       return true;
     }
     if (!keyEvent->isAutoRepeat() && keyEvent->modifiers() == Qt::NoModifier &&
-        keyEvent->key() == Qt::Key_F1) {
+        (keyEvent->key() == Qt::Key_F1 || keyEvent->key() == Qt::Key_F4)) {
       const bool modalBlocking =
           (confirmModal_ && confirmModal_->modalActive()) ||
           (scrollViewer_ && scrollViewer_->modalActive()) ||
           (miniMenu_ && !miniMenu_->isHidden()) ||
-          (preferencesOverlay_ && !preferencesOverlay_->isHidden());
+          (preferencesOverlay_ && !preferencesOverlay_->isHidden()) ||
+          (grimoireOverlay_ && grimoireOverlay_->isVisible());
       if (!modalBlocking) {
         keyEvent->accept();
-        setControlsOverlayVisible(!isControlsOverlayVisible());
+        if (keyEvent->key() == Qt::Key_F1)
+          setControlsOverlayVisible(!isControlsOverlayVisible());
+        else
+          setGrimoireOverlayVisible(!isGrimoireOverlayVisible());
         return true;
       }
     }
@@ -266,6 +301,7 @@ void PureNativeBattleWindow::syncRouterSuspension() {
       (scrollViewer_ && scrollViewer_->modalActive()) ||
       (miniMenu_ && !miniMenu_->isHidden()) ||
       (preferencesOverlay_ && !preferencesOverlay_->isHidden()) ||
+      (grimoireOverlay_ && grimoireOverlay_->isVisible()) ||
       (controlsOverlay_ && controlsOverlay_->isVisible());
   router_->setSuspended(blocked);
   refreshIdleCreaturesOverlay();
@@ -487,6 +523,182 @@ bool PureNativeBattleWindow::isControlsOverlayVisible() const {
   return controlsOverlay_ && controlsOverlay_->isVisible();
 }
 
+std::optional<GrimoireWidget::Location> PureNativeBattleWindow::resolveContextGrimoireLocation() const {
+  if (!grimoireOverlay_ || !session_)
+    return std::nullopt;
+  std::optional<std::uint16_t> flatIndex;
+  // 1. If a spell is currently armed, jump directly to its creature (for summon spells)
+  //    or its spell entry in Chapter 5.
+  if (aiming_.has_value()) {
+    if (command_session::isSummonSpell(*aiming_))
+      flatIndex = game::grimoireCreatureIndex(*aiming_);
+    if (!flatIndex)
+      flatIndex = game::grimoireSpellIndex(*aiming_);
+  }
+  // 2. Otherwise, if a non-wizard creature is selected, jump to that creature's Chapter 4 entry.
+  if (!flatIndex && !members_.empty()) {
+    const auto &creatures = session_->committed().world.creatures;
+    for (const auto &sid : members_) {
+      if (sid.slot < creatures.size()) {
+        const auto type = creatures[sid.slot].ai.type;
+        if (type != 0u) {
+          flatIndex = game::grimoireCreatureIndex(type);
+          if (flatIndex)
+            break;
+        }
+      }
+    }
+  }
+  if (!flatIndex)
+    return std::nullopt;
+  const int chapter = int(*flatIndex / assets::kGrimoireSectionStride);
+  const int section = int(*flatIndex % assets::kGrimoireSectionStride);
+  const auto &book = grimoireOverlay_->book();
+  if (chapter < 0 || chapter >= book.chapters.size())
+    return std::nullopt;
+  for (const auto &entry : book.chapters[chapter].entries) {
+    if (entry.section == section && !entry.levels.isEmpty()) {
+      GrimoireWidget::Location loc;
+      loc.chapter = chapter;
+      loc.section = section;
+      loc.level = entry.levels.lastKey();
+      loc.page = 0;
+      loc.illustration = false;
+      return loc;
+    }
+  }
+  return std::nullopt;
+}
+
+void PureNativeBattleWindow::setGrimoireOverlayVisible(bool visible) {
+  if (visible) {
+    if (controlsOverlay_ && controlsOverlay_->isVisible())
+      controlsOverlay_->hide();
+    if (!grimoireOverlay_) {
+      grimoireOverlay_ = new GrimoireWidget(this);
+      grimoireOverlay_->setObjectName(QStringLiteral("battleGrimoireOverlay"));
+      grimoireOverlay_->installEventFilter(this);
+      QString err;
+      if (!grimoireOverlay_->loadAssets(QString::fromStdString(install_.string()), &err)) {
+        feedback_ = QStringLiteral("Grimoire unavailable: %1").arg(err);
+        grimoireOverlay_->deleteLater();
+        grimoireOverlay_ = nullptr;
+        refreshHudOnly();
+        return;
+      }
+      connect(grimoireOverlay_, &GrimoireWidget::closed, this, [this] {
+        if (audio_)
+          audio_->play(mnm::shell::BattleAudioCue::menuClick, -600);
+        setGrimoireOverlayVisible(false);
+      });
+      connect(grimoireOverlay_, &GrimoireWidget::pageChanged, this,
+              [this](const GrimoireWidget::Location &) {
+                if (audio_)
+                  audio_->play(mnm::shell::BattleAudioCue::menuClick, -900);
+              });
+    }
+    if (!grimoireAdapterLoaded_ || grimoireAdapter_.sp1Balance() != nativeOptions_.sp1Balance) {
+      QString adapterErr;
+      grimoireAdapterLoaded_ =
+          grimoireAdapter_.load(install_, &adapterErr, nativeOptions_.sp1Balance);
+    }
+    if (grimoireAdapterLoaded_)
+      grimoireOverlay_->setDynamicStatValues(grimoireAdapter_.dynamicStatValues());
+    // In-battle Grimoire is a full tactical reference across campaign, quick battle, and replay.
+    grimoireOverlay_->setUnlockedEntries({}, false);
+    if (const auto ctxLoc = resolveContextGrimoireLocation()) {
+      QString navErr;
+      (void)grimoireOverlay_->setLocation(*ctxLoc, &navErr);
+    }
+    const bool alreadyVisible = grimoireOverlay_->isVisible();
+    if (!alreadyVisible)
+      resumeAfterGrimoire_ = isBattleRunning();
+    pause();
+    if (audio_ && !alreadyVisible)
+      audio_->play(mnm::shell::BattleAudioCue::menuClick, -600);
+    grimoireOverlay_->setGeometry(rect());
+    grimoireOverlay_->show();
+    grimoireOverlay_->raise();
+    grimoireOverlay_->focusFirstControl();
+    syncRouterSuspension();
+    refreshHudOnly();
+    return;
+  }
+
+  if (!grimoireOverlay_ || !grimoireOverlay_->isVisible())
+    return;
+  const bool shouldResume = resumeAfterGrimoire_;
+  resumeAfterGrimoire_ = false;
+  grimoireOverlay_->hide();
+  syncRouterSuspension();
+  if (shouldResume && canAutoResumeBattle())
+    startRenderLoop();
+  if (viewport_)
+    viewport_->setFocus(Qt::OtherFocusReason);
+  if (session_)
+    refreshHudOnly();
+}
+
+bool PureNativeBattleWindow::isGrimoireOverlayVisible() const {
+  return grimoireOverlay_ && grimoireOverlay_->isVisible();
+}
+
+void PureNativeBattleWindow::resetMinimapAlertTracking() {
+  prevWizardHealthForPing_.reset();
+  prevPopOwnersForPing_.clear();
+  prevPopContestedForPing_.clear();
+  wizardPingCooldown_.invalidate();
+  popPingCooldown_.invalidate();
+  if (hud_ && hud_->minimap())
+    hud_->minimap()->clearPings();
+}
+
+void PureNativeBattleWindow::updateMinimapAlertPings(const hud::HudSnapshot &snap) {
+  if (!hud_ || !hud_->minimap() || isReplayMode() || snap.outcome != hud::BattleOutcome::playing)
+    return;
+
+  // 1. Local wizard taking damage -> crimson attack alert ping at wizard cell (2.5s cooldown).
+  if (snap.wizard.id.has_value()) {
+    if (prevWizardHealthForPing_.has_value() && snap.wizard.health < *prevWizardHealthForPing_ &&
+        snap.wizard.health > 0u) {
+      if (!wizardPingCooldown_.isValid() || wizardPingCooldown_.elapsed() >= 2500) {
+        for (const auto &u : snap.units) {
+          if (u.id == *snap.wizard.id && u.alive) {
+            hud_->minimap()->addPing(u.cell, hud::MinimapPingKind::attackAlert, 2800u);
+            wizardPingCooldown_.restart();
+            break;
+          }
+        }
+      }
+    }
+    prevWizardHealthForPing_ = snap.wizard.health;
+  } else {
+    prevWizardHealthForPing_.reset();
+  }
+
+  // 2. Friendly Place of Power becoming contested or captured by an enemy -> gold diamond ping.
+  const std::size_t n = snap.placesOfPower.size();
+  if (prevPopOwnersForPing_.size() == n && prevPopContestedForPing_.size() == n) {
+    for (std::size_t i = 0; i < n; ++i) {
+      const auto &site = snap.placesOfPower[i];
+      const bool becameContested = !prevPopContestedForPing_[i] && site.contested;
+      const bool lostFriendly =
+          prevPopOwnersForPing_[i] == hud::Faction::friendly && site.owner != hud::Faction::friendly;
+      if ((becameContested || lostFriendly) &&
+          (!popPingCooldown_.isValid() || popPingCooldown_.elapsed() >= 2500)) {
+        hud_->minimap()->addPing(site.cell, hud::MinimapPingKind::placeOfPowerAlert, 2800u);
+        popPingCooldown_.restart();
+      }
+    }
+  }
+  prevPopOwnersForPing_.resize(n);
+  prevPopContestedForPing_.resize(n);
+  for (std::size_t i = 0; i < n; ++i) {
+    prevPopOwnersForPing_[i] = snap.placesOfPower[i].owner;
+    prevPopContestedForPing_[i] = snap.placesOfPower[i].contested;
+  }
+}
+
 void PureNativeBattleWindow::showIdleCreatureFeedback(const QString &text) {
   if (!idleCreatureFeedback_)
     return;
@@ -508,10 +720,20 @@ void PureNativeBattleWindow::refreshIdleCreaturesOverlay() {
   const bool modalOpen =
       (miniMenu_ && miniMenu_->isVisible()) ||
       (preferencesOverlay_ && preferencesOverlay_->isVisible()) ||
+      (grimoireOverlay_ && grimoireOverlay_->isVisible()) ||
       (confirmModal_ && confirmModal_->isVisible()) ||
       (scrollViewer_ && scrollViewer_->isVisible()) ||
       (dialogueCard_ && dialogueCard_->isVisible()) ||
       (controlsOverlay_ && controlsOverlay_->isVisible());
+  const bool showGrimoireBtn = session_ && !modalOpen && !options_.smokeTest &&
+                               !options_.benchmarkReport;
+  bool grimoireVisChanged = false;
+  if (grimoireButton_) {
+    if (grimoireButton_->isVisible() != showGrimoireBtn) {
+      grimoireButton_->setVisible(showGrimoireBtn);
+      grimoireVisChanged = true;
+    }
+  }
   const bool active =
       session_ && !isReplayMode() && !modalOpen &&
       lastHudSnapshot_.outcome == hud::BattleOutcome::playing;
@@ -520,6 +742,8 @@ void PureNativeBattleWindow::refreshIdleCreaturesOverlay() {
       idleCreaturesButton_->hide();
     if (idleCreatureFeedback_ && !idleCreatureFeedback_->isHidden())
       idleCreatureFeedback_->hide();
+    if (grimoireVisChanged)
+      layoutIdleCreaturesOverlay();
     return;
   }
   const unsigned count = lastHudSnapshot_.idleCreatureCount;
@@ -532,7 +756,7 @@ void PureNativeBattleWindow::refreshIdleCreaturesOverlay() {
     idleCreaturesButton_->setEnabled(count > 0u);
   if (wasHidden)
     idleCreaturesButton_->show();
-  if (wasHidden || textChanged)
+  if (wasHidden || textChanged || grimoireVisChanged)
     layoutIdleCreaturesOverlay();
 }
 
@@ -550,6 +774,17 @@ void PureNativeBattleWindow::layoutIdleCreaturesOverlay() {
   const int btnX = std::max(bounds.left(), bounds.right() - idleCreaturesButton_->width() - 11);
   if (idleCreaturesButton_->pos() != QPoint(btnX, topY))
     idleCreaturesButton_->move(btnX, topY);
+  if (grimoireButton_ && grimoireButton_->isVisible()) {
+    const QSize grimHint = grimoireButton_->sizeHint();
+    if (grimoireButton_->size() != grimHint)
+      grimoireButton_->adjustSize();
+    const int rightAnchor = idleCreaturesButton_->isVisible()
+                                ? (btnX - 6)
+                                : (bounds.right() - 11);
+    const int grimX = std::max(bounds.left(), rightAnchor - grimoireButton_->width());
+    if (grimoireButton_->pos() != QPoint(grimX, topY))
+      grimoireButton_->move(grimX, topY);
+  }
   if (idleCreatureFeedback_) {
     const bool showFb =
         idleCreaturesButton_->isVisible() && !idleCreatureFeedback_->text().isEmpty();
@@ -601,7 +836,8 @@ bool PureNativeBattleWindow::canAutoResumeBattle() const {
   if ((confirmModal_ && confirmModal_->modalActive()) ||
       (scrollViewer_ && scrollViewer_->modalActive()) ||
       (miniMenu_ && !miniMenu_->isHidden()) ||
-      (preferencesOverlay_ && !preferencesOverlay_->isHidden()))
+      (preferencesOverlay_ && !preferencesOverlay_->isHidden()) ||
+      (grimoireOverlay_ && !grimoireOverlay_->isHidden()))
     return false;
   return session_->battle() && session_->battle()->result == BattleResult::playing;
 }

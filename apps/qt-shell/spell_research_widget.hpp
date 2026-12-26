@@ -20,7 +20,7 @@ public:
     QRect contentRect() const;
     void focusFirstControl();
     static Catalog installedPreviewCatalog(const QString& root);
- signals:
+ Q_SIGNALS:
     void researchRequested(const SpellResearchWidget::Request&);
     void selectedSpellChanged(const QString& id);
     void cancelled();

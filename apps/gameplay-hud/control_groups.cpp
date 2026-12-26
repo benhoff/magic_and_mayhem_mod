@@ -1,4 +1,6 @@
 #include "control_groups.hpp"
+#include <QMap>
+#include <QStringList>
 #include <algorithm>
 #include <cstdint>
 
@@ -90,6 +92,57 @@ ControlGroupManager::groupCounts(const HudSnapshot *liveSnapshot) const {
     counts[std::size_t(g - 1)] = static_cast<unsigned>(recall(g, liveSnapshot).size());
   }
   return counts;
+}
+
+std::array<unsigned, ControlGroupManager::kGroupCount>
+ControlGroupManager::groupHealthPercents(const HudSnapshot &liveSnapshot) const {
+  std::array<unsigned, kGroupCount> pcts{};
+  for (int g = 1; g <= kGroupCount; ++g) {
+    const auto &slot = groups_[std::size_t(g - 1)];
+    std::uint64_t totalHp = 0;
+    std::uint64_t totalMax = 0;
+    for (const auto &id : slot) {
+      for (const auto &u : liveSnapshot.units) {
+        if (u.id == id && u.alive) {
+          totalHp += u.health;
+          totalMax += std::max(1u, u.maxHealth);
+          break;
+        }
+      }
+    }
+    if (totalMax > 0u) {
+      pcts[std::size_t(g - 1)] =
+          static_cast<unsigned>(std::clamp<std::uint64_t>((totalHp * 100u) / totalMax, 0u, 100u));
+    }
+  }
+  return pcts;
+}
+
+std::array<QString, ControlGroupManager::kGroupCount>
+ControlGroupManager::groupSummaries(const HudSnapshot &liveSnapshot) const {
+  std::array<QString, kGroupCount> summaries{};
+  for (int g = 1; g <= kGroupCount; ++g) {
+    const auto &slot = groups_[std::size_t(g - 1)];
+    QMap<QString, unsigned> byName;
+    for (const auto &id : slot) {
+      for (const auto &u : liveSnapshot.units) {
+        if (u.id == id && u.alive) {
+          const QString label = u.name.isEmpty() ? QStringLiteral("Unit") : u.name;
+          byName[label] = byName.value(label, 0u) + 1u;
+          break;
+        }
+      }
+    }
+    if (byName.isEmpty())
+      continue;
+    QStringList parts;
+    for (auto it = byName.cbegin(); it != byName.cend(); ++it) {
+      parts.push_back(it.value() > 1u ? QStringLiteral("%1× %2").arg(it.value()).arg(it.key())
+                                      : it.key());
+    }
+    summaries[std::size_t(g - 1)] = parts.join(QStringLiteral(", "));
+  }
+  return summaries;
 }
 
 std::optional<int> ControlGroupManager::firstGroupFor(const UnitId &id) const {

@@ -178,6 +178,28 @@ void PureNativeBattleWindow::setupViewportAndOverlays(QVBoxLayout *layout) {
       viewport_->setFocus(Qt::OtherFocusReason);
   });
 
+  grimoireButton_ = new QPushButton(QStringLiteral("Grimoire (F4)"), viewport_);
+  grimoireButton_->setObjectName(QStringLiteral("openBattleGrimoire"));
+  grimoireButton_->setFocusPolicy(Qt::NoFocus);
+  grimoireButton_->setCursor(Qt::PointingHandCursor);
+  grimoireButton_->setAccessibleName(QStringLiteral("Open in-battle Grimoire"));
+  grimoireButton_->setToolTip(QStringLiteral(
+      "Open the Grimoire to inspect creature stats and spell details (F4).\n"
+      "Automatically jumps to your selected unit or armed spell."));
+  grimoireButton_->setStyleSheet(QStringLiteral(
+      "QPushButton {"
+      "  color: #f6e6bc;"
+      "  background: #2b2117;"
+      "  border: 1px solid #ad915c;"
+      "  border-radius: 3px;"
+      "  padding: 5px 9px;"
+      "  font-weight: 600;"
+      "}"
+      "QPushButton:hover { background: #523e28; border-color: #ffd86b; }"));
+  grimoireButton_->hide();
+  connect(grimoireButton_, &QPushButton::clicked, this,
+          [this] { setGrimoireOverlayVisible(!isGrimoireOverlayVisible()); });
+
   idleCreatureFeedback_ = new QLabel(viewport_);
   idleCreatureFeedback_->setObjectName(QStringLiteral("idleCreatureFeedback"));
   idleCreatureFeedback_->setTextFormat(Qt::PlainText);
@@ -324,6 +346,7 @@ void PureNativeBattleWindow::setupControlsOverlay() {
   addSection(rightGrid, rrow, QStringLiteral("Session & System"), {
       {QStringLiteral("F1"), QStringLiteral("Toggle this Controls & Hotkeys overlay")},
       {QStringLiteral("F3"), QStringLiteral("Toggle Performance HUD (FPS / ms)")},
+      {QStringLiteral("F4"), QStringLiteral("Open Grimoire (creature & spell reference)")},
       {QStringLiteral("F5 / F8"), QStringLiteral("Quick-Save / Quick-Load checkpoint")},
       {QStringLiteral("F9"), QStringLiteral("Toggle Fullscreen")},
       {QStringLiteral("F12"), QStringLiteral("Skip active dialogue sequence")},

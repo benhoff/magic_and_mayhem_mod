@@ -27,6 +27,8 @@ public:
   // Recalls members of group 1..9; when liveSnapshot is provided, filters to alive present units.
   std::vector<UnitId> recall(int group, const HudSnapshot *liveSnapshot = nullptr) const;
   std::array<unsigned, kGroupCount> groupCounts(const HudSnapshot *liveSnapshot = nullptr) const;
+  std::array<unsigned, kGroupCount> groupHealthPercents(const HudSnapshot &liveSnapshot) const;
+  std::array<QString, kGroupCount> groupSummaries(const HudSnapshot &liveSnapshot) const;
   std::optional<int> firstGroupFor(const UnitId &id) const;
 
   // Returns alive, selectable, non-wizard friendly creatures with no active or queued orders.

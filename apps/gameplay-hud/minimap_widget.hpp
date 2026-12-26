@@ -1,6 +1,7 @@
 #pragma once
 
 #include "hud_snapshot.hpp"
+#include <QElapsedTimer>
 #include <QImage>
 #include <QPixmap>
 #include <QPointF>
@@ -10,6 +11,8 @@
 #include <cstdint>
 #include <optional>
 #include <vector>
+
+class QTimer;
 
 namespace mnm::hud {
 
@@ -29,7 +32,12 @@ public:
   // Coordinate conversions between map cells and widget pixels, honoring orientation 0..3.
   QRect mapRect() const;
   std::optional<CellCoord> widgetToCell(const QPointF &pos) const;
+  std::optional<CellCoord> widgetToCellClamped(const QPointF &pos) const;
   std::optional<QPointF> cellToWidget(const CellCoord &cell) const;
+
+  void addPing(const CellCoord &cell, MinimapPingKind kind, std::uint32_t durationMs = 2400);
+  void clearPings();
+  std::size_t activePingCount() const { return pings_.size(); }
 
   const HudMinimapSnapshot &minimapState() const { return minimap_; }
   QSize sizeHint() const override;
@@ -47,12 +55,16 @@ protected:
 
 private:
   void rebuildTerrainImage();
+  void pruneExpiredPings();
   QPointF orientNormalized(double nx, double ny) const;
   QPointF unorientNormalized(double ux, double uy) const;
 
   HudMinimapSnapshot minimap_;
   std::vector<HudUnitSnapshot> units_;
   std::vector<HudPlaceOfPower> placesOfPower_;
+  std::vector<HudMinimapPing> pings_;
+  QElapsedTimer pingClock_;
+  QTimer *pingTimer_ = nullptr;
   QImage terrainImage_;
   QPixmap scaledTerrainPixmap_;
   std::uint64_t terrainRevision_ = 0;

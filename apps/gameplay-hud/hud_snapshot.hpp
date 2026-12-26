@@ -58,6 +58,20 @@ enum class SpellAlignment : std::uint8_t { law = 0, neutral = 1, chaos = 2 };
 
 enum class AlertSeverity : std::uint8_t { info = 0, warning = 1, critical = 2, victory = 3, defeat = 4 };
 
+enum class MinimapPingKind : std::uint8_t {
+  order = 0,
+  attackAlert = 1,
+  placeOfPowerAlert = 2,
+  info = 3
+};
+
+struct HudMinimapPing {
+  CellCoord cell;
+  MinimapPingKind kind = MinimapPingKind::info;
+  std::uint64_t createdMs = 0;
+  std::uint32_t durationMs = 2400;
+};
+
 enum class CursorKind : std::uint8_t {
   normal = 0,
   select,
@@ -161,6 +175,7 @@ struct HudSpellSlot {
   unsigned chargeCount = 0;
   unsigned inventoryIndex = 0;
   unsigned objectId = 0;
+  unsigned castTicks = 0;
 };
 
 struct HudTalismanSlot {
@@ -285,6 +300,8 @@ struct HudSnapshot {
   CommanderDirective activeDirective = CommanderDirective::none;
   QString feedbackMessage;
   std::array<unsigned, 9> controlGroupCounts{};
+  std::array<unsigned, 9> controlGroupHealthPct{};
+  std::array<QString, 9> controlGroupSummaries{};
   std::optional<int> activeControlGroup;
   unsigned idleCreatureCount = 0;
 };

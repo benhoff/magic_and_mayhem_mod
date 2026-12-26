@@ -1194,6 +1194,10 @@ void PureNativeBattleWindow::handleMinimapOrder(hud::CellCoord cell, bool queued
   if (!ordered) {
     feedback_ = QStringLiteral("Order unavailable here");
   } else {
+    if (hud_ && hud_->minimap()) {
+      hud_->minimap()->addPing({ordered->x, ordered->y, ordered->z},
+                               hud::MinimapPingKind::order, 1600u);
+    }
     syncMissionSelectionToTutorial();
     recordMissionTutorialAction("MOVEMENT_ORDER");
     const auto &creatures = session_->committed().world.creatures;

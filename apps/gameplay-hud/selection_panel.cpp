@@ -136,11 +136,20 @@ void HoverTooltipWidget::applyHover(const std::optional<HudUnitSnapshot> &hovere
     hpBar_->setStyleSheet(hpStyle);
 
   QStringList meta;
-  meta.append(QStringLiteral("%1 / %2 HP").arg(hovered->health).arg(hovered->maxHealth));
+  const unsigned hpPct = (hovered->health * 100u) / std::max(1u, hovered->maxHealth);
+  meta.append(QStringLiteral("%1 / %2 HP (%3%)")
+                  .arg(hovered->health)
+                  .arg(hovered->maxHealth)
+                  .arg(hpPct));
   if (hovered->veterancy && !hovered->veterancy->rankName.isEmpty()) {
     meta.append(QStringLiteral("%1 (%2 XP)")
                     .arg(hovered->veterancy->rankName)
                     .arg(hovered->veterancy->xp));
+  }
+  if (hovered->orders) {
+    const QString ord = orderSummaryCompact(*hovered->orders);
+    if (!ord.isEmpty())
+      meta.append(ord);
   }
   for (const auto &status : hovered->statuses) {
     meta.append(status.remainingTicks > 0
@@ -466,19 +475,60 @@ void SelectionPanel::applySnapshot(const HudSnapshot &snapshot) {
 
   bool anyGroupOrIdle = false;
   for (int g = 1; g <= 9; ++g) {
-    const unsigned count = snapshot.controlGroupCounts[std::size_t(g - 1)];
-    auto *btn = groupButtons_[std::size_t(g - 1)];
+    const std::size_t idx = std::size_t(g - 1);
+    const unsigned count = snapshot.controlGroupCounts[idx];
+    auto *btn = groupButtons_[idx];
     if (count > 0) {
-      const QString btnText = QStringLiteral("[%1] %2").arg(g).arg(count);
+      const unsigned hpPct = snapshot.controlGroupHealthPct[idx];
+      const bool hasHp = hpPct > 0u;
+      const QString btnText =
+          (hasHp && hpPct < 100u)
+              ? QStringLiteral("[%1] %2 · %3%").arg(g).arg(count).arg(hpPct)
+              : QStringLiteral("[%1] %2").arg(g).arg(count);
       if (btn->text() != btnText)
         btn->setText(btnText);
-      const QString btnTip =
-          QStringLiteral("Control Group %1 (%2 units) • Click to select, double-click to center")
-              .arg(g)
-              .arg(count);
+      const QString summary = snapshot.controlGroupSummaries[idx];
+      QString btnTip =
+          hasHp ? QStringLiteral("Control Group %1 (%2 %3 • %4% HP)")
+                      .arg(g)
+                      .arg(count)
+                      .arg(count == 1u ? QStringLiteral("unit") : QStringLiteral("units"))
+                      .arg(hpPct)
+                : QStringLiteral("Control Group %1 (%2 %3)")
+                      .arg(g)
+                      .arg(count)
+                      .arg(count == 1u ? QStringLiteral("unit") : QStringLiteral("units"));
+      if (!summary.isEmpty())
+        btnTip += QStringLiteral("\n%1").arg(summary);
+      btnTip += QStringLiteral("\nClick to select • Double-click to center • Alt+%1").arg(g);
       if (btn->toolTip() != btnTip)
         btn->setToolTip(btnTip);
-      const QString gStyle = buttonStyle(snapshot.activeControlGroup == g);
+      const bool active = snapshot.activeControlGroup == g;
+      QString gStyle;
+      if (hasHp) {
+        const QString hpAccent =
+            hpPct >= 65u ? QStringLiteral("#38c172")
+            : hpPct >= 30u ? QStringLiteral("#f0b840")
+                           : QStringLiteral("#ff5a4f");
+        if (active) {
+          gStyle = QStringLiteral(
+                       "QPushButton { background:#2b3d57; color:#fff5d0; "
+                       "border:1px solid #ffe086; border-bottom:2px solid %1; "
+                       "border-radius:3px; padding:1px 6px; font-size:11px; font-weight:700; }")
+                       .arg(hpAccent);
+        } else {
+          gStyle = QStringLiteral(
+                       "QPushButton { background:#1a2433; color:#e6dec8; "
+                       "border:1px solid #4a5a72; border-bottom:2px solid %1; "
+                       "border-radius:3px; padding:1px 6px; font-size:11px; font-weight:600; }"
+                       "QPushButton:hover { background:#243347; border-color:#96a8c2; "
+                       "border-bottom:2px solid %1; }"
+                       "QPushButton:disabled { background:#151b24; color:#606a78; border:1px solid #2b3240; }")
+                       .arg(hpAccent);
+        }
+      } else {
+        gStyle = buttonStyle(active);
+      }
       if (btn->styleSheet() != gStyle)
         btn->setStyleSheet(gStyle);
       btn->setEnabled(playing);

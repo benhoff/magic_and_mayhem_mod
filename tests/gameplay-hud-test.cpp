@@ -322,6 +322,21 @@ void testMinimapWidget() {
   };
   check(hasGoldOutlineNear({3, 8, 3}) && hasGoldOutlineNear({wrapSnap.minimap.mapWidth - 2, 8, 3}),
         "minimap viewport quad straddling x seam must render wrapped outline on opposite edge");
+
+  // Clamped drag off the minimap border must still resolve edge map cell, and alert/order pings must animate & clear cleanly.
+  const auto clampedEdge = minimap.widgetToCellClamped(QPointF(minimap.width() + 40.0, -25.0));
+  check(clampedEdge.has_value() && clampedEdge->x == wrapSnap.minimap.mapWidth - 1 &&
+            clampedEdge->y == 0,
+        "widgetToCellClamped must clamp drag coordinates to map edge");
+
+  minimap.addPing({8, 8, 3}, MinimapPingKind::order, 1600u);
+  minimap.addPing({12, 6, 3}, MinimapPingKind::attackAlert, 2400u);
+  minimap.addPing({4, 10, 3}, MinimapPingKind::placeOfPowerAlert, 2400u);
+  check(minimap.activePingCount() == 3u, "minimap must track active order & alert pings");
+  QApplication::processEvents();
+  check(!minimap.grab().isNull(), "minimap paint with active pings must succeed");
+  minimap.clearPings();
+  check(minimap.activePingCount() == 0u, "minimap clearPings must remove all pings");
 }
 
 void testWizardSpellBar() {
@@ -349,6 +364,16 @@ void testWizardSpellBar() {
             bar.findChild<QLabel *>("talisman_t_neu") != nullptr &&
             bar.findChild<QLabel *>("talisman_t_cha") != nullptr,
         "equipped talisman badges missing");
+  // Rich spell & talisman tooltips include alignment, target mode, cooldown seconds, and granted spells.
+  check(cureBtn->toolTip().contains("Law") && cureBtn->toolTip().contains("Cost: 10 mana") &&
+            cureBtn->toolTip().contains("Target:"),
+        "spell button tooltip must show alignment, mana cost, and target hint");
+  check(sphereBtn->toolTip().contains("Cooldown: 12 ticks (0.6s)"),
+        "cooldown spell tooltip must show remaining ticks and seconds");
+  auto *lawTal = bar.findChild<QLabel *>("talisman_t_law");
+  check(lawTal != nullptr && lawTal->toolTip().contains("Cure") &&
+            lawTal->toolTip().contains("10 mana"),
+        "talisman badge tooltip must list granted spells and mana costs");
 
   QSignalSpy castSpy(&bar, &WizardSpellBar::spellRequested);
   QSignalSpy focusSpy(&bar, &WizardSpellBar::focusWizardRequested);
@@ -1244,6 +1269,11 @@ void testControlGroupsAndIdleCycling() {
   hud.show();
 
   snap.controlGroupCounts = counts;
+  snap.controlGroupHealthPct = mgr.groupHealthPercents(snap);
+  snap.controlGroupSummaries = mgr.groupSummaries(snap);
+  check(snap.controlGroupHealthPct[0] > 0u && snap.controlGroupHealthPct[0] <= 100u &&
+            !snap.controlGroupSummaries[0].isEmpty(),
+        "ControlGroupManager must compute group health percentage and composition summary");
   snap.activeControlGroup = 1;
   snap.idleCreatureCount = static_cast<unsigned>(idleList.size());
   hud.applySnapshot(snap);
@@ -1254,8 +1284,10 @@ void testControlGroupsAndIdleCycling() {
   auto *g2Btn = hud.selectionPanel()->findChild<QPushButton *>(QStringLiteral("hudControlGroup_2"));
   auto *idleBtn = hud.selectionPanel()->idleCreaturesButton();
   check(bar != nullptr && bar->isVisible(), "control groups bar visible when populated");
-  check(g1Btn != nullptr && g1Btn->isVisible() && g1Btn->text().contains("[1] 2"),
-        "group 1 chip visible with member count");
+  check(g1Btn != nullptr && g1Btn->isVisible() && g1Btn->text().contains("[1] 2") &&
+            g1Btn->toolTip().contains("% HP") &&
+            g1Btn->toolTip().contains(snap.controlGroupSummaries[0]),
+        "group 1 chip visible with member count, health tooltip, and composition summary");
   check(g2Btn != nullptr && !g2Btn->isVisible(), "empty group 2 chip stays hidden");
   check(idleBtn != nullptr && idleBtn->isVisible() && idleBtn->text() == "Idle (2)",
         "idle creature pill displays count");

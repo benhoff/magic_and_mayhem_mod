@@ -1953,6 +1953,22 @@ void testCampaignReplayBrowserAndWatchFlow(const std::filesystem::path &assetsRo
     require(controlsOverlay->isHidden() &&
                 window.currentScreen() == PureNativeCampaignWindow::Screen::Battle,
             "Escape must close F1 controls overlay without leaving battle/replay");
+
+    // Verify F4 opens the authentic in-battle Grimoire overlay with live dynamic stats and closes via F4.
+    QKeyEvent f4Open(QEvent::KeyPress, Qt::Key_F4, Qt::NoModifier);
+    QApplication::sendEvent(window.battleWindow(), &f4Open);
+    QApplication::processEvents();
+    auto *grimOverlay =
+        window.battleWindow()->findChild<GrimoireWidget *>(QStringLiteral("battleGrimoireOverlay"));
+    require(grimOverlay != nullptr && !grimOverlay->isHidden() &&
+                !grimOverlay->dynamicStatValues().isEmpty(),
+            "F4 must open in-battle Grimoire overlay with live dynamic stat values");
+    QKeyEvent f4Close(QEvent::KeyPress, Qt::Key_F4, Qt::NoModifier);
+    QApplication::sendEvent(window.battleWindow(), &f4Close);
+    QApplication::processEvents();
+    require(grimOverlay->isHidden() &&
+                window.currentScreen() == PureNativeCampaignWindow::Screen::Battle,
+            "Pressing F4 again must close in-battle Grimoire overlay without leaving battle/replay");
   }
 
   auto *retBtn = window.battleWindow()->findChild<QPushButton *>(QStringLiteral("returnToRealm"));
