@@ -3114,10 +3114,65 @@ CampaignMissionSession::applyOriginalSavedWorld(
     }
     // 4. Restore active WorldObjects (ObjectManager::Save 0x00544ee0).
     restoreSavedWorldObjects(c, savedWorld, report);
+    // Ensure player controller 0 has learned spells hydrated from savedCampaign
+    // even when a caller invoked applyOriginalSavedWorld directly without first
+    // calling populateLoadOptionsFromSavedBattle(). Preserve any spells already
+    // marked learned by the caller (e.g. opcode-4 differential parity drivers).
+    if (c.native.wizards && !c.native.wizards->controllers.empty()) {
+      auto &pCtrl = c.native.wizards->controllers[0];
+      auto markLearnedIfValid = [&](unsigned sp) {
+        if (sp == 0u || sp >= pCtrl.learned.size() || !cs::isWizardSpell(sp))
+          return;
+        if (sp >= 1u && sp <= 23u && profile_.dynamicSpecies.count(sp) == 0u)
+          return;
+        pCtrl.learned[sp] = true;
+      };
+      for (std::uint32_t sp : savedCampaign.playerWizard.unlockedSpells)
+        markLearnedIfValid(sp);
+      if (savedCampaign.spellbox.populated) {
+        for (const auto &a : savedCampaign.spellbox.assignments) {
+          if (a.alignment < 3u && a.slot < 21u &&
+              a.ingredientId < c.native.wizards->ingredientRecipes.size()) {
+            markLearnedIfValid(
+                c.native.wizards->ingredientRecipes[a.ingredientId].spell[a.alignment]);
+          }
+        }
+      }
+    }
   });
 
-  if (!newBindings.empty())
+  if (!newBindings.empty()) {
+    // Preserve KeyCharacter and temporary-character metadata from the mission
+    // script and pre-existing bindings so allied KeyCharacters (e.g. Ariadne,
+    // Lucan, Lancelot, Percival) retain exit-portal and COMMAND eligibility
+    // after loading a mid-battle retail .sav.
+    auto toLowerKey = [](std::string_view s) {
+      std::string out(s);
+      for (char &ch : out)
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+      return out;
+    };
+    std::set<std::string> keyCharacterNames;
+    for (const auto &prev : actors_) {
+      if (prev.keyCharacter && !prev.name.empty())
+        keyCharacterNames.insert(toLowerKey(prev.name));
+    }
+    for (const auto &ev : runner_.script().events) {
+      if (ev.valid && ev.type == assets::ScenarioEventType::deployment &&
+          ev.deployment.keyCharacter.value_or(false) && ev.deployment.deployedCharacter &&
+          !ev.deployment.deployedCharacter->empty()) {
+        keyCharacterNames.insert(toLowerKey(*ev.deployment.deployedCharacter));
+      }
+    }
+    for (auto &b : newBindings) {
+      if (!b.keyCharacter && !b.name.empty() &&
+          keyCharacterNames.count(toLowerKey(b.name)) > 0u) {
+        b.keyCharacter = true;
+      }
+      b.temporary = runner_.isTemporaryCharacter(b.name);
+    }
     actors_ = std::move(newBindings);
+  }
 
   // Restore exact Map+0x66b2 live world-space EventAreas (map-list-72, 0x0049f3f0)
   // so SpeechLocation, DeploymentLocation, PortalLocation, and trigger areas match
@@ -3157,23 +3212,10 @@ CampaignMissionSession::applyOriginalSavedWorld(
   return report;
 }
 
-game::Bytes importOriginalBattleCheckpoint(
-    const std::filesystem::path &installRoot,
+void populateLoadOptionsFromSavedBattle(
+    InstalledMissionLoadOptions &opts,
     const assets::SavedCampaignProgress &savedCampaign,
-    const assets::SavedWorld &savedWorld,
-    const InstalledMissionLoadOptions &baseOptions,
-    CampaignMissionSession::OriginalBattleImportReport *report) {
-  InstalledMissionLoadOptions opts = baseOptions;
-  if (!savedCampaign.realmName.empty())
-    opts.realm = savedCampaign.realmName;
-  if (savedCampaign.activeBattleRegionId && *savedCampaign.activeBattleRegionId >= 1u &&
-      *savedCampaign.activeBattleRegionId <= 16u) {
-    opts.regionId = static_cast<std::int32_t>(*savedCampaign.activeBattleRegionId);
-  }
-  opts.difficulty = static_cast<std::int32_t>(std::clamp(savedCampaign.difficulty, 0u, 3u));
-  const unsigned prngSeed = savedCampaign.activeBattlePrngSeed.value_or(opts.seed ? opts.seed : 17u);
-  opts.seed = prngSeed ? prngSeed : 17u;
-
+    const assets::SavedWorld &savedWorld) {
   unsigned livingCount = 0u;
   for (const auto &sc : savedWorld.creatures) {
     if (sc.health > 0)
@@ -3221,6 +3263,26 @@ game::Bytes importOriginalBattleCheckpoint(
     opts.playerMaxHealth =
         static_cast<unsigned>(std::clamp(savedCampaign.playerWizard.maxHealth, 1, 800));
   }
+}
+
+game::Bytes importOriginalBattleCheckpoint(
+    const std::filesystem::path &installRoot,
+    const assets::SavedCampaignProgress &savedCampaign,
+    const assets::SavedWorld &savedWorld,
+    const InstalledMissionLoadOptions &baseOptions,
+    CampaignMissionSession::OriginalBattleImportReport *report) {
+  InstalledMissionLoadOptions opts = baseOptions;
+  if (!savedCampaign.realmName.empty())
+    opts.realm = savedCampaign.realmName;
+  if (savedCampaign.activeBattleRegionId && *savedCampaign.activeBattleRegionId >= 1u &&
+      *savedCampaign.activeBattleRegionId <= 16u) {
+    opts.regionId = static_cast<std::int32_t>(*savedCampaign.activeBattleRegionId);
+  }
+  opts.difficulty = static_cast<std::int32_t>(std::clamp(savedCampaign.difficulty, 0u, 3u));
+  const unsigned prngSeed = savedCampaign.activeBattlePrngSeed.value_or(opts.seed ? opts.seed : 17u);
+  opts.seed = prngSeed ? prngSeed : 17u;
+
+  populateLoadOptionsFromSavedBattle(opts, savedCampaign, savedWorld);
 
   auto loaded = loadInstalledCampaignMission(installRoot, opts);
   auto session = loaded.start(opts.seed);

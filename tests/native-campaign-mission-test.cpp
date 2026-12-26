@@ -6867,6 +6867,274 @@ void testSavedWorldTripleCheckRegressionFixes(const std::filesystem::path &insta
   }
 }
 
+void test37RegionVictoryEngineFixes(const std::filesystem::path &installRoot) {
+  // 1. originalRules Place of Power mana pulse (Chaos.exe 0x00509f90..0x0050a035):
+  //    (a) Living non-illusion creature directly on a PoP pulses mana even when a
+  //        hostile creature stands adjacent at d == 1 (adjacent enemies do NOT contest).
+  //    (b) Living illusion (block7c != 0) on a PoP does NOT pulse mana.
+  {
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 1;
+    opts.seed = 42u;
+    opts.regionSeed = 42u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = true;
+    auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    require(loaded.profile.mps && !loaded.profile.mps->powerPoints.empty(),
+            "Celtic R1 must have at least one Place of Power");
+    const auto pop0 = loaded.profile.mps->powerPoints.front();
+    const auto startPos = loaded.profile.initial.world.creatures.at(0).ai.position;
+    const auto dims = loaded.profile.initial.world.dimensions;
+    const int adjX = (pop0.x + 1 < dims.x) ? (pop0.x + 1) : (pop0.x - 1);
+
+    SavedCampaignProgress scamp{};
+    scamp.realmName = "Celtic";
+    scamp.activeBattleRegionId = 1u;
+    scamp.difficulty = 1u;
+
+    SavedWorld sw{};
+    sw.counter = 20u;
+    {
+      SavedWorldStateSlot s0{};
+      s0.slot = 0u;
+      s0.isHuman = true;
+      s0.name = "Cornelius";
+      s0.hasDiplomacy = true;
+      s0.friendly = {1, 0, 0, 0, 0, 0, 0, 0};
+      sw.stateSlots.push_back(s0);
+      SavedWorldStateSlot s1{};
+      s1.slot = 1u;
+      s1.isHuman = false;
+      s1.name = "Camulos";
+      s1.hasDiplomacy = true;
+      s1.friendly = {0, 1, 0, 0, 0, 0, 0, 0};
+      sw.stateSlots.push_back(s1);
+    }
+    // (a) Cornelius on PoP, hostile creature at d == 1.
+    {
+      SavedWorld swAdj = sw;
+      SavedWorldCreature pw{};
+      pw.creatureId = 0u;
+      pw.active = true;
+      pw.speciesId = 0u;
+      pw.owner = 0;
+      pw.health = 200;
+      pw.maxHealth = 200;
+      pw.manaFp8 = 10 << 8;
+      pw.maxMana = 100;
+      pw.tileX = pop0.x;
+      pw.tileY = pop0.y;
+      pw.tileZ = pop0.z;
+      pw.behavior = 1u;
+      pw.action = 1u;
+      swAdj.creatures.push_back(pw);
+
+      SavedWorldCreature hostile{};
+      hostile.creatureId = 1u;
+      hostile.active = true;
+      hostile.speciesId = 1u;
+      hostile.owner = 1;
+      hostile.health = 80;
+      hostile.maxHealth = 80;
+      hostile.tileX = adjX;
+      hostile.tileY = pop0.y;
+      hostile.tileZ = pop0.z;
+      hostile.behavior = 1u;
+      hostile.action = 1u;
+      swAdj.creatures.push_back(hostile);
+
+      auto session = loaded.start(42u);
+      (void)session.applyOriginalSavedWorld(swAdj, scamp);
+      const unsigned manaBefore = session.continuation().native.wizards->admission.resource.at(0);
+      const unsigned popTicksBefore = session.continuation().native.wizards->economy.powerPointTicks;
+      // Chaos.exe ManaRecoveryDelay (30) fires PoP pulses every 31 ticks (tick 32, 63, ...).
+      for (int t = 0; t < 40; ++t)
+        (void)session.step();
+      const unsigned manaAfter = session.continuation().native.wizards->admission.resource.at(0);
+      const unsigned popTicksAfter = session.continuation().native.wizards->economy.powerPointTicks;
+      require(popTicksAfter > popTicksBefore && manaAfter > manaBefore,
+              "originalRules PoP must still pulse mana when a hostile creature stands adjacent (d==1)");
+    }
+    // (b) Cornelius off PoP, owner-0 illusion (block7c != 0) directly on PoP -> 0 mana gain.
+    {
+      SavedWorld swIll = sw;
+      SavedWorldCreature pw{};
+      pw.creatureId = 0u;
+      pw.active = true;
+      pw.speciesId = 0u;
+      pw.owner = 0;
+      pw.health = 200;
+      pw.maxHealth = 200;
+      pw.manaFp8 = 10 << 8;
+      pw.maxMana = 100;
+      pw.tileX = startPos.x;
+      pw.tileY = startPos.y;
+      pw.tileZ = startPos.z;
+      pw.behavior = 1u;
+      pw.action = 1u;
+      swIll.creatures.push_back(pw);
+
+      SavedWorldCreature ill{};
+      ill.creatureId = 1u;
+      ill.active = true;
+      ill.speciesId = 1u;
+      ill.owner = 0;
+      ill.block7c = 1u;
+      ill.health = 80;
+      ill.maxHealth = 80;
+      ill.tileX = pop0.x;
+      ill.tileY = pop0.y;
+      ill.tileZ = pop0.z;
+      ill.behavior = 1u;
+      ill.action = 1u;
+      swIll.creatures.push_back(ill);
+
+      auto session = loaded.start(42u);
+      (void)session.applyOriginalSavedWorld(swIll, scamp);
+      const auto wizPosAfterLoad = session.continuation().world.creatures.at(0).ai.position;
+      for (const auto &pp : loaded.profile.mps->powerPoints) {
+        require(!(wizPosAfterLoad == pp),
+                "Cornelius must be positioned off all PoPs for illusion exclusion test");
+      }
+      const unsigned popTicksBefore = session.continuation().native.wizards->economy.powerPointTicks;
+      for (int t = 0; t < 40; ++t)
+        (void)session.step();
+      const unsigned popTicksAfter = session.continuation().native.wizards->economy.powerPointTicks;
+      const std::string illMsg =
+          "originalRules PoP must NOT pulse mana for an illusion (block7c != 0) [popTicks " +
+          std::to_string(popTicksBefore) + "->" + std::to_string(popTicksAfter) + "]";
+      require(popTicksAfter == popTicksBefore, illMsg.c_str());
+    }
+  }
+
+  // 2. populateLoadOptionsFromSavedBattle hydrates player stats, talismans, ingredients,
+  //    spellbox assignments, non-summon unlocked spells, and poolCapacity.
+  {
+    SavedCampaignProgress scamp{};
+    scamp.playerWizard.maxMana = 320;
+    scamp.playerWizard.maxHealth = 410;
+    scamp.playerWizard.controlLimit = 18;
+    scamp.playerWizard.talismanCounts = {2u, 3u, 1u};
+    scamp.playerWizard.ingredients = {0u, 3u, 7u};
+    scamp.playerWizard.unlockedSpells = {1u, 41u, 71u, 84u};
+    scamp.spellbox.populated = true;
+    scamp.spellbox.assignments = {
+        SavedTalismanAssignment{0u, 0u, 0u},
+        SavedTalismanAssignment{1u, 1u, 3u},
+    };
+    SavedWorld sw{};
+    for (unsigned i = 0u; i < 30u; ++i) {
+      SavedWorldCreature c{};
+      c.creatureId = i;
+      c.active = true;
+      c.health = 50;
+      sw.creatures.push_back(c);
+    }
+    InstalledMissionLoadOptions opts{};
+    populateLoadOptionsFromSavedBattle(opts, scamp, sw);
+    require(opts.poolCapacity >= 38u, "populateLoadOptionsFromSavedBattle must size poolCapacity");
+    require(opts.startingMana == 320u, "populateLoadOptionsFromSavedBattle must copy maxMana");
+    require(opts.playerMaxHealth == 410u, "populateLoadOptionsFromSavedBattle must copy maxHealth");
+    require(opts.playerControlLimit == 18u,
+            "populateLoadOptionsFromSavedBattle must copy controlLimit");
+    require(opts.talismans.has_value() && (*opts.talismans == std::array<unsigned, 3>{2u, 3u, 1u}),
+            "populateLoadOptionsFromSavedBattle must copy talisman counts");
+    require(opts.grantIngredients == std::vector<unsigned>({0u, 3u, 7u}),
+            "populateLoadOptionsFromSavedBattle must copy ingredients");
+    require(opts.extraSpells == std::vector<unsigned>({41u, 71u, 84u}),
+            "populateLoadOptionsFromSavedBattle must copy non-summon unlocked spells");
+    require(opts.playerTalismanAssignments.has_value() &&
+                (*opts.playerTalismanAssignments)[0] == 0 &&
+                (*opts.playerTalismanAssignments)[22] == 3,
+            "populateLoadOptionsFromSavedBattle must copy spellbox assignments");
+  }
+
+  // 3. applyOriginalSavedWorld preserves KeyCharacter metadata from mission script
+  //    and hydrates controller(0).learned[] from savedCampaign even without pre-populating opts.
+  {
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 6;
+    opts.difficulty = 1;
+    opts.seed = 42u;
+    opts.regionSeed = 42u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = true;
+    auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    auto session = loaded.start(42u);
+    const auto basePos = session.continuation().world.creatures[0].ai.position;
+    const auto dims = session.continuation().world.dimensions;
+
+    SavedCampaignProgress scamp{};
+    scamp.realmName = "Celtic";
+    scamp.activeBattleRegionId = 6u;
+    scamp.difficulty = 1u;
+    scamp.playerWizard.unlockedSpells = {41u, 84u};
+    scamp.scriptState.populated = true;
+    scamp.scriptState.characters.push_back(SavedScriptCharacter{0u, "Cornelius", 1, 0});
+    scamp.scriptState.characters.push_back(SavedScriptCharacter{1u, "Percival", 1, 2});
+
+    SavedWorld sw{};
+    sw.counter = 20u;
+    {
+      SavedWorldStateSlot s0{};
+      s0.slot = 0u;
+      s0.isHuman = true;
+      s0.name = "Cornelius";
+      sw.stateSlots.push_back(s0);
+      SavedWorldStateSlot s1{};
+      s1.slot = 1u;
+      s1.isHuman = false;
+      s1.name = "Percival";
+      sw.stateSlots.push_back(s1);
+    }
+    {
+      SavedWorldCreature pw{};
+      pw.creatureId = 0u;
+      pw.active = true;
+      pw.speciesId = 0u;
+      pw.owner = 0;
+      pw.health = 200;
+      pw.maxHealth = 200;
+      pw.manaFp8 = 100 << 8;
+      pw.maxMana = 100;
+      pw.tileX = basePos.x;
+      pw.tileY = basePos.y;
+      pw.tileZ = basePos.z;
+      pw.behavior = 1u;
+      pw.action = 1u;
+      sw.creatures.push_back(pw);
+
+      SavedWorldCreature perc{};
+      perc.creatureId = 2u;
+      perc.active = true;
+      perc.speciesId = 1u;
+      perc.owner = 1;
+      perc.health = 150;
+      perc.maxHealth = 150;
+      perc.tileX = std::clamp(basePos.x + 2, 2, dims.x - 3);
+      perc.tileY = basePos.y;
+      perc.tileZ = basePos.z;
+      perc.behavior = 1u;
+      perc.action = 1u;
+      sw.creatures.push_back(perc);
+    }
+
+    (void)session.applyOriginalSavedWorld(sw, scamp);
+    const auto *percActor = session.findActor("Percival");
+    require(percActor != nullptr && percActor->keyCharacter,
+            "applyOriginalSavedWorld must preserve KeyCharacter=true for Percival from mission script");
+    require(session.continuation().native.wizards &&
+                session.continuation().native.wizards->controllers[0].learned[41u] &&
+                session.continuation().native.wizards->controllers[0].learned[84u],
+            "applyOriginalSavedWorld must hydrate controller(0).learned[] from savedCampaign");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -7232,6 +7500,7 @@ int main(int argc, char **argv) try {
   }
   testAll37All4DifficultySweepFixes(installRoot);
   testSavedWorldTripleCheckRegressionFixes(installRoot);
+  test37RegionVictoryEngineFixes(installRoot);
 
   // Regression tests for 37-region mid-action save/reload parity fixes:
   // 1) MNMMIS01 v7 preserves MissionPendingInteraction::eventId and MissionActorBinding::prevHealth.

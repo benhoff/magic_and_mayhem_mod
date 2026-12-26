@@ -322,32 +322,32 @@ unsigned WizardFrame::ownerManaProducers(int owner) const {
   if (isRealmBattle(profile.bytes)) {
     unsigned count = 0;
     if (owner >= 0 && owner < 8) {
-      const std::uint8_t bit = std::uint8_t(1u << unsigned(owner));
-      for (const auto &site : realmPowerSites(c, profile)) {
-        if (site.contested || (site.ownerMask & bit) == 0u)
-          continue;
-        if (s.economy.originalRules) {
-          // Exact Chaos.exe Creature::Update PoP pulse (0x00509f90..0x00509fcb):
-          // only a living creature whose footprint directly overlaps the Place of
-          // Power tile (+0xfc onPoP) generates mana — adjacent/lower-Z tiles do not.
-          bool exactOverlap = false;
+      if (s.economy.originalRules && profile.mps) {
+        // Exact Chaos.exe Creature::Update PoP pulse (0x00509f90..0x0050a035) and
+        // SetOnPoP (0x004684cb -> 0x0051e7d0): every living non-illusion creature
+        // whose footprint directly overlaps a Place of Power tile (+0xfc onPoP)
+        // pulses ManaRecovery << 8 for its owner — adjacent hostile creatures at
+        // d == 1 do NOT contest or suppress PoP mana generation.
+        for (const auto &pt : profile.mps->powerPoints) {
           for (const auto &a : c.world.creatures) {
-            if (!living(a) || a.ai.owner != owner)
+            if (!living(a) || a.block7c != 0u || a.ai.owner != owner)
               continue;
             const int span = std::max(1, int(a.width));
-            if (site.position.x >= a.ai.position.x &&
-                site.position.x < a.ai.position.x + span &&
-                site.position.y >= a.ai.position.y &&
-                site.position.y < a.ai.position.y + span &&
-                site.position.z == a.ai.position.z) {
-              exactOverlap = true;
+            if (pt.x >= a.ai.position.x && pt.x < a.ai.position.x + span &&
+                pt.y >= a.ai.position.y && pt.y < a.ai.position.y + span &&
+                pt.z == a.ai.position.z) {
+              ++count;
               break;
             }
           }
-          if (!exactOverlap)
-            continue;
         }
-        ++count;
+      } else {
+        const std::uint8_t bit = std::uint8_t(1u << unsigned(owner));
+        for (const auto &site : realmPowerSites(c, profile)) {
+          if (site.contested || (site.ownerMask & bit) == 0u)
+            continue;
+          ++count;
+        }
       }
     }
     if (!profile.powerPointsOnly) {

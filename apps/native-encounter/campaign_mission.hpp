@@ -702,6 +702,15 @@ LoadedCampaignMission loadInstalledCampaignMission(
     const std::filesystem::path &installRoot,
     const InstalledMissionLoadOptions &options = {});
 
+// Populates InstalledMissionLoadOptions player progression, spellbook, talismans,
+// ingredients, stats, and pool capacity from a decoded retail .SAV so callers
+// that load + applyOriginalSavedWorld directly get the exact player spellbook
+// and stat caps imported by importOriginalBattleCheckpoint.
+void populateLoadOptionsFromSavedBattle(
+    InstalledMissionLoadOptions &opts,
+    const assets::SavedCampaignProgress &savedCampaign,
+    const assets::SavedWorld &savedWorld);
+
 // Builds a validated MNMMIS01 v2 native mission checkpoint directly from a
 // decoded original 1998 mid-battle .SAV (worldMarker == 0x17) so pure-native
 // battle sessions can resume inside the active battle without stripping it.
