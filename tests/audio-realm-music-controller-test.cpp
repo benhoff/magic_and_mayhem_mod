@@ -1,8 +1,13 @@
 #include "realm_music_controller.hpp"
 #include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <set>
 #include <stdexcept>
@@ -364,6 +369,118 @@ void testRealMusicServiceIntegration(int& argc, char** argv,
     QCoreApplication::processEvents();
     require(ctrl.state().currentTrack == 13 && rawOut->lastFile.endsWith("Track13.wav"),
             "Victory sting plays prepared Track13.wav");
+
+    // Exercise pause / resume / stop / volume forwarding through MusicServiceTransport.
+    require(ctrl.pause(), "MusicService pause");
+    require(ctrl.resume(), "MusicService resume");
+    ctrl.setMasterVolume(32000u);
+    ctrl.stop();
+    require(rawOut->stops >= 1u, "MusicService stop forwarded");
+}
+
+void testMusicRealmNamesAndConfigLoad(int& argc, char** argv) {
+    require(std::string(mnm::audio::musicRealmName(mnm::audio::MusicRealm::celtic)) == "Celtic", "name Celtic");
+    require(std::string(mnm::audio::musicRealmName(mnm::audio::MusicRealm::greek)) == "Greek", "name Greek");
+    require(std::string(mnm::audio::musicRealmName(mnm::audio::MusicRealm::medieval)) == "Medieval", "name Medieval");
+    require(std::string(mnm::audio::musicRealmName(mnm::audio::MusicRealm::law)) == "Law", "name Law");
+    require(std::string(mnm::audio::musicRealmName(mnm::audio::MusicRealm::chaos)) == "Chaos", "name Chaos");
+    require(std::string(mnm::audio::musicRealmName(static_cast<mnm::audio::MusicRealm>(99))) == "Celtic",
+            "name fallback Celtic");
+
+    const auto tmpRoot =
+        std::filesystem::temp_directory_path() / "mnm-audio-realm-music-synth";
+    std::filesystem::remove_all(tmpRoot);
+    std::filesystem::create_directories(tmpRoot / "CFG");
+
+    // Missing CFG/music.cfg throws.
+    bool threwMissing = false;
+    try {
+        (void)mnm::audio::MusicConfig::load(tmpRoot);
+    } catch (const std::exception&) {
+        threwMissing = true;
+    }
+    require(threwMissing, "MusicConfig::load throws when CFG/music.cfg missing");
+
+    {
+        std::ofstream f(tmpRoot / "CFG/music.cfg", std::ios::binary);
+        f << "[GENERAL]\nmainTrack=2\nrealmTrack=4\nbattleEndTrack=13\n"
+          << "[BATTLE_TRACKS]\nCeltic=3,4,9,10\nGreek=5,6,9,10,11\n"
+          << "Medieval=7,8,9,10,11,12\nLaw=-1\nChaos=-1\n";
+    }
+    const auto loadedCfg = mnm::audio::MusicConfig::load(tmpRoot);
+    require(loadedCfg.mainTrack == 2u && loadedCfg.battleEndTrack == 13u, "MusicConfig::load valid");
+
+    // Create a synthetic 12-track CD catalog (Tracks 2..13) to test MusicServiceTransport.
+    const auto cdDir = tmpRoot / "cd";
+    std::filesystem::create_directories(cdDir);
+    QJsonArray tracks;
+    std::uint32_t sector = 150u;
+    for (std::uint32_t t = 2u; t <= 13u; ++t) {
+        const std::uint32_t sectors = 2u;
+        const std::uint32_t pcmBytes = sectors * 2352u;
+        std::vector<std::uint8_t> wav;
+        wav.reserve(44 + pcmBytes);
+        auto push32 = [&](std::uint32_t v) {
+            wav.push_back(std::uint8_t(v & 0xffu));
+            wav.push_back(std::uint8_t((v >> 8) & 0xffu));
+            wav.push_back(std::uint8_t((v >> 16) & 0xffu));
+            wav.push_back(std::uint8_t((v >> 24) & 0xffu));
+        };
+        auto push16 = [&](std::uint16_t v) {
+            wav.push_back(std::uint8_t(v & 0xffu));
+            wav.push_back(std::uint8_t((v >> 8) & 0xffu));
+        };
+        const char* riff = "RIFF";
+        wav.insert(wav.end(), riff, riff + 4);
+        push32(36u + pcmBytes);
+        const char* wf = "WAVEfmt ";
+        wav.insert(wav.end(), wf, wf + 8);
+        push32(16u);
+        push16(1u);
+        push16(2u);
+        push32(44100u);
+        push32(176400u);
+        push16(4u);
+        push16(16u);
+        const char* data = "data";
+        wav.insert(wav.end(), data, data + 4);
+        push32(pcmBytes);
+        wav.resize(44 + pcmBytes, 0u);
+        const QString name = QString("Track%1.wav").arg(t, 2, 10, QChar('0'));
+        std::ofstream wfOut(cdDir / name.toStdString(), std::ios::binary);
+        wfOut.write(reinterpret_cast<const char*>(wav.data()),
+                    static_cast<std::streamsize>(wav.size()));
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        hash.addData(QByteArrayView(reinterpret_cast<const char*>(wav.data()),
+                                    static_cast<qsizetype>(wav.size())));
+        QJsonObject row;
+        row["track"] = int(t);
+        row["start_sector"] = int(sector);
+        row["end_sector"] = int(sector + sectors);
+        row["pcm_bytes"] = int(pcmBytes);
+        row["frames"] = int(pcmBytes / 4u);
+        row["file"] = name;
+        row["wav_sha256"] = QString::fromLatin1(hash.result().toHex());
+        tracks.append(row);
+        sector += sectors;
+    }
+    QJsonObject fmt;
+    fmt["channels"] = 2;
+    fmt["bits"] = 16;
+    fmt["rate"] = 44100;
+    fmt["byte_order"] = "little";
+    QJsonObject root;
+    root["schema"] = 1;
+    root["success"] = true;
+    root["format"] = fmt;
+    root["tracks"] = tracks;
+    {
+        std::ofstream mf(cdDir / "manifest.json", std::ios::binary);
+        const QByteArray json = QJsonDocument(root).toJson(QJsonDocument::Compact);
+        mf.write(json.constData(), json.size());
+    }
+    testRealMusicServiceIntegration(argc, argv, loadedCfg, cdDir);
+    std::filesystem::remove_all(tmpRoot);
 }
 
 } // namespace
@@ -371,6 +488,7 @@ void testRealMusicServiceIntegration(int& argc, char** argv,
 int main(int argc, char** argv) {
     try {
         testConfigParsingAndNegativeControls();
+        testMusicRealmNamesAndConfigLoad(argc, argv);
 
         std::filesystem::path gameRoot;
         std::filesystem::path cdRoot;

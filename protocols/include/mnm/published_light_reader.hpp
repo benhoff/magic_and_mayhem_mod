@@ -60,7 +60,8 @@ public:
             reinterpret_cast<const std::uint8_t*>(words_) + MNM_PL_HEADER
         };
         if (!out.generation || !out.width || out.width > MNM_TH_MAX_XY ||
-            !out.height || out.height > MNM_TH_MAX_XY || !out.layers || out.layers > MNM_TH_MAX_Z) {
+            !out.height || out.height > MNM_TH_MAX_XY || !out.layers || out.layers > MNM_TH_MAX_Z ||
+            !current(serial)) {
             return {};
         }
         return out;

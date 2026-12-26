@@ -231,6 +231,44 @@ void testFmvDiscVerificationTable() {
             "wrong size fails strict verify");
     require(pe32VerifyFmvDiscFile(Pe32FmvFileId::Intro0, 0u, 12345ull, true),
             "No-CD bypass accepts any size");
+
+    // Cover all 4 FMV enum branches, unknown enum fallback, and by-name variants.
+    require(std::string(pe32FmvRelativePath(Pe32FmvFileId::Intro1)) == "FMV/Intro1.avi", "Intro1 rel");
+    require(std::string(pe32FmvRelativePath(Pe32FmvFileId::Medieval)) == "FMV/Medieval.avi", "Med rel");
+    require(std::string(pe32FmvRelativePath(Pe32FmvFileId::Greek)) == "FMV/Greek.avi", "Greek rel");
+    require(std::string(pe32FmvRelativePath(static_cast<Pe32FmvFileId>(99))) == "", "Invalid rel");
+    require(std::string(pe32FmvOriginalBackslashPath(Pe32FmvFileId::Intro0)) == "fmv\\intro0.avi",
+            "Intro0 orig");
+    require(std::string(pe32FmvOriginalBackslashPath(Pe32FmvFileId::Intro1)) == "fmv\\intro1.avi",
+            "Intro1 orig");
+    require(std::string(pe32FmvOriginalBackslashPath(Pe32FmvFileId::Greek)) == "fmv\\Greek.avi",
+            "Greek orig");
+    require(std::string(pe32FmvOriginalBackslashPath(static_cast<Pe32FmvFileId>(99))) == "",
+            "Invalid orig");
+    require(pe32ExpectedFmvByteSizeByName("FMV/Intro1.avi", 0u) == 0x01423a00u, "Intro1 by name");
+    require(pe32ExpectedFmvByteSizeByName("Medieval.avi", 0u) == 0x00d88200u, "Medieval by name");
+
+    // Cover Pe32MusicTracks regionKey == nullopt & playlist engine edge branches.
+    Pe32MusicTracks tracks;
+    require(tracks.load("[GENERAL]\nmainTrack=2\nrealmTrack=4\nbattleEndTrack=13\n", std::nullopt),
+            "nullopt regionKey succeeds");
+    require(tracks.nextTrack() == -1, "empty tracks nextTrack returns -1");
+
+    Pe32CdPlaylistEngine eng;
+    require(!eng.togglePause(), "togglePause when stopped returns false");
+    require(eng.currentTrack() == 0, "currentTrack when stopped returns 0");
+    eng.stop(true);
+    require(eng.lastFadeMs() == 0, "stop when stopped clears lastFadeMs");
+    require(eng.playRandom(false, 0u, [] { return 1u; }) == kPe32CdErrPlaylistEmpty,
+            "playRandom with 0 disc tracks returns empty error");
+    require(eng.addTrack(3) == 0 && eng.addTrack(5) == 0, "add 2 tracks");
+    std::uint32_t rng = 123u;
+    require(eng.playRandom(false, 12u, [&] { rng = rng * 1664525u + 1013904223u; return rng; }) == 0,
+            "playRandom with staged tracks shuffles");
+    require(eng.onNotify(0u) == 0, "non-success non-failure notify ignored");
+    require(eng.onNotify(kPe32MciNotifySuccess) == 0, "advance to 2nd track");
+    require(eng.onNotify(kPe32MciNotifySuccess) == kPe32CdErrPlaylistEnd, "end of non-looping playlist");
+    require(!eng.playing(), "stopped after playlist end");
 }
 
 void testInstalledMediaIfPresent(const std::filesystem::path& mediaRoot) {

@@ -450,4 +450,12 @@ if(BUILD_TESTING)
     target_compile_options(assets-sav-corpus-fuzz-test PRIVATE -Wall -Wextra -Werror -pedantic)
     add_test(NAME assets-sav-corpus-fuzz COMMAND assets-sav-corpus-fuzz-test "" --no-corpus --iters 60)
     set_tests_properties(assets-sav-corpus-fuzz PROPERTIES TIMEOUT 90)
+
+    add_executable(assets-coverage-hardening-test ../tests/assets-coverage-hardening-test.cpp)
+    target_link_libraries(assets-coverage-hardening-test PRIVATE
+        mnm-persistence-loader mnm-effect-animation-catalog mnm-effect-lighting-loader
+        mnm-profile-loader mnm-grimoire-catalog mnm-encrypted-cfg-catalog
+        mnm-multiplayer-catalog mnm-map-loader mnm-terrain-catalog mnm-wizard-loader)
+    target_compile_options(assets-coverage-hardening-test PRIVATE -Wall -Wextra -Werror -pedantic)
+    add_test(NAME assets-coverage-hardening COMMAND assets-coverage-hardening-test)
 endif()

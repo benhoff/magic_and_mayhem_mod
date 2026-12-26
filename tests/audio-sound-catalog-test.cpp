@@ -1,4 +1,5 @@
 #include "sound_catalog.hpp"
+#include "persistence.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -1044,6 +1045,307 @@ void testPe32SpeciesSoundTables() {
     }
 }
 
+std::vector<std::uint8_t> packCfgMode0(const std::string& text) {
+    const std::vector<std::uint8_t> payload(text.begin(), text.end());
+    auto rdWord = [](const std::vector<std::uint8_t>& b, std::size_t p) -> std::uint32_t {
+        return std::uint32_t(b[p]) | (std::uint32_t(b[p + 1]) << 8) |
+               (std::uint32_t(b[p + 2]) << 16) | (std::uint32_t(b[p + 3]) << 24);
+    };
+    std::uint32_t csum = 0;
+    for (std::size_t p = 0; p + 4 <= payload.size(); p += 4) {
+        if ((p / 4) & 1u)
+            csum += rdWord(payload, p);
+        else
+            csum ^= rdWord(payload, p);
+    }
+    std::vector<std::uint8_t> out;
+    out.reserve(20 + payload.size());
+    const std::uint32_t seed = 0x13572468u;
+    writeLe32(out, seed);
+    writeLe32(out, static_cast<std::uint32_t>(payload.size()));
+    writeLe32(out, csum);
+    writeLe32(out, csum);
+    writeLe32(out, 0u); // mode 0 uncompressed
+    out.insert(out.end(), payload.begin(), payload.end());
+
+    std::array<std::uint32_t, 250> st{};
+    std::uint32_t s = seed;
+    for (std::size_t i = 250; i-- > 0;) {
+        const std::uint64_t prod = std::uint64_t(s) * 0x41c64e6du;
+        const auto old = static_cast<std::uint32_t>(prod);
+        s = old + 0x3039u;
+        const auto high = static_cast<std::uint32_t>((prod >> 32) << 16) + 0xffffu +
+                          std::uint32_t(s < old);
+        st[i] = (s >> 16) | (high & 0xffff0000u);
+    }
+    std::uint32_t bit = 0x80000000u, keep = 0xffffffffu;
+    for (std::size_t i = 3; i < 224; i += 7) {
+        st[i] = (st[i] & keep) | bit;
+        bit >>= 1;
+        keep >>= 1;
+    }
+    std::size_t left = 0, right = 103;
+    auto nextRng = [&]() -> std::uint32_t {
+        const auto v = st[left] ^ st[right];
+        st[left] = v;
+        left = (left + 1) % 250;
+        right = (right + 1) % 250;
+        return v;
+    };
+    std::size_t p = 4;
+    for (; p + 4 <= out.size(); p += 4) {
+        const auto v = rdWord(out, p) ^ nextRng();
+        for (unsigned i = 0; i < 4; ++i)
+            out[p + i] = static_cast<std::uint8_t>(v >> (8 * i));
+    }
+    for (; p < out.size(); ++p)
+        out[p] ^= static_cast<std::uint8_t>(nextRng());
+    return out;
+}
+
+void testSyntheticFullSoundCatalogAndPlayer() {
+    const auto tmpRoot =
+        std::filesystem::temp_directory_path() / "mnm-audio-sound-catalog-test-full-synth";
+    std::filesystem::remove_all(tmpRoot);
+    std::filesystem::create_directories(tmpRoot / "Sounds");
+    std::filesystem::create_directories(tmpRoot / "CFG/Encrypted");
+
+    // Create a shared valid tone WAV and populate representative IDs across
+    // species, wizards, spells, objects, cues, RBF-04 (1023/1024), RBF-13 (1016/1021),
+    // PE32 fallback (410), and special orders (263, 284).
+    writeToneWav(tmpRoot / "Sounds/Tone.wav", 22050, 2048, 12000);
+    std::ostringstream ini;
+    ini << "[Tuning]\n"
+        << "MaxSoundDistance=60\nMaxPanDistance=20\nSoundsInDarkness=-65\nSingleSoundDistance=5\n"
+        << "[Optimisation]\nMaxSimultaneousSounds=3\n"
+        << "[Sounds]\n";
+    // Emit concrete playable entries for IDs 1..1250 except 1016 (missing retail Stream.wav)
+    // and 1024 (commented out in retail Sounds.ini), so auditCoverage & all lookup APIs run.
+    for (int id = 1; id <= 1250; ++id) {
+        if (id == 1016 || id == 1024 || id == 415)
+            continue;
+        ini << id << "=Tone\n";
+    }
+    ini << "1016=MissingStreamFile\n"
+        << "[Randomised]\n"
+        << "415=440,441\n"
+        << "1299=9999\n";
+    writeTextFile(tmpRoot / "Sounds/Sounds.ini", ini.str());
+
+    // Synthetic packed CFG/Encrypted/spells.cfg covering multiple spell families.
+    const std::string spellsCfg =
+        "[SPELL_1]\nSpellBoxSound=726\n"
+        "[SPELL_34]\nSpellBoxSound=708\n"
+        "[SPELL_38]\nSpellBoxSound=701\n"
+        "[SPELL_41]\nSpellBoxSound=0\n"
+        "[SPELL_54]\nSpellBoxSound=0\n"
+        "[SPELL_62]\nSpellBoxSound=721\n"
+        "[SPELL_71]\nSpellBoxSound=708\n"
+        "[SPELL_72]\nSpellBoxSound=712\n"
+        "[SPELL_75]\nSpellBoxSound=729\n"
+        "[SPELL_77]\nSpellBoxSound=716\n"
+        "[SPELL_80]\nSpellBoxSound=0\n"
+        "[SPELL_93]\nSpellBoxSound=1031\n"
+        "[SPELL_97]\nSpellBoxSound=0\n"
+        "[SPELL_101]\nSpellBoxSound=0\n"
+        "[SPELL_103]\nSpellBoxSound=705\n";
+    {
+        const auto packed = packCfgMode0(spellsCfg);
+        std::ofstream out(tmpRoot / "CFG/Encrypted/spells.cfg", std::ios::binary);
+        require(bool(out), "Unable to write packed spells.cfg");
+        out.write(reinterpret_cast<const char*>(packed.data()),
+                  static_cast<std::streamsize>(packed.size()));
+    }
+
+    const auto catalog = mnm::audio::SoundCatalog::load(tmpRoot);
+    require(catalog.hasSpellsCfg(), "Expected packed CFG/Encrypted/spells.cfg loaded");
+    require(catalog.playableEntryCount() > 1000u, "Playable entry count populated");
+    require(catalog.groupCount() >= 2u, "Randomised group count populated");
+    require(!catalog.missingSoundIds().empty(), "1016 reported as missing");
+    require(catalog.supportedSpeciesIds().size() == 23u, "23 supported creature species (1..23)");
+    require(!catalog.supportedSpellIds().empty(), "Supported spells populated");
+    require(mnm::audio::canonicalPlayerSpellIds().size() == 63u, "63 canonical player spells");
+
+    // RBF-04 (1024 -> 1023 vs strict 410) & RBF-13 (1016 -> 1021 vs strict 410) & generic missing -> 410.
+    require(catalog.resolveSoundIdWithPe32Fallback(1024, 0, false) == 1023, "RBF-04 1024 -> 1023");
+    require(catalog.resolveSoundIdWithPe32Fallback(1024, 0, true) == 410, "Strict 1024 -> 410");
+    require(catalog.resolveSoundIdWithPe32Fallback(1016, 0, false) == 1021, "RBF-13 1016 -> 1021");
+    require(catalog.resolveSoundIdWithPe32Fallback(1016, 0, true) == 410, "Strict 1016 -> 410");
+    require(catalog.resolveSoundIdWithPe32Fallback(99999, 0, false) == 410, "Unknown ID -> 410");
+    require(catalog.resolveSoundIdWithPe32Fallback(415, 1, false) == 441, "Random group resolved");
+
+    // Species profiles, all 8 SpeciesSoundActions, all 6 FootfallSurfaces, special orders.
+    const std::array<mnm::audio::SpeciesSoundAction, 8> allActions = {
+        mnm::audio::SpeciesSoundAction::meleeAttack,
+        mnm::audio::SpeciesSoundAction::rangedAttack,
+        mnm::audio::SpeciesSoundAction::death,
+        mnm::audio::SpeciesSoundAction::flinch,
+        mnm::audio::SpeciesSoundAction::summonAck,
+        mnm::audio::SpeciesSoundAction::idle,
+        mnm::audio::SpeciesSoundAction::movement,
+        mnm::audio::SpeciesSoundAction::eat,
+    };
+    for (std::uint32_t sp : catalog.supportedSpeciesIds()) {
+        require(catalog.speciesProfile(sp, false).has_value(), "speciesProfile valid");
+        for (auto act : allActions)
+            (void)catalog.speciesSoundId(sp, act, sp == 0u);
+        for (std::uint8_t surf = 0; surf < 6; ++surf) {
+            require(catalog.speciesMovementSoundId(sp, static_cast<mnm::audio::FootfallSurface>(surf))
+                        .has_value(),
+                    "speciesMovementSoundId valid");
+        }
+    }
+    require(!catalog.speciesProfile(99u).has_value(), "Unknown species returns nullopt");
+    require(catalog.specialOrderSoundId(5u, 0, 0) == 284, "Hero special order");
+    require(catalog.specialOrderSoundId(19u, 0, 0) == 263, "Faun special order");
+    require(!catalog.specialOrderSoundId(5u, 1, 0).has_value(), "Enemy Hero special order silent");
+    require(!catalog.specialOrderSoundId(10u, 0, 0).has_value(), "Redcap special order silent");
+
+    // Wizard profiles & actions across all 5 stages.
+    for (std::uint8_t st = 0; st < 5; ++st) {
+        const auto stage = static_cast<mnm::audio::WizardVoiceStage>(st);
+        const auto wp = catalog.wizardProfile(stage);
+        require(!wp.name.empty(), "wizardProfile named");
+        for (auto act : allActions)
+            (void)catalog.wizardSoundId(stage, act);
+    }
+
+    // Spell profiles & all 6 phases.
+    const std::array<mnm::audio::SpellSoundPhase, 6> allPhases = {
+        mnm::audio::SpellSoundPhase::cast,
+        mnm::audio::SpellSoundPhase::impact,
+        mnm::audio::SpellSoundPhase::loop,
+        mnm::audio::SpellSoundPhase::expire,
+        mnm::audio::SpellSoundPhase::interrupt,
+        mnm::audio::SpellSoundPhase::pe32Cast,
+    };
+    for (std::uint32_t spId : catalog.supportedSpellIds()) {
+        require(catalog.spellProfile(spId).has_value(), "spellProfile valid");
+        for (auto ph : allPhases)
+            (void)catalog.spellSoundId(spId, ph);
+    }
+    require(!catalog.spellProfile(999u).has_value(), "Unknown spell returns nullopt");
+
+    // Object sound IDs (0..122 pickup & activate) + out-of-range.
+    for (std::uint32_t oid = 0; oid < mnm::audio::kWorldObjectCount; ++oid) {
+        (void)catalog.objectSoundId(oid, mnm::audio::ObjectSoundAction::pickup);
+        (void)catalog.objectSoundId(oid, mnm::audio::ObjectSoundAction::activate);
+    }
+    require(!catalog.objectSoundId(500u).has_value(), "OOB object returns nullopt");
+
+    // All 36 SystemSoundCue values.
+    for (std::size_t i = 0; i < mnm::audio::kSystemSoundCueCount; ++i) {
+        const auto cue = static_cast<mnm::audio::SystemSoundCue>(i);
+        require(catalog.systemCueSoundId(cue, static_cast<std::uint32_t>(i)) > 0,
+                "System cue resolves positive ID");
+    }
+
+    // Full auditCoverage() report.
+    const auto audit = catalog.auditCoverage();
+    require(audit.speciesCovered == 23u, "All 23 creature species covered");
+    require(audit.wizardStagesCovered == 5u, "All 5 wizard voice stages covered");
+    require(audit.systemCuesCovered == mnm::audio::kSystemSoundCueCount, "All 36 system cues covered");
+    require(audit.objectsCovered == mnm::audio::kWorldObjectCount, "All 123 objects covered");
+    require(audit.playerSpellsCovered == 63u, "All 63 player spells covered");
+
+    // SoundCatalogPlayer full surface: preload, channel/master volumes & mutes,
+    // spatial/isometric/PE32 emitters, special orders, loops + wakeSuspendedLoops.
+    auto storeRes = mnm::assets::AssetStore::create(tmpRoot);
+    require(std::holds_alternative<mnm::assets::AssetStore>(storeRes), "AssetStore created");
+    mnm::audio::SoundCatalogPlayer player(
+        catalog, std::get<mnm::assets::AssetStore>(std::move(storeRes)));
+
+    require(player.preloadSoundId(708), "preloadSoundId succeeds");
+    require(!player.preloadSoundId(99999), "preloadSoundId unknown fails");
+
+    player.setMasterVolume(-500);
+    require(player.masterVolume() == -500, "masterVolume updated");
+    player.setChannelVolume(mnm::audio::AudioChannel::spells, -300);
+    require(player.channelVolume(mnm::audio::AudioChannel::spells) == -300, "channelVolume updated");
+    player.setChannelMuted(mnm::audio::AudioChannel::ui, true);
+    require(player.channelMuted(mnm::audio::AudioChannel::ui), "channelMuted true");
+    require(!player.playSystem(mnm::audio::SystemSoundCue::orderClick, 100), "Muted UI channel blocks cue");
+    player.setChannelMuted(mnm::audio::AudioChannel::ui, false);
+    require(player.playSystem(mnm::audio::SystemSoundCue::orderClick, 100), "Unmuted UI channel plays");
+
+    mnm::audio::SpatialListener2D listener;
+    listener.x = 10.0f;
+    listener.y = 10.0f;
+    listener.isometric = true;
+    listener.orientation = 1;
+    listener.pe32SpatialModel = true;
+    listener.mapWidth = 200.0f;
+    listener.mapHeight = 200.0f;
+    player.setListener(listener);
+    require(player.listener().orientation == 1u, "Listener persisted");
+
+    const mnm::audio::SpatialEmitter2D nearEm{12.0f, 11.0f, false, -200, std::int8_t{100}};
+    const mnm::audio::SpatialEmitter2D farEm{110.0f, 110.0f, true, -200, std::int8_t{-100}};
+    require(player.playWizard(mnm::audio::WizardVoiceStage::young,
+                              mnm::audio::SpeciesSoundAction::meleeAttack, 200),
+            "playWizard");
+    require(player.playSpecies(5u, mnm::audio::SpeciesSoundAction::meleeAttack, 300), "playSpecies");
+    require(player.playSpeciesAt(10u, mnm::audio::SpeciesSoundAction::death, nearEm, 400),
+            "playSpeciesAt");
+    require(player.playSpeciesMovement(5u, mnm::audio::FootfallSurface::grass, 500),
+            "playSpeciesMovement");
+    require(player.playSpeciesMovementAt(5u, mnm::audio::FootfallSurface::wet, nearEm, 650),
+            "playSpeciesMovementAt");
+    require(player.playObject(1u, mnm::audio::ObjectSoundAction::pickup, 800), "playObject");
+    require(player.playObjectAt(2u, mnm::audio::ObjectSoundAction::activate, nearEm, 950),
+            "playObjectAt");
+    require(player.playSpell(71u, mnm::audio::SpellSoundPhase::cast, 1100), "playSpell");
+    require(player.playSpellAt(71u, mnm::audio::SpellSoundPhase::impact, nearEm, 1250),
+            "playSpellAt");
+    require(player.playPe32SoundId(1024, 1400), "playPe32SoundId RBF-04");
+    require(player.playPe32SoundIdAt(708, nearEm, 1550), "playPe32SoundIdAt near");
+    require(!player.playPe32SoundIdAt(708, farEm, 1700), "playPe32SoundIdAt far silent");
+    require(player.playPe32SpellCast(71u, std::nullopt, true, 1850), "playPe32SpellCast global");
+    require(player.playPe32SpellCast(71u, nearEm, false, 2000), "playPe32SpellCast 3D");
+    require(player.playSpecialOrder(5u, 0, 0, 2150), "playSpecialOrder");
+    require(player.playSpecialOrderAt(19u, 0, 0, nearEm, 2300), "playSpecialOrderAt");
+    player.stopAll();
+
+    // Managed looping cues exceeding maxAudibleLoops() (with MaxSimultaneousSounds=3 -> 2 audible)
+    // exercise loop-slot saturation, suspension, and wakeSuspendedLoops().
+    const auto h1 = player.startLoopSoundId(708, nearEm, mnm::audio::AudioChannel::ambient);
+    const auto h2 = player.startLoopSoundId(709, nearEm, mnm::audio::AudioChannel::ambient);
+    const auto h3 = player.startSpellLoop(75u, nearEm);
+    const auto h4 = player.startLoopSoundId(710, nearEm, mnm::audio::AudioChannel::ambient);
+    require(h1 && h2 && h3 && h4, "All 4 loop handles registered");
+    require(player.activeLoopCount() == 4u && player.audibleLoopCount() == 2u,
+            "Voice cap reserves one-shot headroom and suspends excess loops");
+    require(player.isLoopActive(h1) && player.loopVoiceInfo(h1).has_value(), "Active loop has voice");
+    require(player.updateLoop(h2, farEm), "Move loop far suspends it and wakes suspended h3");
+    require(player.audibleLoopCount() == 2u && !player.loopVoiceInfo(h2).has_value()
+                && player.loopVoiceInfo(h3).has_value(),
+            "Suspended h3 woke after h2 moved out of range");
+    require(player.setLoopVolume(h1, -600, 1000), "setLoopVolume");
+    // Channel mute / unmute & volume transitions + voice eviction via one-shots.
+    player.setChannelMuted(mnm::audio::AudioChannel::ambient, true);
+    require(player.channelMuted(mnm::audio::AudioChannel::ambient), "Channel muted");
+    player.setChannelMuted(mnm::audio::AudioChannel::ambient, false);
+    player.setChannelVolume(mnm::audio::AudioChannel::ambient, -300);
+    require(player.channelVolume(mnm::audio::AudioChannel::ambient) == -300, "Channel volume");
+    // Listener move triggers setListener() suspend + wakeSuspendedLoops().
+    auto movedListener = listener;
+    movedListener.x = 120.0f;
+    movedListener.y = 120.0f;
+    player.setListener(movedListener);
+    player.setListener(listener);
+    // One-shots fill remaining cap and exercise makeRoomForVoice().
+    require(player.playPe32SoundId(708, 3000), "One-shot 1 with active loops");
+    require(player.playPe32SoundId(709, 3100), "One-shot 2 triggers makeRoomForVoice");
+    std::vector<std::int16_t> stereo;
+    require(player.mixStereo(256, stereo) == mnm::audio::Error::ok && hasNonZeroPcm(stereo),
+            "mixStereo outputs non-zero loop audio");
+    require(player.stopLoop(h1) && !player.isLoopActive(h1), "stopLoop");
+    player.stopAllLoops();
+    require(player.activeLoopCount() == 0u, "stopAllLoops cleared");
+
+    std::filesystem::remove_all(tmpRoot);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1051,6 +1353,7 @@ int main(int argc, char** argv) {
         testPe32SpeciesSoundTables();
         testSyntheticCatalogAndNegativeControls();
         testSpatialMixAndNegativeControls();
+        testSyntheticFullSoundCatalogAndPlayer();
         std::filesystem::path installedRoot;
         if (argc >= 2) {
             installedRoot = argv[1];
