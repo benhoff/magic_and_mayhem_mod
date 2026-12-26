@@ -440,8 +440,13 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   loaded.missionConfig.creatureDeployOffsets = inputs.region.creatureDeployOffsets;
   for (const auto &a : inputs.region.armies) {
     const std::string key = asciiLower(trim(a.name));
-    if (!key.empty() && key != "null")
+    if (!key.empty() && key != "null") {
       loaded.missionConfig.pe32ArmyIndices[key] = static_cast<int>(a.index);
+      if (a.controlCode >= 0 && a.controlCode < 12) {
+        loaded.missionConfig.pe32ArmyMarkerColors[key] =
+            static_cast<std::uint32_t>(a.controlCode);
+      }
+    }
   }
   loadOptionalMissionDoorCatalog(installRoot, loaded.terrainSpriteDir,
                                  loaded.missionConfig);
@@ -2836,7 +2841,7 @@ CampaignMissionSession::applyOriginalSavedWorld(
     pe32OwnerName[peOwner] = armyName;
     const int natOwner = isPlayerSlot ? 0 : ensureArmyOwner(armyName);
     pe32OwnerToNative[peOwner] = natOwner;
-    if (natOwner >= 0 && natOwner < 8 && slot.wizardIndex >= 0 && slot.wizardIndex < 8) {
+    if (natOwner >= 0 && natOwner < 8 && slot.wizardIndex >= 0 && slot.wizardIndex < 12) {
       ownerMarkerColors_[static_cast<std::size_t>(natOwner)] =
           static_cast<std::uint32_t>(slot.wizardIndex);
       hasOwnerMarkerColors_ = true;

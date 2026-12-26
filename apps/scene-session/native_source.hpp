@@ -156,6 +156,10 @@ struct NativeSceneSourceBindings {
   // Exact Chaos.exe Effect::Init(0x0e) (0x004952be..0x0049534a):
   // [ANI_6] (EFFECTS3, TRANSPARENT) seq 0..3 indexed by tile flammability tier.
   std::array<std::optional<EffectAniVisual>, 4> fireFlameVisuals{};
+  // Exact Chaos.exe 0x0049a600 (0x0049a73a..0x0049a76c): ClippedToHeight effects
+  // (e.g. [FXA_14] Fire) are hidden on cells where (flags8 & 3) > terrainDetailLevel.
+  std::uint32_t terrainDetailLevel = 3u;
+  bool fireClippedToHeight = true;
   std::array<std::optional<BurningFlameVisual>, 2> burningFlameVisuals{};
   // Exact Chaos.exe 0x0052008a..0x005200d2 (Creature::EquipWizardMode mode 1 Excalibur):
   // [ANI_36] (EFFECTS2 seq 40..47, NORMAL) indexed by animationFacing (0..7).

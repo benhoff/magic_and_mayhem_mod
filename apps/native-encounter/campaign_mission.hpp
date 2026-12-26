@@ -185,6 +185,9 @@ struct CampaignMissionConfig {
   std::vector<std::pair<std::int32_t, std::int32_t>> artefactDeployOffsets;
   std::vector<std::pair<std::int32_t, std::int32_t>> creatureDeployOffsets;
   std::map<std::string, int> pe32ArmyIndices;
+  // Exact Chaos.exe <Realm>.cfg Army_N markerColor / controlCode (0..11) keyed
+  // by lowercase army name, mapped to Sprites/markers.spr frame (26 + color).
+  std::map<std::string, std::uint32_t> pe32ArmyMarkerColors;
   MissionCoordinateTransform coordTransform{};
   std::set<std::int32_t> completedRegions;
   // Lowercase character names permanently killed in prior campaign missions
@@ -226,6 +229,9 @@ struct CampaignMissionCheckpoint {
   std::uint32_t savedWorldCounter = 0u;
   // Exact PE32 Map+0x66b2 (map-list-72) live world-space EventAreas when restored from .sav.
   std::vector<game::ScenarioAreaBox> eventAreas;
+  // Exact Chaos.exe DAT_00643a80[owner]+0x150 faction marker pin colors (markers.spr 26+color).
+  std::array<std::uint32_t, 8> ownerMarkerColors{{1u, 2u, 3u, 4u, 5u, 6u, 7u, 0u}};
+  bool hasOwnerMarkerColors = false;
 };
 
 game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &checkpoint);

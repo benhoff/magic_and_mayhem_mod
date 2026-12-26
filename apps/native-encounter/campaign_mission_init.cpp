@@ -141,6 +141,19 @@ CampaignMissionSession CampaignMissionSession::fromCheckpoint(
   session.selectedCreatureType_ = cp.selectedCreatureType;
   session.savedFowShroudGrid_ = cp.mapShroudGrid;
   session.savedWorldCounter_ = cp.savedWorldCounter;
+  session.ownerMarkerColors_ = cp.ownerMarkerColors;
+  session.hasOwnerMarkerColors_ = cp.hasOwnerMarkerColors;
+  if (!session.hasOwnerMarkerColors_ && !session.config_.pe32ArmyMarkerColors.empty()) {
+    for (const auto &[armyKey, natOwner] : session.armyOwners_) {
+      if (natOwner < 0 || natOwner >= 8)
+        continue;
+      if (const auto it = session.config_.pe32ArmyMarkerColors.find(armyKey);
+          it != session.config_.pe32ArmyMarkerColors.end()) {
+        session.ownerMarkerColors_[static_cast<std::size_t>(natOwner)] = it->second;
+        session.hasOwnerMarkerColors_ = true;
+      }
+    }
+  }
   if (!cp.eventAreas.empty()) {
     const auto &curDimsForAreas = session.session_.continuation().world.dimensions;
     game::ScenarioAreaIndex restoredAreas;
@@ -262,6 +275,17 @@ void CampaignMissionSession::bindInitialArmiesAndPlayer() {
   }
   for (const auto &army : runner_.diplomacy().armyNames())
     (void)ensureArmyOwner(army);
+  if (!config_.pe32ArmyMarkerColors.empty()) {
+    for (const auto &[armyKey, natOwner] : armyOwners_) {
+      if (natOwner < 0 || natOwner >= 8)
+        continue;
+      if (const auto it = config_.pe32ArmyMarkerColors.find(armyKey);
+          it != config_.pe32ArmyMarkerColors.end()) {
+        ownerMarkerColors_[static_cast<std::size_t>(natOwner)] = it->second;
+        hasOwnerMarkerColors_ = true;
+      }
+    }
+  }
 
   const auto &c = session_.continuation();
   if (c.world.creatures.empty())

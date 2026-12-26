@@ -3,10 +3,13 @@
 #include "../../assets/effect_animation_catalog.hpp"
 #include "../../assets/palette_lighting.hpp"
 #include "../../assets/sprite_loader.hpp"
+#include "../../reconstruction/animation/no_cd.hpp"
 #include "../../reconstruction/rendering/effect_animation_selection.hpp"
 #include <algorithm>
 #include <cctype>
+#include <map>
 #include <stdexcept>
+#include <tuple>
 
 namespace mnm::scene {
 namespace {
@@ -30,6 +33,8 @@ void EncounterScene::loadEncryptedBundleAndChaosConfig(
       printFxCatalog_ = bundle->printFx;
     colorLutConfig_ = render::colorLutConfigFromCatalog(bundle->colorTables);
     effectTypeCatalog_ = bundle->effects;
+    if (14u < effectTypeCatalog_.effects.size())
+      bindings_.fireClippedToHeight = effectTypeCatalog_.effects[14u].clippedToHeight;
     objectCatalog_ = bundle->objects;
     if (!encounterProfile_ && !objectCatalog_.objects.empty())
       artifactCatalog_ = game::buildArtifactCatalog(objectCatalog_);
@@ -910,6 +915,44 @@ void EncounterScene::loadPowerPointTerrainAnim(
             const std::uint32_t s0 = anim->starts[seq];
             const std::uint32_t s1 = anim->starts[seq + 1u];
             auto &out = terrainAnimSequences_[seq];
+            if (s1 <= s0 || s1 > anim->records.size())
+              continue;
+            // Exact Chaos.exe AnimationPlayer unroll (reconstruction::NoCdAnimationPlayer):
+            // preserves per-frame opcode 1 delay changes and opcode 4 loop carry-over
+            // (e.g. Celtic/Swamp/terrain.ani sequences 32..34 swamp bubbles).
+            std::vector<assets::AnimationRecord> seqRecs(
+                anim->records.begin() + static_cast<std::ptrdiff_t>(s0),
+                anim->records.begin() + static_cast<std::ptrdiff_t>(s1));
+            try {
+              reconstruction::NoCdAnimationPlayer player(seqRecs);
+              player.start();
+              using StateKey = std::tuple<std::size_t, std::uint32_t, std::uint32_t,
+                                          std::uint32_t, std::uint32_t, std::size_t>;
+              std::map<StateKey, std::size_t> seen;
+              constexpr std::size_t kMaxUnrollTicks = 4096u;
+              for (std::size_t step = 0u; step < kMaxUnrollTicks; ++step) {
+                const auto sp = player.sprite();
+                const auto &st = player.state();
+                if (!sp.has_value() || *sp > 65535u)
+                  break;
+                const StateKey key{
+                    st.pc, st.delay, st.elapsed, st.repeats, st.breakFlag,
+                    st.displayedRecord.value_or(SIZE_MAX)};
+                if (const auto it = seen.find(key); it != seen.end()) {
+                  out.loopStart = it->second;
+                  break;
+                }
+                seen.emplace(key, out.timeline.size());
+                out.timeline.push_back(static_cast<std::uint16_t>(*sp));
+                if (!st.active)
+                  break;
+                (void)player.tick();
+                if (!player.state().active)
+                  break;
+              }
+            } catch (const std::exception &) {
+              out.timeline.clear();
+            }
             for (std::uint32_t r = s0; r < s1 && r < anim->records.size(); ++r) {
               const auto &rec = anim->records[r];
               if (rec.opcode == 1u && rec.argument >= 0) {
@@ -921,7 +964,7 @@ void EncounterScene::loadPowerPointTerrainAnim(
             }
           }
           if (16u < terrainAnimSequences_.size() &&
-              !terrainAnimSequences_[16u].frames.empty()) {
+              !terrainAnimSequences_[16u].empty()) {
             powerPointTerrainAnim_ = terrainAnimSequences_[16u];
           }
         }
@@ -929,10 +972,12 @@ void EncounterScene::loadPowerPointTerrainAnim(
     } catch (const std::exception &) {
     }
   }
-  if (powerPointTerrainAnim_.frames.empty()) {
+  if (powerPointTerrainAnim_.empty()) {
     // Celtic terrain.ani seq 16 fallback: 6x 285, then 286..291.
     powerPointTerrainAnim_.frames = {
         285u, 285u, 285u, 285u, 285u, 285u, 286u, 287u, 288u, 289u, 290u, 291u};
+    powerPointTerrainAnim_.timeline = powerPointTerrainAnim_.frames;
+    powerPointTerrainAnim_.loopStart = 0u;
     powerPointTerrainAnim_.ticksPerFrame = 1u;
   }
 }

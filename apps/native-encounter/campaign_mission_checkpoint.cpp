@@ -10,7 +10,7 @@ namespace {
 
 // Binary codec for MNMMIS01 CampaignMissionCheckpoint.
 constexpr std::array<std::uint8_t, 8> kMissionMagic{{'M', 'N', 'M', 'M', 'I', 'S', '0', '1'}};
-constexpr std::uint32_t kMissionVersion = 11;
+constexpr std::uint32_t kMissionVersion = 12;
 constexpr std::size_t kMaxMissionBytes = 32u * 1024u * 1024u;
 constexpr std::uint32_t kMaxString = 8192;
 constexpr std::uint32_t kMaxList = 4096;
@@ -330,6 +330,18 @@ game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &cp) {
     w.i32(ea.maxPoint.z);
     w.i32(ea.sectionRotation);
   }
+  // MNMMIS01 v12: persist exact Chaos.exe faction marker pin colors (DAT_00643a80+0x150)
+  // and <Realm>.cfg Army_N marker color map across save/resume and .sav re-anchors.
+  w.u8(cp.hasOwnerMarkerColors ? 1 : 0);
+  for (std::uint32_t color : cp.ownerMarkerColors)
+    w.u32(color);
+  need(cp.config.pe32ArmyMarkerColors.size() <= 64,
+       "mission pe32ArmyMarkerColors exceed limit");
+  w.u32(static_cast<std::uint32_t>(cp.config.pe32ArmyMarkerColors.size()));
+  for (const auto &[army, color] : cp.config.pe32ArmyMarkerColors) {
+    w.str(army);
+    w.u32(color);
+  }
   return w.out;
 }
 
@@ -597,6 +609,18 @@ CampaignMissionCheckpoint decodeMissionCheckpoint(const game::Bytes &bytes) {
       cp.eventAreas.push_back(std::move(box));
     }
   }
+  if (version >= 12u) {
+    cp.hasOwnerMarkerColors = r.flag();
+    for (auto &color : cp.ownerMarkerColors)
+      color = r.u32();
+    const auto mcCount = r.u32();
+    need(mcCount <= 64u, "mission pe32ArmyMarkerColors count exceeds limit");
+    for (std::uint32_t i = 0u; i < mcCount; ++i) {
+      auto army = r.str();
+      const auto color = r.u32();
+      cp.config.pe32ArmyMarkerColors[std::move(army)] = color;
+    }
+  }
 
   need(r.pos == bytes.size(), "unexpected trailing bytes in mission checkpoint");
   return cp;
@@ -630,6 +654,8 @@ CampaignMissionCheckpoint CampaignMissionSession::exportCheckpoint() const {
   cp.selectedCreatureType = selectedCreatureType_;
   cp.mapShroudGrid = savedFowShroudGrid_;
   cp.savedWorldCounter = savedWorldCounter_;
+  cp.ownerMarkerColors = ownerMarkerColors_;
+  cp.hasOwnerMarkerColors = hasOwnerMarkerColors_;
   if (hasCustomEventAreas_)
     cp.eventAreas = runner_.areas().allAreas();
   return cp;

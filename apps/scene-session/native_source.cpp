@@ -716,7 +716,6 @@ void appendFireZoneEntities(const command_session::Continuation &c,
   const std::uint32_t gen = effect.generation ? effect.generation : 1u;
   const int spanFx = dimensions.x * 32;
   const int spanFy = dimensions.y * 32;
-  const int maxFz = std::max(0, dimensions.z * 16 - 1);
 
   std::vector<model::Cell> burnCells;
   if (!ex.trailCells.empty())
@@ -736,10 +735,13 @@ void appendFireZoneEntities(const command_session::Continuation &c,
         (std::size_t(cz) * std::size_t(dimensions.y) + std::size_t(cy)) *
             std::size_t(dimensions.x) +
         std::size_t(cx);
+    const std::uint16_t cellLinks = cIdx < c.native.cells.size() ? c.native.cells[cIdx].links : 0u;
+    // Exact Chaos.exe 0x0049a600 (0x0049a73a..0x0049a76c Effect::IsCutByRoofPlane):
+    // [FXA_14] ClippedToHeight=TRUE hides Fire flames on cells whose detail tier
+    // (flags8 & 3) exceeds terrainDetailLevel (0x689995, e.g. concealed tree canopies at det=1).
+    if (b.fireClippedToHeight && (cellLinks & 3u) > b.terrainDetailLevel)
+      continue;
     const std::uint16_t tileKind = cIdx < c.native.cells.size() ? c.native.cells[cIdx].kind : 0u;
-    const int surfaceH = (tileKind < b.terrainHeights.size() && b.terrainHeights[tileKind] > 0)
-                             ? int(b.terrainHeights[tileKind])
-                             : 16;
     // Exact Chaos.exe 0x004952ef..0x0049534a -> 0x004e1110: select EFFECTS3 seq 0..3
     // from tile voxel-mask max Z-slice popcount (>=48 -> 0, >=20 -> 1, >=5 -> 2, <5 -> 3).
     const std::size_t tier =
@@ -767,14 +769,19 @@ void appendFireZoneEntities(const command_session::Continuation &c,
     }
     const int fx = wrapFine(cx * 32 + 16, spanFx);
     const int fy = wrapFine(cy * 32 + 16, spanFy);
-    const int fz = std::clamp(cz * 16 + surfaceH, 0, maxFz);
+    // Exact Chaos.exe 0x00494ab0 case 0xe (fine.z = cz << 4) + 0x004f8960:359
+    // (draws at visit.anchorY - (fine.z & 15) = visit.anchorY). Because
+    // TerrainViewProjection::project(cx*32+16, cy*32+16, fz).y == visit.anchorY + 16*cz + 16 - fz,
+    // fz = cz * 16 + 16 lands squarely on visit.anchorY regardless of tile surfaceH,
+    // while entity.cell stays at exact layer cz for lighting and roof cutaway checks.
+    const int fz = cz * 16 + 16;
     SceneEntitySource entity;
     entity.identity = {game::Family::missileEffect, slotId, gen};
     entity.type = 58u;
     entity.owner = int(ex.owner);
     entity.requiresLightAdmission = false;
     entity.projectEffectFromCell = false;
-    entity.cell = {cx, cy, std::clamp(fz / 16, 0, std::max(0, dimensions.z - 1))};
+    entity.cell = {cx, cy, cz};
     entity.fine = {fx, fy, fz};
     entity.effectDraw = SceneEffectDrawState{fireVis->printer, fireVis->lit};
 

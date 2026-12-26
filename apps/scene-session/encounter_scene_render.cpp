@@ -896,16 +896,13 @@ void EncounterScene::applyPowerPointTerrainAnimation(
     SceneSourceSnapshot &source,
     const command_session::Continuation &state) const {
   if (!source.terrain || !encounterProfile_ || !profile_ ||
-      powerPointTerrainAnim_.frames.empty())
+      powerPointTerrainAnim_.empty())
     return;
   auto &map = *source.terrain;
   const auto &sites = cachedPowerSites(state);
-  const unsigned tpf = std::max(1u, powerPointTerrainAnim_.ticksPerFrame);
   const std::uint32_t animTick =
       state.native.tick + (mission_ ? mission_->savedWorldCounter() : 0u);
-  const std::size_t stepIdx =
-      static_cast<std::size_t>(animTick / tpf) % powerPointTerrainAnim_.frames.size();
-  const unsigned animFrame = powerPointTerrainAnim_.frames[stepIdx];
+  const unsigned animFrame = powerPointTerrainAnim_.frameAt(animTick);
   if (animFrame >= profile_->terrain.size() ||
       profile_->terrain[animFrame].classification_94 != 16) {
     return;
@@ -1136,15 +1133,13 @@ bool EncounterScene::actorVisibleToLocal(const command_session::Continuation &st
                                          unsigned slot) const {
   if (slot >= state.world.creatures.size())
     return false;
-  if (!inWorldFogOfWar_)
-    return true;
   const auto &actor = state.world.creatures[slot];
   const int localOwner = viewOwner(state);
   if (actor.ai.owner == localOwner)
     return true;
   if (actor.specialVision > 0 && actor.ai.visible[unsigned(localOwner)] == 0u)
     return false;
-  if (!state.native.ownerVisibility)
+  if (!inWorldFogOfWar_ || !state.native.ownerVisibility)
     return true;
   return actor.ai.visible[unsigned(localOwner)] != 0u;
 }

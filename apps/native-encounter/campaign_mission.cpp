@@ -68,6 +68,11 @@ int CampaignMissionSession::ensureArmyOwner(std::string_view armyName) {
   for (int owner = 0; owner < 8; ++owner) {
     if (!used[owner]) {
       armyOwners_[key] = owner;
+      if (const auto it = config_.pe32ArmyMarkerColors.find(key);
+          it != config_.pe32ArmyMarkerColors.end()) {
+        ownerMarkerColors_[static_cast<std::size_t>(owner)] = it->second;
+        hasOwnerMarkerColors_ = true;
+      }
       return owner;
     }
   }

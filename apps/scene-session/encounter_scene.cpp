@@ -328,6 +328,7 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
         bindings_.crocodileViewZero = false;
         bindings_.visualElevationAndShadows = true;
         bindings_.enableStatusPrintFx = true;
+        bindings_.terrainDetailLevel = manifest_.admission.player;
         bindings_.navigationSeal = loaded.profile.navigationSeal;
         bindWizardOwnerResources(bindings_, loaded.profile);
         encounterProfile_ = std::make_shared<const encounter::Profile>(loaded.profile);
@@ -543,12 +544,11 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
 std::shared_ptr<const assets::MapAsset> EncounterScene::prepareSharedTerrain(
     const command_session::Continuation &state) {
   const auto dims = state.world.dimensions;
+  const std::uint32_t animWorldTick =
+      state.native.tick + (mission_ ? mission_->savedWorldCounter() : 0u);
   std::uint32_t ppAnimFrame = 0xFFFFu;
-  if (encounterProfile_ && profile_ && !powerPointTerrainAnim_.frames.empty()) {
-    const unsigned tpf = std::max(1u, powerPointTerrainAnim_.ticksPerFrame);
-    const std::size_t stepIdx =
-        static_cast<std::size_t>(state.native.tick / tpf) % powerPointTerrainAnim_.frames.size();
-    const unsigned f = powerPointTerrainAnim_.frames[stepIdx];
+  if (encounterProfile_ && profile_ && !powerPointTerrainAnim_.empty()) {
+    const unsigned f = powerPointTerrainAnim_.frameAt(animWorldTick);
     if (f < profile_->terrain.size() && profile_->terrain[f].classification_94 == 16)
       ppAnimFrame = f;
   }
@@ -573,12 +573,9 @@ std::shared_ptr<const assets::MapAsset> EncounterScene::prepareSharedTerrain(
       if (entry.index >= dstMap.cells.size() || entry.seqId >= terrainAnimSequences_.size())
         continue;
       const auto &seq = terrainAnimSequences_[entry.seqId];
-      if (seq.frames.empty())
+      if (seq.empty())
         continue;
-      const unsigned tpf = std::max(1u, seq.ticksPerFrame);
-      const std::size_t idx =
-          static_cast<std::size_t>(state.native.tick / tpf) % seq.frames.size();
-      const std::uint16_t frameDef = seq.frames[idx];
+      const std::uint16_t frameDef = seq.frameAt(animWorldTick);
       if (!profile_ || frameDef < profile_->terrain.size())
         dstMap.cells[entry.index].definition = frameDef;
     }
@@ -586,12 +583,9 @@ std::shared_ptr<const assets::MapAsset> EncounterScene::prepareSharedTerrain(
       if (entry.index >= dstMap.cells.size() || entry.seqId >= terrainAnimSequences_.size())
         continue;
       const auto &seq = terrainAnimSequences_[entry.seqId];
-      if (seq.frames.empty())
+      if (seq.empty())
         continue;
-      const unsigned tpf = std::max(1u, seq.ticksPerFrame);
-      const std::size_t frameIdx =
-          static_cast<std::size_t>(state.native.tick / tpf) % seq.frames.size();
-      const std::uint16_t frameDef = seq.frames[frameIdx];
+      const std::uint16_t frameDef = seq.frameAt(animWorldTick);
       if (!profile_ || frameDef < profile_->terrain.size())
         dstMap.cells[entry.index].definition = frameDef;
     }
@@ -606,7 +600,7 @@ std::shared_ptr<const assets::MapAsset> EncounterScene::prepareSharedTerrain(
   if (baseMatches) {
     const bool hasAnyAnimated =
         !cachedAnimatedFlagCells_.empty() || !cachedLinkedAnimCells_.empty();
-    const std::uint32_t animTick = hasAnyAnimated ? state.native.tick : 0u;
+    const std::uint32_t animTick = hasAnyAnimated ? animWorldTick : 0u;
     if (cachedTerrainLastSlot_ >= 0 &&
         cachedTerrainBuffers_[std::size_t(cachedTerrainLastSlot_)] &&
         cachedTerrainAppliedAnimTick_ == animTick &&
@@ -655,8 +649,12 @@ std::shared_ptr<const assets::MapAsset> EncounterScene::prepareSharedTerrain(
     const auto &src = state.native.cells[i];
     auto &dst = baseMap->cells[i];
     const std::uint16_t def = src.kind;
-    if ((src.flags & 0x0008u) != 0u && def < terrainAnimSequences_.size() &&
-        !terrainAnimSequences_[def].frames.empty()) {
+    // Realm/campaign maps resolve raw .map flags10 & 8 sequence IDs into
+    // encounterProfile_->linkedTerrainAnimations at load/stitch time, whereas
+    // .sav-restored cells retain bit 8 on resolved TTD sprite frames. Only treat
+    // bit 8 as a raw terrain.ani sequence ID when no encounterProfile_ is present.
+    if (!encounterProfile_ && (src.flags & 0x0008u) != 0u &&
+        def < terrainAnimSequences_.size() && !terrainAnimSequences_[def].empty()) {
       cachedAnimatedFlagCells_.push_back({i, def});
     }
     dst.definition = def;
@@ -670,7 +668,7 @@ std::shared_ptr<const assets::MapAsset> EncounterScene::prepareSharedTerrain(
     for (const auto &[cellIdx, seqId] : encounterProfile_->linkedTerrainAnimations) {
       if (cellIdx >= baseMap->cells.size() || state.native.cells[cellIdx].kind == 0u)
         continue;
-      if (seqId >= terrainAnimSequences_.size() || terrainAnimSequences_[seqId].frames.empty())
+      if (seqId >= terrainAnimSequences_.size() || terrainAnimSequences_[seqId].empty())
         continue;
       cachedLinkedAnimCells_.push_back({cellIdx, std::uint16_t(seqId)});
     }
@@ -719,7 +717,7 @@ std::shared_ptr<const assets::MapAsset> EncounterScene::prepareSharedTerrain(
   }
   const bool hasAnyAnimated =
       !cachedAnimatedFlagCells_.empty() || !cachedLinkedAnimCells_.empty();
-  const std::uint32_t animTick = hasAnyAnimated ? state.native.tick : 0u;
+  const std::uint32_t animTick = hasAnyAnimated ? animWorldTick : 0u;
   cachedBaseTerrainKey_ = baseKey;
   cachedTerrainBuffers_[0] = std::move(baseMap);
   cachedTerrainBuffers_[1].reset();

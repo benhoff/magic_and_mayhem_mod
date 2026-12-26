@@ -7575,6 +7575,45 @@ int main(int argc, char **argv) try {
     }
   }
 
+  // Verify Celtic R6 (The Misty Marshes) Army_N faction marker pin colors populate from
+  // Celtic.cfg (Dagda=1, Percival=5, Twigkindle=6, Wandering=3) and survive MNMMIS01 v12
+  // checkpoint export/resume (fixes swapped purple/white pins on fresh + .sav re-anchors).
+  {
+    InstalledMissionLoadOptions r6Opts;
+    r6Opts.realm = "Celtic";
+    r6Opts.regionId = 6;
+    r6Opts.stitchFullRegion = true;
+    r6Opts.regionSeed = 17u;
+    auto loadedR6 = loadInstalledCampaignMission(installRoot, r6Opts);
+    auto sessR6 = loadedR6.start(17u);
+    require(sessR6.hasOwnerMarkerColors(),
+            "Celtic R6 must populate ownerMarkerColors from Celtic.cfg Army_N controlCodes");
+    const int dagdaOwner = sessR6.ownerForArmy("Dagda");
+    const int percivalOwner = sessR6.ownerForArmy("Percival");
+    const int twigOwner = sessR6.ownerForArmy("Twigkindle");
+    const int wanderingOwner = sessR6.ownerForArmy("Wandering");
+    require(dagdaOwner > 0 && percivalOwner > 0 && twigOwner > 0 && wanderingOwner > 0,
+            "Celtic R6 must bind Dagda, Percival, Twigkindle, and Wandering owners");
+    const auto &colors = sessR6.ownerMarkerColors();
+    require(colors[static_cast<std::size_t>(dagdaOwner)] == 1u,
+            "Celtic R6 Dagda markerColor must be 1");
+    require(colors[static_cast<std::size_t>(percivalOwner)] == 5u,
+            "Celtic R6 Percival markerColor must be 5");
+    require(colors[static_cast<std::size_t>(twigOwner)] == 6u,
+            "Celtic R6 Twigkindle markerColor must be 6");
+    require(colors[static_cast<std::size_t>(wanderingOwner)] == 3u,
+            "Celtic R6 Wandering markerColor must be 3");
+    const auto cpBytes = sessR6.exportCheckpointBytes();
+    const auto dec = decodeMissionCheckpoint(cpBytes);
+    require(dec.hasOwnerMarkerColors,
+            "MNMMIS01 v12 must persist hasOwnerMarkerColors");
+    require(dec.ownerMarkerColors == colors,
+            "MNMMIS01 v12 must persist ownerMarkerColors verbatim");
+    auto resumedR6 = loadedR6.resume(cpBytes);
+    require(resumedR6.hasOwnerMarkerColors() && resumedR6.ownerMarkerColors() == colors,
+            "Resumed Celtic R6 mission must preserve authentic Army_N marker pin colors");
+  }
+
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

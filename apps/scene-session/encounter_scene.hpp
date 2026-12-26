@@ -552,6 +552,29 @@ class EncounterScene {
   struct PowerPointTerrainAnim {
     std::vector<std::uint16_t> frames;
     unsigned ticksPerFrame = 1u;
+    // Exact per-tick frame timeline unrolled via NoCdAnimationPlayer (honoring
+    // per-frame opcode 1 delay switches and opcode 4 loop carry-over, e.g.
+    // Celtic Swamp terrain.ani bubble sequences 32..34).
+    std::vector<std::uint16_t> timeline;
+    std::size_t loopStart = 0u;
+
+    bool empty() const { return timeline.empty() && frames.empty(); }
+
+    std::uint16_t frameAt(std::uint32_t tick) const {
+      if (!timeline.empty()) {
+        if (tick < timeline.size())
+          return timeline[tick];
+        const std::size_t loopLen =
+            loopStart < timeline.size() ? (timeline.size() - loopStart) : 0u;
+        if (loopLen == 0u)
+          return timeline.back();
+        return timeline[loopStart + ((tick - loopStart) % loopLen)];
+      }
+      if (frames.empty())
+        return 0u;
+      const unsigned tpf = std::max(1u, ticksPerFrame);
+      return frames[static_cast<std::size_t>(tick / tpf) % frames.size()];
+    }
   };
   struct PowerPointChargeVisual {
     struct FrameStep {
@@ -1009,6 +1032,15 @@ public:
   std::uint32_t tick() const { return tick_; }
   const SceneFramePlan &frame() const { return frame_; }
   const SceneSession &scene() const { return *scene_; }
+  const assets::MapAsset *currentTerrainMap() const {
+    return (cachedTerrainLastSlot_ >= 0 &&
+            cachedTerrainLastSlot_ < int(cachedTerrainBuffers_.size()))
+               ? cachedTerrainBuffers_[std::size_t(cachedTerrainLastSlot_)].get()
+               : nullptr;
+  }
+  const std::array<std::uint32_t, 8> &boundOwnerMarkerColors() const {
+    return bindings_.ownerMarkerColors;
+  }
   QImage present() const { return scene_->present(); }
   render::GpuFrame presentGpu() {
     if (pendingGpuFrame_) {
@@ -1120,7 +1152,12 @@ public:
   void setLockRoofCutLevel(bool locked) { lockRoofCutLevel_ = locked; }
   bool lockRoofCutLevel() const { return lockRoofCutLevel_; }
   void setTerrainDetailLevel(std::uint32_t level) {
-    manifest_.admission.player = std::clamp(level, 1u, 3u);
+    const std::uint32_t clamped = std::clamp(level, 1u, 3u);
+    if (manifest_.admission.player != clamped || bindings_.terrainDetailLevel != clamped) {
+      manifest_.admission.player = clamped;
+      bindings_.terrainDetailLevel = clamped;
+      lastSyncedPublishTick_ = UINT32_MAX;
+    }
     if (scene_)
       scene_->setTerrainDetailLevel(manifest_.admission.player);
   }

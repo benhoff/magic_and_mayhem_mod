@@ -3118,6 +3118,146 @@ int main(int argc, char **argv) try {
               "Restored Disenchant (43) sparkle must render [ANI_48] (effects1, kind=2 TRANSPARENT)");
       dscene.step();
     }
+
+    // Verify Fire (ET 14 / [FXA_14]) ClippedToHeight detail-level hiding (Chaos.exe
+    // 0x0049a600 at 0x0049a73a..0x0049a76c) and exact cell Z-projection (0x00494ab0:219
+    // + 0x004f8960:359: entity.cell.z == cz and entity.fine.z == cz*16 + 16 independent of
+    // terrainHeights[tileKind]).
+    {
+      command_session::Continuation fc{};
+      fc.world.dimensions = {8, 8, 8};
+      fc.world.localOwner = 0;
+      fc.native.present = true;
+      fc.native.tick = 10u;
+      fc.native.profileStamp = {1u, 1u};
+      fc.native.cells.assign(8u * 8u * 8u, {});
+      // Ground tile at (2,2,1) with detail tier 1 (links & 3 == 1), half-height surfaceH=8.
+      const std::size_t groundIdx = (1u * 8u + 2u) * 8u + 2u;
+      fc.native.cells[groundIdx].kind = 1u;
+      fc.native.cells[groundIdx].links = 1u;
+      // Tree canopy tile at (2,2,4) with detail tier 2 (links & 3 == 2).
+      const std::size_t treeIdx = (4u * 8u + 2u) * 8u + 2u;
+      fc.native.cells[treeIdx].kind = 2u;
+      fc.native.cells[treeIdx].links = 2u;
+      fc.native.wizards.emplace();
+      command_session::NativeWizardEffect fireEff{};
+      fireEff.active = true;
+      fireEff.spell = 58u;
+      fireEff.generation = 1u;
+      fireEff.placement.active = true;
+      fireEff.placement.type = 14u;
+      fireEff.extended.emplace();
+      fireEff.extended->kind = command_session::NativeExtendedEffectKind::persistentZone;
+      fireEff.extended->owner = 0u;
+      fireEff.extended->aim = {2, 2, 1};
+      fireEff.extended->trailCells = {{2, 2, 1}, {2, 2, 4}};
+      fc.native.wizards->effects.push_back(std::move(fireEff));
+
+      scene::NativeSceneSourceBindings fb{};
+      fb.profileStamp = fc.native.profileStamp;
+      fb.animations.push_back(assets::ResourceId{assets::ResourceKind::creature, "body"});
+      fb.terrainHeights = {0, 8, 16};
+      fb.terrainFireTier = {3u, 1u, 0u};
+      reconstruction::AnimationControllerState fAnim{};
+      fAnim.forward.active = true;
+      fAnim.forward.displayedRecord = 0u;
+      scene::NativeSceneSourceBindings::EffectAniVisual fVis{};
+      fVis.resource = {assets::ResourceKind::effect, "effects3"};
+      fVis.sequence = 0u;
+      fVis.printer = 2u;
+      fVis.lit = false;
+      fVis.cycleStates.push_back(fAnim);
+      fb.fireFlameVisuals.fill(fVis);
+      fb.extendedSpellVisuals[58u] = fVis;
+      fb.fireClippedToHeight = true;
+
+      // At detailLevel=2, both ground (tier 1) and tree canopy (tier 2) flames render,
+      // with exact cell.z == cz and fine.z == cz*16 + 16 (NOT cz*16 + surfaceH=8!).
+      fb.terrainDetailLevel = 2u;
+      const auto snapDet2 = scene::nativeSceneSnapshot(fc, fb, 1u, 1u, 0u, nullptr);
+      std::vector<std::pair<int, int>> fireZDet2;
+      for (const auto &ent : snapDet2.entities) {
+        if (ent.identity.family == game::Family::missileEffect && ent.type == 58u)
+          fireZDet2.emplace_back(ent.cell.z, ent.fine.z);
+      }
+      require(fireZDet2.size() == 2u,
+              "Fire at detailLevel=2 must emit both tier-1 ground and tier-2 tree flames");
+      require(fireZDet2[0].first == 1 && fireZDet2[0].second == 32,
+              "Ground Fire (cz=1, surfaceH=8) must keep cell.z=1 and fine.z=32 (exact visit.anchorY)");
+      require(fireZDet2[1].first == 4 && fireZDet2[1].second == 80,
+              "Tree Fire (cz=4) must keep cell.z=4 and fine.z=80 (exact visit.anchorY)");
+
+      // At detailLevel=1 (e.g. Celtic_R2 t=1026 det=1), tier-2 tree canopy flame must be hidden!
+      fb.terrainDetailLevel = 1u;
+      const auto snapDet1 = scene::nativeSceneSnapshot(fc, fb, 1u, 2u, 0u, nullptr);
+      std::vector<int> fireCellZDet1;
+      for (const auto &ent : snapDet1.entities) {
+        if (ent.identity.family == game::Family::missileEffect && ent.type == 58u)
+          fireCellZDet1.push_back(ent.cell.z);
+      }
+      require(fireCellZDet1.size() == 1u && fireCellZDet1[0] == 1,
+              "Fire [FXA_14] ClippedToHeight must hide tier-2 tree flame at detailLevel=1");
+    }
+
+    // Verify Celtic R6 (The Misty Marshes) terrain.ani swamp bubble sequences (32..34)
+    // honor exact NoCdAnimationPlayer per-frame opcode 1 delays (11 ticks calm frame 423
+    // before popping 424..431, NOT 1 tick) AND respect savedWorldCounter on re-anchor.
+    {
+      encounter::InstalledMissionLoadOptions swOpts;
+      swOpts.realm = "Celtic";
+      swOpts.regionId = 6;
+      swOpts.stitchFullRegion = true;
+      swOpts.regionSeed = 17u;
+      auto swScene = scene::EncounterScene::createMissionUnique(install, swOpts);
+      require(swScene != nullptr && swScene->missionSession() != nullptr,
+              "Celtic R6 EncounterScene creation failed");
+      // Verify seq 32 linked swamp bubble cell stays on calm frame 423 across ticks 0..10
+      // before advancing to frame 424 at tick 11 (exact Swamp terrain.ani op (1,10),(0,423),(1,1),(0,424)).
+      const auto &profile = swScene->missionSession()->profile();
+      std::optional<std::size_t> seq32Cell;
+      for (const auto &[cellIdx, seqId] : profile.linkedTerrainAnimations) {
+        if (seqId == 32u) {
+          seq32Cell = cellIdx;
+          break;
+        }
+      }
+      require(seq32Cell.has_value(), "Celtic R6 must contain at least one terrain.ani seq 32 swamp bubble");
+      // Step 11 ticks from tick 0 -> ticks 0..10 must hold frame 423, tick 11 must advance to 424!
+      const auto *baseMap0 = swScene->currentTerrainMap();
+      require(baseMap0 != nullptr && *seq32Cell < baseMap0->cells.size(),
+              "Celtic R6 EncounterScene missing cached terrain map");
+      require(baseMap0->cells[*seq32Cell].definition == 423u,
+              "Celtic R6 seq 32 swamp bubble must start on calm frame 423 at tick 0");
+      for (int t = 1; t <= 10; ++t) {
+        swScene->step();
+        const auto *mapT = swScene->currentTerrainMap();
+        require(mapT != nullptr && mapT->cells[*seq32Cell].definition == 423u,
+                "Celtic R6 seq 32 swamp bubble must hold calm frame 423 for 11 ticks (delay=10)");
+      }
+      swScene->step(); // tick 11
+      require(swScene->currentTerrainMap() != nullptr &&
+                  swScene->currentTerrainMap()->cells[*seq32Cell].definition == 424u,
+              "Celtic R6 seq 32 swamp bubble must transition to frame 424 at tick 11");
+
+      // Verify savedWorldCounter offsets animated terrain tiles AND ownerMarkerColors
+      // survive openMissionFromBytes: at native.tick=11 + savedWorldCounter=4 =>
+      // animWorldTick=15 => frame 426 (without savedWorldCounter, tick 11 is frame 424).
+      auto cp = swScene->missionSession()->exportCheckpoint();
+      cp.savedWorldCounter = 4u;
+      const auto cpBytes = encounter::encodeMissionCheckpoint(cp);
+      auto swResumed = scene::EncounterScene::openMissionFromBytes(install, swOpts, cpBytes);
+      require(swResumed != nullptr && swResumed->currentTerrainMap() != nullptr,
+              "Celtic R6 openMissionFromBytes failed");
+      require(swResumed->currentTerrainMap()->cells[*seq32Cell].definition == 426u,
+              "Celtic R6 prepareSharedTerrain must offset animated terrain tiles by savedWorldCounter");
+      const int dagdaOwner = swResumed->missionSession()->ownerForArmy("Dagda");
+      const int wanderingOwner = swResumed->missionSession()->ownerForArmy("Wandering");
+      require(dagdaOwner > 0 && wanderingOwner > 0,
+              "Celtic R6 resumed mission must retain Dagda and Wandering owners");
+      require(swResumed->boundOwnerMarkerColors()[static_cast<std::size_t>(dagdaOwner)] == 1u &&
+                  swResumed->boundOwnerMarkerColors()[static_cast<std::size_t>(wanderingOwner)] == 3u,
+              "EncounterScene::openMissionFromBytes must bind authentic Celtic R6 ownerMarkerColors");
+    }
   }
 
   const auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(
