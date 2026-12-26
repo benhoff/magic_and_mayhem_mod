@@ -89,7 +89,7 @@ add_executable(native-campaign-all-regions-endurance-test ../../tests/native-cam
 target_link_libraries(native-campaign-all-regions-endurance-test PRIVATE mnm-native-encounter mnm-campaign-progression)
 target_compile_options(native-campaign-all-regions-endurance-test PRIVATE -Wall -Wextra -Werror -pedantic)
 add_executable(native-campaign-bot-reload-fuzz-test ../../tests/native-campaign-bot-reload-fuzz-test.cpp)
-target_link_libraries(native-campaign-bot-reload-fuzz-test PRIVATE mnm-native-encounter)
+target_link_libraries(native-campaign-bot-reload-fuzz-test PRIVATE mnm-native-encounter mnm-battle-replay mnm-save-library)
 target_compile_options(native-campaign-bot-reload-fuzz-test PRIVATE -Wall -Wextra -Werror -pedantic)
 add_executable(native-persistence-codec-fuzz-test
   ../../tests/native-persistence-codec-fuzz-test.cpp

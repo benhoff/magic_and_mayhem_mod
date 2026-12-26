@@ -220,6 +220,20 @@ Bytes buildSyntheticMissionCheckpoint(std::uint32_t version = 1u,
         pushU8(0u);  // selectedTutorialSpell
         pushU8(0u);  // selectedCreatureType
     }
+    if (version >= 5u) {
+        pushU32(0u); // keyUsesRemaining
+        pushU8(0u);  // highlightedTutorialSpell
+    }
+    if (version >= 6u) {
+        pushU8(0u); // multiplayer
+        pushU8(0u); // strictPe32PortalScatter
+        pushU8(0u); // strictPe32BossDeathPortal
+        // 0 portals, 0 dialogues
+    }
+    if (version >= 7u) {
+        // 0 pendingInteractions, 1 actor (prevHealth)
+        pushU32(100u);
+    }
     return out;
 }
 
@@ -459,6 +473,19 @@ void testAllFormatInspection() {
     const auto truncV4Meta = inspectSaveBytes(truncV4, "trunc_v4.mnm");
     check(!truncV4Meta.valid && truncV4Meta.format == SaveFormatKind::missionCheckpoint,
           "truncated missionCheckpoint v4 must fail closed");
+
+    // 4b3. MissionCheckpoint v7 (MNMMIS01 v7 with pendingInteraction.eventId & actor.prevHealth)
+    const auto misV7Bytes = buildSyntheticMissionCheckpoint(7u, encodeDoorSystemState(v2Doors));
+    const auto misV7Meta = inspectSaveBytes(misV7Bytes, "mission_v7.mnm");
+    check(misV7Meta.valid && misV7Meta.format == SaveFormatKind::missionCheckpoint &&
+              misV7Meta.formatVersion == 7u && misV7Meta.doorCount == 2u &&
+              misV7Meta.actorCount == 1u && misV7Meta.tick == 321u,
+          "missionCheckpoint v7 valid and reports doorCount/actorCount");
+    auto truncV7 = misV7Bytes;
+    truncV7.pop_back();
+    const auto truncV7Meta = inspectSaveBytes(truncV7, "trunc_v7.mnm");
+    check(!truncV7Meta.valid && truncV7Meta.format == SaveFormatKind::missionCheckpoint,
+          "truncated missionCheckpoint v7 must fail closed");
 
     // 4c. MNMBAT01 header label extraction (scenarioId, realm, region) for snapshots & checkpoints
     auto buildRealmBattleBlob = [](std::string_view label) {

@@ -1,7 +1,10 @@
 #include "../apps/command-session/native_geometry.hpp"
+#include "../apps/command-session/runtime.hpp"
 #include "../apps/native-encounter/campaign_mission.hpp"
 #include "../apps/native-encounter/encounter.hpp"
 #include "../apps/native-encounter/spell_catalog.hpp"
+#include "../game/persistence/battle_replay.hpp"
+#include "../game/persistence/save_library.hpp"
 #include "../game/persistence/snapshot.hpp"
 #include "../game/simulation/pe32_los_projectile.hpp"
 
@@ -75,6 +78,154 @@ bool hasBackendMarker(const game::Bytes &backend, const char marker[4]) {
     }
   }
   return false;
+}
+
+std::string explainCheckpointByteDiff(const game::Bytes &a, const game::Bytes &b) {
+  std::ostringstream oss;
+  oss << "len=" << a.size() << "/" << b.size();
+  std::size_t firstDiff = 0;
+  const std::size_t mn = std::min(a.size(), b.size());
+  while (firstDiff < mn && a[firstDiff] == b[firstDiff])
+    ++firstDiff;
+  oss << " firstByte=" << firstDiff;
+  try {
+    const auto dA = enc::decodeMissionCheckpoint(a);
+    const auto dB = enc::decodeMissionCheckpoint(b);
+    if (dA.runnerSnapshot != dB.runnerSnapshot) oss << " runnerSnapshot";
+    if (dA.doorsSnapshot != dB.doorsSnapshot) oss << " doorsSnapshot";
+    if (dA.actors.size() != dB.actors.size()) oss << " actorsSz";
+    if (dA.pendingInteractions.size() != dB.pendingInteractions.size()) oss << " piSz";
+    if (dA.portals.size() != dB.portals.size()) oss << " portalsSz";
+    if (dA.dialogues.size() != dB.dialogues.size()) oss << " dialoguesSz";
+    if (dA.simulationState.systems != dB.simulationState.systems) {
+      const auto &sA = dA.simulationState.systems;
+      const auto &sB = dB.simulationState.systems;
+      std::size_t k = 0;
+      const std::size_t sm = std::min(sA.size(), sB.size());
+      while (k < sm && sA[k] == sB[k]) ++k;
+      oss << " CMD1(sz=" << sA.size() << "/" << sB.size() << " first=" << k << ")";
+      const auto mA = cs::decode(sA);
+      const auto mB = cs::decode(sB);
+      if (mA.world.relation != mB.world.relation) oss << " relation";
+      if (mA.native.random.left != mB.native.random.left ||
+          mA.native.random.right != mB.native.random.right ||
+          mA.native.random.words != mB.native.random.words) oss << " rng";
+      if (mA.native.cells.size() == mB.native.cells.size()) {
+        unsigned cellDiffs = 0;
+        for (std::size_t ci = 0; ci < mA.native.cells.size(); ++ci) {
+          const auto &ca = mA.native.cells[ci], &cb = mB.native.cells[ci];
+          if (ca.kind != cb.kind || ca.occupant != cb.occupant || ca.flags != cb.flags || ca.links != cb.links) {
+            if (cellDiffs < 3)
+              oss << " cell[" << ci << "](" << ca.kind << "/" << cb.kind << ",occ=" << ca.occupant << "/" << cb.occupant << ",f=" << ca.flags << "/" << cb.flags << ",l=" << ca.links << "/" << cb.links << ")";
+            ++cellDiffs;
+          }
+        }
+        if (cellDiffs) oss << " totalCellDiffs=" << cellDiffs;
+      }
+      if (mA.world.creatures.size() == mB.world.creatures.size()) {
+        for (std::size_t ci = 0; ci < mA.world.creatures.size(); ++ci) {
+          const auto &ca = mA.world.creatures[ci], &cb = mB.world.creatures[ci];
+          if (ca.ai.position.x != cb.ai.position.x || ca.ai.position.y != cb.ai.position.y ||
+              ca.ai.position.z != cb.ai.position.z || ca.ai.health != cb.ai.health ||
+              ca.ai.action != cb.ai.action || ca.ai.behavior != cb.ai.behavior ||
+              ca.ai.target != cb.ai.target || ca.ai.visible != cb.ai.visible ||
+              ca.finePosition.x != cb.finePosition.x || ca.finePosition.y != cb.finePosition.y ||
+              ca.destination.x != cb.destination.x || ca.destination.y != cb.destination.y ||
+              ca.chosenDestination.x != cb.chosenDestination.x ||
+              ca.chosenDestination.y != cb.chosenDestination.y ||
+              ca.cooldown != cb.cooldown || ca.region != cb.region ||
+              ca.routePhase != cb.routePhase || ca.substate != cb.substate ||
+              ca.ai.pending != cb.ai.pending || ca.ai.recent != cb.ai.recent ||
+              ca.ai.history != cb.ai.history || ca.ai.age != cb.ai.age ||
+              ca.ai.motion != cb.ai.motion || ca.ai.engaged != cb.ai.engaged) {
+            oss << " cr[" << ci << "](act=" << ca.ai.action << "/" << cb.ai.action
+                << ",beh=" << ca.ai.behavior << "/" << cb.ai.behavior
+                << ",mot=" << ca.ai.motion << "/" << cb.ai.motion
+                << ",visDiff=" << (ca.ai.visible != cb.ai.visible)
+                << ",dest=" << ca.destination.x << "," << ca.destination.y << "/" << cb.destination.x << "," << cb.destination.y
+                << ",cdest=" << ca.chosenDestination.x << "," << ca.chosenDestination.y << "/" << cb.chosenDestination.x << "," << cb.chosenDestination.y
+                << ",fx=" << ca.finePosition.x << "/" << cb.finePosition.x
+                << ",cd=" << ca.cooldown << "/" << cb.cooldown
+                << ",reg=" << ca.region << "/" << cb.region
+                << ",rp=" << ca.routePhase << "/" << cb.routePhase
+                << ",sub=" << ca.substate << "/" << cb.substate << ")";
+          }
+        }
+      }
+      if (mA.execution.size() == mB.execution.size()) {
+        for (std::size_t ci = 0; ci < mA.execution.size(); ++ci) {
+          const auto &ea = mA.execution[ci], &eb = mB.execution[ci];
+          if (ea.orders.size() != eb.orders.size() || ea.orderCursor != eb.orderCursor ||
+              ea.roamCooldown != eb.roamCooldown || ea.commandMode != eb.commandMode ||
+              ea.queuedCount != eb.queuedCount || ea.animationOffset != eb.animationOffset ||
+              ea.animationFacing != eb.animationFacing || ea.nextOrderSerial != eb.nextOrderSerial ||
+              ea.roamHome.x != eb.roamHome.x || ea.roamHome.y != eb.roamHome.y ||
+              ea.actionRouteCounters != eb.actionRouteCounters ||
+              ea.rangedDeadline != eb.rangedDeadline || ea.moveVariant != eb.moveVariant) {
+            oss << " ex[" << ci << "](ord=" << ea.orders.size() << "/" << eb.orders.size()
+                << ",cur=" << ea.orderCursor.value_or(999u) << "/" << eb.orderCursor.value_or(999u)
+                << ",roamCd=" << ea.roamCooldown << "/" << eb.roamCooldown
+                << ",mode=" << ea.commandMode << "/" << eb.commandMode
+                << ",ser=" << ea.nextOrderSerial << "/" << eb.nextOrderSerial
+                << ",mv=" << ea.moveVariant << "/" << eb.moveVariant
+                << ",af=" << ea.animationFacing << "/" << eb.animationFacing << ")";
+          }
+        }
+      }
+      if (mA.maintenance.size() == mB.maintenance.size()) {
+        for (std::size_t ci = 0; ci < mA.maintenance.size(); ++ci) {
+          const auto &ma = mA.maintenance[ci], &mb = mB.maintenance[ci];
+          if (ma.random98 != mb.random98 || ma.timer660 != mb.timer660 ||
+              ma.visibilityAge != mb.visibilityAge || ma.upkeepDeadline != mb.upkeepDeadline ||
+              ma.powerDeadline != mb.powerDeadline || ma.recent6b0 != mb.recent6b0) {
+            oss << " mt[" << ci << "](r98=" << ma.random98 << "/" << mb.random98
+                << ",t660=" << ma.timer660 << "/" << mb.timer660
+                << ",visAgeDiff=" << (ma.visibilityAge != mb.visibilityAge) << ")";
+          }
+        }
+      }
+      if (mA.actions.segments.size() == mB.actions.segments.size()) {
+        for (std::size_t ci = 0; ci < mA.actions.segments.size(); ++ci) {
+          const auto &sa = mA.actions.segments[ci], &sb = mB.actions.segments[ci];
+          if (sa.cursor != sb.cursor || sa.count != sb.count ||
+              sa.scorePendingFc != sb.scorePendingFc || sa.regionPending != sb.regionPending ||
+              sa.regionCursor != sb.regionCursor || sa.regionPath != sb.regionPath) {
+            oss << " seg[" << ci << "](cur=" << sa.cursor << "/" << sb.cursor
+                << ",cnt=" << sa.count << "/" << sb.count
+                << ",regP=" << sa.regionPending << "/" << sb.regionPending
+                << ",fc=" << sa.scorePendingFc << "/" << sb.scorePendingFc << ")";
+          }
+        }
+      }
+      if (mA.native.regionalDanger.has_value() && mB.native.regionalDanger.has_value()) {
+        if (mA.native.regionalDanger->inputs.shared != mB.native.regionalDanger->inputs.shared)
+          oss << " rd.shared";
+        if (mA.native.regionalDanger->inputs.allied != mB.native.regionalDanger->inputs.allied)
+          oss << " rd.allied";
+      }
+      if (mA.native.ownerVisibility.has_value() && mB.native.ownerVisibility.has_value()) {
+        if (mA.native.ownerVisibility->sharing != mB.native.ownerVisibility->sharing)
+          oss << " vis.sharing";
+      }
+      if (mA.native.ownerSources.has_value() && mB.native.ownerSources.has_value()) {
+        const auto &sa = *mA.native.ownerSources, &sb = *mB.native.ownerSources;
+        if (sa.nextSerial != sb.nextSerial) oss << " os.nextSerial";
+        if (sa.decisions != sb.decisions) oss << " os.decisions";
+        if (sa.executions != sb.executions) oss << " os.executions";
+        if (sa.planners.size() != sb.planners.size()) oss << " os.plannersSz";
+      }
+      if (mA.native.wizards.has_value() && mB.native.wizards.has_value()) {
+        const auto &wa = *mA.native.wizards, &wb = *mB.native.wizards;
+        if (wa.casts != wb.casts) oss << " wiz.casts";
+        if (wa.decisions != wb.decisions) oss << " wiz.decisions";
+        if (wa.effects.size() != wb.effects.size()) oss << " wiz.effSz";
+        if (wa.strategic.orders.size() != wb.strategic.orders.size()) oss << " wiz.stratOrdersSz";
+      }
+    }
+  } catch (const std::exception &e) {
+    oss << " decodeErr=" << e.what();
+  }
+  return oss.str();
 }
 
 void assertCampaignGridInvariants(const cs::Continuation &c,
@@ -329,12 +480,12 @@ std::string firstDigestDiff(const std::string &a, const std::string &b) {
 }
 
 struct BotCommand {
-  enum class Kind {
-    creatureIntent,
-    interactDoor,
-    activateArtifact,
-    ackDialogue,
-    interfaceCmd
+  enum class Kind : std::uint8_t {
+    creatureIntent = 0,
+    interactDoor = 1,
+    activateArtifact = 2,
+    ackDialogue = 3,
+    interfaceCmd = 4
   };
   Kind kind = Kind::creatureIntent;
   game::CreatureIntent intent{};
@@ -344,6 +495,108 @@ struct BotCommand {
   std::uint32_t dialogueEventId = 0;
   std::string interfaceCommand;
 };
+
+game::Bytes encodeBotCommand(const BotCommand &cmd, std::uint8_t phase) {
+  game::Bytes out;
+  auto pushU8 = [&](std::uint8_t v) { out.push_back(v); };
+  auto pushU32 = [&](std::uint32_t v) {
+    for (unsigned i = 0; i < 4; ++i)
+      pushU8(static_cast<std::uint8_t>((v >> (8u * i)) & 0xffu));
+  };
+  auto pushI32 = [&](std::int32_t v) { pushU32(static_cast<std::uint32_t>(v)); };
+  pushU8('B'); pushU8('C'); pushU8('M'); pushU8('1');
+  pushU8(phase);
+  pushU8(static_cast<std::uint8_t>(cmd.kind));
+  switch (cmd.kind) {
+  case BotCommand::Kind::creatureIntent:
+    pushU32(cmd.intent.actor.slot);
+    pushU32(cmd.intent.actor.generation);
+    pushU8(static_cast<std::uint8_t>(cmd.intent.kind));
+    pushU32(cmd.intent.spell);
+    pushI32(cmd.intent.position.x);
+    pushI32(cmd.intent.position.y);
+    pushI32(cmd.intent.position.z);
+    pushU8(cmd.intent.target.has_value() ? 1u : 0u);
+    if (cmd.intent.target) {
+      pushU32(cmd.intent.target->slot);
+      pushU32(cmd.intent.target->generation);
+    }
+    break;
+  case BotCommand::Kind::interactDoor:
+    pushU32(cmd.doorId);
+    pushU32(cmd.actorSlot);
+    break;
+  case BotCommand::Kind::activateArtifact:
+    pushU32(cmd.actorSlot);
+    pushU32(cmd.invIndex);
+    break;
+  case BotCommand::Kind::ackDialogue:
+    pushU32(cmd.dialogueEventId);
+    break;
+  case BotCommand::Kind::interfaceCmd:
+    pushU32(static_cast<std::uint32_t>(cmd.interfaceCommand.size()));
+    for (char ch : cmd.interfaceCommand)
+      pushU8(static_cast<std::uint8_t>(ch));
+    break;
+  }
+  return out;
+}
+
+std::pair<std::uint8_t, BotCommand> decodeBotCommand(const game::Bytes &bytes) {
+  std::size_t pos = 0;
+  auto need = [&](std::size_t n) {
+    require(pos + n <= bytes.size(), "truncated BCM1 replay command payload");
+  };
+  auto u8 = [&]() -> std::uint8_t { need(1); return bytes[pos++]; };
+  auto u32 = [&]() -> std::uint32_t {
+    need(4);
+    std::uint32_t v = 0;
+    for (unsigned i = 0; i < 4; ++i)
+      v |= static_cast<std::uint32_t>(bytes[pos++]) << (8u * i);
+    return v;
+  };
+  auto i32 = [&]() -> std::int32_t { return static_cast<std::int32_t>(u32()); };
+  require(u8() == 'B' && u8() == 'C' && u8() == 'M' && u8() == '1', "invalid BCM1 magic");
+  const std::uint8_t phase = u8();
+  const std::uint8_t kindRaw = u8();
+  require(kindRaw <= 4u, "invalid BCM1 kind");
+  BotCommand cmd;
+  cmd.kind = static_cast<BotCommand::Kind>(kindRaw);
+  switch (cmd.kind) {
+  case BotCommand::Kind::creatureIntent:
+    cmd.intent.actor.slot = u32();
+    cmd.intent.actor.generation = u32();
+    cmd.intent.kind = static_cast<game::CreatureOrderKind>(u8());
+    cmd.intent.spell = u32();
+    cmd.intent.position = {i32(), i32(), i32()};
+    if (u8() != 0u) {
+      const auto slot = u32();
+      const auto gen = u32();
+      cmd.intent.target = game::Handle{slot, gen};
+    }
+    break;
+  case BotCommand::Kind::interactDoor:
+    cmd.doorId = u32();
+    cmd.actorSlot = u32();
+    break;
+  case BotCommand::Kind::activateArtifact:
+    cmd.actorSlot = u32();
+    cmd.invIndex = u32();
+    break;
+  case BotCommand::Kind::ackDialogue:
+    cmd.dialogueEventId = u32();
+    break;
+  case BotCommand::Kind::interfaceCmd: {
+    const auto len = u32();
+    need(len);
+    cmd.interfaceCommand.assign(reinterpret_cast<const char *>(bytes.data() + pos), len);
+    pos += len;
+    break;
+  }
+  }
+  require(pos == bytes.size(), "trailing bytes in BCM1 replay command payload");
+  return {phase, std::move(cmd)};
+}
 
 struct BotActivityStats {
   std::uint64_t moveOrders = 0;
@@ -355,6 +608,8 @@ struct BotActivityStats {
   std::uint64_t artifactActivations = 0;
   std::uint64_t dialoguesAcked = 0;
   std::uint64_t reloadsExecuted = 0;
+  std::uint64_t replaysVerified = 0;
+  std::uint64_t keyframeSeeksVerified = 0;
   std::map<std::string, std::uint64_t> reloadTriggers;
 };
 
@@ -933,9 +1188,12 @@ RegionBotReport runRegionBotAndReloadFuzz(const std::filesystem::path &installRo
                                           std::uint32_t maxReloads,
                                           std::uint32_t baseSeed,
                                           std::int32_t difficulty,
+                                          bool sp1Balance,
+                                          bool verifyReplay,
                                           BotActivityStats &totals) {
   const auto wallStart = std::chrono::steady_clock::now();
-  const std::string label = spec.realm + " R" + std::to_string(spec.regionId);
+  const std::string label = spec.realm + " R" + std::to_string(spec.regionId) +
+                            (sp1Balance ? "(SP1)" : "");
   const std::uint32_t seed = baseSeed + static_cast<std::uint32_t>(spec.globalId * 37);
 
   enc::InstalledMissionLoadOptions opts;
@@ -948,6 +1206,7 @@ RegionBotReport runRegionBotAndReloadFuzz(const std::filesystem::path &installRo
   opts.startEnemyWizardDormant = true;
   opts.stitchFullRegion = true;
   opts.loadCampaignWizardProfiles = true;
+  opts.sp1Balance = sp1Balance;
   // Exercise multi-tick cast windup on alternating regions so both instant and windup
   // cold reloads are covered across the 37-region sweep.
   opts.defaultCastWindup = (spec.globalId % 2 == 0) ? 3u : 0u;
@@ -962,6 +1221,24 @@ RegionBotReport runRegionBotAndReloadFuzz(const std::filesystem::path &installRo
   require(control.findActor("Cornelius") != nullptr, label + ": missing Cornelius");
   require(missionStateDigest(control) == missionStateDigest(shadow),
           label + ": initial control/shadow digest mismatch");
+
+  game::ReplayLimits replayLim;
+  replayLim.maxTotalBytes = 128u * 1024u * 1024u;
+  replayLim.maxSnapshotBytes = 16u * 1024u * 1024u;
+  game::BattleReplayRecorder recorder(replayLim);
+  if (verifyReplay) {
+    game::ReplayHeader hdr;
+    hdr.scenarioId = spec.realm + "/REGION" + std::to_string(spec.regionId);
+    hdr.mode = sp1Balance ? "mission-sp1" : "mission";
+    hdr.seed = seed;
+    hdr.playerCount = 1u;
+    hdr.tickRateHz = 20u;
+    hdr.initialSnapshot = control.exportCheckpointBytes();
+    hdr.metadata["realm"] = spec.realm;
+    hdr.metadata["region"] = std::to_string(spec.regionId);
+    hdr.metadata["sp1"] = sp1Balance ? "1" : "0";
+    recorder.begin(std::move(hdr));
+  }
 
   SplitMix32 botRng(seed ^ 0x51a7c3u);
   std::set<std::string> seenTriggers;
@@ -979,6 +1256,8 @@ RegionBotReport runRegionBotAndReloadFuzz(const std::filesystem::path &installRo
     // Plan legitimate player commands strictly from control state and replay identically to both.
     const auto planned = planPlayerBotCommands(control, loaded.profile, t, botRng);
     for (const auto &cmd : planned) {
+      if (verifyReplay)
+        recorder.recordInput(t, 0u, encodeBotCommand(cmd, 0u));
       std::string errC, errS;
       auto runCmd = [&](enc::CampaignMissionSession &s, BotActivityStats *st,
                         std::string &errOut) -> bool {
@@ -1076,6 +1355,8 @@ RegionBotReport runRegionBotAndReloadFuzz(const std::filesystem::path &installRo
       BotCommand ack;
       ack.kind = BotCommand::Kind::ackDialogue;
       ack.dialogueEventId = *repC.pendingDialogueEventId;
+      if (verifyReplay)
+        recorder.recordInput(t, 0u, encodeBotCommand(ack, 1u));
       const bool okC = applyBotCommand(control, ack, &totals);
       const bool okS = applyBotCommand(shadow, ack, nullptr);
       require(okC && okS,
@@ -1088,6 +1369,8 @@ RegionBotReport runRegionBotAndReloadFuzz(const std::filesystem::path &installRo
         BotCommand ui;
         ui.kind = BotCommand::Kind::interfaceCmd;
         ui.interfaceCommand = kTutorialCmds[pausedDialogueStreak % 4u];
+        if (verifyReplay)
+          recorder.recordInput(t, 0u, encodeBotCommand(ui, 1u));
         (void)applyBotCommand(control, ui, nullptr);
         (void)applyBotCommand(shadow, ui, nullptr);
       }
@@ -1112,6 +1395,7 @@ RegionBotReport runRegionBotAndReloadFuzz(const std::filesystem::path &installRo
     }
 
     // Trigger rolling mid-action MNMMIS01 cold save/reload on shadow.
+    bool recordedCheckpointThisTick = false;
     if (reloadsDone < maxReloads && t < maxTicks) {
       std::string trigger = detectMidActionTrigger(control, justAckedDialogue, seenTriggers);
       if (trigger.empty() && (t % periodicInterval == 0u))
@@ -1123,9 +1407,8 @@ RegionBotReport runRegionBotAndReloadFuzz(const std::filesystem::path &installRo
           throw std::runtime_error(
               label + " tick " + std::to_string(t) + " (pre-reload " + trigger +
               ", prev " + lastReloadTrigger + "@" + std::to_string(lastReloadTick) +
-              "): MNMMIS01 checkpoint bytes diverged (ctrl=" +
-              std::to_string(ctrlBytes.size()) + "B shad=" +
-              std::to_string(shadBytes.size()) + "B)");
+              "): MNMMIS01 checkpoint bytes diverged (" +
+              explainCheckpointByteDiff(ctrlBytes, shadBytes) + ")");
         }
         const auto decoded = enc::decodeMissionCheckpoint(shadBytes);
         require(!decoded.runnerSnapshot.empty() && !decoded.doorsSnapshot.empty(),
@@ -1135,9 +1418,8 @@ RegionBotReport runRegionBotAndReloadFuzz(const std::filesystem::path &installRo
         if (postBytes != shadBytes) {
           throw std::runtime_error(
               label + " tick " + std::to_string(t) + " (immediate post-reload " + trigger +
-              "): MNMMIS01 round-trip not byte-idempotent (before=" +
-              std::to_string(shadBytes.size()) + "B after=" +
-              std::to_string(postBytes.size()) + "B)");
+              "): MNMMIS01 round-trip not byte-idempotent (" +
+              explainCheckpointByteDiff(shadBytes, postBytes) + ")");
         }
         const std::string postDig = missionStateDigest(shadow);
         if (postDig != digC) {
@@ -1145,6 +1427,12 @@ RegionBotReport runRegionBotAndReloadFuzz(const std::filesystem::path &installRo
               label + " tick " + std::to_string(t) + " (immediate post-reload " + trigger +
               "): digest diverged immediately after resume: " +
               firstDigestDiff(digC, postDig));
+        }
+
+        if (verifyReplay) {
+          // Record every reload point as an MNMREP01 keyframe checkpoint!
+          recorder.recordCheckpoint(t, game::computeReplayDigest(shadBytes), shadBytes);
+          recordedCheckpointThisTick = true;
         }
 
         if (trigger != "periodic")
@@ -1158,6 +1446,11 @@ RegionBotReport runRegionBotAndReloadFuzz(const std::filesystem::path &installRo
       }
     }
 
+    if (verifyReplay && !recordedCheckpointThisTick && t < maxTicks && (t % 23u == 0u)) {
+      const game::Bytes snapBytes = control.exportCheckpointBytes();
+      recorder.recordCheckpoint(t, game::computeReplayDigest(snapBytes));
+    }
+
     if (repC.outcome != enc::MissionOutcome::inProgress)
       break;
   }
@@ -1169,9 +1462,138 @@ RegionBotReport runRegionBotAndReloadFuzz(const std::filesystem::path &installRo
     throw std::runtime_error(
         label + " final (after reload " + lastReloadTrigger + "@" +
         std::to_string(lastReloadTick) +
-        "): final MNMMIS01 checkpoint bytes diverged (ctrl=" +
-        std::to_string(finalC.size()) + "B shad=" +
-        std::to_string(finalS.size()) + "B)");
+        "): final MNMMIS01 checkpoint bytes diverged (" +
+        explainCheckpointByteDiff(finalC, finalS) + ")");
+  }
+
+  // Full MNMREP01 encode/decode + save_library inspection + full playback +
+  // forward & backward keyframe seek verification!
+  if (verifyReplay && ticksExecuted > 0u) {
+    const std::uint64_t finalHash = game::computeReplayDigest(finalC);
+    const auto repOutcome =
+        control.outcome() == enc::MissionOutcome::victory ? game::ReplayOutcome::victory
+        : control.outcome() == enc::MissionOutcome::defeat ? game::ReplayOutcome::defeat
+                                                           : game::ReplayOutcome::inProgress;
+    const game::BattleReplay recorded = recorder.finish(ticksExecuted, finalHash, repOutcome);
+    const game::Bytes replayBytes = game::encodeBattleReplay(recorded, replayLim);
+
+    // Inspect both MNMMIS01 v7 and MNMREP01 via save_library!
+    game::SaveLibraryLimits libLim;
+    libLim.maxFileBytes = replayLim.maxTotalBytes;
+    libLim.replayLimits = replayLim;
+    const auto misMeta = game::inspectSaveBytes(finalC, "final.mnm", libLim);
+    require(misMeta.valid && misMeta.format == game::SaveFormatKind::missionCheckpoint &&
+                misMeta.formatVersion == 7u,
+            label + ": save_library rejected final MNMMIS01 v7: " + misMeta.errorDetail);
+    const auto repMeta = game::inspectSaveBytes(replayBytes, "region.mnmrep", libLim);
+    require(repMeta.valid && repMeta.format == game::SaveFormatKind::battleReplay &&
+                repMeta.tick == ticksExecuted &&
+                repMeta.inputCount == recorded.inputs.size() &&
+                repMeta.checkpointCount == recorded.checkpoints.size(),
+            label + ": save_library rejected MNMREP01: " + repMeta.errorDetail);
+
+    game::BattleReplay decodedReplay = game::decodeBattleReplay(replayBytes, replayLim);
+
+    // Exercise atomic disk save/load + CRC32 tamper detection on first & last regions.
+    if (spec.globalId == 1 || spec.globalId == 37) {
+      const auto tmpPath = std::filesystem::temp_directory_path() /
+                           ("mnm-bot-replay-" + std::to_string(spec.globalId) + "-" +
+                            std::to_string(seed) + ".mnmrep");
+      struct Cleanup {
+        std::filesystem::path p;
+        ~Cleanup() { std::error_code ec; std::filesystem::remove(p, ec); }
+      } guard{tmpPath};
+      const auto commit = game::saveBattleReplay(tmpPath, recorded, true, replayLim);
+      require(commit.durable, label + ": saveBattleReplay was not durable");
+      decodedReplay = game::loadBattleReplay(tmpPath, replayLim);
+      auto tampered = replayBytes;
+      tampered[tampered.size() / 2u] ^= 0x5Au;
+      bool caughtTamper = false;
+      try {
+        (void)game::decodeBattleReplay(tampered, replayLim);
+      } catch (const std::exception &) {
+        caughtTamper = true;
+      }
+      require(caughtTamper, label + ": tampered MNMREP01 CRC32 was not rejected");
+    }
+
+    const game::BattleReplayPlayer player(decodedReplay, replayLim);
+
+    auto replayRange = [&](enc::CampaignMissionSession &sess,
+                           std::uint32_t startTick,
+                           std::uint32_t endTick,
+                           const std::string &tag) {
+      for (std::uint32_t t = startTick + 1u; t <= endTick; ++t) {
+        const auto frames = player.inputsForTick(t);
+        std::vector<BotCommand> postCmds;
+        for (const auto &f : frames) {
+          auto [phase, cmd] = decodeBotCommand(f.commandBytes);
+          if (phase == 0u)
+            (void)applyBotCommand(sess, cmd, nullptr);
+          else
+            postCmds.push_back(std::move(cmd));
+        }
+        (void)sess.step();
+        for (const auto &cmd : postCmds)
+          (void)applyBotCommand(sess, cmd, nullptr);
+
+        if (player.checkpointAt(t).has_value()) {
+          const auto cpBytes = sess.exportCheckpointBytes();
+          const auto h = game::computeReplayDigest(cpBytes);
+          if (const auto desync = player.verifyStateHash(t, h)) {
+            throw std::runtime_error(
+                label + " " + tag + " tick " + std::to_string(t) +
+                ": MNMREP01 checkpoint desync (expected=" + std::to_string(desync->expectedHash) +
+                " actual=" + std::to_string(desync->actualHash) + ")");
+          }
+        }
+      }
+    };
+
+    // 1. Full tick 0 -> ticksExecuted replay playback from initialSnapshot.
+    {
+      auto repSess = loaded.resume(decodedReplay.header.initialSnapshot);
+      replayRange(repSess, 0u, ticksExecuted, "full-replay");
+      const auto repFinal = repSess.exportCheckpointBytes();
+      const auto repFinalHash = game::computeReplayDigest(repFinal);
+      require(!player.verifyStateHash(ticksExecuted, repFinalHash).has_value(),
+              label + " full-replay: final state hash mismatch");
+      if (repFinal != finalC) {
+        throw std::runtime_error(label + " full-replay: final MNMMIS01 bytes diverged (" +
+                                 explainCheckpointByteDiff(finalC, repFinal) + ")");
+      }
+      // Negative control: corrupted hash must produce ReplayDesync.
+      const auto neg = player.verifyStateHash(ticksExecuted, repFinalHash ^ 0x1ull);
+      require(neg.has_value() && neg->isFinalHash,
+              label + " full-replay: negative desync check failed");
+      ++totals.replaysVerified;
+    }
+
+    // 2. Forward & backward keyframe seek checks via BattleReplayPlayer::planSeek.
+    std::vector<std::uint32_t> seekTargets;
+    seekTargets.push_back(ticksExecuted); // latest mid-battle keyframe -> finalTick
+    if (ticksExecuted >= 40u)
+      seekTargets.push_back(ticksExecuted / 2u); // backward seek to earlier keyframe -> finalTick
+    for (std::uint32_t target : seekTargets) {
+      const auto plan = player.planSeek(target);
+      const game::Bytes &baseSnap =
+          plan.useKeyframeCheckpoint
+              ? decodedReplay.checkpoints.at(plan.checkpointIndex).worldSnapshot
+              : decodedReplay.header.initialSnapshot;
+      require(!baseSnap.empty(), label + ": empty seek base snapshot");
+      auto seekSess = loaded.resume(baseSnap);
+      replayRange(seekSess, plan.startTick, ticksExecuted,
+                  "seek@" + std::to_string(target) + "(kf=" + std::to_string(plan.startTick) + ")");
+      const auto seekFinal = seekSess.exportCheckpointBytes();
+      if (seekFinal != finalC) {
+        throw std::runtime_error(
+            label + " seek@" + std::to_string(target) +
+            "(kf=" + std::to_string(plan.startTick) +
+            "): final MNMMIS01 bytes diverged (" +
+            explainCheckpointByteDiff(finalC, seekFinal) + ")");
+      }
+      ++totals.keyframeSeeksVerified;
+    }
   }
 
   RegionBotReport report;
@@ -1203,6 +1625,8 @@ int main(int argc, char **argv) {
   std::int32_t difficulty = 1;
   std::string filterRealm;
   std::optional<std::int32_t> filterRegion;
+  bool sp1Balance = false;
+  bool verifyReplay = true;
 
   for (int i = 2; i < argc; ++i) {
     const std::string arg = argv[i];
@@ -1218,6 +1642,10 @@ int main(int argc, char **argv) {
       filterRealm = argv[++i];
     } else if (arg == "--region" && i + 1 < argc) {
       filterRegion = std::stoi(argv[++i]);
+    } else if (arg == "--sp1") {
+      sp1Balance = true;
+    } else if (arg == "--no-replay") {
+      verifyReplay = false;
     } else {
       std::cerr << "Unknown argument: " << arg << "\n";
       return 2;
@@ -1238,7 +1666,8 @@ int main(int argc, char **argv) {
         continue;
 
       const auto rep = runRegionBotAndReloadFuzz(
-          installRoot, spec, ticksPerRegion, reloadsPerRegion, baseSeed, difficulty, totals);
+          installRoot, spec, ticksPerRegion, reloadsPerRegion, baseSeed, difficulty,
+          sp1Balance, verifyReplay, totals);
       ++regionsRun;
       globalMaxTickMs = std::max(globalMaxTickMs, rep.maxTickMs);
 
@@ -1280,6 +1709,8 @@ int main(int argc, char **argv) {
               << " items=" << totals.artifactActivations
               << " dialogues=" << totals.dialoguesAcked
               << " reloads=" << totals.reloadsExecuted
+              << " replays=" << totals.replaysVerified
+              << " seeks=" << totals.keyframeSeeksVerified
               << " maxTickMs=" << std::fixed << std::setprecision(1) << globalMaxTickMs
               << " wallS=" << std::setprecision(1) << totalSec << "\n";
     std::cout << "  reload triggers:";

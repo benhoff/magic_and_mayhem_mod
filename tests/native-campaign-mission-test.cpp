@@ -7086,6 +7086,80 @@ int main(int argc, char **argv) try {
   }
   testAll37All4DifficultySweepFixes(installRoot);
   testSavedWorldTripleCheckRegressionFixes(installRoot);
+
+  // Regression tests for 37-region mid-action save/reload parity fixes:
+  // 1) MNMMIS01 v7 preserves MissionPendingInteraction::eventId and MissionActorBinding::prevHealth.
+  // 2) CampaignMissionSession::fromCheckpoint preserves live c.world.relation mutations
+  //    (e.g. friendly-fire betrayals from Army::RecordDamage) without clobbering via diplomacy sync.
+  // 3) Runtime::read restores immutable spellMeta[].data1 and strategic.powerPointRegions.
+  {
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Medieval";
+    opts.regionId = 4;
+    opts.difficulty = 1;
+    opts.seed = 1971u;
+    opts.regionSeed = 1971u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = true;
+    auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    auto sess = loaded.start(1971u);
+    for (int t = 0; t < 15; ++t)
+      (void)sess.step();
+
+    // Verify spellMeta[].data1 and powerPointRegions survive cold reload.
+    std::vector<int> origData1;
+    std::vector<int> origPopRegions;
+    if (sess.continuation().native.wizards) {
+      for (const auto &sm : sess.continuation().native.wizards->spellMeta)
+        origData1.push_back(sm.data1);
+      origPopRegions = sess.continuation().native.wizards->strategic.powerPointRegions;
+    }
+
+    auto cp = sess.exportCheckpoint();
+    // Inject a live friendly-fire betrayal in CMD1 relation[0][1] (mutated at runtime
+    // independently of ScenarioDiplomacyState) and verify fromCheckpoint preserves it!
+    {
+      auto cont = mnm::command_session::decode(cp.simulationState.systems);
+      const unsigned flipped = cont.world.relation[0][1] ? 0u : 1u;
+      cont.world.relation[0][1] = flipped;
+      cont.world.relation[1][0] = flipped;
+      cp.simulationState.systems = mnm::command_session::encode(cont);
+    }
+    // Inject pendingInteraction.eventId and actor.prevHealth into MNMMIS01 v7.
+    MissionPendingInteraction pi;
+    pi.eventId = 777u;
+    pi.actorName = "Cornelius";
+    pi.actionKind = MissionInteractionActionKind::moveOnly;
+    pi.destination = {10, 10, 4};
+    pi.hasDestination = true;
+    cp.pendingInteractions.push_back(pi);
+    require(!cp.actors.empty(), "Medieval R4 checkpoint must have actors");
+    cp.actors[0].prevHealth = 177u;
+
+    const auto cpBytes = encodeMissionCheckpoint(cp);
+    const auto dec = decodeMissionCheckpoint(cpBytes);
+    require(!dec.pendingInteractions.empty() && dec.pendingInteractions.back().eventId == 777u,
+            "MNMMIS01 v7 must persist MissionPendingInteraction::eventId");
+    require(dec.actors[0].prevHealth == 177u,
+            "MNMMIS01 v7 must persist MissionActorBinding::prevHealth");
+
+    auto resumed = loaded.resume(cpBytes);
+    const auto postBytes = resumed.exportCheckpointBytes();
+    require(postBytes == cpBytes,
+            "CampaignMissionSession::fromCheckpoint must be byte-idempotent and preserve live c.world.relation");
+    if (resumed.continuation().native.wizards) {
+      require(resumed.continuation().native.wizards->spellMeta.size() == origData1.size(),
+              "resumed spellMeta size mismatch");
+      for (std::size_t i = 0; i < origData1.size(); ++i) {
+        require(resumed.continuation().native.wizards->spellMeta[i].data1 == origData1[i],
+                "Runtime::read must restore immutable spellMeta[].data1 across cold reload");
+      }
+      require(resumed.continuation().native.wizards->strategic.powerPointRegions == origPopRegions,
+              "Runtime::read must restore immutable strategic.powerPointRegions across cold reload");
+    }
+  }
+
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

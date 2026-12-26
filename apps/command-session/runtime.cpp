@@ -58,8 +58,18 @@ void Runtime::initialize(game::State &s, std::uint32_t seed) const {
 Continuation Runtime::read(const game::State &s) const {
   need(s.campaign == profile_ && s.map == "native-command-session-v1", "native command profile differs");
   auto c = decode(s.systems);
-  if (c.native.wizards && initial_.native.wizards)
+  if (c.native.wizards && initial_.native.wizards) {
     c.native.wizards->dynamicSummonPool = initial_.native.wizards->dynamicSummonPool;
+    if (c.native.wizards->spellMeta.size() == initial_.native.wizards->spellMeta.size()) {
+      for (std::size_t i = 0; i < c.native.wizards->spellMeta.size(); ++i)
+        c.native.wizards->spellMeta[i].data1 = initial_.native.wizards->spellMeta[i].data1;
+    }
+    if (c.native.wizards->strategic.powerPointRegions.empty() &&
+        !initial_.native.wizards->strategic.powerPointRegions.empty()) {
+      c.native.wizards->strategic.powerPointRegions =
+          initial_.native.wizards->strategic.powerPointRegions;
+    }
+  }
   if (validateBackend_)
     validateBackend_(c);
   need(c.world.creatures.size() == initial_.world.creatures.size() &&

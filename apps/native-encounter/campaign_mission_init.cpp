@@ -139,9 +139,9 @@ CampaignMissionSession CampaignMissionSession::fromCheckpoint(
     if (obj.active)
       session.knownActiveWorldObjects_.insert(obj.id);
   }
-  // Preserve exact persisted actor.ai.visible timers across cold checkpoint resume
-  // (e.g., active Invisibility / visibility decay counters).
-  session.syncDiplomacyToSession(/*refreshActorVisibility=*/false);
+  // Preserve exact persisted relation, vision sharing, and actor visibility timers
+  // already stored inside cp.simulationState (including live friendly-fire betrayals
+  // from Army::RecordDamage that mutate c.world.relation without touching runner_).
   const auto &curCont = session.session_.continuation();
   const auto &initDims = session.profile_.initial.world.dimensions;
   const auto &curDims = curCont.world.dimensions;

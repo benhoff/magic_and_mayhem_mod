@@ -30,6 +30,7 @@ constexpr std::uint32_t kMissionVersionV3 = 3u;
 constexpr std::uint32_t kMissionVersionV4 = 4u;
 constexpr std::uint32_t kMissionVersionV5 = 5u;
 constexpr std::uint32_t kMissionVersionV6 = 6u;
+constexpr std::uint32_t kMissionVersionV7 = 7u;
 constexpr std::uint32_t kMissionMaxString = 8192u;
 constexpr std::uint32_t kMissionMaxList = 4096u;
 constexpr std::uint32_t kLegacySavVersion = 20u;
@@ -252,7 +253,8 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
     out.formatVersion = version;
     r.need(version == kMissionVersionV1 || version == kMissionVersionV2 ||
                version == kMissionVersionV3 || version == kMissionVersionV4 ||
-               version == kMissionVersionV5 || version == kMissionVersionV6,
+               version == kMissionVersionV5 || version == kMissionVersionV6 ||
+               version == kMissionVersionV7,
            "unsupported MNMMIS01 mission checkpoint version");
 
     Limits worldLimits = limits.worldLimits;
@@ -337,8 +339,9 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
             doorCount = static_cast<std::uint32_t>(doorSystem.doors().size());
         }
     }
+    std::uint32_t piCount = 0u;
     if (version >= kMissionVersionV3) {
-        const auto piCount = r.u32();
+        piCount = r.u32();
         r.need(piCount <= kMissionMaxList, "MNMMIS01 pendingInteractions count exceeds limit");
         for (std::uint32_t i = 0; i < piCount; ++i) {
             (void)r.str(); // actorName
@@ -424,6 +427,12 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
             if (r.flag()) (void)r.i32(); // tutorialSpell
             if (r.flag()) (void)r.i32(); // tutorialSelected
         }
+    }
+    if (version >= kMissionVersionV7) {
+        for (std::uint32_t i = 0; i < piCount; ++i)
+            (void)r.u32(); // pendingInteraction.eventId
+        for (std::uint32_t i = 0; i < actorCount; ++i)
+            (void)r.u32(); // actor.prevHealth
     }
     r.need(r.pos == bytes.size(), "unexpected trailing bytes in MNMMIS01 mission checkpoint");
 

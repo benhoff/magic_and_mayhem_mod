@@ -10,7 +10,7 @@ namespace {
 
 // Binary codec for MNMMIS01 CampaignMissionCheckpoint.
 constexpr std::array<std::uint8_t, 8> kMissionMagic{{'M', 'N', 'M', 'M', 'I', 'S', '0', '1'}};
-constexpr std::uint32_t kMissionVersion = 6;
+constexpr std::uint32_t kMissionVersion = 7;
 constexpr std::size_t kMaxMissionBytes = 32u * 1024u * 1024u;
 constexpr std::uint32_t kMaxString = 8192;
 constexpr std::uint32_t kMaxList = 4096;
@@ -287,6 +287,13 @@ game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &cp) {
     w.u8(a.tutorialSelected.has_value() ? 1 : 0);
     if (a.tutorialSelected) w.i32(*a.tutorialSelected);
   }
+  // MNMMIS01 v7: persist MissionPendingInteraction::eventId (needed by TaskKind5
+  // arrival/re-issue/completion rules) and MissionActorBinding::prevHealth (needed
+  // by damage-triggered EVT predicates across cold reloads).
+  for (const auto &pi : cp.pendingInteractions)
+    w.u32(pi.eventId);
+  for (const auto &a : cp.actors)
+    w.u32(a.prevHealth);
   return w.out;
 }
 
@@ -509,6 +516,12 @@ CampaignMissionCheckpoint decodeMissionCheckpoint(const game::Bytes &bytes) {
       if (r.flag()) a.tutorialSpell = r.i32();
       if (r.flag()) a.tutorialSelected = r.i32();
     }
+  }
+  if (version >= 7u) {
+    for (auto &pi : cp.pendingInteractions)
+      pi.eventId = r.u32();
+    for (auto &a : cp.actors)
+      a.prevHealth = r.u32();
   }
 
   need(r.pos == bytes.size(), "unexpected trailing bytes in mission checkpoint");

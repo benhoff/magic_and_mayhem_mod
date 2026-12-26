@@ -182,13 +182,32 @@ void testCmd1V41AndMissionCheckpointV6Parity(const fs::path &installRoot) {
   dlg.acknowledged = false;
   cp.dialogues.push_back(dlg);
 
+  enc::MissionPendingInteraction pi;
+  pi.eventId = 42u;
+  pi.actorName = "Cornelius";
+  pi.targetActorName = "Ally";
+  pi.actionKind = enc::MissionInteractionActionKind::giveArtefact;
+  pi.artefactId = 51;
+  pi.destination = {12, 14, 4};
+  pi.hasDestination = true;
+  pi.arrivalRange = 10;
+  pi.remainingTicks = 200;
+  pi.ticksElapsed = 17;
+  cp.pendingInteractions.push_back(pi);
+  if (!cp.actors.empty())
+    cp.actors[0].prevHealth = 321u;
+
   const game::Bytes cpBytes = enc::encodeMissionCheckpoint(cp);
   const auto meta = game::inspectSaveBytes(cpBytes);
   require(meta.valid && meta.format == game::SaveFormatKind::missionCheckpoint &&
-              meta.formatVersion == 6u,
-          "SaveLibrary rejected MNMMIS01 v6 checkpoint: " + meta.errorDetail);
+              meta.formatVersion == 7u,
+          "SaveLibrary rejected MNMMIS01 v7 checkpoint: " + meta.errorDetail);
 
   const auto dec = enc::decodeMissionCheckpoint(cpBytes);
+  require(!dec.pendingInteractions.empty() && dec.pendingInteractions.back().eventId == 42u,
+          "MNMMIS01 v7 lost MissionPendingInteraction::eventId");
+  require(!dec.actors.empty() && dec.actors[0].prevHealth == 321u,
+          "MNMMIS01 v7 lost MissionActorBinding::prevHealth");
   require(dec.config.multiplayer && dec.config.strictPe32PortalScatter &&
               dec.config.strictPe32BossDeathPortal,
           "MNMMIS01 v6 lost config flags");

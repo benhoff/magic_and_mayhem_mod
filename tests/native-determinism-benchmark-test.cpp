@@ -443,6 +443,107 @@ TickStats runTwoVsTwoLargeMapDeterminism(const std::filesystem::path &installRoo
       arm1Final.size());
 }
 
+// Scenario E: SP1 4-wizard Quick Battle with handicaps, lives, GameTime, PoPs,
+// Mana Sprites, Artefacts, and Brain 0/1 wizards + MNMREP01 keyframe seek.
+TickStats runSp1QuickBattleReplayDeterminism(const std::filesystem::path &installRoot,
+                                             unsigned ticks) {
+  const unsigned totalTicks = std::max(40u, ticks);
+  const unsigned checkpointEvery = std::max(10u, totalTicks / 4u);
+  constexpr std::uint32_t kSeed = 73u;
+
+  RealmBattleRequest req;
+  req.realm = "Multiplayer";
+  req.regionId = 3u;
+  req.regionSeed = 31u;
+  req.summonRoster = {1u, 3u, 10u, 11u, 13u, 15u, 16u, 21u};
+  req.poolCapacity = 24u;
+  req.startingMana = 100u;
+  req.enableFullSpellbook = true;
+  req.enableStrategicAI = true;
+  req.sp1Balance = true;
+  req.difficulty = 3u;
+  req.quickBattlePlacesOfPower = 4u;
+  req.quickBattleManaSprites = 4u;
+  req.quickBattleArtefacts = 6u;
+  req.quickBattleHealth = 450u;
+  req.quickBattleControlLimit = 12u;
+  req.quickBattleLives = 2u;
+  req.quickBattleGameTime = 15u;
+  req.quickBattleMagicItems = 4u;
+  req.quickBattleHandicaps = std::array<unsigned, 8>{0u, 15u, 25u, 35u, 0u, 0u, 0u, 0u};
+  req.quickBattleNoInitialGuards = true;
+  req.wizards = {
+      {"Wizards/_start.wzd", 0u, false, true},
+      {"Wizards/Greek31.wzd", 1u, false, true},
+      {"Wizards/Celtic81.wzd", 2u, false, true},
+      {"Wizards/Medieval11.wzd", 3u, false, true},
+  };
+
+  const Bytes batBytes = loadRealmBattleInputs(installRoot, req);
+  const Profile profile = decodeInputs(batBytes);
+  const auto dims = profile.initial.world.dimensions;
+
+  const auto replayLim = largeReplayLimits();
+  BattleReplayRecorder recorder(replayLim);
+  ReplayHeader header;
+  header.scenarioId = "Multiplayer/REGION3";
+  header.mode = "quickbattle-sp1-ffa4";
+  header.seed = kSeed;
+  header.playerCount = 4u;
+  header.tickRateHz = 20u;
+  header.initialSnapshot = batBytes;
+  header.metadata["sp1"] = "1";
+  recorder.begin(std::move(header));
+
+  auto arm1 = createLive(profile, kSeed);
+  std::vector<double> samplesUs;
+  samplesUs.reserve(totalTicks);
+  for (unsigned t = 1u; t <= totalTicks; ++t) {
+    const auto t0 = std::chrono::steady_clock::now();
+    (void)arm1.step();
+    const auto t1 = std::chrono::steady_clock::now();
+    samplesUs.push_back(
+        std::chrono::duration<double, std::micro>(t1 - t0).count());
+    if (t % checkpointEvery == 0u && t < totalTicks) {
+      const Bytes snap = snapshotBytesOf(arm1);
+      recorder.recordCheckpoint(t, computeReplayDigest(snap), snap);
+    }
+  }
+  const Bytes arm1Final = snapshotBytesOf(arm1);
+  const std::uint64_t arm1FinalHash = computeReplayDigest(arm1Final);
+  const BattleReplay recorded =
+      recorder.finish(totalTicks, arm1FinalHash, ReplayOutcome::inProgress);
+  const BattleReplay decoded = decodeBattleReplay(encodeBattleReplay(recorded, replayLim), replayLim);
+  const BattleReplayPlayer player(decoded, replayLim);
+
+  // Forward seek (latest keyframe) AND backward seek (earlier keyframe) -> byte-exact final snapshot.
+  for (unsigned seekTarget : {totalTicks, totalTicks / 2u}) {
+    const ReplaySeekPlan plan = player.planSeek(seekTarget);
+    require(plan.useKeyframeCheckpoint, "Scenario E seek plan must select a keyframe checkpoint");
+    const auto &kf = decoded.checkpoints.at(plan.checkpointIndex);
+    auto resumed = cs::LiveSession::fromState(
+        decodeSnapshot(kf.worldSnapshot, largeSnapshotLimits()), runtime(profile));
+    for (unsigned t = kf.tick + 1u; t <= totalTicks; ++t) {
+      (void)resumed.step();
+      if (player.checkpointAt(t).has_value()) {
+        const auto h = computeReplayDigest(snapshotBytesOf(resumed));
+        require(!player.verifyStateHash(t, h).has_value(),
+                "Scenario E SP1 quick-battle checkpoint hash matched bit-for-bit");
+      }
+    }
+    require(snapshotBytesOf(resumed) == arm1Final,
+            "Scenario E SP1 quick-battle keyframe seek matched continuous run byte-for-byte");
+  }
+
+  const auto stats = statistics(arm1.continuation());
+  const auto &ws = *arm1.continuation().native.wizards;
+  return summarizeSamples(
+      "qb4-sp1-d3-region3",
+      "LiveSession::step() (pure-native sim only, no pacer/renderer)",
+      unsigned(dims.x), unsigned(dims.y), 4u, std::move(samplesUs),
+      ws.casts, ws.summons, stats.deaths, arm1FinalHash, arm1Final.size());
+}
+
 void printJsonReport(const std::vector<TickStats> &results) {
   std::cout << "{\n  \"schema\": 1,\n  \"realtime_tick_budget_us\": 50000,\n  \"scenarios\": [\n";
   for (std::size_t i = 0; i < results.size(); ++i) {
@@ -528,6 +629,7 @@ int main(int argc, char **argv) try {
   run("ffa8-soak", [&] { return runEightWizardSoakDeterminism(installRoot, ticksB); });
   run("campaign7-dinas", [&] { return runSevenWizardCampaignDeterminism(installRoot, ticksC); });
   run("team2v2-region2", [&] { return runTwoVsTwoLargeMapDeterminism(installRoot, ticksD); });
+  run("qb4-sp1-region3", [&] { return runSp1QuickBattleReplayDeterminism(installRoot, ticksD); });
 
   if (jsonOut)
     printJsonReport(results);
