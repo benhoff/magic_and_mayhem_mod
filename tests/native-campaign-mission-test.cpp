@@ -6969,6 +6969,13 @@ void testSavedWorldTripleCheckRegressionFixes(const std::filesystem::path &insta
                 session2.savedBlastSparkles()[1].fine.y == 15 * 32 + 16 &&
                 session2.savedBlastSparkles()[1].fine.z == 3 * 16,
             "applyOriginalSavedWorld must restore ET 44/45 Bury sparkles with rem+1 delay and tile-center fine coords");
+    require(session2.continuation().native.wizards.has_value() &&
+                session2.continuation().native.wizards->holyWaterNodes.size() == 2u &&
+                session2.continuation().native.wizards->holyWaterNodes[0].fireTick == sw2.counter + 18u &&
+                session2.continuation().native.wizards->holyWaterNodes[1].fireTick == sw2.counter + 12u &&
+                session2.continuation().native.wizards->blastPoolLeases.size() == 1u &&
+                session2.continuation().native.wizards->blastPoolLeases[0].admitted == 2u,
+            "applyOriginalSavedWorld must restore ET 44/45 Bury holyWaterNodes and BlastWave pool lease");
     (void)session2.step();
   }
 }

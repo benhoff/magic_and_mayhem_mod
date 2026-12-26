@@ -460,10 +460,23 @@ void evaluateEnemyAreaAndTerrainSpells(WizardTacticalContext &ctx, unsigned eid)
       continue;
     if (aoeSpell == 81u && enemyWizard)
       continue;
-    const unsigned rad =
+    if (aoeSpell == 38u && e.block723 != 0u)
+      continue;
+    int buryPower = 35;
+    int buryFalloff = 3;
+    unsigned rad =
         (aoeSpell < s.spellMeta.size() && s.spellMeta[aoeSpell].radius > 0u)
             ? s.spellMeta[aoeSpell].radius
             : 4u;
+    if (aoeSpell == 38u) {
+      // Exact Chaos.exe 0x004558b0: Bury radius = min(power / falloff, 9) using
+      // SPELL_38 Damage (35) and Duration (3) rather than Strength/Radius (0).
+      if (38u < s.spellMeta.size() && s.spellMeta[38u].damage > 0)
+        buryPower = s.spellMeta[38u].damage;
+      if (38u < s.spells.size() && s.spells[38u].duration > 0)
+        buryFalloff = s.spells[38u].duration;
+      rad = std::min(unsigned(buryPower / std::max(1, buryFalloff)), 9u);
+    }
     const bool selfHarming = (aoeSpell == 34u || aoeSpell == 88u || aoeSpell == 58u ||
                               aoeSpell == 65u || aoeSpell == 75u);
     const unsigned safetyRad = selfHarming ? (rad + 1u) : 0u;
@@ -493,13 +506,14 @@ void evaluateEnemyAreaAndTerrainSpells(WizardTacticalContext &ctx, unsigned eid)
         continue;
     }
     const unsigned castDist = cellChebyshev(st.stand, aoeAim);
-    // Meteor Shower (34) filters affected enemies/allies through Chaos.exe
-    // 0x004571c0 -> 0x0049f6e0/0x0049f7e0 3D blast-wave attenuation.
+    // Meteor Shower (34) and Bury (38) filter affected enemies/allies through
+    // Chaos.exe 0x004571c0/0x004558b0 -> 0x0049f6e0/0x0049f7e0 3D blast-wave attenuation.
     // Group 4 collectors: 0x004100b0/0x00411be0 open-sky (Storm Lightning 88),
     // 0x00410390/0x00411d20 non-undead (Pestilence 65), 0x00410ea0/0x00412500
     // undead-only (Bury 38), 0x0040ff50/0x00411ab0 3D range (Fire/Tornado/Judgement).
     std::vector<game::Pe32AiCreatureMetrics> affEnemies;
     std::vector<game::Pe32AiCreatureMetrics> affAllies;
+    std::int32_t buryNetImpact = 0;
     if (aoeSpell == 34u) {
       const std::int32_t mDmg =
           (34u < s.spellMeta.size() && s.spellMeta[34u].damage > 0)
@@ -520,10 +534,64 @@ void evaluateEnemyAreaAndTerrainSpells(WizardTacticalContext &ctx, unsigned eid)
       affAllies = ctx.collectPe32ObsGroup(
           ctx.allies, aoeAim, rad, game::pe32AiObsFilterForPestilence(true));
     } else if (aoeSpell == 38u) {
-      affEnemies = ctx.collectPe32ObsGroup(
-          ctx.enemies, aoeAim, rad, game::pe32AiObsFilterForBury(false));
-      affAllies = ctx.collectPe32ObsGroup(
-          ctx.allies, aoeAim, rad, game::pe32AiObsFilterForBury(true));
+      // Exact Chaos.exe 0x004558b0: evaluate Bury 3D BlastWave exposure at each
+      // undead target's center (x, y, z + (height >> 1)) with ignoreResistance=true,
+      // skipping wizards, blocked targets (power <= 0), and already-buried/sinking
+      // undead (block723 != 0).
+      const auto wave = propagateNativeBlastWaveCached(
+          c, ctx.profile, aoeAim, buryPower, buryFalloff, true);
+      auto collectBuryExposed = [&](const std::vector<unsigned> &slots, bool allied,
+                                    std::vector<game::Pe32AiCreatureMetrics> &out) {
+        for (unsigned sid : slots) {
+          const auto &cr = c.world.creatures[sid];
+          if (!living(cr) || cr.ai.type == 27u)
+            continue;
+          if (cr.block723 != 0u)
+            continue;
+          if (allied) {
+            if (cr.ai.owner != ctx.owner)
+              continue;
+          } else {
+            if (ctx.owner < 0 || ctx.owner >= 8 || cr.ai.visible[unsigned(ctx.owner)] == 0)
+              continue;
+          }
+          const bool isUndead =
+              (cr.ai.physical != 0u) ||
+              (cr.ai.type < ctx.profile.native.types.size() &&
+               ctx.profile.native.types[cr.ai.type].isUndead);
+          if (!isUndead)
+            continue;
+          if (!withinRadius(cr.ai.position, aoeAim, rad))
+            continue;
+          const int dx = wrapToroidal
+                             ? game::pe32TorusSignedDelta(aoeAim.x, cr.ai.position.x, dims.x)
+                             : (cr.ai.position.x - aoeAim.x);
+          const int dy = wrapToroidal
+                             ? game::pe32TorusSignedDelta(aoeAim.y, cr.ai.position.y, dims.y)
+                             : (cr.ai.position.y - aoeAim.y);
+          const int dz = (cr.ai.position.z + int(cr.height >> 1)) - aoeAim.z;
+          const int exposedPower =
+              (std::abs(dx) <= 9 && std::abs(dy) <= 9 && std::abs(dz) <= 9)
+                  ? wave.atOffset(dx, dy, dz)
+                  : 0;
+          if (exposedPower <= 0)
+            continue;
+          const auto &cm = ctx.metricsOf(sid);
+          out.push_back(cm);
+          // Exact Chaos.exe 0x00410ea0 -> 0x00455e51: EVT Undead-flagged wizards
+          // enter affectedOpponents (0x00410ea0 checks +0xf8 != 0) while 0x00455e51
+          // excludes wizard kinds from the HP-damage accumulator.
+          if (m::isWizardKind(cr.ai.kind))
+            continue;
+          const unsigned pct = game::pe32SpellResistChancePct(
+              unsigned(exposedPower), unsigned(std::max(0, cm.magicResist)));
+          const std::int32_t impact =
+              std::int32_t((pct * unsigned(std::max(0, cm.health))) / 100u);
+          buryNetImpact = allied ? (buryNetImpact - impact) : (buryNetImpact + impact);
+        }
+      };
+      collectBuryExposed(ctx.enemies, false, affEnemies);
+      collectBuryExposed(ctx.allies, true, affAllies);
     } else if (aoeSpell == 77u) {
       affEnemies = ctx.collectPe32ObsGroup(
           ctx.enemies, aoeAim, rad, game::pe32AiObsFilterForMagicMist(false));
@@ -608,26 +676,7 @@ void evaluateEnemyAreaAndTerrainSpells(WizardTacticalContext &ctx, unsigned eid)
       ai.netImpact = benefit;
       ev = game::pe32AiScoreJudgement(ai, ctx.aiSlots);
     } else if (aoeSpell == 38u) {
-      const unsigned power =
-          (38u < s.spellMeta.size() && s.spellMeta[38u].strength > 0)
-              ? unsigned(s.spellMeta[38u].strength)
-              : 40u;
-      std::int32_t net = 0;
-      for (const auto &ae : affEnemies) {
-        if (ae.isWizard)
-          continue;
-        const unsigned pct =
-            game::pe32SpellResistChancePct(power, unsigned(std::max(0, ae.magicResist)));
-        net += std::int32_t((pct * unsigned(std::max(0, ae.health))) / 100u);
-      }
-      for (const auto &aa : affAllies) {
-        if (aa.isWizard)
-          continue;
-        const unsigned pct =
-            game::pe32SpellResistChancePct(power, unsigned(std::max(0, aa.magicResist)));
-        net -= std::int32_t((pct * unsigned(std::max(0, aa.health))) / 100u);
-      }
-      ai.netImpact = net;
+      ai.netImpact = buryNetImpact;
       ev = game::pe32AiScoreTerrainSpell(true, ai, ctx.aiSlots);
     } else if (aoeSpell == 76u) {
       ev = game::pe32AiScoreTerror(ai, ctx.aiSlots);

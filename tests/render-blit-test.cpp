@@ -108,6 +108,57 @@ int main(int argc,char** argv){
                 renderer.destroy(s16);
                 renderer.destroy(s32);
             }
+            // Regression: flushDisplacements() calls snapshot(dst, readArea, false), which
+            // flushes any pending blends overlapping the displacement bounding box via
+            // flushComposites(). Previously both reused blendHeads/blendRefs, clobbering
+            // the displacement tile grid and leaving black dropout tiles outside the blend
+            // bounds (Medieval_R4 t=526 half-screen black + creature shadow black holes).
+            {
+                const PixelFormat fmt16{16,{0xf800u,0x07e0u,0x001fu}};
+                const PixelFormat fmt8{8,{0u,0u,0u}};
+                Image bg{128,128,std::vector<std::uint32_t>(128*128,0x4210u)};
+                for(int y=0;y<128;++y)
+                    for(int x=0;x<128;++x)
+                        bg.pixels[std::size_t(y)*128+x]=std::uint32_t(((x&31)<<11)|((y&63)<<5)|((x^y)&31));
+                Image spr{16,16,std::vector<std::uint32_t>(16*16,0xf800u)};
+                Image msk{16,16,std::vector<std::uint32_t>(16*16,1u)};
+                SpriteComposite disp{};
+                disp.mode=CompositeMode::displace;
+                disp.rowPeriod=2;
+                disp.rowOffsets.fill(2);
+                SpriteComposite blend{};
+                blend.mode=CompositeMode::half;
+
+                const auto runScenario=[&](bool flushBetween){
+                    const auto dst=renderer.create(bg,fmt16);
+                    const auto src=renderer.create(spr,fmt16);
+                    const auto mask=renderer.create(msk,fmt8);
+                    renderer.batch([&]{
+                        renderer.composite(src,dst,{0,0,16,16},4,4,mask,disp);
+                        if(flushBetween)(void)renderer.read(dst);
+                        renderer.composite(src,dst,{0,0,16,16},100,100,mask,disp);
+                        if(flushBetween)(void)renderer.read(dst);
+                        // Absorbed opaque copy inside the same displacement batch
+                        renderer.copy(src,dst,{0,0,16,16},4,100,std::nullopt,mask);
+                        if(flushBetween)(void)renderer.read(dst);
+                        // Two blends inside readArea [4..118, 4..116] but disjoint from
+                        // every individual displace/copy rect so queueBlend keeps both queued
+                        // until flushDisplacements() -> snapshot() triggers flushComposites().
+                        renderer.composite(src,dst,{0,0,16,16},48,48,mask,blend);
+                        renderer.composite(src,dst,{0,0,16,16},52,52,mask,blend);
+                    });
+                    const auto out=renderer.read(dst);
+                    renderer.destroy(mask);
+                    renderer.destroy(src);
+                    renderer.destroy(dst);
+                    return out;
+                };
+                const auto batched=runScenario(false);
+                const auto unbatched=runScenario(true);
+                require(batched.pixels==unbatched.pixels,
+                        "Batched flushDisplacements with overlapping queued blends corrupted destination tiles");
+                ++count;
+            }
         }
         require(QOpenGLContext::currentContext()==&caller,"Destructor changed caller context");
         std::array<GLint,4> viewport{};caller.functions()->glGetIntegerv(GL_VIEWPORT,viewport.data());

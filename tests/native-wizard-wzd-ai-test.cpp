@@ -2903,6 +2903,43 @@ void testPe32Group4StrategicTacticalWiring(const std::filesystem::path &installR
     require(buryUndead.has_value() && buryUndead->spell == 38u,
             "0x00410EA0 Bury (38) must accept undead Skeleton target");
 
+    // Already-buried / sinking undead (block723 != 0) must not be re-targeted by Bury (38).
+    auto liveBurySinking = createLive(profile, 2051u);
+    setupSingleSpellScene(liveBurySinking, 38u, true, false, false, false);
+    liveBurySinking.mutate([&](cs::Continuation &c) {
+      for (auto &cr : c.world.creatures) {
+        if (cr.ai.active && cr.ai.owner == 0 && !mnm::reconstruction::combat::isWizardKind(cr.ai.kind))
+          cr.block723 = 1u;
+      }
+    });
+    const auto burySinking = selectFullWizardTacticalPlan(
+        liveBurySinking.continuation(), profile,
+        liveBurySinking.continuation().native.wizards->controllers[1],
+        zeroWait, clearLos);
+    require(!burySinking.has_value(),
+            "Bury (38) AI must skip already-buried/sinking undead (block723 != 0)");
+
+    // Active in-flight Bury BlastWave in holyWaterNodes near the undead target
+    // must suppress duplicate Bury (38) casts (fixes Greek_R10 Bury AI spam).
+    auto liveBuryInFlight = createLive(profile, 2052u);
+    setupSingleSpellScene(liveBuryInFlight, 38u, true, false, false, false);
+    liveBuryInFlight.mutate([&](cs::Continuation &c) {
+      for (const auto &cr : c.world.creatures) {
+        if (cr.ai.active && cr.ai.owner == 0 && cr.ai.visible[1] > 0 &&
+            !mnm::reconstruction::combat::isWizardKind(cr.ai.kind)) {
+          c.native.wizards->holyWaterNodes.push_back(
+              {c.native.tick + 10u, cr.ai.position, 35, 1u});
+          break;
+        }
+      }
+    });
+    const auto buryInFlight = selectFullWizardTacticalPlan(
+        liveBuryInFlight.continuation(), profile,
+        liveBuryInFlight.continuation().native.wizards->controllers[1],
+        zeroWait, clearLos);
+    require(!buryInFlight.has_value(),
+            "Bury (38) AI must not re-cast while holyWaterNodes are in flight near target");
+
     auto livePestUndead = createLive(profile, 206u);
     setupSingleSpellScene(livePestUndead, 65u, true, false, false, false);
     const auto pestUndead = selectFullWizardTacticalPlan(

@@ -98,6 +98,21 @@ inline bool hasActiveEffectForSpell(const cs::NativeWizardState &s,
     if (e.extended->owner == owner && withinRadius(e.extended->aim, near, radius))
       return true;
   }
+  // Bury (38) and restored Disenchant (43) release their parent ET 6 slot on
+  // detonation and track their in-flight BlastWave arrival cells in
+  // holyWaterNodes / disenchantNodes, so check those too to prevent re-casting
+  // over an already in-flight wave.
+  if (spell == 38u) {
+    for (const auto &node : s.holyWaterNodes) {
+      if (withinRadius(node.cell, near, radius))
+        return true;
+    }
+  } else if (spell == 43u) {
+    for (const auto &node : s.disenchantNodes) {
+      if (node.owner == owner && withinRadius(node.cell, near, radius))
+        return true;
+    }
+  }
   return false;
 }
 

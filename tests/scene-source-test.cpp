@@ -336,6 +336,46 @@ int main() try {
     binding.transientEffectVisuals.clear();
   }
 
+  // Regression: >3072 simultaneous fixedFrame transient BlastWave sparkles
+  // (e.g. Greek_R10 4,000-cell Bury wave) must emit fixedFrame + fixedFrameOffset
+  // with NO continuation so SceneSession::prepare() consumes 0 animation receivers
+  // and never trips SceneAnimationLimits::receivers (3072).
+  {
+    effects.clear();
+    binding.transientEffectVisuals.clear();
+    for (unsigned i = 0; i < 4000u; ++i) {
+      scene::NativeSceneSourceBindings::TransientEffectSpriteVisual tv;
+      tv.slotId = 200000u + i;
+      tv.generation = 1u;
+      tv.effectType = 45u;
+      tv.fine = {int(i % 64u) * 32 + 16, int((i / 64u) % 64u) * 32 + 16, 16};
+      tv.resource = body.animation.resource;
+      tv.sequence = 0u;
+      tv.printer = 2u;
+      tv.lit = false;
+      tv.fixedFrame = 218u;
+      tv.fixedFrameOffset = reconstruction::AnimationOffset{1, -2};
+      binding.transientEffectVisuals.push_back(tv);
+    }
+    const auto snap = scene::nativeSceneSnapshot(native, binding, 2, 3);
+    std::size_t fixedCount = 0u;
+    for (const auto &ent : snap.entities) {
+      if (ent.identity.family == game::Family::missileEffect) {
+        require(ent.layers.size() == 1u &&
+                    ent.layers[0].animation.fixedFrame == std::optional<std::uint32_t>{218u} &&
+                    ent.layers[0].animation.fixedFrameOffset.has_value() &&
+                    ent.layers[0].animation.fixedFrameOffset->x == 1 &&
+                    ent.layers[0].animation.fixedFrameOffset->y == -2 &&
+                    !ent.layers[0].animation.continuation.has_value(),
+                "fixedFrame transient sparkle must omit continuation so it consumes 0 animation receivers");
+        ++fixedCount;
+      }
+    }
+    require(fixedCount == 4000u,
+            "All 4000 fixedFrame transient BlastWave sparkles must emit cleanly");
+    binding.transientEffectVisuals.clear();
+  }
+
   std::cout
       << "{\"success\":true,\"world_and_native_projection\":true,\"clock_and_"
          "identity_controls\":true,\"classified_producer_roles\":true,"

@@ -492,6 +492,25 @@ int main(int argc, char **argv) try {
     scene.stepSimulationOnly();
   scene.renderInterpolated(1.0);
 
+  // 9. Regression (Greek_R10 crash): >3072 simultaneous BlastWave sparkles
+  //    must prepare and compose cleanly using fixedFrame without overflowing
+  //    SceneAnimationLimits::receivers (3072).
+  scene.mutateSandboxState([](command_session::Continuation &c) {
+    if (!c.native.wizards)
+      return;
+    const auto dims = c.world.dimensions;
+    const unsigned fireTick = c.native.tick + 12u;
+    for (unsigned i = 0u; i < 3500u; ++i) {
+      const int x = int(i % std::max<unsigned>(1u, unsigned(dims.x)));
+      const int y = int((i / std::max<unsigned>(1u, unsigned(dims.x))) %
+                        std::max<unsigned>(1u, unsigned(dims.y)));
+      c.native.wizards->disenchantNodes.push_back({fireTick, {x, y, 2}, 40, 0u});
+    }
+  });
+  scene.renderInterpolated(1.0);
+  require(!scene.frame().queue.empty(),
+          "expected >3072 simultaneous BlastWave sparkles to compose cleanly without hitting receiver cap");
+
   std::cout << "pure-native-effectani-sprites-test PASS: recipes="
             << scene.loadedEffectAniRecipeCount()
             << " activeObjects=" << activeObjectSpriteCount

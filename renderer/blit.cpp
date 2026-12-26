@@ -566,6 +566,7 @@ struct GlBlitter::Impl {
     struct DisplaceCommand {std::array<GLint,4> rectangle;std::array<GLint,4> source;};
     struct DisplaceEntry {DisplaceCommand cmd;Rect writeRect,readRect;};
     std::vector<DisplaceEntry> displaces;
+    std::vector<DisplaceEntry> displacePendingScratch;
     std::vector<DisplaceCommand> displaceCmdScratch;
     std::size_t displaceReferences=0,displaceOnlyCount=0;
     Surface* displaceDestination=nullptr;GLuint displaceMask=0;
@@ -1247,9 +1248,24 @@ struct GlBlitter::Impl {
         const std::uint32_t copyKM=displaceCopyKeyMask;
         const int tx0=writeArea.left/32,ty0=writeArea.top/32;
         const int subCols=(writeArea.right-1)/32-tx0+1,subRows=(writeArea.bottom-1)/32-ty0+1;
+        // Move pending displacement state out and take the frozen snapshot BEFORE
+        // populating shared blendHeads/blendRefs: snapshot(dst, readArea, false) may
+        // flush overlapping blends via flushComposites(), which also reuses
+        // blendHeads/blendRefs/blendCursor.
+        displacePendingScratch.clear();
+        displacePendingScratch.swap(displaces);
+        auto& pendingDisplaces=displacePendingScratch;
+        clearTiles(dst,{std::min(writeArea.left,readArea.left),std::min(writeArea.top,readArea.top),
+                        std::max(writeArea.right,readArea.right),std::max(writeArea.bottom,readArea.bottom)},kTileDisplace);
+        displaceReferences=0;displaceOnlyCount=0;
+        displaceDestination=nullptr;displaceMask=0;displaceRowPeriod=0;
+        displaceReadArea={};displaceWriteArea={};
+        displaceHasCopy=false;displaceCopySource=0;displaceCopyMask=0;
+        displaceCopyKey.reset();displaceCopyKeyMask=UINT32_MAX;displaceCopyIndexed=false;
+        const auto frozen=snapshot(dst,readArea,false);
         blendHeads.assign(std::size_t(subCols)*subRows,{0,0});
-        displaceCmdScratch.clear();displaceCmdScratch.reserve(displaces.size());
-        for(const auto& d:displaces){
+        displaceCmdScratch.clear();displaceCmdScratch.reserve(pendingDisplaces.size());
+        for(const auto& d:pendingDisplaces){
             displaceCmdScratch.push_back(d.cmd);
             for(int ty=d.writeRect.top/32-ty0;ty<=(d.writeRect.bottom-1)/32-ty0;++ty)
                 for(int tx=d.writeRect.left/32-tx0;tx<=(d.writeRect.right-1)/32-tx0;++tx)
@@ -1258,20 +1274,12 @@ struct GlBlitter::Impl {
         GLuint total=0;blendCursor.resize(blendHeads.size());
         for(std::size_t i=0;i<blendHeads.size();++i){blendHeads[i][0]=total;blendCursor[i]=total;total+=blendHeads[i][1];}
         blendRefs.resize(total);
-        for(GLuint c=0;c<displaces.size();++c){
-            const auto& wr=displaces[c].writeRect;
+        for(GLuint c=0;c<pendingDisplaces.size();++c){
+            const auto& wr=pendingDisplaces[c].writeRect;
             for(int ty=wr.top/32-ty0;ty<=(wr.bottom-1)/32-ty0;++ty)
                 for(int tx=wr.left/32-tx0;tx<=(wr.right-1)/32-tx0;++tx)
                     blendRefs[blendCursor[std::size_t(ty)*subCols+tx]++]=c;
         }
-        clearTiles(dst,{std::min(writeArea.left,readArea.left),std::min(writeArea.top,readArea.top),
-                        std::max(writeArea.right,readArea.right),std::max(writeArea.bottom,readArea.bottom)},kTileDisplace);
-        displaces.clear();displaceReferences=0;displaceOnlyCount=0;
-        displaceDestination=nullptr;displaceMask=0;displaceRowPeriod=0;
-        displaceReadArea={};displaceWriteArea={};
-        displaceHasCopy=false;displaceCopySource=0;displaceCopyMask=0;
-        displaceCopyKey.reset();displaceCopyKeyMask=UINT32_MAX;displaceCopyIndexed=false;
-        const auto frozen=snapshot(dst,readArea,false);
         const void* data[3]={displaceCmdScratch.data(),blendHeads.data(),blendRefs.data()};
         const GLsizeiptr sizes[3]={GLsizeiptr(displaceCmdScratch.size()*sizeof(DisplaceCommand)),GLsizeiptr(blendHeads.size()*sizeof(blendHeads[0])),GLsizeiptr(blendRefs.size()*sizeof(GLuint))};
         const GLenum formats[3]={GL_RGBA32I,GL_RG32UI,GL_R32UI};

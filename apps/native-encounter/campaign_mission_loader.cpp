@@ -1181,6 +1181,8 @@ void restoreSavedActiveEffects(
   const auto dims = c.world.dimensions;
   auto &wiz = *c.native.wizards;
   wiz.disenchantNodes.clear();
+  wiz.holyWaterNodes.clear();
+  wiz.blastPoolLeases.clear();
 
   auto linkGooeyObject = [&](cs::model::Cell pos) {
     if (pos.x < 0 || pos.x >= dims.x || pos.y < 0 || pos.y >= dims.y ||
@@ -1252,6 +1254,8 @@ void restoreSavedActiveEffects(
   unsigned mistOwner = 0u;
   unsigned mistSource = 0u;
   const unsigned savTick = savedWorld.counter;
+  cs::NativeWizardState::Pe32BlastPoolLease savedBlastLease{};
+  savedBlastLease.startTick = savTick;
   const int spanFx = std::max(1, dims.x * 32);
   const int spanFy = std::max(1, dims.y * 32);
   const int maxFz = std::max(0, dims.z * 16 - 1);
@@ -1265,9 +1269,23 @@ void restoreSavedActiveEffects(
     const unsigned et = se.effectType;
     unsigned spellId = se.spellId > 0 ? static_cast<unsigned>(se.spellId) : 0u;
     cs::NativeExtendedEffectKind extKind = cs::NativeExtendedEffectKind::none;
+    auto recordSavedBlastSlot = [&](unsigned lifeTicks) {
+      unsigned dt = 1u;
+      if (et == 44u) {
+        const unsigned rem =
+            se.remainingTicks >= 0 ? static_cast<unsigned>(se.remainingTicks) : 0u;
+        dt = std::min<unsigned>(31u, rem + 1u + lifeTicks);
+      } else {
+        const unsigned f = se.anim.frameIndex;
+        dt = (f < lifeTicks) ? std::min<unsigned>(31u, lifeTicks - f) : 1u;
+      }
+      ++savedBlastLease.expireHistogram[dt];
+      ++savedBlastLease.admitted;
+    };
     // Collect in-flight Magic Mist (77) ET 44/45 wave cells into a single persistentZone
     // restored after the loop so 900+ cells never exhaust wiz.effects (64 slots).
     if ((et == 44u || et == 45u) && spellId == 77u) {
+      recordSavedBlastSlot(18u);
       hasMistWave = true;
       const auto mCell = clampSavedTileToArena(config, dims, se.tileX, se.tileY, se.tileZ);
       const bool betterCenter =
@@ -1302,6 +1320,7 @@ void restoreSavedActiveEffects(
     // exact saved slot order into wiz.disenchantNodes (which EncounterScene seeds
     // with [ANI_48]).
     if ((et == 44u || et == 45u) && (spellId == 38u || spellId == 43u)) {
+      recordSavedBlastSlot(spellId == 38u ? 16u : 14u);
       const auto bCell = clampSavedTileToArena(config, dims, se.tileX, se.tileY, se.tileZ);
       if (spellId == 38u && savedBlastSparkles.size() < 2500u &&
           (et == 44u || se.anim.frameIndex < 24u)) {
@@ -1325,6 +1344,32 @@ void restoreSavedActiveEffects(
                 : 0u;
         sp.startFrame = (et == 45u) ? se.anim.frameIndex : 0u;
         savedBlastSparkles.push_back(sp);
+      }
+      if (spellId == 38u && wiz.holyWaterNodes.size() < 4096u) {
+        bool stillPending = true;
+        unsigned fireTick = savTick + 1u;
+        if (et == 45u) {
+          const unsigned f = se.anim.frameIndex;
+          if (f >= 17u)
+            stillPending = false;
+          else
+            fireTick = savTick + (17u - f);
+        } else {
+          const unsigned rem =
+              se.remainingTicks >= 0 ? static_cast<unsigned>(se.remainingTicks) : 0u;
+          fireTick = savTick + rem + 1u + 17u;
+        }
+        if (stillPending) {
+          unsigned srcSlot = UINT32_MAX;
+          if (se.sourceCreatureId >= 0) {
+            if (const auto sit =
+                    pe32IdToSlot.find(static_cast<std::uint32_t>(se.sourceCreatureId));
+                sit != pe32IdToSlot.end()) {
+              srcSlot = sit->second;
+            }
+          }
+          wiz.holyWaterNodes.push_back({fireTick, bCell, se.aux60, srcSlot});
+        }
       }
       if (spellId == 43u) {
         unsigned fireTick = savTick + 1u;
@@ -2016,6 +2061,11 @@ void restoreSavedActiveEffects(
     ef.extended = std::move(ex);
     *slotPtr = std::move(ef);
     ++report.restoredActiveEffects;
+  }
+
+  if (savedBlastLease.admitted > 0u) {
+    savedBlastLease.lowSlotCredits = (savedBlastLease.admitted >= 512u) ? 1u : 0u;
+    wiz.blastPoolLeases.push_back(std::move(savedBlastLease));
   }
 
   // Restore active Magic Mist (SPELL_77) from MagicMist::Save columns (optional-records-6)
