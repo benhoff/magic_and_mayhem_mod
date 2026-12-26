@@ -23,7 +23,7 @@ SpriteAtlas::IndexedBank* SpriteAtlas::findIndexedBank(const assets::ResourceId&
     if(bit==indexedBanks_.end())return nullptr;
     auto* bank=const_cast<IndexedBank*>(&bit->second);
     bankCache_[bankCacheNext_]={&bit->first,bank};
-    bankCacheNext_=(bankCacheNext_+1u)&3u;
+    bankCacheNext_=(bankCacheNext_+1u)&15u;
     return bank;
 }
 SpriteAtlas::ShadowBank* SpriteAtlas::findShadowBank(const assets::ResourceId& id) const{
@@ -34,7 +34,7 @@ SpriteAtlas::ShadowBank* SpriteAtlas::findShadowBank(const assets::ResourceId& i
     if(bit==shadowBanks_.end())return nullptr;
     auto* bank=const_cast<ShadowBank*>(&bit->second);
     shadowBankCache_[shadowBankCacheNext_]={&bit->first,bank};
-    shadowBankCacheNext_=(shadowBankCacheNext_+1u)&3u;
+    shadowBankCacheNext_=(shadowBankCacheNext_+1u)&15u;
     return bank;
 }
 bool SpriteAtlas::isShadowReady(const assets::ResourceId& id,std::uint64_t revision,std::size_t frame,ShadowRows rows) const{
@@ -153,14 +153,23 @@ void SpriteAtlas::supply(const ResourceUploadRequest& r,PreparedSpriteFrame prep
     }
     const auto [insertedIt,ok]=entries_.emplace(k,std::move(entry));(void)ok;++stats_.frames;++stats_.uploads;
     if(r.indexed&&!r.shadow){
-        auto [bit,created]=indexedBanks_.emplace(r.id,IndexedBank{r.revision,{}});(void)created;
-        if(bit->second.revision!=r.revision){bit->second.revision=r.revision;bit->second.frames.clear();}
+        auto [bit,created]=indexedBanks_.emplace(r.id,IndexedBank{r.revision,{},std::nullopt,0});(void)created;
+        if(bit->second.revision!=r.revision){bit->second.revision=r.revision;bit->second.frames.clear();bit->second.defaultPalette.reset();bit->second.defaultPaletteStamp=0;}
+        if(insertedIt->second.palette){
+            if(!bit->second.defaultPalette||*bit->second.defaultPalette!=*insertedIt->second.palette){
+                bit->second.defaultPalette=*insertedIt->second.palette;
+                bit->second.defaultPaletteStamp=++nextDefaultPaletteStamp_;
+            }
+            insertedIt->second.defaultPaletteStamp=bit->second.defaultPaletteStamp;
+        }
         if(r.frame>=bit->second.frames.size())bit->second.frames.resize(r.frame+1,nullptr);
         bit->second.frames[r.frame]=&insertedIt->second;
     }else if(r.shadow&&r.shadow->first>=0&&r.shadow->first<=4095&&r.shadow->last>=0&&r.shadow->last<=4095){
         auto [bit,created]=shadowBanks_.emplace(r.id,ShadowBank{r.revision,{}});(void)created;
         if(bit->second.revision!=r.revision){bit->second.revision=r.revision;bit->second.entries.clear();}
         bit->second.entries[shadowSubKey(r.frame,r.shadow->first,r.shadow->last)]=&insertedIt->second;
+    }else if(insertedIt->second.palette){
+        insertedIt->second.defaultPaletteStamp=++nextDefaultPaletteStamp_;
     }
 }
 bool SpriteAtlas::advance(const ResourceUploadRequest& r,std::size_t& bytes){
@@ -189,7 +198,7 @@ void SpriteAtlas::drawEntry(Entry& e,SurfaceId destination,int anchorX,int ancho
     if(left<0||top<0||right>INT32_MAX||bottom>INT32_MAX)throw std::runtime_error("Atlas placement outside coordinates");
     const Rect source{int(e.region.left+left-x),int(e.region.top+top-y),int(e.region.left+right-x),int(e.region.top+bottom-y)};
     const auto* palette=e.palette?(colours?colours:&*e.palette):nullptr;
-    const std::uint64_t effectiveStamp=(e.palette&&colours)?paletteStamp:0;
+    const std::uint64_t effectiveStamp=e.palette?(colours?paletteStamp:e.defaultPaletteStamp):0;
     renderer_.composite(e.page->pixels,destination,source,int(left),int(top),e.page->mask,composite,palette,effectiveStamp);
 }
 bool SpriteAtlas::drawIndexedIfReady(const assets::ResourceId& id,std::uint64_t revision,std::size_t frame,SurfaceId destination,int anchorX,int anchorY,std::optional<Rect> viewport,const SpriteColourTable* colours,const SpriteComposite& composite,std::uint64_t paletteStamp){

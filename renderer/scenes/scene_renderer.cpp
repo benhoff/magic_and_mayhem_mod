@@ -599,7 +599,7 @@ bool SceneRenderer::drawNext(const SceneBatchBudget& budget){
             std::uint64_t rev=0;
             bool indexed=false;
         };
-        std::array<DrawResSlot,4> drawResCache{};
+        std::array<DrawResSlot,16> drawResCache{};
         std::size_t drawResNext=0;
         while(cursor_<end && (first||(!checkClockEveryDraw&&(++clockTick&31u)!=0u)||std::chrono::steady_clock::now()<deadline)){first=false;const auto& draw=pendingDraw(cursor_);
             if(!draw.visible){++cursor_;need_.reset();supplied_=false;continue;}
@@ -618,7 +618,7 @@ bool SceneRenderer::drawNext(const SceneBatchBudget& budget){
                     resRev=res.revision;
                     resIndexed=(spr&&spr->storage==assets::SpriteStorage::indexed8)||std::holds_alternative<assets::PcxImage>(res.image);
                     drawResCache[drawResNext]={&draw.resource,resRev,resIndexed};
-                    drawResNext=(drawResNext+1u)&3u;
+                    drawResNext=(drawResNext+1u)&15u;
                 }
                 if(resIndexed){
                     try{

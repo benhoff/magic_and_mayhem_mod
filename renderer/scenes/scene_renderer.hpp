@@ -153,7 +153,7 @@ private:
             std::uint64_t revision=0;
             bool indexed=false;
         };
-        std::array<Entry,4> entries{};
+        std::array<Entry,16> entries{};
         std::size_t next=0;
         const Entry* lookup(const assets::ResourceId& id) const {
             for(const auto& e:entries)if(e.id&&*e.id==id)return &e;
@@ -162,7 +162,7 @@ private:
         const Entry& remember(const assets::ResourceId& id,const assets::VisualResource* res,std::uint64_t rev,bool idx){
             auto& slot=entries[next];
             slot={&id,res,rev,idx};
-            next=(next+1u)&3u;
+            next=(next+1u)&15u;
             return slot;
         }
     };

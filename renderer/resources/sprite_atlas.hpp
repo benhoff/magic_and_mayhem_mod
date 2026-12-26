@@ -29,14 +29,15 @@ public:
 private:
     using Key=std::tuple<int,std::string,std::uint64_t,std::size_t,int,int,bool,std::optional<SpriteColourTable>>;
     struct Page {SurfaceId pixels=0,mask=0;int size=0,x=0,y=0,rowHeight=0;std::uint64_t used=0;std::size_t entries=0;};
-    struct Entry {Page* page=nullptr;Rect region{};int originX=0,originY=0;std::optional<SpriteColourTable> palette;std::optional<PreparedSpriteFrame> pending;int plane=0,row=0;std::uint64_t used=0;};
-    struct IndexedBank {std::uint64_t revision=0;std::vector<Entry*> frames;};
+    struct Entry {Page* page=nullptr;Rect region{};int originX=0,originY=0;std::optional<SpriteColourTable> palette;std::uint64_t defaultPaletteStamp=0;std::optional<PreparedSpriteFrame> pending;int plane=0,row=0;std::uint64_t used=0;};
+    struct IndexedBank {std::uint64_t revision=0;std::vector<Entry*> frames;std::optional<SpriteColourTable> defaultPalette;std::uint64_t defaultPaletteStamp=0;};
     struct ShadowBank {std::uint64_t revision=0;std::map<std::uint64_t,Entry*> entries;};
     static std::uint64_t shadowSubKey(std::size_t frame,int first,int last) noexcept {
         return (std::uint64_t(frame)<<24)|(std::uint64_t(std::uint32_t(first)&0xfffu)<<12)|(std::uint64_t(std::uint32_t(last)&0xfffu));
     }
     GlBlitter& renderer_;
     std::uint64_t pixelLimit_,clock_=0;
+    std::uint64_t nextDefaultPaletteStamp_=std::uint64_t{1}<<63;
     std::size_t frameLimit_;
     ResourceCacheStats stats_;
     std::list<Page> pages_;
@@ -45,10 +46,10 @@ private:
     std::map<assets::ResourceId,IndexedBank> indexedBanks_;
     std::map<assets::ResourceId,ShadowBank> shadowBanks_;
     struct BankSlot {const assets::ResourceId* id=nullptr;IndexedBank* bank=nullptr;};
-    mutable std::array<BankSlot,4> bankCache_{};
+    mutable std::array<BankSlot,16> bankCache_{};
     mutable std::size_t bankCacheNext_=0;
     struct ShadowBankSlot {const assets::ResourceId* id=nullptr;ShadowBank* bank=nullptr;};
-    mutable std::array<ShadowBankSlot,4> shadowBankCache_{};
+    mutable std::array<ShadowBankSlot,16> shadowBankCache_{};
     mutable std::size_t shadowBankCacheNext_=0;
     IndexedBank* findIndexedBank(const assets::ResourceId&) const;
     ShadowBank* findShadowBank(const assets::ResourceId&) const;
