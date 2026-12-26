@@ -73,7 +73,7 @@ def inject_periodic_saves(
     base_tick: int,
     total_ticks: int,
     reanchor_every: int,
-    max_cmds: int = 3800,
+    max_cmds: int = 32000,
 ) -> tuple[str, list[tuple[int, int]]]:
     """Keep up to max_cmds bot commands and insert periodic `save <tick> <slot> 10` anchors."""
     save_specs: list[tuple[int, int]] = []
@@ -213,6 +213,11 @@ def summarize_metrics(
     gl_renderer: str,
     wine_wall_s: float,
     total_wall_s: float,
+    bot_victory: bool = False,
+    bot_victory_ticks: int = 0,
+    wine_max_tick: int = 0,
+    wine_exit_reason: str = "",
+    wine_outcome: bool = False,
 ) -> dict[str, Any]:
     metrics_path = out_dir / "metrics.jsonl"
     rows: list[dict[str, Any]] = []
@@ -278,6 +283,11 @@ def summarize_metrics(
         "stride": stride,
         "reanchorEvery": reanchor_every,
         "glRenderer": gl_renderer,
+        "botVictory": bot_victory,
+        "botVictoryTicks": bot_victory_ticks,
+        "wineMaxTick": wine_max_tick,
+        "wineExitReason": wine_exit_reason,
+        "wineOutcome": wine_outcome,
         "framesCompared": len(rows),
         "reanchorCount": len(reanchor_rows),
         "speechFrames": len(speech_rows),
@@ -310,6 +320,7 @@ def summarize_metrics(
         f"# Streaming Every-Tick Visual Parity Report — {summary['region']}",
         "",
         f"- **OpenGL Renderer:** `{gl_renderer}`",
+        f"- **Victory / Stop Status:** botVictory={bot_victory} (botTicks={bot_victory_ticks}), wineMaxTick={wine_max_tick}, wineExitReason=`{wine_exit_reason}`, wineOutcome={wine_outcome}",
         f"- **Frames Compared:** {summary['framesCompared']} (requested {requested_ticks} ticks, stride={stride}, re-anchor every {reanchor_every} ticks, {summary['reanchorCount']} re-anchors executed)",
         f"- **Wall Time:** {summary['totalWallSeconds']}s total ({summary['wineWallSeconds']}s Wine stream, **{summary['effectiveTicksPerSec']} ticks/s**)",
         f"- **Native Per-Frame Latency:** render median={summary['medianRenderMs']}ms (p95={summary['p95RenderMs']}ms), C++ diff median={summary['medianDiffMs']}ms (p95={summary['p95DiffMs']}ms)",
@@ -335,13 +346,15 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--realm", default="Medieval")
     ap.add_argument("--region", type=int, default=12)
-    ap.add_argument("--ticks", type=int, default=4000)
+    ap.add_argument("--ticks", type=int, default=4000, help="Ticks to run (0 = run bot all the way to victory)")
+    ap.add_argument("--to-victory", action="store_true", help="Run bot and Wine stream all the way to mission victory")
     ap.add_argument("--stride", type=int, default=1)
     ap.add_argument("--reanchor-every", type=int, default=500)
     ap.add_argument("--sample-every", type=int, default=500)
     ap.add_argument("--max-outlier-triptychs", type=int, default=30)
     ap.add_argument("--seed", type=int, default=18)
-    ap.add_argument("--timeout-s", type=int, default=3600)
+    ap.add_argument("--timeout-s", type=int, default=0, help="Wine timeout in seconds (0 = auto-scale by ticks, up to 14400s)")
+    ap.add_argument("--clean-reanchor-savs", action="store_true", help="Delete disposable reanchor_savs/ after writing report")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--bot-bin", type=Path, default=None)
     ap.add_argument("--visual-bin", type=Path, default=None)
@@ -377,7 +390,8 @@ def main(argv: list[str] | None = None) -> int:
     reanchor_dir = out_dir / "reanchor_savs"
     reanchor_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Generate realistic bot command tape for --ticks from the frozen .sav anchor
+    # 1. Generate realistic bot command tape from the frozen .sav anchor
+    to_victory = args.to_victory or (args.ticks <= 0)
     tape_raw_path = out_dir / "tape_raw.txt"
     bot_cmd = [
         str(bot_bin),
@@ -388,11 +402,12 @@ def main(argv: list[str] | None = None) -> int:
         "--load-sav", str(sav_path),
         "--reseed", str(args.seed),
         "--strict-pe32",
-        "--max-ticks", str(args.ticks),
-        "--dump-oracle-script", str(tape_raw_path),
-        "--quiet",
     ]
-    print(f"[bot] Generating {args.ticks}-tick tape for {rk} from {sav_path.name}...", flush=True)
+    if not to_victory:
+        bot_cmd.extend(["--max-ticks", str(args.ticks)])
+    bot_cmd.extend(["--dump-oracle-script", str(tape_raw_path), "--quiet"])
+    mode_label = "to-victory" if to_victory else f"{args.ticks}-tick"
+    print(f"[bot] Generating {mode_label} tape for {rk} from {sav_path.name}...", flush=True)
     bot_res = subprocess.run(bot_cmd, capture_output=True, text=True)
     if bot_res.returncode != 0 or not tape_raw_path.is_file():
         raise RuntimeError(
@@ -401,15 +416,25 @@ def main(argv: list[str] | None = None) -> int:
         )
     m_base = re.search(r"baseTick=(\d+)", bot_res.stdout)
     base_tick = int(m_base.group(1)) if m_base else 25
+    bot_victory = "[VICTORY]" in bot_res.stdout
+    m_bticks = re.search(r"ticks=\s*(\d+)", bot_res.stdout)
+    bot_ticks = int(m_bticks.group(1)) if m_bticks else (args.ticks if args.ticks > 0 else 18000)
+    run_ticks = (bot_ticks + 60) if to_victory else args.ticks
+    effective_timeout_s = (
+        args.timeout_s
+        if args.timeout_s > 0
+        else max(1200, min(14400, int(run_ticks / 1.5) + 600))
+    )
     tape_raw_text = tape_raw_path.read_text(encoding="ascii")
     tape_wine_text, save_specs = inject_periodic_saves(
-        tape_raw_text, base_tick, args.ticks, args.reanchor_every
+        tape_raw_text, base_tick, run_ticks, args.reanchor_every
     )
     (out_dir / "tape_wine.txt").write_text(tape_wine_text, encoding="ascii")
     cmd_lines = sum(1 for l in tape_wine_text.splitlines() if l.strip() and not l.strip().startswith("#"))
     print(
-        f"[bot] Ready: baseTick={base_tick}, commands={cmd_lines}, "
-        f"scheduled_reanchors={len(save_specs)} ({[t for t, _ in save_specs]})",
+        f"[bot] Ready: baseTick={base_tick}, botVictory={bot_victory}, botTicks={bot_ticks}, "
+        f"runTicks={run_ticks}, timeout={effective_timeout_s}s, commands={cmd_lines}, "
+        f"scheduled_reanchors={len(save_specs)}",
         flush=True,
     )
 
@@ -601,7 +626,7 @@ def main(argv: list[str] | None = None) -> int:
             if streamed == 1 or reanchor_sav is not None or (now - last_log_wall) >= 15.0:
                 rate = streamed / max(0.001, now - t_wine0)
                 print(
-                    f"[wine-stream] frames={streamed}/{args.ticks // max(1, args.stride)} "
+                    f"[wine-stream] frames={streamed}/{run_ticks // max(1, args.stride)} "
                     f"tick={meta.get('renderedTick')} rate={rate:.2f} fps "
                     f"elapsed={now - t_wine0:.1f}s"
                     + (f" REANCHOR={reanchor_sav.name}" if reanchor_sav else ""),
@@ -611,8 +636,8 @@ def main(argv: list[str] | None = None) -> int:
 
         capture_start = base_tick + 4
         print(
-            f"[wine] Starting live {args.ticks}-tick stream (stride={args.stride}, "
-            f"startTick={capture_start}, stopTick={capture_start + args.ticks})...",
+            f"[wine] Starting live {run_ticks}-tick stream (stride={args.stride}, "
+            f"startTick={capture_start}, stopTick={capture_start + run_ticks})...",
             flush=True,
         )
         wine_res = oracle_v4.run_wine_pe32_headless(
@@ -632,8 +657,8 @@ def main(argv: list[str] | None = None) -> int:
             on_stream_frame=on_stream_frame,
             decode_trace=False,
             stop_on_outcome=False,
-            stop_tick=capture_start + args.ticks,
-            timeout_s=args.timeout_s,
+            stop_tick=capture_start + run_ticks,
+            timeout_s=effective_timeout_s,
         )
         wine_wall_s = time.monotonic() - t_wine0
         print(
@@ -662,17 +687,25 @@ def main(argv: list[str] | None = None) -> int:
             klog = kwin_log_path.read_text(errors="replace")
             (out_dir / "kwin.log").write_text(klog, encoding="utf-8")
 
+        if args.clean_reanchor_savs:
+            shutil.rmtree(reanchor_dir, ignore_errors=True)
+
         summary = summarize_metrics(
             out_dir,
             realm=args.realm,
             region_id=args.region,
             base_tick=base_tick,
-            requested_ticks=args.ticks,
+            requested_ticks=run_ticks,
             stride=args.stride,
             reanchor_every=args.reanchor_every,
             gl_renderer=gl_renderer,
             wine_wall_s=wine_wall_s,
             total_wall_s=time.monotonic() - t_total0,
+            bot_victory=bot_victory,
+            bot_victory_ticks=bot_ticks,
+            wine_max_tick=int(wine_res.get("maxTick") or 0),
+            wine_exit_reason=str(wine_res.get("exitReason") or ""),
+            wine_outcome=bool(wine_res.get("outcomeReached")),
         )
         print(
             f"\nSTREAM SUMMARY ({summary['region']}): {summary['framesCompared']} frames, "

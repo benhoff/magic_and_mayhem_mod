@@ -1277,6 +1277,7 @@ int main(int argc, char **argv) try {
     std::vector<std::uint8_t> prevWineRgb;
     std::vector<std::uint8_t> prevNativeRgb;
     StreamFrameHeader prevHdr{};
+    double prevMae = 0.0;
     bool hasPrev = false;
 
     std::uint64_t frameCount = 0u;
@@ -1376,7 +1377,13 @@ int main(int argc, char **argv) try {
       if (hasPrev && prevWineRgb.size() == wineRgb.size() && prevNativeRgb.size() == nativeRgb.size()) {
         m.wineStepMae = computeStepMaeWorld(prevWineRgb, wineRgb, vw, vh);
         m.nativeStepMae = computeStepMaeWorld(prevNativeRgb, nativeRgb, vw, vh);
-        if (m.nativeStepMae > std::max(12.0, m.wineStepMae * 2.5 + 6.0)) {
+        // A flicker spike is a sudden Native-only frame jump that diverges away from
+        // Wine (never a re-anchor frame, never a frame that closely matches Wine
+        // <= 8.0 MAE, and never a frame converging back toward Wine).
+        const bool divergedFromWine =
+            (m.maeRgb > 8.0) && ((m.maeRgb > prevMae + 2.0) || (m.maeRgb > 16.0));
+        if (!didReanchor && divergedFromWine &&
+            m.nativeStepMae > std::max(12.0, m.wineStepMae * 2.5 + 6.0)) {
           const bool camMoved =
               (prevHdr.column != pkt.hdr.column || prevHdr.row != pkt.hdr.row ||
                prevHdr.offX != pkt.hdr.offX || prevHdr.offY != pkt.hdr.offY ||
@@ -1487,6 +1494,7 @@ int main(int argc, char **argv) try {
       prevWineRgb.swap(wineRgb);
       prevNativeRgb.swap(nativeRgb);
       prevHdr = pkt.hdr;
+      prevMae = m.maeRgb;
       hasPrev = true;
 
       havePkt = readStreamPacket(streamFp, pkt);

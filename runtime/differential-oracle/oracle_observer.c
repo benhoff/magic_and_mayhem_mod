@@ -168,7 +168,7 @@ struct OracleScriptCmd {
   uint32_t executed;
 };
 
-#define ORACLE_MAX_CMDS 4096u
+#define ORACLE_MAX_CMDS 32768u
 
 struct OracleRecord {
   uint32_t kind;
@@ -383,7 +383,7 @@ static int token_eq(const char *s, uint32_t len, const char *lit) {
   return i == len && lit[i] == 0;
 }
 
-static char g_cmd_script_buf[262144];
+static char g_cmd_script_buf[2097152];
 
 static void load_command_script(const char *path) {
   HANDLE f = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, 0,
