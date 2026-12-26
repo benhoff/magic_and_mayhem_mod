@@ -499,7 +499,11 @@ void testLiveReplayDoorAndDestructibleDeterminism(const fs::path &installRoot) {
   const auto wizPos = recScene->committed().world.creatures.at(wiz.slot).ai.position;
 
   // Spawn an unlocked door adjacent to the wizard and a destructible crate nearby.
+  // In Realms/Celtic/Forest/doors.cfg, DOOR_0 requires ObjectNum=52 (key-locked)
+  // while DOOR_1 has ObjectNum=NONE (unlocked). Verify DOOR_1 opens deterministically
+  // and stays identical across MNMREP01 playback and backward/forward keyframe scrubs.
   game::DoorInstance doorSpec;
+  doorSpec.doorTypeId = 1u;
   doorSpec.name = "ReplayTestGate";
   doorSpec.minCorner = {wizPos.x + 1, wizPos.y, wizPos.z};
   doorSpec.maxCorner = {wizPos.x + 1, wizPos.y, wizPos.z};
@@ -508,6 +512,28 @@ void testLiveReplayDoorAndDestructibleDeterminism(const fs::path &installRoot) {
   doorSpec.lockMode = game::DoorLockMode::unlocked;
   const std::uint32_t doorId = recScene->spawnDoor(doorSpec);
   require(doorId > 0u, "failed to spawn replay test door");
+  {
+    const auto *spawned = recScene->missionSession()->doors().findDoor(doorId);
+    require(spawned != nullptr && spawned->lockMode == game::DoorLockMode::unlocked,
+            "DOOR_1 in Celtic/Forest/doors.cfg must spawn unlocked");
+  }
+
+  // Also verify terrain-local DOOR_0 (ObjectNum=52) refuses opening without key 52.
+  game::DoorInstance lockedSpec;
+  lockedSpec.doorTypeId = 0u;
+  lockedSpec.name = "ReplayLockedGate";
+  lockedSpec.minCorner = {wizPos.x - 1, wizPos.y, wizPos.z};
+  lockedSpec.maxCorner = {wizPos.x - 1, wizPos.y, wizPos.z};
+  lockedSpec.tileHeight = 1;
+  lockedSpec.state = game::DoorState::closed;
+  const std::uint32_t lockedDoorId = recScene->spawnDoor(lockedSpec);
+  require(lockedDoorId > 0u, "failed to spawn replay locked door");
+  {
+    const auto *lockedDoor = recScene->missionSession()->doors().findDoor(lockedDoorId);
+    require(lockedDoor != nullptr && lockedDoor->lockMode == game::DoorLockMode::keyObject &&
+                lockedDoor->requiredObjectNum == 52,
+            "DOOR_0 in Celtic/Forest/doors.cfg must inherit keyObject ObjectNum=52");
+  }
 
   cs::NativeWorldObject crate;
   crate.active = true;
@@ -522,7 +548,21 @@ void testLiveReplayDoorAndDestructibleDeterminism(const fs::path &installRoot) {
   rec.setKeyframeIntervalTicks(10u);
   rec.beginRecording(*recScene, "Celtic/REGION1", "mission", 77u, 1u);
 
-  // Tick 0: interactDoor (immediate toggle because adjacent!).
+  // Tick 0: locked DOOR_0 refuses opening without key 52; unlocked DOOR_1 toggles open immediately.
+  {
+    const auto lockedRes =
+        recScene->requestGroupInteractDoor({wiz}, lockedDoorId, enc::Formation::line, false);
+    require(lockedRes.has_value(), "requestGroupInteractDoor on locked door failed");
+    const auto *stillLocked = recScene->missionSession()->doors().findDoor(lockedDoorId);
+    require(stillLocked != nullptr && stillLocked->state == game::DoorState::closed,
+            "DOOR_0 without key 52 must remain closed");
+    shell::BattleReplayCommand lockedCmd;
+    lockedCmd.kind = shell::BattleReplayCommandKind::interactDoor;
+    lockedCmd.members = {wiz};
+    lockedCmd.doorId = lockedDoorId;
+    lockedCmd.formation = enc::Formation::line;
+    rec.recordCommand(recScene->tick(), lockedCmd);
+  }
   {
     const auto res = recScene->requestGroupInteractDoor({wiz}, doorId, enc::Formation::line, false);
     require(res.has_value(), "requestGroupInteractDoor failed");
