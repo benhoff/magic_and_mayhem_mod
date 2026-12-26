@@ -272,6 +272,16 @@ def get_mnm_window_title(display: str, title_prefix: str = "Magic & Mayhem") -> 
     return ""
 
 
+def get_window_wm_state(display: str, wid: str) -> str:
+    env = os.environ.copy()
+    env["DISPLAY"] = display
+    res = subprocess.run(
+        ["xprop", "-id", wid, "_NET_WM_STATE"],
+        env=env, capture_output=True, text=True, timeout=10,
+    )
+    return res.stdout.strip()
+
+
 def wait_for_title(
     display: str,
     _wid: str,
@@ -625,6 +635,7 @@ def run_live_walkthrough_mode(
     audited_logs: list[Path] = []
     run_part1 = args.part in ("all", "1")
     run_part2 = args.part in ("all", "2")
+    run_part3 = args.part in ("all", "3")
 
     # ==================================================================
     # PART 1: Campaign UI, Live Battle Controls & Tutorial Island
@@ -1266,6 +1277,504 @@ def run_live_walkthrough_mode(
             report["p2QuickBattleExit"] = stop_proc(qb_proc, "mnm-native-p2-quickbattle")
             qb_lf.close()
 
+    # ==================================================================
+    # PART 3: Preferences Persistence & F9 Fullscreen, Save Library
+    # Rename/Export/Delete, Campaign Progression (Spell Research +
+    # Character XP Spend + Grimoire/Spellbox), & Campaign Battle Outcome
+    # ==================================================================
+    if run_part3:
+        p3_prefs_dir = out_dir / "part3_prefs_saves"
+        if p3_prefs_dir.exists():
+            shutil.rmtree(p3_prefs_dir)
+        p3_prefs_dir.mkdir(parents=True, exist_ok=True)
+        p3_export_dir = out_dir / "part3_exports"
+        if p3_export_dir.exists():
+            shutil.rmtree(p3_export_dir)
+        p3_export_dir.mkdir(parents=True, exist_ok=True)
+
+        # --------------------------------------------------------------
+        # JOURNEY 8: Preferences Persistence & Live F9 Fullscreen Toggle
+        # --------------------------------------------------------------
+        p3_prefs_log1 = out_dir / "mnm_native_p3_prefs1.log"
+        audited_logs.append(p3_prefs_log1)
+        p3_proc1, p3_lf1 = launch_mnm(["--native-campaign"], p3_prefs_log1, p3_prefs_dir)
+        p_prefs_mod: Path | None = None
+        try:
+            wid, rect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=25.0)
+            skip_intro_fmvs(rect)
+            wait_for_title(display, wid, "Pure Native Campaign", timeout_s=10.0)
+
+            # Open Preferences (MainMenu TEXTBUTTON_4: center 400, 480)
+            x11.click(*menu_pt(rect, 400, 480))
+            wait_for_title(display, wid, "Preferences", timeout_s=8.0)
+            time.sleep(0.5)
+            p_prefs_init = record("p3_01_preferences_initial", "p3_01_preferences_initial", rect)
+
+            # Modify: Game Speed = Fast (RADIOBUTTON_8: 500,150,800,175 -> 540,162)
+            x11.click(*menu_pt(rect, 540, 162))
+            time.sleep(0.2)
+            # Scaling = Smooth (112,468,84,20 -> 154,478, Down x1 + Return)
+            x11.click(*menu_pt(rect, 154, 478))
+            time.sleep(0.2)
+            x11.key("Down")
+            time.sleep(0.1)
+            x11.key("Return")
+            time.sleep(0.2)
+            # Difficulty = Adept (280,468,98,20 -> 329,478, Down x2 + Return)
+            x11.click(*menu_pt(rect, 329, 478))
+            time.sleep(0.2)
+            x11.key("Down")
+            time.sleep(0.1)
+            x11.key("Down")
+            time.sleep(0.1)
+            x11.key("Return")
+            time.sleep(0.2)
+            # SP1 (v1.1) Balance checkbox (516,468,234,20 -> 530,478)
+            x11.click(*menu_pt(rect, 530, 478))
+            time.sleep(0.2)
+            # FPS / Frame HUD (F3) checkbox (290,510,234,18 -> 304,519)
+            x11.click(*menu_pt(rect, 304, 519))
+            time.sleep(0.3)
+            p_prefs_mod = record("p3_02_preferences_modified", "p3_02_preferences_modified", rect)
+            check(
+                "prefs_controls_modified",
+                image_mae(p_prefs_init, p_prefs_mod) > 0.08,
+                f"MAE={image_mae(p_prefs_init, p_prefs_mod)}",
+            )
+
+            # Click OK (TEXTBUTTON_1: 40,530,280,570 -> center 160, 550)
+            x11.click(*menu_pt(rect, 160, 550))
+            wait_for_title(display, wid, "Pure Native Campaign", timeout_s=8.0)
+            time.sleep(0.5)
+
+            prefs_path = p3_prefs_dir / "preferences.json"
+            prefs_data = json.loads(prefs_path.read_text(encoding="utf-8")) if prefs_path.is_file() else {}
+            prefs_ok = (
+                prefs_data.get("gameSpeed") == 0
+                and prefs_data.get("scaling") == 1
+                and prefs_data.get("difficulty") == 2
+                and prefs_data.get("sp1Balance") is True
+                and prefs_data.get("showPerformanceHud") is True
+            )
+            check(
+                "prefs_persisted_to_json",
+                prefs_ok,
+                f"gameSpeed={prefs_data.get('gameSpeed')} scaling={prefs_data.get('scaling')} "
+                f"difficulty={prefs_data.get('difficulty')} sp1={prefs_data.get('sp1Balance')} "
+                f"perfHud={prefs_data.get('showPerformanceHud')}",
+            )
+
+            # Live F9 Fullscreen Toggle round-trip:
+            # 1) Press F9 on Main Menu -> fullscreen=True persisted in preferences.json
+            # 2) Open Preferences -> Fullscreen checkbox visibly synced (checked)
+            # 3) Press F9 live on Preferences -> fullscreen=False persisted & checkbox unchecked!
+            x11.key("F9")
+            time.sleep(0.55)
+            fs_wid, fs_rect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=8.0)
+            wm_state_fs = get_window_wm_state(display, fs_wid)
+            prefs_fs = json.loads(prefs_path.read_text(encoding="utf-8")) if prefs_path.is_file() else {}
+
+            x11.click(*menu_pt(fs_rect, 400, 480))
+            wait_for_title(display, fs_wid, "Preferences", timeout_s=8.0)
+            time.sleep(0.45)
+            p_fs_prefs = record("p3_03_fullscreen_f9", "p3_03_fullscreen_f9", fs_rect)
+
+            x11.key("F9")
+            time.sleep(0.55)
+            rest_wid, rest_rect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=8.0)
+            wm_state_rest = get_window_wm_state(display, rest_wid)
+            prefs_rest = json.loads(prefs_path.read_text(encoding="utf-8")) if prefs_path.is_file() else {}
+            p_fs_rest = record("p3_03b_fullscreen_f9_restored", "p3_03b_fullscreen_f9_restored", rest_rect)
+            fs_ui_diff = image_mae(p_fs_prefs, p_fs_rest)
+            check(
+                "prefs_f9_fullscreen_roundtrip",
+                prefs_fs.get("fullscreen") is True
+                and prefs_rest.get("fullscreen") is False
+                and fs_ui_diff > 0.005,
+                f"fs_json={prefs_fs.get('fullscreen')} rest_json={prefs_rest.get('fullscreen')} "
+                f"checkboxMAE={fs_ui_diff} wm_fs={wm_state_fs!r} wm_rest={wm_state_rest!r}",
+            )
+            # Cancel back to Main Menu before clean GUI quit
+            x11.click(*menu_pt(rest_rect, 645, 550))
+            wait_for_title(display, rest_wid, "Pure Native Campaign", timeout_s=8.0)
+            time.sleep(0.35)
+
+            # Clean GUI Quit -> Relaunch to verify persisted Preferences reload cleanly
+            rect = rest_rect
+            x11.click(*menu_pt(rect, 400, 530))
+            time.sleep(0.45)
+            x11.click(*modal_btn_pt(rect, 0))
+            try:
+                rc_p3_quit = p3_proc1.wait(timeout=10.0)
+            except subprocess.TimeoutExpired:
+                rc_p3_quit = -999
+            check("prefs_clean_quit_before_relaunch", rc_p3_quit == 0, f"returncode={rc_p3_quit}")
+        finally:
+            report["p3Prefs1Exit"] = stop_proc(p3_proc1, "mnm-native-p3-prefs1")
+            p3_lf1.close()
+
+        # Relaunch -> Open Preferences -> Verify persisted UI matches p3_02_preferences_modified,
+        # then run JOURNEY 9: Save Library Rename, Export, Delete!
+        p3_prefs_log2 = out_dir / "mnm_native_p3_prefs2_savelib.log"
+        audited_logs.append(p3_prefs_log2)
+        p3_proc2, p3_lf2 = launch_mnm(["--native-campaign"], p3_prefs_log2, p3_prefs_dir)
+        try:
+            wid, rect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=25.0)
+            skip_intro_fmvs(rect)
+            wait_for_title(display, wid, "Pure Native Campaign", timeout_s=10.0)
+
+            x11.click(*menu_pt(rect, 400, 480))
+            wait_for_title(display, wid, "Preferences", timeout_s=8.0)
+            time.sleep(0.5)
+            p_prefs_reloaded = record("p3_04_preferences_reloaded", "p3_04_preferences_reloaded", rect)
+            reload_mae = image_mae(p_prefs_mod, p_prefs_reloaded) if p_prefs_mod else 999.0
+            check(
+                "prefs_reloaded_after_relaunch",
+                reload_mae < 1.5,
+                f"MAE_vs_before_quit={reload_mae}",
+            )
+            # Cancel back to Main Menu
+            x11.click(*menu_pt(rect, 645, 550))
+            wait_for_title(display, wid, "Pure Native Campaign", timeout_s=8.0)
+            time.sleep(0.4)
+
+            # ----------------------------------------------------------
+            # JOURNEY 9: Save Library Rename, Export & Delete (Confirm)
+            # ----------------------------------------------------------
+            # Start New Game -> skip Celtic.avi -> dismiss tutorial -> Save Campaign 'mgmt-slot'
+            x11.click(*menu_pt(rect, 400, 330))
+            time.sleep(0.8)
+            x11.key("space")
+            wait_for_title(display, wid, "Realm Viewer", timeout_s=12.0)
+            time.sleep(0.5)
+            x11.key("Escape")
+            time.sleep(0.4)
+
+            x0, y0, x1, y1 = rect
+            x11.click(x1 - 365, y1 - 13)  # Status bar 'Save Campaign'
+            wait_for_title(display, wid, "Save Campaign", timeout_s=8.0)
+            time.sleep(0.35)
+            x11.click(*menu_pt(rect, 400, 171))
+            time.sleep(0.15)
+            x11.type_text("mgmt-slot")
+            time.sleep(0.2)
+            x11.click(*menu_pt(rect, 145, 555))
+            wait_for_title(display, wid, "Realm Viewer", timeout_s=8.0)
+            time.sleep(0.4)
+
+            # Open Save Library
+            x11.click(x1 - 196, y1 - 13)
+            wait_for_title(display, wid, "Save Library", timeout_s=8.0)
+            time.sleep(0.45)
+            record("p3_05_savelib_initial", "p3_05_savelib_initial", rect)
+
+            # 1) Rename 'mgmt-slot' -> 'mgmt-renamed'
+            x11.click(x0 + 260, y1 - 102)
+            time.sleep(0.15)
+            x11.key_combo("Control_L", "a")
+            time.sleep(0.1)
+            x11.type_text("mgmt-renamed")
+            time.sleep(0.2)
+            x11.click(x1 - 58, y1 - 102)  # 'Rename' button
+            time.sleep(0.55)
+            p_renamed = record("p3_06_savelib_renamed", "p3_06_savelib_renamed", rect)
+            renamed_ok = (
+                (p3_prefs_dir / "mgmt-renamed.json").is_file()
+                and (p3_prefs_dir / "mgmt-renamed.mnmc").is_file()
+                and not (p3_prefs_dir / "mgmt-slot.json").exists()
+            )
+            check(
+                "savelib_rename_persisted",
+                renamed_ok,
+                f"renamed_json={(p3_prefs_dir / 'mgmt-renamed.json').is_file()} "
+                f"old_removed={not (p3_prefs_dir / 'mgmt-slot.json').exists()}",
+            )
+
+            # 2) Export 'mgmt-renamed' -> part3_exports/exported-hero.json
+            x11.click(x0 + 290, y1 - 58)  # 'Export...' button
+            _, exp_rect = find_mnm_window_rect(
+                display, "Export Save Entry", timeout_s=10.0, min_w=250, min_h=150
+            )
+            time.sleep(0.35)
+            record("p3_07_savelib_export_dialog", "p3_07_savelib_export_dialog", exp_rect)
+            export_target = p3_export_dir / "exported-hero.json"
+            x11.key_combo("Control_L", "a")
+            time.sleep(0.1)
+            x11.type_text(str(export_target))
+            time.sleep(0.25)
+            x11.key("Return")
+            time.sleep(0.7)
+            export_ok = export_target.is_file() and export_target.stat().st_size > 200
+            check(
+                "savelib_export_created_file",
+                export_ok,
+                f"path={export_target} exists={export_target.is_file()} "
+                f"bytes={export_target.stat().st_size if export_target.is_file() else 0}",
+            )
+
+            # 3) Delete 'mgmt-renamed' via Delete button + NativeConfirmModal 'Yes'
+            x11.click(x0 + 375, y1 - 58)  # 'Delete' button
+            time.sleep(0.55)
+            p_del_modal = record("p3_08_savelib_delete_modal", "p3_08_savelib_delete_modal", rect)
+            check(
+                "savelib_delete_confirm_modal",
+                image_mae(p_renamed, p_del_modal) > 2.0,
+                f"MAE={image_mae(p_renamed, p_del_modal)}",
+            )
+            x11.click(*modal_btn_pt(rect, 0))  # Confirm 'Yes'
+            time.sleep(0.6)
+            record("p3_09_savelib_after_delete", "p3_09_savelib_after_delete", rect)
+            del_ok = (
+                not (p3_prefs_dir / "mgmt-renamed.json").exists()
+                and not (p3_prefs_dir / "mgmt-renamed.mnmc").exists()
+            )
+            check(
+                "savelib_delete_removed_files",
+                del_ok,
+                f"json_gone={not (p3_prefs_dir / 'mgmt-renamed.json').exists()} "
+                f"mnmc_gone={not (p3_prefs_dir / 'mgmt-renamed.mnmc').exists()}",
+            )
+        finally:
+            report["p3Prefs2SaveLibExit"] = stop_proc(p3_proc2, "mnm-native-p3-prefs2-savelib")
+            p3_lf2.close()
+
+        # --------------------------------------------------------------
+        # JOURNEY 10 + 11: Campaign Progression (Spell Research +
+        # Character XP Spend + Grimoire/Spell Box) & Campaign Battle
+        # Outcome (BattleResultWidget -> Realm Viewer)
+        # --------------------------------------------------------------
+        p3_prog_dir = out_dir / "part3_prog_saves"
+        if p3_prog_dir.exists():
+            shutil.rmtree(p3_prog_dir)
+        p3_prog_dir.mkdir(parents=True, exist_ok=True)
+
+        # Stage a valid schema-v1 progressed campaign save (Celtic R1 cleared, 450 XP,
+        # starter ingredients Brimstone/Mandrake/Holly) for GUI Load Game -> Spell Research ->
+        # Character XP Spend -> Grimoire -> Spell Box -> Save Campaign!
+        prog_seed_save = {
+            "schema": 1,
+            "campaign_id": "part3-progression",
+            "wizard_name": "Cornelius",
+            "active_realm": 0,
+            "default_difficulty": 1,
+            "selected_regions": ["celtic-region-2", "greek-region-1", "medieval-region-1"],
+            "player_locations": [1, 1, 1],
+            "experience_points": 450,
+            "total_experience_earned": 450,
+            "stats": [50, 200, 15, 1, 1, 1],
+            "region_difficulties": {"celtic-region-1": 1},
+            "region_progress": {
+                "celtic-region-1": {
+                    "best_experience": 150,
+                    "max_experience": 200,
+                    "highest_difficulty": 1,
+                    "victories": 1,
+                    "attempts": 1,
+                    "best_rating_max": 200,
+                    "best_rating_earned": 150,
+                }
+            },
+            "talisman_loadout": [],
+            "tutorial_completed": True,
+            "realm_tutorial_seen": True,
+            "imported_ingredients": [1, 3, 4],
+            "spell_discovery_mode": "native_xp",
+        }
+        (p3_prog_dir / "prog-hero.json").write_text(
+            json.dumps(prog_seed_save, indent=2) + "\n", encoding="utf-8"
+        )
+        sav_src = resolve_default_sav_fixture(args.sav_fixture)
+        if sav_src is not None and sav_src.is_file():
+            shutil.copy2(sav_src, p3_prog_dir / "battle_outcome.sav")
+
+        p3_prog_log = out_dir / "mnm_native_p3_progression.log"
+        audited_logs.append(p3_prog_log)
+        p3_proc3, p3_lf3 = launch_mnm(["--native-campaign"], p3_prog_log, p3_prog_dir)
+        try:
+            wid, rect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=25.0)
+            skip_intro_fmvs(rect)
+            wait_for_title(display, wid, "Pure Native Campaign", timeout_s=10.0)
+
+            # Load 'prog-hero.json' via Load Game -> Realm Viewer
+            x11.click(*menu_pt(rect, 400, 380))
+            wait_for_title(display, wid, "Load Campaign", timeout_s=8.0)
+            time.sleep(0.45)
+            x11.click(*menu_pt(rect, 145, 555))
+            wait_for_title(display, wid, "Realm Viewer", timeout_s=10.0)
+            time.sleep(0.6)
+            p_prog_realm = record("p3_10_prog_realm_viewer", "p3_10_prog_realm_viewer", rect)
+
+            # 1) Open Spell Research (RealmViewer top bar auxiliary_[4]: {468,6,118,28} -> 527, 20)
+            x11.click(*menu_pt(rect, 527, 20))
+            wait_for_title(display, wid, "Spell Research", timeout_s=8.0)
+            time.sleep(0.55)
+            p_res_before = record("p3_11_spell_research_before", "p3_11_spell_research_before", rect)
+            # Research the auto-selected available spell (Return triggers research() cleanly)
+            x11.key("Return")
+            time.sleep(0.6)
+            p_res_after = record("p3_12_spell_research_after", "p3_12_spell_research_after", rect)
+            res_mae = image_mae(p_res_before, p_res_after)
+            check("spell_research_learned_spell", res_mae > 0.25, f"MAE={res_mae}")
+            x11.key("Escape")
+            wait_for_title(display, wid, "Realm Viewer", timeout_s=8.0)
+            time.sleep(0.45)
+
+            # 2) Open Character Screen -> Upgrade Mana (+) & Health (+) -> OK
+            x11.click(*win_pt(rect, 0.825, 0.045))
+            wait_for_title(display, wid, "Character Screen", timeout_s=8.0)
+            time.sleep(0.5)
+            p_char_before = record("p3_13_character_before", "p3_13_character_before", rect)
+            x11.click(*menu_pt(rect, 675, 240))  # Mana + (STANDARDBUTTON_1: 660,225,690,255)
+            time.sleep(0.3)
+            x11.click(*menu_pt(rect, 675, 290))  # Health + (STANDARDBUTTON_3: 660,275,690,305)
+            time.sleep(0.35)
+            p_char_draft = record("p3_14_character_draft_upgrade", "p3_14_character_draft_upgrade", rect)
+            char_mae = image_mae(p_char_before, p_char_draft)
+            check("character_xp_upgrade_draft", char_mae > 0.3, f"MAE={char_mae}")
+            x11.click(*menu_pt(rect, 160, 550))  # OK
+            wait_for_title(display, wid, "Realm Viewer", timeout_s=8.0)
+            time.sleep(0.45)
+
+            # 3) Inspect updated Grimoire & Spell Box
+            x11.click(*win_pt(rect, 0.875, 0.045))
+            wait_for_title(display, wid, "Grimoire", timeout_s=8.0)
+            time.sleep(0.5)
+            record("p3_15_grimoire_updated", "p3_15_grimoire_updated", rect)
+            x11.key("Escape")
+            wait_for_title(display, wid, "Realm Viewer", timeout_s=8.0)
+            time.sleep(0.4)
+
+            x11.click(*win_pt(rect, 0.935, 0.045))
+            wait_for_title(display, wid, "Spell Box", timeout_s=8.0)
+            time.sleep(0.5)
+            record("p3_16_spellbox_updated", "p3_16_spellbox_updated", rect)
+            x11.key("Escape")
+            wait_for_title(display, wid, "Realm Viewer", timeout_s=8.0)
+            time.sleep(0.4)
+
+            # 4) Save progressed campaign as 'prog-after' and verify upgraded stats & spent XP on disk
+            x0, y0, x1, y1 = rect
+            x11.click(x1 - 365, y1 - 13)  # Status bar 'Save Campaign'
+            wait_for_title(display, wid, "Save Campaign", timeout_s=8.0)
+            time.sleep(0.35)
+            x11.click(*menu_pt(rect, 400, 171))
+            time.sleep(0.15)
+            x11.key_combo("Control_L", "a")
+            time.sleep(0.08)
+            x11.type_text("prog-after")
+            time.sleep(0.2)
+            x11.click(*menu_pt(rect, 145, 555))
+            wait_for_title(display, wid, "Realm Viewer", timeout_s=8.0)
+            time.sleep(0.4)
+
+            after_json = p3_prog_dir / "prog-after.json"
+            after_data = json.loads(after_json.read_text(encoding="utf-8")) if after_json.is_file() else {}
+            after_stats = after_data.get("stats", [])
+            after_xp = after_data.get("experience_points", 999)
+            prog_ok = (
+                len(after_stats) == 6
+                and after_stats[0] > 50
+                and after_stats[1] > 200
+                and after_xp < 450
+            )
+            check(
+                "progression_upgrades_persisted",
+                prog_ok,
+                f"stats={after_stats} xp={after_xp} (started 50/200, 450 XP)",
+            )
+
+            # ----------------------------------------------------------
+            # JOURNEY 11: Campaign Battle Outcome (BattleResultWidget)
+            # -> Continue -> Realm Viewer
+            # ----------------------------------------------------------
+            x11.click(x1 - 196, y1 - 13)  # Open Save Library
+            wait_for_title(display, wid, "Save Library", timeout_s=8.0)
+            time.sleep(0.4)
+            # Filter Legacy .sav -> Import .sav -> Resume Battle
+            x11.click(x1 - 75, y0 + 30)
+            time.sleep(0.25)
+            for _ in range(5):
+                x11.key("Down")
+                time.sleep(0.08)
+            x11.key("Return")
+            time.sleep(0.45)
+            x11.click(x0 + 75, y1 - 56)  # Import .sav
+            time.sleep(0.7)
+            x11.click(*modal_btn_pt(rect, 0))  # Resume Battle
+            wait_for_title(display, wid, "Checkpoint", timeout_s=20.0)
+            _, rect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=10.0)
+            wait_for_battle_loaded(rect, "p3_camp_outcome", timeout_s=15.0)
+            time.sleep(0.5)
+
+            # Skip dialogue (F12), enable 2x speed, and send Cornelius into enemy cluster to reach real Defeat!
+            x0, y0, x1, y1 = rect
+            x11.key("F12")
+            time.sleep(0.4)
+            x11.click(x0 + 472, y0 + 14)  # 2x speed
+            time.sleep(0.25)
+
+            camp_replays_dir = p3_prog_dir / "replays"
+            camp_outcome = False
+            deadline = time.monotonic() + 75.0
+            nudge_pts = [(0.44, 0.42), (0.38, 0.40), (0.50, 0.48), (0.34, 0.44)]
+            step_i = 0
+            while time.monotonic() < deadline:
+                if camp_replays_dir.is_dir() and any(camp_replays_dir.glob("*.mnr")):
+                    camp_outcome = True
+                    break
+                cur_t = get_mnm_window_title(display)
+                if "Victory" in cur_t or "Defeat" in cur_t:
+                    camp_outcome = True
+                    break
+                # Dismiss any mid-battle Hermes dialogue & keep Cornelius moving into foes
+                x11.key("F12")
+                time.sleep(0.15)
+                nx, ny = nudge_pts[step_i % len(nudge_pts)]
+                x11.click(*win_pt(rect, nx, ny), button=3)
+                step_i += 1
+                time.sleep(1.2)
+            check(
+                "campaign_battle_reached_outcome",
+                camp_outcome,
+                f"replays={list(camp_replays_dir.glob('*.mnr')) if camp_replays_dir.is_dir() else []}",
+            )
+
+            time.sleep(2.2)
+            p_camp_banner = record("p3_17_campaign_outcome_banner", "p3_17_campaign_outcome_banner", rect)
+            cur_t = get_mnm_window_title(display)
+            if "Victory" not in cur_t and "Defeat" not in cur_t:
+                for cx_frac, cy_frac in [(0.38, 0.34), (0.39, 0.36), (0.40, 0.38), (0.42, 0.44)]:
+                    x11.click(*win_pt(rect, cx_frac, cy_frac))
+                    time.sleep(0.45)
+                    cur_t = get_mnm_window_title(display)
+                    if "Victory" in cur_t or "Defeat" in cur_t:
+                        break
+            t_bres = wait_for_title(
+                display, wid, ("Magic & Mayhem • Victory", "Magic & Mayhem • Defeat", "Campaign Complete"),
+                timeout_s=10.0,
+            )
+            time.sleep(0.5)
+            p_camp_res = record("p3_18_campaign_battle_result", "p3_18_campaign_battle_result", rect)
+            check(
+                "campaign_battle_result_screen_displayed",
+                "Victory" in t_bres or "Defeat" in t_bres or "Campaign Complete" in t_bres,
+                f"title={t_bres!r} MAE_from_banner={image_mae(p_camp_banner, p_camp_res)}",
+            )
+
+            # Click OK on BattleResultWidget (TEXTBUTTON_1: 325,545,475,590 -> center 400, 567) -> Realm Viewer
+            x11.click(*menu_pt(rect, 400, 567))
+            t_realm_back = wait_for_title(display, wid, "Realm Viewer", timeout_s=10.0)
+            time.sleep(0.5)
+            record("p3_19_campaign_returned_realm_viewer", "p3_19_campaign_returned_realm_viewer", rect)
+            check(
+                "campaign_outcome_returned_realm_viewer",
+                "Realm Viewer" in t_realm_back,
+                f"title={t_realm_back!r}",
+            )
+        finally:
+            report["p3ProgressionExit"] = stop_proc(p3_proc3, "mnm-native-p3-progression")
+            p3_lf3.close()
+
     audit_logs(audited_logs)
     return 1 if report["errors"] else 0
 
@@ -1276,7 +1785,7 @@ def run_live_walkthrough_mode(
 def main() -> int:
     ap = argparse.ArgumentParser(description="Live mnm-native GUI walkthrough on real Apple M1 OpenGL")
     ap.add_argument("--mode", choices=("ui-audit", "live-walkthrough"), required=True)
-    ap.add_argument("--part", choices=("all", "1", "2"), default="all")
+    ap.add_argument("--part", choices=("all", "1", "2", "3"), default="all")
     ap.add_argument("--build-dir", required=True)
     ap.add_argument("--assets", required=True)
     ap.add_argument("--out", required=True)
@@ -1352,7 +1861,7 @@ def main() -> int:
                 env=env,
                 stdout=kwin_log,
                 stderr=subprocess.STDOUT,
-                timeout=480,
+                timeout=600,
             )
         finally:
             kwin_log.close()
