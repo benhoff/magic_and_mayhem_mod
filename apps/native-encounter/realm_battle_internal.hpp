@@ -107,6 +107,7 @@ struct DecodedRealmBattleInputs {
   bool hasHermesSpecies = false;
   bool sp1Balance = false;
   bool hasTerrainAnimation = false;
+  bool hasWizardDisplayNames = false;
 
   unsigned poolCapacity = 0;
   unsigned startingMana = 0;
@@ -159,6 +160,7 @@ struct DecodedRealmBattleInputs {
   std::vector<unsigned> wizardTeams;
   std::vector<bool> wizardHumans;
   std::vector<bool> wizardAuthenticSpellbook;
+  std::vector<std::string> wizardDisplayNames;
 
   unsigned aiGuardSlot = 0;
   unsigned aiGuardOwner = 1u;

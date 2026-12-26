@@ -50,6 +50,7 @@ struct PureNativeEmbeddedBattleSpec {
   std::string realmScenario;
   std::optional<unsigned> multiplayerRegionId;
   std::vector<PureNativeWizardSlot> wizards;
+  std::vector<std::string> wizardDisplayNames;
   std::vector<unsigned> summonRoster;
   PureNativeSpellboxLoadout spellbox;
   PureNativeMissionSpec mission;
@@ -121,6 +122,7 @@ struct EmbeddedPureNativeBattleSummary {
   unsigned wizardCount = 0;
   unsigned survivingFactions = 0;
   std::vector<unsigned> wizardTeams;
+  std::vector<std::string> wizardNames;
   bool isMission = false;
   std::int32_t missionDifficulty = 0;
   std::size_t activeWorldObjects = 0;

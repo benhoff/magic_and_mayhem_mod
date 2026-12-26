@@ -1787,8 +1787,27 @@ void testQuickBattleMultiWizardAndMultiplayerCatalog(const std::filesystem::path
               summary.realmLabel.rfind("Multiplayer/REGION", 0) == 0 &&
               summary.wizardCount == 4u &&
               summary.survivingFactions == 2u &&
-              summary.wizardTeams == std::vector<unsigned>({0u, 1u, 0u, 1u}),
+              summary.wizardTeams == std::vector<unsigned>({0u, 1u, 0u, 1u}) &&
+              summary.wizardNames == std::vector<std::string>(
+                                         {"The Initiate", "The Overlord", "The Archmage",
+                                          "The Druid"}),
           "Embedded 4-wizard 2v2 Multiplayer Quick Battle summary mismatch");
+  QApplication::processEvents();
+  auto *focusWizBtn =
+      window.battleWindow()->findChild<QPushButton *>(QStringLiteral("hudFocusWizard"));
+  auto *enemyHpLbl =
+      window.battleWindow()->findChild<QLabel *>(QStringLiteral("hudEnemyWizardHp"));
+  auto *falseExcalibur =
+      window.battleWindow()->findChild<QLabel *>(QStringLiteral("status_excalibur"));
+  require(focusWizBtn && focusWizBtn->text() == QStringLiteral("The Initiate"),
+          "Quick Battle HUD focus button must display configured player wizard name");
+  require(enemyHpLbl && !enemyHpLbl->isHidden() &&
+              enemyHpLbl->toolTip().contains(QStringLiteral("The Overlord")) &&
+              enemyHpLbl->toolTip().contains(QStringLiteral("The Archmage")) &&
+              enemyHpLbl->toolTip().contains(QStringLiteral("The Druid")),
+          "Quick Battle HUD rival readout must display configured rival wizard names");
+  require(falseExcalibur == nullptr,
+          "Quick Battle wizard must not show false Excalibur status pill at tick 0");
 }
 
 void testCampaignReplayBrowserAndWatchFlow(const std::filesystem::path &assetsRoot) {

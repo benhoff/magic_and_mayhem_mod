@@ -902,6 +902,8 @@ encounter::RealmBattleRequest PureNativeBattleWindow::buildStartRealmBattleReque
       req.wizards.push_back(std::move(spec));
     }
   }
+  if (!options_.wizardDisplayNames.empty())
+    req.wizardDisplayNames = options_.wizardDisplayNames;
   if (options_.spellbox.enabled) {
     req.enableFullSpellbook = true;
     req.enableStrategicAI = true;

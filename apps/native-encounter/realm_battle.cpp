@@ -304,15 +304,36 @@ struct RealmBattleFeatureFlags {
   bool hasQuickBattleRules = false;
   bool hasHermesSpecies = false;
   bool hasTerrainAnimation = false;
+  bool hasWizardDisplayNames = false;
   unsigned packedBits = 0u;
 };
+
+std::vector<std::string> resolveRequestedWizardDisplayNames(
+    const RealmBattleRequest &request, const NormalizedRealmBattleSpec &spec) {
+  std::vector<std::string> names(spec.wizardCount);
+  bool anyNonEmpty = false;
+  for (unsigned w = 0u; w < spec.wizardCount; ++w) {
+    if (w < request.wizardDisplayNames.size() &&
+        !request.wizardDisplayNames[w].empty()) {
+      names[w] = request.wizardDisplayNames[w];
+    }
+    if (!names[w].empty()) {
+      need(names[w].size() <= 128u, "realm battle wizard display name too long");
+      anyNonEmpty = true;
+    }
+  }
+  if (!anyNonEmpty)
+    names.clear();
+  return names;
+}
 
 RealmBattleFeatureFlags computeRealmBattleFlags(const std::filesystem::path &install,
                                                 const RealmBattleRequest &request,
                                                 const NormalizedRealmBattleSpec &spec,
                                                 const game::Bytes &objectsCfgBytes,
                                                 const game::Bytes &aiCfgBytes,
-                                                bool hasTerrainAnimation) {
+                                                bool hasTerrainAnimation,
+                                                bool hasWizardDisplayNames) {
   RealmBattleFeatureFlags f;
   f.hasPlayerLoadout =
       request.playerTalismanAssignments.has_value() || request.playerControlLimit > 0;
@@ -336,6 +357,7 @@ RealmBattleFeatureFlags computeRealmBattleFlags(const std::filesystem::path &ins
                           request.quickBattleNoInitialGuards;
   f.hasHermesSpecies = hasCaseInsensitiveFile(install / "Creatures/Hermes.ani");
   f.hasTerrainAnimation = hasTerrainAnimation;
+  f.hasWizardDisplayNames = hasWizardDisplayNames;
 
   const bool slot0Human = spec.hasMultiWizard ? request.wizards[0].human : request.humanPlayer;
   unsigned flags = 0u;
@@ -354,6 +376,7 @@ RealmBattleFeatureFlags computeRealmBattleFlags(const std::filesystem::path &ins
   if (f.hasHermesSpecies) flags |= 4096u;
   if (request.sp1Balance) flags |= 8192u;
   if (f.hasTerrainAnimation) flags |= 16384u;
+  if (f.hasWizardDisplayNames) flags |= 32768u;
   f.packedBits = flags;
   return f;
 }
@@ -436,6 +459,7 @@ void appendRulesAndHermesSections(const std::filesystem::path &install,
                                   const game::Bytes &objectsCfgBytes,
                                   const game::Bytes &aiCfgBytes,
                                   const game::Bytes &terrainAniBytes,
+                                  const std::vector<std::string> &wizardDisplayNames,
                                   game::Bytes &out) {
   if (feat.hasRulesCfg) {
     putWord(out, std::min(request.difficulty, 3u));
@@ -486,6 +510,13 @@ void appendRulesAndHermesSections(const std::filesystem::path &install,
   if (feat.hasTerrainAnimation) {
     putBlob(out, terrainAniBytes);
   }
+  if (feat.hasWizardDisplayNames) {
+    putWord(out, unsigned(wizardDisplayNames.size()));
+    for (const auto &name : wizardDisplayNames) {
+      putWord(out, unsigned(name.size()));
+      out.insert(out.end(), name.begin(), name.end());
+    }
+  }
 }
 
 } // namespace
@@ -526,8 +557,9 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
     if (hasCaseInsensitiveFile(realmDir / "terrain.ani"))
       terrainAniBytes = readCaseInsensitive(realmDir / "terrain.ani");
   }
+  const auto wizardDisplayNames = resolveRequestedWizardDisplayNames(request, spec);
   const auto feat = computeRealmBattleFlags(install, request, spec, objectsCfgBytes, aiCfgBytes,
-                                            !terrainAniBytes.empty());
+                                            !terrainAniBytes.empty(), !wizardDisplayNames.empty());
 
   const std::string playerWzdRel =
       spec.hasMultiWizard
@@ -600,7 +632,7 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
   appendStitchedAndWizardSections(request, spec, feat, stitchedBundle,
                                   enemyWzdBytes, multiWzdBlobs, out);
   appendRulesAndHermesSections(install, request, feat, objectsCfgBytes, aiCfgBytes,
-                               terrainAniBytes, out);
+                               terrainAniBytes, wizardDisplayNames, out);
   return out;
 }
 

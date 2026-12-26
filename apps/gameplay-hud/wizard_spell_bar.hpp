@@ -13,6 +13,7 @@ class QMouseEvent;
 class QPaintEvent;
 class QPushButton;
 class QScrollArea;
+class QStackedWidget;
 
 namespace mnm::hud {
 
@@ -101,6 +102,7 @@ public:
 
   QPushButton *spellButton(unsigned spellId) const;
   QLabel *manaSourceLabel() const { return manaSourceLabel_; }
+  QSize sizeHint() const override;
 
 Q_SIGNALS:
   void spellRequested(unsigned spellId);
@@ -111,7 +113,10 @@ protected:
   void resizeEvent(QResizeEvent *event) override;
 
 private:
+  enum class TalismanDisplayMode { full, compact, ultraCompact };
+
   void updateManaSourceElision();
+  void updateRivalsAndTalismansLayout();
   void rebuildTalismans(const std::vector<HudTalismanSlot> &talismans);
   void syncSpells(const std::vector<HudSpellSlot> &spells,
                   bool playing,
@@ -123,9 +128,12 @@ private:
   QLabel *healthValue_ = nullptr;
   ManaPreviewBar *manaBar_ = nullptr;
   QLabel *manaValue_ = nullptr;
+  QWidget *rivalsTalismansRow_ = nullptr;
   QLabel *enemyHealthLabel_ = nullptr;
   QLabel *controlLimitLabel_ = nullptr;
   QLabel *alignmentLabel_ = nullptr;
+  QStackedWidget *statusStack_ = nullptr;
+  QWidget *statusEmptyPage_ = nullptr;
   QWidget *windupContainer_ = nullptr;
   QLabel *windupLabel_ = nullptr;
   QProgressBar *windupBar_ = nullptr;
@@ -145,6 +153,11 @@ private:
   QString lastManaSourceKey_;
   QString manaSourceFullText_;
   QString manaSourceCompactText_;
+  QString enemyFullText_;
+  QString enemyCompactText_;
+  bool hasEnemyReadout_ = false;
+  TalismanDisplayMode talismanMode_ = TalismanDisplayMode::full;
+  int talismanMaxChipTextWidth_ = 0;
   unsigned lastManaPulseBucket_ = ~0u;
   bool compactSpells_ = false;
   bool compactVitals_ = false;

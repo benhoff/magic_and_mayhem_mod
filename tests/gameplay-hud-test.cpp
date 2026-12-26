@@ -397,6 +397,59 @@ void testWizardSpellBar() {
   check(!cureBtn->isEnabled() && !summonBtn->isEnabled() && !bar.triggerHotkey("2") &&
             !bar.triggerHotkey("1"),
         "spells must disable after battle ends");
+
+  // Multi-wizard Quick Battle vitals & talisman layout: verify no talisman chip clips
+  // off the right edge at 1024x740 (~740px), 800x600 (~540px), and 640x480 (~420px) widths.
+  WizardSpellBar multiBar;
+  auto multiSnap = makeSampleSnapshot();
+  multiSnap.wizard.name = QStringLiteral("The Initiate");
+  multiSnap.wizard.spellbookEnabled = true;
+  multiSnap.wizard.controlLimit = 20;
+  multiSnap.wizard.rivals = {
+      {1u, QStringLiteral("The Overlord"), Faction::enemy, true, 100u, 100u},
+      {2u, QStringLiteral("The Archmage"), Faction::enemy, true, 100u, 100u},
+      {3u, QStringLiteral("The Druid"), Faction::enemy, true, 100u, 100u},
+  };
+  multiSnap.wizard.talismans = {
+      {QStringLiteral("law"), QStringLiteral("Talisman of Law"),
+       QStringLiteral("Alectorius (×3)"), SpellAlignment::law, {}},
+      {QStringLiteral("neutral"), QStringLiteral("Talisman of Neutrality"),
+       QStringLiteral("Brimstone (×3)"), SpellAlignment::neutral, {}},
+      {QStringLiteral("chaos"), QStringLiteral("Talisman of Chaos"),
+       QStringLiteral("Ginseng Root (×3)"), SpellAlignment::chaos, {}},
+  };
+  multiBar.show();
+  for (int targetWidth : {740, 540, 420}) {
+    multiBar.setFixedWidth(targetWidth);
+    multiBar.applySnapshot(multiSnap.wizard, multiSnap.placesOfPower, BattleOutcome::playing,
+                           std::nullopt);
+    QApplication::processEvents();
+    auto *focusBtn = multiBar.findChild<QPushButton *>("hudFocusWizard");
+    auto *enemyLbl = multiBar.findChild<QLabel *>("hudEnemyWizardHp");
+    check(focusBtn && focusBtn->text() == QStringLiteral("The Initiate"),
+          "focus wizard button must show configured wizard name");
+    check(enemyLbl && enemyLbl->isVisible() &&
+              enemyLbl->toolTip().contains(QStringLiteral("The Overlord: 100/100")) &&
+              enemyLbl->toolTip().contains(QStringLiteral("The Archmage: 100/100")) &&
+              enemyLbl->toolTip().contains(QStringLiteral("The Druid: 100/100")),
+          "multi-wizard enemy readout tooltip must list all rivals");
+    if (targetWidth >= 740) {
+      check(enemyLbl->text().contains(QStringLiteral("The Overlord: 100/100")) &&
+                enemyLbl->text().contains(QStringLiteral("The Archmage: 100/100")) &&
+                enemyLbl->text().contains(QStringLiteral("The Druid: 100/100")),
+            "at 1024x740 HUD width all 3 full rival names must remain visible");
+    }
+    const QRect enemyRect(enemyLbl->mapTo(&multiBar, QPoint(0, 0)), enemyLbl->size());
+    for (const char *chipName : {"talisman_law", "talisman_neutral", "talisman_chaos"}) {
+      auto *chip = multiBar.findChild<QLabel *>(QString::fromLatin1(chipName));
+      check(chip != nullptr && chip->isVisible(), "multi-wizard talisman chip missing/hidden");
+      const QRect chipRect(chip->mapTo(&multiBar, QPoint(0, 0)), chip->size());
+      check(chipRect.right() <= multiBar.width() && chipRect.left() >= 0,
+            "multi-wizard talisman chip clipped outside WizardSpellBar width");
+      check(chipRect.left() >= enemyRect.right(),
+            "multi-wizard talisman chip overlapped enemy wizard readout");
+    }
+  }
 }
 
 void testSelectionPanelAndHover() {

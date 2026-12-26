@@ -11,6 +11,7 @@
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QScrollArea>
+#include <QStackedWidget>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
@@ -358,10 +359,10 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
 
   auto *root = new QVBoxLayout(this);
   root->setContentsMargins(3, 1, 3, 1);
-  root->setSpacing(2);
+  root->setSpacing(1);
 
-  // Top row: Wizard HP, Mana, Control Limit, Enemy Wizard HP, and Talismans inside a
-  // zero-min-width scroll strip so 800x600 windows never widen past 800px.
+  // Top row: Local wizard identity, HP, Mana, Control Limit, and Alignment inside a
+  // zero-min-width scroll strip so narrow (640x480 / 800x600) windows never widen.
   auto *vitalsScroll = new QScrollArea;
   vitalsScroll->setObjectName(QStringLiteral("hudVitalsScroll"));
   vitalsScroll->setFrameShape(QFrame::NoFrame);
@@ -371,13 +372,13 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   vitalsScroll->setStyleSheet(QStringLiteral("QScrollArea { background:transparent; }"));
   vitalsScroll->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
   vitalsScroll->setMinimumWidth(0);
-  vitalsScroll->setFixedHeight(22);
+  vitalsScroll->setFixedHeight(19);
 
   auto *vitalsHost = new QWidget;
   vitalsHost->setStyleSheet(QStringLiteral("background:transparent;"));
   auto *vitals = new QHBoxLayout(vitalsHost);
   vitals->setContentsMargins(0, 0, 0, 0);
-  vitals->setSpacing(3);
+  vitals->setSpacing(4);
 
   wizardFocusButton_ = new QPushButton(QStringLiteral("Wizard"));
   wizardFocusButton_->setObjectName(QStringLiteral("hudFocusWizard"));
@@ -385,7 +386,7 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   wizardFocusButton_->setToolTip(QStringLiteral("Select and focus your wizard"));
   wizardFocusButton_->setStyleSheet(QStringLiteral(
       "QPushButton { background:#1c2c40; color:#89dcff; border:1px solid #4fcaff; "
-      "border-radius:3px; padding:1px 4px; font-size:11px; font-weight:700; }"
+      "border-radius:3px; padding:1px 5px; font-size:11px; font-weight:700; }"
       "QPushButton:hover { background:#27405c; }"));
   connect(wizardFocusButton_, &QPushButton::clicked, this,
           [this] { Q_EMIT focusWizardRequested(); });
@@ -426,50 +427,67 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   alignmentLabel_->setObjectName(QStringLiteral("hudAlignmentBalance"));
   alignmentLabel_->hide();
   vitals->addWidget(alignmentLabel_);
-
-  enemyHealthLabel_ = new QLabel;
-  enemyHealthLabel_->setObjectName(QStringLiteral("hudEnemyWizardHp"));
-  enemyHealthLabel_->setStyleSheet(QStringLiteral(
-      "background:#2a171c; color:#ff968a; border:1px solid #6b3038; border-radius:3px; "
-      "padding:1px 4px; font-size:11px; font-weight:600;"));
-  vitals->addWidget(enemyHealthLabel_);
-
-  // Equipped talismans strip inside a zero-min-width scroll area so 800px windows never widen.
-  auto *talismanScroll = new QScrollArea;
-  talismanScroll->setObjectName(QStringLiteral("hudTalismansScroll"));
-  talismanScroll->setFrameShape(QFrame::NoFrame);
-  talismanScroll->setWidgetResizable(true);
-  talismanScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-  talismanScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-  talismanScroll->setStyleSheet(QStringLiteral("QScrollArea { background:transparent; }"));
-  talismanScroll->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-  talismanScroll->setMinimumWidth(0);
-  talismanScroll->setFixedHeight(20);
-
-  talismanContainer_ = new QWidget;
-  talismanContainer_->setObjectName(QStringLiteral("hudTalismans"));
-  talismanContainer_->setStyleSheet(QStringLiteral("background:transparent;"));
-  talismanLayout_ = new QHBoxLayout(talismanContainer_);
-  talismanLayout_->setContentsMargins(0, 0, 0, 0);
-  talismanLayout_->setSpacing(3);
-  talismanLayout_->addStretch();
-  talismanScroll->setWidget(talismanContainer_);
-  vitals->addWidget(talismanScroll, 1);
+  vitals->addStretch(1);
 
   vitalsScroll->setWidget(vitalsHost);
   root->addWidget(vitalsScroll);
 
-  // Interruptible cast windup indicator row.
-  // Retain its reserved vertical space when hidden so starting/finishing a cast
-  // never resizes the bottom HUD dock or shifts the game viewport/window.
+  // Second row: Rival wizard HP chips on the left and equipped talismans on the right.
+  // Keeping rivals & talismans on their own width-budgeted row guarantees multi-wizard
+  // skirmishes (e.g. 4-wizard Quick Battle at 1024x740 or 800x600) never clip talisman chips.
+  rivalsTalismansRow_ = new QWidget;
+  rivalsTalismansRow_->setObjectName(QStringLiteral("hudRivalsTalismansRow"));
+  rivalsTalismansRow_->setStyleSheet(QStringLiteral("background:transparent;"));
+  rivalsTalismansRow_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+  rivalsTalismansRow_->setMinimumWidth(0);
+  rivalsTalismansRow_->setFixedHeight(19);
+  auto *rivalsTalismansLayout = new QHBoxLayout(rivalsTalismansRow_);
+  rivalsTalismansLayout->setContentsMargins(0, 0, 0, 0);
+  rivalsTalismansLayout->setSpacing(4);
+
+  enemyHealthLabel_ = new QLabel;
+  enemyHealthLabel_->setObjectName(QStringLiteral("hudEnemyWizardHp"));
+  enemyHealthLabel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+  enemyHealthLabel_->setMinimumWidth(0);
+  enemyHealthLabel_->setStyleSheet(QStringLiteral(
+      "background:#2a171c; color:#ff968a; border:1px solid #6b3038; border-radius:3px; "
+      "padding:1px 4px; font-size:11px; font-weight:600;"));
+  rivalsTalismansLayout->addWidget(enemyHealthLabel_);
+  rivalsTalismansLayout->addStretch(1);
+
+  talismanContainer_ = new QWidget;
+  talismanContainer_->setObjectName(QStringLiteral("hudTalismans"));
+  talismanContainer_->setStyleSheet(QStringLiteral("background:transparent;"));
+  talismanContainer_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+  talismanLayout_ = new QHBoxLayout(talismanContainer_);
+  talismanLayout_->setContentsMargins(0, 0, 0, 0);
+  talismanLayout_->setSpacing(3);
+  rivalsTalismansLayout->addWidget(talismanContainer_);
+  root->addWidget(rivalsTalismansRow_);
+
+  // Shared fixed-height status strip: shows Place of Power / mana-regen readout normally,
+  // or switches to the interruptible cast windup bar while channeling (zero layout jitter
+  // and keeps compact 640x480 viewport area ratio cleanly above 45%).
+  statusStack_ = new QStackedWidget;
+  statusStack_->setObjectName(QStringLiteral("hudStatusStack"));
+  statusStack_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+  statusStack_->setMinimumWidth(0);
+  statusStack_->setFixedHeight(18);
+
+  statusEmptyPage_ = new QWidget;
+  statusEmptyPage_->setStyleSheet(QStringLiteral("background:transparent;"));
+  statusStack_->addWidget(statusEmptyPage_);
+
+  manaSourceLabel_ = new QLabel;
+  manaSourceLabel_->setObjectName(QStringLiteral("manaSource"));
+  manaSourceLabel_->setAlignment(Qt::AlignCenter);
+  manaSourceLabel_->setFixedHeight(18);
+  manaSourceLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+  statusStack_->addWidget(manaSourceLabel_);
+
   windupContainer_ = new QWidget;
   windupContainer_->setObjectName(QStringLiteral("hudCastWindup"));
-  windupContainer_->setFixedHeight(12);
-  {
-    QSizePolicy sp = windupContainer_->sizePolicy();
-    sp.setRetainSizeWhenHidden(true);
-    windupContainer_->setSizePolicy(sp);
-  }
+  windupContainer_->setFixedHeight(18);
   auto *windupLayout = new QHBoxLayout(windupContainer_);
   windupLayout->setContentsMargins(0, 0, 0, 0);
   windupLayout->setSpacing(6);
@@ -485,21 +503,9 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
       "QProgressBar { background:#10151f; border:1px solid #8a6c2f; border-radius:2px; }"
       "QProgressBar::chunk { background:#f5c542; }"));
   windupLayout->addWidget(windupBar_, 1);
-  windupContainer_->hide();
-  root->addWidget(windupContainer_);
-
-  // Place of Power / Mana regeneration indicator row.
-  manaSourceLabel_ = new QLabel;
-  manaSourceLabel_->setObjectName(QStringLiteral("manaSource"));
-  manaSourceLabel_->setAlignment(Qt::AlignCenter);
-  manaSourceLabel_->setFixedHeight(19);
-  {
-    QSizePolicy sp(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    sp.setRetainSizeWhenHidden(true);
-    manaSourceLabel_->setSizePolicy(sp);
-  }
-  manaSourceLabel_->hide();
-  root->addWidget(manaSourceLabel_);
+  statusStack_->addWidget(windupContainer_);
+  statusStack_->setCurrentWidget(statusEmptyPage_);
+  root->addWidget(statusStack_);
 
   // Spell bar row inside a compact horizontal scroll area for full S5+S6 spellbooks.
   spellScroll_ = new QScrollArea;
@@ -523,7 +529,7 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   spellLayout_->setSpacing(3);
   spellLayout_->addStretch();
   spellScroll_->setWidget(spellContainer_);
-  spellScroll_->setFixedHeight(28);
+  spellScroll_->setFixedHeight(26);
   root->addWidget(spellScroll_);
 }
 
@@ -543,10 +549,13 @@ void WizardSpellBar::resizeEvent(QResizeEvent *event) {
       healthBar_->setFixedSize(compactVitals_ ? 24 : 32, 10);
     if (manaBar_)
       manaBar_->setFixedSize(compactVitals_ ? 30 : 42, 12);
-    lastTalismanKeys_.clear();
-    if (!lastTalismans_.empty())
-      rebuildTalismans(lastTalismans_);
   }
+  updateRivalsAndTalismansLayout();
+}
+
+QSize WizardSpellBar::sizeHint() const {
+  const QSize base = QWidget::sizeHint();
+  return QSize(std::max(base.width(), 640), base.height());
 }
 
 void WizardSpellBar::updateManaSourceElision() {
@@ -572,8 +581,10 @@ void WizardSpellBar::applySnapshot(const HudWizardSnapshot &wizard,
                                    std::optional<unsigned> aimingSpellId) {
   playing_ = outcome == BattleOutcome::playing;
 
-  if (!wizard.name.isEmpty())
-    wizardFocusButton_->setText(wizard.name);
+  const QString wizName = wizard.name.isEmpty() ? QStringLiteral("Wizard") : wizard.name;
+  wizardFocusButton_->setText(wizName);
+  wizardFocusButton_->setToolTip(
+      QStringLiteral("%1 • Click to select and focus your wizard").arg(wizName));
 
   const int maxHp = std::max(1u, wizard.maxHealth);
   healthBar_->setRange(0, maxHp);
@@ -654,7 +665,8 @@ void WizardSpellBar::applySnapshot(const HudWizardSnapshot &wizard,
     alignmentLabel_->setVisible(false);
   }
 
-  if (wizard.pendingCast) {
+  const bool hasPendingCast = wizard.pendingCast.has_value();
+  if (hasPendingCast) {
     const auto &pc = *wizard.pendingCast;
     const unsigned total = std::max(1u, pc.totalTicks);
     const unsigned done = total > pc.remainingTicks ? total - pc.remainingTicks : 0u;
@@ -664,9 +676,6 @@ void WizardSpellBar::applySnapshot(const HudWizardSnapshot &wizard,
                               .arg(pc.spellName)
                               .arg(pc.remainingTicks)
                               .arg(total));
-    windupContainer_->setVisible(true);
-  } else {
-    windupContainer_->setVisible(false);
   }
 
   const qint64 wizKey = wizard.portrait.isNull() ? qint64(0) : wizard.portrait.cacheKey();
@@ -680,34 +689,43 @@ void WizardSpellBar::applySnapshot(const HudWizardSnapshot &wizard,
     }
     lastWizardIconKey_ = wizKey;
   }
-  if (!wizard.name.isEmpty()) {
-    wizardFocusButton_->setText(wizard.name);
-  } else {
-    wizardFocusButton_->setText(QStringLiteral("Wizard"));
-  }
-
   if (!wizard.rivals.empty()) {
-    QStringList parts;
+    QStringList fullParts;
+    QStringList compactParts;
     for (std::size_t i = 0; i < wizard.rivals.size(); ++i) {
       const auto &r = wizard.rivals[i];
       const QString tag = r.name.isEmpty() ? QStringLiteral("Enemy %1").arg(i + 1) : r.name;
+      QString shortTag = tag;
+      if (shortTag.startsWith(QStringLiteral("The "), Qt::CaseInsensitive) && shortTag.size() > 4)
+        shortTag = shortTag.mid(4);
       if (!r.alive || r.health == 0) {
-        parts.push_back(QStringLiteral("%1: Fallen").arg(tag));
+        fullParts.push_back(QStringLiteral("%1: Fallen").arg(tag));
+        compactParts.push_back(QStringLiteral("%1 Fallen").arg(shortTag));
       } else {
-        parts.push_back(QStringLiteral("%1: %2/%3").arg(tag).arg(r.health).arg(r.maxHealth));
+        fullParts.push_back(QStringLiteral("%1: %2/%3").arg(tag).arg(r.health).arg(r.maxHealth));
+        compactParts.push_back(QStringLiteral("%1 %2").arg(shortTag).arg(r.health));
       }
     }
-    enemyHealthLabel_->setVisible(true);
-    enemyHealthLabel_->setText(parts.join(QStringLiteral("  •  ")));
+    hasEnemyReadout_ = true;
+    enemyFullText_ = fullParts.join(QStringLiteral("  •  "));
+    enemyCompactText_ = compactParts.join(QStringLiteral(" • "));
+    enemyHealthLabel_->setToolTip(enemyFullText_);
   } else if (wizard.enemyWizardMaxHealth > 0 || wizard.enemyWizardHealth > 0) {
-    enemyHealthLabel_->setVisible(true);
-    enemyHealthLabel_->setText(QStringLiteral("Enemy %1 HP").arg(wizard.enemyWizardHealth));
+    hasEnemyReadout_ = true;
+    enemyFullText_ = QStringLiteral("Enemy %1 HP").arg(wizard.enemyWizardHealth);
+    enemyCompactText_ = QStringLiteral("Foe %1").arg(wizard.enemyWizardHealth);
+    enemyHealthLabel_->setToolTip(enemyFullText_);
   } else {
-    enemyHealthLabel_->setVisible(false);
+    hasEnemyReadout_ = false;
+    enemyFullText_.clear();
+    enemyCompactText_.clear();
+    enemyHealthLabel_->setToolTip(QString());
   }
 
   // Place of Power / Mana-regen indicator.
+  bool hasManaSource = false;
   if (!placesOfPower.empty()) {
+    hasManaSource = true;
     const auto &site = placesOfPower.front();
     const bool blue = site.owner == Faction::friendly && !site.contested;
     const bool red = site.owner == Faction::enemy && !site.contested;
@@ -760,9 +778,8 @@ void WizardSpellBar::applySnapshot(const HudWizardSnapshot &wizard,
       lastManaSourceKey_ = sourceKey;
       lastManaPulseBucket_ = pulseBucket;
     }
-    if (manaSourceLabel_->isHidden())
-      manaSourceLabel_->setVisible(true);
   } else if (wizard.manaRegenPerPulse > 0 && wizard.manaPulsePeriod > 0) {
+    hasManaSource = true;
     const QString regenStyle = QStringLiteral(
         "background:#132433; color:#78dafa; font-size:11px; font-weight:600; padding:1px 6px; "
         "border:1px solid #2b475f; border-radius:3px;");
@@ -788,19 +805,121 @@ void WizardSpellBar::applySnapshot(const HudWizardSnapshot &wizard,
       lastManaSourceKey_ = sourceKey;
       lastManaPulseBucket_ = pulseBucket;
     }
-    if (manaSourceLabel_->isHidden())
-      manaSourceLabel_->setVisible(true);
   } else {
     lastManaSourceKey_.clear();
     manaSourceFullText_.clear();
     manaSourceCompactText_.clear();
     lastManaPulseBucket_ = ~0u;
-    if (!manaSourceLabel_->isHidden())
-      manaSourceLabel_->setVisible(false);
   }
 
-  rebuildTalismans(wizard.talismans);
+  if (statusStack_) {
+    if (hasPendingCast)
+      statusStack_->setCurrentWidget(windupContainer_);
+    else if (hasManaSource)
+      statusStack_->setCurrentWidget(manaSourceLabel_);
+    else
+      statusStack_->setCurrentWidget(statusEmptyPage_);
+  }
+
+  lastTalismans_ = wizard.talismans;
+  updateRivalsAndTalismansLayout();
   syncSpells(wizard.spells, playing_, aimingSpellId, wizard.tutorialHighlightSpellId);
+}
+
+void WizardSpellBar::updateRivalsAndTalismansLayout() {
+  const bool showRow = hasEnemyReadout_ || !lastTalismans_.empty();
+  if (rivalsTalismansRow_)
+    rivalsTalismansRow_->setVisible(showRow);
+  if (!showRow) {
+    enemyHealthLabel_->setVisible(false);
+    rebuildTalismans(lastTalismans_);
+    return;
+  }
+
+  const int availW = width() - 6;
+  QFont enemyFont = enemyHealthLabel_->font();
+  enemyFont.setPixelSize(11);
+  enemyFont.setBold(true);
+  const QFontMetrics enemyFm(enemyFont);
+
+  QFont talFont = font();
+  talFont.setPixelSize(10);
+  talFont.setBold(true);
+  const QFontMetrics talFm(talFont);
+
+  auto measureTalismans = [&](TalismanDisplayMode mode) -> int {
+    if (lastTalismans_.empty())
+      return 0;
+    const int pad = (mode == TalismanDisplayMode::full) ? 4 : 3;
+    const int chipChrome = 2 * pad + 2 + 4; // padding + border + safety slack
+    int total = int(lastTalismans_.size() - 1) * 3;
+    for (const auto &t : lastTalismans_) {
+      const QString label = t.ingredientName.isEmpty() ? t.name : t.ingredientName;
+      const QString text = (mode == TalismanDisplayMode::full)
+                               ? QStringLiteral("[%1] %2").arg(alignmentTag(t.alignment), label)
+                               : label;
+      total += talFm.horizontalAdvance(text) + chipChrome;
+    }
+    return total;
+  };
+
+  const int talFullW = measureTalismans(TalismanDisplayMode::full);
+  const int talCompactW = measureTalismans(TalismanDisplayMode::compact);
+  const int enemyFullW = hasEnemyReadout_ ? (enemyFm.horizontalAdvance(enemyFullText_) + 14) : 0;
+  const int enemyCompactW =
+      hasEnemyReadout_ ? (enemyFm.horizontalAdvance(enemyCompactText_) + 14) : 0;
+  const int gap = (hasEnemyReadout_ && !lastTalismans_.empty()) ? 8 : 0;
+
+  TalismanDisplayMode chosenMode = TalismanDisplayMode::full;
+  int maxChipTextW = 0;
+  QString chosenEnemy = enemyFullText_;
+  int enemyMaxW = QWIDGETSIZE_MAX;
+
+  if (availW > 120) {
+    if (enemyFullW + talFullW + gap <= availW) {
+      chosenMode = TalismanDisplayMode::full;
+      chosenEnemy = enemyFullText_;
+    } else if (enemyFullW + talCompactW + gap <= availW) {
+      chosenMode = TalismanDisplayMode::compact;
+      chosenEnemy = enemyFullText_;
+    } else if (enemyCompactW + talCompactW + gap <= availW) {
+      chosenMode = TalismanDisplayMode::compact;
+      chosenEnemy = enemyCompactText_;
+    } else {
+      const int minEnemyW =
+          hasEnemyReadout_ ? std::min(enemyCompactW, std::max(76, availW * 42 / 100)) : 0;
+      const int talBudget = std::max(0, availW - minEnemyW - gap);
+      int talUsedW = talCompactW;
+      if (lastTalismans_.empty() || talCompactW <= talBudget) {
+        chosenMode = TalismanDisplayMode::compact;
+        maxChipTextW = 0;
+      } else {
+        chosenMode = TalismanDisplayMode::ultraCompact;
+        const int n = int(lastTalismans_.size());
+        const int spacingTotal = std::max(0, n - 1) * 3;
+        const int perChipTotal = std::max(28, (talBudget - spacingTotal) / std::max(1, n));
+        maxChipTextW = std::max(16, perChipTotal - 12);
+        talUsedW = n * perChipTotal + spacingTotal;
+      }
+      if (hasEnemyReadout_) {
+        const int enemyBudget = std::max(56, availW - talUsedW - gap);
+        enemyMaxW = enemyBudget;
+        chosenEnemy = enemyFm.elidedText(enemyCompactText_, Qt::ElideRight,
+                                         std::max(24, enemyBudget - 12));
+      }
+    }
+  }
+
+  talismanMode_ = chosenMode;
+  talismanMaxChipTextWidth_ = maxChipTextW;
+
+  enemyHealthLabel_->setVisible(hasEnemyReadout_);
+  if (hasEnemyReadout_) {
+    enemyHealthLabel_->setMaximumWidth(enemyMaxW);
+    if (enemyHealthLabel_->text() != chosenEnemy)
+      enemyHealthLabel_->setText(chosenEnemy);
+  }
+  rebuildTalismans(lastTalismans_);
 }
 
 void WizardSpellBar::rebuildTalismans(const std::vector<HudTalismanSlot> &talismans) {
@@ -808,10 +927,11 @@ void WizardSpellBar::rebuildTalismans(const std::vector<HudTalismanSlot> &talism
   std::vector<QString> keys;
   keys.reserve(talismans.size());
   for (const auto &t : talismans) {
-    keys.push_back(QStringLiteral("%1|%2|%3|%4|%5")
+    keys.push_back(QStringLiteral("%1|%2|%3|%4|%5|%6")
                        .arg(t.id, t.name, t.ingredientName)
                        .arg(int(t.alignment))
-                       .arg(compactVitals_ ? 1 : 0));
+                       .arg(int(talismanMode_))
+                       .arg(talismanMaxChipTextWidth_));
   }
   if (keys == lastTalismanKeys_)
     return;
@@ -819,27 +939,39 @@ void WizardSpellBar::rebuildTalismans(const std::vector<HudTalismanSlot> &talism
 
   while (talismanLayout_->count() > 0) {
     auto *item = talismanLayout_->takeAt(0);
-    if (auto *w = item->widget())
+    if (auto *w = item->widget()) {
+      w->hide();
+      w->setParent(nullptr);
       w->deleteLater();
+    }
     delete item;
   }
 
-  talismanLayout_->addStretch();
   talismanContainer_->setVisible(!talismans.empty());
+  QFont talFont = font();
+  talFont.setPixelSize(10);
+  talFont.setBold(true);
+  const QFontMetrics talFm(talFont);
+
   for (const auto &t : talismans) {
     const QString label = t.ingredientName.isEmpty() ? t.name : t.ingredientName;
-    const QString text = compactVitals_
-                             ? label
-                             : QStringLiteral("[%1] %2").arg(alignmentTag(t.alignment), label);
+    QString text;
+    if (talismanMode_ == TalismanDisplayMode::full) {
+      text = QStringLiteral("[%1] %2").arg(alignmentTag(t.alignment), label);
+    } else if (talismanMode_ == TalismanDisplayMode::ultraCompact &&
+               talismanMaxChipTextWidth_ > 0) {
+      text = talFm.elidedText(label, Qt::ElideRight, talismanMaxChipTextWidth_);
+    } else {
+      text = label;
+    }
     auto *badge = new QLabel(text);
     badge->setObjectName(QStringLiteral("talisman_%1").arg(t.id));
-    badge->setToolTip(QStringLiteral("[%1] %2").arg(alignmentTag(t.alignment),
-                                                    t.ingredientName.isEmpty() ? t.name : t.ingredientName));
+    badge->setToolTip(QStringLiteral("[%1] %2").arg(alignmentTag(t.alignment), label));
     badge->setStyleSheet(
         QStringLiteral("background:#151d2b; color:%1; border:1px solid %1; "
                        "border-radius:3px; padding:1px %2px; font-size:10px; font-weight:600;")
             .arg(alignmentColorHex(t.alignment))
-            .arg(compactVitals_ ? 3 : 4));
+            .arg(talismanMode_ == TalismanDisplayMode::full ? 4 : 3));
     talismanLayout_->addWidget(badge);
   }
 }

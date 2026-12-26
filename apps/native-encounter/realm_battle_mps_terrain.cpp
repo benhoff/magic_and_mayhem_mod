@@ -102,9 +102,13 @@ void populateWizardStatsAndTypes(DecodedRealmBattleInputs &d, Profile &p) {
       maxWizardHealth = std::max(maxWizardHealth, mh);
       p.maximum = std::max(p.maximum, mh);
     }
+    const std::string customName =
+        (w < d.wizardDisplayNames.size()) ? d.wizardDisplayNames[w] : std::string{};
     const std::string name =
-        wd.stats.name.empty() ? (w == 0 ? "Player" : ("Rival " + std::to_string(w)))
-                              : wd.stats.name;
+        !customName.empty()
+            ? customName
+            : (wd.stats.name.empty() ? (w == 0 ? "Player" : ("Rival " + std::to_string(w)))
+                                     : wd.stats.name);
     std::string anim = resolveWizardAnimBaseName(wd, p.realmLabel, "");
     if (w == 0 && !p.native.animation.empty()) {
       std::string simSprite;

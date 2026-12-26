@@ -147,7 +147,8 @@ void appendUnitStatuses(const command_session::Continuation &state, unsigned slo
     unit.statuses.push_back({QStringLiteral("haste"), QStringLiteral("Haste"), maint.status780,
                              true, QColor(QStringLiteral("#ffd166"))});
   }
-  if (exec.valueScale8ed > 0) {
+  if (maint.status821 > 0 &&
+      (actor.animationKind == 1u || (ai.type != 0 && exec.valueScale8ed > 0))) {
     unit.statuses.push_back({QStringLiteral("excalibur"), QStringLiteral("Excalibur"),
                              maint.status821, true, QColor(QStringLiteral("#ffe086"))});
   }
@@ -244,7 +245,27 @@ FriendlyControlCounts populateUnitsAndSelection(const EncounterScene &scene,
     u.name = detail::speciesName(ai.type);
     u.portrait = art.unitPortrait(ai.type);
     u.faction = allied ? hud::Faction::friendly : hud::Faction::enemy;
-    u.title = QStringLiteral("%1 %2").arg(formatOwnerPrefix(ai.owner, allied, status), u.name);
+    if (ai.type == 0) {
+      QString wizName;
+      if (status) {
+        for (const auto &ws : status->wizards) {
+          if (ws.slot == slot && !ws.name.empty()) {
+            wizName = QString::fromStdString(ws.name);
+            break;
+          }
+        }
+      }
+      if (!wizName.isEmpty() && wizName.compare(u.name, Qt::CaseInsensitive) != 0) {
+        u.title = ai.owner == 0
+                      ? QStringLiteral("Your Wizard • %1").arg(wizName)
+                      : allied ? QStringLiteral("Allied Wizard • %1").arg(wizName)
+                               : QStringLiteral("Enemy Wizard • %1").arg(wizName);
+      } else {
+        u.title = QStringLiteral("%1 %2").arg(formatOwnerPrefix(ai.owner, allied, status), u.name);
+      }
+    } else {
+      u.title = QStringLiteral("%1 %2").arg(formatOwnerPrefix(ai.owner, allied, status), u.name);
+    }
     u.isWizard = ai.type == 0;
     u.selectable = true;
     u.alive = true;
@@ -292,7 +313,10 @@ void populateWizardVitalsAndRivals(const EncounterScene &scene,
                                    const FriendlyControlCounts &counts,
                                    hud::HudSnapshot &snap) {
   snap.wizard.id = toHudUnitId(status.wizard);
-  snap.wizard.name = QStringLiteral("Wizard");
+  snap.wizard.name =
+      (!status.wizards.empty() && !status.wizards[0].name.empty())
+          ? QString::fromStdString(status.wizards[0].name)
+          : QStringLiteral("Wizard");
   snap.wizard.portrait = scene.artAtlas().unitPortrait(0);
   snap.wizard.health = status.health;
   snap.wizard.maxHealth = std::max(1u, unsigned(state.world.creatures.at(0).ai.maximumHealth));

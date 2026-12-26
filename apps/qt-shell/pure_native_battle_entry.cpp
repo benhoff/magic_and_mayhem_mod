@@ -16,6 +16,7 @@ QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidg
   opts.realmScenario = std::move(spec.realmScenario);
   opts.multiplayerRegionId = spec.multiplayerRegionId;
   opts.wizards = std::move(spec.wizards);
+  opts.wizardDisplayNames = std::move(spec.wizardDisplayNames);
   opts.summonRoster = std::move(spec.summonRoster);
   opts.spellbox = std::move(spec.spellbox);
   opts.mission = std::move(spec.mission);
@@ -143,8 +144,11 @@ EmbeddedPureNativeBattleSummary inspectEmbeddedPureNativeBattleForTests(const QW
     out.wizardCount = unsigned(status->wizards.size());
     out.survivingFactions = status->survivingFactions;
     out.wizardTeams.reserve(status->wizards.size());
-    for (const auto &ws : status->wizards)
+    out.wizardNames.reserve(status->wizards.size());
+    for (const auto &ws : status->wizards) {
       out.wizardTeams.push_back(ws.team);
+      out.wizardNames.push_back(ws.name);
+    }
   }
   if (const auto *ms = w->session()->missionSession()) {
     out.isMission = true;

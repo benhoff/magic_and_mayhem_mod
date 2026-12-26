@@ -839,6 +839,36 @@ bool buildQuickBattleEmbeddedSpec(const PureNativeQuickBattleConfig &config,
   spec.quickBattleHandicaps = hc8;
   spec.quickBattleNoInitialGuards = true;
 
+  // Propagate Quick Battle Setup wizard names (slots 0..3 from widgetSetup, slots 4..7 from
+  // installed wizardnames.cfg / default pool without duplicating earlier names).
+  const auto fallbackNames = loadQuickBattleWizardNames(assetsRoot);
+  spec.wizardDisplayNames.clear();
+  spec.wizardDisplayNames.reserve(wizCount);
+  std::set<std::string> usedNames;
+  for (unsigned i = 0u; i < wizCount; ++i) {
+    std::string chosen;
+    if (i < 4u) {
+      const QString trimmed = config.widgetSetup.players[i].name.trimmed();
+      if (!trimmed.isEmpty())
+        chosen = trimmed.toStdString();
+    }
+    if (chosen.empty() && !fallbackNames.isEmpty()) {
+      for (int step = 0; step < fallbackNames.size(); ++step) {
+        const std::string cand =
+            fallbackNames[(int(i) + step) % fallbackNames.size()].trimmed().toStdString();
+        if (!cand.empty() && usedNames.count(cand) == 0u) {
+          chosen = cand;
+          break;
+        }
+      }
+      if (chosen.empty())
+        chosen = fallbackNames[int(i) % fallbackNames.size()].trimmed().toStdString();
+    }
+    if (!chosen.empty())
+      usedNames.insert(chosen);
+    spec.wizardDisplayNames.push_back(std::move(chosen));
+  }
+
   if (wizCount > 2u || config.teamMode != QuickBattleTeamMode::FreeForAll) {
     spec.wizards.clear();
     spec.wizards.reserve(wizCount);

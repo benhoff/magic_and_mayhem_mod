@@ -1098,6 +1098,63 @@ void testQuickBattleMagicItemsAndTick1BootstrapParity(
   }
 }
 
+void testQuickBattleWizardDisplayNamesRoundTrip(const std::filesystem::path &installRoot) {
+  // 1. 2-wizard battle (non-multi-wizard path) with custom Quick Battle display names.
+  {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {1u, 3u, 17u, 19u};
+    req.poolCapacity = 16u;
+    req.startingMana = 100u;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.quickBattleNoInitialGuards = true;
+    req.wizardDisplayNames = {"The Initiate", "The Overlord"};
+
+    const auto bytes = loadRealmBattleInputs(installRoot, req);
+    const auto p = decodeInputs(bytes);
+    require(p.allWizardNames.size() == 2u &&
+                p.allWizardNames[0] == "The Initiate" &&
+                p.allWizardNames[1] == "The Overlord" &&
+                p.wizardNames[0] == "The Initiate" &&
+                p.wizardNames[1] == "The Overlord",
+            "2-wizard Quick Battle display names must round-trip through MNMBAT01");
+  }
+
+  // 2. 4-wizard battle with wizardDisplayNames overrides.
+  {
+    RealmBattleRequest req;
+    req.realm = "Multiplayer";
+    req.regionId = 1u;
+    req.regionSeed = 17u;
+    req.summonRoster = {1u, 3u, 17u, 19u};
+    req.poolCapacity = 20u;
+    req.startingMana = 100u;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.quickBattleNoInitialGuards = true;
+    req.wizards = {
+        {"", 0u, true, false},
+        {"", 1u, false, false},
+        {"", 2u, false, false},
+        {"", 3u, false, false},
+    };
+    req.wizardDisplayNames = {"The Initiate", "The Overlord", "The Archmage", "The Druid"};
+
+    const auto bytes = loadRealmBattleInputs(installRoot, req);
+    const auto p = decodeInputs(bytes);
+    require(p.allWizardNames.size() == 4u &&
+                p.allWizardNames[0] == "The Initiate" &&
+                p.allWizardNames[1] == "The Overlord" &&
+                p.allWizardNames[2] == "The Archmage" &&
+                p.allWizardNames[3] == "The Druid" &&
+                p.wizardNames[0] == "The Initiate" &&
+                p.wizardNames[1] == "The Overlord",
+            "4-wizard Quick Battle display names must round-trip through MNMBAT01");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1119,6 +1176,7 @@ int main(int argc, char **argv) try {
   run("7wiz-campaign", [&] { testSevenWizardCampaignMissions(installRoot); });
   run("qb-pe32-parity", [&] { testQuickBattlePe32StatHandicapLivesAndManaSpriteParity(installRoot); });
   run("qb-magic-items-tick1", [&] { testQuickBattleMagicItemsAndTick1BootstrapParity(installRoot); });
+  run("qb-wizard-names", [&] { testQuickBattleWizardDisplayNamesRoundTrip(installRoot); });
   run("refusals", [&] { testStrictRefusals(installRoot); });
   std::cout << "native-multi-wizard-test: all checks passed\n";
   return 0;

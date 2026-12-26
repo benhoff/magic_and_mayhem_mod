@@ -111,7 +111,7 @@ void unpackHeaderFlagsRosterAndGuards(const game::Bytes &bytes,
                                       DecodedRealmBattleInputs &d,
                                       std::string &label) {
   const unsigned flags = takeWord(bytes, at);
-  need((flags & ~32767u) == 0, "realm battle unknown flags");
+  need((flags & ~65535u) == 0, "realm battle unknown flags");
   d.humanPlayer = (flags & 1u) != 0;
   d.powerPointsOnly = (flags & 2u) != 0;
   d.sealBorder = (flags & 4u) != 0;
@@ -127,6 +127,7 @@ void unpackHeaderFlagsRosterAndGuards(const game::Bytes &bytes,
   d.hasHermesSpecies = (flags & 4096u) != 0;
   d.sp1Balance = (flags & 8192u) != 0;
   d.hasTerrainAnimation = (flags & 16384u) != 0;
+  d.hasWizardDisplayNames = (flags & 32768u) != 0;
 
   d.poolCapacity = takeWord(bytes, at);
   d.startingMana = takeWord(bytes, at);
@@ -657,6 +658,19 @@ void unpackOptionalRulesAndHermes(const game::Bytes &bytes,
     need(std::holds_alternative<assets::Animation>(tani),
          "realm battle terrain ANI decode");
     d.terrainAni = std::get<assets::Animation>(std::move(tani));
+  }
+  if (d.hasWizardDisplayNames) {
+    const unsigned nameCount = takeWord(bytes, at);
+    need(nameCount >= 1u && nameCount <= 8u, "realm battle wizard display name count");
+    d.wizardDisplayNames.reserve(nameCount);
+    for (unsigned i = 0u; i < nameCount; ++i) {
+      const unsigned len = takeWord(bytes, at);
+      need(len <= 128u && at <= bytes.size() && len <= bytes.size() - at,
+           "realm battle wizard display name extent");
+      d.wizardDisplayNames.emplace_back(
+          reinterpret_cast<const char *>(bytes.data() + at), len);
+      at += len;
+    }
   }
 }
 

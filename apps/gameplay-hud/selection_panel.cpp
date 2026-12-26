@@ -556,9 +556,13 @@ void SelectionPanel::applySnapshot(const HudSnapshot &snapshot) {
       lastPortraitKey_ = portraitKey;
     }
 
+    const QString unitHeading =
+        unit.title.isEmpty()
+            ? QStringLiteral("%1 %2").arg(factionPrefix(unit.faction), unit.name)
+            : unit.title;
     QString label =
-        QStringLiteral("%1 %2   %3 / %4 HP")
-            .arg(factionPrefix(unit.faction), unit.name)
+        QStringLiteral("%1   %2 / %3 HP")
+            .arg(unitHeading)
             .arg(unit.health)
             .arg(unit.maxHealth);
     for (const auto &st : unit.statuses) {

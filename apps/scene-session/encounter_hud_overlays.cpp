@@ -147,7 +147,8 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
       drawStatusPip(QColor("#8eb8d9"));
     if (maint.status780 > 0)
       drawStatusPip(QColor("#ffd166"));
-    if (exec.valueScale8ed > 0)
+    if (maint.status821 > 0 &&
+        (actor.animationKind == 1u || (a.type != 0 && exec.valueScale8ed > 0)))
       drawStatusPip(QColor("#ffe086"));
     if (maint.status8c5 > 0)
       drawStatusPip(QColor("#5ee0a0"));
