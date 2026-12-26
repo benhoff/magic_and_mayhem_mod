@@ -7743,10 +7743,11 @@ def evaluate_ai_duel_parity(
     """Evaluate strict opening exact-match + full-horizon AI duel parity invariants."""
     failures: list[str] = []
     opening_ticks = min(case.ticks, max(0, int(arena.exact_opening_ticks)))
-    if case.difficulty == 0:
-        # Difficulty 0 (Novice/Initiate) has 60% AIRandomness driven by Chaos.exe's
-        # unseeded AI PRNG (0x006a29d8) starting on tick 4; verify exact scaled
-        # init & pre-think ticks 1..3 + full-horizon AI duel invariants.
+    if case.difficulty in (0, 1):
+        # Exact Chaos.exe 0x006e200c AIRandomness = [60, 15, 0, 0]: Initiate (60%)
+        # and Apprentice (15%) draw Chaos.exe's unseeded AI PRNG (0x006a29d8)
+        # starting on tick 4; verify exact scaled init & pre-think ticks 1..3 +
+        # full-horizon AI duel invariants (Adept/Wizard remain 0% -> full opening).
         opening_ticks = min(opening_ticks, 3)
     opening_exact = True
     opening_first_div = None

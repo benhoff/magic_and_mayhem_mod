@@ -456,10 +456,48 @@ bool WizardFrame::summon(unsigned actor, unsigned spell, m::Cell aim) {
     }
     commands.reset(*at);
     increment(s.summons);
-    // Exact Chaos.exe 0x00494f28: Summon materialization plays 726.
-    recordSimulationCue(
-        c, {0u, c.native.tick, SimulationCueKind::effectCue, 726u,
-            slot, spell, *point});
+    // Exact Chaos.exe 0x00494f28 (EffectType 8 summon materialize): plays 0x2d6 (726)
+    // only when owner == localOwner ([0x644520]) or the summon cell's FOW brightness
+    // exceeds AmbientLight (-50, 0x005e18e8) under Map::BuildLightKernels (R=17, ramp=7).
+    bool play726 = !s.economy.originalRules ||
+                   (owner >= 0 && owner < 8 && c.world.human.at(unsigned(owner)));
+    if (!play726) {
+      const auto dims = c.world.dimensions;
+      for (const auto &obs : c.world.creatures) {
+        if (!living(obs) || obs.ai.owner < 0 || obs.ai.owner >= 8)
+          continue;
+        bool humanView = c.world.human.at(unsigned(obs.ai.owner));
+        if (!humanView && c.native.ownerVisibility) {
+          for (unsigned h = 0u; h < 8u; ++h) {
+            if (c.world.human.at(h) &&
+                c.world.relation[unsigned(obs.ai.owner)][h] &&
+                c.native.ownerVisibility->sharing[unsigned(obs.ai.owner)][h]) {
+              humanView = true;
+              break;
+            }
+          }
+        }
+        if (!humanView)
+          continue;
+        const int dx = std::abs(game::pe32TorusSignedDelta(obs.ai.position.x, point->x, dims.x));
+        const int dy = std::abs(game::pe32TorusSignedDelta(obs.ai.position.y, point->y, dims.y));
+        const int dz = std::abs((obs.ai.position.z >> 1) - (point->z >> 1));
+        if (dx >= 17 || dy >= 17 || dz >= 17)
+          continue;
+        const int dxy = int(std::hypot(double(dx * 7), double(dy * 7)));
+        const int d3d = int(std::hypot(double(dxy), double(dz * 7)));
+        const int att = std::clamp(d3d + (127 - 17 * 7), 0, 127);
+        if (-att > -50) {
+          play726 = true;
+          break;
+        }
+      }
+    }
+    if (play726) {
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::effectCue, 726u,
+              slot, spell, *point});
+    }
     return true;
   }
   auto at = std::find_if(
@@ -514,9 +552,45 @@ bool WizardFrame::summon(unsigned actor, unsigned spell, m::Cell aim) {
                                 unsigned(owner), slot, c.seed + slot));
   }
   increment(s.summons);
-  recordSimulationCue(
-      c, {0u, c.native.tick, SimulationCueKind::effectCue, 726u,
-          at->ai.slot, spell, *point});
+  bool play726 = !s.economy.originalRules ||
+                 (owner >= 0 && owner < 8 && c.world.human.at(unsigned(owner)));
+  if (!play726) {
+    const auto dims = c.world.dimensions;
+    for (const auto &obs : c.world.creatures) {
+      if (!living(obs) || obs.ai.owner < 0 || obs.ai.owner >= 8)
+        continue;
+      bool humanView = c.world.human.at(unsigned(obs.ai.owner));
+      if (!humanView && c.native.ownerVisibility) {
+        for (unsigned h = 0u; h < 8u; ++h) {
+          if (c.world.human.at(h) &&
+              c.world.relation[unsigned(obs.ai.owner)][h] &&
+              c.native.ownerVisibility->sharing[unsigned(obs.ai.owner)][h]) {
+            humanView = true;
+            break;
+          }
+        }
+      }
+      if (!humanView)
+        continue;
+      const int dx = std::abs(game::pe32TorusSignedDelta(obs.ai.position.x, point->x, dims.x));
+      const int dy = std::abs(game::pe32TorusSignedDelta(obs.ai.position.y, point->y, dims.y));
+      const int dz = std::abs((obs.ai.position.z >> 1) - (point->z >> 1));
+      if (dx >= 17 || dy >= 17 || dz >= 17)
+        continue;
+      const int dxy = int(std::hypot(double(dx * 7), double(dy * 7)));
+      const int d3d = int(std::hypot(double(dxy), double(dz * 7)));
+      const int att = std::clamp(d3d + (127 - 17 * 7), 0, 127);
+      if (-att > -50) {
+        play726 = true;
+        break;
+      }
+    }
+  }
+  if (play726) {
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::effectCue, 726u,
+            at->ai.slot, spell, *point});
+  }
   return true;
 }
 

@@ -48,7 +48,10 @@ void WizardFrame::finishWizardSelection(cs::NativeWizardController &v) {
   v.candidate.reset();
   v.cursor = 0;
   v.selection = {};
-  v.nextThink = s.tick + aiThinkDelay(c.world.creatures.at(v.actor).ai.owner);
+  const int owner = c.world.creatures.at(v.actor).ai.owner;
+  if (owner >= 0 && owner < 8)
+    s.brain1UnitsPaid[unsigned(owner)] = 0;
+  v.nextThink = s.tick + aiThinkDelay(owner);
 }
 
 void WizardFrame::competeWithStrategicDefense(
@@ -99,13 +102,20 @@ void WizardFrame::competeWithStrategicDefense(
   if (bestDefense && bestDefense->kind == 13u && bestDefense->emergency) {
     // Emergency Kind 13 AoE hazard escape: only an immediate in-place
     // survival spell (Teleport / Cure / Iron Skin / Invisibility) with
-    // equal or higher score may cast before escaping the hazard.
+    // equal or higher score may cast before escaping the hazard. Under
+    // originalRules, healthy bosses (>= 50% HP) standing on minor fire still
+    // execute ready in-place spells rather than locking out casting for dozens
+    // of ticks (matching Chaos.exe ChaosOverlord casting 79/42 while burning).
+    const bool healthyInPlaceCast =
+        s.economy.originalRules && chosen &&
+        chosen->stand == wizard.ai.position &&
+        wizard.ai.health * 2u >= wizard.ai.maximumHealth;
     const bool inPlaceSurvival =
         chosen && chosen->stand == wizard.ai.position &&
         (chosen->spell == 55u || chosen->spell == 41u ||
          chosen->spell == 74u || chosen->spell == 85u) &&
         std::clamp(chosen->score, -1.0f, 1.0f) >= bestDefense->score;
-    if (!inPlaceSurvival) {
+    if (!inPlaceSurvival && !healthyInPlaceCast) {
       (void)installWizardStrategicDefense(c, profile, commands, v.actor,
                                           *bestDefense);
       chosen.reset();
@@ -308,15 +318,21 @@ void WizardFrame::selectFullTacticalWizardPlan(cs::NativeWizardController &v,
     const int maxRetainTicks =
         std::max(1, int(std::min<std::size_t>(c.world.creatures.size(), 8u)));
     const int unitsNeeded = std::max(1, brainCostUnits);
-    const int unitsPaid = int(v.cursor) * 7 + brain1UnitsLeft;
+    int &paidSoFar = s.brain1UnitsPaid[unsigned(selWizard.ai.owner)];
+    if (v.cursor == 0u)
+      paidSoFar = 0;
+    else if (paidSoFar == 0)
+      paidSoFar = int(v.cursor) * 7;
+    const int unitsPaid = paidSoFar + brain1UnitsLeft;
     if (unitsPaid < unitsNeeded && int(v.cursor) + 1 < maxRetainTicks) {
+      paidSoFar = unitsPaid;
       ++v.cursor;
       brain1UnitsLeft = 0;
       budget = 0;
       return;
     }
-    const int remainingForThisWizard =
-        std::max(1, unitsNeeded - int(v.cursor) * 7);
+    const int remainingForThisWizard = std::max(1, unitsNeeded - paidSoFar);
+    paidSoFar = 0;
     brain1UnitsLeft = std::max(0, brain1UnitsLeft - remainingForThisWizard);
     if (brain1UnitsLeft == 0)
       budget = 0;

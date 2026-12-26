@@ -140,8 +140,9 @@ void executeKind7CautiousAttackOrder(cs::Continuation &c, const Profile &profile
     e.slot = other.ai.slot;
     e.species = other.ai.type;
     e.isWizard = m::isWizardKind(other.ai.kind);
-    e.isUndead = other.ai.type < profile.native.types.size() &&
-                 profile.native.types[other.ai.type].isUndead;
+    e.isUndead = (other.ai.physical != 0u) ||
+                 (other.ai.type < profile.native.types.size() &&
+                  profile.native.types[other.ai.type].isUndead);
     e.health = std::max(1, int(other.ai.health));
     const int cv = (other.ai.slot < c.execution.size() &&
                     c.execution[other.ai.slot].combatValue[2] > 0)
@@ -180,8 +181,9 @@ void executeKind7CautiousAttackOrder(cs::Continuation &c, const Profile &profile
     member.slot = slot;
     member.species = a.ai.type;
     member.isWizard = m::isWizardKind(a.ai.kind);
-    member.isUndead = a.ai.type < profile.native.types.size() &&
-                      profile.native.types[a.ai.type].isUndead;
+    member.isUndead = (a.ai.physical != 0u) ||
+                      (a.ai.type < profile.native.types.size() &&
+                       profile.native.types[a.ai.type].isUndead);
     member.hasRangedAttack = (a.ai.ranged != 0u || a.rangedDistance > 0);
     member.isMeleeUnit = !member.hasRangedAttack;
     member.isBusy = actorBusyOrLocked(a);

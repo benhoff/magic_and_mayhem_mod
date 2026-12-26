@@ -142,7 +142,7 @@ buildLiveCreatureMetrics(const cs::Continuation &c, const Profile &profile,
                                : std::max(0, nt.routeCostFactor));
   out.magicResist = int(nt.magicResist);
   out.bravery = a.ai.bravery;
-  out.isUndead = nt.isUndead;
+  out.isUndead = nt.isUndead || a.ai.physical != 0u;
   out.canFly = nt.canFly || a.flag104 != 0u || a.ai.flying != 0u;
   out.isWizard = m::isWizardKind(a.ai.kind);
   out.isIllusion = (a.block7c != 0u);
@@ -755,6 +755,7 @@ WizardTacticalContext::collectPe32ObsGroup(
     csState.isWizard = m::isWizardKind(cr.ai.kind);
     csState.isHermes = (cr.ai.type == 27u);
     csState.isUndead =
+        (cr.ai.physical != 0u) ||
         (cr.ai.type < profile.native.types.size() &&
          profile.native.types[cr.ai.type].isUndead);
     csState.hasBehavior6 = cr.ai.behavior == 6u;

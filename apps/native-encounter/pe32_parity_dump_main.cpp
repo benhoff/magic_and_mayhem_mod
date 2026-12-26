@@ -1772,11 +1772,18 @@ int runMicroDiff(const fs::path &install,
             ez = fx.extended->aim.z;
           }
         }
+        const unsigned reportedEffectType =
+            fx.placement.type != 0u
+                ? fx.placement.type
+                : ((!fx.extended && (fx.spell == 41u || fx.spell == 42u) &&
+                    fx.cure.type != 0u)
+                       ? fx.cure.type
+                       : 0u);
         if (!firstEffectPos) effectPosJson << ",\n";
         firstEffectPos = false;
         effectPosJson << "    {\"tick\":" << afterC.native.tick
                       << ",\"slot\":" << ei
-                      << ",\"effectType\":" << fx.placement.type
+                      << ",\"effectType\":" << reportedEffectType
                       << ",\"spellId\":" << fx.spell
                       << ",\"extendedKind\":" << extKind
                       << ",\"remainingTicks\":" << remTicks

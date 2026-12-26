@@ -318,6 +318,7 @@ void evaluateEnemyProjectiles(WizardTacticalContext &ctx, unsigned eid) {
   for (unsigned projSpell : {89u, 62u, 71u, 73u}) {
     if (!ctx.readyNow(projSpell))
       continue;
+    ctx.brainCostUnits += 1;
     const bool needsLos = (projSpell == 73u || projSpell == 71u || projSpell == 89u);
     bool curLos = true;
     if (needsLos) {
@@ -454,6 +455,7 @@ void evaluateEnemyAreaAndTerrainSpells(WizardTacticalContext &ctx, unsigned eid)
   for (unsigned aoeSpell : {34u, 88u, 58u, 65u, 75u, 76u, 77u, 81u, 38u}) {
     if (!ctx.readyNow(aoeSpell))
       continue;
+    ctx.brainCostUnits += 1;
     if (hasActiveEffectForSpell(s, aoeSpell, unsigned(ctx.owner), e.ai.position, 4u))
       continue;
     if (aoeSpell == 81u && enemyWizard)

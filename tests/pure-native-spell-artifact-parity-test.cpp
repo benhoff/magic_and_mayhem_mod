@@ -11371,6 +11371,165 @@ void testSavContinueFuzzParity(const std::filesystem::path &install) {
   }
 }
 
+void testAiDuelsParityFixes(const std::filesystem::path &install) {
+  // 1. EVT Undead flag (ai.physical != 0u) is recognized as Undead by Bury (38)
+  //    in selectFullWizardTacticalPlan, and offensive spells charge brainCostUnits.
+  {
+    auto prof = makeTestProfile(install, {5u}, {{5u, 1}}, {38u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 8101);
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[2].ai.active = false;
+      placeActorAt(c, prof, 0u, {10, 10, 2});
+      placeActorAt(c, prof, 1u, {13, 10, 2});
+      c.world.creatures[1].ai.visible[0] = 30;
+      auto &ctrl0 = c.native.wizards->controllers[0];
+      ctrl0.learned.fill(false);
+      ctrl0.learned[38u] = true;
+      c.native.wizards->admission.resource[0] = 500u * 256u;
+      c.world.creatures[1].ai.physical = 0u;
+    });
+    auto waitOk = [](unsigned, unsigned, unsigned) { return 0; };
+    auto clearOk = [](unsigned, unsigned) { return true; };
+    {
+      const auto &c = live.continuation();
+      int costNoUndead = 0;
+      const auto plan = encounter::selectFullWizardTacticalPlan(
+          c, prof, c.native.wizards->controllers[0], waitOk, clearOk, &costNoUndead);
+      require(!plan.has_value() || plan->spell != 38u,
+              "Bury (38) must not target a living non-undead wizard (ai.physical == 0)");
+      require(costNoUndead >= 2,
+              "selectFullWizardTacticalPlan must charge brainCostUnits for offensive spells + mana reserve");
+    }
+    live.mutate([](cs::Continuation &c) {
+      c.world.creatures[1].ai.physical = 1u; // EVT Undead = True (e.g. ChaosOverlord)
+    });
+    {
+      const auto &c = live.continuation();
+      int costUndead = 0;
+      const auto plan = encounter::selectFullWizardTacticalPlan(
+          c, prof, c.native.wizards->controllers[0], waitOk, clearOk, &costUndead);
+      require(plan.has_value() && plan->spell == 38u,
+              "Bury (38) must target an EVT Undead-flagged wizard (ai.physical == 1)");
+    }
+  }
+
+  // 2. Summon 726 FOW brightness gate (0x00494f28, R=17, LightRamp=7, AmbientLight=-50):
+  //    AI summon >= 7 tiles from all human units suppresses cue 726;
+  //    AI summon within brightness radius (< 6 tiles) and human summon both emit 726.
+  {
+    auto prof = makeTestProfile(install, {1u}, {}, {1u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 8102);
+    m::Cell farPos{}, nearPos{};
+    live.mutate([&](cs::Continuation &c) {
+      cs::NativeCreatureGeometry geom(c, prof.native);
+      const auto dims = c.world.dimensions;
+      const auto p0 = c.world.creatures[0].ai.position;
+      auto &w1 = c.world.creatures[1];
+      bool foundFar = false;
+      bool foundNear = false;
+      for (int z = 1; z < dims.z - 1 && (!foundFar || !foundNear); ++z) {
+        for (int y = 2; y < dims.y - 2 && (!foundFar || !foundNear); ++y) {
+          for (int x = 2; x < dims.x - 2 && (!foundFar || !foundNear); ++x) {
+            const m::Cell cand{x, y, z};
+            if (!geom.legal(w1, cand) || !geom.ground(w1, cand))
+              continue;
+            const int dx = std::abs(game::pe32TorusSignedDelta(p0.x, x, dims.x));
+            const int dy = std::abs(game::pe32TorusSignedDelta(p0.y, y, dims.y));
+            const int d2 = dx * dx + dy * dy;
+            if (!foundFar && d2 >= 64) {
+              farPos = cand;
+              foundFar = true;
+            }
+            if (!foundNear && d2 >= 4 && d2 <= 9 && std::abs(z - p0.z) <= 2) {
+              nearPos = cand;
+              foundNear = true;
+            }
+          }
+        }
+      }
+      require(foundFar && foundNear, "expected both far (>=8) and near (2..3) walkable cells on CPsec01");
+      placeActorAt(c, prof, 1u, farPos);
+      c.native.wizards->admission.resource[1] = 1000u * 256u;
+      auto &ctrl1 = c.native.wizards->controllers[1];
+      ctrl1.learned.fill(false);
+      ctrl1.learned[1u] = true;
+      ctrl1.spellbook.innateSpells.fill(false);
+      ctrl1.spellbook.innateSpells[1u] = true;
+      ctrl1.nextThink = 0u;
+    });
+    const unsigned summonsStart = live.continuation().native.wizards->summons;
+    bool sawFar726 = false;
+    bool farSummoned = false;
+    for (int t = 0; t < 25; ++t) {
+      live.step();
+      if (live.continuation().native.wizards->summons > summonsStart)
+        farSummoned = true;
+      for (const auto &cue : encounter::simulationCues(live.continuation())) {
+        if (cue.kind == encounter::SimulationCueKind::effectCue &&
+            cue.spellOrCueId == 726u)
+          sawFar726 = true;
+      }
+      if (farSummoned)
+        break;
+    }
+    require(farSummoned,
+            "AI wizard 1 must complete far summon of Brownie (1) within 25 ticks");
+    require(!sawFar726,
+            "AI summon outside human FOW brightness radius must suppress 726 (0x00494f28)");
+
+    // Move AI wizard 1 within FOW brightness radius (< 6 tiles) of human wizard 0 -> must emit 726.
+    {
+      auto liveNear = encounter::createLive(prof, 8103);
+      liveNear.mutate([&](cs::Continuation &c) {
+        placeActorAt(c, prof, 1u, nearPos);
+        c.native.wizards->admission.resource[1] = 1000u * 256u;
+        auto &ctrl1 = c.native.wizards->controllers[1];
+        ctrl1.learned.fill(false);
+        ctrl1.learned[1u] = true;
+        ctrl1.spellbook.innateSpells.fill(false);
+        ctrl1.spellbook.innateSpells[1u] = true;
+        ctrl1.nextThink = 0u;
+      });
+      const unsigned summonsBeforeNear = liveNear.continuation().native.wizards->summons;
+      bool sawNear726 = false;
+      bool nearSummoned = false;
+      for (int t = 0; t < 25; ++t) {
+        liveNear.step();
+        if (liveNear.continuation().native.wizards->summons > summonsBeforeNear)
+          nearSummoned = true;
+        for (const auto &cue : encounter::simulationCues(liveNear.continuation())) {
+          if (cue.kind == encounter::SimulationCueKind::effectCue &&
+              cue.spellOrCueId == 726u)
+            sawNear726 = true;
+        }
+        if (nearSummoned)
+          break;
+      }
+      require(nearSummoned && sawNear726,
+              "AI summon inside human FOW brightness radius (< 6 tiles) must emit 726 (0x00494f28)");
+    }
+
+    // Human-owned summon must always emit 726.
+    ensureWizardReady(live, 0);
+    const auto p0 = live.continuation().world.creatures[0].ai.position;
+    live.command(makeGroundCast(live, 0, 1, p0));
+    bool sawHuman726 = false;
+    for (int t = 0; t < 20; ++t) {
+      live.step();
+      for (const auto &cue : encounter::simulationCues(live.continuation())) {
+        if (cue.kind == encounter::SimulationCueKind::effectCue &&
+            cue.spellOrCueId == 726u)
+          sawHuman726 = true;
+      }
+      if (sawHuman726)
+        break;
+    }
+    require(sawHuman726, "Human-owned summon must emit 726 (0x00494f28)");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -11437,7 +11596,8 @@ int main(int argc, char **argv) try {
   run("BossProgressionPe32Parity", testBossProgressionPe32Parity);
   run("FuzzFrontier627To642Parity", testFuzzFrontier627To642Parity);
   run("SavContinueFuzzParity", testSavContinueFuzzParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 53 parity suites passed\n";
+  run("AiDuelsParityFixes", testAiDuelsParityFixes);
+  std::cout << "pure-native-spell-artifact-parity-test: all 54 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";
