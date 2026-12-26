@@ -128,6 +128,9 @@ public:
   std::size_t applyScheduledInputs(scene::EncounterScene &scene, std::uint32_t tick);
   // Check state hash at checkpoints and finalTick after scene.step().
   void verifyPlaybackState(const scene::EncounterScene &scene);
+  // Check any periodic checkpoint hash at scene.tick(), apply any commands recorded
+  // while paused at finalTick, and verify the finalTick state hash.
+  void completeAndVerifyPlaybackTick(scene::EncounterScene &scene);
   // Jump to `targetTick` using keyframe checkpoints and deterministic fast-forward.
   // Returns the replacement scene if a snapshot restore occurred, or nullptr when
   // advancing incrementally in place.

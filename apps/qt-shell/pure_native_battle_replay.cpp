@@ -630,6 +630,38 @@ void BattleReplayController::verifyPlaybackState(const scene::EncounterScene &sc
   }
 }
 
+void BattleReplayController::completeAndVerifyPlaybackTick(scene::EncounterScene &scene) {
+  if (mode_ != Mode::playback || !player_)
+    return;
+  const std::uint32_t tick = scene.tick();
+  playbackTick_ = tick;
+  const auto ck = player_->checkpointAt(tick);
+  const bool isFinal = (tick == player_->footer().finalTick);
+
+  if (ck.has_value()) {
+    auto [snap, hash] = captureReplaySnapshotAndHash(scene);
+    (void)snap;
+    if (ck->stateHash != hash) {
+      lastDesync_ = game::ReplayDesync{tick, ck->stateHash, hash, false};
+      return;
+    }
+    ++verifiedCheckpoints_;
+  }
+
+  if (isFinal) {
+    // Commands issued while paused at finalTick (before Save Replay) were already
+    // applied when finalStateHash was computed during recording.
+    (void)applyScheduledInputs(scene, tick);
+    auto [snap, hash] = captureReplaySnapshotAndHash(scene);
+    (void)snap;
+    if (player_->footer().finalStateHash != hash) {
+      lastDesync_ = game::ReplayDesync{tick, player_->footer().finalStateHash, hash, true};
+    } else {
+      finalHashVerified_ = true;
+    }
+  }
+}
+
 std::unique_ptr<scene::EncounterScene> BattleReplayController::seekToTick(
     std::uint32_t targetTick,
     scene::EncounterScene *currentScene,
@@ -657,13 +689,13 @@ std::unique_ptr<scene::EncounterScene> BattleReplayController::seekToTick(
     finalHashVerified_ = false;
     verifiedCheckpoints_ = 0;
     playbackTick_ = active->tick();
-    verifyPlaybackState(*active);
+    completeAndVerifyPlaybackTick(*active);
   }
 
   while (active && active->tick() < clamped) {
     applyScheduledInputs(*active, active->tick());
     active->step();
-    verifyPlaybackState(*active);
+    completeAndVerifyPlaybackTick(*active);
   }
   if (active)
     playbackTick_ = active->tick();

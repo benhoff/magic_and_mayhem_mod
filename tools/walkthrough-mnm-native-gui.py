@@ -141,14 +141,41 @@ class X11Controller:
         self.xtst.XTestFakeKeyEvent(self.dpy, kc, 0, 0)
         self.x11.XSync(self.dpy, 0)
 
+    def key_combo(self, mod_keysym: str, keysym_name: str, hold_s: float = 0.05) -> None:
+        mks = self.x11.XStringToKeysym(mod_keysym.encode("ascii"))
+        ks = self.x11.XStringToKeysym(keysym_name.encode("ascii"))
+        if not mks or not ks:
+            raise RuntimeError(f"Unknown X11 keysym combo: {mod_keysym!r}+{keysym_name!r}")
+        mkc = self.x11.XKeysymToKeycode(self.dpy, mks)
+        kc = self.x11.XKeysymToKeycode(self.dpy, ks)
+        if not mkc or not kc:
+            raise RuntimeError(f"No keycode for combo: {mod_keysym!r}+{keysym_name!r}")
+        self.xtst.XTestFakeKeyEvent(self.dpy, mkc, 1, 0)
+        self.x11.XSync(self.dpy, 0)
+        time.sleep(0.02)
+        self.xtst.XTestFakeKeyEvent(self.dpy, kc, 1, 0)
+        self.x11.XSync(self.dpy, 0)
+        time.sleep(hold_s)
+        self.xtst.XTestFakeKeyEvent(self.dpy, kc, 0, 0)
+        self.x11.XSync(self.dpy, 0)
+        time.sleep(0.02)
+        self.xtst.XTestFakeKeyEvent(self.dpy, mkc, 0, 0)
+        self.x11.XSync(self.dpy, 0)
+
     def type_text(self, text: str) -> None:
         for ch in text:
             if ch == " ":
                 self.key("space")
             elif ch == "_":
-                self.key("underscore")
+                self.key_combo("Shift_L", "minus")
             elif ch == "-":
                 self.key("minus")
+            elif ch == ".":
+                self.key("period")
+            elif ch == "/":
+                self.key("slash")
+            elif "A" <= ch <= "Z":
+                self.key_combo("Shift_L", ch.lower())
             else:
                 self.key(ch)
             time.sleep(0.03)
@@ -204,7 +231,13 @@ def image_mae(a_path: Path, b_path: Path) -> float:
         return round(sum(ImageStat.Stat(diff).mean) / 3.0, 3)
 
 
-def find_mnm_window_rect(display: str, title_substr: str = "Magic & Mayhem", timeout_s: float = 20.0) -> tuple[str, tuple[int, int, int, int]]:
+def find_mnm_window_rect(
+    display: str,
+    title_substr: str = "Magic & Mayhem",
+    timeout_s: float = 20.0,
+    min_w: int = 600,
+    min_h: int = 440,
+) -> tuple[str, tuple[int, int, int, int]]:
     env = os.environ.copy()
     env["DISPLAY"] = display
     deadline = time.monotonic() + timeout_s
@@ -217,10 +250,69 @@ def find_mnm_window_rect(display: str, title_substr: str = "Magic & Mayhem", tim
                 if m_id and m_geo:
                     w, h = int(m_geo.group(1)), int(m_geo.group(2))
                     abs_x, abs_y = int(m_geo.group(5)), int(m_geo.group(6))
-                    if w >= 600 and h >= 440:
+                    if w >= min_w and h >= min_h:
                         return m_id.group(1), (abs_x, abs_y, abs_x + w, abs_y + h)
         time.sleep(0.25)
     raise RuntimeError(f"Window containing {title_substr!r} not found on {display} within {timeout_s}s")
+
+
+def get_mnm_window_title(display: str, title_prefix: str = "Magic & Mayhem") -> str:
+    """Query the current title of the active Magic & Mayhem main window (survives GLX wid recreation)."""
+    env = os.environ.copy()
+    env["DISPLAY"] = display
+    res = subprocess.run(["xwininfo", "-root", "-tree"], env=env, capture_output=True, text=True, timeout=10)
+    for line in res.stdout.splitlines():
+        if title_prefix in line:
+            m_geo = re.search(r"(\d+)x(\d+)\+(-?\d+)\+(-?\d+)\s+\+(-?\d+)\+(-?\d+)", line)
+            m_title = re.search(r'"([^"]*)"', line)
+            if m_geo and m_title:
+                w, h = int(m_geo.group(1)), int(m_geo.group(2))
+                if w >= 600 and h >= 440:
+                    return m_title.group(1)
+    return ""
+
+
+def wait_for_title(
+    display: str,
+    _wid: str,
+    substrs: str | tuple[str, ...],
+    timeout_s: float = 12.0,
+) -> str:
+    wanted = (substrs,) if isinstance(substrs, str) else substrs
+    deadline = time.monotonic() + timeout_s
+    last_title = ""
+    while time.monotonic() < deadline:
+        last_title = get_mnm_window_title(display)
+        if any(s in last_title for s in wanted):
+            return last_title
+        time.sleep(0.2)
+    raise RuntimeError(
+        f"Main window title did not match {wanted!r} within {timeout_s}s (last title: {last_title!r})"
+    )
+
+
+def resolve_default_sav_fixture(explicit: str) -> Path | None:
+    if explicit:
+        p = Path(explicit).resolve()
+        return p if p.is_file() else None
+    here = Path(__file__).resolve()
+    roots = [here.parent.parent]
+    # Also inspect main checkout root when running from working/worktrees/<name>/tools/...
+    for idx, parent in enumerate(here.parents):
+        if parent.name == "worktrees" and idx + 2 < len(here.parents):
+            roots.append(here.parents[idx + 2])
+            break
+    rel_candidates = [
+        "working/forest-post-load-presentation-custody/live-roundtrip/forest-post-load-presentation.sav",
+        "working/milestone-sav/Celtic_R6/saves/ms_1.sav",
+        "working/milestone-sav/Medieval_R15/saves/ms_1.sav",
+    ]
+    for r in roots:
+        for rel in rel_candidates:
+            cand = r / rel
+            if cand.is_file():
+                return cand
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -270,7 +362,7 @@ def run_inside_kwin(args: argparse.Namespace) -> int:
         check=False, capture_output=True,
     )
 
-    report: dict[str, Any] = {"mode": args.mode, "steps": [], "errors": []}
+    report: dict[str, Any] = {"mode": args.mode, "part": args.part, "steps": [], "checks": [], "errors": []}
     try:
         # 1. Verify Apple M1 OpenGL
         gl_info = verify_glx(display)
@@ -316,15 +408,20 @@ def run_ui_audit_mode(args: argparse.Namespace, out_dir: Path, report: dict[str,
     assets_dir = Path(args.assets).resolve()
     audit_bin = build_dir / "pure-native-ui-audit"
     camp_bin = build_dir / "pure-native-campaign-test"
+    replay_bin = build_dir / "pure-native-battle-replay-test"
     sheet_path = out_dir / "ui_contact_sheet.png"
     dump_dir = out_dir / "ui_dumps"
     dump_dir.mkdir(parents=True, exist_ok=True)
 
-    rc = 0
-    for name, cmd in [
+    suites = [
         ("pure-native-ui-audit", [str(audit_bin), str(assets_dir), "--ui-sheet", str(sheet_path), "--dump-dir", str(dump_dir)]),
         ("pure-native-campaign-test", [str(camp_bin), str(assets_dir)]),
-    ]:
+    ]
+    if replay_bin.is_file():
+        suites.append(("pure-native-battle-replay-test", [str(replay_bin), str(assets_dir)]))
+
+    rc = 0
+    for name, cmd in suites:
         t0 = time.monotonic()
         res = subprocess.run(cmd, capture_output=True, text=True, timeout=240)
         dt = round(time.monotonic() - t0, 2)
@@ -441,263 +538,736 @@ def run_live_walkthrough_mode(
                 proc.wait(timeout=5)
         return {"label": label, "returncode": proc.returncode}
 
-    # ------------------------------------------------------------------
-    # JOURNEY 1: Main Menu -> Preferences -> Campaign -> RealmViewer ->
-    # Character / Spellbox / Grimoire -> Region Entry -> Live Battle
-    # (Live unpaused ticking, Move Pick, Spell Cast + Brownie spawn,
-    # Drag Box, Camera Rotate Q/E, Roof Cut R, Minimap Pan + Home,
-    # Commander C toggle, Perf HUD F3, QuickSave F5 -> QuickLoad F8,
-    # Pause MiniMenu via Escape)
-    # ------------------------------------------------------------------
-    log_path = out_dir / "mnm_native_campaign.log"
-    log_file = open(log_path, "w", encoding="utf-8")
-    proc = subprocess.Popen(
-        [
-            str(mnm_bin),
-            "--native-campaign",
-            "--battle-assets", str(assets_dir),
-            "--campaign-saves", str(save_dir),
-            "--silent-audio",
-        ],
-        stdout=log_file,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
-    try:
-        wid, rect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=25.0)
-        report["campaignWindow"] = {"windowId": wid, "rect": list(rect)}
-        print(f"[WIN] Found mnm-native window {wid} rect={rect}", flush=True)
-        skip_intro_fmvs(rect)
+    def modal_btn_pt(rect: tuple[int, int, int, int], button_idx: int = 0) -> tuple[int, int]:
+        """Exact center of NativeConfirmModal button0 (Yes/Resume) or button1 (No/Cancel)."""
+        x0, y0, x1, y1 = rect
+        w = x1 - x0
+        h = y1 - y0
+        max_w = max(280, w - 64)
+        max_h = max(180, h - 64)
+        # Bitmaps/dlgback 800x600.bmp is 416x280
+        scale = min(1.15, max_w / 416.0, max_h / 280.0)
+        pw = max(260, int(round(416 * scale)))
+        ph = max(170, int(round(280 * scale)))
+        pl = x0 + (w - pw) // 2
+        pt = y0 + (h - ph) // 2
+        btn_y = pt + ph - int(round(ph * 0.22))
+        btn_x = pl + int(round(pw * (0.30 if button_idx == 0 else 0.70)))
+        return btn_x, btn_y
 
-        # 01. Main Menu (authentic 800x600 rects mapped through menuContentRect)
-        p_main = record("01_main_menu", "01_main_menu", rect)
+    def sb_menu_pt(
+        rect: tuple[int, int, int, int],
+        x800: float,
+        y600: float,
+        top_bar_h: int = 86,
+        status_h: int = 26,
+    ) -> tuple[int, int]:
+        """Map 800x600 SinglePlayerBattleWidget coords below quickBattleSkirmishBar."""
+        x0, y0, x1, y1 = rect
+        sub_rect = (x0, y0 + top_bar_h, x1, y1 - status_h)
+        return menu_pt(sub_rect, x800, y600, status_h=0)
 
-        # 02. Open Preferences (MainMenu TEXTBUTTON_4: 150,460,650,500) -> Cancel (530,530,760,570)
-        x11.click(*menu_pt(rect, 400, 480))
-        time.sleep(0.7)
-        p_opts = record("02_preferences", "02_preferences", rect)
-        report["steps"][-1]["diffFromMain"] = image_mae(p_main, p_opts)
-        x11.click(*menu_pt(rect, 645, 550))
-        time.sleep(0.6)
+    def check(name: str, ok: bool, detail: str) -> None:
+        report["checks"].append({"name": name, "ok": bool(ok), "detail": detail})
+        tag = "PASS" if ok else "FAIL"
+        print(f"[CHECK] {tag:4s} {name}: {detail}", flush=True)
+        if not ok:
+            report["errors"].append(f"Check {name} failed: {detail}")
 
-        # 03. Open New Game (MainMenu TEXTBUTTON_1: 150,310,650,350) -> skip Celtic.avi -> Realm Viewer
-        x11.click(*menu_pt(rect, 400, 330))
-        time.sleep(0.8)
-        x11.key("space")  # Skip Celtic.avi realm intro FMV
-        time.sleep(0.8)
-        p_realm_tut = record("03_realm_viewer_tutorial", "03_realm_viewer_tutorial", rect)
-        report["steps"][-1]["diffFromMain"] = image_mae(p_main, p_realm_tut)
+    def launch_mnm(
+        extra_args: list[str],
+        log_path: Path,
+        saves_root: Path,
+    ) -> tuple[subprocess.Popen[str], Any]:
+        lf = open(log_path, "w", encoding="utf-8")
+        p = subprocess.Popen(
+            [
+                str(mnm_bin),
+                *extra_args,
+                "--battle-assets", str(assets_dir),
+                "--campaign-saves", str(saves_root),
+                "--silent-audio",
+            ],
+            stdout=lf,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        return p, lf
 
-        # Dismiss Realm Map tutorial card via Escape (guaranteed on RealmViewer!)
-        x11.key("Escape")
-        time.sleep(0.6)
-        p_realm = record("04_realm_viewer_clean", "04_realm_viewer_clean", rect)
-        report["steps"][-1]["diffFromTut"] = image_mae(p_realm_tut, p_realm)
+    def audit_logs(log_paths: list[Path]) -> None:
+        for lp in log_paths:
+            if not lp.exists():
+                continue
+            txt = lp.read_text(encoding="utf-8", errors="replace")
+            bad = [
+                ln
+                for ln in txt.splitlines()
+                if any(
+                    k in ln
+                    for k in (
+                        "FATAL",
+                        "ASSERT",
+                        "Segmentation",
+                        "Abort",
+                        "GL_INVALID",
+                        "QOpenGL",
+                        "QWidget::",
+                        "error:",
+                        "Warning:",
+                    )
+                )
+            ]
+            report.setdefault("logAudit", {})[lp.name] = {
+                "totalLines": len(txt.splitlines()),
+                "flaggedLines": bad[:40],
+            }
 
-        # 05. Open Character screen (RealmViewer top-right portrait icon) -> OK (160,550)
-        x11.click(*win_pt(rect, 0.825, 0.045))
-        time.sleep(0.7)
-        p_char = record("05_character_screen", "05_character_screen", rect)
-        report["steps"][-1]["diffFromRealm"] = image_mae(p_realm, p_char)
-        x11.click(*menu_pt(rect, 160, 550))
-        time.sleep(0.6)
+    audited_logs: list[Path] = []
+    run_part1 = args.part in ("all", "1")
+    run_part2 = args.part in ("all", "2")
 
-        # 06. Open Spellbox (RealmViewer top-right chest icon) -> Escape back
-        x11.click(*win_pt(rect, 0.935, 0.045))
-        time.sleep(0.7)
-        p_sb_before = record("06_spellbox_open", "06_spellbox_open", rect)
-        report["steps"][-1]["diffFromRealm"] = image_mae(p_realm, p_sb_before)
-        x11.key("Escape")
-        time.sleep(0.6)
+    # ==================================================================
+    # PART 1: Campaign UI, Live Battle Controls & Tutorial Island
+    # ==================================================================
+    if run_part1:
+        log_path = out_dir / "mnm_native_campaign.log"
+        audited_logs.append(log_path)
+        proc, log_file = launch_mnm(["--native-campaign"], log_path, save_dir)
+        try:
+            wid, rect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=25.0)
+            report["campaignWindow"] = {"windowId": wid, "rect": list(rect)}
+            print(f"[WIN] Found mnm-native window {wid} rect={rect}", flush=True)
+            skip_intro_fmvs(rect)
 
-        # 07. Open Grimoire (RealmViewer top-right book icon) -> Escape back
-        x11.click(*win_pt(rect, 0.875, 0.045))
-        time.sleep(0.7)
-        p_grim = record("07_grimoire", "07_grimoire", rect)
-        report["steps"][-1]["diffFromRealm"] = image_mae(p_realm, p_grim)
-        x11.key("Escape")
-        time.sleep(0.6)
+            # 01. Main Menu (authentic 800x600 rects mapped through menuContentRect)
+            p_main = record("01_main_menu", "01_main_menu", rect)
 
-        # 08. Click Enter on Realm Viewer (bottom bar Enter button) -> Region Entry
-        x11.click(*win_pt(rect, 0.635, 0.925))
-        time.sleep(0.8)
-        p_reg = record("08_region_entry", "08_region_entry", rect)
-        report["steps"][-1]["diffFromRealm"] = image_mae(p_realm, p_reg)
+            # 02. Open Preferences (MainMenu TEXTBUTTON_4: 150,460,650,500) -> Cancel (530,530,760,570)
+            x11.click(*menu_pt(rect, 400, 480))
+            time.sleep(0.7)
+            p_opts = record("02_preferences", "02_preferences", rect)
+            report["steps"][-1]["diffFromMain"] = image_mae(p_main, p_opts)
+            x11.click(*menu_pt(rect, 645, 550))
+            time.sleep(0.6)
 
-        # 09. Click Enter Region (RegionEntry TEXTBUTTON_1: 50,510,325,560 -> center 187,535)
-        x11.click(*menu_pt(rect, 187, 535))
-        time.sleep(0.6)
-        _, rect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=10.0)
-        # Wait dynamically for synchronous scene load to complete (do NOT send Space during load!)
-        wait_for_battle_loaded(rect, "campaign_r1", timeout_s=12.0)
-        time.sleep(0.6)
-        p_battle_live = record("09_battle_live_unpaused", "09_battle_live_unpaused", rect)
+            # 03. Open New Game (MainMenu TEXTBUTTON_1: 150,310,650,350) -> skip Celtic.avi -> Realm Viewer
+            x11.click(*menu_pt(rect, 400, 330))
+            time.sleep(0.8)
+            x11.key("space")  # Skip Celtic.avi realm intro FMV
+            time.sleep(0.8)
+            p_realm_tut = record("03_realm_viewer_tutorial", "03_realm_viewer_tutorial", rect)
+            report["steps"][-1]["diffFromMain"] = image_mae(p_main, p_realm_tut)
 
-        # 10. Real Right-click on terrain to move Cornelius + wait 1.0s (LIVE ticking!)
-        mx, my = win_pt(rect, 0.58, 0.45)
-        x11.click(mx, my, button=3)
-        time.sleep(1.0)
-        p_after_move = record("10_battle_after_move_rclick", "10_battle_after_move_rclick", rect)
-        report["steps"][-1]["diffFromLive"] = image_mae(p_battle_live, p_after_move)
+            # Dismiss Realm Map tutorial card via Escape (guaranteed on RealmViewer!)
+            x11.key("Escape")
+            time.sleep(0.6)
+            p_realm = record("04_realm_viewer_clean", "04_realm_viewer_clean", rect)
+            report["steps"][-1]["diffFromTut"] = image_mae(p_realm_tut, p_realm)
 
-        # 11. Select Spell 1 (Summon Brownie) via '1' key + Right-click terrain to cast & complete!
-        x11.key("1")
-        time.sleep(0.35)
-        cx_cast, cy_cast = win_pt(rect, 0.46, 0.50)
-        x11.click(cx_cast, cy_cast, button=3)
-        time.sleep(1.2)
-        p_after_cast = record("11_battle_after_spell_cast", "11_battle_after_spell_cast", rect)
-        report["steps"][-1]["diffFromMove"] = image_mae(p_after_move, p_after_cast)
+            # 05. Open Character screen (RealmViewer top-right portrait icon) -> OK (160,550)
+            x11.click(*win_pt(rect, 0.825, 0.045))
+            time.sleep(0.7)
+            p_char = record("05_character_screen", "05_character_screen", rect)
+            report["steps"][-1]["diffFromRealm"] = image_mae(p_realm, p_char)
+            x11.click(*menu_pt(rect, 160, 550))
+            time.sleep(0.6)
 
-        # 12. Real Left-drag box selection across center viewport
-        dx0, dy0 = win_pt(rect, 0.35, 0.28)
-        dx1, dy1 = win_pt(rect, 0.65, 0.60)
-        x11.drag(dx0, dy0, dx1, dy1, button=1, steps=10)
-        time.sleep(0.35)
-        p_after_drag = record("12_battle_after_box_select", "12_battle_after_box_select", rect)
+            # 06. Open Spellbox (RealmViewer top-right chest icon) -> Escape back
+            x11.click(*win_pt(rect, 0.935, 0.045))
+            time.sleep(0.7)
+            p_sb_before = record("06_spellbox_open", "06_spellbox_open", rect)
+            report["steps"][-1]["diffFromRealm"] = image_mae(p_realm, p_sb_before)
+            x11.key("Escape")
+            time.sleep(0.6)
 
-        # 13. Camera rotation (Q/E) + Roof cutaway (R) + Minimap pan + Home recenter
-        x11.key("q")
-        time.sleep(0.5)
-        p_rot1 = record("13_battle_rotate_q", "13_battle_rotate_q", rect)
-        report["steps"][-1]["diffFromDrag"] = image_mae(p_after_drag, p_rot1)
-        x11.key("e")
-        time.sleep(0.45)
+            # 07. Open Grimoire (RealmViewer top-right book icon) -> Escape back
+            x11.click(*win_pt(rect, 0.875, 0.045))
+            time.sleep(0.7)
+            p_grim = record("07_grimoire", "07_grimoire", rect)
+            report["steps"][-1]["diffFromRealm"] = image_mae(p_realm, p_grim)
+            x11.key("Escape")
+            time.sleep(0.6)
 
-        x11.key("r")
-        time.sleep(0.4)
-        p_roof = record("14_battle_roof_toggle", "14_battle_roof_toggle", rect)
-        x11.key("r")
-        time.sleep(0.35)
+            # 08. Click Enter on Realm Viewer (bottom bar Enter button) -> Region Entry
+            x11.click(*win_pt(rect, 0.635, 0.925))
+            time.sleep(0.8)
+            p_reg = record("08_region_entry", "08_region_entry", rect)
+            report["steps"][-1]["diffFromRealm"] = image_mae(p_realm, p_reg)
 
-        x11.click(*win_pt(rect, 0.06, 0.80))
-        time.sleep(0.5)
-        p_pan = record("15_battle_minimap_pan", "15_battle_minimap_pan", rect)
-        report["steps"][-1]["diffFromCast"] = image_mae(p_after_cast, p_pan)
-        x11.key("Home")
-        time.sleep(0.45)
+            # 09. Click Enter Region (RegionEntry TEXTBUTTON_1: 50,510,325,560 -> center 187,535)
+            x11.click(*menu_pt(rect, 187, 535))
+            time.sleep(0.6)
+            _, rect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=10.0)
+            wait_for_battle_loaded(rect, "campaign_r1", timeout_s=12.0)
+            time.sleep(0.6)
+            p_battle_live = record("09_battle_live_unpaused", "09_battle_live_unpaused", rect)
 
-        # 16. Toggle Commander bar (C) + Perf HUD (F3)
-        x11.key("c")
-        time.sleep(0.35)
-        x11.key("F3")
-        time.sleep(0.5)
-        p_cmd_f3 = record("16_battle_commander_off_and_f3", "16_battle_commander_off_and_f3", rect)
-        x11.key("c")
-        time.sleep(0.3)
-        x11.key("F3")
-        time.sleep(0.3)
+            # 10. Real Right-click on terrain to move Cornelius + wait 1.0s (LIVE ticking!)
+            mx, my = win_pt(rect, 0.58, 0.45)
+            x11.click(mx, my, button=3)
+            time.sleep(1.0)
+            p_after_move = record("10_battle_after_move_rclick", "10_battle_after_move_rclick", rect)
+            report["steps"][-1]["diffFromLive"] = image_mae(p_battle_live, p_after_move)
 
-        # 17. QuickSave (F5) -> wait -> QuickLoad (F8) -> wait dynamically for checkpoint reload!
-        x11.key("F5")
-        time.sleep(0.7)
-        p_f5 = record("17_battle_after_f5_save", "17_battle_after_f5_save", rect)
-        x11.key("F8")
-        time.sleep(0.8)
-        wait_for_battle_loaded(rect, "f8_reload", timeout_s=10.0)
-        wait_until_screen_changes(rect, p_f5, "f8_done", min_mae=0.5, timeout_s=6.0)
-        time.sleep(0.5)
-        p_f8 = record("18_battle_after_f8_reload", "18_battle_after_f8_reload", rect)
-        report["steps"][-1]["diffFromF5"] = image_mae(p_f5, p_f8)
+            # 11. Select Spell 1 (Summon Brownie) via '1' key + Right-click terrain to cast & complete!
+            x11.key("1")
+            time.sleep(0.35)
+            cx_cast, cy_cast = win_pt(rect, 0.46, 0.50)
+            x11.click(cx_cast, cy_cast, button=3)
+            time.sleep(1.2)
+            p_after_cast = record("11_battle_after_spell_cast", "11_battle_after_spell_cast", rect)
+            report["steps"][-1]["diffFromMove"] = image_mae(p_after_move, p_after_cast)
 
-        # 19. Open Pause MiniMenu via Escape!
-        x11.key("Escape")
-        time.sleep(0.7)
-        p_mini = record("19_battle_pause_minimenu", "19_battle_pause_minimenu", rect)
-        report["steps"][-1]["diffFromF8"] = image_mae(p_f8, p_mini)
-    finally:
-        report["campaignExit"] = stop_proc(proc, "mnm-native-campaign")
-        log_file.close()
+            # 12. Real Left-drag box selection across center viewport
+            dx0, dy0 = win_pt(rect, 0.35, 0.28)
+            dx1, dy1 = win_pt(rect, 0.65, 0.60)
+            x11.drag(dx0, dy0, dx1, dy1, button=1, steps=10)
+            time.sleep(0.35)
+            p_after_drag = record("12_battle_after_box_select", "12_battle_after_box_select", rect)
 
-    # ------------------------------------------------------------------
-    # JOURNEY 2: Quick Battle (Main Menu -> Quick Battle -> Single Player ->
-    # Map Selection -> Start -> Live Battle + Rotate)
-    # ------------------------------------------------------------------
-    qb_log_path = out_dir / "mnm_native_quickbattle.log"
-    qb_log_file = open(qb_log_path, "w", encoding="utf-8")
-    qb_proc = subprocess.Popen(
-        [
-            str(mnm_bin),
-            "--native-campaign",
-            "--battle-assets", str(assets_dir),
-            "--campaign-saves", str(save_dir),
-            "--silent-audio",
-        ],
-        stdout=qb_log_file,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
-    try:
-        _, qrect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=25.0)
-        skip_intro_fmvs(qrect)
-        # MainMenu TEXTBUTTON_3 = Quick Battle (150,410,650,450 -> center 400,430)
-        x11.click(*menu_pt(qrect, 400, 430))
-        time.sleep(0.8)
-        p_qb_setup = record("20_quick_battle_setup", "20_quick_battle_setup", qrect)
+            # 13. Camera rotation (Q/E) + Roof cutaway (R) + Minimap pan + Home recenter
+            x11.key("q")
+            time.sleep(0.5)
+            p_rot1 = record("13_battle_rotate_q", "13_battle_rotate_q", rect)
+            report["steps"][-1]["diffFromDrag"] = image_mae(p_after_drag, p_rot1)
+            x11.key("e")
+            time.sleep(0.45)
 
-        # SinglePlayerBattle Map button (below top native toolbar!)
-        x11.click(*win_pt(qrect, 0.525, 0.30))
-        time.sleep(0.7)
-        p_qb_maps = record("21_quick_battle_maps", "21_quick_battle_maps", qrect)
-        report["steps"][-1]["diffFromQbSetup"] = image_mae(p_qb_setup, p_qb_maps)
-        x11.key("Escape")
-        time.sleep(0.6)
+            x11.key("r")
+            time.sleep(0.4)
+            record("14_battle_roof_toggle", "14_battle_roof_toggle", rect)
+            x11.key("r")
+            time.sleep(0.35)
 
-        # SinglePlayerBattle Start button (bottom-right of parchment panel)
-        x11.click(*win_pt(qrect, 0.785, 0.84))
-        time.sleep(0.6)
-        _, qrect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=10.0)
-        wait_for_battle_loaded(qrect, "quick_battle", timeout_s=12.0)
-        time.sleep(0.6)
-        p_qb_live = record("22_quick_battle_live_gl", "22_quick_battle_live_gl", qrect)
-        x11.key("q")
-        time.sleep(0.5)
-        p_qb_rot = record("23_quick_battle_rotated", "23_quick_battle_rotated", qrect)
-        report["steps"][-1]["diffFromQbLive"] = image_mae(p_qb_live, p_qb_rot)
-    finally:
-        report["quickBattleExit"] = stop_proc(qb_proc, "mnm-native-quickbattle")
-        qb_log_file.close()
+            x11.click(*win_pt(rect, 0.06, 0.80))
+            time.sleep(0.5)
+            p_pan = record("15_battle_minimap_pan", "15_battle_minimap_pan", rect)
+            report["steps"][-1]["diffFromCast"] = image_mae(p_after_cast, p_pan)
+            x11.key("Home")
+            time.sleep(0.45)
 
-    # ------------------------------------------------------------------
-    # JOURNEY 3: Tutorial Island (--native-tutorial) with live Hermes!
-    # ------------------------------------------------------------------
-    tut_log_path = out_dir / "mnm_native_tutorial.log"
-    tut_log_file = open(tut_log_path, "w", encoding="utf-8")
-    tut_proc = subprocess.Popen(
-        [
-            str(mnm_bin),
-            "--native-tutorial",
-            "--battle-assets", str(assets_dir),
-            "--campaign-saves", str(save_dir),
-            "--silent-audio",
-        ],
-        stdout=tut_log_file,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
-    try:
-        _, trect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=25.0)
-        wait_for_battle_loaded(trect, "tutorial_hermes", timeout_s=12.0)
-        # Wait 1.5s for live ticking + Hermes's opening dialogue card to appear!
-        time.sleep(1.5)
-        p_tut1 = record("24_tutorial_hermes_opening", "24_tutorial_hermes_opening", trect)
-        x11.key("space")
-        time.sleep(1.0)
-        p_tut2 = record("25_tutorial_hermes_next", "25_tutorial_hermes_next", trect)
-        report["steps"][-1]["diffFromTut1"] = image_mae(p_tut1, p_tut2)
-    finally:
-        report["tutorialExit"] = stop_proc(tut_proc, "mnm-native-tutorial")
-        tut_log_file.close()
+            # 16. Toggle Commander bar (C) + Perf HUD (F3)
+            x11.key("c")
+            time.sleep(0.35)
+            x11.key("F3")
+            time.sleep(0.5)
+            record("16_battle_commander_off_and_f3", "16_battle_commander_off_and_f3", rect)
+            x11.key("c")
+            time.sleep(0.3)
+            x11.key("F3")
+            time.sleep(0.3)
 
-    # Check logs for unexpected crashes/warnings
-    for lp in (log_path, qb_log_path, tut_log_path):
-        txt = lp.read_text(encoding="utf-8", errors="replace")
-        bad = [ln for ln in txt.splitlines() if any(k in ln for k in ("FATAL", "ASSERT", "Segmentation", "Abort", "GL_INVALID", "QOpenGL", "QWidget::", "error:", "Warning:"))]
-        report.setdefault("logAudit", {})[lp.name] = {
-            "totalLines": len(txt.splitlines()),
-            "flaggedLines": bad[:40],
-        }
-    return 0
+            # 17. QuickSave (F5) -> wait -> QuickLoad (F8) -> wait dynamically for checkpoint reload!
+            x11.key("F5")
+            time.sleep(0.7)
+            p_f5 = record("17_battle_after_f5_save", "17_battle_after_f5_save", rect)
+            x11.key("F8")
+            time.sleep(0.8)
+            wait_for_battle_loaded(rect, "f8_reload", timeout_s=10.0)
+            wait_until_screen_changes(rect, p_f5, "f8_done", min_mae=0.5, timeout_s=6.0)
+            time.sleep(0.5)
+            p_f8 = record("18_battle_after_f8_reload", "18_battle_after_f8_reload", rect)
+            report["steps"][-1]["diffFromF5"] = image_mae(p_f5, p_f8)
+
+            # 19. Open Pause MiniMenu via Escape!
+            x11.key("Escape")
+            time.sleep(0.7)
+            p_mini = record("19_battle_pause_minimenu", "19_battle_pause_minimenu", rect)
+            report["steps"][-1]["diffFromF8"] = image_mae(p_f8, p_mini)
+        finally:
+            report["campaignExit"] = stop_proc(proc, "mnm-native-campaign")
+            log_file.close()
+
+        # Tutorial Island (--native-tutorial) with live Hermes
+        tut_log_path = out_dir / "mnm_native_tutorial.log"
+        audited_logs.append(tut_log_path)
+        tut_proc, tut_log_file = launch_mnm(["--native-tutorial"], tut_log_path, save_dir)
+        try:
+            _, trect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=25.0)
+            wait_for_battle_loaded(trect, "tutorial_hermes", timeout_s=12.0)
+            time.sleep(1.5)
+            p_tut1 = record("20_tutorial_hermes_opening", "20_tutorial_hermes_opening", trect)
+            x11.key("space")
+            time.sleep(1.0)
+            p_tut2 = record("21_tutorial_hermes_next", "21_tutorial_hermes_next", trect)
+            report["steps"][-1]["diffFromTut1"] = image_mae(p_tut1, p_tut2)
+        finally:
+            report["tutorialExit"] = stop_proc(tut_proc, "mnm-native-tutorial")
+            tut_log_file.close()
+
+    # ==================================================================
+    # PART 2: Persistence, .sav Resume Battle Modal, MNMREP01 Replay
+    # Browser, and Quick Battle Portmanteau -> Live Battle -> Outcome
+    # ==================================================================
+    if run_part2:
+        p2_save_dir = out_dir / "part2_saves"
+        if p2_save_dir.exists():
+            shutil.rmtree(p2_save_dir)
+        p2_save_dir.mkdir(parents=True, exist_ok=True)
+
+        # --------------------------------------------------------------
+        # JOURNEY 4A: Save Campaign -> Clean Quit via GUI Confirm Modal
+        # --------------------------------------------------------------
+        p2_save_log = out_dir / "mnm_native_p2_save.log"
+        audited_logs.append(p2_save_log)
+        p2_proc1, p2_lf1 = launch_mnm(["--native-campaign"], p2_save_log, p2_save_dir)
+        try:
+            wid, rect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=25.0)
+            skip_intro_fmvs(rect)
+            wait_for_title(display, wid, "Pure Native Campaign", timeout_s=10.0)
+
+            # New Game -> skip Celtic.avi -> dismiss Realm Map tutorial
+            x11.click(*menu_pt(rect, 400, 330))
+            time.sleep(0.8)
+            x11.key("space")
+            wait_for_title(display, wid, "Realm Viewer", timeout_s=12.0)
+            time.sleep(0.5)
+            x11.key("Escape")
+            time.sleep(0.5)
+
+            # Open Spell Box -> assign Brimstone (item 0) to Law talisman 0 -> OK
+            x11.click(*win_pt(rect, 0.935, 0.045))
+            wait_for_title(display, wid, "Spell Box", timeout_s=8.0)
+            time.sleep(0.4)
+            x11.click(*menu_pt(rect, 332, 136))  # Pick up Item 0
+            time.sleep(0.25)
+            x11.click(*menu_pt(rect, 240, 50))   # Place on Law Talisman 0
+            time.sleep(0.35)
+            x11.click(*menu_pt(rect, 636, 76))   # Click OK
+            wait_for_title(display, wid, "Realm Viewer", timeout_s=8.0)
+            time.sleep(0.4)
+
+            # Open Save Campaign via Realm Viewer's Options -> MiniMenu -> Save Game
+            # (or direct status bar 'Save Campaign' button; test the status bar button!)
+            # Permanent status bar right-to-left: Music On (~82), Replays (~68), Save Library (~92),
+            # Tutorial (~66), Save Campaign (~106)
+            x0, y0, x1, y1 = rect
+            save_campaign_btn = (x1 - 365, y1 - 13)
+            x11.click(*save_campaign_btn)
+            wait_for_title(display, wid, "Save Campaign", timeout_s=8.0)
+            time.sleep(0.4)
+            p_save_scr = record("p2_01_save_campaign_screen", "p2_01_save_campaign_screen", rect)
+
+            # Type save name 'part2-hero' into EDITBOX_1 (center 400, 171) and click Save (145, 555)
+            x11.click(*menu_pt(rect, 400, 171))
+            time.sleep(0.2)
+            x11.type_text("part2-hero")
+            time.sleep(0.25)
+            p_save_typed = record("p2_02_save_campaign_named", "p2_02_save_campaign_named", rect)
+            report["steps"][-1]["diffFromBlank"] = image_mae(p_save_scr, p_save_typed)
+            x11.click(*menu_pt(rect, 145, 555))
+            wait_for_title(display, wid, "Realm Viewer", timeout_s=8.0)
+            time.sleep(0.4)
+
+            saved_json = p2_save_dir / "part2-hero.json"
+            saved_mnmc = p2_save_dir / "part2-hero.mnmc"
+            json_ok = False
+            loadout_len = 0
+            if saved_json.is_file():
+                jdata = json.loads(saved_json.read_text(encoding="utf-8"))
+                loadout_len = len(jdata.get("talisman_loadout", []))
+                json_ok = loadout_len >= 1
+            check(
+                "campaign_save_files_persisted",
+                saved_json.is_file() and saved_mnmc.is_file() and json_ok,
+                f"json={saved_json.is_file()} mnmc={saved_mnmc.is_file()} talisman_loadout={loadout_len}",
+            )
+
+            # Return to Main Menu (Escape) -> Quit (400, 530) -> Confirm Yes (clean exit rc=0!)
+            x11.key("Escape")
+            wait_for_title(display, wid, "Pure Native Campaign", timeout_s=8.0)
+            time.sleep(0.4)
+            x11.click(*menu_pt(rect, 400, 530))
+            time.sleep(0.5)
+            p_quit_modal = record("p2_03_quit_confirm_modal", "p2_03_quit_confirm_modal", rect)
+            x11.click(*modal_btn_pt(rect, 0))
+            try:
+                rc_quit = p2_proc1.wait(timeout=10.0)
+            except subprocess.TimeoutExpired:
+                rc_quit = -999
+            check("campaign_clean_gui_quit", rc_quit == 0, f"returncode={rc_quit}")
+        finally:
+            report["p2SaveExit"] = stop_proc(p2_proc1, "mnm-native-p2-save")
+            p2_lf1.close()
+
+        # --------------------------------------------------------------
+        # JOURNEY 4B + 5 + 6: Relaunch -> Load Game -> Save Library ->
+        # .sav Resume Battle Modal -> Save MNMREP01 Replay -> Replay Browser
+        # --------------------------------------------------------------
+        sav_src = resolve_default_sav_fixture(args.sav_fixture)
+        check(
+            "sav_fixture_available",
+            sav_src is not None and sav_src.is_file(),
+            f"fixture={sav_src}",
+        )
+        if sav_src is not None and sav_src.is_file():
+            shutil.copy2(sav_src, p2_save_dir / "forest_midbattle.sav")
+
+        p2_load_log = out_dir / "mnm_native_p2_load_sav_replay.log"
+        audited_logs.append(p2_load_log)
+        p2_proc2, p2_lf2 = launch_mnm(["--native-campaign"], p2_load_log, p2_save_dir)
+        try:
+            wid, rect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=25.0)
+            skip_intro_fmvs(rect)
+            wait_for_title(display, wid, "Pure Native Campaign", timeout_s=10.0)
+
+            # Open Load Game from Main Menu (TEXTBUTTON_2: 150,360,650,400 -> center 400, 380)
+            x11.click(*menu_pt(rect, 400, 380))
+            wait_for_title(display, wid, "Load Campaign", timeout_s=8.0)
+            time.sleep(0.5)
+            p_load_scr = record("p2_04_load_game_screen", "p2_04_load_game_screen", rect)
+
+            # Click Load (TEXTBUTTON_1: 70,530,220,580 -> center 145, 555)
+            x11.click(*menu_pt(rect, 145, 555))
+            wait_for_title(display, wid, "Realm Viewer", timeout_s=10.0)
+            time.sleep(0.6)
+            p_loaded_realm = record("p2_05_loaded_realm_viewer", "p2_05_loaded_realm_viewer", rect)
+            check(
+                "load_game_restores_realm_viewer",
+                image_mae(p_load_scr, p_loaded_realm) > 5.0,
+                f"MAE={image_mae(p_load_scr, p_loaded_realm)}",
+            )
+
+            # Open Save Library via status bar 'Save Library' button
+            x0, y0, x1, y1 = rect
+            save_lib_btn = (x1 - 196, y1 - 13)
+            x11.click(*save_lib_btn)
+            wait_for_title(display, wid, "Save Library", timeout_s=8.0)
+            time.sleep(0.5)
+            p_savelib_all = record("p2_06_save_library_all", "p2_06_save_library_all", rect)
+
+            # Filter Save Library to "Legacy .sav" (index 5 in saveLibraryFilterCombo at top-right)
+            filter_combo_pt = (x1 - 75, y0 + 30)
+            x11.click(*filter_combo_pt)
+            time.sleep(0.3)
+            for _ in range(5):
+                x11.key("Down")
+                time.sleep(0.08)
+            x11.key("Return")
+            time.sleep(0.5)
+            p_savelib_sav = record("p2_07_save_library_legacy_sav", "p2_07_save_library_legacy_sav", rect)
+            check(
+                "save_library_filter_legacy_sav",
+                image_mae(p_savelib_all, p_savelib_sav) > 0.5,
+                f"MAE={image_mae(p_savelib_all, p_savelib_sav)}",
+            )
+
+            # Click 'Import .sav' (first bottom button: saveLibraryOpenButton)
+            import_btn_pt = (x0 + 75, y1 - 26 - 30)
+            x11.click(*import_btn_pt)
+            time.sleep(0.8)
+            p_sav_modal = record("p2_08_sav_resume_battle_modal", "p2_08_sav_resume_battle_modal", rect)
+            modal_mae = image_mae(p_savelib_sav, p_sav_modal)
+            check(
+                "sav_resume_battle_modal_displayed",
+                modal_mae > 2.0,
+                f"MAE={modal_mae}",
+            )
+
+            # Click 'Resume Battle' (button0 on NativeConfirmModal)
+            x11.click(*modal_btn_pt(rect, 0))
+            t_ckpt = wait_for_title(display, wid, "Checkpoint", timeout_s=20.0)
+            _, rect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=10.0)
+            wait_for_battle_loaded(rect, "sav_resume", timeout_s=15.0)
+            time.sleep(0.7)
+            p_sav_live = record("p2_09_sav_resumed_battle_gl", "p2_09_sav_resumed_battle_gl", rect)
+
+            # Verify converted .mnm checkpoint + imported campaign JSON on disk
+            ckpt_file = p2_save_dir / "checkpoints" / "forest_midbattle-battle.mnm"
+            imp_json = p2_save_dir / "forest_midbattle.json"
+            check(
+                "sav_resume_battle_loaded_and_persisted",
+                "Checkpoint" in t_ckpt and ckpt_file.is_file() and imp_json.is_file(),
+                f"title={t_ckpt!r} ckpt={ckpt_file.is_file()} json={imp_json.is_file()}",
+            )
+
+            # Dismiss resumed mission dialogue (F12 skips chain) so simulation ticks live,
+            # then issue live move + spell cast orders + camera rotation (recording MNMREP01 commands!)
+            x11.key("F12")
+            time.sleep(0.5)
+            x11.click(*win_pt(rect, 0.58, 0.46), button=3)
+            time.sleep(1.0)
+            x11.key("1")
+            time.sleep(0.25)
+            x11.click(*win_pt(rect, 0.46, 0.50), button=3)
+            time.sleep(1.4)
+            x11.key("q")
+            time.sleep(0.5)
+            p_sav_rot = record("p2_10_sav_resumed_battle_rotated", "p2_10_sav_resumed_battle_rotated", rect)
+            sav_rot_mae = image_mae(p_sav_live, p_sav_rot)
+            check(
+                "sav_resumed_battle_interactive_gl",
+                sav_rot_mae > 2.0,
+                f"MAE={sav_rot_mae}",
+            )
+
+            # JOURNEY 6: Save MNMREP01 Replay from live battle via 'Save Replay' button
+            x0, y0, x1, y1 = rect
+            # Top HUD leading buttons: [SFX Off] [Save Replay] [Menu] [Return to Realm] ...
+            save_replay_btn_pt = (x0 + 92, y0 + 14)
+            x11.click(*save_replay_btn_pt)
+            dlg_wid, dlg_rect = find_mnm_window_rect(
+                display, "Save Battle Replay", timeout_s=10.0, min_w=250, min_h=150
+            )
+            time.sleep(0.4)
+            record("p2_11_save_replay_dialog", "p2_11_save_replay_dialog", dlg_rect)
+            # Press Return to accept default filename inside p2_save_dir/replays/
+            x11.key("Return")
+            time.sleep(0.8)
+
+            replays_dir = p2_save_dir / "replays"
+            mnr_files = sorted(replays_dir.glob("*.mnr")) if replays_dir.is_dir() else []
+            mnr_magic_ok = False
+            mnr_size = 0
+            if mnr_files:
+                raw_hdr = mnr_files[-1].read_bytes()[:8]
+                mnr_magic_ok = raw_hdr == b"MNMREP01"
+                mnr_size = mnr_files[-1].stat().st_size
+            check(
+                "mnmrep01_replay_saved_from_gui",
+                bool(mnr_files) and mnr_magic_ok and mnr_size > 64,
+                f"files={[f.name for f in mnr_files]} magic_ok={mnr_magic_ok} bytes={mnr_size}",
+            )
+
+            # Click 'Return to Realm' on top HUD (checkpoint battle returns directly to Save Library!)
+            x11.click(x0 + 225, y0 + 14)
+            wait_for_title(display, wid, "Save Library", timeout_s=10.0)
+            time.sleep(0.5)
+
+            # Open Replay Browser via status bar 'Replays' button
+            replays_btn_pt = (x1 - 115, y1 - 13)
+            x11.click(*replays_btn_pt)
+            wait_for_title(display, wid, "Battle Replays", timeout_s=8.0)
+            time.sleep(0.5)
+            p_rep_browser = record("p2_12_replay_browser", "p2_12_replay_browser", rect)
+
+            # Click 'Watch Replay' (first bottom button in Replay Browser: x0 + 90, y1 - 26 - 36)
+            x11.click(x0 + 90, y1 - 62)
+            t_rep = wait_for_title(display, wid, ("Replay —", "Replay -"), timeout_s=15.0)
+            _, rect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=10.0)
+            wait_for_battle_loaded(rect, "replay_playback", timeout_s=20.0)
+            time.sleep(0.5)
+            p_rep_start = record("p2_13_replay_playback_start", "p2_13_replay_playback_start", rect)
+            check(
+                "replay_browser_launched_playback",
+                "Replay —" in t_rep or "Replay -" in t_rep,
+                f"title={t_rep!r}",
+            )
+
+            # Start live playback (Space) + let replay play through recorded ticks + test free camera (Q)
+            x11.key("space")
+            time.sleep(4.2)
+            p_rep_play = record("p2_14_replay_playback_playing", "p2_14_replay_playback_playing", rect)
+            rep_play_mae = image_mae(p_rep_start, p_rep_play)
+            x11.key("q")
+            time.sleep(0.5)
+            p_rep_rot = record("p2_15_replay_free_camera", "p2_15_replay_free_camera", rect)
+            rep_rot_mae = image_mae(p_rep_play, p_rep_rot)
+            check(
+                "replay_playback_and_free_camera",
+                rep_play_mae > 0.2 and rep_rot_mae > 2.0,
+                f"playMAE={rep_play_mae} rotMAE={rep_rot_mae}",
+            )
+
+            # Return cleanly to Replay Browser via Escape
+            x11.key("Escape")
+            wait_for_title(display, wid, "Battle Replays", timeout_s=10.0)
+            time.sleep(0.4)
+        finally:
+            report["p2LoadSavReplayExit"] = stop_proc(p2_proc2, "mnm-native-p2-load-sav-replay")
+            p2_lf2.close()
+
+        # --------------------------------------------------------------
+        # JOURNEY 7: Quick Battle Portmanteau -> Live Battle ->
+        # Victory/Defeat Outcome Screen (Full Round-Trip!)
+        # --------------------------------------------------------------
+        p2_qb_log = out_dir / "mnm_native_p2_quickbattle.log"
+        audited_logs.append(p2_qb_log)
+        p2_qb_saves = out_dir / "part2_qb_saves"
+        if p2_qb_saves.exists():
+            shutil.rmtree(p2_qb_saves)
+        p2_qb_saves.mkdir(parents=True, exist_ok=True)
+        qb_proc, qb_lf = launch_mnm(["--native-campaign"], p2_qb_log, p2_qb_saves)
+        try:
+            qwid, qrect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=25.0)
+            skip_intro_fmvs(qrect)
+            wait_for_title(display, qwid, "Pure Native Campaign", timeout_s=10.0)
+
+            # Click Quick Battle on Main Menu (400, 430)
+            x11.click(*menu_pt(qrect, 400, 430))
+            wait_for_title(display, qwid, "Quick Battle Setup", timeout_s=10.0)
+            time.sleep(0.6)
+            p_qb_setup = record("p2_16_quick_battle_setup", "p2_16_quick_battle_setup", qrect)
+
+            # Configure fast, decisive 1v3 50-HP Quick Battle on an open 1-section arena (Celtic Plains):
+            # 1) Open Map Selection (TEXTBUTTON_3: 400,100,460,135 -> center 430,117; top_bar_h=102)
+            x11.click(*sb_menu_pt(qrect, 430, 117, top_bar_h=102))
+            wait_for_title(display, qwid, "Map Selection", timeout_s=8.0)
+            time.sleep(0.5)
+            # Filter Realm -> Celtic (index 1 in top filter bar) -> pick Celtic Plains — Standing Stones (row 1)
+            qx0, qy0, qx1, qy1 = qrect
+            x11.click(qx0 + 160, qy0 + 18)
+            time.sleep(0.25)
+            x11.key("Down")
+            time.sleep(0.1)
+            x11.key("Return")
+            time.sleep(0.35)
+            # Focus map listbox (center 400, 310) and select row 1 (Celtic Plains — Standing Stones)
+            x11.click(*sb_menu_pt(qrect, 400, 220, top_bar_h=34))
+            time.sleep(0.15)
+            x11.key("Down")
+            time.sleep(0.2)
+            p_qb_maps = record("p2_17_quick_battle_maps", "p2_17_quick_battle_maps", qrect)
+            # Click OK (TEXTBUTTON_1: 70,530,220,580 -> center 145,555, below ~34px filter bar)
+            x11.click(*sb_menu_pt(qrect, 145, 555, top_bar_h=34))
+            wait_for_title(display, qwid, "Quick Battle Setup", timeout_s=8.0)
+            time.sleep(0.4)
+
+            # 2) Top Skirmish bar (~102px tall, 3 rows at y=18, 50, 82):
+            # Row 0 Difficulty combo -> Wizard (Down x2)
+            x11.click(qx0 + 890, qy0 + 18)
+            time.sleep(0.2)
+            for _ in range(2):
+                x11.key("Down")
+                time.sleep(0.08)
+            x11.key("Return")
+            time.sleep(0.25)
+
+            # Row 2 Wizards spinbox (x=150, y=82) -> Up x2 (2 -> 4 wizards)
+            x11.click(qx0 + 150, qy0 + 82)
+            time.sleep(0.15)
+            x11.key("Up")
+            time.sleep(0.08)
+            x11.key("Up")
+            time.sleep(0.2)
+
+            # Row 2 Teams combo (x=500, y=82) -> Down x2 (Free-for-All -> 1 vs All AI)
+            x11.click(qx0 + 500, qy0 + 82)
+            time.sleep(0.2)
+            x11.key("Down")
+            time.sleep(0.08)
+            x11.key("Down")
+            time.sleep(0.08)
+            x11.key("Return")
+            time.sleep(0.25)
+
+            # 3) Health slider (SLIDERBAR_2: 600,175,775,200) -> focus + Home key sets 100 HP!
+            x11.click(*sb_menu_pt(qrect, 687, 187, top_bar_h=102))
+            time.sleep(0.15)
+            x11.key("Home")
+            time.sleep(0.2)
+            # 4) Player 1 Handicap slider (SLIDERBAR_14: 125,50,325,75) -> focus + End key sets 50% (50 HP)!
+            x11.click(*sb_menu_pt(qrect, 225, 62, top_bar_h=102))
+            time.sleep(0.15)
+            x11.key("End")
+            time.sleep(0.3)
+            p_qb_cfg = record("p2_18_quick_battle_configured", "p2_18_quick_battle_configured", qrect)
+
+            # 5) Click Start (TEXTBUTTON_2: 600,490,775,525 -> center 687,507) -> Opens Portmanteau!
+            x11.click(*sb_menu_pt(qrect, 687, 507, top_bar_h=102))
+            t_pm = wait_for_title(display, qwid, "Quick Battle Spell Box", timeout_s=10.0)
+            time.sleep(0.5)
+            p_pm_open = record("p2_19_qb_portmanteau_open", "p2_19_qb_portmanteau_open", qrect)
+            check("qb_portmanteau_opened", "Quick Battle Spell Box" in t_pm, f"title={t_pm!r}")
+
+            # 6) Slot 3 sampled ingredients into Law, Neutral, and Chaos talismans in Portmanteau!
+            for item_idx, tal_pos in [
+                (0, (240, 50)),   # Law talisman 0
+                (1, (146, 50)),   # Neutral talisman 0
+                (2, (52, 50)),    # Chaos talisman 0
+            ]:
+                ix = 332 + item_idx * 83
+                x11.click(*menu_pt(qrect, ix, 136))
+                time.sleep(0.2)
+                x11.click(*menu_pt(qrect, *tal_pos))
+                time.sleep(0.25)
+            p_pm_slotted = record("p2_20_qb_portmanteau_slotted", "p2_20_qb_portmanteau_slotted", qrect)
+            pm_mae = image_mae(p_pm_open, p_pm_slotted)
+            check("qb_portmanteau_spells_slotted", pm_mae > 0.4, f"MAE={pm_mae}")
+
+            # 7) Click 'Start battle' (actions_[3]: center 636, 76 in 800x600 Portmanteau coords)
+            x11.click(*menu_pt(qrect, 636, 76))
+            t_qblive = wait_for_title(display, qwid, "Quick Battle —", timeout_s=15.0)
+            _, qrect = find_mnm_window_rect(display, "Magic & Mayhem", timeout_s=10.0)
+            wait_for_battle_loaded(qrect, "p2_qb_live", timeout_s=15.0)
+            time.sleep(0.6)
+            p_qb_live = record("p2_21_qb_live_battle", "p2_21_qb_live_battle", qrect)
+            check("qb_live_battle_launched", "Quick Battle —" in t_qblive, f"title={t_qblive!r}")
+
+            # 8) Cast spell 1, rotate camera Q, enable 2x speed, and march wizard toward center via minimap!
+            x11.key("1")
+            time.sleep(0.25)
+            x11.click(*win_pt(qrect, 0.55, 0.48), button=3)
+            time.sleep(0.5)
+            x11.key("q")
+            time.sleep(0.45)
+            p_qb_act = record("p2_22_qb_live_battle_action", "p2_22_qb_live_battle_action", qrect)
+            check(
+                "qb_live_battle_interactive",
+                image_mae(p_qb_live, p_qb_act) > 2.0,
+                f"MAE={image_mae(p_qb_live, p_qb_act)}",
+            )
+
+            # Click '2x' speed button on top MissionOverlay bar (x=479, y=14)
+            qx0, qy0, qx1, qy1 = qrect
+            x11.click(qx0 + 479, qy0 + 14)
+            time.sleep(0.25)
+            # Right-click center of minimap (x=84, y=616) to engage the 3 enemy wizards in the open plains!
+            x11.click(qx0 + 84, qy0 + 616, button=3)
+            time.sleep(0.25)
+
+            # 9) Wait for Quick Battle to naturally finish (Victory or Defeat -> auto-saved .mnr!)
+            qb_replays_dir = p2_qb_saves / "replays"
+            outcome_reached = False
+            deadline = time.monotonic() + 85.0
+            while time.monotonic() < deadline:
+                if qb_replays_dir.is_dir() and any(qb_replays_dir.glob("*.mnr")):
+                    outcome_reached = True
+                    break
+                cur_t = get_mnm_window_title(display)
+                if "Quick Battle Victory" in cur_t or "Quick Battle Defeat" in cur_t:
+                    outcome_reached = True
+                    break
+                time.sleep(0.8)
+            check("qb_battle_reached_outcome", outcome_reached, f"replays={list(qb_replays_dir.glob('*.mnr')) if qb_replays_dir.is_dir() else []}")
+
+            # Wait ~2.2s for death finale visual effect to complete so OutcomeBanner appears
+            time.sleep(2.2)
+            p_qb_banner = record("p2_23_qb_outcome_banner", "p2_23_qb_outcome_banner", qrect)
+
+            # 10) Click 'Continue' button on OutcomeBannerWidget (centered over viewport) if still in battle
+            cur_t = get_mnm_window_title(display)
+            if "Quick Battle Victory" not in cur_t and "Quick Battle Defeat" not in cur_t:
+                # OutcomeBannerWidget Continue button sits at ~(0.38, 0.34) of the 1024x740 window
+                for cx_frac, cy_frac in [(0.38, 0.34), (0.39, 0.36), (0.40, 0.38), (0.42, 0.44)]:
+                    x11.click(*win_pt(qrect, cx_frac, cy_frac))
+                    time.sleep(0.45)
+                    cur_t = get_mnm_window_title(display)
+                    if "Quick Battle Victory" in cur_t or "Quick Battle Defeat" in cur_t:
+                        break
+            t_res = wait_for_title(
+                display, qwid, ("Quick Battle Victory", "Quick Battle Defeat"), timeout_s=8.0
+            )
+            time.sleep(0.5)
+            p_qb_res = record("p2_24_qb_outcome_screen", "p2_24_qb_outcome_screen", qrect)
+            check(
+                "qb_outcome_result_screen_displayed",
+                "Quick Battle Victory" in t_res or "Quick Battle Defeat" in t_res,
+                f"title={t_res!r} MAE_from_banner={image_mae(p_qb_banner, p_qb_res)}",
+            )
+
+            # 11) Click Quit on QuickBattleResultWidget (TEXTBUTTON_3: 425,525,650,575 -> center 537, 550)
+            x11.click(*menu_pt(qrect, 537, 550))
+            t_back = wait_for_title(display, qwid, "Pure Native Campaign", timeout_s=8.0)
+            time.sleep(0.4)
+            record("p2_25_qb_returned_main_menu", "p2_25_qb_returned_main_menu", qrect)
+            check("qb_roundtrip_returned_main_menu", "Pure Native Campaign" in t_back, f"title={t_back!r}")
+        finally:
+            report["p2QuickBattleExit"] = stop_proc(qb_proc, "mnm-native-p2-quickbattle")
+            qb_lf.close()
+
+    audit_logs(audited_logs)
+    return 1 if report["errors"] else 0
 
 
 # ---------------------------------------------------------------------------
@@ -706,9 +1276,11 @@ def run_live_walkthrough_mode(
 def main() -> int:
     ap = argparse.ArgumentParser(description="Live mnm-native GUI walkthrough on real Apple M1 OpenGL")
     ap.add_argument("--mode", choices=("ui-audit", "live-walkthrough"), required=True)
+    ap.add_argument("--part", choices=("all", "1", "2"), default="all")
     ap.add_argument("--build-dir", required=True)
     ap.add_argument("--assets", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--sav-fixture", default="")
     ap.add_argument("--coords-json", default="")
     ap.add_argument("--inside-kwin", action="store_true", help=argparse.SUPPRESS)
     args = ap.parse_args()
@@ -746,10 +1318,13 @@ def main() -> int:
             sys.executable, "-B", str(Path(__file__).resolve()),
             "--inside-kwin",
             "--mode", args.mode,
+            "--part", args.part,
             "--build-dir", str(Path(args.build_dir).resolve()),
             "--assets", str(Path(args.assets).resolve()),
             "--out", str(out_dir),
         ]
+        if args.sav_fixture:
+            inner_cmd += ["--sav-fixture", str(Path(args.sav_fixture).resolve())]
         if args.coords_json:
             inner_cmd += ["--coords-json", str(Path(args.coords_json).resolve())]
         import shlex
@@ -777,7 +1352,7 @@ def main() -> int:
                 env=env,
                 stdout=kwin_log,
                 stderr=subprocess.STDOUT,
-                timeout=360,
+                timeout=480,
             )
         finally:
             kwin_log.close()

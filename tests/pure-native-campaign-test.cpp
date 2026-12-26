@@ -1620,6 +1620,12 @@ void testNativePreferencesAndOriginalSavImport(const std::filesystem::path &asse
             "real mid-battle .sav must pause for Resume Battle confirmation");
     require(window.confirmModalWidget() != nullptr && window.confirmModalWidget()->modalActive(),
             "real mid-battle .sav must open NativeConfirmModal");
+    if (auto *resumeBtn =
+            window.confirmModalWidget()->findChild<QPushButton *>(QStringLiteral("nativeModalButton0"))) {
+      const int textPx = QFontMetrics(resumeBtn->font()).horizontalAdvance(resumeBtn->text());
+      require(textPx < resumeBtn->width(),
+              "NativeConfirmModal 'Resume Battle' label must fit inside its button without clipping");
+    }
     Q_EMIT window.confirmModalWidget()->answerRequested(
         0u, window.confirmModalWidget()->modalSequence());
     QApplication::processEvents();

@@ -343,6 +343,72 @@ void testLiveRecordSavePlaybackAndKeyframeSeek(const fs::path &install, const fs
   check(scanned.size() == 1u && scanned[0].filename == "valid.mnr" && scanned[0].finalTick == 45u &&
             scanned[0].inputCount == 2u && scanned[0].checkpointCount == 3u,
         "scanSavedBattleReplays must list valid .mnr and skip symlinks");
+
+  // Regression: commands recorded while paused AT finalTick (e.g. spell cast right before
+  // clicking Save Replay) must be applied before verifying finalStateHash on playback & seek.
+  PureNativeBattleOptions pausedOpts;
+  pausedOpts.assetsRoot = install;
+  pausedOpts.realmScenario = std::string("spellbook:CFsec01");
+  pausedOpts.seed = 4321u;
+  pausedOpts.enableAudio = false;
+  pausedOpts.silentAudio = true;
+  PureNativeBattleWindow pausedWin(pausedOpts);
+  pausedWin.resize(960, 700);
+  pausedWin.show();
+  pausedWin.initializeForTests();
+  QApplication::processEvents();
+  pausedWin.replayController().setKeyframeIntervalTicks(10u);
+  auto *pausedStepBtn = pausedWin.findChild<QPushButton *>("Step");
+  check(pausedStepBtn != nullptr && pausedWin.session() != nullptr, "paused replay session missing");
+  for (int i = 0; i < 10; ++i)
+    pausedStepBtn->click();
+  QApplication::processEvents();
+  check(pausedWin.session()->tick() == 10u, "expected paused tick 10");
+
+  // Issue a command AT finalTick (10) right before saving without stepping further.
+  const auto pStatus = *pausedWin.session()->battle();
+  const auto pWizPos =
+      pausedWin.session()->committed().world.creatures.at(pStatus.wizard.slot).ai.position;
+  for (int r = 1; r <= 6 && pausedWin.replayController().recordedInputCount() < 1u; ++r) {
+    for (int dy = -r; dy <= r && pausedWin.replayController().recordedInputCount() < 1u; ++dy) {
+      for (int dx = -r; dx <= r && pausedWin.replayController().recordedInputCount() < 1u; ++dx) {
+        if (std::abs(dx) != r && std::abs(dy) != r)
+          continue;
+        Q_EMIT const_cast<mnm::hud::GameplayHudWidget &>(pausedWin.hud())
+            .minimapOrderRequested({pWizPos.x + dx, pWizPos.y + dy, pWizPos.z}, false);
+        QApplication::processEvents();
+      }
+    }
+  }
+  check(pausedWin.replayController().recordedInputCount() == 1u,
+        "paused finalTick command must be recorded at tick 10");
+
+  const auto [finalTickSnap, finalTickHash] =
+      mnm::shell::captureReplaySnapshotAndHash(*pausedWin.session());
+  (void)finalTickSnap;
+  const fs::path finalTickReplay = tmpDir / "final-tick-cmd.mnr";
+  QString finalTickErr;
+  check(pausedWin.saveReplayTo(finalTickReplay, &finalTickErr),
+        "saveReplayTo with finalTick command failed");
+  check(pausedWin.loadReplayFrom(finalTickReplay, &finalTickErr),
+        "loadReplayFrom with finalTick command failed");
+  auto *pausedReplayStep = pausedWin.findChild<QPushButton *>("replayStepButton");
+  check(pausedReplayStep != nullptr, "replayStepButton missing");
+  for (int i = 0; i < 10; ++i)
+    pausedReplayStep->click();
+  QApplication::processEvents();
+  check(pausedWin.replayController().atEnd() && pausedWin.replayController().finalHashVerified() &&
+            !pausedWin.replayController().lastDesync().has_value(),
+        "replay with command recorded at finalTick must verify cleanly without desync");
+  const auto [replayedFinalTickSnap, replayedFinalTickHash] =
+      mnm::shell::captureReplaySnapshotAndHash(*pausedWin.session());
+  (void)replayedFinalTickSnap;
+  check(replayedFinalTickHash == finalTickHash,
+        "replayed finalTick hash must match recorded hash bit-for-bit");
+  check(pausedWin.seekReplayTo(0u) && pausedWin.seekReplayTo(10u) &&
+            pausedWin.replayController().finalHashVerified() &&
+            !pausedWin.replayController().lastDesync().has_value(),
+        "seeking to finalTick with paused-at-finalTick command must verify without desync");
 }
 
 } // namespace

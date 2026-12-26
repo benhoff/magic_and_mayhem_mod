@@ -4,6 +4,7 @@
 #include "menu_assets.hpp"
 #include "menu_fonts.hpp"
 #include <QEvent>
+#include <QFontMetrics>
 #include <QKeyEvent>
 #include <QLinearGradient>
 #include <QPainter>
@@ -141,18 +142,34 @@ QRect NativeConfirmModal::panelRect() const {
 void NativeConfirmModal::arrange() {
     const QRect pr = panelRect();
     const double scale = std::clamp(double(pr.width()) / 580.0, 0.65, 1.2);
-    const int btnW = qRound(132.0 * scale);
+    const bool twoButtons = !button1_->isHidden();
+    const int minBtnW = qRound(132.0 * scale);
+    const int maxBtnW = twoButtons ? std::max(minBtnW, qRound(pr.width() * 0.39))
+                                   : std::max(minBtnW, qRound(pr.width() * 0.72));
     const int btnH = qRound(38.0 * scale);
     const int btnY = pr.bottom() - qRound(pr.height() * 0.22) - btnH / 2;
-    const QFont btnFont = mnm::ui::menuFont(this, mnm::ui::MenuFontRole::Heading, 0.85 * scale);
+
+    QFont btnFont = mnm::ui::menuFont(this, mnm::ui::MenuFontRole::Heading, 0.85 * scale);
+    auto widestTextPx = [&](const QFont& f) {
+        const QFontMetrics fm(f);
+        int w = fm.horizontalAdvance(button0_->text());
+        if (twoButtons)
+            w = std::max(w, fm.horizontalAdvance(button1_->text()));
+        return w;
+    };
+    const int horizPad = std::max(16, qRound(20.0 * scale));
+    while (btnFont.pixelSize() > 11 && widestTextPx(btnFont) + horizPad > maxBtnW) {
+        btnFont.setPixelSize(btnFont.pixelSize() - 1);
+    }
+    const int btnW = std::clamp(widestTextPx(btnFont) + horizPad, minBtnW, maxBtnW);
     button0_->setFont(btnFont);
     button1_->setFont(btnFont);
 
-    if (!button1_->isHidden()) {
-        const int leftX = pr.left() + qRound(pr.width() * 0.30) - btnW / 2;
-        const int rightX = pr.left() + qRound(pr.width() * 0.70) - btnW / 2;
-        button0_->setGeometry(leftX, btnY, btnW, btnH);
-        button1_->setGeometry(rightX, btnY, btnW, btnH);
+    if (twoButtons) {
+        const int leftCenter = pr.left() + qRound(pr.width() * 0.29);
+        const int rightCenter = pr.left() + qRound(pr.width() * 0.71);
+        button0_->setGeometry(leftCenter - btnW / 2, btnY, btnW, btnH);
+        button1_->setGeometry(rightCenter - btnW / 2, btnY, btnW, btnH);
     } else {
         button0_->setGeometry(pr.center().x() - btnW / 2, btnY, btnW, btnH);
     }

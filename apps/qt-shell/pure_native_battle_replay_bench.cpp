@@ -241,7 +241,7 @@ bool PureNativeBattleWindow::loadReplayFrom(const std::filesystem::path &path, Q
     session_ = std::move(nextScene);
     gpuDirect_ = useSharedGl;
     replay_ = std::move(nextReplay);
-    replay_.verifyPlaybackState(*session_);
+    replay_.completeAndVerifyPlaybackTick(*session_);
 
     mode_ = encounter::battleMode(session_->world().state().campaign);
     if (modeCombo_)
@@ -331,6 +331,7 @@ bool PureNativeBattleWindow::seekReplayTo(std::uint32_t targetTick) {
 void PureNativeBattleWindow::promptSaveReplay() {
   if (!session_ || !replay_.isRecording())
     return;
+  const bool wasRunning = isBattleRunning();
   pause();
   router_->setSuspended(true);
   QFileDialog dialog(this, QStringLiteral("Save Battle Replay"));
@@ -339,14 +340,33 @@ void PureNativeBattleWindow::promptSaveReplay() {
   dialog.setFileMode(QFileDialog::AnyFile);
   dialog.setNameFilter(QStringLiteral("Native battle replay (*.mnr)"));
   dialog.setDefaultSuffix(QStringLiteral("mnr"));
+  if (options_.autoSaveReplayDir && !options_.autoSaveReplayDir->empty()) {
+    std::error_code ec;
+    std::filesystem::create_directories(*options_.autoSaveReplayDir, ec);
+    if (std::filesystem::is_directory(*options_.autoSaveReplayDir, ec))
+      dialog.setDirectory(QString::fromStdString(options_.autoSaveReplayDir->string()));
+  }
+  const auto status = session_->battle();
+  const std::string label = (status && !status->realmLabel.empty())
+                                ? status->realmLabel
+                                : nativeBattleModeName(mode_).toStdString();
+  dialog.selectFile(QStringLiteral("%1-t%2.mnr")
+                        .arg(sanitizeReplayStem(label))
+                        .arg(session_->tick()));
   const int accepted = dialog.exec();
   router_->setSuspended(false);
-  if (!accepted)
-    return;
-  saveReplayTo(dialog.selectedFiles().first().toStdString());
+  if (accepted && !dialog.selectedFiles().isEmpty())
+    saveReplayTo(dialog.selectedFiles().first().toStdString());
+  if (wasRunning && canAutoResumeBattle()) {
+    startRenderLoop();
+    if (viewport_)
+      viewport_->setFocus();
+    refreshHudOnly();
+  }
 }
 
 void PureNativeBattleWindow::promptLoadReplay() {
+  const bool wasRunning = isBattleRunning();
   pause();
   router_->setSuspended(true);
   QFileDialog dialog(this, QStringLiteral("Open Battle Replay"));
@@ -354,10 +374,22 @@ void PureNativeBattleWindow::promptLoadReplay() {
   dialog.setAcceptMode(QFileDialog::AcceptOpen);
   dialog.setFileMode(QFileDialog::ExistingFile);
   dialog.setNameFilter(QStringLiteral("Native battle replay (*.mnr)"));
+  if (options_.autoSaveReplayDir && !options_.autoSaveReplayDir->empty()) {
+    std::error_code ec;
+    if (std::filesystem::is_directory(*options_.autoSaveReplayDir, ec))
+      dialog.setDirectory(QString::fromStdString(options_.autoSaveReplayDir->string()));
+  }
   const int accepted = dialog.exec();
   router_->setSuspended(false);
-  if (!accepted)
+  if (!accepted || dialog.selectedFiles().isEmpty()) {
+    if (wasRunning && canAutoResumeBattle()) {
+      startRenderLoop();
+      if (viewport_)
+        viewport_->setFocus();
+      refreshHudOnly();
+    }
     return;
+  }
   loadReplayFrom(dialog.selectedFiles().first().toStdString());
 }
 

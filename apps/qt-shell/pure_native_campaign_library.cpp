@@ -137,6 +137,9 @@ bool PureNativeCampaignWindow::openReplayBrowser(QString *error) {
       dialog.setAcceptMode(QFileDialog::AcceptOpen);
       dialog.setFileMode(QFileDialog::ExistingFile);
       dialog.setNameFilter(QStringLiteral("Native battle replay (*.mnr)"));
+      std::error_code ec;
+      if (std::filesystem::is_directory(replaysDir(), ec))
+        dialog.setDirectory(QString::fromStdString(replaysDir().string()));
       if (!dialog.exec())
         return;
       QString err;

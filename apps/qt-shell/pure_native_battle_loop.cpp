@@ -63,7 +63,7 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
     const auto before = lastAudioSnapshot_;
     replay_.applyScheduledInputs(*session_, session_->tick());
     const bool advanced = session_->stepSimulationOnly();
-    replay_.verifyPlaybackState(*session_);
+    replay_.completeAndVerifyPlaybackTick(*session_);
     const auto status = session_->battle();
     const auto vis = session_->minimapVisibility();
     const auto prof = session_->encounterProfile();
@@ -289,7 +289,7 @@ void PureNativeBattleWindow::stepSession() {
     const auto before = lastAudioSnapshot_;
     replay_.applyScheduledInputs(*session_, session_->tick());
     session_->step();
-    replay_.verifyPlaybackState(*session_);
+    replay_.completeAndVerifyPlaybackTick(*session_);
     const auto status = session_->battle();
     const auto vis = session_->minimapVisibility();
     const auto prof = session_->encounterProfile();
