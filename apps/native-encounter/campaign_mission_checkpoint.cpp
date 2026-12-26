@@ -10,7 +10,7 @@ namespace {
 
 // Binary codec for MNMMIS01 CampaignMissionCheckpoint.
 constexpr std::array<std::uint8_t, 8> kMissionMagic{{'M', 'N', 'M', 'M', 'I', 'S', '0', '1'}};
-constexpr std::uint32_t kMissionVersion = 13;
+constexpr std::uint32_t kMissionVersion = 14;
 constexpr std::size_t kMaxMissionBytes = 32u * 1024u * 1024u;
 constexpr std::uint32_t kMaxString = 8192;
 constexpr std::uint32_t kMaxList = 4096;
@@ -359,6 +359,18 @@ game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &cp) {
     w.i32(seg.param20);
     w.i32(seg.param24);
   }
+  // MNMMIS01 v14: persist per-slot CColorEffect PrintFX / ColorLUT state restored from .sav
+  // so invisibility, illusion, summon/unsummon fade, and LUT effects survive re-anchors.
+  need(cp.savedCreaturePrintFx.size() <= kMaxList,
+       "mission savedCreaturePrintFx exceed limit");
+  w.u32(static_cast<std::uint32_t>(cp.savedCreaturePrintFx.size()));
+  for (const auto &[slot, pfx] : cp.savedCreaturePrintFx) {
+    w.u32(static_cast<std::uint32_t>(slot));
+    w.u32(pfx.programId);
+    w.u32(pfx.stepIndex);
+    w.u32(pfx.stepTick);
+    w.u32(pfx.colorLutPalette);
+  }
   return w.out;
 }
 
@@ -657,6 +669,19 @@ CampaignMissionCheckpoint decodeMissionCheckpoint(const game::Bytes &bytes) {
       cp.savedLightningSegments.push_back(seg);
     }
   }
+  if (version >= 14u) {
+    const auto pfxCount = r.u32();
+    need(pfxCount <= kMaxList, "mission savedCreaturePrintFx count exceeds limit");
+    for (std::uint32_t i = 0u; i < pfxCount; ++i) {
+      const unsigned slot = r.u32();
+      CampaignMissionCheckpoint::SavedCreaturePrintFx pfx;
+      pfx.programId = r.u32();
+      pfx.stepIndex = r.u32();
+      pfx.stepTick = r.u32();
+      pfx.colorLutPalette = r.u32();
+      cp.savedCreaturePrintFx[slot] = pfx;
+    }
+  }
 
   need(r.pos == bytes.size(), "unexpected trailing bytes in mission checkpoint");
   return cp;
@@ -693,6 +718,7 @@ CampaignMissionCheckpoint CampaignMissionSession::exportCheckpoint() const {
   cp.ownerMarkerColors = ownerMarkerColors_;
   cp.hasOwnerMarkerColors = hasOwnerMarkerColors_;
   cp.savedLightningSegments = savedLightningSegments_;
+  cp.savedCreaturePrintFx = savedCreaturePrintFx_;
   if (hasCustomEventAreas_)
     cp.eventAreas = runner_.areas().allAreas();
   return cp;

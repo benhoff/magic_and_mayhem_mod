@@ -567,23 +567,32 @@ void EncounterScene::trackExtendedEffectAndProjectileVisuals(
     spawnExplosionEffect(impFine, impCell, state.world.dimensions, imp.largeExplosion);
     explodedCellsThisTick.insert({impCell.x, impCell.y, impCell.z});
   }
-  // Exact Chaos.exe 0x0048bcab (Disenchant SPELL_43) and 0x0048d461 (Bury SPELL_38):
-  // under originalRules, BlastWave detonation frees the parent effect slot immediately
-  // and records a kPe32SoundBlastExplode (1013) cue with aux == spellId. Trigger the
-  // staggered 3D [ANI_51] sparkle curtain directly from that cue as well.
+  // Exact Chaos.exe 0x0048bcab (Disenchant SPELL_43), 0x0048d461 (Bury SPELL_38),
+  // 0x0048b375 (Super Fireball SPELL_62 / Explode SPELL_89), and 0x0048dc0f (Fire SPELL_58):
+  // BlastWave detonation records a kPe32SoundBlastExplode (1013) cue with aux == spellId.
+  // Spawn the exact 0x00489200 staggered 3D BlastWave sprite wave ([ANI_51]/[ANI_48]/[ANI_59]).
+  std::set<std::tuple<int, int, int>> fireBlastWaveCellsThisTick;
   for (const auto &cue : encounter::simulationCues(state)) {
     if (cue.seq <= lastSeenBlastSparkleCueSeq_)
       continue;
     if (cue.kind != encounter::SimulationCueKind::effectCue ||
-        cue.spellOrCueId != game::kPe32SoundBlastExplode ||
-        (cue.auxArg != 38u && cue.auxArg != 43u)) {
+        cue.spellOrCueId != game::kPe32SoundBlastExplode) {
       continue;
     }
-    lastSeenBlastSparkleCueSeq_ = cue.seq;
-    if (burySparkleCellsThisTick.insert({cue.position.x, cue.position.y, cue.position.z}).second) {
-      spawnBurySparkleCurtain(
-          game::Point{cue.position.x, cue.position.y, cue.position.z},
-          cue.auxArg, state);
+    if (cue.auxArg == 38u || cue.auxArg == 43u) {
+      lastSeenBlastSparkleCueSeq_ = cue.seq;
+      if (burySparkleCellsThisTick.insert({cue.position.x, cue.position.y, cue.position.z}).second) {
+        spawnBurySparkleCurtain(
+            game::Point{cue.position.x, cue.position.y, cue.position.z},
+            cue.auxArg, state);
+      }
+    } else if (cue.auxArg == 58u || cue.auxArg == 62u || cue.auxArg == 89u) {
+      lastSeenBlastSparkleCueSeq_ = cue.seq;
+      if (fireBlastWaveCellsThisTick.insert({cue.position.x, cue.position.y, cue.position.z}).second) {
+        spawnFireBlastWaveCloud(
+            game::Point{cue.position.x, cue.position.y, cue.position.z},
+            cue.auxArg, state);
+      }
     }
   }
   if (pe32Particles_) {

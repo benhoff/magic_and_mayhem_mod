@@ -849,6 +849,8 @@ class EncounterScene {
                              unsigned spellId);
   void spawnBurySparkleCurtain(game::Point aimCell, unsigned spellId,
                                const command_session::Continuation &state);
+  void spawnFireBlastWaveCloud(game::Point aimCell, unsigned spellId,
+                               const command_session::Continuation &state);
   void spawnMagicMistCloudWave(game::Point aimCell,
                                const command_session::model::Extent &dims);
   void spawnFloatingNumberEffect(game::Point cell, int value,

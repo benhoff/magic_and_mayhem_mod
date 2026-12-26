@@ -7674,6 +7674,25 @@ int main(int argc, char **argv) try {
     bolt.worldZ = basePos.z * 16 + 16;
     bolt.remainingTicks = 3;
     sw.effects.push_back(bolt);
+    // Active ET 22 WIZARD_DIE effect (Celtic_R1 t=1043 [REANCHOR]).
+    SavedWorldEffect wizDie{};
+    wizDie.effectId = 14u;
+    wizDie.effectType = 22u;
+    wizDie.owner = 0;
+    wizDie.tileX = basePos.x;
+    wizDie.tileY = basePos.y;
+    wizDie.tileZ = basePos.z;
+    wizDie.worldX = basePos.x * 32 + 16;
+    wizDie.worldY = basePos.y * 32 + 16;
+    wizDie.worldZ = basePos.z * 16 + 48;
+    wizDie.anim.animId = 1u;
+    wizDie.anim.frameIndex = 5u;
+    sw.effects.push_back(wizDie);
+    // Attach PrintFX + ColorLUT to the living creature so MNMMIS01 v14 persistence is verified.
+    sw.creatures[0].printFxStack = {0u, 7u};
+    sw.creatures[0].printFxStepIndex = 2u;
+    sw.creatures[0].printFxStepTick = 4u;
+    sw.creatures[0].colorLutPalette = 3u;
     // Open exit portal effect (ET 62).
     SavedWorldEffect portalEff{};
     portalEff.effectId = 13u;
@@ -7710,31 +7729,51 @@ int main(int argc, char **argv) try {
     require(hasPortalObs,
             "restoreSavedOpenPortals must add a permanent owner-0 ObservationPoint (range 6)");
     bool hasEt21 = false;
+    bool hasEt22 = false;
     require(cAfter.native.wizards.has_value(), "Greek R5 must have wizard state");
     for (const auto &ef : cAfter.native.wizards->effects) {
       if (ef.active && ef.placement.active && ef.placement.type == 21u &&
           ef.extended && ef.extended->kind == mnm::command_session::NativeExtendedEffectKind::lightning &&
           ef.extended->resolved && ef.extended->remainingTicks == 3u) {
         hasEt21 = true;
-        break;
+      }
+      if (ef.active && ef.placement.active && ef.placement.type == 22u &&
+          ef.extended && ef.extended->kind == mnm::command_session::NativeExtendedEffectKind::terrainEdit &&
+          ef.extended->resolved && ef.extended->hopsRemaining == 22u &&
+          ef.extended->remainingTicks == 24u) {
+        hasEt22 = true;
       }
     }
     require(hasEt21,
             "restoreSavedActiveEffects must restore active ET 21 Lightning for [FXA_21] dynamic light");
+    require(hasEt22,
+            "restoreSavedActiveEffects must restore active ET 22 WIZARD_DIE for [FXA_22] dynamic light");
     require(sessGr.savedLightningSegments().size() == 1u &&
                 sessGr.savedLightningSegments()[0].remainingTicks == 3 &&
                 sessGr.savedLightningSegments()[0].z0 == lseg.z0,
             "applyOriginalSavedWorld must retain saved 0x004e0fd0 lightning segments");
+    require(sessGr.savedCreaturePrintFx().size() == 1u &&
+                sessGr.savedCreaturePrintFx().begin()->second.programId == 7u &&
+                sessGr.savedCreaturePrintFx().begin()->second.stepIndex == 2u &&
+                sessGr.savedCreaturePrintFx().begin()->second.stepTick == 4u &&
+                sessGr.savedCreaturePrintFx().begin()->second.colorLutPalette == 3u,
+            "applyOriginalSavedWorld must populate savedCreaturePrintFx from creature-word-lists");
     const auto cpBytes = sessGr.exportCheckpointBytes();
     const auto dec = decodeMissionCheckpoint(cpBytes);
     require(dec.savedLightningSegments.size() == 1u &&
                 dec.savedLightningSegments[0].x0 == lseg.x0 &&
                 dec.savedLightningSegments[0].remainingTicks == 3,
             "MNMMIS01 v13 must persist savedLightningSegments verbatim");
+    require(dec.savedCreaturePrintFx.size() == 1u &&
+                dec.savedCreaturePrintFx.begin()->second.programId == 7u &&
+                dec.savedCreaturePrintFx.begin()->second.colorLutPalette == 3u,
+            "MNMMIS01 v14 must persist savedCreaturePrintFx verbatim");
     auto resumedGr = loadedGr.resume(cpBytes);
     require(resumedGr.savedLightningSegments().size() == 1u &&
+                resumedGr.savedCreaturePrintFx().size() == 1u &&
+                resumedGr.savedCreaturePrintFx().begin()->second.programId == 7u &&
                 !resumedGr.continuation().world.creatures[0].ai.active,
-            "Resumed mission must preserve savedLightningSegments and inactive slot 0");
+            "Resumed mission must preserve savedLightningSegments, savedCreaturePrintFx, and inactive slot 0");
   }
 
   std::cout << "native-campaign-mission-test: all checks passed\n";

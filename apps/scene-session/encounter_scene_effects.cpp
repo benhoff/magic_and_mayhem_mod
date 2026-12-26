@@ -172,6 +172,43 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
       const game::Point cell{ex.aim.x, ex.aim.y, ex.aim.z};
       trackedExtendedEffects_[{i, ef.generation}] =
           TrackedExtendedEffectVisual{ef.spell, ex.kind, fine, cell, ex.appliedCount, ex.resolved, false};
+      if (ef.placement.type == 22u && ex.hopsRemaining == 22u &&
+          dims.x > 0 && dims.y > 0 && dims.z > 0) {
+        // Restore in-flight ET 22 WIZARD_DIE ([FXA_22] LightSourceDiameter = 10 + Effects9.ani)
+        // visual controller on .sav load / re-anchor.
+        const int maxFx = std::max(0, dims.x * 32 - 1);
+        const int maxFy = std::max(0, dims.y * 32 - 1);
+        const int maxFz = std::max(0, dims.z * 16 - 1);
+        ActiveWizardDeathEffect wEff;
+        wEff.slotId = nextWizardDeathSlot_++;
+        wEff.generation = 1u;
+        wEff.cell = cell;
+        const int wfx = ef.placement.active ? int(ef.placement.units[0]) : (cell.x * 32 + 16);
+        const int wfy = ef.placement.active ? int(ef.placement.units[1]) : (cell.y * 32 + 16);
+        const int wfz = ef.placement.active ? int(ef.placement.units[2]) : (cell.z * 16 + 48);
+        wEff.fine = {
+            std::clamp(wfx, 0, maxFx),
+            std::clamp(wfy, 0, maxFy),
+            std::clamp(wfz, 0, maxFz)};
+        const std::uint32_t age =
+            (state.native.tick >= ex.appliedCount) ? (state.native.tick - ex.appliedCount) : 0u;
+        wEff.ageTicks = age;
+        if (!wizardDieRecords_.empty()) {
+          wEff.controller.emplace(wizardDieRecords_);
+          wEff.controller->start(false);
+          bool done = false;
+          for (std::uint32_t f = 0u; f <= std::min<std::uint32_t>(age, 36u); ++f) {
+            if (wEff.controller->tick() == -1) {
+              done = true;
+              break;
+            }
+          }
+          if (!done)
+            wizardDeathEffects_.push_back(std::move(wEff));
+        } else {
+          wizardDeathEffects_.push_back(std::move(wEff));
+        }
+      }
     }
     // Restore in-flight Disenchant (SPELL_43, ET 44/45) [ANI_48] (EFFECTS1 seq 13)
     // BlastWave sparkle curtain directly from saved/restored disenchantNodes on .sav
@@ -779,6 +816,106 @@ void EncounterScene::spawnBurySparkleCurtain(
   }
   if (spawned > 0u)
     ++totalBuryBurstVisualsSpawned_;
+}
+
+void EncounterScene::spawnFireBlastWaveCloud(
+    game::Point aimCell, unsigned spellId,
+    const command_session::Continuation &state) {
+  // Exact Chaos.exe 0x00489200 + 0x0049f5c0 -> 0x0049f6e0 -> 0x004a02e0 -> ET 44 -> ET 45:
+  // Super Fireball (SPELL_62), Explode (SPELL_89), and Fire THROWCAST (SPELL_58) spawn a
+  // staggered 3D BlastWave cloud of golden-orange [ANI_59] explosion sprites across every
+  // reachable voxel in MSVC offset order, capped at EffectManager's 1875-slot dynamic pool,
+  // with exact 0x004a0455 delay (dist >> 1) + 1.
+  const auto dims = state.world.dimensions;
+  std::uint32_t aniOrdinal = 59u;
+  if (aniOrdinal >= effectAniRecipes_.size() || effectAniRecipes_[aniOrdinal].records.empty()) {
+    aniOrdinal = 56u;
+  }
+  if (aniOrdinal >= effectAniRecipes_.size() ||
+      effectAniRecipes_[aniOrdinal].records.empty() ||
+      dims.x <= 0 || dims.y <= 0 || dims.z <= 0) {
+    return;
+  }
+  int initPower = (spellId == 89u) ? 200 : ((spellId == 58u) ? 140 : 180);
+  int falloff = (spellId == 58u) ? 20 : 25;
+  const bool ignoreResistance = (spellId == 58u);
+  if (state.native.wizards) {
+    const auto &wiz = *state.native.wizards;
+    if (spellId == 58u && 58u < wiz.spells.size() && wiz.spells[58u].duration > 0) {
+      initPower = (wiz.spells[58u].duration * 5 + 15) * 4;
+    } else if (spellId < wiz.spellMeta.size()) {
+      const auto &sm = wiz.spellMeta[spellId];
+      if (sm.damage > 0)
+        initPower = sm.damage;
+      if (sm.strength > 0)
+        falloff = sm.strength;
+    }
+  }
+  const int spanFx = dims.x * 32;
+  const int spanFy = dims.y * 32;
+  const int maxFz = std::max(0, dims.z * 16 - 1);
+  auto wrapAxis = [](int v, int span) {
+    int rem = v % span;
+    return rem < 0 ? rem + span : rem;
+  };
+  constexpr std::size_t kPe32BlastDynamicPoolCap = 1875u;
+  std::size_t spawned = 0u;
+  const auto emitCloud = [&](int cx, int cy, int cz, int adx, int ady, int adz) {
+    const int dist = int(std::hypot(std::hypot(double(adx), double(ady)), double(adz)));
+    ActiveTransientEffect eff;
+    eff.slotId = nextTransientEffectSlot_++;
+    eff.generation = 1u;
+    eff.effectType = 45u; // PE32 Effect 0x2d ([FXA_45]: LightSourceDiameter = 0)
+    eff.aniOrdinal = aniOrdinal;
+    eff.fine = {
+        wrapAxis(cx * 32 + 16, spanFx),
+        wrapAxis(cy * 32 + 16, spanFy),
+        std::clamp(cz * 16 + 16, 0, maxFz)};
+    eff.cell = {cx, cy, cz};
+    eff.ageTicks = 0u;
+    eff.maxTicks = 24u;
+    eff.delayTicks = static_cast<std::uint32_t>((dist >> 1) + 1);
+    eff.emitLight = false;
+    eff.lightColor = render::Rgb8{255, 184, 68};
+    eff.controller.emplace(effectAniRecipes_[aniOrdinal].records);
+    transientEffects_.push_back(std::move(eff));
+    ++spawned;
+  };
+
+  if (encounterProfile_) {
+    const auto bw = encounter::propagateNativeBlastWave(
+        state, *encounterProfile_, {aimCell.x, aimCell.y, aimCell.z},
+        std::max(1, initPower), std::max(1, falloff), ignoreResistance);
+    const bool wrap = encounterProfile_->navigationSeal.empty();
+    for (const auto &off : game::pe32BlastOrderMsvcOffsets()) {
+      if (spawned >= kPe32BlastDynamicPoolCap || transientEffects_.size() >= 4096u)
+        break;
+      if (bw.atOffset(off.x, off.y, off.z) <= 0)
+        continue;
+      const int cz = aimCell.z + off.z;
+      if (cz < 0 || cz >= dims.z)
+        continue;
+      const int cy = wrap ? wrapAxis(aimCell.y + off.y, dims.y) : (aimCell.y + off.y);
+      const int cx = wrap ? wrapAxis(aimCell.x + off.x, dims.x) : (aimCell.x + off.x);
+      if (cx < 0 || cx >= dims.x || cy < 0 || cy >= dims.y)
+        continue;
+      emitCloud(cx, cy, cz, std::abs(off.x), std::abs(off.y), std::abs(off.z) >> 1);
+    }
+  } else {
+    const int baseZ = std::clamp(aimCell.z, 0, dims.z - 1);
+    const int maxR = std::clamp(initPower / std::max(1, falloff), 1, 7);
+    for (int dy = -maxR; dy <= maxR && spawned < kPe32BlastDynamicPoolCap; ++dy) {
+      for (int dx = -maxR; dx <= maxR && spawned < kPe32BlastDynamicPoolCap; ++dx) {
+        if (dx * dx + dy * dy > maxR * maxR)
+          continue;
+        emitCloud(wrapAxis(aimCell.x + dx, dims.x),
+                  wrapAxis(aimCell.y + dy, dims.y),
+                  baseZ, std::abs(dx), std::abs(dy), 0);
+      }
+    }
+  }
+  if (spawned > 0u)
+    ++totalExplosionVisualsSpawned_;
 }
 
 void EncounterScene::spawnMagicMistCloudWave(

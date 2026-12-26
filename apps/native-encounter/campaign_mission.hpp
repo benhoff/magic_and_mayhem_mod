@@ -242,6 +242,15 @@ struct CampaignMissionCheckpoint {
     std::int32_t param24 = 0;
   };
   std::vector<SavedLightningSegment> savedLightningSegments;
+  // Exact Chaos.exe CColorEffect::Save (creature-word-lists, +0xbf3..+0xcfb) per-slot
+  // active PrintFX / ColorLUT state restored from .sav (persisted in MNMMIS01 v14).
+  struct SavedCreaturePrintFx {
+    std::uint32_t programId = 0u;
+    std::uint32_t stepIndex = 0u;
+    std::uint32_t stepTick = 0u;
+    std::uint32_t colorLutPalette = 0u;
+  };
+  std::map<unsigned, SavedCreaturePrintFx> savedCreaturePrintFx;
 };
 
 game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &checkpoint);
@@ -359,12 +368,7 @@ public:
   }
   std::uint32_t savedWorldCounter() const { return savedWorldCounter_; }
   void setSavedWorldCounter(std::uint32_t counter) { savedWorldCounter_ = counter; }
-  struct SavedCreaturePrintFx {
-    std::uint32_t programId = 0u;
-    std::uint32_t stepIndex = 0u;
-    std::uint32_t stepTick = 0u;
-    std::uint32_t colorLutPalette = 0u;
-  };
+  using SavedCreaturePrintFx = CampaignMissionCheckpoint::SavedCreaturePrintFx;
   const std::map<unsigned, SavedCreaturePrintFx> &savedCreaturePrintFx() const {
     return savedCreaturePrintFx_;
   }

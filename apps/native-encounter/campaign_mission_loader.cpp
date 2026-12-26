@@ -1516,6 +1516,13 @@ void restoreSavedActiveEffects(
       if (spellId != 72u && spellId != 87u && spellId != 88u && spellId != 100u)
         spellId = 72u;
       extKind = cs::NativeExtendedEffectKind::lightning;
+    } else if (et == 22u) {
+      // Exact Chaos.exe ET 0x16 (FXA_22 WIZARD_DIE, LightSourceDiameter = 10):
+      // restore active wizard-death explosion slot (hopsRemaining = 22u, matching
+      // combat_damage.cpp:696) so [FXA_22] dynamic terrain light, Effects9.ani burst,
+      // and ET 71 firework PRNG cadence stay aligned across .sav loads / re-anchors.
+      spellId = 38u;
+      extKind = cs::NativeExtendedEffectKind::terrainEdit;
     } else if ((spellId == 35u || spellId == 75u || spellId == 76u || spellId == 77u) &&
                et != 6u && et != 7u && et != 30u && et != 8u && et != 13u &&
                et != 17u && et != 44u && et != 45u) {
@@ -1655,6 +1662,24 @@ void restoreSavedActiveEffects(
                               : 3u;
       ex.pulseInterval = 6u;
       ex.pulseCounter = 6u;
+    } else if (et == 22u) {
+      ef.placement.active = true;
+      if (se.worldX > 0 || se.worldY > 0 || se.worldZ > 0) {
+        ef.placement.units = {
+            static_cast<unsigned>(std::max(0, se.worldX)),
+            static_cast<unsigned>(std::max(0, se.worldY)),
+            static_cast<unsigned>(std::max(0, se.worldZ))};
+      } else {
+        ef.placement.units = {
+            static_cast<unsigned>(std::max(0, cell.x) * 32 + 16),
+            static_cast<unsigned>(std::max(0, cell.y) * 32 + 16),
+            static_cast<unsigned>(std::max(0, cell.z) * 16 + 16)};
+      }
+      const unsigned frameIdx = std::min<unsigned>(se.anim.frameIndex, 28u);
+      ex.resolved = true;
+      ex.hopsRemaining = 22u;
+      ex.appliedCount = (savTick >= frameIdx) ? (savTick - frameIdx) : 0u;
+      ex.remainingTicks = (29u > frameIdx) ? (29u - frameIdx) : 1u;
     } else if (et == 14u) {
       // Exact Chaos.exe ET 14 (SPELL_58 Fire active ground tile, 0x00497e89..0x00497f31):
       // restore as a cluster Fire tile (hopsRemaining = 64, appliedCount = 17, damage = 0)

@@ -4,6 +4,8 @@
 #include "../apps/scene-session/encounter_scene.hpp"
 #include "../apps/scene-session/native_source.hpp"
 #include "../apps/native-encounter/encounter.hpp"
+#include "../apps/native-encounter/encounter_cues.hpp"
+#include "../game/simulation/pe32_spell_parity.hpp"
 #include <QApplication>
 #include <QPainter>
 #include <array>
@@ -3278,6 +3280,37 @@ int main(int argc, char **argv) try {
       lsScene->step();
       require(lsScene->pe32Lightning()->activeCount() == 0u,
               "Restored lightning segment (remainingTicks=2) must expire after 2 ticks");
+
+      // Verify MNMMIS01 v14 savedCreaturePrintFx survives openMissionFromBytes into
+      // EncounterScene::seedPrintFxTracker (fixes invisible/illusion PrintFX loss on .sav re-anchors).
+      cp.savedCreaturePrintFx.clear();
+      encounter::CampaignMissionCheckpoint::SavedCreaturePrintFx pfx{};
+      pfx.programId = 6u; // PrintFxId::illusionNormal (in-flight / persistent PrintFX)
+      pfx.stepIndex = 0u;
+      pfx.stepTick = 0u;
+      pfx.colorLutPalette = 0u;
+      cp.savedCreaturePrintFx[0u] = pfx;
+      const auto pfxBytes = encounter::encodeMissionCheckpoint(cp);
+      auto pfxScene = scene::EncounterScene::openMissionFromBytes(install, swOpts, pfxBytes);
+      require(pfxScene != nullptr && pfxScene->missionSession() != nullptr &&
+                  pfxScene->missionSession()->savedCreaturePrintFx().count(0u) == 1u,
+              "EncounterScene::openMissionFromBytes must preserve MNMMIS01 v14 savedCreaturePrintFx");
+      require(pfxScene->activePrintFxCount() >= 1u,
+              "EncounterScene::seedPrintFxTracker must hydrate activePrintFx_ from MNMMIS01 v14 savedCreaturePrintFx");
+
+      // Verify SPELL_62 Super Fireball / SPELL_89 Explode kPe32SoundBlastExplode cue
+      // spawns the staggered 3D [ANI_59] BlastWave explosion cloud (Medieval_R2 t=604).
+      {
+        const auto expBefore = pfxScene->totalExplosionVisualsSpawned();
+        const auto &comm = pfxScene->committed();
+        const auto wizPos = comm.world.creatures.at(0).ai.position;
+        encounter::recordSimulationCue(
+            comm, {0u, comm.native.tick, encounter::SimulationCueKind::effectCue,
+                   game::kPe32SoundBlastExplode, 0u, 62u, wizPos});
+        pfxScene->step();
+        require(pfxScene->totalExplosionVisualsSpawned() > expBefore,
+                "SPELL_62 kPe32SoundBlastExplode cue must spawn 3D [ANI_59] BlastWave explosion cloud");
+      }
     }
   }
 
