@@ -163,6 +163,40 @@ void testDynamicLighting2TickCompositorAndIsoBridge() {
     check(r3.lightsCommitted, "dynamic light commits on tick 2");
     check(grid.displayAt(32, 32, 0) == 0, "two overlapping R=10 lights saturate cleanly to 0");
 
+    // Regression (Celtic_R1 t=856 flicker): a single dynamic light running across multiple
+    // 2-tick passes after a direct FOW commit must NEVER self-compound onto displayGrid_
+    // and must clear cleanly back to FOW when extinguished.
+    {
+        Pe32LightFowGrid g2(64, 64, 4, Pe32LightConfig::retailDefaults());
+        // Establish clean FOW with no lights (sets fowDirectToDisplay_ = true).
+        (void)g2.stepTick(units, vision, {});
+        check(g2.displayAt(32, 32, 0) == kPe32LightDarkest, "unexplored tile starts dark");
+        const std::vector<Pe32DynamicLightSource> oneLight = {{32, 32, 0, 18, true, true}};
+        // Run 3 full 2-tick passes (6 ticks) with a single light at (32, 32).
+        for (int pass = 0; pass < 3; ++pass) {
+            (void)g2.stepTick(units, vision, oneLight);
+            const auto rep = g2.stepTick(units, vision, oneLight);
+            check(rep.lightsCommitted, "single light commits on tick 2 of pass");
+            check(g2.displayAt(32, 32, 0) == -57,
+                  "single dynamic light must stay exact -57 across passes without self-compounding");
+        }
+        // Extinguish the light -> next 2-tick pass restores dark FOW cleanly.
+        (void)g2.stepTick(units, vision, {});
+        const auto clearRep = g2.stepTick(units, vision, {});
+        check(clearRep.lightsCommitted && g2.displayAt(32, 32, 0) == kPe32LightDarkest,
+              "extinguished dynamic light clears cleanly back to FOW without ghost trail");
+
+        // Regression: stampImmediateFowReveal called mid-dynamic-light-pass (lightSubTick == 1)
+        // must NOT be clobbered back to dark on the very next tick when lightScratch_ commits.
+        const auto midRep = g2.stepTick(units, vision, oneLight);
+        check(!midRep.lightsCommitted, "dynamic light pass in flight at lightSubTick == 1");
+        g2.stampImmediateFowReveal(44, 44, 0, kPe32FowRadiusIndex);
+        check(g2.displayAt(44, 44, 0) > -50, "immediate reveal lights displayGrid immediately");
+        const auto commitRep = g2.stepTick(units, vision, oneLight);
+        check(commitRep.lightsCommitted && g2.displayAt(44, 44, 0) > -50,
+              "in-flight dynamic light commit must not clobber stampImmediateFowReveal");
+    }
+
     // Verify bridge to emitIsometricFogOfWarDraws produces valid <=64x64 draws.
     const auto visU8 = grid.exportLayerVisibilityU8(0);
     check(visU8.size() == 64u * 64u, "exported visibility layer size");

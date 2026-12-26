@@ -398,6 +398,9 @@ void Pe32LightFowGrid::stampImmediateFowReveal(int cx, int cy, int cz, int radiu
         if (kval > fowSnapshot_[off]) {
             fowSnapshot_[off] = kval;
         }
+        if (kval > lightScratch_[off]) {
+            lightScratch_[off] = kval;
+        }
     };
 
     for (int dz = 0; dz < radius; ++dz) {
@@ -545,11 +548,11 @@ Pe32LightFowStepReport Pe32LightFowGrid::stepTick(
 
         fowSubTick_ = (fowSubTick_ + 1) % kPe32FowAmortizedTicks;
         if (fowSubTick_ == 0) {
+            fowSnapshot_ = fowScratch_;
             if (!lightPassActive_ && !anyDynamicLight_) {
                 displayGrid_ = fowScratch_;
                 fowDirectToDisplay_ = true;
             } else {
-                fowSnapshot_ = fowScratch_;
                 fowDirectToDisplay_ = false;
             }
             report.fowCommitted = true;
@@ -577,7 +580,9 @@ Pe32LightFowStepReport Pe32LightFowGrid::stepTick(
 
         if (lightPassActive_ || lightRemaining_ > 0 || anyDynamicLight_ || forceRefresh_) {
             if (lightSubTick_ == 0 || forceRefresh_) {
-                lightScratch_ = fowDirectToDisplay_ ? displayGrid_ : fowSnapshot_;
+                // Always seed lightScratch_ from clean FOW (fowSnapshot_), never from
+                // displayGrid_ which may still hold dynamic lights from the prior 2-tick pass.
+                lightScratch_ = fowSnapshot_;
                 lightPassActive_ = true;
                 lightRemaining_ = countEligibleLights();
                 anyDynamicLight_ = (lightRemaining_ != 0);
@@ -619,6 +624,9 @@ Pe32LightFowStepReport Pe32LightFowGrid::stepTick(
             if (lightSubTick_ == 0) {
                 displayGrid_ = lightScratch_;
                 lightPassActive_ = false;
+                if (anyDynamicLight_) {
+                    fowDirectToDisplay_ = false;
+                }
                 report.lightsCommitted = true;
             }
         }

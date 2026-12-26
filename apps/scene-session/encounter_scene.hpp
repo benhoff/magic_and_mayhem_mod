@@ -823,8 +823,8 @@ class EncounterScene {
   void spawnSmokeTrailEffect(game::Point fine, game::Point cell,
                              const command_session::model::Extent &dims,
                              unsigned spellId);
-  void spawnBurySparkleCurtain(game::Point aimCell, unsigned radius,
-                               const command_session::model::Extent &dims);
+  void spawnBurySparkleCurtain(game::Point aimCell, unsigned spellId,
+                               const command_session::Continuation &state);
   void spawnMagicMistCloudWave(game::Point aimCell,
                                const command_session::model::Extent &dims);
   void spawnFloatingNumberEffect(game::Point cell, int value,

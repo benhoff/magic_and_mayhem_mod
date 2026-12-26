@@ -407,8 +407,7 @@ void EncounterScene::trackExtendedEffectAndProjectileVisuals(
         // ET 8 summon puffs (hopsRemaining == 8), ET 0x3b melee sparks (0x3b), and
         // EffectType 0x3d falling world objects (0x3d) that reuse spell=38 terrainEdit.
         if (burySparkleCellsThisTick.insert({ex.aim.x, ex.aim.y, ex.aim.z}).second) {
-          spawnBurySparkleCurtain(game::Point{ex.aim.x, ex.aim.y, ex.aim.z},
-                                  ex.radius, state.world.dimensions);
+          spawnBurySparkleCurtain(game::Point{ex.aim.x, ex.aim.y, ex.aim.z}, 38u, state);
         }
         explodedNow = true;
       } else if (!explodedNow && ef.spell == 77u &&
@@ -584,7 +583,7 @@ void EncounterScene::trackExtendedEffectAndProjectileVisuals(
     if (burySparkleCellsThisTick.insert({cue.position.x, cue.position.y, cue.position.z}).second) {
       spawnBurySparkleCurtain(
           game::Point{cue.position.x, cue.position.y, cue.position.z},
-          cue.auxArg == 43u ? 10u : 11u, state.world.dimensions);
+          cue.auxArg, state);
     }
   }
   if (pe32Particles_) {

@@ -3080,7 +3080,8 @@ int main(int argc, char **argv) try {
       (void)dims;
     }
 
-    // Verify .sav re-anchor seeding of Disenchant (43) [ANI_51] sparkle curtain from disenchantNodes.
+    // Verify .sav re-anchor seeding of Disenchant (43) [ANI_48] (EFFECTS1 seq 13)
+    // sparkle curtain from disenchantNodes (exact Chaos.exe 0x00489200: 43 -> ANI_48, 38 -> ANI_51).
     {
       encounter::RealmBattleRequest dreq;
       dreq.realm = "Celtic/Forest";
@@ -3104,7 +3105,17 @@ int main(int argc, char **argv) try {
                   /*resetVisualTrackers=*/true),
               "mutateSandboxState failed for Disenchant re-anchor seed test");
       require(dscene.totalBuryBurstVisualsSpawned() == 1u,
-              "EncounterScene::seedPrintFxTracker must seed [ANI_51] sparkle visuals from restored disenchantNodes");
+              "EncounterScene::seedPrintFxTracker must seed [ANI_48] sparkle visuals from restored disenchantNodes");
+      bool sawEffects1Disenchant = false;
+      for (const auto &row : dscene.frame().queue) {
+        if (row.draw.resource.kind == assets::ResourceKind::effect &&
+            row.draw.resource.name == "effects1" && row.kind == 2) {
+          sawEffects1Disenchant = true;
+          break;
+        }
+      }
+      require(sawEffects1Disenchant,
+              "Restored Disenchant (43) sparkle must render [ANI_48] (effects1, kind=2 TRANSPARENT)");
       dscene.step();
     }
   }

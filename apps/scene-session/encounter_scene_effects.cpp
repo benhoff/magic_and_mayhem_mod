@@ -1,7 +1,9 @@
 #include "encounter_scene.hpp"
+#include "../../game/simulation/pe32_blast_wave.hpp"
 #include "../../game/simulation/pe32_spell_parity.hpp"
 #include "../native-encounter/encounter_combat_api.hpp"
 #include "../native-encounter/encounter_cues.hpp"
+#include "../native-encounter/spell_catalog.hpp"
 #include "../../reconstruction/rendering/effect_animation_selection.hpp"
 #include <algorithm>
 #include <cmath>
@@ -159,12 +161,17 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
       trackedExtendedEffects_[{i, ef.generation}] =
           TrackedExtendedEffectVisual{ef.spell, ex.kind, fine, cell, ex.appliedCount, ex.resolved, false};
     }
-    // Restore in-flight Disenchant (SPELL_43, ET 44/45) [ANI_51] BlastWave sparkle curtain
-    // directly from saved/restored disenchantNodes on .sav load or re-anchor.
-    constexpr std::uint32_t kDisenchantAniOrdinal = 51u;
+    // Restore in-flight Disenchant (SPELL_43, ET 44/45) [ANI_48] (EFFECTS1 seq 13)
+    // BlastWave sparkle curtain directly from saved/restored disenchantNodes on .sav
+    // load or re-anchor (exact Chaos.exe 0x00489200: spell 43 -> ANI_48, spell 38 -> ANI_51).
+    std::uint32_t disenchantAniOrdinal = 48u;
+    if (disenchantAniOrdinal >= effectAniRecipes_.size() ||
+        effectAniRecipes_[disenchantAniOrdinal].records.empty()) {
+      disenchantAniOrdinal = 51u;
+    }
     if (!state.native.wizards->disenchantNodes.empty() &&
-        kDisenchantAniOrdinal < effectAniRecipes_.size() &&
-        !effectAniRecipes_[kDisenchantAniOrdinal].records.empty() &&
+        disenchantAniOrdinal < effectAniRecipes_.size() &&
+        !effectAniRecipes_[disenchantAniOrdinal].records.empty() &&
         dims.x > 0 && dims.y > 0 && dims.z > 0) {
       const int spanFx = dims.x * 32;
       const int spanFy = dims.y * 32;
@@ -175,7 +182,7 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
       };
       std::size_t seeded = 0u;
       for (const auto &node : state.native.wizards->disenchantNodes) {
-        if (seeded >= 4096u || transientEffects_.size() >= 4096u)
+        if (seeded >= 1875u || transientEffects_.size() >= 4096u)
           break;
         const std::uint32_t ticksUntilFire =
             node.fireTick > state.native.tick ? (node.fireTick - state.native.tick) : 0u;
@@ -186,7 +193,7 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
         eff.slotId = nextTransientEffectSlot_++;
         eff.generation = 1u;
         eff.effectType = 45u; // PE32 Effect 0x2d ([FXA_45]: LightSourceDiameter = 0)
-        eff.aniOrdinal = kDisenchantAniOrdinal;
+        eff.aniOrdinal = disenchantAniOrdinal;
         eff.fine = {
             wrapAxis(cx * 32 + 16, spanFx),
             wrapAxis(cy * 32 + 16, spanFy),
@@ -195,13 +202,13 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
         eff.maxTicks = 32u;
         eff.emitLight = false;
         eff.lightColor = render::Rgb8{124, 154, 255};
-        eff.controller.emplace(effectAniRecipes_[kDisenchantAniOrdinal].records);
+        eff.controller.emplace(effectAniRecipes_[disenchantAniOrdinal].records);
         if (ticksUntilFire > 13u) {
-          // Still waiting in ET 44 warmup before transitioning into ET 45 [ANI_51].
+          // Still waiting in ET 44 warmup before transitioning into ET 45 [ANI_48].
           eff.ageTicks = 0u;
           eff.delayTicks = ticksUntilFire - 13u;
         } else {
-          // Already playing ET 45 [ANI_51] at frame (13 - ticksUntilFire).
+          // Already playing ET 45 [ANI_48] at frame (13 - ticksUntilFire).
           const std::uint32_t frameIdx = 13u - ticksUntilFire;
           eff.delayTicks = 0u;
           eff.ageTicks = frameIdx;
@@ -668,20 +675,23 @@ void EncounterScene::spawnExplosionEffect(
 }
 
 void EncounterScene::spawnBurySparkleCurtain(
-    game::Point aimCell, unsigned radius,
-    const command_session::model::Extent &dims) {
-  // Exact PE32 Bury (SPELL_38, 0x0048d417 -> 0x0049f5c0(Damage=35, Duration=3) ->
-  // 0x004a02e0 -> Effect 0x2c -> Effect 0x2d):
-  // Spawns a staggered 3D BlastWave volume of [ANI_51] (EFFECTS5 seq 8, TRANSPARENT)
-  // violet/blue falling sparkles across radius ~9 and vertical layers oz in [0..6],
-  // delayed outward by (dist / 2) + 1 + 9 ticks (matching ET 0x2c warmup + ET 0x2d).
-  constexpr std::uint32_t kBuryAniOrdinal = 51u;
-  if (kBuryAniOrdinal >= effectAniRecipes_.size() ||
-      effectAniRecipes_[kBuryAniOrdinal].records.empty() ||
+    game::Point aimCell, unsigned spellId,
+    const command_session::Continuation &state) {
+  // Exact PE32 BlastWave sparkle curtains (0x0048d417 Bury SPELL_38 -> [ANI_51] EFFECTS5 seq 8,
+  // 0x0048bcab Disenchant SPELL_43 -> [ANI_48] EFFECTS1 seq 13):
+  // Propagates the exact 0x0049f6e0 terrain-blocked 3D BlastWave (Disenchant: 250/25,
+  // Bury: 35/3, ignoreResistance=true) in MSVC offset order capped at EffectManager's
+  // 1875-slot dynamic pool (0x0049d020), with exact 0x004a0455 delay (dist >> 1) + 1.
+  const auto dims = state.world.dimensions;
+  std::uint32_t aniOrdinal = (spellId == 43u) ? 48u : 51u;
+  if (aniOrdinal >= effectAniRecipes_.size() || effectAniRecipes_[aniOrdinal].records.empty()) {
+    aniOrdinal = 51u;
+  }
+  if (aniOrdinal >= effectAniRecipes_.size() ||
+      effectAniRecipes_[aniOrdinal].records.empty() ||
       dims.x <= 0 || dims.y <= 0 || dims.z <= 0) {
     return;
   }
-  (void)radius;
   const int spanFx = dims.x * 32;
   const int spanFy = dims.y * 32;
   const int maxFz = std::max(0, dims.z * 16 - 1);
@@ -689,56 +699,71 @@ void EncounterScene::spawnBurySparkleCurtain(
     int rem = v % span;
     return rem < 0 ? rem + span : rem;
   };
+  constexpr std::size_t kPe32BlastDynamicPoolCap = 1875u; // 0x0049d010: 2000 - 0x7d (125)
   std::size_t spawned = 0u;
-  const int baseZ = std::clamp(aimCell.z, 0, dims.z - 1);
-  // 3D BlastWave shell: SPELL[38].Damage=35, falloff=3 (0x0049f5c0 -> 0x004a02e0).
-  // Exact 0x004a0455 delay: (dist / 2) + 8 ticks after Bury resolution so inner columns
-  // peak in bright violet while the expanding outer shell blooms in blue.
-  constexpr int kMaxR = 9;
-  constexpr int kMaxOz = 8;
-  for (int dy = -kMaxR; dy <= kMaxR; ++dy) {
-    for (int dx = -kMaxR; dx <= kMaxR; ++dx) {
-      const double hDist = std::hypot(double(dx), double(dy));
-      if (33.0 - 3.0 * hDist <= 0.0)
-        continue;
-      const int cx = wrapAxis(aimCell.x + dx, dims.x);
-      const int cy = wrapAxis(aimCell.y + dy, dims.y);
-      const int adx = std::abs(dx);
-      const int ady = std::abs(dy);
-      for (int oz = 0; oz <= kMaxOz; ++oz) {
-        const int cz = baseZ + oz;
-        if (cz >= dims.z)
-          break;
-        if (33.0 - 3.0 * hDist - 2.4 * double(oz) <= 0.0)
-          break;
-        const int adz = oz / 2;
-        const int dist = int(std::lround(std::sqrt(double(adx * adx + ady * ady + adz * adz))));
-        ActiveTransientEffect eff;
-        eff.slotId = nextTransientEffectSlot_++;
-        eff.generation = 1u;
-        eff.effectType = 45u; // PE32 Effect 0x2d ([FXA_45]: LightSourceDiameter = 0)
-        eff.aniOrdinal = kBuryAniOrdinal;
-        eff.fine = {
-            wrapAxis(cx * 32 + 16, spanFx),
-            wrapAxis(cy * 32 + 16, spanFy),
-            std::clamp(cz * 16 + 12, 0, maxFz)};
-        eff.cell = {cx, cy, cz};
-        eff.ageTicks = 0u;
-        eff.maxTicks = 32u; // Let [ANI_51] controller play to its natural terminal frame
-        eff.delayTicks = static_cast<std::uint32_t>((dist / 2) + 8);
-        eff.emitLight = false;
-        eff.lightColor = render::Rgb8{124, 154, 255};
-        eff.controller.emplace(effectAniRecipes_[kBuryAniOrdinal].records);
-        transientEffects_.push_back(std::move(eff));
-        ++spawned;
-        if (spawned >= 2200u || transientEffects_.size() >= 2500u)
-          break;
-      }
-      if (spawned >= 2200u || transientEffects_.size() >= 2500u)
+  const auto emitSparkle = [&](int cx, int cy, int cz, int adx, int ady, int adz) {
+    const int dist = int(std::hypot(std::hypot(double(adx), double(ady)), double(adz)));
+    ActiveTransientEffect eff;
+    eff.slotId = nextTransientEffectSlot_++;
+    eff.generation = 1u;
+    eff.effectType = 45u; // PE32 Effect 0x2d ([FXA_45]: LightSourceDiameter = 0)
+    eff.aniOrdinal = aniOrdinal;
+    eff.fine = {
+        wrapAxis(cx * 32 + 16, spanFx),
+        wrapAxis(cy * 32 + 16, spanFy),
+        std::clamp(cz * 16 + 12, 0, maxFz)};
+    eff.cell = {cx, cy, cz};
+    eff.ageTicks = 0u;
+    eff.maxTicks = 32u; // Let animation controller play to its natural terminal frame
+    // Exact Chaos.exe 0x004a0455: (approxDist3D(|dx|, |dy|, |dz| >> 1) >> 1) + 1.
+    eff.delayTicks = static_cast<std::uint32_t>((dist >> 1) + 1);
+    eff.emitLight = false;
+    eff.lightColor = render::Rgb8{124, 154, 255};
+    eff.controller.emplace(effectAniRecipes_[aniOrdinal].records);
+    transientEffects_.push_back(std::move(eff));
+    ++spawned;
+  };
+
+  if (encounterProfile_) {
+    const int initPower = (spellId == 43u) ? 250 : 35;
+    const int falloff = (spellId == 43u) ? 25 : 3;
+    const auto bw = encounter::propagateNativeBlastWave(
+        state, *encounterProfile_, {aimCell.x, aimCell.y, aimCell.z},
+        initPower, falloff, /*ignoreResistance=*/true);
+    const bool wrap = encounterProfile_->navigationSeal.empty();
+    for (const auto &off : game::pe32BlastOrderMsvcOffsets()) {
+      if (spawned >= kPe32BlastDynamicPoolCap || transientEffects_.size() >= 4096u)
         break;
+      if (bw.atOffset(off.x, off.y, off.z) <= 0)
+        continue;
+      const int cz = aimCell.z + off.z;
+      if (cz < 0 || cz >= dims.z)
+        continue;
+      const int cy = wrap ? wrapAxis(aimCell.y + off.y, dims.y) : (aimCell.y + off.y);
+      const int cx = wrap ? wrapAxis(aimCell.x + off.x, dims.x) : (aimCell.x + off.x);
+      if (cx < 0 || cx >= dims.x || cy < 0 || cy >= dims.y)
+        continue;
+      emitSparkle(cx, cy, cz, std::abs(off.x), std::abs(off.y), std::abs(off.z) >> 1);
     }
-    if (spawned >= 2200u || transientEffects_.size() >= 2500u)
-      break;
+  } else {
+    const int baseZ = std::clamp(aimCell.z, 0, dims.z - 1);
+    constexpr int kMaxR = 9;
+    constexpr int kMaxOz = 8;
+    for (int dy = -kMaxR; dy <= kMaxR && spawned < kPe32BlastDynamicPoolCap; ++dy) {
+      for (int dx = -kMaxR; dx <= kMaxR && spawned < kPe32BlastDynamicPoolCap; ++dx) {
+        const double hDist = std::hypot(double(dx), double(dy));
+        if (33.0 - 3.0 * hDist <= 0.0)
+          continue;
+        const int cx = wrapAxis(aimCell.x + dx, dims.x);
+        const int cy = wrapAxis(aimCell.y + dy, dims.y);
+        for (int oz = 0; oz <= kMaxOz && spawned < kPe32BlastDynamicPoolCap; ++oz) {
+          const int cz = baseZ + oz;
+          if (cz >= dims.z || 33.0 - 3.0 * hDist - 2.4 * double(oz) <= 0.0)
+            break;
+          emitSparkle(cx, cy, cz, std::abs(dx), std::abs(dy), oz >> 1);
+        }
+      }
+    }
   }
   if (spawned > 0u)
     ++totalBuryBurstVisualsSpawned_;
