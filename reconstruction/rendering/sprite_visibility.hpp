@@ -24,6 +24,13 @@ struct SpriteVisibilityEntry {
     // must outlive applySpriteVisibility / testAndCover when non-null.
     const SpriteVisibilityShape* shapePtr=nullptr;
 };
+// Compact trivially-destructible entry for borrowed-shape fast path.
+struct CompactSpriteVisibilityEntry {
+    const SpriteVisibilityShape* shapePtr=nullptr;
+    std::int32_t x=0,y=0,kind=0;
+    std::uint32_t spriteIdentity=0;
+    std::int32_t ownerIndex=-1;
+};
 class SpriteVisibilityGrid {
 public:
     static constexpr std::size_t stride=43,rows=339,bytes=stride*rows;
@@ -38,6 +45,7 @@ public:
     void seed(std::vector<std::uint8_t> bytes);
 private:
     friend void applySpriteVisibility(std::vector<SpriteVisibilityEntry>&,SpriteVisibilityGrid&,std::vector<VisibilityOwner>&);
+    friend void applySpriteVisibilityCompact(std::vector<CompactSpriteVisibilityEntry>&,SpriteVisibilityGrid&,std::vector<VisibilityOwner>&);
     struct Layout {
         std::int32_t left, top;
         int width, height;
@@ -47,15 +55,23 @@ private:
         std::size_t count, row, byte;
         unsigned shift;
     };
+    struct CompactFootprint {
+        std::uint16_t row=0, byte=0;
+        std::uint8_t count=0, shift=0, valid=0;
+    };
     explicit SpriteVisibilityGrid(Layout layout);
     static Layout viewportLayout(TerrainViewport viewport);
     std::optional<Footprint> footprint(const SpriteVisibilityEntry&) const;
+    CompactFootprint compactFootprint(const CompactSpriteVisibilityEntry&) const;
     Layout layout_;
     std::vector<std::uint8_t> data_;
     std::vector<std::optional<Footprint>> regionsScratch_;
+    std::vector<CompactFootprint> compactRegionsScratch_;
 };
 // Mutates draw kinds/owner flags. Original deliberately skips queue entry zero.
 // Native admission validates visited footprints before mutating any owned state.
 void applySpriteVisibility(std::vector<SpriteVisibilityEntry>& entries,SpriteVisibilityGrid& grid,
+    std::vector<VisibilityOwner>& owners);
+void applySpriteVisibilityCompact(std::vector<CompactSpriteVisibilityEntry>& entries,SpriteVisibilityGrid& grid,
     std::vector<VisibilityOwner>& owners);
 }

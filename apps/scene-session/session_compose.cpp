@@ -35,7 +35,7 @@ SceneSession::ComposeContext::ComposeContext(
       mixedBuckets(sessionIn.mixedBucketsScratch_),
       bucketCounts(sessionIn.bucketCountsScratch_),
       owners(sessionIn.ownersScratch_),
-      visits(sessionIn.visitsScratch_),
+      visitsPtr(&sessionIn.visitsScratch_),
       pickBankIndices(sessionIn.pickBankIndicesScratch_),
       creaturePickEntries(sessionIn.creaturePickEntriesScratch_) {}
 
@@ -62,6 +62,10 @@ void SceneSession::ComposeContext::initPlan() {
   mixedBuckets.clear();
   bucketCounts.clear();
   owners.clear();
+  cachedTerrainEntriesPtr = nullptr;
+  cachedTerrainWaterRowOffsetsPtr = nullptr;
+  cachedTerrainVisMetaPtr = nullptr;
+  cachedTerrainCount = 0;
   activeBucket.reset();
   drawCount = 0;
   lastResourceId.reset();
@@ -141,7 +145,7 @@ void SceneSession::ComposeContext::add(SceneFrameEntry entry,
     }
   }
   const reconstruction::SpriteQueueEntry qEntry{
-      entry.key, std::uint32_t(entries.size())};
+      entry.key, std::uint32_t(cachedTerrainCount + entries.size())};
   if (activeBucket) {
     ++bucketCounts[*activeBucket];
     mixedBuckets.emplace_back(*activeBucket, qEntry);
@@ -150,6 +154,29 @@ void SceneSession::ComposeContext::add(SceneFrameEntry entry,
   }
   entries.push_back(std::move(entry));
   owners.push_back(ownerIndex);
+}
+
+const SceneSession::VisibilityBank &
+SceneSession::ComposeContext::resolveVisibilityBank(const assets::ResourceId &id) {
+  const auto &resource = session.resources_.resident(id);
+  auto [it, inserted] = session.visibilityCache_.try_emplace(id);
+  auto &bank = it->second;
+  if (inserted || bank.revision != resource.revision) {
+    bank.revision = resource.revision;
+    bank.shapes.clear();
+    bank.identities.clear();
+    if (const auto *sprite = std::get_if<assets::Sprite>(&resource.image)) {
+      bank.shapes.reserve(sprite->frames.size());
+      bank.identities.reserve(sprite->frames.size());
+      for (const auto &frame : sprite->frames) {
+        bank.shapes.push_back(reconstruction::decodeSpriteVisibility(
+            frame.auxiliaryData[0], frame.auxiliaryData[1], frame.originX,
+            frame.originY));
+        bank.identities.push_back(frame.sourceOffset);
+      }
+    }
+  }
+  return bank;
 }
 
 std::uint16_t SceneSession::ComposeContext::resolvePickBank(const assets::ResourceId &id) {
@@ -592,24 +619,117 @@ void SceneSession::ComposeContext::appendPrinterPasses(
 }
 
 void SceneSession::ComposeContext::finalizeVisibilityAndPlan(bool flatDrawsOnly) {
+  const auto assignCompactTerrainDraw =
+      [](render::SceneDraw &dd,
+         const assets::ResourceId &terrainRes,
+         const render::Rect &vp,
+         const std::array<int, 16> *waterRowOffsets,
+         const SceneSession::CachedTerrainEntry &src,
+         bool visBool,
+         bool alreadyTerrainSlot) {
+        if (!alreadyTerrainSlot) {
+          dd.resource.kind = terrainRes.kind;
+          if (dd.resource.name != terrainRes.name)
+            dd.resource.name = terrainRes.name;
+          dd.clip = true;
+          if (dd.additive)
+            dd.additive.reset();
+          if (dd.colourRectangle)
+            dd.colourRectangle.reset();
+          dd.wholeOpaqueRunClipping = false;
+          if (dd.rowEffect)
+            dd.rowEffect.reset();
+        }
+        dd.frame = src.frame;
+        dd.anchorX = src.anchorX;
+        dd.anchorY = src.anchorY;
+        dd.visible = visBool;
+        if (dd.colours.get() != src.colours.get() || dd.colours.stamp() != src.colours.stamp())
+          dd.colours = src.colours;
+        if (src.flags & SceneSession::CachedTerrainEntry::kHasViewport)
+          dd.viewport = vp;
+        else if (dd.viewport)
+          dd.viewport.reset();
+        if (src.waterIndex >= 0) {
+          dd.composite.mode = render::CompositeMode::displace;
+          dd.composite.retainOutsideDisplacement = true;
+          dd.composite.rowPeriod = 16;
+          dd.composite.rowOffsets = waterRowOffsets[src.waterIndex];
+        } else {
+          if (dd.composite.mode != render::CompositeMode::copy) {
+            if (dd.composite.mode == render::CompositeMode::displace)
+              dd.composite.rowOffsets = {};
+            dd.composite.mode = render::CompositeMode::copy;
+            dd.composite.retainOutsideDisplacement = false;
+            dd.composite.rowPeriod = 0;
+          }
+        }
+      };
+  const auto assignCompactTerrainEntry =
+      [&](SceneFrameEntry &dst,
+          const assets::ResourceId &terrainRes,
+          const render::Rect &vp,
+          const std::array<int, 16> *waterRowOffsets,
+          const SceneSession::CachedTerrainEntry &src,
+          std::int32_t visKind,
+          bool visBool,
+          bool alreadyTerrainSlot) {
+        assignCompactTerrainDraw(dst.draw, terrainRes, vp, waterRowOffsets, src, visBool,
+                                 alreadyTerrainSlot);
+        dst.key = src.key;
+        dst.kind = visKind;
+        dst.shade = src.shade;
+        if (src.flags & SceneSession::CachedTerrainEntry::kHasCell)
+          dst.cell = src.cell;
+        else if (dst.cell)
+          dst.cell.reset();
+        dst.ordinaryTerrainBody =
+            (src.flags & SceneSession::CachedTerrainEntry::kOrdinaryBody) != 0;
+        dst.rasterize = (src.flags & SceneSession::CachedTerrainEntry::kRasterize) != 0;
+        if (!alreadyTerrainSlot) {
+          if (dst.actor)
+            dst.actor.reset();
+          if (dst.particleSlot)
+            dst.particleSlot.reset();
+          dst.particleRng = SceneParticleRngKind::none;
+          if (dst.trail)
+            dst.trail.reset();
+          if (!dst.continuations.empty())
+            dst.continuations.clear();
+        }
+      };
+  const std::size_t cachedCount = cachedTerrainCount;
+  const CachedTerrainEntry *const cachedEntries =
+      cachedTerrainEntriesPtr ? cachedTerrainEntriesPtr->data() : nullptr;
+  const std::array<int, 16> *const waterRowOffsets =
+      cachedTerrainWaterRowOffsetsPtr ? cachedTerrainWaterRowOffsetsPtr->data() : nullptr;
   if (source.mixedCellOrder && source.capturePresortRows) {
     plan.presortRows.reserve(queue.size());
-    for (const auto &item : queue)
-      plan.presortRows.push_back(entries[item.payload].queueRow());
+    for (const auto &item : queue) {
+      if (item.payload < cachedCount) {
+        const auto &c = cachedEntries[item.payload];
+        plan.presortRows.push_back(
+            {c.key, c.kind == 9 ? 0 : c.anchorX, c.kind == 9 ? 0 : c.anchorY, c.kind});
+      } else {
+        plan.presortRows.push_back(entries[item.payload - cachedCount].queueRow());
+      }
+    }
   }
   reconstruction::sortSpriteQueue(queue);
   auto &visibility = session.visibilityScratch_;
-  visibility.clear();
-  visibility.reserve(queue.size());
+  const std::size_t qSize = queue.size();
+  visibility.resize(qSize);
+  const auto *const qData = queue.data();
+  auto *const visData = visibility.data();
+  const auto *const cachedMeta =
+      cachedTerrainVisMetaPtr ? cachedTerrainVisMetaPtr->data() : nullptr;
   // Cache decoded visibility shapes per (ResourceId, revision) and keep a
   // single-slot hot pointer for consecutive draws of the same resource.
   const assets::ResourceId *lastVisId = nullptr;
-  const assets::VisualResource *lastVisRes = nullptr;
   const VisibilityBank *lastVisBank = nullptr;
-  const auto resolveVisBank = [&](const assets::ResourceId &id)
-      -> std::pair<const assets::VisualResource *, const VisibilityBank *> {
+  const auto resolveVisBank = [&](const assets::ResourceId &id) -> const VisibilityBank * {
     if (lastVisId && *lastVisId == id)
-      return {lastVisRes, lastVisBank};
+      return lastVisBank;
     const auto &resource = session.resources_.resident(id);
     auto [it, inserted] = session.visibilityCache_.try_emplace(id);
     auto &bank = it->second;
@@ -629,12 +749,17 @@ void SceneSession::ComposeContext::finalizeVisibilityAndPlan(bool flatDrawsOnly)
       }
     }
     lastVisId = &it->first;
-    lastVisRes = &resource;
     lastVisBank = &bank;
-    return {lastVisRes, lastVisBank};
+    return lastVisBank;
   };
-  for (const auto &item : queue) {
-    auto &entry = entries[item.payload];
+  for (std::size_t i = 0; i < qSize; ++i) {
+    const std::uint32_t payload = qData[i].payload;
+    if (payload < cachedCount) {
+      visData[i] = cachedMeta[payload];
+      continue;
+    }
+    const std::size_t dynIdx = payload - cachedCount;
+    auto &entry = entries[dynIdx];
     const reconstruction::SpriteVisibilityShape *shapePtr = nullptr;
     std::uint32_t identity = 0;
     if (entry.rasterize && !entry.trail && !entry.draw.colourRectangle && !entry.draw.additive) {
@@ -665,7 +790,7 @@ void SceneSession::ComposeContext::finalizeVisibilityAndPlan(bool flatDrawsOnly)
             session.palettes_.apply(entry.draw, defaultPaletteOrdinal(), 0);
         }
       } else if (!entry.particleSlot) {
-        const auto [resPtr, bankPtr] = resolveVisBank(entry.draw.resource);
+        const auto *bankPtr = resolveVisBank(entry.draw.resource);
         if (!bankPtr->shapes.empty()) {
           const auto &optShape = bankPtr->shapes.at(entry.draw.frame);
           shapePtr = optShape ? &*optShape : nullptr;
@@ -673,8 +798,10 @@ void SceneSession::ComposeContext::finalizeVisibilityAndPlan(bool flatDrawsOnly)
         }
       }
     }
-    visibility.push_back({{}, entry.draw.anchorX, entry.draw.anchorY,
-                          entry.kind, identity, owners[item.payload], shapePtr});
+    const auto &ownOpt = owners[dynIdx];
+    visData[i] = {shapePtr, entry.draw.anchorX, entry.draw.anchorY,
+                  entry.kind, identity,
+                  ownOpt ? std::int32_t(*ownOpt) : -1};
   }
   if (source.runVisibility.value_or(session.manifest_.visibility)) {
     const auto &view = session.manifest_.viewport;
@@ -690,7 +817,7 @@ void SceneSession::ComposeContext::finalizeVisibilityAndPlan(bool flatDrawsOnly)
       else
         session.visibilityGrid_->clear();
     }
-    reconstruction::applySpriteVisibility(visibility, *session.visibilityGrid_, plan.owners);
+    reconstruction::applySpriteVisibilityCompact(visibility, *session.visibilityGrid_, plan.owners);
   }
   std::vector<render::SceneDraw> trailStamps;
   const auto expandTrail = [&](SceneFrameEntry &entry) {
@@ -777,43 +904,133 @@ void SceneSession::ComposeContext::finalizeVisibilityAndPlan(bool flatDrawsOnly)
   if (flatDrawsOnly) {
     plan.flatDrawsOnly_ = true;
     plan.draws.swap(session.reclaimedPlanDraws_);
-    plan.draws.clear();
-    plan.draws.reserve(queue.size());
-    for (std::size_t i = 0; i < queue.size(); ++i) {
-      auto &entry = entries[queue[i].payload];
-      entry.kind = visibility[i].kind;
-      entry.draw.visible = visibility[i].kind != -2;
+    const std::size_t existing = plan.draws.size();
+    if (plan.draws.capacity() < qSize + verticalBars.size())
+      plan.draws.reserve(qSize + verticalBars.size());
+    std::size_t outIdx = 0;
+    const auto &terrainRes = session.manifest_.terrain;
+    for (std::size_t i = 0; i < qSize; ++i) {
+      const std::uint32_t payload = qData[i].payload;
+      const std::int32_t visKind = visData[i].kind;
+      const bool visBool = visKind != -2;
+      if (payload < cachedCount) {
+        const auto &src = cachedEntries[payload];
+        if ((src.flags & CachedTerrainEntry::kRasterize) == 0 || !visBool)
+          continue;
+        if (outIdx < existing) {
+          assignCompactTerrainDraw(plan.draws[outIdx], terrainRes, viewport, waterRowOffsets, src,
+                                   true, false);
+        } else {
+          plan.draws.emplace_back();
+          assignCompactTerrainDraw(plan.draws.back(), terrainRes, viewport, waterRowOffsets, src,
+                                   true, false);
+        }
+        ++outIdx;
+        continue;
+      }
+      auto &entry = entries[payload - cachedCount];
+      entry.kind = visKind;
+      entry.draw.visible = visBool;
       expandTrail(entry);
       if (!entry.rasterize || !entry.draw.visible)
         continue;
-      plan.draws.push_back(std::move(entry.draw));
-      for (auto &next : entry.continuations)
-        plan.draws.push_back(std::move(next));
+      if (outIdx < existing)
+        plan.draws[outIdx] = std::move(entry.draw);
+      else
+        plan.draws.push_back(std::move(entry.draw));
+      ++outIdx;
+      for (auto &next : entry.continuations) {
+        if (outIdx < existing)
+          plan.draws[outIdx] = std::move(next);
+        else
+          plan.draws.push_back(std::move(next));
+        ++outIdx;
+      }
     }
     // SM09 post-queue vertical health bars (No-CD 0x4fd570..0x4fd59c + 0x58f890).
     for (const auto &entry : verticalBars) {
-      if (plan.draws.size() >= session.limits_.draws)
+      if (outIdx >= session.limits_.draws)
         throw std::length_error("Scene draw budget");
-      plan.draws.push_back(makeVerticalBarDraw(entry));
+      auto barDraw = makeVerticalBarDraw(entry);
+      if (outIdx < existing)
+        plan.draws[outIdx] = std::move(barDraw);
+      else
+        plan.draws.push_back(std::move(barDraw));
+      ++outIdx;
     }
+    if (outIdx < existing)
+      plan.draws.resize(outIdx);
+    plan.rasterizedDrawCount_ = outIdx;
   } else {
     plan.queue.swap(session.reclaimedPlanQueue_);
-    plan.queue.clear();
-    plan.queue.reserve(queue.size() + verticalBars.size());
-    for (std::size_t i = 0; i < queue.size(); ++i) {
-      auto &entry = entries[queue[i].payload];
-      entry.kind = visibility[i].kind;
-      entry.draw.visible = visibility[i].kind != -2;
+    plan.queueSlotIsTerrain_.swap(session.reclaimedPlanSlotIsTerrain_);
+    const auto &terrainRes = session.manifest_.terrain;
+    const std::size_t targetSize = qSize + verticalBars.size();
+    const std::size_t existing = plan.queue.size();
+    const bool reclaimedTerrainTagValid =
+        session.reclaimedPlanTerrainResource_ == terrainRes &&
+        plan.queueSlotIsTerrain_.size() == existing;
+    plan.queueTerrainResource_ = terrainRes;
+    if (plan.queue.capacity() < targetSize)
+      plan.queue.reserve(targetSize);
+    if (plan.queueSlotIsTerrain_.size() < targetSize)
+      plan.queueSlotIsTerrain_.resize(targetSize, 0u);
+    auto *const slotFlags = plan.queueSlotIsTerrain_.data();
+    std::size_t rasterCount = 0;
+    for (std::size_t i = 0; i < qSize; ++i) {
+      const std::uint32_t payload = qData[i].payload;
+      const std::int32_t visKind = visData[i].kind;
+      const bool visBool = visKind != -2;
+      if (payload < cachedCount) {
+        const auto &src = cachedEntries[payload];
+        if (src.flags & CachedTerrainEntry::kRasterize)
+          ++rasterCount;
+        if (i < existing) {
+          const bool wasTerrain = reclaimedTerrainTagValid && slotFlags[i] != 0u;
+          assignCompactTerrainEntry(plan.queue[i], terrainRes, viewport, waterRowOffsets, src,
+                                    visKind, visBool, wasTerrain);
+        } else {
+          plan.queue.emplace_back();
+          assignCompactTerrainEntry(plan.queue.back(), terrainRes, viewport, waterRowOffsets, src,
+                                    visKind, visBool, false);
+        }
+        slotFlags[i] = 1u;
+        continue;
+      }
+      auto &entry = entries[payload - cachedCount];
+      entry.kind = visKind;
+      entry.draw.visible = visBool;
       expandTrail(entry);
-      plan.queue.push_back(std::move(entry));
+      if (entry.rasterize) {
+        ++rasterCount;
+        if (entry.draw.visible)
+          rasterCount += entry.continuations.size();
+      }
+      if (i < existing)
+        plan.queue[i] = std::move(entry);
+      else
+        plan.queue.push_back(std::move(entry));
+      slotFlags[i] = 0u;
     }
     // SM09 post-queue vertical health bars (No-CD 0x4fd570..0x4fd59c + 0x58f890).
+    std::size_t outIdx = qSize;
     for (const auto &entry : verticalBars) {
-      if (plan.queue.size() >= session.limits_.draws)
+      if (outIdx >= session.limits_.draws)
         throw std::length_error("Scene draw budget");
-      plan.queue.push_back({makeVerticalBarDraw(entry), 0, 31, 0,
-                            source.entities[entry.entity].identity, {}, false, true});
+      SceneFrameEntry barEntry{makeVerticalBarDraw(entry), 0, 31, 0,
+                               source.entities[entry.entity].identity, {}, false, true};
+      ++rasterCount;
+      if (outIdx < existing)
+        plan.queue[outIdx] = std::move(barEntry);
+      else
+        plan.queue.push_back(std::move(barEntry));
+      slotFlags[outIdx] = 0u;
+      ++outIdx;
     }
+    if (outIdx < existing)
+      plan.queue.resize(outIdx);
+    plan.queueSlotIsTerrain_.resize(outIdx);
+    plan.rasterizedDrawCount_ = rasterCount;
   }
 }
 

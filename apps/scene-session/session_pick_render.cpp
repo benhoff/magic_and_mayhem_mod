@@ -443,8 +443,10 @@ void SceneSession::render(SceneFramePlan &&plan,
     renderDraws(plan, std::move(draws), std::move(pickDraws), budget, start,
                 renderDrawsScratch_);
     plan.queue.clear();
-    if (plan.queue.capacity() > reclaimedPlanQueue_.capacity())
+    if (plan.queue.capacity() > reclaimedPlanQueue_.capacity()) {
       reclaimedPlanQueue_.swap(plan.queue);
+      reclaimedPlanSlotIsTerrain_.clear();
+    }
   }
   plan.owners.clear();
   if (plan.owners.capacity() > reclaimedPlanOwners_.capacity())
@@ -480,6 +482,28 @@ render::GpuFrame SceneSession::renderAndPresentGpu(
     drawPtrs.push_back(&post);
   renderDrawsBorrowed(plan, drawPtrs, capturePickDraws, budget, start, &presented);
   return presented;
+}
+
+void SceneSession::reclaimPlan(SceneFramePlan &&plan) {
+  checkThread();
+  if (plan.owner_.lock() != identity_)
+    return;
+  if (!plan.queue.empty() &&
+      (reclaimedPlanQueue_.empty() ||
+       plan.queue.capacity() > reclaimedPlanQueue_.capacity())) {
+    reclaimedPlanQueue_.swap(plan.queue);
+    reclaimedPlanTerrainResource_ = std::move(plan.queueTerrainResource_);
+    reclaimedPlanSlotIsTerrain_.swap(plan.queueSlotIsTerrain_);
+  }
+  if (!plan.draws.empty() &&
+      (reclaimedPlanDraws_.empty() ||
+       plan.draws.capacity() > reclaimedPlanDraws_.capacity())) {
+    reclaimedPlanDraws_.swap(plan.draws);
+  }
+  if (plan.owners.capacity() > reclaimedPlanOwners_.capacity()) {
+    plan.owners.clear();
+    reclaimedPlanOwners_.swap(plan.owners);
+  }
 }
 
 render::Image SceneSession::read() {

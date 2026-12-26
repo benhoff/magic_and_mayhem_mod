@@ -74,4 +74,52 @@ int main(){
         applySpriteVisibility(entries,isolated,flags);require(entries[0].kind==0 && entries[1].kind==-2);
     }
     testViewportGrid();
+    // Verify applySpriteVisibilityCompact matches applySpriteVisibility bit-for-bit
+    // on both normal execution and strong-exception-safety rejection.
+    {
+        SpriteVisibilityShape badShape = shape;
+        badShape.coverRows.clear();
+        for (bool expanded : {false, true}) {
+            SpriteVisibilityGrid refGrid(expanded), cmpGrid(expanded);
+            std::vector<SpriteVisibilityEntry> refEntries = {
+                {{}, 100, 100, 0, 1, 0, &badShape}, // entry 0 skipped
+                {{}, 100, 100, 33, 2, 0, &shape},
+                {{}, 100, 100, 0, 1, 0, &shape},
+                {{}, 120, 120, 33, 3, 0, &shape},
+            };
+            std::vector<CompactSpriteVisibilityEntry> cmpEntries;
+            for (const auto &e : refEntries)
+                cmpEntries.push_back({e.shapePtr, e.x, e.y, e.kind, e.spriteIdentity,
+                                      e.owner ? std::int32_t(*e.owner) : -1});
+            std::vector<VisibilityOwner> refOwners{{1, 2, 3, 0xffff, 0xffff}};
+            std::vector<VisibilityOwner> cmpOwners = refOwners;
+            applySpriteVisibility(refEntries, refGrid, refOwners);
+            applySpriteVisibilityCompact(cmpEntries, cmpGrid, cmpOwners);
+            require(refGrid.data() == cmpGrid.data());
+            require(refOwners[0].flags8 == cmpOwners[0].flags8 &&
+                    refOwners[0].flags10 == cmpOwners[0].flags10);
+            for (std::size_t i = 0; i < refEntries.size(); ++i)
+                require(refEntries[i].kind == cmpEntries[i].kind);
+
+            // Exception safety: malformed entry 1 must not mutate grid/kinds/owners.
+            cmpGrid.clear();
+            const auto before = cmpGrid.data();
+            std::vector<CompactSpriteVisibilityEntry> badEntries = {
+                {&shape, 100, 100, 0, 1, 0},
+                {&badShape, 100, 100, 0, 1, 0},
+                {&shape, 100, 100, 0, 1, 0},
+            };
+            std::vector<VisibilityOwner> badOwners{{1, 2, 3, 0xffff, 0xffff}};
+            bool threw = false;
+            try {
+                applySpriteVisibilityCompact(badEntries, cmpGrid, badOwners);
+            } catch (const std::invalid_argument &) {
+                threw = true;
+            }
+            require(threw && cmpGrid.data() == before &&
+                    badOwners[0].flags8 == 0xffff && badOwners[0].flags10 == 0xffff);
+            for (const auto &e : badEntries)
+                require(e.kind == 0);
+        }
+    }
 }

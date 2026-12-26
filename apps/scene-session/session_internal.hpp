@@ -103,9 +103,16 @@ struct SceneSession::ComposeContext {
   std::vector<std::pair<std::uint32_t, reconstruction::SpriteQueueEntry>> &mixedBuckets;
   std::vector<std::uint32_t> &bucketCounts;
   std::vector<std::optional<std::size_t>> &owners;
-  std::vector<reconstruction::TerrainVisit> &visits;
+  const std::vector<reconstruction::TerrainVisit> *visitsPtr = nullptr;
   std::vector<std::pair<assets::ResourceId, std::uint16_t>> &pickBankIndices;
   std::vector<ScenePickSnapshot::Entry> &creaturePickEntries;
+
+  const std::vector<CachedTerrainEntry> *cachedTerrainEntriesPtr = nullptr;
+  const std::vector<std::array<int, 16>> *cachedTerrainWaterRowOffsetsPtr = nullptr;
+  const std::vector<reconstruction::CompactSpriteVisibilityEntry> *cachedTerrainVisMetaPtr = nullptr;
+  std::size_t cachedTerrainCount = 0;
+
+  const std::vector<reconstruction::TerrainVisit> &visits() const { return *visitsPtr; }
 
   std::optional<std::uint32_t> activeBucket;
   std::size_t drawCount = 0;
@@ -127,6 +134,7 @@ struct SceneSession::ComposeContext {
 
   SceneAnimationBindings &ensureAnimation();
   void initPlan();
+  const VisibilityBank &resolveVisibilityBank(const assets::ResourceId &id);
   int lightAt(unsigned x, unsigned y, unsigned z) const;
   std::optional<render::Rect> clampClip(render::Rect r) const;
   std::size_t defaultPaletteOrdinal() const;

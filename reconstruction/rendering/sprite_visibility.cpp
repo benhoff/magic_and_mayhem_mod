@@ -59,7 +59,7 @@ SpriteVisibilityGrid::Layout SpriteVisibilityGrid::viewportLayout(TerrainViewpor
             std::size_t(lastColumn / 8 + 4), std::size_t(lastRow + maxMaskRows)};
 }
 
-void SpriteVisibilityGrid::clear(){std::fill(data_.begin(),data_.end(),0);}
+void SpriteVisibilityGrid::clear(){std::memset(data_.data(),0,data_.size());}
 bool SpriteVisibilityGrid::matchesLayout(bool expanded) const {
     return layout_.left==0 && layout_.top==0 &&
            layout_.width==(expanded?800:640) && layout_.height==(expanded?632:512) &&
@@ -142,6 +142,82 @@ void applySpriteVisibility(std::vector<SpriteVisibilityEntry>& entries,SpriteVis
         if(hidden)entry.kind=-2;
         if(!entry.owner)continue;
         auto& owner=owners[*entry.owner];const auto id=entry.spriteIdentity;
+        if(id==owner.body){if(hidden)owner.flags10|=0x40;else owner.flags10&=0xffbf;}
+        else if(id==owner.first){if(hidden)owner.flags8|=4;else owner.flags8&=0xfffb;}
+        else if(id==owner.second){if(hidden)owner.flags8|=0x8000;else owner.flags8&=0x7fff;}
+    }
+}
+SpriteVisibilityGrid::CompactFootprint
+SpriteVisibilityGrid::compactFootprint(const CompactSpriteVisibilityEntry& entry) const {
+    if(entry.kind==8 || entry.kind==9 || entry.kind==1)return {};
+    const auto* shape=entry.shapePtr;
+    if(!shape)return {};
+    const auto n=shape->testRows.size();
+    if(n>maxMaskRows || n!=shape->coverRows.size())throw std::invalid_argument("Visibility row extent");
+    const auto x = std::int64_t(bits(std::uint32_t(entry.x) - std::uint32_t(shape->originX))) - layout_.left;
+    const auto y = std::int64_t(bits(std::uint32_t(entry.y) - std::uint32_t(shape->originY))) - layout_.top;
+    if (x < -anchorPadding || x >= layout_.width + anchorPadding ||
+        y < -anchorPadding || y >= layout_.height)
+        return {};
+    const auto column = (2 * y + x) / 8 + projectionPadding;
+    const auto row = (2 * y - x + layout_.width + 7) / 8 + projectionPadding;
+    const auto byte=column/8;const auto shift=unsigned(column%8)&31u;
+    if(row<0 || byte<0 || std::size_t(byte)+4>layout_.stride || std::size_t(row)+n>layout_.rows ||
+       row>65535 || byte>65535)
+        throw std::out_of_range("Visibility footprint outside recovered grid");
+    return CompactFootprint{std::uint16_t(row),std::uint16_t(byte),std::uint8_t(n),std::uint8_t(shift),1u};
+}
+void applySpriteVisibilityCompact(std::vector<CompactSpriteVisibilityEntry>& entries,SpriteVisibilityGrid& grid,std::vector<VisibilityOwner>& owners){
+    const std::size_t count=entries.size();
+    if(count>65536)throw std::length_error("Visibility queue limit");
+    auto& regions=grid.compactRegionsScratch_;
+    regions.resize(count);
+    const std::size_t ownerCount=owners.size();
+    const CompactSpriteVisibilityEntry* const entPtr=entries.data();
+    auto* const regPtr=regions.data();
+    if(count>0){
+        if(entPtr[0].ownerIndex>=0 && std::size_t(entPtr[0].ownerIndex)>=ownerCount)
+            throw std::out_of_range("Visibility owner index");
+        regPtr[0]={};
+    }
+    for(std::size_t i=1;i<count;++i){
+        const auto& entry=entPtr[i];
+        if(entry.ownerIndex>=0 && std::size_t(entry.ownerIndex)>=ownerCount)
+            throw std::out_of_range("Visibility owner index");
+        regPtr[i]=grid.compactFootprint(entry);
+    }
+    std::uint8_t* const base=grid.data_.data();
+    const std::size_t st=grid.layout_.stride;
+    VisibilityOwner* const ownPtr=owners.data();
+    for(std::size_t i=count;i>1;){
+        --i;
+        auto& entry=entries[i];
+        bool hidden=false;
+        const auto region=regPtr[i];
+        if(region.valid){
+            const auto& shape=*entry.shapePtr;
+            const std::size_t n=region.count;
+            const std::size_t row=region.row;
+            const std::size_t byte=region.byte;
+            const unsigned shift=region.shift;
+            hidden=true;
+            const std::uint32_t* const tRows=shape.testRows.data();
+            for(std::size_t r=0;r<n;++r){
+                const auto at=(row+r)*st+byte;
+                const auto mask=reverse(tRows[r]>>shift);
+                if((loadWordFast(base+at)&mask)!=mask){hidden=false;break;}
+            }
+            if(entry.kind==0 || entry.kind==33){
+                const std::uint32_t* const cRows=shape.coverRows.data();
+                for(std::size_t r=0;r<n;++r){
+                    const auto at=(row+r)*st+byte;
+                    storeWordFast(base+at, loadWordFast(base+at)|reverse(cRows[r]>>shift));
+                }
+            }
+        }
+        if(hidden)entry.kind=-2;
+        if(entry.ownerIndex<0)continue;
+        auto& owner=ownPtr[std::size_t(entry.ownerIndex)];const auto id=entry.spriteIdentity;
         if(id==owner.body){if(hidden)owner.flags10|=0x40;else owner.flags10&=0xffbf;}
         else if(id==owner.first){if(hidden)owner.flags8|=4;else owner.flags8&=0xfffb;}
         else if(id==owner.second){if(hidden)owner.flags8|=0x8000;else owner.flags8&=0x7fff;}

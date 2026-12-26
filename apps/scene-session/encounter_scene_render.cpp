@@ -402,16 +402,18 @@ void EncounterScene::redraw(SceneFramePlan next,
                             double visualTickOffset) {
   const auto renderStart = std::chrono::steady_clock::now();
   const auto &state = stateOverride ? *stateOverride : committed();
-  std::size_t baseDraws = 0;
-  if (next.hasFlatDraws()) {
-    baseDraws = next.draws.size();
-  } else {
-    for (const auto &entry : next.queue) {
-      if (!entry.rasterize)
-        continue;
-      ++baseDraws;
-      if (entry.draw.visible)
-        baseDraws += entry.continuations.size();
+  std::size_t baseDraws = next.rasterizedDrawCount();
+  if (baseDraws == 0u) {
+    if (next.hasFlatDraws()) {
+      baseDraws = next.draws.size();
+    } else {
+      for (const auto &entry : next.queue) {
+        if (!entry.rasterize)
+          continue;
+        ++baseDraws;
+        if (entry.draw.visible)
+          baseDraws += entry.continuations.size();
+      }
     }
   }
   const std::size_t maxExtra =
@@ -743,6 +745,7 @@ void EncounterScene::redraw(SceneFramePlan next,
     budget.time = std::chrono::milliseconds(50);
   }
   pendingGpuFrame_ = scene_->renderAndPresentGpu(next, budget);
+  scene_->reclaimPlan(std::move(frame_));
   frame_ = std::move(next);
   ++renderedFrameCount_;
   lastStepTiming_.renderMs =

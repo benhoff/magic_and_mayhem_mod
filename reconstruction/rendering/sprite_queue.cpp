@@ -20,21 +20,23 @@ void sortSpriteQueue(std::vector<SpriteQueueEntry>& a){
     if(a.size()>65536)throw std::length_error("Queue fixture limit exceeded");
     if(a.empty())return;
     using Index=std::int32_t;
+    SpriteQueueEntry* const p=a.data();
     std::array<std::pair<Index,Index>,32> pending{};
     std::size_t depth=0;
     pending[depth++]={0,Index(a.size()-1)};
     while(depth){
         auto [low,high]=pending[--depth];
         while(low<high){
-            std::swap(a[low],a[low+(high-low)/2]);
+            std::swap(p[low],p[low+(high-low)/2]);
+            const std::int32_t pivot=p[low].key;
             Index i=low+1,j=high+1;
             for(;;){
-                while(i<=high && a[i].key<=a[low].key)++i;
-                do{--j;}while(j>low && a[j].key>=a[low].key);
+                while(i<=high && p[i].key<=pivot)++i;
+                do{--j;}while(j>low && p[j].key>=pivot);
                 if(j<i)break;
-                std::swap(a[i],a[j]);++i;
+                std::swap(p[i],p[j]);++i;
             }
-            std::swap(a[low],a[j]);
+            std::swap(p[low],p[j]);
             if(j-low-1>=high-i){
                 if(low+1<j)pending[depth++]={low,j-1};
                 low=i;

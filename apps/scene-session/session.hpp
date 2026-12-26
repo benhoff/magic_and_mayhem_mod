@@ -112,6 +112,9 @@ private:
   std::weak_ptr<const int> owner_;
   reconstruction::TerrainCamera camera_;
   bool flatDrawsOnly_ = false;
+  assets::ResourceId queueTerrainResource_{};
+  std::vector<std::uint8_t> queueSlotIsTerrain_;
+  std::size_t rasterizedDrawCount_ = 0;
 
 public:
   std::uint64_t serial = 0, epoch = 0, mapRevision = 0;
@@ -125,6 +128,7 @@ public:
   std::vector<reconstruction::VisibilityOwner> owners;
   std::shared_ptr<const ScenePickSnapshot> pickSnapshot;
   bool hasFlatDraws() const noexcept { return flatDrawsOnly_; }
+  std::size_t rasterizedDrawCount() const noexcept { return rasterizedDrawCount_; }
 };
 // Complete application rendering owner. Simulation supplies immutable semantic
 // snapshots; preparing/presenting never steps a World or movement controller.
@@ -227,7 +231,6 @@ class SceneSession {
     int lightLayerRamp = 0;
     bool hasTerrainTint = false;
     std::array<double, 3> terrainTint{};
-    std::uint32_t waterWavePhase = 0;
     bool usesBlue = false;
     bool operator==(const TerrainComposeCacheKey &o) const {
       return terrainContentRevision == o.terrainContentRevision &&
@@ -258,20 +261,47 @@ class SceneSession {
              publishedLightPtr == o.publishedLightPtr &&
              lightQuantum == o.lightQuantum && lightLayerRamp == o.lightLayerRamp &&
              hasTerrainTint == o.hasTerrainTint && terrainTint == o.terrainTint &&
-             waterWavePhase == o.waterWavePhase && usesBlue == o.usesBlue;
+             usesBlue == o.usesBlue;
     }
+  };
+  struct CachedWaterEntry {
+    std::uint32_t waterIndex = 0;
+    std::uint32_t skip = 0;
+  };
+  struct CachedTerrainEntry {
+    static constexpr std::uint8_t kHasCell = 1u << 0;
+    static constexpr std::uint8_t kOrdinaryBody = 1u << 1;
+    static constexpr std::uint8_t kRasterize = 1u << 2;
+    static constexpr std::uint8_t kHasViewport = 1u << 3;
+    render::SharedColourTable colours{};
+    std::size_t cell = 0;
+    std::uint32_t frame = 0;
+    std::int32_t anchorX = 0;
+    std::int32_t anchorY = 0;
+    std::int32_t key = 0;
+    std::int32_t kind = 0;
+    std::int32_t shade = 0;
+    std::int32_t waterIndex = -1;
+    std::uint8_t flags = 0;
   };
   bool cachedTerrainComposeValid_ = false;
   TerrainComposeCacheKey cachedTerrainComposeKey_{};
+  std::uint32_t cachedTerrainWaterWavePhase_ = 0;
   std::weak_ptr<const ScenePublishedLight> cachedTerrainLightWeak_;
   std::weak_ptr<const assets::TerrainCatalog> cachedTerrainCatalogWeak_;
   std::vector<reconstruction::VisibilityOwner> cachedTerrainOwners_;
   std::vector<ScenePickSnapshot::Entry> cachedTerrainPickEntries_;
   std::uint32_t cachedTerrainNonWaterCount_ = 0;
-  std::vector<SceneFrameEntry> cachedTerrainEntries_;
-  std::vector<std::optional<std::size_t>> cachedTerrainEntryOwners_;
-  std::vector<std::uint32_t> cachedTerrainEntryBuckets_;
+  std::vector<CachedTerrainEntry> cachedTerrainEntries_;
+  std::vector<std::array<int, 16>> cachedTerrainWaterRowOffsets_;
+  std::vector<CachedWaterEntry> cachedTerrainWaterEntries_;
+  std::vector<reconstruction::SpriteQueueEntry> cachedTerrainQueue_;
+  std::vector<std::pair<std::uint32_t, reconstruction::SpriteQueueEntry>> cachedTerrainMixedBuckets_;
+  std::vector<std::uint32_t> cachedTerrainBucketCounts_;
+  std::vector<reconstruction::CompactSpriteVisibilityEntry> cachedTerrainVisMeta_;
+  std::uint64_t cachedTerrainVisBankRevision_ = 0;
   std::size_t cachedTerrainDrawCount_ = 0;
+  bool cachedTerrainHasRasterizedDraw_ = false;
   std::vector<const render::SceneDraw *> renderDrawPtrsScratch_;
   std::vector<std::uint32_t> cellOwnerIndex_;
   std::vector<std::uint32_t> cellArtifactIndex_;
@@ -281,7 +311,7 @@ class SceneSession {
   std::vector<std::pair<std::uint32_t, reconstruction::SpriteQueueEntry>> mixedBucketsScratch_;
   std::vector<std::uint32_t> bucketCountsScratch_;
   std::vector<std::optional<std::size_t>> ownersScratch_;
-  std::vector<reconstruction::SpriteVisibilityEntry> visibilityScratch_;
+  std::vector<reconstruction::CompactSpriteVisibilityEntry> visibilityScratch_;
   std::vector<std::size_t> touchedOwnerCellsScratch_;
   std::vector<std::uint32_t> touchedArtifactCellsScratch_;
   std::unordered_set<std::uint64_t> activeTokensScratch_;
@@ -291,6 +321,8 @@ class SceneSession {
   std::vector<std::pair<assets::ResourceId, std::uint16_t>> pickBankIndicesScratch_;
   std::vector<ScenePickSnapshot::Entry> creaturePickEntriesScratch_;
   std::vector<SceneFrameEntry> reclaimedPlanQueue_;
+  assets::ResourceId reclaimedPlanTerrainResource_{};
+  std::vector<std::uint8_t> reclaimedPlanSlotIsTerrain_;
   std::vector<render::SceneDraw> reclaimedPlanDraws_;
   std::vector<reconstruction::VisibilityOwner> reclaimedPlanOwners_;
   assets::AssetStore store_;
@@ -413,6 +445,9 @@ public:
       const SceneFramePlan &, render::SceneBatchBudget = {},
       bool capturePickDraws = true,
       render::SceneStart = render::SceneStart::background);
+  // Return a retired plan's heap buffers (queue/draws/owners) for reuse on the
+  // next prepare() without per-frame deallocation or string reallocation.
+  void reclaimPlan(SceneFramePlan &&);
   reconstruction::GroundPickingResult pickGround(const SceneFramePlan &, int x, int y) const;
   ScenePickResult pickScene(const SceneFramePlan &, int x, int y,
                             std::optional<reconstruction::TerrainViewport> boxRect = {},

@@ -32,7 +32,7 @@ void SceneSession::ComposeContext::composeCreatureCells() {
   };
   std::vector<render::SceneDraw> passes;
   passes.reserve(4);
-  for (const auto &row : planCreatureCellDraws(source, map, catalog, visits, camera,
+  for (const auto &row : planCreatureCellDraws(source, map, catalog, visits(), camera,
                                                &state.visualHistory, &verticalBars,
                                                particleRandom ? &*particleRandom : nullptr,
                                                spriteBounds)) {
@@ -592,12 +592,13 @@ void SceneSession::ComposeContext::composeEntitiesAndEffects() {
       effectsByCell.emplace_back(cell, &entity);
       continue;
     }
-    const auto visit = std::find_if(visits.begin(), visits.end(), [&](const auto &candidate) {
+    const auto &visitList = visits();
+    const auto visit = std::find_if(visitList.begin(), visitList.end(), [&](const auto &candidate) {
       return candidate.column == unsigned(entity.cell.x) &&
              candidate.row == unsigned(entity.cell.y) &&
              candidate.layer == unsigned(entity.cell.z);
     });
-    if (visit != visits.end())
+    if (visit != visitList.end())
       drawEntity(entity, &*visit);
   }
   if (effectsByCell.size() > 1) {
@@ -610,17 +611,18 @@ void SceneSession::ComposeContext::composeEntitiesAndEffects() {
   }
   if (source.mixedCellOrder) {
     if (!effectsByCell.empty()) {
-      for (std::size_t i = 0; i < visits.size(); ++i) {
-        const std::size_t targetCell = visits[i].cell;
+      const auto &visitList = visits();
+      for (std::size_t i = 0; i < visitList.size(); ++i) {
+        const std::size_t targetCell = visitList[i].cell;
         auto it = std::lower_bound(
             effectsByCell.begin(), effectsByCell.end(), targetCell,
             [](const auto &entry, std::size_t cell) { return entry.first < cell; });
         if (it == effectsByCell.end() || it->first != targetCell)
           continue;
         activeBucket = std::uint32_t(i * phaseCount + effectPhase);
-        const int cellLight = lightAt(visits[i].column % map.width,
-                                      visits[i].row % map.height,
-                                      visits[i].layer);
+        const int cellLight = lightAt(visitList[i].column % map.width,
+                                      visitList[i].row % map.height,
+                                      visitList[i].layer);
         const int shadeFloor = source.creatureCells ? source.creatureCells->ownShadeFloor : -127;
         const bool spectator = source.creatureCells && source.creatureCells->player < 0;
         bool first = true;
@@ -638,7 +640,7 @@ void SceneSession::ComposeContext::composeEntitiesAndEffects() {
           } else {
             first = false;
           }
-          drawEntity(*entity, &visits[i]);
+          drawEntity(*entity, &visitList[i]);
         }
       }
     }

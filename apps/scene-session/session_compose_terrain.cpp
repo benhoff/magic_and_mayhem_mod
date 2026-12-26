@@ -46,11 +46,11 @@ void SceneSession::ComposeContext::composeTerrainAndArtifacts() {
     composeKey.hasTerrainTint = source.terrainTint.has_value();
     if (source.terrainTint)
       composeKey.terrainTint = *source.terrainTint;
-    composeKey.waterWavePhase =
+    composeKey.usesBlue = terrainUsesBlue;
+    const std::uint32_t waterWavePhase =
         (published && camera.specialLayer > 0u)
             ? ((source.tick + source.waveTickOffset) & 15u)
             : 0u;
-    composeKey.usesBlue = terrainUsesBlue;
     const bool lightAliveMatch =
         !source.sharedPublishedLight ||
         (!session.cachedTerrainLightWeak_.expired() &&
@@ -62,34 +62,41 @@ void SceneSession::ComposeContext::composeTerrainAndArtifacts() {
     if (session.cachedTerrainComposeValid_ &&
         lightAliveMatch && catalogAliveMatch &&
         session.cachedTerrainComposeKey_ == composeKey &&
+        session.cachedTerrainVisBankRevision_ == terrain.revision &&
         session.cachedTerrainDrawCount_ <= session.limits_.draws - drawCount) {
-      visits = session.cachedTerrainVisits_;
+      if (waterWavePhase != session.cachedTerrainWaterWavePhase_) {
+        const auto &waterWave = detail::waterWaveTable();
+        for (const auto &w : session.cachedTerrainWaterEntries_) {
+          auto &ro = session.cachedTerrainWaterRowOffsets_[w.waterIndex];
+          const std::uint32_t base = (waterWavePhase + 1u - w.skip) & 15u;
+          for (unsigned j = 0; j < 16; ++j)
+            ro[j] = waterWave[(j + base) & 15u];
+        }
+        session.cachedTerrainWaterWavePhase_ = waterWavePhase;
+      }
+      visitsPtr = &session.cachedTerrainVisits_;
       plan.owners = session.cachedTerrainOwners_;
       (void)resolvePickBank(session.manifest_.terrain);
       pickSnapshot->entries = session.cachedTerrainPickEntries_;
       pickSnapshot->entries.reserve(pickSnapshot->entries.size() + source.entities.size());
       pickSnapshot->nonWaterCount = session.cachedTerrainNonWaterCount_;
-      if (session.cachedTerrainDrawCount_ > 0u) {
+      if (session.cachedTerrainHasRasterizedDraw_) {
         lastResourceId = session.manifest_.terrain;
         lastResourceRevision = terrain.revision;
         plan.resources[session.manifest_.terrain] = terrain.revision;
       }
       drawCount += session.cachedTerrainDrawCount_;
-      entries = session.cachedTerrainEntries_;
-      owners = session.cachedTerrainEntryOwners_;
+      cachedTerrainEntriesPtr = &session.cachedTerrainEntries_;
+      cachedTerrainWaterRowOffsetsPtr = &session.cachedTerrainWaterRowOffsets_;
+      cachedTerrainVisMetaPtr = &session.cachedTerrainVisMeta_;
+      cachedTerrainCount = session.cachedTerrainEntries_.size();
       if (source.mixedCellOrder) {
-        bucketCounts.assign(visits.size() * phaseCount, 0u);
-        mixedBuckets.reserve(entries.size() + source.entities.size() * 2u);
-        for (std::size_t ei = 0; ei < entries.size(); ++ei) {
-          const auto b = session.cachedTerrainEntryBuckets_[ei];
-          ++bucketCounts[b];
-          mixedBuckets.emplace_back(b, reconstruction::SpriteQueueEntry{entries[ei].key, std::uint32_t(ei)});
-        }
+        bucketCounts = session.cachedTerrainBucketCounts_;
+        mixedBuckets = session.cachedTerrainMixedBuckets_;
+        mixedBuckets.reserve(mixedBuckets.size() + source.entities.size() * 2u);
       } else {
-        queue.reserve(entries.size() + source.entities.size() * 2u);
-        for (std::size_t ei = 0; ei < entries.size(); ++ei) {
-          queue.push_back({entries[ei].key, std::uint32_t(ei)});
-        }
+        queue.reserve(session.cachedTerrainQueue_.size() + source.entities.size() * 2u);
+        queue.assign(session.cachedTerrainQueue_.begin(), session.cachedTerrainQueue_.end());
       }
       return;
     }
@@ -104,8 +111,9 @@ void SceneSession::ComposeContext::composeTerrainAndArtifacts() {
   }
   if (canUseVisitsCache && session.cachedTerrainVisitsValid_ &&
       session.cachedTerrainVisitsKey_ == visitsKey) {
-    visits = session.cachedTerrainVisits_;
-  } else {
+    visitsPtr = &session.cachedTerrainVisits_;
+  } else if (canUseVisitsCache) {
+    session.cachedTerrainVisitsValid_ = false;
     reconstruction::traverseTerrainInto(
         map.width, map.height, map.layers, camera, traversalVp,
         [&](unsigned x, unsigned y, unsigned z) {
@@ -113,15 +121,23 @@ void SceneSession::ComposeContext::composeTerrainAndArtifacts() {
               map.cells[(std::size_t(z) * map.height + y) * map.width + x];
           return std::array<std::uint16_t, 2>{c.flags8, c.flags10};
         },
-        visits);
-    if (canUseVisitsCache) {
-      session.cachedTerrainVisits_ = visits;
-      session.cachedTerrainVisitsKey_ = visitsKey;
-      session.cachedTerrainVisitsValid_ = true;
-    } else {
-      session.cachedTerrainVisitsValid_ = false;
-    }
+        session.cachedTerrainVisits_);
+    session.cachedTerrainVisitsKey_ = visitsKey;
+    session.cachedTerrainVisitsValid_ = true;
+    visitsPtr = &session.cachedTerrainVisits_;
+  } else {
+    session.cachedTerrainVisitsValid_ = false;
+    reconstruction::traverseTerrainInto(
+        map.width, map.height, map.layers, camera, traversalVp,
+        [&](unsigned x, unsigned y, unsigned z) {
+          const auto &c =
+              map.cells[(std::size_t(z) * map.height + y) * map.width + x];
+          return std::array<std::uint16_t, 2>{c.flags8, c.flags10};
+        },
+        session.visitsScratch_);
+    visitsPtr = &session.visitsScratch_;
   }
+  const auto &visitList = visits();
   std::vector<std::vector<const SceneArtifact *>> artifactBuckets;
   auto &touchedArtifactCells = session.touchedArtifactCellsScratch_;
   touchedArtifactCells.clear();
@@ -152,18 +168,39 @@ void SceneSession::ComposeContext::composeTerrainAndArtifacts() {
         index[cell] = ~0u;
     }
   } artifactIndexReset{session.cellArtifactIndex_, touchedArtifactCells};
-  if (source.mixedCellOrder) {
-    bucketCounts.assign(visits.size() * phaseCount, 0u);
-    mixedBuckets.reserve(visits.size() * 2u);
+  const VisibilityBank *terrainVisBank = nullptr;
+  bool cachedHasRasterizedDraw = false;
+  if (canUseTerrainComposeCache) {
+    session.cachedTerrainComposeValid_ = false;
+    terrainVisBank = &resolveVisibilityBank(session.manifest_.terrain);
+    session.cachedTerrainEntries_.clear();
+    session.cachedTerrainEntries_.reserve(visitList.size() * 2u);
+    session.cachedTerrainWaterRowOffsets_.clear();
+    session.cachedTerrainWaterEntries_.clear();
+    session.cachedTerrainVisMeta_.clear();
+    session.cachedTerrainVisMeta_.reserve(visitList.size() * 2u);
+    if (source.mixedCellOrder) {
+      session.cachedTerrainBucketCounts_.assign(visitList.size() * phaseCount, 0u);
+      session.cachedTerrainMixedBuckets_.clear();
+      session.cachedTerrainMixedBuckets_.reserve(visitList.size() * 2u);
+    } else {
+      session.cachedTerrainQueue_.clear();
+      session.cachedTerrainQueue_.reserve(visitList.size() * 2u);
+    }
+  } else {
+    if (source.mixedCellOrder) {
+      bucketCounts.assign(visitList.size() * phaseCount, 0u);
+      mixedBuckets.reserve(visitList.size() * 2u);
+    }
+    entries.reserve(visitList.size() * 2u);
+    owners.reserve(visitList.size() * 2u);
   }
-  entries.reserve(visits.size() * 2u);
-  plan.owners.reserve(visits.size());
-  owners.reserve(visits.size() * 2u);
+  plan.owners.reserve(visitList.size());
   if (session.cellOwnerIndex_.size() < map.cells.size())
     session.cellOwnerIndex_.assign(map.cells.size(), ~0u);
   auto &touchedOwnerCells = session.touchedOwnerCellsScratch_;
   touchedOwnerCells.clear();
-  touchedOwnerCells.reserve(visits.size());
+  touchedOwnerCells.reserve(visitList.size());
   struct OwnerIndexReset {
     std::vector<std::uint32_t> &index;
     std::vector<std::size_t> &touched;
@@ -196,7 +233,7 @@ void SceneSession::ComposeContext::composeTerrainAndArtifacts() {
   const bool hasArtifacts = !artifactBuckets.empty();
   const std::uint16_t terrainPickBank = resolvePickBank(session.manifest_.terrain);
   auto &cellPickEntries = pickSnapshot->entries;
-  cellPickEntries.reserve(visits.size() + source.entities.size());
+  cellPickEntries.reserve(visitList.size() + source.entities.size());
   std::uint32_t waterFrameCached = 0;
   if (published && camera.specialLayer > 0 && catalog.records.size() > 1) {
     const auto &waterDef = catalog.records[1];
@@ -221,8 +258,37 @@ void SceneSession::ComposeContext::composeTerrainAndArtifacts() {
   std::array<reconstruction::TerrainDraw, 3> terrainDrawBuf{};
   std::vector<render::SceneDraw> passes;
   passes.reserve(4);
-  for (std::size_t i = 0; i < visits.size(); ++i) {
-    const auto &visit = visits[i];
+  auto pushCachedTerrainEntry = [&](CachedTerrainEntry &&entry, std::int32_t ownerIndex) {
+    if (drawCount >= session.limits_.draws)
+      throw std::length_error("Scene draw budget");
+    ++drawCount;
+    const auto slotIndex = std::uint32_t(session.cachedTerrainEntries_.size());
+    const bool raster = (entry.flags & CachedTerrainEntry::kRasterize) != 0;
+    if (raster)
+      cachedHasRasterizedDraw = true;
+    const reconstruction::SpriteVisibilityShape *shapePtr = nullptr;
+    std::uint32_t visId = 0;
+    if (raster && !terrainVisBank->shapes.empty()) {
+      const auto &optShape = terrainVisBank->shapes.at(entry.frame);
+      shapePtr = optShape ? &*optShape : nullptr;
+      visId = terrainVisBank->identities[entry.frame];
+    }
+    session.cachedTerrainVisMeta_.push_back(
+        {shapePtr, entry.anchorX, entry.anchorY, entry.kind, visId, ownerIndex});
+    const reconstruction::SpriteQueueEntry qEntry{entry.key, slotIndex};
+    if (source.mixedCellOrder) {
+      const std::uint32_t b = *activeBucket;
+      ++session.cachedTerrainBucketCounts_[b];
+      session.cachedTerrainMixedBuckets_.emplace_back(b, qEntry);
+    } else {
+      session.cachedTerrainQueue_.push_back(qEntry);
+    }
+    session.cachedTerrainEntries_.push_back(std::move(entry));
+  };
+
+  render::SceneDraw scratchPalDraw{};
+  for (std::size_t i = 0; i < visitList.size(); ++i) {
+    const auto &visit = visitList[i];
     if (source.mixedCellOrder)
       activeBucket = std::uint32_t(i * phaseCount + terrainPhase);
     const auto &cell = map.cells[visit.cell];
@@ -363,25 +429,51 @@ void SceneSession::ComposeContext::composeTerrainAndArtifacts() {
       auto draw = terrainDrawBuf[td];
       if (published && (draw.kind == 33 || draw.kind == 31) && draw.shade != -127)
         draw.shade = draw.shade / published->quantum * published->quantum;
-      render::SceneDraw command{session.manifest_.terrain, draw.frame, draw.anchorX,
-                                draw.anchorY};
-      command.viewport = viewport;
-      if (terrainIndexed && !terrainFrames[draw.frame].empty()) {
-        // Kinds 31 and 33 use the black fast copy at -127. A horizontal retry
-        // passes the layer palette selector to clippedCopy, even at -127.
-        const auto &frame = terrainFrames[draw.frame];
-        const auto left = std::int64_t(draw.anchorX) - frame.originX;
-        const bool clipped = left < viewport.left || left + frame.width >= viewport.right;
-        if (terrainUsesBlue && published && visit.layer < camera.specialLayer &&
-            (draw.kind == 33 || draw.kind == 31) && draw.shade <= 0 &&
-            (draw.shade != -127 || clipped))
-          session.palettes_.applyBlueTerrainResolved(command, terrainPaletteResolved, draw.shade);
-        else
-          session.palettes_.applyResolved(command, terrainPaletteResolved,
-                                          terrainDefaultOrdinal, draw.shade);
+      const auto applyTerrainPalette = [&](render::SceneDraw &command) {
+        if (terrainIndexed && !terrainFrames[draw.frame].empty()) {
+          // Kinds 31 and 33 use the black fast copy at -127. A horizontal retry
+          // passes the layer palette selector to clippedCopy, even at -127.
+          const auto &frame = terrainFrames[draw.frame];
+          const auto left = std::int64_t(draw.anchorX) - frame.originX;
+          const bool clipped = left < viewport.left || left + frame.width >= viewport.right;
+          if (terrainUsesBlue && published && visit.layer < camera.specialLayer &&
+              (draw.kind == 33 || draw.kind == 31) && draw.shade <= 0 &&
+              (draw.shade != -127 || clipped))
+            session.palettes_.applyBlueTerrainResolved(command, terrainPaletteResolved, draw.shade);
+          else
+            session.palettes_.applyResolved(command, terrainPaletteResolved,
+                                            terrainDefaultOrdinal, draw.shade);
+        } else if (command.colours) {
+          command.colours.reset();
+        }
+      };
+      if (canUseTerrainComposeCache) {
+        CachedTerrainEntry ce{};
+        ce.cell = visit.cell;
+        ce.frame = draw.frame;
+        ce.anchorX = draw.anchorX;
+        ce.anchorY = draw.anchorY;
+        ce.key = draw.key;
+        ce.kind = draw.kind;
+        ce.shade = draw.shade;
+        ce.waterIndex = -1;
+        ce.flags = CachedTerrainEntry::kHasCell | CachedTerrainEntry::kRasterize |
+                   CachedTerrainEntry::kHasViewport |
+                   ((!draw.role && draw.kind == 33) ? CachedTerrainEntry::kOrdinaryBody : 0u);
+        if (terrainIndexed && !terrainFrames[draw.frame].empty()) {
+          scratchPalDraw.frame = draw.frame;
+          applyTerrainPalette(scratchPalDraw);
+          ce.colours = std::move(scratchPalDraw.colours);
+        }
+        pushCachedTerrainEntry(std::move(ce), std::int32_t(index));
+      } else {
+        render::SceneDraw command{session.manifest_.terrain, draw.frame, draw.anchorX,
+                                  draw.anchorY};
+        command.viewport = viewport;
+        applyTerrainPalette(command);
+        add({std::move(command), draw.key, draw.kind, draw.shade, {}, visit.cell,
+             !draw.role && draw.kind == 33}, index);
       }
-      add({std::move(command), draw.key, draw.kind, draw.shade, {}, visit.cell,
-           !draw.role && draw.kind == 33}, index);
     }
     // Ambient water nonWaterCount (SM10 -> 0x4ff1d0): counts every visited
     // cell on the water layer whose terrain definition lacks the water-block
@@ -403,18 +495,8 @@ void SceneSession::ComposeContext::composeTerrainAndArtifacts() {
         const auto top = std::int64_t(visit.anchorY) - waterArtFrame.originY;
         const bool rasterizeWater =
             !(left < viewport.left || left + waterArtFrame.width >= viewport.right);
-        render::SceneDraw waterDraw{session.manifest_.terrain, waterFrameCached,
-                                    visit.anchorX, visit.anchorY};
-        if (rasterizeWater) {
-          waterDraw.viewport = viewport;
-          const auto skip = top < viewport.top ? std::uint32_t(viewport.top - top) : 0u;
-          waterDraw.composite.mode = render::CompositeMode::displace;
-          waterDraw.composite.retainOutsideDisplacement = true;
-          waterDraw.composite.rowPeriod = 16;
-          const std::uint32_t waveTick = source.tick + source.waveTickOffset;
-          for (unsigned j = 0; j < 16; ++j)
-            waterDraw.composite.rowOffsets[j] = waterWave[(j + waveTick + 1u - skip) & 15u];
-        }
+        const auto skip = top < viewport.top ? std::uint32_t(viewport.top - top) : 0u;
+        const std::uint32_t waveTick = source.tick + source.waveTickOffset;
         // Submit even horizontally-clipped water tiles with rasterize=false so
         // sortSpriteQueue preserves exact equal-depth tie-breaking order.
         const auto key = reconstruction::spriteDepthKey(
@@ -422,9 +504,43 @@ void SceneSession::ComposeContext::composeTerrainAndArtifacts() {
              int(visit.layer) * 16, detail::narrow(std::int64_t(visit.priority) - 1)},
             camera.view);
         const int qShade = shade != -127 ? shade / published->quantum * published->quantum : shade;
-        add(SceneFrameEntry{std::move(waterDraw), key, 6, qShade, {}, {}, false,
-                            rasterizeWater},
-            {});
+        if (canUseTerrainComposeCache) {
+          CachedTerrainEntry ce{};
+          ce.frame = waterFrameCached;
+          ce.anchorX = visit.anchorX;
+          ce.anchorY = visit.anchorY;
+          ce.key = key;
+          ce.kind = 6;
+          ce.shade = qShade;
+          if (rasterizeWater) {
+            const auto waterIdx = std::uint32_t(session.cachedTerrainWaterRowOffsets_.size());
+            std::array<int, 16> ro{};
+            for (unsigned j = 0; j < 16; ++j)
+              ro[j] = waterWave[(j + waveTick + 1u - skip) & 15u];
+            session.cachedTerrainWaterRowOffsets_.push_back(ro);
+            session.cachedTerrainWaterEntries_.push_back({waterIdx, skip});
+            ce.waterIndex = std::int32_t(waterIdx);
+            ce.flags = CachedTerrainEntry::kRasterize | CachedTerrainEntry::kHasViewport;
+          } else {
+            ce.waterIndex = -1;
+            ce.flags = 0u;
+          }
+          pushCachedTerrainEntry(std::move(ce), -1);
+        } else {
+          render::SceneDraw waterDraw{session.manifest_.terrain, waterFrameCached,
+                                      visit.anchorX, visit.anchorY};
+          if (rasterizeWater) {
+            waterDraw.viewport = viewport;
+            waterDraw.composite.mode = render::CompositeMode::displace;
+            waterDraw.composite.retainOutsideDisplacement = true;
+            waterDraw.composite.rowPeriod = 16;
+            for (unsigned j = 0; j < 16; ++j)
+              waterDraw.composite.rowOffsets[j] = waterWave[(j + waveTick + 1u - skip) & 15u];
+          }
+          add(SceneFrameEntry{std::move(waterDraw), key, 6, qShade, {}, {}, false,
+                              rasterizeWater},
+              {});
+        }
       }
     }
     plan.owners[index].flags8 = tile.flags8;
@@ -432,23 +548,42 @@ void SceneSession::ComposeContext::composeTerrainAndArtifacts() {
   }
 
   if (canUseTerrainComposeCache) {
+    session.cachedTerrainHasRasterizedDraw_ = cachedHasRasterizedDraw;
+    if (cachedHasRasterizedDraw) {
+      lastResourceId = session.manifest_.terrain;
+      lastResourceRevision = terrain.revision;
+      plan.resources[session.manifest_.terrain] = terrain.revision;
+    }
     session.cachedTerrainComposeKey_ = composeKey;
+    session.cachedTerrainWaterWavePhase_ =
+        (published && camera.specialLayer > 0u)
+            ? ((source.tick + source.waveTickOffset) & 15u)
+            : 0u;
+    session.cachedTerrainVisBankRevision_ = terrain.revision;
     session.cachedTerrainLightWeak_ = source.sharedPublishedLight;
     session.cachedTerrainCatalogWeak_ = source.terrainCatalog;
-    session.cachedTerrainVisits_ = visits;
+    if (visitsPtr != &session.cachedTerrainVisits_) {
+      session.cachedTerrainVisits_ = visitList;
+      visitsPtr = &session.cachedTerrainVisits_;
+    }
     session.cachedTerrainOwners_ = plan.owners;
     session.cachedTerrainPickEntries_ = pickSnapshot->entries;
     session.cachedTerrainNonWaterCount_ = pickSnapshot->nonWaterCount;
-    session.cachedTerrainEntries_ = entries;
-    session.cachedTerrainEntryOwners_ = owners;
-    session.cachedTerrainEntryBuckets_.clear();
-    if (source.mixedCellOrder) {
-      session.cachedTerrainEntryBuckets_.reserve(mixedBuckets.size());
-      for (const auto &mb : mixedBuckets)
-        session.cachedTerrainEntryBuckets_.push_back(mb.first);
-    }
     session.cachedTerrainDrawCount_ = drawCount;
     session.cachedTerrainComposeValid_ = true;
+
+    cachedTerrainEntriesPtr = &session.cachedTerrainEntries_;
+    cachedTerrainWaterRowOffsetsPtr = &session.cachedTerrainWaterRowOffsets_;
+    cachedTerrainVisMetaPtr = &session.cachedTerrainVisMeta_;
+    cachedTerrainCount = session.cachedTerrainEntries_.size();
+    if (source.mixedCellOrder) {
+      bucketCounts = session.cachedTerrainBucketCounts_;
+      mixedBuckets = session.cachedTerrainMixedBuckets_;
+      mixedBuckets.reserve(mixedBuckets.size() + source.entities.size() * 2u);
+    } else {
+      queue.reserve(session.cachedTerrainQueue_.size() + source.entities.size() * 2u);
+      queue.assign(session.cachedTerrainQueue_.begin(), session.cachedTerrainQueue_.end());
+    }
   }
 }
 

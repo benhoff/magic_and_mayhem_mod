@@ -306,7 +306,7 @@ void SceneSession::retire() {
   std::vector<std::pair<std::uint32_t, reconstruction::SpriteQueueEntry>>().swap(mixedBucketsScratch_);
   std::vector<std::uint32_t>().swap(bucketCountsScratch_);
   std::vector<std::optional<std::size_t>>().swap(ownersScratch_);
-  std::vector<reconstruction::SpriteVisibilityEntry>().swap(visibilityScratch_);
+  std::vector<reconstruction::CompactSpriteVisibilityEntry>().swap(visibilityScratch_);
   std::vector<std::size_t>().swap(touchedOwnerCellsScratch_);
   std::vector<std::uint32_t>().swap(touchedArtifactCellsScratch_);
   activeTokensScratch_.clear();
@@ -314,6 +314,8 @@ void SceneSession::retire() {
   std::vector<render::SceneDraw>().swap(renderDrawsScratch_);
   std::vector<SceneFrameEntry>().swap(unsortedEntriesScratch_);
   std::vector<SceneFrameEntry>().swap(reclaimedPlanQueue_);
+  reclaimedPlanTerrainResource_ = {};
+  std::vector<std::uint8_t>().swap(reclaimedPlanSlotIsTerrain_);
   std::vector<render::SceneDraw>().swap(reclaimedPlanDraws_);
   std::vector<reconstruction::VisibilityOwner>().swap(reclaimedPlanOwners_);
   auto map = std::make_unique<EntityMap>(*initialMap_);
@@ -340,13 +342,20 @@ void SceneSession::retire() {
   cachedTerrainVisitsValid_ = false;
   cachedTerrainVisits_.clear();
   cachedTerrainComposeValid_ = false;
+  cachedTerrainWaterWavePhase_ = 0;
   cachedTerrainLightWeak_.reset();
   cachedTerrainCatalogWeak_.reset();
   cachedTerrainOwners_.clear();
   cachedTerrainPickEntries_.clear();
   cachedTerrainEntries_.clear();
-  cachedTerrainEntryOwners_.clear();
-  cachedTerrainEntryBuckets_.clear();
+  cachedTerrainWaterRowOffsets_.clear();
+  cachedTerrainWaterEntries_.clear();
+  cachedTerrainQueue_.clear();
+  cachedTerrainMixedBuckets_.clear();
+  cachedTerrainBucketCounts_.clear();
+  cachedTerrainVisMeta_.clear();
+  cachedTerrainVisBankRevision_ = 0;
+  cachedTerrainHasRasterizedDraw_ = false;
   renderDrawPtrsScratch_.clear();
 }
 
