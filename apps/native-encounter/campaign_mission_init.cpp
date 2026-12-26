@@ -328,7 +328,12 @@ void initializeActorPreTickIdleAnimation(cs::Continuation &cont, const Profile &
   auto &a = cont.world.creatures[slot];
   if (a.ai.type >= profile.native.types.size())
     return;
-  const unsigned asset = profile.native.types.at(a.ai.type).bodyAsset;
+  unsigned asset = profile.native.types.at(a.ai.type).bodyAsset;
+  if (const auto ovIt = cont.native.actorMotionOverrides.find(slot);
+      ovIt != cont.native.actorMotionOverrides.end() &&
+      ovIt->second.bodyAsset < profile.native.animation.size()) {
+    asset = ovIt->second.bodyAsset;
+  }
   if (asset >= profile.native.animation.size())
     return;
   const auto &ani = profile.native.animation[asset];
@@ -460,6 +465,37 @@ void CampaignMissionSession::initializeNpcWizardBindings() {
     b.lastArenaPosition = aw.ai.position;
     b.lastScriptPosition = config_.coordTransform.toScript(aw.ai.position);
     actors_.push_back(std::move(b));
+  }
+  if (!profile_.wizardAnimMotionSamples.empty() && !profile_.native.types.empty()) {
+    session_.mutate([&](cs::Continuation &cont) {
+      for (std::size_t w = 1u; w < wizardCount && w < cont.world.creatures.size(); ++w) {
+        const auto &aw = cont.world.creatures[w];
+        if (aw.ai.owner < 0 ||
+            static_cast<std::size_t>(aw.ai.owner) >= profile_.allWizardAnimFiles.size())
+          continue;
+        std::string animKey = trim(profile_.allWizardAnimFiles[static_cast<std::size_t>(aw.ai.owner)]);
+        const auto slash = animKey.find_last_of("/\\");
+        if (slash != std::string::npos)
+          animKey = animKey.substr(slash + 1u);
+        for (char &ch : animKey)
+          ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        if (animKey.size() > 4u && animKey.substr(animKey.size() - 4u) == ".ani")
+          animKey.resize(animKey.size() - 4u);
+        if (const auto it = profile_.wizardAnimMotionSamples.find(animKey);
+            it != profile_.wizardAnimMotionSamples.end()) {
+          const bool diffSamples = it->second.type_d8 != profile_.native.types[0].scalar.type_d8;
+          const bool diffRivalBody = it->second.animationAsset < profile_.native.animation.size();
+          if (diffSamples || diffRivalBody) {
+            cs::NativeProviderState::ActorMotionOverride ov;
+            ov.type_d8 = it->second.type_d8;
+            ov.type_3c = reconstruction::groundMovementMaximum(ov.type_d8);
+            ov.routeCostFactor = std::max(1, int(ov.type_3c));
+            ov.bodyAsset = it->second.animationAsset;
+            cont.native.actorMotionOverrides[static_cast<unsigned>(w)] = ov;
+          }
+        }
+      }
+    });
   }
 }
 

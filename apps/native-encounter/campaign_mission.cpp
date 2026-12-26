@@ -1081,9 +1081,16 @@ void CampaignMissionSession::syncItemsAndPortals() {
 
   // Mirror collected world objects (e.g. keys, quest artefacts, Mana Sprites, dropped ingredients)
   // onto the picking actor/army and fire Chaos.exe 0x004689de -> 0x00564e90(class=6 ArtefactPickedUp).
+  // Under originalRules, wizard pickup of a ground Mana Sprite (19) transitions it in-place to
+  // a 7-tick [ANI_37] dissipating visual (owner==2, maximumHealth==7) before obj.active clears;
+  // treat that transition as immediate pickup matching Chaos.exe 0x004685da -> 0x004689de.
   std::vector<std::pair<std::int32_t, std::string>> newlyPickedUp;
   for (const auto &obj : c.native.worldObjects) {
-    if (obj.active) {
+    const bool isDissipatingManaSprite =
+        obj.owner == 2 &&
+        obj.category == cs::NativeWorldObjectKind::manaArtifact &&
+        obj.objectType == 19u && obj.maximumHealth == 7u;
+    if (obj.active && !isDissipatingManaSprite) {
       knownActiveWorldObjects_.insert(obj.id);
     } else if (knownActiveWorldObjects_.erase(obj.id) > 0u && obj.objectType > 0u &&
                obj.category != cs::NativeWorldObjectKind::destructible) {
@@ -1686,26 +1693,41 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
   advancePortalEntryAnimations();
 
   // 0. Exact Chaos.exe 0x00440a50 (Brain 0 TaskKind 5, triggerClass = 4):
-  //    Before creature scheduling runs on ticks >= 2, poll repeatable COMMAND events
-  //    for idle actors so Brain 0 issues scripted movement orders on the exact tick
-  //    (e.g. Celtic R4 EVENT_61 C4ALLFaun->PoP, Medieval R12 EVENT_139 Pellinore->Cornelius).
+  //    Advance auto-dismiss SpeechBox dialogues first (matching oracle_observer.c
+  //    running before World::Update), then poll ready COMMAND events before creature
+  //    scheduling so scripted moves start on the exact tick (e.g. Celtic R4 EVENT_61,
+  //    Celtic R6 EVENT_8, Greek R10 EVENT_2->3->4 at t=52).
   std::vector<game::ScenarioAction> preCommandActions;
-  if (session_.tick() >= 1u) {
+  if (session_.tick() >= 1u || runner_.elapsedTicks() >= 1u) {
     const auto preWorld = buildWorldView();
+    if (runner_.config().autoDialogueDismissDelayTicks > 0u) {
+      auto preDialogues = runner_.advanceAutoDismissDialogues(preWorld);
+      if (!preDialogues.empty()) {
+        session_.batchMutate([&]() {
+          for (const auto &act : preDialogues)
+            applyAction(act);
+        });
+        preCommandActions.insert(preCommandActions.end(), preDialogues.begin(),
+                                 preDialogues.end());
+      }
+    }
     const auto &preCont = session_.continuation();
-    preCommandActions = runner_.pollBrainCommandEvents(
+    auto brainCmds = runner_.pollBrainCommandEvents(
         preWorld, [&](std::string_view name) -> bool {
           const auto *rec = findActor(name);
           if (!rec || rec->exited || rec->slot >= preCont.world.creatures.size())
             return false;
           const auto &cr = preCont.world.creatures[rec->slot];
-          return cr.ai.active && cr.ai.health > 0u && cr.ai.behavior == 1u;
+          return cr.ai.active && cr.ai.health > 0u && cr.ai.behavior != 3u &&
+                 cr.ai.behavior != 5u && cr.ai.behavior != 8u;
         });
-    if (!preCommandActions.empty()) {
+    if (!brainCmds.empty()) {
       session_.batchMutate([&]() {
-        for (const auto &act : preCommandActions)
+        for (const auto &act : brainCmds)
           applyAction(act);
       });
+      preCommandActions.insert(preCommandActions.end(), brainCmds.begin(),
+                               brainCmds.end());
     }
   }
 

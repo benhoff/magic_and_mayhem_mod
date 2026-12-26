@@ -561,14 +561,23 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
         const std::string depName = trim(*ev.deployment.deployedCharacter);
         if (!depName.empty() && !equalsIgnoreCase(depName, "NULL")) {
             if (const auto* existing = world.findActor(depName)) {
+                const auto depStatus =
+                    ev.conditions.dependentCharacterStatus
+                        ? simulation::pe32EvtParseDependentCharStatus(
+                              *ev.conditions.dependentCharacterStatus)
+                        : std::nullopt;
+                if (existing->status == ScenarioCharacterStatus::aliveInBattle &&
+                    ev.numberOfActions.value_or(1) < 0) {
+                    const bool explicitAliveRedeploy =
+                        ev.conditions.dependentCharacter &&
+                        equalsIgnoreCase(*ev.conditions.dependentCharacter, depName) &&
+                        depStatus == simulation::Pe32EvtDependentCharStatus::AliveInBattle;
+                    if (!explicitAliveRedeploy)
+                        return fail;
+                }
                 if (existing->status == ScenarioCharacterStatus::deadInBattle ||
                     existing->status == ScenarioCharacterStatus::exitedFromBattle ||
                     existing->status == ScenarioCharacterStatus::deadInCampaign) {
-                    const auto depStatus =
-                        ev.conditions.dependentCharacterStatus
-                            ? simulation::pe32EvtParseDependentCharStatus(
-                                  *ev.conditions.dependentCharacterStatus)
-                            : std::nullopt;
                     const bool explicitDeadRedeploy =
                         ev.conditions.dependentCharacter &&
                         equalsIgnoreCase(*ev.conditions.dependentCharacter, depName) &&

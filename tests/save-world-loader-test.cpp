@@ -318,6 +318,12 @@ int main(int argc, char** argv) try {
         orig.alternateTarget6a8 = 6;
         orig.routeRenewal6ac = 1u;
         orig.recent6b0 = 42u;
+        orig.displacementOwner6ec = 19;
+        orig.displacementPause6f0 = 1u;
+        orig.displacementActive6f4 = 2u;
+        orig.displacementDestX6f8 = 43;
+        orig.displacementDestY6fc = 11;
+        orig.displacementDestZ700 = 7;
         orig.block71c = 1u;
         orig.block71d = 2u;
         orig.block722 = 1u;
@@ -345,6 +351,8 @@ int main(int argc, char** argv) try {
         orig.poisonTick8d9 = 12u;
         orig.mrRecoveryDeadline8e1 = 47u;
         orig.poisonSource8dd = 3u;
+        orig.strategyGuard8e5 = 1u;
+        orig.valueScale8ed = 120u;
         orig.dirty932 = 1u;
         orig.hasRouteSnapshot = true;
         orig.routeSnapshot[0] = 14u;
@@ -366,6 +374,14 @@ int main(int argc, char** argv) try {
         orig.initialSampleCursorB93 = 12;
         orig.hasHome = true;
         orig.homeX = 10; orig.homeY = 30; orig.homeZ = 4;
+        orig.hasRoamState = true;
+        orig.roamHomeX = 12; orig.roamHomeY = 28; orig.roamHomeZ = 5;
+        orig.roamRangeBdb = 8;
+        orig.roamKindBdf = 2;
+        orig.roamAnnulusBe3 = 3;
+        orig.roamIntervalBe7 = 40;
+        orig.roamCooldownBeb = 17;
+        orig.fearBiasBef = 5;
         orig.printFxStepIndex = 2u;
         orig.printFxStepTick = 1u;
         orig.printFxStack = {0u, 5u};
@@ -443,6 +459,12 @@ int main(int argc, char** argv) try {
               dec.alternateTarget6a8 == orig.alternateTarget6a8 &&
               dec.routeRenewal6ac == orig.routeRenewal6ac &&
               dec.recent6b0 == orig.recent6b0 &&
+              dec.displacementOwner6ec == orig.displacementOwner6ec &&
+              dec.displacementPause6f0 == orig.displacementPause6f0 &&
+              dec.displacementActive6f4 == orig.displacementActive6f4 &&
+              dec.displacementDestX6f8 == orig.displacementDestX6f8 &&
+              dec.displacementDestY6fc == orig.displacementDestY6fc &&
+              dec.displacementDestZ700 == orig.displacementDestZ700 &&
               dec.block71c == orig.block71c && dec.block71d == orig.block71d &&
               dec.block722 == orig.block722 && dec.block723 == orig.block723 &&
               dec.status744 == orig.status744 && dec.status748 == orig.status748 &&
@@ -458,6 +480,8 @@ int main(int argc, char** argv) try {
               dec.poisonTick8d9 == orig.poisonTick8d9 &&
               dec.mrRecoveryDeadline8e1 == orig.mrRecoveryDeadline8e1 &&
               dec.poisonSource8dd == orig.poisonSource8dd &&
+              dec.strategyGuard8e5 == orig.strategyGuard8e5 &&
+              dec.valueScale8ed == orig.valueScale8ed &&
               dec.dirty932 == orig.dirty932 && dec.hasRouteSnapshot &&
               dec.routeSnapshot == orig.routeSnapshot &&
               dec.motionActiveB77 == orig.motionActiveB77 &&
@@ -470,6 +494,14 @@ int main(int argc, char** argv) try {
               dec.initialSampleCursorB93 == orig.initialSampleCursorB93 &&
               dec.hasHome && dec.homeX == orig.homeX && dec.homeY == orig.homeY &&
               dec.homeZ == orig.homeZ &&
+              dec.hasRoamState && dec.roamHomeX == orig.roamHomeX &&
+              dec.roamHomeY == orig.roamHomeY && dec.roamHomeZ == orig.roamHomeZ &&
+              dec.roamRangeBdb == orig.roamRangeBdb &&
+              dec.roamKindBdf == orig.roamKindBdf &&
+              dec.roamAnnulusBe3 == orig.roamAnnulusBe3 &&
+              dec.roamIntervalBe7 == orig.roamIntervalBe7 &&
+              dec.roamCooldownBeb == orig.roamCooldownBeb &&
+              dec.fearBiasBef == orig.fearBiasBef &&
               dec.printFxStepIndex == orig.printFxStepIndex &&
               dec.printFxStepTick == orig.printFxStepTick &&
               dec.printFxStack == orig.printFxStack &&

@@ -253,6 +253,16 @@ struct NativeProviderState {
   // cadences (0 = player wizard, 1..M = MPS creatures, M+1.. = EVT deployments incl. wizards).
   std::vector<unsigned> pe32PhaseSlots;
   unsigned nextPe32PhaseSlot = 0u;
+  // Per-slot movement sample overrides for rival wizards (PE32 species 24/25/26, e.g.
+  // Percival.ani / Ariadne.ani / Lucan.ani) whose CreatureType+0xd8 walk sample banks
+  // differ from Cornelius's CREATURE_0 wizard1/3/5.ani while retaining ai.type == 0.
+  struct ActorMotionOverride {
+    std::array<std::uint32_t, 48> type_d8{};
+    std::uint32_t type_3c = 0u;
+    int routeCostFactor = 1;
+    unsigned bodyAsset = UINT32_MAX;
+  };
+  std::map<unsigned, ActorMotionOverride> actorMotionOverrides;
   struct NativeOccupancyCache {
     std::vector<reconstruction::OccupancyCell> cells;
     std::vector<int> rows;

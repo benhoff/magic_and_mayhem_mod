@@ -41,11 +41,14 @@ void findScriptedCastStandCell(cs::Continuation &cont, const Profile &profile,
   sin.mapDepth = dims.z;
   sin.maxExpansions = 80;
   sin.maxRadiusTiles = 6;
-  sin.motionSpeed =
-      wiz.ai.type < profile.native.types.size() &&
-              profile.native.types[wiz.ai.type].scalar.type_3c > 0
-          ? int(profile.native.types[wiz.ai.type].scalar.type_3c)
-          : 720;
+  const auto ovIt = cont.native.actorMotionOverrides.find(actorSlot);
+  const std::uint32_t effType3c =
+      ovIt != cont.native.actorMotionOverrides.end()
+          ? ovIt->second.type_3c
+          : (wiz.ai.type < profile.native.types.size()
+                 ? profile.native.types[wiz.ai.type].scalar.type_3c
+                 : 0u);
+  sin.motionSpeed = effType3c > 0 ? int(effType3c) : 720;
   sin.wrapXY = false;
   auto standRng = cs::model::seedRandom(
       (actorSlot * 2654435761u) ^ (spell * 40503u) ^ cont.native.tick);
@@ -504,6 +507,17 @@ bool CampaignMissionSession::executeInteractionAction(
 }
 
 void CampaignMissionSession::advancePendingInteractions() {
+  // Exact Chaos.exe 0x00564bbf..0x00564c77: any active COMMAND event (state == 1,
+  // prePause == 0, postPause == 0) whose Brain TaskKind 5 is not running (e.g.
+  // restored from .sav where Brain tasks are not serialized) resets to state 0.
+  {
+    std::set<std::uint32_t> liveEventIds;
+    for (const auto &pi : pendingInteractions_) {
+      if (pi.eventId != 0u)
+        liveEventIds.insert(pi.eventId);
+    }
+    (void)runner_.resetOrphanActiveCommands(liveEventIds);
+  }
   if (pendingInteractions_.empty())
     return;
   const std::uint32_t simTick = session_.tick();
@@ -592,13 +606,15 @@ void CampaignMissionSession::advancePendingInteractions() {
     bool arrived = false;
     if (pi.actionKind == MissionInteractionActionKind::moveOnly) {
       if (!pi.targetActorName.empty()) {
-        arrived = !goalValid || stoppedAtDest || (periodic && octDist < threshold);
+        arrived = !goalValid || (stoppedAtDest && pi.arrivedAtDestPrevTick) ||
+                  (periodic && octDist < threshold);
       } else if (pi.eventId != 0u) {
-        arrived = !goalValid || stoppedAtDest ||
+        arrived = !goalValid || (stoppedAtDest && pi.arrivedAtDestPrevTick) ||
                   (periodic && a.ai.behavior == 1u && octDist < 6);
       } else {
         arrived = !goalValid || stoppedAtDest || (octDist < threshold);
       }
+      pi.arrivedAtDestPrevTick = stoppedAtDest;
     } else {
       arrived = !goalValid || stoppedAtDest || (octDist < threshold);
     }
@@ -611,7 +627,8 @@ void CampaignMissionSession::advancePendingInteractions() {
             auto &ma = mut.world.creatures[actor->slot];
             if (isLiving(ma) && ma.ai.behavior != 8u &&
                 (ma.ai.motion != 0u ||
-                 pi.actionKind == MissionInteractionActionKind::moveOnly)) {
+                 (pi.actionKind == MissionInteractionActionKind::moveOnly &&
+                  ma.ai.behavior != 1u))) {
               commands.reset(ma);
             }
           }
@@ -639,9 +656,10 @@ void CampaignMissionSession::advancePendingInteractions() {
           pi.hasDestination && canReissueMove &&
           !(a.destination == pi.destination);
       const bool stalled =
-          (pi.eventId != 0u)
-              ? (a.ai.motion == 0u)
-              : (a.ai.motion == 0u && (a.ai.behavior != 2u || a.cooldown == 0u));
+          !stoppedAtDest &&
+          ((pi.eventId != 0u)
+               ? (a.ai.motion == 0u)
+               : (a.ai.motion == 0u && (a.ai.behavior != 2u || a.cooldown == 0u)));
       if (targetMoved || stalled || offCourse) {
         const auto stand =
             (pi.eventId == 0u && pi.actionKind == MissionInteractionActionKind::moveOnly &&

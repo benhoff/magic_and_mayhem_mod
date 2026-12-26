@@ -39,7 +39,8 @@ void issueSquadMove(cs::Continuation &c, const Profile &profile,
   cs::NativeCreatureGeometry geometry(c, profile.native);
   for (unsigned slot : members) {
     auto &a = c.world.creatures.at(slot);
-    if (actorBusyOrLocked(a))
+    if (actorBusyOrLocked(a) ||
+        (slot < c.execution.size() && c.execution[slot].strategyGuard != 0u))
       continue;
     if (cellChebyshev(a.ai.position, dest) <= 1 &&
         std::abs(a.ai.position.z - dest.z) <= 1)
@@ -58,7 +59,8 @@ void issuePowerPointMove(cs::Continuation &c, const Profile &profile,
   bool leadAssigned = false;
   for (unsigned slot : members) {
     auto &a = c.world.creatures.at(slot);
-    if (actorBusyOrLocked(a))
+    if (actorBusyOrLocked(a) ||
+        (slot < c.execution.size() && c.execution[slot].strategyGuard != 0u))
       continue;
     if (!leadAssigned && !m::isWizardKind(a.ai.kind)) {
       leadAssigned = true;
@@ -350,7 +352,11 @@ bool isStrategicOrderInvalidOrDone(const cs::Continuation &c,
   if (!done && ord.kind == 9) {
     if ((ord.targetIndex & kWorldObjectItemTag) != 0u) {
       const unsigned wi = ord.targetIndex & ~kWorldObjectItemTag;
-      if (wi >= c.native.worldObjects.size() || !c.native.worldObjects[wi].active)
+      if (wi >= c.native.worldObjects.size() || !c.native.worldObjects[wi].active ||
+          (c.native.worldObjects[wi].owner == 2 &&
+           c.native.worldObjects[wi].category == cs::NativeWorldObjectKind::manaArtifact &&
+           c.native.worldObjects[wi].objectType == 19u &&
+           c.native.worldObjects[wi].maximumHealth == 7u))
         done = true;
     } else if (ord.targetIndex >= strat.items.size() || !strat.items[ord.targetIndex].active) {
       done = true;

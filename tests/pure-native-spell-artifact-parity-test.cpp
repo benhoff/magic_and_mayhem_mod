@@ -5973,7 +5973,9 @@ void testHighValueLiveTailsParity(const std::filesystem::path &install) {
             "0x00468470 G02: enemy AI must not open chest (50) in single-player");
     require(!afterSp.native.worldObjects[5].active,
             "0x00468470 G02: enemy AI must still be allowed to pick up food (0..6)");
-    require(!afterSp.native.worldObjects[6].active,
+    require(!afterSp.native.worldObjects[6].active ||
+                (afterSp.native.worldObjects[6].owner == 2 &&
+                 afterSp.native.worldObjects[6].maximumHealth == 7u),
             "0x00468470 G02: enemy AI must still be allowed to pick up Mana Sprite (19)");
     require(!afterSp.native.worldObjects[7].active,
             "0x00468470 G02: local player wizard must still collect ingredient (99)");
@@ -12643,6 +12645,207 @@ void testSavContinueAllDifficultyParity(const std::filesystem::path &install) {
   }
 }
 
+void testDim2ThirtySevenRegionParityFixes(const std::filesystem::path &install) {
+  // (a) Chaos.exe 0x0057baea: Summon ET 6 aimZ uses dest.z * 16 + 8 (tile midpoint).
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 1}}, {});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 9901);
+    const auto &c0 = live.continuation();
+    const auto wPos = c0.world.creatures[0].ai.position;
+    cs::model::Cell dest = {wPos.x + 2, wPos.y, wPos.z};
+    game::CreatureIntent intent;
+    intent.actor = {0u, c0.generations[0]};
+    intent.kind = game::CreatureOrderKind::cast;
+    intent.spell = 1u; // Brownie summon
+    intent.position = {dest.x, dest.y, dest.z};
+    live.command(intent);
+    bool sawSummonThrow = false;
+    for (int t = 0; t < 15 && !sawSummonThrow; ++t) {
+      live.step();
+      const auto &c = live.continuation();
+      for (const auto &ef : c.native.wizards->effects) {
+        if (ef.active && ef.extended &&
+            ef.extended->kind == cs::NativeExtendedEffectKind::summonThrow &&
+            ef.placement.parameters[7] == 1u) {
+          float vz = 0.0f;
+          std::memcpy(&vz, &ef.placement.parameters[5], sizeof(vz));
+          const game::Pe32IntVec3 bOrigin{
+              static_cast<std::int32_t>(ef.placement.parameters[0]),
+              static_cast<std::int32_t>(ef.placement.parameters[1]),
+              static_cast<std::int32_t>(ef.placement.parameters[2])};
+          const int maxFz = std::max(0, c.world.dimensions.z * 16 - 1);
+          const game::Pe32IntVec3 aimMid{
+              (ef.extended->aim.x * 32 + 16) % (c.world.dimensions.x * 32),
+              (ef.extended->aim.y * 32 + 16) % (c.world.dimensions.y * 32),
+              std::clamp(ef.extended->aim.z * 16 + 8, 0, maxFz)};
+          const auto solMid = game::pe32SolveBallisticThrowVelocity(
+              bOrigin, aimMid, 16, c.world.dimensions.x, c.world.dimensions.y,
+              c.world.dimensions.z, nullptr, true, game::kPe32BallisticGravity);
+          require(std::fabs(vz - solMid.vz) < 1e-3f,
+                  "0x0057baea: Summon ET 6 ballistic vz must target dest.z * 16 + 8");
+          sawSummonThrow = true;
+          break;
+        }
+      }
+    }
+    require(sawSummonThrow, "must observe Summon ET 6 ballistic throw targeting dest.z * 16 + 8");
+  }
+
+  // (b) Chaos.exe 0x004685da..0x004685eb: Wizard pickup of a ground Mana Sprite (object 19)
+  //     under originalRules plays 7-tick [ANI_37] dissipation in-place before despawning.
+  {
+    auto prof = makeTestProfile(install, {1u, 10u}, {{10u, 1}}, {});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 9902);
+    live.mutate([&](cs::Continuation &c) {
+      for (std::size_t i = 1u; i < c.world.creatures.size(); ++i)
+        c.world.creatures[i].ai.active = false;
+      c.world.creatures[0].inventoryCount = 0u;
+      for (auto &it : c.world.creatures[0].inventory)
+        it = {};
+      c.native.worldObjects.clear();
+      cs::NativeWorldObject ms;
+      ms.active = true;
+      ms.id = 19;
+      ms.objectType = 19u;
+      ms.category = cs::NativeWorldObjectKind::manaArtifact;
+      ms.magnitude = 30u;
+      ms.position = c.world.creatures[0].ai.position;
+      c.native.worldObjects.push_back(ms);
+      c.native.activeManaSpriteCount = 1u;
+    });
+    live.step(); // tick 1: wizard picks up Mana Sprite -> enters 7-tick dissipation (stays active!)
+    {
+      const auto &c = live.continuation();
+      require(c.world.creatures[0].inventoryCount == 1u &&
+                  c.world.creatures[0].inventory[0].kind == 19u,
+              "Wizard must receive Mana Sprite into inventory on pickup tick");
+      require(c.native.activeManaSpriteCount == 0u,
+              "activeManaSpriteCount must decrement immediately on wizard Mana Sprite pickup");
+      require(c.native.worldObjects[0].active && c.native.worldObjects[0].maximumHealth == 7u &&
+                  c.native.worldObjects[0].health == 7u,
+              "0x004685dc: Mana Sprite must stay active for 7-tick [ANI_37] dissipation");
+    }
+    for (int t = 0; t < 6; ++t) {
+      live.step();
+      require(live.continuation().native.worldObjects[0].active,
+              "Dissipating Mana Sprite must remain active during ticks 1..6 of [ANI_37]");
+    }
+    live.step(); // 7th tick after pickup: despawns!
+    require(!live.continuation().native.worldObjects[0].active,
+            "0x004685dc: Dissipating Mana Sprite must despawn on the 7th tick after pickup");
+  }
+
+  // (c) Chaos.exe Celtic R1: Hermes (species 27) standing on a PoP does NOT generate
+  //     owner mana pulses for Cornelius.
+  {
+    encounter::InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1u;
+    opts.difficulty = 1u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = false;
+    opts.stitchFullRegion = true;
+    auto loaded = encounter::loadInstalledCampaignMission(install, opts);
+    loaded.profile.initial.native.wizards->economy.originalRules = true;
+    const auto popPos = !loaded.profile.mps->powerPoints.empty()
+                            ? loaded.profile.mps->powerPoints[0]
+                            : cs::model::Cell{10, 10, 5};
+    auto liveHermes = encounter::createLive(loaded.profile, 9903);
+    auto liveNoHermes = encounter::createLive(loaded.profile, 9903);
+    auto setup = [&](cs::LiveSession &live, bool placeHermes) {
+      live.mutate([&](cs::Continuation &c) {
+        cs::NativeCreatureGeometry geom(c, loaded.profile.native);
+        c.native.wizards->economy.originalRules = true;
+        c.native.wizards->admission.resource[0] = 10u * 256u;
+        c.native.wizards->controllers[0].maximumMana = 100u;
+        for (std::size_t i = 1u; i < c.world.creatures.size(); ++i) {
+          auto &a = c.world.creatures[i];
+          if (a.ai.active)
+            geom.reserve(a, a.ai.position, false);
+          a.ai.active = false;
+          a.ai.health = 0u;
+        }
+        // Keep Cornelius off the PoP so only Hermes overlaps it.
+        if (c.world.creatures[0].ai.position == popPos) {
+          auto &w0 = c.world.creatures[0];
+          geom.reserve(w0, w0.ai.position, false);
+          w0.ai.position = {popPos.x + 2, popPos.y, popPos.z};
+          w0.ai.home = w0.destination = w0.ai.position;
+          geom.snap(w0, w0.ai.position);
+          geom.reserve(w0, w0.ai.position, true);
+        }
+        c.world.creatures[0].ai.gateFC = 0u;
+        c.native.worldObjects.clear();
+        cs::NativeWorldObject popObj{};
+        popObj.active = true;
+        popObj.id = 61u;
+        popObj.objectType = 61u;
+        popObj.category = cs::NativeWorldObjectKind::manaArtifact;
+        popObj.position = popPos;
+        c.native.worldObjects.push_back(popObj);
+        const std::size_t hermesSlot =
+            std::max<std::size_t>(2u, c.native.wizards->controllers.size());
+        if (placeHermes && c.world.creatures.size() > hermesSlot) {
+          const auto &hType = loaded.profile.native.types.at(27u);
+          auto &h = c.world.creatures[hermesSlot];
+          h.ai.active = true;
+          h.ai.type = 27u;
+          h.ai.kind = 1u;
+          h.width = static_cast<unsigned>(hType.width);
+          h.height = static_cast<unsigned>(hType.height);
+          h.movementKind = static_cast<unsigned>(hType.movementKind);
+          h.ai.owner = 0;
+          h.ai.health = h.ai.maximumHealth = 500u;
+          h.ai.behavior = 1u;
+          h.ai.action = 1u;
+          h.ai.position = popPos;
+          h.ai.home = h.destination = popPos;
+          geom.snap(h, popPos);
+          geom.reserve(h, popPos, true);
+          h.ai.gateFC = 1u;
+          if (hermesSlot < c.native.wizards->usedSummonSlots.size())
+            c.native.wizards->usedSummonSlots[hermesSlot] = 1u;
+        }
+        if (c.native.ownerSources)
+          cs::updateNativeWorldPlannerSources(c);
+      });
+    };
+    setup(liveHermes, true);
+    setup(liveNoHermes, false);
+    for (int t = 0; t < 25; ++t) {
+      liveHermes.step();
+      liveNoHermes.step();
+    }
+    const unsigned withHermes =
+        liveHermes.continuation().native.wizards->admission.resource[0];
+    const unsigned withoutHermes =
+        liveNoHermes.continuation().native.wizards->admission.resource[0];
+    require(withHermes == withoutHermes,
+            "Hermes (species 27) standing on a PoP must not add ownerManaProducers mana pulses");
+  }
+
+  // (d) Fresh campaign start populates per-wizard ActorMotionOverride for rival wizards
+  //     (e.g. Celtic R6 Percival.ani with distinct diagonal movement samples & bodyAsset).
+  {
+    encounter::InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 6u;
+    opts.difficulty = 1u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = false;
+    opts.stitchFullRegion = true;
+    auto loaded = encounter::loadInstalledCampaignMission(install, opts);
+    auto mission = loaded.start(9904);
+    for (int t = 0; t < 2; ++t)
+      mission.step();
+    const auto &c = mission.continuation();
+    require(!c.native.actorMotionOverrides.empty(),
+            "Celtic R6 fresh start must populate ActorMotionOverride for rival wizard Percival.ani");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -12717,7 +12920,8 @@ int main(int argc, char **argv) try {
   run("SummoningStatueGroundPickupParity", testSummoningStatueGroundPickupParity);
   run("AllDifficultyOriginalRulesAiParity", testAllDifficultyOriginalRulesAiParity);
   run("SavContinueAllDifficultyParity", testSavContinueAllDifficultyParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 61 parity suites passed\n";
+  run("Dim2ThirtySevenRegionParityFixes", testDim2ThirtySevenRegionParityFixes);
+  std::cout << "pure-native-spell-artifact-parity-test: all 62 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

@@ -296,6 +296,22 @@ bool ScenarioRunner::completeActiveCommand(std::uint32_t eventId) {
     return completedAny;
 }
 
+bool ScenarioRunner::resetOrphanActiveCommands(const std::set<std::uint32_t>& liveEventIds) {
+    bool clearedAny = false;
+    for (std::size_t i = 0; i < script_.events.size(); ++i) {
+        const auto& ev = script_.events[i];
+        auto& slot = slots_[i];
+        if (!slot.activeCommand || slot.completed ||
+            ev.type != assets::ScenarioEventType::command)
+            continue;
+        if (liveEventIds.count(ev.id) > 0u)
+            continue;
+        slot.activeCommand = false;
+        clearedAny = true;
+    }
+    return clearedAny;
+}
+
 std::vector<ScenarioAction> ScenarioRunner::pollBrainCommandEvents(
     const ScenarioWorldView& world,
     const std::function<bool(std::string_view)>& isActorIdle) {
@@ -335,16 +351,81 @@ std::vector<ScenarioAction> ScenarioRunner::pollBrainCommandEvents(
             slot.prePauseRemaining = *ev.prePause;
             continue;
         }
-        if (!repeatable && ((nextTick % 20u) != 0u || ev.prePause.value_or(0) > 0))
+        // Exact Chaos.exe 0x00440a50 -> 0x0056527d (Brain TaskKind 5, triggerClass = 4):
+        //   triggerClass = 4 NEVER gates COMMAND events on (tick % 20 == 0) (only
+        //   triggerClass = 1 at 0x005651fd does). Both repeatable (NumberOfActions < 0)
+        //   and finite zero-PrePause (NumberOfActions >= 0, PrePause == 0) COMMAND events
+        //   dispatch immediately once their prerequisites are met (e.g. Celtic R6 EVENT_8
+        //   at t=27, Greek R10 EVENT_4 at t=52).
+        if (!repeatable &&
+            ((!config_.deferCommandCompletion && (nextTick % 20u) != 0u) ||
+             ev.prePause.value_or(0) > 0))
             continue;
+        if (ev.command.destinationType &&
+            equalsIgnoreCase(*ev.command.destinationType, "LOCATION") &&
+            ev.command.destinationLocation && !ev.command.destinationLocation->empty() &&
+            !ev.conditions.notAtLocation.value_or(false)) {
+            if (const auto* cmdActor = world.findActor(*ev.command.commandCharacter);
+                cmdActor &&
+                areas_.contains(*ev.command.destinationLocation, cmdActor->position,
+                                config_.strictAreaZ)) {
+                continue;
+            }
+        }
         if (!isActorIdle(*ev.command.commandCharacter))
             continue;
-        const auto match = evaluateConditions(ev, world, /*bypassCommandCadence=*/repeatable, nextTick);
+        const auto match = evaluateConditions(ev, world, /*bypassCommandCadence=*/true, nextTick);
         if (!match.satisfied)
             continue;
         auto act = fireEvent(i, ev, world, match.activeActor);
         act.tick = nextTick;
         emitted.push_back(std::move(act));
+    }
+    return emitted;
+}
+
+std::vector<ScenarioAction> ScenarioRunner::advanceAutoDismissDialogues(
+    const ScenarioWorldView& world) {
+    std::vector<ScenarioAction> emitted;
+    dialogueAutoDismissedThisTick_ = false;
+    autoDismissAdvancedThisTick_ = true;
+    bool dismissedAny = false;
+    for (std::size_t i = 0; i < script_.events.size(); ++i) {
+        auto& slot = slots_[i];
+        if (slot.dialogueDismissRemaining <= 0 || slot.completed)
+            continue;
+        --slot.dialogueDismissRemaining;
+        if (slot.dialogueDismissRemaining == 0) {
+            applyPe32CompleteEvent(script_.events[i], slot, true);
+            recomputeTutorialWatch();
+            dialogueAutoDismissedThisTick_ = true;
+            dismissedAny = true;
+        }
+    }
+    if (dismissedAny) {
+        const std::uint64_t nextTick = elapsedTicks_ + 1u;
+        bool progress = true;
+        while (progress) {
+            progress = false;
+            for (std::size_t i = 0; i < script_.events.size(); ++i) {
+                const auto& ev = script_.events[i];
+                auto& slot = slots_[i];
+                if (slot.completed || slot.activeCommand || slot.dialogueDismissRemaining > 0 ||
+                    !ev.valid || ev.type != assets::ScenarioEventType::dialogue)
+                    continue;
+                if (slot.postPauseRemaining > 0 || slot.prePauseRemaining >= 0)
+                    continue;
+                if (ev.prePause.value_or(0) > 0 || ev.completeIds.empty())
+                    continue;
+                const auto match = evaluateConditions(ev, world, false, nextTick);
+                if (!match.satisfied)
+                    continue;
+                auto act = fireEvent(i, ev, world, match.activeActor);
+                act.tick = nextTick;
+                emitted.push_back(std::move(act));
+                progress = true;
+            }
+        }
     }
     return emitted;
 }
@@ -398,6 +479,24 @@ std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world)
         stepWorld.actors.push_back(std::move(spawned));
     };
 
+    // Pass 0: advance non-pausing auto-dismiss SpeechBox timers if caller did not
+    // already advance them via advanceAutoDismissDialogues() before Brain polling.
+    if (!autoDismissAdvancedThisTick_) {
+        dialogueAutoDismissedThisTick_ = false;
+        for (std::size_t i = 0; i < script_.events.size(); ++i) {
+            auto& slot = slots_[i];
+            if (slot.dialogueDismissRemaining <= 0 || slot.completed)
+                continue;
+            --slot.dialogueDismissRemaining;
+            if (slot.dialogueDismissRemaining == 0) {
+                applyPe32CompleteEvent(script_.events[i], slot, true);
+                recomputeTutorialWatch();
+                dialogueAutoDismissedThisTick_ = true;
+            }
+        }
+    }
+    autoDismissAdvancedThisTick_ = false;
+
     // Exact Chaos.exe World::Update order (0x0046b90b CheckEvents -> 0x0046b915 EventManager::Update):
     // Pass 1 (CheckEvents): scan IDLE (state == 0) events in script order.
     //   - Events with PrePause > 0 (except COMMAND, 0x00566d87) enter PrePause (state = 1)
@@ -410,13 +509,27 @@ std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world)
             break;
         const auto& ev = script_.events[i];
         auto& slot = slots_[i];
-        if (slot.completed || slot.activeCommand || !ev.valid)
+        if (slot.completed || slot.activeCommand || slot.dialogueDismissRemaining > 0 || !ev.valid)
             continue;
         if (slot.postPauseRemaining > 0 || slot.prePauseRemaining >= 0)
             continue;
         if (pendingDialogueSlot_ && (*pendingDialogueSlot_ == i ||
                                      ev.type == assets::ScenarioEventType::dialogue)) {
             continue;
+        }
+
+        if (ev.type == assets::ScenarioEventType::command &&
+            ev.command.commandCharacter && !ev.command.commandCharacter->empty() &&
+            ev.command.destinationType &&
+            equalsIgnoreCase(*ev.command.destinationType, "LOCATION") &&
+            ev.command.destinationLocation && !ev.command.destinationLocation->empty() &&
+            !ev.conditions.notAtLocation.value_or(false)) {
+            if (const auto* cmdActor = stepWorld.findActor(*ev.command.commandCharacter);
+                cmdActor &&
+                areas_.contains(*ev.command.destinationLocation, cmdActor->position,
+                                config_.strictAreaZ)) {
+                continue;
+            }
         }
 
         const auto match = evaluateConditions(ev, stepWorld);
@@ -449,7 +562,7 @@ std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world)
     for (std::size_t i = 0; i < script_.events.size(); ++i) {
         const auto& ev = script_.events[i];
         auto& slot = slots_[i];
-        if (slot.completed || slot.activeCommand || !ev.valid)
+        if (slot.completed || slot.activeCommand || slot.dialogueDismissRemaining > 0 || !ev.valid)
             continue;
         if (pendingDialogueSlot_ && *pendingDialogueSlot_ == i)
             continue;
@@ -461,7 +574,21 @@ std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world)
                 slot.prePauseRemaining = -1;
                 if (emitted.size() < config_.maxActionsPerTick &&
                     !(pendingDialogueSlot_ && ev.type == assets::ScenarioEventType::dialogue)) {
-                    const auto match = evaluateConditions(ev, stepWorld);
+                    if (ev.type == assets::ScenarioEventType::command &&
+            ev.command.commandCharacter && !ev.command.commandCharacter->empty() &&
+            ev.command.destinationType &&
+            equalsIgnoreCase(*ev.command.destinationType, "LOCATION") &&
+            ev.command.destinationLocation && !ev.command.destinationLocation->empty() &&
+            !ev.conditions.notAtLocation.value_or(false)) {
+            if (const auto* cmdActor = stepWorld.findActor(*ev.command.commandCharacter);
+                cmdActor &&
+                areas_.contains(*ev.command.destinationLocation, cmdActor->position,
+                                config_.strictAreaZ)) {
+                continue;
+            }
+        }
+
+        const auto match = evaluateConditions(ev, stepWorld);
                     emitted.push_back(fireEvent(i, ev, stepWorld, match.activeActor));
                     recordInlineDeployment(emitted.back());
                     firedInPass2PrePause[i] = true;

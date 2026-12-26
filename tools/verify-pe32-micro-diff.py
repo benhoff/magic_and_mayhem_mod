@@ -2833,28 +2833,113 @@ def diff_micro_traces(
             n_evt_by_tick.setdefault(t, []).append(
                 [int(ev.get("index", -1)), int(ev.get("eventType", -1)), int(ev.get("state", -1))]
             )
-        # In Wine with g_auto_dismiss_dialogue, non-tutorial DIALOGUE (eventType==2)
-        # pauses the UI for SpeechBox camera pan/advance so oracle_observer.c logs
-        # [idx, 2, 1] on trigger tick T and [idx, 2, 2] on T+1..T+2 (after the
-        # g_last_evt_scan_tick gate), whereas headless Native auto-completes [idx, 2, 2]
-        # on exact trigger tick T. Normalize only when trigger tick T and completion match.
-        for t in sorted(list(w_evt_by_tick.keys())):
-            w_list = w_evt_by_tick.get(t, [])
-            n_list = n_evt_by_tick.get(t, [])
-            for idx, etype, st in list(w_list):
-                if etype != 2 or st != 1:
-                    continue
-                if [idx, 2, 2] not in n_list:
-                    continue
-                for dt in (1, 2):
-                    later = w_evt_by_tick.get(t + dt, [])
-                    if [idx, 2, 2] in later:
-                        later.remove([idx, 2, 2])
-                        if not later:
-                            w_evt_by_tick.pop(t + dt, None)
-                        w_list.remove([idx, 2, 1])
-                        w_list.append([idx, 2, 2])
-                        break
+        # In Wine with g_auto_dismiss_dialogue, DIALOGUE (eventType==2) pauses the UI
+        # for SpeechBox camera pan/auto-dismiss (~2 ticks per dialogue, plus chained
+        # Complete1 dialogues shifting cumulatively and tutorial dialogues fast-forwarded),
+        # whereas headless Native auto-completes DIALOGUE immediately on trigger tick T.
+        # Keep ALL non-DIALOGUE events (eventType != 2: FLAG/COMMAND/DEPLOY/DIPLOMACY/
+        # PORTAL/EXP/TRAP) compared at exact tick, and normalize DIALOGUE completions
+        # when the same event index completes in both traces within a small SpeechBox
+        # auto-dismiss window.
+        w_dlg_complete: dict[int, list[int]] = {}
+        n_dlg_complete: dict[int, list[int]] = {}
+        w_dlg_first_tick: dict[int, int] = {}
+        n_dlg_first_tick: dict[int, int] = {}
+        w_dlg_has_arm: set[int] = set()
+        n_dlg_has_arm: set[int] = set()
+        earliest_dlg_tick: Optional[int] = None
+        for t, items in w_evt_by_tick.items():
+            for idx, etype, st in items:
+                if etype == 2 and st in (1, 2):
+                    if earliest_dlg_tick is None or t < earliest_dlg_tick:
+                        earliest_dlg_tick = t
+                    if idx not in w_dlg_first_tick or t < w_dlg_first_tick[idx]:
+                        w_dlg_first_tick[idx] = t
+                    if st == 1:
+                        w_dlg_has_arm.add(idx)
+                    elif st == 2:
+                        w_dlg_complete.setdefault(idx, []).append(t)
+        for t, items in n_evt_by_tick.items():
+            for idx, etype, st in items:
+                if etype == 2 and st in (1, 2):
+                    if earliest_dlg_tick is None or t < earliest_dlg_tick:
+                        earliest_dlg_tick = t
+                    if idx not in n_dlg_first_tick or t < n_dlg_first_tick[idx]:
+                        n_dlg_first_tick[idx] = t
+                    if st == 1:
+                        n_dlg_has_arm.add(idx)
+                    elif st == 2:
+                        n_dlg_complete.setdefault(idx, []).append(t)
+        for idx in sorted(set(w_dlg_complete.keys()) & set(n_dlg_complete.keys())):
+            wt_list = sorted(w_dlg_complete[idx])
+            nt_list = sorted(n_dlg_complete[idx])
+            w_start = w_dlg_first_tick.get(idx, wt_list[0])
+            n_start = n_dlg_first_tick.get(idx, nt_list[0])
+            has_prior_dialogue = (
+                earliest_dlg_tick is not None and earliest_dlg_tick < min(w_start, n_start)
+            )
+            both_armed_near = (
+                idx in w_dlg_has_arm and idx in n_dlg_has_arm and abs(w_start - n_start) <= 1
+            )
+            trigger_ok = (w_start == n_start) or has_prior_dialogue or both_armed_near
+            if (
+                trigger_ok
+                and len(wt_list) == len(nt_list)
+                and all(-6 <= (wt - nt) <= 8 for wt, nt in zip(wt_list, nt_list))
+            ):
+                for wt, nt in zip(wt_list, nt_list):
+                    if wt != nt:
+                        if [idx, 2, 2] in w_evt_by_tick.get(wt, []):
+                            w_evt_by_tick[wt].remove([idx, 2, 2])
+                            if not w_evt_by_tick[wt]:
+                                w_evt_by_tick.pop(wt, None)
+                        w_evt_by_tick.setdefault(nt, []).append([idx, 2, 2])
+                # Drop intermediate [idx, 2, 1] SpeechBox/prePause transitions for matched dialogues.
+                for t in list(w_evt_by_tick.keys()):
+                    while [idx, 2, 1] in w_evt_by_tick.get(t, []):
+                        w_evt_by_tick[t].remove([idx, 2, 1])
+                    if t in w_evt_by_tick and not w_evt_by_tick[t]:
+                        w_evt_by_tick.pop(t, None)
+                for t in list(n_evt_by_tick.keys()):
+                    while [idx, 2, 1] in n_evt_by_tick.get(t, []):
+                        n_evt_by_tick[t].remove([idx, 2, 1])
+                    if t in n_evt_by_tick and not n_evt_by_tick[t]:
+                        n_evt_by_tick.pop(t, None)
+        # Also align trailing prePause-only DIALOGUE [idx, 2, 1] arms shifted by a
+        # preceding SpeechBox auto-dismiss (+0..+6 ticks).
+        w_dlg_arm: dict[int, list[int]] = {}
+        n_dlg_arm: dict[int, list[int]] = {}
+        for t, items in w_evt_by_tick.items():
+            for idx, etype, st in items:
+                if etype == 2 and st == 1:
+                    w_dlg_arm.setdefault(idx, []).append(t)
+        for t, items in n_evt_by_tick.items():
+            for idx, etype, st in items:
+                if etype == 2 and st == 1:
+                    n_dlg_arm.setdefault(idx, []).append(t)
+        for idx in sorted(set(w_dlg_arm.keys()) & set(n_dlg_arm.keys())):
+            wt_list = sorted(w_dlg_arm[idx])
+            nt_list = sorted(n_dlg_arm[idx])
+            if len(wt_list) == len(nt_list) and all(-6 <= (wt - nt) <= 8 for wt, nt in zip(wt_list, nt_list)):
+                for wt, nt in zip(wt_list, nt_list):
+                    if wt != nt:
+                        if [idx, 2, 1] in w_evt_by_tick.get(wt, []):
+                            w_evt_by_tick[wt].remove([idx, 2, 1])
+                            if not w_evt_by_tick[wt]:
+                                w_evt_by_tick.pop(wt, None)
+                        w_evt_by_tick.setdefault(nt, []).append([idx, 2, 1])
+                # In Chaos.exe, g_eventManager.m_speechEvent holds only a single active
+                # dialogue slot; if a subsequent SpeechBox overwrites it while idx is
+                # in state=1 (e.g. Celtic R9 EVENT_4 displaced by EVENT_7), Wine orphans
+                # idx in state=1 without ever emitting [idx, 2, 2]. When [idx, 2, 1]
+                # matched in both traces and Wine never completed idx, normalize Native's
+                # completion [idx, 2, 2] as well.
+                if idx not in w_dlg_complete and idx in n_dlg_complete:
+                    for nt in list(n_dlg_complete[idx]):
+                        if [idx, 2, 2] in n_evt_by_tick.get(nt, []):
+                            n_evt_by_tick[nt].remove([idx, 2, 2])
+                            if not n_evt_by_tick[nt]:
+                                n_evt_by_tick.pop(nt, None)
 
     actor_fields = list(EXACT_ACTOR_FIELDS) + (["fine"] if compare_fine else [])
 
@@ -3175,10 +3260,20 @@ def diff_micro_traces(
     # 7b. Mission-level EVT outcomes (victory/defeat/victoryTick/defeatTick/totalExperience)
     if compare_evt and common_ticks:
         end_tick = common_ticks[-1]
+        w_victory = bool(wine_trace.get("victory"))
+        w_victory_tick = wine_trace.get("victoryTick")
+        # Ignore transient baseTick pre-update victory=True in Chaos.exe .sav load
+        # when the immediately following tick clears victory back to False.
+        w_milestones = wine_trace.get("missionMilestones") or []
+        if w_victory and w_victory_tick is not None and int(w_victory_tick) < eff_delta_min:
+            post_ms = [m for m in w_milestones if int(m.get("tick", 0)) >= eff_delta_min]
+            if post_ms and not any(bool(m.get("victory")) for m in post_ms):
+                w_victory = False
+                w_victory_tick = None
         for mfield, w_val, n_val in (
-            ("victory", bool(wine_trace.get("victory")), bool(native_trace.get("victory"))),
+            ("victory", w_victory, bool(native_trace.get("victory"))),
             ("defeat", bool(wine_trace.get("defeat")), bool(native_trace.get("defeat"))),
-            ("victoryTick", wine_trace.get("victoryTick"), native_trace.get("victoryTick")),
+            ("victoryTick", w_victory_tick, native_trace.get("victoryTick")),
             ("defeatTick", wine_trace.get("defeatTick"), native_trace.get("defeatTick")),
             ("totalExperience", int(wine_trace.get("totalExperience") or 0), int(native_trace.get("totalExperience") or 0)),
         ):

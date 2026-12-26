@@ -60,7 +60,12 @@ inline void applyPe32CreatureShock(cs::Continuation &c, const Profile &profile,
     return;
   auto &exec = c.execution[targetSlot];
   exec.block855 = 1u;
-  const unsigned asset = profile.native.types[target.ai.type].bodyAsset;
+  unsigned asset = profile.native.types[target.ai.type].bodyAsset;
+  if (const auto ovIt = c.native.actorMotionOverrides.find(targetSlot);
+      ovIt != c.native.actorMotionOverrides.end() &&
+      ovIt->second.bodyAsset < profile.native.animation.size()) {
+    asset = ovIt->second.bodyAsset;
+  }
   const unsigned seq = (exec.animationFacing & 7u) + 8u;
   if (asset < profile.native.animation.size()) {
     const auto &ani = profile.native.animation[asset];
@@ -261,7 +266,12 @@ inline void triggerPe32ElectricShock(cs::Continuation &c, const Profile &profile
   if (c.native.wizards && c.native.wizards->economy.originalRules &&
       targetSlot < c.execution.size() && targetSlot < c.native.animation.size() &&
       tgt.ai.type < profile.native.types.size()) {
-    const unsigned asset = profile.native.types[tgt.ai.type].bodyAsset;
+    unsigned asset = profile.native.types[tgt.ai.type].bodyAsset;
+    if (const auto ovIt = c.native.actorMotionOverrides.find(targetSlot);
+        ovIt != c.native.actorMotionOverrides.end() &&
+        ovIt->second.bodyAsset < profile.native.animation.size()) {
+      asset = ovIt->second.bodyAsset;
+    }
     const unsigned seq = (c.execution[targetSlot].animationFacing & 7u) + 8u;
     if (asset < profile.native.animation.size()) {
       const auto &ani = profile.native.animation[asset];

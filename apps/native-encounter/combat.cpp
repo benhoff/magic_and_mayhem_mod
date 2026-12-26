@@ -347,6 +347,8 @@ void Combat::bindMaintenanceServices(const std::shared_ptr<Combat> &self,
     self->updateActorColor(a.ai.slot, op, key);
   };
   f.maintenance.upkeep = [self](auto &a) {
+    if (a.ai.type == 27u)
+      return; // Hermes (species 27) never generates PoP mana pulses (Celtic R1).
     if (self->c.native.wizards && self->c.native.wizards->economy.originalRules &&
         self->c.native.tick > 1u)
       return; // Original-rules PoP mana regen on live ticks (> 1) is handled in wizards.cpp (0x00509fb0).

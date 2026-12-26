@@ -5,9 +5,11 @@
 #include "spell_catalog.hpp"
 #include "../../game/simulation/pe32_ballistic_solver.hpp"
 #include "../../game/simulation/pe32_spell_hazards.hpp"
+#include "../../assets/animation.hpp"
 #include "../../assets/evt.hpp"
 #include "../../assets/region_recipe.hpp"
 #include "../../assets/ui_config_catalog.hpp"
+#include "../../reconstruction/motion/creature_profile.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_visibility.hpp"
 #include <algorithm>
@@ -401,6 +403,7 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   loaded.diplomacy = game::ScenarioDiplomacyState::fromRegion(inputs.region);
   loaded.runnerConfig.difficulty = options.difficulty;
   loaded.runnerConfig.autoCompleteDialogue = options.autoCompleteDialogue;
+  loaded.runnerConfig.autoDialogueDismissDelayTicks = options.autoDialogueDismissDelayTicks;
   loaded.runnerConfig.deferCommandCompletion = true;
   // Exact Chaos.exe 0x0056b690 (EventManager::IsPointInNamedRegion): stitched full
   // regions use 1:1 3D coordinates and enforce inclusive Z bounds so elevated
@@ -451,6 +454,45 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   loadOptionalMissionDoorCatalog(installRoot, loaded.terrainSpriteDir,
                                  loaded.missionConfig);
   resolveMissionPlayerAndRivalArmies(inputs.region, loaded.profile, loaded.missionConfig);
+  {
+    auto normalizeAnimKey = [](std::string name) {
+      name = trim(name);
+      const auto slash = name.find_last_of("/\\");
+      if (slash != std::string::npos)
+        name = name.substr(slash + 1u);
+      std::string low = asciiLower(name);
+      if (low.size() > 4u && low.substr(low.size() - 4u) == ".ani")
+        low.resize(low.size() - 4u);
+      return low;
+    };
+    std::set<std::string> candidateAnis = {
+        "wizard1", "wizard2", "wizard3", "wizard4", "wizard5", "wizard6",
+        "percival", "celticwizard", "greek male", "greek female",
+        "ariadne", "lucan", "medwizard01", "med02", "overlord"};
+    for (const auto &a : loaded.profile.allWizardAnimFiles) {
+      const auto k = normalizeAnimKey(a);
+      if (!k.empty())
+        candidateAnis.insert(k);
+    }
+    if (loaded.profile.native.stampedAnimationCount == 0u) {
+      loaded.profile.native.stampedAnimationCount = loaded.profile.native.animation.size();
+    }
+    for (const auto &key : candidateAnis) {
+      try {
+        const auto bytes = readFileCaseInsensitive(installRoot / "Creatures" / (key + ".ani"));
+        const auto decoded = assets::decodeAnimation(bytes);
+        if (const auto *ani = std::get_if<assets::Animation>(&decoded)) {
+          Profile::WizardAnimMotionEntry entry;
+          entry.type_d8 = reconstruction::groundMovementSamples(*ani);
+          entry.animationAsset = static_cast<unsigned>(loaded.profile.native.animation.size());
+          loaded.profile.native.animation.push_back(*ani);
+          loaded.profile.wizardAnimMotionSamples[key] = std::move(entry);
+        }
+      } catch (...) {
+        // Optional wizard ANI not present or non-standard; keep default CREATURE_0 bank.
+      }
+    }
+  }
   if (options.stitchFullRegion) {
     // Exact 1:1 stitched region coordinates (identity transform).
     loaded.missionConfig.coordTransform = {};
@@ -504,8 +546,23 @@ void applySavedActorPlacementAndCommand(
   }
   actor.destination = stand;
   actor.chosenDestination = stand;
-  if (chosenSlot < c.execution.size())
-    c.execution[chosenSlot].roamHome = stand;
+  if (chosenSlot < c.execution.size()) {
+    auto &exec = c.execution[chosenSlot];
+    if (sc.hasRoamState) {
+      exec.roamHome = (sc.roamHomeX != 0 || sc.roamHomeY != 0 || sc.roamHomeZ != 0)
+                          ? clampSavedTileToArena(config, dims, sc.roamHomeX,
+                                                  sc.roamHomeY, sc.roamHomeZ)
+                          : stand;
+      exec.roamRange = sc.roamRangeBdb;
+      exec.roamKind = sc.roamKindBdf;
+      exec.roamAnnulus = sc.roamAnnulusBe3;
+      exec.roamInterval = sc.roamIntervalBe7;
+      exec.roamCooldown = sc.roamCooldownBeb;
+      exec.fearBias = sc.fearBiasBef;
+    } else {
+      exec.roamHome = stand;
+    }
+  }
   geom.snap(actor, stand);
   // Preserve exact sub-tile finePosition (worldX/Y/Z) decoded from Creature::Save
   // when placed at its saved tile cell so mid-stride movement continues seamlessly.
@@ -525,7 +582,12 @@ void applySavedActorPlacementAndCommand(
   // Restore active PE32 status buffs, debuffs, combat timers, and flags decoded
   // from Creature::Save (0x00524df0). Scripted buffs (e.g. Greek R12 Haste=9976,
   // Medieval R2 IronSkin=65535) exceed 2000 ticks, so cap at 65535 rather than 2000.
-  actor.specialVision = std::min(sc.invisibility8c, 65535u);
+  // Preserve full 32-bit PE32 status timers (including permanent -1 = 0xffffffff
+  // and large scripted durations like Invisibility = 100000 in Medieval R13).
+  auto restoreSignedBuff = [](std::uint32_t raw) -> std::uint32_t {
+    return raw;
+  };
+  actor.specialVision = restoreSignedBuff(sc.invisibility8c);
   actor.protection8c9 = sc.protection8c9;
   actor.mode = sc.modeA0;
   actor.block7c = sc.block7c;
@@ -544,7 +606,7 @@ void applySavedActorPlacementAndCommand(
     if (sc.magicResist84 > 0u)
       exec.power84 = sc.magicResist84;
     if (sc.mitigation90 > 0u) {
-      exec.mitigation90 = std::min(sc.mitigation90, 65535u);
+      exec.mitigation90 = restoreSignedBuff(sc.mitigation90);
       exec.dirtyValue = 1;
     }
     exec.absorptionTimer =
@@ -557,6 +619,8 @@ void applySavedActorPlacementAndCommand(
     exec.block722 = sc.block722;
     exec.block962 = sc.block962;
     exec.block963 = sc.block963;
+    exec.strategyGuard = sc.strategyGuard8e5;
+    exec.valueScale8ed = sc.valueScale8ed;
     exec.animationFacing = sc.animFacing60c & 7u;
   }
   if (chosenSlot < c.maintenance.size()) {
@@ -566,7 +630,7 @@ void applySavedActorPlacementAndCommand(
     // legacy synthetic fixtures that leave mrRecoveryDeadline8e1 zero.
     maint.powerDeadline =
         sc.mrRecoveryDeadline8e1 != 0u ? sc.mrRecoveryDeadline8e1 : sc.powerDeadline80;
-    maint.timer94 = std::min(sc.bloodLust94, 65535u);
+    maint.timer94 = restoreSignedBuff(sc.bloodLust94);
     maint.timer660 = sc.timer660;
     maint.lifespan = sc.lifespan98;
     maint.suspension = sc.suspensionDdf;
@@ -697,6 +761,20 @@ void restoreSavedActorsRuntimeState(
     if (slot < c.execution.size()) {
       c.execution[slot].marker6a0 = sc.marker6a0;
       c.execution[slot].routeRenewal = sc.routeRenewal6ac;
+      c.execution[slot].displacementActive = sc.displacementActive6f4;
+      c.execution[slot].displacementDestination = {
+          sc.displacementDestX6f8, sc.displacementDestY6fc,
+          sc.displacementDestZ700};
+    }
+    if (slot < c.actions.motion.size())
+      c.actions.motion[slot].displacementPause = (sc.displacementPause6f0 != 0u);
+    if (slot < c.native.displacementOwners.size() && sc.behavior == 13u &&
+        sc.displacementOwner6ec >= 0) {
+      if (const auto dispIt = pe32IdToSlot.find(sc.displacementOwner6ec);
+          dispIt != pe32IdToSlot.end() &&
+          dispIt->second < c.world.creatures.size()) {
+        c.native.displacementOwners[slot] = static_cast<int>(dispIt->second);
+      }
     }
     if (slot < c.maintenance.size())
       c.maintenance[slot].recent6b0 = sc.recent6b0;
@@ -766,7 +844,13 @@ void restoreSavedActorsRuntimeState(
     };
     if (slot < c.native.animation.size() && actor.ai.type < nativeProfile.types.size()) {
       const auto &nt = nativeProfile.types[actor.ai.type];
-      if (restoreSavedAnimRef(nt.bodyAsset, sc.primaryAnim, c.native.animation[slot].body)) {
+      unsigned bodyAsset = nt.bodyAsset;
+      if (const auto ovIt = c.native.actorMotionOverrides.find(slot);
+          ovIt != c.native.actorMotionOverrides.end() &&
+          ovIt->second.bodyAsset < nativeProfile.animation.size()) {
+        bodyAsset = ovIt->second.bodyAsset;
+      }
+      if (restoreSavedAnimRef(bodyAsset, sc.primaryAnim, c.native.animation[slot].body)) {
         if (slot < c.actions.callbacks.size()) {
           c.actions.callbacks[slot].sequence = c.native.animation[slot].body.sequence;
           c.actions.callbacks[slot].animationBreak =
@@ -866,11 +950,10 @@ void restoreSavedActorsRuntimeState(
       auto &m = c.actions.motion[slot];
       auto &e = c.execution[slot];
       if (count <= 16u && cursor <= count) {
-        const int span = std::max(1, int(actor.width));
         const int h = std::max(1, int(actor.height));
         const auto cellFitsArena = [&](int x, int y, int z) -> bool {
-          return x >= 0 && y >= 0 && z >= 0 &&
-                 x + span <= dims.x && y + span <= dims.y && z + h <= dims.z;
+          return x >= 0 && x < dims.x && y >= 0 && y < dims.y &&
+                 z >= 0 && z + h <= dims.z;
         };
         bool routeInBounds = true;
         for (unsigned i = 0u; i < count; ++i) {
@@ -922,7 +1005,11 @@ void restoreSavedActorsRuntimeState(
                        seg.route[cursor].position.y == actor.ai.position.y &&
                        seg.route[cursor].position.z != actor.ai.position.z;
           if (actor.ai.type < nativeProfile.types.size()) {
-            const auto &td8 = nativeProfile.types[actor.ai.type].scalar.type_d8;
+            const auto ovIt = c.native.actorMotionOverrides.find(slot);
+            const auto &td8 =
+                ovIt != c.native.actorMotionOverrides.end()
+                    ? ovIt->second.type_d8
+                    : nativeProfile.types[actor.ai.type].scalar.type_d8;
             const bool airborne =
                 (actor.ai.flying != 0 || actor.flag104 != 0 ||
                  (slot < c.maintenance.size() && c.maintenance[slot].status819 > 0u));
@@ -1032,18 +1119,19 @@ void restoreSavedActorsRuntimeState(
       const int span = std::max(1, int(actor.width));
       const int h = std::max(1, int(actor.height));
       auto cellFree = [&](cs::model::Cell target) -> bool {
-        if (target.x < 0 || target.y < 0 || target.z < 0 ||
-            target.x + span > dims.x || target.y + span > dims.y ||
-            target.z + h > dims.z)
+        if (target.x < 0 || target.x >= dims.x || target.y < 0 || target.y >= dims.y ||
+            target.z < 0 || target.z + h > dims.z)
           return false;
         for (int dz = 0; dz < h; ++dz) {
           for (int dy = 0; dy < span; ++dy) {
+            const int wy = (target.y + dy) % dims.y;
             for (int dx = 0; dx < span; ++dx) {
+              const int wx = (target.x + dx) % dims.x;
               const std::size_t idx =
                   (static_cast<std::size_t>(target.z + dz) * static_cast<std::size_t>(dims.y) +
-                   static_cast<std::size_t>(target.y + dy)) *
+                   static_cast<std::size_t>(wy)) *
                       static_cast<std::size_t>(dims.x) +
-                  static_cast<std::size_t>(target.x + dx);
+                  static_cast<std::size_t>(wx);
               if (idx >= c.native.cells.size() || c.native.cells[idx].occupant != 0xffffu)
                 return false;
             }
@@ -2228,18 +2316,19 @@ void CampaignMissionSession::restoreSavedWizards(
     auto savedFootprintUnoccupied = [&](cs::model::Cell cell) -> bool {
       const int span = std::max(1, int(actor.width));
       const int h = std::max(1, int(actor.height));
-      if (cell.x < 0 || cell.y < 0 || cell.z < 0 ||
-          cell.x + span > dims.x || cell.y + span > dims.y ||
-          cell.z + h > dims.z)
+      if (cell.x < 0 || cell.x >= dims.x || cell.y < 0 || cell.y >= dims.y ||
+          cell.z < 0 || cell.z + h > dims.z)
         return false;
       for (int dz = 0; dz < h; ++dz) {
         for (int dy = 0; dy < span; ++dy) {
+          const int wy = (cell.y + dy) % dims.y;
           for (int dx = 0; dx < span; ++dx) {
+            const int wx = (cell.x + dx) % dims.x;
             const std::size_t idx =
                 (static_cast<std::size_t>(cell.z + dz) * static_cast<std::size_t>(dims.y) +
-                 static_cast<std::size_t>(cell.y + dy)) *
+                 static_cast<std::size_t>(wy)) *
                     static_cast<std::size_t>(dims.x) +
-                static_cast<std::size_t>(cell.x + dx);
+                static_cast<std::size_t>(wx);
             if (idx < c.native.cells.size() && c.native.cells[idx].occupant != 0xffffu)
               return false;
           }
@@ -2279,6 +2368,43 @@ void CampaignMissionSession::restoreSavedWizards(
     }
     applySavedActorPlacementAndCommand(c, geom, commands, config_, chosenSlot,
                                        *stand, sc, report, savedMoveDest);
+    // Exact Chaos.exe CreatureType[24..26]+0xd8: rival wizards (Percival.ani,
+    // Ariadne.ani, Lucan.ani, etc.) carry per-ANI walk sample banks that differ
+    // from Cornelius's CREATURE_0 wizard1/3/5.ani.
+    {
+      auto normalizeAnimKey = [](std::string name) {
+        name = trim(name);
+        const auto slash = name.find_last_of("/\\");
+        if (slash != std::string::npos)
+          name = name.substr(slash + 1u);
+        std::string low = asciiLower(name);
+        if (low.size() > 4u && low.substr(low.size() - 4u) == ".ani")
+          low.resize(low.size() - 4u);
+        return low;
+      };
+      std::string animKey = normalizeAnimKey(sc.animationFile);
+      if (animKey.empty() && nativeOwner >= 0 &&
+          static_cast<std::size_t>(nativeOwner) < profile_.allWizardAnimFiles.size()) {
+        animKey = normalizeAnimKey(profile_.allWizardAnimFiles[static_cast<std::size_t>(nativeOwner)]);
+      }
+      if (!animKey.empty()) {
+        if (const auto it = profile_.wizardAnimMotionSamples.find(animKey);
+            it != profile_.wizardAnimMotionSamples.end() &&
+            !profile_.native.types.empty()) {
+          const bool diffSamples = it->second.type_d8 != profile_.native.types[0].scalar.type_d8;
+          const bool diffRivalBody = (chosenSlot != 0u &&
+                                      it->second.animationAsset < profile_.native.animation.size());
+          if (diffSamples || diffRivalBody) {
+            cs::NativeProviderState::ActorMotionOverride ov;
+            ov.type_d8 = it->second.type_d8;
+            ov.type_3c = reconstruction::groundMovementMaximum(ov.type_d8);
+            ov.routeCostFactor = std::max(1, int(ov.type_3c));
+            ov.bodyAsset = it->second.animationAsset;
+            c.native.actorMotionOverrides[chosenSlot] = ov;
+          }
+        }
+      }
+    }
     pe32IdToSlot[sc.creatureId] = chosenSlot;
     if (nativeOwner >= 0 &&
         static_cast<std::size_t>(nativeOwner) < c.environment.ownerController.size()) {
@@ -2414,18 +2540,19 @@ void CampaignMissionSession::restoreSavedCreatures(
     auto savedFootprintUnoccupied = [&](cs::model::Cell cell) -> bool {
       const int span = std::max(1, int(actor.width));
       const int h = std::max(1, int(actor.height));
-      if (cell.x < 0 || cell.y < 0 || cell.z < 0 ||
-          cell.x + span > dims.x || cell.y + span > dims.y ||
-          cell.z + h > dims.z)
+      if (cell.x < 0 || cell.x >= dims.x || cell.y < 0 || cell.y >= dims.y ||
+          cell.z < 0 || cell.z + h > dims.z)
         return false;
       for (int dz = 0; dz < h; ++dz) {
         for (int dy = 0; dy < span; ++dy) {
+          const int wy = (cell.y + dy) % dims.y;
           for (int dx = 0; dx < span; ++dx) {
+            const int wx = (cell.x + dx) % dims.x;
             const std::size_t idx =
                 (static_cast<std::size_t>(cell.z + dz) * static_cast<std::size_t>(dims.y) +
-                 static_cast<std::size_t>(cell.y + dy)) *
+                 static_cast<std::size_t>(wy)) *
                     static_cast<std::size_t>(dims.x) +
-                static_cast<std::size_t>(cell.x + dx);
+                static_cast<std::size_t>(wx);
             if (idx < c.native.cells.size() && c.native.cells[idx].occupant != 0xffffu)
               return false;
           }
@@ -2786,11 +2913,25 @@ std::set<std::uint32_t> CampaignMissionSession::restoreSavedEventsAndDiplomacy(
             snap.slots[i].actionsExecuted = std::max(snap.slots[i].actionsExecuted, 1u);
           }
         } else {
-          // Active with both live timers at 0 (e.g. open dialogue/command): do not
-          // re-arm prePauseRemaining = 0 or the event would immediately re-fire on tick 1.
+          // Active with both live timers at 0:
+          // - COMMAND events (type == 1) remain state == 1 (activeCommand) until
+          //   EventManager::Update (0x00564bbf..0x00564c77) verifies Brain TaskKind 5
+          //   and resets orphaned commands to state == 0 without calling FinishEvent.
+          // - DIALOGUE events (type == 2) with remainingActions == 0 already fired
+          //   before the save and must not re-fire a second action on tick base+1.
           snap.slots[i].prePauseRemaining = -1;
           snap.slots[i].postPauseRemaining = 0;
-          if (limit > 0 && se.remainingActions >= 0 && se.remainingActions <= limit) {
+          if (ev.type == assets::ScenarioEventType::command) {
+            snap.slots[i].activeCommand = true;
+            if (limit > 0 && se.remainingActions >= 0 && se.remainingActions <= limit) {
+              snap.slots[i].actionsExecuted =
+                  static_cast<std::uint32_t>(limit - se.remainingActions);
+            }
+          } else if (ev.type == assets::ScenarioEventType::dialogue &&
+                     limit > 0 && se.remainingActions == 0) {
+            snap.slots[i].completed = true;
+            snap.slots[i].actionsExecuted = static_cast<std::uint32_t>(limit);
+          } else if (limit > 0 && se.remainingActions >= 0 && se.remainingActions <= limit) {
             snap.slots[i].actionsExecuted =
                 static_cast<std::uint32_t>(limit - se.remainingActions);
           }

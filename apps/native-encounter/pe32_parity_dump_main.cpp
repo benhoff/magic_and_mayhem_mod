@@ -881,6 +881,8 @@ int runMicroDiff(const fs::path &install,
   opts.seed = seed;
   opts.regionSeed = seed;
   opts.autoCompleteDialogue = !respectTutorialDialogue;
+  opts.autoDialogueDismissDelayTicks =
+      (!savPath.empty() && !respectTutorialDialogue) ? 2u : 0u;
   opts.startEnemyWizardDormant = true;
   opts.stitchFullRegion = true;
   opts.loadCampaignWizardProfiles = true;
@@ -994,13 +996,58 @@ int runMicroDiff(const fs::path &install,
     // events that actually transition during the replay window (1..ticks).
     const auto initRunnerSnap = mission.runner().snapshot();
     for (std::size_t ei = 0; ei < scriptEvts.size() && ei < initRunnerSnap.slots.size(); ++ei) {
+      const auto &ev = scriptEvts[ei];
       const auto &sl = initRunnerSnap.slots[ei];
+      const bool postPauseIsIdle =
+          (ev.type == assets::ScenarioEventType::command &&
+           ev.numberOfActions.value_or(1) < 0);
       prevEvtState[ei] = sl.completed
                              ? 2
-                             : ((sl.prePauseRemaining >= 0 || sl.postPauseRemaining > 0) ? 1 : 0);
+                             : ((sl.activeCommand || sl.dialogueDismissRemaining > 0 ||
+                                 sl.prePauseRemaining >= 0 ||
+                                 (!postPauseIsIdle && sl.postPauseRemaining > 0))
+                                    ? 1
+                                    : 0);
       prevEvtActs[ei] = sl.actionsExecuted;
     }
   }
+  // Exact PE32 creature pool slot tracking for --sav replay: seeded from
+  // c.native.pe32PhaseSlots at baseTick, and assigning the lowest free PE32
+  // slot index (0, 1, 2, ...) to each newly summoned/deployed creature so
+  // commands targeting summoned slots (e.g. Celtic R6 slot 25, Celtic R8 slot 34)
+  // align 1:1 with Chaos.exe even when Native has scattered dormant wizard holes.
+  std::map<unsigned, unsigned> livePe32ToNative;
+  std::map<unsigned, unsigned> liveNativeToPe32;
+  auto syncLivePe32Slots = [&](const cs::Continuation &c, bool useInitialPhaseSlots) {
+    if (savPath.empty())
+      return;
+    for (auto it = liveNativeToPe32.begin(); it != liveNativeToPe32.end(); ) {
+      const unsigned ns = it->first;
+      if (ns >= c.world.creatures.size() || !c.world.creatures[ns].ai.active) {
+        livePe32ToNative.erase(it->second);
+        it = liveNativeToPe32.erase(it);
+      } else {
+        ++it;
+      }
+    }
+    for (unsigned s = 0u; s < c.world.creatures.size(); ++s) {
+      if (!c.world.creatures[s].ai.active)
+        continue;
+      if (liveNativeToPe32.find(s) != liveNativeToPe32.end())
+        continue;
+      unsigned pe32Id = 0u;
+      if (useInitialPhaseSlots && s < c.native.pe32PhaseSlots.size() &&
+          livePe32ToNative.find(c.native.pe32PhaseSlots[s]) == livePe32ToNative.end()) {
+        pe32Id = c.native.pe32PhaseSlots[s];
+      } else {
+        while (livePe32ToNative.find(pe32Id) != livePe32ToNative.end())
+          ++pe32Id;
+      }
+      liveNativeToPe32[s] = pe32Id;
+      livePe32ToNative[pe32Id] = s;
+    }
+  };
+  syncLivePe32Slots(mission.continuation(), true);
   // Capture actor tile at cmd.tick for `stop` commands so Native matches
   // Chaos.exe's ORACLE_CMD_STOP (opcode-5 move to current cell at submission tick).
   std::vector<std::optional<game::Point>> capturedStopCells(cmds.size());
@@ -1186,11 +1233,23 @@ int runMicroDiff(const fs::path &install,
         break;
     }
 
+    syncLivePe32Slots(mission.continuation(), false);
+
     auto resolveActiveSlotIn = [&](const cs::Continuation &c, int requestedSlot)
         -> std::optional<unsigned> {
       if (requestedSlot < 0)
         return std::nullopt;
       const unsigned u = unsigned(requestedSlot);
+      if (!savPath.empty()) {
+        if (const auto it = livePe32ToNative.find(u); it != livePe32ToNative.end()) {
+          const unsigned s = it->second;
+          if (s < c.world.creatures.size() && c.world.creatures[s].ai.active &&
+              s < c.generations.size() && c.generations[s] != 0u) {
+            return s;
+          }
+        }
+        return std::nullopt;
+      }
       // When restored from a retail .sav, match exact PE32 creature pool ID first
       // via c.native.pe32PhaseSlots so multi-wizard regions align 1:1 with Wine.
       if (!c.native.pe32PhaseSlots.empty()) {
@@ -1209,16 +1268,26 @@ int runMicroDiff(const fs::path &install,
         if (cachedDormantPrefix.has_value()) {
           dormantPrefix = *cachedDormantPrefix;
         } else {
-          for (unsigned s = 1u; s < c.world.creatures.size(); ++s) {
+          // When wizards occupy reserved controller slots (0..controllers.size()-1)
+          // with scattered dormant wizard holes (e.g. Celtic R8 active wizards at
+          // slots 0, 2, 3 and dormant holes at 1, 4, 5), count every dormant wizard
+          // slot before firstCreatureSlot so newly summoned creature slots align 1:1
+          // with Chaos.exe's contiguous creature pool.
+          const unsigned wizardEnd =
+              (c.native.wizards && !c.native.wizards->controllers.empty())
+                  ? std::min<unsigned>(unsigned(c.native.wizards->controllers.size()),
+                                       unsigned(c.world.creatures.size()))
+                  : unsigned(c.world.creatures.size());
+          for (unsigned s = 1u; s < wizardEnd; ++s) {
             const auto &r = c.world.creatures[s].ai;
             if (!r.active && r.health == 0 && !r.corpseA && !r.corpseB &&
                 !r.history && !r.recent) {
               ++dormantPrefix;
-            } else {
-              cachedDormantPrefix = dormantPrefix;
+            } else if (!c.native.wizards || c.native.wizards->controllers.empty()) {
               break;
             }
           }
+          cachedDormantPrefix = dormantPrefix;
         }
       }
       const unsigned mapped = u + dormantPrefix;
@@ -1249,7 +1318,8 @@ int runMicroDiff(const fs::path &install,
     // commandDelayTicks to align with Chaos.exe's NetClient turn buffer).
     for (std::size_t ci = 0; ci < cmds.size(); ++ci) {
       const auto &cmd = cmds[ci];
-      if (cmd.kind == "iface_evt" || cmd.kind == "save")
+      if (cmd.kind == "iface_evt" || cmd.kind == "save" ||
+          (cmd.kind == "iface" && !savPath.empty()))
         continue;
       const unsigned effectiveTick =
           (cmd.kind == "reseed" || cmd.kind == "iface" || cmd.kind == "give_item")
@@ -1615,6 +1685,30 @@ int runMicroDiff(const fs::path &install,
 
     const auto stepRep = mission.step();
 
+    // In .sav replay mode, dispatch ORACLE_CMD_IFACE after World::Update so
+    // SpeechBox auto-dismiss on tick t completes before UI interface triggers.
+    if (!savPath.empty()) {
+      for (std::size_t ci = 0; ci < cmds.size(); ++ci) {
+        const auto &cmd = cmds[ci];
+        if (cmd.kind != "iface" || cmd.tick != t || cmd.args.size() < 3)
+          continue;
+        bool accepted = false;
+        const char *cname = ifaceCmdName(cmd.args[0]);
+        if (cname && *cname) {
+          std::optional<std::int32_t> spArg;
+          std::optional<std::int32_t> crArg;
+          if (cmd.args[1] >= 0) spArg = cmd.args[1];
+          if (cmd.args[2] >= 0) crArg = cmd.args[2];
+          mission.dispatchInterfaceCommand(cname, spArg, crArg);
+          accepted = true;
+        }
+        if (!firstCmdLog) cmdsJson << ",\n";
+        firstCmdLog = false;
+        cmdsJson << "    {\"index\":" << ci << ",\"tick\":" << t
+                 << ",\"kind\":\"iface\",\"accepted\":" << (accepted ? "true" : "false") << "}";
+      }
+    }
+
     const auto &afterC = mission.continuation();
     // Exact Chaos.exe oracle_observer.c parity: ORACLE_CMD_STOP runs at end-of-tick t
     // and captures the actor's post-step cell (cx, cy, cz) for opcode-5 dispatch at t+delay.
@@ -1869,10 +1963,15 @@ int runMicroDiff(const fs::path &install,
       if (!ev.valid)
         continue;
       const auto &sl = runnerSnap.slots[ei];
+      const bool postPauseIsIdle =
+          (ev.type == assets::ScenarioEventType::command &&
+           ev.numberOfActions.value_or(1) < 0);
       int curState = 0;
       if (sl.completed)
         curState = 2;
-      else if (sl.activeCommand || sl.postPauseRemaining > 0 || sl.prePauseRemaining >= 0)
+      else if (sl.activeCommand || sl.dialogueDismissRemaining > 0 ||
+               sl.prePauseRemaining >= 0 ||
+               (!postPauseIsIdle && sl.postPauseRemaining > 0))
         curState = 1;
       const std::uint32_t curActs = sl.actionsExecuted;
       const int prevSt = (prevEvtState[ei] < 0) ? 0 : prevEvtState[ei];
@@ -2479,13 +2578,58 @@ int runSavReplay(const fs::path &install,
     // events that actually transition during the replay window (1..ticks).
     const auto initRunnerSnap = mission.runner().snapshot();
     for (std::size_t ei = 0; ei < scriptEvts.size() && ei < initRunnerSnap.slots.size(); ++ei) {
+      const auto &ev = scriptEvts[ei];
       const auto &sl = initRunnerSnap.slots[ei];
+      const bool postPauseIsIdle =
+          (ev.type == assets::ScenarioEventType::command &&
+           ev.numberOfActions.value_or(1) < 0);
       prevEvtState[ei] = sl.completed
                              ? 2
-                             : ((sl.prePauseRemaining >= 0 || sl.postPauseRemaining > 0) ? 1 : 0);
+                             : ((sl.activeCommand || sl.dialogueDismissRemaining > 0 ||
+                                 sl.prePauseRemaining >= 0 ||
+                                 (!postPauseIsIdle && sl.postPauseRemaining > 0))
+                                    ? 1
+                                    : 0);
       prevEvtActs[ei] = sl.actionsExecuted;
     }
   }
+  // Exact PE32 creature pool slot tracking for --sav replay: seeded from
+  // c.native.pe32PhaseSlots at baseTick, and assigning the lowest free PE32
+  // slot index (0, 1, 2, ...) to each newly summoned/deployed creature so
+  // commands targeting summoned slots (e.g. Celtic R6 slot 25, Celtic R8 slot 34)
+  // align 1:1 with Chaos.exe even when Native has scattered dormant wizard holes.
+  std::map<unsigned, unsigned> livePe32ToNative;
+  std::map<unsigned, unsigned> liveNativeToPe32;
+  auto syncLivePe32Slots = [&](const cs::Continuation &c, bool useInitialPhaseSlots) {
+    if (savPath.empty())
+      return;
+    for (auto it = liveNativeToPe32.begin(); it != liveNativeToPe32.end(); ) {
+      const unsigned ns = it->first;
+      if (ns >= c.world.creatures.size() || !c.world.creatures[ns].ai.active) {
+        livePe32ToNative.erase(it->second);
+        it = liveNativeToPe32.erase(it);
+      } else {
+        ++it;
+      }
+    }
+    for (unsigned s = 0u; s < c.world.creatures.size(); ++s) {
+      if (!c.world.creatures[s].ai.active)
+        continue;
+      if (liveNativeToPe32.find(s) != liveNativeToPe32.end())
+        continue;
+      unsigned pe32Id = 0u;
+      if (useInitialPhaseSlots && s < c.native.pe32PhaseSlots.size() &&
+          livePe32ToNative.find(c.native.pe32PhaseSlots[s]) == livePe32ToNative.end()) {
+        pe32Id = c.native.pe32PhaseSlots[s];
+      } else {
+        while (livePe32ToNative.find(pe32Id) != livePe32ToNative.end())
+          ++pe32Id;
+      }
+      liveNativeToPe32[s] = pe32Id;
+      livePe32ToNative[pe32Id] = s;
+    }
+  };
+  syncLivePe32Slots(mission.continuation(), true);
 
   auto appendSimSnap = [&](unsigned snapTick) {
     const auto &c = mission.continuation();
@@ -2521,11 +2665,23 @@ int runSavReplay(const fs::path &install,
       }
     }
 
+    syncLivePe32Slots(mission.continuation(), false);
+
     auto resolveActiveSlotIn = [&](const cs::Continuation &c, int requestedSlot)
         -> std::optional<unsigned> {
       if (requestedSlot < 0)
         return std::nullopt;
       const unsigned u = unsigned(requestedSlot);
+      if (!savPath.empty()) {
+        if (const auto it = livePe32ToNative.find(u); it != livePe32ToNative.end()) {
+          const unsigned s = it->second;
+          if (s < c.world.creatures.size() && c.world.creatures[s].ai.active &&
+              s < c.generations.size() && c.generations[s] != 0u) {
+            return s;
+          }
+        }
+        return std::nullopt;
+      }
       // When restored from a retail .sav, match exact PE32 creature pool ID first
       // via c.native.pe32PhaseSlots so multi-wizard regions align 1:1 with Wine.
       if (!c.native.pe32PhaseSlots.empty()) {
@@ -2541,16 +2697,26 @@ int runSavReplay(const fs::path &install,
         if (cachedDormantPrefix.has_value()) {
           dormantPrefix = *cachedDormantPrefix;
         } else {
-          for (unsigned s = 1u; s < c.world.creatures.size(); ++s) {
+          // When wizards occupy reserved controller slots (0..controllers.size()-1)
+          // with scattered dormant wizard holes (e.g. Celtic R8 active wizards at
+          // slots 0, 2, 3 and dormant holes at 1, 4, 5), count every dormant wizard
+          // slot before firstCreatureSlot so newly summoned creature slots align 1:1
+          // with Chaos.exe's contiguous creature pool.
+          const unsigned wizardEnd =
+              (c.native.wizards && !c.native.wizards->controllers.empty())
+                  ? std::min<unsigned>(unsigned(c.native.wizards->controllers.size()),
+                                       unsigned(c.world.creatures.size()))
+                  : unsigned(c.world.creatures.size());
+          for (unsigned s = 1u; s < wizardEnd; ++s) {
             const auto &r = c.world.creatures[s].ai;
             if (!r.active && r.health == 0 && !r.corpseA && !r.corpseB &&
                 !r.history && !r.recent) {
               ++dormantPrefix;
-            } else {
-              cachedDormantPrefix = dormantPrefix;
+            } else if (!c.native.wizards || c.native.wizards->controllers.empty()) {
               break;
             }
           }
+          cachedDormantPrefix = dormantPrefix;
         }
       }
       const unsigned mapped = u + dormantPrefix;

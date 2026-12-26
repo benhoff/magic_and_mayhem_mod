@@ -30,8 +30,12 @@ std::array<unsigned,2> stamp(const NativeCreatureProfile &p){
   std::uint64_t h=1469598103934665603ull;
   auto word=[&](unsigned v){for(unsigned i=0;i<4;++i)h=(h^((v>>(8*i))&255))*1099511628211ull;};
   word(p.cameraTurn);word(p.defaultScalar);word(p.boundary);word(p.recovery);
-  word(p.animation.size());word(p.terrain.size());word(p.terrainPropertyA0.size());for(bool v:p.terrainPropertyA0)word(v);
-  for(const auto &a:p.animation){word(a.version);word(a.opaqueHeader);for(auto v:a.spriteName)word(v);word(a.starts.size());word(a.records.size());for(auto v:a.starts)word(v);for(const auto &v:a.records){word(v.opcode);word(v.argument);for(auto m:v.metadata)word(m);}}
+  const std::size_t animCount =
+      (p.stampedAnimationCount > 0u && p.stampedAnimationCount <= p.animation.size())
+          ? p.stampedAnimationCount
+          : p.animation.size();
+  word(animCount);word(p.terrain.size());word(p.terrainPropertyA0.size());for(bool v:p.terrainPropertyA0)word(v);
+  for(std::size_t ai=0u;ai<animCount;++ai){const auto &a=p.animation[ai];word(a.version);word(a.opaqueHeader);for(auto v:a.spriteName)word(v);word(a.starts.size());word(a.records.size());for(auto v:a.starts)word(v);for(const auto &v:a.records){word(v.opcode);word(v.argument);for(auto m:v.metadata)word(m);}}
   for(const auto &t:p.types){if(t.regularOverlayOffset!=64u||t.meleeOverlayOffset!=32u){word(0x4f564c59u);word(t.regularOverlayOffset);word(t.meleeOverlayOffset);}if(t.regionalFlightClearance){word(0x5245474eu);word(t.regionalFlightClearance);}if(t.canFly||t.isUndead||!t.isPhysical||t.rangedRecovery||t.rangedSpell||t.magicResist||t.burnTime||t.burnDamage||t.weight||t.artifactUseMask){word(0x53355350u);word(t.rangedRecovery);word(t.rangedSpell);word(t.magicResist);word(t.burnTime);word(t.burnDamage);word(t.weight);word(t.artifactUseMask);word(t.canFly);word(t.isUndead);word(t.isPhysical);for(auto v:t.lrc)word(unsigned(v));for(auto m:t.muzzleOffsets){word(unsigned(m.x));word(unsigned(m.y));word(unsigned(m.z));}}word(t.bodyAsset);word(t.regularOverlayAsset);word(t.meleeOverlayAsset);word(t.width);word(t.height);word(t.movementKind);word(t.scalar.type_3c);word(t.scalar.type_10);word(t.periodicResistance);word(t.routeCostFactor);word(t.routeFlagPenalty);for(auto v:t.gestureScores)word(v);for(auto v:t.scalar.type_d8)word(v);unsigned bits;std::memcpy(&bits,&t.scalar.slope_global,4);word(bits);}
   for(const auto &v:p.terrain){for(auto b:v.unknown_00)word(std::to_integer<unsigned>(b));word(v.classification_94);for(auto b:v.unknown_98)word(std::to_integer<unsigned>(b));word(v.flags_b0);for(auto b:v.unknown_b1)word(std::to_integer<unsigned>(b));}
   const auto &m=p.maintenance;
@@ -69,7 +73,11 @@ class NativeContext {
   }
   int poll(model::AutonomousCreature &a,bool overlay){auto &v=channel(a,overlay);auto &state=c_.actions.callbacks.at(a.ai.slot);const auto event=poll(v,!overlay&&state.animationBreak);if(!overlay){state.animationBreak=v.state.forward.breakFlag!=0;state.sequence=v.sequence;}return event;}
   void play(model::AutonomousCreature &a,unsigned sequence,unsigned reverse){
-    const auto asset=p_->types.at(a.ai.type).bodyAsset;
+    unsigned asset=p_->types.at(a.ai.type).bodyAsset;
+    if(const auto it=c_.native.actorMotionOverrides.find(a.ai.slot);
+       it!=c_.native.actorMotionOverrides.end()&&it->second.bodyAsset<p_->animation.size()){
+      asset=it->second.bodyAsset;
+    }
     const auto &ani=p_->animation.at(asset);
     if(sequence+1>=ani.starts.size()){
       const unsigned fallback=0x120+(sequence&7u);
@@ -92,7 +100,14 @@ class NativeContext {
     g.legal=[this](const auto &a,model::Cell from,model::Cell to,unsigned ignore){int category=5;from=normalized(from);to=normalized(to);return r::accept_creature_move(a.ai.slot+1,{from.x,from.y,from.z},{to.x,to.y,to.z},ignore!=0,category,geometry_.acceptance());};
     g.reach=[this](const auto &a,const auto &b,model::Cell p){return geometry_.reach(a,b,normalized(p));};return g;
   }
-  r::CreatureScalarState scalar(const model::AutonomousCreature &a){auto s=p_->types.at(a.ai.type).scalar;if(!p_->types.at(a.ai.type).canFly)s.type_3c=0;s.default_scalar=p_->defaultScalar;s.object_778=int(c_.maintenance.at(a.ai.slot).status778);s.object_77c=int(c_.maintenance.at(a.ai.slot).status77c);if(a.flag104!=0||a.ai.flying!=0||c_.maintenance.at(a.ai.slot).status819>0){bool hasFlight=false;for(unsigned idx=24u;idx<48u;++idx){if(s.type_d8[idx]!=0u){hasFlight=true;break;}}if(!hasFlight&&s.default_scalar==0u){for(unsigned idx=0u;idx<24u;++idx)s.type_d8[24u+idx]=s.type_d8[idx];}}return s;}
+  const std::array<std::uint32_t, 48> &actorTypeD8(const model::AutonomousCreature &a) const {
+    if (const auto it = c_.native.actorMotionOverrides.find(a.ai.slot);
+        it != c_.native.actorMotionOverrides.end()) {
+      return it->second.type_d8;
+    }
+    return p_->types.at(a.ai.type).scalar.type_d8;
+  }
+  r::CreatureScalarState scalar(const model::AutonomousCreature &a){auto s=p_->types.at(a.ai.type).scalar;if(const auto it=c_.native.actorMotionOverrides.find(a.ai.slot);it!=c_.native.actorMotionOverrides.end()){s.type_d8=it->second.type_d8;s.type_3c=it->second.type_3c;}if(!p_->types.at(a.ai.type).canFly)s.type_3c=0;s.default_scalar=p_->defaultScalar;s.object_778=int(c_.maintenance.at(a.ai.slot).status778);s.object_77c=int(c_.maintenance.at(a.ai.slot).status77c);if(a.flag104!=0||a.ai.flying!=0||c_.maintenance.at(a.ai.slot).status819>0){bool hasFlight=false;for(unsigned idx=24u;idx<48u;++idx){if(s.type_d8[idx]!=0u){hasFlight=true;break;}}if(!hasFlight&&s.default_scalar==0u){for(unsigned idx=0u;idx<24u;++idx)s.type_d8[24u+idx]=s.type_d8[idx];}}return s;}
   model::Cell normalized(model::Cell point){auto d=c_.world.dimensions;point.x=r::normalize_coordinate(point.x,d.x);point.y=r::normalize_coordinate(point.y,d.y);need(point.z>=0&&point.z<d.z,"native route layer unavailable");return point;}
   void facing(model::AutonomousCreature &a,model::Cell target){
     auto d=c_.world.dimensions;target=normalized(target);
@@ -337,13 +352,13 @@ class NativeContext {
     s.tileKind=[this](model::Cell p){const auto d=c_.world.dimensions;return c_.native.cells.at((std::size_t(p.z)*d.y+p.y)*d.x+p.x).kind;};
     s.tileHeight=[this](unsigned kind){return p_->terrain.at(kind).classification_94;};
     s.animation=[this,&selectedSamples](auto &actor,unsigned sequence,unsigned reverse){selectedSamples=true;play(actor,sequence,reverse);};
-    s.sample=[this,&initial](const auto &actor,unsigned bank,unsigned index){if(bank==0x71e)return initial.inlineSample;need(bank>=0xd8&&bank<0xd8+48*4,"native motion profile bank unavailable");return int(p_->types.at(actor.ai.type).scalar.type_d8.at((bank-0xd8)/4+index));};
+    s.sample=[this,&initial](const auto &actor,unsigned bank,unsigned index){if(bank==0x71e)return initial.inlineSample;need(bank>=0xd8&&bank<0xd8+48*4,"native motion profile bank unavailable");return int(actorTypeD8(actor).at((bank-0xd8)/4+index));};
     s.attack=[this](auto &actor,const auto &target){facing(actor,target.ai.position);play(actor,24+c_.execution.at(actor.ai.slot).animationFacing,0);};
     s.action=[&commands](auto &actor,unsigned kind){commands.action(actor,kind);};
     model::initializeMotionSegment(a,c_.execution.at(slot),motion,initial,c_.actions.segments.at(slot),c_.world,{p_->cameraTurn,p_->defaultScalar},s);
     if(!selectedSamples)return;
     if(initial.sampleBank==0x71e)motion.samples.fill(initial.inlineSample);
-    else {need(initial.sampleBank>=0xd8&&initial.sampleBank<0xd8+48*4,"native sample bank unavailable");const auto base=(initial.sampleBank-0xd8)/4;const auto &values=p_->types.at(a.ai.type).scalar.type_d8;for(unsigned i=0;i<48;++i)motion.samples[i]=int(values[i]);
+    else {need(initial.sampleBank>=0xd8&&initial.sampleBank<0xd8+48*4,"native sample bank unavailable");const auto base=(initial.sampleBank-0xd8)/4;const auto &values=actorTypeD8(a);for(unsigned i=0;i<48;++i)motion.samples[i]=int(values[i]);
       unsigned span=0;for(unsigned i=0;i<12;++i)span+=values[i];
       const auto &markers=p_->types.at(a.ai.type).markerOffsets;
       const bool hasMarkers=std::any_of(markers.begin(),markers.end(),[](int v){return v!=0;});
@@ -993,6 +1008,9 @@ public:
     return {{{0,c_.generations[0]},"native-creature-frame",{},std::int32_t(c_.native.tick)}};
   }
 };
+}
+std::array<std::uint32_t,2> nativeProfileStamp(const NativeCreatureProfile &p){
+  return stamp(p);
 }
 void prepareNativeContinuation(Continuation &c,const NativeCreatureProfile &p){
   need(!p.animation.empty()&&!p.terrain.empty()&&p.terrainPropertyA0.size()==p.terrain.size(),"native profile assets are missing");

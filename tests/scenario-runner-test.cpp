@@ -1427,6 +1427,105 @@ void testEvtTrapsDiplomacyDiffParityFixes() {
                     restored.hasActiveCommandEventForCharacter("CmdTroll"),
                 "chained PrePause COMMAND must arm on tick 21 and activate strategyGuard");
     }
+
+    // 5. Dim-2 37-region EVT fixes:
+    //    (a) resetOrphanActiveCommands resets state 1->0 without completing/decrementing;
+    //    (b) finite zero-PrePause COMMAND dispatches on non-%20 ticks via Brain triggerClass=4;
+    //    (c) advanceAutoDismissDialogues completes 2-tick SpeechBox + chained zero-PrePause
+    //        dialogue before pollBrainCommandEvents without double-decrementing in step();
+    //    (d) repeatable DEPLOYMENT is blocked when DeployedCharacter is already aliveInBattle.
+    {
+        assets::ScenarioScript script;
+
+        assets::ScenarioEvent dlg1;
+        dlg1.id = 2;
+        dlg1.type = assets::ScenarioEventType::dialogue;
+        dlg1.numberOfActions = 1;
+        dlg1.timeElapsed = 3;
+        dlg1.dialogue.speakerName = "Cornelius";
+        dlg1.dialogue.speech = "First line.";
+        script.events.push_back(dlg1);
+
+        assets::ScenarioEvent dlg2;
+        dlg2.id = 3;
+        dlg2.type = assets::ScenarioEventType::dialogue;
+        dlg2.numberOfActions = 1;
+        dlg2.completeIds = {2};
+        dlg2.dialogue.speakerName = "Cornelius";
+        dlg2.dialogue.speech = "Chained zero-prepause line.";
+        script.events.push_back(dlg2);
+
+        assets::ScenarioEvent cmd;
+        cmd.id = 4;
+        cmd.type = assets::ScenarioEventType::command;
+        cmd.numberOfActions = 1;
+        cmd.completeIds = {3};
+        cmd.command.commandCharacter = "Ariadne";
+        cmd.command.destinationType = "LOCATION";
+        cmd.command.destinationLocation = "Balcony";
+        script.events.push_back(cmd);
+
+        assets::ScenarioEvent dep;
+        dep.id = 65;
+        dep.type = assets::ScenarioEventType::deployment;
+        dep.numberOfActions = -1;
+        dep.deployment.deployedCharacter = "Hunter 1";
+        dep.deployment.creatureType = 16;
+        script.events.push_back(dep);
+
+        ScenarioRunnerConfig cfg;
+        cfg.deferCommandCompletion = true;
+        cfg.autoCompleteDialogue = true;
+        cfg.autoDialogueDismissDelayTicks = 2u;
+        ScenarioRunner runner(script, {}, {}, cfg);
+
+        ScenarioWorldView world;
+        ScenarioActorState hunter;
+        hunter.name = "Hunter 1";
+        hunter.army = "Wandering";
+        hunter.status = ScenarioCharacterStatus::aliveInBattle;
+        world.actors.push_back(hunter);
+
+        // Tick 1..3: repeatable DEPLOYMENT for already-alive Hunter 1 must NOT fire.
+        for (int t = 1; t <= 3; ++t) {
+            (void)runner.advanceAutoDismissDialogues(world);
+            const auto acts = runner.step(world);
+            for (const auto& a : acts) {
+                require(a.eventId != 65u,
+                        "repeatable DEPLOYMENT must not re-fire while character is already aliveInBattle");
+            }
+        }
+        // Tick 3 fired dlg1 (dialogueDismissRemaining == 2, not yet completed).
+        require(!runner.isCompleted(2) && runner.snapshot().slots.at(0).dialogueDismissRemaining == 2,
+                "dlg1 must enter 2-tick SpeechBox auto-dismiss on tick 3");
+
+        // Tick 4: advanceAutoDismissDialogues decrements 2 -> 1; step() must NOT double-decrement!
+        const auto pre4 = runner.advanceAutoDismissDialogues(world);
+        require(pre4.empty() && !runner.isCompleted(2) &&
+                    runner.snapshot().slots.at(0).dialogueDismissRemaining == 1,
+                "tick 4 advanceAutoDismissDialogues decrements 2 -> 1");
+        (void)runner.step(world);
+        require(!runner.isCompleted(2) &&
+                    runner.snapshot().slots.at(0).dialogueDismissRemaining == 1,
+                "tick 4 step() must not double-decrement dialogueDismissRemaining");
+
+        // Tick 5 (non-multiple of 20!): dlg1 completes, chained dlg2 completes immediately,
+        // and finite zero-PrePause COMMAND event 4 fires immediately in pollBrainCommandEvents!
+        const auto pre5 = runner.advanceAutoDismissDialogues(world);
+        require(runner.isCompleted(2) && runner.isCompleted(3) &&
+                    pre5.size() == 1u && pre5[0].eventId == 3u,
+                "tick 5 advanceAutoDismissDialogues must complete dlg1 and chained dlg2");
+        const auto brain5 = runner.pollBrainCommandEvents(
+            world, [](std::string_view) { return true; });
+        require(brain5.size() == 1u && brain5[0].eventId == 4u &&
+                    runner.snapshot().slots.at(2).activeCommand && !runner.isCompleted(4),
+                "finite zero-PrePause COMMAND must fire on tick 5 without % 20 gate");
+
+        // resetOrphanActiveCommands clears activeCommand without completing event 4.
+        require(runner.resetOrphanActiveCommands({}) &&
+                    !runner.snapshot().slots.at(2).activeCommand && !runner.isCompleted(4),
+                "resetOrphanActiveCommands must clear state 1 -> 0 without calling FinishEvent");
+    }
 }
 
 } // namespace

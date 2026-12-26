@@ -434,12 +434,29 @@ void testCelticForestOfPainFullPlaythrough(const std::filesystem::path &installR
       require(cam->slot == 1 && cam->isWizard && a.ai.active && a.ai.health > 0,
               "Camulos activated in live wizard slot 1");
     }
-    require(mission.runner().actionsExecuted(15) >= 1 && mission.stats().commandsIssued >= 1,
-            "EVENT_15 repeating hold-PoP command executed against LiveSession");
+    // Exact Chaos.exe parity (verified in live Celtic R1 & Greek R4): while Camulos
+    // is already standing inside CF54 PoP, EVENT_15 does not spuriously re-fire;
+    // once Camulos leaves CF54 PoP, EVENT_15 fires immediately to return him.
+    require(mission.runner().actionsExecuted(15) == 0,
+            "EVENT_15 stays suppressed while Camulos is already inside CF54 PoP");
     require(!mission.runner().isCompleted(25), "Hard-only EVENT_25 stayed inactive on difficulty 1");
 
     // --- Mid-mission cold checkpoint save & resume before Camulos confrontation ---
     const Bytes midCheckpoint = mission.exportCheckpointBytes();
+    {
+      auto offPopCheck = loaded.resume(midCheckpoint);
+      const auto p = offPopCheck.findActor("Camulos")->lastScriptPosition;
+      if (offPopCheck.relocateActor("Camulos", {p.x + 4, p.y, p.z})) {
+        for (int k = 0; k < 4 && offPopCheck.runner().actionsExecuted(15) == 0; ++k) {
+          const auto rep = offPopCheck.step();
+          if (rep.pausedForDialogue && rep.pendingDialogueEventId)
+            (void)offPopCheck.acknowledgeDialogue(*rep.pendingDialogueEventId);
+        }
+        require(offPopCheck.runner().actionsExecuted(15) >= 1 &&
+                    offPopCheck.stats().commandsIssued >= 1,
+                "EVENT_15 repeating hold-PoP command executed against LiveSession once off PoP");
+      }
+    }
     auto resumed = loaded.resume(midCheckpoint);
     require(resumed.session().tick() == mission.session().tick() &&
                 resumed.runner().elapsedTicks() == mission.runner().elapsedTicks(),

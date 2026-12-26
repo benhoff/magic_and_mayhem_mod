@@ -382,7 +382,8 @@ ScenarioRunnerSnapshot ScenarioRunner::snapshot() const {
     s.slots.reserve(slots_.size());
     for (const auto& sl : slots_) {
         s.slots.push_back({sl.actionsExecuted, sl.prePauseRemaining, sl.postPauseRemaining,
-                           sl.completed, sl.activeCommand, sl.artefactTriggerCount});
+                           sl.completed, sl.activeCommand, sl.artefactTriggerCount,
+                           sl.dialogueDismissRemaining});
     }
     for (std::size_t idx = 0; idx < flagTable_.size(); ++idx) {
         if (flagTable_[idx] != 0u)
@@ -433,7 +434,8 @@ void ScenarioRunner::restore(const ScenarioRunnerSnapshot& s) {
     nextSlots.reserve(s.slots.size());
     for (const auto& sl : s.slots)
         nextSlots.push_back({sl.actionsExecuted, sl.prePauseRemaining, sl.postPauseRemaining,
-                             sl.completed, sl.activeCommand, sl.artefactTriggerCount});
+                             sl.completed, sl.activeCommand, sl.artefactTriggerCount,
+                             sl.dialogueDismissRemaining});
 
     // Commit staged state atomically.
     elapsedTicks_ = s.elapsedTicks;

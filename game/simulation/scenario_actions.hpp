@@ -196,6 +196,9 @@ struct ScenarioRunnerConfig {
     bool strictAreaZ = false;
     bool deferCommandCompletion = false;
     std::uint32_t maxActionsPerTick = 256;
+    // Optional non-pausing SpeechBox auto-dismiss delay (ticks) for differential
+    // parity with Chaos.exe g_auto_dismiss_dialogue (2 ticks). 0 = immediate.
+    std::uint32_t autoDialogueDismissDelayTicks = 0;
 };
 
 struct ScenarioEventSlotSnapshot {
@@ -205,6 +208,7 @@ struct ScenarioEventSlotSnapshot {
     bool completed = false;
     bool activeCommand = false;
     std::int32_t artefactTriggerCount = 0;
+    std::int32_t dialogueDismissRemaining = 0;
 };
 
 struct ScenarioDiplomacySnapshot {

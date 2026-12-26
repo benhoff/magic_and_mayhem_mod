@@ -626,7 +626,23 @@ void Combat::advanceWorldObjects() {
               effSpec ? std::max(1u, effSpec->initialCharges) : 1u;
           if (deliverItemToWizard(a, objType, obj.magnitude, obj.spellGrant,
                                   charges, /*spawnVisual=*/true)) {
-            markConsumed();
+            if (objType == 19u && origRules) {
+              // Exact Chaos.exe 0x004685da..0x004685eb: wizard pickup of a ground
+              // Mana Sprite (object 19) decrements activeManaSpriteCount immediately
+              // and plays 7-tick [ANI_37] dissipation in-place before despawning.
+              if (c.native.activeManaSpriteCount > 0u)
+                --c.native.activeManaSpriteCount;
+              if (c.native.wizards)
+                ++c.native.wizards->strategic.itemsCollected;
+              count(5);
+              obj.owner = 2;
+              obj.category = cs::NativeWorldObjectKind::manaArtifact;
+              obj.objectType = 19u;
+              obj.health = 7u;
+              obj.maximumHealth = 7u;
+            } else {
+              markConsumed();
+            }
           }
           continue;
         }

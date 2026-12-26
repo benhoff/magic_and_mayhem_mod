@@ -114,6 +114,7 @@ struct MissionPendingInteraction {
   std::int32_t arrivalRange = 10; // PE32 movementDistance < 10 for CHARACTER goals
   std::int32_t remainingTicks = 300;
   std::int32_t ticksElapsed = 0;
+  bool arrivedAtDestPrevTick = false;
 };
 
 struct MissionExecutionStats {
@@ -681,6 +682,7 @@ struct InstalledMissionLoadOptions {
   std::int32_t difficulty = 1;
   unsigned seed = 17;
   bool autoCompleteDialogue = false;
+  std::uint32_t autoDialogueDismissDelayTicks = 0;
   bool startEnemyWizardDormant = true;
   unsigned poolCapacity = 96;
   unsigned startingMana = 0; // 0 = use full .wzd MaxMana (exact Chaos.exe campaign entry)

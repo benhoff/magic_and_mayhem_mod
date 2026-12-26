@@ -61,6 +61,13 @@ public:
         const ScenarioWorldView& world,
         const std::function<bool(std::string_view)>& isActorIdle);
 
+    // Exact Chaos.exe oracle_observer.c g_auto_dismiss_dialogue timing:
+    // advances auto-dismiss SpeechBox timers and immediately completes chained
+    // zero-PrePause dialogues BEFORE Brain TaskKind 5 polls COMMAND events so
+    // commands gated on a dialogue's completion (e.g. Greek R10 EVENT_2->3->4)
+    // dispatch on the exact same tick as Wine.
+    std::vector<ScenarioAction> advanceAutoDismissDialogues(const ScenarioWorldView& world);
+
     // Exact Chaos.exe 0x0056c060 ScriptManager::OnInterfaceCommand(cmd, arg1, arg2):
     // auto-completes a matching active tutorial DIALOGUE using the 0x0056c188
     // per-command argument gate, recomputes hasTutorialWatch_, and transiently
@@ -97,6 +104,11 @@ public:
     // Exact Chaos.exe 0x00441ce3 / 0x00564c77 -> 0x00564d60: completes a deferred
     // active COMMAND event (state == 1) when its Kind-5 Brain task arrives or terminates.
     bool completeActiveCommand(std::uint32_t eventId);
+    // Exact Chaos.exe 0x00564bbf..0x00564c77 (EventManager::Update): clears any
+    // active COMMAND event (state == 1, prePause == 0, postPause == 0) whose Brain
+    // TaskKind 5 is absent (e.g. immediately after .sav load) by resetting state -> 0
+    // without calling FinishEvent / decrementing remainingActions.
+    bool resetOrphanActiveCommands(const std::set<std::uint32_t>& liveEventIds);
 
     // Exact Chaos.exe 0x0056c1b0 ScriptManager::IsInterfaceCommandRestricted(cmd, arg1, arg2):
     // returns true iff an active tutorial DIALOGUE (type==2, state==1, TutorialCommand!=0)
@@ -171,7 +183,9 @@ private:
         bool completed = false;
         bool activeCommand = false;
         std::int32_t artefactTriggerCount = 0; // Exact Chaos.exe event+0x24
+        std::int32_t dialogueDismissRemaining = 0; // Auto-dismiss SpeechBox timer
     };
+    bool dialogueAutoDismissedThisTick_ = false;
 
     struct TriggerMatch {
         bool satisfied = false;
@@ -235,6 +249,7 @@ private:
     std::array<std::uint8_t, simulation::kPe32EvtFlagArraySize> flagTable_{};
     std::optional<std::uint32_t> pendingDialogueEventId_;
     std::optional<std::size_t> pendingDialogueSlot_;
+    bool autoDismissAdvancedThisTick_ = false;
     std::vector<ScenarioExperienceAction> awardedExperience_;
     std::int64_t totalExperiencePoints_ = 0;
     std::vector<ScenarioPortalAction> openedPortals_;

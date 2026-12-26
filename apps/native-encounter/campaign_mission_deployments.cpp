@@ -923,6 +923,32 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       if (cand + 1u > c.native.nextPe32PhaseSlot)
         c.native.nextPe32PhaseSlot = cand + 1u;
     }
+    if (isWiz && owner >= 0 &&
+        static_cast<std::size_t>(owner) < profile_.allWizardAnimFiles.size() &&
+        !profile_.native.types.empty()) {
+      std::string animKey = trim(profile_.allWizardAnimFiles[static_cast<std::size_t>(owner)]);
+      const auto slash = animKey.find_last_of("/\\");
+      if (slash != std::string::npos)
+        animKey = animKey.substr(slash + 1u);
+      for (char &ch : animKey)
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+      if (animKey.size() > 4u && animKey.substr(animKey.size() - 4u) == ".ani")
+        animKey.resize(animKey.size() - 4u);
+      if (const auto it = profile_.wizardAnimMotionSamples.find(animKey);
+          it != profile_.wizardAnimMotionSamples.end()) {
+        const bool diffSamples = it->second.type_d8 != profile_.native.types[0].scalar.type_d8;
+        const bool diffRivalBody = (chosenSlot != 0u &&
+                                    it->second.animationAsset < profile_.native.animation.size());
+        if (diffSamples || diffRivalBody) {
+          cs::NativeProviderState::ActorMotionOverride ov;
+          ov.type_d8 = it->second.type_d8;
+          ov.type_3c = reconstruction::groundMovementMaximum(ov.type_d8);
+          ov.routeCostFactor = std::max(1, int(ov.type_3c));
+          ov.bodyAsset = it->second.animationAsset;
+          c.native.actorMotionOverrides[chosenSlot] = ov;
+        }
+      }
+    }
     assignDeploymentInitialFacing(c, profile_, chosenSlot, owner, isWiz, *stand);
     commands.reset(actor);
     // Exact Chaos.exe 0x00568f0d..0x00568f1d: EVT DEPLOYMENT +0x388 GorgonStare

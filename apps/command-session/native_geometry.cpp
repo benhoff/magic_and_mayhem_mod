@@ -375,13 +375,16 @@ reconstruction::NeighborHelpers NativeCreatureGeometry::neighbors(const model::A
     throw std::invalid_argument("snapshot terrain index out of bounds");
   const auto objectToken=static_cast<std::uint32_t>(a.ai.slot+1);
   const auto &t=profile_.types.at(a.ai.type);
+  const auto motionOvIt=state_.native.actorMotionOverrides.find(a.ai.slot);
+  const auto *motionOv=motionOvIt!=state_.native.actorMotionOverrides.end()?&motionOvIt->second:nullptr;
   const auto acceptState=actor(a.ai.slot);
-  const auto routeCostFactor=t.routeCostFactor;
+  const auto routeCostFactor=motionOv?motionOv->routeCostFactor:t.routeCostFactor;
   const bool routeFlagPenalty=t.routeFlagPenalty!=0;
   reconstruction::CreatureScalarState scalarState{};
-  scalarState.type_3c=t.canFly?t.scalar.type_3c:0;
+  const auto effType3c=motionOv?motionOv->type_3c:t.scalar.type_3c;
+  scalarState.type_3c=t.canFly?effType3c:0;
   scalarState.type_10=t.scalar.type_10;
-  scalarState.type_d8=t.scalar.type_d8;
+  scalarState.type_d8=motionOv?motionOv->type_d8:t.scalar.type_d8;
   scalarState.object_778=state_.maintenance.at(a.ai.slot).status778;
   scalarState.object_77c=state_.maintenance.at(a.ai.slot).status77c;
   scalarState.default_scalar=profile_.defaultScalar;
@@ -481,9 +484,9 @@ reconstruction::NeighborHelpers NativeCreatureGeometry::neighbors(const model::A
   return n;
 }
 std::shared_ptr<reconstruction::RouteWorldSnapshot> NativeCreatureGeometry::snapshot(const model::AutonomousCreature &a,model::Cell target){
-  auto &cache=ensureCache();auto s=std::make_shared<reconstruction::RouteWorldSnapshot>();auto d=state_.world.dimensions;const auto &t=profile_.types.at(a.ai.type);s->dimensions={d.x,d.y,d.z};s->rows=cache.rows;s->layers=cache.layers;s->plane_stride=d.x*d.y;s->boundary=profile_.boundary;s->object_token=a.ai.slot+1;s->cell_base=0x20000000;s->default_scalar=profile_.defaultScalar;s->slope_global=t.scalar.slope_global;s->target=coordinates(target);s->cells=cache.cells;s->terrain=profile_.terrain;
+  auto &cache=ensureCache();auto s=std::make_shared<reconstruction::RouteWorldSnapshot>();auto d=state_.world.dimensions;const auto &t=profile_.types.at(a.ai.type);const auto motionOvIt=state_.native.actorMotionOverrides.find(a.ai.slot);const auto *motionOv=motionOvIt!=state_.native.actorMotionOverrides.end()?&motionOvIt->second:nullptr;const auto &effD8=motionOv?motionOv->type_d8:t.scalar.type_d8;const auto eff3c=motionOv?motionOv->type_3c:t.scalar.type_3c;const int effRcf=motionOv?motionOv->routeCostFactor:t.routeCostFactor;s->dimensions={d.x,d.y,d.z};s->rows=cache.rows;s->layers=cache.layers;s->plane_stride=d.x*d.y;s->boundary=profile_.boundary;s->object_token=a.ai.slot+1;s->cell_base=0x20000000;s->default_scalar=profile_.defaultScalar;s->slope_global=t.scalar.slope_global;s->target=coordinates(target);s->cells=cache.cells;s->terrain=profile_.terrain;
   put(&s->object,0,int(a.ai.slot+1));put(&s->object,8,a.ai.position.x);put(&s->object,12,a.ai.position.y);put(&s->object,16,a.ai.position.z);put(&s->object,0xa8,a.ai.type);put(&s->object,0x104,a.flag104);put(&s->object,0x5ec,a.ai.behavior);put(&s->object,0x723,std::uint8_t(a.block723));put(&s->object,0x608,state_.actions.motion.at(a.ai.slot).direction);put(&s->object,0x778,state_.maintenance.at(a.ai.slot).status778);put(&s->object,0x77c,state_.maintenance.at(a.ai.slot).status77c);
-  put(s->scalar_type.data(),8,t.width);put(s->scalar_type.data(),12,t.height);put(s->scalar_type.data(),0x44,t.movementKind);put(s->scalar_type.data(),0x3c,t.scalar.type_3c);put(s->scalar_type.data(),0x10,t.scalar.type_10);std::memcpy(s->scalar_type.data()+0xd8,t.scalar.type_d8.data(),48*4);
-  put(s->generator_type.data(),0x589,t.routeCostFactor);put(s->generator_type.data(),0x5ad,unsigned(t.routeFlagPenalty));return s;
+  put(s->scalar_type.data(),8,t.width);put(s->scalar_type.data(),12,t.height);put(s->scalar_type.data(),0x44,t.movementKind);put(s->scalar_type.data(),0x3c,eff3c);put(s->scalar_type.data(),0x10,t.scalar.type_10);std::memcpy(s->scalar_type.data()+0xd8,effD8.data(),48*4);
+  put(s->generator_type.data(),0x589,effRcf);put(s->generator_type.data(),0x5ad,unsigned(t.routeFlagPenalty));return s;
 }
 } // namespace mnm::command_session

@@ -129,6 +129,12 @@ struct SavedWorldCreature {
     std::int32_t alternateTarget6a8=-1; // esi+0x6a8 (b469+288): alternate target PE32 creature ID or -1
     std::uint32_t routeRenewal6ac=0u; // esi+0x6ac (b469+292): disengage/renewal flag (0x0050fc2e)
     std::uint32_t recent6b0=0u; // esi+0x6b0 (b469+296): cached-attacker suppression timer
+    std::int32_t displacementOwner6ec=-1; // esi+0x6ec (b469+304): displacing PE32 creatureId (0x0051bbfd)
+    std::uint32_t displacementPause6f0=0u; // esi+0x6f0 (b469+308): post-displacement pause flag (0x0051bc03)
+    std::uint32_t displacementActive6f4=0u; // esi+0x6f4 (b469+312): displacement rank/active (0x0051bbf0)
+    std::int32_t displacementDestX6f8=0; // esi+0x6f8 (b469+316): displacement destination X (0x0051a71b)
+    std::int32_t displacementDestY6fc=0; // esi+0x6fc (b469+320): displacement destination Y (0x0051a72c)
+    std::int32_t displacementDestZ700=0; // esi+0x700 (b469+324): displacement destination Z (0x0051a739)
     std::uint8_t block71c=0u; // esi+0x71c (b469+344)
     std::uint8_t block71d=0u; // esi+0x71d (b469+345)
     std::uint8_t block722=0u; // esi+0x722 (b469+350): reverse-walk flag
@@ -156,6 +162,8 @@ struct SavedWorldCreature {
     std::uint32_t poisonTick8d9=0u; // esi+0x8d9 (s56Off+24): Poison pulse counter
     std::uint32_t mrRecoveryDeadline8e1=0u; // esi+0x8e1 (s56Off+28): MR recovery deadline tick (0x00526800, written before +0x8dd)
     std::uint32_t poisonSource8dd=0u; // esi+0x8dd (s56Off+32): Poison owner slot (0x0052682c)
+    std::uint32_t strategyGuard8e5=0u; // esi+0x8e5 (s56Off+36): active COMMAND strategy guard (0x00526858)
+    std::uint32_t valueScale8ed=0u; // esi+0x8ed (s56Off+44): combat value scale / veteran rank (0x005268b0)
     std::uint32_t dirty932=0u; // esi+0x932 (s737Off+45)
     bool hasRouteSnapshot=false;
     std::array<std::uint32_t,131> routeSnapshot{}; // esi+0x96b (s737Off+89, 524 bytes)
@@ -169,6 +177,16 @@ struct SavedWorldCreature {
     std::int32_t initialSampleCursorB93=-1; // esi+0xb93 (s737Off+641): (initialSamplePtr - type_d8)/4 or -1
     std::int32_t homeX=0,homeY=0,homeZ=0; // esi+0xbc3..0xbcb (s737Off+689..697): AI home/reference tile
     bool hasHome=false;
+    // Exact Chaos.exe Creature::Save (0x00527003, 36 bytes at esi+0xbcf..0xbf2 = s737Off+701..736):
+    // roaming home, range, kind, inner annulus, interval, cooldown, and fear bias.
+    std::int32_t roamHomeX=0,roamHomeY=0,roamHomeZ=0; // esi+0xbcf..0xbd7 (s737Off+701..709)
+    std::int32_t roamRangeBdb=0; // esi+0xbdb (s737Off+713)
+    std::int32_t roamKindBdf=0; // esi+0xbdf (s737Off+717)
+    std::int32_t roamAnnulusBe3=0; // esi+0xbe3 (s737Off+721)
+    std::int32_t roamIntervalBe7=0; // esi+0xbe7 (s737Off+725)
+    std::int32_t roamCooldownBeb=0; // esi+0xbeb (s737Off+729)
+    std::int32_t fearBiasBef=0; // esi+0xbef (s737Off+733)
+    bool hasRoamState=false;
     // Exact Chaos.exe CColorEffect::Save (creature-word-lists, esi+0xbf3..0xcff):
     // active PrintFX stack (0..16), ColorLUT stack, step cursor, palette, and sink/lifespan word.
     std::uint32_t printFxStepIndex=0u;    // esi+0xbf3

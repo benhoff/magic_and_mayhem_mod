@@ -105,6 +105,14 @@ struct Profile {
   std::array<std::string, 2> wizardAnimFiles{};
   std::vector<std::string> allWizardNames;
   std::vector<std::string> allWizardAnimFiles;
+  // Lowercase wizard ANI basename (without ".ani") -> groundMovementSamples(ani)
+  // and animation asset index in native.animation, used to populate
+  // NativeProviderState::actorMotionOverrides for rival wizards (PE32 species 24/25/26).
+  struct WizardAnimMotionEntry {
+    std::array<std::uint32_t, 48> type_d8{};
+    unsigned animationAsset = UINT32_MAX;
+  };
+  std::map<std::string, WizardAnimMotionEntry> wizardAnimMotionSamples;
   std::vector<unsigned> wizardTeams;
   game::CampaignDifficulty difficulty = game::CampaignDifficulty::apprentice;
   game::ArtifactCatalog artifactCatalog = game::canonicalInstalledArtifactCatalog();

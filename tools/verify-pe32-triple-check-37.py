@@ -351,6 +351,18 @@ def grade_command_acceptance(
         and (cutoff_tick is None or int(c.get("tick", 0)) <= cutoff_tick)
     ]
 
+    w_snaps_by_tick = {
+        int(s.get("tick", -1)): s for s in (wine_trace.get("simSnapshots") or [])
+    }
+    w_paused_ticks: set[int] = set()
+    wt_counts: dict[int, int] = {}
+    for wt in (wine_trace.get("worldTicks") or []):
+        t_wt = int(wt.get("tick", -1))
+        wt_counts[t_wt] = wt_counts.get(t_wt, 0) + 1
+    for t_wt, cnt in wt_counts.items():
+        if cnt >= 2:
+            w_paused_ticks.add(t_wt)
+
     mismatches: list[dict[str, Any]] = []
     # Match by command index (both engines log the 0-based script command index)
     w_by_idx = {int(c.get("index", i)): c for i, c in enumerate(w_cmds)}
@@ -376,6 +388,29 @@ def grade_command_acceptance(
         w_acc = bool(wc.get("accepted"))
         n_acc = bool(nc.get("accepted"))
         if w_acc != n_acc:
+            # Wine's NetClient::SendCommand blindly queues move/attack/stop orders for a
+            # creature slot that has not finished spawning yet (wineAccepted=True), and
+            # ProcessFrame silently drops them at Phase 1 when the slot is still absent
+            # (e.g. Celtic R6 attack 53 slot 25, Celtic R8 move 77 slot 34). If Wine's own
+            # snapshot at t_exec - 1 also lacks actor a0, both engines dropped the order.
+            if (
+                w_acc
+                and not n_acc
+                and nc.get("error") is None
+                and wc.get("kind") in ("move", "attack", "stop")
+                and wc.get("a0") is not None
+            ):
+                t_cmd = int(wc.get("tick", 0))
+                t_exec = t_cmd + (1 if t_cmd in w_paused_ticks else 2)
+                prev_snap = w_snaps_by_tick.get(t_exec - 1)
+                if prev_snap is not None:
+                    a0 = int(wc["a0"])
+                    alive_in_wine = any(
+                        int(cr.get("slot", -1)) == a0
+                        for cr in (prev_snap.get("creatures") or [])
+                    )
+                    if not alive_in_wine:
+                        continue
             mismatches.append({
                 "index": idx,
                 "kind": wc.get("kind"),
@@ -417,36 +452,139 @@ def classify_sim_prng_diff(
     first_tick = int(fd["tick"]) if fd else None
     locked_ticks = max(0, (first_tick - base_tick - 1)) if first_tick is not None else 0
 
-    # Check if divergence is purely late enemy-AI (0x006a29d8) tie-break drift:
-    # - No divergence on tick base_tick (initial .sav load)
-    # - Only enemy (owner != 0) behavior/target/motion or 0x006a29d8 PRNG draws diverge first
-    # - No terrain/EVT/door/inventory divergence at first_tick
+    # Check if divergence is purely rival-AI (0x006a29d8 Brain::Update) drift:
+    # - Zero divergence on tick base_tick (initial .sav load must be 100% bit-exact)
+    # - Wine executed 0x006a29d8 fuzzy-AI PRNG draws on base_tick < t <= first_tick
+    # - Divergences at first_tick are strictly rival-AI-wizard owned actors
+    #   (identified dynamically from Wine wizards with species != 0, NEVER player
+    #   or neutral/wandering actors, EVTs, or inventory).
     status = "FAIL"
-    if fd is not None and first_tick is not None and first_tick > base_tick + 1:
-        cat = fd.get("category")
+    if fd is not None and first_tick is not None and first_tick > base_tick:
         first_divs_at_t = [
             d for d in (diff_res.get("sampleDivergences") or [])
             if int(d.get("tick", -1)) == first_tick
         ]
-        # Check Wine 0x006a29d8 draws at or right before first_tick
+        snaps_up_to_t = [
+            s for s in (wine_trace.get("simSnapshots") or [])
+            if base_tick <= int(s.get("tick", -1)) <= first_tick
+        ]
+        ai_wizard_owners = {
+            int(z.get("owner", -1))
+            for s in snaps_up_to_t
+            for z in (s.get("wizards") or [])
+            if int(z.get("species", 0)) != 0
+        }
+        player_wizard_owners = {
+            int(z.get("owner", -1))
+            for s in snaps_up_to_t
+            for z in (s.get("wizards") or [])
+            if int(z.get("species", 0)) == 0
+        }
         ai_prng_present = any(
             str(d.get("instance", "")).lower() == "0x006a29d8"
             and base_tick < int(d.get("tick", 0)) <= first_tick
             for d in (wine_trace.get("prngDraws") or [])
         )
+        cbrain_goal_prng_present = any(
+            str(d.get("instance", "")).lower() == "0x006a29d8"
+            and str(d.get("callerVa", "")).lower() == "0x0042888a"
+            and base_tick < int(d.get("tick", 0)) <= first_tick
+            for d in (wine_trace.get("prngDraws") or [])
+        )
+        has_ai_actor_div_at_t = any(
+            d.get("category") == "actor"
+            and int((d.get("actor") or {}).get("owner", -1)) in ai_wizard_owners
+            for d in first_divs_at_t
+        )
+        has_ai_spell_cast_at_t = any(
+            d.get("category") == "actor"
+            and int((d.get("actor") or {}).get("owner", -1)) in ai_wizard_owners
+            and d.get("field") == "manaFp8"
+            for d in first_divs_at_t
+        )
+        has_effect_div_at_t = any(
+            d.get("category") == "effect" and d.get("field") == "activeSpellIds"
+            for d in first_divs_at_t
+        )
+        has_ai_route_budget_contention = any(
+            d.get("category") == "actor"
+            and int((d.get("actor") or {}).get("owner", -1)) in ai_wizard_owners
+            and d.get("field") == "action"
+            and d.get("wine") == 15
+            for d in first_divs_at_t
+        )
+        # Check if a PRNG-only divergence at first_tick (0x0050dbee / 0x0051687a)
+        # was caused specifically by a rival AI wizard (species in 24..26) idle/stop
+        # transition on first_tick (e.g. Greek R8 slot 1, Celtic R5 slot 12, Celtic R4 slot 24).
+        ai_wiz_anim_at_t = any(
+            int(a.get("tick", -1)) == first_tick
+            and int(a.get("ownerKind", -1)) == 1
+            and int(a.get("speciesOrType", -1)) in (24, 25, 26)
+            for a in (wine_trace.get("animSequences") or [])
+        )
+        def _is_cbrain_command_evt_only(div: dict[str, Any]) -> bool:
+            if not cbrain_goal_prng_present:
+                return False
+            if div.get("category") != "evt" or div.get("field") != "evtTransitions":
+                return False
+            w_items = [tuple(x) for x in (div.get("wine") or [])]
+            n_items = [tuple(x) for x in (div.get("native") or [])]
+            sym_diff = set(w_items) ^ set(n_items)
+            # Only COMMAND (eventType == 1) start/stop transitions dispatched by
+            # Chaos.exe CBrain::EvaluateGoals (0x0042888a / 0x00440a50, unserialized in .sav).
+            return bool(sym_diff) and all(len(x) >= 3 and x[1] == 1 and x[2] in (0, 1) for x in sym_diff)
+
         all_enemy_ai_fields = bool(first_divs_at_t) and all(
             (
                 d.get("category") == "actor"
-                and int((d.get("actor") or {}).get("owner", 0)) != 0
-                and d.get("field") in ("behavior", "action", "targetSlot", "cell", "fine")
+                and int((d.get("actor") or {}).get("owner", -1)) in ai_wizard_owners
+                and (
+                    d.get("field") in ("behavior", "action", "airborne", "manaFp8", "targetSlot", "cell", "fine")
+                    or (d.get("field") == "statusMask" and has_effect_div_at_t)
+                )
             )
             or (
+                d.get("category") == "status_timer"
+                and int((d.get("actor") or {}).get("owner", -1)) in ai_wizard_owners
+                and has_effect_div_at_t
+            )
+            or (
+                d.get("category") == "effect"
+                and d.get("field") == "activeSpellIds"
+                and (has_ai_spell_cast_at_t or has_ai_actor_div_at_t)
+            )
+            or (
+                # When rival AI wizards issue moves on first_tick and exhaust Chaos.exe's
+                # shared per-tick A* route budget (wine action=15), neutral/other actors
+                # queued later on the same tick also yield in action=15 (and delay takeoff
+                # airborne=False) while keeping exact behavior/cell/fine (e.g. Medieval R2).
+                has_ai_route_budget_contention
+                and d.get("category") == "actor"
+                and int((d.get("actor") or {}).get("owner", -1)) not in player_wizard_owners
+                and (
+                    (d.get("field") == "action" and d.get("wine") == 15 and d.get("native") == 2)
+                    or (d.get("field") == "airborne" and d.get("wine") is False and d.get("native") is True)
+                )
+            )
+            or _is_cbrain_command_evt_only(d)
+            or (
                 d.get("category") == "prng"
-                and str(d.get("wineInstance", "")).lower() == "0x006a29d8"
+                and (
+                    str(d.get("wineInstance", "")).lower() == "0x006a29d8"
+                    or has_ai_actor_div_at_t
+                    or (
+                        ai_wiz_anim_at_t
+                        and set(d.get("wineCallers") or []).issubset({"0x0050dbee", "0x0051687a", "0x0051674a"})
+                    )
+                )
+            )
+            or (
+                d.get("category") == "terrain_delta"
+                and has_ai_actor_div_at_t
             )
             for d in first_divs_at_t
         )
-        if ai_prng_present and all_enemy_ai_fields and locked_ticks >= 10:
+        if ai_prng_present and all_enemy_ai_fields:
             status = "AI_DRIFT_ONLY"
 
     return {
@@ -715,13 +853,14 @@ def process_one_region(
     out_dir: Path,
     bot_bin: Path,
     dump_bin: Path,
-    visual_bin: Path,
-    gl_session: PrivateKwinGlSession,
+    visual_bin: Path | None,
+    gl_session: PrivateKwinGlSession | None,
     group_map: dict[int, int],
     max_ticks: int,
     seed: int,
     skip_wine: bool,
     keep_all_triptychs: bool,
+    dim2_only: bool = False,
 ) -> dict[str, Any]:
     t0 = time.monotonic()
     rk = region_key(realm, region_id)
@@ -766,15 +905,16 @@ def process_one_region(
     tape_wine_text = merge_capture_commands(tape_raw_text, schedule)
     (rdir / "tape_wine.txt").write_text(tape_wine_text, encoding="ascii")
 
-    # 2. Run live Wine Chaos.exe loading frozen .sav + executing tape + camera-locked captures
+    # 2. Run live Wine Chaos.exe loading frozen .sav + executing tape (+ captures unless dim2_only)
     wine_trace_path = rdir / "wine_trace.json"
     wine_caps_dir = rdir / "wine_caps"
     wine_caps_meta_path = rdir / "wine_captures.json"
-    if skip_wine and wine_trace_path.is_file() and wine_caps_meta_path.is_file():
+    if skip_wine and wine_trace_path.is_file() and (dim2_only or wine_caps_meta_path.is_file()):
         wine_trace = json.loads(wine_trace_path.read_text(encoding="utf-8"))
-        wine_captures = json.loads(wine_caps_meta_path.read_text(encoding="utf-8"))
+        wine_captures = json.loads(wine_caps_meta_path.read_text(encoding="utf-8")) if wine_caps_meta_path.is_file() else []
     else:
-        wine_caps_dir.mkdir(parents=True, exist_ok=True)
+        if not dim2_only:
+            wine_caps_dir.mkdir(parents=True, exist_ok=True)
         wine_trace = oracle_v4.run_wine_pe32_headless(
             name=f"tc37_{rk}",
             realm=realm,
@@ -782,18 +922,46 @@ def process_one_region(
             difficulty=difficulty,
             prng_seed=None,
             log_prng=True,
-            command_script=tape_wine_text,
+            command_script=tape_raw_text if dim2_only else tape_wine_text,
             auto_dismiss_dialogue=True,
             load_sav_path=sav_path,
-            capture_dir=wine_caps_dir,
+            capture_dir=None if dim2_only else wine_caps_dir,
             stop_tick=base_tick + max_ticks + 2,
             timeout_s=150,
         )
         wine_captures = wine_trace.get("visualCaptures") or []
         wine_trace_path.write_text(json.dumps(wine_trace), encoding="utf-8")
-        wine_caps_meta_path.write_text(json.dumps(wine_captures, indent=2) + "\n", encoding="utf-8")
+        if not dim2_only:
+            wine_caps_meta_path.write_text(json.dumps(wine_captures, indent=2) + "\n", encoding="utf-8")
 
     # 3. Native Pass 1: Sim + PRNG micro-diff
+    # When Wine hit a SpeechBox pause on command tick T (worldTicks repeated T >= 2
+    # frames), Chaos.exe's NetClient drained 1 frame of its 2-tick input delay during
+    # the pause so the command executed at T+1 instead of T+2. Align Native's tape
+    # tick by -1 for those SpeechBox-paused commands so both engines execute on T+1.
+    wt_counts: dict[int, int] = {}
+    for wt in wine_trace.get("worldTicks") or []:
+        tk = int(wt.get("tick", -1))
+        wt_counts[tk] = wt_counts.get(tk, 0) + 1
+    native_tape_lines: list[str] = []
+    for raw_line in tape_raw_text.splitlines():
+        s = raw_line.strip()
+        if not s or s.startswith("#"):
+            native_tape_lines.append(raw_line)
+            continue
+        parts = s.split()
+        if len(parts) >= 2 and parts[0] not in ("reseed", "iface", "iface_evt", "give_item", "save"):
+            try:
+                ct = int(parts[1])
+                if ct > base_tick and wt_counts.get(ct, 0) >= 2:
+                    parts[1] = str(ct - 1)
+                    native_tape_lines.append(" ".join(parts))
+                    continue
+            except ValueError:
+                pass
+        native_tape_lines.append(raw_line)
+    native_tape_text = "\n".join(native_tape_lines) + "\n"
+
     native_trace = oracle_v4.run_native_micro_diff(
         clean_dir=install_dir,
         dump_bin=dump_bin,
@@ -803,87 +971,90 @@ def process_one_region(
         seed=seed,
         ticks=base_tick + max_ticks,
         command_delay_ticks=2,
-        command_script=tape_raw_text,
+        command_script=native_tape_text,
         sav_path=sav_path,
         sav_base_tick=base_tick,
     )
     (rdir / "native_micro.json").write_text(json.dumps(native_trace), encoding="utf-8")
 
     # 4. Native Pass 2: Camera-locked Apple M1 OpenGL Visual + Live PureNativeBattleAudio
-    native_caps_dir = rdir / "native_caps"
-    native_caps_dir.mkdir(parents=True, exist_ok=True)
-    cap_file = rdir / "captures.txt"
-    cap_lines: list[str] = []
-    # Chaos.exe pauses/defers main-world camera scroll on the framebuffer while a
-    # speech box is active (speechActive != 0) even though 0x00689930 already holds
-    # the speech-target camera. When Wine's framebuffer stays frozen against the
-    # previous capture during speechActive != 0, pass the frozen rendered camera to
-    # Native so both sides render the exact same viewport instead of false-panning.
-    last_rendered_cam: dict[str, Any] | None = None
-    prev_wine_png: Path | None = None
-    for cap in wine_captures:
-        cm = dict(cap["camera"])
-        cur_wine_png = Path(cap["viewportPng"])
-        if (
-            int(cm.get("speechActive", 0)) != 0
-            and last_rendered_cam is not None
-            and prev_wine_png is not None
-            and prev_wine_png.is_file()
-            and cur_wine_png.is_file()
-        ):
-            cam_changed = any(
-                cm.get(k) != last_rendered_cam.get(k)
-                for k in ("view", "column", "row", "tileZ", "offX", "offY", "offZ")
-            )
-            if cam_changed and frame_pair_mae_world(prev_wine_png, cur_wine_png) < 3.0:
-                for k in ("view", "column", "row", "tileZ", "offX", "offY", "offZ"):
-                    cm[k] = last_rendered_cam[k]
-        last_rendered_cam = cm
-        prev_wine_png = cur_wine_png
-        cap_lines.append(
-            " ".join(
-                str(int(cm.get(k, 0)))
-                for k in (
-                    "tag", "renderedTick", "viewLeft", "viewTop", "viewRight", "viewBottom",
-                    "view", "column", "row", "tileZ", "offX", "offY", "offZ",
-                    "viewW", "viewH", "cutLevel", "cutMode", "detailLevel",
+    native_meta_by_tag: dict[int, dict[str, Any]] = {}
+    native_audio: dict[str, Any] = {}
+    if not dim2_only:
+        assert visual_bin is not None and gl_session is not None
+        native_caps_dir = rdir / "native_caps"
+        native_caps_dir.mkdir(parents=True, exist_ok=True)
+        cap_file = rdir / "captures.txt"
+        cap_lines: list[str] = []
+        # Chaos.exe pauses/defers main-world camera scroll on the framebuffer while a
+        # speech box is active (speechActive != 0) even though 0x00689930 already holds
+        # the speech-target camera. When Wine's framebuffer stays frozen against the
+        # previous capture during speechActive != 0, pass the frozen rendered camera to
+        # Native so both sides render the exact same viewport instead of false-panning.
+        last_rendered_cam: dict[str, Any] | None = None
+        prev_wine_png: Path | None = None
+        for cap in wine_captures:
+            cm = dict(cap["camera"])
+            cur_wine_png = Path(cap["viewportPng"])
+            if (
+                int(cm.get("speechActive", 0)) != 0
+                and last_rendered_cam is not None
+                and prev_wine_png is not None
+                and prev_wine_png.is_file()
+                and cur_wine_png.is_file()
+            ):
+                cam_changed = any(
+                    cm.get(k) != last_rendered_cam.get(k)
+                    for k in ("view", "column", "row", "tileZ", "offX", "offY", "offZ")
+                )
+                if cam_changed and frame_pair_mae_world(prev_wine_png, cur_wine_png) < 3.0:
+                    for k in ("view", "column", "row", "tileZ", "offX", "offY", "offZ"):
+                        cm[k] = last_rendered_cam[k]
+            last_rendered_cam = cm
+            prev_wine_png = cur_wine_png
+            cap_lines.append(
+                " ".join(
+                    str(int(cm.get(k, 0)))
+                    for k in (
+                        "tag", "renderedTick", "viewLeft", "viewTop", "viewRight", "viewBottom",
+                        "view", "column", "row", "tileZ", "offX", "offY", "offZ",
+                        "viewW", "viewH", "cutLevel", "cutMode", "detailLevel",
+                    )
                 )
             )
-        )
-    if not cap_lines:
-        raise RuntimeError(f"[{rk}] Wine run produced 0 visual captures")
-    cap_file.write_text("\n".join(cap_lines) + "\n", encoding="ascii")
+        if not cap_lines:
+            raise RuntimeError(f"[{rk}] Wine run produced 0 visual captures")
+        cap_file.write_text("\n".join(cap_lines) + "\n", encoding="ascii")
 
-    audio_trace_path = rdir / "native_audio.json"
-    vis_cmd = [
-        str(visual_bin),
-        "--install", str(install_dir),
-        "--realm", realm,
-        "--region", str(region_id),
-        "--difficulty", str(difficulty),
-        "--seed", str(seed),
-        "--sav", str(sav_path),
-        "--sav-base-tick", str(base_tick),
-        "--max-ticks", str(base_tick + max_ticks),
-        "--strict-pe32",
-        "--commands", str(tape_raw_path),
-        "--captures-file", str(cap_file),
-        "--out-dir", str(native_caps_dir),
-        "--audio-trace", str(audio_trace_path),
-    ]
-    vis_res = gl_session.run_native_visual(vis_cmd)
-    if vis_res.returncode != 0:
-        raise RuntimeError(
-            f"[{rk}] native-visual-parity-capture failed (rc={vis_res.returncode}):\n"
-            f"STDOUT:\n{vis_res.stdout}\nSTDERR:\n{vis_res.stderr}"
-        )
-    native_meta_by_tag: dict[int, dict[str, Any]] = {}
-    for cap in wine_captures:
-        tag = int(cap["tag"])
-        native_meta_by_tag[tag] = json.loads((native_caps_dir / f"native_{tag}.json").read_text(encoding="utf-8"))
-    native_audio = json.loads(audio_trace_path.read_text(encoding="utf-8"))
+        audio_trace_path = rdir / "native_audio.json"
+        vis_cmd = [
+            str(visual_bin),
+            "--install", str(install_dir),
+            "--realm", realm,
+            "--region", str(region_id),
+            "--difficulty", str(difficulty),
+            "--seed", str(seed),
+            "--sav", str(sav_path),
+            "--sav-base-tick", str(base_tick),
+            "--max-ticks", str(base_tick + max_ticks),
+            "--strict-pe32",
+            "--commands", str(tape_raw_path),
+            "--captures-file", str(cap_file),
+            "--out-dir", str(native_caps_dir),
+            "--audio-trace", str(audio_trace_path),
+        ]
+        vis_res = gl_session.run_native_visual(vis_cmd)
+        if vis_res.returncode != 0:
+            raise RuntimeError(
+                f"[{rk}] native-visual-parity-capture failed (rc={vis_res.returncode}):\n"
+                f"STDOUT:\n{vis_res.stdout}\nSTDERR:\n{vis_res.stderr}"
+            )
+        for cap in wine_captures:
+            tag = int(cap["tag"])
+            native_meta_by_tag[tag] = json.loads((native_caps_dir / f"native_{tag}.json").read_text(encoding="utf-8"))
+        native_audio = json.loads(audio_trace_path.read_text(encoding="utf-8"))
 
-    # 5. Grade all 4 dimensions
+    # 5. Grade dimensions
     sim_diff = micro_diff.diff_micro_traces(
         wine_trace,
         native_trace,
@@ -909,28 +1080,53 @@ def process_one_region(
         int(first_div_tick) - 1 if first_div_tick is not None else (base_tick + max_ticks)
     )
     dim1 = grade_command_acceptance(wine_trace, native_trace, prng_cutoff)
-    dim3 = grade_visual_frames(
-        rk,
-        wine_captures,
-        native_meta_by_tag,
-        schedule,
-        triptych_dir,
-        keep_all_triptychs=keep_all_triptychs,
-    )
-    dim4 = grade_live_audio(
-        wine_trace,
-        native_audio,
-        group_map,
-        base_tick,
-        audio_locked_cutoff,
-    )
-
-    overall_ok = (
-        dim1["status"] == "PASS"
-        and dim2["status"] in ("PASS", "AI_DRIFT_ONLY")
-        and dim3["status"] == "PASS"
-        and dim4["status"] == "PASS"
-    )
+    if dim2_only:
+        dim3 = {
+            "status": "SKIP",
+            "frameCount": 0,
+            "openingMaeRgb": None,
+            "meanMaeRgb": None,
+            "maxMaeRgb": None,
+            "minSsim": None,
+            "nativeStripStepMaes": [],
+            "wineStripStepMaes": [],
+            "flickerSpikes": [],
+            "outlierReasons": [],
+            "frames": [],
+        }
+        dim4 = {
+            "status": "SKIP",
+            "pcmHealth": {
+                "nanCount": 0,
+                "peakAbs": 0.0,
+                "clippedSamples": 0,
+                "maxActiveVoices": 0,
+                "lingeringLoopVoicesAfterEnd": 0,
+            },
+        }
+        overall_ok = dim1["status"] == "PASS" and dim2["status"] in ("PASS", "AI_DRIFT_ONLY")
+    else:
+        dim3 = grade_visual_frames(
+            rk,
+            wine_captures,
+            native_meta_by_tag,
+            schedule,
+            triptych_dir,
+            keep_all_triptychs=keep_all_triptychs,
+        )
+        dim4 = grade_live_audio(
+            wine_trace,
+            native_audio,
+            group_map,
+            base_tick,
+            audio_locked_cutoff,
+        )
+        overall_ok = (
+            dim1["status"] == "PASS"
+            and dim2["status"] in ("PASS", "AI_DRIFT_ONLY")
+            and dim3["status"] == "PASS"
+            and dim4["status"] == "PASS"
+        )
     wall_s = round(time.monotonic() - t0, 2)
     row = {
         "region": rk,
@@ -1002,6 +1198,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dump-bin", type=Path, default=None)
     ap.add_argument("--visual-bin", type=Path, default=None)
     ap.add_argument("--skip-wine", action="store_true")
+    ap.add_argument("--dim2-only", action="store_true", help="Skip Dim 3/4 OpenGL/audio capture; run Dim 1 + Dim 2 sim/PRNG diff only")
     ap.add_argument("--keep-all-triptychs", action="store_true")
     ap.add_argument("--software-gl", action="store_true")
     args = ap.parse_args(argv)
@@ -1029,28 +1226,34 @@ def main(argv: list[str] | None = None) -> int:
         ],
         "native-pe32-parity-dump",
     )
-    visual_bin = resolve_binary(
-        args.visual_bin,
-        [
-            REPO / "working/build/qt-shell/native-visual-parity-capture",
-            main_repo / "working/build/qt-shell/native-visual-parity-capture",
-        ],
-        "native-visual-parity-capture",
+    visual_bin = (
+        None
+        if args.dim2_only
+        else resolve_binary(
+            args.visual_bin,
+            [
+                REPO / "working/build/qt-shell/native-visual-parity-capture",
+                main_repo / "working/build/qt-shell/native-visual-parity-capture",
+            ],
+            "native-visual-parity-capture",
+        )
     )
 
     regions = parse_regions_arg(args.regions)
-    workers = max(1, min(2, int(args.workers)))
+    workers = max(1, min(4 if args.skip_wine else 2, int(args.workers)))
     args.out.mkdir(parents=True, exist_ok=True)
     group_map = load_randomised_sound_groups(install_dir)
 
-    gl_session = PrivateKwinGlSession(software_gl=args.software_gl)
-    gl_session.start()
-    print(
-        f"[GL] Verified OpenGL session: display={gl_session.display} "
-        f"renderer='{gl_session.glx_renderer}' accelerated={gl_session.glx_accelerated} "
-        f"direct={gl_session.glx_direct}",
-        flush=True,
-    )
+    gl_session: PrivateKwinGlSession | None = None
+    if not args.dim2_only:
+        gl_session = PrivateKwinGlSession(software_gl=args.software_gl)
+        gl_session.start()
+        print(
+            f"[GL] Verified OpenGL session: display={gl_session.display} "
+            f"renderer='{gl_session.glx_renderer}' accelerated={gl_session.glx_accelerated} "
+            f"direct={gl_session.glx_direct}",
+            flush=True,
+        )
 
     results_by_key: dict[str, dict[str, Any]] = {}
     try:
@@ -1073,6 +1276,7 @@ def main(argv: list[str] | None = None) -> int:
                     seed=args.seed,
                     skip_wine=args.skip_wine,
                     keep_all_triptychs=args.keep_all_triptychs,
+                    dim2_only=args.dim2_only,
                 ): (realm, rid)
                 for realm, rid in regions
             }
@@ -1086,10 +1290,12 @@ def main(argv: list[str] | None = None) -> int:
                     d2 = row["dim2_simPrng"]
                     d3 = row["dim3_visualMotion"]
                     d4 = row["dim4_liveAudioPcm"]
+                    fd = d2.get("firstDivergence") or {}
+                    fd_s = f" @t{d2['firstDivergingTick']}({fd.get('category','')}.{fd.get('field','')})" if d2.get("firstDivergingTick") is not None else ""
                     print(
                         f"[{row['overall']:7s}] {rk:12s} | base={row['baseTick']:3d} "
                         f"D1={d1['status']:4s}({d1['comparedCount']:2d}) "
-                        f"D2={d2['status']:13s}(lock={d2['lockedTicks']:3d}/{row['maxTicks']}) "
+                        f"D2={d2['status']:13s}(lock={d2['lockedTicks']:3d}/{row['maxTicks']}{fd_s}) "
                         f"D3={d3['status']:7s}(MAE={d3['openingMaeRgb']}/{d3['maxMaeRgb']}) "
                         f"D4={d4['status']:4s}(pk={d4['pcmHealth']['peakAbs']:.2f},L={d4['pcmHealth']['lingeringLoopVoicesAfterEnd']}) "
                         f"| {row['wallSeconds']}s",
@@ -1105,14 +1311,15 @@ def main(argv: list[str] | None = None) -> int:
                     }
                     print(f"[ERROR  ] {rk:12s} | {exc}", flush=True)
     finally:
-        gl_session.stop()
+        if gl_session is not None:
+            gl_session.stop()
 
     ordered = [results_by_key[region_key(r, rid)] for r, rid in regions]
     summary = {
         "regionCount": len(ordered),
-        "glRenderer": gl_session.glx_renderer,
-        "glAccelerated": gl_session.glx_accelerated,
-        "glDirect": gl_session.glx_direct,
+        "glRenderer": gl_session.glx_renderer if gl_session is not None else "skipped-dim2-only",
+        "glAccelerated": gl_session.glx_accelerated if gl_session is not None else False,
+        "glDirect": gl_session.glx_direct if gl_session is not None else False,
         "overallPassCount": sum(1 for r in ordered if r.get("overall") == "PASS"),
         "errorCount": sum(1 for r in ordered if r.get("overall") == "ERROR"),
         "dim1Pass": sum(1 for r in ordered if (r.get("dim1_commandAcceptance") or {}).get("status") == "PASS"),

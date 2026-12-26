@@ -280,7 +280,12 @@ void WizardFrame::orientAndAnimateWizardCast(unsigned actor, m::Cell aim) {
   // cast-release block (0x100..0x107), keeping minimal synthetic test ANIs unchanged.
   if (caster.ai.type >= profile.native.types.size())
     return;
-  const unsigned bodyAsset = profile.native.types[caster.ai.type].bodyAsset;
+  unsigned bodyAsset = profile.native.types[caster.ai.type].bodyAsset;
+  if (const auto ovIt = c.native.actorMotionOverrides.find(actor);
+      ovIt != c.native.actorMotionOverrides.end() &&
+      ovIt->second.bodyAsset < profile.native.animation.size()) {
+    bodyAsset = ovIt->second.bodyAsset;
+  }
   if (bodyAsset >= profile.native.animation.size())
     return;
   const auto &ani = profile.native.animation[bodyAsset];

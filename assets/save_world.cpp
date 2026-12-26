@@ -557,6 +557,12 @@ void Reader::creature() {
         rec.alternateTarget6a8=persistence_detail::signedWord(c.b,b469Off+288u);
         rec.routeRenewal6ac=persistence_detail::word(c.b,b469Off+292u);
         rec.recent6b0=persistence_detail::word(c.b,b469Off+296u);
+        rec.displacementOwner6ec=persistence_detail::signedWord(c.b,b469Off+304u);
+        rec.displacementPause6f0=persistence_detail::word(c.b,b469Off+308u);
+        rec.displacementActive6f4=persistence_detail::word(c.b,b469Off+312u);
+        rec.displacementDestX6f8=persistence_detail::signedWord(c.b,b469Off+316u);
+        rec.displacementDestY6fc=persistence_detail::signedWord(c.b,b469Off+320u);
+        rec.displacementDestZ700=persistence_detail::signedWord(c.b,b469Off+324u);
         rec.block71c=c.b[b469Off+344u];
         rec.block71d=c.b[b469Off+345u];
         rec.block722=c.b[b469Off+350u];
@@ -582,9 +588,11 @@ void Reader::creature() {
         rec.status8d1=persistence_detail::word(c.b,s56Off+16u);
         rec.poison8d5=persistence_detail::word(c.b,s56Off+20u);
         rec.poisonTick8d9=persistence_detail::word(c.b,s56Off+24u);
-        // Exact Chaos.exe Creature::Save (0x00526800..0x00526845): writes +0x8e1 before +0x8dd.
+        // Exact Chaos.exe Creature::Save (0x00526800..0x005268c4): writes +0x8e1 before +0x8dd, then +0x8e5, +0x8e9, +0x8ed.
         rec.mrRecoveryDeadline8e1=persistence_detail::word(c.b,s56Off+28u);
         rec.poisonSource8dd=persistence_detail::word(c.b,s56Off+32u);
+        rec.strategyGuard8e5=persistence_detail::word(c.b,s56Off+36u);
+        rec.valueScale8ed=persistence_detail::word(c.b,s56Off+44u);
         rec.dirty932=persistence_detail::word(c.b,s737Off+45u);
         rec.hasRouteSnapshot=true;
         for(std::size_t wi=0;wi<131u;++wi)
@@ -601,6 +609,16 @@ void Reader::creature() {
         rec.homeY=persistence_detail::signedWord(c.b,s737Off+693u);
         rec.homeZ=persistence_detail::signedWord(c.b,s737Off+697u);
         rec.hasHome=true;
+        rec.roamHomeX=persistence_detail::signedWord(c.b,s737Off+701u);
+        rec.roamHomeY=persistence_detail::signedWord(c.b,s737Off+705u);
+        rec.roamHomeZ=persistence_detail::signedWord(c.b,s737Off+709u);
+        rec.roamRangeBdb=persistence_detail::signedWord(c.b,s737Off+713u);
+        rec.roamKindBdf=persistence_detail::signedWord(c.b,s737Off+717u);
+        rec.roamAnnulusBe3=persistence_detail::signedWord(c.b,s737Off+721u);
+        rec.roamIntervalBe7=persistence_detail::signedWord(c.b,s737Off+725u);
+        rec.roamCooldownBeb=persistence_detail::signedWord(c.b,s737Off+729u);
+        rec.fearBiasBef=persistence_detail::signedWord(c.b,s737Off+733u);
+        rec.hasRoamState=true;
         rec.printFxStepIndex=printFxStepIndex;
         rec.printFxStepTick=printFxStepTick;
         rec.printFxStack=std::move(printFxStack);
@@ -854,6 +872,12 @@ bool encodeSavedWorldCreature(
     putI32(b469, 288u, creature.alternateTarget6a8);
     putI32(b469, 292u, static_cast<std::int32_t>(creature.routeRenewal6ac));
     putI32(b469, 296u, static_cast<std::int32_t>(creature.recent6b0));
+    putI32(b469, 304u, creature.displacementOwner6ec);
+    putI32(b469, 308u, static_cast<std::int32_t>(creature.displacementPause6f0));
+    putI32(b469, 312u, static_cast<std::int32_t>(creature.displacementActive6f4));
+    putI32(b469, 316u, creature.displacementDestX6f8);
+    putI32(b469, 320u, creature.displacementDestY6fc);
+    putI32(b469, 324u, creature.displacementDestZ700);
     b469[344u] = creature.block71c;
     b469[345u] = creature.block71d;
     b469[350u] = creature.block722;
@@ -901,6 +925,8 @@ bool encodeSavedWorldCreature(
     putI32(s56, 24u, static_cast<std::int32_t>(creature.poisonTick8d9));
     putI32(s56, 28u, static_cast<std::int32_t>(creature.mrRecoveryDeadline8e1));
     putI32(s56, 32u, static_cast<std::int32_t>(creature.poisonSource8dd));
+    putI32(s56, 36u, static_cast<std::int32_t>(creature.strategyGuard8e5));
+    putI32(s56, 44u, static_cast<std::int32_t>(creature.valueScale8ed));
     if (!writeChecked(s56.data(), s56.size()))
         return false;
     // Exact Chaos.exe 0x0052696f (G06): command count + N*36-byte Command::Save (0x0052c9d0) + active cursor.
@@ -942,6 +968,17 @@ bool encodeSavedWorldCreature(
         putI32(s737, 689u, creature.homeX);
         putI32(s737, 693u, creature.homeY);
         putI32(s737, 697u, creature.homeZ);
+    }
+    if (creature.hasRoamState) {
+        putI32(s737, 701u, creature.roamHomeX);
+        putI32(s737, 705u, creature.roamHomeY);
+        putI32(s737, 709u, creature.roamHomeZ);
+        putI32(s737, 713u, creature.roamRangeBdb);
+        putI32(s737, 717u, creature.roamKindBdf);
+        putI32(s737, 721u, creature.roamAnnulusBe3);
+        putI32(s737, 725u, creature.roamIntervalBe7);
+        putI32(s737, 729u, creature.roamCooldownBeb);
+        putI32(s737, 733u, creature.fearBiasBef);
     }
     if (!writeChecked(s737.data(), s737.size()))
         return false;

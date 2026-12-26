@@ -55,6 +55,10 @@ struct NativeCreatureProfile {
   // spell weight columns from spells.cfg for Brain.dat features id=37..54 / 95..112.
   bool hasSpellAiWeights = false;
   std::array<std::array<int, 18>, 104> spellAiWeights{};
+  // Optional prefix count of `animation` hashed into stamp(); trailing rival-wizard
+  // ANI banks appended after decodeInputs() are excluded so cold checkpoint resume
+  // against decodeInputs(campaign) keeps an identical profileStamp.
+  std::size_t stampedAnimationCount = 0;
 };
 // These own staged health/effect/World/profile-specific consequences. ANI,
 // geometry, route motion, action dispatch and creature pass ordering are
@@ -99,4 +103,5 @@ using NativeConsequenceFactory=std::function<NativeConsequences(Continuation &)>
 // All provider objects borrow only an operation's staged continuation.
 HookFactory nativeProviders(NativeCreatureProfile,NativeConsequenceFactory);
 void prepareNativeContinuation(Continuation &,const NativeCreatureProfile &);
+std::array<std::uint32_t,2> nativeProfileStamp(const NativeCreatureProfile &);
 } // namespace mnm::command_session

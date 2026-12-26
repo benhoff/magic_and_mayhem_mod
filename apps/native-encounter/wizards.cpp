@@ -339,7 +339,7 @@ unsigned WizardFrame::ownerManaProducers(int owner) const {
         // d == 1 do NOT contest or suppress PoP mana generation.
         for (const auto &pt : profile.mps->powerPoints) {
           for (const auto &a : c.world.creatures) {
-            if (!living(a) || a.block7c != 0u || a.ai.owner != owner)
+            if (!living(a) || a.block7c != 0u || a.ai.type == 27u || a.ai.owner != owner)
               continue;
             const int span = std::max(1, int(a.width));
             if (pt.x >= a.ai.position.x && pt.x < a.ai.position.x + span &&

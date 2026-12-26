@@ -616,6 +616,10 @@ void evaluateCollectItems(StrategicCandidateContext &ctx) {
     const auto &obj = ctx.c.native.worldObjects[wi];
     if (!obj.active)
       continue;
+    if (obj.owner == 2 &&
+        obj.category == cs::NativeWorldObjectKind::manaArtifact &&
+        obj.objectType == 19u && obj.maximumHealth == 7u)
+      continue;
     const bool isFood = obj.category == cs::NativeWorldObjectKind::food;
     const bool isManaSprite =
         obj.category == cs::NativeWorldObjectKind::manaArtifact &&
