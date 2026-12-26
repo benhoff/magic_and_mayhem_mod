@@ -8,7 +8,7 @@ Play the 1998 PC classic **Magic & Mayhem** natively on modern Linux (`x86_64` a
 
 | Mode | What you get | Wine required? | Original game assets required? |
 | --- | --- | --- | --- |
-| **Pure-native engine** (`./run-native.sh` / `./run-x86.sh`) | Full 37-region campaign, 2–8 wizard Quick Battles, TCP lockstep multiplayer, Grimoire, Replay Viewer, modern RTS selection & crowd controls, idle creature finder (**F2**), native OpenGL lighting/FOW/VFX, and native WAV/CD audio in `mnm-native`. | **No** | Yes (assets only; no No-CD `Chaos.exe` needed) |
+| **Pure-native engine** (`./run-native.sh` / `./run-x86.sh`) | Full 37-region campaign + Hermes Tutorial, 2–8 wizard Quick Battles, TCP lockstep multiplayer, in-battle Grimoire (**F4**), Replay Observer Mode + one-click **Watch Replay** & Match Stats, `.sav`/`.vas` import & mid-battle resume, **F1** Controls overlay, modern RTS controls & idle finder (**F2**), native OpenGL lighting/FOW/VFX, and native WAV/CD audio in `mnm-native`. | **No** | Yes (assets only; no No-CD `Chaos.exe` needed) |
 | **Native Skirmish arena** (`make build PRESET=skirmish`) | Standalone playable native Qt arena with authored rules—great for trying the native stack immediately without game assets. | **No** | **No** |
 | **Headless simulation & tests** (`make build PRESET=game`) | Native C++17 simulation, combat, campaign, and checkpoint tests with zero Qt or Wine dependencies. | **No** | **No** |
 | **Legacy Wine-hosted / original renderer** (`./run-native.sh --wine-hosted`, `./tools/run-game.sh`) | Run the original 1998 No-CD PE32 executable under Wine (with either our native Qt/OpenGL host or the original renderer) for oracle comparison. | Yes | Yes (+ pinned No-CD `Chaos.exe`) |
@@ -86,17 +86,52 @@ On the first launch, `./run-native.sh` automatically builds `mnm-native` under `
 #### Useful pure-native launch options
 
 * **Check readiness:** `./run-native.sh --doctor` (or `--doctor --json` for scripts).
-* **Import an original 1998 `.sav`/`.vas` campaign save:**
+* **Play the interactive Hermes Tutorial (Celtic Region 9):** `./run-native.sh --tutorial`
+* **Play back a recorded `MNMREP01` battle replay directly:**
+  ```sh
+  ./run-native.sh --replay path/to/battle.mnr
+  # Or positional shortcut (also used by desktop file association):
+  ./run-native.sh path/to/battle.mnr
+  ```
+* **Import an original 1998 `.sav`/`.vas` campaign save (including mid-battle resume):**
   ```sh
   ./run-native.sh --import-sav /path/to/save.sav
   # Or import and launch straight into the campaign shell:
   ./run-native.sh --import-sav /path/to/save.sav --campaign
   ```
-* **Play back a recorded `MNMREP01` battle replay:** `./run-native.sh --native-replay path/to/battle.mnr`
 * **Jump directly into a standalone battle:** `./run-native.sh --spellbook` or `./run-native.sh --battle-realm Celtic/Forest/CFsec01`
 * **Custom save or CD-music directory:** `./run-native.sh --campaign-saves working/my-saves --music-dir /path/to/music-catalog`
-* **Silent audio / fullscreen:** `./run-native.sh --no-battle-audio -- --fullscreen`
-* **In-game controls:** `Ctrl`-click add/remove selection, double-click selects all visible units of the same type, **F2** cycles idle summons, **F9** toggles fullscreen, and **Preferences** toggles SP1 (v1.1) balance, creature titles, and audio volumes.
+* **Silent audio / fullscreen / scaling:** `./run-native.sh --no-battle-audio -- --fullscreen --scaling sharp`
+
+#### In-game controls & hotkeys (`F1` in battle)
+
+Press **F1** at any time during a live battle or replay to toggle the built-in **Controls & Hotkeys** reference overlay (scrollable at 800×600 and full two-column at 1280×920+).
+
+| Category | Key / Action | Effect |
+| --- | --- | --- |
+| **Battle & Units** | `L-Click` / Drag / `Ctrl`-Click / Double-Click | Select unit, box-select army, add/remove unit, or select visible units of the same species |
+| | `R-Click` / `Shift + R-Click` | Move, attack, or cast armed spell / queue waypoint or attack order |
+| | `1`–`9` / `Ctrl` or `Alt + 1`–`9` | Cast spell/summon slot / assign or recall control groups (with health & composition pills) |
+| | `S` / `G` / `P` / `F2` (`Tab`) | Stop / Guard / Patrol selected units / cycle next idle creature |
+| **Camera & View** | `WASD` or Arrows / `Q`, `E` / `Home` / `R` | Pan camera / rotate 90° / center on wizard / toggle roof removal |
+| | Minimap click / drag | Pan battlefield (edge-clamped) with animated order, attack, and Place of Power pings |
+| **Session & QoL** | `F1` / `F3` / `F4` | Controls overlay / Performance HUD (FPS & frame ms) / In-Battle Grimoire (context-smart jump) |
+| | `Space` / `F5` / `F8` / `F9` | Tactical pause (`PAUSED` banner) / Quick-Save / Quick-Load / Toggle fullscreen |
+| | `Ctrl + M` / `F12` / `Esc` | Instant audio mute/unmute toast / Skip active dialogue / Cancel aim or Pause Menu |
+| **Replay Observer** | `Space` / `.` `,` / `[` `]` / `Shift + Home` | Play-Pause / Step +1 tick or back 1s / Speed `0.5x`–`4x` / Restart from tick 0 |
+| | `F` / `V` / `C` | Reveal-All Fog of War / Cycle wizard perspective (`All` / `P1`..`PN`) / Follow wizard camera |
+
+Post-battle Victory and Defeat screens in Campaign and Quick Battle include a **Match Stats** breakdown (duration, casts, summons, kills/losses, mana & Places of Power) and a one-click **Watch Replay** button.
+
+#### Optional Linux desktop launcher & `.mnr` replay association
+
+To add **Magic & Mayhem (1998)** to your Linux application menu (with an extracted Cornelius medallion icon, Quick Actions for Tutorial and Spellbook Battle, and double-click `.mnr` replay association via `application/x-mnm-replay`):
+
+```sh
+python3 tools/install-desktop-entry.py --dry-run   # preview paths without writing
+python3 tools/install-desktop-entry.py             # install under $XDG_DATA_HOME (~/.local/share)
+python3 tools/install-desktop-entry.py --uninstall # cleanly remove all installed files
+```
 
 #### Legacy Wine-hosted and original-renderer modes (optional)
 
@@ -121,6 +156,7 @@ Run `make help` (root [Makefile](Makefile)) to see all local shortcuts:
 | --- | --- |
 | Check pure-native readiness | `make doctor` (`./run-native.sh --doctor`) |
 | Launch pure-native game (no Wine) | `make run` (`./run-native.sh`) |
+| Install Linux app menu & `.mnr` handler | `python3 tools/install-desktop-entry.py` (`--uninstall` to remove) |
 | Build a native CMake preset | `make build PRESET=game` (`game`, `native-core`, `qt-shell`, `skirmish`, … in [CMakePresets.json](CMakePresets.json)) |
 | Run native CTest suite | `make test-native PRESET=game` |
 | Launch original 1998 game via Wine | `make run-original` (`./tools/run-game.sh`) |

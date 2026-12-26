@@ -66,7 +66,7 @@ if [[ -z "$TARGET" ]]; then
     has_legacy_flag=0
     for arg in "$@"; do
         case "$arg" in
-            --native-campaign|--native-battle|--native-battle=*|--native-replay|--native-replay=*|--battle-realm|--battle-realm=*)
+            --native-campaign|--native-tutorial|--native-battle|--native-battle=*|--native-replay|--native-replay=*|--replay|--replay=*|--battle-realm|--battle-realm=*)
                 want_pure_native=1 ;;
             --live-menus|--native-only|--resident-world|--join-multiplayer|--create-multiplayer|--multiplayer-lobby|--multiplayer-lobby=*|--multiplayer-game-selection|--embedding-test|--frame-readback)
                 has_legacy_flag=1 ;;

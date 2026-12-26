@@ -1,15 +1,137 @@
 # Native player launcher
 
-> **Pure-native default:** `./run-native.sh` (and `./run-x86.sh`) now launches the
-> **Wine-free pure-native `mnm-native` engine** by default (full 37-region
-> campaign, Quick Battle, TCP multiplayer, Grimoire, and Replay Viewer) using
-> prepared game assets under `working/game-clean` (or `working/game-nocd`).
+> **Pure-native default:** `./run-native.sh` (and `./run-x86.sh`) launches the
+> **Wine-free pure-native `mnm-native` engine** by default — including the full
+> 37-region single-player campaign (Celtic, Classical/Greek, and Medieval realms),
+> the Celtic Region 9 Hermes Tutorial, 2–8 wizard Quick Battles, real-TCP lockstep
+> Multiplayer, In-Battle Grimoire, Replay Observer Mode, Save Library, and `.sav`/`.vas`
+> campaign import + mid-battle resume using prepared game assets under
+> `working/game-clean` (falling back to `working/game-nocd`).
 > Wine, a No-CD `Chaos.exe`, and `Dx6eng.exe` are **not required** for default
 > play. Check readiness with `./run-native.sh --doctor`.
 >
 > To opt in to the legacy **Wine-hosted PE32 + native renderer** mode documented
-> below (for differential oracle checks or historical comparisons), pass
+> further down (for differential oracle checks or historical comparisons), pass
 > `./run-native.sh --wine-hosted` (alias `--legacy-wine`).
+
+---
+
+## Pure-native engine (`./run-native.sh` / `mnm-native`, default)
+
+### Readiness and first launch
+
+1. Extract the 1998 game assets once (no Wine or No-CD executable needed):
+   ```sh
+   ./tools/prepare-working.sh --player
+   ```
+2. Verify assets, toolchain, CD music catalog, and saves without launching:
+   ```sh
+   ./run-native.sh --doctor
+   ./run-native.sh --doctor --json
+   ```
+3. Launch the pure-native Main Menu (automatically builds `working/build/qt-shell/mnm-native` on first run):
+   ```sh
+   ./run-native.sh
+   ```
+
+By default, pure-native campaign saves, quick-saves, and user preferences are
+stored under `working/pure-native-saves/` (override with `--campaign-saves DIR`).
+If a prepared CD audio catalog exists at
+`working/assets/native-cd-audio-20261012/manifest.json` (or via `--music-dir DIR`),
+CD music plays natively; otherwise `mnm-native` falls back gracefully to silent
+music while keeping native WAV sound effects active.
+
+### Pure-native launch modes and flags
+
+| Command | Mode / Behavior |
+| --- | --- |
+| `./run-native.sh` (or `--campaign`) | Main Menu shell (Campaign, Quick Battle, Multiplayer, Grimoire, Replay Browser, Load Game / Save Library, Preferences) |
+| `./run-native.sh --tutorial` | Launch the Celtic Region 9 interactive Tutorial with Hermes directly |
+| `./run-native.sh --replay path/to/match.mnr` | Open a saved `MNMREP01` battle replay directly in Replay Observer Mode |
+| `./run-native.sh path/to/match.mnr` | Positional `.mnr` shortcut (equivalent to `--replay`; also used by `.desktop` file association) |
+| `./run-native.sh --spellbook` | Direct 23-species Spellbook battle without entering the Main Menu |
+| `./run-native.sh --battle-realm Celtic/Forest/CFsec01` | Direct full-realm battle (`--battle-species all`, `--battle-seed N`, `--battle-commander`, `--battle-save file.mnw`) |
+| `./run-native.sh --import-sav /path/to/save.sav` | Import an original 1998 `.sav`/`.vas` save into `working/pure-native-saves/` (add `--campaign` to launch immediately; Load Game also supports resuming active mid-battle `.sav` states) |
+| `./run-native.sh --no-battle-audio` | Mute native WAV battle sound effects for the session |
+| `./run-native.sh -- --fullscreen --scaling sharp` | Forward presentation flags (`--fullscreen`, `--scaling sharp\|smooth\|integer`, `--software-rendering`) to `mnm-native` |
+
+You can also invoke the built binary directly once compiled:
+`./working/build/qt-shell/mnm-native --help` (accepts `--replay FILE`,
+positional `FILE.mnr`, `--native-tutorial`, `--assets DIR`, `--save-dir DIR`, etc.).
+
+### In-game hotkeys, HUD, and Replay Observer controls
+
+Press **F1** inside any live battle or replay to toggle the built-in **Controls & Hotkeys**
+overlay (responsive two-column layout at 1280×920+ and vertically scrollable at 800×600).
+
+| Section | Key / Input | Action |
+| --- | --- | --- |
+| **Battle & Units** | `L-Click` / Drag | Select unit / box-select army |
+| | `Ctrl + L-Click` / Double-Click | Add or remove unit / select visible units of the same species |
+| | `R-Click` / `Shift + R-Click` | Move, attack, or cast armed spell / queue waypoint or attack order |
+| | `1` – `9` | Cast spell or summon slot |
+| | `Ctrl` / `Alt + 1`–`9` | Assign / recall control group (HUD pills show group size, health bar, and species composition) |
+| | `S` / `G` / `P` | Stop / Guard / Patrol selected units |
+| | `F2` / `Tab` | Select and center on the next idle creature |
+| **Camera & View** | `WASD` / Arrow keys | Pan battlefield camera |
+| | `Q` / `E` | Rotate camera 90° |
+| | `Home` | Center camera on your wizard |
+| | `R` | Toggle roof removal |
+| **Session & System** | `F1` | Toggle Controls & Hotkeys overlay |
+| | `F3` | Toggle Performance HUD (FPS / frame ms) |
+| | `F4` | Open In-Battle Grimoire (context-smart jump to selected creature or armed spell; also accessible via the HUD `Grimoire (F4)` pill) |
+| | `F5` / `F8` | Quick-Save / Quick-Load battle checkpoint |
+| | `F9` | Toggle Fullscreen |
+| | `Space` | Toggle tactical pause in live battle (shows non-blocking `PAUSED` banner) |
+| | `Ctrl + M` | Instant audio mute / unmute with viewport toast (SFX & Music) |
+| | `F12` | Skip active dialogue sequence |
+| | `Esc` | Cancel spell aim / close overlay / open Pause Menu |
+| **Replay Observer** | `Space` | Play / Pause replay playback |
+| | `.` / `,` | Step +1 tick forward / jump back 1 second |
+| | `[` / `]` | Decrease / increase playback speed (`0.5x` – `4x`) |
+| | `F` | Toggle Reveal-All Fog of War |
+| | `V` | Cycle wizard perspective (`All` / `P1`..`PN`) |
+| | `C` | Toggle Follow Wizard camera |
+| | `Shift + Home` | Restart replay from tick 0 |
+
+Additional pure-native HUD & post-battle highlights:
+* **Hover tooltips:** Hovering spells, talismans, or battlefield units displays rich stat cards (mana cost, damage/armor, cooldowns, and talisman ingredient pairings).
+* **Animated minimap:** Shows animated order, attack, and Place of Power pings with edge-clamped camera dragging.
+* **Post-battle Match Stats & Watch Replay:** Campaign and Quick Battle Victory/Defeat screens display a full Match Stats summary (duration, spells cast, summons, kills/losses, mana & Places of Power) alongside a one-click **Watch Replay** button.
+* **Preferences:** Persists SP1 (v1.1) balance rules, creature hover titles, audio volumes, scaling mode, and fullscreen state across relaunches.
+
+### Opt-in Linux desktop integration & `.mnr` file association
+
+Install a FreeDesktop `.desktop` launcher, extracted PNG application icon (from
+installed `Bitmaps/Cornelius Middle.bmp`, with a procedural fallback if assets
+are absent), and `application/x-mnm-replay` MIME association (`*.mnr` glob +
+`MNMREP01` header magic):
+
+```sh
+# Preview all target paths without modifying disk:
+python3 tools/install-desktop-entry.py --dry-run
+
+# Install into $XDG_DATA_HOME (default ~/.local/share):
+python3 tools/install-desktop-entry.py
+
+# Optional custom destination / icon size / uninstall:
+python3 tools/install-desktop-entry.py --data-home ~/.local/share --icon-size 128
+python3 tools/install-desktop-entry.py --uninstall
+```
+
+Once installed, **Magic & Mayhem (1998)** appears in your application launcher
+(with right-click actions for **Play Tutorial (Celtic Region 9)** and **Quick Spellbook Battle**),
+and double-clicking any `.mnr` file in your file manager opens it directly in
+the pure-native Replay Observer Mode.
+
+### Automated end-to-end GUI verification
+
+The live OpenGL GUI walkthrough (`tools/walkthrough-mnm-native-gui.py`, Parts 1–7)
+exercises the real `mnm-native` window end-to-end (Main Menu, Save Library &
+`.sav` mid-battle resume, Campaign progression & Spell Research, live combat/casting/quick-save,
+Replay Viewer, multi-realm Celtic → Classical → Medieval transitions, and `F1`/`F4`/minimap/Match Stats/Watch Replay/`--replay`).
+
+---
 
 ## Legacy Wine-hosted PE32 + native renderer (`--wine-hosted`)
 

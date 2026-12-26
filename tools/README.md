@@ -17,7 +17,8 @@ probes.
 
 ### Launch, replay and inspection
 - `tools/run-game.sh` — launch, check, or smoke-test the prepared original game
-- `tools/run-native-game.py` — native-renderer game launcher (invoked by `./run-native.sh`)
+- `tools/run-native-game.py` — pure-native game launcher (invoked by `./run-native.sh`; `--wine-hosted` for legacy PE32)
+- `tools/install-desktop-entry.py` — opt-in Linux `.desktop` launcher, icon, and `.mnr` replay MIME installer (`--dry-run`, `--uninstall`)
 - `tools/run-qt-shell.sh` — configure, build, and launch the native Qt/OpenGL shell
 - `tools/prepare-working.sh` — prepare a local working installation from `original/`
 - `tools/original-manifest.sh` — verify immutable `original/` hashes (`verify`)

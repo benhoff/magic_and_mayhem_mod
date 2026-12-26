@@ -1454,6 +1454,39 @@ class PureNativeDoctorAndSaveImport(unittest.TestCase):
             self.assertIn('--native-replay', cmd_alias)
             self.assertEqual(cmd_alias[cmd_alias.index('--native-replay') + 1], str(replay.resolve()))
 
+            # Positional *.mnr argument routes directly into --native-replay (for CLI and .desktop %f).
+            with patch.dict(os.environ, {}, clear=True), \
+                 patch.object(player.shutil, 'which', return_value='/usr/bin/cmake'), \
+                 patch.object(player.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run_pos, \
+                 contextlib.redirect_stdout(io.StringIO()):
+                rc_pos = player.main([str(replay), '--', '--fullscreen'], root=root)
+            self.assertEqual(rc_pos, 0)
+            cmd_pos = run_pos.call_args.args[0]
+            self.assertIn('--native-replay', cmd_pos)
+            self.assertEqual(cmd_pos[cmd_pos.index('--native-replay') + 1], str(replay.resolve()))
+            self.assertIn('--fullscreen', cmd_pos)
+
+            # Mixing --replay and a positional .mnr fails closed.
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(player.main(['--replay', str(replay), str(replay)], root=root), 1)
+
+            # --tutorial / --native-tutorial routes to pure-native Celtic Region 9 Tutorial.
+            with patch.dict(os.environ, {}, clear=True), \
+                 patch.object(player.shutil, 'which', return_value='/usr/bin/cmake'), \
+                 patch.object(player.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run_tut, \
+                 contextlib.redirect_stdout(io.StringIO()):
+                rc_tut = player.main(['--tutorial', '--no-battle-audio'], root=root)
+            self.assertEqual(rc_tut, 0)
+            cmd_tut = run_tut.call_args.args[0]
+            self.assertEqual(cmd_tut[0], str(root / 'tools/run-qt-shell.sh'))
+            self.assertIn('--native-tutorial', cmd_tut)
+            self.assertIn('--no-battle-audio', cmd_tut)
+
+            # Conflicting --tutorial with --wine-hosted or --replay fails closed.
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(player.main(['--tutorial', '--wine-hosted'], root=root), 1)
+                self.assertEqual(player.main(['--tutorial', '--replay', str(replay)], root=root), 1)
+
             # Doctor detects prebuilt mnm-native independently of mnm-qt-shell.
             out = io.StringIO()
             with patch.dict(os.environ, {}, clear=True), \

@@ -367,6 +367,9 @@ def main(argv=None, root=ROOT):
                         action='store_true',
                         help='Launch the pure-native campaign shell in mnm-native without Wine '
                              '(this is the default when no other mode flag is given)')
+    parser.add_argument('--native-tutorial', '--tutorial', dest='native_tutorial',
+                        action='store_true',
+                        help='Launch the pure-native Celtic Region 9 interactive Tutorial with Hermes without Wine')
     parser.add_argument('--native-replay', '--replay', dest='native_replay', type=Path, default=None,
                         help='Play back a saved MNMREP01 battle replay (.mnr) directly in mnm-native without Wine')
     parser.add_argument('--campaign-saves', type=Path, default=None,
@@ -403,10 +406,18 @@ def main(argv=None, root=ROOT):
     parser.add_argument('--battle-save', type=Path, default=None,
                         help='Saved .mnw battle checkpoint to load in --pure-native / --native-battle')
     parser.add_argument('arguments', nargs=argparse.REMAINDER,
-                        help='Additional presentation options after --, e.g. -- --fullscreen')
+                        help='Optional .mnr replay file, or additional presentation options after --, e.g. -- --fullscreen')
     args = parser.parse_args(argv)
-    extra = args.arguments[1:] if args.arguments[:1] == ['--'] else args.arguments
+    had_dash_dash = args.arguments[:1] == ['--']
+    extra = list(args.arguments[1:] if had_dash_dash else args.arguments)
     try:
+        if (not had_dash_dash and extra and not extra[0].startswith('-')
+                and extra[0].lower().endswith('.mnr')):
+            if args.native_replay is not None:
+                raise ValueError('Cannot specify both --replay and a positional .mnr replay file')
+            args.native_replay = Path(extra.pop(0))
+            if extra[:1] == ['--']:
+                extra = extra[1:]
         if args.doctor:
             report = run_doctor(root, os.environ, music_dir=args.music_dir)
             if args.json_output:
@@ -447,8 +458,9 @@ def main(argv=None, root=ROOT):
         )
 
         if args.import_sav is not None:
-            if args.wine_hosted or has_single_battle_flags or args.native_replay is not None:
-                raise ValueError('--import-sav cannot be combined with --wine-hosted, single-battle, or replay flags')
+            if (args.wine_hosted or has_single_battle_flags
+                    or args.native_replay is not None or args.native_tutorial):
+                raise ValueError('--import-sav cannot be combined with --wine-hosted, single-battle, tutorial, or replay flags')
             if has_wine_only_flags or has_battle_detail_flags:
                 raise ValueError('--import-sav cannot be combined with Wine or single-battle options')
             importer = _load_save_importer(root)
@@ -490,7 +502,7 @@ def main(argv=None, root=ROOT):
         validated_music_dir = validate_music_dir(args.music_dir) if args.music_dir is not None else None
 
         if args.wine_hosted:
-            if (args.pure_native_campaign or has_single_battle_flags
+            if (args.pure_native_campaign or args.native_tutorial or has_single_battle_flags
                     or args.native_replay is not None or args.campaign_saves is not None
                     or has_battle_detail_flags or args.no_battle_audio):
                 raise ValueError('--wine-hosted cannot be combined with pure-native mode or battle/campaign flags')
@@ -499,12 +511,12 @@ def main(argv=None, root=ROOT):
                 raise ValueError('Wine-hosted options (--prefix, --prefix-template, --output-owner, '
                                  '--scene-session, --world-delivery) require --wine-hosted')
 
-        # Default mode (when not --wine-hosted, not --native-replay, and not single-battle)
-        # is the Wine-free pure-native campaign shell in mnm-native.
+        # Default mode (when not --wine-hosted, not --native-replay, not --native-tutorial,
+        # and not single-battle) is the Wine-free pure-native campaign shell in mnm-native.
         launch_pure_native_campaign = (
             not args.wine_hosted and (
                 args.pure_native_campaign
-                or (not has_single_battle_flags and args.native_replay is None)
+                or (not has_single_battle_flags and args.native_replay is None and not args.native_tutorial)
             )
         )
 
@@ -522,10 +534,11 @@ def main(argv=None, root=ROOT):
             return source_game
 
         if launch_pure_native_campaign:
-            if (has_single_battle_flags or args.native_replay is not None or has_battle_detail_flags):
-                raise ValueError('--pure-native-campaign cannot be combined with single-battle or replay flags '
-                                 '(--pure-native, --native-battle, --native-replay, --battle-realm, --battle-seed, '
-                                 '--battle-save, --battle-species, --battle-commander)')
+            if (has_single_battle_flags or args.native_replay is not None
+                    or args.native_tutorial or has_battle_detail_flags):
+                raise ValueError('--pure-native-campaign cannot be combined with single-battle, tutorial, or replay flags '
+                                 '(--pure-native, --native-battle, --native-tutorial, --native-replay, --battle-realm, '
+                                 '--battle-seed, --battle-save, --battle-species, --battle-commander)')
             source_game = require_pure_native_assets()
             campaign_cmd = [
                 str(root / 'tools/run-qt-shell.sh'),
@@ -546,6 +559,24 @@ def main(argv=None, root=ROOT):
             return _exec_or_run(campaign_cmd, campaign_env)
         if args.campaign_saves is not None:
             raise ValueError('--campaign-saves requires the pure-native campaign shell or --import-sav')
+        if args.native_tutorial:
+            if has_single_battle_flags or args.native_replay is not None or has_battle_detail_flags:
+                raise ValueError('--native-tutorial cannot be combined with single-battle or replay flags')
+            source_game = require_pure_native_assets()
+            tutorial_cmd = [
+                str(root / 'tools/run-qt-shell.sh'),
+                '--native-tutorial',
+                '--battle-assets', str(source_game),
+            ]
+            if args.no_battle_audio:
+                tutorial_cmd.append('--no-battle-audio')
+            tutorial_cmd.extend(extra)
+            tutorial_env = dict(os.environ)
+            if validated_music_dir is not None:
+                tutorial_env['MNM_MUSIC_CATALOG'] = str(validated_music_dir)
+            print('Pure-native Celtic Region 9 interactive Tutorial with Hermes (mnm-native, zero Wine).\n'
+                  'Assets: ' + str(source_game), flush=True)
+            return _exec_or_run(tutorial_cmd, tutorial_env)
         if args.native_replay is not None:
             if has_single_battle_flags or has_battle_detail_flags:
                 raise ValueError('--native-replay cannot be combined with single-battle flags')
