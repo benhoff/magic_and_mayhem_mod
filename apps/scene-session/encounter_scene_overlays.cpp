@@ -46,7 +46,7 @@ void EncounterScene::applyHermesVisual(
   const int cz = std::clamp(renderFineZ / 16, 0, dims.z - 1);
 
   SceneEntitySource entity;
-  entity.identity = {game::Family::missileEffect, 60200u, 1u};
+  entity.identity = {game::Family::missileEffect, effect_slots::kHermesSlot, 1u};
   entity.type = 27u; // CREATURE_27 (Hermes)
   entity.owner = 0;
   entity.health = 1000;
@@ -225,7 +225,10 @@ void EncounterScene::applyBattlefieldSprites(
   // 1. Authentic Sprites/LordKing.spr spinning veterancy crowns over Lord/King creatures.
   if (lordKingVisual_) {
     const auto &lk = *lordKingVisual_;
+    std::uint32_t crownCursor = 0u;
     for (unsigned slot = 0; slot < state.world.creatures.size(); ++slot) {
+      if (crownCursor >= effect_slots::kCrownCap)
+        break;
       const auto &cr = state.world.creatures[slot];
       if (!cr.ai.active || cr.ai.health == 0 || slot >= state.generations.size() ||
           state.generations[slot] == 0u) {
@@ -247,7 +250,7 @@ void EncounterScene::applyBattlefieldSprites(
       const int fy = wrapInt(cr.finePosition.y + 16, spanFy);
       const int fz = std::clamp(cr.finePosition.z + int(cr.height) * 16 + 14, 0, maxFz);
       SceneEntitySource entity;
-      entity.identity = {game::Family::missileEffect, 60300u + slot, 1u};
+      entity.identity = {game::Family::missileEffect, effect_slots::kCrownBase + crownCursor++, 1u};
       entity.type = 0x30u;
       entity.owner = -1;
       entity.visible.fill(true);
@@ -273,7 +276,10 @@ void EncounterScene::applyBattlefieldSprites(
   // 2. Authentic Sprites/flys.spr buzzing flies swarming over dead physical corpses.
   if (flysResource_) {
     const double t = double(tick);
+    std::uint32_t flyCursor = 0u;
     for (unsigned slot = 0; slot < state.world.creatures.size(); ++slot) {
+      if (flyCursor + 3u > effect_slots::kCorpseFliesCap)
+        break;
       const auto &cr = state.world.creatures[slot];
       const bool inCorpseDecay = (cr.ai.corpseA != 0u || cr.ai.corpseB != 0u);
       const bool isPhysical =
@@ -297,7 +303,8 @@ void EncounterScene::applyBattlefieldSprites(
         const int fz = std::clamp(
             cr.finePosition.z + 18 + int(std::lround(std::sin(phase * 1.9) * 4.0)), 0, maxFz);
         SceneEntitySource entity;
-        entity.identity = {game::Family::missileEffect, 60400u + slot * 4u + k, 1u};
+        entity.identity = {game::Family::missileEffect,
+                           effect_slots::kCorpseFliesBase + flyCursor++, 1u};
         entity.type = 0x31u;
         entity.owner = -1;
         entity.visible.fill(true);
@@ -320,7 +327,10 @@ void EncounterScene::applyBattlefieldSprites(
   }
 
   // 3. Authentic Creatures/BodyParts/*.spr tumbling and settled gibs.
+  std::uint32_t gibCursor = 0u;
   for (std::size_t idx = 0; idx < bodyPartGibs_.size(); ++idx) {
+    if (gibCursor >= effect_slots::kBodyPartGibCap)
+      break;
     const auto &gib = bodyPartGibs_[idx];
     const int fx = wrapInt(int(std::lround(gib.x)), spanFx);
     const int fy = wrapInt(int(std::lround(gib.y)), spanFy);
@@ -334,7 +344,8 @@ void EncounterScene::applyBattlefieldSprites(
         gib.settled ? (gib.partIndex * 9u + 8u)
                     : (gib.partIndex * 9u + ((gib.ageTicks + gib.partIndex) % 8u));
     SceneEntitySource entity;
-    entity.identity = {game::Family::missileEffect, 61000u + (gib.slotId & 0x3ffu), 1u};
+    entity.identity = {game::Family::missileEffect,
+                       effect_slots::kBodyPartGibBase + gibCursor++, 1u};
     entity.type = 0x32u;
     entity.owner = -1;
     entity.health = 100;
@@ -388,10 +399,11 @@ void EncounterScene::applyBattlefieldSprites(
       source.entities.push_back(std::move(entity));
     };
     if (groundOrderBeacon_.active) {
-      emitSelcur(60210u, groundOrderBeacon_.cell, groundOrderBeacon_.ageTicks % 14u);
+      emitSelcur(effect_slots::kSelcurBase + 0u, groundOrderBeacon_.cell,
+                 groundOrderBeacon_.ageTicks % 14u);
     }
     if (hoveredGroundTarget_) {
-      emitSelcur(60211u, *hoveredGroundTarget_, (tick / 2u) % 14u);
+      emitSelcur(effect_slots::kSelcurBase + 1u, *hoveredGroundTarget_, (tick / 2u) % 14u);
     }
   }
 }

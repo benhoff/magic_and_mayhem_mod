@@ -703,6 +703,7 @@ void appendCreatureEntities(const command_session::Continuation &c,
 void appendFireZoneEntities(const command_session::Continuation &c,
                             const NativeSceneSourceBindings &b, unsigned effectIndex,
                             const command_session::NativeWizardEffect &effect,
+                            std::uint32_t &fireExtraCursor,
                             SceneSourceSnapshot &result) {
   // Exact Chaos.exe Effect::Init(0x0e) (0x004952be..0x0049534a):
   // Active SPELL_58 Fire renders [ANI_6] (EFFECTS3 seq 0..3, TRANSPARENT) on EVERY
@@ -752,13 +753,21 @@ void appendFireZoneEntities(const command_session::Continuation &c,
     if (!fireVis || fireVis->resource.name.empty())
       continue;
 
+    std::uint32_t slotId = 0u;
+    if (ci == 0u) {
+      if (effectIndex >= effect_slots::kPrimaryCap)
+        continue;
+      slotId = effect_slots::kPrimaryBase + effectIndex;
+    } else {
+      if (fireExtraCursor >= effect_slots::kFireExtraCap)
+        break;
+      slotId = effect_slots::kFireExtraBase + fireExtraCursor++;
+    }
     const int fx = wrapFine(cx * 32 + 16, spanFx);
     const int fy = wrapFine(cy * 32 + 16, spanFy);
     const int fz = std::clamp(cz * 16 + surfaceH, 0, maxFz);
     SceneEntitySource entity;
-    entity.identity = {
-        game::Family::missileEffect,
-        ci == 0u ? effectIndex : (10000u + effectIndex * 32u + static_cast<unsigned>(ci)), gen};
+    entity.identity = {game::Family::missileEffect, slotId, gen};
     entity.type = 58u;
     entity.owner = int(ex.owner);
     entity.requiresLightAdmission = false;
@@ -886,9 +895,11 @@ void appendExtendedWizardEffectEntity(const command_session::Continuation &c,
   if (cellVisibilityAt(b, dimensions, cell.x, cell.y) < minVis)
     return;
 
+  if (effectIndex >= effect_slots::kPrimaryCap)
+    return;
   const std::uint32_t gen = effect.generation ? effect.generation : 1u;
   SceneEntitySource entity;
-  entity.identity = {game::Family::missileEffect, effectIndex, gen};
+  entity.identity = {game::Family::missileEffect, effect_slots::kPrimaryBase + effectIndex, gen};
   entity.type = effect.spell;
   entity.owner = int(ex.owner);
   entity.requiresLightAdmission = false;
@@ -928,9 +939,12 @@ void appendClassicWizardEffectEntity(const command_session::Continuation &c,
                                      SceneSourceSnapshot &result) {
   if (!effect.generation || effect.animationAsset >= b.animations.size())
     throw std::invalid_argument("Native scene effect generation/asset");
+  if (effectIndex >= effect_slots::kPrimaryCap)
+    return;
   const auto dimensions = c.world.dimensions;
   SceneEntitySource entity;
-  entity.identity = {game::Family::missileEffect, effectIndex, effect.generation};
+  entity.identity = {game::Family::missileEffect, effect_slots::kPrimaryBase + effectIndex,
+                     effect.generation};
   entity.type = effect.placement.type;
   entity.owner = -1;
   entity.requiresLightAdmission = true;
@@ -1011,6 +1025,7 @@ void appendClassicWizardEffectEntity(const command_session::Continuation &c,
 void appendMultiCellHazardEntities(const command_session::Continuation &c,
                                    const NativeSceneSourceBindings &b, unsigned effectIndex,
                                    const command_session::NativeWizardEffect &effect,
+                                   std::uint32_t &hazardExtraCursor,
                                    SceneSourceSnapshot &result) {
   // Multi-cell spreading hazards: Gooey Blob (33 -> ANI_41/42/43) and
   // Tangle Vine (35 -> ANI_63) render on every cell in ex.trailCells.
@@ -1044,13 +1059,21 @@ void appendMultiCellHazardEntities(const command_session::Continuation &c,
     const int cz = std::clamp(hc.z, 0, std::max(0, dimensions.z - 1));
     if (cellVisibilityAt(b, dimensions, cx, cy) < minVis)
       continue;
+    std::uint32_t slotId = 0u;
+    if (ci == 0u) {
+      if (effectIndex >= effect_slots::kPrimaryCap)
+        continue;
+      slotId = effect_slots::kPrimaryBase + effectIndex;
+    } else {
+      if (hazardExtraCursor >= effect_slots::kHazardExtraCap)
+        break;
+      slotId = effect_slots::kHazardExtraBase + hazardExtraCursor++;
+    }
     const int fx = wrapFine(cx * 32 + 16, spanFx);
     const int fy = wrapFine(cy * 32 + 16, spanFy);
     const int fz = std::clamp(cz * 16 + vis.liftZ, 0, maxFz);
     SceneEntitySource entity;
-    entity.identity = {
-        game::Family::missileEffect,
-        ci == 0u ? effectIndex : (20000u + effectIndex * 32u + static_cast<unsigned>(ci)), gen};
+    entity.identity = {game::Family::missileEffect, slotId, gen};
     entity.type = effect.spell;
     entity.owner = int(ex.owner);
     entity.requiresLightAdmission = false;
@@ -1075,6 +1098,7 @@ void appendMultiCellHazardEntities(const command_session::Continuation &c,
 void appendTornadoFunnelEntities(const command_session::Continuation &c,
                                  const NativeSceneSourceBindings &b, unsigned effectIndex,
                                  const command_session::NativeWizardEffect &effect,
+                                 std::uint32_t &tornadoCursor,
                                  SceneSourceSnapshot &result) {
   // Exact Chaos.exe 0x00492b40 -> ET 0x14 (ANI_64, EFFECTS4 seqs 2..17, TRANSPARENT50):
   // 9 vertically stacked spiraling cloud layers, each composed of 4 quadrant arcs
@@ -1132,13 +1156,15 @@ void appendTornadoFunnelEntities(const command_session::Continuation &c,
       const int dy = kQuadDy[quad];
       const int qx = wrapCell(cx + dx, dimensions.x);
       const int qy = wrapCell(cy + dy, dimensions.y);
+      if (tornadoCursor >= effect_slots::kTornadoCap)
+        break;
       // Exact 0x00492cf8..0x00492d10 tie-break nudge: dx == +1 -> fx - 1, dy == -1 -> fy + 1.
       const int fx = qx * 32 + 16 - (dx == 1 ? 1 : 0);
       const int fy = qy * 32 + 16 + (dy == -1 ? 1 : 0);
       SceneEntitySource entity;
       entity.identity = {
           game::Family::missileEffect,
-          30000u + effectIndex * 40u + layer * 4u + quad, gen};
+          effect_slots::kTornadoBase + tornadoCursor++, gen};
       entity.type = 75u;
       entity.owner = int(ex.owner);
       entity.requiresLightAdmission = false;
@@ -1171,6 +1197,9 @@ void appendWizardEffectEntities(const command_session::Continuation &c,
   if (c.native.wizards->effects.size() > 65536)
     throw std::length_error("Native scene effect pool bound");
 
+  std::uint32_t fireExtraCursor = 0u;
+  std::uint32_t hazardExtraCursor = 0u;
+  std::uint32_t tornadoCursor = 0u;
   for (unsigned i = 0; i < c.native.wizards->effects.size(); ++i) {
     const auto &effect = c.native.wizards->effects[i];
     if (!effect.active)
@@ -1180,13 +1209,13 @@ void appendWizardEffectEntities(const command_session::Continuation &c,
         continue;
       if (effect.spell == 58u &&
           effect.extended->kind == command_session::NativeExtendedEffectKind::persistentZone) {
-        appendFireZoneEntities(c, b, i, effect, result);
+        appendFireZoneEntities(c, b, i, effect, fireExtraCursor, result);
       } else if ((effect.spell == 33u || effect.spell == 35u) &&
                  effect.extended->kind == command_session::NativeExtendedEffectKind::persistentZone) {
-        appendMultiCellHazardEntities(c, b, i, effect, result);
+        appendMultiCellHazardEntities(c, b, i, effect, hazardExtraCursor, result);
       } else if (effect.spell == 75u &&
                  effect.extended->kind == command_session::NativeExtendedEffectKind::persistentZone) {
-        appendTornadoFunnelEntities(c, b, i, effect, result);
+        appendTornadoFunnelEntities(c, b, i, effect, tornadoCursor, result);
       } else {
         appendExtendedWizardEffectEntity(c, b, i, effect, result);
       }
@@ -1235,9 +1264,10 @@ void appendCreatureProjectileEntities(const command_session::Continuation &c,
   if (c.native.projectiles.empty() || b.creatureProjectileVisuals.empty())
     return;
   const auto dimensions = c.world.dimensions;
-  const unsigned slotBase = c.native.wizards ? unsigned(c.native.wizards->effects.size()) : 0u;
+  const std::size_t projLimit =
+      std::min<std::size_t>(c.native.projectiles.size(), effect_slots::kProjectileCap);
 
-  for (unsigned pi = 0; pi < c.native.projectiles.size(); ++pi) {
+  for (unsigned pi = 0; pi < projLimit; ++pi) {
     const auto &pr = c.native.projectiles[pi];
     if (!pr.active || !pr.placement.active || !pr.generation)
       continue;
@@ -1252,7 +1282,8 @@ void appendCreatureProjectileEntities(const command_session::Continuation &c,
       continue;
 
     SceneEntitySource entity;
-    entity.identity = {game::Family::missileEffect, slotBase + pi, pr.generation};
+    entity.identity = {game::Family::missileEffect, effect_slots::kProjectileBase + pi,
+                       pr.generation};
     entity.type = vis.effectType;
     entity.owner = -1;
     entity.requiresLightAdmission = false;
@@ -1299,12 +1330,22 @@ void appendWizardDeathEntities(const command_session::Continuation &c,
   if (b.wizardDeathVisuals.empty())
     return;
   const auto dimensions = c.world.dimensions;
-  const unsigned baseSlot = (c.native.wizards ? unsigned(c.native.wizards->effects.size()) : 0u) +
-                            unsigned(c.native.projectiles.size()) + 1024u;
+  std::set<std::uint32_t> usedDeathSlots;
+  std::uint32_t fallbackCursor = 0u;
 
   for (const auto &dv : b.wizardDeathVisuals) {
     if (dv.resource.name.empty() || !dv.generation || !dv.continuation.has_value())
       continue;
+    std::uint32_t localSlot = dv.slotId;
+    if (localSlot >= effect_slots::kWizardDeathCap || !usedDeathSlots.insert(localSlot).second) {
+      while (fallbackCursor < effect_slots::kWizardDeathCap &&
+             !usedDeathSlots.insert(fallbackCursor).second) {
+        ++fallbackCursor;
+      }
+      if (fallbackCursor >= effect_slots::kWizardDeathCap)
+        break;
+      localSlot = fallbackCursor++;
+    }
     const int fx = std::clamp(dv.fine.x, 0, std::max(0, dimensions.x * 32 - 1));
     const int fy = std::clamp(dv.fine.y, 0, std::max(0, dimensions.y * 32 - 1));
     const int fz = std::clamp(dv.fine.z, 0, std::max(0, dimensions.z * 16 - 1));
@@ -1312,7 +1353,8 @@ void appendWizardDeathEntities(const command_session::Continuation &c,
                            std::clamp(fy / 32, 0, std::max(0, dimensions.y - 1)),
                            std::clamp(fz / 16, 0, std::max(0, dimensions.z - 1))};
     SceneEntitySource entity;
-    entity.identity = {game::Family::missileEffect, baseSlot + dv.slotId, dv.generation};
+    entity.identity = {game::Family::missileEffect, effect_slots::kWizardDeathBase + localSlot,
+                       dv.generation};
     entity.type = dv.effectType;
     entity.owner = -1;
     entity.requiresLightAdmission = false;
@@ -1341,15 +1383,25 @@ void appendTransientEffectEntities(const command_session::Continuation &c,
   if (b.transientEffectVisuals.empty())
     return;
   const auto dimensions = c.world.dimensions;
-  const unsigned baseSlot = (c.native.wizards ? unsigned(c.native.wizards->effects.size()) : 0u) +
-                            unsigned(c.native.projectiles.size()) + 4096u;
   const int maxFx = std::max(0, dimensions.x * 32 - 1);
   const int maxFy = std::max(0, dimensions.y * 32 - 1);
   const int maxFz = std::max(0, dimensions.z * 16 - 1);
+  std::set<std::uint32_t> usedTransientSlots;
+  std::uint32_t fallbackCursor = 0u;
 
   for (const auto &tv : b.transientEffectVisuals) {
     if (tv.resource.name.empty() || !tv.generation || !tv.continuation.has_value())
       continue;
+    std::uint32_t localSlot = tv.slotId;
+    if (localSlot >= effect_slots::kTransientCap || !usedTransientSlots.insert(localSlot).second) {
+      while (fallbackCursor < effect_slots::kTransientCap &&
+             !usedTransientSlots.insert(fallbackCursor).second) {
+        ++fallbackCursor;
+      }
+      if (fallbackCursor >= effect_slots::kTransientCap)
+        break;
+      localSlot = fallbackCursor++;
+    }
     const int fx = std::clamp(tv.fine.x, 0, maxFx);
     const int fy = std::clamp(tv.fine.y, 0, maxFy);
     const int fz = std::clamp(tv.fine.z, 0, maxFz);
@@ -1357,7 +1409,8 @@ void appendTransientEffectEntities(const command_session::Continuation &c,
                            std::clamp(fy / 32, 0, std::max(0, dimensions.y - 1)),
                            std::clamp(fz / 16, 0, std::max(0, dimensions.z - 1))};
     SceneEntitySource entity;
-    entity.identity = {game::Family::missileEffect, baseSlot + tv.slotId, tv.generation};
+    entity.identity = {game::Family::missileEffect, effect_slots::kTransientBase + localSlot,
+                       tv.generation};
     entity.type = tv.effectType;
     entity.owner = -1;
     entity.requiresLightAdmission = false;

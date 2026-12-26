@@ -659,16 +659,18 @@ int main(int argc, char **argv) try {
     require(solidAfterBury == solidBeforeBury,
             "Bury (38) under originalRules must not raise spurious 3D solid terrain walls");
 
-    // If the rival AI Disenchanted our Fire/Totem during Bury, refresh them so
-    // the authentic effectani + FXA dynamic light checks have active spells.
+    // Cast a genuinely luminous spell (Fireball 71 -> [FXA_3], LightSourceDiameter = 4)
+    // to verify FXA GPU dynamic point light draws (burning ground Fire ET 14 / [FXA_14]
+    // and Totem [FXA_33] have LightSourceDiameter = 0 in Chaos.exe effects.cfg).
     if (s6Scene.lastVfxStats().dynamicLights == 0u) {
-      s6Scene.castAtCell(st0->wizard, 58, nearGround);
-      for (unsigned t = 0; t < 4; ++t) {
-        s6Scene.step();
-        ++totalFrames;
-      }
-      s6Scene.castAtCell(st0->wizard, 69, totemCell);
-      for (unsigned t = 0; t < 4; ++t) {
+      const auto wizNow = s6Scene.committed().world.creatures.at(st0->wizard.slot).ai.position;
+      const auto dimsNow = s6Scene.committed().world.dimensions;
+      const game::Point fireballTarget{
+          std::clamp(wizNow.x + 6, 1, std::max(1, dimsNow.x - 2)),
+          std::clamp(wizNow.y + 4, 1, std::max(1, dimsNow.y - 2)),
+          wizNow.z};
+      s6Scene.castAtCell(st0->wizard, 71, fireballTarget);
+      for (unsigned t = 0; t < 10 && s6Scene.lastVfxStats().dynamicLights == 0u; ++t) {
         s6Scene.step();
         ++totalFrames;
       }
@@ -685,7 +687,7 @@ int main(int argc, char **argv) try {
     }
     const auto vfxStats = s6Scene.lastVfxStats();
     require(vfxStats.dynamicLights > 0u && vfxStats.dynamicLightDraws > 0u,
-            "Active Fire/Totem spells did not emit FXA GPU dynamic point light draws");
+            "Active Fireball ([FXA_3]) spell did not emit FXA GPU dynamic point light draws");
     require(vfxStats.fowDraws > 0u || vfxStats.fowShadedTiles > 0u,
             "Active ownerVisibility did not apply GPU in-world Fog-of-War shading");
     {
@@ -2906,6 +2908,204 @@ int main(int argc, char **argv) try {
       require(e4 != nullptr, "slot 4 selected enemy entity missing");
       for (const auto &ly : e4->layers)
         require(ly.channel != 8u, "Selected creature must hide world-space owner marker pin");
+    }
+
+    // Verify Family::missileEffect slot-bank disjointness under heavy multi-cell hazard,
+    // tornado, projectile, wizard-death, and >65535 transient-effect slot stress (Greek_R2 fix).
+    {
+      auto c = dinasScene->committed();
+      c.world.localOwner = 0;
+      c.native.tick = 42u;
+      for (auto &cr : c.world.creatures)
+        cr.ai.active = false;
+      c.native.projectiles.clear();
+      c.native.worldObjects.clear();
+      c.actions.objects = {};
+      c.native.wizards.emplace();
+
+      auto makeTrail = [&](int yBase, std::size_t count) {
+        const int maxX = std::max(2, c.world.dimensions.x - 2);
+        const int maxY = std::max(2, c.world.dimensions.y - 2);
+        std::vector<command_session::model::Cell> cells;
+        cells.reserve(count);
+        for (std::size_t i = 0; i < count; ++i)
+          cells.push_back({int(i % std::size_t(maxX - 1)) + 1,
+                           std::min(maxY - 1, yBase + int(i / std::size_t(maxX - 1))), 1});
+        return cells;
+      };
+
+      // 45-cell Fire zone (>32), 45-cell Gooey Blob (>32), and 9-layer Tornado funnel (36 quads).
+      command_session::NativeWizardEffect fireEf;
+      fireEf.active = true;
+      fireEf.generation = 1u;
+      fireEf.spell = 58u;
+      fireEf.placement.type = 14u;
+      command_session::NativeExtendedEffect fireEx;
+      fireEx.kind = command_session::NativeExtendedEffectKind::persistentZone;
+      fireEx.owner = 0u;
+      fireEx.aim = {1, 1, 1};
+      fireEx.appliedCount = 17u;
+      fireEx.hopsRemaining = 64u;
+      fireEx.trailCells = makeTrail(1, 45u);
+      fireEf.extended = fireEx;
+      c.native.wizards->effects.push_back(fireEf);
+
+      command_session::NativeWizardEffect blobEf;
+      blobEf.active = true;
+      blobEf.generation = 1u;
+      blobEf.spell = 33u;
+      command_session::NativeExtendedEffect blobEx;
+      blobEx.kind = command_session::NativeExtendedEffectKind::persistentZone;
+      blobEx.owner = 0u;
+      blobEx.aim = {1, 5, 1};
+      blobEx.appliedCount = 2u;
+      blobEx.remainingTicks = 40u;
+      blobEx.trailCells = makeTrail(5, 45u);
+      blobEf.extended = blobEx;
+      c.native.wizards->effects.push_back(blobEf);
+
+      command_session::NativeWizardEffect tornEf;
+      tornEf.active = true;
+      tornEf.generation = 1u;
+      tornEf.spell = 75u;
+      command_session::NativeExtendedEffect tornEx;
+      tornEx.kind = command_session::NativeExtendedEffectKind::persistentZone;
+      tornEx.owner = 0u;
+      tornEx.aim = {10, 10, 1};
+      tornEx.appliedCount = 9u;
+      tornEx.remainingTicks = 40u;
+      tornEf.extended = tornEx;
+      c.native.wizards->effects.push_back(tornEf);
+
+      for (unsigned pi = 0; pi < 8u; ++pi) {
+        command_session::NativeCreatureProjectile pr;
+        pr.active = true;
+        pr.generation = 1u;
+        pr.spell = 93u;
+        pr.placement.active = true;
+        pr.placement.position = {2u + pi, 2u, 2u};
+        pr.placement.units = {(2u + pi) * 32u + 16u, 80u, 32u};
+        c.native.projectiles.push_back(pr);
+      }
+
+      scene::NativeSceneSourceBindings b;
+      b.profileStamp = c.native.profileStamp;
+      b.animations.push_back(assets::ResourceId{assets::ResourceKind::creature, "body"});
+      reconstruction::AnimationControllerState animState;
+      animState.forward.active = true;
+      animState.forward.displayedRecord = 0u;
+
+      scene::NativeSceneSourceBindings::EffectAniVisual eVis;
+      eVis.resource = assets::ResourceId{assets::ResourceKind::effect, "effects3"};
+      eVis.sequence = 0u;
+      eVis.printer = 2u;
+      eVis.lit = false;
+      eVis.cycleStates.push_back(animState);
+      b.fireFlameVisuals[0] = eVis;
+      b.extendedSpellVisuals[58u] = eVis;
+      b.extendedSpellVisuals[33u] = eVis;
+      b.extendedSpellVisuals[75u] = eVis;
+      for (auto &tv : b.tornadoFunnelVisuals)
+        tv = eVis;
+
+      scene::NativeSceneSourceBindings::CreatureProjectileVisual pVis;
+      pVis.resource = assets::ResourceId{assets::ResourceKind::effect, "effects4"};
+      pVis.sequence = 0u;
+      pVis.effectType = 4u;
+      b.creatureProjectileVisuals[93u] = pVis;
+
+      for (unsigned wi = 0; wi < 8u; ++wi) {
+        scene::NativeSceneSourceBindings::WizardDeathSpriteVisual dv;
+        dv.slotId = (wi % 2u == 0u) ? 70000u : 5u; // Deliberately colliding & >65535
+        dv.generation = 1u;
+        dv.effectType = 22u;
+        dv.fine = {160, 160, 32};
+        dv.resource = eVis.resource;
+        dv.sequence = 0u;
+        dv.continuation = animState;
+        b.wizardDeathVisuals.push_back(dv);
+      }
+      for (unsigned ti = 0; ti < 2600u; ++ti) {
+        scene::NativeSceneSourceBindings::TransientEffectSpriteVisual tv;
+        tv.slotId = (ti % 3u == 0u) ? (60000u + ti) : (ti % 2u == 0u ? 30000u : 42u);
+        tv.generation = 1u;
+        tv.effectType = 45u;
+        tv.fine = {160, 160, 32};
+        tv.resource = eVis.resource;
+        tv.sequence = 0u;
+        tv.printer = 2u;
+        tv.continuation = animState;
+        b.transientEffectVisuals.push_back(tv);
+      }
+
+      const auto snap = scene::nativeSceneSnapshot(c, b, 1u, 1u, 0u, nullptr);
+      std::set<std::uint64_t> seenSlots;
+      std::size_t missileCount = 0u;
+      for (const auto &ent : snap.entities) {
+        require(ent.identity.slot <= 65535u && ent.identity.generation != 0u,
+                "Scene entity identity slot exceeded 65535 or generation was 0");
+        const std::uint64_t key =
+            (std::uint64_t(static_cast<std::uint8_t>(ent.identity.family)) << 32) |
+            std::uint64_t(ent.identity.slot);
+        require(seenSlots.insert(key).second,
+                "Duplicate (family, slot) detected in nativeSceneSnapshot under stress");
+        if (ent.identity.family == game::Family::missileEffect)
+          ++missileCount;
+      }
+      require(missileCount == 45u + 45u + 36u + 8u + 8u + 2600u,
+              "Stress snapshot must emit all Fire, Blob, Tornado, Projectile, Death, and Transient effects without collision");
+
+      // Exact Chaos.exe Fire lighting: ET 14 (FXA_14, burning ground tiles) emits 0 lights;
+      // brief ET 24 (FXA_24) ignition spawner emits 1 light at cast origin.
+      assets::EffectTypeCatalog fxCat;
+      fxCat.effects.push_back({14u, 0, false, false});
+      fxCat.effects.push_back({24u, 5, false, false});
+      const auto dims = c.world.dimensions;
+      reconstruction::TerrainCamera cam{};
+      cam.column = 1;
+      cam.row = 1;
+      cam.view = 0;
+      const render::Rect vp{0, 0, 800, 600};
+      const auto lightsEt14 = scene::buildEncounterDynamicLights(
+          c, cam, vp, &fxCat);
+      require(lightsEt14.empty(),
+              "Burning ground Fire (ET 14 / FXA_14) must emit 0 dynamic point lights");
+      c.native.wizards->effects[0].placement.type = 24u;
+      c.native.wizards->effects[0].extended->appliedCount = 2u;
+      c.native.wizards->effects[0].extended->hopsRemaining = 0u;
+      const auto lightsEt24 = scene::buildEncounterDynamicLights(
+          c, cam, vp, &fxCat);
+      require(lightsEt24.size() == 1u,
+              "Brief Fire ignition spawner (ET 24 / FXA_24) must emit 1 dynamic point light at origin");
+      (void)dims;
+    }
+
+    // Verify .sav re-anchor seeding of Disenchant (43) [ANI_51] sparkle curtain from disenchantNodes.
+    {
+      encounter::RealmBattleRequest dreq;
+      dreq.realm = "Celtic/Forest";
+      dreq.section = "CFsec01";
+      dreq.summonRoster = {1u, 2u};
+      dreq.poolCapacity = 16u;
+      dreq.startingMana = 200u;
+      dreq.humanPlayer = true;
+      auto dstate = encounter::newRealmBattle(install, dreq, 19u);
+      scene::EncounterScene dscene(install, std::move(dstate));
+      require(dscene.mutateSandboxState(
+                  [](command_session::Continuation &dc) {
+                    require(dc.native.wizards.has_value(),
+                            "Disenchant seed test missing wizard state");
+                    const auto wizPos = dc.world.creatures.at(0).ai.position;
+                    dc.native.wizards->disenchantNodes.push_back(
+                        {dc.native.tick + 6u, wizPos, 20, 0u}); // Active ET 45 frame 7
+                    dc.native.wizards->disenchantNodes.push_back(
+                        {dc.native.tick + 20u, {wizPos.x + 1, wizPos.y, wizPos.z}, 15, 0u}); // Delayed ET 44
+                  },
+                  /*resetVisualTrackers=*/true),
+              "mutateSandboxState failed for Disenchant re-anchor seed test");
+      require(dscene.totalBuryBurstVisualsSpawned() == 1u,
+              "EncounterScene::seedPrintFxTracker must seed [ANI_51] sparkle visuals from restored disenchantNodes");
+      dscene.step();
     }
   }
 

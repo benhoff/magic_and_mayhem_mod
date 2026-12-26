@@ -610,29 +610,21 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
           break;
         }
         case command_session::NativeExtendedEffectKind::persistentZone: {
-          // Only burning Fire (SPELL_58, [FXA_24] LightSourceDiameter = 5) illuminates;
-          // all other persistent zones have LightSourceDiameter = 0 in effects.cfg.
+          // Exact Chaos.exe 0x00494ab0 / 0x004970e0: burning ground Fire tiles are
+          // ET 0x0e ([FXA_14], LightSourceDiameter = 0) and emit no dynamic light;
+          // only the brief 12-tick ignition spawner ET 0x18 ([FXA_24], diameter 5)
+          // emits a point light at its cast origin.
           if (e.spell != 58u)
             break;
-          const std::uint32_t fireFxa =
-              (fxaId == 0u || fxaId == 14u) ? 24u : fxaId;
-          const std::int32_t rad = std::min(resolveRadius(fireFxa, 28), 32);
-          if (rad <= 0)
+          const bool isBriefFireSpawner =
+              fxaId == 24u ||
+              (fxaId != 14u && ex.appliedCount < 12u && ex.hopsRemaining != 64u);
+          if (!isBriefFireSpawner)
+            break;
+          const std::int32_t rad = std::min(resolveRadius(24u, 28), 32);
+          if (rad <= 0 || !allowEffectCell(ex.aim.x, ex.aim.y))
             break;
           const auto [rim, _fill] = hazardColors(e.spell);
-          if (!ex.trailCells.empty()) {
-            const std::size_t lightCap = std::min<std::size_t>(ex.trailCells.size(), 3u);
-            for (std::size_t ti = 0u; ti < lightCap; ++ti) {
-              const auto &tc = ex.trailCells[ti];
-              if (!allowEffectCell(tc.x, tc.y))
-                continue;
-              const auto [cx, cy] = projectCell(tc);
-              pushLight(cx, cy, rad, rim, 18u);
-            }
-            break;
-          }
-          if (!allowEffectCell(ex.aim.x, ex.aim.y))
-            break;
           const auto [cx, cy] = projectCell(ex.aim);
           pushLight(cx, cy, rad, rim, 18u);
           break;

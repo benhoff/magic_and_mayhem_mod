@@ -209,6 +209,34 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
                           render::kPe32FowRadiusIndex});
       }
 
+      auto resolvePe32LightRadiusIndex = [&](std::uint32_t fxaType) -> int {
+        if (fxaType == 0u)
+          return 0;
+        if (!effectTypeCatalog_.effects.empty()) {
+          const auto it = std::lower_bound(
+              effectTypeCatalog_.effects.begin(), effectTypeCatalog_.effects.end(), fxaType,
+              [](const assets::EffectTypeSpec &a, std::uint32_t id) { return a.id < id; });
+          if (it == effectTypeCatalog_.effects.end() || it->id != fxaType ||
+              it->lightSourceDiameter <= 0) {
+            return 0;
+          }
+          // Exact Chaos.exe 0x0049cf60 -> 0x004f1c60: effects.cfg LightSourceDiameter
+          // is passed directly as the 1..33 kernel index (radius = (idx >> 1) + 1).
+          return std::clamp(it->lightSourceDiameter, render::kPe32MinKernelIndex,
+                            render::kPe32MaxKernelIndex);
+        }
+        // Shipped effects.cfg fallback when catalog is unavailable in synthetic tests.
+        switch (fxaType) {
+        case 3u:  return 4;  // [FXA_3]  Fireball
+        case 13u: return 6;  // [FXA_13] Explode
+        case 21u: return 10; // [FXA_21] Lightning
+        case 22u: return 10; // [FXA_22] Wizard Die
+        case 24u: return 5;  // [FXA_24] Fire ignition spawner (ET 0x18, 12 ticks)
+        case 36u: return 4;  // [FXA_36] Meteor impact
+        default:  return 0;
+        }
+      };
+
       std::vector<render::Pe32DynamicLightSource> dynLights;
       if (c.native.wizards) {
         for (const auto &e : c.native.wizards->effects) {
@@ -232,81 +260,59 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
           } else {
             continue;
           }
-          int radiusTiles = 0;
-          if (!effectTypeCatalog_.effects.empty()) {
-            std::uint32_t fxaType = e.placement.type;
-            if (e.spell == 58u) {
-              // Exact Chaos.exe 0x0048b0f0 -> ET 0x18 ([FXA_24], LightSourceDiameter = 5):
-              // each burning Fire tile illuminates terrain, whereas [FXA_14] (diameter 0)
-              // is only the spawner carrier.
-              fxaType = 24u;
-            } else if (fxaType == 0u && e.extended) {
-              // Descending Meteor Shower (SPELL_34) children reuse extended->kind == lightning
-              // as a carrier, but [FXA_35] has LightSourceDiameter = 0 in effects.cfg; only
-              // Lightning bolts (72/87/88/100) emit [FXA_21]'s 10-tile dynamic terrain light.
-              if (e.extended->kind == command_session::NativeExtendedEffectKind::lightning &&
-                  e.spell != 34u)
-                fxaType = 21u; // [FXA_21] LightSourceDiameter = 10
-              else if (e.spell == 71u || e.spell == 62u || e.spell == 89u)
-                fxaType = 3u;  // [FXA_3] LightSourceDiameter = 4
-            }
-            if (fxaType == 0u)
-              continue;
-            const auto meta =
-                render::resolveEffectRenderMetadata(fxaType, effectTypeCatalog_, 16);
-            // Exact Chaos.exe effects.cfg: honor LightSourceDiameter == 0 (83 of 89 FXA
-            // entries are non-luminous) so Totems, Tornado, Magic Mist, Gooey Blob, etc.
-            // do not inject spurious 6-tile 3D terrain lights into Pe32LightFowGrid.
-            if (meta.lightRadiusPixels <= 0)
-              continue;
-            radiusTiles = std::clamp(meta.lightRadiusPixels / 12, 2, 14);
-          } else {
-            radiusTiles = 6;
+          std::uint32_t fxaType = e.placement.type;
+          if (e.spell == 58u) {
+            // Exact Chaos.exe 0x00494ab0 / 0x004970e0:
+            // - Burning ground Fire tiles are ET 0x0e ([FXA_14], LightSourceDiameter = 0)
+            //   and emit ZERO dynamic terrain light.
+            // - Only the brief 12-tick fire-ignition spawner ET 0x18 ([FXA_24],
+            //   LightSourceDiameter = 5) emits a single point light at its origin.
+            const bool isBriefFireSpawner =
+                e.placement.type == 24u ||
+                (e.placement.type != 14u && e.extended &&
+                 e.extended->kind == command_session::NativeExtendedEffectKind::persistentZone &&
+                 e.extended->appliedCount < 12u && e.extended->hopsRemaining != 64u);
+            fxaType = isBriefFireSpawner ? 24u : 14u;
+          } else if (fxaType == 0u && e.extended) {
+            // Descending Meteor Shower (SPELL_34) children reuse extended->kind == lightning
+            // as a carrier, but [FXA_35] has LightSourceDiameter = 0 in effects.cfg; only
+            // Lightning bolts (72/87/88/100) emit [FXA_21]'s diameter-10 dynamic light.
+            if (e.extended->kind == command_session::NativeExtendedEffectKind::lightning &&
+                e.spell != 34u)
+              fxaType = 21u; // [FXA_21] LightSourceDiameter = 10
+            else if (e.spell == 71u || e.spell == 62u || e.spell == 89u)
+              fxaType = 3u;  // [FXA_3] LightSourceDiameter = 4
           }
-          const int radiusIdx = std::clamp((radiusTiles - 1) * 2 + 1,
-                                           render::kPe32MinKernelIndex,
-                                           render::kPe32MaxKernelIndex);
-          if (e.spell == 58u && e.extended && !e.extended->trailCells.empty()) {
-            // Illuminate across the burning Fire patch (strided to cap dynamic-light cost).
-            const auto &cells = e.extended->trailCells;
-            const std::size_t stride = cells.size() > 12u ? 2u : 1u;
-            for (std::size_t ci = 0u; ci < cells.size(); ci += stride) {
-              const auto &tc = cells[ci];
-              dynLights.push_back({tc.x, tc.y, tc.z, radiusIdx, true, true});
-            }
-            if (stride > 1u && ((cells.size() - 1u) % stride) != 0u) {
-              const auto &tc = cells.back();
-              dynLights.push_back({tc.x, tc.y, tc.z, radiusIdx, true, true});
-            }
-          } else {
-            dynLights.push_back({lx, ly, lz, radiusIdx, true, true});
-          }
+          const int radiusIdx = resolvePe32LightRadiusIndex(fxaType);
+          if (radiusIdx <= 0)
+            continue;
+          dynLights.push_back({lx, ly, lz, radiusIdx, true, true});
         }
       }
       for (const auto &pr : c.native.projectiles) {
-        if (!pr.active || !pr.placement.active || effectTypeCatalog_.effects.empty())
+        if (!pr.active || !pr.placement.active)
           continue;
         const std::uint32_t fxaId = game::pe32CreatureProjectileEffectType(pr.spell);
-        const auto meta =
-            render::resolveEffectRenderMetadata(fxaId, effectTypeCatalog_, 16);
-        if (meta.lightRadiusPixels <= 0)
+        const int radiusIdx = resolvePe32LightRadiusIndex(fxaId);
+        if (radiusIdx <= 0)
           continue;
-        const int radiusTiles = std::clamp(meta.lightRadiusPixels / 12, 2, 14);
-        const int radiusIdx = std::clamp((radiusTiles - 1) * 2 + 1,
-                                         render::kPe32MinKernelIndex,
-                                         render::kPe32MaxKernelIndex);
         dynLights.push_back({static_cast<int>(pr.placement.units[0]) / 32,
                              static_cast<int>(pr.placement.units[1]) / 32,
                              static_cast<int>(pr.placement.units[2]) / 16,
                              radiusIdx, true, true});
       }
-      for (const auto &eff : wizardDeathEffects_) {
-        dynLights.push_back({eff.cell.x, eff.cell.y, eff.cell.z, 17, true, true});
+      const int wizDieRadiusIdx = resolvePe32LightRadiusIndex(22u);
+      if (wizDieRadiusIdx > 0) {
+        for (const auto &eff : wizardDeathEffects_) {
+          dynLights.push_back({eff.cell.x, eff.cell.y, eff.cell.z, wizDieRadiusIdx, true, true});
+        }
       }
       for (const auto &eff : transientEffects_) {
-        if (!eff.emitLight)
+        if (!eff.emitLight || eff.delayTicks > 0u)
           continue;
-        const int radiusIdx = eff.effectType == 45u ? 17 : (eff.effectType == 13u ? 13 : 11);
+        const int radiusIdx = resolvePe32LightRadiusIndex(eff.effectType);
+        if (radiusIdx <= 0)
+          continue;
         dynLights.push_back({eff.cell.x, eff.cell.y, eff.cell.z, radiusIdx, true, true});
       }
       // [FXA_17] (Place of Power charging Effect 0x11) has LightSourceDiameter = 0,
@@ -784,7 +790,9 @@ void EncounterScene::capturePreviousFinePositions(const command_session::Continu
     previousFinePositions_[id] = {a.finePosition.x, a.finePosition.y, a.finePosition.z};
   }
   if (state.native.wizards) {
-    for (unsigned ei = 0; ei < state.native.wizards->effects.size(); ++ei) {
+    const std::size_t effLimit =
+        std::min<std::size_t>(state.native.wizards->effects.size(), effect_slots::kPrimaryCap);
+    for (unsigned ei = 0; ei < effLimit; ++ei) {
       const auto &ef = state.native.wizards->effects[ei];
       if (!ef.active || !ef.extended || !ef.placement.active ||
           (ef.extended->kind != command_session::NativeExtendedEffectKind::areaProjectile &&
@@ -793,19 +801,21 @@ void EncounterScene::capturePreviousFinePositions(const command_session::Continu
         continue;
       const int lift =
           ef.extended->kind == command_session::NativeExtendedEffectKind::areaProjectile ? 16 : 0;
-      const SceneIdentity id{game::Family::missileEffect, ei, ef.generation ? ef.generation : 1u};
+      const SceneIdentity id{game::Family::missileEffect, effect_slots::kPrimaryBase + ei,
+                             ef.generation ? ef.generation : 1u};
       previousFinePositions_[id] = {int(ef.placement.units[0]),
                                     int(ef.placement.units[1]),
                                     int(ef.placement.units[2]) + lift};
     }
   }
-  const unsigned slotBase =
-      state.native.wizards ? unsigned(state.native.wizards->effects.size()) : 0u;
-  for (unsigned pi = 0; pi < state.native.projectiles.size(); ++pi) {
+  const std::size_t projLimit =
+      std::min<std::size_t>(state.native.projectiles.size(), effect_slots::kProjectileCap);
+  for (unsigned pi = 0; pi < projLimit; ++pi) {
     const auto &pr = state.native.projectiles[pi];
     if (!pr.active || !pr.placement.active || !pr.generation)
       continue;
-    const SceneIdentity id{game::Family::missileEffect, slotBase + pi, pr.generation};
+    const SceneIdentity id{game::Family::missileEffect, effect_slots::kProjectileBase + pi,
+                           pr.generation};
     previousFinePositions_[id] = {int(pr.placement.units[0]),
                                   int(pr.placement.units[1]),
                                   int(pr.placement.units[2])};
@@ -958,8 +968,11 @@ void EncounterScene::applyPowerPointChargeEffects(
     // LightSourceAffected = TRUE, LightSourceDiameter = 0.
     // SceneSession projects non-cell-projected entities at visit(z).anchorY + 16 for fineZ = z*16,
     // so fineZ = (z+1)*16 matches both Chaos.exe's depth layer and visit(z+1).anchorY via dy - 16.
+    if (i >= effect_slots::kPowerPointCap)
+      break;
     SceneEntitySource entity;
-    entity.identity = {game::Family::missileEffect, 60000u + static_cast<std::uint32_t>(i), 1u};
+    entity.identity = {game::Family::missileEffect,
+                       effect_slots::kPowerPointBase + static_cast<std::uint32_t>(i), 1u};
     entity.type = 0x11u;
     entity.owner = -1;
     entity.requiresLightAdmission = false;
@@ -1028,9 +1041,12 @@ void EncounterScene::applyPortalVisualEffects(
         continue;
       if (!cellExplored(st.cell.x, st.cell.y))
         continue;
+      if (i >= effect_slots::kPortalCap)
+        break;
       const int vz = std::clamp(st.cell.z + 1, 0, dims.z - 1);
       SceneEntitySource entity;
-      entity.identity = {game::Family::missileEffect, 60100u + static_cast<std::uint32_t>(i), 1u};
+      entity.identity = {game::Family::missileEffect,
+                         effect_slots::kPortalBase + static_cast<std::uint32_t>(i), 1u};
       entity.type = 0x4eu;
       entity.owner = -1;
       entity.requiresLightAdmission = false;
@@ -1067,7 +1083,10 @@ void EncounterScene::applyPortalVisualEffects(
         {3u, 0u, 1u, 2u},
     };
     const unsigned camView = scene_ ? (scene_->camera().view & 3u) : 0u;
+    std::uint32_t ringSlotCursor = 0u;
     for (const auto &ring : activePortalRings_) {
+      if (ringSlotCursor + 4u > effect_slots::kPortalRingCap)
+        break;
       if (!cellExplored(ring.cell.x, ring.cell.y))
         continue;
       const int cz = std::clamp(ring.cell.z, 0, dims.z - 1);
@@ -1080,7 +1099,8 @@ void EncounterScene::applyPortalVisualEffects(
         const int cx = wrapAxis(ring.cell.x + kDiagOffsets[q][0], dims.x);
         const int cy = wrapAxis(ring.cell.y + kDiagOffsets[q][1], dims.y);
         SceneEntitySource entity;
-        entity.identity = {game::Family::missileEffect, ring.slotBase + q, 1u};
+        entity.identity = {game::Family::missileEffect,
+                           effect_slots::kPortalRingBase + ringSlotCursor++, 1u};
         entity.type = 0x3fu;
         entity.owner = -1;
         entity.requiresLightAdmission = false;

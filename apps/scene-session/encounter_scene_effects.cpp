@@ -159,6 +159,70 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
       trackedExtendedEffects_[{i, ef.generation}] =
           TrackedExtendedEffectVisual{ef.spell, ex.kind, fine, cell, ex.appliedCount, ex.resolved, false};
     }
+    // Restore in-flight Disenchant (SPELL_43, ET 44/45) [ANI_51] BlastWave sparkle curtain
+    // directly from saved/restored disenchantNodes on .sav load or re-anchor.
+    constexpr std::uint32_t kDisenchantAniOrdinal = 51u;
+    if (!state.native.wizards->disenchantNodes.empty() &&
+        kDisenchantAniOrdinal < effectAniRecipes_.size() &&
+        !effectAniRecipes_[kDisenchantAniOrdinal].records.empty() &&
+        dims.x > 0 && dims.y > 0 && dims.z > 0) {
+      const int spanFx = dims.x * 32;
+      const int spanFy = dims.y * 32;
+      const int maxFz = std::max(0, dims.z * 16 - 1);
+      auto wrapAxis = [](int v, int span) {
+        int rem = v % span;
+        return rem < 0 ? rem + span : rem;
+      };
+      std::size_t seeded = 0u;
+      for (const auto &node : state.native.wizards->disenchantNodes) {
+        if (seeded >= 4096u || transientEffects_.size() >= 4096u)
+          break;
+        const std::uint32_t ticksUntilFire =
+            node.fireTick > state.native.tick ? (node.fireTick - state.native.tick) : 0u;
+        const int cx = wrapAxis(node.cell.x, dims.x);
+        const int cy = wrapAxis(node.cell.y, dims.y);
+        const int cz = std::clamp(node.cell.z, 0, dims.z - 1);
+        ActiveTransientEffect eff;
+        eff.slotId = nextTransientEffectSlot_++;
+        eff.generation = 1u;
+        eff.effectType = 45u; // PE32 Effect 0x2d ([FXA_45]: LightSourceDiameter = 0)
+        eff.aniOrdinal = kDisenchantAniOrdinal;
+        eff.fine = {
+            wrapAxis(cx * 32 + 16, spanFx),
+            wrapAxis(cy * 32 + 16, spanFy),
+            std::clamp(cz * 16 + 12, 0, maxFz)};
+        eff.cell = {cx, cy, cz};
+        eff.maxTicks = 32u;
+        eff.emitLight = false;
+        eff.lightColor = render::Rgb8{124, 154, 255};
+        eff.controller.emplace(effectAniRecipes_[kDisenchantAniOrdinal].records);
+        if (ticksUntilFire > 13u) {
+          // Still waiting in ET 44 warmup before transitioning into ET 45 [ANI_51].
+          eff.ageTicks = 0u;
+          eff.delayTicks = ticksUntilFire - 13u;
+        } else {
+          // Already playing ET 45 [ANI_51] at frame (13 - ticksUntilFire).
+          const std::uint32_t frameIdx = 13u - ticksUntilFire;
+          eff.delayTicks = 0u;
+          eff.ageTicks = frameIdx;
+          eff.controller->start(false);
+          bool finished = false;
+          for (std::uint32_t f = 0u; f <= frameIdx; ++f) {
+            const std::int32_t ev = eff.controller->tick();
+            if (ev == 1 || !eff.controller->state().forward.active) {
+              finished = true;
+              break;
+            }
+          }
+          if (finished)
+            continue;
+        }
+        transientEffects_.push_back(std::move(eff));
+        ++seeded;
+      }
+      if (seeded > 0u)
+        ++totalBuryBurstVisualsSpawned_;
+    }
   }
   for (unsigned pi = 0; pi < state.native.projectiles.size(); ++pi) {
     const auto &pr = state.native.projectiles[pi];
@@ -376,16 +440,15 @@ void EncounterScene::populateWizardDeathBindings(
   activeBindings.wizardDeathVisuals.clear();
   if (wizardDeathEffects_.empty() && wizardDeathFireworks_.empty())
     return;
-  const auto &c = committed();
-  const unsigned baseSlot =
-      (c.native.wizards ? unsigned(c.native.wizards->effects.size()) : 0u) +
-      unsigned(c.native.projectiles.size()) + 1024u;
+  std::uint32_t emitSlot = 0u;
   if (!wizardDieResource_.name.empty()) {
     for (const auto &eff : wizardDeathEffects_) {
+      if (emitSlot >= effect_slots::kWizardDeathCap)
+        break;
       if (!eff.controller || !eff.controller->state().forward.displayedRecord.has_value())
         continue;
       NativeSceneSourceBindings::WizardDeathSpriteVisual vis;
-      vis.slotId = eff.slotId;
+      vis.slotId = emitSlot++;
       vis.generation = eff.generation;
       vis.effectType = 22u;
       vis.fine = eff.fine;
@@ -397,17 +460,21 @@ void EncounterScene::populateWizardDeathBindings(
   }
   if (!fireworkResource_.name.empty()) {
     for (const auto &fw : wizardDeathFireworks_) {
+      if (emitSlot >= effect_slots::kWizardDeathCap)
+        break;
       if (!fw.controller || !fw.controller->state().forward.displayedRecord.has_value())
         continue;
+      const std::uint32_t localSlot = emitSlot++;
       NativeSceneSourceBindings::WizardDeathSpriteVisual vis;
-      vis.slotId = fw.slotId;
+      vis.slotId = localSlot;
       vis.generation = fw.generation;
       vis.effectType = 71u;
       vis.fine = fw.fine;
       vis.resource = fireworkResource_;
       vis.sequence = fireworkSequences_[fw.colorIndex % 3u];
       vis.continuation = fw.controller->state();
-      const SceneIdentity fwId{game::Family::missileEffect, baseSlot + fw.slotId, fw.generation};
+      const SceneIdentity fwId{game::Family::missileEffect,
+                               effect_slots::kWizardDeathBase + localSlot, fw.generation};
       activeBindings.previousFinePositions[fwId] = {fw.prevFine.x, fw.prevFine.y, fw.prevFine.z};
       activeBindings.wizardDeathVisuals.push_back(std::move(vis));
     }
@@ -848,7 +915,10 @@ void EncounterScene::populateTransientEffectBindings(
 
   // 1. One-shot event bursts (SUMMON_CREATURE ANI_14..19, EXPLODE ANI_6, LARGE_EXPLOSION ANI_56,
   //    Bury ANI_51, and EffectType 0x52 DIGIT floating numbers from EFFECTS5 seq 12..61).
+  std::uint32_t emitTransientSlot = 0u;
   for (const auto &eff : transientEffects_) {
+    if (emitTransientSlot >= effect_slots::kTransientCap)
+      break;
     if (eff.delayTicks > 0u)
       continue;
     const LoadedEffectAniRecipe *recPtr = nullptr;
@@ -867,7 +937,7 @@ void EncounterScene::populateTransientEffectBindings(
       continue;
     const auto &rec = *recPtr;
     NativeSceneSourceBindings::TransientEffectSpriteVisual vis;
-    vis.slotId = eff.slotId;
+    vis.slotId = emitTransientSlot++;
     vis.generation = eff.generation;
     vis.effectType = eff.effectType;
     vis.fine = eff.fine;
@@ -894,11 +964,10 @@ void EncounterScene::populateTransientEffectBindings(
 
   // 2b. Authentic Chaos.exe artifact pickup, food eating, and teleport-to-wizard visuals
   //     (Effect 38 EAT_FOOD, Effect 39 OBJECT_TELEPORT, Effect 55 ARTIFACT_TELEPORT, Effect 88 wizard pickup).
-  const unsigned baseTransientSlot =
-      (state.native.wizards ? unsigned(state.native.wizards->effects.size()) : 0u) +
-      unsigned(state.native.projectiles.size()) + 4096u;
   for (const auto &[pickupId, pv] : activePickupVisuals_) {
     (void)pickupId;
+    if (emitTransientSlot >= effect_slots::kTransientCap)
+      break;
     if (pv.followedSlot >= state.world.creatures.size())
       continue;
     const auto &actor = state.world.creatures[pv.followedSlot];
@@ -915,8 +984,9 @@ void EncounterScene::populateTransientEffectBindings(
         artifactTeleportRecipe_->registeredInSession &&
         pv.teleportController &&
         pv.teleportController->state().forward.displayedRecord.has_value()) {
+      const std::uint32_t localSlot = emitTransientSlot++;
       NativeSceneSourceBindings::TransientEffectSpriteVisual vis;
-      vis.slotId = pv.slotId;
+      vis.slotId = localSlot;
       vis.generation = pv.generation;
       vis.effectType = 55u; // ARTIFACT_TELEPORT
       vis.fine = pv.fine;
@@ -925,8 +995,8 @@ void EncounterScene::populateTransientEffectBindings(
       vis.printer = artifactTeleportRecipe_->printer;
       vis.lit = false;
       vis.continuation = pv.teleportController->state();
-      const SceneIdentity sid{game::Family::missileEffect, baseTransientSlot + pv.slotId,
-                              pv.generation};
+      const SceneIdentity sid{game::Family::missileEffect,
+                              effect_slots::kTransientBase + localSlot, pv.generation};
       activeBindings.previousFinePositions[sid] = {pv.prevFine.x, pv.prevFine.y, pv.prevFine.z};
       activeBindings.transientEffectVisuals.push_back(std::move(vis));
       continue;
@@ -944,8 +1014,9 @@ void EncounterScene::populateTransientEffectBindings(
         !pv.controller->state().forward.displayedRecord.has_value()) {
       continue;
     }
+    const std::uint32_t localSlot = emitTransientSlot++;
     NativeSceneSourceBindings::TransientEffectSpriteVisual vis;
-    vis.slotId = pv.slotId;
+    vis.slotId = localSlot;
     vis.generation = pv.generation;
     vis.effectType = static_cast<std::uint32_t>(pv.kind);
     vis.fine = pv.fine;
@@ -954,8 +1025,8 @@ void EncounterScene::populateTransientEffectBindings(
     vis.printer = rec->printer;
     vis.lit = (rec->printer == 31u);
     vis.continuation = pv.controller->state();
-    const SceneIdentity sid{game::Family::missileEffect, baseTransientSlot + pv.slotId,
-                            pv.generation};
+    const SceneIdentity sid{game::Family::missileEffect,
+                            effect_slots::kTransientBase + localSlot, pv.generation};
     activeBindings.previousFinePositions[sid] = {pv.prevFine.x, pv.prevFine.y, pv.prevFine.z};
     activeBindings.transientEffectVisuals.push_back(std::move(vis));
   }

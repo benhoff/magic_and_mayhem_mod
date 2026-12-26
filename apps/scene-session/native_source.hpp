@@ -10,6 +10,53 @@ struct Continuation;
 struct NativeCreatureProfile;
 } // namespace mnm::command_session
 namespace mnm::scene {
+namespace effect_slots {
+// Strictly disjoint Family::missileEffect slot banks within [0..65535].
+inline constexpr std::uint32_t kPrimaryBase     =     0u; // [0..4095]     Primary wizard effects
+inline constexpr std::uint32_t kPrimaryCap      =  4096u;
+inline constexpr std::uint32_t kProjectileBase  =  4096u; // [4096..6143]  Creature projectiles
+inline constexpr std::uint32_t kProjectileCap   =  2048u;
+inline constexpr std::uint32_t kWizardDeathBase =  6144u; // [6144..6655]  Wizard death & fireworks
+inline constexpr std::uint32_t kWizardDeathCap  =   512u;
+inline constexpr std::uint32_t kFireExtraBase   =  6656u; // [6656..14847] Fire extra trail cells
+inline constexpr std::uint32_t kFireExtraCap    =  8192u;
+inline constexpr std::uint32_t kHazardExtraBase = 14848u; // [14848..23039] Gooey/Tangle extra cells
+inline constexpr std::uint32_t kHazardExtraCap  =  8192u;
+inline constexpr std::uint32_t kTornadoBase     = 23040u; // [23040..27135] Tornado funnel quads
+inline constexpr std::uint32_t kTornadoCap      =  4096u;
+inline constexpr std::uint32_t kTransientBase   = 27136u; // [27136..59903] Transient & pickup visuals
+inline constexpr std::uint32_t kTransientCap    = 32768u;
+inline constexpr std::uint32_t kPowerPointBase  = 60000u; // [60000..60099] PoP charge visuals
+inline constexpr std::uint32_t kPowerPointCap   =   100u;
+inline constexpr std::uint32_t kPortalBase      = 60100u; // [60100..60199] Mission portal visuals
+inline constexpr std::uint32_t kPortalCap       =   100u;
+inline constexpr std::uint32_t kHermesSlot      = 60200u; // [60200]       Hermes messenger visual
+inline constexpr std::uint32_t kSelcurBase      = 60210u; // [60210..60219] Order / aim cursor
+inline constexpr std::uint32_t kCrownBase       = 60300u; // [60300..60555] Lord/King crowns
+inline constexpr std::uint32_t kCrownCap        =   256u;
+inline constexpr std::uint32_t kCorpseFliesBase = 60600u; // [60600..61599] Corpse flies
+inline constexpr std::uint32_t kCorpseFliesCap  =  1000u;
+inline constexpr std::uint32_t kBodyPartGibBase = 61600u; // [61600..62599] Body-part gibs
+inline constexpr std::uint32_t kBodyPartGibCap  =  1000u;
+inline constexpr std::uint32_t kPortalRingBase  = 62600u; // [62600..64599] Portal rings (4 quads/ring)
+inline constexpr std::uint32_t kPortalRingCap   =  2000u;
+
+static_assert(kPrimaryBase + kPrimaryCap <= kProjectileBase);
+static_assert(kProjectileBase + kProjectileCap <= kWizardDeathBase);
+static_assert(kWizardDeathBase + kWizardDeathCap <= kFireExtraBase);
+static_assert(kFireExtraBase + kFireExtraCap <= kHazardExtraBase);
+static_assert(kHazardExtraBase + kHazardExtraCap <= kTornadoBase);
+static_assert(kTornadoBase + kTornadoCap <= kTransientBase);
+static_assert(kTransientBase + kTransientCap <= kPowerPointBase);
+static_assert(kPowerPointBase + kPowerPointCap <= kPortalBase);
+static_assert(kPortalBase + kPortalCap <= kHermesSlot);
+static_assert(kSelcurBase + 10u <= kCrownBase);
+static_assert(kCrownBase + kCrownCap <= kCorpseFliesBase);
+static_assert(kCorpseFliesBase + kCorpseFliesCap <= kBodyPartGibBase);
+static_assert(kBodyPartGibBase + kBodyPartGibCap <= kPortalRingBase);
+static_assert(kPortalRingBase + kPortalRingCap <= 65536u);
+} // namespace effect_slots
+
 struct NativeSceneSourceBindings {
   struct CreatureProjectileVisual {
     assets::ResourceId resource;
