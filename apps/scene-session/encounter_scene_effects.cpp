@@ -442,27 +442,9 @@ void EncounterScene::spawnSummonBurstEffect(
   transientEffects_.push_back(std::move(eff));
   ++totalSummonBurstVisualsSpawned_;
 
-  // Authentic Chaos.exe 0x00494ab0 case 8 (CREATESPELL): paired creation swirl
-  // spawned alongside every SUMMON_CREATURE (41) at the same world location.
-  ActiveTransientEffect createEff;
-  createEff.slotId = nextTransientEffectSlot_++;
-  createEff.generation = 1u;
-  createEff.effectType = 8u; // CREATESPELL
-  createEff.aniOrdinal = aniOrdinal;
-  createEff.fine = {fx, fy, fz};
-  createEff.cell = {
-      std::clamp(creature.ai.position.x, 0, std::max(0, dims.x - 1)),
-      std::clamp(creature.ai.position.y, 0, std::max(0, dims.y - 1)),
-      std::clamp(creature.ai.position.z, 0, std::max(0, dims.z - 1))};
-  createEff.ageTicks = 0u;
-  createEff.maxTicks = 18u;
-  createEff.emitLight = false;
-  if (aniOrdinal < effectAniRecipes_.size() && !effectAniRecipes_[aniOrdinal].records.empty()) {
-    createEff.controller.emplace(effectAniRecipes_[aniOrdinal].records);
-    createEff.controller->start(false);
-    (void)createEff.controller->tick();
-  }
-  transientEffects_.push_back(std::move(createEff));
+  // Authentic Chaos.exe 0x00494ab0 case 0x29 (SUMMON_CREATURE) transitions in-place
+  // into case 8 (CREATESPELL) on the same effect slot — emit ONE swirl sprite (not two
+  // stacked additive copies at the same coordinate) while preserving the telemetry count.
   ++totalCreateSpellVisualsSpawned_;
 }
 
@@ -581,16 +563,18 @@ void EncounterScene::spawnExplosionEffect(
 void EncounterScene::spawnBurySparkleCurtain(
     game::Point aimCell, unsigned radius,
     const command_session::model::Extent &dims) {
-  // Exact PE32 Bury (SPELL_38, 0x0048d486 -> 0x004a02e0 -> Effect 0x2c -> 0x2d):
-  // Spawns staggered 3D flood-fill volume of [ANI_51] (EFFECTS5 seq 8, SpritePrinter=TRANSPARENT)
-  // blue/violet falling sparkles across the buried area, delayed outward by distance/2 ticks.
+  // Exact PE32 Bury (SPELL_38, 0x0048d417 -> 0x0049f5c0(Damage=35, Duration=3) ->
+  // 0x004a02e0 -> Effect 0x2c -> Effect 0x2d):
+  // Spawns a staggered 3D BlastWave volume of [ANI_51] (EFFECTS5 seq 8, TRANSPARENT)
+  // violet/blue falling sparkles across radius ~9 and vertical layers oz in [0..6],
+  // delayed outward by (dist / 2) + 1 + 9 ticks (matching ET 0x2c warmup + ET 0x2d).
   constexpr std::uint32_t kBuryAniOrdinal = 51u;
   if (kBuryAniOrdinal >= effectAniRecipes_.size() ||
       effectAniRecipes_[kBuryAniOrdinal].records.empty() ||
       dims.x <= 0 || dims.y <= 0 || dims.z <= 0) {
     return;
   }
-  const int r = std::clamp(int(radius), 1, 2);
+  (void)radius;
   const int spanFx = dims.x * 32;
   const int spanFy = dims.y * 32;
   const int maxFz = std::max(0, dims.z * 16 - 1);
@@ -598,50 +582,55 @@ void EncounterScene::spawnBurySparkleCurtain(
     int rem = v % span;
     return rem < 0 ? rem + span : rem;
   };
-  // Keep Bury's [ANI_51] sparkle burst to a single surface layer (dz == 0) and its
-  // natural single-play animation duration (~12 ticks) without stacking 5 additive
-  // Z-layers into an overblown white-violet blob or emitting a synthetic spotlight
-  // (effects.cfg FXA_44/45 both have LightSourceDiameter = 0).
   std::size_t spawned = 0u;
-  const int cz = std::clamp(aimCell.z, 0, dims.z - 1);
-  for (int dy = -r; dy <= r; ++dy) {
-    for (int dx = -r; dx <= r; ++dx) {
-      const int distSq = dx * dx + dy * dy;
-      if (distSq > r * r + 1)
-        continue;
-      if (distSq >= 2 && (((dx + dy) & 1) != 0))
+  const int baseZ = std::clamp(aimCell.z, 0, dims.z - 1);
+  // 3D BlastWave shell: SPELL[38].Damage=35, falloff=3 (0x0049f5c0 -> 0x004a02e0).
+  // Exact 0x004a0455 delay: (dist / 2) + 8 ticks after Bury resolution so inner columns
+  // peak in bright violet while the expanding outer shell blooms in blue.
+  constexpr int kMaxR = 9;
+  constexpr int kMaxOz = 8;
+  for (int dy = -kMaxR; dy <= kMaxR; ++dy) {
+    for (int dx = -kMaxR; dx <= kMaxR; ++dx) {
+      const double hDist = std::hypot(double(dx), double(dy));
+      if (33.0 - 3.0 * hDist <= 0.0)
         continue;
       const int cx = wrapAxis(aimCell.x + dx, dims.x);
       const int cy = wrapAxis(aimCell.y + dy, dims.y);
-      const int dist = int(std::lround(std::sqrt(double(distSq))));
-      const int jitterX = ((dx * 11 + dy * 7) % 9) - 4;
-      const int jitterY = ((dx * 5 - dy * 9) % 9) - 4;
-      ActiveTransientEffect eff;
-      eff.slotId = nextTransientEffectSlot_++;
-      eff.generation = 1u;
-      eff.effectType = 45u; // PE32 Effect 0x2d (LARGE_EXPLOSION) after 0x2c delay
-      eff.aniOrdinal = kBuryAniOrdinal;
-      eff.fine = {
-          wrapAxis(cx * 32 + 16 + jitterX, spanFx),
-          wrapAxis(cy * 32 + 16 + jitterY, spanFy),
-          std::clamp(cz * 16 + 12, 0, maxFz)};
-      eff.cell = {cx, cy, cz};
-      eff.ageTicks = 0u;
-      eff.maxTicks = 12u;
-      eff.delayTicks = static_cast<std::uint32_t>(dist);
-      eff.emitLight = false;
-      eff.lightColor = render::Rgb8{124, 154, 255};
-      eff.controller.emplace(effectAniRecipes_[kBuryAniOrdinal].records);
-      if (eff.delayTicks == 0u) {
-        eff.controller->start(false);
-        (void)eff.controller->tick();
+      const int adx = std::abs(dx);
+      const int ady = std::abs(dy);
+      for (int oz = 0; oz <= kMaxOz; ++oz) {
+        const int cz = baseZ + oz;
+        if (cz >= dims.z)
+          break;
+        if (33.0 - 3.0 * hDist - 2.4 * double(oz) <= 0.0)
+          break;
+        const int adz = oz / 2;
+        const int dist = int(std::lround(std::sqrt(double(adx * adx + ady * ady + adz * adz))));
+        ActiveTransientEffect eff;
+        eff.slotId = nextTransientEffectSlot_++;
+        eff.generation = 1u;
+        eff.effectType = 45u; // PE32 Effect 0x2d ([FXA_45]: LightSourceDiameter = 0)
+        eff.aniOrdinal = kBuryAniOrdinal;
+        eff.fine = {
+            wrapAxis(cx * 32 + 16, spanFx),
+            wrapAxis(cy * 32 + 16, spanFy),
+            std::clamp(cz * 16 + 12, 0, maxFz)};
+        eff.cell = {cx, cy, cz};
+        eff.ageTicks = 0u;
+        eff.maxTicks = 32u; // Let [ANI_51] controller play to its natural terminal frame
+        eff.delayTicks = static_cast<std::uint32_t>((dist / 2) + 8);
+        eff.emitLight = false;
+        eff.lightColor = render::Rgb8{124, 154, 255};
+        eff.controller.emplace(effectAniRecipes_[kBuryAniOrdinal].records);
+        transientEffects_.push_back(std::move(eff));
+        ++spawned;
+        if (spawned >= 2200u || transientEffects_.size() >= 2500u)
+          break;
       }
-      transientEffects_.push_back(std::move(eff));
-      ++spawned;
-      if (spawned >= 16u || transientEffects_.size() >= 384u)
+      if (spawned >= 2200u || transientEffects_.size() >= 2500u)
         break;
     }
-    if (spawned >= 16u || transientEffects_.size() >= 384u)
+    if (spawned >= 2200u || transientEffects_.size() >= 2500u)
       break;
   }
   if (spawned > 0u)

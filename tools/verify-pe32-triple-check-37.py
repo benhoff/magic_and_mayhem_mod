@@ -566,8 +566,10 @@ def grade_visual_frames(
             cam_moved = (
                 ca.get("column") != cb.get("column")
                 or ca.get("row") != cb.get("row")
+                or ca.get("tileZ") != cb.get("tileZ")
                 or ca.get("offX") != cb.get("offX")
                 or ca.get("offY") != cb.get("offY")
+                or ca.get("offZ") != cb.get("offZ")
             )
             speech_pan = (int(ca.get("speechActive", 0)) != 0 or int(cb.get("speechActive", 0)) != 0) and cam_moved
             rec = {
@@ -812,8 +814,32 @@ def process_one_region(
     native_caps_dir.mkdir(parents=True, exist_ok=True)
     cap_file = rdir / "captures.txt"
     cap_lines: list[str] = []
+    # Chaos.exe pauses/defers main-world camera scroll on the framebuffer while a
+    # speech box is active (speechActive != 0) even though 0x00689930 already holds
+    # the speech-target camera. When Wine's framebuffer stays frozen against the
+    # previous capture during speechActive != 0, pass the frozen rendered camera to
+    # Native so both sides render the exact same viewport instead of false-panning.
+    last_rendered_cam: dict[str, Any] | None = None
+    prev_wine_png: Path | None = None
     for cap in wine_captures:
-        cm = cap["camera"]
+        cm = dict(cap["camera"])
+        cur_wine_png = Path(cap["viewportPng"])
+        if (
+            int(cm.get("speechActive", 0)) != 0
+            and last_rendered_cam is not None
+            and prev_wine_png is not None
+            and prev_wine_png.is_file()
+            and cur_wine_png.is_file()
+        ):
+            cam_changed = any(
+                cm.get(k) != last_rendered_cam.get(k)
+                for k in ("view", "column", "row", "tileZ", "offX", "offY", "offZ")
+            )
+            if cam_changed and frame_pair_mae_world(prev_wine_png, cur_wine_png) < 3.0:
+                for k in ("view", "column", "row", "tileZ", "offX", "offY", "offZ"):
+                    cm[k] = last_rendered_cam[k]
+        last_rendered_cam = cm
+        prev_wine_png = cur_wine_png
         cap_lines.append(
             " ".join(
                 str(int(cm.get(k, 0)))
@@ -878,6 +904,10 @@ def process_one_region(
     dim2 = classify_sim_prng_diff(wine_trace, sim_diff, base_tick, max_ticks)
     first_prng = sim_diff.get("firstPrngDivergence")
     prng_cutoff = int(first_prng["tick"]) - 1 if first_prng else (base_tick + max_ticks)
+    first_div_tick = dim2.get("firstDivergingTick")
+    audio_locked_cutoff = (
+        int(first_div_tick) - 1 if first_div_tick is not None else (base_tick + max_ticks)
+    )
     dim1 = grade_command_acceptance(wine_trace, native_trace, prng_cutoff)
     dim3 = grade_visual_frames(
         rk,
@@ -892,7 +922,7 @@ def process_one_region(
         native_audio,
         group_map,
         base_tick,
-        max(base_tick + 1, prng_cutoff),
+        audio_locked_cutoff,
     )
 
     overall_ok = (

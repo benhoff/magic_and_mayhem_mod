@@ -238,13 +238,22 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
                                       mnm::audio::AudioChannel::spells)) {
         recordPlayedEvent(701, eff.spellId, -1, -1);
       }
-      break;
+      markCastPlayed(eff.spellId);
+      continue;
     default:
       baseAtten = 0;
       break;
     }
     if (eff.spellId > 0u) {
-      if (eff.emitter.valid) {
+      if (mnm::audio::pe32SpellCastSoundId(eff.spellId).has_value()) {
+        // Exact Chaos.exe 0x00571180 PlaySpellCastSound: emit authentic 701/749 cast sound
+        // rather than UI SpellBoxSound (e.g. 714 Iron Skin, 718 Haste, 748 Excalibur).
+        if (eff.emitter.valid) {
+          playPe32SpellCast(eff.spellId, makeEmitter(eff.emitter, baseAtten), false, 80u);
+        } else {
+          playPe32SpellCast(eff.spellId, std::nullopt, true, 80u);
+        }
+      } else if (eff.emitter.valid) {
         playSpellAt(eff.spellId, mnm::audio::SpellSoundPhase::cast,
                     makeEmitter(eff.emitter, baseAtten));
       } else {
@@ -266,18 +275,13 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
     case mnm::encounter::SimulationCueKind::cast: {
       if (cue.spellOrCueId == 0u || wasCastPlayed(cue.spellOrCueId))
         break;
-      if ((mnm::command_session::isAnySummonSpell(cue.spellOrCueId) ||
-           cue.spellOrCueId == 52u || cue.spellOrCueId == 86u) &&
-          after.summons > before.summons) {
-        markCastPlayed(cue.spellOrCueId);
-        break;
-      }
-      if (cue.spellOrCueId == kSpellCureId) {
-        // Exact Chaos.exe 0x00571180 PlaySpellCastSound(41): Cure cast emits 749 ('Particle').
+      if (mnm::audio::pe32SpellCastSoundId(cue.spellOrCueId).has_value()) {
+        // Exact Chaos.exe 0x00571180 PlaySpellCastSound: covers Cure (41 -> 749),
+        // targeted buffs/debuffs (74/83 -> 749, 82/86 -> 701), and summons (1..23 -> 701).
         if (cue.emitter.valid) {
-          playPe32SpellCast(kSpellCureId, makeEmitter(cue.emitter, 0), false, 80u);
+          playPe32SpellCast(cue.spellOrCueId, makeEmitter(cue.emitter, 0), false, 80u);
         } else {
-          playPe32SpellCast(kSpellCureId, std::nullopt, true, 80u);
+          playPe32SpellCast(cue.spellOrCueId, std::nullopt, true, 80u);
         }
       } else if (cue.emitter.valid) {
         playSpellAt(cue.spellOrCueId, mnm::audio::SpellSoundPhase::cast,

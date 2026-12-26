@@ -40,6 +40,8 @@ struct SpatialListener2D {
     std::uint8_t orientation = 0; // 0..3 isometric camera quadrant (used when isometric == true).
     bool isometric = false;
     bool pe32SpatialModel = false; // When true, computeSpatialMix uses exact PE32 attenuation/FOW/pan.
+    float mapWidth = 0.0f;  // Toroidal map wrap width (>0 wraps dx to shortest signed delta).
+    float mapHeight = 0.0f; // Toroidal map wrap height (>0 wraps dy to shortest signed delta).
 };
 
 // Emitter (spell, creature, totem, hazard, world object) in world/grid coordinates.

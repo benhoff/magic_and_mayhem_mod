@@ -649,12 +649,15 @@ void PureNativeBattleWindow::syncAudioListener() {
   if (!audio_ || !session_)
     return;
   const auto &cam = session_->scene().camera();
+  const auto dims = session_->committed().world.dimensions;
   mnm::audio::SpatialListener2D listener;
   listener.x = float(cam.column);
   listener.y = float(cam.row);
   listener.orientation = std::uint8_t(cam.view & 3u);
   listener.isometric = true;
   listener.pe32SpatialModel = true;
+  listener.mapWidth = float(dims.x);
+  listener.mapHeight = float(dims.y);
   audio_->setListener(listener);
 }
 

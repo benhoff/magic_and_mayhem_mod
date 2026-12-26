@@ -432,6 +432,7 @@ private:
   mnm::game::Pe32BattleTimeLimitState battleTimeLimit_{};
   QLabel *loadingOverlay_ = nullptr;
   std::uint64_t lastPowerSiteAmbientPulses_ = 0u;
+  std::uint64_t lastPowerSiteChargeActivations_ = 0u;
   bool performanceHudVisible_ = false;
   std::array<double, 60> perfFrameMs_{};
   std::size_t perfFrameCount_ = 0;

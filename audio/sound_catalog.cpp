@@ -1462,8 +1462,18 @@ SpatialMixResult computePe32SpatialMix(const SoundTuning& tuning,
         return out;
     }
 
-    const float dx = emitter.x - listener.x;
-    const float dy = emitter.y - listener.y;
+    auto wrapToroidalDelta = [](float delta, float span) -> float {
+        if (!(span > 0.0f) || !std::isfinite(span))
+            return delta;
+        delta = std::fmod(delta, span);
+        if (delta > span * 0.5f)
+            delta -= span;
+        else if (delta < -span * 0.5f)
+            delta += span;
+        return delta;
+    };
+    const float dx = wrapToroidalDelta(emitter.x - listener.x, listener.mapWidth);
+    const float dy = wrapToroidalDelta(emitter.y - listener.y, listener.mapHeight);
     const float dist = std::hypot(dx, dy);
     out.distance = dist;
     if (!std::isfinite(dist)) {
@@ -1533,8 +1543,18 @@ SpatialMixResult computeSpatialMix(const SoundTuning& tuning,
         return out;
     }
 
-    const float dx = emitter.x - listener.x;
-    const float dy = emitter.y - listener.y;
+    auto wrapToroidalDelta = [](float delta, float span) -> float {
+        if (!(span > 0.0f) || !std::isfinite(span))
+            return delta;
+        delta = std::fmod(delta, span);
+        if (delta > span * 0.5f)
+            delta -= span;
+        else if (delta < -span * 0.5f)
+            delta += span;
+        return delta;
+    };
+    const float dx = wrapToroidalDelta(emitter.x - listener.x, listener.mapWidth);
+    const float dy = wrapToroidalDelta(emitter.y - listener.y, listener.mapHeight);
     const float dist = std::hypot(dx, dy);
     out.distance = dist;
     if (!std::isfinite(dist) || dist >= static_cast<float>(tuning.maxSoundDistance)) {

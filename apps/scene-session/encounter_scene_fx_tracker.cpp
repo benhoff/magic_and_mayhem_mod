@@ -379,11 +379,12 @@ void EncounterScene::trackExtendedEffectAndProjectileVisuals(
       } else if (!explodedNow && ef.spell == 38u &&
                  ex.kind == command_session::NativeExtendedEffectKind::terrainEdit &&
                  ex.resolved &&
-                 ex.radius != 0x17u && ex.hopsRemaining != 0x3du) {
+                 ex.radius != 0x17u && ex.hopsRemaining != 8u &&
+                 ex.hopsRemaining != 0x3bu && ex.hopsRemaining != 0x3du) {
         // Only genuine SPELL_38 Bury terrain edits spawn the ANI_51 sparkle curtain;
-        // exclude EffectType 0x17 falling collapsed blocks (ex.radius == 0x17) and
-        // EffectType 0x3d falling world objects (ex.hopsRemaining == 0x3d) that reuse
-        // the spell=38 terrainEdit wire carrier.
+        // exclude EffectType 0x17 falling collapsed blocks (ex.radius == 0x17),
+        // ET 8 summon puffs (hopsRemaining == 8), ET 0x3b melee sparks (0x3b), and
+        // EffectType 0x3d falling world objects (0x3d) that reuse spell=38 terrainEdit.
         spawnBurySparkleCurtain(game::Point{ex.aim.x, ex.aim.y, ex.aim.z},
                                 ex.radius, state.world.dimensions);
         explodedNow = true;
@@ -811,6 +812,11 @@ void EncounterScene::advancePe32EnvironmentEffects(
           }
         } else if (st.phase == PowerSiteEffectState::Phase::sustain) {
           st.index = (st.index + 1u) % vis.sustain.size();
+          if (occupied && cellVisible && st.index == 0u) {
+            ++totalPowerSiteChargeActivations_;
+            lastPowerSiteChargeCell_ =
+                game::Point{site.position.x, site.position.y, site.position.z};
+          }
         }
       } else {
         if (st.phase == PowerSiteEffectState::Phase::windup ||

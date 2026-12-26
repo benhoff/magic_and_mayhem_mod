@@ -335,10 +335,16 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
         break;
       }
       case command_session::NativeExtendedEffectKind::terrainEdit: {
-        // Bury (38), Disenchant (43), and Tangle Seed ET 0x28 render via authentic
-        // effectani.cfg sprites without an artificial yellow ground ring.
-        if (e.spell == 38u || e.spell == 43u ||
-            (e.placement.active && e.placement.type == 0x28u))
+        // Bury (38), Disenchant (43), Judgement ET 0x22 (81), Tangle Seed ET 0x28, and
+        // synthetic wire-carrier terrainEdit records (ET 8 summon puff, ET 13 explosion,
+        // ET 19 smoke trail, ET 0x17 falling block, ET 0x3b spark, ET 0x3d falling object)
+        // render via authentic sprites/particles without an artificial yellow ground ring.
+        if (e.spell == 38u || e.spell == 43u || e.spell == 50u || e.spell == 81u ||
+            (e.placement.active &&
+             (e.placement.type == 0x28u || e.placement.type == 13u ||
+              e.placement.type == 19u)) ||
+            ex.radius == 0x17u || ex.hopsRemaining == 8u ||
+            ex.hopsRemaining == 0x3bu || ex.hopsRemaining == 0x3du)
           break;
         if (!allowEffectCell(ex.aim.x, ex.aim.y))
           break;
@@ -1194,8 +1200,8 @@ std::vector<render::SceneDraw> emitEncounterMagicMistDraws(
       mist.width() != dims.x || mist.height() != dims.y) {
     return out;
   }
-  const auto vis =
-      VisibilityGridView::make(visibilityStates, dims.x, dims.y, enableFogOfWar);
+  (void)visibilityStates;
+  (void)enableFogOfWar;
   const reconstruction::TerrainViewProjection proj(
       static_cast<std::uint32_t>(dims.x),
       static_cast<std::uint32_t>(dims.y),
@@ -1214,7 +1220,6 @@ std::vector<render::SceneDraw> emitEncounterMagicMistDraws(
       const int zMax = std::clamp<int>(static_cast<int>(cell.zMax), zMin, dims.z - 1);
       const int zLayers[2] = {zMin, zMax};
       const int zCount = (zMax > zMin) ? 2 : 1;
-      const float visDim = (!vis.active || vis.isLive(x, y)) ? 1.0f : 0.72f;
       for (int zi = 0; zi < zCount && out.size() < maxDraws; ++zi) {
         const int z = zLayers[zi];
         if (camera.mode == 0u &&
@@ -1225,8 +1230,8 @@ std::vector<render::SceneDraw> emitEncounterMagicMistDraws(
             static_cast<std::uint32_t>(x * 73856093u) ^
             static_cast<std::uint32_t>(y * 19349663u) ^
             static_cast<std::uint32_t>(z * 83492791u);
-        const int w = 11;
-        const int h = 11;
+        const int w = 13;
+        const int h = 13;
         const int rawLeft = p[0] - w / 2;
         const int rawTop = p[1] - h / 2;
         const int left = std::max(viewport.left, rawLeft);
@@ -1238,8 +1243,7 @@ std::vector<render::SceneDraw> emitEncounterMagicMistDraws(
         const int rw = right - left;
         const int rh = bottom - top;
         const float ttlScale =
-            (cell.ttl >= 12u ? 1.0f : (0.25f + 0.75f * (static_cast<float>(cell.ttl) / 12.0f))) *
-            visDim;
+            cell.ttl >= 12u ? 1.0f : (0.25f + 0.75f * (static_cast<float>(cell.ttl) / 12.0f));
         render::Image patch;
         patch.width = rw;
         patch.height = rh;
@@ -1248,8 +1252,8 @@ std::vector<render::SceneDraw> emitEncounterMagicMistDraws(
         const int cx = w / 2;
         const int cy = h / 2;
         const unsigned phase = (cell.animFrame + cellHash) & 3u;
-        const float peak = (phase == 0u) ? 255.0f : ((phase == 1u) ? 215.0f : ((phase == 2u) ? 165.0f : 115.0f));
-        const int armLen = (phase <= 1u) ? 4 : 3;
+        const float peak = (phase == 0u) ? 255.0f : ((phase == 1u) ? 235.0f : ((phase == 2u) ? 205.0f : 170.0f));
+        const int armLen = (phase <= 1u) ? 5 : 4;
         for (int py = top; py < bottom; ++py) {
           const int ady = std::abs((py - rawTop) - cy);
           for (int px = left; px < right; ++px) {
@@ -1258,9 +1262,9 @@ std::vector<render::SceneDraw> emitEncounterMagicMistDraws(
             if (adx == 0 && ady == 0)
               lum = peak;
             else if ((adx == 0 && ady <= armLen) || (ady == 0 && adx <= armLen))
-              lum = peak * (1.0f - 0.22f * static_cast<float>(adx + ady));
+              lum = peak * (1.0f - 0.17f * static_cast<float>(adx + ady));
             else if (adx == 1 && ady == 1)
-              lum = peak * 0.42f;
+              lum = peak * 0.52f;
             const float scaled = lum * ttlScale;
             if (scaled < 8.0f)
               continue;

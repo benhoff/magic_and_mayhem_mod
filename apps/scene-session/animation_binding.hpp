@@ -16,7 +16,7 @@ struct SceneAnimationSnapshot {
  assets::ResourceId resource;std::uint64_t revision;std::uint32_t sequence;
  std::optional<std::uint32_t> frame;reconstruction::AnimationControllerState state;
 };
-struct SceneAnimationLimits {std::size_t receivers=1024;std::uint64_t bytes=64ULL*1024*1024;};
+struct SceneAnimationLimits {std::size_t receivers=3072;std::uint64_t bytes=64ULL*1024*1024;};
 class SceneAnimationBindings {
  struct Track {
   assets::ResourceId resource;std::uint64_t revision=0;std::uint32_t sequence=0;

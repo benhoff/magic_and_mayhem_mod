@@ -175,7 +175,11 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
               // is only the spawner carrier.
               fxaType = 24u;
             } else if (fxaType == 0u && e.extended) {
-              if (e.extended->kind == command_session::NativeExtendedEffectKind::lightning)
+              // Descending Meteor Shower (SPELL_34) children reuse extended->kind == lightning
+              // as a carrier, but [FXA_35] has LightSourceDiameter = 0 in effects.cfg; only
+              // Lightning bolts (72/87/88/100) emit [FXA_21]'s 10-tile dynamic terrain light.
+              if (e.extended->kind == command_session::NativeExtendedEffectKind::lightning &&
+                  e.spell != 34u)
                 fxaType = 21u; // [FXA_21] LightSourceDiameter = 10
               else if (e.spell == 71u || e.spell == 62u || e.spell == 89u)
                 fxaType = 3u;  // [FXA_3] LightSourceDiameter = 4

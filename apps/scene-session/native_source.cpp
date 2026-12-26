@@ -993,8 +993,12 @@ void appendTornadoFunnelEntities(const command_session::Continuation &c,
     return r < 0 ? r + span : r;
   };
 
+  // Exact Chaos.exe 0x00492b40 (Effect::SpinupTornado): grows 1 layer (4 quads) per tick
+  // from cz + 1 up to 9 layers over the first 9 ticks (ex.appliedCount = 1..9).
+  const unsigned activeLayers =
+      std::clamp(ex.appliedCount == 0u ? 1u : ex.appliedCount, 1u, 9u);
   bool emittedAny = false;
-  for (unsigned layer = 0u; layer < 9u; ++layer) {
+  for (unsigned layer = 0u; layer < activeLayers; ++layer) {
     const unsigned tierBase = kLayerTier[layer] * 4u;
     // Exact 0x00492ba8..0x00492bb8: Tornado layer counter starts at 1 (cz + 1 .. cz + 9).
     const int fz = std::clamp((cz + 1 + int(layer)) * 16, 0, maxFz);

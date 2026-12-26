@@ -555,6 +555,7 @@ int main(int argc, char **argv) try {
   unsigned currentAudioTick = savBaseTick;
   mnm::shell::BattleAudioSnapshot prevAudioSnap;
   std::size_t lastPowerSitePulses = 0u;
+  std::size_t lastPowerSiteCharges = 0u;
   constexpr std::uint32_t kAudioSampleRate = 48000u;
   constexpr std::size_t kFramesPerTick = kAudioSampleRate / 20u; // 50 ms per 20 Hz game tick
   std::vector<std::int16_t> pcmTickBuf;
@@ -572,12 +573,15 @@ int main(int argc, char **argv) try {
     if (!battleAudio)
       return;
     const auto &cam = sc.scene().camera();
+    const auto dims = sc.committed().world.dimensions;
     mnm::audio::SpatialListener2D listener;
     listener.x = float(cam.column);
     listener.y = float(cam.row);
     listener.orientation = std::uint8_t(cam.view & 3u);
     listener.isometric = true;
     listener.pe32SpatialModel = true;
+    listener.mapWidth = float(dims.x);
+    listener.mapHeight = float(dims.y);
     battleAudio->setListener(listener);
   };
 
@@ -607,6 +611,7 @@ int main(int argc, char **argv) try {
         sc.committed(), sc.battle(), &vis,
         prof ? &prof->native.terrain : nullptr, prof ? prof->waterLevel : 0u);
     lastPowerSitePulses = sc.totalPowerSiteAmbientPulses();
+    lastPowerSiteCharges = sc.totalPowerSiteChargeActivations();
   }
 
   std::vector<std::optional<game::Point>> capturedStopCells(cmds.size());
@@ -969,6 +974,17 @@ int main(int argc, char **argv) try {
           em.y = float(cell->y);
           em.baseAttenuation = -600;
           battleAudio->playSoundIdAt(1029, em, mnm::audio::AudioChannel::spells, 0u);
+        }
+      }
+      const auto charges = sc.totalPowerSiteChargeActivations();
+      if (charges > lastPowerSiteCharges) {
+        lastPowerSiteCharges = charges;
+        if (const auto cell = sc.lastPowerSiteChargeCell()) {
+          mnm::audio::SpatialEmitter2D em;
+          em.x = float(cell->x);
+          em.y = float(cell->y);
+          em.baseAttenuation = -300;
+          battleAudio->playSoundIdAt(1029, em, mnm::audio::AudioChannel::spells, 250u);
         }
       }
       battleAudio->advanceClockForTests(50u);

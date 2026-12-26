@@ -362,6 +362,79 @@ void testHeadlessOfflineAudioTraceAndPcmHealth(const fs::path &assetsRoot) {
         "teardown stop() must leave zero lingering loop voices");
 }
 
+void testPe32CastRoutingAndToroidalSpatialAudio(const fs::path &assetsRoot) {
+  mnm::shell::PureNativeBattleAudio audio;
+  check(audio.start(assetsRoot, true), "start silent PureNativeBattleAudio");
+  const mnm::shell::BattleAudioSnapshot::ActiveEventAnchor nearAnchor{
+      12.0f, 10.0f, false, true, std::int8_t(0)};
+
+  // 1. Targeted buffs/debuffs (74 Iron Skin -> 749 Particle, 82 Haste -> 701, 83 Excalibur -> 749)
+  //    must route through Chaos.exe 0x00571180 PlaySpellCastSound, not UI SpellBoxSound (714/718/748).
+  audio.setListener({10.0f, 10.0f, 0u, true, true, 80.0f, 80.0f});
+  {
+    audio.clearPlayedHistory();
+    audio.advanceClockForTests(300u);
+    mnm::shell::BattleAudioSnapshot before, after;
+    after.activeExtendedEffects.push_back(
+        {0u, 1u, 83u, mnm::command_session::NativeExtendedEffectKind::targetedBuff, nearAnchor});
+    audio.observeTransition(before, after);
+    const auto &evs = audio.recentPlayedEvents();
+    check(hasSoundId(evs, 749),
+          "Excalibur (83) targetedBuff cast must play 749 (Particle), not UI SpellBoxSound 748");
+    check(!hasSoundId(evs, 748),
+          "Excalibur (83) targetedBuff cast must not play UI SpellBoxSound 748 on cast");
+  }
+  {
+    audio.clearPlayedHistory();
+    audio.advanceClockForTests(300u);
+    mnm::shell::BattleAudioSnapshot before, after;
+    after.activeExtendedEffects.push_back(
+        {1u, 1u, 82u, mnm::command_session::NativeExtendedEffectKind::targetedBuff, nearAnchor});
+    audio.observeTransition(before, after);
+    const auto &evs = audio.recentPlayedEvents();
+    check(hasSoundId(evs, 701),
+          "Haste (82) targetedBuff cast must play 701 (Generic spell cast), not 718");
+  }
+
+  // 2. Summon SimulationCueKind::cast (1 Brownie -> 701) must NOT be suppressed when summons increments.
+  {
+    audio.clearPlayedHistory();
+    audio.advanceClockForTests(300u);
+    mnm::shell::BattleAudioSnapshot before, after;
+    before.summons = 0u;
+    after.summons = 1u;
+    before.simulationCueCursor = 10u;
+    after.simulationCueCursor = 11u;
+    after.simulationCues.push_back(
+        {11u, mnm::encounter::SimulationCueKind::cast, 1u, 0u, 0u, nearAnchor});
+    audio.observeTransition(before, after);
+    check(hasSoundId(audio.recentPlayedEvents(), 701),
+          "Summon SimulationCueKind::cast (1 Brownie) must play 701 even when after.summons > before.summons");
+  }
+
+  // 3. Toroidal 3D spatial distance wrapping (Chaos.exe 0x00571310):
+  //    listener=(30,5), emitter=(3,66) on an 80x80 map is 33.0 tiles across the Y seam (< 60),
+  //    whereas non-toroidal distance is 66.7 (> 60 -> culled).
+  {
+    mnm::audio::SoundTuning tuning;
+    tuning.maxSoundDistance = 60u;
+    mnm::audio::SpatialEmitter2D seamEmitter;
+    seamEmitter.x = 3.0f;
+    seamEmitter.y = 66.0f;
+    seamEmitter.baseAttenuation = 0;
+
+    mnm::audio::SpatialListener2D flatListener{30.0f, 5.0f, 0u, true, true, 0.0f, 0.0f};
+    const auto flatRes = mnm::audio::computePe32SpatialMix(tuning, flatListener, seamEmitter);
+    check(!flatRes.audible, "non-toroidal 66.7-tile emitter must cull beyond MaxSoundDistance=60");
+
+    mnm::audio::SpatialListener2D torusListener{30.0f, 5.0f, 0u, true, true, 80.0f, 80.0f};
+    const auto torusRes = mnm::audio::computePe32SpatialMix(tuning, torusListener, seamEmitter);
+    check(torusRes.audible && torusRes.distance < 34.0f,
+          "toroidal 80x80 cross-seam emitter (dist ~33.0) must remain audible under PE32 spatial math");
+  }
+  audio.stop();
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -377,8 +450,9 @@ int main(int argc, char **argv) {
   testMusicVolumeLogarithmicCurveAndUiInterfaceEnter(assetsRoot);
   testScriptTrapSoundsAndPortalCloseCue(assetsRoot);
   testHeadlessOfflineAudioTraceAndPcmHealth(assetsRoot);
+  testPe32CastRoutingAndToroidalSpatialAudio(assetsRoot);
   std::cout << "pure-native-audio-parity-test PASSED (victory/defeat voices, fireball/stone SFX, "
-               "3D distance reach, music dB curve, UI 804, portal close 1042, script trap sounds, "
-               "offline PCM trace/headroom)\n";
+               "3D distance reach, toroidal spatial audio, PE32 cast routing, music dB curve, "
+               "UI 804, portal close 1042, script trap sounds, offline PCM trace/headroom)\n";
   return 0;
 }

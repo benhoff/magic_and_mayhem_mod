@@ -213,6 +213,17 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
         audio_->playSoundIdAt(1029, em, mnm::audio::AudioChannel::spells, 0u);
       }
     }
+    const auto charges = session_->totalPowerSiteChargeActivations();
+    if (charges > lastPowerSiteChargeActivations_) {
+      lastPowerSiteChargeActivations_ = charges;
+      if (const auto cell = session_->lastPowerSiteChargeCell()) {
+        mnm::audio::SpatialEmitter2D em;
+        em.x = float(cell->x);
+        em.y = float(cell->y);
+        em.baseAttenuation = -300;
+        audio_->playSoundIdAt(1029, em, mnm::audio::AudioChannel::spells, 250u);
+      }
+    }
   }
   if (before.result == BattleResult::playing && after.result != BattleResult::playing) {
     maybeAutoSaveReplay(after.result);
@@ -404,6 +415,17 @@ void PureNativeBattleWindow::stepSession() {
         em.y = float(cell->y);
         em.baseAttenuation = -600;
         audio_->playSoundIdAt(1029, em, mnm::audio::AudioChannel::spells, 0u);
+      }
+    }
+    const auto charges = session_->totalPowerSiteChargeActivations();
+    if (charges > lastPowerSiteChargeActivations_) {
+      lastPowerSiteChargeActivations_ = charges;
+      if (const auto cell = session_->lastPowerSiteChargeCell()) {
+        mnm::audio::SpatialEmitter2D em;
+        em.x = float(cell->x);
+        em.y = float(cell->y);
+        em.baseAttenuation = -300;
+        audio_->playSoundIdAt(1029, em, mnm::audio::AudioChannel::spells, 250u);
       }
     }
   }
