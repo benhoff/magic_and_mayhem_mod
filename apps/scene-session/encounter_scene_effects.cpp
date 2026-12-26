@@ -10,6 +10,58 @@
 #include <unordered_map>
 
 namespace mnm::scene {
+void EncounterScene::syncActivePrintFxBindings() {
+  bindings_.activePrintFxSteps.clear();
+  if (!bindings_.enableStatusPrintFx || activePrintFx_.empty())
+    return;
+  for (const auto &[id, playback] : activePrintFx_) {
+    if (const auto *step = render::currentPrintFxStep(playback, printFxCatalog_))
+      bindings_.activePrintFxSteps[id] = *step;
+  }
+}
+
+void EncounterScene::syncPe32MagicMistFromState(const command_session::Continuation &state) {
+  if (!pe32MagicMist_ || !state.native.wizards)
+    return;
+  const auto &wiz = *state.native.wizards;
+  const auto dims = state.world.dimensions;
+  const int maxZ = std::max(0, dims.z - 1);
+  for (std::size_t ei = 0u; ei < wiz.effects.size(); ++ei) {
+    const auto &eff = wiz.effects[ei];
+    if (!eff.active || !eff.extended || eff.spell != 77u)
+      continue;
+    const std::uint64_t mistKey =
+        (std::uint64_t(ei) << 32u) | std::uint64_t(eff.generation);
+    const auto mit = wiz.magicMistColumns.find(mistKey);
+    if (mit != wiz.magicMistColumns.end() && !mit->second.empty()) {
+      for (const auto &[colKey, zRange] : mit->second) {
+        const int cx = static_cast<int>(colKey & 0xffffu);
+        const int cy = static_cast<int>((colKey >> 16u) & 0xffffu);
+        if (cx < 0 || cx >= dims.x || cy < 0 || cy >= dims.y)
+          continue;
+        const auto existing = pe32MagicMist_->cellAt(cx, cy);
+        const std::uint8_t frame =
+            existing.ttl > 0u
+                ? existing.animFrame
+                : static_cast<std::uint8_t>((cx * 7 + cy * 13) % 6);
+        const std::uint8_t delay =
+            existing.ttl > 0u ? existing.animDelay
+                              : static_cast<std::uint8_t>(1 + ((cx + cy) & 3));
+        const std::int8_t z0 = static_cast<std::int8_t>(std::clamp(zRange.first, 0, maxZ));
+        const std::int8_t z1 = static_cast<std::int8_t>(std::clamp(zRange.second, int(z0), maxZ));
+        pe32MagicMist_->setCell(cx, cy, 16u, z0, z1, frame, delay);
+      }
+    } else if (eff.extended->appliedCount > 0u) {
+      const int rad = std::clamp<int>(static_cast<int>(eff.extended->radius), 1, 10);
+      const int z0 = std::clamp<int>(eff.extended->aim.z, 0, maxZ);
+      const int z1 = std::min<int>(z0 + 2, maxZ);
+      pe32MagicMist_->stampDisk(
+          eff.extended->aim.x, eff.extended->aim.y, rad, 16u,
+          static_cast<std::int8_t>(z0), static_cast<std::int8_t>(z1));
+    }
+  }
+}
+
 void EncounterScene::seedPrintFxTracker(const command_session::Continuation &state) {
   trackedActors_.clear();
   activePrintFx_.clear();
@@ -57,6 +109,8 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
   activePortalRings_.clear();
   nextPortalRingSlot_ = 62000u;
   if (mission_) {
+    const std::size_t maxRingFrames =
+        portalRingVisual_ ? portalRingVisual_->quadrants[0].size() : 61u;
     for (const auto &portal : mission_->portals()) {
       PortalVisualState st;
       st.eventId = portal.eventId;
@@ -67,6 +121,17 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
         st.index = 0u;
       }
       portalVisualStates_.push_back(st);
+      if (portal.entryStarted && portal.entryElapsedTicks < maxRingFrames) {
+        ActivePortalRingEffect ring;
+        ring.slotBase = nextPortalRingSlot_;
+        nextPortalRingSlot_ += 4u;
+        if (nextPortalRingSlot_ >= 63000u)
+          nextPortalRingSlot_ = 62000u;
+        ring.eventId = portal.eventId;
+        ring.cell = st.cell;
+        ring.frameIndex = portal.entryElapsedTicks;
+        activePortalRings_.push_back(ring);
+      }
     }
   }
   if (encounterProfile_) {
@@ -337,6 +402,9 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
     trackedCreatureProjectiles_[{pi, pr.generation}] =
         TrackedCreatureProjectileVisual{pr.spell, fine, cell};
   }
+  syncPe32MagicMistFromState(state);
+  syncArtifactPickupVisuals(state, 0u);
+  syncActivePrintFxBindings();
 }
 
 void EncounterScene::spawnWizardDeathExplosion(

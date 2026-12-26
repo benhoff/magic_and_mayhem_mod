@@ -443,7 +443,35 @@ void PureNativeBattleWindow::stepSession() {
   }
 
   const auto before = lastAudioSnapshot_;
+  const auto beforeTick = session_->tick();
   session_->step();
+  const bool advanced = session_->tick() > beforeTick;
+  if (advanced && battleTimeLimit_.enabled && !battleTimeLimit_.expired) {
+    if (mnm::game::pe32StepBattleTimeLimit(battleTimeLimit_)) {
+      pause();
+      feedback_ = QStringLiteral("Battle time limit reached");
+      bool playerWon = true;
+      const auto scores = quickBattleWizardScores();
+      if (scores.size() >= 2u) {
+        const auto &p0 = scores[0];
+        for (std::size_t i = 1u; i < scores.size(); ++i) {
+          if (scores[i].score > p0.score ||
+              (scores[i].score == p0.score && scores[i].alive && !p0.alive)) {
+            playerWon = false;
+            break;
+          }
+        }
+      }
+      if (music_) {
+        if (playerWon)
+          music_->enterVictory(120);
+        else
+          music_->enterDefeat(120);
+      }
+      Q_EMIT battleOutcomeContinued(playerWon, std::uint32_t(session_->tick()));
+      return;
+    }
+  }
   if (replay_.isRecording())
     replay_.onRecordedTickAdvanced(*session_);
   const auto status = session_->battle();
@@ -1202,6 +1230,18 @@ void PureNativeBattleWindow::bindAudioAndResetSessionUi(
   lastAudioSnapshot_ = mnm::shell::captureBattleAudioSnapshot(
       session_->committed(), session_->battle(), &vis,
       prof ? &prof->native.terrain : nullptr, prof ? prof->waterLevel : 0u);
+  if (audio_)
+    audio_->syncLoops(lastAudioSnapshot_.activeLoopEmitters);
+  if (battleTimeLimit_.enabled && checkpoint) {
+    const std::uint32_t elapsed = session_->tick();
+    if (elapsed >= battleTimeLimit_.totalTicks) {
+      battleTimeLimit_.remainingTicks = 0u;
+      battleTimeLimit_.expired = true;
+    } else {
+      battleTimeLimit_.remainingTicks = battleTimeLimit_.totalTicks - elapsed;
+      battleTimeLimit_.expired = false;
+    }
+  }
   if (music_) {
     const std::string musicLabel =
         !status.realmLabel.empty() ? status.realmLabel : std::string("Celtic/Plains");
@@ -1217,6 +1257,8 @@ void PureNativeBattleWindow::bindAudioAndResetSessionUi(
   lastHoverHint_ = {};
   lastMissionRewardCount_ = missionInfo ? missionInfo->rewardHistory.size() : 0u;
   lastMissionDoorEventCount_ = missionInfo ? missionInfo->doorEventHistory.size() : 0u;
+  lastPowerSiteAmbientPulses_ = session_->totalPowerSiteAmbientPulses();
+  lastPowerSiteChargeActivations_ = session_->totalPowerSiteChargeActivations();
   trackedPortalAudio_.clear();
   if (missionInfo) {
     trackedPortalAudio_.reserve(missionInfo->portals.size());
@@ -1261,6 +1303,10 @@ void PureNativeBattleWindow::bindAudioAndResetSessionUi(
     resumeAfterDialogue_ = !isReplayMode();
     if (router_)
       router_->setSuspended(true);
+  } else if (missionInfo && missionInfo->pausedForDialogue && missionInfo->pendingDialogue) {
+    session_->applyDialogueFocus(*missionInfo->pendingDialogue);
+    resumeAfterDialogue_ = !isReplayMode();
+    syncDialogueAnimTimer();
   }
   syncDialogueMusicDucking();
   if (missionInfo) {
@@ -1518,6 +1564,7 @@ void PureNativeBattleWindow::file(bool save) {
       return;
     }
     start(path, 0);
+    display();
     lastQuickSavePath_ = path;
     return;
   }

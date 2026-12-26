@@ -1,4 +1,5 @@
 #include "save_library.hpp"
+#include "mission_checkpoint_format.hpp"
 #include "../simulation/doors_gates.hpp"
 #include "../simulation/scenario_actions.hpp"
 #include <algorithm>
@@ -19,28 +20,29 @@ constexpr std::array<std::uint8_t, 8> kWorldMagic{{'M', 'N', 'M', 'N', 'W', 'L',
 constexpr std::array<std::uint8_t, 8> kBattleMagic{{'M', 'N', 'M', 'B', 'A', 'T', '0', '1'}};
 constexpr std::array<std::uint8_t, 8> kSkirmishMagic{{'M', 'N', 'M', 'M', 'A', 'P', '0', '1'}};
 constexpr std::array<std::uint8_t, 8> kWizardMagic{{'M', 'N', 'M', 'W', 'I', 'Z', '0', '1'}};
-constexpr std::array<std::uint8_t, 8> kMissionMagic{{'M', 'N', 'M', 'M', 'I', 'S', '0', '1'}};
+constexpr std::array<std::uint8_t, 8> kMissionMagic = kMissionCheckpointMagic;
 constexpr std::array<std::uint8_t, 8> kReplayMagic{{'M', 'N', 'M', 'R', 'E', 'P', '0', '1'}};
 constexpr std::array<std::uint8_t, 8> kDoorMagic{{'M', 'N', 'M', 'D', 'R', '0', '1', 0}};
 constexpr std::array<std::uint8_t, 4> kLegacySavMagic{{'S', 'A', 'V', 0}};
 
-constexpr std::uint32_t kMissionVersionV1 = 1u;
-constexpr std::uint32_t kMissionVersionV2 = 2u;
-constexpr std::uint32_t kMissionVersionV3 = 3u;
-constexpr std::uint32_t kMissionVersionV4 = 4u;
-constexpr std::uint32_t kMissionVersionV5 = 5u;
-constexpr std::uint32_t kMissionVersionV6 = 6u;
-constexpr std::uint32_t kMissionVersionV7 = 7u;
-constexpr std::uint32_t kMissionVersionV8 = 8u;
-constexpr std::uint32_t kMissionVersionV9 = 9u;
-constexpr std::uint32_t kMissionVersionV10 = 10u;
-constexpr std::uint32_t kMissionVersionV11 = 11u;
-constexpr std::uint32_t kMissionVersionV12 = 12u;
-constexpr std::uint32_t kMissionVersionV13 = 13u;
-constexpr std::uint32_t kMissionVersionV14 = 14u;
-constexpr std::uint32_t kMissionVersionV15 = 15u;
-constexpr std::uint32_t kMissionMaxString = 8192u;
-constexpr std::uint32_t kMissionMaxList = 4096u;
+constexpr std::uint32_t kMissionVersionV2 = kMissionCheckpointV2;
+constexpr std::uint32_t kMissionVersionV3 = kMissionCheckpointV3;
+constexpr std::uint32_t kMissionVersionV4 = kMissionCheckpointV4;
+constexpr std::uint32_t kMissionVersionV5 = kMissionCheckpointV5;
+constexpr std::uint32_t kMissionVersionV6 = kMissionCheckpointV6;
+constexpr std::uint32_t kMissionVersionV7 = kMissionCheckpointV7;
+constexpr std::uint32_t kMissionVersionV8 = kMissionCheckpointV8;
+constexpr std::uint32_t kMissionVersionV9 = kMissionCheckpointV9;
+constexpr std::uint32_t kMissionVersionV10 = kMissionCheckpointV10;
+constexpr std::uint32_t kMissionVersionV11 = kMissionCheckpointV11;
+constexpr std::uint32_t kMissionVersionV12 = kMissionCheckpointV12;
+constexpr std::uint32_t kMissionVersionV13 = kMissionCheckpointV13;
+constexpr std::uint32_t kMissionVersionV14 = kMissionCheckpointV14;
+constexpr std::uint32_t kMissionVersionV15 = kMissionCheckpointV15;
+static_assert(kMissionCheckpointCurrentVersion == kMissionVersionV15,
+              "Update inspectMissionCheckpointBytes() when bumping kMissionCheckpointCurrentVersion");
+constexpr std::uint32_t kMissionMaxString = kMissionCheckpointMaxString;
+constexpr std::uint32_t kMissionMaxList = kMissionCheckpointMaxList;
 constexpr std::uint32_t kLegacySavVersion = 20u;
 constexpr std::size_t kLegacySavMinBytes = 12u + 0x200u;
 
@@ -259,7 +261,7 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
         r.need(r.u8() == b, "invalid MNMMIS01 mission checkpoint signature");
     const auto version = r.u32();
     out.formatVersion = version;
-    r.need(version >= kMissionVersionV1 && version <= kMissionVersionV15,
+    r.need(version >= kMissionCheckpointMinVersion && version <= kMissionCheckpointCurrentVersion,
            "unsupported MNMMIS01 mission checkpoint version");
 
     Limits worldLimits = limits.worldLimits;
@@ -487,7 +489,8 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
     }
     if (version >= kMissionVersionV13) {
         const auto lsCount = r.u32();
-        r.need(lsCount <= 1024u, "MNMMIS01 savedLightningSegments count exceeds limit");
+        r.need(lsCount <= kMissionCheckpointMaxLightningSegments,
+               "MNMMIS01 savedLightningSegments count exceeds limit");
         for (std::uint32_t i = 0; i < lsCount; ++i) {
             (void)r.i32(); // x0
             (void)r.i32(); // y0

@@ -1,4 +1,5 @@
 #include "campaign_mission_internal.hpp"
+#include "../../game/persistence/mission_checkpoint_format.hpp"
 #include "../../game/persistence/snapshot.hpp"
 #include <algorithm>
 #include <fstream>
@@ -9,11 +10,11 @@ using namespace mission_detail;
 namespace {
 
 // Binary codec for MNMMIS01 CampaignMissionCheckpoint.
-constexpr std::array<std::uint8_t, 8> kMissionMagic{{'M', 'N', 'M', 'M', 'I', 'S', '0', '1'}};
-constexpr std::uint32_t kMissionVersion = 15;
-constexpr std::size_t kMaxMissionBytes = 32u * 1024u * 1024u;
-constexpr std::uint32_t kMaxString = 8192;
-constexpr std::uint32_t kMaxList = 4096;
+constexpr auto kMissionMagic = game::kMissionCheckpointMagic;
+constexpr std::uint32_t kMissionVersion = game::kMissionCheckpointCurrentVersion;
+constexpr std::size_t kMaxMissionBytes = game::kMissionCheckpointMaxBytes;
+constexpr std::uint32_t kMaxString = game::kMissionCheckpointMaxString;
+constexpr std::uint32_t kMaxList = game::kMissionCheckpointMaxList;
 
 struct MisWriter {
   game::Bytes out;

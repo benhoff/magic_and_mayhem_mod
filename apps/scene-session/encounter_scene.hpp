@@ -833,6 +833,8 @@ class EncounterScene {
   void prewarmEncounterResources();
   void populateArtAtlasEffectSpecs();
   void seedPrintFxTracker(const command_session::Continuation &);
+  void syncActivePrintFxBindings();
+  void syncPe32MagicMistFromState(const command_session::Continuation &state);
   void spawnWizardDeathExplosion(const command_session::model::AutonomousCreature &wizard,
                                  const command_session::model::Extent &dims);
   void spawnWizardDeathFirework(const ActiveWizardDeathEffect &parent,

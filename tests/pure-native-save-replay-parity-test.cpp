@@ -1,8 +1,12 @@
 #include "pure_native_battle.hpp"
+#include "pure_native_battle_audio.hpp"
 #include "pure_native_battle_replay.hpp"
 #include "pure_native_campaign_state.hpp"
+#include "native_dialogue_card.hpp"
 #include "../apps/command-session/runtime.hpp"
 #include "../apps/native-encounter/campaign_mission.hpp"
+#include "../apps/native-encounter/encounter_combat_api.hpp"
+#include "../apps/native-encounter/encounter_types.hpp"
 #include "../assets/persistence.hpp"
 #include "../assets/save_world.hpp"
 #include "../game/persistence/battle_replay.hpp"
@@ -12,10 +16,12 @@
 #include "../game/persistence/snapshot.hpp"
 #include "../game/simulation/scenario_runner.hpp"
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSurfaceFormat>
+#include <QTemporaryDir>
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -677,6 +683,520 @@ void auditRealWineSavCorpus(const fs::path &installRoot,
             << " battleOk=" << battleOk << " portalsVerified=" << portalVerified << ")\n";
 }
 
+void injectMidActionChaosState(cs::Continuation &c, bool addDisenchant = true) {
+  require(!c.world.creatures.empty() && c.native.wizards.has_value(),
+          "mid-action chaos state requires active wizard continuation");
+  const auto dims = c.world.dimensions;
+  const auto wizPos = c.world.creatures[0].ai.position;
+  const int cx = std::clamp(wizPos.x, 1, std::max(1, dims.x - 2));
+  const int cy = std::clamp(wizPos.y, 1, std::max(1, dims.y - 2));
+  const int cz = std::clamp(wizPos.z, 0, std::max(0, dims.z - 1));
+
+  // 1. Equip Excalibur (animationKind == 1) on player wizard, mark a local-owner
+  //    living actor as an illusion (block7c = 1) so activePrintFx_ is populated, and
+  //    equip Ornithopter (animationKind == 2) on a second living actor without mutating
+  //    its army owner (preserving ownerPlanner commander ownership invariants).
+  c.world.creatures[0].animationKind = 1u;
+  unsigned illusionSlot = 0u;
+  unsigned orniSlot = UINT32_MAX;
+  for (unsigned i = 1u; i < c.world.creatures.size(); ++i) {
+    if (!c.world.creatures[i].ai.active || c.world.creatures[i].ai.health <= 0)
+      continue;
+    if (c.world.creatures[i].ai.owner == 0 && illusionSlot == 0u)
+      illusionSlot = i;
+    if (orniSlot == UINT32_MAX)
+      orniSlot = i;
+  }
+  c.world.creatures[illusionSlot].block7c = 1u;
+  if (orniSlot != UINT32_MAX)
+    c.world.creatures[orniSlot].animationKind = 2u;
+
+  auto &wiz = *c.native.wizards;
+  auto allocEffectSlot = [&]() -> unsigned {
+    for (unsigned i = 0u; i < wiz.effects.size(); ++i) {
+      if (!wiz.effects[i].active)
+        return i;
+    }
+    wiz.effects.emplace_back();
+    return unsigned(wiz.effects.size() - 1u);
+  };
+
+  // 2. Active Magic Mist (SPELL_77) with persisted magicMistColumns.
+  {
+    const unsigned mistSlot = allocEffectSlot();
+    auto &ef = wiz.effects[mistSlot];
+    ef.active = true;
+    ef.spell = 77u;
+    ef.generation = std::max(1u, ef.generation + 1u);
+    cs::NativeExtendedEffect ex;
+    ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+    ex.owner = 0u;
+    ex.source = 0u;
+    ex.origin = {cx, cy, cz};
+    ex.aim = {cx, cy, cz};
+    ex.radius = 3u;
+    ex.remainingTicks = 40u;
+    ex.appliedCount = 1u;
+    ef.extended = ex;
+    const std::uint64_t mistKey =
+        (std::uint64_t(mistSlot) << 32u) | std::uint64_t(ef.generation);
+    auto &cols = wiz.magicMistColumns[mistKey];
+    const std::uint32_t colKey =
+        (static_cast<std::uint32_t>(cy) << 16u) | static_cast<std::uint32_t>(cx);
+    cols[colKey] = {cz, std::min(std::max(0, dims.z - 1), cz + 2)};
+  }
+
+  // 3. Active Fire (SPELL_58) persistentZone for audio loop + dynamic lighting.
+  {
+    const unsigned fireSlot = allocEffectSlot();
+    auto &ef = wiz.effects[fireSlot];
+    ef.active = true;
+    ef.spell = 58u;
+    ef.generation = std::max(1u, ef.generation + 1u);
+    cs::NativeExtendedEffect ex;
+    ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+    ex.owner = 0u;
+    ex.source = 0u;
+    ex.origin = {cx, cy, cz};
+    ex.aim = {cx, cy, cz};
+    ex.radius = 2u;
+    ex.remainingTicks = 50u;
+    ex.appliedCount = 2u;
+    ex.trailCells.push_back({cx, cy, cz});
+    ef.extended = ex;
+  }
+
+  // 4. Active Gooey Blob (SPELL_33) persistentZone for audio loop rehydration.
+  {
+    const unsigned blobSlot = allocEffectSlot();
+    auto &ef = wiz.effects[blobSlot];
+    ef.active = true;
+    ef.spell = 33u;
+    ef.generation = std::max(1u, ef.generation + 1u);
+    cs::NativeExtendedEffect ex;
+    ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+    ex.owner = 0u;
+    ex.source = 0u;
+    ex.origin = {cx, cy, cz};
+    ex.aim = {cx, cy, cz};
+    ex.radius = 2u;
+    ex.remainingTicks = 50u;
+    ex.appliedCount = 1u;
+    ex.trailCells.push_back({cx, cy, cz});
+    ef.extended = ex;
+  }
+
+  // 5. Active Disenchant (SPELL_43) ET 45 sparkle nodes.
+  if (addDisenchant) {
+    cs::NativeWizardState::Pe32DisenchantNode node;
+    node.cell = {cx, cy, cz};
+    node.fireTick = c.native.tick + 8u;
+    node.owner = 0u;
+    wiz.disenchantNodes.push_back(node);
+  }
+}
+
+void testMidActionSceneRehydrationChaos(const fs::path &installRoot) {
+  QTemporaryDir tmp;
+  require(tmp.isValid(), "failed to create temp dir for Test8");
+  const fs::path tmpDir = tmp.path().toStdString();
+
+  // --- Part A: Campaign Mission (Celtic R1) mid-action frame-0 rehydration ---
+  enc::InstalledMissionLoadOptions opts;
+  opts.realm = "Celtic";
+  opts.regionId = 1;
+  opts.difficulty = 1;
+  opts.autoCompleteDialogue = true;
+  opts.stitchFullRegion = true;
+  opts.loadCampaignWizardProfiles = true;
+  opts.seed = 42u;
+
+  auto scene = mnm::scene::EncounterScene::createMissionUnique(installRoot, opts);
+  for (int t = 0; t < 12; ++t)
+    (void)scene->stepSimulationOnly();
+  scene->renderInterpolated(1.0);
+
+  // Spawn a genuine artifact world object right at Cornelius's tile and step 1 tick
+  // so an in-flight ActiveArtifactPickup is persisted inside the checkpoint backend.
+  {
+    const auto p0 = scene->committed().world.creatures.at(0).ai.position;
+    cs::NativeWorldObject artifact;
+    artifact.active = true;
+    artifact.category = cs::NativeWorldObjectKind::talisman;
+    artifact.objectType = 51u; // Talisman/artefact pickup
+    artifact.position = {p0.x, p0.y, p0.z};
+    (void)scene->spawnWorldObject(std::move(artifact));
+    scene->step();
+  }
+
+  // Inject simultaneous mid-action state (Magic Mist, Fire, Gooey Blob, Disenchant,
+  // local illusion PrintFX, Excalibur animationKind=1, Ornithopter animationKind=2).
+  require(scene->mutateSandboxState([](cs::Continuation &c) { injectMidActionChaosState(c, true); }),
+          "Test8: mutateSandboxState failed on mission");
+  const bool hadActivePickup = !enc::activeArtifactPickups(scene->committed()).empty();
+
+  // Add an open mid-entry portal into the exported checkpoint so we also verify
+  // frame-0 rehydration of 4-quadrant PORTAL_RING effects on reload.
+  const fs::path misPath = tmpDir / "mid_action_celtic1.mis";
+  require(scene->saveMissionCheckpoint(misPath).durable, "Test8: saveMissionCheckpoint failed");
+  {
+    auto bytes = enc::readMissionCheckpointFile(misPath);
+    auto cp = enc::decodeMissionCheckpoint(bytes);
+    const auto p0 = scene->committed().world.creatures.at(0).ai.position;
+    enc::MissionPortal portal;
+    portal.eventId = 777u;
+    portal.locationName = "ChaosMidEntryPortal";
+    portal.exitCharacter = "Cornelius";
+    portal.scriptPosition = {p0.x, p0.y, p0.z};
+    portal.arenaPosition = {p0.x, p0.y, p0.z};
+    portal.open = true;
+    portal.entryStarted = true;
+    portal.entryElapsedTicks = 12u;
+    portal.exitingSlot = 0u;
+    portal.openedTick = scene->tick();
+    portal.effectType = 62u;
+    cp.portals.push_back(portal);
+    require(enc::writeMissionCheckpointFile(misPath, enc::encodeMissionCheckpoint(cp)).durable,
+            "Test8: rewrite mid-entry portal checkpoint failed");
+  }
+  const auto misMeta = game::inspectSaveFile(misPath);
+  require(misMeta.valid && misMeta.format == game::SaveFormatKind::missionCheckpoint,
+          "Test8: inspectSaveFile rejected mid-action MNMMIS01: " + misMeta.errorDetail);
+
+  const auto savedShroud =
+      scene->pe32LightFow() ? scene->pe32LightFow()->shroudGrid() : std::vector<std::int8_t>{};
+
+  // Cold-load via openMissionUnique AND verify Frame-0 state BEFORE any step() or publishState().
+  auto reloadedUnique = mnm::scene::EncounterScene::openMissionUnique(installRoot, opts, misPath);
+  require(!reloadedUnique->bindings().activePrintFxSteps.empty(),
+          "Test8: Frame-0 bindings().activePrintFxSteps empty after openMissionUnique (illusion PrintFX lost!)");
+  require(reloadedUnique->pe32MagicMist() && reloadedUnique->pe32MagicMist()->active(),
+          "Test8: Frame-0 pe32MagicMist not active after openMissionUnique (Magic Mist invisible on reload!)");
+  require(reloadedUnique->hasActivePortalExitEffects(),
+          "Test8: Frame-0 activePortalRings missing after openMissionUnique (mid-entry portal ring lost!)");
+  bool sawDisenchantVisual = false;
+  bool sawPickupVisual = false;
+  for (const auto &tv : reloadedUnique->bindings().transientEffectVisuals) {
+    if (tv.effectType == 45u)
+      sawDisenchantVisual = true;
+    if (tv.effectType == 38u || tv.effectType == 39u || tv.effectType == 55u || tv.effectType == 88u)
+      sawPickupVisual = true;
+  }
+  require(sawDisenchantVisual,
+          "Test8: Frame-0 Disenchant sparkle visual missing after openMissionUnique");
+  if (hadActivePickup) {
+    require(sawPickupVisual,
+            "Test8: Frame-0 active artifact pickup visual missing after openMissionUnique");
+  }
+  if (!savedShroud.empty()) {
+    require(reloadedUnique->pe32LightFow() &&
+                reloadedUnique->pe32LightFow()->shroudGrid() == savedShroud,
+            "Test8: FOW shroud grid did not survive MNMMIS01 reload");
+  }
+  require(!reloadedUnique->present().isNull(),
+          "Test8: Frame-0 present() returned null image after openMissionUnique");
+
+  // Cold-load via openMission (by-value) with mismatched seed to verify profile sync.
+  enc::InstalledMissionLoadOptions mismatchedOpts = opts;
+  mismatchedOpts.seed = 9999u;
+  auto reloadedByVal = mnm::scene::EncounterScene::openMission(installRoot, mismatchedOpts, misPath);
+  require(reloadedByVal.encounterProfile() &&
+              reloadedByVal.encounterProfile()->bytes == reloadedUnique->encounterProfile()->bytes,
+          "Test8: openMission (by-value) failed to sync loaded.profile from checkpoint");
+  require(!reloadedByVal.bindings().activePrintFxSteps.empty() &&
+              reloadedByVal.pe32MagicMist() && reloadedByVal.pe32MagicMist()->active() &&
+              reloadedByVal.hasActivePortalExitEffects(),
+          "Test8: openMission (by-value) Frame-0 rehydration incomplete");
+
+  // Step both reloaded scenes 5 ticks and verify zero divergence.
+  for (int t = 0; t < 5; ++t) {
+    (void)reloadedUnique->stepSimulationOnly();
+    (void)reloadedByVal.stepSimulationOnly();
+  }
+  reloadedUnique->renderInterpolated(1.0);
+  reloadedByVal.renderInterpolated(1.0);
+  require(reloadedUnique->tick() == reloadedByVal.tick() &&
+              reloadedUnique->committed().world.creatures[0].ai.health ==
+                  reloadedByVal.committed().world.creatures[0].ai.health,
+          "Test8: post-reload 5-tick evolution diverged between openMissionUnique and openMission");
+
+  // Test restoreReplaySnapshotInPlace clears stale dialogueFocus_ and hermesVisual_.
+  const auto snapBytes = reloadedUnique->encodeReplaySnapshot();
+  reloadedUnique->showOpeningHermesDialogue();
+  require(reloadedUnique->dialogueFocus().active,
+          "Test8: expected showOpeningHermesDialogue to activate dialogueFocus");
+  const bool hadHermes = reloadedUnique->hasActiveHermesVisual();
+  require(reloadedUnique->restoreReplaySnapshotInPlace(snapBytes),
+          "Test8: restoreReplaySnapshotInPlace failed");
+  require(!reloadedUnique->dialogueFocus().active,
+          "Test8: restoreReplaySnapshotInPlace leaked stale dialogueFocus_");
+  if (hadHermes) {
+    require(!reloadedUnique->hasActiveHermesVisual(),
+            "Test8: restoreReplaySnapshotInPlace leaked stale hermesVisual_");
+  }
+  require(!reloadedUnique->bindings().activePrintFxSteps.empty() &&
+              reloadedUnique->pe32MagicMist() && reloadedUnique->pe32MagicMist()->active(),
+          "Test8: restoreReplaySnapshotInPlace failed to rehydrate activePrintFxSteps / pe32MagicMist");
+
+  // --- Part B: Underwater Greek Region 6 (Styx) mid-action reload ---
+  {
+    enc::InstalledMissionLoadOptions g6Opts = opts;
+    g6Opts.realm = "Greek";
+    g6Opts.regionId = 6;
+    auto g6 = mnm::scene::EncounterScene::createMissionUnique(installRoot, g6Opts);
+    require(g6->encounterProfile() && g6->encounterProfile()->waterLevel > 0u,
+            "Test8: Greek R6 expected waterLevel > 0");
+    for (int t = 0; t < 8; ++t)
+      (void)g6->stepSimulationOnly();
+    g6->renderInterpolated(1.0);
+    require(g6->mutateSandboxState([](cs::Continuation &c) { injectMidActionChaosState(c, true); }),
+            "Test8: mutateSandboxState failed on Greek R6");
+    const fs::path g6Path = tmpDir / "mid_action_greek6.mis";
+    require(g6->saveMissionCheckpoint(g6Path).durable, "Test8: Greek R6 save failed");
+    auto g6Reloaded = mnm::scene::EncounterScene::openMissionUnique(installRoot, g6Opts, g6Path);
+    require(g6Reloaded->encounterProfile()->waterLevel == g6->encounterProfile()->waterLevel &&
+                g6Reloaded->pe32MagicMist() && g6Reloaded->pe32MagicMist()->active() &&
+                !g6Reloaded->bindings().activePrintFxSteps.empty() &&
+                !g6Reloaded->present().isNull(),
+            "Test8: Greek R6 underwater mid-action Frame-0 rehydration failed");
+    for (int t = 0; t < 5; ++t)
+      (void)g6Reloaded->stepSimulationOnly();
+    g6Reloaded->renderInterpolated(1.0);
+  }
+
+  // --- Part C: Quick Battle (.mnw) EncounterScene::open Frame-0 rehydration ---
+  {
+    enc::RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.enableFullSpellbook = true;
+    auto state = enc::newRealmBattle(installRoot, req, 77u);
+    auto qb = std::make_unique<mnm::scene::EncounterScene>(installRoot, std::move(state));
+    for (int t = 0; t < 6; ++t)
+      (void)qb->stepSimulationOnly();
+    qb->renderInterpolated(1.0);
+    require(qb->mutateSandboxState([](cs::Continuation &c) { injectMidActionChaosState(c, true); }),
+            "Test8: mutateSandboxState failed on Quick Battle");
+    const fs::path mnwPath = tmpDir / "mid_action_qb.mnw";
+    require(game::writeSnapshot(mnwPath, qb->world().state(), true).durable,
+            "Test8: Quick Battle writeSnapshot failed");
+    require(game::inspectSaveFile(mnwPath).valid, "Test8: Quick Battle .mnw rejected by save_library");
+    auto qbReloaded = mnm::scene::EncounterScene::open(installRoot, mnwPath);
+    require(!qbReloaded.bindings().activePrintFxSteps.empty(),
+            "Test8: Quick Battle Frame-0 activePrintFxSteps empty after open()");
+    require(qbReloaded.pe32MagicMist() && qbReloaded.pe32MagicMist()->active(),
+            "Test8: Quick Battle Frame-0 pe32MagicMist not active after open()");
+    require(!qbReloaded.present().isNull(),
+            "Test8: Quick Battle Frame-0 present() null after open()");
+    for (int t = 0; t < 5; ++t)
+      (void)qbReloaded.stepSimulationOnly();
+    qbReloaded.renderInterpolated(1.0);
+  }
+
+  std::cout << "[PASS] Test8_MidActionSceneRehydrationChaos\n";
+}
+
+void testMidActionBattleWindowQuickSaveLoadRehydration(const fs::path &installRoot) {
+  QTemporaryDir tmp;
+  require(tmp.isValid(), "failed to create temp dir for Test9");
+  const fs::path ckDir = fs::path(tmp.path().toStdString()) / "checkpoints";
+
+  // --- Subtest A: Mid-dialogue F5 / F8 quick-save & reload restores focus, card, and auto-resume ---
+  {
+    PureNativeBattleOptions opts;
+    opts.assetsRoot = installRoot;
+    opts.seed = 42u;
+    opts.enableAudio = true;
+    opts.silentAudio = true;
+    opts.checkpointDir = ckDir / "dialogue";
+    opts.mission.enabled = true;
+    opts.mission.realm = "Celtic";
+    opts.mission.regionId = 1;
+    opts.mission.difficulty = 1;
+
+    PureNativeBattleWindow win(opts);
+    win.resize(1280, 760);
+    win.show();
+    QElapsedTimer wall;
+    wall.start();
+    while (!win.isSessionReady() && wall.elapsed() < 5000)
+      QApplication::processEvents(QEventLoop::AllEvents, 16);
+    require(win.isSessionReady(), "Test9A: campaign battle window failed to initialize");
+
+    // Step until the opening scripted dialogue triggers and pauses the mission.
+    for (int guard = 0; guard < 120; ++guard) {
+      if (const auto m = win.session()->missionStatus();
+          m && m->pausedForDialogue && m->pendingDialogue) {
+        break;
+      }
+      win.stepSimulationTicksForTests(1);
+      QApplication::processEvents();
+    }
+    const auto beforeDlg = win.session()->missionStatus();
+    require(beforeDlg && beforeDlg->pausedForDialogue && beforeDlg->pendingDialogue,
+            "Test9A: Celtic R1 did not pause for opening dialogue");
+    const std::uint32_t savedDlgEventId = beforeDlg->pendingDialogue->eventId;
+
+    QString err;
+    require(win.quickSaveCheckpoint(&err), "Test9A: quickSaveCheckpoint failed: " + err.toStdString());
+    require(win.quickLoadCheckpoint(&err), "Test9A: quickLoadCheckpoint failed: " + err.toStdString());
+    QApplication::processEvents();
+
+    const auto afterDlg = win.session()->missionStatus();
+    require(afterDlg && afterDlg->pausedForDialogue && afterDlg->pendingDialogue &&
+                afterDlg->pendingDialogue->eventId == savedDlgEventId,
+            "Test9A: F8 did not preserve pending mission dialogue");
+    require(win.session()->dialogueFocus().active &&
+                win.session()->dialogueFocus().eventId == savedDlgEventId,
+            "Test9A: F8 failed to rehydrate EncounterScene::dialogueFocus for pending mission dialogue");
+    require(win.dialogueCardWidget() && win.dialogueCardWidget()->isVisible(),
+            "Test9A: F8 failed to show dialogueCardWidget for pending mission dialogue");
+    require(!win.isBattleRunning(),
+            "Test9A: battle should stay paused while pending mission dialogue is active after F8");
+
+    // Dismissing the dialogue sequence after F8 must resume the live render loop!
+    require(win.acknowledgeActiveMissionDialogue(true),
+            "Test9A: acknowledgeActiveMissionDialogue failed after F8");
+    QApplication::processEvents();
+    require(!win.session()->dialogueFocus().active,
+            "Test9A: dialogueFocus remained active after dismissing dialogue");
+    require(win.isBattleRunning(),
+            "Test9A: battle remained frozen after dismissing dialogue following F8 quick-load (resumeAfterDialogue_ lost!)");
+    win.pauseBattle();
+  }
+
+  // --- Subtest B: Active Fire/Blob audio loop rehydration across F5 / F8 ---
+  {
+    PureNativeBattleOptions opts;
+    opts.assetsRoot = installRoot;
+    opts.realmScenario = "Celtic/Forest/CFsec01";
+    opts.fullSpellbookOverride = true;
+    opts.seed = 31u;
+    opts.enableAudio = true;
+    opts.silentAudio = true;
+    opts.checkpointDir = ckDir / "audio";
+
+    PureNativeBattleWindow win(opts);
+    win.resize(1280, 760);
+    win.show();
+    win.initializeForTests();
+    QApplication::processEvents();
+    require(win.isSessionReady() && win.battleAudio() && win.battleAudio()->running(),
+            "Test9B: battle window or silent audio failed to initialize");
+
+    auto *mutSession = const_cast<mnm::scene::EncounterScene *>(win.session());
+    require(mutSession->mutateSandboxState([](cs::Continuation &c) { injectMidActionChaosState(c, true); }),
+            "Test9B: mutateSandboxState failed");
+    win.stepSimulationTicksForTests(1);
+    QApplication::processEvents();
+    require(win.battleAudio()->activeLoopCount() > 0u,
+            "Test9B: expected active spell/ambient audio loops before F5");
+
+    QString err;
+    require(win.quickSaveCheckpoint(&err), "Test9B: quickSaveCheckpoint failed: " + err.toStdString());
+    require(win.quickLoadCheckpoint(&err), "Test9B: quickLoadCheckpoint failed: " + err.toStdString());
+    QApplication::processEvents();
+
+    // Immediately after F8 (before stepping any tick!), active Fire/Blob spell loops must be synced.
+    const auto &reloadedSnap = mnm::shell::captureBattleAudioSnapshot(
+        win.session()->committed(), win.session()->battle());
+    require(!reloadedSnap.activeLoopEmitters.empty(),
+            "Test9B: reloaded snapshot lost Fire/Blob activeLoopEmitters");
+    require(win.battleAudio()->activeLoopCount() >= reloadedSnap.activeLoopEmitters.size(),
+            "Test9B: F8 cleared audio loops and failed to re-sync active Fire/Blob loops immediately");
+  }
+
+  // --- Subtest C: Timed Quick Battle GameTime preservation across F5 / F8 ---
+  {
+    PureNativeBattleOptions opts;
+    opts.assetsRoot = installRoot;
+    opts.realmScenario = "Celtic/Forest/CFsec01";
+    opts.seed = 55u;
+    opts.enableAudio = false;
+    opts.silentAudio = true;
+    opts.quickBattleGameTime = 5u; // 5 minutes = 6000 ticks at 20 Hz
+    opts.checkpointDir = ckDir / "gametime";
+
+    PureNativeBattleWindow win(opts);
+    win.resize(1280, 760);
+    win.show();
+    win.initializeForTests();
+    QApplication::processEvents();
+
+    win.stepSimulationTicksForTests(120);
+    QApplication::processEvents();
+    const auto savedTick = win.session()->tick();
+    const auto savedRemaining = win.lastHudSnapshot().missionTimerTicks;
+    require(savedTick == 120u && savedRemaining.has_value() && *savedRemaining == 5880u,
+            "Test9C: expected 5880 remaining ticks at tick 120");
+
+    QString err;
+    require(win.quickSaveCheckpoint(&err), "Test9C: quickSaveCheckpoint failed: " + err.toStdString());
+    win.stepSimulationTicksForTests(80);
+    QApplication::processEvents();
+    require(win.lastHudSnapshot().missionTimerTicks.has_value() &&
+                *win.lastHudSnapshot().missionTimerTicks == 5800u,
+            "Test9C: expected 5800 remaining ticks at tick 200");
+
+    require(win.quickLoadCheckpoint(&err), "Test9C: quickLoadCheckpoint failed: " + err.toStdString());
+    QApplication::processEvents();
+    require(win.session()->tick() == savedTick,
+            "Test9C: tick not restored after F8");
+    require(win.lastHudSnapshot().missionTimerTicks.has_value() &&
+                *win.lastHudSnapshot().missionTimerTicks == 5880u,
+            "Test9C: timed Quick Battle GameTime reset to full duration instead of preserving 5880 ticks after F8!");
+  }
+
+  // --- Subtest D: Rapid 5-cycle mid-action F5 / step / F8 chaos stress ---
+  {
+    PureNativeBattleOptions opts;
+    opts.assetsRoot = installRoot;
+    opts.seed = 88u;
+    opts.enableAudio = true;
+    opts.silentAudio = true;
+    opts.checkpointDir = ckDir / "rapid";
+    opts.mission.enabled = true;
+    opts.mission.realm = "Celtic";
+    opts.mission.regionId = 1;
+    opts.mission.difficulty = 1;
+
+    PureNativeBattleWindow win(opts);
+    win.resize(1280, 760);
+    win.show();
+    win.initializeForTests();
+    QApplication::processEvents();
+    // Skip any opening mission dialogue before rapid F5/F8 cycles.
+    for (int g = 0; g < 10; ++g) {
+      if (const auto m = win.session()->missionStatus(); m && m->pausedForDialogue)
+        (void)win.acknowledgeActiveMissionDialogue(true);
+      else
+        break;
+    }
+
+    auto *mutSession = const_cast<mnm::scene::EncounterScene *>(win.session());
+    require(mutSession->mutateSandboxState([](cs::Continuation &c) { injectMidActionChaosState(c, true); }),
+            "Test9D: initial mutateSandboxState failed");
+    for (int cycle = 0; cycle < 5; ++cycle) {
+      win.stepSimulationTicksForTests(3);
+      QApplication::processEvents();
+      const auto expectedTick = win.session()->tick();
+      QString err;
+      require(win.quickSaveCheckpoint(&err),
+              "Test9D cycle " + std::to_string(cycle) + " F5 failed: " + err.toStdString());
+      win.stepSimulationTicksForTests(4);
+      require(win.quickLoadCheckpoint(&err),
+              "Test9D cycle " + std::to_string(cycle) + " F8 failed: " + err.toStdString());
+      QApplication::processEvents();
+      require(win.session()->tick() == expectedTick,
+              "Test9D cycle " + std::to_string(cycle) + " tick mismatch after F8");
+      require(!win.session()->present().isNull(),
+              "Test9D cycle " + std::to_string(cycle) + " null frame after F8");
+    }
+  }
+
+  std::cout << "[PASS] Test9_MidActionBattleWindowQuickSaveLoadRehydration\n";
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -689,17 +1209,20 @@ int main(int argc, char **argv) {
   QApplication app(argc, argv);
   if (argc < 2) {
     std::cerr << "Usage: pure-native-save-replay-parity-test <install-root> "
-                 "[--with-gl] [--sav-corpus <dir> ...]\n";
+                 "[--with-gl] [--mid-action-only] [--sav-corpus <dir> ...]\n";
     return 2;
   }
   try {
     const fs::path installRoot = argv[1];
     bool withGl = false;
+    bool midActionOnly = false;
     std::vector<fs::path> savRoots;
     for (int i = 2; i < argc; ++i) {
       const std::string arg = argv[i];
       if (arg == "--with-gl") {
         withGl = true;
+      } else if (arg == "--mid-action-only") {
+        midActionOnly = true;
       } else if (arg == "--sav-corpus" && i + 1 < argc) {
         savRoots.emplace_back(argv[++i]);
       } else {
@@ -707,13 +1230,23 @@ int main(int argc, char **argv) {
       }
     }
 
+    if (midActionOnly) {
+      testMidActionSceneRehydrationChaos(installRoot);
+      testMidActionBattleWindowQuickSaveLoadRehydration(installRoot);
+      std::cout << "pure-native-save-replay-parity-test (--mid-action-only): ALL CHECKS PASSED\n";
+      return 0;
+    }
+
     testScenarioRunnerSnapshotV3Parity();
     testCmd1V41AndMissionCheckpointV6Parity(installRoot);
     testReplayCommandCodecExtensions();
     testCampaignJsonAndMnmcParity(installRoot);
     testSyntheticOriginalSavPortalAndBoundsSafety(installRoot);
-    if (withGl)
+    if (withGl) {
       testLiveReplayDoorAndDestructibleDeterminism(installRoot);
+      testMidActionSceneRehydrationChaos(installRoot);
+      testMidActionBattleWindowQuickSaveLoadRehydration(installRoot);
+    }
     if (!savRoots.empty())
       auditRealWineSavCorpus(installRoot, savRoots);
 

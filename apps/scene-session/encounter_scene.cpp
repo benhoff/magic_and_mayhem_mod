@@ -261,6 +261,9 @@ EncounterScene EncounterScene::openMission(const std::filesystem::path &install,
                                            QOffscreenSurface *externalSurface) {
   auto loaded = encounter::loadInstalledCampaignMission(install, options);
   const auto bytes = encounter::readMissionCheckpointFile(checkpointPath);
+  const auto cp = encounter::decodeMissionCheckpoint(bytes);
+  if (!cp.simulationState.campaign.empty() && loaded.profile.bytes != cp.simulationState.campaign)
+    loaded.profile = encounter::decodeInputs(cp.simulationState.campaign);
   auto mission = loaded.resume(bytes);
   return EncounterScene(MissionTag{}, install, std::move(loaded), std::move(mission),
                         shareContext, externalSurface);
@@ -401,6 +404,7 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
     lastBoundVisibilityRevision_ = visibilityRevision_;
     lastBoundFowEnabled_ = false;
   }
+  syncActivePrintFxBindings();
   populateTransientEffectBindings(bindings_, c);
   const auto sharedTerrain = prepareSharedTerrain(c);
   tick_ = c.native.tick;
@@ -531,6 +535,7 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
     lastBoundVisibilityRevision_ = visibilityRevision_;
     lastBoundFowEnabled_ = false;
   }
+  syncActivePrintFxBindings();
   populateTransientEffectBindings(bindings_, c);
   const auto sharedTerrain = prepareSharedTerrain(c);
   tick_ = c.native.tick;
@@ -764,13 +769,7 @@ void EncounterScene::publishState(const command_session::Continuation &state,
     bindings_.previousFinePositions.swap(previousFinePositions_);
   else
     bindings_.previousFinePositions.clear();
-  bindings_.activePrintFxSteps.clear();
-  if (bindings_.enableStatusPrintFx && !activePrintFx_.empty()) {
-    for (const auto &[id, playback] : activePrintFx_) {
-      if (const auto *step = render::currentPrintFxStep(playback, printFxCatalog_))
-        bindings_.activePrintFxSteps[id] = *step;
-    }
-  }
+  syncActivePrintFxBindings();
   if (lastBoundFowEnabled_ != inWorldFogOfWar_ ||
       lastBoundVisibilityRevision_ != visibilityRevision_) {
     if (inWorldFogOfWar_ && !currentVisibility_.empty())
@@ -1751,6 +1750,8 @@ bool EncounterScene::restoreReplaySnapshotInPlace(const game::Bytes &snapshotByt
   bodyPartGibs_.clear();
   nextBodyPartGibSlot_ = 1u;
   groundOrderBeacon_ = {};
+  dialogueFocus_ = {};
+  hermesVisual_ = {};
   hoveredGroundTarget_.reset();
   pendingDestructibleTargets_.clear();
   pendingDoorTargets_.clear();

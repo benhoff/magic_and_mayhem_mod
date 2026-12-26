@@ -1,4 +1,5 @@
 #include "persistence/save_library.hpp"
+#include "persistence/mission_checkpoint_format.hpp"
 #include "persistence/battle_replay.hpp"
 #include "persistence/campaign.hpp"
 #include "persistence/snapshot.hpp"
@@ -254,6 +255,34 @@ Bytes buildSyntheticMissionCheckpoint(std::uint32_t version = 1u,
         pushI32(10); pushI32(20); pushI32(0); // minPoint
         pushI32(14); pushI32(24); pushI32(3); // maxPoint
         pushI32(1); // sectionRotation
+    }
+    if (version >= 12u) {
+        out.push_back(1u); // hasOwnerMarkerColors
+        for (std::uint32_t i = 0; i < 8u; ++i)
+            pushU32(i + 1u);
+        pushU32(1u); // pe32ArmyMarkerColors count
+        pushStr("Cornelius");
+        pushU32(2u);
+    }
+    if (version >= 13u) {
+        pushU32(1u); // savedLightningSegments count
+        for (int k = 0; k < 10; ++k)
+            pushI32(k + 1);
+    }
+    if (version >= 14u) {
+        pushU32(1u); // savedCreaturePrintFx count
+        pushU32(0u); // slot
+        pushU32(7u); // programId
+        pushU32(0u); // stepIndex
+        pushU32(1u); // stepTick
+        pushU32(0u); // colorLutPalette
+    }
+    if (version >= 15u) {
+        pushU32(1u); // savedBlastSparkles count
+        pushI32(10); pushI32(20); pushI32(1); // cell
+        pushI32(336); pushI32(656); pushI32(28); // fine
+        pushU32(2u); // delayTicks
+        pushU32(0u); // startFrame
     }
     return out;
 }
@@ -521,7 +550,7 @@ void testAllFormatInspection() {
     check(!truncV8Meta.valid && truncV8Meta.format == SaveFormatKind::missionCheckpoint,
           "truncated missionCheckpoint v8 must fail closed");
 
-    // 4b5. MissionCheckpoint v11 (MNMMIS01 v11 with savedWorldCounter, cross-mission state & eventAreas)
+    // 4b5. MissionCheckpoint v11..v13 (kMissionCheckpointCurrentVersion contract)
     const auto misV11Bytes = buildSyntheticMissionCheckpoint(11u, encodeDoorSystemState(v2Doors));
     const auto misV11Meta = inspectSaveBytes(misV11Bytes, "mission_v11.mis");
     check(misV11Meta.valid && misV11Meta.format == SaveFormatKind::missionCheckpoint &&
@@ -533,6 +562,31 @@ void testAllFormatInspection() {
     const auto truncV11Meta = inspectSaveBytes(truncV11, "trunc_v11.mis");
     check(!truncV11Meta.valid && truncV11Meta.format == SaveFormatKind::missionCheckpoint,
           "truncated missionCheckpoint v11 must fail closed");
+
+    const auto misV12Bytes = buildSyntheticMissionCheckpoint(12u, encodeDoorSystemState(v2Doors));
+    const auto misV12Meta = inspectSaveBytes(misV12Bytes, "mission_v12.mis");
+    check(misV12Meta.valid && misV12Meta.format == SaveFormatKind::missionCheckpoint &&
+              misV12Meta.formatVersion == 12u,
+          "missionCheckpoint v12 valid");
+
+    const auto misCurBytes = buildSyntheticMissionCheckpoint(
+        kMissionCheckpointCurrentVersion, encodeDoorSystemState(v2Doors));
+    const auto misCurMeta = inspectSaveBytes(misCurBytes, "mission_current.mis");
+    check(misCurMeta.valid && misCurMeta.format == SaveFormatKind::missionCheckpoint &&
+              misCurMeta.formatVersion == kMissionCheckpointCurrentVersion &&
+              misCurMeta.doorCount == 2u && misCurMeta.actorCount == 1u &&
+              misCurMeta.tick == 321u,
+          "missionCheckpoint current version valid");
+    auto truncCur = misCurBytes;
+    truncCur.pop_back();
+    const auto truncCurMeta = inspectSaveBytes(truncCur, "trunc_current.mis");
+    check(!truncCurMeta.valid && truncCurMeta.format == SaveFormatKind::missionCheckpoint,
+          "truncated missionCheckpoint current version must fail closed");
+    const auto misFutureBytes = buildSyntheticMissionCheckpoint(
+        kMissionCheckpointCurrentVersion + 1u, encodeDoorSystemState(v2Doors));
+    const auto misFutureMeta = inspectSaveBytes(misFutureBytes, "mission_future.mis");
+    check(!misFutureMeta.valid && misFutureMeta.format == SaveFormatKind::missionCheckpoint,
+          "unsupported future MNMMIS01 version must fail closed");
 
     // 4c. MNMBAT01 header label extraction (scenarioId, realm, region) for snapshots & checkpoints
     auto buildRealmBattleBlob = [](std::string_view label) {
