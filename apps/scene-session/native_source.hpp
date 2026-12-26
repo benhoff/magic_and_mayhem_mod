@@ -77,12 +77,20 @@ struct NativeSceneSourceBindings {
     std::optional<reconstruction::AnimationControllerState> continuation;
   };
   struct EffectAniVisual {
+    struct CycleFrame {
+      std::uint32_t frame = 0u;
+      reconstruction::AnimationOffset offset{};
+    };
     assets::ResourceId resource;
     std::uint32_t sequence = 0;
     std::uint32_t printer = 31; // 31=NORMAL, 2=TRANSPARENT, 3=25%, 4=50%, 5=75%
     bool lit = true;
     int liftZ = 16; // Fine Z offset aligning anchor with tile diamond center
     std::vector<reconstruction::AnimationControllerState> cycleStates;
+    // Pre-resolved direct SPR frames + offsets matching cycleStates 1:1.
+    // Bypassing SceneAnimationBindings tracks avoids exhausting
+    // SceneAnimationLimits::receivers under multi-zone spell chaos.
+    std::vector<CycleFrame> cycleFrames;
   };
   // Exact Chaos.exe 0x00522880 + 0x00520540 + 0x004fb4ef..0x004fb602:
   // effectani.cfg [ANI_90] (EFFECTS11 seq 2 for 1x1, seq 3 for 2x2, NORMAL printer).
@@ -198,6 +206,8 @@ struct NativeSceneSourceBindings {
   // entities.
   std::vector<std::uint32_t> objectGenerations;
   std::vector<SceneTypeProfile> objectProfiles;
+  // Optional snapshot entity budget matching SceneSessionLimits::entities (0 = unlimited).
+  std::size_t maxEntities = 0u;
 };
 NativeSceneSourceBindings
 nativeSceneBindings(const command_session::NativeCreatureProfile &,

@@ -972,7 +972,8 @@ void stepFallingTerrainCollapse(cs::Continuation &c, const Profile &profile,
       const unsigned freedOrd = e.placement.parameters[kPe32FireClusterOrdParam];
       if (freedOrd > 0u) {
         for (auto &lease : c.native.wizards->blastPoolLeases) {
-          if (lease.admitted >= 64u && c.native.tick > lease.startTick)
+          if (lease.admitted >= 64u && c.native.tick > lease.startTick &&
+              lease.freedFireOrds.size() < 1024u)
             lease.freedFireOrds.push_back(freedOrd);
         }
       }

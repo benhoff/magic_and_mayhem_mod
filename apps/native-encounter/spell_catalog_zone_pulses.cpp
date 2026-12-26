@@ -1091,6 +1091,23 @@ void pulseMagicMistZone(ZoneTickContext &ctx) {
           ctx.c, ctx.profile, ctx.ex.aim, initPwr, kMagicMistFalloff, true);
       const std::uint64_t mistKey =
           (std::uint64_t(ctx.effectSlot) << 32u) | std::uint64_t(ctx.generation);
+      if (ctx.s.magicMistColumns.find(mistKey) == ctx.s.magicMistColumns.end() &&
+          ctx.s.magicMistColumns.size() >= 64u) {
+        for (auto mit = ctx.s.magicMistColumns.begin(); mit != ctx.s.magicMistColumns.end();) {
+          const std::size_t mSlot = static_cast<std::size_t>(mit->first >> 32u);
+          const unsigned mGen = static_cast<unsigned>(mit->first & 0xffffffffu);
+          const bool stillActive =
+              mSlot < ctx.s.effects.size() && ctx.s.effects[mSlot].active &&
+              ctx.s.effects[mSlot].extended && ctx.s.effects[mSlot].spell == 77u &&
+              ctx.s.effects[mSlot].generation == mGen;
+          if (!stillActive)
+            mit = ctx.s.magicMistColumns.erase(mit);
+          else
+            ++mit;
+        }
+        if (ctx.s.magicMistColumns.size() >= 64u)
+          return;
+      }
       auto &cols = ctx.s.magicMistColumns[mistKey];
       if (targetRing == 0)
         cols.clear();
@@ -1139,9 +1156,10 @@ void pulseMagicMistZone(ZoneTickContext &ctx) {
         const std::uint32_t colKey =
             (std::uint32_t(wy & 0xffff) << 16u) | std::uint32_t(wx & 0xffff);
         auto it = cols.find(colKey);
-        if (it == cols.end())
-          cols.emplace(colKey, std::make_pair(wz, wz));
-        else {
+        if (it == cols.end()) {
+          if (cols.size() < 1024u)
+            cols.emplace(colKey, std::make_pair(wz, wz));
+        } else {
           it->second.first = std::min(it->second.first, wz);
           it->second.second = std::max(it->second.second, wz);
         }

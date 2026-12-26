@@ -488,6 +488,8 @@ std::size_t applyNativeBlastTerrainDamage(cs::Continuation &c,
 bool enqueueCellCollapse(cs::Continuation &c, cs::model::Cell cell) {
   // Exact Chaos.exe 0x0046f4e4..0x0046f5b9 (CollapseManager::TriggerCellCollapse):
   // Deduplicated persistent deque append (returns false if cell already queued).
+  if (c.native.collapseDeque.size() >= 8192u)
+    return false;
   if (!c.native.collapseDeque.empty()) {
     for (const auto &existing : c.native.collapseDeque) {
       if (existing == cell)

@@ -242,7 +242,7 @@ struct Writer {
         word(std::uint32_t(v.manaSpriteRespawnCells.size()));
         for(auto &cell:v.manaSpriteRespawnCells)value(cell);
         value(v.activeManaSpriteCount);
-        need(v.collapseDeque.size()<=4096,"native collapse deque limit");
+        need(v.collapseDeque.size()<=8192,"native collapse deque limit");
         word(std::uint32_t(v.collapseDeque.size()));
         for(auto &cell:v.collapseDeque)value(cell);
         if(v.ownerVisibility)value(v.ownerVisibility->glassesVisionTicks);
@@ -291,7 +291,7 @@ struct Writer {
         mmKeys.reserve(v.magicMistColumns.size());
         for(const auto &kv:v.magicMistColumns)mmKeys.push_back(kv.first);
         std::sort(mmKeys.begin(),mmKeys.end());
-        need(mmKeys.size()<=32,"native magic mist cache limit");
+        need(mmKeys.size()<=64,"native magic mist cache limit");
         word(std::uint32_t(mmKeys.size()));
         for(std::uint64_t k:mmKeys){
           word(std::uint32_t(k>>32u));
@@ -301,7 +301,7 @@ struct Writer {
           cKeys.reserve(cols.size());
           for(const auto &ckv:cols)cKeys.push_back(ckv.first);
           std::sort(cKeys.begin(),cKeys.end());
-          need(cKeys.size()<=512,"native magic mist column limit");
+          need(cKeys.size()<=1024,"native magic mist column limit");
           word(std::uint32_t(cKeys.size()));
           for(std::uint32_t ck:cKeys){
             word(ck);
@@ -353,14 +353,14 @@ struct Writer {
           word(std::uint32_t(lease.freedFireOrds.size()));
           for(unsigned ord:lease.freedFireOrds)word(ord);
         }
-        need(v.vineEntangleHeadCells.size()<=1024,"native vine head cells limit");
+        need(v.vineEntangleHeadCells.size()<=4096,"native vine head cells limit");
         word(std::uint32_t(v.vineEntangleHeadCells.size()));
         for(auto &cell:v.vineEntangleHeadCells)value(cell);
         std::vector<std::uint64_t> fskKeys;
         fskKeys.reserve(v.fireTileSpawnKinds.size());
         for(const auto &kv:v.fireTileSpawnKinds)fskKeys.push_back(kv.first);
         std::sort(fskKeys.begin(),fskKeys.end());
-        need(fskKeys.size()<=2048,"native fire tile spawn kind limit");
+        need(fskKeys.size()<=4096,"native fire tile spawn kind limit");
         word(std::uint32_t(fskKeys.size()));
         for(std::uint64_t k:fskKeys){
           word(std::uint32_t(k>>32u));
@@ -379,7 +379,7 @@ struct Writer {
           value(pt.destination);
           word(pt.airborneDrop?1u:0u);
         }
-        need(v.holyWaterNodes.size()<=4096,"native holy water nodes limit");
+        need(v.holyWaterNodes.size()<=16384,"native holy water nodes limit");
         word(std::uint32_t(v.holyWaterNodes.size()));
         for(auto &hn:v.holyWaterNodes){
           word(hn.fireTick);
@@ -406,7 +406,7 @@ struct Writer {
         word(v.quickBattleTimeExpired?1u:0u);
       }
       if(version>=45){
-        need(v.disenchantNodes.size()<=4096,"native disenchant nodes limit");
+        need(v.disenchantNodes.size()<=16384,"native disenchant nodes limit");
         word(std::uint32_t(v.disenchantNodes.size()));
         for(auto &dn:v.disenchantNodes){
           word(dn.fireTick);
@@ -528,7 +528,7 @@ struct Reader {
         value(v.activeManaSpriteCount);
         need(v.activeManaSpriteCount<=512,"native active mana sprite count limit");
         const auto cdCount=word();
-        need(cdCount<=4096,"native collapse deque limit");
+        need(cdCount<=8192,"native collapse deque limit");
         v.collapseDeque.resize(cdCount);
         for(auto &cell:v.collapseDeque)value(cell);
         if(v.ownerVisibility){
@@ -580,13 +580,13 @@ struct Reader {
           v.fallingFireTiles.emplace(key,std::make_pair(fineZ,fallSpeed));
         }
         const auto mmCount=word();
-        need(mmCount<=32,"native magic mist cache limit");
+        need(mmCount<=64,"native magic mist cache limit");
         for(unsigned i=0;i<mmCount;++i){
           const std::uint64_t hi=word();
           const std::uint64_t lo=word();
           const std::uint64_t key=(hi<<32u)|lo;
           const auto cCount=word();
-          need(cCount<=512,"native magic mist column limit");
+          need(cCount<=1024,"native magic mist column limit");
           std::unordered_map<std::uint32_t,std::pair<int,int>> cols;
           cols.reserve(cCount);
           for(unsigned ci=0;ci<cCount;++ci){
@@ -661,11 +661,11 @@ struct Reader {
           for(unsigned &ord:lease.freedFireOrds)ord=word();
         }
         const auto vhCount=word();
-        need(vhCount<=1024,"native vine head cells limit");
+        need(vhCount<=4096,"native vine head cells limit");
         v.vineEntangleHeadCells.resize(vhCount);
         for(auto &cell:v.vineEntangleHeadCells)value(cell);
         const auto fskCount=word();
-        need(fskCount<=2048,"native fire tile spawn kind limit");
+        need(fskCount<=4096,"native fire tile spawn kind limit");
         for(unsigned i=0;i<fskCount;++i){
           const std::uint64_t hi=word();
           const std::uint64_t lo=word();
@@ -692,7 +692,7 @@ struct Reader {
           pt.airborneDrop=(dropFlag!=0u);
         }
         const auto hwCount=word();
-        need(hwCount<=4096,"native holy water nodes limit");
+        need(hwCount<=16384,"native holy water nodes limit");
         v.holyWaterNodes.resize(hwCount);
         for(auto &hn:v.holyWaterNodes){
           hn.fireTick=word();
@@ -731,7 +731,7 @@ struct Reader {
       v.disenchantNodes.clear();
       if(version>=45){
         const auto dnCount=word();
-        need(dnCount<=4096,"native disenchant nodes limit");
+        need(dnCount<=16384,"native disenchant nodes limit");
         v.disenchantNodes.resize(dnCount);
         for(auto &dn:v.disenchantNodes){
           dn.fireTick=word();

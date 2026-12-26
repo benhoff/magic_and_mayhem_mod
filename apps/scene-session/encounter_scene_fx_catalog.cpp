@@ -23,6 +23,28 @@ bool isEffectAnimationRegistered(const NativeSceneSourceBindings &bindings,
       });
 }
 
+void populateEffectAniCycleFrames(
+    NativeSceneSourceBindings::EffectAniVisual &vis,
+    const std::vector<assets::AnimationRecord> &records) {
+  vis.cycleFrames.clear();
+  vis.cycleFrames.reserve(vis.cycleStates.size());
+  for (const auto &st : vis.cycleStates) {
+    if (!st.forward.displayedRecord.has_value() ||
+        *st.forward.displayedRecord >= records.size()) {
+      vis.cycleFrames.clear();
+      return;
+    }
+    const auto &disp = records[*st.forward.displayedRecord];
+    if (disp.opcode != 0u || disp.argument < 0) {
+      vis.cycleFrames.clear();
+      return;
+    }
+    vis.cycleFrames.push_back(
+        {static_cast<std::uint32_t>(disp.argument),
+         reconstruction::spriteOffset(disp, 1u, 0u)});
+  }
+}
+
 } // namespace
 
 void EncounterScene::loadEncryptedBundleAndChaosConfig(
@@ -214,6 +236,7 @@ void EncounterScene::bindWorldObjectAndPickupVisuals(
       vis.lit = true;
       vis.liftZ = 16;
       vis.cycleStates = rec.cycleStates;
+      populateEffectAniCycleFrames(vis, rec.records);
       bindings_.worldObjectVisuals.emplace(objSpec.id, std::move(vis));
     }
     // 1b. Load authentic Chaos.exe Effect 39 (OBJECT_TELEPORT) / Effect 88 floating pickup
@@ -476,8 +499,10 @@ void EncounterScene::bindFireFlameVisuals(
       if (ev == 1 || !ctrl.state().forward.active)
         break;
     }
-    if (!vis.cycleStates.empty())
+    if (!vis.cycleStates.empty()) {
+      populateEffectAniCycleFrames(vis, recs);
       bindings_.fireFlameVisuals[tier] = std::move(vis);
+    }
     if (!burnVis.steps.empty()) {
       if (tier == 2u)
         bindings_.burningFlameVisuals[0] = std::move(burnVis);
@@ -521,8 +546,10 @@ void EncounterScene::bindFireFlameVisuals(
             if (ev == 1 || !ctrl.state().forward.active)
               break;
           }
-          if (!vis.cycleStates.empty())
+          if (!vis.cycleStates.empty()) {
+            populateEffectAniCycleFrames(vis, recs);
             bindings_.tornadoFunnelVisuals[k] = std::move(vis);
+          }
         }
       }
     }
@@ -600,6 +627,7 @@ void EncounterScene::bindExtendedSpellAndDeathVisuals() {
       }
       vis.liftZ = liftZ;
       vis.cycleStates = rec.cycleStates;
+      populateEffectAniCycleFrames(vis, rec.records);
       bindings_.extendedSpellVisuals[spellId | (phase << 16)] = std::move(vis);
     }
   };

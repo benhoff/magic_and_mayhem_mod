@@ -45,6 +45,8 @@ bool deployStandaloneArtefact(cs::Continuation &c, const Profile &profile,
     item.itemId = artId - 97u;
     c.native.wizards->strategic.items.push_back(item);
   } else {
+    if (c.native.worldObjects.size() >= 128u)
+      return false;
     cs::NativeWorldObject obj;
     obj.active = true;
     obj.objectType = artId;

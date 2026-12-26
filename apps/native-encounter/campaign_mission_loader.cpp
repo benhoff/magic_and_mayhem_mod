@@ -1342,7 +1342,8 @@ void restoreSavedActiveEffects(
             (se.owner >= 0 && se.owner < 8)
                 ? static_cast<unsigned>(std::clamp(resolveNativeOwner(se.owner, dummyArmy), 0, 7))
                 : 0u;
-        wiz.disenchantNodes.push_back({fireTick, bCell, se.aux60, dOwner});
+        if (wiz.disenchantNodes.size() < 16384u)
+          wiz.disenchantNodes.push_back({fireTick, bCell, se.aux60, dOwner});
       }
       continue;
     }

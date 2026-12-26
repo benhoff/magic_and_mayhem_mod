@@ -160,6 +160,8 @@ unsigned registerPe32BlastPoolLease(cs::Continuation &c, const Profile &profile,
   if (admitted > 0u) {
     lease.admitted = admitted;
     lease.lowSlotCredits = (admitted >= 512u) ? 1u : 0u;
+    if (s.blastPoolLeases.size() >= 256u)
+      s.blastPoolLeases.erase(s.blastPoolLeases.begin());
     s.blastPoolLeases.push_back(lease);
   }
   (void)profile;
@@ -312,6 +314,8 @@ void stepTangleVinePillar(cs::Continuation &c, const Profile &profile,
         if (std::find(s.vineEntangleHeadCells.begin(),
                       s.vineEntangleHeadCells.end(),
                       et49Cell) == s.vineEntangleHeadCells.end()) {
+          if (s.vineEntangleHeadCells.size() >= 4096u)
+            s.vineEntangleHeadCells.erase(s.vineEntangleHeadCells.begin());
           s.vineEntangleHeadCells.push_back(et49Cell);
         }
       }

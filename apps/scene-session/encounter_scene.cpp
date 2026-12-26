@@ -142,6 +142,21 @@ SceneManifest realmSceneManifest(const encounter::Profile &profile,
         assetToSpecies[nt.bodyAsset] = typeId;
     }
   }
+  std::unordered_map<unsigned, std::string> assetToWizardAnim;
+  for (const auto &[key, entry] : profile.wizardAnimMotionSamples) {
+    if (entry.animationAsset < profile.native.animation.size())
+      assetToWizardAnim.emplace(entry.animationAsset, key);
+  }
+  auto addManifestAssetOnce = [&](const assets::ResourceId &id,
+                                  const assets::ResourceRecipe &recipe) {
+    const bool alreadyPresent = std::any_of(
+        manifest.assets.begin(), manifest.assets.end(),
+        [&](const auto &entry) {
+          return entry.id.kind == id.kind && entry.id.name == id.name;
+        });
+    if (!alreadyPresent)
+      manifest.assets.push_back({id, recipe});
+  };
 
   for (unsigned i = 0; i < profile.native.animation.size(); ++i) {
     if (encounter::isRealmBattle(profile.bytes) && i == 0) {
@@ -151,9 +166,18 @@ SceneManifest realmSceneManifest(const encounter::Profile &profile,
                                  : profile.wizardAnimFiles[0]);
       const assets::ResourceId id = wizardResourceIdForAnim(animBase);
       manifest.nativeAnimations.push_back(id);
-      manifest.assets.push_back(
-          {id, {assets::ResourceImageFormat::sprite, "Creatures/" + animBase + ".spr",
-                "Creatures/" + animBase + ".ani", {}, {}}});
+      addManifestAssetOnce(
+          id, {assets::ResourceImageFormat::sprite, "Creatures/" + animBase + ".spr",
+               "Creatures/" + animBase + ".ani", {}, {}});
+      continue;
+    }
+    if (const auto wit = assetToWizardAnim.find(i); wit != assetToWizardAnim.end()) {
+      const std::string animBase = trimWizardAnimBase(wit->second);
+      const assets::ResourceId id = wizardResourceIdForAnim(animBase);
+      manifest.nativeAnimations.push_back(id);
+      addManifestAssetOnce(
+          id, {assets::ResourceImageFormat::sprite, "Creatures/" + animBase + ".spr",
+               "Creatures/" + animBase + ".ani", {}, {}});
       continue;
     }
     if (const auto it = assetToSpecies.find(i); it != assetToSpecies.end()) {
@@ -163,10 +187,10 @@ SceneManifest realmSceneManifest(const encounter::Profile &profile,
       const assets::ResourceId id{assets::ResourceKind::creature,
                                   canonicalResourceName(meta->name)};
       manifest.nativeAnimations.push_back(id);
-      manifest.assets.push_back(
-          {id, {assets::ResourceImageFormat::sprite,
-                spritePathForAnimation(meta->animationPath),
-                meta->animationPath, {}, {}}});
+      addManifestAssetOnce(
+          id, {assets::ResourceImageFormat::sprite,
+               spritePathForAnimation(meta->animationPath),
+               meta->animationPath, {}, {}});
       continue;
     }
     if (encounter::isRealmBattle(profile.bytes)) {
@@ -175,9 +199,9 @@ SceneManifest realmSceneManifest(const encounter::Profile &profile,
                                   "effects" + std::to_string(effectIndex)};
       const std::string base = "Sprites/Effects" + std::to_string(effectIndex);
       manifest.nativeAnimations.push_back(id);
-      manifest.assets.push_back(
-          {id, {assets::ResourceImageFormat::sprite, base + ".spr",
-                base + ".ani", {}, {}}});
+      addManifestAssetOnce(
+          id, {assets::ResourceImageFormat::sprite, base + ".spr",
+               base + ".ani", {}, {}});
       continue;
     }
     throw std::invalid_argument("Unmapped scene animation asset index");
@@ -369,8 +393,9 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
   }
   SceneSessionLimits limits;
   limits.entities = 8192;
-  limits.draws = sceneDrawLimit_;
-  limits.rendering.draws = sceneDrawLimit_;
+  limits.draws = std::max<std::size_t>(sceneDrawLimit_, 32768u);
+  limits.rendering.draws = limits.draws;
+  bindings_.maxEntities = limits.entities;
   limits.rendering.cache.indexedAtlas = true;
   limits.rendering.cache.pixels = 32ULL * 1024 * 1024;
   limits.rendering.cache.atlasFrames = 8192;
@@ -499,8 +524,9 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
   }
   SceneSessionLimits limits;
   limits.entities = 8192;
-  limits.draws = sceneDrawLimit_;
-  limits.rendering.draws = sceneDrawLimit_;
+  limits.draws = std::max<std::size_t>(sceneDrawLimit_, 32768u);
+  limits.rendering.draws = limits.draws;
+  bindings_.maxEntities = limits.entities;
   limits.rendering.cache.indexedAtlas = bool(c.native.wizards) || bool(encounterProfile_);
   if (limits.rendering.cache.indexedAtlas) {
     limits.rendering.cache.pixels = 32ULL * 1024 * 1024;

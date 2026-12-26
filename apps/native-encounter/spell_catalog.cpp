@@ -1104,6 +1104,112 @@ void advanceExtendedWizardEffects(
   // Exact Chaos.exe 0x0046f800: drain any pending CollapseManager deque cells across ticks.
   if (!c.native.collapseDeque.empty())
     (void)drainPendingTerrainCollapses(c, profile, &commands);
+  // Keep auxiliary spell/collapse caches pruned and strictly within codec serialization caps
+  // so sustained late-game multi-wizard spell chaos can never crash quick-save or replay.
+  if (c.native.collapseDeque.size() > 8192u)
+    c.native.collapseDeque.resize(8192u);
+  if (c.native.wizards) {
+    auto &ws = *c.native.wizards;
+    if (ws.magicMistColumns.size() > 16u) {
+      for (auto it = ws.magicMistColumns.begin(); it != ws.magicMistColumns.end();) {
+        const std::size_t mSlot = static_cast<std::size_t>(it->first >> 32u);
+        const unsigned mGen = static_cast<unsigned>(it->first & 0xffffffffu);
+        const bool activeMist =
+            mSlot < ws.effects.size() && ws.effects[mSlot].active &&
+            ws.effects[mSlot].extended && ws.effects[mSlot].spell == 77u &&
+            ws.effects[mSlot].generation == mGen;
+        if (!activeMist)
+          it = ws.magicMistColumns.erase(it);
+        else
+          ++it;
+      }
+      if (ws.magicMistColumns.size() > 64u) {
+        std::vector<std::uint64_t> keys;
+        keys.reserve(ws.magicMistColumns.size());
+        for (const auto &kv : ws.magicMistColumns)
+          keys.push_back(kv.first);
+        std::sort(keys.begin(), keys.end());
+        const std::size_t excess = keys.size() - 64u;
+        for (std::size_t i = 0u; i < excess; ++i)
+          ws.magicMistColumns.erase(keys[i]);
+      }
+    }
+    for (auto &[_, cols] : ws.magicMistColumns) {
+      if (cols.size() > 1024u) {
+        std::vector<std::uint32_t> cKeys;
+        cKeys.reserve(cols.size());
+        for (const auto &kv : cols)
+          cKeys.push_back(kv.first);
+        std::sort(cKeys.begin(), cKeys.end());
+        const std::size_t excess = cKeys.size() - 1024u;
+        for (std::size_t i = 0u; i < excess; ++i)
+          cols.erase(cKeys[i]);
+      }
+    }
+    if (ws.fireTileSpawnKinds.size() > 1024u) {
+      for (auto it = ws.fireTileSpawnKinds.begin(); it != ws.fireTileSpawnKinds.end();) {
+        const std::size_t fSlot = static_cast<std::size_t>((it->first >> 40u) & 0xffu);
+        const unsigned fGen = static_cast<unsigned>((it->first >> 24u) & 0xffffu);
+        const bool activeFire =
+            fSlot < ws.effects.size() && ws.effects[fSlot].active &&
+            ws.effects[fSlot].extended && ws.effects[fSlot].spell == 58u &&
+            (ws.effects[fSlot].generation & 0xffffu) == fGen;
+        if (!activeFire)
+          it = ws.fireTileSpawnKinds.erase(it);
+        else
+          ++it;
+      }
+      if (ws.fireTileSpawnKinds.size() > 4096u) {
+        std::vector<std::uint64_t> fKeys;
+        fKeys.reserve(ws.fireTileSpawnKinds.size());
+        for (const auto &kv : ws.fireTileSpawnKinds)
+          fKeys.push_back(kv.first);
+        std::sort(fKeys.begin(), fKeys.end());
+        const std::size_t excess = fKeys.size() - 4096u;
+        for (std::size_t i = 0u; i < excess; ++i)
+          ws.fireTileSpawnKinds.erase(fKeys[i]);
+      }
+    }
+    if (ws.vineEntangleHeadCells.size() > 512u) {
+      const auto dims = c.world.dimensions;
+      auto keepEnd = std::remove_if(
+          ws.vineEntangleHeadCells.begin(), ws.vineEntangleHeadCells.end(),
+          [&](const m::Cell &vc) {
+            if (vc.x < 0 || vc.x >= dims.x || vc.y < 0 || vc.y >= dims.y ||
+                vc.z < 0 || vc.z >= dims.z)
+              return true;
+            const std::size_t cIdx =
+                (std::size_t(vc.z) * std::size_t(dims.y) + std::size_t(vc.y)) *
+                    std::size_t(dims.x) +
+                std::size_t(vc.x);
+            if (cIdx >= c.native.cells.size())
+              return true;
+            const std::uint16_t k = c.native.cells[cIdx].kind;
+            return k < 0x75u || k > 0x89u;
+          });
+      ws.vineEntangleHeadCells.erase(keepEnd, ws.vineEntangleHeadCells.end());
+      if (ws.vineEntangleHeadCells.size() > 4096u) {
+        const std::size_t excess = ws.vineEntangleHeadCells.size() - 4096u;
+        ws.vineEntangleHeadCells.erase(
+            ws.vineEntangleHeadCells.begin(),
+            ws.vineEntangleHeadCells.begin() + static_cast<std::ptrdiff_t>(excess));
+      }
+    }
+    if (ws.blastPoolLeases.size() > 256u) {
+      const std::size_t excess = ws.blastPoolLeases.size() - 256u;
+      ws.blastPoolLeases.erase(
+          ws.blastPoolLeases.begin(),
+          ws.blastPoolLeases.begin() + static_cast<std::ptrdiff_t>(excess));
+    }
+    for (auto &lease : ws.blastPoolLeases) {
+      if (lease.freedFireOrds.size() > 1024u)
+        lease.freedFireOrds.resize(1024u);
+    }
+    if (ws.holyWaterNodes.size() > 16384u)
+      ws.holyWaterNodes.resize(16384u);
+    if (ws.disenchantNodes.size() > 16384u)
+      ws.disenchantNodes.resize(16384u);
+  }
 }
 
 void advancePreCreatureWizardEffects(cs::Continuation &c, const Profile &profile,

@@ -719,6 +719,27 @@ void appendCreatureEntities(const command_session::Continuation &c,
   }
 }
 
+bool hasEffectAniFrames(const NativeSceneSourceBindings::EffectAniVisual &vis) {
+  return !vis.cycleFrames.empty() || !vis.cycleStates.empty();
+}
+
+void applyEffectAniFrame(SceneLayerSource &visual,
+                         const NativeSceneSourceBindings::EffectAniVisual &vis,
+                         std::size_t phase) {
+  if (!vis.cycleFrames.empty()) {
+    const auto &cf = vis.cycleFrames[phase % vis.cycleFrames.size()];
+    visual.animation.fixedFrame = cf.frame;
+    visual.animation.fixedFrameOffset = cf.offset;
+  } else {
+    visual.animation.continuation = vis.cycleStates[phase % vis.cycleStates.size()];
+  }
+}
+
+bool atEntityBudget(const NativeSceneSourceBindings &b,
+                    const SceneSourceSnapshot &result) {
+  return b.maxEntities > 0u && result.entities.size() >= b.maxEntities;
+}
+
 void appendFireZoneEntities(const command_session::Continuation &c,
                             const NativeSceneSourceBindings &b, unsigned effectIndex,
                             const command_session::NativeWizardEffect &effect,
@@ -742,6 +763,8 @@ void appendFireZoneEntities(const command_session::Continuation &c,
 
   const std::uint8_t minVis = isAlliedToLocalOwner(c, ex.owner) ? 1u : 2u;
   for (std::size_t ci = 0; ci < burnCells.size(); ++ci) {
+    if (atEntityBudget(b, result))
+      break;
     const auto &bc = burnCells[ci];
     const int cx = std::clamp(bc.x, 0, std::max(0, dimensions.x - 1));
     const int cy = std::clamp(bc.y, 0, std::max(0, dimensions.y - 1));
@@ -765,10 +788,10 @@ void appendFireZoneEntities(const command_session::Continuation &c,
         tileKind < b.terrainFireTier.size() ? std::size_t(b.terrainFireTier[tileKind]) : 0u;
 
     const NativeSceneSourceBindings::EffectAniVisual *fireVis = nullptr;
-    if (b.fireFlameVisuals[tier].has_value() && !b.fireFlameVisuals[tier]->cycleStates.empty()) {
+    if (b.fireFlameVisuals[tier].has_value() && hasEffectAniFrames(*b.fireFlameVisuals[tier])) {
       fireVis = &*b.fireFlameVisuals[tier];
     } else if (const auto it58 = b.extendedSpellVisuals.find(58u);
-               it58 != b.extendedSpellVisuals.end() && !it58->second.cycleStates.empty()) {
+               it58 != b.extendedSpellVisuals.end() && hasEffectAniFrames(it58->second)) {
       fireVis = &it58->second;
     }
     if (!fireVis || fireVis->resource.name.empty())
@@ -809,9 +832,7 @@ void appendFireZoneEntities(const command_session::Continuation &c,
     visual.lit = fireVis->lit;
     visual.animation.resource = fireVis->resource;
     visual.animation.sequence = fireVis->sequence;
-    visual.animation.continuation =
-        fireVis->cycleStates[(c.native.tick + effectIndex * 5u + ci * 3u) %
-                             fireVis->cycleStates.size()];
+    applyEffectAniFrame(visual, *fireVis, c.native.tick + effectIndex * 5u + ci * 3u);
     entity.layers.push_back(std::move(visual));
     result.entities.push_back(std::move(entity));
   }
@@ -879,7 +900,9 @@ void appendExtendedWizardEffectEntity(const command_session::Continuation &c,
   if (visIt == b.extendedSpellVisuals.end())
     return;
   const auto &vis = visIt->second;
-  if (vis.resource.name.empty() || vis.cycleStates.empty())
+  if (vis.resource.name.empty() || !hasEffectAniFrames(vis))
+    return;
+  if (atEntityBudget(b, result))
     return;
 
   const int maxFz = std::max(0, dimensions.z * 16 - 1);
@@ -953,8 +976,7 @@ void appendExtendedWizardEffectEntity(const command_session::Continuation &c,
   }
   visual.animation.resource = vis.resource;
   visual.animation.sequence = vis.sequence;
-  visual.animation.continuation =
-      vis.cycleStates[(c.native.tick + effectIndex * 5u) % vis.cycleStates.size()];
+  applyEffectAniFrame(visual, vis, c.native.tick + effectIndex * 5u);
   entity.layers.push_back(std::move(visual));
   result.entities.push_back(std::move(entity));
 }
@@ -965,7 +987,7 @@ void appendClassicWizardEffectEntity(const command_session::Continuation &c,
                                      SceneSourceSnapshot &result) {
   if (!effect.generation || effect.animationAsset >= b.animations.size())
     throw std::invalid_argument("Native scene effect generation/asset");
-  if (effectIndex >= effect_slots::kPrimaryCap)
+  if (effectIndex >= effect_slots::kPrimaryCap || atEntityBudget(b, result))
     return;
   const auto dimensions = c.world.dimensions;
   SceneEntitySource entity;
@@ -1067,7 +1089,7 @@ void appendMultiCellHazardEntities(const command_session::Continuation &c,
   if (visIt == b.extendedSpellVisuals.end())
     return;
   const auto &vis = visIt->second;
-  if (vis.resource.name.empty() || vis.cycleStates.empty())
+  if (vis.resource.name.empty() || !hasEffectAniFrames(vis))
     return;
 
   std::vector<model::Cell> cells;
@@ -1082,6 +1104,8 @@ void appendMultiCellHazardEntities(const command_session::Continuation &c,
   const int maxFz = std::max(0, dimensions.z * 16 - 1);
   const std::uint8_t minVis = isAlliedToLocalOwner(c, ex.owner) ? 1u : 2u;
   for (std::size_t ci = 0u; ci < cells.size(); ++ci) {
+    if (atEntityBudget(b, result))
+      break;
     const auto &hc = cells[ci];
     const int cx = std::clamp(hc.x, 0, std::max(0, dimensions.x - 1));
     const int cy = std::clamp(hc.y, 0, std::max(0, dimensions.y - 1));
@@ -1117,8 +1141,7 @@ void appendMultiCellHazardEntities(const command_session::Continuation &c,
     visual.lit = vis.lit;
     visual.animation.resource = vis.resource;
     visual.animation.sequence = vis.sequence;
-    visual.animation.continuation =
-        vis.cycleStates[(c.native.tick + effectIndex * 5u + ci * 3u) % vis.cycleStates.size()];
+    applyEffectAniFrame(visual, vis, c.native.tick + effectIndex * 5u + ci * 3u);
     entity.layers.push_back(std::move(visual));
     result.entities.push_back(std::move(entity));
   }
@@ -1175,11 +1198,13 @@ void appendTornadoFunnelEntities(const command_session::Continuation &c,
     const int fz = std::clamp((cz + 1 + int(layer)) * 16, 0, maxFz);
     const int cellZ = std::clamp(fz / 16, 0, std::max(0, dimensions.z - 1));
     for (unsigned quad = 0u; quad < 4u; ++quad) {
+      if (atEntityBudget(b, result))
+        break;
       const unsigned slot = tierBase + ((quad + camView) & 3u);
       if (slot >= b.tornadoFunnelVisuals.size() || !b.tornadoFunnelVisuals[slot].has_value())
         continue;
       const auto &vis = *b.tornadoFunnelVisuals[slot];
-      if (vis.resource.name.empty() || vis.cycleStates.empty())
+      if (vis.resource.name.empty() || !hasEffectAniFrames(vis))
         continue;
       const int dx = kQuadDx[quad];
       const int dy = kQuadDy[quad];
@@ -1208,8 +1233,7 @@ void appendTornadoFunnelEntities(const command_session::Continuation &c,
       visual.lit = vis.lit;
       visual.animation.resource = vis.resource;
       visual.animation.sequence = vis.sequence;
-      visual.animation.continuation =
-          vis.cycleStates[(c.native.tick + layer) % vis.cycleStates.size()];
+      applyEffectAniFrame(visual, vis, c.native.tick + layer);
       entity.layers.push_back(std::move(visual));
       result.entities.push_back(std::move(entity));
       emittedAny = true;
@@ -1297,6 +1321,8 @@ void appendCreatureProjectileEntities(const command_session::Continuation &c,
       std::min<std::size_t>(c.native.projectiles.size(), effect_slots::kProjectileCap);
 
   for (unsigned pi = 0; pi < projLimit; ++pi) {
+    if (atEntityBudget(b, result))
+      break;
     const auto &pr = c.native.projectiles[pi];
     if (!pr.active || !pr.placement.active || !pr.generation)
       continue;
@@ -1345,8 +1371,16 @@ void appendCreatureProjectileEntities(const command_session::Continuation &c,
             ctrl.tick();
           }
         }
-        if (ctrl.state().forward.displayedRecord.has_value())
-          visual.animation.continuation = ctrl.state();
+        if (ctrl.state().forward.displayedRecord.has_value()) {
+          const auto recIdx = *ctrl.state().forward.displayedRecord;
+          const auto &disp = vis.animation->records[first + recIdx];
+          if (first + recIdx < end && disp.opcode == 0u && disp.argument >= 0) {
+            visual.animation.fixedFrame = static_cast<std::uint32_t>(disp.argument);
+            visual.animation.fixedFrameOffset = reconstruction::spriteOffset(disp, 1u, 0u);
+          } else {
+            visual.animation.continuation = ctrl.state();
+          }
+        }
       }
     }
     entity.layers.push_back(std::move(visual));
@@ -1363,6 +1397,8 @@ void appendWizardDeathEntities(const command_session::Continuation &c,
   std::uint32_t fallbackCursor = 0u;
 
   for (const auto &dv : b.wizardDeathVisuals) {
+    if (atEntityBudget(b, result))
+      break;
     if (dv.resource.name.empty() || !dv.generation || !dv.continuation.has_value())
       continue;
     std::uint32_t localSlot = dv.slotId;
@@ -1419,6 +1455,8 @@ void appendTransientEffectEntities(const command_session::Continuation &c,
   std::uint32_t fallbackCursor = 0u;
 
   for (const auto &tv : b.transientEffectVisuals) {
+    if (atEntityBudget(b, result))
+      break;
     if (tv.resource.name.empty() || !tv.generation ||
         (!tv.fixedFrame.has_value() && !tv.continuation.has_value()))
       continue;
@@ -1479,6 +1517,8 @@ void appendWorldObjectEntities(const command_session::Continuation &c,
   const int maxFz = std::max(0, dimensions.z * 16 - 1);
 
   for (const auto &obj : c.native.worldObjects) {
+    if (atEntityBudget(b, result))
+      break;
     if (!obj.active)
       continue;
     // Generic destructible barriers with objectType == 0 do not map to OBJECT_0 (Meat).
@@ -1495,7 +1535,7 @@ void appendWorldObjectEntities(const command_session::Continuation &c,
     if (visIt == b.worldObjectVisuals.end())
       continue;
     const auto &vis = visIt->second;
-    if (vis.resource.name.empty() || vis.cycleStates.empty())
+    if (vis.resource.name.empty() || !hasEffectAniFrames(vis))
       continue;
 
     SceneEntitySource entity;
@@ -1517,9 +1557,7 @@ void appendWorldObjectEntities(const command_session::Continuation &c,
     visual.lit = vis.lit;
     visual.animation.resource = vis.resource;
     visual.animation.sequence = vis.sequence;
-    visual.animation.continuation =
-        vis.cycleStates[(c.native.tick + b.savedWorldCounter + obj.id * 3u) %
-                        vis.cycleStates.size()];
+    applyEffectAniFrame(visual, vis, c.native.tick + b.savedWorldCounter + obj.id * 3u);
     entity.layers.push_back(std::move(visual));
     result.entities.push_back(std::move(entity));
   }
@@ -1651,11 +1689,11 @@ nativeSceneSnapshot(const command_session::Continuation &c, const NativeSceneSou
 
   populateSnapshotTerrain(c, b, sharedTerrain, result);
   appendCreatureEntities(c, b, result);
-  appendWizardEffectEntities(c, b, result);
+  appendWorldObjectEntities(c, b, result);
   appendCreatureProjectileEntities(c, b, sourceView, result);
   appendWizardDeathEntities(c, b, result);
+  appendWizardEffectEntities(c, b, result);
   appendTransientEffectEntities(c, b, result);
-  appendWorldObjectEntities(c, b, result);
   appendActionObjectEntities(c, b, result);
 
   return result;

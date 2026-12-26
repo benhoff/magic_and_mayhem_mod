@@ -1236,7 +1236,8 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
         const int adz = std::abs(off.z) >> 1;
         const int dist = int(std::hypot(std::hypot(double(adx), double(ady)), double(adz)));
         const unsigned fireTick = unsigned(baseTick + (dist >> 1) + 1 + 17);
-        s.holyWaterNodes.push_back({fireTick, m::Cell{wx, wy, wz}, p, ex.source});
+        if (s.holyWaterNodes.size() < 16384u)
+          s.holyWaterNodes.push_back({fireTick, m::Cell{wx, wy, wz}, p, ex.source});
       }
       // Exact Chaos.exe 0x0048d461 / 0x0049f68f: BlastWave detonation plays 1013
       // and immediately frees the ET 6 EffectManager slot because all delayed

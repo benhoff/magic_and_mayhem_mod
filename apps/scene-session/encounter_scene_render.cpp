@@ -422,8 +422,10 @@ void EncounterScene::redraw(SceneFramePlan next,
       }
     }
   }
+  const std::size_t effectiveDrawLimit =
+      std::max<std::size_t>(sceneDrawLimit_, 32768u);
   const std::size_t maxExtra =
-      sceneDrawLimit_ > baseDraws ? (sceneDrawLimit_ - baseDraws) : 0u;
+      effectiveDrawLimit > baseDraws ? (effectiveDrawLimit - baseDraws) : 0u;
   const render::Rect vp{
       manifest_.viewport.left, manifest_.viewport.top,
       manifest_.viewport.right, manifest_.viewport.bottom};

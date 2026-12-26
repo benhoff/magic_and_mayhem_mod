@@ -441,8 +441,13 @@ void trySpreadClusterFireTile(cs::Continuation &c, const Profile &profile,
           landedBurnC4 = std::max(1u, terrainBurnTimeC4(profile, landedKind));
         }
       }
-      if (landedKind != 0u)
-        s.fireTileSpawnKinds[makeFireTileKey(newSlot, ne.generation, landed)] = landedKind;
+      if (landedKind != 0u) {
+        const auto fk = makeFireTileKey(newSlot, ne.generation, landed);
+        if (s.fireTileSpawnKinds.size() < 4096u ||
+            s.fireTileSpawnKinds.find(fk) != s.fireTileSpawnKinds.end()) {
+          s.fireTileSpawnKinds[fk] = landedKind;
+        }
+      }
       const bool ticksSameTick = newSlot > mySlot;
       const unsigned tileBirth =
           (ticksSameTick && c.native.tick > 0u) ? (c.native.tick - 1u) : c.native.tick;
@@ -774,8 +779,13 @@ bool advanceFallingClusterFireTile(cs::Continuation &c, const Profile &profile,
     const unsigned lBurn =
         landedKind != 0u ? std::max(1u, terrainBurnTimeC4(profile, landedKind)) : 1u;
     s.fireTileSpawnKinds.erase(fKey);
-    if (landedKind != 0u)
-      s.fireTileSpawnKinds[makeFireTileKey(slotIdx, e.generation, landed)] = landedKind;
+    if (landedKind != 0u) {
+      const auto nfk = makeFireTileKey(slotIdx, e.generation, landed);
+      if (s.fireTileSpawnKinds.size() < 4096u ||
+          s.fireTileSpawnKinds.find(nfk) != s.fireTileSpawnKinds.end()) {
+        s.fireTileSpawnKinds[nfk] = landedKind;
+      }
+    }
     const unsigned prevSlotOrd = (packedMeta >> 22u) & 0x3ffu;
     if (k < e.placement.parameters.size()) {
       e.placement.parameters[k] =
@@ -862,7 +872,8 @@ void compactAndCommitFireClusterTiles(cs::Continuation &c, const Profile &profil
         const unsigned freedOrd = (e.placement.parameters[k] >> 22u) & 0x3ffu;
         if (freedOrd > 0u) {
           for (auto &lease : c.native.wizards->blastPoolLeases) {
-            if (lease.admitted >= 64u && c.native.tick > lease.startTick)
+            if (lease.admitted >= 64u && c.native.tick > lease.startTick &&
+                lease.freedFireOrds.size() < 1024u)
               lease.freedFireOrds.push_back(freedOrd);
           }
         }
@@ -909,8 +920,12 @@ void compactAndCommitFireClusterTiles(cs::Continuation &c, const Profile &profil
       }
     }
     if (c.native.wizards && landedKind != 0u) {
-      c.native.wizards->fireTileSpawnKinds[makeFireTileKey(slotIdx, e.generation, landed)] =
-          landedKind;
+      const auto fk = makeFireTileKey(slotIdx, e.generation, landed);
+      if (c.native.wizards->fireTileSpawnKinds.size() < 4096u ||
+          c.native.wizards->fireTileSpawnKinds.find(fk) !=
+              c.native.wizards->fireTileSpawnKinds.end()) {
+        c.native.wizards->fireTileSpawnKinds[fk] = landedKind;
+      }
     }
     if (pt.ticksSameTick && !pt.sameTickDrawn)
       (void)(1u + ((m::nextRandom(c.native.random) & 0x7fffffffu) % 99u));

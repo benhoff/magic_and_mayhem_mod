@@ -290,7 +290,8 @@ bool spawnHolyWaterBlastWave(cs::Continuation &c, const Profile &profile,
         // plus (dist >> 1) + 1 BlastWave propagation + 17-tick ET 0x2d animation (matching
         // spell_catalog_delivery_tick.cpp:1110 where baseTick == execTick).
         const unsigned fireTick = unsigned(baseTick + 1 + (dist >> 1) + 1 + 17);
-        s.holyWaterNodes.push_back({fireTick, m::Cell{wx, wy, wz}, p, casterSlot});
+        if (s.holyWaterNodes.size() < 16384u)
+          s.holyWaterNodes.push_back({fireTick, m::Cell{wx, wy, wz}, p, casterSlot});
       }
     }
   }
