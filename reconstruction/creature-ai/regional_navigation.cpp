@@ -1,6 +1,6 @@
 #include "regional_navigation.hpp"
 #include <algorithm>
-#include <set>
+#include <array>
 #include <stdexcept>
 namespace mnm::reconstruction::combat {
 namespace {
@@ -14,6 +14,71 @@ const NavigationRegion &region(const std::vector<NavigationRegion> &g, int n) {
 }
 int norm(int n, int d) { if(d<=0)throw std::invalid_argument("regional dimension");n%=d;return n<0?n+d:n; }
 int separation(int a,int b,int d) { int v=std::abs(a-b);return v>d/2?d-v:v; }
+void sortLookupCandidates(std::array<std::pair<int,int>,15> &candidates,int lo,int hi) {
+  if(hi-lo+1<=8){
+    while(hi>lo){
+      int max=lo;
+      for(int j=lo+1;j<=hi;++j)if(candidates[unsigned(j)].second>candidates[unsigned(max)].second)max=j;
+      std::swap(candidates[unsigned(max)],candidates[unsigned(hi--)]);
+    }
+    return;
+  }
+  const int mid=lo+(hi-lo+1)/2;
+  std::swap(candidates[unsigned(mid)],candidates[unsigned(lo)]);
+  int a=lo,b=hi+1;
+  for(;;){
+    do{++a;}while(a<=hi&&candidates[unsigned(a)].second<=candidates[unsigned(lo)].second);
+    do{--b;}while(b>lo&&candidates[unsigned(b)].second>=candidates[unsigned(lo)].second);
+    if(b<a)break;
+    std::swap(candidates[unsigned(a)],candidates[unsigned(b)]);
+  }
+  std::swap(candidates[unsigned(lo)],candidates[unsigned(b)]);
+  if(lo<b-1)sortLookupCandidates(candidates,lo,b-1);
+  if(a<hi)sortLookupCandidates(candidates,a,hi);
+}
+struct RegHeapEntry {
+  int priority;
+  int node;
+  std::uint64_t seq;
+};
+bool regHeapGreater(const RegHeapEntry &a, const RegHeapEntry &b) noexcept {
+  return a.priority != b.priority ? a.priority > b.priority : a.seq > b.seq;
+}
+struct RegSearchScratch {
+  std::vector<std::uint32_t> stamp;
+  std::vector<std::uint32_t> index;
+  std::vector<std::uint32_t> seenStamp;
+  std::uint32_t gen = 0;
+  std::uint32_t seenGen = 0;
+  std::vector<RegHeapEntry> heap;
+  std::vector<int> chain;
+};
+struct ScopedRegScratch {
+  static RegSearchScratch &pool() {
+    thread_local RegSearchScratch s;
+    return s;
+  }
+  static bool &inUse() {
+    thread_local bool busy = false;
+    return busy;
+  }
+  RegSearchScratch local;
+  RegSearchScratch *ptr;
+  bool borrowed;
+  ScopedRegScratch() {
+    if (!inUse()) {
+      inUse() = true;
+      ptr = &pool();
+      borrowed = true;
+    } else {
+      ptr = &local;
+      borrowed = false;
+    }
+  }
+  ~ScopedRegScratch() {
+    if (borrowed) inUse() = false;
+  }
+};
 }
 int regionEdgeDistance(const std::vector<NavigationRegion> &g,int from,int to) {
   for(const auto &v:region(g,from).connections)if(v.cost&&v.destination==to)return v.cost;
@@ -56,28 +121,22 @@ int lookupNavigationRegion(const std::vector<NavigationRegion> &g,Cell p,const R
   if(g.empty())return -1;
   if(!s.legal||!s.line||!s.boundedRoute)throw std::invalid_argument("regional lookup services");
   const int lo=regionLowerBound(g,norm(p.x-4,d.x)), hi=regionLowerBound(g,norm(p.x+5,d.x));
-  std::vector<std::pair<int,int>> candidates;
-  auto scan=[&](int a,int b,bool wrapped){for(int i=a;i<=b&&candidates.size()<15;++i){const auto v=g.at(unsigned(i)).position;
+  std::array<std::pair<int,int>,15> candidates{};
+  int candidateCount=0;
+  auto scan=[&](int a,int b,bool wrapped){for(int i=a;i<=b&&candidateCount<15;++i){const auto v=g.at(unsigned(i)).position;
     const auto metric=[&](Cell from){int x=separation(v.x,from.x,d.x),y=separation(v.y,from.y,d.y);return x>y?2*x+y:x+2*y+(wrapped?0:std::abs(v.z-p.z)/2);};
     if(metric(p)>10)continue;
     const int score=hx||hy?metric({norm(p.x+hx,d.x),norm(p.y+hy,d.y),p.z}):metric(p);
-    if(s.legal(v))candidates.emplace_back(i,score);
+    if(s.legal(v))candidates[unsigned(candidateCount++)]={i,score};
   }};
   scan(lo,hi>lo?hi:int(g.size())-1,false);
   if(hi<lo)scan(0,hi,true);
-  // Original qsort tie ordering is reproduced below by its maximum-selection
-  // shortsort (lookup admits at most15; equal-score cases are oracle checked).
-  const auto shortsort=[&](int lo,int hi){while(hi>lo){int max=lo;for(int j=lo+1;j<=hi;++j)if(candidates[j].second>candidates[max].second)max=j;std::swap(candidates[max],candidates[hi--]);}};
-  // MSVC's qsort uses shortsort for <=8 records and a middle-pivot partition
-  // above that threshold. Smaller partitions are processed first.
-  std::function<void(int,int)> sort=[&](int lo,int hi){if(hi-lo+1<=8){shortsort(lo,hi);return;}int mid=lo+(hi-lo+1)/2;std::swap(candidates[mid],candidates[lo]);int a=lo,b=hi+1;
-    for(;;){do{++a;}while(a<=hi&&candidates[a].second<=candidates[lo].second);do{--b;}while(b>lo&&candidates[b].second>=candidates[lo].second);if(b<a)break;std::swap(candidates[a],candidates[b]);}
-    std::swap(candidates[lo],candidates[b]);if(lo<b-1)sort(lo,b-1);if(a<hi)sort(a,hi);
-  };
-  if(candidates.size()>1)sort(0,int(candidates.size())-1);
+  // Original qsort tie ordering is reproduced by maximum-selection shortsort
+  // and middle-pivot partition (lookup admits at most 15; equal-score cases are oracle checked).
+  if(candidateCount>1)sortLookupCandidates(candidates,0,candidateCount-1);
   const auto endpoint=[&](int id){auto v=g.at(unsigned(id)).position;if(q.movement.type_44==2&&v.z<boundary)v.z=boundary-q.movement.type_0c;return v;};
-  for(auto [id,score]:candidates){(void)score;if(s.line(p,endpoint(id)))return id;}
-  for(auto [id,score]:candidates){(void)score;if(s.boundedRoute(p,endpoint(id)))return id;}
+  for(int i=0;i<candidateCount;++i)if(s.line(p,endpoint(candidates[unsigned(i)].first)))return candidates[unsigned(i)].first;
+  for(int i=0;i<candidateCount;++i)if(s.boundedRoute(p,endpoint(candidates[unsigned(i)].first)))return candidates[unsigned(i)].first;
   return -1;
 }
 bool searchNavigationRegions(std::vector<NavigationRegion> &g,int start,int end,const RegionalQuery &q,Extent d,std::array<int,50> &path,int &budget,bool reset,RegionalSearchState &s,const RegionalServices &services) {
@@ -85,14 +144,10 @@ bool searchNavigationRegions(std::vector<NavigationRegion> &g,int start,int end,
   if(reset)s.dirty=true;
   if(s.dirty){s={};s.dirty=false;s.initialized=true;s.start=start;s.destination=end;s.best=start;s.bestHeuristic=regionHeuristic(g[start].position,g[end].position,d);s.open.push_back({0,start});s.records.push_back({start,0,-1,{}});}
   if(!s.initialized||s.start!=start||s.destination!=end)throw std::invalid_argument("regional search identity");
-  struct RecIndexScratch {
-    std::vector<std::uint32_t> stamp;
-    std::vector<std::uint32_t> index;
-    std::uint32_t gen=0;
-  };
-  thread_local RecIndexScratch idx;
+  ScopedRegScratch scoped;
+  auto &idx=*scoped.ptr;
   const std::size_t gSize=g.size();
-  if(idx.stamp.size()<gSize){idx.stamp.assign(gSize,0);idx.index.resize(gSize);}
+  if(idx.stamp.size()<gSize){idx.stamp.assign(gSize,0);idx.index.resize(gSize);idx.seenStamp.assign(gSize,0);}
   if(++idx.gen==0){std::fill(idx.stamp.begin(),idx.stamp.end(),0);idx.gen=1;}
   const std::uint32_t gen=idx.gen;
   for(std::size_t i=0;i<s.records.size();++i){
@@ -115,34 +170,73 @@ bool searchNavigationRegions(std::vector<NavigationRegion> &g,int start,int end,
     return s.records.back();
   };
   auto heuristic=[&](int node){return regionHeuristic(region(g,node).position,region(g,end).position,d);};
-  std::vector<Candidate> admitted;
-  while(!s.open.empty()){
-    const auto frontIt=std::min_element(s.open.begin(),s.open.end(),[](auto a,auto b){return a.priority<b.priority;});
-    const auto front=*frontIt;
-    if(front.priority>=record(end).priority){s.dirty=true;break;}
-    admitted.clear();
-    const auto prior=neighbor_movement(record(front.node).movement);
-    if(budget>0){
-      for(const auto &edge:region(g,front.node).connections){
-        if(regionConnectionAdmitted(edge,q.movement)){
-      region(g,edge.destination);int cost=edge.cost;NeighborMovement payload;payload.accumulated_cost=add(prior.accumulated_cost,edge.cost);
-      if(q.creature){if(!services.danger)throw std::invalid_argument("regional danger service");const int danger=services.danger(edge.destination);payload.unknown_18=add(prior.unknown_18,danger);if(q.dangerPenalty)cost=mul(cost,unsigned(add(mul(danger,10),1)));}
-      if(q.trafficPenalty)cost=mul(mul(cost,g.at(unsigned(front.node)).traffic+1),2);
-      admitted.push_back({cost,unsigned(edge.destination),movement_payload(payload)});
+  auto &heap=idx.heap;
+  heap.clear();
+  std::uint64_t nextSeq=0;
+  heap.reserve(s.open.size()+32);
+  for(const auto &v:s.open)heap.push_back({v.priority,v.node,nextSeq++});
+  std::make_heap(heap.begin(),heap.end(),regHeapGreater);
+  int endPriority=heap.empty()?INT32_MAX:record(end).priority;
+  std::array<Candidate,18> admitted{};
+  auto syncOpen=[&]{
+    std::sort(heap.begin(),heap.end(),[](const RegHeapEntry &a,const RegHeapEntry &b){return a.seq<b.seq;});
+    s.open.resize(heap.size());
+    for(std::size_t i=0;i<heap.size();++i)s.open[i]={heap[i].priority,heap[i].node};
+  };
+  try {
+    while(!heap.empty()){
+      const auto front=heap.front();
+      if(front.priority>=endPriority){s.dirty=true;break;}
+      std::size_t admittedCount=0;
+      const auto prior=neighbor_movement(record(front.node).movement);
+      if(budget>0){
+        for(const auto &edge:region(g,front.node).connections){
+          if(regionConnectionAdmitted(edge,q.movement)){
+            region(g,edge.destination);int cost=edge.cost;NeighborMovement payload;payload.accumulated_cost=add(prior.accumulated_cost,edge.cost);
+            if(q.creature){if(!services.danger)throw std::invalid_argument("regional danger service");const int danger=services.danger(edge.destination);payload.unknown_18=add(prior.unknown_18,danger);if(q.dangerPenalty)cost=mul(cost,unsigned(add(mul(danger,10),1)));}
+            if(q.trafficPenalty)cost=mul(mul(cost,g.at(unsigned(front.node)).traffic+1),2);
+            admitted[admittedCount++]={cost,unsigned(edge.destination),movement_payload(payload)};
+          }
+        }
+        --budget;
+      }
+      if(budget<=0)break; // Last expansion is discarded and remains queued.
+      std::pop_heap(heap.begin(),heap.end(),regHeapGreater);
+      heap.pop_back();
+      const auto h=heuristic(front.node);
+      for(std::size_t ci=0;ci<admittedCount;++ci){
+        const auto &candidate=admitted[ci];
+        const int destination=int(candidate.node);
+        const auto nh=heuristic(destination),priority=add(add(sub(candidate.edge_cost,h),nh),front.priority);
+        auto &v=record(destination);
+        if(priority<v.priority){
+          v.priority=priority;v.predecessor=front.node;v.movement=candidate.movement;
+          if(destination==end)endPriority=priority;
+          heap.push_back({priority,destination,nextSeq++});
+          std::push_heap(heap.begin(),heap.end(),regHeapGreater);
+          if(nh<s.bestHeuristic){s.bestHeuristic=nh;s.best=destination;}
         }
       }
-      --budget;
     }
-    if(budget<=0)break; // Last expansion is discarded and remains queued.
-    s.open.erase(frontIt);
-    const auto h=heuristic(front.node);
-    for(const auto &candidate:admitted){const int destination=int(candidate.node);const auto nh=heuristic(destination),priority=add(add(sub(candidate.edge_cost,h),nh),front.priority);auto &v=record(destination);
-      if(priority<v.priority){v.priority=priority;v.predecessor=front.node;v.movement=candidate.movement;s.open.push_back({priority,destination});if(nh<s.bestHeuristic){s.bestHeuristic=nh;s.best=destination;}}
-    }
+  } catch (...) {
+    syncOpen();
+    throw;
   }
+  syncOpen();
   if(s.open.empty())s.dirty=true;
-  std::vector<int> chain;std::set<int> seen;
-  for(int node=s.best;;node=record(node).predecessor){if(!seen.insert(node).second)throw std::invalid_argument("regional predecessor cycle");chain.push_back(node);if(node==start)break;}
+  auto &chain=idx.chain;
+  chain.clear();
+  if(++idx.seenGen==0){std::fill(idx.seenStamp.begin(),idx.seenStamp.end(),0);idx.seenGen=1;}
+  const std::uint32_t seenGen=idx.seenGen;
+  for(int node=s.best;;node=record(node).predecessor){
+    if(node>=0&&std::size_t(node)<gSize){
+      if(idx.seenStamp[std::size_t(node)]==seenGen)throw std::invalid_argument("regional predecessor cycle");
+      idx.seenStamp[std::size_t(node)]=seenGen;
+    }else if(std::find(chain.begin(),chain.end(),node)!=chain.end()){
+      throw std::invalid_argument("regional predecessor cycle");
+    }
+    chain.push_back(node);if(node==start)break;
+  }
   std::reverse(chain.begin(),chain.end());
   unsigned n=0;for(int node:chain)if(n<50)path[n++]=node;
   if(n<50)path[n]=-1;

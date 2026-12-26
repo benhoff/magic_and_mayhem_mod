@@ -191,6 +191,241 @@ void test_request_bridge_and_guards() {
     assert(invalid.graph.expanded.empty());
     invalid.context.unknown_route_flag = 1;
     try { invalid.run({1,0,-1}); assert(false); } catch (const std::invalid_argument&) {}
+
+    const auto expect_invalid = [](auto&& fn) {
+        bool threw = false;
+        try { fn(); } catch (const std::invalid_argument&) { threw = true; }
+        assert(threw);
+    };
+    // wrapped_difference domain guards
+    expect_invalid([] { (void)wrapped_difference(0, 0, 0); });
+    expect_invalid([] { (void)wrapped_difference(-1, 0, 8); });
+    expect_invalid([] { (void)wrapped_difference(8, 0, 8); });
+    expect_invalid([] { (void)wrapped_difference(0, -1, 8); });
+    expect_invalid([] { (void)wrapped_difference(0, 8, 8); });
+    // validate_dimensions and validate_coordinates domain guards
+    expect_invalid([] { (void)adjacent_cells({0,0,0}, {0,8,8}); });
+    expect_invalid([] { (void)adjacent_cells({0,0,0}, {8,0,8}); });
+    expect_invalid([] { (void)adjacent_cells({0,0,0}, {8,8,0}); });
+    expect_invalid([] { (void)adjacent_cells({-1,0,0}, {8,8,8}); });
+    expect_invalid([] { (void)adjacent_cells({8,0,0}, {8,8,8}); });
+    expect_invalid([] { (void)adjacent_cells({0,-1,0}, {8,8,8}); });
+    expect_invalid([] { (void)adjacent_cells({0,8,0}, {8,8,8}); });
+    expect_invalid([] { (void)adjacent_cells({0,0,-1}, {8,8,8}); });
+    expect_invalid([] { (void)adjacent_cells({0,0,8}, {8,8,8}); });
+
+    // Missing SearchWorld callbacks
+    {
+        auto w = f.graph.world(); w.node_at = {};
+        expect_invalid([&] { route_search(f.context, f.object, 42, {1,0,0}, f.budget, f.state, w); });
+        w = f.graph.world(); w.coordinates = {};
+        expect_invalid([&] { route_search(f.context, f.object, 42, {1,0,0}, f.budget, f.state, w); });
+        w = f.graph.world(); w.expand = {}; w.expand_into = {};
+        expect_invalid([&] { route_search(f.context, f.object, 42, {1,0,0}, f.budget, f.state, w); });
+    }
+    // Zero start / destination / candidate node tokens
+    {
+        Fixture z;
+        auto w = z.graph.world();
+        w.node_at = [](Coordinates) { return NodeId{0}; };
+        expect_invalid([&] { route_search(z.context, z.object, 42, {1,0,0}, z.budget, z.state, w); });
+        w.node_at = [&](Coordinates p) { return p.x == 0 ? z.graph.node(p) : NodeId{0}; };
+        expect_invalid([&] { route_search(z.context, z.object, 42, {1,0,0}, z.budget, z.state, w); });
+        w = z.graph.world();
+        w.expand = [](NodeId, const MovementPayload&, const ObjectPrefix&, std::uint32_t) {
+            return std::vector<Candidate>{{40, 0, {}}};
+        };
+        expect_invalid([&] { route_search(z.context, z.object, 42, {1,0,0}, z.budget, z.state, w); });
+    }
+    // expand_into direct path, tag match, and tag mismatch fallback
+    {
+        Fixture direct;
+        direct.graph.edge({0,0,0}, {1,0,0}, 40, 2);
+        auto w = direct.graph.world();
+        w.expand = {};
+        int into_calls = 0;
+        w.expand_into = [&](NodeId id, const MovementPayload&, const ObjectPrefix&, std::uint32_t,
+                            std::vector<Candidate>& out) {
+            ++into_calls;
+            for (const auto& c : direct.graph.edges[id]) out.push_back(c);
+        };
+        auto r = route_search(direct.context, direct.object, 42, {1,0,0}, direct.budget, direct.state, w);
+        assert(r.stop == SearchStop::target_bound && into_calls == 1);
+
+        // If expand_into_tag disagrees with expand.target_type(), route_search must call expand.
+        Fixture override_case;
+        override_case.graph.edge({0,0,0}, {1,0,0}, 40, 1);
+        auto w2 = override_case.graph.world();
+        int fallback_calls = 0, skipped_into_calls = 0;
+        w2.expand_into = [&](NodeId, const MovementPayload&, const ObjectPrefix&, std::uint32_t,
+                             std::vector<Candidate>&) { ++skipped_into_calls; };
+        w2.expand_into_tag = &typeid(int); // intentionally mismatches w2.expand.target_type()
+        w2.expand = [&](NodeId id, const MovementPayload&, const ObjectPrefix&, std::uint32_t) {
+            ++fallback_calls;
+            return override_case.graph.edges[id];
+        };
+        auto r2 = route_search(override_case.context, override_case.object, 42, {1,0,0},
+                               override_case.budget, override_case.state, w2);
+        assert(r2.stop == SearchStop::target_bound && fallback_calls == 1 && skipped_into_calls == 0);
+
+        // If both expand and expand_into are set with expand_into_tag == nullptr, prefer expand_into.
+        Fixture untagged;
+        untagged.graph.edge({0,0,0}, {1,0,0}, 40, 1);
+        auto w3 = untagged.graph.world();
+        int untagged_into = 0;
+        w3.expand_into = [&](NodeId id, const MovementPayload&, const ObjectPrefix&, std::uint32_t,
+                             std::vector<Candidate>& out) {
+            ++untagged_into;
+            for (const auto& c : untagged.graph.edges[id]) out.push_back(c);
+        };
+        w3.expand_into_tag = nullptr;
+        auto r3 = route_search(untagged.context, untagged.object, 42, {1,0,0},
+                               untagged.budget, untagged.state, w3);
+        assert(r3.stop == SearchStop::target_bound && untagged_into == 1);
+    }
+    // Continuation with empty open queue
+    {
+        Fixture cont;
+        cont.state.initialized = true;
+        cont.state.best_node = cont.graph.node({0,0,0});
+        cont.state.records[cont.state.best_node].priority = 0;
+        cont.context.unknown_route_flag = 0;
+        auto r = cont.run({1,0,0});
+        assert(r.stop == SearchStop::queue_empty && r.expansions == 0);
+    }
+    // Cyclic and null predecessor chains throw runtime_error
+    {
+        Fixture bad;
+        bad.state.initialized = true;
+        const auto s_node = bad.graph.node({0,0,0});
+        const auto a_node = bad.graph.node({1,0,0});
+        bad.state.best_node = a_node;
+        bad.state.records[s_node].priority = 0;
+        bad.state.records[a_node].priority = 10;
+        bad.state.records[a_node].predecessor = 0; // null predecessor before start
+        bad.context.unknown_route_flag = 0;
+        bool threw = false;
+        try { bad.run({2,0,0}); } catch (const std::runtime_error&) { threw = true; }
+        assert(threw);
+
+        bad.state.records[a_node].predecessor = a_node; // cycle
+        bad.context.unknown_route_flag = 0;
+        threw = false;
+        try { bad.run({2,0,0}); } catch (const std::runtime_error&) { threw = true; }
+        assert(threw);
+    }
+    // Non-adjacent waypoint (|dx|>1 or |dy|>1) throws invalid_argument
+    {
+        for (Coordinates jump : std::array<Coordinates, 4>{{{2,0,0}, {78,0,0}, {0,2,0}, {0,78,0}}}) {
+            Fixture nonadj;
+            nonadj.graph.edge({0,0,0}, jump, 40, 1);
+            expect_invalid([&] { nonadj.run(jump); });
+        }
+    }
+    // Large candidate burst (> 1024) exercises ScratchCandidates capacity cap
+    {
+        Fixture burst;
+        auto w = burst.graph.world();
+        w.expand_into = [&](NodeId id, const MovementPayload&, const ObjectPrefix&, std::uint32_t,
+                            std::vector<Candidate>& out) {
+            if (id != burst.graph.node({0,0,0})) return;
+            for (int i = 0; i < 1100; ++i) {
+                out.push_back({40 + i, burst.graph.node({1,0,0}), {}});
+            }
+        };
+        w.expand = {};
+        auto r = route_search(burst.context, burst.object, 42, {1,0,0}, burst.budget, burst.state, w);
+        assert(r.stop == SearchStop::target_bound);
+    }
+}
+
+void test_containers_and_fifo() {
+    // SearchOpenQueue: FIFO tie-breaking, sort_tail on iteration, pop, erase(begin/mid), clear, reserve
+    SearchOpenQueue q;
+    assert(q.empty() && q.size() == 0);
+    q.reserve(8);
+    q.emplace(20, 100);
+    q.emplace(10, 200);
+    q.emplace(10, 201);
+    q.emplace(15, 300);
+    q.emplace(10, 202);
+    assert(!q.empty() && q.size() == 5);
+    assert(q.top().first == 10 && q.top().second == 200);
+    std::vector<std::pair<std::int32_t, NodeId>> items;
+    for (auto it = q.begin(); it != q.end(); it++) {
+        items.push_back(*it);
+    }
+    assert(items.size() == 5);
+    assert(items[0].first == 10 && items[0].second == 200);
+    assert(items[1].first == 10 && items[1].second == 201);
+    assert(items[2].first == 10 && items[2].second == 202);
+    assert(items[3].first == 15 && items[3].second == 300);
+    assert(items[4].first == 20 && items[4].second == 100);
+    // Erase non-front element (both sorted and unsorted paths)
+    auto second_it = q.begin();
+    ++second_it;
+    q.erase(second_it);
+    assert(q.size() == 4);
+    q.emplace(5, 50); // breaks sorted_ flag
+    auto mid_it = q.begin();
+    ++mid_it;
+    q.erase(mid_it);
+    assert(q.size() == 4 && q.top().first == 5 && q.top().second == 50);
+    q.erase(q.begin());
+    assert(q.size() == 3);
+    q.erase(q.end()); // no-op out-of-range iterator
+    assert(q.size() == 3);
+    q.pop(); q.pop(); q.pop();
+    assert(q.empty());
+    q.clear();
+    assert(q.empty());
+
+    // SearchRecordMap: fresh emplace without prior reserve, smaller reserve no-op, rehash, collisions
+    SearchRecordMap fresh;
+    fresh.emplace(7, NodeRecord{12, 0, {}});
+    fresh.reserve(2); // needed <= buckets_.size()
+    assert(fresh.at(7).priority == 12);
+
+    // SearchRecordMap: empty queries, reserve(0/grow), rehash, linear probing, duplicate emplace, const/non-const at, clear
+    SearchRecordMap m;
+    assert(m.empty() && m.size() == 0 && m.count(1) == 0);
+    m.clear(); // clear on empty
+    m.reserve(0);
+    m.reserve(4);
+    bool threw = false;
+    try { (void)m.at(1); } catch (const std::out_of_range&) { threw = true; }
+    assert(threw);
+    const SearchRecordMap& cm = m;
+    threw = false;
+    try { (void)cm.at(1); } catch (const std::out_of_range&) { threw = true; }
+    assert(threw);
+
+    // Insert enough keys to force multiple rehashes and bucket probe collisions
+    for (NodeId k = 1; k <= 200; ++k) {
+        NodeRecord rec;
+        rec.priority = static_cast<std::int32_t>(k * 3);
+        auto [it, inserted] = m.emplace(k, rec);
+        assert(inserted && it->first == k && it->second.priority == static_cast<std::int32_t>(k * 3));
+    }
+    // Duplicate emplace must not overwrite
+    {
+        NodeRecord other;
+        other.priority = -999;
+        auto [it, inserted] = m.emplace(42, other);
+        assert(!inserted && it->second.priority == 126);
+    }
+    // Exercise operator[] grow/rehash path as well
+    for (NodeId k = 201; k <= 500; ++k) {
+        m[k].priority = static_cast<std::int32_t>(k);
+    }
+    assert(m.size() == 500 && m.count(42) == 1 && m.count(9999) == 0);
+    assert(m.at(42).priority == 126 && cm.at(500).priority == 500);
+    m.reserve(600);
+    std::size_t visited = 0;
+    for (const auto& [k, rec] : cm) { (void)k; (void)rec; ++visited; }
+    assert(visited == 500);
+    m.clear();
+    assert(m.empty() && m.size() == 0 && m.count(42) == 0);
 }
 
 int main() {
@@ -199,5 +434,6 @@ int main() {
     test_budget_and_continuation();
     test_duplicates_improvements_and_partial_path();
     test_request_bridge_and_guards();
+    test_containers_and_fifo();
     std::cout << "Search reconstruction tests passed.\n";
 }

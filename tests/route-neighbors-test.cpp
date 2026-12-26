@@ -164,9 +164,118 @@ void search_adapter() {
     auto result = route_search(context, object, 42, {3,2,1}, budget, state, world);
     assert(result.path.size() == 2 && result.path.back() == node({3,2,1}));
     assert(result.expansions == 1 && budget == 4 && context.route.waypoint_count == 1);
+    // Also exercise NeighborWorldExpand::operator() directly (used by pathfinding_worker)
+    auto direct_cands = world.expand(node({2,2,1}), {}, object, 42);
+    assert(direct_cands.size() == 1 && direct_cands[0].node == node({3,2,1}));
+}
+void edge_guards_and_branches() {
+    const auto expect_invalid = [](auto&& fn) {
+        bool threw = false;
+        try { fn(); } catch (const std::invalid_argument&) { threw = true; }
+        assert(threw);
+    };
+    // prepare_expansion guards: invalid dimensions and missing callbacks
+    for (MapDimensions bad : std::array<MapDimensions, 3>{{{0,8,4}, {8,0,4}, {8,8,0}}}) {
+        Fixture f; f.h.dimensions = bad;
+        expect_invalid([&] { (void)f.run(); });
+    }
+    {
+        Fixture f; f.h.coordinates = {};
+        expect_invalid([&] { (void)f.run(); });
+    }
+    {
+        Fixture f; f.h.node_at = {};
+        expect_invalid([&] { (void)f.run(); });
+    }
+    // six-link guards: missing cell callback, negative XY wrap, radius_integer overflow
+    {
+        Fixture f; f.desc.linked = 1; f.h.cell = {};
+        expect_invalid([&] { (void)f.run(); });
+    }
+    {
+        Fixture f; f.desc.linked = 1;
+        f.cells[node({0,0,1})].links = 0x3f00;
+        for (auto p : std::array<Coordinates, 6>{{{7,0,1},{1,0,1},{0,7,1},{0,1,1},{0,0,0},{0,0,2}}})
+            f.cells[node(p)].first_word = 1;
+        auto out = generate_neighbors(node({0,0,1}), {}, f.desc, f.h);
+        assert(out.size() == 6);
+    }
+    {
+        // radius_integer squared overflow (< 0) when dx*dx + dy*dy lands in [2^31, 2^32)
+        Fixture f; f.desc.linked = 1; f.desc.radius_limit = 1;
+        f.h.dimensions = {100000, 100000, 4};
+        f.desc.start = {0, 0, 1};
+        f.h.coordinates = [](NodeId) { return Coordinates{34999, 35000, 1}; };
+        f.h.node_at = [](Coordinates) { return NodeId{2}; };
+        f.h.cell = [](NodeId) { return NeighborCell{1, 2048, 0}; }; // +x -> (35000, 35000)
+        auto out = generate_neighbors(1, {}, f.desc, f.h);
+        assert(out.size() == 1); // overflow returns 0 < radius_limit(1)
+    }
+    // Standard expansion guards & boundary wraps: upper Z, upper X/Y wrap, OOB from, missing helpers
+    {
+        Fixture f; f.all = true; f.desc.mode = 1; f.desc.start = f.desc.target = {7,7,3};
+        auto upper = generate_neighbors(node({7,7,3}), {}, f.desc, f.h);
+        assert(upper.size() == 17);
+    }
+    for (Coordinates oob : std::array<Coordinates, 6>{{{-1,0,0},{8,0,0},{0,-1,0},{0,8,0},{0,0,-1},{0,0,4}}}) {
+        Fixture f; f.h.coordinates = [oob](NodeId) { return oob; };
+        expect_invalid([&] { (void)generate_neighbors(1, {}, f.desc, f.h); });
+    }
+    {
+        Fixture f; f.h.record = {};
+        expect_invalid([&] { (void)f.run(); });
+    }
+    {
+        Fixture f; f.h.accept = {};
+        expect_invalid([&] { (void)f.run(); });
+    }
+    {
+        // special target along same X (from.x == next.x) and missing object_d03
+        Fixture f; f.accepted = f.desc.target = {2,3,1}; f.h.object_d03 = {};
+        expect_invalid([&] { (void)f.run(); });
+    }
+    {
+        // restricted_axis where distance(current, a) <= span is true but distance(current, b) > span
+        Fixture f; f.desc.mode = 1; f.all = true;
+        f.desc.start = {2,2,1}; f.desc.target = {3,2,1};
+        auto out = generate_neighbors(node({1,2,1}), {}, f.desc, f.h);
+        assert(!out.empty());
+    }
+    {
+        // missing scalar helper & zero scalar domain_error & expand_neighbors exception rollback
+        Fixture f; f.h.scalar = {};
+        expect_invalid([&] { (void)f.run(); });
+        f.h.scalar = [](const NeighborDescriptor&, Coordinates, Coordinates,
+                        std::int32_t, std::uint32_t& sc, std::int32_t) { sc = 0; };
+        std::vector<Candidate> output{{777, 1, {}}};
+        int budget = 3;
+        bool domain_threw = false;
+        try {
+            expand_neighbors(node({2,2,1}), {}, f.desc, f.h, budget, output);
+        } catch (const std::domain_error&) {
+            domain_threw = true;
+        }
+        assert(domain_threw && output.size() == 1 && output[0].edge_cost == 777 && budget == 3);
+    }
+    {
+        // flag_penalty missing cell callback, and flag_penalty with no 0x10 flag (z <= 1 and z > 1)
+        Fixture f;
+        f.h.record = [](const NeighborDescriptor&, Coordinates) { return NeighborRecord{100, true}; };
+        f.h.cell = {};
+        expect_invalid([&] { (void)f.run(); });
+
+        Fixture f2;
+        f2.h.record = [](const NeighborDescriptor&, Coordinates) { return NeighborRecord{100, true}; };
+        f2.accepted = {3,2,1}; // z == 1 -> next.z > 1 is false, no penalty
+        auto out1 = f2.run();
+        assert(out1.size() == 1 && out1[0].edge_cost == 40);
+        f2.accepted = {2,2,2}; // z == 2 -> checks z-1, neither has 0x10 -> no penalty
+        auto out2 = f2.run();
+        assert(out2.size() == 1 && out2[0].edge_cost == 20);
+    }
 }
 } // namespace
 int main() {
     standard_order_and_budget(); creature_cost_and_payload(); special_and_restrictions();
-    six_links(); search_adapter();
+    six_links(); search_adapter(); edge_guards_and_branches();
 }

@@ -15,9 +15,18 @@ bool test_creature_line(Coordinates from, Coordinates target,
     throw std::invalid_argument("bounded creature line coordinates");
   Coordinates previous{-1,-1,-1};int category=-1,best=distance(from);
   auto same=[](Coordinates a,Coordinates b){return a.x==b.x&&a.y==b.y&&a.z==b.z;};
+  auto wrap_step=[](int value,int offset,int dim){
+    auto sum=std::int64_t(value)+offset;
+    if(sum<0)sum+=dim;
+    if(sum>=dim)sum-=dim;
+    return int(sum);
+  };
   while(!same(from,target)) {
     std::optional<Coordinates> chosen;
-    for(auto candidate:adjacent_cells(from,d)) {
+    for(const auto offset:kAdjacentOffsets) {
+      const auto z=std::int64_t(from.z)+offset.z;
+      if(z<0||z>=d.z)continue;
+      const Coordinates candidate{wrap_step(from.x,offset.x,d.x),wrap_step(from.y,offset.y,d.y),int(z)};
       if(same(candidate,previous))continue;
       const auto next=distance(candidate);if(next>=best)continue;
       bool accepted=helpers.movement(from,candidate,parameters,category,-1);

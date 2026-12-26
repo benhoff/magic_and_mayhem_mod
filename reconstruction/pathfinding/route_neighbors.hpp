@@ -64,6 +64,9 @@ struct NeighborHelpers {
 // inside SearchWorld::expand, because route_search already charges one unit.
 std::vector<Candidate> generate_neighbors(NodeId current, const MovementPayload& prior,
     const NeighborDescriptor& descriptor, const NeighborHelpers& helpers);
+void generate_neighbors_into(NodeId current, const MovementPayload& prior,
+    const NeighborDescriptor& descriptor, const NeighborHelpers& helpers,
+    std::vector<Candidate>& output);
 void expand_neighbors(NodeId current, const MovementPayload& prior,
     const NeighborDescriptor& descriptor, const NeighborHelpers& helpers,
     std::int32_t& remaining_budget, std::vector<Candidate>& output);

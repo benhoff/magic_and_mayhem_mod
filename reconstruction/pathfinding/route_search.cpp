@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cstring>
-#include <set>
 #include <stdexcept>
 
 namespace mnm::reconstruction {
@@ -31,6 +30,33 @@ void validate_coordinates(Coordinates p, MapDimensions d) {
     if (p.x < 0 || p.x >= d.x || p.y < 0 || p.y >= d.y || p.z < 0 || p.z >= d.z)
         throw std::invalid_argument("canonical in-map coordinates required");
 }
+std::int32_t wrapped_difference_unchecked(std::int32_t a, std::int32_t b, std::int32_t dimension) {
+    auto difference = a - b;
+    if (difference < 0) difference += dimension;
+    if (difference > dimension / 2) difference -= dimension;
+    return difference;
+}
+// Re-entrant thread-local candidate buffer eliminating per-expansion heap churn.
+struct ScratchCandidates {
+    static std::vector<Candidate>& pool() {
+        thread_local std::vector<Candidate> buffer;
+        return buffer;
+    }
+    std::vector<Candidate> buf;
+    ScratchCandidates() {
+        auto& p = pool();
+        buf.swap(p);
+        buf.clear();
+        if (buf.capacity() < 32) buf.reserve(32);
+    }
+    ~ScratchCandidates() {
+        auto& p = pool();
+        if (buf.capacity() > p.capacity() && buf.capacity() <= 1024) {
+            buf.clear();
+            p.swap(buf);
+        }
+    }
+};
 template<class T> T load(const void* base, std::size_t offset) {
     T value;
     std::memcpy(&value, static_cast<const std::byte*>(base) + offset, sizeof(value));
@@ -63,10 +89,7 @@ std::int32_t distance_metric(std::int32_t dx, std::int32_t dy, std::int32_t dz) 
 std::int32_t wrapped_difference(std::int32_t a, std::int32_t b, std::int32_t dimension) {
     if (dimension <= 0 || a < 0 || a >= dimension || b < 0 || b >= dimension)
         throw std::invalid_argument("canonical coordinates and positive dimension required");
-    auto difference = a - b; // canonical operands keep this subtraction in range
-    if (difference < 0) difference += dimension;
-    if (difference > dimension / 2) difference -= dimension;
-    return difference; // exactly half a dimension remains positive
+    return wrapped_difference_unchecked(a, b, dimension);
 }
 
 std::int32_t route_heuristic(Coordinates a, Coordinates b, MapDimensions dimensions) {
@@ -74,21 +97,16 @@ std::int32_t route_heuristic(Coordinates a, Coordinates b, MapDimensions dimensi
     validate_coordinates(a, dimensions);
     validate_coordinates(b, dimensions);
     return multiply(distance_metric(
-        multiply(wrapped_difference(a.x, b.x, dimensions.x), 2),
-        multiply(wrapped_difference(a.y, b.y, dimensions.y), 2), a.z - b.z), 20);
+        multiply(wrapped_difference_unchecked(a.x, b.x, dimensions.x), 2),
+        multiply(wrapped_difference_unchecked(a.y, b.y, dimensions.y), 2), a.z - b.z), 20);
 }
 
 std::vector<Coordinates> adjacent_cells(Coordinates from, MapDimensions dimensions) {
     validate_dimensions(dimensions);
     validate_coordinates(from, dimensions);
-    // File-backed table at VA 0x005e178c; verified by export-search-support.py.
-    static constexpr std::array<Coordinates, 26> offsets{{
-        {0,-1,0}, {1,-1,0}, {1,0,0}, {1,1,0}, {0,1,0}, {-1,1,0}, {-1,0,0}, {-1,-1,0},
-        {0,0,1}, {0,-1,1}, {1,-1,1}, {1,0,1}, {1,1,1}, {0,1,1}, {-1,1,1}, {-1,0,1}, {-1,-1,1},
-        {0,0,-1}, {0,-1,-1}, {1,-1,-1}, {1,0,-1}, {1,1,-1}, {0,1,-1}, {-1,1,-1}, {-1,0,-1}, {-1,-1,-1}
-    }};
     std::vector<Coordinates> result;
-    for (const auto offset : offsets) {
+    result.reserve(kAdjacentOffsets.size());
+    for (const auto offset : kAdjacentOffsets) {
         const auto z = static_cast<std::int64_t>(from.z) + offset.z;
         if (z < 0 || z >= dimensions.z) continue;
         // Add using 64 bits for the harness; canonical bounds avoid engine overflow.
@@ -112,7 +130,7 @@ SearchResult route_search(RouteContextPrefix& context, const ObjectPrefix& objec
     const auto start_position = object_position(object);
     validate_coordinates(start_position, world.dimensions);
     validate_coordinates(target, world.dimensions);
-    if (!world.node_at || !world.coordinates || !world.expand)
+    if (!world.node_at || !world.coordinates || (!world.expand && !world.expand_into))
         throw std::invalid_argument("map and movement callbacks required");
     if (!context.unknown_route_flag && !state.initialized)
         throw std::invalid_argument("continuation requires initialized search state");
@@ -120,14 +138,31 @@ SearchResult route_search(RouteContextPrefix& context, const ObjectPrefix& objec
     const auto destination = world.node_at(target);
     if (!start || !destination) throw std::invalid_argument("node tokens must be nonzero");
     const auto destination_coords = world.coordinates(destination);
+    validate_coordinates(destination_coords, world.dimensions);
+    const auto dims = world.dimensions;
     const auto heuristic = [&](NodeId node) {
-        return route_heuristic(world.coordinates(node), destination_coords, world.dimensions);
+        const auto p = world.coordinates(node);
+        validate_coordinates(p, dims);
+        return multiply(distance_metric(
+            multiply(wrapped_difference_unchecked(p.x, destination_coords.x, dims.x), 2),
+            multiply(wrapped_difference_unchecked(p.y, destination_coords.y, dims.y), 2),
+            p.z - destination_coords.z), 20);
     };
+    const bool use_expand_into = static_cast<bool>(world.expand_into)
+        && (!world.expand || !world.expand_into_tag
+            || world.expand.target_type() == *world.expand_into_tag);
+
     std::memcpy(&context.route, &object.route, sizeof(RouteSnapshot));
     if (context.unknown_route_flag) {
         context.unknown_route_flag = 0;
         state.open.clear();
         state.records.clear();
+        if (remaining_budget > 0) {
+            const std::size_t reserve_hint = static_cast<std::size_t>(
+                std::clamp<std::int32_t>(remaining_budget, 16, 256)) * 2u;
+            state.open.reserve(reserve_hint);
+            state.records.reserve(reserve_hint);
+        }
         state.open.emplace(0, start); // observed seed is zero, NOT h(start)
         state.records[start].priority = 0;
         state.best_node = start;
@@ -137,18 +172,27 @@ SearchResult route_search(RouteContextPrefix& context, const ObjectPrefix& objec
 
     SearchResult result{SearchStop::queue_empty, 0, {}};
     bool budget_exit = false;
-    const NodeRecord* dest_record = state.open.empty() ? nullptr : &state.records[destination];
+    std::int32_t dest_priority = state.open.empty()
+        ? std::numeric_limits<std::int32_t>::max()
+        : state.records[destination].priority;
+    ScratchCandidates scratch;
+    auto& candidates = scratch.buf;
     while (!state.open.empty()) {
-        const auto front = state.open.begin();
-        const auto priority = front->first;
-        const auto current = front->second;
-        if (priority >= dest_record->priority) {
+        const auto top = state.open.top();
+        const auto priority = top.first;
+        const auto current = top.second;
+        if (priority >= dest_priority) {
             result.stop = SearchStop::target_bound;
             break;
         }
-        std::vector<Candidate> candidates;
+        candidates.clear();
         if (remaining_budget > 0) {
-            candidates = world.expand(current, state.records[current].movement, object, unknown_argument);
+            const MovementPayload prior_movement = state.records[current].movement;
+            if (use_expand_into) {
+                world.expand_into(current, prior_movement, object, unknown_argument, candidates);
+            } else {
+                candidates = world.expand(current, prior_movement, object, unknown_argument);
+            }
             --remaining_budget; // 0x004ec76a: one decrement per expansion
             ++result.expansions;
         }
@@ -159,7 +203,7 @@ SearchResult route_search(RouteContextPrefix& context, const ObjectPrefix& objec
             budget_exit = true;
             break;
         }
-        state.open.erase(front);
+        state.open.pop();
         const auto current_h = heuristic(current);
         for (const auto& candidate : candidates) {
             if (!candidate.node) throw std::invalid_argument("candidate node token must be nonzero");
@@ -170,6 +214,7 @@ SearchResult route_search(RouteContextPrefix& context, const ObjectPrefix& objec
                 record.priority = tentative;
                 record.predecessor = current;
                 record.movement = candidate.movement;
+                if (candidate.node == destination) dest_priority = tentative;
                 state.open.emplace(tentative, candidate.node); // do not remove older entries
                 if (neighbor_h < state.best_heuristic) {
                     state.best_heuristic = neighbor_h;
@@ -183,6 +228,7 @@ SearchResult route_search(RouteContextPrefix& context, const ObjectPrefix& objec
     // The engine appends best-to-start records, then walks the vector backwards.
     // Include start for initialization, but never emit it as a waypoint.
     const std::size_t max_steps = state.records.size();
+    result.path.reserve(std::min<std::size_t>(max_steps, 64));
     for (auto node = state.best_node;; node = state.records.at(node).predecessor) {
         if (!node || result.path.size() >= max_steps)
             throw std::runtime_error("invalid/cyclic predecessor chain in host model");

@@ -8,51 +8,71 @@ CreatureMovementParameters parameters(int height, int width, int free = 0,
                                       int kind = 0) {
   return {height, width, free, kind, 1, 0, 0};
 }
-MapDimensions dims(const RegionalGraphServices &s) {
-  return {s.dimensions.x, s.dimensions.y, s.dimensions.z};
-}
-Coordinates xyz(Cell p) { return {p.x, p.y, p.z}; }
-Cell cell(Coordinates p) { return {p.x, p.y, p.z}; }
 int metric(Cell a, Cell b, const RegionalGraphServices &s) {
   return distance_metric(2 * wrapped_difference(a.x, b.x, s.dimensions.x),
                          2 * wrapped_difference(a.y, b.y, s.dimensions.y),
                          a.z - b.z);
 }
 // Same maximum-selection shortsort/middle-pivot partition as original59c02f.
+template <class T, class Key>
+void originalSortRange(std::vector<T> &v, Key &key, int lo, int hi) {
+  if (hi - lo + 1 <= 8) {
+    while (hi > lo) {
+      int max = lo;
+      for (int i = lo + 1; i <= hi; ++i)
+        if (key(v[unsigned(i)]) > key(v[unsigned(max)]))
+          max = i;
+      std::swap(v[unsigned(max)], v[unsigned(hi--)]);
+    }
+    return;
+  }
+  const int mid = lo + (hi - lo + 1) / 2;
+  std::swap(v[unsigned(mid)], v[unsigned(lo)]);
+  int a = lo, b = hi + 1;
+  for (;;) {
+    do {
+      ++a;
+    } while (a <= hi && key(v[unsigned(a)]) <= key(v[unsigned(lo)]));
+    do {
+      --b;
+    } while (b > lo && key(v[unsigned(b)]) >= key(v[unsigned(lo)]));
+    if (b < a)
+      break;
+    std::swap(v[unsigned(a)], v[unsigned(b)]);
+  }
+  std::swap(v[unsigned(lo)], v[unsigned(b)]);
+  if (lo < b - 1)
+    originalSortRange(v, key, lo, b - 1);
+  if (a < hi)
+    originalSortRange(v, key, a, hi);
+}
 template <class T, class Key> void originalSort(std::vector<T> &v, Key key) {
-  std::function<void(int, int)> sort = [&](int lo, int hi) {
-    if (hi - lo + 1 <= 8) {
-      while (hi > lo) {
-        int max = lo;
-        for (int i = lo + 1; i <= hi; ++i)
-          if (key(v[i]) > key(v[max]))
-            max = i;
-        std::swap(v[max], v[hi--]);
-      }
-      return;
-    }
-    const int mid = lo + (hi - lo + 1) / 2;
-    std::swap(v[mid], v[lo]);
-    int a = lo, b = hi + 1;
-    for (;;) {
-      do {
-        ++a;
-      } while (a <= hi && key(v[a]) <= key(v[lo]));
-      do {
-        --b;
-      } while (b > lo && key(v[b]) >= key(v[lo]));
-      if (b < a)
-        break;
-      std::swap(v[a], v[b]);
-    }
-    std::swap(v[lo], v[b]);
-    if (lo < b - 1)
-      sort(lo, b - 1);
-    if (a < hi)
-      sort(a, hi);
-  };
   if (v.size() > 1)
-    sort(0, int(v.size()) - 1);
+    originalSortRange(v, key, 0, int(v.size()) - 1);
+}
+template <class Fn>
+void forEachAdjacentCell(Cell from, Extent d, Fn &&fn) {
+  if (d.x <= 0 || d.y <= 0 || d.z <= 0)
+    throw std::invalid_argument("positive map dimensions required");
+  if (from.x < 0 || from.x >= d.x || from.y < 0 || from.y >= d.y ||
+      from.z < 0 || from.z >= d.z)
+    throw std::invalid_argument("canonical in-map coordinates required");
+  const auto wrapStep = [](int value, int offset, int dim) {
+    auto sum = std::int64_t(value) + offset;
+    if (sum < 0)
+      sum += dim;
+    if (sum >= dim)
+      sum -= dim;
+    return int(sum);
+  };
+  for (const auto offset : kAdjacentOffsets) {
+    const auto z = std::int64_t(from.z) + offset.z;
+    if (z < 0 || z >= d.z)
+      continue;
+    if (!fn(Cell{wrapStep(from.x, offset.x, d.x),
+                 wrapStep(from.y, offset.y, d.y), int(z)}))
+      break;
+  }
 }
 int lookup(const std::vector<NavigationRegion> &g, Cell p,
            CreatureMovementParameters q, const RegionalGraphServices &s) {
@@ -85,19 +105,19 @@ bool navigationDirectRoute(Cell from, Cell to,
   bool reached = true;
   while (!(from == to)) {
     std::optional<Cell> chosen;
-    for (auto raw : adjacent_cells(xyz(from), dims(s))) {
-      const auto v = cell(raw);
+    forEachAdjacentCell(from, s.dimensions, [&](Cell v) {
       if (v == previous)
-        continue;
+        return true;
       const int h = distance(v);
       if (h >= best)
-        continue;
+        return true;
       --probes;
       if (s.move(from, v, p)) {
         best = h;
         chosen = v;
       }
-    }
+      return true;
+    });
     if (!chosen) {
       reached = false;
       break;
@@ -130,14 +150,18 @@ Cell adjustNavigationNode(Cell p, const RegionalGraphServices &s) {
   wide.type_08 = 2;
   if (s.legal(p, wide))
     return p;
-  for (auto raw : adjacent_cells(xyz(p), dims(s))) {
-    auto v = cell(raw); // 53b600 rejects XY wrap here.
+  Cell adjusted = p;
+  forEachAdjacentCell(p, s.dimensions, [&](Cell v) {
+    // 53b600 rejects XY wrap here.
     if (std::abs(v.x - p.x) > 1 || std::abs(v.y - p.y) > 1)
-      continue;
-    if (s.move(p, v, q) && s.legal(v, q) && s.legal(v, wide))
-      return v;
-  }
-  return p;
+      return true;
+    if (s.move(p, v, q) && s.legal(v, q) && s.legal(v, wide)) {
+      adjusted = v;
+      return false;
+    }
+    return true;
+  });
+  return adjusted;
 }
 std::array<int, 6>
 navigationHeights(const std::array<RegionalCreatureShape, 28> &types,

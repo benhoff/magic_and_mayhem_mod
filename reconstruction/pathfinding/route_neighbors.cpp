@@ -1,6 +1,7 @@
 #include "route_neighbors.hpp"
 #include <cmath>
 #include <cstring>
+#include <memory>
 #include <stdexcept>
 #include <type_traits>
 
@@ -195,23 +196,60 @@ void expand_standard_neighbors(const ExpansionInput& input,
     const NeighborDescriptor& desc, const NeighborHelpers& h,
     std::vector<Candidate>& output) {
     const auto record = prepare_standard_movement(desc, input.from, h);
-    for (const auto next : adjacent_cells(input.from, h.dimensions)) {
+    const auto d = h.dimensions;
+    const auto from = input.from;
+    if (from.x < 0 || from.x >= d.x || from.y < 0 || from.y >= d.y || from.z < 0 || from.z >= d.z)
+        throw std::invalid_argument("canonical in-map coordinates required");
+    const auto step_wrap = [](std::int32_t value, std::int32_t offset_value, std::int32_t dimension) {
+        auto sum = static_cast<std::int64_t>(value) + offset_value;
+        if (sum < 0) sum += dimension;
+        if (sum >= dimension) sum -= dimension;
+        return static_cast<std::int32_t>(sum);
+    };
+    for (const auto offset : kAdjacentOffsets) {
+        const auto z = static_cast<std::int64_t>(from.z) + offset.z;
+        if (z < 0 || z >= d.z) continue;
+        const Coordinates next{step_wrap(from.x, offset.x, d.x),
+                               step_wrap(from.y, offset.y, d.y),
+                               static_cast<std::int32_t>(z)};
         std::int32_t category = 0;
-        if (!accept_standard_neighbor(input.from, next, desc, record, h, category)) continue;
-        const auto candidate = build_standard_candidate(input.from, next, input.prior,
+        if (!accept_standard_neighbor(from, next, desc, record, h, category)) continue;
+        const auto candidate = build_standard_candidate(from, next, input.prior,
             desc, record, category, h);
         append_candidate(output, candidate);
     }
 }
+
+struct NeighborWorldShared {
+    NeighborHelpers helpers;
+    Coordinates target;
+    std::uint32_t token;
+};
+
+struct NeighborWorldExpand {
+    std::shared_ptr<const NeighborWorldShared> shared;
+    std::vector<Candidate> operator()(NodeId current, const MovementPayload& prior,
+        const ObjectPrefix& object, std::uint32_t unknown) const {
+        return generate_neighbors(current, prior,
+            creature_descriptor(object, shared->token, unknown, shared->target), shared->helpers);
+    }
+};
 } // namespace
+
+void generate_neighbors_into(NodeId current, const MovementPayload& prior_payload,
+    const NeighborDescriptor& desc, const NeighborHelpers& h,
+    std::vector<Candidate>& output) {
+    const auto input = prepare_expansion(current, prior_payload, h);
+    // 0x4ebb92: descriptor +0x3a selects the expansion branch.
+    if (desc.linked) expand_six_links(current, input, desc, h, output);
+    else expand_standard_neighbors(input, desc, h, output);
+}
 
 std::vector<Candidate> generate_neighbors(NodeId current, const MovementPayload& prior_payload,
     const NeighborDescriptor& desc, const NeighborHelpers& h) {
-    const auto input = prepare_expansion(current, prior_payload, h);
     std::vector<Candidate> result;
-    // 0x4ebb92: descriptor +0x3a selects the expansion branch.
-    if (desc.linked) expand_six_links(current, input, desc, h, result);
-    else expand_standard_neighbors(input, desc, h, result);
+    result.reserve(desc.linked ? 6u : 26u);
+    generate_neighbors_into(current, prior_payload, desc, h, result);
     return result;
 }
 
@@ -220,8 +258,13 @@ void expand_neighbors(NodeId current, const MovementPayload& prior,
     std::int32_t& remaining_budget, std::vector<Candidate>& output) {
     // 0x4ebaf1..0x4ebafd: guard before map reads or output changes.
     if (remaining_budget <= 0) return;
-    auto candidates = generate_neighbors(current, prior, desc, helpers);
-    output.insert(output.end(), candidates.begin(), candidates.end());
+    const auto saved_size = output.size();
+    try {
+        generate_neighbors_into(current, prior, desc, helpers, output);
+    } catch (...) {
+        output.resize(saved_size);
+        throw;
+    }
     --remaining_budget; // 0x4ec76a: one unit, including an empty expansion.
 }
 
@@ -237,11 +280,17 @@ NeighborDescriptor creature_descriptor(const ObjectPrefix& object,
     return desc;
 }
 SearchWorld neighbor_search_world(NeighborHelpers helpers, Coordinates target, std::uint32_t token) {
-    SearchWorld world{helpers.dimensions, helpers.node_at, helpers.coordinates, {}};
-    world.expand = [helpers, target, token](NodeId current, const MovementPayload& prior,
-        const ObjectPrefix& object, std::uint32_t unknown) {
-        return generate_neighbors(current, prior, creature_descriptor(object, token, unknown, target), helpers);
+    auto shared = std::make_shared<NeighborWorldShared>(
+        NeighborWorldShared{std::move(helpers), target, token});
+    SearchWorld world{shared->helpers.dimensions, shared->helpers.node_at,
+                      shared->helpers.coordinates, NeighborWorldExpand{shared}, {}, nullptr};
+    world.expand_into = [shared = std::move(shared)](NodeId current, const MovementPayload& prior,
+        const ObjectPrefix& object, std::uint32_t unknown, std::vector<Candidate>& output) {
+        generate_neighbors_into(current, prior,
+            creature_descriptor(object, shared->token, unknown, shared->target),
+            shared->helpers, output);
     };
+    world.expand_into_tag = &world.expand.target_type();
     return world;
 }
 } // namespace mnm::reconstruction
