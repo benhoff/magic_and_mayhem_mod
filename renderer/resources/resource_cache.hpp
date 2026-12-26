@@ -129,6 +129,9 @@ public:
                          SurfaceId destination,int anchorX,int anchorY,std::optional<Rect> viewport,
                          const SpriteColourTable* colours,const SpriteComposite& composite,
                          std::uint64_t paletteStamp=0);
+    bool drawShadowFast(const assets::ResourceId&,std::uint64_t revision,std::size_t frame,ShadowRows,
+                        SurfaceId destination,int anchorX,int anchorY,std::optional<Rect> viewport,
+                        const SpriteComposite& composite);
     void drawRegion(const assets::ResourceId&,std::size_t,SurfaceId,Rect,int,int,
                     const SpriteColourTable* colours=nullptr,const SpriteComposite& composite={});
     // Constant-size cache query; no pixel expansion or file loading in prepared mode.

@@ -22,13 +22,73 @@ PreparedSpriteFrame prepareSpriteFrame(const assets::Sprite& sprite,std::size_t 
     }else throw std::runtime_error("Unknown sprite storage");
     Image pixels{int(f.width),int(f.height),std::vector<std::uint32_t>(count)};
     Image mask{int(f.width),int(f.height),std::vector<std::uint32_t>(count)};
-    for(std::size_t i=0;i<count;++i){
-        if(i%std::max(1u,f.width)==0 && checkpoint)checkpoint();
-        if(f.opaqueMask[i]>1)throw std::runtime_error("Sprite mask must contain zero or one");
-        mask.pixels[i]=f.opaqueMask[i];
-        if(indices){const auto c=sprite.palettes[*f.paletteIndex][(*indices)[i]];
-            pixels.pixels[i]=retainIndices?(*indices)[i]:colours?(*colours)[(*indices)[i]]:(std::uint32_t(c.red>>3)<<11)|(std::uint32_t(c.green>>2)<<5)|(c.blue>>3);
-        }else pixels.pixels[i]=(*words)[i];
+    const std::uint8_t* const maskSrc=f.opaqueMask.data();
+    std::uint32_t* const maskDst=mask.pixels.data();
+    std::uint32_t* const pixDst=pixels.pixels.data();
+    const unsigned w=f.width,h=f.height;
+    if(indices){
+        const std::uint8_t* const idxSrc=indices->data();
+        if(retainIndices){
+            for(unsigned y=0;y<h;++y){
+                if(checkpoint)checkpoint();
+                const std::size_t row=std::size_t(y)*w;
+                std::uint8_t badMask=0u;
+                for(unsigned x=0;x<w;++x){
+                    const std::uint8_t m=maskSrc[row+x];
+                    badMask|=static_cast<std::uint8_t>(m>1u);
+                    maskDst[row+x]=m;
+                    pixDst[row+x]=idxSrc[row+x];
+                }
+                if(badMask)throw std::runtime_error("Sprite mask must contain zero or one");
+            }
+        }else if(colours){
+            const auto& lut=*colours;
+            for(unsigned y=0;y<h;++y){
+                if(checkpoint)checkpoint();
+                const std::size_t row=std::size_t(y)*w;
+                std::uint8_t badMask=0u;
+                for(unsigned x=0;x<w;++x){
+                    const std::uint8_t m=maskSrc[row+x];
+                    badMask|=static_cast<std::uint8_t>(m>1u);
+                    maskDst[row+x]=m;
+                    pixDst[row+x]=lut[idxSrc[row+x]];
+                }
+                if(badMask)throw std::runtime_error("Sprite mask must contain zero or one");
+            }
+        }else{
+            std::array<std::uint32_t,256> lut{};
+            const auto& pal=sprite.palettes[*f.paletteIndex];
+            for(unsigned i=0;i<256;++i){
+                const auto c=pal[i];
+                lut[i]=(std::uint32_t(c.red>>3)<<11)|(std::uint32_t(c.green>>2)<<5)|(c.blue>>3);
+            }
+            for(unsigned y=0;y<h;++y){
+                if(checkpoint)checkpoint();
+                const std::size_t row=std::size_t(y)*w;
+                std::uint8_t badMask=0u;
+                for(unsigned x=0;x<w;++x){
+                    const std::uint8_t m=maskSrc[row+x];
+                    badMask|=static_cast<std::uint8_t>(m>1u);
+                    maskDst[row+x]=m;
+                    pixDst[row+x]=lut[idxSrc[row+x]];
+                }
+                if(badMask)throw std::runtime_error("Sprite mask must contain zero or one");
+            }
+        }
+    }else{
+        const std::uint16_t* const wordSrc=words->data();
+        for(unsigned y=0;y<h;++y){
+            if(checkpoint)checkpoint();
+            const std::size_t row=std::size_t(y)*w;
+            std::uint8_t badMask=0u;
+            for(unsigned x=0;x<w;++x){
+                const std::uint8_t m=maskSrc[row+x];
+                badMask|=static_cast<std::uint8_t>(m>1u);
+                maskDst[row+x]=m;
+                pixDst[row+x]=wordSrc[row+x];
+            }
+            if(badMask)throw std::runtime_error("Sprite mask must contain zero or one");
+        }
     }
     // Keep encoded run endpoints separate from adjacent opaque pixels. A zero
     // transparent skip can separate two opaque runs with distinct endpoints.

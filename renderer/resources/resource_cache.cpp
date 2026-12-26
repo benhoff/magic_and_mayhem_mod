@@ -162,6 +162,13 @@ bool ResourceCache::drawIndexedFast(const assets::ResourceId& id,std::uint64_t r
     if(!atlas_)return false;
     return atlas_->drawIndexedIfReady(id,revision,frame,destination,x,y,viewport,colours,composite,paletteStamp);
 }
+bool ResourceCache::drawShadowFast(const assets::ResourceId& id,std::uint64_t revision,std::size_t frame,ShadowRows rows,
+                                   SurfaceId destination,int x,int y,std::optional<Rect> viewport,
+                                   const SpriteComposite& composite){
+    checkThread();
+    if(!atlas_)return false;
+    return atlas_->drawShadowIfReady(id,revision,frame,rows,destination,x,y,viewport,composite);
+}
 void ResourceCache::drawUpload(const ResourceUploadRequest& r,SurfaceId destination,int x,int y,std::optional<Rect> viewport,const SpriteComposite& composite){
     if(atlas_){
         if(!atlas_->ready(r)){

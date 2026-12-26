@@ -16,25 +16,33 @@ bool SpriteAtlas::ready(const ResourceUploadRequest& r) const{
     const auto it=entries_.find(key(r));return it!=entries_.end()&&!it->second.pending;
 }
 SpriteAtlas::IndexedBank* SpriteAtlas::findIndexedBank(const assets::ResourceId& id) const{
-    for(const auto& slot:bankCache_){
-        if(slot.id&&*slot.id==id)return slot.bank;
+    if(lastBank_.id&&(lastBank_.id==&id||*lastBank_.id==id))return lastBank_.bank;
+    const auto h=hashResourceId(id);
+    auto& slot=bankCache_[h&63u];
+    if(slot.id&&slot.hash==h&&*slot.id==id){
+        lastBank_={slot.id,slot.bank};
+        return slot.bank;
     }
     const auto bit=indexedBanks_.find(id);
     if(bit==indexedBanks_.end())return nullptr;
     auto* bank=const_cast<IndexedBank*>(&bit->second);
-    bankCache_[bankCacheNext_]={&bit->first,bank};
-    bankCacheNext_=(bankCacheNext_+1u)&15u;
+    slot={h,&bit->first,bank};
+    lastBank_={&bit->first,bank};
     return bank;
 }
 SpriteAtlas::ShadowBank* SpriteAtlas::findShadowBank(const assets::ResourceId& id) const{
-    for(const auto& slot:shadowBankCache_){
-        if(slot.id&&*slot.id==id)return slot.bank;
+    if(lastShadowBank_.id&&(lastShadowBank_.id==&id||*lastShadowBank_.id==id))return lastShadowBank_.bank;
+    const auto h=hashResourceId(id);
+    auto& slot=shadowBankCache_[h&63u];
+    if(slot.id&&slot.hash==h&&*slot.id==id){
+        lastShadowBank_={slot.id,slot.bank};
+        return slot.bank;
     }
     const auto bit=shadowBanks_.find(id);
     if(bit==shadowBanks_.end())return nullptr;
     auto* bank=const_cast<ShadowBank*>(&bit->second);
-    shadowBankCache_[shadowBankCacheNext_]={&bit->first,bank};
-    shadowBankCacheNext_=(shadowBankCacheNext_+1u)&15u;
+    slot={h,&bit->first,bank};
+    lastShadowBank_={&bit->first,bank};
     return bank;
 }
 bool SpriteAtlas::isShadowReady(const assets::ResourceId& id,std::uint64_t revision,std::size_t frame,ShadowRows rows) const{
@@ -178,9 +186,21 @@ bool SpriteAtlas::advance(const ResourceUploadRequest& r,std::size_t& bytes){
     const auto& plane=e.plane?e.pending->mask:e.pending->pixels;
     const auto rowBytes=std::size_t(plane.width)*sizeof(std::uint32_t);
     const auto rows=int(std::min(bytes/rowBytes,std::size_t(plane.height-e.row)));if(!rows)return false;
-    const auto first=plane.pixels.begin()+std::size_t(e.row)*plane.width;
-    const auto maximum=e.plane?3u:r.indexed?255u:65535u;
-    if(std::any_of(first,first+std::size_t(rows)*plane.width,[maximum,&e](auto value){return value>maximum||(e.plane&&value==2);}))throw std::runtime_error("Atlas pixel exceeds plane format");
+    const std::uint32_t* ptr=plane.pixels.data()+std::size_t(e.row)*plane.width;
+    const std::size_t count=std::size_t(rows)*plane.width;
+    if(e.plane){
+        std::uint32_t bad=0;
+        for(std::size_t i=0;i<count;++i){
+            const std::uint32_t v=ptr[i];
+            bad|=(v&~3u)|(v==2u?1u:0u);
+        }
+        if(bad)throw std::runtime_error("Atlas pixel exceeds plane format");
+    }else{
+        const std::uint32_t maximum=r.indexed?255u:65535u;
+        std::uint32_t acc=0;
+        for(std::size_t i=0;i<count;++i)acc|=ptr[i];
+        if(acc>maximum)throw std::runtime_error("Atlas pixel exceeds plane format");
+    }
     renderer_.updateRegionRows(e.plane?e.page->mask:e.page->pixels,e.region.left,e.region.top,plane,e.row,rows);
     bytes-=std::size_t(rows)*rowBytes;e.row+=rows;
     if(e.row==plane.height){e.row=0;++e.plane;}

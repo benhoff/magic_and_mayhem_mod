@@ -2,6 +2,8 @@
 #include "resource_cache.hpp"
 #include "../sprites/row_effect.hpp"
 #include <chrono>
+#include <functional>
+#include <string_view>
 
 namespace mnm::render {
 // Ordered, owned display data. The scene adapter supplies projected anchors and
@@ -108,6 +110,14 @@ private:
     std::vector<DestinationSample> displacementSpans_;
     std::vector<SceneDraw> pending_;
     std::vector<std::size_t> unreadyDrawsScratch_;
+    struct ValidatedDrawMeta {
+        const assets::VisualResource* resource=nullptr;
+        std::uint64_t revision=0;
+        bool indexed=false;
+    };
+    std::vector<ValidatedDrawMeta> validatedMetaScratch_;
+    bool hasValidatedMeta_=false;
+    std::vector<std::uint32_t> additivePixelsScratch_;
     const std::vector<const SceneDraw*>* pendingPtrs_=nullptr;
     const SceneDraw& pendingDraw(std::size_t idx) const noexcept {
         return pendingPtrs_ ? *(*pendingPtrs_)[idx] : pending_[idx];
@@ -148,26 +158,41 @@ private:
     bool drawAdditives(std::size_t end,std::chrono::steady_clock::time_point deadline,std::size_t& uploadBytes);
     struct ValidateCache {
         struct Entry {
+            std::uint64_t hash=0;
             const assets::ResourceId* id=nullptr;
             const assets::VisualResource* resource=nullptr;
             std::uint64_t revision=0;
             bool indexed=false;
         };
-        std::array<Entry,16> entries{};
-        std::size_t next=0;
-        const Entry* lookup(const assets::ResourceId& id) const {
-            for(const auto& e:entries)if(e.id&&*e.id==id)return &e;
+        static std::uint64_t hashId(const assets::ResourceId& id) noexcept {
+            return std::uint64_t(std::hash<std::string_view>{}(id.name)) ^
+                   (static_cast<std::uint64_t>(id.kind) * 0x9e3779b97f4a7c15ull);
+        }
+        std::array<Entry,64> entries{};
+        mutable const Entry* last=nullptr;
+        const Entry* lookup(const assets::ResourceId& id,std::uint64_t& hashOut) const {
+            if(last&&last->id&&(last->id==&id||*last->id==id)){
+                hashOut=last->hash;
+                return last;
+            }
+            hashOut=hashId(id);
+            const auto& e=entries[hashOut&63u];
+            if(e.id&&e.hash==hashOut&&*e.id==id){
+                last=&e;
+                return &e;
+            }
             return nullptr;
         }
-        const Entry& remember(const assets::ResourceId& id,const assets::VisualResource* res,std::uint64_t rev,bool idx){
-            auto& slot=entries[next];
-            slot={&id,res,rev,idx};
-            next=(next+1u)&15u;
+        const Entry& remember(const assets::ResourceId& id,std::uint64_t hash,const assets::VisualResource* res,std::uint64_t rev,bool idx){
+            auto& slot=entries[hash&63u];
+            slot={hash,&id,res,rev,idx};
+            last=&slot;
             return slot;
         }
     };
     void validate(const SceneDraw&,ValidateCache&,bool* allIndexedReady=nullptr,
-                  std::size_t drawIndex=0,std::vector<std::size_t>* unreadyOut=nullptr);
+                  std::size_t drawIndex=0,std::vector<std::size_t>* unreadyOut=nullptr,
+                  ValidatedDrawMeta* metaOut=nullptr);
     std::optional<ResourceUploadRequest> request(const SceneDraw&);
 };
 }
