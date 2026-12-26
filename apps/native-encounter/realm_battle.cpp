@@ -377,6 +377,7 @@ RealmBattleFeatureFlags computeRealmBattleFlags(const std::filesystem::path &ins
   if (request.sp1Balance) flags |= 8192u;
   if (f.hasTerrainAnimation) flags |= 16384u;
   if (f.hasWizardDisplayNames) flags |= 32768u;
+  if (request.strictPe32V1000Data) flags |= 65536u;
   f.packedBits = flags;
   return f;
 }

@@ -106,6 +106,7 @@ struct DecodedRealmBattleInputs {
   bool hasQuickBattleRules = false;
   bool hasHermesSpecies = false;
   bool sp1Balance = false;
+  bool strictPe32V1000Data = false;
   bool hasTerrainAnimation = false;
   bool hasWizardDisplayNames = false;
 

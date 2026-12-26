@@ -1483,8 +1483,8 @@ RegionBotReport runRegionBotAndReloadFuzz(const std::filesystem::path &installRo
     libLim.replayLimits = replayLim;
     const auto misMeta = game::inspectSaveBytes(finalC, "final.mnm", libLim);
     require(misMeta.valid && misMeta.format == game::SaveFormatKind::missionCheckpoint &&
-                misMeta.formatVersion == 7u,
-            label + ": save_library rejected final MNMMIS01 v7: " + misMeta.errorDetail);
+                misMeta.formatVersion >= 7u,
+            label + ": save_library rejected final MNMMIS01: " + misMeta.errorDetail);
     const auto repMeta = game::inspectSaveBytes(replayBytes, "region.mnmrep", libLim);
     require(repMeta.valid && repMeta.format == game::SaveFormatKind::battleReplay &&
                 repMeta.tick == ticksExecuted &&

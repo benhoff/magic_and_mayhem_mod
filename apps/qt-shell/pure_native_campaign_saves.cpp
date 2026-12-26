@@ -120,6 +120,18 @@ QJsonObject stateToJson(const PureNativeCampaignState &state) {
     obj["imported_ingredients"] = importedIngredientsJson;
   if (!importedSpellsJson.isEmpty())
     obj["imported_spells"] = importedSpellsJson;
+  if (!state.deadCampaignCharacters.empty()) {
+    QJsonArray deadJson;
+    for (const auto &name : state.deadCampaignCharacters)
+      deadJson.append(QString::fromStdString(name));
+    obj["dead_campaign_characters"] = deadJson;
+  }
+  if (!state.campaignScriptFlags.empty()) {
+    QJsonArray flagsJson;
+    for (std::int32_t flagId : state.campaignScriptFlags)
+      flagsJson.append(qint64(flagId));
+    obj["campaign_script_flags"] = flagsJson;
+  }
   return obj;
 }
 
@@ -220,6 +232,16 @@ std::optional<PureNativeCampaignState> stateFromJson(const QJsonObject &obj, QSt
     const int id = v.toInt(-1);
     if (id > 0 && id <= 103)
       state.importedUnlockedSpells.push_back(unsigned(id));
+  }
+  for (const auto &v : obj.value(QStringLiteral("dead_campaign_characters")).toArray()) {
+    const std::string low = toLowerAscii(v.toString().trimmed().toStdString());
+    if (!low.empty())
+      state.deadCampaignCharacters.insert(low);
+  }
+  for (const auto &v : obj.value(QStringLiteral("campaign_script_flags")).toArray()) {
+    const int flagId = v.toInt(-1);
+    if (flagId >= 0 && flagId < 60)
+      state.campaignScriptFlags.insert(static_cast<std::int32_t>(flagId));
   }
 
   state.nextSettlementToken = std::uint64_t(

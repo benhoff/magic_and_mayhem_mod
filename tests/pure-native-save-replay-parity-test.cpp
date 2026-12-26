@@ -200,8 +200,8 @@ void testCmd1V41AndMissionCheckpointV6Parity(const fs::path &installRoot) {
   const game::Bytes cpBytes = enc::encodeMissionCheckpoint(cp);
   const auto meta = game::inspectSaveBytes(cpBytes);
   require(meta.valid && meta.format == game::SaveFormatKind::missionCheckpoint &&
-              meta.formatVersion == 7u,
-          "SaveLibrary rejected MNMMIS01 v7 checkpoint: " + meta.errorDetail);
+              meta.formatVersion >= 7u,
+          "SaveLibrary rejected MNMMIS01 checkpoint: " + meta.errorDetail);
 
   const auto dec = enc::decodeMissionCheckpoint(cpBytes);
   require(!dec.pendingInteractions.empty() && dec.pendingInteractions.back().eventId == 42u,

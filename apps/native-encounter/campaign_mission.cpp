@@ -321,9 +321,16 @@ game::ScenarioWorldView CampaignMissionSession::buildWorldView() const {
   }
 
   // Mirror Chaos.exe 0x005606f0 PostLoadInit roster: script roster characters not yet
-  // spawned in battle exist with status ALIVE_IN_CAMPAIGN (3) so DependentCharacterStatus
-  // = ALIVE_IN_CAMPAIGN (11 shipped events, e.g. GreekScript1/2 Percival, MedievalScript9/11/12/13
-  // Galahad/Pellinore/Kay) evaluates accurately before deployment.
+  // spawned in battle exist with status ALIVE_IN_CAMPAIGN (3) — or DEAD_IN_CAMPAIGN (5)
+  // if permanently killed in an earlier campaign mission (e.g. Lucan in Carbonek,
+  // uncured Ariadne in Carleon, Twigkindle in Celtic) — so DependentCharacterStatus
+  // = ALIVE_IN_CAMPAIGN / DEAD_IN_CAMPAIGN and deployment dead-guards evaluate faithfully.
+  std::set<std::string> deadCampaignLower;
+  for (const auto &name : config_.deadCampaignCharacters) {
+    const std::string low = asciiLower(trim(name));
+    if (!low.empty())
+      deadCampaignLower.insert(low);
+  }
   std::set<std::string> boundNamesLower;
   for (const auto &b : actors_)
     boundNamesLower.insert(asciiLower(trim(b.name)));
@@ -333,7 +340,19 @@ game::ScenarioWorldView CampaignMissionSession::buildWorldView() const {
       continue;
     game::ScenarioActorState st;
     st.name = entry.name;
-    st.status = game::ScenarioCharacterStatus::aliveInCampaign;
+    st.status = deadCampaignLower.count(low) != 0u
+                    ? game::ScenarioCharacterStatus::deadInCampaign
+                    : game::ScenarioCharacterStatus::aliveInCampaign;
+    boundNamesLower.insert(low);
+    view.actors.push_back(std::move(st));
+  }
+  for (const auto &deadLow : deadCampaignLower) {
+    if (boundNamesLower.count(deadLow) != 0u)
+      continue;
+    game::ScenarioActorState st;
+    st.name = deadLow;
+    st.status = game::ScenarioCharacterStatus::deadInCampaign;
+    boundNamesLower.insert(deadLow);
     view.actors.push_back(std::move(st));
   }
 
@@ -1780,6 +1799,105 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
     report.doorEvents.push_back(doorEventHistory_[i]);
   report.outcome = outcome_;
   return report;
+}
+
+std::set<std::string> CampaignMissionSession::permanentlyDeadCharacters() const {
+  std::set<std::string> out;
+  for (const auto &name : config_.deadCampaignCharacters) {
+    const std::string low = asciiLower(trim(name));
+    if (!low.empty())
+      out.insert(low);
+  }
+  const std::string playerLow = asciiLower(trim(config_.playerName));
+  const auto &c = session_.continuation();
+  for (const auto &b : actors_) {
+    const std::string low = asciiLower(trim(b.name));
+    if (low.empty() || low == playerLow || b.exited || b.temporary)
+      continue;
+    bool alive = false;
+    if (b.slot < c.world.creatures.size() &&
+        (b.slot >= c.generations.size() || c.generations[b.slot] == b.generation)) {
+      alive = isLiving(c.world.creatures[b.slot]);
+    }
+    if (!alive)
+      out.insert(low);
+  }
+  return out;
+}
+
+std::set<std::int32_t> CampaignMissionSession::activeScriptFlags() const {
+  std::set<std::int32_t> out;
+  for (std::int32_t f = 0; f < static_cast<std::int32_t>(game::simulation::kPe32EvtFlagArraySize);
+       ++f) {
+    if (runner_.hasFlag(f))
+      out.insert(f);
+  }
+  return out;
+}
+
+void CampaignMissionSession::collectBattleObservations(
+    std::vector<std::uint32_t> &observedSpecies,
+    std::vector<std::uint32_t> &observedSpells,
+    std::vector<std::uint32_t> &observedArtifacts) const {
+  std::set<std::uint32_t> spSet(observedSpecies.begin(), observedSpecies.end());
+  std::set<std::uint32_t> spellSet(observedSpells.begin(), observedSpells.end());
+  std::set<std::uint32_t> artSet(observedArtifacts.begin(), observedArtifacts.end());
+
+  const auto &c = session_.continuation();
+  for (const auto &cr : c.world.creatures) {
+    const bool present = cr.ai.active ||
+                         (cr.ai.position.x != 0 || cr.ai.position.y != 0 || cr.ai.position.z != 0);
+    if (present && cr.ai.type >= 1u && cr.ai.type <= 23u)
+      spSet.insert(cr.ai.type);
+    if (present) {
+      for (const auto &inv : cr.inventory) {
+        if (inv.available && inv.kind >= 21u && inv.kind < 97u)
+          artSet.insert(inv.kind);
+      }
+    }
+  }
+  for (const auto &obj : c.native.worldObjects) {
+    if (obj.objectType >= 21u && obj.objectType < 97u)
+      artSet.insert(obj.objectType);
+  }
+  for (std::int32_t item : gainedItems_) {
+    if (item >= 21 && item < 97)
+      artSet.insert(static_cast<std::uint32_t>(item));
+  }
+  for (std::int32_t item : pickedUpArtefacts_) {
+    if (item >= 21 && item < 97)
+      artSet.insert(static_cast<std::uint32_t>(item));
+  }
+  for (std::int32_t item : usedArtefacts_) {
+    if (item >= 21 && item < 97)
+      artSet.insert(static_cast<std::uint32_t>(item));
+  }
+  if (c.native.wizards) {
+    for (const auto &ef : c.native.wizards->effects) {
+      if (ef.active && ef.spell > 0u && ef.spell <= 103u)
+        spellSet.insert(ef.spell);
+    }
+  }
+  for (const auto &ev : runner_.script().events) {
+    if (!ev.valid || !runner_.isCompleted(ev.id))
+      continue;
+    if (ev.type == assets::ScenarioEventType::deployment && ev.deployment.creatureType &&
+        *ev.deployment.creatureType >= 1 && *ev.deployment.creatureType <= 23) {
+      spSet.insert(static_cast<std::uint32_t>(*ev.deployment.creatureType));
+    }
+    if (ev.type == assets::ScenarioEventType::trap && ev.trap.trapSpell &&
+        *ev.trap.trapSpell > 0 && *ev.trap.trapSpell <= 103) {
+      spellSet.insert(static_cast<std::uint32_t>(*ev.trap.trapSpell));
+    }
+    if (ev.type == assets::ScenarioEventType::command && ev.command.spellToCast &&
+        *ev.command.spellToCast > 0 && *ev.command.spellToCast <= 103) {
+      spellSet.insert(static_cast<std::uint32_t>(*ev.command.spellToCast));
+    }
+  }
+
+  observedSpecies.assign(spSet.begin(), spSet.end());
+  observedSpells.assign(spellSet.begin(), spellSet.end());
+  observedArtifacts.assign(artSet.begin(), artSet.end());
 }
 
 } // namespace mnm::encounter

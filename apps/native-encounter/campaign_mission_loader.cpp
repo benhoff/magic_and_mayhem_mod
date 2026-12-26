@@ -62,7 +62,8 @@ DecodedMissionRegionInputs decodeMissionRegionInputs(
     const std::filesystem::path &realmDir,
     const InstalledMissionLoadOptions &options) {
   const auto realmBytes = readFileCaseInsensitive(realmDir / (options.realm + ".cfg"));
-  const auto catalogRes = assets::decodeRealmScenarioCatalog(realmBytes);
+  const auto catalogRes =
+      assets::decodeRealmScenarioCatalog(realmBytes, {}, options.strictPe32V1000Data);
   need(std::holds_alternative<assets::RealmScenarioCatalog>(catalogRes),
        "failed to decode realm scenario catalog");
   const auto &catalog = std::get<assets::RealmScenarioCatalog>(catalogRes);
@@ -78,7 +79,8 @@ DecodedMissionRegionInputs decodeMissionRegionInputs(
   }
   need(region != nullptr, "requested campaign region ID not found in realm catalog");
 
-  const auto recipesRes = assets::decodeRegionRecipes(realmBytes);
+  const auto recipesRes =
+      assets::decodeRegionRecipes(realmBytes, {}, options.strictPe32V1000Data);
   need(std::holds_alternative<std::vector<assets::RegionRecipe>>(recipesRes),
        "failed to decode realm region recipes");
   const auto &recipes = std::get<std::vector<assets::RegionRecipe>>(recipesRes);
@@ -102,7 +104,8 @@ DecodedMissionRegionInputs decodeMissionRegionInputs(
   } else {
     scriptBytes = readFileCaseInsensitive(realmDir / scriptRel);
   }
-  const auto scriptRes = assets::decodeScenarioScript(scriptBytes);
+  const auto scriptRes =
+      assets::decodeScenarioScript(scriptBytes, {}, options.strictPe32V1000Data);
   need(std::holds_alternative<assets::ScenarioScript>(scriptRes),
        "failed to decode campaign scenario script");
 
@@ -158,6 +161,7 @@ RealmBattleRequest buildCampaignBattleRequest(const std::filesystem::path &insta
   req.playerControlLimit = options.playerControlLimit;
   req.playerMaxHealth = options.playerMaxHealth;
   req.sp1Balance = options.sp1Balance;
+  req.strictPe32V1000Data = options.strictPe32V1000Data;
   return req;
 }
 
@@ -419,6 +423,12 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   loaded.missionConfig.pauseSimulationOnDialogue = !options.autoCompleteDialogue;
   loaded.missionConfig.populateMpsWorldObjects = options.stitchFullRegion;
   loaded.missionConfig.completedRegions = options.completedRegions;
+  for (const auto &deadName : options.deadCampaignCharacters) {
+    const std::string low = asciiLower(trim(deadName));
+    if (!low.empty())
+      loaded.missionConfig.deadCampaignCharacters.insert(low);
+  }
+  loaded.missionConfig.initialCampaignFlags = options.initialCampaignFlags;
   loaded.missionConfig.populateMpsWanderingCreatures = options.stitchFullRegion;
   loaded.missionConfig.mpsDeploySeed = options.regionSeed;
   loaded.missionConfig.maxWanderingCreatures =

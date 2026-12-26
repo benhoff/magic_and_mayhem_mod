@@ -10,7 +10,7 @@ namespace {
 
 // Binary codec for MNMMIS01 CampaignMissionCheckpoint.
 constexpr std::array<std::uint8_t, 8> kMissionMagic{{'M', 'N', 'M', 'M', 'I', 'S', '0', '1'}};
-constexpr std::uint32_t kMissionVersion = 9;
+constexpr std::uint32_t kMissionVersion = 10;
 constexpr std::size_t kMaxMissionBytes = 32u * 1024u * 1024u;
 constexpr std::uint32_t kMaxString = 8192;
 constexpr std::uint32_t kMaxList = 4096;
@@ -303,6 +303,20 @@ game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &cp) {
   }
   // MNMMIS01 v9: persist saved Chaos.exe 0x6c4830 world tick counter.
   w.u32(cp.savedWorldCounter);
+  // MNMMIS01 v10: persist cross-mission deadCampaignCharacters, initialCampaignFlags,
+  // and per-binding temporary deployment flags.
+  need(cp.config.deadCampaignCharacters.size() <= kMaxList,
+       "mission deadCampaignCharacters exceed limit");
+  w.u32(static_cast<std::uint32_t>(cp.config.deadCampaignCharacters.size()));
+  for (const auto &name : cp.config.deadCampaignCharacters)
+    w.str(name);
+  need(cp.config.initialCampaignFlags.size() <= kMaxList,
+       "mission initialCampaignFlags exceed limit");
+  w.u32(static_cast<std::uint32_t>(cp.config.initialCampaignFlags.size()));
+  for (auto f : cp.config.initialCampaignFlags)
+    w.i32(f);
+  for (const auto &a : cp.actors)
+    w.u8(a.temporary ? 1 : 0);
   return w.out;
 }
 
@@ -540,6 +554,18 @@ CampaignMissionCheckpoint decodeMissionCheckpoint(const game::Bytes &bytes) {
   }
   if (version >= 9u) {
     cp.savedWorldCounter = r.u32();
+  }
+  if (version >= 10u) {
+    const auto deadCount = r.u32();
+    need(deadCount <= kMaxList, "mission deadCampaignCharacters count exceeds limit");
+    for (std::uint32_t i = 0; i < deadCount; ++i)
+      cp.config.deadCampaignCharacters.insert(r.str());
+    const auto flagCount = r.u32();
+    need(flagCount <= kMaxList, "mission initialCampaignFlags count exceeds limit");
+    for (std::uint32_t i = 0; i < flagCount; ++i)
+      cp.config.initialCampaignFlags.insert(r.i32());
+    for (auto &a : cp.actors)
+      a.temporary = r.flag();
   }
 
   need(r.pos == bytes.size(), "unexpected trailing bytes in mission checkpoint");

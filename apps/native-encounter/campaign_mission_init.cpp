@@ -35,6 +35,12 @@ CampaignMissionSession::CampaignMissionSession(Profile profile,
       runner_(std::move(runner)),
       config_(std::move(config)),
       doors_(config_.doorCatalog) {
+  for (std::int32_t flagId : config_.initialCampaignFlags) {
+    if (flagId >= 0 &&
+        flagId < static_cast<std::int32_t>(game::simulation::kPe32EvtFlagArraySize)) {
+      runner_.setFlag(flagId, true);
+    }
+  }
   initializeBindings();
   syncDiplomacyToSession();
   // Exact Chaos.exe 0x004879b0..0x004879e5 (Doors::LoadConfig G07/G08):
@@ -410,6 +416,7 @@ void CampaignMissionSession::initializeNpcWizardBindings() {
     b.speciesId = static_cast<std::int32_t>(aw.ai.type);
     b.isWizard = (aw.ai.type == 0);
     b.keyCharacter = true;
+    b.temporary = runner_.isTemporaryCharacter(b.name);
     b.lastArenaPosition = aw.ai.position;
     b.lastScriptPosition = config_.coordTransform.toScript(aw.ai.position);
     actors_.push_back(std::move(b));

@@ -454,6 +454,20 @@ OriginalSaveImportResult importOriginalCampaignSaveFile(
     }
   }
 
+  // Import cross-mission ScriptState permanent character deaths (DEAD_IN_CAMPAIGN == 5)
+  // and persistent EVT script flags (0..59).
+  for (const auto &ch : imported.scriptCharacters) {
+    if (ch.campaignStatus == 5) {
+      const std::string low = toLowerAscii(ch.name);
+      if (!low.empty())
+        state.deadCampaignCharacters.insert(low);
+    }
+  }
+  for (std::uint32_t flagId : imported.scriptFlags) {
+    if (flagId < 60u)
+      state.campaignScriptFlags.insert(static_cast<std::int32_t>(flagId));
+  }
+
   state.savedTimestampUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
   try {
     state.progression = game::CampaignProgression::fromCampaignState(imported.state);

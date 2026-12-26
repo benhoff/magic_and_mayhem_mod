@@ -111,7 +111,7 @@ void unpackHeaderFlagsRosterAndGuards(const game::Bytes &bytes,
                                       DecodedRealmBattleInputs &d,
                                       std::string &label) {
   const unsigned flags = takeWord(bytes, at);
-  need((flags & ~65535u) == 0, "realm battle unknown flags");
+  need((flags & ~131071u) == 0, "realm battle unknown flags");
   d.humanPlayer = (flags & 1u) != 0;
   d.powerPointsOnly = (flags & 2u) != 0;
   d.sealBorder = (flags & 4u) != 0;
@@ -128,6 +128,7 @@ void unpackHeaderFlagsRosterAndGuards(const game::Bytes &bytes,
   d.sp1Balance = (flags & 8192u) != 0;
   d.hasTerrainAnimation = (flags & 16384u) != 0;
   d.hasWizardDisplayNames = (flags & 32768u) != 0;
+  d.strictPe32V1000Data = (flags & 65536u) != 0;
 
   d.poolCapacity = takeWord(bytes, at);
   d.startingMana = takeWord(bytes, at);
@@ -191,7 +192,7 @@ void unpackCoreAssetBlobsAndAnimations(const game::Bytes &bytes,
     assets::applySp1SpellBalance(d.spells);
   }
   d.recipes = assets::readEffectAnimationRecipes(unpackConfig(effectAniCfgBytes));
-  auto wizardResult = assets::decodeWizard(wzdBytes);
+  auto wizardResult = assets::decodeWizard(wzdBytes, {}, d.strictPe32V1000Data);
   need(std::holds_alternative<assets::WizardDefinition>(wizardResult),
        "realm battle WZD decode");
   wizardDef = std::get<assets::WizardDefinition>(std::move(wizardResult));
@@ -383,7 +384,7 @@ void finalizeTerrainAndStitchedRegion(DecodedRealmBattleInputs &d, Profile &p) {
     const unsigned regionSeed = d.stitchedRegionSeed;
     const unsigned waterLevel = d.stitchedWaterLevel;
     const auto &realmCfgBlob = d.stitchedRealmCfgBlob;
-    const auto recipesRes = assets::decodeRegionRecipes(realmCfgBlob);
+    const auto recipesRes = assets::decodeRegionRecipes(realmCfgBlob, {}, d.strictPe32V1000Data);
     need(std::holds_alternative<std::vector<assets::RegionRecipe>>(recipesRes),
          "realm battle stitched region recipe decode");
     const assets::RegionRecipe *matchedRecipe = nullptr;
@@ -394,7 +395,7 @@ void finalizeTerrainAndStitchedRegion(DecodedRealmBattleInputs &d, Profile &p) {
       }
     }
     need(matchedRecipe != nullptr, "realm battle stitched region ID missing");
-    if (const auto catRes = assets::decodeRealmScenarioCatalog(realmCfgBlob);
+    if (const auto catRes = assets::decodeRealmScenarioCatalog(realmCfgBlob, {}, d.strictPe32V1000Data);
         std::holds_alternative<assets::RealmScenarioCatalog>(catRes)) {
       auto parseWindDir = [](std::string_view raw) -> unsigned {
         std::string up;
@@ -504,7 +505,7 @@ void unpackWizardDefinitions(const game::Bytes &bytes,
     useAuthenticEnemySpellbook = (profileFlags & 1u) != 0;
     useAuthenticPlayerSpellbook = (profileFlags & 2u) != 0;
     const auto enemyWzdBlob = takeBlob(bytes, at);
-    auto enemyWzdRes = assets::decodeWizard(enemyWzdBlob);
+    auto enemyWzdRes = assets::decodeWizard(enemyWzdBlob, {}, d.strictPe32V1000Data);
     need(std::holds_alternative<assets::WizardDefinition>(enemyWzdRes),
          "realm battle enemy WZD decode");
     enemyWizardDef = std::get<assets::WizardDefinition>(std::move(enemyWzdRes));
@@ -527,7 +528,7 @@ void unpackWizardDefinitions(const game::Bytes &bytes,
       const unsigned wFlags = takeWord(bytes, at);
       need((wFlags & ~3u) == 0, "realm battle wizard slot flags");
       const auto wzdBlob = takeBlob(bytes, at);
-      auto wzdRes = assets::decodeWizard(wzdBlob);
+      auto wzdRes = assets::decodeWizard(wzdBlob, {}, d.strictPe32V1000Data);
       need(std::holds_alternative<assets::WizardDefinition>(wzdRes),
            "realm battle multi-wizard WZD decode");
       auto wzdDef = std::get<assets::WizardDefinition>(std::move(wzdRes));

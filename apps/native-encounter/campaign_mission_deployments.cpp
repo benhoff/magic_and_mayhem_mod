@@ -675,6 +675,7 @@ void upsertMissionActorBinding(std::vector<MissionActorBinding> &actors,
     existing->speciesId = bindingSpecies;
     existing->isWizard = isWiz;
     existing->keyCharacter = dep.keyCharacter;
+    existing->temporary = dep.temporary;
     existing->guard = dep.guard;
     existing->exited = false;
     existing->artefacts = dep.artefacts;
@@ -691,6 +692,7 @@ void upsertMissionActorBinding(std::vector<MissionActorBinding> &actors,
   b.speciesId = bindingSpecies;
   b.isWizard = isWiz;
   b.keyCharacter = dep.keyCharacter;
+  b.temporary = dep.temporary;
   b.guard = dep.guard;
   b.artefacts = dep.artefacts;
   b.lastArenaPosition = placedCell;
@@ -779,7 +781,7 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
         (c.native.wizards && !c.native.wizards->controllers.empty())
             ? unsigned(c.native.wizards->controllers.size())
             : 2u;
-    const auto *existingNamed = dep.characterName.empty() ? nullptr : findActor(dep.characterName);
+    auto *existingNamed = dep.characterName.empty() ? nullptr : findActorMutable(dep.characterName);
     const bool alreadyActiveNamed =
         existingNamed != nullptr && existingNamed->slot < c.world.creatures.size() &&
         c.world.creatures[existingNamed->slot].ai.active &&
@@ -799,6 +801,8 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     if (alreadyActiveNamed) {
       chosenSlot = existingNamed->slot;
       chosenGen = chosenSlot < c.generations.size() ? c.generations[chosenSlot] : 1u;
+      existingNamed->temporary = dep.temporary;
+      existingNamed->keyCharacter = dep.keyCharacter;
       auto &actor = c.world.creatures[chosenSlot];
       placedCell = actor.ai.position;
       applyDeploymentRankPromotion(c, profile_, dep, chosenSlot, chosenGen);

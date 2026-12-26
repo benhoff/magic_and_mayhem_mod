@@ -753,6 +753,11 @@ PureNativeMissionOutcomeCarryover PureNativeBattleWindow::missionOutcomeCarryove
   out.maxScriptedExperience = m->maxRegionExperience;
   out.awardedIngredients.assign(m->awardedIngredients.begin(), m->awardedIngredients.end());
   out.gainedItems.assign(m->gainedItems.begin(), m->gainedItems.end());
+  if (const auto *ms = session_->missionSession()) {
+    out.permanentlyDeadCharacters = ms->permanentlyDeadCharacters();
+    out.activeScriptFlags = ms->activeScriptFlags();
+    ms->collectBattleObservations(out.observedSpecies, out.observedSpells, out.observedArtifacts);
+  }
   return out;
 }
 
@@ -982,6 +987,8 @@ encounter::InstalledMissionLoadOptions PureNativeBattleWindow::buildStartMission
   mopts.poolCapacity = 96u;
   mopts.sp1Balance = nativeOptions_.sp1Balance;
   mopts.completedRegions = options_.mission.completedRegions;
+  mopts.deadCampaignCharacters = options_.mission.deadCampaignCharacters;
+  mopts.initialCampaignFlags = options_.mission.initialCampaignFlags;
   if (options_.spellbox.enabled) {
     mopts.startingMana = std::max(1u, options_.spellbox.startingMana);
     mopts.defaultCastWindup = options_.spellbox.defaultCastWindup;

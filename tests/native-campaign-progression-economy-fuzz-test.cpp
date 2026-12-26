@@ -1226,8 +1226,8 @@ void arm6Continuous1To37LiveCampaignSoak(const fs::path &install,
                 ctx + " tick " + std::to_string(t) + ": pre-reload MNMMIS01 bytes diverged");
         const auto meta = game::inspectSaveBytes(shadBytes, "mid.mnm");
         require(meta.valid && meta.format == game::SaveFormatKind::missionCheckpoint &&
-                    meta.formatVersion == 7u,
-                ctx + ": save_library rejected mid-battle MNMMIS01 v7: " + meta.errorDetail);
+                    meta.formatVersion >= 7u,
+                ctx + ": save_library rejected mid-battle MNMMIS01: " + meta.errorDetail);
         shadow = loaded.resume(shadBytes);
         require(shadow.exportCheckpointBytes() == shadBytes,
                 ctx + " tick " + std::to_string(t) + ": MNMMIS01 v7 resume not byte-idempotent");

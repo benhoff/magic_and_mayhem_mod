@@ -24,6 +24,8 @@ struct PureNativeMissionSpec {
   std::int32_t regionId = 1;
   std::int32_t difficulty = 1;
   std::set<std::int32_t> completedRegions{};
+  std::set<std::string> deadCampaignCharacters{};
+  std::set<std::int32_t> initialCampaignFlags{};
 };
 
 struct PureNativeSpellboxLoadout {
@@ -110,6 +112,11 @@ struct PureNativeMissionOutcomeCarryover {
   std::int64_t maxScriptedExperience = 0;
   std::vector<std::uint32_t> awardedIngredients;
   std::vector<std::int32_t> gainedItems;
+  std::set<std::string> permanentlyDeadCharacters;
+  std::set<std::int32_t> activeScriptFlags;
+  std::vector<std::uint32_t> observedSpecies;
+  std::vector<std::uint32_t> observedSpells;
+  std::vector<std::uint32_t> observedArtifacts;
 };
 
 struct EmbeddedPureNativeBattleSummary {

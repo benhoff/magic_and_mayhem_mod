@@ -935,7 +935,10 @@ void CampaignProgression::restoreRegionHistory(std::uint32_t realmIndex,
     if (rec.victories > 0u) {
         rec.completed = true;
         rec.ownerWizard = topology_[realmIndex].playerWizard;
+        if (localRegionId == topology_[realmIndex].finalBattleRegion && realmIndex < 2u)
+            unlockedRealmMax_ = std::max(unlockedRealmMax_, realmIndex + 1u);
     }
+    syncSpellbookRealmMeta();
 }
 
 std::uint32_t CampaignProgression::wizardLevel() const {

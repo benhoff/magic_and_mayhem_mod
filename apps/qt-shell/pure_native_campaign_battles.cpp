@@ -598,6 +598,8 @@ bool PureNativeCampaignWindow::launchRegionBattle(const QString &regionId,
     spec.mission.regionId = rec->regionNumber;
     spec.mission.difficulty = activeBattleDifficulty_;
     spec.mission.completedRegions = state_.progression.completedGlobalRegions();
+    spec.mission.deadCampaignCharacters = state_.deadCampaignCharacters;
+    spec.mission.initialCampaignFlags = state_.campaignScriptFlags;
   }
   spec.seed = deterministicRegionSeed(*rec, activeBattleDifficulty_);
   spec.enableAudio = options_.enableAudio;
@@ -741,6 +743,11 @@ void PureNativeCampaignWindow::finishActiveBattle(
               : 0u;
       missionLoot.awardedIngredients = carryover.awardedIngredients;
       missionLoot.gainedItems = carryover.gainedItems;
+      missionLoot.permanentlyDeadCharacters = carryover.permanentlyDeadCharacters;
+      missionLoot.activeScriptFlags = carryover.activeScriptFlags;
+      missionLoot.observedSpecies = carryover.observedSpecies;
+      missionLoot.observedSpells = carryover.observedSpells;
+      missionLoot.observedArtifacts = carryover.observedArtifacts;
     }
   }
 

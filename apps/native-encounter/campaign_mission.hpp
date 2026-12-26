@@ -46,6 +46,7 @@ struct MissionActorBinding {
   std::int32_t speciesId = 0;
   bool isWizard = false;
   bool keyCharacter = false;
+  bool temporary = false;
   bool guard = false;
   bool exited = false;
   bool discovered = false;
@@ -185,6 +186,11 @@ struct CampaignMissionConfig {
   std::map<std::string, int> pe32ArmyIndices;
   MissionCoordinateTransform coordTransform{};
   std::set<std::int32_t> completedRegions;
+  // Lowercase character names permanently killed in prior campaign missions
+  // (Chaos.exe ScriptState campaignStatus == DEAD_IN_CAMPAIGN / 5).
+  std::set<std::string> deadCampaignCharacters;
+  // Campaign-persistent EVT script flags (0..59) carried forward across missions.
+  std::set<std::int32_t> initialCampaignFlags;
   game::DoorCatalog doorCatalog = game::canonicalInstalledDoorCatalog();
 };
 
@@ -397,6 +403,16 @@ public:
   bool playerExitedViaPortal() const;
   const std::set<std::int32_t> &gainedItems() const { return gainedItems_; }
   const std::set<std::uint32_t> &awardedIngredients() const { return awardedIngredients_; }
+  // Lowercase names of non-temporary characters dead at mission end (union with
+  // config_.deadCampaignCharacters), matching Chaos.exe DEAD_IN_CAMPAIGN carryover.
+  std::set<std::string> permanentlyDeadCharacters() const;
+  // Currently set EVT script flags (0..59) for campaign-level carryover.
+  std::set<std::int32_t> activeScriptFlags() const;
+  // Collects unique species, spell IDs, and artifact IDs observed during this battle
+  // for monotonic CampaignProgression::recordBattleObservations() Grimoire updates.
+  void collectBattleObservations(std::vector<std::uint32_t> &observedSpecies,
+                                 std::vector<std::uint32_t> &observedSpells,
+                                 std::vector<std::uint32_t> &observedArtifacts) const;
   std::int64_t totalExperience() const { return totalExperience_; }
   std::int64_t scaledTotalExperience() const;
   // Exact PE32 (0x00474571..0x0047459a): spendable XP is unscaled, while
@@ -633,8 +649,14 @@ struct InstalledMissionLoadOptions {
   std::optional<std::string> playerWizardPathOverride{};
   // Opt-in official UK SP1 (v1.100) gameplay balance overlay (spells/creature/Greek WZDs).
   bool sp1Balance = false;
+  // Opt-in oracle parity flag preserving unpatched retail v1.000 data (RBF-09..12/15).
+  bool strictPe32V1000Data = false;
   // Conquered global campaign regions (1..36) forwarded into ScenarioWorldView::completedRegions.
   std::set<std::int32_t> completedRegions{};
+  // Permanently dead campaign characters carried from prior missions (DEAD_IN_CAMPAIGN).
+  std::set<std::string> deadCampaignCharacters{};
+  // Campaign-persistent EVT script flags (0..59) carried from prior missions.
+  std::set<std::int32_t> initialCampaignFlags{};
 };
 
 struct LoadedCampaignMission {

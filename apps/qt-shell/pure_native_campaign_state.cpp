@@ -560,6 +560,23 @@ CampaignBattleSummary PureNativeCampaignState::recordBattleOutcome(
         progression.unlockGrimoireFlat(*flat, 1u);
       }
     }
+    if (victory) {
+      for (const auto &deadName : missionLoot.permanentlyDeadCharacters) {
+        const std::string low = toLowerAscii(deadName);
+        if (!low.empty())
+          deadCampaignCharacters.insert(low);
+      }
+      for (std::int32_t flagId : missionLoot.activeScriptFlags) {
+        if (flagId >= 0 && flagId < 60)
+          campaignScriptFlags.insert(flagId);
+      }
+    }
+    if (!missionLoot.observedSpecies.empty() || !missionLoot.observedSpells.empty() ||
+        !missionLoot.observedArtifacts.empty()) {
+      (void)progression.recordBattleObservations(missionLoot.observedSpecies,
+                                                 missionLoot.observedSpells,
+                                                 missionLoot.observedArtifacts);
+    }
   }
   const std::size_t grimoireAfter = progression.spellbook().grimoire.size();
   if (grimoireAfter > grimoireBefore)

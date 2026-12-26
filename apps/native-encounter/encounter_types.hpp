@@ -131,6 +131,9 @@ struct RealmBattleRequest {
   // Opt-in official UK SP1 (v1.100) gameplay balance overlay (spells.cfg,
   // creature.cfg, Greek31/32/51/52.wzd); serialized under MNMBAT01 flag bit 8192.
   bool sp1Balance = false;
+  // Opt-in oracle parity flag preserving unpatched retail v1.000 data fixes
+  // (RBF-09/11); serialized under MNMBAT01 flag bit 65536.
+  bool strictPe32V1000Data = false;
   // Optional per-wizard display-name overrides (indexed by wizard slot 0..7, e.g.
   // Quick Battle Setup names); serialized under MNMBAT01 flag bit 32768 when any is non-empty.
   std::vector<std::string> wizardDisplayNames;

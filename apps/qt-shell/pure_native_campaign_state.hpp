@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -96,6 +97,11 @@ struct CampaignMissionLoot {
   std::uint32_t maxScriptedExperience = 0;
   std::vector<std::uint32_t> awardedIngredients;
   std::vector<std::int32_t> gainedItems;
+  std::set<std::string> permanentlyDeadCharacters;
+  std::set<std::int32_t> activeScriptFlags;
+  std::vector<std::uint32_t> observedSpecies;
+  std::vector<std::uint32_t> observedSpells;
+  std::vector<std::uint32_t> observedArtifacts;
 };
 
 struct CampaignBattleSummary {
@@ -143,6 +149,11 @@ struct PureNativeCampaignState {
   QVector<CampaignTalismanAssignment> talismanLoadout;
   std::vector<unsigned> importedOwnedIngredients;
   std::vector<unsigned> importedUnlockedSpells;
+  // Lowercase names of characters permanently killed in conquered missions
+  // (e.g. Lucan in Carbonek, uncured Ariadne in Carleon; Chaos.exe DEAD_IN_CAMPAIGN).
+  std::set<std::string> deadCampaignCharacters;
+  // Campaign-persistent EVT script flags (0..59) set in conquered missions.
+  std::set<std::int32_t> campaignScriptFlags;
   bool tutorialCompleted = false;
   bool realmTutorialSeen = false;
   QString savedTimestampUtc;

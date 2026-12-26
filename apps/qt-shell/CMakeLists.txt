@@ -165,6 +165,15 @@ if(BUILD_TESTING)
         add_test(NAME native-campaign-progression-economy-fuzz COMMAND native-campaign-progression-economy-fuzz-test "${CMAKE_CURRENT_SOURCE_DIR}/../../working/game-clean" --seed 20261225)
         set_tests_properties(native-campaign-progression-economy-fuzz PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 180)
     endif()
+    add_executable(native-campaign-diff-sp1-grimoire-soak-test
+        ../../tests/native-campaign-diff-sp1-grimoire-soak-test.cpp)
+    target_include_directories(native-campaign-diff-sp1-grimoire-soak-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(native-campaign-diff-sp1-grimoire-soak-test PRIVATE mnm-pure-native-campaign mnm-native-encounter mnm-scenario-script-loader mnm-region-recipe-loader mnm-evt-loader mnm-grimoire-catalog mnm-encrypted-cfg-catalog mnm-campaign Qt6::Widgets)
+    target_compile_options(native-campaign-diff-sp1-grimoire-soak-test PRIVATE -Wall -Wextra -Werror -pedantic)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../working/game-clean")
+        add_test(NAME native-campaign-diff-sp1-grimoire-soak COMMAND native-campaign-diff-sp1-grimoire-soak-test "${CMAKE_CURRENT_SOURCE_DIR}/../../working/game-clean" --seed 20261226)
+        set_tests_properties(native-campaign-diff-sp1-grimoire-soak PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 180)
+    endif()
     add_executable(native-quickbattle-replay-lockstep-fuzz-test
         ../../tests/native-quickbattle-replay-lockstep-fuzz-test.cpp
         ../../game/simulation/pe32_lockstep.cpp)
