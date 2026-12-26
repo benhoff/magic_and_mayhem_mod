@@ -430,8 +430,23 @@ void Reader::creature() {
         if(cmdCount) activeCommandIndex=static_cast<std::int32_t>(word());
         const auto s737Off=c.p;
         skip(737);
-        block("creature-word-lists",[&]{skip(8);auto n=count(30);skip(std::uint64_t(n)*4);n=count(30);skip(std::uint64_t(n)*4);skip(4);});
-        skip(4);
+        std::uint32_t printFxStepIndex=0u;
+        std::uint32_t printFxStepTick=0u;
+        std::vector<std::uint32_t> printFxStack;
+        std::vector<std::uint32_t> colorLutStack;
+        std::uint32_t colorLutPalette=0u;
+        block("creature-word-lists",[&]{
+            printFxStepIndex=word();
+            printFxStepTick=word();
+            auto n=count(30);
+            printFxStack.reserve(n);
+            for(std::uint32_t wi=0u;wi<n;++wi) printFxStack.push_back(word());
+            n=count(30);
+            colorLutStack.reserve(n);
+            for(std::uint32_t wi=0u;wi<n;++wi) colorLutStack.push_back(word());
+            colorLutPalette=word();
+        });
+        const auto printFxWordCff=static_cast<std::int32_t>(word());
         std::optional<std::array<std::uint32_t,51>> tailExtension;
         if(word()) {
             std::array<std::uint32_t,51> ext{};
@@ -552,6 +567,12 @@ void Reader::creature() {
         rec.homeY=persistence_detail::signedWord(c.b,s737Off+693u);
         rec.homeZ=persistence_detail::signedWord(c.b,s737Off+697u);
         rec.hasHome=true;
+        rec.printFxStepIndex=printFxStepIndex;
+        rec.printFxStepTick=printFxStepTick;
+        rec.printFxStack=std::move(printFxStack);
+        rec.colorLutStack=std::move(colorLutStack);
+        rec.colorLutPalette=colorLutPalette;
+        rec.printFxWordCff=printFxWordCff;
         rec.regionDestX=persistence_detail::signedWord(c.b,tail129Off+0u);
         rec.regionDestY=persistence_detail::signedWord(c.b,tail129Off+4u);
         rec.regionDestZ=persistence_detail::signedWord(c.b,tail129Off+8u);
@@ -868,8 +889,8 @@ bool encodeSavedWorldCreature(
         if (!writeU32(static_cast<std::uint32_t>(creature.activeCommandIndex)))
             return false;
     }
-    // 737 bytes (including RouteSnapshot at +89, motionActiveB77 at +613, routePresentB8b at +633) + word-lists + 4 bytes.
-    std::vector<std::uint8_t> s737(737u + 8u + 4u + 4u + 4u + 4u, 0u);
+    // 737 bytes (including RouteSnapshot at +89, motionActiveB77 at +613, routePresentB8b at +633).
+    std::vector<std::uint8_t> s737(737u, 0u);
     putI32(s737, 45u, static_cast<std::int32_t>(creature.dirty932));
     if (creature.hasRouteSnapshot) {
         for (std::size_t wi = 0; wi < 131u; ++wi)
@@ -889,6 +910,25 @@ bool encodeSavedWorldCreature(
         putI32(s737, 697u, creature.homeZ);
     }
     if (!writeChecked(s737.data(), s737.size()))
+        return false;
+    // Exact Chaos.exe CColorEffect::Save (creature-word-lists, esi+0xbf3..0xcfb) + +0xcff word.
+    const std::size_t pfxCount = std::min<std::size_t>(creature.printFxStack.size(), 30u);
+    const std::size_t lutCount = std::min<std::size_t>(creature.colorLutStack.size(), 30u);
+    if (!writeU32(creature.printFxStepIndex) || !writeU32(creature.printFxStepTick) ||
+        !writeU32(static_cast<std::uint32_t>(pfxCount)))
+        return false;
+    for (std::size_t wi = 0u; wi < pfxCount; ++wi) {
+        if (!writeU32(creature.printFxStack[wi]))
+            return false;
+    }
+    if (!writeU32(static_cast<std::uint32_t>(lutCount)))
+        return false;
+    for (std::size_t wi = 0u; wi < lutCount; ++wi) {
+        if (!writeU32(creature.colorLutStack[wi]))
+            return false;
+    }
+    if (!writeU32(creature.colorLutPalette) ||
+        !writeU32(static_cast<std::uint32_t>(creature.printFxWordCff)))
         return false;
     // Exact Chaos.exe 0x005270ab (G07): optional 204-byte tail extension (50 DWORDs + 1 trailing DWORD).
     if (creature.tailExtension) {

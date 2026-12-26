@@ -276,12 +276,22 @@ void SceneSession::ComposeContext::composeEntitiesAndEffects() {
           continue;
         offset = reconstruction::attachmentOffset(
             *body, *layer.attachment, entity.width, camera.view);
+        if (layer.addChildOffset && displayed) {
+          const auto child = reconstruction::spriteOffset(*displayed, 1u, camera.view);
+          offset.x = detail::narrow(std::int64_t(offset.x) + child.x);
+          offset.y = detail::narrow(std::int64_t(offset.y) + child.y);
+        }
       } else if (displayed)
         offset = reconstruction::spriteOffset(*displayed, entity.width,
                                               camera.view);
-      const auto shade = layer.lit ? lightAt(unsigned(entity.cell.x),
-                                             unsigned(entity.cell.y),
-                                             unsigned(entity.cell.z)) : 0;
+      const auto baseShade = layer.lit ? lightAt(unsigned(entity.cell.x),
+                                                 unsigned(entity.cell.y),
+                                                 unsigned(entity.cell.z)) : 0;
+      if (layer.minVisibleShade && baseShade < *layer.minVisibleShade)
+        continue;
+      const auto shade = layer.shadeBoost != 0
+                             ? std::clamp(baseShade + layer.shadeBoost, -127, 127)
+                             : baseShade;
       const auto key = reconstruction::spriteDepthKey(
           {depth.x, depth.y, depth.z,
            detail::narrow(std::int64_t(layer.priority) + visitPriority)}, camera.view);

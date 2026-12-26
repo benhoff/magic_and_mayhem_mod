@@ -366,6 +366,12 @@ int main(int argc, char** argv) try {
         orig.initialSampleCursorB93 = 12;
         orig.hasHome = true;
         orig.homeX = 10; orig.homeY = 30; orig.homeZ = 4;
+        orig.printFxStepIndex = 2u;
+        orig.printFxStepTick = 1u;
+        orig.printFxStack = {0u, 5u};
+        orig.colorLutStack = {0u, 3u, 6u};
+        orig.colorLutPalette = 6u;
+        orig.printFxWordCff = 12;
         orig.regionDestX = 8; orig.regionDestY = 48; orig.regionDestZ = 7;
         orig.suspensionDdf = -5;
         orig.blockDE3 = 1u;
@@ -464,6 +470,12 @@ int main(int argc, char** argv) try {
               dec.initialSampleCursorB93 == orig.initialSampleCursorB93 &&
               dec.hasHome && dec.homeX == orig.homeX && dec.homeY == orig.homeY &&
               dec.homeZ == orig.homeZ &&
+              dec.printFxStepIndex == orig.printFxStepIndex &&
+              dec.printFxStepTick == orig.printFxStepTick &&
+              dec.printFxStack == orig.printFxStack &&
+              dec.colorLutStack == orig.colorLutStack &&
+              dec.colorLutPalette == orig.colorLutPalette &&
+              dec.printFxWordCff == orig.printFxWordCff &&
               dec.regionDestX == orig.regionDestX && dec.regionDestY == orig.regionDestY &&
               dec.regionDestZ == orig.regionDestZ &&
               dec.suspensionDdf == orig.suspensionDdf &&

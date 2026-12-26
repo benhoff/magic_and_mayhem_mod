@@ -103,11 +103,44 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
   totalSmokeTrailVisualsSpawned_ = 0u;
   totalBuryBurstVisualsSpawned_ = 0u;
   totalFloatingNumberDigitsSpawned_ = 0u;
+  if (mission_ && mission_->hasOwnerMarkerColors())
+    bindings_.ownerMarkerColors = mission_->ownerMarkerColors();
+  const int localOwner =
+      (state.world.localOwner >= 0 && state.world.localOwner < 8) ? state.world.localOwner : 0;
   for (unsigned i = 0; i < state.world.creatures.size(); ++i) {
-    const auto &a = state.world.creatures[i].ai;
+    const auto &creature = state.world.creatures[i];
+    const auto &a = creature.ai;
+    const bool alive = a.active && a.health > 0;
     trackedActors_[i] = TrackedActorVisual{
-        a.active && a.health > 0, a.health, a.owner,
+        alive, a.health, a.owner,
         game::Point{a.position.x, a.position.y, a.position.z}};
+    if (!alive || !bindings_.enableStatusPrintFx ||
+        i >= state.generations.size() || state.generations[i] == 0u) {
+      continue;
+    }
+    const SceneIdentity id{game::Family::creature, i, state.generations[i]};
+    bool seededFromSaved = false;
+    if (mission_) {
+      const auto &savedPfx = mission_->savedCreaturePrintFx();
+      if (const auto it = savedPfx.find(i); it != savedPfx.end() && it->second.programId > 0u) {
+        if (const auto *prog = printFxCatalog_.find(it->second.programId);
+            prog && !prog->steps.empty()) {
+          render::PrintFxPlaybackState st = render::startPrintFx(it->second.programId);
+          st.stepIndex = std::min<std::size_t>(it->second.stepIndex, prog->steps.size() - 1u);
+          st.stepTick = it->second.stepTick;
+          activePrintFx_[id] = st;
+          seededFromSaved = true;
+        }
+      }
+    }
+    if (!seededFromSaved) {
+      if (i < state.maintenance.size() && state.maintenance[i].status8cd < 0) {
+        activePrintFx_[id] = render::startPrintFx(render::PrintFxId::unsummon);
+      } else if (creature.block7c != 0u && a.owner == localOwner) {
+        activePrintFx_[id] = render::startPrintFx(
+            a.type == 13u ? render::PrintFxId::illusionWraith : render::PrintFxId::illusionNormal);
+      }
+    }
   }
   if (state.native.wizards) {
     for (unsigned i = 0; i < state.native.wizards->effects.size(); ++i) {

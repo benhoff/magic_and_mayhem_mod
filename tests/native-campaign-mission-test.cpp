@@ -6643,16 +6643,19 @@ void testSavedWorldTripleCheckRegressionFixes(const std::filesystem::path &insta
     s0.slot = 0u;
     s0.isHuman = true;
     s0.name = "Cornelius";
+    s0.wizardIndex = 0;
     sw.stateSlots.push_back(s0);
     SavedWorldStateSlot s1{};
     s1.slot = 1u;
     s1.isHuman = false;
     s1.name = "RivalArmy";
+    s1.wizardIndex = 5;
     sw.stateSlots.push_back(s1);
     SavedWorldStateSlot s2{};
     s2.slot = 2u;
     s2.isHuman = false;
     s2.name = "Wandering";
+    s2.wizardIndex = 1;
     sw.stateSlots.push_back(s2);
   }
   {
@@ -6717,6 +6720,11 @@ void testSavedWorldTripleCheckRegressionFixes(const std::filesystem::path &insta
     hero.action = 1u;
     hero.status778 = 9976u;
     hero.mitigation90 = 65535u;
+    hero.printFxStepIndex = 1u;
+    hero.printFxStepTick = 2u;
+    hero.printFxStack = {0u, 5u};
+    hero.colorLutStack = {0u};
+    hero.colorLutPalette = 0u;
     sw.creatures.push_back(hero);
   }
   const mnm::command_session::model::Cell savedPop{std::clamp(basePos.x + 6, 2, dims.x - 3), basePos.y, basePos.z};
@@ -6754,6 +6762,17 @@ void testSavedWorldTripleCheckRegressionFixes(const std::filesystem::path &insta
           "Wandering army without wizard must have ownerController == -1");
 
   require(heroSlot < c.world.creatures.size(), "restored hero creature slot must be valid");
+  require(session.hasOwnerMarkerColors(),
+          "applyOriginalSavedWorld must populate ownerMarkerColors from stateSlots.wizardIndex");
+  require(session.ownerMarkerColors()[0] == 0u &&
+              session.ownerMarkerColors()[static_cast<std::size_t>(rivalOwner)] == 5u &&
+              session.ownerMarkerColors()[static_cast<std::size_t>(wanderingOwner)] == 1u,
+          "applyOriginalSavedWorld must map PE32 army +0x150 marker colors to native owners");
+  require(session.savedCreaturePrintFx().count(heroSlot) == 1u &&
+              session.savedCreaturePrintFx().at(heroSlot).programId == 5u &&
+              session.savedCreaturePrintFx().at(heroSlot).stepIndex == 1u &&
+              session.savedCreaturePrintFx().at(heroSlot).stepTick == 2u,
+          "applyOriginalSavedWorld must retain saved CColorEffect PrintFX state per native slot");
   const auto &heroActor = c.world.creatures[heroSlot];
   require(heroActor.ai.maximumHealth == 405u && heroActor.ai.health == 405u,
           "restoreSavedCreatures must preserve scripted InitialHealth (405) without clamping");

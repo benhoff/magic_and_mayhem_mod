@@ -290,6 +290,11 @@ void applyCreatureStatusPrintFx(const command_session::Continuation &c,
     return;
   const auto &execution = c.execution[slot];
   const bool hasMaint = slot < c.maintenance.size();
+  const int localOwner =
+      (c.world.localOwner >= 0 && c.world.localOwner < 8) ? c.world.localOwner : 0;
+  const bool isLocalOwner = (a.ai.owner == localOwner);
+  const bool isIllusion = (a.block7c != 0u);
+  const bool hasLifespan = hasMaint && c.maintenance[slot].lifespan > 0;
 
   if (hasMaint && c.maintenance[slot].status8cd > 0 && a.ai.type != 27u) {
     main.colorLut = render::ColorLutEffect::stone;
@@ -297,7 +302,7 @@ void applyCreatureStatusPrintFx(const command_session::Continuation &c,
     main.colorLut = render::ColorLutEffect::metal;
   } else if (a.ai.bloodLust && hasMaint && c.maintenance[slot].timer94 > 0) {
     main.colorLut = render::ColorLutEffect::redTint;
-  } else if (hasMaint && c.maintenance[slot].lifespan > 0) {
+  } else if (hasLifespan && (isLocalOwner || !isIllusion)) {
     main.colorLut = render::ColorLutEffect::pale;
   } else if (hasMaint && c.maintenance[slot].status819 > 0) {
     main.colorLut = render::ColorLutEffect::blue;
@@ -305,12 +310,44 @@ void applyCreatureStatusPrintFx(const command_session::Continuation &c,
 
   if (const auto fxIt = b.activePrintFxSteps.find(identity); fxIt != b.activePrintFxSteps.end()) {
     main.printFxStep = fxIt->second;
+  } else if (hasMaint && c.maintenance[slot].status8cd < 0) {
+    // Exact Chaos.exe 0x0051e820 Creature::Unsummon / lethal Illusion vanish:
+    // PRINTFX_8 water-ripple fade-out (9 ticks: trans75 -> trans50 -> trans25 + water).
+    const int elapsed = std::max(0, -c.maintenance[slot].status8cd - 1);
+    assets::PrintFxStep step;
+    step.pass1 = elapsed < 2   ? assets::SpritePrintType::trans75
+                 : elapsed < 5 ? assets::SpritePrintType::trans50
+                               : assets::SpritePrintType::trans25;
+    step.pass2 = assets::SpritePrintType::water;
+    step.shadow = assets::SpritePrintType::none;
+    main.printFxStep = step;
+  } else if (a.ai.type == 13u) {
+    // Exact Chaos.exe 0x00506534 + 0x0051e8ef: Wraith always spawns with invisibility8c=100
+    // and PRINTFX_3 (trans50), or PRINTFX_12 (8 ticks trans50, 2 ticks trans50 + shimmer2)
+    // for local illusions — never PRINTFX_13 (trans25).
+    assets::PrintFxStep step;
+    step.pass1 = assets::SpritePrintType::trans50;
+    if (isIllusion && isLocalOwner && ((c.native.tick + slot) % 10u) >= 8u)
+      step.pass2 = assets::SpritePrintType::shimmer2;
+    step.shadow = (isIllusion && isLocalOwner) ? assets::SpritePrintType::shadow
+                                               : assets::SpritePrintType::none;
+    main.printFxStep = step;
   } else if (a.specialVision > 0) {
     assets::PrintFxStep step;
     step.pass1 = assets::SpritePrintType::trans25;
     step.shadow = assets::SpritePrintType::shadow;
     main.printFxStep = step;
-  } else if (hasMaint && c.maintenance[slot].lifespan > 0) {
+  } else if (isIllusion && isLocalOwner) {
+    // Exact Chaos.exe 0x0051e8ef: local owner's non-Wraith illusions play PRINTFX_7
+    // (8 ticks normal, 2 ticks normal + shimmer2); enemy illusions stay visually normal
+    // so rivals cannot trivially identify them.
+    assets::PrintFxStep step;
+    step.pass1 = assets::SpritePrintType::normal;
+    if (((c.native.tick + slot) % 10u) >= 8u)
+      step.pass2 = assets::SpritePrintType::shimmer2;
+    step.shadow = assets::SpritePrintType::shadow;
+    main.printFxStep = step;
+  } else if (hasLifespan && (isLocalOwner || !isIllusion)) {
     assets::PrintFxStep step;
     step.pass1 = assets::SpritePrintType::trans50;
     step.pass2 = assets::SpritePrintType::shimmer2;
@@ -449,16 +486,52 @@ void appendExcaliburOverlayLayer(const command_session::Continuation &c,
   const auto &exVis = *exOpt;
   SceneLayerSource sword;
   sword.channel = 7u;
-  sword.priority = 7;
+  sword.priority = 8;
   sword.attachment = b.overlayPoints.at(a.ai.type);
   sword.kind = static_cast<int>(exVis.printer);
   sword.lit = exVis.lit;
+  sword.shadeBoost = 32;
+  sword.addChildOffset = true;
   sword.livingOnly = true;
   sword.animation.resource = exVis.resource;
   sword.animation.sequence = exVis.sequence;
   sword.animation.continuation =
       exVis.cycleStates[(c.native.tick + slot) % exVis.cycleStates.size()];
   entity.layers.push_back(std::move(sword));
+}
+
+void appendOwnerMarkerLayer(const command_session::Continuation &c,
+                            const NativeSceneSourceBindings &b, unsigned slot,
+                            SceneEntitySource &entity) {
+  // Exact Chaos.exe 0x004f8960:1391-1409 (Sprites/markers.spr frames 26..33):
+  // Non-local, living, non-selected creatures whose action != 3 and cell shade >= IndicatorLightLevel
+  // render their army's faction pin (26 + army[owner].markerColor) at AttachmentPoint::first,
+  // priority +11 (above Excalibur's +8), kind 31, shade +32.
+  if (!b.ownerMarkerResource.has_value() || b.ownerMarkerFrameCount <= 26u)
+    return;
+  const auto &a = c.world.creatures[slot];
+  if (a.ai.health <= 0 || a.ai.action == 3u)
+    return;
+  const int localOwner =
+      (c.world.localOwner >= 0 && c.world.localOwner < 8) ? c.world.localOwner : 0;
+  if (a.ai.owner < 0 || a.ai.owner >= 8 || a.ai.owner == localOwner)
+    return;
+  if (b.selectedCreatureSlots.count(slot) != 0u)
+    return;
+  const std::uint32_t markerColor = b.ownerMarkerColors[static_cast<std::size_t>(a.ai.owner)];
+  const std::uint32_t frame = 26u + markerColor;
+  SceneLayerSource pin;
+  pin.channel = 8u;
+  pin.priority = 11;
+  pin.attachment = b.overlayPoints.at(a.ai.type);
+  pin.kind = 31;
+  pin.lit = true;
+  pin.shadeBoost = 32;
+  pin.minVisibleShade = b.ownerMarkerMinShade;
+  pin.livingOnly = true;
+  pin.animation.resource = *b.ownerMarkerResource;
+  pin.animation.fixedFrame = frame < b.ownerMarkerFrameCount ? frame : 0u;
+  entity.layers.push_back(std::move(pin));
 }
 
 void appendCreatureEntities(const command_session::Continuation &c,
@@ -570,12 +643,18 @@ void appendCreatureEntities(const command_session::Continuation &c,
     if (animation.overlay.bound) {
       auto overlay = layer(animation.overlay, 4, b);
       overlay.attachment = b.overlayPoints.at(a.ai.type);
-      overlay.priority = 7;
+      overlay.priority = a.animationKind == 1 ? 8 : 7;
+      if (a.animationKind == 1) {
+        overlay.kind = 31;
+        overlay.shadeBoost = 32;
+        overlay.addChildOffset = true;
+      }
       overlay.livingOnly = a.animationKind == 1;
       entity.layers.push_back(std::move(overlay));
     } else {
       appendExcaliburOverlayLayer(c, b, i, entity);
     }
+    appendOwnerMarkerLayer(c, b, i, entity);
 
     SceneCreatureView view;
     view.identity = entity.identity.token();

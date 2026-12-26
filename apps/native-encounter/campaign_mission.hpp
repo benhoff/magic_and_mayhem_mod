@@ -342,6 +342,17 @@ public:
   }
   std::uint32_t savedWorldCounter() const { return savedWorldCounter_; }
   void setSavedWorldCounter(std::uint32_t counter) { savedWorldCounter_ = counter; }
+  struct SavedCreaturePrintFx {
+    std::uint32_t programId = 0u;
+    std::uint32_t stepIndex = 0u;
+    std::uint32_t stepTick = 0u;
+    std::uint32_t colorLutPalette = 0u;
+  };
+  const std::map<unsigned, SavedCreaturePrintFx> &savedCreaturePrintFx() const {
+    return savedCreaturePrintFx_;
+  }
+  const std::array<std::uint32_t, 8> &ownerMarkerColors() const { return ownerMarkerColors_; }
+  bool hasOwnerMarkerColors() const { return hasOwnerMarkerColors_; }
 
   // Cold checkpoint export.
   CampaignMissionCheckpoint exportCheckpoint() const;
@@ -616,6 +627,9 @@ private:
   std::optional<std::int32_t> selectedCreatureType_;
   std::vector<std::int8_t> savedFowShroudGrid_;
   std::uint32_t savedWorldCounter_ = 0u;
+  std::map<unsigned, SavedCreaturePrintFx> savedCreaturePrintFx_;
+  std::array<std::uint32_t, 8> ownerMarkerColors_{{1u, 2u, 3u, 4u, 5u, 6u, 7u, 0u}};
+  bool hasOwnerMarkerColors_ = false;
   bool hasCustomEventAreas_ = false;
   std::vector<cs::model::Cell> illuminationStamps_;
 };

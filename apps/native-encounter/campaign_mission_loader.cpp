@@ -2821,6 +2821,9 @@ CampaignMissionSession::applyOriginalSavedWorld(
       break;
     }
   }
+  ownerMarkerColors_ = {{1u, 2u, 3u, 4u, 5u, 6u, 7u, 0u}};
+  hasOwnerMarkerColors_ = false;
+  savedCreaturePrintFx_.clear();
   for (const auto &slot : savedWorld.stateSlots) {
     const std::int32_t peOwner = static_cast<std::int32_t>(slot.slot);
     const bool isPlayerSlot =
@@ -2831,7 +2834,13 @@ CampaignMissionSession::applyOriginalSavedWorld(
     if (armyName.empty())
       armyName = isPlayerSlot ? config_.playerArmy : ("Army_" + std::to_string(slot.slot));
     pe32OwnerName[peOwner] = armyName;
-    pe32OwnerToNative[peOwner] = isPlayerSlot ? 0 : ensureArmyOwner(armyName);
+    const int natOwner = isPlayerSlot ? 0 : ensureArmyOwner(armyName);
+    pe32OwnerToNative[peOwner] = natOwner;
+    if (natOwner >= 0 && natOwner < 8 && slot.wizardIndex >= 0 && slot.wizardIndex < 8) {
+      ownerMarkerColors_[static_cast<std::size_t>(natOwner)] =
+          static_cast<std::uint32_t>(slot.wizardIndex);
+      hasOwnerMarkerColors_ = true;
+    }
   }
   auto resolveNativeOwner = [&](std::int32_t peOwner, std::string &armyOut) -> int {
     if (const auto nameIt = pe32OwnerName.find(peOwner); nameIt != pe32OwnerName.end())
@@ -3048,6 +3057,28 @@ CampaignMissionSession::applyOriginalSavedWorld(
     // Second pass: place all living non-wizard creatures (species 1..23) and active corpses.
     restoreSavedCreatures(c, commands, savedWorld, firstCreatureSlot,
                           resolveNativeOwner, scriptCharById, pe32IdToSlot, newBindings, report);
+    // Preserve decoded CColorEffect PrintFX state (creature-word-lists, +0xbf3..+0xcfb)
+    // keyed by native slot so EncounterScene restores in-flight summon/illusion/fade
+    // PrintFX programs across .sav loads and visual re-anchors.
+    for (const auto &sc : savedWorld.creatures) {
+      if (!sc.active || sc.health <= 0)
+        continue;
+      const auto slotIt = pe32IdToSlot.find(sc.creatureId);
+      if (slotIt == pe32IdToSlot.end())
+        continue;
+      if (!sc.printFxStack.empty() || sc.colorLutPalette != 0u) {
+        SavedCreaturePrintFx pfx;
+        if (!sc.printFxStack.empty()) {
+          // Exact Chaos.exe CColorEffect: active PrintFX is the top non-zero entry on
+          // the stack (+0xbfb), or 0 (normal) when only baseline 0 is present.
+          pfx.programId = sc.printFxStack.back();
+        }
+        pfx.stepIndex = sc.printFxStepIndex;
+        pfx.stepTick = sc.printFxStepTick;
+        pfx.colorLutPalette = sc.colorLutPalette;
+        savedCreaturePrintFx_[slotIt->second] = pfx;
+      }
+    }
     // Align PE32 periodic phase slot indices (slot % 20 == phase20, slot % 90 == phase90)
     // with the saved PE32 creature pool IDs so scheduler timing matches Chaos.exe exactly.
     c.native.pe32PhaseSlots.assign(c.world.creatures.size(), UINT32_MAX);

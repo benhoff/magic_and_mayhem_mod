@@ -1,6 +1,7 @@
 #pragma once
 #include "source_snapshot.hpp"
 #include <memory>
+#include <set>
 namespace mnm::assets {
 struct Animation;
 } // namespace mnm::assets
@@ -112,6 +113,14 @@ struct NativeSceneSourceBindings {
   // Exact Chaos.exe 0x0052008a..0x005200d2 (Creature::EquipWizardMode mode 1 Excalibur):
   // [ANI_36] (EFFECTS2 seq 40..47, NORMAL) indexed by animationFacing (0..7).
   std::array<std::optional<EffectAniVisual>, 8> excaliburOverlayVisuals{};
+  // Exact Chaos.exe 0x004f8960:1391-1409 (Sprites/markers.spr frames 26..33):
+  // world-space owner faction marker pin drawn at AttachmentPoint::first (priority +11,
+  // kind 31, shade +32) on non-local, living, non-selected creatures when cell shade >= minShade.
+  std::optional<assets::ResourceId> ownerMarkerResource{};
+  std::uint32_t ownerMarkerFrameCount = 0u;
+  int ownerMarkerMinShade = -68;
+  std::array<std::uint32_t, 8> ownerMarkerColors{{1u, 2u, 3u, 4u, 5u, 6u, 7u, 0u}};
+  std::set<unsigned> selectedCreatureSlots;
   // Exact Chaos.exe 0x00492b40 -> ET 0x14 (ANI_64, EFFECTS4 seqs 2..17, TRANSPARENT50):
   // 4 width tiers x 4 quadrant sequences stacked vertically across 9 funnel layers.
   std::array<std::optional<EffectAniVisual>, 16> tornadoFunnelVisuals{};

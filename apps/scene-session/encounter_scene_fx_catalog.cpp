@@ -1118,6 +1118,29 @@ void EncounterScene::loadBattlefieldSpriteResources(
   } catch (const std::exception &) {
   }
 
+  bindings_.ownerMarkerResource.reset();
+  bindings_.ownerMarkerFrameCount = 0u;
+  bindings_.ownerMarkerMinShade = int(pe32LightConfig_.indicatorLightLevel);
+  try {
+    auto opened = store.open("Sprites/markers.spr");
+    if (auto *file = std::get_if<std::unique_ptr<assets::AssetFile>>(&opened); file && *file) {
+      std::array<std::uint8_t, 16> hdr{};
+      const auto rd = assets::readExact(**file, hdr.data(), std::int64_t(hdr.size()));
+      if (!rd.error.has_value() && rd.transferred >= std::int64_t(hdr.size())) {
+        const std::uint32_t frameCount =
+            std::uint32_t(hdr[12]) | (std::uint32_t(hdr[13]) << 8) |
+            (std::uint32_t(hdr[14]) << 16) | (std::uint32_t(hdr[15]) << 24);
+        const assets::ResourceId markerId{assets::ResourceKind::ui, "owner_markers"};
+        if (frameCount > 26u &&
+            registerOptionalSprite(markerId, "Sprites/markers.spr", std::nullopt)) {
+          bindings_.ownerMarkerResource = markerId;
+          bindings_.ownerMarkerFrameCount = frameCount;
+        }
+      }
+    }
+  } catch (const std::exception &) {
+  }
+
   bodyPartResources_.clear();
   try {
     struct BodyPartEntry {
@@ -1198,6 +1221,8 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
   bindings_.levitatePlatformVisuals = {};
   bindings_.burningFlameVisuals = {};
   bindings_.excaliburOverlayVisuals = {};
+  bindings_.ownerMarkerResource.reset();
+  bindings_.ownerMarkerFrameCount = 0u;
   pe32VfxConfig_ = render::Pe32VfxConfig::retailDefaults();
   pe32LightConfig_ = render::Pe32LightConfig::retailDefaults();
   pe32SelectTolerance_ = render::kPe32RetailSelectTolerance;

@@ -169,6 +169,14 @@ struct SavedWorldCreature {
     std::int32_t initialSampleCursorB93=-1; // esi+0xb93 (s737Off+641): (initialSamplePtr - type_d8)/4 or -1
     std::int32_t homeX=0,homeY=0,homeZ=0; // esi+0xbc3..0xbcb (s737Off+689..697): AI home/reference tile
     bool hasHome=false;
+    // Exact Chaos.exe CColorEffect::Save (creature-word-lists, esi+0xbf3..0xcff):
+    // active PrintFX stack (0..16), ColorLUT stack, step cursor, palette, and sink/lifespan word.
+    std::uint32_t printFxStepIndex=0u;    // esi+0xbf3
+    std::uint32_t printFxStepTick=0u;     // esi+0xbf7
+    std::vector<std::uint32_t> printFxStack; // esi+0xbfb..0xc72 (<=30 active PrintFX IDs, top = back())
+    std::vector<std::uint32_t> colorLutStack; // esi+0xc77..0xcee (<=30 active ColorLUT IDs)
+    std::uint32_t colorLutPalette=0u;     // esi+0xcfb
+    std::int32_t printFxWordCff=0;        // esi+0xcff (trailing word after creature-word-lists)
     std::int32_t regionDestX=0,regionDestY=0,regionDestZ=0; // esi+0xdd3..0xddb (tail129Off+0..8): regional path destination
     std::int32_t suspensionDdf=0; // esi+0xddf (tail129Off+12): negative fire/suspension counter
     std::uint32_t blockDE3=0u; // esi+0xde3 (tail129Off+16)

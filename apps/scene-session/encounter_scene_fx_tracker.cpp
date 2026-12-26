@@ -83,10 +83,27 @@ void EncounterScene::advanceActivePrintFx(const command_session::Continuation &s
     const bool expiredFlash =
         it->second.programId == static_cast<std::uint32_t>(render::PrintFxId::flash) &&
         it->second.totalTicks >= 5u;
-    if (it->second.finished || expiredFlash)
-      it = activePrintFx_.erase(it);
-    else
+    if (it->second.finished || expiredFlash) {
+      // Exact Chaos.exe 0x0051e8ef (Creature::OnEffectCallback events 5 / 14):
+      // when summon PrintFX completes on a local-owner illusion (block7c != 0),
+      // transition into PRINTFX_7 (illusionNormal) or PRINTFX_12 (illusionWraith).
+      const auto progId = it->second.programId;
+      const auto &cr = state.world.creatures[slot];
+      const int localOwner =
+          (state.world.localOwner >= 0 && state.world.localOwner < 8) ? state.world.localOwner : 0;
+      if ((progId == static_cast<std::uint32_t>(render::PrintFxId::summon) ||
+           progId == static_cast<std::uint32_t>(render::PrintFxId::summonWraith)) &&
+          cr.block7c != 0u && cr.ai.owner == localOwner) {
+        it->second = render::startPrintFx(
+            cr.ai.type == 13u ? render::PrintFxId::illusionWraith
+                              : render::PrintFxId::illusionNormal);
+        ++it;
+      } else {
+        it = activePrintFx_.erase(it);
+      }
+    } else {
       ++it;
+    }
   }
 }
 
@@ -261,8 +278,10 @@ void EncounterScene::trackActorPrintFxAndDeaths(
       const SceneIdentity id{game::Family::creature, i, state.generations[i]};
       if (!prev.active) {
         const bool isHermesType = (a.type == 27u);
-        if (bindings_.enableStatusPrintFx && !isHermesType)
-          activePrintFx_[id] = render::startPrintFx(render::PrintFxId::summon);
+        if (bindings_.enableStatusPrintFx && !isHermesType) {
+          activePrintFx_[id] = render::startPrintFx(
+              a.type == 13u ? render::PrintFxId::summonWraith : render::PrintFxId::summon);
+        }
         const bool isWizardType =
             (a.type == 0u || a.type == 24u || a.type == 25u || a.type == 26u);
         if (!isWizardType && !isHermesType)

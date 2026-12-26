@@ -107,6 +107,9 @@ struct SceneLayerSource {
   std::optional<reconstruction::AttachmentPoint> attachment;
   int kind = 1, priority = 6;
   bool lit = true, livingOnly = false;
+  int shadeBoost = 0;
+  bool addChildOffset = false;
+  std::optional<int> minVisibleShade;
   render::SpriteComposite composite;
   bool emitGroundShadow = false;
   int shadowOffsetY = 0;

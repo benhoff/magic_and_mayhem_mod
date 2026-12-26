@@ -2,6 +2,7 @@
 #include "../apps/scene-session/battle_viewer.hpp"
 #include "../apps/scene-session/encounter_hud_adapter.hpp"
 #include "../apps/scene-session/encounter_scene.hpp"
+#include "../apps/scene-session/native_source.hpp"
 #include "../apps/native-encounter/encounter.hpp"
 #include <QApplication>
 #include <QPainter>
@@ -2725,6 +2726,187 @@ int main(int argc, char **argv) try {
     require(dinasScene->renderStats().rgbaReadbacks == 0u,
             "Dinas Emrys regression must maintain zero CPU rgbaReadbacks");
     (void)sawShockedSecondary;
+
+    // Regression: Excalibur [ANI_36] overlay (kind=31, priority=8, shadeBoost=+32, addChildOffset)
+    // + world-space owner faction marker pin (Sprites/markers.spr 26+color, priority=11, kind=31,
+    // shadeBoost=+32, IndicatorLightLevel gate) + Illusion/Wraith/Unsummon/.sav PrintFX parity.
+    {
+      auto c = dinasScene->committed();
+      c.world.localOwner = 0;
+      c.native.tick = 18u; // (18 + 0) % 10 == 8 -> shimmer2 phase of PRINTFX_7 / PRINTFX_12
+      c.native.wizards.reset();
+      c.native.projectiles.clear();
+      c.native.worldObjects.clear();
+      c.actions.objects = {};
+      require(c.world.creatures.size() >= 5u && c.maintenance.size() >= 5u &&
+                  c.generations.size() >= 5u,
+              "Dinas Emrys continuation must have at least 5 creature slots");
+      for (std::size_t k = 5u; k < c.world.creatures.size(); ++k)
+        c.world.creatures[k].ai.active = false;
+      for (std::size_t k = 0u; k < 5u; ++k) {
+        c.native.animation[k].body = {};
+        c.native.animation[k].overlay = {};
+        c.world.creatures[k].animationKind = 0u;
+        c.execution[k].block855 = 0u;
+      }
+
+      // Slot 0: local-owner illusion (block7c=1, owner=0) -> PRINTFX_7 shimmer2, no owner pin
+      auto &s0 = c.world.creatures[0];
+      s0.ai.active = true;
+      s0.ai.slot = 0u;
+      s0.ai.type = 7u;
+      s0.ai.owner = 0;
+      s0.ai.health = 100u;
+      s0.ai.action = 1u;
+      s0.block7c = 1u;
+      s0.specialVision = 0u;
+      c.maintenance[0].lifespan = 0;
+      c.maintenance[0].status8cd = 0;
+      c.generations[0] = 1u;
+
+      // Slot 1: enemy illusion unicorn with Excalibur (block7c=1, owner=1, animationKind=1)
+      // -> opaque body (no pale/trans50), Excalibur [ANI_36] (priority=8, kind=31, shadeBoost=32),
+      //    and Ariadne purple owner pin (frame=26+5=31, priority=11, kind=31, shadeBoost=32).
+      auto &s1 = c.world.creatures[1];
+      s1.ai.active = true;
+      s1.ai.slot = 1u;
+      s1.ai.type = 7u;
+      s1.ai.owner = 1;
+      s1.ai.health = 160u;
+      s1.ai.action = 1u;
+      s1.block7c = 1u;
+      s1.specialVision = 0u;
+      s1.animationKind = 1u;
+      c.maintenance[1].lifespan = 0;
+      c.maintenance[1].status8cd = 0;
+      c.maintenance[1].status821 = 500u;
+      c.native.animation[1].overlay.bound = false;
+      c.generations[1] = 1u;
+
+      // Slot 2: Wraith (type=13, specialVision=100, owner=2) -> PRINTFX_3 (trans50, NOT trans25),
+      // and Wandering red owner pin (frame=26+1=27).
+      auto &s2 = c.world.creatures[2];
+      s2.ai.active = true;
+      s2.ai.slot = 2u;
+      s2.ai.type = 13u;
+      s2.ai.owner = 2;
+      s2.ai.health = 75u;
+      s2.ai.action = 1u;
+      s2.block7c = 0u;
+      s2.specialVision = 100u;
+      c.maintenance[2].lifespan = 0;
+      c.maintenance[2].status8cd = 0;
+      c.generations[2] = 1u;
+
+      // Slot 3: Unsummoning/disbelieved enemy illusion (status8cd=-3) -> PRINTFX_8 water fade.
+      auto &s3 = c.world.creatures[3];
+      s3.ai.active = true;
+      s3.ai.slot = 3u;
+      s3.ai.type = 7u;
+      s3.ai.owner = 1;
+      s3.ai.health = 160u;
+      s3.ai.action = 1u;
+      s3.block7c = 1u;
+      s3.specialVision = 0u;
+      c.maintenance[3].lifespan = 0;
+      c.maintenance[3].status8cd = -3;
+      c.generations[3] = 1u;
+
+      // Slot 4: Selected enemy creature (owner=1) -> owner pin suppressed.
+      auto &s4 = c.world.creatures[4];
+      s4.ai.active = true;
+      s4.ai.slot = 4u;
+      s4.ai.type = 7u;
+      s4.ai.owner = 1;
+      s4.ai.health = 160u;
+      s4.ai.action = 1u;
+      s4.block7c = 0u;
+      c.maintenance[4].lifespan = 0;
+      c.maintenance[4].status8cd = 0;
+      c.generations[4] = 1u;
+
+      scene::NativeSceneSourceBindings b;
+      b.profileStamp = c.native.profileStamp;
+      b.animations.push_back(assets::ResourceId{assets::ResourceKind::creature, "body"});
+      b.enableStatusPrintFx = true;
+      b.ownerMarkerResource = assets::ResourceId{assets::ResourceKind::ui, "owner_markers"};
+      b.ownerMarkerFrameCount = 38u;
+      b.ownerMarkerMinShade = -68;
+      b.ownerMarkerColors = {{0u, 5u, 1u, 3u, 4u, 6u, 7u, 2u}};
+      b.selectedCreatureSlots.insert(4u);
+      scene::NativeSceneSourceBindings::EffectAniVisual exVis;
+      exVis.resource = assets::ResourceId{assets::ResourceKind::effect, "effects2"};
+      exVis.sequence = 40u;
+      exVis.printer = 31u;
+      exVis.lit = true;
+      exVis.cycleStates.push_back(reconstruction::AnimationControllerState{});
+      b.excaliburOverlayVisuals[0] = exVis;
+      for (std::size_t k = 0; k < 28u; ++k)
+        b.overlayPoints[k] = reconstruction::AttachmentPoint::first;
+
+      const auto snap = scene::nativeSceneSnapshot(c, b, 1u, 1u, 0u, nullptr);
+      auto findCreature = [&](unsigned slot) -> const scene::SceneEntitySource * {
+        for (const auto &ent : snap.entities) {
+          if (ent.identity.family == game::Family::creature && ent.identity.slot == slot)
+            return &ent;
+        }
+        return nullptr;
+      };
+
+      const auto *e0 = findCreature(0u);
+      require(e0 && !e0->layers.empty(), "slot 0 local illusion entity missing");
+      require(e0->layers[0].printFxStep.has_value() &&
+                  e0->layers[0].printFxStep->pass1 == assets::SpritePrintType::normal &&
+                  e0->layers[0].printFxStep->pass2 == assets::SpritePrintType::shimmer2,
+              "local illusion (block7c=1, owner=localOwner) must render PRINTFX_7 shimmer2");
+      for (const auto &ly : e0->layers)
+        require(ly.channel != 8u, "local owner unit must not emit enemy owner marker pin");
+
+      const auto *e1 = findCreature(1u);
+      require(e1 && !e1->layers.empty(), "slot 1 enemy illusion entity missing");
+      require(!e1->layers[0].printFxStep.has_value() &&
+                  e1->layers[0].colorLut == render::ColorLutEffect::normal,
+              "enemy illusion without active PrintFX must stay visually opaque");
+      bool sawExcalibur = false;
+      bool sawOwnerPin = false;
+      for (const auto &ly : e1->layers) {
+        if (ly.channel == 7u) {
+          sawExcalibur = (ly.priority == 8 && ly.kind == 31 && ly.shadeBoost == 32 &&
+                          ly.addChildOffset && ly.attachment == reconstruction::AttachmentPoint::first);
+        } else if (ly.channel == 8u) {
+          sawOwnerPin = (ly.priority == 11 && ly.kind == 31 && ly.shadeBoost == 32 &&
+                         ly.minVisibleShade == std::optional<int>{-68} &&
+                         ly.animation.fixedFrame == std::optional<std::uint32_t>{31u} &&
+                         ly.attachment == reconstruction::AttachmentPoint::first);
+        }
+      }
+      require(sawExcalibur, "Excalibur [ANI_36] layer must emit kind=31, priority=8, shadeBoost=32, addChildOffset=true");
+      require(sawOwnerPin, "Ariadne enemy unit must emit purple owner pin frame 31 (26+5) at priority 11, kind 31");
+
+      const auto *e2 = findCreature(2u);
+      require(e2 && !e2->layers.empty(), "slot 2 wraith entity missing");
+      require(e2->layers[0].printFxStep.has_value() &&
+                  e2->layers[0].printFxStep->pass1 == assets::SpritePrintType::trans50,
+              "Wraith (type=13, specialVision=100) must use PRINTFX_3 trans50, not trans25");
+      bool sawRedPin = false;
+      for (const auto &ly : e2->layers) {
+        if (ly.channel == 8u && ly.animation.fixedFrame == std::optional<std::uint32_t>{27u})
+          sawRedPin = true;
+      }
+      require(sawRedPin, "Wandering enemy unit must emit red owner pin frame 27 (26+1)");
+
+      const auto *e3 = findCreature(3u);
+      require(e3 && !e3->layers.empty(), "slot 3 unsummoning illusion entity missing");
+      require(e3->layers[0].printFxStep.has_value() &&
+                  e3->layers[0].printFxStep->pass1 == assets::SpritePrintType::trans50 &&
+                  e3->layers[0].printFxStep->pass2 == assets::SpritePrintType::water,
+              "Unsummoning illusion (status8cd < 0) must render PRINTFX_8 water fade");
+
+      const auto *e4 = findCreature(4u);
+      require(e4 != nullptr, "slot 4 selected enemy entity missing");
+      for (const auto &ly : e4->layers)
+        require(ly.channel != 8u, "Selected creature must hide world-space owner marker pin");
+    }
   }
 
   const auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(
