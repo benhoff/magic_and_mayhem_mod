@@ -351,7 +351,11 @@ void validateImage(const Image& i,unsigned bits){
     if(i.width<1 || i.height<1 || i.width>4096 || i.height>4096 ||
        i.pixels.size()!=std::size_t(i.width)*std::size_t(i.height))throw std::runtime_error("Invalid surface dimensions or pixel count");
     const auto maximum=bits==32?UINT32_MAX:((std::uint32_t{1}<<bits)-1);
-    for(auto pixel:i.pixels)if(pixel>maximum)throw std::runtime_error("Native pixel exceeds its format");
+    if(bits<32){
+        std::uint32_t acc=0;
+        for(auto pixel:i.pixels)acc|=pixel;
+        if(acc>maximum)throw std::runtime_error("Native pixel exceeds its format");
+    }
 }
 void validateFormat(PixelFormat f){
     if(f.bits!=8 && f.bits!=16 && f.bits!=24 && f.bits!=32)throw std::runtime_error("Unsupported native pixel size");
@@ -433,6 +437,8 @@ struct GlBlitter::Impl {
     int maskedWidth=0,maskedHeight=0;
     GLint maskedFormat=0;
     GLuint attached=0,boundProgram=0;
+    std::array<GLuint,16> verifiedFboTextures{};
+    unsigned verifiedFboCount=0;
     QSize viewport;
     bool scissor=false;
     unsigned batchDepth=0;
@@ -654,7 +660,17 @@ struct GlBlitter::Impl {
     void setScissor(bool enabled){if(scissor!=enabled){if(enabled)gl.glEnable(GL_SCISSOR_TEST);else gl.glDisable(GL_SCISSOR_TEST);scissor=enabled;}}
     void deleteTextures(GLsizei count,const GLuint* textures){
         flushCopies();
-        for(GLsizei i=0;i<count;++i)if(textures[i]==attached)attached=0;
+        for(GLsizei i=0;i<count;++i){
+            if(textures[i]==attached)attached=0;
+            if(textures[i]){
+                for(unsigned k=0;k<verifiedFboCount;++k){
+                    if(verifiedFboTextures[k]==textures[i]){
+                        verifiedFboTextures[k]=verifiedFboTextures[--verifiedFboCount];
+                        break;
+                    }
+                }
+            }
+        }
         gl.glDeleteTextures(count,textures);
     }
     void thread() const{if(QThread::currentThread()!=context.thread())throw std::runtime_error("OpenGL renderer used on a different thread");}
@@ -684,7 +700,14 @@ struct GlBlitter::Impl {
         if(attached!=texture){
             attached=0; // A failed attachment must not leave a valid old cache.
             gl.glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,texture,0);
-            if(gl.glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)throw GraphicsFailure("Integer framebuffer is incomplete");
+            bool alreadyVerified=false;
+            for(unsigned k=0;k<verifiedFboCount;++k){
+                if(verifiedFboTextures[k]==texture){alreadyVerified=true;break;}
+            }
+            if(!alreadyVerified){
+                if(gl.glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)throw GraphicsFailure("Integer framebuffer is incomplete");
+                if(verifiedFboCount<verifiedFboTextures.size())verifiedFboTextures[verifiedFboCount++]=texture;
+            }
             attached=texture;++counters.framebufferAttachments;
         }
         if(viewport!=QSize(width,height)){gl.glViewport(0,0,width,height);viewport={width,height};}
@@ -777,6 +800,38 @@ struct GlBlitter::Impl {
     void flushComposites(){
         if(blends.empty())return;
         Current current(context,surface,batchDepth>0);auto& dst=*blendDestination;
+        // Fast path for isolated single-item non-paletted blends (e.g. creature projected
+        // shadows or lone additive rectangles): avoid building the 32x32 tile grid and
+        // allocating 3 texture buffer objects on the GPU.
+        if(blends.size()==1u&&(blends[0].metadata[0]==6||blends[0].metadata[1]<0)){
+            const auto b=blends[0];
+            const GLuint srcTex=blendSource,maskTex=blendMaskTexture,wordMask=blendWordMask;
+            blends.clear();blendReferences=0;blendDestination=nullptr;blendSource=0;blendMaskTexture=0;blendWordMask=0;blendBounds={};
+            attach(dst.native,dst.width,dst.height);setScissor(true);
+            gl.glScissor(b.rectangle[0],b.rectangle[1],b.rectangle[2],b.rectangle[3]);
+            textureBarrier();
+            useProgram(compositing->programId());
+            if(b.metadata[0]==6){
+                for(unsigned unit=0;unit<3;++unit){gl.glActiveTexture(GL_TEXTURE0+unit);gl.glBindTexture(GL_TEXTURE_2D,dst.native);}
+                gl.glUniform1i(compositeUniforms.mode,6);
+                gl.glUniform2i(compositeUniforms.oldOrigin,0,0);
+                gl.glUniform3ui(compositeUniforms.additive,GLuint(b.source[0]),GLuint(b.source[1]),GLuint(b.metadata[1]));
+            }else{
+                gl.glActiveTexture(GL_TEXTURE0);gl.glBindTexture(GL_TEXTURE_2D,srcTex);
+                gl.glActiveTexture(GL_TEXTURE1);gl.glBindTexture(GL_TEXTURE_2D,maskTex);
+                gl.glActiveTexture(GL_TEXTURE2);gl.glBindTexture(GL_TEXTURE_2D,dst.native);
+                selectPalette(compositeUniforms.indexed,compositeUniforms.palette,compositePalette,nullptr);
+                gl.glUniform2i(compositeUniforms.sourceOrigin,b.source[0],b.source[1]);
+                gl.glUniform2i(compositeUniforms.destinationOrigin,b.rectangle[0],b.rectangle[1]);
+                gl.glUniform2i(compositeUniforms.oldOrigin,0,0);
+                gl.glUniform1i(compositeUniforms.stride,dst.width);
+                gl.glUniform1i(compositeUniforms.height,dst.height);
+                gl.glUniform1i(compositeUniforms.mode,b.metadata[0]);
+                gl.glUniform1ui(compositeUniforms.blendMask,wordMask);
+            }
+            draw(3);check();
+            return;
+        }
         const int columns=(dst.width+31)/32,rows=(dst.height+31)/32;
         blendHeads.assign(std::size_t(columns)*rows,{0,0});
         const auto tiles=[&](const auto& instance,const auto& visit){
@@ -792,13 +847,15 @@ struct GlBlitter::Impl {
         // Appending by command index preserves original blend order in each
         // tile, including overlapping rectangles and transparent coverage.
         for(std::size_t i=0;i<blends.size();++i)tiles(blends[i],[&](int tile){blendRefs[blendCursor[tile]++]=GLuint(i);});
-        if(!blendBuffers[0]){gl.glGenBuffers(3,blendBuffers.data());gl.glGenTextures(3,blendTextures.data());}
+        const bool firstAlloc=!blendBuffers[0];
+        if(firstAlloc){gl.glGenBuffers(3,blendBuffers.data());gl.glGenTextures(3,blendTextures.data());}
         const void* data[3]={blends.data(),blendHeads.data(),blendRefs.data()};
         const GLsizeiptr sizes[3]={GLsizeiptr(blends.size()*sizeof(BlendInstance)),GLsizeiptr(blendHeads.size()*sizeof(blendHeads[0])),GLsizeiptr(blendRefs.size()*sizeof(GLuint))};
         const GLenum formats[3]={GL_RGBA32I,GL_RG32UI,GL_R32UI};
         for(unsigned i=0;i<3;++i){
             gl.glBindBuffer(GL_TEXTURE_BUFFER,blendBuffers[i]);gl.glBufferData(GL_TEXTURE_BUFFER,sizes[i],data[i],GL_STREAM_DRAW);
-            gl.glActiveTexture(GL_TEXTURE4+i);gl.glBindTexture(GL_TEXTURE_BUFFER,blendTextures[i]);gl.glTexBuffer(GL_TEXTURE_BUFFER,formats[i],blendBuffers[i]);
+            gl.glActiveTexture(GL_TEXTURE4+i);gl.glBindTexture(GL_TEXTURE_BUFFER,blendTextures[i]);
+            if(firstAlloc)gl.glTexBuffer(GL_TEXTURE_BUFFER,formats[i],blendBuffers[i]);
         }
         attach(dst.native,dst.width,dst.height);setScissor(true);gl.glScissor(area.left,area.top,area.right-area.left,area.bottom-area.top);textureBarrier();
         useProgram(blending->programId());
@@ -900,13 +957,15 @@ struct GlBlitter::Impl {
         displaceHasCopy=false;displaceCopySource=0;displaceCopyMask=0;
         displaceCopyKey.reset();displaceCopyKeyMask=UINT32_MAX;displaceCopyIndexed=false;
         const auto frozen=snapshot(dst,readArea);
-        if(!blendBuffers[0]){gl.glGenBuffers(3,blendBuffers.data());gl.glGenTextures(3,blendTextures.data());}
+        const bool firstAlloc=!blendBuffers[0];
+        if(firstAlloc){gl.glGenBuffers(3,blendBuffers.data());gl.glGenTextures(3,blendTextures.data());}
         const void* data[3]={displaceCmdScratch.data(),blendHeads.data(),blendRefs.data()};
         const GLsizeiptr sizes[3]={GLsizeiptr(displaceCmdScratch.size()*sizeof(DisplaceCommand)),GLsizeiptr(blendHeads.size()*sizeof(blendHeads[0])),GLsizeiptr(blendRefs.size()*sizeof(GLuint))};
         const GLenum formats[3]={GL_RGBA32I,GL_RG32UI,GL_R32UI};
         for(unsigned i=0;i<3;++i){
             gl.glBindBuffer(GL_TEXTURE_BUFFER,blendBuffers[i]);gl.glBufferData(GL_TEXTURE_BUFFER,sizes[i],data[i],GL_STREAM_DRAW);
-            gl.glActiveTexture(GL_TEXTURE4+i);gl.glBindTexture(GL_TEXTURE_BUFFER,blendTextures[i]);gl.glTexBuffer(GL_TEXTURE_BUFFER,formats[i],blendBuffers[i]);
+            gl.glActiveTexture(GL_TEXTURE4+i);gl.glBindTexture(GL_TEXTURE_BUFFER,blendTextures[i]);
+            if(firstAlloc)gl.glTexBuffer(GL_TEXTURE_BUFFER,formats[i],blendBuffers[i]);
         }
         attach(dst.native,dst.width,dst.height);setScissor(true);
         gl.glScissor(writeArea.left,writeArea.top,writeArea.right-writeArea.left,writeArea.bottom-writeArea.top);
@@ -1148,9 +1207,13 @@ struct GlBlitter::Impl {
         if(!maskTexture && !key && !palette){
             // Identical integer storage: opaque copies need no fragment shader.
             // Sources are distinct here; overlap callers supply a frozen texture.
-            attach(sourceTexture,dst.width,dst.height);
-            gl.glActiveTexture(GL_TEXTURE0);gl.glBindTexture(GL_TEXTURE_2D,dst.native);
-            gl.glCopyTexSubImage2D(GL_TEXTURE_2D,0,x,y,r.left,r.top,r.right-r.left,r.bottom-r.top);
+            if(copyImage){
+                copyImage(sourceTexture,GL_TEXTURE_2D,0,r.left,r.top,0,dst.native,GL_TEXTURE_2D,0,x,y,0,r.right-r.left,r.bottom-r.top,1);
+            }else{
+                attach(sourceTexture,dst.width,dst.height);
+                gl.glActiveTexture(GL_TEXTURE0);gl.glBindTexture(GL_TEXTURE_2D,dst.native);
+                gl.glCopyTexSubImage2D(GL_TEXTURE_2D,0,x,y,r.left,r.top,r.right-r.left,r.bottom-r.top);
+            }
             check();++counters.copies;return;
         }
         attach(dst.native,dst.width,dst.height);

@@ -336,6 +336,18 @@ void SceneSession::retire() {
   state_ = std::move(fresh);
   source_.reset();
   displayedPickDraws_.clear();
+  displayedPickDrawsFromPlan_ = false;
+  cachedTerrainVisitsValid_ = false;
+  cachedTerrainVisits_.clear();
+  cachedTerrainComposeValid_ = false;
+  cachedTerrainLightWeak_.reset();
+  cachedTerrainCatalogWeak_.reset();
+  cachedTerrainOwners_.clear();
+  cachedTerrainPickEntries_.clear();
+  cachedTerrainEntries_.clear();
+  cachedTerrainEntryOwners_.clear();
+  cachedTerrainEntryBuckets_.clear();
+  renderDrawPtrsScratch_.clear();
 }
 
 } // namespace mnm::scene

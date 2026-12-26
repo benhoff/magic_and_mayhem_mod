@@ -690,24 +690,32 @@ class EncounterScene {
   std::uint64_t lastSyncedPublishRevision_ = UINT64_MAX;
   std::uint64_t lastBoundVisibilityRevision_ = UINT64_MAX;
   bool lastBoundFowEnabled_ = false;
-  struct CachedTerrainKey {
+  struct BaseTerrainKey {
     std::uint64_t auxSessionId = 0;
     std::uint64_t cellEpoch = 0;
     int dx = 0, dy = 0, dz = 0;
     std::size_t cellsSize = 0;
-    std::uint32_t powerPointAnimFrame = 0xFFFFu;
-    std::uint32_t terrainAnimTick = 0u;
     std::uint64_t portalSignature = 0u;
-    bool operator==(const CachedTerrainKey &o) const {
+    bool operator==(const BaseTerrainKey &o) const {
       return auxSessionId == o.auxSessionId && cellEpoch == o.cellEpoch &&
              dx == o.dx && dy == o.dy && dz == o.dz &&
-             cellsSize == o.cellsSize && powerPointAnimFrame == o.powerPointAnimFrame &&
-             terrainAnimTick == o.terrainAnimTick &&
-             portalSignature == o.portalSignature;
+             cellsSize == o.cellsSize && portalSignature == o.portalSignature;
     }
   };
-  CachedTerrainKey cachedTerrainKey_{};
-  std::shared_ptr<const assets::MapAsset> cachedTerrainMap_;
+  struct AnimatedTerrainCell {
+    std::size_t index = 0;
+    std::uint16_t seqId = 0;
+  };
+  BaseTerrainKey cachedBaseTerrainKey_{};
+  std::array<std::shared_ptr<assets::MapAsset>, 2> cachedTerrainBuffers_{};
+  int cachedTerrainLastSlot_ = -1;
+  std::uint32_t cachedTerrainAppliedPpFrame_ = 0xFFFFu;
+  std::uint32_t cachedTerrainAppliedAnimTick_ = UINT32_MAX;
+  std::uint64_t cachedTerrainContentRevision_ = 0u;
+  std::uint64_t cachedTerrainGeometryRevision_ = 0u;
+  std::vector<AnimatedTerrainCell> cachedAnimatedFlagCells_;
+  std::vector<AnimatedTerrainCell> cachedLinkedAnimCells_;
+  std::vector<std::size_t> cachedPowerPointCells_;
   struct CachedLightKey {
     bool fowEnabled = false;
     bool hasPe32Grid = false;

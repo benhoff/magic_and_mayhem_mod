@@ -112,7 +112,9 @@ void applySpriteVisibility(std::vector<SpriteVisibilityEntry>& entries,SpriteVis
     for(const auto& entry:entries)if(entry.owner && *entry.owner>=owners.size())throw std::out_of_range("Visibility owner index");
     // Validate every visited footprint before the first write to the grid,
     // draw kinds or owner flags. Entry zero remains deliberately unvisited.
-    std::vector<std::optional<SpriteVisibilityGrid::Footprint>> regions(entries.size());
+    auto& regions=grid.regionsScratch_;
+    regions.resize(entries.size());
+    if(!regions.empty())regions[0].reset();
     for(std::size_t i=1;i<entries.size();++i)regions[i]=grid.footprint(entries[i]);
     std::uint8_t* const base=grid.data_.data();
     const std::size_t st=grid.layout_.stride;

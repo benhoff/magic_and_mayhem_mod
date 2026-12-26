@@ -2705,6 +2705,21 @@ int main(int argc, char **argv) try {
           sawShockedSecondary = true;
       }
     }
+    // Also exercise decoupled interpolated 60 Hz subframes (terrain compose cache +
+    // incremental shared-terrain ping-pong + lazy plan-backed pickActor + multi-page atlas).
+    for (unsigned t = 0; t < 5u; ++t) {
+      (void)dinasScene->stepSimulationOnly();
+      for (double alpha : {1.0 / 3.0, 2.0 / 3.0, 1.0}) {
+        dinasScene->renderInterpolated(alpha);
+        ++totalFrames;
+        const auto frame = dinasScene->presentGpu();
+        require(!frame.size().isEmpty(), "Dinas Emrys interpolated presentGpu returned empty frame");
+      }
+    }
+    const auto dinasPick = dinasScene->pickActor(560, 320);
+    (void)dinasPick;
+    require(dinasScene->scene().cacheStats().evictions == 0u,
+            "Dinas Emrys 100x100 regression must not evict SpriteAtlas pages");
     require(dinasScene->renderStats().rgbaReadbacks == 0u,
             "Dinas Emrys regression must maintain zero CPU rgbaReadbacks");
     (void)sawShockedSecondary;

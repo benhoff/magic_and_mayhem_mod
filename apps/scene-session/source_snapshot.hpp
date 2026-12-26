@@ -222,6 +222,11 @@ struct SceneSourceSnapshot {
   std::vector<assets::ResourceId> specialCatalog;
   std::optional<assets::MapAsset> terrain;
   std::shared_ptr<const assets::MapAsset> committedTerrain;
+  // Optional monotonic revision tags for committedTerrain (0 = unversioned / do not cache).
+  // committedTerrainRevision changes whenever any cell definition or flag changes;
+  // committedTerrainGeometryRevision changes only when cell traversal flags/dimensions change.
+  std::uint64_t committedTerrainRevision = 0;
+  std::uint64_t committedTerrainGeometryRevision = 0;
   std::shared_ptr<const assets::TerrainCatalog> terrainCatalog;
   std::optional<unsigned> terrainPlayer;
   std::optional<int> entityVisibilityPlayer;

@@ -179,6 +179,42 @@ SceneSession::pickActor(const SceneFramePlan &plan, int x, int y) const {
   if (x < viewport.left || x >= viewport.right || y < viewport.top ||
       y >= viewport.bottom)
     return {};
+  if (displayedPickDrawsFromPlan_) {
+    bool hasCreature = false;
+    for (const auto &entry : plan.queue) {
+      if (entry.actor && entry.actor->family == game::Family::creature) {
+        hasCreature = true;
+        break;
+      }
+    }
+    if (!hasCreature)
+      return {};
+    for (auto it = plan.queue.rbegin(); it != plan.queue.rend(); ++it) {
+      const auto &draw = it->draw;
+      if (!(it->rasterize && draw.visible && draw.composite.mode == render::CompositeMode::copy &&
+            !draw.rowEffect && !draw.wholeOpaqueRunClipping &&
+            !draw.additive && !draw.colourRectangle))
+        continue;
+      if (draw.viewport &&
+          (x < draw.viewport->left || x >= draw.viewport->right ||
+           y < draw.viewport->top || y >= draw.viewport->bottom))
+        continue;
+      const auto &img = resources_.resident(draw.resource).image;
+      const auto *sprite = std::get_if<assets::Sprite>(&img);
+      if (!sprite)
+        continue;
+      const auto &mask = sprite->frames.at(draw.frame);
+      const auto column = std::int64_t(x) - draw.anchorX + mask.originX;
+      const auto row = std::int64_t(y) - draw.anchorY + mask.originY;
+      if (column >= 0 && column < mask.width && row >= 0 && row < mask.height &&
+          mask.opaqueMask.at(std::size_t(row) * mask.width + column)) {
+        if (it->actor && it->actor->family == game::Family::creature)
+          return it->actor;
+        return {};
+      }
+    }
+    return {};
+  }
   for (auto it = displayedPickDraws_.rbegin();
        it != displayedPickDraws_.rend(); ++it) {
     if (it->clip &&
@@ -273,9 +309,63 @@ void SceneSession::renderDraws(const SceneFramePlan &plan,
       state_.completedSerial = plan.serial;
     }
     displayedPickDraws_ = std::move(pickDraws);
+    displayedPickDrawsFromPlan_ = false;
     return;
   }
   throw std::length_error("Scene frame exceeded bounded submission iterations");
+}
+
+void SceneSession::renderDrawsBorrowed(const SceneFramePlan &plan,
+                                       const std::vector<const render::SceneDraw *> &draws,
+                                       bool capturePickDraws,
+                                       render::SceneBatchBudget budget,
+                                       render::SceneStart start,
+                                       render::GpuFrame *presentOut) {
+  auto camera = state_.camera;
+  struct Turn {
+    SceneAnimationBindings animation;
+    SceneMinimapView minimap;
+    std::vector<SceneCreatureView> creatures;
+    std::vector<SceneEffectView> effects;
+    Turn(SceneAnimationBindings &bindings, const State &state)
+        : animation(bindings.stage()), minimap(state.minimap),
+          creatures(state.creatures), effects(state.effects) {}
+  };
+  std::optional<Turn> turn;
+  const bool complete = state_.completedSerial != plan.serial;
+  if (complete) {
+    reconstruction::beginTerrainCameraFrame(camera);
+    if (camera.clockwise || camera.counterclockwise) {
+      turn.emplace(animations_, state_);
+      auto inputs = source_->effectViews;
+      inputs.width = map_->map().width;
+      inputs.height = map_->map().height;
+      finishSceneCameraFrame(camera, turn->animation, turn->creatures,
+                             turn->effects, turn->minimap, inputs,
+                             source_->specialCatalog);
+    } else {
+      reconstruction::finishTerrainCameraFrame(camera, {}, {});
+    }
+  }
+  renderer_->drawSynchronous(
+      draws, start, budget,
+      [&](const render::ResourceUploadRequest &req) {
+        return render::prepareResourceUpload(resources_.resident(req.id), req);
+      },
+      presentOut);
+  if (complete) {
+    if (turn) {
+      animations_.publish(std::move(turn->animation));
+      state_.minimap = turn->minimap;
+      state_.creatures = std::move(turn->creatures);
+      state_.effects = std::move(turn->effects);
+    }
+    state_.camera = camera;
+    state_.appliedView = camera.camera.view;
+    state_.completedSerial = plan.serial;
+  }
+  displayedPickDraws_.clear();
+  displayedPickDrawsFromPlan_ = capturePickDraws;
 }
 
 void SceneSession::render(const SceneFramePlan &plan,
@@ -288,37 +378,20 @@ void SceneSession::render(const SceneFramePlan &plan,
   if (!budget.draws || budget.draws > limits_.draws ||
       budget.uploadBytes < 8192 || budget.time.count() <= 0)
     throw std::invalid_argument("Scene frame batch budget");
-  auto &draws = renderDrawsScratch_;
-  draws.clear();
+  auto &drawPtrs = renderDrawPtrsScratch_;
+  drawPtrs.clear();
   if (plan.flatDrawsOnly_) {
-    draws = plan.draws;
+    drawPtrs.reserve(plan.draws.size() + plan.postDraws.size());
+    for (const auto &d : plan.draws)
+      drawPtrs.push_back(&d);
   } else {
-    draws.reserve(plan.queue.size() + plan.postDraws.size());
+    drawPtrs.reserve(plan.queue.size() + plan.postDraws.size());
     for (const auto &p : plan.queue)
-      p.forEachRaster([&](const auto &draw) { draws.push_back(draw); });
+      p.forEachRaster([&](const auto &draw) { drawPtrs.push_back(&draw); });
   }
-  if (!plan.postDraws.empty()) {
-    draws.reserve(draws.size() + plan.postDraws.size());
-    draws.insert(draws.end(), plan.postDraws.begin(), plan.postDraws.end());
-  }
-  std::vector<PickDraw> pickDraws;
-  if (capturePickDraws &&
-      std::any_of(plan.queue.begin(), plan.queue.end(), [](const auto &entry) {
-        return entry.actor && entry.actor->family == game::Family::creature;
-      })) {
-    for (const auto &entry : plan.queue) {
-      const auto &draw = entry.draw;
-      if (entry.rasterize && draw.visible && draw.composite.mode == render::CompositeMode::copy &&
-          !draw.rowEffect && !draw.wholeOpaqueRunClipping &&
-          !draw.additive && !draw.colourRectangle &&
-          std::holds_alternative<assets::Sprite>(
-              resources_.resident(draw.resource).image))
-        pickDraws.push_back({draw.resource, draw.frame, draw.anchorX,
-                             draw.anchorY, draw.viewport, entry.actor});
-    }
-  }
-  renderDraws(plan, std::move(draws), std::move(pickDraws), budget, start,
-              renderDrawsScratch_);
+  for (const auto &post : plan.postDraws)
+    drawPtrs.push_back(&post);
+  renderDrawsBorrowed(plan, drawPtrs, capturePickDraws, budget, start);
 }
 
 void SceneSession::render(SceneFramePlan &&plan,
@@ -390,40 +463,22 @@ render::GpuFrame SceneSession::renderAndPresentGpu(
       budget.uploadBytes < 8192 || budget.time.count() <= 0)
     throw std::invalid_argument("Scene frame batch budget");
   render::GpuFrame presented;
-  auto &draws = renderDrawsScratch_;
-  draws.clear();
+  auto &drawPtrs = renderDrawPtrsScratch_;
+  drawPtrs.clear();
   if (plan.flatDrawsOnly_) {
-    draws.reserve(plan.draws.size() + plan.postDraws.size());
-    draws.insert(draws.end(), plan.draws.begin(), plan.draws.end());
-    draws.insert(draws.end(), plan.postDraws.begin(), plan.postDraws.end());
-    renderDraws(plan, std::move(draws), {}, budget, start,
-                renderDrawsScratch_, &presented);
+    drawPtrs.reserve(plan.draws.size() + plan.postDraws.size());
+    for (const auto &d : plan.draws)
+      drawPtrs.push_back(&d);
   } else {
-    std::vector<PickDraw> pickDraws;
-    if (capturePickDraws &&
-        std::any_of(plan.queue.begin(), plan.queue.end(), [](const auto &entry) {
-          return entry.actor && entry.actor->family == game::Family::creature;
-        })) {
-      for (const auto &entry : plan.queue) {
-        const auto &draw = entry.draw;
-        if (entry.rasterize && draw.visible && draw.composite.mode == render::CompositeMode::copy &&
-            !draw.rowEffect && !draw.wholeOpaqueRunClipping &&
-            !draw.additive && !draw.colourRectangle &&
-            std::holds_alternative<assets::Sprite>(
-                resources_.resident(draw.resource).image))
-          pickDraws.push_back({draw.resource, draw.frame, draw.anchorX,
-                               draw.anchorY, draw.viewport, entry.actor});
-      }
-    }
-    draws.reserve(plan.queue.size() + plan.postDraws.size());
+    drawPtrs.reserve(plan.queue.size() + plan.postDraws.size());
     for (const auto &p : plan.queue)
       p.forEachRaster([&](const render::SceneDraw &draw) {
-        draws.push_back(draw);
+        drawPtrs.push_back(&draw);
       });
-    draws.insert(draws.end(), plan.postDraws.begin(), plan.postDraws.end());
-    renderDraws(plan, std::move(draws), std::move(pickDraws), budget, start,
-                renderDrawsScratch_, &presented);
   }
+  for (const auto &post : plan.postDraws)
+    drawPtrs.push_back(&post);
+  renderDrawsBorrowed(plan, drawPtrs, capturePickDraws, budget, start, &presented);
   return presented;
 }
 

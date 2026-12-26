@@ -59,6 +59,19 @@ int main(int argc,char** argv)try{
   wide.draw(hundred);
   require(wide.read().pixels==oracle.pixels,"256-slot colour cache pixels differ from oracle");
   require(wide.colourCacheStats().evictions==0&&wide.colourCacheStats().entries==100&&wide.colourCacheStats().pixels==2097152,"256-slot colour cache capacity/storage bound");
+  // Verify hash-indexed eviction + reinsertion + releaseCachedImages + drawSynchronous parity.
+  std::vector<render::SceneDraw> overflow;for(unsigned n=1;n<=300;++n){auto d=tile(n);d.anchorX=int(n%40);d.anchorY=int(n%20);overflow.push_back(std::move(d));}
+  const auto overflowOracle=expected(base,overflow);
+  std::vector<const render::SceneDraw*> ptrs;ptrs.reserve(overflow.size());
+  for(const auto& d:overflow)ptrs.push_back(&d);
+  render::SceneBatchBudget syncBudget{4096,1024*1024,std::chrono::seconds(5)};
+  wide.drawSynchronous(ptrs,render::SceneStart::background,syncBudget,[&](const render::ResourceUploadRequest& req){return render::prepareResourceUpload(resources.resident(req.id),req);});
+  require(wide.read().pixels==overflowOracle.pixels,"drawSynchronous 256-slot overflow pixels differ from oracle");
+  require(wide.colourCacheStats().evictions>=44&&wide.colourCacheStats().entries==256,"256-slot hash cache eviction count mismatch");
+  wide.releaseCachedImages();
+  wide.drawSynchronous(ptrs,render::SceneStart::background,syncBudget,[&](const render::ResourceUploadRequest& req){return render::prepareResourceUpload(resources.resident(req.id),req);});
+  require(wide.read().pixels==overflowOracle.pixels,"drawSynchronous after releaseCachedImages pixels differ from oracle");
+  ++checked;
  }
  require(renderer.stats().surfaces==0,"Native colour cache leaked surfaces");
  std::cout<<QJsonDocument(QJsonObject{{"success",true},{"independent_pixel_cases",int(checked)},{"words_per_case",128*96},{"hits",double(hits)},{"uploads",double(uploads)},{"evictions",double(evictions)},{"warm_source_uploads",0},{"refusals",2},{"remaining_surfaces",0}}).toJson(QJsonDocument::Compact).constData()<<'\n';return 0;

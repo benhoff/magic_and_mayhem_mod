@@ -52,6 +52,7 @@ private:
     std::optional<Footprint> footprint(const SpriteVisibilityEntry&) const;
     Layout layout_;
     std::vector<std::uint8_t> data_;
+    std::vector<std::optional<Footprint>> regionsScratch_;
 };
 // Mutates draw kinds/owner flags. Original deliberately skips queue entry zero.
 // Native admission validates visited footprints before mutating any owned state.

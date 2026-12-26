@@ -9,7 +9,7 @@ SpriteAtlas::Key SpriteAtlas::key(const ResourceUploadRequest& r){
 }
 SpriteAtlas::SpriteAtlas(GlBlitter& renderer,std::uint64_t pixels,std::size_t frames)
     :renderer_(renderer),pixelLimit_(pixels),frameLimit_(frames){
-    if(pixels<2||pixels>16777216||!frames||frames>16384)throw std::invalid_argument("Invalid sprite atlas budgets");
+    if(pixels<2||pixels>33554432||!frames||frames>16384)throw std::invalid_argument("Invalid sprite atlas budgets");
 }
 SpriteAtlas::~SpriteAtlas(){clear();}
 bool SpriteAtlas::ready(const ResourceUploadRequest& r) const{

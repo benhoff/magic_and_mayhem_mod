@@ -290,6 +290,16 @@ int main(int argc,char** argv)try{
                 "4K canvases shrank sprite atlas below 2048x2048 page");
         atlas4k.clear();renderer.destroy(canvas4k);renderer.destroy(bg4k);
     }
+    // 32M pixel multi-page atlas budget (used on 100x100 7-8 wizard maps) must
+    // be admitted within GlBlitter's 64M ceiling and allocate pages lazily.
+    {
+        ResourceCacheLimits limits32m=limits;limits32m.pixels=32ULL*1024*1024;limits32m.atlasFrames=8192;
+        ResourceCache atlas32m(renderer,resources,limits32m);
+        atlas32m.draw(indexed,0,actual,2,0);
+        require(atlas32m.stats().pixels==std::uint64_t(2048)*2048*2 && atlas32m.stats().evictions==0,
+                "32M atlas should allocate one 2048x2048 page lazily with zero evictions");
+        atlas32m.clear();
+    }
     // External renderer handles are still an admission limit, even with free pixels.
     {std::vector<SurfaceId> external;for(unsigned i=0;i<61;++i)external.push_back(renderer.create({1,1,{0}},spriteFormat));
         ResourceCache atlas(renderer,resources,limits);rejected([&]{atlas.draw(indexed,0,actual,2,0);});require(!atlas.stats().frames,"External handle refusal admitted entry");

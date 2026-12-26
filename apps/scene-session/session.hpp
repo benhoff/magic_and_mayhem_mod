@@ -178,6 +178,101 @@ class SceneSession {
   std::size_t decodedCatalogSize_ = 0;
   std::vector<reconstruction::TerrainDefinition> decodedTerrainDefs_;
   std::vector<PickDraw> displayedPickDraws_;
+  bool displayedPickDrawsFromPlan_ = false;
+  struct TerrainVisitsCacheKey {
+    std::uint32_t width = 0, height = 0, layers = 0;
+    std::uint64_t geometryRevision = 0;
+    reconstruction::TerrainCamera camera{};
+    reconstruction::TerrainViewport traversalViewport{};
+    bool operator==(const TerrainVisitsCacheKey &o) const {
+      return width == o.width && height == o.height && layers == o.layers &&
+             geometryRevision == o.geometryRevision &&
+             camera.view == o.camera.view && camera.span == o.camera.span &&
+             camera.diagonal == o.camera.diagonal && camera.cutLevel == o.camera.cutLevel &&
+             camera.mode == o.camera.mode && camera.column == o.camera.column &&
+             camera.row == o.camera.row && camera.f11 == o.camera.f11 &&
+             camera.f15 == o.camera.f15 && camera.f41 == o.camera.f41 &&
+             camera.f45 == o.camera.f45 && camera.f49 == o.camera.f49 &&
+             camera.f4d == o.camera.f4d && camera.f51 == o.camera.f51 &&
+             camera.f55 == o.camera.f55 &&
+             camera.wrapColumnPriority == o.camera.wrapColumnPriority &&
+             camera.wrapRowPriority == o.camera.wrapRowPriority &&
+             camera.specialLayer == o.camera.specialLayer &&
+             traversalViewport.left == o.traversalViewport.left &&
+             traversalViewport.top == o.traversalViewport.top &&
+             traversalViewport.right == o.traversalViewport.right &&
+             traversalViewport.bottom == o.traversalViewport.bottom;
+    }
+  };
+  bool cachedTerrainVisitsValid_ = false;
+  TerrainVisitsCacheKey cachedTerrainVisitsKey_{};
+  std::vector<reconstruction::TerrainVisit> cachedTerrainVisits_;
+  struct TerrainComposeCacheKey {
+    std::uint64_t terrainContentRevision = 0;
+    std::uint64_t terrainResourceRevision = 0;
+    const void *catalogPtr = nullptr;
+    std::size_t catalogSize = 0;
+    std::uint64_t ownerMapRevision = 0;
+    std::uint32_t width = 0, height = 0, layers = 0;
+    reconstruction::TerrainCamera camera{};
+    reconstruction::TerrainViewport traversalViewport{};
+    render::Rect viewport{};
+    unsigned terrainPlayer = 0;
+    bool forceVisible = false;
+    bool fogEnabled = false;
+    bool mixedCellOrder = false;
+    bool hasPublishedLight = false;
+    const ScenePublishedLight *publishedLightPtr = nullptr;
+    int lightQuantum = 0;
+    int lightLayerRamp = 0;
+    bool hasTerrainTint = false;
+    std::array<double, 3> terrainTint{};
+    std::uint32_t waterWavePhase = 0;
+    bool usesBlue = false;
+    bool operator==(const TerrainComposeCacheKey &o) const {
+      return terrainContentRevision == o.terrainContentRevision &&
+             terrainResourceRevision == o.terrainResourceRevision &&
+             catalogPtr == o.catalogPtr && catalogSize == o.catalogSize &&
+             ownerMapRevision == o.ownerMapRevision &&
+             width == o.width && height == o.height && layers == o.layers &&
+             camera.view == o.camera.view && camera.span == o.camera.span &&
+             camera.diagonal == o.camera.diagonal && camera.cutLevel == o.camera.cutLevel &&
+             camera.mode == o.camera.mode && camera.column == o.camera.column &&
+             camera.row == o.camera.row && camera.f11 == o.camera.f11 &&
+             camera.f15 == o.camera.f15 && camera.f41 == o.camera.f41 &&
+             camera.f45 == o.camera.f45 && camera.f49 == o.camera.f49 &&
+             camera.f4d == o.camera.f4d && camera.f51 == o.camera.f51 &&
+             camera.f55 == o.camera.f55 &&
+             camera.wrapColumnPriority == o.camera.wrapColumnPriority &&
+             camera.wrapRowPriority == o.camera.wrapRowPriority &&
+             camera.specialLayer == o.camera.specialLayer &&
+             traversalViewport.left == o.traversalViewport.left &&
+             traversalViewport.top == o.traversalViewport.top &&
+             traversalViewport.right == o.traversalViewport.right &&
+             traversalViewport.bottom == o.traversalViewport.bottom &&
+             viewport.left == o.viewport.left && viewport.top == o.viewport.top &&
+             viewport.right == o.viewport.right && viewport.bottom == o.viewport.bottom &&
+             terrainPlayer == o.terrainPlayer && forceVisible == o.forceVisible &&
+             fogEnabled == o.fogEnabled && mixedCellOrder == o.mixedCellOrder &&
+             hasPublishedLight == o.hasPublishedLight &&
+             publishedLightPtr == o.publishedLightPtr &&
+             lightQuantum == o.lightQuantum && lightLayerRamp == o.lightLayerRamp &&
+             hasTerrainTint == o.hasTerrainTint && terrainTint == o.terrainTint &&
+             waterWavePhase == o.waterWavePhase && usesBlue == o.usesBlue;
+    }
+  };
+  bool cachedTerrainComposeValid_ = false;
+  TerrainComposeCacheKey cachedTerrainComposeKey_{};
+  std::weak_ptr<const ScenePublishedLight> cachedTerrainLightWeak_;
+  std::weak_ptr<const assets::TerrainCatalog> cachedTerrainCatalogWeak_;
+  std::vector<reconstruction::VisibilityOwner> cachedTerrainOwners_;
+  std::vector<ScenePickSnapshot::Entry> cachedTerrainPickEntries_;
+  std::uint32_t cachedTerrainNonWaterCount_ = 0;
+  std::vector<SceneFrameEntry> cachedTerrainEntries_;
+  std::vector<std::optional<std::size_t>> cachedTerrainEntryOwners_;
+  std::vector<std::uint32_t> cachedTerrainEntryBuckets_;
+  std::size_t cachedTerrainDrawCount_ = 0;
+  std::vector<const render::SceneDraw *> renderDrawPtrsScratch_;
   std::vector<std::uint32_t> cellOwnerIndex_;
   std::vector<std::uint32_t> cellArtifactIndex_;
   std::vector<reconstruction::TerrainVisit> visitsScratch_;
@@ -249,6 +344,12 @@ class SceneSession {
                    std::vector<PickDraw>, render::SceneBatchBudget,
                    render::SceneStart, std::vector<render::SceneDraw> &,
                    render::GpuFrame *presentOut = nullptr);
+  void renderDrawsBorrowed(const SceneFramePlan &,
+                           const std::vector<const render::SceneDraw *> &,
+                           bool capturePickDraws,
+                           render::SceneBatchBudget,
+                           render::SceneStart,
+                           render::GpuFrame *presentOut = nullptr);
   void checkThread() const;
   void validatePlan(const SceneFramePlan &) const;
   const assets::VisualResource &load(const assets::ResourceId &);
@@ -294,6 +395,10 @@ public:
   render::ResourceCacheStats cacheStats() const {
     checkThread();
     return renderer_->cacheStats();
+  }
+  render::ColourRectangleCacheStats colourCacheStats() const {
+    checkThread();
+    return renderer_->colourCacheStats();
   }
   void adoptGpuCanvas(const render::GpuFrame &);
   void render(const SceneFramePlan &, render::SceneBatchBudget = {},

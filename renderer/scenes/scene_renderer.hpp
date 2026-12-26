@@ -82,6 +82,13 @@ public:
     bool drawNext(const SceneBatchBudget&);
     std::optional<SceneUploadNeed> uploadNeed() const;
     void supplyUpload(const SceneUploadNeed&,PreparedSpriteFrame);
+    // Synchronous host fast path: validates, preuploads, draws, and optionally
+    // presents borrowed SceneDraw pointers without copying SceneDraw payloads.
+    void drawSynchronous(const std::vector<const SceneDraw*>& draws,
+                         SceneStart start,
+                         const SceneBatchBudget& budget,
+                         const std::function<PreparedSpriteFrame(const ResourceUploadRequest&)>& prepare,
+                         GpuFrame* presentOut=nullptr);
     SceneUploadStats uploadStats() const {checkThread();return uploadStats_;}
     AdditiveWorkProfile additiveProfile() const {checkThread();return additiveProfile_;}
     Image read();
@@ -100,6 +107,13 @@ private:
     std::vector<std::pair<int,int>> displacementChanges_;
     std::vector<DestinationSample> displacementSpans_;
     std::vector<SceneDraw> pending_;
+    const std::vector<const SceneDraw*>* pendingPtrs_=nullptr;
+    const SceneDraw& pendingDraw(std::size_t idx) const noexcept {
+        return pendingPtrs_ ? *(*pendingPtrs_)[idx] : pending_[idx];
+    }
+    std::size_t pendingCount() const noexcept {
+        return pendingPtrs_ ? pendingPtrs_->size() : pending_.size();
+    }
     std::size_t cursor_=0;
     bool drawing_=false;
     bool smallSpriteBatchActive_=false;
@@ -120,7 +134,10 @@ private:
     bool drawSmallSprites(std::size_t,std::chrono::steady_clock::time_point);
     struct ColourTile {Image image;std::uint64_t hash=0;std::uint64_t age=0;};
     std::vector<ColourTile> colourTiles_;
+    std::array<std::int16_t,512> colourHashSlots_{};
+    bool colourHashInit_=false;
     std::size_t lastColourTile_=0;
+    void rebuildColourHash();
     SurfaceId colourAtlas_=0,colourMask_=0;
     SurfaceId additiveSource_=0,additiveMask_=0;
     std::uint64_t colourAge_=0;

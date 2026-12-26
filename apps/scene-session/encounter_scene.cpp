@@ -366,6 +366,8 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
   limits.draws = sceneDrawLimit_;
   limits.rendering.draws = sceneDrawLimit_;
   limits.rendering.cache.indexedAtlas = true;
+  limits.rendering.cache.pixels = 32ULL * 1024 * 1024;
+  limits.rendering.cache.atlasFrames = 8192;
   limits.rendering.cacheColourRectangles = true;
   limits.rendering.colourCacheSlots = 256;
   limits.resources.residentResources = 256;
@@ -402,6 +404,8 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
   tick_ = c.native.tick;
   preparedTick_ = c.native.tick;
   source = nativeSceneSnapshot(c, bindings_, epoch_, ++revision_, 0u, &sharedTerrain);
+  source.committedTerrainRevision = cachedTerrainContentRevision_;
+  source.committedTerrainGeometryRevision = cachedTerrainGeometryRevision_;
   publish(std::move(source), &c);
 }
 
@@ -489,6 +493,10 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
   limits.draws = sceneDrawLimit_;
   limits.rendering.draws = sceneDrawLimit_;
   limits.rendering.cache.indexedAtlas = bool(c.native.wizards) || bool(encounterProfile_);
+  if (limits.rendering.cache.indexedAtlas) {
+    limits.rendering.cache.pixels = 32ULL * 1024 * 1024;
+    limits.rendering.cache.atlasFrames = 8192;
+  }
   limits.rendering.cacheColourRectangles = true;
   limits.rendering.colourCacheSlots = 256;
   limits.resources.residentResources = 256;
@@ -525,6 +533,8 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
   tick_ = c.native.tick;
   preparedTick_ = c.native.tick;
   source = nativeSceneSnapshot(c, bindings_, epoch_, ++revision_, 0u, &sharedTerrain);
+  source.committedTerrainRevision = cachedTerrainContentRevision_;
+  source.committedTerrainGeometryRevision = cachedTerrainGeometryRevision_;
   publish(std::move(source), &c);
 }
 
@@ -552,61 +562,28 @@ std::shared_ptr<const assets::MapAsset> EncounterScene::prepareSharedTerrain(
                          (static_cast<std::uint64_t>(portal.eventId) << 24));
     }
   }
-  bool hasAnimatedCells = false;
-  if (!terrainAnimSequences_.empty()) {
-    if (encounterProfile_ && !encounterProfile_->linkedTerrainAnimations.empty()) {
-      hasAnimatedCells = true;
-    } else {
-      for (const auto &src : state.native.cells) {
-        if ((src.flags & 0x0008u) != 0u && src.kind < terrainAnimSequences_.size() &&
-            !terrainAnimSequences_[src.kind].frames.empty()) {
-          hasAnimatedCells = true;
-          break;
-        }
-      }
-    }
-  }
-  const std::uint32_t animTick = hasAnimatedCells ? state.native.tick : 0u;
-  const CachedTerrainKey key{state.auxSessionId, state.native.cellEpoch,
-                             dims.x, dims.y, dims.z, state.native.cells.size(),
-                             ppAnimFrame, animTick, portalSignature};
-  if (cachedTerrainMap_ && cachedTerrainKey_ == key)
-    return cachedTerrainMap_;
-  auto map = std::make_shared<assets::MapAsset>();
-  map->width = unsigned(dims.x);
-  map->height = unsigned(dims.y);
-  map->layers = unsigned(dims.z);
-  map->cells.resize(state.native.cells.size());
-  for (std::size_t i = 0; i < map->cells.size(); ++i) {
-    const auto &src = state.native.cells[i];
-    auto &dst = map->cells[i];
-    std::uint16_t def = src.kind;
-    if ((src.flags & 0x0008u) != 0u && def < terrainAnimSequences_.size()) {
-      const auto &seq = terrainAnimSequences_[def];
-      if (!seq.frames.empty()) {
-        const unsigned tpf = std::max(1u, seq.ticksPerFrame);
-        const std::size_t idx =
-            static_cast<std::size_t>(state.native.tick / tpf) % seq.frames.size();
-        const std::uint16_t frameDef = seq.frames[idx];
-        if (!profile_ || frameDef < profile_->terrain.size())
-          def = frameDef;
-      }
-    }
-    dst.definition = def;
-    dst.flags8 = src.links;
-    dst.flags10 = src.flags;
-    dst.references = {0xffff, 0xffff, 0xffff};
-  }
-  // Advance authentic flags10 & 8 animated terrain tiles (campfires, torches,
-  // braziers, waterfalls, windmills, cauldrons) from realm terrain.ani.
-  if (!terrainAnimSequences_.empty() && encounterProfile_ &&
-      !encounterProfile_->linkedTerrainAnimations.empty()) {
-    for (const auto &[cellIdx, seqId] : encounterProfile_->linkedTerrainAnimations) {
-      if (cellIdx >= map->cells.size() || state.native.cells[cellIdx].kind == 0u)
+  const BaseTerrainKey baseKey{state.auxSessionId, state.native.cellEpoch,
+                               dims.x, dims.y, dims.z, state.native.cells.size(),
+                               portalSignature};
+  const bool baseMatches = cachedTerrainBuffers_[0] && (cachedBaseTerrainKey_ == baseKey);
+  const auto applyAnimatedOverlay = [&](assets::MapAsset &dstMap) {
+    for (const auto &entry : cachedAnimatedFlagCells_) {
+      if (entry.index >= dstMap.cells.size() || entry.seqId >= terrainAnimSequences_.size())
         continue;
-      if (seqId >= terrainAnimSequences_.size())
+      const auto &seq = terrainAnimSequences_[entry.seqId];
+      if (seq.frames.empty())
         continue;
-      const auto &seq = terrainAnimSequences_[seqId];
+      const unsigned tpf = std::max(1u, seq.ticksPerFrame);
+      const std::size_t idx =
+          static_cast<std::size_t>(state.native.tick / tpf) % seq.frames.size();
+      const std::uint16_t frameDef = seq.frames[idx];
+      if (!profile_ || frameDef < profile_->terrain.size())
+        dstMap.cells[entry.index].definition = frameDef;
+    }
+    for (const auto &entry : cachedLinkedAnimCells_) {
+      if (entry.index >= dstMap.cells.size() || entry.seqId >= terrainAnimSequences_.size())
+        continue;
+      const auto &seq = terrainAnimSequences_[entry.seqId];
       if (seq.frames.empty())
         continue;
       const unsigned tpf = std::max(1u, seq.ticksPerFrame);
@@ -614,11 +591,90 @@ std::shared_ptr<const assets::MapAsset> EncounterScene::prepareSharedTerrain(
           static_cast<std::size_t>(state.native.tick / tpf) % seq.frames.size();
       const std::uint16_t frameDef = seq.frames[frameIdx];
       if (!profile_ || frameDef < profile_->terrain.size())
-        map->cells[cellIdx].definition = frameDef;
+        dstMap.cells[entry.index].definition = frameDef;
+    }
+    if (ppAnimFrame != 0xFFFFu) {
+      for (std::size_t idx : cachedPowerPointCells_) {
+        if (idx < dstMap.cells.size())
+          dstMap.cells[idx].definition = std::uint16_t(ppAnimFrame);
+      }
+    }
+  };
+
+  if (baseMatches) {
+    const bool hasAnyAnimated =
+        !cachedAnimatedFlagCells_.empty() || !cachedLinkedAnimCells_.empty();
+    const std::uint32_t animTick = hasAnyAnimated ? state.native.tick : 0u;
+    if (cachedTerrainLastSlot_ >= 0 &&
+        cachedTerrainBuffers_[std::size_t(cachedTerrainLastSlot_)] &&
+        cachedTerrainAppliedAnimTick_ == animTick &&
+        cachedTerrainAppliedPpFrame_ == ppAnimFrame) {
+      return cachedTerrainBuffers_[std::size_t(cachedTerrainLastSlot_)];
+    }
+    int slot = -1;
+    for (int s = 0; s < 2; ++s) {
+      if (cachedTerrainBuffers_[std::size_t(s)] &&
+          cachedTerrainBuffers_[std::size_t(s)].use_count() == 1) {
+        slot = s;
+        break;
+      }
+    }
+    std::shared_ptr<assets::MapAsset> target;
+    if (slot >= 0) {
+      target = cachedTerrainBuffers_[std::size_t(slot)];
+    } else if (!cachedTerrainBuffers_[1]) {
+      cachedTerrainBuffers_[1] = std::make_shared<assets::MapAsset>(*cachedTerrainBuffers_[0]);
+      slot = 1;
+      target = cachedTerrainBuffers_[1];
+    } else {
+      target = std::make_shared<assets::MapAsset>(*cachedTerrainBuffers_[0]);
+    }
+    applyAnimatedOverlay(*target);
+    ++cachedTerrainContentRevision_;
+    cachedTerrainAppliedAnimTick_ = animTick;
+    cachedTerrainAppliedPpFrame_ = ppAnimFrame;
+    if (slot >= 0) {
+      cachedTerrainLastSlot_ = slot;
+      return cachedTerrainBuffers_[std::size_t(slot)];
+    }
+    cachedTerrainLastSlot_ = -1;
+    return target;
+  }
+
+  auto baseMap = std::make_shared<assets::MapAsset>();
+  baseMap->width = unsigned(dims.x);
+  baseMap->height = unsigned(dims.y);
+  baseMap->layers = unsigned(dims.z);
+  baseMap->cells.resize(state.native.cells.size());
+  cachedAnimatedFlagCells_.clear();
+  cachedLinkedAnimCells_.clear();
+  cachedPowerPointCells_.clear();
+  for (std::size_t i = 0; i < baseMap->cells.size(); ++i) {
+    const auto &src = state.native.cells[i];
+    auto &dst = baseMap->cells[i];
+    const std::uint16_t def = src.kind;
+    if ((src.flags & 0x0008u) != 0u && def < terrainAnimSequences_.size() &&
+        !terrainAnimSequences_[def].frames.empty()) {
+      cachedAnimatedFlagCells_.push_back({i, def});
+    }
+    dst.definition = def;
+    dst.flags8 = src.links;
+    dst.flags10 = src.flags;
+    dst.references = {0xffff, 0xffff, 0xffff};
+  }
+  if (!terrainAnimSequences_.empty() && encounterProfile_ &&
+      !encounterProfile_->linkedTerrainAnimations.empty()) {
+    cachedLinkedAnimCells_.reserve(encounterProfile_->linkedTerrainAnimations.size());
+    for (const auto &[cellIdx, seqId] : encounterProfile_->linkedTerrainAnimations) {
+      if (cellIdx >= baseMap->cells.size() || state.native.cells[cellIdx].kind == 0u)
+        continue;
+      if (seqId >= terrainAnimSequences_.size() || terrainAnimSequences_[seqId].frames.empty())
+        continue;
+      cachedLinkedAnimCells_.push_back({cellIdx, std::uint16_t(seqId)});
     }
   }
   for (auto index : bindings_.navigationSeal)
-    map->cells.at(index).flags10 &= ~0x4000u;
+    baseMap->cells.at(index).flags10 &= ~0x4000u;
   if (mission_ && profile_ && 0x16eu < profile_->terrain.size()) {
     // Exact Chaos.exe 0x00496424 + 0x004966a9: place stone portal pedestal tile 0x16e
     // (cls94=8 half-height block) at each open portal's standing cell and clear the
@@ -627,41 +683,51 @@ std::shared_ptr<const assets::MapAsset> EncounterScene::prepareSharedTerrain(
       if (!portal.open)
         continue;
       const auto &pt = portal.arenaPosition;
-      if (pt.x < 0 || unsigned(pt.x) >= map->width ||
-          pt.y < 0 || unsigned(pt.y) >= map->height ||
-          pt.z < 0 || unsigned(pt.z) >= map->layers) {
+      if (pt.x < 0 || unsigned(pt.x) >= baseMap->width ||
+          pt.y < 0 || unsigned(pt.y) >= baseMap->height ||
+          pt.z < 0 || unsigned(pt.z) >= baseMap->layers) {
         continue;
       }
       const std::size_t idx =
-          (std::size_t(pt.z) * map->height + std::size_t(pt.y)) * map->width + std::size_t(pt.x);
-      if (idx < map->cells.size()) {
-        map->cells[idx].definition = 0x16eu;
-        map->cells[idx].flags8 &= static_cast<std::uint16_t>(~0x0080u);
-        map->cells[idx].flags10 &= static_cast<std::uint16_t>(~0x4000u);
+          (std::size_t(pt.z) * baseMap->height + std::size_t(pt.y)) * baseMap->width + std::size_t(pt.x);
+      if (idx < baseMap->cells.size()) {
+        baseMap->cells[idx].definition = 0x16eu;
+        baseMap->cells[idx].flags8 &= static_cast<std::uint16_t>(~0x0080u);
+        baseMap->cells[idx].flags10 &= static_cast<std::uint16_t>(~0x4000u);
       }
     }
   }
-  if (ppAnimFrame != 0xFFFFu && encounterProfile_) {
-    const auto sites = encounter::realmPowerSites(state, *encounterProfile_);
+  if (encounterProfile_) {
+    const auto &sites = cachedPowerSites(state);
     for (const auto &site : sites) {
       const auto &pt = site.position;
       const int gz = pt.z - 1;
-      if (pt.x < 0 || unsigned(pt.x) >= map->width ||
-          pt.y < 0 || unsigned(pt.y) >= map->height ||
-          gz < 0 || unsigned(gz) >= map->layers)
+      if (pt.x < 0 || unsigned(pt.x) >= baseMap->width ||
+          pt.y < 0 || unsigned(pt.y) >= baseMap->height ||
+          gz < 0 || unsigned(gz) >= baseMap->layers)
         continue;
       const std::size_t idx =
-          (std::size_t(gz) * map->height + std::size_t(pt.y)) * map->width + std::size_t(pt.x);
-      if (idx >= map->cells.size())
+          (std::size_t(gz) * baseMap->height + std::size_t(pt.y)) * baseMap->width + std::size_t(pt.x);
+      if (idx >= baseMap->cells.size())
         continue;
-      const unsigned curDef = map->cells[idx].definition;
+      const unsigned curDef = baseMap->cells[idx].definition;
       if (curDef >= 285u && curDef <= 291u)
-        map->cells[idx].definition = std::uint16_t(ppAnimFrame);
+        cachedPowerPointCells_.push_back(idx);
     }
   }
-  cachedTerrainKey_ = key;
-  cachedTerrainMap_ = std::move(map);
-  return cachedTerrainMap_;
+  const bool hasAnyAnimated =
+      !cachedAnimatedFlagCells_.empty() || !cachedLinkedAnimCells_.empty();
+  const std::uint32_t animTick = hasAnyAnimated ? state.native.tick : 0u;
+  cachedBaseTerrainKey_ = baseKey;
+  cachedTerrainBuffers_[0] = std::move(baseMap);
+  cachedTerrainBuffers_[1].reset();
+  applyAnimatedOverlay(*cachedTerrainBuffers_[0]);
+  cachedTerrainLastSlot_ = 0;
+  cachedTerrainAppliedAnimTick_ = animTick;
+  cachedTerrainAppliedPpFrame_ = ppAnimFrame;
+  ++cachedTerrainGeometryRevision_;
+  ++cachedTerrainContentRevision_;
+  return cachedTerrainBuffers_[0];
 }
 
 void EncounterScene::publishState(const command_session::Continuation &state,
@@ -719,6 +785,8 @@ void EncounterScene::publishState(const command_session::Continuation &state,
   const auto sharedTerrain = prepareSharedTerrain(state);
   auto snapshot =
       nativeSceneSnapshot(state, bindings_, epoch_, ++revision_, view, &sharedTerrain);
+  snapshot.committedTerrainRevision = cachedTerrainContentRevision_;
+  snapshot.committedTerrainGeometryRevision = cachedTerrainGeometryRevision_;
   if (usePrevFine)
     bindings_.previousFinePositions.swap(previousFinePositions_);
   publish(std::move(snapshot), &state, alpha - 1.0);
@@ -752,6 +820,8 @@ void EncounterScene::syncPreparedTickIfBehind(const command_session::Continuatio
   const auto sharedTerrain = prepareSharedTerrain(state);
   auto snapshot =
       nativeSceneSnapshot(state, bindings_, epoch_, ++revision_, view, &sharedTerrain);
+  snapshot.committedTerrainRevision = cachedTerrainContentRevision_;
+  snapshot.committedTerrainGeometryRevision = cachedTerrainGeometryRevision_;
   if (!snapshot.traversalViewport)
     snapshot.traversalViewport = reconstruction::terrainTraversalViewport(manifest_.viewport);
   applyEntityVisibilityPolicy(snapshot, state);
@@ -1545,7 +1615,11 @@ bool EncounterScene::restoreReplaySnapshotInPlace(const game::Bytes &snapshotByt
   previousFinePositions_.clear();
   cachedFowValid_ = false;
   pendingCamera_.reset();
-  cachedTerrainMap_.reset();
+  cachedTerrainBuffers_[0].reset();
+  cachedTerrainBuffers_[1].reset();
+  cachedTerrainLastSlot_ = -1;
+  cachedTerrainAppliedAnimTick_ = UINT32_MAX;
+  cachedTerrainAppliedPpFrame_ = 0xFFFFu;
   cachedPublishedLight_.reset();
   invalidatePostDrawCaches();
   lastSyncedPublishTick_ = UINT32_MAX;
@@ -1628,7 +1702,11 @@ bool EncounterScene::mutateSandboxState(
     previousFinePositions_.clear();
     seedPrintFxTracker(updated);
   }
-  cachedTerrainMap_.reset();
+  cachedTerrainBuffers_[0].reset();
+  cachedTerrainBuffers_[1].reset();
+  cachedTerrainLastSlot_ = -1;
+  cachedTerrainAppliedAnimTick_ = UINT32_MAX;
+  cachedTerrainAppliedPpFrame_ = 0xFFFFu;
   cachedPublishedLight_.reset();
   invalidatePostDrawCaches();
   lastSyncedPublishTick_ = UINT32_MAX;

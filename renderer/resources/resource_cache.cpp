@@ -61,7 +61,7 @@ void validateShadowStorage(const assets::SpriteFrame& f,std::int64_t left,std::i
 ResourceCache::ResourceCache(GlBlitter& renderer,assets::ResourceManager& resources,ResourceCacheLimits limits)
     :renderer_(renderer),resources_(resources),limits_(limits),thread_(std::this_thread::get_id()){
     if(limits.preparedOnly&&!limits.residentOnly)throw std::invalid_argument("Prepared uploads require resident-only resources");
-    if(!limits.frames || limits.frames>32 || !limits.pixels || limits.pixels>16777216)
+    if(!limits.frames || limits.frames>32 || !limits.pixels || limits.pixels>33554432)
         throw std::invalid_argument("Resource upload budgets exceed renderer bounds or are zero");
     if(limits.indexedAtlas)atlas_=std::make_unique<SpriteAtlas>(renderer,limits.pixels,limits.atlasFrames);
 }

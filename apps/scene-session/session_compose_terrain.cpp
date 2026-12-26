@@ -10,15 +10,116 @@ void SceneSession::ComposeContext::composeTerrainAndArtifacts() {
   const auto &terrainSprite = std::get<assets::Sprite>(terrain.image);
   if (terrainSprite.storage == assets::SpriteStorage::indexed8)
     ensureRefreshedBlue(session.manifest_.terrain);
-  reconstruction::traverseTerrainInto(
-      map.width, map.height, map.layers, camera,
-      source.traversalViewport.value_or(session.manifest_.viewport),
-      [&](unsigned x, unsigned y, unsigned z) {
-        const auto &c =
-            map.cells[(std::size_t(z) * map.height + y) * map.width + x];
-        return std::array<std::uint16_t, 2>{c.flags8, c.flags10};
-      },
-      visits);
+
+  const auto traversalVp = source.traversalViewport.value_or(session.manifest_.viewport);
+  const bool fogEnabled = source.creatureCells ? source.creatureCells->fog
+                                               : (source.artifactLightThreshold > -129);
+  const bool terrainUsesBlue = detail::usesBlueTerrainPalette(session.manifest_);
+  const unsigned terrainPlayerVal = source.terrainPlayer.value_or(session.manifest_.admission.player);
+  const bool forceVisibleVal = published ? published->forceVisible : session.manifest_.admission.forceVisible;
+  const bool canUseTerrainComposeCache =
+      source.artifacts.empty() &&
+      source.committedTerrain != nullptr &&
+      source.committedTerrainRevision != 0u &&
+      (source.sharedPublishedLight != nullptr || (!published && !session.manifest_.useLighting));
+  TerrainComposeCacheKey composeKey{};
+  if (canUseTerrainComposeCache) {
+    composeKey.terrainContentRevision = source.committedTerrainRevision;
+    composeKey.terrainResourceRevision = terrain.revision;
+    composeKey.catalogPtr = &catalog;
+    composeKey.catalogSize = catalog.records.size();
+    composeKey.ownerMapRevision = owner.revision();
+    composeKey.width = map.width;
+    composeKey.height = map.height;
+    composeKey.layers = map.layers;
+    composeKey.camera = camera;
+    composeKey.traversalViewport = traversalVp;
+    composeKey.viewport = viewport;
+    composeKey.terrainPlayer = terrainPlayerVal;
+    composeKey.forceVisible = forceVisibleVal;
+    composeKey.fogEnabled = fogEnabled;
+    composeKey.mixedCellOrder = source.mixedCellOrder;
+    composeKey.hasPublishedLight = (source.sharedPublishedLight != nullptr);
+    composeKey.publishedLightPtr = source.sharedPublishedLight.get();
+    composeKey.lightQuantum = published ? published->quantum : 0;
+    composeKey.lightLayerRamp = published ? published->layerRamp : 0;
+    composeKey.hasTerrainTint = source.terrainTint.has_value();
+    if (source.terrainTint)
+      composeKey.terrainTint = *source.terrainTint;
+    composeKey.waterWavePhase =
+        (published && camera.specialLayer > 0u) ? (source.tick & 15u) : 0u;
+    composeKey.usesBlue = terrainUsesBlue;
+    const bool lightAliveMatch =
+        !source.sharedPublishedLight ||
+        (!session.cachedTerrainLightWeak_.expired() &&
+         session.cachedTerrainLightWeak_.lock().get() == source.sharedPublishedLight.get());
+    const bool catalogAliveMatch =
+        !source.terrainCatalog ||
+        (!session.cachedTerrainCatalogWeak_.expired() &&
+         session.cachedTerrainCatalogWeak_.lock().get() == source.terrainCatalog.get());
+    if (session.cachedTerrainComposeValid_ &&
+        lightAliveMatch && catalogAliveMatch &&
+        session.cachedTerrainComposeKey_ == composeKey &&
+        session.cachedTerrainDrawCount_ <= session.limits_.draws - drawCount) {
+      visits = session.cachedTerrainVisits_;
+      plan.owners = session.cachedTerrainOwners_;
+      (void)resolvePickBank(session.manifest_.terrain);
+      pickSnapshot->entries = session.cachedTerrainPickEntries_;
+      pickSnapshot->entries.reserve(pickSnapshot->entries.size() + source.entities.size());
+      pickSnapshot->nonWaterCount = session.cachedTerrainNonWaterCount_;
+      if (session.cachedTerrainDrawCount_ > 0u) {
+        lastResourceId = session.manifest_.terrain;
+        lastResourceRevision = terrain.revision;
+        plan.resources[session.manifest_.terrain] = terrain.revision;
+      }
+      drawCount += session.cachedTerrainDrawCount_;
+      entries = session.cachedTerrainEntries_;
+      owners = session.cachedTerrainEntryOwners_;
+      if (source.mixedCellOrder) {
+        bucketCounts.assign(visits.size() * phaseCount, 0u);
+        mixedBuckets.reserve(entries.size() + source.entities.size() * 2u);
+        for (std::size_t ei = 0; ei < entries.size(); ++ei) {
+          const auto b = session.cachedTerrainEntryBuckets_[ei];
+          ++bucketCounts[b];
+          mixedBuckets.emplace_back(b, reconstruction::SpriteQueueEntry{entries[ei].key, std::uint32_t(ei)});
+        }
+      } else {
+        queue.reserve(entries.size() + source.entities.size() * 2u);
+        for (std::size_t ei = 0; ei < entries.size(); ++ei) {
+          queue.push_back({entries[ei].key, std::uint32_t(ei)});
+        }
+      }
+      return;
+    }
+  }
+
+  const bool canUseVisitsCache =
+      source.committedTerrain != nullptr && source.committedTerrainGeometryRevision != 0u;
+  TerrainVisitsCacheKey visitsKey{};
+  if (canUseVisitsCache) {
+    visitsKey = {map.width, map.height, map.layers,
+                 source.committedTerrainGeometryRevision, camera, traversalVp};
+  }
+  if (canUseVisitsCache && session.cachedTerrainVisitsValid_ &&
+      session.cachedTerrainVisitsKey_ == visitsKey) {
+    visits = session.cachedTerrainVisits_;
+  } else {
+    reconstruction::traverseTerrainInto(
+        map.width, map.height, map.layers, camera, traversalVp,
+        [&](unsigned x, unsigned y, unsigned z) {
+          const auto &c =
+              map.cells[(std::size_t(z) * map.height + y) * map.width + x];
+          return std::array<std::uint16_t, 2>{c.flags8, c.flags10};
+        },
+        visits);
+    if (canUseVisitsCache) {
+      session.cachedTerrainVisits_ = visits;
+      session.cachedTerrainVisitsKey_ = visitsKey;
+      session.cachedTerrainVisitsValid_ = true;
+    } else {
+      session.cachedTerrainVisitsValid_ = false;
+    }
+  }
   std::vector<std::vector<const SceneArtifact *>> artifactBuckets;
   auto &touchedArtifactCells = session.touchedArtifactCellsScratch_;
   touchedArtifactCells.clear();
@@ -90,13 +191,10 @@ void SceneSession::ComposeContext::composeTerrainAndArtifacts() {
       terrainIndexed
           ? session.manifest_.paletteOrdinal.value_or(session.manifest_.paletteModes.size() - 1)
           : std::size_t(0);
-  const bool terrainUsesBlue = detail::usesBlueTerrainPalette(session.manifest_);
   const bool hasArtifacts = !artifactBuckets.empty();
   const std::uint16_t terrainPickBank = resolvePickBank(session.manifest_.terrain);
   auto &cellPickEntries = pickSnapshot->entries;
   cellPickEntries.reserve(visits.size() + source.entities.size());
-  const bool fogEnabled = source.creatureCells ? source.creatureCells->fog
-                                               : (source.artifactLightThreshold > -129);
   std::uint32_t waterFrameCached = 0;
   if (published && camera.specialLayer > 0 && catalog.records.size() > 1) {
     const auto &waterDef = catalog.records[1];
@@ -328,6 +426,26 @@ void SceneSession::ComposeContext::composeTerrainAndArtifacts() {
     }
     plan.owners[index].flags8 = tile.flags8;
     plan.owners[index].flags10 = tile.flags10;
+  }
+
+  if (canUseTerrainComposeCache) {
+    session.cachedTerrainComposeKey_ = composeKey;
+    session.cachedTerrainLightWeak_ = source.sharedPublishedLight;
+    session.cachedTerrainCatalogWeak_ = source.terrainCatalog;
+    session.cachedTerrainVisits_ = visits;
+    session.cachedTerrainOwners_ = plan.owners;
+    session.cachedTerrainPickEntries_ = pickSnapshot->entries;
+    session.cachedTerrainNonWaterCount_ = pickSnapshot->nonWaterCount;
+    session.cachedTerrainEntries_ = entries;
+    session.cachedTerrainEntryOwners_ = owners;
+    session.cachedTerrainEntryBuckets_.clear();
+    if (source.mixedCellOrder) {
+      session.cachedTerrainEntryBuckets_.reserve(mixedBuckets.size());
+      for (const auto &mb : mixedBuckets)
+        session.cachedTerrainEntryBuckets_.push_back(mb.first);
+    }
+    session.cachedTerrainDrawCount_ = drawCount;
+    session.cachedTerrainComposeValid_ = true;
   }
 }
 
