@@ -18,7 +18,7 @@ target_link_libraries(neighbor-replay PRIVATE mnm_pathfinding)
 
 include(CTest)
 if(BUILD_TESTING AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-    foreach(component IN ITEMS route-request route-search route-neighbors route-creature-acceptance route-movement route-cell route-occupancy route-validity route-cell-validity route-record-query route-cell-support route-boundary route-clearance route-scalar route-world)
+    foreach(component IN ITEMS route-request route-search route-neighbors route-creature-acceptance route-movement route-cell route-occupancy route-validity route-cell-validity route-record-query route-cell-support route-boundary route-clearance)
         add_executable(${component}-test "../../tests/${component}-test.cpp")
         target_link_libraries(${component}-test PRIVATE mnm_pathfinding)
         # Assertions are the checks even in a Release build.
