@@ -237,6 +237,18 @@ if(BUILD_TESTING)
             set_tests_properties(mnm-native-coldstart-signals PROPERTIES TIMEOUT 120)
         endif()
     endif()
+    add_executable(native-nonslot0-qb-permutations-test
+        ../../tests/native-nonslot0-qb-permutations-test.cpp
+        gl_viewport.cpp)
+    target_include_directories(native-nonslot0-qb-permutations-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(native-nonslot0-qb-permutations-test PRIVATE
+        mnm-pure-native-campaign mnm-pure-native-battle mnm-battle-viewer
+        mnm-native-encounter mnm-audio-sound-catalog mnm-renderer Qt6::Widgets Qt6::OpenGLWidgets Qt6::OpenGL Qt6::Multimedia)
+    target_compile_options(native-nonslot0-qb-permutations-test PRIVATE -Wall -Wextra -Werror -pedantic)
+    if(MNM_SCENE_AUDIO_FUZZ_XVFB AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../working/game-clean")
+        add_test(NAME native-nonslot0-qb-permutations COMMAND "${MNM_SCENE_AUDIO_FUZZ_XVFB}" -a $<TARGET_FILE:native-nonslot0-qb-permutations-test> "${CMAKE_CURRENT_SOURCE_DIR}/../../working/game-clean")
+        set_tests_properties(native-nonslot0-qb-permutations PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=xcb;QT_QPA_PLATFORMTHEME=generic;DBUS_SESSION_BUS_ADDRESS=;LIBGL_ALWAYS_SOFTWARE=1" TIMEOUT 180)
+    endif()
     add_executable(native-quickbattle-replay-lockstep-fuzz-test
         ../../tests/native-quickbattle-replay-lockstep-fuzz-test.cpp
         ../../game/simulation/pe32_lockstep.cpp)

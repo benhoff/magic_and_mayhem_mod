@@ -704,6 +704,9 @@ void populateSpeciesRankThresholdsAndAiGuard(DecodedRealmBattleInputs &d,
     p.manaSpriteRegenRate = *d.stitchedManaSpriteRegenRate;
 
   const unsigned wizardCount = unsigned(d.wizardDefs.size());
+  const bool hasAnyAiWizard =
+      std::any_of(d.wizardHumans.begin(), d.wizardHumans.end(),
+                  [](bool h) { return !h; });
   std::optional<unsigned> aiGuardSlot;
   unsigned aiGuardOwner = 1u;
   for (unsigned i = 0; i < d.guards.size(); ++i) {
@@ -715,8 +718,8 @@ void populateSpeciesRankThresholdsAndAiGuard(DecodedRealmBattleInputs &d,
       aiGuardSlot = wizardCount + i;
     }
   }
-  if (!aiGuardSlot && d.quickBattleNoInitialGuards) {
-    unsigned firstAiOwner = 1u;
+  if (!aiGuardSlot && (d.quickBattleNoInitialGuards || !hasAnyAiWizard)) {
+    unsigned firstAiOwner = 8u;
     for (unsigned w = 0; w < wizardCount; ++w) {
       if (!d.wizardHumans[w]) {
         firstAiOwner = w;
@@ -724,7 +727,7 @@ void populateSpeciesRankThresholdsAndAiGuard(DecodedRealmBattleInputs &d,
       }
     }
     aiGuardOwner = firstAiOwner;
-    aiGuardSlot = wizardCount; // Dormant summon pool slot owned by firstAiOwner
+    aiGuardSlot = wizardCount; // Dormant summon pool slot (or unused when all-human)
   }
   need(aiGuardSlot.has_value(), "realm battle requires an AI guard");
   d.aiGuardSlot = *aiGuardSlot;

@@ -77,11 +77,12 @@ void paintWorldProjectedOverlays(QPainter &painter,
     return true;
   };
 
-  // 0. Owner-0 observation-point fog beacons (trueSight in gold, standard in teal).
+  // 0. Local-owner observation-point fog beacons (trueSight in gold, standard in teal).
   //    Skip duplicate ground ring when GPU in-world spell VFX already renders it.
   const bool gpuVfx = scene.inWorldSpellVfx();
+  const int localOwner = scene.localOwner();
   for (const auto &op : committed.native.observationPoints) {
-    if (op.owner != 0 || (!op.permanent && op.remaining == 0))
+    if (op.owner != localOwner || (!op.permanent && op.remaining == 0))
       continue;
     const QPointF center = projectCell(op.position);
     if (!onScreen(center))

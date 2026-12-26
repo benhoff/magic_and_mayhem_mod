@@ -853,8 +853,11 @@ void Combat::releaseUpkeepContribution(const m::AutonomousCreature &a) {
 }
 
 bool Combat::isEnemyOwner(int owner) const {
-  return owner >= 0 && owner < 8 && !c.world.human[unsigned(owner)] &&
-         c.world.relation[0][unsigned(owner)] == 0;
+  if (owner < 0 || owner >= 8 || c.world.human[unsigned(owner)])
+    return false;
+  const int refOwner =
+      (c.world.localOwner >= 0 && c.world.localOwner < 8) ? c.world.localOwner : 0;
+  return c.world.relation[unsigned(refOwner)][unsigned(owner)] == 0;
 }
 
 void Combat::count(unsigned i, unsigned n) {

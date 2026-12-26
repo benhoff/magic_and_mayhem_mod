@@ -1187,6 +1187,8 @@ bool EncounterScene::advancePendingDoorTargets() {
   std::vector<std::pair<unsigned, std::uint32_t>> triggers;
   {
     const auto &state = committed();
+    const int localOwner =
+        (state.world.localOwner >= 0 && state.world.localOwner < 8) ? state.world.localOwner : 0;
     for (auto it = pendingDoorTargets_.begin(); it != pendingDoorTargets_.end();) {
       const unsigned slot = it->first;
       const std::uint32_t doorId = it->second;
@@ -1197,7 +1199,7 @@ bool EncounterScene::advancePendingDoorTargets() {
         continue;
       }
       const auto &actor = state.world.creatures[slot];
-      if (!actor.ai.active || actor.ai.health == 0 || actor.ai.owner != 0) {
+      if (!actor.ai.active || actor.ai.health == 0 || actor.ai.owner != localOwner) {
         it = pendingDoorTargets_.erase(it);
         continue;
       }
@@ -1237,6 +1239,8 @@ bool EncounterScene::advancePendingDestructibleTargets() {
 
   {
     const auto &state = committed();
+    const int localOwner =
+        (state.world.localOwner >= 0 && state.world.localOwner < 8) ? state.world.localOwner : 0;
     for (auto it = pendingDestructibleTargets_.begin(); it != pendingDestructibleTargets_.end();) {
       const unsigned slot = it->first;
       auto &entry = it->second;
@@ -1247,7 +1251,7 @@ bool EncounterScene::advancePendingDestructibleTargets() {
       }
       const auto &actor = state.world.creatures[slot];
       const auto &obj = state.native.worldObjects[entry.objectId];
-      if (!actor.ai.active || actor.ai.health == 0 || actor.ai.owner != 0 ||
+      if (!actor.ai.active || actor.ai.health == 0 || actor.ai.owner != localOwner ||
           !obj.active || obj.category != command_session::NativeWorldObjectKind::destructible) {
         it = pendingDestructibleTargets_.erase(it);
         continue;

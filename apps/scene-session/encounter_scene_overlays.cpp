@@ -476,6 +476,8 @@ void EncounterScene::applyDialogueFocus(const encounter::MissionDialogueRecord &
     return;
   const auto &c = committed();
   const auto dims = c.world.dimensions;
+  const int localOwner =
+      (c.world.localOwner >= 0 && c.world.localOwner < 8) ? c.world.localOwner : 0;
   std::optional<game::Point> targetCell;
   // Exact Chaos.exe 0x00567cfb..0x00567dc8: when TutorialCommand == CREATURE_SELECTED
   // and TutorialSelected is set (e.g. Level 1 EVENT_31 "Select Zombie"), override the
@@ -488,7 +490,7 @@ void EncounterScene::applyDialogueFocus(const encounter::MissionDialogueRecord &
     if (cmdUpper == "CREATURE_SELECTED" && *dlg.action.tutorialSelected >= 0) {
       const auto wantedSpecies = static_cast<std::uint32_t>(*dlg.action.tutorialSelected);
       for (const auto &actor : c.world.creatures) {
-        if (actor.ai.active && actor.ai.health > 0 && actor.ai.owner == 0 &&
+        if (actor.ai.active && actor.ai.health > 0 && actor.ai.owner == localOwner &&
             actor.ai.type == wantedSpecies) {
           const auto p = actor.ai.position;
           targetCell = game::Point{p.x, p.y, p.z};
@@ -536,7 +538,12 @@ void EncounterScene::applyDialogueFocus(const encounter::MissionDialogueRecord &
         std::clamp(targetCell->z, 0, std::max(0, dims.z - 1))};
     centerCameraOnCell(dialogueFocus_.speakerCell);
   } else if (!c.world.creatures.empty()) {
-    const auto p = c.world.creatures[0].ai.position;
+    unsigned focusSlot = 0u;
+    if (c.native.wizards && unsigned(localOwner) < c.native.wizards->controllers.size() &&
+        c.native.wizards->controllers[unsigned(localOwner)].actor < c.world.creatures.size()) {
+      focusSlot = c.native.wizards->controllers[unsigned(localOwner)].actor;
+    }
+    const auto p = c.world.creatures[focusSlot].ai.position;
     dialogueFocus_.speakerCell = {p.x, p.y, p.z};
   }
   if (dialogueFocus_.isHermes && hermesAnimData_) {
@@ -599,7 +606,14 @@ void EncounterScene::showOpeningHermesDialogue() {
   const auto dims = c.world.dimensions;
   if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0 || c.world.creatures.empty())
     return;
-  const auto wizPos = c.world.creatures[0].ai.position;
+  const int localOwner =
+      (c.world.localOwner >= 0 && c.world.localOwner < 8) ? c.world.localOwner : 0;
+  unsigned wizSlot = 0u;
+  if (c.native.wizards && unsigned(localOwner) < c.native.wizards->controllers.size() &&
+      c.native.wizards->controllers[unsigned(localOwner)].actor < c.world.creatures.size()) {
+    wizSlot = c.native.wizards->controllers[unsigned(localOwner)].actor;
+  }
+  const auto wizPos = c.world.creatures[wizSlot].ai.position;
   // Perch Hermes landed on the ground immediately beside Cornelius so clicking OK
   // makes him lift off and fly away cleanly in view of the player.
   const game::Point perchCell{

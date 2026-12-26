@@ -72,9 +72,11 @@ std::uint8_t cellVisibilityAt(const NativeSceneSourceBindings &b, model::Extent 
 }
 
 bool isAlliedToLocalOwner(const command_session::Continuation &c, unsigned owner) {
-  if (owner == 0u)
+  const unsigned local =
+      (c.world.localOwner >= 0 && c.world.localOwner < 8) ? unsigned(c.world.localOwner) : 0u;
+  if (owner == local)
     return true;
-  return owner < 8u && c.world.relation[0][owner] != 0;
+  return owner < 8u && c.world.relation[local][owner] != 0;
 }
 
 SceneViewZeroBody crocodilePlacement(const command_session::Continuation &c, unsigned slot) {

@@ -82,7 +82,7 @@ struct PureNativeQuickBattleConfig {
   unsigned artefacts = 5;
   unsigned lives = 1;    // 1..20 lives per wizard (0x6c377c)
   unsigned gameTime = 0; // 0..240 minutes (0 = unlimited, 0x00470b14 G05)
-  std::array<unsigned, 4> handicaps{0u, 0u, 0u, 0u}; // 0..50% handicap per wizard (0x6c3750)
+  std::array<unsigned, 8> handicaps{0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}; // 0..50% handicap per wizard (0x6c3750)
   std::array<unsigned, 3> talismans{3u, 3u, 3u}; // Law, Neutral, Chaos
   std::optional<std::array<int, 63>> talismanAssignments;
   std::uint32_t seed = 17;

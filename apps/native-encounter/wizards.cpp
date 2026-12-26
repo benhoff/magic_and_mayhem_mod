@@ -42,6 +42,8 @@ std::vector<RealmPowerSite> realmPowerSites(const cs::Continuation &c,
   if (!profile.mps)
     return out;
   out.reserve(profile.mps->powerPoints.size());
+  const unsigned local =
+      (c.world.localOwner >= 0 && c.world.localOwner < 8) ? unsigned(c.world.localOwner) : 0u;
   for (const auto &pt : profile.mps->powerPoints) {
     RealmPowerSite site;
     site.position = pt;
@@ -59,9 +61,9 @@ std::vector<RealmPowerSite> realmPowerSites(const cs::Continuation &c,
           firstOwner = int(o);
           firstActor = int(a.ai.slot);
         }
-        if (o == 0u && site.player < 0)
+        if (o == local && site.player < 0)
           site.player = int(a.ai.slot);
-        else if (o != 0u && c.world.relation[0][o] == 0 && site.enemy < 0)
+        else if (o != local && c.world.relation[local][o] == 0 && site.enemy < 0)
           site.enemy = int(a.ai.slot);
       }
     }
@@ -86,7 +88,7 @@ std::vector<RealmPowerSite> realmPowerSites(const cs::Continuation &c,
         site.controllingOwner = firstOwner;
         site.controllingActor = firstActor;
         site.control =
-            (firstOwner >= 0 && c.world.relation[0][unsigned(firstOwner)] != 0)
+            (firstOwner >= 0 && c.world.relation[local][unsigned(firstOwner)] != 0)
                 ? ManaControl::player
                 : ManaControl::enemy;
       }
@@ -220,8 +222,11 @@ cs::NativeWizardController &WizardFrame::controller(unsigned actor) {
 }
 
 bool WizardFrame::isEnemyAiOwner(int owner) const {
-  return owner >= 0 && owner < 8 && !c.world.human[unsigned(owner)] &&
-         c.world.relation[0][unsigned(owner)] == 0;
+  if (owner < 0 || owner >= 8 || c.world.human[unsigned(owner)])
+    return false;
+  const unsigned local =
+      (c.world.localOwner >= 0 && c.world.localOwner < 8) ? unsigned(c.world.localOwner) : 0u;
+  return c.world.relation[local][unsigned(owner)] == 0;
 }
 
 unsigned WizardFrame::aiThinkDelay(int owner) const {
@@ -255,10 +260,12 @@ bool WizardFrame::produces(const cs::NativeWizardController &v) const {
 void WizardFrame::guardAllies() {
   for (auto &guard : c.world.creatures) {
     const auto slot = c.execution.at(guard.ai.slot).follow;
-    if (slot < 0 || guard.ai.owner != 0 || !isCombatCreature(guard.ai.type) || !living(guard) ||
-        guard.ai.motion || guard.ai.engaged || guard.ai.pending || guard.mode ||
+    if (slot < 0 || guard.ai.owner < 0 || guard.ai.owner >= 8 ||
+        !c.world.human[unsigned(guard.ai.owner)] || !isCombatCreature(guard.ai.type) ||
+        !living(guard) || guard.ai.motion || guard.ai.engaged || guard.ai.pending || guard.mode ||
         guard.ai.behavior == 8 || guard.blockDE3 || guard.block71c || guard.block723)
       continue;
+    const unsigned guardOwner = unsigned(guard.ai.owner);
     const auto &ward = c.world.creatures.at(unsigned(slot));
     if (!living(ward) || ward.ai.owner != guard.ai.owner)
       continue;
@@ -269,8 +276,10 @@ void WizardFrame::guardAllies() {
     if (distanceToCenter(guard.ai.position) <= 4) {
       const auto enemy = std::find_if(c.world.creatures.begin(), c.world.creatures.end(),
           [&](const auto &other) {
-            return living(other) && other.ai.owner == 1 && other.ai.target == slot &&
-                   other.ai.visible[0] && distanceToCenter(other.ai.position) <= 4;
+            return living(other) && other.ai.owner >= 0 && other.ai.owner < 8 &&
+                   c.world.relation[guardOwner][unsigned(other.ai.owner)] == 0 &&
+                   other.ai.target == slot &&
+                   other.ai.visible[guardOwner] && distanceToCenter(other.ai.position) <= 4;
           });
       if (enemy != c.world.creatures.end()) {
         if (guard.ai.target != int(enemy->ai.slot) || guard.ai.behavior != 3)
@@ -662,7 +671,9 @@ void WizardFrame::runPreCreature() {
   need(s.tick != UINT32_MAX && s.tick + 1 == c.native.tick,
        "native wizard frame clock");
   s.tick = c.native.tick;
-  if (c.world.human[0] && s.tick % 5 == 1)
+  const bool anyHuman =
+      std::any_of(c.world.human.begin(), c.world.human.end(), [](bool h) { return h; });
+  if (anyHuman && s.tick % 5 == 1)
     guardAllies();
   if (isManaBattle(profile.bytes) && s.tick % 20 == 1)
     contest(manaSite(c));

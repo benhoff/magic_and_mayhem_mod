@@ -945,8 +945,12 @@ unsigned wizardTeamOf(const command_session::Continuation &c,
                       unsigned owner) {
   if (profile && owner < profile->wizardTeams.size())
     return profile->wizardTeams[owner];
-  if (owner < 8u && c.world.relation[0][owner] != 0)
-    return 0u;
+  if (owner < 8u) {
+    for (unsigned rep = 0u; rep <= owner; ++rep) {
+      if (c.world.relation[rep][owner] != 0 && c.world.relation[owner][rep] != 0)
+        return rep;
+    }
+  }
   return owner;
 }
 
@@ -1018,6 +1022,7 @@ BattleResult resolveBattleResult(const command_session::Continuation &c,
                                  const encounter::CampaignMissionSession *mission,
                                  bool realmBattle,
                                  unsigned wizardCount,
+                                 unsigned localActor,
                                  unsigned enemyWizard,
                                  encounter::BattleResult outcomeResult) {
   if (mission) {
@@ -1039,7 +1044,7 @@ BattleResult resolveBattleResult(const command_session::Continuation &c,
       return BattleResult::defeat;
     return BattleResult::playing;
   }
-  return !creatureHealthOrZero(c, 0u)
+  return !creatureHealthOrZero(c, localActor)
              ? BattleResult::defeat
              : !creatureHealthOrZero(c, enemyWizard) ? BattleResult::victory
                                                      : BattleResult::playing;
@@ -1065,8 +1070,8 @@ std::vector<BattleWizardSummary> buildWizardSummaries(
       ws.health = ws.alive ? unsigned(ai.health) : 0u;
       ws.maxHealth = std::max(1u, unsigned(ai.maximumHealth));
     }
-    if (idx < w.admission.resource.size())
-      ws.mana = w.admission.resource[idx] / 256u;
+    if (actorSlot < w.admission.resource.size())
+      ws.mana = w.admission.resource[actorSlot] / 256u;
     if (idx < w.quickBattleRuntimes.size())
       ws.remainingLives = w.quickBattleRuntimes[idx].remainingLives;
     else if (profile && profile->quickBattleLives > 0u)
@@ -1184,11 +1189,11 @@ std::optional<BattleStatus> EncounterScene::battle() const {
   status.localOwner = int(localIdx);
   status.talismanAssignments.fill(-1);
   status.result = resolveBattleResult(
-      c, mission_.get(), realmBattle, wizardCount, enemyWizard, outcome.result);
+      c, mission_.get(), realmBattle, wizardCount, localActor, enemyWizard, outcome.result);
   status.wizard = {game::Family::creature, localActor, c.generations.at(localActor)};
   status.health = creatureHealthOrZero(c, localActor);
   status.enemyHealth = creatureHealthOrZero(c, enemyWizard);
-  status.mana = w.admission.resource.at(localIdx) / 256u;
+  status.mana = w.admission.resource.at(localActor) / 256u;
   status.maximumMana = w.controllers[localIdx].maximumMana;
   status.summonCost = w.admission.spells.at(17).cost;
   status.cureCost = w.admission.spells.at(41).cost;
@@ -1400,7 +1405,12 @@ bool EncounterScene::setLocalOwner(int owner) {
   pe32SavedShroudApplied_ = false;
   ++visibilityRevision_;
   const bool ok = mutateSandboxState(
-      [owner](command_session::Continuation &state) { state.world.localOwner = owner; },
+      [owner](command_session::Continuation &state) {
+        state.world.localOwner = owner;
+        state.environment.localOwner = owner;
+        if (state.native.ownerVisibility)
+          state.native.ownerVisibility->scan.localPlayer = owner;
+      },
       /*resetVisualTrackers=*/false);
   if (!ok)
     return false;

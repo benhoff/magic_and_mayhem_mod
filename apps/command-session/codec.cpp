@@ -1148,6 +1148,8 @@ Continuation decode(const game::Bytes &bytes){
     const auto &shared=c.native.ownerPlanner->model;for(auto &row:c.native.ownerSources->planners)if(row.planner)row.planner->model=shared;
     if(c.native.ownerSources->search)c.native.ownerSources->search->scratch.model=shared;
   }
+  if (c.native.ownerVisibility && c.world.localOwner >= 0 && c.world.localOwner < 8)
+    c.native.ownerVisibility->scan.localPlayer = c.world.localOwner;
   validate(c);return c;
 }
 } // namespace mnm::command_session

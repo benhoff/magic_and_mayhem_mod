@@ -136,9 +136,17 @@ void initializePoolAndRelations(const DecodedRealmBattleInputs &d, cs::Continuat
     }
   }
   c.world.human.fill(false);
-  for (unsigned w = 0; w < wizardCount; ++w)
+  int primaryLocalOwner = 0;
+  bool foundHuman = false;
+  for (unsigned w = 0; w < wizardCount; ++w) {
     c.world.human[w] = d.wizardHumans[w];
-  c.world.localOwner = 0;
+    if (d.wizardHumans[w] && !foundHuman) {
+      primaryLocalOwner = int(w);
+      foundHuman = true;
+    }
+  }
+  c.world.localOwner = primaryLocalOwner;
+  c.environment.localOwner = primaryLocalOwner;
 }
 
 void initializeWizardSpellCatalog(const DecodedRealmBattleInputs &d, Profile &p,
@@ -306,12 +314,18 @@ void configureWizardSpellbook(const DecodedRealmBattleInputs &d, const Profile &
     return;
   }
 
+  const unsigned primaryHuman = [&]() {
+    for (unsigned i = 0; i < d.wizardHumans.size(); ++i)
+      if (d.wizardHumans[i])
+        return i;
+    return 0u;
+  }();
   const auto &wd = d.wizardDefs[w];
   const bool authenticSpellbook =
       d.wizardAuthenticSpellbook[w] &&
       (!wd.startSpells.empty() || !wd.startMagicItems.empty());
   const bool playerHasExplicitAssignments =
-      w == 0 && d.hasPlayerLoadout && d.playerTalismanAssignments.has_value() &&
+      w == primaryHuman && d.hasPlayerLoadout && d.playerTalismanAssignments.has_value() &&
       std::any_of(d.playerTalismanAssignments->begin(), d.playerTalismanAssignments->end(),
                   [](int ing) { return ing >= 0 && ing < 21; });
   const auto aiOpt = buildAiLoadoutOptions(d, aiLoadoutCatalog, w);
@@ -364,23 +378,24 @@ void configureWizardSpellbook(const DecodedRealmBattleInputs &d, const Profile &
         qbIngredients.push_back(static_cast<unsigned>(id));
     }
     const std::vector<unsigned> &grantForWiz =
-        (w == 0u && !d.grantIngredients.empty()) ? d.grantIngredients : qbIngredients;
+        (w == primaryHuman && !d.grantIngredients.empty()) ? d.grantIngredients : qbIngredients;
     initializeWizardSpellbook(ctrl, wd, ws.ingredientRecipes, {}, grantForWiz,
                               d.talismans, /*includeWzdStartSpells=*/false, aiOptPtr);
     filterRosterSummonSpells(d, ctrl);
   } else if (authenticSpellbook) {
     const std::vector<unsigned> playerInnate =
-        (w == 0) ? d.extraSpells : std::vector<unsigned>{};
+        (w == primaryHuman) ? d.extraSpells : std::vector<unsigned>{};
     const std::vector<unsigned> playerGrants =
-        (w == 0) ? d.grantIngredients : std::vector<unsigned>{};
+        (w == primaryHuman) ? d.grantIngredients : std::vector<unsigned>{};
     const std::optional<std::array<unsigned, 3>> playerTalismans =
-        (w == 0 && d.hasPlayerLoadout) ? std::optional<std::array<unsigned, 3>>(d.talismans)
-                                       : std::nullopt;
+        (w == primaryHuman && d.hasPlayerLoadout) ? std::optional<std::array<unsigned, 3>>(d.talismans)
+                                                  : std::nullopt;
     const bool includeWzdItems =
-        !(w == 0 && d.hasPlayerLoadout && (!d.grantIngredients.empty() || playerHasExplicitAssignments));
+        !(w == primaryHuman && d.hasPlayerLoadout &&
+          (!d.grantIngredients.empty() || playerHasExplicitAssignments));
     initializeWizardSpellbook(ctrl, wd, ws.ingredientRecipes, playerInnate, playerGrants,
                               playerTalismans,
-                              /*includeWzdStartSpells=*/!(w == 0 && playerHasExplicitAssignments),
+                              /*includeWzdStartSpells=*/!(w == primaryHuman && playerHasExplicitAssignments),
                               aiOptPtr, includeWzdItems);
     filterRosterSummonSpells(d, ctrl);
   } else {
@@ -390,7 +405,7 @@ void configureWizardSpellbook(const DecodedRealmBattleInputs &d, const Profile &
     innate.push_back(73u);
     for (unsigned sp : d.extraSpells)
       innate.push_back(sp);
-    const bool loadWzdStart = d.hasMultiWizard || (d.hasWizardProfiles && w == 0);
+    const bool loadWzdStart = d.hasMultiWizard || (d.hasWizardProfiles && w == primaryHuman);
     initializeWizardSpellbook(ctrl, wd, ws.ingredientRecipes, innate,
                               d.grantIngredients, d.talismans, loadWzdStart,
                               aiOptPtr);
@@ -404,7 +419,7 @@ void configureWizardSpellbook(const DecodedRealmBattleInputs &d, const Profile &
     ctrl.spellbook.magicResistance = unsigned(std::clamp(sc.magicResist, 0, 1000));
     ctrl.spellbook.intelligence = unsigned(std::clamp(sc.intelligence, 0, 1000));
   }
-  if (w == 0 && d.hasPlayerLoadout) {
+  if (w == primaryHuman && d.hasPlayerLoadout) {
     applyPlayerLoadoutOverrides(d, ws, authenticSpellbook, playerHasExplicitAssignments, ctrl);
   }
   if (d.hasQuickBattleRules) {

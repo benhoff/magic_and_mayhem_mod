@@ -1020,8 +1020,9 @@ void PureNativeBattleWindow::syncCollectedScrollEvents() {
   if (events.size() <= lastCollectedScrollCount_)
     return;
   std::optional<unsigned> localScrollId;
+  const int localOwner = session_->localOwner();
   for (std::size_t i = lastCollectedScrollCount_; i < events.size(); ++i) {
-    if (events[i].owner == 0)
+    if (events[i].owner == localOwner)
       localScrollId = events[i].scrollId;
   }
   lastCollectedScrollCount_ = events.size();

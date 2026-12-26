@@ -156,20 +156,32 @@ hud::HudMinimapSnapshot buildEncounterMinimap(const EncounterScene &scene) {
 EncounterHoverHint resolveEncounterHoverHint(const EncounterScene &scene, int x, int y,
                                              bool hasFriendlySelection) {
   EncounterHoverHint hint;
+  const int localOwner = scene.localOwner();
+  const auto &world = scene.committed().world;
+  const auto describeActorHover = [&](const auto &ai) -> EncounterHoverHint {
+    EncounterHoverHint h;
+    const QString name = detail::speciesName(ai.type);
+    const bool ownedByLocal = (ai.owner == localOwner);
+    const bool allied =
+        ownedByLocal ||
+        (ai.owner >= 0 && ai.owner < 8 &&
+         world.relation[unsigned(localOwner)][unsigned(ai.owner)] != 0);
+    if (!allied && hasFriendlySelection) {
+      h.cursor = hud::CursorKind::attack;
+      h.label = QStringLiteral("Attack Enemy %1").arg(name);
+    } else {
+      h.cursor = hud::CursorKind::select;
+      const QString prefix = ownedByLocal
+                                 ? QStringLiteral("Your")
+                                 : (allied ? QStringLiteral("Allied") : QStringLiteral("Enemy"));
+      h.label = QStringLiteral("%1 %2").arg(prefix, name);
+    }
+    return h;
+  };
   if (const auto actor = scene.pickActor(x, y)) {
-    const auto &creatures = scene.committed().world.creatures;
+    const auto &creatures = world.creatures;
     if (actor->slot < creatures.size()) {
-      const auto &ai = creatures[actor->slot].ai;
-      const QString name = detail::speciesName(ai.type);
-      if (ai.owner != 0 && hasFriendlySelection) {
-        hint.cursor = hud::CursorKind::attack;
-        hint.label = QStringLiteral("Attack Enemy %1").arg(name);
-      } else {
-        hint.cursor = hud::CursorKind::select;
-        hint.label = QStringLiteral("%1 %2")
-                         .arg(ai.owner ? QStringLiteral("Enemy") : QStringLiteral("Your"), name);
-      }
-      return hint;
+      return describeActorHover(creatures[actor->slot].ai);
     }
   }
   const auto portal = scene.pickPortal(x, y);
@@ -232,19 +244,9 @@ EncounterHoverHint resolveEncounterHoverHint(const EncounterScene &scene, int x,
     return hint;
   }
   if (const auto actor = scene.pickActorPe32(x, y)) {
-    const auto &creatures = scene.committed().world.creatures;
+    const auto &creatures = world.creatures;
     if (actor->slot < creatures.size()) {
-      const auto &ai = creatures[actor->slot].ai;
-      const QString name = detail::speciesName(ai.type);
-      if (ai.owner != 0 && hasFriendlySelection) {
-        hint.cursor = hud::CursorKind::attack;
-        hint.label = QStringLiteral("Attack Enemy %1").arg(name);
-      } else {
-        hint.cursor = hud::CursorKind::select;
-        hint.label = QStringLiteral("%1 %2")
-                         .arg(ai.owner ? QStringLiteral("Enemy") : QStringLiteral("Your"), name);
-      }
-      return hint;
+      return describeActorHover(creatures[actor->slot].ai);
     }
   }
   if (hasFriendlySelection && scene.pickGround(x, y).has_value()) {

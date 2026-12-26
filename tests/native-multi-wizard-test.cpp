@@ -348,7 +348,11 @@ void testStrictRefusals(const std::filesystem::path &installRoot) {
     auto r = base;
     for (auto &w : r.wizards)
       w.human = true;
-    expectLoadReject(r, "all-human request without AI guard rejected");
+    // All-human multiplayer battles are admitted without an AI owner planner (aafc7a05c6).
+    const auto allHumanBytes = loadRealmBattleInputs(installRoot, r);
+    const auto allHumanProf = decodeInputs(allHumanBytes);
+    require(!allHumanProf.initial.native.ownerPlanner.has_value(),
+            "all-human battle should omit AI ownerPlanner");
   }
   {
     auto r = base;

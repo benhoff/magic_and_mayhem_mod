@@ -433,7 +433,10 @@ Combat::ArtifactUseOutcome Combat::executeSyrinxPipesArtifact(
     // to local player [0x644520], emit (width * (height + 1) + 1) * 6 charm particles
     // (type 0x19 = 25); skip when not visible to local player. Emit as visibilityNotice
     // (particle VFX cue), NOT effectCue (3D audio), so Sounds.ini ID 25 is never played.
-    const int localOwner = p->native.maintenance.localOwner;
+    const int localOwner =
+        (c.world.localOwner >= 0 && c.world.localOwner < 8)
+            ? c.world.localOwner
+            : p->native.maintenance.localOwner;
     const bool visibleToLocal =
         (localOwner >= 0 && localOwner < 8 && other.ai.visible[unsigned(localOwner)] != 0u);
     const std::uint32_t charmParticles =

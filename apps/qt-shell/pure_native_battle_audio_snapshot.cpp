@@ -128,6 +128,9 @@ BattleAudioSnapshot captureBattleAudioSnapshot(
     unsigned waterLevel) {
   BattleAudioSnapshot out;
   out.simulationTick = c.native.tick;
+  const int localOwner =
+      (c.world.localOwner >= 0 && c.world.localOwner < 8) ? c.world.localOwner : 0;
+  out.localOwner = localOwner;
   const auto dims = c.world.dimensions;
   auto cellFowVisibility = [&](int x, int y) -> std::optional<std::int8_t> {
     if (!minimapVisibility || minimapVisibility->empty() || dims.x <= 0 || dims.y <= 0)
@@ -202,8 +205,23 @@ BattleAudioSnapshot captureBattleAudioSnapshot(
     out.terrainEdits = w.terrainEdits;
     out.dispels = w.dispels;
     out.itemsCollected = w.strategic.itemsCollected;
-    if (!w.admission.resource.empty())
-      out.playerWizardMana = w.admission.resource[0];
+    if (!w.admission.resource.empty()) {
+      unsigned localActor = 0u;
+      if (unsigned(localOwner) < w.controllers.size() &&
+          w.controllers[unsigned(localOwner)].actor < w.admission.resource.size()) {
+        localActor = w.controllers[unsigned(localOwner)].actor;
+      } else {
+        for (const auto &ctrl : w.controllers) {
+          if (ctrl.actor < c.world.creatures.size() &&
+              c.world.creatures[ctrl.actor].ai.owner == localOwner &&
+              ctrl.actor < w.admission.resource.size()) {
+            localActor = ctrl.actor;
+            break;
+          }
+        }
+      }
+      out.playerWizardMana = w.admission.resource[localActor];
+    }
     for (std::size_t idx = 0; idx < w.effects.size(); ++idx) {
       const auto &e = w.effects[idx];
       if (!e.active || e.spell == 0u)
@@ -287,8 +305,8 @@ BattleAudioSnapshot captureBattleAudioSnapshot(
     const auto &creature = c.world.creatures[idx];
     if (!creature.ai.active || creature.ai.health <= 0)
       continue;
-    const bool dark = (creature.ai.owner != 0 && c.native.ownerVisibility &&
-                       !creature.ai.visible[0]);
+    const bool dark = (creature.ai.owner != localOwner && c.native.ownerVisibility &&
+                       !creature.ai.visible[unsigned(localOwner)]);
     const auto cellFow = cellFowVisibility(creature.ai.position.x, creature.ai.position.y);
     const std::optional<std::int8_t> fowVis =
         dark ? std::optional<std::int8_t>(cellFow.value_or(std::int8_t(-96))) : cellFow;
@@ -311,13 +329,13 @@ BattleAudioSnapshot captureBattleAudioSnapshot(
       if (sp == 24u) return 1u; // Mwiz (middle)
       if (sp == 25u) return 2u; // Owiz (old)
       if (sp == 26u) return 4u; // Fwiz (female)
-      return owner == 0 ? 0u : 3u; // Ywiz / Ewiz
+      return owner == localOwner ? 0u : 3u; // Ywiz / Ewiz
     };
     if (isWizardType)
       ch.wizardVoice = voiceForWizard(std::uint32_t(creature.ai.type), creature.ai.owner);
     out.activeCreatureHealth.push_back(ch);
     if (isWizardType) {
-      if (creature.ai.owner == 0) {
+      if (creature.ai.owner == localOwner) {
         out.playerWizardAlive = true;
         out.playerWizardPos = pos;
         out.playerWizardSpecies = std::uint32_t(creature.ai.type);

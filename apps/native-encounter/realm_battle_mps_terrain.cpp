@@ -23,11 +23,18 @@ void populateWizardStatsAndTypes(DecodedRealmBattleInputs &d, Profile &p) {
   p.wizardDifficultyModifiers.reserve(wizardCount);
   p.wizardScriptedActions.reserve(wizardCount);
   unsigned maxWizardHealth = 0u;
+  unsigned primaryHuman = 0u;
+  for (unsigned w = 0; w < wizardCount && w < d.wizardHumans.size(); ++w) {
+    if (d.wizardHumans[w]) {
+      primaryHuman = w;
+      break;
+    }
+  }
   for (unsigned w = 0; w < wizardCount; ++w) {
     const auto &wd = d.wizardDefs[w];
     const std::int32_t diffMod = wd.stats.difficultyModifier.value_or(0);
     game::Pe32WizardStats baseStats;
-    baseStats.health = (w == 0 && d.playerMaxHealth > 0u)
+    baseStats.health = (w == primaryHuman && d.playerMaxHealth > 0u)
                            ? int(d.playerMaxHealth)
                            : wd.stats.maxHealth.value_or(configInt(d.cfg, "CREATURE_0", "Health", 200));
     // Exact Chaos.exe Wizard::Wizard constructor defaults (0x005909eb..0x00590a2b):
@@ -553,7 +560,14 @@ void projectMapNavigationAndMaintenance(const DecodedRealmBattleInputs &d, Profi
     std::memcpy(&prop, d.catalog.records[i].data() + 0xa0, 4);
     p.native.terrainPropertyA0[i] = prop != 0;
   }
-  p.native.maintenance.localOwner = 0;
+  int primaryLocalOwner = 0;
+  for (std::size_t w = 0; w < d.wizardHumans.size() && w < 8u; ++w) {
+    if (d.wizardHumans[w]) {
+      primaryLocalOwner = int(w);
+      break;
+    }
+  }
+  p.native.maintenance.localOwner = primaryLocalOwner;
   p.native.maintenance.drainDivisor = 1;
   p.pe32StatusTick.poisonDelay =
       std::clamp<std::int32_t>(p.pe32RecoveryTimers.poisonDelay, 0,

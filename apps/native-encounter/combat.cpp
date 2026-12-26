@@ -627,7 +627,9 @@ std::shared_ptr<const cs::Runtime> runtime(const Profile &p,cs::NativeOwnerTaskV
   return std::make_shared<const cs::Runtime>(
       p.initial, p.bytes, [providers, owned, lower](cs::Continuation &c) {
         auto hooks = providers(c);
-        if (c.native.wizards && c.world.human[0]) {
+        const bool anyHuman =
+            std::any_of(c.world.human.begin(), c.world.human.end(), [](bool h) { return h; });
+        if (c.native.wizards && anyHuman) {
           hooks.cast = [&c, owned, lower](auto &commands, const auto &intent) {
             auto fx = lower(c);
             if (fx.bindCommands)

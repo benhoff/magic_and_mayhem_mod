@@ -84,6 +84,7 @@ struct BattleAudioSnapshot {
   unsigned worldObjectsActive = 0;
   bool playerWizardAlive = true;
   bool enemyWizardAlive = true;
+  std::int32_t localOwner = 0;
   std::array<std::uint16_t, 32> aliveBySpecies{};
   mnm::scene::BattleResult result = mnm::scene::BattleResult::playing;
 

@@ -43,16 +43,18 @@ template <class SessionT>
 bool admitted(const SessionT &session, const cs::Continuation &c,
               const std::vector<game::Handle> &group, bool creaturesOnly,
               bool allowDormantRival = false) {
-  const bool player = c.native.wizards && c.world.human[0];
+  const int localOwner =
+      (c.world.localOwner >= 0 && c.world.localOwner < 8) ? c.world.localOwner : 0;
+  const bool player = c.native.wizards && c.world.human[unsigned(localOwner)];
   if (group.empty() || group.size() > c.world.creatures.size() ||
       ((creaturesOnly || group.size() > 1) && !player))
     return false;
   if (player) {
     for (std::size_t idx = 0; idx < c.native.wizards->controllers.size(); ++idx) {
-      if (allowDormantRival && idx > 0)
-        continue;
       const auto &controller = c.native.wizards->controllers[idx];
       const auto &wizard = c.world.creatures.at(controller.actor).ai;
+      if (allowDormantRival && wizard.owner != localOwner)
+        continue;
       if (!wizard.active || !wizard.health)
         return false;
     }
@@ -61,7 +63,8 @@ bool admitted(const SessionT &session, const cs::Continuation &c,
     if (!live(session, c, *it) || std::find(group.begin(), it, *it) != it)
       return false;
     const auto &a = c.world.creatures[it->slot].ai;
-    if ((player && a.owner != 0) || ((creaturesOnly || group.size() > 1) && !cs::isOrdinaryCombatType(a.type)))
+    if ((player && a.owner != localOwner) ||
+        ((creaturesOnly || group.size() > 1) && !cs::isOrdinaryCombatType(a.type)))
       return false;
   }
   return true;

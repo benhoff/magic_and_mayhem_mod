@@ -182,6 +182,8 @@ void prepareNativeOwnerVisibility(
                             ? 30
                             : 0;
   }
+  if (staged.native.ownerVisibility && staged.world.localOwner >= 0 && staged.world.localOwner < 8)
+    staged.native.ownerVisibility->scan.localPlayer = staged.world.localOwner;
   validate(staged);
   c = std::move(staged);
 }
@@ -343,9 +345,11 @@ void updateNativeOwnerVisibility(Continuation &c,
       --v.glassesVisionTicks[o];
   }
   const int localOwner =
-      (profile.maintenance.localOwner >= 0 && profile.maintenance.localOwner < 8)
-          ? profile.maintenance.localOwner
-          : v.scan.localPlayer;
+      (c.world.localOwner >= 0 && c.world.localOwner < 8)
+          ? c.world.localOwner
+          : ((profile.maintenance.localOwner >= 0 && profile.maintenance.localOwner < 8)
+                 ? profile.maintenance.localOwner
+                 : v.scan.localPlayer);
   v.scan.localPlayer = localOwner;
   model::VisibilityNotifyCallbacks notify;
   notify.onEnemySighted = [&](int slot) { v.sightedEnemySlots.push_back(slot); };

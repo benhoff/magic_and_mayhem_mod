@@ -108,7 +108,7 @@ BattleViewer::BattleViewer(std::filesystem::path install,
     const auto sid = fromHudUnitId(id);
     if (!session_->selectable(sid))
       return false;
-    return session_->committed().world.creatures.at(sid.slot).ai.owner == 0;
+    return session_->committed().world.creatures.at(sid.slot).ai.owner == session_->localOwner();
   };
   pickAdapter.isEnemy = [this](hud::UnitId id) -> bool {
     if (!session_)
@@ -116,12 +116,12 @@ BattleViewer::BattleViewer(std::filesystem::path install,
     const auto sid = fromHudUnitId(id);
     if (!session_->selectable(sid))
       return false;
-    return session_->committed().world.creatures.at(sid.slot).ai.owner != 0;
+    return session_->committed().world.creatures.at(sid.slot).ai.owner != session_->localOwner();
   };
   pickAdapter.hasOrderableSelection = [this]() -> bool {
     const auto sel = selection();
     return session_ && sel && session_->selectable(*sel) &&
-           session_->committed().world.creatures.at(sel->slot).ai.owner == 0;
+           session_->committed().world.creatures.at(sel->slot).ai.owner == session_->localOwner();
   };
   pickAdapter.isPlaying = [this]() -> bool {
     return session_ && session_->battle() && session_->battle()->result == BattleResult::playing;
@@ -559,7 +559,7 @@ void BattleViewer::handleActorDoubleClick(const QPoint &pos) {
     feedback_.clear();
     return;
   }
-  if (session_->committed().world.creatures.at(hit->slot).ai.owner != 0) {
+  if (session_->committed().world.creatures.at(hit->slot).ai.owner != session_->localOwner()) {
     members_ = {*hit};
     feedback_.clear();
     return;
@@ -579,7 +579,7 @@ void BattleViewer::handleOrderClick(const QPoint &pos, bool queued) {
   const auto directive = std::exchange(directive_, hud::CommanderDirective::none);
   aiming_.reset();
   if (!selected || !session_->selectable(*selected) ||
-      session_->committed().world.creatures.at(selected->slot).ai.owner != 0) {
+      session_->committed().world.creatures.at(selected->slot).ai.owner != session_->localOwner()) {
     feedback_ = QStringLiteral("Select one of your blue units first");
     return;
   }
@@ -634,7 +634,7 @@ void BattleViewer::handleDirectiveClick(hud::CommanderDirective directive, const
   aiming_.reset();
   const auto selected = selection();
   if (!selected || !session_->selectable(*selected) ||
-      session_->committed().world.creatures.at(selected->slot).ai.owner != 0) {
+      session_->committed().world.creatures.at(selected->slot).ai.owner != session_->localOwner()) {
     feedback_ = QStringLiteral("Select one of your blue units first");
     return;
   }
@@ -659,7 +659,7 @@ void BattleViewer::handleMinimapOrder(hud::CellCoord cell, bool queued) {
   const auto directive = std::exchange(directive_, hud::CommanderDirective::none);
   aiming_.reset();
   if (!selected || !session_->selectable(*selected) ||
-      session_->committed().world.creatures.at(selected->slot).ai.owner != 0) {
+      session_->committed().world.creatures.at(selected->slot).ai.owner != session_->localOwner()) {
     feedback_ = QStringLiteral("Select one of your blue units first");
     return;
   }

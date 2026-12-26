@@ -764,14 +764,31 @@ void Combat::handleLethalCreatureCleanup(m::AutonomousCreature &a, int source,
       // remain, World::EndMultiplayerGame zeroes remainingLives for all players
       // and cancels any pending respawns.
       unsigned ownersWithLives = 0u;
-      for (const auto &rt : qb) {
-        if (rt.remainingLives > 0u)
+      int soleSurvivingOwner = -1;
+      for (std::size_t idx = 0u; idx < qb.size(); ++idx) {
+        if (qb[idx].remainingLives > 0u) {
           ++ownersWithLives;
+          soleSurvivingOwner = int(idx);
+        }
       }
       if (ownersWithLives <= 1u) {
-        for (auto &rt : qb) {
-          rt.remainingLives = 0u;
-          rt.respawnTimerTicks = 0u;
+        bool soleSurvivorPendingRespawn = false;
+        if (ownersWithLives == 1u && soleSurvivingOwner >= 0 &&
+            unsigned(soleSurvivingOwner) < c.native.wizards->controllers.size()) {
+          const unsigned survActor =
+              c.native.wizards->controllers[unsigned(soleSurvivingOwner)].actor;
+          const bool survLiving =
+              survActor < c.world.creatures.size() &&
+              c.world.creatures[survActor].ai.active &&
+              c.world.creatures[survActor].ai.health > 0u;
+          if (!survLiving && qb[unsigned(soleSurvivingOwner)].respawnTimerTicks > 0u)
+            soleSurvivorPendingRespawn = true;
+        }
+        for (std::size_t idx = 0u; idx < qb.size(); ++idx) {
+          if (soleSurvivorPendingRespawn && int(idx) == soleSurvivingOwner)
+            continue;
+          qb[idx].remainingLives = 0u;
+          qb[idx].respawnTimerTicks = 0u;
         }
       } else {
         victimRt.respawnTimerTicks = (victimRt.remainingLives > 0u) ? 50u : 0u;

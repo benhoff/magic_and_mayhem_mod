@@ -834,7 +834,7 @@ bool buildQuickBattleEmbeddedSpec(const PureNativeQuickBattleConfig &config,
   spec.quickBattleLives = std::clamp(config.lives, 1u, 20u);
   spec.quickBattleGameTime = std::clamp(config.gameTime, 0u, 240u);
   std::array<unsigned, 8> hc8{};
-  for (std::size_t i = 0u; i < 4u; ++i)
+  for (std::size_t i = 0u; i < 8u; ++i)
     hc8[i] = std::min(config.handicaps[i], 50u);
   spec.quickBattleHandicaps = hc8;
   spec.quickBattleNoInitialGuards = true;

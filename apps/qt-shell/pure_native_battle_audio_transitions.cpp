@@ -579,7 +579,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
     bool handledFoodEat = false;
     if (isFood && prev.emitter.valid) {
       if (const auto *eater = findAdjacentCreature(prev.emitter)) {
-        const bool eaterIsEnemyWiz = (eater->speciesId == 0u && eater->owner != 0);
+        const bool eaterIsEnemyWiz = (eater->speciesId == 0u && eater->owner != after.localOwner);
         const auto eatSid = player_->catalog().speciesSoundId(
             eater->speciesId, mnm::audio::SpeciesSoundAction::eat, eaterIsEnemyWiz);
         // Preserve Wine (object 4) -> Drink (1028) when consumed by creatures without a dedicated eat/drink voice.
@@ -819,7 +819,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
             scanAttacker(before.activeCreatureHealth);
           if (bestAttacker) {
             const bool atkEnemyWiz =
-                (bestAttacker->speciesId == 0u && bestAttacker->owner != 0);
+                (bestAttacker->speciesId == 0u && bestAttacker->owner != after.localOwner);
             playSpeciesAt(bestAttacker->speciesId, mnm::audio::SpeciesSoundAction::meleeAttack,
                           makeEmitter(bestAttacker->emitter, 0), atkEnemyWiz);
           }
@@ -832,7 +832,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
                 prev.speciesId == 24u ? 1u
                                       : (prev.speciesId == 25u ? 2u
                                                                : (prev.speciesId == 26u ? 4u
-                                                                                        : (prev.owner == 0 ? 0u : 3u))));
+                                                                                        : (prev.owner == after.localOwner ? 0u : 3u))));
             const auto flinchId = mnm::audio::pe32SpeciesFlinchSoundId(
                 prev.speciesId, static_cast<mnm::audio::WizardVoiceStage>(stageRaw));
             if (flinchId) {
@@ -967,7 +967,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
     const auto &pool = !idleCandidates.empty() ? idleCandidates : fallbackCandidates;
     if (!pool.empty()) {
       const auto *cand = pool[idleBarkCursor_++ % pool.size()];
-      const bool isEnemyWiz = (cand->speciesId == 0u && cand->owner != 0);
+      const bool isEnemyWiz = (cand->speciesId == 0u && cand->owner != after.localOwner);
       if (playSpeciesAt(cand->speciesId, mnm::audio::SpeciesSoundAction::idle,
                         makeEmitter(cand->emitter, -500), isEnemyWiz)) {
         if (useSimTick)
