@@ -428,17 +428,37 @@ void testSpell52RaiseDeadCorpses(const std::filesystem::path &install) {
   require(!corpsesBefore.empty(),
           "Fallen ordinary creature did not register a corpse cell");
 
-  // Cast Raise Dead (52) aimed at corpsePos via authentic PE32 ET 6 THROWCAST:
-  // must spawn undead near corpsePos and consume both the registry entry and live corpse actor!
+  // Exact Chaos.exe 0x0048c748..0x0048ca4e: on a non-graveyard tile under originalRules,
+  // a ground cast (target == -1) at corpsePos fizzles with 1011 + mana refund even when
+  // a decaying corpse sits on that cell, leaving the corpse unconsumed.
   ensureWizardReady(live, 0);
   const auto w0Pos = live.continuation().world.creatures[0].ai.position;
   const unsigned summonsBefore = live.continuation().native.wizards->summons;
   live.command(makeGroundCast(live, 0, 52, corpsePos));
+  live.step();
+  const unsigned manaAfterSpend = live.continuation().native.wizards->admission.resource.at(0);
+  stepUntilCastDeliveriesLand(live);
+  require(live.continuation().native.wizards->summons == summonsBefore,
+          "Raise Dead ground cast (target=-1) on non-graveyard tile under originalRules must fizzle");
+  require(live.continuation().native.wizards->admission.resource.at(0) > manaAfterSpend,
+          "Raise Dead ground cast (target=-1) fizzle under originalRules must refund mana");
+  require(live.continuation().world.creatures[2].ai.active,
+          "Raise Dead ground cast (target=-1) fizzle must leave corpse intact");
+
+  // Cast Raise Dead (52) targeting the corpse directly (0x0048ca61 -> 0x00518140):
+  // resurrects the corpse in-place under caster ownership after the 12-tick rise animation!
+  live.step();
+  ensureWizardReady(live, 0);
+  live.command(makeActorCast(live, 0, 52, 2));
   stepUntilCastDeliveriesLand(live);
   require(live.continuation().native.wizards->summons == summonsBefore + 1u,
-          "Raise Dead with corpse did not spawn undead");
-  require(!live.continuation().world.creatures[2].ai.active,
-          "Raise Dead did not deactivate consumed corpse actor on the battlefield");
+          "Raise Dead targeting corpse did not spawn undead");
+  for (int t = 0; t < 20 && live.continuation().world.creatures[2].ai.health == 0u; ++t)
+    live.step();
+  require(live.continuation().world.creatures[2].ai.active &&
+              live.continuation().world.creatures[2].ai.health > 0u &&
+              live.continuation().world.creatures[2].ai.owner == 0u,
+          "Raise Dead targeting corpse did not resurrect corpse in-place under owner 0");
   const auto corpsesAfter = encounter::registeredCorpseCells(live.continuation());
   require(corpsesAfter.size() + 1u == corpsesBefore.size(),
           "Raise Dead did not consume registered corpse");
@@ -1377,12 +1397,14 @@ void testCorpseLifecycleParity(const std::filesystem::path &install) {
     require(!encounter::registeredCorpseCells(resumed.continuation()).empty(),
             "Cold CMD1 resume lost active corpse visibility");
     ensureWizardReady(resumed, 0);
-    const auto corpsePos = resumed.continuation().world.creatures[2].ai.position;
-    resumed.command(makeGroundCast(resumed, 0, 52, corpsePos));
+    resumed.command(makeActorCast(resumed, 0, 52, 2));
     stepUntilCastDeliveriesLand(resumed);
-    require(!resumed.continuation().world.creatures[2].ai.active &&
+    for (int t = 0; t < 20 && resumed.continuation().world.creatures[2].ai.health == 0u; ++t)
+      resumed.step();
+    require(resumed.continuation().world.creatures[2].ai.active &&
+                resumed.continuation().world.creatures[2].ai.health > 0u &&
                 encounter::registeredCorpseCells(resumed.continuation()).empty(),
-            "Raise Dead after cold CMD1 resume did not consume live corpse actor");
+            "Raise Dead after cold CMD1 resume did not resurrect live corpse actor");
   }
 }
 
@@ -8772,9 +8794,11 @@ void testAuditHardeningParity(const std::filesystem::path &install) {
             "Audit: padded Scythian Bow draw must abort cleanly on t+31 without phantom 1031 SFX when target is dead");
   }
 
-  // 4. Ornithopter (SPELL_84) ET 30 effect slot must be deactivated on teardown
-  //    (equip replacement by Excalibur 83 / Scythian Bow 78, Earthbind 44, and Disenchant 43)
-  //    rather than leaking in s.effects for flight809 ticks.
+  // 4. Ornithopter (SPELL_84) ET 30 effect slot lifecycle (Chaos.exe 0x0048e3c5..0x0048e3d0 ->
+  //    0x0048ce8d -> 0x004943f0): ET 30 occupies an active s.effects slot during warmup,
+  //    then destroys itself immediately upon equipping the wizard (freeing its slot for
+  //    later allocations, unlike Scythian Bow ET 52). Equip replacement and Earthbind still
+  //    clear flight809 and animationKind cleanly.
   {
     auto hasActiveSpellForTarget = [](const cs::LiveSession &live, unsigned spell,
                                       unsigned targetSlot) -> bool {
@@ -8790,28 +8814,31 @@ void testAuditHardeningParity(const std::filesystem::path &install) {
       return false;
     };
 
-    // (a) Equip replacement: Ornithopter (84) -> Excalibur (83) clears spell 84 slot.
+    // (a) Warmup slot + immediate free on equip, then equip replacement by Excalibur (83).
     {
       auto prof = makeTestProfile(install, {1u}, {}, {83u, 84u});
       prof.initial.native.wizards->economy.originalRules = true;
       auto live = encounter::createLive(prof, 7121);
       live.command(makeActorCast(live, 0, 84, 0));
+      live.step();
+      require(hasActiveSpellForTarget(live, 84u, 0u),
+              "Audit: Ornithopter (84) ET 30 must occupy an active s.effects slot during warmup");
       for (int t = 0; t < 45 && live.continuation().maintenance.at(0).flight809 == 0u; ++t)
         live.step();
       require(live.continuation().world.creatures.at(0).animationKind == 3u &&
                   live.continuation().maintenance.at(0).flight809 > 0u &&
-                  hasActiveSpellForTarget(live, 84u, 0u),
-              "Audit: Ornithopter (84) must occupy an active s.effects slot under originalRules");
+                  !hasActiveSpellForTarget(live, 84u, 0u),
+              "Audit: Ornithopter (84) ET 30 must destroy itself immediately on equip (0x0048ce8d)");
       live.command(makeActorCast(live, 0, 83, 0));
       for (int t = 0; t < 45 && live.continuation().world.creatures.at(0).animationKind != 1u; ++t)
         live.step();
       require(live.continuation().world.creatures.at(0).animationKind == 1u &&
                   live.continuation().maintenance.at(0).flight809 == 0u &&
-                  !hasActiveSpellForTarget(live, 84u, 0u),
-              "Audit: replacing Ornithopter (84) with Excalibur (83) must deactivate its spell 84 effect slot");
+                  !hasActiveSpellForTarget(live, 83u, 0u),
+              "Audit: replacing Ornithopter (84) with Excalibur (83) must clear flight809 and free ET 30");
     }
 
-    // (b) Earthbind (44) grounding an Ornithopter-equipped wizard clears spell 84 slot.
+    // (b) Earthbind (44) grounding an Ornithopter-equipped wizard clears flight809 cleanly.
     {
       auto prof = makeTestProfile(install, {1u}, {}, {44u, 84u});
       prof.initial.native.wizards->economy.originalRules = true;
@@ -8820,8 +8847,8 @@ void testAuditHardeningParity(const std::filesystem::path &install) {
       for (int t = 0; t < 45 && live.continuation().maintenance.at(0).flight809 == 0u; ++t)
         live.step();
       require(live.continuation().maintenance.at(0).flight809 > 0u &&
-                  hasActiveSpellForTarget(live, 84u, 0u),
-              "Audit: Ornithopter (84) must be active before Earthbind test");
+                  !hasActiveSpellForTarget(live, 84u, 0u),
+              "Audit: Ornithopter (84) must be equipped with ET 30 freed before Earthbind test");
       live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
         auto fx = encounter::consequences(prof)(c);
         fx.bindCommands(commands);
@@ -8845,7 +8872,7 @@ void testAuditHardeningParity(const std::filesystem::path &install) {
                   live.continuation().maintenance.at(0).flight809 == 0u &&
                   live.continuation().world.creatures.at(0).animationKind == 0u &&
                   !hasActiveSpellForTarget(live, 84u, 0u),
-              "Audit: Earthbind (44) tearing down Ornithopter must deactivate its spell 84 effect slot");
+              "Audit: Earthbind (44) tearing down Ornithopter must clear flight809");
     }
   }
 

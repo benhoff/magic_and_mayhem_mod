@@ -316,6 +316,8 @@ int main(int argc, char** argv) try {
         orig.marker6a0 = 1u;
         orig.targetMovingAttacker6a4 = 3u;
         orig.alternateTarget6a8 = 6;
+        orig.routeRenewal6ac = 1u;
+        orig.recent6b0 = 42u;
         orig.block71c = 1u;
         orig.block71d = 2u;
         orig.block722 = 1u;
@@ -432,6 +434,8 @@ int main(int argc, char** argv) try {
               dec.routeMode698 == orig.routeMode698 && dec.marker6a0 == orig.marker6a0 &&
               dec.targetMovingAttacker6a4 == orig.targetMovingAttacker6a4 &&
               dec.alternateTarget6a8 == orig.alternateTarget6a8 &&
+              dec.routeRenewal6ac == orig.routeRenewal6ac &&
+              dec.recent6b0 == orig.recent6b0 &&
               dec.block71c == orig.block71c && dec.block71d == orig.block71d &&
               dec.block722 == orig.block722 && dec.block723 == orig.block723 &&
               dec.status744 == orig.status744 && dec.status748 == orig.status748 &&

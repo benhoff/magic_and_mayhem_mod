@@ -333,6 +333,31 @@ BallisticOrbStepResult stepLiveBallisticCastDeliveryOrb(
         std::size_t(cx);
     if (cIdx < c.native.cells.size()) {
       const auto &cell = c.native.cells[cIdx];
+      // Exact Chaos.exe 0x004887f0..0x0048882d -> 0x0052b0c0 (SPELL_52 Raise Dead):
+      // Before checking solid terrain voxels or 27-neighbor living hitboxes,
+      // Raise Dead queries CreatureManager::FindCorpseAtCell(cx, cy, cz) at cell
+      // granularity and immediately returns 0 (hit) WITHOUT mutating effect->target
+      // (+0x48), so ground casts (target == -1) fail at 0x0048ca26 on cell entry.
+      if (spell == 52u && hitCreatureSlot == UINT32_MAX) {
+        for (unsigned cSlot = 0u; cSlot < c.world.creatures.size(); ++cSlot) {
+          if (cSlot == ex.source)
+            continue;
+          const auto &occ = c.world.creatures[cSlot];
+          if (!occ.ai.active || occ.ai.health != 0u ||
+              (occ.ai.corpseA == 0u && occ.ai.corpseB == 0u) ||
+              occ.ai.type == 27u) {
+            continue;
+          }
+          if (occ.ai.position.x == cx && occ.ai.position.y == cy &&
+              occ.ai.position.z == cz) {
+            hitCreatureSlot = cSlot;
+            hitCell = {cx, cy, cz};
+            break;
+          }
+        }
+        if (hitCreatureSlot != UINT32_MAX)
+          break;
+      }
       if ((cell.flags & 0x4000u) != 0u) {
         hitTerrain = true;
         hitCell = {cx, cy, cz};
@@ -391,32 +416,6 @@ BallisticOrbStepResult stepLiveBallisticCastDeliveryOrb(
           hitCreatureSlot = occSlot;
           hitCell = occ.ai.position;
           break;
-        }
-      }
-      if (hitCreatureSlot == UINT32_MAX && spell == 52u) {
-        // Dead corpses unreserve cells[nIdx].occupant, so SPELL_52 Raise Dead
-        // checks corpse hitboxes directly during ET 6 flight (0x00488440).
-        for (unsigned cSlot = 0u; cSlot < c.world.creatures.size(); ++cSlot) {
-          if (cSlot == ex.source)
-            continue;
-          const auto &occ = c.world.creatures[cSlot];
-          if (!occ.ai.active || occ.ai.health != 0u ||
-              (occ.ai.corpseA == 0u && occ.ai.corpseB == 0u) ||
-              occ.ai.type == 27u) {
-            continue;
-          }
-          const int odx =
-              game::pe32TorusSignedDelta(x, occ.finePosition.x, spanFx);
-          const int ody =
-              game::pe32TorusSignedDelta(y, occ.finePosition.y, spanFy);
-          const int odz = z - occ.finePosition.z;
-          const auto hb = game::Pe32CreatureHitbox::init(
-              int(occ.height), occ.width == 2u);
-          if (hb.contains(odx, ody, odz)) {
-            hitCreatureSlot = cSlot;
-            hitCell = occ.ai.position;
-            break;
-          }
         }
       }
       if (hitCreatureSlot != UINT32_MAX)
@@ -1174,7 +1173,11 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     if (desc.warmupTicks == 0u || (wasEt30 && s.economy.originalRules) ||
         immediateLevitateRecast) {
       applyTargetedStatus(c, profile, commands, fx, s, spell, ex);
-      if (immediateLevitateRecast) {
+      if (immediateLevitateRecast ||
+          (wasEt30 && s.economy.originalRules && (spell == 83u || spell == 84u))) {
+        // Exact Chaos.exe 0x0048e2bc (Excalibur 83) & 0x0048e3d0 -> 0x0048ce8d
+        // (Ornithopter 84): ET 30 destroys itself immediately on equip (freeing its
+        // EffectManager slot); only Scythian Bow 82 morphs into ET 52 hovering turret.
         e.active = false;
         e.extended.reset();
         return;

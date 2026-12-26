@@ -695,13 +695,11 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
         return true;
       }
     }
-    // Exact Chaos.exe 0x0048c748 -> 0x0048ca26..0x0048ca8b: when SPELL_52 Raise Dead
+    // Exact Chaos.exe 0x0048c748 -> 0x0048ca26..0x0048ca4e: when SPELL_52 Raise Dead
     // lands on a non-graveyard tile (flags_b0 & 4 == 0) and did not directly target a
-    // resurrectable corpse (or living conversion target above), only allow an exact-tile
-    // registered corpse at `aim` (radius 0); never scan an 8-tile radius for unrelated
-    // corpses — fail immediately and refund mana via 0x0048cbe0.
-    if (s.economy.originalRules && !isGraveyardTile &&
-        !findNearestRegisteredCorpse(c, aim, 0u).has_value())
+    // resurrectable corpse or living creature (effect->target == -1 or already handled
+    // above), fail immediately with 0x3f3 (1011) and refund mana via 0x0048cbe0.
+    if (s.economy.originalRules && !isGraveyardTile)
       return false;
   }
   SpecialSummonSelection sel{true, profile.dynamicSpecies.begin()->first, false, 0};

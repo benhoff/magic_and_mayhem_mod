@@ -5644,6 +5644,7 @@ void testPe32CfgGuardRegressionsB(const std::filesystem::path &installRoot) {
         ally.worldX = ally.tileX * 32 + 5; ally.worldY = ally.tileY * 32; ally.worldZ = ally.tileZ * 16 + 1;
         ally.health = 60; ally.behavior = 11u; ally.action = 2u; ally.substate684 = 5u;
         ally.routePhase688 = 1u; ally.cooldown66c = 7u; ally.rangedLatch670 = 1u;
+        ally.routeRenewal6ac = 1u; ally.recent6b0 = 7u;
         ally.suspension9c = 12; ally.suspensionDdf = -3; ally.fallStartZA4 = 6u;
         ally.motion618 = 1u; ally.routePresentB8b = 1u;
         ally.hasVisible = true; ally.visible = {30, 0, 24, 0, 0, 0, 0, 0};
@@ -5675,12 +5676,20 @@ void testPe32CfgGuardRegressionsB(const std::filesystem::path &installRoot) {
         gooey.sourceCreatureId = 0; gooey.remainingTicks = 120; gooey.aux1d6 = 9;
         midWorld.effects.push_back(gooey);
 
+        // Active ET 30 Ornithopter (spell 84) warmup targeting wizard 0 (remainingTicks = 2 -> equips at +3 ticks).
+        mnm::assets::SavedWorldEffect orni{};
+        orni.effectId = 10u; orni.effectType = 30u; orni.spellId = 84; orni.owner = 0;
+        orni.tileX = p0.x; orni.tileY = p0.y; orni.tileZ = p0.z;
+        orni.fineX = p0.x * 32 + 16; orni.fineY = p0.y * 32 + 16; orni.fineZ = p0.z * 16 + 8;
+        orni.sourceCreatureId = 0; orni.targetCreatureId = 0; orni.remainingTicks = 2;
+        midWorld.effects.push_back(orni);
+
         const auto midRep = midSess.applyOriginalSavedWorld(midWorld, midCamp);
         midSess.setSimulationTick(42u);
         const auto &mc = midSess.continuation();
         require(midRep.restoredWizards == 1u && midRep.restoredCreatures == 1u &&
-                    midRep.restoredDeadCorpses == 1u && midRep.restoredActiveEffects == 1u,
-                "expected wizard, creature, dead corpse, and active Gooey Blob restored");
+                    midRep.restoredDeadCorpses == 1u && midRep.restoredActiveEffects == 2u,
+                "expected wizard, creature, dead corpse, Gooey Blob, and ET 30 Ornithopter restored");
         require(mc.native.tick == 42u && mc.scheduler.phase20 == 2 &&
                     mc.scheduler.phase90 == 42 &&
                     mc.native.ownerVisibility->scan.phase == 6u,
@@ -5708,6 +5717,8 @@ void testPe32CfgGuardRegressionsB(const std::filesystem::path &installRoot) {
                     mc.native.pe32PhaseSlots[corpseSlot] == 4u &&
                     ra.substate == 5u && ra.routePhase == 1u && ra.cooldown == 7u &&
                     mc.execution[allySlot].rangedLatch == 1u &&
+                    mc.execution[allySlot].routeRenewal == 1u &&
+                    mc.maintenance[allySlot].recent6b0 == 7u &&
                     mc.execution[allySlot].absorptionTimer == 12u &&
                     mc.maintenance[allySlot].suspension == -3 &&
                     mc.movement[allySlot].landingKind == 6u &&
@@ -5727,9 +5738,23 @@ void testPe32CfgGuardRegressionsB(const std::filesystem::path &installRoot) {
           }
         }
         require(foundGooeyZone, "expected active Gooey Blob persistentZone restored with exact timers");
-        // Stepping forward after mid-battle restore must not throw or violate invariants.
+        bool foundOrniEt30 = false;
+        for (const auto &ef : mc.native.wizards->effects) {
+          if (ef.active && ef.spell == 84u && ef.extended &&
+              ef.extended->kind == mnm::command_session::NativeExtendedEffectKind::castDelivery &&
+              ef.extended->hopsRemaining == 30u && ef.extended->pulseInterval == 3u &&
+              ef.extended->target == 0u && ef.placement.active && ef.placement.initialized) {
+            foundOrniEt30 = true;
+          }
+        }
+        require(foundOrniEt30, "expected active ET 30 Ornithopter castDelivery restored with valid placement");
+        // Stepping forward after mid-battle restore must not throw or violate invariants,
+        // and must complete the restored ET 30 Ornithopter warmup cleanly.
         for (int k = 0; k < 5; ++k)
           midSess.step();
+        require(midSess.continuation().world.creatures[0].animationKind == 3u &&
+                    midSess.continuation().maintenance[0].flight809 > 0u,
+                "expected restored ET 30 Ornithopter to equip wizard 0 after remainingTicks+1");
       }
 
       // Regression: validateNativeOwnerSources must allow expandedPool + mixedSourceSplits

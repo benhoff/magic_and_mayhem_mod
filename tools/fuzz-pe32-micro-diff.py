@@ -6968,7 +6968,7 @@ def generate_sav_continue_motifs() -> list[FuzzCase]:
                 _fmt_cast(22, 85, 0, 0, (10, 71, 4), (10, 71, 4)),
                 "move 51 0 14 71 4",
                 "move 52 1 9 69 4",
-                "save 56 0 0",
+                "save 56 0 0 1",
                 "reseed 56 16101",
                 # Post-save: continue mid-stride march + cast Cure (41) + attack enemy.
                 "attack 62 1 3",
@@ -6990,7 +6990,7 @@ def generate_sav_continue_motifs() -> list[FuzzCase]:
                 _fmt_cast(14, 46, 0, 2, (10, 71, 4), (8, 67, 4)),
                 _fmt_cast(24, 65, 0, -1, (10, 71, 4), (8, 67, 4)),
                 "move 36 0 12 71 4",
-                "save 42 0 0",
+                "save 42 0 0 1",
                 "reseed 42 16102",
                 # Post-save: Disenchant (43) Troll (2) + attack + Fireball (71).
                 _fmt_cast(48, 43, 0, 2, (12, 71, 4), (8, 67, 4)),
@@ -7011,7 +7011,7 @@ def generate_sav_continue_motifs() -> list[FuzzCase]:
                 _fmt_cast(4, 62, 0, 3, (10, 71, 4), (11, 64, 4)),
                 _fmt_cast(20, 10, 0, -1, (10, 71, 4), (12, 71, 4)),
                 "move 36 0 11 70 4",
-                "save 40 0 0",
+                "save 40 0 0 1",
                 "reseed 40 16104",
                 # Post-save: Raise Dead (52) on the restored corpse + move + attack with summon.
                 _fmt_cast(46, 52, 0, -1, (11, 70, 4), (14, 63, 4)),
@@ -7031,7 +7031,7 @@ def generate_sav_continue_motifs() -> list[FuzzCase]:
                 # mid-stride toward doorway and move Cornelius away from PalaceGuard, then save at tick 22.
                 "move 4 0 18 57 6",
                 "move 14 1 8 50 7",
-                "save 22 0 0",
+                "save 22 0 0 1",
                 "reseed 22 16105",
                 # Post-save: continue through opened doorway + summon Brownie (1) + attack PalaceGuard (2).
                 "move 28 1 8 48 7",
@@ -7051,7 +7051,7 @@ def generate_sav_continue_motifs() -> list[FuzzCase]:
                 # into Cornelius's carried inventory (+0x17c), then save at tick 60 (outside Redcap repeats loop).
                 "move 4 1 14 53 4",
                 "move 54 0 12 71 4",
-                "save 60 0 0",
+                "save 60 0 0 1",
                 "reseed 60 16107",
                 # Post-save: use restored Fruit item from inventory (slot 0) + Fireball hostile Redcap (2).
                 "use_item 66 0 0",
@@ -7073,7 +7073,7 @@ def generate_sav_continue_motifs() -> list[FuzzCase]:
                 _fmt_cast(12, 84, 0, 0, (49, 76, 6), (49, 76, 6)),
                 "move 28 0 49 74 6",
                 "move 30 1 50 75 6",
-                "save 34 0 0",
+                "save 34 0 0 1",
                 "reseed 34 16106",
                 # Post-save: cast Lightning (72) at hostile Skeleton (2) & attack.
                 _fmt_cast(42, 72, 0, 2, (49, 74, 6), (48, 73, 6)),
@@ -7154,7 +7154,7 @@ def generate_random_sav_continue_case(
     cmds: list[str] = [f"reseed 1 {prng_seed}"]
     for t in pre_ticks:
         cmds.append(_emit_action(t))
-    cmds.append(f"save {save_tick} 0 0")
+    cmds.append(f"save {save_tick} 0 0 1")
     cmds.append(f"reseed {save_tick} {post_seed}")
     for t in post_ticks:
         cmds.append(_emit_action(t))

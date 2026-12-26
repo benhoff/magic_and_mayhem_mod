@@ -478,6 +478,9 @@ static void load_command_script(const char *path) {
       int wait_ok = 0;
       int32_t wait_val = parse_i32_token(&p, &wait_ok);
       cmd.a1 = (wait_ok && wait_val > 0) ? (uint32_t)wait_val : 0u; /* optional max quiet wait ticks */
+      int norm_ok = 0;
+      int32_t norm_val = parse_i32_token(&p, &norm_ok);
+      cmd.a2 = (norm_ok && norm_val > 0) ? 1u : 0u; /* optional 1 => apply Anim::Load seek (0x00465370) */
     } else if (token_eq(word, wlen, "iface")) {
       cmd.kind = ORACLE_CMD_IFACE;
       cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
@@ -1560,6 +1563,52 @@ static void dispatch_scheduled_commands(uint32_t tick) {
         if (accepted) {
           g_pending_saved_slot = (int32_t)cmd->a0;
           g_pending_saved_tick = tick;
+          /* Optional sav-continue reload parity (cmd->a2 != 0): Anim::Save (0x00465180)
+           * omits elapsed (+0x10) and decremented repeats (+0x14), and Anim::Load
+           * (0x004652a0 -> 0x00465370) reconstructs every saved Creature Anim from
+           * (animId, reverse, frameIndex) with elapsed = 0. Invoke 0x00465370 directly
+           * on active Creature Anim slots so live Wine matches retail LoadGame state. */
+          if (cmd->a2 != 0u && read_u32_safe(0x00465370u) == 0xf18b5655u) {
+            typedef void (__attribute__((thiscall)) *AnimSeekFn)(void *, int32_t);
+            AnimSeekFn anim_seek = (AnimSeekFn)0x00465370u;
+            static const uint32_t kCreatureAnimOffs[7] = {
+                0x00b0u, 0x012cu, 0x079cu, 0x07d5u, 0x0825u, 0x0859u, 0x088du};
+            uint32_t cbase = read_u32_safe(0x006def58u);
+            uint32_t ccap = read_u32_safe(0x006def5cu);
+            uint32_t chi = read_u32_safe(0x006df180u);
+            uint32_t lim = (chi < ccap) ? chi : ccap;
+            if (lim > 512u) lim = 512u;
+            if (cbase >= 0x00010000u) {
+              for (uint32_t sl = 0u; sl < lim; ++sl) {
+                uint32_t cp = cbase + sl * 0xe4bu;
+                if (read_u32_safe(cp + 0x04u) == 0u)
+                  continue;
+                for (uint32_t ai = 0u; ai < 7u; ++ai) {
+                  uint32_t ap = cp + kCreatureAnimOffs[ai];
+                  uint32_t data_ptr = read_u32_safe(ap + 0x1cu);
+                  uint32_t active = read_u32_safe(ap + 0x08u);
+                  int32_t seq_id = (int32_t)read_u32_safe(ap + 0x00u);
+                  uint32_t pc_ptr = read_u32_safe(ap + 0x18u);
+                  if (data_ptr < 0x00010000u || active == 0u || seq_id < 0 ||
+                      pc_ptr < 0x00010000u)
+                    continue;
+                  uint32_t starts_ptr = read_u32_safe(data_ptr + 0x04u);
+                  uint32_t recs_ptr = read_u32_safe(data_ptr + 0x08u);
+                  if (starts_ptr < 0x00010000u || recs_ptr < 0x00010000u)
+                    continue;
+                  uint32_t seq_start = read_u32_safe(starts_ptr + (uint32_t)seq_id * 4u);
+                  uint32_t base = recs_ptr + seq_start * 44u;
+                  if (pc_ptr < base)
+                    continue;
+                  uint32_t byte_off = pc_ptr - base;
+                  if (byte_off > 44u * 4096u)
+                    continue;
+                  int32_t frame_idx = (int32_t)(byte_off / 44u);
+                  anim_seek((void *)(uintptr_t)ap, frame_idx);
+                }
+              }
+            }
+          }
         }
       }
     } else if (cmd->kind == ORACLE_CMD_IFACE || cmd->kind == ORACLE_CMD_IFACE_EVT) {

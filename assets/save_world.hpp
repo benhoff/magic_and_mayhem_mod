@@ -127,6 +127,8 @@ struct SavedWorldCreature {
     std::uint32_t marker6a0=0u; // esi+0x6a0 (b469+280): ranged/route marker
     std::uint32_t targetMovingAttacker6a4=0u; // esi+0x6a4 (b469+284): moving attacker PE32 slot+1
     std::int32_t alternateTarget6a8=-1; // esi+0x6a8 (b469+288): alternate target PE32 creature ID or -1
+    std::uint32_t routeRenewal6ac=0u; // esi+0x6ac (b469+292): disengage/renewal flag (0x0050fc2e)
+    std::uint32_t recent6b0=0u; // esi+0x6b0 (b469+296): cached-attacker suppression timer
     std::uint8_t block71c=0u; // esi+0x71c (b469+344)
     std::uint8_t block71d=0u; // esi+0x71d (b469+345)
     std::uint8_t block722=0u; // esi+0x722 (b469+350): reverse-walk flag

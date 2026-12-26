@@ -238,10 +238,9 @@ bool handleWizardEquip(TargetedApplyContext &ctx) {
     ctx.target.animationKind = 3u;
     ctx.maint.flight110 = 0;
     ctx.maint.flight809 = ctx.dur;
-    // Exact Chaos.exe ET 30 (Ornithopter): keep the effect slot occupied for
-    // the duration of the equip so later allocations match exact slot reuse order.
-    if (ctx.s.economy.originalRules)
-      ctx.ex.remainingTicks = std::max(ctx.ex.remainingTicks, ctx.maint.flight809);
+    // Exact Chaos.exe 0x0048e3c5..0x0048e3d0 -> 0x0048ce8d -> 0x004943f0:
+    // Ornithopter (mode 3) passes NULL effectPtr to Creature::EquipWizardMode
+    // and destroys ET 30 immediately upon equipping (unlike Scythian Bow ET 52).
     break;
   case game::Pe32WizardEquipMode::none:
     break;

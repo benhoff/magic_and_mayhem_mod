@@ -40,7 +40,7 @@ def check_command_syntax(lines: tuple[str, ...]) -> None:
         elif op == "give_item":
             assert len(toks) == 4
         elif op == "save":
-            assert len(toks) == 4
+            assert len(toks) in (4, 5)
         elif op == "cast":
             assert len(toks) == 11
             spell = int(toks[2])
@@ -122,8 +122,10 @@ def main() -> int:
     assert ai_duel_arenas == {
         "celtic1_enemy_wizard_duel",
         "greek1_multi_wizard_duel",
+        "greek12_labyrinth_boss_trio",
         "medieval1_castle_wizard_duel",
         "medieval16_overlord_multi_wizard_boss_duel",
+        "medieval16_overlord_finale_clash",
     }, f"unexpected ai_duel arenas: {ai_duel_arenas}"
     realms = {mod.ARENAS[a].realm for a in mod.ARENAS}
     assert realms == {"Celtic", "Greek", "Medieval"}, f"expected all 3 realms, got {realms}"
@@ -199,7 +201,7 @@ def main() -> int:
         assert sm.sav_save_tick is not None and 0 < sm.sav_save_tick < sm.ticks
         assert sm.arena in mod.ARENAS
         check_command_syntax(sm.commands)
-        assert f"save {sm.sav_save_tick} 0 0" in sm.commands
+        assert f"save {sm.sav_save_tick} 0 0 1" in sm.commands
         assert any(c.startswith(f"reseed {sm.sav_save_tick} ") for c in sm.commands)
     for seed in range(1, 21):
         s1 = mod.generate_random_sav_continue_case(seed, ticks=86, num_commands=6)
@@ -208,7 +210,7 @@ def main() -> int:
         assert s1.sav_save_tick is not None and 0 < s1.sav_save_tick < s1.ticks
         assert s1.arena in mod.ARENAS
         check_command_syntax(s1.commands)
-        assert f"save {s1.sav_save_tick} 0 0" in s1.commands
+        assert f"save {s1.sav_save_tick} 0 0 1" in s1.commands
 
     # 2e. Verify deterministic random evt-traps-diplomacy generator & compare_evt diffing.
     for seed in range(1, 21):

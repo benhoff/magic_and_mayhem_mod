@@ -664,8 +664,12 @@ void restoreSavedActorsRuntimeState(
     actor.routePhase = sc.routePhase688;
     actor.range = sc.range68c;
     actor.routeMode = sc.routeMode698;
-    if (slot < c.execution.size())
+    if (slot < c.execution.size()) {
       c.execution[slot].marker6a0 = sc.marker6a0;
+      c.execution[slot].routeRenewal = sc.routeRenewal6ac;
+    }
+    if (slot < c.maintenance.size())
+      c.maintenance[slot].recent6b0 = sc.recent6b0;
     if (sc.action != 0u)
       actor.ai.action = sc.action;
     if (slot < c.execution.size()) {
@@ -1061,6 +1065,8 @@ void restoreSavedActiveEffects(
     } else if (et == 33u && (spellId == 65u || spellId == 69u || spellId == 70u ||
                              spellId == 91u || spellId == 92u)) {
       extKind = cs::NativeExtendedEffectKind::totem;
+    } else if (et == 30u && (spellId == 82u || spellId == 83u || spellId == 84u)) {
+      extKind = cs::NativeExtendedEffectKind::castDelivery;
     } else if ((spellId == 35u || spellId == 75u || spellId == 76u || spellId == 77u) &&
                et != 6u && et != 7u && et != 30u && et != 8u && et != 13u && et != 17u) {
       extKind = cs::NativeExtendedEffectKind::persistentZone;
@@ -1108,6 +1114,12 @@ void restoreSavedActiveEffects(
     ex.kind = extKind;
     ex.source = srcSlot < c.world.creatures.size() ? srcSlot : 0u;
     ex.target = UINT32_MAX;
+    if (se.targetCreatureId >= 0) {
+      if (const auto tit = pe32IdToSlot.find(static_cast<std::uint32_t>(se.targetCreatureId));
+          tit != pe32IdToSlot.end()) {
+        ex.target = tit->second;
+      }
+    }
     ex.owner = static_cast<unsigned>(std::clamp(nativeOwner, 0, 7));
     ex.origin = cell;
     ex.aim = cell;
@@ -1135,6 +1147,49 @@ void restoreSavedActiveEffects(
       ex.pulseCounter = (se.aux1d6 > 0 && se.aux1d6 <= static_cast<std::int32_t>(ex.pulseInterval))
                             ? static_cast<unsigned>(se.aux1d6)
                             : ex.pulseInterval;
+    } else if (et == 30u) {
+      // Exact Chaos.exe ET 30 (equipment warmup for Scythian Bow 82 / Excalibur 83 /
+      // Ornithopter 84, 0x004980e8): decrements timer (+0x1da) while > 0, then fires
+      // 0x0048b0f0 on the following tick (savTick + remainingTicks + 1).
+      const unsigned rem =
+          (se.remainingTicks >= 0 && se.remainingTicks <= 1000000)
+              ? static_cast<unsigned>(se.remainingTicks)
+              : 0u;
+      ex.hopsRemaining = 30u;
+      ex.pulseInterval = rem + 1u;
+      ex.pulseCounter = 0u;
+      ex.remainingTicks = ex.pulseInterval + 1u;
+      const unsigned spanFx = static_cast<unsigned>(std::max(1, dims.x * 32));
+      const unsigned spanFy = static_cast<unsigned>(std::max(1, dims.y * 32));
+      const unsigned maxFz = static_cast<unsigned>(std::max(0, dims.z * 16 - 1));
+      const unsigned uFx =
+          (se.fineX >= 0 && static_cast<unsigned>(se.fineX) < spanFx)
+              ? static_cast<unsigned>(se.fineX)
+              : static_cast<unsigned>(std::max(0, cell.x)) * 32u + 16u;
+      const unsigned uFy =
+          (se.fineY >= 0 && static_cast<unsigned>(se.fineY) < spanFy)
+              ? static_cast<unsigned>(se.fineY)
+              : static_cast<unsigned>(std::max(0, cell.y)) * 32u + 16u;
+      const unsigned uFz =
+          (se.fineZ >= 0 && static_cast<unsigned>(se.fineZ) <= maxFz)
+              ? static_cast<unsigned>(se.fineZ)
+              : static_cast<unsigned>(std::max(0, cell.z)) * 16u + 8u;
+      ef.placement.active = true;
+      ef.placement.initialized = true;
+      ef.placement.units = {uFx, uFy, uFz};
+      ef.placement.position = {uFx >> 5, uFy >> 5, uFz >> 4};
+      ef.placement.cell =
+          (ef.placement.position[2] * static_cast<unsigned>(dims.y) +
+           ef.placement.position[1]) *
+              static_cast<unsigned>(dims.x) +
+          ef.placement.position[0];
+      ef.placement.parameters[0] = uFx;
+      ef.placement.parameters[1] = uFy;
+      ef.placement.parameters[2] = uFz;
+      ef.placement.parameters[3] = uFx;
+      ef.placement.parameters[4] = uFy;
+      ef.placement.parameters[5] = uFz;
+      ef.placement.parameters[6] = 0u;
     } else {
       ex.pulseInterval = (sm && sm->data1 > 0) ? static_cast<unsigned>(sm->data1) : 1u;
       ex.pulseCounter = 0u;

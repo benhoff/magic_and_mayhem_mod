@@ -400,6 +400,8 @@ void Reader::creature() {
         rec.marker6a0=persistence_detail::word(c.b,b469Off+280u);
         rec.targetMovingAttacker6a4=persistence_detail::word(c.b,b469Off+284u);
         rec.alternateTarget6a8=persistence_detail::signedWord(c.b,b469Off+288u);
+        rec.routeRenewal6ac=persistence_detail::word(c.b,b469Off+292u);
+        rec.recent6b0=persistence_detail::word(c.b,b469Off+296u);
         rec.block71c=c.b[b469Off+344u];
         rec.block71d=c.b[b469Off+345u];
         rec.block722=c.b[b469Off+350u];
@@ -686,6 +688,8 @@ bool encodeSavedWorldCreature(
     putI32(b469, 280u, static_cast<std::int32_t>(creature.marker6a0));
     putI32(b469, 284u, static_cast<std::int32_t>(creature.targetMovingAttacker6a4));
     putI32(b469, 288u, creature.alternateTarget6a8);
+    putI32(b469, 292u, static_cast<std::int32_t>(creature.routeRenewal6ac));
+    putI32(b469, 296u, static_cast<std::int32_t>(creature.recent6b0));
     b469[344u] = creature.block71c;
     b469[345u] = creature.block71d;
     b469[350u] = creature.block722;
