@@ -383,6 +383,18 @@ void pulseStickyHazardZone(ZoneTickContext &ctx) {
           ctx.c.native.cells[nIdx].flags |= 0x20u;
           ++ctx.c.native.cellEpoch;
           cs::NativeCreatureGeometry(ctx.c, ctx.profile.native).syncEditedCell(nIdx);
+          // Exact Chaos.exe 0x004954ce..0x00495503 (InitEffect 0x19 GOOEY_BLOBSTART):
+          // immediately call EnterEntangledBehavior6 (0x0050cf30) on any living occupant
+          // of the newly sprouted blob tile (including wizards and caster-owned units).
+          if (ctx.s.economy.originalRules &&
+              ctx.c.native.cells[nIdx].occupant != 0xffffu) {
+            const unsigned occSlot = unsigned(ctx.c.native.cells[nIdx].occupant - 1u);
+            if (occSlot < ctx.c.world.creatures.size()) {
+              auto &occ = ctx.c.world.creatures[occSlot];
+              if (living(occ))
+                (void)enterEntangledBehavior6(ctx.c, ctx.profile, ctx.commands, occ);
+            }
+          }
         }
       }
     }

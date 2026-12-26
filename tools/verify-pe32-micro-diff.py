@@ -3061,7 +3061,7 @@ def diff_micro_traces(
                     first_sound_div = div
 
         # 3b. Optional per-tick spell/effect/ranged/artifact 3D SFX comparison
-        if compare_sounds_3d:
+        if compare_sounds_3d and tick >= eff_delta_min:
             w_s3 = sorted(w_sounds3d_by_tick.get(tick, []))
             n_s3 = sorted(n_sounds3d_by_tick.get(tick, []))
             if w_s3 != n_s3:

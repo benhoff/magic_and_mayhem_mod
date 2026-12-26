@@ -211,12 +211,15 @@ void tickTargetedExtendedEffect(cs::Continuation &c, const Profile &profile,
         auto &tgt = c.world.creatures.at(ex.target);
         const auto &mt = c.maintenance.at(ex.target);
         // Exact Chaos.exe 0x0048bd56..0x0048bd8b -> 0x0050ab30 -> 0x00522880:
-        // Levitate ET 11 applies to wizards as well as creatures (no !isWizardKind guard).
+        // Levitate ET 11 checks ONLY flight110 (+0x110) == 0, mode (+0xa0) == 0,
+        // and health (+0xe4) != 0 (no !isWizardKind and no !canFly/!flag104 guard —
+        // natural flyers on the ground still reset, arm the 13-tick platform warmup,
+        // and emit 716; 0x00520ceb handles species->canFly on platform completion).
         // When already levitating (mt.status819 > 0), 0x00522883..0x0052290a skips the
         // 13-tick platform warmup and immediately overwrites status819 = Duration / MR
         // while 0x0048bda2 plays 716 (0x2cc).
         if (living(tgt) && !tgt.block7c &&
-            mt.status819 > 0u && mt.flight110 == 0u &&
+            mt.status819 > 0u && mt.flight110 == 0u && tgt.mode == 0u &&
             tgt.block723 == 0u && mt.status114 == 0u && mt.status8cd == 0 &&
             !isTargetMagicImmune(c, ex.target)) {
           applyTargetedStatus(c, profile, commands, fx, s, 80u, ex);
@@ -225,7 +228,8 @@ void tickTargetedExtendedEffect(cs::Continuation &c, const Profile &profile,
           return;
         }
         if (living(tgt) && !tgt.block7c &&
-            mt.status819 == 0u && tgt.ai.flying == 0u && tgt.flag104 == 0u &&
+            mt.status819 == 0u && mt.flight110 == 0u && tgt.mode == 0u &&
+            tgt.ai.flying == 0u &&
             tgt.block723 == 0u && mt.status114 == 0u && mt.status8cd == 0 &&
             !isTargetMagicImmune(c, ex.target)) {
           commands.reset(tgt);

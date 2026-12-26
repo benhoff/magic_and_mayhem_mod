@@ -379,9 +379,13 @@ bool handleLevitate(TargetedApplyContext &ctx) {
                 ctx.ex.target, 80u, ctx.target.ai.position});
     return true;
   }
+  const bool postWarmupNaturalFlyer =
+      ctx.s.economy.originalRules && ctx.ex.appliedCount > 0u &&
+      targetCanFly(ctx.profile, ctx.target);
   const game::Pe32LevitateTargetState levState{
       targetEligible,
-      ctx.maint.status819 > 0 || ctx.target.ai.flying != 0 || ctx.target.flag104 != 0,
+      ctx.maint.status819 > 0 || ctx.target.ai.flying != 0 ||
+          (!postWarmupNaturalFlyer && ctx.target.flag104 != 0),
       ctx.target.block723 != 0 || ctx.maint.status114 != 0 || ctx.maint.status8cd != 0,
       ctx.maint.status819 > 0,
   };

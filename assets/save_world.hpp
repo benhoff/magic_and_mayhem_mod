@@ -169,6 +169,7 @@ struct SavedWorldCreature {
     std::int32_t initialSampleCursorB93=-1; // esi+0xb93 (s737Off+641): (initialSamplePtr - type_d8)/4 or -1
     std::int32_t homeX=0,homeY=0,homeZ=0; // esi+0xbc3..0xbcb (s737Off+689..697): AI home/reference tile
     bool hasHome=false;
+    std::int32_t regionDestX=0,regionDestY=0,regionDestZ=0; // esi+0xdd3..0xddb (tail129Off+0..8): regional path destination
     std::int32_t suspensionDdf=0; // esi+0xddf (tail129Off+12): negative fire/suspension counter
     std::uint32_t blockDE3=0u; // esi+0xde3 (tail129Off+16)
     std::int32_t regionDe7=-1; // esi+0xde7 (tail129Off+20): navigation region index (-1 = none)
@@ -198,13 +199,26 @@ struct SavedWorldEffect {
     std::int32_t tileX=0,tileY=0,tileZ=0;    // +0x08..+0x10
     std::int32_t worldX=0,worldY=0,worldZ=0; // +0x14..+0x1c
     std::int32_t fineX=0,fineY=0,fineZ=0;    // +0x2c..+0x34
+    std::int32_t dstFineX=0,dstFineY=0,dstFineZ=0; // +0x38..+0x40 (fcOff+0x0c..+0x14)
     std::int32_t sourceCreatureId=-1; // +0x44 (fcOff+0x18)
     std::int32_t targetCreatureId=-1; // +0x48 (fcOff+0x1c)
     std::int32_t spellId=-1;        // +0x4c (fcOff+0x20)
     std::int32_t owner=-1;          // +0x50 (fcOff+0x24)
+    std::uint32_t flag5c=0;         // +0x5c (fcOff+0x30)
+    std::int32_t aux60=0;           // +0x60 (fcOff+0x34: ballistic originX or BlastWave cell power)
+    std::int32_t originY64=0;       // +0x64 (fcOff+0x38: ballistic originY)
+    std::int32_t originZ68=0;       // +0x68 (fcOff+0x3c: ballistic originZ)
+    std::array<std::uint32_t,3> velBits6c{}; // +0x6c..+0x74 (fcOff+0x40..+0x48: float vx/vy/vz)
+    std::int32_t frame78=0;         // +0x78 (fcOff+0x4c: ballistic frame counter)
+    SavedWorldAnimRef anim{};       // +0x160 (when attached != 0)
     std::int32_t aux1a2=0;          // +0x1a2 (tail9a+0x0e)
+    std::int32_t accDist1ce=0;      // +0x1ce (tail9a+0x3a: accumulated ray distance)
     std::int32_t remainingTicks=0;  // +0x1d2 (tail9a+0x3e) remaining lifetime ticks
     std::int32_t aux1d6=0;          // +0x1d6 (tail9a+0x42)
+    std::int32_t aux1da=0;          // +0x1da (tail9a+0x46)
+    std::array<std::int32_t,3> launchOrigin1de{}; // +0x1de..+0x1e6 (tail9a+0x4a..+0x52)
+    std::array<std::int32_t,3> lastBlast1f6{};    // +0x1f6..+0x1fe (tail9a+0x62..+0x6a)
+    std::array<std::int32_t,3> prevCell202{};     // +0x202..+0x20a (tail9a+0x6e..+0x76)
 };
 // Semantic PE32 active world object extracted from ObjectManager::Save (0x00544ee0 / 0x00544350).
 struct SavedWorldObject {
@@ -251,6 +265,33 @@ struct SavedWorldEventArea {
     std::int32_t x2=0,y2=0,z2=0;
     std::string name;
 };
+struct SavedWorldNavigationRepairEntry {
+    std::int32_t region = -1;
+    std::int32_t mode = -1;
+    std::int32_t priority = -1;
+};
+struct SavedWorldNavigationMaintenance {
+    bool populated = false;
+    SavedWorldNavigationConnection working{};
+    SavedWorldNavigationConnection previous{};
+    std::vector<SavedWorldNavigationRepairEntry> queue; // 1345 entries
+    std::uint32_t read = 0;
+    std::uint32_t write = 0;
+    std::int32_t active = -1;
+    std::int32_t other = 0;
+    std::int32_t stage = 0;
+    std::int32_t height = 0;
+    std::int32_t remaining = 0;
+    bool opening = false;
+    bool closing = false;
+};
+struct SavedWorldMagicMistColumn {
+    std::uint32_t x = 0;
+    std::uint32_t y = 0;
+    std::int8_t zMin = 0;
+    std::int8_t zMax = 0;
+    std::uint16_t life = 0;
+};
 struct SavedWorld {
     Bytes raw;
     std::string mapPath;
@@ -266,6 +307,9 @@ struct SavedWorld {
     std::vector<std::int8_t> mapShroudGrid; // Map+0x7dc persistent 3D explored FOW shroud (size ((depth+1)/2)*w*h)
     std::vector<SavedWorldEventArea> mapEventAreas; // Map+0x66b2 (0x0049f3f0, map-list-72, 72 B each)
     std::vector<SavedWorldNavigationRegion> navigationRegions; // RegionManager::Save (0x006eaf08, 660 B each)
+    SavedWorldNavigationMaintenance navigationMaintenance; // RegionManager::Save 0x6878 repair queue & cursor
+    std::vector<SavedWorldMagicMistColumn> magicMistColumns; // MagicMist::Save (0x005346f0, active columns)
+    std::uint32_t magicMistPhase=0;
     std::vector<WorldBlock> blocks;
     std::vector<SavedWorldStateSlot> stateSlots;
     std::vector<SavedWorldCreature> creatures;

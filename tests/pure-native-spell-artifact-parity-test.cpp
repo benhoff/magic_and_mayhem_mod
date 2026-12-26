@@ -11181,6 +11181,196 @@ void testFuzzFrontier627To642Parity(const std::filesystem::path &install) {
   }
 }
 
+void testSavContinueFuzzParity(const std::filesystem::path &install) {
+  // 1. Levitate (80) ET 11 on a grounded natural flyer (species 12, flag104 != 0):
+  //    Under originalRules, Chaos.exe (0x0048bd56 -> 0x00520ceb) does NOT reject
+  //    grounded natural flyers; it resets stunned behavior (8 -> 1), emits 716,
+  //    and arms the 13-tick platform warmup.
+  {
+    auto prof = makeTestProfile(install, {12u}, {{12u, 1}}, {80u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 7101);
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[1].ai.active = false;
+      placeActorAt(c, prof, 0u, {10, 10, 2});
+      placeActorAt(c, prof, 2u, {12, 10, 2});
+      auto &flyer = c.world.creatures[2];
+      flyer.ai.flying = 0u;
+      flyer.flag104 = 1u;
+      flyer.ai.behavior = 8u;
+      flyer.mode = 0u;
+      c.maintenance[2].flight110 = 0u;
+      c.maintenance[2].status819 = 0u;
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0, 80, 2));
+    bool sawLevitateSound = false;
+    bool sawBehaviorReset = false;
+    for (int t = 0; t < 25; ++t) {
+      live.step();
+      for (const auto &cue : encounter::simulationCues(live.continuation())) {
+        if (cue.kind == encounter::SimulationCueKind::effectCue &&
+            cue.spellOrCueId == game::kPe32SoundLevitate)
+          sawLevitateSound = true;
+      }
+      if (live.continuation().world.creatures[2].ai.behavior != 8u)
+        sawBehaviorReset = true;
+    }
+    require(sawLevitateSound && sawBehaviorReset,
+            "Levitate (80) on grounded natural flyer must reset behavior and emit 716");
+  }
+
+  // 2. Disenchant (43) preserves mundane burning status744 under originalRules (0x0048bae0)
+  //    while clearing magical buffs (status778 Haste), and restored disenchantNodes drain on fireTick.
+  {
+    auto prof = makeTestProfile(install, {5u}, {{5u, 1}}, {43u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 7102);
+    m::Cell tgtCell{};
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[1].ai.active = false;
+      placeActorAt(c, prof, 0u, {10, 10, 2});
+      placeActorAt(c, prof, 2u, {12, 10, 2});
+      auto &tActor = c.world.creatures[2];
+      tActor.ai.owner = 0;
+      tgtCell = {tActor.ai.position.x, tActor.ai.position.y,
+                 tActor.ai.position.z + int(std::max(1u, tActor.height) >> 1)};
+      c.execution[2].power84 = 1u;
+      c.maintenance[2].status778 = 200u;
+      c.maintenance[2].status744 = 80u;
+      c.maintenance[2].status748 = 1u;
+      c.native.wizards->disenchantNodes.push_back(
+          cs::NativeWizardState::Pe32DisenchantNode{c.native.tick + 2u, tgtCell, 10000, 0u});
+    });
+    for (int t = 0; t < 5; ++t)
+      live.step();
+    const auto &c = live.continuation();
+    require(c.native.wizards->disenchantNodes.empty(),
+            "Restored disenchantNodes must drain when tick >= fireTick");
+    require(c.maintenance[2].status778 == 0u,
+            "Disenchant (43) must strip magical Haste (status778)");
+    require(c.maintenance[2].status744 > 0u,
+            "Disenchant (43) must preserve mundane on-fire status744 under originalRules");
+  }
+
+  // 3. Cure (41) ET 77 silent cancel on mid-swirl target death (0x00499a4a..0x00499a5d):
+  //    Under originalRules, killing the target mid-swirl destroys the effect silently
+  //    with no kPe32SoundSpellFail (1011) cue and no mana refund.
+  {
+    auto prof = makeTestProfile(install, {5u}, {{5u, 0}, {5u, 1}}, {});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 7103);
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[1].ai.active = false;
+      c.world.creatures[3].ai.active = false;
+      placeActorAt(c, prof, 0u, {10, 10, 2});
+      placeActorAt(c, prof, 2u, {11, 10, 2});
+      c.world.creatures[2].ai.health = 10u;
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0, 41, 2));
+    bool sawCureEffect = false;
+    unsigned manaAfterCast = 0u;
+    for (int t = 0; t < 15 && !sawCureEffect; ++t) {
+      live.step();
+      const auto &c = live.continuation();
+      for (const auto &ef : c.native.wizards->effects) {
+        if (ef.active && !ef.extended && ef.spell == 41u && ef.cure.type == 77u) {
+          sawCureEffect = true;
+          manaAfterCast = c.native.wizards->admission.resource[0];
+          break;
+        }
+      }
+    }
+    require(sawCureEffect, "Cure (41) setup must spawn active ET 77 swirl");
+    // Kill target mid-swirl.
+    live.mutate([](cs::Continuation &c) {
+      c.world.creatures[2].ai.health = 0u;
+      c.world.creatures[2].ai.active = false;
+    });
+    bool saw1011 = false;
+    for (int t = 0; t < 5; ++t) {
+      live.step();
+      for (const auto &cue : encounter::simulationCues(live.continuation())) {
+        if (cue.kind == encounter::SimulationCueKind::effectCue &&
+            cue.spellOrCueId == game::kPe32SoundSpellFail)
+          saw1011 = true;
+      }
+    }
+    bool stillActive = false;
+    for (const auto &ef : live.continuation().native.wizards->effects) {
+      if (ef.active && !ef.extended && ef.spell == 41u && ef.cure.type == 77u)
+        stillActive = true;
+    }
+    require(!stillActive && !saw1011 &&
+                live.continuation().native.wizards->admission.resource[0] <= manaAfterCast,
+            "Cure ET 77 must silently cancel on mid-swirl target death without 1011 or refund");
+  }
+
+  // 4. Gooey Blob (33) ET 25 spread immediately entangles any living occupant on the
+  //    sprouted tile (including caster-owned units, 0x004954ce..0x00495503).
+  {
+    auto prof = makeTestProfile(install, {5u}, {{5u, 0}, {5u, 1}}, {33u});
+    prof.initial.native.wizards->economy.originalRules = true;
+    auto live = encounter::createLive(prof, 7104);
+    m::Cell blobCell{};
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[1].ai.active = false;
+      c.world.creatures[3].ai.active = false;
+      const auto d = c.world.dimensions;
+      auto cellIdx = [&](int x, int y, int z) {
+        return (std::size_t(z) * std::size_t(d.y) + std::size_t(y)) * std::size_t(d.x) +
+               std::size_t(x);
+      };
+      std::uint16_t solidKind = 1u;
+      for (std::uint16_t k = 1u; k < prof.native.terrain.size(); ++k) {
+        if (prof.native.terrain[k].classification_94 == 0x10 &&
+            (prof.native.terrain[k].flags_b0 & 0x08u) != 0u) {
+          solidKind = k;
+          break;
+        }
+      }
+      for (int y = 9; y <= 13 && y < d.y; ++y) {
+        for (int x = 9; x <= 15 && x < d.x; ++x) {
+          c.native.cells[cellIdx(x, y, 1)].kind = solidKind;
+          c.native.cells[cellIdx(x, y, 1)].flags = 0u;
+          for (int z = 2; z < d.z; ++z) {
+            c.native.cells[cellIdx(x, y, z)].kind = 0u;
+            c.native.cells[cellIdx(x, y, z)].flags = 0u;
+          }
+        }
+      }
+      // Make {13, 10, 2} the ONLY walkable neighbor of blobCell {12, 10, 2}
+      // (leave a clear throw corridor from wizard at {10, 10, 2} over {11, 10, 2} by
+      // removing ground under the other 7 neighbors instead of raising walls).
+      for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+          if ((dx == 0 && dy == 0) || (dx == 1 && dy == 0))
+            continue;
+          c.native.cells[cellIdx(12 + dx, 10 + dy, 1)].kind = 0u;
+        }
+      }
+      placeActorAt(c, prof, 0u, {10, 10, 2});
+      blobCell = {12, 10, 2};
+      // Place caster-owned ally on the sole walkable neighbor {13, 10, 2}.
+      placeActorAt(c, prof, 2u, {13, 10, 2});
+      c.world.creatures[2].ai.behavior = 1u;
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeGroundCast(live, 0, 33, blobCell));
+    bool sawEntangled = false;
+    for (int t = 0; t < 120; ++t) {
+      live.step();
+      if (live.continuation().world.creatures[2].ai.behavior == 6u) {
+        sawEntangled = true;
+        break;
+      }
+    }
+    require(sawEntangled,
+            "Gooey Blob ET 25 spread must immediately entangle living occupant (behavior 6)");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -11246,7 +11436,8 @@ int main(int argc, char **argv) try {
   run("BossProgressionXpPe32Parity", testBossProgressionXpPe32Parity);
   run("BossProgressionPe32Parity", testBossProgressionPe32Parity);
   run("FuzzFrontier627To642Parity", testFuzzFrontier627To642Parity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 52 parity suites passed\n";
+  run("SavContinueFuzzParity", testSavContinueFuzzParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 53 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

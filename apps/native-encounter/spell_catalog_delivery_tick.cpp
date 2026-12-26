@@ -113,8 +113,16 @@ bool stepLiveStraightMeteorDelivery(const cs::Continuation &c,
   m::Cell lastBlastCell = curCell;
   const std::size_t terrainCount = profile.native.terrain.size();
 
-  bool arrived = (rx == tx && ry == ty && rz == tz);
+  const bool isIllusionRay = (e.spell == 86u);
+  const unsigned maxRangeFine =
+      (sp.range > 0 ? unsigned(sp.range) : 12u) * 32u + 32u;
+  bool arrived = !isIllusionRay && (rx == tx && ry == ty && rz == tz);
   for (unsigned st = 1u; st <= targetSteps && !arrived; ++st) {
+    if (isIllusionRay && st > maxRangeFine) {
+      ex.appliedCount = 1u; // Expired out of range -> no refund (0x00488b3d return 4)
+      arrived = true;
+      break;
+    }
     ray.step(rx, ry, rz, dummy);
     rx = wrapCoord(rx, spanFx);
     ry = wrapCoord(ry, spanFy);
@@ -154,7 +162,13 @@ bool stepLiveStraightMeteorDelivery(const cs::Continuation &c,
                                                 (rz >> 2) & 3);
       }
       if (blocked) {
-        ex.aim = lastBlastCell;
+        if (isIllusionRay) {
+          ex.target = UINT32_MAX;
+          ex.aim = curCell;
+          ex.appliedCount = 0u;
+        } else {
+          ex.aim = lastBlastCell;
+        }
         arrived = true;
         break;
       }
@@ -182,7 +196,7 @@ bool stepLiveStraightMeteorDelivery(const cs::Continuation &c,
       if (occSlot >= c.world.creatures.size() || occSlot == ex.source)
         continue;
       const auto &occ = c.world.creatures[occSlot];
-      if (!living(occ) || occ.ai.type == 27u)
+      if (!living(occ) || (!isIllusionRay && occ.ai.type == 27u))
         continue;
       const std::int32_t hdx =
           game::pe32TorusSignedDelta(rx, occ.finePosition.x, spanFx);
@@ -191,14 +205,20 @@ bool stepLiveStraightMeteorDelivery(const cs::Continuation &c,
       const std::int32_t hdz = rz - occ.finePosition.z;
       const auto hb = game::Pe32CreatureHitbox::init(int(occ.height), occ.width == 2u);
       if (hb.contains(hdx, hdy, hdz)) {
-        ex.aim = lastBlastCell;
+        if (isIllusionRay) {
+          ex.target = occSlot;
+          ex.aim = {cx, cy, occ.ai.position.z};
+          ex.appliedCount = 0u;
+        } else {
+          ex.aim = lastBlastCell;
+        }
         arrived = true;
         break;
       }
     }
     if (arrived)
       break;
-    if (rx == tx && ry == ty && rz == tz) {
+    if (!isIllusionRay && rx == tx && ry == ty && rz == tz) {
       ex.aim = lastBlastCell;
       arrived = true;
       break;
@@ -906,7 +926,7 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
         BallisticOrbStepResult::handled)
       return;
     liveBallisticArrived = true;
-  } else if (spell == 89u && s.economy.originalRules && e.placement.active &&
+  } else if ((spell == 89u || spell == 86u) && s.economy.originalRules && e.placement.active &&
              dims.x > 0 && dims.y > 0 && dims.z > 0 && !c.native.cells.empty() &&
              (e.placement.parameters[0] != e.placement.parameters[3] ||
               e.placement.parameters[1] != e.placement.parameters[4] ||

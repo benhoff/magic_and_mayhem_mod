@@ -1,7 +1,10 @@
 #include "campaign_mission_internal.hpp"
+#include "encounter_projectiles.hpp"
 #include "region_stitch.hpp"
 #include "species.hpp"
 #include "spell_catalog.hpp"
+#include "../../game/simulation/pe32_ballistic_solver.hpp"
+#include "../../game/simulation/pe32_spell_hazards.hpp"
 #include "../../assets/evt.hpp"
 #include "../../assets/region_recipe.hpp"
 #include "../../assets/ui_config_catalog.hpp"
@@ -857,12 +860,11 @@ void restoreSavedActorsRuntimeState(
           seg.count = count;
           for (unsigned i = 0u; i < 16u; ++i) {
             const std::size_t at = 5u + 7u * i;
-            if (i < count) {
-              seg.route[i].position = {toSigned(w[at]), toSigned(w[at + 1u]),
-                                       toSigned(w[at + 2u])};
-            } else {
-              seg.route[i].position = actor.ai.position;
-            }
+            // Preserve all 16 saved route entries (including i >= count) because
+            // segment completion (0x0050f194) inspects route[count + 2].position
+            // as a regional waypoint lookahead alias.
+            seg.route[i].position = {toSigned(w[at]), toSigned(w[at + 1u]),
+                                     toSigned(w[at + 2u])};
             for (unsigned j = 0u; j < 4u; ++j)
               seg.route[i].remainder[j] = toSigned(w[at + 3u + j]);
           }
@@ -927,6 +929,36 @@ void restoreSavedActorsRuntimeState(
           seg.count = 0u;
           actor.ai.motion = false;
           actor.ai.marker = 0u;
+        }
+      }
+    }
+    // Exact Chaos.exe Creature::Save (0x00527073..0x005270fd):
+    // +0xd03 (regionPending) followed by 50 x int32 regionPath (+0xd07) and
+    // uint32 regionCursor (+0xdcf) = 51 words stored in sc.tailExtension.
+    if (sc.health > 0 && sc.tailExtension && slot < c.actions.segments.size() &&
+        !c.native.regions.empty()) {
+      const auto &ext = *sc.tailExtension;
+      const std::uint32_t regCursor = ext[50];
+      if (regCursor < 50u) {
+        auto &seg = c.actions.segments[slot];
+        bool allValid = true;
+        std::array<int, 50> restoredPath{};
+        for (std::size_t ri = 0u; ri < 50u; ++ri) {
+          const int rid = toSigned(ext[ri]);
+          if (rid != -1 && (rid < 0 || static_cast<std::size_t>(rid) >= c.native.regions.size())) {
+            allValid = false;
+            break;
+          }
+          restoredPath[ri] = rid;
+        }
+        if (allValid) {
+          seg.regionPending = true;
+          seg.regionPath = restoredPath;
+          seg.regionCursor = regCursor;
+          if (c.native.routeMetadata.size() < c.world.creatures.size())
+            c.native.routeMetadata.resize(c.world.creatures.size());
+          c.native.routeMetadata[slot].regionDestination = {
+              sc.regionDestX, sc.regionDestY, sc.regionDestZ};
         }
       }
     }
@@ -1018,15 +1050,18 @@ void restoreSavedActorsRuntimeState(
 
 void restoreSavedActiveEffects(
     cs::Continuation &c,
+    const Profile &profile,
     const CampaignMissionConfig &config,
     const assets::SavedWorld &savedWorld,
     const std::map<std::uint32_t, unsigned> &pe32IdToSlot,
     const std::function<int(std::int32_t, std::string &)> &resolveNativeOwner,
     CampaignMissionSession::OriginalBattleImportReport &report) {
-  if (!c.native.wizards || savedWorld.effects.empty())
+  if (!c.native.wizards ||
+      (savedWorld.effects.empty() && savedWorld.magicMistColumns.empty()))
     return;
   const auto dims = c.world.dimensions;
   auto &wiz = *c.native.wizards;
+  wiz.disenchantNodes.clear();
 
   auto linkGooeyObject = [&](cs::model::Cell pos) {
     if (pos.x < 0 || pos.x >= dims.x || pos.y < 0 || pos.y >= dims.y ||
@@ -1071,13 +1106,388 @@ void restoreSavedActiveEffects(
     return nullptr;
   };
 
-  std::set<std::tuple<unsigned, int, int, int>> seenEffects;
+  auto isLiveBallisticEt6Spell = [](unsigned sid) -> bool {
+    return sid == 33u || sid == 35u || sid == 38u || sid == 43u || sid == 50u ||
+           sid == 52u || sid == 58u || sid == 62u || sid == 65u || sid == 68u ||
+           sid == 69u || sid == 70u || sid == 75u || sid == 76u || sid == 77u ||
+           sid == 81u || sid == 91u || sid == 92u;
+  };
+  std::set<std::tuple<unsigned, unsigned, int, int, int>> seenEffects;
+  bool hasMistWave = false;
+  cs::model::Cell mistCenter{};
+  int mistBestPower = -1;
+  unsigned mistBestFrame = 0u;
+  bool mistHasEt45 = false;
+  unsigned mistMinEt44Rem = UINT32_MAX;
+  unsigned mistOwner = 0u;
+  unsigned mistSource = 0u;
+  const unsigned savTick = savedWorld.counter;
+  const int spanFx = std::max(1, dims.x * 32);
+  const int spanFy = std::max(1, dims.y * 32);
+  const int maxFz = std::max(0, dims.z * 16 - 1);
+  auto wrapSub = [](int v, int span) -> unsigned {
+    int m = v % span;
+    if (m < 0)
+      m += span;
+    return static_cast<unsigned>(m);
+  };
   for (const auto &se : savedWorld.effects) {
     const unsigned et = se.effectType;
     unsigned spellId = se.spellId > 0 ? static_cast<unsigned>(se.spellId) : 0u;
     cs::NativeExtendedEffectKind extKind = cs::NativeExtendedEffectKind::none;
-    if (et == 26u) {
-      spellId = 33u; // Gooey Blob active cell
+    // Collect in-flight Magic Mist (77) ET 44/45 wave cells into a single persistentZone
+    // restored after the loop so 900+ cells never exhaust wiz.effects (64 slots).
+    if ((et == 44u || et == 45u) && spellId == 77u) {
+      hasMistWave = true;
+      const auto mCell = clampSavedTileToArena(config, dims, se.tileX, se.tileY, se.tileZ);
+      const bool betterCenter =
+          (se.aux60 > mistBestPower) ||
+          (se.aux60 == mistBestPower && et == 45u &&
+           (!mistHasEt45 || se.anim.frameIndex > mistBestFrame));
+      if (betterCenter) {
+        mistBestPower = se.aux60;
+        mistCenter = mCell;
+        std::string dummyArmy;
+        mistOwner = (se.owner >= 0 && se.owner < 8)
+                        ? static_cast<unsigned>(std::clamp(resolveNativeOwner(se.owner, dummyArmy), 0, 7))
+                        : 0u;
+        if (se.sourceCreatureId >= 0) {
+          if (const auto sit = pe32IdToSlot.find(static_cast<std::uint32_t>(se.sourceCreatureId));
+              sit != pe32IdToSlot.end()) {
+            mistSource = sit->second;
+          }
+        }
+      }
+      if (et == 45u) {
+        if (!mistHasEt45 || se.anim.frameIndex > mistBestFrame)
+          mistBestFrame = se.anim.frameIndex;
+        mistHasEt45 = true;
+      } else if (se.remainingTicks >= 0) {
+        mistMinEt44Rem = std::min(mistMinEt44Rem, static_cast<unsigned>(se.remainingTicks));
+      }
+      continue;
+    }
+    // Collect in-flight Disenchant (43) ET 44/45 wave cells in exact saved slot order
+    // into wiz.disenchantNodes (mirrors holyWaterNodes for Bury/Holy Water).
+    if ((et == 44u || et == 45u) && spellId == 43u) {
+      unsigned fireTick = savTick + 1u;
+      if (et == 45u) {
+        const unsigned f = se.anim.frameIndex;
+        if (f >= 13u)
+          continue; // Already fired on or before savTick.
+        fireTick = savTick + (13u - f);
+      } else {
+        const unsigned rem = se.remainingTicks >= 0 ? static_cast<unsigned>(se.remainingTicks) : 0u;
+        fireTick = savTick + rem + 13u;
+      }
+      std::string dummyArmy;
+      const unsigned dOwner =
+          (se.owner >= 0 && se.owner < 8)
+              ? static_cast<unsigned>(std::clamp(resolveNativeOwner(se.owner, dummyArmy), 0, 7))
+              : 0u;
+      const auto dCell = clampSavedTileToArena(config, dims, se.tileX, se.tileY, se.tileZ);
+      wiz.disenchantNodes.push_back({fireTick, dCell, se.aux60, dOwner});
+      continue;
+    }
+    // Restore in-flight creature ballistic projectile (ET 5, SPELL 93..102) directly into
+    // c.native.projectiles with exact Chaos.exe origin, float velocity, and flightTick.
+    if (et == 5u && spellId >= 93u && spellId <= 102u) {
+      cs::NativeCreatureProjectile *prSlot = nullptr;
+      for (auto &pr : c.native.projectiles) {
+        if (!pr.active) {
+          prSlot = &pr;
+          break;
+        }
+      }
+      if (!prSlot && c.native.projectiles.size() < 64u) {
+        c.native.projectiles.emplace_back();
+        prSlot = &c.native.projectiles.back();
+      }
+      if (prSlot) {
+        std::string dummyArmy;
+        const int pOwner =
+            (se.owner >= 0 && se.owner < 8) ? resolveNativeOwner(se.owner, dummyArmy) : 0;
+        unsigned srcSlot = 0u;
+        if (se.sourceCreatureId >= 0) {
+          if (const auto sit = pe32IdToSlot.find(static_cast<std::uint32_t>(se.sourceCreatureId));
+              sit != pe32IdToSlot.end()) {
+            srcSlot = sit->second;
+          }
+        }
+        unsigned tgtSlot = UINT32_MAX;
+        if (se.targetCreatureId >= 0) {
+          if (const auto tit = pe32IdToSlot.find(static_cast<std::uint32_t>(se.targetCreatureId));
+              tit != pe32IdToSlot.end()) {
+            tgtSlot = tit->second;
+          }
+        }
+        int dmg = 6;
+        unsigned dmgKind = 0u; // physical
+        if (spellId == 99u) {
+          dmg = 20;
+          dmgKind = 1u; // fire
+        } else if (spellId == 98u || spellId == 100u || spellId == 102u) {
+          dmg = 20;
+          dmgKind = 2u; // magic
+        }
+        if (srcSlot < c.world.creatures.size() && tgtSlot < c.world.creatures.size()) {
+          const auto &att = c.world.creatures[srcSlot];
+          const auto &tgt = c.world.creatures[tgtSlot];
+          if (att.ai.type < profile.native.types.size() &&
+              tgt.ai.type < profile.native.types[att.ai.type].lrc.size()) {
+            const int rawLrc = profile.native.types[att.ai.type].lrc[tgt.ai.type];
+            if (rawLrc > 0)
+              dmg = rawLrc;
+          }
+        }
+        const unsigned uFx = wrapSub(se.fineX, spanFx);
+        const unsigned uFy = wrapSub(se.fineY, spanFy);
+        const unsigned uFz = static_cast<unsigned>(std::clamp(se.fineZ, 0, maxFz));
+        const unsigned cx = uFx >> 5;
+        const unsigned cy = uFy >> 5;
+        const unsigned cz = uFz >> 4;
+        const unsigned dFx = wrapSub(se.dstFineX, spanFx);
+        const unsigned dFy = wrapSub(se.dstFineY, spanFy);
+        const unsigned dFz = static_cast<unsigned>(std::clamp(se.dstFineZ, 0, maxFz));
+        const unsigned speed =
+            (spellId < wiz.spells.size() && wiz.spells[spellId].speed > 0)
+                ? static_cast<unsigned>(std::clamp(wiz.spells[spellId].speed, 4, 64))
+                : (spellId == 94u ? 16u : 28u);
+        const unsigned rangeTiles =
+            (spellId < wiz.spells.size() && wiz.spells[spellId].range > 0)
+                ? static_cast<unsigned>(wiz.spells[spellId].range)
+                : 12u;
+        const unsigned nextGen = prSlot->generation + 1u;
+        *prSlot = {};
+        prSlot->active = true;
+        prSlot->generation = nextGen ? nextGen : 1u;
+        prSlot->spell = spellId;
+        prSlot->attacker = srcSlot;
+        prSlot->target = tgtSlot;
+        prSlot->owner = pOwner;
+        prSlot->damage = dmg;
+        prSlot->damageKind = dmgKind;
+        prSlot->remaining = 48u;
+        prSlot->placement.active = true;
+        prSlot->placement.initialized = true;
+        prSlot->placement.type = 5u;
+        prSlot->placement.next = mnm::reconstruction::NoEffect;
+        prSlot->placement.units = {uFx, uFy, uFz};
+        prSlot->placement.position = {cx, cy, cz};
+        prSlot->placement.initialPosition = {cx, cy, cz};
+        prSlot->placement.sentinels.fill(0xffffffffu);
+        prSlot->placement.cell =
+            (cz * static_cast<unsigned>(dims.y) + cy) * static_cast<unsigned>(dims.x) + cx;
+        prSlot->placement.parameters[0] = uFx;
+        prSlot->placement.parameters[1] = uFy;
+        prSlot->placement.parameters[2] = uFz;
+        prSlot->placement.parameters[3] = dFx;
+        prSlot->placement.parameters[4] = dFy;
+        prSlot->placement.parameters[5] = dFz;
+        prSlot->placement.parameters[6] = srcSlot;
+        prSlot->placement.parameters[7] = tgtSlot;
+        prSlot->placement.parameters[8] = 73u;
+        prSlot->placement.parameters[9] = speed;
+        prSlot->placement.parameters[13] = static_cast<std::uint32_t>(se.aux60);
+        prSlot->placement.parameters[14] = static_cast<std::uint32_t>(se.originY64);
+        prSlot->placement.parameters[15] = static_cast<std::uint32_t>(se.originZ68);
+        prSlot->placement.parameters[16] = se.velBits6c[0];
+        prSlot->placement.parameters[17] = se.velBits6c[1];
+        prSlot->placement.parameters[18] = se.velBits6c[2];
+        prSlot->placement.parameters[19] = static_cast<std::uint32_t>(std::max(0, se.frame78));
+        prSlot->placement.parameters[20] = rangeTiles * 32u;
+        prSlot->placement.parameters[58] = savTick;
+        prSlot->movement.movement.motion.previousUnits = prSlot->placement.units;
+        prSlot->movement.movement.previousPosition = prSlot->placement.position;
+        if (prSlot->placement.cell < c.native.cells.size())
+          prSlot->movement.movement.terrain = c.native.cells[prSlot->placement.cell].kind;
+        ++report.restoredActiveEffects;
+      }
+      continue;
+    }
+    // Restore in-flight Magic Sphere (ET 3, SPELL 73) non-extended projectile.
+    if (et == 3u && spellId == 73u) {
+      auto *slotPtr = allocEffectSlot();
+      if (!slotPtr)
+        break;
+      std::string dummyArmy;
+      const int pOwner =
+          (se.owner >= 0 && se.owner < 8) ? resolveNativeOwner(se.owner, dummyArmy) : 0;
+      unsigned srcSlot = 0u;
+      if (se.sourceCreatureId >= 0) {
+        if (const auto sit = pe32IdToSlot.find(static_cast<std::uint32_t>(se.sourceCreatureId));
+            sit != pe32IdToSlot.end()) {
+          srcSlot = sit->second;
+        }
+      }
+      unsigned tgtSlot = UINT32_MAX;
+      if (se.targetCreatureId >= 0) {
+        if (const auto tit = pe32IdToSlot.find(static_cast<std::uint32_t>(se.targetCreatureId));
+            tit != pe32IdToSlot.end()) {
+          tgtSlot = tit->second;
+        }
+      }
+      const unsigned uFx = wrapSub(se.fineX, spanFx);
+      const unsigned uFy = wrapSub(se.fineY, spanFy);
+      const unsigned uFz = static_cast<unsigned>(std::clamp(se.fineZ, 0, maxFz));
+      const unsigned lFx = wrapSub(se.launchOrigin1de[0], spanFx);
+      const unsigned lFy = wrapSub(se.launchOrigin1de[1], spanFy);
+      const unsigned lFz = static_cast<unsigned>(std::clamp(se.launchOrigin1de[2], 0, maxFz));
+      const unsigned dFx = wrapSub(se.dstFineX, spanFx);
+      const unsigned dFy = wrapSub(se.dstFineY, spanFy);
+      const unsigned dFz = static_cast<unsigned>(std::clamp(se.dstFineZ, 0, maxFz));
+      const bool hasRay = !(lFx == dFx && lFy == dFy && lFz == dFz);
+      if (hasRay || !(uFx == dFx && uFy == dFy && uFz == dFz)) {
+        cs::NativeWizardEffect ef{};
+        ef.active = true;
+        ef.generation = slotPtr->generation + 1u;
+        ef.spell = 73u;
+        ef.projectile.source = ef.projectile.attacker = srcSlot;
+        ef.projectile.target = tgtSlot;
+        ef.projectile.attribution = static_cast<unsigned>(std::clamp(pOwner, 0, 7));
+        ef.projectile.remaining =
+            (se.remainingTicks > 0 && se.remainingTicks <= 1000000)
+                ? static_cast<unsigned>(se.remainingTicks)
+                : 60u;
+        // Exact Chaos.exe ET 3 (Magic Sphere): the Bresenham ray direction is defined
+        // by launchOrigin (+0x1de) -> dstFine (+0x0c), NOT currentFine -> dstFine
+        // (an in-flight orb that has already passed dstFine continues along the same ray).
+        std::array<std::uint32_t, 63> input{};
+        input[0] = hasRay ? lFx : uFx;
+        input[1] = hasRay ? lFy : uFy;
+        input[2] = hasRay ? lFz : uFz;
+        input[3] = dFx;
+        input[4] = dFy;
+        input[5] = dFz;
+        input[6] = srcSlot;
+        input[7] = tgtSlot;
+        input[8] = 73u;
+        input[9] = (73u < wiz.spells.size() && wiz.spells[73].speed > 0)
+                       ? static_cast<unsigned>(wiz.spells[73].speed)
+                       : 16u;
+        initializeType3Projectile(c, input, ef.placement, ef.movement.movement);
+        const unsigned curCx = uFx >> 5;
+        const unsigned curCy = uFy >> 5;
+        const unsigned curCz = uFz >> 4;
+        ef.placement.units = {uFx, uFy, uFz};
+        ef.placement.parameters[0] = uFx;
+        ef.placement.parameters[1] = uFy;
+        ef.placement.parameters[2] = uFz;
+        ef.placement.position = {curCx, curCy, curCz};
+        ef.placement.initialPosition = {curCx, curCy, curCz};
+        ef.placement.cell =
+            (curCz * static_cast<unsigned>(dims.y) + curCy) * static_cast<unsigned>(dims.x) + curCx;
+        ef.movement.movement.motion.previousUnits = ef.placement.units;
+        ef.movement.movement.previousPosition = ef.placement.position;
+        if (ef.placement.cell < c.native.cells.size())
+          ef.movement.movement.terrain = c.native.cells[ef.placement.cell].kind;
+        ef.placement.parameters[22] = lFx;
+        ef.placement.parameters[23] = lFy;
+        ef.placement.parameters[24] = lFz;
+        ef.placement.parameters[25] = 1u;
+        if (wiz.projectileAsset < profile.native.animation.size()) {
+          const auto &ani = profile.native.animation[wiz.projectileAsset];
+          if (wiz.projectileSequence + 1u < ani.starts.size()) {
+            const unsigned first = ani.starts[wiz.projectileSequence];
+            const unsigned last = ani.starts[wiz.projectileSequence + 1u];
+            if (first < last && last <= ani.records.size() && ani.records[last - 1u].opcode == 6u) {
+              std::vector<assets::AnimationRecord> recs(
+                  ani.records.begin() + first, ani.records.begin() + last);
+              mnm::reconstruction::NoCdAnimationController player(recs);
+              player.start(false);
+              ef.animationAsset = wiz.projectileAsset;
+              ef.animationSequence = wiz.projectileSequence;
+              ef.animation = player.state();
+            }
+          }
+        }
+        *slotPtr = std::move(ef);
+        ++report.restoredActiveEffects;
+      }
+      continue;
+    }
+    if (et == 77u && (spellId == 41u || spellId == 42u)) {
+      // Non-extended Cure (41) / Blood Lust (42) swirl (ET 77, Effects3.ani seq 14 / 12):
+      // restores exact NoCdAnimationController pc from se.anim.frameIndex so WizardFrame::cure
+      // / bloodLust fires on the exact tick when animate(e) hits opcode 6.
+      auto *slotPtr = allocEffectSlot();
+      if (!slotPtr)
+        break;
+      std::string dummyArmy;
+      int nativeOwner = 0;
+      if (se.owner >= 0 && se.owner < 8)
+        nativeOwner = resolveNativeOwner(se.owner, dummyArmy);
+      unsigned srcSlot = 0u;
+      if (se.sourceCreatureId >= 0) {
+        if (const auto it = pe32IdToSlot.find(static_cast<std::uint32_t>(se.sourceCreatureId));
+            it != pe32IdToSlot.end()) {
+          srcSlot = it->second;
+        }
+      }
+      unsigned tgtSlot = srcSlot;
+      if (se.targetCreatureId >= 0) {
+        if (const auto tit = pe32IdToSlot.find(static_cast<std::uint32_t>(se.targetCreatureId));
+            tit != pe32IdToSlot.end()) {
+          tgtSlot = tit->second;
+        }
+      }
+      const unsigned animAsset = (spellId == 41u) ? wiz.cureAsset : wiz.bloodLustAsset;
+      const unsigned animSeq = (spellId == 41u) ? wiz.cureSequence : wiz.bloodLustSequence;
+      if (animAsset < profile.native.animation.size()) {
+        const auto &ani = profile.native.animation[animAsset];
+        if (animSeq + 1u < ani.starts.size()) {
+          const unsigned first = ani.starts[animSeq];
+          const unsigned last = ani.starts[animSeq + 1u];
+          if (first < last && last <= ani.records.size() &&
+              ani.records[last - 1u].opcode == 6u) {
+            std::vector<assets::AnimationRecord> recs(
+                ani.records.begin() + first, ani.records.begin() + last);
+            mnm::reconstruction::NoCdAnimationController player(recs);
+            player.start(false);
+            auto st = player.state();
+            const std::size_t pc =
+                std::min<std::size_t>(se.anim.frameIndex, recs.size() - 1u);
+            st.forward.active = true;
+            st.forward.elapsed = 0u;
+            st.forward.delay = 0u;
+            st.forward.repeats = 0u;
+            std::optional<std::size_t> disp;
+            if (recs[0].opcode == 0u && recs[0].argument >= 0)
+              disp = 0u;
+            for (std::size_t k = 0u; k < pc; ++k) {
+              if (recs[k].opcode == 0u && recs[k].argument >= 0)
+                disp = k;
+              else if (recs[k].opcode == 1u)
+                st.forward.delay = static_cast<std::uint32_t>(std::max(0, recs[k].argument));
+              else if (recs[k].opcode == 2u)
+                st.forward.repeats = static_cast<std::uint32_t>(std::max(0, recs[k].argument));
+            }
+            st.forward.pc = pc;
+            st.forward.displayedRecord = disp;
+
+            cs::NativeWizardEffect ef{};
+            ef.active = true;
+            ef.generation = slotPtr->generation + 1u;
+            ef.spell = spellId;
+            ef.cure.type = 77u;
+            ef.cure.spell = spellId;
+            ef.cure.source = srcSlot;
+            ef.cure.target = tgtSlot;
+            ef.cure.deliveryMode = 0u;
+            ef.cure.attribution = static_cast<unsigned>(std::clamp(nativeOwner, 0, 7));
+            ef.cure.position = {se.fineX, se.fineY, se.fineZ};
+            ef.animationAsset = animAsset;
+            ef.animationSequence = animSeq;
+            ef.animation = st;
+            *slotPtr = std::move(ef);
+            ++report.restoredActiveEffects;
+          }
+        }
+      }
+      continue;
+    }
+    if (et == 25u || et == 26u) {
+      spellId = 33u; // Gooey Blob warmup (ET 25) or active cell (ET 26)
       extKind = cs::NativeExtendedEffectKind::persistentZone;
     } else if (et == 14u) {
       spellId = 58u; // Fire active cell
@@ -1085,20 +1495,39 @@ void restoreSavedActiveEffects(
     } else if (et == 33u && (spellId == 65u || spellId == 69u || spellId == 70u ||
                              spellId == 91u || spellId == 92u)) {
       extKind = cs::NativeExtendedEffectKind::totem;
-    } else if (et == 30u && (spellId == 82u || spellId == 83u || spellId == 84u)) {
+    } else if ((et == 67u || et == 68u) && spellId == 46u) {
+      extKind = cs::NativeExtendedEffectKind::targetedBuff;
+    } else if (et == 72u && spellId == 82u) {
+      extKind = cs::NativeExtendedEffectKind::targetedBuff;
+    } else if (et == 30u && (spellId == 60u || spellId == 82u || spellId == 83u || spellId == 84u)) {
+      extKind = cs::NativeExtendedEffectKind::castDelivery;
+    } else if (et == 6u && isLiveBallisticEt6Spell(spellId)) {
       extKind = cs::NativeExtendedEffectKind::castDelivery;
     } else if ((spellId == 35u || spellId == 75u || spellId == 76u || spellId == 77u) &&
-               et != 6u && et != 7u && et != 30u && et != 8u && et != 13u && et != 17u) {
+               et != 6u && et != 7u && et != 30u && et != 8u && et != 13u &&
+               et != 17u && et != 44u && et != 45u) {
       extKind = cs::NativeExtendedEffectKind::persistentZone;
     } else {
       continue;
     }
 
     const auto cell = clampSavedTileToArena(config, dims, se.tileX, se.tileY, se.tileZ);
-    if (et == 26u)
+    if (et == 26u) {
       linkGooeyObject(cell);
+    } else if (et == 25u) {
+      const std::size_t idx =
+          (static_cast<std::size_t>(cell.z) * static_cast<std::size_t>(dims.y) +
+           static_cast<std::size_t>(cell.y)) *
+              static_cast<std::size_t>(dims.x) +
+          static_cast<std::size_t>(cell.x);
+      if (idx < c.native.cells.size()) {
+        c.native.cells[idx].flags |= 0x20u;
+        ++c.native.cellEpoch;
+      }
+    }
 
-    if (!seenEffects.insert({spellId, cell.x, cell.y, cell.z}).second)
+    if (et != 6u && et != 67u && et != 68u && et != 72u &&
+        !seenEffects.insert({et, spellId, cell.x, cell.y, cell.z}).second)
       continue;
 
     auto *slotPtr = allocEffectSlot();
@@ -1153,20 +1582,145 @@ void restoreSavedActiveEffects(
     ex.remainingTicks = (se.remainingTicks > 0 && se.remainingTicks <= 1000000)
                             ? static_cast<unsigned>(se.remainingTicks)
                             : defaultRem;
-    if (et == 26u) {
+    if (et == 25u) {
+      // Exact Chaos.exe ET 25 (GOOEY_BLOBSTART, 14-tick warmup before 0x004956b1):
+      // appliedCount = 0; blooms into ET 26 after (14 - frameIndex) ticks.
+      // Mark hopsRemaining = kPe32GooeyBlob2x2SiblingCount because .sav already
+      // stores all expanded 2x2 sibling blobs individually.
+      ex.appliedCount = 0u;
+      ex.hopsRemaining = game::kPe32GooeyBlob2x2SiblingCount;
+      ex.pulseInterval = (sm && sm->data1 > 0) ? static_cast<unsigned>(sm->data1) : 18u;
+      const unsigned f = se.anim.frameIndex;
+      ex.pulseCounter = (f < 13u) ? (13u - f) : 0u;
+    } else if (et == 26u) {
       // Exact Chaos.exe ET 26 (GOOEY_BLOBNORM): already past warmup (appliedCount >= 1)
       // with pulse cadence Data1 (18 ticks).
       ex.appliedCount = 1u;
+      ex.hopsRemaining = game::kPe32GooeyBlob2x2SiblingCount;
       ex.pulseInterval = (sm && sm->data1 > 0) ? static_cast<unsigned>(sm->data1) : 18u;
       ex.pulseCounter = (se.aux1d6 > 0 && se.aux1d6 <= static_cast<std::int32_t>(ex.pulseInterval))
                             ? static_cast<unsigned>(se.aux1d6)
                             : ex.pulseInterval;
+    } else if (et == 67u && spellId == 46u) {
+      // Exact Chaos.exe ET 67 (Gorgon Mask, Effects10.ani seq 0: event 2 at index 7,
+      // stop at index 24).
+      const unsigned f = se.anim.frameIndex;
+      ex.resolved = (f >= 8u);
+      ex.pulseCounter = (f < 8u) ? (7u - f) : 0u;
+      ex.remainingTicks = (f < 24u) ? (24u - f) : 1u;
+    } else if (et == 68u && spellId == 46u) {
+      // Exact Chaos.exe ET 68 (Gorgon Stare beam, Effects5.ani seq 10: 10 frames before
+      // event 2 at index 10, stop at index 17).
+      const unsigned f = se.anim.frameIndex;
+      ex.resolved = (f >= 11u);
+      ex.pulseCounter = (f < 11u) ? (10u - f) : 0u;
+      ex.remainingTicks = (f < 17u) ? (17u - f) : 1u;
+    } else if (et == 72u && spellId == 82u) {
+      // Exact Chaos.exe ET 72 (Haste swirl, Effects3.ani seq 11: 33 frames before stop at 33).
+      const unsigned f = se.anim.frameIndex;
+      ex.resolved = false;
+      ex.pulseCounter = (f < 33u) ? (33u - f) : 0u;
+      ex.remainingTicks = ex.pulseCounter + 2u;
+    } else if (et == 14u) {
+      // Exact Chaos.exe ET 14 (SPELL_58 Fire active ground tile, 0x00497e89..0x00497f31):
+      // restore as a cluster Fire tile (hopsRemaining = 64, appliedCount = 17, damage = 0)
+      // with exact birthTick reconstructed from burnTime_c4 - remainingTicks (+0x1d2) so
+      // 0x00497e93 spread, burn damage, and burnout cadence continue seamlessly.
+      ex.damage = 0;
+      ex.remainingTicks = 600u;
+      ex.pulseInterval = 1u;
+      ex.pulseCounter = 0u;
+      ex.appliedCount = 17u;
+      ex.hopsRemaining = 64u;
+      ex.radius = 1u;
+      unsigned burnC4 = 1u;
+      if (cell.x >= 0 && cell.x < dims.x && cell.y >= 0 && cell.y < dims.y &&
+          cell.z >= 0 && cell.z < dims.z) {
+        const std::size_t cIdx =
+            (static_cast<std::size_t>(cell.z) * static_cast<std::size_t>(dims.y) +
+             static_cast<std::size_t>(cell.y)) *
+                static_cast<std::size_t>(dims.x) +
+            static_cast<std::size_t>(cell.x);
+        if (cIdx < c.native.cells.size()) {
+          const unsigned kind = c.native.cells[cIdx].kind;
+          if (kind < profile.native.terrain.size()) {
+            const auto &b1 = profile.native.terrain[kind].unknown_b1;
+            const std::uint32_t rawBurn =
+                static_cast<std::uint32_t>(std::to_integer<std::uint8_t>(b1[0x13])) |
+                (static_cast<std::uint32_t>(std::to_integer<std::uint8_t>(b1[0x14])) << 8u) |
+                (static_cast<std::uint32_t>(std::to_integer<std::uint8_t>(b1[0x15])) << 16u) |
+                (static_cast<std::uint32_t>(std::to_integer<std::uint8_t>(b1[0x16])) << 24u);
+            if (rawBurn > 0u)
+              burnC4 = rawBurn;
+          }
+        }
+      }
+      const unsigned savTick = savedWorld.counter;
+      const unsigned remPos = se.remainingTicks >= 0 ? static_cast<unsigned>(se.remainingTicks) : 0u;
+      const unsigned ageSoFar =
+          se.remainingTicks >= 0
+              ? (burnC4 >= remPos ? (burnC4 - remPos) : 0u)
+              : (burnC4 + static_cast<unsigned>(-se.remainingTicks));
+      const unsigned birthTick = savTick >= ageSoFar ? (savTick - ageSoFar) : 0u;
+      ef.placement.parameters[0] =
+          (birthTick & 0x7ffu) | ((std::min(burnC4, 0x7ffu) & 0x7ffu) << 11u);
     } else if (extKind == cs::NativeExtendedEffectKind::totem) {
       ex.appliedCount = 1u;
       ex.pulseInterval = (sm && sm->data1 > 0) ? static_cast<unsigned>(sm->data1) : 10u;
       ex.pulseCounter = (se.aux1d6 > 0 && se.aux1d6 <= static_cast<std::int32_t>(ex.pulseInterval))
                             ? static_cast<unsigned>(se.aux1d6)
                             : ex.pulseInterval;
+    } else if (et == 6u) {
+      // Exact Chaos.exe ET 6 in-flight ballistic orb (0x00489080 -> 0x004883f0):
+      // restore live origin (+0x60..+0x68), velocity floats (+0x6c..+0x74), frame (+0x78),
+      // current subcell (+0x2c..+0x34), accDist (+0x1ce), lastBlastCell (+0x1f6..+0x1fe),
+      // and prevCell (+0x202..+0x20a).
+      const int spanFx = std::max(1, dims.x * 32);
+      const int spanFy = std::max(1, dims.y * 32);
+      const int maxFz = std::max(0, dims.z * 16 - 1);
+      auto wrapSub = [](int v, int span) -> unsigned {
+        int m = v % span;
+        if (m < 0)
+          m += span;
+        return static_cast<unsigned>(m);
+      };
+      const unsigned uFx = wrapSub(se.fineX, spanFx);
+      const unsigned uFy = wrapSub(se.fineY, spanFy);
+      const unsigned uFz = static_cast<unsigned>(std::clamp(se.fineZ, 0, maxFz));
+      const unsigned cx = uFx >> 5;
+      const unsigned cy = uFy >> 5;
+      const unsigned cz = uFz >> 4;
+      const cs::model::Cell curCell{static_cast<int>(cx), static_cast<int>(cy),
+                                    static_cast<int>(cz)};
+      ex.hopsRemaining = 6u;
+      ex.pulseInterval = 80u;
+      ex.pulseCounter = static_cast<unsigned>(std::max(0, se.frame78));
+      ex.remainingTicks = 85u;
+      ex.origin = curCell;
+      ex.aim = curCell;
+      ef.placement.active = true;
+      ef.placement.initialized = true;
+      ef.placement.type = 6u;
+      ef.placement.units = {uFx, uFy, uFz};
+      ef.placement.position = {cx, cy, cz};
+      ef.placement.cell =
+          (cz * static_cast<unsigned>(dims.y) + cy) * static_cast<unsigned>(dims.x) + cx;
+      ef.placement.parameters[0] = static_cast<std::uint32_t>(se.aux60);
+      ef.placement.parameters[1] = static_cast<std::uint32_t>(se.originY64);
+      ef.placement.parameters[2] = static_cast<std::uint32_t>(se.originZ68);
+      ef.placement.parameters[3] = se.velBits6c[0];
+      ef.placement.parameters[4] = se.velBits6c[1];
+      ef.placement.parameters[5] = se.velBits6c[2];
+      ef.placement.parameters[6] = static_cast<std::uint32_t>(std::max(0, se.accDist1ce));
+      ef.placement.parameters[7] = 1u;
+      ef.placement.parameters[8] = static_cast<std::uint32_t>(std::clamp(se.lastBlast1f6[0], 0, std::max(0, dims.x - 1)));
+      ef.placement.parameters[9] = static_cast<std::uint32_t>(std::clamp(se.lastBlast1f6[1], 0, std::max(0, dims.y - 1)));
+      ef.placement.parameters[10] = static_cast<std::uint32_t>(std::clamp(se.lastBlast1f6[2], 0, std::max(0, dims.z - 1)));
+      const cs::model::Cell prevCell = clampSavedTileToArena(
+          config, dims, se.prevCell202[0], se.prevCell202[1], se.prevCell202[2]);
+      if (!(prevCell == curCell))
+        ex.trailCells.push_back(prevCell);
+      ex.trailCells.push_back(curCell);
     } else if (et == 30u) {
       // Exact Chaos.exe ET 30 (equipment warmup for Scythian Bow 82 / Excalibur 83 /
       // Ornithopter 84, 0x004980e8): decrements timer (+0x1da) while > 0, then fires
@@ -1214,10 +1768,75 @@ void restoreSavedActiveEffects(
       ex.pulseInterval = (sm && sm->data1 > 0) ? static_cast<unsigned>(sm->data1) : 1u;
       ex.pulseCounter = 0u;
     }
-    ex.trailCells.push_back(cell);
+    if (ex.trailCells.empty())
+      ex.trailCells.push_back(cell);
     ef.extended = std::move(ex);
     *slotPtr = std::move(ef);
     ++report.restoredActiveEffects;
+  }
+
+  // Restore active Magic Mist (SPELL_77) from MagicMist::Save columns (optional-records-6)
+  // and/or in-flight ET 44/45 wave cells into a single persistentZone slot.
+  if (hasMistWave || !savedWorld.magicMistColumns.empty()) {
+    if (auto *slotPtr = allocEffectSlot()) {
+      const unsigned slotIdx = static_cast<unsigned>(slotPtr - wiz.effects.data());
+      const auto *sp77 = (77u < wiz.spells.size()) ? &wiz.spells[77] : nullptr;
+      const auto *sm77 = (77u < wiz.spellMeta.size()) ? &wiz.spellMeta[77] : nullptr;
+      cs::NativeWizardEffect ef{};
+      ef.active = true;
+      ef.generation = slotPtr->generation + 1u;
+      ef.spell = 77u;
+      ef.placement.type = 45u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.owner = mistOwner;
+      ex.source = mistSource < c.world.creatures.size() ? mistSource : 0u;
+      ex.target = UINT32_MAX;
+      ex.origin = mistCenter;
+      ex.aim = mistCenter;
+      ex.radius = sm77 && sm77->radius > 0u ? std::min<unsigned>(sm77->radius, 32u) : 8u;
+      ex.damage = sm77 && sm77->damage > 0 ? sm77->damage : 40;
+      ex.strength = sm77 && sm77->strength > 0 ? sm77->strength : 40;
+      ex.pulseInterval = 1u;
+      unsigned maxLife = (sp77 && sp77->duration > 0) ? static_cast<unsigned>(sp77->duration) : 450u;
+      if (!savedWorld.magicMistColumns.empty()) {
+        const std::uint64_t mistKey =
+            (static_cast<std::uint64_t>(slotIdx) << 32u) | static_cast<std::uint64_t>(ef.generation);
+        auto &cols = wiz.magicMistColumns[mistKey];
+        unsigned colMaxLife = 0u;
+        for (const auto &col : savedWorld.magicMistColumns) {
+          const std::uint32_t colKey =
+              ((col.y & 0xffffu) << 16u) | (col.x & 0xffffu);
+          cols[colKey] = {static_cast<int>(col.zMin), static_cast<int>(col.zMax)};
+          if (col.life > colMaxLife)
+            colMaxLife = col.life;
+          if (!hasMistWave)
+            mistCenter = {static_cast<int>(col.x), static_cast<int>(col.y), static_cast<int>(col.zMin)};
+        }
+        if (colMaxLife > 0u)
+          maxLife = colMaxLife;
+        ex.origin = mistCenter;
+        ex.aim = mistCenter;
+      }
+      if (hasMistWave) {
+        if (mistHasEt45) {
+          ex.pulseCounter = (mistBestFrame < 16u) ? (16u - mistBestFrame) : 0u;
+        } else if (mistMinEt44Rem != UINT32_MAX) {
+          ex.pulseCounter = mistMinEt44Rem + 16u;
+        } else {
+          ex.pulseCounter = 0u;
+        }
+        ex.appliedCount = 0u;
+      } else {
+        ex.pulseCounter = 0u;
+        ex.appliedCount = 10u; // Already fully materialized in magicMistColumns.
+      }
+      ex.remainingTicks = std::max(maxLife, ex.pulseCounter + 12u);
+      ex.trailCells.push_back(ex.aim);
+      ef.extended = std::move(ex);
+      *slotPtr = std::move(ef);
+      ++report.restoredActiveEffects;
+    }
   }
 }
 
@@ -1891,7 +2510,11 @@ void CampaignMissionSession::restoreSavedDoorStates(
       }
     }
   }
-  if (!doorStep.terrainDeltas.empty())
+  // When savedWorld.navigationRegions was already restored alongside savedWorld.mapCells,
+  // c.native.cells and c.native.regions already reflect all open doors; invoking
+  // applyDoorTerrainDeltas would enqueue a spurious RegionManager repair that mutates
+  // the exact saved navigation graph.
+  if (!doorStep.terrainDeltas.empty() && savedWorld.navigationRegions.empty())
     applyDoorTerrainDeltas(doorStep.terrainDeltas);
 
   // Also restore any remaining non-door mid-battle terrain edits from Map::Save (0x00501a60),
@@ -2332,20 +2955,57 @@ CampaignMissionSession::applyOriginalSavedWorld(
           cr.region = -1;
         if (c.native.regionalMaintenance) {
           auto &m = c.native.regionalMaintenance->state;
-          m.active = -1;
-          m.other = 0;
-          m.stage = 0;
-          m.height = 0;
-          m.remaining = 0;
-          m.opening = false;
-          m.closing = false;
-          m.read = 0u;
-          m.write = 0u;
-          for (auto &qe : m.queue)
-            qe = {-1, -1, -1};
-          m.working = {0, -1, {}};
-          m.previous = {0, -1, {}};
           m.probe = {};
+          if (savedWorld.navigationMaintenance.populated &&
+              savedWorld.navigationMaintenance.queue.size() == m.queue.size()) {
+            const auto &snm = savedWorld.navigationMaintenance;
+            m.read = snm.read % static_cast<unsigned>(m.queue.size());
+            m.write = snm.write % static_cast<unsigned>(m.queue.size());
+            for (std::size_t qi = 0u; qi < m.queue.size(); ++qi) {
+              const auto &qe = snm.queue[qi];
+              if (qe.region >= 0 && static_cast<std::size_t>(qe.region) < nReg)
+                m.queue[qi] = {qe.region, qe.mode, qe.priority};
+              else
+                m.queue[qi] = {-1, -1, -1};
+            }
+            // RegionManager::Save does not serialize the transient A* open-set probe
+            // (m.probe); if a repair node was already active at save time, re-prepend
+            // it at the head of m.queue with m.active = -1 so maintainNavigationGraph
+            // pops it with reset = true on the next tick and drains the full queue.
+            if (snm.active >= 0 && static_cast<std::size_t>(snm.active) < nReg) {
+              const unsigned prevRead =
+                  (m.read + static_cast<unsigned>(m.queue.size()) - 1u) %
+                  static_cast<unsigned>(m.queue.size());
+              if (m.queue[prevRead].node == -1) {
+                const int activeMode = snm.opening ? 1 : (snm.closing ? 2 : 0);
+                m.queue[prevRead] = {snm.active, activeMode, 0};
+                m.read = prevRead;
+              }
+            }
+            m.active = -1;
+            m.other = 0;
+            m.stage = 0;
+            m.height = 0;
+            m.remaining = 0;
+            m.opening = false;
+            m.closing = false;
+            m.working = {0, -1, {}};
+            m.previous = {0, -1, {}};
+          } else {
+            m.active = -1;
+            m.other = 0;
+            m.stage = 0;
+            m.height = 0;
+            m.remaining = 0;
+            m.opening = false;
+            m.closing = false;
+            m.read = 0u;
+            m.write = 0u;
+            for (auto &qe : m.queue)
+              qe = {-1, -1, -1};
+            m.working = {0, -1, {}};
+            m.previous = {0, -1, {}};
+          }
         }
         if (c.native.regionalDanger) {
           auto &rd = *c.native.regionalDanger;
@@ -2404,7 +3064,7 @@ CampaignMissionSession::applyOriginalSavedWorld(
     restoreSavedActorsRuntimeState(c, commands, profile_.native, config_, savedWorld,
                                    pe32IdToSlot, resolveNativeOwner, report);
     // Fourth pass: restore active persistent spell zones and totems (Gooey Blob, Fire, Totems).
-    restoreSavedActiveEffects(c, config_, savedWorld, pe32IdToSlot, resolveNativeOwner, report);
+    restoreSavedActiveEffects(c, profile_, config_, savedWorld, pe32IdToSlot, resolveNativeOwner, report);
     // Align periodic creature scheduler cadence with CreatureManager::Save (0x0052c079..0x0052c111)
     // or fallback to saved World::counter when scheduler metadata is absent.
     if (savedWorld.hasCreatureScheduler) {

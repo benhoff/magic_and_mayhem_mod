@@ -16,6 +16,142 @@
 
 namespace mnm::encounter::spell_detail {
 
+bool applyDisenchantToSlot(cs::Continuation &c, const Profile &profile,
+                           const cs::NativeConsequences &fx,
+                           cs::NativeWizardState &s, unsigned owner,
+                           unsigned slot, unsigned effectiveStrength) {
+  if (slot >= c.world.creatures.size() || slot >= c.maintenance.size() ||
+      slot >= c.execution.size()) {
+    return false;
+  }
+  auto &a = c.world.creatures.at(slot);
+  if (!living(a))
+    return false;
+  // Exact 0x0048ba74..0x0048bb67 hyperbolic MR check on all creatures in wave (DoMRCheck = TRUE):
+  // draws from world simulation PRNG (0x006e1ac8 = c.native.random).
+  if (s.economy.originalRules) {
+    const unsigned targetMr = targetMagicResistFor(c, profile, a.ai.slot);
+    if (!game::pe32DisenchantStripsTarget(m::nextRandom(c.native.random), targetMr,
+                                          effectiveStrength)) {
+      return false;
+    }
+  }
+  auto &maint = c.maintenance.at(slot);
+  auto &exec = c.execution.at(slot);
+  bool stripped = false;
+  auto clearU = [&](unsigned &field) {
+    if (field) {
+      field = 0;
+      stripped = true;
+    }
+  };
+  clearU(exec.mitigation90);
+  clearU(maint.timer94);
+  if (a.ai.bloodLust) {
+    a.ai.bloodLust = false;
+    stripped = true;
+  }
+  clearU(maint.status778);
+  clearU(maint.status77c);
+  clearU(maint.status780);
+  if (maint.statusEffect == 50u) {
+    maint.statusEffect.reset();
+    stripped = true;
+  }
+  clearU(maint.status78c);
+  if (maint.damageEffect.has_value()) {
+    maint.damageEffect.reset();
+    stripped = true;
+  }
+  clearU(maint.status821);
+  if (a.animationKind == 1u) {
+    a.animationKind = 0u;
+    stripped = true;
+  }
+  clearU(maint.status8c5);
+  clearU(maint.status8d5);
+  // Exact Chaos.exe 0x0048bae0..0x0048bc7d: Disenchant clears magical statuses
+  // (+0x90/+0x8c/+0x94/+0x778/form/+0x77c/+0x110/+0x780/+0x9c/+0x798/+0x78c),
+  // NOT mundane burning (+0x744 status744).
+  if (!s.economy.originalRules)
+    clearU(maint.status744);
+  clearU(maint.status114);
+  const bool hadOrnithopter = (maint.flight809 > 0u || a.animationKind == 3u);
+  clearU(maint.flight110);
+  clearU(maint.flight809);
+  clearU(maint.status819);
+  clearU(maint.status81d);
+  if (maint.status8cd != 0) {
+    maint.status8cd = 0;
+    stripped = true;
+  }
+  if (a.mode == 1u && exec.absorptionTimer > 0u) {
+    if (s.economy.originalRules) {
+      // Exact Chaos.exe 0x0048bc2a..0x0048bc4f: Disenchant sets petrify timer
+      // (+0x9c) to 1 so tickStunAction breaks the stone animation cleanly on
+      // the following tick rather than snapping immediately to idle.
+      exec.absorptionTimer = 1u;
+    } else {
+      exec.absorptionTimer = 0u;
+      a.mode = 0u;
+      if (a.ai.behavior == 8u) {
+        a.ai.behavior = 1u;
+        a.ai.action = 1u;
+        exec.actionCallback = 1u;
+        if (slot < c.bindings.size())
+          c.bindings[slot] = m::CommandBehaviorBinding::idle;
+      }
+    }
+    stripped = true;
+  }
+  clearActorArtifactEffects(c, slot);
+  if (a.specialVision && a.ai.type != 13) {
+    a.specialVision = 0;
+    stripped = true;
+  }
+  if (a.protection8c9) {
+    a.protection8c9 = 0;
+    stripped = true;
+  }
+  if (a.block723) {
+    a.block723 = 0;
+    stripped = true;
+  }
+  if (a.block71c) {
+    a.block71c = 0;
+    stripped = true;
+  }
+  const unsigned baseCombat =
+      m::isWizardKind(a.ai.kind) ? profile.wizardBaseCombatRating(slot) : 0u;
+  if (exec.valueScale8ed != baseCombat) {
+    exec.valueScale8ed = baseCombat;
+    stripped = true;
+  }
+  if (!a.ai.ranged && a.rangedDistance) {
+    a.rangedDistance = 0;
+    stripped = true;
+  }
+  if (a.flag104) {
+    a.flag104 = 0;
+    stripped = true;
+  }
+  if (a.animationKind == 3u) {
+    a.animationKind = 0u;
+    stripped = true;
+  }
+  if (hadOrnithopter)
+    clearActiveTargetedSpellEffects(c, slot, 84u);
+  // Banish Illusions (creatures with finite lifespan or Chaos.exe +0x7c illusion flag).
+  if ((maint.lifespan > 0 || a.block7c != 0u) && !m::isWizardKind(a.ai.kind)) {
+    maint.lifespan = 0;
+    fx.maintenance.health(a, -int(a.ai.health), int(owner), true);
+    stripped = true;
+  }
+  if (stripped)
+    exec.dirtyValue = 1;
+  return stripped;
+}
+
 namespace {
 void applyDisenchantImpl(cs::Continuation &c, const Profile &profile,
                          const cs::NativeConsequences &fx,
@@ -148,124 +284,8 @@ void applyDisenchantImpl(cs::Continuation &c, const Profile &profile,
                      });
   }
   for (const auto &ot : orderedTargets) {
-    auto &a = c.world.creatures.at(ot.slot);
-    // Exact 0x0048ba74..0x0048bb67 hyperbolic MR check on all creatures in wave (DoMRCheck = TRUE):
-    // draws from world simulation PRNG (0x006e1ac8 = c.native.random).
-    if (s.economy.originalRules) {
-      const unsigned targetMr = targetMagicResistFor(c, profile, a.ai.slot);
-      if (!game::pe32DisenchantStripsTarget(m::nextRandom(c.native.random), targetMr, ot.effectiveStrength))
-        continue;
-    }
-    const unsigned slot = a.ai.slot;
-    auto &maint = c.maintenance.at(slot);
-    auto &exec = c.execution.at(slot);
-    bool stripped = false;
-    auto clearU = [&](unsigned &field) {
-      if (field) {
-        field = 0;
-        stripped = true;
-      }
-    };
-    clearU(exec.mitigation90);
-    clearU(maint.timer94);
-    if (a.ai.bloodLust) {
-      a.ai.bloodLust = false;
-      stripped = true;
-    }
-    clearU(maint.status778);
-    clearU(maint.status77c);
-    clearU(maint.status780);
-    if (maint.statusEffect == 50u) {
-      maint.statusEffect.reset();
-      stripped = true;
-    }
-    clearU(maint.status78c);
-    if (maint.damageEffect.has_value()) {
-      maint.damageEffect.reset();
-      stripped = true;
-    }
-    clearU(maint.status821);
-    if (a.animationKind == 1u) {
-      a.animationKind = 0u;
-      stripped = true;
-    }
-    clearU(maint.status8c5);
-    clearU(maint.status8d5);
-    clearU(maint.status744);
-    clearU(maint.status114);
-    const bool hadOrnithopter = (maint.flight809 > 0u || a.animationKind == 3u);
-    clearU(maint.flight110);
-    clearU(maint.flight809);
-    clearU(maint.status819);
-    clearU(maint.status81d);
-    if (maint.status8cd != 0) {
-      maint.status8cd = 0;
-      stripped = true;
-    }
-    if (a.mode == 1u && exec.absorptionTimer > 0u) {
-      if (s.economy.originalRules) {
-        // Exact Chaos.exe 0x0048bc2a..0x0048bc4f: Disenchant sets petrify timer
-        // (+0x9c) to 1 so tickStunAction breaks the stone animation cleanly on
-        // the following tick rather than snapping immediately to idle.
-        exec.absorptionTimer = 1u;
-      } else {
-        exec.absorptionTimer = 0u;
-        a.mode = 0u;
-        if (a.ai.behavior == 8u) {
-          a.ai.behavior = 1u;
-          a.ai.action = 1u;
-          exec.actionCallback = 1u;
-          if (slot < c.bindings.size())
-            c.bindings[slot] = m::CommandBehaviorBinding::idle;
-        }
-      }
-      stripped = true;
-    }
-    clearActorArtifactEffects(c, slot);
-    if (a.specialVision && a.ai.type != 13) {
-      a.specialVision = 0;
-      stripped = true;
-    }
-    if (a.protection8c9) {
-      a.protection8c9 = 0;
-      stripped = true;
-    }
-    if (a.block723) {
-      a.block723 = 0;
-      stripped = true;
-    }
-    if (a.block71c) {
-      a.block71c = 0;
-      stripped = true;
-    }
-    const unsigned baseCombat =
-        m::isWizardKind(a.ai.kind) ? profile.wizardBaseCombatRating(slot) : 0u;
-    if (exec.valueScale8ed != baseCombat) {
-      exec.valueScale8ed = baseCombat;
-      stripped = true;
-    }
-    if (!a.ai.ranged && a.rangedDistance) {
-      a.rangedDistance = 0;
-      stripped = true;
-    }
-    if (a.flag104) {
-      a.flag104 = 0;
-      stripped = true;
-    }
-    if (a.animationKind == 3u) {
-      a.animationKind = 0u;
-      stripped = true;
-    }
-    if (hadOrnithopter)
-      clearActiveTargetedSpellEffects(c, slot, 84u);
-    // Banish Illusions (creatures with finite lifespan or Chaos.exe +0x7c illusion flag).
-    if ((maint.lifespan > 0 || a.block7c != 0u) && !m::isWizardKind(a.ai.kind)) {
-      maint.lifespan = 0;
-      fx.maintenance.health(a, -int(a.ai.health), int(owner), true);
-      stripped = true;
-    }
-    if (stripped) {
-      exec.dirtyValue = 1;
+    if (applyDisenchantToSlot(c, profile, fx, s, owner, ot.slot,
+                              ot.effectiveStrength)) {
       anyDispelled = true;
     }
   }

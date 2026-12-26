@@ -479,6 +479,15 @@ struct NativeWizardState {
     unsigned source = UINT32_MAX;
   };
   std::vector<Pe32HolyWaterNode> holyWaterNodes;
+  // Restored mid-wave PE32 Disenchant (SPELL_43) ET 44/45 arrival nodes from .sav
+  // (processed in exact saved EffectManager slot order on each node's fireTick).
+  struct Pe32DisenchantNode {
+    unsigned fireTick = 0u;
+    reconstruction::combat::Cell cell{};
+    int power = 0;
+    unsigned owner = 0u;
+  };
+  std::vector<Pe32DisenchantNode> disenchantNodes;
   // v43: Exact Chaos.exe Quick Battle / MP per-wizard Lives (0x6c377c),
   // 50-tick respawn timer (0x005078dd -> World+0x102f7[w] -> 0x004724c0),
   // kills/deaths/PE32 score (+/- wizardMaxHealth), handicap %, and

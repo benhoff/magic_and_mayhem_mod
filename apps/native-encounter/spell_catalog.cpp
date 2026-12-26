@@ -964,6 +964,37 @@ void advanceExtendedWizardEffects(
     }
     ws.holyWaterNodes = std::move(keep);
   }
+  // Restored mid-wave Disenchant (SPELL_43) ET 44/45 arrival nodes from .sav:
+  // test any living creature occupying node.cell (at z + (height >> 1)) in exact
+  // saved EffectManager slot order on node.fireTick.
+  if (c.native.wizards && !c.native.wizards->disenchantNodes.empty()) {
+    auto &ws = *c.native.wizards;
+    std::vector<cs::NativeWizardState::Pe32DisenchantNode> keep;
+    keep.reserve(ws.disenchantNodes.size());
+    const unsigned nowTick = c.native.tick;
+    for (const auto &node : ws.disenchantNodes) {
+      if (node.fireTick > nowTick) {
+        keep.push_back(node);
+        continue;
+      }
+      for (auto &a : c.world.creatures) {
+        if (!living(a))
+          continue;
+        if (a.ai.position.x != node.cell.x || a.ai.position.y != node.cell.y ||
+            a.ai.position.z + int(std::max(1u, a.height) >> 1) != node.cell.z) {
+          continue;
+        }
+        const unsigned effStr =
+            node.power > 0 ? unsigned(node.power) : unsigned(game::kPe32DefaultDisenchantStrength);
+        if (spell_detail::applyDisenchantToSlot(c, profile, fx, ws, node.owner,
+                                                a.ai.slot, effStr)) {
+          increment(ws.dispels);
+        }
+        break;
+      }
+    }
+    ws.disenchantNodes = std::move(keep);
+  }
   // Exact Chaos.exe 0x0046f800: drain any pending CollapseManager deque cells across ticks.
   if (!c.native.collapseDeque.empty())
     (void)drainPendingTerrainCollapses(c, profile, &commands);

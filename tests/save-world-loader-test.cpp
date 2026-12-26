@@ -366,6 +366,7 @@ int main(int argc, char** argv) try {
         orig.initialSampleCursorB93 = 12;
         orig.hasHome = true;
         orig.homeX = 10; orig.homeY = 30; orig.homeZ = 4;
+        orig.regionDestX = 8; orig.regionDestY = 48; orig.regionDestZ = 7;
         orig.suspensionDdf = -5;
         orig.blockDE3 = 1u;
         orig.regionDe7 = 47;
@@ -462,7 +463,10 @@ int main(int argc, char** argv) try {
               dec.sampleCursorB8f == orig.sampleCursorB8f &&
               dec.initialSampleCursorB93 == orig.initialSampleCursorB93 &&
               dec.hasHome && dec.homeX == orig.homeX && dec.homeY == orig.homeY &&
-              dec.homeZ == orig.homeZ && dec.suspensionDdf == orig.suspensionDdf &&
+              dec.homeZ == orig.homeZ &&
+              dec.regionDestX == orig.regionDestX && dec.regionDestY == orig.regionDestY &&
+              dec.regionDestZ == orig.regionDestZ &&
+              dec.suspensionDdf == orig.suspensionDdf &&
               dec.blockDE3 == orig.blockDE3 && dec.regionDe7 == orig.regionDe7 &&
               dec.block963 == orig.block963 &&
               dec.block962 == orig.block962 &&
@@ -552,8 +556,10 @@ int main(int argc, char** argv) try {
         word(b, 14); // visPhase
         word(b, 69); // phase90
         zero(b, 12);
-        // missiles (EffectManager): 1 active portal effect (id=126, ET=62 at (81,79,2))
-        word(b, 1); word(b, 0);
+        // missiles (EffectManager): 2 active effects:
+        //   0: portal effect (id=126, ET=62 at (81,79,2))
+        //   1: ballistic/sphere effect (id=127, ET=3, spell=73, attached anim + extended fields)
+        word(b, 2); word(b, 0);
         word(b, 126); word(b, 1);
         word(b, 81); word(b, 79); word(b, 2);
         word(b, 2608); word(b, 2544); word(b, 32);
@@ -563,6 +569,49 @@ int main(int argc, char** argv) try {
         zero(b, 0x38);
         word(b, 0); // attached = 0
         zero(b, 0x9a);
+        // effect 1: ET=3 with extended ballistic + attached anim + launch/blast/prevCell
+        word(b, 127); word(b, 1);
+        word(b, 12); word(b, 14); word(b, 4);
+        word(b, 400); word(b, 464); word(b, 64);
+        word(b, 0); word(b, 3); // effectType = 3 (Magic Sphere)
+        {
+            const std::size_t fcBase = b.size();
+            zero(b, 0xfc + 0x38);
+            auto put32 = [&](std::size_t off, std::uint32_t v) {
+                b[off + 0] = std::uint8_t(v & 0xffu);
+                b[off + 1] = std::uint8_t((v >> 8) & 0xffu);
+                b[off + 2] = std::uint8_t((v >> 16) & 0xffu);
+                b[off + 3] = std::uint8_t((v >> 24) & 0xffu);
+            };
+            put32(fcBase + 0x00, 400); put32(fcBase + 0x04, 464); put32(fcBase + 0x08, 64);
+            put32(fcBase + 0x0c, 608); put32(fcBase + 0x10, 512); put32(fcBase + 0x14, 80);
+            put32(fcBase + 0x18, 0);   put32(fcBase + 0x1c, 2);   put32(fcBase + 0x20, 73);
+            put32(fcBase + 0x24, 1);   put32(fcBase + 0x30, 1);
+            put32(fcBase + 0x34, 320); put32(fcBase + 0x38, 416); put32(fcBase + 0x3c, 64);
+            put32(fcBase + 0x40, 0x3f800000u); put32(fcBase + 0x44, 0x40000000u); put32(fcBase + 0x48, 0xbf000000u);
+            put32(fcBase + 0x4c, 7);
+        }
+        word(b, 1); // attached = 1
+        word(b, 0); // skip(4)
+        word(b, 5); word(b, 1); word(b, 0); word(b, 11); // effAnim: id=5, f20=1, f24=0, frameIndex=11
+        {
+            const std::size_t tBase = b.size();
+            zero(b, 0x9a);
+            auto put32 = [&](std::size_t off, std::uint32_t v) {
+                b[off + 0] = std::uint8_t(v & 0xffu);
+                b[off + 1] = std::uint8_t((v >> 8) & 0xffu);
+                b[off + 2] = std::uint8_t((v >> 16) & 0xffu);
+                b[off + 3] = std::uint8_t((v >> 24) & 0xffu);
+            };
+            put32(tBase + 0x0e, 4);
+            put32(tBase + 0x3a, 180);
+            put32(tBase + 0x3e, 25);
+            put32(tBase + 0x42, 3);
+            put32(tBase + 0x46, 9);
+            put32(tBase + 0x4a, 300); put32(tBase + 0x4e, 400); put32(tBase + 0x52, 60);
+            put32(tBase + 0x62, 11);  put32(tBase + 0x66, 13);  put32(tBase + 0x6a, 4);
+            put32(tBase + 0x6e, 10);  put32(tBase + 0x72, 12);  put32(tBase + 0x76, 4);
+        }
         zero(b, 12); zero(b, 16); // missile-lists
         // effects (ObjectManager): 2 active world objects (Mana Sprite 19 + unlocked Chest 50 with payload 99)
         word(b, 2);
@@ -585,7 +634,37 @@ int main(int argc, char** argv) try {
         word(b, 0); word(b, 0xffffffffu); word(b, 99); word(b, 0xffffffffu); word(b, 0); word(b, 1); word(b, 0);
         zero(b, 8);
         zero(b, 104*256);
-        word(b, 0); word(b, 0); zero(b, 100*4);
+        // optional-records-660 (RegionManager): 1 region + 0x6878 maintenance tail
+        word(b, 1); word(b, 1);
+        {
+            const std::size_t rBase = b.size();
+            zero(b, 660u);
+            auto put32 = [&](std::size_t off, std::uint32_t v) {
+                b[off + 0] = std::uint8_t(v & 0xffu);
+                b[off + 1] = std::uint8_t((v >> 8) & 0xffu);
+                b[off + 2] = std::uint8_t((v >> 16) & 0xffu);
+                b[off + 3] = std::uint8_t((v >> 24) & 0xffu);
+            };
+            put32(rBase + 0x004, 1); put32(rBase + 0x008, 1); put32(rBase + 0x00c, 0);
+            put32(rBase + 0x20c, 2);
+            const std::size_t mBase = b.size();
+            zero(b, 0x6878u);
+            put32(mBase + 0x001c + 1u * 12u + 0u, 0u); // queue[1].region = 0
+            put32(mBase + 0x001c + 1u * 12u + 4u, 1u); // queue[1].mode = 1
+            put32(mBase + 0x001c + 1u * 12u + 8u, 5u); // queue[1].priority = 5
+            put32(mBase + 0x6838u, 1u); // read
+            put32(mBase + 0x683cu, 2u); // write
+            put32(mBase + 0x6840u, 0u); // active = 0
+            put32(mBase + 0x6870u, 1u); // opening = true
+            put32(mBase + 0x6874u, 0u); // closing = false
+        }
+        // optional-records-6 (MagicMist): 4 columns (2x2 map), column (1,0) active life=37 z=[0,2], phase=13
+        word(b, 1); word(b, 4);
+        zero(b, 6); // (0,0) inactive
+        b.push_back(37); b.push_back(0); b.push_back(2); b.push_back(0); b.push_back(0); b.push_back(0); // (1,0)
+        zero(b, 12); // (0,1), (1,1)
+        word(b, 13); zero(b, 12);
+        zero(b, 100*4);
         // records-1148 (EventManager): 3 events:
         //   E1 completed (state=2)
         //   E2 active prePause (state=1, +0x10 live prePause=5)
@@ -614,8 +693,32 @@ int main(int argc, char** argv) try {
               w.mapEventAreas[1].name == "Wrapped Seam Box" &&
               w.mapEventAreas[1].x1 == 98 && w.mapEventAreas[1].x2 == 3 &&
               w.mapEventAreas[1].y1 == 97 && w.mapEventAreas[1].y2 == 4);
-        check(w.effects.size() == 1 && w.effects[0].effectId == 126 && w.effects[0].effectType == 62 &&
+        check(w.effects.size() == 2 && w.effects[0].effectId == 126 && w.effects[0].effectType == 62 &&
               w.effects[0].tileX == 81 && w.effects[0].tileY == 79 && w.effects[0].tileZ == 2);
+        check(w.effects[1].effectId == 127 && w.effects[1].effectType == 3 &&
+              w.effects[1].spellId == 73 && w.effects[1].owner == 1 &&
+              w.effects[1].dstFineX == 608 && w.effects[1].dstFineY == 512 && w.effects[1].dstFineZ == 80 &&
+              w.effects[1].flag5c == 1u && w.effects[1].aux60 == 320 &&
+              w.effects[1].originY64 == 416 && w.effects[1].originZ68 == 64 &&
+              w.effects[1].velBits6c == std::array<std::uint32_t, 3>{0x3f800000u, 0x40000000u, 0xbf000000u} &&
+              w.effects[1].frame78 == 7 &&
+              w.effects[1].anim.animId == 5u && w.effects[1].anim.frameIndex == 11u &&
+              w.effects[1].accDist1ce == 180 && w.effects[1].remainingTicks == 25 &&
+              w.effects[1].aux1da == 9 &&
+              w.effects[1].launchOrigin1de == std::array<std::int32_t, 3>{300, 400, 60} &&
+              w.effects[1].lastBlast1f6 == std::array<std::int32_t, 3>{11, 13, 4} &&
+              w.effects[1].prevCell202 == std::array<std::int32_t, 3>{10, 12, 4});
+        check(w.navigationRegions.size() == 1 && w.navigationMaintenance.populated &&
+              w.navigationMaintenance.read == 1u && w.navigationMaintenance.write == 2u &&
+              w.navigationMaintenance.active == 0 && w.navigationMaintenance.opening &&
+              !w.navigationMaintenance.closing && w.navigationMaintenance.queue.size() == 1345u &&
+              w.navigationMaintenance.queue[1].region == 0 &&
+              w.navigationMaintenance.queue[1].mode == 1 &&
+              w.navigationMaintenance.queue[1].priority == 5);
+        check(w.magicMistPhase == 13u && w.magicMistColumns.size() == 1 &&
+              w.magicMistColumns[0].x == 1u && w.magicMistColumns[0].y == 0u &&
+              w.magicMistColumns[0].zMin == 0 && w.magicMistColumns[0].zMax == 2 &&
+              w.magicMistColumns[0].life == 37u);
         check(w.worldObjects.size() == 2 &&
               w.worldObjects[0].objectType == 19 && w.worldObjects[0].dataA == 30 &&
               w.worldObjects[1].objectType == 50 && w.worldObjects[1].dataA == 99 &&

@@ -840,6 +840,15 @@ void WizardFrame::bloodLust(cs::NativeWizardEffect &e) {
 }
 
 void WizardFrame::cure(cs::NativeWizardEffect &e) {
+  if (s.economy.originalRules && e.cure.type == 77u &&
+      (e.cure.target >= c.world.creatures.size() ||
+       !living(c.world.creatures.at(e.cure.target)))) {
+    // Exact Chaos.exe 0x00499a4a..0x00499a5d: ET 77 checks target->active and
+    // target->health every tick and destroys itself silently (0x499bcf) without
+    // emitting 1011 or refunding mana if the target died or was unsummoned mid-swirl.
+    e.active = false;
+    return;
+  }
   if (e.cure.type == 77 && animate(e) != 1)
     return;
   std::vector<cast::CureActor> actors;

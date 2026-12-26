@@ -385,6 +385,10 @@ void applyDisenchant(cs::Continuation &c, const Profile &profile,
                      const cs::NativeConsequences &fx,
                      cs::NativeWizardState &s, unsigned owner, m::Cell center,
                      unsigned radius, unsigned currentEffectSlot);
+bool applyDisenchantToSlot(cs::Continuation &c, const Profile &profile,
+                           const cs::NativeConsequences &fx,
+                           cs::NativeWizardState &s, unsigned owner,
+                           unsigned slot, unsigned effectiveStrength);
 std::vector<m::Cell> applyBuryTerrainEdit(cs::Continuation &c,
                                           const Profile &profile,
                                           const cs::NativeConsequences &fx,

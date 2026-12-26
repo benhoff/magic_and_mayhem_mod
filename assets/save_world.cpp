@@ -115,7 +115,8 @@ public:
             const auto fcOff=c.p;
             skip(0xfc+0x38);
             const auto attached=word();
-            if(attached) {skip(4);animation();}
+            SavedWorldAnimRef effAnim{};
+            if(attached) {skip(4);effAnim=animation();}
             const auto tail9aOff=c.p;
             skip(0x9a);
             SavedWorldEffect eff{};
@@ -130,13 +131,40 @@ public:
             eff.fineX=persistence_detail::signedWord(c.b,fcOff+0);
             eff.fineY=persistence_detail::signedWord(c.b,fcOff+4);
             eff.fineZ=persistence_detail::signedWord(c.b,fcOff+8);
+            eff.dstFineX=persistence_detail::signedWord(c.b,fcOff+0x0c);
+            eff.dstFineY=persistence_detail::signedWord(c.b,fcOff+0x10);
+            eff.dstFineZ=persistence_detail::signedWord(c.b,fcOff+0x14);
             eff.sourceCreatureId=persistence_detail::signedWord(c.b,fcOff+0x18);
             eff.targetCreatureId=persistence_detail::signedWord(c.b,fcOff+0x1c);
             eff.spellId=persistence_detail::signedWord(c.b,fcOff+0x20);
             eff.owner=persistence_detail::signedWord(c.b,fcOff+0x24);
+            eff.flag5c=persistence_detail::word(c.b,fcOff+0x30);
+            eff.aux60=persistence_detail::signedWord(c.b,fcOff+0x34);
+            eff.originY64=persistence_detail::signedWord(c.b,fcOff+0x38);
+            eff.originZ68=persistence_detail::signedWord(c.b,fcOff+0x3c);
+            eff.velBits6c={
+                persistence_detail::word(c.b,fcOff+0x40),
+                persistence_detail::word(c.b,fcOff+0x44),
+                persistence_detail::word(c.b,fcOff+0x48)};
+            eff.frame78=persistence_detail::signedWord(c.b,fcOff+0x4c);
+            eff.anim=effAnim;
             eff.aux1a2=persistence_detail::signedWord(c.b,tail9aOff+0x0e);
+            eff.accDist1ce=persistence_detail::signedWord(c.b,tail9aOff+0x3a);
             eff.remainingTicks=persistence_detail::signedWord(c.b,tail9aOff+0x3e);
             eff.aux1d6=persistence_detail::signedWord(c.b,tail9aOff+0x42);
+            eff.aux1da=persistence_detail::signedWord(c.b,tail9aOff+0x46);
+            eff.launchOrigin1de={
+                persistence_detail::signedWord(c.b,tail9aOff+0x4a),
+                persistence_detail::signedWord(c.b,tail9aOff+0x4e),
+                persistence_detail::signedWord(c.b,tail9aOff+0x52)};
+            eff.lastBlast1f6={
+                persistence_detail::signedWord(c.b,tail9aOff+0x62),
+                persistence_detail::signedWord(c.b,tail9aOff+0x66),
+                persistence_detail::signedWord(c.b,tail9aOff+0x6a)};
+            eff.prevCell202={
+                persistence_detail::signedWord(c.b,tail9aOff+0x6e),
+                persistence_detail::signedWord(c.b,tail9aOff+0x72),
+                persistence_detail::signedWord(c.b,tail9aOff+0x76)};
             result.effects.push_back(eff);
         });
     }
@@ -217,6 +245,7 @@ void Reader::parse() {
             const auto n=count();
             const auto baseOff=c.p;
             skip(std::uint64_t(n)*660);
+            const auto maintOff=c.p;
             skip(0x6878);
             if(n>0u && n<=4096u) {
                 charge(std::uint64_t(n)*sizeof(SavedWorldNavigationRegion));
@@ -239,9 +268,64 @@ void Reader::parse() {
                     reg.parameter=persistence_detail::word(c.b,roff+0x20cu);
                     reg.traffic=persistence_detail::word(c.b,roff+0x210u);
                 }
+                // Exact Chaos.exe RegionManager::Save (0x00542d28..0x00542f54) 0x6878 tail:
+                // +0x0000: working (28 B), +0x001c: queue[1345] (1345*12 B), +0x3f28: shapes (36*292 B),
+                // +0x6838..+0x6850: read/write/active/other/stage/height/remaining (7*4 B),
+                // +0x6854: previous (28 B), +0x6870: opening (4 B), +0x6874: closing (4 B).
+                auto readConn=[&](std::size_t off) {
+                    SavedWorldNavigationConnection conn{};
+                    conn.cost=persistence_detail::signedWord(c.b,off+0x00u);
+                    conn.destination=persistence_detail::signedWord(c.b,off+0x04u);
+                    for(std::size_t k=0u;k<20u;++k)
+                        conn.clearance[k]=static_cast<std::int8_t>(c.b[off+0x08u+k]);
+                    return conn;
+                };
+                auto& nm=result.navigationMaintenance;
+                nm.populated=true;
+                nm.working=readConn(maintOff+0x0000u);
+                nm.queue.resize(1345u);
+                for(std::size_t qi=0u;qi<1345u;++qi) {
+                    const std::size_t qoff=maintOff+0x001cu+qi*12u;
+                    nm.queue[qi]={
+                        persistence_detail::signedWord(c.b,qoff+0u),
+                        persistence_detail::signedWord(c.b,qoff+4u),
+                        persistence_detail::signedWord(c.b,qoff+8u),
+                    };
+                }
+                nm.read=persistence_detail::word(c.b,maintOff+0x6838u);
+                nm.write=persistence_detail::word(c.b,maintOff+0x683cu);
+                nm.active=persistence_detail::signedWord(c.b,maintOff+0x6840u);
+                nm.other=persistence_detail::signedWord(c.b,maintOff+0x6844u);
+                nm.stage=persistence_detail::signedWord(c.b,maintOff+0x6848u);
+                nm.height=persistence_detail::signedWord(c.b,maintOff+0x684cu);
+                nm.remaining=persistence_detail::signedWord(c.b,maintOff+0x6850u);
+                nm.previous=readConn(maintOff+0x6854u);
+                nm.opening=persistence_detail::word(c.b,maintOff+0x6870u)!=0u;
+                nm.closing=persistence_detail::word(c.b,maintOff+0x6874u)!=0u;
             }
         }});
-        block("optional-records-6",[&]{if(word()) {const auto n=count();skip(std::uint64_t(n)*6);skip(16);}});
+        block("optional-records-6",[&]{if(word()) {
+            const auto n=count();
+            const auto mistBase=c.p;
+            skip(std::uint64_t(n)*6);
+            result.magicMistPhase=word();
+            skip(12);
+            if(result.mapWidth>0u && result.mapHeight>0u && n==result.mapWidth*result.mapHeight) {
+                for(std::uint32_t i=0u;i<n;++i) {
+                    const std::size_t moff=mistBase+std::size_t(i)*6u;
+                    const std::uint16_t life=static_cast<std::uint16_t>(
+                        std::uint16_t(c.b[moff+0u]) | (std::uint16_t(c.b[moff+1u]) << 8u));
+                    if(life==0u) continue;
+                    SavedWorldMagicMistColumn col{};
+                    col.x=i%result.mapWidth;
+                    col.y=i/result.mapWidth;
+                    col.zMax=static_cast<std::int8_t>(c.b[moff+2u]);
+                    col.zMin=static_cast<std::int8_t>(c.b[moff+3u]);
+                    col.life=life;
+                    result.magicMistColumns.push_back(col);
+                }
+            }
+        }});
         block("100-conditional-slots",[&]{for(unsigned i=0;i<100;++i) block("conditional-slot",[&]{if(word()) skip(12);});});
         block("records-1148",[&]{
             skip(4);
@@ -468,6 +552,9 @@ void Reader::creature() {
         rec.homeY=persistence_detail::signedWord(c.b,s737Off+693u);
         rec.homeZ=persistence_detail::signedWord(c.b,s737Off+697u);
         rec.hasHome=true;
+        rec.regionDestX=persistence_detail::signedWord(c.b,tail129Off+0u);
+        rec.regionDestY=persistence_detail::signedWord(c.b,tail129Off+4u);
+        rec.regionDestZ=persistence_detail::signedWord(c.b,tail129Off+8u);
         rec.suspensionDdf=persistence_detail::signedWord(c.b,tail129Off+12u);
         rec.blockDE3=persistence_detail::word(c.b,tail129Off+16u);
         rec.regionDe7=persistence_detail::signedWord(c.b,tail129Off+20u);
@@ -816,6 +903,9 @@ bool encodeSavedWorldCreature(
             return false;
     }
     std::vector<std::uint8_t> tail129(129u, 0u);
+    putI32(tail129, 0u, creature.regionDestX);
+    putI32(tail129, 4u, creature.regionDestY);
+    putI32(tail129, 8u, creature.regionDestZ);
     putI32(tail129, 12u, creature.suspensionDdf);
     putI32(tail129, 16u, static_cast<std::int32_t>(creature.blockDE3));
     putI32(tail129, 20u, creature.regionDe7);

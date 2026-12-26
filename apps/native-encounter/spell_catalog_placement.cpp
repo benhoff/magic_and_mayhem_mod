@@ -360,15 +360,17 @@ bool refineStraightCastTravelAndCollision(const cs::Continuation &c,
   if (useTargetAim) {
     const auto &tgt = c.world.creatures.at(ex.target);
     const int aimXY = tgt.aimXY > 0 ? tgt.aimXY : int(tgt.width) * 16;
-    const int aimZ = tgt.aimZ > 0 ? tgt.aimZ : int(tgt.height) * 8;
+    const int maxHitZ = std::max(1, int(tgt.height) * 16);
+    const int aimZ =
+        (tgt.aimZ > 0 && tgt.aimZ < maxHitZ) ? tgt.aimZ : int(tgt.height) * 8;
     tx = wrapCoord(tgt.finePosition.x + aimXY, spanFx);
     ty = wrapCoord(tgt.finePosition.y + aimXY, spanFy);
     tz = std::clamp(tgt.finePosition.z + aimZ, 0, maxFz);
   }
-  if (e.spell == 89u) {
-    // Preserve exact launch-tick ET 2 muzzle origin and target aim in
-    // e.placement.parameters[0..5] so arrival impact tracing follows the fixed
-    // launch ray rather than homing onto a moving target's later position.
+  if (e.spell == 89u || e.spell == 86u) {
+    // Preserve exact launch-tick ET 2/7 muzzle origin and target aim in
+    // e.placement.parameters[0..5] so live straight-ray stepping follows the
+    // exact launch ray (including aimZ for height-1 targets).
     startFine = {rx, ry, rz};
     endFine = {tx, ty, tz};
   }
@@ -453,7 +455,7 @@ bool refineStraightCastTravelAndCollision(const cs::Continuation &c,
       if (occSlot >= c.world.creatures.size() || occSlot == ex.source)
         continue;
       const auto &occ = c.world.creatures[occSlot];
-      if (!living(occ) || occ.ai.type == 27u)
+      if (!living(occ) || (e.spell != 86u && occ.ai.type == 27u))
         continue;
       const std::int32_t hdx =
           game::pe32TorusSignedDelta(rx, occ.finePosition.x, spanFx);
